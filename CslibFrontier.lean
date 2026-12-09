@@ -32,7 +32,6 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 public import CslibFrontier.Computability.WordRAM.Turing
-public import CslibFrontier.Computability.TreeEval.Basic
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Deletion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Labeling
@@ -3201,7 +3200,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 public import CslibFrontier.Foundations.Data.Finset.Median
 public import CslibFrontier.Computability.MCSP.Multi
-public import CslibFrontier.Computability.TreeEval.CookMertz
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Foundations.Data.Matrix.Ryser
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSPSampling
