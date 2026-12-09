@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
 import Mathlib.Data.Nat.Choose.Bounds
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Bounds for guarded band addressing
@@ -77,20 +78,14 @@ theorem bandSize_mul_D_le_ten_pow {L m : ℕ} (hm : m ≤ L) :
 charges input copying/restoration without a separate thin-regime estimate. -/
 theorem matrix_entries_le_band_encodings {L m : ℕ} (hm : m ≤ L) (N : ℕ) :
     N * D m ≤ numBands L m N * 10 ^ L := by
-  calc N * D m ≤ padN L m N * D m := Nat.mul_le_mul_right _ (le_padN hm N)
-    _ = numBands L m N * (bandSize L m * D m) := by rw [padN, Nat.mul_assoc]
-    _ ≤ numBands L m N * 10 ^ L := Nat.mul_le_mul_left _ (bandSize_mul_D_le_ten_pow hm)
+  have hpad : N ≤ numBands L m N * bandSize L m := le_padN hm N
+  nat_bound [bandSize_mul_D_le_ten_pow hm]
 
 /-- For nonempty matrices, table initialization and the original matrix input are all
 dominated by a constant times the shared encoding entry count. -/
 theorem preparation_shape_le {L m N : ℕ} (hm : m ≤ L) (hN : 0 < N) :
     1 + N * D m + 2 ^ L + 2 * numBands L m N * 10 ^ L ≤
       5 * (numBands L m N * 10 ^ L) := by
-  have hinput := matrix_entries_le_band_encodings hm N
-  have hmask : 2 ^ L ≤ 10 ^ L := Nat.pow_le_pow_left (by decide) _
-  have hpos : 1 ≤ 10 ^ L := Nat.one_le_pow L 10 (by decide)
-  have hbands : 10 ^ L ≤ numBands L m N * 10 ^ L :=
-    Nat.le_mul_of_pos_left _ (numBands_pos hm hN)
-  rw [Nat.mul_assoc]; omega
+  nat_bound [matrix_entries_le_band_encodings hm N, numBands_pos hm hN]
 
 end Cslib.Algorithms.MatrixMultiplication.Schonhage

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Streaming bit folds with polynomial-time transitions
@@ -55,42 +56,15 @@ theorem ComputableInO.foldl_bits_pair_of_polyTime {σ : Type} {enc : σ ↪ List
     (fun p i hi => (hs _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hin p i hi) d)))
     (fun p i hi => hD p i hi)
   set k := c * ((ct + cs + 2) * 3 ^ (d + 1)) + 1 with hk
-  have hbig : ∀ p : σ × List Bool, 3 * (D p + 1) ≤ (3 * (D p + 1)) ^ (d + 1) ∧
-      (3 * (D p + 1)) ^ d ≤ (3 * (D p + 1)) ^ (d + 1) ∧
-      (3 * (D p + 1)) ^ (d + 1) = 3 ^ (d + 1) * (D p + 1) ^ (d + 1) := fun p =>
-    ⟨Nat.le_self_pow (by omega) _, Nat.pow_le_pow_right (by omega) (by omega), mul_pow _ _ _⟩
   refine ⟨d + 1, ComputableInO.of_bounds hc k (fun p => ?_) (fun p => ?_) (fun p => ?_)⟩
   · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
-    obtain ⟨hZ, hZ', hZe⟩ := hbig p
-    set Z := (3 * (D p + 1)) ^ (d + 1)
-    set L := p.2.length
-    have hW : (ct + cs + 2) * Z = ct * Z + cs * Z + 2 * Z := by ring
-    have h1 := Nat.mul_le_mul_left ct hZ'
-    have hR : ct * (3 * (D p + 1)) ^ d + 2 * D p + 1 ≤ (ct + cs + 2) * Z := by omega
-    have hL := Nat.mul_le_mul_left L hR
-    calc c * (L * (ct * (3 * (D p + 1)) ^ d + 2 * D p + 1) + D p + 1)
-        ≤ c * (L * ((ct + cs + 2) * Z) + (ct + cs + 2) * Z) := by
-          apply Nat.mul_le_mul_left
-          omega
-      _ = c * ((ct + cs + 2) * 3 ^ (d + 1)) * ((L + 1) * (D p + 1) ^ (d + 1)) := by
-          rw [hZe]; ring
-      _ ≤ k * ((L + 1) * (D p + 1) ^ (d + 1) + 1) :=
-          Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
-  · obtain ⟨hZ, hZ', hZe⟩ := hbig p
-    set Z := (3 * (D p + 1)) ^ (d + 1)
-    have hW : (ct + cs + 2) * Z = ct * Z + cs * Z + 2 * Z := by ring
-    have h1 := Nat.mul_le_mul_left cs hZ'
-    calc c * (cs * (3 * (D p + 1)) ^ d + D p + 1)
-        ≤ c * ((ct + cs + 2) * Z) := by
-          apply Nat.mul_le_mul_left
-          omega
-      _ = c * ((ct + cs + 2) * 3 ^ (d + 1)) * (D p + 1) ^ (d + 1) := by rw [hZe]; ring
-      _ ≤ k * ((D p + 1) ^ (d + 1) + 1) := Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
+    have hR : ct * (3 * (D p + 1)) ^ d + 2 * D p + 1 ≤
+        (ct + cs + 2) * 3 ^ (d + 1) * (D p + 1) ^ (d + 1) := by nat_bound
+    have hD1 : D p + 1 ≤ (ct + cs + 2) * 3 ^ (d + 1) * (D p + 1) ^ (d + 1) := by nat_bound
+    nat_bound [hk.ge]
+  · nat_bound [hk.ge]
   · have h := hD p p.2.length le_rfl
     rw [List.take_length] at h
-    have hX : D p + 1 ≤ (D p + 1) ^ (d + 1) := Nat.le_self_pow (by omega) _
-    have h1 : 1 ≤ k := by omega
-    calc (enc (p.2.foldl step p.1)).length ≤ 1 * ((D p + 1) ^ (d + 1) + 1) := by omega
-      _ ≤ k * ((D p + 1) ^ (d + 1) + 1) := Nat.mul_le_mul_right _ h1
+    nat_bound [hk.ge]
 
 end Turing.MultiTapeTM

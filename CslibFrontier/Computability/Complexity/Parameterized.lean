@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Fixed-parameter tractability
@@ -258,9 +259,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInO.computableInFPTTime {F : ℕ →
     ComputableInFPTTime f encA encB κ := by
   obtain ⟨d, hd, -⟩ := h
   have hle (a : α) : d * (F (κ a) * ((encA a).length + 1) ^ c + 1) ≤
-      d * (F (κ a) + 1) * ((encA a).length + 1) ^ c := by
-    have := Nat.mul_le_mul_left d (Nat.one_le_pow c _ (Nat.succ_pos (encA a).length))
-    nlinarith
+      d * (F (κ a) + 1) * ((encA a).length + 1) ^ c := by nat_bound
   exact ⟨fun k => d * (F k + 1), c, hd.mono hle hle⟩
 
 /-- **A time bound alone suffices.** A function computable by some machine within time
@@ -273,10 +272,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInTimeAndSpace.computableInFPTTime {
   obtain ⟨k, h⟩ := h.exists_space_linear
   have hle (a : α) (m : ℕ) (hm : m ≤ k + 1) :
       m * (F (κ a) * ((encA a).length + 1) ^ c) + m ≤
-        (k + 1) * (F (κ a) + 1) * ((encA a).length + 1) ^ c := by
-    have hP := Nat.one_le_pow c _ (Nat.succ_pos (encA a).length)
-    have := Nat.mul_le_mul_right (F (κ a) * ((encA a).length + 1) ^ c) hm
-    nlinarith
+        (k + 1) * (F (κ a) + 1) * ((encA a).length + 1) ^ c := by nat_bound
   exact ⟨fun n => (k + 1) * (F n + 1), c,
     h.mono (fun a => by dsimp only; have := hle a 1 (by omega); omega)
       fun a => by dsimp only; exact hle a k (by omega)⟩
@@ -306,14 +302,7 @@ theorem ComputableInFPTTime.ite {p : α → Bool} {f g : α → β}
       if p a then F₂ (κ a) * ((encA a).length + 1) ^ c₂
       else F₃ (κ a) * ((encA a).length + 1) ^ c₃) ≤
       (F₁ (κ a) + F₂ (κ a) + F₃ (κ a)) * ((encA a).length + 1) ^ (c₁ + c₂ + c₃) := by
-    have hle (c) (hc : c ≤ c₁ + c₂ + c₃) (F) :
-        F * ((encA a).length + 1) ^ c ≤ F * ((encA a).length + 1) ^ (c₁ + c₂ + c₃) :=
-      Nat.mul_le_mul_left F (Nat.pow_le_pow_right (Nat.succ_pos _) hc)
-    have h₁ := hle c₁ (by omega) (F₁ (κ a))
-    have h₂ := hle c₂ (by omega) (F₂ (κ a))
-    have h₃ := hle c₃ (by omega) (F₃ (κ a))
-    rw [Nat.add_mul, Nat.add_mul]
-    split_ifs <;> omega
+    split_ifs <;> nat_bound
   exact ComputableInO.computableInFPTTime (F := fun k => F₁ k + F₂ k + F₃ k)
     (c := c₁ + c₂ + c₃) ((hp.ite hf hg).mono_le key key)
 
@@ -323,20 +312,8 @@ private theorem comp_time_le {L F₁ c₁ l n F₂ F₂' e E : ℕ}
     (hn : n ≤ l * (F₁ * (L + 1) ^ c₁ + 1)) (hF : F₂ ≤ F₂') (he : e ≤ E) :
     F₁ * (L + 1) ^ c₁ + F₂ * (n + 1) ^ e ≤
       (F₁ + F₂' * ((l + 1) * (F₁ + 1)) ^ E) * (L + 1) ^ (c₁ + c₁ * E) := by
-  have hP : 1 ≤ (L + 1) ^ c₁ := Nat.one_le_pow _ _ (Nat.succ_pos L)
-  have hQ : 1 ≤ ((L + 1) ^ c₁) ^ E := Nat.one_le_pow _ _ hP
-  have hn' : n + 1 ≤ (l + 1) * (F₁ + 1) * (L + 1) ^ c₁ := by nlinarith [Nat.mul_le_mul_left l hP]
-  have h₁ : (n + 1) ^ e ≤ ((l + 1) * (F₁ + 1)) ^ E * ((L + 1) ^ c₁) ^ E := by
-    rw [← Nat.mul_pow]
-    exact (Nat.pow_le_pow_left hn' e).trans (Nat.pow_le_pow_right (by positivity) he)
-  rw [Nat.pow_add, Nat.pow_mul]
-  calc F₁ * (L + 1) ^ c₁ + F₂ * (n + 1) ^ e
-      ≤ F₁ * (L + 1) ^ c₁ * ((L + 1) ^ c₁) ^ E +
-        F₂' * ((l + 1) * (F₁ + 1)) ^ E * ((L + 1) ^ c₁) ^ E * (L + 1) ^ c₁ :=
-        Nat.add_le_add (Nat.le_mul_of_pos_right _ hQ)
-          (((Nat.mul_le_mul hF h₁).trans_eq (Nat.mul_assoc ..).symm).trans
-            (Nat.le_mul_of_pos_right _ hP))
-    _ = _ := by ring
+  have hn' : n + 1 ≤ (l + 1) * (F₁ + 1) * (L + 1) ^ c₁ := by nat_bound
+  nat_bound
 
 /-- Composition of an fpt-time function with a function computable within time
 `F₂ (κB b) (|b| + 1) ^ e₂ (κB b)`, given bounds on `F₂` and `e₂` along the function. -/
@@ -462,12 +439,7 @@ theorem compl_mem_XP {A : Set α} (hA : A ∈ XP encA κ) : Aᶜ ∈ XP encA κ 
     h.mono_le (fun a => ?_) (fun a => ?_), fun a => by cases hg' : g a <;> simp [*]⟩
   all_goals
     dsimp only
-    have h₁ : ((encA a).length + 1) ^ e (κ a) ≤ ((encA a).length + 1) ^ (e (κ a) + 1) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)
-    have h₂ : (encA a).length ≤ ((encA a).length + 1) ^ (e (κ a) + 1) :=
-      (Nat.le_succ _).trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    have h₃ := Nat.mul_le_mul_left (f (κ a)) h₁
-    split_ifs <;> (rw [Nat.add_mul, Nat.one_mul]; omega)
+    split_ifs <;> nat_bound
 
 end Machines
 

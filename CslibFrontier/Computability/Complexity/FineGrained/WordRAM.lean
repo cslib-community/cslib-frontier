@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.OfTuring.Space
 import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Subexponential `k`-SAT on the word RAM
@@ -68,23 +69,12 @@ theorem exists_decidableInTimeAndSpace_KSAT (k : ℕ) :
         (if (φ.all fun c => decide (c.length ≤ k)) = true then
           B + ((encNat (count φ)).length + 1) ^ dp
         else (encCNF φ).length) + 1) ≤ c * F * M := by
-    set Y := (encCNF φ).length + 1
-    have hY : 1 ≤ Y := Nat.le_add_left 1 _
-    have hYb : 1 ≤ Y ^ b := Nat.one_le_pow _ _ hY
-    have hdw : Y ^ dw ≤ M := (Nat.pow_le_pow_right hY (by omega)).trans hM
-    have h1 : Y ≤ M := (Nat.le_self_pow (by omega) _).trans hM
-    have hl : (encNat (count φ)).length + 1 ≤ (2 * c₀ + 1) * Y ^ b :=
-      calc (encNat (count φ)).length + 1
-          ≤ c₀ * (Y ^ b + 1) + 1 := Nat.add_le_add_right (hlen φ) 1
-        _ ≤ c₀ * (Y ^ b + Y ^ b) + Y ^ b := by gcongr
-        _ = (2 * c₀ + 1) * Y ^ b := by ring
-    have hp : ((encNat (count φ)).length + 1) ^ dp ≤ (2 * c₀ + 1) ^ dp * M :=
-      calc ((encNat (count φ)).length + 1) ^ dp
-          ≤ ((2 * c₀ + 1) * Y ^ b) ^ dp := Nat.pow_le_pow_left hl dp
-        _ = (2 * c₀ + 1) ^ dp * Y ^ (b * dp) := by rw [mul_pow, ← pow_mul]
-        _ ≤ (2 * c₀ + 1) ^ dp * Y ^ E :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY (by omega))
-        _ ≤ (2 * c₀ + 1) ^ dp * M := Nat.mul_le_mul_left _ hM
+    have hlen' : (encNat (count φ)).length ≤ c₀ * (((encCNF φ).length + 1) ^ b + 1) := hlen φ
+    have hl : (encNat (count φ)).length + 1 ≤ (2 * c₀ + 1) * ((encCNF φ).length + 1) ^ b := by
+      nat_bound
+    have hp : ((encNat (count φ)).length + 1) ^ dp ≤ (2 * c₀ + 1) ^ dp * M := by nat_bound
+    have hdw : ((encCNF φ).length + 1) ^ dw ≤ M := by nat_bound
+    have h1 : (encCNF φ).length + 1 ≤ M := (Nat.le_self_pow (by omega) _).trans hM
     rw [Nat.mul_assoc]
     refine Nat.mul_le_mul_left c ?_
     simp only [F, Nat.add_mul]

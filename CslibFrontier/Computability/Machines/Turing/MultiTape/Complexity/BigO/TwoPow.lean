@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Exponentials of polynomial-time exponents
@@ -53,8 +54,7 @@ theorem ComputableInPolyTime.exists_computableInO_unary_two_pow {α : Type} {enc
   refine ⟨C₁ + C₂, (ComputableInO.unary_two_pow.comp h).mono_le (fun x => ?_) fun x => ?_⟩
   · have := hC₁ x
     have : (L x + 1) * 2 ^ L x ≤ 4 ^ L x := by
-      rw [show (4 : ℕ) = 2 * 2 from rfl, mul_pow]
-      exact Nat.mul_le_mul_right _ (L x).lt_two_pow_self
+      nat_bound [Nat.succ_le_of_lt (L x).lt_two_pow_self]
     rw [Nat.add_mul C₁ C₂]
     omega
   · have := hC₂ x
@@ -68,27 +68,19 @@ private theorem pad_bound_le {L n t₁ e t₂ c₁ d₁ c₂ d₂ D : ℕ}
     (ht₂ : t₂ ≤ c₂ * (2 * L + 1 + 2 ^ n + 1) ^ d₂) (hd₁ : d₁ ≤ D) (hd₂ : d₂ ≤ D)
     (hD : 2 ≤ D) :
     L + (t₁ + e) + t₂ ≤ (2 + c₁ + c₂ * 4 ^ D) * 2 ^ (D * n) * (L + 1) ^ D := by
-  have hPD' : 2 ^ (D * n) * (L + 1) ^ D = (2 ^ n * (L + 1)) ^ D := by
-    rw [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_comm n D]
-  rw [Nat.mul_assoc, hPD']
-  set P := 2 ^ n * (L + 1) with hP
-  have hLP : L + 1 ≤ P := Nat.le_mul_of_pos_left _ Nat.one_le_two_pow
-  have h2P : 2 ^ n ≤ P := Nat.le_mul_of_pos_right _ (Nat.succ_pos L)
-  have hP1 : 1 ≤ P := Nat.one_le_two_pow.trans h2P
-  have hPD : P ≤ P ^ D := Nat.le_self_pow (by omega) P
-  have hPP : P * P ≤ P ^ D := pow_two P ▸ Nat.pow_le_pow_right hP1 hD
-  have hpad : 2 * L + 1 + 2 ^ n + 1 ≤ 4 * P := by omega
-  have h₁ : (L + 1) ^ d₁ ≤ P ^ D :=
-    (Nat.pow_le_pow_left hLP d₁).trans (Nat.pow_le_pow_right hP1 hd₁)
-  have h₂ : (2 * L + 1 + 2 ^ n + 1) ^ d₂ ≤ 4 ^ D * P ^ D := by
-    rw [← Nat.mul_pow]
-    exact (Nat.pow_le_pow_left hpad d₂).trans (Nat.pow_le_pow_right (by omega) hd₂)
-  have he' : e ≤ P * P :=
-    he.trans (Nat.mul_le_mul ((Nat.succ_le_of_lt n.lt_two_pow_self).trans h2P) h2P)
-  have ht₁' := ht₁.trans (Nat.mul_le_mul_left c₁ h₁)
-  have ht₂' := ht₂.trans (Nat.mul_le_mul_left c₂ h₂)
-  rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc c₂]
-  linarith
+  have hL : L ≤ 2 ^ (D * n) * (L + 1) ^ D := by nat_bound
+  have he' : e ≤ 2 ^ (D * n) * (L + 1) ^ D := by
+    have hn : n + 1 ≤ 2 ^ n := Nat.succ_le_of_lt n.lt_two_pow_self
+    nat_bound
+  have ht₁' : t₁ ≤ c₁ * (2 ^ (D * n) * (L + 1) ^ D) := by nat_bound
+  have hpad : 2 * L + 1 + 2 ^ n + 1 ≤ 4 * (2 ^ n * (L + 1)) := by
+    have h1 : L + 1 ≤ 2 ^ n * (L + 1) := by nat_bound
+    have h2 : 2 ^ n ≤ 2 ^ n * (L + 1) := by nat_bound
+    omega
+  have ht₂' : t₂ ≤ c₂ * 4 ^ D * (2 ^ (D * n) * (L + 1) ^ D) := by nat_bound
+  have hsum : L + (t₁ + e) + t₂ ≤ (2 + c₁ + c₂ * 4 ^ D) * (2 ^ (D * n) * (L + 1) ^ D) := by
+    nat_bound
+  exact hsum.trans_eq (Nat.mul_assoc ..).symm
 
 /-- **Polynomial time on padded inputs.** If `f` is polynomial-time on pairs `(a, N)` with `N` in
 unary, then `a ↦ f (a, 2 ^ ν a)` is computable within time and space `C 2 ^ (D ν a) (|a| + 1) ^ D`,

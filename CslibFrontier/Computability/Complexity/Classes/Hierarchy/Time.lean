@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # The time hierarchy theorem
@@ -141,41 +142,36 @@ private theorem clockedBounds_aux (cA cD cO C₂ : ℕ) : ∃ K, ∀ {n A D N J 
   have hD'' : D ≤ P * (n + 1) := by omega
   have hN' : N ≤ P * (n + 1) := by omega
   -- the monomials
-  have hX1 : 1 ≤ n + 1 := by omega
-  have hY1 : 1 ≤ J + 1 := by omega
   set W := (n + 1) ^ 5 * (J + 1) ^ 3 with hW
   set Z := (n + 1) ^ 2 * (J + 1) with hZ
-  have hZ1 : 1 ≤ Z := Nat.mul_pos (Nat.pow_pos hX1) hY1
-  have hXY : (n + 1) * (J + 1) ≤ W := Nat.mul_le_mul (Nat.le_self_pow (by norm_num) (n + 1))
-    (Nat.le_self_pow (by norm_num) (J + 1))
+  have hP1 : 1 ≤ P := by omega
+  have hZ1 : 1 ≤ Z := Nat.mul_pos (Nat.pow_pos (by omega)) (by omega)
+  have hXY : (n + 1) * (J + 1) ≤ W := by
+    dsimp only [W]
+    nat_bound
   have hXYZ : (n + 1) * (J + 1) ≤ Z :=
     Nat.mul_le_mul_right _ (Nat.le_self_pow (by norm_num) (n + 1))
-  have hZW : Z ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.le_self_pow (by norm_num) (J + 1))
-  have hX2Y2 : (n + 1) ^ 2 * (J + 1) ^ 2 ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.pow_le_pow_right hY1 (by omega))
-  have hX4Y2 : (n + 1) ^ 4 * (J + 1) ^ 2 ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.pow_le_pow_right hY1 (by omega))
-  have hY2 : (J + 1) ^ 2 ≤ W := by grind
+  have hZW : Z ≤ W := by
+    dsimp only [W, Z]
+    nat_bound
   -- the pieces
   have hU' : 100000 * (P * (n + 1)) ^ 4 * (J + 1) ^ 2 ≤ 100000 * P ^ 5 * W := by
-    simpa only [hW, mul_pow, Nat.mul_assoc] using Nat.mul_le_mul_left 100000
-      (Nat.mul_le_mul (Nat.pow_le_pow_right hPX1 (by decide))
-        (Nat.pow_le_pow_right hY1 (by decide)))
+    dsimp only [W]
+    generalize P = P' at hP1 ⊢
+    clear * - hP1
+    nat_bound
   have hrunZ : runBound D N J ≤ 200 * P ^ 2 * Z :=
     hrun.trans (hU₂.trans_eq (by simp only [hZ, mul_pow, Nat.mul_assoc]))
   have hLY : L ≤ C₂ * (J + 1) := (Nat.le_succ L).trans ((Nat.le_self_pow two_ne_zero _).trans hL)
   have hI1 : I + 1 ≤ R * ((n + 1) * (J + 1)) := by
-    calc I + 1 ≤ 5 * (P * (n + 1)) + C₂ * (J + 1) := by omega
-      _ ≤ 5 * (P * (n + 1)) * (J + 1) + C₂ * ((n + 1) * (J + 1)) :=
-        Nat.add_le_add (Nat.le_mul_of_pos_right _ hY1)
-          (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ hX1))
-      _ = R * ((n + 1) * (J + 1)) := by rw [hR]; ring
+    have h1 : I + 1 ≤ 5 * (P * (n + 1)) + C₂ * (J + 1) := by omega
+    rw [hR]
+    clear * - h1
+    nat_bound
   have hpre : n + A + (n + J) ≤ (cA + 3) * ((n + 1) * (J + 1)) := by
-    calc n + A + (n + J) ≤ (cA * (n + 1) + 2 * (n + 1)) + (J + 1) := by omega
-      _ ≤ (cA * (n + 1) + 2 * (n + 1)) * (J + 1) + (n + 1) * (J + 1) :=
-        Nat.add_le_add (Nat.le_mul_of_pos_right _ hY1) (Nat.le_mul_of_pos_left _ hX1)
-      _ = (cA + 3) * ((n + 1) * (J + 1)) := by ring
+    have h1 : n + A + (n + J) ≤ cA * (n + 1) + 2 * (n + 1) + (J + 1) := by omega
+    clear * - h1
+    nat_bound
   have hsum : n + A + (n + J) + (runBound D N J + I) + 1 ≤ Q * Z := by
     have h₁ := Nat.mul_le_mul_left (cA + 3) hXYZ
     have h₂ := Nat.mul_le_mul_left R hXYZ
@@ -190,20 +186,19 @@ private theorem clockedBounds_aux (cA cD cO C₂ : ℕ) : ∃ K, ∀ {n A D N J 
         (J + 1 + 1) * (stepBound D N (J + 1) + runBound D N (J + 1) + 1) :=
       Nat.mul_le_mul (by omega) (by omega)
     have h₂ : (J + 1) * (L + 1) ^ 2 ≤ C₂ * W := by
-      calc (J + 1) * (L + 1) ^ 2 ≤ (J + 1) * (C₂ * (J + 1)) := Nat.mul_le_mul_left _ hL
-        _ = C₂ * (J + 1) ^ 2 := by ring
-        _ ≤ C₂ * W := Nat.mul_le_mul_left _ hY2
+      dsimp only [W]
+      clear * - hL
+      nat_bound
     rw [Nat.mul_add]
     omega
-  have hI2 : (I + 1) ^ 2 ≤ R ^ 2 * W := by
-    calc (I + 1) ^ 2 ≤ (R * ((n + 1) * (J + 1))) ^ 2 := Nat.pow_le_pow_left hI1 2
-      _ = R ^ 2 * ((n + 1) ^ 2 * (J + 1) ^ 2) := by simp only [mul_pow]
-      _ ≤ R ^ 2 * W := Nat.mul_le_mul_left _ hX2Y2
-  have hE2 : (E + 1) ^ 2 ≤ (cO * Q + 1) ^ 2 * W := by
-    calc (E + 1) ^ 2 ≤ ((cO * Q + 1) * Z) ^ 2 := Nat.pow_le_pow_left hE1 2
-      _ = (cO * Q + 1) ^ 2 * ((n + 1) ^ 4 * (J + 1) ^ 2) := by
-        simp only [hZ, mul_pow, ← pow_mul]
-      _ ≤ (cO * Q + 1) ^ 2 * W := Nat.mul_le_mul_left _ hX4Y2
+  have hZ2 : Z ^ 2 ≤ W := by
+    dsimp only [W, Z]
+    nat_bound
+  have hI2 : (I + 1) ^ 2 ≤ R ^ 2 * W :=
+    (Nat.pow_le_pow_left (hI1.trans (Nat.mul_le_mul_left R hXYZ)) 2).trans
+      (by rw [mul_pow]; exact Nat.mul_le_mul_left _ hZ2)
+  have hE2 : (E + 1) ^ 2 ≤ (cO * Q + 1) ^ 2 * W :=
+    (Nat.pow_le_pow_left hE1 2).trans (by rw [mul_pow]; exact Nat.mul_le_mul_left _ hZ2)
   have hpreW : n + A + (n + J) ≤ (cA + 3) * W := hpre.trans (Nat.mul_le_mul_left _ hXY)
   have hrunW : runBound D N J ≤ 200 * P ^ 2 * W := hrunZ.trans (Nat.mul_le_mul_left _ hZW)
   have hIW : I ≤ R * W := (Nat.le_succ I).trans (hI1.trans (Nat.mul_le_mul_left R hXY))
@@ -263,10 +258,9 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
       ((hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _))))
       hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encProd, length_encProd]) hE
   have hW (x : List Bool) : x.length + 1 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
-    (Nat.le_self_pow (by norm_num) _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
-  have hW2 (x : List Bool) : (x.length + 1) ^ 2 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
-    (Nat.pow_le_pow_right (by omega) (by omega)).trans
-      (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
+    (Nat.le_self_pow (by norm_num : 5 ≠ 0) _).trans (by nat_bound)
+  have hW2 (x : List Bool) :
+      (x.length + 1) ^ 2 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 := by nat_bound
   have e (W : ℕ) : (K + 2) * (W + 1) = K * W + 2 * W + K + 2 := by ring
   refine h.mono (K + 2) (fun x => ?_) fun x => ?_
   all_goals
@@ -330,10 +324,7 @@ theorem DTIME_ssubset_DTIME_of_clock {f g J : ℕ → ℕ} (hJ : TimeConstructib
     DTIME encBits f ⊂ DTIME encBits g := by
   refine DTIME_ssubset_DTIME_of_frequently_clock hJ (fun c => (hfJ c).frequently) ?_ hg
   filter_upwards [hfJ 1, hg] with n h₁ h₂
-  have : J n ≤ (n + 1) ^ 5 * (J n + 1) ^ 3 :=
-    (Nat.le_succ _).trans ((Nat.le_self_pow (by norm_num) _).trans
-      (Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))))
-  omega
+  nat_bound
 
 /-- **The time hierarchy theorem.** If `f` is time-constructible and `n ≤ f n`, then `DTIME f` is
 strictly contained in every `DTIME g` with `(n + 1) ^ 8 * (f n + 1) ^ 3 ≤ g n` eventually
@@ -350,8 +341,7 @@ theorem DTIME_ssubset_DTIME {f g : ℕ → ℕ} (hf : TimeConstructible f) (hn :
     rw [Nat.succ_mul]
     omega
   · refine le_trans ?_ h
-    calc (n + 1) ^ 5 * ((n + 1) * f n + 1) ^ 3 ≤ (n + 1) ^ 5 * ((n + 1) * (f n + 1)) ^ 3 :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by rw [Nat.mul_succ]; omega) 3)
-      _ = (n + 1) ^ 8 * (f n + 1) ^ 3 := by ring
+    have h1 : (n + 1) * f n + 1 ≤ (n + 1) * (f n + 1) := by rw [Nat.mul_succ]; omega
+    nat_bound
 
 end Cslib.Complexity

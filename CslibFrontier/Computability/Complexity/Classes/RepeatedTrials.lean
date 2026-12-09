@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Deterministic computations on repeated random-tape blocks
@@ -134,26 +135,19 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
       (fun _ => rfl)⟩
     · have hp := hlen p
       have hsize : (prepared (prep p)).length + 1 ≤ (l + 1) * base p := by
-        have hb := hbase p
-        dsimp only [base] at hb ⊢
-        rw [Nat.add_mul, Nat.one_mul]
-        have heq : Ttr p + Tw p + (input p).length + 1 =
-            (input p).length + Ttr p + Tw p + 1 := by omega
-        rw [heq] at hp
-        omega
-      have hs := (Nat.pow_le_pow_left hsize d)
-      rw [Nat.mul_pow] at hs
-      have hs' := hs.trans (Nat.mul_le_mul_left _ (hpow p))
+        dsimp only [base]
+        nat_bound [hp]
       have ht : Ttr p + Tw p + (input p).length ≤ budget p := by
         have := hbase_le p
         dsimp only [base] at this
         omega
       change Ttr p + Tw p + (input p).length + ((prepared (prep p)).length + 1) ^ d ≤ _
-      calc
-        _ ≤ budget p + (l + 1) ^ d * budget p := Nat.add_le_add ht hs'
-        _ ≤ (1 + (l + 1) ^ d) * (budget p + 1) := by
-          rw [Nat.add_mul, Nat.one_mul]
-          exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
+      have hs' : ((prepared (prep p)).length + 1) ^ d ≤ (l + 1) ^ d * budget p := by
+        have hpw := hpow p
+        clear * - hsize hpw
+        nat_bound
+      clear * - ht hs'
+      nat_bound
   obtain ⟨Srows, hrows⟩ := hrows
   obtain ⟨m, hm⟩ := hrows.length_le_time
   have hmap := ComputableInO.mapWith hV (ComputableInO.fst enc encBits) hrows
@@ -167,11 +161,7 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
   have hp : (enc p.1).length ≤ budget p :=
     (by simp only [input, length_encProd]; omega : (enc p.1).length ≤ (input p).length).trans hi
   have hb : 1 ≤ budget p := (hbase p).trans (hbase_le p)
-  have hlen : (encList encBits (rows p)).length ≤ (2 * m) * budget p := by
-    calc
-      _ ≤ m * (budget p + 1) := hm p
-      _ ≤ m * (2 * budget p) := Nat.mul_le_mul_left _ (by omega)
-      _ = (2 * m) * budget p := by ring
+  have hlen : (encList encBits (rows p)).length ≤ (2 * m) * budget p := by nat_bound [hm p]
   have hr : listMax (fun row => Tv (p.1, row)) (rows p) ≤ R p := by
     apply listMax_le
     intro row hrow
@@ -183,24 +173,17 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
   let bound := budget p + out + R p
   have hround : (enc p.1).length + (encList encBits (rows p)).length + out +
       listMax (fun row => Tv (p.1, row)) (rows p) ≤ (1 + 2 * m) * bound := by
-    calc
-      _ ≤ budget p + (2 * m) * budget p + out + R p :=
-        Nat.add_le_add (Nat.add_le_add_right (Nat.add_le_add hp hlen) out) hr
-      _ = (1 + 2 * m) * budget p + (out + R p) := by ring
-      _ ≤ (1 + 2 * m) * bound := by
-        dsimp only [bound]
-        rw [Nat.add_assoc, Nat.mul_add]
-        exact Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (by omega)) _
-  have hstart : (input p).length + (input p).length + budget p ≤
-      (trials p + 1) * (3 * bound) :=
-    calc
-      _ ≤ 3 * bound := by dsimp only [bound]; omega
-      _ ≤ _ := Nat.le_mul_of_pos_left _ (by omega)
-  calc
-    _ ≤ (trials p + 1) * (3 * bound) + (trials p + 1) * ((1 + 2 * m) * bound) :=
-      Nat.add_le_add hstart (Nat.mul_le_mul_left _ hround)
-    _ = (4 + 2 * m) * ((trials p + 1) * bound) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_succ _)
+    dsimp only [bound]
+    clear * - hp hlen hr
+    nat_bound
+  have hstart : (input p).length + (input p).length + budget p ≤ (trials p + 1) * (3 * bound) := by
+    dsimp only [bound]
+    exact (by omega : _ ≤ 3 * (budget p + out + R p)).trans (Nat.le_mul_of_pos_left _ (by omega))
+  have hmul := Nat.mul_le_mul_left (trials p + 1) hround
+  have heq : (trials p + 1) * (3 * bound) + (trials p + 1) * ((1 + 2 * m) * bound) =
+      (4 + 2 * m) * ((trials p + 1) * bound) := by ring
+  exact (Nat.add_le_add hstart hmul).trans
+    (heq ▸ Nat.mul_le_mul_left (4 + 2 * m) (Nat.le_succ _))
 
 /-- Vote collection charges polynomial overhead for the input and the unary dimensions and
 at most one verifier call per row. Votes are returned using the raw bit-list encoding. -/
@@ -235,19 +218,13 @@ theorem computableInO_repeatVotes {enc : α ↪ List Bool}
       length_encList_le encBool (repeatVotes (trials p) (width p) V p) (b := 1)
         (fun v _ => by cases v <;> decide)
   change (trials p + 1) *
-    (base ^ d + (encList encBool (repeatVotes (trials p) (width p) V p)).length + R p) ≤ _
-  calc
-    _ ≤ (trials p + 1) * (budget + 3 * (m * budget) + R p) :=
-      Nat.mul_le_mul_left _ (Nat.add_le_add_right
-        (Nat.add_le_add hpow (houtlen.trans (Nat.mul_le_mul_left 3 htrials))) _)
-    _ ≤ (trials p + 1) * ((3 * m + 1) * (budget + R p)) := by
-      apply Nat.mul_le_mul_left
-      rw [Nat.mul_add]
-      calc
-        _ = (3 * m + 1) * budget + R p := by ring
-        _ ≤ _ := Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (by omega)) _
-    _ = (3 * m + 1) * ((trials p + 1) * (budget + R p)) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_succ _)
+    (base ^ d + (encList encBool (repeatVotes (trials p) (width p) V p)).length + R p) ≤
+    (3 * m + 1) * ((trials p + 1) * (budget + R p) + 1)
+  have hO : (encList encBool (repeatVotes (trials p) (width p) V p)).length ≤ 3 * m * budget := by
+    clear * - houtlen htrials
+    nat_bound
+  clear * - hpow hO
+  nat_bound
 
 /-- The strict majority of `2 r(n)` runs of `V`, where `n` is the length of the encoded instance:
 the random string is cut into `2 r(n)` rows of `p(n)` bits (`Cslib.BitString.listRows`), `V` runs

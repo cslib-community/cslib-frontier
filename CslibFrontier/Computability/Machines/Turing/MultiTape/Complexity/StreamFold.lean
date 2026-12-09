@@ -11,6 +11,7 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Streaming fold combinator for paired framed lists
@@ -69,13 +70,7 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
     have ha := hA x j hj
     have hlen_p : (encProd encS encA (streamState (init x) next (elems x) j,
         (elems x)[j])).length + 1 ≤ 3 * (lMax x + 1) := by enc_len
-    have hpow_le {e : ℕ} (he : e ≤ d) :
-        ((encProd encS encA (streamState (init x) next (elems x) j,
-          (elems x)[j])).length + 1) ^ e ≤ 3 ^ d * (lMax x + 1) ^ d :=
-      (Nat.pow_le_pow_left hlen_p e).trans
-        ((Nat.pow_le_pow_right (by omega) he).trans_eq (Nat.mul_pow _ _ _))
-    exact ⟨Nat.mul_le_mul_left _ (hpow_le (by omega)),
-      Nat.mul_le_mul_left _ (hpow_le (by omega))⟩
+    exact ⟨by nat_bound, by nat_bound⟩
   obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.streamFold_pair_sum
     (g := g) (encOut := encList encB) (encF := encUnit)
     frameValueReader (fun a => delimit (encA a)) (fun a => delimit_ne_nil (encA a))
@@ -89,46 +84,17 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
     (lMax := lMax)
     (fun x j hj => by
       obtain ⟨h1, h2⟩ := hstep_pow x j hj
-      have hl1 : lMax x + 1 ≤ (lMax x + 1) ^ d := Nat.le_self_pow (by omega) _
-      have h3mul : 3 * (lMax x + 1) ^ d ≤ 3 ^ d * (lMax x + 1) ^ d :=
-        Nat.mul_le_mul_right _ (Nat.le_self_pow (by omega) 3)
       dsimp only [K]
-      linarith [hS x j hj.le, hS x (j + 1) hj, hA x j hj, h1, h2, hl1, h3mul])
+      nat_bound [hS x j hj.le, hS x (j + 1) hj, hA x j hj])
     (fun x j hj => by
       obtain ⟨h1, h2⟩ := hstep_pow x j hj
-      calc _ ≤ cn * (3 ^ d * (lMax x + 1) ^ d) + ce * (3 ^ d * (lMax x + 1) ^ d) :=
-            Nat.add_le_add h1 h2
-        _ = (3 ^ d * (cn + ce)) * (lMax x + 1) ^ d := by ring
-        _ ≤ K * (lMax x + 1) ^ d := Nat.mul_le_mul_right _
-            ((Nat.mul_le_mul_left (3 ^ d) (Nat.le_succ (cn + ce))).trans (Nat.le_add_right _ 4)))
+      dsimp only [K]
+      nat_bound)
     hS hA
-  have hl (x : γ) : lMax x ≤ (lMax x + 1) ^ d :=
-    (Nat.le_succ _).trans (Nat.le_self_pow (by omega) _)
   refine ⟨c * (cf + K + 4), d, hc.mono (fun x => ?_) (fun x => ?_)⟩
   · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
-    have hl := hl x
-    set A := (encIn x).length
-    set B := ((elems x).length + 1) * (lMax x + 1) ^ d
-    have hKl : (elems x).length * (K * (lMax x + 1) ^ d) ≤ K * B := by
-      calc (elems x).length * (K * (lMax x + 1) ^ d)
-          = K * ((elems x).length * (lMax x + 1) ^ d) := by ring
-        _ ≤ K * B := Nat.mul_le_mul_left K (Nat.mul_le_mul_right _ (Nat.le_succ _))
-    have hA_le : A ≤ (cf + K + 4) * A := Nat.le_mul_of_pos_left A (by omega)
-    have hKB_le : (K + 1) * B ≤ (cf + K + 4) * B := Nat.mul_le_mul_right B (by omega)
-    have hc_le : cf + A + (elems x).length * (K * (lMax x + 1) ^ d) + lMax x + 1 ≤
-        (cf + K + 4) * (A + B + 1) := by
-      have hB_ge : lMax x ≤ B := hl.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-      calc cf + A + (elems x).length * (K * (lMax x + 1) ^ d) + lMax x + 1
-          ≤ (cf + 1) + A + (K * B + B) := by omega
-        _ = (cf + 1) + A + (K + 1) * B := by ring
-        _ ≤ (cf + K + 4) * 1 + (cf + K + 4) * A + (cf + K + 4) * B := by omega
-        _ = (cf + K + 4) * (A + B + 1) := by ring
-    rw [Nat.mul_assoc]
-    exact Nat.mul_le_mul_left c hc_le
-  · have hpow : 1 ≤ (lMax x + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    rw [Nat.mul_assoc]
-    apply Nat.mul_le_mul_left c
-    nlinarith only [hl x, hpow]
+    nat_bound
+  · nat_bound
 
 end
 

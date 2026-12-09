@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncat
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatBound
 
 /-!
 # Theorem D.1 at truncation order `ℓ` for entry procedures
@@ -175,20 +176,15 @@ theorem exists_entryAdmissible_specNet (C : ℕ) :
         (encList encNat (entry u.2 bs)).length + 1) ^ K₁ ≤ a * (n + 1) ^ d := by
       refine le_trans ?_ (had n)
       exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-    have h2 : 2 ^ (C * ceilNineTenths s) ≤ 2 ^ ((C + a + d) * ceilNineTenths s) :=
-      Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ (by omega))
-    have hX1 : 1 ≤ 2 ^ ((C + a + d) * ceilNineTenths s) := Nat.one_le_two_pow
     have hsplit : C * (n + 1) ^ C + a * (n + 1) ^ d ≤
-        (C + a + d) * (n + 1) ^ (C + a + d) :=
-      calc _ ≤ C * (n + 1) ^ (C + a + d) + a * (n + 1) ^ (C + a + d) := by gcongr <;> omega
-        _ ≤ _ := by rw [← Nat.add_mul]; exact Nat.mul_le_mul_right _ (by omega)
+        (C + a + d) * (n + 1) ^ (C + a + d) := by nat_bound
     refine ⟨?_, ?_⟩
     · change (specEntryCertificate entry ce).time ((u.2, P, ℓ, fl, ζ), bs) ≤
         (C + a + d) * (n + 1) ^ (C + a + d) * 2 ^ ((C + a + d) * ceilNineTenths s)
-      have hT2 : ce.time (u.2, bs) ≤ C * (n + 1) ^ C * 2 ^ ((C + a + d) * ceilNineTenths s) :=
-        hT.trans (Nat.mul_le_mul (hbase) h2)
-      have hA2 : a * (n + 1) ^ d ≤ a * (n + 1) ^ d * 2 ^ ((C + a + d) * ceilNineTenths s) :=
-        Nat.le_mul_of_pos_right _ hX1
+      have hT2 : ce.time (u.2, bs) ≤ C * (n + 1) ^ C * 2 ^ ((C + a + d) * ceilNineTenths s) := by
+        nat_bound [hT, hbase]
+      have hA2 : a * (n + 1) ^ d ≤ a * (n + 1) ^ d * 2 ^ ((C + a + d) * ceilNineTenths s) := by
+        nat_bound
       have := Nat.mul_le_mul_right (2 ^ ((C + a + d) * ceilNineTenths s)) hsplit
       rw [Nat.add_mul] at this
       omega
@@ -213,17 +209,9 @@ theorem exists_entry_le_of_entryAdmissible (C : ℕ) :
   obtain ⟨hT, hS⟩ := hent v hv bs hbs
   set L := (DescribedNetwork.encDescribed encT G).length with hL
   have hmL := DescribedNetwork.length_numEdges_vertices_le (encT := encT) G
-  have hL1 : 1 ≤ L + 1 := by omega
-  -- `C (s + L + 1) ^ C ≤ C 2 ^ C (L + 1) ^ C ≤ K (L + 1) ^ K`.
-  have hbase : C * (s + L + 1) ^ C ≤ (C * 2 ^ C + C) * (L + 1) ^ (C * 2 ^ C + C) := by
-    calc C * (s + L + 1) ^ C ≤ C * (2 * (L + 1)) ^ C :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-      _ = C * 2 ^ C * (L + 1) ^ C := by rw [Nat.mul_pow, Nat.mul_assoc]
-      _ ≤ (C * 2 ^ C + C) * (L + 1) ^ (C * 2 ^ C + C) := by gcongr <;> omega
-  have h2 : 2 ^ (C * ceilNineTenths s) ≤ 2 ^ ((C * 2 ^ C + C) * s) :=
-    Nat.pow_le_pow_right (by norm_num)
-      (Nat.mul_le_mul (by omega) (ceilNineTenths_le_self s))
-  exact ⟨hT.trans (Nat.mul_le_mul hbase h2), hS.trans hbase⟩
+  have hsl : s + L + 1 ≤ 2 * (L + 1) := by omega
+  have hbase : C * (s + L + 1) ^ C ≤ (C * 2 ^ C + C) * (L + 1) ^ (C * 2 ^ C + C) := by nat_bound
+  exact ⟨by nat_bound [ceilNineTenths_le_self s], hS.trans hbase⟩
 
 end EntryContraction
 

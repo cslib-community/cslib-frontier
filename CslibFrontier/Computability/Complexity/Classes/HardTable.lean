@@ -25,8 +25,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Lexicographically-First Hard Truth Tables and Padded `Σ₃^P ⊆ PSPACE` Kit
@@ -264,36 +264,12 @@ theorem exists_decidableInTimeAndSpace_of_mem_PSPACE_pad
       (indicator {x : List Bool | (x, 2 ^ ν x) ∈ B}) encBits encBool t
       (fun x => K * ((x.length + 1) ^ E * 2 ^ (E * ν x))) :=
     hc.mono (fun _ => le_rfl) fun x => by
-      set n := x.length
-      have hpos_n : 1 ≤ n + 1 := Nat.succ_pos n
-      have hpos_pow : 1 ≤ 2 ^ ν x := Nat.one_le_two_pow
-      have hE_base : 1 ≤ (n + 1) ^ E * 2 ^ (E * ν x) :=
-        Nat.mul_pos (Nat.pow_pos hpos_n) (Nat.two_pow_pos _)
-      have h1 : 2 ^ (D * ν x) * (n + 1) ^ D ≤ (n + 1) ^ E * 2 ^ (E * ν x) := by
-        rw [Nat.mul_comm (2 ^ (D * ν x))]
-        exact Nat.mul_le_mul (Nat.pow_le_pow_right hpos_n (le_max_left D df))
-          (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left D df)))
-      have hlen : (qPadInEnc (x, 2 ^ ν x)).length = 2 * n + 1 + 2 ^ ν x := qPadLen_eq _
-      have hbase : 2 * n + 1 + 2 ^ ν x + 1 ≤ 4 * ((n + 1) * 2 ^ ν x) := by
-        have hn_mul : n + 1 ≤ (n + 1) * 2 ^ ν x := Nat.le_mul_of_pos_right _ hpos_pow
-        have hp_mul : 2 ^ ν x ≤ (n + 1) * 2 ^ ν x := Nat.le_mul_of_pos_left _ hpos_n
-        omega
-      have hpow : (2 * n + 1 + 2 ^ ν x + 1) ^ df ≤ 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) := by
-        calc (2 * n + 1 + 2 ^ ν x + 1) ^ df
-            ≤ (4 * ((n + 1) * 2 ^ ν x)) ^ df := Nat.pow_le_pow_left hbase df
-          _ = 4 ^ df * ((n + 1) ^ df * (2 ^ ν x) ^ df) := by rw [Nat.mul_pow, Nat.mul_pow]
-          _ = 4 ^ df * ((n + 1) ^ df * 2 ^ (df * ν x)) := by rw [← pow_mul, Nat.mul_comm (ν x)]
-          _ ≤ 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) :=
-              Nat.mul_le_mul_left _ (Nat.mul_le_mul
-                (Nat.pow_le_pow_right hpos_n (le_max_right D df))
-                (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_right D df))))
-      have hSf_le : Sf (x, 2 ^ ν x) ≤ cf * 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) :=
-        (hlen ▸ hcf (x, 2 ^ ν x)).trans (by rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left cf hpow)
-      have hC : C * 2 ^ (D * ν x) * (n + 1) ^ D ≤ C * ((n + 1) ^ E * 2 ^ (E * ν x)) := by
-        rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left C h1
-      have hinner : C * 2 ^ (D * ν x) * (n + 1) ^ D + Sf (x, 2 ^ ν x) + 1 ≤
-          (C + cf * 4 ^ df + 1) * ((n + 1) ^ E * 2 ^ (E * ν x)) := by nlinarith
-      exact (Nat.mul_le_mul_left c hinner).trans_eq (by dsimp only [K]; ring)
+      have hlen : (qPadInEnc (x, 2 ^ ν x)).length = 2 * x.length + 1 + 2 ^ ν x := qPadLen_eq _
+      have hbase : 2 * x.length + 1 + 2 ^ ν x + 1 ≤ 4 * ((x.length + 1) * 2 ^ ν x) := by nat_bound
+      have hSf : Sf (x, 2 ^ ν x) ≤ cf * 4 ^ df * ((x.length + 1) ^ E * 2 ^ (E * ν x)) := by
+        nat_bound [hlen ▸ hcf (x, 2 ^ ν x)]
+      simp only [K, encBits, Function.Embedding.refl_apply]
+      nat_bound
   obtain ⟨kM, State, hfin, tm, htm⟩ := hc'
   exact ⟨K, E, t, kM, State, hfin, tm, htm⟩
 

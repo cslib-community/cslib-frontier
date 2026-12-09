@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
@@ -384,12 +385,7 @@ private lemma foldContS_inO : ComputableInO foldContS eSSt encBool
     (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
   have h := foldCont_inO.comp eSSt_state_inO
   refine (h.of_enc_eq (g := foldContS) fun _ => rfl).mono 2 (fun s => ?_) fun s => ?_
-  all_goals
-    have hle : (eSt s.state).length + 1 ≤ (eSSt s).length + 1 :=
-      Nat.add_le_add_right (eSSt_state_length_le s) 1
-    have := Nat.pow_le_pow_left hle 3
-    have := Nat.le_self_pow (by decide : 3 ≠ 0) ((eSSt s).length + 1)
-    omega
+  all_goals nat_bound [eSSt_state_length_le s]
 
 /-- The result: the first two symbols of the output, and whether the machine has halted. -/
 private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
@@ -402,9 +398,7 @@ private lemma foldFinishS_inO : ComputableInO foldFinishS eSSt eOut
     (fun s => ?_) fun s => ?_
   · simp only [foldFinishS, Function.comp_apply]
     cases s.state.cfg.state <;> rfl
-  all_goals
-    have := Nat.le_self_pow (by decide : 3 ≠ 0) ((eSSt s).length + 1)
-    omega
+  all_goals nat_bound
 
 lemma length_eSSt (s : SSt) : (eSSt s).length =
     2 * (eSt s.state).length + 1 + (2 * s.budget + 1 + (encList encUnary s.output).length) := by
@@ -437,19 +431,11 @@ lemma budgetTest_inO : ComputableInO
     have h₅ : cS * (A + 1 + 1) ≤ cS * (2 * (L + 1)) := Nat.mul_le_mul_left _ (by omega)
     have hw : 2 * w + 1 + s.budget + 1 ≤ (4 * cS + 5) * (L + 1) := by nlinarith
     have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-    have hQ : (4 * cS + 5) * (L + 1) ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
-      Nat.mul_le_mul (Nat.le_self_pow (by norm_num) _) hX
-    have hS : (2 * w + 1 + s.budget + 1) ^ 2 ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
-      calc (2 * w + 1 + s.budget + 1) ^ 2 ≤ ((4 * cS + 5) * (L + 1)) ^ 2 :=
-            Nat.pow_le_pow_left hw 2
-        _ = (4 * cS + 5) ^ 2 * (L + 1) ^ 2 := mul_pow ..
-        _ ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega))
-    have hQ1 : L + 1 ≤ (4 * cS + 5) ^ 2 * (L + 1) :=
-      Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))
-    have hQ2 : (4 * cS + 5) * (L + 1) ≤ (4 * cS + 5) ^ 2 * (L + 1) :=
-      Nat.mul_le_mul_right _ (Nat.le_self_pow (by norm_num) _)
+    have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := by nat_bound
+    have hQ : (4 * cS + 5) * (L + 1) ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 := by nat_bound
+    have hS : (2 * w + 1 + s.budget + 1) ^ 2 ≤ (4 * cS + 5) ^ 2 * (L + 1) ^ 3 := by nat_bound
+    have hQ1 : L + 1 ≤ (4 * cS + 5) ^ 2 * (L + 1) := by nat_bound
+    have hQ2 : (4 * cS + 5) * (L + 1) ≤ (4 * cS + 5) ^ 2 * (L + 1) := by nat_bound
     generalize (4 * cS + 5) ^ 2 = Q at *
     generalize (L + 1) ^ 3 = Y at *
   · have e : (3 * Q + 3) * (Y + 1) = 3 * (Q * Y) + 3 * Q + 3 * Y + 3 := by ring
@@ -469,13 +455,7 @@ private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
       eSSt eSSt (fun s => ((eSSt s).length + 1) ^ 3) fun s => (eSSt s).length + 1 := by
     refine (eSSt_mk_inO (foldEnd_inO.comp eSSt_state_inO) eSSt_budget_inO hkeep).mono 8
       (fun s => ?_) fun s => ?_
-    all_goals
-      have e₁ := length_eSSt s
-      generalize (eSSt s).length = L at *
-      generalize (eSt s.state).length = A at *
-      have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-      have hA : (A + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-      omega
+    all_goals nat_bound [length_eSSt s]
   -- the configuration stays
   have hpos := (eSSt_state_inO.fst'.snd'.of_enc_eq (encOut := eCfgFields)
     (g := fun s : SSt => (s.state.cfg.state, s.state.cfg.inputPos, s.state.cfg.workTapes))
@@ -497,17 +477,12 @@ private lemma foldEndS_inO : ComputableInO foldEndS eSSt eSSt
         change (eSt s.state).length = _ at e₃
         dsimp only [St.stepsLeft]
         omega
-      have hsq := Nat.pow_le_pow_left hr 2
-      dsimp only [St.stepsLeft] at hr hsq
-      have hX : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-      have hX2 : (L + 1) ^ 2 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_right (by omega) (by omega)
-      omega
+      dsimp only [St.stepsLeft] at hr
+      nat_bound
   refine ((budgetTest_inO.ite htaken hstay).of_enc_eq (g := foldEndS) fun s => ?_).mono 2
     (fun s => ?_) fun s => ?_
   · simp only [foldEndS, decide_eq_true_eq]
-  all_goals
-    have : (eSSt s).length + 1 ≤ ((eSSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-    split_ifs <;> omega
+  all_goals split_ifs <;> nat_bound
 
 /-! ### The universal machine within a space budget -/
 
@@ -553,10 +528,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
     rw [length_encProd, encBool_apply, List.length_singleton]
     generalize (eSSt _).length = a at this ⊢
     have hlin : 2 * a + 1 + 1 + 1 ≤ 3 * (budgetSpace (d, x, t, b) + 1) := by omega
-    have h₁ := Nat.pow_le_pow_left hlin 2
-    have h₂ : (budgetSpace (d, x, t, b) + 1) ^ 2 ≤ (budgetSpace (d, x, t, b) + 1) ^ 3 :=
-      Nat.pow_le_pow_right (by omega) (by omega)
-    nlinarith
+    nat_bound
   case refine_4 =>
     rintro ⟨d, x, t, b⟩ i - j -
     have := length_eSSt_le' d x b t i j
@@ -566,10 +538,9 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
     have h₁ := length_eSSt_le' d x b t i (inTr.events (eInS (d, x, t, b))).length
     have h₂ := streamState_zero _ foldNextS (inTr.events (eInS (d, x, t, b))) ▸
       length_eSSt_le' d x b t (i + 1) 0
-    have := Nat.pow_le_pow_left (Nat.add_le_add_right h₁ 1) 3
-    have := Nat.pow_le_pow_left (Nat.add_le_add_right h₂ 1) 3
-    have := Nat.le_self_pow (by decide : 3 ≠ 0) (budgetSpace (d, x, t, b) + 1)
-    omega
+    generalize (eSSt _).length = a at h₁ ⊢
+    generalize (eSSt _).length = c at h₂ ⊢
+    nat_bound
   case refine_6 =>
     rintro ⟨d, x, t, b⟩ i -
     have h₁ := length_eSSt_le' d x b t i (inTr.events (eInS (d, x, t, b))).length

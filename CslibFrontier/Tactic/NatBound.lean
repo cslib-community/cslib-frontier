@@ -20,21 +20,22 @@ and `/` using hypotheses already in context (plus optional hint terms `nat_bound
 `bound` require the left- and right-hand sides to match structurally. `nat_bound` bridges these
 gaps using only Lean core `Nat` lemmas:
 
-1. **Goal and division preprocessing:** reduces `a ≤ b / c` (`Nat.le_div_iff_mul_le`),
-   `a / c < b` (`Nat.div_lt_of_lt_mul`), and `a / c ≤ b` (`Nat.div_le_of_le_mul`), and harvests
-   local `≤` / `<` hypotheses, `let`-bindings, and `Nat.div_le_self` / `Nat.div_mul_le_self`.
+1. **Goal and division preprocessing:** reduces `a ≤ b / c` (`Nat.le_div_iff_mul_le`) and
+   `a / c ≤ b` (`Nat.div_le_of_le_mul`), and harvests local `≤` / `<` hypotheses, `let`-bindings,
+   and `Nat.div_le_self` / `Nat.div_mul_le_self`.
 2. **Directed monotone substitution:** rewrites bounded subterms of `lhs` (upper bounds) and `rhs`
-   (lower bounds) through `+`, `*`, `^`, and `/` when the replaced atom is absent from the other
-   side's bases.
+   (lower bounds) through `+`, `*`, and `^` when the replaced atom is absent from the other side's
+   bases.
 3. **Canonical power-monomial normalization:** distributes products over small sums, splits
    `(a * b) ^ k`, collapses `(a ^ m) ^ n`, folds power-of-two bases, and merges equal bases.
 4. **Monomial and sum-of-products domination:** compares normalized monomials factor-by-factor,
    absorbs numeric coefficients into literal or bounded variable bases, drops positive excess RHS
    factors, and dominates multi-term LHS sums by coefficient budgets or power-of-base splitting.
 
-All solver sub-calls run under `withNewMCtxDepth` with metavariable-bearing non-dependent
-hypotheses cleared so outer metavariables are never assigned, only canonical `ℕ` instances are
-matched, and failure restores the proof state.
+All solver sub-calls and hint elaborations run under `withNewMCtxDepth` with non-canonical `ℕ`
+instances, huge ground `Nat.pow` exponents, and metavariable-bearing hypotheses guarded or cleared
+so outer metavariables are never assigned, only canonical `ℕ` instances are matched or built, and
+failure restores the proof state.
 
 ## Main definitions
 
@@ -50,31 +51,36 @@ open Lean Meta Elab Tactic
 private abbrev NBM := ReaderT (IO.Ref (Std.HashMap (Expr × Expr) Bool)) TermElabM
 
 private def mkNat : Expr := mkConst ``Nat
-private def mkAdd (a b : Expr) : MetaM Expr := mkAppM ``HAdd.hAdd #[a, b]
-private def mkSub (a b : Expr) : MetaM Expr := mkAppM ``HSub.hSub #[a, b]
-private def mkMul (a b : Expr) : MetaM Expr := mkAppM ``HMul.hMul #[a, b]
-private def mkPow (a b : Expr) : MetaM Expr := mkAppM ``HPow.hPow #[a, b]
-private def mkDiv (a b : Expr) : MetaM Expr := mkAppM ``HDiv.hDiv #[a, b]
-private def mkRel (strict : Bool) (a b : Expr) : MetaM Expr :=
-  mkAppM (if strict then ``LT.lt else ``LE.le) #[a, b]
-
 private def stdLENat : Expr := mkConst ``instLENat
 private def stdLTNat : Expr := mkConst ``instLTNat
 private def stdHAddNat : Expr := mkApp2 (mkConst ``instHAdd [0]) mkNat (mkConst ``instAddNat)
+private def stdHSubNat : Expr := mkApp2 (mkConst ``instHSub [0]) mkNat (mkConst ``instSubNat)
 private def stdHMulNat : Expr := mkApp2 (mkConst ``instHMul [0]) mkNat (mkConst ``instMulNat)
+private def stdHDivNat : Expr := mkApp2 (mkConst ``instHDiv [0]) mkNat (mkConst ``Nat.instDiv)
+private def stdHModNat : Expr := mkApp2 (mkConst ``instHMod [0]) mkNat (mkConst ``Nat.instMod)
 private def stdHPowNat : Expr :=
   mkApp3 (mkConst ``instHPow [0, 0]) mkNat mkNat
     (mkApp2 (mkConst ``instPowNat [0]) mkNat (mkConst ``instNatPowNat))
-private def stdHDivNat : Expr := mkApp2 (mkConst ``instHDiv [0]) mkNat (mkConst ``Nat.instDiv)
+private def stdMaxNat : Expr := mkConst ``Nat.instMax
+private def stdMinNat : Expr := mkConst ``instMinNat
+
+private def mkBin (op inst a b : Expr) : Expr := mkApp6 op mkNat mkNat mkNat inst a b
+private def mkAdd (a b : Expr) : Expr := mkBin (mkConst ``HAdd.hAdd [0, 0, 0]) stdHAddNat a b
+private def mkSub (a b : Expr) : Expr := mkBin (mkConst ``HSub.hSub [0, 0, 0]) stdHSubNat a b
+private def mkMul (a b : Expr) : Expr := mkBin (mkConst ``HMul.hMul [0, 0, 0]) stdHMulNat a b
+private def mkPow (a b : Expr) : Expr := mkBin (mkConst ``HPow.hPow [0, 0, 0]) stdHPowNat a b
+private def mkRel (strict : Bool) (a b : Expr) : Expr :=
+  mkApp4 (mkConst (if strict then ``LT.lt else ``LE.le) [0]) mkNat
+    (if strict then stdLTNat else stdLENat) a b
+private def mkNatEq (a b : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) mkNat a b
 
 private def natLit? (e : Expr) : Option ℕ :=
   match e.consumeMData with
   | .lit (.natVal n) => some n
+  | .const ``Nat.zero _ => some 0
   | e => match_expr e with
-    | Zero.zero α _ => if α == mkNat then some 0 else none
-    | One.one α _ => if α == mkNat then some 1 else none
     | OfNat.ofNat α n inst =>
-      if α == mkNat && inst.isAppOf ``instOfNatNat then n.rawNatLit? else none
+      if α == mkNat && inst == mkApp (mkConst ``instOfNatNat) n then n.rawNatLit? else none
     | _ => none
 
 private def defEqSafe (a b : Expr) : MetaM Bool :=
@@ -135,39 +141,152 @@ private partial def hasPow (e : Expr) : Bool :=
 private partial def containsBaseAtom (haystack needle : Expr) (inExp : Bool := false) :
     NBM Bool := do
   if ← defEqSafe haystack needle then return true
-  if let some (a, b) ← matchAdd? haystack then
-    if ← containsBaseAtom a needle inExp then return true
-    return ← containsBaseAtom b needle inExp
-  if let some (a, b) ← matchMul? haystack then
-    if ← containsBaseAtom a needle inExp then return true
-    return ← containsBaseAtom b needle inExp
-  if let some (a, b) ← matchDiv? haystack then
-    if ← containsBaseAtom a needle inExp then return true
-    return ← containsBaseAtom b needle inExp
+  for m in #[matchAdd?, matchMul?, matchDiv?] do
+    if let some (a, b) ← m haystack then
+      return (← containsBaseAtom a needle inExp) || (← containsBaseAtom b needle inExp)
   if let some (a, k) ← matchPow? haystack then
-    if ← containsBaseAtom a needle inExp then return true
-    if inExp then return ← containsBaseAtom k needle true
+    return (← containsBaseAtom a needle inExp) || (inExp && (← containsBaseAtom k needle true))
   return false
+
+/-! ### Safety guards: non-canonical `ℕ` instances & huge ground `Nat.pow` -/
+
+private def hasOpenFVar (e : Expr) : MetaM Bool := do
+  let e ← instantiateMVars e
+  if !e.hasFVar then return false
+  let found ← IO.mkRef false; let seen ← IO.mkRef ({} : FVarIdSet)
+  let rec visit : ℕ → Expr → MetaM Unit
+    | 0, _ => pure ()
+    | f + 1, e => do
+      (← instantiateMVars e).forEach' fun sub => do
+        if (← found.get) || !sub.hasFVar then return false
+        if let .fvar id := sub then
+          if !(← seen.get).contains id then
+            seen.modify (·.insert id)
+            if let some v := (← id.getDecl).value? then visit f v else found.set true
+          return false
+        return true
+  visit 32 e; found.get
+
+private def evalSmallGroundNat? (e : Expr) : NBM (Option ℕ) :=
+  let rec go : ℕ → Expr → NBM (Option ℕ)
+    | 0, _ => pure none
+    | f + 1, e => do
+      let e := e.consumeMData
+      if let .fvar id := e then
+        return ← match (← id.getDecl).value? with | some v => go f v | none => pure none
+      if let .letE _ _ v b _ := e then return ← go f (b.instantiate1 v)
+      if let some n := natLit? e then return if n ≤ 10000 then some n else none
+      if let (``Nat.succ, #[a]) := e.getAppFnArgs then
+        return (← go f a).bind fun av => if av + 1 ≤ 10000 then some (av + 1) else none
+      if let some (a, b) ← matchAdd? e then
+        if let (some av, some bv) := (← go f a, ← go f b) then
+          return if av + bv ≤ 10000 then some (av + bv) else none
+      if let some (a, b) ← matchBinOp? ``HSub.hSub ``Nat.sub stdHSubNat e then
+        if let (some av, some bv) := (← go f a, ← go f b) then return some (av - bv)
+      if let some (a, b) ← matchMul? e then
+        if let (some av, some bv) := (← go f a, ← go f b) then
+          return if av * bv ≤ 10000 then some (av * bv) else none
+      return none
+  go 16 e
+
+private def hasUnsafeNatOp (e : Expr) : NBM Bool := do
+  let bad ← IO.mkRef false; let seen ← IO.mkRef ({} : FVarIdSet)
+  let binOps := #[(``HAdd.hAdd, stdHAddNat), (``HMul.hMul, stdHMulNat), (``HSub.hSub, stdHSubNat),
+    (``HDiv.hDiv, stdHDivNat), (``HMod.hMod, stdHModNat), (``HPow.hPow, stdHPowNat)]
+  let relOps := #[(``LE.le, stdLENat), (``LT.lt, stdLTNat), (``GE.ge, stdLENat),
+    (``GT.gt, stdLTNat), (``Max.max, stdMaxNat), (``Min.min, stdMinNat)]
+  let checkPowExp (exp : Expr) : NBM Unit := do
+    if !exp.hasLooseBVars && !(← hasOpenFVar exp) && (← evalSmallGroundNat? exp).isNone then
+      bad.set true
+  let rec visit : ℕ → Expr → NBM Unit
+    | 0, _ => bad.set true
+    | f + 1, e => do
+      (← instantiateMVars e).forEach' fun sub => do
+        if ← bad.get then return false
+        let sub := sub.consumeMData
+        if let .fvar id := sub then
+          if !(← seen.get).contains id then
+            seen.modify (·.insert id)
+            if let some v := (← id.getDecl).value? then visit f v
+          return false
+        if let .letE _ _ v b _ := sub then
+          if !v.hasLooseBVars then visit f v
+          if !sub.hasLooseBVars then visit f (b.instantiate1 v); return false
+          return true
+        if let .const name _ := sub.getAppFn then
+          let args := sub.getAppArgs
+          if args.size == 6 then
+            if !(args[:4].any (·.hasLooseBVars)) then
+              for (op, std) in binOps do
+                if name == op && (← defEqSafe args[0]! mkNat) && (← defEqSafe args[1]! mkNat) &&
+                    (← defEqSafe args[2]! mkNat) && !(← isStdInst args[3]! std) then bad.set true
+            if name == ``HPow.hPow then checkPowExp args[5]!
+          else if args.size == 2 && name == ``Nat.pow then checkPowExp args[1]!
+          else if args.size == 5 && name == ``Pow.pow then checkPowExp args[4]!
+          else if args.size == 4 && !args[0]!.hasLooseBVars && !args[1]!.hasLooseBVars then
+            for (op, std) in relOps do
+              if name == op && (← defEqSafe args[0]! mkNat) && !(← isStdInst args[1]! std) then
+                bad.set true
+          else if name == ``OfNat.ofNat && args.size == 3 && !sub.hasLooseBVars then
+            if (← defEqSafe args[0]! mkNat) &&
+                !(← isStdInst args[2]! (mkApp (mkConst ``instOfNatNat) args[1]!)) then bad.set true
+          else if (name == ``Zero.zero || name == ``One.one) && args.size == 2 &&
+              !sub.hasLooseBVars then
+            let lit := mkNatLit (if name == ``Zero.zero then 0 else 1)
+            if (← defEqSafe args[0]! mkNat) && !(← isStdInst sub lit) then bad.set true
+        return !(← bad.get)
+  visit 32 e; bad.get
 
 /-! ### Isolated solver primitives & relation combinators -/
 
-private def clearMVarPropHyps (g : MVarId) : MetaM MVarId := do
-  let mut g := g
-  for fv in ← g.getNondepPropHyps do
-    if (← g.withContext do instantiateMVars (← fv.getType)).hasExprMVar then g ← g.tryClear fv
-  return g
-
-private def runIsolated (prop : Expr) (tac : TacticM Unit) : TermElabM (Option Expr) := do
-  let s ← saveState
+private def runIsolated (prop : Expr) (tac : TacticM Unit) (clearAllProps : Bool := false) :
+    NBM (Option Expr) := do
+  let prop ← instantiateMVars prop
+  if prop.hasExprMVar || (← hasUnsafeNatOp prop) then return none
+  let s : Term.SavedState ← (saveState : TermElabM _)
+  let msgs0 ← Core.getMessageLog
+  Core.resetMessageLog
   try
     withNewMCtxDepth do
       let g ← mkFreshExprSyntheticOpaqueMVar prop
-      let rest ← Tactic.run (← clearMVarPropHyps g.mvarId!) (withoutRecover tac)
+      let mut badHyps : Array FVarId := #[]
+      let mut badSet : FVarIdSet := {}
+      for decl? in (← getLCtx).decls do
+        let some d := decl? | continue
+        if d.isImplementationDetail || d.isAuxDecl then continue
+        let hty ← instantiateMVars d.type
+        let dep := !badSet.isEmpty && (hty.hasAnyFVar badSet.contains ||
+          (d.value?.any fun v => v.hasAnyFVar badSet.contains))
+        let bad ←
+          if dep then pure true
+          else if ← isProp hty then
+            if hty.hasExprMVar then pure true else hasUnsafeNatOp hty
+          else if let some v := d.value? then
+            let v ← instantiateMVars v
+            if v.hasExprMVar then pure true else hasUnsafeNatOp v
+          else pure false
+        if bad then badHyps := badHyps.push d.fvarId; badSet := badSet.insert d.fvarId
+      let mut gId ← badHyps.foldrM (init := g.mvarId!) fun id cur => cur.tryClear id
+      let lctx0 ← gId.withContext getLCtx
+      if badHyps.any lctx0.contains then (restoreState s : TermElabM _); return none
+      if clearAllProps then
+        for fv in ← gId.getNondepPropHyps do gId ← gId.tryClear fv
+      let rest ← Tactic.run gId (withoutRecover tac)
       guard rest.isEmpty
+      guard !(← Core.getMessageLog).hasErrors
       let pf ← instantiateMVars g
-      guard !pf.hasExprMVar
+      guard (!pf.hasExprMVar && !pf.hasSorry)
       return some pf
-  catch _ => restoreState s; return none
+  catch _ => (restoreState s : TermElabM _); return none
+  finally Core.setMessageLog msgs0
+
+private def mkLitLe (a b : Expr) : MetaM Expr := do
+  mkAppOptM ``Nat.le_of_ble_eq_true #[some a, some b, some (← mkEqRefl (mkConst ``Bool.true))]
+
+private def proveLitRel? (strict : Bool) (a b : ℕ) : MetaM (Option Expr) := do
+  if !(if strict then a < b else a ≤ b) then return none
+  let aE := if strict then mkAdd (mkNatLit a) (mkNatLit 1) else mkNatLit a
+  return some (← mkLitLe aE (mkNatLit b))
 
 private def tryOmegaProp (prop : Expr) : NBM (Option Expr) := do
   if let some (false, a, b) ← matchNatRel? prop then
@@ -198,14 +317,13 @@ private partial def collectPow2Bases (e : Expr) (inPow : Bool := false)
       collectPow2Bases b false (collectPow2Bases a false acc)
     | _ => acc
 
-private def mkPow2Rewrite (B p : ℕ) : TermElabM (Option Expr) := do
-  let some hEq ← runIsolated (← mkEq (← mkPow (mkNatLit 2) (mkNatLit p)) (mkNatLit B))
-    (evalTactic (← `(tactic| decide))) | return none
+private def mkPow2Rewrite (B p : ℕ) : MetaM Expr :=
   withLocalDeclD `k mkNat fun k => do
-    let f ← withLocalDeclD `x mkNat fun x => do mkLambdaFVars #[x] (← mkPow x k)
-    let h1 ← mkCongrArg f (← mkEqSymm hEq)
+    let f ← withLocalDeclD `x mkNat fun x => mkLambdaFVars #[x] (mkPow x k)
+    let h1 ← mkAppOptM ``congrArg #[some mkNat, some mkNat, some (mkNatLit B),
+      some (mkPow (mkNatLit 2) (mkNatLit p)), some f, some (← mkEqRefl (mkNatLit B))]
     let h2 ← mkEqSymm (← mkAppM ``Nat.pow_mul #[mkNatLit 2, mkNatLit p, k])
-    return some (← mkLambdaFVars #[k] (← mkEqTrans h1 h2))
+    mkLambdaFVars #[k] (← mkEqTrans h1 h2)
 
 private def simpExprWith (e : Expr) (consts : Array (Name × Bool)) (extra : Array Expr := #[]) :
     MetaM Simp.Result := do
@@ -222,24 +340,47 @@ private def simpStep (e pf : Expr) (consts : Array (Name × Bool)) (extra : Arra
   let r ← simpExprWith e consts extra
   return (r.expr, ← mkEqTrans pf (← r.getProof))
 
-private def closeEqGrind (a b : Expr) : TermElabM (Option Expr) := do
+private def closeEqGrind (a b : Expr) : NBM (Option Expr) := do
   if ← defEqSafe a b then return some (← mkAppM ``Eq.refl #[a])
-  let eqTy ← mkEq a b
-  let run (keepArith : Bool) : TermElabM (Option Expr) := runIsolated eqTy do
-    let mut g ← getMainGoal
-    for fv in ← g.getNondepPropHyps do
-      if !keepArith then g ← g.tryClear fv
-      else
-        let ty ← g.withContext do instantiateMVars (← fv.getType)
-        if !ty.isAppOfArity ``LE.le 4 && !ty.isAppOfArity ``LT.lt 4 &&
-            !ty.isAppOfArity ``GE.ge 4 && !ty.isAppOfArity ``GT.gt 4 &&
-            !ty.isAppOfArity ``Eq 3 then g ← g.tryClear fv
-    replaceMainGoal [g]
-    withConfig (fun c => { c with zeta := false, zetaDelta := false }) <|
-      evalTactic (← `(tactic| grind))
-  if let some pf ← run false then return some pf
-  if hasOp ``HSub.hSub ``Nat.sub a || hasOp ``HSub.hSub ``Nat.sub b then return ← run true
-  return none
+  let run (x y : Expr) := do
+    runIsolated (mkNatEq x y)
+      (withConfig (fun c => { c with zeta := false, zetaDelta := false }) <|
+        evalTactic (← `(tactic| grind)))
+      (clearAllProps := true)
+  if let some pf ← run a b then return some pf
+  if !(← hasUnsafeNatOp a) && !(← hasUnsafeNatOp b) then return none
+  -- Abstract ground large-exponent `Nat.pow` subterms as opaque `ℕ` variables so `grind` proves
+  -- AC/ring equalities (e.g. `240 * 2 ^ 120001 = 2 ^ 120001 * 240`) without evaluating `Nat.pow`.
+  let atoms ← IO.mkRef (#[] : Array Expr)
+  let rec collect : ℕ → Expr → NBM Unit
+    | 0, _ => pure ()
+    | f + 1, e => do
+      if let some (_, exp) ← matchPow? e then
+        if !e.hasLooseBVars && !(← hasOpenFVar exp) && (← evalSmallGroundNat? exp).isNone then
+          if !(← (← atoms.get).anyM (defEqSafe · e)) then atoms.modify (·.push e)
+          return
+      for m in #[matchAdd?, matchMul?] do
+        if let some (x, y) ← m e then collect f x; collect f y; return
+  collect 32 a; collect 32 b
+  let ps ← atoms.get
+  if ps.isEmpty then return none
+  let decls := ps.mapIdx fun i _ => (Name.mkSimple s!"_nbP{i}", fun _ => pure mkNat)
+  withLocalDeclsD decls fun xs => do
+    let rec subst : ℕ → Expr → NBM Expr
+      | 0, e => pure e
+      | f + 1, e => do
+        for i in [:ps.size] do
+          if ← defEqSafe ps[i]! e then return xs[i]!
+        if let some (x, y) ← matchAdd? e then return mkAdd (← subst f x) (← subst f y)
+        if let some (x, y) ← matchMul? e then return mkMul (← subst f x) (← subst f y)
+        return e
+    let a' ← subst 32 a; let b' ← subst 32 b
+    let some pf' ← run a' b' | return none
+    let pf := mkAppN (← mkLambdaFVars xs pf') ps
+    if ← withNewMCtxDepth <| withTransparency .instances <|
+        isDefEq (← inferType pf) (mkNatEq a b) then
+      return some pf
+    return none
 
 private def powBaseConsts : Array (Name × Bool) := #[
   (``Nat.mul_pow, false), (``Nat.pow_mul, true), (``Nat.pow_one, false), (``Nat.pow_zero, false),
@@ -249,12 +390,12 @@ private def powBaseConsts : Array (Name × Bool) := #[
 private def powAddConsts : Array (Name × Bool) := #[
   (``Nat.pow_add, false), (``Nat.pow_one, false), (``Nat.pow_zero, false)]
 
-private def proveNatEq? (a b : Expr) : TermElabM (Option Expr) := do
+private def proveNatEq? (a b : Expr) : NBM (Option Expr) := do
   if ← defEqSafe a b then return some (← mkAppM ``Eq.refl #[a])
   let mut pow2Pfs : Array Expr := #[]
   for (B, p) in collectPow2Bases b false (collectPow2Bases a false) do
-    if let some h ← mkPow2Rewrite B p then pow2Pfs := pow2Pfs.push h
-  let finish (a' pfA b' pfB : Expr) : TermElabM (Option Expr) := do
+    pow2Pfs := pow2Pfs.push (← mkPow2Rewrite B p)
+  let finish (a' pfA b' pfB : Expr) : NBM (Option Expr) := do
     let some hMid ← closeEqGrind a' b' | return none
     return some (← mkEqTrans pfA (← mkEqTrans hMid (← mkEqSymm pfB)))
   let (a0, pfA0) ← simpStep a (← mkAppM ``Eq.refl #[a]) powBaseConsts pow2Pfs
@@ -264,10 +405,6 @@ private def proveNatEq? (a b : Expr) : TermElabM (Option Expr) := do
   let (a1, pfA1) ← simpStep a0 pfA0 powAddConsts
   let (b1, pfB1) ← simpStep b0 pfB0 powAddConsts
   finish a1 pfA1 b1 pfB1
-
-private def proveLitRel? (strict : Bool) (a b : ℕ) : TermElabM (Option Expr) := do
-  if !(if strict then a < b else a ≤ b) then return none
-  runIsolated (← mkRel strict (mkNatLit a) (mkNatLit b)) (evalTactic (← `(tactic| decide)))
 
 private partial def provePos? (e : Expr) : NBM (Option Expr) := do
   if let some n := natLit? e then
@@ -283,7 +420,7 @@ private partial def provePos? (e : Expr) : NBM (Option Expr) := do
       return some (← mkAppM ``Nat.lt_of_lt_of_le #[ha, ← mkAppM ``Nat.le_add_right #[a, b]])
     if let some hb ← provePos? b then
       return some (← mkAppM ``Nat.lt_of_lt_of_le #[hb, ← mkAppM ``Nat.le_add_left #[b, a]])
-  tryOmegaProp (← mkRel true (mkNatLit 0) e)
+  tryOmegaProp (mkRel true (mkNatLit 0) e)
 
 private def mkRelTrans (s1 s2 : Bool) (h1 h2 : Expr) : MetaM Expr :=
   mkAppM (match s1, s2 with
@@ -314,7 +451,7 @@ private def combineMulRel (wantStrict : Bool) (l1 r1 : Expr) (s1 : Bool) (h1 : E
   return (false, ← mkAppM ``Nat.mul_le_mul #[← toLe s1 h1, ← toLe s2 h2])
 
 private def mkCongrMulLeft (c eqPf : Expr) : MetaM Expr := do
-  let fn ← withLocalDeclD `x mkNat fun x => do mkLambdaFVars #[x] (← mkMul c x)
+  let fn ← withLocalDeclD `x mkNat fun x => mkLambdaFVars #[x] (mkMul c x)
   mkAppM ``congrArg #[fn, eqPf]
 
 private def minAbsorbExp? (strict : Bool) (c1 c2 B : ℕ) : Option ℕ :=
@@ -334,32 +471,33 @@ private structure Mono where
 
 private instance : Inhabited Mono := ⟨{ coeff := 0, factors := #[] }⟩
 
-private def mkPowOpt (b e : Expr) : MetaM Expr :=
-  if natLit? e == some 1 then pure b else mkPow b e
+private def mkPowOpt (b e : Expr) : Expr :=
+  if natLit? e == some 1 then b else mkPow b e
 
-private def prodExpr (fs : Array (Expr × Expr)) : MetaM Expr := do
-  if fs.isEmpty then return mkNatLit 1
-  let mut acc ← mkPowOpt fs.back!.1 fs.back!.2
-  for i in [0 : fs.size - 1] do
-    let (b, e) := fs[fs.size - 2 - i]!
-    acc ← mkMul (← mkPowOpt b e) acc
-  return acc
+private def prodExpr (fs : Array (Expr × Expr)) : Expr :=
+  if fs.isEmpty then mkNatLit 1
+  else Id.run do
+    let mut acc := mkPowOpt fs.back!.1 fs.back!.2
+    for i in [0 : fs.size - 1] do
+      let (b, e) := fs[fs.size - 2 - i]!
+      acc := mkMul (mkPowOpt b e) acc
+    return acc
 
-private def monoExpr (m : Mono) : MetaM Expr := do
-  if m.factors.isEmpty then return mkNatLit m.coeff
-  let p ← prodExpr m.factors
-  if m.coeff == 1 then return p else mkMul (mkNatLit m.coeff) p
+private def monoExpr (m : Mono) : Expr :=
+  if m.factors.isEmpty then mkNatLit m.coeff
+  else let p := prodExpr m.factors; if m.coeff == 1 then p else mkMul (mkNatLit m.coeff) p
 
-private def sumExpr (ms : Array Mono) : MetaM Expr := do
-  if ms.isEmpty then return mkNatLit 0
-  let mut acc ← monoExpr ms.back!
-  for i in [0 : ms.size - 1] do acc ← mkAdd (← monoExpr ms[ms.size - 2 - i]!) acc
-  return acc
+private def sumExpr (ms : Array Mono) : Expr :=
+  if ms.isEmpty then mkNatLit 0
+  else Id.run do
+    let mut acc := monoExpr ms.back!
+    for i in [0 : ms.size - 1] do acc := mkAdd (monoExpr ms[ms.size - 2 - i]!) acc
+    return acc
 
 private def insertFactorPure (fs : Array (Expr × Expr)) (b e : Expr) :
     MetaM (Array (Expr × Expr)) := do
   for i in [:fs.size] do
-    if ← defEqSafe fs[i]!.1 b then return fs.set! i (b, ← mkAdd fs[i]!.2 e)
+    if ← defEqSafe fs[i]!.1 b then return fs.set! i (b, mkAdd fs[i]!.2 e)
   let mut out : Array (Expr × Expr) := #[]
   let mut placed := false
   for (b0, e0) in fs do
@@ -375,19 +513,22 @@ private def mulMonoPure (m1 m2 : Mono) : MetaM Mono := do
 private def powMonoPure (m : Mono) (k : Expr) : MetaM Mono := do
   let mut fs : Array (Expr × Expr) := #[]
   for (b, e) in m.factors do
-    let ek ← match natLit? e, natLit? k with
-      | some 1, _ => pure k
-      | some ev, some kv => pure (mkNatLit (ev * kv))
+    let ek := match natLit? e, natLit? k with
+      | some 1, _ => k
+      | some ev, some kv =>
+        if ev ≤ 10000 && kv ≤ 10000 then mkNatLit (ev * kv) else mkMul e k
       | _, _ => mkMul e k
     fs ← insertFactorPure fs b ek
   match natLit? k with
   | some kv =>
-    if m.coeff ≤ 1 || kv == 0 ||
-        (kv ≤ 6 && m.coeff ^ kv ≤ 100000 && !(m.coeff == 2 && fs.any (natLit? ·.1 == some 2))) then
+    if m.coeff == 1 || kv == 0 then return { coeff := 1, factors := fs }
+    if m.coeff == 0 then return { coeff := 0, factors := fs }
+    if kv ≤ 6 && m.coeff ≤ 100000 && m.coeff ^ kv ≤ 100000 &&
+        !(m.coeff == 2 && fs.any (natLit? ·.1 == some 2)) then
       return { coeff := m.coeff ^ kv, factors := fs }
   | none => if m.coeff == 1 then return { coeff := 1, factors := fs }
   if let some p := exactPow2? m.coeff then
-    return { coeff := 1, factors := ← insertFactorPure fs (mkNatLit 2) (← mkMul (mkNatLit p) k) }
+    return { coeff := 1, factors := ← insertFactorPure fs (mkNatLit 2) (mkMul (mkNatLit p) k) }
   return { coeff := 1, factors := ← insertFactorPure fs (mkNatLit m.coeff) k }
 
 private def addMonosPure (ms1 ms2 : Array Mono) : MetaM (Array Mono) := do
@@ -424,8 +565,8 @@ private partial def toSumOfMonos (e : Expr) (expandMul : Bool := true) (inMul : 
   if let some (a, k) ← matchPow? e then
     if natLit? k == some 0 then return #[{ coeff := 1, factors := #[] }]
     if let some (u, v) ← matchMul? a then
-      let mU ← toSumOfMonos (← mkPow u k) expandMul true
-      let mV ← toSumOfMonos (← mkPow v k) expandMul true
+      let mU ← toSumOfMonos (mkPow u k) expandMul true
+      let mV ← toSumOfMonos (mkPow v k) expandMul true
       if hU : mU.size = 1 then if hV : mV.size = 1 then
         return #[← mulMonoPure (mU[0]'(by omega)) (mV[0]'(by omega))]
     let msA ← toSumOfMonos a expandMul true
@@ -486,15 +627,15 @@ private partial def monoRewrite (e src dst h : Expr) (rev : Bool := false) :
     NBM (Option (Expr × Expr)) := do
   if e == dst then return none
   if ← defEqSafe e src then return some (dst, h)
-  let rwBin (a b : Expr) (mk : Expr → Expr → MetaM Expr) (rL rR rB : Name) (lSwap : Bool) :
+  let rwBin (a b : Expr) (mk : Expr → Expr → Expr) (rL rR rB : Name) (lSwap : Bool) :
       NBM (Option (Expr × Expr)) := do
     match (← monoRewrite a src dst h rev), (← monoRewrite b src dst h rev) with
     | none, none => return none
     | some (a', ha), none =>
-      return some (← mk a' b, ← mkAppM rL (if lSwap then #[b, ha] else #[ha, b]))
+      return some (mk a' b, ← mkAppM rL (if lSwap then #[b, ha] else #[ha, b]))
     | none, some (b', hb) =>
-      return some (← mk a b', ← mkAppM rR (if lSwap then #[a, hb] else #[hb, a]))
-    | some (a', ha), some (b', hb) => return some (← mk a' b', ← mkAppM rB #[ha, hb])
+      return some (mk a b', ← mkAppM rR (if lSwap then #[a, hb] else #[hb, a]))
+    | some (a', ha), some (b', hb) => return some (mk a' b', ← mkAppM rB #[ha, hb])
   if let some (a, b) ← matchAdd? e then
     return ← rwBin a b mkAdd ``Nat.add_le_add_right ``Nat.add_le_add_left ``Nat.add_le_add false
   if let some (a, b) ← matchMul? e then
@@ -504,43 +645,40 @@ private partial def monoRewrite (e src dst h : Expr) (rev : Bool := false) :
     let rk? ← if rev || hasPow dst then pure none else monoRewrite k src dst h rev
     match ra?, rk? with
     | none, none => return none
-    | some (a', ha), none => return some (← mkPow a' k, ← mkAppM ``Nat.pow_le_pow_left #[ha, k])
+    | some (a', ha), none => return some (mkPow a' k, ← mkAppM ``Nat.pow_le_pow_left #[ha, k])
     | none, some (k', hk) =>
       if let some hp ← provePos? a then
-        return some (← mkPow a k', ← mkAppM ``Nat.pow_le_pow_right #[hp, hk])
+        return some (mkPow a k', ← mkAppM ``Nat.pow_le_pow_right #[hp, hk])
     | some (a', ha), some (k', hk) =>
       let h1 ← mkAppM ``Nat.pow_le_pow_left #[ha, k]
       if let some hp ← provePos? a' then
         let h2 ← mkAppM ``Nat.pow_le_pow_right #[hp, hk]
-        return some (← mkPow a' k', ← mkAppM ``Nat.le_trans (if rev then #[h2, h1] else #[h1, h2]))
-      return some (← mkPow a' k, h1)
-  if let some (a, b) ← matchDiv? e then
-    if let some (a', ha) ← monoRewrite a src dst h rev then
-      return some (← mkDiv a' b, ← mkAppM ``Nat.div_le_div_right #[ha])
+        return some (mkPow a' k', ← mkAppM ``Nat.le_trans #[h1, h2])
+      return some (mkPow a' k, h1)
   return none
 
 private partial def monoRewriteStrict (e src dst h : Expr) : NBM (Option (Expr × Expr)) := do
   if ← defEqSafe e src then return some (dst, h)
   if let some (a, b) ← matchAdd? e then
     if let some (a', ha) ← monoRewriteStrict a src dst h then
-      return some (← mkAdd a' b, ← mkAppM ``Nat.add_lt_add_right #[ha, b])
+      return some (mkAdd a' b, ← mkAppM ``Nat.add_lt_add_right #[ha, b])
     if let some (b', hb) ← monoRewriteStrict b src dst h then
-      return some (← mkAdd a b', ← mkAppM ``Nat.add_lt_add_left #[hb, a])
+      return some (mkAdd a b', ← mkAppM ``Nat.add_lt_add_left #[hb, a])
   if let some (a, b) ← matchMul? e then
     if let some (a', ha) ← monoRewriteStrict a src dst h then
       if let some hb ← provePos? b then
-        return some (← mkMul a' b, ← mkAppM ``Nat.mul_lt_mul_of_pos_right #[ha, hb])
+        return some (mkMul a' b, ← mkAppM ``Nat.mul_lt_mul_of_pos_right #[ha, hb])
     if let some (b', hb) ← monoRewriteStrict b src dst h then
       if let some ha ← provePos? a then
-        return some (← mkMul a b', ← mkAppM ``Nat.mul_lt_mul_of_pos_left #[hb, ha])
+        return some (mkMul a b', ← mkAppM ``Nat.mul_lt_mul_of_pos_left #[hb, ha])
   if let some (a, k) ← matchPow? e then
     if let some (a', ha) ← monoRewriteStrict a src dst h then
       if let some hk ← provePos? k then
         let hne ← mkAppM ``Nat.ne_of_gt #[hk]
-        return some (← mkPow a' k, ← mkAppM ``Nat.pow_lt_pow_left #[ha, hne])
+        return some (mkPow a' k, ← mkAppM ``Nat.pow_lt_pow_left #[ha, hne])
     if let some (k', hk) ← monoRewriteStrict k src dst h then
-      if let some ha1 ← tryOmegaProp (← mkRel true (mkNatLit 1) a) then
-        return some (← mkPow a k', ← mkAppM ``Nat.pow_lt_pow_right #[ha1, hk])
+      if let some ha1 ← tryOmegaProp (mkRel true (mkNatLit 1) a) then
+        return some (mkPow a k', ← mkAppM ``Nat.pow_lt_pow_right #[ha1, hk])
   return none
 
 private def monoSubstLhs (lhs rhs : Expr) (hyps : Array NatHyp) (skipStrictSrc : Bool := false) :
@@ -570,7 +708,7 @@ private def monoSubstLhs (lhs rhs : Expr) (hyps : Array NatHyp) (skipStrictSrc :
 
 /-! ### Monomial & sum-of-products domination solver -/
 
-private def bridgeEqRel (strict : Bool) (lhs eL eR rhs pf : Expr) : TermElabM (Option Expr) := do
+private def bridgeEqRel (strict : Bool) (lhs eL eR rhs pf : Expr) : NBM (Option Expr) := do
   let some hL ← proveNatEq? lhs eL | return none
   let some hR ← proveNatEq? eR rhs | return none
   let h1 ← mkRelTrans false strict (← mkAppM ``Nat.le_of_eq #[hL]) pf
@@ -580,18 +718,19 @@ mutual
 
 private partial def proveRel (depth : ℕ) (hyps : Array NatHyp) (strict : Bool) (lhs rhs : Expr)
     (allowBranch : Bool := true) (subBudget : ℕ := 2) : NBM (Option Expr) := do
-  if let some pf ← tryOmegaProp (← mkRel strict lhs rhs) then return some pf
+  for hyp in hyps do
+    if (!strict || hyp.strict) then
+      if (← defEqSafe hyp.lhs lhs) && (← defEqSafe hyp.rhs rhs) then
+        return some (← if strict then pure hyp.pf else toLe hyp.strict hyp.pf)
+  if let some pf ← tryOmegaProp (mkRel strict lhs rhs) then return some pf
   if depth == 0 then return none
   if !strict then
     if let some (b, c) ← matchDiv? rhs then
       if let some hpos ← provePos? c then
-        let mulLC ← mkMul lhs c
-        if let some hmul ← proveRel (depth - 1) hyps false mulLC b allowBranch subBudget then
+        if let some hmul ←
+            proveRel (depth - 1) hyps false (mkMul lhs c) b allowBranch subBudget then
           let iff ← mkAppOptM ``Nat.le_div_iff_mul_le #[some c, some lhs, some b, some hpos]
           return some (← mkAppM ``Iff.mpr #[iff, hmul])
-  else if let some (a, c) ← matchDiv? lhs then
-    if let some hmul ← proveRel (depth - 1) hyps true a (← mkMul c rhs) allowBranch subBudget then
-      return some (← mkAppM ``Nat.div_lt_of_lt_mul #[hmul])
   if let some pf ← proveNormalized depth hyps strict lhs rhs false 0 then return some pf
   if strict then
     let (lhs1, hsub1) ← monoSubstLhs lhs rhs hyps (skipStrictSrc := true)
@@ -628,10 +767,8 @@ private partial def proveRel (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
             return some (← mkRelTrans strict false pf2 hrhs)
   if !strict then
     if let some (a, c) ← matchDiv? lhs then
-      if let some hmul ← proveRel (depth - 1) hyps false a (← mkMul c rhs) false 0 then
+      if let some hmul ← proveRel (depth - 1) hyps false a (mkMul c rhs) false 0 then
         return some (← mkAppM ``Nat.div_le_of_le_mul #[hmul])
-  else if let some hle ← proveRel (depth - 1) hyps false (← mkAdd lhs (mkNatLit 1)) rhs false 0 then
-    return some (← mkAppM ``Nat.lt_of_succ_le #[hle])
   return none
 
 private partial def proveNormalized (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
@@ -639,11 +776,11 @@ private partial def proveNormalized (depth : ℕ) (hyps : Array NatHyp) (strict 
   let mut prevPair : Option (Expr × Expr) := none
   for expandMul in (if subProdOnly then #[false] else #[false, true]) do
     let msL ← toSumOfMonos lhs expandMul; let msR ← toSumOfMonos rhs expandMul
-    let eL ← sumExpr msL; let eR ← sumExpr msR
+    let eL := sumExpr msL; let eR := sumExpr msR
     if prevPair == some (eL, eR) then continue
     prevPair := some (eL, eR)
     if !subProdOnly then
-      if let some pf ← tryOmegaProp (← mkRel strict eL eR) then
+      if let some pf ← tryOmegaProp (mkRel strict eL eR) then
         if let some res ← bridgeEqRel strict lhs eL eR rhs pf then return some res
       if let some pf ← proveSumRel depth hyps strict msL msR then
         if let some res ← bridgeEqRel strict lhs eL eR rhs pf then return some res
@@ -651,7 +788,7 @@ private partial def proveNormalized (depth : ℕ) (hyps : Array NatHyp) (strict 
         for hyp in hyps do
           if !hyp.strict then
             if ← defEqSafe hyp.rhs rhs then
-              if ← defEqSafe eL (← sumExpr (← toSumOfMonos hyp.lhs expandMul)) then
+              if ← defEqSafe eL (sumExpr (← toSumOfMonos hyp.lhs expandMul)) then
                 if let some hEq ← proveNatEq? lhs hyp.lhs then
                   return some (← mkAppM ``Nat.le_trans #[← mkAppM ``Nat.le_of_eq #[hEq], hyp.pf])
     if hL : msL.size = 1 then
@@ -680,30 +817,30 @@ private partial def proveNormalized (depth : ℕ) (hyps : Array NatHyp) (strict 
               let exps := if subBudget == 1 then (if isNonTrivH then #[1] else #[])
                 else if isNonTrivH then #[1, 2, 3, 4] else #[2, 3, 4]
               for c in exps do
-                if mH.coeff > 1 && mH.coeff ^ c > 100000 then continue
+                if mH.coeff > 1 && (mH.coeff > 100000 || mH.coeff ^ c > 100000) then continue
                 let mHc ← if c == 1 then pure mH else powMonoPure mH (mkNatLit c)
                 let mut qFs := mL.factors; let mut ok := true; let mut exactMatch := true
                 for (bH, eH) in mHc.factors do
                   let some idx ← qFs.findIdxM? fun (bL, _) => defEqSafe bL bH | ok := false; break
                   let (bL, eL) := qFs[idx]!
                   if ← defEqSafe eL eH then qFs := qFs.eraseIdx! idx
-                  else if (← tryOmegaProp (← mkRel false eH eL)).isSome then
-                    if (← tryOmegaProp (← mkRel false eL eH)).isSome then qFs := qFs.eraseIdx! idx
-                    else qFs := qFs.set! idx (bL, ← mkSub eL eH); exactMatch := false
+                  else if (← tryOmegaProp (mkRel false eH eL)).isSome then
+                    if (← tryOmegaProp (mkRel false eL eH)).isSome then qFs := qFs.eraseIdx! idx
+                    else qFs := qFs.set! idx (bL, mkSub eL eH); exactMatch := false
                   else ok := false; break
                 if !ok then break
                 let qC := (mL.coeff + mHc.coeff - 1) / mHc.coeff
-                let qE ← monoExpr { coeff := qC, factors := qFs }
+                let qE := monoExpr { coeff := qC, factors := qFs }
                 let (hLhs, hRhs, hPf) ← if c == 1 then pure (hyp.lhs, hyp.rhs, hyp.pf)
                   else
                     let cL := mkNatLit c
-                    pure (← mkPow hyp.lhs cL, ← mkPow hyp.rhs cL,
+                    pure (mkPow hyp.lhs cL, mkPow hyp.rhs cL,
                       ← mkAppM ``Nat.pow_le_pow_left #[hyp.pf, cL])
-                let qH ← mkMul qE hLhs
+                let qH := mkMul qE hLhs
                 if let some h1 ← proveNormalized (depth - 1) hyps false lhs qH false 0 then
                   let h12 ← mkAppM ``Nat.le_trans #[h1, ← mkAppM ``Nat.mul_le_mul_left #[qE, hPf]]
                   if let some h3 ←
-                      proveRel (depth - 1) hyps strict (← mkMul qE hRhs) rhs false
+                      proveRel (depth - 1) hyps strict (mkMul qE hRhs) rhs false
                         (subBudget - 1) then
                     return some (← mkRelTrans false strict h12 h3)
                 if exactMatch then break
@@ -711,10 +848,7 @@ private partial def proveNormalized (depth : ℕ) (hyps : Array NatHyp) (strict 
 
 private partial def proveSumRel (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
     (msL msR : Array Mono) : NBM (Option Expr) := do
-  if msL.isEmpty then
-    return ← if !strict then pure (some (← mkAppM ``Nat.zero_le #[← sumExpr msR]))
-      else provePos? (← sumExpr msR)
-  if msR.isEmpty then return none
+  if msL.isEmpty || msR.isEmpty then return none
   if hL : msL.size = 1 then if hR : msR.size = 1 then
     return ← proveMonoRel depth hyps strict (msL[0]'(by omega)) (msR[0]'(by omega))
   if let some pf ← proveSumByBudget depth hyps strict msL msR then return some pf
@@ -748,24 +882,14 @@ private partial def proveSumByBudget (depth : ℕ) (hyps : Array NatHyp) (strict
     matched := matched.push (j, u, isSt, pf)
   let rec buildSum (i : ℕ) : NBM (Expr × Bool × Expr) := do
     let (j, u, isSt, pf) := matched[i]!
-    let bE ← monoExpr { coeff := u, factors := msR[j]!.factors }
+    let bE := monoExpr { coeff := u, factors := msR[j]!.factors }
     if i + 1 == msL.size then return (bE, isSt, pf)
     let (rE, rSt, rPf) ← buildSum (i + 1)
     let (totSt, totPf) ← combineAddRel isSt pf rSt rPf
-    return (← mkAdd bE rE, totSt, totPf)
+    return (mkAdd bE rE, totSt, totPf)
   let (bSum, bStrict, hSum) ← buildSum 0
-  let rhsE ← sumExpr msR
-  if strict && !bStrict then
-    for j in [:msR.size] do
-      if rem[j]! > 0 then
-        let pPos ← prodExpr msR[j]!.factors
-        if let some hPos ← provePos? pPos then
-          if let some hLe ← tryOmegaProp (← mkRel false (← mkAdd bSum pPos) rhsE) then
-            let hAdd ← mkAppM ``Nat.add_lt_add_left #[hPos, bSum]
-            let hLt ← mkAppM ``Nat.lt_of_lt_of_le #[hAdd, hLe]
-            return some (← mkAppM ``Nat.lt_of_le_of_lt #[hSum, hLt])
-    return none
-  let some hTail ← tryOmegaProp (← mkRel false bSum rhsE) | return none
+  if strict && !bStrict then return none
+  let some hTail ← tryOmegaProp (mkRel false bSum (sumExpr msR)) | return none
   return some (← mkRelTrans bStrict false hSum hTail)
 
 private partial def proveSumByPowSplit (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
@@ -778,23 +902,23 @@ private partial def proveSumByPowSplit (depth : ℕ) (hyps : Array NatHyp) (stri
     let some B := natLit? b | continue
     let some k := minAbsorbExp? strict totalCoeff mR.coeff B | continue
     let kLit := mkNatLit k
-    let some _ ← tryOmegaProp (← mkRel false kLit e) | continue
-    let splitFs := mR.factors.set! idx (b, ← mkSub e kLit)
+    let some _ ← tryOmegaProp (mkRel false kLit e) | continue
+    let splitFs := mR.factors.set! idx (b, mkSub e kLit)
     let mut pfs : Array (Expr × Expr) := #[]
     for mL in msL do
       let termTarget : Mono := { coeff := mL.coeff, factors := splitFs }
       if let some pf ← proveMonoRel subDepth hyps false mL termTarget then
-        pfs := pfs.push (← monoExpr termTarget, pf)
+        pfs := pfs.push (monoExpr termTarget, pf)
       else break
     if pfs.size != msL.size then continue
     let rec sumCopies (i : ℕ) : NBM (Expr × Expr) := do
       let (tE, tPf) := pfs[i]!
       if i + 1 == pfs.size then return (tE, tPf)
       let (rE, rPf) ← sumCopies (i + 1)
-      return (← mkAdd tE rE, ← mkAppM ``Nat.add_le_add #[tPf, rPf])
+      return (mkAdd tE rE, ← mkAppM ``Nat.add_le_add #[tPf, rPf])
     let (copiesE, hCopies) ← sumCopies 0
     let lhsSplit : Mono := { coeff := totalCoeff, factors := splitFs }
-    let some hCopiesLe ← tryOmegaProp (← mkRel false copiesE (← monoExpr lhsSplit)) | continue
+    let some hCopiesLe ← tryOmegaProp (mkRel false copiesE (monoExpr lhsSplit)) | continue
     if let some h2 ← proveMonoRel subDepth hyps strict lhsSplit mR then
       return some (← mkRelTrans false strict (← mkAppM ``Nat.le_trans #[hCopies, hCopiesLe]) h2)
   return none
@@ -802,14 +926,14 @@ private partial def proveSumByPowSplit (depth : ℕ) (hyps : Array NatHyp) (stri
 private partial def matchFactorPair (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
     (sameBaseOnly : Bool) (bL eL bR eR : Expr) : NBM (Option (Bool × Expr)) := do
   if ← defEqSafe bL bR then
-    if ← defEqSafe eL eR then return some (false, ← mkAppM ``Nat.le_refl #[← mkPow bL eL])
+    if ← defEqSafe eL eR then return some (false, ← mkAppM ``Nat.le_refl #[mkPow bL eL])
     if !strict then
-      if let some hEq ← tryOmegaProp (← mkEq eL eR) then
-        let fn ← withLocalDeclD `x mkNat fun x => do mkLambdaFVars #[x] (← mkPow bL x)
+      if let some hEq ← tryOmegaProp (mkNatEq eL eR) then
+        let fn ← withLocalDeclD `x mkNat fun x => mkLambdaFVars #[x] (mkPow bL x)
         return some (false, ← mkAppM ``Nat.le_of_eq #[← mkAppM ``congrArg #[fn, hEq]])
     if let some hBpos ← provePos? bL then
       if strict then
-        if let some hB1 ← tryOmegaProp (← mkRel true (mkNatLit 1) bL) then
+        if let some hB1 ← tryOmegaProp (mkRel true (mkNatLit 1) bL) then
           if let some hLt ← proveRel (depth - 1) hyps true eL eR then
             return some (true, ← mkAppM ``Nat.pow_lt_pow_right #[hB1, hLt])
       if let some hLe ← proveRel (depth - 1) hyps false eL eR then
@@ -833,13 +957,6 @@ private partial def matchFactorPair (depth : ℕ) (hyps : Array NatHyp) (strict 
 
 private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : Bool)
     (m1 m2 : Mono) : NBM (Option Expr) := do
-  if m1.coeff == 0 then
-    let e2 ← monoExpr m2
-    if !strict then return some (← mkAppM ``Nat.zero_le #[e2])
-    if let (some hp, some h0) := (← provePos? e2, ← proveNatEq? (← monoExpr m1) (mkNatLit 0)) then
-      return some (← mkAppM ``Nat.lt_of_le_of_lt #[← mkAppM ``Nat.le_of_eq #[h0], hp])
-    return none
-  if m2.coeff == 0 then return none
   let mut usedR := Array.replicate m2.factors.size false
   let mut usedL := Array.replicate m1.factors.size false
   let mut pairs : Array (ℕ × Option ℕ × Bool × Expr) := #[]
@@ -856,15 +973,14 @@ private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : B
         let (k, bPowK, hLit) ← match natLit? bR with
           | some B =>
             let some k := minAbsorbExp? absSt m1.coeff m2.coeff B | continue
-            let bPowK ← mkPow bR (mkNatLit k)
-            let some hLit ← runIsolated (← mkRel absSt c1Lit (← mkMul c2Lit bPowK))
-              (evalTactic (← `(tactic| decide))) | continue
-            pure (k, bPowK, hLit)
+            let bPowK := mkPow bR (mkNatLit k)
+            let lhsLit := if absSt then mkAdd c1Lit (mkNatLit 1) else c1Lit
+            pure (k, bPowK, ← mkLitLe lhsLit (mkMul c2Lit bPowK))
           | none =>
             let mut varAbs? : Option (ℕ × Expr × Expr) := none
-            if let some hLit1 ← tryOmegaProp (← mkRel absSt c1Lit (← mkMul c2Lit bR)) then
+            if let some hLit1 ← tryOmegaProp (mkRel absSt c1Lit (mkMul c2Lit bR)) then
               let hEq1 ← mkCongrMulLeft c2Lit (← mkEqSymm (← mkAppM ``Nat.pow_one #[bR]))
-              varAbs? := some (1, ← mkPow bR (mkNatLit 1),
+              varAbs? := some (1, mkPow bR (mkNatLit 1),
                 ← mkRelTrans absSt false hLit1 (← mkAppM ``Nat.le_of_eq #[hEq1]))
             else if !absSt then
               for hyp in hyps do
@@ -885,8 +1001,8 @@ private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : B
         let res? ← match matchL? with
           | some lIdx =>
             let eL := m1.factors[lIdx]!.2
-            if let some hExp ← proveRel (depth - 1) hyps false (← mkAdd kLit eL) eR then
-              let bPowL ← mkPow bR eL
+            if let some hExp ← proveRel (depth - 1) hyps false (mkAdd kLit eL) eR then
+              let bPowL := mkPow bR eL
               let hS1 ← if absSt then
                 mkAppM ``Nat.mul_lt_mul_of_pos_right
                   #[hLit, ← mkAppOptM ``Nat.pow_pos #[some bR, some eL, some hBpos]]
@@ -928,15 +1044,15 @@ private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : B
         let bL := m1.factors[lIdx]!.1
         for (bR, _) in m2.factors do
           if ← defEqSafe bL bR then continue
-          if let some hB ← tryOmegaProp (← mkRel false bL bR) then
-            if let some (e1', hStep) ← monoRewrite (← monoExpr m1) bL bR hB then
-              if let some pf2 ← proveRel (depth - 1) hyps strict e1' (← monoExpr m2) false 0 then
+          if let some hB ← tryOmegaProp (mkRel false bL bR) then
+            if let some (e1', hStep) ← monoRewrite (monoExpr m1) bL bR hB then
+              if let some pf2 ← proveRel (depth - 1) hyps strict e1' (monoExpr m2) false 0 then
                 return some (← mkRelTrans false strict hStep pf2)
     return none
   -- Pass 3: excess RHS factors must be positive.
   for rIdx in [:m2.factors.size] do
     if usedR[rIdx]! then continue
-    let some hPos ← provePos? (← mkPow m2.factors[rIdx]!.1 m2.factors[rIdx]!.2) | return none
+    let some hPos ← provePos? (mkPow m2.factors[rIdx]!.1 m2.factors[rIdx]!.2) | return none
     pairs := pairs.push (rIdx, none, false, hPos)
   let pairMap := pairs.foldl (fun mp (r, ol, st, pf) => mp.insert r (ol, st, pf))
     ({} : Std.HashMap ℕ (Option ℕ × Bool × Expr))
@@ -945,27 +1061,27 @@ private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : B
   let rec buildRest (k : ℕ) : NBM (Option (Expr × Expr × Bool × Expr)) := do
     if h : k < nonAbsR.size then
       let r := nonAbsR[k]
-      let rFac ← mkPow m2.factors[r]!.1 m2.factors[r]!.2
+      let rFac := mkPow m2.factors[r]!.1 m2.factors[r]!.2
       let some (ol, fSt, fPf) := pairMap.get? r | return none
       let some (restL, restR, rSt, restPf) ← buildRest (k + 1) | return none
       match ol with
       | some lIdx =>
-        let lFac ← mkPow m1.factors[lIdx]!.1 m1.factors[lIdx]!.2
+        let lFac := mkPow m1.factors[lIdx]!.1 m1.factors[lIdx]!.2
         let (st, pf) ← combineMulRel strict lFac rFac fSt fPf restL restR rSt restPf
-        return some (← mkMul lFac restL, ← mkMul rFac restR, st, pf)
+        return some (mkMul lFac restL, mkMul rFac restR, st, pf)
       | none =>
         let hAbs ← mkAppM ``Nat.le_mul_of_pos_left #[restR, fPf]
-        return some (restL, ← mkMul rFac restR, rSt, ← mkRelTrans rSt false restPf hAbs)
+        return some (restL, mkMul rFac restR, rSt, ← mkRelTrans rSt false restPf hAbs)
     else
       let one := mkNatLit 1
       return some (one, one, false, ← mkAppM ``Nat.le_refl #[one])
   let some (restL, restR, restSt, restPf) ← buildRest 0 | return none
   let (headL, headR, headSt, headPf) ← match cAbsorbed with
     | some (rAbs, absL?, absSt, absPf) =>
-      let hR ← mkMul c2Lit (← mkPow m2.factors[rAbs]!.1 m2.factors[rAbs]!.2)
+      let hR := mkMul c2Lit (mkPow m2.factors[rAbs]!.1 m2.factors[rAbs]!.2)
       match absL? with
       | some lIdx =>
-        pure (← mkMul c1Lit (← mkPow m1.factors[lIdx]!.1 m1.factors[lIdx]!.2), hR, absSt, absPf)
+        pure (mkMul c1Lit (mkPow m1.factors[lIdx]!.1 m1.factors[lIdx]!.2), hR, absSt, absPf)
       | none => pure (c1Lit, hR, absSt, absPf)
     | none =>
       let wantSt := strict && !restSt && m1.coeff < m2.coeff
@@ -973,8 +1089,7 @@ private partial def proveMonoRel (depth : ℕ) (hyps : Array NatHyp) (strict : B
       pure (c1Lit, c2Lit, wantSt, hC)
   let (combSt, combPf) ← combineMulRel strict headL headR headSt headPf restL restR restSt restPf
   if strict && !combSt then return none
-  bridgeEqRel strict (← monoExpr m1) (← mkMul headL restL) (← mkMul headR restR)
-    (← monoExpr m2) combPf
+  bridgeEqRel strict (monoExpr m1) (mkMul headL restL) (mkMul headR restR) (monoExpr m2) combPf
 
 end
 
@@ -991,18 +1106,31 @@ elab_rules : tactic
     let instCache ← IO.mkRef ({} : Std.HashMap (Expr × Expr) Bool)
     let some (strict, lhs, rhs) ← (matchNatRel? target).run instCache
       | throwError "nat_bound expects a `ℕ` inequality (`≤` or `<`), got{indentExpr target}"
-    let hintExprs ← match hints with
-      | none => pure #[]
-      | some ts => ts.getElems.mapM fun t => elabTerm t none
     let saved ← saveState
+    let msgs0 ← Core.getMessageLog
+    Core.resetMessageLog
     let pf? ← try
       withNewMCtxDepth do
+        let hintExprs ← match hints with
+          | none => pure #[]
+          | some ts => withoutRecover <| Term.withoutErrToSorry do
+              ts.getElems.mapM fun t => do
+                let e ← instantiateMVars (← elabTerm t none)
+                Term.synthesizeSyntheticMVarsNoPostponing
+                let e ← instantiateMVars e
+                if e.hasSorry then throwError "hint contains sorry"
+                return (e, ← instantiateMVars (← inferType e))
+        if (← Core.getMessageLog).hasErrors then return none
         let innerG ← mkFreshExprSyntheticOpaqueMVar target
-        let mut gId ← clearMVarPropHyps innerG.mvarId!
+        let mut gId := innerG.mvarId!
+        let mut cleared : FVarIdSet := {}
+        for fv in ← gId.getNondepPropHyps do
+          if (← gId.withContext do instantiateMVars (← fv.getType)).hasExprMVar then
+            gId ← gId.tryClear fv; cleared := cleared.insert fv
         for i in [:hintExprs.size] do
-          let h := hintExprs[i]!
-          let hTy ← gId.withContext do instantiateMVars (← inferType h)
-          if !hTy.hasExprMVar then
+          let (h, hTy) := hintExprs[i]!
+          if !h.hasExprMVar && !hTy.hasExprMVar && !hTy.hasSorry &&
+              !h.hasAnyFVar cleared.contains && !hTy.hasAnyFVar cleared.contains then
             if ← gId.withContext (isProp hTy) then
               let (_, gId') ← gId.note (Name.mkSimple s!"_nbHint{i}") h hTy
               gId := gId'
@@ -1014,9 +1142,11 @@ elab_rules : tactic
           withNewMCtxDepth <| withTransparency .instances <| isDefEq pfTy target)
         gId.assign pf
         let finalPf ← instantiateMVars innerG
-        guard !finalPf.hasExprMVar
+        guard (!finalPf.hasExprMVar && !finalPf.hasSorry)
+        guard !(← Core.getMessageLog).hasErrors
         return some finalPf
     catch _ => pure none
+    finally Core.setMessageLog msgs0
     match pf? with
     | some pf => g.assign pf; replaceMainGoal []
     | none =>

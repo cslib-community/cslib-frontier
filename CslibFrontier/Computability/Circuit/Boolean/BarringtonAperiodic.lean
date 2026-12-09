@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Majority
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Group.Pi.Basic
 import Mathlib.Data.Finset.Card
@@ -1954,38 +1955,18 @@ private theorem aperiodic_step_size_bound (cM L : ℕ) :
     ((L + 1) * (L * cM ^ 2 + cM) + (L + 1) * L * (cM ^ 2 + cM)) +
       (L * (cM ^ 2 + 1) + (L + 1) * L * cM + (L + 1) * cM) +
       (L + 1) * (L + 1) * cM * (L + 1) ≤ 5 * (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-  have hc_le : cM ≤ (cM + 1) ^ 2 := by rw [sq]; nlinarith
+  have hc_le : cM ≤ (cM + 1) ^ 2 := by nat_bound
   have hc2_le : cM ^ 2 + cM ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
   have hc21_le : cM ^ 2 + 1 ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
-  have hL_le_cube : L ≤ (L + 1) ^ 3 :=
-    (Nat.le_succ L).trans (Nat.le_self_pow (by decide) (L + 1))
-  have hLL_le_sq : (L + 1) * L ≤ (L + 1) ^ 2 := by
-    rw [sq]
-    exact Nat.mul_le_mul_left (L + 1) (Nat.le_succ L)
-  have hsq_le_cube : (L + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-    Nat.pow_le_pow_right (Nat.succ_pos L) (by decide)
   have h1a : (L + 1) * (L * cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-    have hinner : L * cM ^ 2 + cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 2 :=
-      calc L * cM ^ 2 + cM
-          ≤ L * (cM + 1) ^ 2 + (cM + 1) ^ 2 :=
-            Nat.add_le_add (Nat.mul_le_mul_left L (Nat.pow_le_pow_left (Nat.le_succ cM) 2)) hc_le
-        _ = (L + 1) * (cM + 1) ^ 2 := by ring
-        _ ≤ (L + 1) ^ 2 * (cM + 1) ^ 2 :=
-            Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) (L + 1))
-        _ = (cM + 1) ^ 2 * (L + 1) ^ 2 := mul_comm _ _
-    exact (Nat.mul_le_mul_left (L + 1) hinner).trans_eq (by ring)
-  have h1b : (L + 1) * L * (cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-    (Nat.mul_le_mul (hLL_le_sq.trans hsq_le_cube) hc2_le).trans_eq (mul_comm _ _)
-  have h2a : L * (cM ^ 2 + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-    (Nat.mul_le_mul hL_le_cube hc21_le).trans_eq (mul_comm _ _)
-  have h2b : (L + 1) * L * cM + (L + 1) * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-    calc (L + 1) * L * cM + (L + 1) * cM
-        = (L + 1) ^ 2 * cM := by ring
-      _ ≤ (L + 1) ^ 3 * (cM + 1) ^ 2 := Nat.mul_le_mul hsq_le_cube hc_le
-      _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := mul_comm _ _
-  have h3 : (L + 1) * (L + 1) * cM * (L + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-    (show (L + 1) * (L + 1) * cM * (L + 1) = cM * (L + 1) ^ 3 by ring) ▸
-      Nat.mul_le_mul_right _ hc_le
+    have : L * cM ^ 2 + cM ≤ (L + 1) * (cM + 1) ^ 2 := by nat_bound
+    nat_bound
+  have h1b : (L + 1) * L * (cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by nat_bound
+  have h2a : L * (cM ^ 2 + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by nat_bound
+  have h2b : (L + 1) * L * cM + (L + 1) * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
+    rw [show (L + 1) * L * cM + (L + 1) * cM = (L + 1) ^ 2 * cM by ring]
+    nat_bound
+  have h3 : (L + 1) * (L + 1) * cM * (L + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by nat_bound
   linarith
 
 /-- Single ideal-rank stratum step (`s + 1 → s` for `1 ≤ s < |M|`), adding depth `≤ 6` and size
@@ -2112,19 +2093,8 @@ theorem exists_ac0_circuit_of_aperiodic_monoidProgram {M : Type*} [Monoid M] [Fi
     have hmul_le : (cM - 1) * stepBound ≤ cM * stepBound :=
       Nat.mul_le_mul_right stepBound (Nat.sub_le cM 1)
     have hbase_le : L * cM + (L + 1) * (L + 1) * cM + 1 ≤ stepBound := by
-      have hc_le : cM ≤ (cM + 1) ^ 2 := by rw [sq]; nlinarith
-      have hL_le : L ≤ (L + 1) ^ 3 :=
-        (Nat.le_succ L).trans (Nat.le_self_pow (by decide) (L + 1))
-      have hsq_le : (L + 1) * (L + 1) ≤ (L + 1) ^ 3 := by
-        rw [← sq]; exact Nat.pow_le_pow_right (Nat.succ_pos L) (by decide)
-      have h1 : L * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-        (Nat.mul_le_mul hL_le hc_le).trans_eq (mul_comm _ _)
-      have h2 : (L + 1) * (L + 1) * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-        (Nat.mul_le_mul hsq_le hc_le).trans_eq (mul_comm _ _)
-      have h3 : 1 ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
-        Nat.mul_pos (Nat.pow_pos (Nat.succ_pos cM)) (Nat.pow_pos (Nat.succ_pos L))
       dsimp only [stepBound]
-      linarith
+      nat_bound
     have hsum_eq : 5 * (cM + 1) ^ 3 * (L + 1) ^ 3 = stepBound + cM * stepBound := by
       dsimp only [stepBound]; ring
     omega

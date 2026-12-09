@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 public import Mathlib.Data.Int.ModEq
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Ring
@@ -745,10 +746,7 @@ theorem l1Norm_clearedMonomialJet_le {ι : Type*} {d_den : ℤ} {k B₀ : ℕ}
   rw [clearedMonomialJet, l1Norm_smul, Int.natAbs_pow]
   have hprod : l1Norm (∏ v ∈ M, θ_int v) ≤ B₀ ^ #M :=
     (l1Norm_prod_le M θ_int).trans ((prod_le_prod fun v _ => hθ v).trans_eq (prod_const B₀))
-  calc
-    d_den.natAbs ^ (k - #M) * l1Norm (∏ v ∈ M, θ_int v)
-      ≤ B₀ ^ (k - #M) * B₀ ^ #M := Nat.mul_le_mul (Nat.pow_le_pow_left hd _) hprod
-    _ = B₀ ^ k := by rw [← pow_add, Nat.sub_add_cancel hM]
+  nat_bound
 
 /-- **Stage-1 `ℓ₁`-norm bound (Appendix B.2, p. 48).** When `d_den.natAbs ≤ B₀` and every input jet
 `θ_int v` has `ℓ₁`-norm at most `B₀`, a sum of at most `M₀` monomials of degree at most `k` cleared
@@ -799,13 +797,7 @@ theorem l1Norm_clearedUnivariateJet_le {Δ : ℤ} {D B_max C_amp : ℕ} {a : ℕ
         refine sum_le_sum fun u hu => ?_
         have huD : u ≤ D := Nat.lt_succ_iff.mp (mem_range.mp hu)
         rw [l1Norm_smul, Int.natAbs_mul, Int.natAbs_pow, mul_assoc]
-        refine Nat.mul_le_mul_left _ ?_
-        calc
-          Δ.natAbs ^ (D - u) * l1Norm (A_int ^ u)
-            ≤ B_max ^ (D - u) * B_max ^ u :=
-              Nat.mul_le_mul (Nat.pow_le_pow_left hΔ _)
-                ((l1Norm_pow_le A_int u).trans (Nat.pow_le_pow_left hA _))
-          _ = B_max ^ D := by rw [← pow_add, Nat.sub_add_cancel huD]
+        nat_bound [l1Norm_pow_le A_int u]
     _ = (∑ u ∈ range (D + 1), (a u).natAbs) * B_max ^ D := (sum_mul _ _ _).symm
     _ ≤ C_amp * B_max ^ D := Nat.mul_le_mul_right _ ha
 
@@ -869,36 +861,21 @@ theorem l1Norm_clearedParityFactorJet_le {Δ : ℤ} {B E_ℓ : ℕ} {A_int : Jet
               l1Norm (A_int * (A_int - const Δ)) ^ (s : ℕ) :=
           (l1Norm_mul_vPow_le _ _).trans
             ((l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_pow_le _ _)))
+        have hconst : l1Norm (const (J := J) (ℓ := ℓ) Δ) ≤ Δ.natAbs := l1Norm_const_le Δ
         have hE : l1Norm (a s • const Δ + b s • A_int) ≤ E_ℓ * M := by
-          calc
-            l1Norm (a s • const Δ + b s • A_int)
-              ≤ (a s).natAbs * l1Norm (const Δ) + (b s).natAbs * l1Norm A_int := by
-                simpa only [l1Norm_smul] using l1Norm_add_le (a s • const Δ) (b s • A_int)
-            _ ≤ (a s).natAbs * M + (b s).natAbs * M :=
-                Nat.add_le_add
-                  (Nat.mul_le_mul_left _ ((l1Norm_const_le Δ).trans (Nat.le_add_left _ B)))
-                  (Nat.mul_le_mul_left _ (hA.trans (Nat.le_add_right B _)))
-            _ ≤ E_ℓ * M := (Nat.add_mul _ _ _).symm ▸ Nat.mul_le_mul_right _ (he s)
+          have h1 : l1Norm (a s • const Δ + b s • A_int) ≤
+              (a s).natAbs * l1Norm (const (J := J) (ℓ := ℓ) Δ) + (b s).natAbs * l1Norm A_int := by
+            simpa only [l1Norm_smul] using l1Norm_add_le (a s • const Δ) (b s • A_int)
+          dsimp only [M]
+          nat_bound [he s]
         have hH : l1Norm (A_int * (A_int - const Δ)) ≤ M ^ 2 := by
-          calc
-            l1Norm (A_int * (A_int - const Δ))
-              ≤ l1Norm A_int * (l1Norm A_int + l1Norm (const Δ)) :=
-                (l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_sub_le _ _))
-            _ ≤ M * (B + Δ.natAbs) := Nat.mul_le_mul (hA.trans (Nat.le_add_right B _))
-                (Nat.add_le_add hA (l1Norm_const_le Δ))
-            _ = M ^ 2 := (sq M).symm
-        calc
-          Δ.natAbs ^ (2 * (ℓ - 1 - (s : ℕ))) *
-              l1Norm ((a s • const Δ + b s • A_int) *
-                (A_int * (A_int - const Δ)) ^ (s : ℕ) * vPow (s : ℕ))
-            ≤ M ^ (2 * (ℓ - 1 - (s : ℕ))) * ((E_ℓ * M) * (M ^ 2) ^ (s : ℕ)) :=
-              Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_add_left _ B) _)
-                (hv.trans (Nat.mul_le_mul hE (Nat.pow_le_pow_left hH _)))
-          _ = E_ℓ * (M ^ (2 * (ℓ - 1 - (s : ℕ))) * M * M ^ (2 * (s : ℕ))) := by
-              rw [← pow_mul]; ring
-          _ = E_ℓ * M ^ (2 * ℓ - 1) := by
-              rw [← pow_succ, ← pow_add]
-              exact congrArg (E_ℓ * M ^ ·) (by omega)
+          have h1 : l1Norm (A_int * (A_int - const Δ)) ≤
+              l1Norm A_int * (l1Norm A_int + l1Norm (const Δ)) :=
+            (l1Norm_mul_le _ _).trans (Nat.mul_le_mul_left _ (l1Norm_sub_le _ _))
+          dsimp only [M]
+          nat_bound
+        have hΔM : Δ.natAbs ≤ M := Nat.le_add_left _ B
+        nat_bound [s.isLt]
     _ = ℓ * E_ℓ * M ^ (2 * ℓ - 1) := by
         simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
 
@@ -915,11 +892,7 @@ theorem l1Norm_clearedParityFactorJet_le_B1 {Δ : ℤ} {B E_ℓ : ℕ} {A_int : 
 /-- The manuscript's dominance inequality `Γ ≤ B₁` (`Δ.natAbs ^ (2 * ℓ - 1) ≤ B₁`) when `1 ≤ ℓ`
 and `1 ≤ E_ℓ` ([OpenAI2026ETH, Appendix B.2, p. 49]). -/
 theorem pow_natAbs_le_B1 (Δ : ℤ) (B : ℕ) {ℓ E_ℓ : ℕ} (hℓ : 1 ≤ ℓ) (hE : 1 ≤ E_ℓ) :
-    Δ.natAbs ^ (2 * ℓ - 1) ≤ ℓ * E_ℓ * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) := by
-  calc
-    Δ.natAbs ^ (2 * ℓ - 1) = 1 * Δ.natAbs ^ (2 * ℓ - 1) := (Nat.one_mul _).symm
-    _ ≤ (ℓ * E_ℓ) * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) :=
-        Nat.mul_le_mul (Nat.mul_le_mul hℓ hE) (Nat.pow_le_pow_left (by omega) _)
+    Δ.natAbs ^ (2 * ℓ - 1) ≤ ℓ * E_ℓ * (B + Δ.natAbs + 2) ^ (2 * ℓ - 1) := by nat_bound
 
 /-- **Product of `m` `Γ`-cleared factors.** Multiplying `m` rational factor tables cleared by `Γ`
 gives an integer table clearing the product by `Γ ^ m`. -/
