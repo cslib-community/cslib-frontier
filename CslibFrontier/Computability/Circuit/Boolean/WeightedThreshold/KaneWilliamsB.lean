@@ -18,6 +18,7 @@ import CslibFrontier.Probability.SmallBias.Correlation
 import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Kane–Williams depth-three function: gate, wire and correlation bounds
@@ -344,10 +345,7 @@ private theorem card_badMessages_mul_le {r : BitString k → BitString n} {δ γ
     _ ≤ ∑ _σ : Fin k → Fin ℓ, ∑ _c : BitString k, (C : ℝ) :=
         sum_le_sum fun σ _ => sum_le_sum fun _ _ => by rw [sum_const, nsmul_one]; exact hH σ
     _ = (ℓ : ℝ) ^ k * 2 ^ k * (C : ℝ) := by
-        simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-          nsmul_eq_mul]
-        push_cast
-        ring
+        sum_ring [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow]
 
 /-- The zero message is bad: its word is constantly `false`, like the constant function. -/
 private theorem zero_mem_badMessages (r : BitString k → BitString n) (hℓ : 0 < ℓ)

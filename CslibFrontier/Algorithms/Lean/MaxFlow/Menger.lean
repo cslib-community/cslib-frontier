@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
@@ -84,17 +85,13 @@ variable {V : Type*}
 private theorem card_filter_mem_le_sum [Fintype V] [DecidableEq V] {k : ℕ} (P : Fin k → List V)
     (v : V) (hhead : ∀ i, (P i).head? ≠ some v) (c : V → V → ℕ)
     (hc : ∀ u, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card ≤ c u v) :
-    (Finset.univ.filter fun i => v ∈ P i).card ≤ ∑ u, c u v := by
-  calc (Finset.univ.filter fun i => v ∈ P i).card
-      ≤ (Finset.univ.biUnion fun u =>
-          Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
-        Finset.card_le_card fun i hi => by
-          obtain ⟨u, hu⟩ :=
-            List.exists_mem_consecutivePairs_snd_eq (Finset.mem_filter.mp hi).2 (hhead i)
-          exact Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _, by simp [hu]⟩
-    _ ≤ ∑ u, (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
-      Finset.card_biUnion_le
-    _ ≤ ∑ u, c u v := Finset.sum_le_sum fun u _ => hc u
+    (Finset.univ.filter fun i => v ∈ P i).card ≤ ∑ u, c u v :=
+  Finset.card_le_sum_of_forall_exists
+    (fun u => Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs)
+    (fun i hi =>
+      (List.exists_mem_consecutivePairs_snd_eq (Finset.mem_filter.mp hi).2 (hhead i)).imp
+        fun _ hu => ⟨Finset.mem_univ _, by simp [hu]⟩)
+    fun u _ => hc u
 
 end PathLemmas
 
@@ -154,18 +151,12 @@ theorem card_le_cutCapacity_of_cap [Fintype V] [DecidableEq V] {N : Network V} {
     obtain ⟨_, hps, hpt, _⟩ := hP i
     exact List.exists_mem_consecutivePairs_boundary (· ∈ S) hps hpt hS.1 hS.2
   choose e he heS heS' using hbd
-  calc k = (Finset.univ : Finset (Fin k)).card := (Finset.card_fin k).symm
-    _ ≤ (S.biUnion fun u => (Finset.univ \ S).biUnion fun v =>
-          Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
-        Finset.card_le_card fun i _ => Finset.mem_biUnion.mpr ⟨(e i).1, heS i,
-          Finset.mem_biUnion.mpr ⟨(e i).2, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, heS' i⟩,
-            by simpa using he i⟩⟩
-    _ ≤ ∑ u ∈ S, ∑ v ∈ Finset.univ \ S,
-          (Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs).card :=
-        Finset.card_biUnion_le.trans (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le)
-    _ ≤ ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, N.cap u v :=
-        Finset.sum_le_sum fun u _ => Finset.sum_le_sum fun v _ => hcap u v
-    _ = N.cutCapacity S := rfl
+  refine (Finset.card_fin k).symm.trans_le <| Finset.card_le_sum_of_forall_exists
+    (fun u => (Finset.univ \ S).biUnion fun v =>
+      Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs)
+    (fun i _ => ⟨(e i).1, heS i, Finset.mem_biUnion.mpr
+      ⟨(e i).2, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, heS' i⟩, by simpa using he i⟩⟩)
+    fun u _ => Finset.card_biUnion_le.trans (Finset.sum_le_sum fun v _ => hcap u v)
 
 /-- **Integral-capacity path packing** ([Schrijver2017], §4.1/Theorem 4.2 remark): for `N.s ≠ N.t`,
 there exist an `s`–`t` cut `S` and `N.cutCapacity S` simple `s`–`t` paths along positive-capacity

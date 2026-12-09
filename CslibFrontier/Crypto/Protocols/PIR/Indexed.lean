@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Private information retrieval with per-server query and answer types
@@ -276,10 +277,8 @@ theorem eval_run_toSigmaScheme [DecidableEq S] (P : IndexedScheme ι S R Q A β)
     ProbComp.eval ((P.toSigmaScheme defaultA fallback).run x i) = ProbComp.eval (P.run x i) := by
   rw [Scheme.eval_run, show (P.toSigmaScheme defaultA fallback).query i =
     (fun ⟨r, q⟩ => (r, fun s => ⟨s, q s⟩)) <$> P.query i from rfl,
-    ProbComp.eval_map, PMF.map_comp, P.eval_run]
-  congr 1
-  funext ⟨r, q⟩
-  simp only [Function.comp_apply]
+    ProbComp.eval_map, P.eval_run]
+  refine PMF.map_map_eq_map _ fun ⟨r, q⟩ => ?_
   rw [show (fun s => (P.toSigmaScheme defaultA fallback).answer s x ⟨s, q s⟩) =
     fun s => ⟨s, P.answer s x (q s)⟩ from funext fun s => by simp [toSigmaScheme]]
   dsimp only [toSigmaScheme]

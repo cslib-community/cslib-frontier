@@ -492,10 +492,15 @@ private theorem isPRRel_eq : IsPRRel 2 (fun x => x 0 = x 1) :=
       (isPRRel_comp2 isPRRel_le (isPRFun_proj (1 : Fin 2)) (isPRFun_proj (0 : Fin 2))))
     (fun _ => Nat.le_antisymm_iff.symm)
 
-private theorem isPRFun_bddSum {k : ℕ} {f : (Fin (k + 1) → ℕ) → ℕ} (hf : IsPRFun (k + 1) f) :
-    IsPRFun (k + 1) (fun x => ∑ i ∈ Finset.range (x 0), f (Fin.cons i (Fin.tail x))) := by
-  have hstep : IsPRFun (k + 2) (fun z => z 1 + f (Fin.cons (z 0) (Fin.tail (Fin.tail z)))) := by
-    refine isPRFun_comp2 isPRFun_add (isPRFun_proj (1 : Fin (k + 2))) ?_
+private theorem isPRFun_bddFold {k : ℕ} {op : ℕ → ℕ → ℕ} {e : ℕ}
+    (hop : IsPRFun 2 fun p => op (p 0) (p 1))
+    {f : (Fin (k + 1) → ℕ) → ℕ} (hf : IsPRFun (k + 1) f)
+    (fold : ℕ → (Fin k → ℕ) → ℕ) (h0 : ∀ y, fold 0 y = e)
+    (hsucc : ∀ n y, fold (n + 1) y = op (fold n y) (f (Fin.cons n y))) :
+    IsPRFun (k + 1) (fun x => fold (x 0) (Fin.tail x)) := by
+  have hstep : IsPRFun (k + 2)
+      (fun z => op (z 1) (f (Fin.cons (z 0) (Fin.tail (Fin.tail z))))) := by
+    refine isPRFun_comp2 hop (isPRFun_proj (1 : Fin (k + 2))) ?_
     refine isPRFun_of_eq (isPRFun_comp (gs := fun j =>
         Fin.cases (fun z : Fin (k + 2) → ℕ => z 0)
           (fun i z => z i.succ.succ) j) hf (fun j => ?_)) ?_
@@ -504,29 +509,21 @@ private theorem isPRFun_bddSum {k : ℕ} {f : (Fin (k + 1) → ℕ) → ℕ} (hf
       congr 1
       funext j
       refine Fin.cases rfl (fun _ => rfl) j
-  refine isPRFun_prec (isPRFun_const k 0) hstep ?_ ?_
+  refine isPRFun_prec (isPRFun_const k e) hstep ?_ ?_
   · intro y
-    simp only [Fin.cons_zero, Finset.range_zero, Finset.sum_empty]
+    simpa only [Fin.cons_zero, Fin.tail_cons] using h0 y
   · intro n y
-    simp only [Fin.cons_zero, Fin.cons_one, Fin.tail_cons, Finset.sum_range_succ]
+    simpa only [Fin.cons_zero, Fin.cons_one, Fin.tail_cons] using hsucc n y
+
+private theorem isPRFun_bddSum {k : ℕ} {f : (Fin (k + 1) → ℕ) → ℕ} (hf : IsPRFun (k + 1) f) :
+    IsPRFun (k + 1) (fun x => ∑ i ∈ Finset.range (x 0), f (Fin.cons i (Fin.tail x))) :=
+  isPRFun_bddFold isPRFun_add hf (fun n y => ∑ i ∈ Finset.range n, f (Fin.cons i y))
+    (fun _ => Finset.sum_empty) (fun _ _ => Finset.sum_range_succ _ _)
 
 private theorem isPRFun_bddProd {k : ℕ} {f : (Fin (k + 1) → ℕ) → ℕ} (hf : IsPRFun (k + 1) f) :
-    IsPRFun (k + 1) (fun x => ∏ i ∈ Finset.range (x 0), f (Fin.cons i (Fin.tail x))) := by
-  have hstep : IsPRFun (k + 2) (fun z => z 1 * f (Fin.cons (z 0) (Fin.tail (Fin.tail z)))) := by
-    refine isPRFun_comp2 isPRFun_mul (isPRFun_proj (1 : Fin (k + 2))) ?_
-    refine isPRFun_of_eq (isPRFun_comp (gs := fun j =>
-        Fin.cases (fun z : Fin (k + 2) → ℕ => z 0)
-          (fun i z => z i.succ.succ) j) hf (fun j => ?_)) ?_
-    · refine Fin.cases (isPRFun_proj (0 : Fin (k + 2))) (fun i => isPRFun_proj i.succ.succ) j
-    · intro z
-      congr 1
-      funext j
-      refine Fin.cases rfl (fun _ => rfl) j
-  refine isPRFun_prec (isPRFun_const k 1) hstep ?_ ?_
-  · intro y
-    simp only [Fin.cons_zero, Finset.range_zero, Finset.prod_empty]
-  · intro n y
-    simp only [Fin.cons_zero, Fin.cons_one, Fin.tail_cons, Finset.prod_range_succ]
+    IsPRFun (k + 1) (fun x => ∏ i ∈ Finset.range (x 0), f (Fin.cons i (Fin.tail x))) :=
+  isPRFun_bddFold isPRFun_mul hf (fun n y => ∏ i ∈ Finset.range n, f (Fin.cons i y))
+    (fun _ => Finset.prod_empty) (fun _ _ => Finset.prod_range_succ _ _)
 
 private theorem isPRRel_bddForall {k : ℕ} {P : (Fin (k + 1) → ℕ) → Prop} (hP : IsPRRel (k + 1) P) :
     IsPRRel (k + 1) (fun x => ∀ i < x 0, P (Fin.cons i (Fin.tail x))) := by

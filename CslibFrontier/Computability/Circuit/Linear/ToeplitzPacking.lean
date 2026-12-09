@@ -12,6 +12,7 @@ public import Mathlib.FieldTheory.Finite.Trace
 public import Mathlib.LinearAlgebra.Matrix.Circulant
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
 /-!
@@ -115,17 +116,8 @@ private theorem sum_trace_character {ψ : AddChar (ZMod ℓ) K} (hψ : ψ.IsPrim
   calc
     _ = ∑ i : Fin k, v ^ (2 ^ i.val) * ψ ((2 : ZMod ℓ) ^ i.val * b) *
           ∑ y : ZMod ℓ, ψ (((2 : ZMod ℓ) ^ j.val - 2 ^ i.val) * y) := by
-      simp only [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro y _
-      rw [trace_eq hdegree, Finset.sum_mul]
-      apply Finset.sum_congr rfl
-      intro i _
-      rw [mul_pow, char_pow, mul_assoc, mul_assoc, ← AddChar.map_add_eq_mul,
-        ← AddChar.map_add_eq_mul]
-      congr 2
-      ring
+      sum_ring [trace_eq hdegree, mul_pow, char_pow, mul_sub, sub_mul, sub_eq_add_neg,
+        add_mul, neg_mul, mul_neg, AddChar.map_add_eq_mul]
     _ = _ := by simp [frequency_sum hψ hℓ, hdistinct.eq_iff]
 
 private theorem circulant_mul_encode_apply (ρ : AddChar (ZMod n) K) {ψ : AddChar (ZMod ℓ) K}
@@ -168,12 +160,7 @@ theorem decode_mul_circulant_mul_encode (ρ : AddChar (ZMod n) K) {ψ : AddChar 
     calc
       _ = (chirp ρ u (a, i) * ρ (-u * (a - x) ^ 2) ^ (2 ^ j.val) * chirp ρ u (x, j)) *
           ∑ b : ZMod ℓ, ψ (((2 : ZMod ℓ) ^ j.val - 2 ^ i.val) * b) := by
-        rw [Finset.mul_sum]
-        apply Finset.sum_congr rfl
-        intro b _
-        rw [sub_mul]
-        simp only [sub_eq_add_neg, AddChar.map_add_eq_mul]
-        ring
+        sum_ring [sub_mul, sub_eq_add_neg, add_mul, neg_mul, AddChar.map_add_eq_mul]
       _ = _ := by
         simp only [frequency_sum hψ hℓ, hdistinct.eq_iff]
         by_cases hij : i = j

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -303,11 +304,8 @@ theorem card_toFinset_vertices_assignmentGraph {φ : CNF ℕ} (hφ : ¬φ.all Li
 private theorem card_filter_eval_eq (φ : CNF ℕ) (σ : ℕ → Bool) :
     (Finset.univ.filter fun j : Fin φ.length => φ[j].eval σ = true).card =
       φ.length - φ.countUnsat σ := by
-  rw [CNF.countUnsat_eq_card]
-  have := Finset.card_filter_add_card_filter_not (s := Finset.univ)
-    (fun j : Fin φ.length => φ[j].eval σ = true)
-  simp only [Finset.card_univ, Fintype.card_fin, Bool.not_eq_true] at this
-  omega
+  rw [CNF.countUnsat_eq_card, Finset.card_filter_eq_sub, Finset.card_univ, Fintype.card_fin]
+  simp only [Bool.not_eq_true]
 
 /-- **An assignment gives an independent set with a vertex for each clause it satisfies**: the
 vertex of the clause labelled by the restriction of the assignment. -/

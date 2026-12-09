@@ -13,6 +13,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -252,10 +253,8 @@ private theorem affineWireVec_gate_last {n g : ℕ} (p : Program (affineSignatur
     (line : Line (affineSignature (ZMod 2)) n g) :
     affineWireVec (p.gate line) (.gate (Fin.last g)) =
       ∑ a, line.op.2.1 a • affineWireVec p (line.wires a) := funext fun _ => by
-  simp only [affineWireVec, Program.trace_gate_last, affineInterpretation, Finset.sum_apply,
+  sum_ring [affineWireVec, Program.trace_gate_last, affineInterpretation, Finset.sum_apply,
     Pi.smul_apply, smul_eq_mul]
-  rw [add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib]
-  exact Finset.sum_congr rfl fun a _ => (mul_sub _ _ _).symm
 
 private theorem affine_gate_eq_xor_of_not_repr {n g : ℕ}
     (p : Program (affineSignature (ZMod 2)) n g)
@@ -751,9 +750,8 @@ private theorem computes_transpose_of_reverse_trace {m n s g : ℕ}
         = (∑ v, (∑ i ∈ Finset.univ.filter fun i => ω i = v, y i.val) * z v) +
           (∑ v, (∑ e ∈ Finset.univ.filter fun e : Bool × Fin s => ch.gateArg e.1 e.2 = v,
             q (.gate e.2)) * z v) := by
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun v _ => by
-            rw [show q v = _ from hspec y v, add_mul]
+          rw [Finset.sum_congr rfl fun v _ => congrArg (· * z v) (hspec y v)]
+          sum_ring
       _ = (∑ i : Fin m, y i * (M *ᵥ x) i) +
           ∑ e : Bool × Fin s, q (.gate e.2) * z (ch.gateArg e.1 e.2) := by
           congr 1
@@ -772,10 +770,7 @@ private theorem computes_transpose_of_reverse_trace {m n s g : ℕ}
           · exact hfib (fun e : Bool × Fin s => ch.gateArg e.1 e.2) (fun e => q (.gate e.2)) z
       _ = (∑ i : Fin m, y i * (M *ᵥ x) i) + ∑ t : Fin s, q (.gate t) * z (.gate t) := by
           congr 1
-          rw [Fintype.sum_prod_type, Fintype.sum_bool, ← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun t _ => by
-            rw [add_comm, ← mul_add]
-            simp only [z, ch.wireVec_gate t, add_dotProduct]
+          sum_ring [Fintype.sum_prod_type, Fintype.sum_bool, z, ch.wireVec_gate, add_dotProduct]
   have hcancel := add_right_cancel (hsum1.symm.trans hsum2)
   have hlhs : (∑ j : Fin n, q (.input j) * x j) = q (.input j₀) := by
     rw [show (∑ j : Fin n, q (.input j) * x j) = (fun j => q (.input j)) ⬝ᵥ Pi.single j₀ 1

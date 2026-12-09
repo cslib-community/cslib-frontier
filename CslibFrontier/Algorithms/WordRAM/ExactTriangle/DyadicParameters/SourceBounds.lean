@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.Input
-import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Logarithmic admission and polynomial prefixes for parameter preparation
@@ -24,27 +24,23 @@ namespace Cslib.Algorithms.WordRAM.ExactTriangle.DyadicParameters
 open Cslib.WordRAM
 
 private theorem budget_le_pow (n : ℕ) : wordBudget n + 1 ≤ (n + 2) ^ 13 := by
-  have hconst : 2427 ≤ (n + 2) ^ 12 :=
-    (show 2427 ≤ (2 : ℕ) ^ 12 by decide).trans
-      (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 12)
-  calc
-    _ ≤ 2427 * (n + 2) := by unfold wordBudget; omega
-    _ ≤ (n + 2) ^ 12 * (n + 2) := Nat.mul_le_mul_right _ hconst
-    _ = _ := (pow_succ (n + 2) 12).symm
+  have : 2 ^ 1 ≤ n + 2 := by omega
+  have : 2427 ≤ (n + 2) ^ 12 := by nat_log
+  have : n + 2 ≤ (n + 2) ^ 1 := (pow_one _).symm.le
+  have : wordBudget n + 1 ≤ 2427 * (n + 2) := by unfold wordBudget; omega
+  nat_log
 
 /-- A fixed multiple of the original input-size logarithm suffices at every dimension. -/
 theorem admissionWidth_le_log (n : ℕ) : admissionWidth n ≤ 13 * Nat.clog 2 (n + 2) := by
-  have hp := (budget_le_pow n).trans (Nat.pow_le_pow_left
-    (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) (n + 2)) 13)
-  rw [← pow_mul, Nat.mul_comm (Nat.clog 2 (n + 2)) 13] at hp
-  exact Nat.clog_le_of_le_pow hp
+  have := budget_le_pow n
+  unfold admissionWidth
+  nat_log
 
 private theorem threshold_pow_le (n : ℕ) : 2 ^ admissionWidth n ≤ (n + 2) ^ 14 := by
-  calc
-    _ ≤ 2 * (wordBudget n + 1) := Nat.pow_clog_le_mul (by decide) (by omega)
-    _ ≤ 2 * (n + 2) ^ 13 := Nat.mul_le_mul_left _ (budget_le_pow n)
-    _ ≤ (n + 2) * (n + 2) ^ 13 := Nat.mul_le_mul_right _ (by omega)
-    _ = _ := (pow_succ' (n + 2) 13).symm
+  have : 2 ≤ (n + 2) ^ 1 := (pow_one (n + 2)).symm ▸ by omega
+  unfold admissionWidth
+  exact (by nat_log : 2 ^ Nat.clog 2 (wordBudget n + 1) ≤ 2 * (wordBudget n + 1)).trans
+    ((Nat.mul_le_mul_left 2 (budget_le_pow n)).trans (by nat_log))
 
 /-- All successful prefixes at every sufficiently wide physical width have polynomial words
 and support independent of that width. The input is just the original raw dimension. -/

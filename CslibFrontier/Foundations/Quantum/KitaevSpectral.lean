@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.JordanProjectors
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -321,20 +322,11 @@ private theorem sum_pair_norm_sub_sq {T : ℕ} (v : Fin (T + 1) → V) :
     have hre := congrArg Complex.re h1
     simp only [Complex.re_sum, Complex.zero_re] at hre
     exact hre
-  calc ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), ‖v i - v j‖ ^ 2
-      = ∑ i : Fin (T + 1), ∑ j : Fin (T + 1),
-          (‖x i‖ ^ 2 - 2 * (⟪x i, x j⟫_ℂ).re + ‖x j‖ ^ 2) := by
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-          rw [hsub i j, norm_sub_sq_eq]
-    _ = (∑ i : Fin (T + 1), ∑ _j : Fin (T + 1), ‖x i‖ ^ 2) -
-          2 * (∑ i : Fin (T + 1), ∑ j : Fin (T + 1), (⟪x i, x j⟫_ℂ).re) +
-          (∑ _i : Fin (T + 1), ∑ j : Fin (T + 1), ‖x j‖ ^ 2) := by
-          simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-    _ = 2 * (T + 1 : ℝ) * ∑ i : Fin (T + 1), ‖x i‖ ^ 2 := by
-          rw [hcross]
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            Nat.cast_add, Nat.cast_one, ← Finset.mul_sum, mul_zero, sub_zero]
-          ring
+  have hpair : ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), ‖v i - v j‖ ^ 2 =
+      2 * (T + 1 : ℝ) * (∑ i : Fin (T + 1), ‖x i‖ ^ 2) -
+        2 * ∑ i : Fin (T + 1), ∑ j : Fin (T + 1), (⟪x i, x j⟫_ℂ).re := by
+    sum_ring [hsub, norm_sub_sq_eq, Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
+  rw [hpair, hcross, mul_zero, sub_zero]
 
 omit [InnerProductSpace ℂ V] in
 /-- Telescoping identity along a path `v : Fin (T + 1) → V`. -/
@@ -433,9 +425,7 @@ theorem pathLaplacian_var_le {T : ℕ} (v : Fin (T + 1) → V) :
           Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
             norm_sub_sq_le_mul_energy v i j
       _ = ((T + 1 : ℝ) * (T + 1 : ℝ)) * ((T : ℝ) * E) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-            Nat.cast_add, Nat.cast_one]
-          ring
+          sum_ring [Finset.card_univ, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
   rw [sum_pair_norm_sub_sq v] at hpair
   have hpos : (0 : ℝ) < T + 1 := by positivity
   nlinarith

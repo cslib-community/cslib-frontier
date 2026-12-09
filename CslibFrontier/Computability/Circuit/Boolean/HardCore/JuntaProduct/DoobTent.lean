@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore.JuntaProduct.MinimaxRamp
 public import CslibFrontier.Computability.Circuit.Boolean.HardCore.JuntaProduct.Variance
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.FieldSimp
@@ -360,19 +361,10 @@ private theorem doob_tent_expect_le (ν : ∀ j, PMF (β j)) {w : Fin m → ℝ}
       (∑ z, (pi ν z).toReal * (if neverStopped z then (1 : ℝ) else 0) * rhs z) +
         ∑ k ∈ range (r + 1),
           ∑ z, (pi ν z).toReal * (if stopEvent k z then (1 : ℝ) else 0) * rhs z := by
-    have h1 (z : ∀ j, β j) : (pi ν z).toReal * rhs z =
-        (pi ν z).toReal * (if neverStopped z then (1 : ℝ) else 0) * rhs z +
-          ∑ k ∈ range (r + 1),
-            (pi ν z).toReal * (if stopEvent k z then (1 : ℝ) else 0) * rhs z := by
-      have hp := congrArg (· * ((pi ν z).toReal * rhs z))
-        (stopping_partition_sum M r (d - γ ^ 2) z)
-      rw [one_mul, add_mul, sum_mul] at hp
-      rw [← hp]
-      congr 1
-      · ring
-      · exact sum_congr rfl fun k _ => by ring
-    simp_rw [h1, sum_add_distrib]
-    exact congrArg (_ + ·) sum_comm
+    conv_lhs =>
+      enter [2, z]
+      rw [← one_mul ((pi ν z).toReal * rhs z), ← stopping_partition_sum M r (d - γ ^ 2) z]
+    sum_ring
   have hnever_le : ∑ z, (pi ν z).toReal * (if neverStopped z then (1 : ℝ) else 0) * rhs z ≤ 0 := by
     refine sum_nonpos fun z _ => ?_
     by_cases hnev : neverStopped z

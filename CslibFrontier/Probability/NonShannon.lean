@@ -17,6 +17,7 @@ import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -649,16 +650,12 @@ theorem entVec_copyTuple_map {n : ℕ} {α : Fin n → Type u} [∀ i, Finite (�
     calc ((copyTuple P C U).map (S.map Fin.castSuccEmb).restrict).map g
       _ = ((condCopy (P.map fun x => (C.restrict x, U.restrict x, x))).map
             (fun ⟨c, u, x, _⟩ => (c, u, x))).map (fun t => S.restrict t.2.2) := by
-            simp only [copyTuple, PMF.map_comp]
-            congr 1
-            funext t
-            funext ⟨k, hk⟩
-            exact castCopyCoord_copyVec t.2.2.2 t.2.2.1 k
+            rw [copyTuple, PMF.map_comp, PMF.map_comp]
+            exact (map_map_eq_map _ fun t => funext fun ⟨k, hk⟩ =>
+              (castCopyCoord_copyVec t.2.2.2 t.2.2.1 k).symm).symm
       _ = (P.map fun x => (C.restrict x, U.restrict x, x)).map (fun t => S.restrict t.2.2) := by
             rw [condCopy_map_orig]
-      _ = P.map S.restrict := by
-            rw [PMF.map_comp]
-            rfl
+      _ = P.map S.restrict := map_map_eq_map P fun _ => rfl
   rw [entVec, entVec, ← hlaw]
   exact (entropy_map_of_injective _ hg).symm
 

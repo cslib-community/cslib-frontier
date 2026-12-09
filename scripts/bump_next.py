@@ -57,11 +57,9 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_pin  # noqa: E402
@@ -152,139 +150,14 @@ def out(command: list[str], *, cwd: Path, env: dict | None = None, timeout: int 
     return result.stdout
 
 
-_TABLE_HEADER_RE = re.compile(r"^[ \t]*\[")
-_REQUIRE_HEADER_RE = re.compile(r"^[ \t]*\[\[[ \t]*require[ \t]*\]\][ \t]*(?:#[^\r\n]*)?\r?\n?$")
-_NAME_LINE_RE = re.compile(
-    r"""^[ \t]*name[ \t]*=[ \t]*("(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*')[ \t]*(?:#[^\r\n]*)?\r?\n?$"""
-)
-_REV_LINE_RE = re.compile(
-    r"""^([ \t]*rev[ \t]*=[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*')([ \t]*(?:#[^\r\n]*)?\r?\n?)$"""
-)
-
-
-def _advance_multiline_state(line: str, state: str | None) -> str | None:
-    """Advance TOML multi-line string delimiter state (`None`, `'\"\"\"'`, or `\"'''\"`) across `line`."""
-    i = 0
-    n = len(line)
-    while i < n:
-        if state == '"""':
-            ch = line[i]
-            if ch == "\\":
-                i += 2
-            elif line.startswith('"""', i):
-                run = 3
-                while i + run < n and line[i + run] == '"':
-                    run += 1
-                i += min(run, 5)
-                state = None
-            else:
-                i += 1
-        elif state == "'''":
-            if line.startswith("'''", i):
-                run = 3
-                while i + run < n and line[i + run] == "'":
-                    run += 1
-                i += min(run, 5)
-                state = None
-            else:
-                i += 1
-        else:
-            ch = line[i]
-            if ch == "#":
-                break
-            if line.startswith('"""', i):
-                state = '"""'
-                i += 3
-            elif line.startswith("'''", i):
-                state = "'''"
-                i += 3
-            elif ch == '"':
-                i += 1
-                while i < n:
-                    if line[i] == "\\":
-                        i += 2
-                    elif line[i] == '"':
-                        i += 1
-                        break
-                    else:
-                        i += 1
-            elif ch == "'":
-                i += 1
-                end = line.find("'", i)
-                i = n if end == -1 else end + 1
-            else:
-                i += 1
-    return state
-
-
-def _format_toml_string(value: str, preferred_quote: str, *, name: str) -> str:
-    """Format `value` as a valid single-line TOML string, rejecting control chars and surrogates."""
-    for ch in value:
-        code = ord(ch)
-        if code < 0x20 or code == 0x7F or 0xD800 <= code <= 0xDFFF:
-            raise Failure(f"invalid rev {value!r} for the requirement `{name}`")
-    if preferred_quote == "'" and "'" not in value:
-        return f"'{value}'"
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
-
-
 def set_requirement_rev(lakefile: str, name: str, rev: str) -> str:
     """`lakefile` with the `rev` of its `[[require]]` table named `name` replaced."""
-    lines = lakefile.splitlines(keepends=True)
-    in_require = False
-    multiline: str | None = None
-    block_names: list[str] = []
-    block_revs: list[tuple[int, re.Match[str], str]] = []
-    target_revs: list[tuple[int, re.Match[str], str]] = []
-
-    def finish_block() -> None:
-        if in_require and name in block_names:
-            target_revs.extend(block_revs)
-
-    for idx, line in enumerate(lines):
-        if multiline is None:
-            if _REQUIRE_HEADER_RE.match(line):
-                finish_block()
-                in_require = True
-                block_names = []
-                block_revs = []
-            elif _TABLE_HEADER_RE.match(line):
-                finish_block()
-                in_require = False
-                block_names = []
-                block_revs = []
-            elif in_require:
-                if name_match := _NAME_LINE_RE.match(line):
-                    try:
-                        entry_name = tomllib.loads(f"v = {name_match.group(1)}\n")["v"]
-                    except tomllib.TOMLDecodeError as error:
-                        raise Failure(f"invalid TOML string in `name`: {error}") from error
-                    block_names.append(entry_name)
-                elif rev_match := _REV_LINE_RE.match(line):
-                    quote = line[rev_match.end(1)]
-                    block_revs.append((idx, rev_match, quote))
-        multiline = _advance_multiline_state(line, multiline)
-    finish_block()
-
-    if len(target_revs) != 1:
-        raise Failure(f"found {len(target_revs)} `rev` lines for the requirement `{name}`, "
-                      "expected one")
-    idx, rev_match, quote = target_revs[0]
-    formatted = _format_toml_string(rev, quote, name=name)
-    lines[idx] = f"{rev_match.group(1)}{formatted}{rev_match.group(2)}"
-    updated = "".join(lines)
-    try:
-        parsed = tomllib.loads(updated)
-    except tomllib.TOMLDecodeError as error:
-        raise Failure(f"updated lakefile.toml is not valid TOML: {error}") from error
-    requires = parsed.get("require")
-    matching = [
-        entry for entry in (requires if isinstance(requires, list) else [])
-        if isinstance(entry, dict) and entry.get("name") == name
-    ]
-    if len(matching) != 1 or matching[0].get("rev") != rev:
-        raise Failure(f"updated lakefile.toml did not set `rev` for the requirement `{name}`")
+    pattern = re.compile(
+        r'(\[\[require\]\]\n(?:(?!\[\[)[^\n]*\n)*?name = "' + re.escape(name)
+        + r'"\n(?:(?!\[\[)[^\n]*\n)*?rev = ")[^"\n]*(")')
+    updated, count = pattern.subn(lambda match: match[1] + rev + match[2], lakefile)
+    if count != 1:
+        raise Failure(f"found {count} `rev` lines for the requirement `{name}`, expected one")
     return updated
 
 
@@ -405,27 +278,8 @@ def push(tree: Path, repo: str, token: str = "") -> None:
                       f"{result.returncode}).{hint}")
 
 
-def gh_json(endpoint: str, *, cwd: Path, paginate: bool = False):
-    command = ["gh", "api", "--paginate", endpoint] if paginate else ["gh", "api", endpoint]
-    text = out(command, cwd=cwd, timeout=120)
-    if not paginate:
-        return json.loads(text)
-    decoder = json.JSONDecoder()
-    index = 0
-    size = len(text)
-    pages: list[list] = []
-    while True:
-        while index < size and text[index].isspace():
-            index += 1
-        if index >= size:
-            break
-        page, index = decoder.raw_decode(text, index)
-        if not isinstance(page, list):
-            raise Failure(f"GitHub returned no list for `{endpoint}`")
-        pages.append(page)
-    if not pages:
-        raise Failure(f"GitHub returned no list for `{endpoint}`")
-    return [item for page in pages for item in page]
+def gh_json(endpoint: str, *, cwd: Path):
+    return json.loads(out(["gh", "api", endpoint], cwd=cwd, timeout=120))
 
 
 def ci_state(repo: str, sha: str, *, cwd: Path) -> tuple[str, str]:
@@ -451,8 +305,7 @@ def tracking_issue(repo: str, *, cwd: Path) -> dict | None:
     issue = next((item for item in listed if item["title"] == ISSUE_TITLE), None)
     if issue is None:
         return None
-    comments = gh_json(f"repos/{repo}/issues/{issue['number']}/comments?per_page=100",
-                       cwd=cwd, paginate=True)
+    comments = gh_json(f"repos/{repo}/issues/{issue['number']}/comments?per_page=100", cwd=cwd)
     markers = [match[1] for text in [issue["body"], *(c["body"] for c in comments)]
                if (match := MARKER.search(text or ""))]
     return {"number": issue["number"], "marker": markers[-1] if markers else None}
@@ -576,8 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
         parser.error("--repo must be OWNER/NAME")
-    temp_dir = Path(tempfile.mkdtemp(prefix="bump-next-"))
-    tree = temp_dir / "tree"
+    tree = Path(tempfile.mkdtemp(prefix="bump-next-")) / "tree"
     # Only the push gets the credential: no other command inherits it from here on.
     token = os.environ.pop("PUSH_TOKEN", "")
     protect(token)
@@ -601,13 +453,11 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if args.keep_worktree:
             print(f"worktree kept at {tree}")
-        else:
-            if tree.exists():
-                try:
-                    sh(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT)
-                except Failure as error:
-                    print(f"bump_next: {error}", file=sys.stderr)
-            shutil.rmtree(temp_dir, ignore_errors=True)
+        elif tree.exists():
+            try:
+                sh(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT)
+            except Failure as error:
+                print(f"bump_next: {error}", file=sys.stderr)
     return 0
 
 

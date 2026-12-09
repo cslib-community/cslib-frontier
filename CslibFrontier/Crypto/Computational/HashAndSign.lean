@@ -15,13 +15,13 @@ public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -472,33 +472,27 @@ theorem succProbability_eufCmaGame_le
     simp only [WordSignatureScheme.eufCmaGame, scheme, keyGen, verify_encProd,
       BitString.eval_sampleList, pmf_norm]
     rfl
-  have key : ProbComp.eval ((scheme S H hH hlen).eufCmaGame adversary n) true ≤
-      ProbComp.eval (S.eufCmaGame (baseForger H bound adversary) n) true +
-        ProbComp.eval (collisionGame H (fun _ _ => true)
-          (collisionFinder S H hH hlen adversary) n) true := by
-    rw [hgame, hbase, hcol]
-    refine PMF.bind_apply_le_add_on_support _ true fun keys _ => ?_
-    refine PMF.bind_apply_le_add_on_support _ true fun s hs => ?_
-    have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
-    refine PMF.bind_apply_le_add_on_support _ true fun out _ => ?_
-    obtain ⟨⟨mStar, sig⟩, queried⟩ := out
-    dsimp only
-    cases hwin : (!queried.contains mStar && S.verify keys.1 (H s mStar) sig)
-    · simp
-    · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
-      cases hfind : (queried.find? fun m => H s m == H s mStar).isSome
-      · have hnotmem : (queried.map (H s)).contains (H s mStar) = false :=
-          Bool.eq_false_iff.mpr fun hmem => by
-            obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-            exact Bool.false_ne_true
-              (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hcoll⟩))
-        have hlen_d : ((H s mStar).length == n) = true := by
-          rw [hlen, hlen_s, beq_self_eq_true]
-        rw [hlen_d, hnotmem, hver]
-        exact le_add_right le_rfl
-      · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
-        exact le_add_left le_rfl
-  ennreal_to_nnreal [Game.succProbability] using key
+  rw [hgame, hbase, hcol]
+  refine Game.succProbability_bind_le_add_on_support _ fun keys _ =>
+    Game.succProbability_bind_le_add_on_support _ fun s hs => ?_
+  have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
+  refine Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, sig⟩, queried⟩ _ => ?_
+  dsimp only
+  cases hwin : (!queried.contains mStar && S.verify keys.1 (H s mStar) sig)
+  · simp [Game.succProbability]
+  · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
+    cases hfind : (queried.find? fun m => H s m == H s mStar).isSome
+    · have hnotmem : (queried.map (H s)).contains (H s mStar) = false :=
+        Bool.eq_false_iff.mpr fun hmem => by
+          obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
+          exact Bool.false_ne_true
+            (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hcoll⟩))
+      have hlen_d : ((H s mStar).length == n) = true := by
+        rw [hlen, hlen_s, beq_self_eq_true]
+      simp only [hlen_d, hnotmem, hver, Bool.not_false, Bool.and_self]
+      exact le_add_right le_rfl
+    · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
+      exact le_add_left le_rfl
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 

@@ -19,6 +19,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
@@ -1845,17 +1846,8 @@ theorem quadForm_split_three {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
       ∑ i : Fin m, f i = (∑ i : A, f i.val) + (∑ j : B, f j.val) + (∑ k : ↥(A ∪ B)ᶜ, f k.val) := by
     rw [Finset.sum_coe_sort A, Finset.sum_coe_sort B, Finset.sum_coe_sort (A ∪ B)ᶜ,
       ← Finset.sum_union hAB, ← Finset.sum_union disjoint_compl_right, union_compl]
-  have hswap {S T : Finset (Fin m)} (f : S → ZMod 2) (g : T → ZMod 2) :
-      ∑ j : T, ∑ i : S, g j * Q j.val i.val * f i =
-        ∑ i : S, ∑ j : T, f i * Q j.val i.val * g j :=
-    Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  calc v ⬝ᵥ Q *ᵥ v = ∑ i : Fin m, ∑ j : Fin m, v i * Q i j * v j := by
-        simp only [dotProduct, mulVec, Finset.mul_sum, mul_assoc]
-    _ = _ := by
-        simp only [hsplit, dotProduct, mulVec, submatrix_apply, Matrix.add_apply, transpose_apply,
-          Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib, ← mul_assoc, hvA, hvB, hvC,
-          hswap u w, hswap u z, hswap w z]
-        ring
+  sum_ring [dotProduct, mulVec, hsplit, submatrix_apply, Matrix.add_apply, transpose_apply,
+    hvA, hvB, hvC]
 
 /-- **Balanced rectangle bound for quadratic forms via Lindsey's lemma**: if a balanced
 `s`-rectangle `R` is contained in `{x | BitString.quadForm Q x = true}`, then

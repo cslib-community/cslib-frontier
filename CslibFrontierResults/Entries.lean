@@ -1143,10 +1143,11 @@ register_result "strongly-connected-nl-complete" where
   theorems := [Cslib.Complexity.StronglyConnected.logSpaceComplete]
   scope := "Digraphs on Fin n with loops allowed, encoded by encDigraph: a unary header 1^n 0 \
     and the row-major adjacency matrix (the encSTCON layout without s and t); the empty digraph \
-    is strongly connected. Native visited-cell NL: membership by one nondeterministic counter \
-    program that guesses a path for every ordered pair, every branch halting; hardness by a \
-    native logspace many-one reduction from STCON adding arcs v → s and t → v. Completeness for \
-    the draft's ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
+    is strongly connected. Native visited-cell NL: membership by a logspace conjunctive \
+    truth-table reduction querying STCON on all n^2 ordered vertex pairs, combined with \
+    LogSpaceCTTReducible.mem_NL and STCON.mem_NL; hardness by a native logspace many-one \
+    reduction from STCON adding arcs v → s and t → v. Completeness for the draft's \
+    ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
 
 register_result "primes" where
   title := "Agrawal–Kayal–Saxena: PRIMES is in P"
@@ -11585,11 +11586,12 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     alternating trying/lock-release phases, monotone PROPER-set piggybacking, and continuous \
     Srikanth–Toueg broadcast); (2) for 2 ≤ Fintype.card P ≤ 3 * t and [Nontrivial V], \
     specializing to GST = 0 (deliver = fun _ _ _ => true) embeds synchronous \
-    Cslib.Distributed.Byzantine.Protocol (PartialSyncProtocol.toSyncProtocol), refuting both \
+    Cslib.Distributed.Byzantine.SyncProtocol (PartialSyncProtocol.toSyncProtocol), refuting both \
     fixed-round R agreement, correct-input validity, and termination \
-    (not_partialSync_of_le_three_t, via Byzantine.Protocol.not_solvesByzantineAgreement) and \
+    (not_partialSync_of_le_three_t, via Byzantine.SyncProtocol.not_solvesByzantineAgreement) and \
     run-dependent eventual termination under SolvesByzantinePartialSync t \
-    (not_solvesByzantinePartialSync, via Byzantine.Protocol.state_eq_coverState), matching the \
+    (not_solvesByzantinePartialSync, via Byzantine.SyncProtocol.exists_hexagon_adv / \
+    Byzantine.SyncProtocol.state_eq_coverState), matching the \
     unauthenticated reduction to synchronous Pease–Shostak–Lamport / Fischer–Lynch–Merritt \
     noted in §1.2, p. 291 (and distinct from Theorem 4.4, p. 306, which proves 2 ≤ N ≤ 3t for \
     authenticated Byzantine faults under weak unanimity via pre-GST partition delay and is not \

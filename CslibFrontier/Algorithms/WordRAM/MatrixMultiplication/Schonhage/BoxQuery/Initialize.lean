@@ -38,20 +38,17 @@ theorem exec_setup {w L t Q AA BB D V K : ℕ} (x : Data registers) (η : OutStr
       y.mem = writeTask (V + K) 0 0 0 0 0 1 x.mem := by
   refine WP.exists_execWithin ?_
   unfold setup setupScalars
-  wram_call (BoxTable.exec_constants x (hfit.of_le (by omega)))
-    with u ⟨u0, u1, u10, u9, _, um, uf⟩
-  have uV : u.regs BoxTable.Reg.values = V := by regs_frame
-  have uK : u.regs BoxTable.Reg.count = K := by regs_frame
+  wram_call (BoxTable.exec_constants x (by fits)) with u ⟨u0, u1, u10, u9, _, um, uf⟩
+  obtain ⟨uV, uK⟩ : u.regs BoxTable.Reg.values = V ∧ u.regs BoxTable.Reg.count = K := by regs_frame
   wram_exec [*]
   wram_call ((WordStack.push_exec (baseAddr := V + K) (cap := 1) (prefixTaskSpec η)
     Reg.stack Reg.top Reg.cursor Reg.five BoxTable.Reg.one pushFields [] [] _
     (by decide) (by decide) (by decide) (by decide)
     (by wram_simp) (by wram_simp; rfl) (by wram_simp) (by regs_frame)
-    (fun i => by
-      match i with
-      | 0 | 2 | 3 | 4 => simp +decide [pushFields, usedFrom, starsFrom]
-      | 1 => simp +decide [pushFields, prefixCode_nil])
-    trivial (by decide) (hfit.of_le (by omega))).imp fun y h => ⟨h.1.within, h.2⟩)
+    (fun
+      | 0 | 2 | 3 | 4 => by simp +decide [pushFields, usedFrom, starsFrom]
+      | 1 => by simp +decide [pushFields, prefixCode_nil])
+    trivial (by decide) (by fits)).imp fun y h => ⟨h.1.within, h.2⟩)
     with y ⟨hyt, hstack, hym, _, hyf⟩
   refine ⟨by omega, by regs_frame, hyt, ?_, hstack, ?_⟩
   · rw [show Signed.encode 0 = 0 from rfl]

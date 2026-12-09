@@ -89,32 +89,6 @@ private theorem eval_idealJoint_maskedOT_of_eq_sender {G M : Type} (mask unmask 
   subst hJ
   exact hSm ▸ idealJoint_maskedOT_sender mask unmask samplePads q hmask
 
-/-- The sender's simulator of the fair-coin DDH transfer at a fixed group description, inputs and
-test: `advantage_ddhOTProbSenderGame_le` for the environment that chooses the inputs `q` and
-guesses with `g` at the description `d`. -/
-private theorem advantage_idealJoint_ddhOTSenderSimProb_le (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (q : (i : Fin 2) → OTIn (F.Carrier d) i)
-    (g : ((i : ({0} : Finset (Fin 2))) → PartyView (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) i) ×
-      ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool) :
-    Game.advantage
-        ((ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) {0}
-          (F.ddhOTSenderSimProb n d) q)).bind fun r => ProbComp.eval (g r))
-        (((F.ddhOTProbProtocol n d).realJoint noOracleWorld {0} q).bind fun r =>
-          ProbComp.eval (g r)) ≤ 2 / 2 ^ n := by
-  classical
-  let Z : Environment F.ddhOTProbFamily {0} :=
-    { choose := fun _ d' =>
-        if h : d' = d then pure ⟨h ▸ q, []⟩
-        else pure ⟨fun i => Fin.cases (motive := fun i => OTIn (F.Carrier d') i)
-          (F.generator d', F.generator d') (fun _ => false) i, []⟩
-      guess := fun _ d' _ r => if h : d' = d then g (h ▸ r) else pure false }
-  have h := F.advantage_ddhOTProbSenderGame_le (fun _ => PMF.pure d) Z n
-  rw [Game.advantage_comm] at h
-  simpa only [ProtocolFamily.realGame, ProtocolFamily.idealGame, PMF.monad_bind_eq_bind,
-    PMF.pure_bind, show Z.choose n d = pure ⟨q, []⟩ from dite_eq_left rfl,
-    show ∀ s r, Z.guess n d s r = g r from fun _ _ => dite_eq_left rfl, ProbComp.eval_pure] using h
-
 /-- A challenged fair-coin DDH transfer that corrupts the sender slot alone: the ideal round game,
 with simulators whose member at `{0}` is `F.ddhOTSenderSimProb n d`, and the real round game are
 within `2 / 2 ^ n`. -/
@@ -134,7 +108,8 @@ private theorem advantage_roundGame_ddhOTProb_sender_le (F : PrimeOrderGroupFami
   obtain ⟨op, J, q, g⟩ := c
   obtain rfl : J = {0} := hc
   dsimp only [roundGame, Sum.elim_inr, otWorld]
-  exact hS₂.symm ▸ advantage_idealJoint_ddhOTSenderSimProb_le F n d q g
+  simpa only [semiHonestAdvantage, ProbComp.eval_bind, hS₂] using
+    F.semiHonestAdvantage_ddhOTProb_sender_le n d q g
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted garbler, not the cited result
 (#6045): a statistical bound at each parameter, with no asymptotic statement

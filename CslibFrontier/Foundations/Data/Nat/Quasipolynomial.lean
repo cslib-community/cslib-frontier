@@ -1,0 +1,182 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Mathlib.Data.Nat.NthRoot.Defs
+public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Nat.LogRpow
+import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# Quasipolynomial growth bounds on natural-valued functions
+
+`Cslib.QuasipolynomiallyBounded f` expresses that `f(n) ≤ 2 ^ (a * (Nat.log 2 (n + 2) + 1) ^ p)`
+for fixed natural numbers `a, p` and all `n : ℕ`. Shifting the logarithm argument by `2` and adding
+`1` keeps the base strictly positive at `n = 0, 1` without side conditions.
+
+The closure lemmas establish closure under polynomial growth, constants, sums, products, fixed
+powers, and composition with quasipolynomial circuit-size envelopes
+`n ↦ 2 ^ (c * (Nat.log 2 (f n + 2)) ^ k + c)`, together with eventual dominance by any stretched
+exponential `2 ^ Nat.nthRoot r n` (`r > 0`).
+
+## Main definitions
+
+* `Cslib.QuasipolynomiallyBounded`: quasipolynomial growth `2 ^ (O((log₂(n + 2) + 1) ^ p))`.
+
+## Main results
+
+* `Cslib.PolynomiallyBounded.exists_le_two_pow_log`: every polynomially bounded function is bounded
+  by `2 ^ (c * Nat.log 2 (n + 2) + c)` for a fixed `c`.
+* `Cslib.QuasipolynomiallyBounded.of_polynomiallyBounded`,
+  `Cslib.QuasipolynomiallyBounded.const`, `Cslib.QuasipolynomiallyBounded.add`,
+  `Cslib.QuasipolynomiallyBounded.mul`, `Cslib.QuasipolynomiallyBounded.pow`,
+  `Cslib.QuasipolynomiallyBounded.comp_two_pow_log_pow`: closure rules.
+* `Cslib.eventually_two_pow_polylog_le_two_pow_nthRoot`,
+  `Cslib.QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot`: eventual dominance by
+  `2 ^ Nat.nthRoot r n` for every `r > 0`.
+-/
+
+public section
+
+namespace Cslib
+
+open Filter
+
+/-- A natural-valued function is quasipolynomially bounded when
+`f n ≤ 2 ^ (a * (log₂(n + 2) + 1) ^ p)` for fixed `a, p : ℕ` and all `n : ℕ`. -/
+@[expose] def QuasipolynomiallyBounded (f : ℕ → ℕ) : Prop :=
+  ∃ a p : ℕ, ∀ n, f n ≤ 2 ^ (a * (Nat.log 2 (n + 2) + 1) ^ p)
+
+/-- Every polynomially bounded function is bounded by `2 ^ (c * Nat.log 2 (n + 2) + c)` for a
+fixed `c : ℕ`. -/
+theorem PolynomiallyBounded.exists_le_two_pow_log {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ c : ℕ, ∀ n, f n ≤ 2 ^ (c * Nat.log 2 (n + 2) + c) := by
+  obtain ⟨c, k, hle⟩ := polynomiallyBounded_iff_le.1 hf
+  refine ⟨c.size + k, fun n => (hle n).trans ?_⟩
+  have hn1 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) :=
+    (Nat.le_succ (n + 1)).trans (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 2)).le
+  have hpow : (n + 1) ^ k ≤ 2 ^ (k * (Nat.log 2 (n + 2) + 1)) := by
+    simpa only [← pow_mul, mul_comm] using Nat.pow_le_pow_left hn1 k
+  have hmul : c * (n + 1) ^ k ≤ 2 ^ (c.size + k * (Nat.log 2 (n + 2) + 1)) :=
+    (Nat.mul_le_mul (Nat.lt_size_self c).le hpow).trans_eq (pow_add 2 _ _).symm
+  exact hmul.trans (Nat.pow_le_pow_right Nat.one_lt_two.le (by nlinarith))
+
+namespace QuasipolynomiallyBounded
+
+/-- Every polynomially bounded function is quasipolynomially bounded. -/
+theorem of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    QuasipolynomiallyBounded f := by
+  obtain ⟨c, hle⟩ := hf.exists_le_two_pow_log
+  refine ⟨c, 1, fun n => (hle n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le ?_)⟩
+  rw [pow_one]
+  nlinarith
+
+/-- Constant functions are quasipolynomially bounded. -/
+theorem const (C : ℕ) : QuasipolynomiallyBounded (fun _ => C) :=
+  of_polynomiallyBounded (by fun_prop)
+
+/-- Pointwise sums of quasipolynomially bounded functions are quasipolynomially bounded. -/
+theorem add {f g : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (hg : QuasipolynomiallyBounded g) :
+    QuasipolynomiallyBounded (fun n => f n + g n) := by
+  obtain ⟨af, pf, hfa⟩ := hf
+  obtain ⟨ag, pg, hga⟩ := hg
+  refine ⟨max af ag + 1, max pf pg, fun n => ?_⟩
+  set L := Nat.log 2 (n + 2) + 1
+  have hL : 1 ≤ L := Nat.succ_pos _
+  have hLpow : 1 ≤ L ^ max pf pg := Nat.one_le_pow _ _ hL
+  have h1 : f n ≤ 2 ^ (max af ag * L ^ max pf pg) :=
+    (hfa n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right hL (le_max_left _ _))))
+  have h2 : g n ≤ 2 ^ (max af ag * L ^ max pf pg) :=
+    (hga n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul (le_max_right _ _) (Nat.pow_le_pow_right hL (le_max_right _ _))))
+  have hsum : f n + g n ≤ 2 ^ (max af ag * L ^ max pf pg + 1) := by
+    rw [pow_succ]; omega
+  exact hsum.trans (Nat.pow_le_pow_right Nat.one_lt_two.le (by nlinarith))
+
+/-- Pointwise products of quasipolynomially bounded functions are quasipolynomially bounded. -/
+theorem mul {f g : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (hg : QuasipolynomiallyBounded g) :
+    QuasipolynomiallyBounded (fun n => f n * g n) := by
+  obtain ⟨af, pf, hfa⟩ := hf
+  obtain ⟨ag, pg, hga⟩ := hg
+  refine ⟨af + ag, max pf pg, fun n => ?_⟩
+  set L := Nat.log 2 (n + 2) + 1
+  have hL : 1 ≤ L := Nat.succ_pos _
+  have h1 : f n ≤ 2 ^ (af * L ^ max pf pg) :=
+    (hfa n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul_left af (Nat.pow_le_pow_right hL (le_max_left _ _))))
+  have h2 : g n ≤ 2 ^ (ag * L ^ max pf pg) :=
+    (hga n).trans (Nat.pow_le_pow_right Nat.one_lt_two.le
+      (Nat.mul_le_mul_left ag (Nat.pow_le_pow_right hL (le_max_right _ _))))
+  exact (Nat.mul_le_mul h1 h2).trans_eq (by rw [← pow_add, ← Nat.add_mul])
+
+/-- Fixed powers of quasipolynomially bounded functions are quasipolynomially bounded. -/
+theorem pow {f : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (e : ℕ) :
+    QuasipolynomiallyBounded (fun n => (f n) ^ e) := by
+  obtain ⟨a, p, ha⟩ := hf
+  refine ⟨e * a, p, fun n => ?_⟩
+  have h := Nat.pow_le_pow_left (ha n) e
+  rwa [← pow_mul, mul_comm (a * _), ← mul_assoc] at h
+
+/-- Composing a quasipolynomial circuit-size envelope `m ↦ 2 ^ (cE * (log₂(m + 2)) ^ kE + cE)` with
+a quasipolynomially bounded function remains quasipolynomially bounded. -/
+theorem comp_two_pow_log_pow {f : ℕ → ℕ} (hf : QuasipolynomiallyBounded f) (cE kE : ℕ) :
+    QuasipolynomiallyBounded (fun n => 2 ^ (cE * (Nat.log 2 (f n + 2)) ^ kE + cE)) := by
+  obtain ⟨a, p, ha⟩ := hf
+  refine ⟨cE * (a + 2) ^ kE + cE, p * kE, fun n => Nat.pow_le_pow_right Nat.one_lt_two.le ?_⟩
+  set L := Nat.log 2 (n + 2) + 1
+  have hpow1 : 1 ≤ L ^ p := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hpow2 : 1 ≤ L ^ (p * kE) := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hlog_lt : Nat.log 2 (f n + 2) < a * L ^ p + 2 := by
+    refine Nat.log_lt_of_lt_pow (by omega) ?_
+    have h1 : 1 ≤ 2 ^ (a * L ^ p) := Nat.one_le_two_pow
+    have hf' : f n ≤ 2 ^ (a * L ^ p) := ha n
+    calc f n + 2 ≤ 2 ^ (a * L ^ p) + 2 * 2 ^ (a * L ^ p) := by omega
+      _ < 2 ^ (a * L ^ p + 2) := by rw [pow_add]; omega
+  have hlog : Nat.log 2 (f n + 2) ≤ (a + 2) * L ^ p := by nlinarith
+  have hlk : (Nat.log 2 (f n + 2)) ^ kE ≤ (a + 2) ^ kE * L ^ (p * kE) := by
+    calc (Nat.log 2 (f n + 2)) ^ kE
+        ≤ ((a + 2) * L ^ p) ^ kE := Nat.pow_le_pow_left hlog kE
+      _ = (a + 2) ^ kE * L ^ (p * kE) := by rw [mul_pow, ← pow_mul]
+  nlinarith
+
+end QuasipolynomiallyBounded
+
+/-- Every quasipolynomial bound `2 ^ (C * (log₂(n + 2) + 1) ^ K)` is eventually dominated by
+`2 ^ Nat.nthRoot r n` for any `r > 0`. -/
+theorem eventually_two_pow_polylog_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r) (C K : ℕ) :
+    ∀ᶠ n : ℕ in atTop,
+      2 ^ (C * (Nat.log 2 (n + 2) + 1) ^ K) ≤ 2 ^ Nat.nthRoot r n := by
+  have hlog := Nat.eventually_mul_log_add_pow_le_rpow (b := 2) Nat.one_lt_two 2 1 K
+    (K := (C + 1 : ℝ)) (by positivity) (by positivity : (0 : ℝ) < (r : ℝ)⁻¹)
+  filter_upwards [hlog] with n hln
+  refine Nat.pow_le_pow_right Nat.one_lt_two.le ?_
+  have hbase_ge : (1 : ℝ) ≤ ((Nat.log 2 (n + 2) : ℝ) + 1) ^ K :=
+    one_le_pow₀ (by linarith [(Nat.cast_nonneg (Nat.log 2 (n + 2)) : (0 : ℝ) ≤ _)])
+  have hreal : ((C * (Nat.log 2 (n + 2) + 1) ^ K : ℕ) : ℝ) + 1 ≤
+      (n : ℝ) ^ ((r : ℝ)⁻¹) := by
+    push_cast at hln ⊢
+    nlinarith only [hln, hbase_ge]
+  have hlt := Real.rpow_lt_natCast_nthRoot_add_one r n hr.ne'
+  exact (Nat.cast_lt.mp (by linarith : ((C * (Nat.log 2 (n + 2) + 1) ^ K : ℕ) : ℝ) < _)).le
+
+/-- Every quasipolynomially bounded function is eventually at most `2 ^ Nat.nthRoot r n` for any
+`r > 0`. -/
+theorem QuasipolynomiallyBounded.eventually_le_two_pow_nthRoot {f : ℕ → ℕ}
+    (hf : QuasipolynomiallyBounded f) {r : ℕ} (hr : 0 < r) :
+    ∀ᶠ n : ℕ in atTop, f n ≤ 2 ^ Nat.nthRoot r n := by
+  obtain ⟨a, p, ha⟩ := hf
+  filter_upwards [eventually_two_pow_polylog_le_two_pow_nthRoot hr a p] with n hn
+  exact (ha n).trans hn
+
+end Cslib

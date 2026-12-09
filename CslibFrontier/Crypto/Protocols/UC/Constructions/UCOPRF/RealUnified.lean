@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Unified
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.GhostKernel
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -155,49 +155,44 @@ private theorem unifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFam
     (ProbOracleComp.runWith (unifiedUnflagged F outBits κ C d k true) P {}).map Prod.fst =
       (ProbOracleComp.runWith (unifiedNoUsed F outBits κ C d k) P {}).map Prod.fst := by
   let zeroUsed : UnifiedState F d → UnifiedState F d := fun s => { s with used := 0 }
-  have hst : (ProbOracleComp.runWith (unifiedUnflagged F outBits κ C d k true) P {}).map
-      (fun (a, s) => (a, zeroUsed s)) =
-      ProbOracleComp.runWith (unifiedNoUsed F outBits κ C d k) P {} := by
-    refine ProbOracleComp.runWith_map_state _ _ zeroUsed (fun q s => ?_) P {}
-    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
-    · by_cases hi : i ∈ C
-      · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
-      · by_cases h0 : i = 0
-        · subst h0
-          cases x <;> simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed, pmf_norm]
-        · cases x with
-          | eval inp =>
-            cases hp : s.pending <;>
-              simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, hp, zeroUsed, pmf_norm]
-          | params | poll | serverEval _ | allow =>
-            simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, zeroUsed]
-    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-    · cases netQ with
-      | readParams | readBlinded | readResponse =>
-        simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-      | deliverToServer a =>
-        simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
-        split_ifs <;> simp
-      | deliverToClient b =>
-        cases hp : s.pending with
-        | none => simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
-        | some p =>
-          simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
-          split_ifs <;> simp [hp, PMF.map_comp, Function.comp_def]
-    · by_cases hi : i ∈ C
-      · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, ↓reduceIte, PMF.map_comp]
-        have := congrArg (PMF.map fun p => ((.inr (.inr (.inl (some p.1))) :
-          RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
-          (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
-        simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
-      · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
-    · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, PMF.map_comp]
-      have := congrArg (PMF.map fun p => ((.inr (.inr (.inr p.1)) :
+  refine ProbOracleComp.runWith_map_fst_of_represent _ _ zeroUsed (fun q s => ?_) P {}
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
+  · by_cases hi : i ∈ C
+    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
+    · by_cases h0 : i = 0
+      · subst h0
+        cases x <;> simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed, pmf_norm]
+      · cases x with
+        | eval inp =>
+          cases hp : s.pending <;>
+            simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, hp, zeroUsed, pmf_norm]
+        | params | poll | serverEval _ | allow =>
+          simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, h0, zeroUsed]
+  · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+  · cases netQ with
+    | readParams | readBlinded | readResponse =>
+      simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+    | deliverToServer a =>
+      simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, zeroUsed]
+      split_ifs <;> simp
+    | deliverToClient b =>
+      cases hp : s.pending with
+      | none => simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
+      | some p =>
+        simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hp, zeroUsed]
+        split_ifs <;> simp [hp, PMF.map_comp, Function.comp_def]
+  · by_cases hi : i ∈ C
+    · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, ↓reduceIte, PMF.map_comp]
+      have := congrArg (PMF.map fun p => ((.inr (.inr (.inl (some p.1))) :
         RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
         (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
       simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
-  have hfst := congrArg (PMF.map Prod.fst) hst
-  simpa only [PMF.map_comp, Function.comp_def] using hfst
+    · simp [unifiedUnflagged, unifiedStep, unifiedNoUsed, hi, zeroUsed]
+  · simp only [unifiedUnflagged, unifiedStep, unifiedNoUsed, PMF.map_comp]
+    have := congrArg (PMF.map fun p => ((.inr (.inr (.inr p.1)) :
+      RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), p.2))
+      (unifiedROStep_true_drop_used F outBits κ C d k roQ s)
+    simpa only [PMF.map_comp, Function.comp_def, Prod.map, id_eq] using this
 
 /-! ### Ghost state, `RealUInv`, kernel `realUKernel`, and `realFnHandler` unfoldings -/
 

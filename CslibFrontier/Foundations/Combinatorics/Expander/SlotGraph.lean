@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import Mathlib.Data.Fintype.Inv
 public import Mathlib.GroupTheory.Perm.Cycle.Basic
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Regular rotation maps of simple graphs
@@ -250,13 +251,9 @@ private theorem reachable_slotGraph_zpow (v w : V) (i : ℤ) :
 
 /-- Every edge of the slot graph stays at a vertex of `G` or follows an edge of `G`. -/
 theorem reachable_fst_of_reachable_slotGraph {p q : V × V}
-    (h : (slotGraph G σ).toSimpleGraph.Reachable p q) : G.Reachable p.1 q.1 := by
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h
-  induction h with
-  | refl => rfl
-  | tail _ hxy ih =>
-    obtain ⟨-, i, rfl⟩ := hxy
-    refine ih.trans ?_
+    (h : (slotGraph G σ).toSimpleGraph.Reachable p q) : G.Reachable p.1 q.1 :=
+  h.map_of_adj_reachable Prod.fst fun _ _ ⟨_, i, hxy⟩ => by
+    subst hxy
     rcases i with _ | ⟨_, _, _ | _⟩
     · rw [neighbor_slotGraph_inl, slotSwap]
       split_ifs with hadj
@@ -273,13 +270,12 @@ theorem reachable_slotGraph_iff (hσ : ∀ a b, σ.SameCycle a b) {v w a b : V} 
   have hcycle (u a b : V) : (slotGraph G σ).toSimpleGraph.Reachable (u, a) (u, b) :=
     let ⟨i, hi⟩ := hσ a b
     hi ▸ reachable_slotGraph_zpow G σ u a i
-  rw [SimpleGraph.reachable_iff_reflTransGen] at h
-  induction h generalizing b with
-  | refl => exact hcycle v a b
-  | @tail x y _ hxy ih =>
-    have hswap : (slotGraph G σ).neighbor (x, y) (.inl ()) = (y, x) := by simp [slotSwap, hxy]
-    exact (@ih y).trans ((hswap ▸ (slotGraph G σ).reachable_neighbor (x, y) (.inl ())).trans
-      (hcycle y x b))
+  exact h.imp_of_adj (P := fun z => ∀ c, (slotGraph G σ).toSimpleGraph.Reachable (v, a) (z, c))
+    (fun x y hxy hx c => by
+      have hswap : (slotGraph G σ).neighbor (x, y) (.inl ()) = (y, x) := by simp [slotSwap, hxy]
+      exact (hx y).trans ((hswap ▸ (slotGraph G σ).reachable_neighbor (x, y) (.inl ())).trans
+        (hcycle y x c)))
+    (hcycle v a) b
 
 end Slots
 

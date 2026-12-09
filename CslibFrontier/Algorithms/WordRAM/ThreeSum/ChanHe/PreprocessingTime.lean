@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ShiftedSizes
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Subquadratic charged native preprocessing cost
@@ -84,8 +85,7 @@ theorem root_cost_bound (κ n : ℕ) :
   have lp {i j : ℕ} (hij : i ≤ j) : L ^ i ≤ L ^ j :=
     Nat.pow_le_pow_right (Nat.succ_pos _) hij
   have hr := Traversal.rootTime_fuel_square_le n (n + 1) m
-  have hlogs : 2 * Nat.log 2 n + 2 ≤ 2 * L :=
-    Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.log_mono_right (Nat.le_add_right n 2))) 2
+  have hlogs : 2 * Nat.log 2 n + 2 ≤ 2 * L := by nat_log
   calc Traversal.rootTime (Cslib.Algorithms.ThreeSum.ChanHe.fuel n) (n + 1) m (2 * m ^ 2)
       ≤ 70 + 6144 * (2 * L) ^ 5 *
         (B * (paramFactor κ * S * L ^ 2) + (paramFactor κ * S * L ^ 2) ^ 3) := by
@@ -146,8 +146,7 @@ private theorem prime_time_bound (B S C L m : ℕ)
 private theorem frontend_time_bound (κ n : ℕ) :
     Frontend.cost κ n ≤ Frontend.costCoefficient κ *
       ((n + 2) * (Nat.sqrt (n + 2) + 1) * (Nat.log 2 (n + 2) + 1) ^ 13) := by
-  have hclog : Nat.clog 2 (n + 2) ≤ Nat.log 2 (n + 2) + 1 :=
-    Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self (by decide) _).le
+  have hclog : Nat.clog 2 (n + 2) ≤ Nat.log 2 (n + 2) + 1 := by nat_log
   have hh := Frontend.cost_bound κ n
   rw [Nat.mul_assoc] at hh
   refine hh.trans (Nat.mul_le_mul_left _ ?_)

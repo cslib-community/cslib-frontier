@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.PMF.UniformBridge
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -327,11 +328,7 @@ theorem norm_expect_conj_mul_le_of_decomp [∀ i, Nonempty (X i)] {B : ℝ}
   rcases hT with ⟨R, c, g, hg, hB, hTeq⟩
   have hrewrite : 𝔼 x, star (T x) * A x =
       ∑ ℓ : Fin R, star (c ℓ) * 𝔼 x, A x * ∏ i, star (g ℓ i (view i x)) := by
-    simp_rw [show ∀ x, star (T x) * A x =
-      ∑ ℓ : Fin R, star (c ℓ) * (A x * ∏ i, star (g ℓ i (view i x))) from fun x => by
-        rw [hTeq x, star_sum, sum_mul]
-        exact sum_congr rfl fun _ _ => by rw [star_mul', star_prod]; ring, Finset.expect_sum_comm]
-    exact sum_congr rfl fun _ _ => (Finset.mul_expect ..).symm
+    sum_ring [Fintype.expect_eq_sum_div_card, hTeq, star_sum, star_mul', star_prod, div_eq_mul_inv]
   rw [hrewrite]
   calc ‖∑ ℓ : Fin R, star (c ℓ) * 𝔼 x, A x * ∏ i, star (g ℓ i (view i x))‖
       ≤ ∑ ℓ : Fin R, ‖c ℓ‖ * complexDiscrepancyUnif A :=
@@ -528,8 +525,7 @@ theorem prod_exp_I_telescopingShare (k : ℕ) (c : ℝ) (y : Fin k → Bool) :
   congr 1
   have hsum : ∑ i : Fin k, Complex.I * ((c * telescopingShare k i (view i y) : ℝ) : ℂ) =
       Complex.I * (c : ℂ) * ((∑ i : Fin k, telescopingShare k i (view i y) : ℝ) : ℂ) := by
-    rw [Complex.ofReal_sum, Finset.mul_sum]
-    exact sum_congr rfl fun _ _ => by push_cast; ring
+    sum_ring [Complex.ofReal_sum, Complex.ofReal_mul]
   have hsub : ∑ i : Fin k, telescopingShare k i (view i y) =
       (∏ j : Fin k, bitVal ℝ (y j)) - paritySign k y / (2 : ℝ) ^ k := by
     linarith [prod_bitVal_eq_sum_telescopingShare_add k y]
@@ -735,9 +731,7 @@ private theorem sum_psdKernel_bounds (m : ℕ) (c : Fin m → ℝ)
       simp only [hk, ite_true, ite_false, Bool.false_eq_true, Bool.true_eq_false, one_mul, wp, wm]
       ring
     have hpar : (∑ x, wp x ^ 2) + (∑ x, wm x ^ 2) = 2 * ∑ x, w x ^ 2 := by
-      rw [← Finset.sum_add_distrib, Fin.sum_univ_cons_bool, mul_add, Finset.mul_sum,
-        Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact sum_congr rfl fun _ _ => by dsimp only [wp, wm]; ring
+      sum_ring [Fin.sum_univ_cons_bool, wp, wm, add_sq, sub_sq]
     obtain ⟨hp_nn, hp_le⟩ := ih c' (fun t => hc t.succ) wp
     obtain ⟨hm_nn, hm_le⟩ := ih c' (fun t => hc t.succ) wm
     have h1p : 0 ≤ (1 + c₀) / 2 := by linarith [hc₀.1]
