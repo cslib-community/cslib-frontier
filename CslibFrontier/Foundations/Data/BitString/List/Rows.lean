@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.List
+import Mathlib.Data.Nat.ModEq
 
 /-!
 # Flattening and replacing fixed-width rows of bit lists
@@ -48,24 +49,25 @@ theorem flatten_listRows_of_length {count width : ℕ} {w : List Bool}
   conv_lhs => rw [heq, listRows_ofFn, ← ofFn_blocksEquiv_symm]
   simp [blocksEquiv_symm_block, ← heq]
 
-/-- Splitting a concatenation of aligned bit lists into rows splits each list separately. -/
-theorem listRows_append_aligned {width : ℕ} (hwidth : 0 < width) {left right : List Bool}
-    (hleft : width ∣ left.length) (hright : width ∣ right.length) :
+/-- Split the complete rows of a concatenation at an aligned left prefix.
+Incomplete trailing bits of the right word are ignored. -/
+theorem listRows_append_aligned {width : ℕ} {left right : List Bool}
+    (hleft : width ∣ left.length) :
     listRows ((left ++ right).length / width) width (left ++ right) =
       listRows (left.length / width) width left ++ listRows (right.length / width) width right := by
-  have hcount : (left ++ right).length / width =
-      left.length / width + right.length / width := by
-    calc
-      _ = ((left.length / width + right.length / width) * width) / width := by
-        rw [List.length_append, Nat.add_mul, Nat.div_mul_cancel hleft, Nat.div_mul_cancel hright]
-      _ = _ := Nat.mul_div_cancel _ hwidth
-  rw [hcount]
+  have hright : (listRows (right.length / width) width right).flatten =
+      right.take (right.length / width * width) := by
+    rw [← listRows_take (right.length / width) width right]
+    exact flatten_listRows_of_length (List.length_take_of_le (Nat.div_mul_le_self _ _))
+  rw [List.length_append, Nat.add_div_of_dvd_right hleft,
+    ← listRows_take (left.length / width + right.length / width) width (left ++ right),
+    Nat.add_mul, Nat.div_mul_cancel hleft, List.take_append, Nat.add_sub_cancel_left,
+    List.take_of_length_le (Nat.le_add_right _ _)]
   have hrows := listRows_flatten
     (listRows (left.length / width) width left ++ listRows (right.length / width) width right)
     (fun row hrow => (List.mem_append.mp hrow).elim length_of_mem_listRows length_of_mem_listRows)
   simpa only [List.length_append, length_listRows, List.flatten_append,
-    flatten_listRows_of_length (Nat.div_mul_cancel hleft).symm,
-    flatten_listRows_of_length (Nat.div_mul_cancel hright).symm] using hrows
+    flatten_listRows_of_length (Nat.div_mul_cancel hleft).symm, hright] using hrows
 
 /-- For lists of rows of the same positive width, flattening reflects the prefix relation. -/
 theorem prefix_of_flatten_prefix {width : ℕ} (hwidth : 0 < width)

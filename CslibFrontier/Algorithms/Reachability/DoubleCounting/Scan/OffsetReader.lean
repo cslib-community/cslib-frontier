@@ -144,16 +144,12 @@ theorem length_loaded_le (r : Request) (s : Context) (h : load r = some s)
   dsimp only
   omega
 
+attribute [local fun_prop] QueryMachine.encLocated_mk_budget in
 /-- Uniform native load: parameter preparation is shared, and only a binary offset is attached. -/
 theorem load_inSpace : ComputableInSpace load encRequest (encSilentOption encContext)
     (fun r => (encRequest r).length) := by
   have := prepare_inSpace
-  have hsome := budget_optionSome (QueryMachine.encLocated_mk_budget State encState
-    (encRequest_offset_budget (fst encRequest encState)) (snd encRequest encState))
-  have hpair : ComputableInSpace (fun r : Request => (r, prepare r.parameters)) encRequest
-      (encProd encRequest (encSilentOption encState)) (fun r => (encRequest r).length) := by space
-  exact (budget_comp_linear (optionElimSnd (budget_const none) hsome) hpair).of_enc_eq
-    fun r => by cases hp : prepare r.parameters <;> simp [load, hp]
+  space [load, Option.map]
 
 /-- A same-input caller resumes with the exact final offset-reader state, after one entry step,
 the measured number of reads, and one return step. -/

@@ -206,23 +206,17 @@ section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
-private theorem dualChunkGates_inSpace {g : α → Boolean.Op × List ℕ}
-    (hg : ComputableInSpace g encIn encGate Bs) :
-    ComputableInSpace (fun x =>
-      doubled (doubled (delimit (encGate (dualGateDM true (g x))))) ++
-        doubled (doubled (delimit (encGate (dualGateDM false (g x)))))) encIn encBits Bs := by
-  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
-  exact ((hrail true).append (hrail false) (encD := encBits) fun _ => rfl).weaken
-    (.add (.refl _) (.refl _))
-
 private theorem dualChunk_inSpace {n j : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hj : ComputableInSpace j encIn encNat Bs) :
     ComputableInSpace (fun x => dualChunk tm C d (n x) (j x)) encIn encBits Bs := by
   have hg := Tableau.gateCode_inSpace tm hn (timeBound_inSpace C d hn) hj
-  exact dualChunkGates_inSpace hg
+  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
+  have := hrail true
+  have := hrail false
+  space [dualChunk]
 
 private theorem dualTrailer_inSpace {n : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) :

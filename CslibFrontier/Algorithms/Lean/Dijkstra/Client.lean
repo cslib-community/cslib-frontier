@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Dijkstra.ListInstance
 public import CslibFrontier.DataStructure.AdjacencyList.Spec
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.DataStructure.PriorityQueue.Spec
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -295,20 +296,14 @@ private def syncQ (T : Finset (Fin n)) (dm : Dictionary.State n) : IndexedMinPQ.
   fun v => if v ∈ T then none else dm v
 
 private theorem unreached_update_of_none {dm : Dictionary.State n} {v : Fin n} (hv : dm v = none)
-    (x : ℕ) : unreached (Function.update dm v (some x)) + 1 = unreached dm := by
-  have hsub : (Finset.univ.filter fun w => Function.update dm v (some x) w = none) =
-      (Finset.univ.filter fun w => dm w = none).erase v := by
-    ext w
-    rcases eq_or_ne w v with rfl | hw <;> simp [*]
-  rw [unreached, hsub, unreached]
-  exact Finset.card_erase_add_one (by simpa using hv)
+    (x : ℕ) : unreached (Function.update dm v (some x)) + 1 = unreached dm :=
+  Finset.card_filter_apply_update_of_neg_of_pos (Finset.mem_univ v) (fun _ o => o = none) dm
+    (some x) (by simp) hv
 
 private theorem unreached_update_of_some {dm : Dictionary.State n} {v : Fin n} {d : ℕ}
-    (hv : dm v = some d) (x : ℕ) : unreached (Function.update dm v (some x)) = unreached dm := by
-  unfold unreached
-  congr 1
-  ext w
-  rcases eq_or_ne w v with rfl | hw <;> simp [*]
+    (hv : dm v = some d) (x : ℕ) : unreached (Function.update dm v (some x)) = unreached dm :=
+  congrArg Finset.card <|
+    Finset.filter_apply_update_of_iff Finset.univ (fun _ o => o = none) dm (some x) (by simp [hv])
 
 private theorem syncQ_update {T : Finset (Fin n)} {dm : Dictionary.State n} {v : Fin n}
     (hv : v ∉ T) (x : Option ℕ) :

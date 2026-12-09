@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Actual canonical signed monomial writes
@@ -37,49 +36,27 @@ theorem exec_writeCoefficients {w : ℕ} (x : Data 128)
       (∀ a, a < x.regs Reg.block ∨ x.regs Reg.block + x.regs Reg.modulus ≤ a →
         y.mem a = x.mem a) ∧
       ∀ i, i ≠ Reg.coefficient → i ≠ Reg.address → y.regs i = x.regs i := by
-  let I (y : Data 128) : Prop :=
-    (∀ i, i ≠ Reg.coefficient → i ≠ Reg.address → y.regs i = x.regs i) ∧
-    y.regs Reg.coefficient ≤ x.regs Reg.modulus ∧
-    (∀ j < y.regs Reg.coefficient, y.mem (x.regs Reg.block + j) =
-      if j = x.regs Reg.residue then 2 else 0) ∧
-    ∀ a, ¬(x.regs Reg.block ≤ a ∧ a < x.regs Reg.block + y.regs Reg.coefficient) →
-      y.mem a = x.mem a
-  have hbody (y : Data 128) (hy : I y)
-      (hcond : (Cond.lt Reg.coefficient Reg.modulus).Holds y) :
-      ∃ z, ExecWithin w writeCoefficient y z 5 ∧ I z ∧
-        x.regs Reg.modulus - z.regs Reg.coefficient <
-          x.regs Reg.modulus - y.regs Reg.coefficient := by
-    obtain ⟨hr, hi, hv, hf⟩ := hy
-    have hmod := hr Reg.modulus (by decide) (by decide)
-    have hbase := hr Reg.block (by decide) (by decide)
-    have hres := hr Reg.residue (by decide) (by decide)
-    have hy0 := (hr Reg.zero (by decide) (by decide)).trans h0
-    have hy1 := (hr Reg.one (by decide) (by decide)).trans h1
-    have hy2 := (hr Reg.two (by decide) (by decide)).trans h2
-    have hlt : y.regs Reg.coefficient < x.regs Reg.modulus := by
-      simpa only [Cond.holds_lt, hmod] using hcond
-    wram_exec [writeCoefficient, hbase, hres, hy0, hy1, hy2] <;>
-    · refine ⟨⟨fun i hc' ha' => by wram_simp [hc', ha', hr i hc' ha'],
-        by wram_simp; omega, ?_, ?_⟩, by wram_simp; omega⟩
-      · intro j hj; wram_simp at hj
-        by_cases heq : j = y.regs Reg.coefficient
-        · subst j; update_simp [hc]
-        · dsimp only [Data.set_mem, Data.write_mem]
-          rw [Function.update_of_ne (by omega)]; exact hv j (by omega)
-      · intro a ha; wram_simp at ha
-        dsimp only [Data.set_mem, Data.write_mem]
-        rw [Function.update_of_ne (by omega)]; exact hf a (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [writeCoefficients]
-  wram_call (ExecWithin.loop_invariant I
-    (fun y => x.regs Reg.modulus - y.regs Reg.coefficient) hbody
-    ⟨fun i hc ha => by wram_simp [hc], by wram_simp; exact Nat.zero_le _,
-     fun _ hj => by wram_simp at hj, fun _ _ => rfl⟩)
-    with z ⟨⟨hr, hi, hv, hf⟩, hstop⟩
-  have hi' : z.regs Reg.coefficient = x.regs Reg.modulus := by
-    have hm := hr Reg.modulus (by decide) (by decide)
-    simp only [Cond.holds_lt, hm] at hstop; omega
-  exact ⟨by wram_simp; omega, by simpa only [hi'] using hv,
-    fun a ha => hf a (by omega), hr⟩
+  wram_exec * [writeCoefficients]
+  wram_loop_count
+    (fun k y =>
+      (∀ j < k, y.mem (x.regs Reg.block + j) =
+        if j = x.regs Reg.residue then 2 else 0) ∧
+      ∀ a, ¬(x.regs Reg.block ≤ a ∧ a < x.regs Reg.block + k) →
+        y.mem a = x.mem a)
+    limit (x.regs Reg.modulus) cost 5
+  · intro k hlt v m hk ⟨hv, hf⟩
+    wram_exec * [writeCoefficient, h0, h1, h2, hk] <;>
+    · refine ⟨by wram_simp, fun j hj => ?_, fun a ha => ?_⟩
+      · by_cases heq : j = k
+        · subst j
+          wram_simp [hc]
+        · wram_simp [show x.regs Reg.block + j ≠ x.regs Reg.block + k by omega, hv j (by omega)]
+      · wram_simp [show a ≠ x.regs Reg.block + k by omega, hf a (by omega)]
+  · intro v m _ ⟨hv, hf⟩
+    refine ⟨by omega, hv, fun a ha => hf a (by omega), fun i hc ha => ?_⟩
+    have hp : writeCoefficient.Preserves i := by
+      revert i hc ha
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime

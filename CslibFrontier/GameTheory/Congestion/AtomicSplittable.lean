@@ -20,6 +20,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -232,14 +233,9 @@ private theorem edgeFlow_update {K ι P E : Type*} [Fintype ι] [DecidableEq ι]
     (e : E) :
     G.edgeFlow (Function.update f i g) e =
       G.edgeFlow f e + (G.playerEdgeFlow (Function.update f i g) i e - G.playerEdgeFlow f i e) := by
-  rw [edgeFlow, edgeFlow, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  have hrest : ∑ j ∈ Finset.univ.erase i, G.playerEdgeFlow (Function.update f i g) j e =
-      ∑ j ∈ Finset.univ.erase i, G.playerEdgeFlow f j e :=
-    Finset.sum_congr rfl fun j hj => by
-      simp [playerEdgeFlow, Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-  rw [hrest]
-  ring
+  simpa only [edgeFlow, playerEdgeFlow, Function.update_self] using
+    Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ i)
+      (fun j h => ∑ p with e ∈ G.resources p, h p) f g
 
 /-- Exact quadratic cost-change identity for unilateral deviations under affine latencies
 `c_e(x) = a_e x + b_e`. -/
