@@ -32,6 +32,7 @@ import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
@@ -229,22 +230,11 @@ private def maskToFinset {n : ℕ} (m : ℕ) : Finset (Fin n) :=
 private def finsetToMask {n : ℕ} (S : Finset (Fin n)) : ℕ :=
   ∑ i ∈ S, 2 ^ i.val
 
-private theorem sum_two_pow_fin (n : ℕ) : ∑ i : Fin n, 2 ^ i.val = 2 ^ n - 1 := by
-  induction n with
-  | zero => simp
-  | succ k ih =>
-    rw [Fin.sum_univ_castSucc, Fin.val_last]
-    simp only [Fin.val_castSucc]
-    rw [ih]
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    rw [pow_succ]
-    omega
-
 private theorem finsetToMask_lt {n : ℕ} (S : Finset (Fin n)) :
     finsetToMask S < 2 ^ n := by
   have hle : finsetToMask S ≤ ∑ i : Fin n, 2 ^ i.val :=
     Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  rw [sum_two_pow_fin] at hle
+  rw [Nat.sum_fin_two_pow] at hle
   have : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   omega
 
@@ -281,10 +271,17 @@ private theorem finsetToMask_maskToFinset {n : ℕ} {m : ℕ} (hm : m < 2 ^ n) :
         (Nat.pow_le_pow_right Nat.two_pos (by omega))),
       Nat.testBit_lt_two_pow (hm.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))]
 
+private theorem maskToFinset_nonempty_of_pos {n S : ℕ} (hS_pos : 1 ≤ S) (hS_lt : S < 2 ^ n) :
+    (maskToFinset (n := n) S).Nonempty := by
+  by_contra h0
+  have hmask := finsetToMask_maskToFinset hS_lt
+  rw [Finset.not_nonempty_iff_eq_empty.mp h0, finsetToMask, Finset.sum_empty] at hmask
+  omega
+
 private theorem testBit_two_pow_sub_one {n k : ℕ} (hk : k < n) :
     (2 ^ n - 1).testBit k = true := by
   have h := testBit_finsetToMask (n := n) Finset.univ ⟨k, hk⟩
-  have huniv : finsetToMask (Finset.univ : Finset (Fin n)) = 2 ^ n - 1 := sum_two_pow_fin n
+  have huniv : finsetToMask (Finset.univ : Finset (Fin n)) = 2 ^ n - 1 := Nat.sum_fin_two_pow n
   rw [huniv] at h
   simpa using h
 
@@ -293,7 +290,7 @@ private theorem maskToFinset_compl {n : ℕ} {m : ℕ} (hm : m < 2 ^ n) :
   have hsum : finsetToMask (maskToFinset (n := n) m) +
       finsetToMask (maskToFinset (n := n) m)ᶜ = 2 ^ n - 1 := by
     unfold finsetToMask
-    rw [Finset.sum_add_sum_compl, sum_two_pow_fin]
+    rw [Finset.sum_add_sum_compl, Nat.sum_fin_two_pow]
   rw [finsetToMask_maskToFinset hm] at hsum
   have heq : 2 ^ n - 1 - m = finsetToMask (maskToFinset (n := n) m)ᶜ := by omega
   rw [heq, maskToFinset_finsetToMask]
@@ -1011,29 +1008,21 @@ private theorem equiv_init_erase {n m : ℕ} {S : Finset (Fin n)} (hm : S.card =
 
 private def permToUnivEquiv (n : ℕ) :
     Equiv.Perm (Fin n) ≃
-      (Fin (Finset.univ : Finset (Fin n)).card ≃ (Finset.univ : Finset (Fin n))) where
-  toFun π := (finCongr (by simp)).trans (π.trans (equivFinsetUniv n))
-  invFun σ := (finCongr (by simp)).symm.trans (σ.trans (equivFinsetUniv n).symm)
-  left_inv π := by
-    ext i
-    simp
-  right_inv σ := by
-    ext j
-    simp only [Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.symm_apply_apply]
+      (Fin (Finset.univ : Finset (Fin n)).card ≃ (Finset.univ : Finset (Fin n))) :=
+  Equiv.equivCongr (finCongr (by simp)).symm (equivFinsetUniv n)
 
 private theorem prefixSet_eq_filter_image (n k : ℕ) (π : Equiv.Perm (Fin n)) :
     ((Finset.univ.filter fun j : Fin (Finset.univ : Finset (Fin n)).card =>
       j.val < k).image fun j => (permToUnivEquiv n π j).val) = prefixSet π k := by
   ext v
-  simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, mem_prefixSet_iff,
-    permToUnivEquiv, Equiv.coe_fn_mk, Equiv.trans_apply]
+  simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, mem_prefixSet_iff]
   constructor
   · rintro ⟨j, hj, rfl⟩
-    change (π.symm (π (finCongr _ j))).val < k
+    change (π.symm (π (finCongr (by simp) j))).val < k
     rwa [Equiv.symm_apply_apply]
   · intro hv
     refine ⟨(finCongr (by simp)).symm (π.symm v), hv, ?_⟩
-    change π (finCongr _ ((finCongr _).symm (π.symm v))) = v
+    change π (finCongr (by simp) ((finCongr (by simp)).symm (π.symm v))) = v
     rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
 
 theorem widthDP_le_iff {n w : ℕ} (f : BooleanFunction n) (S : Finset (Fin n)) :
@@ -1912,7 +1901,7 @@ private theorem obdd_row_lt_of_lt {n V U t : ℕ} (hVU : V < U) (ht : t < 2 ^ n)
 private theorem obdd_row_lt_stampBase {n U t : ℕ} (hU : U < 2 ^ n) (ht : t < 2 ^ n) :
     idBase n + (U <<< n) + t < stampBase n := by
   have hle := obdd_shift_add_lt_four_pow hU ht
-  dsimp only [idBase, stampBase]; omega
+  wram_omega
 
 /-- Any code preserving registers `1..13` preserves `BaseRegs`. -/
 private theorem BaseRegs.of_preserves {x : MCSP.Instance} {w T : ℕ} {c : Code .standard 28}
@@ -2029,7 +2018,7 @@ private theorem exec_dpDecisionCode (x : MCSP.Instance) {w v : ℕ} (hw : 2 * x.
       y.regs outReg ≤ 1 ∧ (y.regs outReg = 1 ↔ v ≤ x.threshold) := by
   have h24 := obdd_two_pow_le_four_pow x.arity
   have hfdpAll : Fits w (dpBase x.arity + (2 ^ x.arity - 1)) :=
-    obdd_addr_fits hw (by dsimp only [dpBase]; omega)
+    obdd_addr_fits hw (by wram_omega)
   wram_exec [dpDecisionCode, hb.dpB, hb.all, hb.thr, hb.zero, hb.one, hv]
   · refine ⟨by wram_simp, ?_⟩
     have hlt_thr : x.threshold < v := ‹_›
@@ -2393,8 +2382,7 @@ private theorem canonInnerInv_hit (x : MCSP.Instance) {U U' bitJ sub : ℕ}
     obdd_row_lt_stampBase hUlt hsub_ltN
   have hst_lt_val : stampBase x.arity < valBase x.arity := by
     have : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by decide)
-    dsimp only [stampBase, valBase]
-    omega
+    wram_omega
   obtain ⟨hstate', hproc_step⟩ := canonProc_step (n := x.arity) hsubS
   have hne_sub : ∀ t ∈ canonProc x.arity U sub 1, t ≠ sub := fun t ht h => by
     subst h
@@ -2500,8 +2488,7 @@ private theorem canonInnerInv_miss (x : MCSP.Instance) {U U' bitJ sub : ℕ}
   have hsub_ltN : sub < 2 ^ x.arity := ((mem_submaskSet_iff_subset hS_lt).mp hsubS).1
   have hrowU_lt_st := hrow_lt sub hsubS
   have hst_lt_val : ∀ k < 4 ^ x.arity, stampBase x.arity + k < valBase x.arity := fun k hk => by
-    dsimp only [stampBase, valBase]
-    omega
+    wram_omega
   have hstS_lt_val := hst_lt_val keyS (hpairKey_lt sub hsubS)
   obtain ⟨hstate', hproc_step⟩ := canonProc_step (n := x.arity) hsubS
   have hproc_sub : ∀ t ∈ canonProc x.arity U sub 1,
@@ -2905,11 +2892,10 @@ private theorem exec_canonOuterBody (x : MCSP.Instance) {w U : ℕ}
       _ = 2 ^ (maskToFinset (n := x.arity) S).card := card_submaskSet hS_lt
       _ ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos
         ((Finset.card_le_univ _).trans_eq (Fintype.card_fin x.arity))
-  have hfcntU : Fits w (cntBase x.arity + U) := obdd_addr_fits hw (by dsimp only [cntBase]; omega)
+  have hfcntU : Fits w (cntBase x.arity + U) := obdd_addr_fits hw (by wram_omega)
   have hfU1' : Fits w (U + 1) := obdd_addr_fits hw (by omega)
   have hcnt_lt_id : ∀ V < N, cntBase x.arity + V < idBase x.arity := fun V hV => by
-    dsimp only [cntBase, idBase]
-    omega
+    wram_omega
   have hcntU_lt_row (V sub : ℕ) : cntBase x.arity + U < idBase x.arity + (V <<< x.arity) + sub :=
     Nat.lt_of_lt_of_le (hcnt_lt_id U hUlt)
       (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
@@ -2946,14 +2932,11 @@ private theorem exec_canonOuterBody (x : MCSP.Instance) {w U : ℕ}
         hInvZ.frame _ (Or.inl (obdd_row_lt_of_lt (by omega) hlt₂))]
       exact hc.id_iff V (by omega) sub₁ hsub₁ sub₂ hsub₂
   · intro key hkey
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by dsimp only [cntBase, stampBase]; omega)]
+    update_simp
     exact hInvZ.stamp_le key hkey
   · intro t ht
-    simp only [Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by dsimp only [cntBase]; omega),
-      hInvZ.frame _ (Or.inl (lt_of_lt_of_le (by dsimp only [idBase]; omega)
-        (Nat.le_add_right _ _)))]
+    update_simp
+    rw [hInvZ.frame _ (Or.inl (lt_of_lt_of_le (by wram_omega) (Nat.le_add_right _ _)))]
     exact hc.table_eq t ht
 
 /-- Execution of the shared `canonicalizeCode` across all `3 ^ x.arity` subcubes. -/
@@ -3117,13 +3100,6 @@ private theorem exec_widthInnerBody (x : MCSP.Instance) {w S i : ℕ} {mem0 : �
     refine ⟨⟨by repeat (first | exact hdb | apply BaseRegs.st _ (by decide)),
       by wram_simp [hdU], by wram_simp, by wram_simp [h2i_add],
       by wram_simp [hdsub, hmin_val], by simp only [Data.set_mem, hdmem]⟩, by wram_simp⟩
-
-private theorem maskToFinset_nonempty_of_pos {n S : ℕ} (hS_pos : 1 ≤ S) (hS_lt : S < 2 ^ n) :
-    (maskToFinset (n := n) S).Nonempty := by
-  by_contra h0
-  have hmask := finsetToMask_maskToFinset hS_lt
-  rw [Finset.not_nonempty_iff_eq_empty.mp h0, finsetToMask, Finset.sum_empty] at hmask
-  omega
 
 private theorem exec_widthOuterBody (x : MCSP.Instance) {w S : ℕ}
     (hw : 2 * x.arity + 4 ≤ w) (hS_lt : S < 2 ^ x.arity)
@@ -3882,7 +3858,7 @@ private theorem exec_nodeMidPostCode (x : MCSP.Instance) {w S epoch best : ℕ}
   have h4n : 1 ≤ 4 ^ x.arity := Nat.one_le_pow _ _ (by omega)
   have h24 := obdd_two_pow_le_four_pow x.arity
   have hf_dp : Fits w (dpBase x.arity + (S - 2 ^ fi.val)) :=
-    obdd_addr_fits hw (by dsimp only [dpBase]; omega)
+    obdd_addr_fits hw (by wram_omega)
   have hcand_lt : nodeDP x.function ((maskToFinset (n := x.arity) S).erase fi) +
       levelNodes x.function ((maskToFinset (n := x.arity) S).erase fi) fi < 2 ^ x.arity :=
     nodeDP_add_levelNodes_lt x.function (maskToFinset (n := x.arity) S) fi
@@ -4672,50 +4648,27 @@ private def DoubleInv (x : MCSP.Instance) (v0 curI : ℕ)
           ∃ j < st.1, d0.mem (cosetBase x.arity + j) ^^^ (curI ^^^ v0) = u))) ∧
   (∀ j (hj : j < 2 ^ x.arity), d.mem (3 + j) = (x.table ⟨j, hj⟩).toNat)
 
-private theorem doubleStep_setup (x : MCSP.Instance) {w v0 curI k : ℕ}
-    {V : Submodule Bool (BitString x.arity)} (hw : x.arity + 4 ≤ w)
-    (hi_lt : curI < 2 ^ x.arity) (hS_le : 2 ^ Module.finrank Bool V ≤ 2 ^ x.arity)
-    (hk_lt : k < 2 ^ Module.finrank Bool V)
-    {d0 d : Data 20} (hInv : CosetInv x v0 V d0) (hok0 : d0.regs rOk = 1)
-    (hIn : DoubleInv x v0 curI V d0 (k, 1) d) :
-    let cK := d0.mem (cosetBase x.arity + k)
-    let u := cK ^^^ (curI ^^^ v0)
-    ∃ (hu_lt : u < 2 ^ x.arity),
-      d.mem (cosetBase x.arity + k) = cK ∧
-      d.mem (3 + u) = (x.table ⟨u, hu_lt⟩).toNat ∧
-      Fits w (cosetBase x.arity + k) ∧ Fits w u ∧ Fits w (3 + u) := by
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hd1, hdTab⟩ := hIn
-  obtain ⟨_, hdOld, _, _, _⟩ := hd1 rfl
-  have hcK_lt : d0.mem (cosetBase x.arity + k) < 2 ^ x.arity := hInv.ok_coset_lt hok0 k hk_lt
-  have hu_lt : d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0) < 2 ^ x.arity :=
-    xor_lt_two_pow hcK_lt (xor_lt_two_pow hi_lt hInv.v0_lt)
-  exact ⟨hu_lt, hdOld k hk_lt, hdTab _ hu_lt, affine_addr_fits hw (by wram_omega),
-    affine_addr_fits hw (by omega), affine_addr_fits hw (by omega)⟩
-
 private theorem exec_doubleStepBody_fail (x : MCSP.Instance) {w v0 curI k : ℕ}
     {V : Submodule Bool (BitString x.arity)} (hw : x.arity + 4 ≤ w)
-    (hi_lt : curI < 2 ^ x.arity) (hcurI_true : x.function (decodeBit x.arity curI) = true)
+    (hcurI_true : x.function (decodeBit x.arity curI) = true)
     (hv0_true : x.function (decodeBit x.arity v0) = true)
     (hk_lt : k < 2 ^ Module.finrank Bool V)
     {d0 d : Data 20} (hInv : CosetInv x v0 V d0) (hok0 : d0.regs rOk = 1)
     (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
-    (hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0),
-      xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)⟩ = false) :
+    {hu_lt : d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0) < 2 ^ x.arity}
+    (hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = false) :
     ∃ y, ExecWithin w doubleStepBody d y 8 ∧ DoubleInv x v0 curI V d0 (k, 0) y := by
   set S := 2 ^ Module.finrank Bool V
   have hS_le : S ≤ 2 ^ x.arity := Nat.pow_le_pow_right Nat.two_pos (finrank_le_arity_bool V)
-  obtain ⟨hu_lt, hcK_read, hu_tab, hf_ck, hf_u, hf_3u⟩ :=
-    doubleStep_setup x hw hi_lt hS_le hk_lt hInv hok0 hIn
   obtain ⟨_, _, hdb, hdI, hdV0, hdSz, hdDim, hdDel, hdDst, _, _, hd1, hdTab⟩ := hIn
-  obtain ⟨hdK, _, _, _, _⟩ := hd1 rfl
-  set cK := d0.mem (cosetBase x.arity + k)
-  set u := cK ^^^ (curI ^^^ v0)
-  have hu_tab0 : d.mem (3 + u) = 0 := by simp [u, cK, hu_tab, hu_val]
+  obtain ⟨hdK, hdOld, _, _, _⟩ := hd1 rfl
+  set u := d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0)
+  have hu_tab0 : d.mem (3 + u) = 0 := by simpa [u, hu_val] using hdTab u hu_lt
   have hnot_aff : x ∉ AffineSubspaceMCSP := by
+    let cK := d0.mem (cosetBase x.arity + k)
     have hu_eq : decodeBit x.arity cK + decodeBit x.arity v0 + decodeBit x.arity curI =
         decodeBit x.arity u := by
-      dsimp only [u]
+      dsimp only [u, cK]
       rw [decodeBit_xor, decodeBit_xor]
       abel
     have hu_false : x.function (decodeBit x.arity cK + decodeBit x.arity v0 +
@@ -4735,31 +4688,24 @@ private theorem exec_doubleStepBody_fail (x : MCSP.Instance) {w v0 curI k : ℕ}
         AffineBase.of_preserves hdb he (fun _ => preserves_base_doubleStepBody),
         h1, h2, h3, h4, h5, h6, h7, fun _ => ⟨h8, hnot_aff⟩, fun h => by omega,
         h9⟩)).exists_execWithin
-  wram_exec [doubleStepBody, hdb.cosetB, hdb.three, hdb.zero, hdK, hdDel, hdSz, hcK_read, hu_tab0]
+  wram_exec [doubleStepBody, affine_addr_fits hw, hdb.cosetB, hdb.three, hdb.zero,
+    hdK, hdDel, hdSz, hdOld k hk_lt, hu_tab0]
   exact ⟨by wram_simp [hdI], by wram_simp [hdV0], by wram_simp [hdSz, S], by wram_simp [hdDim],
     by wram_simp [hdDel], by wram_simp [hdDst, S], by wram_simp, by wram_simp [S], hdTab⟩
 
 private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
     {V : Submodule Bool (BitString x.arity)} (hw : x.arity + 4 ≤ w)
-    (hi_lt : curI < 2 ^ x.arity) (h2S_le : 2 * 2 ^ Module.finrank Bool V ≤ 2 ^ x.arity)
+    (h2S_le : 2 * 2 ^ Module.finrank Bool V ≤ 2 ^ x.arity)
     (hk_lt : k < 2 ^ Module.finrank Bool V)
-    {d0 d : Data 20} (hInv : CosetInv x v0 V d0) (hok0 : d0.regs rOk = 1)
-    (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
-    (hu_true : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0),
-      xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)⟩ = true) :
+    {d0 d : Data 20} (hIn : DoubleInv x v0 curI V d0 (k, 1) d)
+    {hu_lt : d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0) < 2 ^ x.arity}
+    (hu_true : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = true) :
     ∃ y, ExecWithin w doubleStepBody d y 12 ∧ DoubleInv x v0 curI V d0 (k + 1, 1) y := by
   set S := 2 ^ Module.finrank Bool V
-  have h2n : 1 ≤ 2 ^ x.arity := Nat.one_le_two_pow
-  obtain ⟨hu_lt, hcK_read, hu_tab, hf_ck, hf_u, hf_3u⟩ :=
-    doubleStep_setup x hw hi_lt (by omega) hk_lt hInv hok0 hIn
   obtain ⟨_, _, hdb, hdI, hdV0, hdSz, hdDim, hdDel, hdDst, hdOk, _, hd1, hdTab⟩ := hIn
   obtain ⟨hdK, hdOld, hdNew, hdNewT, hdMark⟩ := hd1 rfl
-  set cK := d0.mem (cosetBase x.arity + k)
-  set u := cK ^^^ (curI ^^^ v0)
-  have hu_tab1 : d.mem (3 + u) = 1 := by simp [u, cK, hu_tab, hu_true]
-  have hf_dstk : Fits w (cosetBase x.arity + S + k) := affine_addr_fits hw (by wram_omega)
-  have hf_mu : Fits w (markBase x.arity + u) := affine_addr_fits hw (by wram_omega)
-  have hf_k1 : Fits w (k + 1) := affine_addr_fits hw (by omega)
+  set u := d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0)
+  have hu_tab1 : d.mem (3 + u) = 1 := by simpa [u, hu_true] using hdTab u hu_lt
   refine (WP.mono' (Q := fun y t => t ≤ 12 ∧
       y.regs rI = curI ∧ y.regs rV0 = v0 ∧
       y.regs rSize = S ∧ y.regs rDim = Module.finrank Bool V ∧
@@ -4780,8 +4726,8 @@ private theorem exec_doubleStepBody_ok (x : MCSP.Instance) {w v0 curI k : ℕ}
         AffineBase.of_preserves hdb he (fun _ => preserves_base_doubleStepBody),
         h1, h2, h3, h4, h5, h6, h7, fun h => by omega,
         fun _ => ⟨h8, h9, h10, h11, h12⟩, h13⟩)).exists_execWithin
-  wram_exec [doubleStepBody, hdb.cosetB, hdb.three, hdb.zero, hdb.one, hdb.markB,
-    hdK, hdDel, hdSz, hdDst, hcK_read, hu_tab1]
+  wram_exec [doubleStepBody, affine_addr_fits hw, hdb.cosetB, hdb.three, hdb.zero, hdb.one,
+    hdb.markB, hdK, hdDel, hdSz, hdDst, hdOld k hk_lt, hu_tab1]
   refine ⟨by wram_simp [hdI], by wram_simp [hdV0], by wram_simp [hdSz, S], by wram_simp [hdDim],
     by wram_simp [hdDel], by wram_simp [hdDst, S], by wram_simp [hdOk], by wram_simp,
     fun j hj => by
@@ -4970,7 +4916,7 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
       have hu_lt := xor_lt_two_pow (hInv.ok_coset_lt hok0 k hk_lt) (xor_lt_two_pow hi_lt hInv.v0_lt)
       by_cases hu_val : x.table ⟨d0.mem (cosetBase x.arity + k) ^^^ (curI ^^^ v0), hu_lt⟩ = false
       · obtain ⟨y, he_step, hIy⟩ :=
-          exec_doubleStepBody_fail x hw hi_lt hcurI_true hv0_true hk_lt hInv hok0 hIn hu_val
+          exec_doubleStepBody_fail x hw hcurI_true hv0_true hk_lt hInv hok0 hIn hu_val
         have hexit : ¬Cond.Holds (.lt rK rSize) y := by
           simp only [Cond.holds_lt, hIy.2.2.2.2.2.1, (hIy.2.2.2.2.2.2.2.2.2.2.1 rfl).1]
           omega
@@ -4978,7 +4924,7 @@ private theorem exec_doubleLoop (x : MCSP.Instance) {w v0 curI : ℕ}
           fun _ => by omega, fun h1 => absurd h1 (by linarith [hIy.2.2.2.2.2.2.2.2.2.1])⟩⟩
       · have hu_true : x.table ⟨_, hu_lt⟩ = true := by cases h : x.table ⟨_, hu_lt⟩ <;> simp_all
         obtain ⟨y1, he1, hIy1⟩ :=
-          exec_doubleStepBody_ok x hw hi_lt h2S_le hk_lt hInv hok0 hIn hu_true
+          exec_doubleStepBody_ok x hw h2S_le hk_lt hIn hu_true
         obtain ⟨y2, t2, he2, st', hIst', hexit, hfail, hsucc⟩ := ih (k + 1) y1 (by omega) hIy1
         refine ⟨y2, 12 + t2 + 2, ExecWithin.loop_iter hcond he1 he2, ⟨st', hIst', hexit,
           fun h0 => by linarith [hfail h0], fun h1 => ?_⟩⟩
@@ -7206,14 +7152,11 @@ private theorem computableInPolyTime_decodeOBDD :
     polytime [decodeOBDD]
   exact (bits_encList_polyTime encBool).2.comp hlist
 
-private def obddLayers {n w : ℕ} (P : ReadOnceProgram n (Fin w) Bool) : List (List (ℕ × ℕ)) :=
-  List.ofFn fun i : Fin n =>
-    List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val)
-
 private def obddWitnessOf {n w : ℕ} (π : Equiv.Perm (Fin n)) (P : ReadOnceProgram n (Fin w) Bool) :
     OBDDWitness :=
   (((List.ofFn fun i : Fin n => (π i).val, P.start.val), List.ofFn fun q : Fin w => P.accept q),
-    obddLayers P)
+    List.ofFn fun i : Fin n =>
+      List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val))
 
 private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (Fin x.arity)}
     {P : ReadOnceProgram x.arity (Fin x.threshold) Bool}
@@ -7223,7 +7166,8 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
   let w := x.threshold
   let perm : List ℕ := List.ofFn fun i : Fin n => (π i).val
   let accept : List Bool := List.ofFn fun q : Fin w => P.accept q
-  let layers := obddLayers P
+  let layers : List (List (ℕ × ℕ)) := List.ofFn fun i : Fin n =>
+    List.ofFn fun q : Fin w => ((P.step i q false).val, (P.step i q true).val)
   have hplen : (obddWitnessOf π P).1.1.1.length = n := by simp [obddWitnessOf, n]
   rw [hplen]
   apply List.ext_getElem (by simp [decodeOBDD, n])
@@ -7243,7 +7187,7 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
     induction k with
     | zero => simp
     | succ k ih =>
-      have hlen_zip : (perm.zip layers).length = n := by simp [perm, layers, obddLayers, n]
+      have hlen_zip : (perm.zip layers).length = n := by simp [perm, layers]
       have hlt_zip : k < (perm.zip layers).length := by omega
       rw [List.take_succ_eq_append_getElem hlt_zip, List.foldl_append, List.foldl_cons,
         List.foldl_nil, ih (by omega), Fin.foldl_succ_last]
@@ -7253,9 +7197,7 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
           (word ⟨i.val, lt_of_lt_of_le i.isLt (by omega)⟩)) P.start
       have hget : (perm.zip layers)[k]'hlt_zip =
           ((π fk).val, List.ofFn fun s : Fin w =>
-            ((P.step fk s false).val, (P.step fk s true).val)) := by
-        simp only [perm, layers, obddLayers, List.getElem_zip, List.getElem_ofFn]
-        rfl
+            ((P.step fk s false).val, (P.step fk s true).val)) := by simp [perm, layers, fk]
       rw [hget]
       have hmin1 : min perm.length (π fk).val = (π fk).val :=
         Nat.min_eq_right
@@ -7279,7 +7221,7 @@ private theorem decodeOBDD_obddWitnessOf (x : MCSP.Instance) {π : Equiv.Perm (F
         (P.step fk q (word fk)).val
       cases word fk <;> rfl
   have hfinal := hfold n le_rfl
-  rw [List.take_of_length_le (by simp [perm, layers, obddLayers])] at hfinal
+  rw [List.take_of_length_le (by simp [perm, layers])] at hfinal
   dsimp only [evalOBDD, obddWitnessOf]
   change accept.getD (min accept.length _) false = x.table ⟨idx, hidx⟩
   rw [hfinal]
@@ -7306,7 +7248,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
     omega
   let perm : List ℕ := (obddWitnessOf π P).1.1.1
   let accept : List Bool := (obddWitnessOf π P).1.2
-  let layers := obddLayers P
+  let layers : List (List (ℕ × ℕ)) := (obddWitnessOf π P).2
   have hencNat_q : ∀ q : Fin w, (encNat q.val).length ≤ Lc := fun q => by
     rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
     exact (lt_of_lt_of_le q.isLt (by omega)).trans_le (Nat.le_pow_clog one_lt_two (w + 2))
@@ -7347,7 +7289,7 @@ private theorem length_encOBDD_obddWitnessOf_le {n w : ℕ} (π : Equiv.Perm (Fi
       obtain ⟨lay, hlay, rfl⟩ := List.mem_map.mp ha
       have := hlayer_len lay hlay
       omega
-    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [layers, obddLayers])
+    exact (List.sum_le_length_nsmul _ _ hle).trans_eq (by simp [layers, obddWitnessOf])
   have hstart_len : (encNat P.start.val).length ≤ Lc := hencNat_q P.start
   have hlen_ob : (encOBDD (obddWitnessOf π P)).length =
       2 * (2 * (2 * (encList encNat perm).length + 1 + (encNat P.start.val).length) + 1 +
