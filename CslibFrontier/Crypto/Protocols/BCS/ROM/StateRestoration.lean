@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
-public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
+public import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
-import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
