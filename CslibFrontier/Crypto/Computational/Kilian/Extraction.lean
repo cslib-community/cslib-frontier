@@ -337,16 +337,7 @@ private theorem computableInPolyTime_listSet {β Γ : Type} {encB : β ↪ List 
     (hv : ComputableInPolyTime v encIn encB) :
     ComputableInPolyTime (fun x => (l x).set (i x) (v x)) encIn (encList encB) := by
   simp_rw [listSet_eq_map_zipIdx]
-  have hzip : ComputableInPolyTime (fun x => (l x).zipIdx) encIn
-      (encList (encProd encB encUnary)) :=
-    (ComputableInPolyTime.zipIdx encB).comp hl
-  refine ComputableInPolyTime.mapWithInput hzip ?_
-  have htest : ComputableInPolyTime
-      (fun p : Γ × (β × ℕ) => p.2.2 == i p.1)
-      (encProd encIn (encProd encB encUnary)) encBool :=
-    ComputableInPolyTime.beq (encB := encUnary) (by fun_prop)
-      (hi.comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.ite htest (hv.comp (ComputableInPolyTime.fst _ _)) (by fun_prop)
+  realize_ppt
 
 private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → List Bool → List Bool}
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
@@ -403,15 +394,11 @@ private theorem computableInPolyTime_kilianExtractTableFromRuns
       (fun a => kilianExtractTableFromRuns H V (k a) (x a) (root a) (runs a))
       encIn encBits := by
   have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have hlenVec : ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary := by
-    realize_ppt
-  have hopen := computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns
-  have hvec := computableInPolyTime_merkleExtractVector hlenVec
-    (ComputableInPolyTime.const [false]) hopen
-  unfold kilianExtractTableFromRuns
-  exact ComputableInPolyTime.mapToBitsWithInput hvec
-    ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-      (ComputableInPolyTime.snd encIn encBits))
+  have _ := computableInPolyTime_merkleExtractVector (by realize_ppt :
+      ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary)
+    (ComputableInPolyTime.const [false])
+    (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns)
+  realize_ppt [kilianExtractTableFromRuns]
 
 private abbrev KilianStage0 (α : Type) := (ℕ × List Bool) × KilianCommitment α
 private abbrev KilianStage1 (α : Type) := KilianStage0 α × List Bool

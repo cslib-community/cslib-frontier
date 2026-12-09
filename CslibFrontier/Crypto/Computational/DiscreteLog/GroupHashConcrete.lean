@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Sharp Small-Order Collision Attack on `groupHash`
@@ -178,9 +175,7 @@ theorem isPPTOn_smallOrderCollider (F : PrimeOrderGroupFamily) {blockLen : F.Des
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encProd encBits encBits)
       (fun p => smallOrderCollider F blockLen p.1 p.2) := by
-  have _ := F.computableInPolyTime_order
-  unfold smallOrderCollider
-  exact ComputableInPolyTime.isPPTOn (by polytime)
+  realize_ppt [smallOrderCollider]
 
 /-- **Sharp asymptotic converse to `DiscreteLog.collisionResistantForOn_groupHash`**: when
 `blockLen` is computable in polynomial time in unary and `F.order d < 2 ^ blockLen d` holds on

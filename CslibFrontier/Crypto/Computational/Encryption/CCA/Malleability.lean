@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -94,14 +95,9 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
 Phase 2 decryption query. -/
 theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
-    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) := by
-  refine ⟨fun _ _ => ?_, fun n state ct => ?_⟩
-  · dsimp only [maulAdversary]
-    exact OracleComp.IsCostBounded.pure _ 0
-  · dsimp only [maulAdversary]
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) :=
+  ⟨fun _ _ => .pure _ 0,
+    fun _ _ _ => ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0⟩
 
 /-- Running Phase 2 (`guess`) of `maulAdversary` against any oracle answering query
 `maul n pk ct` with `PMF.pure (reply, s)` returns `decide (reply = target n pk)` without

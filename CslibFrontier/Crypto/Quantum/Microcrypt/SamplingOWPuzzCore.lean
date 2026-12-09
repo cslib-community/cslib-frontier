@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
@@ -162,15 +163,8 @@ private theorem prefixBitJoint_eq_prefixDist_succ {n : ℕ} (D : PMF (BitString 
         (prefixDist D (Nat.succ_le_of_lt i.isLt)).map (splitLastEquiv i.val) := by
     rw [prefixBitJoint, prefixDist, PMF.map_comp]
     congr 1
-  have hpt :
-      splitLastEquiv i.val (bitPrefix (Nat.succ_le_of_lt i.isLt) x) =
-        (bitPrefix i.isLt.le x, x i) := rfl
-  rw [hcomp, ← hpt, PMF.map_apply, tsum_eq_single (bitPrefix (Nat.succ_le_of_lt i.isLt) x)]
-  · simp only [↓reduceIte]
-  · intro y hy
-    have hne : splitLastEquiv i.val (bitPrefix (Nat.succ_le_of_lt i.isLt) x) ≠
-        splitLastEquiv i.val y := fun h => hy ((splitLastEquiv i.val).injective h).symm
-    simp only [hne, ↓reduceIte]
+  rw [hcomp]
+  exact PMF.map_apply_eq_of_unique _ rfl fun _ _ h => (splitLastEquiv i.val).injective h
 
 private theorem prefixDist_zero_apply {n : ℕ} (D : PMF (BitString n)) (u : BitString 0) :
     prefixDist D (Nat.zero_le n) u = 1 := by
@@ -363,43 +357,26 @@ private theorem prefixPuzzleSampler_apply {Θ : Type*} {n : ℕ}
       (F.prior p.key * (n : ℝ≥0∞)⁻¹) * prefixBitJoint (F.sample p.key) p.idx (p.pref, b) := by
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
   rcases p with ⟨θ, i, u⟩
-  rw [prefixPuzzleSampler, PMF.bind_apply, tsum_eq_single θ]
-  · rw [PMF.bind_apply, prefixBitJoint, PMF.map_apply, mul_assoc]
-    congr 1
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_congr fun x => ?_
-    rw [PMF.map_apply, tsum_eq_single i]
-    · simp only [PMF.uniformOfFintype_apply, Fintype.card_fin]
-      by_cases h : u = bitPrefix i.isLt.le x ∧ b = x i
-      · rcases h with ⟨hu, hb⟩
-        subst hu hb
-        simp only [↓reduceIte, mul_comm]
-      · have hne1 :
-            ((⟨θ, i, u⟩ : KeyedPrefixPuzzle Θ n), b) ≠
-              ((⟨θ, i, bitPrefix i.isLt.le x⟩ : KeyedPrefixPuzzle Θ n), x i) := by
-          intro heq
-          apply h
-          have h1 := Prod.mk.inj heq
-          have h2 := KeyedPrefixPuzzle.mk.inj h1.1
-          exact ⟨eq_of_heq h2.2.2, h1.2⟩
-        have hne2 : (u, b) ≠ (bitPrefix i.isLt.le x, x i) := fun heq => h (Prod.mk.inj heq)
-        simp only [hne1, hne2, ↓reduceIte, mul_zero]
-    · intro j hj
-      have hne :
-          ((⟨θ, i, u⟩ : KeyedPrefixPuzzle Θ n), b) ≠
-            ((⟨θ, j, bitPrefix j.isLt.le x⟩ : KeyedPrefixPuzzle Θ n), x j) := fun heq =>
-        hj (KeyedPrefixPuzzle.mk.inj (Prod.mk.inj heq).1).2.1.symm
-      simp only [hne, ↓reduceIte]
-  · intro θ' hθ'
-    rw [PMF.bind_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro x
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro j
-    have hne :
-        ((⟨θ, i, u⟩ : KeyedPrefixPuzzle Θ n), b) ≠
-          ((⟨θ', j, bitPrefix j.isLt.le x⟩ : KeyedPrefixPuzzle Θ n), x j) := fun heq =>
-      hθ' (KeyedPrefixPuzzle.mk.inj (Prod.mk.inj heq).1).1.symm
-    simp only [hne, ↓reduceIte]
+  rw [prefixPuzzleSampler, PMF.bind_apply_eq_of_unique F.prior (a₀ := θ) fun θ' _ hθ' =>
+    PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ =>
+      PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ heq =>
+        hθ' (KeyedPrefixPuzzle.mk.inj (Prod.mk.inj heq).1).1]
+  rw [PMF.bind_apply, prefixBitJoint, PMF.map_apply, mul_assoc]
+  congr 1
+  rw [← ENNReal.tsum_mul_left]
+  refine tsum_congr fun x => ?_
+  by_cases h : u = bitPrefix i.isLt.le x ∧ b = x i
+  · rcases h with ⟨rfl, rfl⟩
+    rw [PMF.map_apply_eq_of_unique _ (a₀ := i) rfl fun _ _ heq =>
+      (KeyedPrefixPuzzle.mk.inj (Prod.mk.inj heq).1).2.1]
+    simp [PMF.uniformOfFintype_apply, mul_comm]
+  · rw [PMF.map_apply_eq_zero_of_forall_ne _ fun j _ heq => by
+      have h1 := Prod.mk.inj heq
+      have h2 := KeyedPrefixPuzzle.mk.inj h1.1
+      rcases h2 with ⟨_, rfl, hu⟩
+      exact h ⟨(eq_of_heq hu).symm, h1.2.symm⟩]
+    have hne2 : (u, b) ≠ (bitPrefix i.isLt.le x, x i) := fun heq => h (Prod.mk.inj heq)
+    simp [hne2]
 
 private theorem condAnswer_prefixPuzzleSampler {Θ : Type*} {n : ℕ}
     (F : SamplingFamily Θ n) (hn : 0 < n) (p : KeyedPrefixPuzzle Θ n)

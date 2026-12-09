@@ -27,6 +27,24 @@ Both are stated for Turing machines; Section 2 notes that they hold in any unive
 Section 1 defines `BB_L` for a programming language `L` with bit-string programs (and a variant through Kolmogorov complexity), the closest analogue of the library's code-size version.
 Journal pagination was taken from the bibliographic record.
 
+<a id="aaronsonkuperberg2007"></a>
+## aaronsonkuperberg2007
+
+Scott Aaronson and Greg Kuperberg.
+"Quantum Versus Classical Proofs and Advice."
+*Theory of Computing* 3(7), 129–157, 2007. https://doi.org/10.4086/toc.2007.v003a007 ; arXiv:quant-ph/0604056 (bibliography key `AaronsonKuperberg2007`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/RealifiedTrace.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean), [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean), [QMA/Collapse.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Collapse.lean), [QMA/Separation.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Separation.lean), and [QMA/AaronsonKuperberg.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/AaronsonKuperberg.lean) for the quantum-oracle `QMA` vs `QCMA` separation and collapse barrier.
+
+<a id="aaronsonwigderson2009"></a>
+## aaronsonwigderson2009
+
+Scott Aaronson and Avi Wigderson.
+"Algebrization: A New Barrier in Complexity Theory."
+*ACM Transactions on Computation Theory* 1(1), 2:1–2:54, 2009. https://doi.org/10.1145/1490270.1490272 (bibliography key `AaronsonWigderson2009`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [MerlinArthur.lean](../CslibFrontier/Computability/Communication/MerlinArthur.lean) for the `O(√n log n)` one-sided-error Merlin–Arthur communication protocols for Disjointness and Inner Product.
+
 <a id="abboudcensorhillelkhourypaz21"></a>
 ## abboudcensorhillelkhourypaz21
 
@@ -117,6 +135,15 @@ Alok Aggarwal, Maria M. Klawe, Shlomo Moran, Peter Shor and Robert Wilber.
 *Algorithmica* 2, 195–208, 1987. https://doi.org/10.1007/BF01840359 . Key `AggarwalKlaweMoranShorWilber1987`.
 Cited by [Matrix/SMAWK.lean](../CslibFrontier/Algorithms/Lean/Matrix/SMAWK.lean) for the SMAWK row-minima algorithm on totally monotone matrices and its linear comparison-query bound (`O(m + n)` comparisons in `FreeM (LEQuery (ℕ × ℕ))`; no Word-RAM running-time claim).
 The published article text was not inspected directly, so primary-source locators remain unverified.
+
+<a id="aharonov2003"></a>
+## aharonov2003
+
+Dorit Aharonov.
+"A Simple Proof that Toffoli and Hadamard are Quantum Universal."
+Preprint arXiv:quant-ph/0301040, 2003 (bibliography key `Aharonov2003`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/RealifiedTrace.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean), [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean), and [QMA/Collapse.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Collapse.lean) for realified quantum circuit simulation.
 
 <a id="aharonovaradlandauvazirani2009"></a>
 ## aharonovaradlandauvazirani2009
@@ -703,6 +730,15 @@ László Babai.
 *Combinatorica* 6(1), 1–13, 1986. https://doi.org/10.1007/BF02579403 . Not inspected (no open version was used); cited bibliographically as the origin of the nearest-plane algorithm.
 The formalization follows [regev04](#regev04).
 
+<a id="babaifranklsimon1986"></a>
+## babaifranklsimon1986
+
+László Babai, Peter Frankl and János Simon.
+"Complexity Classes in Communication Complexity Theory."
+*Proceedings of the 27th Annual Symposium on Foundations of Computer Science (FOCS '86)*, 337–347, IEEE Computer Society, 1986. https://doi.org/10.1109/SFCS.1986.15 (bibliography key `BabaiFranklSimon1986`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [MerlinArthur.lean](../CslibFrontier/Computability/Communication/MerlinArthur.lean) for Merlin–Arthur communication complexity classes.
+
 <a id="babaioffchuangfeldman07"></a>
 ## babaioffchuangfeldman07
 
@@ -868,6 +904,15 @@ The flat analogue does not formalize Lemma 32's full oracle reduction or its con
 Eric T. Bax.
 “Inclusion and Exclusion Algorithm for the Hamiltonian Path Problem.”
 *Information Processing Letters* 47(4), 203–207, 1993. https://doi.org/10.1016/0020-0190(93)90033-6 . Bibliographic metadata checked via DOI/DBLP on 2026-11-11; the article body (paywalled) was not inspected, so the manual cites it for the inclusion–exclusion walk-counting algorithm without a theorem or page locator.
+
+<a id="bbbv1997"></a>
+## bbbv1997
+
+Charles H. Bennett, Ethan Bernstein, Gilles Brassard and Umesh Vazirani.
+"Strengths and Weaknesses of Quantum Computing."
+*SIAM Journal on Computing* 26(5), 1510–1523, 1997. https://doi.org/10.1137/S0097539796300933 (bibliography key `BBBV1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/AaronsonKuperberg.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/AaronsonKuperberg.lean) for quantum query lower bounds.
 
 <a id="bbhr18"></a>
 ## bbhr18
@@ -1478,6 +1523,22 @@ Hans L. Bodlaender, Bart M. P. Jansen and Stefan Kratsch.
 *SIAM Journal on Discrete Mathematics* 28(1), 277–305, 2014. https://doi.org/10.1137/120880240 . Inspected the arXiv version [1206.5941v1](https://arxiv.org/abs/1206.5941v1) on 2026-11-08: Definition 1 (kernelization, generalized kernelization, p. 4), Definition 2 (compression, p. 5), Proposition 1 (p. 5), Definition 4 (weak OR-distillation, p. 5), Theorem 2 (Fortnow–Santhanam, p. 6), Lemma 1 (complementary witness lemma, attributed to Dell and van Melkebeek, p. 7), Definition 8 (polynomial equivalence relation, p. 8), Definition 9 (and/or-cross-composition, p. 8), Theorem 5 and Corollary 2 (p. 9), Theorem 6 with its proof (pp. 10–11), the attribution of the k-Path kernel lower bound in Section 1 (p. 2) and the equivalence relation in the proof of Theorem 7 (p. 13).
 Locators follow that arXiv numbering; the journal numbering was not checked.
 
+<a id="bonetbuss1994"></a>
+## bonetbuss1994
+
+María Luisa Bonet and Samuel R. Buss.
+"Size-Depth Tradeoffs for Boolean Formulae."
+*Information Processing Letters* 49(3), 151–155, 1994 (bibliography key `BonetBuss1994`). https://doi.org/10.1016/0020-0190(94)90093-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited by [Balancing.lean](../CslibFrontier/Computability/Communication/Protocol/Balancing.lean) for the size-depth balancing technique adapted to deterministic two-party communication protocol trees.
+
+<a id="book1976"></a>
+## book1976
+
+Ronald V. Book.
+*Translational Lemmas, Polynomial Time, and $(\log n)^j$-Space*.
+*Theoretical Computer Science* 1(3), 215–226, 1976 (bibliography key `Book1976`). https://doi.org/10.1016/0304-3975(76)90057-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [PolyLogSeparation.lean](../CslibFrontier/Computability/Complexity/Classes/Space/PolyLogSeparation.lean) for polylogarithmic space separations and padding equivalences.
+
 <a id="borceabranden2008"></a>
 ## borceabranden2008
 
@@ -1592,6 +1653,14 @@ A distinct input covering the graph supplies the source's full ordering via `lex
 The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and allows ties to be chosen freely; no converse for our deterministic tie rule is claimed.
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
+
+<a id="brassardcrepeaurobert1987"></a>
+## brassardcrepeaurobert1987
+
+Gilles Brassard, Claude Crépeau, and Jean-Marc Robert.
+"All-or-Nothing Disclosure of Secrets."
+*Advances in Cryptology — CRYPTO '86*, LNCS 263, pp. 234–238, Springer, 1987 (bibliography key `BrassardCrepeauRobert1987`). https://doi.org/10.1007/3-540-47721-7_17 . Bibliographic metadata and DOI were verified via Crossref on 2026-12-08 UTC; the SpringerLink PDF is paywalled and was not inspected locally, so internal theorem locators are not attributed here and no `CslibFrontierResults/` entry is registered.
+Cited as motivation for the standalone linear-masking reduction from 1-out-of-2 to 1-out-of-`N` oblivious transfer in [OT1N.lean](../CslibFrontier/Crypto/Protocols/MPC/OT1N.lean).
 
 <a id="bravyi2011"></a>
 ## bravyi2011
@@ -2118,6 +2187,14 @@ A. V. Chashkin.
 Bibliographic data taken from reference `[3]` of [Sergeev](#sergeev2020monotoneshift); the journal article was not inspected directly, so no direct theorem or page locator in `Chashkin2006` is claimed.
 Cited through [Sergeev](#sergeev2020monotoneshift), pp. 1 and 4, for the real-valued 2-multiplexor shift lower-bound argument adapted to Boolean monotone circuits in [Shift.lean](../CslibFrontier/Computability/Circuit/Monotone/Shift.lean).
 
+<a id="chattopadhyayada2008"></a>
+## chattopadhyayada2008
+
+Arkadev Chattopadhyay and Anil Ada.
+"Multiparty Communication Complexity of Disjointness." arXiv:0801.3624 (cs.CC); ECCC Technical Report TR08-002, 2008 (bibliography key `ChattopadhyayAda2008`).
+Inspected firsthand on 2026-12-07 UTC against `arXiv:0801.3624` (15 pp., SHA-256 `892c11541b28`): Section 1.1 Theorem 1.1 (p. 2) and Corollary (p. 3, `R^k_ε(DISJ_k) = Ω(n^{1/(k+1)} / (2^{2^k} (k - 1) 2^{k-1}))`).
+Cited by [Disjointness.lean](../CslibFrontier/Computability/Communication/NOF/Disjointness.lean) alongside [leeshraibman2009](#leeshraibman2009) for the unconditional polynomial `Ω_k(N ^ (1 / (k + 1)))` lower bound on multiparty number-on-forehead set disjointness.
+
 <a id="chattopadhyayliao20"></a>
 ## chattopadhyayliao20
 
@@ -2477,6 +2554,14 @@ Jacques Crémer and Richard P. McLean.
 *Econometrica* 56(6), 1247–1257, 1988. https://doi.org/10.2307/1913096 . Bibliographic metadata and DOI only; the paywalled 1988 *Econometrica* PDF was not directly inspected firsthand, so internal page, equation, and numbered theorem locators are not claimed, and no `CslibFrontierResults/` entries are registered.
 Cited in [CremerMcLean.lean](../CslibFrontier/GameTheory/Mechanism/CremerMcLean.lean) for full surplus extraction in correlated finite-type quasilinear environments under row linear independence (`IsExPostDSIC`) and convex independence (`IsBIC`) of conditional belief matrices.
 
+<a id="crepeau1988"></a>
+## crepeau1988
+
+Claude Crépeau.
+"Equivalence Between Two Flavours of Oblivious Transfers."
+*Advances in Cryptology — CRYPTO '87*, LNCS 293, pp. 350–354, Springer, 1988 (bibliography key `Crepeau1988`). https://doi.org/10.1007/3-540-48184-2_30 . Title, author, container, pages, year, publisher, and DOI were verified via Crossref on 2026-12-08 UTC (Crossref returns `volume: None`; LNCS volume `293` is from standard proceedings metadata); the SpringerLink PDF is paywalled and was not inspected locally, so internal theorem locators are not attributed here and no `CslibFrontierResults/` entry is registered.
+Cited as motivation for the standalone concrete semi-honest reductions between `rabinOTFunctionality` and 1-out-of-2 bit OT in [RabinOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean), [RabinOT/FromOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/FromOT.lean), and [RabinOT/ToOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean).
+
 <a id="crootlevpach2017"></a>
 ## crootlevpach2017
 
@@ -2716,6 +2801,14 @@ Reinhard Diestel.
 Graduate Texts in Mathematics 173, Springer, 2025.
 The author's free preview chapters (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch3.pdf and Ch1.pdf) were consulted on 2026-11-08 and 2026-11-11 UTC for Section 1.4 (`k`-connectedness `|G| > k`, separating sets, Proposition 1.4.2 `κ(G) ≤ λ(G)`), Section 3.3, Theorem 3.3.1 (`A`–`B` Menger), Corollary 3.3.5 (i) (vertex form, `ab ∉ E`) and (ii) (edge form), and Theorem 3.3.6 (i)–(ii) (global `k`-connectivity Menger).
 The free preview of Chapter 12 (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch12.pdf , SHA-256 `725aa7f4bce8e859596d62e7a4baf07ea6a8bdd5e4ef575dfb12540d757900fb`) was also consulted on 2026-12-07 UTC for Section 12.3, Lemma 12.3.1 (p. 368: every edge `t₁t₂` of a tree decomposition induces a separation with separator `V_{t₁} ∩ V_{t₂}`), cited in [TreeCentroid.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeCentroid.lean) and [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean).
+
+<a id="dietzfelbingerweidling2007"></a>
+## dietzfelbingerweidling2007
+
+Martin Dietzfelbinger and Christoph Weidling.
+"Balanced Allocation and Dictionaries with Tightly Packed Constant Size Bins."
+*Theoretical Computer Science* 380(1–2), 47–68, 2007 (bibliography key `DietzfelbingerWeidling2007`). https://doi.org/10.1016/j.tcs.2007.02.054 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for capacitated `(d, b)`-cuckoo bucket placement characterizations.
 
 <a id="dijkstra1973"></a>
 ## dijkstra1973
@@ -3013,6 +3106,14 @@ Hossein Esfandiari, MohammadTaghi Hajiaghayi, Vahid Liaghat and Morteza Monemiza
 *SIAM Journal on Discrete Mathematics* 31(3), 1685–1701, 2017 (bibliography key `EsfandiariHajiaghayiLiaghatMonemizadeh2017`). https://doi.org/10.1137/15M1029394 . Bibliographic metadata checked via secondary search records; the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [ProphetSecretary.lean](../CslibFrontier/Probability/OptimalStopping/ProphetSecretary.lean) as the origin of the `1 - 1/e` prophet secretary problem under uniform random arrival order.
 
+<a id="evenshiloach1981"></a>
+## evenshiloach1981
+
+Shimon Even and Yossi Shiloach.
+"An On-Line Edge-Deletion Problem."
+*Journal of the ACM* 28(1), 1–4, 1981 (bibliography key `EvenShiloach1981`). https://doi.org/10.1145/322234.322235 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for decremental bounded-distance shortest-path maintenance (`evenShiloachImpl`).
+
 <a id="fabrikantluthramanevapapadimitrioushenker03"></a>
 ## fabrikantluthramanevapapadimitrioushenker03
 
@@ -3080,6 +3181,14 @@ Joan Feigenbaum, Michael Schapira and Scott Shenker.
 Chapter 14 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 363–384. https://doi.org/10.1017/CBO9780511800481.016 . A university-hosted PDF of the book (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, PDF page = printed page + 21) was inspected directly via text extraction and rendered page images on 2026-11-29 for §14.2.1 (pp. 366–367: two-group replicated distributed VCG with central enforcer, ex-post Nash vs. non-dominant-strategy), §14.2.2 (pp. 367–370: Theorem 14.1 randomized and deterministic `Ω(|P|)` communication lower bound over linearly many links for `SH`, Figures 14.1–14.2, and Theorem 14.2 `2`-message-per-link and round bounds for `MC`), §14.3.1 (pp. 371–374: confluent routing trees on p. 371, Figure 14.4 3-node oscillation example on p. 373, Definition 14.3 relation-based dispute wheel `⊖₁, ⊖₂, ⊘` on p. 374), §14.3.2 (pp. 374–376: route valuations, social-welfare maximization, and Footnote 6 same-next-hop tie convention on pp. 374–375, Definitions 14.4–14.5 distributed mechanisms and ex-post / collusion-proof ex-post Nash on pp. 375–376), §14.3.3 (pp. 376–379: Gao–Rexford commercial constraints and Figure 14.5 suboptimal Gao–Rexford instance on p. 377, Definition 14.6 policy consistency on pp. 377–378, Theorem 14.7 and Lemma 14.8 on pp. 378–379, Remarks 14.9–14.10 on p. 379), Exercises 14.1–14.7 (pp. 383–384), and Exercise 14.8 (p. 384: constant-factor NP-hardness of social-welfare maximization without valuation restrictions).
 Precision notes verified against the printed chapter: (a) under Footnote 6 (p. 374) allowing valuation ties on routes sharing the same next hop, Definition 14.3's relation condition `NoDisputeWheelRel` with strict preference `⊖₂` is exactly equivalent to `IsEmpty (DisputeWheel S)`; (b) in Case I of Lemma 14.8 (p. 379), suffix-closedness and preference-monotone extension closure (`IsSuffixClosed`, `IsExtensionMonotone`) are proved automatically from Gao–Rexford valley-freeness and prefer-customer (as well as for unrestricted simple paths), and in Case II peeling common prefixes to the first diverging hop discharges the strict inequality via `SPP.strict` without needing the global tie-free parenthetical on p. 379.
 Cited by [MulticastCostSharing.lean](../CslibFrontier/GameTheory/Cooperative/MulticastCostSharing.lean) alongside [FeigenbaumPapadimitriouShenker2001](#feigenbaumpapadimitrioushenker2001) and [MoulinShenker2001](#moulinshenker2001) (Ex. 14.2–14.4, Thm. 14.2 two-pass algorithm, deterministic Thm. 14.1), by [MulticastLowerBounds.lean](../CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean) (Theorems 14.1–14.2), by [StablePaths.lean](../CslibFrontier/GameTheory/InterdomainRouting/StablePaths.lean), [GaoRexford.lean](../CslibFrontier/GameTheory/InterdomainRouting/GaoRexford.lean), [WelfareHardness.lean](../CslibFrontier/GameTheory/InterdomainRouting/WelfareHardness.lean) (Exercise 14.8), and [PolicyConsistency.lean](../CslibFrontier/GameTheory/InterdomainRouting/PolicyConsistency.lean) (§14.2.1, Defs. 14.3–14.6, Fig. 14.5, Thm. 14.7, Lem. 14.8, Rems. 14.9–14.10, Ex. 14.6–14.7).
+
+<a id="feigeraghavanpelegupfal1994"></a>
+## feigeraghavanpelegupfal1994
+
+Uriel Feige, Prabhakar Raghavan, David Peleg and Eli Upfal.
+"Computing with Noisy Information."
+*SIAM Journal on Computing* 23(5), 1001–1018, 1994 (bibliography key `FeigeRaghavanPelegUpfal1994`). https://doi.org/10.1137/S0097539791195877 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited at paper level by [NoisyUniversalRelationAndEIRS.lean](../CslibFrontier/Computability/Circuit/Boolean/NoisyUniversalRelationAndEIRS.lean).
 
 <a id="feldmangrigorescureyzinvempalaxiao2017"></a>
 ## feldmangrigorescureyzinvempalaxiao2017
@@ -3326,6 +3435,25 @@ Inspected the author-hosted manuscript dated October 12, 2010 (https://fedorvf.g
 The Section 1.2 locator for the Held–Karp TSP dynamic program was taken from secondary descriptions and issue #3013 without inspecting that section.
 It is also cited at book level for search-tree branching vectors and disjoint clause-prefix branching on fixed-width SAT; no internal chapter, theorem, or page locators are claimed.
 
+<a id="forbesguruswami2015"></a>
+## forbesguruswami2015
+
+Michael A. Forbes and Venkatesan Guruswami.
+"Dimension Expanders via Rank Condensers."
+*Approximation, Randomization, and Combinatorial Optimization.
+Algorithms and Techniques (APPROX/RANDOM 2015)*, LIPIcs vol. 40, pp. 800–814, Schloss Dagstuhl, 2015 (bibliography key `ForbesGuruswami2015`). https://doi.org/10.4230/LIPIcs.APPROX-RANDOM.2015.800 ; arXiv:1411.7455.
+Inspected firsthand on 2026-12-07 UTC against `arXiv:1411.7455` (46 pp., SHA-256 `210a98c2c07b`): Section 6.1 Proposition 6.2 (p. 14), Theorem 2.8, and Corollary 6.4 (p. 15, folded Wronskian lossless rank condenser over arbitrary characteristic).
+Cited by [RankCondenser.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/RankCondenser.lean) alongside [forbesshpilka2012](#forbesshpilka2012) and [forbesshpilka2013](#forbesshpilka2013) for lossless rank condensers via folded Wronskian matrices across arbitrary characteristics.
+
+<a id="forbesshpilka2012"></a>
+## forbesshpilka2012
+
+Michael A. Forbes and Amir Shpilka.
+"On Identity Testing of Tensors, Low-Rank Recovery and Compressed Sensing."
+*Proceedings of the 44th Annual ACM Symposium on Theory of Computing (STOC 2012)*, pp. 163–172, 2012 (bibliography key `ForbesShpilka2012`). https://doi.org/10.1145/2213977.2213995 ; arXiv:1111.0663.
+Inspected firsthand on 2026-12-07 UTC against `arXiv:1111.0663` (55 pp., SHA-256 `356409dbbc23`): Section 4 Theorem 4.1 and Lemma 4.2 (pp. 17–18, rank-preserving matrix `(A_α)_{i,j} = (g^i α)^j`).
+Cited by [RankCondenser.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/RankCondenser.lean) alongside [forbesshpilka2013](#forbesshpilka2013) and [forbesguruswami2015](#forbesguruswami2015) for the folded-Wronskian polynomial lossless rank condenser construction.
+
 <a id="forbesshpilka2013"></a>
 ## forbesshpilka2013
 
@@ -3345,6 +3473,15 @@ DOI: [10.4086/toc.2021.v017a010](https://doi.org/10.4086/toc.2021.v017a010); pre
 In [SubsetSum.lean](../CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean), `Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one` formalizes Corollary 5.4 (§5.2, p. 43 of [ECCC TR16-098](https://eccc.weizmann.ac.il/report/2016/098/download/) / [arXiv:1606.05050v1](https://arxiv.org/pdf/1606.05050v1#page=43)) via the top subset Möbius coefficient `n! / (m)_{n + 1}` of the unique multilinear inverse of `m - ∑ Xᵢ` on the Boolean cube (the opposite-sign counterpart of the Appendix B proof via Proposition B.1 and Subclaim B.2, pp. 76–78; sparsity in Corollary B.3 is not formalized).
 As static Nullstellensatz consequences for `n ≥ 1` and `n! ≠ 0`, `NS.not_refutableInDegree_subsetSumPoly_one` rules out refutations of degree at most `n` for every `m`, and pairing this with degree-`n + 1` Nullstellensatz completeness yields the exact threshold `NS.refutableInDegree_subsetSumPoly_one_iff` when `∀ j ≤ n, (j : F) ≠ m`.
 
+<a id="fortnowrogers1999"></a>
+## fortnowrogers1999
+
+Lance Fortnow and John Rogers.
+"Complexity Limitations on Quantum Computation."
+*Journal of Computer and System Sciences* 59(2), 240–252, 1999. https://doi.org/10.1006/jcss.1999.1651 ; arXiv:cs/9811023 (bibliography key `FortnowRogers1999`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or lemma numbers are attributed here.
+Cited in [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean) for Feynman path-sum phase-oracle simulation in `GapP^A`.
+
 <a id="fortnowsanthanam2011"></a>
 ## fortnowsanthanam2011
 
@@ -3360,6 +3497,14 @@ Lance Fortnow and Dieter van Melkebeek.
 "Time-Space Tradeoffs for Nondeterministic Computation."
 *Proceedings of the 15th Annual IEEE Conference on Computational Complexity (CCC 2000)*, 2–13, 2000. https://doi.org/10.1109/CCC.2000.856730 . Bibliographic metadata only (`references.bib`, key `FortnowVanMelkebeek2000`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Nepomnjascii.lean) alongside [nepomnjascii1970](#nepomnjascii1970) for the `TISP(n^k, n^(1 - ε)) ⊆ Σ_c TIME(n) ⊆ ATIME(n)` trade-off via recursive block alternation.
+
+<a id="fotakispaghsandersspirakis2005"></a>
+## fotakispaghsandersspirakis2005
+
+Dimitris Fotakis, Rasmus Pagh, Peter Sanders, and Paul G. Spirakis.
+"Space Efficient Hash Tables with Worst Case Constant Access Time."
+*Theory of Computing Systems* 38(2), 229–248, 2005 (bibliography key `FotakisPaghSandersSpirakis2005`). https://doi.org/10.1007/s00224-004-1195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `d`-ary cuckoo placement equivalences.
 
 <a id="franklwilson1981"></a>
 ## franklwilson1981
@@ -3983,6 +4128,14 @@ Mohammad Taghi Hajiaghayi, Robert Kleinberg and David C. Parkes.
 *Proceedings of the 5th ACM Conference on Electronic Commerce (EC 2004)*, 71–80, 2004. https://doi.org/10.1145/988772.988784 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are attributed here.
 Cited in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean) as background for the `Binomial(N, 1/2)` sample-split variant of `Auction 3` (`binomialExpectedWelfare_ge`, `binomialExpectedRevenue_ge`).
 
+<a id="hakimi1965"></a>
+## hakimi1965
+
+S. Louis Hakimi.
+"On the Degrees of the Vertices of a Directed Graph."
+*Journal of the Franklin Institute* 279(4), 290–308, 1965 (bibliography key `Hakimi1965`). https://doi.org/10.1016/0016-0032(65)90340-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for bucket-side density orientation equivalence (`isCapacitatedPlaceable_tfae`).
+
 <a id="hakoniemilimayetzameret2026"></a>
 ## hakoniemilimayetzameret2026
 
@@ -4098,6 +4251,15 @@ In [Padding/TallyEquiv.lean](../CslibFrontier/Computability/Complexity/Classes/P
 Sergiu Hart and Andreu Mas-Colell.
 "A Simple Adaptive Procedure Leading to Correlated Equilibrium."
 *Econometrica* 68(5), 1127–1150, September 2000. https://doi.org/10.1111/1468-0262.00153 . Inspected on 2026-11-24 against the published *Econometrica* PDF: checked §2 (pp. 1129–1131: correlated equilibrium and correlated `ε`-equilibrium definitions, Chicken non-convex-hull-of-Nash remark on p. 1129, pairwise regret `(2.1a)–(2.1c)`, inertial transition probabilities `(2.2)` with footnote 5 normalization, empirical distribution `(2.3)`, and Main Theorem), §3 (pp. 1133–1138: stationary regret-matching balance equation `(3.1)`, Theorem A, the Proposition on pp. 1133–1134 characterizing empirical convergence to correlated `ε`-equilibria via pairwise regrets, the Corollary on p. 1134, Blackwell's Approachability Theorem `(3.2)` with Euclidean projection `F(x) = [x]_-` onto `ℝ_-^L` in Figure 2 on p. 1137, proof `(3.3)–(3.5)` of Theorem A, and the `1/√t` rate remark on p. 1138), §4(c) (p. 1139: unconditional/external regret-matching `(4.2a)–(4.2b)` and Theorem B, attributing Blackwell's approachability construction to [Blackwell 1956]), and Appendix Step M1 (p. 1146: quadratic nonpositive-orthant potential recursion), formalized in [OnlineLearning/RegretMatching.lean](../CslibFrontier/MachineLearning/OnlineLearning/RegretMatching.lean) and [Strategic/RegretMatching.lean](../CslibFrontier/GameTheory/Strategic/RegretMatching.lean).
+
+<a id="hastad1986"></a>
+## hastad1986
+
+Johan Håstad.
+"Almost Optimal Lower Bounds for Small Depth Circuits."
+*Proceedings of the 18th Annual ACM Symposium on Theory of Computing (STOC 1986)*, 6–20, 1986. https://doi.org/10.1145/12130.12132 (bibliography key `Hastad1986`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [TopDown/RoundHierarchy.lean](../CslibFrontier/Computability/Communication/TopDown/RoundHierarchy.lean) for the constant-depth Sipser circuit hierarchy.
 
 <a id="hastadwigderson1993"></a>
 ## hastadwigderson1993
@@ -4393,6 +4555,14 @@ Thomas Holenstein.
 “Parallel Repetition: Simplifications and the No-Signaling Case.”
 *Theory of Computing* 5(8), 141–172, 2009. https://doi.org/10.4086/toc.2009.v005a008 . Journal PDF inspected (Definition 2.4 and Theorem 2.5, p. 146; Definition 5.1 and Lemma 5.2, p. 151; Figure 1, the correlated-sampling protocol and the proof of Lemma 5.2, pp. 152–153; Lemma 5.4 and (5.5), p. 153; Claims 6.2 and 6.3, p. 154; Lemma 6.4 and (6.3)–(6.7) of its proof, p. 155; (6.8)–(6.16), p. 156; the first stage of the embedding, from (6.15) and (6.16) by Corollary 5.3, (6.17)–(6.19) and the second stage, and Lemma 6.5, (6.20) and its proof, p. 157; Lemma 7.1, p. 158; the proof of Theorem 2.5, (7.6) and (7.7), p. 159).
 
+<a id="holmdelichtenbergthorup2001"></a>
+## holmdelichtenbergthorup2001
+
+Jacob Holm, Kristian de Lichtenberg, and Mikkel Thorup.
+"Poly-Logarithmic Deterministic Fully-Dynamic Algorithms for Connectivity, Minimum Spanning Tree, 2-Edge, and Biconnectivity."
+*Journal of the ACM* 48(4), 723–760, 2001 (bibliography key `HolmDeLichtenbergThorup2001`). https://doi.org/10.1145/502090.502095 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [EulerTourAVL.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL.lean) for Part 1/3 (dynamic connectivity specification, Word-RAM arena layout, and verified AVL Euler-tour primitives).
+
 <a id="hooverpersianoyeo26"></a>
 ## hooverpersianoyeo26
 
@@ -4417,6 +4587,15 @@ John Hopcroft, Wolfgang Paul and Leslie Valiant.
 "On Time Versus Space."
 *Journal of the ACM* 24(2), 332–337, 1977. https://doi.org/10.1145/322003.322015 . Bibliographic metadata only (`references.bib`, key `HopcroftPaulValiant1977`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [PPSTSpeedup.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/PPSTSpeedup.lean) for the block-graph decomposition of multi-tape Turing machine computations underlying the `Σ₄TIME` speedup.
+
+<a id="hosseini2026gaphamming"></a>
+## hosseini2026gaphamming
+
+Kaave Hosseini.
+"Complex-Analytic Lower Bounds for Completions of Gap Hamming."
+Electronic Colloquium on Computational Complexity, TR26-344, 2026 (bibliography key `Hosseini2026GapHamming`).
+Bibliographic metadata and public ECCC abstract only; the full PDF was not inspected locally in this pass and no internal theorem or lemma numbers are attributed here.
+Cited in [GapHammingCompletions.lean](../CslibFrontier/Computability/Communication/GapHammingCompletions.lean) for exponential normalized trace-norm, `γ₂`, and approximate `γ₂^α` lower bounds for completions of Gap Hamming.
 
 <a id="howardmalkhispiegelman17"></a>
 ## howardmalkhispiegelman17
@@ -4790,6 +4969,14 @@ Jake Januzelli, Mike Rosulek, Lawrence Roy.
 Full version: Cryptology ePrint Archive, Paper 2025/876, https://eprint.iacr.org/2025/876 . Bibliographic metadata from the ePrint record; the paper's numbered lemmas were not checked against the full text.
 Cited at topic level as motivation for the generic one-world conditional-entropy transfer and Fano size bound; the paper's multi-world gate-specific Shannon-type inequalities and single-gate random-oracle model are not formalized.
 
+<a id="jukna2006"></a>
+## jukna2006
+
+Stasys Jukna.
+"On Graph Complexity."
+*Combinatorics, Probability and Computing* 15(6), 855–876, 2006 (bibliography key `Jukna2006`). https://doi.org/10.1017/S0963548306007620 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited at paper level by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+
 <a id="jukna2012"></a>
 ## jukna2012
 
@@ -4800,6 +4987,34 @@ The library's key is `Jukna2012`.
 A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
 Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 Inspected §10.2 ("Markov's theorem", `bool-V7.pdf` pp. 283–287 / PDF pp. 290–294, published `TOC.pdf` §10.2 starting on p. 289) together with the author's official errata https://web.vu.lt/mif/s.jukna/boolean/misprints-BFC.html (p. 290 erratum correcting Theorem 10.5 from $d(f) = 2^{I(f)} - 1$ to $I(f) = \lceil \log(d(f) + 1) \rceil$) for [Inversion/Markov.lean](../CslibFrontier/Computability/Circuit/Boolean/Inversion/Markov.lean) (`Theorem 10.5` and `Remark 10.6` on multi-output operators $F : \{0, 1\}^n \to \{0, 1\}^m$).
+Checked directly in `bool-V7.pdf` on 2026-12-07 UTC for §1.7.1–1.7.2 ("Clique complexity of graphs" and "Star complexity of graphs", Lemma 1.32 Magnification Lemma, printed pp. 40–44 / PDF pp. 47–51), §6.14.2 ("Projective dimension and branching programs", Pudlák–Rödl 1992 branching-program lower bound `BP(G) ≥ pdim_F(G)` and finite-field counting bound `pdim_F(n) = Ω(√n)`, printed pp. 196–197 / PDF pp. 203–204), and §13.6 Example 13.24 ("Norm graphs", Kollár–Rónyai–Szabó `(t - 1, t!)`-free norm graphs, printed p. 380 / PDF p. 387) for [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+
+<a id="cavalarkumarrossman2022"></a>
+## cavalarkumarrossman2022
+
+Bruno Pasqualotto Cavalar, Mrinal Kumar and Benjamin Rossman.
+"Monotone Circuit Lower Bounds from Robust Sunflowers."
+*Algorithmica* 84(12), 3655–3685, 2022 (bibliography key `CavalarKumarRossman2022`). https://doi.org/10.1007/s00453-022-01000-3 ; arXiv preprint `arXiv:2012.03883` https://arxiv.org/pdf/2012.03883.pdf (29 pp., SHA-256 `6fef00db6590304bd8f6c81019d9be6d0e1043b35a413710a7cdbc4fd6c5ef3e`).
+Inspected the arXiv preprint PDF directly on 2026-12-07 UTC for §2 ("Harnik-Raz function", pp. 5–12): §2.2 function `f_HR`, §2.3 test distributions and Lemmas 2.3–2.5 (pp. 6–7), §2.4–2.6 closure/trimming approximators (pp. 7–11), and §2.7 Lemmas 2.17–2.18 and Theorem 2.19 (pp. 11–12, proving `2^{Ω(n^{1/2} / log n)}` monotone circuit lower bound for `f_HR`).
+Cited by [HarnikRazAsymptotics.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazAsymptotics.lean), [HarnikRazLowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazLowerBound.lean), and [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
+
+<a id="hrubespudlak2017"></a>
+## hrubespudlak2017
+
+Pavel Hrubeš and Pavel Pudlák.
+"Random Formulas, Monotone Circuits, and Interpolation."
+*58th Annual IEEE Symposium on Foundations of Computer Science (FOCS)*, 121–131, 2017 (bibliography key `HrubesPudlak2017`). https://doi.org/10.1109/FOCS.2017.20 ; ECCC TR17-042 https://eccc.weizmann.ac.il/report/2017/042/download/ (22 pp., SHA-256 `2abc81946e815e8a11637be63f3ab1f18f7616199a9ce2901fb7922fe8d2de86`).
+Inspected ECCC TR17-042 directly on 2026-12-07 UTC for §3–3.2 (pp. 6–9), including Proposition 5, Theorems 7–8 (monotone real circuit interpolation and unsatisfiability certificates for Cutting Planes).
+Cited by [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
+
+<a id="hrubespudlak2018"></a>
+## hrubespudlak2018
+
+Pavel Hrubeš and Pavel Pudlák.
+"A note on monotone real circuits."
+*Information Processing Letters* 131, 15–19, 2018 (bibliography key `HrubesPudlak2018`). https://doi.org/10.1016/j.ipl.2017.11.002 ; ECCC TR17-048 https://eccc.weizmann.ac.il/report/2017/048/download/ (9 pp., SHA-256 `37984830a29c8cffd1db07ed8f35e30dd01cc4c57545d42bb73ad882d6e45c39`).
+Inspected ECCC TR17-048 directly on 2026-12-07 UTC for §2 Theorem 1 (pp. 2–4, simulation of `k`-ary monotone real circuits by fan-in-2) and §3 Definition of degree-`k` real protocol and Theorem 5 (pp. 4–6, graph-preserving equivalence between monotone real circuits and real protocols / Triangle-DAGs).
+Cited by [HarnikRazLowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazLowerBound.lean) and [HarnikRazTriangleDAG.lean](../CslibFrontier/Computability/Circuit/Monotone/RealWPluck/HarnikRazTriangleDAG.lean).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -5142,6 +5357,16 @@ Section 1, p. 557, defines the worst-case comparison count on distinct keys and 
 The corollary concluding §2, p. 562, gives the exact count for rank two as `n − 1 + ⌊log₂(n − 1)⌋`, equal to `n + ⌈log₂ n⌉ − 2` for `n ≥ 2`.
 [Original article](https://www.mathnet.ru/eng/smj5024)
 
+<a id="kitaevshenvyalyi2002"></a>
+## kitaevshenvyalyi2002
+
+A. Yu.
+Kitaev, A. H. Shen and M. N. Vyalyi.
+*Classical and Quantum Computation*.
+Graduate Studies in Mathematics 47, American Mathematical Society, 2002. https://doi.org/10.1090/gsm/047 (bibliography key `KitaevShenVyalyi2002`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/AaronsonKuperberg.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/AaronsonKuperberg.lean) for quantum Merlin–Arthur verification.
+
 <a id="kitaevwatrous2000"></a>
 ## kitaevwatrous2000
 
@@ -5149,6 +5374,15 @@ Alexei Kitaev and John Watrous.
 "Parallelization, Amplification, and Exponential Time Simulation of Quantum Interactive Proof Systems."
 *Proceedings of the Thirty-Second Annual ACM Symposium on Theory of Computing (STOC '00)*, 608–617, ACM, 2000 (bibliography key `KitaevWatrous2000`). https://doi.org/10.1145/335305.335387 ; author-hosted PDF https://cs.uwaterloo.ca/~watrous/Papers/QuantumInteractiveProofs.pdf . Checked directly on 2026-12-07 UTC against the author-hosted PDF (10 pages, SHA-256 `c07fb0109b0d987364c95160dca402ffbe2acfbef0a5c9744369096b3580d825`; ACM proceedings pagination unverified): §2.2–§2.3 (pp. 3–5, purification of quantum interactive proof protocols and `MAP` verifier values), §4 Theorem 4 and Lemma 5 (pp. 6–7, direct `m`-to-`3` message parallelization in Figure 3 preserving perfect completeness `1` with soundness error bounded via `1 / (4 m²)`), and §5 Theorem 6 and Lemma 7 (pp. 7–8, `QIP(3)` parallel repetition reducing soundness from `b` to `b ^ p` via diamond-norm / SDP multiplicativity).
 Cited in [QIP/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Basic.lean), [QIP/Purification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Purification.lean), [QIP/Parallelization.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Parallelization.lean), and [QIP/Amplification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Amplification.lean) for the single-instance finite-dimensional `MAP` purification, `m`-to-`3` parallelization, and `QIP(3)` parallel-repetition core theorems (uniform circuit-family complexity-class `QIP(3) = QIP` remains open).
+
+<a id="klauck2003"></a>
+## klauck2003
+
+Hartmut Klauck.
+"Rectangle Size Bounds and Threshold Covers in Communication Complexity."
+*Proceedings of the 18th IEEE Annual Conference on Computational Complexity (CCC '03)*, 118–134, IEEE Computer Society, 2003. https://doi.org/10.1109/CCC.2003.1214415 (bibliography key `Klauck2003`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [MerlinArthur.lean](../CslibFrontier/Computability/Communication/MerlinArthur.lean) for the `m · c = Ω(n)` and `MA(DISJ_n) = Ω(√n)` corruption lower bounds.
 
 <a id="kleeminty72"></a>
 ## kleeminty72
@@ -5308,6 +5542,13 @@ Electronic Colloquium on Computational Complexity, TR26-221, 2026 (bibliography 
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) and [TopDown/Correlation.lean](../CslibFrontier/Computability/Communication/TopDown/Correlation.lean) for bounded-alternation KW round protocols and top-down parity/majority correlation bounds.
 
+<a id="kortenpitassi2024"></a>
+## kortenpitassi2024
+
+Oliver Korten and Toniann Pitassi.
+*Strong vs. Weak Range Avoidance and the Linear Ordering Principle*. 2024 IEEE 65th Annual Symposium on Foundations of Computer Science (FOCS), 1388–1407, 2024; ECCC Report TR24-076 (bibliography key `KortenPitassi2024`). https://doi.org/10.1109/FOCS61266.2024.00089 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [HistreeOrder.lean](../CslibFrontier/Computability/Complexity/Classes/L2P/HistreeOrder.lean) for upgrading the two-tree `Histree` selector into a polynomial-time strict linear ordering for range avoidance.
+
 <a id="kortenpitassiimpagliazzo2025"></a>
 ## kortenpitassiimpagliazzo2025
 
@@ -5466,6 +5707,15 @@ Cambridge University Press, 1997 (bibliography key `KushilevitzNisan1997`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) for Karchmer–Wigderson games and bounded-round communication protocols.
 
+<a id="kushilevitzostrovsky1997"></a>
+## kushilevitzostrovsky1997
+
+Eyal Kushilevitz and Rafail Ostrovsky.
+*Replication is not needed: single database, computationally-private information retrieval*.
+Proceedings 38th Annual Symposium on Foundations of Computer Science (FOCS 1997), IEEE, pp. 364--373, doi:10.1109/SFCS.1997.646125 (bibliography key `KushilevitzOstrovsky1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited as motivation in [Computational/Basic.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Basic.lean) and [Computational/Family.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Family.lean).
+
 <a id="kyber302"></a>
 ## kyber302
 
@@ -5621,6 +5871,15 @@ Bibliographic metadata verified via DataCite and Section 4.1 (Theorem 4.3 and Le
 Theorem 4.3 proves that for `0 ≤ k ≤ n / 2` and `k < r < k + 1`, the unit-weight `0/1` knapsack system has a static equations-only Positivstellensatz (sum-of-squares) refutation of degree `2k + 4`, via Lemma 4.4's Boolean-cube decomposition of the falling factorial `A_{k+2}(x) = |x|(|x| - 1)⋯(|x| - k - 1)` into `(k + 2)! e_{k+2}(x₁², …, xₙ²)` modulo the Boolean axioms `xᵢ² - xᵢ`, divided by `-A_{k+2}(r) > 0`.
 In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` combines Theorem 4.3 / Lemma 4.4 with reflection (`Xᵢ ↦ 1 - Xᵢ`) for the upper half `j > n - 1 - j`, degree-`n + 1` Nullstellensatz completeness, and [grigoriev01-knapsack](#grigoriev01-knapsack)'s Theorem (i) to establish the exact interior equations-only degree threshold `min (2 * min j (n - 1 - j) + 4) (n + 1)`; `Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` adapts the same falling-factorial construction using the `0/1` box factors `Xᵢ` directly in place of squares `Xᵢ²`.
 
+<a id="leeshraibman2009"></a>
+## leeshraibman2009
+
+Troy Lee and Adi Shraibman.
+"Disjointness is Hard in the Multiparty Number-on-the-Forehead Model."
+*Computational Complexity* 18(2), 309–336, 2009 (bibliography key `LeeShraibman2009`). https://doi.org/10.1007/s00037-009-0276-2 ; arXiv:0712.4279.
+Inspected firsthand on 2026-12-07 UTC against `arXiv:0712.4279` (23 pp., SHA-256 `7421a5e1531e`): Section 5.2 Theorem 23 (p. 18, pattern-tensor approximate cylinder-intersection bound) and Section 6.1 Corollary 24 (pp. 19–20, `R_{1/4}(DISJ_{k,n}) = Ω((n / 2^{2^k})^{1/(k+1)})`).
+Cited by [Disjointness.lean](../CslibFrontier/Computability/Communication/NOF/Disjointness.lean) alongside [chattopadhyayada2008](#chattopadhyayada2008) for the generalized discrepancy and multiparty NOF set disjointness lower bound.
+
 <a id="leeshraibmanspalek2008"></a>
 ## leeshraibmanspalek2008
 
@@ -5738,6 +5997,14 @@ Formalizing that construction remains the [explicit frontier extractor objective
 The fixed-error statement alone does not provide one family with vanishing error.
 Other numbered locators in `AffineSource.lean`, previously taken from secondary descriptions, remain unverified against the typeset FOCS version.
 
+<a id="li2024"></a>
+## li2024
+
+Zeyong Li.
+*Symmetric Exponential Time Requires Near-Maximum Circuit Size: Simplified, Truly Uniform*.
+Proceedings of the 56th Annual ACM Symposium on Theory of Computing (STOC 2024), 2000–2007, 2024; preprint arXiv:2310.17762 (bibliography key `Li2024`). https://doi.org/10.1145/3618260.3649615 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [Histree.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/Histree.lean), [RangeAvoidance.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/RangeAvoidance.lean), and [HistreeOrder.lean](../CslibFrontier/Computability/Complexity/Classes/L2P/HistreeOrder.lean) for the succinct GGM `Histree` description, deterministic symmetric selector, and single-valued `FS₂P` range avoidance.
+
 <a id="libkin2004"></a>
 ## libkin2004
 
@@ -5777,6 +6044,15 @@ Cited in [NewtonHomogenize.lean](../CslibFrontier/Computability/Circuit/Arithmet
 Yehuda Lindell.
 *How To Simulate It – A Tutorial on the Simulation Proof Technique*.
 Electronic Colloquium on Computational Complexity, Report TR17-112, 2017. https://eccc.weizmann.ac.il/report/2017/112/ . The ECCC PDF dated June 27, 2017 was read for Section 2 (computational indistinguishability against non-uniform polynomial-time distinguishers with one negligible function for all inputs, p. 3), Section 4.2 (Definition 4.1, security against static semi-honest adversaries for two parties, p. 7) and the remark on auxiliary information (p. 9); page numbers are those printed in the report.
+
+<a id="linialshraibman2009"></a>
+## linialshraibman2009
+
+Nati Linial and Adi Shraibman.
+"Lower Bounds in Communication Complexity Based on Factorization Norms."
+*Random Structures & Algorithms* 34(3), 368–394, 2009. https://doi.org/10.1002/rsa.20232 (bibliography key `LinialShraibman2009`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [GapHammingCompletions.lean](../CslibFrontier/Computability/Communication/GapHammingCompletions.lean) for `γ₂` and approximate `γ₂^α` factorization norms.
 
 <a id="liptonyoung1994"></a>
 ## liptonyoung1994
@@ -6079,6 +6355,15 @@ Andrei A. Markov.
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
+<a id="marriottwatrous2005"></a>
+## marriottwatrous2005
+
+Chris Marriott and John Watrous.
+"Quantum Arthur–Merlin Games."
+*Computational Complexity* 14(2), 122–152, 2005. https://doi.org/10.1007/s00037-005-0194-z ; arXiv:cs/0506068 (bibliography key `MarriottWatrous2005`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/RealifiedTrace.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean), [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean), [QMA/Collapse.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Collapse.lean), and [QMA/AaronsonKuperberg.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/AaronsonKuperberg.lean) for `QMA ⊆ PP` and witness-preserving amplification.
+
 <a id="masekpaterson1980"></a>
 ## masekpaterson1980
 
@@ -6206,6 +6491,15 @@ Nimrod Megiddo.
 *SIAM Journal on Computing* 12(2), 347–353, 1983. https://doi.org/10.1137/0212022 (bibliography key `Megiddo1983`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context for strongly polynomial linear programming in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
+
+<a id="mehlhorngalil1976"></a>
+## mehlhorngalil1976
+
+Kurt Mehlhorn and Zvi Galil.
+"Monotone Switching Circuits and Boolean Matrix Product."
+*Computing* 16(1–2), 99–111, 1976. https://doi.org/10.1007/BF02241983 (bibliography key `MehlhornGalil1976`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/MatrixMult/LowerBound.lean) for the exact `m * p * q` AND-gate and `m * q * (p - 1)` OR-gate lower bounds for monotone Boolean matrix multiplication.
 
 <a id="meir2017"></a>
 ## meir2017
@@ -6663,6 +6957,14 @@ E. I. Nechiporuk.
 *Problemy Kibernetiki* 21, 5–102, 1970 (English translation in *Systems Theory Research* 21, 1–99, 1970).
 Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcomplement) (Reference [6], pp. 1, 3) and [juknasergeev2013](#juknasergeev2013) (§3.3, p. 32); neither the Russian original nor the translation was inspected directly (locator not verified).
 [Rectifier/Basic.lean](../CslibFrontier/Computability/Circuit/Rectifier/Basic.lean) proves `|A| ≤ (K - 1)^2 · OR(A)` and its `2`-free consequence `OR(A) = OR_d(A) = |A|` (`1 ≤ d`), checked against [juknasergeev2013](#juknasergeev2013) (§3.3, Theorem 3.9, pp. 32–33, taking `k = l = K - 1`); [sergeev2014orcomplement](#sergeev2014orcomplement) quotes the weaker denominator `K^2` on p. 3 and records the `2`-free consequence on p. 1.
+
+<a id="neimansolomon2016"></a>
+## neimansolomon2016
+
+Ofer Neiman and Shay Solomon.
+"Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
+*ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for deterministic fully dynamic `(3/2)`-approximate matching (`neimanSolomonImpl`).
 
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
@@ -7408,6 +7710,14 @@ Source revision `7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a`.
 [PDF](https://github.com/openai/math/blob/7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026/paper.pdf); [primary TeX](https://github.com/openai/math/blob/7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a/preprints/The-Exponential-Time-Hypothesis-is-False-October-25-2026/build/main_full_version.tex).
 The interpolation-route statement, metadata and label were checked in freshly retrieved TeX on 2026-11-02; full proof and PDF pagination were not independently audited.
 
+<a id="ore1951"></a>
+## ore1951
+
+Øystein Ore.
+"Some Remarks on Commutators."
+*Proceedings of the American Mathematical Society* 2(2), 307–314, 1951 (bibliography key `Ore1951`). https://doi.org/10.1090/S0002-9939-1951-0040298-4 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited by [SL2F4OreCommutator.lean](../CslibFrontier/Computability/Circuit/Boolean/SL2F4OreCommutator.lean) for the `SL₂(𝔽₄) ≅ A₅` case of Ore's commutator theorem (`exists_commutator_eq_sl2GF4`).
+
 <a id="orzelsrinivasantavenasyehudayoff25"></a>
 ## orzelsrinivasantavenasyehudayoff25
 
@@ -7517,6 +7827,31 @@ Fedor Part and Iddo Tzameret.
 DOI: [10.4230/LIPIcs.ITCS.2020.19](https://doi.org/10.4230/LIPIcs.ITCS.2020.19) ; preprint arXiv:1806.09383.
 Inspected the open-access LIPIcs ITCS 2020 PDF (SHA-256 `2140c4d7316fe6260eed8a7d2678f83244784e74a8ce3e5be6a33f89a6e0fecb`) and arXiv:1806.09383 PDF (SHA-256 `278e5542067cc1582d6d6f114f4aa2e9d424f46467775daf4e7e2660789a5292`) on 2026-12-07 UTC for ITCS 2020 §3 Definition 5 and Proposition 6 (pp. 19:13–19:14, $\mathrm{Res}(\mathrm{lin}_R)$ over general rings, Cook–Reckhow binary proof size, and soundness; implicational completeness is not formalized here), §3 Theorem 16 (p. 19:19, stronger tree-like mod-$p$ Tseitin upper bound for general primes $p$), and §4 Theorem 21 (p. 19:22; Theorem 23 p. 23 in arXiv:1806.09383, stronger clause-count lower bound independent of coefficient magnitudes for the Binary Value Principle $1 + 2 x_1 + \cdots + 2^n x_n = 0$).
 Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) in `res-lin-tseitin-and-separations` solely for Definition 5 and Proposition 6 (soundness); Theorem 16 (tree-like mod-$p$ Tseitin) and Theorem 21 (clause-count BVP lower bound) are cited only as related stronger work (`res-lin-subset-sum-bit-size` is marked `original := true` with `sources := []` because `two_pow_le_bitSize_sq_bvp` proves a binary coefficient bit-size lower bound $2^{n-1} \le 24 \cdot S^2$ with weights $2^0, \dots, 2^{n-1}$ rather than Theorem 21's clause-count bound).
+
+<a id="paterson1975"></a>
+## paterson1975
+
+Michael S. Paterson.
+"Complexity of Monotone Networks for Boolean Matrix Product."
+*Theoretical Computer Science* 1(1), 13–20, 1975. https://doi.org/10.1016/0304-3975(75)90009-2 (bibliography key `Paterson1975`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/MatrixMult/LowerBound.lean) for the exact `2 n³ - n²` monotone circuit lower bound for Boolean matrix multiplication.
+
+<a id="patrascuthorup2010"></a>
+## patrascuthorup2010
+
+Mihai Pătraşcu and Mikkel Thorup.
+"On the `k`-Independence Required by Linear Probing and Minwise Independence."
+*Automata, Languages and Programming (ICALP 2010)*, Lecture Notes in Computer Science 6198, 715–726, Springer, 2010 (bibliography key `PatrascuThorup2010`). https://doi.org/10.1007/978-3-642-14165-2_60 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `Ω(log m)` linear-probing failure under exact `3`-wise independence (`affineBitHash_linearProbing_omega_log`).
+
+<a id="patrascuthorup2012"></a>
+## patrascuthorup2012
+
+Mihai Pătraşcu and Mikkel Thorup.
+"The Power of Simple Tabulation Hashing."
+*Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence and the `4`-tuple XOR-rectangle dichotomy of simple tabulation (`isExactKWiseSimpleTab_of_le_three`, `simpleTab_fourTuple_dichotomy`).
 
 <a id="paulpippengerszemereditrotter1983"></a>
 ## paulpippengerszemereditrotter1983
@@ -7727,6 +8062,31 @@ Ariel D. Procaccia and Moshe Tennenholtz.
 Re-inspected on 2026-11-24 for Section 3.2 (pp. 18:8–18:11, Table I: maximum cost `mc`, midpoint `cen(x) = (lt(x) + rt(x)) / 2` optimality and non-strategyproofness, Theorem 3.1 leftmost `2`-approximation, Theorem 3.2 deterministic `2` lower bound for `n ≥ 2`, Mechanism 1 Left–Right–Midpoint returning `lt(x)`, `rt(x)`, `cen(x)` with probabilities `1/4, 1/4, 1/2`, Theorem 3.3 weak group strategyproofness and `3/2`-approximation together with the `n ≥ 3` failure of strong group strategyproofness noted in §3 on p. 18:7, and Lemmas 3.5–3.6 and Theorem 3.4 giving the `3/2` randomized lower bound for `n ≥ 2`), formalized in [FacilityLocation/MaxCost.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/MaxCost.lean).
 Cited in [the mechanism-design chapter](algorithms-and-memory/mechanism-design.md).
 
+<a id="pudlakrodl1992"></a>
+## pudlakrodl1992
+
+Pavel Pudlák and Vojtěch Rödl.
+"A Combinatorial Approach to Complexity."
+*Combinatorica* 12(2), 221–226, 1992 (bibliography key `PudlakRodl1992`). https://doi.org/10.1007/BF01204724 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited at paper level by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+
+<a id="pudlakrodlsavicky1988"></a>
+## pudlakrodlsavicky1988
+
+Pavel Pudlák, Vojtěch Rödl and Petr Savický.
+"Graph Complexity."
+*Acta Informatica* 25(5), 515–535, 1988 (bibliography key `PudlakRodlSavicky1988`). https://doi.org/10.1007/BF00279952 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited at paper level by [BicliqueCoverAndProjectiveDim.lean](../CslibFrontier/Computability/Circuit/Boolean/BicliqueCoverAndProjectiveDim.lean).
+
+<a id="rabin1981"></a>
+## rabin1981
+
+Michael O. Rabin.
+"How to Exchange Secrets with Oblivious Transfer."
+Technical Report TR-81, Aiken Computation Laboratory, Harvard University, 1981 (bibliography key `Rabin1981`).
+Bibliographic citation only; the technical report PDF was not inspected locally in this pass, so internal section and page locators are not attributed here.
+Cited as motivation for the erasure oblivious transfer ideal functionality `rabinOTFunctionality` in [RabinOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean), [RabinOT/FromOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/FromOT.lean), and [RabinOT/ToOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean).
+
 <a id="rabin1989"></a>
 ## rabin1989
 
@@ -7768,13 +8128,22 @@ Dijen K. Ray-Chaudhuri and Richard M. Wilson.
 Bibliographic metadata from search summaries on 2026-11-08; the full text was not inspected in this pass.
 The manual attributes only the uniform bound `C(n, s)` for `s` allowed intersection sizes to this paper.
 
+<a id="razborov1992"></a>
+## razborov1992
+
+Alexander A. Razborov.
+"On the Distributional Complexity of Disjointness."
+*Theoretical Computer Science* 106(2), 385–390, 1992. https://doi.org/10.1016/0304-3975(92)90260-M (bibliography key `Razborov1992`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [MerlinArthur.lean](../CslibFrontier/Computability/Communication/MerlinArthur.lean) for the distributional corruption lower bound for Set Disjointness.
+
 <a id="razborov1992submodular"></a>
 ## razborov1992submodular
 
 Alexander A. Razborov.
 "On Submodular Complexity Measures."
 In Mike Paterson, ed., *Boolean Function Complexity*, London Mathematical Society Lecture Note Series 169, 76–83, Cambridge University Press, 1992 (bibliography key `Razborov1992Submodular`). https://doi.org/10.1017/CBO9780511526633.007 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full proceedings text was not inspected locally, so internal theorem locators remain unverified (cross-referenced with [jukna2012](#jukna2012)).
-Cited in [SubmodularBarrier.lean](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/SubmodularBarrier.lean) for the `4 n` upper bound on every submodular formal complexity measure (`RealFormalComplexityMeasure.measure_le_four_mul` and `FormalComplexityMeasure.measure_le_four_mul`).
+Cited in [SubmodularBarrier.lean](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/SubmodularBarrier.lean) for the `4 n` upper bound on every submodular formal complexity measure (`RealFormalComplexityMeasure.measure_le_four_mul` and `FormalComplexityMeasure.measure_le_four_mul`), and in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
 
 <a id="razborovrudich1997"></a>
 ## razborovrudich1997
@@ -7792,7 +8161,7 @@ Ran Raz and Amir Shpilka.
 "Deterministic polynomial identity testing in non-commutative models."
 *Computational Complexity* 14(1), 1–19, 2005. https://doi.org/10.1007/s00037-005-0188-8 (bibliography key `RazShpilka2005`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SparseRazShpilka.lean](../CslibFrontier/Algorithms/WordRAM/ROABP/SparseRazShpilka.lean).
+Cited in [SparseRazShpilka.lean](../CslibFrontier/Algorithms/WordRAM/ROABP/SparseRazShpilka.lean) and [RazShpilkaPIT.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/RazShpilkaPIT.lean).
 
 <a id="raztzameret2008"></a>
 ## raztzameret2008
@@ -8181,6 +8550,14 @@ For fixed `k` and `c`, it has per-branch time bounded by the same exponential fa
 Here `n` counts occurring variables and the exponential base is `4/3` at `k = 3`.
 See [SchoeningMachine.lean](../CslibFrontier/Computability/Complexity/FineGrained/SchoeningMachine.lean).
 
+<a id="schonhagestrassen1971"></a>
+## schonhagestrassen1971
+
+Arnold Schönhage and Volker Strassen.
+"Schnelle Multiplikation großer Zahlen."
+*Computing* 7(3–4), 281–292, 1971 (bibliography key `SchonhageStrassen1971`). https://doi.org/10.1007/BF02242355 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
+Cited at paper level by [FermatNegacyclicB2.lean](../CslibFrontier/Computability/Circuit/Boolean/FermatNegacyclicB2.lean).
+
 <a id="schreier32"></a>
 ## schreier32
 
@@ -8267,6 +8644,14 @@ Its core uses weak blocking, the strict core of the housing-market modules.
 Its claim on p. 255 that the core and the strict core coincide under strict preferences is refuted by a checked three-agent market in `CslibFrontierTests/HousingMarket.lean`.
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-24 and 2026-11-29 for §10.2 (single-peaked preferences over `[0, 1]`, Lemma 10.1, pp. 245–246; Theorem 10.2 and Eq. (10.1), footnote 6, pp. 247–250; Definition 10.3 and Theorem 10.4, pp. 250–251; §10.2.2 minimum-peak individual-rationality uniqueness, p. 252) and Exercises 10.1–10.5 (pp. 264–265), formalized in [SinglePeaked/Basic.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Basic.lean), [SinglePeaked/Ching.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Ching.lean), [FacilityLocation/PhantomMedian.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/PhantomMedian.lean), [FacilityLocation/ThreeLeafTree.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/ThreeLeafTree.lean), and [SinglePeaked/Tree.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Tree.lean) (closing the full ordinal tree-single-peaked preference characterization of Exercise 10.5, p. 265, and lifting [schummervohra02](#schummervohra02) Theorem 1 to ordinal tree-single-peaked preferences).
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-30 for §10.4.3 (pp. 261–262, non-bipartite stable roommates model and `4`-agent nonexistence example, noting the printed p. 262 typo `2, 1, 4` in column `≻_4`), formalized in [StableMatching/Roommates.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Roommates.lean) (with parity obstruction, `n = 2` uniqueness, bipartite embedding via `Instance.toRoommates`, and nonexistence for all `n ≥ 4`, part of [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789)).
+
+<a id="seidel2006"></a>
+## seidel2006
+
+Raimund Seidel.
+"Understanding the Inverse Ackermann Function."
+*Proceedings of the 22nd European Workshop on Computational Geometry (EWCG 2006)*, 2006 (bibliography key `Seidel2006`). http://cgi.di.uoa.gr/~ewcg06/invited/Seidel.pdf . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as background on top-down inverse-Ackermann lower-bound analysis.
 
 <a id="seiferasfischermeyer1978"></a>
 ## seiferasfischermeyer1978
@@ -8511,6 +8896,15 @@ Cited for Definition 2.8 (Chomsky normal form: rules `A → BC` and `A → a`, w
 Both locators were checked against secondary course material, not the printed book.
 Also cited for §5.2 and Theorem 5.15 (Post's correspondence problem is undecidable, proved through the modified problem MPCP by a reduction from `A_TM`).
 That locator was checked against secondary summaries, not the printed book.
+
+<a id="sipser1983borel"></a>
+## sipser1983borel
+
+Michael Sipser.
+"Borel Sets and Circuit Complexity."
+*Proceedings of the 15th Annual ACM Symposium on Theory of Computing (STOC 1983)*, 61–69, 1983. https://doi.org/10.1145/800061.808733 (bibliography key `Sipser1983Borel`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [TopDown/RoundHierarchy.lean](../CslibFrontier/Computability/Communication/TopDown/RoundHierarchy.lean) for the Sipser constant-depth hierarchy.
 
 <a id="skeen1981"></a>
 ## skeen1981
@@ -8844,6 +9238,14 @@ Robert Endre Tarjan.
 *Journal of Computer and System Sciences* 18(2), 110–127, 1979. https://doi.org/10.1016/0022-0000(79)90042-4 . The pointer-machine development cites §2, pp. 111–112, and the disjoint-set application in §3, pp. 113–115.
 The original implementation records inspection of the journal PDF; the 2026-11-14 correction independently checked the accessible 1977 report above, not the journal PDF.
 The chapter distinguishes the formal model from source-faithful algorithms and lower bounds.
+
+<a id="tarjanvanleeuwen1984"></a>
+## tarjanvanleeuwen1984
+
+Robert Endre Tarjan and Jan van Leeuwen.
+"Worst-Case Analysis of Set Union Algorithms."
+*Journal of the ACM* 31(2), 245–281, 1984 (bibliography key `TarjanVanLeeuwen1984`). https://doi.org/10.1145/62.2160 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for path halving, path splitting, and separable ancestor-rewiring lower bounds (`pathHalving_and_pathSplitting_omega_inverseAckermann`).
 
 <a id="teia1993"></a>
 ## teia1993
@@ -9197,6 +9599,15 @@ Virginia Vassilevska Williams and R. Ryan Williams.
 *Journal of the ACM* 65(5), 27:1–27:38, 2018; preliminary version in FOCS 2010. https://doi.org/10.1145/3186893 . Bibliographic metadata checked on 2026-11-07.
 The authors' journal manuscript https://people.csail.mit.edu/virgi/tria-mmult-jv.pdf was consulted on 2026-11-08 for the negative triangle problem over a structure (Section 2), Theorem 4.1, Theorem 4.2, Lemma 4.1 and Lemma 4.2 (and its proof with parts of size `n^{1−a}`).
 Theorem and lemma numbers follow that manuscript.
+
+<a id="vyalyi2003"></a>
+## vyalyi2003
+
+Mikhail N. Vyalyi.
+"QMA = PP Implies that PP Contains PH."
+Electronic Colloquium on Computational Complexity, TR03-021, 2003. https://eccc.weizmann.ac.il/report/2003/021/ (bibliography key `Vyalyi2003`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
+Cited in [QMA/RealifiedTrace.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/RealifiedTrace.lean), [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean), and [QMA/Collapse.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/Collapse.lean) for `QMA ⊆ A₀PP`.
 
 <a id="vyaswilliams2023"></a>
 ## vyaswilliams2023
@@ -9587,6 +9998,23 @@ Michael Sipser and Daniel A. Spielman.
 Section VI (Lemma 15, pp. 1715-1716) provides the local-to-global distance formula.
 The formalization marks two-code, asymmetric, arbitrary-alphabet, and finite-ring extensions as original adaptations.
 
+<a id="ajtai1999"></a>
+## ajtai1999
+
+Miklós Ajtai.
+"A Non-linear Time Lower Bound for Boolean Branching Programs."
+*Proceedings of the 40th Annual Symposium on Foundations of Computer Science (FOCS '99)*, 60–70, IEEE Computer Society, 1999 (bibliography key `Ajtai1999`; journal version in *Theory of Computing* 1, Article 8, 149–176, 2005). https://doi.org/10.1109/SFFCS.1999.814578 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [TimeSpace.lean](../CslibFrontier/Computability/BranchingProgram/TimeSpace.lean) for unconditional time–space lower bounds for general deterministic branching programs.
+
+<a id="amanomaruoka2005"></a>
+## amanomaruoka2005
+
+Kazuyuki Amano and Akira Maruoka.
+"A Superpolynomial Lower Bound for a Circuit Computing the CLIQUE Function with At Most (1/6) log log n Negation Gates."
+*SIAM Journal on Computing* 35(1), 201–216, 2005 (preliminary version in MFCS 1998, LNCS 1450, pp. 399–408; bibliography key `AmanoMaruoka2005`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
+
 <a id="atseriasdalmau2008"></a>
 ## atseriasdalmau2008
 
@@ -9594,6 +10022,23 @@ Albert Atserias and Víctor Dalmau.
 "A Combinatorial Characterization of Resolution Width."
 *Journal of Computer and System Sciences* 74(3):323–334, 2008 (bibliography key `AtseriasDalmau2008`). https://doi.org/10.1016/j.jcss.2007.06.025 ; UPC submitted preprint https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf (SHA-256 `67608688`, inspected 2026-12-07 UTC: §3 Definition 2 and Lemmas 2–3 and Theorem 2 pp. 5–6, §5 Lemma 6 pp. 7–8).
 Cited in [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for the strategy-to-width implication (§3 Definition 2 and Lemma 3) and the `EPHP` pebble-game lower bound (§5 Lemma 6, with complemented extension bits relative to Lean's encoding).
+
+<a id="beamesakssunvee2003"></a>
+## beamesakssunvee2003
+
+Paul Beame, Michael E. Saks, Xiaodong Sun and Erik Vee.
+"Time-Space Trade-Off Lower Bounds for Randomized Computation of Decision Problems."
+*Journal of the ACM* 50(2), 154–195, 2003 (bibliography key `BeameSaksSunVee2003`). https://doi.org/10.1145/636865.636867 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [TimeSpace.lean](../CslibFrontier/Computability/BranchingProgram/TimeSpace.lean) for the epoch-trace and balanced-rectangle time–space tradeoff framework for general deterministic branching programs.
+
+<a id="blumshubsmale1989"></a>
+## blumshubsmale1989
+
+Lenore Blum, Michael Shub and Steve Smale.
+"On a Theory of Computation and Complexity over the Real Numbers: NP-Completeness, Recursive Functions and Universal Machines."
+*Bulletin of the American Mathematical Society* 21(1), 1–46, 1989 (bibliography key `BlumShubSmale1989`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [AlgTree.lean](../CslibFrontier/Computability/BSS/AlgTree.lean) and [OrderedTree.lean](../CslibFrontier/Computability/BSS/OrderedTree.lean) for the BSS machine model over rings and ordered fields.
 
 <a id="bonetgalesi2001"></a>
 ## bonetgalesi2001
@@ -9628,6 +10073,56 @@ In Jörg Flum, Erich Grädel and Thomas Wilke, eds., *Logic and Automata: Histor
 Bibliographic metadata checked via catalogue records on 2026-12-07 UTC; the full chapter PDF was not inspected locally, so citations remain paper-level without internal section or theorem locators.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the equivalence `FO[<] = star-free = aperiodic` and local divisors.
 
+<a id="dixonmortimer1996"></a>
+## dixonmortimer1996
+
+John D. Dixon and Brian Mortimer.
+*Permutation Groups*.
+Graduate Texts in Mathematics 163, Springer, New York, 1996 (bibliography key `DixonMortimer1996`). https://doi.org/10.1007/978-1-4612-0731-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SupportTheorem.lean](../CslibFrontier/Computability/Circuit/Boolean/SymmetricCircuit/SupportTheorem.lean) for Bochert's bound and small-index subgroup structure in symmetric groups.
+
+<a id="forbeskelley2018"></a>
+## forbeskelley2018
+
+Michael A. Forbes and Zander Kelley.
+"Pseudorandom Generators for Read-Once Branching Programs, in Any Order."
+*2018 IEEE 59th Annual Symposium on Foundations of Computer Science (FOCS)*, 946–955, IEEE, 2018 (bibliography key `ForbesKelley2018`). https://doi.org/10.1109/focs.2018.00093 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [ForbesKelleyPRG.lean](../CslibFrontier/Computability/BranchingProgram/ForbesKelleyPRG.lean) for the pseudorandom generator fooling unordered read-once branching programs.
+
+<a id="gal2001"></a>
+## gal2001
+
+Anna Gál.
+"A Characterization of Span Program Size and Improved Lower Bounds for Monotone Span Programs."
+*Computational Complexity* 10(4), 277–296, 2001 (bibliography key `Gal2001`). https://doi.org/10.1007/s000370100001 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean) and [EqualityLifting.lean](../CslibFrontier/Computability/Circuit/SpanProgram/EqualityLifting.lean).
+
+<a id="guomalkinoliveirarosen2015"></a>
+## guomalkinoliveirarosen2015
+
+Siyao Guo, Tal Malkin, Igor C. Oliveira and Alon Rosen.
+"The Power of Negations in Cryptography."
+*Theory of Cryptography (TCC 2015), Part I*, Lecture Notes in Computer Science 9014, 36–65, 2015 (bibliography key `GuoMalkinOliveiraRosen2015`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
+
+<a id="karchmerwigderson1993"></a>
+## karchmerwigderson1993
+
+Mauricio Karchmer and Avi Wigderson.
+"On Span Programs."
+*Proceedings of the Eighth Annual Structure in Complexity Theory Conference*, 102–111, IEEE Computer Society, 1993 (bibliography key `KarchmerWigderson1993`). https://doi.org/10.1109/SCT.1993.336536 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
+
+<a id="korothsarma2017"></a>
+## korothsarma2017
+
+Sajin Koroth and Jayalal Sarma.
+"Depth Lower Bounds against Circuits with Sparse Orientation."
+*Fundamenta Informaticae* 152(2), 123–144, 2017 (preliminary version in COCOON 2014; bibliography key `KorothSarma2017`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
+
 <a id="kufleitner2014"></a>
 ## kufleitner2014
 
@@ -9636,6 +10131,32 @@ Manfred Kufleitner.
 *Descriptional Complexity of Formal Systems (DCFS 2014)*, Lecture Notes in Computer Science 8614, 23–28, Springer, 2014 (bibliography key `Kufleitner2014`). https://doi.org/10.1007/978-3-319-09704-6_3 ; preprint arXiv:1408.2842 (SHA-256 `3141ccb1`, inspected 2026-12-07 UTC: §2 Lemmas 1–3 pp. 2–3, §3 Proposition 1 pp. 3–4, Lemma 4 p. 5, Theorem 1 (Schützenberger) p. 5, decidability remark p. 6).
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the local-divisor proof that finite aperiodic monoids recognize only star-free languages.
 
+<a id="meer2000"></a>
+## meer2000
+
+Klaus Meer.
+"Counting Problems over the Reals."
+*Theoretical Computer Science* 242(1–2), 89–107, 2000 (bibliography key `Meer2000`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [AlgTree.lean](../CslibFrontier/Computability/BSS/AlgTree.lean) and [OrderedTree.lean](../CslibFrontier/Computability/BSS/OrderedTree.lean) for BSS counting classes and permanent/Hamiltonian-cycle counting over fields.
+
+<a id="razborov1990"></a>
+## razborov1990
+
+Alexander A. Razborov.
+"Applications of Matrix Methods to the Theory of Lower Bounds in Computational Complexity."
+*Combinatorica* 10(1), 81–93, 1990 (bibliography key `Razborov1990`). https://doi.org/10.1007/BF02122698 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
+
+<a id="reingoldsteinkevadhan2013"></a>
+## reingoldsteinkevadhan2013
+
+Omer Reingold, Thomas Steinke and Salil Vadhan.
+"Pseudorandomness for Regular Branching Programs via Fourier Analysis."
+*Approximation, Randomization, and Combinatorial Optimization.
+Algorithms and Techniques (APPROX/RANDOM 2013)*, LNCS 8096, 655–670, Springer, 2013 (bibliography key `ReingoldSteinkeVadhan2013`). https://doi.org/10.1007/978-3-642-40328-6_45 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
+Cited in [FourierGrowth.lean](../CslibFrontier/Computability/BranchingProgram/FourierGrowth.lean) for Fourier level-`1` and higher-level growth bounds on regular read-once branching programs.
+
 <a id="schutzenberger1965"></a>
 ## schutzenberger1965
 
@@ -9643,6 +10164,15 @@ Marcel-Paul Schützenberger.
 "On finite monoids having only trivial subgroups."
 *Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.
+
+<a id="sungtanaka2003"></a>
+## sungtanaka2003
+
+Shao Chin Sung and Keisuke Tanaka.
+"Limiting Negations in Bounded-Depth Circuits: An Extension of Markov's Theorem."
+*Algorithms and Computation (ISAAC 2003)*, Lecture Notes in Computer Science 2906, 108–116, 2003 (journal version in Information Processing Letters, 2004; bibliography key `SungTanaka2003`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
 
 <a id="urquhart1999"></a>
 ## urquhart1999

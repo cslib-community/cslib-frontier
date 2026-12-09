@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -67,10 +64,7 @@ theorem isPPTOn_gameOn {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBool (fun a => gameOn valid keyGen encrypt adversary (bit a) (n a)) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  unfold gameOn
-  ppt
+  realize_ppt [gameOn]
 
 /-- The unrestricted chosen-message experiment has a strict clock in the full encoded caller
 input. -/
@@ -99,14 +93,8 @@ theorem AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
       (encChallengePairInput encMsg) encBool)
     {adversary : AdversaryOf Msg} (hadversary : AdversaryOf.IsPPT encMsg adversary) :
     AdversaryOf.IsPPT encMsg (adversary.restrict valid) where
-  choose := by
-    have hchoose := hadversary.choose
-    unfold Probability.IsPPT AdversaryOf.restrict
-    ppt
-  guess := by
-    have hguess := hadversary.guess
-    unfold AdversaryOf.restrict
-    ppt
+  choose := by realize_ppt [AdversaryOf.restrict]
+  guess := by realize_ppt [AdversaryOf.restrict]
 
 /-- Unrestricted IND-CPA implies IND-CPA under every polynomial-time admissibility predicate. -/
 theorem INDCPAOf.indcpaOn {Msg : Type} {encMsg : Msg ↪ List Bool}
@@ -128,7 +116,7 @@ theorem INDCPAOf.wordINDCPA
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     (h : INDCPAOf encBits keyGen encrypt) :
     WordINDCPA keyGen encrypt :=
-  h.indcpaOn ((by polytime))
+  h.indcpaOn (by realize_ppt)
 
 /-- Strict PPT key generation supplies an executable unary polynomial bounding the total public
 and secret key material on every supported execution. No width function is assumed computable. -/

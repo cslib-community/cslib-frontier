@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Tactic.Positivity
@@ -508,10 +509,8 @@ theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
   refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
   have hQ := GuruswamiSudan.isInterpolant_interpolant α w (by omega) hn
   have hPdeg : P.natDegree ≤ k - 1 := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · have := (natDegree_lt_iff_degree_lt hP0).2 hP.1
-      omega
+    have := hP.1
+    nat_degree
   exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
 
 /-- **Guruswami–Sudan list decoding** [GuruswamiSudan1999], [GuruswamiRudraSudan2019,

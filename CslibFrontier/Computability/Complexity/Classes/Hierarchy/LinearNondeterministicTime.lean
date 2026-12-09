@@ -2414,12 +2414,7 @@ attribute [local fun_prop]
 private lemma computableInPolyTime_ctrlOkStep :
     ComputableInPolyTime (fun q : CtrlState × (Key × Act) => ctrlOkStep q.1 q.2)
       (encProd encCtrlState (encProd eKey eAct)) encBool := by
-  unfold ctrlOkStep
-  repeat apply ComputableInPolyTime.bool_and'
-  all_goals first
-    | polytime
-    | (refine ComputableInPolyTime.decide_eq' (?_ : ComputableInPolyTime _ _ encUnary) ?_;
-        all_goals polytime)
+  polytime [ctrlOkStep]
 
 private lemma computableInPolyTime_ctrlStep :
     ComputableInPolyTime ctrlStep (encProd encCtrlState encBits) encCtrlState := by

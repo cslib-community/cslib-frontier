@@ -126,13 +126,6 @@ namespace FiniteField
 
 /-! ### Shared polynomial-method primitives -/
 
-private theorem natDegree_sum_lt {R ι : Type*} [Semiring R] (s : Finset ι) (f : ι → R[X])
-    {b : ℕ} (hb : 0 < b) (hf : ∀ i ∈ s, (f i).natDegree < b) :
-    (∑ i ∈ s, f i).natDegree < b := by
-  have hle : (∑ i ∈ s, f i).natDegree ≤ b - 1 :=
-    natDegree_sum_le_of_forall_le s f fun i hi => Nat.le_sub_one_of_lt (hf i hi)
-  omega
-
 private theorem card_le_mul_sqrt_of_le_sq {q C : ℕ} (hq : q ≤ C ^ 2) :
     (q : ℝ) ≤ (C : ℝ) * Real.sqrt q := by
   have hsqrt_le : Real.sqrt q ≤ (C : ℝ) := by
@@ -256,8 +249,8 @@ private theorem exists_hasseDeriv_mul_pow {R : Type*} [CommRing R] {g f : R[X]}
         nlinarith
     · exact ⟨0, fun h => absurd h hij⟩
   choose W hW using hterm
-  refine ⟨∑ ij ∈ Finset.antidiagonal k, W ij, ?_,
-    natDegree_sum_lt _ _ (by omega) fun ij hij => (hW ij hij).2⟩
+  have hWdeg (ij) (hij : ij ∈ Finset.antidiagonal k) := (hW ij hij).2
+  refine ⟨∑ ij ∈ Finset.antidiagonal k, W ij, ?_, by nat_degree⟩
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun ij hij => (hW ij hij).1
 
@@ -389,9 +382,7 @@ private theorem exists_ne_zero_ker_poly {F Idx : Type*} [Field F] [Fintype Idx]
     by_contra! hall
     exact hv_ne (funext hall)
   refine ⟨v, hv_ex, fun k => ?_⟩
-  have hsum_deg : (∑ i : Idx, C (v i) * Φ k i).natDegree < D :=
-    natDegree_sum_lt _ _ hD fun i _ =>
-      (natDegree_C_mul_le (v i) (Φ k i)).trans_lt (hdeg k i)
+  have hsum_deg : (∑ i : Idx, C (v i) * Φ k i).natDegree < D := by nat_degree
   ext m
   rw [coeff_zero]
   by_cases hm : m < D
@@ -1539,9 +1530,9 @@ private theorem artinSchreier_hasseDeriv_shift_GQ {F : Type*} [Field F] {G Q : F
         nlinarith
     · exact ⟨0, 0, fun h => absurd h hk₁₂⟩
   choose R₄ W₄ hRW₄ using hfull
+  have hW₄deg (k₁₂) (hk₁₂ : k₁₂ ∈ Finset.antidiagonal (m : ℕ)) := (hRW₄ k₁₂ hk₁₂).2
   refine ⟨∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), R₄ k₁₂,
-    ∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), W₄ k₁₂, ?_,
-    natDegree_sum_lt _ _ (by omega) fun k₁₂ hk₁₂ => (hRW₄ k₁₂ hk₁₂).2⟩
+    ∑ k₁₂ ∈ Finset.antidiagonal (m : ℕ), W₄ k₁₂, ?_, by nat_degree⟩
   rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun k₁₂ hk₁₂ => (hRW₄ k₁₂ hk₁₂).1
 
