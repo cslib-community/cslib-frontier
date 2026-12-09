@@ -38,8 +38,9 @@ when `Set.EqOn w w' (w.dom ∩ w'.dom)`. No separate notion is introduced for ei
 * `Cslib.Complexity.PartialOracle.interpret_congr_of_eqOn`: runs against two partial oracles that
   agree on the words requested against one of them have the same result and the same requests
   [EgidyGlasserPleyer2026, Observations 4 and 5].
-* `Cslib.Complexity.PartialOracle.IsDefinite.interpret_eq_of_extends`: a definite run is unchanged
-  under every extension of the oracle, and stays definite.
+* `Cslib.Complexity.PartialOracle.IsDefinite.interpret_eq_of_extends`,
+  `Cslib.Complexity.PartialOracle.IsDefinite.of_extends`: a definite run is unchanged under every
+  extension of the oracle, and stays definite.
 
 ## References
 
