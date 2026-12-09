@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoP
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.Probability.LogisticCentering
 public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.Complex.ExponentialBounds

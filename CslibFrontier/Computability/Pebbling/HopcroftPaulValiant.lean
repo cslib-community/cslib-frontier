@@ -337,8 +337,7 @@ private lemma hpvEdgeBound_half_le {c m k : ℕ} (hc : 12 ≤ c) (hm : 2048 < m)
       (c : ℝ) * ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
   have hm2_ge : (1024 : ℝ) ≤ (m : ℝ) / 2 := by cast_linarith
   have hlog2 : Real.logb 2 ((m : ℝ) / 2) = Real.logb 2 m - 1 := by
-    have hm0 : (0 : ℝ) < m := by cast_linarith
-    real_log [Real.logb]
+    rw [Real.logb_div (by cast_linarith) (by norm_num), Real.logb_self_eq_one one_lt_two]
   have hL_gt11 : 11 < Real.logb 2 m := eleven_lt_logb_two hm
   have hm2_mono : (1024 : ℝ) / 10 ≤ ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
     have h1024 : Real.logb 2 1024 = 10 := by real_log [Real.logb]

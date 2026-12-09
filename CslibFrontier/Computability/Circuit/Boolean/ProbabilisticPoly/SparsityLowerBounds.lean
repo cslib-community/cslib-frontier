@@ -545,7 +545,7 @@ private theorem floor_half_ge_third {e n c : ℝ} (hge : 9 ≤ e * n / (2 * c)) 
 /-- Shared error-term bound `((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4` when `r ≤ e * n / (2 * c)`,
 `8 * F ≤ 2 ^ r`, `1 ≤ F`, and `ε ≤ F / 2 ^ (e * n / c)`. -/
 private theorem term1_exp_le_quarter {r : ℕ} {e n c F ε : ℝ}
-    (_he : 0 < e) (_hn : 0 < n) (_hc : 0 < c) (hF1 : 1 ≤ F) (hε0 : 0 ≤ ε)
+    (hF1 : 1 ≤ F) (hε0 : 0 ≤ ε)
     (hr_upper : (r : ℝ) ≤ e * n / (2 * c))
     (h2r_ge : 8 * F ≤ (2 : ℝ) ^ r)
     (hε_le : ε ≤ F / (2 : ℝ) ^ (e * n / c)) :
@@ -877,7 +877,7 @@ theorem not_exists_probPoly_andBool {R : Type*} [CommRing R] {a b : R} (hab : a 
     have h2r_ge : 8 * (1 : ℝ) ≤ (2 : ℝ) ^ r := by
       have h3 : (2 : ℝ) ^ (3 : ℕ) ≤ (2 : ℝ) ^ r := pow_le_pow_right₀ (by norm_num) hr_ge_3
       linarith
-    refine term1_exp_le_quarter he hm_pos hc_pos le_rfl
+    refine term1_exp_le_quarter le_rfl
       (probPoly_error_nonneg P herr fun _ => true) hr_upper h2r_ge ?_
     simpa only [Real.rpow_neg (show (0 : ℝ) ≤ 2 by norm_num), one_div] using hε_bd
   have hterm2 : (S : ℝ) * (Nat.choose D r : ℝ) * ((k : ℝ) / (m : ℝ)) ^ r ≤ 1 / 8 := by
@@ -1129,14 +1129,13 @@ private theorem one_le_rMinOf (fc : ℝ) : 1 ≤ rMinOf fc :=
 private theorem term1_exp_le_quarter_of_rMin {R : Type*} [CommRing R] {σ : Type*}
     {a b : R} {f : (σ → Bool) → Bool} {ε e c fc : ℝ} {n r : ℕ}
     (P : ProbPoly R σ) (herr : P.ComputesWithError a b f ε) (x₀ : σ → Bool)
-    (he : 0 < e) (hn : (0 : ℝ) < (n : ℝ)) (hc : 0 < c)
     (hr_ge : rMinOf fc ≤ r)
     (hr_upper : (r : ℝ) ≤ e * (n : ℝ) / (2 * c))
     (hε_bd : ε ≤ fc / (2 : ℝ) ^ (e * (n : ℝ) / c)) :
     8 * max 1 fc ≤ (2 : ℝ) ^ r ∧ ((2 : ℝ) ^ r + 1) * ε ≤ 1 / 4 := by
   have h2r : 8 * max 1 fc ≤ (2 : ℝ) ^ r :=
     (eight_mul_le_two_pow_rMin (max 1 fc)).trans (pow_le_pow_right₀ (by norm_num) hr_ge)
-  exact ⟨h2r, term1_exp_le_quarter he hn hc (le_max_left _ _) (probPoly_error_nonneg P herr x₀)
+  exact ⟨h2r, term1_exp_le_quarter (le_max_left _ _) (probPoly_error_nonneg P herr x₀)
     hr_upper h2r (hε_bd.trans (div_le_div_of_nonneg_right (le_max_right _ _) (by positivity)))⟩
 
 /-- **Alman–Chattopadhyay–Williams (ITCS 2025, Theorem 4):** for every commutative ring `R`,
@@ -1195,7 +1194,7 @@ theorem not_exists_probPoly_disjBool {R : Type*} [CommRing R] {b : R} (hb : b �
   have htrade := disjBool_sparsity_error_tradeoff hb P hS herr
     ((one_le_rMinOf (f c)).trans hr_ge_min) hrk hkn
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin P herr (fun _ => false)
-    he hn_pos hc_pos hr_ge_min hr_upper hε_bd
+    hr_ge_min hr_upper hε_bd
   have hterm2 : (S : ℝ) * ((k : ℝ) / (n : ℝ)) ^ r ≤ 1 / 8 := by
     have hkn_le : (k : ℝ) / (n : ℝ) ≤ p := (div_le_iff₀ hn_pos).2 (Nat.floor_le (by positivity))
     have hS_le : (S : ℝ) ≤ F * ((2 : ℝ) ^ (3 * d / e)) ^ r :=
@@ -1719,7 +1718,7 @@ theorem not_exists_probPoly_compBool {R : Type*} [CommRing R] {b : R} (hb : b �
     exact mul_le_mul_of_nonneg_right hc_ge_ed hn_pos.le)
   have htrade := compBool_sparsity_error_tradeoff hb P hS herr hr1 hrk hkD hDn
   obtain ⟨h2r_ge, hterm1⟩ := term1_exp_le_quarter_of_rMin P herr (fun _ => false)
-    he hn_pos hc_pos hr_ge_min hr_upper hε_bd
+    hr_ge_min hr_upper hε_bd
   have hS_F : (S : ℝ) ≤ F * (2 : ℝ) ^ (d * (n : ℝ) / c) :=
     hS_bd.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
   have hterm2 : (S : ℝ) / (2 : ℝ) ^ (D - k) ≤ 1 / 8 :=

@@ -784,12 +784,10 @@ private theorem conditionalEntropy_idx_given_union_inter_le {κ : ℝ} (hκ : 1 
     obtain ⟨i₀, hi₀⟩ := (PMF.conditionalSnd _ zt).support_nonempty
     have hsT_pos : (0 : ℝ) < sT.card := Nat.cast_pos.mpr (Finset.Nonempty.card_pos ⟨i₀, hsupp hi₀⟩)
     have hle := PMF.entropy_le_logb_card_of_support_subset _ hsupp
-    have hs : κ ^ zt.2.card * (sT.card : ℝ) ≤ Fintype.card ι := hspread zt.2
-    have hcard_pos : (0 : ℝ) < Fintype.card ι := by positivity
-    have h1 : Real.logb 2 (sT.card : ℝ) ≤
-        Real.logb 2 (Fintype.card ι) - (zt.2.card : ℝ) * Real.logb 2 κ := by
-      real_log [Real.logb, hs]
-    exact hle.trans h1
+    have hκpos : 0 < κ ^ zt.2.card := pow_pos (by linarith) _
+    have h1 := Real.logb_le_logb_of_le one_lt_two (mul_pos hκpos hsT_pos) (hspread zt.2)
+    rw [Real.logb_mul hκpos.ne' hsT_pos.ne', Real.logb_pow] at h1
+    linarith
   calc PMF.conditionalEntropy (joint.map fun p => (fZT p, p.2))
       ≤ ∑ zt : Finset α × Finset α, ((joint.map fZT) zt).toReal *
           (Real.logb 2 (Fintype.card ι) - (zt.2.card : ℝ) * Real.logb 2 κ) :=

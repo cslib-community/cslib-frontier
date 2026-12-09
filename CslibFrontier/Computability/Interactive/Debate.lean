@@ -1168,7 +1168,9 @@ private theorem map_countLaw_apply_le_exp (ν : PMF Bool) {n : ℕ} (hn : 0 < n)
 private theorem two_mul_exp_le_of_count {n d e y : ℝ} (hd : 0 < d) (hy : 1 ≤ y)
     (hn : 192 * d ^ 2 * Real.log y ≤ n) (he : 1 / (10 * d) ≤ e) :
     2 * Real.exp (-2 * n * e ^ 2) ≤ 2 / y := by
-  have h10 : 1 ≤ 10 * d * e := by rw [div_le_iff₀ (by positivity)] at he; linarith
+  have h10 : 1 ≤ 10 * d * e := by
+    rw [div_le_iff₀ (by positivity)] at he
+    linarith
   have hde : 1 ≤ 100 * d ^ 2 * e ^ 2 := by nlinarith [mul_le_mul h10 h10 zero_le_one (by linarith)]
   real_log
 

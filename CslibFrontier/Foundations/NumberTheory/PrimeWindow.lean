@@ -246,12 +246,11 @@ theorem exists_forall_mul_sqrt_div_log_le_card_primes :
       c * (√D / Real.log D) ≤ (S.card : ℝ) := by
   obtain ⟨c, hc, hcount⟩ := exists_forall_mul_div_log_le_card_primes
   refine ⟨c, hc, fun D hD S hS => ?_⟩
-  have hD4 : (4 : ℝ) ≤ √D := by real_log [show (16 : ℝ) ≤ D by exact_mod_cast hD]
-  have hle : c * (√D / Real.log D) ≤ c * (√D / Real.log (√D)) := by
-    have hlog : 0 < Real.log (√D) := Real.log_pos (by linarith)
-    have hlogD : 0 < Real.log D := Real.log_pos (by exact_mod_cast (by omega : 1 < D))
-    have hhalf : Real.log (√D) ≤ Real.log D := by real_log
-    gcongr
-  exact hle.trans (hcount _ hD4 S hS)
+  have hlog : 0 < Real.log D := Real.log_pos (by exact_mod_cast (by omega : 1 < D))
+  calc c * (√D / Real.log D) ≤ c * (√D / (Real.log D / 2)) := by
+        gcongr
+        linarith
+    _ = c * (√D / Real.log (√D)) := by rw [Real.log_sqrt (Nat.cast_nonneg D)]
+    _ ≤ (S.card : ℝ) := hcount _ (Real.le_sqrt_of_sq_le (by cast_linarith [hD])) S hS
 
 end Nat

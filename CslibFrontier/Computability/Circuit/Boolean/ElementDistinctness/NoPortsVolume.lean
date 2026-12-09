@@ -95,16 +95,16 @@ private theorem eventually_rpow_lt_of_log_bound {C ε : ℝ} (hC : 0 < C) (hε :
     real_log [show (2 : ℝ) + h * p ≤ h ^ 3 by
       nlinarith [mul_le_mul_of_nonneg_left hh' (sq_nonneg (h : ℝ)),
         mul_le_mul_of_nonneg_left hph hh0.le]]
-  have hp0 : 0 < p := hp.lt_of_ne' (by rintro rfl; linarith)
-  have hmid : (h : ℝ) ≤ C * p ^ 2 * (3 * Real.log h) :=
-    hcost.trans (mul_le_mul_of_nonneg_left hlogp (by positivity))
-  have hlogh : 0 < Real.log h := Real.log_pos (by linarith)
   have hbig : (h : ℝ) < h := calc
-    (h : ℝ) ≤ (3 * C * Real.log h) * p ^ 2 := by linarith
-    _ < (h : ℝ) ^ (1 - 2 * ε) * ((h : ℝ) ^ ε) ^ 2 :=
-      mul_lt_mul_of_lt_of_le_of_nonneg_of_pos hlim' (pow_le_pow_left₀ hp hcheap 2)
-        (by positivity) (by positivity)
-    _ = h := by real_log
+    _ ≤ C * p ^ 2 * Real.log (2 + h * p) := hcost
+    _ ≤ C * ((h : ℝ) ^ ε) ^ 2 * (3 * Real.log h) := by
+      have : 0 ≤ Real.log (2 + h * p) := Real.log_nonneg (by nlinarith)
+      gcongr
+    _ = (3 * C * Real.log h) * (h : ℝ) ^ (2 * ε) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul hh0.le]; norm_num; ring_nf
+    _ < (h : ℝ) ^ (1 - 2 * ε) * (h : ℝ) ^ (2 * ε) :=
+      mul_lt_mul_of_pos_right hlim' (Real.rpow_pos_of_pos hh0 _)
+    _ = _ := by rw [← Real.rpow_add hh0]; norm_num
   exact hbig.false
 
 open Frontier

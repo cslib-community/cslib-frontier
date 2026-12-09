@@ -571,10 +571,13 @@ private theorem log_step_le {K : ℕ} (hK : 2 ≤ K) {m L : ℕ} (hm : 1 ≤ m) 
   have hmpos : (0 : ℝ) < m := by positivity
   have hLpos : (0 : ℝ) < L := by positivity
   have hKm_r : (K : ℝ) * (m : ℝ) ≤ ((K : ℝ) - 1) * (L : ℝ) := by
-    rw [← Nat.cast_one, ← Nat.cast_sub (by omega)]; exact_mod_cast hKm
+    rw [← Nat.cast_one, ← Nat.cast_sub (by omega)]
+    exact_mod_cast hKm
   have h1 : (K : ℝ) * (m : ℝ) ≤ (K : ℝ) * Real.exp (-(1 / (K : ℝ))) * L := by
     have := Real.add_one_le_exp (-(1 / (K : ℝ)))
-    have : (K : ℝ) * (-(1 / (K : ℝ)) + 1) = (K : ℝ) - 1 := by field_simp; ring
+    have : (K : ℝ) * (-(1 / (K : ℝ)) + 1) = (K : ℝ) - 1 := by
+      field_simp
+      ring
     have : 0 ≤ (K : ℝ) * L := by positivity
     nlinarith
   real_log [h1]

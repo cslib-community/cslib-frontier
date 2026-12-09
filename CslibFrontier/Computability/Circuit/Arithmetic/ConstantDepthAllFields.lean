@@ -223,8 +223,10 @@ private theorem rpow_le_of_two_rpow_mul {n k : ℕ} {a b B : ℝ}
     pos_of_mul_pos_right ((Real.rpow_pos_of_pos two_pos _).trans_le hB) (by positivity)
   rcases Nat.eq_zero_or_pos n with rfl | hn0
   · rcases ha.eq_or_lt with rfl | ha0
-    · rw [Nat.cast_zero, Real.rpow_zero]; real_log [hB]
-    · rw [Nat.cast_zero, Real.zero_rpow ha0.ne']; exact hBpos.le
+    · rw [Nat.cast_zero, Real.rpow_zero]
+      real_log [hB]
+    · rw [Nat.cast_zero, Real.zero_rpow ha0.ne']
+      exact hBpos.le
   have hn_le : (n : ℝ) ≤ (2 : ℝ) ^ (2 * k) := by
     exact_mod_cast hnk.le.trans (Nat.pow_le_pow_right two_pos (by omega))
   real_log [hn_le, hB]
@@ -494,13 +496,11 @@ private theorem SPFormula.pow_lt_nodeCount_of_imm_core {K : Type*} [Field K]
     ring
   set R : ℝ := (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ))
   have hR_ge : (80 * (c + 1 : ℕ) : ℝ) ≤ R := by
-    have hdqR : (80 * (c + 1 : ℕ) : ℝ) ^ q ≤ d := by exact_mod_cast hdq
-    have hd_pos : (0 : ℝ) < d :=
-      (by positivity : (0 : ℝ) < (80 * (c + 1 : ℕ) : ℝ) ^ q).trans_le hdqR
-    have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hq)
     change (80 * (c + 1 : ℕ) : ℝ) ≤ (d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ))
-    rw [hqR]
-    real_log [hdqR]
+    rw [hqR, one_div,
+      ← Real.pow_rpow_inv_natCast (by positivity : (0 : ℝ) ≤ 80 * (c + 1 : ℕ)) hq]
+    refine Real.rpow_le_rpow (by positivity) ?_ (by positivity)
+    exact_mod_cast hdq
   have hc1_le : ((c + 1 : ℕ) : ℝ) ≤ R / 80 := by
     have : (80 : ℝ) * ((c + 1 : ℕ) : ℝ) ≤ R := by simpa only [Nat.cast_mul] using hR_ge
     linarith

@@ -2069,12 +2069,12 @@ private theorem gapOrth_pad_params {N : ℕ} (hN : 562500 ≤ N) :
     have hsq_le : 15 * Nat.sqrt n ≤ n := by nlinarith
     omega
   have hmargin : 2 * Real.sqrt N ≤ 128 * Real.sqrt n - 385 := by
-    have hN0 : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
-    have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
     have hsqN : Real.sqrt N ≤ 51 * Real.sqrt n := by
-      real_log [show (N : ℝ) ≤ 2601 * n by exact_mod_cast (show N ≤ 2601 * n by omega)]
+      rw [Real.sqrt_le_left (by positivity), mul_pow, Real.sq_sqrt (Nat.cast_nonneg n)]
+      cast_linarith [show N ≤ 2601 * n by omega]
     have hsqn : (15 : ℝ) ≤ Real.sqrt n := by
-      real_log [show (225 : ℝ) ≤ n by exact_mod_cast hn225]
+      rw [Real.le_sqrt (by norm_num) (Nat.cast_nonneg n)]
+      cast_linarith [hn225]
     linarith
   have hs_lo : 384 * (Real.sqrt n - 1) ≤ (s : ℝ) := by
     have hlt : Real.sqrt n < (Nat.sqrt n : ℝ) + 1 := by

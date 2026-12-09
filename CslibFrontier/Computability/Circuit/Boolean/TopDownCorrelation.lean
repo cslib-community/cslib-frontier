@@ -929,14 +929,15 @@ theorem abs_agreement_parity_sub_half_le_superConstDepth (k : ℕ) :
       ((n / r : ℕ) : ℝ) := by
     have h194 : (194 : ℝ) ^ ((d + 1) * d / 2) ≤ (2 : ℝ) ^ (4 * ((d : ℝ) + 1) * (d : ℝ)) := by
       simpa using pow_194_tri_le_two_rpow (d + 1) d
+    have hmPos : 0 < mBits + 3 := by
+      dsimp only [mBits]
+      positivity
     have h32m : (32768 * (mBits + 3)) ^ (d + 1) ≤ (2 : ℝ) ^ ((s + 32) * ((d : ℝ) + 1)) := by
-      have hmPos : 0 < mBits + 3 := by dsimp only [mBits]; positivity
       real_log [hmBits_le]
     have hexp : 7 + 4 * ((d : ℝ) + 1) * (d : ℝ) + (s + 32) * ((d : ℝ) + 1) + s ≤ L := by
       nlinarith [hs2, hs40]
     have hprod_le : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) *
         (2 * r) ≤ (n : ℝ) := by
-      have hmPos : 0 < mBits + 3 := by dsimp only [mBits]; positivity
       real_log [h194, h32m, h2r_le, h2L]
     exact ((le_div_iff₀ (by positivity : (0 : ℝ) < 2 * r)).mpr hprod_le).trans
       (div_two_mul_le_natDiv hr_pos h2r)

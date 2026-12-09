@@ -474,10 +474,10 @@ private lemma union_bound_range3_le {k r m n n₁ n₂ s₀ : ℕ} {ε : ℝ}
     have hpow_s : (goldreichK k r * (s : ℝ) ^ (((k : ℝ) - 1) / 2) * (n : ℝ) ^ (-ε)) ^ s ≤
         (4 : ℝ) ^ (-(s₀ : ℝ)) * (1 / 4 : ℝ) ^ (s - s₀) := by
       have h1 := pow_le_pow_left₀ (by positivity) hbase_s s
-      have hsub : ((s - s₀ : ℕ) : ℝ) = (s : ℝ) - (s₀ : ℝ) := Nat.cast_sub (by omega)
       have h4eq : (1 / 4 : ℝ) ^ s = (4 : ℝ) ^ (-(s₀ : ℝ)) * (1 / 4 : ℝ) ^ (s - s₀) := by
-        rw [← Real.rpow_natCast (1 / 4 : ℝ) (s - s₀), hsub]
-        real_log
+        nth_rw 1 [← Nat.add_sub_cancel' (by omega : s₀ ≤ s)]
+        rw [pow_add (1 / 4 : ℝ) s₀ (s - s₀), ← Real.rpow_natCast (1 / 4 : ℝ) s₀, one_div,
+          Real.inv_rpow (by norm_num), ← Real.rpow_neg (by norm_num)]
       exact h1.trans_eq h4eq
     have hsq : (s : ℝ) ^ 2 ≤ 2 * (s₀ : ℝ) ^ 2 + 2 * ((s - s₀ : ℕ) : ℝ) ^ 2 := by
       have hsum_eq : (s : ℝ) = (s₀ : ℝ) + ((s - s₀ : ℕ) : ℝ) := by

@@ -671,9 +671,8 @@ theorem IsLewisPair.strong_duality_of_two_lt {v : X → ι → ℝ} {p : ℝ} {M
       by_cases hx : v x = 0
       · rw [lewisRowWeight_of_eq_zero v p w hx, h.eq_zero_of_row_zero hp0 hx,
           Real.zero_rpow (by positivity)]
-      · rw [lewisRowWeight_of_ne_zero v p w hx]
-        have := h.pos_of_row_ne_zero hx
-        real_log
+      · rw [lewisRowWeight_of_ne_zero v p w hx, ← Real.rpow_mul (h.pos_of_row_ne_zero hx).le,
+          show (1 - 2 / p) * (p / (p - 2)) = 1 by field_simp, Real.rpow_one]
     simp_rw [heq]; exact h.sum_weights_eq_card hp0
   rw [hs1, hs2]; ring
 
@@ -846,9 +845,9 @@ private theorem IsLewisPair.hasDerivAt_lewisLogDualObj_line {v : X → ι → �
   refine Finset.sum_eq_zero fun x _ => ?_
   have heq_w : Real.exp ((1 - 2 / p) * Real.log (w x.val)) * (v x.val ⬝ᵥ (M *ᵥ v x.val)) =
       Real.exp (Real.log (w x.val)) := by
-    rw [h.quadForm_eq_rpow hp x.property]
-    have := h.pos_of_row_ne_zero x.property
-    real_log
+    rw [mul_comm (1 - 2 / p), Real.exp_mul, Real.exp_log (h.pos_of_row_ne_zero x.property),
+      h.quadForm_eq_rpow hp x.property, ← Real.rpow_add (h.pos_of_row_ne_zero x.property),
+      show (1 - 2 / p) + 2 / p = 1 by ring, Real.rpow_one]
   calc (1 - 2 / p) * z x * Real.exp ((1 - 2 / p) * Real.log (w x.val)) *
           (v x.val ⬝ᵥ (M *ᵥ v x.val)) +
         (2 / p - 1) * (z x * Real.exp (Real.log (w x.val)))
@@ -1120,17 +1119,16 @@ theorem approx_lewis_bm_of_two_le (v : X → ι → ℝ) {p c : ℝ} (hp : 2 ≤
           exact mul_nonneg (Real.rpow_nonneg (hw x) _) (Real.rpow_nonneg (by positivity) _)
         · rw [lewisRowWeight_of_ne_zero v p w hx, ← Real.rpow_mul (abs_nonneg _),
             show p * (2 / p) = 2 by field_simp, Real.rpow_two, sq_abs]
-      rcases hE_nn.eq_or_lt with hE0 | hEpos
-      · rw [← hE0, Real.zero_rpow (by positivity)]
-        exact mul_nonneg (Real.rpow_nonneg hS_nn _) (Finset.sum_nonneg fun x _ => by positivity)
-      · have hSpos : 0 < S := hS_nn.lt_of_ne' fun h => by
-          have hp_pos : 0 < 1 - 2 / p := by rw [sub_pos, div_lt_one hp0]; exact hpgt
-          rw [h, Real.zero_rpow hp_pos.ne', zero_mul] at hE_le
-          linarith
-        have hsum_pos : 0 < ∑ x, |v x ⬝ᵥ u| ^ p :=
-          (Finset.sum_nonneg fun x _ => Real.rpow_nonneg (abs_nonneg _) _).lt_of_ne' fun h => by
-            rw [h, Real.zero_rpow (by positivity), mul_zero] at hE_le; linarith
-        real_log [hE_le]
+      calc E ^ (p / 2)
+          ≤ (S ^ (1 - 2 / p) * (∑ x, |v x ⬝ᵥ u| ^ p) ^ (2 / p)) ^ (p / 2) :=
+            Real.rpow_le_rpow hE_nn hE_le (by positivity)
+        _ = S ^ (p / 2 - 1) * ∑ x, |v x ⬝ᵥ u| ^ p := by
+            rw [Real.mul_rpow (Real.rpow_nonneg hS_nn _)
+                (Real.rpow_nonneg (Finset.sum_nonneg fun x _ => by positivity) _),
+              ← Real.rpow_mul hS_nn,
+              ← Real.rpow_mul (Finset.sum_nonneg fun x _ => by positivity),
+              show (1 - 2 / p) * (p / 2) = p / 2 - 1 by field_simp,
+              show 2 / p * (p / 2) = 1 by field_simp, Real.rpow_one]
     refine ⟨h1, h2, fun x => ?_⟩
     by_cases hx : v x = 0
     · rw [hx, zero_dotProduct, abs_zero, Real.zero_rpow hp0.ne']

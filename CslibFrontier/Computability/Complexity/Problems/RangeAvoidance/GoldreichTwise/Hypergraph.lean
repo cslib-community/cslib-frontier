@@ -21,7 +21,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.RealBounds
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

@@ -322,14 +322,14 @@ theorem div_numGroups_le_interpolationScale_of_clog_ge {n : ℕ} (h : 640000 ≤
     have hpow200 : (2 : ℝ) ^ (200 : ℕ) < (n : ℝ) + 16 := by
       have hlt : 2 ^ 200 < n := (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega : 200 < lam)
       cast_linarith
-    have h1 : Real.exp 4 < (3 : ℝ) ^ 4 := by real_log [Real.exp_one_lt_three]
-    have h2 : (81 : ℝ) < X := by
-      have := Real.log_two_gt_d9
-      real_log [X, hpow200]
-    have h3 : Real.exp 4 < X := by
-      norm_num at h1
-      linarith
-    real_log [L, h3]
+    have hlog_pow : ((200 : ℕ) : ℝ) * Real.log 2 < X := by
+      simpa only [Real.log_pow] using Real.log_lt_log (by positivity) hpow200
+    have hexp4 : Real.exp 4 < 81 := by
+      rw [show (4 : ℝ) = ((4 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+      exact (pow_lt_pow_left₀ Real.exp_one_lt_three (Real.exp_pos 1).le (by decide)).trans_eq
+        (by norm_num)
+    rw [← Real.log_exp 4]
+    exact Real.log_lt_log (Real.exp_pos 4) (by norm_num at hlog_pow; linarith [Real.log_two_gt_d9])
   have hlog3 : Real.log 3 < 2 := by
     have h3 : (3 : ℝ) < Real.exp 1 ^ 2 := by nlinarith [Real.exp_one_gt_d9]
     real_log [h3]

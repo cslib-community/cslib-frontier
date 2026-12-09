@@ -187,19 +187,17 @@ theorem le_two_mul_rpow_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : 1 ≤ C) (h
   have hx : x = a * (n / L) := by simp only [x, a]; field_simp
   have hfloor := le_pow_floor_of_step hv hv1 hC hL hp0 hnn hmono hstep
   -- Round the number of steps down at the cost of a factor `2`.
-  have hround : b ^ ⌊x⌋₊ ≤ 2 * b ^ (a * ((n : ℝ) / L)) := by
-    rw [← hx]
-    real_log [hbhalf, hb1, Nat.lt_floor_add_one x]
+  have hround : b ^ ⌊x⌋₊ ≤ 2 * b ^ x := by real_log [hbhalf, hb1, Nat.lt_floor_add_one x]
   -- Bernoulli's inequality for the exponent `a ∈ [0, 1]`.
   have hbern : b ^ a ≤ 1 - (1 - v) ^ 3 / (26 * C ^ 2) := by
     have h := rpow_one_add_le_one_add_mul_self (s := -((1 - v) / 2)) (by linarith only [hv]) ha0 ha1
     have hb : 1 + -((1 - v) / 2) = b := by simp only [b]; ring
     rw [hb] at h
     exact h.trans_eq (by simp only [a]; field_simp; ring)
-  have hnl : 0 ≤ (n : ℝ) / L := by positivity
-  have hpos_r : 0 < 1 - (1 - v) ^ 3 / (26 * C ^ 2) := (Real.rpow_pos_of_pos hb0 a).trans_le hbern
-  refine hfloor.trans (hround.trans ?_)
-  real_log [hbern]
+  calc p n ≤ b ^ ⌊x⌋₊ := hfloor
+    _ ≤ 2 * b ^ x := hround
+    _ = 2 * (b ^ a) ^ ((n : ℝ) / L) := by rw [hx, Real.rpow_mul hb0.le]
+    _ ≤ 2 * (1 - (1 - v) ^ 3 / (26 * C ^ 2)) ^ ((n : ℝ) / L) := by gcongr
 
 /-- **The bound of Holenstein's Theorem 2.5 from the recursion**: under the recursion of
 `le_pow_of_step` with `0 ≤ C ≤ 21`, `p_n ≤ (1 - (1 - v)³ / 6000)^{n / L}`. This is the bound that
