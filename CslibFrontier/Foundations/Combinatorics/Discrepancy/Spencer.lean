@@ -17,6 +17,7 @@ import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Shearer
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.FieldSimp
@@ -181,52 +182,26 @@ private theorem binEntropy_three_tenths_lt :
   rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
   have h7 : (1 : ℝ) - 3 / 10 = 7 / 10 := by norm_num
   rw [h7]
-  have hpow : Real.exp 3 < ((2 ^ 10 * 3 ^ 3 * 7 ^ 7 : ℝ) / 10 ^ 10) ^ 4 := by
-    have he : Real.exp 1 < 272 / 100 := by linarith [Real.exp_one_lt_d9]
-    have he3 : Real.exp 3 < (272 / 100 : ℝ) ^ 3 := by
-      have : Real.exp 3 = (Real.exp 1) ^ 3 := by
-        rw [← Real.exp_natCast_mul]
-        norm_num
-      rw [this]
-      exact pow_lt_pow_left₀ he (Real.exp_pos 1).le (by decide)
-    linarith [show (272 / 100 : ℝ) ^ 3 < ((2 ^ 10 * 3 ^ 3 * 7 ^ 7 : ℝ) / 10 ^ 10) ^ 4 by norm_num]
-  have hlog := Real.log_lt_log (Real.exp_pos 3) hpow
-  rw [Real.log_exp, Real.log_pow, Real.log_div (by positivity) (by positivity),
-    Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity) (by positivity),
-    Real.log_pow, Real.log_pow, Real.log_pow, Real.log_pow] at hlog
-  have hlog310 : Real.log (3 / 10 : ℝ) = Real.log 3 - Real.log 10 :=
-    Real.log_div (by norm_num) (by norm_num)
-  have hlog710 : Real.log (7 / 10 : ℝ) = Real.log 7 - Real.log 10 :=
-    Real.log_div (by norm_num) (by norm_num)
-  rw [hlog310, hlog710]
-  cast_linarith [hlog]
+  have he : Real.exp 1 < 272 / 100 := by linarith [Real.exp_one_lt_d9]
+  have hnum : (272 / 100 : ℝ) ^ 3 < ((2 ^ 10 * 3 ^ 3 * 7 ^ 7 : ℝ) / 10 ^ 10) ^ 4 := by norm_num
+  real_log [he, hnum]
 
 /-- Elementary exponential lower bound `(27 / 10) ^ k < exp k` for `k ≠ 0`. -/
 private theorem pow_27_div_10_lt_exp {k : ℕ} (hk : k ≠ 0) :
     (27 / 10 : ℝ) ^ k < Real.exp k := by
-  have he : (27 / 10 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-  have hpow : Real.exp k = (Real.exp 1) ^ k := by
-    rw [← Real.exp_natCast_mul, mul_one]
-  rw [hpow]
-  exact pow_lt_pow_left₀ he (by norm_num) hk
+  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hk)
+  real_log [show (27 / 10 : ℝ) < Real.exp 1 by linarith [Real.exp_one_gt_d9]]
 
 /-- Elementary bound `Real.log (10 / 7) < 3 / 8` from `(10 / 7) ^ 8 < (27 / 10) ^ 3 < e ^ 3`. -/
 private theorem log_ten_div_seven_lt : Real.log (10 / 7 : ℝ) < 3 / 8 := by
-  have hpow : (10 / 7 : ℝ) ^ 8 < Real.exp 3 := by
-    have he3 : (27 / 10 : ℝ) ^ 3 < Real.exp 3 := by
-      simpa only [Nat.cast_ofNat] using pow_27_div_10_lt_exp (k := 3) (by decide)
-    exact (show (10 / 7 : ℝ) ^ 8 < (27 / 10 : ℝ) ^ 3 by norm_num).trans he3
-  have hlog := Real.log_lt_log (by positivity) hpow
-  rw [Real.log_pow, Real.log_exp] at hlog
-  cast_linarith [hlog]
+  real_log [show (10 / 7 : ℝ) ^ 8 < (27 / 10 : ℝ) ^ 3 by norm_num,
+    pow_27_div_10_lt_exp (k := 3) (by decide)]
 
 /-- Lower bound `1 ≤ log (2 * M / k + e)` for all natural numbers `M, k`. -/
 private theorem one_le_log_two_mul_div_add_exp_one (M k : ℕ) :
     1 ≤ Real.log (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) := by
-  calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
-    _ ≤ Real.log (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) :=
-        Real.log_le_log (Real.exp_pos 1)
-          (by linarith [show (0 : ℝ) ≤ 2 * (M : ℝ) / (k : ℝ) by positivity])
+  real_log [show Real.exp 1 ≤ 2 * (M : ℝ) / (k : ℝ) + Real.exp 1 by
+    linarith [show (0 : ℝ) ≤ 2 * (M : ℝ) / (k : ℝ) by positivity]]
 
 /-- Raw signed integer bucket index for a row sum `∑ j, a j * (±1)`. -/
 private noncomputable def rowBucketRaw {n : Type*} [Fintype n] (a : n → ℝ) (lam : ℝ)
@@ -421,16 +396,8 @@ private theorem exp_odd_square_le_geom {lam : ℝ} (hlam : 2 ≤ lam) (j : ℕ) 
     Real.exp (-(3 * ((2 * ((j + 1 : ℕ) : ℝ) - 1) * lam) ^ 2 / 8)) ≤
       Real.exp (-(3 * lam ^ 2 / 8)) * (1 / 100 : ℝ) ^ j := by
   have he12 : Real.exp (-12 : ℝ) ≤ (1 / 100 : ℝ) := by
-    have h2le : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-    have h100 : (100 : ℝ) ≤ Real.exp 12 := by
-      have h212 : (100 : ℝ) ≤ (2 : ℝ) ^ 12 := by norm_num
-      have hpow : (2 : ℝ) ^ 12 ≤ (Real.exp 1) ^ 12 := pow_le_pow_left₀ (by norm_num) h2le 12
-      have hex : (Real.exp 1) ^ 12 = Real.exp 12 := by
-        rw [← Real.exp_natCast_mul]
-        norm_num
-      linarith
-    rw [Real.exp_neg, one_div]
-    exact inv_anti₀ (by norm_num) h100
+    real_log [show (2 : ℝ) ≤ Real.exp 1 by linarith [Real.exp_one_gt_d9],
+      show (100 : ℝ) ≤ (2 : ℝ) ^ 12 by norm_num]
   have hsq : (1 : ℝ) + 8 * (j : ℝ) ≤ (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 := by
     have hnat : 1 + 8 * j ≤ (2 * j + 1) ^ 2 := by rcases j with _ | j <;> nlinarith
     have heq : (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 = (((2 * j + 1) ^ 2 : ℕ) : ℝ) := by
@@ -446,12 +413,7 @@ private theorem exp_odd_square_le_geom {lam : ℝ} (hlam : 2 ≤ lam) (j : ℕ) 
         (2 * ((j + 1 : ℕ) : ℝ) - 1) ^ 2 * lam ^ 2 :=
       mul_le_mul_of_nonneg_right hsq (sq_nonneg lam)
     nlinarith [show (0 : ℝ) ≤ (j : ℝ) from Nat.cast_nonneg j]
-  have h1 : Real.exp (-(3 * ((2 * ((j + 1 : ℕ) : ℝ) - 1) * lam) ^ 2 / 8)) ≤
-      Real.exp (-(3 * lam ^ 2 / 8) + (j : ℝ) * (-12 : ℝ)) :=
-    Real.exp_le_exp.2 (by linarith)
-  rw [Real.exp_add, Real.exp_natCast_mul] at h1
-  exact h1.trans (mul_le_mul_of_nonneg_left
-    (pow_le_pow_left₀ (Real.exp_pos _).le he12 j) (Real.exp_pos _).le)
+  real_log [he12, hmul, show (0 : ℝ) ≤ (j : ℝ) from Nat.cast_nonneg j]
 
 /-- Sum of paired odd-square exponentials bounded by `(41 / 10) * exp (-3 * lam ^ 2 / 8)`. -/
 private theorem sum_exp_odd_squares_le (N : ℕ) {lam : ℝ} (hlam : 2 ≤ lam) :
@@ -763,16 +725,8 @@ private theorem spencer_budget_le (M k : ℕ) (hk_pos : 0 < k) :
     have hexp_L : Real.exp L = 2 * (M : ℝ) / (k : ℝ) + Real.exp 1 :=
       Real.exp_log (by positivity)
     have h27 : (2734 / 100 : ℝ) ≤ Real.exp (7 / 2 : ℝ) := by
-      have hsq : (2734 / 100 : ℝ) ^ 2 ≤ (Real.exp (7 / 2 : ℝ)) ^ 2 := by
-        have h1 : (2734 / 100 : ℝ) ^ 2 ≤ (27 / 10 : ℝ) ^ 7 := by norm_num
-        have h2 : (27 / 10 : ℝ) ^ 7 < Real.exp 7 := by
-          simpa only [Nat.cast_ofNat] using pow_27_div_10_lt_exp (k := 7) (by decide)
-        have h3 : Real.exp 7 = (Real.exp (7 / 2 : ℝ)) ^ 2 := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          norm_num
-        linarith
-      exact le_of_sq_le_sq hsq (Real.exp_pos _).le
+      real_log [show (2734 / 100 : ℝ) ^ 2 ≤ (27 / 10 : ℝ) ^ 7 by norm_num,
+        pow_27_div_10_lt_exp (k := 7) (by decide)]
     rw [Real.exp_add, hexp_L]
     have hM_le : 2 * (M : ℝ) ≤ (2 * (M : ℝ) / (k : ℝ) + Real.exp 1) * (k : ℝ) := by
       rw [add_mul, div_mul_cancel₀ _ hk_r.ne']
@@ -819,8 +773,7 @@ private theorem mul_add_log_inv_le_seven_tenths {u A : ℝ} (hu_pos : 0 < u) (hu
     (hA : 1 ≤ A) :
     u * (A + Real.log (1 / u)) ≤ (7 / 10 : ℝ) * (A + Real.log (10 / 7 : ℝ)) := by
   have hlog_inv : Real.log (1 / u) = Real.log (10 / 7 : ℝ) + Real.log ((7 / 10 : ℝ) / u) := by
-    have heq : 1 / u = (10 / 7 : ℝ) * ((7 / 10 : ℝ) / u) := by field_simp [hu_pos.ne']
-    rw [heq, Real.log_mul (by norm_num) (by positivity)]
+    real_log
   have hlog_step : u * Real.log ((7 / 10 : ℝ) / u) ≤ 7 / 10 - u := by
     have h1 := Real.log_le_sub_one_of_pos (div_pos (by norm_num : (0 : ℝ) < 7 / 10) hu_pos)
     have h2 := mul_le_mul_of_nonneg_left h1 hu_pos.le
@@ -859,10 +812,7 @@ private theorem spencer_rem_sqrt_le (M k r : ℕ) (hk_pos : 0 < k)
         have hge1 : (1 : ℝ) ≤ (k : ℝ) / (r : ℝ) := (one_le_div hr_r).2 (by linarith)
         rw [hdiv]
         nlinarith [Real.exp_pos 1]
-      calc Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1)
-          ≤ Real.log ((2 * (M : ℝ) / (k : ℝ) + Real.exp 1) * ((k : ℝ) / (r : ℝ))) :=
-            Real.log_le_log (by positivity) harg
-        _ = L + Real.log ((k : ℝ) / (r : ℝ)) := Real.log_mul (by positivity) (by positivity)
+      real_log [L, harg]
     have hu_log := mul_add_log_inv_le_seven_tenths hu_pos hu_le (show 1 ≤ L + 7 / 2 by linarith)
     have hprod_le : (r : ℝ) * (Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) + 7 / 2) ≤
         (49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2)) := by
@@ -881,13 +831,9 @@ private theorem spencer_rem_sqrt_le (M k r : ℕ) (hk_pos : 0 < k)
             mul_le_mul_of_nonneg_left hu_log hk_r.le
         _ ≤ (k : ℝ) * ((49 / 64 : ℝ) * (L + 7 / 2)) := mul_le_mul_of_nonneg_left h2 hk_r.le
         _ = (49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2)) := by ring
-    calc Real.sqrt ((r : ℝ) * (Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) + 7 / 2))
-        ≤ Real.sqrt ((49 / 64 : ℝ) * ((k : ℝ) * (L + 7 / 2))) := Real.sqrt_le_sqrt hprod_le
-      _ = (7 / 8 : ℝ) * Real.sqrt ((k : ℝ) * (L + 7 / 2)) := by
-          rw [Real.sqrt_mul (by norm_num),
-            show Real.sqrt (49 / 64 : ℝ) = 7 / 8 by
-              rw [Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)]
-              norm_num]
+    have hL'_ge1 : 1 ≤ Real.log (2 * (M : ℝ) / (r : ℝ) + Real.exp 1) :=
+      one_le_log_two_mul_div_add_exp_one M r
+    real_log [hprod_le]
 
 /-- One-step induction contraction for the `(27 / 2) * √(k * (L + 7 / 2))` master invariant. -/
 private theorem spencer_step_contraction (M k r : ℕ) (hk_pos : 0 < k)
@@ -902,9 +848,8 @@ private theorem spencer_step_contraction (M k r : ℕ) (hk_pos : 0 < k)
   have hL_ge1 : 1 ≤ L := one_le_log_two_mul_div_add_exp_one M k
   have hlam_factor : lam * Real.sqrt (k : ℝ) =
       Real.sqrt (8 / 3 : ℝ) * Real.sqrt ((k : ℝ) * (L + 7 / 2)) := by
-    dsimp only [lam]
-    rw [Real.sqrt_mul (by norm_num), mul_assoc, ← Real.sqrt_mul (by linarith),
-      mul_comm (L + 7 / 2)]
+    have hk_r : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk_pos
+    real_log [lam]
   have hsqrt83 : Real.sqrt (8 / 3 : ℝ) ≤ 41 / 25 := by
     rw [Real.sqrt_le_left (by norm_num)]
     norm_num
@@ -1010,9 +955,7 @@ theorem matrixDiscrepancy_le_mul_sqrt_of_le {m n : Type*} [Fintype m] [Fintype n
         simpa only [Nat.cast_ofNat] using pow_27_div_10_lt_exp (k := 2) (by decide)
       rw [mul_div_assoc]
       linarith [show (2 : ℝ) + 272 / 100 ≤ (27 / 10 : ℝ) ^ 2 by norm_num]
-    calc Real.log (2 * (Fintype.card m : ℝ) / (Fintype.card n : ℝ) + Real.exp 1)
-        ≤ Real.log (Real.exp 2) := Real.log_le_log (by positivity) harg
-      _ = 2 := Real.log_exp 2
+    real_log [harg]
   exact haux.trans (spencer_scale_bound (c := 11 / 2) (by norm_num)
     (by nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card n)]) (by norm_num) (by norm_num))
 

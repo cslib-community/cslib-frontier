@@ -84,12 +84,6 @@ private theorem independent_polyTime : ComputableInPolyTime
     (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool := by
   polytime [independent]
 
-private theorem moveLabels_polyTime : ComputableInPolyTime
-    (fun p : (ℕ × ℕ) × (Segment × (ℕ × ℕ)) => moveLabels p.1.1 p.1.2 p.2.1 p.2.2)
-    (encProd (encProd encUnary encUnary) (encProd encSegment (encProd encNat encNat)))
-    (encList encNat) := by
-  polytime [moveLabels, moveLabel, encSegment]
-
 private theorem moveLabels_polyTime' {α : Type} {enc : α ↪ List Bool}
     {n i : α → ℕ} {e : α → Segment} {f : α → ℕ × ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -97,13 +91,7 @@ private theorem moveLabels_polyTime' {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc encSegment)
     (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => moveLabels (n x) (i x) (e x) (f x)) enc (encList encNat) := by
-  simpa only [Function.comp_def] using moveLabels_polyTime.comp ((hn.prod hi).prod (he.prod hf))
-
-private theorem crossing_polyTime : ComputableInPolyTime
-    (fun p : (List ℕ × (ℕ × ℕ)) × (ℕ × ℕ) => crossing p.1.1 p.1.2 p.2)
-    (encProd (encProd (encList encNat) (encProd encNat encNat)) (encProd encNat encNat))
-    encBool := by
-  polytime [crossing, between]
+  polytime [moveLabels, moveLabel]
 
 private theorem crossing_polyTime' {α : Type} {enc : α ↪ List Bool}
     {order : α → List ℕ} {e f : α → ℕ × ℕ}
@@ -111,7 +99,7 @@ private theorem crossing_polyTime' {α : Type} {enc : α ↪ List Bool}
     (he : ComputableInPolyTime e enc (encProd encNat encNat))
     (hf : ComputableInPolyTime f enc (encProd encNat encNat)) :
     ComputableInPolyTime (fun x => crossing (order x) (e x) (f x)) enc encBool := by
-  simpa only [Function.comp_def] using crossing_polyTime.comp ((ho.prod he).prod hf)
+  polytime [crossing, between]
 
 attribute [local fun_prop] independent_polyTime moveLabels_polyTime' crossing_polyTime'
 

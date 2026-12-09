@@ -192,7 +192,7 @@ theorem cbcMacWord_append_block (family : List Bool → List Bool → List Bool)
   have hrow : BitString.listRows (block.length / n) n block = [block] := by
     simpa only [List.length_singleton, List.flatten_singleton, hblock, Nat.div_self hn] using
       BitString.listRows_flatten [block] fun _ hm => (List.mem_singleton.mp hm) ▸ hblock
-  simp only [cbcMacWord, BitString.listRows_append_aligned hn hmsg (dvd_of_eq hblock.symm), hrow,
+  simp only [cbcMacWord, BitString.listRows_append_aligned hmsg, hrow,
     List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- Keyed-family presentation of basic CBC-MAC at block width `key.length`. -/

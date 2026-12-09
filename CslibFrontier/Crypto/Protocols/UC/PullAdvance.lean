@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Single-Activation Stepping and `runFrom` Unfoldings for Pull-to-Push Bridges
@@ -84,10 +85,7 @@ theorem machine_runFrom_sample {ιI ιE : Type} {I : ιI → Type} {E : ιE → 
     (s : M.State) :
     M.runFrom (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) s =
       ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => M.runFrom (cont a) s := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.runFrom_bind,
-    show OracleComp.query (spec := probOracleSpec E) (Sum.inl k) =
-      OracleComp.query (spec := probOracleSpec E) (Sum.inl k) from rfl,
-    Machine.runFrom_query_inl, bind_map_left]
+  rw [PFunctor.FreeM.bind_eq_bind, ← ProbOracleComp.sample_unifFin, Machine.runFrom_sample_bind]
 
 /-- Unfolding `Machine.runFrom` over `Machine.liftRightProgram` across an internal coin flip. -/
 theorem liftRight_runFrom_sample {ιI ιL ιR : Type} {I : ιI → Type} (L : ιL → Type)
@@ -97,11 +95,8 @@ theorem liftRight_runFrom_sample {ιI ιL ιR : Type} {I : ιI → Type} (L : ι
         (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont)) s =
       ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
         M.runFrom (Machine.liftRightProgram L (cont a)) s := by
-  rw [PFunctor.FreeM.bind_eq_bind, Machine.liftRightProgram_bind,
-    show Machine.liftRightProgram L
-      (OracleComp.query (spec := probOracleSpec R) (Sum.inl k)) =
-      OracleComp.query (spec := probOracleSpec (L ⊕ₒ R)) (Sum.inl k) from rfl,
-    Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left]
+  rw [PFunctor.FreeM.bind_eq_bind, ← ProbOracleComp.sample_unifFin,
+    Machine.runFrom_liftRightProgram_sample_bind]
 
 /-- Unfolding `Machine.runFrom` over `Machine.liftRightProgram` across a right-port query. -/
 theorem liftRight_runFrom_query {ιI ιL ιR : Type} {I : ιI → Type} (L : ιL → Type)
