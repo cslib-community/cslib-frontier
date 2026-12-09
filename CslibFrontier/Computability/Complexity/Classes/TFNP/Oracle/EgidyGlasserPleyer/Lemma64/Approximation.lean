@@ -100,7 +100,7 @@ noncomputable def approx (t : Triple) (m : ℕ) (r : ℕ → ℕ) : ℕ → Part
 
 /-- A `Q`-valid extension of `(w, ϱ, Δ)` exists [EgidyGlasserPleyer2026, Definition 69]: a valid
 extension `(w', ϱ, Δ)` that agrees with `B` on `Q`. -/
-def Realizable (t : Triple) (B : PartialOracle) (Q : Set (List Bool)) : Prop :=
+@[expose] def Realizable (t : Triple) (B : PartialOracle) (Q : Set (List Bool)) : Prop :=
   ∃ w' : PartialOracle, ({ t with oracle := w' }).Valid ∧ t ≤ { t with oracle := w' } ∧
     Set.EqOn w' B Q
 
@@ -157,6 +157,11 @@ theorem oracle_extends_approx (i : ℕ) : t.oracle.Extends (approx t m r i) :=
   Extends.trans (fun u b hu => by
     rw [approx_zero_apply, ite_eq_left (by simp [hu] : u ∈ t.oracle.dom), hu])
     (extends_approx (Nat.zero_le i))
+
+/-- `A_0` answers *no* on the words of `Σ<s_{m+1}` outside `dom w`. -/
+theorem approx_zero_of_notMem {u : List Bool} (hu : u ∉ t.oracle.dom)
+    (hlen : u.length < stage (m + 1)) : approx t m r 0 u = some false := by
+  rw [approx_zero_apply, ite_eq_right hu, ite_eq_left hlen]
 
 /-- `A_{i+1}` at a new word is given by `approxBit`. -/
 theorem approx_succ_of_notMem {i : ℕ} {u : List Bool} (hu : u ∉ (approx t m r i).dom)
