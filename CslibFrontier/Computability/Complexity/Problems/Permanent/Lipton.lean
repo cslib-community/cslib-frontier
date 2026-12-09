@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Probability.Uniform.AffineLine
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
@@ -252,16 +252,9 @@ theorem one_sub_le_eval_run_liptonPermanentTrial (ν : Fin (n + 1) ↪ F)
     1 - (((n + 1) * #{M | O M ≠ M.permanent} : ℕ) : ℝ≥0∞) /
         (Fintype.card F ^ (n * n) : ℕ) ≤
       ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M))) A.permanent := by
-  set p := ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal p ({A.permanent} : Set F)
-  rw [PMF.toOuterMeasure_apply_singleton] at hcompl
-  change p A.permanent + p.toOuterMeasure {y | y ≠ A.permanent} = 1 at hcompl
-  calc 1 - (((n + 1) * #{M | O M ≠ M.permanent} : ℕ) : ℝ≥0∞) / (Fintype.card F ^ (n * n) : ℕ)
-      ≤ 1 - p.toOuterMeasure {y | y ≠ A.permanent} :=
-        tsub_le_tsub_left (toOuterMeasure_run_liptonPermanentTrial_ne_le ν hν O A) 1
-    _ = p A.permanent := by
-        rw [← hcompl,
-          ENNReal.add_sub_cancel_right (Cslib.Probability.PMF.toOuterMeasure_ne_top p _)]
+  rw [← PMF.toOuterMeasure_apply_singleton]
+  exact Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ _
+    (toOuterMeasure_run_liptonPermanentTrial_ne_le ν hν O A)
 
 /-- **Single-trial query-complexity bound (after Arora–Barak Theorem 8.30):** in the
 `ProbOracleComp` query-complexity model, if `O` errs on at most `|F|^{n²} / (3 * n)` matrices and
@@ -307,10 +300,9 @@ theorem one_sub_le_eval_run_liptonPermanentTrial_toReal (ν : Fin (n + 1) ↪ F)
     1 - ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
         A.permanent).toReal := by
-  set p := ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p ({A.permanent} : Set F)
-  rw [PMF.toOuterMeasure_apply_singleton] at hcompl
-  change (p A.permanent).toReal + (p.toOuterMeasure {y | y ≠ A.permanent}).toReal = 1 at hcompl
+  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_compl
+    (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))) {A.permanent}
+  rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hcompl
   linarith [toOuterMeasure_run_liptonPermanentTrial_ne_toReal_le ν hν O A]
 
 private theorem error_ratio_le_of_le_div {d : ℕ} (hd : 0 < d)

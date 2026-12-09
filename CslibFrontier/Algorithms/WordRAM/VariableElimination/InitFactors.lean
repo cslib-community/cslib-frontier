@@ -130,15 +130,14 @@ theorem initFactors_spec {w : ℕ} {rawPtr facLen : ℕ}
     (fun k hk _ t hinv hmod => ⟨trivial, initFactorStep_framed rfl hk
       (preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩) hinv⟩)
     fun _ _ h _ => h
+  obtain ⟨_, t, _, ht, hloop, _, ⟨_, hfr, _, _, hhold⟩⟩ := hloop.exists_eq
   have hft : Memory.FramedTriple w s (initFactors (rawPtr, factors.length))
       (1 + 6 * factors.length) (Set.Ici s.frontier) fun r t =>
         t.frontier = s.frontier + 4 * factors.length ∧ r = s.frontier ∧
         HoldsFactorList r factors t := by
     dsimp only [initFactors]
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.allocDirty_bind hfit
-      (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl fun _ t h _ =>
-        Memory.FramedTriple.pure ⟨h.2.1, rfl, by
-          simpa using h.2.2.2.2 t (PreservesBelow.refl (by omega))⟩)) (by omega) fun _ _ => id
+    framed_triple
+    exact ⟨ht.symm ▸ hfr, rfl, by simpa [ht] using hhold t (PreservesBelow.refl (by omega))⟩
   obtain ⟨hv, hc, hm, hfr, hres, hholds⟩ := framedTriple_iff_realization.mp hft
   exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hholds, hc⟩
 
@@ -153,7 +152,7 @@ theorem initFactors_realizes :
       (fun _ _ => 0) := by
   unfold initFactors
   realize [writeDesc_realizes]
-  · obtain ⟨_, _, hfit, _, _⟩ := h; exact hfit.of_le (by omega)
+  · obtain ⟨_, _, hfit, _, _⟩ := h; fits
   · obtain ⟨factors₀, _, hfit, hlen₀, hraw₀⟩ := h
     refine (Memory.FramedTriple.iterate (w := w) (s := ⟨s.mem, s.frontier + 4 * d.2⟩) (c := 6)
       (S := Set.Ici s.frontier) (Q := fun _ _ => True) (InitInv w d.2 factors₀ s)
@@ -170,8 +169,7 @@ theorem initFactors_realizes :
     simp only [Array.length_toList] at hen_bd
     dsimp only
     rw [hpres.2.2 _ h1, hpres.2.2 _ h2, hm_sc, hm_en]
-    refine ⟨hwf_t.frontier_fits.of_le (by omega), ?_⟩
     repeat (any_goals refine ⟨?_, ?_⟩)
-    all_goals exact hwf_t.frontier_fits.of_le (by omega)
+    all_goals fits [hwf_t.frontier_fits]
 
 end Cslib.Algorithms.WordRAM.VariableElimination

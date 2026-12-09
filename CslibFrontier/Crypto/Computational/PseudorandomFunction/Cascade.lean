@@ -13,11 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Boneh–Shoup cascade on words
@@ -105,12 +104,10 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p : List Bool × List Bool => cascadeFamily inLen family p.1 p.2)
       (encProd encBits encBits) encBits := by
-  have hKey := ComputableInPolyTime.fst encBits encBits
-  have hMsg := ComputableInPolyTime.snd encBits encBits
-  have hWidth := hIn.comp (ComputableInPolyTime.length_bits.comp hKey)
-  have hBlocks := ComputableInPolyTime.bitsCompleteRowsWithInput hWidth hMsg
   unfold cascadeFamily
-  refine ComputableInPolyTime.foldl' hBlocks hKey hEval
+  refine ComputableInPolyTime.foldl'
+    (ComputableInPolyTime.bitsCompleteRowsWithInput (by realize_ppt) (by realize_ppt))
+    (by realize_ppt) hEval
     (B := fun p : List Bool × List Bool => (encProd encBits encBits p).length)
     PolyBounded.self fun p i _ => ?_
   enc_len [length_cascadeFold hLen p.1

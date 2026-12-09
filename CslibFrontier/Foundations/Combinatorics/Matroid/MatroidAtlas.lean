@@ -20,7 +20,7 @@ import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Mul
 import Mathlib.Data.Rat.Defs
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -349,11 +349,10 @@ private theorem laplacian_surj {U : Type*} [Fintype U] [Nonempty U]
     (Submodule.finrank_mono hker_le).trans <| le_of_eq <| finrank_span_singleton fun h => by
       have := congrFun h u₀
       norm_num at this
-  have hsurj : LinearMap.range sumLin = ⊤ := LinearMap.range_eq_top.mpr fun q =>
-    ⟨Pi.single u₀ q, by simp [sumLin, Pi.single_apply]⟩
-  have hrn_sum := LinearMap.finrank_range_add_finrank_ker sumLin
+  have hrn_sum : Module.finrank ℚ (LinearMap.ker sumLin) + 1 = Module.finrank ℚ (U → ℚ) :=
+    Module.Dual.finrank_ker_add_one_of_ne_zero fun h => by
+      simpa [sumLin, Pi.single_apply] using LinearMap.congr_fun h (Pi.single u₀ 1)
   have hrn_L := LinearMap.finrank_range_add_finrank_ker Llin
-  rw [hsurj, finrank_top, Module.finrank_self] at hrn_sum
   have hrange_eq : LinearMap.range Llin = LinearMap.ker sumLin :=
     Submodule.eq_of_le_of_finrank_eq hrange_le (by
       have := Submodule.finrank_mono hrange_le

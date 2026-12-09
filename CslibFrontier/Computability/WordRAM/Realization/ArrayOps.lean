@@ -64,7 +64,6 @@ private theorem realizes_copySliceStep :
   realize with hv
   all_goals
     rcases d with ⟨⟨_, _⟩, _⟩
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory, copySliceStep] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -176,7 +175,6 @@ private theorem realizes_prefixSumStep :
   all_goals
     rcases d with ⟨_, _, _⟩
     obtain ⟨hfit1, hfit2⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory, prefixSumStep] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,

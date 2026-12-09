@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Frame
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Native Strassen child layout and explicit frame push
@@ -51,7 +52,7 @@ theorem exec_locateChild {w : ℕ} (x : Data 64) (h1 : x.regs Reg.one = 1)
       ∀ i, i ≠ Reg.quarter → i ≠ Reg.formA → i ≠ Reg.formB → i ≠ Reg.product →
         i ≠ Reg.childScratch → i ≠ Reg.childDepth → y.regs i = x.regs i := by
   refine WP.exists_execWithin_preserves locateChild_preserves ?_
-  wram_exec [locateChild, h1, h4]
+  wram_exec * [locateChild]
   intro hregs
   wram_simp
   refine ⟨by omega, by omega, fun i h1' h2' h3' h4' h5' h6' => hregs i ?_⟩
@@ -86,12 +87,10 @@ theorem exec_push {w : ℕ} (phase : Fin 8) (x : Data 64)
   refine WP.exists_execWithin_preserves (push_preserves phase) ?_
   unfold push pushArguments
   rw [hstore]
-  wram_exec [h1, h7]
+  wram_exec *
   refine WP.of_exec_spec
     (storeRecord_exec Reg.frame Reg.address Reg.one field _
-      (by decide) (by decide)
-      (by wram_simp; exact h1)
-      (by wram_simp; exact hw.of_le (by omega))) ?_
+      (by decide) (by decide) (by wram_simp [h1]) (by wram_simp; fits)) ?_
   rintro y ⟨hymem, hymod, _, hyregs⟩
   wram_simp at hymem hymod
   have hfield_ne (j : Fin 7) : field j ≠ Reg.address := by revert j; decide
@@ -104,13 +103,12 @@ theorem exec_push {w : ℕ} (phase : Fin 8) (x : Data 64)
     (hyregs Reg.scratch (by decide)).trans (by wram_simp),
     (hyregs Reg.depth (by decide)).trans (by wram_simp),
     (hyregs Reg.size (by decide)).trans (by wram_simp),
-    (hyregs Reg.phase (by decide)).trans (by wram_simp), ?_, ?_, ?_, hregs⟩⟩
-  · intro j
-    rw [hymem, hyframe, writeWords_add_fin, hyregs (field j) (hfield_ne j)]
-  · rw [hymod (x.regs Reg.frame + 6) (by simp only [Block.mem_footprint, Block.Owns]; omega),
-      Function.update_self]
-  · intro a ha
-    rw [hymod a (by simp only [Block.mem_footprint, Block.Owns]; omega),
-      Function.update_of_ne (by omega)]
+    (hyregs Reg.phase (by decide)).trans (by wram_simp),
+    fun j => by rw [hymem, hyframe, writeWords_add_fin, hyregs (field j) (hfield_ne j)],
+    by rw [hymod (x.regs Reg.frame + 6) (by simp only [Block.mem_footprint, Block.Owns]; omega),
+      Function.update_self],
+    fun a ha => by
+      rw [hymod a (by simp only [Block.mem_footprint, Block.Owns]; omega)]
+      update_simp, hregs⟩⟩
 
 end Cslib.Algorithms.WordRAM.Strassen

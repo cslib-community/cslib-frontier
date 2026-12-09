@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.SignLabelPolynomial
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Uniform size bounds for integer sign labels
@@ -51,10 +51,9 @@ private theorem coeffNorm1_sub_le_two_pow {p q : ℤ[X]} {a b k : ℕ}
 
 private theorem prod_bounds {ι : Type*} (s : Finset ι) (f : ι → ℤ[X]) {K H : ℕ}
     (hf : ∀ i ∈ s, (f i).natDegree ≤ K ∧ (f i).coeffNorm1 ≤ 2 ^ H) :
-    (∏ i ∈ s, f i).natDegree ≤ s.card * K ∧ (∏ i ∈ s, f i).coeffNorm1 ≤ 2 ^ (s.card * H) :=
-  ⟨(natDegree_prod_le s f).trans
-      ((sum_le_sum fun i hi => (hf i hi).1).trans_eq
-        (by simp only [sum_const, nsmul_eq_mul, Nat.cast_id])),
+    (∏ i ∈ s, f i).natDegree ≤ s.card * K ∧ (∏ i ∈ s, f i).coeffNorm1 ≤ 2 ^ (s.card * H) := by
+  have (i) (hi : i ∈ s) := (hf i hi).1
+  exact ⟨by nat_degree,
     (coeffNorm1_prod_le s f).trans ((prod_le_prod fun i hi => (hf i hi).2).trans_eq
       (by rw [prod_const, ← pow_mul, Nat.mul_comm]))⟩
 
@@ -80,7 +79,7 @@ private theorem sq_sub_four_mul_bounds {P Q : ℤ[X]} {D a c : ℕ}
     (hPN : P.coeffNorm1 ≤ 2 ^ a) (hQN : Q.coeffNorm1 ≤ 2 ^ c) (hac : 2 * a ≤ c + 2) :
     (P ^ 2 - C (4 : ℤ) * Q).natDegree ≤ 2 * D ∧
       (P ^ 2 - C (4 : ℤ) * Q).coeffNorm1 ≤ 2 ^ (c + 3) := by
-  refine ⟨by compute_degree!,
+  refine ⟨by nat_degree,
     coeffNorm1_sub_le_two_pow (coeffNorm1_sq_le_two_pow hPN) ?_ hac le_rfl⟩
   exact (coeffNorm1_C_mul_le 4 Q).trans ((Nat.mul_le_mul_left 4 hQN).trans_eq
     (by rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add, Nat.add_comm 2]))
@@ -101,8 +100,8 @@ private theorem dyadicSignProduct_sum_sub_comp_bounds (B s : ℕ) (g : ℤ[X]) {
   have ⟨hnD, hnN⟩ : a'.natDegree ≤ K ∧ a'.coeffNorm1 ≤ 2 ^ H :=
     dyadicSignProduct_comp_bounds B s (-g)
       (by simpa only [natDegree_neg] using hD) (by simpa only [coeffNorm1_neg] using hb)
-  exact ⟨⟨by compute_degree!, coeffNorm1_add_le_two_pow hpN hnN le_rfl le_rfl⟩,
-    ⟨by compute_degree!, coeffNorm1_sub_le_two_pow hpN hnN le_rfl le_rfl⟩⟩
+  exact ⟨⟨by nat_degree, coeffNorm1_add_le_two_pow hpN hnN le_rfl le_rfl⟩,
+    ⟨by nat_degree, coeffNorm1_sub_le_two_pow hpN hnN le_rfl le_rfl⟩⟩
 
 /-- A degree bound for the integer label of `m` tests of degree at most `D`. -/
 @[expose] def signLabelDegreeBound (m B D : ℕ) : ℕ :=
@@ -140,18 +139,13 @@ theorem signLabelPolynomial_bounds {m : ℕ} (B : ℕ) (g : Fin m → ℤ[X])
     have ht : (target i : ℤ).natAbs ≤ 1 := by cases target i <;> decide
     have hct := (coeffNorm1_C_mul_le (target i : ℤ) (d i)).trans
       ((Nat.mul_le_mul ht hdN).trans_eq (Nat.one_mul _))
-    refine ⟨?_, coeffNorm1_sub_le_two_pow hsN hct le_rfl le_rfl⟩
-    dsimp only [dev]
-    generalize a i - a' i = s at hsD
-    compute_degree!
+    exact ⟨by nat_degree, coeffNorm1_sub_le_two_pow hsN hct le_rfl le_rfl⟩
   have hP := prod_bounds univ d fun i _ => (hFactors i).1
   simp only [card_univ, Fintype.card_fin] at hP
   have hE (i : Fin m) :=
     mul_prod_erase_bounds i (dev i) d (hDev i).1 (hDev i).2 (fun j => (hFactors j).1) (by omega)
-  have hSdeg : S.natDegree ≤ 2 * ((m + 1) * K) :=
-    natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      have := (hE i).1.trans (Nat.mul_le_mul_right K (Nat.le_succ m))
-      by compute_degree!
+  have hEdeg (i : Fin m) := (hE i).1.trans (Nat.mul_le_mul_right K (Nat.le_succ m))
+  have hSdeg : S.natDegree ≤ 2 * ((m + 1) * K) := by nat_degree
   have hSnorm : S.coeffNorm1 ≤ 2 ^ (m.size + 2 * L) := by
     refine (coeffNorm1_sum_le _ _).trans ((sum_le_sum fun i _ =>
       (coeffNorm1_sq_le_two_pow (hE i).2).trans (Nat.pow_le_pow_right (by decide)
@@ -226,10 +220,9 @@ theorem fingerprintLabelPolynomial_bounds {m : ℕ} (B M : ℕ) (g : Fin (m + 1)
     coeffNorm1_add_le_two_pow (coeffNorm1_sq_le_two_pow hweighted)
       (coeffNorm1_sq_le_two_pow hqualifier) le_rfl le_rfl
   have hQdeg : Q.natDegree ≤ 2 * ((m + 1) * K) := by
-    have := hP.1
-    have := (hT 0).1
-    dsimp only [Q]
-    compute_degree!
+    have : P.natDegree ≤ (m + 1) * K := hP.1
+    have : (T 0).natDegree ≤ (m + 1) * K := (hT 0).1
+    nat_degree
   change (P ^ 2 - C 4 * Q).natDegree ≤ 2 * ((m + 1) * K) ∧
     (P ^ 2 - C 4 * Q).coeffNorm1 ≤ 2 ^ (2 * U + 1 + 3)
   exact sq_sub_four_mul_bounds hP.1 hQdeg hP.2 hQ (by omega)

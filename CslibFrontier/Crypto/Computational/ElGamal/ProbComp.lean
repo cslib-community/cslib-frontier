@@ -12,20 +12,14 @@ public import CslibFrontier.Crypto.Computational.ElGamal.ExplicitCoin
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -124,8 +118,7 @@ noncomputable def elGamalKeyGenProb (d : ℕ → F.Desc) (n : ℕ) :
 theorem isPPTOn_elGamalKeyGenProb {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn encUnary (encProd encBits encBits) (F.elGamalKeyGenProb d) := by
-  unfold elGamalKeyGenProb
-  exact (F.isPPTOn_sampleExp .id' hd).bind_with (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [elGamalKeyGenProb, encodeElGamalPublicKey]
 
 /-- Probabilistic polynomial-time Hashed ElGamal KEM encapsulation for a group description family
 `d : ℕ → F.Desc` ([BonehShoup2023], Section 11.5, p. 445, Remark 11.1, p. 446, and Exercise 11.9,
@@ -145,9 +138,7 @@ theorem isPPTOn_hashedElGamalEncapsProb {H : F.Desc × List Bool → List Bool} 
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => F.hashedElGamalEncapsProb H d p.1 p.2) := by
-  unfold hashedElGamalEncapsProb
-  exact (F.isPPTOn_sampleExp (by polytime) (by polytime)).bind_with
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [hashedElGamalEncapsProb]
 
 /-- Deterministic polynomial-time Hashed ElGamal KEM decapsulation ([BonehShoup2023], Section 11.5,
 p. 445, Remark 11.1, p. 446): given secret key `sk = encNat a` and KEM ciphertext
@@ -164,7 +155,7 @@ theorem computableInPolyTime_hashedElGamalDecaps {H : F.Desc × List Bool → Li
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => F.hashedElGamalDecaps H d n sk ct)
       (encKeyedInput encBits) encBits := by
-  polytime [hashedElGamalDecaps]
+  realize_ppt [hashedElGamalDecaps]
 
 /-- **Hashed ElGamal KEM decapsulation correctness**: for any `n : ℕ`, any `(pk, sk)` in the
 support of `elGamalKeyGenProb d n`, and any `(k, ctKem)` in the support of
@@ -197,13 +188,8 @@ abbrev kemToDDHDistinguisher (H : F.Desc × List Bool → List Bool)
 
 /-- `kemToKDFDistinguisher` is uniform strict PPT whenever `distinguisher` is. -/
 theorem isPPT_kemToKDFDistinguisher {distinguisher : Distinguisher}
-    (hD : IsPPT encBool distinguisher) : (F.kemToKDFDistinguisher distinguisher).IsPPT :=
-  hD.on.preprocess
-    (prepare := fun x : F.KDFInput =>
-      (x.secParam, encProd encBits (encProd encBits encBits)
-        (encProd F.encDesc encBits (x.groupParameters, F.encode _ x.leftPublic),
-          (x.key, F.encode _ x.rightPublic))))
-    (by polytime)
+    (hD : IsPPT encBool distinguisher) : (F.kemToKDFDistinguisher distinguisher).IsPPT := by
+  realize_ppt [KDFDistinguisher.IsPPT, kemToKDFDistinguisher]
 
 private theorem advantage_eval_kemRealGame_ddhRealGame_le
     (H : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
@@ -395,7 +381,7 @@ theorem DDH.wordINDCPA_hybrid_hashedElGamal {F : PrimeOrderGroupFamily} {keyLen 
       (fun ⟨n, k, m⟩ => encryptSym n k m)) :
     WordINDCPA (F.elGamalKeyGenProb d)
       (hybridEncrypt (F.hashedElGamalEncapsProb H d) encryptSym) :=
-  hDDH.indcpaOn_hybrid_hashedElGamal hKDF hdem (by polytime)
+  hDDH.indcpaOn_hybrid_hashedElGamal hKDF hdem (by realize_ppt)
     (fun _ _ _ _ => rfl) hH hd hencryptSym
 
 /-- Probabilistic polynomial-time multiplicative ElGamal encryption for a group description family
@@ -418,10 +404,7 @@ theorem isPPTOn_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Bool}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => F.elGamalEncryptProb encodeMsg d n pk m) := by
-  unfold elGamalEncryptProb
-  have henc := F.computableInPolyTime_encodeElGamalEncrypt
-  exact (F.isPPTOn_sampleExp (by polytime) (by polytime)).bind_with
-    (ComputableInPolyTime.isPPTOn (by polytime))
+  realize_ppt [elGamalEncryptProb, encodeElGamalEncrypt]
 
 /-- Deterministic polynomial-time multiplicative ElGamal decryption on words: given secret key
 `sk = encNat a` and ciphertext `ct = encProd encBits encBits (v, e)`, compute
@@ -435,8 +418,7 @@ theorem computableInPolyTime_elGamalDecryptDet {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => F.elGamalDecryptDet d n sk ct)
       (encKeyedInput encBits) encBits := by
-  have hdec := F.computableInPolyTime_decodeElGamal
-  polytime [elGamalDecryptDet]
+  realize_ppt [elGamalDecryptDet, decodeElGamal]
 
 /-- **Multiplicative ElGamal decryption correctness on `ProbComp` outputs**: for any `(pk, sk)` in
 the support of `elGamalKeyGenProb d n`, any `m : F.Carrier (d n)`, and any `ct` in the support of

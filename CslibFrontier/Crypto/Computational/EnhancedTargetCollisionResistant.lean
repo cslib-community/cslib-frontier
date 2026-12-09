@@ -14,13 +14,10 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Enhanced target collision resistance
@@ -217,9 +214,7 @@ theorem TargetCollisionFinder.IsPPT.toEnhancedFinder
     {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
     adversary.toEnhancedFinder.IsPPT where
   choose := ha.choose
-  find := ha.find.bind_with (by
-    polytime : ComputableInPolyTime
-      (fun r : (ℕ × List Bool × List Bool) × List Bool => (r.1.2.2, r.2)) _ _).isPPTOn
+  find := by realize_ppt [TargetCollisionFinder.toEnhancedFinder]
 
 /-- Running `adversary.toEnhancedFinder` in `enhancedTargetCollisionGame` produces the exact same
 output distribution as running `adversary` in `targetCollisionGame`. -/
@@ -276,8 +271,8 @@ theorem computableInPolyTime_appendKeyHash
     {H : ℕ → List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun ⟨n, k, msg⟩ => H n k msg) (encKeyedInput encBits) encBits) :
     ComputableInPolyTime (fun ⟨n, k, msg⟩ => appendKeyHash H n k msg)
-      (encKeyedInput encBits) encBits :=
-  ComputableInPolyTime.bitsAppend hH (by polytime)
+      (encKeyedInput encBits) encBits := by
+  realize_ppt [appendKeyHash]
 
 /-- Lift a `KeyedHashFamily` `H` to `H.appendKeyHash` (`H'(k, m) := H(k, m) ++ k`, encoding
 `(H(k, m), k)` in `T × K`, [BonehShoup2023], Exercise 8.27(d), p. 354), extending `digestLen n`
@@ -289,8 +284,6 @@ def KeyedHashFamily.appendKeyHash (H : KeyedHashFamily) : KeyedHashFamily where
   eval := Cslib.Crypto.appendKeyHash H.eval
   keyLen_polyTime := H.keyLen_polyTime
   digestLen_polyTime := by
-    have := H.digestLen_polyTime
-    have := H.keyLen_polyTime
     fun_prop
   polyTime := computableInPolyTime_appendKeyHash H.polyTime
   le_digestLen n := le_trans (H.le_digestLen n) (Nat.le_add_right _ _)
@@ -311,9 +304,7 @@ theorem EnhancedTargetCollisionFinder.IsPPT.toTargetFinder
     {adversary : EnhancedTargetCollisionFinder} (ha : adversary.IsPPT) :
     adversary.toTargetFinder.IsPPT where
   choose := ha.choose
-  find := ha.find.bind_with (by
-    polytime : ComputableInPolyTime
-      (fun r : (ℕ × List Bool × List Bool) × (List Bool × List Bool) => r.2.2) _ _).isPPTOn
+  find := by realize_ppt [EnhancedTargetCollisionFinder.toTargetFinder]
 
 private theorem eval_enhancedTargetCollisionGame_appendKeyHash_le
     (keyLen : ℕ → ℕ) (H : ℕ → List Bool → List Bool → List Bool)

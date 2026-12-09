@@ -12,6 +12,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.CharP.Two
@@ -181,11 +182,9 @@ theorem PiSigma.finrank_map_mulLeft_lowDegree_le (f : PiSigma V) (k : ℕ) :
   set Kr := LinearMap.ker f.mat.mulVecLin with hKr
   set d := finrank (ZMod 2) Kr with hd
   have hdle : d ≤ Fintype.card V - f.rank := by
-    have h1 := LinearMap.finrank_range_add_finrank_ker f.mat.mulVecLin
+    have h1 := Matrix.rank_add_finrank_ker_mulVecLin f.mat
     have h2 := f.rank_le_rank_mat hf
-    rw [Module.finrank_fintype_fun_eq_card] at h1
-    rw [finrank_range_mulVecLin] at h1
-    change Matrix.rank f.mat + d = Fintype.card V at h1
+    rw [← hKr, ← hd] at h1
     omega
   let bK := Module.finBasis (ZMod 2) Kr
   -- The affine parametrisation of `{f = 1}` by the cube of dimension `d`.

@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Rewinding.Consistency
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -403,13 +403,9 @@ theorem toOuterMeasure_sampleList_accepts_le {x : α} {π : List Bool}
     (hsound : 2 * acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) ≤ 2 ^ V.coins x) :
     (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
       {ρ | V.accepts x π ρ = true} ≤ 1 / 2 := by
-  have hmap : (ProbComp.eval (BitString.sampleList (V.coins x))).toOuterMeasure
-      {ρ | V.accepts x π ρ = true} =
-      ((BitString.uniformList (V.coins x)).map fun ρ => V.accepts x π ρ) true := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      BitString.eval_sampleList]
-    rfl
-  rw [hmap, uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
+  rw [BitString.eval_sampleList,
+    ← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure _ (fun ρ => V.accepts x π ρ) true,
+    uniformList_acceptCount (V := fun y => V.accepts y.1 π y.2),
     ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by finiteness))]
   calc (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)
       = 1 / 2 * (2 * (acceptCount (fun y => V.accepts y.1 π y.2) x (V.coins x) : ENNReal)) := by

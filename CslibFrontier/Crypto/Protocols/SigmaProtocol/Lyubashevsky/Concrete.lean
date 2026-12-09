@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signatur
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete guessing lower bounds and ROM signing simulation for Lyubashevsky's protocol
@@ -114,46 +115,16 @@ private theorem response_zero_eq_replicate (p : LyubashevskyParams) :
 theorem isPPT_lyubashevskyGuessingProver :
     lyubashevskyGuessingProver.IsPPT encLyubashevskyParams := by
   refine ⟨?_, ?_⟩
-  · have hfn : (fun inp : LyubashevskyParams × List Bool =>
-        (pure (lyubashevskyEncoding.commitment inp.1 0, ([] : List Bool)) :
-          ProbComp (List Bool × List Bool))) =
-        fun inp => pure (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool)) :=
-      funext fun inp => congrArg pure (Prod.ext (commitment_zero_eq_replicate inp.1) rfl)
-    have hcomp : ComputableInPolyTime
-        (fun inp : LyubashevskyParams × List Bool =>
-          (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool)))
-        (encProd encLyubashevskyParams encBits) (encProd encBits encBits) := by
-      have hn : ComputableInPolyTime (fun inp : LyubashevskyParams × List Bool => inp.1.n)
-          (encProd encLyubashevskyParams encBits) encUnary := by fun_prop
-      have h0 : ComputableInPolyTime (fun _ : LyubashevskyParams × List Bool => (0 : ℤ))
-          (encProd encLyubashevskyParams encBits) encIntBin := ComputableInPolyTime.const _
-      exact (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.replicate hn h0)).prod
-        (ComputableInPolyTime.const [])
-    dsimp only [lyubashevskyGuessingProver]
-    rw [hfn]
-    exact hcomp.isPPTOn
-  · have hfn : (fun inp : LyubashevskyParams × List Bool × List Bool =>
-        (pure (lyubashevskyEncoding.response inp.1 (some 0)) : ProbComp (List Bool))) =
-        fun inp => pure (encSilentOption (encList encIntBin)
-          (some (List.replicate inp.1.m (0 : ℤ)))) :=
-      funext fun inp => congrArg pure (response_zero_eq_replicate inp.1)
-    have hcomp : ComputableInPolyTime
-        (fun inp : LyubashevskyParams × List Bool × List Bool =>
-          encSilentOption (encList encIntBin) (some (List.replicate inp.1.m (0 : ℤ))))
-        (encProd encLyubashevskyParams (encProd encBits encBits)) encBits := by
-      have hm :
-          ComputableInPolyTime (fun inp : LyubashevskyParams × List Bool × List Bool => inp.1.m)
-            (encProd encLyubashevskyParams (encProd encBits encBits)) encUnary := by fun_prop
-      have h0 : ComputableInPolyTime
-          (fun _ : LyubashevskyParams × List Bool × List Bool => (0 : ℤ))
-          (encProd encLyubashevskyParams (encProd encBits encBits)) encIntBin :=
-        ComputableInPolyTime.const _
-      exact ComputableInPolyTime.encoding_comp
-        ((ComputableInPolyTime.optionSome (encList encIntBin)).comp
-          (ComputableInPolyTime.replicate hm h0))
-    dsimp only [lyubashevskyGuessingProver]
-    rw [hfn]
-    exact hcomp.isPPTOn
+  · refine (by realize_ppt : IsPPTOn (encProd encLyubashevskyParams encBits)
+        (encProd encBits encBits) fun inp =>
+        pure (encList encIntBin (List.replicate inp.1.n (0 : ℤ)), ([] : List Bool))).congr
+      fun inp => congrArg (ProbComp.eval ∘ pure)
+        (Prod.ext (commitment_zero_eq_replicate inp.1).symm rfl)
+  · refine (by realize_ppt : IsPPTOn (encProd encLyubashevskyParams (encProd encBits encBits))
+        encBits fun inp =>
+        pure (encSilentOption (encList encIntBin)
+          (some (List.replicate inp.1.m (0 : ℤ))))).congr
+      fun inp => congrArg (ProbComp.eval ∘ pure) (response_zero_eq_replicate inp.1).symm
 
 private theorem accepts_zero_false (n m k q γ β : ℕ) (hβ : β ≤ γ)
     (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q)) :

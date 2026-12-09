@@ -576,7 +576,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
   have hu_cid : s.mem (compBase + u.val) = cid := (hb₀.comp_cid u).mpr (List.getElem_mem hhead_lt)
   obtain ⟨hsafe_it, hft_it, _, hold_comp, hold_q, q₁, hsub₁, hlen₁, hb₁, hneigh₁⟩ :=
     @ccRelax_spec w n offBase adjBase compBase queueBase cid startJ endJ es r u q₀ s h16 hwf
-      (hfit_2m1.of_le (by omega)) hfit_n1 hcsr hoff_lt hadj_lt hcomp_lt hq_lt hcid_lt rfl rfl hb₀
+      (by fits) hfit_n1 hcsr hoff_lt hadj_lt hcomp_lt hq_lt hcid_lt rfl rfl hb₀
       hcomp_old hu_cid (hb₀.q_rel u (List.getElem_mem hhead_lt))
   obtain ⟨-, -, hmod_it, hfr_it, hwf'⟩ := framedTriple_iff_realization.mp hft_it
   set itProg := iterate ccRelaxStep ⟨adjBase, compBase, queueBase, n, cid⟩ (endJ - startJ)
@@ -663,10 +663,9 @@ private theorem ccBfs_spec {w n offBase adjBase compBase queueBase cid : ℕ}
   obtain ⟨_, _, hs₀_hold, hbf₀⟩ := hbf_s.push hcomp_lt hcid_lt hr_unvis ((edgePartition _).refl r)
   have hwf₀ : Memory.WellFormed w s₀ := ⟨hwf.frontier_fits, fun a => by
     dsimp only [s₀, mem₁]; rw [Function.update_apply, Function.update_apply]
-    split_ifs <;> first | exact hfit_n1.of_le (by omega) | exact hwf.mem_fits a⟩
+    split_ifs <;> fits⟩
   have hs₀_frame : ∀ a, a < compBase → s₀.mem a = s.mem a := fun a ha => by
-    dsimp only [s₀, mem₁]; have := r.isLt
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    update_simp [s₀, mem₁, r.isLt]
   let inv (st : BfsPos) (t : Memory.State) : Prop :=
     t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ (∀ a, a < compBase → t.mem a = s.mem a) ∧
     CompStable compBase cid (n := n) s t ∧
@@ -891,7 +890,7 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
         framedTriple_iff_realization.mpr ⟨hv_bw, le_rfl, hmod_bw, rfl, rfl⟩
       have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
         dsimp only [ccOuterStepSafe, cfg]
-        exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
+        exact ⟨h16, by fits, by fits, by rw [htfr]; omega,
           fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩
       refine ⟨hsafe, 3 + memoryCost bwProg s₀, ?_⟩
       unfold ccOuterStep; dsimp only [cfg]
@@ -1103,9 +1102,9 @@ theorem realizes_connectedComponentsProg :
     all_goals
       rcases h with ⟨h16, hlt, hfit, hedges, hsafe⟩
       first
-      | exact hfit.of_le (by omega) | exact h16.of_le (by decide) | exact hlt | exact hedges
+      | fits | exact hlt | exact hedges
       | (rw [allocDirty_cr, allocDirty_cs]; done)
-      | (have hc := buildUndirCSR_cs h16 hmem hlt (hfit.of_le (by omega)) hedges
+      | (have hc := buildUndirCSR_cs h16 hmem hlt (by fits) hedges
          rw [hc.1, allocDirty_cr, allocDirty_cs, hc.2.1, allocDirty_cr, allocDirty_cs]
          have hwf1 : Memory.WellFormed w
              ⟨((Memory.spec 0).clientState s (buildUndirCSR d)).mem,
@@ -1332,7 +1331,7 @@ theorem realizes_contractEdgesProg :
     | exact iterationSafe_imp h.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
   refine hraw.consequence (fun w d s _ hmem ⟨h16, hfit, hbounds⟩ => ?_)
     (fun _ _ => le_rfl)
-  exact ⟨h16, hfit.of_le (by omega), hfit, (contractEdges_loop_spec h16 hmem hfit hbounds).1⟩
+  exact ⟨h16, by fits, hfit, (contractEdges_loop_spec h16 hmem hfit hbounds).1⟩
 
 /-- Framed specification for `contractEdgesProg`: allocates `4 * es.length` cells at
 `outBase = s.frontier` and writes remapped `IndexedEdge n'` entries along `compFn`, leaving all
@@ -1766,7 +1765,7 @@ theorem realizes_compactVerticesProg :
       | (rw [allocDirty_cr, allocDirty_cs]; done)
       | (rw [allocDirty_cr, allocDirty_cs]; dsimp only at *
          first
-         | omega | exact hfit.of_le (by rw [hs4_fr]; omega))
+         | omega | fits [hs4_fr])
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   let es := edgesOfMem g.numVertices g.numEdges g.edgeBase s.mem hedges
   have hlen : es.length = g.numEdges := edgesOfMem_length _ _ _ _ _

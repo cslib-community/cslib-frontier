@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Gram vectors of a positive semidefinite kernel
@@ -35,7 +35,6 @@ This is the step "represent `B` by Gram vectors" in the proof of
 public section
 
 open Finset Matrix
-open scoped MatrixOrder
 
 namespace Cslib
 
@@ -51,10 +50,7 @@ theorem exists_gram_vectors {T : Type*} [Fintype T] (B : T → T → ℝ)
       simp [A, Matrix.conjTranspose_apply, hsymm]
     · simp only [star_trivial, dotProduct, Matrix.mulVec, A, Matrix.of_apply, mul_sum]
       simpa only [mul_left_comm, mul_comm] using hpsd x
-  obtain ⟨C, hC⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hA.nonneg
-  refine ⟨fun s => WithLp.toLp 2 fun j => C j s, fun s t => ?_⟩
-  change A s t = _
-  rw [hC, Matrix.star_eq_conjTranspose, Matrix.mul_apply, EuclideanSpace.inner_eq_star_dotProduct]
-  simp [dotProduct, mul_comm]
+  obtain ⟨w, hw⟩ := hA.exists_gram_vectors (Equiv.refl T)
+  exact ⟨w, fun s t => (hw s t).symm⟩
 
 end Cslib

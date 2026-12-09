@@ -171,28 +171,12 @@ end Extremal
 
 section KroneckerAndKraus
 
-private theorem posSemidef_kronecker {ι₁ ι₂ : Type*} [Finite ι₁] [Finite ι₂]
-    {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
-    (hA : A.PosSemidef) (hB : B.PosSemidef) : (A ⊗ₖ B).PosSemidef := by
-  classical
-  let _ := Fintype.ofFinite ι₁
-  let _ := Fintype.ofFinite ι₂
-  let R₁ := CFC.sqrt A
-  let R₂ := CFC.sqrt B
-  have hR₁ : R₁ᴴ = R₁ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq
-  have hR₂ : R₂ᴴ = R₂ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B)).isHermitian.eq
-  have hfac : (R₁ ⊗ₖ R₂)ᴴ * (R₁ ⊗ₖ R₂) = A ⊗ₖ B := by
-    rw [conjTranspose_kronecker, hR₁, hR₂, ← mul_kronecker_mul,
-      CFC.sqrt_mul_sqrt_self _ hA.nonneg, CFC.sqrt_mul_sqrt_self _ hB.nonneg]
-  exact hfac ▸ posSemidef_conjTranspose_mul_self (R₁ ⊗ₖ R₂)
-
 open Classical in
 private theorem sqrt_kronecker {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι₂]
     {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
     (hA : A.PosSemidef) (hB : B.PosSemidef) :
     CFC.sqrt (A ⊗ₖ B) = CFC.sqrt A ⊗ₖ CFC.sqrt B := by
-  apply CFC.sqrt_unique _ (posSemidef_kronecker
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A))
+  apply CFC.sqrt_unique _ ((Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).kronecker
     (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B))).nonneg
   rw [← mul_kronecker_mul, CFC.sqrt_mul_sqrt_self _ hA.nonneg,
     CFC.sqrt_mul_sqrt_self _ hB.nonneg]

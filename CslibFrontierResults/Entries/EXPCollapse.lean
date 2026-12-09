@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.EXPEqMA
+import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEXPEqEXP
 import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
 
 /-! # Collapses of exponential time with polynomial-size circuits -/
@@ -54,3 +55,20 @@ register_result "exp-eq-ma-of-exp-subset-ppoly" where
   scope := "For languages of bit strings (`encBits`): if every language in EXP is in P/poly \
     (nonuniform De Morgan circuit families of polynomial gate count), then EXP equals MA. No \
     version for other instance encodings is stated. Nothing is claimed about NEXP."
+
+register_result "nexp-eq-exp-of-nexp-subset-ppoly" where
+  title := "If NEXP is contained in P/poly, then NEXP equals EXP and MA \
+    (Impagliazzo–Kabanets–Wigderson)"
+  topic := "circuit complexity"
+  sources := [
+    { paper := AroraBarak07, theorem := "Lemma 16.26",
+      locator := "web draft dated 2007-01-08, printed p. 295 (PDF p. 311)" },
+    { paper := ImpagliazzoKabanetsWigderson2002, theorem := "Theorem 24 and Corollary 25",
+      locator := "authors' version dated May 22, 2002, Section 4.1, p. 12" }
+  ]
+  theorems := [Cslib.Complexity.NEXP_eq_EXP_of_NEXP_subset_PPoly]
+  corollaries := [Cslib.Complexity.NEXP_eq_MA_of_NEXP_subset_PPoly]
+  scope := "Hypothesis: every language of bit strings in NEXP is in P/poly (nonuniform De Morgan \
+    circuit families of polynomial gate count). Then NEXP equals EXP for every instance encoding, \
+    and for bit strings (`encBits`) NEXP equals MA. The converse, that NEXP equal to MA puts NEXP \
+    in P/poly, is not proved here."

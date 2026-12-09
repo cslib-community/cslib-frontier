@@ -177,8 +177,7 @@ private theorem mem_lonelyPolys {p : MvPolynomial (LonelyVar m) R} :
 /-- Every vertex axiom of `lonelyPolys m R` has total degree at most `1`. -/
 theorem totalDegree_lonelyVertexPoly_le (u : Fin (2 * m + 1)) :
     (lonelyVertexPoly u : MvPolynomial (LonelyVar m) R).totalDegree ≤ 1 := by
-  unfold lonelyVertexPoly
-  total_degree
+  total_degree [lonelyVertexPoly]
 
 /-- Over any nontrivial commutative ring, when `1 ≤ m` every vertex axiom has total degree `1`. -/
 private theorem totalDegree_lonelyVertexPoly_eq_one [Nontrivial R] (hm : 1 ≤ m)
@@ -658,7 +657,7 @@ private theorem exists_ns_proof_matching_prod :
         (s := ({()} : Finset Unit)) (f := fun _ => lonelyVertexPoly u) (g := fun _ => Mprod)
         (fun _ _ => lonelyVertexPoly_mem_lonelyPolys u) (d := m + 1) fun _ _ _ => by
           have hd1 := totalDegree_lonelyVertexPoly_le (m := m) (R := R) u
-          have hd2 : Mprod.totalDegree ≤ M.card := by dsimp only [Mprod]; total_degree
+          have hd2 : Mprod.totalDegree ≤ M.card := by total_degree
           have hle := card_le_of_isMatching hM
           omega
       exact ⟨P, by simpa using hP, hPd⟩
