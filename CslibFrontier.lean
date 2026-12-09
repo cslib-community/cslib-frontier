@@ -991,6 +991,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VertexOrientation
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatchConcrete
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Build
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GlueDeterminant
 public import CslibFrontier.Crypto.Protocols.LogUp.Concrete
