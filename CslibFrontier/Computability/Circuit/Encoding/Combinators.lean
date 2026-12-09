@@ -576,9 +576,7 @@ theorem computableInPolyTime_appendCode {n : α → ℕ}
     (hc : ComputableInPolyTime c enc (encCode encOp))
     (hd : ComputableInPolyTime d enc (encCode encOp)) :
     ComputableInPolyTime (fun a => appendCode (n a) (c a) (d a)) enc (encCode encOp) := by
-  have hshift :=
-    computableInPolyTime_shiftCode hn ((length_list_binary (encGate encOp)).comp hc.fst') hd
-  exact (listAppend' hc.fst' hshift.fst').prod (listAppend' hc.snd' hshift.snd')
+  polytime [appendCode, encCode]
 
 /-- Combining arbitrary raw blocks is polynomial-time in their complete encodings.
 Input and wire numbers are binary; no uniform block-size or well-formedness premise is needed. -/
