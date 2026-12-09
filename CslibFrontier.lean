@@ -11865,6 +11865,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Essential
 public import CslibFrontier.Crypto.Computational.Benaloh.Concrete
 public import CslibFrontier.Probability.PoissonBinomial
+public import CslibFrontier.Foundations.Data.Nat.QuasiPolynomialBound
 public import CslibFrontier.Computability.Circuit.Boolean.ParityNC1
 public import CslibFrontier.Algorithms.Lean.MaxFlow.ChainCover
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Glue
