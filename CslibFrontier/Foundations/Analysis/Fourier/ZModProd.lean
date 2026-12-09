@@ -88,7 +88,10 @@ theorem sum_norm_sq_dftProd (f : ZMod N × ZMod N → ℂ) :
   have hchar (ξ v w : ZMod N × ZMod N) :
       stdAddChar (ξ.1 * (w - v).1 + ξ.2 * (w - v).2) =
         stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) := by
-    rw [← AddChar.map_add_eq_mul]; congr 1; simp only [Prod.fst_sub, Prod.snd_sub]; ring
+    rw [← AddChar.map_add_eq_mul]
+    congr 1
+    simp only [Prod.fst_sub, Prod.snd_sub]
+    ring
   rw [show (∑ ξ : ZMod N × ZMod N,
         (∑ v, stdAddChar (-(ξ.1 * v.1 + ξ.2 * v.2)) * f v) *
           ∑ w, stdAddChar (ξ.1 * w.1 + ξ.2 * w.2) * conj (f w)) =

@@ -460,8 +460,8 @@ theorem exists_prefixFree_separator_code (S : ℕ)
           · have h0 : (μ ab).toReal = 0 := by simp [(PMF.apply_eq_zero_iff μ ab).mpr hab]
             simp [h0]
       _ = bound := by
-          conv_rhs => dsimp only [bound]; rw [← mul_one (7 : ℝ), ← sum_toReal μ]
-          sum_ring [mul_add]
+          simp only [bound, mul_add, mul_left_comm _ (2 : ℝ), Finset.sum_add_distrib,
+            ← Finset.sum_mul, sum_toReal μ, one_mul, ← Finset.mul_sum]
   obtain ⟨θ₀, -, hθ₀⟩ := Finset.exists_le_of_sum_le (f := fun θ => (cbPMF θ).toReal * score θ)
     (g := fun θ => (cbPMF θ).toReal * bound) Finset.univ_nonempty
     (by simpa only [← Finset.sum_mul, sum_toReal cbPMF, one_mul] using havg)

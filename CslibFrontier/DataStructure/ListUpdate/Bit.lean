@@ -239,7 +239,10 @@ private theorem four_mul_sum_newInvWeight {L : List α} (hL : IsArrangement L) (
     split_ifs <;> simp
   have hterm (y : α) (hy : y ∈ S) :
       4 * ∑ b : α → Bool, (if b r then 0 else bitWeight (b y)) = 3 * Fintype.card (α → Bool) := by
-    have hry : r ≠ y := fun h => by have hlt := (Finset.mem_filter.1 hy).2; rw [h] at hlt; omega
+    have hry : r ≠ y := fun h => by
+      have hlt := (Finset.mem_filter.1 hy).2
+      rw [h] at hlt
+      omega
     simpa only [bitWeight, Bool.false_eq_true, ↓reduceIte] using
       four_mul_sum_bit_pair hry (fun br by_ => if br then 0 else bitWeight by_)
   rw [show 4 * ∑ b : α → Bool, newInvWeight L r b =

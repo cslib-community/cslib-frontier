@@ -173,15 +173,14 @@ private theorem faestAdjustedTags_eq_wire_mul_add_mask {F : Type} [CommRing F] [
           ∑ j : Fin d,
             BitString.bitVal F ((convertExpandedRows d rows).columns j (wirePos i b)) *
               beta j := by
-    have hcorr (j : Fin d) :
-        BitString.bitVal F
-            ((convertExpandedRows d (verifierRows rows idx)).columns j (wirePos i b)) =
-          BitString.bitVal F ((convertExpandedRows d rows).u (wirePos i b)) *
-              BitString.bitVal F ((BitString.equivFin d).symm idx j) +
-            BitString.bitVal F ((convertExpandedRows d rows).columns j (wirePos i b)) := by
-      rw [congrFun (convertExpandedRows_correlation rows idx j) (wirePos i b), Pi.add_apply,
-        Bool.add_eq_xor, BitString.bitVal_xor_of_char_two, hmul, mul_comm, add_comm]
-    sum_ring [faestChallengeF, hcorr, add_mul]
+    simp only [faestChallengeF, Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    have hcorr := congrFun (convertExpandedRows_correlation rows idx j) (wirePos i b)
+    change BitString.bitVal F
+        ((convertExpandedRows d (verifierRows rows idx)).columns j (wirePos i b)) *
+        beta j = _
+    rw [hcorr, Pi.add_apply, Bool.add_eq_xor, BitString.bitVal_xor_of_char_two, hmul]
+    ring
   rw [hcol_sum, hbit_u]
   sum_ring [add_mul]
 
