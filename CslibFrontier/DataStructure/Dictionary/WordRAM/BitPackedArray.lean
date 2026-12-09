@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.Memory.BitSlice
-public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
@@ -51,7 +50,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Structured Word-RAM programs (`readPackedCode` and `writePackedCode`) -/
 
-open Cslib.WordRAM Cslib.WordRAM.ExactLog
+open Cslib.WordRAM
 
 /-- First half of `addrSetupCode`: given `reg 0 = base + offset`, `reg 1 = idx`, `reg 8 = w`, and
 `reg 9 = k`, computes `addr₀` (`reg 3`), `addr₁` (`reg 4`), and `bOff` (`reg 5`) in `10`
