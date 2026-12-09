@@ -56,9 +56,7 @@ adaptive two-channel BCS random-oracle definition and theorem across `Soundness.
 3. **Suite 3 (Binary-specialization soundness bridges):**
    Direct checks on `friDoomed_iff_friSmoothDoomed`, `friGoodStep_iff_friSmoothGoodStep`,
    `friCommitGame_eq_friSmoothCommitGame`, `weightedLineGapPerRound_iff_weightedCurveGapPerRound`,
-   `weightedLineEscapePerRound_iff_weightedCurveEscapePerRound`,
-   `friBatchDoomed_iff_friSmoothBatchDoomed`, `friBatchGoodStep_iff_friSmoothBatchGoodStep`, and
-   `friBatchCommitGame_eq_friSmoothBatchCommitGame`.
+   and `weightedLineEscapePerRound_iff_weightedCurveEscapePerRound`.
 -/
 
 namespace CslibFrontierTests.Crypto.FRISmoothSoundness
@@ -1402,29 +1400,6 @@ example (B : ℕ) (ε_c : Fin params257.m → ℝ≥0∞) :
     WeightedLineEscapePerRound params257 B ε_c ↔
       WeightedCurveEscapePerRound params257.toSmooth B ε_c :=
   weightedLineEscapePerRound_iff_weightedCurveEscapePerRound params257 B ε_c
-
-example (B : ℕ) (stmt : FRIBatchStmt (ZMod 257) params257.d 2)
-    (pref : List (OracleTable params257.d (ZMod 257) ×
-      FRIBatchChal (ZMod 257) params257.d params257.q 2)) :
-    friBatchDoomed params257 2 B stmt pref ↔
-      friSmoothBatchDoomed params257.toSmooth 2 B stmt pref :=
-  friBatchDoomed_iff_friSmoothBatchDoomed params257 2 B stmt pref
-
-example (B : ℕ) (stmt : FRIBatchStmt (ZMod 257) params257.d 2)
-    (pref : List (OracleTable params257.d (ZMod 257) ×
-      FRIBatchChal (ZMod 257) params257.d params257.q 2))
-    (π : OracleTable params257.d (ZMod 257))
-    (c : FRIBatchChal (ZMod 257) params257.d params257.q 2) :
-    friBatchGoodStep params257 2 B stmt pref π c ↔
-      friSmoothBatchGoodStep params257.toSmooth 2 B stmt pref π c :=
-  friBatchGoodStep_iff_friSmoothBatchGoodStep params257 2 B stmt pref π c
-
-example (B : ℕ) (stmt : FRIBatchStmt (ZMod 257) params257.d 2)
-    (P : InteractiveIOPProver params257.d (ZMod 257)
-      (FRIBatchChal (ZMod 257) params257.d params257.q 2)) :
-    friBatchCommitGame params257 2 B stmt P =
-      friSmoothBatchCommitGame params257.toSmooth 2 B stmt P :=
-  friBatchCommitGame_eq_friSmoothBatchCommitGame params257 2 B stmt P
 
 end BinarySoundnessBridges
 

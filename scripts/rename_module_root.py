@@ -88,11 +88,9 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 from collections import Counter
 from dataclasses import dataclass, field
@@ -265,8 +263,6 @@ SEGMENT = re.compile(r"[^\s/\"'`()<>\[\]{},;=|*]*\Z")
 SHELL_VARIABLE = re.compile(r"\$\{?\w+\}?")
 
 MODULE_PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
-GIT_TIMEOUT = 300.0
-BLOB_TIMEOUT = 60.0
 
 
 class ToolError(Exception):
@@ -387,24 +383,16 @@ def wrap_lengthened_lines(before: str, after: str) -> str:
     return "\n".join(out)
 
 
-def _skip_ws(text: str, pos: int) -> int:
-    n = len(text)
-    while pos < n and text[pos].isspace():
-        pos += 1
-    return pos
-
-
 def guard_msgs_follows(text: str, line_start: int, kind) -> bool:
     """Whether the comment holding the line at `line_start` is followed by `#guard_msgs`."""
-    first = _skip_ws(text, line_start)
-    if text.startswith("--", first):
-        end = text.find("\n", first)
+    if text[line_start:].lstrip().startswith("--"):
+        end = text.find("\n", line_start)
     else:
-        end = text.find("-/", first)
+        end = text.find("-/", line_start)
         while end != -1 and kind(end) != "m":
             end = text.find("-/", end + 1)
         end = -1 if end == -1 else end + 2
-    return end != -1 and text.startswith("#guard_msgs", _skip_ws(text, end))
+    return end != -1 and text[end:].lstrip().startswith("#guard_msgs")
 
 
 def wrap_line(line: str) -> list[str]:
@@ -596,13 +584,11 @@ class Rewriter:
         if path in EXCLUDED or path.startswith(URL_ONLY):
             return
         kind = lean_regions(text) if path.endswith(".lean") else None
-        prev_s, line = 0, 1
         for match in ROOT_TOKEN.finditer(text):
             s, e, root = match.start(), match.end(), match.group(1)
             c = text[s - 1] if s else "\n"
             rest = DOTTED_REST.match(text, e).group(0)
-            line += text.count("\n", prev_s, s)
-            prev_s = s
+            line = text.count("\n", 0, s) + 1
             if root != OLD_LIB:
                 yield line, "any", "sibling root (a path at a fixed commit)", root + rest
                 continue
@@ -623,12 +609,9 @@ class Rewriter:
 # --- Git helpers ---------------------------------------------------------------------------------
 
 def git(repo: Path, *args: str, check: bool = True, env: dict | None = None,
-        input: str | None = None, timeout: float = GIT_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    try:
-        result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                                env={**os.environ, **(env or {})}, input=input, timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        raise ToolError(f"git {' '.join(args)} timed out after {timeout}s") from exc
+        input: str | None = None) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                            env={**os.environ, **(env or {})}, input=input)
     if check and result.returncode != 0:
         raise ToolError(f"git {' '.join(args)} failed:\n{result.stderr.strip()}")
     return result
@@ -783,24 +766,16 @@ def apply(repo: Path, mk_all: bool = False, quiet: bool = False,
     if mk_all:
         # `mk_all` exits with the number of files it changed; after the regeneration above it
         # should change none.
-        try:
-            result = subprocess.run(["lake", "exe", "mk_all"], cwd=repo, capture_output=True,
-                                    text=True, timeout=GIT_TIMEOUT)
-        except subprocess.TimeoutExpired as exc:
-            raise ToolError(f"lake exe mk_all timed out after {GIT_TIMEOUT}s") from exc
+        result = subprocess.run(["lake", "exe", "mk_all"], cwd=repo, capture_output=True,
+                                text=True)
         if result.returncode != 0:
             raise ToolError(f"lake exe mk_all changed files or failed:\n{result.stdout}"
                             f"{result.stderr}")
     if record_encodings and (repo / ENCODING_RATCHET).is_file():
         before = (repo / "scripts/encoding_readability_baseline.json").read_bytes()
-        try:
-            result = subprocess.run([sys.executable, "-B", ENCODING_RATCHET, "--all",
-                                     "--update-baseline", "--allow-increase"], cwd=repo,
-                                    capture_output=True, text=True, timeout=GIT_TIMEOUT)
-        except subprocess.TimeoutExpired as exc:
-            raise ToolError(
-                f"{ENCODING_RATCHET} --update-baseline timed out after {GIT_TIMEOUT}s"
-            ) from exc
+        result = subprocess.run([sys.executable, "-B", ENCODING_RATCHET, "--all",
+                                 "--update-baseline", "--allow-increase"], cwd=repo,
+                                capture_output=True, text=True)
         if result.returncode != 0:
             raise ToolError(f"{ENCODING_RATCHET} --update-baseline failed:\n"
                             f"{result.stdout}{result.stderr}")
@@ -869,21 +844,8 @@ def converted_tree(repo: Path, commit: str) -> str:
     finally:
         git(repo, "worktree", "remove", "--force", str(work), check=False)
         shutil.rmtree(work, ignore_errors=True)
-    try:
-        latest = json.loads(cache_file.read_text(encoding="utf-8"))
-        if isinstance(latest, dict):
-            cache = {**latest, **cache}
-    except (OSError, ValueError):
-        pass
     cache[key] = tree
-    fd, tmp = tempfile.mkstemp(dir=state, prefix=".trees.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(cache, indent=1, sort_keys=True))
-        os.replace(tmp, cache_file)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    cache_file.write_text(json.dumps(cache, indent=1, sort_keys=True))
     return tree
 
 
@@ -927,11 +889,8 @@ def unmerged(repo: Path) -> list[str]:
 
 def merge_drivers() -> list[str]:
     scripts = TOOL.parent
-    py = shlex.quote(sys.executable)
-    agg = shlex.quote(str(scripts / "resolve_aggregate_conflict.py"))
-    bib = shlex.quote(str(scripts / "resolve_bib_conflict.py"))
-    return ["-c", f"merge.leanagg.driver={py} {agg} %O %A %B",
-            "-c", f"merge.bibkeys.driver={py} {bib} --driver %O %A %B"]
+    return ["-c", f"merge.leanagg.driver=python3 {scripts / 'resolve_aggregate_conflict.py'} %O %A %B",
+            "-c", f"merge.bibkeys.driver=python3 {scripts / 'resolve_bib_conflict.py'} --driver %O %A %B"]
 
 
 def map_path(path: str) -> str:
@@ -958,11 +917,8 @@ def tree_entries(repo: Path, rev: str) -> dict[str, tuple[str, str]]:
 
 
 def blob_text(repo: Path, oid: str) -> str | None:
-    try:
-        data = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid],
-                              capture_output=True, check=True, timeout=BLOB_TIMEOUT).stdout
-    except subprocess.TimeoutExpired as exc:
-        raise ToolError(f"git cat-file blob {oid} timed out after {BLOB_TIMEOUT}s") from exc
+    data = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid], capture_output=True,
+                          check=True).stdout
     if b"\0" in data:
         return None
     try:

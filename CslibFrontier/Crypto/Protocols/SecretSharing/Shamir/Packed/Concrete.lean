@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete Security Games and Attacks for Packed Shamir Secret Sharing
@@ -140,9 +141,8 @@ theorem advantage_packedReconstruct [∀ n, DecidableEq (F n)]
       (packedShareViewGame params U s₀ (packedReconstructDistinguisher params U s₀) n)
       (packedShareViewGame params U s₁ (packedReconstructDistinguisher params U s₀) n) = 1 := by
   rw [packedShareViewGame_reconstruct_eq_pure params U s₀ s₀ hU,
-    packedShareViewGame_reconstruct_eq_pure params U s₀ s₁ hU,
-    decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+    packedShareViewGame_reconstruct_eq_pure params U s₀ s₁ hU, decide_eq_true rfl,
+    decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Secret-side linear functional determined by `U`'s shares at `secretPoint j₀` when
 `params.paddingDim < U.card` (`t < U.card` for tight `t + ℓ = d + 1`). -/
@@ -239,9 +239,8 @@ theorem advantage_packedRampGap
       (packedShareViewGame params U s₀ (packedRampGapDistinguisher params j₀ U s₀) n)
       (packedShareViewGame params U s₁ (packedRampGapDistinguisher params j₀ U s₀) n) = 1 := by
   rw [packedShareViewGame_rampGap_eq_pure params j₀ U s₀ s₀ hU,
-    packedShareViewGame_rampGap_eq_pure params j₀ U s₀ s₁ hU,
-    decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+    packedShareViewGame_rampGap_eq_pure params j₀ U s₀ s₁ hU, decide_eq_true rfl,
+    decide_eq_false hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Single-coordinate specialization of `advantage_packedRampGap`: for any parameters (tight or
 non-tight) with `(params n).paddingDim < (U n).card`, any two secret vectors differing solely at

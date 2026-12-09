@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -159,14 +158,6 @@ def labelReduction (W : OracleDistinguisher) : OracleDistinguisher :=
 
 /-! ### Efficiency -/
 
-/-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
-request. -/
-private theorem isOraclePPTOn_labelHandler :
-    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun pair : (ℕ × List Bool) × (Unit × List Bool) => labelHandler pair.1.1 pair.2) := by
-  unfold labelHandler
-  fun_prop
-
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
@@ -174,7 +165,7 @@ theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT e
   (hW.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
     (handler := fun caller : ℕ × List Bool => labelHandler caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1 - 1, ([] : List Bool)))
-    (by fun_prop) isOraclePPTOn_labelHandler).isOraclePPT
+    (by realize_ppt) (by realize_ppt [labelHandler])).isOraclePPT
 
 /-! ### Security -/
 

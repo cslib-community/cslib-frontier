@@ -15,6 +15,7 @@ public import Mathlib.Data.List.SignVariations
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Cast.Order
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -448,17 +449,11 @@ theorem mignotteBisectionDepth_le (cs : List ℚ) (hd : 2 ≤ (ofCoeffList cs).n
       (hs_eq ▸ Nat.mul_pos (Nat.pow_pos (by omega)) (Nat.pow_pos hsn_ge1))
   have hdiv_le : 4 * b ^ 2 * mignotteSepSqInv cs / 3 + 1 ≤ 4 * b ^ 2 * mignotteSepSqInv cs := by
     rw [mul_assoc]; omega
-  have clog_pow (a m : ℕ) : a ^ m ≤ 4 ^ (m * Nat.clog 4 a) := by
-    rw [mul_comm m _, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog (by decide : 1 < 4) a) m
-  have hpow_all : 4 * b ^ 2 * mignotteSepSqInv cs ≤
-      4 ^ (1 + 2 * Nat.clog 4 b + (d + 2) * Nat.clog 4 d + (d - 1) * Nat.clog 4 sn) := by
-    rw [hs_eq]
-    calc 4 * b ^ 2 * (d ^ (d + 2) * sn ^ (d - 1))
-        ≤ 4 * 4 ^ (2 * Nat.clog 4 b) *
-            (4 ^ ((d + 2) * Nat.clog 4 d) * 4 ^ ((d - 1) * Nat.clog 4 sn)) := by
-          have := clog_pow b 2; have := clog_pow d (d + 2); have := clog_pow sn (d - 1); gcongr
-      _ = _ := by simp only [pow_add, pow_one]; ring
-  exact hk_eq ▸ Nat.clog_le_of_le_pow (hdiv_le.trans hpow_all)
+  have hpow : 4 * b ^ 2 * (d ^ (d + 2) * sn ^ (d - 1)) ≤
+      4 ^ (1 + Nat.clog 4 b * 2 + Nat.clog 4 d * (d + 2) + Nat.clog 4 sn * (d - 1)) := by nat_log
+  rw [show 1 + Nat.clog 4 b * 2 + Nat.clog 4 d * (d + 2) + Nat.clog 4 sn * (d - 1) =
+    1 + 2 * Nat.clog 4 b + (d + 2) * Nat.clog 4 d + (d - 1) * Nat.clog 4 sn by ring] at hpow
+  rw [← hs_eq] at hpow
+  exact hk_eq ▸ Nat.clog_le_of_le_pow (hdiv_le.trans hpow)
 
 end Cslib.RealRoot

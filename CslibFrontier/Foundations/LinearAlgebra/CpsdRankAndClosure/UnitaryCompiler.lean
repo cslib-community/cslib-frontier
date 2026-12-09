@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.CpsdRankAndClosure.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -558,10 +559,8 @@ theorem trace_toBlockMatrix_mul {m : ℕ} (s : ℝ) (eval : Label → Matrix (Fi
   have hoff (A B : Matrix (Fin m) (Fin m) ℂ) :
       (∑ i : Fin m, ∑ j : Fin m, ((s : ℂ) • A) i j * ((s : ℂ) • B) j i) =
       ((s ^ 2 : ℝ) : ℂ) * (A * B).trace := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.smul_apply, smul_eq_mul,
-      Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    push_cast; ring
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.smul_apply, smul_eq_mul,
+      Complex.ofReal_pow]
   have hsH (A : Matrix (Fin m) (Fin m) ℂ) : ((s : ℂ) • A)ᴴ = (s : ℂ) • Aᴴ := by
     rw [Matrix.conjTranspose_smul, Complex.star_def, Complex.conj_ofReal]
   simp only [Fin.sum_univ_three, toBlockMatrix, mkBlock3, Matrix.of_apply, ↓reduceIte,

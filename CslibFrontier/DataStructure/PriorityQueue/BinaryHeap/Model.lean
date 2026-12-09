@@ -238,16 +238,14 @@ theorem HeapInv.push (h : HeapInv N base S mem) {v c : ℕ} (hv : v < N)
     · update_simp [m']
     · have := h.vertex_lt i h1 (by omega)
       have := hne i h1 (by omega)
-      update_simp [m']
-      exact h.pos_vertex i h1 (by omega)
+      update_simp [m'] using h.pos_vertex i h1 (by omega)
   · rcases eq_or_ne w v with rfl | hwv <;> update_simp [m']
     exacts [le_rfl, (h.pos_le w hw).trans (Nat.le_succ S)]
   · rcases eq_or_ne w v with rfl | hwv
     · update_simp [m']
     · update_simp [m'] at hw0 ⊢
       have := h.pos_le w hw
-      update_simp [m']
-      exact h.vertex_pos w hw hw0
+      update_simp [m'] using h.vertex_pos w hw hw0
   · rw [hent i (by omega) (by omega), hent (i / 2) (by omega) (by omega)]
     exact h.ordered i h1 (by omega)
 
@@ -337,19 +335,16 @@ theorem HeapInv.extract (h : HeapInv N base S mem) (hS : 2 ≤ S) :
     · obtain rfl : i = 1 := by omega
       update_simp [m']
     · have := hmid i hi h2
-      update_simp [m']
-      exact this.2.2.2
+      update_simp [m'] using this.2.2.2
   · rw [hpos w hw]
     split_ifs with h1 h2
     exacts [by omega, by omega, (hother w hw h2 h1).1]
   · rw [hpos w hw] at hw0 ⊢
     split_ifs at hw0 ⊢ with h1 h2
-    · update_simp [m']
-      exact h1.symm
+    · update_simp [m'] using h1.symm
     · exact absurd rfl hw0
     · have := hother w hw h2 h1
-      update_simp [m']
-      exact h.vertex_pos w hw hw0
+      update_simp [m'] using h.vertex_pos w hw hw0
   · rw [hent i h1 h2, hent (i / 2) (by omega) (by omega)]
     exact h.ordered i h1 (by omega)
   · rw [hpos w hw]

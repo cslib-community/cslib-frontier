@@ -17,8 +17,9 @@ import Mathlib.Tactic.NormNum
 Strict `module` client checks (AI-agent assisted formalization; NOT human peer review) verifying:
 * zero `Real` dependency (`assert_not_exists Real`);
 * concrete non-vacuous finite witnesses for `codeWordWeight`, `codeWordDist`, `IsPerfectCode`,
-  `card_mul_sphereVol_eq_of_isPerfectCode`, `IsSteinerSystem`, `chooseRatPoly`, `krawtchoukPoly`,
-  `lloydPoly`, `extCyclicHamming8`, `extBinaryGolay24`, `extBinaryGolay24_properties`,
+  `card_mul_sphereVol_eq_of_isPerfectCode`, `IsSteinerSystem`, `lloydPoly` (together with the
+  shared `Polynomial.binomPoly` and `Polynomial.krawtchoukPoly`), `extCyclicHamming8`,
+  `extBinaryGolay24`, `extBinaryGolay24_properties`,
   `exists_binaryGolay23_perfect`, `exists_steinerSystem_5_8_24`, `paley5Entry`,
   `extTernaryGolay12`, `extTernaryGolay12_properties`, `exists_ternaryGolay11_perfect`,
   `exists_steinerSystem_5_6_12`, `lloyd_theorem` (over both prime-power `ZMod 2` and composite
@@ -203,8 +204,8 @@ private theorem lloyd_composite_q6_witness :
 
 private theorem lloyd_repCode3_witness :
     (∃ x : Fin 1 → ℕ, x 0 = 2 ∧ (lloydPoly 2 3 1).eval (2 : ℚ) = 0) ∧
-    (chooseRatPoly Polynomial.X 3).eval (5 : ℚ) = 10 ∧
-    (krawtchoukPoly 2 3 1).eval (1 : ℚ) = 1 ∧
+    (Polynomial.binomPoly ℚ 3).eval (5 : ℚ) = 10 ∧
+    (Polynomial.krawtchoukPoly ℚ 2 3 1).eval (1 : ℚ) = 1 ∧
     (lloydPoly 2 23 3).eval (8 : ℚ) = 0 ∧
     (lloydPoly 2 23 3).eval (12 : ℚ) = 0 ∧
     (lloydPoly 2 23 3).eval (16 : ℚ) = 0 ∧
@@ -215,11 +216,10 @@ private theorem lloyd_repCode3_witness :
       lloyd_theorem (α := ZMod 2) (n := 3) (e := 1) (by decide) (by decide) (by decide)
         repCode3_perfect
     have hr := hx_root 0
-    simp only [ZMod.card, lloydPoly, krawtchoukPoly, chooseRatPoly, Finset.sum_range_succ,
-      Finset.sum_range_zero, Finset.prod_range_succ, Finset.prod_range_zero, Nat.sub_self,
-      Nat.sub_zero, Polynomial.eval_add, Polynomial.eval_sub, Polynomial.eval_mul,
-      Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_zero,
-      Nat.factorial] at hr
+    simp only [ZMod.card, lloydPoly, Finset.sum_range_succ, Finset.sum_range_zero, zero_add,
+      Polynomial.krawtchoukPoly_zero, Polynomial.krawtchoukPoly_one, Polynomial.eval_add,
+      Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
+      Polynomial.eval_one] at hr
     norm_num at hr
     have hx0q : (x 0 : ℚ) = 2 := by linarith
     have hx0 : x 0 = 2 := by exact_mod_cast hx0q
@@ -228,10 +228,11 @@ private theorem lloyd_repCode3_witness :
     simp only [ZMod.card, hx0, Nat.cast_ofNat] at hr0
     exact hr0
   all_goals
-    simp only [lloydPoly, krawtchoukPoly, chooseRatPoly, Finset.sum_range_succ,
-      Finset.sum_range_zero, Finset.prod_range_succ, Finset.prod_range_zero,
-      Polynomial.eval_add, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_zero, Nat.factorial]
+    simp only [lloydPoly, Polynomial.krawtchoukPoly, Polynomial.binomPoly,
+      Finset.sum_range_succ, Finset.sum_range_zero, Nat.sub_self, Nat.sub_zero,
+      descPochhammer_succ_right, descPochhammer_zero, Polynomial.eval_add, Polynomial.eval_sub,
+      Polynomial.eval_mul, Polynomial.eval_comp, Polynomial.eval_C, Polynomial.eval_X,
+      Polynomial.eval_one, Polynomial.eval_zero, Polynomial.eval_natCast, Nat.factorial]
     norm_num
 
 /-! ### 5. Prime-power perfect-code `iff` classification (positive & negative witnesses) -/

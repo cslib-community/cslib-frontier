@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.List.Chain
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -124,15 +125,13 @@ omit [Fintype J] in
 /-- A set of slots each covered by a job of a list `c` has at most `∑ j ∈ c, p j` elements. -/
 private theorem card_le_sum_of_covered (p s : J → ℕ) (c : List J) (T : Finset ℕ)
     (hT : ∀ t ∈ T, ∃ j ∈ c, (s j ≤ t ∧ t < s j + p j)) : #T ≤ (c.map p).sum := by
-  let slots (i : Fin c.length) := Ico (s c[i]) (s c[i] + p c[i])
   calc
-    #T ≤ #(univ.biUnion slots) := card_le_card fun t ht => by
+    #T ≤ ∑ i : Fin c.length, #(Ico (s c[i]) (s c[i] + p c[i])) := card_le_sum_card fun t ht => by
       obtain ⟨j, hj, hrun⟩ := hT t ht
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hj
-      exact mem_biUnion.mpr ⟨⟨i, hi⟩, mem_univ _, mem_Ico.mpr hrun⟩
-    _ ≤ ∑ i, #(slots i) := card_biUnion_le
+      exact ⟨⟨i, hi⟩, mem_univ _, mem_Ico.mpr hrun⟩
     _ = (c.map p).sum := by
-      simp only [slots, Nat.card_Ico, Nat.add_sub_cancel_left]
+      simp only [Nat.card_Ico, Nat.add_sub_cancel_left]
       exact Fin.sum_univ_fun_getElem c p
 
 /-- Graham's chain construction ([Graham1966], §II, proof of the Proposition): for a greedy schedule

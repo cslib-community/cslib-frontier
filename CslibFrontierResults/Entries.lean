@@ -1143,10 +1143,11 @@ register_result "strongly-connected-nl-complete" where
   theorems := [Cslib.Complexity.StronglyConnected.logSpaceComplete]
   scope := "Digraphs on Fin n with loops allowed, encoded by encDigraph: a unary header 1^n 0 \
     and the row-major adjacency matrix (the encSTCON layout without s and t); the empty digraph \
-    is strongly connected. Native visited-cell NL: membership by one nondeterministic counter \
-    program that guesses a path for every ordered pair, every branch halting; hardness by a \
-    native logspace many-one reduction from STCON adding arcs v → s and t → v. Completeness for \
-    the draft's ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
+    is strongly connected. Native visited-cell NL: membership by a logspace conjunctive \
+    truth-table reduction querying STCON on all n^2 ordered vertex pairs, combined with \
+    LogSpaceCTTReducible.mem_NL and STCON.mem_NL; hardness by a native logspace many-one \
+    reduction from STCON adding arcs v → s and t → v. Completeness for the draft's \
+    ever-non-blank space class needs the measure bridge of draft Theorem 4.16."
 
 register_result "primes" where
   title := "Agrawal–Kayal–Saxena: PRIMES is in P"
