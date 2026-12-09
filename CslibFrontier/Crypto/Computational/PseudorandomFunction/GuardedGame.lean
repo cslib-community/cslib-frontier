@@ -107,6 +107,18 @@ rejected word locally with `[]`. -/
   if valid request.2 then List.take width <$> ProbOracleComp.query ((), encode request.2)
   else pure []
 
+/-- Every request forwarded by guarded precomposition satisfies the property of its encoding. -/
+theorem queriesSatisfy_precomposeWordOracleQuery
+    {valid : List Bool → Bool} {encode : List Bool → List Bool} {width : ℕ}
+    {request : Unit × List Bool} {P : List Bool → Prop}
+    (h : valid request.2 = true → P (encode request.2)) :
+    (precomposeWordOracleQuery valid encode width request).QueriesSatisfy (fun q => P q.2) := by
+  unfold precomposeWordOracleQuery
+  split
+  next hv =>
+    exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (h hv))
+  next => exact OracleComp.QueriesSatisfy.pure []
+
 private theorem runWith_injective_cachedDistOracle_take {α : Type}
     (encode : List Bool → List Bool) (valid targetValid : List Bool → Bool)
     (dist : PMF (List Bool)) (width : ℕ)

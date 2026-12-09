@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
-public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
+public import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat

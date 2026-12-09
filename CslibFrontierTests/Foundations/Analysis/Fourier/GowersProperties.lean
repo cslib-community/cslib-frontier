@@ -141,20 +141,20 @@ theorem zmod5_character_u2_and_inverse :
     let χ : AddChar (ZMod 5) ℂ := ZMod.stdAddChar
     gowersNorm 2 (fun x => χ x) = 1 ∧
       gowersNormPow 2 (fun x => χ x) = 1 ∧
-      (∃ ψ : AddChar (ZMod 5) ℂ, 1 ≤ ‖addCharFourierCoeff (fun x => χ x) ψ‖) ∧
-      ‖addCharFourierCoeff (fun x => χ x) χ‖ ≤ gowersNorm 2 (fun x => χ x) := by
+      (∃ ψ : AddChar (ZMod 5) ℂ, 1 ≤ ‖fourierCoeff (fun x => χ x) ψ‖) ∧
+      ‖fourierCoeff (fun x => χ x) χ‖ ≤ gowersNorm 2 (fun x => χ x) := by
   intro χ
   have hu2 : gowersNorm 2 (fun x => χ x) = 1 := gowersNorm_two_addChar χ
   have hpow : gowersNormPow 2 (fun x => χ x) = 1 := by
     rw [gowersNormPow_two_eq_sum_fourier_pow_four]
-    simp only [addCharFourierCoeff_char, apply_ite norm, norm_one, norm_zero,
+    simp only [fourierCoeff_char, apply_ite norm, norm_one, norm_zero,
       apply_ite (· ^ 4), one_pow, zero_pow (by decide : 4 ≠ 0), Finset.sum_ite_eq',
       Finset.mem_univ, ite_true, Complex.ofReal_one]
   have hL2 : 𝔼 x : ZMod 5, ‖χ x‖ ^ 2 ≤ 1 := by
     simp only [χ.norm_apply, one_pow, Finset.expect_const, Finset.univ_nonempty, le_refl]
   obtain ⟨ψ, hψ⟩ := exists_fourierCoeff_ge_of_gowersNorm_two_of_l2_le_one hL2
   rw [hu2, one_pow] at hψ
-  exact ⟨hu2, hpow, ⟨ψ, hψ⟩, norm_addCharFourierCoeff_le_gowersNorm le_rfl (fun x => χ x) χ⟩
+  exact ⟨hu2, hpow, ⟨ψ, hψ⟩, norm_fourierCoeff_le_gowersNorm le_rfl (fun x => χ x) χ⟩
 
 /-- Nontrivial character on `Fin 2 → ZMod 3` sending `x ↦ stdAddChar (x 0 + 2 * x 1)`. -/
 noncomputable def linearCharFin2ZMod3 : AddChar (Fin 2 → ZMod 3) ℂ where
@@ -200,25 +200,25 @@ def deltaZeroZMod3 (x : ZMod 3) : ℂ :=
 /-- Exact Fourier coefficients, Parseval identity, `U^2` fourth moment (`1 / 27`), and sharp
 `L^2`-normalized `U^2` inverse theorem on the point indicator `δ₀` over `ZMod 3`. -/
 theorem deltaZeroZMod3_fourier_parseval_and_inverse :
-    (∀ χ : AddChar (ZMod 3) ℂ, addCharFourierCoeff deltaZeroZMod3 χ = (1 / 3 : ℂ)) ∧
-      (∑ χ : AddChar (ZMod 3) ℂ, ‖addCharFourierCoeff deltaZeroZMod3 χ‖ ^ 2 = (1 / 3 : ℝ)) ∧
+    (∀ χ : AddChar (ZMod 3) ℂ, fourierCoeff deltaZeroZMod3 χ = (1 / 3 : ℂ)) ∧
+      (∑ χ : AddChar (ZMod 3) ℂ, ‖fourierCoeff deltaZeroZMod3 χ‖ ^ 2 = (1 / 3 : ℝ)) ∧
       gowersNorm 2 deltaZeroZMod3 ^ 4 = (1 / 27 : ℝ) ∧
       (∃ χ : AddChar (ZMod 3) ℂ,
         gowersNorm 2 deltaZeroZMod3 ^ 2 / Real.sqrt (𝔼 x : ZMod 3, ‖deltaZeroZMod3 x‖ ^ 2) ≤
-          ‖addCharFourierCoeff deltaZeroZMod3 χ‖) := by
-  have hcoeff : ∀ χ : AddChar (ZMod 3) ℂ, addCharFourierCoeff deltaZeroZMod3 χ = (1 / 3 : ℂ) := by
+          ‖fourierCoeff deltaZeroZMod3 χ‖) := by
+  have hcoeff : ∀ χ : AddChar (ZMod 3) ℂ, fourierCoeff deltaZeroZMod3 χ = (1 / 3 : ℂ) := by
     intro χ
-    rw [addCharFourierCoeff_eq_inv_mul_sum, Finset.sum_eq_single (0 : ZMod 3)]
+    rw [fourierCoeff_eq_inv_mul_sum, Finset.sum_eq_single (0 : ZMod 3)]
     · simp [deltaZeroZMod3, ZMod.card]
     · intro x _ hx
       simp [deltaZeroZMod3, hx]
     · intro h0
       exact absurd (Finset.mem_univ 0) h0
-  have hnorm (χ : AddChar (ZMod 3) ℂ) : ‖addCharFourierCoeff deltaZeroZMod3 χ‖ = (1 / 3 : ℝ) := by
+  have hnorm (χ : AddChar (ZMod 3) ℂ) : ‖fourierCoeff deltaZeroZMod3 χ‖ = (1 / 3 : ℝ) := by
     rw [hcoeff χ]
     norm_num
   have hparseval :
-      ∑ χ : AddChar (ZMod 3) ℂ, ‖addCharFourierCoeff deltaZeroZMod3 χ‖ ^ 2 = (1 / 3 : ℝ) := by
+      ∑ χ : AddChar (ZMod 3) ℂ, ‖fourierCoeff deltaZeroZMod3 χ‖ ^ 2 = (1 / 3 : ℝ) := by
     simp_rw [hnorm]
     simp only [Finset.sum_const, Finset.card_univ, AddChar.card_eq, ZMod.card, nsmul_eq_mul]
     norm_num
@@ -325,10 +325,10 @@ info: 'Cslib.Fourier.norm_expect_mul_phase_le_gowersNorm' depends on axioms: [pr
 #print axioms Cslib.Fourier.norm_expect_mul_phase_le_gowersNorm
 
 /--
-info: 'Cslib.Fourier.sum_norm_sq_addCharFourierCoeff' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.Fourier.sum_norm_sq_fourierCoeff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
-#print axioms Cslib.Fourier.sum_norm_sq_addCharFourierCoeff
+#print axioms Cslib.Fourier.sum_norm_sq_fourierCoeff
 
 /--
 info: 'Cslib.Fourier.gowersNormPow_two_eq_sum_fourier_pow_four' depends on axioms: [propext, Classical.choice, Quot.sound]
