@@ -166,7 +166,10 @@ theorem exec {w M N U t : ℕ} (x : Data 64) (values : ℕ → ℤ) (neg : Bool)
   wram_exec * [ar src, ar scratch, ar len, ar hist, ar heavy, ar packed, ar modulus, ar tag,
     ar column, ar distance, ar negative]
   wram_call (Place.exec _ values neg hM hN _ _ ht _ _ _ _
-      (by rw [Place.budget]; wram_simp [Data.comap_regs]; fits)
+      (by
+        rw [Place.budget]
+        wram_simp [Data.comap_regs]
+        fits)
       _ _ _ _
       (by
         wram_simp [Data.comap_regs, Data.comap_mem]

@@ -263,21 +263,6 @@ theorem framedTriple_regionReadPacked {n w cw b o N k idx : ℕ} {R : Fin n → 
   rw [hw_eq]
   exact ⟨hr, hs'⟩
 
-private theorem framedTriple_regionWriteWord {n w a val : ℕ} {R : Fin n → ℕ × ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hall : RegionsAllocated R s) (i : Fin n)
-    (hi : R i = (a, a + 1)) (hval : Fits w val) :
-    Memory.FramedTriple w s (Memory.write a val) 1 (regionsFootprint R) fun _ s' =>
-      s'.mem = Function.update s.mem a val ∧ s'.frontier = s.frontier ∧ Memory.WellFormed w s' := by
-  have ha : a < s.frontier := by
-    have h := hall i
-    rw [hi] at h
-    exact Nat.lt_of_succ_le h
-  have hsub : a ∈ regionsFootprint R := by
-    refine region_subset_regionsFootprint R i ?_
-    rw [hi]
-    exact ⟨le_rfl, Nat.lt_succ_self _⟩
-  exact FramedTriple.write ha hval hsub ⟨rfl, rfl, wellFormed_update hwf hval⟩
-
 theorem framedTriple_regionWritePacked {n w cw b o N k idx val : ℕ} {R : Fin n → ℕ × ℕ}
     {s : Memory.State} (hw_eq : cw = w) (hw_pos : 0 < w) (hkw : k ≤ w)
     (hwf : Memory.WellFormed w s) (hall : RegionsAllocated R s) (i : Fin n)

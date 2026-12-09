@@ -913,9 +913,11 @@ private theorem dtDecodeMaskProg_core {w r0 r0PairA r0PairB edgeU edgeV edgePair
       · rename_i hbit
         have htb : mask.testBit k = false :=
           Bool.eq_false_iff.mpr fun h => hbit ((testBit_eq_decide_shift_and mask k).mpr h)
-        refine ⟨rfl, by rw [hpref_step]; simp [htb, hacc], htfr, fun j hj => ?_⟩
-        simp only [hpref_step, htb, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hj ⊢
-        exact hprev j hj
+        refine ⟨rfl, ?_, htfr, fun j hj => ?_⟩
+        · rw [hpref_step]
+          simp [htb, hacc]
+        · simp only [hpref_step, htb, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hj ⊢
+          exact hprev j hj
     have htri : Memory.FramedTriple w t (dtDecodeMaskStep (env, ⟨k, sacc⟩)) 5 S (inv (k + 1)) := by
       refine (htri_raw.wellFormed hwt).mono le_rfl ?_
       rintro _ _ ⟨⟨h1, h2', hfr, hvals⟩, hwf'⟩

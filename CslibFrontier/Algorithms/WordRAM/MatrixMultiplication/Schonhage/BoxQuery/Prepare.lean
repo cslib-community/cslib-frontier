@@ -100,7 +100,7 @@ theorem exec_prepare {w L m t A B : ℕ} (hmL : m ≤ L) (x : Data registers)
       (fun i => by simpa only [uμ, BoxTable.leafIndex_leafAt] using hright i)
       (haddr.of_le (constructor_address_le L m t hmL)) htable
   have yQ : y.regs Reg.query = q.val := by regs_frame
-  refine ⟨y, (hu.seq hy).mono (by unfold preparationTime; omega),
+  refine ⟨y, (hu.seq hy).mono (by wram_omega),
     yL, ym, yt, yQ, yH, yT, yD, yR, yV, yK, yA, yB, ?_, fun p hp => ?_⟩
   · refine ⟨fun i => ?_, fun i => ?_, ydir, yvalues⟩
     · rw [yframe _ (by have := i.isLt; wram_omega), uμ]

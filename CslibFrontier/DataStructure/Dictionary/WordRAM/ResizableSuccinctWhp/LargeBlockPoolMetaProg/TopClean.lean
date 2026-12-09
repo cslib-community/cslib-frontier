@@ -38,14 +38,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private theorem ft_rdHdr {w j : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
-    (hfr : L.inFrontier s₀.frontier) (hj : j < 8) :
-    Memory.FramedTriple w s₀ (Memory.read (L.hdrBase + j)) 1 ∅ fun r t =>
-      r = s₀.mem (L.hdrBase + j) ∧ t = s₀ :=
-  Memory.FramedTriple.read (by
-    have := (BlockPoolLayout.inFrontier_bounds hfr).1
-    omega) ⟨rfl, rfl⟩
-
 private theorem findTopSwapIdx_of_cases (bp : BlockPoolState) :
     let g := fun i => i < bp.unresLen ∧ bp.unresStack i + 3 ≤ bp.bFull
     (if g 0 then 0 else if g 1 then 1 else 2) = bp.findTopSwapIdx := by
@@ -231,38 +223,25 @@ private theorem startTopSwapProg_framedTriple {w S D : ℕ} {L : BlockPoolLayout
     Memory.FramedTriple w s₀ (startTopSwapProg (L, (S, D))) 4 L.hdrReg fun r t =>
       r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
       BlockPoolRep L (bp.startTopSwap S D) t.mem ∧ L.BktMetaOtherFrame s₀.mem t.mem := by
-  have h01 : Fits w 0 ∧ Fits w 1 := ⟨hval.hwEq ▸ Nat.two_pow_pos _,
-    (by decide : 1 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hval.eleven_le_w)⟩
-  have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
-  have h0 := h01.1
-  have h1 := h01.2
-  have hS_fit : Fits w S := hS.trans hval.fits_maxBlks
-  have hD_fit : Fits w D := hD.trans hval.fits_maxBlks
-  unfold startTopSwapProg
-  dsimp only [BlockPoolLayout.hdrReg]
-  framed_triple
-  have hm : Memory.Modifies L.hdrReg s₀
-      ⟨Function.update (Function.update (Function.update (Function.update s₀.mem
-        (L.hdrBase + 4) 1) (L.hdrBase + 5) S) (L.hdrBase + 6) D) (L.hdrBase + 7) 0,
-        s₀.frontier⟩ := ⟨le_rfl, fun a _ ha => by
-    simp only [BlockPoolLayout.hdrReg, Set.mem_Ico] at ha
-    dsimp only
-    update_simp⟩
-  have hwf_wr {s : Memory.State} {a v} (hs : Memory.WellFormed w s)
-      (hfr_eq : s.frontier = s₀.frontier) (ha : a < s₀.frontier) (hv : Fits w v) :
-      Memory.WellFormed w ⟨Function.update s.mem a v, s.frontier⟩ :=
-    hs.step (o := .write a v) ⟨hfr_eq ▸ ha, hv⟩
-  have hwt : Memory.WellFormed w ⟨Function.update (Function.update (Function.update
-      (Function.update s₀.mem (L.hdrBase + 4) 1) (L.hdrBase + 5) S) (L.hdrBase + 6) D)
-      (L.hdrBase + 7) 0, s₀.frontier⟩ :=
-    hwf_wr (hwf_wr (hwf_wr (hwf_wr hwf rfl (by omega) h1) rfl (by omega) hS_fit)
-      rfl (by omega) hD_fit) rfl (by omega) h0
-  have hs0 : ∀ {j}, j < 4 → Function.update (Function.update (Function.update
-      (Function.update s₀.mem (L.hdrBase + 4) 1) (L.hdrBase + 5) S) (L.hdrBase + 6) D)
-      (L.hdrBase + 7) 0 (L.hdrBase + j) = s₀.mem (L.hdrBase + j) := fun hj => by update_simp
-  exact ⟨rfl, rfl, hwt, rep_of_hdr_modifies hval hfr hrep hcv hm (hs0 (by decide))
-      (hs0 (by decide)) (hs0 (by decide)) (hs0 (by decide)) (by update_simp) (by update_simp)
-      (by update_simp) (Function.update_self ..),
+  have hbase : Memory.FramedTriple w s₀ (startTopSwapProg (L, (S, D))) 4 L.hdrReg fun _ t =>
+      t.frontier = s₀.frontier ∧ (∀ j < 4, t.mem (L.hdrBase + j) = s₀.mem (L.hdrBase + j)) ∧
+      t.mem (L.hdrBase + 4) = 1 ∧ t.mem (L.hdrBase + 5) = S ∧
+      t.mem (L.hdrBase + 6) = D ∧ t.mem (L.hdrBase + 7) = 0 := by
+    have h01 : Fits w 0 ∧ Fits w 1 := ⟨hval.hwEq ▸ Nat.two_pow_pos _,
+      (by decide : 1 < 2 ^ 11).trans_le (Nat.pow_le_pow_right (by decide) hval.eleven_le_w)⟩
+    have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := h01.1
+    have := h01.2
+    have := hS.trans hval.fits_maxBlks
+    have := hD.trans hval.fits_maxBlks
+    unfold startTopSwapProg
+    dsimp only [BlockPoolLayout.hdrReg]
+    framed_triple
+    exact ⟨rfl, fun _ _ => by update_simp, by update_simp, by update_simp,
+      by update_simp, Function.update_self ..⟩
+  exact (hbase.wellFormed hwf).weaken le_rfl fun _ t ⟨⟨hft, hs0, e4, e5, e6, e7⟩, hwt⟩ hm =>
+    ⟨rfl, hft, hwt, rep_of_hdr_modifies hval hfr hrep hcv hm (hs0 0 (by decide))
+      (hs0 1 (by decide)) (hs0 2 (by decide)) (hs0 3 (by decide)) e4 e5 e6 e7,
       BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr hval.disj_pairs.1.1 hm⟩
 
 private theorem realizesBounded_startTopSwap :
@@ -1153,45 +1132,36 @@ private theorem commitTopSwap_write_ft {w : ℕ} {L : BlockPoolLayout} {bp : Blo
   have htv := hcv.topSwap_valid ha1
   have hBf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
   have hpb := ptr_bounds hval
-  have h0 : Fits w 0 := hval.hwEq ▸ Nat.two_pow_pos _
-  have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
-  let s₂ : Memory.State := ⟨Function.update (Function.update s₀.mem (L.hdrBase + 4) 0)
-    (L.hdrBase + 7) 0, s₀.frontier⟩
-  have hw₁ : Memory.WellFormed w ⟨Function.update s₀.mem (L.hdrBase + 4) 0, s₀.frontier⟩ :=
-    hwf.step (o := .write (L.hdrBase + 4) 0) ⟨by omega, h0⟩
-  have hw₂ : Memory.WellFormed w s₂ :=
-    hw₁.step (o := .write (L.hdrBase + 7) 0) ⟨show L.hdrBase + 7 < s₀.frontier by omega, h0⟩
-  have hm1 : Memory.Modifies L.hdrReg s₀ s₂ := ⟨le_rfl, fun a _ ha => by
-    simp only [BlockPoolLayout.hdrReg, Set.mem_Ico] at ha
-    dsimp only [s₂]
-    update_simp⟩
-  have hfr2 : L.inFrontier s₂.frontier := hfr
-  obtain ⟨_, s₃, -, -, hwb6, hm2, -, f₃, hw₃, hb6⟩ := (commitTopSwapBlk6_ft hval hw₂ hfr2
-    (htv.2.2.1.trans hBf_lt) (htv.2.1.trans hBf_lt) htv.2.2.2.2 ⟨(hcv.blkTag_lt _ htv.2.1).trans_le
-      hpb.1, (hrep.blkMeta1 _ htv.2.1) ▸ (show L.rdBlkMeta1 s₀.mem bp.topSwapSrc < _ from
-        readPacked_lt ..),
-      (hrep.blkMeta2 _ htv.2.1.le) ▸ (show L.rdBlkMeta2 s₀.mem bp.topSwapSrc < _ from
-        readPacked_lt ..),
+  refine Memory.FramedTriple.call (c₂ := 41)
+    (ft_wrHdr hwf hfr (by decide : 4 < 8) (hval.hwEq ▸ Nat.two_pow_pos _))
+    L.reg_sub_fp.1 fun _ s₁ ⟨_, f₁, hw₁, e4, o4⟩ hm1a => ?_
+  refine Memory.FramedTriple.call (c₂ := 40)
+    (ft_wrHdr hw₁ (f₁ ▸ hfr) (by decide : 7 < 8) (hval.hwEq ▸ Nat.two_pow_pos _))
+    L.reg_sub_fp.1 fun _ s₂ ⟨_, f₂, hw₂, e7, o7⟩ hm1b => ?_
+  have hm1 : Memory.Modifies L.hdrReg s₀ s₂ := hm1a.trans hm1b
+  obtain ⟨_, s₃, -, -, hwb6, hm2, -, f₃, hw₃, hb6⟩ := (commitTopSwapBlk6_ft hval hw₂
+    (f₂ ▸ f₁ ▸ hfr) (htv.2.2.1.trans hBf_lt) (htv.2.1.trans hBf_lt) htv.2.2.2.2
+    ⟨(hcv.blkTag_lt _ htv.2.1).trans_le hpb.1,
+      (hrep.blkMeta1 _ htv.2.1).symm.trans_lt (readPacked_lt ..),
+      (hrep.blkMeta2 _ htv.2.1.le).symm.trans_lt (readPacked_lt ..),
       ((hcv.unres_bwd _ htv.2.2.1 htv.2.2.2.1).1.trans_le
         (hcv.unresLen_le_bFull.trans hBf_lt.le)).trans_le hpb.2.2.2.2.2.2.1,
       (hrep.M_eq ▸ (hcv.tbAlloc.tb_fwd _ htv.2.2.1.le
         (Or.inl htv.2.2.2.1)).1.trans_le hcv.tbAlloc.tbHighWater_le_max).trans_le
         hpb.2.2.2.1⟩).exists_eq
   obtain ⟨_, t, -, -, hwbr, -, -, f₄, hwt, hp, hbmo3⟩ :=
-    (commitTopSwapBranch_ft hval hw₃ (f₃ ▸ hfr2) hrep.M_eq hrep.maxSlabs_eq hBf_lt hcv
+    (commitTopSwapBranch_ft hval hw₃ (f₃ ▸ f₂ ▸ f₁ ▸ hfr) hrep.M_eq hrep.maxSlabs_eq hBf_lt hcv
       ha1).exists_eq
-  have hwb6' := hwb6.frame_mono L.reg_sub_fp.2.2.2.2.1
   framed_triple
-  · exact L.reg_sub_fp.1 ⟨by omega, by omega⟩
-  · exact L.reg_sub_fp.1 ⟨by omega, by omega⟩
-  · exact ⟨rfl, f₄.trans f₃, hwt,
+  · exact L.reg_sub_fp.2.2.2.2.1
+  · exact ⟨rfl, f₄.trans (f₃.trans (f₂.trans f₁)), hwt,
       commitTopSwap_rep_assemble hval hfr hrep hcv ha1 hm1 hm2
         (fun idx hi => rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.2.1 hd.1.2.2.2.1
-          hi hm1) ⟨by update_simp [s₂], Function.update_self ..,
-          fun j hj h4 h7 => by update_simp [s₂]⟩ hb6 hp,
+          hi hm1) ⟨(o7 _ (by omega)).trans e4, e7, fun _ _ _ _ =>
+            (o7 _ (by omega)).trans (o4 _ (by omega))⟩ hb6 hp,
       (BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj hval hfr hd.1.1 hm1).trans
         ((BlockPoolLayout.BktMetaOtherFrame.of_modifies_disj
-          hval hfr2 hd.2.1.2.2.1.symm hm2).trans hbmo3)⟩
+          hval (f₂ ▸ f₁ ▸ hfr) hd.2.1.2.2.1.symm hm2).trans hbmo3)⟩
 
 private theorem commitTopSwapAtProg_framedTriple {w S D : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
