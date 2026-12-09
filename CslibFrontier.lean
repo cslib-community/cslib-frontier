@@ -5906,6 +5906,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
 public import CslibFrontier.Logics.Propositional.CSP.Vars
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Pointer.Finish
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
+public import CslibFrontier.Foundations.Data.Finset.Update
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Grid
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LowerBound

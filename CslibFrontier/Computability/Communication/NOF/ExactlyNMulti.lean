@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Combinatorics.HalesJewett
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Tactic.Linarith
@@ -201,14 +202,8 @@ theorem exactlyNMulti_multiPoint {d N : ℕ} {a : Fin d → ℕ} (ha : ∑ j, a 
   omega
 
 private theorem sum_update_add_self {d : ℕ} (a : Fin d → ℕ) (j₀ : Fin d) (v : ℕ) :
-    (∑ j : Fin d, Function.update a j₀ v j) + a j₀ = (∑ j : Fin d, a j) + v := by
-  classical
-  have h1 := Finset.add_sum_erase univ (Function.update a j₀ v) (mem_univ j₀)
-  have h2 := Finset.add_sum_erase univ a (mem_univ j₀)
-  have hrest : ∑ j ∈ univ.erase j₀, Function.update a j₀ v j = ∑ j ∈ univ.erase j₀, a j :=
-    Finset.sum_congr rfl fun j hj => Function.update_of_ne (Finset.ne_of_mem_erase hj) v a
-  rw [Function.update_self, hrest] at h1
-  omega
+    (∑ j : Fin d, Function.update a j₀ v j) + a j₀ = (∑ j : Fin d, a j) + v :=
+  Finset.sum_apply_update_add_of_mem (mem_univ j₀) (fun _ x => x) a v
 
 /-- **`k`-player star-lemma leaf theorem** [ChandraFurstLipton1983]: for every deterministic
 `(d + 1)`-player NOF protocol computing `exactlyNMulti (d + 1) N`, the simplex points

@@ -19,6 +19,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Count
 import Mathlib.GroupTheory.Perm.Basic
@@ -313,19 +314,11 @@ private theorem crHops_eq_n_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrde
 
 /-! ### Message conservation and reachable-state invariant -/
 
-private theorem sum_update_fin {n : ℕ} {α : Type*} [AddCommMonoid α] (f : Fin n → α)
-    (i : Fin n) (v : α) :
-    (∑ j : Fin n, Function.update f i v j) + f i = (∑ j : Fin n, f j) + v := by
-  rw [Finset.sum_update_of_mem (Finset.mem_univ i), Finset.sdiff_singleton_eq_erase,
-    ← Finset.add_sum_erase Finset.univ f (Finset.mem_univ i)]
-  ac_rfl
-
 private theorem sum_length_update {n : ℕ} {α : Type*} (ch : Fin n → List α) (i : Fin n)
     (xs : List α) :
     (∑ j : Fin n, (Function.update ch i xs j).length) + (ch i).length =
-      (∑ j : Fin n, (ch j).length) + xs.length := by
-  simpa only [Function.apply_update (fun _ => List.length)] using
-    sum_update_fin (fun k => (ch k).length) i xs.length
+      (∑ j : Fin n, (ch j).length) + xs.length :=
+  Finset.sum_apply_update_add_of_mem (Finset.mem_univ i) (fun _ => List.length) ch xs
 
 /-- Message conservation along every valid execution `(crLTS uid).MTr (crAllInit uid) sched cfg`:
 total messages transmitted equal messages delivered (`sched.length`) plus messages still in flight
@@ -524,7 +517,8 @@ private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
         · simp only [hinv.isLeader_eq i, ne_of_lt hs_lt, and_false, hts, decide_false]
       · simp only [apply_ite (fun f : Fin n → Bool => f i), Function.update_of_ne hi, ite_self,
           hinv.isLeader_eq i, prog']
-    · have hu := sum_update_fin prog s (prog s + 1)
+    · have hu := Finset.sum_apply_update_add_of_mem (Finset.mem_univ s) (fun _ x => x) prog
+        (prog s + 1)
       have := hinv.len_eq
       change (∑ j : Fin n, prog' j) + prog s = (∑ j : Fin n, prog j) + (prog s + 1) at hu
       omega
