@@ -7,9 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.TimeBound
+import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import Mathlib.Algebra.MonoidAlgebra.Cardinal
 
 /-!
@@ -61,9 +61,6 @@ beyond what holds for every index. The time bound of `F_i` on the length of its 
 
 ## Main results
 
-* `Cslib.Complexity.EgidyGlasserPleyer.mul_add_one_pow_le_timeBound`: a clock `c * (n + 1) ^ d`
-  is bounded by `p_i` once `c * 2 ^ d + d ≤ i`; hence every polynomially bounded function is
-  bounded by `p_i` for all large `i` (`exists_forall_le_timeBound`).
 * For `F_i`: `length_interpret_transducer` (length-respecting), `mem_queriesWith_transducer`
   (Eq. (2)), `length_queriesWith_transducer_le` and `length_le_of_mem_queriesWith_transducer` (at
   most `p_i(|x|)` requests of at most `p_i(|x|)` symbols), against every answer function.
@@ -96,7 +93,7 @@ open OracleComp Encoding
 
 /-- A clock `c * (n + 1) ^ d` is bounded by `p_i` at every input length once
 `c * 2 ^ d + d ≤ i`. -/
-theorem mul_add_one_pow_le_timeBound {c d i : ℕ} (h : c * 2 ^ d + d ≤ i) (n : ℕ) :
+private theorem mul_add_one_pow_le_timeBound {c d i : ℕ} (h : c * 2 ^ d + d ≤ i) (n : ℕ) :
     c * (n + 1) ^ d ≤ timeBound i n := by
   unfold timeBound
   rcases Nat.lt_or_ge n 2 with hn | hn
@@ -113,7 +110,7 @@ theorem mul_add_one_pow_le_timeBound {c d i : ℕ} (h : c * 2 ^ d + d ≤ i) (n 
 
 /-- A polynomially bounded function is bounded by `p_i` at every input length, for all large
 `i`. -/
-theorem exists_forall_le_timeBound {g : ℕ → ℕ} (hg : PolynomiallyBounded g) :
+private theorem exists_forall_le_timeBound {g : ℕ → ℕ} (hg : PolynomiallyBounded g) :
     ∃ i₀, ∀ i ≥ i₀, ∀ n, g n ≤ timeBound i n := by
   obtain ⟨c, d, h⟩ := polynomiallyBounded_iff_le.mp hg
   exact ⟨c * 2 ^ d + d, fun i hi n => (h n).trans (mul_add_one_pow_le_timeBound hi n)⟩
