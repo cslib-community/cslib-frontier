@@ -13,13 +13,13 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -83,9 +83,7 @@ private theorem abs_layerAverage_sub_le {n k : ℕ} (hk : k ≤ n) {p : BitStrin
     simp only [layerAverage, Finset.expect_eq_sum_div_card, s]
     rw [sum_sub_distrib, sum_const, nsmul_eq_mul, sub_div, mul_div_cancel_left₀ _ (ne_of_gt hscard)]
   rw [hdiff, abs_div, abs_of_pos hscard, div_le_iff₀ hscard]
-  calc |∑ x ∈ s, (p x - c)| ≤ ∑ x ∈ s, |p x - c| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _x ∈ s, ε := sum_le_sum (fun x hx => h x (mem_filter.mp hx).right)
-    _ = ε * (#s : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_comm]
+  simpa [mul_comm] using abs_sum_le_card_mul s fun x hx => h x (mem_filter.mp hx).right
 
 /-- Minsky–Papert symmetrization for approximate degree: any symmetric Boolean function `f` with
 profile `a : ℕ → Bool` admits a univariate polynomial of degree at most `approxDegree ε f`

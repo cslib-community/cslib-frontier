@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Eigenspace.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -226,10 +227,8 @@ private theorem exists_nonneg_ne_zero_sqrt_card_mul_le_sum_of_linearOrder
     abs_eq_zero.1 (congrFun h y)), fun y hy => by simp only [hvV y hy, abs_zero], fun x => ?_⟩
   calc √(#S : ℝ) * |v x| = |signedAdjacency S v x| := by
         rw [hAv, Pi.smul_apply, smul_eq_mul, abs_mul, hμ]
-    _ ≤ ∑ i ∈ S, |v (update x i (!x i))| := by
-        rw [signedAdjacency_apply]
-        refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i _ => ?_)
-        rw [abs_mul, abs_chi, one_mul]
+    _ ≤ ∑ i ∈ S, |v (update x i (!x i))| :=
+        signedAdjacency_apply S v x ▸ abs_sum_le_sum fun i _ => by rw [abs_mul, abs_chi, one_mul]
     _ = ∑ i ∈ S with update x i (!x i) ∈ V, |v (update x i (!x i))| :=
         (sum_filter_of_ne fun i _ h => by_contra fun hi => h (by rw [hvV _ hi, abs_zero])).symm
 

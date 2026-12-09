@@ -12,7 +12,7 @@ public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.BinarySearch
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
@@ -165,9 +165,8 @@ variable {n : ℕ} {Y Z : Type*}
 the number of terms in absolute value. -/
 private theorem abs_sum_mul_toInt_le {ι : Type*} [Fintype ι] {a : ι → ℤ} {M : ℕ}
     (ha : ∀ i, |a i| ≤ M) (σ : ι → Bool) : |∑ i, a i * (σ i).toInt| ≤ M * Fintype.card ι := by
-  have h : ∀ i ∈ (univ : Finset ι), |a i * (σ i).toInt| ≤ M := fun i _ => by
+  simpa [mul_comm] using abs_sum_le_card_mul (A := (M : ℤ)) univ fun i _ => by
     cases σ i <;> simp [ha i]
-  exact (abs_sum_le_sum_abs _ _).trans (by simpa [mul_comm] using sum_le_sum h)
 
 private theorem abs_list_sum_le {ι : Type*} (h : ι → ℤ) {M : ℕ} (hh : ∀ i, |h i| ≤ M)
     (l : List ι) : |(l.map h).sum| ≤ M * l.length := by

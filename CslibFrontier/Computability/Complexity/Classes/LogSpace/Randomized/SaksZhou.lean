@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.CompactMatrix
 public import CslibFrontier.Probability.SaksZhou.Nisan
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -97,10 +98,8 @@ and the terminal vector selects accepting halts. -/
 private theorem abs_mulVec_sub_le {ι : Type*} [Fintype ι] (Q R : Matrix ι ι ℝ)
     {v : ι → ℝ} (hv : v ∈ Set.Icc 0 1) (x : ι) :
     |(Q *ᵥ v) x - (R *ᵥ v) x| ≤ ∑ y, |Q x y - R x y| := by
-  simp only [Matrix.mulVec, dotProduct, ← Finset.sum_sub_distrib, ← sub_mul]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun y _ => ?_)
-  rw [abs_mul, abs_of_nonneg (hv.1 y)]
-  exact mul_le_of_le_one_right (abs_nonneg _) (hv.2 y)
+  simpa only [Matrix.mulVec, dotProduct, ← Finset.sum_sub_distrib, ← sub_mul, mul_one] using
+    Finset.abs_sum_mul_le_sum_abs_mul (c := 1) fun y _ => (abs_of_nonneg (hv.1 y)).trans_le (hv.2 y)
 
 /-- The fraction of seeds giving a large acceptance error on the compact matrix. Its width
 `N` counts all radix-box IDs, including malformed IDs and unreachable configurations. -/

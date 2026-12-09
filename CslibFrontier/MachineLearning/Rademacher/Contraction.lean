@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
@@ -172,13 +173,11 @@ private theorem expect_ciSup_sum_update_lipschitz_le {ι : Type*} [Nonempty ι] 
     rw [ciSup_sum_update_add_flipSignAt i₀ b (fun j => g (x j)) σ,
       ciSup_sum_update_add_flipSignAt i₀ b (fun j => (K : ℝ) * x j) σ]
     refine ciSup_add_ciSup_lipschitz_le (Bu := m * max Bb 0) (fun j => ?_) hx hg
-    refine (abs_sum_le_sum_abs _ _).trans <|
-      (Finset.sum_le_card_nsmul _ _ (max Bb 0) fun i _ => ?_).trans ?_
-    · rw [abs_mul, abs_signVal, mul_one]
-      exact (hb j i).trans (le_max_left _ _)
-    · rw [nsmul_eq_mul]
-      gcongr
-      exact_mod_cast (Finset.card_le_univ _).trans_eq (Fintype.card_fin m)
+    refine (Finset.abs_sum_le_card_mul _ (A := max Bb 0) fun i _ => by
+      rw [abs_mul, abs_signVal, mul_one]
+      exact (hb j i).trans (le_max_left _ _)).trans ?_
+    gcongr
+    exact_mod_cast (Finset.card_le_univ _).trans_eq (Fintype.card_fin m)
   have h2 := Finset.expect_le_expect (s := Finset.univ) fun σ _ => hle σ
   rw [← two_mul_expect_eq_expect_add_flipSignAt i₀ F₁,
     ← two_mul_expect_eq_expect_add_flipSignAt i₀ F₂] at h2

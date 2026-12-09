@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
@@ -339,14 +340,10 @@ theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι �
             (fun a => w a * BitString.signVal (H i a)) ha₂_mem
           linarith
         have hrest_le :
-            |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)| ≤ R := by
-          calc
-            |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)|
-              ≤ ∑ a ∈ (Finset.univ.erase a₁).erase a₂, |w a * BitString.signVal (H i a)| :=
-                Finset.abs_sum_le_sum_abs _ _
-            _ = R := by
-                refine Finset.sum_congr rfl fun a _ => ?_
-                rw [abs_mul, BitString.abs_signVal, mul_one, abs_of_nonneg (hw_nn a)]
+            |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)| ≤ R :=
+          (Finset.abs_sum_mul_le_sum_abs_mul (c := 1) fun a _ =>
+            (BitString.abs_signVal _).le).trans_eq (by
+              simpa only [mul_one] using Finset.sum_congr rfl fun a _ => abs_of_nonneg (hw_nn a))
         rw [hsplit]
         calc
           |(w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)) +

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort
 public import CslibFrontier.Probability.RejectionSampling
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Option
 
@@ -179,13 +180,8 @@ theorem mulVec_lyubashevskyChallenge_mem_intBox {η : ℕ} {S : Matrix (Fin m) (
     S *ᵥ lyubashevskyChallenge c ∈ intBox (Fin m) (k * η) := by
   rw [mem_intBox]
   intro i
-  calc |(S *ᵥ lyubashevskyChallenge c) i| = |∑ j, S i j * lyubashevskyChallenge c j| := rfl
-    _ ≤ ∑ j, |S i j * lyubashevskyChallenge c j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin k, (η : ℤ) := Finset.sum_le_sum fun j _ => by
-      rw [abs_mul]
-      exact (mul_le_of_le_one_right (abs_nonneg _) (abs_lyubashevskyChallenge_le c j)).trans
-        (hS i j)
-    _ = ((k * η : ℕ) : ℤ) := by simp
+  simpa [Matrix.mulVec, dotProduct, mul_comm] using Finset.abs_sum_mul_le (A := (η : ℤ)) Finset.univ
+    (fun j _ => abs_lyubashevskyChallenge_le c j) fun j _ => hS i j
 
 /-- **Completeness up to aborts.** Every answer of the honest prover is accepted, for any
 witness with `A S = T`, however large its entries. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.MeanInequalitiesPow
 
@@ -206,10 +207,8 @@ theorem homogeneousLoss_sum_le {ι : Type*} (t : Finset ι) (hs : s ≠ 0) {w F 
     (abs_sub _ _).trans (by rw [abs_of_nonneg (hF i hi), abs_of_nonneg (hF' i hi)])
   have hrhs : 0 ≤ ∑ i ∈ t, w i * homogeneousLoss s (F i) (F' i) :=
     sum_nonneg fun i hi => mul_nonneg (hw i hi) (homogeneousLoss_nonneg (hF i hi) (hF' i hi))
-  have hdiff : |∑ i ∈ t, w i * F i - ∑ i ∈ t, w i * F' i| ≤ ∑ i ∈ t, w i * D i := by
-    rw [← sum_sub_distrib]
-    refine (abs_sum_le_sum_abs _ _).trans (le_of_eq (sum_congr rfl fun i hi => ?_))
-    rw [← mul_sub, abs_mul, abs_of_nonneg (hw i hi)]
+  have hdiff : |∑ i ∈ t, w i * F i - ∑ i ∈ t, w i * F' i| ≤ ∑ i ∈ t, w i * D i :=
+    abs_sum_sub_sum_le_sum fun i hi => by rw [← mul_sub, abs_mul, abs_of_nonneg (hw i hi)]
   have hsumS : ∑ i ∈ t, w i * F i + ∑ i ∈ t, w i * F' i = A := by
     simp only [A, S, mul_add, sum_add_distrib]
   have hA : 0 ≤ A := sum_nonneg fun i hi => mul_nonneg (hw i hi) (hS i hi)

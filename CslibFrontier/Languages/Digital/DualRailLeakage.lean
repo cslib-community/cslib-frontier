@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Languages.Digital.DualRail
 public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Algebra.Order.Ring.Abs
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -68,9 +68,8 @@ def switchingEnergy (C : ℕ → K) (V : K) (n : ℕ) (before after : List Bool)
 private theorem abs_sum_map_sub_le {α : Type*} (l : List α) (f g b : α → K)
     (h : ∀ a ∈ l, |f a - g a| ≤ b a) :
     |(l.map f).sum - (l.map g).sum| ≤ (l.map b).sum := by
-  simp only [← List.ofFn_getElem_eq_map, List.sum_ofFn, ← Finset.sum_sub_distrib]
-  exact (Finset.abs_sum_le_sum_abs _ _).trans
-    (Finset.sum_le_sum fun i _ => h _ (List.getElem_mem _))
+  simp only [← List.ofFn_getElem_eq_map, List.sum_ofFn]
+  exact Finset.abs_sum_sub_sum_le_sum fun i _ => h _ (List.getElem_mem _)
 
 namespace DualRailNetlist
 

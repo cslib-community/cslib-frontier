@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 
 /-!
 # Rounded modulus switching for Module-LWE ciphertext phases
@@ -58,22 +59,15 @@ private theorem abs_innerPoly_le_half_sum {k n : ℕ}
     (a b : Fin k → Fin n → ℚ) (ha : ∀ j l, |a j l| ≤ 1 / 2) (i : Fin n) :
     |innerPoly a b i| ≤ (∑ j, ∑ l, |b j l|) / 2 := by
   calc
-    |innerPoly a b i| = |∑ j, ∑ l, rotMatrix (a j) i l * b j l| := by
-      simp only [innerPoly, Finset.sum_apply, negacyclicMul, Matrix.mulVec, dotProduct]
-    _ ≤ ∑ j, ∑ l, |rotMatrix (a j) i l * b j l| :=
-      (Finset.abs_sum_le_sum_abs _ _).trans
-        (Finset.sum_le_sum fun j _ => Finset.abs_sum_le_sum_abs _ _)
-    _ ≤ ∑ j, ∑ l, (1 / 2 : ℚ) * |b j l| :=
-      Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun l _ => by
-        rw [abs_mul]
-        refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
+    |innerPoly a b i| = |∑ j, ∑ l, b j l * rotMatrix (a j) i l| := by
+      simp only [innerPoly, Finset.sum_apply, negacyclicMul, Matrix.mulVec, dotProduct, mul_comm]
+    _ ≤ ∑ j, (∑ l, |b j l|) * (1 / 2 : ℚ) :=
+      Finset.abs_sum_le_sum fun j _ => Finset.abs_sum_mul_le_sum_abs_mul fun l _ => by
         simp only [rotMatrix, Matrix.of_apply]
         split_ifs
         · exact ha j _
         · simpa only [abs_neg] using ha j _
-    _ = (∑ j, ∑ l, |b j l|) / 2 := by
-      simp only [← Finset.mul_sum]
-      ring
+    _ = (∑ j, ∑ l, |b j l|) / 2 := by rw [← Finset.sum_mul]; ring
 
 /-- A switched phase has an integer representative close to the scaled original phase.
 

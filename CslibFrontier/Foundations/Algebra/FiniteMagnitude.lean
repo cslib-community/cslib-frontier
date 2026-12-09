@@ -16,7 +16,12 @@ import Mathlib.Tactic.Linarith
 
 ## Main results
 
-* `Finset.abs_sum_mul_le`: bounded signed linear combinations.
+* `Finset.abs_sum_le_sum`, `Finset.abs_sum_sub_sum_le_sum`: triangle inequalities for sums and
+  differences of sums with pointwise upper bounds.
+* `Finset.abs_sum_le_card_mul`, `Finset.abs_sum_mul_le`: uniform magnitude bounds for finite sums
+  and bounded signed linear combinations.
+* `Finset.abs_sum_mul_le_sum_abs_mul`: weighted triangle inequality for a finite linear
+  combination under a uniform bound.
 * `Finset.sum_mul_le_of_card_support_le`: sums of bounded products with few nonzero factors.
 * `Finset.abs_prod_le_one`: products of coefficients bounded by one.
 * `List.abs_sum_map_le`: a sum of at most unit integers is bounded by the list length.
@@ -37,10 +42,31 @@ namespace Finset
 
 variable {ι R : Type*}
 
+/-- Triangle inequality with a pointwise upper bound: if `|f i| ≤ g i` on `s`, then
+`|∑ i ∈ s, f i| ≤ ∑ i ∈ s, g i`. -/
+theorem abs_sum_le_sum [AddCommGroup R] [LinearOrder R] [IsOrderedAddMonoid R]
+    {s : Finset ι} {f g : ι → R} (h : ∀ i ∈ s, |f i| ≤ g i) :
+    |∑ i ∈ s, f i| ≤ ∑ i ∈ s, g i :=
+  (abs_sum_le_sum_abs f s).trans (sum_le_sum h)
+
+/-- Triangle inequality for the difference of two sums with a pointwise bound on `|f i - g i|`. -/
+theorem abs_sum_sub_sum_le_sum [AddCommGroup R] [LinearOrder R] [IsOrderedAddMonoid R]
+    {s : Finset ι} {f g h : ι → R} (hfg : ∀ i ∈ s, |f i - g i| ≤ h i) :
+    |∑ i ∈ s, f i - ∑ i ∈ s, g i| ≤ ∑ i ∈ s, h i :=
+  sum_sub_distrib (f := f) (g := g) ▸ abs_sum_le_sum hfg
+
 /-- If `|f i| ≤ A` for all `i ∈ s`, then `|∑ i ∈ s, f i| ≤ s.card * A`. -/
 theorem abs_sum_le_card_mul [Ring R] [LinearOrder R] [IsOrderedRing R] (s : Finset ι) {f : ι → R}
     {A : R} (h : ∀ i ∈ s, |f i| ≤ A) : |∑ i ∈ s, f i| ≤ s.card * A :=
   (abs_sum_le_sum_abs f s).trans ((sum_le_card_nsmul s _ A h).trans_eq (nsmul_eq_mul _ _))
+
+/-- Triangle inequality for `∑ i ∈ s, a i * f i` under a uniform bound `|f i| ≤ c`:
+`|∑ i ∈ s, a i * f i| ≤ (∑ i ∈ s, |a i|) * c`. -/
+theorem abs_sum_mul_le_sum_abs_mul [Ring R] [LinearOrder R] [IsOrderedRing R]
+    {s : Finset ι} {a f : ι → R} {c : R} (hf : ∀ i ∈ s, |f i| ≤ c) :
+    |∑ i ∈ s, a i * f i| ≤ (∑ i ∈ s, |a i|) * c :=
+  (abs_sum_le_sum fun i hi => (abs_mul (a i) (f i)).trans_le
+    (mul_le_mul_of_nonneg_left (hf i hi) (abs_nonneg _))).trans_eq (sum_mul s _ c).symm
 
 /-- A sum of products `A i * D i` over `s` in which at most `K` of the factors `A i` are nonzero,
 each at most `CA`, and every `D i` lies in `[0, CD]`, is at most `K * CA * CD`. -/
@@ -71,7 +97,6 @@ theorem abs_sum_mul_le [Ring R] [LinearOrder R] [IsOrderedRing R] (s : Finset ι
 theorem abs_prod_le_one [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] (s : Finset ι)
     {f : ι → R} (h : ∀ i ∈ s, |f i| ≤ 1) : |∏ i ∈ s, f i| ≤ 1 :=
   (abs_prod s f).trans_le (prod_le_one₀ (fun _ _ => abs_nonneg _) h)
-
 
 end Finset
 

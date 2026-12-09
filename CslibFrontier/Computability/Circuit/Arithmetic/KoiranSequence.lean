@@ -19,10 +19,10 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Arithmetic.Power
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.BinaryRec
 import Mathlib.Topology.Algebra.MvPolynomial
 import Mathlib.Topology.Algebra.Ring.Real
@@ -191,10 +191,8 @@ private theorem abs_eval_koiranSeq_lt {k L D : ℕ} (h : MvPolynomial (Fin k) �
     exact mul_le_mul hc hprod_le hprod_nonneg h2L_sub
   rw [MvPolynomial.eval_eq']
   calc |∑ d ∈ h.support, h.coeff d * ∏ i : Fin k, α i ^ d i|
-      ≤ ∑ d ∈ h.support, |h.coeff d * ∏ i : Fin k, α i ^ d i| :=
-        Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _d ∈ h.support, ((2 ^ L : ℤ) - 1) * M ^ D := Finset.sum_le_sum hterm
-    _ = (h.support.card : ℤ) * (((2 ^ L : ℤ) - 1) * M ^ D) := by simp
+      ≤ (h.support.card : ℤ) * (((2 ^ L : ℤ) - 1) * M ^ D) :=
+        Finset.abs_sum_le_card_mul _ hterm
     _ ≤ ((D + 1 : ℤ) ^ k) * (((2 ^ L : ℤ) - 1) * M ^ D) := by
         have hcard : (h.support.card : ℤ) ≤ (D + 1 : ℤ) ^ k := by
           exact_mod_cast card_support_le_pow h hdeg

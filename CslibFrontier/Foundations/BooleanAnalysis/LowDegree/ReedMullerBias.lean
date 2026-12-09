@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
@@ -130,10 +131,7 @@ theorem abs_signBias_le_one {ι : Type*} [Fintype ι]
   classical
   have hden : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
   rw [signBias_eq_sum, abs_div, abs_of_pos hden, div_le_one hden]
-  calc |∑ y : ι → Bool, signVal (bitEquiv (f y))|
-      ≤ ∑ y : ι → Bool, |signVal (bitEquiv (f y))| := abs_sum_le_sum_abs _ _
-    _ = ∑ _y : ι → Bool, (1 : ℝ) := sum_congr rfl fun y _ => abs_signVal _
-    _ = (2 : ℝ) ^ Fintype.card ι := by simp
+  refine (abs_sum_le_card_mul (A := (1 : ℝ)) univ fun _ _ => (abs_signVal _).le).trans_eq (by simp)
 
 /-- Cauchy–Schwarz double-sum inequality `(#L · η)² ≤ ∑_{A₁, A₂ ∈ L} signBias (A₁ + A₂)` for any
 set `L` of functions with one-sided shifted bias `signBias (A + h) ≥ η`. -/

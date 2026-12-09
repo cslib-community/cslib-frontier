@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
@@ -334,11 +335,9 @@ theorem abs_eval_le_coarse_of_forall_nat {d N : ℕ} {p : ℝ[X]} (hp : p.natDeg
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval (quasiEquispaced_nodes_injOn hd hN) hdeg x]
   have htri : |∑ j ∈ range (d + 1), (Lagrange.basis (range (d + 1)) nodes j).eval x *
       p.eval (nodes j)| ≤
-      ∑ j ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) nodes j).eval x| * B := by
-    refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun j hj => ?_)
-    rw [abs_mul]
-    exact mul_le_mul_of_nonneg_left (hB _ (hnode_le j (Nat.lt_succ_iff.1 (mem_range.1 hj))))
-      (abs_nonneg _)
+      (∑ j ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) nodes j).eval x|) * B :=
+    abs_sum_mul_le_sum_abs_mul fun j hj =>
+      hB _ (hnode_le j (Nat.lt_succ_iff.1 (mem_range.1 hj)))
   have hsum_choose : ∑ j ∈ range (d + 1), ((d.choose j : ℕ) : ℝ) = (2 : ℝ) ^ d := by
     exact_mod_cast Nat.sum_range_choose d
   have hratio : 2 * ((1 + a⁻¹) / (1 - a⁻¹)) ≤ (5 / 2 : ℝ) := by
@@ -349,15 +348,14 @@ theorem abs_eval_le_coarse_of_forall_nat {d N : ℕ} {p : ℝ[X]} (hp : p.natDeg
     linarith
   calc |∑ j ∈ range (d + 1), (Lagrange.basis (range (d + 1)) nodes j).eval x *
           p.eval (nodes j)|
-      ≤ ∑ j ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) nodes j).eval x| * B := htri
-    _ ≤ ∑ j ∈ range (d + 1),
-          (((1 + a⁻¹) / (1 - a⁻¹)) ^ d * (d + 1 : ℝ) * ((d.choose j : ℕ) : ℝ)) * B :=
-        sum_le_sum fun j hj => mul_le_mul_of_nonneg_right
-          (quasiEquispaced_lagrange_basis_le hd hN (Nat.lt_succ_iff.1 (mem_range.1 hj)) hx) hB0
+      ≤ (∑ j ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) nodes j).eval x|) * B := htri
+    _ ≤ (∑ j ∈ range (d + 1),
+          ((1 + a⁻¹) / (1 - a⁻¹)) ^ d * (d + 1 : ℝ) * ((d.choose j : ℕ) : ℝ)) * B :=
+        mul_le_mul_of_nonneg_right (sum_le_sum fun j hj =>
+          quasiEquispaced_lagrange_basis_le hd hN (Nat.lt_succ_iff.1 (mem_range.1 hj)) hx) hB0
     _ = (d + 1 : ℝ) * (((1 + a⁻¹) / (1 - a⁻¹)) ^ d *
           (∑ j ∈ range (d + 1), ((d.choose j : ℕ) : ℝ))) * B := by
-        rw [← sum_mul, ← mul_sum]
-        ring_nf
+        rw [← mul_sum]; ring_nf
     _ = (d + 1 : ℝ) * (2 * ((1 + a⁻¹) / (1 - a⁻¹))) ^ d * B := by
         rw [hsum_choose, mul_pow, mul_comm (2 ^ d)]
     _ ≤ (d + 1 : ℝ) * (5 / 2 : ℝ) ^ d * B := by gcongr

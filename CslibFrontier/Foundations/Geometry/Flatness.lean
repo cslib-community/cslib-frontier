@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Topology.Compactness.Compact
 public import Mathlib.Topology.Instances.Real.Lemmas
 
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Module.ZLattice.Basic
@@ -458,16 +459,8 @@ private lemma lift_projected_dual_vec {n : ℕ} {A' : Matrix (Fin (n + 2)) (Fin 
   by_cases hi : i = i₀
   · rw [hi]
     simp only [y, Fin.insertNth_apply_same, y₀, abs_neg]
-    calc |∑ k : Fin (n + 1), (u (i₀.succAbove k) / u i₀) * y_bar k|
-        ≤ ∑ k : Fin (n + 1), |(u (i₀.succAbove k) / u i₀) * y_bar k| :=
-          Finset.abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _k : Fin (n + 1), M := by
-          refine Finset.sum_le_sum fun k _ => ?_
-          rw [abs_mul]
-          calc |u (i₀.succAbove k) / u i₀| * |y_bar k|
-              ≤ 1 * M := mul_le_mul (hratio_le k) (hw_bar_le k) (abs_nonneg _) zero_le_one
-            _ = M := one_mul _
-      _ = ((n + 1 : ℕ) : ℝ) * M := by simp [Finset.sum_const, nsmul_eq_mul]
+    simpa [Finset.card_univ] using Finset.abs_sum_mul_le Finset.univ
+      (fun k _ => hratio_le k) fun k _ => hw_bar_le k
   · obtain ⟨k, rfl⟩ := Fin.exists_succAbove_eq hi
     simp only [y, Fin.insertNth_apply_succAbove]
     have hn1 : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos n

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
 public import Mathlib.Topology.Algebra.Ring.Real
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -629,13 +628,12 @@ theorem coeffBound_pos (F : MvPolynomial (Fin n) ℝ) : 0 < coeffBound F :=
 theorem abs_horner_lt (F : MvPolynomial (Fin n) ℝ) {x : Fin n → ℝ} (hx0 : ∀ i, 0 ≤ x i)
     (hx1 : ∀ i, x i ≤ 1) (k : ℕ) (e : Fin n →₀ ℕ) : |horner F x k e| < coeffBound F := by
   calc |horner F x k e|
-      ≤ ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i,
-          |F.coeff f * expoPow x (f - e)| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i, |F.coeff f| :=
-        sum_le_sum fun f _ => by
-          rw [abs_mul, abs_of_nonneg (show 0 ≤ expoPow x (f - e) from
+      ≤ (∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i, |F.coeff f|) * 1 :=
+        abs_sum_mul_le_sum_abs_mul fun f _ => by
+          rw [abs_of_nonneg (show 0 ≤ expoPow x (f - e) from
             prod_nonneg fun i _ => pow_nonneg (hx0 i) _)]
-          exact mul_le_of_le_one_right (abs_nonneg _) (DattaThree.expoPow_le_one hx0 hx1 _)
+          exact DattaThree.expoPow_le_one hx0 hx1 _
+    _ = ∑ f ∈ F.support with e ≤ f ∧ ∀ i : Fin n, i.val < k → f i = e i, |F.coeff f| := mul_one _
     _ ≤ ∑ f ∈ F.support, |F.coeff f| :=
         sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => abs_nonneg _
     _ < coeffBound F := lt_one_add _

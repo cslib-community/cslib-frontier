@@ -10,11 +10,10 @@ module
 public import CslibFrontier.GameTheory.Strategic.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
@@ -219,13 +218,9 @@ theorem deviationCost_update_self (G : CostGame ι S) (p : ∀ i, S i → ℝ) {
 against mixed strategies. -/
 theorem abs_deviationCost_le (G : CostGame ι S) {p : ∀ i, S i → ℝ} (hp0 : ∀ j b, 0 ≤ p j b)
     (hp1 : ∀ j, ∑ b, p j b = 1) {i : ι} {M : ℝ} (hc : ∀ s, |G.cost i s| ≤ M) (a : S i) :
-    |G.deviationCost p i a| ≤ M := by
-  calc |∑ s, productWeight p s * G.cost i (Function.update s i a)|
-      ≤ ∑ s, |productWeight p s * G.cost i (Function.update s i a)| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ s, productWeight p s * M := sum_le_sum fun s _ => by
-        rw [abs_mul, abs_of_nonneg (productWeight_nonneg hp0 s)]
-        exact mul_le_mul_of_nonneg_left (hc _) (productWeight_nonneg hp0 s)
-    _ = M := by rw [← sum_mul, sum_productWeight hp1, one_mul]
+    |G.deviationCost p i a| ≤ M :=
+  (abs_sum_mul_le_sum_abs_mul fun s _ => hc _).trans_eq <| by
+    simp only [abs_of_nonneg (productWeight_nonneg hp0 _), sum_productWeight hp1, one_mul]
 
 end CostGame
 

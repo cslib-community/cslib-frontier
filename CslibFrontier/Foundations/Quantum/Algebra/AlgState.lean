@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal
 public import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import Mathlib.Analysis.Real.Sqrt
 
@@ -195,12 +196,10 @@ theorem re_apply_star_mul_le (φ : AlgState A) (a b : A) :
 /-- Cauchy–Schwarz for a finite sum of state pairings. -/
 theorem abs_sum_re_star_mul_le {ι : Type*} [Fintype ι] (φ : AlgState A) (X Y : ι → A) :
     |∑ i, (φ (star (X i) * Y i)).re| ≤
-      √(∑ i, φ.norm (X i) ^ 2) * √(∑ i, φ.norm (Y i) ^ 2) := by
-  calc
-    _ ≤ ∑ i, |(φ (star (X i) * Y i)).re| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ i, φ.norm (X i) * φ.norm (Y i) := Finset.sum_le_sum fun i _ =>
-      (Complex.abs_re_le_norm _).trans (φ.norm_apply_star_mul_le _ _)
-    _ ≤ _ := Real.sum_mul_le_sqrt_mul_sqrt _ _ _
+      √(∑ i, φ.norm (X i) ^ 2) * √(∑ i, φ.norm (Y i) ^ 2) :=
+  (Finset.abs_sum_le_sum fun _ _ =>
+    (Complex.abs_re_le_norm _).trans (φ.norm_apply_star_mul_le _ _)).trans
+    (Real.sum_mul_le_sqrt_mul_sqrt _ _ _)
 
 /-- Cauchy–Schwarz for a state pairing with a normalized left family. -/
 theorem abs_sum_re_star_mul_le_of_normalized {ι : Type*} [Fintype ι]

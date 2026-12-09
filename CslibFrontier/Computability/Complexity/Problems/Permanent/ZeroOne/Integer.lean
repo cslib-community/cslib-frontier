@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 public import Mathlib.Data.ZMod.Basic
 
@@ -85,7 +86,6 @@ theorem natAbs_intTableEntry_le {A : List (List ℤ)} {i j : ℕ} (hi : i < A.le
 theorem abs_intPermanent_le (A : List (List ℤ)) :
     |IntPermanent A| ≤ (A.length.factorial * intTableAbsSum A ^ A.length : ℕ) := by
   rw [IntPermanent, Matrix.permanent]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
   have hterm (σ : Equiv.Perm (Fin A.length)) :
       |∏ i, tableMatrix A (σ i) i| ≤ (intTableAbsSum A : ℤ) ^ A.length := by
     rw [Finset.abs_prod]
@@ -94,11 +94,8 @@ theorem abs_intPermanent_le (A : List (List ℤ)) :
             rw [tableMatrix_eq_intTableEntry, Int.abs_eq_natAbs]
             exact_mod_cast natAbs_intTableEntry_le (σ i).isLt i.isLt
       _ = (intTableAbsSum A : ℤ) ^ A.length := by simp
-  calc ∑ σ : Equiv.Perm (Fin A.length), |∏ i, tableMatrix A (σ i) i|
-      ≤ ∑ _σ : Equiv.Perm (Fin A.length), (intTableAbsSum A : ℤ) ^ A.length :=
-        Finset.sum_le_sum fun σ _ => hterm σ
-    _ = (A.length.factorial * intTableAbsSum A ^ A.length : ℕ) := by
-        simp [Finset.card_univ, Fintype.card_perm]
+  simpa [Finset.card_univ, Fintype.card_perm] using
+    Finset.abs_sum_le_card_mul Finset.univ fun σ _ => hterm σ
 
 theorem length_reduceIntTable (A : List (List ℤ)) : (reduceIntTable A).length = A.length := by
   simp [reduceIntTable]

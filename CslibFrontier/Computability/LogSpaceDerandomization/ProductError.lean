@@ -61,10 +61,8 @@ theorem abs_sum_mul_sub_mul_le {α : Type*} (T : Finset α)
     (ha : ∀ z ∈ T, |a z| ≤ CA) (hb' : ∀ z ∈ T, |b' z| ≤ CB) :
     |(∑ z ∈ T, a z * b z) - ∑ z ∈ T, a' z * b' z| ≤
       ∑ z ∈ T, (CA * |b z - b' z| + |a z - a' z| * CB) := by
-  rw [← sum_sub_distrib]
-  refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun z hz => ?_)
-  have hsub : a z * b z - a' z * b' z = a z * (b z - b' z) + (a z - a' z) * b' z := by ring
-  rw [hsub]
+  refine abs_sum_sub_sum_le_sum fun z hz => ?_
+  rw [show a z * b z - a' z * b' z = a z * (b z - b' z) + (a z - a' z) * b' z by ring]
   refine (abs_add_le _ _).trans ?_
   rw [abs_mul, abs_mul]
   exact add_le_add (mul_le_mul_of_nonneg_right (ha z hz) (abs_nonneg _))

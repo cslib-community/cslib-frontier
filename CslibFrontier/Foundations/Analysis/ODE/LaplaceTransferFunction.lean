@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Convolution
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Exp
 public import Mathlib.Analysis.Meromorphic.Order
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Analysis.LaplaceTransform.Uniqueness
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.Matrix.Normed
@@ -265,13 +266,11 @@ private theorem norm_ofReal_responseKernel_apply_le
   rw [Complex.norm_real, Real.norm_eq_abs, responseKernel_eq]
   simp only [Matrix.mul_apply]
   calc |∑ l, (∑ k, S.C i k * exp (t • S.A) k l) * S.B l j|
-      ≤ ∑ l, ∑ k, |S.C i k| * |exp (t • S.A) k l| * |S.B l j| := by
-        refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun l _ => ?_)
-        rw [abs_mul]
-        refine (mul_le_mul_of_nonneg_right (Finset.abs_sum_le_sum_abs _ _)
-          (abs_nonneg _)).trans (le_of_eq ?_)
-        rw [Finset.sum_mul]
-        exact Finset.sum_congr rfl fun k _ => by rw [abs_mul]
+    _ ≤ ∑ l, ∑ k, |S.C i k| * |exp (t • S.A) k l| * |S.B l j| :=
+        Finset.abs_sum_le_sum fun l _ => by
+          rw [abs_mul, ← Finset.sum_mul]
+          exact mul_le_mul_of_nonneg_right
+            (Finset.abs_sum_le_sum fun k _ => (abs_mul _ _).le) (abs_nonneg _)
     _ ≤ ∑ l, ∑ k, |S.C i k| * M * |S.B l j| * Real.exp (ω * t) := by
         refine Finset.sum_le_sum fun l _ => Finset.sum_le_sum fun k _ => ?_
         have := hA t ht k l

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.FiatShamir
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.SuppCases
 
@@ -212,12 +213,8 @@ at most `1`. -/
 private theorem abs_mulVec_le_of_abs_le_one {η : ℕ} {S : Matrix (Fin m) (Fin k) ℤ}
     (hS : ∀ i j, |S i j| ≤ η) {v : Fin k → ℤ} (hv : ∀ j, |v j| ≤ 1) (i : Fin m) :
     |(S *ᵥ v) i| ≤ k * η := by
-  calc |(S *ᵥ v) i| = |∑ j, S i j * v j| := rfl
-    _ ≤ ∑ j, |S i j * v j| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _j : Fin k, (η : ℤ) := Finset.sum_le_sum fun j _ => by
-      rw [abs_mul]
-      exact (mul_le_of_le_one_right (abs_nonneg _) (hv j)).trans (hS i j)
-    _ = ((k * η : ℕ) : ℤ) := by simp
+  simpa [Matrix.mulVec, dotProduct, mul_comm] using Finset.abs_sum_mul_le (A := (η : ℤ)) Finset.univ
+    (fun j _ => hv j) fun j _ => hS i j
 
 /-- **Homogeneous SIS solution from a relaxed witness.** If `S` is a secret key for `y = (A, T)`
 with entry bound `η`, and `u` is a kernel vector of `[A | T]` with `‖u_inl‖∞ ≤ B`,

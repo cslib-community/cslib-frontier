@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Dete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
 import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -232,12 +233,10 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
       |f σ x + g σ x| := by
     have hf0 : 0 ≤ f σ x := sum_nonneg fun _ _ => abs_nonneg _
     have hg0 : 0 ≤ g σ x := sum_nonneg fun z _ => mul_nonneg (hT'.mem σ x z).1 (abs_nonneg _)
-    rw [← mul_sub, abs_mul, abs_of_nonneg hmid0, abs_of_nonneg (add_nonneg hf0 hg0),
-      ← sum_sub_distrib]
-    refine (mul_le_of_le_one_left (abs_nonneg _) hmid1).trans ((abs_sum_le_sum_abs _ _).trans ?_)
-    dsimp only [f, g]
-    rw [← sum_add_distrib]
-    refine sum_le_sum fun z _ => ?_
+    rw [← mul_sub, abs_mul, abs_of_nonneg hmid0, abs_of_nonneg (add_nonneg hf0 hg0)]
+    refine (mul_le_of_le_one_left (abs_nonneg _) hmid1).trans ?_
+    dsimp only [f, g]; rw [← sum_add_distrib]
+    refine abs_sum_sub_sum_le_sum fun z _ => ?_
     rw [show T σ x z * W z - T' σ x z * W' σ z =
       (T σ x z - T' σ x z) * W z + T' σ x z * (W z - W' σ z) by ring]
     refine (abs_add_le _ _).trans (add_le_add ?_ ?_)

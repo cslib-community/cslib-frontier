@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
@@ -189,11 +190,9 @@ private theorem abs_eval_le_mul_of_cos_le {n : ℕ} (hn : 0 < n) {q : ℝ[X]} (h
     simp only [Function.iterate_one, Chebyshev.derivative_T_eval_one] at h
     exact_mod_cast (le_abs_self _).trans h
   calc |q.eval x|
-      ≤ ∑ k ∈ s, |q.eval (v k) *
-          ((∏ j ∈ s.erase k, (x - v j)) / ∏ j ∈ s.erase k, (v k - v j))| := by
-        rw [heval]; exact abs_sum_le_sum_abs _ _
-    _ ≤ ∑ k ∈ s, c * M / n * ∏ j ∈ s.erase k, (x - v j) := by
-        refine sum_le_sum fun k hk => ?_
+      ≤ ∑ k ∈ s, c * M / n * ∏ j ∈ s.erase k, (x - v j) := by
+        rw [heval]
+        refine abs_sum_le_sum fun k hk => ?_
         have hw : 0 ≤ ∏ j ∈ s.erase k, (x - v j) :=
           prod_nonneg fun j hj => sub_nonneg.2 (hvx j (mem_of_mem_erase hj))
         have hd : ∏ j ∈ s.erase k, (v k - v j) ≠ 0 := prod_ne_zero_iff.2 fun j hj =>

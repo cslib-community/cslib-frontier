@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Analysis.Polynomial.CauchyBound
 
 /-!
@@ -81,16 +82,11 @@ theorem abs_eval₂_le_coeffNorm1_mul_pow (p : Polynomial ℤ) {x R : ℝ}
     |p.eval₂ (Int.castRingHom ℝ) x| ≤ (p.coeffNorm1 : ℝ) * R ^ p.natDegree := by
   rw [eval₂_eq_sum, Polynomial.sum]
   simp only [Int.coe_castRingHom]
-  calc
-    _ ≤ ∑ i ∈ p.support, |(p.coeff i : ℝ) * x ^ i| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ i ∈ p.support, |(p.coeff i : ℝ)| * R ^ p.natDegree := by
-      refine Finset.sum_le_sum fun i hi => ?_
-      rw [abs_mul, abs_pow]
-      exact mul_le_mul_of_nonneg_left
-        ((pow_le_pow_left₀ (abs_nonneg _) hx i).trans
-          (pow_le_pow_right₀ hR (le_natDegree_of_mem_supp i hi))) (abs_nonneg _)
-    _ = _ := by
-      rw [← Finset.sum_mul, coeffNorm1, Nat.cast_sum]
-      simp only [Nat.cast_natAbs, Int.cast_abs]
+  refine (Finset.abs_sum_mul_le_sum_abs_mul (c := R ^ p.natDegree) fun i hi => ?_).trans_eq ?_
+  · rw [abs_pow]
+    exact (pow_le_pow_left₀ (abs_nonneg _) hx i).trans
+      (pow_le_pow_right₀ hR (le_natDegree_of_mem_supp i hi))
+  · rw [coeffNorm1, Nat.cast_sum]
+    simp only [Nat.cast_natAbs, Int.cast_abs]
 
 end Polynomial

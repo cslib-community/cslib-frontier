@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF
@@ -147,11 +148,8 @@ theorem abs_sum_mul_signVal_le [Fintype X] [Fintype Y]
         refine sum_congr rfl fun x hx => sum_congr rfl fun y hy => ?_
         rw [run_eq_output (mem_filter.mp hx).2 (mem_filter.mp hy).2]
         ring
-    _ ≤ ∑ i, |signVal (p.output i) * ∑ x with x ∈ p.alice i,
-          ∑ y with y ∈ p.bob i, (ν (x, y)).toReal * signVal (f x y)| :=
-        abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _i : Fin p.size, discrepancy ν f :=
-        sum_le_sum fun i _ => by
+    _ ≤ (Finset.univ : Finset (Fin p.size)).card * discrepancy ν f :=
+        abs_sum_le_card_mul _ fun i _ => by
           rw [abs_mul, abs_signVal, one_mul]
           exact abs_sum_le_discrepancy ν f _ _
     _ = p.size * discrepancy ν f := by simp

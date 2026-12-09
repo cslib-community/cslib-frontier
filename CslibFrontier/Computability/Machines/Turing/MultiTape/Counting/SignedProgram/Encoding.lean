@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram
 public import CslibFrontier.Foundations.Data.List.UnaryCode
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -260,12 +260,7 @@ public theorem signedWitness_eq_sum_verifier {ℓ : ℕ} (x : Fin ℓ → Bool) 
 public theorem abs_signedWitness_le {ℓ : ℕ} (x : Fin ℓ → Bool) :
     |signedWitness x| ≤ (2 : ℤ) ^ (ℓ ^ 100) := by
   rw [signedWitness_eq_sum_verifier]
-  calc
-    _ ≤ _ := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _y : Fin (ℓ ^ 100) → Bool, (1 : ℤ) := by
-      apply Finset.sum_le_sum
-      intro y _
-      cases signedVerifier x y true <;> cases signedVerifier x y false <;> decide
-    _ = _ := by simp
+  refine (Finset.abs_sum_le_card_mul (A := (1 : ℤ)) Finset.univ fun y _ => by
+    cases signedVerifier x y true <;> cases signedVerifier x y false <;> decide).trans_eq (by simp)
 
 end Turing.MultiTapeCTM.SignedProgram

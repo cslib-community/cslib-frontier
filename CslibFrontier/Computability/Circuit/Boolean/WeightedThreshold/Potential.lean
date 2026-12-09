@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!
@@ -513,16 +514,14 @@ at most `P.priority i - 1`. -/
 private theorem abs_sum_later_le_priority_sub_one (z : Fin g → Bool) (i : Fin g) :
     |∑ j : Fin g, if i < j then P.priority j * P.gateWeight j i * (z j).toNat else 0| ≤
       P.priority i - 1 := by
-  refine (abs_sum_le_sum_abs _ _).trans ?_
-  have hle : (∑ j : Fin g, |if i < j then P.priority j * P.gateWeight j i * (z j).toNat else 0|) ≤
-      ∑ j : Fin g, if i < j then P.priority j * |P.gateWeight j i| else 0 := by
-    apply sum_le_sum
-    intro j _
-    split_ifs with hij
-    · rw [abs_mul, abs_mul, abs_of_pos (P.priority_pos j)]
-      have hz : |((z j).toNat : ℝ)| ≤ 1 := by cases z j <;> norm_num
-      exact mul_le_of_le_one_right (mul_nonneg (le_of_lt (P.priority_pos j)) (abs_nonneg _)) hz
-    · simp
+  have hle : |∑ j : Fin g, if i < j then P.priority j * P.gateWeight j i * (z j).toNat else 0| ≤
+      ∑ j : Fin g, if i < j then P.priority j * |P.gateWeight j i| else 0 :=
+    abs_sum_le_sum fun j _ => by
+      split_ifs with hij
+      · rw [abs_mul, abs_mul, abs_of_pos (P.priority_pos j)]
+        have hz : |((z j).toNat : ℝ)| ≤ 1 := by cases z j <;> norm_num
+        exact mul_le_of_le_one_right (mul_nonneg (le_of_lt (P.priority_pos j)) (abs_nonneg _)) hz
+      · simp
   linarith [P.priority_eq i]
 
 /-- If `|b_{j, i}| ≤ W` for all `i < j`, then `P.priority i ≤ (W + 1) ^ (g - 1 - i)`. -/

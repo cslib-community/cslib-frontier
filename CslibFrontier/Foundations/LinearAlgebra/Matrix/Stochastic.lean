@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Stochastic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 
 /-!
@@ -62,12 +62,9 @@ theorem exists_vecMul_eq_self_of_mem_rowStochastic [Nonempty n] {M : Matrix n n 
   obtain ⟨v, hv0, hv⟩ := exists_vecMul_eq_zero_iff.2 hdet
   rw [vecMul_sub, vecMul_one, sub_eq_zero] at hv
   set w : n → ℝ := fun i => |v i|
-  have hle : ∀ j, w j ≤ (w ᵥ* M) j := fun j => by
-    calc w j = |(v ᵥ* M) j| := by rw [hv]
-      _ = |∑ i, v i * M i j| := rfl
-      _ ≤ ∑ i, |v i * M i j| := abs_sum_le_sum_abs _ _
-      _ = (w ᵥ* M) j := sum_congr rfl fun i _ => by
-          rw [abs_mul, abs_of_nonneg (nonneg_of_mem_rowStochastic hM)]
+  have hle : ∀ j, w j ≤ (w ᵥ* M) j := fun j =>
+    (congrArg abs (congrFun hv.symm j)).trans_le (abs_sum_le_sum fun i _ => by
+      rw [abs_mul, abs_of_nonneg (nonneg_of_mem_rowStochastic hM)])
   have htotal : ∑ j, (w ᵥ* M) j = ∑ j, w j := by
     simp only [vecMul, dotProduct]
     rw [sum_comm]

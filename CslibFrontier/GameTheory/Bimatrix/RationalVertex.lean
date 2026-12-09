@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Int.Radix
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.ShapleyOrientation
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
@@ -393,9 +394,8 @@ private lemma eq_zero_of_sum_pert_weights {n B : ℕ} {K_B : ℤ}
     · simp only [a, hkn, ↓reduceDIte]; exact (hbd _).trans_lt (by nlinarith)
     · rw [show k = n by omega]
       simp only [a, Nat.lt_irrefl, ↓reduceDIte, ↓reduceIte]
-      have hs : |∑ j : Fin n, c j| ≤ (n : ℤ) * B :=
-        (Finset.abs_sum_le_sum_abs _ _).trans <|
-          (Finset.sum_le_sum fun j _ => hbd j).trans_eq (by simp)
+      have hs : |∑ j : Fin n, c j| ≤ (n : ℤ) * B := by
+        simpa using Finset.abs_sum_le_card_mul (Finset.univ : Finset (Fin n)) fun j _ => hbd j
       nlinarith
   have hk0 := Int.eq_zero_of_sum_mul_pow_eq_zero ha_bd hradix (n - 1 - j.val) (by omega)
   simp only [a, show n - 1 - j.val < n by omega, ↓reduceDIte] at hk0
@@ -767,9 +767,8 @@ theorem unperturbed_feasible_of_pert {k H p : ℕ} {M_int : Matrix κ (Fin k) �
         ((M_int.map Int.cast : Matrix κ (Fin k) ℚ) *ᵥ u) r| ≤
         (k : ℚ) * H * (((k.factorial * H ^ k : ℕ) : ℚ) / K_B) := by
       rw [← Pi.sub_apply, ← mulVec_sub, mulVec, dotProduct]
-      refine (Finset.abs_sum_le_sum_abs _ _).trans <|
-        (Finset.sum_le_sum (g := fun _ => (H : ℚ) * (((k.factorial * H ^ k : ℕ) : ℚ) / K_B))
-          fun j _ => ?_).trans_eq (by simp [mul_assoc])
+      refine (Finset.abs_sum_le_card_mul (A := (H : ℚ) * (((k.factorial * H ^ k : ℕ) : ℚ) / K_B))
+        Finset.univ fun j _ => ?_).trans_eq (by simp [mul_assoc])
       rw [abs_mul, Pi.sub_apply, Matrix.map_apply, abs_sub_comm]
       exact mul_le_mul (by exact_mod_cast hM r j) (hdiff_bd j) (abs_nonneg _) (Nat.cast_nonneg _)
     have hv_le : ((M_int.map Int.cast : Matrix κ (Fin k) ℚ) *ᵥ v) r - b_unpert r ≤

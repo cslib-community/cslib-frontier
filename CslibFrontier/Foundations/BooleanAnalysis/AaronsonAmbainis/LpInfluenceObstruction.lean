@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.RingTheory.Polynomial.Chebyshev
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
@@ -935,15 +936,9 @@ private theorem chebTribesAddr_deg_and_range {k m w : ℕ} (hk : 4 ≤ k) (hm8 :
       rw [← Fintype.prod_sum ψ]
       refine prod_eq_one fun s _ => ?_
       rw [Fintype.sum_bool]; simp only [ψ, signVal_false, signVal_true]; ring
-    calc |chebTribesAddr k m w z|
-        ≤ ∑ ℓ : Fin k → Bool,
-            |signVal (z (Sum.inr ℓ)) * chebTribesWeight k m w ℓ (fun s q => z (Sum.inl (s, q)))| :=
-          abs_sum_le_sum_abs _ _
-      _ = ∑ ℓ : Fin k → Bool, chebTribesWeight k m w ℓ (fun s q => z (Sum.inl (s, q))) :=
-          sum_congr rfl fun ℓ _ => by
-            rw [abs_mul, show |signVal (z (Sum.inr ℓ))| = 1 by cases z _ <;> simp [signVal],
-              one_mul, abs_of_nonneg (hw_nn ℓ)]
-      _ = 1 := hw_sum
+    refine (abs_sum_le_sum fun ℓ _ => ?_).trans_eq hw_sum
+    rw [abs_mul, show |signVal (z (Sum.inr ℓ))| = 1 by cases z _ <;> simp [signVal],
+      one_mul, abs_of_nonneg (hw_nn ℓ)]
 
 private theorem chebTribesAddr_var_eq (k m w : ℕ) :
     𝔼 z, (chebTribesAddr k m w z - 𝔼 z', chebTribesAddr k m w z') ^ 2 =

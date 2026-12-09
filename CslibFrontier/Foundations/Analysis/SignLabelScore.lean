@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Basic.Sign.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -106,17 +107,9 @@ private theorem abs_weightedSignError_le {m : ℕ} (w : Fin m → ℕ) (a : Fin 
   have hweight : (∑ i, (w i : ℝ)) ≤ M := by exact_mod_cast hw
   let δ : ℝ := (4 * ((M : ℝ) + 1))⁻¹
   simp only [Int.cast_sum, Int.cast_mul, Int.cast_natCast, SignType.intCast_cast]
-  rw [← Finset.sum_sub_distrib]
-  calc
-    _ ≤ ∑ i, |(w i : ℝ) * a i - (w i : ℝ) * (s i : ℝ)| :=
-      Finset.abs_sum_le_sum_abs _ _
-    _ = ∑ i, (w i : ℝ) * |a i - (s i : ℝ)| := by
-      apply Finset.sum_congr rfl
-      intro i _
-      rw [← mul_sub, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
-    _ ≤ ∑ i, (w i : ℝ) * δ :=
-      Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (ha i) (Nat.cast_nonneg _)
-    _ = (∑ i, (w i : ℝ)) * δ := (Finset.sum_mul _ _ _).symm
+  calc _ ≤ (∑ i, (w i : ℝ)) * δ := by
+        simpa only [← Finset.sum_sub_distrib, ← mul_sub, Nat.abs_cast] using
+          Finset.abs_sum_mul_le_sum_abs_mul (a := fun i => (w i : ℝ)) fun i _ => ha i
     _ ≤ M * δ := mul_le_mul_of_nonneg_right hweight (by dsimp only [δ]; positivity)
     _ ≤ (1 : ℝ) / 4 := mul_inv_four_mul_succ_le M
 

@@ -10,6 +10,7 @@ module
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -161,13 +162,8 @@ theorem dist_projectToPMF_le [Nonempty I] (p : PMF I) (q : I → ℝ) :
     have h2 : ∑ x : I, |(p x).toReal - max (q x) 0| ≤ ∑ x : I, |(p x).toReal - q x| :=
       Finset.sum_le_sum fun x _ => abs_sub_max_zero_le ENNReal.toReal_nonneg
     have h3 : |(∑ y : I, max (q y) 0) - 1| ≤ ∑ x : I, |(p x).toReal - max (q x) 0| := by
-      have hsub : (∑ y : I, max (q y) 0) - 1 = ∑ x : I, (max (q x) 0 - (p x).toReal) := by
-        rw [Finset.sum_sub_distrib, sum_toReal]
-      rw [hsub]
-      calc |∑ x : I, (max (q x) 0 - (p x).toReal)|
-          ≤ ∑ x : I, |max (q x) 0 - (p x).toReal| := Finset.abs_sum_le_sum_abs _ _
-        _ = ∑ x : I, |(p x).toReal - max (q x) 0| :=
-            Finset.sum_congr rfl fun x _ => abs_sub_comm _ _
+      rw [← sum_toReal p]
+      exact Finset.abs_sum_sub_sum_le_sum fun x _ => (abs_sub_comm _ _).le
     linarith
   · have hZ0 : ∑ y : I, max (q y) 0 = 0 :=
       le_antisymm (not_lt.mp hZ) (Finset.sum_nonneg fun y _ => le_max_right _ _)

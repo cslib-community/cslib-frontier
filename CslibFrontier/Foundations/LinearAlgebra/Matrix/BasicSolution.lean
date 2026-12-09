@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegativeForm
 public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
@@ -129,10 +130,8 @@ theorem card_support_le_of_forall_mulVec_eq_zero [DecidableEq K] {A : Matrix m n
 /-- A sum of `card m` products of entries bounded by `B` is bounded by `card m * B ^ 2`. -/
 private theorem abs_sum_mul_le {u v : m → ℤ} {B : ℕ} (hu : ∀ i, |u i| ≤ B) (hv : ∀ i, |v i| ≤ B) :
     |∑ i, u i * v i| ≤ (Fintype.card m * B ^ 2 : ℕ) := by
-  calc |∑ i, u i * v i| ≤ ∑ i, |u i * v i| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _i : m, ((B : ℤ) * B) := Finset.sum_le_sum fun i _ =>
-        (abs_mul _ _).trans_le (mul_le_mul (hu i) (hv i) (abs_nonneg _) (Nat.cast_nonneg _))
-    _ = (Fintype.card m * B ^ 2 : ℕ) := by simp [sq]
+  simpa [Finset.card_univ, sq] using Finset.abs_sum_le_card_mul (A := (B : ℤ) * B) Finset.univ
+    fun i _ => (abs_mul _ _).trans_le (mul_le_mul (hu i) (hv i) (abs_nonneg _) (Nat.cast_nonneg _))
 
 /-- **The Gram system of a basic solution.** If `A *ᵥ y = b` and no nonzero kernel vector of `A`
 is supported inside the support of `y`, then `y` is the unique solution of a square integer

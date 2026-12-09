@@ -8,6 +8,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChildError
 public import CslibFrontier.Computability.LogSpaceDerandomization.GridRowMoment
 public import CslibFrontier.Foundations.Probability.SpectralPayment
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 
 /-!
 # Actual finite estimated residual input
@@ -154,13 +155,9 @@ theorem estimatedPositiveSample_abs_le
         σ x z hm
   have hp : |∑ z, child req.left σ x z * child req.right σ z y| ≤ HP.K * CA * (2 * CB) := by
     rw [← sum_subset (subset_univ T) fun z _ hz' => by rw [hz z hz', zero_mul]]
-    calc
-      _ ≤ ∑ z ∈ T, |child req.left σ x z * child req.right σ z y| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _z ∈ T, CA * (2 * CB) := sum_le_sum fun z _ => by
-        rw [abs_mul]
-        exact mul_le_mul (hl z) (hr z) (abs_nonneg _) hCA
-      _ = T.card * (CA * (2 * CB)) := by simp
-      _ ≤ _ := by rw [← mul_assoc]; gcongr
+    refine (abs_sum_le_card_mul T fun z _ => by
+      rw [abs_mul]; exact mul_le_mul (hl z) (hr z) (abs_nonneg _) hCA).trans ?_
+    rw [← mul_assoc]; gcongr
   have ratioD : HierarchyTask.usageRatio (channels D) terminal req.direct y =
       gridMass P kt / gridMass P (max kt kb) :=
     usageRatio_grid D terminal req.direct kt (max kt kb) rfl (rate_min kt kb) y
@@ -225,9 +222,9 @@ theorem estimatedResidualInput_abs_le
       (incomingChildren_final_range HP D id Kc _ _ _ _ neg l rfl σ x y)
       (by unfold gridMass rate; positivity)
   unfold estimatedResidualInput estimatedResidualBound
-  exact (abs_sub _ _).trans (add_le_add ((abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i _ =>
+  exact (abs_sub _ _).trans (add_le_add (abs_sum_le_sum fun i _ =>
     estimatedPositiveSample_abs_le HP hK D R l i ks km kt (kb i) ss sm st Kc (cutoff i)
-      (hCB i) (hcut i) (raw precision i) (prep precision i) (maximum precision i) σ x y)) hn)
+      (hCB i) (hcut i) (raw precision i) (prep precision i) (maximum precision i) σ x y) hn)
 
 /-- Nonnegative finite payment; zero cutoffs and empty slices need no exceptional rule. -/
 theorem estimatedResidualBound_nonneg

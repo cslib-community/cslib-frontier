@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Azuma
 public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import Mathlib.Probability.Kernel.IonescuTulcea.Traj
 public import Mathlib.Probability.Process.Filtration
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
@@ -174,13 +175,8 @@ private theorem pbValue_abs_le {ps : List I} {f : ℕ → ℝ} {C : ℝ} (hC : �
     rw [← PMF.tsum_toReal (PMF.poissonBinomial (ps.drop k))]
     exact (tsum_eq_sum fun j hj => by
       simp [PMF.poissonBinomial_eq_zero_of_lt (by simpa using hj : (ps.drop k).length < j)]).symm
-  calc |pbValue ps f k m|
-      ≤ ∑ j ∈ Finset.range ((ps.drop k).length + 1),
-          (PMF.poissonBinomial (ps.drop k) j).toReal * C :=
-        (Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun j _ => by
-          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          exact mul_le_mul_of_nonneg_left (hC (m + j)) ENNReal.toReal_nonneg
-    _ = C := by rw [← Finset.sum_mul, hsum, one_mul]
+  exact (Finset.abs_sum_mul_le_sum_abs_mul fun j _ => hC (m + j)).trans_eq <| by
+    simp only [abs_of_nonneg ENNReal.toReal_nonneg, hsum, one_mul]
 
 end BackwardInduction
 

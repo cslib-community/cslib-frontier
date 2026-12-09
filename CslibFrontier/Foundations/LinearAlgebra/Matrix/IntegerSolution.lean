@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegativeForm
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import CslibFrontier.Foundations.Data.Int.Radix
 import Mathlib.Order.WellFounded
 import Mathlib.Tactic.Positivity
@@ -145,12 +146,9 @@ private theorem exists_nonneg_int_mulVec_eq_le_fin {m n B : ℕ}
   have hb' : ∀ i, |b' i| ≤ C := by
     intro i
     calc |b' i| ≤ |b i| + |(A *ᵥ z) i| := abs_sub _ _
-      _ ≤ B + ∑ _j : Fin n, (B : ℤ) * K := by
-        apply add_le_add (hb i)
-        change |∑ j, A i j * z j| ≤ _
-        exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hA i j) (hz j) (abs_nonneg _) (by positivity))
+      _ ≤ B + (Finset.univ : Finset (Fin n)).card * ((B : ℤ) * K) := add_le_add (hb i)
+          (Finset.abs_sum_le_card_mul Finset.univ fun j _ => (abs_mul _ _).trans_le
+            (mul_le_mul (hA i j) (hz j) (abs_nonneg _) (by positivity)))
       _ = (C : ℤ) := by simp [C]; ring
   have hAC : ∀ i j, |AJ i j| ≤ C := fun i j =>
     (hA i j.val).trans (Int.ofNat_le.mpr (Nat.le_add_right B _))

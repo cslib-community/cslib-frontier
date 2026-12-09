@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reindex
 public import CslibFrontier.Probability.PairwiseIndependentHash.FrameChannel
+import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 
 /-!
 # Conditional averaging on retention slices
@@ -227,13 +228,11 @@ theorem abs_wrap_le [NeZero L] (g : SpecialLinearGroup (Fin H) ℤ) (c : Fin H �
   simp only [wrap, abs_neg]
   have hx : |wrapTarget g c w i| ≤ L * (∑ j, |g i j| + |c i|) := calc
     |wrapTarget g c w i| ≤ |∑ j, g i j * ((w j).val : ℤ)| + |c i| := abs_add_le _ _
-    _ ≤ ∑ j, |g i j| * L + |c i| * L := add_le_add
-        ((abs_sum_le_sum_abs _ _).trans <| sum_le_sum fun j _ ↦ by
-          rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
-          exact mul_le_mul_of_nonneg_left (by exact_mod_cast (mem_retentionBox.1 hw j).le)
-            (abs_nonneg _))
+    _ ≤ (∑ j, |g i j|) * L + |c i| * L := add_le_add
+        (abs_sum_mul_le_sum_abs_mul fun j _ ↦ (abs_of_nonneg (Int.natCast_nonneg _)).trans_le
+          (by exact_mod_cast (mem_retentionBox.1 hw j).le))
         (le_mul_of_one_le_right (abs_nonneg _) hL)
-    _ = L * (∑ j, |g i j| + |c i|) := by rw [← sum_mul]; ring
+    _ = L * (∑ j, |g i j| + |c i|) := by ring
   generalize wrapTarget g c w i = x at hx ⊢
   generalize ∑ j, |g i j| + |c i| = S at hx ⊢
   have hlo := Int.mul_ediv_self_le (x := x) hL.ne'
