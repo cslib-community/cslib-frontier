@@ -142,9 +142,9 @@ theorem IsUniversalHash.isStrongExtractor_of_entropy_div
   rw [hcard, ENNReal.toReal_ofReal (by positivity)]
   have hrad : (2 : ℝ) ^ k * (2 ^ (-((k : ℝ) / δ)) + (1 + δ) / 2 ^ k) - 1 =
       2 ^ ((k : ℝ) - (k : ℝ) / δ) + δ := by
-    rw [mul_add, mul_div_cancel₀ _ (by positivity),
-      show (2 : ℝ) ^ k * (2 : ℝ) ^ (-((k : ℝ) / δ)) = 2 ^ ((k : ℝ) - (k : ℝ) / δ) by real_log]
-    ring
+    rw [mul_add, mul_div_cancel₀ _ (by positivity), ← Real.rpow_natCast,
+      ← Real.rpow_add (by norm_num)]
+    ring_nf
   rw [hrad]
   have hs := Real.sqrt_le_sqrt (show (2 : ℝ) ^ ((k : ℝ) - (k : ℝ) / δ) + δ ≤
       2 ^ 2 * (2 * δ) by linarith)

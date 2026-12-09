@@ -157,9 +157,9 @@ private theorem weightLayer_deficit {n r : ℕ} (hr : r ≤ n)
   have hne : (weightLayer n r).Nonempty := weightLayer_nonempty hr
   refine ⟨hne, ((uniformDeficit_le_iff hne).mpr ?_).trans (le_add_of_nonneg_left (by norm_num))⟩
   simp only [Fintype.card_fin]
-  have hcard_pos : (0 : ℝ) < (weightLayer n r).card := by exact_mod_cast hne.card_pos
-  have hcard' : (2 : ℝ) ^ n ≤ 2 * ((n : ℝ) + 1) * (weightLayer n r).card := by exact_mod_cast hcard
-  real_log [Real.logb, hcard']
+  rw [Real.rpow_sub (by norm_num), Real.rpow_natCast,
+    Real.rpow_logb (by norm_num) (by norm_num) (by positivity), div_le_iff₀ (by positivity)]
+  exact_mod_cast (mul_comm (2 * (n + 1)) _ ▸ hcard)
 
 /-- Both middle Hamming layers are nonempty and have deficit at most `strictMajorityDeficitBound n`
 for `2 ≤ n`. -/
