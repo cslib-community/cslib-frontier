@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-public import CslibFrontier.Foundations.Data.Nat.QuasiPolynomialBound
+public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
@@ -189,7 +189,7 @@ every large length, are satisfied by no assignment computed by an `AC⁰[m]` cir
 and code length at most `2 ^ Nat.nthRoot r_w |x|`, with variables read in binary. -/
 private theorem exists_hard_formula {d m : ℕ} (hm : 2 ≤ m)
     (huniform : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits → ∃ s : ℕ → ℕ,
-      QuasiPolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
+      QuasipolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
         C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
         C.depth ≤ d ∧ C.size ≤ s n) :
     ∃ (r_w : ℕ) (H : Set (List Bool)) (R : CookLevin.Quasilinear.PolySuccinctReduction H),
@@ -279,7 +279,7 @@ evaluation give every language in `P` such circuits of depth `d + 1`
 witnesses with short codes (`Unbounded.exists_computes_code_le`), so that
 `exists_hard_formula` applies. It is used with an easy-witness lemma for `NEXP` or `NQuasiP`. -/
 public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 2 ≤ m) {s : ℕ → ℕ}
-    (hs : QuasiPolynomiallyBounded s)
+    (hs : QuasipolynomiallyBounded s)
     (hEval : ∀ N, ∃ C : Circuit Unbounded.extSignature N 1,
       C.Computes (Unbounded.extInterpretation (modGate m)) (single (circuitEvalLanguage.slice N)) ∧
       C.depth ≤ d ∧ C.size ≤ s N) :
@@ -300,15 +300,16 @@ public theorem exists_hard_formula_deMorgan {d m : ℕ} (hm : 2 ≤ m) {s : ℕ 
     obtain ⟨C, p, hp, hC⟩ := mem_PPoly_iff_exists_circuits.1
       (mem_PPolyOn_encBits_iff.1 (P_subset_PPolyOn hL))
     refine ⟨fun n => t (n + 124 * (p n + 1) * (n + p n + 2)) + 2,
-      (htq.comp (by fun_prop)).add (.const 2), fun n => ?_⟩
+      (htq.comp_polynomiallyBounded (by fun_prop)).add (.const 2), fun n => ?_⟩
     exact exists_circuits_of_circuitEval_circuits htm hEval (fun k => ⟨C k, hC k⟩) n
   -- the code length of the witnesses
   obtain ⟨c₁, hW⟩ := Unbounded.exists_computes_code_le (by omega : 0 < m) htm hEval
-  obtain ⟨c₀, k₀, hcode⟩ : QuasiPolynomiallyBounded fun n =>
+  have hcodeQ : QuasipolynomiallyBounded fun n =>
       c₁ * (249 * (n + 1) ^ 2 + t (249 * (n + 1) ^ 2)) ^ 3 :=
-    (QuasiPolynomiallyBounded.const c₁).mul
-      (((QuasiPolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add
-        (htq.comp (by fun_prop))).pow 3)
+    (QuasipolynomiallyBounded.const c₁).mul
+      (((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add
+        (htq.comp_polynomiallyBounded (by fun_prop))).pow 3)
+  obtain ⟨c₀, k₀, hcode⟩ := hcodeQ.exists_le_two_pow_log_succ
   obtain ⟨cr, kr, hr_le⟩ := R.variableBits_polyTime.polyBounded_length.exists_le
   refine ⟨(k₀ + 1) * r_w, H, R, Nat.mul_pos (Nat.succ_pos _) hrw, hH, fun c N₀ => ?_⟩
   obtain ⟨N₁, hN₁⟩ := eventually_atTop.1

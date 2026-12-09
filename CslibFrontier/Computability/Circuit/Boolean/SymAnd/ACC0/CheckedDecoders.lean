@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
-public import CslibFrontier.Foundations.Data.Nat.QuasiPolynomialBound
+public import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -68,11 +68,12 @@ private theorem certificateLength_polyTime_and_le {nG : List Bool → ℕ}
     have hpow := binary_two_pow
     polytime
   obtain ⟨cn, kn, hn_le⟩ := hnG.polyBounded_length.exists_le
-  have hQ : QuasiPolynomiallyBounded Q := ⟨c, k, fun _ => le_rfl⟩
-  have hbudget : QuasiPolynomiallyBounded
+  have hQ : QuasipolynomiallyBounded Q := .of_le_two_pow_log_succ fun _ => le_rfl
+  have hbudget : QuasipolynomiallyBounded
       fun n => 2 * Q ((2 * n + 1) + cn * (n + 1) ^ kn) + 1 :=
-    ((QuasiPolynomiallyBounded.const 2).mul (hQ.comp (by fun_prop))).add (.const 1)
-  obtain ⟨slack, degree, hle⟩ := hbudget
+    ((QuasipolynomiallyBounded.const 2).mul
+      (hQ.comp_polynomiallyBounded (by fun_prop))).add (.const 1)
+  obtain ⟨slack, degree, hle⟩ := hbudget.exists_le_two_pow_log_succ
   refine ⟨slack, degree, fun x => le_trans ?_ (hle x.length)⟩
   have h := hn_le x
   simp only [encUnary_apply, List.length_replicate] at h
@@ -91,7 +92,7 @@ language of the run bits of a machine computing the bits of `F`, which is in `P`
 (`computableInPolyTime_runBit`). -/
 theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
     (hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits → ∃ s : ℕ → ℕ,
-      QuasiPolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
+      QuasipolynomiallyBounded s ∧ ∀ n, ∃ C : Circuit Unbounded.extSignature n 1,
         C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
         C.depth ≤ d ∧ C.size ≤ s n)
     {a J : List Bool → ℕ} (ha : ComputableInPolyTime a encBits encUnary)
@@ -124,10 +125,11 @@ theorem exists_checkedDecoders {m d : ℕ} (hm : 0 < m)
   let L : Language Bool := {w | runBit tm cT dT J W w = true}
   obtain ⟨s, hs, hC⟩ := hP L ⟨_, computableInPolyTime_runBit tm cT dT hJ hW, fun _ => Iff.rfl⟩
   obtain ⟨c₀, hG⟩ := Unbounded.exists_hardwirePrefix_code_le hm hC
-  obtain ⟨cG, kG, hcode⟩ : QuasiPolynomiallyBounded fun N => c₀ * (N + s N + 1) ^ 3 :=
-    (QuasiPolynomiallyBounded.const c₀).mul
-      ((((QuasiPolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add hs).add
+  have hcodeQ : QuasipolynomiallyBounded fun N => c₀ * (N + s N + 1) ^ 3 :=
+    (QuasipolynomiallyBounded.const c₀).mul
+      ((((QuasipolynomiallyBounded.of_polynomiallyBounded (by fun_prop)).add hs).add
         (.const 1)).pow 3)
+  obtain ⟨cG, kG, hcode⟩ := hcodeQ.exists_le_two_pow_log_succ
   -- the code-length budget of the guessed circuit
   let nG : List Bool → ℕ := fun x => J x + W x + a x
   let Q : ℕ → ℕ := fun N => 2 ^ (cG * (Nat.log 2 N + 1) ^ kG)

@@ -33,7 +33,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
-import CslibFrontier.Foundations.Data.Nat.QuasiPolynomialBound
+import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
 import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -1265,9 +1265,9 @@ theorem checkedACC0WitnessLanguage_mem_NTIME_of_acc0SAT (dC dD dW : ℕ) {m : �
   refine ⟨r_w, δ, c₀, hrw_pos, hδ0, hδ1, hc₀, ?_⟩
   intro q₁ q r R c₁ hq₁ hq hr hq₁_le₀ hq_le₀
   obtain ⟨ℓ, slack, degree, C₁, D, hℓ, hℓ_le₁, hC₁, hD, hdC, hdD⟩ := R
-  obtain ⟨cℓ, hℓ_le₀⟩ := QuasiPolynomiallyBounded.exists_le_mul_two_pow_nthRoot
-    (s := fun n => 2 ^ (slack * (Nat.log 2 n + 1) ^ degree)) ⟨slack, degree, fun _ => le_rfl⟩
-    hrw_pos
+  obtain ⟨cℓ, hℓ_le₀⟩ := QuasipolynomiallyBounded.exists_le_mul_two_pow_nthRoot
+    (f := fun n => 2 ^ (slack * (Nat.log 2 n + 1) ^ degree))
+    (.of_le_two_pow_log_succ fun _ => le_rfl) hrw_pos
   obtain ⟨c, hq₁_le, hq_le, hℓ_le⟩ : ∃ c : ℕ,
       (∀ x, q₁ x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
       (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
