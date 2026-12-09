@@ -4331,6 +4331,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeInsert
 public import CslibFrontier.Computability.MCSP.SuperTwoN
 public import CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks
 public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdversary
+public import CslibFrontier.Probability.Distinguishing.IndependentNoise
 public import CslibFrontier.Probability.Distinguishing.LinearSystem
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
 public import CslibFrontier.Tactic.CommuteLeft
