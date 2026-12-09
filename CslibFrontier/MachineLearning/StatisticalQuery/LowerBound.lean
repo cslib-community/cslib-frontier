@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Languages.Probabilistic.QueriesWith
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.PiL2

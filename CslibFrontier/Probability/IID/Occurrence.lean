@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 
 /-!

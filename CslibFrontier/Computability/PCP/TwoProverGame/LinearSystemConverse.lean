@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
