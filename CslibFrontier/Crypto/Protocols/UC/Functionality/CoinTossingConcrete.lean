@@ -59,9 +59,10 @@ so callers refute bounds below `1` directly via `Game.SuccWithin.not_of_lt`.
 * `Cslib.Crypto.Protocols.UC.flipCoinOutput`, `Cslib.Crypto.Protocols.UC.flipCoinStatus`,
   `Cslib.Crypto.Protocols.UC.flipCoinNetR`, `Cslib.Crypto.Protocols.UC.flipCoinPartyEnv`,
   `Cslib.Crypto.Protocols.UC.flipCoinAdv`: bit-flip symmetry transforms on `fcoin` ports.
-* `Cslib.Crypto.Protocols.UC.fcoinWith`, `Cslib.Crypto.Protocols.UC.coinGuessGame`,
-  `Cslib.Crypto.Protocols.UC.coinGuessAttack`: parameterized coin-draw functionality, pre-delivery
-  guessing game, and `2`-query guessing strategy.
+* `Cslib.Crypto.Protocols.UC.fcoinWith`, `Cslib.Crypto.Protocols.UC.fcoinWith_unifBool_eq`,
+  `Cslib.Crypto.Protocols.UC.coinGuessGame`, `Cslib.Crypto.Protocols.UC.coinGuessAttack`:
+  parameterized coin-draw functionality, pre-delivery guessing game, and `2`-query guessing
+  strategy.
 
 ## Main results
 
@@ -76,8 +77,7 @@ so callers refute bounds below `1` directly via `Game.SuccWithin.not_of_lt`.
   `Cslib.Crypto.Protocols.UC.fcoin_bitFlip_indistinguishableWithin`: exact bit-flip execution
   symmetry (`0`-error `Game.IndistinguishableWithin` for all `A`, `C`, `{Resource : Type*}`,
   `Within`, `z`).
-* `Cslib.Crypto.Protocols.UC.fcoinWith_unifBool_eq`,
-  `Cslib.Crypto.Protocols.UC.succProbability_coinGuessGame_le_half`,
+* `Cslib.Crypto.Protocols.UC.succProbability_coinGuessGame_le_half`,
   `Cslib.Crypto.Protocols.UC.fcoin_guess_succWithin`: `1 / 2` pre-delivery unpredictability bound
   whenever `(0 : Fin 2) ∉ C`.
 * `Cslib.Crypto.Protocols.UC.coinGuessAttack_isQueryBounded`,
@@ -1129,8 +1129,7 @@ private theorem preDeliv_coinGuess_eq_flip {AdvQ AdvR : Type} (A : FcoinAdversar
       simp only [execMachine, Machine.comp, corruptRouter, fcoin, IdealFunctionality.toProtocol,
         liftAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
         decide_eq_false hC0] at hs
-      rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨_, _, hw⟩
-      exact congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hw)
+      exact Probability.PMF.snd_eq_of_mem_support_map_pair hs
     subst hsF
     exact maskBeforeDeliv0_sym A C κ (Z κ z) sA _ ⟨rfl, rfl, rfl⟩
   have hpt := congrArg (fun p => p (some (g, some (!c)))) hrun
@@ -1197,10 +1196,10 @@ theorem succProbability_coinGuessGame_le_half {AdvQ AdvR : Type} (A : FcoinAdver
           rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
       _ ≤ (2 : ℝ≥0∞)⁻¹ * 1 := by gcongr
       _ = (2 : ℝ≥0∞)⁻¹ := mul_one _
+  obtain ⟨p, hp, hple⟩ := ENNReal.le_coe_iff.mp (hle_enn.trans_eq (by norm_num) :
+    (coinGuessGame unifBool A C z Z κ) true ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞))
   change ((coinGuessGame unifBool A C z Z κ) true).toNNReal ≤ 1 / 2
-  have hle_to : ((coinGuessGame unifBool A C z Z κ) true).toNNReal ≤ ((2 : ℝ≥0∞)⁻¹).toNNReal :=
-    ENNReal.toNNReal_mono (by simp) hle_enn
-  simpa [one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using hle_to
+  simpa [hp] using hple
 
 /-- **Concrete `1 / 2` pre-delivery unpredictability.** Whenever `(0 : Fin 2) ∉ C`,
 `coinGuessGame unifBool A C z` satisfies `Game.SuccWithin` with bound `1 / 2` over arbitrary

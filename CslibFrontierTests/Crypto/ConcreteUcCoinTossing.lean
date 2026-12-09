@@ -132,8 +132,12 @@ private theorem test_fcoin_bitFlip_indistinguishableWithin (z : List Bool) :
       Game.WithinQueries (fun _ _ => 0) :=
   fcoin_bitFlip_indistinguishableWithin probeAdv {1} Game.WithinQueries z
 
-private theorem test_fcoinWith_unifBool_eq : fcoinWith unifBool = fcoin :=
-  fcoinWith_unifBool_eq
+private theorem test_exec_fcoinWith_unifBool_bitFlip (κ : ℕ) (z : List Bool) :
+    (exec (fcoinWith unifBool).toProtocol (flipCoinAdv probeAdv) {1}
+        (flipCoinPartyEnv sampleEnv) κ z).eval =
+      (exec fcoin.toProtocol probeAdv {1} sampleEnv κ z).eval := by
+  rw [fcoinWith_unifBool_eq]
+  exact exec_fcoin_bitFlip_eq probeAdv {1} sampleEnv κ z
 
 private theorem test_coinGuessGame_le_half_corrupt1 (κ : ℕ) (z : List Bool) :
     Game.succProbability (coinGuessGame unifBool probeAdv {1} z sampleEnv κ) ≤ 1 / 2 :=
