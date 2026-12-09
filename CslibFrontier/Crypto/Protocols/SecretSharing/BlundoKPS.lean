@@ -310,8 +310,7 @@ theorem coeff_keyPoly (A : SymBivar F t) (x : F) (k : ℕ) :
 /-- Each party's key polynomial has degree strictly less than `t + 1`. -/
 theorem keyPoly_degree_lt (A : SymBivar F t) (x : F) :
     (keyPoly A x).degree < ((t + 1 : ℕ) : WithBot ℕ) := by
-  rw [keyPoly]
-  nat_degree
+  nat_degree [keyPoly]
 
 /-- **Exact non-interactive key agreement**: `pairKey A x y = pairKey A y x` for all `x, y : F`. -/
 theorem pairKey_symm (A : SymBivar F t) (x y : F) :

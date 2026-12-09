@@ -254,9 +254,7 @@ private lemma natDegree_hSeq_le (a e : F) (m : ℕ) : 2 * (hSeq e a m).natDegree
     have hf := (natDegree_cubicPoly a 0 e).le
     have h1 : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
     have h3 := Nat.one_le_two_pow (n := m)
-    have hdeg : (hSeq e a (m + 1)).natDegree ≤ 3 * 2 ^ m := by
-      dsimp only [hSeq]
-      nat_degree
+    have hdeg : (hSeq e a (m + 1)).natDegree ≤ 3 * 2 ^ m := by nat_degree [hSeq]
     omega
 
 omit [Fintype F] in

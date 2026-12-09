@@ -283,9 +283,7 @@ private theorem map_recPoly_dvd_of_kill {ι : Type*} [Fintype ι] [DecidableEq F
       have hrec := spec_recPoly_at_point hS_deg hS_wd hS_ev0 hγ_ev_ne n hn1
       have hW0 : (taylor x₀ (P ^ μ)).coeff n = 0 := by
         rcases hcond with hgt | hndiv
-        · exact coeff_eq_zero_of_natDegree_lt (by
-            rw [natDegree_taylor]
-            nat_degree)
+        · exact coeff_eq_zero_of_natDegree_lt (by nat_degree [natDegree_taylor])
         · rcases hμ_char with rfl | ⟨p, e, _, hp, rfl⟩
           · exact absurd (one_dvd n) hndiv
           · have ht_pow : taylor x₀ (P ^ p ^ e) = (taylor x₀ P) ^ p ^ e :=

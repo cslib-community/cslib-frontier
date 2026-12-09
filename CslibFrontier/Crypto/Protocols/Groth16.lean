@@ -234,8 +234,7 @@ private theorem natDegree_evalLin_interpolate_lt [Fact q.Prime] {m' k : ℕ}
       assignment).natDegree < m' + 1 := by
   have _ (i : Fin k) :=
     Lagrange.degree_interpolate_lt (fun r => mat r i) (s := Finset.univ) (v := roots) hinj.injOn
-  unfold QAP.evalLin
-  nat_degree
+  nat_degree [QAP.evalLin]
 
 /-- **Quotient degree bound**: for any quotient `h` witnessing
 `(inst.toQAP roots).residual pub priv = Lagrange.nodal Finset.univ roots * h` on distinct roots
@@ -266,8 +265,7 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
       have hw : (QAP.evalLin (inst.toQAP roots).w (Fin.append pub priv)).natDegree < m' + 1 :=
         natDegree_evalLin_interpolate_lt hinj _ _
       have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) := by
-        unfold QAP.residual
-        nat_degree
+        nat_degree [QAP.residual]
       have hprodDeg :
           (Lagrange.nodal Finset.univ roots * h).natDegree = m' + 1 + h.natDegree := by
         rw [Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,

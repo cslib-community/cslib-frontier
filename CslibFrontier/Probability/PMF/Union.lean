@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Powerset
@@ -157,17 +158,12 @@ theorem sum_toReal_indicator_le {M : Type*} [Fintype M] (p : PMF α)
     Summable.of_nonneg_of_le (fun x => by split_ifs <;> positivity)
       (fun x => by split_ifs <;> simp [ENNReal.toReal_nonneg]) (summable_toReal p)
   rw [← Summable.tsum_finsetSum (fun m _ => hsumm m)]
-  calc ∑' x : α, ∑ m : M, ((p x).toReal * if pred x m = true then (1 : ℝ) else 0)
-      ≤ ∑' x : α, (p x).toReal * (Q : ℝ) := by
-        refine Summable.tsum_le_tsum (fun x => ?_)
-          (summable_sum fun m _ => hsumm m) ((summable_toReal p).mul_right (Q : ℝ))
-        rw [← Finset.mul_sum]
-        by_cases hx : x ∈ p.support
-        · simpa only [Finset.sum_boole] using
-            mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hcard x hx)) ENNReal.toReal_nonneg
-        · rw [(_root_.PMF.apply_eq_zero_iff _ _).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul]
-    _ = (Q : ℝ) := by
-        rw [tsum_mul_right, tsum_toReal, one_mul]
+  have hsum_eq : (fun x : α => ∑ m : M, (p x).toReal * if pred x m = true then (1 : ℝ) else 0) =
+      fun x : α => (p x).toReal * ∑ m : M, if pred x m = true then (1 : ℝ) else 0 :=
+    funext fun _ => (Finset.mul_sum ..).symm
+  rw [hsum_eq]
+  refine tsum_toReal_mul_le_of_support p (hsum_eq ▸ summable_sum fun m _ => hsumm m) fun x hx => ?_
+  simpa only [Finset.sum_boole] using Nat.cast_le.mpr (hcard x hx)
 
 /-- A sample hits a list of keys with probability at most its length times the largest
 allowed point mass. Repeated keys are allowed. -/

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.Data.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -181,12 +181,7 @@ theorem fpFourier_inversion [NeZero p] (f : (Fin n → ZMod p) → ℂ) (x : Fin
   have hp : (p : ℂ) ^ n ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.2 (NeZero.ne p))
   have h1 : ∑ α, fpFourierCoeff f α * chiFp α x =
       ((p : ℂ) ^ n)⁻¹ * ∑ y, f y * ∑ α, chiFp (x - y) α := by
-    simp only [fpFourierCoeff, mul_sum, sum_mul]
-    rw [sum_comm]
-    refine sum_congr rfl fun y _ => ?_
-    refine sum_congr rfl fun α _ => ?_
-    rw [chiFp_sub_left_eq]
-    ring
+    sum_ring [fpFourierCoeff, chiFp_sub_left_eq]
   rw [h1]
   simp_rw [sum_chiFp, sub_eq_zero, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true]
   field_simp [hp]
@@ -203,20 +198,7 @@ theorem fpParseval [NeZero p] (f : (Fin n → ZMod p) → ℂ) :
       (((p : ℂ) ^ n)⁻¹ * ∑ z, conj (f z) * chiFp α z) =
       ((p : ℂ) ^ n)⁻¹ * ((p : ℂ) ^ n)⁻¹ *
       ∑ y, ∑ z, f y * conj (f z) * ∑ α, chiFp (z - y) α := by
-    have hstep : ∑ α, (((p : ℂ) ^ n)⁻¹ * ∑ y, f y * chiFp (-α) y) *
-        (((p : ℂ) ^ n)⁻¹ * ∑ z, conj (f z) * chiFp α z) =
-        ((p : ℂ) ^ n)⁻¹ * ((p : ℂ) ^ n)⁻¹ *
-        ∑ α, ∑ y, ∑ z, f y * conj (f z) * chiFp (z - y) α := by
-      rw [mul_sum]
-      refine sum_congr rfl fun α _ => ?_
-      rw [show ∀ a b c : ℂ, a * b * (a * c) = a * a * (b * c) by intros; ring, sum_mul_sum]
-      refine congrArg _ (sum_congr rfl fun y _ => sum_congr rfl fun z _ => ?_)
-      rw [chiFp_sub_left_eq]
-      ring
-    rw [hstep, sum_comm]
-    refine congrArg _ (sum_congr rfl fun y _ => ?_)
-    rw [sum_comm]
-    exact sum_congr rfl fun z _ => (mul_sum ..).symm
+    sum_ring [chiFp_sub_left_eq]
   rw [hre]
   simp_rw [sum_chiFp, sub_eq_zero, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true, ← sum_mul]
   field_simp [hp]
@@ -264,10 +246,8 @@ theorem fpFourierCoeff_piecewise [NeZero p] (f : (Fin n → ZMod p) → ℂ) (J 
   have hp : (p : ℂ) ^ n ≠ 0 := pow_ne_zero _ (Nat.cast_ne_zero.2 (NeZero.ne p))
   have hexp (x : Fin n → ZMod p) : f (J.piecewise x z) * chiFp (-β) x =
       ∑ α, fpFourierCoeff f α * chiFp (Jᶜ.piecewise α 0) z * chiFp (J.piecewise α 0 - β) x := by
-    rw [fpFourier_inversion f (J.piecewise x z), sum_mul]
-    refine sum_congr rfl fun α _ => ?_
-    rw [chiFp_piecewise, chiFp_sub_left]
-    ring
+    rw [fpFourier_inversion f (J.piecewise x z)]
+    sum_ring [chiFp_piecewise, chiFp_sub_left]
   rw [fpFourierCoeff]
   simp_rw [hexp]
   rw [sum_comm, mul_sum, sum_filter]
@@ -492,12 +472,8 @@ theorem fpFourierCoeff_branch [NeZero p] (i : Fin n) (c : ZMod p → FpTree p n)
       (p : ℂ)⁻¹ * ∑ a : ZMod p, ZMod.stdAddChar (-(a * β i)) *
         ∑ y, ((c a).subst i a).eval y * chiFp (-(Function.update β i 0)) y := by
     rw [← h1.symm, inv_mul_cancel_left₀ hp]
-  rw [fpFourierCoeff, hsum, mul_left_comm]
-  congr 1
-  rw [mul_sum]
-  refine sum_congr rfl fun a _ => ?_
-  rw [fpFourierCoeff]
-  ring
+  rw [fpFourierCoeff, hsum]
+  sum_ring [fpFourierCoeff]
 
 /-- Substituting a branch value strictly decreases the depth of a branching `FpTree`. -/
 theorem FpTree.depth_subst_lt_branch [NeZero p] (i : Fin n) (c : ZMod p → FpTree p n)
@@ -607,8 +583,7 @@ private theorem fpFourierLevelL1_branch_eq_zero_le [NeZero p] (i : Fin n) (c : Z
     _ ≤ ∑ β with #(freqSupp β) = k, (p : ℝ)⁻¹ * ∑ a, ‖fpFourierCoeff ((c a).subst i a).eval β‖ :=
         sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
     _ = (p : ℝ)⁻¹ * ∑ a, fpFourierLevelL1 ((c a).subst i a).eval k := by
-        rw [← mul_sum, sum_comm]
-        rfl
+        sum_ring [fpFourierLevelL1]
 
 /-- Frequencies with `β i ≠ 0` at level `k' + 1` of a branching tree are bounded by `(p - 1)` times
 the child average at level `k'`. -/
@@ -677,8 +652,7 @@ private theorem fpFourierLevelL1_branch_ne_zero_le [NeZero p] (i : Fin n) (c : Z
           exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hγ).2.1⟩
         · exact sub_nonneg.2 (by exact_mod_cast Nat.one_le_iff_ne_zero.2 (NeZero.ne p))
     _ = ((p : ℝ) - 1) * ((p : ℝ)⁻¹ * ∑ a, fpFourierLevelL1 ((c a).subst i a).eval k') := by
-        rw [← mul_sum, sum_comm]
-        rfl
+        sum_ring [fpFourierLevelL1]
 
 /-- Uniform upper bound on the branch-average of substituted child `L_{1,m}` masses given a
 per-child `C(depth, m) * C₀` bound. -/
