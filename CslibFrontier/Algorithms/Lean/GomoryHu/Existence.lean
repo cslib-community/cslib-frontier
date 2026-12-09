@@ -159,7 +159,7 @@ private theorem Inv.isTree [Fintype V] [Nonempty V] {E : Set (CEdge V)}
         let ⟨h1, h2⟩ := SimpleGraph.deleteEdges_adj.mp hxy
         I.mem_iff_of_adj he h1 h2).mp (I.edge e he).left_mem
     rcases hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    exacts [hnot, by rw [Sym2.eq_swap]; exact fun h => hnot h.symm]
+    exacts [hnot, Sym2.eq_swap.symm ▸ fun h => hnot h.symm]
 
 end Tree
 

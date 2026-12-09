@@ -713,33 +713,26 @@ private theorem compQuotient_connected {ends : E → Sym2 V} (hG : (toSimpleGrap
   refine SimpleGraph.Connected.mk fun ⟨U₁, hU₁⟩ ⟨U₂, hU₂⟩ => ?_
   obtain ⟨v₁, -, rfl⟩ := Finset.mem_image.1 hU₁
   obtain ⟨v₂, -, rfl⟩ := Finset.mem_image.1 hU₂
-  obtain ⟨p⟩ := hG.preconnected v₁ v₂
-  induction p with
-  | nil => exact SimpleGraph.Reachable.refl _
-  | @cons a b _ hab _ ih =>
-    obtain ⟨⟨e, heends⟩, hne⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hab
-    have hstep : (compQuotient ends F).Reachable
-        ⟨compOf ends F a, Finset.mem_image_of_mem _ (Finset.mem_univ a)⟩
-        ⟨compOf ends F b, Finset.mem_image_of_mem _ (Finset.mem_univ b)⟩ := by
-      by_cases hsame : compOf ends F a = compOf ends F b
-      · have heq : (⟨compOf ends F a, Finset.mem_image_of_mem _ (Finset.mem_univ a)⟩ :
-            {U : Finset V // U ∈ components ends F}) =
-          ⟨compOf ends F b, Finset.mem_image_of_mem _ (Finset.mem_univ b)⟩ := Subtype.ext hsame
-        rw [heq]
-      · have heF : e ∈ F := by
-          by_contra heF'
-          exact hsame (compOf_eq_of_mem (mem_compOf.2
-            (SimpleGraph.Adj.reachable (G := graphWithout ends F) ⟨hne, e, heF', heends⟩))).symm
-        have hdisj := (compOf_eq_or_disjoint ends F a b).resolve_left hsame
-        exact SimpleGraph.Adj.reachable (G := compQuotient ends F)
-          ⟨fun h => hsame (congrArg Subtype.val h), e, heF,
-            (mem_edgeCut_of_ends_eq heends).2
-              ⟨fun _ => Finset.disjoint_right.1 hdisj (self_mem_compOf ends F b),
-                fun _ => self_mem_compOf ends F a⟩,
-            (mem_edgeCut_of_ends_eq heends).2
-              ⟨fun ha => absurd ha (Finset.disjoint_left.1 hdisj (self_mem_compOf ends F a)),
-                fun hb => absurd (self_mem_compOf ends F b) hb⟩⟩
-    exact hstep.trans (ih (Finset.mem_image_of_mem _ (Finset.mem_univ b)) hU₂)
+  let f : V → {U : Finset V // U ∈ components ends F} :=
+    fun x => ⟨compOf ends F x, Finset.mem_image_of_mem _ (Finset.mem_univ x)⟩
+  refine (hG.preconnected v₁ v₂).map_of_adj_reachable (H := compQuotient ends F) f
+    fun a b hab => ?_
+  obtain ⟨⟨e, heends⟩, hne⟩ := (SimpleGraph.fromEdgeSet_adj _).1 hab
+  by_cases hsame : compOf ends F a = compOf ends F b
+  · exact (Subtype.ext hsame : f a = f b) ▸ .rfl
+  · have heF : e ∈ F := by
+      by_contra heF'
+      exact hsame (compOf_eq_of_mem (mem_compOf.2
+        (SimpleGraph.Adj.reachable (G := graphWithout ends F) ⟨hne, e, heF', heends⟩))).symm
+    have hdisj := (compOf_eq_or_disjoint ends F a b).resolve_left hsame
+    exact SimpleGraph.Adj.reachable (G := compQuotient ends F)
+      ⟨fun h => hsame (congrArg Subtype.val h), e, heF,
+        (mem_edgeCut_of_ends_eq heends).2
+          ⟨fun _ => Finset.disjoint_right.1 hdisj (self_mem_compOf ends F b),
+            fun _ => self_mem_compOf ends F a⟩,
+        (mem_edgeCut_of_ends_eq heends).2
+          ⟨fun ha => absurd ha (Finset.disjoint_left.1 hdisj (self_mem_compOf ends F a)),
+            fun hb => absurd (self_mem_compOf ends F b) hb⟩⟩
 
 /-- Handshaking degree bound on components of a bridgeless multigraph: when every component in
 `components ends F` is proper, each component has cut degree at most `2 * cycleRank ends F`. -/

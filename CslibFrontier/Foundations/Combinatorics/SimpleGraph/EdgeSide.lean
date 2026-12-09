@@ -114,7 +114,8 @@ theorem edgeSide_eq_of_forall_adj (hT : T.IsTree) {u v : V} (huv : T.Adj u v) {S
     (hS : ∀ ⦃x y : V⦄, T.Adj x y → s(x, y) ≠ s(u, v) → (x ∈ S ↔ y ∈ S)) :
     edgeSide T u v = S := by
   have hstep : ∀ ⦃x y : V⦄, (T.deleteEdges {s(u, v)}).Adj x y → (x ∈ S ↔ y ∈ S) := fun _ _ hxy =>
-    let ⟨h1, h2⟩ := deleteEdges_adj.mp hxy; hS h1 h2
+    let ⟨h1, h2⟩ := deleteEdges_adj.mp hxy
+    hS h1 h2
   ext x
   constructor
   · intro hx

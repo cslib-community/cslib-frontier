@@ -152,14 +152,11 @@ theorem incidence_sameComponent_of_polygon {u v : ℕ}
     have hv : F.distinctVars.idxOf (argumentSuccessor o).var = y :=
       (polygonNext_occurrence o).symm.trans (congrArg Prod.snd he)
     exact hu ▸ hv ▸ incidence_sameComponent_polygonEdge o
-  have lift {x y : {v // v ∈ (polygonGraph F).vertices}} (w : (polygonGraph F).induced.Walk x y) :
-      SameComponent (incidenceGraph F) x.val y.val := by
-    induction w with
-    | @nil v => exact .refl (polygon_vertex_incidence_declared v.property)
-    | cons hadj _ ih =>
-      exact ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm).trans ih
-  obtain ⟨_, _, ⟨w⟩⟩ := h
-  exact lift w
+  obtain ⟨hu, _, hreach⟩ := h
+  exact hreach.imp_of_adj (P := fun y => SameComponent (incidenceGraph F) u y.val)
+    (fun _ _ hadj hxy =>
+      hxy.trans ((Graph.toSimpleGraph_adj.mp hadj).2.elim edge fun he => (edge he).symm))
+    (.refl (polygon_vertex_incidence_declared hu))
 
 /-- Every dense variable vertex has an actual occurrence, even with enormous sparse source
 names. No finite universe of source variables is required. -/

@@ -1241,18 +1241,12 @@ private lemma graphCompCount_delEdge_of_reachable {V : Type u} [Fintype V] [Deci
   have hle : (G.deleteEdges {s(u, v)}) ≤ G := fun _ _ h => h.left
   have hreach_iff : ∀ x y : V, (G.deleteEdges {s(u, v)}).Reachable x y ↔ G.Reachable x y := by
     intro x y
-    refine ⟨fun h => h.mono hle, fun h => ?_⟩
-    obtain ⟨w⟩ := h
-    induction w with
-    | nil => exact SimpleGraph.Reachable.refl _
-    | @cons a b c hab _ ih =>
-      have hab' : (G.deleteEdges {s(u, v)}).Reachable a b := by
-        by_cases hhit : (a = u ∧ b = v) ∨ (a = v ∧ b = u)
-        · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact hreach
-          · exact hreach.symm
-        · exact SimpleGraph.Adj.reachable (deleteEdge_adj_iff.mpr ⟨hab, hhit⟩)
-      exact hab'.trans ih
+    refine ⟨fun h => h.mono hle, fun h => h.map_of_adj_reachable id fun a b hab => ?_⟩
+    by_cases hhit : (a = u ∧ b = v) ∨ (a = v ∧ b = u)
+    · rcases hhit with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact hreach
+      · exact hreach.symm
+    · exact SimpleGraph.Adj.reachable (deleteEdge_adj_iff.mpr ⟨hab, hhit⟩)
   have hcomp_eq : compFinset (G.deleteEdges {s(u, v)}) = compFinset G := by
     funext x; ext y
     rw [mem_compFinset_iff_reachable, mem_compFinset_iff_reachable, hreach_iff]
@@ -1647,13 +1641,9 @@ private lemma isoCount_induce_of_closed {V : Type u} [Fintype V] [DecidableEq V]
 private lemma induce_reachable_iff_of_closed {V : Type u} {G : SimpleGraph V}
     (T : Finset V) (hT : ∀ u v : V, G.Adj u v → (u ∈ T ↔ v ∈ T))
     (u v : ↥(T : Set V)) :
-    (G.induce (T : Set V)).Reachable u v ↔ G.Reachable u.val v.val := by
-  constructor
-  · rintro ⟨w⟩
-    induction w with
-    | nil => exact SimpleGraph.Reachable.refl _
-    | cons hab _ ih => exact (SimpleGraph.Adj.reachable (G := G) hab).trans ih
-  · exact fun h => h.induce_of_closed (fun _ _ hab => (hT _ _ hab).mp) u.property v.property
+    (G.induce (T : Set V)).Reachable u v ↔ G.Reachable u.val v.val :=
+  ⟨fun h => h.map (SimpleGraph.Embedding.induce (T : Set V)).toHom,
+    fun h => h.induce_of_closed (fun _ _ hab => (hT _ _ hab).mp) u.property v.property⟩
 
 private lemma compFinset_induce_of_closed {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (T : Finset V)
