@@ -41,8 +41,9 @@ through `labelOfWord` to `n` uniform labels (`uniformList_map_labelOfWord`).
   that word.
 * `Cslib.Crypto.Garbling.labelBits_labelOfWord_eq_take`: the word of the label of any word is its
   first `k + 2` bits, padded with `false`.
-* `Cslib.Crypto.Garbling.uniformList_map_labelOfWord`: uniform `(n * (k + 2))`-bit coins give `n`
-  uniform labels via `labelOfWord`.
+* `Cslib.Crypto.Garbling.uniformList_map_labelOfWord`,
+  `Cslib.Crypto.Garbling.uniformList_map_labelOfWord_prod`: uniform `(n * (k + 2))`-bit coins give
+  `n` uniform labels (or independent label families along `α ⊕ β ≃ Fin n`) via `labelOfWord`.
 -/
 
 public section
@@ -143,5 +144,26 @@ theorem uniformList_map_labelOfWord (k n : ℕ) :
           word) := rfl
   rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
     Probability.PMF.uniformOfFintype_map_equiv]
+
+/-- Uniform `(n * (k + 2))`-bit coins split along an equivalence `e : α ⊕ β ≃ Fin n` map row-wise
+through `labelOfWord` to independent uniform label families on `α` and `β`. -/
+theorem uniformList_map_labelOfWord_prod {α β : Type*} [Fintype α] [Fintype β]
+    [DecidableEq α] [DecidableEq β] {n : ℕ} (e : α ⊕ β ≃ Fin n) (k : ℕ) :
+    (BitString.uniformList (n * (k + 2))).map
+        (fun word => (fun a : α => labelOfWord k (BitString.listRow (k + 2) (e (.inl a)) word),
+          fun b : β => labelOfWord k (BitString.listRow (k + 2) (e (.inr b)) word))) =
+      Probability.PMF.uniformOfFintype
+        ((α → BitString (k + 1) × Bool) × (β → BitString (k + 1) × Bool)) := by
+  let E : (α ⊕ β → BitString (k + 2)) ≃
+      (α → BitString (k + 1) × Bool) × (β → BitString (k + 1) × Bool) :=
+    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
+      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k))
+      (Equiv.arrowCongr (Equiv.refl _) (labelEquiv k)))
+  have h : (fun word => (fun a : α => labelOfWord k (BitString.listRow (k + 2) (e (.inl a)) word),
+        fun b : β => labelOfWord k (BitString.listRow (k + 2) (e (.inr b)) word))) =
+      (E : _ → _) ∘ fun word i =>
+        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) word) := rfl
+  rw [h, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv e (k + 2)]
+  exact Probability.PMF.uniformOfFintype_map_equiv E
 
 end Cslib.Crypto.Garbling

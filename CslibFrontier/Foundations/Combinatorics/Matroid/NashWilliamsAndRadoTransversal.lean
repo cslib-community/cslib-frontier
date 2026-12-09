@@ -287,6 +287,17 @@ private theorem indep_augment {E : Type u} [Fintype E] [DecidableEq E]
   (Finset.univ.filter M.Indep).sup' ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_univ _, M.rk_empty⟩⟩
     fun J => ∑ e ∈ J, w e
 
+private theorem rk_add_rk_le_of_subset_union_inter {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) {A B U K : Finset E} (hU : U ⊆ A ∪ B) (hK : K ⊆ A ∩ B) :
+    M.rk U + M.rk K ≤ M.rk A + M.rk B :=
+  (Nat.add_le_add (M.rk_mono hU) (M.rk_mono hK)).trans (M.rk_submod A B)
+
+private theorem sum_insert_erase_eq {α : Type*} [DecidableEq α] {S : Finset α}
+    {x y : α} (hx : x ∈ S) (hy : y ∉ S) (w : α → ℤ) :
+    ∑ e ∈ insert y (S.erase x), w e = w y - w x + ∑ e ∈ S, w e := by
+  rw [Finset.sum_insert fun h => hy (Finset.mem_of_mem_erase h), ← Finset.add_sum_erase S w hx]
+  ring
+
 /-- Brualdi's symmetric basis-exchange property for equal-cardinality independent sets. -/
 private theorem brualdi_symm_exchange {E : Type u} [Fintype E] [DecidableEq E]
     (M : FinRankMatroid E) {I J : Finset E} (hI : M.Indep I) (hJ : M.Indep J)
@@ -295,86 +306,69 @@ private theorem brualdi_symm_exchange {E : Type u} [Fintype E] [DecidableEq E]
   by_cases hy_ind : M.Indep (insert y I)
   · have hJ' : M.Indep (J.erase y) := indep_subset hJ (Finset.erase_subset y J)
     have hlt : (J.erase y).card < I.card := by
-      have hc := Finset.card_erase_of_mem hyJ
-      have hpos : 1 ≤ J.card := Finset.card_pos.mpr ⟨y, hyJ⟩
+      rw [Finset.card_erase_of_mem hyJ]
+      have := Finset.card_pos.mpr ⟨y, hyJ⟩
       omega
     obtain ⟨x, hx, hx_ind⟩ := indep_augment hJ' hI hlt
     rw [Finset.mem_sdiff, Finset.mem_erase] at hx
-    have hxy : x ≠ y := fun h => hyI (h ▸ hx.left)
-    have hxJ : x ∉ J := fun h => hx.right ⟨hxy, h⟩
-    refine ⟨x, Finset.mem_sdiff.mpr ⟨hx.left, hxJ⟩, ?_, hx_ind⟩
-    exact indep_subset hy_ind (Finset.insert_subset_insert y (Finset.erase_subset x I))
+    refine ⟨x, Finset.mem_sdiff.mpr
+        ⟨hx.left, fun h => hx.right ⟨fun hxy => hyI (hxy ▸ hx.left), h⟩⟩,
+      indep_subset hy_ind (Finset.insert_subset_insert y (Finset.erase_subset x I)), hx_ind⟩
   · let bad := I.powerset.filter fun C => ¬ M.Indep (insert y C)
-    have hbad : bad.Nonempty :=
+    obtain ⟨C₀, hC₀_mem, hC₀_min⟩ := bad.exists_min_image Finset.card
       ⟨I, Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.Subset.refl I), hy_ind⟩⟩
-    obtain ⟨C₀, hC₀_mem, hC₀_min⟩ := bad.exists_min_image Finset.card hbad
     rw [Finset.mem_filter, Finset.mem_powerset] at hC₀_mem
     rcases hC₀_mem with ⟨hC₀I, hC₀_dep⟩
     have hC₀_ind : M.Indep C₀ := indep_subset hI hC₀I
     have hyC₀ : y ∉ C₀ := fun h => hyI (hC₀I h)
+    have hrk_C₀ : M.rk (insert y C₀) = C₀.card := by
+      rw [rk_insert_eq_of_indep M hC₀_ind hC₀_dep, hC₀_ind]
     have hswapI : ∀ x ∈ C₀, M.Indep (insert y (I.erase x)) := by
       intro x hxC₀
-      have hsub : C₀.erase x ⊆ I := (Finset.erase_subset x C₀).trans hC₀I
-      have hlt : (C₀.erase x).card < C₀.card := Finset.card_erase_lt_of_mem hxC₀
-      have hmin_ind : M.Indep (insert y (C₀.erase x)) := by
-        refine Decidable.byContradiction fun hnot => ?_
-        have hm := hC₀_min (C₀.erase x)
-          (Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hsub, hnot⟩)
+      have hmin_ind : M.Indep (insert y (C₀.erase x)) := Decidable.byContradiction fun hnot => by
+        have hm := hC₀_min (C₀.erase x) (Finset.mem_filter.mpr
+          ⟨Finset.mem_powerset.mpr ((Finset.erase_subset x C₀).trans hC₀I), hnot⟩)
+        have hlt := Finset.card_erase_lt_of_mem hxC₀
         omega
       have hrk_min : M.rk (insert y (C₀.erase x)) = C₀.card := by
-        have h1 : M.rk (insert y (C₀.erase x)) = (insert y (C₀.erase x)).card := hmin_ind
-        rw [h1, Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyC₀),
+        rw [hmin_ind, Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyC₀),
           Finset.card_erase_add_one hxC₀]
-      have hrk_C₀ : M.rk (insert y C₀) = C₀.card := by
-        rw [rk_insert_eq_of_indep M hC₀_ind hC₀_dep, hC₀_ind]
-      have hu : insert y I ⊆ insert y (I.erase x) ∪ insert y C₀ := by
-        intro z hz
-        rw [Finset.mem_union]
-        rcases Finset.mem_insert.mp hz with rfl | hzI
-        · exact Or.inl (Finset.mem_insert_self z _)
-        · by_cases hzx : z = x
-          · exact Or.inr (Finset.mem_insert_of_mem (hzx ▸ hxC₀))
-          · exact Or.inl (Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hzx, hzI⟩))
-      have hi : insert y (C₀.erase x) ⊆ insert y (I.erase x) ∩ insert y C₀ :=
-        Finset.subset_inter
+      have hsubm := rk_add_rk_le_of_subset_union_inter M
+        (A := insert y (I.erase x)) (B := insert y C₀)
+        (U := I) (K := insert y (C₀.erase x))
+        (fun z hz => by
+          by_cases hzx : z = x
+          · exact Finset.mem_union_right _ (Finset.mem_insert_of_mem (hzx ▸ hxC₀))
+          · exact Finset.mem_union_left _
+              (Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hzx, hz⟩)))
+        (Finset.subset_inter
           (Finset.insert_subset_insert y (Finset.erase_subset_erase x hC₀I))
-          (Finset.insert_subset_insert y (Finset.erase_subset x C₀))
-      have hsubm := M.rk_submod (insert y (I.erase x)) (insert y C₀)
-      have h1 : I.card ≤ M.rk (insert y (I.erase x) ∪ insert y C₀) := by
-        calc I.card = M.rk I := hI.symm
-          _ ≤ M.rk (insert y I) := M.rk_mono (Finset.subset_insert y I)
-          _ ≤ M.rk (insert y (I.erase x) ∪ insert y C₀) := M.rk_mono hu
-      have h2 : C₀.card ≤ M.rk (insert y (I.erase x) ∩ insert y C₀) :=
-        hrk_min ▸ M.rk_mono hi
+          (Finset.insert_subset_insert y (Finset.erase_subset x C₀)))
       have hcardA : (insert y (I.erase x)).card = I.card := by finset_card
       have hleA : M.rk (insert y (I.erase x)) ≤ I.card :=
         hcardA ▸ rk_le_card M (insert y (I.erase x))
       unfold FinRankMatroid.Indep
+      rw [hI, hrk_min, hrk_C₀] at hsubm
       omega
     refine Decidable.byContradiction fun hno => ?_
     have hJe : M.Indep (J.erase y) := indep_subset hJ (Finset.erase_subset y J)
-    have hall : ∀ x ∈ C₀, M.rk (insert x (J.erase y)) = M.rk (J.erase y) := by
-      intro x hxC₀
-      by_cases hxJ : x ∈ J
-      · have hxy : x ≠ y := fun h => hyC₀ (h ▸ hxC₀)
-        rw [Finset.insert_eq_of_mem (Finset.mem_erase.mpr ⟨hxy, hxJ⟩)]
-      · exact rk_insert_eq_of_indep M hJe fun hind =>
-          hno ⟨x, Finset.mem_sdiff.mpr ⟨hC₀I hxC₀, hxJ⟩, hswapI x hxC₀, hind⟩
     have hrk_B : M.rk (J.erase y ∪ C₀) = J.card - 1 := by
-      rw [rk_union_eq_of_forall_insert_eq M (J.erase y) C₀ hall, hJe, Finset.card_erase_of_mem hyJ]
-    have hJ_sub : J ⊆ insert y C₀ ∪ (J.erase y ∪ C₀) := by
-      intro z hz
-      rw [Finset.mem_union]
-      by_cases hzy : z = y
-      · exact Or.inl (hzy ▸ Finset.mem_insert_self y C₀)
-      · exact Or.inr (Finset.mem_union_left _ (Finset.mem_erase.mpr ⟨hzy, hz⟩))
-    have hC₀_sub : C₀ ⊆ insert y C₀ ∩ (J.erase y ∪ C₀) :=
-      Finset.subset_inter (Finset.subset_insert y C₀) Finset.subset_union_right
-    have hrk_A : M.rk (insert y C₀) = M.rk C₀ := rk_insert_eq_of_indep M hC₀_ind hC₀_dep
-    have hsubm := M.rk_submod (insert y C₀) (J.erase y ∪ C₀)
-    have h1 : J.card ≤ M.rk (insert y C₀ ∪ (J.erase y ∪ C₀)) := hJ ▸ M.rk_mono hJ_sub
-    have h2 : M.rk C₀ ≤ M.rk (insert y C₀ ∩ (J.erase y ∪ C₀)) := M.rk_mono hC₀_sub
+      rw [rk_union_eq_of_forall_insert_eq M (J.erase y) C₀ fun x hxC₀ => by
+        by_cases hxJ : x ∈ J
+        · rw [Finset.insert_eq_of_mem
+            (Finset.mem_erase.mpr ⟨fun (h : x = y) => hyC₀ (h ▸ hxC₀), hxJ⟩)]
+        · exact rk_insert_eq_of_indep M hJe fun hind =>
+            hno ⟨x, Finset.mem_sdiff.mpr ⟨hC₀I hxC₀, hxJ⟩, hswapI x hxC₀, hind⟩,
+        hJe, Finset.card_erase_of_mem hyJ]
+    have hsubm := rk_add_rk_le_of_subset_union_inter M
+      (A := insert y C₀) (B := J.erase y ∪ C₀) (U := J) (K := C₀)
+      (fun z hz => by
+        by_cases hzy : z = y
+        · exact Finset.mem_union_left _ (hzy ▸ Finset.mem_insert_self y C₀)
+        · exact Finset.mem_union_right _ (Finset.mem_union_left _ (Finset.mem_erase.mpr ⟨hzy, hz⟩)))
+      (Finset.subset_inter (Finset.subset_insert y C₀) Finset.subset_union_right)
     have hpos : 1 ≤ J.card := Finset.card_pos.mpr ⟨y, hyJ⟩
+    rw [hJ, hC₀_ind, hrk_C₀, hrk_B] at hsubm
     omega
 
 private theorem exists_isBase_superset {E : Type u} [Fintype E] [DecidableEq E]
@@ -517,10 +511,7 @@ private theorem isCardWeightOpt_of_forall_swap {E : Type u} [Fintype E] [Decidab
         rw [← hd, hJ'_sdiff]
         exact Finset.card_erase_lt_of_mem (Finset.mem_sdiff.mpr hy)
       have hrec := ih (J' \ I).card hd' J' hsw2 hJ'_card rfl
-      have hsumJ : ∑ e ∈ J, w e = w y + ∑ e ∈ J.erase y, w e :=
-        (Finset.add_sum_erase J w hy.left).symm
-      have hsumJ' : ∑ e ∈ J', w e = w x + ∑ e ∈ J.erase y, w e :=
-        Finset.sum_insert fun h => hx.right (Finset.mem_of_mem_erase h)
+      have hsum := sum_insert_erase_eq hy.left hx.right w
       linarith
     · rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hne
       have hJI : J = I := Finset.eq_of_subset_of_card_le hne (by omega)
@@ -543,70 +534,55 @@ private theorem krogdahl_chordless_exchange {E : Type u} [Fintype E] [DecidableE
   induction t with
   | zero =>
     intro x y _ _ _ _ _ _
-    have hx_emp : Finset.univ.image x = ∅ := by simp only [Finset.univ_eq_empty, Finset.image_empty]
-    have hy_emp : Finset.univ.image y = ∅ := by simp only [Finset.univ_eq_empty, Finset.image_empty]
-    rw [hx_emp, hy_emp, Finset.sdiff_empty, Finset.union_empty]
-    exact ⟨hI, rfl⟩
+    simp [hI]
   | succ s ih =>
     intro x y hx_inj hy_inj hxI hyI hdiag hchord
     let x' : Fin s → E := fun i => x i.succ
     let y' : Fin s → E := fun i => y i.succ
     obtain ⟨hJ, hJ_card⟩ := ih x' y'
-      (fun a b h => Fin.succ_inj.mp (hx_inj h))
-      (fun a b h => Fin.succ_inj.mp (hy_inj h))
-      (fun i => hxI i.succ)
-      (fun i => hyI i.succ)
-      (fun i => hdiag i.succ)
+      (fun _ _ h => Fin.succ_inj.mp (hx_inj h))
+      (fun _ _ h => Fin.succ_inj.mp (hy_inj h))
+      (fun i => hxI i.succ) (fun i => hyI i.succ) (fun i => hdiag i.succ)
       (fun a b hab => hchord a.succ b.succ (Fin.succ_lt_succ_iff.mpr hab))
     let J := (I \ Finset.univ.image x') ∪ Finset.univ.image y'
+    have himg_x : Finset.univ.image x = insert (x 0) (Finset.univ.image x') := by
+      ext z
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_insert, x', eq_comm,
+        Fin.exists_fin_succ]
+    have himg_y : Finset.univ.image y = insert (y 0) (Finset.univ.image y') := by
+      ext z
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_insert, y', eq_comm,
+        Fin.exists_fin_succ]
     have hx0_not_x' : x 0 ∉ Finset.univ.image x' := by
-      intro hm
-      obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hm
-      have hi' : x i.succ = x 0 := hi
-      exact Fin.succ_ne_zero i (hx_inj hi')
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, x']
+      rintro ⟨i, hi⟩
+      exact Fin.succ_ne_zero i (hx_inj hi)
     have hx0_not_y' : x 0 ∉ Finset.univ.image y' := by
-      intro hm
-      obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hm
-      have hi' : y i.succ = x 0 := hi
-      exact hyI i.succ (hi'.symm ▸ hxI 0)
+      simp only [Finset.mem_image, Finset.mem_univ, true_and, y']
+      rintro ⟨i, hi⟩
+      exact hyI i.succ (hi.symm ▸ hxI 0)
     have hx0_J : x 0 ∈ J :=
       Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hxI 0, hx0_not_x'⟩)
     have hy0_not_J : y 0 ∉ J := by
-      intro hm
-      rcases Finset.mem_union.mp hm with h1 | h2
-      · exact hyI 0 (Finset.mem_sdiff.mp h1).left
-      · obtain ⟨i, _, hi⟩ := Finset.mem_image.mp h2
-        have hi' : y i.succ = y 0 := hi
-        exact Fin.succ_ne_zero i (hy_inj hi')
+      simp only [J, y', Finset.mem_union, Finset.mem_sdiff, Finset.mem_image, Finset.mem_univ,
+        true_and]
+      rintro (⟨h, _⟩ | ⟨i, hi⟩)
+      · exact hyI 0 h
+      · exact Fin.succ_ne_zero i (hy_inj hi)
     have hJe_eq : J.erase (x 0) = (I \ Finset.univ.image x) ∪ Finset.univ.image y' := by
       ext z
-      simp only [J, x', y', Finset.mem_erase, Finset.mem_union, Finset.mem_sdiff,
-        Finset.mem_image, Finset.mem_univ, true_and]
-      constructor
-      · rintro ⟨hz0, ⟨hzI, hzx'⟩ | ⟨i, rfl⟩⟩
-        · refine Or.inl ⟨hzI, ?_⟩
-          rintro ⟨j, hj⟩
-          rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨k, rfl⟩
-          · exact hz0 hj.symm
-          · exact hzx' ⟨k, hj⟩
-        · exact Or.inr ⟨i, rfl⟩
-      · rintro (⟨hzI, hzx⟩ | ⟨i, rfl⟩)
-        · exact ⟨fun h => hzx ⟨0, h.symm⟩, Or.inl ⟨hzI, fun ⟨k, hk⟩ => hzx ⟨k.succ, hk⟩⟩⟩
-        · exact ⟨fun h => hyI i.succ (h ▸ hxI 0), Or.inr ⟨i, rfl⟩⟩
+      simp only [J, himg_x, Finset.mem_erase, Finset.mem_union, Finset.mem_sdiff, Finset.mem_insert]
+      by_cases hz : z = x 0
+      · subst hz
+        simp only [ne_eq, not_true_eq_false, false_and, true_or, not_true_eq_false, and_false,
+          hx0_not_y', or_self]
+      · tauto
     have hins_eq :
         insert (y 0) (J.erase (x 0)) = (I \ Finset.univ.image x) ∪ Finset.univ.image y := by
-      rw [hJe_eq]
+      rw [hJe_eq, himg_y]
       ext z
-      simp only [y', Finset.mem_insert, Finset.mem_union, Finset.mem_sdiff, Finset.mem_image,
-        Finset.mem_univ, true_and]
-      constructor
-      · rintro (rfl | h | ⟨i, rfl⟩)
-        · exact Or.inr ⟨0, rfl⟩
-        · exact Or.inl h
-        · exact Or.inr ⟨i.succ, rfl⟩
-      · rintro (h | ⟨j, rfl⟩)
-        · exact Or.inr (Or.inl h)
-        · exact Fin.cases (Or.inl rfl) (fun i => Or.inr (Or.inr ⟨i, rfl⟩)) j
+      simp only [Finset.mem_insert, Finset.mem_union]
+      tauto
     have hcard_eq : (insert (y 0) (J.erase (x 0))).card = I.card := by
       rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hy0_not_J),
         Finset.card_erase_add_one hx0_J, hJ_card]
@@ -614,47 +590,32 @@ private theorem krogdahl_chordless_exchange {E : Type u} [Fintype E] [DecidableE
     refine ⟨?_, hcard_eq⟩
     have hIe : M.Indep (I.erase (x 0)) := indep_subset hI (Finset.erase_subset (x 0) I)
     have hJe : M.Indep (J.erase (x 0)) := indep_subset hJ (Finset.erase_subset (x 0) J)
-    have hall : ∀ z ∈ J.erase (x 0), M.rk (insert z (I.erase (x 0))) = M.rk (I.erase (x 0)) := by
-      intro z hz
-      rw [hJe_eq, Finset.mem_union] at hz
-      rcases hz with hzI | hzy
-      · rw [Finset.mem_sdiff] at hzI
-        have hz_ne : z ≠ x 0 := fun h =>
-          hzI.right (Finset.mem_image.mpr ⟨0, Finset.mem_univ 0, h.symm⟩)
-        rw [Finset.insert_eq_of_mem (Finset.mem_erase.mpr ⟨hz_ne, hzI.left⟩)]
-      · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hzy
-        exact rk_insert_eq_of_indep M hIe (hchord 0 i.succ (Fin.succ_pos i))
     have hrk_B : M.rk (I.erase (x 0) ∪ J.erase (x 0)) + 1 = I.card := by
-      rw [rk_union_eq_of_forall_insert_eq M (I.erase (x 0)) (J.erase (x 0)) hall, hIe,
+      rw [rk_union_eq_of_forall_insert_eq M (I.erase (x 0)) (J.erase (x 0)) fun z hz => by
+        rw [hJe_eq, Finset.mem_union] at hz
+        rcases hz with hzI | hzy
+        · rw [Finset.mem_sdiff, himg_x, Finset.mem_insert] at hzI
+          rw [Finset.insert_eq_of_mem
+            (Finset.mem_erase.mpr ⟨fun h => hzI.right (Or.inl h), hzI.left⟩)]
+        · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hzy
+          exact rk_insert_eq_of_indep M hIe (hchord 0 i.succ (Fin.succ_pos i)),
+        hIe, Finset.card_erase_add_one (hxI 0)]
+    have hsubm := rk_add_rk_le_of_subset_union_inter M
+      (A := insert (y 0) (J.erase (x 0))) (B := I.erase (x 0) ∪ J.erase (x 0))
+      (U := insert (y 0) (I.erase (x 0))) (K := J.erase (x 0))
+      (fun z hz => by
+        rcases Finset.mem_insert.mp hz with rfl | hz'
+        · exact Finset.mem_union_left _ (Finset.mem_insert_self _ _)
+        · exact Finset.mem_union_right _ (Finset.mem_union_left _ hz'))
+      (Finset.subset_inter (Finset.subset_insert _ _) Finset.subset_union_right)
+    have hc0 : M.rk (insert (y 0) (I.erase (x 0))) = I.card := by
+      rw [hdiag 0, Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase (hyI 0)),
         Finset.card_erase_add_one (hxI 0)]
-    let A := insert (y 0) (J.erase (x 0))
-    let B := I.erase (x 0) ∪ J.erase (x 0)
-    have hsubU : insert (y 0) (I.erase (x 0)) ⊆ A ∪ B := by
-      intro z hz
-      rw [Finset.mem_union]
-      rcases Finset.mem_insert.mp hz with rfl | hz'
-      · exact Or.inl (Finset.mem_insert_self (y 0) _)
-      · exact Or.inr (Finset.mem_union_left _ hz')
-    have hsubI : J.erase (x 0) ⊆ A ∩ B :=
-      Finset.subset_inter (Finset.subset_insert (y 0) _) Finset.subset_union_right
-    have h1 : I.card ≤ M.rk (A ∪ B) := by
-      have hd0 : M.rk (insert (y 0) (I.erase (x 0))) = (insert (y 0) (I.erase (x 0))).card :=
-        hdiag 0
-      have hc0 : (insert (y 0) (I.erase (x 0))).card = I.card := by
-        rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase (hyI 0)),
-          Finset.card_erase_add_one (hxI 0)]
-      calc I.card = M.rk (insert (y 0) (I.erase (x 0))) := (hd0.trans hc0).symm
-        _ ≤ M.rk (A ∪ B) := M.rk_mono hsubU
-    have h2 : I.card ≤ M.rk (A ∩ B) + 1 := by
-      have hcJ : M.rk (J.erase (x 0)) + 1 = I.card := by
-        rw [hJe, Finset.card_erase_add_one hx0_J, hJ_card]
-      have hm := M.rk_mono hsubI
-      omega
-    have hsubm : M.rk (A ∪ B) + M.rk (A ∩ B) ≤ M.rk A + M.rk B := M.rk_submod A B
-    have hrk_B' : M.rk B + 1 = I.card := hrk_B
-    have hleA : M.rk A ≤ I.card := hcard_eq ▸ rk_le_card M A
-    have hgoal : M.rk A = I.card := by omega
-    exact hgoal.trans hcard_eq.symm
+    have hcJ : M.rk (J.erase (x 0)) + 1 = I.card := by
+      rw [hJe, Finset.card_erase_add_one hx0_J, hJ_card]
+    have hleA : M.rk (insert (y 0) (J.erase (x 0))) ≤ I.card := hcard_eq ▸ rk_le_card M _
+    unfold FinRankMatroid.Indep
+    omega
 
 /-- Submodular span-transfer helper: if `J` is independent of size `I.card`, every element of `J`
 lies in `span(I)`, and `insert y₀ I` is independent (`y₀ ∉ I`), then `insert y₀ J` is
@@ -665,36 +626,23 @@ private theorem indep_insert_of_span_le {E : Type u} [Fintype E] [DecidableEq E]
     (hspan : ∀ z ∈ J, ¬ M.Indep (insert z I) ∨ z ∈ I)
     (hyI : y₀ ∉ I) (hyJ : y₀ ∉ J) (hy_ind : M.Indep (insert y₀ I)) :
     M.Indep (insert y₀ J) := by
-  have hall : ∀ z ∈ J, M.rk (insert z I) = M.rk I := by
-    intro z hz
-    rcases hspan z hz with hdep | hzI
-    · exact rk_insert_eq_of_indep M hI hdep
-    · rw [Finset.insert_eq_of_mem hzI]
   have hrk_U : M.rk (I ∪ J) = I.card := by
-    rw [rk_union_eq_of_forall_insert_eq M I J hall, hI]
-  have hsub1 : insert y₀ I ⊆ insert y₀ J ∪ (I ∪ J) := by
-    intro z hz
-    rw [Finset.mem_union]
-    rcases Finset.mem_insert.mp hz with rfl | hzI
-    · exact Or.inl (Finset.mem_insert_self z J)
-    · exact Or.inr (Finset.mem_union_left J hzI)
-  have hsub2 : J ⊆ insert y₀ J ∩ (I ∪ J) :=
-    Finset.subset_inter (Finset.subset_insert y₀ J) Finset.subset_union_right
-  have h1 : I.card + 1 ≤ M.rk (insert y₀ J ∪ (I ∪ J)) := by
-    have hy_rk : M.rk (insert y₀ I) = (insert y₀ I).card := hy_ind
-    calc I.card + 1 = (insert y₀ I).card := (Finset.card_insert_of_notMem hyI).symm
-      _ = M.rk (insert y₀ I) := hy_rk.symm
-      _ ≤ M.rk (insert y₀ J ∪ (I ∪ J)) := M.rk_mono hsub1
-  have h2 : I.card ≤ M.rk (insert y₀ J ∩ (I ∪ J)) := by
-    have hJ_rk : M.rk J = J.card := hJ
-    calc I.card = M.rk J := (hJ_rk.trans hcard).symm
-      _ ≤ M.rk (insert y₀ J ∩ (I ∪ J)) := M.rk_mono hsub2
-  have hsubm := M.rk_submod (insert y₀ J) (I ∪ J)
-  have hcA : (insert y₀ J).card = I.card + 1 := by
-    rw [Finset.card_insert_of_notMem hyJ, hcard]
-  have hleA : M.rk (insert y₀ J) ≤ I.card + 1 := hcA ▸ rk_le_card M (insert y₀ J)
-  have hgoal : M.rk (insert y₀ J) = I.card + 1 := by omega
-  exact hgoal.trans hcA.symm
+    rw [rk_union_eq_of_forall_insert_eq M I J fun z hz => (hspan z hz).elim
+      (rk_insert_eq_of_indep M hI) (fun hzI => by rw [Finset.insert_eq_of_mem hzI]), hI]
+  have hsubm := rk_add_rk_le_of_subset_union_inter M
+    (A := insert y₀ J) (B := I ∪ J) (U := insert y₀ I) (K := J)
+    (fun z hz => by
+      rcases Finset.mem_insert.mp hz with rfl | hzI
+      · exact Finset.mem_union_left _ (Finset.mem_insert_self _ _)
+      · exact Finset.mem_union_right _ (Finset.mem_union_left _ hzI))
+    (Finset.subset_inter (Finset.subset_insert _ _) Finset.subset_union_right)
+  have hcI : M.rk (insert y₀ I) = I.card + 1 := by
+    rw [hy_ind, Finset.card_insert_of_notMem hyI]
+  have hcA : (insert y₀ J).card = I.card + 1 := by rw [Finset.card_insert_of_notMem hyJ, hcard]
+  have hleA : M.rk (insert y₀ J) ≤ I.card + 1 := hcA ▸ rk_le_card M _
+  unfold FinRankMatroid.Indep
+  rw [hcI, hJ, hcard, hrk_U] at hsubm
+  omega
 
 /-- Submodular peeling lemma for exchange-closed separators. -/
 private theorem rk_eq_card_inter_of_no_swap {E : Type u} [Fintype E] [DecidableEq E]
@@ -712,73 +660,45 @@ private theorem rk_eq_card_inter_of_no_swap {E : Type u} [Fintype E] [DecidableE
       rw [Finset.sdiff_empty, rk_insert_eq_of_indep M hI hdep, hI]
     | insert x S' hxS' ih =>
       intro hSI y hyI hdep hsw
-      have hS'I : S' ⊆ I := (Finset.subset_insert x S').trans hSI
       have hxI : x ∈ I := hSI (Finset.mem_insert_self x S')
       have ih_eq : M.rk (insert y (I \ S')) = (I \ S').card :=
-        ih hS'I y hyI hdep fun z hz => hsw z (Finset.mem_insert_of_mem hz)
-      have hx_sw := hsw x (Finset.mem_insert_self x S')
+        ih ((Finset.subset_insert x S').trans hSI) y hyI hdep fun z hz =>
+          hsw z (Finset.mem_insert_of_mem hz)
       have hIe : M.Indep (I.erase x) := indep_subset hI (Finset.erase_subset x I)
-      have hposI : 1 ≤ I.card := Finset.card_pos.mpr ⟨x, hxI⟩
       have hrk_B : M.rk (insert y (I.erase x)) + 1 = I.card := by
-        rw [rk_insert_eq_of_indep M hIe hx_sw, hIe, Finset.card_erase_of_mem hxI]
-        omega
+        rw [rk_insert_eq_of_indep M hIe (hsw x (Finset.mem_insert_self x S')), hIe,
+          Finset.card_erase_add_one hxI]
+      have hsubm := rk_add_rk_le_of_subset_union_inter M
+        (A := insert y (I \ S')) (B := insert y (I.erase x))
+        (U := insert y I) (K := insert y (I \ insert x S'))
+        (fun z hz => by
+          rcases Finset.mem_insert.mp hz with rfl | hzI
+          · exact Finset.mem_union_left _ (Finset.mem_insert_self _ _)
+          · by_cases hzx : z = x
+            · exact Finset.mem_union_left _
+                (Finset.mem_insert_of_mem (Finset.mem_sdiff.mpr ⟨hzI, hzx ▸ hxS'⟩))
+            · exact Finset.mem_union_right _
+                (Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hzx, hzI⟩)))
+        (fun z hz => by
+          simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_sdiff,
+            Finset.mem_erase] at hz ⊢
+          tauto)
       have hrk_U : M.rk (insert y I) = I.card := by
         rw [rk_insert_eq_of_indep M hI hdep, hI]
-      let A := insert y (I \ S')
-      let B := insert y (I.erase x)
-      have hu : insert y I ⊆ A ∪ B := by
-        intro z hz
-        rw [Finset.mem_union]
-        rcases Finset.mem_insert.mp hz with rfl | hzI
-        · exact Or.inl (Finset.mem_insert_self z _)
-        · by_cases hzx : z = x
-          · exact Or.inl (Finset.mem_insert_of_mem (Finset.mem_sdiff.mpr ⟨hzI, hzx ▸ hxS'⟩))
-          · exact Or.inr (Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨hzx, hzI⟩))
-      have hi : insert y (I \ insert x S') ⊆ A ∩ B := by
-        intro z hz
-        rw [Finset.mem_inter]
-        rcases Finset.mem_insert.mp hz with rfl | hzs
-        · exact ⟨Finset.mem_insert_self z _, Finset.mem_insert_self z _⟩
-        · rw [Finset.mem_sdiff, Finset.mem_insert] at hzs
-          exact ⟨Finset.mem_insert_of_mem
-              (Finset.mem_sdiff.mpr ⟨hzs.left, fun h => hzs.right (Or.inr h)⟩),
-            Finset.mem_insert_of_mem
-              (Finset.mem_erase.mpr ⟨fun h => hzs.right (Or.inl h), hzs.left⟩)⟩
-      have hsubm : M.rk (A ∪ B) + M.rk (A ∩ B) ≤ M.rk A + M.rk B := M.rk_submod A B
-      have h1 : I.card ≤ M.rk (A ∪ B) := hrk_U ▸ M.rk_mono hu
-      have h2 : M.rk (insert y (I \ insert x S')) ≤ M.rk (A ∩ B) := M.rk_mono hi
-      have hIdiff : M.Indep (I \ insert x S') := indep_subset hI Finset.sdiff_subset
-      have hlo : (I \ insert x S').card ≤ M.rk (insert y (I \ insert x S')) := by
-        have hid : M.rk (I \ insert x S') = (I \ insert x S').card := hIdiff
-        exact hid ▸ M.rk_mono (Finset.subset_insert y (I \ insert x S'))
-      have hx_mem : x ∈ I \ S' := Finset.mem_sdiff.mpr ⟨hxI, hxS'⟩
+      have hlo : (I \ insert x S').card ≤ M.rk (insert y (I \ insert x S')) :=
+        (indep_subset hI Finset.sdiff_subset) ▸ M.rk_mono (Finset.subset_insert y _)
       have hcs : (I \ insert x S').card + 1 = (I \ S').card := by
-        have heq : I \ insert x S' = (I \ S').erase x := by
-          ext z
-          simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]
-          tauto
-        rw [heq, Finset.card_erase_of_mem hx_mem]
-        have hpos : 1 ≤ (I \ S').card := Finset.card_pos.mpr ⟨x, hx_mem⟩
-        omega
-      have hrkA : M.rk A = (I \ S').card := ih_eq
-      have hrkB : M.rk B + 1 = I.card := hrk_B
+        rw [Finset.sdiff_insert,
+          Finset.card_erase_add_one (Finset.mem_sdiff.mpr ⟨hxI, hxS'⟩)]
       omega
-  have hsdiff_eq : I \ (I \ T) = I ∩ T := by
-    ext z
-    simp only [Finset.mem_sdiff, Finset.mem_inter]
-    tauto
-  have hT_eq : (I ∩ T) ∪ (T \ I) = T := by
-    ext z
-    simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]
-    tauto
   have hIT : M.Indep (I ∩ T) := indep_subset hI Finset.inter_subset_left
-  have hall : ∀ y ∈ T \ I, M.rk (insert y (I ∩ T)) = M.rk (I ∩ T) := by
-    intro y hy
-    have hy' := Finset.mem_sdiff.mp hy
-    have h1 := hpeel (I \ T) Finset.sdiff_subset y hy'.right (hno_src y hy) (hno_swp y hy)
-    rw [hsdiff_eq] at h1
+  have hall : ∀ y ∈ T \ I, M.rk (insert y (I ∩ T)) = M.rk (I ∩ T) := fun y hy => by
+    have h1 := hpeel (I \ T) Finset.sdiff_subset y (Finset.mem_sdiff.mp hy).right
+      (hno_src y hy) (hno_swp y hy)
+    rw [show I \ (I \ T) = I ∩ T from by ext; simp] at h1
     rw [h1, hIT]
-  calc M.rk T = M.rk ((I ∩ T) ∪ (T \ I)) := by rw [hT_eq]
+  calc M.rk T = M.rk ((I ∩ T) ∪ (T \ I)) := by
+        rw [Finset.union_comm, Finset.inter_comm I T, Finset.sdiff_union_inter]
     _ = M.rk (I ∩ T) := rk_union_eq_of_forall_insert_eq M (I ∩ T) (T \ I) hall
     _ = (I ∩ T).card := hIT
 
@@ -1937,79 +1857,45 @@ theorem frank_weighted_matroid_intersection {E : Type u} [Fintype E] [DecidableE
       ((addFreeMatroid_indep_iff M₁ (n + 2) S').mpr (hS'_left.symm ▸ hI₁)) hS'_card
     have hle₂ := hOpt₂.right.right S'
       ((addFreeMatroid_indep_iff M₂ (n + 2) S').mpr (hS'_left.symm ▸ hI₂)) hS'_card
-    have hs1_1 : ∑ x ∈ S', u₁ x = u₁ (.inr d') + ∑ x ∈ S.erase (Sum.inr d), u₁ x :=
-      Finset.sum_insert fun h => hd'_S (Finset.mem_of_mem_erase h)
-    have hs1_2 : ∑ x ∈ S, u₁ x = u₁ (.inr d) + ∑ x ∈ S.erase (Sum.inr d), u₁ x :=
-      (Finset.add_sum_erase S u₁ hd_S).symm
-    have hs2_1 : ∑ x ∈ S', u₂ x = u₂ (.inr d') + ∑ x ∈ S.erase (Sum.inr d), u₂ x :=
-      Finset.sum_insert fun h => hd'_S (Finset.mem_of_mem_erase h)
-    have hs2_2 : ∑ x ∈ S, u₂ x = u₂ (.inr d) + ∑ x ∈ S.erase (Sum.inr d), u₂ x :=
-      (Finset.add_sum_erase S u₂ hd_S).symm
+    have hs1 := sum_insert_erase_eq hd_S hd'_S u₁
+    have hs2 := sum_insert_erase_eq hd_S hd'_S u₂
     have hz_d : u₁ (.inr d) + u₂ (.inr d) = 0 := hu_sum (.inr d)
     have hz_d' : u₁ (.inr d') + u₂ (.inr d') = 0 := hu_sum (.inr d')
     linarith
   let c : ℤ := u₁ (.inr d₀)
-  have hu₁_inr : ∀ d : Fin (n + 2), u₁ (.inr d) = c := by
-    intro d
-    by_cases hd : d ∈ D
-    · exact (hswap_eq d hd d₁ hd₁).trans (hswap_eq d₀ hd₀ d₁ hd₁).symm
-    · exact (hswap_eq d₀ hd₀ d (Finset.mem_compl.mpr hd)).symm
-  have hu₂_inr : ∀ d : Fin (n + 2), u₂ (.inr d) = -c := by
-    intro d
-    have hz := hu_sum (.inr d)
-    have h1 := hu₁_inr d
-    change u₁ (.inr d) + u₂ (.inr d) = 0 at hz
-    linarith
-  let w₁ (e : E) : ℤ := u₁ (.inl e) - c
-  let w₂ (e : E) : ℤ := u₂ (.inl e) + c
-  have hlift_opt : ∀ (M : FinRankMatroid E) (u : E ⊕ Fin (n + 2) → ℤ) (s : ℤ),
-      (addFreeMatroid M (n + 2)).IsCardWeightOpt u (n + 1) S →
-      (∀ d : Fin (n + 2), u (.inr d) = s) →
+  have hu₁_inr (d : Fin (n + 2)) : u₁ (.inr d) = c :=
+    if hd : d ∈ D then (hswap_eq d hd d₁ hd₁).trans (hswap_eq d₀ hd₀ d₁ hd₁).symm
+    else (hswap_eq d₀ hd₀ d (Finset.mem_compl.mpr hd)).symm
+  have hu₂_inr (d : Fin (n + 2)) : u₂ (.inr d) = -c := by
+    have hz : u₁ (.inr d) + u₂ (.inr d) = 0 := hu_sum (.inr d)
+    linarith [hu₁_inr d]
+  have hlift_opt (M : FinRankMatroid E) (u : E ⊕ Fin (n + 2) → ℤ) (s : ℤ)
+      (hOpt : (addFreeMatroid M (n + 2)).IsCardWeightOpt u (n + 1) S)
+      (hu_const : ∀ d : Fin (n + 2), u (.inr d) = s) :
       M.IsWeightOpt (fun e => u (.inl e) - s) I := by
-    intro M u s hOpt hu_const
-    refine ⟨(addFreeMatroid_indep_iff M (n + 2) S).mp hOpt.left, ?_⟩
-    intro J hJ
+    refine ⟨(addFreeMatroid_indep_iff M (n + 2) S).mp hOpt.left, fun J hJ => ?_⟩
     have hJ_le : J.card ≤ n := Finset.card_le_univ J
     obtain ⟨DJ, _, hDJ_card⟩ := Finset.exists_subset_card_eq
       (s := (Finset.univ : Finset (Fin (n + 2)))) (n := n + 1 - J.card)
       (by rw [Finset.card_univ, Fintype.card_fin]; omega)
     let SJ : Finset (E ⊕ Fin (n + 2)) := J.disjSum DJ
-    have hSJ_left : SJ.toLeft = J := Finset.toLeft_disjSum
-    have hSJ_card : SJ.card = n + 1 := by
-      rw [Finset.card_disjSum, hDJ_card]
-      omega
     have hSJ_le := hOpt.right.right SJ
-      ((addFreeMatroid_indep_iff M (n + 2) SJ).mpr (hSJ_left.symm ▸ hJ)) hSJ_card
-    have hsum_SJ : ∑ x ∈ SJ, u x = (∑ e ∈ J, u (.inl e)) + ((n + 1 - J.card : ℕ) : ℤ) * s := by
-      rw [Finset.sum_disjSum, Finset.sum_congr rfl fun d _ => hu_const d, Finset.sum_const,
-        hDJ_card, nsmul_eq_mul]
-    have hsum_S : ∑ x ∈ S, u x = (∑ e ∈ I, u (.inl e)) + (D.card : ℤ) * s := by
-      rw [Finset.sum_sum_eq_sum_toLeft_add_sum_toRight,
-        Finset.sum_congr rfl fun d _ => hu_const d, Finset.sum_const, nsmul_eq_mul]
-    have hsh_J : (∑ e ∈ J, (u (.inl e) - s)) = (∑ e ∈ J, u (.inl e)) - (J.card : ℤ) * s := by
-      rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-    have hsh_I : (∑ e ∈ I, (u (.inl e) - s)) = (∑ e ∈ I, u (.inl e)) - (I.card : ℤ) * s := by
-      rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-    have hDJ_int : ((n + 1 - J.card : ℕ) : ℤ) + (J.card : ℤ) = (n : ℤ) + 1 := by omega
-    have hD_int : (D.card : ℤ) + (I.card : ℤ) = (n : ℤ) + 1 := by omega
-    have hlin : ((n + 1 - J.card : ℕ) : ℤ) * s + (J.card : ℤ) * s =
-        (D.card : ℤ) * s + (I.card : ℤ) * s := by
-      calc ((n + 1 - J.card : ℕ) : ℤ) * s + (J.card : ℤ) * s
-          = (((n + 1 - J.card : ℕ) : ℤ) + (J.card : ℤ)) * s := by ring
-        _ = ((D.card : ℤ) + (I.card : ℤ)) * s := by rw [hDJ_int, hD_int]
-        _ = (D.card : ℤ) * s + (I.card : ℤ) * s := by ring
+      ((addFreeMatroid_indep_iff M (n + 2) SJ).mpr (by rwa [Finset.toLeft_disjSum]))
+      (by rw [Finset.card_disjSum, hDJ_card]; omega)
+    rw [Finset.sum_disjSum, Finset.sum_sum_eq_sum_toLeft_add_sum_toRight,
+      Finset.sum_congr rfl fun d _ => hu_const d, Finset.sum_congr rfl fun d _ => hu_const d,
+      Finset.sum_const, Finset.sum_const, hDJ_card, nsmul_eq_mul, nsmul_eq_mul] at hSJ_le
+    simp only [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
+    have hbal : ((n + 1 - J.card : ℕ) : ℤ) + (J.card : ℤ) = (D.card : ℤ) + (I.card : ℤ) := by
+      omega
+    have hmul : (((n + 1 - J.card : ℕ) : ℤ) + J.card) * s =
+        ((S.toRight.card : ℤ) + S.toLeft.card) * s := congrArg (· * s) hbal
+    dsimp only [I]
     linarith
-  have hOpt_w₁ : M₁.IsWeightOpt w₁ I := hlift_opt M₁ u₁ c hOpt₁ hu₁_inr
-  have hOpt_w₂ : M₂.IsWeightOpt w₂ I := by
-    have h := hlift_opt M₂ u₂ (-c) hOpt₂ hu₂_inr
-    have hfn : (fun e : E => u₂ (.inl e) - -c) = w₂ := by
-      funext e; dsimp only [w₂]; ring
-    rwa [hfn] at h
-  refine ⟨I, w₁, w₂, fun e => ?_, hOpt_w₁, hOpt_w₂⟩
-  have he := hu_sum (.inl e)
-  change u₁ (.inl e) + u₂ (.inl e) = w e at he
-  dsimp only [w₁, w₂]
-  linarith
+  refine ⟨I, fun e => u₁ (.inl e) - c, fun e => u₂ (.inl e) + c,
+    fun e => by have : u₁ (.inl e) + u₂ (.inl e) = w e := hu_sum (.inl e); linarith,
+    hlift_opt M₁ u₁ c hOpt₁ hu₁_inr,
+    by simpa only [sub_neg_eq_add] using hlift_opt M₂ u₂ (-c) hOpt₂ hu₂_inr⟩
 
 private theorem maxIndepWeight_eq_of_isWeightOpt {E : Type u} [Fintype E] [DecidableEq E]
     {M : FinRankMatroid E} {w : E → ℤ} {I : Finset E} (hOpt : M.IsWeightOpt w I) :
@@ -2322,6 +2208,19 @@ private theorem exists_mem_eq_posSup {α : Type*} (S : Finset α) (f : α → �
     rw [ha_eq, max_eq_right (le_of_lt hgt)]
   · simp only [hne, ↓reduceDIte, lt_irrefl] at hpos
 
+private theorem sum_filter_pos_eq_of_nonneg {α : Type*} {T : Finset α}
+    {f : α → ℤ} (hf : ∀ x ∈ T, 0 ≤ f x) :
+    ∑ x ∈ T.filter (fun x => 0 < f x), f x = ∑ x ∈ T, f x :=
+  Finset.sum_subset (Finset.filter_subset _ T) fun x hxT hxnot =>
+    le_antisymm (not_lt.mp fun h => hxnot (Finset.mem_filter.mpr ⟨hxT, h⟩)) (hf x hxT)
+
+private theorem sum_image_pick_eq {α β : Type*} [DecidableEq β]
+    (T : Finset α) (f : α → ℤ) (w : β → ℤ) (pick : T → β)
+    (hinj : Function.Injective pick) (heq : ∀ x : T, w (pick x) = f x.val) :
+    ∑ q ∈ Finset.univ.image pick, w q = ∑ x ∈ T, f x := by
+  rw [Finset.sum_image fun _ _ _ _ h => hinj h, Finset.sum_congr rfl fun x _ => heq x]
+  simpa only [Finset.univ_eq_attach] using T.sum_attach f
+
 /-- **Weighted Rado Transversal Pure-`ℤ` Potential Duality** ([Rado1942]; [Frank1981];
 [Schrijver2003]): for arbitrary incidence weights `w : ι → E → ℤ`, weak and strong duality hold
 between injective `M`-independent partial transversals and non-negative index potentials
@@ -2343,19 +2242,15 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype E]
       (∀ i : ι, 0 ≤ p' i) → (∀ i : ι, ∀ e ∈ A i, w i e ≤ p' i + u' e) →
       (∑ j : J', w j.val (f' j)) ≤ (∑ i : ι, p' i) + M.maxIndepWeight u' := by
     intro J' f' p' u' hf'_inj hf'A hInd' hp'_nn hcov
-    have hstep : (∑ j : J', w j.val (f' j)) ≤
-        (∑ j : J', p' j.val) + ∑ j : J', u' (f' j) := by
+    have hstep : (∑ j : J', w j.val (f' j)) ≤ (∑ j : J', p' j.val) + ∑ j : J', u' (f' j) := by
       rw [← Finset.sum_add_distrib]
       exact Finset.sum_le_sum fun j _ => hcov j.val (f' j) (hf'A j)
     have hp_le : (∑ j : J', p' j.val) ≤ ∑ i : ι, p' i := by
-      have heq : (∑ j : J', p' j.val) = ∑ i ∈ J', p' i := by
-        simpa only [Finset.univ_eq_attach] using J'.sum_attach p'
-      rw [heq]
+      rw [show (∑ j : J', p' j.val) = ∑ i ∈ J', p' i from by
+        simpa only [Finset.univ_eq_attach] using J'.sum_attach p']
       exact Finset.sum_le_univ_sum_of_nonneg hp'_nn
     have hu_le : (∑ j : J', u' (f' j)) ≤ M.maxIndepWeight u' := by
-      have himg : ∑ e ∈ Finset.univ.image f', u' e = ∑ j : J', u' (f' j) :=
-        Finset.sum_image fun a _ b _ h => hf'_inj h
-      rw [← himg]
+      rw [← Finset.sum_image fun _ _ _ _ h => hf'_inj h]
       exact sum_le_maxIndepWeight u' hInd'
     linarith
   refine ⟨hweak, ?_⟩
@@ -2369,113 +2264,67 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype E]
   let fib (e : E) : Finset ι := Finset.univ.filter fun i : ι => e ∈ A i
   let u (e : E) : ℤ :=
     if h : (fib e).Nonempty then max 0 ((fib e).sup' h fun i => w₂ (i, e)) else 0
-  have hp_nn : ∀ i : ι, 0 ≤ p i := by
-    intro i
+  have hp_nn (i : ι) : 0 ≤ p i := by
     dsimp only [p]
-    split_ifs <;> simp only [le_max_iff, le_refl, true_or]
-  have hu_nn : ∀ e : E, 0 ≤ u e := by
-    intro e
+    split_ifs <;> simp
+  have hu_nn (e : E) : 0 ≤ u e := by
     dsimp only [u]
-    split_ifs <;> simp only [le_max_iff, le_refl, true_or]
-  have hcov : ∀ i : ι, ∀ e ∈ A i, w i e ≤ p i + u e := by
-    intro i e heA
-    have hAi_ne : (A i).Nonempty := ⟨e, heA⟩
-    have hfib_ne : (fib e).Nonempty := ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, heA⟩⟩
+    split_ifs <;> simp
+  have hcov (i : ι) (e : E) (heA : e ∈ A i) : w i e ≤ p i + u e := by
     have h1 : w₁ (i, e) ≤ p i := by
-      simp only [p, hAi_ne, ↓reduceDIte]
+      simp only [p, show (A i).Nonempty from ⟨e, heA⟩, ↓reduceDIte]
       exact (Finset.le_sup' (fun e' => w₁ (i, e')) heA).trans (le_max_right 0 _)
     have h2 : w₂ (i, e) ≤ u e := by
-      simp only [u, hfib_ne, ↓reduceDIte]
-      exact (Finset.le_sup' (fun i' => w₂ (i', e))
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ i, heA⟩)).trans (le_max_right 0 _)
-    have hsp := hw_split (i, e)
-    change w₁ (i, e) + w₂ (i, e) = w i e at hsp
+      have hmem : i ∈ fib e := Finset.mem_filter.mpr ⟨Finset.mem_univ i, heA⟩
+      simp only [u, show (fib e).Nonempty from ⟨i, hmem⟩, ↓reduceDIte]
+      exact (Finset.le_sup' (fun i' => w₂ (i', e)) hmem).trans (le_max_right 0 _)
+    have hsp : w₁ (i, e) + w₂ (i, e) = w i e := hw_split (i, e)
     linarith
-  -- Bound ∑ i, p i ≤ (radoFiberMatroid A).maxIndepWeight w₁
   have hp_sum_le : (∑ i : ι, p i) ≤ (radoFiberMatroid A).maxIndepWeight w₁ := by
     let posI : Finset ι := Finset.univ.filter fun i => 0 < p i
-    have hex_e : ∀ i : posI, ∃ e ∈ A i.val, p i.val = w₁ (i.val, e) := fun i =>
-      exists_mem_eq_posSup (A i.val) (fun e => w₁ (i.val, e))
-        (Finset.mem_filter.mp i.property).right
+    have hex_e (i : posI) : ∃ e ∈ A i.val, p i.val = w₁ (i.val, e) :=
+      exists_mem_eq_posSup (A i.val) (fun e => w₁ (i.val, e)) (Finset.mem_filter.mp i.property).2
     let pick₁ (i : posI) : ι × E := (i.val, (hex_e i).choose)
-    let S₁ : Finset (ι × E) := Finset.univ.image pick₁
-    have hS₁_ind : (radoFiberMatroid A).Indep S₁ := by
-      refine (radoFiberMatroid_indep_iff A S₁).mpr ⟨?_, ?_⟩
-      · intro q hq
-        obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hq
-        exact (hex_e i).choose_spec.left
-      · intro q₁ hq₁ q₂ hq₂ hfst
-        obtain ⟨i₁, _, rfl⟩ := Finset.mem_image.mp hq₁
-        obtain ⟨i₂, _, rfl⟩ := Finset.mem_image.mp hq₂
-        have hi : i₁ = i₂ := Subtype.ext hfst
-        rw [hi]
-    have hsum_S₁ : ∑ q ∈ S₁, w₁ q = ∑ i : ι, p i := by
-      have hinj : Function.Injective pick₁ := fun a b h =>
-        Subtype.ext (congrArg Prod.fst h)
-      rw [Finset.sum_image (fun a _ b _ h => hinj h)]
-      have h1 : (∑ i : posI, w₁ (pick₁ i)) = ∑ i : posI, p i.val :=
-        Finset.sum_congr rfl fun i _ => (hex_e i).choose_spec.right.symm
-      have h2 : (∑ i : posI, p i.val) = ∑ i ∈ posI, p i := by
-        simpa only [Finset.univ_eq_attach] using posI.sum_attach p
-      have h3 : (∑ i ∈ posI, p i) = ∑ i : ι, p i := by
-        refine Finset.sum_subset (Finset.subset_univ posI) fun i _ hi_not => ?_
-        have hle : p i ≤ 0 := by
-          simp only [posI, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hi_not
-          exact hi_not
-        exact le_antisymm hle (hp_nn i)
-      rw [h1, h2, h3]
-    rw [← hsum_S₁]
+    have hS₁_ind : (radoFiberMatroid A).Indep (Finset.univ.image pick₁) :=
+      (radoFiberMatroid_indep_iff A _).mpr
+        ⟨fun _ hq => by obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hq; exact (hex_e i).choose_spec.1,
+         fun _ hq₁ _ hq₂ hfst => by
+           obtain ⟨i₁, _, rfl⟩ := Finset.mem_image.mp hq₁
+           obtain ⟨i₂, _, rfl⟩ := Finset.mem_image.mp hq₂
+           rw [Subtype.ext hfst]⟩
+    rw [← sum_filter_pos_eq_of_nonneg (T := Finset.univ) fun i _ => hp_nn i,
+      ← sum_image_pick_eq posI p w₁ pick₁ (fun _ _ h => Subtype.ext (congrArg Prod.fst h))
+        (fun i => (hex_e i).choose_spec.2.symm)]
     exact sum_le_maxIndepWeight w₁ hS₁_ind
-  -- Bound M.maxIndepWeight u ≤ (radoPullbackMatroid M).maxIndepWeight w₂
   have hu_opt_le : M.maxIndepWeight u ≤ (radoPullbackMatroid M).maxIndepWeight w₂ := by
     refine Finset.sup'_le _ _ fun K hK_mem => ?_
-    have hK : M.Indep K := (Finset.mem_filter.mp hK_mem).right
     let Kpos : Finset E := K.filter fun e => 0 < u e
-    have hKpos : M.Indep Kpos := indep_subset hK (Finset.filter_subset _ K)
-    have hK_sum : ∑ e ∈ K, u e = ∑ e ∈ Kpos, u e := by
-      refine (Finset.sum_subset (Finset.filter_subset _ K) fun e heK he_not => ?_).symm
-      have hle : u e ≤ 0 := by
-        change ¬ e ∈ Kpos at he_not
-        simp only [Kpos, Finset.mem_filter, heK, true_and, not_lt] at he_not
-        exact he_not
-      exact le_antisymm hle (hu_nn e)
-    have hex_i : ∀ e : Kpos, ∃ i : ι, e.val ∈ A i ∧ u e.val = w₂ (i, e.val) := fun e => by
+    have hex_i (e : Kpos) : ∃ i : ι, e.val ∈ A i ∧ u e.val = w₂ (i, e.val) := by
       obtain ⟨i, hifib, hi_eq⟩ := exists_mem_eq_posSup (fib e.val) (fun i => w₂ (i, e.val))
-        (Finset.mem_filter.mp e.property).right
-      exact ⟨i, (Finset.mem_filter.mp hifib).right, hi_eq⟩
+        (Finset.mem_filter.mp e.property).2
+      exact ⟨i, (Finset.mem_filter.mp hifib).2, hi_eq⟩
     let pick₂ (e : Kpos) : ι × E := ((hex_i e).choose, e.val)
-    let S₂ : Finset (ι × E) := Finset.univ.image pick₂
-    have hS₂_ind : (radoPullbackMatroid M).Indep S₂ := by
-      refine (radoPullbackMatroid_indep_iff M S₂).mpr ⟨?_, ?_⟩
-      · intro q₁ hq₁ q₂ hq₂ hsnd
-        obtain ⟨e₁, _, rfl⟩ := Finset.mem_image.mp hq₁
-        obtain ⟨e₂, _, rfl⟩ := Finset.mem_image.mp hq₂
-        have he : e₁ = e₂ := Subtype.ext hsnd
-        rw [he]
-      · have himg : S₂.image Prod.snd = Kpos := by
-          ext e
-          simp only [S₂, pick₂, Finset.mem_image, Finset.mem_univ, true_and]
-          constructor
-          · rintro ⟨q, ⟨x, hxq⟩, hqe⟩
-            rw [← hqe, ← hxq]
-            exact x.property
-          · intro heK
-            exact ⟨((hex_i ⟨e, heK⟩).choose, e), ⟨⟨e, heK⟩, rfl⟩, rfl⟩
-        exact himg.symm ▸ hKpos
-    have hsum_S₂ : ∑ q ∈ S₂, w₂ q = ∑ e ∈ Kpos, u e := by
-      have hinj : Function.Injective pick₂ := fun a b h =>
-        Subtype.ext (congrArg Prod.snd h)
-      rw [Finset.sum_image (fun a _ b _ h => hinj h)]
-      have h1 : (∑ e : Kpos, w₂ (pick₂ e)) = ∑ e : Kpos, u e.val :=
-        Finset.sum_congr rfl fun e _ => (hex_i e).choose_spec.right.symm
-      rw [h1]
-      simpa only [Finset.univ_eq_attach] using Kpos.sum_attach u
-    rw [hK_sum, ← hsum_S₂]
+    have hS₂_ind : (radoPullbackMatroid M).Indep (Finset.univ.image pick₂) :=
+      (radoPullbackMatroid_indep_iff M _).mpr
+        ⟨fun _ hq₁ _ hq₂ hsnd => by
+           obtain ⟨e₁, _, rfl⟩ := Finset.mem_image.mp hq₁
+           obtain ⟨e₂, _, rfl⟩ := Finset.mem_image.mp hq₂
+           rw [Subtype.ext hsnd],
+         by
+           have himg : (Finset.univ.image pick₂).image Prod.snd = Kpos := by
+             ext e
+             simp only [pick₂, Finset.mem_image, Finset.mem_univ, true_and]
+             exact ⟨fun ⟨_, ⟨x, hxq⟩, hqe⟩ => hqe ▸ hxq ▸ x.property,
+               fun he => ⟨((hex_i ⟨e, he⟩).choose, e), ⟨⟨e, he⟩, rfl⟩, rfl⟩⟩
+           exact himg.symm ▸ indep_subset (Finset.mem_filter.mp hK_mem).2
+             (Finset.filter_subset _ K)⟩
+    rw [← sum_filter_pos_eq_of_nonneg fun e _ => hu_nn e,
+      ← sum_image_pick_eq Kpos u w₂ pick₂ (fun _ _ h => Subtype.ext (congrArg Prod.snd h))
+        (fun e => (hex_i e).choose_spec.2.symm)]
     exact sum_le_maxIndepWeight w₂ hS₂_ind
   have hw_le := hweak J f p u hf_inj hfA hInd hp_nn hcov
   have hprim : ∑ j : J, w j.val (f j) = ∑ q ∈ S, wProd q := hf_sum w
-  refine ⟨J, f, p, u, hf_inj, hfA, hInd, hp_nn, hcov, ?_⟩
-  linarith
+  exact ⟨J, f, p, u, hf_inj, hfA, hInd, hp_nn, hcov, by linarith⟩
 
 /-! ### 3. Graphic matroid, Nash-Williams (1961) spanning-tree packing, & `2k`-edge-connectivity -/
 
@@ -3198,6 +3047,41 @@ private theorem exists_edgeSubsetGraph_eq_of_le {V : Type u} [Fintype V] [Decida
   · intro huw
     exact ⟨⟨s(u, w), SimpleGraph.mem_edgeFinset.mpr (hHG huw)⟩, huw, rfl⟩
 
+private theorem exists_edgeSubsetFamily_of_subgraphs {V : Type u} [Fintype V] [DecidableEq V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ} {T : Fin k → SimpleGraph V}
+    (hT : ∀ i, T i ≤ G) :
+    ∃ B : Fin k → Finset G.edgeFinset,
+      (∀ i, edgeSubsetGraph G (B i) = T i) ∧
+      (∀ i (e : G.edgeFinset), e ∈ B i ↔ e.val ∈ (T i).edgeSet) := by
+  have hex := fun i => exists_edgeSubsetGraph_eq_of_le (hT i)
+  exact ⟨fun i => (hex i).choose, fun i => (hex i).choose_spec.1,
+    fun i => (hex i).choose_spec.2⟩
+
+private theorem exists_part_ofSetoid_of_adj {V : Type u} [Fintype V] [DecidableEq V]
+    (H : SimpleGraph V) [DecidableRel H.Adj] {u w : V} (hadj : H.Adj u w) :
+    ∃ C ∈ (Finpartition.ofSetoid H.reachableSetoid).parts,
+      u ∈ C ∧ w ∈ C ∧ ∀ v ∈ s(u, w), v ∈ C := by
+  let P := Finpartition.ofSetoid H.reachableSetoid
+  have hu : u ∈ P.part u := P.mem_part (Finset.mem_univ u)
+  have hw : w ∈ P.part u :=
+    (Finpartition.mem_part_ofSetoid_iff_rel (s := H.reachableSetoid)).mpr hadj.reachable
+  refine ⟨P.part u, P.part_mem.mpr (Finset.mem_univ u), hu, hw, fun v hv => ?_⟩
+  rcases Sym2.mem_iff.mp hv with rfl | rfl <;> assumption
+
+private theorem sum_card_parts_sub_one {V : Type u} [Fintype V] [DecidableEq V]
+    (P : Finpartition (Finset.univ : Finset V)) :
+    ∑ C ∈ P.parts, (C.card - 1) = Fintype.card V - P.parts.card := by
+  have hsum_V : (∑ C ∈ P.parts, C.card) = Fintype.card V := by
+    simpa only [Finset.card_univ] using P.sum_card_parts
+  have hsplit : (∑ C ∈ P.parts, C.card) = (∑ C ∈ P.parts, (C.card - 1)) + P.parts.card := by
+    calc ∑ C ∈ P.parts, C.card
+        = ∑ C ∈ P.parts, ((C.card - 1) + 1) :=
+          Finset.sum_congr rfl fun C hC =>
+            (Nat.sub_add_cancel (Finset.card_pos.mpr (P.nonempty_of_mem_parts hC))).symm
+      _ = (∑ C ∈ P.parts, (C.card - 1)) + P.parts.card := by
+          rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one]
+  omega
+
 /-- **Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem** ([NashWilliams1961];
 [Tutte1961]; [Edmonds1965Lehman]): a finite nonempty simple graph `G` contains `k` pairwise
 edge-disjoint spanning trees if and only if every vertex partition
@@ -3229,7 +3113,6 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           Nat.card_eq_fintype_card] at hncard
         have hbc := hF₀_base.right
         omega
-      -- Translate tree packing ↔ (k' + 1) disjoint bases of graphicRankMatroid G
       have htree_iff_bases :
           (∃ T : Fin (k' + 1) → SimpleGraph V,
               (∀ i : Fin (k' + 1), T i ≤ G ∧ (T i).IsTree) ∧
@@ -3239,34 +3122,27 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
               Pairwise fun i j => Disjoint (B i) (B j) := by
         constructor
         · rintro ⟨T, hT, hDisjT⟩
-          have hex : ∀ i : Fin (k' + 1), ∃ B : Finset G.edgeFinset,
-              edgeSubsetGraph G B = T i ∧ ∀ e : G.edgeFinset, e ∈ B ↔ e.val ∈ (T i).edgeSet :=
-            fun i => exists_edgeSubsetGraph_eq_of_le (hT i).left
-          let B (i : Fin (k' + 1)) : Finset G.edgeFinset := (hex i).choose
-          refine ⟨B, fun i => ?_, fun i j hij => ?_⟩
-          · rw [(graphicRankMatroid_indep_and_isBase_iff G (B i)).right.right hGconn,
-              (hex i).choose_spec.left]
-            exact (hT i).right
-          · refine Finset.disjoint_left.mpr fun e he₁ he₂ => ?_
-            exact Set.disjoint_left.mp (hDisjT hij)
-              (((hex i).choose_spec.right e).mp he₁) (((hex j).choose_spec.right e).mp he₂)
+          obtain ⟨B, hBeq, hBmem⟩ := exists_edgeSubsetFamily_of_subgraphs fun i => (hT i).left
+          refine ⟨B, fun i => ((graphicRankMatroid_indep_and_isBase_iff G (B i)).2.2 hGconn).mpr
+              (hBeq i ▸ (hT i).right), fun i j hij => Finset.disjoint_left.mpr fun e he₁ he₂ =>
+              Set.disjoint_left.mp (hDisjT hij) ((hBmem i e).mp he₁) ((hBmem j e).mp he₂)⟩
         · rintro ⟨B, hBase, hDisjB⟩
-          let T (i : Fin (k' + 1)) : SimpleGraph V := edgeSubsetGraph G (B i)
-          refine ⟨T, fun i => ⟨(edgeSubsetGraph_le_and_edgeSet G (B i)).left, ?_⟩,
-            fun i j hij => ?_⟩
-          · exact ((graphicRankMatroid_indep_and_isBase_iff G (B i)).right.right hGconn).mp
-              (hBase i)
-          · exact disjoint_edgeSubsetGraph_of_disjoint G (hDisjB hij)
+          exact ⟨fun i => edgeSubsetGraph G (B i),
+            fun i => ⟨(edgeSubsetGraph_le_and_edgeSet G (B i)).left,
+              ((graphicRankMatroid_indep_and_isBase_iff G (B i)).2.2 hGconn).mp (hBase i)⟩,
+            fun i j hij => disjoint_edgeSubsetGraph_of_disjoint G (hDisjB hij)⟩
       rw [htree_iff_bases, exists_disjoint_bases_iff, hrk_univ]
-      have hlin_of : ∀ T : Finset G.edgeFinset,
+      have hlin_of (T : Finset G.edgeFinset) :
           (k' + 1) * (Fintype.card V - 1) =
-            (k' + 1) * (Fintype.card V - Fintype.card (edgeSubsetGraph G T).ConnectedComponent) +
+            (k' + 1) * (graphicRankMatroid G).rk T +
               (k' + 1) * (Fintype.card (edgeSubsetGraph G T).ConnectedComponent - 1) := by
-        intro T
         have hc_le_V := card_connectedComponent_le_card (edgeSubsetGraph G T)
         have hc_pos : 1 ≤ Fintype.card (edgeSubsetGraph G T).ConnectedComponent := Fintype.card_pos
         rw [← Nat.mul_add]
         congr 1
+        change Fintype.card V - 1 =
+          (Fintype.card V - Fintype.card (edgeSubsetGraph G T).ConnectedComponent) +
+            (Fintype.card (edgeSubsetGraph G T).ConnectedComponent - 1)
         omega
       constructor
       · intro hmat P
@@ -3274,60 +3150,43 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           Finset.univ.filter fun e => ∃ C ∈ P.parts, ∀ v ∈ e.val, v ∈ C
         have hsdiff_card : (Finset.univ \ T).card = (partitionCrossEdges G P).card := by
           refine Finset.card_bij (fun (e : G.edgeFinset) _ => e.val)
-            (fun e he => ?_)
-            (fun a _ b _ h => Subtype.ext h)
-            (fun z hz => ?_)
-          · have hnot : ¬ e ∈ T := (Finset.mem_sdiff.mp he).right
-            simp only [T, Finset.mem_filter, Finset.mem_univ, true_and] at hnot
-            exact Finset.mem_filter.mpr ⟨e.property, hnot⟩
-          · rcases Finset.mem_filter.mp hz with ⟨hzG, hnotP⟩
-            refine ⟨⟨z, hzG⟩, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, ?_⟩, rfl⟩
-            simp only [T, Finset.mem_filter, Finset.mem_univ, true_and]
-            exact hnotP
-        have hreach_mem : ∀ {C : Finset V}, C ∈ P.parts → ∀ {v w : V}, v ∈ C →
-            (edgeSubsetGraph G T).Reachable v w → w ∈ C := by
-          intro C hCP v w hvC hvw
+            (fun e he => by
+              have hnot := (Finset.mem_sdiff.mp he).right
+              simp only [T, Finset.mem_filter, Finset.mem_univ, true_and] at hnot
+              exact Finset.mem_filter.mpr ⟨e.property, hnot⟩)
+            (fun _ _ _ _ h => Subtype.ext h)
+            (fun z hz => by
+              rcases Finset.mem_filter.mp hz with ⟨hzG, hnotP⟩
+              exact ⟨⟨z, hzG⟩, by simp only [T, Finset.mem_sdiff, Finset.mem_filter,
+                Finset.mem_univ, true_and]; exact hnotP, rfl⟩)
+        have hreach_mem {C : Finset V} (hCP : C ∈ P.parts) {v w : V} (hvC : v ∈ C)
+            (hvw : (edgeSubsetGraph G T).Reachable v w) : w ∈ C := by
           rcases hvw with ⟨p⟩
-          have hwalk : ∀ {x y : V} (q : (edgeSubsetGraph G T).Walk x y), x ∈ C → y ∈ C := by
-            intro x y q
-            induction q with
-            | nil => exact id
-            | @cons x z y hadj _ ih =>
-              intro hxC
-              rw [edgeSubsetGraph_adj_iff] at hadj
-              obtain ⟨e, heT, he_eq⟩ := Finset.mem_image.mp hadj
-              obtain ⟨C', hC'P, hC'e⟩ := (Finset.mem_filter.mp heT).right
-              have hC'eq : C' = C :=
-                P.eq_of_mem_parts hC'P hCP (hC'e x (he_eq ▸ Sym2.mem_mk_left x z)) hxC
-              exact ih (hC'eq ▸ hC'e z (he_eq ▸ Sym2.mem_mk_right x z))
-          exact hwalk p hvC
+          induction p with
+          | nil => exact hvC
+          | @cons x z y hadj _ ih =>
+            obtain ⟨e, heT, he_eq⟩ :=
+              Finset.mem_image.mp ((edgeSubsetGraph_adj_iff G T x z).mp hadj)
+            obtain ⟨C', hC'P, hC'e⟩ := (Finset.mem_filter.mp heT).right
+            have hC'eq : C' = C :=
+              P.eq_of_mem_parts hC'P hCP (hC'e x (he_eq ▸ Sym2.mem_mk_left x z)) hvC
+            exact ih (hC'eq ▸ hC'e z (he_eq ▸ Sym2.mem_mk_right x z))
         have hP_le_c : P.parts.card ≤ Fintype.card (edgeSubsetGraph G T).ConnectedComponent := by
           let toComp (C : {X // X ∈ P.parts}) : (edgeSubsetGraph G T).ConnectedComponent :=
             (edgeSubsetGraph G T).connectedComponentMk (P.nonempty_of_mem_parts C.property).choose
-          have hto_inj : Function.Injective toComp := by
-            intro C₁ C₂ heq
-            have hr : (edgeSubsetGraph G T).Reachable
-                (P.nonempty_of_mem_parts C₁.property).choose
-                (P.nonempty_of_mem_parts C₂.property).choose :=
-              SimpleGraph.ConnectedComponent.exact heq
-            have hv₂_C₁ : (P.nonempty_of_mem_parts C₂.property).choose ∈ C₁.val :=
-              hreach_mem C₁.property (P.nonempty_of_mem_parts C₁.property).choose_spec hr
-            exact Subtype.ext (P.eq_of_mem_parts C₁.property C₂.property hv₂_C₁
+          have hto_inj : Function.Injective toComp := fun C₁ C₂ heq =>
+            Subtype.ext (P.eq_of_mem_parts C₁.property C₂.property
+              (hreach_mem C₁.property (P.nonempty_of_mem_parts C₁.property).choose_spec
+                (SimpleGraph.ConnectedComponent.exact heq))
               (P.nonempty_of_mem_parts C₂.property).choose_spec)
           simpa only [Fintype.card_coe] using Fintype.card_le_of_injective toComp hto_inj
         have hm := hmat T
-        have hrk_T : (graphicRankMatroid G).rk T =
-            Fintype.card V - Fintype.card (edgeSubsetGraph G T).ConnectedComponent := rfl
-        rw [hrk_T, hsdiff_card] at hm
-        have hmul_mono : (k' + 1) * (P.parts.card - 1) ≤
-            (k' + 1) * (Fintype.card (edgeSubsetGraph G T).ConnectedComponent - 1) :=
-          Nat.mul_le_mul_left (k' + 1) (Nat.sub_le_sub_right hP_le_c 1)
+        rw [hsdiff_card] at hm
+        have hmul_mono := Nat.mul_le_mul_left (k' + 1) (Nat.sub_le_sub_right hP_le_c 1)
         have hlin := hlin_of T
         omega
       · intro hpart T
         let P := Finpartition.ofSetoid (edgeSubsetGraph G T).reachableSetoid
-        have hP_card : P.parts.card = Fintype.card (edgeSubsetGraph G T).ConnectedComponent :=
-          card_parts_ofSetoid_reachable (edgeSubsetGraph G T)
         have hcross_le : (partitionCrossEdges G P).card ≤ (Finset.univ \ T).card := by
           have hsub : partitionCrossEdges G P ⊆ (Finset.univ \ T).image Subtype.val := by
             intro e
@@ -3335,38 +3194,26 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
             | _ u w =>
               intro he
               rcases Finset.mem_filter.mp he with ⟨heG, hnotP⟩
-              let eSub : G.edgeFinset := ⟨s(u, w), heG⟩
-              have hnotT : eSub ∉ T := by
-                intro heT
-                have hadj : (edgeSubsetGraph G T).Adj u w := by
-                  rw [edgeSubsetGraph_adj_iff]
-                  exact Finset.mem_image.mpr ⟨eSub, heT, rfl⟩
-                refine hnotP ⟨P.part u, P.part_mem.mpr (Finset.mem_univ u), fun v hv => ?_⟩
-                rcases Sym2.mem_iff.mp hv with rfl | rfl
-                · exact P.mem_part (Finset.mem_univ v)
-                · exact (Finpartition.mem_part_ofSetoid_iff_rel
-                    (s := (edgeSubsetGraph G T).reachableSetoid)).mpr hadj.reachable
-              exact Finset.mem_image.mpr
-                ⟨eSub, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hnotT⟩, rfl⟩
+              refine Finset.mem_image.mpr
+                ⟨⟨s(u, w), heG⟩, Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, fun heT => ?_⟩, rfl⟩
+              have hadj : (edgeSubsetGraph G T).Adj u w :=
+                (edgeSubsetGraph_adj_iff G T u w).mpr
+                  (Finset.mem_image.mpr ⟨⟨s(u, w), heG⟩, heT, rfl⟩)
+              obtain ⟨C, hCP, _, _, hall⟩ := exists_part_ofSetoid_of_adj (edgeSubsetGraph G T) hadj
+              exact hnotP ⟨C, hCP, hall⟩
           calc (partitionCrossEdges G P).card
               ≤ ((Finset.univ \ T).image Subtype.val).card := Finset.card_le_card hsub
             _ = (Finset.univ \ T).card := Finset.card_image_of_injective _ Subtype.val_injective
         have hp_le := hpart P
-        rw [hP_card] at hp_le
-        have hrk_T : (graphicRankMatroid G).rk T =
-            Fintype.card V - Fintype.card (edgeSubsetGraph G T).ConnectedComponent := rfl
-        rw [hrk_T]
+        rw [card_parts_ofSetoid_reachable (edgeSubsetGraph G T)] at hp_le
         have hlin := hlin_of T
         omega
-    · -- Disconnected G: both sides are False for k' + 1 ≥ 1
-      constructor
+    · constructor
       · rintro ⟨T, hT, _⟩
         exact absurd ((hT 0).right.connected.mono (hT 0).left) hGconn
       · intro hpart
         exfalso
         let P := Finpartition.ofSetoid G.reachableSetoid
-        have hP_card : P.parts.card = Fintype.card G.ConnectedComponent :=
-          card_parts_ofSetoid_reachable G
         have hc_ne1 : Fintype.card G.ConnectedComponent ≠ 1 := fun h =>
           hGconn (SimpleGraph.card_connectedComponent_eq_one_iff.mp
             (Nat.card_eq_fintype_card.trans h))
@@ -3378,14 +3225,11 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           induction e using Sym2.ind with
           | _ u w =>
             intro heG
-            have hadj : G.Adj u w := SimpleGraph.mem_edgeFinset.mp heG
-            refine ⟨P.part u, P.part_mem.mpr (Finset.mem_univ u), fun v hv => ?_⟩
-            rcases Sym2.mem_iff.mp hv with rfl | rfl
-            · exact P.mem_part (Finset.mem_univ v)
-            · exact (Finpartition.mem_part_ofSetoid_iff_rel
-                (s := G.reachableSetoid)).mpr hadj.reachable
+            obtain ⟨C, hCP, _, _, hall⟩ :=
+              exists_part_ofSetoid_of_adj G (SimpleGraph.mem_edgeFinset.mp heG)
+            exact ⟨C, hCP, hall⟩
         have hle := hpart P
-        rw [hP_card, hcross_emp, Finset.card_empty] at hle
+        rw [card_parts_ofSetoid_reachable G, hcross_emp, Finset.card_empty] at hle
         have hge1 : 1 ≤ (k' + 1) * (Fintype.card G.ConnectedComponent - 1) :=
           Nat.mul_pos (Nat.succ_pos k') (by omega)
         omega
@@ -3404,117 +3248,73 @@ theorem tutte_nash_williams_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [Deci
   rw [nash_williams_spanning_tree_packing_iff]
   intro P
   by_cases hP_le1 : P.parts.card ≤ 1
-  · have hsub0 : P.parts.card - 1 = 0 := by omega
-    rw [hsub0, Nat.mul_zero]
+  · rw [show P.parts.card - 1 = 0 by omega, Nat.mul_zero]
     exact Nat.zero_le _
   · let cutOf (S : Finset V) : Finset (Sym2 V) :=
       G.edgeFinset.filter fun e => ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)
-    have hproper : ∀ C ∈ P.parts, C ≠ Finset.univ := by
-      intro C hCP hC_univ
-      have hex_other : ∃ C' ∈ P.parts, C' ≠ C := by
-        have hgt : 1 < P.parts.card := by omega
-        obtain ⟨C₁, hC₁, C₂, hC₂, hne12⟩ := Finset.one_lt_card.mp hgt
-        by_cases h1 : C₁ = C
-        · exact ⟨C₂, hC₂, fun h2 => hne12 (h1.trans h2.symm)⟩
-        · exact ⟨C₁, hC₁, h1⟩
-      obtain ⟨C', hC'P, hC'ne⟩ := hex_other
+    have hproper : ∀ C ∈ P.parts, C ≠ Finset.univ := fun C hCP hC_univ => by
+      obtain ⟨C₁, hC₁, C₂, hC₂, hne12⟩ := Finset.one_lt_card.mp (by omega : 1 < P.parts.card)
+      obtain ⟨C', hC'P, hC'ne⟩ : ∃ C' ∈ P.parts, C' ≠ C :=
+        if h1 : C₁ = C then ⟨C₂, hC₂, fun h2 => hne12 (h1.trans h2.symm)⟩ else ⟨C₁, hC₁, h1⟩
       obtain ⟨x, hxC'⟩ := P.nonempty_of_mem_parts hC'P
-      have hxC : x ∈ C := hC_univ ▸ Finset.mem_univ x
-      exact Finset.disjoint_left.mp (P.disjoint hC'P hCP hC'ne) hxC' hxC
-    -- Double-count pairs (C, e) ∈ P.parts ×ˢ partitionCrossEdges G P with e ∈ cutOf C
-    let rel (p : Finset V × Sym2 V) : Prop := p.snd ∈ cutOf p.fst
-    let pairs := (P.parts ×ˢ partitionCrossEdges G P).filter rel
+      exact Finset.disjoint_left.mp (P.disjoint hC'P hCP hC'ne) hxC' (hC_univ ▸ Finset.mem_univ x)
     have hcut_sub_cross : ∀ C ∈ P.parts, cutOf C ⊆ partitionCrossEdges G P := by
       intro C hCP e he
       rcases Finset.mem_filter.mp he with ⟨heG, u, huC, w, hwCc, rfl⟩
       refine Finset.mem_filter.mpr ⟨heG, ?_⟩
       rintro ⟨C', hC'P, hall⟩
-      have hC'eq : C' = C := P.eq_of_mem_parts hC'P hCP (hall u (Sym2.mem_mk_left u w)) huC
+      have hC'eq := P.eq_of_mem_parts hC'P hCP (hall u (Sym2.mem_mk_left u w)) huC
       exact (Finset.mem_compl.mp hwCc) (hC'eq ▸ hall w (Sym2.mem_mk_right u w))
-    have hsum_left : pairs.card = ∑ C ∈ P.parts, (cutOf C).card := by
-      have hbi : pairs = P.parts.biUnion (fun C => (cutOf C).image fun e => (C, e)) := by
-        ext ⟨C, e⟩
-        simp only [pairs, rel, Finset.mem_filter, Finset.mem_product, Finset.mem_biUnion,
-          Finset.mem_image, Prod.mk.injEq]
-        constructor
-        · rintro ⟨⟨hCP, _⟩, heC⟩
-          exact ⟨C, hCP, e, heC, rfl, rfl⟩
-        · rintro ⟨C', hC'P, e', he'C', rfl, rfl⟩
-          exact ⟨⟨hC'P, hcut_sub_cross C' hC'P he'C'⟩, he'C'⟩
-      rw [hbi, Finset.card_biUnion]
-      · refine Finset.sum_congr rfl fun C _ => Finset.card_image_of_injective _ fun a b h =>
-          congrArg Prod.snd h
-      · intro C₁ _ C₂ _ hne
-        refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => ?_
-        obtain ⟨_, _, hp₁_eq⟩ := Finset.mem_image.mp hp₁
-        obtain ⟨_, _, hp₂_eq⟩ := Finset.mem_image.mp hp₂
-        exact hne ((congrArg Prod.fst hp₁_eq).trans (congrArg Prod.fst hp₂_eq).symm)
-    have hsum_right : pairs.card = 2 * (partitionCrossEdges G P).card := by
-      have hfib_two : ∀ e ∈ partitionCrossEdges G P,
-          (P.parts.filter fun C => e ∈ cutOf C).card = 2 := by
-        intro e
-        induction e using Sym2.ind with
-        | _ u w =>
-          intro he
-          rcases Finset.mem_filter.mp he with ⟨heG, hnotP⟩
-          let Cu := P.part u
-          let Cw := P.part w
-          have hCuP : Cu ∈ P.parts := P.part_mem.mpr (Finset.mem_univ u)
-          have hCwP : Cw ∈ P.parts := P.part_mem.mpr (Finset.mem_univ w)
-          have huCu : u ∈ Cu := P.mem_part (Finset.mem_univ u)
-          have hwCw : w ∈ Cw := P.mem_part (Finset.mem_univ w)
-          have hCu_ne_Cw : Cu ≠ Cw := fun heq => hnotP ⟨Cu, hCuP, fun v hv => by
-            rcases Sym2.mem_iff.mp hv with rfl | rfl
-            · exact huCu
-            · exact heq.symm ▸ hwCw⟩
-          have hfilt_eq : (P.parts.filter fun C => s(u, w) ∈ cutOf C) = {Cu, Cw} := by
-            ext C
-            simp only [cutOf, Finset.mem_filter, heG, true_and, Finset.mem_insert,
-              Finset.mem_singleton]
-            constructor
-            · rintro ⟨hCP, x, hxC, y, hyCc, heq_s⟩
-              rcases Sym2.eq_iff.mp heq_s with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-              · exact Or.inl (P.part_eq_of_mem hCP hxC).symm
-              · exact Or.inr (P.part_eq_of_mem hCP hxC).symm
-            · rintro (rfl | rfl)
-              · refine ⟨hCuP, u, huCu, w, Finset.mem_compl.mpr fun hwCu =>
-                  hCu_ne_Cw (P.part_eq_of_mem hCuP hwCu).symm, rfl⟩
-              · refine ⟨hCwP, w, hwCw, u, Finset.mem_compl.mpr fun huCw =>
-                  hCu_ne_Cw (P.part_eq_of_mem hCwP huCw), Sym2.eq_swap⟩
-          rw [hfilt_eq]
-          exact Finset.card_pair hCu_ne_Cw
-      have hbi : pairs = (partitionCrossEdges G P).biUnion
-          (fun e => (P.parts.filter fun C => e ∈ cutOf C).image fun C => (C, e)) := by
-        ext ⟨C, e⟩
-        simp only [pairs, rel, Finset.mem_filter, Finset.mem_product, Finset.mem_biUnion,
-          Finset.mem_image, Prod.mk.injEq]
-        constructor
-        · rintro ⟨⟨hCP, heX⟩, heC⟩
-          exact ⟨e, heX, C, ⟨hCP, heC⟩, rfl, rfl⟩
-        · rintro ⟨e', he'X, C', ⟨hC'P, he'C'⟩, hCe, hee⟩
-          rw [← hCe, ← hee]
-          exact ⟨⟨hC'P, he'X⟩, he'C'⟩
-      rw [hbi, Finset.card_biUnion]
-      · calc ∑ e ∈ partitionCrossEdges G P,
-              ((P.parts.filter fun C => e ∈ cutOf C).image fun C => (C, e)).card
-            = ∑ _ ∈ partitionCrossEdges G P, 2 := Finset.sum_congr rfl fun e he => by
-                rw [Finset.card_image_of_injective _ fun a b h => congrArg Prod.fst h,
-                  hfib_two e he]
-          _ = 2 * (partitionCrossEdges G P).card := by
-                simp only [Finset.sum_const, smul_eq_mul, mul_comm]
-      · intro e₁ _ e₂ _ hne
-        refine Finset.disjoint_left.mpr fun p hp₁ hp₂ => ?_
-        obtain ⟨_, _, hp₁_eq⟩ := Finset.mem_image.mp hp₁
-        obtain ⟨_, _, hp₂_eq⟩ := Finset.mem_image.mp hp₂
-        exact hne ((congrArg Prod.snd hp₁_eq).trans (congrArg Prod.snd hp₂_eq).symm)
+    have hfib_two : ∀ e ∈ partitionCrossEdges G P,
+        (P.parts.filter fun C => e ∈ cutOf C).card = 2 := by
+      intro e
+      induction e using Sym2.ind with
+      | _ u w =>
+        intro he
+        rcases Finset.mem_filter.mp he with ⟨heG, hnotP⟩
+        have hCuP : P.part u ∈ P.parts := P.part_mem.mpr (Finset.mem_univ u)
+        have hCwP : P.part w ∈ P.parts := P.part_mem.mpr (Finset.mem_univ w)
+        have huCu : u ∈ P.part u := P.mem_part (Finset.mem_univ u)
+        have hwCw : w ∈ P.part w := P.mem_part (Finset.mem_univ w)
+        have hne : P.part u ≠ P.part w := fun heq => hnotP ⟨P.part u, hCuP, fun v hv => by
+          rcases Sym2.mem_iff.mp hv with rfl | rfl
+          · exact huCu
+          · exact heq.symm ▸ hwCw⟩
+        have hfilt_eq : (P.parts.filter fun C => s(u, w) ∈ cutOf C) = {P.part u, P.part w} := by
+          ext C
+          simp only [cutOf, Finset.mem_filter, heG, true_and, Finset.mem_insert,
+            Finset.mem_singleton]
+          constructor
+          · rintro ⟨hCP, x, hxC, _, _, heq_s⟩
+            rcases Sym2.eq_iff.mp heq_s with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+            · exact Or.inl (P.part_eq_of_mem hCP hxC).symm
+            · exact Or.inr (P.part_eq_of_mem hCP hxC).symm
+          · rintro (rfl | rfl)
+            · exact ⟨hCuP, u, huCu, w, Finset.mem_compl.mpr fun hwCu =>
+                hne (P.part_eq_of_mem hCuP hwCu).symm, rfl⟩
+            · exact ⟨hCwP, w, hwCw, u, Finset.mem_compl.mpr fun huCw =>
+                hne (P.part_eq_of_mem hCwP huCw), Sym2.eq_swap⟩
+        rw [hfilt_eq, Finset.card_pair hne]
+    have hdouble : (∑ C ∈ P.parts, (cutOf C).card) = 2 * (partitionCrossEdges G P).card := by
+      calc ∑ C ∈ P.parts, (cutOf C).card
+          = ∑ C ∈ P.parts, ∑ e ∈ partitionCrossEdges G P, if e ∈ cutOf C then 1 else 0 :=
+            Finset.sum_congr rfl fun C hCP => by
+              rw [← Finset.card_filter, Finset.filter_mem_eq_inter,
+                Finset.inter_eq_right.mpr (hcut_sub_cross C hCP)]
+        _ = ∑ e ∈ partitionCrossEdges G P, ∑ C ∈ P.parts, if e ∈ cutOf C then 1 else 0 :=
+            Finset.sum_comm
+        _ = ∑ _ ∈ partitionCrossEdges G P, 2 := Finset.sum_congr rfl fun e he => by
+            rw [← Finset.card_filter, hfib_two e he]
+        _ = 2 * (partitionCrossEdges G P).card := by
+            simp only [Finset.sum_const, smul_eq_mul, mul_comm]
     have hsum_ge : P.parts.card * (2 * k) ≤ ∑ C ∈ P.parts, (cutOf C).card := by
       calc P.parts.card * (2 * k) = ∑ _ ∈ P.parts, 2 * k := by
             simp only [Finset.sum_const, smul_eq_mul]
         _ ≤ ∑ C ∈ P.parts, (cutOf C).card :=
             Finset.sum_le_sum fun C hCP => hcut C (P.nonempty_of_mem_parts hCP) (hproper C hCP)
-    have hmul_le : 2 * (k * (P.parts.card - 1)) ≤ P.parts.card * (2 * k) := by
-      calc 2 * (k * (P.parts.card - 1)) = (P.parts.card - 1) * (2 * k) := by ring
-        _ ≤ P.parts.card * (2 * k) := Nat.mul_le_mul_right (2 * k) (Nat.sub_le P.parts.card 1)
+    have hmul_le : 2 * (k * (P.parts.card - 1)) ≤ P.parts.card * (2 * k) :=
+      (by ring : 2 * (k * (P.parts.card - 1)) = (P.parts.card - 1) * (2 * k)).trans_le
+        (Nat.mul_le_mul_right _ (Nat.sub_le _ 1))
     omega
 
 /-- Edges of `G.edgeFinset` with both endpoints in `S : Finset V`. -/
@@ -3541,20 +3341,14 @@ private theorem two_mul_card_inducedEdgeFinset_top {V : Type u} [Fintype V] [Dec
   have hcard : (inducedEdgeFinset (⊤ : SimpleGraph V) S).card = S.card.choose 2 := by
     rw [inducedEdgeFinset, ← SimpleGraph.filter_edgeFinset_toFinset_subset,
       SimpleGraph.card_filter_edgeFinset_toFinset_subset]
-    have hind : (⊤ : SimpleGraph V).induce (S : Set V) = ⊤ := SimpleGraph.induce_top (S : Set V)
     have htop := SimpleGraph.card_edgeFinset_top_eq_card_choose_two (V := (S : Set V))
     rw [← Set.toFinset_card (S : Set V), Finset.toFinset_coe] at htop
     rw [← htop]
     congr 1
     ext e
-    simp only [SimpleGraph.mem_edgeFinset, hind]
+    simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.induce_top]
   rw [hcard, Nat.choose_two_right]
-  have hdvd : 2 ∣ S.card * (S.card - 1) := by
-    rcases Nat.even_or_odd S.card with ⟨m, hm⟩ | ⟨m, hm⟩
-    · exact ⟨m * (S.card - 1), by rw [hm]; ring⟩
-    · have h1 : S.card - 1 = 2 * m := by omega
-      exact ⟨S.card * m, by rw [h1]; ring⟩
-  exact Nat.mul_div_cancel' hdvd
+  exact Nat.mul_div_cancel' (Nat.even_mul_pred_self S.card).two_dvd
 
 /-- Exact spanning-tree packing threshold of `K_n` (`2 ≤ n`): `K_n` has `k` pairwise edge-disjoint
 spanning trees if and only if `k ≤ n / 2`. -/
@@ -3575,19 +3369,14 @@ theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : �
      fun ⟨T, hT, hD⟩ => ⟨T, fun i => (hT i).right, hD⟩⟩
   have h2top : 2 * (⊤ : SimpleGraph (Fin n)).edgeFinset.card = n * (n - 1) := by
     have h := two_mul_card_inducedEdgeFinset_top (Finset.univ : Finset (Fin n))
-    have huniv : inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) Finset.univ =
-        (⊤ : SimpleGraph (Fin n)).edgeFinset := by
-      ext e
-      simp only [mem_inducedEdgeFinset, Finset.mem_univ, implies_true, and_true]
-    rw [huniv, Finset.card_univ, Fintype.card_fin] at h
+    rw [show inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) Finset.univ =
+        (⊤ : SimpleGraph (Fin n)).edgeFinset from by ext; simp [mem_inducedEdgeFinset],
+      Finset.card_univ, Fintype.card_fin] at h
     exact h
   rw [htop_equiv, nash_williams_spanning_tree_packing_iff]
   constructor
   · intro hpart
-    let P : Finpartition (Finset.univ : Finset (Fin n)) := ⊥
-    have hP_card : P.parts.card = n := by
-      rw [Finpartition.card_bot, Finset.card_univ, Fintype.card_fin]
-    have hcross_eq : partitionCrossEdges (⊤ : SimpleGraph (Fin n)) P =
+    have hcross_eq : partitionCrossEdges (⊤ : SimpleGraph (Fin n)) ⊥ =
         (⊤ : SimpleGraph (Fin n)).edgeFinset := by
       ext e
       induction e using Sym2.ind with
@@ -3595,56 +3384,42 @@ theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : �
         simp only [partitionCrossEdges, Finset.mem_filter, and_iff_left_iff_imp]
         rintro heT ⟨C, hCP, hall⟩
         obtain ⟨v, _, rfl⟩ := Finpartition.mem_bot_iff.mp hCP
-        have hne : u ≠ w := SimpleGraph.mem_edgeFinset.mp heT
-        have hu : u = v := Finset.mem_singleton.mp (hall u (Sym2.mem_mk_left u w))
-        have hw : w = v := Finset.mem_singleton.mp (hall w (Sym2.mem_mk_right u w))
-        exact hne (hu.trans hw.symm)
-    have hle := hpart P
-    rw [hP_card, hcross_eq] at hle
+        exact (SimpleGraph.mem_edgeFinset.mp heT)
+          ((Finset.mem_singleton.mp (hall u (Sym2.mem_mk_left u w))).trans
+            (Finset.mem_singleton.mp (hall w (Sym2.mem_mk_right u w))).symm)
+    have hle := hpart ⊥
+    rw [Finpartition.card_bot, Finset.card_univ, Fintype.card_fin, hcross_eq] at hle
     have hmul : 2 * k * (n - 1) ≤ n * (n - 1) := by
       have h2 := Nat.mul_le_mul_left 2 hle
       rw [h2top] at h2
-      calc 2 * k * (n - 1) = 2 * (k * (n - 1)) := by ring
-        _ ≤ n * (n - 1) := h2
-    have hn1_pos : 0 < n - 1 := by omega
-    have h2k : 2 * k ≤ n := Nat.le_of_mul_le_mul_right hmul hn1_pos
+      linarith
+    have h2k : 2 * k ≤ n := Nat.le_of_mul_le_mul_right hmul (by omega)
     omega
   · intro hk P
     by_cases hP_le1 : P.parts.card ≤ 1
-    · have h0 : P.parts.card - 1 = 0 := by omega
-      rw [h0, Nat.mul_zero]
+    · rw [show P.parts.card - 1 = 0 by omega, Nat.mul_zero]
       exact Nat.zero_le _
-    · -- Split edgeFinset of ⊤ into cross-edges and disjoint induced edge sets on C ∈ P.parts
-      let inside := inducedEdgeFinset (⊤ : SimpleGraph (Fin n))
+    · let inside := inducedEdgeFinset (⊤ : SimpleGraph (Fin n))
       have hpart_edges : (⊤ : SimpleGraph (Fin n)).edgeFinset =
           partitionCrossEdges (⊤ : SimpleGraph (Fin n)) P ∪ P.parts.biUnion inside := by
         ext e
         simp only [inside, Finset.mem_union, Finset.mem_biUnion,
           mem_partitionCrossEdges, mem_inducedEdgeFinset]
-        constructor
-        · intro heT
-          by_cases hex : ∃ C ∈ P.parts, ∀ v ∈ e, v ∈ C
-          · obtain ⟨C, hCP, hall⟩ := hex
-            exact Or.inr ⟨C, hCP, heT, hall⟩
-          · exact Or.inl ⟨heT, hex⟩
-        · rintro (h1 | h2)
-          · exact h1.left
-          · obtain ⟨_, _, h2'⟩ := h2
-            exact h2'.left
+        tauto
       have hdisj_cross : Disjoint (partitionCrossEdges (⊤ : SimpleGraph (Fin n)) P)
-          (P.parts.biUnion inside) := by
-        refine Finset.disjoint_left.mpr fun e he1 he2 => ?_
-        obtain ⟨C, hCP, heC⟩ := Finset.mem_biUnion.mp he2
-        exact (mem_partitionCrossEdges.mp he1).right ⟨C, hCP, (mem_inducedEdgeFinset.mp heC).right⟩
-      have hdisj_in : (P.parts : Set (Finset (Fin n))).PairwiseDisjoint inside := by
-        intro C₁ h₁ C₂ h₂ hne
-        refine Finset.disjoint_left.mpr fun e => ?_
-        induction e using Sym2.ind with
-        | _ u w =>
-          intro he₁ he₂
-          have hu₁ := (mem_inducedEdgeFinset.mp he₁).right u (Sym2.mem_mk_left u w)
-          have hu₂ := (mem_inducedEdgeFinset.mp he₂).right u (Sym2.mem_mk_left u w)
-          exact Finset.disjoint_left.mp (P.disjoint h₁ h₂ hne) hu₁ hu₂
+          (P.parts.biUnion inside) :=
+        Finset.disjoint_left.mpr fun e he1 he2 => by
+          obtain ⟨C, hCP, heC⟩ := Finset.mem_biUnion.mp he2
+          exact (mem_partitionCrossEdges.mp he1).right
+            ⟨C, hCP, (mem_inducedEdgeFinset.mp heC).right⟩
+      have hdisj_in : (P.parts : Set (Finset (Fin n))).PairwiseDisjoint inside :=
+        fun C₁ h₁ C₂ h₂ hne => Finset.disjoint_left.mpr fun e => by
+          induction e using Sym2.ind with
+          | _ u w =>
+            intro he₁ he₂
+            exact Finset.disjoint_left.mp (P.disjoint h₁ h₂ hne)
+              ((mem_inducedEdgeFinset.mp he₁).right u (Sym2.mem_mk_left u w))
+              ((mem_inducedEdgeFinset.mp he₂).right u (Sym2.mem_mk_left u w))
       have hedge_split : 2 * (partitionCrossEdges (⊤ : SimpleGraph (Fin n)) P).card +
           (∑ C ∈ P.parts, C.card * (C.card - 1)) = n * (n - 1) := by
         have h1 : (⊤ : SimpleGraph (Fin n)).edgeFinset.card =
@@ -3657,69 +3432,38 @@ theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : �
           rw [Finset.mul_sum]
           exact Finset.sum_congr rfl fun C _ => two_mul_card_inducedEdgeFinset_top C
         omega
-      -- Convexity bound: ∑_{C ∈ Q} s_C (s_C - 1) ≤ (∑ s_C - #Q + 1) * (∑ s_C - #Q)
-      have hconv : ∀ Q : Finset (Finset (Fin n)), Q.Nonempty → (∀ C ∈ Q, 1 ≤ C.card) →
-          (∑ C ∈ Q, C.card * (C.card - 1)) ≤
-            (∑ C ∈ Q, C.card - Q.card + 1) * (∑ C ∈ Q, C.card - Q.card) := by
-        intro Q
-        induction Q using Finset.induction with
-        | empty => intro hne; exact absurd hne Finset.not_nonempty_empty
-        | insert C Q' hCQ' ih =>
-          intro _ hposQ
-          have hC_pos : 1 ≤ C.card := hposQ C (Finset.mem_insert_self C Q')
-          by_cases hQ'_ne : Q'.Nonempty
-          · have hQ'_pos : ∀ D ∈ Q', 1 ≤ D.card :=
-              fun D hD => hposQ D (Finset.mem_insert_of_mem hD)
-            have hrec := ih hQ'_ne hQ'_pos
-            have hQ'_sum_ge : Q'.card ≤ ∑ D ∈ Q', D.card := by
-              calc Q'.card = ∑ _ ∈ Q', 1 := by simp only [Finset.sum_const, smul_eq_mul, mul_one]
-                _ ≤ ∑ D ∈ Q', D.card := Finset.sum_le_sum fun D hD => hQ'_pos D hD
-            rw [Finset.sum_insert hCQ', Finset.sum_insert hCQ',
-              Finset.card_insert_of_notMem hCQ']
-            let X := C.card - 1
-            let Y := (∑ D ∈ Q', D.card) - Q'.card
-            have hCX : C.card * (C.card - 1) = (X + 1) * X := by
-              have hc1 : C.card = X + 1 := by dsimp only [X]; omega
-              rw [hc1, Nat.add_sub_cancel]
-            have hS1 : C.card + (∑ D ∈ Q', D.card) - (Q'.card + 1) = X + Y := by
-              dsimp only [X, Y]; omega
-            rw [hCX, hS1]
-            have hrec' : (∑ D ∈ Q', D.card * (D.card - 1)) ≤ (Y + 1) * Y := hrec
-            have halg : (X + 1) * X + (Y + 1) * Y + 2 * X * Y = (X + Y + 1) * (X + Y) := by ring
-            omega
-          · rw [Finset.not_nonempty_iff_eq_empty.mp hQ'_ne]
-            rw [Finset.insert_empty, Finset.sum_singleton, Finset.sum_singleton,
-              Finset.card_singleton]
-            have hsub : C.card - 1 + 1 = C.card := by omega
-            rw [hsub]
-      have hsum_P : (∑ C ∈ P.parts, C.card) = n := by
-        simpa only [Finset.card_univ, Fintype.card_fin] using P.sum_card_parts
-      have hP_le_n : P.parts.card ≤ n := by
-        simpa only [Finset.card_univ, Fintype.card_fin] using P.card_parts_le_card
-      have hP_ne : P.parts.Nonempty := Finset.card_pos.mp (by omega)
-      have hP_pos : ∀ C ∈ P.parts, 1 ≤ C.card :=
-        fun C hC => Finset.card_pos.mpr (P.nonempty_of_mem_parts hC)
-      have hc_bound := hconv P.parts hP_ne hP_pos
-      rw [hsum_P] at hc_bound
       let p := P.parts.card
-      have hp_def : p = P.parts.card := rfl
-      have hc_bound' : (∑ C ∈ P.parts, C.card * (C.card - 1)) ≤ (n - p + 1) * (n - p) := hc_bound
-      have hid_int : (((n - p : ℕ) : ℤ) + 1) * ((n - p : ℕ) : ℤ) +
-          ((p - 1 : ℕ) : ℤ) * ((2 * n - p : ℕ) : ℤ) =
-          (n : ℤ) * ((n - 1 : ℕ) : ℤ) := by
-        rw [Nat.cast_sub hP_le_n, Nat.cast_sub (by omega : 1 ≤ p),
-          Nat.cast_sub (by omega : p ≤ 2 * n), Nat.cast_sub (by omega : 1 ≤ n)]
-        push_cast
-        ring
+      have hP_le_n : p ≤ n := by
+        simpa only [Finset.card_univ, Fintype.card_fin] using P.card_parts_le_card
+      have hconv : (∑ C ∈ P.parts, C.card * (C.card - 1)) ≤ (n - p + 1) * (n - p) := by
+        have hsum_sub : ∑ C ∈ P.parts, (C.card - 1) = n - p := by
+          simpa only [Fintype.card_fin] using sum_card_parts_sub_one P
+        have hsq : ∑ C ∈ P.parts, (C.card - 1) * (C.card - 1) ≤ (n - p) * (n - p) := by
+          rw [← hsum_sub, Finset.sum_mul]
+          exact Finset.sum_le_sum fun C hC =>
+            Nat.mul_le_mul_left _
+              (Finset.single_le_sum (f := fun D : Finset (Fin n) => D.card - 1)
+                (fun _ _ => Nat.zero_le _) hC)
+        have hsplit : ∑ C ∈ P.parts, C.card * (C.card - 1) =
+            (∑ C ∈ P.parts, (C.card - 1) * (C.card - 1)) + ∑ C ∈ P.parts, (C.card - 1) := by
+          rw [← Finset.sum_add_distrib]
+          refine Finset.sum_congr rfl fun C hC => ?_
+          have hpos : 1 ≤ C.card := Finset.card_pos.mpr (P.nonempty_of_mem_parts hC)
+          cases hc : C.card with
+          | zero => omega
+          | succ m => simp only [Nat.add_sub_cancel]; ring
+        rw [hsplit, hsum_sub, Nat.add_one_mul]
+        omega
       have hid_nat : (n - p + 1) * (n - p) + (p - 1) * (2 * n - p) = n * (n - 1) := by
-        exact_mod_cast hid_int
-      have hnp_ge : n ≤ 2 * n - p := by omega
-      have h2k_le_n : 2 * k ≤ n := by omega
-      have hprod_ge : 2 * (k * (P.parts.card - 1)) ≤ (p - 1) * (2 * n - p) := by
-        rw [← hp_def]
+        have h1 : 1 ≤ p := by omega
+        have h2 : p ≤ 2 * n := by omega
+        have h3 : 1 ≤ n := by omega
+        zify [hP_le_n, h1, h2, h3]
+        ring
+      have hprod_ge : 2 * (k * (p - 1)) ≤ (p - 1) * (2 * n - p) := by
         calc 2 * (k * (p - 1)) = (p - 1) * (2 * k) := by ring
-          _ ≤ (p - 1) * n := Nat.mul_le_mul_left (p - 1) h2k_le_n
-          _ ≤ (p - 1) * (2 * n - p) := Nat.mul_le_mul_left (p - 1) hnp_ge
+          _ ≤ (p - 1) * (2 * n - p) := Nat.mul_le_mul_left (p - 1) (by omega)
+      change k * (p - 1) ≤ _
       omega
 
 /-! ### 4. Nash-Williams (1964) exact graph arboricity `iff` & closed-form evaluations -/
@@ -3734,7 +3478,6 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
         (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
         (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet) ↔
       ∀ S : Finset V, 2 ≤ S.card → (inducedEdgeFinset G S).card ≤ k * (S.card - 1) := by
-  -- Translate forest partition of G ↔ k-independent partition of graphicRankMatroid G
   have hforest_iff_mat :
       (∃ F : Fin k → SimpleGraph V,
           (∀ i : Fin k, F i ≤ G ∧ (F i).IsAcyclic) ∧
@@ -3746,76 +3489,64 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
           Finset.univ.biUnion I = Finset.univ := by
     constructor
     · rintro ⟨F, hF, hDisjF, hUnionF⟩
-      have hex : ∀ i : Fin k, ∃ I : Finset G.edgeFinset,
-          edgeSubsetGraph G I = F i ∧ ∀ e : G.edgeFinset, e ∈ I ↔ e.val ∈ (F i).edgeSet :=
-        fun i => exists_edgeSubsetGraph_eq_of_le (hF i).left
-      let I (i : Fin k) : Finset G.edgeFinset := (hex i).choose
-      refine ⟨I, fun i => ?_, fun i j hij => ?_, ?_⟩
-      · rw [(graphicRankMatroid_indep_and_isBase_iff G (I i)).right.left,
-          (hex i).choose_spec.left]
-        exact (hF i).right
-      · refine Finset.disjoint_left.mpr fun e he₁ he₂ => ?_
-        exact Set.disjoint_left.mp (hDisjF hij)
-          (((hex i).choose_spec.right e).mp he₁) (((hex j).choose_spec.right e).mp he₂)
-      · ext e
-        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, iff_true]
-        have heG : e.val ∈ G.edgeSet := SimpleGraph.mem_edgeFinset.mp e.property
-        rw [← hUnionF, Set.mem_iUnion] at heG
-        obtain ⟨i, hei⟩ := heG
-        exact ⟨i, ((hex i).choose_spec.right e).mpr hei⟩
+      obtain ⟨I, hIeq, hImem⟩ := exists_edgeSubsetFamily_of_subgraphs fun i => (hF i).left
+      refine ⟨I, fun i => ((graphicRankMatroid_indep_and_isBase_iff G (I i)).2.1).mpr
+          (hIeq i ▸ (hF i).right),
+        fun i j hij => Finset.disjoint_left.mpr fun e he₁ he₂ =>
+          Set.disjoint_left.mp (hDisjF hij) ((hImem i e).mp he₁) ((hImem j e).mp he₂), ?_⟩
+      ext e
+      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, iff_true]
+      obtain ⟨i, hei⟩ := Set.mem_iUnion.mp (hUnionF ▸ SimpleGraph.mem_edgeFinset.mp e.property)
+      exact ⟨i, (hImem i e).mpr hei⟩
     · rintro ⟨I, hInd, hDisjI, hUnionI⟩
-      let F (i : Fin k) : SimpleGraph V := edgeSubsetGraph G (I i)
-      refine ⟨F, fun i => ⟨(edgeSubsetGraph_le_and_edgeSet G (I i)).left,
-        ((graphicRankMatroid_indep_and_isBase_iff G (I i)).right.left).mp (hInd i)⟩,
-        fun i j hij => ?_, ?_⟩
-      · exact disjoint_edgeSubsetGraph_of_disjoint G (hDisjI hij)
-      · ext z
-        simp only [F, Set.mem_iUnion, (edgeSubsetGraph_le_and_edgeSet G _).right,
-          Finset.mem_coe, Finset.mem_image]
-        constructor
-        · rintro ⟨i, e, _, rfl⟩
-          exact SimpleGraph.mem_edgeFinset.mp e.property
-        · intro hzG
-          let e : G.edgeFinset := ⟨z, SimpleGraph.mem_edgeFinset.mpr hzG⟩
-          have heU : e ∈ Finset.univ.biUnion I := hUnionI.symm ▸ Finset.mem_univ e
-          obtain ⟨i, _, hei⟩ := Finset.mem_biUnion.mp heU
-          exact ⟨i, e, hei, rfl⟩
+      refine ⟨fun i => edgeSubsetGraph G (I i),
+        fun i => ⟨(edgeSubsetGraph_le_and_edgeSet G (I i)).left,
+          ((graphicRankMatroid_indep_and_isBase_iff G (I i)).2.1).mp (hInd i)⟩,
+        fun i j hij => disjoint_edgeSubsetGraph_of_disjoint G (hDisjI hij), ?_⟩
+      ext z
+      simp only [Set.mem_iUnion, (edgeSubsetGraph_le_and_edgeSet G _).right, Finset.mem_coe,
+        Finset.mem_image]
+      constructor
+      · rintro ⟨_, e, _, rfl⟩
+        exact SimpleGraph.mem_edgeFinset.mp e.property
+      · intro hzG
+        let e : G.edgeFinset := ⟨z, SimpleGraph.mem_edgeFinset.mpr hzG⟩
+        obtain ⟨i, _, hei⟩ := Finset.mem_biUnion.mp (hUnionI.symm ▸ Finset.mem_univ e)
+        exact ⟨i, e, hei, rfl⟩
   rw [hforest_iff_mat, exists_indep_partition_iff]
   constructor
   · intro hmat S hS2
     let T : Finset G.edgeFinset := Finset.univ.filter fun e => ∀ v ∈ e.val, v ∈ S
-    have hT_card : T.card = (inducedEdgeFinset G S).card := by
-      refine Finset.card_bij (fun (e : G.edgeFinset) _ => e.val)
+    have hT_card : T.card = (inducedEdgeFinset G S).card :=
+      Finset.card_bij (fun (e : G.edgeFinset) _ => e.val)
         (fun e he => mem_inducedEdgeFinset.mpr ⟨e.property, (Finset.mem_filter.mp he).right⟩)
-        (fun a _ b _ h => Subtype.ext h)
+        (fun _ _ _ _ h => Subtype.ext h)
         (fun z hz => ⟨⟨z, (mem_inducedEdgeFinset.mp hz).left⟩,
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, (mem_inducedEdgeFinset.mp hz).right⟩, rfl⟩)
-    -- Every vertex outside S is isolated in edgeSubsetGraph G T, giving ≥ (#V - #S) + 1 components
     have houtside_iso : ∀ v ∈ Sᶜ, ∀ w : V, (edgeSubsetGraph G T).Reachable v w → w = v := by
       rintro v hvSc w ⟨p⟩
       cases p with
       | nil => rfl
       | @cons _ z _ hadj _ =>
-        rw [edgeSubsetGraph_adj_iff] at hadj
-        obtain ⟨e, heT, he_eq⟩ := Finset.mem_image.mp hadj
-        have hvS : v ∈ S := (Finset.mem_filter.mp heT).right v (he_eq ▸ Sym2.mem_mk_left v z)
-        exact absurd hvS (Finset.mem_compl.mp hvSc)
+        obtain ⟨e, heT, he_eq⟩ := Finset.mem_image.mp ((edgeSubsetGraph_adj_iff G T _ z).mp hadj)
+        exact absurd ((Finset.mem_filter.mp heT).right v (he_eq ▸ Sym2.mem_mk_left v z))
+          (Finset.mem_compl.mp hvSc)
     obtain ⟨s₀, hs₀S⟩ := Finset.card_pos.mp (by omega : 0 < S.card)
     have hinj : Set.InjOn (edgeSubsetGraph G T).connectedComponentMk
         ((insert s₀ Sᶜ : Finset V) : Set V) := by
       intro x hx y hy heq
-      have hr : (edgeSubsetGraph G T).Reachable x y := SimpleGraph.ConnectedComponent.exact heq
+      have hr := SimpleGraph.ConnectedComponent.exact heq
       rcases Finset.mem_insert.mp (Finset.mem_coe.mp hx) with rfl | hxSc <;>
         rcases Finset.mem_insert.mp (Finset.mem_coe.mp hy) with rfl | hySc
       · rfl
       · exact houtside_iso y hySc x hr.symm
       · exact (houtside_iso x hxSc y hr).symm
       · exact (houtside_iso x hxSc y hr).symm
-    have hs₀_not_Sc : s₀ ∉ Sᶜ := fun h => (Finset.mem_compl.mp h) hs₀S
     have hc_ge : (Fintype.card V - S.card) + 1 ≤
         Fintype.card (edgeSubsetGraph G T).ConnectedComponent := by
       calc (Fintype.card V - S.card) + 1 = Sᶜ.card + 1 := by rw [Finset.card_compl]
-        _ = (insert s₀ Sᶜ).card := (Finset.card_insert_of_notMem hs₀_not_Sc).symm
+        _ = (insert s₀ Sᶜ).card :=
+            (Finset.card_insert_of_notMem fun h => (Finset.mem_compl.mp h) hs₀S).symm
         _ = ((insert s₀ Sᶜ).image (edgeSubsetGraph G T).connectedComponentMk).card :=
             (Finset.card_image_of_injOn hinj).symm
         _ ≤ Fintype.card (edgeSubsetGraph G T).ConnectedComponent := Finset.card_le_univ _
@@ -3829,54 +3560,30 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
   · intro hall T
     let P := Finpartition.ofSetoid (edgeSubsetGraph G T).reachableSetoid
     let P₂ := P.parts.filter fun C => 2 ≤ C.card
-    -- Every edge of T lies inside a unique component C ∈ P₂
     have hT_sub : T.image Subtype.val ⊆ P₂.biUnion (inducedEdgeFinset G) := by
       intro z hz
-      obtain ⟨e, heT, rfl⟩ := Finset.mem_image.mp hz
-      rcases e with ⟨eVal, heProp⟩
+      obtain ⟨⟨eVal, heProp⟩, heT, rfl⟩ := Finset.mem_image.mp hz
       induction eVal using Sym2.ind with
       | _ u w =>
-        have hadjG : G.Adj u w := SimpleGraph.mem_edgeFinset.mp heProp
-        have hadjT : (edgeSubsetGraph G T).Adj u w := by
-          rw [edgeSubsetGraph_adj_iff]
-          exact Finset.mem_image.mpr ⟨⟨s(u, w), heProp⟩, heT, rfl⟩
-        let Cu := P.part u
-        have hu_Cu : u ∈ Cu := P.mem_part (Finset.mem_univ u)
-        have hw_Cu : w ∈ Cu := (Finpartition.mem_part_ofSetoid_iff_rel
-          (s := (edgeSubsetGraph G T).reachableSetoid)).mpr hadjT.reachable
-        have hCu_card : 2 ≤ Cu.card :=
-          Finset.one_lt_card.mpr ⟨u, hu_Cu, w, hw_Cu, hadjG.ne⟩
-        have hCu_P₂ : Cu ∈ P₂ := Finset.mem_filter.mpr
-          ⟨P.part_mem.mpr (Finset.mem_univ u), hCu_card⟩
-        refine Finset.mem_biUnion.mpr ⟨Cu, hCu_P₂, mem_inducedEdgeFinset.mpr ⟨heProp, ?_⟩⟩
-        intro v hv
-        rcases Sym2.mem_iff.mp hv with rfl | rfl <;> assumption
+        have hadjT : (edgeSubsetGraph G T).Adj u w :=
+          (edgeSubsetGraph_adj_iff G T u w).mpr (Finset.mem_image.mpr ⟨⟨s(u, w), heProp⟩, heT, rfl⟩)
+        obtain ⟨C, hCP, huC, hwC, hallC⟩ := exists_part_ofSetoid_of_adj (edgeSubsetGraph G T) hadjT
+        have hC_card : 2 ≤ C.card :=
+          Finset.one_lt_card.mpr ⟨u, huC, w, hwC, (SimpleGraph.mem_edgeFinset.mp heProp).ne⟩
+        exact Finset.mem_biUnion.mpr
+          ⟨C, Finset.mem_filter.mpr ⟨hCP, hC_card⟩, mem_inducedEdgeFinset.mpr ⟨heProp, hallC⟩⟩
     have hT_le_sum : T.card ≤ ∑ C ∈ P₂, (inducedEdgeFinset G C).card := by
       calc T.card = (T.image Subtype.val).card :=
             (Finset.card_image_of_injective T Subtype.val_injective).symm
         _ ≤ (P₂.biUnion (inducedEdgeFinset G)).card := Finset.card_le_card hT_sub
         _ ≤ ∑ C ∈ P₂, (inducedEdgeFinset G C).card := Finset.card_biUnion_le
-    -- Rank identity: #V - #P.parts = ∑_{C ∈ P.parts} (C.card - 1) = ∑_{C ∈ P₂} (C.card - 1)
     have hrk_sum : (graphicRankMatroid G).rk T = ∑ C ∈ P₂, (C.card - 1) := by
-      have hsum_V : (∑ C ∈ P.parts, C.card) = Fintype.card V := by
-        simpa only [Finset.card_univ] using P.sum_card_parts
-      have hP_card : P.parts.card = Fintype.card (edgeSubsetGraph G T).ConnectedComponent :=
-        card_parts_ofSetoid_reachable (edgeSubsetGraph G T)
-      have hsum_split : (∑ C ∈ P.parts, C.card) = (∑ C ∈ P.parts, (C.card - 1)) + P.parts.card := by
-        have h1 : ∀ C ∈ P.parts, C.card = (C.card - 1) + 1 := fun C hC => by
-          have hp := Finset.card_pos.mpr (P.nonempty_of_mem_parts hC)
-          omega
-        calc ∑ C ∈ P.parts, C.card = ∑ C ∈ P.parts, ((C.card - 1) + 1) := Finset.sum_congr rfl h1
-          _ = (∑ C ∈ P.parts, (C.card - 1)) + P.parts.card := by
-              rw [Finset.sum_add_distrib]
-              simp only [Finset.sum_const, smul_eq_mul, mul_one]
-      have hP_to_P₂ : (∑ C ∈ P.parts, (C.card - 1)) = ∑ C ∈ P₂, (C.card - 1) := by
-        refine (Finset.sum_subset (Finset.filter_subset _ P.parts) fun C hCP hnot => ?_).symm
-        have hlt2 : ¬ 2 ≤ C.card := fun h2 => hnot (Finset.mem_filter.mpr ⟨hCP, h2⟩)
-        omega
-      change Fintype.card V - Fintype.card (edgeSubsetGraph G T).ConnectedComponent =
-        ∑ C ∈ P₂, (C.card - 1)
-      omega
+      have hP_to_P₂ : (∑ C ∈ P.parts, (C.card - 1)) = ∑ C ∈ P₂, (C.card - 1) :=
+        (Finset.sum_subset (Finset.filter_subset _ P.parts) fun C hCP hnot => by
+          have : ¬ 2 ≤ C.card := fun h2 => hnot (Finset.mem_filter.mpr ⟨hCP, h2⟩)
+          omega).symm
+      rw [← hP_to_P₂, sum_card_parts_sub_one P, card_parts_ofSetoid_reachable (edgeSubsetGraph G T)]
+      rfl
     calc T.card ≤ ∑ C ∈ P₂, (inducedEdgeFinset G C).card := hT_le_sum
       _ ≤ ∑ C ∈ P₂, k * (C.card - 1) :=
           Finset.sum_le_sum fun C hC => hall C (Finset.mem_filter.mp hC).right
@@ -3891,6 +3598,12 @@ supremum `sup_{S ⊆ V, #S ≥ 2} ⌈#E(G[S]) / (#S - 1)⌉`. -/
   ((Finset.univ : Finset (Finset V)).filter fun S => 2 ≤ S.card).sup fun S =>
     ((inducedEdgeFinset G S).card + S.card - 2) / (S.card - 1)
 
+private theorem ceilDiv_le_iff {m d k : ℕ} (hd : 1 ≤ d) :
+    (m + d - 1) / d ≤ k ↔ m ≤ k * d := by
+  have := Nat.mul_comm k d
+  rw [Nat.div_le_iff_le_mul_add_pred hd]
+  omega
+
 /-- `G` decomposes into `k` forests if and only if `graphArboricity G ≤ k`. -/
 theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
@@ -3900,34 +3613,11 @@ theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
         (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
         (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet := by
   rw [nash_williams_arboricity_iff, graphArboricity, Finset.sup_le_iff]
-  have hceil_iff : ∀ m d k : ℕ, 1 ≤ d → ((m + d - 1) / d ≤ k ↔ m ≤ k * d) := by
-    intro m d k hd
-    constructor
-    · intro hle
-      have hdiv := Nat.div_add_mod (m + d - 1) d
-      have hmod : (m + d - 1) % d < d := Nat.mod_lt _ hd
-      have hmul : d * ((m + d - 1) / d) ≤ d * k := Nat.mul_le_mul_left d hle
-      have hk_comm : d * k = k * d := Nat.mul_comm d k
-      omega
-    · intro hle
-      rw [Nat.div_le_iff_le_mul_add_pred hd]
-      have hk_comm : k * d = d * k := Nat.mul_comm k d
-      omega
-  constructor
-  · intro hsup S hS2
-    have hmem : S ∈ (Finset.univ : Finset (Finset V)).filter (fun S => 2 ≤ S.card) :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ S, hS2⟩
-    have h1 := hsup S hmem
-    have hsub : (inducedEdgeFinset G S).card + S.card - 2 =
-        (inducedEdgeFinset G S).card + (S.card - 1) - 1 := by omega
-    rw [hsub] at h1
-    exact (hceil_iff _ (S.card - 1) k (by omega)).mp h1
-  · intro hall S hmem
-    have hS2 : 2 ≤ S.card := (Finset.mem_filter.mp hmem).right
-    have hsub : (inducedEdgeFinset G S).card + S.card - 2 =
-        (inducedEdgeFinset G S).card + (S.card - 1) - 1 := by omega
-    rw [hsub]
-    exact (hceil_iff _ (S.card - 1) k (by omega)).mpr (hall S hS2)
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  refine forall_congr' fun S => imp_congr_right fun hS2 => ?_
+  rw [show (inducedEdgeFinset G S).card + S.card - 2 =
+      (inducedEdgeFinset G S).card + (S.card - 1) - 1 by omega]
+  exact ceilDiv_le_iff (by omega)
 
 /-- Exact arboricity of complete graphs: `K_n` has arboricity `⌈n / 2⌉ = (n + 1) / 2` for
 `2 ≤ n`. -/
@@ -3937,74 +3627,29 @@ theorem graphArboricity_completeGraph (n : ℕ) (hn : 2 ≤ n) :
   · rw [graphArboricity_le_iff, nash_williams_arboricity_iff]
     intro S hS2
     have h2e := two_mul_card_inducedEdgeFinset_top S
-    have hS_le_n : S.card ≤ n := by
-      simpa only [Fintype.card_fin] using Finset.card_le_univ S
-    have hS_le_2k : S.card ≤ 2 * ((n + 1) / 2) := by omega
+    have hS_le : S.card ≤ 2 * ((n + 1) / 2) := by
+      have : S.card ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
+      omega
     have hmul : 2 * (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) S).card ≤
         2 * (((n + 1) / 2) * (S.card - 1)) := by
       rw [h2e]
       calc S.card * (S.card - 1) ≤ (2 * ((n + 1) / 2)) * (S.card - 1) :=
-            Nat.mul_le_mul_right (S.card - 1) hS_le_2k
+            Nat.mul_le_mul_right _ hS_le
         _ = 2 * (((n + 1) / 2) * (S.card - 1)) := by ring
     omega
-  · -- Attainment at S = Finset.univ
-    have huniv_mem : (Finset.univ : Finset (Fin n)) ∈
-        (Finset.univ : Finset (Finset (Fin n))).filter (fun S => 2 ≤ S.card) :=
-      Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, by rw [Finset.card_univ, Fintype.card_fin]; exact hn⟩
-    have hle_sup : ((inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) Finset.univ).card +
-          (Finset.univ : Finset (Fin n)).card - 2) /
-          ((Finset.univ : Finset (Fin n)).card - 1) ≤
-        graphArboricity (⊤ : SimpleGraph (Fin n)) :=
-      Finset.le_sup (f := fun S : Finset (Fin n) =>
-        ((inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) S).card + S.card - 2) / (S.card - 1))
-        huniv_mem
-    have hcard_univ : (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) Finset.univ).card =
-        n * (n - 1) / 2 := by
-      have h2 := two_mul_card_inducedEdgeFinset_top (Finset.univ : Finset (Fin n))
-      rw [Finset.card_univ, Fintype.card_fin] at h2
-      omega
-    rw [hcard_univ, Finset.card_univ, Fintype.card_fin] at hle_sup
-    have hval : (n * (n - 1) / 2 + n - 2) / (n - 1) = (n + 1) / 2 := by
-      have hd_pos : 0 < n - 1 := by omega
-      by_cases hpar : n % 2 = 0
-      · let q := n / 2
-        have hq_def : q = n / 2 := rfl
-        have hn_eq : n = 2 * q := by omega
-        have hq_ge : 1 ≤ q := by omega
-        have hm_eq : n * (n - 1) / 2 = q * (n - 1) := by
-          have hprod : n * (n - 1) = 2 * (q * (n - 1)) := by rw [hn_eq]; ring
-          rw [hprod, Nat.mul_div_right _ (by decide : 0 < 2)]
-        have hnum : q * (n - 1) + n - 2 = (n - 1) * q + (n - 2) := by
-          have h1 : q * (n - 1) = (n - 1) * q := Nat.mul_comm _ _
-          omega
-        rw [hm_eq, hnum, Nat.mul_add_div hd_pos]
-        have hlt : (n - 2) / (n - 1) = 0 := Nat.div_eq_of_lt (by omega)
-        omega
-      · let q := n / 2
-        have hq_def : q = n / 2 := rfl
-        have hn_eq : n = 2 * q + 1 := by omega
-        have hq_ge : 1 ≤ q := by omega
-        have hm_eq : n * (n - 1) / 2 = n * q := by
-          have hn1 : n - 1 = 2 * q := by omega
-          have hprod : n * (n - 1) = 2 * (n * q) := by rw [hn1]; ring
-          rw [hprod, Nat.mul_div_right _ (by decide : 0 < 2)]
-        have hnum : n * q + n - 2 = (n - 1) * (q + 1) + (q - 1) := by
-          have hn1 : n - 1 = 2 * q := by omega
-          have hge2 : 2 ≤ n * q + n := by omega
-          have hid_int : ((n * q + n - 2 : ℕ) : ℤ) =
-              (((n - 1) * (q + 1) + (q - 1) : ℕ) : ℤ) := by
-            push_cast [Nat.cast_sub hge2, Nat.cast_sub (by omega : 1 ≤ n),
-              Nat.cast_sub hq_ge]
-            rw [hn_eq]
-            push_cast
-            ring
-          exact Int.ofNat.inj hid_int
-        rw [hm_eq, hnum, Nat.mul_add_div hd_pos]
-        have hlt : (q - 1) / (n - 1) = 0 := Nat.div_eq_of_lt (by omega)
-        omega
-    rw [← hval]
-    exact hle_sup
+  · have hle := ((nash_williams_arboricity_iff (⊤ : SimpleGraph (Fin n)) _).mp
+        ((graphArboricity_le_iff (⊤ : SimpleGraph (Fin n)) _).mp le_rfl))
+      Finset.univ (by rw [Finset.card_univ, Fintype.card_fin]; exact hn)
+    have h2e := two_mul_card_inducedEdgeFinset_top (Finset.univ : Finset (Fin n))
+    rw [Finset.card_univ, Fintype.card_fin] at hle h2e
+    have hmul : n * (n - 1) ≤ (2 * graphArboricity (⊤ : SimpleGraph (Fin n))) * (n - 1) := by
+      calc n * (n - 1) = 2 * (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) Finset.univ).card :=
+            h2e.symm
+        _ ≤ 2 * (graphArboricity (⊤ : SimpleGraph (Fin n)) * (n - 1)) := Nat.mul_le_mul_left 2 hle
+        _ = (2 * graphArboricity (⊤ : SimpleGraph (Fin n))) * (n - 1) := by ring
+    have h2k : n ≤ 2 * graphArboricity (⊤ : SimpleGraph (Fin n)) :=
+      Nat.le_of_mul_le_mul_right hmul (by omega)
+    omega
 
 /-- Exact arboricity of complete bipartite graphs: `completeBipartiteGraph (Fin m) (Fin n)` has
 arboricity `⌈m n / (m + n - 1)⌉ = (m * n + m + n - 2) / (m + n - 1)` for `1 ≤ m, 1 ≤ n`. -/
@@ -4013,125 +3658,80 @@ theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
     (hm : 1 ≤ m) (hn : 1 ≤ n) :
     graphArboricity (completeBipartiteGraph (Fin m) (Fin n)) =
       (m * n + m + n - 2) / (m + n - 1) := by
-  have hbip_edges : ∀ S : Finset (Fin m ⊕ Fin n),
+  have hbip_edges (S : Finset (Fin m ⊕ Fin n)) :
       (inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S).card =
         S.toLeft.card * S.toRight.card := by
-    intro S
     rw [← Finset.card_product]
     refine (Finset.card_bij
       (fun (p : Fin m × Fin n) _ => s(Sum.inl p.fst, Sum.inr p.snd))
-      (fun p hp => ?_)
-      (fun p₁ _ p₂ _ heq => ?_)
-      (fun e => ?_)).symm
-    · rcases Finset.mem_product.mp hp with ⟨hl, hr⟩
-      have hadj : (completeBipartiteGraph (Fin m) (Fin n)).Adj (Sum.inl p.fst) (Sum.inr p.snd) :=
-        Or.inl ⟨rfl, rfl⟩
-      refine mem_inducedEdgeFinset.mpr ⟨SimpleGraph.mem_edgeFinset.mpr hadj, fun v hv => ?_⟩
-      rcases Sym2.mem_iff.mp hv with rfl | rfl
-      · exact Finset.mem_toLeft.mp hl
-      · exact Finset.mem_toRight.mp hr
-    · rcases Sym2.eq_iff.mp heq with ⟨h1, h2⟩ | ⟨h1, _⟩
-      · exact Prod.ext (Sum.inl.inj h1) (Sum.inr.inj h2)
-      · cases h1
-    · induction e using Sym2.ind with
-      | _ u w =>
-        intro he
-        rcases mem_inducedEdgeFinset.mp he with ⟨heB, heS⟩
-        have hadj : (completeBipartiteGraph (Fin m) (Fin n)).Adj u w :=
-          SimpleGraph.mem_edgeFinset.mp heB
-        cases u with
-        | inl i =>
-          cases w with
-          | inl j =>
-            exfalso
-            rcases hadj with ⟨_, h⟩ | ⟨h, _⟩ <;> exact Bool.noConfusion h
-          | inr j =>
-            refine ⟨(i, j), Finset.mem_product.mpr
+      (fun p hp => by
+        rcases Finset.mem_product.mp hp with ⟨hl, hr⟩
+        refine mem_inducedEdgeFinset.mpr ⟨SimpleGraph.mem_edgeFinset.mpr (Or.inl ⟨rfl, rfl⟩),
+          fun v hv => ?_⟩
+        rcases Sym2.mem_iff.mp hv with rfl | rfl
+        · exact Finset.mem_toLeft.mp hl
+        · exact Finset.mem_toRight.mp hr)
+      (fun _ _ _ _ heq => by
+        rcases Sym2.eq_iff.mp heq with ⟨h1, h2⟩ | ⟨h1, _⟩
+        · exact Prod.ext (Sum.inl.inj h1) (Sum.inr.inj h2)
+        · cases h1)
+      (fun e => by
+        induction e using Sym2.ind with
+        | _ u w =>
+          intro he
+          rcases mem_inducedEdgeFinset.mp he with ⟨heB, heS⟩
+          have hadj := SimpleGraph.mem_edgeFinset.mp heB
+          rcases u with i | j <;> rcases w with i' | j'
+          · rcases hadj with ⟨_, h⟩ | ⟨h, _⟩ <;> exact Bool.noConfusion h
+          · exact ⟨(i, j'), Finset.mem_product.mpr
               ⟨Finset.mem_toLeft.mpr (heS _ (Sym2.mem_mk_left _ _)),
                Finset.mem_toRight.mpr (heS _ (Sym2.mem_mk_right _ _))⟩, rfl⟩
-        | inr j =>
-          cases w with
-          | inl i =>
-            refine ⟨(i, j), Finset.mem_product.mpr
+          · exact ⟨(i', j), Finset.mem_product.mpr
               ⟨Finset.mem_toLeft.mpr (heS _ (Sym2.mem_mk_right _ _)),
-               Finset.mem_toRight.mpr (heS _ (Sym2.mem_mk_left _ _))⟩,
-              Sym2.eq_swap⟩
-          | inr i =>
-            exfalso
-            rcases hadj with ⟨h, _⟩ | ⟨_, h⟩ <;> exact Bool.noConfusion h
+               Finset.mem_toRight.mpr (heS _ (Sym2.mem_mk_left _ _))⟩, Sym2.eq_swap⟩
+          · rcases hadj with ⟨h, _⟩ | ⟨_, h⟩ <;> exact Bool.noConfusion h)).symm
   let kOpt := (m * n + m + n - 2) / (m + n - 1)
   refine le_antisymm ?_ ?_
   · rw [graphArboricity_le_iff, nash_williams_arboricity_iff]
     intro S hS2
     rw [hbip_edges S]
-    let a := S.toLeft.card
-    let b := S.toRight.card
-    have ha_def : a = S.toLeft.card := rfl
-    have hb_def : b = S.toRight.card := rfl
+    set a := S.toLeft.card
+    set b := S.toRight.card
     have hS_ab : S.card = a + b := Finset.card_toLeft_add_card_toRight.symm
-    have ha_le : a ≤ m := by
-      simpa only [Fintype.card_fin] using Finset.card_le_univ S.toLeft
-    have hb_le : b ≤ n := by
-      simpa only [Fintype.card_fin] using Finset.card_le_univ S.toRight
-    rw [← ha_def, ← hb_def, hS_ab]
+    have ha_le : a ≤ m := by simpa only [Fintype.card_fin] using Finset.card_le_univ S.toLeft
+    have hb_le : b ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S.toRight
+    rw [hS_ab]
     by_cases hab0 : a = 0 ∨ b = 0
-    · rcases hab0 with ha0 | hb0
-      · rw [ha0, Nat.zero_mul]; exact Nat.zero_le _
-      · rw [hb0, Nat.mul_zero]; exact Nat.zero_le _
-    · have ha1 : 1 ≤ a := by omega
-      have hb1 : 1 ≤ b := by omega
-      have hdom : a * b * (m + n - 1) ≤ m * n * (a + b - 1) := by
-        have hid_int : (m : ℤ) * n * ((a : ℤ) + b - 1) - (a : ℤ) * b * ((m : ℤ) + n - 1) =
-            (a : ℤ) * ((n : ℤ) - b) * ((a : ℤ) - 1) +
-              (b : ℤ) * ((m : ℤ) - a) * ((b : ℤ) - 1) +
-              ((m : ℤ) - a) * ((n : ℤ) - b) * ((a : ℤ) + b - 1) := by ring
-        have hnn1 : (0 : ℤ) ≤ (a : ℤ) * ((n : ℤ) - b) * ((a : ℤ) - 1) :=
-          mul_nonneg (mul_nonneg (by omega) (by omega)) (by omega)
-        have hnn2 : (0 : ℤ) ≤ (b : ℤ) * ((m : ℤ) - a) * ((b : ℤ) - 1) :=
-          mul_nonneg (mul_nonneg (by omega) (by omega)) (by omega)
-        have hnn3 : (0 : ℤ) ≤ ((m : ℤ) - a) * ((n : ℤ) - b) * ((a : ℤ) + b - 1) :=
-          mul_nonneg (mul_nonneg (by omega) (by omega)) (by omega)
-        have hle_int : ((a * b * (m + n - 1) : ℕ) : ℤ) ≤ ((m * n * (a + b - 1) : ℕ) : ℤ) := by
-          push_cast [Nat.cast_sub (by omega : 1 ≤ m + n), Nat.cast_sub (by omega : 1 ≤ a + b)]
-          linarith
-        exact Int.ofNat_le.mp hle_int
-      have hd_pos : 0 < m + n - 1 := by omega
-      have hmn_le : m * n ≤ kOpt * (m + n - 1) := by
-        let N := m * n + m + n - 2
-        have hN_add : N + 1 = m * n + (m + n - 1) - 1 + 1 := by dsimp only [N]; omega
-        have hdiv := Nat.div_add_mod N (m + n - 1)
-        have hmod := Nat.mod_lt N hd_pos
-        have hk_eq : N / (m + n - 1) = kOpt := rfl
-        rw [hk_eq, Nat.mul_comm] at hdiv
-        have hN_ge : m * n + (m + n - 1) ≤ N + 2 := by dsimp only [N]; omega
-        omega
+    · rcases hab0 with h | h <;> simp [h]
+    · have hdom : a * b * (m + n - 1) ≤ m * n * (a + b - 1) := by
+        have h1 : 1 ≤ m + n := by omega
+        have h2 : 1 ≤ a + b := by omega
+        zify [h1, h2]
+        nlinarith [mul_nonneg (show (0 : ℤ) ≤ a by omega)
+            (mul_nonneg (show (0 : ℤ) ≤ n - b by omega) (show (0 : ℤ) ≤ a - 1 by omega)),
+          mul_nonneg (show (0 : ℤ) ≤ b by omega)
+            (mul_nonneg (show (0 : ℤ) ≤ m - a by omega) (show (0 : ℤ) ≤ b - 1 by omega)),
+          mul_nonneg (mul_nonneg (show (0 : ℤ) ≤ m - a by omega) (show (0 : ℤ) ≤ n - b by omega))
+            (show (0 : ℤ) ≤ a + b - 1 by omega)]
+      have hmn_le : m * n ≤ kOpt * (m + n - 1) :=
+        (ceilDiv_le_iff (by omega)).mp (by
+          simpa only [show m * n + (m + n - 1) - 1 = m * n + m + n - 2 by omega] using le_rfl)
       have hchain : a * b * (m + n - 1) ≤ (kOpt * (a + b - 1)) * (m + n - 1) := by
         calc a * b * (m + n - 1) ≤ m * n * (a + b - 1) := hdom
           _ ≤ (kOpt * (m + n - 1)) * (a + b - 1) := Nat.mul_le_mul_right _ hmn_le
           _ = (kOpt * (a + b - 1)) * (m + n - 1) := by ring
-      exact Nat.le_of_mul_le_mul_right hchain hd_pos
-  · -- Attainment at S = Finset.univ
-    have hcard_univ : (Finset.univ : Finset (Fin m ⊕ Fin n)).card = m + n := by
-      rw [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
-    have huniv_mem : (Finset.univ : Finset (Fin m ⊕ Fin n)) ∈
-        (Finset.univ : Finset (Finset (Fin m ⊕ Fin n))).filter (fun S => 2 ≤ S.card) :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hcard_univ]; omega⟩
-    have hle_sup :
-        ((inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) Finset.univ).card +
-          (Finset.univ : Finset (Fin m ⊕ Fin n)).card - 2) /
-          ((Finset.univ : Finset (Fin m ⊕ Fin n)).card - 1) ≤
-        graphArboricity (completeBipartiteGraph (Fin m) (Fin n)) :=
-      Finset.le_sup (f := fun S : Finset (Fin m ⊕ Fin n) =>
-        ((inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S).card + S.card - 2) /
-          (S.card - 1))
-        huniv_mem
-    have hL_univ : (Finset.univ : Finset (Fin m ⊕ Fin n)).toLeft = Finset.univ := by
-      ext i; simp only [Finset.mem_toLeft, Finset.mem_univ]
-    have hR_univ : (Finset.univ : Finset (Fin m ⊕ Fin n)).toRight = Finset.univ := by
-      ext j; simp only [Finset.mem_toRight, Finset.mem_univ]
-    rw [hbip_edges Finset.univ, hL_univ, hR_univ, Finset.card_univ, Fintype.card_fin,
-      Finset.card_univ, Fintype.card_fin, hcard_univ, ← Nat.add_assoc] at hle_sup
-    exact hle_sup
+      exact Nat.le_of_mul_le_mul_right hchain (by omega)
+  · have hle := ((nash_williams_arboricity_iff (completeBipartiteGraph (Fin m) (Fin n)) _).mp
+        ((graphArboricity_le_iff (completeBipartiteGraph (Fin m) (Fin n)) _).mp le_rfl))
+      Finset.univ
+      (by rw [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]; omega)
+    rw [hbip_edges,
+      show (Finset.univ : Finset (Fin m ⊕ Fin n)).toLeft = Finset.univ from by ext; simp,
+      show (Finset.univ : Finset (Fin m ⊕ Fin n)).toRight = Finset.univ from by ext; simp,
+      Finset.card_univ, Finset.card_univ, Finset.card_univ, Fintype.card_sum,
+      Fintype.card_fin, Fintype.card_fin] at hle
+    rw [show m * n + m + n - 2 = m * n + (m + n - 1) - 1 by omega]
+    exact (ceilDiv_le_iff (by omega)).mpr hle
 
 /-- Planar-density arboricity bound: any finite simple graph `G` satisfying
 `(inducedEdgeFinset G S).card ≤ 3 * S.card - 6` for every `S : Finset V` with `3 ≤ S.card` has

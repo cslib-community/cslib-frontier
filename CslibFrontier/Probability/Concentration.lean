@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformBridge
@@ -58,7 +59,7 @@ Adapted from Probability/Concentration.lean on the cslib `crypto` branch at
 
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -102,12 +103,6 @@ private theorem sum_pi_mul_sum_clampScore_eq [DecidableEq ι]
   rw [sum_pi_mul_sum]
   exact Finset.sum_congr rfl fun i _ =>
     sum_toReal_mul_congr_support (p i) fun a ha => ite_eq_left ha
-
-omit [Fintype ι] [∀ i, Fintype (α i)] in
-private theorem toOuterMeasure_congr_on_support {β : Type*} (q : PMF β) {s t : Set β}
-    (h : ∀ outcome ∈ q.support, outcome ∈ s ↔ outcome ∈ t) :
-    q.toOuterMeasure s = q.toOuterMeasure t :=
-  q.toOuterMeasure_apply_eq_of_inter_support_eq <| Set.ext fun o => and_congr_left (h o)
 
 private theorem toOuterMeasure_pi_clampScore_eq [DecidableEq ι]
     (p : ∀ i, PMF (α i)) (score : ∀ i, α i → ℝ) (P : ℝ → ℝ → Prop) :

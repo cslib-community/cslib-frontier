@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
@@ -450,24 +450,19 @@ theorem isCostBounded_multiKeyVqToSingleForger {K M Tag : Type} [Inhabited Tag]
   have hslot (slot : Fin (count + 1)) (localKeys : Fin count → K) :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
         (firstWinSlotForger slot localKeys sign verify A) budget := by
-    unfold firstWinSlotForger
-    apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    refine ProbOracleComp.IsCostBounded.run_interpret (cost := indexedCost)
+    refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (cost := indexedCost)
       (handler := firstWinSlotHandler slot localKeys sign verify) ?_ hA ⟨[], []⟩
     intro q st
     by_cases stopped : st.winningSlots.head?.isSome
     · cases q <;> simp only [StateT.run, firstWinSlotHandler, ite_eq_left stopped] <;>
         exact .pure _ _
     · rcases q with im | ⟨⟨i, m⟩, tag⟩
-      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped, Nat.add_zero] using
-          (hquery slot localKeys (.inl im)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped, Nat.add_zero] using
-          (hquery slot localKeys (.inr ((i, m), tag))).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0
-  simpa only [multiKeyVqToSingleForger, Nat.zero_add] using
-    (ProbOracleComp.isCostBounded_sample cost (ProbComp.unifFin count)).bind fun slot =>
-      (ProbOracleComp.isCostBounded_sample cost (OracleComp.replicateFin count keyGen)).bind
-        (hslot slot)
+      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped] using
+          (hquery slot localKeys (.inl im)).bind_pure
+      · simpa only [StateT.run, firstWinSlotHandler, ite_eq_right stopped] using
+          (hquery slot localKeys (.inr ((i, m), tag))).bind_pure
+  exact ProbOracleComp.isCostBounded_sample_bind fun slot =>
+    ProbOracleComp.isCostBounded_sample_bind (hslot slot)
 
 private theorem multiKeyVqForgeExperiment_mass_eq_mul_single {K M Tag : Type} [Inhabited Tag]
     [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)

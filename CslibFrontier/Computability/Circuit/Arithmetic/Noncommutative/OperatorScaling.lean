@@ -13,6 +13,7 @@ public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Matrix.PosDef
@@ -204,11 +205,7 @@ theorem cpDual_posSemidef {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ)
 
 private theorem trace_mul_transpose_eq_sum_sq {p q : Type*} [Fintype p] [Fintype q]
     (M : Matrix p q ℝ) : (M * Mᵀ).trace = ∑ i : p, ∑ j : q, M i j ^ 2 := by
-  rw [trace]
-  refine sum_congr rfl fun i _ => ?_
-  rw [Matrix.diag_apply, Matrix.mul_apply]
-  refine sum_congr rfl fun j _ => ?_
-  rw [transpose_apply, sq]
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.transpose_apply, sq]
 
 private theorem trace_mul_transpose_nonneg {p q : Type*} [Fintype p] [Fintype q]
     (M : Matrix p q ℝ) : 0 ≤ (M * Mᵀ).trace := by
@@ -220,37 +217,17 @@ private theorem det_inv_real {n : ℕ} (M : Matrix (Fin n) (Fin n) ℝ) :
   rw [det_nonsing_inv, Ring.inverse_eq_inv']
 
 private theorem transpose_sqrt_eq {n : ℕ} (M : Matrix (Fin n) (Fin n) ℝ) :
-    (CFC.sqrt M)ᵀ = CFC.sqrt M := by
-  have h := (CFC.sqrt_nonneg M).posSemidef.isHermitian
-  simpa only [IsHermitian, conjTranspose_eq_transpose_of_trivial] using h
-
-private theorem sqrt_mul_sqrt_eq {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosSemidef) :
-    CFC.sqrt M * CFC.sqrt M = M := by
-  have hnn : (0 : Matrix (Fin n) (Fin n) ℝ) ≤ M := hM.nonneg
-  simpa only [sq] using CFC.sq_sqrt M
-
-private theorem det_sqrt_real {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosSemidef) :
-    (CFC.sqrt M).det = Real.sqrt M.det := by
-  have hsq : (CFC.sqrt M).det ^ 2 = M.det := by
-    rw [sq, ← det_mul, sqrt_mul_sqrt_eq hM]
-  exact ((Real.sqrt_eq_iff_eq_sq hM.det_nonneg
-    (CFC.sqrt_nonneg M).posSemidef.det_nonneg).mpr hsq.symm).symm
-
-private theorem sqrt_posDef {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosDef) :
-    (CFC.sqrt M).PosDef := by
-  refine (CFC.sqrt_nonneg M).posSemidef.posDef_iff_isUnit.mpr ?_
-  rw [isUnit_iff_isUnit_det]
-  have hpos : 0 < (CFC.sqrt M).det := by
-    rw [det_sqrt_real hM.posSemidef]; exact Real.sqrt_pos.mpr hM.det_pos
-  exact hpos.ne'.isUnit
+    (CFC.sqrt M)ᵀ = CFC.sqrt M :=
+  (CFC.sqrt_nonneg M).posSemidef.isHermitian.isSymm.eq
 
 private theorem det_inv_sqrt_sq {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ} (hM : M.PosDef) :
     ((CFC.sqrt M)⁻¹).det ^ 2 = M.det⁻¹ := by
-  rw [det_inv_real, det_sqrt_real hM.posSemidef, inv_pow, Real.sq_sqrt hM.det_pos.le]
+  rw [det_inv_real, show (CFC.sqrt M).det = Real.sqrt M.det by simpa using hM.posSemidef.det_sqrt,
+    inv_pow, Real.sq_sqrt hM.det_pos.le]
 
 theorem cpOp_leftNorm_one {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
     (h : (cpOp A 1).PosDef) : cpOp (leftNorm A) 1 = 1 := by
-  have hS : (CFC.sqrt (cpOp A 1)).PosDef := sqrt_posDef h
+  have hS : (CFC.sqrt (cpOp A 1)).PosDef := h.isStrictlyPositive.sqrt.posDef
   have hS_unit : IsUnit (CFC.sqrt (cpOp A 1)).det := hS.det_pos.ne'.isUnit
   have hS_t : ((CFC.sqrt (cpOp A 1))⁻¹)ᵀ = (CFC.sqrt (cpOp A 1))⁻¹ := by
     rw [transpose_nonsing_inv, transpose_sqrt_eq]
@@ -262,7 +239,7 @@ theorem cpOp_leftNorm_one {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
   rw [hsc, hS_t]
   let S := CFC.sqrt (cpOp A 1)
   calc S⁻¹ * cpOp A 1 * S⁻¹
-      = S⁻¹ * (S * S) * S⁻¹ := by rw [sqrt_mul_sqrt_eq h.posSemidef]
+      = S⁻¹ * (S * S) * S⁻¹ := by rw [CFC.sqrt_mul_sqrt_self _ h.posSemidef.nonneg]
     _ = (S⁻¹ * S) * (S * S⁻¹) := by simp only [Matrix.mul_assoc]
     _ = 1 := by rw [nonsing_inv_mul _ hS_unit, mul_nonsing_inv _ hS_unit, one_mul]
 
@@ -435,7 +412,7 @@ theorem capacity_scale {m n : ℕ} (hn : 1 ≤ n)
 theorem capacity_leftNorm {m n : ℕ} (hn : 1 ≤ n)
     {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (h : (cpOp A 1).PosDef) :
     capacity (leftNorm A) = (cpOp A 1).det⁻¹ * capacity A := by
-  have hS := sqrt_posDef h
+  have hS := h.isStrictlyPositive.sqrt.posDef
   have hSi : ((CFC.sqrt (cpOp A 1))⁻¹).det ≠ 0 := by
     rw [det_inv_real]; exact inv_ne_zero hS.det_pos.ne'
   have heq : leftNorm A = fun i => (CFC.sqrt (cpOp A 1))⁻¹ * A i * 1 := by
@@ -446,7 +423,7 @@ theorem capacity_leftNorm {m n : ℕ} (hn : 1 ≤ n)
 theorem capacity_rightNorm {m n : ℕ} (hn : 1 ≤ n)
     {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (h : (cpDual A 1).PosDef) :
     capacity (rightNorm A) = (cpDual A 1).det⁻¹ * capacity A := by
-  have hS := sqrt_posDef h
+  have hS := h.isStrictlyPositive.sqrt.posDef
   have hSi : ((CFC.sqrt (cpDual A 1))⁻¹).det ≠ 0 := by
     rw [det_inv_real]; exact inv_ne_zero hS.det_pos.ne'
   have heq : rightNorm A = fun i => 1 * A i * (CFC.sqrt (cpDual A 1))⁻¹ := by
@@ -607,13 +584,15 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
   let C : Fin m → Matrix (Fin n) (Fin n) ℝ := fun i => S_T * AR i * S_X
   have hC_sum : ∑ i : Fin m, C i * (C i)ᵀ = 1 := by
     have hST_t : S_Tᵀ = S_T := by dsimp only [S_T]; rw [transpose_nonsing_inv, transpose_sqrt_eq]
-    have hST_unit : IsUnit (CFC.sqrt (cpOp AR X)).det := (sqrt_posDef hTX_pos).det_pos.ne'.isUnit
+    have hST_unit : IsUnit (CFC.sqrt (cpOp AR X)).det :=
+      hTX_pos.isStrictlyPositive.sqrt.posDef.det_pos.ne'.isUnit
     have hsc : ∑ i : Fin m, C i * (C i)ᵀ = S_T * cpOp AR X * S_T := by
       have h1 : cpOp C 1 = ∑ i : Fin m, C i * (C i)ᵀ := by simp only [cpOp, mul_one]
       rw [← h1]
       dsimp only [C]
-      rw [cpOp_scale, mul_one, transpose_sqrt_eq, sqrt_mul_sqrt_eq hX.posSemidef, hST_t]
-    rw [hsc, ← sqrt_mul_sqrt_eq hTX_pos.posSemidef]
+      rw [cpOp_scale, mul_one, transpose_sqrt_eq, CFC.sqrt_mul_sqrt_self _ hX.posSemidef.nonneg,
+        hST_t]
+    rw [hsc, ← CFC.sqrt_mul_sqrt_self _ hTX_pos.posSemidef.nonneg]
     let ST0 := CFC.sqrt (cpOp AR X)
     calc ST0⁻¹ * (ST0 * ST0) * ST0⁻¹ = (ST0⁻¹ * ST0) * (ST0 * ST0⁻¹) := by
           simp only [Matrix.mul_assoc]
@@ -631,7 +610,8 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
     rw [det_mul, det_transpose, ← sq, hdetY, mul_pow, mul_pow, ← pow_mul, ← pow_mul,
       mul_comm d 2, pow_mul, pow_mul, det_inv_sqrt_sq hTX_pos]
     have hSX_sq : S_X.det ^ 2 = 1 := by
-      rw [det_sqrt_real hX.posSemidef, hXdet, Real.sqrt_one, one_pow]
+      rw [show S_X.det = Real.sqrt X.det by simpa using hX.posSemidef.det_sqrt, hXdet,
+        Real.sqrt_one, one_pow]
     have hDA_sq : (1 : ℝ) ≤ (∑ i : Fin m, DR i ⊗ₖ AR i).det ^ 2 := by
       rw [← sq_abs]; exact one_le_pow₀ hdet_ge_one
     rw [hSX_sq, one_pow, mul_one]
@@ -852,16 +832,9 @@ private theorem trace_le_rank_of_posSemidef_le_one {n : ℕ} {M : Matrix (Fin n)
   classical
   let evT := hM.isHermitian.eigenvalues
   let bT := hM.isHermitian.eigenvectorBasis
-  have hev_le1 : ∀ k : Fin n, evT k ≤ 1 := fun k => by
-    have hnn := h1mM.dotProduct_mulVec_nonneg (bT k).ofLp
-    rw [star_trivial, sub_mulVec, one_mulVec, dotProduct_sub] at hnn
-    have h1k : (bT k).ofLp ⬝ᵥ (bT k).ofLp = 1 := by
-      have := orthonormal_iff_ite.mp bT.orthonormal k k
-      simp only [↓reduceIte, EuclideanSpace.inner_eq_star_dotProduct, star_trivial] at this
-      exact this
-    have hTk : (bT k).ofLp ⬝ᵥ (M *ᵥ (bT k).ofLp) = evT k := by
-      rw [hM.isHermitian.mulVec_eigenvectorBasis k, dotProduct_smul, h1k, smul_eq_mul, mul_one]
-    linarith only [hnn, h1k, hTk]
+  have hev_le1 : ∀ k : Fin n, evT k ≤ 1 := fun k =>
+    hM.isHermitian.le_smul_one_iff_eigenvalues_le.mp (by simpa [one_smul, Matrix.le_iff] using h1mM)
+      k
   let ST : Finset (Fin n) := univ.filter fun k => 0 < evT k
   have htr_le_ST : M.trace ≤ (ST.card : ℝ) := by
     rw [hM.isHermitian.trace_eq_sum_eigenvalues]
@@ -895,21 +868,6 @@ private theorem trace_le_rank_of_posSemidef_le_one {n : ℕ} {M : Matrix (Fin n)
     rw [finrank_span_eq_card hli, Fintype.card_fin, Matrix.finrank_range_mulVecLin] at hfin
     exact hfin
   exact htr_le_ST.trans (by exact_mod_cast hST_le_rank)
-
-private theorem trace_mul_sq_le_of_symmetric {n : ℕ} {P Δ : Matrix (Fin n) (Fin n) ℝ}
-    (hP : Pᵀ = P) (hΔ : Δᵀ = Δ) : (P * Δ).trace ^ 2 ≤ (P ^ 2).trace * (Δ ^ 2).trace := by
-  have hrew : (P * Δ).trace = ∑ p : Fin n × Fin n, P p.1 p.2 * Δ p.1 p.2 := by
-    rw [Fintype.sum_prod_type, trace]
-    refine sum_congr rfl fun r _ => ?_
-    rw [Matrix.diag_apply, Matrix.mul_apply]
-    refine sum_congr rfl fun c _ => ?_
-    rw [show Δ c r = Δᵀ r c from rfl, hΔ]
-  have hP2 : (P ^ 2).trace = ∑ p : Fin n × Fin n, P p.1 p.2 ^ 2 := by
-    rw [sq, show P * P = P * Pᵀ by rw [hP], trace_mul_transpose_eq_sum_sq, Fintype.sum_prod_type]
-  have hΔ2 : (Δ ^ 2).trace = ∑ p : Fin n × Fin n, Δ p.1 p.2 ^ 2 := by
-    rw [sq, show Δ * Δ = Δ * Δᵀ by rw [hΔ], trace_mul_transpose_eq_sum_sq, Fintype.sum_prod_type]
-  rw [hrew, hP2, hΔ2]
-  exact Finset.sum_mul_sq_le_sq_mul_sq univ _ _
 
 private theorem ker_cpOp_eq_iInter {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ)
     {X : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosSemidef) (w : Fin n → ℝ) :
@@ -1110,8 +1068,9 @@ private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 
   have htr_id : (cpOp A P).trace = (X.rank : ℝ) + (P * Δ).trace := by
     rw [show (cpOp A P).trace = (cpOp A P * 1).trace by rw [mul_one], trace_cpOp_mul,
       show cpDual A 1 = 1 + Δ by dsimp only [Δ]; abel, mul_add, mul_one, trace_add, hP_trace]
-  have hfrob : (P * Δ).trace ^ 2 ≤ (P ^ 2).trace * (Δ ^ 2).trace :=
-    trace_mul_sq_le_of_symmetric hP_sym hΔ_sym
+  have hfrob : (P * Δ).trace ^ 2 ≤ (P ^ 2).trace * (Δ ^ 2).trace := by
+    simpa only [RCLike.re_to_real, conjTranspose_eq_transpose_of_trivial, hP_sym, hΔ_sym, sq] using
+      sq_re_trace_mul_conjTranspose_le P Δ
   have hΔ2_le : (Δ ^ 2).trace ≤ dsDist A := by
     dsimp only [dsDist, Δ]
     rw [h1, sub_self, zero_pow (by decide : 2 ≠ 0), trace_zero, zero_add]
@@ -1353,7 +1312,7 @@ private theorem not_isRankDecreasing_leftNorm {m n : ℕ} {A : Fin m → Matrix 
   have hLpos : (cpOp A 1).PosDef := cpOp_posDef_of_not_isRankDecreasing hnd PosDef.one
   have hSi : ((CFC.sqrt (cpOp A 1))⁻¹).det ≠ 0 := by
     rw [det_inv_real]
-    exact inv_ne_zero (sqrt_posDef hLpos).det_pos.ne'
+    exact inv_ne_zero hLpos.isStrictlyPositive.sqrt.posDef.det_pos.ne'
   refine ⟨?_, cpOp_leftNorm_one hLpos⟩
   have heq : leftNorm A = fun i => (CFC.sqrt (cpOp A 1))⁻¹ * A i * 1 := by
     funext i
@@ -1370,7 +1329,7 @@ private theorem not_isRankDecreasing_rightNorm {m n : ℕ} {A : Fin m → Matrix
       (fun h => hnd ((isRankDecreasing_one_iff_transpose A).mpr h)) PosDef.one
   have hSi : ((CFC.sqrt (cpDual A 1))⁻¹).det ≠ 0 := by
     rw [det_inv_real]
-    exact inv_ne_zero (sqrt_posDef hRpos).det_pos.ne'
+    exact inv_ne_zero hRpos.isStrictlyPositive.sqrt.posDef.det_pos.ne'
   refine ⟨?_, cpDual_rightNorm_one hRpos⟩
   have heq : rightNorm A = fun i => 1 * A i * (CFC.sqrt (cpDual A 1))⁻¹ := by
     funext i

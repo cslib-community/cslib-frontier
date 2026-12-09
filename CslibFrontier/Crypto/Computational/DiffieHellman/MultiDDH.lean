@@ -142,8 +142,7 @@ theorem computableInPolyTime_ddhFixedUWordRerandomize :
       (encProd F.encDesc
         (encProd encBits (encProd encBits (encProd encBits (encProd encNat encNat)))))
       (encProd encBits encBits) := by
-  unfold ddhFixedUWordRerandomize
-  fun_prop
+  realize_ppt [ddhFixedUWordRerandomize]
 
 variable {F} in
 /-- Compositional polynomial-time certificate for `ddhFixedUWordRerandomize`. -/
@@ -157,9 +156,8 @@ variable {F} in
     (hτ : ComputableInPolyTime τ enc encNat) :
     ComputableInPolyTime
       (fun a => F.ddhFixedUWordRerandomize (d a) (u a) (v a) (w a) (σ a) (τ a))
-      enc (encProd encBits encBits) :=
-  F.computableInPolyTime_ddhFixedUWordRerandomize.comp
-    (hd.prod (hu.prod (hv.prod (hw.prod (hσ.prod hτ)))))
+      enc (encProd encBits encBits) := by
+  realize_ppt [ddhFixedUWordRerandomize]
 
 variable {F} in
 /-- The encoded pair output of `ddhFixedURerandomize` with natural-number exponents is computable
@@ -768,8 +766,7 @@ theorem computableInPolyTime_ddhWordShift :
         F.ddhWordShift input.1 input.2.1 input.2.2.1 input.2.2.2.1 input.2.2.2.2)
       (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encNat))))
       (encProd encBits encBits) := by
-  unfold ddhWordShift
-  fun_prop
+  realize_ppt [ddhWordShift]
 
 variable {F} in
 /-- Compositional polynomial-time certificate for `ddhWordShift`. -/
@@ -782,8 +779,8 @@ variable {F} in
     (hρ : ComputableInPolyTime ρ enc encNat) :
     ComputableInPolyTime
       (fun a => F.ddhWordShift (d a) (u a) (v a) (w a) (ρ a))
-      enc (encProd encBits encBits) :=
-  F.computableInPolyTime_ddhWordShift.comp (hd.prod (hu.prod (hv.prod (hw.prod hρ))))
+      enc (encProd encBits encBits) := by
+  realize_ppt [ddhWordShift]
 
 variable {F} in
 /-- The encoded pair output of `ddhShift` with a natural-number exponent is computable in

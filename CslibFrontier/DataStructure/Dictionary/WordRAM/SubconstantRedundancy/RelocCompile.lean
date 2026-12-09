@@ -1463,8 +1463,7 @@ private theorem findLeafDstStep_framedTriple {tb k : ℕ} {e : RelocEmitEnv} {s 
       · rw [ite_eq_left h3]
         exact Memory.FramedTriple.pure (by
           simp [arr, h1, h2, h3, hdst_w, show Fits e.w (arr dst - 1) by
-            dsimp only [Fits] at *
-            omega])
+            fits])
       · rw [ite_eq_right h3]
         exact Memory.FramedTriple.pure (by simp [arr, h1, h2, h3, hbd, hbs])
 
@@ -1544,7 +1543,6 @@ private theorem realizes_relocPhase1Step :
       (res.1 = 1 ∧ res.2.1 < e.nLeaf ∧ arr res.2.1 = 1 + res.2.2 ∧ _) at hspec
     have h1w : 1 ≤ e.w := by omega
     have := Nat.lt_two_pow_self (n := e.w)
-    have := hwf.frontier_fits
     have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) hno_le
     have := hv.out_bd
     rcases hspec with ⟨hf0, _⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
@@ -1941,7 +1939,6 @@ private theorem realizes_traceCycleStep :
       have hlt0 := (encodeRelocOp_lt (n' := e.nLeaf) (op := 0)
         (src := readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w s.mem - 1)
         (dst := cur) (by omega) (by omega) hcur).trans_le (four_nLeaf_sq_le hv)
-      have := hwf.frontier_fits
       have hpow := Nat.pow_le_pow_right two_pos hcw
       have := hlt2.trans_le hpow
       have := hlt0.trans_le hpow
@@ -2299,7 +2296,6 @@ private theorem realizes_relocPhase2Step :
     rw [← hcongr] at hfn_spec
     have h1w : 1 ≤ e.w := by omega
     have := Nat.lt_two_pow_self (n := e.w)
-    have := hwf.frontier_fits
     have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) (by omega : numOps ≤ 2 * e.nLeaf)
     have := hv.out_bd
     rcases hfn_spec with ⟨hf0, _⟩ | ⟨hf1, hst_lt, hst_nz⟩

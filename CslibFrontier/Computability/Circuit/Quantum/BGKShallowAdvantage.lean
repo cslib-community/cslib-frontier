@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
 
@@ -2034,15 +2035,13 @@ private theorem bgk_agree_off_internal_iff (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
           have : w.val ≠ 2 * i₂.val := fun h => hnot.2 (Fin.ext h)
           omega
         exact hq ((mem_bgkInternalWires_iff N i₁ i₂ t w).2 ⟨hlt1, hlt2⟩)
-      rcases hend with rfl | rfl <;> fin_cases t
-      · simp [u₀, u₁, Function.update_of_ne hu01]
-      · simp [u₁]
-      · simp [v₀, v₁, u₀, u₁, Function.update_of_ne huv00.symm,
-          Function.update_of_ne huv10.symm, Function.update_of_ne hv01]
-      · simp [v₁, u₀, u₁, Function.update_of_ne huv01.symm, Function.update_of_ne huv11.symm]
-    · have hne := hne_end_of_out t w hw
-      simp only [Function.update_of_ne hne.1, Function.update_of_ne hne.2.1,
-        Function.update_of_ne hne.2.2.1, Function.update_of_ne hne.2.2.2]
+      rcases hend with rfl | rfl <;> fin_cases t <;> simp only [Fin.zero_eta, Fin.mk_one]
+      · update_simp [u₀, u₁]
+      · update_simp [u₁]
+      · update_simp [v₀, v₁, u₀, u₁]
+      · update_simp [v₁, u₀, u₁]
+    · obtain ⟨h1, h2, h3, h4⟩ := hne_end_of_out t w hw
+      update_simp
       exact hvX t w hw
 
 open scoped Classical in
@@ -2095,8 +2094,7 @@ private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt :
     intro b₀ b₁
     rw [eval_place2 u₀ u₁ (bgkTrackQubit_ne_track N (bgkSitePos N i₁)) (rowGate r)]
     refine sum_congr rfl fun a₀ _ => sum_congr rfl fun a₁ _ => ?_
-    simp only [Function.update_of_ne huv01, Function.update_of_ne huv00,
-      Function.update_of_ne huv11, Function.update_of_ne huv10]
+    update_simp
     rw [eval_hadamard_list _ (nodup_bgkInternalWires N i₁ i₂), ← mul_assoc]
     congr 1
     refine sum_congr rfl fun x _ => ?_
@@ -2107,14 +2105,13 @@ private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt :
       refine prod_congr rfl fun q hq => ?_
       obtain ⟨t, w, rfl⟩ := bgkTrackQubit_surj N (by have := i₂.isLt; omega) q
       have hw := (mem_bgkInternalWires_iff N i₁ i₂ t w).1 (List.mem_toFinset.1 hq)
-      have hne : bgkTrackQubit N t w ≠ u₀ ∧ bgkTrackQubit N t w ≠ u₁ ∧
+      have ⟨h1, h2, h3, h4⟩ : bgkTrackQubit N t w ≠ u₀ ∧ bgkTrackQubit N t w ≠ u₁ ∧
           bgkTrackQubit N t w ≠ v₀ ∧ bgkTrackQubit N t w ≠ v₁ := by
         refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
         · have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
           simp only [bgkSitePos] at hv
           omega
-      simp [Function.update_of_ne hne.1, Function.update_of_ne hne.2.1,
-        Function.update_of_ne hne.2.2.1, Function.update_of_ne hne.2.2.2]
+      update_simp
     · rfl
   rw [Finset.mul_sum]
   conv_lhs =>
