@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Flat
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
 
 /-!
 # Consumer meaning of the computed query groups
