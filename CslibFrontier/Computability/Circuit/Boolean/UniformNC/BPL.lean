@@ -270,9 +270,8 @@ private theorem size_bpl_bounds (n : ℕ) :
   have hV_le : bplVerts (k := k) (State := State) c n ≤ 2 ^ (E * (L + 1)) := by
     have hV_eq : bplVerts (k := k) (State := State) c n = (n + 2) ^ E := by
       simp only [bplVerts, vertexBound, radix, ← pow_mul, E]
-    have : (L + 1) * E = E * (L + 1) := Nat.mul_comm _ _
     rw [hV_eq]
-    nat_log
+    exact (Nat.pow_le_pow_left hn2 E).trans_eq (by rw [← pow_mul, Nat.mul_comm])
   have hT_le : polyClock d n + 1 < 2 ^ (d * (L + 1) + 3) := by
     have h2n1 : 2 * (n + 1) ≤ 2 ^ (L + 1) := by
       rw [pow_succ']

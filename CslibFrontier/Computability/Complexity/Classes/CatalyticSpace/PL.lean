@@ -410,9 +410,9 @@ private theorem reachesOut_plSteps {D d B : ℕ} (w : List Bool)
   | succ rem ih =>
     intro j hj
     have hlt : 2 ^ j < polyClock d w.length + 1 := by nat_log
-    have hjB : 2 ^ j ≤ B := by
-      dsimp only [plSteps] at hP
-      nat_log
+    have hjB : 2 ^ j ≤ B :=
+      (Nat.pow_le_pow_right (by decide)
+        (by omega : j ≤ Nat.clog 2 (polyClock d w.length + 1))).trans hP
     have hB : ∀ r ∈ [w.length, 0, 0, 0, 2 ^ j], r ≤ B :=
       bounded_regs5 hL (Nat.zero_le _) (Nat.zero_le _) (Nat.zero_le _) hjB
     refine ReachesOut.lt (show (plWriter M D d).instr 3 = _ from rfl) hB ?_

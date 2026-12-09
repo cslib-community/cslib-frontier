@@ -210,11 +210,11 @@ theorem eventually_truthTableLength_pow_le_formulaSize_pow (q : ℕ) (hq : 1 ≤
   have hpow_exp : (2 * q - 1) * m ≤ q * ((2 * k - t + 1) * r - 1) :=
     hastad_exponent_arith hq hkq ht2 (Nat.mod_add_div m (k + 1))
       (Nat.mod_lt m (Nat.succ_pos k)) hr3
-  have hmul_comm : m * (2 * q - 1) = (2 * q - 1) * m := Nat.mul_comm _ _
-  have hmul_comm2 : ((2 * k - t + 1) * r - 1) * q = q * ((2 * k - t + 1) * r - 1) :=
-    Nat.mul_comm _ _
-  exact (by nat_log : (2 ^ m : ℕ) ^ (2 * q - 1) ≤ (2 ^ ((2 * k - t + 1) * r - 1)) ^ q).trans
-    (Nat.pow_le_pow_left hL q)
+  calc (2 ^ m : ℕ) ^ (2 * q - 1)
+    _ = 2 ^ ((2 * q - 1) * m) := by rw [← pow_mul, mul_comm]
+    _ ≤ 2 ^ (q * ((2 * k - t + 1) * r - 1)) := Nat.pow_le_pow_right (by decide) hpow_exp
+    _ = (2 ^ ((2 * k - t + 1) * r - 1)) ^ q := by rw [mul_comm, pow_mul]
+    _ ≤ L ^ q := Nat.pow_le_pow_left hL q
 
 /-- For every `ε > 0`, the truth-table length `N = 2^m` satisfies `N ^ (2 - ε) ≤ L` for all
 sufficiently large `m`, where `L` is the De Morgan formula leaf size of

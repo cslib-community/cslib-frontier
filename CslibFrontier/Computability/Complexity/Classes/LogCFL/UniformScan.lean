@@ -3526,9 +3526,8 @@ private theorem reachable_encLength_le (enc : α ↪ List Bool) (M : AuxPDA k Bo
   have h20 := hP st.dfs.guessRem (by
     have := hb.guessRem_le.trans (Nat.lt_two_pow_self.le.trans h2BitsLe); omega)
   have h21 := hP st.dfs.guessVal (by
-    have := hb.guessVal_lt.le
-    have : st.dfs.guessVal ≤ 2 * (N n + 1) := by nat_log
-    omega)
+    have := hb.guessVal_lt.le.trans ((Nat.pow_le_pow_right Nat.zero_lt_two
+      (Nat.sub_le _ _)).trans h2BitsLe); omega)
   simp only [encScanState_apply, encScanStateFields, encOuterState_apply, encOuterStateFields,
     encScanAcc_apply, encScanAccFields, encDfsState_apply, encDfsStateFields,
     length_encProd, encBool_apply, List.length_singleton]

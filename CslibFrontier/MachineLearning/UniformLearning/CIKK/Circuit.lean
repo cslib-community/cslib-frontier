@@ -436,15 +436,14 @@ theorem hasCircuit_cikkLearner_two_pow (n ℓ e g h : ℕ) (test : BitString (2 
   have hS10 : S_amp + 10 ≤ (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 99) := by
     have hmain : 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 * X ≤
         (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by
-      have h1 := cikkTrials_le_two_pow e g
-      have h2 := cikkFixed_succ_le_two_pow e g
-      have h3 := cikkMasks_le e g
-      have hfac : 32 * cikkTrials e g * (cikkFixed e g + 1) * (2 ^ cikkMasks e g) ^ 2 *
-          2 ^ (g + 2 * e + 3 * ℓ + 20) ≤ 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by nat_log
-      exact (Nat.mul_le_mul_left _ hX).trans <|
-        (by ring : _ = (c + 1) * (32 * cikkTrials e g * (cikkFixed e g + 1) *
-          (2 ^ cikkMasks e g) ^ 2 * 2 ^ (g + 2 * e + 3 * ℓ + 20))).trans_le
-          (Nat.mul_le_mul_left _ hfac)
+      have hB : 2 ^ cikkMasks e g ≤ 2 ^ (3 * g + 2 * e + 17) :=
+        Nat.pow_le_pow_right (by decide) (cikkMasks_le e g)
+      calc _ ≤ 32 * 2 ^ (4 * g + 3 * e + 26) * 2 ^ (g + 2 * e + 13) *
+            (2 ^ (3 * g + 2 * e + 17)) ^ 2 * ((c + 1) * 2 ^ (g + 2 * e + 3 * ℓ + 20)) := by
+            gcongr
+            · exact cikkTrials_le_two_pow e g
+            · exact cikkFixed_succ_le_two_pow e g
+        _ = (c + 1) * 2 ^ (12 * g + 11 * e + 3 * ℓ + 98) := by ring
     exact (Nat.add_le_add_right (ampCircuitBound_poly_le ..) 10).trans <|
       (Nat.add_assoc _ 1 10).le.trans <|
         add_le_mul_two_pow_succ hmain (Nat.succ_pos c) (by nat_log)

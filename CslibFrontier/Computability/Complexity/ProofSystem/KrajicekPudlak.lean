@@ -309,9 +309,9 @@ private theorem BadDesc_mem_NE : BadDesc ∈ NE encBits := by
     (t := fun n => 2 ^ (K * n))
     (C := 2 + c_v * 8 ^ d_v) hℓ hV fun z w hw => ?_⟩
   simp only [encBits_apply]
-  have h1 : z.length ≤ 2 ^ (K * z.length) := by
-    have : z.length ≤ K * z.length := Nat.le_mul_of_pos_left _ (by omega)
-    nat_log
+  have h1 : z.length ≤ 2 ^ (K * z.length) :=
+    Nat.lt_two_pow_self.le.trans
+      (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_left _ (by omega)))
   have h2 : 2 ^ (K₁ * z.length) ≤ 2 ^ (K * z.length) :=
     Nat.pow_le_pow_right (by norm_num)
       (Nat.mul_le_mul_right _ ((le_max_left _ _).trans (le_max_left _ _)))

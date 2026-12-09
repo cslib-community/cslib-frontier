@@ -43,9 +43,9 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
     nlinarith only [Nat.zero_le (n ^ 4), Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
   have hM : CallableProduct.windowSize n (n ^ 2) ≤ b ^ E :=
     (CallableProduct.windowSize_le n (n ^ 2)).trans (by nat_log)
-  have hn2 : n ^ 2 ≤ b ^ E := by
-    have : n ≤ b := Nat.le_add_right n 2
-    nat_log
+  have hn2 : n ^ 2 ≤ b ^ E :=
+    (Nat.pow_le_pow_left (by dsimp only [b]; omega) 2).trans
+      (Nat.pow_le_pow_right hb1 (by dsimp only [E]; omega))
   have hAE : A ≤ b ^ E := by nat_log
   have hconst : 4096 ≤ b ^ E :=
     (by decide : 4096 ≤ 2 ^ 12).trans ((Nat.pow_le_pow_left hb 12).trans (by nat_log))
@@ -60,9 +60,9 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
     dsimp only [E]
     rw [← pow_add, show 10 + (2 * κ + 512) = 2 * κ + 522 by omega]
   have hlog' : Nat.clog 2 (envelope n D g p A) ≤ (257 * κ + 5906) * Nat.clog 2 b := by
-    have : (2 * κ + 522) * Nat.clog 2 b ≤ (257 * κ + 5906) * Nat.clog 2 b :=
-      Nat.mul_le_mul_right _ (by omega)
-    nat_log
+    rw [Nat.clog_le_iff_le_pow (by decide), mul_comm, Nat.pow_mul]
+    exact henvelope.trans ((Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) b) _).trans
+      (Nat.pow_le_pow_right (Nat.two_pow_pos _) (by omega)))
   have hmax := max_le (RecordProduct.admissionWidth_le_log hn hD hg hp hA) hlog'
   have hpositive : 1 ≤ Nat.clog 2 b := Nat.clog_pos (by decide) (by omega : 1 < b)
   unfold admissionWidth
