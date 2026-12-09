@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Bayesian.Basic
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -425,22 +426,13 @@ theorem ofPayoffGame_isExAnteKResilientCE_one_iff (G₀ : PayoffGame ι S)
         exact Finset.mem_singleton.mp j.property
       · intro h'; exact absurd (Finset.mem_univ _) h'
     rw [hprod]
-    simp only [devEA, PMF.map_apply]
+    simp only [devEA]
     have hs_eq : (fun m : ({i} : Finset ι) =>
         (Finset.mem_singleton.mp m.property).symm ▸ s i) = fun m => s m.val := by
       funext m; obtain ⟨m, hm⟩ := m; obtain rfl := Finset.mem_singleton.mp hm; rfl
     rw [hs_eq]
-    rw [tsum_eq_single aC]
-    · simp
-    · intro b hb
-      have hne : aC ⟨i, Finset.mem_singleton_self i⟩ ≠ b ⟨i, Finset.mem_singleton_self i⟩ := by
-        intro heq
-        apply hb
-        funext j
-        obtain ⟨j, hj⟩ := j
-        obtain rfl := Finset.mem_singleton.mp hj
-        exact heq.symm
-      simp [hne]
+    refine (Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := aC) rfl fun b _ heq => ?_).symm
+    funext ⟨j, hj⟩; obtain rfl := Finset.mem_singleton.mp hj; exact heq
   rw [hkern]
   exact h {i} (by simp) devEA i (Finset.mem_singleton_self i)
 

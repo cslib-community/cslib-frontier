@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
 public import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Saved tapes for the encrypted-link reduction
@@ -171,9 +168,8 @@ supplied tape whenever the component key evaluator is polynomial time. -/
     ComputableInPolyTime (fun a => chooseLinkAtCoins evaluateKey (n a) (keyCoins a)
       (beforeCount a) (afterCount a) (bitIndex a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  polytime [chooseLinkAtCoins, activeLinkState, encLinkState, rejectLinkChoice]
+  realize_ppt [chooseLinkAtCoins, activeLinkState, encLinkState, rejectLinkChoice]
 
-attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 /-- Modular replay uses binary division followed by a unary cap; its clock is polynomial in
 all supplied unary parameters and words, including for a zero depth or capacity. -/
 @[fun_prop] theorem computableInPolyTime_chooseModLinkCoins
@@ -193,9 +189,7 @@ all supplied unary parameters and words, including for a zero depth or capacity.
     ComputableInPolyTime (fun a => chooseModLinkCoins evaluateKey (n a) (indexCoins a)
       (keyCoins a) (depth a) (capacity a) (challengePk a) (tape a))
       input (Encryption.encChoiceOut encBool) := by
-  unfold chooseModLinkCoins
-  exact .ite_decide (by fun_prop)
-    (.ite_decide (by fun_prop) (by polytime) (.const _)) (.const _)
+  realize_ppt [chooseModLinkCoins, rejectLinkChoice]
 
 /-- A strict-PPT key generator supplies a concrete polynomial component budget. The resulting
 native evaluator realizes the original modular choice from a tape of

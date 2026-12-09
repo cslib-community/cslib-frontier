@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Program
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -31,8 +31,8 @@ theorem setup_fits {W b N Q : ℕ} (hfit : Fits W (b + 4 * windowSize N Q + 1024
     sourceWidth N Q ≤ W ∧ N + Q + 3 ≤ windowSize N Q ∧
       sourceWidth N Q < windowSize N Q := by
   obtain ⟨-, hw, -, hS, hwidth, -⟩ :=
-    MemoryWindow.dynamicWidth_fits (b := b) (widthCoeff := 128) (S := N + Q + 3)
-      (by decide) (by omega) (hfit.of_le (Nat.le_add_right _ 1024))
+    MemoryWindow.dynamicWidth_fits (W := W) (b := b) (widthCoeff := 128) (S := N + Q + 3)
+      (by decide) (by omega) (show Fits W (b + 4 * windowSize N Q) by fits)
   exact ⟨hw, hS, hwidth⟩
 
 /-- Actual setup computes the modulus, normalizes the fixed source register bank and preserves
@@ -46,20 +46,17 @@ theorem exec_setup {W b N Q : ℕ} (x : Data 163) (hb : x.regs Reg.base = b)
         (MemoryWindow.view (sourceWidth N Q) b y) y ∧
       (MemoryWindow.view (sourceWidth N Q) b y).Bounded (sourceWidth N Q) := by
   obtain ⟨-, hS, -⟩ := setup_fits hfit
-  have hsize : Fits W (N + Q + 3) := hfit.of_le (by omega)
   obtain ⟨s, hs, ss, sm, sb⟩ :
       ∃ s, ExecWithin W readSize x s 9 ∧ s.regs (powerBank 0) = N + Q + 3 ∧
         s.mem = x.mem ∧ s.regs MemoryWindow.Reg.base = b := by
-    wram_exec [readSize, hb, hN, hQ, hsize]
-    refine ⟨rfl, rfl, ?_⟩
-    wram_simp
-    exact hb
+    wram_exec * [readSize, hb, hN, hQ]
+    exact ⟨rfl, rfl, by wram_simp [show x.regs MemoryWindow.Reg.base = b from hb]⟩
   have hbase_ne (k : Fin 5) : powerBank k ≠ MemoryWindow.Reg.base := by
     fin_index [powerBank, MemoryWindow.Reg.base]
   obtain ⟨y, hy, ym, ymatch, ybound⟩ :=
-    MemoryWindow.exec_dynamicSetup (r := 160) (Fin.castAdd_injective 5 158) hbase_ne
+    MemoryWindow.exec_dynamicSetup (W := W) (r := 160) (Fin.castAdd_injective 5 158) hbase_ne
       (by decide : 1 ≤ 128) (by omega : 2 ≤ N + Q + 3) s sb ss
-      (hfit.of_le (Nat.le_add_right _ 1024))
+      (show Fits W (b + 4 * windowSize N Q) by fits)
   exact ⟨y, (hs.seq hy).mono (by omega), ym.trans sm, ymatch, ybound⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableProduct

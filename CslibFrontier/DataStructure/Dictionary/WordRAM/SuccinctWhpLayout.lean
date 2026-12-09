@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -113,10 +114,11 @@ open Cslib.BitString (swarOnes swarOnes_lt)
 @[expose] def offSmallVals (U w n_max : ℕ) : ℕ :=
   offSmallKeys U w n_max + packedWords n_max (keyBits U) w
 
+attribute [local wram_arith] offSmallVals offSmallKeys offSmallPres smallSpaceWhp
+
 theorem smallOffsets_eq (U V w n_max : ℕ) :
     offSmallVals U w n_max + packedWords n_max (valBits V) w = smallSpaceWhp U V w n_max := by
-  unfold offSmallVals offSmallKeys offSmallPres smallSpaceWhp
-  omega
+  wram_omega
 
 /-- Word count of `θ.1 : BktSeed c U n_max` (`BitPackedDoubleTabulation.space`). -/
 @[expose] def bktHashWords (c w n_max : ℕ) : ℕ :=
@@ -132,6 +134,9 @@ theorem smallOffsets_eq (U V w n_max : ℕ) :
 /-- Large-regime fingerprint-hash block offset. -/
 @[expose] def offHashFp (c w n_max : ℕ) : ℕ :=
   offHashBkt + bktHashWords c w n_max
+
+attribute [local wram_arith] bktHashWords BitPackedDoubleTabulation.space keyLaneBitsWhp fpBitsWhp
+  largeSpaceWhp offHashBkt offHashFp fpHashWords
 
 /-- Large-regime Feistel quotients array offset (`n_max` entries of `quotBitsWhp U n_max` bits). -/
 @[expose] def offQuotWhp (c w n_max : ℕ) : ℕ :=
@@ -316,7 +321,7 @@ theorem largeOffsetChain (c U V w n_max : ℕ) :
     offTrieItems1 c U V w n_max +
         packedWords (6 * qEpochWhp n_max + 6) (globalPtrBits n_max) w =
       largeSpaceWhp c U V w n_max := by
-  exact ⟨rfl, by dsimp only [bktHashWords, BitPackedDoubleTabulation.space]; omega, rfl, rfl, rfl,
+  exact ⟨rfl, by wram_omega, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     largeOffsets_eq c U V w n_max⟩
 
@@ -421,8 +426,7 @@ theorem swarConvBits_lt_log {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     unfold tMinWhp at h8 ⊢; omega
   have hmul : tMinWhp n_max * (160 * logLogFactor n_max) ≤ Nat.log 2 n_max := by
     rw [ht]; exact Nat.div_mul_le_self _ _
-  have hkl : keyLaneBitsWhp n_max ≤ 38 * logLogFactor n_max := by
-    unfold keyLaneBitsWhp fpBitsWhp; omega
+  have hkl : keyLaneBitsWhp n_max ≤ 38 * logLogFactor n_max := by wram_omega
   calc (4 * tMinWhp n_max) * keyLaneBitsWhp n_max
       ≤ (4 * tMinWhp n_max) * (38 * logLogFactor n_max) := Nat.mul_le_mul_left _ hkl
     _ = 152 * (tMinWhp n_max * logLogFactor n_max) := by ring
@@ -636,13 +640,12 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
     obtain ⟨hsm, hm0, hfields⟩ := hrep
     rw [whpSpace, ite_eq_left hsm] at hmem
     have hend := smallOffsets_eq U V w n_max
-    dsimp only [offSmallVals, offSmallKeys, offSmallPres] at hend
     let rp := @readPacked_eq_of_mem_eq base (smallSpaceWhp U V w n_max)
-    refine ⟨hsm, (hmem base (Nat.le_refl _) (by omega)).trans hm0, fun i hi => ?_⟩
+    refine ⟨hsm, (hmem base (Nat.le_refl _) (by wram_omega)).trans hm0, fun i hi => ?_⟩
     obtain ⟨hp, hk, hv⟩ := hfields i hi
-    exact ⟨rp hw hmem hp hi (by dsimp only [offSmallPres]; omega),
-      rp hw hmem hk hi (by dsimp only [offSmallKeys, offSmallPres]; omega),
-      rp hw hmem hv hi (by dsimp only [offSmallVals, offSmallKeys, offSmallPres]; omega)⟩
+    exact ⟨rp hw hmem hp hi (by wram_omega),
+      rp hw hmem hk hi (by wram_omega),
+      rp hw hmem hv hi (by wram_omega)⟩
   | fallback csr =>
     obtain ⟨hth, hseed, hm0, hfb, hqv⟩ := hrep
     rw [whpSpace, ite_eq_right (Nat.not_lt.mpr hth)] at hmem
@@ -996,8 +999,7 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
   have hell := one_le_logLogFactor n_max
   have hbc_lt : bCharWhp n_max < w := (Nat.div_le_self _ 4).trans_lt hlog_w
   have hb_le : bWhp n_max ≤ w := ((Nat.sub_le _ _).trans_lt hlog_w).le
-  have hfp_le : fpBitsWhp n_max ≤ w :=
-    ((by dsimp only [fpBitsWhp]; omega : fpBitsWhp n_max ≤ Nat.log 2 n_max).trans_lt hlog_w).le
+  have hfp_le : fpBitsWhp n_max ≤ w := by wram_omega
   obtain ⟨htb1, _, _, _, _, _⟩ := sublinear_table_bits_le hth
   have hbc_pos : 0 < bCharWhp n_max := by have := bCharWhp_ge_mul_ell hth; omega
   have htop_le :
@@ -1014,11 +1016,8 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
       Nat.le_mul_of_pos_right (cTabWhp c + 1) (Nat.mul_pos (dTabWhp_pos c) (Nat.two_pow_pos _))
   have hd_lt : dTabWhp c < 2 ^ w :=
     (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans_lt hbot_lt
-  have hfit1 : Fits w ((base + offHashBkt) + bktHashWords c w n_max) :=
-    hfit.of_le (by dsimp only [largeSpaceWhp, offHashBkt, bktHashWords]; omega)
-  have hfit2 : Fits w ((base + offHashFp c w n_max) + fpHashWords c w n_max) :=
-    hfit.of_le (by
-      dsimp only [largeSpaceWhp, offHashFp, offHashBkt, bktHashWords, fpHashWords]; omega)
+  have hfit1 : Fits w ((base + offHashBkt) + bktHashWords c w n_max) := by wram_omega
+  have hfit2 : Fits w ((base + offHashFp c w n_max) + fpHashWords c w n_max) := by wram_omega
   exact ⟨⟨w0Whp U, rRedWhp c n_max, cTabWhp c, dTabWhp c, bCharWhp n_max, bWhp n_max,
       hw, w0Whp_pos U, w0Whp_le_w hw hU.le, hbc_lt, hb_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
       hfit1, rfl⟩,
@@ -1068,9 +1067,7 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact hV
       · exact (keyBits_le_w hU).trans_lt hw_lt
       · exact (valBits_le_w hV).trans_lt hw_lt
-      all_goals
-        try dsimp only [offSmallVals, offSmallKeys, offSmallPres]
-        exact hfit.of_le (by omega)
+      all_goals wram_omega
     · rw [mkWhpParams, ite_eq_left hsm]
       exact ⟨h0_fit, h0_fit⟩
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
@@ -1093,7 +1090,7 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     have hch := largeOffsetChain c U V w n_max
     have hkl_pos : 0 < keyLaneBitsWhp n_max := Nat.succ_pos _
-    have hfp_w : fpBitsWhp n_max < w := by dsimp only [fpBitsWhp]; omega
+    have hfp_w : fpBitsWhp n_max < w := by wram_omega
     have hkw_w : keysWordBitsWhp n_max < w := by omega
     have hkl_w : keyLaneBitsWhp n_max < w := by omega
     have hvl_w : valLaneBitsWhp n_max < w := by omega
@@ -1158,7 +1155,7 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hvl_w)
       · exact (by unfold nodeMetaBitsWhp; omega : nodeMetaBitsWhp n_max < w).trans hw_lt
       · exact hns_lt.trans hn_lt
-      all_goals exact hfit.of_le (by omega)
+      all_goals wram_omega
     · rw [mkWhpParams, ite_eq_right hsm]
       exact ⟨BitPackedDoubleTabulation.fits_mkHashParams henv1 j,
         BitPackedDoubleTabulation.fits_mkHashParams henv2 j⟩

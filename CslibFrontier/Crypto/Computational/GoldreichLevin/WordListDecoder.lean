@@ -119,8 +119,7 @@ theorem polyTime_listMaskCount {α : Type} {input : α ↪ List Bool} {dimension
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => listMaskCount (dimension a) (precision a)) input encUnary := by
-  unfold listMaskCount
-  fun_prop
+  realize_ppt [listMaskCount]
 
 /-- Computing `pruneSampleCount` is polynomial-time from unary `dimension` and `precision`. -/
 @[fun_prop]
@@ -129,8 +128,7 @@ theorem polyTime_pruneSampleCount {α : Type} {input : α ↪ List Bool} {dimens
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => pruneSampleCount (dimension a) (precision a))
       input encUnary := by
-  unfold pruneSampleCount
-  fun_prop
+  realize_ppt [pruneSampleCount]
 
 /-- The encoded size of `enumList (listMaskCount n precision)` is bounded by a fixed polynomial in
 `L` whenever `n ≤ L` and `precision ≤ L`. -/
@@ -166,9 +164,8 @@ theorem polyTime_enumList_listMaskCount {α : Type} {input : α ↪ List Bool}
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => enumList (listMaskCount (dimension a) (precision a)))
-      input (encList encBits) := by
-  have _ := polyTime_enumList_listMaskCount_pair
-  realize_ppt
+      input (encList encBits) :=
+  polyTime_enumList_listMaskCount_pair.comp (hdimension.prod hprecision)
 
 /-- Computing `nonzeroSelectors (listMaskCount (dimension a) (precision a))` is polynomial-time
 from any unary `dimension` and `precision`. -/
@@ -178,9 +175,9 @@ theorem polyTime_nonzeroSelectors_listMaskCount {α : Type} {input : α ↪ List
     (hdimension : ComputableInPolyTime dimension input encUnary)
     (hprecision : ComputableInPolyTime precision input encUnary) :
     ComputableInPolyTime (fun a => nonzeroSelectors (listMaskCount (dimension a) (precision a)))
-      input (encList encBits) :=
-  ComputableInPolyTime.filterWithInput
-    (polyTime_enumList_listMaskCount hdimension hprecision) (by realize_ppt)
+      input (encList encBits) := by
+  have _ := polyTime_enumList_listMaskCount hdimension hprecision
+  realize_ppt [nonzeroSelectors]
 
 /-! ### 2. Duplicate erasure on candidate word lists (`dedupWords`) -/
 
@@ -240,8 +237,7 @@ theorem polyTime_wordListDecode {α : Type} {input : α ↪ List Bool}
       (fun a => wordListDecode (predictor a) (dimension a) (precision a) (masks a))
       input (encList encBits) := by
   have _ := polyTime_enumList_listMaskCount hdimension hprecision
-  dsimp only [wordListDecode]
-  realize_ppt
+  realize_ppt [wordListDecode]
 
 /-- `wordListDecode` always returns a duplicate-free list of words. -/
 theorem nodup_wordListDecode (predictor : List Bool → Bool) (dimension precision : ℕ)
@@ -427,8 +423,7 @@ theorem polyTime_wordListDecodePruned {α : Type} {input : α ↪ List Bool}
       (fun a => wordListDecodePruned (predictor a) (dimension a) (precision a)
         (masks a) (samples a))
       input (encList encBits) := by
-  unfold wordListDecodePruned
-  fun_prop
+  realize_ppt [wordListDecodePruned]
 
 /-- `wordListDecodePruned` always returns a duplicate-free list of words. -/
 theorem nodup_wordListDecodePruned (predictor : List Bool → Bool) (dimension precision : ℕ)

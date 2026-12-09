@@ -140,7 +140,6 @@ theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Boo
   -- The neighbour words of the first `k` rows, stored after the `m + 1` offsets.
   let edges (k : ℕ) : List ℕ :=
     ((List.finRange m).take k).flatMap fun u => (sInst.adj u).map Fin.val
-  refine WP.exists_execWithin ?_
   wram_exec * [buildCSRCode]
   wram_fold (fun rest y => y.regs qHead + rest.length = m ∧
       y.regs qTail = matBase + y.regs qHead * r ∧ y.regs rE = sInst.offset (y.regs qHead) ∧
@@ -235,7 +234,6 @@ theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = t
         (9 * m * r + 8 * m + (if isSquare then 33 else 35)) ∧
       BaseRegs ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y ∧
       CSRMem ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y.mem := by
-  refine WP.exists_execWithin ?_
   cases isSquare with
   | true =>
     obtain rfl := hsq rfl

@@ -148,10 +148,7 @@ namespace Cslib.Circuits.Boolean.Berkowitz
 
 open Cslib.Circuits Cslib.Circuits.Boolean
   Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity Cslib.Complexity.CircuitValue
-open Cslib.Circuits.Boolean.IntMatPow hiding evalW depthW
-  depth_gate_const depth_gate_not depth_gate_or
-  eval_gate_const eval_gate_not eval_gate_or
-  depth_cla_le depth_matEntry_le eval_cla
+open Cslib.Circuits.Boolean.IntMatPow
 open Polynomial Matrix
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 
@@ -1143,78 +1140,6 @@ end BoundsAndTwoComplement
 /-! ### Part 3: Division-Free `O((log (n + W))²)`-Depth Berkowitz Circuit Compiler -/
 
 section CircuitCompiler
-
-/-- Boolean value carried by wire `w` in gate list `gs` on input `x`. -/
-private abbrev evalW {n : ℕ} (gs : List (Op × List ℕ)) (x : BitString n) (w : ℕ) : Bool :=
-  (evalCode interpretation false (List.ofFn x) gs).getD w false
-
-/-- Circuit depth of wire `w` in gate list `gs` with `n` input wires. -/
-private abbrev depthW (n : ℕ) (gs : List (Op × List ℕ)) (w : ℕ) : ℕ :=
-  (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0) gs).getD w 0
-
-private theorem depth_gate_const {n i : ℕ} {gs : List (Op × List ℕ)} {b : Bool}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.const b, [])) :
-    depthW n gs (n + i) = 1 :=
-  IntMatPow.depth_gate_const hwf hg
-
-private theorem depth_gate_not {n i a : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.not, [a])) :
-    depthW n gs (n + i) = depthW n gs a + 1 :=
-  IntMatPow.depth_gate_not hwf hg
-
-private theorem depth_gate_or {n i a b : ℕ} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.or, [a, b])) :
-    depthW n gs (n + i) = max (depthW n gs a) (depthW n gs b) + 1 :=
-  IntMatPow.depth_gate_or hwf hg
-
-private theorem eval_gate_const {n i : ℕ} {x : BitString n} {gs : List (Op × List ℕ)} {b : Bool}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.const b, [])) :
-    evalW gs x (n + i) = b :=
-  IntMatPow.eval_gate_const hwf hg
-
-private theorem eval_gate_not {n i a : ℕ} {x : BitString n} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.not, [a])) :
-    evalW gs x (n + i) = !(evalW gs x a) :=
-  IntMatPow.eval_gate_not hwf hg
-
-private theorem eval_gate_or {n i a b : ℕ} {x : BitString n} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs) (hg : gs[i]? = some (Op.or, [a, b])) :
-    evalW gs x (n + i) = (evalW gs x a || evalW gs x b) :=
-  IntMatPow.eval_gate_or hwf hg
-
-private theorem depth_cla_le {n gBase zeroW W D : ℕ} {aW bW : ℕ → ℕ}
-    {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hslice : ∀ idx < claSize W,
-      gs[gBase + idx]? = some (claGateCode zeroW (n + gBase) W aW bW idx))
-    (hz : depthW n gs zeroW ≤ D)
-    (ha : ∀ l < W, depthW n gs (aW l) ≤ D) (hb : ∀ l < W, depthW n gs (bW l) ≤ D) :
-    ∀ l < W, depthW n gs (n + gBase + 2 * W + Nat.size W * (3 * W) + 9 * l + 7) ≤
-      D + 2 * Nat.size W + 7 :=
-  IntMatPow.depth_cla_le hwf hslice hz ha hb
-
-private theorem eval_cla {n gBase zeroW W : ℕ} {aW bW : ℕ → ℕ}
-    {x : BitString n} {gs : List (Op × List ℕ)}
-    (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hslice : ∀ idx < claSize W,
-      gs[gBase + idx]? = some (claGateCode zeroW (n + gBase) W aW bW idx))
-    (hz : evalW gs x zeroW = false) :
-    wordVal (fun l => evalW gs x (n + gBase + 2 * W + Nat.size W * (3 * W) + 9 * l + 7)) W =
-      (wordVal (fun l => evalW gs x (aW l)) W + wordVal (fun l => evalW gs x (bW l)) W) %
-        2 ^ W :=
-  IntMatPow.eval_cla hwf hslice hz
-
-private theorem depth_matEntry_le {n gBase zeroW V W D : ℕ} {aW bW : ℕ → ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hV : 1 ≤ V) (hW : 1 ≤ W)
-    (hwf : Program.IsCodeFrom signature n 0 gs)
-    (hslice : ∀ idx < matEntrySize V W,
-      gs[gBase + idx]? = some (matEntryGateCode zeroW (n + gBase) V W aW bW idx))
-    (hz : depthW n gs zeroW ≤ D)
-    (ha : ∀ k < V, ∀ l < W, depthW n gs (aW k l) ≤ D)
-    (hb : ∀ k < V, ∀ l < W, depthW n gs (bW k l) ≤ D) :
-    ∀ l < W, depthW n gs (sumOutWire (n + gBase + ppSize V W) (V * W) W l) ≤
-      D + 12 * Nat.size (V * W) + 2 * Nat.size W + 8 :=
-  IntMatPow.depth_matEntry_le hV hW hwf hslice hz ha hb
 
 private theorem depth_matMul_slice_le {inLen gBase base V W D : ℕ} {aMat bMat : ℕ → ℕ → ℕ → ℕ}
     {gs : List (Op × List ℕ)} (hV : 1 ≤ V) (hW : 1 ≤ W)

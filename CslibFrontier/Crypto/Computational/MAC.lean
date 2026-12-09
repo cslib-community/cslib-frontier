@@ -184,12 +184,13 @@ $$\Pr[\text{Forge}] \le \mathrm{Adv}_{\mathrm{PRF}}(B(\mathcal{A}), n) + 2^{-n}.
   `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_prfMAC`: any secure uniform
   `PseudorandomFunction` yields a `SUFCMA`-, `OneTimeSUFCMA`-, `EUFCMA`-, and
   `OneTimeEUFCMA`-secure `MACScheme`.
-* `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
+* `Cslib.Crypto.NonceMACScheme.exists_sign_length_bound`,
+  `Cslib.Crypto.NonceMACScheme.isPPTOn_run_signingPairOracle`,
   `Cslib.Crypto.NonceMACScheme.isPPTOn_sufCmaGame`, `isPPT_sufCmaGame`, `isPPTOn_eufCmaGame`,
   `isPPT_eufCmaGame`, `succProbability_eufCmaGame_le_sufCmaGame`, `SUFCMA.eufCma`,
-  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: strict PPT certificates, quantitative /
-  asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag pair-freshness characterization
-  for nonce-based MACs.
+  `eval_sufCmaGame_eq_freshPair_of_unique_tag`: polynomial tag-length bound, strict PPT
+  certificates, quantitative / asymptotic implication from `SUFCMA` to `EUFCMA`, and unique-tag
+  pair-freshness characterization for nonce-based MACs.
 
 ## References
 
@@ -2050,6 +2051,25 @@ theorem computableInPolyTime_verify_comp (M : NonceMACScheme)
     ComputableInPolyTime
       (fun a => M.verify (sk a) (msg a) (nonce a) (tag a)) encIn encBool :=
   M.verify_polyTime.comp (hsk.prod (hmsg.prod (hnonce.prod htag)))
+
+/-- Tags have polynomially bounded length: some plain polynomial-time `bound n ℓ` bounds every tag
+on an `ℓ`-bit message under a `M.nonceLen n`-bit nonce and a key sampled at parameter `n`. -/
+theorem exists_sign_length_bound (M : NonceMACScheme) :
+    ∃ bound : ℕ → ℕ → ℕ,
+      ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2) (encProd encUnary encUnary) encUnary ∧
+      ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg nonce,
+        nonce.length = M.nonceLen n → ∀ tag ∈ (ProbComp.eval (M.sign sk msg nonce)).support,
+          tag.length ≤ bound n msg.length := by
+  obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
+  obtain ⟨cs, ds, hlens⟩ := M.sign_ppt.length_le
+  have := M.nonceLen_polyTime
+  refine ⟨fun n ℓ => cs * (2 * (ck * (n + 1) ^ dk) + 2 * ℓ + M.nonceLen n + 4) ^ ds,
+    by fun_prop, fun n sk hsk msg nonce hnonceLen tag htag => ?_⟩
+  have hkeyLen := hlenk n sk hsk
+  have htagLen := hlens (sk, msg, nonce) tag htag
+  simp only [encUnary_apply, List.length_replicate, length_encProd,
+    encBits_apply] at hkeyLen htagLen
+  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
 
 /-- Stateful nonce-based MAC tagging oracle at parameter `n` that decodes `(msg, nonce)` from the
 framed query word `request.2`, tags `(msg, nonce)` under `sk` when `msg` has `M.msgLen n` bits and

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Negative
+import CslibFrontier.Computability.Circuit.Approximation.TwoSided
 
 /-!
 # Razborov's lower bound for monotone circuits computing cliques
@@ -91,42 +92,14 @@ theorem nonempty_outputApproximator (hw : 2 ≤ w) (hk : w + 1 ≤ k)
     (hC : ∀ s : Finset (Fin n), s.card = k → C.eval interpretation (ofFinset s) 0 = true)
     (hC' : Positive.errorCap n k p w * C.size < n.choose k) :
     (outputApproximator C : Approximator n p w).terms.Nonempty := by
-  classical
-  let S := Positive.scheme (n := n) (k := k) (p := p) hw hk
-  have hF : (S.failures univ (outputApproximator C) fun _ => true).card ≤
-      C.program.cost S.errorCost :=
-    S.card_failures_le_cost univ C fun c _ => hC c.val (mem_powersetCard.1 c.property).2
-  have hcost : C.program.cost S.errorCost ≤ Positive.errorCap n k p w * C.size :=
-    (C.program.cost_mono fun op => Positive.errorCost_le op).trans_eq (C.program.cost_const _)
-  obtain ⟨c, hc⟩ : ∃ c, c ∉ S.failures univ (outputApproximator C) fun _ => true := by
-    by_contra! h
-    have := card_le_card fun c (_ : c ∈ (univ : Finset (CliqueSet n k))) => h c
-    rw [card_univ, Fintype.card_coe, card_powersetCard, card_univ, Fintype.card_fin] at this
-    omega
-  simp only [S.mem_failures, mem_univ, true_and, not_not] at hc
+  have hcard : (univ : Finset (CliqueSet n k)).card = n.choose k := by
+    rw [card_univ, Fintype.card_coe, card_powersetCard, card_univ, Fintype.card_fin]
+  obtain ⟨_, -, hc⟩ := (Positive.scheme (n := n) (k := k) (p := p)
+    hw hk).exists_mem_relation_of_cost_lt univ C
+    (fun c _ => hC c.val (mem_powersetCard.1 c.property).2)
+    (((C.program.cost_le_mul Positive.errorCost_le).trans_lt hC').trans_eq hcard.symm)
   obtain ⟨s, hs, -⟩ := decode_eq_true.1 (Bool.eq_true_of_true_le hc)
   exact ⟨s, hs⟩
-
-/-- The approximator of the output of a circuit rejecting the complete multipartite graphs of the
-colourings with `r` colours accepts only colourings on which it is wrong, and so at most as many
-as the negative cost of the circuit. -/
-private theorem card_acceptedColorings_le (hw : 2 ≤ w) {r : ℕ}
-    {C : Circuit signature (edgeCount n) 1}
-    (hC : ∀ c : Fin n → Fin r, C.eval interpretation (ofColoring c) 0 = false) :
-    (Negative.acceptedColorings r (outputApproximator C : Approximator n p w).terms).card ≤
-      C.program.cost (Negative.errorCost n r p w) := by
-  classical
-  let S := Negative.scheme (n := n) (r := r) (p := p) hw
-  refine (card_le_card fun c hc => ?_).trans
-    (S.card_failures_le_cost univ C (target := fun _ => false) fun c _ => hC c)
-  rw [S.mem_failures]
-  refine ⟨mem_univ _, ?_⟩
-  have : (C.eval Approximator.interpretation Approximator.input 0 : Approximator n p w).decode
-      (ofColoring c) = true :=
-    decode_eq_true.2 (mem_filter.1 hc).2
-  rw [this]
-  change ¬(true ≤ false)
-  decide
 
 /-- **Razborov's dichotomy.** A monotone circuit separating the graphs with a `k`-clique from the
 `(k - 1)`-colourable graphs on `n` vertices, such as one computing `k`-clique, exhausts the positive
@@ -136,21 +109,25 @@ theorem choose_le_or_pow_le_mul_size (hw : 2 ≤ w) (hk : w + 1 ≤ k) (hr : 2 *
     (hC : Separates k (k - 1) fun x => C.eval interpretation x 0) :
     n.choose k ≤ Positive.errorCap n k p w * C.size ∨
       (k - 1) ^ n ≤ 2 * negativeGateCap n (k - 1) p w * C.size := by
-  refine or_iff_not_imp_left.2 fun hpos => ?_
-  have hn : 0 < n := by grind
-  have hne := nonempty_outputApproximator (p := p) hw hk (fun _ hs => hC.ofFinset_eq_true hs)
-    (not_le.1 hpos)
-  have hhalf := Negative.half_le_card_acceptedColorings (r := k - 1) hn hr
-    (outputApproximator C : Approximator n p w).card_le_of_mem hne
-  have hcost : C.program.cost (Negative.errorCost n (k - 1) p w) ≤
-      negativeGateCap n (k - 1) p w * C.size :=
-    (C.program.cost_mono fun op => Negative.errorCost_le Fact.out _ op).trans_eq
-      (C.program.cost_const _)
-  calc (k - 1) ^ n ≤ 2 * (Negative.acceptedColorings (k - 1)
-        (outputApproximator C : Approximator n p w).terms).card := hhalf
-    _ ≤ 2 * (negativeGateCap n (k - 1) p w * C.size) :=
-        Nat.mul_le_mul_left 2 ((card_acceptedColorings_le hw hC.ofColoring_eq_false).trans hcost)
-    _ = 2 * negativeGateCap n (k - 1) p w * C.size := (Nat.mul_assoc _ _ _).symm
+  have hcard : (univ : Finset (CliqueSet n k)).card = n.choose k := by
+    rw [card_univ, Fintype.card_coe, card_powersetCard, card_univ, Fintype.card_fin]
+  rw [← hcard]
+  refine Approximation.card_le_mul_size_or_le_mul_size
+    (Positive.scheme (n := n) (k := k) (p := p) hw hk)
+    (Negative.scheme (n := n) (r := k - 1) (p := p) hw)
+    Bool.eq_true_of_true_le (fun h => Bool.false_ne_true (h rfl))
+    Positive.errorCost_le (Negative.errorCost_le Fact.out _) univ univ
+    (fun c _ => hC.ofFinset_eq_true (mem_powersetCard.1 c.property).2)
+    (fun c _ => hC.ofColoring_eq_false c)
+    fun a ⟨c, _, hc⟩ => ?_
+  have hn : 0 < n := by
+    have := c.val.card_le_univ
+    rw [(mem_powersetCard.1 c.property).2, Fintype.card_fin] at this
+    omega
+  obtain ⟨s, hs, -⟩ := decode_eq_true.1 hc
+  refine (Negative.half_le_card_acceptedColorings (r := k - 1) hn hr a.card_le_of_mem
+    ⟨s, hs⟩).trans (Nat.mul_le_mul_left 2 (card_le_card fun y hy => ?_))
+  exact mem_filter.2 ⟨mem_univ _, decode_eq_true.2 (mem_filter.1 hy).2⟩
 
 omit [Fact (2 ≤ p)] in
 /-- **Razborov's lower bound for separating circuits.** Every monotone circuit separating the graphs
@@ -162,12 +139,10 @@ theorem lt_size_of_separates (hp : 2 ≤ p) (hw : 2 ≤ w) (hk : w + 1 ≤ k)
     (hneg : 2 * negativeGateCap n (k - 1) p w * s < (k - 1) ^ n)
     {C : Circuit signature (edgeCount n) 1}
     (hC : Separates k (k - 1) fun x => C.eval interpretation x 0) :
-    s < C.size := by
+    s < C.size :=
   have : Fact (2 ≤ p) := ⟨hp⟩
-  by_contra! h
-  rcases choose_le_or_pow_le_mul_size (p := p) hw hk hr hC with h' | h'
-  · exact absurd (h'.trans (Nat.mul_le_mul_left _ h)) (not_le.2 hpos)
-  · exact absurd (h'.trans (Nat.mul_le_mul_left _ h)) (not_le.2 hneg)
+  Approximation.lt_of_le_mul_or_le_mul (choose_le_or_pow_le_mul_size (p := p) hw hk hr hC)
+    hpos hneg
 
 omit [Fact (2 ≤ p)] in
 /-- A circuit computing `k`-clique separates the graphs with a `k`-clique from the `r`-colourable
