@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Collision
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -106,11 +107,9 @@ theorem bias_eq_one_sub_two_mul (X : PMF (ι → Bool)) (S : Finset ι) :
   congr!
 
 /-- A bias lies in `[-1, 1]`. -/
-theorem abs_bias_le_one (X : PMF (ι → Bool)) (S : Finset ι) : |bias X S| ≤ 1 := by
-  rw [bias, ← sum_toReal X]
-  refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun x _ => ?_)
-  rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, chi_eq_signVal_parityOn]
-  cases parityOn S x <;> simp
+theorem abs_bias_le_one (X : PMF (ι → Bool)) (S : Finset ι) : |bias X S| ≤ 1 :=
+  abs_sum_toReal_mul_le_of_support X fun x _ => by
+    rw [chi_eq_signVal_parityOn]; cases parityOn S x <;> simp
 
 /-- A point mass has the bias of its point: the value of the character there. -/
 @[simp]

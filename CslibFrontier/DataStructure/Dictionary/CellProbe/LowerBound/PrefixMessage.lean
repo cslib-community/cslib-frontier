@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -287,8 +287,7 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
   let C_upper := benchmarkBits U V n + (m : ℝ) * Real.logb 2 V + 2 * R +
     2 * (m : ℝ) * t + γ * (m : ℝ) * (w : ℝ) + γ * (m : ℝ) * Real.logb 2 U + 3
   have hexp_msg : (∑ sb : Ω, (p sb).toReal * ((msg sb).length : ℝ)) ≤ C_upper := by
-    refine (PMF.sum_toReal_mul_mono_support p (g := fun _ => C_upper) fun sb hsb => ?_).trans_eq
-      (by rw [← Finset.sum_mul, PMF.sum_toReal p, one_mul])
+    refine PMF.sum_toReal_mul_le_of_support p fun sb hsb => ?_
     obtain ⟨hFg_sb, ⟨hBc', hcons'⟩, hcap⟩ := hp_supp sb hsb
     obtain ⟨hBc, _, _, hCB_mem⟩ := hstate sb hFg_sb
     have hm1 : ((m₁ sb).length : ℝ) ≤ (m : ℝ) * Real.logb 2 V + 1 := by
