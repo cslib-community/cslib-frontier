@@ -153,9 +153,8 @@ theorem truncGuard_of_le {C D s P ℓ r : ℕ} {G : DescribedNetwork T} (hs : 4 
   simp only [truncGuard, decide_eq_true_eq]
   set m := G.numEdges
   have h4 : m ^ 4 < 2 ^ (4 * Nat.log 2 m) * 16 := by nat_log
-  have h5 : 2 ^ (4 * Nat.log 2 m) ≤ 2 ^ (FastContraction.modulus m).length := by
-    have := FastContraction.four_mul_log_le_length_modulus m
-    nat_log
+  have h5 : 2 ^ (4 * Nat.log 2 m) ≤ 2 ^ (FastContraction.modulus m).length :=
+    Nat.pow_le_pow_right (by norm_num) (FastContraction.four_mul_log_le_length_modulus m)
   have hsm : s ^ 4 ≤ m ^ 4 := Nat.pow_le_pow_left hm 4
   have hpc : DescribedNetwork.pointCount ℓ G ≤ D * s * (C * s) + 1 := by
     have := Nat.mul_le_mul (show ℓ - 1 ≤ D * s by omega) hk
