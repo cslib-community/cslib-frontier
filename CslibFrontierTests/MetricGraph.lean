@@ -10,7 +10,6 @@ module
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Bipartite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Realization
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Subdivision
 import Mathlib.Tactic.FinCases

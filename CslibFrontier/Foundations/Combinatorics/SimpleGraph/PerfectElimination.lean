@@ -8,9 +8,10 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/PerfectElimination.lean`)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Chordal
-public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Clique
+public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
+public import Mathlib.Combinatorics.SimpleGraph.Paths
+public import Mathlib.Combinatorics.SimpleGraph.Walk.Chord
 
 /-!
 # Perfect elimination orders
@@ -30,10 +31,13 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 
 ## Main definitions
 
+* `SimpleGraph.IsChordal`: no cycle of length at least four is chordless [Golumbic2004].
 * `SimpleGraph.IsPerfectEliminationOrder`: perfect elimination orders of a vertex list.
 
 ## Main results
 
+* `SimpleGraph.IsChordal.of_embedding`, `SimpleGraph.IsChordal.induce`,
+  `SimpleGraph.Iso.isChordal_iff`: chordality under induced embeddings and isomorphisms.
 * `SimpleGraph.isChordal_iff_not_cycleGraph_isIndContained`: the excluded-cycle characterization.
 * `SimpleGraph.isPerfectEliminationOrder_iff_fin`: a decidable form of the order predicate.
 * `SimpleGraph.IsPerfectEliminationOrder.of_cons`,
@@ -47,6 +51,7 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 
 * [A. Brandstädt, F. F. Dragan and F. Nicolai, *LexBFS-orderings and powers of chordal
   graphs*][BrandstadtDraganNicolai1997], p. 29 (perfect elimination orders).
+* [M. C. Golumbic, *Algorithmic Graph Theory and Perfect Graphs*][Golumbic2004]
 -/
 
 public section
@@ -54,6 +59,27 @@ public section
 namespace SimpleGraph
 
 variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
+/-! ### Chordal graphs -/
+
+/-- A graph is *chordal* if every cycle of length at least four has a chord. -/
+@[expose]
+def IsChordal (G : SimpleGraph V) : Prop :=
+  ∀ ⦃v : V⦄ (p : G.Walk v v), p.IsCycle → 4 ≤ p.length → ¬p.IsChordless
+
+/-- A graph that embeds as an induced subgraph into a chordal graph is chordal. -/
+theorem IsChordal.of_embedding (hG : G.IsChordal) (f : H ↪g G) : H.IsChordal := by
+  intro v p hp hlen hc
+  exact hG (p.map f.toHom) (hp.map f.injective)
+    (by simpa only [Walk.length_map] using hlen) (Walk.IsChordless.map f hc)
+
+/-- Induced subgraphs of chordal graphs are chordal. -/
+theorem IsChordal.induce (hG : G.IsChordal) (s : Set V) : (G.induce s).IsChordal :=
+  hG.of_embedding (Embedding.induce s)
+
+/-- Chordality is invariant under graph isomorphism. -/
+theorem Iso.isChordal_iff (e : G ≃g H) : G.IsChordal ↔ H.IsChordal :=
+  ⟨fun h => h.of_embedding e.symm.toEmbedding, fun h => h.of_embedding e.toEmbedding⟩
 
 /-! ### Cycle graphs -/
 

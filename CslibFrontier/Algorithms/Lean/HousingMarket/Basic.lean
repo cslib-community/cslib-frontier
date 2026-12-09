@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Powerset
-import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.PeriodicPts
+import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 
 /-!
 # Shapley–Scarf housing markets

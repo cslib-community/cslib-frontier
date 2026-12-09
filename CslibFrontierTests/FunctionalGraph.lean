@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CheckpointForest
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestIntervals
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestNavigation
-import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestSegments
 import CslibFrontier.Foundations.Data.List.Lex
 
 /-!

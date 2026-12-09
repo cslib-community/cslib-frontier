@@ -16,7 +16,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Paths
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected

@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate
-import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Packing
 import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import Mathlib.FieldTheory.Finite.GaloisField

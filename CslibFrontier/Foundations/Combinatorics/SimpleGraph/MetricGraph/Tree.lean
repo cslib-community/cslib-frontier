@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Maps
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import Mathlib.Tactic.Linarith
 

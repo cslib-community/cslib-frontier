@@ -5,7 +5,6 @@ Authors: Anthropic, Christian Reitwiessner
 -/
 
 import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
-import CslibFrontier.Foundations.Combinatorics.CoveringTower.Path
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 
@@ -89,7 +88,7 @@ example : IsEmpty (Routes twoChambers 1 1) := by
   have := hcount _ h10
   omega
 
-/-! ### The route API of `CoveringTower.Path` -/
+/-! ### The route API of `CoveringTower.Defs` -/
 
 /-- Reversing a route gives a walk back. -/
 example : twoChambers.Walk (1 : Fin 2) (twoChambersRoutes.rt 0 1).reverse 0 :=
