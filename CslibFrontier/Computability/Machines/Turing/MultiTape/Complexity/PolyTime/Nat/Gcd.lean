@@ -49,7 +49,8 @@ whenever `Nat.Coprime a m`.
 * `Turing.MultiTapeTM.BinaryGcd.mul_modInv_modEq_gcd`,
   `Turing.MultiTapeTM.BinaryGcd.mul_modInv_modEq_one`, `Turing.MultiTapeTM.BinaryGcd.modInv_lt`,
   `Turing.MultiTapeTM.BinaryGcd.modInv_eq_zmod_inv_val`,
-  `Turing.MultiTapeTM.BinaryGcd.natCast_modInv_eq_inv`:
+  `Turing.MultiTapeTM.BinaryGcd.natCast_modInv_eq_inv`,
+  `Turing.MultiTapeTM.BinaryGcd.natCast_modInv_eq_inv_of_prime`:
   correctness, range bounds, and `ZMod` inverse bridge for `BinaryGcd.modInv`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_gcd`, `.binary_gcd'`,
   `Turing.MultiTapeTM.ComputableInPolyTime.binary_lcm`, `.binary_lcm'`,
@@ -335,6 +336,12 @@ theorem natCast_modInv_eq_inv {a m : ℕ} (hm : 0 < m) (hcop : Nat.Coprime a m) 
     ((modInv a m : ℕ) : ZMod m) = (a : ZMod m)⁻¹ := by
   have : NeZero m := ⟨hm.ne'⟩
   rw [modInv_eq_zmod_inv_val hm hcop, ZMod.natCast_zmod_val]
+
+/-- For prime `q` and `1 ≤ a < q`, `modInv a q` casts to `(a : ZMod q)⁻¹` in `ZMod q`. -/
+theorem natCast_modInv_eq_inv_of_prime {a q : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a) (hlt : a < q) :
+    ((modInv a q : ℕ) : ZMod q) = (a : ZMod q)⁻¹ :=
+  natCast_modInv_eq_inv hq.pos
+    (hq.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha1 hlt)).symm
 
 /-- At every extended-Euclidean step, the encoded state has length at most
 `9 * (encProd encNat encNat (a, m)).length`. -/

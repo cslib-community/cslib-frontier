@@ -58,6 +58,22 @@ private theorem wordSub_primeSelf_bits (p : PrimeDesc) (y x : ZMod p.val) :
     primeFields.self.toFamily.wordSub p y.val.bits x.val.bits = (y - x).val.bits :=
   primePairing.GT.toFamily.wordSub_encode p y x
 
+private theorem modInv_two_seven : BinaryGcd.modInv 2 7 = 4 := by
+  rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
+  decide +kernel
+
+private theorem modInv_five_seven : BinaryGcd.modInv 5 7 = 3 := by
+  rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
+  decide +kernel
+
+private theorem undelimit_encProd_bits (a b : List Bool) :
+    undelimit (encProd encBits encBits (a, b)) = a := by
+  simp only [encProd_apply, encBits_apply, undelimit_delimit_append]
+
+private theorem dropDelimited_encProd_bits (a b : List Bool) :
+    dropDelimited (encProd encBits encBits (a, b)) = b := by
+  simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append]
+
 -- Concrete `BBS` re-keying, encoded re-encryption, and decryption over `ZMod 7` (`skA = 2`,
 -- `skB = 5`, randomness `r = 2`, message `m = 4` -> `c₁ = 4`, `c₂ = 6`).
 example :
@@ -69,35 +85,20 @@ example :
       BBS.bbsDecryptEncoded primeFields d7Const 0 skA ct = Nat.bits 4 ∧
       BBS.bbsDecryptEncoded primeFields d7Const 0 skB
         (BBS.bbsReEncrypt primeFields d7Const 0 rk ct) = Nat.bits 4 := by
-  have hinv2 : BinaryGcd.modInv 2 7 = 4 := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
-    decide +kernel
-  have hinv5 : BinaryGcd.modInv 5 7 = 3 := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
-    decide +kernel
-  have hct1 : undelimit (encProd encBits encBits ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits)) =
-      (4 : ZMod 7).val.bits := by
-    simp only [encProd_apply, encBits_apply, undelimit_delimit_append]
-  have hct2 : dropDelimited
-      (encProd encBits encBits ((4 : ZMod 7).val.bits, (6 : ZMod 7).val.bits)) =
-      (6 : ZMod 7).val.bits := by
-    simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append]
   have hrk : BBS.bbsReKeyGen primeFields d7Const 0 (Nat.bits 2) (Nat.bits 5) = Nat.bits 6 := by
     dsimp only [BBS.bbsReKeyGen, d7Const]
-    rw [ofBits_bits, ofBits_bits, hinv2]
+    rw [ofBits_bits, ofBits_bits, modInv_two_seven]
     decide
   refine ⟨hrk, ?_, ?_⟩
   · dsimp only [BBS.bbsDecryptEncoded, d7Const]
-    rw [ofBits_bits, hinv2, hct1, hct2,
+    rw [ofBits_bits, modInv_two_seven, undelimit_encProd_bits, dropDelimited_encProd_bits,
       primeSMul_bits, wordSub_primeFields_bits]
     rw [show ((6 : ZMod 7) - ((4 : ℕ) : ZMod 7) • (4 : ZMod 7)) = (4 : ZMod 7) by decide +kernel]
     decide
   · dsimp only [BBS.bbsDecryptEncoded, BBS.bbsReEncrypt, d7Const]
-    rw [hrk, ofBits_bits, ofBits_bits, hinv5, hct1, hct2,
-      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-      primeSMul_bits, primeSMul_bits]
-    dsimp only [encBits_apply]
-    rw [wordSub_primeFields_bits,
+    rw [hrk, ofBits_bits, ofBits_bits, modInv_five_seven, undelimit_encProd_bits,
+      dropDelimited_encProd_bits, undelimit_encProd_bits, dropDelimited_encProd_bits,
+      primeSMul_bits, primeSMul_bits, wordSub_primeFields_bits,
       show ((6 : ZMod 7) - ((3 : ℕ) : ZMod 7) • ((6 : ℕ) : ZMod 7) • (4 : ZMod 7)) =
         (4 : ZMod 7) by decide +kernel]
     decide
@@ -115,24 +116,11 @@ example :
       AFGH.afghDecrypt₁Encoded primePairing d7Const 0 skB
         (AFGH.afghReEncrypt primePairing d7Const 0 rk ct₂) = Nat.bits 3 ∧
       AFGH.afghDecrypt₂WeakEncoded primePairing d7Const 0 w ct₂ = Nat.bits 3 := by
-  have hinv2 : BinaryGcd.modInv 2 7 = 4 := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
-    decide +kernel
-  have hinv5 : BinaryGcd.modInv 5 7 = 3 := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val (by decide) (by decide)]
-    decide +kernel
-  have hc1 : undelimit (encProd encBits encBits ((4 : ZMod 7).val.bits, (5 : ZMod 7).val.bits)) =
-      (4 : ZMod 7).val.bits := by
-    simp only [encProd_apply, encBits_apply, undelimit_delimit_append]
-  have hc2 : dropDelimited
-      (encProd encBits encBits ((4 : ZMod 7).val.bits, (5 : ZMod 7).val.bits)) =
-      (5 : ZMod 7).val.bits := by
-    simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append]
   have hrk : AFGH.afghReKeyGen primePairing d7Const 0 (Nat.bits 2) (Nat.bits 5) = Nat.bits 6 := by
     dsimp only [AFGH.afghReKeyGen, d7Const]
     rw [ofBits_bits, ofBits_bits]
     change primeSMul (d7, BinaryGcd.modInv 2 7 * 5 % 7, (1 : ZMod 7).val.bits) = Nat.bits 6
-    rw [hinv2, primeSMul_bits,
+    rw [modInv_two_seven, primeSMul_bits,
       show (((4 * 5 % 7 : ℕ) : ZMod 7) • (1 : ZMod 7)) = (6 : ZMod 7) by decide +kernel]
     decide
   have hw : AFGH.afghColludeWeakKey primePairing d7Const 0 (Nat.bits 5) (Nat.bits 6) =
@@ -140,34 +128,35 @@ example :
     dsimp only [AFGH.afghColludeWeakKey, d7Const]
     rw [ofBits_bits]
     change primeSMul (d7, BinaryGcd.modInv 5 7, (6 : ZMod 7).val.bits) = Nat.bits 4
-    rw [hinv5, primeSMul_bits, show ((3 : ℕ) : ZMod 7) • (6 : ZMod 7) = (4 : ZMod 7) by
+    rw [modInv_five_seven, primeSMul_bits, show ((3 : ℕ) : ZMod 7) • (6 : ZMod 7) = (4 : ZMod 7) by
       decide +kernel]
     decide
   refine ⟨hrk, ?_, ?_, ?_, ?_⟩
-  · rw [hrk]; exact hw
+  · rw [hrk]
+    exact hw
   · dsimp only [AFGH.afghDecrypt₂Encoded, d7Const]
     rw [ofBits_bits]
     change primeFields.self.toFamily.wordSub d7 (dropDelimited _)
       (primeSMul (d7, BinaryGcd.modInv 2 7, primePairEncoded (d7, undelimit _,
         (1 : ZMod 7).val.bits))) = Nat.bits 3
-    rw [hinv2, hc1, hc2, primePairEncoded_bits, primeSMul_bits, wordSub_primeSelf_bits,
-      primePairing_pair_eq,
+    rw [modInv_two_seven, undelimit_encProd_bits, dropDelimited_encProd_bits, primePairEncoded_bits,
+      primeSMul_bits, wordSub_primeSelf_bits, primePairing_pair_eq,
       show ((5 : ZMod 7) - ((4 : ℕ) : ZMod 7) • ((4 : ZMod 7) * 1)) = (3 : ZMod 7) by
         decide +kernel]
     decide
   · dsimp only [AFGH.afghDecrypt₁Encoded, BBS.bbsDecryptEncoded, AFGH.afghReEncrypt, d7Const]
-    rw [hrk, ofBits_bits, hc1, hc2, encProd_apply, encBits_apply, undelimit_delimit_append,
-      dropDelimited_delimit_append]
+    rw [hrk, ofBits_bits, undelimit_encProd_bits, dropDelimited_encProd_bits,
+      undelimit_encProd_bits, dropDelimited_encProd_bits]
     change primeFields.self.toFamily.wordSub d7 (5 : ZMod 7).val.bits
       (primeSMul (d7, BinaryGcd.modInv 5 7, primePairEncoded (d7, (4 : ZMod 7).val.bits,
         (6 : ZMod 7).val.bits))) = Nat.bits 3
-    rw [hinv5, primePairEncoded_bits, primeSMul_bits, wordSub_primeSelf_bits,
+    rw [modInv_five_seven, primePairEncoded_bits, primeSMul_bits, wordSub_primeSelf_bits,
       primePairing_pair_eq,
       show ((5 : ZMod 7) - ((3 : ℕ) : ZMod 7) • ((4 : ZMod 7) * 6)) = (3 : ZMod 7) by
         decide +kernel]
     decide
   · dsimp only [AFGH.afghDecrypt₂WeakEncoded, d7Const]
-    rw [hrk, hw, hc1, hc2]
+    rw [hrk, hw, undelimit_encProd_bits, dropDelimited_encProd_bits]
     change primeFields.self.toFamily.wordSub d7 (5 : ZMod 7).val.bits
       (primePairEncoded (d7, (4 : ZMod 7).val.bits, (4 : ZMod 7).val.bits)) = Nat.bits 3
     rw [primePairEncoded_bits, wordSub_primeSelf_bits, primePairing_pair_eq,

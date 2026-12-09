@@ -26,7 +26,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -48,7 +47,7 @@ collusion correctness over `PrimeOrderGroupFamily` and `PairingGroupFamily`:
    `PairingGroupFamily` `P` (requiring `P.G₁ = P.G₀.self` for level-1, level-2 decryption, and
    re-encryption correctness): key and re-key generation (`afghKeyGen`, `afghReKeyGen`, which models
    interactive delegation taking both secret keys `(skA, skB)` rather than non-interactive
-   `a⁻¹ • pkB` from `(skA, pkB)`, and `afghTargetPk`), level-1 and level-2 encoded/bit/word
+   `a⁻¹ • pkB` from `(skA, pkB)`), level-1 and level-2 encoded/bit/word
    encryption, re-encryption, decryption, proxy-delegatee collusion weak-key recovery
    (`afghColludeWeakKey`, `afghDecrypt₂WeakEncoded`), and fixed-party published re-key bundle
    generators (`afghLevel1PreKeyGen`, `afghLevel2PreKeyGen`).
@@ -136,11 +135,6 @@ abbrev encPreTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
 /-- Nested `encProd` word encoding of four bit strings (`AFGH` level-1 published re-key bundles). -/
 abbrev encPreQuad : (List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd encBits encPreTriple
-
-private theorem natCast_modInv_prime {q a : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a) (hlt : a < q) :
-    ((BinaryGcd.modInv a q : ℕ) : ZMod q) = (a : ZMod q)⁻¹ :=
-  BinaryGcd.natCast_modInv_eq_inv hq.pos
-    (hq.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha1 hlt)).symm
 
 private theorem decide_ne_encode_zero_of_eq_bit (F : PrimeOrderGroupFamily) (d : F.Desc)
     {w : List Bool} {b : Bool} (hw : w = F.encode d (F.bitElement d b)) :
@@ -502,7 +496,7 @@ private theorem bbsReKeyGen_spec (d : ℕ → F.Desc) (n : ℕ) {keysA keysB : L
   obtain ⟨b, hb1, hbq, _, _, hskB⟩ := bbsKeyGen_spec d n hB
   refine ⟨a, b, ha1, haq, hb1, hbq, hskA, hskB, ?_⟩
   have : NeZero (F.order (d n)) := ⟨(F.prime_order (d n)).ne_zero⟩
-  have hinv := natCast_modInv_prime (F.prime_order (d n)) ha1 haq
+  have hinv := BinaryGcd.natCast_modInv_eq_inv_of_prime (F.prime_order (d n)) ha1 haq
   simp only [bbsReKeyGen, hskA, hskB, ofBits_encNat, BBS.rk]
   rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (F.prime_order (d n)).pos)]
   congr 2
@@ -580,7 +574,7 @@ private theorem bbsDecryptEncoded_of_bbsEnc (F : PrimeOrderGroupFamily) (d : ℕ
          F.encode (d n) (BBS.enc (F.generator (d n))
           ((a : ZMod (F.order (d n))) • F.generator (d n)) m r).2)) = F.encode (d n) m := by
   have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
-  have hinv := natCast_modInv_prime (F.prime_order (d n)) ha1 haq
+  have hinv := BinaryGcd.natCast_modInv_eq_inv_of_prime (F.prime_order (d n)) ha1 haq
   simp only [bbsDecryptEncoded, ofBits_encNat, undelimit_encProd,
     dropDelimited_encProd_encBits, encBits_apply, F.smul_encode, hinv, F.wordSub_encode]
   exact congrArg (F.encode (d n)) (BBS.dec_enc (F.generator (d n)) m hane r)
@@ -708,11 +702,11 @@ keys `(skA, skB)` rather than non-interactive `a⁻¹ • pkB` delegation from `
   P.G₀.smul (d n, k, P.G₀.encode (d n) (P.G₀.generator (d n)))
 
 /-- Derived target-group public key `e(pk, g₀)` for level-1 `AFGH` encryption. -/
-@[expose] def afghTargetPk (d : ℕ → P.G₀.Desc) (n : ℕ) (pk : List Bool) : List Bool :=
+private def afghTargetPk (d : ℕ → P.G₀.Desc) (n : ℕ) (pk : List Bool) : List Bool :=
   P.pairEncoded (d n, dropDelimited pk, P.G₀.encode (d n) (P.G₀.generator (d n)))
 
 /-- Word-level `AFGH` level-1 encryption of an encoded target-group element `m` under `pk`: `BBS`
-encryption in `P.GT` under `afghTargetPk P d n pk`. -/
+encryption in `P.GT` under the derived target-group public key `e(pk, g₀)`. -/
 noncomputable def afghEncrypt₁Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
     (pk m : List Bool) : ProbComp (List Bool) :=
   BBS.bbsEncryptEncoded P.GT.toFamily d n
@@ -1032,7 +1026,7 @@ private theorem afghReKeyGen_eq_encode (d : ℕ → P.G₀.Desc) (n : ℕ) {a b 
       P.G₀.encode (d n)
         (((a : ZMod (P.G₀.order (d n)))⁻¹ * (b : ZMod (P.G₀.order (d n)))) •
           P.G₀.generator (d n)) := by
-  have hinv := natCast_modInv_prime (P.G₀.prime_order (d n)) ha1 haq
+  have hinv := BinaryGcd.natCast_modInv_eq_inv_of_prime (P.G₀.prime_order (d n)) ha1 haq
   simp only [afghReKeyGen, ofBits_encNat, P.G₀.smul_encode]
   congr 2
   push_cast [ZMod.natCast_mod, hinv]
@@ -1258,7 +1252,7 @@ theorem afghDecrypt₂Encoded_afghEncrypt₂Encoded (hsym : P.G₁ = P.G₀.self
   obtain ⟨r, _, rfl⟩ := (mem_support_afghEncrypt₂Encoded_iff d n a m ct).mp hct
   have : Fact (P.G₀.order (d n)).Prime := ⟨P.G₀.prime_order (d n)⟩
   let q := P.G₀.order (d n)
-  have hinv := natCast_modInv_prime (P.G₀.prime_order (d n)) ha1 haq
+  have hinv := BinaryGcd.natCast_modInv_eq_inv_of_prime (P.G₀.prime_order (d n)) ha1 haq
   simp only [afghDecrypt₂Encoded, hsk, ofBits_encNat, undelimit_encProd,
     dropDelimited_encProd_encBits, encBits_apply, smul_smul]
   have hp := P.pairEncoded_smul_smul_self hsym (d n) ((r : ZMod q) * (a : ZMod q)) 1
@@ -1295,7 +1289,7 @@ theorem afghDecrypt₂WeakEncoded_afghColludeWeakKey_afghEncrypt₂Encoded (hsym
   obtain ⟨r, _, rfl⟩ := (mem_support_afghEncrypt₂Encoded_iff d n a m ct).mp hct
   have : Fact (P.G₀.order (d n)).Prime := ⟨P.G₀.prime_order (d n)⟩
   let q := P.G₀.order (d n)
-  have hinvB := natCast_modInv_prime (P.G₀.prime_order (d n)) hb1 hbq
+  have hinvB := BinaryGcd.natCast_modInv_eq_inv_of_prime (P.G₀.prime_order (d n)) hb1 hbq
   simp only [afghDecrypt₂WeakEncoded, afghColludeWeakKey, hskA, hskB,
     afghReKeyGen_eq_encode d n ha1 haq, ofBits_encNat, undelimit_encProd,
     dropDelimited_encProd_encBits, encBits_apply, P.G₀.smul_encode, smul_smul]

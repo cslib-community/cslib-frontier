@@ -20,8 +20,10 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Asymptotic IND-CPA Security of `BBS` and `AFGH` Proxy Re-Encryption
@@ -114,32 +116,6 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 /-! ### Shared PMF, uniform-bijection, and `INDCPAOn` reduction helpers -/
 
 section Helpers
-
-private theorem pmf_bind_swap_third {α β γ δ : Type*} (p : PMF α) (q : PMF β)
-    (r : PMF γ) (f : α → β → γ → PMF δ) :
-    (p.bind fun a => q.bind fun b => r.bind fun c => f a b c) =
-      r.bind fun c => p.bind fun a => q.bind fun b => f a b c := by
-  trans p.bind fun a => r.bind fun c => q.bind fun b => f a b c
-  · refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_comm _ _ _
-  · exact PMF.bind_comm _ _ _
-
-private theorem bind_uniform_mul_left {q : ℕ} [Fact q.Prime] {a : ZMod q} (ha : a ≠ 0)
-    (f : ZMod q → Game) :
-    (PMF.uniformOfFintype (ZMod q)).bind (fun x => f (a * x)) =
-      (PMF.uniformOfFintype (ZMod q)).bind f :=
-  Probability.PMF.uniformOfFintype_bind_bijective (mul_right_injective₀ ha).bijective_of_finite
-    fun _ => rfl
-
-private theorem bind_uniform_add_mul_smul_eq (q : ℕ) [Fact q.Prime] {G : Type} [AddCommGroup G]
-    [Module (ZMod q) G] (g m : G) (hm : ∃ x₀ : ZMod q, x₀ • g = m) {c : ZMod q} (hc : c ≠ 0)
-    (k : G → Game) :
-    (PMF.uniformOfFintype (ZMod q)).bind (fun x => k (m + (c * x) • g)) =
-      (PMF.uniformOfFintype (ZMod q)).bind (fun y => k (y • g)) := by
-  obtain ⟨x₀, rfl⟩ := hm
-  have hinj : Function.Injective (fun x : ZMod q => x₀ + c * x) := fun x y h =>
-    mul_left_cancel₀ hc (add_left_cancel h)
-  refine Probability.PMF.uniformOfFintype_bind_bijective hinj.bijective_of_finite fun x => ?_
-  rw [add_smul]
 
 /-- Generic bit-guessing reduction wrapper: runs `adversary.choose n pk`, filters by `valid`,
 constructs a challenge ciphertext via `mkCt` on `if bit then m₁ else m₀`, and runs
@@ -240,10 +216,13 @@ private theorem runCPAOnGame_bind_uniform_hide (F : PrimeOrderGroupFamily) (d : 
         (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) = F.encode d e := by
       cases bit <;> simp [e, he₀, he₁]
     simp only [he, F.add_encode]
-    exact bind_uniform_add_mul_smul_eq (F.order d) (F.generator d) e
-      (F.smul_generator_surjective d e) hc fun g =>
-        (wrap (F.encode d g)).bind fun ct =>
-          ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
+    simpa only [Equiv.mulLeft₀_apply, add_comm e] using
+      (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft₀ c hc) fun y =>
+        (wrap (F.encode d (y • F.generator d + e))).bind fun ct =>
+          ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)).trans
+        (F.uniform_smul_generator_add d e fun g =>
+          (wrap (F.encode d g)).bind fun ct =>
+            ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct))
   · simp [hv, PMF.bind_const]
 
 private theorem advantage_uniform_hide_ne_zero_le (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -383,21 +362,56 @@ private theorem computableInPolyTime_valid_undelimit
   dsimp only [encChallengePairInput] at hvalid ⊢
   polytime
 
-private theorem bbs_rekey_natCast_val_eq (q : ℕ) (hq : q.Prime) {a t : ZMod q} (ha : a ≠ 0) :
-    BinaryGcd.modInv a.val q * (a * t).val % q = t.val := by
-  have : Fact q.Prime := ⟨hq⟩
-  have ha0 : 0 < a.val := ZMod.val_pos.mpr ha
-  have halt : a.val < q := ZMod.val_lt a
-  have hinv : ((BinaryGcd.modInv a.val q : ℕ) : ZMod q) = (a.val : ZMod q)⁻¹ :=
-    BinaryGcd.natCast_modInv_eq_inv hq.pos
-      (hq.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 halt)).symm
-  have h1 : ((BinaryGcd.modInv a.val q * (a * t).val % q : ℕ) : ZMod q) = t := by
-    push_cast [ZMod.natCast_mod, hinv, ZMod.natCast_zmod_val]
-    rw [← mul_assoc, inv_mul_cancel₀ ha, one_mul]
-  calc BinaryGcd.modInv a.val q * (a * t).val % q
-      = ((BinaryGcd.modInv a.val q * (a * t).val % q : ℕ) : ZMod q).val :=
-          (ZMod.val_cast_of_lt (Nat.mod_lt _ hq.pos)).symm
-    _ = t.val := congrArg ZMod.val h1
+private theorem bbs_rekey_eq_val {q a b : ℕ} (hq : q.Prime) (ha1 : 1 ≤ a) (haq : a < q) :
+    BinaryGcd.modInv a q * b % q = ((a : ZMod q)⁻¹ * (b : ZMod q)).val := by
+  have hcast : ((BinaryGcd.modInv a q * b % q : ℕ) : ZMod q) = (a : ZMod q)⁻¹ * (b : ZMod q) := by
+    rw [ZMod.natCast_mod, Nat.cast_mul, BinaryGcd.natCast_modInv_eq_inv_of_prime hq ha1 haq]
+  rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ hq.pos)]
+
+/-- Shared re-key bundle simulation hop for `BBS` and `AFGH` level 2: replacing independent
+`b ← sampleNonzeroExp` and `rk = a⁻¹ * b` with `rk ← sampleExp` and `b = a * rk` costs at most
+`((F.order d)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n`. -/
+private theorem advantage_rekey_bundle_sim_le (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (K : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun b =>
+          K (a : ZMod (F.order d)) (b : ZMod (F.order d))
+            ((a : ZMod (F.order d))⁻¹ * (b : ZMod (F.order d))))
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun rkRaw =>
+          K (a : ZMod (F.order d))
+            ((a : ZMod (F.order d)) * (rkRaw : ZMod (F.order d)))
+            (rkRaw : ZMod (F.order d))) ≤
+      ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n := by
+  peel_binds a
+  have hane := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d a_mem
+  have hbij :
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun t =>
+        K (a : ZMod (F.order d)) ((a : ZMod (F.order d)) * t) t) =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun b =>
+        K (a : ZMod (F.order d)) b ((a : ZMod (F.order d))⁻¹ * b)) := by
+    let e : ZMod (F.order d) ≃ ZMod (F.order d) :=
+      have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+      Equiv.mulLeft₀ (a : ZMod (F.order d)) hane
+    relabel_uniform e with t
+    have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    simp only [e, Equiv.mulLeft₀_apply, inv_mul_cancel_left₀ hane]
+  have h2 :
+      Game.advantage
+        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+          K (a : ZMod (F.order d)) b ((a : ZMod (F.order d))⁻¹ * b))
+        ((ProbComp.eval (F.sampleExp n d)).bind fun rkRaw =>
+          K (a : ZMod (F.order d))
+            ((a : ZMod (F.order d)) * (rkRaw : ZMod (F.order d)))
+            (rkRaw : ZMod (F.order d))) ≤ 1 / 2 ^ n := by
+    rw [← hbij, Game.advantage_comm]
+    exact F.advantage_bind_sampleExp_le n d fun t =>
+      K (a : ZMod (F.order d)) ((a : ZMod (F.order d)) * t) t
+  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+      K (a : ZMod (F.order d)) b ((a : ZMod (F.order d))⁻¹ * b)] using
+    [F.advantage_bind_sampleNonzeroExp_le n d fun b =>
+        K (a : ZMod (F.order d)) b ((a : ZMod (F.order d))⁻¹ * b), h2]
 
 private def validGroupBit (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) (_ : List Bool)
     (m₀ m₁ : List Bool) : Bool :=
@@ -506,33 +520,33 @@ abbrev InvDBDHDistinguisher (P : PairingGroupFamily) : Type :=
   ℕ → (d : P.G₀.Desc) → P.G₀.Carrier d → P.GT.Carrier d → ProbComp Bool
 
 /-- Uniform strict-PPT predicate on `InvDBDHDistinguisher P`. -/
-def InvDBDHDistinguisher.IsPPT {P : PairingGroupFamily}
+@[expose] def InvDBDHDistinguisher.IsPPT {P : PairingGroupFamily}
     (distinguisher : InvDBDHDistinguisher P) : Prop :=
   IsPPTOn (encInvDBDHInput P) encBool fun x =>
     distinguisher x.secParam x.groupParameters x.basePublic x.candidateTarget
 
 /-- Real experiment of `InvDBDH` inside one group `d`: draws `α ← ZMod (P.G₀.order d)` uniformly
 and runs `D` on `(α • g₀, α⁻¹ • gT)` (where `0⁻¹ = 0`). -/
-noncomputable def invDbdhRealExperiment (P : PairingGroupFamily) (d : P.G₀.Desc)
+@[expose] noncomputable def invDbdhRealExperiment (P : PairingGroupFamily) (d : P.G₀.Desc)
     (D : P.G₀.Carrier d → P.GT.Carrier d → ProbComp Bool) : Game :=
   (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
     ProbComp.eval (D (α • P.G₀.generator d) (α⁻¹ • P.GT.generator d))
 
 /-- Random experiment of `InvDBDH` inside one group `d`: draws independent `α, δ ← ZMod q` and
 runs `D` on `(α • g₀, δ • gT)`. -/
-noncomputable def invDbdhRandomExperiment (P : PairingGroupFamily) (d : P.G₀.Desc)
+@[expose] noncomputable def invDbdhRandomExperiment (P : PairingGroupFamily) (d : P.G₀.Desc)
     (D : P.G₀.Carrier d → P.GT.Carrier d → ProbComp Bool) : Game :=
   (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ =>
       ProbComp.eval (D (α • P.G₀.generator d) (δ • P.GT.generator d))
 
 /-- Real `InvDBDH` game averaged over `setup n`. -/
-noncomputable def invDbdhRealGame (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+@[expose] noncomputable def invDbdhRealGame (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (D : InvDBDHDistinguisher P) (n : ℕ) : Game :=
   (setup n).bind fun d => invDbdhRealExperiment P d (D n d)
 
 /-- Random `InvDBDH` game averaged over `setup n`. -/
-noncomputable def invDbdhRandomGame (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+@[expose] noncomputable def invDbdhRandomGame (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (D : InvDBDHDistinguisher P) (n : ℕ) : Game :=
   (setup n).bind fun d => invDbdhRandomExperiment P d (D n d)
 
@@ -558,7 +572,7 @@ This assumption is novel to this library:
   fixes `ρ = 1`. Note also that while `InvDBDH` and the level-2 IND-CPA reduction hold for any
   `PairingGroupFamily`, `AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold
   for symmetric pairings (`P.G₁ = P.G₀.self`). -/
-def InvDBDH (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
+@[expose] def InvDBDH (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   Game.Indistinguishable (invDbdhRealGame P setup) (invDbdhRandomGame P setup)
     InvDBDHDistinguisher.IsPPT
 
@@ -686,202 +700,90 @@ private theorem ddhRandomGame_bbsDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
       (bbsDDHDistinguisher F valid adversary false) n =
     F.ddhRandomGame (fun k => PMF.pure (d k))
       (bbsDDHDistinguisher F valid adversary true) n := by
-  have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
+  let q := F.order (d n)
+  let U := PMF.uniformOfFintype (ZMod q)
   have hside (bit : Bool) :
       F.ddhRandomGame (fun k => PMF.pure (d k))
         (bbsDDHDistinguisher F valid adversary bit) n =
-      (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun γ =>
-          (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
-            (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
-              if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
-                (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun y =>
-                  ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
-                    (encProd encBits encBits
-                      (F.encode (d n) (γ • F.generator (d n)),
-                        F.encode (d n) (y • F.generator (d n)))))
-              else PMF.pure false := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
-      eval_ddhRandomExperiment, bbsDDHDistinguisher, pmf_norm, eval_runCPAOnReduction]
-    refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun γ _ => ?_
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun pk _ => ?_
-    simpa only [one_mul, PMF.pure_bind] using
-      runCPAOnGame_bind_uniform_hide F (d n) adversary pk n (hsound n pk)
-        (c := (1 : ZMod (F.order (d n)))) one_ne_zero
-        (fun c₂ => PMF.pure (encProd encBits encBits
-          (F.encode (d n) (γ • F.generator (d n)), c₂))) bit
+      U.bind fun α => U.bind fun γ =>
+        (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
+          (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
+            if valid n pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+              U.bind fun y => ProbComp.eval (adversary.guess n (ChoiceOut.state choice)
+                (encProd encBits encBits (F.encode (d n) (γ • F.generator (d n)),
+                  F.encode (d n) (y • F.generator (d n)))))
+            else PMF.pure false := by
+    trans U.bind fun α => U.bind fun γ =>
+        (ProbComp.eval (bbsPreMkPk F n (d n) (α • F.generator (d n)))).bind fun pk =>
+          U.bind fun β => runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits
+            encBits (F.encode (d n) (γ • F.generator (d n)),
+              F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
+    · simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
+        eval_ddhRandomExperiment, bbsDDHDistinguisher, pmf_norm, eval_runCPAOnReduction, U]
+      pmf_swap
+    · peel_binds α γ pk
+      have : Fact q.Prime := ⟨F.prime_order (d n)⟩
+      simpa only [one_mul, PMF.pure_bind] using
+        runCPAOnGame_bind_uniform_hide F (d n) adversary pk n (hsound n pk)
+          (c := (1 : ZMod q)) one_ne_zero (fun c₂ => PMF.pure (encProd encBits encBits
+            (F.encode (d n) (γ • F.generator (d n)), c₂))) bit
   rw [hside false, hside true]
 
 private noncomputable def bbsPreKernel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
-    (α : ZMod (F.order (d n))) (rkMod : ℕ) (β : ZMod (F.order (d n))) : Game :=
+    (α bZ rkZ β : ZMod (F.order (d n))) : Game :=
   let pkA := encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
-  let pkB := encProd F.encDesc encBits
-    (d n, F.encode (d n) ((rkMod : ZMod (F.order (d n))) • (α • F.generator (d n))))
-  let pkBundle := encPreTriple (pkA, pkB, encNat rkMod)
-  runCPAOnGame valid bit adversary pkBundle n fun m => PMF.pure (encProd encBits encBits
-    (F.encode (d n) ((α * β) • F.generator (d n)),
-      F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
-
-private noncomputable def bbsPreMidB (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
-    (a : ℕ) (bZ β : ZMod (F.order (d n))) : Game :=
-  let pkA := encProd F.encDesc encBits
-    (d n, F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)))
   let pkB := encProd F.encDesc encBits (d n, F.encode (d n) (bZ • F.generator (d n)))
-  let rk := encNat (BinaryGcd.modInv a (F.order (d n)) * bZ.val % F.order (d n))
-  runCPAOnGame valid bit adversary (encPreTriple (pkA, pkB, rk)) n fun m =>
+  runCPAOnGame valid bit adversary (encPreTriple (pkA, pkB, encNat rkZ.val)) n fun m =>
     PMF.pure (encProd encBits encBits
-      (F.encode (d n) (((a : ZMod (F.order (d n))) * β) • F.generator (d n)),
+      (F.encode (d n) ((α * β) • F.generator (d n)),
         F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
 
-private theorem eval_bbsPre_gameOn_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
-    ProbComp.eval
-      (gameOn valid (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d) adversary bit n) =
-    (ProbComp.eval (F.sampleExp n (d n))).bind fun r =>
-      (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-        (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun b =>
-          bbsPreMidB F d valid adversary bit n a
-            (b : ZMod (F.order (d n))) (r : ZMod (F.order (d n))) := by
-  rw [eval_gameOn_eq_bind_runCPAOnGame, BBS.eval_bbsPreKeyGen_fst]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ _ fun a _ =>
-    PMF.bind_congr_on_support _ _ _ fun b hb => ?_).trans (pmf_bind_swap_third _ _ _ _)
-  have hblt := (F.mem_support_sampleNonzeroExp n (d n) hb).2
-  simpa only [bbsPreMidB, ZMod.val_cast_of_lt hblt] using
-    runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
-      rw [BBS.eval_bbsPreEncryptEncoded_bundle,
-        BBS.eval_bbsEncryptEncoded d n (a : ZMod (F.order (d n))) m]
-
-private theorem bbsPre_uniform_rekey_bijection (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
-    {a : ℕ} (haq : a < F.order (d n)) (ha : (a : ZMod (F.order (d n))) ≠ 0)
-    (β : ZMod (F.order (d n))) :
-    (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind
-        (fun bZ => bbsPreMidB F d valid adversary bit n a bZ β) =
-      (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun t =>
-        bbsPreKernel F d valid adversary bit n (a : ZMod (F.order (d n))) t.val β := by
-  have : Fact (F.order (d n)).Prime := ⟨F.prime_order (d n)⟩
-  let aZ : ZMod (F.order (d n)) := a
-  have haVal : aZ.val = a := ZMod.val_cast_of_lt haq
-  rw [← bind_uniform_mul_left ha]
-  refine PMF.bind_congr_on_support _ _ _ fun t _ => ?_
-  have hrk : BinaryGcd.modInv a (F.order (d n)) * (aZ * t).val % F.order (d n) = t.val := by
-    rw [← haVal]
-    exact bbs_rekey_natCast_val_eq (F.order (d n)) (F.prime_order (d n)) ha
-  have hpkB : (aZ * t) • F.generator (d n) =
-      (t.val : ZMod (F.order (d n))) • (aZ • F.generator (d n)) := by
-    rw [ZMod.natCast_zmod_val, mul_comm aZ t, mul_smul]
-  dsimp only [bbsPreMidB, bbsPreKernel]
-  rw [hrk, hpkB]
-
-private noncomputable def bbsPreG1 (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-    (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-      (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun b =>
-        bbsPreMidB F d valid adversary bit n a (b : ZMod (F.order (d n))) β
-
-private noncomputable def bbsPreG2 (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-    (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun bZ =>
-        bbsPreMidB F d valid adversary bit n a bZ β
-
-private noncomputable def bbsPreG3 (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) : Game :=
-  (ProbComp.eval (F.sampleExp n (d n))).bind fun rkRaw =>
-    (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-        bbsPreKernel F d valid adversary bit n
-          (a : ZMod (F.order (d n))) (rkRaw % F.order (d n)) β
-
-private theorem advantage_bbsPre_hop12 (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+private theorem advantage_bbsPre_ddhReal_le (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
     Game.advantage
       (ProbComp.eval
         (gameOn valid (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d) adversary bit n))
-      (bbsPreG2 F d valid adversary bit n) ≤
-      1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-  refine (Game.advantage_triangle _ (bbsPreG1 F d valid adversary bit n) _).trans (add_le_add ?_ ?_)
-  · rw [eval_bbsPre_gameOn_eq]
-    exact F.advantage_bind_sampleExp_le n (d n) fun β =>
-      (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-        (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun b =>
-          bbsPreMidB F d valid adversary bit n a (b : ZMod (F.order (d n))) β
-  · rw [show bbsPreG1 F d valid adversary bit n = _ from pmf_bind_swap_third _ _ _ _,
-      show bbsPreG2 F d valid adversary bit n = _ from pmf_bind_swap_third _ _ _ _]
-    exact F.advantage_bind_sampleNonzeroExp_le n (d n) fun bZ =>
-      (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-        (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-          bbsPreMidB F d valid adversary bit n a bZ β
-
-private theorem advantage_bbsPre_hop34 (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
-    Game.advantage (bbsPreG2 F d valid adversary bit n)
       (F.ddhRealGame (fun k => PMF.pure (d k))
         (bbsDDHDistinguisher F valid adversary bit) n) ≤
-      1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-  refine (Game.advantage_triangle _ (bbsPreG3 F d valid adversary bit n) _).trans (add_le_add ?_ ?_)
-  · have hG2 : bbsPreG2 F d valid adversary bit n =
-        (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun t =>
-          (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-              bbsPreKernel F d valid adversary bit n (a : ZMod (F.order (d n))) t.val β := by
-      have hstep : bbsPreG2 F d valid adversary bit n =
-          (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-            (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-              (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun t =>
-                bbsPreKernel F d valid adversary bit n (a : ZMod (F.order (d n))) t.val β :=
-        PMF.bind_congr_on_support _ _ _ fun β _ =>
-          PMF.bind_congr_on_support _ _ _ fun a ha =>
-            bbsPre_uniform_rekey_bijection F d valid adversary bit n
-              (F.mem_support_sampleNonzeroExp n (d n) ha).2
-              (F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) ha) β
-      rw [pmf_bind_swap_third] at hstep
-      exact hstep.trans (PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm _ _ _)
-    have hG3 : bbsPreG3 F d valid adversary bit n =
-        (ProbComp.eval (F.sampleExp n (d n))).bind fun rkRaw =>
-          (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-            (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-              bbsPreKernel F d valid adversary bit n (a : ZMod (F.order (d n)))
-                ((rkRaw : ZMod (F.order (d n))).val) β :=
-      PMF.bind_congr_on_support _ _ _ fun _ _ => by simp only [ZMod.val_natCast]
-    rw [hG2, hG3, Game.advantage_comm]
-    exact F.advantage_bind_sampleExp_le n (d n) fun t =>
-      (ProbComp.eval (F.sampleNonzeroExp n (d n))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-          bbsPreKernel F d valid adversary bit n (a : ZMod (F.order (d n))) t.val β
-  · have hideal :
-        F.ddhRealGame (fun k => PMF.pure (d k))
-          (bbsDDHDistinguisher F valid adversary bit) n =
-        (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun α =>
-          (ProbComp.eval (F.sampleExp n (d n))).bind fun rkRaw =>
-            (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-              bbsPreKernel F d valid adversary bit n α (rkRaw % F.order (d n)) β := by
-      simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
-        bbsDDHDistinguisher, bbsPreMkPk, pmf_norm, eval_runCPAOnReduction, F.smul_encode,
-        bbsPreKernel]
-      exact (pmf_bind_swap_third _ _ _ _).trans (PMF.bind_comm _ _ _)
-    rw [show bbsPreG3 F d valid adversary bit n = _ from PMF.bind_comm _ _ _, hideal]
-    exact F.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
-      (ProbComp.eval (F.sampleExp n (d n))).bind fun rkRaw =>
-        (PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun β =>
-          bbsPreKernel F d valid adversary bit n α (rkRaw % F.order (d n)) β
+      (((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n) +
+        (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
+  let q := F.order (d n)
+  let K := bbsPreKernel F d valid adversary bit n
+  let U := PMF.uniformOfFintype (ZMod q)
+  let S := ProbComp.eval (F.sampleExp n (d n))
+  let SN := ProbComp.eval (F.sampleNonzeroExp n (d n))
+  have hgame : ProbComp.eval (gameOn valid (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d)
+      adversary bit n) =
+      SN.bind fun a => SN.bind fun b => S.bind fun r =>
+        K a b ((a : ZMod q)⁻¹ * b) r := by
+    rw [eval_gameOn_eq_bind_runCPAOnGame, BBS.eval_bbsPreKeyGen_fst]
+    simp only [PMF.bind_bind, PMF.pure_bind]
+    peel_binds a b
+    obtain ⟨ha1, haq⟩ := F.mem_support_sampleNonzeroExp n (d n) a_mem
+    dsimp only [K, bbsPreKernel]
+    rw [bbs_rekey_eq_val (F.prime_order (d n)) ha1 haq]
+    exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
+      rw [BBS.eval_bbsPreEncryptEncoded_bundle, BBS.eval_bbsEncryptEncoded d n (a : ZMod q) m]
+  have hideal : F.ddhRealGame (fun k => PMF.pure (d k))
+      (bbsDDHDistinguisher F valid adversary bit) n =
+      U.bind fun α => S.bind fun rkRaw => U.bind fun β => K α (α * rkRaw) rkRaw β := by
+    trans U.bind fun α => U.bind fun β => S.bind fun rkRaw => K α (α * rkRaw) rkRaw β
+    · simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+        bbsDDHDistinguisher, bbsPreMkPk, pmf_norm, eval_runCPAOnReduction, F.smul_encode, K,
+        bbsPreKernel, ZMod.val_natCast, ZMod.natCast_mod, U, S]
+      peel_binds α β rkRaw
+      rw [smul_smul, mul_comm (rkRaw : ZMod q) α]
+    · pmf_swap
+  rw [hgame, hideal]
+  game_trans [SN.bind fun a => S.bind fun rkRaw => S.bind fun r => K a (a * rkRaw) rkRaw r,
+      SN.bind fun a => S.bind fun rkRaw => U.bind fun β => K a (a * rkRaw) rkRaw β] using
+    [advantage_rekey_bundle_sim_le F n (d n) fun a b rk => S.bind fun r => K a b rk r,
+      by peel_binds; exact F.advantage_bind_sampleExp_le n (d n) _,
+      F.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
+        S.bind fun rkRaw => U.bind fun β => K α (α * rkRaw) rkRaw β]
 
 /-- Multi-bit encryption for `BBS` under the fixed two-party `bbsPreKeyGen` public bundle
 `(pkA, pkB, rk_{A → B})`. -/
@@ -904,21 +806,11 @@ theorem indcpaOn_bbsPreEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F
     INDCPAOn valid encBits (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d) := by
   intro adv hA
   have hinv := hDDH.negligible_inv_order
-  have hB : Negligible fun n =>
-      (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) +
-        (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
-    negligible
   exact indcpaOn_of_symmetric_reduction adv
-    (fun bit n => F.ddhRealGame (fun k => PMF.pure (d k))
-      (bbsDDHDistinguisher F valid adv bit) n)
-    (fun bit n => F.ddhRandomGame (fun k => PMF.pure (d k))
-      (bbsDDHDistinguisher F valid adv bit) n)
-    hB negligible_zero
-    (fun bit n => (Game.advantage_triangle _ (bbsPreG2 F d valid adv bit n) _).trans
-      (add_le_add (advantage_bbsPre_hop12 F d valid adv bit n)
-        (advantage_bbsPre_hop34 F d valid adv bit n)))
-    (fun n => by
-      rw [ddhRandomGame_bbsDDHDistinguisher_eq F hsound adv n, Game.advantage_self])
+    (fun bit n => F.ddhRealGame (fun k => PMF.pure (d k)) (bbsDDHDistinguisher F valid adv bit) n)
+    (fun bit n => F.ddhRandomGame (fun k => PMF.pure (d k)) (bbsDDHDistinguisher F valid adv bit) n)
+    (by negligible) negligible_zero (fun bit n => advantage_bbsPre_ddhReal_le F d valid adv bit n)
+    (fun n => by rw [ddhRandomGame_bbsDDHDistinguisher_eq F hsound adv n, Game.advantage_self])
     (hDDH _ (isPPT_bbsDDHDistinguisher F (bit := false) hvalid hA))
     (hDDH _ (isPPT_bbsDDHDistinguisher F (bit := true) hvalid hA))
 
@@ -975,7 +867,7 @@ private theorem advantage_bind_sampleExp_uniform_mul_le (F : PrimeOrderGroupFami
         Game.advantage_bind_uniformOfFintype_of_ne_le (0 : ZMod (F.order d))
           (fun β => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ => k (β * γ))
           ((PMF.uniformOfFintype (ZMod (F.order d))).bind k)
-          fun β hβ => bind_uniform_mul_left hβ k]
+          fun β hβ => Probability.PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft₀ β hβ) k]
 
 private noncomputable def afghL1PreMkPk (P : PairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) (u₀ : P.G₀.Carrier d) : ProbComp (List Bool) := do
@@ -1066,35 +958,25 @@ private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
         (afghL1DBDHDistinguisher P valid adversary true) n) ≤
       (P.G₀.order (d n) : ℝ≥0)⁻¹ := by
   let q := P.G₀.order (d n)
+  let U := PMF.uniformOfFintype (ZMod q)
   let outer : PMF (ZMod q × List Bool) :=
-    (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun δ =>
-        (ProbComp.eval (afghL1PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-          PMF.pure (δ, pk)
-  have hside (bit : Bool) :
-      P.dbdhRandomGame (fun k => PMF.pure (d k))
-        (afghL1DBDHDistinguisher P valid adversary bit) n =
-      (PMF.uniformOfFintype (ZMod q)).bind fun β =>
-        outer.bind fun x =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun γ =>
-            runCPAOnGame valid bit adversary x.2 n fun m =>
-              PMF.pure (encProd encBits encBits
-                (P.GT.encode (d n) (x.1 • P.GT.generator (d n)),
-                  P.GT.toFamily.add (d n, m,
-                    P.GT.encode (d n) ((β * γ) • P.GT.generator (d n))))) := by
+    U.bind fun α => U.bind fun δ =>
+      (ProbComp.eval (afghL1PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
+        PMF.pure (δ, pk)
+  have hside (bit : Bool) : P.dbdhRandomGame (fun k => PMF.pure (d k))
+      (afghL1DBDHDistinguisher P valid adversary bit) n =
+      U.bind fun β => outer.bind fun x => U.bind fun γ =>
+        runCPAOnGame valid bit adversary x.2 n fun m => PMF.pure (encProd encBits encBits
+          (P.GT.encode (d n) (x.1 • P.GT.generator (d n)),
+            P.GT.toFamily.add (d n, m, P.GT.encode (d n) ((β * γ) • P.GT.generator (d n))))) := by
     simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup_pure, eval_dbdhRandomExperiment,
       afghL1DBDHDistinguisher, outer, pmf_norm, eval_runCPAOnReduction,
-      P.pairEncoded_smul_generator_smul_generator]
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun β _ =>
-      PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-    rw [PMF.bind_comm]
-    exact PMF.bind_congr_on_support _ _ _ fun δ _ => PMF.bind_comm _ _ _
+      P.pairEncoded_smul_generator_smul_generator, U]
+    pmf_swap
   rw [hside false, hside true]
   exact advantage_uniform_hide_ne_zero_le P.GT.toFamily (d n) outer Prod.snd
     (fun _ x c₂ => PMF.pure (encProd encBits encBits
-      (P.GT.encode (d n) (x.1 • P.GT.generator (d n)), c₂)))
-    adversary n (hsound n)
+      (P.GT.encode (d n) (x.1 • P.GT.generator (d n)), c₂))) adversary n (hsound n)
 
 private theorem eval_afghL1Pre_gameOn_eq (P : PairingGroupFamily) (hsym : P.G₁ = P.G₀.self)
     (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -1118,11 +1000,7 @@ private theorem eval_afghL1Pre_gameOn_eq (P : PairingGroupFamily) (hsym : P.G₁
   rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
   obtain ⟨hc1, hcq⟩ := P.G₀.mem_support_sampleNonzeroExp n (d n) hc
-  have hinv : ((BinaryGcd.modInv c (P.G₀.order (d n)) : ℕ) : ZMod (P.G₀.order (d n))) =
-      (c : ZMod (P.G₀.order (d n)))⁻¹ :=
-    BinaryGcd.natCast_modInv_eq_inv (P.G₀.prime_order (d n)).pos
-      ((P.G₀.prime_order (d n)).coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt hc1 hcq)).symm
-  rw [hinv]
+  rw [BinaryGcd.natCast_modInv_eq_inv_of_prime (P.G₀.prime_order (d n)) hc1 hcq]
   exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
     rw [AFGH.eval_afghLevel1PreEncryptEncoded_bundle,
       AFGH.eval_afghEncrypt₁Encoded hsym d n (b : ZMod (P.G₀.order (d n))) m]
@@ -1137,40 +1015,25 @@ private theorem advantage_afghL1Pre_dbdhReal_le (P : PairingGroupFamily) (hsym :
         (afghL1DBDHDistinguisher P valid adversary bit) n) ≤
       (1 / 2 ^ n + (P.G₀.order (d n) : ℝ≥0)⁻¹) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
   rw [eval_afghL1Pre_gameOn_eq P hsym d valid adversary bit n]
-  let K (α r : ZMod (P.G₀.order (d n))) : Game :=
+  let q := P.G₀.order (d n)
+  let U := PMF.uniformOfFintype (ZMod q)
+  let K (α r : ZMod q) : Game :=
     (ProbComp.eval (afghL1PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
       runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits encBits
         (P.GT.encode (d n) ((α * r) • P.GT.generator (d n)),
           P.GT.toFamily.add (d n, m, P.GT.encode (d n) (r • P.GT.generator (d n)))))
-  let mid : Game :=
-    (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun β =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun γ =>
-          K (b : ZMod (P.G₀.order (d n))) (β * γ)
-  refine (Game.advantage_triangle _ mid _).trans (add_le_add ?_ ?_)
-  · rw [PMF.bind_comm, show mid =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun β =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun γ =>
-            (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
-              K (b : ZMod (P.G₀.order (d n))) (β * γ) from
-      (PMF.bind_comm _ _ _).trans (PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm _ _ _)]
-    exact advantage_bind_sampleExp_uniform_mul_le P.G₀ n (d n) fun r =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
-        K (b : ZMod (P.G₀.order (d n))) r
-  · have hideal :
-        P.dbdhRealGame (fun k => PMF.pure (d k))
-          (afghL1DBDHDistinguisher P valid adversary bit) n =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun α =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun β =>
-            (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun γ =>
-              K α (β * γ) := by
-      simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment,
-        afghL1DBDHDistinguisher, pmf_norm, eval_runCPAOnReduction,
-        P.pairEncoded_smul_generator_smul_generator, mul_assoc, K]
-    rw [hideal]
-    exact P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun β =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun γ => K α (β * γ)
+  have hideal : P.dbdhRealGame (fun k => PMF.pure (d k))
+      (afghL1DBDHDistinguisher P valid adversary bit) n =
+      U.bind fun α => U.bind fun β => U.bind fun γ => K α (β * γ) := by
+    simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment,
+      afghL1DBDHDistinguisher, pmf_norm, eval_runCPAOnReduction,
+      P.pairEncoded_smul_generator_smul_generator, mul_assoc, K, U, q]
+  rw [hideal]
+  game_trans [(ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
+      U.bind fun β => U.bind fun γ => K b (β * γ)] using
+    [by peel_binds b; exact advantage_bind_sampleExp_uniform_mul_le P.G₀ n (d n) (K b),
+      P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
+        U.bind fun β => U.bind fun γ => K α (β * γ)]
 
 /-- Multi-bit level-1 encryption for `AFGH` under `afghLevel1PreKeyGen`'s fixed-party public
 bundle `(pkB, skC, pkC, rk_{C → B})`. -/
@@ -1193,16 +1056,12 @@ theorem indcpaOn_afghLevel1PreEncryptEncoded {P : PairingGroupFamily} {d : ℕ �
       (AFGH.afghLevel1PreEncryptEncoded P d) := by
   intro adv hA
   have hinv := hDBDH.negligible_inv_order
-  have hB : Negligible fun n =>
-      (1 / 2 ^ n + (P.G₀.order (d n) : ℝ≥0)⁻¹) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-    negligible
   exact indcpaOn_of_symmetric_reduction adv
     (fun bit n => P.dbdhRealGame (fun k => PMF.pure (d k))
       (afghL1DBDHDistinguisher P valid adv bit) n)
     (fun bit n => P.dbdhRandomGame (fun k => PMF.pure (d k))
       (afghL1DBDHDistinguisher P valid adv bit) n)
-    hB hDBDH.negligible_inv_order
-    (fun bit n => advantage_afghL1Pre_dbdhReal_le P hsym d valid adv bit n)
+    (by negligible) hinv (fun bit n => advantage_afghL1Pre_dbdhReal_le P hsym d valid adv bit n)
     (fun n => advantage_dbdhRandomGame_afghL1_le P hsound adv n)
     (hDBDH _ (isPPT_afghL1DBDHDistinguisher P (bit := false) hvalid hA))
     (hDBDH _ (isPPT_afghL1DBDHDistinguisher P (bit := true) hvalid hA))
@@ -1338,47 +1197,6 @@ private theorem isPPT_afghL2InvDBDHDistinguisher (P : PairingGroupFamily)
       return encProd encBits encBits (c₁, c₂))
     (encInvDBDHInput_secParam_polyTime P .id') (isPPTOn_afghL2PreMkPk P) hvalid hmkCt hA
 
-private theorem advantage_invDbdhRandomGame_to_unif_le (P : PairingGroupFamily)
-    (d : ℕ → P.G₀.Desc) (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
-    Game.advantage
-      (invDbdhRandomGame P (fun k => PMF.pure (d k))
-        (afghL2InvDBDHDistinguisher P valid adversary bit) n)
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun r =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun α =>
-          (ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-            (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun δ =>
-              runCPAOnGame valid bit adversary pk n fun m =>
-                PMF.pure (encProd encBits encBits
-                  (P.G₀.encode (d n) (r • P.G₀.generator (d n)),
-                    P.GT.toFamily.add (d n, m,
-                      P.GT.encode (d n) ((r * δ) • P.GT.generator (d n)))))) ≤ 1 / 2 ^ n := by
-  let q := P.G₀.order (d n)
-  let K (r : ZMod q) : Game :=
-    (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      (ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun δ =>
-          runCPAOnGame valid bit adversary pk n fun m =>
-            PMF.pure (encProd encBits encBits
-              (P.G₀.encode (d n) (r • P.G₀.generator (d n)),
-                P.GT.toFamily.add (d n, m,
-                  P.GT.encode (d n) ((r * δ) • P.GT.generator (d n)))))
-  have h1 :
-      invDbdhRandomGame P (fun k => PMF.pure (d k))
-        (afghL2InvDBDHDistinguisher P valid adversary bit) n =
-      (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r => K (r : ZMod q) := by
-    simp only [invDbdhRandomGame, PMF.pure_bind, invDbdhRandomExperiment,
-      afghL2InvDBDHDistinguisher, pmf_norm, eval_runCPAOnReduction, P.G₀.smul_encode,
-      P.GT.smul_encode, PrimeOrderGroupFamily.Companion.toFamily, smul_smul, K]
-    refine (PMF.bind_congr_on_support _ _ _ fun α _ => ?_).trans (PMF.bind_comm _ _ _)
-    rw [PMF.bind_comm]
-    refine (PMF.bind_congr_on_support _ _ _ fun pk _ =>
-      PMF.bind_congr_on_support _ _ _ fun δ _ =>
-        runCPAOnGame_bind_right valid bit adversary pk n
-          (ProbComp.eval (P.G₀.sampleExp n (d n))) _).trans (pmf_bind_swap_third _ _ _ _)
-  rw [h1]
-  exact P.G₀.advantage_bind_sampleExp_le n (d n) K
-
 private theorem advantage_invDbdhRandomGame_afghL2_le (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {d : ℕ → P.G₀.Desc}
     (hsound : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = true →
@@ -1391,51 +1209,35 @@ private theorem advantage_invDbdhRandomGame_afghL2_le (P : PairingGroupFamily)
         (afghL2InvDBDHDistinguisher P valid adversary true) n) ≤
       1 / 2 ^ n + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
   let q := P.G₀.order (d n)
+  let U := PMF.uniformOfFintype (ZMod q)
   let outer : PMF (List Bool) :=
-    (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))
-  let U (bit : Bool) (r : ZMod q) : Game :=
-    outer.bind fun pk =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun δ =>
-        runCPAOnGame valid bit adversary pk n fun m =>
-          PMF.pure (encProd encBits encBits
-            (P.G₀.encode (d n) (r • P.G₀.generator (d n)),
-              P.GT.toFamily.add (d n, m,
-                P.GT.encode (d n) ((r * δ) • P.GT.generator (d n)))))
-  have hU_eq (bit : Bool) :
-      (PMF.uniformOfFintype (ZMod q)).bind (U bit) =
-        (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-            (ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun δ =>
-                runCPAOnGame valid bit adversary pk n fun m =>
-                  PMF.pure (encProd encBits encBits
-                    (P.G₀.encode (d n) (r • P.G₀.generator (d n)),
-                      P.GT.toFamily.add (d n, m,
-                        P.GT.encode (d n) ((r * δ) • P.GT.generator (d n))))) := by
-    simp only [U, outer, PMF.bind_bind]
-  have hunif_le : Game.advantage ((PMF.uniformOfFintype (ZMod q)).bind (U false))
-      ((PMF.uniformOfFintype (ZMod q)).bind (U true)) ≤ (P.G₀.order (d n) : ℝ≥0)⁻¹ :=
-    advantage_uniform_hide_ne_zero_le P.GT.toFamily (d n) outer id
-      (fun (r : ZMod q) _ c₂ => PMF.pure (encProd encBits encBits
-        (P.G₀.encode (d n) (r • P.G₀.generator (d n)), c₂)))
+    U.bind fun α => ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))
+  let ct (r δ : ZMod q) (m : List Bool) : PMF (List Bool) :=
+    PMF.pure (encProd encBits encBits (P.G₀.encode (d n) (r • P.G₀.generator (d n)),
+      P.GT.toFamily.add (d n, m, P.GT.encode (d n) ((r * δ) • P.GT.generator (d n)))))
+  let V (bit : Bool) (r : ZMod q) : Game :=
+    outer.bind fun pk => U.bind fun δ => runCPAOnGame valid bit adversary pk n (ct r δ)
+  have hbit (bit : Bool) : Game.advantage (invDbdhRandomGame P (fun k => PMF.pure (d k))
+      (afghL2InvDBDHDistinguisher P valid adversary bit) n) (U.bind (V bit)) ≤ 1 / 2 ^ n := by
+    have hrand : invDbdhRandomGame P (fun k => PMF.pure (d k))
+        (afghL2InvDBDHDistinguisher P valid adversary bit) n =
+        (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r => V bit r := by
+      simp only [invDbdhRandomGame, PMF.pure_bind, invDbdhRandomExperiment,
+        afghL2InvDBDHDistinguisher, pmf_norm, eval_runCPAOnReduction, P.G₀.smul_encode,
+        P.GT.smul_encode, PrimeOrderGroupFamily.Companion.toFamily, smul_smul, V, outer, ct, U]
+      trans U.bind fun α => U.bind fun δ =>
+          (ProbComp.eval (afghL2PreMkPk P n (d n) (α • P.G₀.generator (d n)))).bind fun pk =>
+            (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
+              runCPAOnGame valid bit adversary pk n (ct r δ)
+      · peel_binds α δ pk
+        exact runCPAOnGame_bind_right valid bit adversary pk n _ _
+      · pmf_swap
+    exact hrand ▸ P.G₀.advantage_bind_sampleExp_le n (d n) (V bit)
+  have hunif : Game.advantage (U.bind (V false)) (U.bind (V true)) ≤ (q : ℝ≥0)⁻¹ :=
+    advantage_uniform_hide_ne_zero_le P.GT.toFamily (d n) outer id (fun (r : ZMod q) _ c₂ =>
+      PMF.pure (encProd encBits encBits (P.G₀.encode (d n) (r • P.G₀.generator (d n)), c₂)))
       adversary n (hsound n)
-  have hF :
-      Game.advantage
-        (invDbdhRandomGame P (fun k => PMF.pure (d k))
-          (afghL2InvDBDHDistinguisher P valid adversary false) n)
-        ((PMF.uniformOfFintype (ZMod q)).bind (U false)) ≤ 1 / 2 ^ n := by
-    rw [hU_eq false]
-    exact advantage_invDbdhRandomGame_to_unif_le P d valid adversary false n
-  have hT :
-      Game.advantage
-        (invDbdhRandomGame P (fun k => PMF.pure (d k))
-          (afghL2InvDBDHDistinguisher P valid adversary true) n)
-        ((PMF.uniformOfFintype (ZMod q)).bind (U true)) ≤ 1 / 2 ^ n := by
-    rw [hU_eq true]
-    exact advantage_invDbdhRandomGame_to_unif_le P d valid adversary true n
-  game_trans [(PMF.uniformOfFintype (ZMod q)).bind (U false),
-      (PMF.uniformOfFintype (ZMod q)).bind (U true)] using [hF, hunif_le, hT]
+  game_trans [U.bind (V false), U.bind (V true)] using [hbit false, hunif, hbit true]
 
 private noncomputable def afghL2EncGame (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -1455,28 +1257,6 @@ private noncomputable def afghL2InvGame (P : PairingGroupFamily) (d : ℕ → P.
       (P.G₀.encode (d n) (r' • P.G₀.generator (d n)),
         P.GT.toFamily.add (d n, m, P.GT.encode (d n) (r' • (α⁻¹ • P.GT.generator (d n))))))
 
-private theorem afghL2Enc_uniform_eq_afghL2Inv_uniform (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
-    {a : ℕ} (ha : (a : ZMod (P.G₀.order (d n))) ≠ 0) :
-    (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind
-        (afghL2EncGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n)))) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind
-        (afghL2InvGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n)))) := by
-  have : Fact (P.G₀.order (d n)).Prime := ⟨P.G₀.prime_order (d n)⟩
-  rw [← bind_uniform_mul_left (inv_ne_zero ha)]
-  refine PMF.bind_congr_on_support _ _ _ fun r' _ => ?_
-  dsimp only [afghL2EncGame, afghL2InvGame]
-  have hc₁ : ((a : ZMod (P.G₀.order (d n)))⁻¹ * r') •
-      ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)) =
-      r' • P.G₀.generator (d n) := by
-    rw [smul_smul, mul_assoc, mul_comm r' (a : ZMod (P.G₀.order (d n))), ← mul_assoc,
-      inv_mul_cancel₀ ha, one_mul]
-  have hc₂ : ((a : ZMod (P.G₀.order (d n)))⁻¹ * r') • P.GT.generator (d n) =
-      r' • ((a : ZMod (P.G₀.order (d n)))⁻¹ • P.GT.generator (d n)) := by
-    rw [mul_comm (a : ZMod (P.G₀.order (d n)))⁻¹ r', smul_smul]
-  rw [hc₁, hc₂]
-
 private theorem advantage_afghL2_mkPk_invDbdhReal_le (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
@@ -1488,98 +1268,51 @@ private theorem advantage_afghL2_mkPk_invDbdhReal_le (P : PairingGroupFamily) (d
       (invDbdhRealGame P (fun k => PMF.pure (d k))
         (afghL2InvDBDHDistinguisher P valid adversary bit) n) ≤
       (1 / 2 ^ n + 1 / 2 ^ n) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-  let G1 : Game :=
-    (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind
-        (afghL2InvGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n))))
-  let G2 : Game :=
-    (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-      (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r' =>
-        afghL2InvGame P d valid adversary bit n
-          (a : ZMod (P.G₀.order (d n))) (r' : ZMod (P.G₀.order (d n)))
-  have h1 :
-      Game.advantage
-        ((ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
-            afghL2EncGame P d valid adversary bit n
-              (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n))))
-        G1 ≤ 1 / 2 ^ n := by
-    have hswap : G1 =
-        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind
-            (afghL2EncGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n)))) :=
-      PMF.bind_congr_on_support _ _ _ fun a ha =>
-        (afghL2Enc_uniform_eq_afghL2Inv_uniform P d valid adversary bit n
-          (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) ha)).symm
-    rw [hswap, PMF.bind_comm (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))),
-      PMF.bind_comm (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n)))]
-    exact P.G₀.advantage_bind_sampleExp_le n (d n) fun r =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        afghL2EncGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n))) r
-  have h2 : Game.advantage G1 G2 ≤ 1 / 2 ^ n := by
-    dsimp only [G1, G2]
-    rw [PMF.bind_comm, PMF.bind_comm (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))),
-      Game.advantage_comm]
-    exact P.G₀.advantage_bind_sampleExp_le n (d n) fun r' =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        afghL2InvGame P d valid adversary bit n (a : ZMod (P.G₀.order (d n))) r'
-  have h3 :
-      Game.advantage G2 (invDbdhRealGame P (fun k => PMF.pure (d k))
-        (afghL2InvDBDHDistinguisher P valid adversary bit) n) ≤
-        (P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
-    have hreal :
-        invDbdhRealGame P (fun k => PMF.pure (d k))
-          (afghL2InvDBDHDistinguisher P valid adversary bit) n =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun α =>
-          (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r' =>
-            afghL2InvGame P d valid adversary bit n α (r' : ZMod (P.G₀.order (d n))) := by
-      simp only [invDbdhRealGame, PMF.pure_bind, invDbdhRealExperiment,
-        afghL2InvDBDHDistinguisher, pmf_norm, eval_runCPAOnReduction, P.G₀.smul_encode,
-        P.GT.smul_encode, PrimeOrderGroupFamily.Companion.toFamily, afghL2InvGame]
-      refine PMF.bind_congr_on_support _ _ _ fun α _ =>
-        (PMF.bind_congr_on_support _ _ _ fun pk _ =>
-          runCPAOnGame_bind_right valid bit adversary pk n
-            (ProbComp.eval (P.G₀.sampleExp n (d n))) _).trans (PMF.bind_comm _ _ _)
-    rw [hreal]
-    exact P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
-      (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r' =>
-        afghL2InvGame P d valid adversary bit n α (r' : ZMod (P.G₀.order (d n)))
-  game_trans [G1, G2] using [h1, h2, h3]
+  let q := P.G₀.order (d n)
+  let U := PMF.uniformOfFintype (ZMod q)
+  let S := ProbComp.eval (P.G₀.sampleExp n (d n))
+  let SN := ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))
+  let I := afghL2InvGame P d valid adversary bit n
+  have hreal : invDbdhRealGame P (fun k => PMF.pure (d k))
+      (afghL2InvDBDHDistinguisher P valid adversary bit) n =
+      U.bind fun α => S.bind fun r' => I α r' := by
+    simp only [invDbdhRealGame, PMF.pure_bind, invDbdhRealExperiment, afghL2InvDBDHDistinguisher,
+      pmf_norm, eval_runCPAOnReduction, P.G₀.smul_encode, P.GT.smul_encode,
+      PrimeOrderGroupFamily.Companion.toFamily, I, afghL2InvGame, U, S]
+    peel_binds α
+    exact (PMF.bind_congr_on_support _ _ _ fun pk _ =>
+      runCPAOnGame_bind_right valid bit adversary pk n _ _).trans (PMF.bind_comm _ _ _)
+  rw [hreal]
+  game_trans [SN.bind fun a => U.bind (I a), SN.bind fun a => S.bind fun r' => I a r'] using
+    [by
+      peel_binds a
+      have hane := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) a_mem
+      have hbij : U.bind (afghL2EncGame P d valid adversary bit n a) = U.bind (I a) := by
+        let e : ZMod q ≃ ZMod q :=
+          have : Fact q.Prime := ⟨P.G₀.prime_order (d n)⟩; Equiv.mulLeft₀ (a : ZMod q) hane
+        dsimp only [U]; relabel_uniform e with r
+        have : Fact q.Prime := ⟨P.G₀.prime_order (d n)⟩
+        simp only [I, afghL2EncGame, afghL2InvGame, e, Equiv.mulLeft₀_apply]
+        rw [mul_comm (a : ZMod q) r, ← mul_smul, smul_smul, mul_assoc, mul_inv_cancel₀ hane,
+          mul_one]
+      exact hbij ▸ P.G₀.advantage_bind_sampleExp_le n (d n) _,
+    by peel_binds a; rw [Game.advantage_comm]; exact P.G₀.advantage_bind_sampleExp_le n (d n) _,
+    P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α => S.bind fun r' => I α r']
 
 private noncomputable def afghL2PreKernel (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
     (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
-    (a : ZMod (P.G₀.order (d n))) (pkB rk : P.G₀.Carrier (d n)) : Game :=
+    (a b rk : ZMod (P.G₀.order (d n))) : Game :=
   (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
     let pkAWord := encProd P.G₀.encDesc encBits
       (d n, P.G₀.encode (d n) (a • P.G₀.generator (d n)))
-    let pkBWord := encProd P.G₀.encDesc encBits (d n, P.G₀.encode (d n) pkB)
-    let pkBundle := encPreTriple (pkAWord, pkBWord, P.G₀.encode (d n) rk)
+    let pkBWord := encProd P.G₀.encDesc encBits
+      (d n, P.G₀.encode (d n) (b • P.G₀.generator (d n)))
+    let pkBundle := encPreTriple (pkAWord, pkBWord, P.G₀.encode (d n) (rk • P.G₀.generator (d n)))
     runCPAOnGame valid bit adversary pkBundle n fun m => PMF.pure (encProd encBits encBits
       (P.G₀.encode (d n) ((r : ZMod (P.G₀.order (d n))) • (a • P.G₀.generator (d n))),
         P.GT.toFamily.add (d n, m,
           P.GT.encode (d n) ((r : ZMod (P.G₀.order (d n))) • P.GT.generator (d n)))))
-
-private theorem eval_afghL2Pre_gameOn_eq (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (adversary : AdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
-    ProbComp.eval (gameOn valid (AFGH.afghLevel2PreKeyGen P d)
-      (AFGH.afghLevel2PreEncryptEncoded P d) adversary bit n) =
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun b =>
-        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          afghL2PreKernel P d valid adversary bit n (a : ZMod (P.G₀.order (d n)))
-            ((b : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n))
-            (((a : ZMod (P.G₀.order (d n)))⁻¹ * (b : ZMod (P.G₀.order (d n)))) •
-              P.G₀.generator (d n)) := by
-  rw [eval_gameOn_eq_bind_runCPAOnGame, AFGH.eval_afghLevel2PreKeyGen_fst]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun b _ =>
-    PMF.bind_congr_on_support _ _ _ fun a _ =>
-      runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
-        rw [AFGH.eval_afghLevel2PreEncryptEncoded_bundle,
-          AFGH.eval_afghEncrypt₂Encoded d n
-            ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)) m]
 
 private theorem advantage_afghL2Pre_to_mkPk_le (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -1592,66 +1325,29 @@ private theorem advantage_afghL2Pre_to_mkPk_le (P : PairingGroupFamily) (d : ℕ
           afghL2EncGame P d valid adversary bit n
             (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n)))) ≤
       ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n := by
-  have : Fact (P.G₀.order (d n)).Prime := ⟨P.G₀.prime_order (d n)⟩
+  let q := P.G₀.order (d n)
   let K := afghL2PreKernel P d valid adversary bit n
-  let mid1 : Game :=
-    (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun bZ =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        K (a : ZMod (P.G₀.order (d n))) (bZ • P.G₀.generator (d n))
-          (((a : ZMod (P.G₀.order (d n)))⁻¹ * bZ) • P.G₀.generator (d n))
-  have h1 : Game.advantage
-      (ProbComp.eval (gameOn valid (AFGH.afghLevel2PreKeyGen P d)
-        (AFGH.afghLevel2PreEncryptEncoded P d) adversary bit n)) mid1 ≤
-      (P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
-    rw [eval_afghL2Pre_gameOn_eq]
-    exact P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun bZ =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        K (a : ZMod (P.G₀.order (d n))) (bZ • P.G₀.generator (d n))
-          (((a : ZMod (P.G₀.order (d n)))⁻¹ * bZ) • P.G₀.generator (d n))
-  have hmid : mid1 =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun t =>
-        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          K (a : ZMod (P.G₀.order (d n)))
-            (t • ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))
-            (t • P.G₀.generator (d n)) := by
-    dsimp only [mid1]
-    rw [PMF.bind_comm]
-    refine (PMF.bind_congr_on_support _ _ _ fun a ha => ?_).trans (PMF.bind_comm _ _ _)
-    have hane := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) ha
-    rw [← bind_uniform_mul_left hane]
-    refine PMF.bind_congr_on_support _ _ _ fun t _ => ?_
-    rw [show ((a : ZMod (P.G₀.order (d n))) * t) • P.G₀.generator (d n) =
-        t • ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)) by rw [mul_comm, mul_smul],
-      show ((a : ZMod (P.G₀.order (d n)))⁻¹ *
-        ((a : ZMod (P.G₀.order (d n))) * t)) • P.G₀.generator (d n) =
-        t • P.G₀.generator (d n) by rw [← mul_assoc, inv_mul_cancel₀ hane, one_mul]]
-  have hend :
-      ((ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
-          afghL2EncGame P d valid adversary bit n
-            (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n)))) =
-      (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun rkRaw =>
-        (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          K (a : ZMod (P.G₀.order (d n)))
-            ((rkRaw : ZMod (P.G₀.order (d n))) •
-              ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))
-            ((rkRaw : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)) := by
+  let S := ProbComp.eval (P.G₀.sampleExp n (d n))
+  let SN := ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))
+  have hgame : ProbComp.eval (gameOn valid (AFGH.afghLevel2PreKeyGen P d)
+      (AFGH.afghLevel2PreEncryptEncoded P d) adversary bit n) =
+      SN.bind fun a => SN.bind fun b => K a b ((a : ZMod q)⁻¹ * b) := by
+    rw [eval_gameOn_eq_bind_runCPAOnGame, AFGH.eval_afghLevel2PreKeyGen_fst]
+    simp only [PMF.bind_bind, PMF.pure_bind]
+    peel_binds a b
+    exact runCPAOnGame_bind_sampleExp valid bit adversary _ n fun m => by
+      rw [AFGH.eval_afghLevel2PreEncryptEncoded_bundle,
+        AFGH.eval_afghEncrypt₂Encoded d n ((a : ZMod q) • P.G₀.generator (d n)) m]
+  have hend : (SN.bind fun a => S.bind fun r => afghL2EncGame P d valid adversary bit n a r) =
+      SN.bind fun a => S.bind fun rkRaw => K a (a * rkRaw) rkRaw := by
     simp only [afghL2EncGame, afghL2PreMkPk, pmf_norm, P.G₀.smul_encode, ZMod.natCast_mod, K,
-      afghL2PreKernel]
-    exact pmf_bind_swap_third _ _ _ _
-  have h2 :
-      Game.advantage mid1
-        ((ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-          (ProbComp.eval (P.G₀.sampleExp n (d n))).bind fun r =>
-            afghL2EncGame P d valid adversary bit n
-              (a : ZMod (P.G₀.order (d n))) (r : ZMod (P.G₀.order (d n)))) ≤ 1 / 2 ^ n := by
-    rw [hmid, hend, Game.advantage_comm]
-    exact P.G₀.advantage_bind_sampleExp_le n (d n) fun t =>
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n (d n))).bind fun a =>
-        K (a : ZMod (P.G₀.order (d n)))
-          (t • ((a : ZMod (P.G₀.order (d n))) • P.G₀.generator (d n)))
-          (t • P.G₀.generator (d n))
-  game_trans [mid1] using [h1, h2]
+      afghL2PreKernel, SN, S]
+    peel_binds a
+    simp_rw [show ∀ rkRaw : ℕ, ((a : ZMod q) * rkRaw) • P.G₀.generator (d n) =
+        (rkRaw : ZMod q) • ((a : ZMod q) • P.G₀.generator (d n)) from
+        fun _ => by rw [mul_comm, mul_smul]]
+    pmf_swap
+  exact hgame.symm ▸ hend.symm ▸ advantage_rekey_bundle_sim_le P.G₀ n (d n) K
 
 /-- Multi-bit level-2 encryption for `AFGH` under `afghLevel2PreKeyGen`'s fixed two-party public
 bundle `(pkA, pkB, rk_{A → B})`. -/
@@ -1659,11 +1355,11 @@ noncomputable abbrev afghLevel2PreWordEncrypt (P : PairingGroupFamily) (d : ℕ 
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   bitwiseEncrypt (AFGH.afghLevel2PreEncryptBit P d)
 
-/-- **`InvDBDH` hardness implies encoded target-group IND-CPA security for `AFGH` level 2 with
-one published re-encryption key** (#5293; see also #11120): holds for any `PairingGroupFamily` `P`
-(without pairing symmetry) in the stated fixed two-party model publishing `(pkA, pkB, rk_{A → B})`,
-with no re-encryption or re-key oracles and no adaptive corruptions; note, however, that `AFGH`
-decryption and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
+/-- Conditional step toward #5293: `InvDBDH` hardness implies encoded target-group IND-CPA security
+for `AFGH` level 2 with one published re-encryption key in the stated fixed two-party model
+publishing `(pkA, pkB, rk_{A → B})` for any `PairingGroupFamily` `P` (without pairing symmetry,
+re-encryption or re-key oracles, or adaptive corruptions). Note, however, that `AFGH` decryption
+and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
 (`P.G₁ = P.G₀.self`). Under `pkA = α • g₀`, a level-2 ciphertext `(r • (α • g₀), m + r • gT)`
 rewrites as `(ρ • g₀, m + ρ • (α⁻¹ • gT))` (`ρ = r * α`), so `afghL2InvDBDHDistinguisher` turns an
 IND-CPA adversary into an `InvDBDH` distinguisher (one-way up to the `1 / order` and `2⁻ⁿ`
@@ -1681,18 +1377,12 @@ theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
       (AFGH.afghLevel2PreEncryptEncoded P d) := by
   intro adv hA
   have hinv := hInv.negligible_inv_order
-  have hB : Negligible fun n =>
-      (((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n) +
-        ((1 / 2 ^ n + 1 / 2 ^ n) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
-    negligible
-  have hR : Negligible fun n => 1 / 2 ^ n + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
-    negligible
   exact indcpaOn_of_symmetric_reduction adv
     (fun bit n => invDbdhRealGame P (fun k => PMF.pure (d k))
       (afghL2InvDBDHDistinguisher P valid adv bit) n)
     (fun bit n => invDbdhRandomGame P (fun k => PMF.pure (d k))
       (afghL2InvDBDHDistinguisher P valid adv bit) n)
-    hB hR
+    (by negligible) (by negligible)
     (fun bit n => (Game.advantage_triangle _ _ _).trans (add_le_add
       (advantage_afghL2Pre_to_mkPk_le P d valid adv bit n)
       (advantage_afghL2_mkPk_invDbdhReal_le P d valid adv bit n)))
@@ -1700,10 +1390,10 @@ theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
     (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := false) hvalid hA))
     (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := true) hvalid hA))
 
-/-- **`InvDBDH` hardness implies single-challenge CPA-oracle word IND-CPA security for `AFGH` level
-2 with one published re-key** (#5293; see also #11120): fixed two-party model publishing
-`(pkA, pkB, rk_{A → B})`, any `PairingGroupFamily` without pairing symmetry, no re-encryption or
-re-key oracles (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
+/-- Conditional step toward #5293: `InvDBDH` hardness implies single-challenge CPA-oracle word
+IND-CPA security for `AFGH` level 2 with one published re-key (`(pkA, pkB, rk_{A → B})`) in the
+fixed two-party model for any `PairingGroupFamily` without pairing symmetry, re-encryption oracles,
+or re-key oracles (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
 symmetric pairings `P.G₁ = P.G₀.self`). -/
 theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFamily}
     {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P (fun n => PMF.pure (d n)))
@@ -1713,8 +1403,8 @@ theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFa
     (AFGH.isPPTOn_afghLevel2PreKeyGen hd) (AFGH.isPPTOn_afghLevel2PreEncryptBit hd)
     fun _ hv hs => indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH hInv hv hs
 
-/-- **`InvDBDH` hardness implies encoded target-group single-key IND-CPA security for `AFGH` level
-2** (#5293; see also #11120): derived directly from
+/-- Conditional step toward #5293: `InvDBDH` hardness implies encoded target-group single-key
+IND-CPA security for `AFGH` level 2, derived directly from
 `indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH` by projecting `undelimit pkBundle = pkA` for
 any `PairingGroupFamily` `P` (without pairing symmetry; note `AFGH` decryption and re-encryption
 correctness in `Scheme.lean` only hold for symmetric pairings `P.G₁ = P.G₀.self`). As noted in
@@ -1734,10 +1424,10 @@ theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : PairingGroupFamily} {d : 
       (computableInPolyTime_valid_undelimit hvalid)
       fun n pk m₀ m₁ h => hsound n (undelimit pk) m₀ m₁ h)
 
-/-- **`InvDBDH` hardness implies single-challenge CPA-oracle single-key word IND-CPA security for
-`AFGH` level 2** (`afghWordEncrypt₂`, #5293; see also #11120): holds for any `PairingGroupFamily`
-without pairing symmetry (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold
-for symmetric pairings `P.G₁ = P.G₀.self`). -/
+/-- Conditional step toward #5293: `InvDBDH` hardness implies single-challenge CPA-oracle single-key
+word IND-CPA security for `AFGH` level 2 (`afghWordEncrypt₂`) for any `PairingGroupFamily` without
+pairing symmetry (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
+symmetric pairings `P.G₁ = P.G₀.self`). -/
 theorem wordINDCPAOracle_afghWordEncrypt₂_of_invDBDH {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
     (hInv : InvDBDH P (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
