@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -206,9 +205,9 @@ private theorem bind_uniform_sampleAdditiveShares_sub_bind {k q : ℕ} [NeZero q
     ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
       (ProbComp.eval (ProbComp.sampleAdditiveShares k (u - shift))).bind fun v => G v u) =
       (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun v => G v (shift + ∑ i : Fin k, v i) := by
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft shift), PMF.bind_map]
-  simp only [Function.comp_def, Equiv.coe_addLeft, add_sub_cancel_left]
-  exact bind_uniform_sampleAdditiveShares_bind (k := k) (q := q) fun v u => G v (shift + u)
+  rw [← bind_uniform_sampleAdditiveShares_bind (k := k) (q := q) fun v u => G v (shift + u)]
+  relabel_uniform (· - shift) with u
+  simp only [add_sub_cancel]
 
 /-! ### 2. `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld` -/
 
@@ -675,16 +674,10 @@ private theorem eval_pi_shareMulFromOTCoins (q : ℕ) [NeZero q] :
     ProbComp.eval (OracleComp.pi (shareMulFromOTProtocol q).sampleCoins) =
       (PMF.uniformOfFintype ((Fin (otBitWidth q) → ZMod q) × (Fin (otBitWidth q) → ZMod q))).map
         (fun p i => Fin.cases p.1 (fun _ => p.2) i) := by
-  let e :
-      ((Fin (otBitWidth q) → ZMod q) × (Fin (otBitWidth q) → ZMod q)) ≃
-        (Fin 2 → Fin (otBitWidth q) → ZMod q) :=
-    { toFun := fun p i => Fin.cases p.1 (fun _ => p.2) i
-      invFun := fun c => (c 0, c 1)
-      left_inv := fun _ => rfl
-      right_inv := fun c => funext fun i => by fin_cases i <;> rfl }
   simp only [shareMulFromOTProtocol, ProbComp.eval_pi, ProbComp.eval_uniform]
   rw [PMF.pi_uniformOfFintype (α := fun _ : Fin 2 => Fin (otBitWidth q) → ZMod q)]
-  exact (PMF.uniformOfFintype_map_equiv e).symm
+  relabel_uniform (finTwoArrowEquiv (Fin (otBitWidth q) → ZMod q)).symm with p
+  exact funext fun i => by fin_cases i <;> rfl
 
 private theorem evalWith_shareMulFromOTProtocol (q : ℕ) [NeZero q]
     (x : Fin 2 → ZMod q × ZMod q) :

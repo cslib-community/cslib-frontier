@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevAverage
 public import CslibFrontier.Foundations.Combinatorics.TailSum
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -755,15 +756,9 @@ theorem andreevTruncationRadius_spec (b m r : ℕ) {δ : ℝ} (hδ : 0 < δ) :
       have := pow_le_pow_left₀ h0 hR 2
       rw [mul_pow, Real.sq_sqrt (by positivity)] at this
       linarith
-    have hexp : exp (-((R : ℝ) ^ 2 / (16 * v))) ≤ exp (-L) := by
-      rw [exp_le_exp, neg_le_neg_iff, le_div_iff₀ (by positivity)]
-      linarith
-    have hL' : exp (-L) = 2 ^ r * δ / (16 * v) := by
-      rw [exp_neg, Real.exp_log hratio, inv_div]
-    rw [hL'] at hexp
-    calc 16 * v / 2 ^ r * exp (-((R : ℝ) ^ 2 / (16 * v)))
-        ≤ 16 * v / 2 ^ r * (2 ^ r * δ / (16 * v)) := by gcongr
-      _ = δ := by field_simp
+    rw [show (R : ℝ) ^ 2 / (16 * v) = (1 / (16 * v)) * (R : ℝ) ^ 2 by ring]
+    exact Real.mul_exp_neg_le_of_log le_rfl (by positivity) (by positivity) hδ
+      (by rw [div_div, div_div_eq_mul_div, div_one]; linarith)
 
 /-- **Part 1 of Thm. 7 at the level of the vote**: with the radius
 `R = andreevTruncationRadius b m b δ`, the truncated vote at `r = k` differs from `andreev b m` on

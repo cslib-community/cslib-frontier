@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
@@ -318,11 +318,8 @@ private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
     ∃ c : ℕ × ℕ → F, bivariateOf M c ≠ 0 ∧ ∀ k, ∑ m ∈ M, c m * entry k m = 0 := by
   classical
   let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
-  have hker : LinearMap.ker A.mulVecLin ≠ ⊥ :=
-    LinearMap.ker_ne_bot_of_finrank_lt (by
-      rwa [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card,
-        Fintype.card_coe])
-  obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt A.mulVecLin
+    (by rwa [Fintype.card_coe])
   obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
   let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
   refine ⟨c', fun h => hcol₀ ?_, fun k => ?_⟩
@@ -330,7 +327,7 @@ private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
     rw [h] at this
     simpa [c', col₀.property] using this.symm
   · rw [← sum_attach]
-    have hrow := congrFun (LinearMap.mem_ker.1 hc) k
+    have hrow := congrFun hc k
     simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
 
 /-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`

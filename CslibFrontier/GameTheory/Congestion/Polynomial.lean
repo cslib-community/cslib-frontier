@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -104,10 +105,8 @@ private theorem add_two_pow_lt_add_one_pow_succ {d : ℕ} (hd : 1 ≤ d) :
   set u : ℝ := (d : ℝ) + 1
   have hu4 : 4 ≤ u := by cast_linarith only [hd3]
   have hu_pos : 0 < u := by linarith
-  have hpow : (1 + 1 / u) ^ d ≤ Real.exp (d * (1 / u)) := by
-    rw [Real.exp_natCast_mul]
-    exact pow_le_pow_left₀ (by positivity)
-      (by simpa only [add_comm] using Real.add_one_le_exp (1 / u)) d
+  have hpow : (1 + 1 / u) ^ d ≤ Real.exp (d * (1 / u)) :=
+    Real.one_add_pow_le_exp (by positivity) d
   have hexp_lt : (1 + 1 / u) ^ d < u :=
     (hpow.trans_lt (Real.exp_lt_exp.2 (by rw [mul_one_div, div_lt_one hu_pos]; linarith))).trans_le
       (exp_one_le_four.trans hu4)

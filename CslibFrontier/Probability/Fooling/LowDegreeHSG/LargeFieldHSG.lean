@@ -16,6 +16,7 @@ public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.FinsetCard
@@ -346,23 +347,8 @@ private theorem card_filter_linearForm_mul_ne_zero {F K : Type*} [Field F] [Fint
     refine ⟨(c * (τ v₀)⁻¹) • (v₀ * z⁻¹), ?_⟩
     change τ (((c * (τ v₀)⁻¹) • (v₀ * z⁻¹)) * z) = c
     rw [smul_mul_assoc, map_smul, inv_mul_cancel_right₀ hz, smul_eq_mul, inv_mul_cancel_right₀ hv₀]
-  have hfib : ∀ c : F, #{v : K | φ v = c} = #{v : K | φ v = 0} := by
-    intro c
-    obtain ⟨xc, hxc⟩ := hsurj c
-    refine Finset.card_bij (fun v _ => v - xc) ?_ ?_ ?_
-    · intro v hv
-      simp only [mem_filter, mem_univ, true_and] at hv ⊢
-      rw [map_sub, hv, hxc, sub_self]
-    · intro v₁ _ v₂ _ h; exact sub_left_injective h
-    · intro v hv
-      simp only [mem_filter, mem_univ, true_and] at hv
-      refine ⟨v + xc, ?_, add_sub_cancel_right v xc⟩
-      simp only [mem_filter, mem_univ, true_and, map_add, hv, hxc, zero_add]
   have htotal : Fintype.card K = Fintype.card F * #{v : K | φ v = 0} := by
-    have hpart := Finset.card_eq_sum_card_fiberwise (f := fun v : K => φ v)
-      (s := (univ : Finset K)) (t := (univ : Finset F)) (fun _ _ => mem_univ _)
-    rw [card_univ] at hpart
-    rw [hpart, sum_congr rfl fun c _ => hfib c, sum_const, card_univ, smul_eq_mul]
+    rw [mul_comm, AddMonoidHom.card_filter_eq_mul_card_of_surjective φ hsurj 0]
   have hsplit : #{v : K | φ v = 0} + #{v : K | φ v ≠ 0} = Fintype.card K := by
     simpa only [card_univ] using
       card_filter_add_card_filter_not (s := (univ : Finset K)) (p := fun v => φ v = 0)
