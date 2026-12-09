@@ -471,8 +471,7 @@ private theorem toObliviousSequenceImpl_steps_exec
       (D.toObliviousSequenceSpec s₀).Contract ops (ν_final.map SeqOutcome.transcript) ∧
       T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map opCharge).sum : ℝ≥0∞) :=
   SeedCoupled.toOblivious_steps_exec (singleState := C.singleState)
-    (fun o y => C.decode o y.regs) opCharge hcharge
-    (fun ⟨hdec, hrep', _⟩ => ⟨hdec, hrep'⟩)
+    opCharge hcharge (fun ⟨_, hrep', _⟩ => hrep')
     (fun _ => DataStructure.WordRAM.Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀)
       (TraceLatent D C.Seed) w base C.space C.encode C.decode)
     (fun _ o x μ T =>

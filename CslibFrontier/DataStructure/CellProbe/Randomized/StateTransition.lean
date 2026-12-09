@@ -94,7 +94,7 @@ universe u v
 
 /-- Coupled post-step outcome pairing the updated latent seed, abstract post-state, post-memory, and
 returned observation. Carrying `result` explicitly makes the marginal equation
-`((P.step o).run t.mem).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` syntactic without
+`((P.step o).run t.data).map Prod.fst = (μ_step t).map CoupledOutcome.resultMem` syntactic without
 `Classical.choice`. -/
 structure CoupledOutcome (Seed : Type) (State : Type u) (Result : Type) (cells w : ℕ) : Type u where
   /-- Updated latent random seed. -/

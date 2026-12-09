@@ -616,8 +616,7 @@ private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D 
   have hfit₀ :=
     C.peakFitsOpSeq_of_obliviousPeakFits seqPeakSpaceBound hpeak [] s₀ (.nil s₀) hv hfit_ops
   exact SeedCoupled.toOblivious_steps_exec (singleState := C.singleState)
-    (fun o y => C.decode o y.regs) opCharge hcharge
-    (fun ⟨hdec, hrep', _⟩ => ⟨hdec, hrep'⟩)
+    opCharge hcharge (fun ⟨_, hrep', _⟩ => hrep')
     (Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀) (TraceLatent D C.Seed) w base
       seqSpaceBound seqPeakSpaceBound C.encode C.decode)
     (fun pref o x μ T =>
