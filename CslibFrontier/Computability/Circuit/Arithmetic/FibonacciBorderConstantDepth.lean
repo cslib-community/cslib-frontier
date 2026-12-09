@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SetMultilinearize
 public import Mathlib.Data.Nat.Fib.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Projection
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
@@ -1167,9 +1168,7 @@ section QuantitativeCorollaries
 private theorem log_ge_three_of_log2_ge {w : ℕ} (hw : 64 ≤ Nat.log 2 w) :
     (3 : ℝ) ≤ Real.log w ∧ (1 : ℝ) ≤ Real.log (Real.log w) := by
   have hw_ne : w ≠ 0 := fun h0 => by rw [h0, Nat.log_zero_right] at hw; omega
-  have hw2 : 2 ^ 64 ≤ w :=
-    (Nat.pow_le_pow_right two_pos hw).trans (Nat.pow_log_le_self 2 hw_ne)
-  have hw21 : 21 ≤ w := le_trans (by norm_num) hw2
+  have hw21 : 21 ≤ w := by nat_log
   have hw_ge_21 : (21 : ℝ) ≤ (w : ℝ) := by exact_mod_cast hw21
   have hlogw_ge : (3 : ℝ) ≤ Real.log w := by
     have h1 : Real.exp 3 ≤ (21 : ℝ) := by
@@ -1355,10 +1354,11 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
   have hsm_le : ((SPFormula.smCost d ^ Δ : ℕ) : ℝ) ≤
       (2 : ℝ) ^ ((k : ℝ) * ((d : ℝ) ^ (1 / (E : ℝ)) / 512)) := by
     have hnat : SPFormula.smCost d ^ Δ ≤ 2 ^ (8 * Δ * d * (Nat.log 2 (d + 1) + 1)) := by
-      calc SPFormula.smCost d ^ Δ
-          ≤ (2 ^ (8 * d * (Nat.log 2 (d + 1) + 1))) ^ Δ :=
-            Nat.pow_le_pow_left (smCost_le_two_pow_mul_log hd_ge_1) Δ
-        _ = 2 ^ (8 * Δ * d * (Nat.log 2 (d + 1) + 1)) := by rw [← pow_mul]; congr 1; ring
+      have hsm := smCost_le_two_pow_mul_log hd_ge_1
+      have hmul : (8 * d * (Nat.log 2 (d + 1) + 1)) * Δ =
+          8 * Δ * d * (Nat.log 2 (d + 1) + 1) := by ring
+      clear * - hsm hmul
+      nat_log
     have hcast : ((SPFormula.smCost d ^ Δ : ℕ) : ℝ) ≤
         (2 : ℝ) ^ ((8 * Δ * d * (Nat.log 2 (d + 1) + 1) : ℕ) : ℝ) := by
       rw [Real.rpow_natCast]; exact_mod_cast hnat
@@ -1383,8 +1383,9 @@ private theorem fib_quant_formula_core {K : Type*} [Field K] {w n N Δ : ℕ} [N
     le_of_mul_le_mul_left (hsplit.trans_le (h2.trans (hmain.trans h3)))
       (Real.rpow_pos_of_pos two_pos _)
   have hn_le_2pow : (n : ℝ) ≤ (2 : ℝ) ^ (2 * (k : ℝ)) := by
-    have hlt : n < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-    have hle : n ≤ 2 ^ (2 * k) := hlt.le.trans (Nat.pow_le_pow_right two_pos (by omega))
+    have hle : n ≤ 2 ^ (2 * k) := by
+      clear * - hk_ge_1
+      nat_log
     have hcast : (n : ℝ) ≤ ((2 ^ (2 * k) : ℕ) : ℝ) := by exact_mod_cast hle
     simpa only [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, Nat.cast_mul] using hcast
   have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast NeZero.pos n
@@ -1607,12 +1608,8 @@ private theorem rpow_fib_le_wireCount_of_approximates_matrix_family
   have hd_le_half : d ≤ 2 ^ (Nat.log 2 m / 2) := floor_X_rpow_le_two_pow_half hΔ hL64 hlogm_sq
   set n := m / d
   have h2half : 2 ^ (Nat.log 2 m / 2) ≤ n := by
-    refine (Nat.le_div_iff_mul_le (by omega)).mpr ?_
-    calc 2 ^ (Nat.log 2 m / 2) * d ≤ 2 ^ (Nat.log 2 m / 2) * 2 ^ (Nat.log 2 m / 2) :=
-          Nat.mul_le_mul_left _ hd_le_half
-      _ = 2 ^ (Nat.log 2 m / 2 + Nat.log 2 m / 2) := (pow_add 2 _ _).symm
-      _ ≤ 2 ^ Nat.log 2 m := Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ m := Nat.pow_log_le_self 2 hm_pos.ne'
+    clear * - hd1 hm_pos hd_le_half
+    nat_log
   have : NeZero n := ⟨by have := Nat.one_le_two_pow (n := Nat.log 2 m / 2); omega⟩
   have hsz : (d - 1) * n + 1 ≤ m := by
     have hmul : d * n ≤ m := Nat.mul_div_le m d
@@ -1623,10 +1620,8 @@ private theorem rpow_fib_le_wireCount_of_approximates_matrix_family
     have hn1 : 1 ≤ n := NeZero.pos n
     omega
   have hm_lt_n3 : m < n ^ 3 := by
-    calc m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self one_lt_two m
-      _ ≤ 2 ^ (3 * (Nat.log 2 m / 2)) := Nat.pow_le_pow_right two_pos (by omega)
-      _ = (2 ^ (Nat.log 2 m / 2)) ^ 3 := by rw [pow_mul']
-      _ ≤ n ^ 3 := Nat.pow_le_pow_left h2half 3
+    clear * - hL64 h2half
+    nat_log
   have hn_lo : Real.log m / 4 ≤ (Nat.log 2 n : ℝ) :=
     log_div_four_le_natLog2 hL64 (Nat.le_log_of_pow_le one_lt_two h2half)
   have hCP_id : Approximates (rename (id : Fin (m * m) → Fin (m * m)) C.toSPFormula.polynomial)

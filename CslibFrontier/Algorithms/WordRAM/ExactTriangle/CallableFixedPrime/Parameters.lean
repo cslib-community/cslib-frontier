@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Computable source width for the callable fixed-prime solver
@@ -76,15 +77,8 @@ theorem source_bounds (n D g p total : ℕ) :
     n + D + g + p + total + 4 ≤ windowSize n D g p total ∧
       sourceWidth n D g p total < windowSize n D g p total ∧
       6166 ≤ windowSize n D g p total := by
-  have hc := Nat.clog_pos (b := 2) (n := n + D + g + p + total + 4) (by decide) (by omega)
-  have hlog : Nat.clog 2 (n + D + g + p + total + 4) ≤ sourceWidth n D g p total := by
-    unfold sourceWidth
-    omega
-  have h6166 : 6166 ≤ sourceWidth n D g p total := by
-    unfold sourceWidth
-    omega
-  have hwidth : sourceWidth n D g p total < windowSize n D g p total := Nat.lt_two_pow_self
-  exact ⟨(Nat.le_pow_clog (by decide) _).trans (Nat.pow_le_pow_right (by decide) hlog),
-    hwidth, h6166.trans hwidth.le⟩
+  have : 1 ≤ Nat.clog 2 (n + D + g + p + total + 4) := by nat_log
+  unfold windowSize sourceWidth
+  exact ⟨by nat_log, by nat_log, by nat_log⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime

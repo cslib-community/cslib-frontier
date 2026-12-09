@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Pipeline.Circuit
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -126,36 +127,30 @@ theorem pipelineOverhead_le {t p w ℓ b s copies : ℕ} (hs : s + 1 = 2 ^ b) (h
   set lam := Nat.log 2 (t + copies) with hlam
   set D := p + w + ℓ * b + lam + 2 with hD
   -- Widths of indices and logarithms.
-  have hlog : t + copies < 2 ^ (lam + 1) := Nat.lt_pow_succ_log_self one_lt_two _
-  have hcopies : Nat.clog 2 copies ≤ lam + 1 := Nat.clog_le_of_le_pow (by omega)
+  have hcopies : Nat.clog 2 copies ≤ lam + 1 := by
+    have : copies ≤ t + copies := by omega
+    nat_log
   have hb : b ≤ ℓ * b := Nat.le_mul_of_pos_left b hℓ
-  have hbits : Nat.clog 2 b ≤ ℓ * b :=
-    (Nat.clog_le_of_le_pow (Nat.lt_two_pow_self).le).trans hb
+  have hbits : Nat.clog 2 b ≤ ℓ * b := by nat_log
   have hslots : 2 ^ (ℓ * b) = (s + 1) ^ ℓ := by rw [hs, ← pow_mul, mul_comm]
-  have hss : s < 2 ^ (ℓ * b) := (show s < 2 ^ b by omega).trans_le
-    (Nat.pow_le_pow_right (by decide) hb)
+  have hss : s < 2 ^ (ℓ * b) := by
+    have : s < 2 ^ b := by omega
+    nat_log
   have hp : 1 ≤ 2 ^ p := Nat.one_le_two_pow
   have h1 : Nat.clog 2 (t + 2 ^ p) ≤ D := by
-    refine (Nat.clog_le_of_le_pow (y := lam + 1 + p) ?_).trans (by omega)
-    rw [pow_add]
-    have ht := Nat.mul_le_mul_right (2 ^ p) (show t + 1 ≤ 2 ^ (lam + 1) by omega)
-    nlinarith only [ht, Nat.mul_le_mul_left t hp]
+    have : t ≤ t + copies := by omega
+    nat_log
   have hTC : copies * 2 ^ (ℓ * b) + t * s ≤ 2 ^ (lam + 1 + ℓ * b) := by
-    calc copies * 2 ^ (ℓ * b) + t * s ≤ (t + copies) * 2 ^ (ℓ * b) := by
-          nlinarith only [Nat.mul_le_mul_left t hss.le]
-      _ ≤ 2 ^ (lam + 1) * 2 ^ (ℓ * b) := Nat.mul_le_mul_right _ hlog.le
-      _ = 2 ^ (lam + 1 + ℓ * b) := (pow_add _ _ _).symm
-  have h2 : Nat.clog 2 (copies * 2 ^ (ℓ * b) + t * s) ≤ D :=
-    (Nat.clog_le_of_le_pow hTC).trans (by omega)
+    have : copies * 2 ^ (ℓ * b) + t * s ≤ (t + copies) * 2 ^ (ℓ * b) := by
+      nlinarith only [Nat.mul_le_mul_left t hss.le]
+    nat_log
+  have h2 : Nat.clog 2 (copies * 2 ^ (ℓ * b) + t * s) ≤ D := by nat_log
   have h3 : Nat.clog 2 (t * s + copies * 2 ^ (ℓ * b) * b) ≤ 2 * D := by
-    refine (Nat.clog_le_of_le_pow (y := lam + 1 + ℓ * b + b) ?_).trans (by omega)
-    have hb2 : b ≤ 2 ^ b := Nat.lt_two_pow_self.le
-    calc t * s + copies * 2 ^ (ℓ * b) * b
-        ≤ (copies * 2 ^ (ℓ * b) + t * s) * 2 ^ b := by
-          nlinarith only [Nat.mul_le_mul_left (copies * 2 ^ (ℓ * b)) hb2,
-            Nat.le_mul_of_pos_right (t * s) (show 0 < 2 ^ b by positivity)]
-      _ ≤ 2 ^ (lam + 1 + ℓ * b) * 2 ^ b := Nat.mul_le_mul_right _ hTC
-      _ = 2 ^ (lam + 1 + ℓ * b + b) := (pow_add _ _ _).symm
+    have : t * s + copies * 2 ^ (ℓ * b) * b ≤ (copies * 2 ^ (ℓ * b) + t * s) * 2 ^ b := by
+      have hb2 : b ≤ 2 ^ b := by nat_log
+      nlinarith only [Nat.mul_le_mul_left (copies * 2 ^ (ℓ * b)) hb2,
+        Nat.le_mul_of_pos_right (t * s) (show 0 < 2 ^ b by positivity)]
+    nat_log
   -- Record counts.
   have n1 : t + 2 ^ p ≤ N := by grind
   have n2 : copies * 2 ^ (ℓ * b) + t * s + 1 ≤ N := by

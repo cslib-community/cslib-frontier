@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.P
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -306,15 +307,9 @@ theorem remBase_add_packedWords_eq (base w w₀ n k : ℕ) :
 always at most `w₀ + 3`. -/
 theorem quotBits_le_add_three (w₀ n : ℕ) : quotBits w₀ n ≤ w₀ + 3 := by
   dsimp only [quotBits, tableLog]
-  rw [Nat.clog_le_iff_le_pow one_lt_two]
   have h1 : effCap w₀ n ≤ 2 ^ w₀ := min_le_right n (2 ^ w₀)
-  have h2 : 8 * effCap w₀ n ≤ 2 ^ (w₀ + 3) := by
-    calc 8 * effCap w₀ n ≤ 8 * 2 ^ w₀ := Nat.mul_le_mul_left 8 h1
-      _ = 2 ^ (w₀ + 3) := by rw [pow_add]; ring
-  have h3 : 8 ≤ 2 ^ (w₀ + 3) := by
-    calc 8 = 2 ^ 3 := by decide
-      _ ≤ 2 ^ (w₀ + 3) := Nat.pow_le_pow_right two_pos (Nat.le_add_left 3 w₀)
-  exact max_le h2 h3
+  have : max (8 * effCap w₀ n) 8 ≤ 2 ^ (w₀ + 3) := max_le (by nat_log) (by nat_log)
+  nat_log
 
 theorem two_pow_quotBits_le_sixteen_mul {w₀ n : ℕ} (hn : 1 ≤ n) :
     2 ^ quotBits w₀ n ≤ 16 * n :=
@@ -342,8 +337,7 @@ theorem space_le {w w₀ n k : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) (hb
   have hf_pos : 0 < f := remBits_pos hw₀
   have h2f_le : 2 * f ≤ w := by have := remBits_le_w₀ w₀ k; omega
   have hpow_b : 2 ^ b ≤ 16 * n := two_pow_quotBits_le_sixteen_mul hn
-  have hmax_b2 : max 8 (2 ^ (b / 2)) ≤ 16 * n :=
-    max_le (by omega) ((Nat.pow_le_pow_right two_pos (Nat.div_le_self b 2)).trans hpow_b)
+  have hmax_b2 : max 8 (2 ^ (b / 2)) ≤ 16 * n := max_le (by omega) (by nat_log)
   have hnk : n ≤ n * k := Nat.le_mul_of_pos_right n hk
   have hsp_kwise : ReducedKWise.space w w₀ b b 5 ≤ 272 + (32 * (n * k)) / w := by
     have h1 := ReducedKWise.space_le (k := 5)

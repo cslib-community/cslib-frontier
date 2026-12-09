@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -62,13 +63,8 @@ lemma zs_strictMono {i j : ℕ} (h : i < j) : zs i < zs j := by
 
 /-- A cell in zone `j` has level `j`. -/
 lemma lvl_eq {n j : ℕ} (h₁ : zs j ≤ n) (h₂ : n < zs (j + 1)) : lvl n = j := by
-  simp only [lvl]
-  have : Nat.log 2 (n + 1) = j + 1 := by
-    rw [Nat.log_eq_iff (by simp)]
-    simp only [zs] at h₁ h₂
-    have := Nat.one_le_two_pow (n := j + 1)
-    have := Nat.one_le_two_pow (n := j + 2)
-    constructor <;> omega
+  simp only [lvl, zs] at h₁ h₂ ⊢
+  have : Nat.log 2 (n + 1) = j + 1 := le_antisymm (by nat_log) (by nat_log)
   omega
 
 /-- Every cell `n ≥ 1` lies in zone `lvl n`. -/

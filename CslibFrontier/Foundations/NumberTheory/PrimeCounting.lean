@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.NumberTheory.Chebyshev
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Counting the primes up to m, in natural numbers
@@ -140,24 +141,21 @@ theorem two_mul_lcmUpto_le_four_pow (n : ℕ) (hn : 1 ≤ n) :
       have hdvd := lcmUpto_add_le (le_rfl : m ≤ m)
       have hbin : (m + m).choose m ≤ 4 ^ m :=
         (Nat.choose_le_two_pow _ _).trans_eq (by rw [← two_mul, pow_mul]; norm_num)
-      calc
-        2 * Nat.lcmUpto (m + m) ≤ 2 * (Nat.lcmUpto m * (m + m).choose m) :=
-          Nat.mul_le_mul_left 2 hdvd
-        _ = (2 * Nat.lcmUpto m) * (m + m).choose m := by ring
-        _ ≤ 4 ^ m * 4 ^ m := Nat.mul_le_mul hih hbin
-        _ = 4 ^ (m + m) := by rw [← pow_add]
+      have hmul : 2 * Nat.lcmUpto (m + m) ≤ (2 * Nat.lcmUpto m) * (m + m).choose m := by
+        rw [Nat.mul_assoc]
+        exact Nat.mul_le_mul_left 2 hdvd
+      nat_log
     · have hm1 : 1 ≤ m + 1 := by omega
       have hih := two_mul_lcmUpto_le_four_pow (m + 1) hm1
       have hdvd : Nat.lcmUpto (2 * m + 1) ≤ Nat.lcmUpto (m + 1) * (2 * m + 1).choose m := by
         have h1 := lcmUpto_add_le (m := m + 1) (Nat.le_succ m)
         rwa [Nat.choose_symm_add, show m + 1 + m = 2 * m + 1 by omega] at h1
       have hbin : (2 * m + 1).choose m ≤ 4 ^ m := Nat.choose_middle_le_pow m
-      calc
-        2 * Nat.lcmUpto (2 * m + 1) ≤ 2 * (Nat.lcmUpto (m + 1) * (2 * m + 1).choose m) :=
-          Nat.mul_le_mul_left 2 hdvd
-        _ = (2 * Nat.lcmUpto (m + 1)) * (2 * m + 1).choose m := by ring
-        _ ≤ 4 ^ (m + 1) * 4 ^ m := Nat.mul_le_mul hih hbin
-        _ = 4 ^ (2 * m + 1) := by rw [← pow_add]; congr 1; omega
+      have hmul : 2 * Nat.lcmUpto (2 * m + 1) ≤
+          (2 * Nat.lcmUpto (m + 1)) * (2 * m + 1).choose m := by
+        rw [Nat.mul_assoc]
+        exact Nat.mul_le_mul_left 2 hdvd
+      nat_log
 termination_by n
 
 /-- For every `n ≥ 1`, `lcm(1, …, n) < 4 ^ n`. -/

@@ -15,6 +15,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -1342,25 +1343,11 @@ theorem BasisFormula.eval_bal1 {B : ConnectiveBasis} {V : Type*}
 /-- Helper: halving shrinks `Nat.clog 2` by at least `1`. -/
 private theorem clog_le_pred_of_two_mul_le {m n : ℕ} (hn : 2 ≤ n) (h : 2 * m ≤ n) :
     Nat.clog 2 m + 1 ≤ Nat.clog 2 n := by
-  have hpos : 0 < Nat.clog 2 n := Nat.clog_pos (by omega) (by omega)
-  by_cases hm : m ≤ 1
-  · have hm0 : Nat.clog 2 m = 0 := by
-      cases m with
-      | zero => simp
-      | succ m' =>
-        have : m' = 0 := by omega
-        subst this
-        simp
-    omega
-  · have hpow : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by omega) n
-    have h2m : 2 * m ≤ 2 * 2 ^ (Nat.clog 2 n - 1) := by
-      have heq : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-      omega
-    have hm_le : m ≤ 2 ^ (Nat.clog 2 n - 1) := by omega
-    have hclog : Nat.clog 2 m ≤ Nat.clog 2 n - 1 :=
-      (Nat.clog_le_iff_le_pow (by omega)).2 hm_le
-    omega
+  have hpos : 0 < Nat.clog 2 n := by nat_log
+  have h2m : 2 * m ≤ 2 * 2 ^ (Nat.clog 2 n - 1) := by nat_log
+  have hm_le : m ≤ 2 ^ (Nat.clog 2 n - 1) := by omega
+  have hclog : Nat.clog 2 m ≤ Nat.clog 2 n - 1 := by nat_log
+  omega
 
 private theorem propDepth_balRec_app_small {B : ConnectiveBasis} {V : Type*}
     (T : BasisTranslation B stdBasis) {c : B.Conn}

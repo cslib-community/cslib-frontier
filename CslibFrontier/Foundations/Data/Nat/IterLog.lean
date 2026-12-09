@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Nat.Clog
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Iterated Base-2 Logarithms (`Nat.iterLog`, `Nat.iterClog`, and `Nat.iterClogBeta`)
@@ -262,15 +263,10 @@ theorem iterLog_two_max_four_le_clog (n : ℕ) :
 /-- Ceiling-to-floor upper bound: `⌈log₂ ⌈log₂ (max n 4)⌉⌉ ≤ 2 * iterLog 2 (max n 4)`. -/
 theorem clog_clog_max_four_le_two_mul_iterLog (n : ℕ) :
     Nat.clog 2 (Nat.clog 2 (max n 4)) ≤ 2 * iterLog 2 (max n 4) := by
-  set m := max n 4
-  set k := iterLog 2 m
-  have hm_lt : m < 2 ^ (2 ^ (k + 1)) :=
-    calc m < 2 ^ (Nat.log 2 m + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-      _ ≤ 2 ^ (2 ^ (k + 1)) := Nat.pow_le_pow_right Nat.two_pos
-          (Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.log 2 m))
-  have hclog : Nat.clog 2 (Nat.clog 2 m) ≤ k + 1 := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-    ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hm_lt.le)
-  have hk : 1 ≤ k := one_le_iterLog_two_max_four n
+  have hk : 1 ≤ iterLog 2 (max n 4) := one_le_iterLog_two_max_four n
+  have hclog : Nat.clog 2 (Nat.clog 2 (max n 4)) ≤ iterLog 2 (max n 4) + 1 := by
+    change Nat.clog 2 (Nat.clog 2 (max n 4)) ≤ Nat.log 2 (Nat.log 2 (max n 4)) + 1
+    nat_log
   omega
 
 /-! ### Iterated base-2 ceiling logarithm and exponential tower -/
@@ -342,9 +338,7 @@ theorem iterClog_anti_left {j k : ℕ} (n : ℕ) (h : j ≤ k) : iterClog k n �
 /-- Whenever `2 ≤ iterClog k n`, one more base-2 ceiling logarithm strictly decreases it. -/
 theorem iterClog_lt_of_two_le {k n : ℕ} (h : 2 ≤ iterClog k n) :
     iterClog (k + 1) n < iterClog k n := by
-  have : Nat.clog 2 (iterClog k n) ≤ iterClog k n - 1 :=
-    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-      (by have := Nat.lt_two_pow_self (n := iterClog k n - 1); omega)
+  have : Nat.clog 2 (iterClog k n) ≤ iterClog k n - 1 := by nat_log
   change Nat.clog 2 (iterClog k n) < iterClog k n
   omega
 
@@ -354,9 +348,6 @@ theorem iterLog_le_iterClog (k n : ℕ) : iterLog k n ≤ iterClog k n := by
   | zero => exact le_rfl
   | succ k ih => exact (Nat.log_mono_right ih).trans (Nat.log_le_clog 2 _)
 
-private theorem clog_two_succ_le_log_succ (y : ℕ) : Nat.clog 2 (y + 1) ≤ Nat.log 2 y + 1 :=
-  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two y)
-
 /-- For `k ≥ 1`, `iterClog k n ≤ iterLog k n + 1`. -/
 theorem iterClog_le_iterLog_add_one {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
     iterClog k n ≤ iterLog k n + 1 := by
@@ -365,12 +356,11 @@ theorem iterClog_le_iterLog_add_one {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
   induction k' with
   | zero =>
     dsimp only [Nat.zero_add, iterClog, iterLog]
-    rcases Nat.eq_zero_or_pos n with rfl | _
-    · decide
-    · exact (Nat.clog_mono_right 2 (Nat.le_succ n)).trans (clog_two_succ_le_log_succ n)
+    nat_log
   | succ k' ih =>
     rw [iterClog_succ, iterLog_succ]
-    exact (Nat.clog_mono_right 2 (ih (by omega))).trans (clog_two_succ_le_log_succ _)
+    have := ih (by omega)
+    nat_log
 
 /-- Iterated base-2 exponential tower `(2 ^ ·)^[k] x`: `iterPow2 0 x = x` and
 `iterPow2 (k + 1) x = 2 ^ iterPow2 k x`. -/
@@ -589,9 +579,7 @@ private theorem mul_succ_le_pow {u : ℕ} (hu : 1 ≤ u) :
   induction u, hu using Nat.le_induction with
   | base => decide
   | succ j hj ih =>
-    have hj_pow : j ≤ 2 ^ (j - 1) := by
-      have := Nat.lt_two_pow_self (n := j - 1)
-      omega
+    have hj_pow : j ≤ 2 ^ (j - 1) := by nat_log
     have hmul : (j + 1) * (1 + (j + 1)) = j * (1 + j) + 2 * (j + 1) := by
       simp only [Nat.add_mul, Nat.mul_add]
       omega
@@ -604,9 +592,7 @@ private theorem mul_add_add_le_pow (k u : ℕ) :
     u * (k + 1 + u) ≤ 4 * (k + 2) * max 1 (2 ^ (u - 1)) := by
   rcases Nat.eq_zero_or_pos u with rfl | hu
   · simp
-  · have hu_pow : u ≤ 2 ^ (u - 1) := by
-      have := Nat.lt_two_pow_self (n := u - 1)
-      omega
+  · have hu_pow : u ≤ 2 ^ (u - 1) := by nat_log
     have hsq : u * (1 + u) ≤ 8 * 2 ^ (u - 1) := mul_succ_le_pow hu
     have huk : u * k ≤ 4 * k * 2 ^ (u - 1) := by
       calc u * k ≤ 2 ^ (u - 1) * k := Nat.mul_le_mul_right k hu_pow

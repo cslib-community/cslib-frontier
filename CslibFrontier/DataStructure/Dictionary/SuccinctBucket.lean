@@ -20,6 +20,7 @@ import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -374,12 +375,8 @@ theorem globalPtrBits_le_two_mul_slabScale {n : ℕ} (hb : 0 < bucketBits n) :
   have hn8 : 8 ≤ n := (Nat.pow_le_pow_left hscale 3).trans
     ((Nat.le_mul_of_pos_left _ (numBuckets_pos n)).trans (numBuckets_mul_slabScale_cubed_le hb))
   have hclog1 : Nat.clog 2 (n + 1) ≤ Nat.clog 2 (max n 4) + 1 := by
-    calc Nat.clog 2 (n + 1)
-        ≤ Nat.clog 2 (2 * max n 4) := Nat.clog_mono_right 2 (by omega)
-      _ = Nat.clog 2 (max n 4) + 1 := by
-        rw [Nat.clog_of_two_le (by decide) (by omega)]
-        congr 2
-        omega
+    have : n + 1 ≤ 2 * max n 4 := by omega
+    nat_log
   have hclog2 : Nat.clog 2 (max n 4) ≤ slabScale n := Nat.le_pow_clog (by decide) _
   wram_omega
 
@@ -958,9 +955,9 @@ theorem globalMetaLen_mul_globalPtrBits_le (n : ℕ) :
     by_cases hb : bucketBits n = 0
     · simp only [globalMetaVarLen, hb, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
       have hlog : Nat.log 2 n ≤ 3 * Dynamic.logLogFactor n := by grind [bucketBits]
-      have hclog : globalPtrBits n ≤ 3 * Dynamic.logLogFactor n + 1 :=
-        Nat.clog_le_of_le_pow ((Nat.lt_pow_succ_log_self (by decide) n).trans_le
-          (Nat.pow_le_pow_right (by decide) (by omega)))
+      have hclog : globalPtrBits n ≤ 3 * Dynamic.logLogFactor n + 1 := by
+        unfold globalPtrBits
+        nat_log
       calc 4 * globalPtrBits n ≤ 20 * 1 * Dynamic.logLogFactor n := by omega
         _ ≤ 20 * n * Dynamic.logLogFactor n :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 20 hn)

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.BorderConstantDepth
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepth
 import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -132,11 +133,11 @@ private theorem approximates_of_powerSeries {σ : Type*} (Qps : MvPolynomial σ 
 
 private theorem lt_two_mul_dim_pow {t : ℕ} (ht : 1 ≤ t) (n : ℕ) :
     n < (2 * dim t n) ^ (8 * t) := by
-  have hL := Nat.lt_mul_div_succ (Nat.log 2 n) (by omega : 0 < 8 * t)
-  calc n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-    _ ≤ 2 ^ ((Nat.log 2 n / (8 * t) + 1) * (8 * t)) :=
-        Nat.pow_le_pow_right two_pos (by rw [mul_comm]; omega)
-    _ = (2 * dim t n) ^ (8 * t) := by rw [pow_mul, dim, pow_succ, mul_comm]
+  have hL : Nat.log 2 n < (1 + Nat.log 2 n / (8 * t)) * (8 * t) := by
+    have := Nat.lt_mul_div_succ (Nat.log 2 n) (by omega : 0 < 8 * t)
+    nlinarith
+  unfold dim
+  nat_log
 
 private theorem map_shift_ringHom {R S σ : Type*} [CommSemiring R] [CommSemiring S]
     (φ : R →+* S) (a : σ → R) (p : MvPolynomial σ R) :
@@ -522,9 +523,7 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
         F.productDepth ≤ Δ ∧ F.nodeCount ≤ n ^ c} := by
   set B : ℕ := 2 ^ (8 * t + 1) * (8 * t + 1 + 1) + 2
   have htend_log : Tendsto (fun n => Nat.log 2 n / (8 * t)) atTop atTop :=
-    tendsto_atTop_atTop.mpr fun b => ⟨2 ^ (8 * t * b), fun n hn =>
-      (Nat.le_div_iff_mul_le (by omega)).mpr
-        (by rw [mul_comm]; exact Nat.le_log_of_pow_le one_lt_two hn)⟩
+    tendsto_atTop_atTop.mpr fun b => ⟨2 ^ (8 * t * b), fun n hn => by nat_log⟩
   have htend_dim : Tendsto (dim t) atTop atTop :=
     tendsto_atTop_mono (fun _ => Nat.lt_two_pow_self.le) htend_log
   obtain ⟨ν₀, hν₀⟩ :=
@@ -585,14 +584,13 @@ theorem eventually_isHittingSet_constantDepthHittingSet_border (K : Type*) [Fiel
 
 private theorem unfold_poly_le {n c Δ B : ℕ} (hn : 2 ≤ n) (hB : B ≤ n ^ c) {δ : ℕ}
     (hδ : δ ≤ Δ) : (B + n + 1) ^ (2 * δ + 1) ≤ n ^ ((c + 2) * (2 * Δ + 1)) := by
-  have h1 : 1 ≤ n ^ c := Nat.one_le_pow _ _ (by omega)
+  have h1 : 1 ≤ n ^ c := by nat_log
   have hbase : B + n + 1 ≤ n ^ (c + 2) := by
-    have hsq := Nat.mul_le_mul_left (n ^ c) (by nlinarith : n + 2 ≤ n ^ 2)
-    have hn_le := Nat.mul_le_mul_right n h1
-    rw [pow_add]; nlinarith
-  rw [pow_mul]
-  exact (Nat.pow_le_pow_left hbase _).trans
-    (Nat.pow_le_pow_right (Nat.one_le_pow _ _ (by omega)) (by omega))
+    have hsum : B + n + 1 ≤ (n + 2) * n ^ c := by nlinarith
+    have hsq : n + 2 ≤ n ^ 2 := by nlinarith
+    nat_log
+  have : (c + 2) * (2 * δ + 1) ≤ (c + 2) * (2 * Δ + 1) := by nlinarith
+  nat_log
 
 private theorem eventually_border_of_unfold (K : Type*) [Field K] [CharZero K] (Δ c t : ℕ)
     (ht : 1 ≤ t) (S : ∀ n, Set (MvPolynomial (Fin n) K))

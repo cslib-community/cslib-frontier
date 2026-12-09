@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.Log
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -362,40 +363,25 @@ theorem optBits_zero_right (U V : ℕ) : optBits U V 0 = 0 := by
 
 /-- For every `n : ℕ`, `1 ≤ logLogFactor n`. -/
 theorem one_le_logLogFactor (n : ℕ) : 1 ≤ logLogFactor n := by
-  have h4 : 4 ≤ max n 4 := le_max_right n 4
-  have hc1 : 2 ≤ Nat.clog 2 (max n 4) := by
-    have : Nat.clog 2 4 = 2 := by decide
-    rw [← this]
-    exact Nat.clog_mono_right 2 h4
-  have hc2 : 1 ≤ Nat.clog 2 (Nat.clog 2 (max n 4)) := by
-    have : Nat.clog 2 2 = 1 := by decide
-    rw [← this]
-    exact Nat.clog_mono_right 2 hc1
-  exact hc2
+  unfold logLogFactor
+  have : 2 ≤ Nat.clog 2 (max n 4) := by nat_log
+  nat_log
 
 /-- `logLogFactor` is monotone. -/
 theorem logLogFactor_mono {m n : ℕ} (h : m ≤ n) : logLogFactor m ≤ logLogFactor n := by
   unfold logLogFactor
   exact Nat.clog_mono_right 2 (Nat.clog_mono_right 2 (max_le_max_right 4 h))
 
-private theorem clog_two_mul_le (x : ℕ) : Nat.clog 2 (2 * x) ≤ Nat.clog 2 x + 1 := by
-  rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, pow_succ']
-  exact Nat.mul_le_mul_left 2 (Nat.le_pow_clog Nat.one_lt_two x)
-
 /-- Scaling bound for `Dynamic.logLogFactor` under 2x epoch size expansion. -/
 theorem logLogFactor_two_mul_le_add_one (n : ℕ) :
     logLogFactor (2 * n) ≤ logLogFactor n + 1 := by
   unfold logLogFactor
   have hm : max (2 * n) 4 ≤ 2 * max n 4 := by omega
+  have h1 : 1 ≤ Nat.clog 2 (max n 4) := by nat_log
   have hc1 : Nat.clog 2 (max (2 * n) 4) ≤ 2 * Nat.clog 2 (max n 4) := by
-    have hle1 := Nat.clog_mono_right 2 hm
-    have hle2 := clog_two_mul_le (max n 4)
-    have hpos : 1 ≤ Nat.clog 2 (max n 4) := by
-      have h4 := Nat.clog_mono_right 2 (le_max_right n 4)
-      have : Nat.clog 2 4 = 2 := by decide
-      omega
+    have : Nat.clog 2 (max (2 * n) 4) ≤ Nat.clog 2 (max n 4) + 1 := by nat_log
     omega
-  exact (Nat.clog_mono_right 2 hc1).trans (clog_two_mul_le _)
+  nat_log
 
 /-- Quadrupling `n` increases `logLogFactor` by at most `2`. -/
 theorem logLogFactor_four_mul_le_add_two (n : ℕ) :

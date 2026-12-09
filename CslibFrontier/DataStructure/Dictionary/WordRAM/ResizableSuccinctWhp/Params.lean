@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -113,25 +114,18 @@ theorem pageSizeWhp_sq_le {c N : ℕ} (hth : whpThreshold c ≤ N) :
   have hell := Dynamic.one_le_logLogFactor N
   have hbc320 : 320 ≤ bCharWhp N :=
     (Nat.le_mul_of_pos_right 320 hell).trans (bCharWhp_ge_mul_ell hth)
-  have hlt2 : N + 2 ≤ 2 ^ (Nat.log 2 N + 2) := by
-    have := Nat.lt_pow_succ_log_self Nat.one_lt_two N
-    have := four_le_of_whpThreshold_le hth
-    rw [Nat.pow_succ]
-    omega
+  have h4 := four_le_of_whpThreshold_le hth
   have hlog8 : Nat.log 2 N + 2 ≤ 8 * bCharWhp N := by
     unfold bCharWhp at hbc320 ⊢
     omega
-  have hpg_le : pageSizeWhp N ≤ 2 ^ (bCharWhp N + 3) :=
-    (max_le (by omega) (((Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hlt2).trans hlog8)).trans
-      ((Nat.mul_le_mul_left 8 (@Nat.lt_two_pow_self (bCharWhp N)).le).trans_eq (by
-        rw [Nat.pow_add]
-        ring))
-  calc pageSizeWhp N ^ 2 ≤ (2 ^ (bCharWhp N + 3)) ^ 2 := Nat.pow_le_pow_left hpg_le 2
-    _ = 2 ^ (2 * bCharWhp N + 6) := by
-      rw [← Nat.pow_mul]
-      ring_nf
-    _ ≤ 2 ^ (3 * bCharWhp N) := Nat.pow_le_pow_right (by decide) (by omega)
-    _ ≤ N := two_pow_three_mul_bCharWhp_le hth
+  have hpg_le : pageSizeWhp N ≤ 8 * bCharWhp N := by
+    unfold pageSizeWhp
+    refine max_le (by omega) ?_
+    have : N + 2 ≤ 2 * N := by omega
+    have : Nat.clog 2 (N + 2) ≤ Nat.log 2 N + 2 := by nat_log
+    omega
+  have := two_pow_three_mul_bCharWhp_le hth
+  nat_log
 
 private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N)
     (hN_1024 : 1024 ≤ N) :
@@ -143,12 +137,13 @@ private theorem largeEpoch_bucket_bounds {c N : ℕ} (hth : whpThreshold c ≤ N
   have hK64 : 64 ≤ slabSize N := by
     have h8 : 8 ≤ Nat.log 2 N := (by decide : 8 ≤ 6553600).trans
       ((le_bMinWhp c).trans (bMinWhp_le_log hth))
-    have hell3 : 3 ≤ Dynamic.logLogFactor N :=
-      (by decide : 3 ≤ Nat.clog 2 8).trans <|
-        Nat.clog_mono_right 2 ((h8.trans (Nat.log_mono_right (le_max_left N 4))).trans
-          (Nat.log_le_clog 2 _))
-    have hL8 : 8 ≤ slabScale N :=
-      (by decide : 8 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right (by decide) hell3)
+    have hell3 : 3 ≤ Dynamic.logLogFactor N := by
+      unfold Dynamic.logLogFactor
+      have : 8 ≤ Nat.clog 2 (max N 4) := by nat_log
+      nat_log
+    have hL8 : 8 ≤ slabScale N := by
+      unfold slabScale
+      nat_log
     nlinarith
   have hM_L12 := numBucketsWhp_mul_scale_pow12_le hth
   have hML2 : numBucketsWhp N * slabScale N ^ 2 ≤ N / 1024 :=
@@ -209,9 +204,7 @@ theorem largeEpoch_param_bounds {c w N : ℕ} (hth : whpThreshold c ≤ N)
   have hkl_log := keysWordBitsWhp_lt_log hth
   have hvl_log := valsWordBitsWhp_lt_log hth
   obtain ⟨htb1, htb2, _, htc, htm, htl⟩ := sublinear_table_bits_le hth
-  have hN_1024 : 1024 ≤ N := (by decide : 1024 ≤ 2 ^ 10).trans <|
-    (Nat.pow_le_pow_right (by decide) (by omega : 10 ≤ Nat.log 2 N)).trans
-      (Nat.pow_log_le_self 2 hN_pos.ne')
+  have hN_1024 : 1024 ≤ N := by nat_log
   obtain ⟨hK64, hslabBkt, h8MK, h16tail⟩ := largeEpoch_bucket_bounds hth hN_1024
   have h16pg_le : 16 * pageSizeWhp N ≤ N := by
     nlinarith [pageSizeWhp_sq_le hth, le_max_left 32 (Nat.clog 2 (N + 2))]

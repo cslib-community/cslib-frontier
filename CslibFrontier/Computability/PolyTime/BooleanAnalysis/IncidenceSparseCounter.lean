@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Foundations.Data.Nat.SqrtLog
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The high-incidence branching counter of Lemma D.2
@@ -99,8 +100,7 @@ private theorem exists_boundedIncidence_certificate (k : ℕ)
 private theorem branch_exponent_le {m n : ℕ} (hm : 2 ≤ m) (hmn : m ≤ n) (hnm : n ≤ 2 * m) (a : ℕ) :
     a * sizeParam m / (Nat.log 2 m).sqrt ≤ (2 * a) * sizeParam n / (Nat.log 2 n).sqrt := by
   have hr := Nat.one_le_sqrt_log_two hm
-  have hlog := Nat.log_mono_right (show n ≤ m * 2 by omega) (b := 2)
-  rw [Nat.log_mul_base one_lt_two (by omega)] at hlog
+  have hlog : Nat.log 2 n ≤ Nat.log 2 m + 1 := by nat_log
   have hsqrt : (Nat.log 2 n).sqrt ≤ 2 * (Nat.log 2 m).sqrt := by
     have := (Nat.sqrt_le_sqrt hlog).trans (Nat.sqrt_succ_le_succ_sqrt _)
     omega
@@ -170,10 +170,8 @@ private theorem exists_sparseIncidenceCount_certificate (k c : ℕ) :
   have hlam : 2 ≤ Nat.clog 2 n := (Nat.clog_mono_right 2 (by omega : 4 ≤ n) : Nat.clog 2 4 ≤ _)
   have hns : n ≤ s := Nat.le_mul_of_pos_right _ (Nat.clog_pos one_lt_two hlam)
   have hrs : r ≤ s := (Nat.sqrt_le_self _).trans ((Nat.log_le_self 2 n).trans hns)
-  have hcnt : 2 ^ (branchVars n sys).length + 1 ≤ 2 ^ (n / r + 1) := by
-    rw [pow_succ, Nat.mul_two]
-    exact Nat.add_le_add (Nat.pow_le_pow_right (by decide)
-      (length_branchVars_le_div_sqrt_log sys (by omega))) Nat.one_le_two_pow
+  have hbr : (branchVars n sys).length ≤ n / r := length_branchVars_le_div_sqrt_log sys (by omega)
+  have hcnt : 2 ^ (branchVars n sys).length + 1 ≤ 2 ^ (n / r + 1) := by nat_log
   have hcoef : d + (a + b) ≤ A := by dsimp [A]; omega
   have hpoly := Nat.mul_le_mul_right (X ^ A) hcoef
   have hp : d * X ^ d + (a + b) * X ^ A ≤ A * X ^ A := by

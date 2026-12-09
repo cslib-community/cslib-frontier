@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -90,14 +91,8 @@ private theorem epoch_start_le (t : ℕ) : 2 ^ Nat.log 2 (t + 1) - 1 ≤ t := by
 omit [Fintype ι] in
 /-- For an in-epoch offset `r < 2 ^ k`, round `2 ^ k - 1 + r` lies in epoch `k`. -/
 theorem epoch_log_eq {k r : ℕ} (hr : r < 2 ^ k) :
-    Nat.log 2 ((2 ^ k - 1 + r) + 1) = k := by
-  have hpos : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-  have h1 : 2 ^ k ≤ (2 ^ k - 1 + r) + 1 := by omega
-  have h2 : (2 ^ k - 1 + r) + 1 < 2 ^ (k + 1) := by
-    rw [pow_succ]
-    omega
-  exact le_antisymm (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) h2))
-    (Nat.le_log_of_pow_le (by decide) h1)
+    Nat.log 2 ((2 ^ k - 1 + r) + 1) = k :=
+  le_antisymm (by nat_log) (by nat_log)
 
 omit [Fintype ι] in
 /-- For `r < 2 ^ k`, `doublingPlay H ℓ (2 ^ k - 1 + r)` evaluates epoch `k`'s learner `H (2 ^ k)` at
@@ -236,11 +231,7 @@ theorem doublingPlay_regret_le_sqrt {H : ℕ → (ℕ → ι → ℝ) → ℕ �
       ∑ s ∈ range (2 ^ k), ∑ j, doublingPlay H ℓ (2 ^ k - 1 + s) j * ℓ (2 ^ k - 1 + s) j ≤
         ∑ s ∈ range (2 ^ k), ℓ (2 ^ k - 1 + s) i + C * √((2 ^ k : ℕ) : ℝ) := fun k hk => by
     have hk_lt : k < K := mem_range.mp hk
-    refine doublingPlay_epoch_prefix_le hH hreg le_rfl (fun s hs j => hℓ _ ?_ j) i
-    have hpow_le : 2 ^ (k + 1) ≤ 2 ^ K := Nat.pow_le_pow_right (by decide) hk_lt
-    have hpos : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    rw [pow_succ] at hpow_le
-    omega
+    refine doublingPlay_epoch_prefix_le hH hreg le_rfl (fun s hs j => hℓ _ (by nat_log) j) i
   have hlast : ∑ s ∈ range r, ∑ j, doublingPlay H ℓ (2 ^ K - 1 + s) j * ℓ (2 ^ K - 1 + s) j ≤
       ∑ s ∈ range r, ℓ (2 ^ K - 1 + s) i + C * √((2 ^ K : ℕ) : ℝ) :=
     doublingPlay_epoch_prefix_le hH hreg hr_le (fun s hs j => hℓ _ (by omega) j) i

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Subexponential bounds on natural-valued functions
@@ -89,8 +90,7 @@ protected theorem id : SubexponentiallyBounded (fun n => n) := by
   intro c
   filter_upwards [Nat.eventually_mul_log_le (2 * c) one_lt_two,
     eventually_ge_atTop (2 * c)] with n hlog hn
-  have hclog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-    (Nat.clog_le_iff_le_pow one_lt_two).mpr (Nat.lt_pow_succ_log_self one_lt_two n)
+  have hclog : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 := by nat_log
   have hmul := Nat.mul_le_mul_left c hclog
   nlinarith
 
@@ -99,12 +99,8 @@ private theorem of_le_mul_add_one (hf : SubexponentiallyBounded f)
     (hh : ∀ n, h n + 1 ≤ (f n + 1) * (g n + 1)) : SubexponentiallyBounded h := by
   intro c
   filter_upwards [hf (2 * c), hg (2 * c)] with n hfn hgn
-  have hlog : Nat.clog 2 (h n + 1) ≤
-      Nat.clog 2 (f n + 1) + Nat.clog 2 (g n + 1) := by
-    apply (Nat.clog_le_iff_le_pow one_lt_two).mpr
-    rw [pow_add]
-    exact (hh n).trans
-      (Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _) (Nat.le_pow_clog one_lt_two _))
+  have := hh n
+  have hlog : Nat.clog 2 (h n + 1) ≤ Nat.clog 2 (f n + 1) + Nat.clog 2 (g n + 1) := by nat_log
   have hmul := Nat.mul_le_mul_left c hlog
   nlinarith
 

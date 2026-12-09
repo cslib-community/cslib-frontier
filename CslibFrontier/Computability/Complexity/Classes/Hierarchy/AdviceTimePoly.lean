@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -56,11 +57,8 @@ private theorem eventually_log_pow_le_succ (C K : ℕ) :
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (PolynomiallyBounded.eventually_lt_two_pow (f := fun m => C * (m + 5) ^ K + 4) (by fun_prop))
   filter_upwards [eventually_ge_atTop (2 ^ N)] with n hn
-  have hlog : N ≤ Nat.log 2 (n + 4) :=
-    (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr (hn.trans (by omega))
-  have hlt := hN (Nat.log 2 (n + 4)) hlog
-  have hpow : 2 ^ Nat.log 2 (n + 4) ≤ n + 4 := Nat.pow_log_le_self 2 (by omega)
-  omega
+  have hlt := hN (Nat.log 2 (n + 4)) (by nat_log)
+  nat_log
 
 private theorem computableInO_log_add_const (m : ℕ) :
     ComputableInO (fun x : List Bool => Nat.log 2 (x.length + m)) encBits encUnary
@@ -143,16 +141,13 @@ private theorem poly_clock_nlogn_bound {d n : ℕ} (hd : 1 ≤ d) :
   set L := Nat.log 2 (n + 4) + 5
   have hL5 : 5 ≤ L := by omega
   have htn_pos : 1 ≤ t := Nat.one_le_pow d (n + 1) (Nat.succ_pos n)
+  have hlt_n : n + 1 ≤ n + 4 := by omega
   have htsize : Nat.size t ≤ d * L := by
     rw [Nat.size_le]
-    have hlt : n + 1 < 2 ^ (Nat.log 2 (n + 4) + 1) :=
-      (by omega : n + 1 < n + 4).trans (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 4))
-    have hexp : (Nat.log 2 (n + 4) + 1) * d ≤ d * L := by
-      rw [mul_comm]; exact Nat.mul_le_mul_left d (by dsimp only [L]; omega)
-    calc t = (n + 1) ^ d := rfl
-      _ < (2 ^ (Nat.log 2 (n + 4) + 1)) ^ d := Nat.pow_lt_pow_left hlt (by omega)
-      _ = 2 ^ ((Nat.log 2 (n + 4) + 1) * d) := (pow_mul 2 _ d).symm
-      _ ≤ 2 ^ (d * L) := Nat.pow_le_pow_right (by decide) hexp
+    have : (Nat.log 2 (n + 4) + 1) * d ≤ d * L := by
+      have : Nat.log 2 (n + 4) + 1 ≤ L := by omega
+      nlinarith
+    nat_log
   have hJ_le : J + 1 ≤ (d + 2) * L * t := by
     have h1 : t * (Nat.size t + 1) + 1 ≤ t * (d * L + 2) := by
       have hmul := Nat.mul_le_mul_left t (Nat.add_le_add_right htsize 1)
@@ -164,29 +159,14 @@ private theorem poly_clock_nlogn_bound {d n : ℕ} (hd : 1 ≤ d) :
           omega)
       _ = (d + 2) * L * t := by ring
   have hlogJ : Nat.log 2 (J + 1) + 1 ≤ (2 * d + 4) * L := by
-    have h1 : J + 1 < 2 ^ ((2 * d + 3) * L) := by
-      have hlt1 : n + 1 < 2 ^ L :=
-        (by omega : n + 1 < n + 4).trans
-          ((Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 4)).trans_le
-            (Nat.pow_le_pow_right (by decide) (by omega)))
-      have hlt2 : t < 2 ^ (d * L) := by
-        calc t = (n + 1) ^ d := rfl
-          _ < (2 ^ L) ^ d := Nat.pow_lt_pow_left hlt1 (by omega)
-          _ = 2 ^ (d * L) := by rw [← pow_mul, mul_comm]
-      have hlt3 : (d + 2) * L ≤ 2 ^ ((d + 3) * L) := by
-        have hmul : (d + 2) * L ≤ 2 ^ (d + 2) * 2 ^ L :=
-          Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self.le
-        rw [← pow_add] at hmul
-        exact hmul.trans (Nat.pow_le_pow_right (by decide) (by clear * - hL5; nlinarith))
-      calc J + 1 ≤ (d + 2) * L * t := hJ_le
-        _ < 2 ^ ((d + 3) * L) * 2 ^ (d * L) :=
-          Nat.mul_lt_mul_of_le_of_lt hlt3 hlt2 (Nat.two_pow_pos _)
-        _ = 2 ^ ((2 * d + 3) * L) := by rw [← pow_add]; congr 1; ring
-    have hlt_log := Nat.log_lt_of_lt_pow (by omega) h1
-    have hstep : (2 * d + 3) * L + 1 ≤ (2 * d + 4) * L := by
-      have hEq : (2 * d + 4) * L = (2 * d + 3) * L + L := by ring
-      omega
-    omega
+    have hlt_log : Nat.log 2 (J + 1) < (2 * d + 3) * L := by
+      have h1 : d + 2 + L + d * L ≤ (2 * d + 3) * L := by nlinarith
+      have h2 : 0 < (2 * d + 3) * L := Nat.mul_pos (by omega) (by omega)
+      have h3 : (d + 2) * L ≤ 2 ^ (d + 2 + L) := by nat_log
+      have h4 : t < 2 ^ (d * L) := Nat.size_le.mp htsize
+      nat_log
+    clear * - hlt_log hL5
+    nlinarith
   have hcoef : (d + 2) * (2 * d + 4) ≤ (4 * d + 8) ^ 2 := by clear * -; nlinarith
   calc _ ≤ ((d + 2) * L * t) * ((2 * d + 4) * L) := Nat.mul_le_mul hJ_le hlogJ
     _ = ((d + 2) * (2 * d + 4)) * (L ^ 2 * t) := by ring
@@ -216,13 +196,12 @@ private theorem eventually_poly_dom_adviceTimeDiagonal (d c k : ℕ) (hd : 1 ≤
     have : (c + 2) * L = c * L + 2 * L := by ring
     omega
   have h2α : 2 ^ an ≤ 2 ^ c * (n + 1) ^ c := by
-    dsimp only [an]; rw [mul_comm c, pow_mul]
-    have hbase : 2 ^ Nat.log 2 (n + 2) ≤ 2 * (n + 1) :=
-      (Nat.pow_log_le_self 2 (by omega)).trans (by omega)
-    exact (Nat.pow_le_pow_left hbase c).trans_eq (mul_pow 2 (n + 1) c)
+    dsimp only [an]
+    rw [mul_comm c, pow_mul, ← mul_pow]
+    exact Nat.pow_le_pow_left (by nat_log) c
   have h2β : 2 ^ bn ≤ L := by
     dsimp only [bn]
-    have := Nat.pow_log_le_self 2 (by omega : Nat.log 2 (n + 4) + 2 ≠ 0); omega
+    nat_log
   have houter : (an + bn + 2) * 2 ^ (an + bn) ≤ 2 ^ c * (c + 2) * L ^ 2 * (n + 1) ^ c := by
     have h2ab : 2 ^ (an + bn) ≤ 2 ^ c * (n + 1) ^ c * L := by
       rw [pow_add]; exact Nat.mul_le_mul h2α h2β
@@ -306,9 +285,9 @@ theorem DTIME_poly_not_subset_infinitelyOften_DTIMEWithAdvice_log (d c : ℕ) (h
     rw [tendsto_atTop_atTop]
     intro M
     refine ⟨2 ^ (2 ^ M), fun n hn => ?_⟩
-    have h1 : 2 ^ M ≤ Nat.log 2 (n + 4) :=
-      (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr (hn.trans (by omega))
-    exact (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr (h1.trans (by omega))
+    dsimp only [β]
+    have : 2 ^ M ≤ Nat.log 2 (n + 4) := by nat_log
+    nat_log
   have hblock : ∀ᶠ n in atTop, dyadicBlockExp (α n) (β n) ≤ n := by
     filter_upwards [eventually_log_pow_le_succ (c + 4) 1, eventually_ge_atTop 10] with n hn h10
     have hα_le : α n ≤ c * Nat.log 2 (n + 4) :=

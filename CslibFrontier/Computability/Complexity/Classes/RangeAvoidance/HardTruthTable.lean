@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -597,29 +598,20 @@ than `N` bits. -/
 private theorem compactCodeLen_lt_self {N : ℕ} (hN : 256 ≤ N) :
     compactCodeLen (Nat.clog 2 N) (hardTruthTableThreshold N) < N := by
   set k := Nat.log 2 N
-  have hk : 8 ≤ k := (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by norm_num; exact hN)
+  have hk : 8 ≤ k := by nat_log
   have hpow_le : 2 ^ k ≤ N := Nat.pow_log_le_self 2 (by omega)
-  have hlt_pow : N < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self one_lt_two N
   set n := Nat.clog 2 N
   set s := hardTruthTableThreshold N
-  have hn_le : n ≤ k + 1 := Nat.clog_le_of_le_pow hlt_pow.le
+  have hn_le : n ≤ k + 1 := by nat_log
   have h2ks : 2 * k * s ≤ N := Nat.mul_div_le N (2 * k)
   have hs_lt : s < 2 ^ (k - 3) := by
-    have h16 : 16 * s < 16 * 2 ^ (k - 3) := by
-      have hpow16 : 16 * 2 ^ (k - 3) = 2 ^ (k + 1) := by
-        calc 16 * 2 ^ (k - 3) = 2 ^ 4 * 2 ^ (k - 3) := by norm_num
-          _ = 2 ^ (4 + (k - 3)) := (pow_add 2 4 (k - 3)).symm
-          _ = 2 ^ (k + 1) := by congr 1; omega
-      calc 16 * s ≤ 2 * k * s := Nat.mul_le_mul_right s (by omega)
-        _ ≤ N := h2ks
-        _ < 2 ^ (k + 1) := hlt_pow
-        _ = 16 * 2 ^ (k - 3) := hpow16.symm
+    have : 16 * s ≤ 2 * k * s := Nat.mul_le_mul_right s (by omega)
+    have h16 : 16 * s < 16 * 2 ^ (k - 3) := by nat_log
     omega
-  have hns_le : n + s ≤ 2 ^ (k - 2) := by
-    have h1 := add_one_le_two_pow_sub_three hk
-    rw [show k - 2 = (k - 3) + 1 by omega, pow_succ]
-    omega
-  have hw_le : wireBits n s ≤ k - 2 := Nat.clog_le_of_le_pow hns_le
+  have h1 := add_one_le_two_pow_sub_three hk
+  have hw_le : wireBits n s ≤ k - 2 := by
+    unfold wireBits
+    nat_log
   have hk_lt_s : k - 1 ≤ s := by
     refine (Nat.le_div_iff_mul_le (by omega : 0 < 2 * k)).mpr ?_
     rw [Nat.mul_comm]

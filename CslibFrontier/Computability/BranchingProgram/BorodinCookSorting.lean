@@ -22,6 +22,7 @@ import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1999,18 +2000,8 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
           ⟨((out.drop (j.val * b - off.val)).take b).foldr Nat.bit 0 % 4,
             Nat.mod_lt _ (by decide)⟩
         have hmul_lt : P.size * (n * b) < 2 ^ k := by
-          have h1 : P.size ≤ 2 ^ Nat.clog 2 P.size := Nat.le_pow_clog one_lt_two P.size
-          have h2 : n < 2 ^ Nat.clog 2 P.size := by omega
-          have h3 : b ≤ 2 ^ Nat.clog 2 b := Nat.le_pow_clog one_lt_two b
-          have hmul1 : P.size * n < 2 ^ (2 * Nat.clog 2 P.size) := by
-            rw [two_mul, pow_add]
-            exact Nat.mul_lt_mul_of_le_of_lt h1 h2 (Nat.two_pow_pos _)
-          have hmul2 : P.size * (n * b) < 2 ^ (2 * Nat.clog 2 P.size + Nat.clog 2 b) := by
-            rw [← mul_assoc, pow_add]
-            exact Nat.mul_lt_mul_of_lt_of_le hmul1 h3 (Nat.two_pow_pos _)
-          exact hmul2.trans_le (Nat.pow_le_pow_right two_pos (by
-            dsimp only [k, S]
-            omega))
+          have : n ≤ P.size := by omega
+          nat_log
         exact not_cover_finWindow_of_mul_lt_two_pow hn8 hnR P startOf extOf hmul_lt fun e => by
           set x := blockOffsetInput hnR e
           have hlen_eval : (P.eval x).length = n * b := by
@@ -2253,21 +2244,7 @@ theorem clog_boundedStorage_config_card_le {k m s T : ℕ} {State : Type*}
     dsimp only [D, E]
     rw [← mul_assoc]
     exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left _ (Nat.le_succ k))
-  refine Nat.clog_le_of_le_pow ?_
-  have h1 : T + 1 ≤ 2 ^ Nat.clog 2 (T + 1) := Nat.le_pow_clog one_lt_two _
-  have h2 : m + 2 ≤ 2 ^ Nat.clog 2 (m + 2) := Nat.le_pow_clog one_lt_two _
-  have h3 : B ≤ 2 ^ Nat.clog 2 B := Nat.le_pow_clog one_lt_two _
-  have h4 : 3 ≤ 2 ^ 2 := by norm_num
-  calc (T + 1) * (m + 2) *
-        Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
-      ≤ 2 ^ Nat.clog 2 (T + 1) * 2 ^ Nat.clog 2 (m + 2) *
-          (2 ^ Nat.clog 2 B * 2 ^ (D * s)) * 2 ^ 2 := by
-        gcongr
-        exact hsbk.trans (Nat.mul_le_mul_right _ h3)
-    _ = 2 ^ (D * s + Nat.clog 2 B + Nat.clog 2 (T + 1) + Nat.clog 2 (m + 2) + 2) := by
-        simp only [← pow_add]
-        congr 1
-        omega
+  nat_log
 
 /-- **Linear-space-parameter form of the native `MultiTapeTM` write-only sorting lower bound**,
 after [BorodinCook1982]: eliminates `Fintype.card (BoundedStorage ...)` explicitly in terms of

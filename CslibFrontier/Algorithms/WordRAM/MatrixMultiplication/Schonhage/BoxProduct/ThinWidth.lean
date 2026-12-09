@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Bounds
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinEnvelopes
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -83,19 +84,10 @@ public theorem thin_envelopes (m t N Q A : ℕ) (ht : t ≤ m) (hN : D m ^ 18 �
 public theorem thin_admissionWidth_le (m t N Q A : ℕ) (ht : t ≤ m)
     (hN : D m ^ 18 ≤ N) :
     admissionWidth (21 * m) m t N Q A ≤ 128 * Nat.clog 2 (N + Q + A + 2) := by
-  let S := N + Q + A + 2
-  have hs : 1 < S := by dsimp only [S]; omega
-  have hl := Nat.clog_pos (by decide : 1 < (2 : ℕ)) hs
-  have hp := Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) S
+  have hl : 1 ≤ Nat.clog 2 (N + Q + A + 2) := by nat_log
   have he := (thin_envelopes m t N Q A ht hN).1
-  have hpow : magnitudeBound (21 * m) A + wordBudget (21 * m) m t N Q + 1 ≤
-      2 ^ (60 + 12 * Nat.clog 2 S) := by
-    calc _ ≤ 2 ^ 60 * S ^ 12 := he
-      _ ≤ 2 ^ 60 * (2 ^ Nat.clog 2 S) ^ 12 := Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_left hp 12)
-      _ = _ := by rw [pow_add, ← pow_mul, Nat.mul_comm (Nat.clog 2 S) 12]
-  have hc := (Nat.clog_le_iff_le_pow (by decide : 1 < (2 : ℕ))).mpr hpow
+  have hc : Nat.clog 2 (magnitudeBound (21 * m) A + wordBudget (21 * m) m t N Q + 1) ≤
+      60 + 12 * Nat.clog 2 (N + Q + A + 2) := by nat_log
   unfold admissionWidth
-  dsimp only [S] at hc hl
   omega
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct

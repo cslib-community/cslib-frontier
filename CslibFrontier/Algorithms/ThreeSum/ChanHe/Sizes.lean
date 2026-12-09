@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Explicit Chan–He size bounds for polynomially bounded integers
@@ -50,11 +51,9 @@ def workBound (κ n : ℕ) : ℕ := numBound κ n * (2 * mPar n (2 * n ^ κ) * (
 
 /-- `labelBits (2 n^κ) ≤ κ(⌊log₂ n⌋ + 1) + 3`. -/
 theorem labelBits_pow_le (n κ : ℕ) : labelBits (2 * n ^ κ) ≤ κ * (Nat.log 2 n + 1) + 3 := by
-  have hn : n ≤ 2 ^ (Nat.log 2 n + 1) := (Nat.lt_pow_succ_log_self (by norm_num) n).le
-  refine Nat.succ_le_succ ((Nat.log_mono_right ?_).trans_eq
-    (Nat.log_pow (by norm_num) (κ * (Nat.log 2 n + 1) + 2)))
-  calc 2 * (2 * n ^ κ) ≤ 2 * (2 * (2 ^ (Nat.log 2 n + 1)) ^ κ) := by gcongr
-    _ = 2 ^ (κ * (Nat.log 2 n + 1) + 2) := by rw [← pow_mul, mul_comm κ]; ring
+  unfold labelBits
+  rw [mul_comm κ]
+  exact Nat.add_le_add_right (by nat_log) 1
 
 /-- An explicit square-root times squared-logarithm bound on the searched primes.
 This elementary estimate is original to the adaptation; it is a size bound, not a time bound. -/
@@ -73,18 +72,9 @@ theorem mPar_pow_le (n κ : ℕ) :
       _ ≤ 5 * ((κ + 3) * L) * (Nat.sqrt n + 1) + (Nat.sqrt n + 1) * L :=
           Nat.add_le_add_left (by nlinarith) _
       _ = A * (Nat.sqrt n + 1) * L := by dsimp [A]; ring
-  have hpow : wPar n (2 * n ^ κ) + 1 ≤ 2 ^ (A + 2 * L) :=
-    calc wPar n (2 * n ^ κ) + 1 ≤ A * (Nat.sqrt n + 1) * L := hw
-      _ ≤ 2 ^ A * 2 ^ L * 2 ^ L := Nat.mul_le_mul
-          (Nat.mul_le_mul (Nat.lt_two_pow_self (n := A)).le
-            ((Nat.add_le_add_right (Nat.sqrt_le_self n) 1).trans
-              (Nat.lt_pow_succ_log_self (by decide) n)))
-          (Nat.lt_two_pow_self (n := L)).le
-      _ = 2 ^ (A + 2 * L) := by
-          rw [← pow_add, ← pow_add]
-          exact congrArg (2 ^ ·) (by omega)
-  have hlog : Nat.log 2 (wPar n (2 * n ^ κ) + 1) ≤ A + 2 * L :=
-    (Nat.log_mono_right hpow).trans_eq (Nat.log_pow (by decide) _)
+  have hsqrt : Nat.sqrt n ≤ n := Nat.sqrt_le_self n
+  have hpow : A * (Nat.sqrt n + 1) * L ≤ 2 ^ (A + 2 * L) := by nat_log
+  have hlog : Nat.log 2 (wPar n (2 * n ^ κ) + 1) ≤ A + 2 * L := by nat_log
   calc mPar n (2 * n ^ κ)
       ≤ (A * (Nat.sqrt n + 1) * L) * (2 * (A + 2 * L) + 4) := by
         unfold mPar

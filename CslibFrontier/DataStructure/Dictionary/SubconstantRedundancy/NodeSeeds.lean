@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BitBu
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Regime-Switched Child-Router and Node-Level Hash Seeds
@@ -406,29 +407,19 @@ private theorem dens_routerRound_trinomial_outside_bounds_le {P : TreeSchedule} 
   have hkw : IsKWiseIndependentHash (2 * m_hi)
       (trinomialPolyHash (trinomialStep T s) (2 * m_hi) T s) :=
     isKWiseIndependentHash_trinomialPolyHash (le_two_pow_trinomialDeg T s) (le_trinomialDeg T s)
-  have h2s_le : 2 ^ s ≤ 2 ^ L_hi :=
-    calc 2 ^ s ≤ 2 ^ s * (150 * m_hi) ^ 3 := Nat.le_mul_of_pos_right _ (by positivity)
-      _ ≤ #S := hconc_hi
-      _ ≤ max (P.nHigh ℓ) 2 := hhi.trans (le_max_left _ 2)
-      _ ≤ 2 ^ L_hi := Nat.le_pow_clog Nat.one_lt_two _
-  have hnF_le : P.nFloor ℓ ≤ 2 ^ L_hi := by
-    have hnF_hi : P.nFloor ℓ ≤ P.nHigh ℓ := by
-      dsimp only [nHigh]
-      rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
-      · simp [P.nFloor_zero]
-      · rw [ite_eq_right hpos.ne']
-        omega
-    exact (hnF_hi.trans (le_max_left _ 2)).trans (Nat.le_pow_clog Nat.one_lt_two _)
-  have hpow_nat : 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2 ≤ 2 ^ m_hi :=
-    calc 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2
-        ≤ 2 * 2 ^ L_hi * (2 ^ L_hi) ^ 2 := by
-          rw [Nat.pow_succ']
-          gcongr
-      _ = 2 ^ (3 * L_hi + 1) := by
-          rw [← Nat.pow_mul, ← Nat.pow_succ', ← Nat.pow_add]
-          congr 1
-          omega
-      _ ≤ 2 ^ m_hi := Nat.pow_le_pow_right Nat.two_pos (by omega)
+  have hs_le : s ≤ L_hi := by
+    have h2s : 2 ^ s ≤ max (P.nHigh ℓ) 2 :=
+      ((Nat.le_mul_of_pos_right _ (by positivity)).trans hconc_hi).trans
+        (hhi.trans (le_max_left _ 2))
+    exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 (h2s.trans (Nat.le_pow_clog Nat.one_lt_two _))
+  have hnF_hi : P.nFloor ℓ ≤ P.nHigh ℓ := by
+    dsimp only [nHigh]
+    rcases Nat.eq_zero_or_pos ℓ with rfl | hpos
+    · simp [P.nFloor_zero]
+    · rw [ite_eq_right hpos.ne']
+      omega
+  have hnF_le : P.nFloor ℓ ≤ max (P.nHigh ℓ) 2 := hnF_hi.trans (le_max_left _ 2)
+  have hpow_nat : 2 ^ (s + 1) * (P.nFloor ℓ) ^ 2 ≤ 2 ^ m_hi := by nat_log
   have hpow_real : (2 ^ (s + 1) : ℝ) * ((1 : ℝ) / 2) ^ m_hi ≤ 1 / (P.nFloor ℓ : ℝ) ^ 2 := by
     rw [one_div_pow, mul_one_div, div_le_div_iff₀ (pow_pos two_pos m_hi) (sq_pos_of_pos hnF_pos),
       one_mul]

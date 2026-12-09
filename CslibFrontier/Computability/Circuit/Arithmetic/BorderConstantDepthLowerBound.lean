@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Unrestricted-pole-order all-field border constant-depth & growing-depth lower bounds
@@ -665,17 +666,15 @@ private theorem border_pow_lt_of_unfold {B N n c k δ Δ node : ℕ} (hn2 : 2 �
   by_contra hs
   have hB : B ≤ n ^ c := not_lt.mp hs
   have hbase : B + N + 1 ≤ n ^ (c + k + 2) := by
-    have h1 : 1 ≤ n ^ (c + k) := Nat.one_le_pow _ _ (by omega)
-    have hc_le : n ^ c ≤ n ^ (c + k) := Nat.pow_le_pow_right (by omega) (by omega)
-    have hk_le : n ^ k ≤ n ^ (c + k) := Nat.pow_le_pow_right (by omega) (by omega)
+    have h1 : 1 ≤ n ^ (c + k) := by nat_log
+    have hc_le : n ^ c ≤ n ^ (c + k) := by nat_log
+    have hk_le : n ^ k ≤ n ^ (c + k) := by nat_log
     have h3 : 3 ≤ n ^ 2 := by nlinarith
-    calc B + N + 1 ≤ 3 * n ^ (c + k) := by omega
-      _ ≤ n ^ 2 * n ^ (c + k) := Nat.mul_le_mul_right _ h3
-      _ = n ^ (c + k + 2) := by rw [← pow_add]; ring_nf
+    have hsum : B + N + 1 ≤ 3 * n ^ (c + k) := by omega
+    nat_log
   have hmono : (B + N + 1) ^ (2 * δ + 1) ≤ n ^ ((c + k + 2) * (2 * Δ + 1)) := by
-    rw [pow_mul]
-    exact (Nat.pow_le_pow_left hbase _).trans
-      (Nat.pow_le_pow_right (Nat.one_le_pow _ _ (by omega)) (by omega))
+    have : (c + k + 2) * (2 * δ + 1) ≤ (c + k + 2) * (2 * Δ + 1) := by nlinarith
+    nat_log
   exact absurd (hnode.trans hmono) (not_le_of_gt hlt)
 
 private theorem border_pow_lt_imm_core {K : Type*} [Field K] {n d N Δ c L : ℕ} [NeZero n]
@@ -684,16 +683,15 @@ private theorem border_pow_lt_imm_core {K : Type*} [Field K] {n d N Δ c L : ℕ
     (e : Fin N → Fin d × Fin n × Fin n) {F : SPFormula K⸨X⸩ N} (hFΔ : F.productDepth ≤ Δ)
     (hFP : Approximates (rename e F.polynomial) (imm K n d)) :
     n ^ c < F.nodeCount := by
-  have hn2 : 2 ≤ n := (by norm_num : 2 ≤ 2 ^ 1).trans ((Nat.pow_le_pow_right two_pos hL1).trans h2L)
+  have hn2 : 2 ≤ n := by nat_log
   have hdL : 10 * d ≤ L :=
     (Nat.mul_le_mul (by omega : 10 ≤ 4 * Δ + 10)
       ((Nat.le_succ d).trans (Nat.le_self_pow two_ne_zero _))).trans hdpow
   have hsm_nat : SPFormula.smCost d ^ Δ ≤ 2 ^ L := by
-    refine (Nat.pow_le_pow_left (SPFormula.smCost_le_two_pow Nat.lt_two_pow_self) Δ).trans ?_
-    rw [← pow_mul]
-    refine Nat.pow_le_pow_right two_pos ?_
+    have := SPFormula.smCost_le_two_pow Nat.lt_two_pow_self (d := d)
     have h4 : (2 * d + 1) * (d + 1) + 2 ≤ 4 * (d + 1) ^ 2 := by nlinarith
-    exact (Nat.mul_le_mul_right Δ h4).trans ((by nlinarith : 4 * (d + 1) ^ 2 * Δ ≤ _).trans hdpow)
+    have : ((2 * d + 1) * (d + 1) + 2) * Δ ≤ L := by nlinarith
+    nat_log
   set q := 4 ^ Δ - 1 with hqdef
   have hq : q ≠ 0 := Nat.sub_ne_zero_of_lt (Nat.one_lt_pow (by omega) (by norm_num))
   have hqR : (4 ^ Δ - 1 : ℝ) = (q : ℝ) := by
@@ -777,8 +775,10 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
   have h2M : 2 ^ M ≤ d := Nat.pow_log_le_self 2 hd_pos.ne'
   have h2d : 2 ^ d ≤ L := Nat.pow_log_le_self 2 hL_pos.ne'
   have hd18 : 18 ≤ d := by
-    have h16 : 16 ≤ 2 ^ K₀ := (by norm_num : 16 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hK₀)
-    have h65 : 2 ^ 16 ≤ 2 ^ 2 ^ K₀ := Nat.pow_le_pow_right two_pos h16
+    have h16 : 16 ≤ 2 ^ K₀ := by
+      clear * - hK₀
+      nat_log
+    have : 2 ^ 16 ≤ 2 ^ 2 ^ K₀ := Nat.pow_le_pow_right two_pos h16
     omega
   have hL4 : 4 ≤ L := by
     have : 2 ^ 18 ≤ 2 ^ d := Nat.pow_le_pow_right two_pos hd18
@@ -787,11 +787,8 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
     (Nat.log_le_self 4 _).trans ((Nat.log_le_self 2 _).trans (Nat.log_le_self 2 _))
   have hd_le_half : d ≤ 2 ^ (L / 2) := (hlog2 L hL4).trans Nat.lt_two_pow_self.le
   have h2half : 2 ^ (L / 2) ≤ m / d := by
-    refine (Nat.le_div_iff_mul_le (by omega)).mpr ?_
-    calc 2 ^ (L / 2) * d ≤ 2 ^ (L / 2) * 2 ^ (L / 2) := Nat.mul_le_mul_left _ hd_le_half
-      _ = 2 ^ (L / 2 + L / 2) := (pow_add 2 _ _).symm
-      _ ≤ 2 ^ L := Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ m := Nat.pow_log_le_self 2 (by omega)
+    clear * - hm2 hd_pos hd_le_half L
+    nat_log
   have hn1 : 1 ≤ m / d := Nat.one_le_two_pow.trans h2half
   have hsz : (d - 1) * (m / d) + 1 ≤ m := by
     have hmul : d * (m / d) ≤ m := Nat.mul_div_le m d
@@ -801,10 +798,8 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
         _ = d * (m / d) := by rw [this]
     omega
   have hm_lt : m < (m / d) ^ 3 := by
-    calc m < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self one_lt_two m
-      _ ≤ 2 ^ (3 * (L / 2)) := Nat.pow_le_pow_right two_pos (by omega)
-      _ = (2 ^ (L / 2)) ^ 3 := by rw [pow_mul']
-      _ ≤ (m / d) ^ 3 := Nat.pow_le_pow_left h2half 3
+    clear * - hL4 h2half L
+    nat_log
   have hquad : 2 * ((4 * Δ + 10) * (d + 1) ^ 2) ≤ L := by
     have h1 : 2 * (4 * Δ + 10) ≤ 28 * (d + 1) := by omega
     calc 2 * ((4 * Δ + 10) * (d + 1) ^ 2) = (2 * (4 * Δ + 10)) * (d + 1) ^ 2 := by ring
@@ -813,12 +808,14 @@ private theorem border_tower_arith {K₀ m : ℕ} (hK₀ : 4 ≤ K₀) (hm : bor
       _ ≤ 2 ^ d := hcube d hd18
       _ ≤ L := h2d
   refine ⟨hm2, hΔ1, by omega, hn1, hsz, h2half, hm_lt, hquad, fun A hA => ?_⟩
-  calc A ^ (4 ^ Δ - 1) ≤ (2 ^ Kv) ^ (4 ^ Δ - 1) := Nat.pow_le_pow_left hA _
-    _ ≤ (2 ^ Kv) ^ Kv := Nat.pow_le_pow_right Nat.one_le_two_pow (by omega)
-    _ = 2 ^ (Kv ^ 2) := by rw [← pow_mul, sq]
-    _ ≤ 2 ^ (2 ^ Kv) := Nat.pow_le_pow_right two_pos (Nat.sq_le_two_pow hK4)
-    _ ≤ 2 ^ M := Nat.pow_le_pow_right two_pos h2K
-    _ ≤ d := h2M
+  have hsq : Kv * (4 ^ Δ - 1) ≤ 2 ^ Kv := by
+    have : 4 ^ Δ - 1 ≤ Kv := by omega
+    have := Nat.sq_le_two_pow hK4
+    nlinarith
+  change A ≤ 2 ^ Kv at hA
+  refine Nat.le_trans ?_ h2M
+  clear * - hA hsq h2K
+  nat_log
 
 /-- **Field-uniform superpolynomial constant-depth border lower bound for formulas approximating
 `IMM_{n, d(n)}`** for any `d(n) → ∞` (unrestricted Laurent pole order, threshold `n₀` independent
@@ -837,16 +834,16 @@ theorem SPFormula.exists_forall_pow_lt_nodeCount_of_approximates_imm_of_tendsto 
   refine ⟨max n₁ (2 ^ 2 ^ D), fun K _ n hn _ N e F hFΔ hFP => ?_⟩
   have hLD : 2 ^ D ≤ Nat.log 2 n :=
     Nat.le_log_of_pow_le one_lt_two ((le_max_right _ _).trans hn)
-  have hL_ne : Nat.log 2 n ≠ 0 := by have := Nat.one_le_two_pow (n := D); omega
+  have hL_pos : 1 ≤ Nat.log 2 n := by nat_log
   set d' := min (d n) (Nat.log 2 (Nat.log 2 n))
-  obtain ⟨hdq, hdpow_two⟩ := hD d' (le_min (hn₁ n ((le_max_left _ _).trans hn))
-    (Nat.le_log_of_pow_le one_lt_two hLD))
-  have h2d' : 2 ^ d' ≤ Nat.log 2 n :=
-    (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans (Nat.pow_log_le_self 2 hL_ne)
+  obtain ⟨hdq, hdpow_two⟩ := hD d' (le_min (hn₁ n ((le_max_left _ _).trans hn)) (by nat_log))
+  have h2d' : 2 ^ d' ≤ Nat.log 2 n := by
+    have : d' ≤ Nat.log 2 (Nat.log 2 n) := min_le_right _ _
+    nat_log
   obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
     SPFormula.exists_approximates_of_isProjection e (immVarEquiv n d') hFP
       (isProjection_imm_of_le (min_le_left _ _))
-  exact (border_pow_lt_imm_core (le_max_right Δ 1) (by omega)
+  exact (border_pow_lt_imm_core (le_max_right Δ 1) hL_pos
     (Nat.pow_log_le_self 2 (NeZero.ne n)) (Nat.lt_pow_succ_log_self one_lt_two n)
     hdq (hdpow_two.trans h2d') (immVarEquiv n d') (hGΔ.trans (hFΔ.trans (le_max_left Δ 1)))
     hGP).trans_le hGnode
@@ -940,7 +937,7 @@ private theorem border_imm_square_growing_depth_core (c : ℕ) :
   obtain ⟨G, hGP, hGnode, hGΔ⟩ :=
     SPFormula.exists_approximates_of_isProjection e (immVarEquiv n d') hFP
       (isProjection_imm_of_le ((Nat.log_le_self 2 _).trans (Nat.log_le_self 2 n)))
-  have hL1 : 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two (by simpa only [pow_one] using hn2)
+  have hL1 : 1 ≤ Nat.log 2 n := by nat_log
   have hdpow : (4 * Δ + 10) * (d' + 1) ^ 2 ≤ Nat.log 2 n :=
     (Nat.le_mul_of_pos_left _ two_pos).trans hquad
   exact (border_pow_lt_imm_core hΔ1 hL1

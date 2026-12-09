@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Correctness
 import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -60,22 +61,14 @@ satisfying `2 * n ≤ N ≤ 4 * n` for every `n ≥ 1`. -/
   Nat.log 2 (max 1 n) + 1
 
 theorem two_mul_le_two_pow_fftLog (n : ℕ) : 2 * n ≤ 2 ^ (fftLog n + 1) := by
-  by_cases hn : n = 0
-  · subst hn; simp
-  · have hpos : 0 < max 1 n := by omega
-    have hlt : max 1 n < 2 ^ (Nat.log 2 (max 1 n) + 1) :=
-      Nat.lt_pow_succ_log_self one_lt_two (max 1 n)
-    have h1 : 2 ^ (fftLog n + 1) = 2 * 2 ^ (Nat.log 2 (max 1 n) + 1) := by
-      rw [fftLog, pow_succ']
-    omega
+  unfold fftLog
+  have : n ≤ max 1 n := le_max_right 1 n
+  nat_log
 
 theorem two_pow_fftLog_le_four_mul {n : ℕ} (hn : 1 ≤ n) :
     2 ^ (fftLog n + 1) ≤ 4 * n := by
-  have hmax : max 1 n = n := max_eq_right hn
-  have hle : 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have h1 : 2 ^ (fftLog n + 1) = 4 * 2 ^ Nat.log 2 n := by
-    rw [fftLog, hmax, pow_succ, pow_succ]; ring
-  omega
+  rw [fftLog, max_eq_right hn]
+  nat_log
 
 /-- Wrap-around Toeplitz kernel padding over `[Zero α]`: places `τ(r)` at `0 ≤ r < n`,
 `τ(r - N)` at `N - n < r < N`, and `0` elsewhere, where `N = 2 ^ (fftLog n + 1)`. -/

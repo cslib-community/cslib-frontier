@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -43,18 +44,12 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 private theorem clog_two_eq (n : ℕ) : Nat.clog 2 n =
     if n ≤ 2 ^ (n.size - 1) then n.size - 1 else n.size := by
   have hlo : n.size - 1 ≤ Nat.clog 2 n := by
-    have hs : n.size ≤ Nat.clog 2 n + 1 := Nat.size_le.mpr
-      ((Nat.le_pow_clog (by decide : 1 < 2) n).trans_lt (by
-        rw [pow_succ]
-        have := Nat.two_pow_pos (Nat.clog 2 n)
-        omega))
+    have hs : n.size ≤ Nat.clog 2 n + 1 := Nat.size_le.mpr (by nat_log)
     omega
   have hhi : Nat.clog 2 n ≤ n.size := Nat.clog_le_of_le_pow (Nat.lt_size_self n).le
   split
-  · rename_i h
-    exact Nat.le_antisymm (Nat.clog_le_of_le_pow h) hlo
-  · rename_i h
-    have := (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mpr (Nat.lt_of_not_ge h)
+  · exact Nat.le_antisymm (by nat_log) hlo
+  · have : n.size - 1 < Nat.clog 2 n := by nat_log
     omega
 
 /-- Compute the base-two ceiling logarithm of a binary natural, returning a unary counter.

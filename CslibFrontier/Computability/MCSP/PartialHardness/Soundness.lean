@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.WeightedTail
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -107,13 +108,13 @@ at most `λ`, the input length is at most `(1 + 2 k Δ²) ⌈log₂ λ⌉ + Δ²
 theorem inputLength_le_clog {I : CMMSAInstance} {Δ k lam : ℕ} (hm : I.formulas.length ≤ lam)
     (hw : ∀ w ∈ I.weights, w ≤ lam) :
     inputLength I Δ k lam ≤ Nat.clog 2 lam + Δ ^ 2 * (2 * k * Nat.clog 2 lam + 1) := by
-  have hlamL : lam ≤ 2 ^ Nat.clog 2 lam := Nat.le_pow_clog Nat.one_lt_two _
-  have hidx : indexWidth I ≤ Nat.clog 2 lam := Nat.clog_le_of_le_pow (hm.trans hlamL)
+  have hidx : indexWidth I ≤ Nat.clog 2 lam := by
+    unfold indexWidth
+    nat_log
   have hvar (v : ℕ) (hv : v < I.weights.length) : varLength I lam v ≤ 2 * Nat.clog 2 lam := by
-    refine Nat.clog_le_of_le_pow ?_
-    calc I.weights.getD v 0 * lam ≤ lam * lam := Nat.mul_le_mul_right _ (hw _ (List.getD_mem 0 hv))
-      _ ≤ 2 ^ Nat.clog 2 lam * 2 ^ Nat.clog 2 lam := Nat.mul_le_mul hlamL hlamL
-      _ = 2 ^ (2 * Nat.clog 2 lam) := by rw [← pow_add, two_mul]
+    have := hw _ (List.getD_mem 0 hv)
+    unfold varLength
+    nat_log
   have hW : seedWidth I lam ≤ 2 * Nat.clog 2 lam :=
     Finset.sup_le fun v hv => hvar v (Finset.mem_range.1 hv)
   have h1 : slotWidth I k lam ≤ 2 * k * Nat.clog 2 lam + 1 :=
@@ -142,9 +143,8 @@ private theorem eventually_log_inputLength_le (Δ k : ℕ) {C ε : ℝ} (hC : 0 
     (2 * C * (Real.log (4 * Δ ^ 4) + Δ ^ 2 * Real.log 2)) hε)
   filter_upwards [eventually_ge_atTop (2 ^ L₀)] with lam hlam I hm hw
   have hlam1 : 1 ≤ lam := le_trans Nat.one_le_two_pow hlam
-  have hL' : L₀ ≤ Nat.clog 2 lam := by
-    rw [← Nat.clog_pow 2 L₀ Nat.one_lt_two]
-    exact Nat.clog_mono_right 2 hlam
+  have hL' : L₀ ≤ Nat.clog 2 lam :=
+    (by nat_log : L₀ ≤ Nat.log 2 lam).trans (Nat.log_le_clog 2 lam)
   have hpow : (2 : ℝ) ^ Nat.clog 2 lam ≤ 2 * lam := by
     exact_mod_cast Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
   have hA : (inputLength I Δ k lam : ℝ) ≤
@@ -354,9 +354,8 @@ theorem three_mul_card_toInstance_mem_PartialMCSP_le (Δ k P : ℕ) (hP : 0 < P)
   have hΛlam : Λ ≤ lam := ((le_max_right _ _).trans (le_max_left _ _)).trans hlam₀lam
   -- `L' = ⌈log₂ λ⌉`.
   set L' := Nat.clog 2 lam with hL'
-  have hL'₀ : L₀ ≤ L' := by
-    rw [hL', ← Nat.clog_pow 2 L₀ Nat.one_lt_two]
-    exact Nat.clog_mono_right 2 hL₀lam
+  have hL'₀ : L₀ ≤ L' :=
+    (by nat_log : L₀ ≤ Nat.log 2 lam).trans (Nat.log_le_clog 2 lam)
   -- `L = ⌈log₂ (2 θ λ)⌉`.
   have hθ1 : 1 ≤ I.threshold := hwf.threshold_pos
   set L := tableLength I lam with hL

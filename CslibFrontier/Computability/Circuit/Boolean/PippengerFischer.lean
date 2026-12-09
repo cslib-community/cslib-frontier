@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Data.Nat.Log
@@ -2132,13 +2133,8 @@ private theorem sum_rebalanceCost_le (K T : ℕ) :
 
 private theorem clog_add_four_le_three_mul_log (m : ℕ) :
     Nat.clog 2 (m + 4) ≤ 3 * (Nat.log 2 (m + 2) + 1) := by
-  have h1 : m + 4 ≤ 4 * (m + 2) := by omega
-  have h2 : m + 2 < 2 ^ (Nat.log 2 (m + 2) + 1) := Nat.lt_pow_succ_log_self (by norm_num) (m + 2)
-  have h3 : m + 4 ≤ 2 ^ (Nat.log 2 (m + 2) + 3) := by
-    calc m + 4 ≤ 4 * (m + 2) := h1
-      _ ≤ 4 * 2 ^ (Nat.log 2 (m + 2) + 1) := Nat.mul_le_mul_left 4 h2.le
-      _ = 2 ^ (Nat.log 2 (m + 2) + 3) := by ring
-  have hclog : Nat.clog 2 (m + 4) ≤ Nat.log 2 (m + 2) + 3 := Nat.clog_le_of_le_pow h3
+  have : m + 4 ≤ 4 * (m + 2) := by omega
+  have hclog : Nat.clog 2 (m + 4) ≤ Nat.log 2 (m + 2) + 3 := by nat_log
   omega
 
 private theorem two_pow_clog_add_four_le (m : ℕ) :
@@ -2260,19 +2256,9 @@ theorem exists_complexity_slice_nlogn_of_computableInTime {α : Type*} {enc : α
   rw [MachineSimulation.mem_acceptedWithin_iff, ((htm a).runFrom_of_le le_rfl).2, encBool_apply]
   simp [OutView.ofList]
 
-private theorem log_add_one_le_mul_of_le_mul {a b K : ℕ} (hK : 1 ≤ K) (hb : 1 ≤ b)
-    (hle : a ≤ K * b) :
+private theorem log_add_one_le_mul_of_le_mul {a b K : ℕ} (hle : a ≤ K * b) :
     Nat.log 2 a + 1 ≤ (Nat.log 2 K + 2) * (Nat.log 2 b + 1) := by
-  have hmono : Nat.log 2 a ≤ Nat.log 2 (K * b) := Nat.log_mono_right hle
-  have hlt : K * b < 2 ^ (Nat.log 2 K + Nat.log 2 b + 2) := by
-    have hK' : K < 2 ^ (Nat.log 2 K + 1) := Nat.lt_pow_succ_log_self (by norm_num) K
-    have hb' : b < 2 ^ (Nat.log 2 b + 1) := Nat.lt_pow_succ_log_self (by norm_num) b
-    calc K * b < 2 ^ (Nat.log 2 K + 1) * 2 ^ (Nat.log 2 b + 1) := Nat.mul_lt_mul'' hK' hb'
-      _ = 2 ^ (Nat.log 2 K + Nat.log 2 b + 2) := by rw [← pow_add]; ring_nf
-  have hpos : K * b ≠ 0 := Nat.mul_ne_zero (by omega) (by omega)
-  have hlogK : Nat.log 2 (K * b) < Nat.log 2 K + Nat.log 2 b + 2 :=
-    (Nat.log_lt_iff_lt_pow (by norm_num) hpos).2 hlt
-  have h1 : 1 ≤ Nat.log 2 b + 1 := Nat.succ_pos _
+  have hlogK : Nat.log 2 a < Nat.log 2 K + Nat.log 2 b + 2 := by nat_log
   nlinarith
 
 /-- **Pippenger–Fischer (1979) `DTIME(t) ⊆ SIZE(O((n + t) log(n + t)))`**
@@ -2293,7 +2279,7 @@ theorem exists_mem_SIZE_nlogn_of_mem_DTIME {L : Language Bool} {t : ℕ → ℕ}
     dsimp only [K]; nlinarith
   have hlog (n : ℕ) : Nat.log 2 (n + (c₁ * t n + c₂) + 2) + 1 ≤
       (Nat.log 2 K + 2) * (Nat.log 2 (n + t n + 2) + 1) :=
-    log_add_one_le_mul_of_le_mul (by dsimp only [K]; omega) (by omega) (hlin n)
+    log_add_one_le_mul_of_le_mul (hlin n)
   refine ⟨C₀ * K * (Nat.log 2 K + 2), fun n => ?_⟩
   rw [hLL']
   calc complexity Boolean.interpretation (single (L'.slice n))
@@ -2339,7 +2325,7 @@ theorem complexity_b2_slice_le_nlogn_of_computableInLinearTime
     dsimp only [K]; nlinarith
   have hlog (n : ℕ) : Nat.log 2 (n + c₀ * (n + 1) + 2) + 1 ≤
       (Nat.log 2 K + 2) * (Nat.log 2 (n + 2) + 1) :=
-    log_add_one_le_mul_of_le_mul (by dsimp only [K]; omega) (by omega) (hlin n)
+    log_add_one_le_mul_of_le_mul (hlin n)
   refine ⟨L, C₀ * K * (Nat.log 2 K + 2), hL, fun n => ?_⟩
   calc complexity (fullInterpretation (k := 2)) (single (L.slice n))
       ≤ complexity Boolean.interpretation (single (L.slice n)) :=

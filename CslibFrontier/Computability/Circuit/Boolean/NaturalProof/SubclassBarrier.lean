@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FieldSimp
@@ -181,10 +182,8 @@ theorem truthTableLanguage_noConstantRestriction_mem_PPoly (k : ℕ → ℕ) :
       simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_option, Fintype.card_bool,
         Fintype.card_fin]
     have h34 : 3 ^ n ≤ (2 ^ n) ^ 2 := by
-      calc 3 ^ n ≤ 4 ^ n := Nat.pow_le_pow_left (by decide) n
-        _ = (2 ^ 2) ^ n := rfl
-        _ = 2 ^ (2 * n) := (pow_mul 2 2 n).symm
-        _ = (2 ^ n) ^ 2 := by rw [Nat.mul_comm, pow_mul]
+      rw [← pow_mul]
+      nat_log
     omega
   obtain ⟨gBad, hgBad_iff, hgBad_syn⟩ :=
     Synthesis.exists_exists_mem J gS hJ_card fun p _ => hgS_syn p
@@ -343,21 +342,10 @@ theorem isUseful_AC0_noConstantRestriction {k : ℕ → ℕ} {pk : ℕ → ℕ}
   filter_upwards [eventually_poly_log_lt_self htot] with n hn C hCd hCs f hf hcomp
   let t : ℕ := Nat.log 2 (s n) + 2
   have ht2 : 2 ≤ t := Nat.le_add_left 2 _
-  have hsize_lt : C.size < 2 ^ t := by
-    have hlt1 : s n < 2 ^ (Nat.log 2 (s n) + 1) := Nat.lt_pow_succ_log_self one_lt_two (s n)
-    have hle2 : 2 ^ (Nat.log 2 (s n) + 1) ≤ 2 ^ t := Nat.pow_le_pow_right two_pos (by omega)
-    exact hCs.trans_lt (hlt1.trans_le hle2)
+  have hsize_lt : C.size < 2 ^ t := by nat_log
   have ht_le : t ≤ tBound (Nat.log 2 n + 1) := by
-    set L := Nat.log 2 n + 1
-    have hnL : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
-    have ha2 : a ≤ 2 ^ a := Nat.lt_two_pow_self.le
-    have hs_pow : s n ≤ 2 ^ (a + L * b) := by
-      calc s n ≤ a * (n + 1) ^ b := hs_le n
-        _ ≤ 2 ^ a * (2 ^ L) ^ b := Nat.mul_le_mul ha2 (Nat.pow_le_pow_left hnL b)
-        _ = 2 ^ (a + L * b) := by rw [← pow_mul, ← pow_add]
-    have hlog_s : Nat.log 2 (s n) ≤ a + L * b := by
-      have := Nat.log_monotone (b := 2) hs_pow
-      rwa [Nat.log_pow one_lt_two] at this
+    have := hs_le n
+    have : Nat.log 2 (s n) ≤ a + (Nat.log 2 n + 1) * b := by nat_log
     dsimp only [t, tBound]
     omega
   have hprod_le : (k n + t) * (16 * t + 1) ^ C.depth ≤ n := by
@@ -381,13 +369,8 @@ theorem isNatural_and_isUseful_AC0_noConstantRestriction_log :
   refine ⟨isNatural_PPoly_noConstantRestriction ?_,
     isUseful_AC0_noConstantRestriction (pk := fun L => L + 2) (by fun_prop) fun n => by omega⟩
   refine (eventually_ge_atTop 1).mono fun n hn1 => ?_
-  have hpow : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-  calc 2 * n + 3 ≤ 4 * (n + 1) := by omega
-    _ ≤ 4 * 2 ^ (Nat.log 2 n + 1) := Nat.mul_le_mul_left 4 hpow
-    _ = 2 ^ (Nat.log 2 n + 3) := by
-        rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add]
-        congr 1
-        omega
+  have : 2 * n + 3 ≤ 4 * (n + 1) := by omega
+  nat_log
 
 /-- **No `IsExponentiallySecure` keyed family in `AC⁰`** [RazborovRudich1997; AroraBarak07]: if a
 keyed family `F` of Boolean functions is computed by unbounded-fan-in `{AND, OR, NOT}` circuits of

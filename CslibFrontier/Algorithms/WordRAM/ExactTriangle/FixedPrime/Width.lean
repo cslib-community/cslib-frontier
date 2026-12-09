@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Indexing
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.NumericBounds
 import CslibFrontier.Computability.WordRAM.Admission
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Original-input bounds for the catalogue controller
@@ -92,35 +93,14 @@ All source-regime bounds remain explicit; this is not a bound for arbitrary scal
 theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
     (hD : D ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
     admissionWidth n D g p A ≤ (257 * κ + 5909) * Nat.clog 2 (n + 2) := by
-  let b := n + 2
-  have hb : 2 ≤ b := by dsimp only [b]; omega
-  have hnB : n ≤ b := by dsimp only [b]; omega
-  have hfour : p * n * n * n ≤ b ^ 4 :=
-    (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (hp.trans hnB) hnB) hnB) hnB).trans_eq
-      (by ring)
-  have htwo : n * n ≤ b ^ 2 := by simpa only [pow_two] using Nat.mul_le_mul hnB hnB
-  have h4pos : 1 ≤ b ^ 4 := Nat.one_le_pow _ _ (by omega)
-  have h2pos : 1 ≤ b ^ 2 := Nat.one_le_pow _ _ (by omega)
-  have hleft : p * n * n * n + 1 ≤ b ^ 5 :=
-    (show _ ≤ 2 * b ^ 4 by omega).trans ((Nat.mul_le_mul_right _ hb).trans_eq (by ring))
-  have hright : n * n + 1 ≤ b ^ 3 :=
-    (show _ ≤ 2 * b ^ 2 by omega).trans ((Nat.mul_le_mul_right _ hb).trans_eq (by ring))
-  have hprod : (p * n * n * n + 1) * (n * n + 1) ≤ b ^ 8 :=
-    (Nat.mul_le_mul hleft hright).trans_eq (by ring)
-  have hn8 : n ≤ b ^ 8 := hnB.trans (Nat.le_self_pow (by decide) b)
-  have hc : 64 ≤ b ^ 8 := (show 64 ≤ (2 : ℕ) ^ 8 by decide).trans
-    (Nat.pow_le_pow_left hb 8)
-  have he : counterEnvelope n p ≤ b ^ 10 := by
-    calc
-      _ ≤ 3 * b ^ 8 := by unfold counterEnvelope; omega
-      _ ≤ b ^ 2 * b ^ 8 := Nat.mul_le_mul_right _
-        ((show 3 ≤ (2 : ℕ) ^ 2 by decide).trans (Nat.pow_le_pow_left hb 2))
-      _ = b ^ 10 := by ring
-  have hlog := Nat.clog_le_of_le_pow (by
-    simpa only [← Nat.pow_mul] using
-      he.trans (Nat.pow_le_pow_left (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) b) 10))
-  have hpos : 1 ≤ Nat.clog 2 b := Nat.clog_pos (by decide) (by omega : 1 < b)
+  have hpos : 1 ≤ Nat.clog 2 (n + 2) := by nat_log
+  have hlog : Nat.clog 2 (counterEnvelope n p) ≤ 20 * Nat.clog 2 (n + 2) := by
+    unfold counterEnvelope
+    have : p ≤ n + 2 := by omega
+    have : n ≤ n + 2 := by omega
+    have : p * n * n * n + 1 ≤ 2 ^ (4 * Nat.clog 2 (n + 2) + 1) := by nat_log
+    nat_log
   refine max_le (RecordWitness.admissionWidth_le_log hn hD hg hp hA) ?_
-  nlinarith only [hlog, hpos, Nat.zero_le (κ * Nat.clog 2 b)]
+  nlinarith only [hlog, hpos, Nat.zero_le (κ * Nat.clog 2 (n + 2))]
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.FixedPrime

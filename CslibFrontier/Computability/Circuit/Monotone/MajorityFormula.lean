@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Log
@@ -666,9 +667,7 @@ private theorem valiant_stage_rounds_bounds {n : ℕ} (hn : 2 ≤ n) :
       n + 1 ≤ 2 ^ r₂ ∧
       (4 : ℝ) ^ r₂ ≤ 4 * (n + 1 : ℝ) ^ (2 : ℝ) := by
   have hbound_r₁ : (n : ℝ) < (61 / 40 : ℝ) ^ (2 * (Nat.log 2 (n + 1) + 1)) := by
-    have hlt_nat : n < 2 ^ (Nat.log 2 (n + 1) + 1) := by
-      have h1 := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 1)
-      omega
+    have hlt_nat : n < 2 ^ (Nat.log 2 (n + 1) + 1) := by nat_log
     have hlt_real : (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 (n + 1) + 1) := by exact_mod_cast hlt_nat
     calc
       (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 (n + 1) + 1) := hlt_real
@@ -706,16 +705,9 @@ private theorem valiant_stage_rounds_bounds {n : ℕ} (hn : 2 ≤ n) :
         Real.rpow_le_rpow (by positivity) (by linarith) (by norm_num)
       rw [pow_succ']
       linarith
-  have hr₂_le : r₂ ≤ Nat.log 2 n + 1 := by
-    refine Nat.clog_le_of_le_pow ?_
-    have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) n
-    omega
+  have hr₂_le : r₂ ≤ Nat.log 2 n + 1 := by nat_log
   have hr₂_pow : (4 : ℝ) ^ r₂ ≤ 4 * (n + 1 : ℝ) ^ (2 : ℝ) := by
-    have h2r₂ : 2 ^ r₂ ≤ 2 * n := by
-      calc
-        2 ^ r₂ ≤ 2 ^ (Nat.log 2 n + 1) := Nat.pow_le_pow_right (by decide) hr₂_le
-        _ = 2 * 2 ^ Nat.log 2 n := by rw [pow_succ']
-        _ ≤ 2 * n := Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
+    have h2r₂ : 2 ^ r₂ ≤ 2 * n := by nat_log
     have h2r₂_real : (2 : ℝ) ^ r₂ ≤ 2 * (n + 1 : ℝ) := by cast_linarith [h2r₂]
     have h4eq : (4 : ℝ) ^ r₂ = ((2 : ℝ) ^ r₂) ^ 2 := by
       rw [← pow_mul, mul_comm r₂ 2, pow_mul]

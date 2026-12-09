@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Field.GeomSum
 
 /-!
@@ -188,19 +189,9 @@ theorem bandIdx_eq_iff {m k : ℕ} : bandIdx m = k ↔ bandStart k ≤ m ∧ m <
     omega
 
 theorem ten_add_two_mul_le_bandMargin (k : ℕ) : 10 + 2 * k ≤ bandMargin k := by
-  rcases k with _ | _ | _ | m <;> try decide
+  rcases k with _ | _ | _ | _ | m <;> try decide
   dsimp only [bandMargin, mulBaseMargin, bandStart]
-  have hm : 2 * m ≤ 2 ^ m := by
-    induction m with
-    | zero => decide
-    | succ n ih =>
-      rcases n with _ | n
-      · decide
-      · have hpos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-        calc 2 * (n + 1 + 1) = 2 * (n + 1) + 2 := by ring
-          _ ≤ 2 ^ (n + 1) + 2 * 2 ^ n := Nat.add_le_add ih (by omega)
-          _ = 2 ^ (n + 1 + 1) := by ring
-  rw [pow_add]
+  have : 8 * (m + 1) ≤ 2 ^ (m + 3) := by nat_log
   omega
 
 theorem two_mul_bandStart_gt_of_maxBand_le {t k : ℕ} (hk : maxBand t ≤ k) :

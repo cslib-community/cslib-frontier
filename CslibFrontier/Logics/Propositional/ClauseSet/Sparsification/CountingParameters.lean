@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.Choose.Real
 public import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Find
 
 /-!
@@ -104,18 +105,14 @@ private def candidateExponent (k B : ℕ) : ℕ :=
 private theorem clog_depthCoeff_le {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
     Nat.clog 2 (4 * countingDepthCoeff k (2 ^ m) * 2 ^ m) ≤
       Nat.clog 2 (4 * countingBChoiceCoeff k) + (k - 1) * m := by
-  apply Nat.clog_le_of_le_pow
-  calc 4 * countingDepthCoeff k (2 ^ m) * 2 ^ m
-      ≤ 4 * (countingBChoiceCoeff k * (2 ^ m) ^ (k - 2)) * 2 ^ m :=
-        Nat.mul_le_mul_right _
-          (Nat.mul_le_mul_left _ (countingDepthCoeff_le_mul_pow Nat.one_le_two_pow))
-    _ = (4 * countingBChoiceCoeff k) * (2 ^ m) ^ (k - 1) := by
-      rw [show k - 1 = (k - 2) + 1 by omega, pow_succ]
-      ring
-    _ ≤ 2 ^ Nat.clog 2 (4 * countingBChoiceCoeff k) * (2 ^ m) ^ (k - 1) :=
-      Nat.mul_le_mul_right _ (Nat.le_pow_clog (by decide) _)
-    _ = 2 ^ (Nat.clog 2 (4 * countingBChoiceCoeff k) + (k - 1) * m) := by
-      rw [← pow_mul, ← pow_add, Nat.mul_comm m]
+  have h1 : 4 * countingDepthCoeff k (2 ^ m) * 2 ^ m ≤
+      (4 * countingBChoiceCoeff k) * (2 ^ m) ^ (k - 1) := by
+    have := countingDepthCoeff_le_mul_pow (k := k) (M := 2 ^ m) Nat.one_le_two_pow
+    rw [show k - 1 = (k - 2) + 1 by omega, pow_succ]
+    calc 4 * countingDepthCoeff k (2 ^ m) * 2 ^ m
+        ≤ 4 * (countingBChoiceCoeff k * (2 ^ m) ^ (k - 2)) * 2 ^ m := by gcongr
+      _ = 4 * countingBChoiceCoeff k * ((2 ^ m) ^ (k - 2) * 2 ^ m) := by ring
+  nat_log
 
 private theorem offset_budget {k : ℕ} (hk : 2 ≤ k) :
     countingBChoiceCoeff k * (Nat.clog 2 (4 * countingBChoiceCoeff k) +
@@ -147,9 +144,10 @@ private theorem candidate_accepts {k B : ℕ} (hk : 2 ≤ k) :
     CountingExponentAccepts k B (candidateExponent k B) := by
   let L := Nat.clog 2 B; let g := countingBChoiceCoeff k
   let a := Nat.clog 2 (4 * g); let s := k - 1
-  have hL : Nat.clog 2 (L + 1) ≤ L := Nat.clog_le_of_le_pow Nat.lt_two_pow_self
+  have hL : Nat.clog 2 (L + 1) ≤ L := by nat_log
   have hm : candidateExponent k B ≤ offset k + 2 * L := by
-    dsimp only [candidateExponent, L] at *; omega
+    dsimp only [candidateExponent, L] at *
+    omega
   have hbudget : g * (a + s * offset k + 2 * s) ≤ 2 ^ offset k := offset_budget hk
   have hcoeff : g * (a + s * candidateExponent k B) ≤ 2 ^ offset k * (L + 1) := by
     calc g * (a + s * candidateExponent k B)
@@ -159,17 +157,13 @@ private theorem candidate_accepts {k B : ℕ} (hk : 2 ≤ k) :
               g * (a + s * (offset k + 2 * L)) + g * (a + s * offset k) * L + 2 * g * s := by ring
           omega
       _ ≤ 2 ^ offset k * (L + 1) := by gcongr
-  refine ⟨(gamma_le_two_pow_offset k).trans (Nat.pow_le_pow_right (by decide) (by
-    unfold candidateExponent; omega)), ?_⟩
-  calc B * g * Nat.clog 2 (4 * countingDepthCoeff k (2 ^ candidateExponent k B) *
-          2 ^ candidateExponent k B)
-      ≤ B * (g * (a + s * candidateExponent k B)) := by
-        rw [Nat.mul_assoc]; gcongr; exact clog_depthCoeff_le hk _
-    _ ≤ B * (2 ^ offset k * (L + 1)) := by gcongr
-    _ ≤ 2 ^ L * (2 ^ offset k * 2 ^ Nat.clog 2 (L + 1)) :=
-      Nat.mul_le_mul (Nat.le_pow_clog (by decide) B)
-        (Nat.mul_le_mul_left _ (Nat.le_pow_clog (by decide) (L + 1)))
-    _ = 2 ^ candidateExponent k B := by unfold candidateExponent; rw [pow_add, pow_add]; ring
+  have hγ := gamma_le_two_pow_offset k
+  have hbound : B * g * Nat.clog 2 (4 * countingDepthCoeff k (2 ^ candidateExponent k B) *
+      2 ^ candidateExponent k B) ≤ B * (2 ^ offset k * (L + 1)) := by
+    rw [Nat.mul_assoc]
+    exact Nat.mul_le_mul_left B ((Nat.mul_le_mul_left g (clog_depthCoeff_le hk _)).trans hcoeff)
+  unfold candidateExponent at hbound ⊢
+  exact ⟨by nat_log, by nat_log⟩
 
 private theorem exists_accepts {k : ℕ} (hk : 2 ≤ k) (B : ℕ) :
     ∃ m, CountingExponentAccepts k B m := ⟨candidateExponent k B, candidate_accepts hk⟩
@@ -270,10 +264,11 @@ tests. This is a count of candidates, not a native bit-operation bound. -/
 theorem exists_clog_countingThresholdBase_le {k : ℕ} (hk : 2 ≤ k) :
     ∃ D : ℕ, ∀ B : ℕ, 1 ≤ B →
       Nat.clog 2 (countingThresholdBase k B) ≤ D + 2 * Nat.clog 2 B := by
-  refine ⟨offset k, fun B hB => (Nat.clog_le_of_le_pow (thresholdBase_le_candidate hk hB)).trans ?_⟩
-  have h : Nat.clog 2 (Nat.clog 2 B + 1) ≤ Nat.clog 2 B :=
-    Nat.clog_le_of_le_pow Nat.lt_two_pow_self
-  dsimp only [candidateExponent]; omega
+  refine ⟨offset k, fun B hB => ?_⟩
+  have := thresholdBase_le_candidate hk hB
+  have : Nat.clog 2 (Nat.clog 2 B + 1) ≤ Nat.clog 2 B := by nat_log
+  unfold candidateExponent at *
+  nat_log
 
 /-- The selected geometric parameter gives the rounded binomial-tail bound for every variable
 budget `N`, including zero. This is only a numerical bound; counting tree words is separate. -/

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The LZ78 bit code and its length
@@ -203,10 +204,8 @@ theorem length_encodeBits_le_mul_add [DecidableEq α] (e : α ≃ Fin k) (hk : 2
   have hlog : c * L ≤ x.length + 2 * c := by
     simpa only [L, c, hcard] using length_parse_mul_log_le x
   -- `⌈log₂ c⌉ ≤ b (L + 1)`, since `c < k ^ (L + 1) ≤ 2 ^ (b (L + 1))`.
-  have hclog : Nat.clog 2 c ≤ b * (L + 1) := Nat.clog_le_of_le_pow <| calc
-    c ≤ k ^ (L + 1) := (Nat.lt_pow_succ_log_self (by omega) c).le
-    _ ≤ (2 ^ b) ^ (L + 1) := Nat.pow_le_pow_left (Nat.le_pow_clog (by norm_num) k) _
-    _ = 2 ^ (b * (L + 1)) := by rw [← pow_mul]
+  have hc : c ≤ k ^ (L + 1) := (Nat.lt_pow_succ_log_self (by omega) c).le
+  have hclog : Nat.clog 2 c ≤ b * (L + 1) := by nat_log
   calc (encodeBits e x).length ≤ c * (Nat.clog 2 c + b) := length_encodeBits_le e x
     _ ≤ c * (b * (L + 1) + b) := Nat.mul_le_mul_left _ (Nat.add_le_add_right hclog _)
     _ = b * (c * L) + 2 * b * c := by ring

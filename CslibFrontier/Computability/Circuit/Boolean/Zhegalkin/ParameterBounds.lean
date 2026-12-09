@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Tactic.Ring
 
@@ -93,21 +94,8 @@ theorem log_param_props {M : ℕ} (hL8 : 8 ≤ Nat.log 2 M)
   set s := L - 3 * Nat.log 2 L
   have hM0 : M ≠ 0 := fun h0 => by simp [L, h0] at hL8
   have hpowM : 2 ^ L ≤ M := Nat.pow_log_le_self 2 hM0
-  have hL_lt : L ≤ 2 * 2 ^ Nat.log 2 L :=
-    (pow_succ' 2 _ ▸ Nat.lt_pow_succ_log_self one_lt_two L).le
-  have hcubes : (2 * 2 ^ Nat.log 2 L) ^ 3 = 8 * 2 ^ (3 * Nat.log 2 L) := by
-    rw [mul_pow, ← pow_mul, mul_comm (Nat.log 2 L) 3]; norm_num
-  have hL3 : L ^ 3 * 2 ^ s ≤ 8 * M := by
-    calc L ^ 3 * 2 ^ s
-        ≤ (2 * 2 ^ Nat.log 2 L) ^ 3 * 2 ^ s :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hL_lt 3)
-      _ = 8 * (2 ^ (3 * Nat.log 2 L) * 2 ^ s) := by rw [hcubes]; ring
-      _ = 8 * 2 ^ (3 * Nat.log 2 L + s) := by rw [← pow_add]
-      _ = 8 * 2 ^ L := congrArg (8 * 2 ^ ·) (by omega)
-      _ ≤ 8 * M := Nat.mul_le_mul_left 8 hpowM
-  exact ⟨by omega, Nat.sub_le _ _,
-    by omega,
-    Nat.le_log_of_pow_le one_lt_two (by omega), hpow2.trans hpowM, hL3⟩
+  have hL3 : L ^ 3 * 2 ^ s ≤ 8 * M := by nat_log
+  exact ⟨by omega, Nat.sub_le _ _, by omega, by nat_log, hpow2.trans hpowM, hL3⟩
 
 private theorem natLog_le_logb {m : ℕ} (hm : 1 ≤ m) :
     (Nat.log 2 m : ℝ) ≤ Real.logb 2 m := by

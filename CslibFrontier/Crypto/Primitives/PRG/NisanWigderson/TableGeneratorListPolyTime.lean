@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -126,10 +127,11 @@ theorem computableInPolyTime_tableCell {α : Type} {input : α ↪ List Bool}
       (lowBits (ℓ x) (i x))
     have hlt : binaryValue (hornerWord (fieldTable (e x)) (e x) (lowBits (e x) (j x))
         (lowBits (ℓ x) (i x))).reverse ≤ B x := by
-      refine (binaryValue_lt_two_pow _).le.trans ?_
-      rw [List.length_reverse]
-      exact (Nat.pow_le_pow_right (by norm_num) hlen).trans
-        ((Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (hle x))
+      have hbv := binaryValue_lt_two_pow
+        (hornerWord (fieldTable (e x)) (e x) (lowBits (e x) (j x)) (lowBits (ℓ x) (i x))).reverse
+      rw [List.length_reverse] at hbv
+      have := hle x
+      nat_log
     rw [tableCell, boundedBinaryValue_eq, Nat.min_eq_right hlt]
   rw [hfun]
   realize_ppt
@@ -183,14 +185,13 @@ theorem computableInPolyTime_binaryFieldDegree {α : Type} {input : α ↪ List 
 /-- `2 ^ (4 b + 1) ≤ 2 ^ 8449 (n + s + 1) ^ 256`: the moduli are polynomially large. -/
 theorem two_pow_polyBlock_le (n s : ℕ) :
     2 ^ (4 * polyBlock n s + 1) ≤ 2 ^ 8449 * (n + s + 1) ^ 256 := by
-  have h := Nat.pow_log_le_self 2 (show n + s + 1 ≠ 0 by omega)
-  calc 2 ^ (4 * polyBlock n s + 1) = (2 ^ Nat.log 2 (n + s + 1)) ^ 256 * 2 ^ 8449 := by
-        have h4 : 4 * polyBlock n s + 1 = Nat.log 2 (n + s + 1) * 256 + 8449 := by
-          unfold polyBlock
-          ring
-        rw [h4, pow_add, pow_mul]
-    _ ≤ (n + s + 1) ^ 256 * 2 ^ 8449 := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h _)
-    _ = 2 ^ 8449 * (n + s + 1) ^ 256 := mul_comm _ _
+  have h1 : 4 * polyBlock n s + 1 = 8449 + 256 * Nat.log 2 (n + s + 1) := by
+    unfold polyBlock
+    ring
+  rw [h1, pow_add]
+  refine Nat.mul_le_mul_left _ ?_
+  have : 1 ≤ n + s + 1 := by omega
+  nat_log
 
 /-- The grid has at most `2 ^ n 2 ^ 8449 (n + s + 1) ^ 256` points. -/
 theorem two_pow_polyBlocks_mul_le (n s : ℕ) :
@@ -200,12 +201,9 @@ theorem two_pow_polyBlocks_mul_le (n s : ℕ) :
     rw [add_mul, one_mul]
     have := Nat.div_mul_le_self n (polyBlock n s)
     omega
-  calc 2 ^ (polyBlocks n s * polyBlock n s) ≤ 2 ^ (n + polyBlock n s) :=
-        Nat.pow_le_pow_right (by norm_num) h1
-    _ = 2 ^ n * 2 ^ polyBlock n s := pow_add _ _ _
-    _ ≤ 2 ^ n * (2 ^ 8449 * (n + s + 1) ^ 256) :=
-        Nat.mul_le_mul_left _ ((Nat.pow_le_pow_right (by norm_num) (by omega)).trans
-          (two_pow_polyBlock_le n s))
+  have h2 : 2 ^ (polyBlocks n s * polyBlock n s) ≤ 2 ^ n * 2 ^ (4 * polyBlock n s + 1) := by
+    nat_log
+  exact h2.trans (Nat.mul_le_mul_left _ (two_pow_polyBlock_le n s))
 
 /-- The cells are numbered below `2 ^ (e + 1) ≤ 4 N`. -/
 theorem two_pow_degree_le (n s : ℕ) :

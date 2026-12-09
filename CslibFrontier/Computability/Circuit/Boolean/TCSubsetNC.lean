@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.SimulationDepth
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -67,25 +68,17 @@ private theorem width_smallMajority_le {N K : ℕ} (mult : Fin N → ℕ) (hK : 
     (fun i => (hw i).trans (by exact_mod_cast hB)) (hb.trans (by exact_mod_cast hB))).trans ?_
   rw [Nat.size_le]
   -- `(2 K + 2) ((K + 1)! + 1) < 2 ^ ((K + 2) ^ 2)`
-  have hfact : (K + 1).factorial ≤ (K + 1) ^ (K + 1) := Nat.factorial_le_pow _
-  have hpow : K + 1 < 2 ^ (K + 1) := Nat.lt_two_pow_self
-  have h1 : (K + 1) ^ (K + 1) ≤ 2 ^ ((K + 1) * (K + 1)) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left hpow.le _
-  have h2 : SmallWeights.weightBound K + 1 ≤ 2 ^ (1 + (K + 1) * (K + 1)) := by
-    have hpos : 0 < 2 ^ ((K + 1) * (K + 1)) := by positivity
-    rw [SmallWeights.weightBound, pow_add, pow_one]
-    omega
-  have h4 : 2 * K + 2 ≤ 2 ^ (K + 1) := by
+  have hfact : SmallWeights.weightBound K ≤ (K + 1) ^ (K + 1) := Nat.factorial_le_pow _
+  have hpow : K + 1 ≤ 2 ^ (K + 1) := Nat.lt_two_pow_self.le
+  have hpow' : (K + 1) ^ (K + 1) ≤ 2 ^ ((K + 1) * (K + 1)) := by nat_log
+  have h1 : 2 * N + 2 ≤ 2 ^ (K + 1) := by
     have : K < 2 ^ K := Nat.lt_two_pow_self
     rw [pow_succ]
     omega
-  refine lt_of_le_of_lt (Nat.mul_le_mul_right _
-    (show 2 * N + 2 ≤ 2 * K + 2 by omega)) ?_
-  calc (2 * K + 2) * (SmallWeights.weightBound K + 1)
-      ≤ 2 ^ (K + 1) * 2 ^ (1 + (K + 1) * (K + 1)) := Nat.mul_le_mul h4 h2
-    _ = 2 ^ (K + 1 + (1 + (K + 1) * (K + 1))) := by rw [← pow_add]
-    _ < 2 ^ ((K + 2) ^ 2) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
+  have h2 : SmallWeights.weightBound K + 1 ≤ 2 ^ ((K + 1) * (K + 1) + 1) := by nat_log
+  have h3 : (K + 1) + ((K + 1) * (K + 1) + 1) < (K + 2) ^ 2 := by nlinarith
+  change (2 * N + 2) * _ < _
+  nat_log
 
 /-- Simulate an ordinary gate with its balanced formula and a multiplicity gate with a
 small-weight threshold circuit. -/

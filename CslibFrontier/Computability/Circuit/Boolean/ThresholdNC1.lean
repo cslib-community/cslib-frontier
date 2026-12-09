@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WordConstant
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
@@ -146,8 +147,7 @@ theorem size_majorityDeMorganCircuit_le (k : ℕ) :
 theorem size_majorityDeMorganCircuit_le_sq (k : ℕ) :
     (majorityDeMorganCircuit k).size ≤ 65 * (k + 1) ^ 2 := by
   have h := size_majorityDeMorganCircuit_le k
-  have hclog : Nat.clog 2 (k + 1) ≤ k + 1 :=
-    (Nat.clog_le_iff_le_pow one_lt_two).2 Nat.lt_two_pow_self.le
+  have hclog : Nat.clog 2 (k + 1) ≤ k + 1 := by nat_log
   nlinarith
 
 /-- `majorityDeMorganCircuit k` has depth at most `2 + 23 ⌈log₂ (k + 1)⌉`. -/
@@ -164,11 +164,9 @@ theorem threshold_mem_NC_one (t : ℕ → ℕ) :
     by fun_prop, fun n => ⟨thresholdDeMorganCircuit n (t n),
       by simpa only [Language.slice_ofSlices] using computes_thresholdDeMorganCircuit n (t n),
       ?_, size_thresholdDeMorganCircuit_le n (t n)⟩⟩
-  have h1 := (Nat.clog_le_iff_le_pow one_lt_two).2 (Nat.lt_pow_succ_log_self one_lt_two n)
+  have h1 : Nat.clog 2 (n + 1) ≤ Nat.log 2 n + 1 := by nat_log
   have h2 := depth_thresholdDeMorganCircuit_le n (t n)
-  rw [Nat.succ_eq_add_one, Nat.succ_eq_add_one] at h1
-  dsimp only
-  rw [pow_one]
+  simp only [pow_one]
   omega
 
 /-- **Majority is in NC¹.** -/

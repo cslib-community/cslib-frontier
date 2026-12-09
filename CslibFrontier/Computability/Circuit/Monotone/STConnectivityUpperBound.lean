@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Unfolding
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.SimpleGraph.Metric
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -363,10 +364,7 @@ private theorem stConnectivityLanguage_mem_polylogDepth {σ : Signature}
   · obtain ⟨M, hM⟩ := hn
     obtain ⟨C, hC, hdepth, hsize⟩ := h (M + 2) 0 1
     have hMn : M + 1 ≤ n := hM ▸ (edgeCount_succ (M + 1)).symm ▸ Nat.le_add_right _ _
-    have hlog : Nat.clog 2 (M + 2) ≤ Nat.log 2 n + 1 :=
-      Nat.clog_le_of_le_pow (by
-        have : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self one_lt_two n
-        omega)
+    have hlog : Nat.clog 2 (M + 2) ≤ Nat.log 2 n + 1 := by nat_log
     subst hM
     refine ⟨C, by rwa [slice_stConnectivityLanguage], hdepth.trans ?_, hsize.trans ?_⟩
     · refine (Nat.mul_le_mul_left c (Nat.pow_le_pow_left

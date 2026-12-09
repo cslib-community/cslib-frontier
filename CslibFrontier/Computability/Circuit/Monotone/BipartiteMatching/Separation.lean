@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Asy
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import Mathlib.Order.Filter.AtTopBot.Basic
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Monotone circuits versus polynomial time
@@ -78,19 +79,14 @@ theorem eventually_pow_lt_ecomplexity_slice (k : ℕ) :
     ∀ᶠ n in Filter.atTop, (((n * n) ^ k : ℕ) : ℕ∞) <
       ecomplexity Monotone.interpretation (single (BipartitePerfectMatching.slice (n * n))) := by
   refine Filter.eventually_atTop.mpr ⟨2 ^ (16 * (32 * k + 20)), fun n hn => ?_⟩
-  have hL : 16 * (32 * k + 20) ≤ Nat.log 2 n :=
-    Nat.le_log_of_pow_le (by norm_num) hn
+  have hL : 16 * (32 * k + 20) ≤ Nat.log 2 n := by nat_log
   refine lt_of_le_of_lt ?_ (two_pow_sq_lt_ecomplexity_slice (by omega))
   set L := Nat.log 2 n
   set q := L / 16
   have hq : 32 * k + 20 ≤ q := by omega
   have hL1 : L + 1 ≤ 16 * (q + 1) := by omega
-  have hexp : 2 * k * (L + 1) ≤ q ^ 2 := by nlinarith
-  have hn2 : n < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
-  have hnn : (n * n) ^ k ≤ 2 ^ (2 * k * (L + 1)) := by
-    calc (n * n) ^ k ≤ (2 ^ (L + 1) * 2 ^ (L + 1)) ^ k := by gcongr
-      _ = 2 ^ (2 * k * (L + 1)) := by rw [← pow_add, ← pow_mul]; congr 1; ring
-  exact_mod_cast hnn.trans (Nat.pow_le_pow_right (by norm_num) hexp)
+  have hexp : (L + 1 + (L + 1)) * k ≤ q ^ 2 := by nlinarith
+  exact_mod_cast (by nat_log : (n * n) ^ k ≤ 2 ^ (q ^ 2))
 
 end BipartitePerfectMatching
 

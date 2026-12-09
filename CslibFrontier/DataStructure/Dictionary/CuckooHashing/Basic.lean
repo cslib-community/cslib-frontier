@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Lattice.Nat
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -94,11 +95,7 @@ theorem tableBits_pos (n_max : ℕ) : 0 < tableBits n_max :=
 
 theorem tableBits_le (n_max : ℕ) : tableBits n_max ≤ Nat.clog 2 (max n_max 4) + 5 := by
   unfold tableBits
-  refine Nat.clog_le_of_le_pow ?_
-  calc 32 * max n_max 4
-      ≤ 32 * 2 ^ Nat.clog 2 (max n_max 4) :=
-        Nat.mul_le_mul_left 32 (Nat.le_pow_clog (by decide) _)
-    _ = 2 ^ (Nat.clog 2 (max n_max 4) + 5) := by ring
+  nat_log
 
 theorem thirtyTwo_mul_max_le_tableSize (n_max : ℕ) :
     32 * max n_max 4 ≤ tableSize n_max := by
@@ -119,16 +116,9 @@ theorem tableSize_pos (n_max : ℕ) : 0 < tableSize n_max :=
 
 theorem tableSize_le_sixtyFour_mul_max (n_max : ℕ) :
     tableSize n_max ≤ 64 * max n_max 4 := by
-  have h1 : tableBits n_max ≤ Nat.log 2 (max n_max 4) + 6 := by
-    have hle := tableBits_le n_max
-    have hclog : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 :=
-      Nat.clog_le_of_le_pow (le_of_lt (Nat.lt_pow_succ_log_self (by decide) _))
-    omega
-  calc tableSize n_max
-      = 2 ^ tableBits n_max := rfl
-    _ ≤ 2 ^ (Nat.log 2 (max n_max 4) + 6) := Nat.pow_le_pow_right (by decide) h1
-    _ = 64 * 2 ^ Nat.log 2 (max n_max 4) := by ring
-    _ ≤ 64 * max n_max 4 := Nat.mul_le_mul_left 64 (Nat.pow_log_le_self 2 (by omega))
+  have := tableBits_le n_max
+  unfold tableSize
+  nat_log
 
 theorem eighteen_le_maxEvictions (n_max : ℕ) : 18 ≤ maxEvictions n_max := by
   unfold maxEvictions
@@ -140,9 +130,8 @@ theorem maxEvictions_pos (n_max : ℕ) : 0 < maxEvictions n_max :=
 
 theorem maxEvictions_le_thirtyTwo_mul_max (n_max : ℕ) :
     maxEvictions n_max ≤ 32 * max n_max 4 := by
-  have hclog : Nat.clog 2 (max n_max 2) ≤ max n_max 2 :=
-    (Nat.clog_le_iff_le_pow (by decide)).mpr (Nat.le_of_lt (max n_max 2).lt_two_pow_self)
-  wram_omega
+  unfold maxEvictions
+  nat_log
 
 theorem maxEvictions_le_tableSize (n_max : ℕ) :
     maxEvictions n_max ≤ tableSize n_max :=

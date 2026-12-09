@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -438,15 +439,7 @@ theorem PrivateCoin.ecomplexityFun_equality_le_clog_add (n : ℕ) :
   have hceil : ⌈(n : ℝ) / (1 / 5 : ℝ) ^ 2⌉₊ = 25 * n := by
     have hrew : (n : ℝ) / (1 / 5 : ℝ) ^ 2 = ((25 * n : ℕ) : ℝ) := by push_cast; ring
     rw [hrew, Nat.ceil_natCast]
-  have hclog : Nat.clog 2 (25 * n) ≤ Nat.clog 2 n + 5 := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp
-    · refine Nat.clog_le_of_le_pow ?_
-      calc 25 * n ≤ 32 * n := by omega
-        _ = 2 ^ 5 * n := by norm_num
-        _ ≤ 2 ^ 5 * 2 ^ Nat.clog 2 n :=
-            Nat.mul_le_mul_left _ (Nat.le_pow_clog Nat.one_lt_two n)
-        _ = 2 ^ (Nat.clog 2 n + 5) := by rw [pow_add, mul_comm]
+  have hclog : Nat.clog 2 (25 * n) ≤ Nat.clog 2 n + 5 := by nat_log
   refine hanti.trans (hnew.trans ?_)
   rw [hceil]
   calc PublicCoin.ecomplexityFun (1 / 8) (equality : BitString n → BitString n → Bool) +
@@ -680,11 +673,7 @@ theorem PrivateCoin.le_add_two_mul_two_pow_depth_of_solves_equality {a b n : ℕ
     have h1 : 1 ≤ 2 ^ P.depth := Nat.one_le_two_pow
     norm_num
     omega
-  have hpow : 2 ^ n ≤ 2 ^ ((P.depth + 2) * 2 ^ P.depth) := by
-    calc 2 ^ n ≤ (⌊(2 ^ P.depth : ℝ) / (1 - 2 * (1 / 3 : ℝ))⌋₊ + 1) ^ (2 ^ P.depth) := hcard
-      _ ≤ (2 ^ (P.depth + 2)) ^ (2 ^ P.depth) := Nat.pow_le_pow_left hbase _
-      _ = 2 ^ ((P.depth + 2) * 2 ^ P.depth) := (pow_mul 2 _ _).symm
-  exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 hpow
+  exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 (hcard.trans (by nat_log))
 
 private theorem privateCoin_equality_bound_of_solves {n : ℕ} {P : ℕ∞ → Prop} (htop : P ⊤)
     (hcoe : ∀ c : ℕ, n ≤ (c + 2) * 2 ^ c → P c) :
@@ -704,14 +693,8 @@ theorem PrivateCoin.clog_le_two_mul_ecomplexityFun_equality_add_one (n : ℕ) :
       2 * PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) + 1 :=
   privateCoin_equality_bound_of_solves (P := fun x => (Nat.clog 2 n : ℕ∞) ≤ 2 * x + 1) (by simp)
     fun c hn => by
-      have hc2 : c + 2 ≤ 2 ^ (c + 1) := by
-        have h1 : c + 1 < 2 ^ (c + 1) := (c + 1).lt_two_pow_self
-        omega
-      have hpow : n ≤ 2 ^ (2 * c + 1) := by
-        calc n ≤ (c + 2) * 2 ^ c := hn
-          _ ≤ 2 ^ (c + 1) * 2 ^ c := Nat.mul_le_mul_right _ hc2
-          _ = 2 ^ (2 * c + 1) := by rw [← pow_add]; congr 1; omega
-      exact_mod_cast Nat.clog_le_of_le_pow hpow
+      have : c + 2 ≤ 2 ^ (c + 1) := Nat.lt_two_pow_self
+      exact_mod_cast (by nat_log : Nat.clog 2 n ≤ 2 * c + 1)
 
 /-- **Sharp `(1 - o(1)) log₂ n` private-coin lower bound for `equality`** ([KushilevitzNisan1997,
 Chapter 3, Example 3.9]): for every `n : ℕ`,
@@ -727,20 +710,8 @@ theorem PrivateCoin.log_le_ecomplexityFun_equality_add_clog_log (n : ℕ) :
     fun c hn => by
       by_cases hle : Nat.log 2 n ≤ c
       · exact_mod_cast hle.trans (Nat.le_add_right _ _)
-      · have hlt : c < Nat.log 2 n := Nat.lt_of_not_ge hle
-        have hn_pos : 0 < n := by
-          by_contra h0
-          have : n = 0 := by omega
-          subst this
-          simp at hlt
-        have hpow : 2 ^ Nat.log 2 n ≤ 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by
-          calc 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 hn_pos.ne'
-            _ ≤ (c + 2) * 2 ^ c := hn
-            _ ≤ (Nat.log 2 n + 1) * 2 ^ c := Nat.mul_le_mul_right _ (by omega)
-            _ ≤ 2 ^ Nat.clog 2 (Nat.log 2 n + 1) * 2 ^ c :=
-                Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two _)
-            _ = 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by rw [← pow_add, add_comm]
-        exact_mod_cast (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 hpow
+      · have : c + 2 ≤ Nat.log 2 n + 1 := by omega
+        exact_mod_cast (by nat_log : Nat.log 2 n ≤ c + Nat.clog 2 (Nat.log 2 n + 1))
 
 end PrivateCoinLower
 
@@ -799,8 +770,7 @@ theorem strict_threeWay_equality_separation {n : ℕ} (hn : 33 ≤ n) :
   obtain ⟨c, hpub, hpriv, hdet, hc_lo, hc_hi⟩ :=
     exists_nat_privateCoin_equality_bounds (by omega : 0 < n)
   rw [hpub, hpriv, hdet]
-  have hclog_ge : 6 ≤ Nat.clog 2 n :=
-    (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).2 (by omega : 2 ^ 5 < n)
+  have hclog_ge : 6 ≤ Nat.clog 2 n := by nat_log
   have hclog_lt : Nat.clog 2 n + 9 < n + 1 := by
     have hlt_pow : Nat.clog 2 n ≤ n - 9 := by
       refine Nat.clog_le_of_le_pow ?_
@@ -836,8 +806,7 @@ theorem exists_mul_threeWay_equality_separation (K : ℕ) :
     exists_nat_privateCoin_equality_bounds (n := n)
       (by have : 0 < 2 ^ M := Nat.two_pow_pos M; omega)
   rw [hpub, hpriv, hdet]
-  have hclog_ge : M + 1 ≤ Nat.clog 2 n :=
-    (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).2 (by omega : 2 ^ M < n)
+  have hclog_ge : M + 1 ≤ Nat.clog 2 n := by nat_log
   have hM1 : 4 * K + 2 ≤ M := le_max_left _ _
   have hM2 : 10 * (K + 1) ≤ M := le_max_right _ _
   have h1 : K * 2 < c := by omega
@@ -851,28 +820,8 @@ theorem exists_mul_threeWay_equality_separation (K : ℕ) :
         rw [hj_eq]
         have hsub : 10 * (K + 1) - 1 = 10 * K + 9 := by omega
         rw [hsub]
-        have hpow1 : 2 ^ (10 * K + 9) = 512 * (2 ^ 10) ^ K := by
-          rw [pow_add, pow_mul]
-          norm_num
-          ring
-        have hpow2 : ∀ t : ℕ, (t + 1) ^ 2 ≤ (2 ^ 10) ^ t := by
-          intro t
-          induction t with
-          | zero => norm_num
-          | succ t iht =>
-            have hstep : (t + 2) ^ 2 ≤ 1024 * (t + 1) ^ 2 := by
-              have hL : (t + 2) ^ 2 = t * t + 4 * t + 4 := by ring
-              have hR : 1024 * (t + 1) ^ 2 = 1024 * (t * t) + 2048 * t + 1024 := by ring
-              omega
-            calc (t + 1 + 1) ^ 2 = (t + 2) ^ 2 := by ring
-              _ ≤ 1024 * (t + 1) ^ 2 := hstep
-              _ ≤ 1024 * (2 ^ 10) ^ t := Nat.mul_le_mul_left _ iht
-              _ = (2 ^ 10) ^ (t + 1) := by rw [pow_succ]; norm_num; ring
         have hquad : K * (10 * (K + 1) + 9) ≤ 20 * (K + 1) ^ 2 := by nlinarith
-        have hbig : 20 * (K + 1) ^ 2 < 512 * (2 ^ 10) ^ K + 1 := by
-          have hK2 := hpow2 K
-          have : 1 ≤ (2 ^ 10) ^ K := Nat.one_le_pow _ _ (by decide)
-          nlinarith
+        have : 20 * (K + 1) ^ 2 ≤ 2 ^ (10 * K + 9) := by nat_log
         omega
       · have hih := ih (Nat.le_of_not_lt hj)
         have hsub : j + 1 - 1 = (j - 1) + 1 := by omega

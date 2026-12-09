@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Data.Set.Finite.List
 
@@ -346,13 +347,7 @@ private theorem sqrt_max_pairLen_le (k n tn gn : ℕ) :
       · have hm6 : m ≤ 6 * u := by omega
         have hlog6 : Nat.log2 m ≤ Nat.log2 u + 3 := by
           rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-          have hlt : m < 2 ^ (Nat.log 2 u + 4) := by
-            have hu_lt : u < 2 ^ (Nat.log 2 u + 1) := Nat.lt_pow_succ_log_self one_lt_two u
-            have hpow : 2 ^ (Nat.log 2 u + 4) = 8 * 2 ^ (Nat.log 2 u + 1) := by
-              rw [show Nat.log 2 u + 4 = (Nat.log 2 u + 1) + 3 by omega, pow_add]; ring
-            omega
-          have hlog_lt := Nat.log_lt_of_lt_pow (by dsimp only [m]; omega) hlt
-          omega
+          nat_log
         have hprod : m * (Nat.log2 m + 1) ≤ 24 * (u * (Nat.log2 u + 1)) := by
           calc m * (Nat.log2 m + 1)
               ≤ (6 * u) * (Nat.log2 u + 4) := Nat.mul_le_mul hm6 (by omega)
@@ -955,21 +950,11 @@ private theorem spaceHierarchy_of_eventually_log2_le {f s : ℕ → ℕ}
       (hdom c).mono fun _ h => h.trans (Nat.le_add_right _ _))
     hEq
 
-/-- Any `v ≤ 16 * n ^ 2` (with `1 ≤ n`) satisfies `Nat.log2 v + 1 ≤ 2 * (Nat.log 2 n + 3)`. -/
-private theorem log2_succ_le_of_le_sixteen_sq {v n : ℕ} (hn : 1 ≤ n) (hv : v ≤ 16 * n ^ 2) :
+/-- Any `v ≤ 16 * n ^ 2` satisfies `Nat.log2 v + 1 ≤ 2 * (Nat.log 2 n + 3)`. -/
+private theorem log2_succ_le_of_le_sixteen_sq {v n : ℕ} (hv : v ≤ 16 * n ^ 2) :
     Nat.log2 v + 1 ≤ 2 * (Nat.log 2 n + 3) := by
   rw [Nat.log2_eq_log_two]
-  have hlt : 16 * n ^ 2 < 2 ^ (2 * Nat.log 2 n + 6) := by
-    calc 16 * n ^ 2
-        < 16 * (2 ^ (Nat.log 2 n + 1)) ^ 2 :=
-          Nat.mul_lt_mul_of_pos_left
-            (Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self one_lt_two n) (by decide)) (by decide)
-      _ = 2 ^ (2 * Nat.log 2 n + 6) := by
-          rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by decide, ← pow_add]
-          exact congrArg (2 ^ ·) (by ring)
-  have hlog_le := Nat.log_mono_right (b := 2) hv
-  have hlog_lt := Nat.log_lt_of_lt_pow
-    (Nat.mul_ne_zero (by decide) (pow_ne_zero 2 (by omega))) hlt
+  have : Nat.log 2 v < 2 * Nat.log 2 n + 6 := by nat_log
   omega
 
 /-- For `m n ≤ 4 * n` eventually and `ε > 0`, `t m = ⌊m ^ (2 - ε)⌋₊` satisfies
@@ -1019,7 +1004,7 @@ private theorem eventually_rpow_sub_of_le_four_mul {m : ℕ → ℕ}
       (Real.rpow_le_rpow_of_exponent_le hnR1 hα.2.le) (by norm_num)).trans_eq
         (by rw [Real.rpow_two]))
   have hlogR : ((Nat.log2 v : ℝ) + 1) ≤ 2 * ((Nat.log 2 n : ℝ) + 3) := by
-    exact_mod_cast log2_succ_le_of_le_sixteen_sq (by omega) hv_le_sq
+    exact_mod_cast log2_succ_le_of_le_sixteen_sq hv_le_sq
   have hK_le : (64 : ℝ) * (c : ℝ) ≤ K := by dsimp only [K]; push_cast; linarith
   have hnat_bd : 2 * c * (v * (Nat.log2 v + 1)) ≤ n ^ 2 := by
     suffices ((2 * c * (v * (Nat.log2 v + 1)) : ℕ) : ℝ) ≤ ((n ^ 2 : ℕ) : ℝ) from mod_cast this
@@ -1070,7 +1055,7 @@ private theorem eventually_sq_div_log2_sq_of_between {m : ℕ → ℕ}
       (Nat.mul_le_mul hhi_n hL2).trans (by rw [show 4 * n * n = 4 * n ^ 2 by ring]; omega)
   have hv_le : v ≤ 16 * n ^ 2 / L ^ 2 := max_le hm_le_div htm_le
   have hlogv : Nat.log2 v + 1 ≤ 3 * L := by
-    have := log2_succ_le_of_le_sixteen_sq hn1 (hv_le.trans (Nat.div_le_self _ _))
+    have := log2_succ_le_of_le_sixteen_sq (hv_le.trans (Nat.div_le_self _ _))
     have : L = Nat.log 2 n + 1 := by dsimp only [L]; rw [Nat.log2_eq_log_two]
     omega
   set Q := 16 * n ^ 2 / L

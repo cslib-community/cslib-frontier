@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
@@ -1257,14 +1258,7 @@ theorem ecomplexity_search_linEq_le_card {n : ℕ} {Y Z R : Type*} [Finite Y] [C
   exact ⟨p, hd, fun a b => by simp [hp]⟩
 
 private theorem clog_two_mul_pow_le (c m : ℕ) :
-    Nat.clog 2 (2 * m ^ c) ≤ c * Nat.clog 2 m + 1 := by
-  have h1 : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by omega) m
-  have h2 : 2 * m ^ c ≤ 2 ^ (c * Nat.clog 2 m + 1) := by
-    calc 2 * m ^ c ≤ 2 * (2 ^ Nat.clog 2 m) ^ c :=
-          Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left h1 c)
-      _ = 2 * 2 ^ (c * Nat.clog 2 m) := by rw [← pow_mul, mul_comm (Nat.clog 2 m) c]
-      _ = 2 ^ (c * Nat.clog 2 m + 1) := by rw [pow_succ']
-  exact Nat.clog_le_of_le_pow h2
+    Nat.clog 2 (2 * m ^ c) ≤ c * Nat.clog 2 m + 1 := by nat_log
 
 private theorem holds_of_support_card_le_one_Y {n : ℕ} {Y Z R : Type*} [CommRing R]
     {e : LinEq (Fin n ⊕ (Y ⊕ Z)) R} (hcard : e.coeff.support.card ≤ 1)

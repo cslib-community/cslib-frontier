@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The resource analysis of the native recursion: the recursion tree and the sizes
@@ -92,14 +93,12 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
   have hX : (245760 * (p / m + 1) + 37) * m ≤ 245797 * Y := by nlinarith
   -- `⌊log₂ (m + p)⌋ ≤ 3 ⌊log₂ m⌋`.
   have hYm : Y ≤ m * m := by nlinarith
-  have hL1 : 1 ≤ L := Nat.le_log_of_pow_le one_lt_two (by simpa using hm2)
+  have hL1 : 1 ≤ L := by nat_log
   have hL' : Nat.log 2 Y ≤ 3 * L := by
-    have h1 : m < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self one_lt_two m
-    have h2 : Y < 2 ^ (2 * L + 2) :=
-      calc Y ≤ m * m := hYm
-        _ < 2 ^ (L + 1) * 2 ^ (L + 1) := Nat.mul_self_lt_mul_self h1
-        _ = 2 ^ (2 * L + 2) := by rw [← pow_add]; ring_nf
-    have := Nat.log_lt_of_lt_pow (by omega) h2
+    have : m * m < 2 ^ (2 * L + 2) :=
+      (Nat.mul_self_lt_mul_self (Nat.lt_pow_succ_log_self one_lt_two m)).trans_eq
+        (by rw [← pow_add, show L + 1 + (L + 1) = 2 * L + 2 by omega])
+    have : Nat.log 2 Y < 2 * L + 2 := by nat_log
     omega
   have hσ' : Nat.sqrt (Nat.log 2 Y) ≤ 3 * σ := by
     have := Nat.sqrt_le_sqrt hL'
@@ -121,11 +120,7 @@ theorem two_mul_sub_one_le_fuel {m p N D : ℕ} (hm : D + 2 ≤ m) (hp : p ≤ D
       ((Nat.mul_assoc ..).trans_le (Nat.mul_le_mul_left _ (Nat.div_mul_le_self Y σ)))))).trans ?_
     rw [Nat.div_div_eq_div_mul, Nat.mul_comm σ 3]
     gcongr
-  have hpow : 2 * N ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-    calc 2 * N ≤ 2 * 2 ^ ((245760 * (p / m + 1) + 37) * m / σ) := Nat.mul_le_mul_left 2 hN
-      _ = 2 ^ ((245760 * (p / m + 1) + 37) * m / σ + 1) := by rw [pow_succ]; ring
-      _ ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) :=
-          Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hpow : 2 * N ≤ 2 ^ (fuelConst * Y / Nat.sqrt (Nat.log 2 Y)) := by nat_log
   omega
 
 /-- The schedule's certificate for every constant up to `D + 1`, from some size on. -/
@@ -275,9 +270,8 @@ theorem length_modulus_le (m : ℕ) : (modulus m).length ≤ 32 * (m + 1) ^ 2 :=
   set t := modulusExp m
   have h1 : 2 ^ t ≤ 4 * Nat.log 2 m + 2 := Nat.pow_log_le_self 2 (by omega)
   have h2 : Nat.log 2 m ≤ m := if h : m = 0 then by simp [h] else (Nat.log_lt_self 2 h).le
-  have h3 : 3 ^ t ≤ (2 ^ t) ^ 2 := by
-    rw [← pow_mul, mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (by norm_num) t
+  have h3 : 3 ^ t ≤ 2 ^ (2 * t) := by nat_log
+  have h3' : 3 ^ t ≤ (2 ^ t) ^ 2 := by simpa only [pow_mul, mul_comm 2] using h3
   have h4 : 2 ^ t ≤ 4 * (m + 1) := by omega
   nlinarith [Nat.pow_le_pow_left h4 2]
 

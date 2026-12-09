@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Clique.LowerBound
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
@@ -153,14 +154,9 @@ theorem two_pow_lt_size_of_separates {n k g l : ℕ} (hl : 2 ≤ l) (hg : 2 * l 
     (negative_budget (by omega) hg hrn ?_) hC
   · have := Nat.le_self_pow two_ne_zero l
     omega
-  · calc 2 * (smallSets n l).card * 2 ^ l ≤ 2 * (2 ^ (Nat.log 2 n + 1)) ^ l * 2 ^ l := by
-          gcongr
-          exact (card_smallSets_le n l).trans (Nat.pow_le_pow_left hb l)
-      _ = 2 ^ (l * (Nat.log 2 n + 1) + l + 1) := by rw [← pow_mul]; ring
-      _ < 2 ^ (l * (Nat.log 2 n + 2) + 2) := by
-          refine Nat.pow_lt_pow_right (by norm_num) ?_
-          ring_nf
-          omega
+  · have hc := card_smallSets_le n l
+    have : l * (Nat.log 2 n + 1) + l + 1 < l * (Nat.log 2 n + 2) + 2 := by nlinarith
+    nat_log
 
 /-- **The Alon–Boppana lower bound for cliques.** For `2 ≤ l` with `2 l ^ 2 ≤ k - 1` and
 `8 l (⌊log₂ n⌋ + 3) k ≤ n`, every monotone circuit computing `k`-clique on `n` vertices has more
@@ -195,14 +191,13 @@ theorem two_pow_lt_size_of_separates_sqrt {n k : ℕ} (hn : 2 ^ 40 ≤ n) (hk : 
       _ ≤ n.sqrt ^ 2 := Nat.pow_le_pow_left ha2 2
       _ ≤ n := Nat.sqrt_le' n
   have hsqrt : n.sqrt < (a + 1) ^ 2 := Nat.lt_succ_sqrt' _
-  have hc : 10 ≤ Nat.log 2 a := Nat.le_log_of_pow_le (by norm_num) (le_trans (by norm_num) ha)
+  have hc : 10 ≤ Nat.log 2 a := by nat_log
   have hlog : Nat.log 2 n < 4 * (Nat.log 2 a + 1) := by
-    refine Nat.log_lt_of_lt_pow (by omega) ?_
-    calc n < (n.sqrt + 1) ^ 2 := Nat.lt_succ_sqrt' n
-      _ ≤ ((a + 1) ^ 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      _ ≤ ((2 ^ (Nat.log 2 a + 1)) ^ 2) ^ 2 :=
-          Nat.pow_le_pow_left (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by norm_num) a) 2) 2
-      _ = 2 ^ (4 * (Nat.log 2 a + 1)) := by rw [← pow_mul, ← pow_mul]; ring_nf
+    have h1 : n.sqrt + 1 ≤ (a + 1) ^ 2 := by omega
+    have h2 : (n.sqrt + 1) ^ 2 ≤ ((a + 1) ^ 2) ^ 2 := Nat.pow_le_pow_left h1 2
+    have h3 : n < (n.sqrt + 1) ^ 2 := Nat.lt_succ_sqrt' n
+    have h4 : n + 1 ≤ (a + 1) ^ 4 := by linarith
+    nat_log
   have h8 : 8 * (Nat.log 2 n + 3) ≤ a := by
     have := (thirtyTwo_mul_add_le_two_pow hc).trans (Nat.pow_log_le_self 2 (by omega))
     omega

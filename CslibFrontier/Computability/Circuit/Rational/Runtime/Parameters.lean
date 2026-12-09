@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Rational hitting lists: polynomial-time parameters
@@ -70,13 +71,8 @@ open Turing MultiTapeTM MultiTapeTM.ComputableInPolyTime
 /-- The rank expansion threshold: the ambient dimension is the least power of two above it. -/
 def threshold (n s : ℕ) : ℕ := Parameters.rankBound s * Parameters.delta n s
 
-private theorem clog_two_succ {t : ℕ} (ht : 0 < t) : Nat.clog 2 (t + 1) = Nat.log 2 t + 1 := by
-  apply le_antisymm
-  · rw [Nat.clog_le_iff_le_pow (by norm_num)]
-    exact Nat.lt_pow_succ_log_self (by norm_num) t
-  · apply Nat.succ_le_of_lt
-    rw [Nat.lt_clog_iff_pow_lt (by norm_num)]
-    exact Nat.lt_succ_of_le (Nat.pow_log_le_self 2 ht.ne')
+private theorem clog_two_succ {t : ℕ} (ht : 0 < t) : Nat.clog 2 (t + 1) = Nat.log 2 t + 1 :=
+  le_antisymm (by nat_log) (by nat_log)
 
 /-- The ambient dimension is two to the ceiling logarithm of the threshold plus one. -/
 theorem Parameters.ambientDimension_eq (n s : ℕ) :

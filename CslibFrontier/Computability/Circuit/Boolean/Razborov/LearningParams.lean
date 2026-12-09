@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Parameters
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Parameters of the CIKK learner for AC⁰[2]
@@ -157,34 +158,8 @@ private theorem cikkAC0Size_lt (e n s r : ℕ) :
 private theorem two_mul_le_two_pow (D B : ℕ) :
     2 * (2 ^ (2 * D + 7) * (2 * (2 * D * (Nat.log 2 B + 5 * D + 25)) + B)) ≤
       2 ^ (Nat.log 2 B + 5 * D + 25) := by
-  have hb : Nat.log 2 B < 2 ^ Nat.log 2 B := Nat.lt_two_pow_self
-  have hB : B < 2 * 2 ^ Nat.log 2 B := by
-    simpa [pow_succ, mul_comm] using Nat.lt_pow_succ_log_self (by norm_num) B
-  have hD : D < 2 ^ D := Nat.lt_two_pow_self
-  have e1 : 2 ^ (2 * D + 7) = 2 ^ D * 2 ^ D * 128 := by
-    rw [show 2 * D + 7 = D + D + 7 by ring, pow_add, pow_add]
-    norm_num
-  rw [e1, pow_add, pow_add, pow_mul']
-  generalize Nat.log 2 B = b at hb hB ⊢
-  generalize 2 ^ b = t at hb hB ⊢
-  generalize 2 ^ D = u at hD ⊢
-  have ht : 0 < t := by omega
-  have hu : 0 < u := by omega
-  have hDb : D * b ≤ t * u ^ 3 := (Nat.mul_le_mul hD.le hb.le).trans <| by
-    rw [show t * u ^ 3 = (u * t) * (u * u) by ring]
-    exact Nat.le_mul_of_pos_right _ (by positivity)
-  have hDD : D * D ≤ t * u ^ 3 := (Nat.mul_le_mul hD.le hD.le).trans <| by
-    rw [show t * u ^ 3 = (u * u) * (t * u) by ring]
-    exact Nat.le_mul_of_pos_right _ (by positivity)
-  have hDu : D ≤ t * u ^ 3 := hD.le.trans <| by
-    rw [show t * u ^ 3 = u * (t * u ^ 2) by ring]
-    exact Nat.le_mul_of_pos_right _ (by positivity)
-  have htu : t ≤ t * u ^ 3 := Nat.le_mul_of_pos_right _ (by positivity)
-  have hin : 2 * (2 * D * (b + 5 * D + 25)) + B ≤ 131072 * (t * u ^ 3) := by linarith
-  calc 2 * (u * u * 128 * (2 * (2 * D * (b + 5 * D + 25)) + B))
-      = 256 * (u * u) * (2 * (2 * D * (b + 5 * D + 25)) + B) := by ring
-    _ ≤ 256 * (u * u) * (131072 * (t * u ^ 3)) := Nat.mul_le_mul_left _ hin
-    _ = t * u ^ 5 * 2 ^ 25 := by ring
+  have hq : Nat.log 2 B + 5 * D + 25 ≤ 2 ^ (Nat.log 2 B + D + 9) := by nat_log
+  nat_log
 
 /-- **The fixed point, abstractly**: for `D ≥ 7` and `0 < S < 2 ^ (2 r + B)` with
 `r = 2D (⌊log₂ B⌋ + 5D + 25)`, `rankLength D (⌊log₂ S⌋ + 1) + 2 ≤ 2 ^ r`. -/
@@ -211,11 +186,8 @@ private theorem rankLength_log_add_two_le {D B S : ℕ} (hD : 7 ≤ D) (hS0 : S 
   have hYp : 1 ≤ Y ^ (2 * D) := Nat.one_le_pow _ _ hY
   have h2 : 402 * Y ^ (2 * D) ≤ (2 * Y) ^ (2 * D) := by
     rw [mul_pow]
-    exact Nat.mul_le_mul_right _
-      (le_trans (by norm_num) (Nat.pow_le_pow_right (by norm_num) (by omega : 14 ≤ 2 * D)))
-  have h3 : (2 * Y) ^ (2 * D) ≤ 2 ^ (2 * D * q) := by
-    rw [mul_comm (2 * D) q, pow_mul 2 q (2 * D)]
-    exact Nat.pow_le_pow_left hkey _
+    exact Nat.mul_le_mul_right _ (by nat_log)
+  have h3 : (2 * Y) ^ (2 * D) ≤ 2 ^ (2 * D * q) := by nat_log
   omega
 
 /-- **The fixed point of the parameters**: `ℓ(g) + 2 ≤ g` for `g = cikkAC0Gap d e n s` and

@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.ChooseLog
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Rat.Cast.Lemmas
@@ -136,9 +137,7 @@ theorem numBuckets_pos (n : ℕ) : 0 < numBuckets n := by
 theorem bucketBits_le_keyBits {U n : ℕ} (hnU : n ≤ U) :
     bucketBits n ≤ keyBits U := by
   unfold bucketBits keyBits
-  have := Nat.log_mono_right (b := 2) hnU
-  have := Nat.log_le_clog 2 U
-  omega
+  nat_log
 
 /-- Whenever `n ≤ U`, `quotientBits U n + bucketBits n = keyBits U`. -/
 theorem quotientBits_add_bucketBits {U n : ℕ} (hnU : n ≤ U) :
@@ -153,12 +152,8 @@ theorem quotientBits_le_of_le_pow {U w n : ℕ} (hU : U ≤ 2 ^ w) :
 /-- For every `n`, `n ≤ 2 ^ (bucketBits n + 3 * Dynamic.logLogFactor n + 1)`. -/
 theorem le_two_pow_bucketBits_add (n : ℕ) :
     n ≤ 2 ^ (bucketBits n + 3 * Dynamic.logLogFactor n + 1) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact Nat.zero_le _
-  · have hlt : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by decide) n
-    have hle : Nat.log 2 n + 1 ≤ bucketBits n + 3 * Dynamic.logLogFactor n + 1 := by
-      grind [bucketBits]
-    exact hlt.le.trans (Nat.pow_le_pow_right (by decide) hle)
+  unfold bucketBits
+  nat_log
 
 /-- For every `n`, `n ≤ 2 * numBuckets n * (slabScale n) ^ 3`. -/
 theorem le_two_mul_numBuckets_mul_slabScale_cubed (n : ℕ) :

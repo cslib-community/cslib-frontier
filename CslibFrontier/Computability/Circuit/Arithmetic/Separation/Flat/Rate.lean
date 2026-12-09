@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkPro
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -205,7 +206,7 @@ theorem exists_two_rpow_lt_of_networkPolynomial (κ : ℕ) : ∃ m₀ : ℕ, ∀
   have hm0 : 0 < m := (Nat.two_pow_pos _).trans_le hm
   set B := Nat.log 2 m
   set r := Nat.nthRoot 3 (B / 200)
-  have hB : 200 * (κ + 3) ^ 3 ≤ B := Nat.le_log_of_pow_le one_lt_two hm
+  have hB : 200 * (κ + 3) ^ 3 ≤ B := by nat_log
   have hr : κ + 3 ≤ r := (Nat.le_nthRoot_iff (by norm_num)).2 (by omega)
   have hr3 : 200 * r ^ 3 ≤ B := by
     have : r ^ 3 ≤ B / 200 := Nat.pow_nthRoot_le_iff.2 (.inl (by norm_num))
@@ -217,20 +218,10 @@ theorem exists_two_rpow_lt_of_networkPolynomial (κ : ℕ) : ∃ m₀ : ℕ, ∀
     omega
   -- Lemma E.3 and Proposition E.10 apply to `k = r²` and `ℓ = 100 r`
   have hfit : κ * (r ^ 2) ^ 3 * (100 * r) * 2 ^ (r ^ 2 * (100 * r)) ≤ m := by
-    have h1 : κ * (r ^ 2) ^ 3 * (100 * r) ≤ 2 ^ (100 * r ^ 3) :=
-      calc κ * (r ^ 2) ^ 3 * (100 * r) ≤ r * (r ^ 2) ^ 3 * (100 * r) := by gcongr; omega
-        _ = 100 * r ^ 8 := by ring
-        _ ≤ 2 ^ 7 * (2 ^ r) ^ 8 :=
-          Nat.mul_le_mul (by norm_num) (Nat.pow_le_pow_left Nat.lt_two_pow_self.le 8)
-        _ = 2 ^ (7 + 8 * r) := by ring
-        _ ≤ 2 ^ (100 * r ^ 3) := Nat.pow_le_pow_right two_pos
-          (by have := Nat.le_self_pow (by norm_num : 3 ≠ 0) r; omega)
-    calc _ ≤ 2 ^ (100 * r ^ 3) * 2 ^ (100 * r ^ 3) := by
-          rw [show r ^ 2 * (100 * r) = 100 * r ^ 3 by ring]
-          exact Nat.mul_le_mul_right _ h1
-      _ = 2 ^ (200 * r ^ 3) := by rw [← pow_add]; ring_nf
-      _ ≤ 2 ^ B := Nat.pow_le_pow_right two_pos hr3
-      _ ≤ m := Nat.pow_log_le_self 2 hm0.ne'
+    have hpow : r ^ 2 * (100 * r) = 100 * r ^ 3 := by ring
+    have hr_le : r ≤ r ^ 3 := Nat.le_self_pow (by norm_num) r
+    have hexp : κ + r * 2 * 3 + (7 + r) + r ^ 2 * (100 * r) ≤ B := by omega
+    nat_log
   have hlow := hP (r ^ 2) (100 * r) m s (by cast_nlinarith) (by omega)
     (by push_cast; rw [Real.sqrt_sq (by cast_linarith)]) hfit hs
   rw [Nat.cast_pow, ← Real.rpow_natCast (r : ℝ) 2, ← Real.rpow_mul (by cast_linarith),

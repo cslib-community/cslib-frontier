@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.BoundedCros
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.List.LengthCounting
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
@@ -159,18 +160,14 @@ private lemma card_mul_le_of_injOn (a : tm.AbsCfg) (t : ℕ) {S : Finset ℕ}
   have hcnt := Finset.card_sub_pow_mul_le_sum_length hS L
   have hpow : Fintype.card (Option tm.State) + 1 ≤ 2 ^ d :=
     Fintype.card_option (α := tm.State) ▸ Nat.le_pow_clog one_lt_two _
-  have hP : (Fintype.card (Option tm.State) + 1) ^ L ≤ 2 ^ (d * L) :=
-    pow_mul 2 d L ▸ Nat.pow_le_pow_left hpow L
+  have hP : (Fintype.card (Option tm.State) + 1) ^ L ≤ 2 ^ (d * L) := by nat_log
   rcases Nat.eq_zero_or_pos L with h0 | hLpos
   · simp [h0]
   · have hdiv : d * L + (Nat.log 2 m - 1) % d = Nat.log 2 m - 1 := hL ▸ Nat.div_add_mod _ d
     have hdL : 1 ≤ d * L := Nat.mul_pos hd hLpos
     have hlog : d * L + 1 ≤ Nat.log 2 m := by omega
     have hm0 : m ≠ 0 := fun h => by simp [h] at hlog
-    have h2P : 2 * 2 ^ (d * L) ≤ m :=
-      calc 2 * 2 ^ (d * L) = 2 ^ (d * L + 1) := by ring
-        _ ≤ 2 ^ Nat.log 2 m := Nat.pow_le_pow_right two_pos hlog
-        _ ≤ m := Nat.pow_log_le_self 2 hm0
+    have h2P : 2 * 2 ^ (d * L) ≤ m := by nat_log
     have hmP : m ≤ 2 * (m - (Fintype.card (Option tm.State) + 1) ^ L) := by omega
     calc m * L ≤ 2 * (m - (Fintype.card (Option tm.State) + 1) ^ L) * L := by gcongr
       _ = 2 * ((m - (Fintype.card (Option tm.State) + 1) ^ L) * L) := by ring
@@ -184,11 +181,8 @@ private lemma gap_arith {d n m t : ℕ} (hd : 0 < d) (hm : n + 1 ≤ 2 * m)
   set l := Nat.log 2 m with hl
   set g := Nat.log 2 n with hg
   set L := (l - 1) / d with hL
-  have hg1 : 2 * d + 3 ≤ g := hg ▸ Nat.le_log_of_pow_le one_lt_two hn
-  have hpos : 0 < 2 ^ (2 * d + 3) := by positivity
-  have hg2 : g ≤ l + 1 := by
-    rw [hg, hl, ← Nat.log_mul_base one_lt_two (by omega : m ≠ 0)]
-    exact Nat.log_mono_right (by omega)
+  have hg1 : 2 * d + 3 ≤ g := by nat_log
+  have hg2 : g ≤ l + 1 := by nat_log
   have hdiv : d * L + (l - 1) % d = l - 1 := hL ▸ Nat.div_add_mod (l - 1) d
   have hmod := Nat.mod_lt (l - 1) hd
   have h3 : g + 1 ≤ 2 * (d * L) := by omega

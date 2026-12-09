@@ -26,6 +26,7 @@ import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -169,14 +170,11 @@ private theorem queriesAtMost_cikkLearner_of_natGap (n ℓ e h a₀ : ℕ)
       (2 ^ ((10 * a₀ + 12) * ℓ + 6 * e + h + 69)) := by
   intro ω
   have hq := queriesAtMost_cikkLearner_two_pow n ℓ e (natGap a₀ ℓ) h test ω
-  have hh : h + 1 ≤ 2 ^ h := Nat.lt_two_pow_self
-  calc (cikkLearner n ℓ e (natGap a₀ ℓ) h test ω).depth
-      ≤ (h + 1) * 2 ^ (2 * ℓ + 10 * natGap a₀ ℓ + 6 * e + 59) := hq
-    _ ≤ 2 ^ h * 2 ^ (2 * ℓ + 10 * natGap a₀ ℓ + 6 * e + 59) := Nat.mul_le_mul_right _ hh
-    _ = 2 ^ ((10 * a₀ + 12) * ℓ + 6 * e + h + 69) := by
-        rw [← pow_add, natGap]
-        congr 1
-        ring
+  have hexp : h + (2 * ℓ + 10 * natGap a₀ ℓ + 6 * e + 59) =
+      (10 * a₀ + 12) * ℓ + 6 * e + h + 69 := by
+    unfold natGap
+    ring
+  nat_log
 
 private theorem complexity_eval_cikkLearner_of_natGap {n ℓ e h a₀ b₀ : ℕ}
     {test : BitString (2 ^ ℓ) → Bool}
@@ -186,19 +184,11 @@ private theorem complexity_eval_cikkLearner_of_natGap {n ℓ e h a₀ b₀ : ℕ
         (single ((cikkLearner n ℓ e (natGap a₀ ℓ) h test ω).eval f)) ≤
       2 ^ ((11 * a₀ + b₀ + 14) * ℓ + 9 * e + 92) := by
   have hc := complexity_eval_cikkLearner_le_two_pow n ℓ e (natGap a₀ ℓ) h test f ω
-  have hadd : complexity interpretation (single test) + 1 ≤ 2 ^ (b₀ * ℓ + 1) := by
-    have h1 : 1 ≤ 2 ^ (b₀ * ℓ) := Nat.one_le_two_pow
-    rw [pow_succ']
-    omega
-  calc complexity interpretation (single ((cikkLearner n ℓ e (natGap a₀ ℓ) h test ω).eval f))
-      ≤ 2 ^ (11 * natGap a₀ ℓ + 9 * e + 3 * ℓ + 80) *
-          (complexity interpretation (single test) + 1) := hc
-    _ ≤ 2 ^ (11 * natGap a₀ ℓ + 9 * e + 3 * ℓ + 80) * 2 ^ (b₀ * ℓ + 1) :=
-        Nat.mul_le_mul_left _ hadd
-    _ = 2 ^ ((11 * a₀ + b₀ + 14) * ℓ + 9 * e + 92) := by
-        rw [← pow_add, natGap]
-        congr 1
-        ring
+  have hexp : 11 * natGap a₀ ℓ + 9 * e + 3 * ℓ + 80 + (b₀ * ℓ + 1) =
+      (11 * a₀ + b₀ + 14) * ℓ + 9 * e + 92 := by
+    unfold natGap
+    ring
+  nat_log
 
 /-- Closed-form polynomial upper bound on `cikkK (Nat.clog 2 (invErr n)) (natGap a₀ ℓ)`. -/
 private theorem cikkK_clog_natGap_le {invErr : ℕ → ℕ} (hErrPos : ∀ n, 1 ≤ invErr n)
@@ -255,9 +245,7 @@ private theorem eventually_log_le_rootLen {r : ℕ} (hr : 1 ≤ r) :
   have hpoly : PolynomiallyBounded fun m => (m + 1) ^ r + 2 := by fun_prop
   obtain ⟨M, hM⟩ := eventually_atTop.1 hpoly.eventually_lt_two_pow
   filter_upwards [eventually_ge_atTop (2 ^ M + 2)] with n hn
-  have hlog_ge : M ≤ Nat.log 2 (n + 2) := by
-    have hle : 2 ^ M ≤ n + 2 := by omega
-    exact (Nat.le_log_iff_pow_le (by norm_num) (by omega)).2 hle
+  have hlog_ge : M ≤ Nat.log 2 (n + 2) := by nat_log
   have hlt := hM (Nat.log 2 (n + 2)) hlog_ge
   have h2 : 2 ^ Nat.log 2 (n + 2) ≤ n + 2 := Nat.pow_log_le_self 2 (by omega)
   have hpow_le : (Nat.log 2 (n + 2) + 1) ^ r ≤ n := by omega
@@ -348,25 +336,13 @@ private theorem eventually_poly_le_two_rpow_polylog {S : ℕ → ℕ} (hS : Poly
   filter_upwards [eventually_ge_atTop (2 ^ (B + d + 1))] with n hn
   set L := Nat.log 2 (n + 2) + 1 with hL_def
   have hL_ge : B + d + 1 ≤ L := by
-    have hle : 2 ^ (B + d + 1) ≤ n + 2 := by omega
-    have := (Nat.le_log_iff_pow_le (by norm_num) (by omega)).2 hle
+    have : B + d + 1 ≤ Nat.log 2 (n + 2) := by nat_log
     omega
   have hS_pow : S n ≤ 2 ^ (L ^ 2) := by
-    have hA : A ≤ 2 ^ (Nat.log 2 A + 1) := (Nat.lt_pow_succ_log_self (by norm_num) A).le
-    have hn1 : n + 1 ≤ 2 ^ L := by
-      have := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) (n + 2)
-      rw [hL_def]
-      omega
-    have hexp : Nat.log 2 A + 1 + d * L ≤ L ^ 2 := by
-      have hL1 : 1 ≤ L := by omega
-      have h1 : Nat.log 2 A + 1 ≤ B := by omega
-      have h2 : B + d * L ≤ (d + 1) * L := by nlinarith
-      have h3 : (d + 1) * L ≤ L * L := Nat.mul_le_mul_right L (by omega)
-      nlinarith
-    calc S n ≤ A * (n + 1) ^ d := hAd n
-      _ ≤ 2 ^ (Nat.log 2 A + 1) * (2 ^ L) ^ d := Nat.mul_le_mul hA (Nat.pow_le_pow_left hn1 d)
-      _ = 2 ^ (Nat.log 2 A + 1 + d * L) := by rw [← pow_mul, ← pow_add, mul_comm L d]
-      _ ≤ 2 ^ (L ^ 2) := Nat.pow_le_pow_right (by norm_num) hexp
+    have := hAd n
+    have : n + 1 ≤ 2 ^ L := by nat_log
+    have hexp : Nat.log 2 A + 1 + L * d ≤ L ^ 2 := by nlinarith
+    nat_log
   have hL_ge1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast (Nat.succ_pos (Nat.log 2 (n + 2)))
   have hexp_real : ((L ^ 2 : ℕ) : ℝ) ≤ (((L ^ K₀ : ℕ) : ℝ) ^ γ) := by
     rw [Nat.cast_pow, Nat.cast_pow, ← Real.rpow_natCast (L : ℝ) K₀,
@@ -434,8 +410,7 @@ private theorem polylogLen_poly_and_tendsto {K₀ : ℕ} (hK₀ : 1 ≤ K₀) :
   · rw [tendsto_atTop_atTop]
     intro B
     refine ⟨2 ^ B, fun n hn => ?_⟩
-    have hlog : B ≤ Nat.log 2 (n + 2) :=
-      (Nat.le_log_iff_pow_le (by norm_num) (by omega)).2 (by omega)
+    have hlog : B ≤ Nat.log 2 (n + 2) := by nat_log
     have hpow : Nat.log 2 (n + 2) + 1 ≤ (Nat.log 2 (n + 2) + 1) ^ K₀ :=
       Nat.le_self_pow (by omega) _
     omega
