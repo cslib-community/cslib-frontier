@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity
 import Mathlib.Data.ZMod.Basic
