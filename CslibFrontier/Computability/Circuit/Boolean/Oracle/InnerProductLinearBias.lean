@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -330,18 +329,18 @@ theorem abs_expect_dotProductZeroSet_sub_dotProductOneSet_le_sqrt_var {M q : ℕ
       ∑ S ∈ univ.erase (∅ : Finset (Fin r)), fourierCoeff gt S *
         fourierCoeff (fun z : BitString (M + M) => signVal (fstBits z ⬝ᵥ sndBits z))
           (adjointMask L' S) := by
-    have h0 : adjointMask L' ∅ = ∅ := Finset.ext fun i => by simp [adjointMask]
-    have hterm0 : (2 : ℝ) ^ (-(M : ℤ)) * (𝔼 z : BitString (M + M), gt (L' z)) =
-        fourierCoeff gt ∅ *
+    have hlin : (𝔼 z : BitString (M + M), signVal (fstBits z ⬝ᵥ sndBits z) * gt (L' z)) =
+        ∑ S : Finset (Fin r), fourierCoeff gt S *
           fourierCoeff (fun z : BitString (M + M) => signVal (fstBits z ⬝ᵥ sndBits z))
-            (adjointMask L' ∅) := by
-      rw [hexp_gt, h0, fourierCoeff_empty, expect_signVal_dotProduct_fstBits_sndBits, zpow_neg,
-        zpow_natCast, mul_comm]
-    rw [sub_eq_iff_eq_add', hterm0, Finset.add_sum_erase univ _ (mem_univ ∅)]
-    conv_lhs =>
-      enter [2, z, 2]
-      rw [← sum_fourierCoeff_mul_chi gt (L' z)]
-    sum_ring [fourierCoeff, Fintype.expect_eq_sum_div_card, chi_comp_linearMap]
+            (adjointMask L' S) := by
+      conv_lhs =>
+        enter [2, z, 2]
+        rw [← sum_fourierCoeff_mul_chi gt (L' z)]
+      sum_ring [fourierCoeff, Fintype.expect_eq_sum_div_card, chi_comp_linearMap]
+    rw [hlin, ← Finset.add_sum_erase univ _ (mem_univ ∅), hexp_gt,
+      show adjointMask L' ∅ = ∅ by ext i; simp [adjointMask]]
+    simp only [fourierCoeff_empty, expect_signVal_dotProduct_fstBits_sndBits, zpow_neg,
+      zpow_natCast]; ring
   have hcs : ∑ S ∈ univ.erase (∅ : Finset (Fin r)), |fourierCoeff gt S| ≤
       Real.sqrt (∑ S ∈ univ.erase ∅, fourierCoeff gt S ^ 2) * Real.sqrt ((2 : ℝ) ^ r - 1) := by
     have hcard : (#(univ.erase (∅ : Finset (Fin r))) : ℝ) = (2 : ℝ) ^ r - 1 := by
