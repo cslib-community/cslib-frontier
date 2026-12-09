@@ -302,6 +302,10 @@ private structure PyramidEvalArgs where
   /-- Flattened input bitstring `w`. -/
   word : List Bool
 
+/-- Right-nested `encProd` layout for `PyramidEvalArgs`:
+`encProd encUnary (encProd encUnary encBits)` in field order `(height, fanout, word)`, with
+`height` and `fanout` in unary (`encUnary`) and `word` as raw bits (`encBits`). Purely private
+flattened helper layout; no public encoded words change. -/
 private enc_structure encEvalArgs : PyramidEvalArgs where
   height : encUnary,
   fanout : encUnary,
@@ -320,6 +324,11 @@ private structure PyramidNextEntryIn where
   /-- Candidate child-pair index `q = a₁ * M + a₂` (in unary). -/
   quad : ℕ
 
+/-- Right-nested `encProd` layout for `PyramidNextEntryIn`:
+`encProd encEvalArgs (encProd encUnary (encProd encBits (encProd encUnary encUnary)))` in field
+order `(args, level, cur, pos, quad)`, with `level`, `pos`, and `quad` in unary (`encUnary`) and
+`cur` as raw bits (`encBits`). Purely private flattened helper layout; no public encoded words
+change. -/
 private enc_structure encNextEntryIn : PyramidNextEntryIn where
   args : encEvalArgs,
   level : encUnary,

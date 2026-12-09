@@ -11,7 +11,6 @@ module
 -- `encNodeSubCtx` from `BooleanAnalysis.BoundedIncidenceCounter` to check their `enc_structure`
 -- layouts by `rfl`.
 import all CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
-import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert
 
 /-!
 # Encoding layout tests for `BooleanAnalysis.BoundedIncidenceCounter`

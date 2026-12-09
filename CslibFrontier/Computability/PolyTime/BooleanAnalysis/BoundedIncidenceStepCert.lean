@@ -202,6 +202,11 @@ private structure ApplyGroupPar where
   /-- Group assignment bits `u_g`. -/
   groupBits : List Bool
 
+/-- Right-nested `encProd` layout for `ApplyGroupPar`:
+`encProd encNat (encProd encNat (encProd (encList encNat) encBits))` in field order
+`(numVars, pos, varGroup, groupBits)`, with `numVars`, `pos`, and `varGroup` entries in binary
+(`encNat`) and `groupBits` as raw bits (`encBits`). Bit-for-bit identical to the former private
+right-nested `encProd` tuple encoding. -/
 private enc_structure encApplyGroupPar : ApplyGroupPar where
   numVars : encNat,
   pos : encNat,
@@ -217,6 +222,11 @@ private structure BuildBasePar where
   /-- Group representative assignments. -/
   reps : List (List Bool)
 
+/-- Right-nested `encProd` layout for `BuildBasePar`:
+`encProd encUnary (encProd (encList (encList encNat)) (encList encBits))` in field order
+`(numVars, varGroups, reps)`, with `numVars` in unary (`encUnary`), `varGroups` entries in binary
+(`encNat`), and `reps` as bitstrings (`encBits`). Bit-for-bit identical to the former private
+right-nested `encProd` tuple encoding. -/
 private enc_structure encBuildBasePar : BuildBasePar where
   numVars : encUnary,
   varGroups : (encList (encList encNat)),
@@ -478,6 +488,11 @@ private structure MeasAssigned where
   /-- Base assignment constructed from Pass-1 group representatives. -/
   base : List Bool
 
+/-- Right-nested `encProd` layout for `MeasAssigned`:
+`encProd (encList encIntBin) (encProd encMeasStepCtx encBits)` in field order
+`(target, ctx, base)`, with signed binary integers (`encIntBin`) in `target`, `encMeasStepCtx` for
+`ctx`, and raw bits (`encBits`) for `base`. Purely private flattened helper layout; no public
+encoded words change. -/
 private enc_structure encMeasAssigned : MeasAssigned where
   target : (encList encIntBin),
   ctx : encMeasStepCtx,
