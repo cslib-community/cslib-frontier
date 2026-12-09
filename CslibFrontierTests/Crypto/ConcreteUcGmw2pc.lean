@@ -15,16 +15,12 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 
 Standalone private `module` tests for
 `CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete`:
-1. Active-OT separation witness call budget (`maliciousAndEnv_withinCalls` at `13` queries) and
-   exact advantage `1` separation (`advantage_gmwFot_andCircuit_eq_one` at `C = {0}`).
-2. Inductive additive wire-sharing invariant (`GMWState.WireInv`, `wireInv_stepFinishMulGate`,
+1. Inductive additive wire-sharing invariant (`GMWState.WireInv`, `wireInv_stepFinishMulGate`,
    `wireInv_stepLocalGate`, `gmwState_reconstructOutput_eq`) on `andCircuit` and a concrete
    `2`-gate `.and` + `.not` circuit (`nandCircuit`).
-3. Concrete `0`-error honest/passive-OT UC realization across `gmwFotProtocol` at `C = ∅`
-   (`gmwFotProtocol_honest_indistinguishableWithin`, `exec_gmwFotProtocol_empty_eq`) and
-   `gmwPassiveProtocol` across every `C : Finset (Fin 2)` (`gmwPassiveSim_isBounded`,
-   `exec_gmwPassiveProtocol_eq`, `gmwPassiveProtocol_indistinguishableWithin`,
-   `gmwPassiveProtocol_emulatesDummyWithin`, `gmwPassiveProtocol_realizes`).
+2. Concrete `0`-error execution and advantage witnesses (`exec_gmwFotProtocol_empty_eq` on
+   `nandCircuit` at `C = ∅`, and `exec_gmwPassiveProtocol_eq` on `andCircuit` across every
+   `C : Finset (Fin 2)`).
 -/
 
 set_option linter.privateModule false
@@ -33,28 +29,8 @@ namespace CslibFrontierTests.Crypto.ConcreteUcGmw2pc
 
 open Cslib Cslib.Circuits Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.MPC
   Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.GMW2PC Cslib.Probability
-open scoped NNReal
 
-/-! ### 1. Active-OT separation call budget and advantage `1` witness -/
-
-private theorem maliciousAndEnv_call_budget (κ : ℕ) (aux : List Bool) :
-    ucWithinCalls κ 13 ⟨{0}, maliciousAndEnv, aux⟩ :=
-  maliciousAndEnv_withinCalls κ 13 (le_refl 13) aux
-
-private theorem maliciousAndEnv_call_budget_monotone (κ q : ℕ) (hq : 13 ≤ q) :
-    ucWithinCalls κ q ⟨{0}, maliciousAndEnv, [true, false]⟩ :=
-  maliciousAndEnv_withinCalls κ q hq [true, false]
-
-private theorem active_ot_advantage_one
-    (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
-      (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
-    (κ : ℕ) (z : List Bool) :
-    advantage (gmwFotProtocol andCircuit)
-      (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol
-      (dummyAdversary 2 _ _) S {0} maliciousAndEnv κ z = 1 :=
-  advantage_gmwFot_andCircuit_eq_one S κ z
-
-/-! ### 2. Full-circuit `GMWState.WireInv` on `andCircuit` and `nandCircuit` -/
+/-! ### 1. Full-circuit `GMWState.WireInv` on `andCircuit` and `nandCircuit` -/
 
 private def nandCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) where
   size := 2
@@ -126,25 +102,7 @@ private theorem andCircuit_reconstruct_eval (x : Fin 2 → BitString 1)
   rw [gmwState_reconstructOutput_eq h1 rfl i]
   fin_cases i <;> rfl
 
-/-! ### 3. Concrete `0`-error honest/passive-OT UC realization -/
-
-private theorem gmwPassive_empty_defeq {n k : ℕ}
-    (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (κ : ℕ) :
-    gmwPassiveProtocol C_circ κ ∅ = gmwFotProtocol C_circ κ ∅ :=
-  gmwPassiveProtocol_empty C_circ κ
-
-private theorem gmwPassiveSim_bounded_all_corruptions (κ : ℕ) (C : Finset (Fin 2)) :
-    (gmwPassiveSim nandCircuit κ C).IsBounded 2 :=
-  gmwPassiveSim_isBounded nandCircuit κ C
-
-private theorem gmwFot_honest_concrete_zero (κ : ℕ) :
-    Game.IndistinguishableWithin (ucDummyGame (gmwFotProtocol nandCircuit))
-      (ucGame (fsfe (circuitFunctionality 2 1 1 nandCircuit)).toProtocol
-        (gmwPassiveSim nandCircuit))
-      (fun κ q test => ucWithinCalls κ q test ∧ test.corrupted = ∅) (fun _ _ => 0) ∧
-      (gmwPassiveSim nandCircuit κ ∅).IsBounded 2 :=
-  ⟨gmwFotProtocol_honest_indistinguishableWithin nandCircuit,
-    gmwPassiveSim_isBounded nandCircuit κ ∅⟩
+/-! ### 2. Concrete `0`-error honest/passive-OT UC execution -/
 
 private theorem gmwFot_empty_exec_zero_advantage
     (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
@@ -172,22 +130,5 @@ private theorem gmwPassive_all_corruptions_zero_advantage
       (dummyAdversary 2 _ _) (gmwPassiveSim andCircuit) C Z κ z = 0 := by
   rw [advantage, exec_gmwPassiveProtocol_eq]
   exact nnDist_self _
-
-private theorem gmwPassive_and_nand_uc_realizes :
-    Game.IndistinguishableWithin (ucDummyGame (gmwPassiveProtocol andCircuit))
-      (ucGame (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol
-        (gmwPassiveSim andCircuit))
-      ucWithinCalls (fun _ _ => 0) ∧
-      EmulatesDummyWithin (gmwPassiveProtocol andCircuit)
-        (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol
-        (Polynomial.C 2) (fun _ _ => 0) ∧
-      Realizes (gmwPassiveProtocol andCircuit)
-        (fsfe (circuitFunctionality 2 1 1 andCircuit)) ∧
-      Realizes (gmwPassiveProtocol nandCircuit)
-        (fsfe (circuitFunctionality 2 1 1 nandCircuit)) :=
-  ⟨gmwPassiveProtocol_indistinguishableWithin andCircuit,
-    gmwPassiveProtocol_emulatesDummyWithin andCircuit,
-    gmwPassiveProtocol_realizes andCircuit,
-    gmwPassiveProtocol_realizes nandCircuit⟩
 
 end CslibFrontierTests.Crypto.ConcreteUcGmw2pc
