@@ -2099,6 +2099,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.StrictOrder
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationSimplicity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Retain
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Program
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonA6D8
@@ -12247,6 +12248,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.GameTheory.Cooperative.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 public import CslibFrontier.DataStructure.Stack.Spec
 public import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.CounterBounds

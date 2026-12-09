@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
 
 /-!
 # Reading the header of an encoded connectivity instance
@@ -29,6 +31,8 @@ says that it stores `n`, `s` and `t` in the registers `0`, `1` and `2`, emitting
   `0`, `1` and `2`.
 * `Cslib.Complexity.STCONInstance.regs_le`: the registers `[n, s, t, r, c]` of such a writer are
   bounded once `n`, the row and the column are.
+* `Cslib.Complexity.computableInLogSpace_splitUnary`: peeling one `1^m 0` unary header from a
+  logspace-computed bit word gives both the unary count and the remaining suffix in logspace.
 -/
 
 @[expose] public section
@@ -94,5 +98,32 @@ theorem reachesOut_headerCode {b : ℕ} (hP : P.CodeAt b (headerCode b)) {rest :
   exact (hn.trans (hs'.trans ht')).of_eq rfl
 
 end STCONInstance
+
+open _root_.Turing.MultiTapeTM in
+/-- **Peeling a `1^m 0` unary header in logarithmic space**: if a logspace-computed bit word `w a`
+has the form `List.replicate (f a) true ++ false :: rest a`, then both the header count `f` (in
+unary) and the suffix `rest` are computable in logarithmic space. -/
+theorem computableInLogSpace_splitUnary {γ : Type} {encIn : γ ↪ List Bool}
+    {w rest : γ → List Bool} {f : γ → ℕ}
+    (hw : ComputableInLogSpace w encIn encBits)
+    (hsplit : ∀ a, w a = List.replicate (f a) true ++ false :: rest a) :
+    ComputableInLogSpace f encIn encUnary ∧ ComputableInLogSpace rest encIn encBits := by
+  have hdrop : ComputableInLogSpace (List.dropWhile (!·)) encBits encBits :=
+    dropFalsesT.computableInLogSpace fun u => (dropFalsesT_run u).symm
+  have htail : ComputableInLogSpace (List.tail : List Bool → List Bool) encBits encBits :=
+    .of_tail fun _ => rfl
+  have hrest : ComputableInLogSpace rest encIn encBits :=
+    ((ComputableInLogSpace.bitsMap (!·)).comp' (htail.comp' (hdrop.comp'
+      ((ComputableInLogSpace.bitsMap (!·)).comp' hw)))).congr_fun fun a => by
+      rw [hsplit a, List.map_append, List.map_replicate, List.map_cons,
+        List.dropWhile_append_of_pos (by simp)]
+      simp [List.map_map, Function.comp_def]
+  have hf : ComputableInLogSpace f encIn encUnary :=
+    ((ComputableInLogSpace.bitsLength.comp' hw).unarySub
+      ((ComputableInLogSpace.bitsLength.comp' hrest).unaryAdd (.const 1))).congr_fun fun a => by
+      have hlen := congrArg List.length (hsplit a)
+      simp only [List.length_append, List.length_replicate, List.length_cons] at hlen
+      omega
+  exact ⟨hf, hrest⟩
 
 end Cslib.Complexity
