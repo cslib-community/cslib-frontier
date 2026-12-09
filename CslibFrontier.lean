@@ -3212,6 +3212,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Counting
 public import CslibFrontier.Computability.Complexity.FineGrained.Randomized
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Hardness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 public import CslibFrontier.Probability.Distributional.Distinguishing
 public import CslibFrontier.Probability.Minimax
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
