@@ -1010,6 +1010,15 @@ Richard Beigel and John Gill.
 `CslibFrontier/Computability/Complexity/Classes/ModP/Composite.lean` contains a locally reconstructed proof of the Hertrampf characterization (the 1990 original was not inspected).
 Numbering follows the author's version; the journal pagination is from the DOI record and the typeset journal numbering was not checked.
 
+<a id="beimellivnepadro2008"></a>
+## beimellivnepadro2008
+
+Amos Beimel, Noam Livne, and Carles Padró.
+"Matroids Can Be Far from Ideal Secret Sharing."
+In *Theory of Cryptography (TCC 2008)*, Lecture Notes in Computer Science 4948, 194–212, Springer, 2008 (bibliography key `BeimelLivnePadro2008`). https://doi.org/10.1007/978-3-540-78524-8_12.
+Bibliographic metadata was verified via Crossref on 2026-12-09 UTC; the paywalled SpringerLink proceedings PDF was not inspected locally, so internal theorem and page locators are not attributed here.
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for the Zhang–Yeung information-rate upper bounds `9 / 10` on `V_6` and `10 / 11` on `V_1` (`V_8`), consulted via [metcalfburton2011](#metcalfburton2011) (Abstract, Section 1 p. 2, and Section 6 p. 8).
+
 <a id="bellman58"></a>
 ## bellman58
 
@@ -6224,6 +6233,15 @@ Karl Menger.
 *Fundamenta Mathematicae* 10, 96–115, 1927.
 Cited for attribution only: the paper was not consulted, and the formal statements follow [schrijver17](#schrijver17) and [diestel25](#diestel25).
 
+<a id="metcalfburton2011"></a>
+## metcalfburton2011
+
+Jessica Ruth Metcalf-Burton.
+"Improved Upper Bounds for the Information Rates of the Secret Sharing Schemes Induced by the Vámos Matroid."
+*Discrete Mathematics* 311(8–9), 651–662, 2011 (bibliography key `MetcalfBurton2011`). https://doi.org/10.1016/j.disc.2011.01.003; preprint arXiv:0809.3010v1, https://arxiv.org/pdf/0809.3010v1.pdf.
+Checked firsthand on 2026-12-09 UTC against the arXiv:0809.3010v1 PDF (10 pages, 123,396 bytes, SHA-256 `2dfa37504753e603c28cd86458f8ef32b79f2a7c7b0df273b89ae7830d541774`): Section 5 (p. 5, defining the Vámos matroid pairs `A, B, C, D`, the five circuit non-bases `AB, AC, BC, BD, CD`, and the two non-isomorphic ports `V_1` and `V_6`), Section 6, Theorem 9 (p. 8) and Section 7 (p. 10, proving `λ ≥ 2 / 17`, i.e., `shareRatio ≥ 19 / 17` and `infoRate ≤ 17 / 19`, for `V_6` via DFZ inequality (i)), and Section 6, Theorem 10 (pp. 8–9) and Section 7 (p. 10, proving `λ ≥ 2 / 19`, i.e., `shareRatio ≥ 21 / 19` and `infoRate ≤ 19 / 21`, for `V_1`); also reports [beimellivnepadro2008](#beimellivnepadro2008)'s earlier bounds `10 / 11` for `V_1` (`V_8`) and `9 / 10` for `V_6` (Abstract, Section 1 p. 2, and Section 6 p. 8).
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for `vamosRank`, `vamosV1Access`, `vamosV6Access`, `vamosV6_shareRatio_ge`, `vamosV1_shareRatio_ge`, and `AccessScheme.vamosV6_exists_large_share`.
+
 <a id="micciancioregev2007"></a>
 ## micciancioregev2007
 
@@ -8338,6 +8356,15 @@ Igor S. Sergeev.
 *Upper Bounds for the Monotone Rank of the Unique Disjointness Matrix*. arXiv:2607.27014v1 [cs.CC], 29 July 2026 (7 pp., SHA-256 `04f383aa5bc1a63eaadede288122adad745b88ae7aea0fbcd6e628218b718e65`). https://arxiv.org/abs/2607.27014 . Checked against the arXiv v1 PDF on 2026-11-22 UTC: §1 (pp. 1–3, defining the partially defined `2^n × 2^n` unique disjointness matrix `U_n[a, b] = 1` for `a ∩ b = ∅`, `0` for `|a ∩ b| = 1`, `*` for `|a ∩ b| > 1`, its OR-rank / covering rank `rk_∨`, nonnegative real rank `rk_{ℝ_+}`, and SUM-rank / partition rank `rk_+` over `(ℕ_{≥ 0}, +, ·)`), §2 (pp. 3–4, Lemma 1 on p. 3 partitioning `{0, 1}^n` into `2 n` distance-`3` codes via coordinate-flipped cosets of the binary Hamming code of length `N = 2^m - 1`, and Theorem 1 on pp. 3–4 proving `rk_+ U_n ≤ O(n^3 (3 / ∛4)^n) ≺ 1.89^n`), and §3 (pp. 4–6, Lemma 2 on p. 4 stating the Sapozhenko–Lovász–Stein `(1 + ln |X|) |X| / s` uniform covering bound, and Theorem 2 on pp. 4–6 proving `rk_∨ U_n ≤ n^{O(1)} (3 / 2)^n`).
 Formalized in [Code/HammingCode.lean](../CslibFrontier/Foundations/Data/Code/HammingCode.lean) (`exists_partition_minDist_three`), [Combinatorics/LovaszSteinCover.lean](../CslibFrontier/Foundations/Combinatorics/LovaszSteinCover.lean) (`exists_subset_cover_card_le_of_uniform`), [Nondeterministic/PartitionCover.lean](../CslibFrontier/Computability/Communication/Nondeterministic/PartitionCover.lean) (`IsPartitionCover`, `partitionCoverNumber`, `partitionCoverNumber_eq_iInf_nonnegRank_nat`), and [Nondeterministic/UniqueDisjointnessUpper.lean](../CslibFrontier/Computability/Communication/Nondeterministic/UniqueDisjointnessUpper.lean) (`partitionCoverNumber_uniqueDisjointnessRel_le`, `exists_partitionCoverNumber_uniqueDisjointnessRel_le_rpow`, `eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`, `exists_coverNumber_uniqueDisjointnessRel_le`, `two_pow_mul_coverNumber_uniqueDisjointnessRel_le`, and `exists_poly_coverNumber_uniqueDisjointnessRel`).
 Footnote 5 on p. 5 elides parity and integer rounding in §3; the Lean proof replaces asymptotic entropy / Stirling estimates with exact integer division parameters (`x_0 = p + q - ⌊n / 2⌋`, `m_1 = ⌊n p / (p + q)⌋`, `z_0 = ⌊p q / (n - p)⌋`) and Vandermonde hypergeometric mode bounds, eliminating Case I (`β ≤ 0.1` or `α ≥ 0.9`) and establishing `rk_∨ U_n ≤ 8 (n + 1)^7 (3 / 2)^n` unconditionally for all `n`.
+
+<a id="seymour1992"></a>
+## seymour1992
+
+Paul D. Seymour.
+"On Secret-Sharing Matroids."
+*Journal of Combinatorial Theory, Series B* 56(1), 69–73, 1992 (bibliography key `Seymour1992`). https://doi.org/10.1016/0095-8956(92)90007-K.
+Bibliographic metadata was verified via Crossref on 2026-12-09 UTC; the paywalled journal PDF was not inspected locally, so internal theorem and page locators are not attributed here.
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for `vamosPortAccess_not_ideal_almostEntropic` (non-ideality of every port of the Vámos matroid).
 
 <a id="shalevshwartzbendavid14"></a>
 ## shalevshwartzbendavid14

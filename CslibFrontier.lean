@@ -14151,6 +14151,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Subquadratic
 public import CslibFrontier.GameTheory.Mechanism.CriticalBid
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalCost
+public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.VamosLowerBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Blow
 public import CslibFrontier.Languages.Probabilistic.Sum
 public import CslibFrontier.Foundations.RingTheory.Trace.Reproducing
