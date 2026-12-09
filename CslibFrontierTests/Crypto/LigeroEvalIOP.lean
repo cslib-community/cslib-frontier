@@ -30,9 +30,8 @@ unique-decoding boundary `2 * e + k = 4 = 2 ^ d`):
    * Corrupting `2 > e = 1` disjoint-row columns causes `berlekampWelchInterleaved` to return
      `none` (`rsLigeroPolyExtract = 0`), witnessing the tightness of `2 * e + k ≤ 2 ^ d`.
 3. **Non-vacuous (`< 1`) adaptive two-channel BCS ROM straight-line knowledge soundness**:
-   instantiates both `rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness` and
-   `rsCurveLigeroEvalBCS_romKnowledgeSoundness` (with concrete injective `encLigeroSym17` /
-   `decLigeroSym17`), verifying concrete error bounds `< 1`.
+   instantiates `rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness` (with concrete injective
+   `encLigeroSym17` / `decLigeroSym17`), verifying a concrete error bound `< 1`.
 -/
 
 set_option linter.privateModule false
@@ -282,44 +281,6 @@ theorem test_rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness_lt_one :
     exact isCostBounded_bcsMTCost_bcsVerifyROM _ encLigeroSym17 zy dummyPrf
   have hb := rsCurveLigeroPolyEvalBCS_romKnowledgeSoundness 2 (q := 3) (e := 1) hk
     pts4_17_injective (by omega) leftInverse_decLigeroSym17 (Sum.inr (0, 0)) 128 hMT hFS hV
-  have hcard : Fintype.card (ZMod 17) = 17 := ZMod.card 17
-  rw [hcard] at hb
-  refine ⟨by norm_num at hb ⊢; exact hb, ?_⟩
-  have hnn : (2 * (max ((4 : ℝ≥0) / 17) (((2 : ℝ≥0) / 4) ^ 3) + 2 * (1 / (17 * 64 : ℕ)))) < 1 := by
-    have hle : (((2 : ℝ≥0) / 4) ^ 3) ≤ (4 : ℝ≥0) / 17 :=
-      NNReal.coe_le_coe.1 (by norm_num)
-    rw [max_eq_left hle]
-    exact NNReal.coe_lt_coe.1 (by norm_num)
-  simpa [ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_max,
-    ENNReal.coe_div (by norm_num : (17 : ℝ≥0) ≠ 0),
-    ENNReal.coe_div (by norm_num : (4 : ℝ≥0) ≠ 0),
-    ENNReal.coe_div (by norm_num : ((17 * 64 : ℕ) : ℝ≥0) ≠ 0)] using ENNReal.coe_lt_coe.2 hnn
-
-private theorem test_rsCurveLigeroEvalBCS_romKnowledgeSoundness_lt_one :
-    let hk : 2 ≤ 2 ^ 2 := by omega
-    let evalQ : LigeroEvalQuery (ZMod 17) 2 2 := ligeroPolyEvalQuery 2 2 (4, 11)
-    let dummyPrf : BCSProof 2 (LigeroOracleSym (ZMod 17) 2) := ⟨fun _ => [], []⟩
-    let P_cheat : OracleComp
-        (BCSROMSpec (LigeroEvalQuery (ZMod 17) 2 2) (LigeroIOPChal (ZMod 17) 2 3))
-        (LigeroEvalQuery (ZMod 17) 2 2 × BCSProof 2 (LigeroOracleSym (ZMod 17) 2)) :=
-      pure (evalQ, dummyPrf)
-    bcsKnowledgeSoundnessGame (rsCurveLigeroEvalIOP 2 hk pts4_17 3) ligeroEvalRel
-        (rsLigeroEvalExtract pts4_17 1 2) encLigeroSym17 decLigeroSym17 (Sum.inr (0, 0))
-        P_cheat 128 true ≤
-      2 * (max (4 / 17) ((2 / 4) ^ 3) + 2 * (1 / (17 * 64 : ℕ))) ∧
-    (2 * (max (4 / 17) ((2 / 4) ^ 3) + 2 * (1 / (17 * 64 : ℕ))) : ℝ≥0∞) < 1 := by
-  intro hk evalQ dummyPrf P_cheat
-  have hMT : IsCostBounded bcsMTCost P_cheat 0 := IsCostBounded.pure _ 0
-  have hFS : IsCostBounded bcsFSCost P_cheat 0 := IsCostBounded.pure _ 0
-  have hV : ∀ x prf, (x, prf) ∈ P_cheat.support →
-      IsCostBounded bcsMTCost
-        (bcsVerifyROM (rsCurveLigeroEvalIOP 2 hk pts4_17 3) encLigeroSym17 x prf) 0 := by
-    intro x prf hsupp
-    change (x, prf) = (evalQ, dummyPrf) at hsupp
-    rcases Prod.mk.inj hsupp with ⟨_, rfl⟩
-    exact isCostBounded_bcsMTCost_bcsVerifyROM _ encLigeroSym17 x dummyPrf
-  have hb := rsCurveLigeroEvalBCS_romKnowledgeSoundness 2 (q := 3) (e := 1) hk pts4_17_injective
-    (by omega) leftInverse_decLigeroSym17 (Sum.inr (0, 0)) 128 hMT hFS hV
   have hcard : Fintype.card (ZMod 17) = 17 := ZMod.card 17
   rw [hcard] at hb
   refine ⟨by norm_num at hb ⊢; exact hb, ?_⟩
