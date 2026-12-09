@@ -70,7 +70,9 @@ register_result "ffnr-q-prime-npsv" where
   theorems := [
     Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12802 (issuecomment-7535273028) against the \
+    6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
     case of an oracle in P. Numbering follows the 6 Nov 1995 preliminary version."
 
@@ -88,7 +90,9 @@ register_result "ffnr-npmv-tfnp-refinements" where
     Cslib.Complexity.propositionQ'_of_exists_TFNP_refinement,
     Cslib.Complexity.PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12802 (issuecomment-7535273028) against the \
+    6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
     case of an oracle in P. A refinement in TFNP is a total relation in TFNP contained in the \
     given one. Numbering follows the 6 Nov 1995 preliminary version."
@@ -97,19 +101,22 @@ register_result "ffnr-one-bit-many-bits" where
   title := "Under Q′, total NP functions with a bounded number of values have refinements in PF"
   topic := "structural complexity"
   sources := [
-    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 7",
+    { paper := FennerFortnowNaikRogers2003, theorem := "Theorem 7, with Theorem 3, (1) ⇔ (3)",
       locator := "6 Nov 1995 preliminary version (On Inverting Onto Functions), \
-        §4, pp. 6–8" }
+        §4, pp. 6–8; Theorem 3 in §3, p. 5" }
   ]
   theorems := [
     Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPkV,
     Cslib.Complexity.propositionQ'_iff_NPkV
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12802 (issuecomment-7535273028) against the \
+    6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
-    case of an oracle in P. The source states the equivalence for all k ≥ 0; it is stated here \
-    for k ≥ 2, and for every k only the implication from Q′, because a total NPbV function may \
-    have two values. Numbering follows the 6 Nov 1995 preliminary version."
+    case of an oracle in P. The equivalence with Q′ combines Theorem 7 with Theorem 3, \
+    (1) ⇔ (3) (Q′ iff NPbV_t ⊆c PF). The source states the equivalence for all k ≥ 0; it is \
+    stated here for k ≥ 2, and for every k only the implication from Q′, because a total NPbV \
+    function may have two values. Numbering follows the 6 Nov 1995 preliminary version."
 
 register_result "ffnr-q-prime-no-one-way-permutations" where
   title := "Under Q′ there are no one-way permutations"
@@ -122,8 +129,14 @@ register_result "ffnr-q-prime-no-one-way-permutations" where
   theorems := [
     Cslib.Complexity.PropositionQ'.not_oneWayPermutation
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12802 (issuecomment-7535273028) against the \
+    6 Nov 1995 preliminary version."
   scope := "For Q′ relative to an oracle in P (which includes the unrelativized statement) and \
-    the library's one-way permutations (negligible inversion against uniform PPT inverters); \
-    the source does not fix the notion, and the proof gives a deterministic polynomial-time \
-    inverse. Numbering follows the 6 Nov 1995 preliminary version."
+    the library's cryptographic one-way permutations (negligible inversion against uniform PPT \
+    inverters). The source's §1 (p. 1) defines one-way functions in the worst case (one-to-one, \
+    honest, not invertible in polynomial time), and Proposition 9 (ii) does not restate the \
+    notion; refuting the cryptographic notion is the weaker statement, although the proof gives \
+    a deterministic polynomial-time inverse, which also refutes the worst-case notion. The \
+    library has no worst-case notion of one-way permutation. Numbering follows the 6 Nov 1995 \
+    preliminary version."

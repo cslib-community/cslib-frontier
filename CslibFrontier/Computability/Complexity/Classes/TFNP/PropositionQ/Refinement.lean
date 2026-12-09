@@ -11,10 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Loop
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Refinements of total multivalued functions under Q and Q′
@@ -46,6 +47,8 @@ Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 pr
 
 ## Main results
 
+* `Cslib.Complexity.PropositionQ'.exists_bit`: under Q′, a polynomial-time Boolean property of
+  some value of a total `NPMV` function is computable in polynomial time.
 * `Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`.
 * `Cslib.Complexity.PropositionQ.exists_TFNP_refinement`,
   `Cslib.Complexity.propositionQ'_of_exists_TFNP_refinement`.
@@ -80,75 +83,77 @@ private theorem map_range_getD (l : List Bool) {N : ℕ} (h : l.length ≤ N) :
   · simp [List.getElem?_eq_getElem hi]
   · simp [List.getElem?_eq_none (show l.length ≤ i by omega)]
 
+/-- **A bit of some value under Q′.** Under Q′, for a total `NPMV` function `R` and a Boolean
+property `φ (y, w)` of a word `y` and a value `w`, computable in polynomial time, some function
+computable in polynomial time relative to `A` answers at every `y` with `φ (y, w)` for some value
+`w` of the instance `undelimit y`: the bit `φ (y, w)` is a total single-bit `NPbV` function of `y`.
+The rest `dropDelimited y` of `y` is a free parameter of the question. -/
+theorem PropositionQ'.exists_bit (hQ : PropositionQ' A) {R : List Bool → List Bool → Prop}
+    (hR : R ∈ NPMVWithOracle A encBits) (htot : IsTotalSearch R)
+    {φ : List Bool × List Bool → Bool}
+    (hφ : ComputableInPolyTime φ (encProd encBits encBits) encBool) :
+    ∃ b : List Bool → Bool, ComputableInPolyTimeWithOracle A b encBits encBool ∧
+      ∀ y, ∃ w, R (undelimit y) w ∧ b y = φ (y, w) := by
+  obtain ⟨T, ⟨⟨q, hq⟩, VT, hVT, hTV⟩, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hR
+  -- The single-bit function: a solution `z` of `T` at `undelimit y` gives the bit `φ (y, w)`.
+  let G : List Bool × List Bool → List Bool → Prop := fun yu z =>
+    T (undelimit yu.1) z ∧ yu.2 = [φ (yu.1, undelimit z)]
+  have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
+    refine ⟨⟨q, fun yu z hz => (hq _ _ hz.1).trans (q.eval_mono ?_)⟩,
+      fun yuz => VT (undelimit yuz.1.1, yuz.2) &&
+        decide (yuz.1.2 = [φ (yuz.1.1, undelimit yuz.2)]), ?_, fun yu z => ?_⟩
+    · have := Encoding.length_undelimit_le yu.1
+      enc_len
+    · exact (hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
+        (g := fun yuz : (List Bool × List Bool) × List Bool => (undelimit yuz.1.1, yuz.2))
+        (by fun_prop)).map_with (output := encBool)
+        (g := fun yuz b => b && decide (yuz.1.2 = [φ (yuz.1.1, undelimit yuz.2)])) (by fun_prop)
+    · simp only [G, hTV, Bool.and_eq_true, decide_eq_true_eq]
+  let B : List Bool → List Bool → Prop := fun y u => ∃ z, G (y, u) z
+  have hB : B ∈ NPbVWithOracle A encBits := by
+    refine ⟨⟨⟨1, fun y u ⟨z, hz⟩ => ?_⟩, searchDomain_mem_NPWithOracle hG⟩,
+      fun y u ⟨z, hz⟩ => ?_⟩ <;> rw [show u = _ from hz.2]
+    · simp
+    · rfl
+  have htotB : IsTotalSearch B := fun y => by
+    obtain ⟨w, hw⟩ := htot (undelimit y)
+    obtain ⟨z, hz, -⟩ := hRT _ w hw
+    exact ⟨[φ (y, undelimit z)], z, hz, rfl⟩
+  obtain ⟨h, hh, hhB⟩ := propositionQ'_iff_NPbV.1 hQ B hB htotB
+  refine ⟨fun y => (h y).headD false, hh.map (g := fun u => u.headD false) (by fun_prop),
+    fun y => ?_⟩
+  obtain ⟨z, hz, hzu : h y = _⟩ := hhB y
+  exact ⟨_, hTR _ _ hz, by simp only [hzu, List.headD_cons]⟩
+
 /-- **Under Q′, total `NPSV` functions are computable in polynomial time**, relative to every
 oracle ([FennerFortnowNaikRogers2003], 1995 version, Lemma 8). At the instance `delimit x ++ 1ⁱ`,
-the bit `i` of the framed value of `x` is a total single-bit `NPMV` function, so Q′ computes it;
-reading the first `2 p + 1` bits recovers the framed value. -/
+the bit `i` of the framed value of `x` is a total single-bit `NPMV` function, so Q′ computes it
+(`Cslib.Complexity.PropositionQ'.exists_bit`); reading the first `2 p + 1` bits recovers the framed
+value. -/
 theorem PropositionQ'.polyTimeSelectable_of_NPSV (hQ : PropositionQ' A)
     {R : List Bool → List Bool → Prop} (hR : R ∈ NPSVWithOracle A encBits)
     (htot : IsTotalSearch R) : PolyTimeSelectableWithOracle A encBits R := by
   obtain ⟨hR, huniq⟩ := hR
   obtain ⟨p, hp⟩ := hR.1
-  obtain ⟨T, ⟨⟨q, hq⟩, VT, hVT, hTV⟩, hTR, hRT⟩ := NPMVWithOracle.exists_FNPWithOracle hR
-  -- The bit at the instance `y` read off the solution `z` of `T`.
-  let bit : List Bool → List Bool → Bool := fun y z =>
-    (delimit (undelimit z)).getD (dropDelimited y).length false
-  let G : List Bool × List Bool → List Bool → Prop := fun yu z =>
-    T (undelimit yu.1) z ∧ yu.2 = [bit yu.1 z]
-  have hG : G ∈ FNPWithOracle A (encProd encBits encBits) := by
-    refine ⟨⟨q, fun yu z hz => (hq _ _ hz.1).trans (q.eval_mono ?_)⟩,
-      fun yuz => VT (undelimit yuz.1.1, yuz.2) && decide (yuz.1.2 = [bit yuz.1.1 yuz.2]), ?_,
-      fun yu z => ?_⟩
-    · have := Encoding.length_undelimit_le yu.1
-      simp only [encBits, Function.Embedding.refl_apply, length_encProd]
-      omega
-    · exact (hVT.preprocess (input := encProd (encProd encBits encBits) encBits)
-        (g := fun yuz : (List Bool × List Bool) × List Bool => (undelimit yuz.1.1, yuz.2))
-        (by fun_prop)).map_with (output := encBool)
-        (g := fun yuz b => b && decide (yuz.1.2 = [bit yuz.1.1 yuz.2])) (by fun_prop)
-    · simp only [G, hTV, Bool.and_eq_true, decide_eq_true_eq]
-  let B : List Bool → List Bool → Prop := fun y u => ∃ z, G (y, u) z
-  have hB : B ∈ NPbVWithOracle A encBits := by
-    refine ⟨⟨⟨1, fun y u ⟨z, hz⟩ => by
-      rw [show u = [bit y z] from hz.2]
-      simp only [List.length_singleton, Polynomial.eval_one, le_refl]⟩, ?_⟩, fun y u ⟨z, hz⟩ => by
-      rw [show u = [bit y z] from hz.2]
-      rfl⟩
-    exact searchDomain_mem_NPWithOracle hG
-  have htotB : IsTotalSearch B := fun y => by
-    obtain ⟨w, hw⟩ := htot (undelimit y)
-    obtain ⟨z, hz, -⟩ := hRT _ w hw
-    exact ⟨[bit y z], z, hz, rfl⟩
-  obtain ⟨h, hh, hhB⟩ := propositionQ'_iff_NPbV.1 hQ B hB htotB
-  have hones : ComputableInPolyTime (fun xi : List Bool × ℕ => List.replicate xi.2 true)
-      (encProd encBits encUnary) encBits :=
-    (ComputableInPolyTime.snd encBits encUnary).of_enc_eq fun _ => rfl
+  obtain ⟨b, hb, hbR⟩ := hQ.exists_bit hR htot
+    (φ := fun yw => (delimit yw.2).getD (dropDelimited yw.1).length false) (by fun_prop)
   have hbits := ComputableInPolyTimeWithOracle.map_range (A := A) (input := encBits)
     (n := fun x => 2 * p.eval x.length + 1)
-    (g := fun xi : List Bool × ℕ => (h (delimit xi.1 ++ List.replicate xi.2 true)).headD false)
-    ((hh.preprocess (input := encProd encBits encUnary)
-      (g := fun xi : List Bool × ℕ => delimit xi.1 ++ List.replicate xi.2 true)
-      (by fun_prop)).map (g := fun w => w.headD false) (by fun_prop))
+    (g := fun xi : List Bool × ℕ => b (delimit xi.1 ++ List.replicate xi.2 true))
+    (hb.preprocess (input := encProd encBits encUnary)
+      (g := fun xi : List Bool × ℕ => delimit xi.1 ++ List.replicate xi.2 true) (by fun_prop))
     (by fun_prop)
   refine ⟨_, hbits.map (g := undelimit) (by fun_prop), fun x => ?_⟩
   obtain ⟨w, hw⟩ := htot x
-  have hbit : ∀ i, (h (delimit x ++ List.replicate i true)).headD false =
-      (delimit w).getD i false := fun i => by
-    obtain ⟨z, hz, hzu⟩ := hhB (delimit x ++ List.replicate i true)
-    simp only [undelimit_delimit_append] at hz
-    have hzw := huniq x _ _ (hTR _ _ hz) hw
-    rw [show h (delimit x ++ List.replicate i true) =
-      [bit (delimit x ++ List.replicate i true) z] from hzu]
-    simp only [bit, dropDelimited_delimit_append, List.length_replicate, hzw, List.headD_cons]
+  have hbit (i : ℕ) : b (delimit x ++ List.replicate i true) = (delimit w).getD i false := by
+    obtain ⟨z, hz, hzb⟩ := hbR (delimit x ++ List.replicate i true)
+    rw [undelimit_delimit_append] at hz
+    rw [hzb, huniq x _ _ hz hw, dropDelimited_delimit_append, List.length_replicate]
   have hlen := hp x w hw
-  simp only [encBits, Function.Embedding.refl_apply] at hlen
-  have hmap : ((List.range (2 * p.eval x.length + 1)).map fun i =>
-      (h (delimit x ++ List.replicate i true)).headD false) =
-      (List.range (2 * p.eval x.length + 1)).map fun i => (delimit w).getD i false :=
-    List.map_congr_left fun i _ => hbit i
   change R x (undelimit ((List.range (2 * p.eval x.length + 1)).map fun i =>
-      (h (delimit x ++ List.replicate i true)).headD false))
-  rw [hmap, map_range_getD (delimit w) (by rw [length_delimit]; omega), undelimit_delimit_append]
+      b (delimit x ++ List.replicate i true)))
+  simp only [hbit]
+  rw [map_range_getD (delimit w) (by enc_len at hlen ⊢), undelimit_delimit_append]
   exact hw
 
 /-- **Under Q, total `NPMV` functions have refinements in `TFNP`**, relative to every oracle
@@ -208,8 +213,7 @@ theorem PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
     · rcases hc with ⟨-, rfl⟩ | ⟨-, hc⟩
       · simp
       · refine (hp _ _ hc).trans (p.eval_mono ?_)
-        simp only [encBits, Function.Embedding.refl_apply, length_encProd]
-        omega
+        enc_len
     · exact (hVL.preprocess (input := encProd (encProd encBits encBits) encBits)
         (g := fun xwc : (List Bool × List Bool) × List Bool => (xwc.1.1, xwc.2))
         (by fun_prop)).map_with (output := encBool)

@@ -9,18 +9,15 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Loops of oracle questions
 
-A loop whose rounds each ask one question with a Boolean answer computable in polynomial time
-relative to an oracle language `A`, and then update a state in polynomial time, is itself
+A loop whose rounds each ask one question with an answer computable in polynomial time relative
+to an oracle language `A`, and then update a state in polynomial time, is itself
 polynomial time relative to `A`, provided it runs a polynomial number of rounds and its states stay
 polynomially long (`Cslib.Complexity.ComputableInPolyTimeWithOracle.iterate_bit`). The question of
 a round may depend on the state, so later questions may depend on earlier answers. The size bound
@@ -44,17 +41,18 @@ open Probability Turing.MultiTapeTM
 
 variable {α : Type} {A : Set (List Bool)} {input : α ↪ List Bool}
 
-/-- **Loops of oracle questions.** Suppose the answer `g q` to a question `q` is computable in
-polynomial time relative to `A`, the question `req (a, s)` and the update `upd ((a, s), b)` of the
-state `s` by the answer `b` are computable in polynomial time, and the number of rounds `n a` is
-computable in unary. If an invariant, preserved by the update with either answer, bounds the
-states polynomially, then running `n a` rounds from `init a` is polynomial time relative to `A`. -/
-theorem ComputableInPolyTimeWithOracle.iterate_bit {β σ : Type} {encβ : β ↪ List Bool}
-    {encσ : σ ↪ List Bool} {g : β → Bool} {req : α × σ → β} {upd : (α × σ) × Bool → σ}
-    {init : α → σ} {n : α → ℕ}
-    (hg : ComputableInPolyTimeWithOracle A g encβ encBool)
+/-- **Loops of oracle questions.** Suppose the answer `g q` to a question `q`, of any type `γ`, is
+computable in polynomial time relative to `A`, the question `req (a, s)` and the update
+`upd ((a, s), b)` of the state `s` by the answer `b` are computable in polynomial time, and the
+number of rounds `n a` is computable in unary. If an invariant, preserved by the update with every
+answer, bounds the states polynomially, then running `n a` rounds from `init a` is polynomial time
+relative to `A`. -/
+theorem ComputableInPolyTimeWithOracle.iterate_bit {β γ σ : Type} {encβ : β ↪ List Bool}
+    {encγ : γ ↪ List Bool} {encσ : σ ↪ List Bool} {g : β → γ} {req : α × σ → β}
+    {upd : (α × σ) × γ → σ} {init : α → σ} {n : α → ℕ}
+    (hg : ComputableInPolyTimeWithOracle A g encβ encγ)
     (hreq : ComputableInPolyTime req (encProd input encσ) encβ)
-    (hupd : ComputableInPolyTime upd (encProd (encProd input encσ) encBool) encσ)
+    (hupd : ComputableInPolyTime upd (encProd (encProd input encσ) encγ) encσ)
     (hinit : ComputableInPolyTime init input encσ)
     (hn : ComputableInPolyTime n input encUnary)
     (inv : α → ℕ → σ → Prop) (hbase : ∀ a, inv a 0 (init a))

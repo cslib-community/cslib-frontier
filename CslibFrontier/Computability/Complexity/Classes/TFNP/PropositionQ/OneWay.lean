@@ -23,11 +23,17 @@ time is a total single-valued `NPSV` function, so Lemma 8
 (`Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV`) computes it in polynomial time, and an
 inverter that always succeeds refutes one-wayness (`Cslib.Crypto.not_oneWay_of_inverse`).
 
-One-way permutations are those of the library (`Cslib.Crypto.OneWayPermutation`): inversion with
-negligible success against uniform probabilistic polynomial-time inverters. The source does not
-fix a notion; under Q′ the inverse is even computed deterministically on every input, which
-refutes any notion of one-wayness that a polynomial-time inverse breaks. Since these notions are
-unrelativized, Q′ is assumed relative to an oracle in `P`, which includes the unrelativized case.
+One-way permutations here are those of the library (`Cslib.Crypto.OneWayPermutation`):
+length-preserving bijections computable in polynomial time whose inversion has negligible success
+against uniform probabilistic polynomial-time inverters. The source's introduction (1995 version,
+§1, p. 1) defines one-way functions in the worst case: one-to-one, honest, and not invertible in
+polynomial time; it mentions cryptography only through results proved under this assumption, such
+as the pseudorandom generators of Impagliazzo, Levin and Luby. Proposition 9 (ii) (§5, p. 8) does
+not restate the notion. A cryptographic one-way permutation is one-way in the worst case, so the
+statement for the cryptographic notion is the weaker one. The argument refutes both, since under Q′
+it computes the inverse deterministically on every input, but the library has no worst-case notion
+of one-way permutation to state the stronger form. Since these notions are unrelativized, Q′ is
+assumed relative to an oracle in `P`, which includes the unrelativized case.
 
 Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
 [FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
@@ -52,7 +58,9 @@ open Turing.MultiTapeTM ComputableInPolyTime
 variable {A : Set (List Bool)}
 
 /-- **Under Q′ there are no one-way permutations** ([FennerFortnowNaikRogers2003], 1995 version,
-Proposition 9 (ii)), for Q′ relative to an oracle in `P`, in particular without an oracle. -/
+Proposition 9 (ii)), for Q′ relative to an oracle in `P`, in particular without an oracle, and for
+the library's cryptographic one-way permutations (`Cslib.Crypto.OneWayPermutation`); the source's
+§1 defines one-way functions in the worst case. -/
 theorem PropositionQ'.not_oneWayPermutation (hQ : PropositionQ' A) (hA : A ∈ P encBits)
     (f : List Bool → List Bool) : ¬ Crypto.OneWayPermutation f := by
   intro hf
