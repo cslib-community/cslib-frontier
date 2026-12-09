@@ -3816,7 +3816,6 @@ public import CslibFrontier.Crypto.Computational.GeneratorXor
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
-public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.SignedZeroSum
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 public import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
