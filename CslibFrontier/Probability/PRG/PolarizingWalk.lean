@@ -19,6 +19,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -617,24 +618,9 @@ theorem abs_expect_multilinearExt_polarizingStep_sub_le {n : ℕ} {f : BitString
     refine sum_congr rfl fun ρ _ => ?_
     refine sum_congr rfl fun x _ => by ring
   rw [h1, ← multilinearExt_eq_expect_restrict_zero f hy, ← Finset.sum_sub_distrib]
-  calc |∑ ρ : PartialAssignment (Fin n),
-          (((prodRestrictPMF y hy) ρ).toReal *
-            ∑ x : BitString n,
-              (X x).toReal * multilinearExt (f ∘ ρ.fill) (fun i => α * signVal (x i)) -
-            ((prodRestrictPMF y hy) ρ).toReal * multilinearExt (f ∘ ρ.fill) 0)|
-      ≤ ∑ ρ : PartialAssignment (Fin n),
-          ((prodRestrictPMF y hy) ρ).toReal *
-            |∑ x : BitString n,
-              (X x).toReal * multilinearExt (f ∘ ρ.fill) (fun i => α * signVal (x i)) -
-              multilinearExt (f ∘ ρ.fill) 0| := by
-        refine (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun ρ _ => ?_)
-        rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    _ ≤ ∑ ρ : PartialAssignment (Fin n), ((prodRestrictPMF y hy) ρ).toReal * (γ * B) :=
-        sum_le_sum fun ρ _ => mul_le_mul_of_nonneg_left
-          (abs_expect_multilinearExt_scale_sub_zero_le hB hα hαt hγ hX (hL1 ρ))
-          ENNReal.toReal_nonneg
-    _ = γ * B := by
-        rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  simp_rw [← mul_sub]
+  exact Probability.PMF.abs_sum_toReal_mul_le_of_support (prodRestrictPMF y hy) fun ρ _ =>
+    abs_expect_multilinearExt_scale_sub_zero_le hB hα hαt hγ hX (hL1 ρ)
 
 /-- `m`-step multilinear telescoping bound for `polarizingWalkState` under a per-step fooling bound
 `η`: if each step distribution `D s` changes `multilinearExt f` by at most `η` from every
@@ -671,25 +657,9 @@ theorem abs_expect_multilinearExt_walkState_sub_le_of_step {n : ℕ} {f : BitStr
           ∑ prev : Fin m → BitString n,
             (Pprev prev).toReal * multilinearExt f (polarizingWalkState α prev)| ≤ η := by
       rw [← Finset.sum_sub_distrib]
-      calc |∑ prev : Fin m → BitString n,
-              ((Pprev prev).toReal *
-                ∑ last : BitString n,
-                  ((D (Fin.last m)) last).toReal *
-                    multilinearExt f (polarizingStep α (polarizingWalkState α prev) last) -
-                (Pprev prev).toReal * multilinearExt f (polarizingWalkState α prev))|
-          ≤ ∑ prev : Fin m → BitString n,
-              (Pprev prev).toReal *
-                |∑ last : BitString n,
-                  ((D (Fin.last m)) last).toReal *
-                    multilinearExt f (polarizingStep α (polarizingWalkState α prev) last) -
-                  multilinearExt f (polarizingWalkState α prev)| := by
-            refine (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun prev _ => ?_)
-            rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        _ ≤ ∑ prev : Fin m → BitString n, (Pprev prev).toReal * η :=
-            sum_le_sum fun prev _ => mul_le_mul_of_nonneg_left
-              (hstep (Fin.last m) _ (abs_polarizingWalkState_le_one hα0 hα1 prev))
-              ENNReal.toReal_nonneg
-        _ = η := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+      simp_rw [← mul_sub]
+      exact Probability.PMF.abs_sum_toReal_mul_le_of_support Pprev fun prev _ =>
+        hstep (Fin.last m) _ (abs_polarizingWalkState_le_one hα0 hα1 prev)
     have htri := abs_sub_le
       (∑ prev : Fin m → BitString n,
         (Pprev prev).toReal *

@@ -20,6 +20,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Depth-2 `QAC⁰` impossibility for `Parity_n` and `Fanout_n`
@@ -2197,10 +2198,9 @@ private lemma phiIn_split_ctrl_eq {n a : ℕ} (C : Depth2QAC (n + 1 + a))
           · simp [splitCtrlEquiv, hq]
           · simpa [splitCtrlEquiv, hq] using h ⟨q.val, Finset.mem_erase.mpr ⟨hq, q.property⟩⟩⟩)
         rfl rfl
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun wr _ => ?_
-    rw [hsign1 wr, phiIn_split_ctrl_term C y b z true wr]
-    ring
+    simp_rw [hsign1]
+    dsimp only [S₁, S₁']
+    sum_ring [phiIn_split_ctrl_term C y b z true]
 
 private lemma lhsDelta_mem_Icc {n a : ℕ} (C : Depth2QAC (n + 1 + a)) (y : Fin n → Bool) :
     0 ≤ lhsDelta C y ∧ lhsDelta C y ≤ 1 := by
@@ -2949,16 +2949,13 @@ private lemma case2_PS1_diff_le_s {n a : ℕ} (C : Depth2QAC (n + 1 + a))
       rw [← Finset.mul_sum]
     rw [hsc, hdiff_norm, ← mul_pow, inv_mul_cancel₀ hs_ne, one_pow]
   have he0_e1_orth : cInner e0 e1 = 0 := by
-    have hrew : ∀ u, star (e0 u) * e1 u =
-        ((s⁻¹ : ℝ) : ℂ) * (star (e0 u) * lhsV1 C y u - (c : ℂ) * (star (e0 u) * e0 u)) :=
-      fun _ => by dsimp only [e1]; ring
-    simp only [cInner, hrew, ← Finset.mul_sum, Finset.sum_sub_distrib]
-    have hv01 : ∑ u, star (e0 u) * lhsV1 C y u = (c : ℂ) := by
-      rw [hc_def]
-      exact lhsV0_inner_lhsV1 C y
-    have hv00 : ∑ u, star (e0 u) * e0 u = 1 := lhsV0_inner_self C y
-    rw [hv01, hv00]
-    ring
+    trans ((s⁻¹ : ℝ) : ℂ) * (cInner e0 (lhsV1 C y) - (c : ℂ) * cInner e0 e0)
+    · sum_ring [cInner, e1]
+    · dsimp only [e0]
+      rw [hc_def, lhsV0_inner_self C y]
+      dsimp only [cInner]
+      rw [lhsV0_inner_lhsV1 C y]
+      ring
   let p : ℝ := case2PS1 C hallS1 bStar y e0
   let q : ℝ := case2PS1 C hallS1 bStar y e1
   let r : ℝ := (cInner (case2Qproj C hallS1 bStar y e0) (case2Qproj C hallS1 bStar y e1)).re
@@ -3542,14 +3539,10 @@ private lemma case2_right_avg {n a : ℕ} (hn : 3 ≤ n) (C : Depth2QAC (n + 1 +
       (1 - 4 * sR bStar * qT y bStar * (1 - qT y bStar) - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) =
       (2 ^ n : ℝ) - 4 * sR bStar * (1 - ∑ y : Fin n → Bool, qT y bStar ^ 2) -
         (2 ^ n : ℝ) * (4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) := by
-    have hrew : ∀ y : Fin n → Bool,
-        1 - 4 * sR bStar * qT y bStar * (1 - qT y bStar) - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹ =
-        (1 - 4 * sR (!bStar) * (4 ^ n : ℝ)⁻¹) - 4 * sR bStar * qT y bStar +
-          4 * sR bStar * qT y bStar ^ 2 := fun _ => by ring
-    have hcard : ((Finset.univ : Finset (Fin n → Bool)).card : ℝ) = (2 ^ n : ℝ) := by simp
-    rw [Finset.sum_congr rfl fun y _ => hrew y, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      ← Finset.mul_sum, ← Finset.mul_sum, hsum_q, Finset.sum_const, nsmul_eq_mul, hcard]
-    ring
+    rw [show (1 : ℝ) - ∑ y : Fin n → Bool, qT y bStar ^ 2 =
+        (∑ y : Fin n → Bool, qT y bStar) - ∑ y : Fin n → Bool, qT y bStar ^ 2 by rw [hsum_q]]
+    sum_ring [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
   rw [hsum_eval] at hsum_ge
   have havg_ge := mul_le_mul_of_nonneg_left hsum_ge (inv_nonneg.mpr h2n_pos.le)
   have hlhs_simp : (2 ^ n : ℝ)⁻¹ *

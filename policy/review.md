@@ -438,10 +438,15 @@ helper or an old copy. Invoke the trusted script by its path; from private scrat
 explicitly ([queue command](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval)).
 Keep the approved PR head; do not refresh its branch just to obtain the tool. The helper queues
 exactly that head once its required check passes; `--wait 30` waits up to 30 minutes for a running
-check. Write access is sufficient authority to queue a head approved under this cycle. A request
-for human review is not a hold, but a hold a maintainer posts on the PR is. Approve without
-queueing, and say why in the approval, when the approval names a hold, such as an unlanded lower
-PR, a migration or an upstream dependency; queue once the hold clears.
+check. Write access is sufficient authority to queue a head approved under this cycle, except that a PR
+whose net diff (`insertions - deletions`) across `{scripts/, tools/, policy/, AGENTS.md, .agents/}`
+is positive requires recorded human maintainer authorization unless it falls under the
+necessary-fix exception
+([Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)). Otherwise a
+request for human review is not a hold, while a hold a maintainer posts on the PR is. Approve
+without queueing, and say why in the approval, when the approval names a hold, such as an unlanded
+lower PR, a migration, an upstream dependency, or missing maintainer sign-off on a net-positive
+meta-directory change; queue once the hold clears.
 
 Pending source or advisory-notice review is also a hold. Inspect that material,
 record the hold's resolution and link the existing proof/API/caller assessment before queueing;

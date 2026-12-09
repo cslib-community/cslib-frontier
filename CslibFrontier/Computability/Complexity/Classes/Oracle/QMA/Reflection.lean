@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -101,42 +102,12 @@ private theorem reflectMatrix_mul_self {n : ℕ} {ψ : Qubits n} (hψ : ‖ψ‖
     reflectMatrix ψ * reflectMatrix ψ = 1 := by
   ext y x
   rw [Matrix.mul_apply, Matrix.one_apply]
-  have hexpand :
-      ∑ z : Fin n → Bool, reflectMatrix ψ y z * reflectMatrix ψ z x =
-        ∑ z : Fin n → Bool,
-          ((if y = z then (1 : ℂ) else 0) * (if z = x then 1 else 0) -
-            (if y = z then (1 : ℂ) else 0) * (2 * ψ.ofLp z * star (ψ.ofLp x)) -
-            (2 * ψ.ofLp y * star (ψ.ofLp z)) * (if z = x then 1 else 0) +
-            4 * ψ.ofLp y * star (ψ.ofLp x) * (star (ψ.ofLp z) * ψ.ofLp z)) := by
-    refine Finset.sum_congr rfl fun z _ => ?_
-    simp only [reflectMatrix]
-    ring
-  rw [hexpand, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_sub_distrib]
-  have hs1 : ∑ z : Fin n → Bool, (if y = z then (1 : ℂ) else 0) * (if z = x then 1 else 0) =
-      if y = x then 1 else 0 := by
-    rw [Finset.sum_eq_single y]
-    · simp
-    · intro z _ hzy; simp [Ne.symm hzy]
-    · intro hm; exact absurd (mem_univ y) hm
-  have hs2 : ∑ z : Fin n → Bool,
-      (if y = z then (1 : ℂ) else 0) * (2 * ψ.ofLp z * star (ψ.ofLp x)) =
-      2 * ψ.ofLp y * star (ψ.ofLp x) := by
-    rw [Finset.sum_eq_single y]
-    · simp
-    · intro z _ hzy; simp [Ne.symm hzy]
-    · intro hm; exact absurd (mem_univ y) hm
-  have hs3 : ∑ z : Fin n → Bool,
-      (2 * ψ.ofLp y * star (ψ.ofLp z)) * (if z = x then 1 else 0) =
-      2 * ψ.ofLp y * star (ψ.ofLp x) := by
-    rw [Finset.sum_eq_single x]
-    · simp
-    · intro z _ hzx; simp [hzx]
-    · intro hm; exact absurd (mem_univ x) hm
-  have hs4 : ∑ z : Fin n → Bool,
-      4 * ψ.ofLp y * star (ψ.ofLp x) * (star (ψ.ofLp z) * ψ.ofLp z) =
-      4 * ψ.ofLp y * star (ψ.ofLp x) := by
-    rw [← Finset.mul_sum, sum_mul_star_self_eq_one hψ, mul_one]
-  rw [hs1, hs2, hs3, hs4]
+  have h1 : (∑ z : Fin n → Bool, reflectMatrix ψ y z * reflectMatrix ψ z x) =
+      (if y = x then 1 else 0) - 4 * ψ.ofLp y * star (ψ.ofLp x) +
+        4 * ψ.ofLp y * star (ψ.ofLp x) * ∑ z, star (ψ.ofLp z) * ψ.ofLp z := by
+    sum_ring [reflectMatrix, mul_sub, sub_mul, mul_ite, ite_mul, mul_one, mul_zero, one_mul,
+      zero_mul, Finset.sum_ite_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  rw [h1, sum_mul_star_self_eq_one hψ]
   ring
 
 /-- The **Householder reflection gate** `I - 2 |ψ⟩⟨ψ|` about a unit `n`-qubit state `ψ`. -/
@@ -163,23 +134,8 @@ theorem unitaryEquiv_reflectGate {n : ℕ} (ψ : Qubits n) (hψ : ‖ψ‖ = 1) 
   simp only [unitaryEquiv_apply, mulVec, dotProduct, reflectGate_apply, WithLp.ofLp_sub,
     WithLp.ofLp_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, PiLp.inner_apply,
     RCLike.inner_apply']
-  have hexpand :
-      ∑ x : Fin n → Bool, ((if y = x then (1 : ℂ) else 0) - 2 * ψ.ofLp y * star (ψ.ofLp x)) *
-          φ.ofLp x =
-        ∑ x : Fin n → Bool, (if y = x then (1 : ℂ) else 0) * φ.ofLp x -
-          ∑ x : Fin n → Bool, (2 * ψ.ofLp y) * (star (ψ.ofLp x) * φ.ofLp x) := by
-    rw [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    ring
-  rw [hexpand]
-  have hs1 : ∑ x : Fin n → Bool, (if y = x then (1 : ℂ) else 0) * φ.ofLp x = φ.ofLp y := by
-    rw [Finset.sum_eq_single y]
-    · simp
-    · intro x _ hxy; simp [Ne.symm hxy]
-    · intro hm; exact absurd (mem_univ y) hm
-  rw [hs1, ← Finset.mul_sum]
-  simp only [RCLike.star_def]
-  ring
+  sum_ring [sub_mul, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+    RCLike.star_def]
 
 @[simp] theorem unitaryEquiv_reflectGate_self {n : ℕ} (ψ : Qubits n) (hψ : ‖ψ‖ = 1) :
     unitaryEquiv (reflectGate ψ hψ) ψ = -ψ := by
@@ -346,11 +302,10 @@ private theorem eval_place_reflectGate_sub {n m : ℕ} (A : Fin n ↪ Fin m) (ψ
 
 private theorem sum_norm_sq_neg_two_inner_mul {n : ℕ} {ψ : Qubits n} (hψ : ‖ψ‖ = 1) (c : ℂ) :
     ∑ x : Fin n → Bool, ‖-(2 * c) * ψ.ofLp x‖ ^ 2 = 4 * ‖c‖ ^ 2 := by
-  have hterm (x : Fin n → Bool) : ‖-(2 * c) * ψ.ofLp x‖ ^ 2 = (4 * ‖c‖ ^ 2) * ‖ψ.ofLp x‖ ^ 2 := by
-    rw [norm_mul, norm_neg, norm_mul, Complex.norm_ofNat, mul_pow, mul_pow]
-    ring
-  simp_rw [hterm]
-  rw [← Finset.mul_sum, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, mul_one]
+  have h : ∑ x : Fin n → Bool, ‖-(2 * c) * ψ.ofLp x‖ ^ 2 =
+      (4 * ‖c‖ ^ 2) * ∑ x : Fin n → Bool, ‖ψ.ofLp x‖ ^ 2 := by
+    sum_ring [norm_mul, norm_neg, Complex.norm_ofNat, mul_pow]
+  rw [h, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, mul_one]
 
 private theorem norm_place_reflectGate_sub {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n)
     (hψ : ‖ψ‖ = 1) (φ : Qubits m) :

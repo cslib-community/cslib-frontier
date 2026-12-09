@@ -2263,7 +2263,6 @@ private theorem eval_exec_initCheckEnv {View : Type} (mode : CorruptionMode)
   drop_uniform with s₀
   rw [closeEval_bind]
   drop_uniform with sA
-  dsimp only
   erw [hstep, closeEval_pure]
 
 open Classical in

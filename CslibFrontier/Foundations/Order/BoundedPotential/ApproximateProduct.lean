@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Order.BoundedPotential.Repair
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -69,14 +70,7 @@ private theorem sum_grid_le {q : α × β → ℝ} {δ : ℝ}
         (q (v i.succ, u j.succ) - q (v i.castSucc, u j.castSucc))) =
         (∑ i : Fin n, ∑ j : Fin m, a i j) +
           ∑ i : Fin n, ∑ j : Fin m, b i j := by
-    rw [← Finset.sum_add_distrib]
-    apply Finset.sum_congr rfl
-    intro i _
-    rw [← Finset.sum_add_distrib]
-    apply Finset.sum_congr rfl
-    intro j _
-    dsimp only [a, b]
-    ring
+    sum_ring [a, b]
   have ha : (∑ i : Fin n, ∑ j : Fin m, a i j) ≤ (m : ℝ) * (2 * δ) := by
     rw [Finset.sum_comm]
     calc
@@ -111,17 +105,14 @@ private theorem path_grid_le {w₁ : α → α → ℝ} {w₂ : β → β → �
       (∑ i : Fin n, ∑ j : Fin m,
         (w₁ (v i.castSucc) (v i.succ) + w₂ (u j.castSucc) (u j.succ))) =
         (m : ℝ) * pathWeight w₁ v + (n : ℝ) * pathWeight w₂ u := by
-    simp only [pathWeight, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum]
+    sum_ring [pathWeight, Finset.card_univ, Fintype.card_fin]
   have herrors :
       (∑ i : Fin n, ∑ j : Fin m,
         (q (v i.succ, u j.succ) - q (v i.castSucc, u j.castSucc) + ε)) =
         (∑ i : Fin n, ∑ j : Fin m,
           (q (v i.succ, u j.succ) - q (v i.castSucc, u j.castSucc))) +
           (n : ℝ) * (m : ℝ) * ε := by
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
-    ring
+    sum_ring [Finset.card_univ, Fintype.card_fin]
   change (∑ i : Fin n, ∑ j : Fin m,
       (w₁ (v i.castSucc) (v i.succ) + w₂ (u j.castSucc) (u j.succ))) ≤
     (∑ i : Fin n, ∑ j : Fin m,
@@ -165,8 +156,7 @@ private theorem pathBound_sub_of_slope_le {w : α → α → ℝ} {δ ε : ℝ}
     have hp := (div_le_iff₀ hn).mp (h n v)
     have hw : pathWeight (fun a b => w a b - ε) v =
         pathWeight w v - ((n + 1 : ℕ) : ℝ) * ε := by
-      simp only [pathWeight, Finset.sum_sub_distrib, Finset.sum_const,
-        Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      sum_ring [pathWeight, Finset.card_univ, Fintype.card_fin]
     change 0 + pathWeight (fun a b => w a b - ε) v ≤ 0 + 2 * δ
     simp only [zero_add, hw]
     linarith only [hp]
