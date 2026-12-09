@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import Mathlib.Algebra.Ring.Parity
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Nat
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Combinatorial Sperner Parity and Wait-Free `k`-Set Agreement Impossibility in `IIS`
@@ -683,10 +682,7 @@ private theorem odd_card_panchromatic_iis_of_on (U : Finset V) (inp : V → Inpu
     set D := (S ×ˢ U).filter fun p => IsIISDoor U inp c q₀ p.1 p.2
     -- Double-count doors across all executions `E ∈ S`
     have hD_parity : Odd #{E ∈ S | IsPanchromaticIIS U inp c E} ↔ Odd #D := by
-      have hsum : #D = ∑ E ∈ S, #{k ∈ U | IsIISDoor U inp c q₀ E k} := by
-        rw [card_filter, sum_product]
-        simp only [card_filter]
-      rw [hsum, odd_sum_iff_odd_card_odd]
+      rw [card_filter_product, odd_sum_iff_odd_card_odd]
       simp only [odd_card_iisDoors_iff_panchromatic hc hq₀]
     rw [hD_parity, ← card_filter_add_card_filter_not fun p => ¬ IsBoundaryExecAt p.2 p.1]
     refine Even.add_odd ?_ ?_

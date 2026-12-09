@@ -19,9 +19,8 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.Rectangle
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Update
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1748,12 +1747,10 @@ theorem formulaSize_mul_le_leafCount_add_eirsFailures {k m : ℕ} [NeZero k]
     simp only [U, Fintype.card_prod, Fintype.card_pi, prod_const, card_univ, Fintype.card_fin,
       Fintype.card_bool]
     rw [mul_pow, mul_comm]
-  have hsum_fail : ∑ zδ : U, failOf zδ = eirsFailures f p := by
-    simp only [eirsFailures, failOf, card_filter, AB]
-    rw [sum_product_right]
   have hsum := sum_le_sum fun zδ (_ : zδ ∈ (univ : Finset U)) => hpoint zδ
-  rwa [sum_const, card_univ, hcardU, smul_eq_mul, mul_comm, sum_add_distrib,
-    sum_matchingLeafCount_delta, ← mul_sum, hsum_fail] at hsum
+  rw [sum_const, card_univ, hcardU, smul_eq_mul, mul_comm, sum_add_distrib,
+    sum_matchingLeafCount_delta, ← mul_sum] at hsum
+  simpa only [eirsFailures, card_filter_product_right] using hsum
 
 /-! ### 4. Seeded public-coin lower and upper bounds for `KW_f ⋄ UR_m` -/
 

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Johnson
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.GCongr
@@ -95,12 +96,7 @@ theorem exists_card_mul_sum_choose_le_pow_mul (C : Finset (ι → α)) (e : ℕ)
       card_filter_hammingDist_eq_choose_mul_pow (β := fun _ => α) (fun _ => rfl) x j
   -- count the pairs `(w, c)` with `c ∈ C` within distance `e` of `w`
   have hcount : ∑ w : ι → α, #{c ∈ C | hammingDist c w ≤ e} = #C * V :=
-    calc ∑ w : ι → α, #{c ∈ C | hammingDist c w ≤ e}
-        = ∑ c ∈ C, #{w : ι → α | hammingDist c w ≤ e} := by
-          simp only [card_filter]
-          exact sum_comm
-      _ = ∑ _c ∈ C, V := sum_congr rfl fun c _ => hball c
-      _ = #C * V := by rw [sum_const, smul_eq_mul]
+    sum_card_filter_eq_card_mul fun c _ => hball c
   refine (exists_le_of_sum_le univ_nonempty (?_ : ∑ _w : ι → α, #C * V ≤ _)).imp fun _ hw => hw.2
   rw [sum_const, card_univ, Fintype.card_fun, smul_eq_mul, ← mul_sum, hcount]
 

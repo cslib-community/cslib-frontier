@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 
 /-!
 # Approximate majorities: averaging and strict-majority votes
@@ -51,9 +52,7 @@ theorem exists_mul_card_le_card_filter_of_forall {R ι α : Type*} [CommSemiring
     [∀ i x, Decidable (P i x)] {r : R}
     (h : ∀ x, r * Fintype.card ι ≤ (#{i | P i x} : R)) :
     ∃ i, r * Fintype.card α ≤ (#{x | P i x} : R) := by
-  have hcount : ∑ i, (#{x | P i x} : R) = ∑ x, (#{i | P i x} : R) := by
-    exact_mod_cast sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (s := (univ : Finset ι)) (t := (univ : Finset α)) (r := P)
+  have hcount := sum_natCast_card_filter_comm (R := R) (univ : Finset ι) (univ : Finset α) P
   obtain ⟨i, -, hi⟩ := exists_le_of_sum_le (s := (univ : Finset ι)) univ_nonempty
     (f := fun _ => r * Fintype.card α) (g := fun i => (#{x | P i x} : R)) <| by
       rw [hcount]

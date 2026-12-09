@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
@@ -451,18 +452,9 @@ private theorem mul_card_filter_mem_powersetCard {n ℓ : ℕ} (i : Fin n) :
   have hdouble :
       ∑ j : Fin n, #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | j ∈ J} =
         ℓ * n.choose ℓ := by
-    calc ∑ j : Fin n, #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | j ∈ J}
-        = ∑ j : Fin n, ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ,
-            if j ∈ J then 1 else 0 :=
-          sum_congr rfl fun _ _ => card_filter _ _
-      _ = ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ, ∑ j : Fin n, if j ∈ J then 1 else 0 :=
-          sum_comm
-      _ = ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ, ℓ := by
-          refine sum_congr rfl fun J hJ => ?_
-          rw [← card_filter, filter_mem_eq_inter, univ_inter]
-          exact (mem_powersetCard.1 hJ).2
-      _ = ℓ * n.choose ℓ := by
-          rw [sum_const, card_powersetCard, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
+    rw [sum_card_filter_mem_eq_sum_card fun J _ => subset_univ J,
+      sum_const_nat fun J hJ => (mem_powersetCard.1 hJ).2,
+      card_powersetCard, card_univ, Fintype.card_fin, mul_comm]
   have hsym (j : Fin n) :
       #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | j ∈ J} =
         #{J ∈ (univ : Finset (Fin n)).powersetCard ℓ | i ∈ J} := by

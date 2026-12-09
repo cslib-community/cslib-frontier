@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.Single
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -244,21 +242,7 @@ theorem maxDistToY_def {n m : ℕ} (C : ArbCircuit n m) (v : Fin C.numInternal) 
 
 end ArbCircuit
 
-/-! ## Shared Double-Counting and Target-Function Lemmas -/
-
-/-- Double counting over a family of finite subsets: summing degrees across elements equals
-summing subset cardinalities across the index set `S`. -/
-theorem sum_card_filter_mem_eq_sum_card {α β : Type*} [Fintype α] [DecidableEq α]
-    (S : Finset β) (f : β → Finset α) :
-    ∑ i : α, (S.filter (fun v => i ∈ f v)).card = ∑ v ∈ S, (f v).card := by
-  simp_rw [Finset.card_filter]
-  rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro v _
-  rw [← Finset.card_filter]
-  congr 1
-  ext i
-  simp
+/-! ## Shared Target-Function Lemmas -/
 
 /-- The unsigned value of a one-hot unit vector `Pi.single s true` is `2 ^ s.val`. -/
 theorem val_equivFin_single {n : ℕ} (s : Fin n) :

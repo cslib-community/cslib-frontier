@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Decode
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Probability.TwoStage
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Density of good direct-product seeds
@@ -149,21 +149,18 @@ theorem sum_sum_card_heavy_le (C' : (Fin k → U) → Fin k → V) (f : U → V)
       calc _ ≤ ∑ b₀ ∈ agreeing C' f, #{y ∈ H' | ∀ i ∈ P, b₀ i = y i} := sum_le_sum hstep
         _ ≤ ∑ b₀ : Fin k → U, #{y ∈ H' | ∀ i ∈ P, b₀ i = y i} :=
           sum_le_sum_of_subset (subset_univ _)
-        _ = ∑ y ∈ H', #{b₀ : Fin k → U | ∀ i ∈ P, b₀ i = y i} :=
-          sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-            (fun (b₀ y : Fin k → U) => ∀ i ∈ P, b₀ i = y i) (s := univ) (t := H')
-        _ = n ^ (k - s) * #H' := by
-          rw [sum_const_nat fun y _ =>
-            (Fintype.card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc), mul_comm]
+        _ = n ^ (k - s) * #H' :=
+          (sum_card_filter_eq_card_mul fun y _ =>
+            (Fintype.card_filter_forall_mem_eq P y).trans (congrArg (n ^ ·) hPc)).trans
+              (mul_comm _ _)
     exact_mod_cast hcount
   refine (sum_le_sum hP).trans ?_
   rw [← mul_sum]
   have hmiss : ∑ P ∈ univ.powersetCard s, (#{y ∈ heavy | Disjoint (disagreements C' f y) P} : ℝ)
       ≤ n ^ k * k.choose s * Real.exp (-(α * s)) := by
     calc ∑ P ∈ univ.powersetCard s, (#{y ∈ heavy | Disjoint (disagreements C' f y) P} : ℝ)
-        = ∑ y ∈ heavy, (#{P ∈ univ.powersetCard s | Disjoint (disagreements C' f y) P} : ℝ) := by
-          simp only [← Finset.sum_boole]
-          exact sum_comm
+        = ∑ y ∈ heavy, (#{P ∈ univ.powersetCard s | Disjoint (disagreements C' f y) P} : ℝ) :=
+          sum_natCast_card_filter_comm _ _ _
       _ ≤ ∑ _y ∈ heavy, (k.choose s * Real.exp (-(α * s)) : ℝ) := by
           refine sum_le_sum fun y hy => ?_
           have hD : α * k ≤ #(disagreements C' f y) := (mem_filter.1 hy).2
@@ -304,8 +301,8 @@ theorem card_filter_seed_dpDecode_err_le_ge (C' : (Fin k → U) → Fin k → V)
   have hgood : δ / 4 * k.choose s * Fintype.card U ^ k ≤
       #{Pb ∈ univ.powersetCard s ×ˢ univ | good Pb} :=
     (sum_card_filter_good_ge C' f hε hδ hε1 hδ1 hG hsk' hs).trans_eq <| by
-      rw [card_filter, sum_product, Nat.cast_sum]
-      exact sum_congr rfl fun P _ => by rw [← card_filter]; congr 2; ext; simp [good]
+      rw [card_filter_product, Nat.cast_sum]
+      exact sum_congr rfl fun P _ => by congr 2; ext; simp [good]
   have hpairs := Probability.mul_le_card_filter_product (univ.powersetCard s ×ˢ univ) univ good
     (fun Pb v => (#{x | dpDecode C' dflt Pb.1 Pb.2 v x ≠ f x} : ℝ) ≤ ε * Fintype.card U)
     (ρ₂ := (Fintype.card (Trial U k) : ℝ) ^ m / 2) (by positivity) hgood

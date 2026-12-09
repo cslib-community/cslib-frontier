@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.Monoid.Defs
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -242,20 +243,13 @@ theorem mem_support {S : Finset E} {v : V} :
 /-- **Degree sum**: every edge has at most two ends, so the numbers of edges of `S` at the
 vertices of any `X` add up to at most `2 |S|`. A self-loop counts once at its vertex. -/
 theorem sum_card_incident_le [DecidableEq V] (ends : E → Sym2 V) (S : Finset E) (X : Finset V) :
-    ∑ v ∈ X, #{e ∈ S | v ∈ ends e} ≤ 2 * #S := by
-  calc ∑ v ∈ X, #{e ∈ S | v ∈ ends e}
-      = ∑ e ∈ S, #{v ∈ X | v ∈ ends e} := by
-        simp only [card_filter]
-        exact sum_comm
-    _ ≤ ∑ _e ∈ S, 2 := sum_le_sum fun e _ => by
-        obtain ⟨a, b, hab⟩ := exists_ends_eq (ends := ends) e
-        calc #{v ∈ X | v ∈ ends e} ≤ #({a, b} : Finset V) := by
-              refine card_le_card fun v hv => ?_
-              have := (mem_filter.1 hv).2
-              rw [hab] at this
-              rcases Sym2.mem_iff.1 this with rfl | rfl <;> simp
-          _ ≤ 2 := card_le_two
-    _ = 2 * #S := by rw [sum_const, smul_eq_mul, mul_comm]
+    ∑ v ∈ X, #{e ∈ S | v ∈ ends e} ≤ 2 * #S :=
+  (sum_card_filter_le_card_mul fun e _ => by
+    obtain ⟨a, b, hab⟩ := exists_ends_eq (ends := ends) e
+    refine (card_le_card (t := {a, b}) fun v hv => ?_).trans card_le_two
+    have := (mem_filter.1 hv).2
+    rw [hab] at this
+    rcases Sym2.mem_iff.1 this with rfl | rfl <;> simp).trans_eq (mul_comm _ _)
 
 /-! ### Contraction -/
 

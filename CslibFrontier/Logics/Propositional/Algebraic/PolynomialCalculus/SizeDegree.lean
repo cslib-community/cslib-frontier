@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # The size–degree tradeoff of polynomial calculus
@@ -102,12 +102,8 @@ private theorem exists_mul_card_le_mul_card_filter [DecidableEq σ] {A : Finset 
     obtain ⟨m, hm⟩ := hM
     exact (card_pos.1 ((Nat.pos_of_ne_zero hb).trans_le (h m hm).1)).mono (h m hm).2
   have hsum : #M * b ≤ ∑ x ∈ A, #{m ∈ M | x ∈ m.support} := by
-    refine le_of_le_of_eq ?_ (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (s := A) (t := M) fun x m => x ∈ m.support).symm
-    rw [← smul_eq_mul, ← sum_const]
-    refine sum_le_sum fun m hm => ?_
-    rw [bipartiteBelow, filter_mem_eq_inter, inter_eq_right.2 (h m hm).2]
-    exact (h m hm).1
+    rw [sum_card_filter_mem_eq_sum_card fun m hm => (h m hm).2]
+    exact (card_nsmul_le_sum M _ b fun m hm => (h m hm).1).trans_eq' (smul_eq_mul ..)
   refine exists_le_of_sum_le hA ?_
   rw [sum_const, smul_eq_mul, ← mul_sum, Nat.mul_comm b]
   exact Nat.mul_le_mul_left _ hsum

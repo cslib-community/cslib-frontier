@@ -10,6 +10,7 @@ public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Foundations.Data.Finset.Average
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 
 /-!
@@ -91,8 +92,7 @@ theorem coll_eq_sum (S : Finset ℤ) (M : ℕ) :
       {p ∈ S ×ˢ S | p.1 ≠ p.2 ∧ (M : ℤ) ∣ p.1 - p.2} := by
     ext p
     simp only [mem_filter, mem_offDiag, mem_product, and_assoc]
-  rw [sum_congr rfl hfiber, coll, hpairs, card_filter, sum_product]
-  simp only [card_filter]
+  rw [sum_congr rfl hfiber, coll, hpairs, card_filter_product]
 
 /-- `labelBits U` is at least 1. -/
 private theorem labelBits_pos (U : ℕ) : 1 ≤ labelBits U := Nat.succ_pos _
@@ -119,14 +119,12 @@ theorem sum_coll_mul_le {Q : Finset ℕ} (hP : ∀ p ∈ Q, p.Prime) {U : ℕ} {
         rw [Nat.cast_mul] at hd
         exact mem_filter.mpr
           ⟨mem_filter.mpr ⟨hxy, dvd_of_mul_right_dvd hd⟩, dvd_of_mul_left_dvd hd⟩
-    _ = ∑ xy ∈ C, #{q ∈ Q | ((q : ℕ) : ℤ) ∣ xy.1 - xy.2} :=
-        sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow _
-    _ ≤ ∑ _xy ∈ C, labelBits U := by
-        refine sum_le_sum fun xy h => ?_
-        obtain ⟨hx, hy, hne⟩ := mem_offDiag.mp (mem_filter.mp h).1
-        exact card_prime_divisors_le hP (sub_ne_zero.mpr hne)
-          ((abs_sub _ _).trans (by linarith [hS _ hx, hS _ hy]))
-    _ = labelBits U * coll S M₀ := by rw [sum_const, smul_eq_mul, mul_comm, coll]
+    _ ≤ #C * labelBits U :=
+        sum_card_filter_le_card_mul fun xy h => by
+          obtain ⟨hx, hy, hne⟩ := mem_offDiag.mp (mem_filter.mp h).1
+          exact card_prime_divisors_le hP (sub_ne_zero.mpr hne)
+            ((abs_sub _ _).trans (by linarith [hS _ hx, hS _ hy]))
+    _ = labelBits U * coll S M₀ := mul_comm _ _
 
 /-! ## The two searches succeed -/
 

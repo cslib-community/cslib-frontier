@@ -12,14 +12,11 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 public import Mathlib.Algebra.Ring.Int.Parity
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Two
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -338,26 +335,17 @@ def varIncidence [DecidableEq ι] (F : Finset κ) (scope : κ → Finset ι) (v 
 def totalIncidence (F : Finset κ) (scope : κ → Finset ι) : ℕ :=
   ∑ i ∈ F, #(scope i)
 
-/-- Double counting over any universe `U`: the incidences of variables in `U` are the sizes of the
-scopes cut down to `U`. -/
-private theorem sum_varIncidence_eq_sum_card_inter [DecidableEq ι] (U : Finset ι) (F : Finset κ)
-    (scope : κ → Finset ι) :
-    ∑ v ∈ U, varIncidence F scope v = ∑ i ∈ F, #(U ∩ scope i) :=
-  (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow fun v i => v ∈ scope i).trans <| by
-    simp only [bipartiteBelow, filter_mem_eq_inter]
-
 /-- Double-counting variable-constraint incidences over a universe `U` containing all scopes. -/
 theorem sum_varIncidence_eq_totalIncidence [DecidableEq ι] (U : Finset ι) (F : Finset κ)
     (scope : κ → Finset ι) (hU : ∀ i ∈ F, scope i ⊆ U) :
-    ∑ v ∈ U, varIncidence F scope v = totalIncidence F scope := by
-  rw [sum_varIncidence_eq_sum_card_inter, totalIncidence]
-  exact sum_congr rfl fun i hi => by rw [inter_eq_right.mpr (hU i hi)]
+    ∑ v ∈ U, varIncidence F scope v = totalIncidence F scope :=
+  sum_card_filter_mem_eq_sum_card hU
 
 /-- Over any universe `U`, the incidences of variables in `U` are at most the total incidence. -/
 theorem sum_varIncidence_le_totalIncidence [DecidableEq ι] (U : Finset ι) (F : Finset κ)
-    (scope : κ → Finset ι) : ∑ v ∈ U, varIncidence F scope v ≤ totalIncidence F scope := by
-  rw [sum_varIncidence_eq_sum_card_inter, totalIncidence]
-  exact sum_le_sum fun i _ => card_le_card inter_subset_right
+    (scope : κ → Finset ι) : ∑ v ∈ U, varIncidence F scope v ≤ totalIncidence F scope :=
+  (sum_card_filter_mem_eq_sum_card_inter F U scope).trans_le <|
+    sum_le_sum fun _ _ => card_le_card inter_subset_right
 
 /-- If every constraint in `F` has scope size at most `k`, then `totalIncidence F scope` is at
 most `k * #F`. -/

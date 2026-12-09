@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.IID.FirstAccepted
 public import CslibFrontier.Probability.TupleSampler
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 
@@ -269,8 +270,7 @@ theorem sum_card_badPairs (C' : (Fin k → U) → Fin k → V) (f : U → V) (P 
       ∑ y ∈ consistent C' P b₀, #{j ∈ Pᶜ | C' y j ≠ f (y j)} := by
   classical
   simp_rw [badPairs_eq_filter]
-  rw [← card_eq_sum_card_fiberwise (fun _ _ => mem_univ _), card_filter, sum_product, sum_comm]
-  exact sum_congr rfl fun _ _ => (card_filter _ _).symm
+  rw [← card_eq_sum_card_fiberwise (fun _ _ => mem_univ _), card_filter_product_right]
 
 /-- **Few inputs are rarely accepted**: if the consistent tuples have density at least `μ` among
 the tuples agreeing with `b₀` on `P`, the inputs with fewer than `#S w / (4 #U)` accepted pairs,
@@ -515,11 +515,9 @@ theorem card_filter_dpDecode_err_le_ge (C' : (Fin k → U) → Fin k → V) (f :
     ¬(#{x | dpDecode C' dflt P b₀ v x ≠ f x} : ℝ) ≤ ε * n} : Finset (Fin m → Trial U k))
   have hsum := sum_card_filter_dpDecode_ne_le C' f dflt P b₀ m hε hδ hε1 hδ1 hk hw hm hS hH
   have hmarkov : (#bad : ℝ) * (ε * n) ≤
-      ∑ x, (#{v : Fin m → Trial U k | dpDecode C' dflt P b₀ v x ≠ f x} : ℝ) := by
-    refine (card_filter_mul_le_sum univ _ _ (fun _ _ => Nat.cast_nonneg _)
-      fun _ _ hv => (not_le.1 hv).le).trans_eq ?_
-    simp only [← Finset.sum_boole]
-    exact sum_comm
+      ∑ x, (#{v : Fin m → Trial U k | dpDecode C' dflt P b₀ v x ≠ f x} : ℝ) :=
+    (card_filter_mul_le_sum univ _ _ (fun _ _ => Nat.cast_nonneg _)
+      fun _ _ hv => (not_le.1 hv).le).trans_eq (sum_natCast_card_filter_comm _ _ _)
   have hbad : (#bad : ℝ) * 2 ≤ N ^ m :=
     le_of_mul_le_mul_right (by linarith [hmarkov.trans hsum]) (mul_pos hε hn)
   have hcast : ((#{v : Fin m → Trial U k |

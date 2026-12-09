@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Generic Affine-Space-to-Curve and Line-to-Affine Reductions
@@ -100,11 +100,9 @@ theorem exists_correlatedAgreement_affine_of_curve
         ⟨a, mem_filter.2 ⟨mem_univ a, hphi.symm ▸ hz⟩, hphi⟩
   have hsum_lt : (∑ _a : Fin ℓ → Fˣ, B_curve) <
       ∑ a : Fin ℓ → Fˣ, (Finset.univ.filter fun t : Fˣ => phi a t ∈ T_nz).card := by
-    change _ < ∑ a, (Finset.univ.bipartiteAbove (fun a t => phi a t ∈ T_nz) a).card
-    rw [Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
-    simpa only [Finset.bipartiteBelow, hfiber, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fun, Fintype.card_fin, smul_eq_mul,
-      mul_comm (Fintype.card Fˣ ^ ℓ) B_curve] using hT_nz_units
+    rw [Finset.sum_card_filter_eq_card_mul fun t _ => hfiber t]
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+      smul_eq_mul, mul_comm (Fintype.card Fˣ ^ ℓ) B_curve] using hT_nz_units
   obtain ⟨a, _, ha_gt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
   let S : Finset F := (Finset.univ.filter fun t : Fˣ => phi a t ∈ T_nz).image Units.val
   let u' : Fin (ℓ + 1) → (ι → F) := Fin.cons u₀ fun j => (a j : F) • u j
@@ -190,9 +188,8 @@ theorem proximityGap_affine_of_line
           obtain ⟨tu, htu, rfl⟩ := mem_image.1 ht
           exact (hline_eval b tu) ▸ (mem_filter.1 (mem_filter.1 htu).2).2) 0
       exact hy (by rwa [zero_smul, add_zero] at h0)
-    rw [← hpairs_eq, Finset.card_filter, Finset.sum_product]
-    refine (Finset.sum_le_sum fun b _ => ?_).trans_eq (by
-      rw [Finset.sum_const, smul_eq_mul, hB_nz_card, Nat.mul_comm])
-    simpa only [Finset.card_filter] using hfiber_le b
+    rw [← hpairs_eq, Finset.card_filter_product]
+    exact (Finset.sum_le_card_nsmul _ _ _ fun b _ => hfiber_le b).trans_eq
+      (by rw [smul_eq_mul, hB_nz_card, Nat.mul_comm])
 
 end Cslib.Code

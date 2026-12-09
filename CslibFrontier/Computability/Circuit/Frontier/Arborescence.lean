@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
 import CslibFrontier.Computability.Circuit.FanIn
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -414,17 +414,13 @@ theorem twoCappedClauseEdges_le_add_four_mul {p : Program σ n s} (hfan : p.FanI
         ≤ ∑ u : W, (Dfin.filter fun w : W => ClauseEdge p I u.val w.val).card := by
           rw [← hRfin fun u => (Dfin.filter fun w : W => ClauseEdge p I u w.val).card]
           exact Finset.sum_le_sum_of_subset (Finset.subset_univ Rfin)
-      _ = ∑ w ∈ Dfin, (Finset.univ.filter fun u : W => ClauseEdge p I u.val w.val).card :=
-          Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-            (fun (u w : W) => ClauseEdge p I u.val w.val)
-      _ ≤ ∑ _w ∈ Dfin, 2 := by
-          refine Finset.sum_le_sum fun w _ => ?_
+      _ ≤ Dfin.card * 2 := Finset.sum_card_filter_le_card_mul fun w _ => by
           have hnc : (Finset.univ.filter fun u : W => ClauseEdge p I u.val w.val).card =
               {u : W | ClauseEdge p I u.val w.val}.ncard := by
             rw [← ncard_coe_finset]; congr 1; ext u; simp
           rw [hnc]
           exact inDeg_clauseEdge_le_two hfan I W w
-      _ = 2 * D₀.ncard := by rw [Finset.sum_const, smul_eq_mul, mul_comm, hDfin_card]
+      _ = 2 * D₀.ncard := by rw [mul_comm, hDfin_card]
   have hcap_eq : (∑ u : R, min {w : R | ClauseEdge p I u.val w.val}.ncard
       (if ∃ v : R, ClauseEdge p I v.val u.val then 2 else 3)) = clauseCappedEdges p I R := by
     rw [clauseCappedEdges, SimpleGraph.arborescenceCappedEdges, finsum_eq_sum_of_fintype]

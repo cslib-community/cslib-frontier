@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF.Expect
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformBound
@@ -406,12 +407,9 @@ theorem mul_card_occPermSet_succ {m : ℕ} (O : Finset (Fin m)) {k : ℕ} (hk : 
       Finset.sum_const, smul_eq_mul, Fin.card_filter_le_val]
   have hsum_σ :
       ∑ j ∈ J_ge, ((occPermSet O k).filter fun σ => σ j ∈ O).card =
-        (O.card - k) * (occPermSet O k).card := by
-    simp only [Finset.card_filter]
-    rw [Finset.sum_comm, Finset.sum_congr (g := fun _ => O.card - k) rfl fun σ hσ => by
-      rw [← Finset.card_filter]
-      exact card_filter_ge_and_mem hk.le hσ]
-    rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+        (O.card - k) * (occPermSet O k).card :=
+    (Finset.sum_card_filter_eq_card_mul fun _ hσ => card_filter_ge_and_mem hk.le hσ).trans
+      (Nat.mul_comm _ _)
   exact hsum_j.symm.trans hsum_σ
 
 /-- **Exact textbook product formula ([CLRS2009], Proof of Theorem 11.6)**:

@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.TwoCornerStructure
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.FinsetCard
 /-!
 # Cut gates and dual segments for two-corner circuits
@@ -175,18 +176,9 @@ private theorem card_repeatStates_le_shared (p : Program signature n g) (root : 
     (repeatStates p root).card ≤ shared p root := by
   classical
   let count (key : Wire n g × Bool) := (Finset.univ.filter fun k : Fin g => key ∈ req p root k).card
-  have hSum : ∑ key ∈ allArgs p root, count key = ∑ k : Fin g, (req p root k).card := by
-    have h1 : ∑ key ∈ allArgs p root, count key =
-        ∑ key ∈ allArgs p root, ∑ k : Fin g, if key ∈ req p root k then 1 else 0 := by
-      refine Finset.sum_congr rfl fun key _ => ?_
-      dsimp only [count]
-      rw [Finset.card_filter]
-    rw [h1, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    have hSub : req p root k ⊆ allArgs p root :=
+  have hSum : ∑ key ∈ allArgs p root, count key = ∑ k : Fin g, (req p root k).card :=
+    Finset.sum_card_filter_mem_eq_sum_card fun k _ =>
       Finset.subset_biUnion_of_mem _ (Finset.mem_univ k)
-    rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_one,
-      Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hSub]
   have hOne : ∀ key ∈ allArgs p root, 1 ≤ count key := by
     intro key hKey
     obtain ⟨k, _, hk⟩ := Finset.mem_biUnion.mp hKey

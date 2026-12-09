@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 import CslibFrontier.Foundations.Combinatorics.HypergraphCut
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
@@ -74,9 +75,7 @@ noncomputable def inputDegree (p : Program signature n g) (i : Fin n) : ℕ :=
 theorem sum_inputDegree (p : Program signature n g) :
     ∑ i, inputDegree p i = ∑ gate : inputGates p, (inputSupport p gate.val).card := by
   classical
-  simpa only [inputDegree, bipartiteAbove, bipartiteBelow, filter_mem_eq_inter, univ_inter] using
-    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (s := univ) (t := univ) (fun i (gate : inputGates p) => i ∈ inputSupport p gate.val)
+  exact sum_card_filter_mem_eq_sum_card fun _ _ => subset_univ _
 
 /-- Fixing high-incidence coordinates leaves degree at most `T`; their number times `T + 1`
 is at most the total direct input incidence bound. -/

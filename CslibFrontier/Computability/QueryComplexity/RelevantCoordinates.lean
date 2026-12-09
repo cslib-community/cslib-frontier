@@ -10,10 +10,8 @@ module
 public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Foundations.Data.BitString.LocalBoundary
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Maximum sensitivity bounds the number of relevant coordinates
@@ -81,14 +79,10 @@ theorem card_relevant_le_sensitivity_mul_four_pow {n : ℕ} (f : BooleanFunction
       ⟨x, mem_filter.mpr ⟨mem_univ x, hx⟩⟩ fun x hx => ?_
     simpa only [A, mem_filter, mem_univ, true_and] using
       sensitiveInputs_boundary f i x (mem_filter.mp hx).2
-  have hdouble : ∑ i, (A i).card = ∑ x : BitString n, sensitivityAt f x :=
-    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun i x => IsSensitiveCoord f x i)
-  have htotal : ∑ i ∈ R, (A i).card ≤ 2 ^ n * sensitivity f := by
-    calc ∑ i ∈ R, (A i).card ≤ ∑ i, (A i).card :=
-          sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => Nat.zero_le _
-      _ ≤ ∑ _x : BitString n, sensitivity f :=
-          hdouble ▸ sum_le_sum fun x _ => sensitivityAt_le_sensitivity f x
-      _ = 2 ^ n * sensitivity f := by simp [BitString]
+  have htotal : ∑ i ∈ R, (A i).card ≤ 2 ^ n * sensitivity f :=
+    (sum_le_sum_of_subset (subset_univ _)).trans <|
+      (sum_card_filter_le_card_mul fun x _ => sensitivityAt_le_sensitivity f x).trans_eq
+        (by simp [BitString])
   have hproduct : R.card * 2 ^ n ≤ 2 ^ (2 * sensitivity f) * (2 ^ n * sensitivity f) := by
     calc R.card * 2 ^ n = ∑ _i ∈ R, 2 ^ n := by simp
       _ ≤ ∑ i ∈ R, 2 ^ (2 * sensitivity f) * (A i).card := sum_le_sum hi

@@ -13,9 +13,8 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Tactic.Linarith
@@ -611,13 +610,10 @@ private def edgeBoundaryCard [DecidableEq V] (X : Finset V) : ℕ :=
 
 private theorem sum_card_inter_neighborFinset_comm [DecidableEq V] (X D : Finset V) :
     ∑ v ∈ X, (G.neighborFinset v ∩ D).card = ∑ u ∈ D, (G.neighborFinset u ∩ X).card := by
-  classical
-  have hbelow (u : V) : X.bipartiteBelow G.Adj u = G.neighborFinset u ∩ X := by
-    ext v
-    simp [G.adj_comm v u, and_comm]
-  simpa only [hbelow, Finset.bipartiteAbove, ← SimpleGraph.mem_neighborFinset,
-    Finset.filter_mem_eq_inter, Finset.inter_comm] using
-    Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := X) (t := D) G.Adj
+  simp_rw [Finset.inter_comm _ D, Finset.inter_comm _ X]
+  rw [← Finset.sum_card_filter_mem_eq_sum_card_inter]
+  refine Finset.sum_congr rfl fun u _ => congrArg Finset.card (Finset.ext fun v => ?_)
+  simp [G.adj_comm]
 
 private theorem edgeBoundaryCard_union_add [DecidableEq V] {X D : Finset V} (hdisj : Disjoint X D) :
     edgeBoundaryCard G (X ∪ D) + ∑ u ∈ D, (G.neighborFinset u ∩ X).card =

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.VandermondeDuality
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
@@ -312,11 +313,8 @@ theorem listOneInclusionExcess_le {ι β : Type*} [Fintype ι]
     _ ≤ ∑ i : ι, (Bfin.attach.filter fun q => i ∈ A_of q).card :=
         Finset.sum_le_sum fun i _ =>
           finrank_quot_coordSpan_le hL C ψ rfl hBq_span hBq_fin A_of σ_of t_of hq_eq i
-    _ = ∑ q ∈ Bfin.attach, (A_of q).card := by
-        simp_rw [Finset.card_filter]; rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun q _ => ?_
-        rw [← Finset.card_filter]; congr 1; ext i
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    _ = ∑ q ∈ Bfin.attach, (A_of q).card :=
+        Finset.sum_card_filter_mem_eq_sum_card fun _ _ => Finset.subset_univ _
     _ ≤ ∑ _q ∈ Bfin.attach, d := Finset.sum_le_sum fun q _ => hA_card q
     _ = d * (C.card - 1) := by
         rw [Finset.sum_const, smul_eq_mul, Finset.card_attach, hBcard, mul_comm]

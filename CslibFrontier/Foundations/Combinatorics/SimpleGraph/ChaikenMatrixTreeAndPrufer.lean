@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Laplacian
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Data.Nat.Choose.Multinomial
 
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
@@ -598,18 +599,12 @@ private theorem compl_cross_inversions_identity {n k : ℕ} (S : Finset (Fin n))
   have hsum := Finset.sum_congr (s₁ := S) rfl fun s _ => hper_elem s
   simp only [Finset.sum_add_distrib, Finset.sum_const, hk, smul_eq_mul] at hsum
   have hcross : (∑ s ∈ S, (Sᶜ.filter fun c => s < c).card) =
-      ((Sᶜ ×ˢ S).filter fun p : Fin n × Fin n => p.snd < p.fst).card := by
-    rw [Finset.card_filter, Finset.sum_product_right]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    rw [Finset.card_filter]
+      ((Sᶜ ×ˢ S).filter fun p : Fin n × Fin n => p.snd < p.fst).card :=
+    (Finset.card_filter_product_right Sᶜ S fun p : Fin n × Fin n => p.snd < p.fst).symm
   have hself : (∑ s ∈ S, (S.filter fun s' => s < s').card) =
       ((Finset.univ ×ˢ Finset.univ).filter fun p : Fin k × Fin k => p.fst < p.snd).card := by
-    have hprod : (∑ s ∈ S, (S.filter fun s' => s < s').card) =
-        ((S ×ˢ S).filter fun p : Fin n × Fin n => p.fst < p.snd).card := by
-      rw [Finset.card_filter, Finset.sum_product]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      rw [Finset.card_filter]
-    rw [hprod, card_filter_prod_orderEmbOfFin S hk (· < ·)]
+    rw [← Finset.card_filter_product S S fun p : Fin n × Fin n => p.fst < p.snd,
+      card_filter_prod_orderEmbOfFin S hk (· < ·)]
     congr 1
     ext p
     simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, and_self, true_and,

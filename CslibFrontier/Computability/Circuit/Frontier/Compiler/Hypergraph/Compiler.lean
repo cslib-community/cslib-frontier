@@ -11,10 +11,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import CslibFrontier.Computability.Circuit.InnerSize
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
 
@@ -440,13 +440,8 @@ theorem sum_card_hyperEdge_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMo
     ∑ w : LiveSignal c, (hyperEdge c w).card ≤ (r + 1) * Fintype.card (LiveGate c) + 1 := by
   classical
   have hswap : ∑ w : LiveSignal c, (hyperEdge c w).card =
-      ∑ u : HyperNode c, (Finset.univ.filter fun w : LiveSignal c => u ∈ hyperEdge c w).card := by
-    simp only [Finset.card_eq_sum_ones, Finset.sum_filter]
-    have hlhs : ∀ w : LiveSignal c,
-        (∑ _u ∈ hyperEdge c w, 1) = ∑ u : HyperNode c, if u ∈ hyperEdge c w then 1 else 0 :=
-      fun w => by rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-    simp_rw [hlhs]
-    exact Finset.sum_comm
+      ∑ u : HyperNode c, (Finset.univ.filter fun w : LiveSignal c => u ∈ hyperEdge c w).card :=
+    (Finset.sum_card_filter_mem_eq_sum_card fun _ _ => Finset.subset_univ _).symm
   rw [hswap, Fintype.sum_sum_type, Finset.univ_unique (α := Unit), PUnit.default_eq_unit,
     Finset.sum_singleton]
   refine Nat.add_le_add ?_ (card_signals_at_output_le c)

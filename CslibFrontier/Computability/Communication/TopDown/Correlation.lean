@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.HardCore
 import CslibFrontier.Computability.Circuit.Boolean.XorLemma
 import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -439,12 +440,10 @@ private theorem sum_flip_neighbors_comm {n : ℕ} (A B : Finset (Fin n → Bool)
     p.1 p.2 = b ∧ Function.update p.1 p.2 (!b) ∈ B
   let E₂ := (B ×ˢ (univ : Finset (Fin n))).filter fun p =>
     p.1 p.2 = !b ∧ Function.update p.1 p.2 b ∈ A
-  have hcard1 : E₁.card = ∑ x ∈ A, #{i : Fin n | x i = b ∧ Function.update x i (!b) ∈ B} := by
-    rw [card_filter, sum_product]
-    exact sum_congr rfl fun x _ => (card_filter _ _).symm
-  have hcard2 : E₂.card = ∑ y ∈ B, #{i : Fin n | y i = !b ∧ Function.update y i b ∈ A} := by
-    rw [card_filter, sum_product]
-    exact sum_congr rfl fun y _ => (card_filter _ _).symm
+  have hcard1 : E₁.card = ∑ x ∈ A, #{i : Fin n | x i = b ∧ Function.update x i (!b) ∈ B} :=
+    card_filter_product A univ _
+  have hcard2 : E₂.card = ∑ y ∈ B, #{i : Fin n | y i = !b ∧ Function.update y i b ∈ A} :=
+    card_filter_product B univ _
   have hflip (x : Fin n → Bool) (i : Fin n) (c : Bool) (h : x i = c) :
       Function.update (Function.update x i (!c)) i c = x := by
     funext j

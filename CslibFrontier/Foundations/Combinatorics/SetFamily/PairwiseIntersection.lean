@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Chebyshev
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Order.Interval.Finset.Fin
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 
@@ -77,18 +78,12 @@ theorem sq_sum_card_le_card_mul_sum_sum_card_inter {κ : Type*} (L : Finset κ) 
   set k : α → ℕ := fun x => #{c ∈ L | x ∈ B c}
   have hAbove (c) (hc : c ∈ L) : U.bipartiteAbove (fun j x => x ∈ B j) c = B c := by
     rw [bipartiteAbove, filter_mem_eq_inter, inter_eq_right.2 (hB c hc)]
-  have h1 : ∑ c ∈ L, #(B c) = ∑ x ∈ U, k x := by
-    change _ = ∑ x ∈ U, #(L.bipartiteBelow (fun j y => y ∈ B j) x)
-    rw [← sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-      (s := L) (t := U) (fun c x => x ∈ B c)]
-    exact sum_congr rfl fun c hc => congrArg card (hAbove c hc).symm
+  have h1 : ∑ c ∈ L, #(B c) = ∑ x ∈ U, k x := (sum_card_filter_mem_eq_sum_card hB).symm
   have h2 : ∑ c ∈ L, ∑ c' ∈ L, #(B c ∩ B c') = ∑ x ∈ U, k x ^ 2 := calc
-    _ = ∑ c ∈ L, ∑ x ∈ U.bipartiteAbove (fun j x => x ∈ B j) c, k x := by
-      refine sum_congr rfl fun c hc => ?_
-      rw [hAbove c hc]
-      simpa only [bipartiteAbove, bipartiteBelow, filter_mem_eq_inter, k] using
-        sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
-          (s := L) (t := B c) (fun j x => x ∈ B j)
+    _ = ∑ c ∈ L, ∑ x ∈ U.bipartiteAbove (fun j x => x ∈ B j) c, k x :=
+      sum_congr rfl fun c hc => by
+        rw [hAbove c hc]
+        exact (sum_card_filter_mem_eq_sum_card_inter L (B c) B).symm
     _ = ∑ x ∈ U, ∑ c ∈ L.bipartiteBelow (fun j x => x ∈ B j) x, k x :=
       sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow (fun j x => x ∈ B j) (fun _ x => k x)
     _ = _ := by simp only [sum_const, smul_eq_mul, bipartiteBelow, k, sq]

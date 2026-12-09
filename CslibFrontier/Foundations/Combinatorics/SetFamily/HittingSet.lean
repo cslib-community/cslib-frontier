@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -84,13 +84,8 @@ theorem exists_hittingSet_card_mul_le {ι α : Type*} [DecidableEq α] (X : Fins
       exact hS i.val i.property (hf i.val i.property)
     · exact mem_inter.2 ⟨mem_image.2 ⟨⟨i, hi⟩, mem_attach _ _, rfl⟩, hf i hi⟩
     · -- double counting: `|I| r² ≤ ∑ |S i| = ∑_{x ∈ X} #{i | x ∈ S i} ≤ |X| (r - 1)`
-      have hdc : ∑ i ∈ I, #(S i) = ∑ x ∈ X, #{i ∈ I | x ∈ S i} := by
-        have := sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := I) (t := X)
-          (r := fun i x => x ∈ S i)
-        simp only [bipartiteAbove, bipartiteBelow] at this
-        rw [← this]
-        refine sum_congr rfl fun i hi => ?_
-        rw [filter_mem_eq_inter, inter_eq_right.2 (hS i hi)]
+      have hdc : ∑ i ∈ I, #(S i) = ∑ x ∈ X, #{i ∈ I | x ∈ S i} :=
+        (sum_card_filter_mem_eq_sum_card hS).symm
       have hlow : #I * r ^ 2 ≤ ∑ i ∈ I, #(S i) := by
         rw [mul_comm]
         exact card_nsmul_le_sum _ _ _ hcard |>.trans_eq' (by simp [mul_comm])

@@ -11,9 +11,9 @@ public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Foundations.Data.BitString.KLimit
 public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Logics.Propositional.DNF.LiteralSets
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Top-down depth-three lower bounds from high sensitivity
@@ -124,10 +124,8 @@ private theorem card_mul_le_card_sensitivePairs {s : ℝ} {f : BitString n → B
   have heq : #{p ∈ S' ×ˢ (univ : Finset (Fin n)) |
       f (Function.update p.1 p.2 (!p.1 p.2)) ≠ f p.1} =
       ∑ x ∈ S', BitString.sensitivityAt f x := by
-    simp only [card_filter, sum_product, BitString.sensitivityAt, BitString.sensitiveCoords,
-      BitString.IsSensitiveCoord]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun i _ => ?_
-    by_cases h : f (Function.update x i (!x i)) = f x <;> simp [h]
+    rw [card_filter_product]
+    rfl
   rw [heq, Nat.cast_sum]
   exact (card_nsmul_le_sum S' _ s hsens).trans_eq' (nsmul_eq_mul _ _)
 

@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -312,24 +310,12 @@ private theorem sum_sigma_suppCard_block_le {K : Type*} [Zero K] {k n : ℕ}
   rw [Finset.sum_sigma]
   calc ∑ t : Fin k, ∑ b ∈ B t, suppCard (fun x => if c t x = b then w t x else 0)
       ≤ ∑ _t : Fin k, 2 ^ n := by
-        refine Finset.sum_le_sum fun t _ => ?_
-        simp only [suppCard, Finset.card_filter]
-        rw [Finset.sum_comm]
-        calc ∑ x : Cslib.BitString n,
-              ∑ b ∈ B t, (if (if c t x = b then w t x else 0) ≠ 0 then 1 else 0)
-            ≤ ∑ _x : Cslib.BitString n, 1 := by
-              refine Finset.sum_le_sum fun x _ => ?_
-              calc ∑ b ∈ B t, (if (if c t x = b then w t x else 0) ≠ 0 then 1 else 0)
-                  ≤ ∑ b ∈ B t, (if b = c t x then 1 else 0) := by
-                    refine Finset.sum_le_sum fun b _ => ?_
-                    by_cases h : c t x = b
-                    · subst h; split_ifs <;> omega
-                    · have h' : b ≠ c t x := Ne.symm h
-                      simp [h, h']
-                _ ≤ 1 := by
-                    rw [Finset.sum_ite_eq']
-                    split_ifs <;> omega
-          _ = 2 ^ n := by simp
+        refine Finset.sum_le_sum fun t _ =>
+          (Finset.sum_card_filter_le_card_mul (k := 1) fun x _ => ?_).trans_eq (by simp)
+        refine (Finset.card_le_card (t := {c t x}) fun b hb => ?_).trans (by simp)
+        have hne := (Finset.mem_filter.mp hb).2
+        by_contra hnb
+        exact hne (by simp [Ne.symm (Finset.mem_singleton.not.mp hnb)])
     _ = k * 2 ^ n := by simp
 
 /-- **All-field `Ω(n)` spiky-rank lower bound for the `n`-cube adjacency matrix:** over any field

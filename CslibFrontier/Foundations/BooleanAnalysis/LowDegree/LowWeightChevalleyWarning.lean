@@ -17,6 +17,7 @@ public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.FieldTheory.ChevalleyWarning
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -155,19 +156,15 @@ private theorem warning_hyperplane_double_count {m : ℕ} {x₀ : ι → ZMod p}
       ext v; by_cases hv : v = x₀ <;> simp [A', hv, hx₀]
     have hle := (hslice c (by simpa [C] using hc)).trans (heq ▸ card_insert_le _ _)
     omega
-  have hswap : (∑ c ∈ C, #{v ∈ A' | c ⬝ᵥ (v - x₀) = 0}) =
-      ∑ v ∈ A', #{c ∈ C | c ⬝ᵥ (v - x₀) = 0} := by
-    simp_rw [card_filter]; exact sum_comm
-  have hright : (∑ v ∈ A', #{c ∈ C | c ⬝ᵥ (v - x₀) = 0}) =
-      #A' * (p ^ (Fintype.card ι - 1) - 1) := by
-    rw [← smul_eq_mul, ← sum_const]
-    refine sum_congr rfl fun v hv => ?_
-    have hv0 : v - x₀ ≠ 0 := sub_ne_zero.mpr (mem_erase.mp hv).1
-    have hfilt : #{c ∈ C | c ⬝ᵥ (v - x₀) = 0} =
-        #{c : ι → ZMod p | c ≠ 0 ∧ c ⬝ᵥ (v - x₀) = 0} :=
-      congrArg Finset.card (ext fun c => by simp [C])
-    rw [hfilt, card_nonzero_dotProduct_eq_zero hv0]
-  rw [← hC, ← card_erase_of_mem hx₀, ← hright, ← hswap]
+  have hright : (∑ c ∈ C, #{v ∈ A' | c ⬝ᵥ (v - x₀) = 0}) =
+      #A' * (p ^ (Fintype.card ι - 1) - 1) :=
+    sum_card_filter_eq_card_mul fun v hv => by
+      have hv0 : v - x₀ ≠ 0 := sub_ne_zero.mpr (mem_erase.mp hv).1
+      have hfilt : #{c ∈ C | c ⬝ᵥ (v - x₀) = 0} =
+          #{c : ι → ZMod p | c ≠ 0 ∧ c ⬝ᵥ (v - x₀) = 0} :=
+        congrArg Finset.card (ext fun c => by simp [C])
+      rw [hfilt, card_nonzero_dotProduct_eq_zero hv0]
+  rw [← hC, ← card_erase_of_mem hx₀, ← hright]
   exact hleft
 
 private theorem warning_finset_zmod :
@@ -545,11 +542,9 @@ theorem exists_commonSolution_hammingNorm_le (F : κ → MvPolynomial ι (ZMod 2
       omega
     exact (hnone (x + y) hne hsol).not_ge hnorm
   have hdouble : (∑ a ∈ A, #(ball a)) = ∑ v : ι → Bool, #(ball v ∩ A) := by
-    have hr (v : ι → Bool) : ball v ∩ A = {a ∈ A | hammingNorm (v + a) ≤ w / 2} := by
-      ext a; simp [ball, and_comm]
-    simp_rw [hr, ball, card_filter]
-    rw [sum_comm]
-    exact sum_congr rfl fun v _ => sum_congr rfl fun a _ => by rw [add_comm a v]
+    simp_rw [inter_comm (ball _) A, ← sum_card_filter_mem_eq_sum_card_inter]
+    refine sum_congr rfl fun a _ => congrArg card (ext fun v => ?_)
+    simp [ball, add_comm]
   set D := cumulativeDegree F
   set n := Fintype.card ι
   have hcomb : 2 ^ (n - D) * #{S : Finset ι | #S ≤ w / 2} ≤

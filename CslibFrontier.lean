@@ -8805,6 +8805,7 @@ public import CslibFrontier.Algorithms.Lean.Arborescence.ChuLiuEdmonds
 public import CslibFrontier.Foundations.Algebra.Tropical
 public import CslibFrontier.DataStructure.StateTransition.WP
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.UpperBound
+public import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 public import CslibFrontier.Crypto.Protocols.FRI.BatchProtocol
 public import CslibFrontier.Computability.LogSpaceDerandomization.SourceRelease
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedMatrix

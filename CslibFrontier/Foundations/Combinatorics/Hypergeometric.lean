@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -59,20 +58,17 @@ theorem sum_choose_card_inter_powersetCard (hU : U ⊆ s) {r : ℕ} (hr : r ≤ 
       (#U).choose r * (#s - r).choose (ℓ - r) := by
   let P := (s.powersetCard ℓ ×ˢ U.powersetCard r).filter fun p => p.2 ⊆ p.1
   have h1 : P.card = ∑ J ∈ s.powersetCard ℓ, (#(U ∩ J)).choose r := by
-    rw [card_filter, sum_product]
+    rw [card_filter_product]
     refine sum_congr rfl fun J _ => ?_
-    rw [← card_filter, ← card_powersetCard r (U ∩ J)]
+    rw [← card_powersetCard r (U ∩ J)]
     congr 1; ext T
     simp only [mem_filter, mem_powersetCard, subset_inter_iff]
     tauto
   have h2 : P.card = (#U).choose r * (#s - r).choose (ℓ - r) := by
-    rw [card_filter, sum_product_right]
-    have hcol : ∀ T ∈ U.powersetCard r,
-        ∑ J ∈ s.powersetCard ℓ, (if T ⊆ J then 1 else 0) = (#s - r).choose (ℓ - r) := by
-      intro T hT
-      obtain ⟨hTU, hTr⟩ := mem_powersetCard.mp hT
-      rw [← card_filter, card_filter_powersetCard_subset T s ℓ (hTU.trans hU) (by omega), hTr]
-    rw [sum_congr rfl hcol, sum_const, card_powersetCard, smul_eq_mul]
+    rw [card_filter_product_right, ← card_powersetCard r U]
+    refine sum_const_nat fun T hT => ?_
+    obtain ⟨hTU, hTr⟩ := mem_powersetCard.mp hT
+    rw [card_filter_powersetCard_subset T s ℓ (hTU.trans hU) (by omega), hTr]
   exact h1.symm.trans h2
 
 /-- **The first moment**: summed over the `ℓ`-subsets `J`, `#(U ∩ J)` counts every element of `U`

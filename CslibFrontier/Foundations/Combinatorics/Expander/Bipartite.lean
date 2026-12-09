@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -118,11 +119,9 @@ theorem card_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
 
 /-- The edges leaving `S`, counted at their right endpoints in `N(S)`: at most `c |S|`. -/
 theorem sum_card_bipartiteBelow_neighbors_le {c : ℕ} (hG : IsLeftBounded G c) (S : Finset ι) :
-    ∑ j ∈ neighbors G S, #(S.bipartiteBelow G j) ≤ c * #S := by
-  rw [← sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, mul_comm, ← smul_eq_mul]
-  refine sum_le_card_nsmul _ _ _ fun i hi => (card_le_card fun j hj => ?_).trans (hG i)
-  rw [mem_bipartiteAbove] at hj ⊢
-  exact ⟨mem_univ _, hj.2⟩
+    ∑ j ∈ neighbors G S, #(S.bipartiteBelow G j) ≤ c * #S :=
+  mul_comm #S c ▸ sum_card_filter_le_card_mul fun i _ =>
+    (card_le_card fun _ hj => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hj).2⟩).trans (hG i)
 
 /-- Double counting the edges between `S` and `N(S)`: a neighbour that is not unique receives at
 least two edges, so `2 |N(S)| ≤ |U(S)| + c |S|`. -/

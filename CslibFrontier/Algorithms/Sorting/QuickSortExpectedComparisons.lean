@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.NumberTheory.Harmonic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.GroupTheory.Perm.Last
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -1129,17 +1130,8 @@ theorem quicksort_expected_comparisons (n : ℕ) :
   have hsum_eq : (∑ π : Equiv.Perm (Fin n), (quicksortComparisons π : ℝ)) =
       ∑ p ∈ P, ((Finset.univ.filter fun π : Equiv.Perm (Fin n) ↦
         quicksortCompared π p.1 p.2).card : ℝ) := by
-    have h1 : ∀ π : Equiv.Perm (Fin n), (quicksortComparisons π : ℝ) =
-        ∑ p ∈ P, if quicksortCompared π p.1 p.2 then (1 : ℝ) else 0 := by
-      intro π
-      simp only [quicksortComparisons, P, Finset.sum_boole]
-      congr 2
-      ext p
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    simp_rw [h1]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun p _ ↦ ?_
-    simp [Finset.sum_boole]
+    rw [← Finset.sum_natCast_card_filter_comm]
+    simp only [quicksortComparisons, P, Finset.filter_filter]
   rw [hsum_eq, Finset.sum_div, ← sum_quicksort_pair_probs n]
   refine Finset.sum_congr rfl fun p hp ↦ ?_
   have hlt : p.1 < p.2 := (Finset.mem_filter.mp hp).2

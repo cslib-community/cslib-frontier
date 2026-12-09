@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
@@ -178,17 +179,8 @@ theorem two_mul_card_configVars_le {S : Finset (Clause V)} {k : ℕ}
       _ = k * S.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
   have hdouble :
       ∑ c ∈ S, (clauseVars c).card =
-        ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card := by
-    have h1 : ∀ c ∈ S, (clauseVars c).card =
-        ∑ v ∈ configVars S, if v ∈ clauseVars c then 1 else 0 := fun c hc => by
-      rw [Finset.sum_boole, Nat.cast_id]
-      congr 1
-      ext v
-      simp only [Finset.mem_filter]
-      exact ⟨fun hv => ⟨mem_configVars.2 ⟨c, hc, hv⟩, hv⟩, fun h => h.2⟩
-    rw [Finset.sum_congr rfl h1, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [Finset.sum_boole, Nat.cast_id]
+        ∑ v ∈ configVars S, (S.filter fun c => v ∈ clauseVars c).card :=
+    (Finset.sum_card_filter_mem_eq_sum_card fun c hc v hv => mem_configVars.2 ⟨c, hc, hv⟩).symm
   have hdeg : ∀ v ∈ configVars S,
       (if v ∈ uniqueBoundary S then 1 else 2) ≤ (S.filter fun c => v ∈ clauseVars c).card := by
     intro v hv

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.ExpanderCode
 public import CslibFrontier.Foundations.Data.BitString.Flip
 public import Cslib.Foundations.Relation.RelatesInSteps
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Finset.DoubleCounting
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
 
@@ -110,11 +111,8 @@ theorem exists_isFlippable {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
   have hE0 : 0 < #E := hammingDist_pos.2 hyw
   have hU : (2 * α - c) * #E ≤ #U := hE.le_card_uniqueNeighbors hG hk
   have hcU : c * #E < 2 * #U := by exact_mod_cast (by cast_nlinarith [hE0] : (c : ℝ) * #E < 2 * #U)
-  have hsum : ∑ i ∈ E, #(U.bipartiteAbove G i) = #U := by
-    rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow]
-    calc ∑ j ∈ U, #(E.bipartiteBelow G j) = ∑ j ∈ U, 1 :=
-          sum_congr rfl fun j hj => mem_uniqueNeighbors.1 hj
-      _ = #U := by rw [sum_const, smul_eq_mul, mul_one]
+  have hsum : ∑ i ∈ E, #(U.bipartiteAbove G i) = #U :=
+    (sum_card_filter_eq_card_mul fun _ hj => mem_uniqueNeighbors.1 hj).trans (mul_one #U)
   obtain ⟨i, -, hi⟩ := exists_lt_of_card_mul_lt_sum (s := E) (c := c)
     (f := fun i => 2 * #(U.bipartiteAbove G i)) (by rw [← mul_sum, hsum, mul_comm]; exact hcU)
   refine ⟨i, ?_⟩
