@@ -173,7 +173,8 @@ theorem mem_support_runWith_splitAt (frozen : τ → Prop)
     (hstop : ∀ q t x, x ∈ (h q t).support → (stop q x.1).isSome → frozen x.2)
     (Z : OracleComp spec α) (t : τ) (y : (Option β × OracleComp spec α) × τ)
     (hy : y ∈ (runWith h (splitAt stop Z) t).support) :
-    (y.1.1.isSome ∧ frozen y.2) ∨ (y.1.1 = none ∧ ∃ a, y.1.2 = pure a) := by
+    (let (result, rest) := y.1
+     (result.isSome ∧ frozen y.2) ∨ (result = none ∧ ∃ a, rest = pure a)) := by
   induction Z generalizing t with
   | pure a =>
     change y ∈ (PMF.pure ((none, pure a), t)).support at hy
@@ -204,7 +205,7 @@ theorem runWith_withStop_map_obs (frozen : τ → Prop) {X : Type} (obs : τ →
     (hstop : ∀ q t x, x ∈ (h q t).support → (stop q x.1).isSome → frozen x.2)
     (hfrozen : ∀ q t, frozen t → ∀ x ∈ (h q t).support, frozen x.2 ∧ obs x.2 = obs t)
     (Z : OracleComp spec α) (t : τ) :
-    (runWith h (withStop stop Z) t).map (fun x => (x.1.1, obs x.2)) =
+    (runWith h (withStop stop Z) t).map (fun ⟨⟨result, _⟩, state⟩ => (result, obs state)) =
       (runWith h (untilCall stop Z) t).map (fun x => (x.1, obs x.2)) := by
   rw [withStop, untilCall, runWith_bind, runWith_map, PMF.map_comp, PMF.map_bind]
   rw [show (runWith h (splitAt stop Z) t).map ((fun x => (x.1, obs x.2)) ∘ Prod.map Prod.fst id) =
@@ -274,14 +275,15 @@ theorem runState_withStop_map_obs (M : QMachine O (fun _ : Empty => Empty) Oracl
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × M.State) × τ),
       x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support →
-        (stop q x.1.1).isSome → frozen x.1.2)
+        (let (reply, state) := x.1; (stop q reply).isSome → frozen state))
     (hfrozen : ∀ (q : ιE) (s : M.State), frozen s → ∀ {τ : Type}
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × M.State) × τ),
       x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support →
-        frozen x.1.2 ∧ obs x.1.2 = obs s)
+        frozen (activationState x) ∧ obs (activationState x) = obs s)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    (M.runState (OracleComp.withStop (portStop stop) Z) ρ).map (fun x => (x.1.1, obs x.2)) =
+    (M.runState (OracleComp.withStop (portStop stop) Z) ρ).map
+        (fun ⟨⟨result, _⟩, state⟩ => (result, obs state)) =
       (M.runState (OracleComp.untilCall (portStop stop) Z) ρ).map (fun x => (x.1, obs x.2)) := by
   rw [runState_eq_closedCall, runState_eq_closedCall, PMF.map_bind, PMF.map_bind]
   refine congrArg _ (funext fun s => ?_)
@@ -317,7 +319,7 @@ just after the stopping call. -/
 theorem runState_withStop_map_fst (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
     (stop : (q : ιE) → E q → Option β) (Z : ProbOracleComp (QPorts WZ LE E) α)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    (M.runState (OracleComp.withStop (portStop stop) Z) ρ).map (fun x => x.1.1) =
+    (M.runState (OracleComp.withStop (portStop stop) Z) ρ).map (fun ⟨⟨result, _⟩, _⟩ => result) =
       (M.runState (OracleComp.untilCall (portStop stop) Z) ρ).map (fun x => x.1) := by
   have h := congrArg (PMF.map Prod.fst) (runState_withStop_map_obs M stop (fun _ => True)
     (fun _ => ()) (fun _ _ _ _ _ _ _ _ => trivial)
@@ -335,12 +337,12 @@ theorem runState_map_obs_eq_untilCall
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × M.State) × τ),
       x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support →
-        (stop q x.1.1).isSome → frozen x.1.2)
+        (let (reply, state) := x.1; (stop q reply).isSome → frozen state))
     (hfrozen : ∀ (q : ιE) (s : M.State), frozen s → ∀ {τ : Type}
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × M.State) × τ),
       x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support →
-        frozen x.1.2 ∧ obs x.1.2 = obs s)
+        frozen (activationState x) ∧ obs (activationState x) = obs s)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     (M.runState Z ρ).map (fun x => obs x.2) =
       (M.runState (OracleComp.untilCall (portStop stop) Z) ρ).map (fun x => obs x.2) := by

@@ -232,7 +232,7 @@ theorem run_le_run_add_of_potential {σ : Type} {init : ProbComp σ}
     (hpot : ∀ (q : ιE) (s : σ) {τ : Type}
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × σ) × τ),
-      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → g s + δ q s ≤ g x.1.2)
+      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → g s + δ q s ≤ g (activationState x))
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit)
     (S : Set α) :
     ((QMachine.mk σ init h₁).run Z ρ).toOuterMeasure S ≤
@@ -322,7 +322,7 @@ theorem abs_sub_run_le_of_potential {σ : Type} {init : ProbComp σ}
     (hpot : ∀ (q : ιE) (s : σ) {τ : Type}
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × σ) × τ),
-      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → g s + δ q s ≤ g x.1.2)
+      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → g s + δ q s ≤ g (activationState x))
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit)
     (S : Set α) (hfin : ∑' x, (QMachine.mk σ init h₁).runState Z ρ x * g x.2 ≠ ⊤) :
     |(((QMachine.mk σ init h₁).run Z ρ).toOuterMeasure S).toReal -
@@ -350,7 +350,7 @@ theorem abs_sub_run_le_of_swapOnce {σ : Type} {init : ProbComp σ}
     (hkeep : ∀ (q : ιE) (s : σ), fired s → ∀ {τ : Type}
       (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) (fun _ : Empty => Empty)
         OracleSpec.empty x)) (t : τ) (x : (E q × σ) × τ),
-      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → fired x.1.2 ∧ g s ≤ g x.1.2)
+      x ∈ (ProbOracleComp.runWith oracle ((h₁ q).run s) t).support → fired (activationState x) ∧ g s ≤ g (activationState x))
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit)
     (S : Set α) (hfin : ∑' x, (QMachine.mk σ init h₁).runState Z ρ x * g x.2 ≠ ⊤) :
     |(((QMachine.mk σ init h₁).run Z ρ).toOuterMeasure S).toReal -

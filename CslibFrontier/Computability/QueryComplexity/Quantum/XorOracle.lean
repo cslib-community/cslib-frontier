@@ -152,7 +152,7 @@ theorem xorGate_toEuclideanLin_apply (f : (Fin a → Bool) → Fin b → Bool)
       (xorGate f : Op (a + b)) z y = if y = xorMap f z then 1 else 0 := by
     rw [xorGate_apply]
     exact if_congr ((xorMap_involutive f).eq_iff.symm.trans eq_comm) rfl rfl
-  simp only [Matrix.ofLp_toLpLin, Matrix.toLin'_apply, mulVec, dotProduct, hrow, ite_mul, one_mul,
+  simp only [Matrix.ofLp_toLpLin, mulVec, dotProduct, hrow, ite_mul, one_mul,
     zero_mul, sum_ite_eq', mem_univ, ite_true]
 
 /-- The XOR oracle gate preserves norms. -/
@@ -327,7 +327,7 @@ theorem kronecker_one {A : N → Matrix ι ι ℂ} {c : ℝ} (h : SumSqBound A c
       fun r => (A n).toEuclideanLin (slice φ r) := by
     funext r
     ext i
-    simp only [slice, Matrix.ofLp_toLpLin, Matrix.toLin'_apply, mulVec, dotProduct,
+    simp only [slice, Matrix.ofLp_toLpLin, mulVec, dotProduct,
       Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply, mul_ite, mul_one, mul_zero,
       ite_mul, zero_mul, sum_ite_eq, mem_univ, ite_true]
   simp only [norm_sq_eq_sum_slice ((A _ ⊗ₖ (1 : Matrix R R ℂ)).toEuclideanLin φ), hslice,

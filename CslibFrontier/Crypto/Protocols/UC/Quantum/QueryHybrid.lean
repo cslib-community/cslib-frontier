@@ -251,16 +251,6 @@ private theorem sum_partNormSq (f : α → Bool) (Y : ProbOracleComp (ClosedPort
   simp only [Finset.sum_ite_eq, Finset.mem_univ, ite_true]
   exact History.sum_weight_mul_norm_sq Y v
 
-private theorem partNormSq_pure (f : α → Bool) (a : α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :
-    partNormSq f (PFunctor.FreeM.pure a : ProbOracleComp (ClosedPorts V) α) v e =
-      if f a = e then ‖v‖ ^ 2 else 0 := by
-  rw [partNormSq, History.sum_pure, History.output_pure, History.weight_pure, History.kraus_pure,
-    one_kronecker_one, one_mul]
-  congr 3
-  ext i
-  simp [Matrix.toEuclideanLin]
-
 private theorem partNormSq_sample (f : α → Bool) (k : ℕ)
     (cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α)
     (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :

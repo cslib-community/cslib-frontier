@@ -51,6 +51,14 @@ variable {O : Type} {ιE : Type} {LE : ιE → Type} {E : ιE → Type} {α : Ty
 
 namespace QMachine
 
+/-- The state returned by an activation run against a stateful oracle. -/
+abbrev activationState {Reply State OracleState : Type*} (out : (Reply × State) × OracleState) :
+    State := out.1.2
+
+/-- The outer machine's state in the result of a run against a composition. -/
+abbrev outerState {Output Outer Inner : Type*} (out : Output × (Outer × Inner)) : Outer :=
+  out.2.1
+
 /-- One call of a program with wires `WZ` against a closed machine, with the device closed: the
 hosted activation run against the device of the joint register `WZ ⊕ O`, as a stateful oracle on
 the joint state of the machine and the register. -/
@@ -70,7 +78,7 @@ theorem runState_eq_closedCall
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     M.runState Z ρ = M.init.eval.bind fun s =>
       (ProbOracleComp.runWith (closedCall M WZ Ref) Z (s, zeroExtend ρ (Wires.card O))).map
-        fun x => (x.1, x.2.1) := by
+        fun ⟨reply, state, _⟩ => (reply, state) := by
   rw [QMachine.runState, ProbOracleComp.runWith_sample_bind, PMF.map_bind]
   refine congrArg _ (funext fun s => ?_)
   refine (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_run_interpret
@@ -107,7 +115,7 @@ theorem closedCall_inr
     closedCall M WZ Ref (.inr ⟨i, e⟩) st =
       (ProbOracleComp.runWith (closedHandler (WZ ⊕ O))
         (ProbOracleComp.simulate (wireMap (resolve e)) ((M.handle i).run st.1)) st.2).map
-        fun x => (x.1.1, x.1.2, x.2) :=
+        fun ⟨⟨reply, state⟩, device⟩ => (reply, state, device) :=
   rfl
 
 /-- A call lending `e` is the activation run against a stateful oracle on the device state: the
@@ -119,7 +127,7 @@ theorem closedCall_inr_eq_map
     closedCall M WZ Ref (.inr ⟨i, e⟩) st =
       (ProbOracleComp.runWith
         (fun x => ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) (wireMap (resolve e) x))
-        ((M.handle i).run st.1) st.2).map fun x => (x.1.1, x.1.2, x.2) := by
+        ((M.handle i).run st.1) st.2).map fun ⟨⟨reply, state⟩, device⟩ => (reply, state, device) := by
   rw [closedCall_inr, ProbOracleComp.runWith_simulate]
 
 end QMachine

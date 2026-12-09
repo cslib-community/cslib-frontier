@@ -120,7 +120,7 @@ theorem runWith_comp_handle_outer (M : QMachine OA LJ J LE E) (H : QMachine OP L
     ∃ o' : (x : _) → StateT (H.State × τ) PMF (QPorts (OA ⊕ LE q) LJ J x),
       ProbOracleComp.runWith o (((M.comp H).handle q).run (sM, sH)) t =
         (ProbOracleComp.runWith o' ((M.handle q).run sM) (sH, t)).map
-          fun x => ((x.1.1, (x.1.2, x.2.1)), x.2.2) := by
+          fun ⟨⟨reply, outer⟩, inner, oracle⟩ => ((reply, (outer, inner)), oracle) := by
   refine ⟨fun x st => (ProbOracleComp.runWith o
       (((H.below OA (Function.Embedding.refl _)).handle x).run st.1) st.2).map
         fun y => (y.1.1, y.1.2, y.2), ?_⟩
@@ -137,7 +137,7 @@ answering its device operations and import calls, ends in states `Inv`. -/
   ∀ (q : ιE) (s : M.State), Inv s → ∀ {τ : Type}
     (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) LI I x)) (t : τ)
     (x : (E q × M.State) × τ),
-    x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support → Inv x.1.2
+    x ∈ (ProbOracleComp.runWith oracle ((M.handle q).run s) t).support → Inv (activationState x)
 
 /-- An activation whose possible results (every reply possible) end in states `Inv` ends there
 against every stateful oracle. -/
@@ -191,7 +191,7 @@ theorem runState_comp_support_inv [Wires OA] [Wires OP] (M : QMachine OA LJ J LE
     (H : QMachine OP (fun _ : Empty => Empty) OracleSpec.empty LJ J) (Inv : M.State → Prop)
     (hinit : ∀ s ∈ M.init.eval.support, Inv s) (h : M.Preserves Inv)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    ∀ x ∈ ((M.comp H).runState Z ρ).support, Inv x.2.1 :=
+    ∀ x ∈ ((M.comp H).runState Z ρ).support, Inv (outerState x) :=
   runState_support_inv (M.comp H) (fun s => Inv s.1)
     (fun s hs => hinit s.1 (mem_support_comp_init_fst M H hs)) (h.comp H) Z ρ
 
@@ -227,7 +227,7 @@ theorem mem_support_comp_handle (A : QMachine OA LJ J LE E) (P : QMachine OP LI 
     (hx : x ∈ OracleComp.support (((A.comp P).handle q).run s)) :
     ∃ y ∈ OracleComp.support
         ((P.below OA (Function.Embedding.refl _)).runFrom ((A.handle q).run s.1) s.2),
-      x = (y.1.1, (y.1.2, y.2)) := by
+      x = (let ((reply, outer), inner) := y; (reply, (outer, inner))) := by
   rw [QMachine.comp_handle_run_below] at hx
   obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
   exact ⟨y, hy, rfl⟩
@@ -243,7 +243,7 @@ theorem runState_comp_support_joint [Wires OA] [Wires OP] (A : QMachine OA LJ J 
     (Inv : A.State × P.State → Prop) (hinit : ∀ s ∈ (A.comp P).init.eval.support, Inv s)
     (h : ∀ q sA sP, Inv (sA, sP) → ∀ y ∈ OracleComp.support
       ((P.below OA (Function.Embedding.refl _)).runFrom ((A.handle q).run sA) sP),
-        Inv (y.1.2, y.2))
+        Inv (activationState y, y.2))
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     ∀ x ∈ ((A.comp P).runState Z ρ).support, Inv x.2 :=
   runState_support_inv (A.comp P) Inv hinit (Preserves.of_support fun q s hs x hx => by

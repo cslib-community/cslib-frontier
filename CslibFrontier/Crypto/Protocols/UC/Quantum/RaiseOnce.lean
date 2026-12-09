@@ -124,7 +124,7 @@ answering its device operations and import calls, ends in states whose expected 
 @[expose] def Supermartingale (M : QMachine O LI I LE E) (Φ : M.State → ℝ≥0∞) : Prop :=
   ∀ (q : ιE) (s : M.State) {τ : Type}
     (oracle : (x : _) → StateT τ PMF (QPorts (O ⊕ LE q) LI I x)) (t : τ),
-    ∑' x, ProbOracleComp.runWith oracle ((M.handle q).run s) t x * Φ x.1.2 ≤ Φ s
+    ∑' x, ProbOracleComp.runWith oracle ((M.handle q).run s) t x * Φ (activationState x) ≤ Φ s
 
 /-- **Supermartingales pass through composition**, on the outer machine's component. -/
 theorem Supermartingale.comp {M : QMachine OA LJ J LE E} {Φ : M.State → ℝ≥0∞}
@@ -162,7 +162,7 @@ theorem runState_comp_supermart [Wires OA] [Wires OP] (M : QMachine OA LJ J LE E
     (H : QMachine OP (fun _ : Empty => Empty) OracleSpec.empty LJ J) {Φ : M.State → ℝ≥0∞}
     (h : M.Supermartingale Φ) (Z : ProbOracleComp (QPorts WZ LE E) α)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    ∑' x, (M.comp H).runState Z ρ x * Φ x.2.1 ≤ ∑' s, M.init.eval s * Φ s := by
+    ∑' x, (M.comp H).runState Z ρ x * Φ (outerState x) ≤ ∑' s, M.init.eval s * Φ s := by
   refine (runState_supermart (M.comp H) (h.comp H) Z ρ).trans_eq ?_
   rw [comp_init_eval, tsum_bind_mul]
   simp only [tsum_map_mul]
@@ -274,7 +274,7 @@ theorem prob_comp_flag_le [Wires OA] [Wires OP] (M : QMachine OA LJ J LE E)
     (H : QMachine OP (fun _ : Empty => Empty) OracleSpec.empty LJ J)
     {Inv armed flag : M.State → Prop} {δ : ℝ≥0∞} (h : M.RaisesOnce Inv armed flag δ)
     (Z : ProbOracleComp (QPorts WZ LE E) α) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    ((M.comp H).runState Z ρ).toOuterMeasure {x | flag x.2.1} ≤ δ := by
+    ((M.comp H).runState Z ρ).toOuterMeasure {x | flag (outerState x)} ≤ δ := by
   by_cases hδ : δ ≤ 1
   swap
   · exact (toOuterMeasure_le_one _ _).trans (le_of_not_ge hδ)
@@ -321,7 +321,7 @@ theorem succProbability_comp_bad_le [Wires OA] [Wires OP] (M : QMachine OA LJ J 
     (h : ∀ i ∈ Is, M.RaisesOnce (Inv i) (armed i) (flag i) (δ i)) (bad : M.State → Prop)
     [DecidablePred bad] (hbad : ∀ s, bad s → ∃ i ∈ Is, flag i s)
     (Z : ProbOracleComp (QPorts WZ LE E) Bool) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    Crypto.Game.succProbability (((M.comp H).runState Z ρ).map fun x => decide (bad x.2.1)) ≤
+    Crypto.Game.succProbability (((M.comp H).runState Z ρ).map fun x => decide (bad (outerState x))) ≤
       ∑ i ∈ Is, δ i := by
   refine succProbability_le_of ?_
   rw [PMF.map, Function.comp_def,

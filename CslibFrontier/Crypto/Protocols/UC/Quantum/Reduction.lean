@@ -32,7 +32,8 @@ exhibited reduction machines in explicit hardness games.
 
 The simulator and the reductions are parameters, not existentials. Budgets do not measure
 computation, so an existential reduction could break its game by exhaustive search, and an
-existential simulator could do the same inside a reduction applied to it. The linked distinguisher has an explicit call bound
+existential simulator could do the same inside a reduction applied to it.
+The linked distinguisher has an explicit call bound
 (`QEnvironmentOn.linkWith_polyBounded`). Its running time also depends on the implementations
 of the environment and reduction.
 
@@ -265,7 +266,8 @@ linked with `red A j` against `Gs j`. The lending types are finite, as in `QEmul
 The simulator and the reductions are parameters, not existentials. Budgets count calls, and one
 arbitrary unitary is one call, so they do not measure computation. A reduction chosen by `∃` could
 therefore break its game by exhaustive search, which would make the notion vacuous, and a simulator
-chosen by `∃` could do the same inside a reduction applied to it (as in `QEmulatesUpTo.trans`). The linked
+chosen by `∃` could do the same inside a reduction applied to it (as in `QEmulatesUpTo.trans`).
+The linked
 distinguisher satisfies the call bound of `QEnvironmentOn.linkWith_polyBounded`. Discharging the
 game advantages against quantum polynomial-time distinguishers also requires a computational cost
 model for the implementations.
