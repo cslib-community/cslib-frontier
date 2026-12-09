@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.XorFormula
+public import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
-import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
@@ -47,6 +47,9 @@ is the statement over formulas.
 * `Cslib.GapMCSP.localGapAndXorClass_yesSet`,
   `Cslib.GapMCSP.localGapAndFormulaClass_yesSet`: the upper half for the GapAND frontier, over
   parity gates and over formulas.
+* `Cslib.GapMCSP.ncard_setOf_ofFn_mem_yesSet_le`,
+  `Cslib.GapMCSP.eventually_computableFunctionsLogBound_le_rpow`: at most `2 ^ N ^ o(1)` words of
+  length `N` are yes-instances.
 
 ## References
 
@@ -62,7 +65,7 @@ open Filter Circuits.Boolean
 
 /-- At most `2 ^ M` words of length `N` are truth tables of circuit complexity at most `s n`, where
 `N = 2 ^ n` and `M = computableFunctionsLogBound n (s n)`; here `n` is read as `log₂ N`. -/
-private theorem ncard_setOf_ofFn_mem_yesSet_le (s : ℕ → ℕ) (N : ℕ) :
+theorem ncard_setOf_ofFn_mem_yesSet_le (s : ℕ → ℕ) (N : ℕ) :
     {x : BitString N | List.ofFn x ∈ yesSet s}.ncard ≤
       2 ^ computableFunctionsLogBound (Nat.log 2 N) (s (Nat.log 2 N)) := by
   by_cases h : ∃ n, N = 2 ^ n
@@ -77,7 +80,7 @@ private theorem ncard_setOf_ofFn_mem_yesSet_le (s : ℕ → ℕ) (N : ℕ) :
     exact Nat.zero_le _
 
 /-- The bound on the logarithm of the number of yes-instances of length `N` is `N ^ o(1)`. -/
-private theorem eventually_computableFunctionsLogBound_le_rpow {s : ℕ → ℕ}
+theorem eventually_computableFunctionsLogBound_le_rpow {s : ℕ → ℕ}
     (hs : SubexponentiallyBounded s) : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop,
       (computableFunctionsLogBound (Nat.log 2 N) (s (Nat.log 2 N)) : ℝ) ≤ (N : ℝ) ^ ε := by
   intro ε hε

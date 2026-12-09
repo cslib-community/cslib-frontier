@@ -1662,6 +1662,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Foundations.Combinatorics.IntervalBundling
 public import CslibFrontier.Foundations.Data.Code.InterleavedCurve
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
+public import CslibFrontier.Computability.MCSP.Magnification.MaskOracle
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Containments
 public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.DecisionTree.Dual
@@ -7587,6 +7588,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
 public import CslibFrontier.GameTheory.LoadBalancing.PureNash
+public import CslibFrontier.Computability.MCSP.Magnification.GapAndXor
 public import CslibFrontier.Foundations.Data.BitString.Parity.Circulant
 public import CslibFrontier.Foundations.Data.Code.EliasBassalygo
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Sample
@@ -7977,6 +7979,7 @@ public import CslibFrontier.Computability.Circuit.CriticalPath
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjectionProd
 public import CslibFrontier.Crypto.Computational.WeakPRF
+public import CslibFrontier.Computability.Circuit.Boolean.FormulaXor
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage0
 public import CslibFrontier.Tactic.DecideStepBand
