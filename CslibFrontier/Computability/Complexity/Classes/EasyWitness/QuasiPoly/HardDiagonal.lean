@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
+import CslibFrontier.Computability.Circuit.Boolean.Substitution
 
 /-!
 # A padded `PSPACE` language that is hard at every large length

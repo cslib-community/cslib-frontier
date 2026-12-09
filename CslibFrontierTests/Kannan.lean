@@ -29,7 +29,6 @@ example :
     Kannan.arity 1 7 = 16 ∧
     Kannan.threshold 1 2 = 9 ∧
     Kannan.tableBound 0 0 = 8 ∧
-    Kannan.certBound 0 0 = 16 ∧
     MCSP.tableFunction 2 [false, true, true, false] ![true, false] = true ∧
     MCSP.tableFunction 2 [false, true, true, false] ![true, true] = false ∧
     BitString.binaryValue [true, false, true] = 5 := by

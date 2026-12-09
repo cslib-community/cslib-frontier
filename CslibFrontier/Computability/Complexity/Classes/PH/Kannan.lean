@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Complexity.Classes.HardTable
 public import CslibFrontier.Computability.Complexity.Classes.NP.Image
 public import CslibFrontier.Computability.Complexity.Classes.PH
@@ -213,7 +212,7 @@ theorem eventually_lt_complexity_slice (k : ℕ) :
 def tableBound (k n : ℕ) : ℕ := 2 ^ (k + 3) * (n + 1) ^ (k + 3)
 
 /-- The length of the blocks holding circuits. -/
-def certBound (k n : ℕ) : ℕ := certLength ((k + 3) * (n + 1)) ((n + 1) ^ (k + 1))
+private def certBound (k n : ℕ) : ℕ := certLength ((k + 3) * (n + 1)) ((n + 1) ^ (k + 1))
 
 private theorem certLength_le_certBound (k n : ℕ) :
     certLength (arity k n) (MCSP.budget (arity k n) (threshold k n)) ≤ certBound k n := by
@@ -227,7 +226,7 @@ noncomputable def tablePoly (k : ℕ) : Polynomial ℕ :=
   Polynomial.C (2 ^ (k + 3)) * (Polynomial.X + 1) ^ (k + 3)
 
 /-- The polynomial `certBound`. -/
-noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
+private noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
   (Polynomial.X + 1) ^ (k + 1) + (Polynomial.C (k + 3) * (Polynomial.X + 1) +
     (Polynomial.X + 1) ^ (k + 1)) + (Polynomial.X + 1) ^ (k + 1) *
       (3 + 2 * (Polynomial.C (k + 3) * (Polynomial.X + 1) + (Polynomial.X + 1) ^ (k + 1)))
@@ -235,7 +234,7 @@ noncomputable def certPoly (k : ℕ) : Polynomial ℕ :=
 @[simp] theorem eval_tablePoly (k n : ℕ) : (tablePoly k).eval n = tableBound k n := by
   simp [tablePoly, tableBound]
 
-@[simp] theorem eval_certPoly (k n : ℕ) : (certPoly k).eval n = certBound k n := by
+private theorem eval_certPoly (k n : ℕ) : (certPoly k).eval n = certBound k n := by
   simp [certPoly, certBound, certLength]
 
 /-- **Kannan's language is in `Σ₃`.** -/
