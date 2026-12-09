@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -715,12 +716,7 @@ theorem idealGame_xorEavesdropper_true_le (n : ℕ) :
   simp only [pmf_norm, idealGame, Game.withSetup, idealView, xorEavesdropper, PMF.bind_apply,
     PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq, mul_ite, mul_one, mul_zero,
     tsum_ite_eq]
-  calc ∑' outcome, xorKeyExchange.execute n outcome *
-        BitString.uniformList n outcome.transcript.xorAll
-      ≤ ∑' outcome, xorKeyExchange.execute n outcome * (1 / 2 ^ n) :=
-        tsum_le_tsum fun _ => mul_le_mul_of_nonneg_left (BitString.uniformList_apply_le _ _)
-          zero_le
-    _ = 1 / 2 ^ n := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  exact Probability.PMF.tsum_mul_le_of_support _ fun _ _ => BitString.uniformList_apply_le _ _
 
 /-- From `n = 1` on, the eavesdropper's advantage is at least `1 / 2`. -/
 theorem half_le_advantage_xorEavesdropper {n : ℕ} (hn : n ≠ 0) :

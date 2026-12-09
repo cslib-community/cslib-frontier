@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Control.Monad.Writer
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.Pi
@@ -702,29 +703,22 @@ private theorem tsum_pmf_abs_sub_le {α : Type*} (D : PMF α) (a b : α → ENNR
     (δ : ℝ) (hδ : 0 ≤ δ) (ha : ∀ T, a T ≤ 1) (hb : ∀ T, b T ≤ 1)
     (h : ∀ T, D T ≠ 0 → |(a T).toReal - (b T).toReal| ≤ δ) :
     |(∑' T, D T * a T).toReal - (∑' T, D T * b T).toReal| ≤ δ := by
-  have one : ∀ c : α → ENNReal, (∀ T, c T ≤ 1) → ∑' T, D T * c T ≠ ⊤ := by
-    intro c hc
-    apply ne_top_of_le_ne_top ENNReal.one_ne_top
-    calc ∑' T, D T * c T ≤ ∑' T, D T := tsum_le_tsum (fun T =>
-            (mul_le_mul_right (hc T) _).trans_eq (mul_one _))
-      _ = 1 := D.tsum_coe
+  have one : ∀ c : α → ENNReal, (∀ T, c T ≤ 1) → ∑' T, D T * c T ≠ ⊤ := fun c hc =>
+    ne_top_of_le_ne_top ENNReal.one_ne_top
+      (Cslib.Probability.PMF.tsum_mul_le_of_support D fun T _ => hc T)
   have side : ∀ a b : α → ENNReal, (∀ T, a T ≤ 1) → (∀ T, b T ≤ 1) →
       (∀ T, D T ≠ 0 → (a T).toReal ≤ (b T).toReal + δ) →
       (∑' T, D T * a T).toReal ≤ (∑' T, D T * b T).toReal + δ := by
     intro a b ha hb h
     have hle : ∑' T, D T * a T ≤ ∑' T, D T * b T + ENNReal.ofReal δ := by
-      calc ∑' T, D T * a T ≤ ∑' T, (D T * b T + D T * ENNReal.ofReal δ) := by
-            apply tsum_le_tsum; intro T; dsimp only
-            by_cases hD : D T = 0
-            · simp [hD]
-            rw [← mul_add]; apply mul_le_mul_right
-            have haT : a T ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (ha T)
-            have hbT : b T ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hb T)
-            rw [← ENNReal.ofReal_toReal haT, ← ENNReal.ofReal_toReal hbT,
-              ← ENNReal.ofReal_add ENNReal.toReal_nonneg hδ]
-            exact ENNReal.ofReal_le_ofReal (h T hD)
-        _ = ∑' T, D T * b T + ENNReal.ofReal δ := by
-            rw [tsum_add, ENNReal.tsum_mul_right, D.tsum_coe, one_mul]
+      refine (Cslib.Probability.PMF.tsum_mul_mono_support D (g := fun T => b T + ENNReal.ofReal δ)
+        fun T hD => ?_).trans_eq <| by
+        simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
+      have haT : a T ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (ha T)
+      have hbT : b T ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hb T)
+      rw [← ENNReal.ofReal_toReal haT, ← ENNReal.ofReal_toReal hbT,
+        ← ENNReal.ofReal_add ENNReal.toReal_nonneg hδ]
+      exact ENNReal.ofReal_le_ofReal (h T hD)
     have := ENNReal.toReal_le_add hle (one b hb) ENNReal.ofReal_ne_top
     rwa [ENNReal.toReal_ofReal hδ] at this
   have s1 := side a b ha hb (fun T hT => by have := h T hT; rw [abs_le] at this; linarith)

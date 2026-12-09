@@ -785,8 +785,7 @@ theorem ExpectedAmortized.withCoins (A : M.ExpectedAmortized lower upper potenti
     | inl n =>
       rw [withCoins_methods_inl, RandomizedSpec.expectedCost_query, RandomizedSpec.run_query,
         RandomizedSpec.withCoins_law_inl, Probability.PMF.tsum_map_mul]
-      simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      exact le_rfl
+      simpa only [Probability.PMF.tsum_mul_const, RandomizedSpec.coinCharge] using le_rfl
     | inr o =>
       rw [withCoins_methods_inr, RandomizedSpec.expectedCost_liftRight,
         RandomizedSpec.withCoins_run_liftRight]

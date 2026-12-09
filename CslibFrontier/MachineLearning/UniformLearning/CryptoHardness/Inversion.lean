@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.MachineLearning.PACLearning.FiniteClass
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Learning by inverting the labelling map
@@ -138,13 +139,9 @@ theorem bind_labelInversion_lt_uniformError_le [Fintype κ] (F : κ → (ι → 
           {(_, S, K') : κ × LabeledSample (ι → Bool) Bool m × κ | ∃ i, F K' (S i).1 ≠ (S i).2} +
         Fintype.card κ * (1 - ENNReal.ofReal ε) ^ m := by
   simp only [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
-  calc _ ≤ ∑' K, μ K * ((labelInversion F I K).toOuterMeasure
-          {p | ∃ i, F p.2 (p.1 i).1 ≠ (p.1 i).2} +
-            Fintype.card κ * (1 - ENNReal.ofReal ε) ^ m) := by
-        gcongr with K
-        exact labelInversion_lt_uniformError_le F I K hε
-    _ = _ := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        rfl
+  refine (Cslib.Probability.PMF.tsum_mul_mono_support μ fun K _ =>
+    labelInversion_lt_uniformError_le F I K hε).trans_eq ?_
+  simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
+  rfl
 
 end Cslib.MachineLearning.UniformLearning

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
-import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -1337,13 +1337,9 @@ theorem discreteMajorityIsStablestTau_pos {ρ ε : ℝ} (hρ0 : 0 < ρ) (hρ1 : 
 private theorem natCast_mul_pow_le_inv_exp_one_sub {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (k : ℕ) :
     (k : ℝ) * r ^ k ≤ 1 / (Real.exp 1 * (1 - r)) := by
   have h1r : 0 < 1 - r := sub_pos.2 hr1
-  have hr_exp : r ≤ rexp (-(1 - r)) := by
-    have := add_one_le_exp (-(1 - r))
-    linarith
   have hpow : r ^ k ≤ rexp (-((k : ℝ) * (1 - r))) := by
-    calc r ^ k ≤ rexp (-(1 - r)) ^ k := pow_le_pow_left₀ hr0.le hr_exp k
-      _ = rexp ((k : ℝ) * -(1 - r)) := (Real.exp_natCast_mul k (-(1 - r))).symm
-      _ = rexp (-((k : ℝ) * (1 - r))) := by congr 1; ring
+    simpa only [sub_sub_cancel] using
+      Real.one_sub_pow_le_exp (p := 1 - r) (R := k) (by linarith) le_rfl
   have hu : ((k : ℝ) * (1 - r)) * rexp (-((k : ℝ) * (1 - r))) ≤ rexp (-1) := by
     set u := (k : ℝ) * (1 - r)
     have h1 : u ≤ rexp (u - 1) := by linarith [add_one_le_exp (u - 1)]

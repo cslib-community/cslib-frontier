@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.SequentialBinomial
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Probability.IID.Distinct
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -134,18 +135,15 @@ theorem enoughSlices_prob_le_paste_prob_add_union [Fintype F] {β : Type*}
   have hlocal : (𝔼 u, (p.toOuterMeasure (survives u)).toReal) ≤ (m * d : ℝ) / Fintype.card F := by
     simp_rw [toOuterMeasure_toReal_eq_sum_ite (p := p), Finset.expect_sum_comm,
       ← Finset.mul_expect]
-    calc
-      _ ≤ ∑ g, (p g).toReal * ((m * d : ℝ) / Fintype.card F) := by
-        refine sum_le_sum fun g _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        by_cases hg : g ∈ bad
-        · have hF : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos
-          rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
-            div_le_div_iff₀ (pow_pos hF m) hF]
-          simp only [survives, Set.mem_ofPred_eq, hg, true_and, sum_boole]
-          exact_mod_cast card_locallyInterpolable_mul_card_le x g hg.1 hg.2
-        · simp only [survives, Set.mem_ofPred_eq, hg, false_and, ↓reduceIte, Fintype.expect_const]
-          positivity
-      _ = _ := by rw [← sum_mul, sum_toReal, one_mul]
+    refine sum_toReal_mul_le_of_support p fun g _ => ?_
+    by_cases hg : g ∈ bad
+    · have hF : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos
+      rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
+        div_le_div_iff₀ (pow_pos hF m) hF]
+      simp only [survives, Set.mem_ofPred_eq, hg, true_and, sum_boole]
+      exact_mod_cast card_locallyInterpolable_mul_card_le x g hg.1 hg.2
+    · simp only [survives, Set.mem_ofPred_eq, hg, false_and, ↓reduceIte, Fintype.expect_const]
+      positivity
   calc
     _ = 𝔼 _u : Fin m → F, (p.toOuterMeasure bad).toReal := (Fintype.expect_const _).symm
     _ ≤ _ := (expect_le_expect fun u _ => hsurv u).trans

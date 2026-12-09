@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 
 /-!
@@ -83,10 +84,9 @@ theorem errorProb_maxPosteriorGuess_le [Finite β] [Fintype α] [Nonempty α] (j
       (joint.toOuterMeasure {z | g z.1 ≠ z.2}).toReal := by
   let := Fintype.ofFinite β
   rw [errorProb_eq, errorProb_eq]
-  refine sub_le_sub_left (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left ?_
-    ENNReal.toReal_nonneg) 1
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-    (conditionalSnd_le_conditionalSnd_maxPosteriorGuess joint y (g y))
+  refine sub_le_sub_left (sum_toReal_mul_mono_support (joint.map Prod.fst) fun y _ =>
+    ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+      (conditionalSnd_le_conditionalSnd_maxPosteriorGuess joint y (g y))) 1
 
 /-- A most likely value of a law has probability at least `2^(-H)`. -/
 private theorem rpow_neg_entropy_le_conditionalSnd_maxPosteriorGuess [Fintype α] [Nonempty α]
@@ -123,9 +123,8 @@ theorem errorProb_maxPosteriorGuess_le_one_sub_rpow [Finite β] [Fintype α] [No
         exact Finset.sum_congr rfl fun y _ => by ring
     _ ≤ ∑ y, w y * Real.exp (Real.log 2 * -entropy (conditionalSnd joint y)) := hJ
     _ ≤ ∑ y, w y * (conditionalSnd joint y (maxPosteriorGuess joint y)).toReal :=
-        Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
-          ((hrpow _).symm.le.trans (rpow_neg_entropy_le_conditionalSnd_maxPosteriorGuess joint y))
-          ENNReal.toReal_nonneg
+        sum_toReal_mul_mono_support (joint.map Prod.fst) fun y _ =>
+          (hrpow _).symm.le.trans (rpow_neg_entropy_le_conditionalSnd_maxPosteriorGuess joint y)
 
 /-- The maximum a posteriori estimator errs with probability at most `(ln 2) H(X | Y)`. -/
 theorem errorProb_maxPosteriorGuess_le_log_two_mul [Finite β] [Fintype α] [Nonempty α]

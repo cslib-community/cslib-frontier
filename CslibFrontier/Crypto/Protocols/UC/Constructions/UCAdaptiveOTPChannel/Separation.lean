@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.SeparationFsmt
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -878,11 +879,9 @@ theorem eval_adaptiveExec_bhWriteOnceSepEnvGen_ideal_le (F : DecodablePrimeOrder
     pure ({ secParam := κ } : SmtState)) >>= fun _ => _) true ≤ ((M : ℕ) : ℝ≥0∞)⁻¹
   rw [map_pure, ProbOracleComp.sample_pure, pure_bind, closeEval_bind, closeEval_sample,
     PMF.bind_apply]
-  refine (tsum_le_tsum (g := fun sS => (S.machine κ).init.eval sS * ((M : ℕ) : ℝ≥0∞)⁻¹) fun sS =>
-    mul_le_mul' le_rfl (by
-      rw [closeEval_map, hfold]
-      exact bhSepGen_ideal_le_inv F d S M κ hMq sS)).trans ?_
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Cslib.Probability.PMF.tsum_mul_le_of_support _ fun sS _ => ?_
+  rw [closeEval_map, hfold]
+  exact bhSepGen_ideal_le_inv F d S M κ hMq sS
 
 /-- For **every** adaptive simulator `S` (without complexity or call-budget restrictions), the
 ideal execution of `bhWriteOnceSepEnv` against `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing`

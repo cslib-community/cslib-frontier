@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Algebra.Star.Unitary
 public import CslibFrontier.Foundations.Analysis.Normed.Close
 public import CslibFrontier.Foundations.Algebra.Order.Star.Pi
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Approximation in a state
@@ -234,10 +235,8 @@ theorem approx_avg_iff {μ : PMF Q} {φ : Q → AlgState A} {f g : Q → A} {δ 
 theorem approx_avg_of_forall {μ : PMF Q} {φ : Q → AlgState A} {f g : Q → A} {δ : ℝ}
     (h : ∀ q, f q ≈[φ q; δ] g q) (hδ : 0 ≤ δ) : f ≈[avg μ φ; δ] g := by
   rw [approx_avg_iff hδ]
-  calc ∑ q, (μ q).toReal * (φ q).norm (f q - g q) ^ 2 ≤ ∑ q, (μ q).toReal * δ ^ 2 :=
-        sum_le_sum fun q _ => mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (norm_nonneg _ _) (h q) 2) ENNReal.toReal_nonneg
-    _ = δ ^ 2 := by rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun q _ =>
+    pow_le_pow_left₀ (norm_nonneg _ _) (h q) 2
 
 end Avg
 

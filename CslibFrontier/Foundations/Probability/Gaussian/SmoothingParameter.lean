@@ -14,6 +14,7 @@ public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
 
 import CslibFrontier.Foundations.Analysis.Lattice.Dual
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -458,19 +459,15 @@ theorem smoothingParameter_strictAnti [Nontrivial E] {ε₁ ε₂ : ℝ}
 private theorem two_pow_mul_exp_le_half_pow_div (n : ℕ) (hn : 0 < n) :
     (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤
       (1 / 2 : ℝ) ^ n / (1 + (1 / 2 : ℝ) ^ n) := by
-  have hstep : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) ≤ 1 / 4 := by
-    have h8 : 8 < Real.exp (3 * Real.pi / 4) := by
-      rw [← Real.log_lt_iff_lt_exp (by norm_num), show (8 : ℝ) = 2 ^ 3 by norm_num,
-        Real.log_pow]
-      cast_linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-    rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg,
-      mul_inv_le_iff₀ (Real.exp_pos _)]
-    linarith
   have hpow : (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤ (1 / 4 : ℝ) ^ n := by
-    have hp := pow_le_pow_left₀ (by positivity) hstep n
-    rw [mul_pow, ← Real.exp_natCast_mul] at hp
-    convert hp using 3
-    ring
+    have hexp : Real.exp (-(3 * Real.pi * n / 4)) ≤ 1 / (8 : ℝ) ^ n := by
+      refine Real.exp_neg_le_div_of_log (by positivity) one_pos ?_
+      rw [div_one, show (8 : ℝ) = 2 ^ 3 by norm_num, ← pow_mul, Real.log_pow]
+      cast_nlinarith [Real.log_two_lt_d9, Real.pi_gt_three]
+    rw [show -3 * Real.pi * ↑n / 4 = -(3 * Real.pi * ↑n / 4) by ring]
+    refine (mul_le_mul_of_nonneg_left hexp (by positivity)).trans_eq ?_
+    rw [mul_one_div, ← div_pow]
+    norm_num
   have hx : (1 / 2 : ℝ) ^ n ≤ 1 / 2 := pow_le_of_le_one (by norm_num) (by norm_num) hn.ne'
   have h4 : (1 / 4 : ℝ) ^ n = (1 / 2) ^ n * (1 / 2) ^ n := by rw [← mul_pow]; norm_num
   rw [le_div_iff₀ (by positivity)]

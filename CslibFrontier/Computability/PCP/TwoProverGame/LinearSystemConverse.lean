@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Perfect strategies give operator solutions in the state
@@ -95,15 +96,12 @@ theorem sum_accepts_eq_one_of_commutingWinProb_eq_one
     split_ifs
     · exact le_rfl
     · exact S.prob_nonneg x y a b
-  have hμ : ∑ x, ∑ y, (G.questions (x, y)).toReal = 1 := by
-    rw [← Fintype.sum_prod_type']
-    exact Cslib.Probability.PMF.sum_toReal G.questions
   rw [commutingWinProb_eq_sum] at h
   have hnn (x : X) (y : Y) : 0 ≤ (G.questions (x, y)).toReal * (1 - w x y) :=
     mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr (hw x y))
   have hzero : ∑ x, ∑ y, (G.questions (x, y)).toReal * (1 - w x y) = 0 := by
-    simp only [mul_sub, mul_one, sum_sub_distrib, hμ]
-    rw [h, sub_self]
+    simpa only [Fintype.sum_prod_type, w, h, sub_self] using
+      Cslib.Probability.PMF.sum_toReal_mul_one_sub G.questions (fun p => w p.1 p.2)
   have hxy := (sum_eq_zero_iff_of_nonneg fun y _ => hnn x y).mp
     ((sum_eq_zero_iff_of_nonneg fun x _ => sum_nonneg fun y _ => hnn x y).mp hzero x (mem_univ x))
     y (mem_univ y)

@@ -231,8 +231,7 @@ theorem loop_bounded (I Q : RData r → Prop) {μ_body : RData r → PMF (RData 
           Nat.lt_of_lt_of_le ((hinv x hIx hcx z hz).2 hcz)
             (Nat.lt_succ_iff.mp (hrank hcx))).congr_dist
         (by rw [loopIterRPMF_succ, loopStepRPMF_of_holds hcx]) ?_
-      rw [ENNReal.tsum_mul_right, (μ_body x).tsum_coe, one_mul, Nat.cast_add, Nat.cast_one,
-        add_mul, one_mul]
+      rw [Cslib.Probability.PMF.tsum_mul_const, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
       exact (add_le_add (add_le_add (hB x hIx hcx) le_rfl) le_rfl).trans_eq (by ac_rfl)
     · exact (loop_exit (hfr x hcx hQx) hcx).congr_dist
         (loopIterRPMF_of_not_holds hcx (K + 1)).symm le_add_self
@@ -387,8 +386,7 @@ private theorem supExpectedStepsWithin_loop_geometric {cond : Cond r} {body : RC
               ∑' y, loopExitRPMF cond μ_body z y * K_cont y :=
           (Cslib.Probability.PMF.tsum_mul_mono_support (μ_body z) fun u hu =>
             ihn (Nat.le_of_succ_le hn) u (hinv z hIz hcz u hu)).trans_eq <| by
-            simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, (μ_body z).tsum_coe,
-              one_mul, hbind]
+            simp_rw [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const, hbind]
         have hdrift := pmf_rdata_step_drift_bound (μ_body z) cond (C := B_body + 2)
           hp_pos hp_top (hp_exit z hIz hcz)
         calc supExpectedStepsWithin w p (n + 1) (.running ⟨pc, z⟩)

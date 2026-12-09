@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 public import CslibFrontier.Probability.StatisticalDistance.DirectProduct
 public import CslibFrontier.Probability.StatisticalDistance.XOR
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -210,14 +209,8 @@ theorem exists_polarization {α β : ℝ} (hβ : 0 ≤ β) (hβα : β < α ^ 2)
         apply mul_nonneg (mul_nonneg _ _) _ <;> linarith
       nlinarith
     have hexp : Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2) ≤
-        (1 / 2) ^ (2 * k + 2) := by
-      calc Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2)
-          ≤ Real.exp (((2 * k + 2 : ℕ) : ℝ) * (-1)) := by
-            apply Real.exp_le_exp.2
-            cast_linarith
-        _ = Real.exp (-1) ^ (2 * k + 2) := Real.exp_natCast_mul _ _
-        _ ≤ (1 / 2) ^ (2 * k + 2) :=
-          pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_half.le _
+        (1 / 2) ^ (2 * k + 2) :=
+      Real.exp_le_half_pow (2 * k + 2) (by cast_linarith)
     calc 2 * (k : ℝ) * Real.exp (-(((2 ^ (b * j) : ℕ) : ℝ) * dist p₀ p₁ ^ (2 * (m * j))) / 2)
         ≤ 2 * k * (1 / 2) ^ (2 * k + 2) :=
           mul_le_mul_of_nonneg_left hexp (by positivity)

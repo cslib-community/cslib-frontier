@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDH
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -377,13 +378,8 @@ theorem semiHonestAdvantage_maskedOT_ddhOTProb_receiver_le (n : ℕ) (d : F.Desc
     (F.ddhOTProbProtocol n d) S₁ S₂ {1} x D).trans ?_
   rw [add_assoc]
   refine add_le_add le_rfl ?_
-  calc _ ≤ ∑' c, ProbComp.eval (OracleComp.pi (maskedOT mask unmask samplePads).sampleCoins) c *
-        ((ddhAdvantage (F.order d) (F.generator d)
-          (F.maskedOTToDDHProbDistinguisher n d mask unmask S₂ x c D) : ℝ≥0∞) + 14 / 2 ^ n) :=
-        tsum_le_tsum fun c => mul_le_mul' le_rfl (hc c)
-    _ = _ := by
-        simp only [mul_add]
-        rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  exact (Probability.PMF.tsum_mul_mono_support _ fun c _ => hc c).trans_eq <| by
+    simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const]
 
 /-! ### A sampled environment of a challenged transfer -/
 

@@ -18,6 +18,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 public import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -539,11 +540,11 @@ theorem sqSqrtDiffAt_bind_le_tsum {α β : Type*} (p : PMF α) (b : β) (x y : �
   set A := ∑' a, (p a).toReal * (x a b).toReal
   set B := ∑' a, (p a).toReal * (y a b).toReal
   set C := ∑' a, (p a).toReal * (√((x a b).toReal) * √((y a b).toReal))
-  have hA0 : 0 ≤ A := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
-  have hB0 : 0 ≤ B := tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+  have hA0 : 0 ≤ A := tsum_toReal_mul_nonneg p fun _ _ => ENNReal.toReal_nonneg
+  have hB0 : 0 ≤ B := tsum_toReal_mul_nonneg p fun _ _ => ENNReal.toReal_nonneg
   have hquad (t : ℝ) : 0 ≤ B * (t * t) + (-2 * C) * t + A := by
     have hnonneg : 0 ≤ ∑' a, (p a).toReal * (√((x a b).toReal) - t * √((y a b).toReal)) ^ 2 :=
-      tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
+      tsum_toReal_mul_nonneg p fun _ _ => sq_nonneg _
     have hsplit : (fun a => (p a).toReal * (√((x a b).toReal) - t * √((y a b).toReal)) ^ 2) =
         fun a => (t * t) * ((p a).toReal * (y a b).toReal) +
           (-2 * t) * ((p a).toReal * (√((x a b).toReal) * √((y a b).toReal))) +
@@ -581,9 +582,7 @@ theorem sqSqrtDiffAt_bind_le {α β : Type*} (p : PMF α) (b : β) (x y : α →
   refine (sqSqrtDiffAt_bind_le_tsum p b x y).trans ?_
   have h1 := summable_toReal_mul_of_le_one p (fun a => sqSqrtDiffAt_nonneg b (x a) (y a))
     (fun a => sqSqrtDiffAt_le_one b (x a) (y a))
-  have h2 : Summable fun a => (p a).toReal * B := (summable_toReal p).mul_right B
-  exact (h1.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg)
-    h2).trans_eq (by rw [tsum_mul_right, tsum_toReal, one_mul])
+  exact tsum_toReal_mul_le_of_support p h1 fun a _ => h a
 
 /-- A finite-sum probability bound on `sqSqrtDiffAt` survives mixing over a common first stage. -/
 theorem sqSqrtDiffAt_bind_le_mul_sum {α β γ ι : Type*} (p : PMF α) (b : β)

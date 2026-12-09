@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.VisitCount
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -256,11 +257,9 @@ theorem expect_exp_mul_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 𝔼 v, 
   calc 𝔼 v, G.weightedWalk t (fun _ => P) v
       ≤ |𝔼 v, G.weightedWalk t (fun _ => P) v| := le_abs_self _
     _ ≤ ρ ^ (t + 1) := le_trans (le_add_of_nonneg_right (by positivity)) hW
-    _ ≤ exp (9 * r ^ 2 / s) ^ (t + 1) := by
-        gcongr
-        linarith only [Real.add_one_le_exp (9 * r ^ 2 / s)]
-    _ = exp (9 * r ^ 2 * (t + 1) / s) := by
-        rw [← Real.exp_natCast_mul]; push_cast; ring_nf
+    _ ≤ exp (9 * r ^ 2 * (t + 1) / s) :=
+        (Real.one_add_pow_le_exp (by positivity) (t + 1)).trans_eq
+          (by push_cast; ring_nf)
 
 /-- One tail of the expander Chernoff bound for a bounded function with mean zero. -/
 private theorem dens_filter_le_sum_walkAt_le [Nonempty D] {g : V → ℝ} (hg : 𝔼 v, g v = 0)

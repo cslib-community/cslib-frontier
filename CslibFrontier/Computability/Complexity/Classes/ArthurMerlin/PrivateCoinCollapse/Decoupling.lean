@@ -15,9 +15,9 @@ public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -297,12 +297,7 @@ theorem hoeffding_pi_uniform_ge {N : ℕ} (hN : 0 < N) {Ω : Type*} [Fintype Ω]
 
 /-- `exp (-k) ≤ (2 : ℝ)⁻¹ ^ k` for `k : ℕ`, using `2 ≤ exp 1`. -/
 theorem exp_neg_le_two_pow_inv (k : ℕ) : Real.exp (-(k : ℝ)) ≤ (2 : ℝ)⁻¹ ^ k := by
-  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have hpow : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := by
-    calc (2 : ℝ) ^ k ≤ (Real.exp 1) ^ k := pow_le_pow_left₀ (by norm_num) h2e k
-      _ = Real.exp (k : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
-  rw [Real.exp_neg, inv_pow]
-  exact inv_anti₀ (by positivity) hpow
+  simpa only [one_div] using Real.exp_le_half_pow k le_rfl
 
 /-- If `X ≥ 1` and `k ≥ Nat.clog 2 X` and `2 * N * ε² ≥ 4 * k`, then `exp (-2 * N * ε²) ≤ X⁻¹ ^ 4`.
 -/

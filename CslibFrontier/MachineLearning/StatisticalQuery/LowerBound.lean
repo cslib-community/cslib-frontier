@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
@@ -98,10 +99,8 @@ private theorem inner_emb (D : PMF X) (u v : X → ℝ) :
 private theorem norm_emb_le (D : PMF X) (u : X → ℝ) (hu : ∀ x, |u x| ≤ 1) : ‖emb D u‖ ≤ 1 := by
   have hsq : ‖emb D u‖ ^ 2 ≤ 1 := by
     rw [← real_inner_self_eq_norm_sq, inner_emb]
-    calc ∑ x, (D x).toReal * (u x * u x) ≤ ∑ x, (D x).toReal * 1 :=
-          sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-            (by nlinarith [abs_le.1 (hu x), abs_nonneg (u x), sq_abs (u x)]) ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, Cslib.Probability.PMF.sum_toReal]
+    exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support D fun x _ => by
+      nlinarith [abs_le.1 (hu x), abs_nonneg (u x), sq_abs (u x)]
   nlinarith [norm_nonneg (emb D u)]
 
 private theorem norm_emb_signVal_le (D : PMF X) (f : X → Bool) :

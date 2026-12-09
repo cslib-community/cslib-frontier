@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 public import CslibFrontier.Probability.MarkovChain.Spectral
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -66,8 +68,7 @@ variable {V X : Type*} [Fintype V] [MetricSpace X]
 theorem crossEnergy_nonneg (π : PMF V) (K : MarkovChain V) (x z : V → X) :
     0 ≤ crossEnergy π K x z := by
   simp only [crossEnergy, stepOp_apply]
-  exact sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-    (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+  exact sum_toReal_mul_nonneg π fun _ _ => sum_toReal_mul_nonneg _ fun _ _ => sq_nonneg _
 
 /-- One barycentric step removes its variance from the energy of a longer walk. -/
 theorem crossEnergy_variance_step {π : PMF V} {K : MarkovChain V} (hK : K.IsStationary π)
@@ -82,8 +83,8 @@ theorem crossEnergy_variance_step {π : PMF V} {K : MarkovChain V} (hK : K.IsSta
       simp [crossEnergy, stepOp_apply, mul_add, sum_add_distrib]
     _ ≤ _ := by
       simp only [crossEnergy, map_mul, mul_apply_eq_comp, stepOp_apply]
-      refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      refine sum_le_sum fun j _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+      refine sum_toReal_mul_mono_support π fun i _ =>
+        sum_toReal_mul_mono_support (K i) fun j _ => ?_
       simpa only [f, stepOp_apply, sum_toReal, one_mul, add_comm] using hb j (x i)
 
 private theorem cumulative_variance {π : PMF V} {A : MarkovChain V} (hstat : A.IsStationary π)
@@ -110,9 +111,7 @@ private theorem energy_le_four_lazy (π : PMF V) (P : MarkovChain V) (z b : V �
   have hlocal : P.stepOp (fun j => dist (z i) (z j) ^ 2) i ≤
       P.stepOp ((2 : ℝ) • ((fun _ => f i) + f)) i := by
     simp only [stepOp_apply]
-    apply sum_le_sum
-    intro j _
-    apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
+    refine sum_toReal_mul_mono_support (P i) fun j _ => ?_
     change dist (z i) (z j) ^ 2 ≤ 2 * (f i + f j)
     exact ((sq_le_sq₀ dist_nonneg (add_nonneg dist_nonneg dist_nonneg)).mpr
       (dist_triangle_left (z i) (z j) (b i))).trans add_sq_le
@@ -170,8 +169,8 @@ theorem crossEnergy_three {π : PMF V} {D : MarkovChain V} (hD : D.IsStationary 
     _ ≤ ∑ i, (π i).toReal *
         D.stepOp ((3 : ℝ) • ((fun _ => f i) + (fun j => dist (y i) (y j) ^ 2) + f)) i := by
       simp only [crossEnergy, stepOp_apply]
-      refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      refine sum_le_sum fun j _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+      refine sum_toReal_mul_mono_support π fun i _ =>
+        sum_toReal_mul_mono_support (D i) fun j _ => ?_
       have ht : dist (x i) (x j) ≤ dist (x i) (y i) + dist (y i) (y j) + dist (x j) (y j) :=
         (dist_triangle_right _ _ (y j)).trans
           (add_le_add (dist_triangle _ (y i) _) (le_refl _))

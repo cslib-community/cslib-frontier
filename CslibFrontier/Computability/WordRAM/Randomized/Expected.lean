@@ -1163,16 +1163,10 @@ theorem loop_potential (I : Data r → Prop) (rank : Data r → ℕ) (Φ : Data 
       choose! μl hl hpost using fun y (hy : y ∈ μb.support) =>
         ih y (hsucc y hy).2.1 (hsucc y hy).1
       refine ⟨μb.bind μl, (loop_iter hc hb hl).mono ?_, fun y hy => ?_⟩
-      · calc Tb + 2 + ∑' y, μb y * (Φ y + 2)
-            = ∑' y, μb y * (Tb + 2) + ∑' y, μb y * (Φ y + 2) := by
-                rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
-          _ = ∑' y, μb y * ((Tb + 2 + Φ y) + 2) := by
-                rw [← tsum_add]
-                refine tsum_congr fun y => ?_; ring
-          _ ≤ ∑' y, μb y * (Φ z + 2) :=
-                Cslib.Probability.PMF.tsum_mul_mono_support μb fun y hy =>
-                  add_le_add (hsucc y hy).2.2 le_rfl
-          _ = Φ z + 2 := by rw [ENNReal.tsum_mul_right, μb.tsum_coe, one_mul]
+      · rw [← Probability.PMF.tsum_mul_add_of_support μb (g := fun _ => Tb + 2) fun _ _ => rfl]
+        refine Probability.PMF.tsum_mul_le_of_support μb fun y hy => ?_
+        rw [← add_assoc]
+        exact add_le_add (hsucc y hy).2.2 le_rfl
       · supp_cases hy with ⟨y₁, hy₁, hy₂⟩
         exact hpost y₁ hy₁ y hy₂
     · refine ⟨PMF.pure z, (loop_exit hc).mono le_add_self, fun y hy => ?_⟩

@@ -15,7 +15,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.RademacherBerryEsseen
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.Defs.Filter
-import CslibFrontier.Foundations.BooleanAnalysis.Majority
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.LittlewoodOfford
@@ -1145,10 +1145,8 @@ private theorem regular_bound_le {m bmax : ℕ} {δ η : ℝ}
     have hη5 : η ^ 5 ≤ 1 / 10 ^ 5 := by
       have := pow_le_pow_left₀ hη0.le hη_lt.le 5; norm_num at this ⊢; exact this
     have h2η6 : 2 * η ^ 6 ≤ η := by nlinarith [show η ^ 6 = η * η ^ 5 by ring]
-    have hexp_inv : Real.exp (-Real.log (m : ℝ)) = (m : ℝ)⁻¹ := by
-      rw [Real.exp_neg, Real.exp_log hm_pos]
-    exact (Real.exp_le_exp.2 (neg_le_neg hsq)).trans
-      (hexp_inv.trans_le (hminv_le.trans (by linarith)))
+    exact (Real.exp_neg_le_div_of_log hm_pos one_pos (by simpa only [div_one] using hsq)).trans
+      (by simpa only [one_div] using hminv_le.trans (by linarith))
   have hterm4 := regular_cheb_error_le hη0 hη_lt hm_pos hminv_le hδ_le_η6 hbmax_mul
   have hterm5 : 60 * m * √(3 + η ^ 2 * m) / v0 ^ (3 / 2 : ℝ) ≤ 960 * η := by
     have hv0_32 : (m : ℝ) * √(m : ℝ) / 8 ≤ v0 ^ (3 / 2 : ℝ) := by
@@ -1301,9 +1299,8 @@ private theorem exists_criticalIndex_params_small_eta {δ η : ℝ}
   have hK : s < K := by have := Nat.ceil_pos.2 (by positivity : 0 < η⁻¹ ^ 2); omega
   have h1sub_pos : 0 < 1 - η ^ 2 := by linarith
   have hs : t ^ 2 ≤ η ^ 2 * (1 - η ^ 2) ^ (-(s + 1 : ℤ)) := by
-    have h1 : 1 - η ^ 2 ≤ Real.exp (-(η ^ 2)) := by linarith [Real.add_one_le_exp (-(η ^ 2))]
     have h2 : (1 - η ^ 2) ^ (s + 1) ≤ Real.exp (-(((s + 1 : ℕ) : ℝ) * η ^ 2)) :=
-      (pow_le_pow_left₀ h1sub_pos.le h1 (s + 1)).trans_eq (by rw [← Real.exp_natCast_mul, mul_neg])
+      Real.one_sub_pow_le_exp (by linarith) le_rfl
     have h3 : Real.exp (((s + 1 : ℕ) : ℝ) * η ^ 2) ≤ (1 - η ^ 2) ^ (-(s + 1 : ℤ)) := by
       rw [show -(s + 1 : ℤ) = -((s + 1 : ℕ) : ℤ) by push_cast; rfl, zpow_neg, zpow_natCast,
         show Real.exp (((s + 1 : ℕ) : ℝ) * η ^ 2) = (Real.exp (-(((s + 1 : ℕ) : ℝ) * η ^ 2)))⁻¹

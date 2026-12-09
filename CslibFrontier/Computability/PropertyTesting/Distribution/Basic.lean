@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.IID
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.IID.Occurrence
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.PMFSwap
@@ -214,11 +215,7 @@ theorem one_third_le_dist_iid_bind {ι : Type*} [Finite ι] {k : ℕ}
   have h1 : 2 / 3 ≤ ((iid p k).bind T true).toReal := hT.accept p hp
   have h2 : ((μ.bind fun i => iid (f i) k).bind T true).toReal ≤ 1 / 3 := by
     rw [PMF.bind_bind, bind_apply_toReal]
-    calc ∑ i, (μ i).toReal * ((iid (f i) k).bind T true).toReal
-        ≤ ∑ i, (μ i).toReal * (1 / 3) :=
-          sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_left (hT.reject _ (hf i)) ENNReal.toReal_nonneg
-      _ = 1 / 3 := by rw [← sum_mul, sum_toReal, one_mul]
+    exact sum_toReal_mul_le_of_support μ fun i _ => hT.reject _ (hf i)
   have h3 := abs_bind_apply_toReal_sub_le_dist (iid p k) (μ.bind fun i => iid (f i) k) T true
   rw [abs_le] at h3
   linarith

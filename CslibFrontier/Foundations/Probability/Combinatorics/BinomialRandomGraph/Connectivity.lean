@@ -14,7 +14,6 @@ public import Mathlib.Probability.Combinatorics.BinomialRandomGraph.Defs
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
-import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Bounds
@@ -135,18 +134,12 @@ theorem binomialRandom_real_not_connected_le_sum [Fintype V] [Nonempty V] (p : I
 
 /-! ### Explicit bound -/
 
-/-- `(1 - p) ^ m ≤ exp (-(p m))`. -/
-private theorem one_sub_pow_le_exp (p : I) (m : ℕ) :
-    (1 - p : ℝ) ^ m ≤ Real.exp (-(p * m)) :=
-  Real.one_sub_pow_le_exp (unitInterval.le_one p) (by rw [mul_comm])
-
 /-- The `k`-th term of the union bound is at most `(n e exp (-(p (n - k))) / k) ^ k`. -/
 private theorem choose_mul_pow_le {n k : ℕ} (hkn : k ≤ n) (p : I) :
     (n.choose k : ℝ) * (1 - p : ℝ) ^ (k * (n - k)) ≤
       ((n : ℝ) * Real.exp 1 * Real.exp (-(p * ((n : ℝ) - k))) / k) ^ k := by
-  have hq : (1 - p : ℝ) ^ (n - k) ≤ Real.exp (-(p * ((n : ℝ) - k))) := by
-    have := one_sub_pow_le_exp p (n - k)
-    rwa [Nat.cast_sub hkn] at this
+  have hq : (1 - p : ℝ) ^ (n - k) ≤ Real.exp (-(p * ((n : ℝ) - k))) :=
+    Real.one_sub_pow_le_exp (unitInterval.le_one p) (by rw [Nat.cast_sub hkn, mul_comm])
   have hp0 : (0 : ℝ) ≤ 1 - p := by linarith [unitInterval.le_one p]
   calc (n.choose k : ℝ) * (1 - p : ℝ) ^ (k * (n - k))
       ≤ ((n : ℝ) * Real.exp 1 / k) ^ k * ((1 - p : ℝ) ^ (n - k)) ^ k := by
@@ -247,8 +240,9 @@ theorem binomialRandom_real_not_connected_le {n : ℕ} (hn : 0 < n) (p : I)
   -- the term `k = 1`
   have hone : (n.choose 1 : ℝ) * (1 - p : ℝ) ^ (1 * (n - 1)) ≤ Real.exp 1 * y := by
     rw [Nat.choose_one_right, one_mul]
-    have h := one_sub_pow_le_exp p (n - 1)
-    rw [Nat.cast_sub (by omega : 1 ≤ n), Nat.cast_one] at h
+    have h : (1 - p : ℝ) ^ (n - 1) ≤ Real.exp (-(p * ((n : ℝ) - 1))) :=
+      Real.one_sub_pow_le_exp (unitInterval.le_one p)
+        (by rw [Nat.cast_sub (by omega : 1 ≤ n), Nat.cast_one, mul_comm])
     have hp1 : (p : ℝ) ≤ 1 := unitInterval.le_one p
     calc (n : ℝ) * (1 - p : ℝ) ^ (n - 1) ≤ n * Real.exp (-(p * ((n : ℝ) - 1))) := by gcongr
       _ = Real.exp p * y := by

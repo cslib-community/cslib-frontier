@@ -435,15 +435,7 @@ private theorem roDictInversion_sum_rhs_eq {P X Y : Type} [Fintype X] [Decidable
       c + ∑' y₀ : Y, (uniformOfFintype Y) y₀ *
         ((uniformOfFintype (X → Y)).map fun H' =>
           decide (H' (input ((A y₀).evalPure H')) = y₀)) true := by
-  have h1 : ∀ H' : X → Y,
-      (∑' y₀ : Y, (uniformOfFintype Y) y₀ *
-        (c + if H' (input ((A y₀).evalPure H')) = y₀ then (1 : ℝ≥0∞) else 0)) =
-      c + ∑' y₀ : Y, (uniformOfFintype Y) y₀ *
-        (if H' (input ((A y₀).evalPure H')) = y₀ then (1 : ℝ≥0∞) else 0) := fun H' => by
-    simp_rw [mul_add]
-    rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  simp_rw [h1, mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  simp only [mul_add, tsum_add, PMF.tsum_mul_const]
   congr 1
   simp_rw [← ENNReal.tsum_mul_left]
   rw [tsum_comm]
@@ -486,13 +478,9 @@ theorem succProbability_roDictInversionGame_le {P X Y : ℕ → Type}
               ((uniformOfFintype (X n → Y n)).map fun H' =>
                 decide (H' (input n ((A n y₀).evalPure H')) = y₀)) true :=
           roDictInversion_sum_rhs_eq (input n) (A n) (((q + 1 : ℕ) : ℝ≥0∞) * B_x)
-      _ ≤ ((q + 1 : ℕ) : ℝ≥0∞) * B_x +
-            ∑' y₀ : Y n, (uniformOfFintype (Y n)) y₀ *
-              (((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n)) := by
-          gcongr with y₀
-          exact eager_evalPure_hit_target_le (input n) y₀ (A n y₀) q (hw y₀)
-      _ = ((q + 1 : ℕ) : ℝ≥0∞) * B_x + ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n) := by
-          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      _ ≤ ((q + 1 : ℕ) : ℝ≥0∞) * B_x + ((q + 1 : ℕ) : ℝ≥0∞) / Fintype.card (Y n) :=
+          add_le_add le_rfl (PMF.tsum_mul_le_of_support _ fun y₀ _ =>
+            eager_evalPure_hit_target_le (input n) y₀ (A n y₀) q (hw y₀))
   ennreal_to_nnreal [Game.succProbability] using hrhs
 
 /-- Random-oracle inversion upper bound in `Game.SuccWithin` for deterministic oracle adversaries

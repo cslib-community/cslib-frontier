@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Online.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized online strategies against an oblivious adversary
@@ -176,14 +177,10 @@ theorem exists_le_mul_expectedCost {ι : Type*} (ν : PMF ι) (s₀ : P.State)
   by_contra! hlt
   -- averaging the hypothesis over `μ` bounds the `ν`-mean of `g` by the mean expected cost
   have h1 : ∑' i, ν i * g i ≤ b * ∑' i, ν i * expectedCost μ s₀ (reqs i) :=
-    calc ∑' i, ν i * g i = ∑' A, μ A * ∑' i, ν i * g i := by
-          rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-      _ ≤ ∑' A, μ A * (b * ∑' i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞)) :=
-          tsum_le_tsum fun A => by gcongr; exact h A
-      _ = b * ∑' i, ν i * expectedCost μ s₀ (reqs i) := by
-          simp only [expectedCost, ← ENNReal.tsum_mul_left]
-          rw [tsum_comm]
-          exact tsum_congr fun i => tsum_congr fun A => by ring
+    (Cslib.Probability.PMF.le_tsum_mul_of_support μ fun A _ => h A).trans_eq <| by
+      simp only [expectedCost, ← ENNReal.tsum_mul_left]
+      rw [tsum_comm]
+      exact tsum_congr fun i => tsum_congr fun A => by ring
   -- while the pointwise failure on the support makes it strictly larger
   obtain ⟨i₀, hi₀⟩ := ν.support_nonempty
   have hle : ∀ i, ν i * (b * expectedCost μ s₀ (reqs i)) ≤ ν i * g i := fun i => by

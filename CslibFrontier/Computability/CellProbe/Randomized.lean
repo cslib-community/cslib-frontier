@@ -283,9 +283,8 @@ theorem expectedProbes_bind (t : RandProbeTree S w α) (k : α → RandProbeTree
       (t.run m) z * (z.2 : ℝ≥0∞) +
         (t.run m) z * (k z.1.1).expectedProbes z.1.2 := by
     rintro ⟨⟨a, m'⟩, p₁⟩
-    rw [Probability.PMF.tsum_map_mul]
-    simp only [Nat.cast_add, mul_add, tsum_add, ENNReal.tsum_mul_right,
-      ((k a).run m').tsum_coe, one_mul, expectedProbes]
+    simp only [Probability.PMF.tsum_map_mul, Nat.cast_add, mul_add, tsum_add,
+      Probability.PMF.tsum_mul_const, expectedProbes]
   simp only [hterm, tsum_add]
   rfl
 
@@ -563,7 +562,7 @@ theorem expectedProbesFrom_cons (P : Scheme Op Result cells w) (m : Mem cells w)
       ((P.step o).run m) z * (z.2 : ℝ≥0∞) +
         ((P.step o).run m) z * P.expectedProbesFrom z.1.2 ops := fun ⟨⟨_, m'⟩, _⟩ => by
     simp only [Probability.PMF.tsum_map_mul, Nat.cast_add, mul_add, tsum_add,
-      ENNReal.tsum_mul_right, (P.runFrom m' ops).tsum_coe, one_mul, expectedProbesFrom]
+      Probability.PMF.tsum_mul_const, expectedProbesFrom]
   simp only [hterm, tsum_add]
   rfl
 

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units
 
@@ -281,11 +282,9 @@ theorem higherResiduosityRealGame_factorToHigherResiduosity (setup : ℕ → PMF
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def]
   refine PMF.ext fun b => ?_
   simp only [PMF.bind_apply]
-  refine tsum_congr fun d => ?_
-  by_cases h0 : setup n d = 0
-  · simp [h0]
-  · simp only [hrResidueTest_eq_decide d (hσ d h0), pow_sigma_pow_cofactor, and_true]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Cslib.Probability.PMF.tsum_mul_congr_support (setup n) fun d hd => ?_
+  simp only [hrResidueTest_eq_decide d (hσ d hd), pow_sigma_pow_cofactor, and_true,
+    Cslib.Probability.PMF.tsum_mul_const]
 
 /-- Twice the success probability of `factorToHigherResiduosity F` in `higherResiduosityRandomGame`
 is at most the factoring success probability of `F`. -/

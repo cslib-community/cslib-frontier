@@ -10,6 +10,7 @@ public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GramBasis
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -128,21 +129,12 @@ private theorem stretch_pow_le_three {n k : ℕ} (hn : 1 ≤ n) (hk : k ≤ n) :
     ((n + 1 : ℝ) / (n : ℝ)) ^ k ≤ 3 := by
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have h1 : (n + 1 : ℝ) / (n : ℝ) = 1 + 1 / (n : ℝ) := by field_simp
-  have hle_exp : 1 + 1 / (n : ℝ) ≤ Real.exp (1 / (n : ℝ)) := by
-    linarith [Real.add_one_le_exp (1 / (n : ℝ))]
-  have hpow : (1 + 1 / (n : ℝ)) ^ k ≤ (Real.exp (1 / (n : ℝ))) ^ k :=
-    pow_le_pow_left₀ (by positivity) hle_exp k
-  have hexp_mul : (Real.exp (1 / (n : ℝ))) ^ k = Real.exp ((k : ℝ) / (n : ℝ)) := by
-    rw [← Real.exp_natCast_mul]
-    congr 1
-    ring
-  have hkn : (k : ℝ) / (n : ℝ) ≤ 1 := by
-    rw [div_le_one hn0]
+  have hkn : (k : ℝ) * (1 / (n : ℝ)) ≤ 1 := by
+    rw [mul_one_div, div_le_one hn0]
     exact_mod_cast hk
   calc ((n + 1 : ℝ) / (n : ℝ)) ^ k
       = (1 + 1 / (n : ℝ)) ^ k := by rw [h1]
-    _ ≤ (Real.exp (1 / (n : ℝ))) ^ k := hpow
-    _ = Real.exp ((k : ℝ) / (n : ℝ)) := hexp_mul
+    _ ≤ Real.exp ((k : ℝ) * (1 / (n : ℝ))) := Real.one_add_pow_le_exp (by positivity) k
     _ ≤ Real.exp 1 := Real.exp_le_exp.2 hkn
     _ ≤ 3 := by linarith [Real.exp_one_lt_d9]
 

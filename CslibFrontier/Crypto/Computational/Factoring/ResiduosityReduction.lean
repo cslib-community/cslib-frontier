@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Uniform
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -114,14 +115,10 @@ theorem two_mul_succProbability_uniform_factorTest_le
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
     PMF.bind_apply, PMF.pure_apply, eq_comm (a := true)]
   rw [← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun d => ?_
-  by_cases h0 : setup n d = 0
-  · simp [h0]
-  · rw [mul_left_comm (2 : ℝ≥0∞)]
-    exact mul_le_mul_of_nonneg_left
-      (two_mul_tsum_uniform_factorTest_le (modulus d) (ProbComp.eval (F n (modulus d)))
-        (test d) (P d) (htest d h0) (hcard d h0))
-      zero_le
+  simp_rw [mul_left_comm (2 : ℝ≥0∞) (setup n _)]
+  exact Probability.PMF.tsum_mul_mono_support (setup n) fun d hd =>
+    two_mul_tsum_uniform_factorTest_le (modulus d) (ProbComp.eval (F n (modulus d)))
+      (test d) (P d) (htest d hd) (hcard d hd)
 
 /-- If twice the success probability of `game₂` is at most that of `game₁`, then the success
 probability of `game₁` is at most twice `Game.advantage game₁ game₂`. -/

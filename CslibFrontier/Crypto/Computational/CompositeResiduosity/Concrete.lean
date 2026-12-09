@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -154,21 +155,18 @@ theorem dcrRandomGame_factorToDCR_apply_true (setup : ℕ → PMF BalancedModulu
   unfold dcrRandomGame Game.withSetup factorToDCR dcrRandomExperiment
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   rw [PMF.bind_apply]
-  refine tsum_congr fun d => ?_
-  by_cases hd : d ∈ (setup n).support
-  · congr 1
-    rw [PMF.bind_comm]
-    have hcongr : (ProbComp.eval (F n d.modulus)).bind (fun ab =>
-        (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
-          PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) =
-        ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d)) := by
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun ab hab => ?_).trans
-        (PMF.bind_const _ _)
-      obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
-      exact eval_dcrRandomExperiment_of_factors d h1 h2 hmul
-    rw [hcongr]
-    exact eval_dcrRandomExperiment_dcrFiniteDistinguisher_true d
-  · simp [(_root_.PMF.apply_eq_zero_iff _ _).mpr hd]
+  refine Probability.PMF.tsum_mul_congr_support (setup n) fun d hd => ?_
+  rw [PMF.bind_comm]
+  have hcongr : (ProbComp.eval (F n d.modulus)).bind (fun ab =>
+      (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun y =>
+        PMF.pure (dcrTotientTest d.modulus (y : ZMod (d.modulus ^ 2)).val ab.1 ab.2)) =
+      ProbComp.eval (dcrRandomExperiment d.modulus (dcrFiniteDistinguisher d)) := by
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun ab hab => ?_).trans
+      (PMF.bind_const _ _)
+    obtain ⟨h1, h2, hmul⟩ := hfac d hd ab hab
+    exact eval_dcrRandomExperiment_of_factors d h1 h2 hmul
+  rw [hcongr]
+  exact eval_dcrRandomExperiment_dcrFiniteDistinguisher_true d
 
 /-- When every supported modulus at security parameter `n` is at least `Nmin > 0`, `factorToDCR F`
 outputs `true` in `dcrRandomGame` with probability at most `(Nmin : ℝ≥0)⁻¹` for every

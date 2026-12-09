@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Closeness of families of measurements
@@ -119,9 +120,7 @@ theorem famApprox_of_forall {ε : ℝ} (h : ∀ q, ∑ a, φ.norm (x q a - y q a
   obtain ⟨q₀, -⟩ := μ.support_nonempty
   have hε : 0 ≤ ε := (sum_nonneg fun _ _ => sq_nonneg _).trans (h q₀)
   rw [famApprox_iff (Real.sqrt_nonneg _), Real.sq_sqrt hε]
-  calc ∑ q, (μ q).toReal * ∑ a, φ.norm (x q a - y q a) ^ 2 ≤ ∑ q, (μ q).toReal * ε :=
-        sum_le_sum fun q _ => mul_le_mul_of_nonneg_left (h q) ENNReal.toReal_nonneg
-    _ = ε := by rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  exact Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun q _ => h q
 
 namespace Measurement
 

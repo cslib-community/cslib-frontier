@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Symmetry and Orbit-Averaging Bounds for Finite Discrete Distributions
@@ -143,11 +144,7 @@ theorem toReal_map_pair_le_div_of_orbit_bound {Ω Obs Tgt G : Type*} [Finite Ω]
     toReal_map_mul_card_of_equiv_on μ act (fun ω => (obs ω, tgt ω)) (o, t)
       fun γ ω h => hμ γ ω (Prod.mk.inj h).1,
     toReal_map_mul_card_of_equiv_on μ act obs o hμ, Finset.sum_mul]
-  refine Finset.sum_le_sum fun ω _ => ?_
-  by_cases hω : ω ∈ μ.support
-  · simp only [Prod.mk.injEq, mul_assoc]
-    exact mul_le_mul_of_nonneg_left (horbit ω hω) ENNReal.toReal_nonneg
-  · simp [(_root_.PMF.apply_eq_zero_iff μ ω).mpr hω]
+  simpa only [Prod.mk.injEq, mul_assoc] using sum_toReal_mul_mono_support μ horbit
 
 /-- Natural-number orbit-averaging fiber bound: specializes
 `toReal_map_pair_le_div_of_orbit_bound` to a positive integer denominator `M` and discharges

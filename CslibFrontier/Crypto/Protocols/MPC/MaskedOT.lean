@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.Sequential
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Oblivious transfer of masked values from an oblivious transfer of pads
@@ -468,12 +469,9 @@ theorem semiHonestAdvantage_maskedOT_compose_le_add (mask unmask : G → M → M
   refine (semiHonestAdvantage_compose_le_replacementBound (maskedOT mask unmask samplePads)
     (otWorld G) W₂ (otFunctionality M) I (S₁ I) (fun _ => Sub) (fun _ => S₂) x D).trans
     (add_le_add (h₁ _) ?_)
-  calc _ ≤ ∑' c₁, ProbComp.eval (OracleComp.pi (maskedOT mask unmask samplePads).sampleCoins) c₁ *
-        ε₂ := by
-        refine tsum_le_tsum fun c₁ => mul_le_mul' le_rfl ?_
-        simp only [maskedOT, replacementBound, mul_zero, tsum_zero, add_zero]
-        exact h₂' _ (Finset.ext fun _ => mem_subCoalition) _ _
-    _ = ε₂ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  refine Probability.PMF.tsum_mul_le_of_support _ fun c₁ _ => ?_
+  simp only [maskedOT, replacementBound, mul_zero, tsum_zero, add_zero]
+  exact h₂' _ (Finset.ext fun _ => mem_subCoalition) _ _
 
 /-- **An outer protocol over sequential masked transfers over a substituted pad transfer, with one
 environment per term.** Let `P` be any protocol that calls the batched transfer `batchOTSpec k M`,

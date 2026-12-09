@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
@@ -378,17 +379,11 @@ private theorem rrvBuildRowAux_props (n : ℕ) (hn : 1 ≤ n) (prev : List (List
 
 private theorem two_mul_add_one_pow_le {n : ℕ} (hn : 1 ≤ n) :
     (2 * n + 1) ^ n ≤ 2 * (2 * n) ^ n := by
-  have hstep : ((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ) ≤ Real.exp (1 / (2 * (n : ℝ))) := by
-    have h1 : ((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ) = 1 / (2 * (n : ℝ)) + 1 := by
-      push_cast; field_simp; ring
-    rw [h1]
-    exact Real.add_one_le_exp _
-  have hpow : (((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ)) ^ n ≤ Real.exp (1 / 2) := by
-    calc (((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ)) ^ n
-        ≤ (Real.exp (1 / (2 * (n : ℝ)))) ^ n := pow_le_pow_left₀ (by positivity) hstep n
-      _ = Real.exp ((n : ℝ) * (1 / (2 * (n : ℝ)))) := (Real.exp_natCast_mul n _).symm
-      _ = Real.exp (1 / 2) := by
-          congr 1; field_simp [(Nat.cast_pos.mpr hn).ne']
+  have h1 : ((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ) = 1 + 1 / (2 * (n : ℝ)) := by
+    push_cast; field_simp
+  have hpow : (((2 * n + 1 : ℕ) : ℝ) / ((2 * n : ℕ) : ℝ)) ^ n ≤ Real.exp (1 / 2) :=
+    (h1 ▸ Real.one_add_pow_le_exp (by positivity) n).trans_eq <| by
+      congr 1; field_simp [(Nat.cast_pos.mpr hn).ne']
   have hexp_half : Real.exp (1 / 2) ≤ 2 := by
     have hsq : Real.exp (1 / 2) ^ 2 = Real.exp 1 := by
       rw [← Real.exp_natCast_mul]; norm_num

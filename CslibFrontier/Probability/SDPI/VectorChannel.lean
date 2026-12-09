@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.Probability.SDPI.BinaryChannel
 import CslibFrontier.Probability.MutualInformation.DataProcessing
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
@@ -279,10 +280,7 @@ private lemma mutualInfo_pair_le_of_cond {Ω υ α α' β : Type*}
   let := Fintype.ofFinite β
   rw [mutualInfo_map_eq_add_sum C U (fun t => (A t, B t)) B Prod.snd (fun _ => rfl),
     mutualInfo_map_eq_add_sum C U (fun t => (A' t, B t)) B Prod.snd (fun _ => rfl)]
-  refine add_le_add_right (Finset.sum_le_sum fun b _ => ?_) _
-  by_cases hb : (C.map B) b = 0
-  · simp [hb]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  refine add_le_add_right (sum_toReal_mul_mono_support (C.map B) fun b hb => ?_) _
   rw [mutualInfo_cond_pair_eq C U A B hb, mutualInfo_cond_pair_eq C U A' B hb]
   exact hle b hb
 

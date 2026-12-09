@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.RealizableSample
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.MachineLearning.PACLearning.ERM
 
 /-! # Finite concept classes are PAC learnable in the realizable setting
@@ -126,23 +127,20 @@ private theorem natCast_mul_exp_neg_le {n m : ℕ} {ε δ : ℝ} (hδ : 0 < δ)
     (hm : Real.log n + Real.log δ⁻¹ ≤ ε * m) : n * Real.exp (-(ε * m)) ≤ δ := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simpa using hδ.le
-  rw [Real.log_inv] at hm
-  calc (n : ℝ) * Real.exp (-(ε * m)) = Real.exp (Real.log n + -(ε * m)) := by
-        rw [Real.exp_add, Real.exp_log (mod_cast hn)]
-    _ ≤ Real.exp (Real.log δ) := Real.exp_le_exp.2 (by linarith)
-    _ = δ := Real.exp_log hδ
+  have hn' : (0 : ℝ) < n := mod_cast hn
+  have hlog : Real.log (n / δ) ≤ ε * m := by
+    rwa [Real.log_div hn'.ne' hδ.ne', sub_eq_add_neg, ← Real.log_inv]
+  exact (mul_le_mul_of_nonneg_left (Real.exp_neg_le_div_of_log hn' hδ hlog) hn'.le).trans_eq
+    (mul_div_cancel₀ δ hn'.ne')
 
 /-- `(1 - ε) ^ m ≤ exp (-(ε m))` in `ℝ≥0∞`. -/
 private theorem one_sub_ofReal_pow_le (ε : ℝ) (hε : 0 ≤ ε) (m : ℕ) :
     (1 - ENNReal.ofReal ε) ^ m ≤ ENNReal.ofReal (Real.exp (-(ε * m))) := by
-  have h1 : 1 - ENNReal.ofReal ε ≤ ENNReal.ofReal (Real.exp (-ε)) := by
-    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ hε]
-    exact ENNReal.ofReal_le_ofReal (Real.one_sub_le_exp_neg ε)
-  calc (1 - ENNReal.ofReal ε) ^ m ≤ ENNReal.ofReal (Real.exp (-ε)) ^ m := by gcongr
-    _ = ENNReal.ofReal (Real.exp (-(ε * m))) := by
-        rw [← ENNReal.ofReal_pow (Real.exp_pos _).le, ← Real.exp_natCast_mul]
-        congr 2
-        ring
+  rcases le_or_gt ε 1 with hε1 | hε1
+  · rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ hε, ← ENNReal.ofReal_pow (by linarith)]
+    exact ENNReal.ofReal_le_ofReal (Real.one_sub_pow_le_exp hε1 (by rw [mul_comm]))
+  · rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ hε, ENNReal.ofReal_of_nonpos (by linarith)]
+    rcases m with _ | m <;> simp
 
 /-- **The Occam sample size.** `n (1 - ε) ^ m ≤ δ` once `log n + log (1 / δ) ≤ ε m`. -/
 theorem natCast_mul_one_sub_ofReal_pow_le {n m : ℕ} {ε δ : ℝ} (hε : 0 ≤ ε) (hδ : 0 < δ)

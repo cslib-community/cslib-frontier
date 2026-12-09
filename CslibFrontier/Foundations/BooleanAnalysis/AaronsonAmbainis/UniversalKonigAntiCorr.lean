@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.GroupTheory.Perm.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -292,14 +293,6 @@ private lemma exp_le_inv_one_sub {c : ℝ} (hc1 : c < 1) : Real.exp c ≤ 1 / (1
   have h2 := inv_anti₀ (by linarith : 0 < 1 - c) h1
   rwa [inv_inv, ← one_div] at h2
 
-private lemma one_sub_inv_pow_le_exp {q : ℝ} (hq : 1 < q) (k : ℕ) :
-    (1 - 1 / q) ^ k ≤ Real.exp (-(k : ℝ) / q) := by
-  have h1q_pos : 0 < 1 - 1 / q := by rw [sub_pos, div_lt_one (by linarith)]; exact hq
-  have h1q_exp : 1 - 1 / q ≤ Real.exp (-(1 / q)) := by linarith [Real.add_one_le_exp (-(1 / q))]
-  have := pow_le_pow_left₀ h1q_pos.le h1q_exp k
-  rw [← Real.exp_natCast_mul] at this
-  exact this.trans_eq (congrArg Real.exp (by ring))
-
 private lemma tribes_params_bounds {w : ℕ} (hw : 6 ≤ w) :
     let m := Nat.floor (Real.log 2 * (2 : ℝ) ^ w)
     let p0 := (1 - (1 / 2 : ℝ) ^ w) ^ m
@@ -328,7 +321,8 @@ private lemma tribes_params_bounds {w : ℕ} (hw : 6 ≤ w) :
   have h1q_pos : 0 < 1 - 1 / q := by rw [sub_pos, div_lt_one hq_pos]; linarith
   have hp0_eq : p0 = (1 - 1 / q) ^ m := by dsimp only [p0, q]; rw [one_div_pow]
   have hp0_hi : p0 ≤ 51 / 100 := by
-    have hpow := one_sub_inv_pow_le_exp (by linarith : 1 < q) m
+    have hpow : (1 - 1 / q) ^ m ≤ Real.exp (-(m : ℝ) / q) :=
+      (Real.one_sub_pow_le_exp (by linarith) (by rw [mul_one_div])).trans_eq (by rw [neg_div])
     have harg : -(m : ℝ) / q ≤ -Real.log 2 + 1 / 64 := by
       have h1 : -(m : ℝ) / q < -(Real.log 2 * q - 1) / q :=
         div_lt_div_of_pos_right (by linarith) hq_pos
@@ -371,7 +365,8 @@ private lemma tribes_params_bounds {w : ℕ} (hw : 6 ≤ w) :
   have htail : (1 - (1 / 2 : ℝ) ^ w) ^ (m - w) ≤ 32 / 57 := by
     rw [show (1 - (1 / 2 : ℝ) ^ w) ^ (m - w) = (1 - 1 / q) ^ (m - w) by
       dsimp only [q]; rw [one_div_pow]]
-    have hpow := one_sub_inv_pow_le_exp (by linarith : 1 < q) (m - w)
+    have hpow : (1 - 1 / q) ^ (m - w) ≤ Real.exp (-((m - w : ℕ) : ℝ) / q) :=
+      (Real.one_sub_pow_le_exp (by linarith) (by rw [mul_one_div])).trans_eq (by rw [neg_div])
     have hratio : ((w : ℝ) + 1) / q ≤ 7 / 64 := by
       rw [div_le_div_iff₀ hq_pos (by norm_num)]
       have hreal : ((64 * (w + 1) : ℕ) : ℝ) ≤ ((7 * 2 ^ w : ℕ) : ℝ) :=

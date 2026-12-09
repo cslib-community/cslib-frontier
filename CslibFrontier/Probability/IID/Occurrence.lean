@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Occurrence counts of independent samples
@@ -153,9 +154,7 @@ theorem mul_sum_iid_mul_inv_occurrenceCount_le (μ : PMF α) (m : ℕ) (a : α) 
         = ∑ y, (iid μ (m + 1) y).toReal *
             ((occurrenceCount y a : ℝ) / occurrenceCount y a) :=
           Finset.sum_congr rfl fun y _ => by rw [← mul_sum, ← sum_div, ← occurrenceCount_eq_sum]
-      _ ≤ ∑ y, (iid μ (m + 1) y).toReal * 1 :=
-          sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (div_self_le_one _) ENNReal.toReal_nonneg
-      _ = 1 := by rw [← sum_mul, sum_toReal, one_mul]
+      _ ≤ 1 := sum_toReal_mul_le_of_support _ fun _ _ => div_self_le_one _
   have : ∑ i, E i = (m + 1) * E 0 := by
     rw [Finset.sum_congr rfl fun i _ => hi i, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     push_cast; ring

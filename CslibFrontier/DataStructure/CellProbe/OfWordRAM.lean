@@ -1010,9 +1010,7 @@ private theorem lower_bound_of_exists_cellProbeLayout
   · rw [Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_padCells]
     exact ((hexp_raw ops hops).trans_eq (by ring)).trans
       (add_le_add le_rfl (mul_le_mul' le_rfl (Nat.cast_le.mpr (hhardDist ops hops).2.1)))
-  · simp only [mul_add]
-    rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_right,
-      hardDist.tsum_coe, one_mul, one_mul, add_assoc]
+  · simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const, add_assoc]
 
 /-- **Contrapositive Word-RAM lower-bound transfer for flat `(ν₀, p_op)` programs** (standard
 `w`-bit cell layout over `S_max ≥ space + persCount input` cells, `0` `η`-loss, no

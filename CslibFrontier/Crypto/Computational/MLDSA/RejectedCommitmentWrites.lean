@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigning
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -160,9 +161,7 @@ theorem eraseRetries_le (μ : PMF Y) (ν : PMF V) (addr : Y → I)
     have h₂ : PMF.meanAbsDiffAt μ true mid (fun y => match out y v with
         | some r => done (W y) r | none => go false D) ≤ B := by
       apply le_trans _ (terminalRetries_stable μ ν addr out done tail fuel D (fun _ => v))
-      apply Finset.sum_le_sum
-      intro y _
-      apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
+      refine PMF.sum_toReal_mul_mono_support μ fun y _ => ?_
       cases e : out y v with
       | none => simp only [mid, e, go, W, le_refl]
       | some r => simp [mid, e]

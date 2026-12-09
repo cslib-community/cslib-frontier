@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import Mathlib.Analysis.Calculus.MeanValue
@@ -112,29 +113,6 @@ private theorem sqrt_two_pi_gt_five_halves : (5 : ℝ) / 2 < √(2 * π) := by
   rw [← sqrt_sq (by norm_num : (0 : ℝ) ≤ 5 / 2)]
   exact sqrt_lt_sqrt (by norm_num) (by linarith)
 
-/-- Elementary upper bound `exp (-u) ≤ 1 - u + u² / 2` for `0 ≤ u`. -/
-private theorem exp_neg_le_quad {u : ℝ} (hu : 0 ≤ u) :
-    rexp (-u) ≤ 1 - u + u ^ 2 / 2 := by
-  let h : ℝ → ℝ := fun t => (1 - t + t ^ 2 / 2) * rexp t
-  have hderiv : ∀ t : ℝ, HasDerivAt h ((t ^ 2 / 2) * rexp t) t := fun t => by
-    have h1 : HasDerivAt (fun s : ℝ => 1 - s + s ^ 2 / 2) (-1 + t) t := by
-      have ha : HasDerivAt (fun s : ℝ => 1 - s) (-1) t := by
-        simpa using (hasDerivAt_id t).const_sub (1 : ℝ)
-      have hb : HasDerivAt (fun s : ℝ => s ^ 2 / 2) t t := by
-        simpa using ((hasDerivAt_pow 2 t).div_const 2).congr_deriv (by ring)
-      exact ha.add hb
-    exact (h1.mul (Real.hasDerivAt_exp t)).congr_deriv (by ring)
-  have hmono : MonotoneOn h (Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun t _ => (hderiv t).continuousAt.continuousWithinAt)
-      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt)
-      (fun t _ => by rw [(hderiv t).deriv]; positivity)
-  have h0 : h 0 ≤ h u := hmono (mem_Ici.2 le_rfl) hu hu
-  have h0_eq : h 0 = 1 := by simp [h]
-  rw [h0_eq] at h0
-  rw [Real.exp_neg, inv_eq_one_div, div_le_iff₀ (exp_pos u)]
-  exact h0
-
 /-- The standard Gaussian CDF at `1` is strictly below `7 / 8`. -/
 theorem cdf_gaussianReal_one_lt_seven_eighths : Φ 1 < 7 / 8 := by
   have hftc : ∫ x in (0 : ℝ)..1, φ x = Φ 1 - Φ 0 :=
@@ -162,9 +140,8 @@ theorem cdf_gaussianReal_one_lt_seven_eighths : Φ 1 < 7 / 8 := by
       fun x _ => ?_
     rw [gaussianPDFReal_std_eq]
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    have hq := exp_neg_le_quad (u := x ^ 2 / 2) (by positivity)
-    have hq' : rexp (-(x ^ 2) / 2) = rexp (-(x ^ 2 / 2)) := by ring_nf
-    rw [hq']
+    have hq := Real.exp_neg_le_one_sub_add_sq_div_two (x := x ^ 2 / 2) (by positivity)
+    rw [neg_div]
     exact hq.trans_eq (by ring)
   have hinv : (√(2 * π))⁻¹ < 2 / 5 := by
     have hpos : (0 : ℝ) < √(2 * π) := by positivity

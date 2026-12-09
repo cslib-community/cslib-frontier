@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Probability.PMF.Simplex
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Weight
@@ -531,27 +532,13 @@ theorem noiseOp_lowDegree_l1_le {n : ℕ} (f : BitString n → ℝ) {γ B : ℝ}
     _ = Real.sqrt B * (1 - γ) ^ (k + 1) := by
         rw [← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one]
 
-private theorem one_sub_pow_le_exp {γ : ℝ} (hγ1 : γ ≤ 1) (m : ℕ) :
-    (1 - γ) ^ m ≤ Real.exp (-γ * (m : ℝ)) := by
-  have h1 : 1 - γ ≤ Real.exp (-γ) := by
-    have := Real.add_one_le_exp (-γ)
-    linarith
-  calc (1 - γ) ^ m ≤ (Real.exp (-γ)) ^ m := pow_le_pow_left₀ (by linarith) h1 m
-    _ = Real.exp ((m : ℝ) * (-γ)) := (Real.exp_natCast_mul m (-γ)).symm
-    _ = Real.exp (-γ * (m : ℝ)) := by ring_nf
-
 private theorem pow_le_eps_of_log_le {γ ε : ℝ} {k : ℕ}
     (hγ0 : 0 < γ) (hγ1 : γ ≤ 1) (hε : 0 < ε) (hk : Real.log (1 / ε) / γ ≤ (k : ℝ)) :
-    (1 - γ) ^ (k + 1) ≤ ε := by
-  have hlog : Real.log (1 / ε) ≤ γ * ((k + 1 : ℕ) : ℝ) := by
-    have h1 : Real.log (1 / ε) ≤ (k : ℝ) * γ := (div_le_iff₀ hγ0).mp hk
-    cast_nlinarith
-  have hneg : -γ * ((k + 1 : ℕ) : ℝ) ≤ Real.log ε := by
-    rw [Real.log_div one_ne_zero hε.ne', Real.log_one, zero_sub] at hlog
-    linarith
-  calc (1 - γ) ^ (k + 1) ≤ Real.exp (-γ * ((k + 1 : ℕ) : ℝ)) := one_sub_pow_le_exp hγ1 (k + 1)
-    _ ≤ Real.exp (Real.log ε) := Real.exp_le_exp.mpr hneg
-    _ = ε := Real.exp_log hε
+    (1 - γ) ^ (k + 1) ≤ ε :=
+  (Real.one_sub_pow_le_exp hγ1 (by
+    have h1 := (div_le_iff₀ hγ0).mp hk
+    cast_nlinarith : Real.log (1 / ε) ≤ ((k + 1 : ℕ) : ℝ) * γ)).trans <| by
+    simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos hε le_rfl
 
 private theorem half_sqrt_mul_pow_le_eps_of_le_four {B γ ε : ℝ} {k : ℕ}
     (hγ0 : 0 < γ) (hγ1 : γ ≤ 1) (hB4 : B ≤ 4) (hε : 0 < ε)

@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.BitString
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -41,15 +42,8 @@ theorem tsum_uniformList_mul_apply_le {n d : ℕ} (hint : List Bool → List Boo
     (guess : List Bool → PMF (List Bool)) :
     ∑' w, BitString.uniformList n w * guess (hint w) w ≤ (2 : ℝ≥0∞) ^ d * (1 / 2 ^ n) := by
   let hint' (w : List Bool) : List Bool := if w.length = n then hint w else List.replicate d false
-  have hsum :
-      ∑' w, BitString.uniformList n w * guess (hint w) w =
-        ∑' w, BitString.uniformList n w * guess (hint' w) w := by
-    refine tsum_congr fun w => ?_
-    by_cases hw : BitString.uniformList n w = 0
-    · simp [hw]
-    · have hmem : w ∈ (BitString.uniformList n).support := hw
-      simp only [hint', BitString.length_of_mem_support_uniformList hmem, ↓reduceIte]
-  rw [hsum]
+  rw [tsum_mul_congr_support (BitString.uniformList n) (g := fun w => guess (hint' w) w)
+    fun w hw => by simp only [hint', BitString.length_of_mem_support_uniformList hw, ↓reduceIte]]
   refine (PMF.tsum_mul_apply_le_card_mul (BitString.uniformList n)
     (BitString.uniformList_apply_le n) hint' (BitString.wordsOfLength d) (fun w => ?_)
     guess).trans ?_

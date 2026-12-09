@@ -17,6 +17,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
@@ -301,18 +302,16 @@ private theorem sum_toOuterMeasure_mem_le [DecidableEq Key] (f : X → T) (O : M
       Q * c := by
   set P := ProbOracleComp.runWith (tracked encode f O) A ∅
   calc ∑ key : Key, c * P.toOuterMeasure {z | key ∈ z.2}
-      = ∑' z, ∑ key : Key, c * Set.indicator {z : α × Finset Key | key ∈ z.2} P z := by
+      = ∑' z, P z * ((z.2.card : ℝ≥0∞) * c) := by
         simp_rw [PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-        exact (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
-    _ ≤ ∑' z, P z * (Q * c) := tsum_le_tsum fun z => by
-        simp only [Set.indicator_apply, Set.mem_ofPred_eq, mul_ite, mul_zero,
-          Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-        by_cases hz : P z = 0
-        · simp [hz]
-        · have := card_le_of_mem_support_runWith_tracked f O hQ ((PMF.mem_support_iff _ _).mpr hz)
-          calc (z.2.card : ℝ≥0∞) * (c * P z) ≤ Q * (c * P z) := by gcongr
-            _ = P z * (Q * c) := by ring
-    _ = Q * c := by rw [ENNReal.tsum_mul_right, P.tsum_coe, one_mul]
+        rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+        refine tsum_congr fun z => by
+          simp only [Set.indicator_apply, Set.mem_ofPred_eq, mul_ite, mul_zero,
+            Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+          ring
+    _ ≤ Q * c := Cslib.Probability.PMF.tsum_mul_le_of_support P fun z hz => by
+        have := card_le_of_mem_support_runWith_tracked f O hQ hz
+        gcongr
 
 variable [Nonempty Key]
 

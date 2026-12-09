@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -201,12 +202,8 @@ private lemma two_pow_lower_quad (k : ℕ) {a : ℝ} (ha : (k : ℝ) ≤ a) :
   have hlog2 : (2 / 3 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
   have hu : (a - k) * (2 / 3) ≤ (a - k) * Real.log 2 :=
     mul_le_mul_of_nonneg_left hlog2 (by linarith)
-  have h1 : 1 + (a - k) * (2 / 3) / 2 ≤ Real.exp ((a - k) * Real.log 2 / 2) := by
-    linarith [Real.add_one_le_exp ((a - k) * Real.log 2 / 2)]
-  have hsq : (1 + (a - k) * (2 / 3) / 2) ^ 2 ≤ (Real.exp ((a - k) * Real.log 2 / 2)) ^ 2 :=
-    pow_le_pow_left₀ (by linarith) h1 2
-  rw [← Real.exp_natCast_mul, show ((2 : ℕ) : ℝ) * ((a - k) * Real.log 2 / 2) =
-      (a - k) * Real.log 2 by push_cast; ring] at hsq
+  have hsq : (1 + (a - k) * (2 / 3) / 2) ^ 2 ≤ Real.exp ((a - k) * Real.log 2) :=
+    (Real.one_add_pow_le_exp (by linarith) 2).trans (Real.exp_le_exp.mpr (by push_cast; linarith))
   have hpow : ((2 : ℝ) ^ k) * Real.exp ((a - k) * Real.log 2) = (2 : ℝ) ^ a := by
     rw [Real.rpow_def_of_pos zero_lt_two, mul_comm (Real.log 2) a,
       show a * Real.log 2 = (k : ℝ) * Real.log 2 + (a - k) * Real.log 2 by ring,

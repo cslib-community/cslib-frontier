@@ -58,11 +58,8 @@ theorem toOuterMeasure_toReal_le_tsum_div (p : PMF ι) {f : ι → ℝ} (hf₀ :
     Set.ext fun i => ENNReal.ofReal_le_ofReal_iff (hf₀ i)
   rw [hset] at hmarkov
   have hne : (∑' i, p i * ENNReal.ofReal (f i)) ≠ ∞ := by
-    refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
-    calc ∑' i, p i * ENNReal.ofReal (f i)
-        ≤ ∑' i, p i :=
-          tsum_le_tsum fun i => mul_le_of_le_one_right' (ENNReal.ofReal_le_one.mpr (hf₁ i))
-      _ = 1 := p.tsum_coe
+    exact ne_top_of_le_ne_top ENNReal.one_ne_top
+      (tsum_mul_le_of_support p fun i _ => ENNReal.ofReal_le_one.mpr (hf₁ i))
   ennreal_to_real at hmarkov
   rw [le_div_iff₀ ht, mul_comm]
   exact hmarkov

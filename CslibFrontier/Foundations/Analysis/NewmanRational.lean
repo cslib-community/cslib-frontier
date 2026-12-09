@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
@@ -790,19 +791,12 @@ private theorem newmanIntAbs_q_exp_le {n : ℕ} (hn : 4 ≤ n) :
       rw [show r - 1 = Nat.sqrt n by omega, sq]
       exact Nat.sqrt_le n
     exact (Real.le_sqrt (Nat.cast_nonneg _) (Nat.cast_nonneg _)).mpr (by exact_mod_cast hle)
-  have hq_le_exp : q ≤ Real.exp (-(1 / (r : ℝ))) := by
-    have hq1' : q = -(1 / (r : ℝ)) + 1 := by
-      have hsub := one_sub_pred_div (show 1 ≤ r by omega)
-      dsimp only [q]
-      linarith
-    rw [hq1']
-    exact Real.add_one_le_exp _
-  calc q ^ (n - 1) ≤ (Real.exp (-(1 / (r : ℝ)))) ^ (n - 1) :=
-        pow_le_pow_left₀ hq0.le hq_le_exp _
-    _ = Real.exp (-(((n - 1 : ℕ) : ℝ) / (r : ℝ))) := by
-        rw [← Real.exp_natCast_mul]
-        congr 1
-        ring
+  have hq_eq : q = 1 - 1 / (r : ℝ) := by
+    have hsub := one_sub_pred_div (show 1 ≤ r by omega)
+    dsimp only [q]
+    linarith
+  calc q ^ (n - 1) ≤ Real.exp (-(((n - 1 : ℕ) : ℝ) / (r : ℝ))) :=
+        hq_eq ▸ Real.one_sub_pow_le_exp (by linarith [hq0]) (by rw [mul_one_div])
     _ ≤ Real.exp (1 - s) := by
         apply Real.exp_le_exp.mpr
         rw [neg_le, neg_sub, le_div_iff₀ hr_pos]

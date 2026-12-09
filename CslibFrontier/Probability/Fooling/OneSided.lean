@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Fooling
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -140,11 +141,6 @@ namespace IsKWiseIndependent
 variable [Fintype ι] [DecidableEq ι] {k : ℕ} {X : PMF (ι → Bool)} {F F' : (ι → Bool) → Bool}
   {a b : ℝ}
 
-/-- Expectations under a distribution are monotone. -/
-private theorem sum_mul_le_sum_mul (X : PMF (ι → Bool)) {g h : (ι → Bool) → ℝ}
-    (hgh : ∀ x, g x ≤ h x) : ∑ x, (X x).toReal * g x ≤ ∑ x, (X x).toReal * h x :=
-  sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hgh x) ENNReal.toReal_nonneg
-
 /-- Two Boolean functions differ by at most the indicator of their disagreement. -/
 private theorem bitVal_sub_bitVal_xor_le (b c : Bool) :
     bitVal ℝ b - bitVal ℝ (b ^^ c) ≤ bitVal ℝ c := by
@@ -160,9 +156,8 @@ theorem expect_bitVal_sub_le_of_le (hX : IsKWiseIndependent k X) {p : (ι → Bo
     (hXa : ∑ x, (X x).toReal * bitVal ℝ (F x ^^ F' x) ≤ a)
     (hUa : 𝔼 x, bitVal ℝ (F x ^^ F' x) ≤ a) (hb : 𝔼 x, (bitVal ℝ (F' x) - p x) ≤ b) :
     𝔼 x, bitVal ℝ (F x) - 2 * a - b ≤ ∑ x, (X x).toReal * bitVal ℝ (F x) := by
-  have hXF := sum_mul_le_sum_mul X fun x => (hpF x).trans
-    ((sub_le_iff_le_add.1 (bitVal_sub_bitVal_xor_le (F' x) (F x))).trans_eq
-      (by rw [Bool.xor_comm]))
+  have hXF := Probability.PMF.sum_toReal_mul_mono_support X fun x _ => (hpF x).trans
+    (sub_le_iff_le_add.1 (Bool.xor_comm (F' x) (F x) ▸ bitVal_sub_bitVal_xor_le (F' x) (F x)))
   simp only [mul_add, sum_add_distrib, hX.sum_mul_eq_expect_of_mem_lowDegree hpk] at hXF
   have hUF : 𝔼 x, bitVal ℝ (F x) ≤ 𝔼 x, (bitVal ℝ (F' x) + bitVal ℝ (F x ^^ F' x)) :=
     expect_le_expect fun x _ => by linarith [bitVal_sub_bitVal_xor_le (F x) (F' x)]
@@ -208,7 +203,8 @@ theorem expect_bitVal_sub_le_of_witness (hX : IsKWiseIndependent k X)
   linarith [hX.expect_bitVal_sub_le_of_eq_zero (F' := fun x => F x || E x)
     (mul_mem_lowDegree hf (one_sub_mem_lowDegree he)) hk
     (fun x hx => mul_one_sub_eq_zero_of_or_eq_false (hfE x) hx)
-    ((sum_mul_le_sum_mul X hxor).trans hXE) ((expect_le_expect fun x _ => hxor x).trans hUE) hb]
+    ((Probability.PMF.sum_toReal_mul_mono_support X fun x _ => hxor x).trans hXE)
+    ((expect_le_expect fun x _ => hxor x).trans hUE) hb]
 
 /-- **Fooling from an approximation with a witness** [Braverman, Lemmas 10–12 and Main Theorem]:
 under the hypotheses of `expect_bitVal_sub_le_of_witness`, the `k`-wise independent distribution

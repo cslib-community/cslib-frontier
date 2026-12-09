@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -455,22 +456,13 @@ theorem acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
     simpa [h] using show (1 / 2 ^ 3 : ℝ≥0∞) = 1 / 8 by norm_num
   let P := gmwFixedChallengeCheatProver generator s m φ
   rw [acceptProb, run_gmwVerifier_cheat_eq, PMF.map_bind, PMF.bind_apply]
-  calc (1 / 8 : ℝ≥0∞)
-      = ∑' r, BitString.uniformList m r * (1 / 8 : ℝ≥0∞) := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ ∑' r, BitString.uniformList m r *
-          (((BitString.uniformList 3).map fun ch =>
-            (verifyTranscript generator s m φ r
-              ((honestReply1 generator m φ coins r).take (totalLen φ * m)) ch
-              ((honestReply2 s φ coins [false, false, false]).take (totalLen φ * (s + 1))),
-              P.init)).map Prod.fst) true := by
-        refine tsum_le_tsum fun r => mul_le_mul_right ?_ _
-        rw [PMF.map_comp, PMF.map_apply]
-        have hvt := verifyTranscript_cheat_true (generator := generator) (s := s) (m := m)
-          (φ := φ) (r := r) hwidth hgen
-        refine le_trans ?_ (le_tsum _ [false, false, false])
-        dsimp only [Function.comp_def, coins]
-        simp [hvt, hch_prob]
+  refine Probability.PMF.le_tsum_mul_of_support (BitString.uniformList m) fun r _ => ?_
+  rw [PMF.map_comp, PMF.map_apply]
+  have hvt := verifyTranscript_cheat_true (generator := generator) (s := s) (m := m)
+    (φ := φ) (r := r) hwidth hgen
+  refine le_trans ?_ (le_tsum _ [false, false, false])
+  dsimp only [Function.comp_def, coins, s, m, φ] at hvt ⊢
+  simp [hvt, hch_prob]
 
 /-- Sequential `(1 / 8) ^ (k n)` cheating-prover attack against `gmwSeqVerifier` for every
 well-formed 3CNF formula `f a`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Choose.Sum
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -350,13 +351,11 @@ theorem log_add_choose_le_two_mul_sqrt (m n : ℕ) :
       linarith [hmul m n hmR, hmul n m hnR]
     calc ((m + n).choose n : ℝ)
         ≤ (x + 1) ^ m * (x⁻¹ + 1) ^ n := hbound
-      _ ≤ (Real.exp x) ^ m * (Real.exp x⁻¹) ^ n :=
-          mul_le_mul (pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp x) m)
-            (pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp x⁻¹) n)
-            (by positivity) (by positivity)
-      _ = Real.exp ((m : ℝ) * x + (n : ℝ) * x⁻¹) := by
-          rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, ← Real.exp_add]
-      _ = Real.exp (2 * √(m * n)) := by rw [hsum]
+      _ ≤ Real.exp ((m : ℝ) * x) * Real.exp ((n : ℝ) * x⁻¹) := by
+          rw [add_comm x, add_comm x⁻¹]
+          exact mul_le_mul (Real.one_add_pow_le_exp (by positivity) m)
+            (Real.one_add_pow_le_exp (by positivity) n) (by positivity) (by positivity)
+      _ = Real.exp (2 * √(m * n)) := by rw [← Real.exp_add, hsum]
   exact (Real.log_le_iff_le_exp (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_left n m)))).mpr hexp
 
 /-- Shrinking the ground set by `d` decreases `log₂ C(U, k)` by at most `k` when `k ≤ U - d` and

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: mid-hybrid ghost flags and early corruption
@@ -208,12 +209,10 @@ private theorem bhMid_nonempty_le (F : DecodablePrimeOrderGroupFamily) (desc : F
   change closeEval (bhMidHandle F desc u₂ q s₁ >>= k₁) true ≤
     closeEval (bhMidHandle F desc u₂ q s₁ >>= k₂) true
   rw [closeEval_bind, closeEval_bind, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun y => ?_
-  by_cases hy : y ∈ (closeEval (bhMidHandle F desc u₂ q s₁)).support
-  · refine mul_le_mul' le_rfl (hcont y.1 y.2 y.2 ⟨rfl, fun he => hne ?_⟩)
-    exact Finset.subset_empty.mp ((bhMid_flags_keep F desc u₂ q s₁ y hy).2.2.1.trans
-      (he ▸ Finset.Subset.rfl))
-  · rw [PMF.mem_support_iff, not_not] at hy; simp [hy]
+  refine Probability.PMF.tsum_mul_mono_support _ fun y hy =>
+    hcont y.1 y.2 y.2 ⟨rfl, fun he => hne ?_⟩
+  exact Finset.subset_empty.mp ((bhMid_flags_keep F desc u₂ q s₁ y hy).2.2.1.trans
+    (he ▸ Finset.Subset.rfl))
 
 /-- When `C₀ ≠ ∅`, `bhMidMachine false` and `bhMidMachine true` have identical distributions. -/
 theorem bhMid_nonempty_eq (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)

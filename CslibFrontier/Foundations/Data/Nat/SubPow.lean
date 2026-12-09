@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 
 /-!
 # Counting inequalities for powers of `N - b`
@@ -52,19 +53,13 @@ theorem mul_sub_pow_lt_pow_of_mul_log_lt {S N b k : ℕ} (hb : b ≤ N)
   · rw [Nat.zero_mul]
     exact pow_pos hN k
   have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
-  have hnonneg : (0 : ℝ) ≤ 1 - b / N := by
-    rw [sub_nonneg, div_le_one hN']
-    exact Nat.cast_le.2 hb
-  have hlt : (S : ℝ) * (1 - b / N) ^ k < 1 := calc
-    _ ≤ (S : ℝ) * Real.exp (-(b / N)) ^ k := by
-      gcongr
-      exact Real.one_sub_le_exp_neg _
-    _ = Real.exp (Real.log S + k * -(b / N)) := by
-      rw [Real.exp_add, Real.exp_log (Nat.cast_pos.2 hS), Real.exp_natCast_mul]
-    _ < 1 := by
-      rw [Real.exp_lt_one_iff, mul_neg, ← sub_eq_add_neg, sub_neg, mul_div_assoc',
-        lt_div_iff₀ hN', mul_comm, mul_comm (k : ℝ)]
-      exact h
+  have hlt : (S : ℝ) * (1 - b / N) ^ k < 1 := by
+    refine (mul_le_mul_of_nonneg_left
+      (Real.one_sub_pow_le_exp ((div_le_one hN').2 (Nat.cast_le.2 hb)) le_rfl)
+      (Nat.cast_nonneg S)).trans_lt ?_
+    rw [← Real.exp_log (Nat.cast_pos.2 hS), ← Real.exp_add, Real.exp_lt_one_iff,
+      ← sub_eq_add_neg, sub_neg, mul_div_assoc', lt_div_iff₀ hN', mul_comm, mul_comm (k : ℝ)]
+    exact h
   have heq : ((N - b : ℕ) : ℝ) = N * (1 - b / N) := by
     rw [Nat.cast_sub hb, mul_sub, mul_one, mul_div_cancel₀ _ hN'.ne']
   have : (S : ℝ) * ((N - b : ℕ) : ℝ) ^ k < (N : ℝ) ^ k := by

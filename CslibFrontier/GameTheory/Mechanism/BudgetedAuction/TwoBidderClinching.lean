@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.BudgetedAuction.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -787,16 +787,10 @@ theorem twoBidderClinchingSP_isDSIC {m : ℝ} (hm : 0 < m) {B : Fin 2 → ℝ} (
 
 /-- Elementary bound `Real.log 2 < 3 / 4`, proved from `(23 / 20) ^ 5 ≤ exp (3 / 4)`. -/
 private theorem log_two_lt_three_fourths : Real.log 2 < 3 / 4 := by
-  have h1 : (23 / 20 : ℝ) ≤ Real.exp (3 / 20) := by linarith [Real.add_one_le_exp (3 / 20 : ℝ)]
-  have hpow : (2 : ℝ) < Real.exp (3 / 4) := by
-    calc (2 : ℝ) < (23 / 20 : ℝ) ^ 5 := by norm_num
-      _ ≤ (Real.exp (3 / 20)) ^ 5 := pow_le_pow_left₀ (by norm_num) h1 5
-      _ = Real.exp (3 / 4) := by
-        rw [← Real.exp_natCast_mul]
-        norm_num
-  calc Real.log 2
-      < Real.log (Real.exp (3 / 4)) := Real.log_lt_log (by norm_num) hpow
-    _ = 3 / 4 := Real.log_exp (3 / 4)
+  have hpow : (2 : ℝ) < Real.exp (3 / 4) :=
+    (by norm_num : (2 : ℝ) < (1 + 3 / 20) ^ 5).trans_le <|
+      (Real.one_add_pow_le_exp (by norm_num) 5).trans_eq (by norm_num)
+  exact (Real.log_lt_iff_lt_exp (by norm_num)).mpr hpow
 
 /-- **Explicit budget-manipulation witness** showing `twoBidderClinchingMechanism m` is **not**
 truthful when budgets are private (`m > 0`). On the symmetric-budget profile

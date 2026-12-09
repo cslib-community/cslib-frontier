@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.BallsIntoBins
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -404,7 +405,7 @@ theorem closeTo_binPunctureRealGame_altGame {σ : Type}
     simp only [pmf_norm] at hsum
     simp only [ProbComp.eval_bind, BitString.eval_sampleList]
     refine hsum.mono (le_of_eq ?_)
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const]
   · exact (CloseTo.refl _).mono (by simp)
 
 /-! ### Alt versus Ideal: selective punctured security -/
@@ -603,17 +604,14 @@ theorem tsum_loadDeficit_eq_distinguishingGame
         (deficitDistinguisher binBits ballBits n) true := by
   rw [distinguishingGame_eq_bind, generatorEnsemble, PMF.monad_bind_eq_bind, PMF.bind_map,
     PMF.bind_apply]
-  refine tsum_congr fun key => ?_
-  by_cases hkey : key ∈ (uniformList n).support
-  · congr 1
-    have hlen := length_of_mem_support_uniformList hkey
-    subst hlen
-    rw [Function.comp_apply, eval_deficitDistinguisher, deficitTest_true,
-      show statBallBits ballBits key.length = ballBits key.length from min_eq_left ha,
-      listRows_ballLeaves_of_length generator ballBits hlength key ha, List.map_map,
-      allWords_eq_ofFn, List.map_ofFn]
-    exact (deficitCount_ofFn_div _).symm
-  · rw [(PMF.apply_eq_zero_iff _ _).2 hkey, zero_mul, zero_mul]
+  refine Probability.PMF.tsum_mul_congr_support (uniformList n) fun key hkey => ?_
+  have hlen := length_of_mem_support_uniformList hkey
+  subst hlen
+  rw [Function.comp_apply, eval_deficitDistinguisher, deficitTest_true,
+    show statBallBits ballBits key.length = ballBits key.length from min_eq_left ha,
+    listRows_ballLeaves_of_length generator ballBits hlength key ha, List.map_map,
+    allWords_eq_ofFn, List.map_ofFn]
+  exact (deficitCount_ofFn_div _).symm
 
 /-- On a uniform word, `deficitDistinguisher` succeeds with probability at most
 `binBallError` (`Cslib.Probability.BallsIntoBins.sum_loadDeficit_le`). -/

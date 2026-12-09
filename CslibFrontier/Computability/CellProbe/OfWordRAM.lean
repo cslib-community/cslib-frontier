@@ -1989,9 +1989,8 @@ theorem simProgRand_lasVegas_spec {B : Basis} {r S regCells w wCell : ℕ}
               ((2 * S + regCells : ℕ) : ℝ≥0∞)) :=
           Probability.PMF.tsum_mul_mono_support _ fun ⟨⟨st_l, m_l⟩, p_l⟩ hz_l => ?_
       _ ≤ _ := by
-          simp only [mul_add, ← mul_assoc]
-          rw [tsum_add, tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_right,
-            (loop.run m).tsum_coe, one_mul, ← hmap_loop,
+          simp only [mul_add, ← mul_assoc, tsum_add, Probability.PMF.tsum_mul_const]
+          rw [ENNReal.tsum_mul_right, ← hmap_loop,
             Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator, Probability.PMF.tsum_map_mul]
           exact add_le_add (add_le_add hexp_loop le_rfl) le_rfl
     cases st_l with

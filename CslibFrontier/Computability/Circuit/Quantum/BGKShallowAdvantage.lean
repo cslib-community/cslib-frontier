@@ -17,6 +17,7 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
 import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Data.BitString.Sign.Parity
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
@@ -2790,20 +2791,9 @@ theorem bgk_lightCone_mixture_avg_win_le {N L : ℕ} (hN : 2 ≤ N) {Ω : Type*}
     (μ : PMF Ω) (C : Ω → (Fin N → BGKSiteTag) → (Fin (bgkQubits N) → Bool))
     (hC : ∀ ω, HasLightCone L (C ω)) :
     ∑ ω : Ω, (μ ω).toReal * bgkAvgWin N (C ω) ≤
-      8 / 9 + 4 * (L : ℝ) ^ 2 / (9 * ((N : ℝ) - 1)) := by
-  have hsum_one : ∑ ω : Ω, (μ ω).toReal = 1 := by
-    have h1 : ∑ ω : Ω, μ ω = 1 := by simpa [tsum_fintype] using μ.tsum_coe
-    have hfin : ∀ ω ∈ (Finset.univ : Finset Ω), μ ω ≠ ⊤ := fun ω _ => μ.apply_ne_top ω
-    have h2 := ENNReal.toReal_sum hfin
-    rw [h1, ENNReal.toReal_one] at h2
-    exact h2.symm
-  calc ∑ ω : Ω, (μ ω).toReal * bgkAvgWin N (C ω)
-      ≤ ∑ ω : Ω, (μ ω).toReal * (8 / 9 + 4 * (L : ℝ) ^ 2 / (9 * ((N : ℝ) - 1))) :=
-        Finset.sum_le_sum fun ω _ =>
-          mul_le_mul_of_nonneg_left (bgk_lightCone_avg_win_le hN (hC ω)) ENNReal.toReal_nonneg
-    _ = (∑ ω : Ω, (μ ω).toReal) * (8 / 9 + 4 * (L : ℝ) ^ 2 / (9 * ((N : ℝ) - 1))) := by
-        rw [Finset.sum_mul]
-    _ = 8 / 9 + 4 * (L : ℝ) ^ 2 / (9 * ((N : ℝ) - 1)) := by rw [hsum_one, one_mul]
+      8 / 9 + 4 * (L : ℝ) ^ 2 / (9 * ((N : ℝ) - 1)) :=
+  Cslib.Probability.PMF.sum_toReal_mul_le_of_support μ fun ω _ =>
+    bgk_lightCone_avg_win_le hN (hC ω)
 
 /-! ### Exact 3-bit site-tag encoding and single input-independent coherent `QNC⁰` circuit -/
 
