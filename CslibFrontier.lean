@@ -4374,6 +4374,7 @@ public import CslibFrontier.Computability.PostCorrespondence.Rewrite
 public import CslibFrontier.Computability.Circuit.Boolean.SparseSynthesis
 public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Cubes
+public import CslibFrontier.Computability.Complexity.Problems.HornSAT.Completeness
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.TreeParams
 public import CslibFrontier.Crypto.Computational.Encryption.LinearChecksum
 public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.CNF
