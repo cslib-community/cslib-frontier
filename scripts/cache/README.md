@@ -233,14 +233,42 @@ standard runner without a commit. A pull request from a branch of this repositor
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
-### Cache volume probe
+### `.lake` on the cache volume
 
-With the repository variable `CACHE_VOLUME_PROBE` set to `1`, `lean-checks` on pushes to `main`
-and on merge groups logs one `CACHE_VOLUME_PROBE {…}` line saying what it found under
-`/cache/cslib-frontier-probe/` on the runner's cache volume
-([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122)). A `main` job leaves a
-marker there and a merge-group job leaves a file named after its run. The step is report-only,
-cannot fail the job and touches no build input. Delete the variable to turn it off.
+The Namespace profiles for `main` and merge groups share one 100 GB cache volume (tag
+`cslib-frontier-lake`), mounted at `/cache`. Only jobs on `main` may commit what they write to it
+("Protected branches" in the profile). With the repository variable `LAKE_CACHE_VOLUME` set to
+`main` (`gh variable set LAKE_CACHE_VOLUME --body main`), a push to `main` keeps `.lake` there
+([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122),
+`scripts/ci/lake_volume.py`):
+
+- The job bind-mounts `/cache/cslib-frontier-lake/<packages key>/lake` at `.lake` and deletes the
+  directories of other keys, so a toolchain or manifest change starts from an empty directory.
+- A copy counts only if a marker says that an earlier job's build succeeded on it. The job then
+  only looks the packages entry up in the Actions cache instead of downloading it, and skips the
+  Mathlib download. If the entry is gone, the job saves it again from the volume's packages.
+  A marker without a `packages` directory beside it does not count.
+- Without a marker the job empties the directory and runs the usual steps, which fill it.
+- The handoff, remote-cache and build steps run unchanged. A job does not always get the newest
+  committed volume (in the probe below, only 24 of the 142 hits found what the immediately
+  preceding `main` job wrote), so the handoff still replaces `.lake/build`.
+- Lake's artifact cache (`LAKE_CACHE_DIR`) is `.lake/artifact-cache`. It has to be under the
+  same mount as `.lake/build` for Lake's hard links. The job deletes it, and any `handoff-*`
+  directory an interrupted handoff left, when it attaches and before it writes the marker.
+- The last step unmounts `.lake`.
+- The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
+  with the marker's age and the volume's free space.
+
+The handoff unpacks a second `.lake/build` next to the first (18.6 GB on December 8, 2026), so
+the job does not use the volume, and warns, when less than 30 GiB is free
+(`LAKE_VOLUME_MIN_FREE_GIB` changes the threshold). Enlarge the volume in the profile then.
+Without a volume, and on every other event, the job runs the same steps as with the variable
+unset. To start over, delete the variable, or change `CACHE_RECOVERY_GENERATION`, which is part of
+the key.
+
+A report-only probe ran on both profiles from December 7 to 9, 2026: 142 of 170 `main` jobs and
+510 of 617 merge-group jobs found what an earlier `main` job had written (20 of the 28 `main`
+misses were in the first seven hours), and no job saw a file written by a merge-group job.
 
 ## Cold-cache gate
 
