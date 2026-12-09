@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -498,7 +498,7 @@ the bad flag goes up in the split world (`splitWorld`): a chain key is reused, t
 one key collide inside a request, or the adversary queries a key that the chain used. -/
 theorem closeTo_nextOutput_splitWorld :
     CloseTo (nextOutput c T L A true) (nextOutput c T L A false)
-      ((splitWorld c T L A true).toOuterMeasure {x | x.2.2 = true}) := by
+      ((splitWorld c T L A true).toOuterMeasure {x | FlagBad x.2}) := by
   have hnext (b : Bool) : nextOutput c T L A b =
       (PMF.uniformOfFintype (State Block)).bind fun s₀ =>
         (ProbOracleComp.runWith (realHandler L) (game c T A b s₀) ChainState.init).map
@@ -527,7 +527,7 @@ theorem closeTo_nextOutput_splitWorld :
       · simp [kill, ha]
     · simp [kill]
   have hbad : (N true).toOuterMeasure {p | p.2 = true} =
-      (splitWorld c T L A true).toOuterMeasure {x | x.2.2 = true} := by
+      (splitWorld c T L A true).toOuterMeasure {x | FlagBad x.2} := by
     simp only [N, splitWorld, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
     exact tsum_congr fun s₀ => congrArg _ ((identicalUntilBad_real_split L).bad_eq _ _)
   rw [← hN, ← hN, ← hbad]
