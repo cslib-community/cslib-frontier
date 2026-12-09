@@ -20,7 +20,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Finding a good sample

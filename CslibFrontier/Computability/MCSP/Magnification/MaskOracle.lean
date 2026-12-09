@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -115,7 +116,7 @@ def header (x : List Bool) : Header :=
 
 /-- The word `y` has the mask bits `v` at the seeds: one bit for each seed, in order. -/
 def seedsOk (y : List Bool) (seeds : List (List Bool × List Bool)) (v : List Bool) : Bool :=
-  decide (seeds.length = v.length) && (seeds.zip v).all fun p => maskBit y p.1.1 p.1.2 == p.2
+  decide (seeds.length = v.length) && (seeds.zip v).all fun ((a, b), c) => maskBit y a b == c
 
 /-- The mask bits of `y` at `t` seeds are `v` exactly when they agree one seed at a time. -/
 theorem seedsOk_ofFn_iff {t : ℕ} (y : List Bool) (seeds : Fin t → List Bool × List Bool)
@@ -138,9 +139,7 @@ theorem arityOk_query {h : Header} (v : List Bool) {m : ℕ}
     (hm : 4 * h.arity + 9 ≤ (m + 1) ^ 2) (hpad : 2 ^ m ≤ h.padding.length) :
     arityOk (query h v) = true := by
   have hlen : 2 ^ m ≤ (query h v).length := by
-    simp only [query, encHeader_apply, encHeaderFields, List.length_append, length_delimit,
-      length_encProd, encBits_apply]
-    omega
+    enc_len [query, encHeader_apply, encHeaderFields]
   have hlog : m ≤ Nat.log 2 (query h v).length :=
     Nat.le_log_of_pow_le one_lt_two hlen
   simp only [arityOk, header_query, decide_eq_true_eq]
@@ -305,8 +304,7 @@ private theorem computableInPolyTime_maskTest :
     refine ⟨fun n => 8 * n + 2, by fun_prop, fun q => ?_⟩
     have h1 := two_pow_smallBiasDegree_le q.1.length
     have h2 : q.1.length ≤ (encTest q).length := by
-      simp only [encTest, length_encProd, encBits_apply]
-      omega
+      enc_len [encTest]
     dsimp only
     omega
   have htab := computableInPolyTime_fieldTable hw hsize
@@ -354,8 +352,8 @@ private theorem computableInPolyTime_verify :
       (encProd encBits encBits) encBool :=
     MCSP.computableInPolyTime_tableVerifier.comp ((hy.prod hσ).prod hu)
   have hall : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      ((header p.1).seeds.zip (dropDelimited p.1)).all fun q =>
-        maskBit (undelimit p.2) q.1.1 q.1.2 == q.2) (encProd encBits encBits) encBool :=
+      ((header p.1).seeds.zip (dropDelimited p.1)).all fun ((a, b), c) =>
+        maskBit (undelimit p.2) a b == c) (encProd encBits encBits) encBool :=
     allWith computableInPolyTime_maskTest hy
       ((ComputableInPolyTime.zip _ _).comp (hseeds.prod (bitsToList.comp hv)))
   have hcount : ComputableInPolyTime (fun p : List Bool × List Bool =>

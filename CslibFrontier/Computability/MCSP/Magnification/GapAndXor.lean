@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.SmallBias.Code
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Magnification from `NQuasiP ⊆ NC¹`: `MCSP` in GapAND of Formula-XOR
@@ -114,12 +115,9 @@ private theorem eight_mul_card_agree_le {x y : BitString N} (hxy : x ≠ y) :
   rw [hD] at h
   have hr : (8 : ℝ) * #{s : Seed N | mask s ⬝ᵥ x = mask s ⬝ᵥ y} ≤
       5 * Fintype.card (Seed N) := by
-    have hs : (#{s : Seed N | mask s ⬝ᵥ x = mask s ⬝ᵥ y} : ℝ) +
-        #{s : Seed N | ¬mask s ⬝ᵥ x = mask s ⬝ᵥ y} = Fintype.card (Seed N) := by
-      exact_mod_cast hsum
     have h4 : (1 : ℝ) - 1 / ((4 : ℕ) : ℝ) = 3 / 4 := by norm_num
     rw [h4] at h
-    linarith
+    cast_linarith
   exact_mod_cast hr
 
 /-- A position of the code: a pair of seeds. -/
@@ -357,8 +355,7 @@ private theorem add (hf : SubpolyBounded f) (hg : SubpolyBounded g) :
   intro ε hε
   filter_upwards [hf _ (half_pos hε), hg _ (half_pos hε), tendsto_natCast_atTop_atTop.eventually
       (Real.eventually_mul_rpow_add_le_rpow (half_lt_self hε) hε 2 0)] with N h1 h2 h3
-  push_cast
-  linarith
+  cast_linarith
 
 private theorem mul (hf : SubpolyBounded f) (hg : SubpolyBounded g) :
     SubpolyBounded fun N => f N * g N := by
