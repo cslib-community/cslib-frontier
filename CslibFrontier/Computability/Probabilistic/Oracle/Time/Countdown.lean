@@ -11,16 +11,15 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
--- Reads the private explicit-clock lemmas `tidy_of_inO` and `time_map_with_retained`, which state
--- tidy computability and so cannot be public in this layer, as `Capture.lean` reads
--- `Internal/Oracle/Time.lean`.
+-- Reads the private explicit-clock lemmas `tidy_of_inO`, `tidy_map_with_retained` and
+-- `time_map_with_retained`, which state tidy computability and so cannot be public in this
+-- layer, as `Capture.lean` reads `Internal/Oracle/Time.lean`.
 import all CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # A countdown loop of queries at an explicit clock
@@ -36,7 +35,6 @@ state it bounds the cost of the output by `finish a`. One machine then runs the 
 constant times `read a + (remaining s₀ + 1) (round s₀ + L s₀ + 1) + finish a + 1` steps, with `s₀`
 the prepared state, and makes at most `remaining s₀` queries. As in `Capture.lean`, the loop's clock
 depends only on the prepared state.
-
 
 ## Main definitions
 
@@ -87,55 +85,35 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
       (countdownStep op request limit update) := by
   have hF := ComputableInO.delimit' (ComputableInO.of_eq (encIn := state)
     (encMid := encBits) (f := fun s : σ => state s) fun _ => rfl)
-  obtain ⟨kp, Qp, hqp, P, cp, hPm⟩ := tidy_of_inO (Operation := Operation) hrequest
-  obtain ⟨kf, Qf, hqf, F, cf, hFm⟩ := tidy_of_inO (Operation := Operation) hF
-  obtain ⟨ke, Qe, hqe, E, ce, hEm⟩ := tidy_of_inO (Operation := Operation) hupdate
   obtain ⟨cq, hcq⟩ := hrequest.length_le_time
-  let N := queryTakePTM op
-  refine ⟨100 * (cp + cf + ce + cq + 1), inferInstance, _, _, inferInstance,
-    E.tidyComp (appendPTM F (N.tidyComp P true)) true, fun s => ?_⟩
-  let U := replySup (limit s) (fun r => Tu (s, r))
-  let query : FunctionOracleComp Operation (List Bool) :=
-    List.take (limit s) <$>
-      ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, request s)
-  have hprep : P.ComputesTidily (state s) (cp * (Tq s + 1))
-      (encProd encBits encUnary <$>
-        (pure (request s, limit s) : FunctionOracleComp Operation (List Bool × ℕ))) := by
-    simpa only [map_pure] using hPm s
-  have hcore := ComputesTidily.comp_encoded (encProd encBits encUnary) true hprep
-    (tm₂ := N) (prog₂ := fun v => List.take v.2 <$>
-      ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, v.1))
-    (t₂ := 4 * (request s).length + 2 * limit s + 6)
-    (fun v State oracle st st' hv => by
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hv
-      obtain ⟨rfl, _⟩ := Prod.mk.inj hv
-      simpa using (runsWords_queryTakePTM op (request s) (limit s) []).computesTidily_map)
-  have hboth := (hFm s).append (tm₂ := N.tidyComp P true)
-    (prog₂ := fun _ => query) (fun _ _ _ _ _ _ => by simpa [query] using hcore)
-  let total := cf * ((state s).length + 1) +
-    (5 * (cp * (Tq s + 1)) + (4 * (request s).length + 2 * limit s + 6) + 9)
-  let outProg := (fun b => (s, b)) <$> query
-  have hpair : (appendPTM F (N.tidyComp P true)).ComputesTidily (state s) total
-      (encProd state encBits <$> outProg) := by
-    simpa only [outProg, total, encBits_apply, Turing.MultiTapeTM.encBits_apply, id_eq,
-      pure_bind, Functor.map_map, encProd_apply, Function.comp_def] using hboth
-  have hlast := ComputesTidily.comp_encoded (encProd state encBits) true hpair
-    (tm₂ := E) (prog₂ := fun ab => pure (state (update ab)))
-    (t₂ := ce * (U + 1))
-    (fun ab State oracle st st' hab => by
-      rw [show outProg = (fun b => (s, b)) <$> query from rfl, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_map] at hab
-      supp_cases hab
-      refine (hEm _).mono (Nat.mul_le_mul_left _ (Nat.add_le_add_right ?_ 1))
+  have hq : Internal.Oracle.ComputesTidilyInTimeOn (Operation := Operation)
+      (encProd encBits encUnary) encBits (fun v => 4 * v.1.length + 2 * v.2 + 6)
+      (fun v => List.take v.2 <$>
+        ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool) (op, v.1)) :=
+    ⟨inferInstance, _, _, inferInstance, queryTakePTM op, fun v => by
+      simpa using (runsWords_queryTakePTM op v.1 v.2 []).computesTidily_map⟩
+  obtain ⟨c, h⟩ := tidy_map_with_retained (frame := state) (keep := id) (post := update)
+    (read := fun s => Tq s + (state s).length) (Sp := Sq) (Sk := fun s => (state s).length)
+    (finish := fun s => replySup (limit s) (fun r => Tu (s, r))) hq
+    (hrequest.mono 1 (fun s => by omega) (fun s => by omega))
+    (hF.mono 1 (fun s => by omega) (fun s => by omega)) hupdate
+    (fun s State oracle st z hz => by
+      rw [ProbOracleComp.runWith_map] at hz
+      obtain ⟨⟨b, t⟩, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
       exact le_replySup (fun r => Tu (s, r)) (List.length_take_le _ _))
+  have hprog : countdownStep op request limit update = fun s =>
+      (fun b => update (id s, b)) <$> (List.take (limit s) <$>
+        ProbOracleComp.query (spec := fun _ : Operation × List Bool => List Bool)
+          (op, request s)) := by
+    funext s
+    simp only [countdownStep, bind_pure_comp, id_eq]
+  rw [hprog]
+  refine ⟨c * (4 * cq + 8), h.mono fun s => ?_⟩
   have hlen := hcq s
   simp only [encProd_apply, List.length_append, length_delimit, encBits_apply, encUnary_apply,
     List.length_replicate] at hlen
-  refine (hlast.mono ?_).congr fun _ _ _ => ?_
-  · dsimp only [total]
-    nlinarith [Nat.zero_le (cp * Tq s), Nat.zero_le (cf * (state s).length), Nat.zero_le (ce * U),
-      Nat.zero_le (cq * Tq s)]
-  · simp only [outProg, query, countdownStep, bind_pure_comp, Functor.map_map]
+  nlinarith [Nat.zero_le (c * Tq s), Nat.zero_le (c * (state s).length),
+    Nat.zero_le (c * replySup (limit s) (fun r => Tu (s, r)))]
 
 /-- The counter's zero test as a clean phase: the word `[]` at `0`, `[true]` otherwise. -/
 private theorem countdownZero_tidy {σ Operation : Type} [DecidableEq Operation]
@@ -169,10 +147,10 @@ theorem exists_computesOracleInTimeAndQueriesOn_countdown
     {output : δ ↪ List Bool} (op : Operation)
     {prepare : α → σ} {keep : α → κ} {request : σ → List Bool} {limit : σ → ℕ}
     {update : σ × List Bool → σ} {remaining : σ → ℕ} {post : κ × σ → δ}
-    {read finish : α → ℕ} {round L : σ → ℕ}
+    {read finish Sprepare Skeep : α → ℕ} {round L : σ → ℕ}
     {Tq Sq Tz Sz : σ → ℕ} {Tu Su : σ × List Bool → ℕ} {Tp Sp : κ × σ → ℕ}
-    (hprepare : ComputableInO prepare input state read read)
-    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read read)
+    (hprepare : ComputableInO prepare input state read Sprepare)
+    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Skeep)
     (hrequest : ComputableInO (fun s => (request s, limit s)) state (encProd encBits encUnary)
       Tq Sq)
     (hupdate : ComputableInO update (encProd state encBits) state Tu Su)
