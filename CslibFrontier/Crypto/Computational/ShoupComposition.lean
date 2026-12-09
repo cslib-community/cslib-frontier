@@ -10,20 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PadicVal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -292,15 +282,11 @@ private theorem computableInPolyTime_shoupIsLastOcc {γ : Type} {encIn : γ ↪ 
     (hi : ComputableInPolyTime iStar encIn encUnary)
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun a => shoupIsLastOcc (iStar a) (k a)) encIn encBool := by
-  have hlt : ComputableInPolyTime (fun a => decide (iStar a < k a + 2 ^ (padicValNat 2 (k a) + 1)))
+  have _ : ComputableInPolyTime (fun a => decide (iStar a < k a + 2 ^ (padicValNat 2 (k a) + 1)))
       encIn encBool :=
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.unary_to_binary.comp hi)
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.unary_to_binary.comp hk)
-        (ComputableInPolyTime.binary_two_pow.comp (by polytime)))
-  refine (by polytime : ComputableInPolyTime (fun a =>
-    decide (1 ≤ k a) && decide (k a ≤ iStar a) &&
-      decide (iStar a < k a + 2 ^ (padicValNat 2 (k a) + 1))) encIn encBool).of_enc_eq fun a => ?_
-  exact congrArg encBool (by simp [shoupIsLastOcc, Bool.and_assoc])
+    ComputableInPolyTime.binary_lt'
+      (ComputableInPolyTime.unary_to_binary.comp hi) (by polytime)
+  polytime [shoupIsLastOcc]
 
 /-! ### Mask-count schedule and XOR-masked cascade (`[Shoup2000]`; `[HHRVW2020]` Lemma 5.7) -/
 
@@ -458,24 +444,17 @@ private theorem computableInPolyTime_shoupAdvance {γ : Type} {encIn : γ ↪ Li
     ComputableInPolyTime
       (fun a => shoupAdvance (b a) (s a) (step a) (masks a) (x a) (lo a) (hi a) (initH a))
       encIn encBits := by
-  let par := fun a => (a, b a, s a, masks a, x a)
-  let encPar := encProd encIn
-    (encProd encUnary (encProd encUnary (encProd encBits encBits)))
-  have hpar : ComputableInPolyTime par encIn encPar := by fun_prop
-  let iterF : (γ × ℕ × ℕ × List Bool × List Bool) → ℕ × List Bool → ℕ × List Bool :=
-    fun p acc => shoupIterStep p.2.1 p.2.2.1 (step p.1) p.2.2.2.1 p.2.2.2.2 acc
-  have hiter_step : ComputableInPolyTime
-      (fun q : (γ × ℕ × ℕ × List Bool × List Bool) × (ℕ × List Bool) => iterF q.1 q.2)
-      (encProd encPar (encProd encUnary encBits)) (encProd encUnary encBits) := by
-    unfold iterF shoupIterStep
-    fun_prop
-  obtain ⟨heff, _⟩ := ComputableInPolyTime.iterateWith_spec hpar
-    (ComputableInPolyTime.unary_sub' hhi hlo)
-    (hlo.prod hinit) hiter_step
+  obtain ⟨heff, _⟩ := ComputableInPolyTime.iterateWith_spec
+    (encPar := encProd encIn (encProd encUnary (encProd encUnary (encProd encBits encBits))))
+    (encState := encProd encUnary encBits)
+    (par := fun a => (a, b a, s a, masks a, x a)) (count := fun a => hi a - lo a)
+    (init := fun a => (lo a, initH a))
+    (step := fun p acc => shoupIterStep p.2.1 p.2.2.1 (step p.1) p.2.2.2.1 p.2.2.2.2 acc)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [shoupIterStep])
     (fun a i acc => acc.1 = lo a + i ∧ acc.2.length = b a)
     (fun a => ⟨(Nat.add_zero _).symm, hinit_len a⟩)
     (fun a i acc _ ⟨hacc1, _⟩ => by
-      dsimp only [iterF, shoupIterStep, par]
+      dsimp only [shoupIterStep]
       exact ⟨by omega, hstep_len a _ (length_shoupStepInput _ _ _ _ _ _)⟩)
     (size := fun a => 2 * (lo a + hi a + b a) + 4)
     (ComputableInPolyTime.polyBounded (by realize_ppt))

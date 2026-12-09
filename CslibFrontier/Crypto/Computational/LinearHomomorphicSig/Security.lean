@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Scheme
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -419,8 +420,6 @@ private def lhsHashWordOfExps (P : DecodablePairingGroupFamily) (desc : P.G₀.D
     (hg : ComputableInPolyTime cg enc encNat) :
     ComputableInPolyTime (fun x => lhsHashWordOfExps P (desc x) (v₀ x) (cv x) (cg x)) enc
       encBits := by
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsHashWordOfExps]
@@ -458,8 +457,6 @@ private def lhsNegWord₀ (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (hd : ComputableInPolyTime desc enc P.G₀.encDesc)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun x => lhsNegWord₀ P (desc x) (w x)) enc encBits := by
-  have := P.G₀.computableInPolyTime_order
-  have := P.G₀.computableInPolyTime_smul
   realize_ppt [lhsNegWord₀]
 
 private theorem lhsNegWord₀_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
@@ -492,9 +489,6 @@ private def lhsSimSignEntries (P : DecodablePairingGroupFamily) (c : LHSSimCalle
       (encProd (encLHSSimCaller P) (encProd encBits (encProd (encList (encList encNat))
         (encList encNat))))
       (encProd (encList encLHSHashWordEntry) (encList encBits)) := by
-  have := ComputableInPolyTime.zipIdx (encProd (encList encNat) encNat)
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsSimSignEntries]
@@ -611,14 +605,8 @@ private theorem computableInPolyTime_lhsSimStep (tagDim : ℕ → ℕ)
         lhsSimStep tagDim P x.1.1 x.1.2.1 x.1.2.2 x.2.r1 x.2.r2 x.2.fid x.2.mus)
       (encProd (encHandlerCall (encLHSSimCaller P) encBool encLHSSimState) encLHSSimSample)
       (encProd encBits encLHSSimState) := by
-  have := P.G₀.computableInPolyTime_order
   have := lhsHashReqDecoder.computable
   have := lhsSignReqDecoder.computable
-  have := ComputableInPolyTime.listIsEmpty' encLHSHashWordEntry
-  have : ComputableInPolyTime
-      (fun l : List LHSHashWordEntry => l.headD ⟨[], 0, 0, 0, []⟩)
-      (encList encLHSHashWordEntry) encLHSHashWordEntry :=
-    ComputableInPolyTime.listHeadDWithInput .id' (.const _)
   realize_ppt [lhsSimStep, lhsSimGenStep]
 
 private theorem isPPTOn_lhsSimSample (tagDim idLen : ℕ → ℕ)
@@ -668,10 +656,6 @@ private theorem computableInPolyTime_lhsSimRes (tagDim idLen : ℕ → ℕ)
     ComputableInPolyTime (fun p : LHSSimCaller P × List Bool =>
       lhsSimRes tagDim idLen P c₀ k₀ p.1 p.2)
       (encProd (encLHSSimCaller P) encBits) encUnary := by
-  have := P.G₀.computableInPolyTime_order
-  have := ComputableInPolyTime.encoding_length encNat
-  have := ComputableInPolyTime.encoding_length P.G₀.encDesc
-  have := ComputableInPolyTime.unary_pow k₀
   realize_ppt [lhsSimRes, encBound₀Fn]
 
 private theorem lhsSimSignEntries_spec (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
@@ -1101,12 +1085,6 @@ section ReductionPPT
     ComputableInPolyTime
       (fun x => lhsResolveTag P (c x) (ht x) (fid x) (j x) (cs x) (es x)) enc
       encLHSResolvedTag := by
-  have := P.G₀.computableInPolyTime_order
-  have := ComputableInPolyTime.listIsEmpty' encLHSHashWordEntry
-  have : ComputableInPolyTime
-      (fun l : List LHSHashWordEntry => l.headD ⟨[], 0, 0, 0, []⟩)
-      (encList encLHSHashWordEntry) encLHSHashWordEntry :=
-    ComputableInPolyTime.listHeadDWithInput .id' (.const _)
   realize_ppt [lhsResolveTag]
 
 @[fun_prop] private theorem computableInPolyTime_dotMod {α : Type} {enc : α ↪ List Bool}
@@ -1115,25 +1093,17 @@ section ReductionPPT
     (hxs : ComputableInPolyTime xs enc (encList encNat))
     (hys : ComputableInPolyTime ys enc (encList encNat)) :
     ComputableInPolyTime (fun x => dotMod (q x) (xs x) (ys x)) enc encNat := by
-  have hstep : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (ℕ × ℕ) => modOrder p.1.1 (p.1.2 + p.2.1 * p.2.2))
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat := by
-    realize_ppt
   let inv (x : α) (acc : ℕ) : Prop := acc ≤ q x
-  have hsize : PolyBounded (fun x => (enc x).length) (fun x => (encNat (q x)).length) := by
-    have hu := (ComputableInPolyTime.encoding_length encNat).comp hq
-    simpa only [encUnary_apply, List.length_replicate, Function.comp_apply] using
-      hu.polyBounded_length
-  exact ComputableInPolyTime.foldlWith_inv
+  exact ComputableInPolyTime.foldlWith_inv (encA := encProd encNat encNat)
     (step := fun (q acc : ℕ) (p : ℕ × ℕ) => modOrder q (acc + p.1 * p.2))
-    hq (by realize_ppt) (.const 0) hstep inv
+    hq (by realize_ppt) (.const 0) (by realize_ppt) inv
     (fun _ => Nat.zero_le _)
     (fun x _ _ _ _ => by
       dsimp only [inv, modOrder]
       split_ifs with hq0
       · exact Nat.zero_le _
       · exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hq0)).le)
-    hsize (fun _ _ h => length_encNat_mono h)
+    (by growth_poly) (fun _ _ h => length_encNat_mono h)
 
 @[fun_prop] private theorem computableInPolyTime_vecSubMod {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {ws sub : α → List ℕ}
@@ -1152,7 +1122,6 @@ section ReductionPPT
     ComputableInPolyTime (fun x => lhsVerifySim P (c x) (hw x) (fg x)) enc encBool := by
   have := P.computableInPolyTime_isElem₀
   have := P.computableInPolyTime_pairEncoded
-  have := P.G₀.computableInPolyTime_add
   have := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsVerifySim, LHSTaggedWord.isValid]
@@ -1164,12 +1133,8 @@ section ReductionPPT
     (hres : ComputableInPolyTime res enc (encList encLHSResolvedTag))
     (hfg : ComputableInPolyTime fg enc encLHSWordForgery) :
     ComputableInPolyTime (fun x => lhsExtractType1 P (c x) (res x) (fg x)) enc encBits := by
-  have := P.G₀.computableInPolyTime_order
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_zero
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  have := ComputableInPolyTime.binary_modInv
   realize_ppt [lhsExtractType1]
 
 @[fun_prop] private theorem computableInPolyTime_lhsExtractType2 (P : DecodablePairingGroupFamily)
@@ -1179,12 +1144,8 @@ section ReductionPPT
     (hse : ComputableInPolyTime se enc encLHSSignedWordEntry)
     (hfg : ComputableInPolyTime fg enc encLHSWordForgery) :
     ComputableInPolyTime (fun x => lhsExtractType2 P (c x) (se x) (fg x)) enc encBits := by
-  have := P.G₀.computableInPolyTime_order
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_zero
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  have := ComputableInPolyTime.binary_modInv
   realize_ppt [lhsExtractType2]
 
 private theorem computableInPolyTime_lhsExtractFromSim (tagDim : ℕ → ℕ)
@@ -1201,11 +1162,6 @@ private theorem computableInPolyTime_lhsExtractFromSim (tagDim : ℕ → ℕ)
       encBits := by
   have := P.G₀.computableInPolyTime_encode_zero
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  have := ComputableInPolyTime.listIsEmpty' encLHSSignedWordEntry
-  have : ComputableInPolyTime
-      (fun l : List LHSSignedWordEntry => l.headD ⟨[], [], []⟩)
-      (encList encLHSSignedWordEntry) encLHSSignedWordEntry :=
-    ComputableInPolyTime.listHeadDWithInput .id' (.const _)
   realize_ppt [lhsExtractFromSim]
 
 open PrimeOrderGroupFamily in
@@ -1227,8 +1183,6 @@ private theorem isPPTOn_lhsSimCaller (P : DecodablePairingGroupFamily) (dataDim 
         return ⟨x.secParam, x.groupParameters, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩) := by
   have : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
     P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
-  have := P.G₀.computableInPolyTime_add
-  have := P.G₀.computableInPolyTime_smul
   have := P.G₀.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt

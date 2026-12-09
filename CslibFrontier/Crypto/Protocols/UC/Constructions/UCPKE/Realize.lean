@@ -404,13 +404,9 @@ the group-description selector `d` is computable in polynomial time. -/
 theorem cramerShoupWordPKEScheme_leakagePPT {F : DecodablePrimeOrderGroupFamily}
     (H : F.withKey.Desc × List Bool → List Bool) {d : ℕ → F.Desc} (keyLen : ℕ → ℕ)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT :=
-  ⟨F.computableInPolyTime_isElem.comp
-     ((hd.comp (ComputableInPolyTime.fst encUnary encBits)).prod
-       (ComputableInPolyTime.snd encUnary encBits)),
-   (F.computableInPolyTime_generator.comp hd).comp (ComputableInPolyTime.fst encUnary encBits),
-   fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩,
-   fun _ _ _ => rfl⟩
+    (cramerShoupWordPKEScheme F H d keyLen).LeakagePPT := by
+  exact ⟨by realize_ppt [cramerShoupWordPKEScheme], by realize_ppt [cramerShoupWordPKEScheme],
+    fun n _ _ => (F.isElem_eq_true_iff (d n) _).mpr ⟨F.generator (d n), rfl⟩, fun _ _ _ => rfl⟩
 
 /-- Perfect decryption correctness (`WordPKEScheme.Correct`) for `cramerShoupWordPKEScheme` on all
 supported keys and valid encoded group elements. -/

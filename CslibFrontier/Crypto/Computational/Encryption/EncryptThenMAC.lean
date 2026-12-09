@@ -446,12 +446,9 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
       (encProd encBits encS)
       (fun pair : ETMCaller × (Unit × List Bool) × S =>
         handler pair.1.param.secParam pair.1.key pair.2.1 pair.2.2) :=
-    hhandler.preprocess (ComputableInPolyTime.of_eq
-      (encIn := encProd encETMCaller (encProd (encProd (encFinEnum Unit) encBits) encS))
-      (f := fun (caller, ((tag, msg), st)) => ETMHandlerIn.mk caller ⟨tag, msg⟩ st)
-      fun (_, ((_, _), _)) => by
-        simp only [encETMHandlerIn_apply, encETMHandlerInFields, encETMReq_apply, encETMReqFields,
-          encProd_apply])
+    hhandler.preprocess
+      (prepare := fun (caller, ((tag, msg), st)) => ETMHandlerIn.mk caller ⟨tag, msg⟩ st)
+      (by realize_ppt)
   have hrunStruct : IsOraclePPTOn (Operation := Unit) encETMCaller (encProd encAdv encS)
       (fun caller : ETMCaller =>
         (OracleComp.interpret
@@ -476,21 +473,12 @@ private theorem isOraclePPT_etmSampleRunMap {S α β : Type}
             (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
             (handler caller.1.1 caller.2))
           (adversary caller.1.1 [])).run init) :=
-    hrunStruct.preprocess (ComputableInPolyTime.of_eq
-      (encIn := encProd (encProd encUnary encBits) encBits)
-      (f := fun ((n, aux), k) => ETMCaller.mk ⟨n, aux⟩ k)
-      fun ((_, _), _) => by
-        simp only [encETMCaller_apply, encETMCallerFields, encETMCallerParam_apply,
-          encETMCallerParamFields, encProd_apply])
+    hrunStruct.preprocess (prepare := fun ((n, aux), k) => ETMCaller.mk ⟨n, aux⟩ k) (by realize_ppt)
   have hpostRaw : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × α × S => post p.1.1.1 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encBits) encBits) (encProd encAdv encS)) encOut :=
-    hpost.comp (ComputableInPolyTime.of_eq
-      (encIn := encProd (encProd (encProd encUnary encBits) encBits) (encProd encAdv encS))
-      (f := fun (((n, aux), k), (out, st)) => ETMPostIn.mk ⟨⟨n, aux⟩, k⟩ out st)
-      fun (((_, _), _), (_, _)) => by
-        simp only [encETMPostIn_apply, encETMPostInFields, encETMCaller_apply, encETMCallerFields,
-          encETMCallerParam_apply, encETMCallerParamFields, encProd_apply])
+    hpost.comp (g := fun (((n, aux), k), (out, st)) => ETMPostIn.mk ⟨⟨n, aux⟩, k⟩ out st)
+      (by realize_ppt)
   realize_ppt
 
 private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (init : S)
@@ -534,15 +522,11 @@ private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (
       hresult with hreply | ⟨c, hc, rawTag, hreply⟩
   · exact ⟨by simp [hreply], by lia⟩
   · have hcLen := hlenEnc (caller.param.secParam, caller.key, req.2) c hc
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hcLen
     have hcBound :
         c.length ≤
           ce * (2 * caller.param.secParam + 2 * caller.key.length + req.2.length + 3) ^ de :=
-      hcLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
-    have htagTake :
-        (List.take (tagBound caller.param.secParam) rawTag).length ≤
-          tagBound caller.param.secParam :=
-      List.length_take_le _ _
+      hcLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len) de))
+    have htagTake := List.length_take_le (tagBound caller.param.secParam) rawTag
     exact ⟨by rw [hreply]; enc_len, by lia⟩
 
 private theorem etmMACHandlerOn_support {S : Type} (allow : S → Bool) (next : S → S)
@@ -964,15 +948,11 @@ private theorem isOraclePPT_etmCPAAdversaryOf {S : Type} (encS : S ↪ List Bool
   rcases hsupp caller.param.secParam caller.key req s result hresult with
     hreply | ⟨rawCt, tag, htag, hreply⟩
   · exact ⟨by simp [hreply], by lia⟩
-  · have hcTake :
-        (List.take (M.msgLen caller.param.secParam) rawCt).length ≤
-          M.msgLen caller.param.secParam :=
-      List.length_take_le _ _
+  · have hcTake := List.length_take_le (M.msgLen caller.param.secParam) rawCt
     have htagLen := hlenSign (caller.key, List.take (M.msgLen caller.param.secParam) rawCt) tag htag
-    simp only [length_encProd, encBits_apply] at htagLen
     have htagBound :
         tag.length ≤ cs * (2 * caller.key.length + M.msgLen caller.param.secParam + 2) ^ ds :=
-      htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by lia) ds))
+      htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by enc_len) ds))
     exact ⟨by rw [hreply]; enc_len, by lia⟩
 
 private theorem etmCPAHandler_support {S : Type} (M : MACScheme) (n : ℕ)
