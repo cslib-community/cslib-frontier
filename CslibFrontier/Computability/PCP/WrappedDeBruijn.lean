@@ -762,6 +762,20 @@ def wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool
   let last := packed.getD (packed.length - 1) false
   [decide (layer = 0 ∨ layer = order), packed.getD (degree - 1) false, last ^^ edge, last]
 
+/-- Each edge correction has four coordinates. -/
+@[simp]
+theorem length_wrappedDeBruijnCorrectionBits (degree order layer : ℕ) (packed : List Bool)
+    (edge : Bool) : (wrappedDeBruijnCorrectionBits degree order layer packed edge).length = 4 := by
+  simp [wrappedDeBruijnCorrectionBits]
+
+/-- The two edge corrections differ in their third coordinate. -/
+theorem wrappedDeBruijnCorrectionBits_false_ne_true (degree order layer : ℕ) (packed : List Bool) :
+    wrappedDeBruijnCorrectionBits degree order layer packed false ≠
+      wrappedDeBruijnCorrectionBits degree order layer packed true := by
+  intro heq
+  have hbit := congrArg (fun w : List Bool => w[2]?) heq
+  simp [wrappedDeBruijnCorrectionBits] at hbit
+
 private theorem layerDividend_div_coeff_zero {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
     (i : Fin (orderOf g + 1)) :
