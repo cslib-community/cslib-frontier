@@ -15,7 +15,6 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.StableInfluenceBound
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
 /-!
