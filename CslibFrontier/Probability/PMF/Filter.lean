@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Conditioning discrete distributions on events
@@ -175,8 +176,6 @@ theorem map_snd_filter_bind_pair_prod (μ : PMF α) (ν : PMF β) (s : Set α) (
   obtain ⟨⟨a, b⟩, hab, hJ⟩ := h
   have hs : ∃ a ∈ s, a ∈ μ.support := ⟨a, hab.1, (PMF.mem_support_iff _ _).mpr
     (left_ne_zero_of_mul (by rwa [← bind_map_prodMk_apply _ _ (a, b), ← PMF.mem_support_iff]))⟩
-  rw [filter_bind_pair_prod μ ν s t ⟨(a, b), hab, hJ⟩ hs ht, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id _
+  rw [filter_bind_pair_prod μ ν s t ⟨(a, b), hab, hJ⟩ hs ht, map_snd_bind_pair_const]
 
 end Cslib.Probability.PMF
