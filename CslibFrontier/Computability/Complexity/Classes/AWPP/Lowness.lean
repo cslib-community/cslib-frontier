@@ -115,7 +115,7 @@ private theorem weightedReplay_error {k : ℕ} {Control : Type}
       · simpa [branchWeight, p, answer, hq] using hD)
     (T a) (FiniteConfig.init machine.initial (input a))
   dsimp only [answer] at h
-  rw [replyStep_oracleBit machine (fun w => g (w.take (T a))),
+  rw [funext (machine.replyStep_oracleBit (fun w => g (w.take (T a)))),
     answerStep_take_iterate machine g (input a) (T a) (T a) le_rfl] at h
   rw [machine.interpret_run_pure_false, funext (languageOracle_apply A)]
   simpa only [weightedReplay, p, D, ← pow_mul, g] using h

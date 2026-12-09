@@ -98,17 +98,6 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
   simp only [weightedReplay, acceptWeight_eq_sum, pathWeight_eq_prod]
   exact sum_congr rfl fun _ _ => rfl
 
-/-- Feeding the pending-query answer of `g` (and canonical padding `false` at local instructions)
-into `replyStep` agrees with `answerStep` against the one-bit oracle `q ↦ [g q.2]`. -/
-theorem replyStep_oracleBit (machine : MultiTapePTM k Bool Control Operation)
-    (g : List Bool → Bool) :
-    (fun cfg => machine.replyStep cfg
-      (if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false)) =
-      machine.answerStep (fun q => [g q.2]) := by
-  funext cfg
-  rw [machine.answerStep_bit g cfg, replyStep]
-  split <;> rfl
-
 open Classical in
 /-- If `φ (H (a, w))` equals `φ (D a)` on members of `A` and `0` on nonmembers for every query `w`
 of length strictly less than the clock `T a`, then `φ (weightedReplay machine input T D H a)` equals
@@ -127,7 +116,7 @@ theorem weightedReplay_map_exact {A : Set (List Bool)} {R : Type*} [Ring R] (φ 
   let answer := fun cfg =>
     if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false
   have hstep : (fun cfg => machine.replyStep cfg (answer cfg)) =
-      machine.answerStep (fun q => [g q.2]) := replyStep_oracleBit machine g
+      machine.answerStep (fun q => [g q.2]) := funext (machine.replyStep_oracleBit g)
   have hp : ∀ i < T a,
       φ (p ((fun cfg => machine.replyStep cfg (answer cfg))^[i]
         (FiniteConfig.init machine.initial (input a)))) =

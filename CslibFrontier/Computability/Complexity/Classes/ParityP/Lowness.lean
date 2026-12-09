@@ -93,11 +93,10 @@ theorem ParityPWithOracle_eq_ParityP_of_mem_ParityP
       hmod a fun w _ => by
         simp only [Int.coe_castRingHom, Int.cast_natCast, Int.cast_one]
         split_ifs with hw
-        · rw [← ZMod.natCast_mod, Nat.odd_iff.mp ((hmem w).mp hw), Nat.cast_one]
-        · exact (ZMod.natCast_eq_zero_iff _ 2).mpr
-            (even_iff_two_dvd.mp (Nat.not_odd_iff_even.mp (mt (hmem w).mpr hw)))
+        · exact ZMod.natCast_eq_one_iff_odd.mpr ((hmem w).mp hw)
+        · exact ZMod.natCast_eq_zero_iff_even.mpr (Nat.not_odd_iff_even.mp (mt (hmem w).mpr hw))
   rw [hL a, ne_eq, ← Int.dvd_iff_emod_eq_zero, ← ZMod.intCast_zmod_eq_zero_iff_dvd, hga,
-    ZMod.natCast_eq_zero_iff, ← even_iff_two_dvd, Nat.not_even_iff_odd]
+    ZMod.natCast_eq_zero_iff_even, Nat.not_even_iff_odd]
 
 /-- Every `P^A` problem lies in `ParityPWithOracle A`: a deterministic oracle decider ignores an
 empty witness (`p = 0`). -/
