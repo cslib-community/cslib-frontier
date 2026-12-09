@@ -7993,7 +7993,7 @@ Cited in [MerlinArthur.lean](../CslibFrontier/Computability/Communication/Merlin
 Alexander A. Razborov.
 "On Submodular Complexity Measures."
 In Mike Paterson, ed., *Boolean Function Complexity*, London Mathematical Society Lecture Note Series 169, 76–83, Cambridge University Press, 1992 (bibliography key `Razborov1992Submodular`). https://doi.org/10.1017/CBO9780511526633.007 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full proceedings text was not inspected locally, so internal theorem locators remain unverified (cross-referenced with [jukna2012](#jukna2012)).
-Cited in [SubmodularBarrier.lean](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/SubmodularBarrier.lean) for the `4 n` upper bound on every submodular formal complexity measure (`RealFormalComplexityMeasure.measure_le_four_mul` and `FormalComplexityMeasure.measure_le_four_mul`).
+Cited in [SubmodularBarrier.lean](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/SubmodularBarrier.lean) for the `4 n` upper bound on every submodular formal complexity measure (`RealFormalComplexityMeasure.measure_le_four_mul` and `FormalComplexityMeasure.measure_le_four_mul`), and in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
 
 <a id="razborovrudich1997"></a>
 ## razborovrudich1997
@@ -9840,6 +9840,15 @@ Miklós Ajtai.
 *Proceedings of the 40th Annual Symposium on Foundations of Computer Science (FOCS '99)*, 60–70, IEEE Computer Society, 1999 (bibliography key `Ajtai1999`; journal version in *Theory of Computing* 1, Article 8, 149–176, 2005). https://doi.org/10.1109/SFFCS.1999.814578 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
 Cited in [TimeSpace.lean](../CslibFrontier/Computability/BranchingProgram/TimeSpace.lean) for unconditional time–space lower bounds for general deterministic branching programs.
 
+<a id="amanomaruoka2005"></a>
+## amanomaruoka2005
+
+Kazuyuki Amano and Akira Maruoka.
+"A Superpolynomial Lower Bound for a Circuit Computing the CLIQUE Function with At Most (1/6) log log n Negation Gates."
+*SIAM Journal on Computing* 35(1), 201–216, 2005 (preliminary version in MFCS 1998, LNCS 1450, pp. 399–408; bibliography key `AmanoMaruoka2005`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
+
 <a id="atseriasdalmau2008"></a>
 ## atseriasdalmau2008
 
@@ -9898,6 +9907,14 @@ In Jörg Flum, Erich Grädel and Thomas Wilke, eds., *Logic and Automata: Histor
 Bibliographic metadata checked via catalogue records on 2026-12-07 UTC; the full chapter PDF was not inspected locally, so citations remain paper-level without internal section or theorem locators.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the equivalence `FO[<] = star-free = aperiodic` and local divisors.
 
+<a id="dixonmortimer1996"></a>
+## dixonmortimer1996
+
+John D. Dixon and Brian Mortimer.
+*Permutation Groups*.
+Graduate Texts in Mathematics 163, Springer, New York, 1996 (bibliography key `DixonMortimer1996`). https://doi.org/10.1007/978-1-4612-0731-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SupportTheorem.lean](../CslibFrontier/Computability/Circuit/Boolean/SymmetricCircuit/SupportTheorem.lean) for Bochert's bound and small-index subgroup structure in symmetric groups.
+
 <a id="forbeskelley2018"></a>
 ## forbeskelley2018
 
@@ -9905,6 +9922,40 @@ Michael A. Forbes and Zander Kelley.
 "Pseudorandom Generators for Read-Once Branching Programs, in Any Order."
 *2018 IEEE 59th Annual Symposium on Foundations of Computer Science (FOCS)*, 946–955, IEEE, 2018 (bibliography key `ForbesKelley2018`). https://doi.org/10.1109/focs.2018.00093 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
 Cited in [ForbesKelleyPRG.lean](../CslibFrontier/Computability/BranchingProgram/ForbesKelleyPRG.lean) for the pseudorandom generator fooling unordered read-once branching programs.
+
+<a id="gal2001"></a>
+## gal2001
+
+Anna Gál.
+"A Characterization of Span Program Size and Improved Lower Bounds for Monotone Span Programs."
+*Computational Complexity* 10(4), 277–296, 2001 (bibliography key `Gal2001`). https://doi.org/10.1007/s000370100001 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean) and [EqualityLifting.lean](../CslibFrontier/Computability/Circuit/SpanProgram/EqualityLifting.lean).
+
+<a id="guomalkinoliveirarosen2015"></a>
+## guomalkinoliveirarosen2015
+
+Siyao Guo, Tal Malkin, Igor C. Oliveira and Alon Rosen.
+"The Power of Negations in Cryptography."
+*Theory of Cryptography (TCC 2015), Part I*, Lecture Notes in Computer Science 9014, 36–65, 2015 (bibliography key `GuoMalkinOliveiraRosen2015`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
+
+<a id="karchmerwigderson1993"></a>
+## karchmerwigderson1993
+
+Mauricio Karchmer and Avi Wigderson.
+"On Span Programs."
+*Proceedings of the Eighth Annual Structure in Complexity Theory Conference*, 102–111, IEEE Computer Society, 1993 (bibliography key `KarchmerWigderson1993`). https://doi.org/10.1109/SCT.1993.336536 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
+
+<a id="korothsarma2017"></a>
+## korothsarma2017
+
+Sajin Koroth and Jayalal Sarma.
+"Depth Lower Bounds against Circuits with Sparse Orientation."
+*Fundamenta Informaticae* 152(2), 123–144, 2017 (preliminary version in COCOON 2014; bibliography key `KorothSarma2017`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
 
 <a id="kufleitner2014"></a>
 ## kufleitner2014
@@ -9923,6 +9974,14 @@ Klaus Meer.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are claimed.
 Cited in [AlgTree.lean](../CslibFrontier/Computability/BSS/AlgTree.lean) and [OrderedTree.lean](../CslibFrontier/Computability/BSS/OrderedTree.lean) for BSS counting classes and permanent/Hamiltonian-cycle counting over fields.
 
+<a id="razborov1990"></a>
+## razborov1990
+
+Alexander A. Razborov.
+"Applications of Matrix Methods to the Theory of Lower Bounds in Computational Complexity."
+*Combinatorica* 10(1), 81–93, 1990 (bibliography key `Razborov1990`). https://doi.org/10.1007/BF02122698 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean).
+
 <a id="reingoldsteinkevadhan2013"></a>
 ## reingoldsteinkevadhan2013
 
@@ -9939,6 +9998,15 @@ Marcel-Paul Schützenberger.
 "On finite monoids having only trivial subgroups."
 *Information and Control* 8(2):190–194, 1965 (bibliography key `Schutzenberger1965`). https://doi.org/10.1016/S0019-9958(65)90108-7 . Bibliographic metadata checked via DOI/catalogue records on 2026-12-07 UTC; the full journal PDF was not inspected locally, so citations remain paper-level.
 Cited in [Schutzenberger.lean](../CslibFrontier/Logics/SecondOrder/WordMSO/Schutzenberger.lean) for the characterization of star-free languages by finite aperiodic monoids.
+
+<a id="sungtanaka2003"></a>
+## sungtanaka2003
+
+Shao Chin Sung and Keisuke Tanaka.
+"Limiting Negations in Bounded-Depth Circuits: An Extension of Markov's Theorem."
+*Algorithms and Computation (ISAAC 2003)*, Lecture Notes in Computer Science 2906, 108–116, 2003 (journal version in Information Processing Letters, 2004; bibliography key `SungTanaka2003`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseNegationFusion.lean](../CslibFrontier/Computability/Circuit/Fusion/SparseNegationFusion.lean).
 
 <a id="urquhart1999"></a>
 ## urquhart1999
