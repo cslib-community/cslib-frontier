@@ -1782,24 +1782,10 @@ private structure SubNetRel
   subTarget : r₁.corrupted ⊆ targetC
   outer : OuterRel r₁.corrupted r₂.inner.outer
 
-private theorem toSubCorruptReply_composeAdaptive
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂) (κ : ℕ) (j : Fin n)
-    {r₁ : AdaptiveRouterState (φ.machine κ).State View₂ n}
-    {r₂ : AdaptiveRouterState ((composeAdaptive ρ φ).machine κ).State
-      (AdaptiveHybridView Viewρ View₂) n}
-    (hS : RouterStateRel φ.memory r₁ r₂.inner.sub) :
-    toSubCorruptReply (Out := Out) (NetR := NetR) (SubOut := SubOut) (NR := NR₂)
-        (AdaptiveNetR.corrupt (some ((composeAdaptive ρ φ).corruptionReport κ j r₂))) =
-      AdaptiveNetR.corrupt (some (φ.corruptionReport κ j r₁)) := by
-  dsimp only [toSubCorruptReply, AdaptiveProtocol.corruptionReport, composeAdaptive]
-  rw [hS.corruptionReport (φ.view κ j) j]
-
 private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
     (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
     (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂) (κ : ℕ)
-    (C₀ expectedC targetC : Finset (Fin n))
-    (_hsub : expectedC ⊆ targetC) (hstat : mode = .static → targetC = expectedC)
+    (C₀ expectedC targetC : Finset (Fin n)) (hstat : mode = .static → targetC = expectedC)
     (OuterRel : Finset (Fin n) → AdaptiveRouterState (ρ.machine κ).State Viewρ n → Prop)
     (hOuter_corrupt : ∀ C rO j, expectedC ⊆ C → C ⊆ targetC → j ∈ targetC → j ∉ C →
       OuterRel C rO →
@@ -1862,8 +1848,8 @@ private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
         by_cases hj₁ : j ∈ r₁.corrupted
         · cases mode <;> simp only [hj₁, hR.corEq ▸ hj₁, ↓reduceIte] <;>
             (erw [pure_bind, pure_bind]
-             dsimp only [Prod.map, id]
-             erw [toSubCorruptReply_composeAdaptive ρ φ κ j hR.sub]
+             dsimp only [Prod.map, id, toSubCorruptReply, AdaptiveProtocol.corruptionReport]
+             rw [hR.sub.corruptionReport (φ.view κ j) j]
              exact hcont _ r₁ r₂ hR)
         · cases mode
           · exact absurd (hR.expSub (hstat rfl ▸ hjT)) hj₁
@@ -1871,8 +1857,8 @@ private theorem closeEval_runSubNet_le {γ : Type} (mode : CorruptionMode)
               ↓reduceIte]
             erw [pure_bind, pure_bind]
             have hS' := hR.sub.onCorrupt (φ.onCorrupt κ j) j
-            dsimp only [Prod.map, id]
-            erw [toSubCorruptReply_composeAdaptive ρ φ κ j hS']
+            dsimp only [Prod.map, id, toSubCorruptReply, AdaptiveProtocol.corruptionReport]
+            rw [hS'.corruptionReport (φ.view κ j) j]
             exact hcont _ _ _
               { sub := hS', corEq := congrArg (insert j) hR.corEq
                 outerCor := congrArg (insert j) hR.outerCor
@@ -1994,7 +1980,7 @@ private theorem closeEval_checkStatusStep_le {γ : Type} (mode : CorruptionMode)
     (rComp : AdaptiveRouterState ((composeAdaptive ρ φ).machine κ).State
       (AdaptiveHybridView Viewρ View₂) n)
     (targetC : Finset (Fin n)) (hcor_rρ' : rρ'.corrupted = targetC)
-    (hsub : rρ.corrupted ⊆ targetC) (hstat : mode = .static → targetC = rρ.corrupted)
+    (hstat : mode = .static → targetC = rρ.corrupted)
     (OuterRel : Finset (Fin n) → AdaptiveRouterState (ρ.machine κ).State Viewρ n → Prop)
     (hOuter_corrupt : ∀ C rO j, rρ.corrupted ⊆ C → C ⊆ targetC → j ∈ targetC → j ∉ C →
       OuterRel C rO →
@@ -2037,7 +2023,7 @@ private theorem closeEval_checkStatusStep_le {γ : Type} (mode : CorruptionMode)
   conv_rhs =>
     erw [liftAdaptiveNet, Machine.liftRightProgram_bind, Machine.runFrom_bind, bind_map_left,
       bind_assoc]
-  refine closeEval_runSubNet_le mode ρ φ κ C₀ rρ.corrupted targetC hsub hstat OuterRel
+  refine closeEval_runSubNet_le mode ρ φ κ C₀ rρ.corrupted targetC hstat OuterRel
     hOuter_corrupt (((S_D.machine κ).handle qSub).run sS₁) rφ rComp hinitRel _ _ true ?_ ?_
   · intro ⟨rSub, sS'⟩ rφ' rComp' hR' hcφ'
     erw [Machine.runFrom_bind, Machine.runFrom_query, adaptiveExecMachine_handle_inl_status,
@@ -2050,25 +2036,6 @@ private theorem closeEval_checkStatusStep_le {γ : Type} (mode : CorruptionMode)
       pure_bind]
     repeat erw [Equiv.prodAssoc_apply]
     exact htrap _ _ ((Bool.false_or _).trans (decide_eq_true fun h => hne (h.trans hcor_rρ')))
-
-private structure CheckSimRel
-    (ρ : AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (φ : AdaptiveProtocol n SubIn SubOut NQ₂ NR₂ View₂)
-    (S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
-      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)) (κ : ℕ)
-    (s₁ : AbsorbCheckState (ρ.machine κ).State Viewρ n ×
-      ((S_D.machine κ).State × AdaptiveRouterState (φ.machine κ).State View₂ n))
-    (s₂ : ((S_D.machine κ).State × Finset (Fin n)) ×
-      AdaptiveRouterState
-        (AdaptiveComposeState (ρ.machine κ).State Viewρ (φ.machine κ).State View₂ n)
-        (AdaptiveHybridView Viewρ View₂) n) : Prop where
-  notDesync : s₁.1.desynced = false
-  outer : RouterStateRel ρ.memory s₁.1.outer s₂.2.inner.outer
-  sub : RouterStateRel φ.memory s₁.2.2 s₂.2.inner.sub
-  simEq : s₁.2.1 = s₂.1.1
-  expCor : s₂.1.2 = s₁.1.outer.corrupted
-  compCor : s₂.2.corrupted = s₁.1.outer.corrupted
-  subCor : s₁.2.2.corrupted = s₁.1.outer.corrupted
 
 open Classical in
 private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
@@ -2101,7 +2068,11 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
   let M₁ := (absorbAdaptiveCheckMachine (NQ := NQ₁) (NR := NR₁) (View₁ := View₁)
     mode (C₀ κ) ρ κ).comp (adaptiveExecMachine mode φ S_D κ)
   let M₂ := adaptiveExecMachine mode (composeAdaptive ρ φ) (adaptiveHybridSim mode C₀ S_D) κ
-  let R := CheckSimRel ρ φ S_D κ
+  let R : M₁.State → M₂.State → Prop := fun s₁ s₂ =>
+    s₁.1.desynced = false ∧ RouterStateRel ρ.memory s₁.1.outer s₂.2.inner.outer ∧
+    RouterStateRel φ.memory s₁.2.2 s₂.2.inner.sub ∧ s₁.2.1 = s₂.1.1 ∧
+    s₂.1.2 = s₁.1.outer.corrupted ∧ s₂.2.corrupted = s₁.1.outer.corrupted ∧
+    s₁.2.2.corrupted = s₁.1.outer.corrupted
   let Trap : M₁.State → Prop := fun s₁ => s₁.1.desynced = true
   have hinitRel := routerStateRel_composeInit hρ_view hφ_view κ (C₀ κ) sρ₀ sφ₀
   refine Machine.closeEval_runFrom_le_intertwine M₁ M₂ (fun _ => True) R Trap (Z κ z)
@@ -2109,7 +2080,7 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
     _ _ ⟨rfl, hinitRel.1.symm, hinitRel.2.symm, rfl, rfl, rfl, rfl⟩
     (fun x => pure (!x.2.1.desynced && (x.1 == target)))
     (fun x => pure (x.1 == target)) true
-    (fun a s₁ s₂ hR => by simp only [hR.notDesync, Bool.not_false, Bool.true_and, le_rfl])
+    (fun a s₁ s₂ hR => by simp only [hR.1, Bool.not_false, Bool.true_and, le_rfl])
     (fun a s₁ hT => by simp [Trap, hT])
     (fun q s₁ _ _ hT hz =>
       absorbAdaptiveCheckMachine_desynced_preserved _ mode (C₀ κ) ρ κ q s₁ hT hz)
@@ -2200,7 +2171,7 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
         fun C rO => if i ∈ C then RouterStateRel ρ.memory rO rρ' else RouterStateRel ρ.memory rO rρ
       have hcor_rρ' := corrupted_corruptHybridState ρ κ i rρ
       refine closeEval_checkStatusStep_le mode (C₀ κ) ρ φ S_D κ hinit (.corrupt i) sS₁ rρ rρ'
-        rφ rComp (insert i rρ.corrupted) hcor_rρ' (Finset.subset_insert _ _)
+        rφ rComp (insert i rρ.corrupted) hcor_rρ'
         (fun hm => Finset.insert_eq_of_mem (Classical.byContradiction fun h => hstop ⟨hm, h⟩))
         OuterRel
         (fun C rO j hExp _ hjT hjC hOr => by
@@ -2247,7 +2218,7 @@ private theorem closeEval_absorbAdaptiveHybridCheck_le (mode : CorruptionMode)
       dsimp only [adaptiveHybridSimMachine, StateT.run]
       rw [hexp]
     refine closeEval_checkStatusStep_le mode (C₀ κ) ρ φ S_D κ hinit (routedToAdaptiveNetQ q) sS₁
-      rρ rρ rφ rComp rρ.corrupted rfl Finset.Subset.rfl (fun _ => rfl)
+      rρ rρ rφ rComp rρ.corrupted rfl (fun _ => rfl)
       (fun _ rO => RouterStateRel ρ.memory rO rρ)
       (fun _ _ _ hExp _ hjT hjC => absurd (hExp hjT) hjC)
       { sub := hS, corEq := hcφ.trans hcComp.symm, outerCor := hO.2.1.symm.trans hcComp.symm

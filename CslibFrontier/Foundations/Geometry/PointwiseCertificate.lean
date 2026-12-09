@@ -130,16 +130,6 @@ private theorem mem_translate {d : ℕ} [NeZero d] {S : Finset (Fin d)} {h i : F
   · intro hi
     exact ⟨i - h, hi, by simp⟩
 
-private theorem one_le_logb_two {d : ℕ} (hd : 2 ≤ d) : 1 ≤ logb 2 (d : ℝ) := by
-  have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd
-  rw [Real.le_logb_iff_rpow_le one_lt_two (by linarith)]
-  simpa using hdR
-
-private theorem logb_two_mul_mul {x y : ℝ} (hx : 0 < x) (hy : 0 < y) :
-    logb 2 (2 * x * y) = 1 + logb 2 x + logb 2 y := by
-  rw [Real.logb_mul (by positivity) hy.ne', Real.logb_mul two_ne_zero hx.ne',
-    Real.logb_self_eq_one one_lt_two]
-
 /-- **The pointwise certificate for given parameters, from the lamp sources.** With `B ≥ B₀`
 lamps, `16 ≤ c₀ B`, `r ≥ 1` digits per lamp, `S = r log₂ d`, a digit budget `b ∈ [1, S]` with
 `b ≤ c₀ log₂ d / 16`, and the Kraft conditions, some cone in the class has unit centered sites `u_i`
@@ -160,7 +150,8 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
   set m := logb 2 (d : ℝ)
   set Sb := (r : ℝ) * m with hSb
   have hc₀ := M.c₀_pos
-  have hm1 : 1 ≤ m := one_le_logb_two hd
+  have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd
+  have hm1 : 1 ≤ m := (Real.le_logb_iff_rpow_le one_lt_two (by linarith)).2 (by simpa using hdR)
   have : NeZero d := ⟨by omega⟩
   have hS1 : 1 ≤ Sb := one_le_mul_of_one_le_of_one_le (by exact_mod_cast hr) hm1
   have hB1 : 1 ≤ B := Nat.cast_pos (α := ℝ).mp (by nlinarith)
@@ -355,7 +346,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     Filter.eventually_ge_atTop 2] with d hdη hdK hd2 D _ S hS0 hSα hD
   have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd2
   set m := logb 2 (d : ℝ)
-  have hm1 : 1 ≤ m := one_le_logb_two hd2
+  have hm1 : 1 ≤ m := (Real.le_logb_iff_rpow_le one_lt_two (by linarith)).2 (by simpa using hdR)
   have : Nonempty D := ⟨hS0.choose⟩
   set N := Fintype.card D
   have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 Fintype.card_pos
@@ -380,7 +371,9 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     have hQle : Q ≤ (1 + max Cη 1) * (d : ℝ) ^ η := by
       have hQexp : Q = 1 + 2 * m + logb 2 (N : ℝ) := by
         rw [show Q = logb 2 (2 * (d : ℝ) ^ 2 * N) from rfl,
-          logb_two_mul_mul (by positivity) (by positivity), Real.logb_pow]
+          Real.logb_mul (by positivity) (by positivity),
+          Real.logb_mul two_ne_zero (by positivity),
+          Real.logb_self_eq_one one_lt_two, Real.logb_pow]
         norm_num [m]
       have hCη : Cη * (d : ℝ) ^ η ≤ max Cη 1 * (d : ℝ) ^ η :=
         mul_le_mul_of_nonneg_right (le_max_left Cη 1) (by positivity)
@@ -398,7 +391,8 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     have hKm : K ≤ (c' - (α + η)) * m := by rwa [div_le_iff₀ hδ, mul_comm] at hdK
     have hb_eq : b = 4 + logb 2 ((B * r : ℕ) : ℝ) + logb 2 (t : ℝ) := by
       dsimp only [b]
-      rw [logb_two_mul_mul (by positivity) (by positivity)]
+      rw [Real.logb_mul (by positivity) (by positivity),
+        Real.logb_mul two_ne_zero (by positivity), Real.logb_self_eq_one one_lt_two]
       ring
     linarith
   -- The certificate.

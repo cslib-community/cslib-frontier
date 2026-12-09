@@ -3056,8 +3056,8 @@ private theorem kbkf_invA {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))
     · rcases (kbkf_mem_matrix_pos_iff hn).1 hc_mat with rfl | ⟨pol, i, rfl⟩ | ⟨pol, rfl⟩ |
         ⟨pol, j, rfl⟩
       · simp [kbkfRoot, hn] at hm
-      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq,
-          and_true, Bool.true_eq_false, and_false, or_false] at hm
+      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, Prod.mk.injEq, and_true,
+          Bool.true_eq_false, and_false, or_false] at hm
         rcases hm with h | ⟨h, _⟩
         · exact absurd h (kbkfDE_ne_f pol _ _).symm
         · cases h
@@ -3235,8 +3235,8 @@ private theorem kbkf_hasX_of_posDE {n : ℕ} (hn : 0 < n) {ls : List (Clause (KB
     · rcases (kbkf_mem_matrix_pos_iff hn).1 hc_mat with rfl | ⟨pol', k, rfl⟩ | ⟨pol', rfl⟩ |
         ⟨pol', j, rfl⟩
       · simp [kbkfRoot, hn] at hde
-      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq,
-          and_true, Bool.true_eq_false, and_false, or_false] at hde
+      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, Prod.mk.injEq, and_true,
+          Bool.true_eq_false, and_false, or_false] at hde
         rcases hde with h | ⟨h, _⟩
         · obtain ⟨rfl, hk⟩ := kbkfDE_eq_iff.1 h
           rw [hk]
@@ -3314,25 +3314,6 @@ private def KBKFInvBOut {n : ℕ} (j : Fin (n - 1)) (c : Clause (KBKFVar n)) : P
   (.x ⟨j.val, by omega⟩, true) ∈ c ∨
   (.x ⟨j.val, by omega⟩, false) ∈ c
 
-private theorem KBKFInvBCond.imp {n : ℕ} {hn : 0 < n} {c₁ c₂ : Clause (KBKFVar n)}
-    (h : KBKFInvBCond hn c₁)
-    (hf : ∀ {l : Literal (KBKFVar n)},
-      (l = (.d ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩, true) ∨
-        l = (.e ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩, true) ∨
-        ∃ m, l = (.f m, false)) → l ∈ c₁ → l ∈ c₂) :
-    KBKFInvBCond hn c₂ :=
-  Or.imp (hf (Or.inl rfl))
-    (Or.imp (hf (Or.inr (Or.inl rfl))) fun ⟨m, hm⟩ => ⟨m, hf (Or.inr (Or.inr ⟨m, rfl⟩)) hm⟩) h
-
-private theorem KBKFInvBOut.imp {n : ℕ} {j : Fin (n - 1)} {c₁ c₂ : Clause (KBKFVar n)}
-    (h : KBKFInvBOut j c₁)
-    (hf : ∀ {l : Literal (KBKFVar n)},
-      (l = (.f ⟨j.val, by omega⟩, false) ∨
-        l = (.x ⟨j.val, by omega⟩, true) ∨
-        l = (.x ⟨j.val, by omega⟩, false)) → l ∈ c₁ → l ∈ c₂) :
-    KBKFInvBOut j c₂ :=
-  Or.imp (hf (Or.inl rfl)) (Or.imp (hf (Or.inr (Or.inl rfl))) (hf (Or.inr (Or.inr rfl)))) h
-
 private theorem kbkf_invB_axiom {n : ℕ} (hn : 0 < n) {c : Clause (KBKFVar n)}
     (hc : c ∈ (kbkfPCNF n).matrix) (hcond : KBKFInvBCond hn c) (j : Fin (n - 1)) :
     KBKFInvBOut j c := by
@@ -3364,43 +3345,43 @@ private theorem kbkf_invB {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))
     ∀ {c : Clause (KBKFVar n)}, c ∈ ls → KBKFInvBCond hn c →
       (∀ m : Fin n, (.f m, true) ∉ c) → ∀ j : Fin (n - 1), KBKFInvBOut j c := by
   let last : Fin n := ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩
+  have impOut {j : Fin (n - 1)} {c₁ c₂ : Clause (KBKFVar n)} (h : KBKFInvBOut j c₁)
+      (hf : ∀ {l}, l ∈ c₁ → (l.1 = .f ⟨j.val, by omega⟩ ∨ l.1 = .x ⟨j.val, by omega⟩) → l ∈ c₂) :
+      KBKFInvBOut j c₂ :=
+    h.imp (fun hm => hf hm (Or.inl rfl))
+      (Or.imp (fun hm => hf hm (Or.inr rfl)) (fun hm => hf hm (Or.inr rfl)))
   induction hpf with
-  | nil =>
-    intro _ hc
-    simp at hc
+  | nil => exact fun hc => by simp at hc
   | axiom_ _ hc_mat _ ih =>
-    intro c hc hcond hnoF j
-    rcases List.mem_cons.1 hc with rfl | hc'
-    · exact kbkf_invB_axiom hn hc_mat hcond j
-    · exact ih hc' hcond hnoF j
+    exact fun hc hcond hnoF j => (List.mem_cons.1 hc).elim
+      (fun h => h ▸ kbkf_invB_axiom hn hc_mat (h ▸ hcond) j) (fun hc' => ih hc' hcond hnoF j)
   | @resolvent ls' c₁ c₂ p h0 h₁ h₂ hp hv₁ hv₂ _ ih =>
     intro c hc hcond hnoF j
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hpex : (kbkfPCNF n).isEx p = true := hp.resolve_right (by simp)
-      have hpsome : (kbkfExIdx p).isSome := (kbkfExIdx_eq_some_iff_isEx p).2 hpex
+    · have hpsome : (kbkfExIdx p).isSome :=
+        (kbkfExIdx_eq_some_iff_isEx p).2 (hp.resolve_right (by simp))
       have hlift_de (hnotf : ∀ m : Fin n, p ≠ .f m) (hnotx : ∀ i : Fin n, p ≠ .x i) :
           KBKFInvBOut j (c₁.resolvent c₂ p) := by
         have lift {c' : Clause (KBKFVar n)} (hc' : c' ∈ ls')
             (hkeep : ∀ l ∈ c', l.1 ≠ p → l ∈ c₁.resolvent c₂ p) (hcond' : KBKFInvBCond hn c') :=
-          (ih hc' hcond' (fun m hm => hnoF m (hkeep _ hm (hnotf m).symm)) j).imp fun hl hm =>
-            hkeep _ hm (by rcases hl with rfl | rfl | rfl <;>
-              first | exact (hnotf _).symm | exact (hnotx _).symm)
-        have hk1 : ∀ l ∈ c₁, l.1 ≠ p → l ∈ c₁.resolvent c₂ p :=
-          fun _ hl hne => Clause.mem_resolvent.2 (Or.inl ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)
+          impOut (ih hc' hcond' (fun m hm => hnoF m (hkeep _ hm (hnotf m).symm)) j)
+            fun hm hv => hkeep _ hm (hv.elim (· ▸ (hnotf _).symm) (· ▸ (hnotx _).symm))
         have hk2 : ∀ l ∈ c₂, l.1 ≠ p → l ∈ c₁.resolvent c₂ p :=
           fun _ hl hne => Clause.mem_resolvent.2 (Or.inr ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)
+        have hde1 {v : KBKFVar n} (hv : (kbkfExIdx v).isSome) (h1 : (v, true) ∈ c₁)
+            (hne1 : (v, true) ≠ (p, true)) : False :=
+          absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 v p hv hpsome h1 hv₁)) hne1
         rcases hcond with h | h | ⟨m, h⟩
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, hne1⟩ | ⟨h2, _⟩
-          · exact absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 (.d last) p
-              (by simp [kbkfExIdx]) hpsome h1 hv₁)) hne1
-          · exact lift h₂ hk2 (Or.inl h2)
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, hne1⟩ | ⟨h2, _⟩
-          · exact absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 (.e last) p
-              (by simp [kbkfExIdx]) hpsome h1 hv₁)) hne1
-          · exact lift h₂ hk2 (Or.inr (Or.inl h2))
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, _⟩ | ⟨h2, _⟩
-          · exact lift h₁ hk1 (Or.inr (Or.inr ⟨m, h1⟩))
-          · exact lift h₂ hk2 (Or.inr (Or.inr ⟨m, h2⟩))
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, hne1⟩ => (hde1 (by simp [kbkfExIdx]) h1 hne1).elim)
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inl h2)
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, hne1⟩ => (hde1 (by simp [kbkfExIdx]) h1 hne1).elim)
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inr (Or.inl h2))
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, _⟩ => lift h₁ (fun _ hl hne => Clause.mem_resolvent.2
+              (Or.inl ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)) (Or.inr (Or.inr ⟨m, h1⟩)))
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inr (Or.inr ⟨m, h2⟩))
       cases p with
       | f m₀ =>
         have hc1F := kbkf_invA hn h0 h₁ m₀ hv₁
@@ -3410,19 +3391,21 @@ private theorem kbkf_invB {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))
               (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩)))
           · exact Or.inr (Or.inr (Clause.mem_resolvent.2
               (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩)))
-        · have hnot1 : ∀ {l : Literal (KBKFVar n)},
-              (l = (.d last, true) ∨ l = (.e last, true) ∨ ∃ m, l = (.f m, false)) → l ∉ c₁ := by
-            rintro l hl hm
-            rcases hc1F with hF | hF <;> rw [hF] at hm <;>
-              rcases hl with rfl | rfl | ⟨m, rfl⟩ <;> simp [kbkfFClause] at hm
-          have hcond2 : KBKFInvBCond hn c₂ :=
-            hcond.imp fun hl h =>
-              (Clause.mem_resolvent.1 h).elim (fun ⟨h1, _⟩ => absurd h1 (hnot1 hl)) And.left
-          exact (ih h₂ hcond2
-            (fun m hm => hnoF m (Clause.mem_resolvent.2 (Or.inr ⟨hm, by simp⟩))) j).imp
-            fun hl hm => Clause.mem_resolvent.2 (Or.inr ⟨hm, by
-              rcases hl with rfl | rfl | rfl <;> simp [hjm]⟩)
-      | x r => simp [kbkf_isEx_x] at hpex
+        · have hmem2 {l : Literal (KBKFVar n)} (h1 : l ≠ (.f m₀, true)) (h2 : l.1 ≠ .x m₀)
+              (hm : l ∈ c₁.resolvent c₂ (.f m₀)) : l ∈ c₂ :=
+            (Clause.mem_resolvent.1 hm).elim (fun ⟨hm1, _⟩ => by
+              rcases hc1F with hF | hF <;> simp only [hF, kbkfFClause, List.mem_cons,
+                List.not_mem_nil, or_false] at hm1 <;>
+                rcases hm1 with rfl | rfl <;> first | exact absurd rfl h1 | exact absurd rfl h2)
+              And.left
+          exact impOut (ih h₂
+            (hcond.imp (hmem2 (by simp) (by simp))
+              (Or.imp (hmem2 (by simp) (by simp)) fun ⟨m, h⟩ => ⟨m, hmem2 (by simp) (by simp) h⟩))
+            (fun m hm => hnoF m (Clause.mem_resolvent.2 (Or.inr ⟨hm, by simp⟩))) j)
+            fun {l} hm hv => Clause.mem_resolvent.2 (Or.inr ⟨hm, fun heq => by
+              have hv' : l.1 = .f m₀ := congrArg Prod.fst heq
+              rcases hv with h | h <;> simp [h, hjm] at hv'⟩)
+      | x r => simp [kbkfExIdx] at hpsome
       | d r | e r => exact hlift_de (by simp) (by simp)
     · exact ih hc' hcond hnoF j
   | univRed u _ hc_in hu hred ih =>
@@ -3431,21 +3414,21 @@ private theorem kbkf_invB {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))
     · obtain ⟨k, rfl⟩ := kbkf_exists_x_of_isAll hu
       have hne_k : k ≠ ⟨j.val, by omega⟩ := fun hk => by
         subst hk
-        have hj_lt := j.isLt
-        rcases hcond with h | h | ⟨m, h⟩
-        · have hlev := hred (.d last, true) (List.mem_filter.1 h).1 (kbkf_isEx_d last)
-          simp only [kbkf_level_d, kbkf_level_x, last] at hlev
-          omega
-        · have hlev := hred (.e last, true) (List.mem_filter.1 h).1 (kbkf_isEx_e last)
-          simp only [kbkf_level_e, kbkf_level_x, last] at hlev
-          omega
-        · have hlev := hred (.f m, false) (List.mem_filter.1 h).1 (kbkf_isEx_f m)
-          simp only [kbkf_level_f, kbkf_level_x] at hlev
-          omega
-      exact (ih hc_in (hcond.imp fun _ h => (List.mem_filter.1 h).1)
-          (fun m hm => hnoF m (List.mem_filter.2 ⟨hm, by simp⟩)) j).imp fun hl hm =>
-        List.mem_filter.2 ⟨hm, decide_eq_true (by
-          rcases hl with rfl | rfl | rfl <;> simp [hne_k.symm])⟩
+        rcases hcond with h | h | ⟨m, h⟩ <;>
+          (have hlev := hred _ (List.mem_filter.1 h).1
+             (by first | exact kbkf_isEx_d last | exact kbkf_isEx_e last | exact kbkf_isEx_f m)
+           first
+             | rw [kbkf_level_d, kbkf_level_x] at hlev
+             | rw [kbkf_level_e, kbkf_level_x] at hlev
+             | rw [kbkf_level_f, kbkf_level_x] at hlev
+           dsimp only at hlev
+           omega)
+      exact impOut (ih hc_in
+          (hcond.imp (fun h => (List.mem_filter.1 h).1)
+            (Or.imp (fun h => (List.mem_filter.1 h).1) fun ⟨m, h⟩ => ⟨m, (List.mem_filter.1 h).1⟩))
+          (fun m hm => hnoF m (List.mem_filter.2 ⟨hm, by simp⟩)) j)
+        fun hm hv => List.mem_filter.2 ⟨hm, decide_eq_true
+          (hv.elim (fun h => by simp [h]) (fun h => by simp [h, hne_k.symm]))⟩
     · exact ih hc' hcond hnoF j
 
 private def kbkfGoodDE {n : ℕ} (w : Fin (n - 1) → Bool) (i : Fin (n - 1)) : KBKFVar n :=
