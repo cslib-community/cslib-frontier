@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.LogSpaceTruthTable
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
-import CslibFrontier.Computability.Complexity.Problems.STCON.Header
+import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -59,31 +59,20 @@ namespace Cslib.Complexity
 
 open _root_.Turing.MultiTapeTM
 
-private theorem stcon_fields_logSpace :
-    ComputableInLogSpace STCONInstance.n encSTCON encUnary ∧
-    ComputableInLogSpace (fun I : STCONInstance => I.s.val) encSTCON encUnary ∧
-    ComputableInLogSpace (fun I : STCONInstance => I.t.val) encSTCON encUnary ∧
-    ComputableInLogSpace STCONInstance.matrix encSTCON encBits := by
-  have hraw : ComputableInLogSpace STCONInstance.encode encSTCON encBits := .of_eq fun _ => rfl
-  obtain ⟨hn, hrem₁⟩ := computableInLogSpace_splitUnary hraw fun _ => rfl
-  obtain ⟨hs, hrem₂⟩ := computableInLogSpace_splitUnary hrem₁ fun _ => rfl
-  obtain ⟨ht, hmat⟩ := computableInLogSpace_splitUnary hrem₂ fun _ => rfl
-  exact ⟨hn, hs, ht, hmat⟩
-
 /-- Adjacency predicate of the uniform-stride parallel-OR graph: source `0` enters every block's
 source, every block's target exits to sink `1`, and each block `i` copies the arcs of `g i` on
 offsets `< (g i).n` (leaving padding offsets isolated). -/
 private def parallelOrEdge (M : ℕ) (g : ℕ → STCONInstance) (u v : ℕ) : Bool :=
   (decide (u = 0) && decide (2 ≤ v) &&
       decide ((v - 2) % M = (g ((v - 2) / M)).s.val)) ||
-    (decide (2 ≤ u) && decide (v = 1) &&
-      decide ((u - 2) % M = (g ((u - 2) / M)).t.val)) ||
-    (decide (2 ≤ u) && decide (2 ≤ v) &&
-      decide ((u - 2) / M = (v - 2) / M) &&
-      decide ((u - 2) % M < (g ((u - 2) / M)).n) &&
-      decide ((v - 2) % M < (g ((u - 2) / M)).n) &&
-      ((g ((u - 2) / M)).matrix.drop
-        ((u - 2) % M * (g ((u - 2) / M)).n + (v - 2) % M)).headD false)
+    ((decide (2 ≤ u) && decide (v = 1) &&
+        decide ((u - 2) % M = (g ((u - 2) / M)).t.val)) ||
+      (decide (2 ≤ u) && decide (2 ≤ v) &&
+        decide ((u - 2) / M = (v - 2) / M) &&
+        decide ((u - 2) % M < (g ((u - 2) / M)).n) &&
+        decide ((v - 2) % M < (g ((u - 2) / M)).n) &&
+        ((g ((u - 2) / M)).matrix.drop
+          ((u - 2) % M * (g ((u - 2) / M)).n + (v - 2) % M)).headD false))
 
 private def parallelOr (r M : ℕ) (g : ℕ → STCONInstance) : STCONInstance where
   n := 2 + r * M
@@ -105,68 +94,52 @@ private theorem exists_of_parallelOr_mem_STCON {r M : ℕ} {g : ℕ → STCONIns
     | @tail y z _ hyz ih =>
       simp only [STCONInstance.Adj, parallelOr, parallelOrEdge, Bool.or_eq_true, Bool.and_eq_true,
         decide_eq_true_eq] at hyz
-      rcases hyz with (⟨⟨-, hz2⟩, hs⟩ | ⟨⟨hy2, hz1⟩, ht⟩) | ⟨⟨⟨⟨⟨hy2, hz2⟩, hblk⟩, _⟩, hzn⟩, hbit⟩
-      · have hlt : z.val - 2 < M * r := by
-          have hz := z.isLt
-          rw [Nat.mul_comm M r]
-          omega
-        have hi : (z.val - 2) / M < r := Nat.div_lt_of_lt_mul hlt
+      rcases hyz with ⟨⟨-, hz2⟩, hs⟩ | hbc
+      · have hi : (z.val - 2) / M < r :=
+          Nat.div_lt_of_lt_mul (Nat.mul_comm r M ▸ (Nat.sub_lt_left_of_lt_add hz2 z.isLt))
         have hx : (z.val - 2) % M < (g ((z.val - 2) / M)).n :=
           hs ▸ (g ((z.val - 2) / M)).s.isLt
-        refine .inr (.inr ⟨hz2, hi, hx, ?_⟩)
-        exact (Fin.ext hs.symm : (g ((z.val - 2) / M)).s = ⟨_, hx⟩) ▸ .refl
-      · rcases ih with h0 | ⟨h1, _⟩ | ⟨-, hi, hx, hpath⟩
-        · omega
-        · omega
-        · refine .inr (.inl ⟨hz1, _, hi, ?_⟩)
-          rw [mem_STCON]
-          exact (Fin.ext ht : (⟨_, hx⟩ : Fin _) = (g ((y.val - 2) / M)).t) ▸ hpath
-      · rcases ih with h0 | ⟨h1, _⟩ | ⟨-, hi, hx, hpath⟩
-        · omega
-        · omega
+        exact .inr (.inr ⟨hz2, hi, hx, (Fin.ext hs.symm : (g _).s = ⟨_, hx⟩) ▸ .refl⟩)
+      · have hy2 : 2 ≤ y.val := by
+          rcases hbc with ⟨⟨h, _⟩, _⟩ | ⟨⟨⟨⟨⟨h, _⟩, _⟩, _⟩, _⟩, _⟩ <;> exact h
+        obtain ⟨-, hi, hx, hpath⟩ := (ih.resolve_left (by omega)).resolve_left (by omega)
+        rcases hbc with ⟨⟨-, hz1⟩, ht⟩ | ⟨⟨⟨⟨⟨-, hz2⟩, hblk⟩, _⟩, hzn⟩, hbit⟩
+        · exact .inr (.inl ⟨hz1, _, hi,
+            mem_STCON.mpr ((Fin.ext ht : (⟨_, hx⟩ : Fin _) = (g _).t) ▸ hpath)⟩)
         · rw [List.headD_eq_head?, List.head?_drop, ← List.getD_eq_getElem?_getD,
             (g ((y.val - 2) / M)).getD_matrix ⟨_, hx⟩ ⟨_, hzn⟩] at hbit
           refine .inr (.inr ⟨hz2, ?_⟩)
           rw [← hblk]
           exact ⟨hi, hzn, hpath.tail hbit⟩
-  rcases hinv (parallelOr r M g).t h with h0 | ⟨-, hex⟩ | ⟨h2, _⟩
-  · exact absurd h0 (by simp [parallelOr])
-  · exact hex
-  · exact absurd h2 (by simp [parallelOr])
+  exact (((hinv (parallelOr r M g).t h).resolve_left (by simp [parallelOr])).resolve_right
+    (by simp [parallelOr])).2
 
 private theorem parallelOr_mem_STCON_of_exists {r M : ℕ} {g : ℕ → STCONInstance}
     (hM : ∀ i < r, (g i).n ≤ M) {i : ℕ} (hi : i < r) (hg : g i ∈ STCON) :
     parallelOr r M g ∈ STCON := by
   have hni : (g i).n ≤ M := hM i hi
   let emb (x : Fin (g i).n) : Fin (2 + r * M) :=
-    ⟨2 + (i * M + x.val), by
-      have hx : x.val < M := x.isLt.trans_le hni
-      have h : i * M + x.val < r * M := by
-        rw [Nat.mul_comm i M]
-        exact Nat.mul_add_lt_mul_of_lt_of_lt hi hx
-      omega⟩
+    ⟨2 + (i * M + x.val), Nat.add_lt_add_left
+      (Nat.mul_comm i M ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi (x.isLt.trans_le hni)) 2⟩
   have hdiv (x : Fin (g i).n) : ((emb x).val - 2) / M = i := by
-    change (2 + (i * M + x.val) - 2) / M = i
-    rw [Nat.add_sub_cancel_left]
-    exact Nat.mul_add_div_of_lt i (x.isLt.trans_le hni)
+    simpa only [emb, Nat.add_sub_cancel_left] using Nat.mul_add_div_of_lt i (x.isLt.trans_le hni)
   have hmod (x : Fin (g i).n) : ((emb x).val - 2) % M = x.val := by
-    change (2 + (i * M + x.val) - 2) % M = x.val
-    rw [Nat.add_sub_cancel_left, Nat.mul_comm, Nat.mul_add_mod]
-    exact Nat.mod_eq_of_lt (x.isLt.trans_le hni)
+    simpa only [emb, Nat.add_sub_cancel_left, Nat.mul_comm i M, Nat.mul_add_mod] using
+      Nat.mod_eq_of_lt (x.isLt.trans_le hni)
   have hge (x : Fin (g i).n) : 2 ≤ (emb x).val := Nat.le_add_right 2 _
   have hsrc : (parallelOr r M g).Adj (parallelOr r M g).s (emb (g i).s) := by
     simp only [STCONInstance.Adj, parallelOr, parallelOrEdge, Bool.or_eq_true, Bool.and_eq_true,
       decide_eq_true_eq]
-    exact .inl (.inl ⟨⟨trivial, hge _⟩, by rw [hdiv, hmod]⟩)
+    exact .inl ⟨⟨trivial, hge _⟩, by rw [hdiv, hmod]⟩
   have htgt : (parallelOr r M g).Adj (emb (g i).t) (parallelOr r M g).t := by
     simp only [STCONInstance.Adj, parallelOr, parallelOrEdge, Bool.or_eq_true, Bool.and_eq_true,
       decide_eq_true_eq]
-    exact .inl (.inr ⟨⟨hge _, trivial⟩, by rw [hdiv, hmod]⟩)
+    exact .inr (.inl ⟨⟨hge _, trivial⟩, by rw [hdiv, hmod]⟩)
   have hmid : Relation.ReflTransGen (parallelOr r M g).Adj (emb (g i).s) (emb (g i).t) := by
     refine Relation.ReflTransGen.lift emb (fun x y hxy => ?_) _ _ hg
     simp only [STCONInstance.Adj, parallelOr, parallelOrEdge, Bool.or_eq_true, Bool.and_eq_true,
       decide_eq_true_eq]
-    right
+    refine .inr (.inr ?_)
     rw [hdiv, hdiv, hmod, hmod, List.headD_eq_head?, List.head?_drop,
       ← List.getD_eq_getElem?_getD, (g i).getD_matrix x y]
     exact ⟨⟨⟨⟨⟨hge x, hge y⟩, rfl⟩, x.isLt⟩, y.isLt⟩, hxy⟩
@@ -190,35 +163,13 @@ private theorem computableInLogSpace_parallelOr {α : Type} {encA : α ↪ List 
     (hM : ComputableInLogSpace M encA encUnary)
     (hg : ComputableInLogSpace g (encProd encA encUnary) encSTCON) :
     ComputableInLogSpace (fun a => parallelOr (r a) (M a) fun i => g (a, i)) encA encSTCON := by
-  obtain ⟨hSn, hSs, hSt, hSmat⟩ := stcon_fields_logSpace
   let N (a : α) : ℕ := 2 + r a * M a
   have hN : ComputableInLogSpace N encA encUnary := by logspace [N]
-  have hN2 : ComputableInLogSpace (fun a => N a * N a) encA encUnary := hN.unaryMul hN
-  have hgu : ComputableInLogSpace
-      (fun p : α × ℕ => g (p.1, (p.2 / N p.1 - 2) / M p.1))
-      (encProd encA encUnary) encSTCON := by logspace
-  have hgv : ComputableInLogSpace
-      (fun p : α × ℕ => g (p.1, (p.2 % N p.1 - 2) / M p.1))
-      (encProd encA encUnary) encSTCON := by logspace
-  have hgn := hSn.comp' hgu
-  have hgt := hSt.comp' hgu
-  have hgs := hSs.comp' hgv
-  have hgm := hSmat.comp' hgu
-  have hbit : ComputableInLogSpace
-      (fun p : α × ℕ => ((g (p.1, (p.2 / N p.1 - 2) / M p.1)).matrix.drop
-        ((p.2 / N p.1 - 2) % M p.1 * (g (p.1, (p.2 / N p.1 - 2) / M p.1)).n +
-          (p.2 % N p.1 - 2) % M p.1)).headD false)
-      (encProd encA encUnary) encBool :=
-    (ComputableInLogSpace.bitsHeadD false).comp' (by logspace)
-  have hmat : ComputableInLogSpace
-      (fun a => (List.range (N a * N a)).map fun k =>
-        parallelOrEdge (M a) (fun i => g (a, i)) (k / N a) (k % N a))
-      encA encBits :=
-    hN2.mapToBits_range
-      (f := fun p => parallelOrEdge (M p.1) (fun i => g (p.1, i)) (p.2 / N p.1) (p.2 % N p.1))
-      (by
-        dsimp only [parallelOrEdge]
-        logspace)
+  have hmat := (hN.unaryMul hN).mapToBits_range
+    (f := fun p => parallelOrEdge (M p.1) (fun i => g (p.1, i)) (p.2 / N p.1) (p.2 % N p.1))
+    (by
+      dsimp only [parallelOrEdge]
+      logspace)
   have hword : ComputableInLogSpace
       (fun a => List.replicate (N a) true ++ [false, false, true, false] ++
         (List.range (N a * N a)).map fun k =>
@@ -244,8 +195,6 @@ theorem LogSpaceDTTReducible.mem_NL (h : LogSpaceDTTReducible encA encB A B) (hB
   have hg : ComputableInLogSpace g (encProd encA encUnary) encSTCON := hf.comp hq
   obtain ⟨C, d, hC⟩ := hg.polyBounded_length.exists_le
   let M (a : α) : ℕ := C * (2 * (encA a).length + r a + 2) ^ d
-  have hlen : ComputableInLogSpace (fun a => (encA a).length) encA encUnary :=
-    ComputableInLogSpace.bitsLength.comp' (.of_eq fun _ => rfl)
   have hM_comp : ComputableInLogSpace M encA encUnary := by logspace [M]
   have hM_bound (a : α) (i : ℕ) (hi : i < r a) : (g (a, i)).n ≤ M a :=
     calc (g (a, i)).n ≤ (encSTCON (g (a, i))).length := (g (a, i)).n_le_length_encode

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
-import CslibFrontier.Computability.Complexity.Problems.STCON.Header
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.UnaryHeader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.LogSpace

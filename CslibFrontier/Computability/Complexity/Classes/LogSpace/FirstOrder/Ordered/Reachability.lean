@@ -14,7 +14,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reduction
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
-import CslibFrontier.Computability.Complexity.Problems.STCON.Header
+import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Foundations.Relation.Transport
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
@@ -484,11 +484,6 @@ private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
 
 private theorem computableInLogSpace_stconToSTEncoded :
     ComputableInLogSpace stconToSTEncoded encSTCON encStructure := by
-  have hraw : ComputableInLogSpace STCONInstance.encode encSTCON encBits :=
-    ComputableInLogSpace.of_eq fun _ => rfl
-  obtain ⟨hn, hrem₁⟩ := computableInLogSpace_splitUnary hraw fun _ => rfl
-  obtain ⟨hs, hrem₂⟩ := computableInLogSpace_splitUnary hrem₁ fun _ => rfl
-  obtain ⟨ht, hmat⟩ := computableInLogSpace_splitUnary hrem₂ fun _ => rfl
   unfold stconToSTEncoded rawOneHot
   fun_prop
 
