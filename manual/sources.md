@@ -674,6 +674,14 @@ Section 1 defines even and odd palindromes of radius `R` centered at a position 
 Section 1 also states that Manacher's algorithm computes the maximal radii at all positions in linear time.
 The journal text was not inspected.
 
+<a id="arakibarakfurukawalichterlindellnofoharawatzmanweinstein2017"></a>
+## arakibarakfurukawalichterlindellnofoharawatzmanweinstein2017
+
+Toshinori Araki, Assi Barak, Jun Furukawa, Tamar Lichter, Yehuda Lindell, Ariel Nof, Kazuma Ohara, Adi Watzman and Or Weinstein.
+"Optimized Honest-Majority MPC for Malicious Adversaries -- Breaking the 1 Billion-Gate Per Second Barrier."
+*2017 IEEE Symposium on Security and Privacy (SP)*, 843–862, IEEE, 2017 (bibliography key `ArakiBarakFurukawaLichterLindellNofOharaWatzmanWeinstein2017`). https://doi.org/10.1109/SP.2017.15 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security 3-party replicated-secret-sharing multiplication and verification primitives.
+
 <a id="arorabarak07"></a>
 ## arorabarak07
 
@@ -1095,6 +1103,15 @@ Richard Beigel and John Gill.
 (Re-inspected during #3554): Property 8(ii), p. 4 (binomial coefficients `C(f, g)` of #P functions with polynomially bounded UPF `g` are in #P, specialized locally to FP `g`), Corollary 20 (`C(n, p^k) ≢ 0 mod p` iff the base-`p` digit of `n` at `p^k` is nonzero), Proposition 29 (`j ∣ k` gives `MOD_jP ⊆ MOD_kP`) and Theorem 30 (`MOD_{k^i}P = MOD_kP` for prime `k` and `i ≥ 1`), Theorem 32 (Hertrampf characterization of `MOD_{jk}P`), Corollaries 33–35, p. 16 (Corollary 33 is prime-factor union decomposition, Corollary 34 is squarefree collapse, Corollary 35 is ordinary union closure), and Hertrampf remark (intersection closure yields complement closure).
 `CslibFrontier/Computability/Complexity/Classes/ModP/Composite.lean` contains a locally reconstructed proof of the Hertrampf characterization (the 1990 original was not inspected).
 Numbering follows the author's version; the journal pagination is from the DOI record and the typeset journal numbering was not checked.
+
+<a id="beimellivnepadro2008"></a>
+## beimellivnepadro2008
+
+Amos Beimel, Noam Livne, and Carles Padró.
+"Matroids Can Be Far from Ideal Secret Sharing."
+In *Theory of Cryptography (TCC 2008)*, Lecture Notes in Computer Science 4948, 194–212, Springer, 2008 (bibliography key `BeimelLivnePadro2008`). https://doi.org/10.1007/978-3-540-78524-8_12.
+Bibliographic metadata was verified via Crossref on 2026-12-09 UTC; the paywalled SpringerLink proceedings PDF was not inspected locally, so internal theorem and page locators are not attributed here.
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for the Zhang–Yeung information-rate upper bounds `9 / 10` on `V_6` and `10 / 11` on `V_1` (`V_8`), consulted via [metcalfburton2011](#metcalfburton2011) (Abstract, Section 1 p. 2, and Section 6 p. 8).
 
 <a id="bellareboldyrevamicali2000"></a>
 ## bellareboldyrevamicali2000
@@ -2394,6 +2411,14 @@ Lijie Chen, Roei Tell and R. Ryan Williams.
 "Derandomization vs Refutation: A Unified Framework for Characterizing Derandomization."
 *2023 IEEE 64th Annual Symposium on Foundations of Computer Science (FOCS)*, 1008–1047, 2023; full version ECCC TR23-105 (bibliography key `ChenTellWilliams2023`). https://doi.org/10.1109/FOCS57990.2023.00062 ; open ECCC PDF https://eccc.weizmann.ac.il/report/2023/105/download/ . Checked directly on 2026-12-07 UTC against the ECCC TR23-105 PDF (73 pages, SHA-256 `5f5f68585d2a76c7604d91e7c614aa5a107061fedec857284175b4702a2d6dfc`; FOCS 2023 proceedings pagination unverified): §3.3 Theorem 3.16 (printed p. 23, PDF p. 25, prefix-density search-to-decision witness finding) and §6.1 Theorem 6.4 (printed p. 50, PDF p. 52, derandomization `prP = prBPP` implies deterministic refutation via Theorem 3.16).
 Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for the direct polynomial-time verifier equivalence between `PromiseBPP ⊆ PromiseP`, targeted hitting-set generators, and deterministic single-witness refutation (combining Theorem 3.16 with shift-covering); the streaming `str-TISP` and `TC⁰` characterizations (Theorems 1.1–1.2, 6.1, Corollary 6.5) are not formalized there.
+
+<a id="chidagenkinhamadaikarashikikuchilindellnof2018"></a>
+## chidagenkinhamadaikarashikikuchilindellnof2018
+
+Koji Chida, Daniel Genkin, Koki Hamada, Dai Ikarashi, Ryo Kikuchi, Yehuda Lindell and Ariel Nof.
+"Fast Large-Scale Honest-Majority MPC for Malicious Adversaries."
+*Advances in Cryptology -- CRYPTO 2018*, LNCS 10993, 34–64, Springer, 2018 (bibliography key `ChidaGenkinHamadaIkarashiKikuchiLindellNof2018`). https://doi.org/10.1007/978-3-319-96878-0_2 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for post-execution batched verification and active 1-corrupted simulation of replicated 3PC multiplication.
 
 <a id="ching97"></a>
 ## ching97
@@ -3757,6 +3782,14 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="furukawalindellnofweinstein2017"></a>
+## furukawalindellnofweinstein2017
+
+Jun Furukawa, Yehuda Lindell, Ariel Nof and Or Weinstein.
+"High-Throughput Secure Three-Party Computation for Malicious Adversaries and an Honest Majority."
+*Advances in Cryptology -- EUROCRYPT 2017*, LNCS 10211, 225–255, Springer, 2017 (bibliography key `FurukawaLindellNofWeinstein2017`). https://doi.org/10.1007/978-3-319-56614-6_8 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security replicated 3PC share opening, additive error extraction, and batched multiplication verification.
 
 <a id="fusseneggergabow1979"></a>
 ## fusseneggergabow1979
@@ -6839,6 +6872,15 @@ Karl Menger.
 *Fundamenta Mathematicae* 10, 96–115, 1927.
 Cited for attribution only: the paper was not consulted, and the formal statements follow [schrijver17](#schrijver17) and [diestel25](#diestel25).
 
+<a id="metcalfburton2011"></a>
+## metcalfburton2011
+
+Jessica Ruth Metcalf-Burton.
+"Improved Upper Bounds for the Information Rates of the Secret Sharing Schemes Induced by the Vámos Matroid."
+*Discrete Mathematics* 311(8–9), 651–662, 2011 (bibliography key `MetcalfBurton2011`). https://doi.org/10.1016/j.disc.2011.01.003; preprint arXiv:0809.3010v1, https://arxiv.org/pdf/0809.3010v1.pdf.
+Checked firsthand on 2026-12-09 UTC against the arXiv:0809.3010v1 PDF (10 pages, 123,396 bytes, SHA-256 `2dfa37504753e603c28cd86458f8ef32b79f2a7c7b0df273b89ae7830d541774`): Section 5 (p. 5, defining the Vámos matroid pairs `A, B, C, D`, the five circuit non-bases `AB, AC, BC, BD, CD`, and the two non-isomorphic ports `V_1` and `V_6`), Section 6, Theorem 9 (p. 8) and Section 7 (p. 10, proving `λ ≥ 2 / 17`, i.e., `shareRatio ≥ 19 / 17` and `infoRate ≤ 17 / 19`, for `V_6` via DFZ inequality (i)), and Section 6, Theorem 10 (pp. 8–9) and Section 7 (p. 10, proving `λ ≥ 2 / 19`, i.e., `shareRatio ≥ 21 / 19` and `infoRate ≤ 19 / 21`, for `V_1`); also reports [beimellivnepadro2008](#beimellivnepadro2008)'s earlier bounds `10 / 11` for `V_1` (`V_8`) and `9 / 10` for `V_6` (Abstract, Section 1 p. 2, and Section 6 p. 8).
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for `vamosRank`, `vamosV1Access`, `vamosV6Access`, `vamosV6_shareRatio_ge`, `vamosV1_shareRatio_ge`, and `AccessScheme.vamosPortAccess_exists_large_share`.
+
 <a id="micciancioregev2007"></a>
 ## micciancioregev2007
 
@@ -7236,6 +7278,16 @@ Cited (`NaorShamir1994`) in [VisualCrypto.lean](../CslibFrontier/Crypto/Protocol
 Moni Naor and Moti Yung.
 “Universal One-Way Hash Functions and their Cryptographic Applications.”
 *Proceedings of the Twenty-First Annual ACM Symposium on Theory of Computing (STOC 1989)*, 33–43, 1989. https://doi.org/10.1145/73007.73011 . Authors' revised manuscript (March 13, 1995): https://www.wisdom.weizmann.ac.il/~naor/PAPERS/uowhf.ps (§2, §2.3, §3 and §4).
+
+<a id="naoryung90"></a>
+## naoryung90
+
+Moni Naor and Moti Yung.
+"Public-key Cryptosystems Provably Secure against Chosen Ciphertext Attacks."
+*Proceedings of the Twenty-Second Annual ACM Symposium on Theory of Computing (STOC 1990)*, 427–437, 1990 (bibliography key `NaorYung1990`). https://doi.org/10.1145/100216.100273 . The paywalled STOC 1990 proceedings printing was not directly inspected.
+Archived authors' revised journal manuscript (`jour.dvi`, dated July 13, 1995; 20 PDF pages = unnumbered title page + printed pp. 1–19): https://web.archive.org/web/20240421181735/http://www.wisdom.weizmann.ac.il/~naor/PAPERS/cca.ps.gz (PS SHA-256 `bb810cc105cf29036221d9cd8f6b21af0ef1f94e1df594e60bafe6c1182bfe17`).
+Converted via `ps2pdf` and inspected on 2026-12-09 UTC (all page numbers below are printed manuscript pages): §1 `"lunch-break"-attack` remark (p. 2), §2.2 Definition 2.2 (p. 3), §2.3 item 4 (p. 4, chosen-ciphertext attack) and Definitions 2.3–2.4 (p. 5), §3.1 Assumption 1 (p. 7) and Definition 3.1 / Assumption 2 (p. 8), §3.2 Theorem 3.2 (p. 12), §3.3 Definition 3.4 and scheme (pp. 12–13, Decryption on p. 13), and §4 Theorem 4.1 (pp. 13–16) with Lemma 4.2 (p. 14), Lemma 4.3 (p. 15), Lemma 4.4 (pp. 15–16) and Corollary 4.1 (p. 16).
+Cited in [CRS.lean](../CslibFrontier/Crypto/Protocols/NIZK/CRS.lean), [NaorYung.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung.lean), [Word.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung/Word.lean), and registered in [NaorYungResults](../CslibFrontierResults/Entries/NaorYung.lean) (`naor-yung-cca1`).
 
 <a id="nascimentowinter08"></a>
 ## nascimentowinter08
@@ -8806,6 +8858,16 @@ The submission PDF was read on 2026-11-12: the abstract (main theorem), Section 
 [Code/OddCircuitAsymptotic](../CslibFrontier/Foundations/Data/Code/OddCircuitAsymptotic.lean) proves the main theorem from Lemma 3.1 with `ζ = 1 / 2`, so the leading constant `(1 - ζ) / 4` with `ζ → 0` is not formalized.
 These are submissions, not confirmed acceptances.
 
+<a id="sahai99"></a>
+## sahai99
+
+Amit Sahai.
+"Non-Malleable Non-Interactive Zero Knowledge and Adaptive Chosen-Ciphertext Security."
+*40th Annual Symposium on Foundations of Computer Science (FOCS 1999)*, 543–553, 1999 (bibliography key `Sahai1999`). https://doi.org/10.1109/SFFCS.1999.814628 . The paywalled FOCS 1999 proceedings printing was not directly inspected.
+MIT author PDF (`newNIZK.dvi`, 11 PDF pages; only page 1 prints a page number): http://www.ai.mit.edu/projects/ntt/projects/9807-12-26/documents/NMNIZK.pdf (PDF SHA-256 `df2133670e67672aed1570ac92f72b37b97762ce34ac00c0e47966e175a46ded`).
+Inspected on 2026-12-09 UTC (all page numbers below are PDF pages 1–11): §1 Footnote 3 (PDF p. 3, last-bit dummy-bit malleability counterexample), §2 Definition 2.1 `[NIPS]` (PDF p. 3, completeness and adaptive soundness), §2 Definition 2.2 `[NIZK]` (PDF p. 3, adaptive single-theorem NIZK), §2 Definition 2.3 (PDF p. 4, CPA/CCA1/CCA2), and §4 (PDF pp. 7–10; multi-bit Naor–Yung construction `(G', E', D')` and CCA2 Theorem 4.1 on PDF p. 8; Lemma 4.2 on PDF p. 9).
+Cited in [CRS.lean](../CslibFrontier/Crypto/Protocols/NIZK/CRS.lean), [NaorYung.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung.lean), [Word.lean](../CslibFrontier/Crypto/Protocols/PKE/NaorYung/Word.lean), [assumptions.md](programs-crypto-and-probability/assumptions.md), and registered in [NaorYungResults](../CslibFrontierResults/Entries/NaorYung.lean) (`naor-yung-malleable-nizk-separation`).
+
 <a id="sakszaharoglou2000"></a>
 ## sakszaharoglou2000
 
@@ -9101,6 +9163,15 @@ Igor S. Sergeev.
 *Upper Bounds for the Monotone Rank of the Unique Disjointness Matrix*. arXiv:2607.27014v1 [cs.CC], 29 July 2026 (7 pp., SHA-256 `04f383aa5bc1a63eaadede288122adad745b88ae7aea0fbcd6e628218b718e65`). https://arxiv.org/abs/2607.27014 . Checked against the arXiv v1 PDF on 2026-11-22 UTC: §1 (pp. 1–3, defining the partially defined `2^n × 2^n` unique disjointness matrix `U_n[a, b] = 1` for `a ∩ b = ∅`, `0` for `|a ∩ b| = 1`, `*` for `|a ∩ b| > 1`, its OR-rank / covering rank `rk_∨`, nonnegative real rank `rk_{ℝ_+}`, and SUM-rank / partition rank `rk_+` over `(ℕ_{≥ 0}, +, ·)`), §2 (pp. 3–4, Lemma 1 on p. 3 partitioning `{0, 1}^n` into `2 n` distance-`3` codes via coordinate-flipped cosets of the binary Hamming code of length `N = 2^m - 1`, and Theorem 1 on pp. 3–4 proving `rk_+ U_n ≤ O(n^3 (3 / ∛4)^n) ≺ 1.89^n`), and §3 (pp. 4–6, Lemma 2 on p. 4 stating the Sapozhenko–Lovász–Stein `(1 + ln |X|) |X| / s` uniform covering bound, and Theorem 2 on pp. 4–6 proving `rk_∨ U_n ≤ n^{O(1)} (3 / 2)^n`).
 Formalized in [Code/HammingCode.lean](../CslibFrontier/Foundations/Data/Code/HammingCode.lean) (`exists_partition_minDist_three`), [Combinatorics/LovaszSteinCover.lean](../CslibFrontier/Foundations/Combinatorics/LovaszSteinCover.lean) (`exists_subset_cover_card_le_of_uniform`), [Nondeterministic/PartitionCover.lean](../CslibFrontier/Computability/Communication/Nondeterministic/PartitionCover.lean) (`IsPartitionCover`, `partitionCoverNumber`, `partitionCoverNumber_eq_iInf_nonnegRank_nat`), and [Nondeterministic/UniqueDisjointnessUpper.lean](../CslibFrontier/Computability/Communication/Nondeterministic/UniqueDisjointnessUpper.lean) (`partitionCoverNumber_uniqueDisjointnessRel_le`, `exists_partitionCoverNumber_uniqueDisjointnessRel_le_rpow`, `eventually_partitionCoverNumber_uniqueDisjointnessRel_lt`, `exists_coverNumber_uniqueDisjointnessRel_le`, `two_pow_mul_coverNumber_uniqueDisjointnessRel_le`, and `exists_poly_coverNumber_uniqueDisjointnessRel`).
 Footnote 5 on p. 5 elides parity and integer rounding in §3; the Lean proof replaces asymptotic entropy / Stirling estimates with exact integer division parameters (`x_0 = p + q - ⌊n / 2⌋`, `m_1 = ⌊n p / (p + q)⌋`, `z_0 = ⌊p q / (n - p)⌋`) and Vandermonde hypergeometric mode bounds, eliminating Case I (`β ≤ 0.1` or `α ≥ 0.9`) and establishing `rk_∨ U_n ≤ 8 (n + 1)^7 (3 / 2)^n` unconditionally for all `n`.
+
+<a id="seymour1992"></a>
+## seymour1992
+
+Paul D. Seymour.
+"On Secret-Sharing Matroids."
+*Journal of Combinatorial Theory, Series B* 56(1), 69–73, 1992 (bibliography key `Seymour1992`). https://doi.org/10.1016/0095-8956(92)90007-K.
+Bibliographic metadata was verified via Crossref on 2026-12-09 UTC; the paywalled journal PDF was not inspected locally, so internal theorem and page locators are not attributed here.
+Cited in [VamosLowerBounds.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AccessStructure/VamosLowerBounds.lean) for `vamosPortAccess_not_ideal_almostEntropic` (non-ideality of every port of the Vámos matroid).
 
 <a id="shalevshwartzbendavid14"></a>
 ## shalevshwartzbendavid14

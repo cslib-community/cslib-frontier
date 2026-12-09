@@ -15,23 +15,18 @@ public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.InterlacingFamilies
+import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.MvPolynomial.PDeriv
-import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Analysis.Polynomial.CauchyBound
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.Lemma
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.TypeStar
-import Mathlib.Topology.Compactness.Compact
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Interlacing families and bipartite Ramanujan graphs of all degrees
@@ -257,11 +252,6 @@ end ConvexRealRooted
 
 section RealStability
 
-/-- A real multivariate polynomial is **real-stable** if it has no zeros with all coordinates in
-the open upper half-plane `{z : ℂ | 0 < z.im}`. -/
-private def IsRealStable {ι : Type*} (P : MvPolynomial ι ℝ) : Prop :=
-  ∀ z : ι → ℂ, (∀ i, 0 < (z i).im) → MvPolynomial.aeval z P ≠ 0
-
 /-- A real rank-1 outer product `u uᵀ` gives a nonnegative real quadratic form on `ℂ^V`. -/
 private theorem rankOne_hermitian_form {V : Type*} [Fintype V] (u : V → ℝ) (v : V → ℂ) :
     let w : ℂ := ∑ a : V, (u a : ℂ) * v a
@@ -288,8 +278,9 @@ private theorem isRealStable_det_diag_sub_add_rankOne {V ι κ : Type*} [Fintype
       ∑ i : ι, (MvPolynomial.C (c i) * MvPolynomial.X (k i) : MvPolynomial (Option κ) ℝ) •
         Matrix.vecMulVec (fun a => (MvPolynomial.C (u i a) : MvPolynomial (Option κ) ℝ))
           (fun a => (MvPolynomial.C (u i a) : MvPolynomial (Option κ) ℝ))
-    IsRealStable M.det := by
-  intro M z hz hzero
+    M.det.IsRealStable := by
+  intro M
+  refine Or.inr fun z hz hzero => ?_
   have hdet : (M.map (MvPolynomial.aeval z)).det = 0 := by
     change ((MvPolynomial.aeval z).toRingHom.mapMatrix M).det = 0
     rwa [← RingHom.map_det]
@@ -334,8 +325,8 @@ private theorem isRealStable_det_diag_sub_add_rankOne {V ι κ : Type*} [Fintype
   have hnorm_sum_pos : 0 < (∑ a : V, (Complex.normSq (v a) : ℂ)).re := by
     rw [Complex.re_sum]
     obtain ⟨a₀, ha₀⟩ := Function.ne_iff.mp hv_ne
-    exact Finset.sum_pos' (fun a _ => by rw [Complex.ofReal_re]; exact Complex.normSq_nonneg _)
-      ⟨a₀, Finset.mem_univ _, by rw [Complex.ofReal_re]; exact Complex.normSq_pos.mpr ha₀⟩
+    exact Finset.sum_pos' (fun a _ => by simpa using Complex.normSq_nonneg (v a))
+      ⟨a₀, Finset.mem_univ _, by simpa using Complex.normSq_pos.mpr ha₀⟩
   have hdiag0 : (∑ a : V, ((d₀ a : ℂ) * (Complex.normSq (v a) : ℂ)).im) = 0 :=
     Finset.sum_eq_zero fun a _ => by rw [← Complex.ofReal_mul, Complex.ofReal_im]
   have hmain_pos : 0 < (z none * ∑ a : V, (Complex.normSq (v a) : ℂ)).im := by
@@ -348,342 +339,6 @@ private theorem isRealStable_det_diag_sub_add_rankOne {V ι κ : Type*} [Fintype
       Complex.mul_im, Complex.ofReal_im, Complex.ofReal_re, zero_mul, add_zero]
     exact mul_nonneg (mul_nonneg (hc i) (hz (k i)).le) (Complex.normSq_nonneg _)
   linarith
-
-/-- Logarithmic derivative of a product of linear factors `∏ r ∈ s, (X - C r)`. -/
-private theorem eval_derivative_prod_X_sub_C {𝕜 : Type*} [Field 𝕜] (s : Multiset 𝕜) (w : 𝕜)
-    (hw : ∀ r ∈ s, w ≠ r) :
-    (Polynomial.derivative (s.map fun r => Polynomial.X - Polynomial.C r).prod).eval w /
-      (s.map fun r => Polynomial.X - Polynomial.C r).prod.eval w =
-      (s.map fun r => (w - r)⁻¹).sum := by
-  induction s using Multiset.induction_on with
-  | empty => simp
-  | cons a t ih =>
-    have hwa : w - a ≠ 0 := sub_ne_zero.mpr (hw a (Multiset.mem_cons_self a t))
-    have hwt : ∀ r ∈ t, w ≠ r := fun r hr => hw r (Multiset.mem_cons_of_mem hr)
-    have hprod_ne : (t.map fun r => Polynomial.X - Polynomial.C r).prod.eval w ≠ 0 := by
-      rw [Polynomial.eval_multiset_prod]
-      intro h0
-      obtain ⟨q, hq, hq0⟩ := Multiset.mem_map.mp (Multiset.prod_eq_zero_iff.mp h0)
-      obtain ⟨r, hr, rfl⟩ := Multiset.mem_map.mp hq
-      simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C] at hq0
-      exact sub_ne_zero.mpr (hwt r hr) hq0
-    rw [Multiset.map_cons, Multiset.prod_cons, Multiset.map_cons, Multiset.sum_cons,
-      Polynomial.derivative_mul, Polynomial.derivative_X_sub_C, one_mul, Polynomial.eval_add,
-      Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-      Polynomial.eval_C, add_div, mul_div_mul_left _ _ hwa, div_mul_cancel_right₀ hprod_ne,
-      ih hwt]
-
-/-- Evaluation of the univariate slice `g(w) = P(z[k ↦ w])` and its derivative equals `aeval` of
-`P` and `pderiv k P`. -/
-private theorem slice_eval_and_deriv {ι : Type*} [DecidableEq ι] (P : MvPolynomial ι ℝ)
-    (z : ι → ℂ) (k : ι) :
-    let g : Polynomial ℂ := MvPolynomial.aeval
-      (Function.update (fun j => Polynomial.C (z j)) k Polynomial.X) P
-    (∀ w : ℂ, g.eval w = MvPolynomial.aeval (Function.update z k w) P) ∧
-      g.derivative.eval (z k) = MvPolynomial.aeval z (MvPolynomial.pderiv k P) := by
-  induction P using MvPolynomial.induction_on with
-  | C a =>
-    refine ⟨fun w => by simp, ?_⟩
-    simp
-  | add p q ihp ihq =>
-    refine ⟨fun w => by simp [ihp.1 w, ihq.1 w], ?_⟩
-    simp [ihp.2, ihq.2]
-  | mul_X p j ihp =>
-    have hbase : (MvPolynomial.aeval (Function.update (fun i => Polynomial.C (z i)) k Polynomial.X)
-        p).eval (z k) = MvPolynomial.aeval z p := by
-      simpa [Function.update_eq_self] using ihp.1 (z k)
-    refine ⟨fun w => ?_, ?_⟩
-    · by_cases hjk : j = k
-      · subst hjk; simp [ihp.1 w]
-      · simp [ihp.1 w, hjk]
-    · by_cases hjk : j = k
-      · subst hjk
-        simp only [map_mul, MvPolynomial.aeval_X, Function.update_self, Polynomial.derivative_mul,
-          Polynomial.derivative_X, mul_one, Polynomial.eval_add, Polynomial.eval_mul,
-          Polynomial.eval_X, ihp.2, hbase, Derivation.leibniz, MvPolynomial.pderiv_X_self,
-          smul_eq_mul, map_add]
-        ring
-      · simp only [map_mul, MvPolynomial.aeval_X, Function.update_of_ne hjk,
-          Polynomial.derivative_mul, Polynomial.derivative_C, mul_zero, add_zero,
-          Polynomial.eval_mul, Polynomial.eval_C, ihp.2, Derivation.leibniz,
-          MvPolynomial.pderiv_X_of_ne hjk, smul_eq_mul, mul_zero, zero_add]
-        ring
-
-/-- Differential operator `(1 + c ∂/∂z_k)` preserves real stability for every `c : ℝ`
-[Marcus, Spielman, and Srivastava][MarcusSpielmanSrivastava2015]. -/
-private theorem isRealStable_add_mul_pderiv {ι : Type*}
-    {P : MvPolynomial ι ℝ} (hP : IsRealStable P) (k : ι) (c : ℝ) :
-    IsRealStable (P + MvPolynomial.C c * MvPolynomial.pderiv k P) := by
-  classical
-  intro z hz
-  let g : Polynomial ℂ := MvPolynomial.aeval
-    (Function.update (fun j => Polynomial.C (z j)) k Polynomial.X) P
-  obtain ⟨hg_eval, hg_deriv⟩ := slice_eval_and_deriv P z k
-  have hg_zk : g.eval (z k) = MvPolynomial.aeval z P := by
-    simpa [Function.update_eq_self] using hg_eval (z k)
-  have hval : MvPolynomial.aeval z (P + MvPolynomial.C c * MvPolynomial.pderiv k P) =
-      g.eval (z k) + (c : ℂ) * g.derivative.eval (z k) := by
-    rw [map_add, map_mul, MvPolynomial.aeval_C, Complex.coe_algebraMap, ← hg_zk, ← hg_deriv]
-  rw [hval]
-  have hgz_ne : g.eval (z k) ≠ 0 := hg_zk.symm ▸ hP z hz
-  by_cases hc : c = 0
-  · subst hc; simpa using hgz_ne
-  · have hg_ne : g ≠ 0 := fun h => hgz_ne (by simp [h])
-    have hroots_im : ∀ r ∈ g.roots, r.im ≤ 0 := by
-      intro r hr
-      by_contra hpos
-      push Not at hpos
-      have hroot : g.eval r = 0 := (Polynomial.mem_roots hg_ne).mp hr
-      rw [hg_eval r] at hroot
-      refine hP (Function.update z k r) (fun j => ?_) hroot
-      by_cases hjk : j = k
-      · subst hjk; simpa using hpos
-      · simpa [hjk] using hz j
-    have hfac : Polynomial.C g.leadingCoeff *
-        (g.roots.map fun r => Polynomial.X - Polynomial.C r).prod = g :=
-      Polynomial.C_leadingCoeff_mul_prod_multiset_X_sub_C
-        (Polynomial.splits_iff_card_roots.mp (IsAlgClosed.splits g))
-    by_cases hrc : g.roots = 0
-    · have hg_const : g = Polynomial.C g.leadingCoeff := by
-        simpa [hrc] using hfac.symm
-      rw [hg_const, Polynomial.derivative_C, Polynomial.eval_zero, mul_zero, add_zero]
-      rw [← hg_const]; exact hgz_ne
-    · have hne_r : ∀ r ∈ g.roots, z k ≠ r := fun r hr heq => by
-        have := hroots_im r hr; linarith [hz k, congrArg Complex.im heq]
-      have hlog : g.derivative.eval (z k) / g.eval (z k) =
-          (g.roots.map fun r => (z k - r)⁻¹).sum := by
-        have hlc : g.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hg_ne
-        have hderiv : g.derivative.eval (z k) = g.leadingCoeff *
-            (Polynomial.derivative (g.roots.map fun r => Polynomial.X - Polynomial.C r).prod).eval
-              (z k) := by
-          conv_lhs => rw [← hfac]
-          simp [Polynomial.derivative_mul]
-        have hev : g.eval (z k) = g.leadingCoeff *
-            (g.roots.map fun r => Polynomial.X - Polynomial.C r).prod.eval (z k) := by
-          conv_lhs => rw [← hfac]
-          simp
-        rw [hderiv, hev, mul_div_mul_left _ _ hlc]
-        exact eval_derivative_prod_X_sub_C g.roots (z k) hne_r
-      have him_neg : (g.derivative.eval (z k) / g.eval (z k)).im < 0 := by
-        have him_sum : ∀ m : Multiset ℂ, m.sum.im = (m.map Complex.im).sum := fun m => by
-          induction m using Multiset.induction_on with
-          | empty => simp
-          | cons a t ih => simp [ih]
-        rw [hlog, him_sum]
-        obtain ⟨r₀, hr₀⟩ := Multiset.exists_mem_of_ne_zero hrc
-        have hterm_neg : ∀ r ∈ g.roots, ((z k - r)⁻¹).im < 0 := by
-          intro r hr
-          rw [Complex.inv_im, Complex.sub_im]
-          have hnum : 0 < (z k).im - r.im := by linarith [hz k, hroots_im r hr]
-          have hden : 0 < Complex.normSq (z k - r) :=
-            Complex.normSq_pos.mpr (sub_ne_zero.mpr (hne_r r hr))
-          exact div_neg_of_neg_of_pos (neg_lt_zero.mpr hnum) hden
-        have hsum_neg : (g.roots.map fun r => ((z k - r)⁻¹).im).sum < 0 := by
-          obtain ⟨t, ht⟩ := Multiset.exists_cons_of_mem hr₀
-          rw [ht, Multiset.map_cons, Multiset.sum_cons]
-          have ht_le : (t.map fun r => ((z k - r)⁻¹).im).sum ≤ 0 := by
-            have hneg : 0 ≤ (t.map fun r => -((z k - r)⁻¹).im).sum :=
-              Multiset.sum_nonneg fun y hy => by
-                obtain ⟨r, hr, rfl⟩ := Multiset.mem_map.mp hy
-                linarith [hterm_neg r (ht ▸ Multiset.mem_cons_of_mem hr)]
-            have hmap : (t.map fun r => -((z k - r)⁻¹).im).sum =
-                -((t.map fun r => ((z k - r)⁻¹).im).sum) := by
-              clear hneg ht
-              induction t using Multiset.induction_on with
-              | empty => simp
-              | cons a s ih => simp only [Multiset.map_cons, Multiset.sum_cons, ih]; ring
-            linarith
-          linarith [hterm_neg r₀ hr₀]
-        simpa [Multiset.map_map] using hsum_neg
-      intro hsum0
-      have hdiv0 : (1 : ℂ) + (c : ℂ) * (g.derivative.eval (z k) / g.eval (z k)) = 0 := by
-        have := congrArg (· / g.eval (z k)) hsum0
-        rw [zero_div, add_div, div_self hgz_ne, mul_div_assoc] at this
-        exact this
-      have him0 := congrArg Complex.im hdiv0
-      simp only [Complex.add_im, Complex.one_im, zero_add, Complex.mul_im, Complex.ofReal_im,
-        Complex.ofReal_re, zero_mul, add_zero, Complex.zero_im] at him0
-      exact mul_ne_zero hc him_neg.ne him0
-
-/-- Hurwitz-type root-limit lemma for monic polynomials: if a sequence `qseq : ℕ → ℂ[X]` of monic
-degree-`n` polynomials with all roots in `{z : ℂ | z.im ≤ 0}` converges coefficientwise to a real
-polynomial `q₀ : ℝ[X]` (mapped to `ℂ`), then `q₀` splits completely over `ℝ`
-(`q₀.roots.card = n`). -/
-private theorem roots_card_eq_of_tendsto_coeff_im_nonpos {n : ℕ} {qseq : ℕ → Polynomial ℂ}
-    {q₀ : Polynomial ℝ} (hqseq_mon : ∀ k, (qseq k).Monic ∧ (qseq k).natDegree = n)
-    (hq₀_deg : (q₀.map (algebraMap ℝ ℂ)).natDegree = n)
-    (hqseq_im : ∀ k, ∀ r ∈ (qseq k).roots, r.im ≤ 0)
-    (hqseq_coeff_tend : ∀ d : ℕ,
-      Filter.Tendsto (fun k : ℕ => (qseq k).coeff d) Filter.atTop
-        (nhds ((q₀.map (algebraMap ℝ ℂ)).coeff d))) :
-    q₀.roots.card = n := by
-  have hqseq_tend_eval (x : ℂ) :
-      Filter.Tendsto (fun k : ℕ => (qseq k).eval x) Filter.atTop
-        (nhds ((q₀.map (algebraMap ℝ ℂ)).eval x)) := by
-    have hsum_k (k : ℕ) : (qseq k).eval x = ∑ d ∈ Finset.range (n + 1), (qseq k).coeff d * x ^ d :=
-      Polynomial.eval_eq_sum_range' (p := qseq k) (n := n + 1) (by rw [(hqseq_mon k).2]; omega) x
-    simp_rw [hsum_k]
-    rw [Polynomial.eval_eq_sum_range' (p := q₀.map (algebraMap ℝ ℂ)) (n := n + 1)
-      (by rw [hq₀_deg]; omega) x]
-    exact tendsto_finsetSum _ fun d _ => (hqseq_coeff_tend d).mul_const (x ^ d)
-  have hR_coeff (d : ℕ) : ∃ B : NNReal, ∀ k : ℕ, ‖(qseq k).coeff d‖₊ ≤ B := by
-    obtain ⟨C, hC⟩ := (Metric.isBounded_range_of_tendsto _ (hqseq_coeff_tend d)).subset_closedBall 0
-    exact ⟨⟨max C 0, le_max_right _ _⟩, fun k => by
-      change ‖(qseq k).coeff d‖ ≤ max C 0
-      exact (mem_closedBall_zero_iff.mp (hC ⟨k, rfl⟩)).trans (le_max_left _ _)⟩
-  choose B hBbound using hR_coeff
-  let R : NNReal := (Finset.range n).sup B + 1
-  have hroots_seq (k : ℕ) : ∃ f : Fin n → ℂ,
-      (∀ i, (f i).im ≤ 0) ∧ (∀ i, ‖f i‖ ≤ R) ∧
-      qseq k = ∏ i : Fin n, (Polynomial.X - Polynomial.C (f i)) := by
-    have hcard : (qseq k).roots.card = n :=
-      (hqseq_mon k).2 ▸ Polynomial.splits_iff_card_roots.mp (IsAlgClosed.splits (qseq k))
-    let f : Fin n → ℂ := fun i =>
-      (qseq k).roots.toList[i.val]'(by rw [Multiset.length_toList]; omega)
-    have hms : Multiset.ofList (List.ofFn f) = (qseq k).roots := by
-      have hlist : List.ofFn f = (qseq k).roots.toList :=
-        List.ext_getElem (by simp [hcard]) fun _ _ _ => by simp [f]
-      rw [hlist, Multiset.coe_toList]
-    have hf_mem (i : Fin n) : f i ∈ (qseq k).roots :=
-      hms ▸ Multiset.mem_coe.mpr (List.mem_ofFn.mpr ⟨i, rfl⟩)
-    refine ⟨f, fun i => hqseq_im k (f i) (hf_mem i), fun i => ?_, ?_⟩
-    · have hlt := Polynomial.IsRoot.norm_lt_cauchyBound (hqseq_mon k).1.ne_zero
-        ((Polynomial.mem_roots (hqseq_mon k).1.ne_zero).mp (hf_mem i))
-      have hcb : (qseq k).cauchyBound ≤ R := by
-        simp only [Polynomial.cauchyBound, (hqseq_mon k).1.leadingCoeff, nnNorm_one, div_one,
-          (hqseq_mon k).2, R, add_le_add_iff_right]
-        exact Finset.sup_le fun d hd => (hBbound d k).trans (Finset.le_sup hd)
-      exact_mod_cast hlt.le.trans hcb
-    · have hfac := Polynomial.prod_multiset_X_sub_C_of_monic_of_roots_card_eq
-        (hqseq_mon k).1 (hcard.trans (hqseq_mon k).2.symm)
-      rw [← hfac, ← hms, Multiset.map_coe, Multiset.prod_coe, List.map_ofFn, List.ofFn_eq_map,
-        ← Fin.prod_univ_def]
-      rfl
-  choose f hf_im hf_norm hf_prod using hroots_seq
-  obtain ⟨g, -, φ, hφ_mono, hφ_tend⟩ :=
-    (isCompact_univ_pi fun _ : Fin n => isCompact_closedBall (0 : ℂ) R).tendsto_subseq
-      (fun k i _ => by simpa [Metric.mem_closedBall, dist_zero_right] using hf_norm k i)
-  have hg_im_le (i : Fin n) : (g i).im ≤ 0 :=
-    le_of_tendsto (Complex.continuous_im.continuousAt.tendsto.comp
-      ((tendsto_pi_nhds.mp hφ_tend) i)) (Filter.Eventually.of_forall fun k => hf_im (φ k) i)
-  have hq₀_facC : q₀.map (algebraMap ℝ ℂ) = ∏ i : Fin n, (Polynomial.X - Polynomial.C (g i)) := by
-    refine Polynomial.funext fun x => tendsto_nhds_unique
-      ((hqseq_tend_eval x).comp hφ_mono.tendsto_atTop) ?_
-    have hprod : Filter.Tendsto (fun k : ℕ => ∏ i : Fin n, (x - f (φ k) i)) Filter.atTop
-        (nhds (∏ i : Fin n, (x - g i))) :=
-      tendsto_finsetProd Finset.univ fun i _ =>
-        (tendsto_const_nhds (x := x)).sub ((tendsto_pi_nhds.mp hφ_tend) i)
-    simpa [Function.comp_def, hf_prod, Polynomial.eval_prod] using hprod
-  have hg_im_zero (i : Fin n) : (g i).im = 0 := by
-    have hroot : (q₀.map (algebraMap ℝ ℂ)).eval (g i) = 0 := by
-      rw [hq₀_facC, Polynomial.eval_prod]
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp)
-    have hconj : (q₀.map (algebraMap ℝ ℂ)).eval (starRingEnd ℂ (g i)) = 0 := by
-      have hhom := Polynomial.hom_eval₂ q₀ (algebraMap ℝ ℂ) (starRingEnd ℂ) (g i)
-      have hcomp : (starRingEnd ℂ).comp (algebraMap ℝ ℂ) = algebraMap ℝ ℂ :=
-        RingHom.ext fun _ => by simp
-      rw [Polynomial.eval_map, ← hcomp, ← hhom, ← Polynomial.eval_map, hroot, map_zero]
-    rw [hq₀_facC, Polynomial.eval_prod, Finset.prod_eq_zero_iff] at hconj
-    obtain ⟨j, -, hj⟩ := hconj
-    simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C, sub_eq_zero] at hj
-    have hge : 0 ≤ (g i).im := by
-      have := hg_im_le j
-      rw [← hj, Complex.conj_im] at this
-      linarith
-    exact le_antisymm (hg_im_le i) hge
-  have hq₀_facR : q₀ = ∏ i : Fin n, (Polynomial.X - Polynomial.C (g i).re) := by
-    refine Polynomial.map_injective (algebraMap ℝ ℂ) Complex.ofReal_injective ?_
-    rw [hq₀_facC, Polynomial.map_prod]
-    refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C, Complex.coe_algebraMap]
-    congr 2
-    exact Complex.ext (by simp) (by simp [hg_im_zero i])
-  rw [hq₀_facR, Polynomial.roots_prod _ _
-    (Finset.prod_ne_zero_iff.mpr fun i _ => Polynomial.X_sub_C_ne_zero _)]
-  simp [Polynomial.roots_X_sub_C]
-
-/-- Evaluating all auxiliary variables `some i` of a real-stable polynomial `Q` at `0` yields a
-real-rooted univariate polynomial (via `roots_card_eq_of_tendsto_coeff_im_nonpos`). -/
-private theorem splits_of_isRealStable_eval_zero {ι : Type*}
-    {Q : MvPolynomial (Option ι) ℝ} (hQ : IsRealStable Q) {n : ℕ}
-    (hmon : ∀ w_aux : ι → ℂ,
-      let q : Polynomial ℂ := MvPolynomial.aeval (R := ℝ)
-        (Option.elim' Polynomial.X (fun i => Polynomial.C (w_aux i))) Q
-      q.Monic ∧ q.natDegree = n) :
-    let q₀ : Polynomial ℝ := MvPolynomial.eval₂ Polynomial.C
-      (Option.elim' Polynomial.X (fun _ => 0)) Q
-    q₀.roots.card = n := by
-  intro q₀
-  have hI_tend : Filter.Tendsto (fun k : ℕ => Complex.I / ((k : ℂ) + 1)) Filter.atTop (nhds 0) := by
-    have hre : Filter.Tendsto (fun k : ℕ => (((1 : ℝ) / ((k : ℝ) + 1) : ℝ) : ℂ))
-        Filter.atTop (nhds ((0 : ℝ) : ℂ)) :=
-      (Complex.continuous_ofReal.tendsto 0).comp tendsto_one_div_add_atTop_nhds_zero_nat
-    have hmul := (tendsto_const_nhds (x := Complex.I)).mul hre
-    simp only [mul_zero, Complex.ofReal_zero] at hmul
-    refine hmul.congr fun k => ?_
-    simp only [Complex.ofReal_div, Complex.ofReal_one, Complex.ofReal_add, Complex.ofReal_natCast]
-    ring
-  have hq₀_map : q₀.map (algebraMap ℝ ℂ) =
-      MvPolynomial.aeval (R := ℝ)
-        (Option.elim' Polynomial.X (fun _ : ι => (0 : Polynomial ℂ))) Q := by
-    change (Polynomial.mapAlgHom (Algebra.ofId ℝ ℂ))
-      (MvPolynomial.aeval (Option.elim' Polynomial.X (fun _ : ι => (0 : Polynomial ℝ))) Q) = _
-    rw [← AlgHom.comp_apply]
-    exact AlgHom.congr_fun (MvPolynomial.algHom_ext fun j => by cases j <;> simp) Q
-  let qseq : ℕ → Polynomial ℂ := fun k =>
-    MvPolynomial.aeval (R := ℝ)
-      (Option.elim' Polynomial.X (fun _ : ι => Polynomial.C (Complex.I / ((k : ℂ) + 1)))) Q
-  have hqseq_mon (k : ℕ) : (qseq k).Monic ∧ (qseq k).natDegree = n :=
-    hmon (fun _ => Complex.I / ((k : ℂ) + 1))
-  have hq₀_deg : (q₀.map (algebraMap ℝ ℂ)).natDegree = n := by
-    have h0 := (hmon (fun _ => 0)).2
-    simp only [Polynomial.C_0] at h0
-    rw [hq₀_map, h0]
-  have hqseq_im : ∀ k, ∀ r ∈ (qseq k).roots, r.im ≤ 0 := fun k r hr => by
-    by_contra hpos
-    push Not at hpos
-    have hroot : (qseq k).eval r = 0 := (Polynomial.mem_roots (hqseq_mon k).1.ne_zero).mp hr
-    have heval : (qseq k).eval r =
-        MvPolynomial.aeval (R := ℝ)
-          (Option.elim' r (fun _ : ι => Complex.I / ((k : ℂ) + 1))) Q := by
-      change (Polynomial.aeval r).restrictScalars ℝ (qseq k) = _
-      rw [← AlgHom.comp_apply]
-      exact AlgHom.congr_fun (MvPolynomial.algHom_ext fun j => by cases j <;> simp) Q
-    rw [heval] at hroot
-    refine hQ (Option.elim' r (fun _ => Complex.I / ((k : ℂ) + 1))) (fun j => ?_) hroot
-    cases j with
-    | none => exact hpos
-    | some _ =>
-      have hdiv : (Complex.I / ((k : ℂ) + 1)).im = 1 / ((k : ℝ) + 1) := by
-        rw [show (k : ℂ) + 1 = (((k : ℝ) + 1 : ℝ) : ℂ) by push_cast; rfl, Complex.div_ofReal_im,
-          Complex.I_im]
-      simp only [Option.elim'_some, hdiv]
-      positivity
-  have hqseq_coeff_tend : ∀ d : ℕ,
-      Filter.Tendsto (fun k : ℕ => (qseq k).coeff d) Filter.atTop
-        (nhds ((q₀.map (algebraMap ℝ ℂ)).coeff d)) := by
-    rw [hq₀_map]
-    have hP : ∀ P : MvPolynomial (Option ι) ℝ, ∀ d : ℕ,
-        Filter.Tendsto (fun k : ℕ => (MvPolynomial.aeval (R := ℝ)
-          (Option.elim' Polynomial.X
-            (fun _ : ι => Polynomial.C (Complex.I / ((k : ℂ) + 1)))) P).coeff d)
-          Filter.atTop
-          (nhds ((MvPolynomial.aeval (R := ℝ)
-            (Option.elim' Polynomial.X (fun _ : ι => (0 : Polynomial ℂ))) P).coeff d)) := by
-      intro P
-      induction P using MvPolynomial.induction_on with
-      | C _ => intro d; simp
-      | add _ _ ihp ihq => intro d; simpa [Polynomial.coeff_add] using (ihp d).add (ihq d)
-      | mul_X _ j ihp =>
-        intro d
-        cases j with
-        | none =>
-          cases d with
-          | zero => simp
-          | succ d' => simpa [Polynomial.coeff_mul_X] using ihp d'
-        | some _ => simpa [Polynomial.coeff_mul_C] using (ihp d).mul hI_tend
-    exact hP Q
-  exact roots_card_eq_of_tendsto_coeff_im_nonpos hqseq_mon hq₀_deg hqseq_im hqseq_coeff_tend
 
 /-- Exact expansion of the `k`-th coefficient of `det(M + X • D)` over any commutative ring `R`. -/
 private theorem coeff_det_add_X_smul {V R : Type*} [Fintype V] [DecidableEq V] [CommRing R]
@@ -1026,7 +681,7 @@ private lemma mixedPiter_isRealStable {V E : Type*} [Fintype V] [DecidableEq V]
     [Fintype E] [DecidableEq E] (d₀ : V → ℝ) (edge : E → Sym2 V)
     (eEquiv : Fin (Fintype.card E) ≃ E) (t : E → ℝ)
     (ht0 : ∀ e, 0 ≤ t e) (ht1 : ∀ e, t e ≤ 1) (k : ℕ) :
-    IsRealStable (mixedPiter d₀ edge eEquiv t k) := by
+    (mixedPiter d₀ edge eEquiv t k).IsRealStable := by
   induction k with
   | zero =>
     let idx_c : E × Bool → ℝ := fun p => if p.2 then t p.1 else 1 - t p.1
@@ -1054,14 +709,14 @@ private lemma mixedPiter_isRealStable {V E : Type*} [Fintype V] [DecidableEq V]
       refine Finset.sum_congr rfl fun e _ => ?_
       simp only [ite_true, Bool.false_eq_true, ite_false, map_sub, map_one]
       ring
-    change IsRealStable (mixedBaseMat d₀ edge t).det
+    change (mixedBaseMat d₀ edge t).det.IsRealStable
     rw [hM₀_eq]
     exact isRealStable_det_diag_sub_add_rankOne d₀ idx_c hc_nn idx_u idx_k
   | succ j ih =>
     simp only [mixedPiter]
     split_ifs with hj
     · simpa [mixedStepOp] using
-        isRealStable_add_mul_pderiv ih (some (eEquiv ⟨j, hj⟩)) 1
+        Cslib.RealStable.isRealStable_add_mul_pderiv ih (some (eEquiv ⟨j, hj⟩)) 1
     · exact ih
 
 /-- Partial differentiation with respect to an auxiliary variable `some e` commutes with taking the
@@ -1450,27 +1105,33 @@ public theorem weighted_signedAdj_charpoly_roots_card {V : Type*} [Fintype V] [D
   let edge : E → Sym2 V := Subtype.val
   let d₀ : V → ℝ := fun v => (G.degree v : ℝ)
   let Pfinal := mixedPiter d₀ edge eEquiv t m
-  let evAux (w_aux : E → ℂ) : MvPolynomial (Option E) ℝ →ₐ[ℝ] Polynomial ℂ :=
-    MvPolynomial.aeval (Option.elim' Polynomial.X (fun e => Polynomial.C (w_aux e)))
-  have hcoeff_none (w_aux : E → ℂ) :
-      (evAux w_aux Pfinal).Monic ∧ (evAux w_aux Pfinal).natDegree = Fintype.card V := by
-    have hmap : evAux w_aux Pfinal =
-        ((MvPolynomial.optionEquivLeft ℝ E) Pfinal).map
-          (MvPolynomial.aeval (R := ℝ) w_aux).toRingHom := by
-      change evAux w_aux Pfinal =
-        ((Polynomial.mapAlgHom (MvPolynomial.aeval (R := ℝ) w_aux)).comp
-          (MvPolynomial.optionEquivLeft ℝ E).toAlgHom) Pfinal
-      exact AlgHom.congr_fun (MvPolynomial.algHom_ext fun j => by cases j <;> simp [evAux]) Pfinal
-    obtain ⟨hmon, hdeg⟩ := mixedPiter_monic_deg d₀ edge eEquiv t m
-    rw [hmap]
-    exact ⟨hmon.map _, by rw [hmon.natDegree_map, hdeg]⟩
   let evFinal : MvPolynomial (Option E) ℝ →ₐ[ℝ] Polynomial ℝ :=
     MvPolynomial.aeval (Option.elim' Polynomial.X (fun _ : E => (0 : Polynomial ℝ)))
   let q₀ : Polynomial ℝ := MvPolynomial.eval₂ Polynomial.C
     (Option.elim' Polynomial.X (fun _ : E => (0 : Polynomial ℝ))) Pfinal
-  have hq₀_roots : q₀.roots.card = Fintype.card V :=
-    splits_of_isRealStable_eval_zero
-      (mixedPiter_isRealStable d₀ edge eEquiv t ht0 ht1 m) hcoeff_none
+  have hq₀_mon_deg : q₀.Monic ∧ q₀.natDegree = Fintype.card V := by
+    have hmap : q₀ =
+        ((MvPolynomial.optionEquivLeft ℝ E) Pfinal).map
+          (MvPolynomial.aeval (R := ℝ) (0 : E → ℝ)).toRingHom := by
+      change evFinal Pfinal =
+        ((Polynomial.mapAlgHom (MvPolynomial.aeval (R := ℝ) (0 : E → ℝ))).comp
+          (MvPolynomial.optionEquivLeft ℝ E).toAlgHom) Pfinal
+      exact AlgHom.congr_fun
+        (MvPolynomial.algHom_ext fun j => by cases j <;> simp [evFinal]) Pfinal
+    obtain ⟨hmon, hdeg⟩ := mixedPiter_monic_deg d₀ edge eEquiv t m
+    rw [hmap]
+    exact ⟨hmon.map _, by rw [hmon.natDegree_map, hdeg]⟩
+  have hq₀_roots : q₀.roots.card = Fintype.card V := by
+    have hq₀_line : q₀ = Cslib.RealStable.mvLine Pfinal none 0 := by
+      simp only [q₀, Cslib.RealStable.mvLine, MvPolynomial.coe_eval₂Hom]
+      congr 1
+      funext j
+      cases j <;> simp
+    have hsplits : q₀.Splits := hq₀_line ▸ Cslib.RealStable.splits_of_upperHalf_ne_zero
+      (Cslib.RealStable.mvLine_upperHalf_ne_zero
+        (mixedPiter_isRealStable d₀ edge eEquiv t ht0 ht1 m) none 0
+        (hq₀_line ▸ hq₀_mon_deg.1.ne_zero))
+    exact (Polynomial.splits_iff_card_roots.mp hsplits).trans hq₀_mon_deg.2
   have hq₀_eq : q₀ = Q := by
     have hzero_eval : q₀ = evFinal (mixedZeroPre eEquiv m Pfinal) := by
       change evFinal Pfinal = (evFinal.comp (mixedZeroPre eEquiv m)) Pfinal
@@ -1520,21 +1181,6 @@ public theorem weighted_signedAdj_charpoly_roots_card {V : Type*} [Fintype V] [D
         Matrix.map_apply, evFinal, MvPolynomial.aeval_X, MvPolynomial.aeval_C,
         Polynomial.algebraMap_eq, Option.elim'_none, map_sub]
       split_ifs <;> simp only [map_one, map_zero] <;> ring
-  have hq₀_mon_deg : q₀.Monic ∧ q₀.natDegree = Fintype.card V := by
-    obtain ⟨hmon, hdeg⟩ := hcoeff_none (fun _ => 0)
-    have hmap : evAux (fun _ => 0) Pfinal = q₀.map (algebraMap ℝ ℂ) := by
-      change evAux (fun _ => 0) Pfinal =
-        ((Polynomial.mapAlgHom (Algebra.ofId ℝ ℂ)).comp evFinal) Pfinal
-      exact AlgHom.congr_fun (MvPolynomial.algHom_ext fun j => by
-        cases j <;> simp [evAux, evFinal]) Pfinal
-    rw [hmap] at hmon hdeg
-    have hmonR : q₀.Monic := by
-      rw [Polynomial.Monic]
-      apply Complex.ofReal_injective
-      have h1 := hmon.leadingCoeff
-      rw [Polynomial.leadingCoeff_map_of_injective Complex.ofReal_injective] at h1
-      simpa using h1
-    exact ⟨hmonR, by rwa [hmonR.natDegree_map] at hdeg⟩
   rw [← hq₀_eq]
   exact ⟨hq₀_mon_deg.1, hq₀_mon_deg.2, hq₀_roots⟩
 

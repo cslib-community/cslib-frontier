@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Prefix
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Width
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Initialized logarithmic admission and polynomial prefix support
@@ -28,25 +29,18 @@ private theorem input_placement {n d g p A κ : ℕ} (values : List ℤ)
     workspaceBase n ≤ (n + 2) ^ (12332 * (κ + 9) + 5) ∧
       inputWordBound n d g p values ≤ (n + 2) ^ (12332 * (κ + 9) + 5) := by
   let B := n + 2
-  have hb : 2 ≤ B := by dsimp only [B]; omega
-  have hb1 : 1 ≤ B := by omega
-  have hn : n ≤ B := by dsimp only [B]; omega
-  have hn2 : n * n ≤ B ^ 2 := (Nat.mul_le_mul hn hn).trans_eq (by ring)
-  have h2 : 1 ≤ B ^ 2 := Nat.one_le_pow _ _ hb1
-  have h8 : 8 ≤ B ^ 3 :=
-    (by decide : 8 ≤ (2 : ℕ) ^ 3).trans (Nat.pow_le_pow_left hb 3)
+  have hb : 2 ^ 1 ≤ B := by dsimp only [B]; omega
+  have hn2 : n * n ≤ B ^ 2 := by
+    have : n ≤ B ^ 1 := (pow_one B).symm ▸ Nat.le_add_right n 2
+    nat_log
+  have h8 : 8 ≤ B ^ 3 := by nat_log
   have hbase : workspaceBase n ≤ B ^ 5 := by
-    calc
-      _ ≤ 8 * B ^ 2 := by dsimp only [workspaceBase]; omega
-      _ ≤ B ^ 3 * B ^ 2 := Nat.mul_le_mul_right _ h8
-      _ = _ := by ring
-  refine ⟨hbase.trans (Nat.pow_le_pow_right hb1 (by omega)), ?_⟩
+    have : 1 ≤ B ^ 2 := Nat.one_le_pow _ _ (by omega)
+    have : workspaceBase n ≤ 8 * B ^ 2 := by dsimp only [workspaceBase]; omega
+    nat_log
   have hM := windowSize_le_pow values hlen hv hd hg hp hA
-  have h4 : 4 ≤ B ^ 2 := (by decide : 4 ≤ (2 : ℕ) ^ 2).trans (Nat.pow_le_pow_left hb 2)
-  calc
-    _ ≤ B ^ 2 * B ^ (12332 * (κ + 9)) := Nat.mul_le_mul h4 hM
-    _ = B ^ (12332 * (κ + 9) + 2) := by rw [← pow_add, Nat.add_comm]
-    _ ≤ _ := Nat.pow_le_pow_right hb1 (by omega)
+  have h4 : 4 ≤ B ^ 2 := by nat_log
+  exact ⟨by nat_log, (Nat.mul_le_mul h4 hM).trans (by nat_log)⟩
 
 /-- All physical widths beyond a positive constant times log(n+2) admit the actual initialized
 program. No weight exponent or width certificate is passed to the program. -/
