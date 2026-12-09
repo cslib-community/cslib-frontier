@@ -5994,7 +5994,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.CoNP
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinComponents
-public import CslibFrontier.Computability.Streaming.MultiPassNIH
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DisjointConjunction
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Circuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
