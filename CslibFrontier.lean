@@ -5472,6 +5472,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Cipher.Perfect
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 public import CslibFrontier.Foundations.Probability.WeightedSecondMoment
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
@@ -9104,12 +9105,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Multigraph
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.CopyForm
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+public import CslibFrontier.Foundations.Combinatorics.Expander.MatrixDiscrepancy
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
 public import CslibFrontier.Algorithms.WordRAM.AKS.CongruenceLoop
 public import CslibFrontier.Foundations.Data.List.OfFnPositions
 public import CslibFrontier.Computability.DecisionTree.FreeM.OracleComp
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
 public import CslibFrontier.Computability.Circuit.Fusion.Simulation
+public import CslibFrontier.Foundations.Combinatorics.LindstromGesselViennotAndJacobiTrudi
 public import CslibFrontier.DataStructure.Online.SkiRental.Randomized
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Equivalence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Configuration
@@ -13112,6 +13115,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerSpace
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 public import CslibFrontier.Foundations.Quantum.PauliCompression
 public import CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
+public import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.SplitOps
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Circuit
