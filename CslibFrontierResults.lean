@@ -379,6 +379,7 @@ import CslibFrontierResults.Entries.ENPLinearSize
 import CslibFrontierResults.Entries.MinCCReduction
 import CslibFrontierResults.Entries.MinCCInNP
 import CslibFrontierResults.Entries.MarketEquilibria
+import CslibFrontierResults.Entries.HashingUnionFindDynamicGraph
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.LiebRobinson
 import CslibFrontierResults.Entries.BranchAndBound
