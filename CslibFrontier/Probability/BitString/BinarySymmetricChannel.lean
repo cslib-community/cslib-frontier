@@ -16,6 +16,7 @@ public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -114,12 +115,9 @@ noncomputable def bsc (p : I) (x : ι → Bool) : PMF (ι → Bool) :=
 theorem bsc_eq_map (p : I) (x : ι → Bool) : bsc p x = (bscNoise p).map (x + ·) := by
   rw [bsc]
 
-theorem bsc_apply (p : I) (x y : ι → Bool) : bsc p x y = bscNoise p (x + y) := by
-  rw [bsc, PMF.map_apply, tsum_eq_single (x + y)]
-  · rw [BitString.add_cancel_left, ite_eq_left rfl]
-  · intro e he
-    refine ite_eq_right fun hy => he ?_
-    rw [hy, BitString.add_cancel_left]
+theorem bsc_apply (p : I) (x y : ι → Bool) : bsc p x y = bscNoise p (x + y) :=
+  Probability.PMF.map_apply_eq_of_unique (bscNoise p) (BitString.add_cancel_left x y)
+    fun _ _ hy => by rw [← hy, BitString.add_cancel_left]
 
 /-- The channel delivers `y` on input `x` with probability `p ^ d (1 - p) ^ (n - d)`, where `d` is
 the Hamming distance of `x` and `y`. -/

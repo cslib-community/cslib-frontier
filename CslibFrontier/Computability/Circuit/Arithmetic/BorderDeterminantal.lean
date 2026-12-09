@@ -15,7 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.ENat.Lattice
@@ -350,7 +349,6 @@ private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T
   let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
   · total_degree
-    exact le_totalDegree ‹_›
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
     have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
@@ -495,9 +493,7 @@ theorem HasBorderDeterminantalRepresentation.of_affine_subst {g : MvPolynomial �
   obtain ⟨A, hA, hQ⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.1 hg
   let ρ' : τ → MvPolynomial σ K⸨X⸩ := fun j => MvPolynomial.map HahnSeries.C (ρ j)
   refine hasBorderDeterminantalRepresentation_iff_exists_matrix.2
-    ⟨A.map (aeval ρ'), fun i j =>
-      (totalDegree_aeval_le (fun k => (totalDegree_map_le _ _).trans (hρ k)) (A i j)).trans
-        (hA i j), ?_⟩
+    ⟨A.map (aeval ρ'), fun i j => by total_degree [Matrix.map_apply], ?_⟩
   have hdet : (A.map (aeval ρ')).det = aeval ρ' A.det := by
     rw [AlgHom.map_det]
     rfl

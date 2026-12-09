@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -273,25 +274,17 @@ theorem pkeSim_isBounded {E : WordPKEScheme} {κ tK tE : ℕ}
     OracleComp.IsCostBounded.query (Sum.inr x)
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | (_ | _) <;> dsimp only [pkeSim, StateT.run]
-  · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-    exact (hq _).bind fun r => by rcases r with o? | _ <;> exact OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;>
-      try exact OracleComp.IsCostBounded.pure _ _
-    · refine OracleComp.IsCostBounded.mono (n := tK + (1 + 0)) ?_ (by omega)
-      exact (Machine.isQueryBounded_sample hK).bind fun _ =>
-        (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact OracleComp.IsCostBounded.pure _ _
-    refine OracleComp.IsCostBounded.mono (n := tE + (1 + 0)) ?_ (by omega)
-    exact (Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ =>
-      (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  · exact ((hq _).bind_zero_right fun r => by
+      rcases r with o? | _ <;> exact .pure _ 0).mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> try exact .pure _ _
+    · exact ((Machine.isQueryBounded_sample hK).bind fun _ => (hq _).bind_pure).mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact .pure _ _
+    exact ((Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ => (hq _).bind_pure).mono
+      (by omega)
 
 /-- Polynomial total call budget for `pkeSim E` given polynomial coin-draw budgets for `E.keyGen`
 and `E.encrypt`. -/

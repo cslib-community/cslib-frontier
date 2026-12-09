@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concre
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security of Naor–Yung universal one-way hash functions
@@ -161,15 +161,11 @@ theorem isPPT_naorYungHashInverter
     (hf : ComputableInPolyTime f encBits encBits)
     (hmaxBlocks : ComputableInPolyTime maxBlocks encUnary encUnary)
     (ha : adversary.IsPPT) :
-    IsPPT encBits (naorYungHashInverter f maxBlocks adversary) := by
-  have hkeyLen : ComputableInPolyTime (fun m => (m + 1) * (m + 2)) encUnary encUnary := by
-    polytime
-  have hblockLen : ComputableInPolyTime (fun m => m + 1) encUnary encUnary := by
-    polytime
-  exact isPPT_naorYungStepInverter hf
+    IsPPT encBits (naorYungHashInverter f maxBlocks adversary) :=
+  isPPT_naorYungStepInverter hf
     (isPPT_naorYungCascadeAdversary hf
       (isPPT_uowhfTreeAdversary (computableInPolyTime_naorYungCompressionEval hf)
-        hkeyLen hblockLen hmaxBlocks ha))
+        (by realize_ppt) (by realize_ppt) hmaxBlocks ha))
 
 /-- **Unconditional end-to-end concrete Naor–Yung inequality**: for every length-preserving
 bijection `f` with polynomial-time certificate `hf`, every `n` with `1 ≤ maxBlocks n < 2 ^ n`
@@ -278,8 +274,8 @@ theorem isPPT_naorYungStepInvertBreak
     (hf : ComputableInPolyTime f encBits encBits)
     (hinv : ComputableInPolyTime inv encBits encBits) :
     (naorYungStepInvertBreak f inv).IsPPT where
-  choose := by ppt [naorYungStepInvertBreak]
-  find := by ppt [naorYungStepInvertBreak]
+  choose := by realize_ppt [naorYungStepInvertBreak]
+  find := by realize_ppt [naorYungStepInvertBreak]
 
 private theorem naorYungStepInvertBreak_wins_nonzero
     {f inv : List Bool → List Bool} {n : ℕ}
@@ -400,8 +396,8 @@ def naorYungStepHeadFlipFinder : TargetCollisionFinder where
 
 /-- `naorYungStepHeadFlipFinder` is uniformly strict PPT in both stages. -/
 theorem isPPT_naorYungStepHeadFlipFinder : naorYungStepHeadFlipFinder.IsPPT where
-  choose := by ppt [naorYungStepHeadFlipFinder]
-  find := by ppt [naorYungStepHeadFlipFinder]
+  choose := by realize_ppt [naorYungStepHeadFlipFinder]
+  find := by realize_ppt [naorYungStepHeadFlipFinder]
 
 /-- Whenever `f` satisfies `f (flipHeadBit (0^{n+2})) = f (0^{n+2})` (for example `ignoreHeadBit g`
 for a one-way permutation `g`), `naorYungStepHeadFlipFinder` wins `targetCollisionGame` against

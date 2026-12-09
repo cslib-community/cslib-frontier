@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -94,16 +95,8 @@ theorem isOraclePPT_cmacSingleMaskCollisionAdv :
 theorem isQueryBounded_cmacSingleMaskCollisionAdv (n : ℕ) :
     (cmacSingleMaskCollisionAdv n []).IsQueryBounded 2 := by
   unfold cmacSingleMaskCollisionAdv
-  have h1 : (List.take n <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])).IsQueryBounded
-        1 := by
-    change OracleComp.IsCostBounded _ _ 1
-    rw [OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.isCostBounded_query _ _
-  change OracleComp.IsCostBounded _ _ (1 + 1)
-  refine h1.bind fun _ => ?_
-  rw [bind_pure_comp, OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.isCostBounded_query _ _
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem boundedBitWordValid_collisionPair (ℓ : ℕ → ℕ) {n : ℕ} (hn : 0 < n)
     (hℓ : 1 ≤ ℓ n) :

@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -750,17 +751,12 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     micaliSoundnessGame V L P σ m true ≤
       ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  rw [micaliSoundnessGame_eq_run_micaliMemoize, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  set run := (OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run ([], [])
-  calc run.toOuterMeasure (Prod.fst ⁻¹' {true})
-      ≤ run.toOuterMeasure {out | ¬ MicaliGoodState V L out.2} :=
-        run.toOuterMeasure_mono fun ⟨_, _⟩ ⟨hres, hmem⟩ =>
-          not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)
-    _ ≤ ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
-          (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-        toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
-          (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS)
+  rw [micaliSoundnessGame_eq_run_micaliMemoize]
+  refine (Probability.PMF.map_apply_le_toOuterMeasure _ Prod.fst true
+    (s := {out | ¬ MicaliGoodState V L out.2}) fun ⟨_, _⟩ hmem hres =>
+      not_micaliGoodState_of_mem_support_micaliSoundnessProg V L σ m P (hres ▸ hmem)).trans
+    (toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
+      (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS))
 
 /-- **Micali's ROM Soundness Theorem (separate prover/verifier Merkle budgets)**: if the cheating
 prover `P` makes at most `t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and

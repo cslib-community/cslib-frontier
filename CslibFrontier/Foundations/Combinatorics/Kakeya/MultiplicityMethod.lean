@@ -2008,13 +2008,11 @@ theorem eval_lagrangeCurveMerger_node {F : Type*} [Field F] {n r : ℕ}
 theorem natDegree_lagrangeCurvePoly_le {F : Type*} [Field F] {n r : ℕ}
     (α : Fin r ↪ F) (x : Fin r → Fin n → F) (j : Fin n) :
     (lagrangeCurvePoly α x j).natDegree ≤ r - 1 := by
-  by_cases h0 : lagrangeCurvePoly α x j = 0
-  · simp [h0]
-  · have hlt := Lagrange.degree_interpolate_lt (s := (Finset.univ : Finset (Fin r)))
-      (fun i => x i j) (Set.injOn_of_injective α.injective)
-    rw [Finset.card_univ, Fintype.card_fin] at hlt
-    have := (Polynomial.natDegree_lt_iff_degree_lt h0).mpr hlt
-    omega
+  unfold lagrangeCurvePoly
+  have hlt := Lagrange.degree_interpolate_lt (s := (Finset.univ : Finset (Fin r)))
+    (fun i => x i j) (Set.injOn_of_injective α.injective)
+  rw [Finset.card_univ, Fintype.card_fin] at hlt
+  nat_degree
 
 private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {n r m ℓ d : ℕ} (hr : 2 ≤ r) (α : Fin r ↪ F) (i₀ : Fin r)

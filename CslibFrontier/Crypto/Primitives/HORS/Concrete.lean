@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -291,18 +292,12 @@ theorem succWithin_horsSubsetForgeryGame {M SK PK : ℕ → Type} {Resource : Ty
       · rw [decide_eq_true hcov]
         simp only [PMF.pure_apply, ↓reduceIte]
         exact PMF.coe_le_one _ _
-      · rw [decide_eq_false hcov, PMF.map_apply]
+      · rw [decide_eq_false hcov]
         simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
-        refine le_of_eq (tsum_eq_zero_iff.mpr fun σ => ?_)
-        by_cases hwin :
-            verify (f n) (pkGen (f n) (sk n)) (Function.update (H n) (mStar n) hStar) (mStar n) σ ∧
-              ∀ i : Fin (k n), ∃ idx ∈ revealedIndices (H n) msgs, σ i = sk n idx
-        · have hcov' := subset_of_verify_of_injective_pk (hpk n) hwin.1 hwin.2
-          have hcov'' : ∀ i : Fin (k n), hStar i ∈ revealedIndices (H n) msgs := fun i => by
-            simpa only [Function.update_self] using hcov' i
-          exact absurd hcov'' hcov
-        · rw [decide_eq_false hwin]
-          simp
+        refine le_of_eq (Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun σ _ hwin => ?_)
+        obtain ⟨h1, h2⟩ := of_decide_eq_true hwin
+        exact hcov fun i => by
+          simpa only [Function.update_self] using subset_of_verify_of_injective_pk (hpk n) h1 h2 i
     · rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
       exact uniformTuple_subset_revealedIndices_le (H n) msgs
   ennreal_to_nnreal [Game.succProbability] using hle
