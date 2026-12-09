@@ -164,7 +164,7 @@ theorem succWithin_correctnessFailureGame_of_isCorrect [DecidableEq β] {Resourc
     {P : Scheme ι S R Q A β} (hcorr : P.IsCorrect) :
     Game.SuccWithin (correctnessFailureGame P) Within (fun _ _ => 0) := by
   intro n _ adv _
-  have hrun := (Scheme.isCorrect_iff_eval_run (P := P)).mp hcorr
+  have hrun := (IndexedScheme.isCorrect_iff_eval_run (P := P)).mp hcorr
   apply le_of_eq
   rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
   left

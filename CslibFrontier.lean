@@ -12565,7 +12565,6 @@ public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Bas
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.FormulaGraph
 public import CslibFrontier.Tactic.ENNRealToReal
-public import CslibFrontier.Crypto.Protocols.PIR.Indexed
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 public import CslibFrontier.Algorithms.WordRAM.AKS.GcdTotient
 public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
