@@ -24,13 +24,17 @@ Specializing to the `2 ^ (2 ^ n)` uniform Boolean phase states
 family of reflection oracles `plantReflection V n (phaseState f) (norm_phaseState f)` matching the
 marked-state oracle problem of [Aaronson and Kuperberg][AaronsonKuperberg2007], Section 3.
 
-Because `R_ψ⁻¹ = R_ψ` and `‖(Λ(R_ψ) - Λ(I)) φ‖ ≤ ‖(R_ψ - I) φ‖`, replacing `V n = 1` by
-`R_ψ` at arity `n` perturbs any well-formed unitary-oracle query (uncontrolled or controlled,
-forward or inverse) on `m` qubits by at most `2 √(queryWeight A ψ φ)`, where
-`queryWeight A ψ φ = ∑_r |⟨ψ, registerSlice A φ r⟩|²` sums the squared overlaps over all
-workspace slices `r`. Telescoping along the `V`-trajectory via the hybrid argument of
+Because `‖(Λ(U_r) - I) φ‖ ≤ ‖(U_r - I) φ‖` and `‖(U_r⁻¹ - I) φ‖ = ‖(U_r - I) φ‖`, replacing
+`V r = 1` by an arbitrary unitary `U r` at arity `r` perturbs any well-formed unitary-oracle query
+(uncontrolled or controlled, forward or inverse) on `m` qubits by at most `‖(U_r[A] - I) φ‖`.
+Telescoping along the `V`-trajectory via the hybrid argument of
 [Bennett, Bernstein, Brassard and Vazirani][BBBV1997], Theorem 3.3, and applying Cauchy–Schwarz
-yields the acceptance-probability perturbation bound
+yields the generic single-arity unitary BBBV hybrid bound
+`(p_U(S) - p_V(S))² ≤ T ∑_{t : Fin T} ‖(U_r[A_t] - I) φ_t‖²`
+(`Cslib.Quantum.exists_querySteps_sq_measureProb_sub_le`). Pairing this with the block-diagonal
+slice-reflection bound `‖(G - I) φ‖² ≤ 4 queryWeight A ψ φ`
+(`Cslib.Quantum.norm_sq_sub_le_of_slice_reflect`, where
+`queryWeight A ψ φ = ∑_r |⟨ψ, registerSlice A φ r⟩|²`) specializes to
 `(p_{U} - p_{V})² ≤ 4 T ∑_{t : Fin T} queryWeight (A t) ψ (φ t)`
 (`Cslib.Quantum.exists_querySteps_sq_acceptProb_plantReflection_sub_le`).
 
@@ -52,8 +56,12 @@ yields the acceptance-probability perturbation bound
   nontriviality of `R_ψ`.
 * `Cslib.Quantum.norm_phaseState`: every phase state is a unit vector.
 * `Cslib.Quantum.sum_norm_sq_registerSlice`: `∑_r ‖registerSlice A φ r‖² = ‖φ‖²`.
+* `Cslib.Quantum.norm_sq_sub_le_of_slice_reflect`: slicewise reflection perturbation bound
+  `‖G φ - φ‖² ≤ 4 queryWeight A ψ φ`.
+* `Cslib.Quantum.exists_querySteps_sq_measureProb_sub_le`: generic single-arity unitary BBBV
+  hybrid bound for arbitrary unitary-oracle circuits (including controlled and inverse queries).
 * `Cslib.Quantum.exists_querySteps_sq_acceptProb_plantReflection_sub_le`: unitary BBBV hybrid
-  bound for arbitrary unitary-oracle circuits (including controlled and inverse queries).
+  bound specialized to planted Householder reflections.
 
 ## References
 
@@ -245,371 +253,197 @@ all orthogonal workspace slices `r`. -/
     (φ : Qubits m) : ℝ :=
   ∑ r : {j // ¬∃ i, A i = j} → Bool, ‖inner ℂ ψ (registerSlice A φ r)‖ ^ 2
 
-private theorem queryWeight_nonneg {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n) (φ : Qubits m) :
-    0 ≤ queryWeight A ψ φ :=
-  Finset.sum_nonneg fun _ _ => sq_nonneg _
+/-! ### Generic single-step unitary perturbation and BBBV hybrid bound -/
 
-/-! ### Single-step unitary reflection perturbation (uncontrolled, controlled, and inverse) -/
-
-private theorem eval_place_reflectGate_sub {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n)
-    (hψ : ‖ψ‖ = 1) (φ : Qubits m) (x : Fin n → Bool) (r : {j // ¬∃ i, A i = j} → Bool) :
-    ((unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ).ofLp ((splitEquiv A).symm (x, r))) =
-      -(2 * inner ℂ ψ (registerSlice A φ r)) * ψ.ofLp x := by
-  rw [WithLp.ofLp_sub, Pi.sub_apply, unitaryEquiv_apply, mulVec, dotProduct]
-  have hsum :
-      ∑ z : Fin m → Bool, (place A (reflectGate ψ hψ) : Matrix _ _ ℂ)
-          ((splitEquiv A).symm (x, r)) z * φ.ofLp z =
-        ∑ x' : Fin n → Bool, (reflectGate ψ hψ : Matrix _ _ ℂ) x x' *
-          (registerSlice A φ r).ofLp x' := by
-    have hre := Fintype.sum_equiv (splitEquiv A)
-      (fun z : Fin m → Bool =>
-        (place A (reflectGate ψ hψ) : Matrix _ _ ℂ) ((splitEquiv A).symm (x, r)) z * φ.ofLp z)
-      (fun p : (Fin n → Bool) × ({j // ¬∃ i, A i = j} → Bool) =>
-        (place A (reflectGate ψ hψ) : Matrix _ _ ℂ)
-          ((splitEquiv A).symm (x, r)) ((splitEquiv A).symm p) *
-          φ.ofLp ((splitEquiv A).symm p))
-      (fun z => by rw [Equiv.symm_apply_apply])
-    rw [hre, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun x' _ => ?_
-    rw [Finset.sum_eq_single r]
-    · have hagree : ∀ j, (¬∃ i, A i = j) →
-          (splitEquiv A).symm (x, r) j = (splitEquiv A).symm (x', r) j := fun j hj => by
-        rw [splitEquiv_symm_apply_of_not A x r j hj, splitEquiv_symm_apply_of_not A x' r j hj]
-      have hcomp1 : (splitEquiv A).symm (x, r) ∘ A = x := by
-        funext i; exact splitEquiv_symm_apply_wire A x r i
-      have hcomp2 : (splitEquiv A).symm (x', r) ∘ A = x' := by
-        funext i; exact splitEquiv_symm_apply_wire A x' r i
-      rw [place_apply, ite_eq_left hagree, hcomp1, hcomp2, registerSlice_apply]
-    · intro r' _ hr'
-      have hne : ¬∀ j, (¬∃ i, A i = j) →
-          (splitEquiv A).symm (x, r) j = (splitEquiv A).symm (x', r') j := by
-        intro hall
-        apply hr'
-        funext j
-        have h := hall j.val j.property
-        rw [splitEquiv_symm_apply_of_not A x r j.val j.property,
-          splitEquiv_symm_apply_of_not A x' r' j.val j.property] at h
-        exact h.symm
-      rw [place_apply, ite_eq_right hne, zero_mul]
-    · intro hm; exact absurd (mem_univ r) hm
-  rw [hsum]
-  have hact := congrArg (fun v : Qubits n => v.ofLp x)
-    (unitaryEquiv_reflectGate ψ hψ (registerSlice A φ r))
-  simp only [unitaryEquiv_apply, mulVec, dotProduct, WithLp.ofLp_sub, WithLp.ofLp_smul,
-    Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hact
-  rw [hact, registerSlice_apply]
-  ring
-
-private theorem sum_norm_sq_neg_two_inner_mul {n : ℕ} {ψ : Qubits n} (hψ : ‖ψ‖ = 1) (c : ℂ) :
-    ∑ x : Fin n → Bool, ‖-(2 * c) * ψ.ofLp x‖ ^ 2 = 4 * ‖c‖ ^ 2 := by
-  have h : ∑ x : Fin n → Bool, ‖-(2 * c) * ψ.ofLp x‖ ^ 2 =
-      (4 * ‖c‖ ^ 2) * ∑ x : Fin n → Bool, ‖ψ.ofLp x‖ ^ 2 := by
-    sum_ring [norm_mul, norm_neg, Complex.norm_ofNat, mul_pow]
-  rw [h, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, mul_one]
-
-private theorem norm_place_reflectGate_sub {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n)
-    (hψ : ‖ψ‖ = 1) (φ : Qubits m) :
-    ‖unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ‖ = 2 * Real.sqrt (queryWeight A ψ φ) := by
-  have hsq : ‖unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ‖ ^ 2 = 4 * queryWeight A ψ φ := by
-    rw [EuclideanSpace.norm_sq_eq]
-    have hre := Fintype.sum_equiv (splitEquiv A)
-      (fun z : Fin m → Bool => ‖(unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ).ofLp z‖ ^ 2)
-      (fun p : (Fin n → Bool) × ({j // ¬∃ i, A i = j} → Bool) =>
-        ‖(unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ).ofLp ((splitEquiv A).symm p)‖ ^ 2)
-      (fun z => by rw [Equiv.symm_apply_apply])
-    rw [hre, Fintype.sum_prod_type_right]
-    simp_rw [eval_place_reflectGate_sub A ψ hψ φ, sum_norm_sq_neg_two_inner_mul hψ]
-    rw [← Finset.mul_sum, queryWeight]
-  have hrhs : (2 * Real.sqrt (queryWeight A ψ φ)) ^ 2 = 4 * queryWeight A ψ φ := by
-    rw [mul_pow, Real.sq_sqrt (queryWeight_nonneg A ψ φ)]
-    norm_num
-  nlinarith [norm_nonneg (unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ),
-    Real.sqrt_nonneg (queryWeight A ψ φ)]
-
-private theorem eval_place_controlled_reflectGate_sub_false {n m : ℕ}
+private theorem eval_place_controlledGate_apply {n m : ℕ}
     (A : Fin n ↪ Fin m) (c : Fin m) (hc : ∀ i, A i ≠ c)
-    (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c)
-    (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits m)
-    (x : Fin n → Bool) (r : {j // ¬∃ i, A i = j} → Bool)
-    (hrc : r ⟨c, fun ⟨i, hi⟩ => hc i hi⟩ = false) :
-    ((unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ).ofLp
-      ((splitEquiv A).symm (x, r))) = 0 := by
-  have hcnot : ¬∃ i, A i = c := fun ⟨i, hi⟩ => hc i hi
-  set z := (splitEquiv A).symm (x, r)
-  have hzc : z c = false := (splitEquiv_symm_apply_of_not A x r c hcnot).trans hrc
-  rw [WithLp.ofLp_sub, Pi.sub_apply, unitaryEquiv_apply, mulVec, dotProduct]
-  have hsum :
-      ∑ w : Fin m → Bool,
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) z w * φ.ofLp w =
-      φ.ofLp z := by
-    rw [Finset.sum_eq_single z]
-    · have hz0 : (z ∘ A') 0 = false := by simp only [Function.comp_apply, h0, hzc]
-      rw [place_apply, ite_eq_left (fun _ _ => rfl), Gate.controlledGate_apply, hz0]
+    (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c) (hsucc : ∀ i, A' i.succ = A i)
+    (G : Gate n) (φ : Qubits m) (z : Fin m → Bool) :
+    (unitaryEquiv (place A' (Gate.controlledGate G)) φ).ofLp z =
+      if z c = false then φ.ofLp z else (unitaryEquiv (place A G) φ).ofLp z := by
+  have hz0 : (z ∘ A') 0 = z c := by simp only [Function.comp_apply, h0]
+  have htail (u : Fin m → Bool) : Fin.tail (u ∘ A') = u ∘ A :=
+    funext fun i => by simp only [Fin.tail, Function.comp_apply, hsucc]
+  have hoff_iff (w : Fin m → Bool) :
+      (∀ j, (¬∃ i, A i = j) → z j = w j) ↔
+        z c = w c ∧ ∀ j, (¬∃ i, A' i = j) → z j = w j := by
+    refine ⟨fun h => ⟨h c fun ⟨i, hi⟩ => hc i hi,
+        fun j hj => h j fun ⟨i, hi⟩ => hj ⟨i.succ, (hsucc i).trans hi⟩⟩,
+      fun ⟨hzc, hoff⟩ j hj => ?_⟩
+    by_cases hjc : j = c
+    · exact hjc ▸ hzc
+    · refine hoff j fun ⟨i, hi⟩ => ?_
+      exact Fin.cases (fun h => hjc (h0.symm.trans h).symm)
+        (fun k h => hj ⟨k, (hsucc k).symm.trans h⟩) i hi
+  rw [unitaryEquiv_apply, mulVec, dotProduct]
+  cases hzc : z c
+  · simp only [↓reduceIte]
+    rw [Finset.sum_eq_single z (fun w _ hwz => ?_) fun hm => absurd (mem_univ z) hm]
+    · rw [place_apply, ite_eq_left (fun _ _ => rfl), Gate.controlledGate_apply, hz0, hzc]
       simp
-    · intro w _ hwz
-      rw [place_apply]
+    · rw [place_apply]
       split_ifs with hoff
       · rw [Gate.controlledGate_apply]
         by_cases hwc : (z ∘ A') 0 = (w ∘ A') 0
-        · have hne0 : ¬((z ∘ A') 0 ≠ (w ∘ A') 0) := not_not.mpr hwc
-          have hw0 : (w ∘ A') 0 = false := by rw [← hwc]; simp only [Function.comp_apply, h0, hzc]
-          rw [ite_eq_right hne0, ite_eq_left hw0]
-          have hneA' : z ∘ A' ≠ w ∘ A' := by
-            intro heq
-            apply hwz
-            funext j
-            by_cases hj : ∃ i, A' i = j
-            · obtain ⟨i, rfl⟩ := hj; exact (congrFun heq i).symm
-            · exact (hoff j hj).symm
-          rw [ite_eq_right hneA', zero_mul]
+        · have hw0 : (w ∘ A') 0 = false := by rw [← hwc, hz0, hzc]
+          have hneA' : z ∘ A' ≠ w ∘ A' := fun heq => hwz <| funext fun j =>
+            if hj : ∃ i, A' i = j then
+              let ⟨i, hi⟩ := hj
+              hi ▸ (congrFun heq i).symm
+            else (hoff j hj).symm
+          rw [ite_eq_right (not_not.mpr hwc), ite_eq_left hw0, ite_eq_right hneA', zero_mul]
         · rw [ite_eq_left hwc, zero_mul]
       · rw [zero_mul]
-    · intro hm; exact absurd (mem_univ z) hm
-  rw [hsum, sub_self]
+  · simp only [Bool.true_eq_false, ↓reduceIte, unitaryEquiv_apply, mulVec, dotProduct]
+    refine Finset.sum_congr rfl fun w _ => congrArg (· * φ.ofLp w) ?_
+    rw [place_apply, place_apply]
+    split_ifs with hoff' hagree hagree'
+    · have hwc : (w ∘ A') 0 = true := by
+        simp only [Function.comp_apply, h0, ← ((hoff_iff w).mp hagree).1, hzc]
+      rw [Gate.controlledGate_apply, hz0, hzc, hwc, htail, htail]
+      simp only [ne_eq, not_true_eq_false, ↓reduceIte, Bool.true_eq_false]
+    · have hne : (z ∘ A') 0 ≠ (w ∘ A') 0 := fun h =>
+        hagree ((hoff_iff w).mpr ⟨by simpa only [Function.comp_apply, h0] using h, hoff'⟩)
+      rw [Gate.controlledGate_apply, ite_eq_left hne]
+    · exact absurd ((hoff_iff w).mp hagree').2 hoff'
+    · rfl
 
-private theorem eval_place_controlled_reflectGate_sub_true {n m : ℕ}
+private theorem norm_place_controlledGate_sub_le {n m : ℕ}
     (A : Fin n ↪ Fin m) (c : Fin m) (hc : ∀ i, A i ≠ c)
     (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c) (hsucc : ∀ i, A' i.succ = A i)
-    (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits m)
-    (x : Fin n → Bool) (r : {j // ¬∃ i, A i = j} → Bool)
-    (hrc : r ⟨c, fun ⟨i, hi⟩ => hc i hi⟩ = true) :
-    ((unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ).ofLp
-      ((splitEquiv A).symm (x, r))) =
-      -(2 * inner ℂ ψ (registerSlice A φ r)) * ψ.ofLp x := by
-  have hcnot : ¬∃ i, A i = c := fun ⟨i, hi⟩ => hc i hi
-  set z := (splitEquiv A).symm (x, r)
-  have hzc : z c = true := (splitEquiv_symm_apply_of_not A x r c hcnot).trans hrc
-  rw [WithLp.ofLp_sub, Pi.sub_apply, unitaryEquiv_apply, mulVec, dotProduct]
-  have hsum :
-      ∑ w : Fin m → Bool,
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) z w * φ.ofLp w =
-      ∑ x' : Fin n → Bool, (reflectGate ψ hψ : Matrix _ _ ℂ) x x' *
-        (registerSlice A φ r).ofLp x' := by
-    have hre := Fintype.sum_equiv (splitEquiv A)
-      (fun w : Fin m → Bool =>
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ) z w * φ.ofLp w)
-      (fun p : (Fin n → Bool) × ({j // ¬∃ i, A i = j} → Bool) =>
-        (place A' (Gate.controlledGate (reflectGate ψ hψ)) : Matrix _ _ ℂ)
-          z ((splitEquiv A).symm p) * φ.ofLp ((splitEquiv A).symm p))
-      (fun w => by rw [Equiv.symm_apply_apply])
-    rw [hre, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun x' _ => ?_
-    rw [Finset.sum_eq_single r]
-    · set w := (splitEquiv A).symm (x', r)
-      have hoff : ∀ j, (¬∃ i, A' i = j) → z j = w j := fun j hj => by
-        have hjA : ¬∃ i, A i = j := fun ⟨i, hi⟩ => hj ⟨i.succ, (hsucc i).trans hi⟩
-        dsimp only [z, w]
-        rw [splitEquiv_symm_apply_of_not A x r j hjA, splitEquiv_symm_apply_of_not A x' r j hjA]
-      have hwc : w c = true := by
-        dsimp only [w]
-        rw [splitEquiv_symm_apply_of_not A x' r c hcnot, hrc]
-      have hzc1 : (z ∘ A') 0 = true := by simp only [Function.comp_apply, h0, hzc]
-      have hwc1 : (w ∘ A') 0 = true := by simp only [Function.comp_apply, h0, hwc]
-      have htail_z : Fin.tail (z ∘ A') = x := by
-        funext i; simp only [Fin.tail, Function.comp_apply, hsucc, z, splitEquiv_symm_apply_wire]
-      have htail_w : Fin.tail (w ∘ A') = x' := by
-        funext i; simp only [Fin.tail, Function.comp_apply, hsucc, w, splitEquiv_symm_apply_wire]
-      rw [place_apply, ite_eq_left hoff, Gate.controlledGate_apply, hzc1, hwc1]
-      simp only [ne_eq, not_true_eq_false, ↓reduceIte, Bool.true_eq_false, htail_z, htail_w,
-        registerSlice_apply]
-      rfl
-    · intro r' _ hr'
-      set w := (splitEquiv A).symm (x', r')
-      by_cases hrc' : r' ⟨c, hcnot⟩ = true
-      · have hne : ¬∀ j, (¬∃ i, A' i = j) → z j = w j := by
-          intro hall
-          apply hr'
-          funext j
-          by_cases hjc : j.val = c
-          · have hjeq : j = ⟨c, hcnot⟩ := Subtype.ext hjc
-            rw [hjeq, hrc', hrc]
-          · have hjA' : ¬∃ i, A' i = j.val := by
-              rintro ⟨i, hi⟩
-              refine Fin.cases ?_ (fun k hk => j.property ⟨k, (hsucc k).symm.trans hk⟩) i hi
-              intro h0j; exact hjc (h0.symm.trans h0j).symm
-            have h := hall j.val hjA'
-            dsimp only [z, w] at h
-            rw [splitEquiv_symm_apply_of_not A x r j.val j.property,
-              splitEquiv_symm_apply_of_not A x' r' j.val j.property] at h
-            exact h.symm
-        rw [place_apply, ite_eq_right hne, zero_mul]
-      · rw [place_apply]
-        split_ifs with hoff
-        · rw [Gate.controlledGate_apply]
-          have hzc1 : (z ∘ A') 0 = true := by simp only [Function.comp_apply, h0, hzc]
-          have hwc0 : (w ∘ A') 0 ≠ true := by
-            simp only [Function.comp_apply, h0, w, splitEquiv_symm_apply_of_not A x' r' c hcnot]
-            exact hrc'
-          have hne0 : (z ∘ A') 0 ≠ (w ∘ A') 0 := by rw [hzc1]; exact fun h => hwc0 h.symm
-          rw [ite_eq_left hne0, zero_mul]
-        · rw [zero_mul]
-    · intro hm; exact absurd (mem_univ r) hm
-  rw [hsum]
-  have hact := congrArg (fun v : Qubits n => v.ofLp x)
-    (unitaryEquiv_reflectGate ψ hψ (registerSlice A φ r))
-  simp only [unitaryEquiv_apply, mulVec, dotProduct, WithLp.ofLp_sub, WithLp.ofLp_smul,
-    Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hact
-  rw [hact, registerSlice_apply]
-  ring
-
-private theorem norm_place_controlled_reflectGate_sub_le {n m : ℕ}
-    (A : Fin n ↪ Fin m) (c : Fin m) (hc : ∀ i, A i ≠ c)
-    (A' : Fin (n + 1) ↪ Fin m) (h0 : A' 0 = c) (hsucc : ∀ i, A' i.succ = A i)
-    (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits m) :
-    ‖unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ‖ ≤
-      2 * Real.sqrt (queryWeight A ψ φ) := by
-  have hcnot : ¬∃ i, A i = c := fun ⟨i, hi⟩ => hc i hi
-  have hsq : ‖unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ‖ ^ 2 ≤
-      4 * queryWeight A ψ φ := by
-    rw [EuclideanSpace.norm_sq_eq]
-    have hre := Fintype.sum_equiv (splitEquiv A)
-      (fun z : Fin m → Bool =>
-        ‖(unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ).ofLp z‖ ^ 2)
-      (fun p : (Fin n → Bool) × ({j // ¬∃ i, A i = j} → Bool) =>
-        ‖(unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ).ofLp
-          ((splitEquiv A).symm p)‖ ^ 2)
-      (fun z => by rw [Equiv.symm_apply_apply])
-    rw [hre, Fintype.sum_prod_type_right, queryWeight, Finset.mul_sum]
-    refine Finset.sum_le_sum fun r _ => ?_
-    cases hrc : r ⟨c, hcnot⟩
-    · simp_rw [eval_place_controlled_reflectGate_sub_false A c hc A' h0 ψ hψ φ _ r hrc]
-      simp only [norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
-        Finset.sum_const_zero]
+    (G : Gate n) (φ : Qubits m) :
+    ‖unitaryEquiv (place A' (Gate.controlledGate G)) φ - φ‖ ≤
+      ‖unitaryEquiv (place A G) φ - φ‖ := by
+  have hsq :
+      ‖unitaryEquiv (place A' (Gate.controlledGate G)) φ - φ‖ ^ 2 ≤
+        ‖unitaryEquiv (place A G) φ - φ‖ ^ 2 := by
+    simp_rw [EuclideanSpace.norm_sq_eq]
+    refine Finset.sum_le_sum fun z _ => ?_
+    simp only [WithLp.ofLp_sub, Pi.sub_apply,
+      eval_place_controlledGate_apply A c hc A' h0 hsucc G φ z]
+    split_ifs
+    · simp only [sub_self, norm_zero, zero_pow two_ne_zero]
       positivity
-    · simp_rw [eval_place_controlled_reflectGate_sub_true A c hc A' h0 hsucc ψ hψ φ _ r hrc,
-        sum_norm_sq_neg_two_inner_mul hψ]
-      exact le_rfl
-  have hrhs : (2 * Real.sqrt (queryWeight A ψ φ)) ^ 2 = 4 * queryWeight A ψ φ := by
-    rw [mul_pow, Real.sq_sqrt (queryWeight_nonneg A ψ φ)]
-    norm_num
-  nlinarith [norm_nonneg (unitaryEquiv (place A' (Gate.controlledGate (reflectGate ψ hψ))) φ - φ),
-    Real.sqrt_nonneg (queryWeight A ψ φ)]
+    · exact le_rfl
+  nlinarith [norm_nonneg (unitaryEquiv (place A' (Gate.controlledGate G)) φ - φ),
+    norm_nonneg (unitaryEquiv (place A G) φ - φ)]
 
-/-- Single-step perturbation bound for any well-formed unitary-oracle instruction at arity `n`:
-replacing `V n = 1` by `reflectGate ψ hψ` perturbs any state `φ` by at most
-`2 * √(queryWeight A ψ φ)`, whether the query is uncontrolled or controlled, forward or inverse. -/
-private theorem norm_queryStep_plantReflection_sub_le {m n : ℕ} {V : UnitaryOracle}
-    (hVn : V n = 1) (q : UnitaryOracleQueryCode) (hq : q.WellFormed m)
-    (hlen : q.wires.length = n) (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits m) :
-    ‖(q.toPlacedGate (plantReflection V n ψ hψ) hq).eval φ -
-        (q.toPlacedGate V hq).eval φ‖ ≤
-      2 * Real.sqrt (queryWeight ((Fin.castOrderIso hlen).symm.toEmbedding.trans
-        (q.targetEmb hq)) ψ φ) := by
+/-- Single-step perturbation bound for any well-formed unitary-oracle query at arity `r`:
+replacing `V r = 1` by an arbitrary unitary `U r` perturbs any state `φ` by at most
+`‖(U_r[A] - I) φ‖`, whether the query is uncontrolled or controlled, forward or inverse. -/
+private theorem norm_queryStep_sub_le_of_eq_one {m r : ℕ} {V U : UnitaryOracle}
+    (hVr : V r = 1) (q : UnitaryOracleQueryCode) (hq : q.WellFormed m)
+    (hlen : q.wires.length = r) (φ : Qubits m) :
+    ‖(q.toPlacedGate U hq).eval φ - (q.toPlacedGate V hq).eval φ‖ ≤
+      ‖unitaryEquiv
+          (place ((Fin.castOrderIso hlen).symm.toEmbedding.trans (q.targetEmb hq)) (U r)) φ -
+        φ‖ := by
   subst hlen
-  have hU : plantReflection V q.wires.length ψ hψ q.wires.length = reflectGate ψ hψ :=
-    plantReflection_self V _ ψ hψ
-  have hcoreU :
-      (bif q.inv then (plantReflection V q.wires.length ψ hψ q.wires.length)⁻¹
-        else plantReflection V q.wires.length ψ hψ q.wires.length) = reflectGate ψ hψ := by
-    rw [hU, reflectGate_inv]
-    cases q.inv <;> rfl
   have hcoreV : (bif q.inv then (V q.wires.length)⁻¹ else V q.wires.length) = 1 := by
-    rw [hVn, inv_one]
+    rw [hVr, inv_one]
     cases q.inv <;> rfl
   have hemb_eq :
       (Fin.castOrderIso rfl).symm.toEmbedding.trans (q.targetEmb hq) = q.targetEmb hq := by
-    ext i; rfl
+    ext i
+    rfl
   rw [hemb_eq]
+  have hinv (H : Gate m) : ‖unitaryEquiv H⁻¹ φ - φ‖ = ‖unitaryEquiv H φ - φ‖ := by
+    calc ‖unitaryEquiv H⁻¹ φ - φ‖
+        = ‖unitaryEquiv H (unitaryEquiv H⁻¹ φ - φ)‖ := (LinearIsometryEquiv.norm_map _ _).symm
+      _ = ‖unitaryEquiv H (unitaryEquiv H⁻¹ φ) - unitaryEquiv H φ‖ := by rw [map_sub]
+      _ = ‖φ - unitaryEquiv H φ‖ := by rw [← unitaryEquiv_mul, mul_inv_cancel, unitaryEquiv_one]
+      _ = ‖unitaryEquiv H φ - φ‖ := norm_sub_rev _ _
+  have hdir (A : Fin q.wires.length ↪ Fin m) :
+      ‖unitaryEquiv (place A (bif q.inv then (U q.wires.length)⁻¹ else U q.wires.length)) φ - φ‖ =
+        ‖unitaryEquiv (place A (U q.wires.length)) φ - φ‖ := by
+    cases q.inv
+    · rfl
+    · dsimp only [cond]
+      rw [map_inv, hinv]
   rcases q with ⟨inv, ctrl, wires⟩
   cases ctrl with
   | none =>
     simp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.eval, PlacedGate.matrix]
     change ‖unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hq)
-        (bif inv then (plantReflection V wires.length ψ hψ wires.length)⁻¹
-          else plantReflection V wires.length ψ hψ wires.length)) φ -
+        (bif inv then (U wires.length)⁻¹ else U wires.length)) φ -
       unitaryEquiv (place (UnitaryOracleQueryCode.targetEmb hq)
         (bif inv then (V wires.length)⁻¹ else V wires.length)) φ‖ ≤ _
-    rw [hcoreU, hcoreV, map_one, unitaryEquiv_one]
-    exact (norm_place_reflectGate_sub (UnitaryOracleQueryCode.targetEmb hq) ψ hψ φ).le
+    rw [hcoreV, map_one, unitaryEquiv_one, hdir]
   | some c =>
     simp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.eval, PlacedGate.matrix]
     change ‖unitaryEquiv (place (UnitaryOracleQueryCode.controlledEmb hq rfl)
-        (Gate.controlledGate (bif inv then (plantReflection V wires.length ψ hψ wires.length)⁻¹
-          else plantReflection V wires.length ψ hψ wires.length))) φ -
+        (Gate.controlledGate (bif inv then (U wires.length)⁻¹ else U wires.length))) φ -
       unitaryEquiv (place (UnitaryOracleQueryCode.controlledEmb hq rfl)
         (Gate.controlledGate (bif inv then (V wires.length)⁻¹ else V wires.length))) φ‖ ≤ _
-    rw [hcoreU, hcoreV, Gate.controlledGate_one, map_one, unitaryEquiv_one]
+    rw [hcoreV, Gate.controlledGate_one, map_one, unitaryEquiv_one]
     have hc_disj : ∀ i : Fin wires.length,
-        UnitaryOracleQueryCode.targetEmb hq i ≠ ⟨c, (hq.2.2 c rfl).1⟩ := by
-      intro i hi
+        UnitaryOracleQueryCode.targetEmb hq i ≠ ⟨c, (hq.2.2 c rfl).1⟩ := fun i hi => by
       have hval : wires[i.val] = c := congrArg Fin.val hi
       exact (hq.2.2 c rfl).2 (hval ▸ List.getElem_mem i.isLt)
-    exact norm_place_controlled_reflectGate_sub_le (UnitaryOracleQueryCode.targetEmb hq)
+    exact (norm_place_controlledGate_sub_le (UnitaryOracleQueryCode.targetEmb hq)
       ⟨c, (hq.2.2 c rfl).1⟩ hc_disj (UnitaryOracleQueryCode.controlledEmb hq rfl)
-      (Fin.ext rfl) (fun _ => Fin.ext rfl) ψ hψ φ
+      (Fin.ext rfl) (fun _ => Fin.ext rfl) _ φ).trans_eq (hdir _)
 
-/-! ### Unitary BBBV hybrid telescope along a circuit -/
-
-private theorem exists_querySteps_cons_same {m n : ℕ} {V : UnitaryOracle}
+private theorem exists_querySteps_cons_same {m r : ℕ} {V : UnitaryOracle}
     {g : UnitaryOracleGateCode} {gs : UnitaryOracleCircuit} {pg : PlacedGate m}
-    (hcnt : UnitaryOracleCircuit.queryCountAt n (g :: gs) = UnitaryOracleCircuit.queryCountAt n gs)
+    (hcnt : UnitaryOracleCircuit.queryCountAt r (g :: gs) = UnitaryOracleCircuit.queryCountAt r gs)
     (hpgV : g.toPlacedGate? m V = some pg)
-    (hpgU : ∀ (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
-      g.toPlacedGate? m (plantReflection V n ψ hψ) = some pg)
+    (hpgU : ∀ U : UnitaryOracle, (∀ k, k ≠ r → U k = V k) → g.toPlacedGate? m U = some pg)
     {φ₀ : Qubits m}
-    {A : Fin (UnitaryOracleCircuit.queryCountAt n gs) → (Fin n ↪ Fin m)}
-    {φ : Fin (UnitaryOracleCircuit.queryCountAt n gs) → Qubits m}
+    {A : Fin (UnitaryOracleCircuit.queryCountAt r gs) → (Fin r ↪ Fin m)}
+    {φ : Fin (UnitaryOracleCircuit.queryCountAt r gs) → Qubits m}
     (hnorm : ∀ t, ‖φ t‖ = 1)
-    (hbound : ∀ (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
-      ‖(UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) gs).eval (pg.eval φ₀) -
+    (hbound : ∀ (U : UnitaryOracle), (∀ k, k ≠ r → U k = V k) →
+      ‖(UnitaryOracleCircuit.toCircuit m U gs).eval (pg.eval φ₀) -
           (UnitaryOracleCircuit.toCircuit m V gs).eval (pg.eval φ₀)‖ ≤
-        2 * ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n gs),
-          Real.sqrt (queryWeight (A t) ψ (φ t))) :
-    ∃ (A' : Fin (UnitaryOracleCircuit.queryCountAt n (g :: gs)) → (Fin n ↪ Fin m))
-      (φ' : Fin (UnitaryOracleCircuit.queryCountAt n (g :: gs)) → Qubits m),
+        ∑ t : Fin (UnitaryOracleCircuit.queryCountAt r gs),
+          ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖) :
+    ∃ (A' : Fin (UnitaryOracleCircuit.queryCountAt r (g :: gs)) → (Fin r ↪ Fin m))
+      (φ' : Fin (UnitaryOracleCircuit.queryCountAt r (g :: gs)) → Qubits m),
       (∀ t, ‖φ' t‖ = 1) ∧
-      ∀ (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
-        ‖(UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) (g :: gs)).eval φ₀ -
+      ∀ (U : UnitaryOracle), (∀ k, k ≠ r → U k = V k) →
+        ‖(UnitaryOracleCircuit.toCircuit m U (g :: gs)).eval φ₀ -
             (UnitaryOracleCircuit.toCircuit m V (g :: gs)).eval φ₀‖ ≤
-          2 * ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n (g :: gs)),
-            Real.sqrt (queryWeight (A' t) ψ (φ' t)) := by
+          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt r (g :: gs)),
+            ‖unitaryEquiv (place (A' t) (U r)) (φ' t) - φ' t‖ := by
   refine ⟨fun t => A (Fin.cast hcnt t), fun t => φ (Fin.cast hcnt t), fun t => hnorm _,
-    fun ψ hψ => ?_⟩
-  have hU : (UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) (g :: gs)).eval φ₀ =
-      (UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) gs).eval (pg.eval φ₀) := by
-    simp [UnitaryOracleCircuit.toCircuit, hpgU ψ hψ, Circuit.eval_cons]
-  have hV : (UnitaryOracleCircuit.toCircuit m V (g :: gs)).eval φ₀ =
-      (UnitaryOracleCircuit.toCircuit m V gs).eval (pg.eval φ₀) := by
-    simp [UnitaryOracleCircuit.toCircuit, hpgV, Circuit.eval_cons]
-  rw [hU, hV]
-  refine (hbound ψ hψ).trans_eq ?_
-  exact congrArg (2 * ·)
-    (Fintype.sum_equiv (Fin.castOrderIso hcnt).toEquiv
-      (fun t => Real.sqrt (queryWeight (A (Fin.cast hcnt t)) ψ (φ (Fin.cast hcnt t))))
-      (fun t => Real.sqrt (queryWeight (A t) ψ (φ t)))
-      (fun _ => rfl)).symm
+    fun U hUV => ?_⟩
+  simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, hpgU U hUV, hpgV,
+    Circuit.eval_cons]
+  exact (hbound U hUV).trans_eq
+    (Fintype.sum_equiv (Fin.castOrderIso hcnt).toEquiv _ _ fun _ => rfl).symm
 
-/-- **Unitary BBBV hybrid telescope**: along any well-formed unitary-oracle circuit `codes` on `m`
-qubits making `T = codes.queryCountAt n` queries at arity `n`, there exist `T` wire embeddings
-`A` and `T` unit states `φ` along the base `V`-trajectory (independent of `ψ`) such that for
-every unit `ψ : Qubits n`, replacing `V n = 1` with `reflectGate ψ hψ` moves the final state by
-at most `2 ∑_t √(queryWeight (A t) ψ (φ t))`. -/
-private theorem exists_querySteps_norm_eval_plantReflection_sub_le {m n : ℕ} {V : UnitaryOracle}
-    (hVn : V n = 1) (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed m)
+/-- **Generic unitary BBBV hybrid telescope**: along any well-formed unitary-oracle circuit
+`codes` on `m` qubits making `T = codes.queryCountAt r` queries at arity `r`, there exist `T` wire
+embeddings `A` and `T` unit states `φ` along the base `V`-trajectory (`V r = 1`, independent of
+`U`) such that for every unitary oracle `U` agreeing with `V` off arity `r`,
+`‖C^U φ₀ - C^V φ₀‖ ≤ ∑_t ‖(U_r[A_t] - I) φ_t‖`. -/
+private theorem exists_querySteps_norm_eval_sub_le {m r : ℕ} {V : UnitaryOracle}
+    (hVr : V r = 1) (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed m)
     (φ₀ : Qubits m) (hφ₀ : ‖φ₀‖ = 1) :
-    ∃ (A : Fin (UnitaryOracleCircuit.queryCountAt n codes) → (Fin n ↪ Fin m))
-      (φ : Fin (UnitaryOracleCircuit.queryCountAt n codes) → Qubits m),
+    ∃ (A : Fin (UnitaryOracleCircuit.queryCountAt r codes) → (Fin r ↪ Fin m))
+      (φ : Fin (UnitaryOracleCircuit.queryCountAt r codes) → Qubits m),
       (∀ t, ‖φ t‖ = 1) ∧
-      ∀ (ψ : Qubits n) (hψ : ‖ψ‖ = 1),
-        ‖(UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) codes).eval φ₀ -
+      ∀ (U : UnitaryOracle), (∀ k, k ≠ r → U k = V k) →
+        ‖(UnitaryOracleCircuit.toCircuit m U codes).eval φ₀ -
             (UnitaryOracleCircuit.toCircuit m V codes).eval φ₀‖ ≤
-          2 * ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-            Real.sqrt (queryWeight (A t) ψ (φ t)) := by
+          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt r codes),
+            ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖ := by
   induction codes generalizing φ₀ with
   | nil =>
-    have h0 : UnitaryOracleCircuit.queryCountAt n [] = 0 := rfl
+    have h0 : UnitaryOracleCircuit.queryCountAt r [] = 0 := rfl
     refine ⟨fun t => Fin.elim0 (Fin.cast h0 t), fun t => Fin.elim0 (Fin.cast h0 t),
-      fun t => Fin.elim0 (Fin.cast h0 t), fun ψ hψ => ?_⟩
+      fun t => Fin.elim0 (Fin.cast h0 t), fun U _ => ?_⟩
     simp only [UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil, sub_self,
       norm_zero]
-    exact mul_nonneg (by norm_num) (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)
+    exact Finset.sum_nonneg fun _ _ => norm_nonneg _
   | cons g gs ih =>
     have hg : g.WellFormed m := hcodes g (List.mem_cons_self ..)
     have hgs : ∀ g' ∈ gs, g'.WellFormed m := fun g' hg' => hcodes g' (List.mem_cons_of_mem _ hg')
     cases g with
     | gate c =>
-      have hcnt : UnitaryOracleCircuit.queryCountAt n (.gate c :: gs) =
-          UnitaryOracleCircuit.queryCountAt n gs := by
+      have hcnt : UnitaryOracleCircuit.queryCountAt r (.gate c :: gs) =
+          UnitaryOracleCircuit.queryCountAt r gs := by
         simp [UnitaryOracleCircuit.queryCountAt, UnitaryOracleGateCode.isQueryAt]
       obtain ⟨pg, hpg⟩ := Option.isSome_iff_exists.mp
         (PhaseGateCode.isSome_toPlacedGate?_iff.mpr hg)
@@ -619,69 +453,180 @@ private theorem exists_querySteps_norm_eval_plantReflection_sub_le {m n : ℕ} {
     | query q =>
       have hq : q.WellFormed m := hg
       set pgV := q.toPlacedGate V hq
-      have hφ₁ : ‖pgV.eval φ₀‖ = 1 := by rw [LinearIsometryEquiv.norm_map, hφ₀]
-      obtain ⟨Arest, φrest, hnorm, hbound⟩ := ih hgs (pgV.eval φ₀) hφ₁
-      by_cases hlen : q.wires.length = n
-      · have hcnt : UnitaryOracleCircuit.queryCountAt n (.query q :: gs) =
-            UnitaryOracleCircuit.queryCountAt n gs + 1 := by
+      obtain ⟨Arest, φrest, hnorm, hbound⟩ :=
+        ih hgs (pgV.eval φ₀) (by rw [LinearIsometryEquiv.norm_map, hφ₀])
+      by_cases hlen : q.wires.length = r
+      · have hcnt : UnitaryOracleCircuit.queryCountAt r (.query q :: gs) =
+            UnitaryOracleCircuit.queryCountAt r gs + 1 := by
           simp [UnitaryOracleCircuit.queryCountAt, UnitaryOracleGateCode.isQueryAt, hlen]
-        let A₀ : Fin n ↪ Fin m :=
+        let A₀ : Fin r ↪ Fin m :=
           (Fin.castOrderIso hlen).symm.toEmbedding.trans (q.targetEmb hq)
-        let Aall : Fin (UnitaryOracleCircuit.queryCountAt n gs + 1) → (Fin n ↪ Fin m) :=
-          Fin.cases A₀ Arest
-        let φall : Fin (UnitaryOracleCircuit.queryCountAt n gs + 1) → Qubits m :=
-          Fin.cases φ₀ φrest
+        let Aall : Fin (UnitaryOracleCircuit.queryCountAt r gs + 1) → _ := Fin.cases A₀ Arest
+        let φall : Fin (UnitaryOracleCircuit.queryCountAt r gs + 1) → _ := Fin.cases φ₀ φrest
         refine ⟨fun t => Aall (Fin.cast hcnt t), fun t => φall (Fin.cast hcnt t),
           fun t => Fin.cases (motive := fun s => ‖φall s‖ = 1) hφ₀ hnorm (Fin.cast hcnt t),
-          fun ψ hψ => ?_⟩
-        set U := plantReflection V n ψ hψ
-        set pgU := q.toPlacedGate U hq
-        have hU : (UnitaryOracleCircuit.toCircuit m U (.query q :: gs)).eval φ₀ =
-            (UnitaryOracleCircuit.toCircuit m U gs).eval (pgU.eval φ₀) := by
-          rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
-            UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq]
-          exact Circuit.eval_cons _ _ _
-        have hV : (UnitaryOracleCircuit.toCircuit m V (.query q :: gs)).eval φ₀ =
-            (UnitaryOracleCircuit.toCircuit m V gs).eval (pgV.eval φ₀) := by
-          rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
-            UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq]
-          exact Circuit.eval_cons _ _ _
-        rw [hU, hV]
+          fun U hUV => ?_⟩
+        dsimp only
+        rw [show (UnitaryOracleCircuit.toCircuit m U (.query q :: gs)).eval φ₀ =
+              (UnitaryOracleCircuit.toCircuit m U gs).eval ((q.toPlacedGate U hq).eval φ₀) from by
+            rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
+              UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq]
+            exact Circuit.eval_cons _ _ _,
+          show (UnitaryOracleCircuit.toCircuit m V (.query q :: gs)).eval φ₀ =
+              (UnitaryOracleCircuit.toCircuit m V gs).eval (pgV.eval φ₀) from by
+            rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons,
+              UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq]
+            exact Circuit.eval_cons _ _ _,
+          Fintype.sum_equiv (Fin.castOrderIso hcnt).toEquiv
+            (fun t =>
+              ‖unitaryEquiv (place (Aall (Fin.cast hcnt t)) (U r)) (φall (Fin.cast hcnt t)) -
+                φall (Fin.cast hcnt t)‖)
+            (fun s => ‖unitaryEquiv (place (Aall s) (U r)) (φall s) - φall s‖) fun _ => rfl,
+          Fin.sum_univ_succ]
         have htri := norm_sub_le_norm_sub_add_norm_sub
-          ((UnitaryOracleCircuit.toCircuit m U gs).eval (pgU.eval φ₀))
+          ((UnitaryOracleCircuit.toCircuit m U gs).eval ((q.toPlacedGate U hq).eval φ₀))
           ((UnitaryOracleCircuit.toCircuit m U gs).eval (pgV.eval φ₀))
           ((UnitaryOracleCircuit.toCircuit m V gs).eval (pgV.eval φ₀))
-        have hisom :
-            ‖(UnitaryOracleCircuit.toCircuit m U gs).eval (pgU.eval φ₀) -
-              (UnitaryOracleCircuit.toCircuit m U gs).eval (pgV.eval φ₀)‖ =
-            ‖pgU.eval φ₀ - pgV.eval φ₀‖ := by
-          rw [← map_sub, LinearIsometryEquiv.norm_map]
-        have hstep := norm_queryStep_plantReflection_sub_le hVn q hq hlen ψ hψ φ₀
-        have hsum_eq :
-            ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n (.query q :: gs)),
-              Real.sqrt (queryWeight (Aall (Fin.cast hcnt t)) ψ (φall (Fin.cast hcnt t))) =
-            Real.sqrt (queryWeight A₀ ψ φ₀) +
-              ∑ k : Fin (UnitaryOracleCircuit.queryCountAt n gs),
-                Real.sqrt (queryWeight (Arest k) ψ (φrest k)) := by
-          have hre := Fintype.sum_equiv (Fin.castOrderIso hcnt).toEquiv
-            (fun t => Real.sqrt (queryWeight (Aall (Fin.cast hcnt t)) ψ (φall (Fin.cast hcnt t))))
-            (fun s => Real.sqrt (queryWeight (Aall s) ψ (φall s)))
-            (fun _ => rfl)
-          rw [hre, Fin.sum_univ_succ]
-          rfl
-        rw [hsum_eq, mul_add]
-        exact htri.trans (by rw [hisom]; exact add_le_add hstep (hbound ψ hψ))
-      · have hcnt : UnitaryOracleCircuit.queryCountAt n (.query q :: gs) =
-            UnitaryOracleCircuit.queryCountAt n gs := by
+        rw [← map_sub, LinearIsometryEquiv.norm_map] at htri
+        exact htri.trans (add_le_add
+          (norm_queryStep_sub_le_of_eq_one hVr q hq hlen φ₀) (hbound U hUV))
+      · have hcnt : UnitaryOracleCircuit.queryCountAt r (.query q :: gs) =
+            UnitaryOracleCircuit.queryCountAt r gs := by
           simp [UnitaryOracleCircuit.queryCountAt, UnitaryOracleGateCode.isQueryAt, hlen]
-        have hpgV : (UnitaryOracleGateCode.query q).toPlacedGate? m V = some pgV := by
-          simp [UnitaryOracleGateCode.toPlacedGate?, hq, pgV]
-        have hpgU (ψ : Qubits n) (hψ : ‖ψ‖ = 1) :
-            (UnitaryOracleGateCode.query q).toPlacedGate? m (plantReflection V n ψ hψ) =
-              some pgV := by
-          simp only [UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq, pgV,
-            UnitaryOracleQueryCode.toPlacedGate, plantReflection_ne V ψ hψ hlen]
-        exact exists_querySteps_cons_same hcnt hpgV hpgU hnorm hbound
+        exact exists_querySteps_cons_same hcnt
+          (by simp [UnitaryOracleGateCode.toPlacedGate?, hq, pgV])
+          (fun U hUV => by
+            simp only [UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hq, pgV,
+              UnitaryOracleQueryCode.toPlacedGate, hUV _ hlen])
+          hnorm hbound
+
+/-- **Generic single-arity unitary BBBV hybrid bound**: along any well-formed unitary-oracle
+circuit `codes` on `m` qubits making `T = codes.queryCountAt r` queries at arity `r`, there exist
+`T` wire embeddings `A` and unit states `φ` along the base `V`-trajectory (`V r = 1`, independent
+of `U` and `S`) such that for every unitary oracle `U` agreeing with `V` off arity `r` and every
+measurement event `S`,
+`(p_U(S) - p_V(S))² ≤ T ∑_{t : Fin T} ‖(U_r[A_t] - I) φ_t‖²`
+[Bennett, Bernstein, Brassard and Vazirani][BBBV1997], Theorem 3.3. -/
+theorem exists_querySteps_sq_measureProb_sub_le {m r : ℕ} {V : UnitaryOracle}
+    (hVr : V r = 1) (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed m)
+    (φ₀ : Qubits m) (hφ₀ : ‖φ₀‖ = 1) :
+    ∃ (A : Fin (UnitaryOracleCircuit.queryCountAt r codes) → (Fin r ↪ Fin m))
+      (φ : Fin (UnitaryOracleCircuit.queryCountAt r codes) → Qubits m),
+      (∀ t, ‖φ t‖ = 1) ∧
+      ∀ (U : UnitaryOracle), (∀ k, k ≠ r → U k = V k) →
+        ∀ (S : Finset (Fin m → Bool)),
+          (measureProb ((UnitaryOracleCircuit.toCircuit m U codes).eval φ₀) S -
+              measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) S) ^ 2 ≤
+            (UnitaryOracleCircuit.queryCountAt r codes : ℝ) *
+              ∑ t : Fin (UnitaryOracleCircuit.queryCountAt r codes),
+                ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖ ^ 2 := by
+  obtain ⟨A, φ, hnorm, hbound⟩ :=
+    exists_querySteps_norm_eval_sub_le hVr codes hcodes φ₀ hφ₀
+  refine ⟨A, φ, hnorm, fun U hUV S => ?_⟩
+  have hn1 : ‖(UnitaryOracleCircuit.toCircuit m U codes).eval φ₀‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, hφ₀]
+  have hn2 : ‖(UnitaryOracleCircuit.toCircuit m V codes).eval φ₀‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, hφ₀]
+  have hle := (abs_measureProb_sub_le_norm_sub hn1 hn2 S).trans (hbound U hUV)
+  have hcs := sq_sum_le_card_mul_sum_sq
+    (s := (univ : Finset (Fin (UnitaryOracleCircuit.queryCountAt r codes))))
+    (f := fun t => ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖)
+  simp only [card_univ, Fintype.card_fin] at hcs
+  calc
+    (measureProb ((UnitaryOracleCircuit.toCircuit m U codes).eval φ₀) S -
+        measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) S) ^ 2
+      = |measureProb ((UnitaryOracleCircuit.toCircuit m U codes).eval φ₀) S -
+          measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) S| ^ 2 :=
+        (sq_abs _).symm
+    _ ≤ (∑ t : Fin (UnitaryOracleCircuit.queryCountAt r codes),
+          ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖) ^ 2 :=
+        pow_le_pow_left₀ (abs_nonneg _) hle 2
+    _ ≤ (UnitaryOracleCircuit.queryCountAt r codes : ℝ) *
+          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt r codes),
+            ‖unitaryEquiv (place (A t) (U r)) (φ t) - φ t‖ ^ 2 := hcs
+
+/-! ### Slice-reflection perturbation and planted-reflection specialization -/
+
+/-- Any `W`-qubit unitary `G` that is block-diagonal off `At` and acts on each `At`-slice `r` as
+`reflectGate ψ hψ` when `P r` holds and as the identity otherwise satisfies
+`‖G φ - φ‖² ≤ 4 * queryWeight At ψ φ`. -/
+theorem norm_sq_sub_le_of_slice_reflect {n W : ℕ} (At : Fin n ↪ Fin W)
+    (G : Gate W) (P : ({j // ¬∃ i, At i = j} → Bool) → Prop) [DecidablePred P]
+    (ψ : Qubits n) (hψ : ‖ψ‖ = 1) (φ : Qubits W)
+    (hoff : ∀ (z z' : Fin n → Bool) (r r' : {j // ¬∃ i, At i = j} → Bool), r ≠ r' →
+      (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (z', r')) = 0)
+    (hdiag : ∀ (z z' : Fin n → Bool) (r : {j // ¬∃ i, At i = j} → Bool),
+      (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (z', r)) =
+        if P r then (reflectGate ψ hψ : Matrix _ _ ℂ) z z' else if z = z' then 1 else 0) :
+    ‖unitaryEquiv G φ - φ‖ ^ 2 ≤ 4 * queryWeight At ψ φ := by
+  have hpoint (z : Fin n → Bool) (r : {j // ¬∃ i, At i = j} → Bool) :
+      ((unitaryEquiv G φ - φ).ofLp ((splitEquiv At).symm (z, r))) =
+        if P r then -(2 * inner ℂ ψ (registerSlice At φ r)) * ψ.ofLp z else 0 := by
+    rw [WithLp.ofLp_sub, Pi.sub_apply, unitaryEquiv_apply, mulVec, dotProduct,
+      ← Fintype.sum_equiv (splitEquiv At).symm
+        (fun p => (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm p) *
+          φ.ofLp ((splitEquiv At).symm p))
+        _ (fun _ => rfl), Fintype.sum_prod_type]
+    have hsum :
+        ∑ z' : Fin n → Bool, ∑ r' : {j // ¬∃ i, At i = j} → Bool,
+            (G : Matrix _ _ ℂ) ((splitEquiv At).symm (z, r)) ((splitEquiv At).symm (z', r')) *
+              φ.ofLp ((splitEquiv At).symm (z', r')) =
+          ∑ z' : Fin n → Bool,
+            (if P r then (reflectGate ψ hψ : Matrix _ _ ℂ) z z' else if z = z' then 1 else 0) *
+              (registerSlice At φ r).ofLp z' := by
+      refine Finset.sum_congr rfl fun z' _ => ?_
+      rw [Finset.sum_eq_single r (fun r' _ hr' => by rw [hoff z z' r r' hr'.symm, zero_mul])
+        (fun hm => absurd (mem_univ r) hm), hdiag z z' r]
+      rfl
+    rw [hsum]
+    by_cases hP : P r
+    · simp only [hP, ↓reduceIte]
+      have hact := congrArg (fun v : Qubits n => v.ofLp z)
+        (unitaryEquiv_reflectGate ψ hψ (registerSlice At φ r))
+      simp only [unitaryEquiv_apply, mulVec, dotProduct, WithLp.ofLp_sub, WithLp.ofLp_smul,
+        Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hact
+      rw [hact, registerSlice_apply]
+      ring
+    · simp only [hP, ↓reduceIte]
+      rw [Finset.sum_eq_single z (fun z' _ hz' => by simp [Ne.symm hz'])
+        (fun hm => absurd (mem_univ z) hm)]
+      simp only [↓reduceIte, one_mul, registerSlice_apply]
+      exact sub_self _
+  rw [EuclideanSpace.norm_sq_eq, ← Fintype.sum_equiv (splitEquiv At).symm
+    (fun p => ‖(unitaryEquiv G φ - φ).ofLp ((splitEquiv At).symm p)‖ ^ 2) _ (fun _ => rfl),
+    Fintype.sum_prod_type_right, queryWeight, Finset.mul_sum]
+  simp_rw [hpoint]
+  refine Finset.sum_le_sum fun r _ => ?_
+  by_cases hP : P r
+  · simp only [hP, ↓reduceIte]
+    have hsum_sq :
+        ∑ z : Fin n → Bool, ‖-(2 * inner ℂ ψ (registerSlice At φ r)) * ψ.ofLp z‖ ^ 2 =
+          (4 * ‖inner ℂ ψ (registerSlice At φ r)‖ ^ 2) * ∑ z : Fin n → Bool, ‖ψ.ofLp z‖ ^ 2 := by
+      sum_ring [norm_mul, norm_neg, Complex.norm_ofNat, mul_pow]
+    rw [hsum_sq, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, mul_one]
+  · simp only [hP, ↓reduceIte, norm_zero, zero_pow two_ne_zero, Finset.sum_const_zero]
+    positivity
+
+private theorem norm_place_reflectGate_sub_sq_le {n m : ℕ} (A : Fin n ↪ Fin m) (ψ : Qubits n)
+    (hψ : ‖ψ‖ = 1) (φ : Qubits m) :
+    ‖unitaryEquiv (place A (reflectGate ψ hψ)) φ - φ‖ ^ 2 ≤ 4 * queryWeight A ψ φ := by
+  refine norm_sq_sub_le_of_slice_reflect A (place A (reflectGate ψ hψ)) (fun _ => True) ψ hψ φ
+    (fun z z' r r' hrr' => ?_) (fun z z' r => ?_)
+  · rw [place_apply, ite_eq_right]
+    intro hall
+    apply hrr'
+    funext j
+    have h := hall j.val j.property
+    rwa [splitEquiv_symm_apply_of_not A z r j.val j.property,
+      splitEquiv_symm_apply_of_not A z' r' j.val j.property] at h
+  · have hagree : ∀ j, (¬∃ i, A i = j) →
+        (splitEquiv A).symm (z, r) j = (splitEquiv A).symm (z', r) j := fun j hj => by
+      rw [splitEquiv_symm_apply_of_not A z r j hj, splitEquiv_symm_apply_of_not A z' r j hj]
+    have hcomp1 : (splitEquiv A).symm (z, r) ∘ A = z :=
+      funext fun i => splitEquiv_symm_apply_wire A z r i
+    have hcomp2 : (splitEquiv A).symm (z', r) ∘ A = z' :=
+      funext fun i => splitEquiv_symm_apply_wire A z' r i
+    rw [place_apply, ite_eq_left hagree, hcomp1, hcomp2, ite_true]
 
 /-- **Squared acceptance-probability BBBV hybrid bound**: for any well-formed unitary-oracle
 circuit on `m` qubits making `T = codes.queryCountAt n` queries at arity `n`, there exist `T`
@@ -703,56 +648,15 @@ theorem exists_querySteps_sq_acceptProb_plantReflection_sub_le {m n : ℕ} {V : 
             ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
               queryWeight (A t) ψ (φ t) := by
   obtain ⟨A, φ, hnorm, hbound⟩ :=
-    exists_querySteps_norm_eval_plantReflection_sub_le hVn codes hcodes φ₀ hφ₀
+    exists_querySteps_sq_measureProb_sub_le hVn codes hcodes φ₀ hφ₀
   refine ⟨A, φ, hnorm, fun ψ hψ => ?_⟩
-  have hn1 : ‖(UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) codes).eval φ₀‖ = 1 := by
-    rw [LinearIsometryEquiv.norm_map, hφ₀]
-  have hn2 : ‖(UnitaryOracleCircuit.toCircuit m V codes).eval φ₀‖ = 1 := by
-    rw [LinearIsometryEquiv.norm_map, hφ₀]
-  have habs := abs_measureProb_sub_le_norm_sub hn1 hn2 (accepting m)
-  have hle :
-      |measureProb
-          ((UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) codes).eval φ₀)
-          (accepting m) -
-        measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) (accepting m)| ≤
-      2 * ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-        Real.sqrt (queryWeight (A t) ψ (φ t)) :=
-    habs.trans (hbound ψ hψ)
-  have hcs :
-      (∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-          Real.sqrt (queryWeight (A t) ψ (φ t))) ^ 2 ≤
-        (UnitaryOracleCircuit.queryCountAt n codes : ℝ) *
-          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-            queryWeight (A t) ψ (φ t) := by
-    have h1 := sq_sum_le_card_mul_sum_sq
-      (s := (univ : Finset (Fin (UnitaryOracleCircuit.queryCountAt n codes))))
-      (f := fun t => Real.sqrt (queryWeight (A t) ψ (φ t)))
-    simp only [card_univ, Fintype.card_fin] at h1
-    refine h1.trans_eq ?_
-    congr 1
-    exact Finset.sum_congr rfl fun t _ => Real.sq_sqrt (queryWeight_nonneg _ _ _)
-  calc
-    (measureProb
-        ((UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) codes).eval φ₀)
-        (accepting m) -
-      measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) (accepting m)) ^ 2
-      = |measureProb
-          ((UnitaryOracleCircuit.toCircuit m (plantReflection V n ψ hψ) codes).eval φ₀)
-          (accepting m) -
-        measureProb ((UnitaryOracleCircuit.toCircuit m V codes).eval φ₀) (accepting m)| ^ 2 :=
-        (sq_abs _).symm
-    _ ≤ (2 * ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-          Real.sqrt (queryWeight (A t) ψ (φ t))) ^ 2 :=
-        pow_le_pow_left₀ (abs_nonneg _) hle 2
-    _ = 4 * (∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-          Real.sqrt (queryWeight (A t) ψ (φ t))) ^ 2 := by
-        ring
-    _ ≤ 4 * ((UnitaryOracleCircuit.queryCountAt n codes : ℝ) *
-          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-            queryWeight (A t) ψ (φ t)) :=
-        mul_le_mul_of_nonneg_left hcs (by norm_num)
-    _ = 4 * (UnitaryOracleCircuit.queryCountAt n codes : ℝ) *
-          ∑ t : Fin (UnitaryOracleCircuit.queryCountAt n codes),
-            queryWeight (A t) ψ (φ t) := by ring
+  refine (hbound (plantReflection V n ψ hψ) (fun _ hk => plantReflection_ne V ψ hψ hk)
+    (accepting m)).trans ?_
+  rw [mul_comm (4 : ℝ), mul_assoc]
+  gcongr
+  rw [Finset.mul_sum]
+  gcongr with t
+  rw [plantReflection_self]
+  exact norm_place_reflectGate_sub_sq_le (A t) ψ hψ (φ t)
 
 end Cslib.Quantum
