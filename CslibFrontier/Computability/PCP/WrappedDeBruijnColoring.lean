@@ -227,6 +227,39 @@ def wrappedDeBruijnLocalQueryIndices (degree order layer : ℕ) (packed : List B
   ![0, 2 + ofBits (wrappedDeBruijnCorrectionBits degree order layer packed false),
     2 + ofBits (wrappedDeBruijnCorrectionBits degree order layer packed true)]
 
+open Turing.MultiTapeTM in
+/-- The identity and both successor slots are distinct, even for a malformed packed word. -/
+theorem wrappedDeBruijnLocalQueryIndices_injective (degree order layer : ℕ) (packed : List Bool) :
+    Function.Injective (wrappedDeBruijnLocalQueryIndices degree order layer packed) := by
+  have hdiff : ofBits (wrappedDeBruijnCorrectionBits degree order layer packed false) ≠
+      ofBits (wrappedDeBruijnCorrectionBits degree order layer packed true) := fun heq =>
+    wrappedDeBruijnCorrectionBits_false_ne_true degree order layer packed
+      (ofBits_injective_of_length_eq (by simp) heq)
+  intro i j hij
+  fin_cases i <;> fin_cases j
+  all_goals first | rfl | exfalso
+  all_goals
+    first
+    | change 0 = 2 + _ at hij
+    | change 2 + _ = 0 at hij
+    | change 2 + ofBits _ = 2 + ofBits _ at hij
+    omega
+
+open Turing.MultiTapeTM in
+/-- Every selected slot belongs to the list of eighteen affine queries. -/
+theorem wrappedDeBruijnLocalQueryIndices_lt (degree order layer : ℕ) (packed : List Bool)
+    (i : Fin 3) : wrappedDeBruijnLocalQueryIndices degree order layer packed i < 18 := by
+  have hshift (edge : Bool) : 2 + ofBits (wrappedDeBruijnCorrectionBits degree order layer packed
+      edge) < 18 := by
+    have hbits := ofBits_lt_two_pow (wrappedDeBruijnCorrectionBits degree order layer packed edge)
+    rw [length_wrappedDeBruijnCorrectionBits] at hbits
+    omega
+  fin_cases i
+  · change 0 < 18
+    decide
+  · exact hshift false
+  · exact hshift true
+
 /-- On a packed vertex, the executable slot numbers are exactly the three indices of the
 affine coloring queries for the vertex and its successors. -/
 theorem wrappedDeBruijnLocalQueryIndices_vertexWord {l : List Bool}

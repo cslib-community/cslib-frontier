@@ -674,6 +674,14 @@ Section 1 defines even and odd palindromes of radius `R` centered at a position 
 Section 1 also states that Manacher's algorithm computes the maximal radii at all positions in linear time.
 The journal text was not inspected.
 
+<a id="arakibarakfurukawalichterlindellnofoharawatzmanweinstein2017"></a>
+## arakibarakfurukawalichterlindellnofoharawatzmanweinstein2017
+
+Toshinori Araki, Assi Barak, Jun Furukawa, Tamar Lichter, Yehuda Lindell, Ariel Nof, Kazuma Ohara, Adi Watzman and Or Weinstein.
+"Optimized Honest-Majority MPC for Malicious Adversaries -- Breaking the 1 Billion-Gate Per Second Barrier."
+*2017 IEEE Symposium on Security and Privacy (SP)*, 843–862, IEEE, 2017 (bibliography key `ArakiBarakFurukawaLichterLindellNofOharaWatzmanWeinstein2017`). https://doi.org/10.1109/SP.2017.15 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security 3-party replicated-secret-sharing multiplication and verification primitives.
+
 <a id="arorabarak07"></a>
 ## arorabarak07
 
@@ -2404,6 +2412,14 @@ Lijie Chen, Roei Tell and R. Ryan Williams.
 *2023 IEEE 64th Annual Symposium on Foundations of Computer Science (FOCS)*, 1008–1047, 2023; full version ECCC TR23-105 (bibliography key `ChenTellWilliams2023`). https://doi.org/10.1109/FOCS57990.2023.00062 ; open ECCC PDF https://eccc.weizmann.ac.il/report/2023/105/download/ . Checked directly on 2026-12-07 UTC against the ECCC TR23-105 PDF (73 pages, SHA-256 `5f5f68585d2a76c7604d91e7c614aa5a107061fedec857284175b4702a2d6dfc`; FOCS 2023 proceedings pagination unverified): §3.3 Theorem 3.16 (printed p. 23, PDF p. 25, prefix-density search-to-decision witness finding) and §6.1 Theorem 6.4 (printed p. 50, PDF p. 52, derandomization `prP = prBPP` implies deterministic refutation via Theorem 3.16).
 Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for the direct polynomial-time verifier equivalence between `PromiseBPP ⊆ PromiseP`, targeted hitting-set generators, and deterministic single-witness refutation (combining Theorem 3.16 with shift-covering); the streaming `str-TISP` and `TC⁰` characterizations (Theorems 1.1–1.2, 6.1, Corollary 6.5) are not formalized there.
 
+<a id="chidagenkinhamadaikarashikikuchilindellnof2018"></a>
+## chidagenkinhamadaikarashikikuchilindellnof2018
+
+Koji Chida, Daniel Genkin, Koki Hamada, Dai Ikarashi, Ryo Kikuchi, Yehuda Lindell and Ariel Nof.
+"Fast Large-Scale Honest-Majority MPC for Malicious Adversaries."
+*Advances in Cryptology -- CRYPTO 2018*, LNCS 10993, 34–64, Springer, 2018 (bibliography key `ChidaGenkinHamadaIkarashiKikuchiLindellNof2018`). https://doi.org/10.1007/978-3-319-96878-0_2 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for post-execution batched verification and active 1-corrupted simulation of replicated 3PC multiplication.
+
 <a id="ching97"></a>
 ## ching97
 
@@ -2895,6 +2911,15 @@ Formalized after them in [`PseudoBoolean/IntervalScheduling.lean`](../CslibFront
 §3.3 (p. 9:11) cites Trick for a propagator of a single `0`–`1` inequality whose sum is an integer variable, and Fahle and Sellmann, Sellmann, Katriel et al., Malitsky et al. and MiniZinc for two equalities summing to two integer variables over items that need not be `0`–`1`; that integer-domain form is tracked in #7222.
 The two-equality form, with non-negative integer (`ℕ`) weights, profits and domain values, item domains in the full direct encoding (so the proof introduces no direct literals and needs no multiplication step for them) and the sums `W` and `P` as variables with domains of their own, propagated by Trick's method of a decision diagram pruned backwards from its last layer (p. 9:11), and states reifying the two-sided sums of equations (24)–(26), is formalized in [`PseudoBoolean/KnapsackTrick.lean`](../CslibFrontier/Logics/Propositional/PseudoBoolean/KnapsackTrick.lean) (`Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.propagate`, whose proof is proved, for every instance, to run and derive the removal clause `D ⇒ [x ≠ v]` of every removed value, `Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.runTop_propagate`, and to be accepted, `Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.checkRed_propagate`, both in [`PseudoBoolean/KnapsackTrickProof.lean`](../CslibFrontier/Logics/Propositional/PseudoBoolean/KnapsackTrickProof.lean), and whose removals are exactly the unsupported values of the items, the weight and the profit, `Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.mem_removed_iff`, `Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.mem_removedW_iff`, `Cslib.Logic.PL.VeriPB.Knapsack.Trick.Inst.mem_removedP_iff`), with the at-most-one constraint of an item in the RUP hints of its transitions and its at-least-one constraint in those of the successor clauses (difference 3), the removals of values of `W` and `P` derived by RUP from the at-least-one constraint of the last layer, and no deletion.
 The reification combinators of §2.2, and an unsaturated integer cutting-planes guard lifting after Lemma 2 and Theorem 1 (Appendix A.2; the saturated pseudo-Boolean version with RUP is open in #7222), are in [`PseudoBoolean/Reification.lean`](../CslibFrontier/Logics/Propositional/PseudoBoolean/Reification.lean) and [`CuttingPlanes/Reification.lean`](../CslibFrontier/Logics/Propositional/CuttingPlanes/Reification.lean).
+
+<a id="demmlerschneiderzohner2015"></a>
+## demmlerschneiderzohner2015
+
+Daniel Demmler, Thomas Schneider, and Michael Zohner.
+"ABY – A Framework for Efficient Mixed-Protocol Secure Two-Party Computation."
+*22nd Annual Network and Distributed System Security Symposium (NDSS 2015)*, 2015 (bibliography key `DemmlerSchneiderZohner2015`). https://doi.org/10.14722/ndss.2015.23113 . ENCRYPTO authors' PDF (`DSZ15.pdf`, 15 pp.): https://www.encrypto.de/papers/DSZ15.pdf (SHA-256 `59962676cbd6f50a4fb5b5b9cd6325e25a21abf3900e585c2cb433bbefb71455`).
+Inspected on 2026-12-09 UTC (all page numbers below are printed PDF pages 1–15): §II-B–D (p. 4, semi-honest model, notation, 1-out-of-2 OT), §III-A1 (p. 5, Arithmetic sharing over `ℤ_{2^ℓ}`), §III-B1 (p. 6, Boolean sharing), §III-C1 (p. 6, Yao sharing with point-and-permute colour bits), Table I (p. 7), §IV-A (`Y2B`, p. 7), §IV-B (`B2Y`, p. 7), §IV-C (`A2Y`, p. 7), §IV-D (`A2B = Y2B ∘ A2Y`, p. 7), §IV-E (`B2A`, p. 7; noting the prose swaps `s_{i,0}` and `s_{i,1}` relative to the receiver formula), and §IV-F (`Y2A`, p. 8, prior garbled subtraction and ABY's `B2A ∘ Y2B`).
+Cited in [ABY.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY.lean), [Basic.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/Basic.lean), [OTConversions.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/OTConversions.lean), [GarbledAdder.lean](../CslibFrontier/Crypto/Protocols/MPC/ABY/GarbledAdder.lean), and registered in [ABYResults](../CslibFrontierResults/Entries/ABY.lean) (`aby-2pc-ot-conversions`; garbled-circuit `A2Y`/`A2B`/`Y2A` over `MPC.Yao` tracked in #13261).
 
 <a id="desimone90"></a>
 ## desimone90
@@ -3766,6 +3791,14 @@ D. R. Fulkerson.
 *Proceedings of the American Mathematical Society* 7(4), 701–702, 1956. https://doi.org/10.1090/S0002-9939-1956-0078334-6 . Bibliographic metadata from search summaries, checked on 2026-11-08.
 The publisher PDF returned HTTP 403 and was not inspected.
 The Dilworth module credits this note with the reduction of Dilworth's theorem to König's theorem through the bipartite graph of the strict order, following the customary attribution; the paper's own formulation is unverified.
+
+<a id="furukawalindellnofweinstein2017"></a>
+## furukawalindellnofweinstein2017
+
+Jun Furukawa, Yehuda Lindell, Ariel Nof and Or Weinstein.
+"High-Throughput Secure Three-Party Computation for Malicious Adversaries and an Honest Majority."
+*Advances in Cryptology -- EUROCRYPT 2017*, LNCS 10211, 225–255, Springer, 2017 (bibliography key `FurukawaLindellNofWeinstein2017`). https://doi.org/10.1007/978-3-319-56614-6_8 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
+Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security replicated 3PC share opening, additive error extraction, and batched multiplication verification.
 
 <a id="fusseneggergabow1979"></a>
 ## fusseneggergabow1979
@@ -7339,6 +7372,14 @@ Michael A. Nielsen and Isaac L. Chuang.
 *Quantum Computation and Quantum Information: 10th Anniversary Edition*.
 Cambridge University Press, 2010 (bibliography key `NielsenChuang2010`). https://doi.org/10.1017/CBO9780511976667 . Bibliographic data, the Section 12.1.1, Theorem 12.1 locator for Holevo's bound, and the Section 4.2, Theorem 4.1 locator for the `Z–Y–Z` decomposition in [EulerSU2.lean](../CslibFrontier/Computability/Circuit/Quantum/Synthesis/EulerSU2.lean) (`su2_euler_zyz`) were taken from secondary textbook metadata (locators not verified directly against the printed book); the formalized statements in [Holevo.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Holevo.lean) were checked directly against [watrous2018](#watrous2018), Chapter 5, Theorem 5.49 and Corollary 5.50.
 
+<a id="nielsennordholtorlandiburra2012"></a>
+## nielsennordholtorlandiburra2012
+
+Jesper Buus Nielsen, Peter Sebastian Nordholt, Claudio Orlandi, and Sai Sheshank Burra.
+"A New Approach to Practical Active-Secure Two-Party Computation."
+*Advances in Cryptology – CRYPTO 2012*, Lecture Notes in Computer Science 7417, 681–700, Springer, 2012 (bibliography key `NielsenNordholtOrlandiBurra2012`). https://doi.org/10.1007/978-3-642-32009-5_40 ; Cryptology ePrint Archive, Paper 2011/091, https://eprint.iacr.org/2011/091 . Bibliographic metadata checked via Crossref and IACR ePrint on 2026-12-09 UTC; the full PDF was not inspected locally in this pass, so no internal theorem or figure locators are asserted.
+Cited in [WRK17/AuthBit.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17/AuthBit.lean) and [WRK17.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17.lean) for TinyOT-style two-party IT-MAC authenticated bits.
+
 <a id="nisan07"></a>
 ## nisan07
 
@@ -10125,6 +10166,14 @@ Cited in [FpFourierSwitching/GenAndL1.lean](../CslibFrontier/Computability/Circu
 Paul S. Wang.
 "A p-adic Algorithm for Univariate Partial Fractions."
 *Proceedings of the 1981 ACM Symposium on Symbolic and Algebraic Computation (SYMSAC '81)*, 212–217, ACM, 1981. https://doi.org/10.1145/800206.806398 . Bibliographic metadata checked from the ACM Digital Library record; the article text was not inspected, and no theorem or algorithm numbers are claimed.
+
+<a id="wangranelluccikatz2017"></a>
+## wangranelluccikatz2017
+
+Xiao Wang, Samuel Ranellucci, and Jonathan Katz.
+"Authenticated Garbling and Efficient Maliciously Secure Two-Party Computation."
+*Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security*, 21–37, ACM, 2017 (bibliography key `WangRanellucciKatz2017`). https://doi.org/10.1145/3133956.3134053 ; Cryptology ePrint Archive, Paper 2017/030, https://eprint.iacr.org/2017/030 . Bibliographic metadata checked via Crossref and IACR ePrint on 2026-12-09 UTC; the full PDF was not inspected locally in this pass, so no internal figure or theorem locators are asserted.
+Cited in [WRK17/AuthBit.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17/AuthBit.lean), [WRK17/Protocol.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17/Protocol.lean), [WRK17/Soundness.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17/Soundness.lean), and [WRK17.lean](../CslibFrontier/Crypto/Primitives/Garbling/WRK17.lean) for the information-theoretic online authenticated-garbling layer (IT-MAC algebra, authenticated AND-gate garbling and evaluation with abort, honest correctness, and circuit-size-independent online output soundness `≤ 1 / |F|` in the valid-preprocessing, independent-`ΔB`, single-message all-Evaluator-input model); interactive preprocessing (`Π_Pre`), two-party Garbler-input opening, selective-failure / input-privacy resistance, computational evaluator privacy, and UC simulation are not formalized.
 
 <a id="wangren25"></a>
 ## wangren25

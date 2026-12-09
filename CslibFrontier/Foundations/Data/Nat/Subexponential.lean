@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 
@@ -35,6 +36,8 @@ allows purely natural-number estimates in formula hardness magnification.
 * `Cslib.PolynomiallyBounded.subexponentiallyBounded`: polynomial growth is subexponential.
 * `Cslib.SubexponentiallyBounded.eventually_le_two_pow_div`: an eventual bound by every positive
   reciprocal exponential rate.
+* `Cslib.SubexponentiallyBounded.eventually_comp_log_le_rpow`: if `f n = 2 ^ o(n)`, then
+  `f (log₂ N) = N ^ o(1)`.
 -/
 
 public section
@@ -133,6 +136,28 @@ theorem eventually_le_two_pow_div (hf : SubexponentiallyBounded f) (d : ℕ) (hd
   have hlog : Nat.clog 2 (f n + 1) ≤ n / d :=
     (Nat.le_div_iff_mul_le hd).mpr (by simpa only [Nat.mul_comm] using hn)
   exact (Nat.le_succ _).trans ((Nat.clog_le_iff_le_pow one_lt_two).mp hlog)
+
+/-- If `f n = 2 ^ o(n)`, then `f (log₂ N) = N ^ o(1)`: for every `ε > 0`, eventually
+`f (log₂ N) ≤ N ^ ε`. -/
+theorem eventually_comp_log_le_rpow (hf : SubexponentiallyBounded f) :
+    ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (f (Nat.log 2 N) : ℝ) ≤ (N : ℝ) ^ ε := by
+  intro ε hε
+  obtain ⟨d, hd⟩ := exists_nat_one_div_lt hε
+  have hlog : Tendsto (Nat.log 2) atTop atTop :=
+    tendsto_atTop_atTop_of_monotone (fun _ _ h => Nat.log_mono_right h)
+      fun n => ⟨2 ^ n, (Nat.log_pow one_lt_two n).ge⟩
+  filter_upwards [hlog.eventually (hf.eventually_le_two_pow_div (d + 1) d.succ_pos),
+    eventually_gt_atTop 0] with N h hN
+  have hexp : ((Nat.log 2 N / (d + 1) : ℕ) : ℝ) ≤ (Nat.log 2 N : ℝ) * ε := by
+    refine Nat.cast_div_le.trans ?_
+    rw [Nat.cast_add, Nat.cast_one, div_eq_mul_one_div]
+    exact mul_le_mul_of_nonneg_left hd.le (Nat.cast_nonneg _)
+  refine (Nat.cast_le.2 h).trans ?_
+  rw [Nat.cast_pow, Nat.cast_two, ← Real.rpow_natCast]
+  refine (Real.rpow_le_rpow_of_exponent_le one_le_two hexp).trans ?_
+  rw [Real.rpow_mul zero_le_two, Real.rpow_natCast]
+  exact Real.rpow_le_rpow (by positivity)
+    (by exact_mod_cast Nat.pow_log_le_self 2 hN.ne') hε.le
 
 end SubexponentiallyBounded
 

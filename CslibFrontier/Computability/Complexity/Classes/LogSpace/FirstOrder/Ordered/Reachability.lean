@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Problems.Reachability
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reduction
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Converse
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
+import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Foundations.Relation.Transport
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
@@ -400,72 +401,6 @@ theorem reach_logSpaceReducible_STCON :
 
 section STCONToReach
 
-private def takeUnaryT : Transducer Bool Bool where
-  q₀ := true
-  step
-    | true, true => (true, [true])
-    | _, _ => (false, [])
-  final _ := []
-  length_step_le q b := by cases q <;> cases b <;> simp
-  length_final_le _ := by simp
-
-private theorem takeUnaryT_step_true_true : takeUnaryT.step true true = (true, [true]) := rfl
-private theorem takeUnaryT_step_true_false : takeUnaryT.step true false = (false, []) := rfl
-private theorem takeUnaryT_step_false (b : Bool) : takeUnaryT.step false b = (false, []) := by
-  cases b <;> rfl
-
-private theorem takeUnaryT_run_false : ∀ l : List Bool, takeUnaryT.run false l = []
-  | [] => rfl
-  | b :: l => by
-    rw [Transducer.run_cons, takeUnaryT_step_false, List.nil_append]
-    exact takeUnaryT_run_false l
-
-private theorem takeUnaryT_eq_replicate (q : Bool) (w : List Bool) :
-    List.replicate (takeUnaryT.run q w).length true = takeUnaryT.run q w := by
-  induction w generalizing q with
-  | nil => cases q <;> rfl
-  | cons b w ih =>
-    cases q
-    · simp [takeUnaryT_step_false, takeUnaryT_run_false]
-    · cases b
-      · simp [Transducer.run_cons, takeUnaryT_step_true_false, takeUnaryT_run_false]
-      · rw [Transducer.run_cons, takeUnaryT_step_true_true, List.singleton_append,
-          List.length_cons, List.replicate_succ]
-        exact congrArg (true :: ·) (ih true)
-
-private theorem takeUnaryT_run_replicate :
-    ∀ (m : ℕ) (l : List Bool),
-      takeUnaryT.run true (List.replicate m true ++ false :: l) = List.replicate m true
-  | 0, l => by
-    rw [List.replicate_zero, List.nil_append, Transducer.run_cons, takeUnaryT_step_true_false,
-      List.nil_append, takeUnaryT_run_false]
-  | m + 1, l => by
-    rw [List.replicate_succ, List.cons_append, Transducer.run_cons, takeUnaryT_step_true_true,
-      List.singleton_append]
-    exact congrArg (true :: ·) (takeUnaryT_run_replicate m l)
-
-private def countUnary (w : List Bool) : ℕ :=
-  (takeUnaryT.run true w).length
-
-private theorem computableInLogSpace_countUnary :
-    ComputableInLogSpace countUnary encBits encUnary :=
-  takeUnaryT.computableInLogSpace fun w => takeUnaryT_eq_replicate true w
-
-private theorem computableInLogSpace_splitUnary {γ : Type} {encIn : γ ↪ List Bool}
-    {w rest : γ → List Bool} {f : γ → ℕ}
-    (hw : ComputableInLogSpace w encIn encBits)
-    (hsplit : ∀ a, w a = List.replicate (f a) true ++ false :: rest a) :
-    ComputableInLogSpace f encIn encUnary ∧ ComputableInLogSpace rest encIn encBits := by
-  have hf : ComputableInLogSpace f encIn encUnary :=
-    (computableInLogSpace_countUnary.comp hw).congr_fun fun a => by
-      rw [Function.comp_apply, hsplit a, countUnary, takeUnaryT_run_replicate,
-        List.length_replicate]
-  have hdrop : ComputableInLogSpace (fun a => (w a).drop (f a + 1)) encIn encBits := by fun_prop
-  refine ⟨hf, hdrop.congr_fun fun a => ?_⟩
-  rw [hsplit a]
-  simpa [List.append_assoc] using
-    (List.drop_left (l₁ := List.replicate (f a) true ++ [false]) (l₂ := rest a)).symm
-
 private def rawOneHot (n k : ℕ) : List Bool :=
   (List.replicate k false ++ ([true] ++ List.replicate n false)).take n
 
@@ -549,11 +484,6 @@ private theorem stconToSTEncoded_mem_iff (I : STCONInstance) :
 
 private theorem computableInLogSpace_stconToSTEncoded :
     ComputableInLogSpace stconToSTEncoded encSTCON encStructure := by
-  have hraw : ComputableInLogSpace STCONInstance.encode encSTCON encBits :=
-    ComputableInLogSpace.of_eq fun _ => rfl
-  obtain ⟨hn, hrem₁⟩ := computableInLogSpace_splitUnary hraw fun _ => rfl
-  obtain ⟨hs, hrem₂⟩ := computableInLogSpace_splitUnary hrem₁ fun _ => rfl
-  obtain ⟨ht, hmat⟩ := computableInLogSpace_splitUnary hrem₂ fun _ => rfl
   unfold stconToSTEncoded rawOneHot
   fun_prop
 

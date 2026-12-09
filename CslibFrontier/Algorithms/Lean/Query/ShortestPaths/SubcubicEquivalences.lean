@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import Mathlib.Data.Matrix.Block
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Group.Abs
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # `FreeM Q` subroutine call-count steps for subcubic equivalences and log-free Kleene APSP
@@ -1509,14 +1507,12 @@ private lemma cost_minPlusViaNegTri_of_scaled_det {k : ℕ} (hk : 1 ≤ k)
       (det m X Y Z).cost oracle weight ≤ ((k : ℝ) ^ 3 * c) * (m : ℝ) ^ (3 - δ) := by
     intro m hm X Y Z
     refine (hdet m hm X Y Z).trans ?_
-    rw [Nat.cast_mul, Real.mul_rpow (by positivity) (by positivity)]
-    have hk_ge : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    have hk_pow : (k : ℝ) ^ (3 - δ) ≤ (k : ℝ) ^ (3 : ℝ) :=
-      Real.rpow_le_rpow_of_exponent_le hk_ge (by linarith)
-    have hk_nat : (k : ℝ) ^ (3 : ℝ) = (k : ℝ) ^ 3 := by
-      exact_mod_cast Real.rpow_natCast (k : ℝ) 3
-    have hm_nn : (0 : ℝ) ≤ (m : ℝ) ^ (3 - δ) := Real.rpow_nonneg (Nat.cast_nonneg m) (3 - δ)
-    nlinarith [mul_le_mul_of_nonneg_right (hk_pow.trans_eq hk_nat) hm_nn]
+    rcases hc.eq_or_lt with rfl | hc0
+    · simp
+    · have hk_ge : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
+      have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 (Nat.pos_of_ne_zero hm)
+      push_cast
+      real_log
   have hA := (finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ (maxAbsFinite B))
   have hB := (finiteEntriesBounded_maxAbsFinite B).mono (le_max_right (maxAbsFinite A) _)
   exact cost_minPlusViaNegTri_le_rpow_of_det_cost_le oracle weight W hn hA hB
