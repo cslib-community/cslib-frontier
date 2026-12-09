@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native natural powers
@@ -58,18 +57,14 @@ theorem exec {w : ℕ} (b n : ℕ) (hb : 1 ≤ b) (x : Data 5)
     ∃ y, ExecWithin w program x y (4 * n + 5) ∧ Post b n x y := by
   unfold Post program
   wram_exec
-  let P (j : ℕ) (y : Data 5) : Prop :=
-    y.regs base = b ∧ y.regs exponent = n ∧ y.regs one = 1 ∧ y.regs value = b ^ j ∧ y.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_count (N := n) (T := 2) P (fun _ hy => hy.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hbv, hnv, ho, hv, hm⟩ hc_lt
-    have hp : Fits w (b ^ (y.regs counter + 1)) := by
-      fits [Nat.pow_le_pow_right hb (show y.regs counter + 1 ≤ n by omega)]
-    wram_exec [body, hbv, ho, hv, ← pow_succ]
-    dsimp only [P]
-    wram_simp [hbv, hnv, ho, hm]
-  · wram_simp [Nat.zero_le]
-  · dsimp only [P]; wram_simp [hx, hn, pow_zero]
-  · rintro y ⟨⟨hyb, hyn, hy1, hyv, hym⟩, hj⟩
-    exact ⟨by wram_simp; omega, hyv, hj, hy1, hym, hyb, hyn⟩
+  wram_loop_count (fun j y => y.regs value = b ^ j ∧ y.mem = x.mem) limit n cost 2 [hn]
+  · simp
+  · intro j hlt v m hj ⟨hv, hm⟩
+    have hp : Fits w (b ^ (j + 1)) := by
+      fits [Nat.pow_le_pow_right hb (show j + 1 ≤ n by omega)]
+    wram_exec [body, hx, hj, hv, ← pow_succ]
+    wram_simp [hj, hm]
+  · rintro v m hj ⟨hyv, hym⟩
+    exact ⟨by omega, hyv, hj, hym, hx⟩
 
 end Cslib.WordRAM.Power

@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPopulation
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -141,32 +140,31 @@ theorem exec_tables {w : ℕ} (L m inv tab : ℕ) (x : Data 96)
       (∀ a, ¬(inv ≤ a ∧ a < inv + 2 ^ L) → ¬(tab ≤ a ∧ a < tab + 2 ^ L) →
         y.mem a = x.mem a) := by
   let P (j : ℕ) (y : Data 96) : Prop :=
-    TableParameters L m inv tab y ∧
-      y.regs rank = prefixCount L m j ∧
-      TablesPrefix L m inv tab j x.mem y.mem
-  have hb (y : Data 96) (hy : P (y.regs mask) y) (htlt : y.regs mask < 2 ^ L) :
-      ∃ z, ExecWithin w tableBody y z (6 * L + 15) ∧ P (y.regs mask + 1) z ∧
-        z.regs mask = y.regs mask + 1 := by
-    obtain ⟨hp, hrank, hmem⟩ := hy
-    refine WP.exists_execWithin ?_
-    unfold tableBody
-    wram_call (exec_population L (y.regs mask) y hp.levels rfl hp.one hp.two
-      (hfit.of_le (by omega))) with u ⟨hpop, humem, huf⟩
-    wram_call (exec_tableWrite (w := w) L m inv tab (y.regs mask)) [htlt]
-      with z ⟨hzmem, hzt, hzr, _⟩
-    refine ⟨by omega, ⟨by regs_frame, hzr, ?_⟩, hzt⟩
-    rw [hzmem, humem]
-    exact hmem.step htlt hsep
+    y.regs rank = prefixCount L m j ∧ TablesPrefix L m inv tab j x.mem y.mem
   wram_exec * [tablesCode]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.masks) hb
-    (by wram_simp; exact Nat.zero_le _)
-    (by refine ⟨by regs_frame, by wram_simp [prefixCount_zero],
-      by wram_simp; exact TablesPrefix.zero L m inv tab x.mem⟩))
-    with y ⟨⟨hyp, _, hymem⟩, ht⟩
-  refine ⟨by wram_simp [ht]; nlinarith, hyp, hymem.inverse, ?_, hymem.frame⟩
-  intro gh
-  have hlookup : lookup L m (selectedMask gh).val ≠ 0 := by rw [lookup_selectedMask]; omega
-  simpa only [prefixCount_selectedMask] using
-    hymem.forward (selectedMask gh).val (selectedMask gh).isLt hlookup
+  wram_loop_count P limit (2 ^ L) cost (6 * L + 15) [hx.masks]
+  · wram_simp
+    exact Nat.zero_le _
+  · exact ⟨by simp [prefixCount_zero], TablesPrefix.zero L m inv tab x.mem⟩
+  · intro t htlt v m' ht ⟨hrank, hmem⟩
+    unfold tableBody
+    wram_call (exec_population L t _ (by wram_simp [hx.levels]) (by wram_simp [ht])
+      (by wram_simp [hx.one]) (by wram_simp [hx.two]) (by fits))
+      with u ⟨hpop, humem, huf⟩
+    wram_call (exec_tableWrite (w := w) L m inv tab t)
+      [htlt, hx.inverse, hx.table, ht, hrank, hpop, hx.inner, hx.square, hx.zero, hx.one]
+      with z ⟨hzmem, hzt, hzr, _⟩
+    refine ⟨by omega, hzt, hzr, ?_⟩
+    rw [hzmem, humem, Data.havoc_mem]
+    exact hmem.step htlt hsep
+  · rintro v m' - ⟨-, hymem⟩
+    refine ⟨by nlinarith, ⟨by wram_simp [hx.levels], by wram_simp [hx.inner],
+      by wram_simp [hx.masks], by wram_simp [hx.inverse], by wram_simp [hx.table],
+      by wram_simp [hx.square], by wram_simp [hx.zero], by wram_simp [hx.one],
+      by wram_simp [hx.two]⟩, hymem.inverse, ?_, hymem.frame⟩
+    intro gh
+    have hlookup : lookup L m (selectedMask gh).val ≠ 0 := by rw [lookup_selectedMask]; omega
+    simpa only [prefixCount_selectedMask] using
+      hymem.forward (selectedMask gh).val (selectedMask gh).isLt hlookup
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

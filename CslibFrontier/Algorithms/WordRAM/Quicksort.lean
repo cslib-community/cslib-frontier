@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
@@ -661,15 +660,15 @@ theorem partLoop_spec {w vlo vhi vpiv : ℕ} {x : Data 16} (hI : PartInv w vlo v
     (_hlt_init : x.regs lt = vlo) (hcur_init : x.regs cur = vlo) (hgt_init : x.regs gt = vhi) :
     ∃ y, ExecWithin w (ram[ while cur < gt do [ ⟪partStep⟫ ] ]) x y (11 * (vhi - vlo) + 2) ∧
       PartInv w vlo vhi vpiv x.mem y ∧ y.regs cur = y.regs gt := by
-  refine WP.exists_execWithin ?_
-  refine WP.loop_invariant (T := 9) (PartInv w vlo vhi vpiv x.mem)
-    (fun z => z.regs gt - z.regs cur) hI ?_ ?_
+  wram_loop_invariant (PartInv w vlo vhi vpiv x.mem) measure (fun z => z.regs gt - z.regs cur)
+    cost 9
   · intro v m hIv hc
-    wram_call (partStep_spec hIv hc) with z ⟨hIz, hdec⟩
+    wram_call (partStep_spec hIv (by wram_simp [Cond.holds_lt, hc])) with z ⟨hIz, hdec⟩
+    wram_simp at hdec
     exact ⟨le_rfl, hIz, hdec⟩
   · intro v m hIy hnc
     have hcur_le := hIy.cur_le_gt
-    change ¬(x.havoc partStep v m).regs cur < (x.havoc partStep v m).regs gt at hnc
+    wram_simp at hcur_le
     exact ⟨by rw [hgt_init, hcur_init]; omega, hIy, by omega⟩
 
 /-! ## Work-stack representation and `pushIfNonTrivial` -/
@@ -1329,7 +1328,6 @@ theorem setup_spec {w : ℕ} {input : List ℕ} (hw : logWidth 3 input.length �
   wram_call (alloc_stack_spec (dst := stackLo) (base := n + 1) (n := n) (by decide)
     (by wram_simp) (by wram_simp) (by fits) (by fits))
     framed with v₄ m₄ ⟨hs₄_z, hs₄_o, hs₄_lo, hs₄_gt, hs₄_mem, -⟩
-  refine WP.seq ?_
   wram_call (alloc_stack_spec (dst := stackHi) (base := n + 1 + n) (n := n) (by decide)
     (by wram_simp [hs₄_gt]) (by wram_simp) (by fits) (by fits))
     framed with v₅ m₅ ⟨hs₅_z, hs₅_o, hs₅_hi, hs₅_gt, hs₅_mem, -⟩
