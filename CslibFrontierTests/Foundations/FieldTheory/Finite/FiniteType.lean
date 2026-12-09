@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Foundations.FieldTheory.Finite.FiniteType
 import Mathlib.Algebra.Field.ULift
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Ring.Rat
 import Mathlib.RingTheory.Jacobson.Ring
 import Mathlib.Tactic.NormNum
@@ -17,17 +16,15 @@ import Mathlib.Tactic.NormNum
 /-!
 # Strict client tests for `Cslib.FieldTheory.FiniteType`
 
-Plain `import` client (zero `import all`) exercising all three public theorems of
+Plain `import` client (zero `import all`) exercising both public theorems of
 `CslibFrontier.Foundations.FieldTheory.Finite.FiniteType`:
 
-1. `finite_of_intCast_finiteType` on `ZMod 2`, `ZMod 5`, and `ULift.{1} (ZMod 5)` (verifying
-   universe polymorphism at `u = 1`).
-2. `finiteType_int_subring_closure_finset` on concrete finite generator sets in `ℤ`, `ℚ`, and
+1. `finiteType_int_subring_closure_finset` on concrete finite generator sets in `ℤ`, `ℚ`, and
    `ULift.{1} ℚ`.
-3. `exists_finiteField_ringHom_subring_closure` on `α = 1 / 2` and `β = 3 / 4` inside
+2. `exists_finiteField_ringHom_subring_closure` on `α = 1 / 2` and `β = 3 / 4` inside
    `ℤ[1 / 2] ⊆ ℚ` (checking nontrivial consequences such as `(2 : F) ≠ 0` and `(3 : F) ≠ 0`),
    as well as a `Type 1` witness in `ULift.{1} ℚ`.
-4. Verification that no global `IsJacobsonRing ℤ` instance is leaked publicly, and `#print axioms`
+3. Verification that no global `IsJacobsonRing ℤ` instance is leaked publicly, and `#print axioms`
    audits confirming standard Lean axioms only.
 -/
 
@@ -35,27 +32,7 @@ namespace CslibFrontierTests.Foundations.FieldTheory.Finite.FiniteType
 
 open Cslib.FieldTheory.FiniteType
 
-/-! ### 1. `finite_of_intCast_finiteType` concrete & universe-polymorphic witnesses -/
-
-example : Finite (ZMod 2) :=
-  finite_of_intCast_finiteType (ZMod 2)
-    (RingHom.FiniteType.of_surjective _ fun y => ZMod.intCast_surjective y)
-
-example : Finite (ZMod 5) := by
-  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
-  exact finite_of_intCast_finiteType (ZMod 5)
-    (RingHom.FiniteType.of_surjective _ fun y => ZMod.intCast_surjective y)
-
-example : Finite (ULift.{1} (ZMod 5)) := by
-  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
-  have hsurj : Function.Surjective (Int.castRingHom (ULift.{1} (ZMod 5))) := by
-    intro ⟨y⟩
-    obtain ⟨n, rfl⟩ := ZMod.intCast_surjective y
-    exact ⟨n, rfl⟩
-  exact finite_of_intCast_finiteType (ULift.{1} (ZMod 5))
-    (RingHom.FiniteType.of_surjective _ hsurj)
-
-/-! ### 2. `finiteType_int_subring_closure_finset` concrete witnesses -/
+/-! ### 1. `finiteType_int_subring_closure_finset` concrete witnesses -/
 
 example :
     let S : Finset ℤ := {2, -3}
@@ -72,7 +49,7 @@ example :
     Algebra.FiniteType ℤ (Subring.closure (S : Set (ULift.{1} ℚ))) :=
   finiteType_int_subring_closure_finset {ULift.up (1 / 2 : ℚ)}
 
-/-! ### 3. `exists_finiteField_ringHom_subring_closure` concrete witnesses -/
+/-! ### 2. `exists_finiteField_ringHom_subring_closure` concrete witnesses -/
 
 example :
     let S : Finset ℚ := {(1 / 2 : ℚ)}
@@ -164,20 +141,14 @@ example :
     norm_num at hval
   exact exists_finiteField_ringHom_subring_closure S hα
 
-/-! ### 4. No leaked global `IsJacobsonRing ℤ` instance -/
+/-! ### 3. No leaked global `IsJacobsonRing ℤ` instance -/
 
 example : True := by
   fail_if_success
     have : IsJacobsonRing ℤ := inferInstance
   trivial
 
-/-! ### 5. Axiom audits -/
-
-/--
-info: 'Cslib.FieldTheory.FiniteType.finite_of_intCast_finiteType' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms finite_of_intCast_finiteType
+/-! ### 4. Axiom audits -/
 
 /--
 info: 'Cslib.FieldTheory.FiniteType.finiteType_int_subring_closure_finset' depends on axioms: [propext, Classical.choice, Quot.sound]

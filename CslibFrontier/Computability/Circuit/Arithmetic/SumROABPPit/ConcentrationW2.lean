@@ -78,13 +78,25 @@ theorem rank_two_iff_det_ne_zero {K : Type*} [Field K] (A : Matrix (Fin 2) (Fin 
       LinearEquiv.ofBijective A.mulVecLin ⟨LinearMap.injective_iff_surjective.mpr hsurj, hsurj⟩
     let B : Matrix (Fin 2) (Fin 2) K := LinearMap.toMatrix' e.symm.toLinearMap
     have hAB : A * B = 1 := by
-      rw [← Matrix.toMatrix'_mulVecLin A, ← LinearMap.toMatrix'_comp]
-      exact (congrArg LinearMap.toMatrix' (LinearMap.ext e.apply_symm_apply)).trans
-        LinearMap.toMatrix'_id
+      refine Matrix.ext fun i j => ?_
+      have h : (A * B).mulVec (Pi.single j 1) =
+          (1 : Matrix (Fin 2) (Fin 2) K).mulVec (Pi.single j 1) := by
+        rw [← Matrix.mulVec_mulVec, Matrix.one_mulVec]
+        change A.mulVecLin (B.mulVecLin (Pi.single j 1)) = Pi.single j 1
+        rw [LinearMap.mulVecLin_toMatrix']
+        exact e.apply_symm_apply _
+      simpa only [Matrix.mulVec_single, op_smul_eq_smul, one_smul, Matrix.col_apply] using
+        congrFun h i
     have hBA : B * A = 1 := by
-      rw [← Matrix.toMatrix'_mulVecLin A, ← LinearMap.toMatrix'_comp]
-      exact (congrArg LinearMap.toMatrix' (LinearMap.ext e.symm_apply_apply)).trans
-        LinearMap.toMatrix'_id
+      refine Matrix.ext fun i j => ?_
+      have h : (B * A).mulVec (Pi.single j 1) =
+          (1 : Matrix (Fin 2) (Fin 2) K).mulVec (Pi.single j 1) := by
+        rw [← Matrix.mulVec_mulVec, Matrix.one_mulVec]
+        change B.mulVecLin (A.mulVecLin (Pi.single j 1)) = Pi.single j 1
+        rw [LinearMap.mulVecLin_toMatrix']
+        exact e.symm_apply_apply _
+      simpa only [Matrix.mulVec_single, op_smul_eq_smul, one_smul, Matrix.col_apply] using
+        congrFun h i
     have hu : IsUnit A := ⟨⟨A, B, hAB, hBA⟩, rfl⟩
     exact isUnit_iff_ne_zero.mp ((Matrix.isUnit_iff_isUnit_det A).mp hu)
   · intro h; obtain ⟨u, rfl⟩ := (Matrix.isUnit_iff_isUnit_det A).mpr (isUnit_iff_ne_zero.mpr h)
@@ -179,45 +191,39 @@ theorem genericRank_one_iff_two_by_two {σ F : Type*} [Field F]
   · rintro ⟨hne, hd⟩; have : genericRank A ≠ 0 := fun h => hne (h0.mp h)
     have : genericRank A ≠ 2 := fun h => h2.mp h hd; omega
 
-private theorem rank_map_w2_of_spec {R S : Type*} [CommRing R] [CommRing S]
-    (f : R →+* S) (hf : Function.Injective f)
-    (rk₁ : Matrix (Fin 2) (Fin 2) R → ℕ) (rk₂ : Matrix (Fin 2) (Fin 2) S → ℕ)
-    (h0₁ : ∀ M, rk₁ M = 0 ↔ M = 0) (h0₂ : ∀ M, rk₂ M = 0 ↔ M = 0)
-    (h1₁ : ∀ M, rk₁ M = 1 ↔ M ≠ 0 ∧ M.det = 0) (h1₂ : ∀ M, rk₂ M = 1 ↔ M ≠ 0 ∧ M.det = 0)
-    (h2₁ : ∀ M, rk₁ M = 2 ↔ M.det ≠ 0) (h2₂ : ∀ M, rk₂ M = 2 ↔ M.det ≠ 0)
-    (A : Matrix (Fin 2) (Fin 2) R) : rk₂ (A.map f) = rk₁ A := by
-  have hzero : A.map f = 0 ↔ A = 0 :=
-    ⟨fun h => Matrix.ext fun i j => hf (by
-        rw [Matrix.zero_apply, map_zero]
-        exact congrFun (congrFun h i) j),
-      fun h => by
-        subst h
-        exact Matrix.ext fun _ _ => by simp only [Matrix.map_apply, Matrix.zero_apply, map_zero]⟩
-  have hdet : (A.map f).det = 0 ↔ A.det = 0 := by
-    rw [det_map_hom]
-    exact ⟨fun h => hf (by rwa [map_zero]), fun h => by rw [h, map_zero]⟩
-  by_cases hz : A = 0
-  · rw [(h0₁ _).mpr hz, (h0₂ _).mpr (hzero.mpr hz)]
-  · by_cases hd : A.det = 0
-    · rw [(h1₁ _).mpr ⟨hz, hd⟩, (h1₂ _).mpr ⟨mt hzero.mp hz, hdet.mpr hd⟩]
-    · rw [(h2₁ _).mpr hd, (h2₂ _).mpr (mt hdet.mp hd)]
-
 private theorem rank_map_w2_of_injective {K L : Type*} [Field K] [Field L] (φ : K →+* L)
-    (A : Matrix (Fin 2) (Fin 2) K) : (A.map φ).rank = A.rank :=
-  rank_map_w2_of_spec φ φ.injective Matrix.rank Matrix.rank
-    rank_eq_zero_iff_eq_zero rank_eq_zero_iff_eq_zero
-    rank_one_iff_two_by_two rank_one_iff_two_by_two
-    rank_two_iff_det_ne_zero rank_two_iff_det_ne_zero A
+    (A : Matrix (Fin 2) (Fin 2) K) : (A.map φ).rank = A.rank := by
+  have hzero : A.map φ = 0 ↔ A = 0 := ⟨fun h => Matrix.ext fun i j => φ.injective (by
+      rw [Matrix.zero_apply, map_zero]; exact congrFun (congrFun h i) j), by
+       rintro rfl
+       exact Matrix.ext fun _ _ => by simp only [Matrix.map_apply, Matrix.zero_apply, map_zero]⟩
+  have hdet : (A.map φ).det = 0 ↔ A.det = 0 := by
+    rw [det_map_hom]; exact ⟨fun h => φ.injective (by rwa [map_zero]), fun h => by rw [h, map_zero]⟩
+  by_cases hz : A = 0
+  · rw [(rank_eq_zero_iff_eq_zero _).mpr hz, (rank_eq_zero_iff_eq_zero _).mpr (hzero.mpr hz)]
+  · by_cases hd : A.det = 0
+    · rw [(rank_one_iff_two_by_two _).mpr ⟨hz, hd⟩,
+        (rank_one_iff_two_by_two _).mpr ⟨mt hzero.mp hz, hdet.mpr hd⟩]
+    · rw [(rank_two_iff_det_ne_zero _).mpr hd, (rank_two_iff_det_ne_zero _).mpr (mt hdet.mp hd)]
 
 theorem genericRank_map_w2 {σ K L : Type*} [Field K] [Field L] [Algebra K L]
     (A : Matrix (Fin 2) (Fin 2) (MvPolynomial σ K)) :
-    genericRank (A.map (MvPolynomial.map (algebraMap K L))) = genericRank A :=
-  rank_map_w2_of_spec (MvPolynomial.map (algebraMap K L))
-    (MvPolynomial.map_injective (algebraMap K L) (algebraMap K L).injective (σ := σ))
-    genericRank genericRank
-    genericRank_eq_zero_iff genericRank_eq_zero_iff
-    genericRank_one_iff_two_by_two genericRank_one_iff_two_by_two
-    genericRank_two_iff_det_ne_zero genericRank_two_iff_det_ne_zero A
+    genericRank (A.map (MvPolynomial.map (algebraMap K L))) = genericRank A := by
+  have hinj := MvPolynomial.map_injective (algebraMap K L) (algebraMap K L).injective (σ := σ)
+  have hzero : A.map (MvPolynomial.map (algebraMap K L)) = 0 ↔ A = 0 :=
+    ⟨fun h => Matrix.ext fun i j => hinj (by
+      rw [Matrix.zero_apply, map_zero]; exact congrFun (congrFun h i) j), by
+       rintro rfl
+       exact Matrix.ext fun _ _ => by simp only [Matrix.map_apply, Matrix.zero_apply, map_zero]⟩
+  have hdet : (A.map (MvPolynomial.map (algebraMap K L))).det = 0 ↔ A.det = 0 := by
+    rw [det_map_hom]; exact ⟨fun h => hinj (by rwa [map_zero]), fun h => by rw [h, map_zero]⟩
+  by_cases hz : A = 0
+  · rw [(genericRank_eq_zero_iff _).mpr hz, (genericRank_eq_zero_iff _).mpr (hzero.mpr hz)]
+  · by_cases hd : A.det = 0
+    · rw [(genericRank_one_iff_two_by_two _).mpr ⟨hz, hd⟩,
+        (genericRank_one_iff_two_by_two _).mpr ⟨mt hzero.mp hz, hdet.mpr hd⟩]
+    · rw [(genericRank_two_iff_det_ne_zero _).mpr hd,
+        (genericRank_two_iff_det_ne_zero _).mpr (mt hdet.mp hd)]
 
 /-! ### §2. Elementary Specialization Helpers over Infinite Fields -/
 private theorem coeff_update_X_C {K : Type*} [Field K] {n : ℕ}
@@ -502,21 +508,17 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
       rw [shiftedFrozenInterval, hz]
       exact Matrix.ext fun _ _ => by simp only [Matrix.map_apply, Matrix.zero_apply, map_zero]]
     exact isStronglyConcentratedMat_zero 4
-  have hlayer_ge : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ →
-      r ≤ genericRank (P.intervalProd t.val (t.val + 1)) := fun t ht1 ht2 => by
-    have hfac : P.intervalProd p₀ q₀ = P.intervalProd p₀ t.val *
-        P.intervalProd t.val (t.val + 1) * P.intervalProd (t.val + 1) q₀ := by
-      rw [P.intervalProd_mul ht1 (Nat.le_succ _), P.intervalProd_mul (by omega) ht2]
-    change genericRank (P.intervalProd p₀ q₀) ≤ _
-    rw [hfac]
-    exact (genericRank_le_of_mul_left _ _).trans (genericRank_le_of_mul_right _ _)
   by_cases hr2 : r = 2
   · have hinv : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ →
-        IsUnit ((P.layer t).map (Polynomial.eval (a (P.order t)))) := fun t ht1 ht2 =>
-      hlayer_inv_of_r2 t ht1 ht2 <| by
-        have hge := hlayer_ge t ht1 ht2
-        have hle : genericRank (P.intervalProd t.val (t.val + 1)) ≤ 2 := rank_le_two _
-        omega
+        IsUnit ((P.layer t).map (Polynomial.eval (a (P.order t)))) := fun t ht1 ht2 => by
+      refine hlayer_inv_of_r2 t ht1 ht2 ?_
+      have hfac : P.intervalProd p₀ q₀ = P.intervalProd p₀ t.val *
+          P.intervalProd t.val (t.val + 1) * P.intervalProd (t.val + 1) q₀ := by
+        rw [P.intervalProd_mul ht1 (Nat.le_succ _), P.intervalProd_mul (by omega) ht2]
+      have hge : r ≤ genericRank (P.intervalProd t.val (t.val + 1)) := by
+        change genericRank (P.intervalProd p₀ q₀) ≤ _; rw [hfac]
+        exact (genericRank_le_of_mul_left _ _).trans (genericRank_le_of_mul_right _ _)
+      have hle : genericRank (P.intervalProd t.val (t.val + 1)) ≤ 2 := rank_le_two _; omega
     have h1C : (1 : Matrix (Fin 2) (Fin 2) K).map (C : K → MvPolynomial (Fin n) K) = 1 :=
       Matrix.ext fun i j => by simp only [Matrix.map_apply, Matrix.one_apply]; split_ifs <;> simp
     have h3 : IsStronglyConcentratedMat 3 (shiftedFrozenInterval P a F₀ p₀ q₀) := by
@@ -529,7 +531,12 @@ private theorem strong_four_concentration_interval_w2_infinite {K : Type*} [Fiel
     ((rank_one_iff_two_by_two _).mp ((hpres p₀ q₀ le_rfl hpq le_rfl).trans hr1)).left
   have hlayer_ne0 : ∀ t : Fin n, p₀ ≤ t.val → t.val < q₀ →
       genericRank (P.intervalProd t.val (t.val + 1)) ≠ 0 := fun t ht1 ht2 hz => by
-    have hge := hlayer_ge t ht1 ht2
+    have hfac : P.intervalProd p₀ q₀ = P.intervalProd p₀ t.val *
+        P.intervalProd t.val (t.val + 1) * P.intervalProd (t.val + 1) q₀ := by
+      rw [P.intervalProd_mul ht1 (Nat.le_succ _), P.intervalProd_mul (by omega) ht2]
+    have hge : r ≤ genericRank (P.intervalProd t.val (t.val + 1)) := by
+      change genericRank (P.intervalProd p₀ q₀) ≤ _; rw [hfac]
+      exact (genericRank_le_of_mul_left _ _).trans (genericRank_le_of_mul_right _ _)
     omega
   set R1 : Finset (Fin n) := Finset.univ.filter fun t =>
     p₀ ≤ t.val ∧ t.val < q₀ ∧ genericRank (P.intervalProd t.val (t.val + 1)) = 1
