@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
 import CslibFrontier.Foundations.Data.Finset.SumMulBounds
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 
 /-!

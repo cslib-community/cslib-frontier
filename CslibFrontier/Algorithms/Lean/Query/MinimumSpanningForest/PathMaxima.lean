@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxi
 import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Path maxima in a forest with linearly many comparisons

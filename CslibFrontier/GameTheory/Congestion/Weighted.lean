@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Congestion.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.GameTheory.Strategic.Stability
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith

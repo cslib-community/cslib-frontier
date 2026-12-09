@@ -8,9 +8,11 @@ module
 -- upstream: candidate (Mathlib, Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Ring.Finset
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.GroupWithZero.Defs
+public import Mathlib.Algebra.Ring.Defs
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Multiplicatively Scaled and Weighted Sum Bounds for Finsets
