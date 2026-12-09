@@ -255,3 +255,40 @@ example (x : ℕ) :
 example (x : ℕ) :
     let big := 2 ^ (2 ^ 65); let _h : big ≤ big := le_rfl; Nat.log 2 x ≤ x + 1 := by
   intro _ _; nat_log
+
+-- Wave 2 R1 guards: unhandled closed ground exprs & repeated-squaring `let`-DAG products.
+/-- error: nat_log could not close
+  2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 -/
+#guard_msgs in example : 2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 := by nat_log
+/-- error: nat_log could not close
+  2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 -/
+#guard_msgs in example : 2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 := by nat_log
+/-- error: nat_log could not close
+  Nat.clog 2 x ≤ max 100000000 0 -/
+#guard_msgs in example (x : ℕ) : Nat.clog 2 x ≤ max 100000000 0 := by nat_log
+/-- error: nat_log could not close
+  x.size ≤ max 100000000 0 -/
+#guard_msgs in example (x : ℕ) : Nat.size x ≤ max 100000000 0 := by nat_log
+/-- error: nat_log could not close
+  (2 ^ max 100000000 0).log2 ≤ max 100000000 0 -/
+#guard_msgs in example : Nat.log2 (2 ^ max 100000000 0) ≤ max 100000000 0 := by nat_log
+/-- error: nat_log could not close
+  2 ^ k ≤ 2 ^ k + 1 -/
+#guard_msgs in example : let k := max 100000000 0; 2 ^ k ≤ 2 ^ k + 1 := by intro k; nat_log
+/-- error: nat_log could not close
+  2 ^ max a 0 ≤ 2 ^ max a 0 + 1 -/
+#guard_msgs in example : let a := 100000000; 2 ^ max a 0 ≤ 2 ^ max a 0 + 1 := by intro a; nat_log
+/-- error: nat_log could not close
+  a14 ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let a0 := 2 ^ 100; let a1 := a0 * a0; let a2 := a1 * a1; let a3 := a2 * a2
+    let a4 := a3 * a3; let a5 := a4 * a4; let a6 := a5 * a5; let a7 := a6 * a6
+    let a8 := a7 * a7; let a9 := a8 * a8; let a10 := a9 * a9; let a11 := a10 * a10
+    let a12 := a11 * a11; let a13 := a12 * a12; let a14 := a13 * a13; a14 ≤ y := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ a14; nat_log
+example (x : ℕ) :
+    let a0 := 2 ^ 100; let a1 := a0 * a0; let a2 := a1 * a1; let a3 := a2 * a2
+    let a4 := a3 * a3; let a5 := a4 * a4; let a6 := a5 * a5; let a7 := a6 * a6
+    let a8 := a7 * a7; let a9 := a8 * a8; let a10 := a9 * a9; let a11 := a10 * a10
+    let a12 := a11 * a11; let a13 := a12 * a12; let _a14 := a13 * a13; Nat.log 2 x ≤ x + 1 := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _; nat_log
