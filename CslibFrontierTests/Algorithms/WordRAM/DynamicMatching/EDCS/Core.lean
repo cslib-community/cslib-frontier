@@ -12,7 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 /-!
 # Tests for EDCS Core module
 
-Tests instantiation of `balancedParams` and Word-RAM EDCS specification parameters.
+Tests instantiation of `balancedParams`, extremal graph parameters, and basic properties.
 -/
 
 namespace CslibFrontierTests.Algorithms.WordRAM.DynamicMatching.EDCS.Core
@@ -21,5 +21,8 @@ open Cslib.Algorithms.WordRAM.DynamicMatching.EDCS
 
 /-- Test parameter instantiation for balancedParams. -/
 example : (balancedParams 100 100 10 10 (by decide)).nL = 100 := by rfl
+
+/-- Test extremal graph evaluation. -/
+example : extremalGraph 3 (⟨0, by decide⟩, ⟨0, by decide⟩) = false := by decide
 
 end CslibFrontierTests.Algorithms.WordRAM.DynamicMatching.EDCS.Core
