@@ -1639,6 +1639,7 @@ public import CslibFrontier.Computability.Communication.Disjointness
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.SourceBounds
 public import CslibFrontier.Computability.Circuit.Decomposable.Peeling
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Machines
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.UnitSum
 public import CslibFrontier.Crypto.Computational.Signature.Aggregate
 public import CslibFrontier.Computability.Catalytic.ExcursionRecursion
@@ -11451,6 +11452,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Bivariate.Conc
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianDeterminant
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Computability.Circuit.Fusion.Extension
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateEvaluation
 public import CslibFrontier.DataStructure.FusionTree.Capacity
 public import CslibFrontier.Computability.Communication.Nondeterministic.Functions
