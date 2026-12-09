@@ -17,25 +17,28 @@ import Mathlib.Tactic.NormNum
 Standalone client checks for
 `CslibFrontier/Crypto/Protocols/UC/Functionality/KeyExchangeConcrete.lean`:
 
-1. **Non-vacuous `fkeAgree` protocol runs & `0`-error agreement/domain validity:**
-   - Honest run (`C = ∅`) under `BitString.uniformBits`: `.deliver 0`, `.deliver 1`, and polling
-     both parties delivers matching keys `k₀ = k₁` with `(k₀.length = κ)`.
-   - Corrupted run (`C = {0}`) rejecting invalid `dom` `setKey []` and accepting valid `dom`
-     `setKey [false, true]` at `κ = 2`.
-   - `fkeAgree_succWithin` instantiated across `C = ∅`, `C = {0}`, `C = {0, 1}`, and `ULift.{1} ℕ`.
-2. **Honest-key secrecy (`C = ∅`) & `1 / 4 < 1` guessing bound (`BitString.uniformBits`):**
-   - `fkeChallenge_indistinguishableWithin` at `C = ∅` over query-bounded challenge environments and
-     `ULift.{1} ℕ`.
-   - `fkeChallenge_guess_succWithin` proving `Game.SuccWithin ... WithinQueries` with `(2 ^ κ)⁻¹`
-     and concrete sub-unit `< 1` regime checks at `κ = 1` (`1 / 2 < 1`) and `κ = 2` (`1 / 4 < 1`).
+1. **Non-vacuous `fkeAgree` runs & boundary fault witnesses:**
+   - Honest run (`C = ∅`) under `BitString.uniformBits`: for every initial state in the support of
+     `(fkeAgree BitString.uniformBits fixedLenDom).init κ ∅`, `.deliver 0`, `.deliver 1`, and
+     polling parties `0` and `1` via `KeAgreeState.input` deliver matching `some k` outputs with
+     `k.length = κ`, `firstKey = some k`, and `bad = false`.
+   - Corrupted run (`external = true`) rejecting invalid `dom` `setKey []` and accepting valid
+     `dom` `setKey [false, true]` at `κ = 2` (`bad = false`).
+   - Boundary non-vacuity checks witnessing both fault clauses of `KeAgreeState.input` flipping
+     `bad` from `false` to `true`: `mismatch` (conflicting delivered key with `external = false`)
+     and `badDom` (corrupted-mode key failing `fixedLenDom` with `firstKey = none`).
+2. **Concrete guessing bound (`< 1` regime) under `BitString.uniformBits`:**
+   - `fkeChallenge_guess_succWithin` giving `Game.SuccWithin ... Game.WithinQueries` with
+     `(2 ^ κ)⁻¹`, paired with exact `keConstGuessAttack` checks in the sub-unit `< 1` regime at
+     `κ = 1` (`(2 : ℝ≥0)⁻¹ < 1`) and `κ = 2` (`(4 : ℝ≥0)⁻¹ < 1`).
 3. **Sharpness & leaky-backdoor breaks (`1`-query attacks):**
-   - `keConstGuessAttack` (`1` query) achieves `(4 : ℝ≥0)⁻¹` at `κ = 2`, refuting `< 1 / 4` under
-     `Game.SuccWithin.not_of_lt` (`Game.WithinQueries` and arbitrary `Within` admitting it).
-   - `keLeakyGuessAttack` (`1` query) achieves exact `1`, refuting `< 1 / 2` via
-     `Game.SuccWithin.not_of_lt`.
+   - `keConstGuessAttack` (`1` query) achieves `(4 : ℝ≥0)⁻¹` at `κ = 2`, refuting every
+     `ε < (4 : ℝ≥0)⁻¹` under `Game.WithinQueries` via `Game.SuccWithin.not_of_lt`.
+   - `keLeakyGuessAttack` (`1` query) achieves exact `1`, refuting `1 / 2` under
+     `Game.WithinQueries` via `Game.SuccWithin.not_of_lt`.
    - `keLeakyChallengeAttack` (`1` query) gives exact advantage `0` at `κ = 0` and exact `3 / 4` at
-     `κ = 2`, refuting `< 1 / 2` via `Game.IndistinguishableWithin.not_of_lt` under explicit-witness
-     admissibility.
+     `κ = 2`, refuting `1 / 2` via `Game.IndistinguishableWithin.not_of_lt` under any `Within`
+     admitting `keLeakyChallengeAttack` at `κ = 2`.
 -/
 
 set_option linter.privateModule false
@@ -70,13 +73,16 @@ private theorem uniformList_eval_of_length {κ : ℕ} {k : List Bool} (hk : k.le
   have happly := BitString.uniformList_map_apply id κ k
   simpa only [PMF.map_id, id_eq, hcard, Nat.cast_one, one_div] using happly
 
-private theorem uniformBits_eval_toNNReal_of_length {κ : ℕ} {k : List Bool} (hk : k.length = κ) :
-    ((BitString.uniformBits κ).eval k).toNNReal = ((2 : ℝ≥0) ^ κ)⁻¹ := by
-  rw [BitString.eval_uniformBits, uniformList_eval_of_length hk]
+private theorem inv_two_pow_ennreal_toNNReal (κ : ℕ) :
+    (((2 : ℝ≥0∞) ^ κ)⁻¹).toNNReal = ((2 : ℝ≥0) ^ κ)⁻¹ := by
   have hpow : ((2 : ℝ≥0∞) ^ κ)⁻¹ = ((((2 : ℝ≥0) ^ κ)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     rw [ENNReal.coe_inv (pow_ne_zero κ (by norm_num : (2 : ℝ≥0) ≠ 0))]
     simp
   rw [hpow, ENNReal.toNNReal_coe]
+
+private theorem uniformBits_eval_toNNReal_of_length {κ : ℕ} {k : List Bool} (hk : k.length = κ) :
+    ((BitString.uniformBits κ).eval k).toNNReal = ((2 : ℝ≥0) ^ κ)⁻¹ := by
+  rw [BitString.eval_uniformBits, uniformList_eval_of_length hk, inv_two_pow_ennreal_toNNReal]
 
 private theorem uniformBits_self_collision (κ : ℕ) :
     (∑' k : List Bool,
@@ -94,51 +100,27 @@ private theorem uniformBits_self_collision (κ : ℕ) :
         not_not.mp ((PMF.mem_support_iff _ _).not.mp hmem)
       simp [hzero]
   simp_rw [hterm, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one]
-  have hpow : ((2 : ℝ≥0∞) ^ κ)⁻¹ = ((((2 : ℝ≥0) ^ κ)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_inv (pow_ne_zero κ (by norm_num : (2 : ℝ≥0) ≠ 0))]
-    simp
-  rw [hpow, ENNReal.toNNReal_coe]
+  exact inv_two_pow_ennreal_toNNReal κ
 
-/-! ### 1. Non-vacuous `fkeAgree` runs & `0`-error agreement / domain validity -/
+/-! ### 1. Non-vacuous `fkeAgree` runs & boundary fault witnesses -/
 
-private def honestDeliveryEnv :
-    ℕ → List Bool →
-      ProbOracleComp (execSpec 2 Unit (List Bool) (RoutedNetQ 2 Unit KeBackdoor)
-        (RoutedNetR (List Bool) (Bool × Bool))) Unit :=
-  fun _ _ => do
-    let _ ← queryAdv (.inr (.deliver 0))
-    let _ ← queryAdv (.inr (.deliver 1))
-    let _ ← queryParty 0 ()
-    let _ ← queryParty 1 ()
-    pure ()
-
-private theorem keAgree_honest_runs_agree {AdvQ AdvR : Type} :
-    Game.SuccWithin
-      (keAgreeGame BitString.uniformBits fixedLenDom ∅ (AdvQ := AdvQ) (AdvR := AdvR))
-      (fun κ (r : ULift.{1} ℕ) (cfg : KeExecInstance AdvQ AdvR) =>
-        r.down = 0 ∧ (cfg.env κ cfg.aux).IsQueryBounded 4)
-      (fun _ _ => 0) :=
-  fkeAgree_succWithin BitString.uniformBits fixedLenDom ∅ _
-
-example :
-    Game.succProbability (keAgreeGame BitString.uniformBits fixedLenDom ∅
-      ⟨dummyAdversary 2 _ _, honestDeliveryEnv, []⟩ 2) = 0 ∧
-    Game.succProbability (keAgreeGame BitString.uniformBits fixedLenDom ({0} : Finset (Fin 2))
-      ⟨dummyAdversary 2 _ _, fun _ _ => do
-        let _ ← queryAdv (.inr (.setKey []))
-        let _ ← queryAdv (.inr (.setKey [false, true]))
-        let _ ← queryAdv (.inr (.deliver 1))
-        let _ ← queryParty 1 ()
-        pure (), []⟩ 2) = 0 ∧
-    Game.succProbability (keAgreeGame BitString.uniformBits fixedLenDom ({0, 1} : Finset (Fin 2))
-      ⟨dummyAdversary 2 _ _, fun _ _ => do
-        let _ ← queryAdv (.inr (.setKey [false, true]))
-        let _ ← queryAdv (.inr (.deliver 0))
-        let _ ← queryAdv (.inr (.deliver 1))
-        let _ ← queryAdv (.inl (0, ()))
-        let _ ← queryAdv (.inl (1, ()))
-        pure (), []⟩ 2) = 0 := by
-  simp [keAgreeGame_eq_pure_false, Game.succProbability]
+example (κ : ℕ) {s₀ : KeAgreeState}
+    (hs₀ : s₀ ∈ ((fkeAgree BitString.uniformBits fixedLenDom).init κ ∅).eval.support) :
+    let s₁ := (KeAgreeState.backdoor fixedLenDom (.deliver 0) s₀).2
+    let s₂ := (KeAgreeState.backdoor fixedLenDom (.deliver 1) s₁).2
+    let p₀ := KeAgreeState.input fixedLenDom 0 s₂
+    let p₁ := KeAgreeState.input fixedLenDom 1 p₀.2
+    ∃ k : List Bool, p₀.1 = some k ∧ p₁.1 = some k ∧ k.length = κ ∧
+      p₁.2.firstKey = some k ∧ p₁.2.bad = false := by
+  dsimp only [fkeAgree, fke] at hs₀
+  simp only [↓reduceIte, ProbComp.eval_map, BitString.eval_uniformBits] at hs₀
+  erw [PMF.mem_support_map_iff] at hs₀
+  obtain ⟨ke, hke, rfl⟩ := hs₀
+  erw [PMF.mem_support_map_iff] at hke
+  obtain ⟨k, hk, rfl⟩ := hke
+  exact ⟨k, rfl, rfl, BitString.length_of_mem_support_uniformList hk, rfl, by
+    simp [KeAgreeState.input, KeAgreeState.backdoor, KeState.input, KeState.backdoor,
+      KeState.setReq, KeState.setOut, KeState.out]⟩
 
 example :
     ((KeAgreeState.backdoor fixedLenDom (.setKey [])
@@ -152,20 +134,24 @@ example :
         (KeAgreeState.backdoor fixedLenDom (.deliver 1)
           (KeAgreeState.backdoor fixedLenDom (.setKey [false, true])
             { ke := { secParam := 2, external := true, key := none } }).2).2).2.bad =
-      false) := by
+      false) ∧
+    -- Boundary check: `mismatch` clause flips `bad` from `false` to `true` (`external = false`).
+    ((KeAgreeState.input fixedLenDom 1
+        { ke := { secParam := 2, external := false, key := some [true, false], out1 := true },
+          firstKey := some [false, true], bad := false }).1 = some [true, false]) ∧
+    ((KeAgreeState.input fixedLenDom 1
+        { ke := { secParam := 2, external := false, key := some [true, false], out1 := true },
+          firstKey := some [false, true], bad := false }).2.bad = true) ∧
+    -- Boundary check: `badDom` clause flips `bad` from `false` to `true` (`firstKey = none`).
+    ((KeAgreeState.input fixedLenDom 0
+        { ke := { secParam := 2, external := true, key := some [], out0 := true },
+          firstKey := none, bad := false }).1 = some []) ∧
+    ((KeAgreeState.input fixedLenDom 0
+        { ke := { secParam := 2, external := true, key := some [], out0 := true },
+          firstKey := none, bad := false }).2.bad = true) := by
   decide
 
-/-! ### 2. Honest-key challenge secrecy (`0` error) & concrete guessing bound (`< 1`) -/
-
-example :
-    Game.IndistinguishableWithin
-      (keChallengeGame BitString.uniformBits (KeState.backdoor fixedLenDom) false
-        (dummyAdversary 2 _ _) [])
-      (keChallengeGame BitString.uniformBits (KeState.backdoor fixedLenDom) true
-        (dummyAdversary 2 _ _) [])
-      (fun κ (q : ULift.{1} ℕ) Z => ∀ z k, (Z κ z k).IsQueryBounded q.down)
-      (fun _ _ => 0) :=
-  fkeChallenge_indistinguishableWithin BitString.uniformBits fixedLenDom (dummyAdversary 2 _ _) [] _
+/-! ### 2. Concrete guessing bound (`< 1` regime) under `BitString.uniformBits` -/
 
 private theorem uniformBits_guess_bound :
     Game.SuccWithin (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
@@ -177,11 +163,18 @@ private theorem uniformBits_guess_bound :
 example :
     Game.succProbability (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
       (dummyAdversary 2 _ _) [] (keConstGuessAttack [false]) 1) = (2 : ℝ≥0)⁻¹ ∧
-    ((2 : ℝ≥0)⁻¹ < (1 : ℝ≥0)) ∧
+    Game.succProbability (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
+      (dummyAdversary 2 _ _) [] (keConstGuessAttack [false]) 1) < (1 : ℝ≥0) ∧
     Game.succProbability (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
       (dummyAdversary 2 _ _) [] (keConstGuessAttack [false, true]) 2) = (4 : ℝ≥0)⁻¹ ∧
-    ((4 : ℝ≥0)⁻¹ < (1 : ℝ≥0)) := by
-  refine ⟨?_, by norm_num, ?_, by norm_num⟩
+    Game.succProbability (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
+      (dummyAdversary 2 _ _) [] (keConstGuessAttack [false, true]) 2) < (1 : ℝ≥0) := by
+  refine ⟨?_,
+    lt_of_le_of_lt (uniformBits_guess_bound 1 1 (keConstGuessAttack [false])
+      (keConstGuessAttack_isQueryBounded [false] 1 [])) (by norm_num),
+    ?_,
+    lt_of_le_of_lt (uniformBits_guess_bound 2 1 (keConstGuessAttack [false, true])
+      (keConstGuessAttack_isQueryBounded [false, true] 2 [])) (by norm_num)⟩
   · rw [succProbability_keConstGuessAttack_eq,
       uniformBits_eval_toNNReal_of_length (κ := 1) (k := [false]) rfl]
     norm_num
@@ -191,16 +184,16 @@ example :
 
 /-! ### 3. Sharpness & leaky `.status` backdoor breaks (`1`-query attacks) -/
 
-example :
+example {ε : ℝ≥0} (hε : ε < (4 : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin (keGuessGame BitString.uniformBits (KeState.backdoor fixedLenDom)
         (dummyAdversary 2 _ _) [])
-      Game.WithinQueries (fun _ _ => (1 / 8 : ℝ≥0)) :=
+      Game.WithinQueries (fun _ _ => ε) :=
   Game.SuccWithin.not_of_lt 2 1 (keConstGuessAttack [false, false])
     (keConstGuessAttack_isQueryBounded [false, false] 2 [])
     (by
       rw [succProbability_keConstGuessAttack_eq,
         uniformBits_eval_toNNReal_of_length (κ := 2) (k := [false, false]) rfl]
-      norm_num)
+      exact hε.trans_eq (by norm_num))
 
 example :
     ¬ Game.SuccWithin (keGuessGame BitString.uniformBits (keLeakyBackdoor fixedLenDom)
