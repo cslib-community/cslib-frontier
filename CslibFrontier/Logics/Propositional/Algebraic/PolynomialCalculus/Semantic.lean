@@ -167,7 +167,6 @@ theorem mem_ideal_of_forall_eq_zero [Finite V] {I : Ideal ((V → Bool) → ZMod
     {f : (V → Bool) → ZMod 2} (hf : ∀ x, (∀ e ∈ I, e x = 0) → f x = 0) : f ∈ I := by
   classical
   have : Fintype V := Fintype.ofFinite V
-  have h01 : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
   rw [← Finset.univ_sum_single f]
   refine Submodule.sum_mem _ fun x _ => ?_
   by_cases hx : ∀ e ∈ I, e x = 0
@@ -177,7 +176,7 @@ theorem mem_ideal_of_forall_eq_zero [Finite V] {I : Ideal ((V → Bool) → ZMod
   have heq : Pi.single x (f x) = Pi.single x (f x) * e := by
     funext y
     rcases eq_or_ne y x with rfl | hy
-    · simp [h01 _ hex]
+    · simp [ZMod.eq_one_of_ne_zero hex]
     · simp [hy]
   rw [heq]
   exact I.mul_mem_left _ he

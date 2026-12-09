@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -157,25 +158,18 @@ private theorem combo_mem_span {J : Type*} [Fintype J] (g : J → X → ZMod 2) 
     combo g c ∈ span (ZMod 2) (Set.range fun j => 1 + g j) :=
   Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (subset_span ⟨j, rfl⟩)
 
-/-- **Half of the combinations are `1`** at a point where some `g j₀` vanishes: adding `1 + g j₀`
-pairs those that are `1` there with those that are `0`. -/
+/-- **Half of the combinations are `1`** at a point where some `g j₀` vanishes: there, the
+combination with coefficients `c` is the dot product of `c` with the nonzero vector of the values
+of the `1 + g j`. -/
 private theorem two_mul_card_combo_eq_one {J : Type*} [Fintype J] [DecidableEq J]
     (g : J → X → ZMod 2) {x : X} {j₀ : J} (hj₀ : g j₀ x = 0) :
     2 * #{c : J → ZMod 2 | combo g c x = 1} = Fintype.card (J → ZMod 2) := by
-  have hflip (c : J → ZMod 2) : combo g (c + Pi.single j₀ 1) x = combo g c x + 1 := by
-    simp only [combo_apply, Pi.add_apply, add_mul, sum_add_distrib]
-    congr 1
-    rw [Fintype.sum_eq_single j₀ fun j hj => by simp [hj], hj₀]
-    simp
-  have hcard : #{c : J → ZMod 2 | combo g c x = 1} = #{c : J → ZMod 2 | ¬combo g c x = 1} := by
-    refine card_equiv (Equiv.addRight (Pi.single j₀ 1)) fun c => ?_
-    simp only [mem_filter, mem_univ, true_and, Equiv.coe_addRight, hflip]
-    generalize combo g c x = a
-    revert a
-    decide
-  rw [two_mul]
-  nth_rewrite 2 [hcard]
-  rw [card_filter_add_card_filter_not, card_univ]
+  have hv : (fun j => 1 + g j x) ≠ 0 := fun h => by simpa [hj₀] using congrFun h j₀
+  have h := card_filter_dotProduct_eq_mul_card hv 1
+  rw [← Fintype.card_fun, ZMod.card] at h
+  rw [mul_comm, ← h]
+  congr 2
+  simp only [combo_apply, dotProduct]
 
 /-- **Averaging, Claim 4.12.** If every function of a space `U` that is nonzero at a point has some
 `g j` vanishing there, then some combination `q` of the functions `1 + g j` keeps half the

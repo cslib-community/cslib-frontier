@@ -65,6 +65,8 @@ equality for all partial transversals, whose number of size `i` is `C(n, i) h^i`
   the points of the division.
 * `Cslib.Logic.PL.PC.exists_mem_lowDegree_card_indicator`: every point of the division has an
   indicator of degree at most `n` on the points of the division.
+* `Cslib.Logic.PL.PC.linearIndependent_nDivisionIndicator_mul_monomial`: the monomials of partial
+  transversals are linearly independent on the points of the division.
 * `Cslib.Logic.PL.PC.finrank_map_mulLeft_nDivisionIndicator`: the Hilbert function.
 * `Cslib.Logic.PL.PC.finrank_map_mulLeft_mul_nDivisionHilbert_le`: Lemma 4.11.
 
