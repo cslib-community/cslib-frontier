@@ -13337,6 +13337,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Subgraph
 public import CslibFrontier.Probability.MajorityVote
 public import CslibFrontier.Foundations.Combinatorics.ReplacementCounting
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
 public import CslibFrontier.GameTheory.Strategic.SwapRegretDynamics
 public import CslibFrontier.Tactic.WramOmega.Prove
