@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.Ring
 
 /-!
@@ -61,13 +61,10 @@ theorem sum_mul_sum_pow_le (s : Finset ι) {c : ι → α} (hc : ∀ i ∈ s, 0 
     rw [hM]
     exact single_le_sum (f := fun i => c i ^ (k + 1)) (fun i hi => pow_nonneg (hc i hi) _) hi₀
   -- `F_{2k+1} ≤ M ^ k F_{k+1}`.
-  have h2k : ∑ i ∈ s, c i ^ (2 * k + 1) ≤ (s.sup' hs c) ^ k * ∑ i ∈ s, c i ^ (k + 1) := by
-    rw [mul_sum]
-    refine sum_le_sum fun i hi => ?_
-    have : c i ^ (2 * k + 1) = c i ^ k * c i ^ (k + 1) := by ring
-    rw [this]
-    exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (hc i hi) (le_sup' c hi) k)
-      (pow_nonneg (hc i hi) _)
+  have h2k : ∑ i ∈ s, c i ^ (2 * k + 1) ≤ (s.sup' hs c) ^ k * ∑ i ∈ s, c i ^ (k + 1) :=
+    (sum_congr rfl fun i _ => show c i ^ (2 * k + 1) = c i ^ k * c i ^ (k + 1) by ring).trans_le <|
+      sum_mul_le_mul_sum (fun i hi => pow_le_pow_left₀ (hc i hi) (le_sup' c hi) k)
+        fun i hi => pow_nonneg (hc i hi) _
   have hJ := pow_sum_le_card_mul_sum_pow hc k
   have h2k0 : 0 ≤ ∑ i ∈ s, c i ^ (2 * k + 1) := sum_nonneg fun i hi => pow_nonneg (hc i hi) _
   have hs0 : (0 : α) ≤ (#s : α) ^ k := pow_nonneg (Nat.cast_nonneg _) _

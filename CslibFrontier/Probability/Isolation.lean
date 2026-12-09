@@ -12,9 +12,8 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Prod
 
@@ -181,10 +180,8 @@ theorem dens_minWeightSets_card_ne_one_le [Nonempty W] (hval : Function.Injectiv
       Fintype.card W ≤ Fintype.card U * Fintype.card (U → W) :=
     calc _ ≤ (∑ i, (univ.filter fun w : U → W => Ambiguous val w F i).card) * Fintype.card W :=
           Nat.mul_le_mul_right _ ((card_le_card hsub).trans card_biUnion_le)
-      _ = ∑ i, (univ.filter fun w : U → W => Ambiguous val w F i).card * Fintype.card W :=
-          Finset.sum_mul _ _ _
       _ ≤ ∑ _i : U, Fintype.card (U → W) :=
-          sum_le_sum fun i _ => card_ambiguous_mul_le hval F i
+          sum_mul_le_sum fun i _ => card_ambiguous_mul_le hval F i
       _ = _ := by simp
   rw [dens, div_le_div_iff₀ (by simp [Fintype.card_pos]) (by simp [Fintype.card_pos])]
   exact_mod_cast hcard

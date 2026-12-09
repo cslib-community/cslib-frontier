@@ -10,7 +10,7 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Probability.Minimax.Value
 public import Mathlib.Analysis.Convex.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -212,11 +212,9 @@ payoff at least `v`. -/
 theorem IsMaximinFeasible.le_payoff₁ {A : Matrix M N ℝ} {x : M → ℝ} {v : ℝ}
     (hx : IsMaximinFeasible A x v) {y : N → ℝ} (hy : IsMixedStrategy y) :
     v ≤ (zeroSum A).payoff₁ x y := by
-  rw [payoff₁_eq_dotProduct, zeroSum_A, dotProduct_mulVec, dotProduct_comm]
-  calc v = ∑ j : N, y j * v := by rw [← sum_mul, hy.sum_eq_one, one_mul]
-    _ ≤ ∑ j : N, y j * (x ᵥ* A) j :=
-        sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hx.le_vecMul j) (hy.nonneg j)
-    _ = y ⬝ᵥ (x ᵥ* A) := rfl
+  rw [payoff₁_eq_dotProduct, zeroSum_A, dotProduct_mulVec, dotProduct_comm, ← one_mul v,
+    ← hy.sum_eq_one]
+  exact sum_mul_const_le_sum_mul (fun j _ => hy.nonneg j) fun j _ => hx.le_vecMul j
 
 /-- Against any mixed row strategy `x`, a minimax-feasible column strategy `(y, v)` holds player 1's
 expected payoff to at most `v`. -/

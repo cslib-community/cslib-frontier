@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Market.Welfare
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Geometry.NegativeOrthant
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Tactic.Linarith
@@ -247,13 +246,9 @@ theorem eq_of_isInCore_replica {E : ExchangeMarket I G} {r : ℕ} [NeZero r]
     simp [hr_rpos.ne']
   have hmin_le : ∀ k : I, E.utility k (y (k, cMin k)) ≤
       ∑ c : Fin r, (1 / (r : ℝ)) * E.utility k (y (k, c)) := fun k => by
-    calc
-      E.utility k (y (k, cMin k))
-        = ∑ _c : Fin r, (1 / (r : ℝ)) * E.utility k (y (k, cMin k)) := by
-          rw [← sum_mul, hw_sum, one_mul]
-      _ ≤ ∑ c : Fin r, (1 / (r : ℝ)) * E.utility k (y (k, c)) :=
-          sum_le_sum fun c _ =>
-            mul_le_mul_of_nonneg_left (hcMin k c) (one_div_nonneg.2 hr_rpos.le)
+    simpa only [hw_sum, one_mul] using
+      sum_mul_const_le_sum_mul (s := univ) (fun _ _ => one_div_nonneg.2 hr_rpos.le)
+        fun c _ => hcMin k c
   -- Show `U` blocks `y` via `z`.
   refine hcore.2 U z ⟨⟨emb i, mem_map.2 ⟨i, mem_univ i, rfl⟩⟩, ?_, ?_, ?_, ?_⟩
   · intro ic _ g

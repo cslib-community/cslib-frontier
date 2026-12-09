@@ -12,9 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Analysis.Normed.Group.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.Instances.Real.Lemmas
@@ -261,11 +259,9 @@ theorem IsLocallyNonsatiatedOn.le_expenditure_of_mem_demandSetOn {X : Set (G →
       calc
         expenditure p z - expenditure p b'
           = expenditure p (z - b') := (expenditure_sub p z b').symm
-        _ ≤ ∑ g : G, |p g| * (δ / (1 + S)) := by
-            refine Finset.sum_le_sum fun g _ => (le_abs_self _).trans ?_
+        _ ≤ S * (δ / (1 + S)) := Finset.sum_le_sum_mul fun g _ => (le_abs_self _).trans <| by
             rw [Pi.sub_apply, abs_mul]
             exact mul_le_mul_of_nonneg_left (hz_dist g).le (abs_nonneg (p g))
-        _ = S * (δ / (1 + S)) := by rw [← Finset.sum_mul]
     have hS_le : S * (δ / (1 + S)) ≤ δ := by rw [mul_div_assoc', div_le_iff₀ hden]; nlinarith
     linarith
   linarith [hb.2 z ⟨hz_mem, hz_exp⟩]
@@ -436,10 +432,8 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
         · rw [← (le_antisymm (hmax g₀ hg₀ g) (hmax g hbg g₀) : v g / p g = α), ← mul_assoc,
             div_mul_cancel₀ _ (hp g).ne']
       calc
-        linearUtility v b' ≤ ∑ g : G, (α * p g) * b' g :=
-          Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hv_le g) (hb'.1 g)
-        _ = α * expenditure p b' := by
-          simp only [expenditure, mul_assoc, ← Finset.mul_sum]
+        linearUtility v b' ≤ α * expenditure p b' := Finset.sum_le_mul_sum fun g _ =>
+          (mul_le_mul_of_nonneg_right (hv_le g) (hb'.1 g)).trans_eq (mul_assoc _ _ _)
         _ ≤ α * m := mul_le_mul_of_nonneg_left hb'.2 hα_nn
         _ = linearUtility v b := hub_eq.symm
 

@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import Cslib.Algorithms.Lean.Query.Bounds
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -992,12 +993,10 @@ private theorem sub_insert_le_one_sub_div_mul
   have h1 : f OPT - f S ≤ modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) := calc
     f OPT - f S ≤ ∑ x ∈ OPT \ S, marginalGain f S x :=
       hf.sub_le_sum_marginalGain_of_monotone hmono S OPT
-    _ ≤ ∑ x ∈ OPT \ S, w x * ((f (insert best S) - f S) / w best) :=
-      Finset.sum_le_sum fun x hx => by
+    _ ≤ modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) :=
+      Finset.sum_le_sum_mul fun x hx => by
         have := (div_le_iff₀ (hw_opt x hx)).mp (hmax x hx)
         linarith [show marginalGain f S x = f (insert x S) - f S from rfl]
-    _ = modularSum w (OPT \ S) * ((f (insert best S) - f S) / w best) := by
-      rw [← Finset.sum_mul, modularSum]
   have h2 := mul_le_mul_of_nonneg_right hsum_le (div_nonneg hgain_nn hw_best.le)
   have hmul := mul_le_mul_of_nonneg_left (h1.trans h2) (div_nonneg hw_best.le hB'.le)
   have hrhs : w best / B' * (B' * ((f (insert best S) - f S) / w best)) =

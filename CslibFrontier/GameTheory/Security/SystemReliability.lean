@@ -13,9 +13,9 @@ public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Slope
 import Mathlib.Tactic.Positivity
@@ -512,9 +512,8 @@ theorem socialCost_totalEffortGame_single_le {iMin : ι} {xOpt : ℝ≥0}
     (hOpt : IsStandaloneOpt R.prob (∑ i, R.val i) (R.unitCost iMin) xOpt)
     (x : ι → ℝ≥0) :
     R.totalEffortGame.socialCost (Pi.single iMin xOpt) ≤ R.totalEffortGame.socialCost x := by
-  have hcost_lb : R.unitCost iMin * (totalEffort x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) := by
-    simp only [totalEffort, NNReal.coe_sum, mul_sum]
-    exact sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hMin j) (x j).coe_nonneg
+  have hcost_lb : R.unitCost iMin * (totalEffort x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) :=
+    (NNReal.coe_sum ..).symm ▸ mul_sum_le_sum_mul (fun j _ => hMin j) fun j _ => (x j).coe_nonneg
   simp only [CostGame.socialCost, totalEffortGame, toCostGame, sum_add_distrib, ← sum_mul,
     totalEffort, sum_pi_single_nnreal, sum_mul_pi_single]
   linarith [hOpt (totalEffort x)]
@@ -661,10 +660,9 @@ theorem socialCost_weakestLinkGame_const_le {zOpt : ℝ≥0}
     (hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) zOpt)
     (x : ι → ℝ≥0) :
     R.weakestLinkGame.socialCost (fun _ => zOpt) ≤ R.weakestLinkGame.socialCost x := by
-  have hcost_lb : (∑ i, R.unitCost i) * (weakestLink x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) := by
-    rw [sum_mul]
-    exact sum_le_sum fun i _ =>
-      mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr (inf'_le x (mem_univ i))) (hCost i)
+  have hcost_lb : (∑ i, R.unitCost i) * (weakestLink x : ℝ) ≤ ∑ i, R.unitCost i * (x i : ℝ) :=
+    sum_mul_const_le_sum_mul (fun i _ => hCost i) fun i _ =>
+      NNReal.coe_le_coe.mpr (inf'_le x (mem_univ i))
   simp only [CostGame.socialCost, weakestLinkGame, toCostGame, sum_add_distrib, ← sum_mul,
     weakestLink_const]
   linarith [hSoc (weakestLink x)]

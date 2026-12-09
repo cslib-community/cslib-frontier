@@ -11,8 +11,8 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Greedy
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Ring.Periodic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Order.ConditionallyCompleteLattice.Basic
@@ -527,9 +527,8 @@ private theorem prob_hedgeFactor_le_of_dominated {η ε : ℝ} (hη : 0 ≤ η)
     have hy_sum : ∑ i, ∑ s ∈ range t, y i * ℓ s i = ∑ i, y i * ∑ s ∈ range t, ℓ s i :=
       sum_congr rfl fun i _ => (mul_sum _ _ _).symm
     have hmin_le : ∑ s ∈ range t, ℓ s k ≤ ∑ i, y i * ∑ s ∈ range t, ℓ s i := by
-      calc ∑ s ∈ range t, ℓ s k = ∑ i, y i * ∑ s ∈ range t, ℓ s k := by rw [← sum_mul, hy1, one_mul]
-        _ ≤ ∑ i, y i * ∑ s ∈ range t, ℓ s i := sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_left (hk.trans_le (minCumLoss_le ℓ t i)) (hy0 i)
+      simpa only [hy1, one_mul] using sum_mul_const_le_sum_mul (s := univ) (fun i _ => hy0 i)
+        fun i _ => hk.trans_le (minCumLoss_le ℓ t i)
     linarith
   have hw_eq : ∀ i, weight (hedgeFactor η) ℓ t i = exp (-(η * ∑ s ∈ range t, ℓ s i)) := fun i => by
     simp only [weight, hedgeFactor_apply, ← exp_sum, sum_neg_distrib, ← mul_sum]

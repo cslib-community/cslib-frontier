@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import CslibFrontier.Foundations.Quantum.Measurement.ReadoutOverlap
 
@@ -218,14 +219,8 @@ private theorem sum_endpoint_querySlice_sq_le [DecidableEq α]
     · rw [sum_comm]
       simp only [sum_filter, sum_mul, ite_mul, zero_mul]
   rw [hswap]
-  calc
-    ∑ i, (∑ p ∈ R with p.1 i ≠ p.2 i ∧ k p = x, w p i) *
-        ‖querySlice i (runValue step U ψ₀ x t)‖ ^ 2
-        ≤ ∑ i, α_b x * ‖querySlice i (runValue step U ψ₀ x t)‖ ^ 2 :=
-          sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hα x hx i) (sq_nonneg _)
-    _ = α_b x * ∑ i, ‖querySlice i (runValue step U ψ₀ x t)‖ ^ 2 := (mul_sum ..).symm
-    _ = α_b x := by
-          rw [sum_sq_norm_querySlice, norm_runValue, hψ₀, one_pow, mul_one]
+  exact (sum_mul_le_mul_sum (fun i _ => hα x hx i) fun _ _ => sq_nonneg _).trans_eq
+    (by rw [sum_sq_norm_querySlice, norm_runValue, hψ₀, one_pow, mul_one])
 
 /-- **Telescoping**: `T` value queries lower `valueWeightedProgress` by at most `T` times the
 endpoint weight budgets. -/

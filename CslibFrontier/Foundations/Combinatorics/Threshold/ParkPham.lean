@@ -15,6 +15,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.SetFamily.SpreadLemmaAndSunflowerBound
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -414,12 +415,10 @@ private theorem one_le_coverCost_two_mul_of_not_isSmall {H : Finset (Finset X)} 
   · have hhalf : (1 / 2 : ℝ) < coverCost q G :=
       lt_of_not_ge fun hle => hnot ⟨G, hG, hle⟩
     have hdouble : 2 * coverCost q G ≤ coverCost (2 * q) G := by
-      rw [coverCost, coverCost, mul_sum]
-      refine sum_le_sum fun T hT => ?_
-      rw [mul_pow]
-      refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hq0 _)
-      have hpos : 1 ≤ T.card := card_pos.mpr (ne_empty_iff_nonempty.mp fun h => hemp (h ▸ hT))
-      exact le_self_pow₀ (by norm_num) (Nat.ne_of_gt hpos)
+      simp only [coverCost, mul_pow]
+      exact mul_sum_le_sum_mul (fun T hT => le_self_pow₀ (by norm_num)
+        (card_pos.mpr (ne_empty_iff_nonempty.mp fun h => hemp (h ▸ hT))).ne')
+        fun _ _ => pow_nonneg hq0 _
     linarith
 
 /-- **The Kahn–Kalai conjecture (`C = 20`)** ([KahnKalai2007, Conjecture 1]; after

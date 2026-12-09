@@ -10,10 +10,9 @@ module
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Analysis.Convex.Quasiconvex
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Geometry.NegativeOrthant
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -245,10 +244,8 @@ theorem IsLocallyNonsatiated.exists_lt_expenditure_lt {u : (G → ℝ) → ℝ}
       expenditure p b - expenditure p x = ∑ g : G, p g * (b g - x g) := by
         rw [← expenditure_sub, expenditure_eq_sum]
         rfl
-      _ ≤ ∑ g : G, p g * (δ / (2 * (1 + S))) :=
-        sum_le_sum fun g _ => mul_le_mul_of_nonneg_left
-          ((le_abs_self _).trans (hb_dist g).le) (hp g)
-      _ = S * (δ / (2 * (1 + S))) := by rw [← sum_mul]
+      _ ≤ S * (δ / (2 * (1 + S))) := sum_mul_le_sum_mul_const (fun g _ => hp g) fun g _ =>
+          (le_abs_self _).trans (hb_dist g).le
       _ ≤ δ / 2 := by
         rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by positivity)]
         nlinarith

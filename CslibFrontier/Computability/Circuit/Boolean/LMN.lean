@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Foundations.Combinatorics.Hypergeometric
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -111,31 +111,27 @@ private theorem sum_fourierCoeff_sq_inter_ge {ℓ k s : ℕ} (a : Finset (Fin n)
   set P := (univ : Finset (Fin n)).powersetCard ℓ
   set N := n.choose ℓ
   have hswap : ∑ J ∈ P, ∑ U with s ≤ #(U ∩ J), a U =
-      ∑ U, a U * (P.filter fun J => s ≤ #(U ∩ J)).card := by
+      ∑ U, ((P.filter fun J => s ≤ #(U ∩ J)).card : ℝ) * a U := by
     simp only [sum_filter]
     rw [sum_comm]
-    exact sum_congr rfl fun U _ => by rw [← sum_filter, sum_const, nsmul_eq_mul, mul_comm]
-  rw [hswap, mul_sum, sum_filter]
-  refine sum_le_sum fun U _ => ?_
-  split_ifs with hU
-  · have hcount : 2 * (P.filter fun J => #(U ∩ J) < s).card ≤ N := by
-      simpa [P, N] using two_mul_card_filter_card_inter_lt_le (s := univ) (U := U) (ℓ := ℓ)
-        (m := s) (subset_univ U) (by simpa using hn0)
-        (by simpa using ((Nat.mul_le_mul_right n (le_max_left 8 (2 * s))).trans hk).trans
-              (Nat.mul_le_mul_right ℓ hU))
-        (by simpa using ((Nat.mul_le_mul_right n (le_max_right 8 (2 * s))).trans hk).trans
-              (Nat.mul_le_mul_right ℓ hU))
-    have hsplit := card_filter_add_card_filter_not (s := P) (fun J => s ≤ #(U ∩ J))
-    have hPcard : P.card = N := by simp [P, N]
-    rw [filter_congr fun _ _ => not_le, hPcard] at hsplit
-    have h2N : (N : ℝ) ≤ 2 * (P.filter fun J => s ≤ #(U ∩ J)).card := by
-      have hnat : N ≤ 2 * (P.filter fun J => s ≤ #(U ∩ J)).card := by omega
-      exact_mod_cast hnat
-    have hhalf : (N : ℝ) / 2 ≤ (P.filter fun J => s ≤ #(U ∩ J)).card :=
-      (div_le_iff₀ two_pos).mpr (by simpa only [mul_comm] using h2N)
-    rw [mul_comm]
-    exact mul_le_mul_of_nonneg_left hhalf (ha U)
-  · exact mul_nonneg (ha U) (Nat.cast_nonneg _)
+    exact sum_congr rfl fun U _ => by rw [← sum_filter, sum_const, nsmul_eq_mul]
+  rw [hswap]
+  refine (mul_sum_le_sum_mul (fun U hU => ?_) fun _ _ => ha _).trans
+    (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      mul_nonneg (Nat.cast_nonneg _) (ha _))
+  have hcount : 2 * (P.filter fun J => #(U ∩ J) < s).card ≤ N := by
+    simpa [P, N] using two_mul_card_filter_card_inter_lt_le (s := univ) (U := U) (ℓ := ℓ)
+      (m := s) (subset_univ U) (by simpa using hn0)
+      (by simpa using ((Nat.mul_le_mul_right n (le_max_left 8 (2 * s))).trans hk).trans
+            (Nat.mul_le_mul_right ℓ (mem_filter.1 hU).2))
+      (by simpa using ((Nat.mul_le_mul_right n (le_max_right 8 (2 * s))).trans hk).trans
+            (Nat.mul_le_mul_right ℓ (mem_filter.1 hU).2))
+  have hsplit := card_filter_add_card_filter_not (s := P) (fun J => s ≤ #(U ∩ J))
+  have hPcard : P.card = N := by simp [P, N]
+  rw [filter_congr fun _ _ => not_le, hPcard] at hsplit
+  have h2N : (N : ℝ) ≤ 2 * (P.filter fun J => s ≤ #(U ∩ J)).card := by
+    exact_mod_cast (show N ≤ 2 * (P.filter fun J => s ≤ #(U ∩ J)).card by omega)
+  exact (div_le_iff₀ two_pos).mpr (by simpa only [mul_comm] using h2N)
 
 /-- Core LMN subsampling cancellation: converts a switching-fraction bound on restrictions leaving
 `ℓ` free bits into a Fourier tail bound above degree `k`. -/

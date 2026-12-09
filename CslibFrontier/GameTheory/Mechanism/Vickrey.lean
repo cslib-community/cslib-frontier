@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.CriticalBid
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
@@ -260,11 +261,9 @@ theorem isWelfareMaximizing_allocation :
     rw [Finset.sum_eq_single i (fun j _ hj => by simp [allocation_eq_zero_of_wins hi hj])
       (absurd (Finset.mem_univ i)), allocation_eq_one_iff.2 hi, mul_one]
   rw [hsum]
-  calc ∑ j, b j * y j ≤ ∑ j, b i * y j := Finset.sum_le_sum fun j _ =>
-        mul_le_mul_of_nonneg_right
-          (if hj : j = i then hj ▸ le_rfl else (hi j hj).1)
-          (by rcases hy.1 j with h | h <;> simp [h])
-    _ = b i * ∑ j, y j := (Finset.mul_sum _ _ _).symm
-    _ ≤ b i := by simpa using mul_le_mul_of_nonneg_left hy.2 (hb i)
+  exact (Finset.sum_mul_le_mul_sum
+      (fun j _ => if hj : j = i then hj ▸ le_rfl else (hi j hj).1)
+      fun j _ => by rcases hy.1 j with h | h <;> simp [h]).trans
+    (by simpa using mul_le_mul_of_nonneg_left hy.2 (hb i))
 
 end Cslib.GameTheory.SingleParameter.Vickrey

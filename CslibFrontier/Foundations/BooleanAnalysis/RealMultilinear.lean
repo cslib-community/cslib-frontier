@@ -13,8 +13,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -104,9 +103,8 @@ theorem abs_multilinearExt_le {f : (ι → Bool) → ℝ} {M : ℝ}
       ≤ ∑ x : ι → Bool, |meanWeight z x * f x| := abs_sum_le_sum_abs _ _
     _ = ∑ x : ι → Bool, meanWeight z x * |f x| :=
         sum_congr rfl fun x _ => by rw [abs_mul, abs_of_nonneg (meanWeight_nonneg hz x)]
-    _ ≤ ∑ x : ι → Bool, meanWeight z x * M :=
-        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) (meanWeight_nonneg hz x)
-    _ = M := by rw [← sum_mul, sum_meanWeight, one_mul]
+    _ ≤ M := by simpa only [sum_meanWeight, one_mul] using
+        sum_mul_le_sum_mul_const (s := univ) (fun x _ => meanWeight_nonneg hz x) fun x _ => hf x
 
 /-- Changing a single coordinate `i₀` of `y ∈ [-1, 1]^ι` changes `multilinearExt f y` by at most
 `M * |t - y i₀|` whenever `|f| ≤ M`. -/

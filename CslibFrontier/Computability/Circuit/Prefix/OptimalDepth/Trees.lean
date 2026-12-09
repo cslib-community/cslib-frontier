@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Lattice.Nat
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 
 /-!
 # Interval and generalized prefix distribution trees for segment extraction
@@ -241,9 +241,8 @@ theorem GenPrefixTree.outCount_le_two_pow :
             (GenPrefixTree.outCount_le_two_pow (child i) (hch_fan i) (hch_out i))
         _ = 2 ^ ((child i).depth + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
         _ ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) (GenPrefixTree.child_depth_lt i)
-    have hsum : 2 * ∑ i : Fin r, (child i).outCount ≤ r * 2 ^ d := by
-      rw [Finset.mul_sum]
-      exact (Finset.sum_le_sum fun i _ => hch i).trans_eq (by simp)
+    have hsum : 2 * ∑ i : Fin r, (child i).outCount ≤ r * 2 ^ d :=
+      (Finset.mul_sum_le_sum fun i _ => hch i).trans_eq (by simp)
     have hpos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
     have hcases : r = 0 ∨ r = 1 ∨ r = 2 := by omega
     simp only [GenPrefixTree.outCount]

@@ -14,9 +14,9 @@ public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.Linarith
@@ -919,10 +919,8 @@ theorem card_hadamardInnerList_le {w M : ℕ} (f : BitString w → Bool) :
   have hsum : (#S : ℤ) * ((2 ^ w : ℤ)) ^ 2 ≤ (M : ℤ) ^ 2 * ((2 ^ w : ℤ)) ^ 2 := by
     calc (#S : ℤ) * ((2 ^ w : ℤ)) ^ 2
         = ∑ _v ∈ S, ((2 ^ w : ℤ)) ^ 2 := by simp [Finset.sum_const]
-      _ ≤ ∑ v ∈ S, (M : ℤ) ^ 2 * (2 * (hadamardAgreeCount f v : ℤ) - (2 ^ w : ℤ)) ^ 2 :=
-          Finset.sum_le_sum hterm
-      _ = (M : ℤ) ^ 2 * ∑ v ∈ S, (2 * (hadamardAgreeCount f v : ℤ) - (2 ^ w : ℤ)) ^ 2 := by
-          rw [← Finset.mul_sum]
+      _ ≤ (M : ℤ) ^ 2 * ∑ v ∈ S, (2 * (hadamardAgreeCount f v : ℤ) - (2 ^ w : ℤ)) ^ 2 :=
+          Finset.sum_le_mul_sum hterm
       _ ≤ (M : ℤ) ^ 2 * ∑ v : BitString w,
             (2 * (hadamardAgreeCount f v : ℤ) - (2 ^ w : ℤ)) ^ 2 := by
           refine mul_le_mul_of_nonneg_left ?_ (sq_nonneg _)

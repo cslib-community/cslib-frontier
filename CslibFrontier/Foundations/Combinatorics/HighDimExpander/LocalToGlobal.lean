@@ -11,8 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Basic
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.Cochain
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.SwapWalk
 public import CslibFrontier.Init
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
@@ -547,17 +546,13 @@ private theorem one_sub_sum_sq_ge {ι : Type*} {s : Finset ι} {p : ι → ℝ}
       rw [← hrem, sq]
       calc ∑ i ∈ s.erase i₀, p i ^ 2
           = ∑ i ∈ s.erase i₀, p i * p i := sum_congr rfl fun i _ => sq _
-        _ ≤ ∑ i ∈ s.erase i₀, p i * (∑ j ∈ s.erase i₀, p j) :=
-            sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-              (single_le_sum (fun j hj => hnn j (mem_of_mem_erase hj)) hi)
-              (hnn i (mem_of_mem_erase hi))
-        _ = _ := (sum_mul _ _ _).symm
+        _ ≤ (∑ i ∈ s.erase i₀, p i) * ∑ j ∈ s.erase i₀, p j :=
+            sum_mul_le_sum_mul_const (fun i hi => hnn i (mem_of_mem_erase hi))
+              fun i hi => single_le_sum (fun j hj => hnn j (mem_of_mem_erase hj)) hi
     have htot := (add_sum_erase s (fun i => p i ^ 2) hi₀).symm
     nlinarith
-  · have hbound : ∑ i ∈ s, p i ^ 2 ≤ (1 - ρ + 1 / 10) * ∑ i ∈ s, p i := by
-      rw [mul_sum]
-      exact sum_le_sum fun i hi => by
-        rw [sq]; have := hmax i hi; nlinarith [hnn i hi]
+  · have hbound : ∑ i ∈ s, p i ^ 2 ≤ (1 - ρ + 1 / 10) * ∑ i ∈ s, p i :=
+      sum_le_mul_sum fun i hi => by rw [sq]; have := hmax i hi; nlinarith [hnn i hi]
     rw [hsum, mul_one] at hbound; linarith
 
 omit [Group Γ] in
@@ -1078,14 +1073,11 @@ private theorem markov_heavy_link_verts (W : WeightedPureComplex α d) (hd : 4 �
     rw [hwt2 e]
     simp only [B, mem_filter, he, true_and]
   have hmark : θ * ∑ u ∈ S, L.weight 1 {u} ≤
-      ∑ u ∈ L.complex.verts, L.weight 1 {u} * W.edgeDefect φ {v, u} := by
-    rw [mul_sum]
-    calc ∑ u ∈ S, θ * L.weight 1 {u}
-        ≤ ∑ u ∈ S, L.weight 1 {u} * W.edgeDefect φ {v, u} :=
-          sum_le_sum fun u hu => by
-            have hρ := (mem_filter.mp hu).2; nlinarith [L.weight_nonneg 1 {u}]
-      _ ≤ _ := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun u _ _ =>
-          mul_nonneg (L.weight_nonneg 1 {u}) (W.edgeDefect_nonneg φ {v, u})
+      ∑ u ∈ L.complex.verts, L.weight 1 {u} * W.edgeDefect φ {v, u} :=
+    (mul_sum_le_sum fun u hu => by
+        have hρ := (mem_filter.mp hu).2; nlinarith [L.weight_nonneg 1 {u}]).trans
+      (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun u _ _ =>
+        mul_nonneg (L.weight_nonneg 1 {u}) (W.edgeDefect_nonneg φ {v, u}))
   exact (le_div_iff₀' hθ).mpr (htot ▸ hmark)
 
 /-- Helper: `{x, y, z}.powersetCard 2 = {{x, y}, {y, z}, {z, x}}` for distinct `x, y, z`. -/

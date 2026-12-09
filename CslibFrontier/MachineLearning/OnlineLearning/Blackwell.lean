@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import CslibFrontier.Probability.Minimax
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -405,9 +406,8 @@ theorem halfspace_of_response [Nonempty I] {m : I → J → E} {S : Set E}
         hS_half _ hpS
     obtain ⟨i₀, -, hi₀⟩ :=
       univ.exists_min_image (fun i => ∑ j, q.weights j * M i j) univ_nonempty
-    refine ⟨i₀, le_trans ?_ hle⟩
-    calc _ = ∑ i, p i * ∑ j, q.weights j * M i₀ j := by rw [← sum_mul, hp1, one_mul]
-      _ ≤ _ := sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hi₀ i (mem_univ i)) (hp0 i)
+    refine ⟨i₀, ((one_mul _).symm.trans_le <| hp1 ▸
+      sum_mul_const_le_sum_mul (fun i _ => hp0 i) fun i _ => hi₀ i (mem_univ i)).trans hle⟩
   obtain ⟨p, hp⟩ := Convexity.StdSimplex.exists_forall_sum_le_of_forall_exists_sum_le M hcol
   refine ⟨p.weights, p.nonneg, by simp, fun j => ?_⟩
   simpa only [expectedPayoff, inner_sum, real_inner_smul_right, M] using hp j
@@ -427,9 +427,8 @@ theorem satisfiesResponseCondition_iff_halfspace [Nonempty I]
   obtain ⟨p, hp0, hp1, hp_half⟩ := hhalf _ _ hS_le
   have hupper : ⟪c₀ - metricProjection S c₀, bilinearPayoff m p q⟫ ≤
       ⟪c₀ - metricProjection S c₀, metricProjection S c₀⟫ := by
-    simp only [bilinearPayoff_eq_sum_col, inner_sum, real_inner_smul_right]
-    exact (sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hp_half j) (hq0 j)).trans_eq
-      (by rw [← sum_mul, hq1, one_mul])
+    simpa only [bilinearPayoff_eq_sum_col, inner_sum, real_inner_smul_right, hq1, one_mul] using
+      sum_mul_le_sum_mul_const (s := univ) (fun j _ => hq0 j) fun j _ => hp_half j
   linarith [hC_ge _ ⟨p, ⟨hp0, hp1⟩, rfl⟩, sq_pos_of_pos hδ]
 
 /-- **Necessity of Blackwell's condition** [Blackwell1956]: if `¬ SatisfiesResponseCondition m S`

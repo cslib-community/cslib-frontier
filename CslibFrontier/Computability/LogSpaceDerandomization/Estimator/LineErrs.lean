@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trusted
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -182,13 +183,11 @@ private theorem linePaid_exact {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.st
       (Nat.le_succ_of_le hg.fits.le_exponent))
     have hmass (x : ZMod P) : ∑ y, binFn HP k (fun _ => 1) (B.stage P τ.stage x y / rate k) ≤
         1 / rate k := by
-      rw [le_div_iff₀ (rate_pos k), sum_mul]
-      calc _ ≤ ∑ y, B.stage P τ.stage x y := sum_le_sum fun y _ => by
-            rw [mul_comm]
-            exact binPart_le k one_mem (hst.1 x y) (stage_le_cap hg.fits x y)
-        _ ≤ 1 := by
-            have := hst.2.1 x
-            simpa only [mulVec, dotProduct, Pi.one_apply, mul_one] using this
+      rw [le_div_iff₀ (rate_pos k)]
+      refine (sum_mul_le_sum fun y _ => ?_).trans
+        (by simpa only [mulVec, dotProduct, Pi.one_apply, mul_one] using hst.2.1 x)
+      rw [mul_comm]
+      exact binPart_le k one_mem (hst.1 x y) (stage_le_cap hg.fits x y)
     have hle := rootDistPow_mask_le τ.frame (copyBase P HP) (Hz := Hz)
       (n := max τ.frame.a k) (k := k)
       ((max_le hg.a_le (mem_binRange hk).1).trans hg.roof_le) (hg.u_le.trans hg.roof_le)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Entropy
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Probability.Divergence
 
 /-!
@@ -125,11 +126,9 @@ theorem mul_entropy_le_sum_entropy_map_restrict [Finite ι] [DecidableEq ι] {J 
     LinearOrder.lift' (Fintype.equivFin ι) (Fintype.equivFin ι).injective
   let h (i : ι) := conditionalEntropy (P.map fun x => ((univ.filter (· < i)).restrict x, x i))
   calc (k : ℝ) * entropy P
-    _ = ∑ i, (k : ℝ) * h i := by
-      rw [← entropy_map_restrict_univ, entropy_map_restrict_eq_sum, mul_sum]
+    _ = (k : ℝ) * ∑ i, h i := by rw [← entropy_map_restrict_univ, entropy_map_restrict_eq_sum]
     _ ≤ ∑ i, (#{j | i ∈ S j} : ℝ) * h i :=
-      sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (by exact_mod_cast hk i)
-        (conditionalEntropy_nonneg _)
+      mul_sum_le_sum_mul (fun i _ => by exact_mod_cast hk i) fun _ _ => conditionalEntropy_nonneg _
     _ = ∑ j, ∑ i ∈ S j, h i := by
       rw [sum_comm' (t' := univ) (s' := fun i => univ.filter fun j => i ∈ S j) (by simp)]
       simp only [sum_const, nsmul_eq_mul]

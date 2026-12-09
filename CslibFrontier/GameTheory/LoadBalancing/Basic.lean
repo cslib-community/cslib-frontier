@@ -13,9 +13,8 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -338,10 +337,9 @@ theorem optMakespan_nonneg [DecidableEq ι] : 0 ≤ G.optMakespan :=
 
 /-- Volume lower bound: total job weight is at most `(∑ j, speed j) * makespan A`. -/
 theorem sum_weight_le_sum_speed_mul_makespan (A : ι → M) :
-    ∑ i, G.weight i ≤ (∑ j, G.speed j) * G.makespan A := by
-  rw [← G.sum_speed_mul_load A, sum_mul]
-  exact sum_le_sum fun j _ =>
-    mul_le_mul_of_nonneg_left (G.load_le_makespan A j) (G.speed_pos j).le
+    ∑ i, G.weight i ≤ (∑ j, G.speed j) * G.makespan A :=
+  G.sum_speed_mul_load A ▸
+    sum_mul_le_sum_mul_const (fun j _ => (G.speed_pos j).le) fun j _ => G.load_le_makespan A j
 
 /-- Volume lower bound against the optimum: `∑ i, weight i ≤ (∑ j, speed j) * optMakespan`. -/
 theorem sum_weight_le_sum_speed_mul_optMakespan [DecidableEq ι] :

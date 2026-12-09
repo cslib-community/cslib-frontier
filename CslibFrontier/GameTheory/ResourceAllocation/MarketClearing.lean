@@ -10,10 +10,10 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Inv
@@ -32,7 +32,6 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
 import Mathlib.Topology.Order.IntermediateValue
@@ -1481,9 +1480,8 @@ private theorem IsRegularMarketClearing.efficiencyRatio_le_elasticityEfficiencyB
     refine ⟨⟨fun r => by by_cases hr : r = 0 <;> simp [opt, hr], by simp [opt, G_inst]⟩,
       fun x hx => ?_⟩
     rw [hopt_w]
-    calc G_inst.welfare x ≤ ∑ r, A * x r := Finset.sum_le_sum fun r _ =>
-          mul_le_mul_of_nonneg_right (by dsimp only [slope]; split_ifs <;> linarith) (hx.1 r)
-      _ = A * ∑ r, x r := (Finset.mul_sum ..).symm
+    calc G_inst.welfare x ≤ A * ∑ r, x r := Finset.sum_mul_le_mul_sum
+          (fun r _ => by dsimp only [slope]; split_ifs <;> linarith) fun r _ => hx.1 r
       _ ≤ A := by nlinarith [hx.2]
   refine (csInf_le (bddBelow_efficiencyRatioSet D hD.smooth)
     ⟨n + 1, by omega, G_inst, opt, θ_inst, zero_lt_one, hU_inst,

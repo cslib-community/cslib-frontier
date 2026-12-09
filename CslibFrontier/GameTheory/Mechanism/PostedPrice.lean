@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
 public import CslibFrontier.Probability.OptimalStopping.ProphetSample
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Data.Fintype.EquivFin
@@ -764,14 +765,9 @@ theorem sum_virtualValue_mul_le_posVirtualSurplus (v : ι → ℝ) {y : ι → �
     (hy : y ∈ Vickrey.singleItemFeasible) :
     ∑ i, virtualValue (μ i) (f i) (v i) * y i ≤ posVirtualSurplus μ f v := by
   have hy0 : ∀ i, 0 ≤ y i := fun i => (hy.1 i).elim (· ▸ le_rfl) (· ▸ zero_le_one)
-  calc ∑ i, virtualValue (μ i) (f i) (v i) * y i
-      ≤ ∑ i, posVirtualSurplus μ f v * y i :=
-        Finset.sum_le_sum fun i _ =>
-          mul_le_mul_of_nonneg_right (virtualValue_le_posVirtualSurplus μ f v i) (hy0 i)
-    _ = posVirtualSurplus μ f v * ∑ i, y i := by rw [Finset.mul_sum]
-    _ ≤ posVirtualSurplus μ f v * 1 :=
-        mul_le_mul_of_nonneg_left hy.2 (posVirtualSurplus_nonneg μ f v)
-    _ = posVirtualSurplus μ f v := mul_one _
+  exact (Finset.sum_mul_le_mul_sum (fun i _ => virtualValue_le_posVirtualSurplus μ f v i)
+      fun i _ => hy0 i).trans
+    ((mul_le_mul_of_nonneg_left hy.2 (posVirtualSurplus_nonneg μ f v)).trans_eq (mul_one _))
 
 /-- **Chawla–Hartline / Roughgarden posted prices** ([ChawlaHartlineMalecSivan2010], Appendix D.2,
 p. 19; [Roughgarden2013CS364A], Lecture 6, §3, pp. 4–5): set target virtual threshold

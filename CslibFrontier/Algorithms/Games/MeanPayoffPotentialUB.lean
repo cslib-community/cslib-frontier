@@ -13,12 +13,11 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.WithBot
 
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Data.List.ArgMin
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.List
 import Mathlib.Data.Int.Basic
@@ -1491,12 +1490,8 @@ theorem liftTrace_count_le_cap_of_winning {n : ℕ} (G : MeanPayoffGame n) (u : 
 private theorem liftTrace_weighted_sum_le {n : ℕ} (G : MeanPayoffGame n) (f : Fin n → ℕ)
     (B : ℕ) (hB : ∀ u : Fin n, (liftTrace G).count u ≤ B) :
     ((liftTrace G).map f).sum ≤ (∑ u : Fin n, f u) * B := by
-  rw [list_map_sum_eq_sum_count]
-  calc
-    ∑ u : Fin n, (liftTrace G).count u * f u
-      ≤ ∑ u : Fin n, B * f u := Finset.sum_le_sum fun u _ => Nat.mul_le_mul_right _ (hB u)
-    _ = (∑ u : Fin n, f u) * B := by
-      rw [← Finset.mul_sum, mul_comm]
+  rw [list_map_sum_eq_sum_count, mul_comm]
+  exact Finset.sum_mul_le_mul_sum (fun u _ => hB u) fun _ _ => Nat.zero_le _
 
 /-- Global combinatorial lift-count bound obtained by summing `liftTrace_count_le_rank` over
 `Fin n` (matching the initial fuel `n * (G.cap + 1)` shown sufficient for validity in

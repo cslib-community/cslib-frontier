@@ -12,6 +12,7 @@ public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Fin.Prefix
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -873,16 +874,13 @@ theorem energy_dlOp_le (L : LayeredProjectorHamiltonian H m g) {d : ℕ}
     exact h.symm
   calc L.energy (L.dlOp ψ)
       = ∑ a : Fin m, ‖L.Q (σ a) (L.dlOp ψ)‖ ^ 2 := henergy
-    _ ≤ ∑ a : Fin m, (d : ℝ) * ∑ b ∈ after a, term b ^ 2 :=
-        Finset.sum_le_sum fun a _ => hpoint a
-    _ = (d : ℝ) * ∑ a : Fin m, ∑ b ∈ after a, term b ^ 2 := (Finset.mul_sum _ _ _).symm
+    _ ≤ (d : ℝ) * ∑ a : Fin m, ∑ b ∈ after a, term b ^ 2 :=
+        Finset.sum_le_mul_sum fun a _ => hpoint a
     _ = (d : ℝ) * ∑ b : Fin m, ((before b).card : ℝ) * term b ^ 2 := by rw [hdouble]
-    _ ≤ (d : ℝ) * ∑ b : Fin m, (d : ℝ) * term b ^ 2 := by
-        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun b _ => ?_) (Nat.cast_nonneg d)
-        exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hbefore_card b)) (sq_nonneg _)
-    _ = (d : ℝ) ^ 2 * ∑ b : Fin m, term b ^ 2 := by
-        rw [← Finset.mul_sum, ← mul_assoc, sq]
-    _ = (d : ℝ) ^ 2 * (‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2) := by rw [htele]
+    _ ≤ (d : ℝ) * ((d : ℝ) * ∑ b : Fin m, term b ^ 2) := mul_le_mul_of_nonneg_left
+        (Finset.sum_mul_le_mul_sum (fun b _ => Nat.cast_le.mpr (hbefore_card b))
+          fun _ _ => sq_nonneg _) (Nat.cast_nonneg d)
+    _ = (d : ℝ) ^ 2 * (‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2) := by rw [htele, ← mul_assoc, ← sq]
 
 /-- **Sharp Detectability Lemma** ([AnshuAradVidick2016], Lemma 2):
 for any state `ψ` whose post-detectability energy satisfies `ε * ‖DL(H) ψ‖² ≤ energy (DL(H) ψ)`
@@ -1295,17 +1293,9 @@ theorem norm_sq_sub_norm_sq_dlOp_le_linear (L : LayeredProjectorHamiltonian H m 
   have hbound : ∑ r : Fin g, ((r.val + 1 : ℕ) : ℝ) *
       ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val ≤ r.val),
         ‖(1 - L.layerProj s) ψ‖ ^ 2 ≤
-      ((g * (g + 1) : ℝ) / 2) * ∑ s : Fin g, ‖(1 - L.layerProj s) ψ‖ ^ 2 := by
-    calc ∑ r : Fin g, ((r.val + 1 : ℕ) : ℝ) *
-          ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val ≤ r.val),
-            ‖(1 - L.layerProj s) ψ‖ ^ 2
-        ≤ ∑ r : Fin g, ((r.val + 1 : ℕ) : ℝ) * ∑ s : Fin g, ‖(1 - L.layerProj s) ψ‖ ^ 2 := by
-          refine Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
-          exact Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
-      _ = (∑ r : Fin g, ((r.val + 1 : ℕ) : ℝ)) * ∑ s : Fin g, ‖(1 - L.layerProj s) ψ‖ ^ 2 :=
-          (Finset.sum_mul _ _ _).symm
-      _ = ((g * (g + 1) : ℝ) / 2) * ∑ s : Fin g, ‖(1 - L.layerProj s) ψ‖ ^ 2 := by
-          rw [hsum_tri]
+      ((g * (g + 1) : ℝ) / 2) * ∑ s : Fin g, ‖(1 - L.layerProj s) ψ‖ ^ 2 :=
+    hsum_tri ▸ Finset.sum_mul_le_sum_mul_const (fun _ _ => Nat.cast_nonneg _)
+      fun _ _ => Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
   exact (h1.trans hbound).trans
     (mul_le_mul_of_nonneg_left (L.sum_norm_sq_one_sub_layerProj_le ψ) (by positivity))
 

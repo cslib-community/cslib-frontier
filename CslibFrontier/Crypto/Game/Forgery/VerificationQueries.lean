@@ -11,19 +11,16 @@ public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Forgery experiments with verification queries
@@ -686,12 +683,9 @@ private theorem le_mul_add_of_le_sum {Q : ℕ} {p B c ε : ℝ≥0∞} {idx W : 
     (1 - ε) * W j ≤ c * idx j * W j :=
       mul_le_mul_left (tsub_le_iff_right.mpr (hidx j (Finset.mem_range.mp hj))) _
     _ = c * (idx j * W j) := mul_assoc _ _ _
-  have hmul : (1 - ε) * p ≤ c * B := calc
-    (1 - ε) * p ≤ (1 - ε) * ∑ j ∈ Finset.range Q, W j := mul_le_mul_right hsum _
-    _ = ∑ j ∈ Finset.range Q, (1 - ε) * W j := Finset.mul_sum _ _ _
-    _ ≤ ∑ j ∈ Finset.range Q, c * (idx j * W j) := Finset.sum_le_sum hpt
-    _ = c * ∑ j ∈ Finset.range Q, idx j * W j := (Finset.mul_sum _ _ _).symm
-    _ ≤ c * B := mul_le_mul_right hB c
+  have hmul : (1 - ε) * p ≤ c * B :=
+    (mul_le_mul_right hsum _).trans <|
+      ((Finset.mul_sum_le_sum hpt).trans_eq (Finset.mul_sum ..).symm).trans (mul_le_mul_right hB c)
   calc
     p = (1 - ε + ε) * p := by rw [tsub_add_cancel_of_le hε_le, one_mul]
     _ = (1 - ε) * p + ε * p := add_mul _ _ _

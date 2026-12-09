@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxValues
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Tiling
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Data.Nat.Choose.Sum
@@ -98,16 +99,11 @@ above a threshold are bounded by a convergent geometric tail. No threshold premi
 is required; an empty tail also satisfies this bound. -/
 theorem sum_beta_le {L m : ℕ} (t : ℕ) (hL : 10 * m ≤ L) :
     ∑ d ∈ Icc t m, (beta L m d : ℝ) ≤
-      (M L m : ℝ) * (rho L m ^ t / (1 - rho L m)) := by
-  calc ∑ d ∈ Icc t m, (beta L m d : ℝ)
-      ≤ ∑ d ∈ Icc t m, rho L m ^ d * (M L m : ℝ) :=
-        sum_le_sum fun d hd => beta_le (by omega) d (mem_Icc.mp hd).2
-    _ = (M L m : ℝ) * ∑ d ∈ Ico t (m + 1), rho L m ^ d := by
-      rw [← sum_mul, mul_comm, Ico_add_one_right_eq_Icc]
-    _ ≤ (M L m : ℝ) * (rho L m ^ t / (1 - rho L m)) :=
-      mul_le_mul_of_nonneg_left
-        (geom_sum_Ico_le_of_lt_one (rho_nonneg (by omega)) (rho_lt_one hL))
-        (Nat.cast_nonneg _)
+      (M L m : ℝ) * (rho L m ^ t / (1 - rho L m)) :=
+  (sum_le_sum_mul fun d hd => beta_le (by omega) d (mem_Icc.mp hd).2).trans <|
+    (Ico_add_one_right_eq_Icc t m ▸ mul_le_mul_of_nonneg_right
+      (geom_sum_Ico_le_of_lt_one (rho_nonneg (by omega)) (rho_lt_one hL))
+      (Nat.cast_nonneg _)).trans_eq (mul_comm ..)
 
 /-- A box table has at most `m+1` descriptors for each completed-leaf choice. Combined
 with the geometric tail, this bounds its actual finite number of retained values. -/

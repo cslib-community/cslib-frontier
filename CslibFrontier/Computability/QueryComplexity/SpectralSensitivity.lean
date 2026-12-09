@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Huang
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 
 /-!
 # Spectral sensitivity
@@ -222,13 +223,10 @@ theorem spectralSensitivity_le_sensitivity (f : BooleanFunction n) :
     spectralSensitivity f ≤ sensitivity f := by
   refine spectralSensitivity_le_of_forall_sum_le (Nat.cast_nonneg _) fun u w _ _ hu1 hw1 => ?_
   have hdeg (v : BitString n → ℝ) (hv1 : ∑ x, v x ^ 2 = 1) :
-      ∑ x, ∑ _i ∈ sensitiveCoords f x, v x ^ 2 ≤ sensitivity f :=
-    calc ∑ x, ∑ _i ∈ sensitiveCoords f x, v x ^ 2 = ∑ x, (sensitivityAt f x : ℝ) * v x ^ 2 := by
-          simp [sum_const, sensitivityAt]
-      _ ≤ ∑ x, (sensitivity f : ℝ) * v x ^ 2 := sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_right (Nat.cast_le.2 (sensitivityAt_le_sensitivity f x))
-            (sq_nonneg _)
-      _ = sensitivity f := by rw [← mul_sum, hv1, mul_one]
+      ∑ x, ∑ _i ∈ sensitiveCoords f x, v x ^ 2 ≤ sensitivity f := by
+    simp only [sum_const, nsmul_eq_mul]
+    exact (sum_mul_le_mul_sum (fun x _ => Nat.cast_le.2 (sensitivityAt_le_sensitivity f x))
+      fun _ _ => sq_nonneg _).trans_eq (by rw [hv1, mul_one])
   have h₁ := hdeg u hu1
   have h₂ := sum_sum_sensitiveCoords_update f (fun _ y => w y ^ 2) ▸ hdeg w hw1
   have h₃ : ∑ x, ∑ i ∈ sensitiveCoords f x, u x * w (update x i (!x i)) ≤

@@ -12,9 +12,8 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Markov
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Group.Action.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -108,10 +107,9 @@ private theorem card_filter_subset_mul_pow_le (A : Finset (Finset U)) (S : Finse
     have hsumK : ∑ i ∈ K, #{x ∈ AS | i ∈ x} = ∑ x ∈ AS, #(K ∩ x) :=
       (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow _).trans
         (sum_congr rfl fun _ _ => congrArg card filter_mem_eq_inter)
-    rw [← hsumK, mul_sum]
-    calc ∑ i ∈ K, 4 * #{x ∈ AS | i ∈ x} ≤ ∑ _i ∈ K, #AS :=
-          sum_le_sum fun i hi => (mem_filter.mp (hKbad hi)).2
-      _ = 3 * r * #AS := by rw [sum_const, hKcard, smul_eq_mul]
+    rw [← hsumK]
+    exact (mul_sum_le_sum fun i hi => (mem_filter.mp (hKbad hi)).2).trans_eq
+      (by rw [sum_const, hKcard, smul_eq_mul])
   have hG : r * #{x ∈ AS | r ≤ #(K ∩ x)} ≤ ∑ x ∈ AS, #(K ∩ x) :=
     mul_card_filter_le_sum _ _ _ fun _ _ => id
   have h4G : 4 * #{x ∈ AS | r ≤ #(K ∩ x)} ≤ 3 * #AS := Nat.le_of_mul_le_mul_left (by

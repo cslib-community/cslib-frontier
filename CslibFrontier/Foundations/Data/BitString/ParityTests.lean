@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.Ring.Star
 import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -226,10 +227,8 @@ theorem four_mul_card_accept_le_of_forall_le {ι : Type*} (S : Finset ι) (z : �
     sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (fun γ' x => testParity γ' (z x) = false)
   have hsum : 4 * ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} ≤
       3 * #S * N := by
-    rw [hA, Finset.mul_sum]
-    calc ∑ x ∈ S, 4 * #{γ' : Fin P → Fin m × Bool | testParity γ' (z x) = false}
-        ≤ ∑ _x ∈ S, 3 * N := Finset.sum_le_sum hB
-      _ = 3 * #S * N := by rw [sum_const, smul_eq_mul]; ring
+    rw [hA]
+    exact (Finset.mul_sum_le_sum hB).trans_eq (by rw [sum_const, smul_eq_mul]; ring)
   have hmin : N * #{x ∈ S | testParity γ (z x) = false} ≤
       ∑ γ' : Fin P → Fin m × Bool, #{x ∈ S | testParity γ' (z x) = false} := by
     have := Finset.card_nsmul_le_sum (univ : Finset (Fin P → Fin m × Bool))

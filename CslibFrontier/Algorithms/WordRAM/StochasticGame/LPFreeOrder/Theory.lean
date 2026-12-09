@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Computability.WordRAM.Multiword
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.Archimedean.Basic
@@ -1866,10 +1867,9 @@ private theorem discMMatrix_nonneg_of_mulVec_nonneg {G : SimpleStochasticGame}
       mul_ite, mul_one, mul_zero, ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
       ↓reduceIte, Finset.mul_sum, mul_assoc]
   have hsum_ge : ∑ v : Fin G.n, (G.chainMatrix σ ρ u v : ℚ) * x v ≥
-      (∑ v : Fin G.n, (G.chainMatrix σ ρ u v : ℚ)) * m := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun v _ =>
-      mul_le_mul_of_nonneg_left (Finset.inf'_le x (Finset.mem_univ v)) (by exact_mod_cast hA.1 u v)
+      (∑ v : Fin G.n, (G.chainMatrix σ ρ u v : ℚ)) * m :=
+    Finset.sum_mul_const_le_sum_mul (fun v _ => by exact_mod_cast hA.1 u v) fun v _ =>
+      Finset.inf'_le x (Finset.mem_univ v)
   have hA_le : ∑ v : Fin G.n, (G.chainMatrix σ ρ u v : ℚ) ≤ 2 := by exact_mod_cast hA.2.1 u
   have hge_2m : (∑ v : Fin G.n, (G.chainMatrix σ ρ u v : ℚ)) * m ≥ 2 * m :=
     mul_le_mul_of_nonpos_right hA_le hm_neg.le
@@ -2104,10 +2104,9 @@ private theorem chainVal_sub_discVal_bound (G : SimpleStochasticGame) (σ ρ : F
     rw [hdiff_eq]
     simp only [mulVec, dotProduct]
     calc ∑ v : Fin G.n, M₁⁻¹ u v * (M₁ *ᵥ diff) v
-        ≤ ∑ v : Fin G.n, M₁⁻¹ u v * (4 * (1 - lam)) :=
-          Finset.sum_le_sum fun v _ =>
-            mul_le_mul_of_nonneg_left (hMdiff_bounds v).2 (hInv_nn u v)
-      _ = (1 - lam) * (4 * ∑ v : Fin G.n, M₁⁻¹ u v) := by rw [← Finset.sum_mul]; ring
+        ≤ (∑ v : Fin G.n, M₁⁻¹ u v) * (4 * (1 - lam)) :=
+          Finset.sum_mul_le_sum_mul_const (fun v _ => hInv_nn u v) fun v _ => (hMdiff_bounds v).2
+      _ = (1 - lam) * (4 * ∑ v : Fin G.n, M₁⁻¹ u v) := by ring
       _ ≤ (1 - lam) * C := by
           refine mul_le_mul_of_nonneg_left ?_ (by linarith)
           dsimp only [C]

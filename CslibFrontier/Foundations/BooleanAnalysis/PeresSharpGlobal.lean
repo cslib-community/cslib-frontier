@@ -25,8 +25,8 @@ import CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Unate
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Nat.Choose.Central
@@ -1094,11 +1094,10 @@ theorem exists_noiseSensitivity_majority_lt_weightedMajorityCounterexample {k : 
         levelWeight_wmc_of_even k (j := 2) (by decide), pow_one]; ring
     have htail : ∑ j ∈ Ico 3 (2 * k + 3 + 1), ρ ^ j * levelWeight j G ≤ ρ ^ 3 :=
       calc ∑ j ∈ Ico 3 (2 * k + 3 + 1), ρ ^ j * levelWeight j G
-          ≤ ∑ j ∈ Ico 3 (2 * k + 3 + 1), ρ ^ 3 * levelWeight j G :=
-            sum_le_sum fun j hj => mul_le_mul_of_nonneg_right
-              (pow_le_pow_of_le_one hρ_pos.le hρ_lt_one.le (mem_Ico.1 hj).1)
-              (levelWeight_nonneg j G)
-        _ = ρ ^ 3 * ∑ j ∈ Ico 3 (2 * k + 3 + 1), levelWeight j G := (mul_sum ..).symm
+          ≤ ρ ^ 3 * ∑ j ∈ Ico 3 (2 * k + 3 + 1), levelWeight j G :=
+            sum_mul_le_mul_sum
+              (fun j hj => pow_le_pow_of_le_one hρ_pos.le hρ_lt_one.le (mem_Ico.1 hj).1)
+              fun j _ => levelWeight_nonneg j G
         _ ≤ ρ ^ 3 * ∑ j ∈ range (2 * k + 3 + 1), levelWeight j G := mul_le_mul_of_nonneg_left
             (sum_le_sum_of_subset_of_nonneg
               (fun j hj => mem_range.2 (mem_Ico.1 hj).2) fun j _ _ => levelWeight_nonneg j G)

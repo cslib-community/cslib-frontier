@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.LinearAlgebra.Lagrange
@@ -53,16 +54,13 @@ private theorem weighted_double_count_le {ι α : Type*} [Fintype ι]
   have hlo' : #T * B_W ≤ ∑ i : ι, #(T.filter fun z => agree z i) * W i :=
     (by rw [Finset.sum_const, smul_eq_mul] : ∑ _z ∈ T, B_W = #T * B_W) ▸
       (Finset.sum_le_sum hlo).trans_eq hswap
-  have hpart_in : ∑ i ∈ Istar, #(T.filter fun z => agree z i) * W i ≤ #T * ∑ i ∈ Istar, W i := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_le_sum fun i _ => Nat.mul_le_mul_right _ (card_filter_le _ _)
+  have hpart_in : ∑ i ∈ Istar, #(T.filter fun z => agree z i) * W i ≤ #T * ∑ i ∈ Istar, W i :=
+    Finset.sum_mul_le_mul_sum (fun _ _ => card_filter_le _ _) fun _ _ => Nat.zero_le _
   have hpart_out : ∑ i ∈ Finset.univ \ Istar, #(T.filter fun z => agree z i) * W i ≤
       W_tot * bad :=
-    (Finset.sum_le_sum fun i hi =>
-      Nat.mul_le_mul_right (W i) (hbad i (mem_sdiff.1 hi).2)).trans <| by
-      rw [← Finset.mul_sum, mul_comm bad]
-      exact Nat.mul_le_mul_right bad
-        ((Finset.sum_le_sum_of_subset (subset_univ _)).trans hW_sum)
+    (Finset.sum_mul_le_mul_sum (fun i hi => hbad i (mem_sdiff.1 hi).2)
+      fun _ _ => Nat.zero_le _).trans <| (Nat.mul_le_mul_left bad
+        ((Finset.sum_le_sum_of_subset (subset_univ _)).trans hW_sum)).trans_eq (mul_comm ..)
   have hsplit : ∑ i : ι, #(T.filter fun z => agree z i) * W i =
       (∑ i ∈ Finset.univ \ Istar, #(T.filter fun z => agree z i) * W i) +
         ∑ i ∈ Istar, #(T.filter fun z => agree z i) * W i :=

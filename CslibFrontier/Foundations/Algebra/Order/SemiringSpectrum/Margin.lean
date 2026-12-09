@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Extension
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -112,11 +113,8 @@ private theorem exists_profiles (hzero : ∀ a : S, 0 ≤ a) (W : I → S) (hW :
     let h (i : I) := p * count i / z + (k + 1)
     have hform (i : I) : h i = k + (p * count i / z + 1) := Nat.add_left_comm _ _ _
     have hs : ∑ i, h i ≤ B := by
-      have hh : ∑ i, p * count i / z ≤ p := by
-        refine Nat.le_of_mul_le_mul_right ?_ hz
-        rw [sum_mul]
-        calc _ ≤ ∑ i, p * count i := sum_le_sum fun _ _ => Nat.div_mul_le_self _ _
-          _ = _ := by rw [← mul_sum, hc]
+      have hh : ∑ i, p * count i / z ≤ p := Nat.le_of_mul_le_mul_right
+        ((sum_mul_le_sum fun _ _ => Nat.div_mul_le_self _ _).trans_eq (by rw [← mul_sum, hc])) hz
       simpa only [h, sum_add_distrib, sum_const, card_univ, smul_eq_mul, ← mul_add]
         using Nat.add_le_add_right hh (k * (k + 1))
     have hh : h ∈ H := by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.Linarith
@@ -210,10 +211,8 @@ theorem integral_sum_payment_reserve_le_vickrey_succ
     · exact le_rfl
     · exact (hreg.strictMonoOn_Ioi hμ).monotoneOn (hv i) (hv w) (hw i hi).1
   calc ∑ i : Fin (n + 1), φ (v i) * auxAllocation φ v i
-    _ ≤ ∑ i : Fin (n + 1), φ (v w) * auxAllocation φ v i :=
-          Finset.sum_le_sum fun i _ =>
-            mul_le_mul_of_nonneg_right (hle i) (auxAllocation_nonneg φ v i)
-    _ = φ (v w) := by rw [← Finset.mul_sum, sum_auxAllocation, mul_one]
+    _ ≤ φ (v w) := (Finset.sum_mul_le_mul_sum (fun i _ => hle i) fun i _ =>
+          auxAllocation_nonneg φ v i).trans_eq (by rw [sum_auxAllocation, mul_one])
     _ = ∑ i : Fin (n + 1), φ (v i) * allocation v i := by
           rw [Finset.sum_eq_single w
             (fun j _ hj => by rw [allocation_eq_zero_iff.2 fun h => hj (h.unique hw), mul_zero])

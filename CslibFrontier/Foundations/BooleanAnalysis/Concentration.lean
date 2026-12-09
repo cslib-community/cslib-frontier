@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -63,14 +64,12 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 of `f` on the sets of more than `t` coordinates is at most its total influence. -/
 theorem add_one_mul_sum_fourierCoeff_sq_le_totalInfluence (f : (ι → Bool) → ℝ) (t : ℕ) :
     (t + 1) * ∑ S with t < #S, fourierCoeff f S ^ 2 ≤ totalInfluence f := by
-  rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq, mul_sum]
-  calc ∑ S with t < #S, (t + 1 : ℝ) * fourierCoeff f S ^ 2
-      ≤ ∑ S with t < #S, (#S : ℝ) * fourierCoeff f S ^ 2 :=
-        sum_le_sum fun S hS => mul_le_mul_of_nonneg_right
-          (by exact_mod_cast Nat.succ_le_of_lt (mem_filter.1 hS).2) (sq_nonneg _)
-    _ ≤ ∑ S, (#S : ℝ) * fourierCoeff f S ^ 2 :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
-          mul_nonneg (Nat.cast_nonneg _) (sq_nonneg _)
+  rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
+  exact (mul_sum_le_sum_mul
+      (fun S hS => by exact_mod_cast Nat.succ_le_of_lt (mem_filter.1 hS).2)
+      fun _ _ => sq_nonneg _).trans
+    (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      mul_nonneg (Nat.cast_nonneg _) (sq_nonneg _))
 
 /-- **Concentration from total influence**: if `I[f] ≤ K ≤ ε (t + 1)`, then the Fourier weight of
 `f` above degree `t` is at most `ε`; that is, `f` is `ε`-concentrated up to degree `I[f] / ε`

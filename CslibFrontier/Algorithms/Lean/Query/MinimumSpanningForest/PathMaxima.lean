@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.Boruvka
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.ChainMaxima
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Path maxima in a forest with linearly many comparisons
@@ -508,9 +507,8 @@ theorem countQueries_pathMaxima_le
       simpa [mul_comm] using h
     calc ∑ l ∈ range (#F + 1),
           (phase ends F (levelSet ends F oracle l)).countQueries oracle
-        ≤ ∑ l ∈ range (#F + 1), 2 * N l := sum_le_sum fun l _ =>
+        ≤ 2 * ∑ l ∈ range (#F + 1), N l := sum_le_mul_sum fun l _ =>
           countQueries_phase_le hF (levelSet_subset horacle l)
-      _ = 2 * ∑ l ∈ range (#F + 1), N l := (mul_sum _ _ _).symm
       _ ≤ 4 * N 0 := by omega
   -- Komlós's procedure
   set cq := chainQueries ends F (levelsOf ends F oracle) qs with hcq_def

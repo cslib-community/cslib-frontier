@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionAtom
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -68,10 +69,7 @@ theorem sum_sum_filter_le_mul_sum_of_card_le {α β : Type*} (S : Finset α) (T 
       rw [sum_comm]
       refine sum_congr rfl fun z _ => ?_
       rw [← sum_filter, sum_const, nsmul_eq_mul]
-    _ ≤ ∑ z ∈ T, (K : ℝ) * w z := by
-      refine sum_le_sum fun z hz => mul_le_mul_of_nonneg_right ?_ (hw z hz)
-      exact_mod_cast hK z hz
-    _ = K * ∑ z ∈ T, w z := (mul_sum ..).symm
+    _ ≤ K * ∑ z ∈ T, w z := sum_mul_le_mul_sum (fun z hz => by exact_mod_cast hK z hz) hw
 
 end Finset
 

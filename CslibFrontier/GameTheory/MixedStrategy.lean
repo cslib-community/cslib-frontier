@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Tactic.Linarith
 
@@ -131,10 +132,8 @@ theorem IsMixedStrategy.dotProduct_eq_of_forall_pos (hx : IsMixedStrategy x)
 
 /-- Averaging a vector bounded by `c` under a mixed strategy gives at most `c`. -/
 theorem IsMixedStrategy.dotProduct_le_of_forall_le (hx : IsMixedStrategy x) (h : ∀ i, w i ≤ c) :
-    x ⬝ᵥ w ≤ c := by
-  calc x ⬝ᵥ w = ∑ i, x i * w i := rfl
-    _ ≤ ∑ i, x i * c := sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (h i) (hx.1 i)
-    _ = c := by rw [← sum_mul, hx.2, one_mul]
+    x ⬝ᵥ w ≤ c :=
+  (sum_mul_le_sum_mul_const (fun i _ => hx.1 i) fun i _ => h i).trans_eq (by rw [hx.2, one_mul])
 
 /-- A mixed strategy maximizes the linear function `x ↦ x ⬝ᵥ w` over all mixed strategies iff every
 pure strategy in its support maximizes `w`. -/

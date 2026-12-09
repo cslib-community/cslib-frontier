@@ -15,9 +15,9 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Payoff
 public import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.BigOperators
@@ -853,15 +853,13 @@ private theorem coalitionPayoff_lt_honest_of_wrong {f : (∀ i, T i) → O}
     exact (Finset.sum_filter_add_sum_filter_not Finset.univ _ _).symm
   have hsumD : (∑ t ∈ good, D t) + ∑ t ∈ bad, D t = 1 := by
     rw [Finset.sum_filter_add_sum_filter_not, hD.sum_eq_one]
-  have hgood_le : ∑ t ∈ good, D t * u i (corr t) ≤ (∑ t ∈ good, D t) * u i cMax := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun t ht => mul_le_mul_of_nonneg_left ?_ (hD.nonneg t)
-    exact hcMax (corr t) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ht).2⟩)
-  have hbad_le : ∑ t ∈ bad, D t * u i (corr t) ≤ (∑ t ∈ bad, D t) * u i cBad := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun t ht => mul_le_mul_of_nonneg_left ?_ (hD.nonneg t)
-    have hf : corr t i = false := Bool.eq_false_iff.mpr (Finset.mem_filter.mp ht).2
-    exact hcBad (corr t) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf⟩)
+  have hgood_le : ∑ t ∈ good, D t * u i (corr t) ≤ (∑ t ∈ good, D t) * u i cMax :=
+    Finset.sum_mul_le_sum_mul_const (fun t _ => hD.nonneg t) fun t ht =>
+      hcMax (corr t) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ht).2⟩)
+  have hbad_le : ∑ t ∈ bad, D t * u i (corr t) ≤ (∑ t ∈ bad, D t) * u i cBad :=
+    Finset.sum_mul_le_sum_mul_const (fun t _ => hD.nonneg t) fun t ht =>
+      hcBad (corr t) (Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, Bool.eq_false_iff.mpr (Finset.mem_filter.mp ht).2⟩)
   have ht0_mem : t₀ ∈ bad := by
     simp [bad, corr, hwrong]
   have hDt0_le : D t₀ ≤ ∑ t ∈ bad, D t :=

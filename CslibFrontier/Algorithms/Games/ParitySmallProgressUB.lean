@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Games.ParitySmallProgressUB.Core
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Tactic.Linarith
@@ -1114,11 +1115,8 @@ theorem strictLiftTrace_length_le {G : ParityGame n d} {vs : List (Fin n)}
 private theorem trace_weighted_sum_le {G : ParityGame n d} {vs : List (Fin n)}
     {ρ₀ : Fin n → ProgVal G} (h : StrictLiftTrace G vs ρ₀) (w : Fin n → ℕ) :
     (vs.map w).sum ≤ (∑ u : Fin n, w u) * G.maxRank := by
-  rw [list_map_sum_eq_finset_sum]
-  calc ∑ u : Fin n, vs.count u * w u
-      ≤ ∑ u : Fin n, G.maxRank * w u :=
-        Finset.sum_le_sum fun u _ => Nat.mul_le_mul_right _ (strictLiftTrace_count_le h u)
-    _ = (∑ u : Fin n, w u) * G.maxRank := by rw [← Finset.mul_sum, Nat.mul_comm]
+  rw [list_map_sum_eq_finset_sum, Nat.mul_comm]
+  exact Finset.sum_mul_le_mul_sum (fun u _ => strictLiftTrace_count_le h u) fun _ _ => Nat.zero_le _
 
 /-- Combinatorial outgoing-degree sum bound along any strict lifting trace:
 `strictLiftEdgeWork G vs ≤ |E| * ∏ j, (oddCount G j + 1)`. -/

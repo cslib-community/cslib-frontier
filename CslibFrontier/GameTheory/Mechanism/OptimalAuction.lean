@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.Revenue
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Integral.Pi
@@ -331,11 +332,9 @@ theorem isVirtualWelfareMaximizing_reserveAllocation {φ : ℝ → ℝ} (hφ : M
       · have hbw : b j ≤ b w := (hw j hj).1
         exact (hφ hjpos (hjpos.trans_le hbw) hbw).trans (le_max_right _ _)
   have hL : ∑ j, φ (b j) * y j ≤ max 0 (φ (b w)) :=
-    calc ∑ j, φ (b j) * y j ≤ ∑ j, max 0 (φ (b w)) * y j :=
-          Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_right (hle j) (hy.1 j)
-      _ = max 0 (φ (b w)) * ∑ j, y j := (Finset.mul_sum _ _ _).symm
-      _ ≤ max 0 (φ (b w)) * 1 := mul_le_mul_of_nonneg_left hy.2 (le_max_left _ _)
-      _ = max 0 (φ (b w)) := mul_one _
+    calc ∑ j, φ (b j) * y j ≤ max 0 (φ (b w)) * ∑ j, y j :=
+          Finset.sum_mul_le_mul_sum (fun j _ => hle j) fun j _ => hy.1 j
+      _ ≤ max 0 (φ (b w)) := (mul_le_mul_of_nonneg_left hy.2 (le_max_left _ _)).trans_eq (mul_one _)
   have hR : ∑ j, φ (b j) * reserveAllocation φ b j = max 0 (φ (b w)) := by
     rw [Finset.sum_eq_single_of_mem w (Finset.mem_univ w) fun j _ hj => by
       rw [reserveAllocation_eq_zero_iff.2 fun h => hj (h.1.unique hw), mul_zero]]

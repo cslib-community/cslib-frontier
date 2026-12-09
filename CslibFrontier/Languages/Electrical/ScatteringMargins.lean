@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -90,11 +91,9 @@ private theorem norm_toLp_le_sum (x : n → ℂ) : ‖WithLp.toLp 2 x‖ ≤ ∑
 private theorem norm_sub_mulVec_le {S C : Matrix n n ℂ} {r : n → n → ℝ}
     (h : ∀ i j, ‖S i j - C i j‖ ≤ r i j) (v : n → ℂ) :
     ‖WithLp.toLp 2 ((S - C) *ᵥ v)‖ ≤ (∑ i, ∑ j, r i j) * ‖WithLp.toLp 2 v‖ := by
-  refine (norm_toLp_le_sum _).trans ?_
-  rw [Finset.sum_mul]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rw [mulVec, dotProduct, Finset.sum_mul]
-  refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+  refine (norm_toLp_le_sum _).trans (Finset.sum_le_sum_mul fun i _ => ?_)
+  rw [mulVec, dotProduct]
+  refine (norm_sum_le _ _).trans (Finset.sum_le_sum_mul fun j _ => ?_)
   rw [norm_mul]
   exact mul_le_mul (h i j) (PiLp.norm_apply_le (WithLp.toLp 2 v) j) (norm_nonneg _)
     ((norm_nonneg _).trans (h i j))

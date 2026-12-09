@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Equally spaced blocks on the cycles reached from a finite set
@@ -76,10 +75,8 @@ theorem exists_cycleBlocks (H : Finset α) (B : ℕ) (hB : 0 < B) :
   let entries (r : α) := (Finset.range (blocks r)).image fun j => (r, j)
   let rows := reps.biUnion entries
   have hsum := sum_cycleLength_image_le f H
-  have hcomplete : ∑ r ∈ reps, (cycleLength f r - 1) / B ≤ Fintype.card α / B := by
-    apply (Nat.le_div_iff_mul_le hB).mpr
-    rw [Finset.sum_mul]
-    exact (Finset.sum_le_sum fun r _ =>
+  have hcomplete : ∑ r ∈ reps, (cycleLength f r - 1) / B ≤ Fintype.card α / B :=
+    (Nat.le_div_iff_mul_le hB).mpr <| (Finset.sum_mul_le_sum fun r _ =>
       (Nat.div_mul_le_self (cycleLength f r - 1) B).trans (Nat.sub_le _ _)).trans hsum
   have hcount : rows.card ≤ ∑ r ∈ reps, blocks r :=
     Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun r _ =>

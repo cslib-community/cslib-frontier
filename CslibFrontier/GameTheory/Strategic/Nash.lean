@@ -13,8 +13,8 @@ public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.Dynamics.FixedPoints.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Topology.Algebra.Monoid
 
@@ -252,15 +252,12 @@ theorem IsMixedNash.expectedCost_le_update {p : ∀ i, S i → ℝ} (h : G.IsMix
     {q : S i → ℝ} (hq : IsMixedStrategy q) :
     G.expectedCost p i ≤ G.expectedCost (update p i q) i := by
   have hq' : ∑ b, update p i q i b = 1 := by rw [update_self]; exact hq.sum_eq_one
-  rw [← G.sum_mul_deviationCost_eq_expectedCost (update p i q) hq']
-  calc G.expectedCost p i
-      = ∑ b, q b * G.expectedCost p i := by rw [← sum_mul, hq.sum_eq_one, one_mul]
-    _ ≤ ∑ b, q b * G.deviationCost p i b :=
-        sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (h.2 i b) (hq.nonneg b)
-    _ = ∑ b, update p i q i b * G.deviationCost (update p i q) i b := by
-        refine sum_congr rfl fun b _ => ?_
-        rw [update_self, G.deviationCost_update_self p
-          (by rw [hq.sum_eq_one, (h.1 i).sum_eq_one]) b]
+  rw [← G.sum_mul_deviationCost_eq_expectedCost (update p i q) hq', ← one_mul (G.expectedCost p i),
+    ← hq.sum_eq_one]
+  refine (sum_mul_const_le_sum_mul (fun b _ => hq.nonneg b) fun b _ => h.2 i b).trans_eq
+    (sum_congr rfl fun b _ => ?_)
+  rw [update_self, G.deviationCost_update_self p
+    (by rw [hq.sum_eq_one, (h.1 i).sum_eq_one]) b]
 
 /-- In a mixed Nash equilibrium, every pure strategy that a player uses with positive probability
 attains its expected cost. -/

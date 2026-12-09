@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.SaksZhou
 public import CslibFrontier.Probability.SaksZhou.Walk
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -288,11 +289,8 @@ theorem sum_nisanSnapCounts_le {ι : Type*} {n : ℕ} [Fintype ι] [DecidableEq 
   change ∑ j, snapCount (2 ^ d) (hits (some j)) (2 ^ b) shift ≤ 2 ^ d
   apply Nat.le_of_mul_le_mul_right (c := 2 ^ b) _ (Nat.two_pow_pos _)
   rw [Finset.sum_mul]
-  calc
-    _ ≤ ∑ j, hits (some j) * 2 ^ d := sum_le_sum fun _ _ => hround _
-    _ = (∑ j, hits (some j)) * 2 ^ d := (Finset.sum_mul ..).symm
-    _ ≤ 2 ^ b * 2 ^ d := Nat.mul_le_mul_right _ htotal
-    _ = 2 ^ d * 2 ^ b := Nat.mul_comm _ _
+  exact ((Finset.sum_le_sum_mul fun _ _ => hround _).trans
+    (Nat.mul_le_mul_right _ htotal)).trans_eq (Nat.mul_comm _ _)
 
 /-- **Saks–Zhou iteration with Boolean Toeplitz Nisan powering**: on blocks of `2 * m` bits with
 `d ≤ 2 * m` and `1 ≤ k`, if `(|ι| + 1) * ((2 ^ k - 1) * (|ι| + 1) / 2 ^ m) ≤ ε ^ 2`, all but an

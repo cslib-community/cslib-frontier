@@ -59,6 +59,7 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -743,11 +744,9 @@ theorem exists_simplex_min_sqDist {k : ℕ} (hk : 1 ≤ k)
       Finset.sum_sub_distrib, ← Finset.sum_mul, hwy_sum, one_mul]
   have hdot_ge : sqNorm q' ≤ dotProduct q' (y - p) := by
     rw [hyp, dotProduct_sum_right]
-    calc sqNorm q' = ∑ i : Fin k, wy i * sqNorm q' := by
-          rw [← Finset.sum_mul, hwy_sum, one_mul]
-      _ ≤ ∑ i : Fin k, wy i * dotProduct q' (v' i) :=
-          Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hvar i)
-            (hwy_nn i (Finset.mem_univ i))
+    calc sqNorm q' ≤ ∑ i : Fin k, wy i * dotProduct q' (v' i) := by
+          simpa only [hwy_sum, one_mul] using Finset.sum_mul_const_le_sum_mul (s := Finset.univ)
+            (fun i hi => hwy_nn i hi) fun i _ => hvar i
       _ = ∑ i : Fin k, dotProduct q' (wy i • v' i) :=
           Finset.sum_congr rfl fun i _ => (dotProduct_smul_right q' (v' i) (wy i)).symm
   have hsplit : y - p = q' + ((y - p) - q') := by abel
@@ -1651,12 +1650,8 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
       have hz_le : z j₀ ≤ (1 : K) / ((2 * (d + 1) : ℕ) : K) := by
         have hz := congrFun hz_eq j₀
         simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hz
-        rw [hz]
-        calc ∑ idx ∈ P k, w idx * p idx j₀
-            ≤ ∑ idx ∈ P k, w idx * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) :=
-              Finset.sum_le_sum fun idx hidx => mul_le_mul_of_nonneg_left
-                (hcoord_lt idx hidx).le (hw_nn idx hidx)
-          _ = (1 : K) / ((2 * (d + 1) : ℕ) : K) := by rw [← Finset.sum_mul, hw_sum, one_mul]
+        simpa only [hz, hw_sum, one_mul] using Finset.sum_mul_le_sum_mul_const hw_nn
+          fun idx hidx => (hcoord_lt idx hidx).le
       linarith
 
 /-- Rado's (1946) Centerpoint Theorem over every linearly ordered field `K` with exact threshold
@@ -2404,10 +2399,9 @@ private theorem abs_le_zonotope_box {m d : ℕ} (V : Fin m → Fin d → ℤ) (t
       _ = ∑ i : Fin m, lam i * |(V i j : ℚ)| := by
           refine Finset.sum_congr rfl fun i _ => ?_
           rw [abs_mul, abs_of_nonneg (hlam i).left]
-      _ ≤ ∑ i : Fin m, (t : ℚ) * |(V i j : ℚ)| :=
-          Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hlam i).right (abs_nonneg _)
+      _ ≤ (t : ℚ) * ∑ i : Fin m, |(V i j : ℚ)| :=
+          Finset.sum_mul_le_mul_sum (fun i _ => (hlam i).right) fun _ _ => abs_nonneg _
       _ = ((t : ℤ) * ∑ i : Fin m, |V i j| : ℚ) := by
-          rw [← Finset.mul_sum]
           push_cast
           rfl
   have hZ : |z j| ≤ (t : ℤ) * ∑ i : Fin m, |V i j| := by
@@ -2784,9 +2778,8 @@ private theorem zonotope_fiber_fmElim_spec {m d' : ℕ}
         ≤ ∑ i, |lam i * (V' i (Fin.last d') : ℚ)| := Finset.abs_sum_le_sum_abs _ _
       _ = ∑ i, lam i * |(V' i (Fin.last d') : ℚ)| :=
           Finset.sum_congr rfl fun i _ => by rw [abs_mul, abs_of_nonneg (hlo i)]
-      _ ≤ ∑ i, (t : ℚ) * |(V' i (Fin.last d') : ℚ)| :=
-          Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hhi i) (abs_nonneg _)
-      _ = (t : ℚ) * ∑ i, |(V' i (Fin.last d') : ℚ)| := (Finset.mul_sum _ _ _).symm
+      _ ≤ (t : ℚ) * ∑ i, |(V' i (Fin.last d') : ℚ)| :=
+          Finset.sum_mul_le_mul_sum (fun i _ => hhi i) fun _ _ => abs_nonneg _
 
 private theorem exists_zonotope_fiber_closed_bounds {m d' : ℕ}
     (V' : Fin m → Fin (d' + 1) → ℤ) (t : ℕ) (x' : Fin d' → ℤ)

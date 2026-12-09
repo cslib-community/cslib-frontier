@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Cooperative.Basic
 public import Mathlib.Order.Bounds.Defs
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -454,13 +454,10 @@ private theorem sum_le_coalitionValue_of_feasible [Fintype G]
   · rw [Finset.sum_comm, E.coalitionValue_of_nonempty hS]
     refine Finset.sum_le_sum fun g _ => ?_
     obtain ⟨i₀, hi₀⟩ := id hS
-    calc ∑ i ∈ S, E.utility i g * x i g ≤ ∑ i ∈ S, S.sup' hS (E.utility · g) * x i g :=
-        Finset.sum_le_sum fun i hi =>
-          mul_le_mul_of_nonneg_right (Finset.le_sup' (E.utility · g) hi) (hx.1 i hi g)
-      _ ≤ _ := by
-        rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (hx.2 g)
-          ((E.utility_nonneg i₀ g).trans (Finset.le_sup' (fun k => E.utility k g) hi₀))
+    exact (Finset.sum_mul_le_mul_sum (fun i hi => Finset.le_sup' (E.utility · g) hi)
+        fun i hi => hx.1 i hi g).trans
+      (mul_le_mul_of_nonneg_left (hx.2 g)
+        ((E.utility_nonneg i₀ g).trans (Finset.le_sup' (fun k => E.utility k g) hi₀)))
 
 /-- Optimal redistribution of `S`'s endowments attained by `coalitionValue` (`IsGreatest` over
 `IsExactRedistribution`). -/

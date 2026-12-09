@@ -19,6 +19,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Order.Lattice.Nat
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import Mathlib.Algebra.BigOperators.Field
@@ -661,20 +662,17 @@ theorem dens_sum_totalProbeComplexity_gt_le_of_snapshotBound {ι α β Y : Type*
     push_cast; rw [← Finset.sum_attach (activeSet (ops b))]
     exact Finset.sum_le_sum fun x _ => by exact_mod_cast hdom (h θ) (hval b hb) x.property
   have hmean_score : ∑ b ∈ R, (𝔼 θ, score b ((B b).restrict (h θ))) ≤ μ / M_cap := by
-    rw [le_div_iff₀ hM_pos, Finset.sum_mul]
-    calc ∑ b ∈ R, (𝔼 θ, score b ((B b).restrict (h θ))) * M_cap
-        ≤ ∑ b ∈ R, c * (#(activeSet (ops b)) : ℝ) := Finset.sum_le_sum fun b hb => by
-          rw [Finset.expect_mul, Finset.expect_congr rfl fun θ _ => by
-            rw [hscore_restrict b hb θ, div_mul_cancel₀ _ hM_pos.ne'], Finset.expect_sum_comm]
-          calc ∑ x ∈ (activeSet (ops b)).attach, 𝔼 θ, (bound (h θ) _ x.val : ℝ)
-              ≤ ∑ _ ∈ (activeSet (ops b)).attach, c := Finset.sum_le_sum fun x _ => by
-                obtain ⟨_, _, _, hx_pre, hlt_pre, _⟩ :=
-                  (exists_split_last_insert_of_mem_activeSet (hval b hb) x.property).choose_spec
-                exact hexp hlt_pre.le hx_pre
-            _ = c * (#(activeSet (ops b)) : ℝ) := by
-                rw [Finset.sum_const, Finset.card_attach, nsmul_eq_mul]; ring
-      _ = c * ∑ b ∈ R, (#(activeSet (ops b)) : ℝ) := (Finset.mul_sum _ _ _).symm
-      _ ≤ μ := hμ
+    rw [le_div_iff₀ hM_pos]
+    refine (Finset.sum_mul_le_sum fun b hb => ?_).trans ((Finset.mul_sum ..).symm.trans_le hμ)
+    rw [Finset.expect_mul, Finset.expect_congr rfl fun θ _ => by
+      rw [hscore_restrict b hb θ, div_mul_cancel₀ _ hM_pos.ne'], Finset.expect_sum_comm]
+    calc ∑ x ∈ (activeSet (ops b)).attach, 𝔼 θ, (bound (h θ) _ x.val : ℝ)
+        ≤ ∑ _ ∈ (activeSet (ops b)).attach, c := Finset.sum_le_sum fun x _ => by
+          obtain ⟨_, _, _, hx_pre, hlt_pre, _⟩ :=
+            (exists_split_last_insert_of_mem_activeSet (hval b hb) x.property).choose_spec
+          exact hexp hlt_pre.le hx_pre
+      _ = c * (#(activeSet (ops b)) : ℝ) := by
+          rw [Finset.sum_const, Finset.card_attach, nsmul_eq_mul]; ring
   have hmμ' : 2 * (m : ℝ) ≤ 3 * (μ / M_cap) := by
     rw [← mul_div_assoc, le_div_iff₀ hM_pos]; dsimp only [M_cap]; linarith
   have hconc := dens_abs_sum_restrict_sub_expect_le hm hh hk R B hB_card

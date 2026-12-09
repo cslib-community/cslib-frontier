@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Basic.Real.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Majority votes over independent trials
@@ -86,9 +84,7 @@ theorem sum_prod_le_of_card_filter_le (q : Ω → ℝ) (hq : ∀ ω, 0 ≤ q ω)
   calc 2 ^ r * ∑ ω : Fin (2 * r) → Ω with (univ.filter fun i => ω i ∈ G).card ≤ r,
         ∏ i, q (ω i)
       ≤ ∑ ω : Fin (2 * r) → Ω with (univ.filter fun i => ω i ∈ G).card ≤ r,
-          ∏ i, (q (ω i) * voteWeight G (ω i)) := by
-        rw [mul_sum]
-        refine sum_le_sum fun ω hω => ?_
+          ∏ i, (q (ω i) * voteWeight G (ω i)) := mul_sum_le_sum fun ω hω => by
         rw [prod_mul_distrib, mul_comm]
         exact mul_le_mul_of_nonneg_left (two_pow_le_prod_voteWeight G ω (mem_filter.mp hω).2)
           (prod_nonneg fun i _ => hq _)

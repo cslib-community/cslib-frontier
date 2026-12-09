@@ -13,10 +13,10 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 
 /-!
 # Internal full-block column encoding and block group-sum synthesis
@@ -74,13 +74,10 @@ theorem all_group_subSums {k width : ℕ} (hw : 0 < width)
     (fun q => 2 ^ #(B q) - #(B q) - 1) (fun _ => 0) fun q _ => hq q
   have hsum_le :
       ∑ q ∈ range (k ⌈/⌉ width), (2 ^ #(B q) - #(B q) - 1) ≤ (k * 2 ^ width) / width := by
-    apply (Nat.le_div_iff_mul_le hw).mpr
-    rw [mul_comm, mul_sum]
-    calc ∑ q ∈ range (k ⌈/⌉ width), width * (2 ^ #(B q) - #(B q) - 1)
-        ≤ ∑ q ∈ range (k ⌈/⌉ width), #(B q) * 2 ^ width :=
-          sum_le_sum fun q _ => mul_sub_two_pow_le (card_blockIndices_le k width q hw)
-      _ = (∑ q ∈ range (k ⌈/⌉ width), #(B q)) * 2 ^ width := (sum_mul _ _ _).symm
-      _ = k * 2 ^ width := by rw [sum_card_blockIndices k width hw]
+    rw [Nat.le_div_iff_mul_le hw, mul_comm, mul_sum]
+    exact (sum_le_sum_mul fun q _ =>
+      mul_sub_two_pow_le (card_blockIndices_le k width q hw)).trans_eq
+      (by rw [sum_card_blockIndices k width hw])
   refine hall.mono Set.Subset.rfl ?_ hsum_le (by simp)
   rintro _ ⟨q, T, hT, hTq, rfl⟩
   obtain ⟨j₀, hj₀⟩ := hT

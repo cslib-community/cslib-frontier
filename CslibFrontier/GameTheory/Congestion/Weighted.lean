@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.GameTheory.Congestion.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import CslibFrontier.GameTheory.Strategic.Stability
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -345,10 +344,9 @@ theorem HasAffineLatencies.affinePotential_le_two_mul_socialCost [Fintype E]
   rw [W.socialCost_toCostGame, affinePotential_def, Finset.mul_sum]
   refine Finset.sum_le_sum fun e _ => ?_
   have hle : ∑ i with e ∈ W.resources i (s i), W.weight i * W.latency e (W.weight i) ≤
-      W.load s e * W.latency e (W.load s e) := by
-    rw [load, Finset.sum_mul]
-    exact Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left
-      (h.monotone_latency e (Finset.single_le_sum (fun j _ => hw j) hi)) (hw i)
+      W.load s e * W.latency e (W.load s e) :=
+    Finset.sum_mul_le_sum_mul_const (fun i _ => hw i) fun i hi =>
+      h.monotone_latency e (Finset.single_le_sum (fun j _ => hw j) hi)
   linarith
 
 /-- **Price of stability at most `2` for weighted affine congestion games**: every finite nonempty

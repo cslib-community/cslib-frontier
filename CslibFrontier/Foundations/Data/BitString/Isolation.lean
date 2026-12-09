@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Foundations.Data.Finset.SumMulBounds
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
@@ -127,13 +128,9 @@ private theorem sum_slice_mul_two_le_of_not_nonempty {n : ℕ} (S : Finset (Fin 
     (∑ τ ∈ slice S b, 2 ^ isolation (slice S b) τ) * 2 ≤
       ∑ τ ∈ slice S b, 2 ^ isolation S (Fin.cons b τ) := by
   have hmem : ∀ τ ∈ slice S b, Fin.cons (!b) τ ∉ S := fun τ _ h => hnot ⟨τ, mem_slice.mpr h⟩
-  calc (∑ τ ∈ slice S b, 2 ^ isolation (slice S b) τ) * 2
-      = ∑ τ ∈ slice S b, 2 ^ (isolation (slice S b) τ +
-          if Fin.cons (!b) τ ∈ S then 0 else 1) := by
-        rw [sum_mul]
-        exact sum_congr rfl fun τ hτ => by rw [ite_eq_right (hmem τ hτ), pow_succ]
-    _ ≤ ∑ τ ∈ slice S b, 2 ^ isolation S (Fin.cons b τ) :=
-        sum_le_sum fun τ _ => Nat.pow_le_pow_right two_pos (isolation_cons_ge S b τ)
+  exact sum_mul_le_sum fun τ hτ => by
+    simpa only [ite_eq_right (hmem τ hτ), pow_succ] using
+      Nat.pow_le_pow_right two_pos (isolation_cons_ge S b τ)
 
 /-- Lifting `slice S b` by `Fin.cons b` does not decrease `∑ 2 ^ isolation`. -/
 private theorem sum_slice_le {n : ℕ} (S : Finset (Fin (n + 1) → Bool)) (b : Bool) :
