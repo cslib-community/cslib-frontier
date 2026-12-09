@@ -54,6 +54,12 @@ private theorem eval_single_notMem :
   have := h _ hx
   simp [PiSigmaPi.eval, v] at this
 
+/-- The product of the two variables is a non-zero function on the cube: it is `1` where both
+variables are true. -/
+example : PiSigmaPi.eval [v (0, 0), v (0, 1)] ≠ 0 := fun h => by
+  have := congrFun h fun _ => true
+  simp [PiSigmaPi.eval, v] at this
+
 /-- Modulo the `n`-division ideal, the line has one class of top product terms: the product of the
 two variables is `0` there. -/
 example : (topProductClasses (nDivisionIdeal (Fin 1) (Fin 2)) lines).ncard = 1 := by

@@ -246,7 +246,7 @@ private theorem nDivisionHilbert_mono {n h j k : ℕ} (hjk : j ≤ k) :
 
 /-- For `3 k ≤ n`, `H(k) ≤ 2 C(n, k) h^k`: the binomial coefficients up to `k` sum to at most
 `2 C(n, k)`. -/
-private theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n) :
+theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n) :
     nDivisionHilbert n h k ≤ 2 * (n.choose k * h ^ k) :=
   calc nDivisionHilbert n h k ≤ ∑ i ∈ range (k + 1), n.choose i * h ^ k :=
         sum_le_sum fun _ hi => Nat.mul_le_mul_left _

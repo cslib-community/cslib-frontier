@@ -11,10 +11,15 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ND
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Size of semantic `ΣΠΣΠ[w]` refutations on the `n`-division
@@ -25,7 +30,7 @@ into `n` parts of size `h`, and let the background `F₀` be the products of two
 one part (`Cslib.Logic.PL.PC.nDivisionIdeal`). Let the axioms `F` have degree at most `d₀` modulo
 `F₀`, and let `R` be a pseudo-reduction operator for `F` modulo `F₀` of degree
 `B ≥ 3 (k + max d₀ (r w))`. Then a semantic `ΣΠΣΠ[w]` refutation `π` of `F` on the points of the
-division has `rank (R_k) ≤ 2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w) S(π)`, for `2 w ≤ k`. Here
+division has `rank (R_k) ≤ 2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w) S(π)`. Here
 `R_k` is the restriction of `R` to the functions of degree at most `k`, and `S(π)` is the number of
 distinct non-zero classes modulo `F₀` of the top product terms of the lines
 (`Cslib.Logic.PL.SemanticPC.topProductClasses`). With parts of size `1` there is no background, and
@@ -51,13 +56,19 @@ congruent to a function of degree at most `k + r w`, and polynomial calculus mod
 from `F` in degree `3 (k + max d₀ (r w))` (Lemma 4.10,
 `Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_mul_lines`), so `R f = 0`.
 
-The report assumes `B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`; neither is needed. The
-approximation needs `3 k ≤ n`. When `3 k > n`, every point of the division has an indicator of
-degree at most `n` modulo `F₀` (`Cslib.Logic.PL.PC.exists_mem_lowDegree_card_indicator`), so the
-axioms are refuted in degree `d₀ + n ≤ B` modulo `F₀`
-(`Cslib.Logic.PL.SemanticPC.one_mem_cubeDerivableModulo_of_indicator`) and `R = 0`. When `N = 0`,
-Lean reads `k / (2 N)` as `0`, and the bound still holds. The general form, with the Hilbert
-function `H` of the division in place of the explicit bound, needs only `w ≤ k`.
+The report assumes `B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`; neither is needed, and neither
+are `2 w ≤ k` and `h ≥ 1`, which the explicit form of Lemma 4.9 needs. When `B ≥ d₀ + n`, every
+point of the division has an indicator of degree at most `n` modulo `F₀`
+(`Cslib.Logic.PL.PC.exists_mem_lowDegree_card_indicator`), so the axioms are refuted in degree
+`d₀ + n ≤ B` modulo `F₀` (`Cslib.Logic.PL.SemanticPC.one_mem_cubeDerivableModulo_of_indicator`) and
+`R = 0`; when `h = 0` the cube has one point, and the indicator `1` gives the same. Otherwise
+`3 k < n` and `r k < n` for `k < 2 w`, so the exponential factor is at least `1 / 2`. Then the
+approximations are not needed: `R_k` has rank at most `H(k) ≤ 2 C(n, k) h^k` (Lemma 4.8 for the
+indicator of the points alone), and `S(π) ≥ 2` unless `R = 0`. With at most one class, every line
+is `0` or one function `u` on the points, a line without zeros makes `u` non-zero there, and the
+first line without zeros is an axiom without zeros, so `1` is derivable. When `N = 0`, Lean reads
+`k / (2 N)` as `0`. The general form, with the Hilbert function `H` of the division in place of the
+explicit bound, needs only `w ≤ k`.
 
 ## Main definitions
 
@@ -259,6 +270,126 @@ private theorem finrank_range_le_mul_ncard_of_approx [Finite V]
         mul_le_mul_of_nonneg_left (Nat.floor_le hlam) (Nat.cast_nonneg _)
     _ = lam * (topProductClasses I π).ncard := mul_comm _ _
 
+/-! ### Refutations without approximations -/
+
+/-- A pseudo-reduction operator vanishes once `1` is derivable in its degree. -/
+private theorem finrank_range_eq_zero_of_one_mem {I : Ideal ((V → Bool) → ZMod 2)}
+    {F : Set ((V → Bool) → ZMod 2)} {k D B : ℕ} {R : lowDegree (ZMod 2) V B →ₗ[ZMod 2] W}
+    (hR : IsPseudoReduction I F R) (hkB : k ≤ B) (hD : D ≤ B)
+    (h1 : 1 ∈ cubeDerivableModulo I F D) :
+    finrank (ZMod 2) (LinearMap.range (R ∘ₗ Submodule.inclusion (lowDegree_mono hkB))) = 0 := by
+  have hR0 : R = 0 := by_contra fun h =>
+    hR.one_notMem_cubeDerivableModulo h (cubeDerivableModulo_mono subset_rfl hD h1)
+  rw [hR0, LinearMap.zero_comp, LinearMap.range_zero, finrank_bot]
+
+/-- **A refutation with at most one class of top product terms refutes one axiom.** Let `π` be a
+semantic refutation of `F` on the common zeros `Ω` of `I`, with `Ω` nonempty. If the top product
+terms have at most one non-zero class modulo `I`, every line is `0` or one function `u` on `Ω`. A
+line without zeros makes `u` non-zero on `Ω`, so every line vanishes on all of `Ω` or nowhere on
+it, and the first line without zeros is an axiom `g` without zeros on `Ω`. Then `1 - g ∈ I`, and
+`1` is derivable modulo `I` in degree `0`. -/
+private theorem one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one [Finite V]
+    {I : Ideal ((V → Bool) → ZMod 2)} {Ω : Set (V → Bool)}
+    (hΩ : ∀ x, (∀ e ∈ I, e x = 0) ↔ x ∈ Ω) {x₀ : V → Bool} (hx₀ : x₀ ∈ Ω)
+    {F : Set ((V → Bool) → ZMod 2)} {t : ℕ} {π : Fin t → SigmaPiSigmaPi V}
+    (hπ : IsSemanticRefutation ((fun g => {x : Ω | g x = 0}) '' F)
+      fun j => {x : Ω | (π j).eval x = 0})
+    (hS : (topProductClasses I π).ncard ≤ 1) : 1 ∈ cubeDerivableModulo I F 0 := by
+  classical
+  -- every top product term is `0` or `u` on `Ω`
+  obtain ⟨u, hu⟩ : ∃ u : (V → Bool) → ZMod 2,
+      ∀ j, ∀ T ∈ π j, ∃ b : ZMod 2, ∀ x ∈ Ω, T.eval x = b * u x := by
+    by_cases h : ∃ j, ∃ T ∈ π j, T.eval ∉ I
+    · obtain ⟨j₁, T₁, hT₁, h₁⟩ := h
+      refine ⟨T₁.eval, fun j T hT => ?_⟩
+      by_cases h0 : T.eval ∈ I
+      · exact ⟨0, fun x hx => by rw [zero_mul]; exact (hΩ x).2 hx _ h0⟩
+      have heq := (Set.ncard_le_one (finite_topProductClasses I π)).1 hS _
+        ⟨fun h => h0 (Ideal.Quotient.eq_zero_iff_mem.1 h), j, T, hT, rfl⟩ _
+        ⟨fun h => h₁ (Ideal.Quotient.eq_zero_iff_mem.1 h), j₁, T₁, hT₁, rfl⟩
+      refine ⟨1, fun x hx => ?_⟩
+      rw [one_mul, ← sub_eq_zero]
+      exact (hΩ x).2 hx _ (Ideal.Quotient.eq.1 heq)
+    · push Not at h
+      exact ⟨0, fun j T hT => ⟨0, fun x hx => by rw [zero_mul]; exact (hΩ x).2 hx _ (h j T hT)⟩⟩
+  -- so is every line
+  have hline (j : Fin t) : ∃ b : ZMod 2, ∀ x ∈ Ω, (π j).eval x = b * u x := by
+    suffices ∀ g : SigmaPiSigmaPi V, (∀ T ∈ g, ∃ b : ZMod 2, ∀ x ∈ Ω, T.eval x = b * u x) →
+        ∃ b : ZMod 2, ∀ x ∈ Ω, g.eval x = b * u x from this _ (hu j)
+    intro g hg
+    induction g with
+    | nil => exact ⟨0, fun x _ => by simp⟩
+    | cons T g ih =>
+      obtain ⟨b₁, h₁⟩ := hg T List.mem_cons_self
+      obtain ⟨b₂, h₂⟩ := ih fun T' hT' => hg T' (List.mem_cons_of_mem _ hT')
+      refine ⟨b₁ + b₂, fun x hx => ?_⟩
+      rw [SigmaPiSigmaPi.eval_cons, Pi.add_apply, h₁ x hx, h₂ x hx, add_mul]
+  -- a line without zeros makes `u` non-zero on `Ω`
+  obtain ⟨j₀, hj₀⟩ := hπ.2
+  have hu0 (x : V → Bool) (hx : x ∈ Ω) : u x ≠ 0 := fun h => by
+    obtain ⟨b, hb⟩ := hline j₀
+    have : (⟨x, hx⟩ : Ω) ∈ {x : Ω | (π j₀).eval x = 0} := by
+      change (π j₀).eval x = 0
+      rw [hb x hx, h, mul_zero]
+    exact hj₀.subset this
+  -- so the first line without zeros is an axiom without zeros on `Ω`
+  obtain ⟨g, hg, hg0⟩ : ∃ g ∈ F, ∀ x ∈ Ω, g x ≠ 0 := by
+    by_contra! hne
+    have hD : IsSemanticDerivation (∅ : Set (Set Ω)) fun j => {x : Ω | (π j).eval x = 0} :=
+      fun j => by
+        rcases hπ.1 j with ⟨g, hg, hgj⟩ | h | h
+        · obtain ⟨y, hy, hgy⟩ := hne g hg
+          obtain ⟨b, hb⟩ := hline j
+          have hy' : (π j).eval y = 0 :=
+            hgj.subset (show (⟨y, hy⟩ : Ω) ∈ {x : Ω | g x = 0} from hgy)
+          rw [hb y hy] at hy'
+          have hb0 : b = 0 := (mul_eq_zero.1 hy').resolve_right (hu0 y hy)
+          refine Or.inr (Or.inl (Set.eq_univ_of_forall fun x => ?_))
+          change (π j).eval x = 0
+          rw [hb x x.property, hb0, zero_mul]
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr h)
+    exact hj₀.subset (hD.mem_of_forall_mem (w := ⟨x₀, hx₀⟩) (by simp) j₀)
+  refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hg) (one_mem_lowDegree 0)
+    (mem_ideal_of_forall_eq_zero fun x hx => ?_)
+  rw [Pi.sub_apply, Pi.one_apply, ZMod.eq_one_of_ne_zero (hg0 x ((hΩ x).1 hx)), sub_self]
+
+/-- For `w ≥ 1` and `k, r k ≤ 2 N`, the factor `exp (-(r / 4) (k / (2 N))^w)` of Lemma 4.9 is at
+least `1 / 2`. -/
+private theorem half_le_exp_neg_mul_pow {N : ℝ} {k r w : ℕ} (hw : w ≠ 0) (hkN : k ≤ 2 * N)
+    (hrk : r * k ≤ 2 * N) : 1 / 2 ≤ Real.exp (-(r / 4 * (k / (2 * N)) ^ w)) := by
+  have hN : 0 ≤ 2 * N := (Nat.cast_nonneg k).trans hkN
+  have hx : (r : ℝ) / 4 * (k / (2 * N)) ^ w ≤ 1 / 4 :=
+    calc (r : ℝ) / 4 * (k / (2 * N)) ^ w ≤ r / 4 * (k / (2 * N)) := by
+          gcongr
+          exact pow_le_of_le_one (div_nonneg (Nat.cast_nonneg _) hN) (div_le_one_of_le₀ hkN hN) hw
+      _ = r * k / (2 * N) / 4 := by ring
+      _ ≤ 1 / 4 := by
+          gcongr
+          exact div_le_one_of_le₀ hrk hN
+  linarith [Real.add_one_le_exp (-((r : ℝ) / 4 * (k / (2 * N)) ^ w))]
+
+/-- **The rank on the `n`-division is at most the Hilbert function.** A pseudo-reduction operator
+modulo the `n`-division ideal vanishes on the ideal, the kernel of the multiplication by the
+indicator `χ` of the points; so its rank on the functions of degree at most `k` is at most `H(k)`,
+by Lemma 4.8 for `χ` alone. -/
+private theorem finrank_range_le_nDivisionHilbert {ι κ : Type*} [Fintype ι] [Fintype κ]
+    [DecidableEq ι] [DecidableEq κ] {F : Set ((ι × κ → Bool) → ZMod 2)} {k B : ℕ}
+    {R : lowDegree (ZMod 2) (ι × κ) B →ₗ[ZMod 2] W}
+    (hR : IsPseudoReduction (nDivisionIdeal ι κ) F R) (hkB : k ≤ B) :
+    finrank (ZMod 2) (LinearMap.range (R ∘ₗ Submodule.inclusion (lowDegree_mono hkB))) ≤
+      nDivisionHilbert (Fintype.card ι) (Fintype.card κ) k := by
+  classical
+  by_contra! hlt
+  obtain ⟨f, hRf, hann⟩ := exists_annihilator_of_finrank_map_le
+    (R ∘ₗ Submodule.inclusion (lowDegree_mono hkB)) {nDivisionIndicator ι κ}
+    (c := nDivisionHilbert (Fintype.card ι) (Fintype.card κ) k)
+    (fun g hg => by rw [mem_singleton.1 hg]; exact (finrank_map_mulLeft_nDivisionIndicator k).le)
+    (by rwa [card_singleton, one_mul])
+  refine hRf (hR.map_axiom 0 (Set.mem_insert _ _) _ ?_)
+  rw [sub_zero]
+  exact nDivisionIndicator_mul_eq_zero_iff.1 (hann _ (mem_singleton_self _))
+
 /-! ### Theorem 4.5 -/
 
 /-- **Theorem 4.5** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026], general form. On the
@@ -305,19 +436,20 @@ theorem finrank_range_le_nDivisionHilbert_mul_ncard_topProductClasses {ι κ : T
   exact hf
 
 /-- **Theorem 4.5** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. On `N = n h`
-variables `ι × κ`, split into the `n = |ι|` parts `{i} × κ` of size `h = |κ| ≥ 1`, let the axioms
-`F` have degree at most `d₀` modulo the `n`-division ideal, and let `R` be a pseudo-reduction
-operator for `F` modulo it of degree `B ≥ 3 (k + max d₀ (r w))`, with `2 w ≤ k`. Then every
-semantic `ΣΠΣΠ[w]` refutation `π` of `F` on the points of the division has
+variables `ι × κ`, split into the `n = |ι|` parts `{i} × κ` of size `h = |κ|`, let the axioms `F`
+have degree at most `d₀` modulo the `n`-division ideal, and let `R` be a pseudo-reduction operator
+for `F` modulo it of degree `B ≥ 3 (k + max d₀ (r w))`. Then every semantic `ΣΠΣΠ[w]` refutation
+`π` of `F` on the points of the division has
 `rank (R_k) ≤ 2 C(n, k) h^k exp (-(r / 4) (k / (2 N))^w) S(π)`, where `S(π)` is the number of
 distinct non-zero classes of top product terms modulo the ideal. The report takes
-`B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`. When `3 k > n`, `F` is refuted in degree `B` modulo
-the ideal and `R = 0`. A refutation on the whole cube restricts to the points of the division
-(`Cslib.Logic.PL.IsSemanticRefutation.preimage` with `Subtype.val`). -/
+`B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`. When `B ≥ d₀ + n` or `h = 0`, `F` is refuted in degree
+`B` modulo the ideal and `R = 0`; otherwise `3 k < n`. For `2 w ≤ k` the bound comes from
+Lemma 4.9. For `k < 2 w` the exponential factor is at least `1 / 2`, `R_k` has rank at most
+`H(k) ≤ 2 C(n, k) h^k`, and `S(π) ≥ 2` unless `R = 0`. A refutation on the whole cube restricts to
+the points of the division (`Cslib.Logic.PL.IsSemanticRefutation.preimage` with `Subtype.val`). -/
 theorem finrank_range_le_exp_mul_ncard_topProductClasses {ι κ : Type*} [Fintype ι] [Fintype κ]
     [DecidableEq ι] [DecidableEq κ] {F : Set ((ι × κ → Bool) → ZMod 2)} {d₀ w k r B t : ℕ}
     (hF : ∀ g ∈ F, ∃ g' ∈ lowDegree (ZMod 2) (ι × κ) d₀, g' - g ∈ nDivisionIdeal ι κ)
-    (hwk : 2 * w ≤ k) (hκ : 0 < Fintype.card κ)
     (hB : 3 * (k + max d₀ (r * w)) ≤ B) {R : lowDegree (ZMod 2) (ι × κ) B →ₗ[ZMod 2] W}
     (hR : IsPseudoReduction (nDivisionIdeal ι κ) F R) {π : Fin t → SigmaPiSigmaPi (ι × κ)}
     (hw : ∀ j, ∀ T ∈ π j, ∀ p ∈ T, p ∈ lowDegree (ZMod 2) (ι × κ) w)
@@ -329,34 +461,63 @@ theorem finrank_range_le_exp_mul_ncard_topProductClasses {ι κ : Type*} [Fintyp
         Real.exp (-(r / 4 * (k / (2 * (Fintype.card ι * Fintype.card κ))) ^ w)) *
         (topProductClasses (nDivisionIdeal ι κ) π).ncard := by
   classical
-  by_cases hkn : 3 * k ≤ Fintype.card ι
-  swap
-  -- otherwise there are so few parts that `F` has a refutation of degree `B` modulo the ideal
-  · have h1 := one_mem_cubeDerivableModulo_of_indicator (D := Fintype.card ι) hF
-      (fun x hx => by
-        by_contra! h
-        exact hπ.not_exists_forall_mem ⟨⟨x, forall_mem_nDivisionIdeal_eq_zero_iff.1 hx⟩,
-          by rintro _ ⟨g, hg, rfl⟩; exact h g hg⟩)
-      fun x hx => by
-        obtain ⟨χ, hχ, hχx, hχy⟩ :=
-          exists_mem_lowDegree_card_indicator (forall_mem_nDivisionIdeal_eq_zero_iff.1 hx)
-        exact ⟨χ, hχ, hχx, fun y hy => hχy y (forall_mem_nDivisionIdeal_eq_zero_iff.1 hy)⟩
-    have hR0 : R = 0 := by_contra fun h =>
-      hR.one_notMem_cubeDerivableModulo h (cubeDerivableModulo_mono subset_rfl (by omega) h1)
-    rw [hR0, LinearMap.zero_comp, LinearMap.range_zero, finrank_bot, Nat.cast_zero]
+  have hΩ (x : ι × κ → Bool) : (∀ e ∈ nDivisionIdeal ι κ, e x = 0) ↔ x ∈ nDivisionPoints ι κ :=
+    forall_mem_nDivisionIdeal_eq_zero_iff
+  -- if `1` is derivable in degree at most `B`, then `R = 0`
+  by_cases h1 : ∃ D ≤ B,
+      (1 : (ι × κ → Bool) → ZMod 2) ∈ cubeDerivableModulo (nDivisionIdeal ι κ) F D
+  · obtain ⟨D, hD, h1⟩ := h1
+    rw [finrank_range_eq_zero_of_one_mem hR (by omega) hD h1, Nat.cast_zero]
     positivity
-  have hlam : (0 : ℝ) ≤ 2 * (Fintype.card ι).choose k * Fintype.card κ ^ k *
-      Real.exp (-(r / 4 * (k / (2 * (Fintype.card ι * Fintype.card κ))) ^ w)) :=
-    mul_nonneg (by positivity) (Real.exp_pos _).le
-  refine finrank_range_le_mul_ncard_of_approx
-    (fun x hx => forall_mem_nDivisionIdeal_eq_zero_iff.1 hx) hF hB hR hπ hlam fun j T hT => ?_
-  obtain ⟨q, -, hqdeg, -, hq⟩ := exists_approximation_exp (fun i : Fin T.length => T[i.val])
-    (fun i => hw j T hT _ (by simp)) hwk hkn hκ r
-  rw [Fin.prod_univ_getElem] at hq
-  refine ⟨∏ l, (1 + q l), hqdeg, nDivisionIndicator ι κ * (T.eval + ∏ l, (1 + q l)), hq,
-    fun f hf => nDivisionIndicator_mul_eq_zero_iff.1 ?_⟩
-  rw [← mul_assoc]
-  exact hf
+  push Not at h1
+  -- point indicators of degree at most `D` refute `F` in degree `d₀ + D`
+  have hind {D : ℕ} (hχ : ∀ x ∈ nDivisionPoints ι κ, ∃ χ ∈ lowDegree (ZMod 2) (ι × κ) D,
+      χ x = 1 ∧ ∀ y ∈ nDivisionPoints ι κ, y ≠ x → χ y = 0) : B < d₀ + D := by
+    by_contra! hD
+    refine h1 _ hD (one_mem_cubeDerivableModulo_of_indicator hF (fun x hx => ?_) fun x hx => ?_)
+    · by_contra! h
+      exact hπ.not_exists_forall_mem ⟨⟨x, (hΩ x).1 hx⟩, by rintro _ ⟨g, hg, rfl⟩; exact h g hg⟩
+    · obtain ⟨χ, hχ, hχx, hχy⟩ := hχ x ((hΩ x).1 hx)
+      exact ⟨χ, hχ, hχx, fun y hy => hχy y ((hΩ y).1 hy)⟩
+  have hnB : B < d₀ + Fintype.card ι := hind fun x hx => exists_mem_lowDegree_card_indicator hx
+  have hκ : 0 < Fintype.card κ := Nat.pos_of_ne_zero fun hκ => by
+    have := Fintype.card_eq_zero_iff.1 hκ
+    have := hind (D := 0) fun x _ =>
+      ⟨1, one_mem_lowDegree 0, rfl, fun y _ hyx => (hyx (Subsingleton.elim y x)).elim⟩
+    omega
+  by_cases hwk : 2 * w ≤ k
+  · have hlam : (0 : ℝ) ≤ 2 * (Fintype.card ι).choose k * Fintype.card κ ^ k *
+        Real.exp (-(r / 4 * (k / (2 * (Fintype.card ι * Fintype.card κ))) ^ w)) :=
+      mul_nonneg (by positivity) (Real.exp_pos _).le
+    refine finrank_range_le_mul_ncard_of_approx (fun x hx => (hΩ x).1 hx) hF hB hR hπ hlam
+      fun j T hT => ?_
+    obtain ⟨q, -, hqdeg, -, hq⟩ := exists_approximation_exp (fun i : Fin T.length => T[i.val])
+      (fun i => hw j T hT _ (by simp)) hwk (by omega) hκ r
+    rw [Fin.prod_univ_getElem] at hq
+    refine ⟨∏ l, (1 + q l), hqdeg, nDivisionIndicator ι κ * (T.eval + ∏ l, (1 + q l)), hq,
+      fun f hf => nDivisionIndicator_mul_eq_zero_iff.1 ?_⟩
+    rw [← mul_assoc]
+    exact hf
+  -- for `k < 2 w`: `S(π) ≥ 2`, and the exponential factor is at least `1 / 2`
+  have hS : 2 ≤ (topProductClasses (nDivisionIdeal ι κ) π).ncard := by
+    by_contra! hS
+    exact h1 0 (Nat.zero_le B) (one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one hΩ
+      (x₀ := fun _ => false) (by simp [nDivisionPoints]) hπ (by omega))
+  have hrk : r * k ≤ 2 * (r * w) :=
+    (Nat.mul_le_mul_left r (show k ≤ 2 * w by omega)).trans_eq (Nat.mul_left_comm _ _ _)
+  have hnh := Nat.le_mul_of_pos_right (Fintype.card ι) hκ
+  have hexp := half_le_exp_neg_mul_pow (N := Fintype.card ι * Fintype.card κ) (k := k) (r := r)
+    (show w ≠ 0 by omega)
+    (by exact_mod_cast (show k ≤ 2 * (Fintype.card ι * Fintype.card κ) by omega))
+    (by exact_mod_cast (show r * k ≤ 2 * (Fintype.card ι * Fintype.card κ) by omega))
+  calc (finrank (ZMod 2) (LinearMap.range
+        (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)))) : ℝ)
+      ≤ (2 * ((Fintype.card ι).choose k * Fintype.card κ ^ k) : ℕ) := by
+        exact_mod_cast (finrank_range_le_nDivisionHilbert hR (by omega)).trans
+          (nDivisionHilbert_le_two_mul hκ (by omega))
+    _ = 2 * (Fintype.card ι).choose k * Fintype.card κ ^ k * (1 / 2) * 2 := by push_cast; ring
+    _ ≤ _ := mul_le_mul (mul_le_mul_of_nonneg_left hexp (by positivity)) (by exact_mod_cast hS)
+        (by norm_num) (by positivity)
 
 /-! ### Corollary 4.6 -/
 
@@ -425,15 +586,17 @@ end NoBackground
 
 /-- **Corollary 4.6** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. Let the axioms `F`
 on `n` variables have degree at most `d₀`, and let `R` be a pseudo-reduction operator for `F` of
-degree `B ≥ 3 (k + max d₀ (r w))`, with `2 w ≤ k`. Then every semantic `ΣΠΣΠ[w]` refutation `π`
-of `F` has `rank (R_k) ≤ 2 C(n, k) exp (-(r / 4) (k / (2 n))^w) S(π)`, where `S(π)` is the number
-of distinct non-zero functions computed by top product terms. The report takes
-`B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`. When `3 k > n`, `F` is refuted in degree `B`
-(`Cslib.Logic.PL.SemanticPC.one_mem_cubeDerivable_of_forall_exists_ne_zero`) and `R = 0`. -/
+degree `B ≥ 3 (k + max d₀ (r w))`. Then every semantic `ΣΠΣΠ[w]` refutation `π` of `F` has
+`rank (R_k) ≤ 2 C(n, k) exp (-(r / 4) (k / (2 n))^w) S(π)`, where `S(π)` is the number of
+distinct non-zero functions computed by top product terms. The report takes
+`B = 3 (k + max d₀ (r w)) ≤ n` and `w ≥ 1`. When `B ≥ d₀ + n`, `F` is refuted in degree `B`
+(`Cslib.Logic.PL.SemanticPC.one_mem_cubeDerivable_of_forall_exists_ne_zero`) and `R = 0`;
+otherwise `3 k < n`. For `2 w ≤ k` the bound comes from Lemma 4.9. For `k < 2 w` the exponential
+factor is at least `1 / 2`, `R_k` has rank at most `∑_{i ≤ k} C(n, i) ≤ 2 C(n, k)`, and `S(π) ≥ 2`
+unless `R = 0`. -/
 theorem finrank_range_le_exp_mul_ncard_topProductTerms [Fintype V]
     {F : Set ((V → Bool) → ZMod 2)} {d₀ w k r B t : ℕ}
-    (hF : ∀ g ∈ F, g ∈ lowDegree (ZMod 2) V d₀) (hwk : 2 * w ≤ k)
-    (hB : 3 * (k + max d₀ (r * w)) ≤ B)
+    (hF : ∀ g ∈ F, g ∈ lowDegree (ZMod 2) V d₀) (hB : 3 * (k + max d₀ (r * w)) ≤ B)
     {R : lowDegree (ZMod 2) V B →ₗ[ZMod 2] W} (hR : IsPseudoReduction ⊥ F R)
     {π : Fin t → SigmaPiSigmaPi V} (hw : ∀ j, ∀ T ∈ π j, ∀ p ∈ T, p ∈ lowDegree (ZMod 2) V w)
     (hπ : IsSemanticRefutation ((fun g => {x | g x = 0}) '' F)
@@ -443,27 +606,50 @@ theorem finrank_range_le_exp_mul_ncard_topProductTerms [Fintype V]
       2 * (Fintype.card V).choose k * Real.exp (-(r / 4 * (k / (2 * Fintype.card V)) ^ w)) *
         (topProductTerms π).ncard := by
   classical
-  by_cases hkn : 3 * k ≤ Fintype.card V
-  swap
-  -- otherwise there are so few variables that `F` has a refutation of degree `B`
-  · have hunsat (x : V → Bool) : ∃ g ∈ F, g x ≠ 0 := by
-      by_contra! hx
-      exact hπ.not_exists_forall_mem ⟨x, by rintro _ ⟨g, hg, rfl⟩; exact hx g hg⟩
-    have hR0 : R = 0 := by_contra fun h => hR.one_notMem_cubeDerivableModulo h (by
-      rw [cubeDerivableModulo_bot]
-      exact cubeDerivable_mono subset_rfl (by omega)
-        (one_mem_cubeDerivable_of_forall_exists_ne_zero hF hunsat))
-    rw [hR0, LinearMap.zero_comp, LinearMap.range_zero, finrank_bot, Nat.cast_zero]
+  -- if `1` is derivable in degree at most `B`, then `R = 0`
+  by_cases h1 : ∃ D ≤ B, (1 : (V → Bool) → ZMod 2) ∈ cubeDerivable F D
+  · obtain ⟨D, hD, h1⟩ := h1
+    rw [finrank_range_eq_zero_of_one_mem hR (by omega) hD (by rwa [cubeDerivableModulo_bot]),
+      Nat.cast_zero]
     positivity
+  push Not at h1
+  have hnB : B < d₀ + Fintype.card V := by
+    by_contra! hnB
+    exact h1 _ hnB (one_mem_cubeDerivable_of_forall_exists_ne_zero hF fun x => by
+      by_contra! hx
+      exact hπ.not_exists_forall_mem ⟨x, by rintro _ ⟨g, hg, rfl⟩; exact hx g hg⟩)
   have hπ' := hπ.preimage (Subtype.val : ↥(Set.univ : Set (V → Bool)) → V → Bool)
   rw [Set.image_image] at hπ'
   rw [← ncard_topProductClasses_bot]
-  refine finrank_range_le_mul_ncard_of_approx (fun x _ => Set.mem_univ x)
-    (fun g hg => ⟨g, hF g hg, by rw [sub_self]; exact zero_mem _⟩) hB hR hπ'
-    (mul_nonneg (by positivity) (Real.exp_pos _).le) fun j T hT => ?_
-  obtain ⟨a, ha, hfin⟩ := exists_approximation_exp_unit (fun i : Fin T.length => T[i.val])
-    (fun i => hw j T hT _ (by simp)) hwk hkn r
-  rw [Fin.prod_univ_getElem] at hfin
-  exact ⟨a, ha, T.eval + a, hfin, fun f hf => by rw [hf]; exact zero_mem _⟩
+  by_cases hwk : 2 * w ≤ k
+  · refine finrank_range_le_mul_ncard_of_approx (fun x _ => Set.mem_univ x)
+      (fun g hg => ⟨g, hF g hg, Ideal.mem_bot.2 (sub_self g)⟩) hB hR hπ'
+      (mul_nonneg (by positivity) (Real.exp_pos _).le) fun j T hT => ?_
+    obtain ⟨a, ha, hfin⟩ := exists_approximation_exp_unit (fun i : Fin T.length => T[i.val])
+      (fun i => hw j T hT _ (by simp)) hwk (by omega) r
+    rw [Fin.prod_univ_getElem] at hfin
+    exact ⟨a, ha, T.eval + a, hfin, fun f hf => by rw [hf]; exact zero_mem _⟩
+  -- for `k < 2 w`: `S(π) ≥ 2`, and the exponential factor is at least `1 / 2`
+  have hS : 2 ≤ (topProductClasses ⊥ π).ncard := by
+    by_contra! hS
+    refine h1 0 (Nat.zero_le B) ?_
+    rw [← cubeDerivableModulo_bot]
+    exact one_mem_cubeDerivableModulo_of_ncard_topProductClasses_le_one
+      (fun x => ⟨fun _ => Set.mem_univ x, fun _ e he => by rw [Ideal.mem_bot.1 he]; rfl⟩)
+      (Set.mem_univ fun _ => false) hπ' (by omega)
+  have hrk : r * k ≤ 2 * (r * w) :=
+    (Nat.mul_le_mul_left r (show k ≤ 2 * w by omega)).trans_eq (Nat.mul_left_comm _ _ _)
+  have hexp := half_le_exp_neg_mul_pow (N := Fintype.card V) (k := k) (r := r)
+    (show w ≠ 0 by omega) (by exact_mod_cast (show k ≤ 2 * Fintype.card V by omega))
+    (by exact_mod_cast (show r * k ≤ 2 * Fintype.card V by omega))
+  calc (finrank (ZMod 2) (LinearMap.range
+        (R ∘ₗ Submodule.inclusion (lowDegree_mono (show k ≤ B by omega)))) : ℝ)
+      ≤ (2 * (Fintype.card V).choose k : ℕ) := by
+        refine Nat.cast_le.2 ((LinearMap.finrank_range_le _).trans ?_)
+        rw [finrank_lowDegree, card_filter_card_le_eq_sum_choose]
+        exact sum_range_choose_le_two_mul_choose (by omega)
+    _ = 2 * (Fintype.card V).choose k * (1 / 2) * 2 := by push_cast; ring
+    _ ≤ _ := mul_le_mul (mul_le_mul_of_nonneg_left hexp (by positivity)) (by exact_mod_cast hS)
+        (by norm_num) (by positivity)
 
 end Cslib.Logic.PL.SemanticPC

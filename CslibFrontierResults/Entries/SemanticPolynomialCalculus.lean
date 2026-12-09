@@ -192,11 +192,13 @@ register_result "semantic-sigma-pi-sigma-pi-size-from-rank" where
     restricts to them (IsSemanticRefutation.preimage with Subtype.val). The size is the number \
     of distinct non-zero classes modulo the ideal of the functions computed by the top product \
     terms of the given circuits (SemanticPC.topProductClasses), as in the source. Theorem 4.5: for \
-    2w ≤ k, h ≥ 1 and B ≥ 3(k + max(d₀, rw)), rank(R restricted to degree at most k) ≤ \
+    B ≥ 3(k + max(d₀, rw)), rank(R restricted to degree at most k) ≤ \
     2 C(n, k) h^k exp(−(r/4)(k/(2N))^w) times the size, N = nh; this is the source's \
     S(π) ≥ rank/λ with λ > 0. The source takes B = 3(k + max(d₀, rw)) ≤ n and w ≥ 1; neither \
-    is needed: when 3k > n the axioms are refuted in degree B modulo the ideal, so R = 0 (Lean \
-    reads k/(2N) as 0 when N = 0). A general form needs only w ≤ k and has the bound of the \
+    is needed. When B ≥ d₀ + n or h = 0, the axioms are refuted in degree B modulo the ideal, so \
+    R = 0; otherwise 3k < n. For k < 2w the exponential factor is at least 1/2, the rank is at \
+    most H(k) ≤ 2 C(n, k) h^k, and the size is at least 2 unless R = 0 (Lean reads k/(2N) as 0 \
+    when N = 0). A general form needs only w ≤ k and has the bound of the \
     general form of Lemma 4.9, H(k)(1 − H(k − w)/(2H(k)))^r for the Hilbert function \
     H(j) = Σ_{i ≤ j} C(n, i) h^i (PC.nDivisionHilbert). Corollary 4.6: on any n variables, with \
     no background, axioms of degree at most d₀, a pseudo-reduction operator modulo the zero ideal \
