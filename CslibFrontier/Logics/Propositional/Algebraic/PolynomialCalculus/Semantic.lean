@@ -348,7 +348,7 @@ theorem one_mem_cubeDerivable_of_forall_exists_ne_zero [Fintype V] {d₀ : ℕ}
   classical
   rw [← cubeDerivableModulo_bot]
   exact one_mem_cubeDerivableModulo_of_indicator
-    (fun f hf => ⟨f, hF f hf, by rw [sub_self]; exact zero_mem _⟩) (fun x _ => hunsat x)
+    (fun f hf => ⟨f, hF f hf, Ideal.mem_bot.2 (sub_self f)⟩) (fun x _ => hunsat x)
     fun x _ => ⟨Pi.single x 1, mem_lowDegree_self _, Pi.single_eq_same x 1,
       fun y _ hy => Pi.single_eq_of_ne hy 1⟩
 

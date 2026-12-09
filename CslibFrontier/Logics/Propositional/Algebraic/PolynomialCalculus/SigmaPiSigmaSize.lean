@@ -138,7 +138,7 @@ theorem finrank_range_le_ncard_productTerms_mul [Fintype V] {F : Set ((V → Boo
   rw [Set.image_image] at hπ'
   refine hRf (hR.map_eq_zero_of_mem_cubeDerivableModulo (cubeDerivableModulo_mono subset_rfl hB ?_))
   exact mem_cubeDerivableModulo_of_mul_lines (fun x _ => Set.mem_univ x)
-    (fun g hg => ⟨g, hF g hg, by rw [sub_self]; exact zero_mem _⟩) f.property
+    (fun g hg => ⟨g, hF g hg, Ideal.mem_bot.2 (sub_self g)⟩) f.property
     (P := fun j => (π j).eval) (Q := fun j => f.val * (π j).eval)
     (fun j => ⟨hlines j, Ideal.mem_bot.2 (sub_eq_zero.2 rfl)⟩) hπ'
 
