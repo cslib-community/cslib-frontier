@@ -1,0 +1,884 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Erdos
+public import CslibFrontier.Logics.Propositional.Resolution.Proof
+public import Mathlib.Data.ZMod.Basic
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+import Mathlib.Data.Sym.Card
+import Mathlib.Tactic.Ring
+
+/-!
+# Ramsey CNF formulas, query search problems, and exact small thresholds
+
+This module defines the propositional Ramsey formula `RAMSEY_{N, k, l}` and the total query
+search problem `RAMSEY(N, k, l)` over unordered edges of the complete graph `K_N`, hooking
+directly onto `SimpleGraph.ramseyNumber` and `Cslib.Logic.PL.CNF`:
+
+1. **Edge variables and graph correspondence**:
+   - `Cslib.Complexity.Ramsey.RamseyEdge N`: unordered non-diagonal pairs of vertices in `Fin N`,
+     together with `mkEdge`, `edgeVerts`, `edgeSetVerts`, `mapEdge`, and `cliqueEdges`.
+   - `graphOfColoring` and `coloringOfGraph`: bijection between `RamseyEdge N → Bool` and
+     `SimpleGraph (Fin N)`.
+2. **Ramsey CNF formula and total query search problem**:
+   - `Cslib.Complexity.Ramsey.ramseyFormula N k l`: the CNF forbidding red (`true`) `k`-cliques
+     and blue (`false`) `l`-independent sets. It is satisfiable iff
+     `N < SimpleGraph.ramseyNumber k l` (`ramseyFormula_satisfiable_iff`).
+   - `Cslib.Complexity.Ramsey.ramseyQueryProblem N k l`: given `x : RamseyEdge N → Bool`, find a
+     monochromatic `k`-clique (`true`) or `l`-independent set (`false`), which is total whenever
+     `SimpleGraph.ramseyNumber k l ≤ N` (`exists_ramseyQueryProblem`).
+3. **Exact small Ramsey thresholds and classical bounds**:
+   - `ramseyNumber_three_three` (`R(3, 3) = 6`), `ramseyNumber_three_four` (`R(3, 4) = 9`),
+     `ramseyNumber_three_five` (`R(3, 5) = 14`), and `eighteen_le_ramseyNumber_four_four`
+     (`18 ≤ R(4, 4)`), proved via explicit Cayley witness graphs on `ZMod 5`, `ZMod 8`, `ZMod 13`,
+     and `ZMod 17` and degree-parity/pigeonhole upper bounds.
+   - `floor_two_rpow_half_succ_le_ramseyNumber`: `⌊2^(k/2)⌋ + 1 ≤ R(k, k)` for `k ≥ 3`,
+     hooked directly onto `SimpleGraph.two_rpow_half_lt_ramseyNumber` [Erdos1947].
+
+## Main definitions
+
+* `Cslib.Complexity.Ramsey.RamseyEdge`: edge variables of `K_N`.
+* `Cslib.Complexity.Ramsey.ramseyFormula`: the CNF formula `RAMSEY_{N, k, l}`.
+* `Cslib.Complexity.Ramsey.ramseyQueryProblem`: the query search problem `RAMSEY(N, k, l)`.
+
+## Main results
+
+* `Cslib.Complexity.Ramsey.ramseyFormula_satisfiable_iff`: satisfiability characterizes
+  `N < SimpleGraph.ramseyNumber k l`.
+* `Cslib.Complexity.Ramsey.exists_ramseyQueryProblem`: totality for `R(k, l) ≤ N`.
+* `Cslib.Complexity.Ramsey.ramseyNumber_three_three`,
+  `Cslib.Complexity.Ramsey.ramseyNumber_three_four`,
+  `Cslib.Complexity.Ramsey.ramseyNumber_three_five`,
+  `Cslib.Complexity.Ramsey.eighteen_le_ramseyNumber_four_four`: exact small Ramsey thresholds.
+
+## References
+
+* [P. Erdős, G. Szekeres, *A combinatorial problem in geometry*][ErdosSzekeres1935]
+* [P. Erdős, *Some remarks on the theory of graphs*][Erdos1947]
+-/
+
+public section
+
+open Finset SimpleGraph Cslib.Logic.PL
+
+namespace Cslib.Complexity.Ramsey
+
+/-! ### Edge variables of `K_N` -/
+
+/-- Unordered edges of the complete graph `K_N` on `Fin N`. -/
+abbrev RamseyEdge (N : ℕ) := {e : Sym2 (Fin N) // ¬ e.IsDiag}
+
+/-- Construct an edge variable from two distinct vertices `u ≠ v`. -/
+@[expose] def mkEdge {N : ℕ} (u v : Fin N) (h : u ≠ v) : RamseyEdge N :=
+  ⟨s(u, v), Sym2.mk_isDiag_iff.not.mpr h⟩
+
+theorem mkEdge_comm {N : ℕ} {u v : Fin N} (h : u ≠ v) : mkEdge u v h = mkEdge v u h.symm :=
+  Subtype.ext Sym2.eq_swap
+
+/-- The two incident vertices of an edge `e : RamseyEdge N`. -/
+@[expose] def edgeVerts {N : ℕ} (e : RamseyEdge N) : Finset (Fin N) :=
+  Finset.univ.filter fun v => v ∈ e.val
+
+@[simp] theorem mem_edgeVerts {N : ℕ} {e : RamseyEdge N} {v : Fin N} :
+    v ∈ edgeVerts e ↔ v ∈ e.val := by
+  simp [edgeVerts]
+
+theorem edgeVerts_mkEdge {N : ℕ} {u v : Fin N} (h : u ≠ v) :
+    edgeVerts (mkEdge u v h) = {u, v} := by
+  ext w
+  simp [edgeVerts, mkEdge, Sym2.mem_iff]
+
+theorem exists_endpoints {N : ℕ} (e : RamseyEdge N) :
+    ∃ u v : Fin N, ∃ h : u ≠ v, e = mkEdge u v h := by
+  rcases e with ⟨e, hnd⟩
+  induction e using Sym2.ind with
+  | _ u v =>
+    have hne : u ≠ v := Sym2.mk_isDiag_iff.not.mp hnd
+    exact ⟨u, v, hne, rfl⟩
+
+@[simp] theorem card_edgeVerts {N : ℕ} (e : RamseyEdge N) : #(edgeVerts e) = 2 := by
+  obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+  rw [edgeVerts_mkEdge, Finset.card_pair hne]
+
+/-- All vertices incident to a set of edges `F`. -/
+@[expose] def edgeSetVerts {N : ℕ} (F : Finset (RamseyEdge N)) : Finset (Fin N) :=
+  F.biUnion edgeVerts
+
+theorem mem_edgeSetVerts {N : ℕ} {F : Finset (RamseyEdge N)} {v : Fin N} :
+    v ∈ edgeSetVerts F ↔ ∃ e ∈ F, v ∈ edgeVerts e := by
+  simp [edgeSetVerts]
+
+theorem edgeSetVerts_mono {N : ℕ} {F₁ F₂ : Finset (RamseyEdge N)} (h : F₁ ⊆ F₂) :
+    edgeSetVerts F₁ ⊆ edgeSetVerts F₂ :=
+  Finset.biUnion_subset_biUnion_of_subset_left edgeVerts h
+
+theorem card_edgeSetVerts_le {N : ℕ} (F : Finset (RamseyEdge N)) :
+    #(edgeSetVerts F) ≤ 2 * #F := by
+  calc #(edgeSetVerts F)
+      ≤ ∑ e ∈ F, #(edgeVerts e) := Finset.card_biUnion_le
+    _ = ∑ _e ∈ F, 2 := Finset.sum_congr rfl fun e _ => card_edgeVerts e
+    _ = 2 * #F := by simp [mul_comm]
+
+/-- Push an edge forward along an injective vertex map `φ : Fin M ↪ Fin N`. -/
+@[expose] def mapEdge {M N : ℕ} (φ : Fin M ↪ Fin N) (e : RamseyEdge M) : RamseyEdge N :=
+  ⟨e.val.map φ, by
+    rcases e with ⟨e, hnd⟩
+    induction e using Sym2.ind with
+    | _ u v =>
+      have hne : u ≠ v := Sym2.mk_isDiag_iff.not.mp hnd
+      exact Sym2.mk_isDiag_iff.not.mpr (φ.injective.ne hne)⟩
+
+@[simp] theorem mapEdge_mkEdge {M N : ℕ} (φ : Fin M ↪ Fin N) {u v : Fin M} (h : u ≠ v) :
+    mapEdge φ (mkEdge u v h) = mkEdge (φ u) (φ v) (φ.injective.ne h) :=
+  rfl
+
+theorem mapEdge_injective {M N : ℕ} (φ : Fin M ↪ Fin N) : Function.Injective (mapEdge φ) := by
+  intro e₁ e₂ h
+  apply Subtype.ext
+  exact Sym2.map.injective φ.injective (congrArg Subtype.val h)
+
+theorem edgeVerts_mapEdge {M N : ℕ} (φ : Fin M ↪ Fin N) (e : RamseyEdge M) :
+    edgeVerts (mapEdge φ e) = (edgeVerts e).map φ := by
+  obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+  rw [mapEdge_mkEdge, edgeVerts_mkEdge, edgeVerts_mkEdge]
+  ext w
+  simp
+
+/-- All edges of `K_N` with both endpoints inside `S`. -/
+@[expose] def cliqueEdges {N : ℕ} (S : Finset (Fin N)) : Finset (RamseyEdge N) :=
+  Finset.univ.filter fun e => edgeVerts e ⊆ S
+
+@[simp] theorem mem_cliqueEdges {N : ℕ} {S : Finset (Fin N)} {e : RamseyEdge N} :
+    e ∈ cliqueEdges S ↔ edgeVerts e ⊆ S := by
+  simp [cliqueEdges]
+
+theorem mkEdge_mem_cliqueEdges {N : ℕ} {S : Finset (Fin N)} {u v : Fin N} (h : u ≠ v) :
+    mkEdge u v h ∈ cliqueEdges S ↔ u ∈ S ∧ v ∈ S := by
+  simp [mem_cliqueEdges, edgeVerts_mkEdge, Finset.insert_subset_iff]
+
+@[simp] theorem card_cliqueEdges {N : ℕ} (S : Finset (Fin N)) :
+    #(cliqueEdges S) = (#S).choose 2 := by
+  have hbij : #(cliqueEdges S) = #(S.offDiag.image (Function.uncurry Sym2.mk)) := by
+    refine Finset.card_bij (fun e _ => e.val) ?_ ?_ ?_
+    · intro e he
+      obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+      obtain ⟨hu, hv⟩ := (mkEdge_mem_cliqueEdges hne).mp he
+      exact Finset.mem_image.mpr ⟨(u, v), Finset.mem_offDiag.mpr ⟨hu, hv, hne⟩, rfl⟩
+    · intro e₁ _ e₂ _ h; exact Subtype.ext h
+    · intro x hx
+      obtain ⟨⟨u, v⟩, huv, rfl⟩ := Finset.mem_image.mp hx
+      obtain ⟨hu, hv, hne⟩ := Finset.mem_offDiag.mp huv
+      exact ⟨mkEdge u v hne, (mkEdge_mem_cliqueEdges hne).mpr ⟨hu, hv⟩, rfl⟩
+  rw [hbij]
+  exact Sym2.card_image_offDiag S
+
+theorem edgeSetVerts_cliqueEdges {N : ℕ} {S : Finset (Fin N)} (hS : 2 ≤ #S) :
+    edgeSetVerts (cliqueEdges S) = S := by
+  ext v
+  simp only [mem_edgeSetVerts, mem_cliqueEdges]
+  constructor
+  · rintro ⟨e, hsub, hv⟩; exact hsub hv
+  · intro hv
+    have hpos : 0 < #(S.erase v) := by
+      rw [Finset.card_erase_of_mem hv]; omega
+    obtain ⟨w, hw⟩ := Finset.card_pos.mp hpos
+    obtain ⟨hwne, hwS⟩ := Finset.mem_erase.mp hw
+    refine ⟨mkEdge v w hwne.symm,
+      mem_cliqueEdges.mp ((mkEdge_mem_cliqueEdges hwne.symm).mpr ⟨hv, hwS⟩),
+      by simp [edgeVerts_mkEdge]⟩
+
+theorem card_ramseyEdge (N : ℕ) : Fintype.card (RamseyEdge N) = N.choose 2 := by
+  have h : (Finset.univ : Finset (RamseyEdge N)) = cliqueEdges Finset.univ := by
+    ext e; simp [mem_cliqueEdges]
+  rw [← Finset.card_univ, h, card_cliqueEdges, Finset.card_univ, Fintype.card_fin]
+
+/-! ### Correspondence with `SimpleGraph (Fin N)` -/
+
+/-- Simple graph on `Fin N` whose edges are the pairs colored `true` (Red). -/
+@[expose] def graphOfColoring {N : ℕ} (x : RamseyEdge N → Bool) : SimpleGraph (Fin N) where
+  Adj u v := ∃ h : u ≠ v, x (mkEdge u v h) = true
+  symm := ⟨fun u v ⟨h, hx⟩ => ⟨h.symm, by rwa [← mkEdge_comm h]⟩⟩
+  loopless := ⟨fun _ ⟨h, _⟩ => h rfl⟩
+
+instance instDecidableRelGraphOfColoring {N : ℕ} (x : RamseyEdge N → Bool) :
+    DecidableRel (graphOfColoring x).Adj := fun u v =>
+  if h : u = v then isFalse fun ⟨hne, _⟩ => hne h
+  else if hx : x (mkEdge u v h) = true then isTrue ⟨h, hx⟩
+  else isFalse fun ⟨_, hx'⟩ => hx hx'
+
+/-- Edge coloring `RamseyEdge N → Bool` induced by a simple graph on `Fin N`. -/
+@[expose] def coloringOfGraph {N : ℕ} (G : SimpleGraph (Fin N)) [DecidableRel G.Adj] :
+    RamseyEdge N → Bool := fun e =>
+  e.val.lift ⟨fun u v => decide (G.Adj u v), fun u v => by simp [G.adj_comm]⟩
+
+@[simp] theorem coloringOfGraph_mkEdge {N : ℕ} (G : SimpleGraph (Fin N)) [DecidableRel G.Adj]
+    {u v : Fin N} (h : u ≠ v) :
+    coloringOfGraph G (mkEdge u v h) = decide (G.Adj u v) := rfl
+
+@[simp] theorem graphOfColoring_coloringOfGraph {N : ℕ} (G : SimpleGraph (Fin N))
+    [DecidableRel G.Adj] :
+    graphOfColoring (coloringOfGraph G) = G := by
+  ext u v
+  simp only [graphOfColoring, coloringOfGraph_mkEdge, decide_eq_true_eq]
+  exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨G.ne_of_adj h, h⟩⟩
+
+@[simp] theorem coloringOfGraph_graphOfColoring {N : ℕ} (x : RamseyEdge N → Bool) :
+    coloringOfGraph (graphOfColoring x) = x := by
+  funext e
+  obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+  rw [coloringOfGraph_mkEdge]
+  cases hx : x (mkEdge u v hne)
+  · exact decide_eq_false fun ⟨_, h⟩ => Bool.false_ne_true (hx.symm.trans h)
+  · exact decide_eq_true ⟨hne, hx⟩
+
+theorem isClique_graphOfColoring_iff {N : ℕ} (x : RamseyEdge N → Bool) (S : Finset (Fin N)) :
+    (graphOfColoring x).IsClique (S : Set (Fin N)) ↔ ∀ e ∈ cliqueEdges S, x e = true := by
+  constructor
+  · intro h e he
+    obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+    obtain ⟨hu, hv⟩ := (mkEdge_mem_cliqueEdges hne).mp he
+    exact (h hu hv hne).2
+  · intro h u hu v hv hne
+    exact ⟨hne, h (mkEdge u v hne) ((mkEdge_mem_cliqueEdges hne).mpr ⟨hu, hv⟩)⟩
+
+theorem isIndepSet_graphOfColoring_iff {N : ℕ} (x : RamseyEdge N → Bool) (S : Finset (Fin N)) :
+    (graphOfColoring x).IsIndepSet (S : Set (Fin N)) ↔ ∀ e ∈ cliqueEdges S, x e = false := by
+  constructor
+  · intro h e he
+    obtain ⟨u, v, hne, rfl⟩ := exists_endpoints e
+    obtain ⟨hu, hv⟩ := (mkEdge_mem_cliqueEdges hne).mp he
+    exact Bool.eq_false_iff.mpr fun ht => h hu hv hne ⟨hne, ht⟩
+  · intro h u hu v hv hne ⟨_, ht⟩
+    have hf := h (mkEdge u v hne) ((mkEdge_mem_cliqueEdges hne).mpr ⟨hu, hv⟩)
+    exact Bool.false_ne_true (hf.symm.trans ht)
+
+/-! ### The Ramsey CNF formula `RAMSEY_{N, k, l}` and search problem `RAMSEY(N, k, l)` -/
+
+/-- The all-negative clause forbidding a red (`true`) clique on `S`. -/
+@[expose] noncomputable def redCliqueClause {N : ℕ} (S : Finset (Fin N)) : Clause (RamseyEdge N) :=
+  (cliqueEdges S).toList.map fun e => (e, false)
+
+/-- The all-positive clause forbidding a blue (`false`) independent set on `T`. -/
+@[expose] noncomputable def blueCliqueClause {N : ℕ} (T : Finset (Fin N)) :
+    Clause (RamseyEdge N) :=
+  (cliqueEdges T).toList.map fun e => (e, true)
+
+/-- The Ramsey CNF formula `RAMSEY_{N, k, l}` over edge variables `RamseyEdge N`:
+forbids every red `k`-clique and every blue `l`-independent set. -/
+@[expose] noncomputable def ramseyFormula (N k l : ℕ) : CNF (RamseyEdge N) :=
+  ((Finset.powersetCard k (Finset.univ : Finset (Fin N))).toList.map redCliqueClause) ++
+    ((Finset.powersetCard l (Finset.univ : Finset (Fin N))).toList.map blueCliqueClause)
+
+theorem mem_redCliqueClause {N : ℕ} {S : Finset (Fin N)} {lit : Literal (RamseyEdge N)} :
+    lit ∈ redCliqueClause S ↔ lit.1 ∈ cliqueEdges S ∧ lit.2 = false := by
+  simp only [redCliqueClause, List.mem_map, Finset.mem_toList]
+  constructor
+  · rintro ⟨e, he, rfl⟩; exact ⟨he, rfl⟩
+  · rintro ⟨he, hb⟩; exact ⟨lit.1, he, Prod.ext rfl hb.symm⟩
+
+theorem mem_blueCliqueClause {N : ℕ} {T : Finset (Fin N)} {lit : Literal (RamseyEdge N)} :
+    lit ∈ blueCliqueClause T ↔ lit.1 ∈ cliqueEdges T ∧ lit.2 = true := by
+  simp only [blueCliqueClause, List.mem_map, Finset.mem_toList]
+  constructor
+  · rintro ⟨e, he, rfl⟩; exact ⟨he, rfl⟩
+  · rintro ⟨he, hb⟩; exact ⟨lit.1, he, Prod.ext rfl hb.symm⟩
+
+theorem mem_ramseyFormula_iff {N k l : ℕ} {c : Clause (RamseyEdge N)} :
+    c ∈ ramseyFormula N k l ↔
+      (∃ S : Finset (Fin N), #S = k ∧ c = redCliqueClause S) ∨
+        (∃ T : Finset (Fin N), #T = l ∧ c = blueCliqueClause T) := by
+  simp only [ramseyFormula, List.mem_append, List.mem_map, Finset.mem_toList,
+    Finset.mem_powersetCard, Finset.subset_univ, true_and]
+  constructor
+  · rintro (⟨S, hS, rfl⟩ | ⟨T, hT, rfl⟩)
+    · exact Or.inl ⟨S, hS, rfl⟩
+    · exact Or.inr ⟨T, hT, rfl⟩
+  · rintro (⟨S, hS, rfl⟩ | ⟨T, hT, rfl⟩)
+    · exact Or.inl ⟨S, hS, rfl⟩
+    · exact Or.inr ⟨T, hT, rfl⟩
+
+theorem redCliqueClause_mem_ramseyFormula {N k l : ℕ} {S : Finset (Fin N)} (hS : #S = k) :
+    redCliqueClause S ∈ ramseyFormula N k l :=
+  mem_ramseyFormula_iff.mpr (Or.inl ⟨S, hS, rfl⟩)
+
+theorem blueCliqueClause_mem_ramseyFormula {N k l : ℕ} {T : Finset (Fin N)} (hT : #T = l) :
+    blueCliqueClause T ∈ ramseyFormula N k l :=
+  mem_ramseyFormula_iff.mpr (Or.inr ⟨T, hT, rfl⟩)
+
+@[simp] theorem width_redCliqueClause {N : ℕ} (S : Finset (Fin N)) :
+    (redCliqueClause S).width = (#S).choose 2 := by
+  have heq : (redCliqueClause S).toFinset = (cliqueEdges S).image (·, false) := by
+    ext ⟨e, b⟩
+    simp only [List.mem_toFinset, mem_redCliqueClause, Finset.mem_image, Prod.mk.injEq]
+    exact ⟨fun ⟨he, hb⟩ => ⟨e, he, rfl, hb.symm⟩, fun ⟨e', he', h1, h2⟩ => ⟨h1 ▸ he', h2.symm⟩⟩
+  rw [Clause.width, heq, Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.fst h]
+  exact card_cliqueEdges S
+
+@[simp] theorem width_blueCliqueClause {N : ℕ} (T : Finset (Fin N)) :
+    (blueCliqueClause T).width = (#T).choose 2 := by
+  have heq : (blueCliqueClause T).toFinset = (cliqueEdges T).image (·, true) := by
+    ext ⟨e, b⟩
+    simp only [List.mem_toFinset, mem_blueCliqueClause, Finset.mem_image, Prod.mk.injEq]
+    exact ⟨fun ⟨he, hb⟩ => ⟨e, he, rfl, hb.symm⟩, fun ⟨e', he', h1, h2⟩ => ⟨h1 ▸ he', h2.symm⟩⟩
+  rw [Clause.width, heq, Finset.card_image_of_injective _ fun _ _ h => congrArg Prod.fst h]
+  exact card_cliqueEdges T
+
+@[simp] theorem length_redCliqueClause {N : ℕ} (S : Finset (Fin N)) :
+    (redCliqueClause S).length = (#S).choose 2 := by
+  simp [redCliqueClause]
+
+@[simp] theorem length_blueCliqueClause {N : ℕ} (T : Finset (Fin N)) :
+    (blueCliqueClause T).length = (#T).choose 2 := by
+  simp [blueCliqueClause]
+
+theorem ramseyFormula_nodup_vars {N k l : ℕ} {c : Clause (RamseyEdge N)}
+    (hc : c ∈ ramseyFormula N k l) : (c.map Prod.fst).Nodup := by
+  rcases mem_ramseyFormula_iff.mp hc with ⟨S, _, rfl⟩ | ⟨T, _, rfl⟩
+  · simpa [redCliqueClause, List.map_map, Function.comp_def] using
+      Finset.nodup_toList (cliqueEdges S)
+  · simpa [blueCliqueClause, List.map_map, Function.comp_def] using
+      Finset.nodup_toList (cliqueEdges T)
+
+theorem eval_redCliqueClause_eq_false_iff {N : ℕ} (x : RamseyEdge N → Bool) (S : Finset (Fin N)) :
+    (redCliqueClause S).eval x = false ↔ (graphOfColoring x).IsClique (S : Set (Fin N)) := by
+  rw [isClique_graphOfColoring_iff]
+  constructor
+  · intro hf e he
+    have hnot : ¬ (redCliqueClause S).eval x = true := by simp [hf]
+    rw [Clause.eval_eq_true_iff x (redCliqueClause S)] at hnot
+    push Not at hnot
+    have hlit := hnot (e, false) (mem_redCliqueClause.mpr ⟨he, rfl⟩)
+    cases hx : x e
+    · simp [hx] at hlit
+    · rfl
+  · intro h
+    cases hev : (redCliqueClause S).eval x
+    · rfl
+    · obtain ⟨lit, hlit, hsat⟩ := (Clause.eval_eq_true_iff x (redCliqueClause S)).mp hev
+      obtain ⟨he, hpol⟩ := mem_redCliqueClause.mp hlit
+      have hx := h lit.1 he
+      simp [hpol, hx] at hsat
+
+theorem eval_blueCliqueClause_eq_false_iff {N : ℕ} (x : RamseyEdge N → Bool)
+    (T : Finset (Fin N)) :
+    (blueCliqueClause T).eval x = false ↔ (graphOfColoring x).IsIndepSet (T : Set (Fin N)) := by
+  rw [isIndepSet_graphOfColoring_iff]
+  constructor
+  · intro hf e he
+    have hnot : ¬ (blueCliqueClause T).eval x = true := by simp [hf]
+    rw [Clause.eval_eq_true_iff x (blueCliqueClause T)] at hnot
+    push Not at hnot
+    have hlit := hnot (e, true) (mem_blueCliqueClause.mpr ⟨he, rfl⟩)
+    cases hx : x e
+    · rfl
+    · simp [hx] at hlit
+  · intro h
+    cases hev : (blueCliqueClause T).eval x
+    · rfl
+    · obtain ⟨lit, hlit, hsat⟩ := (Clause.eval_eq_true_iff x (blueCliqueClause T)).mp hev
+      obtain ⟨he, hpol⟩ := mem_blueCliqueClause.mp hlit
+      have hx := h lit.1 he
+      simp [hpol, hx] at hsat
+
+/-- `x` satisfies `ramseyFormula N k l` iff `graphOfColoring x` is `k`-clique-free and
+`l`-independent-set-free. -/
+theorem ramseyFormula_eval_iff {N k l : ℕ} (x : RamseyEdge N → Bool) :
+    (ramseyFormula N k l).eval x = true ↔
+      (graphOfColoring x).CliqueFree k ∧ (graphOfColoring x).IndepSetFree l := by
+  rw [CNF.eval_eq_true_iff]
+  constructor
+  · intro h
+    refine ⟨fun S hS => ?_, fun T hT => ?_⟩
+    · have ht := h _ (redCliqueClause_mem_ramseyFormula hS.card_eq)
+      have hf := (eval_redCliqueClause_eq_false_iff x S).mpr hS.isClique
+      exact Bool.false_ne_true (hf.symm.trans ht)
+    · have ht := h _ (blueCliqueClause_mem_ramseyFormula hT.card_eq)
+      have hf := (eval_blueCliqueClause_eq_false_iff x T).mpr hT.isIndepSet
+      exact Bool.false_ne_true (hf.symm.trans ht)
+  · rintro ⟨hcf, hif⟩ c hc
+    rcases mem_ramseyFormula_iff.mp hc with ⟨S, hS, rfl⟩ | ⟨T, hT, rfl⟩
+    · cases hev : (redCliqueClause S).eval x
+      · exact absurd ⟨(eval_redCliqueClause_eq_false_iff x S).mp hev, hS⟩ (hcf S)
+      · rfl
+    · cases hev : (blueCliqueClause T).eval x
+      · exact absurd ⟨(eval_blueCliqueClause_eq_false_iff x T).mp hev, hT⟩ (hif T)
+      · rfl
+
+/-- `ramseyFormula N k l` is satisfiable iff `N < SimpleGraph.ramseyNumber k l`. -/
+theorem ramseyFormula_satisfiable_iff {N k l : ℕ} :
+    (ramseyFormula N k l).Satisfiable ↔ N < SimpleGraph.ramseyNumber k l := by
+  have hcard := SimpleGraph.card_lt_ramseyNumber_iff (V := Fin N) (k := k) (l := l)
+  rw [Fintype.card_fin] at hcard
+  rw [hcard]
+  constructor
+  · rintro ⟨x, hx⟩
+    exact ⟨graphOfColoring x, (ramseyFormula_eval_iff x).mp hx⟩
+  · rintro ⟨G, hcf, hif⟩
+    classical
+    refine ⟨coloringOfGraph G, (ramseyFormula_eval_iff _).mpr ?_⟩
+    simpa [graphOfColoring_coloringOfGraph] using And.intro hcf hif
+
+/-- `ramseyFormula N k l` is unsatisfiable iff `SimpleGraph.ramseyNumber k l ≤ N`. -/
+theorem ramseyFormula_not_satisfiable_iff {N k l : ℕ} :
+    ¬ (ramseyFormula N k l).Satisfiable ↔ SimpleGraph.ramseyNumber k l ≤ N := by
+  rw [ramseyFormula_satisfiable_iff, not_lt]
+
+/-- The Ramsey total query search problem `RAMSEY(N, k, l)`: given a `2`-coloring
+`x : RamseyEdge N → Bool`, find a pair `(S, c)` where either `c = true` and `S` is a red
+`k`-clique, or `c = false` and `S` is a blue `l`-independent set. -/
+@[expose] def ramseyQueryProblem (N k l : ℕ) (x : RamseyEdge N → Bool)
+    (p : Finset (Fin N) × Bool) : Prop :=
+  (p.2 = true ∧ (graphOfColoring x).IsNClique k p.1) ∨
+    (p.2 = false ∧ (graphOfColoring x).IsNIndepSet l p.1)
+
+/-- Totality of `RAMSEY(N, k, l)` whenever `SimpleGraph.ramseyNumber k l ≤ N`. -/
+theorem exists_ramseyQueryProblem {N k l : ℕ} (hN : SimpleGraph.ramseyNumber k l ≤ N)
+    (x : RamseyEdge N → Bool) :
+    ∃ p : Finset (Fin N) × Bool, ramseyQueryProblem N k l x p := by
+  have h := SimpleGraph.exists_isNClique_or_isNIndepSet (graphOfColoring x)
+    (by simpa [Fintype.card_fin] using hN)
+  rcases h with ⟨S, hS⟩ | ⟨T, hT⟩
+  · exact ⟨(S, true), Or.inl ⟨rfl, hS⟩⟩
+  · exact ⟨(T, false), Or.inr ⟨rfl, hT⟩⟩
+
+/-- Every valid `RAMSEY(N, k, l)` solution `(S, c)` corresponds to a falsified axiom clause of
+`ramseyFormula N k l`. -/
+theorem ramseyQueryProblem_falsifies_clause {N k l : ℕ} {x : RamseyEdge N → Bool}
+    {p : Finset (Fin N) × Bool} (hp : ramseyQueryProblem N k l x p) :
+    let cl := if p.2 then redCliqueClause p.1 else blueCliqueClause p.1
+    cl ∈ ramseyFormula N k l ∧ cl.eval x = false := by
+  rcases hp with ⟨h1, hcl⟩ | ⟨h0, hind⟩
+  · simp only [h1, ↓reduceIte]
+    exact ⟨redCliqueClause_mem_ramseyFormula hcl.card_eq,
+      (eval_redCliqueClause_eq_false_iff x p.1).mpr hcl.isClique⟩
+  · simp only [h0, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨blueCliqueClause_mem_ramseyFormula hind.card_eq,
+      (eval_blueCliqueClause_eq_false_iff x p.1).mpr hind.isIndepSet⟩
+
+/-! ### Classical Ramsey bounds and exact small thresholds -/
+
+/-- `k ≤ R(k, l)` whenever `2 ≤ l` (the complete graph on `k - 1` vertices has no `k`-clique and
+no `l`-independent set). -/
+theorem le_ramseyNumber_left {k l : ℕ} (hl : 2 ≤ l) : k ≤ SimpleGraph.ramseyNumber k l := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · exact Nat.zero_le _
+  · have hlt : k - 1 < SimpleGraph.ramseyNumber k l := by
+      have h := (SimpleGraph.card_lt_ramseyNumber_iff (V := Fin (k - 1)) (k := k) (l := l)).mpr
+      rw [Fintype.card_fin] at h
+      refine h ⟨⊤, fun s hs => ?_, fun s hs => ?_⟩
+      · have hle : #s ≤ Fintype.card (Fin (k - 1)) := Finset.card_le_univ s
+        rw [hs.card_eq, Fintype.card_fin] at hle
+        omega
+      · obtain ⟨u, hu, v, hv, hne⟩ := Finset.one_lt_card.mp (by rw [hs.card_eq]; omega)
+        exact hs.isIndepSet hu hv hne hne
+    omega
+
+/-- `l ≤ R(k, l)` whenever `2 ≤ k`. -/
+theorem le_ramseyNumber_right {k l : ℕ} (hk : 2 ≤ k) : l ≤ SimpleGraph.ramseyNumber k l := by
+  rw [SimpleGraph.ramseyNumber_comm]
+  exact le_ramseyNumber_left hk
+
+/-- Integer floor form of Erdős's lower bound: `⌊2^(k/2)⌋ + 1 ≤ R(k, k)` for `k ≥ 3`
+[Erdos1947]. -/
+theorem floor_two_rpow_half_succ_le_ramseyNumber {k : ℕ} (hk : 3 ≤ k) :
+    Nat.floor ((2 : ℝ) ^ ((k : ℝ) / 2)) + 1 ≤ SimpleGraph.ramseyNumber k k := by
+  have hlt : (Nat.floor ((2 : ℝ) ^ ((k : ℝ) / 2)) : ℝ) < (SimpleGraph.ramseyNumber k k : ℝ) :=
+    (Nat.floor_le (by positivity)).trans_lt (SimpleGraph.two_rpow_half_lt_ramseyNumber hk)
+  exact_mod_cast hlt
+
+/-- Cayley graph on `ZMod M` defined by a symmetric subset `S` not containing `0`. -/
+@[expose] def cayleyGraph {M : ℕ} (S : Finset (ZMod M)) (h0 : (0 : ZMod M) ∉ S)
+    (hsym : ∀ a ∈ S, -a ∈ S) : SimpleGraph (ZMod M) where
+  Adj u v := v - u ∈ S
+  symm := ⟨fun u v h => by
+    have hneg : -(v - u) ∈ S := hsym (v - u) h
+    simpa [neg_sub] using hneg⟩
+  loopless := ⟨fun u hu => h0 (by simpa using hu)⟩
+
+/-- A `3`-clique in `cayleyGraph S` is ruled out whenever `S` is sum-free. -/
+private theorem cayleyGraph_cliqueFree_three {M : ℕ} {S : Finset (ZMod M)}
+    {h0 : (0 : ZMod M) ∉ S} {hsym : ∀ a ∈ S, -a ∈ S}
+    (hsum : ∀ a ∈ S, ∀ b ∈ S, a + b ∉ S) :
+    (cayleyGraph S h0 hsym).CliqueFree 3 := by
+  intro t ht
+  obtain ⟨u, v, w, huv, huw, hvw, rfl⟩ := Finset.card_eq_three.mp ht.card_eq
+  have h1 : v - u ∈ S := ht.isClique (by simp) (by simp) huv
+  have h2 : w - v ∈ S := ht.isClique (by simp) (by simp) hvw
+  have h3 : w - u ∈ S := ht.isClique (by simp) (by simp) huw
+  have heq : (v - u) + (w - v) = w - u := by ring
+  exact hsum (v - u) h1 (w - v) h2 (heq ▸ h3)
+
+/-- Translation invariance of `cayleyGraph` lets us assume `0 ∈ t` in any independent set. -/
+private theorem cayleyGraph_indepSet_translate {M : ℕ} {S : Finset (ZMod M)}
+    {h0 : (0 : ZMod M) ∉ S} {hsym : ∀ a ∈ S, -a ∈ S} {l : ℕ} (hl : 1 ≤ l)
+    {t : Finset (ZMod M)} (ht : (cayleyGraph S h0 hsym).IsNIndepSet l t) :
+    ∃ t' : Finset (ZMod M), (cayleyGraph S h0 hsym).IsNIndepSet l t' ∧ (0 : ZMod M) ∈ t' := by
+  obtain ⟨a, ha⟩ := Finset.card_pos.mp (by rw [ht.card_eq]; omega)
+  let t' : Finset (ZMod M) := t.image (· - a)
+  have hinj : Function.Injective (fun x : ZMod M => x - a) := sub_left_injective
+  refine ⟨t', ⟨?_, by rw [Finset.card_image_of_injective t hinj, ht.card_eq]⟩,
+    Finset.mem_image.mpr ⟨a, ha, sub_self a⟩⟩
+  intro x hx y hy hxy hadj
+  obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hx
+  obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hy
+  have huv : u ≠ v := fun h => hxy (congrArg (· - a) h)
+  have hadj' : v - u ∈ S := by
+    have : (v - a) - (u - a) = v - u := by ring
+    exact this ▸ hadj
+  exact ht.isIndepSet hu hv huv hadj'
+
+/-- Shared neighborhood-split helper for `R(3, l)` upper bounds: if `v` has at least `l` neighbors,
+or at least `R(3, l - 1)` non-neighbors, then `G` has a `3`-clique or an `l`-independent set. -/
+private theorem exists_triangle_or_indep_of_vert {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {l : ℕ} (v : V)
+    (h : l ≤ #(G.neighborFinset v) ∨
+      SimpleGraph.ramseyNumber 3 (l - 1) ≤
+        #((Finset.univ.erase v).filter fun w => ¬ G.Adj v w)) :
+    (∃ s, G.IsNClique 3 s) ∨ (∃ s, G.IsNIndepSet l s) := by
+  rcases h with hR | hB
+  · by_cases hadj : ∃ u ∈ G.neighborFinset v, ∃ w ∈ G.neighborFinset v, G.Adj u w
+    · obtain ⟨u, hu, w, hw, huw⟩ := hadj
+      have hvu := (G.mem_neighborFinset v u).mp hu
+      have hvw := (G.mem_neighborFinset v w).mp hw
+      refine Or.inl ⟨{v, u, w}, ⟨?_, ?_⟩⟩
+      · intro a ha b hb hab
+        simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
+          Set.mem_singleton_iff] at ha hb
+        rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl
+        · exact absurd rfl hab
+        · exact hvu
+        · exact hvw
+        · exact hvu.symm
+        · exact absurd rfl hab
+        · exact huw
+        · exact hvw.symm
+        · exact huw.symm
+        · exact absurd rfl hab
+      · rw [Finset.card_insert_of_notMem, Finset.card_pair (G.ne_of_adj huw)]
+        simp [G.ne_of_adj hvu, G.ne_of_adj hvw]
+    · push Not at hadj
+      obtain ⟨s, hs, hscard⟩ := Finset.exists_subset_card_eq hR
+      exact Or.inr ⟨s, fun a ha b hb _ => hadj a (hs ha) b (hs hb), hscard⟩
+  · let B := (Finset.univ.erase v).filter fun w => ¬ G.Adj v w
+    rcases SimpleGraph.exists_isNClique_or_isNIndepSet (k := 3) (l := l - 1)
+        (G.induce (B : Set V)) (by simpa [Fintype.card_coe] using hB) with ⟨s, hs⟩ | ⟨s, hs⟩
+    · refine Or.inl ⟨s.map ⟨Subtype.val, Subtype.val_injective⟩, ⟨?_, by simp [hs.card_eq]⟩⟩
+      intro a ha b hb hab
+      obtain ⟨a', ha', rfl⟩ := Finset.mem_map.mp ha
+      obtain ⟨b', hb', rfl⟩ := Finset.mem_map.mp hb
+      exact hs.isClique ha' hb' fun h => hab (congrArg Subtype.val h)
+    · rcases Nat.eq_zero_or_pos l with rfl | hl
+      · exact Or.inr ⟨∅, by simp [isNIndepSet_iff]⟩
+      · let t := s.map ⟨Subtype.val, Subtype.val_injective⟩
+        have hvt : v ∉ t := fun hv => by
+          obtain ⟨a, _, ha⟩ := Finset.mem_map.mp hv
+          exact (Finset.mem_erase.mp (Finset.mem_filter.mp a.property).1).1 ha
+        refine Or.inr ⟨insert v t, ⟨?_, by
+          rw [Finset.card_insert_of_notMem hvt]; simp [t, hs.card_eq]; omega⟩⟩
+        intro a ha b hb hab
+        rcases Finset.mem_insert.mp ha with rfl | ha' <;>
+          rcases Finset.mem_insert.mp hb with rfl | hb'
+        · exact absurd rfl hab
+        · obtain ⟨b', _, rfl⟩ := Finset.mem_map.mp hb'
+          exact (Finset.mem_filter.mp b'.property).2
+        · obtain ⟨a', _, rfl⟩ := Finset.mem_map.mp ha'
+          exact fun h => (Finset.mem_filter.mp a'.property).2 h.symm
+        · obtain ⟨a', ha'', rfl⟩ := Finset.mem_map.mp ha'
+          obtain ⟨b', hb'', rfl⟩ := Finset.mem_map.mp hb'
+          exact hs.isIndepSet ha'' hb'' fun h => hab (congrArg Subtype.val h)
+
+/-- Helper: `#(neighborFinset v) + #((univ.erase v).filter (¬ G.Adj v ·)) = Fintype.card V - 1`. -/
+private theorem card_neighbor_add_nonneighbor {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (v : V) :
+    #(G.neighborFinset v) + #((Finset.univ.erase v).filter fun w => ¬ G.Adj v w) =
+      Fintype.card V - 1 := by
+  have hpart := Finset.card_filter_add_card_filter_not (s := Finset.univ.erase v) (G.Adj v)
+  have hnb : (Finset.univ.erase v).filter (G.Adj v) = G.neighborFinset v := by
+    ext w
+    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true,
+      G.mem_neighborFinset]
+    exact ⟨And.right, fun h => ⟨(G.ne_of_adj h).symm, h⟩⟩
+  rw [hnb] at hpart
+  simpa [Finset.card_erase_of_mem] using hpart
+
+/-- Helper: an independent set in `cayleyGraph S` meets any red edge `{x, y}` in at most one
+vertex. -/
+private theorem indep_pair_inter_le_one {M : ℕ} {S : Finset (ZMod M)}
+    {h0 : (0 : ZMod M) ∉ S} {hsym : ∀ a ∈ S, -a ∈ S} {R : Finset (ZMod M)}
+    (hR : (cayleyGraph S h0 hsym).IsIndepSet (R : Set (ZMod M)))
+    {x y : ZMod M} (hxy : y - x ∈ S) :
+    #(R ∩ ({x, y} : Finset (ZMod M))) ≤ 1 := by
+  by_contra hgt
+  obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp (Nat.lt_of_not_ge hgt)
+  have haR := (Finset.mem_inter.mp ha).1
+  have hbR := (Finset.mem_inter.mp hb).1
+  have haP := Finset.mem_insert.mp (Finset.mem_inter.mp ha).2
+  have hbP := Finset.mem_insert.mp (Finset.mem_inter.mp hb).2
+  rcases haP with rfl | haP <;> rcases hbP with rfl | hbP
+  · exact hab rfl
+  · obtain rfl := Finset.mem_singleton.mp hbP
+    exact hR haR hbR hab hxy
+  · obtain rfl := Finset.mem_singleton.mp haP
+    exact hR haR hbR hab (by simpa [cayleyGraph, neg_sub] using hsym _ hxy)
+  · obtain rfl := Finset.mem_singleton.mp haP
+    obtain rfl := Finset.mem_singleton.mp hbP
+    exact hab rfl
+
+/-- Exact Ramsey threshold `R(3, 3) = 6`. -/
+theorem ramseyNumber_three_three : SimpleGraph.ramseyNumber 3 3 = 6 := by
+  refine le_antisymm (SimpleGraph.ramseyNumber_succ_succ_le 2 2) ?_
+  have hlt := (SimpleGraph.card_lt_ramseyNumber_iff (V := ZMod 5) (k := 3) (l := 3)).mpr
+  rw [ZMod.card 5] at hlt
+  let S : Finset (ZMod 5) := {1, 4}
+  have hcheck : ∀ u v : ZMod 5, u ≠ 0 → v ≠ 0 → u ≠ v → u ∉ S → v ∉ S → v - u ∉ S → False := by
+    decide
+  refine hlt ⟨cayleyGraph S (by decide) (by decide), cayleyGraph_cliqueFree_three (by decide), ?_⟩
+  intro t ht
+  obtain ⟨t', ht', h0t'⟩ := cayleyGraph_indepSet_translate (by decide) ht
+  obtain ⟨u, hu, v, hv, huv⟩ := Finset.one_lt_card.mp
+    (by rw [Finset.card_erase_of_mem h0t', ht'.card_eq]; decide : 1 < #(t'.erase 0))
+  obtain ⟨hu0, hut⟩ := Finset.mem_erase.mp hu
+  obtain ⟨hv0, hvt⟩ := Finset.mem_erase.mp hv
+  exact hcheck u v hu0 hv0 huv
+    (by simpa [cayleyGraph] using ht'.isIndepSet h0t' hut hu0.symm)
+    (by simpa [cayleyGraph] using ht'.isIndepSet h0t' hvt hv0.symm)
+    (ht'.isIndepSet hut hvt huv)
+
+/-- Upper bound `R(3, 4) ≤ 9` via degree-parity (no `3`-regular graph on `9` vertices). -/
+private theorem ramseyNumber_three_four_le : SimpleGraph.ramseyNumber 3 4 ≤ 9 := by
+  rw [← Fintype.card_fin 9, SimpleGraph.ramseyNumber_le_card_iff]
+  intro G
+  classical
+  by_contra hno
+  have hdeg : ∀ v : Fin 9, G.degree v = 3 := by
+    intro v
+    have hsplit := card_neighbor_add_nonneighbor G v
+    rw [Fintype.card_fin, G.card_neighborFinset_eq_degree] at hsplit
+    have hle : G.degree v ≤ 3 := by
+      by_contra hgt
+      exact hno (exists_triangle_or_indep_of_vert G (l := 4) v
+        (Or.inl (by rw [G.card_neighborFinset_eq_degree]; omega)))
+    have hge : 3 ≤ G.degree v := by
+      by_contra hlt
+      exact hno (exists_triangle_or_indep_of_vert G (l := 4) v
+        (Or.inr (by rw [ramseyNumber_three_three]; omega)))
+    omega
+  have hsum : ∑ v : Fin 9, G.degree v = 27 := by
+    calc ∑ v : Fin 9, G.degree v = ∑ _v : Fin 9, 3 := Finset.sum_congr rfl fun v _ => hdeg v
+      _ = 27 := by simp
+  have heven := G.sum_degrees_eq_twice_card_edges
+  omega
+
+/-- Shared red-pair covering lemma for Cayley graphs: if `R` is an independent set covered by a
+list `ps` of red pairs, then `#R ≤ ps.length`, and equality forces every pair to meet `R`. -/
+private theorem indep_card_le_pairs_and_hits {M : ℕ} {S : Finset (ZMod M)}
+    {h0 : (0 : ZMod M) ∉ S} {hsym : ∀ a ∈ S, -a ∈ S} {R : Finset (ZMod M)}
+    (hR : (cayleyGraph S h0 hsym).IsIndepSet (R : Set (ZMod M)))
+    (ps : List (ZMod M × ZMod M))
+    (hred : ∀ p ∈ ps, p.2 - p.1 ∈ S)
+    (hcov : ∀ u ∈ R, ∃ p ∈ ps, u = p.1 ∨ u = p.2) :
+    #R ≤ ps.length ∧ (#R = ps.length → ∀ p ∈ ps, p.1 ∈ R ∨ p.2 ∈ R) := by
+  have hle : #R ≤ (ps.map fun p => #(R ∩ ({p.1, p.2} : Finset (ZMod M)))).sum := by
+    have hsub : R ⊆ ps.foldr (fun p acc => (R ∩ {p.1, p.2}) ∪ acc) ∅ := by
+      intro u hu
+      obtain ⟨p, hp, hup⟩ := hcov u hu
+      clear hcov hred
+      induction ps with
+      | nil => cases hp
+      | cons q qs ih =>
+        simp only [List.foldr_cons, Finset.mem_union]
+        rcases List.mem_cons.mp hp with rfl | hq
+        · left; exact Finset.mem_inter.mpr ⟨hu, by simpa using hup⟩
+        · right; exact ih hq
+    refine (Finset.card_le_card hsub).trans ?_
+    clear hcov hred hsub
+    induction ps with
+    | nil => simp
+    | cons q qs ih =>
+      simp only [List.foldr_cons, List.map_cons, List.sum_cons]
+      exact (Finset.card_union_le _ _).trans (Nat.add_le_add_left ih _)
+  have h1 : ∀ p ∈ ps, #(R ∩ ({p.1, p.2} : Finset (ZMod M))) ≤ 1 := fun p hp =>
+    indep_pair_inter_le_one hR (hred p hp)
+  have hbd : ∀ l : List (ZMod M × ZMod M),
+      (∀ q ∈ l, #(R ∩ ({q.1, q.2} : Finset (ZMod M))) ≤ 1) →
+      (l.map fun q => #(R ∩ ({q.1, q.2} : Finset (ZMod M)))).sum ≤ l.length := by
+    intro l; induction l with
+    | nil => simp
+    | cons q qs ih =>
+      intro hq; simp only [List.map_cons, List.sum_cons, List.length_cons]
+      have := hq q (List.mem_cons_self ..)
+      have := ih fun r hr => hq r (List.mem_cons_of_mem _ hr); omega
+  refine ⟨hle.trans (hbd ps h1), fun heq p hp => ?_⟩
+  have hpos : 0 < #(R ∩ ({p.1, p.2} : Finset (ZMod M))) := by
+    by_contra h0'
+    have hzero : #(R ∩ ({p.1, p.2} : Finset (ZMod M))) = 0 := by omega
+    obtain ⟨pre, post, rfl⟩ := List.append_of_mem hp
+    have hpre := hbd pre fun q hq => h1 q (by simp [hq])
+    have hpost := hbd post fun q hq => h1 q (by simp [hq])
+    simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons,
+      List.length_append, List.length_cons, hzero] at hle heq
+    omega
+  obtain ⟨a, ha⟩ := Finset.card_pos.mp hpos
+  rcases Finset.mem_insert.mp (Finset.mem_inter.mp ha).2 with rfl | ha'
+  · exact Or.inl (Finset.mem_inter.mp ha).1
+  · exact Or.inr (Finset.mem_singleton.mp ha' ▸ (Finset.mem_inter.mp ha).1)
+
+/-- Translate any `l`-independent set in `cayleyGraph S` to contain `0`, erase `0`, and apply
+`indep_card_le_pairs_and_hits`. -/
+private theorem cayleyGraph_indep_exists_erased {M : ℕ} {S : Finset (ZMod M)}
+    {h0 : (0 : ZMod M) ∉ S} {hsym : ∀ a ∈ S, -a ∈ S} {l : ℕ} (hl : 1 ≤ l)
+    (ps : List (ZMod M × ZMod M))
+    (hred : ∀ p ∈ ps, p.2 - p.1 ∈ S)
+    (hcov : ∀ u : ZMod M, u ≠ 0 → u ∉ S → ∃ p ∈ ps, u = p.1 ∨ u = p.2)
+    {t : Finset (ZMod M)} (ht : (cayleyGraph S h0 hsym).IsNIndepSet l t) :
+    ∃ R : Finset (ZMod M), (cayleyGraph S h0 hsym).IsIndepSet (R : Set (ZMod M)) ∧
+      #R = l - 1 ∧ #R ≤ ps.length ∧ (#R = ps.length → ∀ p ∈ ps, p.1 ∈ R ∨ p.2 ∈ R) := by
+  obtain ⟨t', ht', h0t'⟩ := cayleyGraph_indepSet_translate hl ht
+  let R := t'.erase 0
+  have hRind : (cayleyGraph S h0 hsym).IsIndepSet (R : Set (ZMod M)) :=
+    ht'.isIndepSet.mono (Finset.erase_subset 0 t')
+  have hRcard : #R = l - 1 := by rw [Finset.card_erase_of_mem h0t', ht'.card_eq]
+  have hpair := indep_card_le_pairs_and_hits hRind ps hred fun u hu => by
+    obtain ⟨hu0, hut⟩ := Finset.mem_erase.mp hu
+    exact hcov u hu0 (by simpa [cayleyGraph] using ht'.isIndepSet h0t' hut hu0.symm)
+  exact ⟨R, hRind, hRcard, hpair.1, hpair.2⟩
+
+/-- Exact Ramsey threshold `R(3, 4) = 9` (witnessed by `Cay(ZMod 8, {1, 4, 7})`). -/
+theorem ramseyNumber_three_four : SimpleGraph.ramseyNumber 3 4 = 9 := by
+  refine le_antisymm ramseyNumber_three_four_le ?_
+  have hlt := (SimpleGraph.card_lt_ramseyNumber_iff (V := ZMod 8) (k := 3) (l := 4)).mpr
+  rw [ZMod.card 8] at hlt
+  let S : Finset (ZMod 8) := {1, 4, 7}
+  let ps : List (ZMod 8 × ZMod 8) := [(2, 3), (5, 6)]
+  refine hlt ⟨cayleyGraph S (by decide) (by decide), cayleyGraph_cliqueFree_three (by decide),
+    fun _ ht => ?_⟩
+  obtain ⟨_, _, hcard, hle, _⟩ := cayleyGraph_indep_exists_erased (by decide) ps
+    (by decide) (by decide) ht
+  simp only [ps, List.length_cons, List.length_nil] at hle
+  omega
+
+/-- Upper bound `R(3, 5) ≤ 14` via `R(3, 5) ≤ R(2, 5) + R(3, 4) = 5 + 9 = 14`. -/
+private theorem ramseyNumber_three_five_le : SimpleGraph.ramseyNumber 3 5 ≤ 14 := by
+  rw [← Fintype.card_fin 14, SimpleGraph.ramseyNumber_le_card_iff]
+  intro G
+  classical
+  have hsplit := card_neighbor_add_nonneighbor G (0 : Fin 14)
+  rw [Fintype.card_fin] at hsplit
+  refine exists_triangle_or_indep_of_vert G (l := 5) (0 : Fin 14) ?_
+  rw [ramseyNumber_three_four]
+  omega
+
+/-- Exact Ramsey threshold `R(3, 5) = 14` (witnessed by `Cay(ZMod 13, {1, 5, 8, 12})`). -/
+theorem ramseyNumber_three_five : SimpleGraph.ramseyNumber 3 5 = 14 := by
+  refine le_antisymm ramseyNumber_three_five_le ?_
+  have hlt := (SimpleGraph.card_lt_ramseyNumber_iff (V := ZMod 13) (k := 3) (l := 5)).mpr
+  rw [ZMod.card 13] at hlt
+  let S : Finset (ZMod 13) := {1, 5, 8, 12}
+  let ps : List (ZMod 13 × ZMod 13) := [(2, 7), (3, 4), (6, 11), (9, 10)]
+  have hred : ∀ p ∈ ps, p.2 - p.1 ∈ S := by
+    intro p hp
+    simp only [ps, List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl | rfl | rfl <;> decide
+  refine hlt ⟨cayleyGraph S (by decide) (by decide), cayleyGraph_cliqueFree_three (by decide),
+    fun _ ht => ?_⟩
+  obtain ⟨R, hRind, hRcard, _, hhits⟩ := cayleyGraph_indep_exists_erased (by decide) ps
+    hred (by decide) ht
+  have hall := hhits hRcard
+  have hp1 : (2 : ZMod 13) ∈ R ∨ (7 : ZMod 13) ∈ R := hall (2, 7) (by simp [ps])
+  have hp2 : (3 : ZMod 13) ∈ R ∨ (4 : ZMod 13) ∈ R := hall (3, 4) (by simp [ps])
+  have hp3 : (6 : ZMod 13) ∈ R ∨ (11 : ZMod 13) ∈ R := hall (6, 11) (by simp [ps])
+  have hp4 : (9 : ZMod 13) ∈ R ∨ (10 : ZMod 13) ∈ R := hall (9, 10) (by simp [ps])
+  have hnoAdj (a b : ZMod 13) (ha : a ∈ R) (hb : b ∈ R) (hab : a ≠ b) (hba : b - a ∈ S) : False :=
+    hRind ha hb hab hba
+  rcases hp1 with h2R | h7R
+  · have h4R := hp2.resolve_left fun h3R => hnoAdj 2 3 h2R h3R (by decide) (by decide)
+    have h9R := hp4.resolve_right fun h10R => hnoAdj 2 10 h2R h10R (by decide) (by decide)
+    exact hnoAdj 4 9 h4R h9R (by decide) (by decide)
+  · have h11R := hp3.resolve_left fun h6R => hnoAdj 6 7 h6R h7R (by decide) (by decide)
+    have h4R := hp2.resolve_left fun h3R => hnoAdj 3 11 h3R h11R (by decide) (by decide)
+    have h9R := hp4.resolve_right fun h10R => hnoAdj 10 11 h10R h11R (by decide) (by decide)
+    exact hnoAdj 4 9 h4R h9R (by decide) (by decide)
+
+/-- The Paley graph on `ZMod 17` has no `4`-clique (via affine edge transitivity). -/
+private theorem paley17_cliqueFree_four :
+    let Q : Finset (ZMod 17) := {1, 2, 4, 8, 9, 13, 15, 16}
+    (cayleyGraph Q (by decide) (by decide)).CliqueFree 4 := by
+  intro Q t ht
+  have hex_inv : ∀ d ∈ Q, ∃ e ∈ Q, e * d = 1 := by decide
+  have hmulQ : ∀ a ∈ Q, ∀ b ∈ Q, a * b ∈ Q := by decide
+  have hnoPair : ∀ a b : ZMod 17, a ≠ b → a ∈ Q → a - 1 ∈ Q → b ∈ Q → b - 1 ∈ Q →
+      b - a ∈ Q → False := by decide
+  obtain ⟨u, hu, v, hv, huv⟩ := Finset.one_lt_card.mp (by rw [ht.card_eq]; decide)
+  have hvu : v - u ∈ Q := ht.isClique hu hv huv
+  obtain ⟨invd, hinvQ, hinv_mul⟩ := hex_inv (v - u) hvu
+  let f : ZMod 17 → ZMod 17 := fun x => invd * (x - u)
+  have hf_inj : Function.Injective f := fun a b hab => by
+    have hsub : a - u = b - u := by
+      calc a - u = (v - u) * (invd * (a - u)) := by
+            rw [← mul_assoc, mul_comm (v - u) invd, hinv_mul, one_mul]
+        _ = (v - u) * (invd * (b - u)) := congrArg ((v - u) * ·) hab
+        _ = b - u := by rw [← mul_assoc, mul_comm (v - u) invd, hinv_mul, one_mul]
+    exact sub_left_injective hsub
+  let t' := t.image f
+  have ht'_card : #t' = 4 := by rw [Finset.card_image_of_injective t hf_inj, ht.card_eq]
+  have h0t' : (0 : ZMod 17) ∈ t' := Finset.mem_image.mpr ⟨u, hu, by simp [f]⟩
+  have h1t' : (1 : ZMod 17) ∈ t' := Finset.mem_image.mpr ⟨v, hv, by simp [f, hinv_mul]⟩
+  have ht'_cl : ∀ a ∈ t', ∀ b ∈ t', a ≠ b → b - a ∈ Q := by
+    intro a ha b hb hab
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp ha
+    obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hb
+    have hxy : x ≠ y := fun h => hab (congrArg f h)
+    have heq : f y - f x = invd * (y - x) := by dsimp [f]; ring
+    exact heq ▸ hmulQ invd hinvQ (y - x) (ht.isClique hx hy hxy)
+  let R := (t'.erase 0).erase 1
+  have hRcard : #R = 2 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨by decide, h1t'⟩),
+      Finset.card_erase_of_mem h0t', ht'_card]
+  obtain ⟨a, b, hab, hRab⟩ := Finset.card_eq_two.mp hRcard
+  have haR : a ∈ R := hRab ▸ by simp
+  have hbR : b ∈ R := hRab ▸ by simp
+  have ha0 : a ≠ 0 := (Finset.mem_erase.mp (Finset.mem_erase.mp haR).2).1
+  have ha1 : a ≠ 1 := (Finset.mem_erase.mp haR).1
+  have hb0 : b ≠ 0 := (Finset.mem_erase.mp (Finset.mem_erase.mp hbR).2).1
+  have hb1 : b ≠ 1 := (Finset.mem_erase.mp hbR).1
+  have hat : a ∈ t' := Finset.mem_of_mem_erase (Finset.mem_of_mem_erase haR)
+  have hbt : b ∈ t' := Finset.mem_of_mem_erase (Finset.mem_of_mem_erase hbR)
+  exact hnoPair a b hab (by simpa using ht'_cl 0 h0t' a hat ha0.symm)
+    (ht'_cl 1 h1t' a hat ha1.symm) (by simpa using ht'_cl 0 h0t' b hbt hb0.symm)
+    (ht'_cl 1 h1t' b hbt hb1.symm) (ht'_cl a hat b hbt hab)
+
+/-- Ramsey threshold `18 ≤ R(4, 4)` (witnessed by the self-complementary Paley graph on
+`ZMod 17`). -/
+theorem eighteen_le_ramseyNumber_four_four : 18 ≤ SimpleGraph.ramseyNumber 4 4 := by
+  have hlt := (SimpleGraph.card_lt_ramseyNumber_iff (V := ZMod 17) (k := 4) (l := 4)).mpr
+  rw [ZMod.card 17] at hlt
+  let Q : Finset (ZMod 17) := {1, 2, 4, 8, 9, 13, 15, 16}
+  have hmul3 : ∀ x : ZMod 17, x ≠ 0 → (x ∉ Q → 3 * x ∈ Q) := by decide
+  have hinj3 : Function.Injective (fun x : ZMod 17 => 3 * x) := fun a b hab => by
+    have h6 : (6 : ZMod 17) * 3 = 1 := by decide
+    calc a = 6 * (3 * a) := by rw [← mul_assoc, h6, one_mul]
+      _ = 6 * (3 * b) := congrArg (6 * ·) hab
+      _ = b := by rw [← mul_assoc, h6, one_mul]
+  refine hlt ⟨cayleyGraph Q (by decide) (by decide), paley17_cliqueFree_four, ?_⟩
+  intro t ht
+  refine paley17_cliqueFree_four (t.image (3 * ·)) ⟨?_, ?_⟩
+  · intro a ha b hb hab
+    obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp ha
+    obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hb
+    have huv : u ≠ v := fun h => hab (congrArg (3 * ·) h)
+    have hnot : v - u ∉ Q := ht.isIndepSet hu hv huv
+    change 3 * v - 3 * u ∈ Q
+    rw [← mul_sub]
+    exact hmul3 (v - u) (sub_ne_zero.mpr huv.symm) hnot
+  · rw [Finset.card_image_of_injective t hinj3, ht.card_eq]
+
+end Cslib.Complexity.Ramsey
+
+end
