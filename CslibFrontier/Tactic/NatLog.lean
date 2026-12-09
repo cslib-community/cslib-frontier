@@ -101,10 +101,14 @@ private meta def exactBinArgs? (nm : Name) (args : Array Expr) : Option (Expr ×
   else none
 
 private meta inductive GroundStat
-  | nonGround
-  | bounded (val? : Option ℕ) (bits : ℕ)
-  | unknownGround (bits : ℕ)
+  | nonGround (nodes : ℕ)
+  | bounded (val? : Option ℕ) (bits nodes : ℕ)
+  | unknownGround (bits nodes : ℕ)
   | overflow
+
+private meta def GroundStat.nodes : GroundStat → ℕ
+  | .nonGround n | .bounded _ _ n | .unknownGround _ n => n
+  | .overflow => compoundBitCap + 1
 
 private meta def capVal (n : ℕ) : Option ℕ := if n ≤ groundCap then some n else none
 
@@ -133,33 +137,44 @@ private meta def skipConst (nm : Name) : Bool :=
     nm == ``instPowNat || nm == ``instNatPowNat || nm == ``instHAdd || nm == ``instAddNat ||
     nm == ``instHMul || nm == ``instMulNat
 
-private meta def isNatLikeTy (ty : Expr) : MetaM Bool := do
-  let ty := ty.consumeMData
-  if ty.isConstOf ``Nat || ty.isConstOf ``Int then return true
-  if let .const nm _ := ty then
-    if !skipConst nm && (← isReducible nm) then
-      if let some v := ((← getEnv).find? nm).bind ConstantInfo.value? then
-        return v.consumeMData.isConstOf ``Nat || v.consumeMData.isConstOf ``Int
-  return false
+private meta def isNatLikeTy (ty : Expr) : MetaM Bool :=
+  let rec go : ℕ → Expr → MetaM Bool
+    | 0, _ => return true
+    | f + 1, ty => do
+      let ty := (← instantiateMVars ty).consumeMData
+      if ty.isConstOf ``Nat || ty.isConstOf ``Int then return true
+      if let .letE _ _ v b _ := ty then return ← go f (b.instantiate1 v)
+      let fn := ty.getAppFn; let args := ty.getAppArgs
+      if let .lam .. := fn then
+        if !args.isEmpty then return ← go f (fn.beta args)
+      if let .fvar id := fn then
+        if let some v := (← id.getDecl).value? then
+          return ← go f (if args.isEmpty then v else v.beta args)
+      if let .const nm _ := fn then
+        if !skipConst nm && (← isReducible nm) then
+          if let some v := ((← getEnv).find? nm).bind ConstantInfo.value? then
+            return ← go f (if args.isEmpty then v else v.beta args)
+      return false
+  go 16 ty
 
 private meta def groundStatWith (fvarMemo : IO.Ref (Std.HashMap FVarId GroundStat))
     (e : Expr) : MetaM GroundStat := do
   let budget ← IO.mkRef (512 : ℕ)
   let rec go : ℕ → Expr → MetaM GroundStat
-    | 0, e => return if ← hasOpenFVar e then .nonGround else .overflow
+    | 0, _ => return .overflow
     | f + 1, e => do
       let rem ← budget.get
-      if rem == 0 then return if ← hasOpenFVar e then .nonGround else .overflow
+      if rem == 0 then return .overflow
       budget.set (rem - 1)
       let e := (← instantiateMVars e).consumeMData
       if let .fvar id := e then
         if let some st := (← fvarMemo.get)[id]? then return st
-        let st ← match (← id.getDecl).value? with | some v => go f v | none => pure .nonGround
+        let st ← match (← id.getDecl).value? with | some v => go f v | none => pure (.nonGround 1)
         fvarMemo.modify (·.insert id st)
         return st
       if let .letE _ _ v b _ := e then return ← go f (b.instantiate1 v)
       if let some n := natLitRaw? e then
-        return .bounded (capVal n) (if n ≤ 2 then 1 else n.log2 + 1)
+        return .bounded (capVal n) (if n ≤ 2 then 1 else n.log2 + 1) 1
       let fn := e.getAppFn; let args := e.getAppArgs
       if let .const nm _ := fn then
         if args.isEmpty && !skipConst nm && (← isReducible nm) then
@@ -168,75 +183,78 @@ private meta def groundStatWith (fvarMemo : IO.Ref (Std.HashMap FVarId GroundSta
         if nm == ``Nat.succ && args.size == 1 then
           return match ← go f args[0]! with
             | .overflow => .overflow
-            | .nonGround => .nonGround
-            | .unknownGround ba => if ba < groundCap then .unknownGround (ba + 1) else .overflow
-            | .bounded va? ba =>
-              if ba < groundCap then .bounded (va?.bind fun a => capVal (a + 1)) (ba + 1)
+            | .nonGround n => if n < compoundBitCap then .nonGround (n + 1) else .overflow
+            | .unknownGround ba n =>
+              if ba < groundCap && n < compoundBitCap then .unknownGround (ba + 1) (n + 1)
+              else .overflow
+            | .bounded va? ba n =>
+              if ba < groundCap && n < compoundBitCap then
+                .bounded (va?.bind fun a => capVal (a + 1)) (ba + 1) (n + 1)
               else .overflow
         if (nm == ``Nat.log || nm == ``Nat.clog) && args.size == 2 then
-          return match ← go f args[0]!, ← go f args[1]! with
+          let sa ← go f args[0]!; let sb ← go f args[1]!
+          let nd := sa.nodes + sb.nodes + 1
+          if nd > compoundBitCap then return .overflow
+          return match sa, sb with
             | .overflow, _ | _, .overflow => .overflow
-            | .nonGround, _ | _, .nonGround => .nonGround
-            | .bounded _ _, .bounded _ bx => .bounded (capVal (bx + 1)) ((bx + 1).log2 + 1)
-            | _, _ => .unknownGround 1024
+            | .nonGround _, _ | _, .nonGround _ => .nonGround nd
+            | .bounded _ _ _, .bounded _ bx _ => .bounded (capVal (bx + 1)) ((bx + 1).log2 + 1) nd
+            | _, _ => .unknownGround 1024 nd
         if (nm == ``Nat.size || nm == ``Nat.log2) && args.size == 1 then
-          return match ← go f args[0]! with
+          let sa ← go f args[0]!
+          if sa.nodes ≥ compoundBitCap then return .overflow
+          return match sa with
             | .overflow => .overflow
-            | .nonGround => .nonGround
-            | .bounded _ bx => .bounded (capVal (bx + 1)) ((bx + 1).log2 + 1)
-            | .unknownGround _ => .unknownGround 1024
+            | .nonGround n => .nonGround (n + 1)
+            | .bounded _ bx n => .bounded (capVal (bx + 1)) ((bx + 1).log2 + 1) (n + 1)
+            | .unknownGround _ n => .unknownGround 1024 (n + 1)
         if let some (a, b) := exactBinArgs? nm args then
           let sa ← go f a; let sb ← go f b
+          let nd := sa.nodes + sb.nodes + 1
+          if nd > compoundBitCap then return .overflow
           let map2 (va? vb? : Option ℕ) (op : ℕ → ℕ → Option ℕ) :=
             va?.bind fun x => vb?.bind (op x)
           let both (k : Option ℕ → ℕ → Option ℕ → ℕ → Bool → GroundStat) :=
             match sa, sb with
             | .overflow, _ | _, .overflow => .overflow
-            | .bounded va? ba, .bounded vb? bb => k va? ba vb? bb false
-            | .bounded _ ba, .unknownGround bb => k none ba none bb true
-            | .unknownGround ba, .bounded _ bb => k none ba none bb true
-            | .unknownGround ba, .unknownGround bb => k none ba none bb true
-            | _, _ => .nonGround
+            | .bounded va? ba _, .bounded vb? bb _ => k va? ba vb? bb false
+            | .bounded _ ba _, .unknownGround bb _ | .unknownGround ba _, .bounded _ bb _
+            | .unknownGround ba _, .unknownGround bb _ => k none ba none bb true
+            | _, _ => .nonGround nd
           let expOp (k : Option ℕ → ℕ → ℕ → Bool → GroundStat) :=
             match sa, sb with
-            | .overflow, _ | _, .overflow | _, .bounded none _ | _, .unknownGround _ => .overflow
-            | .bounded va? ba, .bounded (some ev) _ => k va? ba ev false
-            | .unknownGround ba, .bounded (some ev) _ => k none ba ev true
-            | _, _ => .nonGround
+            | .overflow, _ | _, .overflow | _, .bounded none _ _ | _, .unknownGround _ _ =>
+              .overflow
+            | .bounded va? ba _, .bounded (some ev) _ _ => k va? ba ev false
+            | .unknownGround ba _, .bounded (some ev) _ _ => k none ba ev true
+            | _, _ => .nonGround nd
+          let mk (unk : Bool) (v? : Option ℕ) (bits : ℕ) :=
+            if unk then .unknownGround bits nd else .bounded v? bits nd
           if nm == ``HAdd.hAdd || nm == ``Nat.add then
             return both fun va? ba vb? bb unk =>
-              if max ba bb < groundCap then
-                if unk then .unknownGround (max ba bb + 1)
-                else .bounded (map2 va? vb? fun x y => capVal (x + y)) (max ba bb + 1)
-              else .overflow
+              if max ba bb < groundCap then mk unk (map2 va? vb? fun x y => capVal (x + y))
+                (max ba bb + 1) else .overflow
           else if nm == ``HSub.hSub || nm == ``Nat.sub || nm == ``HDiv.hDiv || nm == ``Nat.div then
-            return both fun va? ba _ _ unk => if unk then .unknownGround ba else .bounded va? ba
+            return both fun va? ba _ _ unk => mk unk va? ba
           else if nm == ``HMul.hMul || nm == ``Nat.mul then
             return both fun va? ba vb? bb unk =>
               if ba + bb ≤ compoundBitCap then
-                if unk then .unknownGround (ba + bb)
-                else .bounded (map2 va? vb? fun x y => capVal (x * y)) (ba + bb)
-              else .overflow
+                mk unk (map2 va? vb? fun x y => capVal (x * y)) (ba + bb) else .overflow
           else if nm == ``HPow.hPow || nm == ``Nat.pow then
             return expOp fun va? ba ev unk =>
               let bits := max 1 (ba * ev)
-              let cap := if !unk && ba ≤ 2 then groundCap else compoundBitCap
-              if bits ≤ cap then
-                if unk then .unknownGround bits else .bounded (va?.bind (powBounded · ev)) bits
-              else .overflow
+              if bits ≤ (if !unk && ba ≤ 2 then groundCap else compoundBitCap) then
+                mk unk (va?.bind (powBounded · ev)) bits else .overflow
           else if nm == ``HShiftLeft.hShiftLeft || nm == ``ShiftLeft.shiftLeft ||
               nm == ``Nat.shiftLeft then
             return expOp fun va? ba sv unk =>
-              let cap := if !unk && ba ≤ 2 then groundCap else compoundBitCap
-              if ba + sv ≤ cap then
-                if unk then .unknownGround (ba + sv)
-                else .bounded (va?.bind fun x => (powBounded 2 sv).bind fun p => capVal (x * p))
-                  (ba + sv)
+              if ba + sv ≤ (if !unk && ba ≤ 2 then groundCap else compoundBitCap) then
+                mk unk (va?.bind fun x => (powBounded 2 sv).bind fun p => capVal (x * p)) (ba + sv)
               else .overflow
           else if nm == ``HShiftRight.hShiftRight || nm == ``ShiftRight.shiftRight ||
               nm == ``Nat.shiftRight then
-            return expOp fun va? ba _ unk => if unk then .unknownGround ba else .bounded va? ba
-      return if ← hasOpenFVar e then .nonGround else .unknownGround 1024
+            return expOp fun va? ba _ unk => mk unk va? ba
+      return if ← hasOpenFVar e then .nonGround 1 else .unknownGround 1024 1
   go 128 e
 
 private meta def groundStat? (e : Expr) : MetaM GroundStat := do
@@ -284,16 +302,18 @@ private meta def hasUnsafeGroundNat (e : Expr) : MetaM Bool := do
           let isShr := nm == ``HShiftRight.hShiftRight || nm == ``ShiftRight.shiftRight ||
             nm == ``Nat.shiftRight
           let isMul := nm == ``HMul.hMul || nm == ``Nat.mul
-          if isPowOrShl || isShr || isMul then
+          let isLetArith := hasLet && (nm == ``HAdd.hAdd || nm == ``Nat.add ||
+            nm == ``HSub.hSub || nm == ``Nat.sub || nm == ``HDiv.hDiv || nm == ``Nat.div)
+          if isPowOrShl || isShr || isMul || isLetArith then
             let args := sub.getAppArgs
             if let some (base, exp) := exactBinArgs? nm args then
-              if isMul then
+              if isMul || isLetArith then
                 if (hasLet || (!base.hasFVar && !exp.hasFVar)) &&
                     (args.size != 6 || (← isNatLikeTy args[0]!)) then
                   if let .overflow ← groundStatWith fvarMemo sub then bad.set true; return false
               else if hasLet || !exp.hasFVar then
                 match ← groundStatWith fvarMemo exp with
-                | .overflow | .unknownGround _ | .bounded none _ => bad.set true; return false
+                | .overflow | .unknownGround _ _ | .bounded none _ _ => bad.set true; return false
                 | _ => pure ()
                 if isPowOrShl && (hasLet || !base.hasFVar) &&
                     (args.size != 6 || (← isNatLikeTy args[0]!)) then
@@ -370,8 +390,8 @@ private meta def isSafePowExp (e : Expr) : MetaM Bool := do
   if ← hasUnsafeGroundNat e then return false
   if let some n := natLitRaw? e then return n ≤ groundCap
   match ← groundStat? e with
-  | .nonGround => return true
-  | .bounded (some v) _ => return v ≤ 1024
+  | .nonGround _ => return true
+  | .bounded (some v) _ _ => return v ≤ 1024
   | _ => return false
 
 private meta def hasExoticNatOp (e : Expr) (okInst : IO.Ref (Array Expr)) : MetaM Bool := do

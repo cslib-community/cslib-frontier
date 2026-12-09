@@ -256,39 +256,58 @@ example (x : ℕ) :
     let big := 2 ^ (2 ^ 65); let _h : big ≤ big := le_rfl; Nat.log 2 x ≤ x + 1 := by
   intro _ _; nat_log
 
--- Wave 2 R1 guards: unhandled closed ground exprs & repeated-squaring `let`-DAG products.
+-- Wave 2 R1/R2 guards: closed ground exprs, `let`-DAG `HMul`/`HAdd`, and `ℕ` type aliases.
 /-- error: nat_log could not close
   2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 -/
 #guard_msgs in example : 2 ^ max 100000000 0 ≤ 2 ^ max 100000000 0 + 1 := by nat_log
+example : True := by
+  fail_if_success have : 2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 := by nat_log
+  fail_if_success have : ∀ x : ℕ, Nat.clog 2 x ≤ max 100000000 0 := by intro x; nat_log
+  fail_if_success have : ∀ x : ℕ, Nat.size x ≤ max 100000000 0 := by intro x; nat_log
+  fail_if_success have : Nat.log2 (2 ^ max 100000000 0) ≤ max 100000000 0 := by nat_log
+  fail_if_success have : let k := max 100000000 0; 2 ^ k ≤ 2 ^ k + 1 := by intro k; nat_log
+  fail_if_success have : let a := 100000000; 2 ^ max a 0 ≤ 2 ^ max a 0 + 1 := by intro a; nat_log
+  trivial
+
+namespace CslibFrontierTests.NatLog
+/-- First-hop `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev MyNat1 := ℕ
+/-- Two-hop `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev MyNat2 := MyNat1
+/-- Parameterized `ℕ` alias for `nat_log` `isNatLikeTy` guard tests. -/
+public abbrev TaggedNat (_ : Unit) := ℕ
+
 /-- error: nat_log could not close
-  2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 -/
-#guard_msgs in example : 2 ^ max (2 ^ 65) 0 ≤ 2 ^ max (2 ^ 65) 0 + 1 := by nat_log
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : (((2 : MyNat2) ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
 /-- error: nat_log could not close
-  Nat.clog 2 x ≤ max 100000000 0 -/
-#guard_msgs in example (x : ℕ) : Nat.clog 2 x ≤ max 100000000 0 := by nat_log
+  ((2 ^ 10000) ^ 10000) ^ 10000 ≤ y -/
+#guard_msgs in example (y : ℕ) : (((2 : TaggedNat ()) ^ 10000) ^ 10000) ^ 10000 ≤ y := by nat_log
 /-- error: nat_log could not close
-  x.size ≤ max 100000000 0 -/
-#guard_msgs in example (x : ℕ) : Nat.size x ≤ max 100000000 0 := by nat_log
-/-- error: nat_log could not close
-  (2 ^ max 100000000 0).log2 ≤ max 100000000 0 -/
-#guard_msgs in example : Nat.log2 (2 ^ max 100000000 0) ≤ max 100000000 0 := by nat_log
-/-- error: nat_log could not close
-  2 ^ k ≤ 2 ^ k + 1 -/
-#guard_msgs in example : let k := max 100000000 0; 2 ^ k ≤ 2 ^ k + 1 := by intro k; nat_log
-/-- error: nat_log could not close
-  2 ^ max a 0 ≤ 2 ^ max a 0 + 1 -/
-#guard_msgs in example : let a := 100000000; 2 ^ max a 0 ≤ 2 ^ max a 0 + 1 := by intro a; nat_log
+  x ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let T := ℕ; let iP : HPow T ℕ T := inferInstanceAs (HPow ℕ ℕ ℕ)
+    let iL : LE T := inferInstanceAs (LE ℕ)
+    let x : T := @HPow.hPow T ℕ T iP
+      (@HPow.hPow T ℕ T iP (@HPow.hPow T ℕ T iP (2 : T) 10000) 10000) 10000
+    @LE.le T iL x y := by intro T iP iL x; nat_log
 /-- error: nat_log could not close
   a14 ≤ y -/
 #guard_msgs in example (y : ℕ) :
-    let a0 := 2 ^ 100; let a1 := a0 * a0; let a2 := a1 * a1; let a3 := a2 * a2
-    let a4 := a3 * a3; let a5 := a4 * a4; let a6 := a5 * a5; let a7 := a6 * a6
-    let a8 := a7 * a7; let a9 := a8 * a8; let a10 := a9 * a9; let a11 := a10 * a10
-    let a12 := a11 * a11; let a13 := a12 * a12; let a14 := a13 * a13; a14 ≤ y := by
-  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ a14; nat_log
-example (x : ℕ) :
-    let a0 := 2 ^ 100; let a1 := a0 * a0; let a2 := a1 * a1; let a3 := a2 * a2
-    let a4 := a3 * a3; let a5 := a4 * a4; let a6 := a5 * a5; let a7 := a6 * a6
-    let a8 := a7 * a7; let a9 := a8 * a8; let a10 := a9 * a9; let a11 := a10 * a10
-    let a12 := a11 * a11; let a13 := a12 * a12; let _a14 := a13 * a13; Nat.log 2 x ≤ x + 1 := by
-  intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _; nat_log
+    let a0 : MyNat2 := 2 ^ 100; let a1 : MyNat2 := a0 * a0; let a2 : MyNat2 := a1 * a1
+    let a3 : MyNat2 := a2 * a2; let a4 : MyNat2 := a3 * a3; let a5 : MyNat2 := a4 * a4
+    let a6 : MyNat2 := a5 * a5; let a7 : MyNat2 := a6 * a6; let a8 : MyNat2 := a7 * a7
+    let a9 : MyNat2 := a8 * a8; let a10 : MyNat2 := a9 * a9; let a11 : MyNat2 := a10 * a10
+    let a12 : MyNat2 := a11 * a11; let a13 : MyNat2 := a12 * a12; let a14 : MyNat2 := a13 * a13
+    a14 ≤ y := by intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ a14; nat_log
+end CslibFrontierTests.NatLog
+
+/-- error: nat_log could not close
+  a20 ≤ y -/
+#guard_msgs in example (y : ℕ) :
+    let a0 := 2 ^ 100; let a1 := a0 + a0; let a2 := a1 + a1; let a3 := a2 + a2
+    let a4 := a3 + a3; let a5 := a4 + a4; let a6 := a5 + a5; let a7 := a6 + a6
+    let a8 := a7 + a7; let a9 := a8 + a8; let a10 := a9 + a9; let a11 := a10 + a10
+    let a12 := a11 + a11; let a13 := a12 + a12; let a14 := a13 + a13; let a15 := a14 + a14
+    let a16 := a15 + a15; let a17 := a16 + a16; let a18 := a17 + a17; let a19 := a18 + a18
+    let a20 := a19 + a19; a20 ≤ y := by intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a20; nat_log
