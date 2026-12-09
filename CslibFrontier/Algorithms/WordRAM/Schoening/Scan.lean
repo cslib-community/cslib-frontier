@@ -266,8 +266,6 @@ theorem litLoop_spec (σ : Fin n → Bool) (ls : Clause (Fin n)) (x : Data 24)
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl')
     have := Bool.toNat_le l.2
     have := toNat_xor_le_one (σ l.1) l.2
-    have := Bool.toNat_le (σ l.1 == l.2)
-    have := Bool.toNat_le (s || (σ l.1 == l.2))
     refine ⟨by omega, ?_⟩
     wram_exec * [litBody,
       hone, hlit, litCode_shiftRight, litCode_and_one, hσ l.1, hs', one_sub_toNat_xor,

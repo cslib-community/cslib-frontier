@@ -174,14 +174,10 @@ private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.a
     Bool.toNat_xor_toNat_xor_one _ _
   have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat :=
     Bool.toNat_xor_toNat_xor_one _ _
-  have hα1 := Bool.toNat_le α
-  have hβ1 := Bool.toNat_le β
   have hidx : idx α β = α.toNat + α.toNat + β.toNat := by unfold idx; omega
   have hbt : ∀ k, Fits w (t.testBit k).toNat := fun k =>
     Fits.mono (by cases t.testBit k <;> decide : (t.testBit k).toNat < 2 ^ 4) h4
   have hb1 := hbt 1; have hb2 := hbt 2; have hb3 := hbt 3
-  have hx₁ : Fits w ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) :=
-    Nat.xor_lt_two_pow hb2 hb3
   have hx₂ : Fits w ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) :=
     Nat.xor_lt_two_pow hb1 hb3
   have hbi := hbt (α.toNat + α.toNat + β.toNat)
