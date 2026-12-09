@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateEncoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Foundations.Data.Fin.Prod
+import CslibFrontier.Tactic.Space
 
 /-!
 # Workspace bounds for the balanced circuit's indices
@@ -38,8 +37,7 @@ theorem balancedGateCount_inSpace
     (hS : ComputableInSpace S enc encNat budget)
     (hR : ComputableInSpace R enc encNat budget) :
     ComputableInSpace (fun x => balancedGateCount (S x) (R x)) enc encNat budget := by
-  simp only [balancedGateCount, balancedGateLayout]
-  fun_prop
+  space [balancedGateCount, balancedGateLayout]
 
 /-- The circuit's output gate occupies its final index. -/
 theorem balancedOutputGate_val (S R : ℕ) :
@@ -142,8 +140,7 @@ private theorem withIndexBlock_inSpace {β : Type} {out : β ↪ List Bool}
     (hr : ComputableInSpace (fun x => right x (index x - leftSize x)) enc out budget) :
     ComputableInSpace (fun x => withIndexBlock (leftSize x) (left x) (right x) (index x))
       enc out budget := by
-  unfold withIndexBlock
-  exact budget_iteProp (budget_natLt hi hm) hl hr
+  space [withIndexBlock]
 
 private theorem balancedGateByIndex_inSpace {β : Type} {out : β ↪ List Bool}
     {index : α → ℕ} {query : α → BalancedGateBlock → ℕ → β}
@@ -174,8 +171,7 @@ theorem balancedCircuitFin_layer_inSpace {gate : ∀ x, Fin (balancedGateCount (
     enc encNat budget
   have h : ComputableInSpace (fun x => balancedGateLayerAt (S x) (R x) (gate x).val)
       enc encNat budget := by
-    simp only [balancedGateLayerAt, balancedGateByIndex, balancedGateLayout]
-    fun_prop
+    space [balancedGateLayerAt, balancedGateByIndex, balancedGateLayout]
   refine h.of_enc_eq fun x => congrArg encNat ?_
   rw [← balancedGateLayerAt_eq (S x) (R x) ((balancedGateEquivFin (S x) (R x)).symm (gate x)),
     Equiv.apply_symm_apply]
@@ -297,10 +293,8 @@ theorem balancedCircuitFin_kind_inSpace {gate : ∀ x, Fin (balancedGateCount (S
   have h : ComputableInSpace
       (fun x => balancedGateByIndex (S x) (R x) (balancedGateKindInBlock (S x) (R x) (start x).val)
         (gate x).val) enc (encGateKind encNat) budget := by
-    unfold balancedGateByIndex balancedGateKindInBlock andSideKindInBlock andSidePayload orPIndex
-      orQIndex packIndex
-    dsimp only [balancedGateLayout]
-    fun_prop
+    space [balancedGateByIndex, balancedGateKindInBlock, andSideKindInBlock, andSidePayload,
+      orPIndex, orQIndex, packIndex, balancedGateLayout]
   refine h.of_enc_eq fun x => congrArg (encGateKind encNat) ?_
   let g := (balancedGateEquivFin (S x) (R x)).symm (gate x)
   have hindex : balancedGateEquivFin (S x) (R x) g = gate x := Equiv.apply_symm_apply _ _
