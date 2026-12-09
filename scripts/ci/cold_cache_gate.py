@@ -21,6 +21,7 @@ is longer than the 183 minutes `main` took to save the first snapshot after #773
 """
 import os
 import subprocess
+import sys
 import time
 from urllib.parse import quote
 
@@ -125,9 +126,32 @@ def gate(repository: str, prefix: str, deadline: float) -> tuple[str, int]:
     return "no time is left to wait", int(time.monotonic() - start)
 
 
-def main() -> int:
+def should_wait(repository: str, prefix: str) -> tuple[bool, str]:
+    """Return whether `cold-cache-gate` must wait and why."""
+    if not repository or not prefix:
+        return True, "missing environment variable(s)"
+    try:
+        if snapshot_exists(repository, prefix):
+            return False, "snapshot exists"
+        if changes_pins():
+            return False, "this commit changes the pins"
+        if not main_is_building(repository):
+            return False, "no main build is running"
+    except Error as error:
+        return True, f"probe failed: {reason(error)}"
+    return True, "no main snapshot yet and a main build is running"
+
+
+def main(argv: list[str] | None = None) -> int:
     repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
     prefix = os.environ.get("LAKE_KEY_PREFIX", "").strip()
+    if argv == ["--should-wait"]:
+        wait, why = should_wait(repository, prefix)
+        print(f"Cold-cache gate needed={str(wait).lower()}: {why}", file=sys.stderr)
+        print(f"needed={str(wait).lower()}")
+        return 0
+    if argv:
+        raise SystemExit(f"error: unknown arguments: {' '.join(argv)}")
     event = os.environ.get("GITHUB_EVENT_NAME", "").strip()
     run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
     missing = [
@@ -153,4 +177,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

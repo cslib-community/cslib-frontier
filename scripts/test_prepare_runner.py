@@ -112,31 +112,51 @@ class PrepareRunnerTests(unittest.TestCase):
             "vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && "
             "vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
+        control_shared_selected = (
+            "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || "
+            "github.event_name == 'merge_group' || github.event_name == 'pull_request') && "
+            "vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
+        control_main_selected = (
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+            "vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
+        control_pr_selected = (
+            "${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
         docs_selected = (
             "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
             "github.ref == 'refs/heads/main' && vars.DOCS_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
         allowed_extra = {
-            "lean_action_ci.yml": lean_selected,
-            "docs.yml": docs_selected,
+            "lean_action_ci.yml": {
+                lean_selected: 1,
+                control_shared_selected: 4,
+                control_main_selected: 3,
+                control_pr_selected: 1,
+            },
+            "docs.yml": {docs_selected: 1},
         }
         for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
-            allowed = {"ubuntu-latest", "ubuntu-24.04"}
-            if path.name in allowed_extra:
-                allowed.add(allowed_extra[path.name])
-            selected_count = 0
+            extra = allowed_extra.get(path.name, {})
+            allowed = {"ubuntu-latest", "ubuntu-24.04", *extra}
+            counts = {expr: 0 for expr in extra}
             for line in path.read_text().splitlines():
                 if line.strip().startswith("runs-on:"):
                     runner = line.split("runs-on:", 1)[1].strip()
                     with self.subTest(workflow=path.name, runner=runner):
                         self.assertIn(runner, allowed)
-                    if runner == allowed_extra.get(path.name):
-                        selected_count += 1
-            if path.name in allowed_extra:
-                self.assertEqual(selected_count, 1, path.name)
+                    if runner in counts:
+                        counts[runner] += 1
+            if extra:
+                self.assertEqual(counts, extra, path.name)
         lean = (ROOT / ".github/workflows/lean_action_ci.yml").read_text()
         lean_job = lean.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
         self.assertIn(f"    runs-on: {lean_selected}\n", lean_job)
+        gate_job = lean.split("  cold-cache-gate:\n", 1)[1].split("\n  lean-checks:\n", 1)[0]
+        self.assertIn("    runs-on: ubuntu-latest\n", gate_job)
+        bump_job = lean.split("  publish-bump-cache:\n", 1)[1].split("\n  publish-mit-cache:\n", 1)[0]
+        self.assertIn("    runs-on: ubuntu-latest\n", bump_job)
         docs = (ROOT / ".github/workflows/docs.yml").read_text()
         docs_job = docs.split("  docs:\n", 1)[1].split("\n  deploy:\n", 1)[0]
         self.assertIn(f"    runs-on: {docs_selected}\n", docs_job)

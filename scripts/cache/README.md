@@ -228,12 +228,16 @@ operating system, architecture and base image family (`ImageOS`), not the runner
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
 merge-group handoffs.
 
-Larger runners are billed per minute even in public repositories. If the organization's Actions
+Larger runners are billed per minute even in public repositories. The lightweight orchestration
+jobs in `lean_action_ci.yml` (`select-checks`, `cache-origin-checks`, `source-checks`,
+`prune-lake-caches`, `ci-checks`, `publish-gcs-cache`, `publish-mit-cache`, and `pr-notices`) can
+likewise be moved off `ubuntu-latest` by setting `CONTROL_RUNNER` (`cold-cache-gate` stays on the
+unbilled standard runner when a pin bump must wait). If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
 `main` shows a failed run and publishes no cache, a `docs` run fails without deploying, and merge
 groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
 repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
-`PR_BUILD_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
+`PR_BUILD_RUNNER`, `DOCS_BUILD_RUNNER` or `CONTROL_RUNNER`) to return that event to the
 standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
