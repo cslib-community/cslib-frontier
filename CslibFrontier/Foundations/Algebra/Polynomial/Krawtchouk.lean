@@ -40,6 +40,7 @@ expansion [Delsarte1973] [MacWilliamsSloane1977].
 
 ## Main results
 
+* `Polynomial.map_krawtchoukPoly`: compatibility with ring homomorphisms between fields.
 * `Polynomial.natDegree_krawtchoukPoly_le`, `Polynomial.coeff_krawtchoukPoly_self`,
   `Polynomial.natDegree_krawtchoukPoly`, `Polynomial.leadingCoeff_krawtchoukPoly`,
   `Polynomial.krawtchoukPoly_ne_zero`: degree bounds, top coefficient `(-q)^k / k!`, and exact
@@ -49,8 +50,9 @@ expansion [Delsarte1973] [MacWilliamsSloane1977].
 * `Polynomial.krawtchoukPoly_succ_sub`: shift identity
   `K_{k+1}(X; n+1, q) = K_{k+1}(X - 1; n, q) - K_k(X - 1; n, q)`.
 * `Polynomial.krawtchoukPoly_three_term`: three-term recurrence valid for all `n, k : ℕ`.
-* `Polynomial.krawtchoukPoly_genfun`, `Polynomial.krawtchoukPoly_orth`: generating function and
-  involution orthogonality `∑_{k ≤ n} K_j(k; n, q) K_k(d; n, q) = q^n δ_{j, d}` for `d ≤ n`.
+* `Polynomial.krawtchoukPoly_genfun`, `Polynomial.krawtchoukPoly_genfun_eval`,
+  `Polynomial.krawtchoukPoly_orth`: univariate and homogeneous bivariate generating functions,
+  and involution orthogonality `∑_{k ≤ n} K_j(k; n, q) K_k(d; n, q) = q^n δ_{j, d}` for `d ≤ n`.
 * `Polynomial.sum_powersetCard_eq_eval_krawtchoukPoly`: expansion of `K_k(|T|; |ι|, q)` as a sum
   over `k`-element subsets of a finite type `ι`.
 * `Polynomial.exists_coeffs_eq_sum_krawtchoukPoly`: every polynomial of degree at most `d` is a
@@ -102,6 +104,16 @@ private theorem leadingCoeff_C_sub_X (a : K) : (C a - X).leadingCoeff = -1 := by
   simp only [pow_zero, Nat.sub_zero, one_mul, pow_one, binomPoly_zero, mul_one, binomPoly_one,
     X_comp, Nat.sub_self, one_comp, map_mul, map_sub, map_one, map_neg]
   ring
+
+/-- Mapping `krawtchoukPoly` along a ring homomorphism between fields maps the parameter `q`. -/
+@[simp] theorem map_krawtchoukPoly {L : Type*} [Field L] (f : K →+* L) (q : K) (n k : ℕ) :
+    (krawtchoukPoly K q n k).map f = krawtchoukPoly L (f q) n k := by
+  have hbinom : ∀ t : ℕ, (binomPoly K t).map f = binomPoly L t := fun t => by
+    simp [binomPoly, Polynomial.map_mul, map_C, map_inv₀, map_natCast, descPochhammer_map]
+  unfold krawtchoukPoly
+  rw [Polynomial.map_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp [map_comp, hbinom]
 
 /-- `krawtchoukPoly K q n k` has degree at most `k`. -/
 theorem natDegree_krawtchoukPoly_le (q : K) (n k : ℕ) :
@@ -422,7 +434,9 @@ theorem krawtchoukPoly_genfun (q : K) {n w : ℕ} (hw : w ≤ n) :
   conv_rhs => rw [as_sum_range_C_mul_X_pow' _ hdeg]
   exact Finset.sum_congr rfl fun k _ => by rw [coeff_krawtchoukPoly_genfun q hw k]
 
-private theorem krawtchoukPoly_genfun_eval (q : K) {n w : ℕ} (hw : w ≤ n) (a b : K) :
+/-- Homogeneous bivariate generating function for `q`-ary Krawtchouk polynomials evaluated at
+`w ≤ n`: `∑_{k = 0}^n K_k(w; n, q) a^{n - k} b^k = (a + (q - 1) b)^{n - w} (a - b)^w`. -/
+theorem krawtchoukPoly_genfun_eval (q : K) {n w : ℕ} (hw : w ≤ n) (a b : K) :
     ∑ k ∈ Finset.range (n + 1),
         (krawtchoukPoly K q n k).eval (w : K) * a ^ (n - k) * b ^ k =
       (a + (q - 1) * b) ^ (n - w) * (a - b) ^ w := by
