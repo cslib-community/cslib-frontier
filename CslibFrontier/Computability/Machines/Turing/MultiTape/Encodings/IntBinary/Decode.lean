@@ -54,8 +54,8 @@ theorem decodeIntBin_encIntBin (z : ℤ) : decodeIntBin (encIntBin z) = z := by
 @[fun_prop]
 theorem computableInPolyTime_decodeIntBin :
     ComputableInPolyTime decodeIntBin encBits encIntBin := by
-  have _ := Internal.DecoderWords.bool_degree.computableInPolyTime
-  have _ : ComputableInPolyTime
+  have hsign := Internal.DecoderWords.bool_degree.computableInPolyTime
+  have hassemble : ComputableInPolyTime
       (fun p : Bool × ℕ => if p.1 then -(p.2 : ℤ) else p.2)
       (encProd encBool encNat) encIntBin := by
     have _ : ComputableInPolyTime (fun p : Bool × ℕ => p.2.bits)
@@ -68,7 +68,7 @@ theorem computableInPolyTime_decodeIntBin :
       rw [Bool.eq_iff_iff, List.isEmpty_iff, decide_eq_true_eq, ← List.length_eq_zero_iff,
         Nat.size_eq_bits_len, Nat.size_eq_zero]
     cases sign <;> simp [hz, Nat.pos_iff_ne_zero]
-  polytime [decodeIntBin]
+  exact hassemble.comp (hsign.prod (by polytime))
 
 /-- Total polynomial-time decoder for signed binary integers. -/
 def Decoder.intBin : Decoder encIntBin where
