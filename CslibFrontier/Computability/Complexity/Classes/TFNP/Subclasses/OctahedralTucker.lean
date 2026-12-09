@@ -1023,10 +1023,7 @@ private theorem labelMagUnary_polyTime {α : Type} {enc : α ↪ List Bool}
       funext a
       cases evalCircuitOutputs (inst a).circuit (posRepBits ((inst a).dim + 2) (u a)) <;> rfl
     rw [heq]; fun_prop
-  have hval := computableInPolyTime_binaryValue_comp htail
-  have _ := ComputableInPolyTime.binary_mod' hval
-    (ComputableInPolyTime.unary_to_binary.comp
-      (by polytime : ComputableInPolyTime (fun a => (inst a).dim + 1) enc encUnary))
+  have _ := computableInPolyTime_binaryValue_comp htail
   polytime
 
 @[local fun_prop]
@@ -1131,15 +1128,11 @@ private theorem flagVecBits_polyTime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun a => flagVecBits (n a) (k a) (r a) (ps a) (sgs a))
       enc encBits := by
   unfold flagVecBits
-  apply ComputableInPolyTime.flatMapToBitsWithInput (by polytime)
+  refine ComputableInPolyTime.flatMapToBitsWithInput (by polytime) ?_
   have _ := ComputableInPolyTime.anyWithInput
     (test := fun (p : α × ℕ) (q : ℕ) => decide ((ps p.1).getD q 0 = p.2))
     (by polytime : ComputableInPolyTime (fun p : α × ℕ => List.range (r p.1 + 1))
-      (encProd enc encUnary) (encList encUnary))
-    ((by polytime : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => (ps q.1.1).getD q.2 0)
-      (encProd (encProd enc encUnary) encUnary) encNat).decide_eq'
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime : ComputableInPolyTime
-        (fun q : (α × ℕ) × ℕ => q.1.2) (encProd (encProd enc encUnary) encUnary) encUnary)))
+      (encProd enc encUnary) (encList encUnary)) (by polytime)
   exact ComputableInPolyTime.ite (by polytime) (by polytime) (by polytime)
 
 @[local fun_prop]
@@ -1257,11 +1250,7 @@ private theorem upPermList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hk : ComputableInPolyTime k enc encUnary)
     (hps : ComputableInPolyTime ps enc (encList encNat)) :
     ComputableInPolyTime (fun a => upPermList (n a) (k a) (ps a)) enc (encList encNat) := by
-  unfold upPermList
-  exact ComputableInPolyTime.mapWithInput (by polytime)
-    (ComputableInPolyTime.ite (by polytime) (by polytime)
-      (ComputableInPolyTime.ite (by polytime)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (by polytime)))
+  polytime [upPermList]
 
 @[local fun_prop]
 private theorem upSignList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1283,10 +1272,6 @@ private theorem tuckerRidgePort_polyTime {α : Type} {enc : α ↪ List Bool}
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun a => tuckerRidgePort (n a) (k a) (ps a) (sgs a) (r a))
       enc (encList encBits) := by
-  have _ : ComputableInPolyTime (fun a => decide ((ps a).getD (k a - 1) 0 = k a - 1))
-      enc encBool :=
-    (by polytime : ComputableInPolyTime (fun a => (ps a).getD (k a - 1) 0) enc encNat).decide_eq'
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
   polytime [tuckerRidgePort]
 
 @[local fun_prop]

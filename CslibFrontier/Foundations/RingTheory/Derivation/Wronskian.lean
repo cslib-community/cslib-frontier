@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Derivation.Determinant
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.Tactic.LinearCombination
 
@@ -100,10 +101,7 @@ theorem wronskian_ne_zero {F : Type*} [Field F] [Algebra F A] (δ : Derivation F
       have h0 := hrow 0
       simp only [Fin.val_zero, Function.iterate_zero, id_eq] at h0
       have hsum : c * ∑ j, l j • g j = 0 := by
-        rw [mul_sum, ← h0]
-        refine sum_congr rfl fun j _ => ?_
-        rw [hl j, Algebra.smul_def, Algebra.smul_def]
-        ring
+        sum_ring [← h0, hl, Algebra.smul_def]
       have hl0 := Fintype.linearIndependent_iff.1 hg l ((mul_eq_zero.1 hsum).resolve_left hc0)
       exact hv0 (funext fun j => by rw [hl j, hl0 j, zero_smul, Pi.zero_apply])
 

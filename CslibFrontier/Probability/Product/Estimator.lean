@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The product estimator
@@ -108,15 +109,7 @@ theorem sum_pi_mul_sum_sq (μ : PMF S) (g : S → ℝ) :
       simp only [hl] at h
       rw [h, hr]
   calc ∑ x : ι → S, ((pi fun _ => μ) x).toReal * (∑ i, g (x i)) ^ 2
-      = ∑ i, ∑ j, ∑ x : ι → S, ((pi fun _ => μ) x).toReal * (g (x i) * g (x j)) := by
-        have hx : ∀ x : ι → S, ((pi fun _ => μ) x).toReal * (∑ i, g (x i)) ^ 2 =
-            ∑ i, ∑ j, ((pi fun _ => μ) x).toReal * (g (x i) * g (x j)) := fun x => by
-          rw [sq, Finset.sum_mul_sum, Finset.mul_sum]
-          simp only [Finset.mul_sum]
-        simp only [hx]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.sum_comm]
+      = ∑ i, ∑ j, ∑ x : ι → S, ((pi fun _ => μ) x).toReal * (g (x i) * g (x j)) := by sum_ring
     _ = _ := by
         set A := ∑ a, (μ a).toReal * g a ^ 2
         set B := (∑ a, (μ a).toReal * g a) ^ 2

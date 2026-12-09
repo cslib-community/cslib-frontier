@@ -16,6 +16,7 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
@@ -225,9 +226,7 @@ private theorem shermanMorrison_inv {M : Matrix ι ι ℝ} (hM : M.PosDef)
     rw [Matrix.vecMulVec_mul, ← Matrix.mulVec_transpose, hT]
   have h3 : vecMulVec v v * vecMulVec u u = (v ⬝ᵥ u) • vecMulVec v u := by
     ext i j
-    simp only [Matrix.mul_apply, vecMulVec_apply, Matrix.smul_apply, smul_eq_mul, dotProduct,
-      Finset.sum_mul]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [Matrix.mul_apply, vecMulVec_apply, Matrix.smul_apply, smul_eq_mul, dotProduct]
   refine Matrix.inv_eq_right_inv ?_
   calc (M + t • vecMulVec v v) * (M⁻¹ - (t / denom) • vecMulVec u u)
       = M * M⁻¹ - (t / denom) • (M * vecMulVec u u) +
@@ -370,8 +369,7 @@ private theorem bss_lower_barrier_bound [Nonempty ι] {lam : ι → ℝ} {l δ :
   have hadd_le : δ * ΔL + (δ * ΔL) ^ 2 ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
     rw [hδΔL]
     refine (sum_sq_div_one_add_le hw_pos hsum_w1).trans_eq ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun k _ => by simp only [w]; ring
+    sum_ring [w]
   rw [le_div_iff₀ hΔL_pos]
   have hscaled : δ ^ 2 * ((1 / δ + ΔL) * ΔL) ≤ δ ^ 2 * ∑ k : ι, (lam k - (l + δ))⁻¹ ^ 2 := by
     have heq : δ ^ 2 * ((1 / δ + ΔL) * ΔL) = δ * ΔL + (δ * ΔL) ^ 2 := by field_simp [hδ.ne']
@@ -917,13 +915,9 @@ private theorem eigenbasis_sum_vecMulVec [DecidableEq V] {m : ℕ} (b : Fin m �
         vecMulVec (c i) (c i) =
           star (U : Matrix V V ℝ) * vecMulVec (b i) (b i) * (U : Matrix V V ℝ) := by
       ext k₁ k₂
-      simp only [c, vecMulVec_apply, Matrix.mul_apply, mulVec, dotProduct, Finset.sum_mul,
-        Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j₂ _ => Finset.sum_congr rfl fun j₁ _ => ?_
-      change (star (U : Matrix V V ℝ)) k₁ j₁ * b i j₁ *
-          ((star (U : Matrix V V ℝ)) k₂ j₂ * b i j₂) =
-        (star (U : Matrix V V ℝ)) k₁ j₁ * (b i j₁ * b i j₂) * (star (U : Matrix V V ℝ)) k₂ j₂
-      ring
+      rw [vecMulVec_apply, mul_comm]
+      sum_ring [c, vecMulVec_apply, Matrix.mul_apply, mulVec, dotProduct, Matrix.star_apply,
+        star_trivial]
     simp_rw [hterm, ← Matrix.sum_mul, ← Matrix.mul_sum]
     exact hdiag
   refine ⟨hdiag, hsum_c, fun i k hk => ?_⟩
@@ -947,8 +941,7 @@ private theorem isotropic_of_eigenbasis_vecs [DecidableEq V] {m : ℕ}
         ((Real.sqrt (lam k₂.val))⁻¹ * c i k₂.val)) =
         (Real.sqrt (lam k₁.val))⁻¹ * (Real.sqrt (lam k₂.val))⁻¹ *
           ∑ i : Fin m, c i k₁.val * c i k₂.val := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring
   rw [hpull]
   have hentry := congrFun (congrFun hsum_c k₁.val) k₂.val
   simp only [Matrix.sum_apply, vecMulVec_apply, diagonal_apply] at hentry

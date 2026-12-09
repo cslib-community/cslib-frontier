@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Product.ConditionalExpectation
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Split
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
@@ -63,8 +64,7 @@ theorem condExpect_sum_mul {κ : Type*} (μ : ∀ i, PMF (α i)) (s : Finset κ)
     (g : κ → (∀ i, α i) → ℝ) (A : Finset ι) (x : ∀ i, α i) :
     condExpect μ (fun y => ∑ k ∈ s, w k * g k y) A x =
       ∑ k ∈ s, w k * condExpect μ (g k) A x := by
-  simp only [condExpect, mul_sum, mul_left_comm _ (w _)]
-  rw [sum_comm]
+  sum_ring [condExpect]
 
 /-- Conditional expectation of a constant is that constant. -/
 @[simp] theorem condExpect_const (μ : ∀ i, PMF (α i)) (c : ℝ) (A : Finset ι) (x : ∀ i, α i) :
@@ -147,17 +147,11 @@ theorem sum_pi_mul_condExpect (μ : ∀ i, PMF (α i)) (f g : (∀ i, α i) → 
       ∑ x, (pi μ x).toReal * condExpect μ f A x * g x := by
   calc ∑ x, (pi μ x).toReal * f x * condExpect μ g A x
       = ∑ x, ∑ y, ((pi μ x).toReal * (fixedPi μ A x y).toReal) * f x * g y := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [condExpect, mul_sum]
-          exact sum_congr rfl fun y _ => by ring
-    _ = ∑ y, ∑ x, ((pi μ y).toReal * (fixedPi μ A y x).toReal) * f x * g y := by
-          rw [sum_comm]
-          refine sum_congr rfl fun y _ => sum_congr rfl fun x _ => ?_
-          rw [pi_mul_fixedPi_comm]
+          sum_ring [condExpect]
+    _ = ∑ x, ∑ y, ((pi μ y).toReal * (fixedPi μ A y x).toReal) * f x * g y :=
+          sum_congr rfl fun x _ => sum_congr rfl fun y _ => by rw [pi_mul_fixedPi_comm]
     _ = ∑ y, (pi μ y).toReal * condExpect μ f A y * g y := by
-          refine sum_congr rfl fun y _ => ?_
-          rw [condExpect, mul_sum, sum_mul]
-          exact sum_congr rfl fun x _ => by ring
+          sum_ring [condExpect]
 
 /-- Tower-law specialization: conditioning `g` on `A` preserves expectations weighted by any
 `A`-measurable factor `u`. -/
@@ -178,8 +172,7 @@ private theorem condExpect_condExpect (μ : ∀ i, PMF (α i)) (f : (∀ i, α i
   refine sum_congr rfl fun z _ => ?_
   have hprod : ∑ y, (fixedPi μ B x y).toReal * ((fixedPi μ A y z).toReal * f z) =
       (∑ y, (fixedPi μ B x y).toReal * (fixedPi μ A y z).toReal) * f z := by
-    rw [sum_mul]
-    exact sum_congr rfl fun y _ => by ring
+    sum_ring
   rw [hprod]
   congr 1
   simp only [fixedPi, pi_apply, ENNReal.toReal_prod, ← prod_mul_distrib]
@@ -243,8 +236,7 @@ private theorem anovaTerm_sum_mul {κ : Type*} (μ : ∀ i, PMF (α i)) (s : Fin
     (g : κ → (∀ i, α i) → ℝ) (T : Finset ι) (x : ∀ i, α i) :
     anovaTerm μ (fun y => ∑ k ∈ s, w k * g k y) T x =
       ∑ k ∈ s, w k * anovaTerm μ (g k) T x := by
-  simp only [anovaTerm, condExpect_sum_mul, mul_sum, mul_left_comm _ (w _)]
-  rw [sum_comm]
+  sum_ring [anovaTerm, condExpect_sum_mul]
 
 omit [Fintype ι] in
 /-- Alternating sum over `A ⊆ T` vanishes whenever `F` is invariant under toggling `i₀ ∈ T`. -/
@@ -391,19 +383,12 @@ private theorem sum_pi_mul_anovaTerm_mul_anovaTerm (μ : ∀ i, PMF (α i)) (f g
   calc ∑ x, (pi μ x).toReal * anovaTerm μ f T x * anovaTerm μ g T' x
       = ∑ B ∈ T'.powerset, (-1 : ℝ) ^ (T' \ B).card *
           ∑ A ∈ T.powerset, (-1 : ℝ) ^ (T \ A).card *
+            ∑ x, (pi μ x).toReal * condExpect μ f A x * condExpect μ g B x := by
+          sum_ring [anovaTerm]
+    _ = ∑ B ∈ T'.powerset, (-1 : ℝ) ^ (T' \ B).card *
+          ∑ A ∈ T.powerset, (-1 : ℝ) ^ (T \ A).card *
             ∑ x, (pi μ x).toReal * f x * condExpect μ g (A ∩ B) x := by
-          simp only [anovaTerm, mul_sum, sum_mul]
-          rw [sum_comm]
-          refine sum_congr rfl fun B _ => ?_
-          rw [sum_comm]
-          refine sum_congr rfl fun A _ => ?_
-          have hcond :
-              ∑ x, (pi μ x).toReal * ((-1 : ℝ) ^ (T \ A).card * condExpect μ f A x) *
-                  ((-1 : ℝ) ^ (T' \ B).card * condExpect μ g B x) =
-                ∑ x, (-1 : ℝ) ^ (T' \ B).card * ((-1 : ℝ) ^ (T \ A).card *
-                  ((pi μ x).toReal * condExpect μ f A x * condExpect μ g B x)) :=
-            sum_congr rfl fun x _ => by ring
-          rw [hcond, ← mul_sum, ← mul_sum, sum_pi_mul_condExpect_mul_condExpect, mul_sum, mul_sum]
+          simp_rw [sum_pi_mul_condExpect_mul_condExpect]
     _ = 0 := by
           refine sum_eq_zero fun B hB => ?_
           have hi₀B : i₀ ∉ B := fun h => hi₀T' ((mem_powerset.mp hB) h)
@@ -446,11 +431,7 @@ private theorem variance_eq_sum_anovaTerm_sq (μ : ∀ i, PMF (α i)) (f : (∀ 
       = ∑ T ∈ (univ : Finset ι).powerset with T ≠ ∅,
           ∑ T' ∈ (univ : Finset ι).powerset with T' ≠ ∅,
             ∑ x, (pi μ x).toReal * anovaTerm μ f T x * anovaTerm μ f T' x := by
-          simp_rw [mul_sum]
-          rw [sum_comm]
-          refine sum_congr rfl fun T _ => ?_
-          rw [sum_comm]
-          exact sum_congr rfl fun T' _ => sum_congr rfl fun x _ => by ring
+          sum_ring
     _ = ∑ T ∈ (univ : Finset ι).powerset with T ≠ ∅,
           ∑ x, (pi μ x).toReal * (anovaTerm μ f T x * anovaTerm μ f T x) := by
           refine sum_congr rfl fun T hT => ?_
@@ -468,11 +449,10 @@ private theorem variance_le_of_mem_Icc {Ω : Type*} [Fintype Ω] (ν : PMF Ω) {
   have hvar_le : ∑ x, (ν x).toReal * (h x - e) ^ 2 ≤ ∑ x, (ν x).toReal * (h x - m) ^ 2 := by
     have hid : ∑ x, (ν x).toReal * (h x - m) ^ 2 - ∑ x, (ν x).toReal * (h x - e) ^ 2 =
         (e - m) ^ 2 := by
-      have hexp : ∀ x, (ν x).toReal * (h x - m) ^ 2 - (ν x).toReal * (h x - e) ^ 2 =
-          2 * (e - m) * ((ν x).toReal * h x) + (m ^ 2 - e ^ 2) * (ν x).toReal := fun x => by ring
-      rw [← sum_sub_distrib]
-      simp_rw [hexp, sum_add_distrib, ← mul_sum, sum_toReal, mul_one]
-      change 2 * (e - m) * e + (m ^ 2 - e ^ 2) = (e - m) ^ 2
+      have h1 : ∑ x, (ν x).toReal * (h x - m) ^ 2 - ∑ x, (ν x).toReal * (h x - e) ^ 2 =
+          2 * (e - m) * e + (m ^ 2 - e ^ 2) * ∑ x, (ν x).toReal := by
+        sum_ring [sub_sq, mul_add, mul_sub, e]
+      rw [h1, sum_toReal]
       ring
     linarith [sq_nonneg (e - m)]
   refine hvar_le.trans ?_
@@ -545,9 +525,7 @@ private theorem anovaTerm_mixture_sq_le {κ : Type*} [Fintype κ] (μ : ∀ i, P
       ≤ ∑ x, (pi μ x).toReal * (τ * ∑ k, w k * anovaTerm μ (h k) T x ^ 2) :=
         sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hcs x) ENNReal.toReal_nonneg
     _ = τ * ∑ k, w k * ∑ x, (pi μ x).toReal * anovaTerm μ (h k) T x ^ 2 := by
-        simp_rw [mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun k _ => sum_congr rfl fun x _ => by ring
+        sum_ring
 
 /-- **Suffix conditional variance bound** on an arbitrary finite product probability space
 `PMF.pi μ`: if `P = ∑ k, w k * h k` is a convex mixture (`w k ≥ 0`, `∑ w k = 1`) of
@@ -570,8 +548,7 @@ theorem variance_juntaMixture_le {κ : Type*} [Fintype κ] (μ : ∀ i, PMF (α 
           sum_le_sum fun T hT => anovaTerm_mixture_sq_le μ hw0 hdep hτ (mem_filter.mp hT).2
     _ = τ * ∑ k, w k * ∑ T ∈ (univ : Finset ι).powerset with T ≠ ∅,
           ∑ x, (pi μ x).toReal * anovaTerm μ (h k) T x ^ 2 := by
-          rw [← mul_sum, sum_comm]
-          exact congrArg (τ * ·) (sum_congr rfl fun k _ => (mul_sum _ _ _).symm)
+          sum_ring
     _ = τ * ∑ k, w k * ∑ x, (pi μ x).toReal *
           (h k x - ∑ y, (pi μ y).toReal * h k y) ^ 2 := by
           refine congrArg (τ * ·) (sum_congr rfl fun k _ => ?_)
@@ -580,7 +557,7 @@ theorem variance_juntaMixture_le {κ : Type*} [Fintype κ] (μ : ∀ i, PMF (α 
           refine mul_le_mul_of_nonneg_left (sum_le_sum fun k _ => ?_) hτ0
           exact mul_le_mul_of_nonneg_left (variance_le_of_mem_Icc (pi μ) (hh k) hL) (hw0 k)
     _ = L ^ 2 * τ / 4 := by
-          rw [← sum_mul, hw1, one_mul]
+          rw [← sum_mul, hw1]
           ring
 
 /-- Specialization of `variance_juntaMixture_le` to `[-1, 1]`-valued mixtures (`L = 2`), giving

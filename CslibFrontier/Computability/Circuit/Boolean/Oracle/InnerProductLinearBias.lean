@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -329,17 +329,14 @@ theorem abs_expect_dotProductZeroSet_sub_dotProductOneSet_le_sqrt_var {M q : ℕ
       ∑ S ∈ univ.erase (∅ : Finset (Fin r)), fourierCoeff gt S *
         fourierCoeff (fun z : BitString (M + M) => signVal (fstBits z ⬝ᵥ sndBits z))
           (adjointMask L' S) := by
-    have hrew : (fun z : BitString (M + M) => signVal (fstBits z ⬝ᵥ sndBits z) * gt (L' z)) =
-        fun z => ∑ S : Finset (Fin r), fourierCoeff gt S *
-          (signVal (fstBits z ⬝ᵥ sndBits z) * chi ℝ (adjointMask L' S) z) := funext fun z => by
-      rw [← sum_fourierCoeff_mul_chi gt (L' z), mul_sum]
-      exact sum_congr rfl fun S _ => by rw [chi_comp_linearMap L' S z]; ring
     have hlin : (𝔼 z : BitString (M + M), signVal (fstBits z ⬝ᵥ sndBits z) * gt (L' z)) =
         ∑ S : Finset (Fin r), fourierCoeff gt S *
           fourierCoeff (fun z : BitString (M + M) => signVal (fstBits z ⬝ᵥ sndBits z))
             (adjointMask L' S) := by
-      rw [hrew, Finset.expect_sum_comm]
-      exact sum_congr rfl fun S _ => by rw [← Finset.mul_expect]; rfl
+      conv_lhs =>
+        enter [2, z, 2]
+        rw [← sum_fourierCoeff_mul_chi gt (L' z)]
+      sum_ring [fourierCoeff, Fintype.expect_eq_sum_div_card, chi_comp_linearMap]
     rw [hlin, ← Finset.add_sum_erase univ _ (mem_univ ∅), hexp_gt,
       show adjointMask L' ∅ = ∅ by ext i; simp [adjointMask]]
     simp only [fourierCoeff_empty, expect_signVal_dotProduct_fstBits_sndBits, zpow_neg,

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -80,11 +80,8 @@ theorem bernoulliAverage_forall_parityOn_eq (p : ℝ) (grp : ι → G) (y : G �
       rw [Finset.prod_boole]
       simp
     rw [h1, prod_congr rfl fun g _ => ite_eq_eq_neg_one_pow _ _, prod_div_distrib, prod_const,
-      card_univ, prod_one_add, sum_div]
-    refine sum_congr rfl fun T _ => ?_
-    rw [← hchi, prod_mul_distrib]
-    simp only [chi_eq_neg_one_pow_parityOn, ha]
-    ring
+      card_univ, prod_one_add]
+    sum_ring [← hchi, prod_mul_distrib, chi_eq_neg_one_pow_parityOn, ha]
   have hpow (T : Finset G) : (1 - 2 * p) ^ #{i | grp i ∈ T} =
       ∏ g ∈ T, (1 - 2 * p) ^ #{i | grp i = g} := by
     rw [← prod_const, prod_filter_mem_eq_prod_prod grp T]
@@ -92,9 +89,7 @@ theorem bernoulliAverage_forall_parityOn_eq (p : ℝ) (grp : ι → G) (y : G �
   simp_rw [hind]
   rw [bernoulliAverage_sum]
   simp_rw [bernoulliAverage_const_mul, bernoulliAverage_chi, hpow]
-  rw [prod_div_distrib, prod_const, card_univ, prod_one_add, sum_div]
-  refine sum_congr rfl fun T _ => ?_
-  rw [prod_mul_distrib]
-  ring
+  rw [prod_div_distrib, prod_const, card_univ, prod_one_add]
+  sum_ring [prod_mul_distrib]
 
 end Cslib.BitString

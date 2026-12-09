@@ -62,11 +62,6 @@ theorem computableInPolyTime_orderedConstraints :
   simp only [orderedConstraints, List.mapIdx_eq_zipIdx_map]
   apply ComputableInPolyTime.mapWithInput
     ((ComputableInPolyTime.zipIdx _).comp (by polytime))
-  let encRow := encProd (encConstraint encUnit encNat) encUnary
-  have _ : ComputableInPolyTime
-      (fun p : (CSP Unit ℕ × RotationCertificate) × (Constraint Unit ℕ × ℕ) => p.2.2)
-      (encProd encOrderInput encRow) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
   have _ := forward_polyTime
   have _ := swapTail3_polyTime
   polytime [encOrderInput]

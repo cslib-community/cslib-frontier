@@ -13,6 +13,8 @@ import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -162,14 +164,9 @@ theorem talagrandConvexDist_sq_le_sum_disagree_sq [∀ i, Finite (α i)]
       Real.sqrt (∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2) := by
     refine ciSup_le fun ⟨w, hw0, hw1⟩ => ?_
     set m := ⨅ y : {y // y ∈ A}, weightedHammingDist w x y.val
-    have hm_le : m ≤ ∑ y, (ν y).toReal * weightedHammingDist w x y := by
-      calc m = ∑ y, (ν y).toReal * m := by rw [← Finset.sum_mul, sum_toReal, one_mul]
-        _ ≤ ∑ y, (ν y).toReal * weightedHammingDist w x y := by
-            refine Finset.sum_le_sum fun y _ => ?_
-            by_cases hy : y ∈ ν.support
-            · exact mul_le_mul_of_nonneg_left
-                (ciInf_le (weightedHammingDist_bddBelow hw0 x A) ⟨y, hν hy⟩) ENNReal.toReal_nonneg
-            · rw [PMF.mem_support_iff, Classical.not_not] at hy; simp [hy]
+    have hm_le : m ≤ ∑ y, (ν y).toReal * weightedHammingDist w x y :=
+      le_sum_toReal_mul_of_support ν fun y hy =>
+        ciInf_le (weightedHammingDist_bddBelow hw0 x A) ⟨y, hν hy⟩
     have hexp : ∑ y, (ν y).toReal * weightedHammingDist w x y =
         ∑ i : ι, w i * (ν.toOuterMeasure {y | x i ≠ y i}).toReal := by
       rw [← sum_map_mul ν (x, ·) (fun uv => weightedHammingDist w uv.1 uv.2)]
@@ -408,12 +405,8 @@ theorem sum_toReal_mul_talagrandConvexDist_sq_le_of_couplings [DecidableEq ι] [
           (2 * ∑ i : ι, ((conditionalSnd ωP x).toOuterMeasure {z | x i ≠ z i}).toReal ^ 2 +
             2 * ∑ z, ((conditionalSnd ωP x) z).toReal *
               ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
-                {y | z i ≠ y i}).toReal ^ 2) := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        by_cases hx : x ∈ P.support
-        · exact mul_le_mul_of_nonneg_left
-            (glued_conditional_disagree_le hA hωP hωA hx) ENNReal.toReal_nonneg
-        · rw [PMF.mem_support_iff, Classical.not_not] at hx; simp [hx]
+                {y | z i ≠ y i}).toReal ^ 2) :=
+        sum_toReal_mul_mono_support P fun x hx => glued_conditional_disagree_le hA hωP hωA hx
     _ = 2 * condDisagreeSqLeft ωP +
           2 * ∑ z, (∑ x, (P x).toReal * ((conditionalSnd ωP x) z).toReal) *
             ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
