@@ -440,7 +440,7 @@ theorem finrank_le_finrank_add_two_mul_card_of_clean_cover {n : ℕ}
 
 /-- Elementary tripartition of `Fin n` into two regions of size at most `m` and a remainder of
 size `n - 2 * m`. -/
-theorem exists_tripartition_of_le (n m : ℕ) :
+private theorem exists_tripartition_of_le (n m : ℕ) :
     ∃ A B R : Finset (Fin n), A.card ≤ m ∧ B.card ≤ m ∧ R.card = n - 2 * m ∧
       ∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R := by
   let A : Finset (Fin n) := Finset.univ.filter fun i => i.val < m
@@ -476,7 +476,7 @@ theorem exists_tripartition_of_le (n m : ℕ) :
 
 /-- If `M₁, M₂` are decoupled for a generating set `G` of `V` and `p ∈ V^⊥` is supported on
 `M₁ ∪ M₂`, then the coordinate restriction `pauliRestrict M₁ p` also lies in `V^⊥`. -/
-theorem pauliRestrict_mem_sympOrth_of_isDecoupled {n : ℕ} {G : Finset (PauliVec n)}
+private theorem pauliRestrict_mem_sympOrth_of_isDecoupled {n : ℕ} {G : Finset (PauliVec n)}
     {V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = V)
     {M₁ M₂ : Finset (Fin n)} (hdec : IsDecoupled G M₁ M₂)
@@ -519,7 +519,7 @@ private theorem isDecoupled_biUnion_right {n : ℕ} {ι : Type*} {G : Finset (Pa
 
 /-- Splitting a cleaning operator `g ∈ span G` into its generators touching `M` and generators
 disjoint from `M` localizes `p + gIn` to `S ∪ (extBoundary G M)`. -/
-theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
+private theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
     {V : Submodule (ZMod 2) (PauliVec n)}
     (hG : Submodule.span (ZMod 2) (G : Set (PauliVec n)) = V)
     {M S : Finset (Fin n)} {p g : PauliVec n}

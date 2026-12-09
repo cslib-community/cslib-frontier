@@ -142,17 +142,25 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List 
     exact hS.trans (by nlinarith [Nat.zero_le (N * N * N)])
   · obtain ⟨hD, hV⟩ := hd hz
     obtain ⟨hQ, hP, _, hRel, hNames⟩ := State.component_size_le_encoding encRel I
-    have hM : I.body.occurrences.length ≤ N := by dsimp [N, scale, I]; omega
-    have hq : J.body.length ≤ 4 * N := by rw [hb, CSP.relabel, List.length_map]; omega
+    have hM : I.body.occurrences.length ≤ N := by
+      dsimp [N, scale, I]
+      omega
+    have hq : J.body.length ≤ 4 * N := by
+      rw [hb, CSP.relabel, List.length_map]
+      omega
     have hm : J.body.occurrences.length ≤ 4 * N := by
       rw [← CSP.vars_length_eq_occurrences, hb, CSP.vars_relabel, List.length_map,
         CSP.vars_length_eq_occurrences]
       omega
-    have hp' : J.ports.length ≤ 4 * N := by rw [ht, List.length_map, List.length_drop]; omega
+    have hp' : J.ports.length ≤ 4 * N := by
+      rw [ht, List.length_map, List.length_drop]
+      omega
     have hr : ((J.body.map Constraint.rel).map fun r => (encRel r).length).sum ≤ 4 * N := by
       have hmap : J.body.map Constraint.rel = I.body.map Constraint.rel := by
-        rw [hb, CSP.relabel, List.map_map]; rfl
-      rw [hmap]; omega
+        rw [hb, CSP.relabel, List.map_map]
+        rfl
+      rw [hmap]
+      omega
     have hw : ∀ z ∈ J.body.vars ++ J.ports, z.size ≤ 4 * N := fun z hz => by
       have hmem : z ∈ I.body.vars ++ I.ports := by
         rcases List.mem_append.mp hz with h | h
@@ -162,8 +170,10 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (p : State Rel × List 
         · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp (ht ▸ h)
           exact hn v (List.mem_append_right _ ((List.drop_sublist _ _).subset hv))
       exact (hNames z hmem).trans (by omega)
-    exact State.encoding_length_le encRel J (4 * N) hq hm hp' (by rw [hD]; omega) hr hw
-      fun v hv => (Nat.size_le_self v).trans (by have := hV v hv; omega)
+    exact State.encoding_length_le encRel J (4 * N) hq hm hp' (hD ▸ by omega) hr hw
+      fun v hv => (Nat.size_le_self v).trans <| by
+        have := hV v hv
+        omega
 
 /-- Close one actual run in plain polynomial time on EVERY raw State and binary metadata
 list. Source list projections and unary counts fund the internal prefix envelope; malformed

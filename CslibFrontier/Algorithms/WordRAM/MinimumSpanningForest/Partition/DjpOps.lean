@@ -84,8 +84,10 @@ theorem realizes_partTryInsertEdge : Realizes .exact
       StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid]
   all_goals first
-    | (have := (hbr trivial).1; fits)
-    | (have := ((hbr trivial).2 trivial).1; fits)
+    | have := (hbr trivial).1
+      fits
+    | have := ((hbr trivial).2 trivial).1
+      fits
     | fits
 
 /-- Unfolding equation for `partTryInsertEdge`. -/

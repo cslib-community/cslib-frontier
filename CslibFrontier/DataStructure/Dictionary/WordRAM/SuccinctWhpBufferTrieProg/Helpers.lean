@@ -334,7 +334,7 @@ theorem bufBindMkRt_spec {α : Type} {c U V w n_max base ep cost : ℕ}
       rw [hrt_st, hrt_res]
       exact fun hm => hvp ⟨hm.1, (mkBufRt_endAddr_le hep).trans hm.2⟩)
 
-theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
+private theorem bufBindMkRt_rwConfined {α : Type} {c U V w n_max base ep : ℕ}
     {R W : Set ℕ} {s : Memory.State} {rtProg : BufRt → Memory.Prog α}
     (henv : WhpLargeEnv c U V w n_max w base)
     (hrw : Memory.RWConfined R W s (rtProg (mkBufRt c U V w n_max base ep))) :

@@ -409,7 +409,8 @@ private theorem realizes_partWriteLocalEdge : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
   all_goals first
-    | (rw [partWriteStride4Safe_def]; exact ⟨h16, hd_lt⟩)
+    | rw [partWriteStride4Safe_def]
+      exact ⟨h16, hd_lt⟩
     | fits
 
 /-- Unfolding equation for `partWriteLocalEdge`. -/

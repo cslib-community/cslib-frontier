@@ -1302,7 +1302,7 @@ theorem length_encCleanSignState_runSign_le {K : Type*} [Field K] {b r H : ℕ}
 and `bound m k < 8 * H * m.size + k + kMin * Δ`, the coupled parameters satisfy `0 < k`,
 `d * r * (s - 1) < m`, `m ≤ 2 ^ k - 1`, and `bound m k < (d + 1) * r * k`. -/
 theorem cleanSpaceBound_lt_catalyticBankBits {d s r : ℕ} (H kMin Δ : ℕ) {bound : ℕ → ℕ → ℕ}
-    (hs : 2 ≤ s) (hkMin : 1 ≤ kMin) (hdr : 2 ^ (kMin - 1) ≤ d * r + 1)
+    (hs : 2 ≤ s) (hdr : 2 ^ (kMin - 1) ≤ d * r + 1)
     (hr : 8 * H + 1 + Δ ≤ (d + 1) * r)
     (hbound : ∀ m k, bound m k < 8 * H * m.size + k + kMin * Δ) :
     let m := d * r * (s - 1) + 1
@@ -1351,7 +1351,7 @@ theorem cleanSignSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
   exact cleanSpaceBound_lt_catalyticBankBits H 4
     (H * (2 * d.size + (d + 1).size + 9) + (d + 1).size + 11)
-    (bound := fun m k => cleanSignSpaceBound d m k H) hs (by decide)
+    (bound := fun m k => cleanSignSpaceBound d m k H) hs
     (by change 8 ≤ d * r + 1; omega) (by linarith) fun m k => by
       unfold cleanSignSpaceBound signFrameBits; nlinarith
 

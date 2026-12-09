@@ -1912,92 +1912,9 @@ private theorem interlaces_X_sub_C_mul_sub_sum :
             · exact pow_ne_zero _ (by norm_num) hp0
             · exact hvw_not hr0
           exact Finset.sum_pos' hterm_ge ⟨vw, hvw_S, hterm_pos⟩
-        let S_coeff : ℝ := ∑ i ∈ range (m + 1), |P.coeff i|
-        have hS_nn : 0 ≤ S_coeff := Finset.sum_nonneg fun _ _ => abs_nonneg _
-        have hP_asymp : ∀ x : ℝ, 1 ≤ |x| →
-            |P.eval x - x ^ (m + 1)| ≤ S_coeff * |x| ^ m := by
-          intro x hx
-          have hev : P.eval x - x ^ (m + 1) = ∑ i ∈ range (m + 1), P.coeff i * x ^ i := by
-            rw [Polynomial.eval_eq_sum_range, hP_deg, Finset.sum_range_succ, ← hP_deg,
-              hP_mon.coeff_natDegree, one_mul, hP_deg, add_sub_cancel_right]
-          rw [hev]
-          calc |∑ i ∈ range (m + 1), P.coeff i * x ^ i|
-              ≤ ∑ i ∈ range (m + 1), |P.coeff i * x ^ i| := Finset.abs_sum_le_sum_abs _ _
-            _ ≤ ∑ i ∈ range (m + 1), |P.coeff i| * |x| ^ m := Finset.sum_le_sum fun i hi => by
-                rw [abs_mul, abs_pow]
-                exact mul_le_mul_of_nonneg_left
-                  (pow_le_pow_right₀ hx (Nat.le_of_lt_succ (mem_range.mp hi))) (abs_nonneg _)
-            _ = S_coeff * |x| ^ m := (Finset.sum_mul _ _ _).symm
-        let U : ℝ := max (max (orderedRoot Q (m - 1) + 1) 1) (S_coeff + 2)
-        have hU_gt : orderedRoot Q (m - 1) < U := by
-          have := (le_max_left (orderedRoot Q (m - 1) + 1) 1).trans
-            (le_max_left (max (orderedRoot Q (m - 1) + 1) 1) (S_coeff + 2))
-          linarith
-        have hU1 : 1 ≤ U := (le_max_right _ 1).trans (le_max_left _ _)
-        have hUS : S_coeff + 2 ≤ U := le_max_right _ _
-        have hU_pos_ev : 0 < P.eval U := by
-          have hUp : 0 < U := by linarith
-          have hbd := hP_asymp U (by rwa [abs_of_nonneg hUp.le])
-          rw [abs_of_nonneg hUp.le] at hbd
-          have hlt : S_coeff * U ^ m < U ^ (m + 1) := by
-            rw [pow_succ']
-            exact mul_lt_mul_of_pos_right (by linarith) (pow_pos hUp m)
-          linarith [(abs_le.mp hbd).left]
-        let M_neg : ℝ := max (max (-orderedRoot Q 0 + 1) 1) (S_coeff + 2)
-        have hM_gt : -orderedRoot Q 0 + 1 ≤ M_neg := (le_max_left _ 1).trans (le_max_left _ _)
-        have hM1 : 1 ≤ M_neg := (le_max_right _ 1).trans (le_max_left _ _)
-        have hMS : S_coeff + 2 ≤ M_neg := le_max_right _ _
-        let L₀ : ℝ := -M_neg
-        have hL₀_lt : L₀ < orderedRoot Q 0 := by dsimp [L₀]; linarith
-        have hL₀_pos_ev : 0 < (-1 : ℝ) ^ (m + 1) * P.eval L₀ := by
-          have hMp : 0 < M_neg := by linarith
-          have hbd := hP_asymp L₀ (by dsimp [L₀]; rwa [abs_neg, abs_of_nonneg hMp.le])
-          dsimp only [L₀] at hbd
-          rw [abs_neg, abs_of_nonneg hMp.le] at hbd
-          have hlt : S_coeff * M_neg ^ m < M_neg ^ (m + 1) := by
-            rw [pow_succ']
-            exact mul_lt_mul_of_pos_right (by linarith) (pow_pos hMp m)
-          have h1 : (-1 : ℝ) ^ (m + 1) * (-M_neg) ^ (m + 1) = M_neg ^ (m + 1) := by
-            rw [← mul_pow]; ring
-          have h2 : |(-1 : ℝ) ^ (m + 1) * (P.eval (-M_neg) - (-M_neg) ^ (m + 1))| ≤
-              S_coeff * M_neg ^ m := by
-            rwa [abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul]
-          have hleft := (abs_le.mp h2).left
-          dsimp only [L₀]
-          linarith
-        let pts : Fin (m + 2) → ℝ := fun j =>
-          if j.val = 0 then L₀
-          else if j.val < m + 1 then orderedRoot Q (j.val - 1)
-          else U
-        have hpts_strict : StrictMono pts := Fin.strictMono_iff_lt_succ.mpr fun j => by
-          by_cases hj0 : j.val = 0
-          · simp only [pts, Fin.val_castSucc, Fin.val_succ, hj0, ite_true, Nat.zero_add,
-              one_ne_zero, ite_false, show 1 < m + 1 by omega, Nat.sub_self]
-            exact hL₀_lt
-          · by_cases hj_lt : j.val + 1 < m + 1
-            · simp only [pts, Fin.val_castSucc, Fin.val_succ, hj0, ite_false,
-                show j.val < m + 1 by omega, Nat.succ_ne_zero, hj_lt, ite_true]
-              rw [show j.val + 1 - 1 = (j.val - 1) + 1 by omega]
-              exact hstrict_Q (j.val - 1) (by omega)
-            · have hjeq : j.val = m := by omega
-              dsimp only [pts, Fin.val_castSucc, Fin.val_succ]
-              rw [ite_eq_right hj0, ite_eq_left (by omega), ite_eq_right (by omega),
-                ite_eq_right (by omega), hjeq]
-              exact hU_gt
-        have hpts_sign : ∀ j : Fin (m + 2), 0 < (-1 : ℝ) ^ (m + 1 - j.val) * P.eval (pts j) := by
-          intro j
-          by_cases hj0 : j.val = 0
-          · simp only [pts, hj0, ite_true, Nat.sub_zero]; exact hL₀_pos_ev
-          · by_cases hj_lt : j.val < m + 1
-            · simp only [pts, hj0, hj_lt, ite_false, ite_true,
-                show m + 1 - j.val = m - (j.val - 1) by omega]
-              exact hsign_Q (j.val - 1) (by omega)
-            · have hjeq : j.val = m + 1 := by omega
-              dsimp only [pts]
-              rw [ite_eq_right hj0, ite_eq_right hj_lt, hjeq, Nat.sub_self, pow_zero, one_mul]
-              exact hU_pos_ev
-        exact (isRealRooted_and_interlaces_of_sign_alternation hP_mon hP_deg hQ (by omega)
-          hpts_strict (fun k hk => by simp [pts, show k < m by omega]) hpts_sign).2
+        exact (isRealRooted_and_interlaces_of_root_sign_alternation hP_mon hP_deg hQ (by omega)
+          (fun k hk => hstrict_Q k (hQ_deg ▸ hk))
+          (fun k hk => by rw [hQ_deg]; exact hsign_Q k (hQ_deg ▸ hk))).2
 
 private theorem matchingPoly_isRealRooted_and_interlaces_ind :
     ∀ (n : ℕ) {W : Type*} [Fintype W] [DecidableEq W]

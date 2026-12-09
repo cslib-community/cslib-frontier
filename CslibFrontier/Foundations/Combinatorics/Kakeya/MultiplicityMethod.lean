@@ -1427,47 +1427,24 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
   exact hcoeff.symm
 
-private theorem choose_add_mul_factorial_eq_prod (A n : ℕ) :
-    Nat.choose (A + n) n * n.factorial = ∏ j ∈ Finset.range n, (A + 1 + j) := by
-  rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range,
-    ← Finset.prod_range_reflect (fun j => A + 1 + j) n]
-  refine Finset.prod_congr rfl fun j hj => ?_
-  have hj' := Finset.mem_range.mp hj
-  omega
-
-/-- Lower bound `(A + 1) ^ n ≤ Nat.choose (A + n) n * n.factorial`. -/
-theorem succ_pow_le_choose_add_mul_factorial (A n : ℕ) :
-    (A + 1) ^ n ≤ Nat.choose (A + n) n * n.factorial := by
-  rw [choose_add_mul_factorial_eq_prod]
-  calc
-    (A + 1) ^ n = ∏ _j ∈ Finset.range n, (A + 1) := by rw [Finset.prod_const, Finset.card_range]
-    _ ≤ ∏ j ∈ Finset.range n, (A + 1 + j) := Finset.prod_le_prod fun j _ => by omega
-
-/-- Upper bound `Nat.choose (A + n) n * n.factorial ≤ (A + n) ^ n`. -/
-theorem choose_add_mul_factorial_le_pow (A n : ℕ) :
-    Nat.choose (A + n) n * n.factorial ≤ (A + n) ^ n := by
-  rw [choose_add_mul_factorial_eq_prod]
-  calc
-    ∏ j ∈ Finset.range n, (A + 1 + j) ≤ ∏ _j ∈ Finset.range n, (A + n) :=
-      Finset.prod_le_prod fun j hj => by
-        have := Finset.mem_range.mp hj
-        omega
-    _ = (A + n) ^ n := by rw [Finset.prod_const, Finset.card_range]
-
 private theorem pow_le_card_mul_pow_of_choose_le {K d m n : ℕ} (hm : 1 ≤ m)
     (h : Nat.choose (d + n) n ≤ K * Nat.choose (m + n - 1) n) :
     d ^ n ≤ K * (m + n) ^ n := by
-  have hmul : Nat.choose (d + n) n * n.factorial ≤ K * (Nat.choose (m + n - 1) n * n.factorial) :=
-    (mul_assoc K _ _).symm ▸ Nat.mul_le_mul_right n.factorial h
-  have hrew : m + n - 1 = (m - 1) + n := by omega
+  have hmul : n.factorial * Nat.choose (d + n) n ≤
+      K * (n.factorial * Nat.choose (m + n - 1) n) := by
+    rw [← mul_left_comm]
+    exact Nat.mul_le_mul_left n.factorial h
+  have hrhs : n.factorial * Nat.choose (m + n - 1) n ≤ (m + n - 1) ^ n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    simpa only [Nat.sub_add_cancel hm, Nat.sub_add_comm hm] using
+      Nat.ascFactorial_le_pow_add (m - 1) n
   calc
     d ^ n ≤ (d + 1) ^ n := Nat.pow_le_pow_left (Nat.le_succ d) n
-    _ ≤ Nat.choose (d + n) n * n.factorial := succ_pow_le_choose_add_mul_factorial d n
-    _ ≤ K * (Nat.choose (m + n - 1) n * n.factorial) := hmul
-    _ ≤ K * (m - 1 + n) ^ n := by
-      rw [hrew]
-      exact Nat.mul_le_mul_left _ (choose_add_mul_factorial_le_pow (m - 1) n)
-    _ ≤ K * (m + n) ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) n)
+    _ ≤ (d + 1).ascFactorial n := Nat.pow_succ_le_ascFactorial (d + 1) n
+    _ = n.factorial * Nat.choose (d + n) n := Nat.ascFactorial_eq_factorial_mul_choose d n
+    _ ≤ K * (n.factorial * Nat.choose (m + n - 1) n) := hmul
+    _ ≤ K * (m + n - 1) ^ n := Nat.mul_le_mul_left _ hrhs
+    _ ≤ K * (m + n) ^ n := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le _ 1) n)
 
 private theorem dkss_min_eq {k q : ℕ} (hk : 1 ≤ k) (hq : 2 ≤ q) :
     min (k * q * q) (k * (2 * q - 1) * q - (k * q - 1) * (q - 1)) = k * q ^ 2 := by
@@ -1490,18 +1467,19 @@ private theorem card_kakeya_ge_dkss_step {F : Type*} [Field F] [Fintype F] {n : 
   have hbound := card_kakeya_mul_choose_ge hn hℓk
     (Nat.mul_le_mul_left k (show q ≤ 2 * q - 1 by omega)) hK
   rw [dkss_min_eq hk hq] at hbound
-  have hmul_fac : Nat.choose (k * q ^ 2 - 1 + n) n * n.factorial ≤
-      K.card * (Nat.choose (mk + n - 1) n * n.factorial) :=
-    (mul_assoc K.card _ _).symm ▸ Nat.mul_le_mul_right n.factorial hbound
-  have hlhs_tight : (k * q ^ 2) ^ n ≤ Nat.choose (k * q ^ 2 - 1 + n) n * n.factorial := by
-    have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
-    have heq : k * q ^ 2 - 1 + 1 = k * q ^ 2 := Nat.sub_add_cancel hk1
-    rw [← heq]
-    exact succ_pow_le_choose_add_mul_factorial (k * q ^ 2 - 1) n
+  have hmul_fac : n.factorial * Nat.choose (k * q ^ 2 - 1 + n) n ≤
+      K.card * (n.factorial * Nat.choose (mk + n - 1) n) := by
+    rw [← mul_left_comm]
+    exact Nat.mul_le_mul_left n.factorial hbound
+  have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
+  have hlhs_tight : (k * q ^ 2) ^ n ≤ n.factorial * Nat.choose (k * q ^ 2 - 1 + n) n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose, Nat.sub_add_cancel hk1]
+    exact Nat.pow_succ_le_ascFactorial (k * q ^ 2) n
   have hmk_pos : 1 ≤ mk := Nat.mul_pos hk (by omega)
-  have hrhs_pow : Nat.choose (mk + n - 1) n * n.factorial ≤ (mk + n - 1) ^ n := by
-    rw [show mk + n - 1 = (mk - 1) + n by omega]
-    exact choose_add_mul_factorial_le_pow (mk - 1) n
+  have hrhs_pow : n.factorial * Nat.choose (mk + n - 1) n ≤ (mk + n - 1) ^ n := by
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    simpa only [Nat.sub_add_cancel hmk_pos, Nat.sub_add_comm hmk_pos] using
+      Nat.ascFactorial_le_pow_add (mk - 1) n
   have hnat_tight : (k * q ^ 2) ^ n ≤ K.card * (mk + n) ^ n :=
     hlhs_tight.trans (hmul_fac.trans (Nat.mul_le_mul_left _
       (hrhs_pow.trans (Nat.pow_le_pow_left (by omega) n))))

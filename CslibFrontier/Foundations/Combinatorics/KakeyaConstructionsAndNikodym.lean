@@ -309,8 +309,6 @@ theorem monicCurveKakeya_card_bound {F : Type*} [Field F] [Fintype F]
     by_contra hlt
     push Not at hlt
     obtain ⟨P, hP_ne, hP_deg, hP_van⟩ := exists_ne_zero_forall_vanishesToOrder hn K hlt
-    set D := P.totalDegree
-    set PD := MvPolynomial.homogeneousComponent D P
     have hline_ineq : ∀ j : ℕ, j < r → s * (d - j) < q * (m - j) := by
       intro j hj
       have hj_le_r : j ≤ q * ℓ - 1 := by omega
@@ -385,19 +383,23 @@ theorem monicCurveKakeya_card_bound {F : Type*} [Field F] [Fintype F]
     rw [hc0, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
     exact hcoeff.symm
   -- Convert the binomial inequality to scaled powers of `ℓ`.
-  have hlhs_le : (ℓ * q ^ 2) ^ n ≤ Nat.choose (d + n) n * n.factorial := by
-    rw [show ℓ * q ^ 2 = d + 1 by rw [hd_add, mul_comm]]
-    exact succ_pow_le_choose_add_mul_factorial d n
-  have hrhs_le : Nat.choose (m + n - 1) n * n.factorial ≤
+  have hlhs_le : (ℓ * q ^ 2) ^ n ≤ n.factorial * Nat.choose (d + n) n := by
+    rw [show ℓ * q ^ 2 = d + 1 by rw [hd_add, mul_comm], ← Nat.ascFactorial_eq_factorial_mul_choose]
+    exact Nat.pow_succ_le_ascFactorial (d + 1) n
+  have hrhs_le : n.factorial * Nat.choose (m + n - 1) n ≤
       (ℓ * ((s + 1) * q - s) + n) ^ n := by
-    rw [show m + n - 1 = (m - 1) + n by omega]
-    exact (choose_add_mul_factorial_le_pow (m - 1) n).trans
-      (Nat.pow_le_pow_left (by have : m = ℓ * ((s + 1) * q - s) := mul_comm _ _; omega) n)
+    have hm1 : 1 ≤ m := by omega
+    rw [← Nat.ascFactorial_eq_factorial_mul_choose']
+    have h1 : m.ascFactorial n ≤ (m + n - 1) ^ n := by
+      simpa only [Nat.sub_add_cancel hm1, Nat.sub_add_comm hm1] using
+        Nat.ascFactorial_le_pow_add (m - 1) n
+    exact h1.trans (Nat.pow_le_pow_left
+      (by have : m = ℓ * ((s + 1) * q - s) := mul_comm _ _; omega) n)
   calc (ℓ * q ^ 2) ^ n
-      ≤ Nat.choose (d + n) n * n.factorial := hlhs_le
-    _ ≤ (K.card * Nat.choose (m + n - 1) n) * n.factorial :=
-        Nat.mul_le_mul_right n.factorial hchoose_le
-    _ = K.card * (Nat.choose (m + n - 1) n * n.factorial) := mul_assoc _ _ _
+      ≤ n.factorial * Nat.choose (d + n) n := hlhs_le
+    _ ≤ n.factorial * (K.card * Nat.choose (m + n - 1) n) :=
+        Nat.mul_le_mul_left n.factorial hchoose_le
+    _ = K.card * (n.factorial * Nat.choose (m + n - 1) n) := mul_left_comm _ _ _
     _ ≤ K.card * (ℓ * ((s + 1) * q - s) + n) ^ n := Nat.mul_le_mul_left K.card hrhs_le
 
 /-! ### 2. Explicit Kakeya constructions in odd and even characteristic & unified pincer -/

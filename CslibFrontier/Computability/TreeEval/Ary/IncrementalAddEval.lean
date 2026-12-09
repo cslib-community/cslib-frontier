@@ -1154,7 +1154,7 @@ theorem cleanIncSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
       cleanIncSpaceBound d m k H < (d + 1) * r * k := by
   have hdr_mul : (d + 1) * r ≤ 2 * (d * r) := by nlinarith
   exact cleanSpaceBound_lt_catalyticBankBits H 2 (H * (2 * d.size + 3) + 3)
-    (bound := fun m k => cleanIncSpaceBound d m k H) hs (by decide)
+    (bound := fun m k => cleanIncSpaceBound d m k H) hs
     (by change 2 ≤ d * r + 1; omega) (by linarith) fun m k => by
       unfold cleanIncSpaceBound minFrameBits; nlinarith
 
