@@ -47,11 +47,9 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
    fixed `ℓ n`-block messages (`0 < ℓ n`) gives standard `PseudorandomFunctionOver` security
    (`PseudorandomFunction.prfOver_cbcMac`) and `MACScheme` `SUFCMA` security
    (`PseudorandomFunction.sufCma_cbcFixedBlockMAC`, with `EUFCMA` via `MACScheme.SUFCMA.eufCma`).
-   As a CBC-MAC step toward #5801's open cascade / extendable-PRF / extension-attack item (after
-   [BonehShoup2023], Section 6.4.3, pp. 230–231; cascade `F*` and Definition 6.4 remain open), the
-   1-query length-extension forger `cbcExtensionForger` breaks variable-length `MACSUFCMAOn` and
-   `PseudorandomFunctionOn` for every length-preserving family (`not_macSufCmaOn_cbcMacFamily`,
-   `not_prfOn_cbcMacFamily`).
+   On aligned word messages of up to two blocks, basic CBC-MAC fails `MACSUFCMAOn` and
+   `PseudorandomFunctionOn` for every length-preserving family. The witness is the one-query
+   `cbcExtensionForger` ([BonehShoup2023], Section 6.4.3, pp. 230–231).
 2. **Length-prepended CBC-MAC is a variable-length PRF and adaptive MAC** ([BonehShoup2023],
    Section 6.4.1 Theorem 6.3, pp. 226–229, Section 6.6.1 Method 1 via Section 6.6 Theorem 6.8,
    pp. 235–236, and Section 6.3 Theorem 6.2, p. 224):
@@ -139,9 +137,8 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   concrete forgery bounds, and adaptive `MACSUFCMAOn` security on variable-length whole-block
   messages ([BonehShoup2023], Theorems 6.2, 6.3, and 6.8).
 * `isOraclePPT_cbcExtensionForger`, `eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger`,
-  `not_macSufCmaOn_cbcMacFamily`, `not_prfOn_cbcMacFamily`: CBC-MAC length-extension step toward
-  #5801 after [BonehShoup2023], Section 6.4.3 (pp. 230–231; cascade `F*` and Definition 6.4 remain
-  open).
+  `not_macSufCmaOn_cbcMacFamily`, `not_prfOn_cbcMacFamily`: CBC-MAC length-extension results for
+  word messages of up to two blocks ([BonehShoup2023], Section 6.4.3, pp. 230–231).
 * `isQueryBounded_cbcFixedBlockMacToPrfDistinguisher`,
   `isOraclePPT_cbcFixedBlockMacToPrfDistinguisher`,
   `succProbability_sufCmaGame_cbcFixedBlockMAC_le`,
