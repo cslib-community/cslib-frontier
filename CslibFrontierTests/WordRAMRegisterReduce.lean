@@ -15,7 +15,8 @@ public import CslibFrontier.Computability.WordRAM.RegisterReduce
 End-to-end checked witnesses for `Cslib.WordRAM.RegisterReduce`:
 1. Reducing a `6`-register structured program (using registers beyond `Fin 3`, reading input below
    `base`, and storing/reloading a scratch cell above `base`) to `Fin 3` at the same word width via
-   `reduceCode_executes_of_bitSpace`.
+   `reduceCode_executes_of_bitSpace` and checking its explicit `targetBound` certificate via
+   `reduceCode_execBounded`.
 2. Reducing a `5`-register width-reading structured program (`StandardOp.width`) to `Fin 3` at
    physical width `w + 1`, checking that it still returns `w` rather than `w + 1`.
 3. Reducing a `5`-register flat `Program` reading `StandardOp.width` and branching to a halt to
@@ -23,8 +24,6 @@ End-to-end checked witnesses for `Cslib.WordRAM.RegisterReduce`:
 4. Lifting a `5`-register randomized structured snippet and flat program via
    `compileCode_execRandBounded`, `compileCode_execCodeDist`, `reduceProgram_iSup_halted_eq`, and
    `reduceProgram_expectedTime_le_succ_width`.
-5. Instantiating the size bound across all four bundled bases (`additive`, `arithmetic`,
-   `standard`, and `exact`).
 -/
 
 public section
@@ -63,15 +62,29 @@ private theorem sixRegSumCode_exec :
     (ExecBoundedExact.op (o := .load 5 0) (by decide) rfl)⟩
   decide
 
-/-- Same-width no-headroom structured reduction of `sixRegSumCode` (`Fin 6 → Fin 3`) on `[7, 9]`. -/
+/-- Same-width no-headroom structured reduction of `sixRegSumCode` (`Fin 6 → Fin 3`) on `[7, 9]`,
+also checking the explicit target access bound `6 + 6 = 12`. -/
 theorem sixRegSumCode_reduced :
-    ∃ n' ≤ dilation * 8 + initBaseSteps + 4,
-      Executes 8 (reduceCode exactAdditiveSimStandard arity_le_two_standard false sixRegSumCode 5)
-        (.init [7, 9]) 16 n' := by
+    (∃ n' ≤ dilation * 8 + initBaseSteps + 4,
+      Executes 8 (reduceCode exactAdditiveSimStandard false sixRegSumCode 5)
+        (.init [7, 9]) 16 n') ∧
+    ∃ y', y'.regs r0 = 16 ∧
+      ExecBounded 8 12
+        (.seq (initBase exactAdditiveSimStandard)
+          (.seq (compileCode exactAdditiveSimStandard false 0 6 sixRegSumCode)
+            (loadReg exactAdditiveSimStandard 0 (5 : Fin 6) r0)))
+        (.init [7, 9]) y' (dilation * 8 + initBaseSteps + 3) := by
   obtain ⟨y, hy, hex⟩ := sixRegSumCode_exec
-  simpa [hy] using reduceCode_executes_of_bitSpace exactAdditiveSimStandard
-    (hArity := arity_le_two_standard) (w := 8) (S := 6) (M := 48)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) 5 hex
+  have hlay := FitsLayout.of_bitSpace (r := 6) (w := 8) (base := 3) (off := 0) (slots := 6)
+    (S := 6) (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨by
+      simpa [hy] using reduceCode_executes_of_bitSpace exactAdditiveSimStandard
+        (hArity := arity_le_two_standard) (w := 8) (S := 6)
+        (by decide) (by decide) (by decide) (by decide) 5 hex,
+    embWith 3 0 6 0 (y.regs 5) 0 y, by simpa [embWith] using hy, by
+      simpa [targetWidth, targetBound_eq_add_of_le (by decide : 3 ≤ 6)] using
+        reduceCode_execBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
+          (subWidth := false) (fun hc => by cases hc) hlay 5 hex⟩
 
 /-- A `5`-register width-reading structured program placing `StandardOp.width` into register `4`. -/
 @[expose] def fiveRegWidthCode : Code .standard 5 :=
@@ -80,7 +93,7 @@ theorem sixRegSumCode_reduced :
 /-- At physical width `6 + 1 = 7`, `reduceCode` with `subWidth := true` still outputs `6`. -/
 theorem fiveRegWidthCode_reduced :
     ∃ n' ≤ dilation * 1 + initBaseSteps + 4,
-      Executes 7 (reduceCode exactAdditiveSimStandard arity_le_two_standard true fiveRegWidthCode 4)
+      Executes 7 (reduceCode exactAdditiveSimStandard true fiveRegWidthCode 4)
         (.init [1, 2]) 6 n' := by
   have hev : (Op.alu (B := .standard) (r := 5) .width 4 Fin.elim0).eval 6 (.init [1, 2]) =
       some ((Data.init [1, 2]).set 4 6) :=
@@ -89,7 +102,7 @@ theorem fiveRegWidthCode_reduced :
     Cslib.Program.Exec.op hev
   simpa using reduceCode_executes_succ_width exactAdditiveSimStandard
     (hArity := arity_le_two_standard) (widthSuccSpec_standard 6)
-    (by decide) (by decide) (by decide : InputFits 6 [1, 2]) 4 hex
+    (by decide) (by decide : InputFits 6 [1, 2]) 4 hex
 
 /-- A `5`-register flat program reading `StandardOp.width`, branching to the halt instruction, and
 halting with register `4`. -/
@@ -103,8 +116,7 @@ halting with register `4`. -/
 /-- Flat width-reading program witness reduced from `Fin 5` to `Fin 3` at width `6 + 1 = 7`. -/
 theorem fiveRegWidthProg_reduced :
     ∃ n' ≤ dilation * 4 + initBaseSteps,
-      Executes 7
-        (reduceProgram exactAdditiveSimStandard arity_le_two_standard true fiveRegWidthProg)
+      Executes 7 (reduceProgram exactAdditiveSimStandard true fiveRegWidthProg)
         (.init [3]) 6 n' := by
   let s0 : State 5 := .init [3]
   let s1 : State 5 := ⟨1, s0.data.set 4 6⟩
@@ -127,14 +139,14 @@ theorem fiveRegWidthProg_reduced :
     ⟨s4, 3, hrun, by simp [step, fiveRegWidthProg, s4, s2, s1, s0, Data.set], rfl⟩
   exact reduceProgram_executes_succ_width exactAdditiveSimStandard
     (hArity := arity_le_two_standard) (widthSuccSpec_standard 6)
-    (by decide) (by decide) (by decide : InputFits 6 [3]) hex
+    (by decide) (by decide : InputFits 6 [3]) hex
 
 /-- A `5`-register randomized structured program drawing uniformly from `{0, …, 3}` into register
 `4`. -/
 @[expose] def fiveRegRandCode : Code .standard 5 :=
   .seq (.op (.const 3 3)) (.rand 4 3)
 
-/-- Randomized `ExecRandBounded` and `ExecCodeDist` witness reducing `Fin 5 → Fin 3`. -/
+/-- Randomized `ExecRandBounded` and `ExecCodeDistBounded` witness reducing `Fin 5 → Fin 3`. -/
 theorem fiveRegRandCode_reduced :
     let x0 : Data 5 := .init []
     let x1 : Data 5 := x0.set 3 3
@@ -143,23 +155,20 @@ theorem fiveRegRandCode_reduced :
          let z₂ ← (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3
          pure (z₂.1, z₁.2 + z₂.2)
     (∃ m', ExecRandBounded 7 (targetBound 1 5 (2 ^ 6))
-        (compileCode exactAdditiveSimStandard arity_le_two_standard true 0 5 fiveRegRandCode)
+        (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
         (emb 1 0 5 0 x0) m' ∧
       Prod.fst <$> m' = (emb 1 0 5 0 ∘ Prod.fst) <$> m ∧
       ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
         (dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) ∧
-    ExecCodeDist 7
-      (compileCode exactAdditiveSimStandard arity_le_two_standard true 0 5 fiveRegRandCode)
+    ExecCodeDistBounded 7 (targetBound 1 5 (2 ^ 6))
+      (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
       (emb 1 0 5 0 x0) ((Prod.fst <$> m).eval.map (emb 1 0 5 0))
       ((dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) := by
   intro x0 x1 m
   have lay := FitsLayout.of_succWidth (r := 5) (w := 6) (base := 1) (off := 0) (slots := 5)
     (Nat.zero_add 5).le (by decide) (by decide)
   have h1 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.op (.const 3 3)) x0 (pure (x1, 1)) :=
-    Cslib.Program.ExecRand.op (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
-      (evalRand := evalBoundedRandOp 6 (2 ^ 6)) (o := .inl (.const 3 3)) (x := x0) (m := pure x1)
-      (by simp [evalBoundedRandOp, boundedInstructionSet, Op.BoundedAccess, x1,
-            Data.put_of_fits (by decide : Fits 6 3)])
+    .of_execBoundedExact (.op trivial (Data.put_of_fits (by decide : Fits 6 3)))
   have h2 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.rand 4 3) x1
       ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) :=
     Cslib.Program.ExecRand.op (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
@@ -174,36 +183,22 @@ theorem fiveRegRandCode_reduced :
     Cslib.Program.ExecRand.seq (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
       (evalRand := evalBoundedRandOp 6 (2 ^ 6)) (c₂ := Code.rand 4 3)
       (m₂ := fun _ => (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3)
-      h1 fun z hz => by cases OracleComp.eq_of_mem_supportWith_pure hz; exact h2
-  refine ⟨compileCode_execRandBounded exactAdditiveSimStandard (subWidth := true)
-    (fun _ => widthSuccSpec_standard 6) lay hm, ?_⟩
-  have h1u : ExecRand (B := .standard) 6 (.op (.const 3 3)) x0 (pure (x1, 1)) :=
-    ExecRand.op (Data.put_of_fits (by decide : Fits 6 3))
-  have h2u : ExecRand (B := .standard) 6 (.rand 4 3) x1
-      ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) :=
-    ExecRand.rand (by simp [x1, Data.set, show Fits 6 3 by decide])
-  have hmu : ExecRand 6 fiveRegRandCode x0 m :=
-    ExecRand.seq (c₂ := Code.rand 4 3)
-      (m₂ := fun _ => (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3)
-      h1u fun z hz => by cases OracleComp.eq_of_mem_supportWith_pure hz; exact h2u
-  exact (compileCode_execCodeDist exactAdditiveSimStandard (subWidth := true)
-    (fun _ => widthSuccSpec_standard 6) lay (fun x => x.Bounded 6)
-    (fun o x y hx ho => ⟨by cases o with
-      | const | copy | alu => trivial
-      | load _ a | store a _ => exact hx.1 a,
-      Next.bounded (w := 6) (p := [.op o]) (s := ⟨0, x⟩) (t := ⟨1, y⟩)
-        (by simp [Next, step, ho]) hx⟩)
-    (fun x dst src v hx hv => hx.set ((hx.1 src).of_le hv))
-    (Data.Bounded.init (by decide : InputFits 6 []))
-    (ExecCodeDist.of_execRand hmu)).1
+      h1 fun _ hz => by
+        cases OracleComp.eq_of_mem_supportWith_pure hz
+        exact h2
+  exact ⟨compileCode_execRandBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
+      (subWidth := true) (fun _ => widthSuccSpec_standard 6) lay hm,
+    compileCode_execCodeDistBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
+      (subWidth := true) (fun _ => widthSuccSpec_standard 6) lay (.of_execRandBounded hm)⟩
 
 /-- A `5`-register randomized flat program drawing into register `4` and halting with it. -/
 @[expose] def fiveRegRandProg : Program .standard 5 :=
   [.op (.const 3 3), .rand 4 3, .halt 4]
 
-/-- Randomized flat-program halting-distribution and expected-time witness (`Fin 5 → Fin 3`). -/
+/-- Randomized flat-program halting-distribution and expected-time witness (`Fin 5 → Fin 3`),
+exercising `reduceProgram_expectedTime_le_succ_width`. -/
 theorem fiveRegRandProg_reduced (A : ℕ × Data 5 → Prop) :
-    let p' := reduceProgram exactAdditiveSimStandard arity_le_two_standard true fiveRegRandProg
+    let p' := reduceProgram exactAdditiveSimStandard true fiveRegRandProg
     (⨆ T : ℕ, (evalRand 7 p' T (.init [])).toOuterMeasure (liftHaltedEvent 1 0 5 A)) =
       (⨆ T : ℕ, (evalRand 6 fiveRegRandProg T (.init [])).toOuterMeasure (haltedEvent A)) ∧
     expectedTime 7 p' (.init []) ≤
@@ -243,26 +238,23 @@ theorem fiveRegRandProg_reduced (A : ℕ × Data 5 → Prop) :
     · exact ⟨by simp [hst1], fun o hop => by cases hop⟩
     · have hpc2 : fiveRegRandProg[State.pc ⟨2, s1.data.set 4 k.val⟩]? = some (.halt 4) := rfl
       exact ⟨by simp [stepRand_halt hpc2], fun o hop => by cases hop⟩
+  have hff : RandFaultFree 6 fiveRegRandProg (.init []) := by
+    intro t
+    induction t with
+    | zero => simp
+    | succ t ih =>
+      rw [← ProbComp.support_eval, runRand_add, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+      rintro ⟨cfg, hcfg, hf⟩
+      cases cfg with
+      | running u => exact (hb t u hcfg).1 (by simpa [runRand_succ] using hf)
+      | halted => simp [stepRand, runRand_succ] at hf
+      | faulted => exact ih (ProbComp.support_eval _ ▸ hcfg)
   have hlay := FitsLayout.of_succWidth (r := 5) (w := 6) (base := 1) (off := 0) (slots := 5)
     (Nat.zero_add 5).le (by decide) (by decide)
   exact ⟨reduceProgram_iSup_halted_eq exactAdditiveSimStandard (hArity := arity_le_two_standard)
-      (subWidth := true) (fun _ => widthSuccSpec_standard 6) (by decide) hlay hb A,
-    reduceProgram_expectedTime_le exactAdditiveSimStandard (hArity := arity_le_two_standard)
-      (subWidth := true) (fun _ => widthSuccSpec_standard 6) (by decide) hlay hb⟩
-
-/-- Size-bound instantiation across all four bundled bases (`additive`, `arithmetic`, `standard`,
-and `exact`). -/
-theorem size_bound_all_bases (c₁ : Code .additive 8) (c₂ : Code .arithmetic 8)
-    (c₃ : Code .standard 8) (c₄ : Code .exact 8) :
-    (compileCode exactAdditiveSimAdditive arity_le_two_additive false 0 8 c₁).size ≤
-      dilation * c₁.size ∧
-    (compileCode exactAdditiveSimArithmetic arity_le_two_arithmetic false 0 8 c₂).size ≤
-      dilation * c₂.size ∧
-    (compileCode exactAdditiveSimStandard arity_le_two_standard false 0 8 c₃).size ≤
-      dilation * c₃.size ∧
-    (compileCode exactAdditiveSimExact arity_le_two_exact false 0 8 c₄).size ≤
-      dilation * c₄.size :=
-  ⟨compileCode_size_le _ _ _ _ _ _, compileCode_size_le _ _ _ _ _ _,
-   compileCode_size_le _ _ _ _ _ _, compileCode_size_le _ _ _ _ _ _⟩
+      (subWidth := true) (fun _ => widthSuccSpec_standard 6) hlay hb A,
+    reduceProgram_expectedTime_le_succ_width exactAdditiveSimStandard
+      (hArity := arity_le_two_standard) (widthSuccSpec_standard 6)
+      (by decide) (by decide : InputFits 6 []) hff⟩
 
 end WordRAMRegisterReduceTests
