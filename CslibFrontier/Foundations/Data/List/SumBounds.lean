@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Algebra.Ring.Nat
-import Mathlib.Data.Nat.Cast.Basic
 
 /-!
 # Constant bounds and nonnegativity for mapped list sums
