@@ -2168,7 +2168,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.Complexity.Classes.QIP.QMA
 public import CslibFrontier.Computability.Complexity.CookLevin.Tableau
 public import CslibFrontier.Languages.Electrical.NoiseFloor
-public import CslibFrontier.Languages.Electrical.SampledNoise
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.Edge
 public import CslibFrontier.Computability.Circuit.Rational.QuantumSeries
@@ -6227,6 +6226,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterCompiler
 public import CslibFrontier.Computability.Circuit.Frontier.Closure
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.LowerBound
+public import CslibFrontier.Languages.Electrical.SampledNoise
 public import CslibFrontier.Foundations.Data.Code.MRRW2
 public import CslibFrontier.Foundations.Geometry.Polygonal.PlateauShear
 public import CslibFrontier.Computability.PolyTime.BitString.TannerSearch
