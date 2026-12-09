@@ -73,6 +73,10 @@ theorem notMem_stages_union_searchLengths {k n : ℕ} (h₁ : stage k + 1 < n)
   · exact h₂.ne (eq_stage_of_mem_stages hn (by omega) h₂.le)
   · exact h₁.ne' (eq_of_mem_searchLengths hn (by omega) h₂.le)
 
+/-- Every length is at most a stage. -/
+theorem le_stage (n : ℕ) : n ≤ stage n :=
+  (Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right one_lt_two Nat.lt_two_pow_self)).le
+
 /-! ### Assurances -/
 
 namespace Triple
@@ -126,6 +130,19 @@ theorem Safe.exists_mem_assurances_eq_false (ht : t.Safe) {u : List Bool}
   · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hv.mem_dom_of_mem_assurances hτ)
     have := extends_of_mem_assurances hτ hu' hb
     rw [hb, ← hw'u, ← this]
+
+/-- A valid extension `(w', ϱ, Δ)` of a safe triple has a valid extension defined at any given
+word, by safety. -/
+theorem Safe.exists_extends_mem_dom (ht : t.Safe) {w' : PartialOracle}
+    (hv : ({ t with oracle := w' }).Valid) (hle : t ≤ { t with oracle := w' }) (u : List Bool) :
+    ∃ w'' : PartialOracle, ({ t with oracle := w'' }).Valid ∧ t ≤ { t with oracle := w'' } ∧
+      w'.Extends w'' ∧ u ∈ w''.dom := by
+  obtain ⟨k, hk⟩ := hv.dom_eq
+  obtain ⟨w'', hv'', hle'', hdom''⟩ := (ht.of_le hv hle).exists_le_dom_eq hk
+    (le_max_left k u.length)
+  refine ⟨w'', hv'', le_trans hle hle'', extends_of_le hle'', ?_⟩
+  rw [hdom'']
+  exact (le_max_right k u.length).trans (le_stage _)
 
 end Triple
 
@@ -254,8 +271,7 @@ theorem Safe.exists_extends_of_agree (ht : t.Safe) {F : Finset (List Bool)} (hF 
   rw [hdom']
   calc v.length ≤ F.sup List.length := Finset.le_sup (f := List.length) (hF hv)
     _ ≤ K := le_max_right _ _
-    _ ≤ stage K := (Nat.lt_two_pow_self.trans (Nat.pow_lt_pow_right one_lt_two
-          Nat.lt_two_pow_self)).le
+    _ ≤ stage K := le_stage K
 
 end Triple
 
