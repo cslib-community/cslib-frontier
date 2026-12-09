@@ -45,15 +45,16 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   `Cslib.WordRAM.FourRussians.demonicGrow_memInsert`: table insertion and demonic-growth lifting.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
-* `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
+* `Cslib.WordRAM.FourRussians.expandCode_not_readsWidth_of`,
+  `Cslib.WordRAM.FourRussians.expandCode_traceExec`,
   `Cslib.WordRAM.FourRussians.expandCode_execBounded`,
   `Cslib.WordRAM.FourRussians.expandCode_execRandBounded_inv`,
   `Cslib.WordRAM.FourRussians.expandCode_execCodeDist_inv`,
   `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_demonicExec_if`,
   `Cslib.WordRAM.FourRussians.expandRCodeWithGrow_execRCodeDist_if`: dilated semantic lifting
-  across trace, bounded, randomized, and resizable Word-RAM executions.
+  and width-independence across deterministic, trace, bounded, randomized, and resizable
+  Word-RAM executions.
 * `Cslib.WordRAM.FourRussians.ofProgramCode_execBounded`,
-  `Cslib.WordRAM.FourRussians.ofProgramCode_execWithin_mem`,
   `Cslib.WordRAM.FourRussians.pc_lt_of_exec`: flat-to-structured dispatch correctness and PC
   bounds.
 -/
@@ -276,6 +277,20 @@ registers along `liftReg`. -/
       (expandCode compileOp liftReg neg)
   | .loop t body => .loop (t.rename liftReg) (expandCode compileOp liftReg body)
   | .loopUntil t body => .loopUntil (t.rename liftReg) (expandCode compileOp liftReg body)
+
+/-- Preserve `¬ReadsWidth` across `expandCode` whenever `compileOp` preserves it. -/
+theorem expandCode_not_readsWidth_of {B B' : Basis} {r r' : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'} {c : Code B r}
+    (hc : ¬c.ReadsWidth) (hOp : ∀ o, ¬o.ReadsWidth → ¬(compileOp o).ReadsWidth) :
+    ¬(expandCode compileOp liftReg c).ReadsWidth := by
+  induction c with
+  | skip | rand => exact id
+  | op o => exact hOp o hc
+  | seq _ _ ih1 ih2 =>
+    exact not_or.mpr ⟨ih1 (fun h => hc (Or.inl h)), ih2 (fun h => hc (Or.inr h))⟩
+  | branch _ _ _ ih1 ih2 =>
+    exact not_or.mpr ⟨ih1 (fun h => hc (Or.inl h)), ih2 (fun h => hc (Or.inr h))⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih hc
 
 /-- General resizable code expansion replacing `.op o` by `compileOp o` and `.grow dst` by
 `compileGrow dst`, and renaming conditions and `rand` registers along `liftReg`. -/
@@ -1270,13 +1285,13 @@ private theorem step_pc_add_one {r_p w L pc out : ℕ} (d : Data r_p) (h1 : Fits
   exact h1s.seq h2s
 
 private theorem dispatchInstr_exec_next {r_p w₀ w : ℕ} {p : Program .standard r_p} (hw : 1 ≤ w)
-    (hw0 : w₀ ≤ w) (hlen : Fits w p.length) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
+    (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w) {pc out : ℕ} {d : Data r_p} {s' : State r_p}
     {i : Instr .standard r_p} (hd : d.Bounded w₀) (hp : p[pc]? = some i)
     (hi_nw : ¬i.ReadsWidth) (hs' : step w₀ p ⟨pc, d⟩ = .next s') (hpc' : s'.pc < p.length) :
     ∃ out', ExecBounded w (2 ^ w₀) (dispatchInstr i) (embedData ![pc, 0, out] d)
       (embedData ![s'.pc, 0, out'] s'.data) 4 ∧ s'.data.Bounded w₀ := by
-  have h1fit : Fits w (1 : ℕ) := Nat.one_lt_two_pow (by omega : w ≠ 0)
-  have htfit : Fits w s'.pc := hpc'.trans hlen
+  have h1fit : Fits w (1 : ℕ) := fits_one (by omega)
+  have htfit : Fits w s'.pc := hpc'.trans_le hlen
   cases i with
   | op o =>
     simp only [step, hp] at hs'
@@ -1314,7 +1329,7 @@ private theorem dispatchInstr_exec_halt {r_p w₀ w L : ℕ} {p : Program .stand
     (hp : p[pc]? = some i) (hs' : step w₀ p ⟨pc, d⟩ = .halt v) :
     ExecBounded w L (dispatchInstr i) (embedData ![pc, 0, out] d) (embedData ![0, 1, v] d) 4 ∧
       Fits w v := by
-  have h1fit : Fits w (1 : ℕ) := Nat.one_lt_two_pow (by omega : w ≠ 0)
+  have h1fit : Fits w (1 : ℕ) := fits_one (by omega)
   cases i with
   | halt outReg =>
     obtain rfl : d.regs outReg = v := by simpa [step, hp] using hs'
@@ -1335,7 +1350,8 @@ private theorem dispatchInstr_exec_halt {r_p w₀ w L : ℕ} {p : Program .stand
     cases ho : o.eval w₀ d <;> simp [ho] at hs'
   | jump _ | branch _ _ | rand _ _ => simp [step, hp] at hs'
 
-private theorem dispatchList_exec {r_p w L : ℕ} {p : Program .standard r_p} (hlen : Fits w p.length)
+private theorem dispatchList_exec {r_p w L : ℕ} {p : Program .standard r_p}
+    (hlen : p.length ≤ 2 ^ w)
     (k : ℕ) (q : List (Instr .standard r_p)) (hkq : k + q.length ≤ p.length) :
     ∀ {pc out pc' halt' : ℕ} {d d' : Data r_p} {P : ℕ → Prop}, k ≤ pc → pc < k + q.length →
       (∀ out' i, q[pc - k]? = some i → ∃ out'', P out'' ∧
@@ -1356,7 +1372,7 @@ private theorem dispatchList_exec {r_p w L : ℕ} {p : Program .standard r_p} (h
       have hconst : ExecBounded w L (.op (.const (B := .standard) (Fin.natAdd r_p 2) k))
           (embedData ![pc, 0, out] d) (embedData ![pc, 0, k] d) 1 :=
         (embedData_set_slot pc 0 out pc 0 k d).2.2 ▸
-          ExecBounded.const ((hk.trans_lt hlt |>.trans_le hkq).trans hlen)
+          ExecBounded.const ((hk.trans_lt hlt |>.trans_le hkq).trans_le hlen)
       by_cases hlt' : k < pc
       · have hcond : (Cond.lt (Fin.natAdd r_p 2) (Fin.natAdd r_p 0)).Holds
             (embedData ![pc, 0, k] d) := by simpa [Cond.Holds, embedData] using hlt'
@@ -1396,7 +1412,7 @@ theorem pc_lt_of_exec {B : Basis} {r_p w v : ℕ} {p : Program B r_p} :
     | some _ => exact (List.getElem?_eq_some_iff.mp hp).1
 
 private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standard r_p}
-    (hnw : ¬p.ReadsWidth) (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : Fits w p.length) :
+    (hnw : ¬p.ReadsWidth) (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w) :
     ∀ m (s u : State r_p) (out : ℕ), s.data.Bounded w₀ → s.pc < p.length →
       Runs w₀ p s u m → step w₀ p u = .halt v →
       ∃ y, ExecBounded w (2 ^ w₀) (ofProgramCode p) (embedData ![s.pc, 0, out] s.data) y
@@ -1423,7 +1439,7 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
       change Fits w ((embedData ![0, 1, v] s.data).regs (Fin.natAdd r_p j))
       fin_cases j
       · simp [embedData]
-      · simpa [embedData, Fits] using Nat.one_lt_two_pow (by omega : w ≠ 0)
+      · simpa [embedData] using fits_one (w := w) (by omega)
       · simpa [embedData] using
           (dispatchInstr_exec_halt (L := 2 ^ w₀) (out := out) hw hw0 hd hp hhalt).2
     | succ m =>
@@ -1443,9 +1459,10 @@ private theorem ofProgramCode_loop_aux {r_p w₀ w v : ℕ} {p : Program .standa
         hv, hfy⟩
 
 /-- Frontier-bounded execution of `ofProgramCode p` with address bound `2 ^ w₀` within
-`(2 * p.length + 6) * t` instructions when `p` runs at width `w₀ ≤ w` without reading `w`. -/
+`(2 * p.length + 6) * t` instructions when `p` runs at width `w₀ ≤ w` without reading `w`
+(`1 ≤ w` and `p.length ≤ 2 ^ w`). -/
 theorem ofProgramCode_execBounded {r_p w w₀ v t : ℕ} {p : Program .standard r_p}
-    (hnw : ¬p.ReadsWidth) (hw0 : w₀ ≤ w) (hlen : Fits w p.length) {d : Data r_p}
+    (hnw : ¬p.ReadsWidth) (hw : 1 ≤ w) (hw0 : w₀ ≤ w) (hlen : p.length ≤ 2 ^ w) {d : Data r_p}
     (hd0 : d.Bounded w₀) (he : Executes w₀ p ⟨0, d⟩ v t) :
     ∃ y, ExecBounded w (2 ^ w₀) (ofProgramCode p) (embedData ![0, 0, 0] d) y
         ((2 * p.length + 6) * t) ∧
@@ -1453,21 +1470,9 @@ theorem ofProgramCode_execBounded {r_p w w₀ v t : ℕ} {p : Program .standard 
       ∀ j : Fin 3, Fits w (y.regs ⟨r_p + j.val, by omega⟩) := by
   obtain ⟨u, m, hr, hhalt, rfl⟩ := he
   have hpc0 : 0 < p.length := pc_lt_of_exec hr hhalt
-  have hw : 1 ≤ w := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, Fits, pow_zero] at hlen
-    omega
   obtain ⟨y, hy, hv, hf⟩ := ofProgramCode_loop_aux hnw hw hw0 hlen m ⟨0, d⟩ u 0 hd0 hpc0 hr hhalt
   refine ⟨y, hy, fun a ha => ?_, hv, hf⟩
   obtain ⟨_, _, hex⟩ := hy
   exact hex.mem_eq_of_ge ha
-
-theorem ofProgramCode_execWithin_mem {r_p w w₀ v t : ℕ} {p : Program .standard r_p}
-    (hnw : ¬p.ReadsWidth) (hw0 : w₀ ≤ w) (hlen : Fits w p.length) {d : Data r_p}
-    (hd0 : d.Bounded w₀) (he : Executes w₀ p ⟨0, d⟩ v t) :
-    ∃ y, ExecWithin w (ofProgramCode p) (embedData ![0, 0, 0] d) y ((2 * p.length + 6) * t) ∧
-      (∀ a, 2 ^ w₀ ≤ a → y.mem a = d.mem a) ∧ y.regs ⟨r_p + 2, by omega⟩ = v ∧
-      ∀ j : Fin 3, Fits w (y.regs ⟨r_p + j.val, by omega⟩) :=
-  let ⟨y, hy, hmem, hv, hf⟩ := ofProgramCode_execBounded hnw hw0 hlen hd0 he
-  ⟨y, hy.toExecWithin, hmem, hv, hf⟩
 
 end Cslib.WordRAM.FourRussians
