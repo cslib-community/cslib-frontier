@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -356,43 +356,26 @@ is not enforced (`(S κ).threshold = 0` is vacuous). -/
       (fun _ _ => PMF.pure false)
       Admissible
 
-private theorem eval_true_unforgeableExperimentOn_mono [DecidableEq Party]
-    (S : Scheme Party VK PKC SK M Share Sig)
-    (A : StaticForger Party VK PKC SK M Share Sig τ)
-    (fresh₁ fresh₂ : Finset Party → List ((Party × M) × Option Share) → M → Prop)
-    [∀ c log m, Decidable (fresh₁ c log m)]
-    [∀ c log m, Decidable (fresh₂ c log m)]
-    (himp : ∀ c log m, c.card < S.threshold → fresh₁ c log m → fresh₂ c log m) :
-    ProbComp.eval (unforgeableExperimentOn S A fresh₁) true ≤
-      ProbComp.eval (unforgeableExperimentOn S A fresh₂) true := by
-  simp only [unforgeableExperimentOn, ProbComp.eval_bind]
-  refine PMF.bind_apply_mono_on_support _ true fun cst _ => ?_
-  rcases cst with ⟨corrupt, st⟩
-  refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
-  rcases keys with ⟨vk, pkc, sk⟩
-  refine PMF.bind_apply_mono_on_support _ true fun outLog _ => ?_
-  rcases outLog with ⟨⟨m, sig⟩, log⟩
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
-  by_cases hc : corrupt.card < S.threshold
-  · by_cases hf₁ : fresh₁ corrupt log m
-    · have hf₂ := himp corrupt log m hc hf₁
-      cases S.verify vk m sig <;> simp [hc, hf₁, hf₂]
-    · simp [hc, hf₁]
-  · simp [hc]
-
 /-- Success probability in the per-party unqueried-message experiment is at most the success
 probability in the gap-secure threshold-quota experiment. -/
 theorem succProbability_eufCmaExperiment_le_threshold [DecidableEq Party] [DecidableEq M]
     (S : Scheme Party VK PKC SK M Share Sig)
     (A : StaticForger Party VK PKC SK M Share Sig τ) :
     (eufCmaExperiment S A).succProbability ≤ (thresholdEufCmaExperiment S A).succProbability := by
-  refine Game.succProbability_mono ?_
-  exact eval_true_unforgeableExperimentOn_mono S A
-    (fun _ log m => freshUnqueriedMsg log m) (freshThresholdMsg S)
-    fun c log m hc hfresh => by
-      simp only [freshThresholdMsg, queriedHonestParties_of_freshUnqueriedMsg hfresh,
-        Finset.card_empty, add_zero]
-      exact hc
+  simp only [eufCmaExperiment, thresholdEufCmaExperiment, Experiment.succProbability,
+    unforgeableExperimentOn, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨corrupt, st⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨vk, pkc, sk⟩ _ =>
+      Game.succProbability_bind_mono_on_support _ fun ⟨⟨m, sig⟩, log⟩ _ => ?_
+  simp only [ProbComp.eval_pure]
+  by_cases hc : corrupt.card < S.threshold
+  · by_cases hf₁ : freshUnqueriedMsg log m
+    · have hf₂ : freshThresholdMsg S corrupt log m := by
+        simpa only [freshThresholdMsg, queriedHonestParties_of_freshUnqueriedMsg hf₁,
+          Finset.card_empty, add_zero] using hc
+      cases S.verify vk m sig <;> simp [hc, hf₁, hf₂]
+    · simp [Game.succProbability, hc, hf₁]
+  · simp [Game.succProbability, hc]
 
 /-- Any scheme family satisfying gap-secure threshold unforgeability (`ThresholdStaticEUFCMA`)
 satisfies per-party unqueried-message unforgeability (`StaticEUFCMA`). -/

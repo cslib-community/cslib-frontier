@@ -77,4 +77,15 @@ a source-allowed input that Lean excludes. Before factoring a proof, ask for the
 existing fact and a real caller that needs the difference. Replay a proposed guidance change
 in a fresh authoring context on the original failure and on nearby acceptable work. Record
 whether the author made the intended decision, any false positives, and what was untested.
-Follow the normal review and landing path for durable guidance changes.
+
+**Hardening and meta-directory fence:**
+
+- Never run unbounded or multi-round autonomous script- or tooling-hardening loops (including
+  repeated regex, parser, or static-check hardening waves over `scripts/` or `tools/`).
+- Follow the binding meta-directory sign-off rule in
+  [policy/workflow.md](../../../policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)
+  and [policy/review.md](../../../policy/review.md#approve-and-queue): any PR whose net diff across
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` is positive (outside strictly scoped
+  necessary-fix repairs) must be proposed as an issue or draft PR and cannot be queued without
+  recorded human maintainer authorization, in addition to author self-check and independent
+  non-author review.

@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.ForgerBridge
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Game.Forgery
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -2255,12 +2255,11 @@ theorem succProbability_eufCmaGame_le_sufCmaGame (M : NonceMACScheme)
     (adversary : NonceMACForger) (n : ℕ) :
     Game.succProbability (ProbComp.eval (M.eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (M.sufCmaGame adversary n)) := by
-  apply Game.succProbability_mono
   simp only [eufCmaGame, sufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun sk _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun sk _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨⟨⟨msg, nonce⟩, tag⟩, tr⟩ _ => ?_
   cases h : tr.contains ((msg, nonce), tag)
-  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp
+  · cases (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg <;> simp [Game.succProbability]
   · have hmsg : (tr.map (fun ⟨⟨qmsg, _⟩, _⟩ => qmsg)).contains msg = true :=
       List.contains_iff_mem.mpr (List.mem_map_of_mem (List.contains_iff_mem.mp h))
     rw [hmsg]

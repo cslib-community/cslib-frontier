@@ -138,7 +138,7 @@ REC_DEPTH_LIMIT = OptionLimit(
     REC_DEPTH_VALUE_RE,
     "reduce recursion depth",
 )
-AGENTS_MAX_BYTES = 32 * 1024
+AGENTS_MAX_BYTES = 20 * 1024
 DEFAULT_TARGETS = (
     "CslibFrontier",
     "CslibFrontierTests",

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -313,15 +314,13 @@ private theorem sum_ite_mem_mul (S : Finset (Fin b)) :
 theorem andreevSharpForm_ridge (S : Finset (Fin b)) (j : Fin (andreevSharpRidgeLen b m S)) :
     andreevSharpForm (.inl ⟨S, j⟩) x s =
       ((2 * andreevSharpW b m x S + ∑ i ∈ S, s i : ℕ) : ℤ) := by
-  simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, sum_ite_mem_mul,
-    andreevSharpW, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum, mul_sum]
-  exact congrArg (· + _) (sum_congr rfl fun _ _ => by ring)
+  sum_ring [andreevSharpForm, andreevSharpTable, andreevSharpBlock, sum_ite_mem_mul,
+    andreevSharpW, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum]
 
 theorem andreevSharpForm_load (θ : Fin (andreevSharpRange b m)) :
     andreevSharpForm (m := m) (.inr (.inl θ)) x s = andreevSharpLoad b m x s := by
-  simp only [andreevSharpForm, andreevSharpTable, andreevSharpBlock, andreevSharpLoad,
-    Pi.one_apply, one_mul, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum, mul_sum]
-  exact congrArg (· + _) (sum_congr rfl fun _ _ => by ring)
+  sum_ring [andreevSharpForm, andreevSharpTable, andreevSharpBlock, andreevSharpLoad,
+    Pi.one_apply, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sum]
 
 theorem andreevSharpForm_square (i : Fin b) (ℓ : Fin m) :
     andreevSharpForm (.inr (.inr (.inl (i, ℓ)))) x s = s i := by
@@ -395,11 +394,9 @@ theorem sum_topWeight_ridge (x : BitString b → Bool) (s : Fin b → ℕ) (hs :
       omega
   rw [show ((2 * andreevSharpW b m x S : ℤ) + ((∑ i ∈ S, s i : ℕ) : ℤ)) = (u : ℤ) from by
       push_cast [u]; ring, ← sum_ridge_steps (andreevSharpKappa b m S) hlen]
-  push_cast
-  rw [← sum_neg_distrib]
-  refine sum_congr rfl fun j _ => ?_
   simp only [andreevSharpTopWeight, andreevSharpGate, andreevSharpThreshold, andreevSharpForm_ridge]
-  push_cast [u]; ring
+  push_cast [u]
+  sum_ring
 
 private theorem sum_neg_pow_square {b u L : ℕ} (h : u ≤ L) :
     ∑ j : Fin L, ((-(2 ^ (b - 1) * (2 * (j : ℤ) + 1)) : ℤ) : ℝ) *
@@ -576,9 +573,7 @@ theorem andreevSharpTopSum_eq (x : BitString b → Bool) (s : Fin b → ℕ) (hs
           (4 * ∑ S : Finset (Fin b), (((∑ i ∈ S, s i) / 2 : ℕ) : ℝ)) -
         ((andreevSharpRange b m : ℝ) + 4) * 2 ^ b * ((x 0).toNat : ℝ) *
           (((∑ i, s i) / 2 : ℕ) : ℝ) := by
-    simp only [sub_mul, sum_sub_distrib, ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true,
-      mul_sum]
-    exact congrArg (· - _) (sum_congr rfl fun _ _ => by ring)
+    sum_ring [sub_mul, ite_mul, zero_mul, sum_ite_eq', mem_univ, ite_true]
   have hpow (X : ℝ) (h0 : b = 0 → X = 0) : (2 : ℝ) ^ (b - 1) * X = 2 ^ b / 2 * X := by
     rcases Nat.eq_zero_or_pos b with rfl | hb
     · simp [h0 rfl]

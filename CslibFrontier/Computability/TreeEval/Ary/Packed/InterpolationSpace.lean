@@ -60,31 +60,49 @@ private theorem basisStep_inSpace :
     ComputableInSpace basisStep encBasisState encBasisState fun q => (encBasisState q).length := by
   space [basisStep]
 
+/-- Input bundle `(modulus, alphabet, symbol, point)` for univariate basis-weight evaluation. -/
+private structure BasisArgs where
+  /-- Field prime modulus `p`. -/
+  modulus : ℕ
+  /-- Alphabet size `s`. -/
+  alphabet : ℕ
+  /-- Target interpolation node `a`. -/
+  symbol : ℕ
+  /-- Evaluation point `x`. -/
+  point : ℕ
+
+/-- Private right-nested `encProd` framing for `BasisArgs`: binary `modulus`, `alphabet`,
+`symbol`, and `point` (`encNat`) in field order, matching `encBasisArgs` bit-for-bit. -/
+private enc_structure encBasisArgsStruct : BasisArgs where
+  modulus : encNat, alphabet : encNat, symbol : encNat, point : encNat
+
 /-- The complete basis weight, including its binary counter, is computed in native work space
 linear in the binary encodings of `(p,s,a,x)`. The statement is total: no prime or positivity
 hypothesis is needed for the resource certificate. -/
 theorem basisWeight_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ × ℕ × ℕ => basisWeight q.1 q.2.1 q.2.2.1 q.2.2.2)
       encBasisArgs encNat fun q => (encBasisArgs q).length := by
-  have hstates (q : ℕ × ℕ × ℕ × ℕ) (j : ℕ) (hj : j ≤ q.2.1) :
-      (encBasisState (basisStep^[j] ⟨q.1, q.2.2.1, q.2.2.2, 0, 1 % q.1⟩)).length ≤
-        16 * ((encBasisArgs q).length + 1) := by
-    have hc := iterate_basisStep_counter q.1 q.2.2.1 q.2.2.2 j
-    have hacc := length_encNat_mono (basisWeight_le q.1 j q.2.2.1 q.2.2.2)
+  have hstates (q : BasisArgs) (j : ℕ) (hj : j ≤ q.alphabet) :
+      (encBasisState (basisStep^[j] ⟨q.modulus, q.symbol, q.point, 0, 1 % q.modulus⟩)).length ≤
+        16 * ((encBasisArgsStruct q).length + 1) := by
+    have hc := iterate_basisStep_counter q.modulus q.symbol q.point j
+    have hacc := length_encNat_mono (basisWeight_le q.modulus j q.symbol q.point)
     have hs := length_encNat_mono hj
-    have hsucc := length_encNat_add_le_add q.1 1
+    have hsucc := length_encNat_add_le_add q.modulus 1
     have h1 : (encNat 1).length = 1 := rfl
-    have heq : basisStep^[j] ⟨q.1, q.2.2.1, q.2.2.2, 0, 1 % q.1⟩ =
-        ⟨q.1, q.2.2.1, q.2.2.2, j, basisWeight q.1 j q.2.2.1 q.2.2.2⟩ :=
+    have heq : basisStep^[j] ⟨q.modulus, q.symbol, q.point, 0, 1 % q.modulus⟩ =
+        ⟨q.modulus, q.symbol, q.point, j, basisWeight q.modulus j q.symbol q.point⟩ :=
       BasisState.ext hc.1 hc.2.1 hc.2.2.1 hc.2.2.2 rfl
     rw [heq]
-    enc_len [encBasisState_apply, encBasisStateFields, encBasisArgs] at hacc hs hsucc ⊢
+    enc_len [encBasisState_apply, encBasisStateFields, encBasisArgsStruct_apply,
+      encBasisArgsStructFields] at hacc hs hsucc ⊢
   have hrun : ComputableInSpace
-      (fun q : ℕ × ℕ × ℕ × ℕ =>
-        basisStep^[q.2.1] ⟨q.1, q.2.2.1, q.2.2.2, 0, 1 % q.1⟩)
-      encBasisArgs encBasisState (fun q => (encBasisArgs q).length) :=
+      (fun q : BasisArgs =>
+        basisStep^[q.alphabet] ⟨q.modulus, q.symbol, q.point, 0, 1 % q.modulus⟩)
+      encBasisArgsStruct encBasisState (fun q => (encBasisArgsStruct q).length) :=
     budget_iterate (by space) (by space) basisStep_inSpace hstates
       (.of_le_linear 16 16 fun _ => le_rfl)
-  exact encBasisState_acc_budget hrun
+  exact (encBasisState_acc_budget hrun).of_encIn_eq (encIn' := encBasisArgs)
+    (fun q : ℕ × ℕ × ℕ × ℕ => (⟨q.1, q.2.1, q.2.2.1, q.2.2.2⟩ : BasisArgs)) fun _ => rfl
 
 end Cslib.TreeEval.Ary.Packed
