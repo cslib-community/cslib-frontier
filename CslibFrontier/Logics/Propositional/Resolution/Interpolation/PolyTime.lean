@@ -127,10 +127,15 @@ private theorem resolvent_polyTime {α : Type} {enc : α ↪ List Bool}
 
 /-- Input bundle for a resolution-step gate builder in interpolant extraction. -/
 private structure StepGateIn (Y Z : Type) where
+  /-- Left-side CNF formula `A`. -/
   formulaA : CNF (ℕ ⊕ Y)
+  /-- Base wire index for newly emitted gates. -/
   base : ℕ
+  /-- Wire index of the first premise clause. -/
   w₁ : ℕ
+  /-- Wire index of the second premise clause. -/
   w₂ : ℕ
+  /-- Pivot variable resolved at this step. -/
   pivot : ℕ ⊕ (Y ⊕ Z)
 
 /-- Private flattened right-nested `encProd` encoding of `StepGateIn Y Z` (`formulaA`, `base`,
@@ -146,10 +151,15 @@ private enc_structure encStepGateIn (Y : Type) (Z : Type)
 
 /-- Input bundle for computing the fixed-stride gates of a single resolution line. -/
 private structure LineGateIn (Y Z : Type) where
+  /-- Number of shared input variables. -/
   numInputs : ℕ
+  /-- Left-side CNF formula `A`. -/
   formulaA : CNF (ℕ ⊕ Y)
+  /-- Right-side CNF formula `B`. -/
   formulaB : CNF (ℕ ⊕ Z)
+  /-- Clauses derived on earlier lines of the proof. -/
   earlier : List (Clause (ℕ ⊕ (Y ⊕ Z)))
+  /-- Target clause of the current resolution line. -/
   clause : Clause (ℕ ⊕ (Y ⊕ Z))
 
 /-- Private flattened right-nested `encProd` encoding of `LineGateIn Y Z` (`numInputs` in unary

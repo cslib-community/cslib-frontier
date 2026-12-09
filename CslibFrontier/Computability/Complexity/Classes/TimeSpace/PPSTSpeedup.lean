@@ -2234,13 +2234,12 @@ private lemma extractXWin_inO :
       simp only [Function.comp_apply, encUnary_apply, ← List.replicate_add]
       exact congrArg (List.replicate · true) (by ring)).mono 4
       (fun _ => by omega) (fun _ => by omega))
-  have hstruct := ((hx.bitsDrop' hloU).bitsTake' h3bU).mono 8
-    (T' := fun p : ExtractXWinIn => (encExtractXWinIn p).length + p.blockWidth +
-      (p.blockWidth.size + p.blockIdx.natAbs.size + 1) ^ d)
-    (S' := fun p : ExtractXWinIn => (encExtractXWinIn p).length + p.blockWidth +
-      (p.blockWidth.size + p.blockIdx.natAbs.size + 1) ^ d)
-    (fun _ => by omega) (fun _ => by omega)
-  exact ⟨d, hstruct.of_encIn_eq (fun p : List Bool × ℕ × ℤ => ⟨p.1, p.2.1, p.2.2⟩) (fun _ => rfl)⟩
+  refine ⟨d, (((hx.bitsDrop' hloU).bitsTake' h3bU).of_encIn_eq
+    (fun p : List Bool × ℕ × ℤ => ⟨p.1, p.2.1, p.2.2⟩) (fun _ => rfl)).mono 8
+    (fun ⟨_, _, _⟩ => ?_) (fun ⟨_, _, _⟩ => ?_)⟩
+  all_goals
+    simp only [Function.comp_apply, encExtractXWinIn_apply, encExtractXWinInFields]
+    omega
 
 /-- Local epoch bundle extracted from a `PPSTUnpacked` input. -/
 private noncomputable def ppstLocalBundle (k : ℕ) (U : PPSTUnpacked) : LocalEpochBundle k :=

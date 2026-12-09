@@ -928,32 +928,25 @@ theorem computableInSpace_eval_descending_of_hopcroftPaulValiant
     (dagJointStep_inSpace hd1 child gates source Sg hchild_in hsource_in hgates_in)
     (Q := fun p => 600 * S_out p) (B := fun p => 100 * S_out p)
     (fun p k _ => by
-      obtain ⟨hB1, htop⟩ := hstate p k
-      obtain ⟨hpar_k, hwid_k, _, _⟩ :=
+      set cur := stepFn^[k] (dagInit d N target htarget p) with hcur_def
+      obtain ⟨(hB1 : (encDagRT α encP cur).length ≤ _), htop⟩ := hstate p k
+      obtain ⟨(hpar_k : cur.param = _), (hwid_k : cur.width = _), _, _⟩ :=
         dagJointStep_iterate_eq edge child gates source p (hpvPebbleBudget d (N p)) (N p) (w0 p) k
       have h1 : (stepFn^[k + 1] (dagInit d N target htarget p)).walk =
-          (Walk.roundStep edge (((stepFn^[k] (dagInit d N target htarget p)).param,
-            (stepFn^[k] (dagInit d N target htarget p)).width),
-            (stepFn^[k] (dagInit d N target htarget p)).walk)).2 := by
-        rw [Function.iterate_succ_apply']
-        cases stepFn^[k] (dagInit d N target htarget p)
+          (Walk.roundStep edge ((cur.param, cur.width), cur.walk)).2 := by
+        rw [Function.iterate_succ_apply', ← hcur_def]
+        cases cur
         rfl
-      have hr2_le : (Walk.encState (Walk.roundStep edge
-            (((stepFn^[k] (dagInit d N target htarget p)).param,
-              (stepFn^[k] (dagInit d N target htarget p)).width),
-              (stepFn^[k] (dagInit d N target htarget p)).walk)).2).length ≤ 100 * S_out p :=
-        h1 ▸ (encDagRT_walk_length_le α encP _).trans (hstate p (k + 1)).1
-      have htop_mul : (Walk.topLevel (stepFn^[k] (dagInit d N target htarget p)).walk + 1) *
-          (Walk.topLevel (stepFn^[k] (dagInit d N target htarget p)).walk + N p + 1) ≤
+      have hr2_le := h1 ▸ (encDagRT_walk_length_le α encP _).trans (hstate p (k + 1)).1
+      have htop_mul : (Walk.topLevel cur.walk + 1) * (Walk.topLevel cur.walk + N p + 1) ≤
           6 * (N p) ^ 2 := by nlinarith [htop, hN p]
       have hY_le := le_of_eq (length_encProd (encDagRT α encP) Walk.encState
-        (stepFn^[k] (dagInit d N target htarget p),
-          (dagRoundMid edge (stepFn^[k] (dagInit d N target htarget p))).nextWalk))
+        (cur, (dagRoundMid edge cur).nextWalk))
       have hemax := hedgeMax p
-      simp only [dagRoundSpace, encDagY_apply, encDagYFields, dagRoundMid, dagInit, stepFn, w0,
-        S_out, edge] at hB1 hY_le hr2_le hpar_k hwid_k htop_mul ⊢
+      simp only [dagRoundSpace, encDagY_apply, encDagYFields, dagRoundMid, S_out, edge]
+        at hB1 hY_le hr2_le hpar_k hwid_k htop_mul ⊢
       rw [hpar_k, hwid_k] at hY_le hr2_le ⊢
-      dsimp only at hY_le hr2_le htop_mul ⊢
+      dsimp only
       omega)
     (fun p k _ => (hstate p k).1)
   exact (Descending.budget_lookup (encDagRT_table_budget α encP (hiter.weaken
@@ -1452,28 +1445,6 @@ private noncomputable def dagEvalGate {k s : ℕ} {Q : Type} (M : MultiTapeTM k 
     ((QueryReplay.CheckedGate.machine M e).runFrom w
       (QueryReplay.Supplier.prepareWords e ⟨N, b, σ, i - 1, words⟩) b)
 
-/-- Schedule-search arguments `(inputLength, blockWidth, schedule, horizon)` carried inside
-`HpvState`. -/
-private structure HpvArgs where
-  /-- Input word length `N`. -/
-  inputLength : ℕ
-  /-- Block width `b`. -/
-  blockWidth : ℕ
-  /-- Encoded movement schedule `σ`. -/
-  schedule : ℕ
-  /-- Block horizon `q`. -/
-  horizon : ℕ
-
-/-- Right-nested `encProd` layout for `HpvArgs`:
-`encProd encNat (encProd encNat (encProd encNat encNat))` in field order
-`(inputLength, blockWidth, schedule, horizon)` (all binary `encNat`). Bit-for-bit identical to the
-former private tuple encoding. -/
-private enc_structure encHpvArgs : HpvArgs where
-  inputLength : encNat,
-  blockWidth : encNat,
-  schedule : encNat,
-  horizon : encNat
-
 /-- Savitch-walk registers `(cur, next, stepsLeft)` carried inside `HpvState`. -/
 private structure HpvWalk where
   /-- Current Savitch pebbling-walk state. -/
@@ -1512,7 +1483,7 @@ private enc_structure encHpvMem : HpvMem where
 /-- Caller state `(args, phase, walk, mem)` of `hpvEvaluator`. -/
 private structure HpvState where
   /-- Schedule-search parameters `(N, b, σ, q)`. -/
-  args : HpvArgs
+  args : ScheduleSearch.StartArgs
   /-- Control phase (`0` init, `1` pad/walk setup, `2` walk step, `3` gate call, `4` halted). -/
   phase : ℕ
   /-- Savitch-walk registers `(cur, next, stepsLeft)`. -/
@@ -1521,17 +1492,17 @@ private structure HpvState where
   mem : HpvMem
 
 /-- Right-nested `encProd` layout for `HpvState`:
-`encProd encHpvArgs (encProd encNat (encProd encHpvWalk encHpvMem))` in field order
-`(args, phase, walk, mem)`, with `phase` in binary (`encNat`). Bit-for-bit identical to the former
-private tuple encoding (preserving `hpvEvaluator.encState` bit-for-bit). -/
+`encProd ScheduleSearch.encStartArgs (encProd encNat (encProd encHpvWalk encHpvMem))` in field
+order `(args, phase, walk, mem)`, with `phase` in binary (`encNat`). Bit-for-bit identical to the
+former private tuple encoding (preserving `hpvEvaluator.encState` bit-for-bit). -/
 private enc_structure encHpv : HpvState where
-  args : encHpvArgs,
+  args : ScheduleSearch.encStartArgs,
   phase : encNat,
   walk : encHpvWalk,
   mem : encHpvMem
 
 private noncomputable def hpvStartState (a : ScheduleSearch.StartArgs) : HpvState :=
-  ⟨⟨a.inputLength, a.blockWidth, a.schedule, a.horizon⟩, 0, ⟨([], []), ([], []), 0⟩, ⟨[], [], []⟩⟩
+  ⟨a, 0, ⟨([], []), ([], []), 0⟩, ⟨[], [], []⟩⟩
 
 private def hpvStepPhase0 {k s : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (st0 : HpvState) : HpvState :=
@@ -1658,8 +1629,8 @@ private theorem hpvStepPhase0_inSpace {k s : ℕ} {Q : Type} (M : MultiTapeTM k 
     of_inO ComputableInDegree.id'.inO_one
   have hargs := encHpv_args_budget hid
   have hmem := encHpv_mem_budget hid
-  have hb := encHpvArgs_blockWidth_budget hargs
-  have hq := encHpvArgs_horizon_budget hargs
+  have hb := ScheduleSearch.encStartArgs_blockWidth_budget hargs
+  have hq := ScheduleSearch.encStartArgs_horizon_budget hargs
   have hsrc := encHpvMem_src_budget hmem
   have hbsz := budget_comp_linear natSize hb
   have hwin := budget_natMul (budget_const (encIn := encHpv) (Bs := S) (encB := encNat) k)
@@ -1715,7 +1686,7 @@ private theorem hpvStepPhase1_inSpace :
   have hnext := encHpvWalk_next_budget hwalk
   have hsteps := encHpvWalk_stepsLeft_budget hwalk
   have hpad := encHpvMem_pad_budget hmem
-  have hq1 := budget_natSucc (encHpvArgs_horizon_budget hargs)
+  have hq1 := budget_natSucc (ScheduleSearch.encStartArgs_horizon_budget hargs)
   have hwsLen := budget_comp_linear Encoding.NativeDecode.wordLength_inSpace hcur.fst'
   have hcmp1 := budget_natLt hwsLen hq1
   have hcmp2 := budget_natLt
@@ -1749,7 +1720,7 @@ private theorem hpvStepPhase1_inSpace :
     refine (natToUnary_inSpace.comp hq1).weaken (.of_le_linear 2 2 fun x => ?_)
     have hq_le := length_encNat_succ_le x.args.horizon
     have hqx : (encNat x.args.horizon).length ≤ S x :=
-      (encHpvArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
+      (ScheduleSearch.encStartArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
     dsimp only [S3]
     omega
   have hentry3 : ComputableInSpace (fun x : HpvState => (x.walk.next.1, x.args.horizon + 1))
@@ -1789,7 +1760,7 @@ private theorem hpvCanStep_inSpace :
     ComputableInSpace hpvCanStep encHpv encBool (fun x => (encHpv x).length) := by
   have hid : ComputableInSpace (fun x : HpvState => x) encHpv encHpv (fun x => (encHpv x).length) :=
     of_inO ComputableInDegree.id'.inO_one
-  have hq := encHpvArgs_horizon_budget (encHpv_args_budget hid)
+  have hq := ScheduleSearch.encStartArgs_horizon_budget (encHpv_args_budget hid)
   have hws := encHpvWalk_cur_budget (encHpv_walk_budget hid)
   have hpad := encHpvMem_pad_budget (encHpv_mem_budget hid)
   have hq1 := budget_natSucc hq
@@ -1828,7 +1799,7 @@ private theorem hpvPhase2Finish_inSpace (k : ℕ) :
   have hx := hid.fst'
   have hws' := hid.snd'
   have hargs := encHpv_args_budget hx
-  have hq := encHpvArgs_horizon_budget hargs
+  have hq := ScheduleSearch.encStartArgs_horizon_budget hargs
   have hwalk := encHpv_walk_budget hx
   have hmem := encHpv_mem_budget hx
   have hws := encHpvWalk_cur_budget hwalk
@@ -1917,8 +1888,8 @@ private theorem hpvPhase2Prep_inSpace (k : ℕ) :
   have hround_step := Walk.computableInSpace_roundStep (encP := encParam) (edge := dagEdge k) hedge'
   let hid := of_inO (ComputableInDegree.id'.inO_one (encIn := encHpv))
   have hargs := encHpv_args_budget hid
-  have hσ := encHpvArgs_schedule_budget hargs
-  have hq := encHpvArgs_horizon_budget hargs
+  have hσ := ScheduleSearch.encStartArgs_schedule_budget hargs
+  have hq := ScheduleSearch.encStartArgs_horizon_budget hargs
   have hcur := encHpvWalk_cur_budget (encHpv_walk_budget hid)
   have hq1 := budget_natSucc hq
   have hpeb := budget_comp_linear (hpvPebbleBudget_inSpace (k * 3 + 1)) hq1
@@ -1934,7 +1905,7 @@ private theorem hpvPhase2Prep_inSpace (k : ℕ) :
       (by omega : x.args.horizon + 1 ≤ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
     have hq_le := length_encNat_succ_le x.args.horizon
     have hqx : (encNat x.args.horizon).length ≤ (encHpv x).length :=
-      (encHpvArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
+      (ScheduleSearch.encStartArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
     dsimp only [hpvRoundSpace]
     omega
   have hr_in : ComputableInSpace
@@ -1952,9 +1923,10 @@ private theorem hpvPhase2Prep_inSpace (k : ℕ) :
       have hp_le := (length_encNat_mono (hpvPebbleBudget_le (k * 3 + 1) (x.args.horizon + 1))).trans
         (length_encNat_le_self _)
       have hq_le := length_encNat_succ_le x.args.horizon
-      simp only [Walk.encRound, encParam, encHpv_apply, encHpvFields, encHpvArgs_apply,
-        encHpvArgsFields, encHpvWalk_apply, encHpvWalkFields, encHpvMem_apply, encHpvMemFields,
-        length_encProd, encUnary_apply, encBits_apply, List.length_replicate] at hp_le ⊢
+      simp only [Walk.encRound, encParam, encHpv_apply, encHpvFields,
+        ScheduleSearch.encStartArgs_apply, ScheduleSearch.encStartArgsFields, encHpvWalk_apply,
+        encHpvWalkFields, encHpvMem_apply, encHpvMemFields, length_encProd, encUnary_apply,
+        encBits_apply, List.length_replicate] at hp_le ⊢
       omega
     have hq_mul : x.args.horizon + 2 ≤
         (Walk.topLevel x.walk.cur + 1) * (Walk.topLevel x.walk.cur + (x.args.horizon + 1) + 1) :=
@@ -1997,9 +1969,9 @@ private theorem hpvStepPhase2_inSpace (k : ℕ) :
       have hq_le : q + 1 ≤ (encHpv x).length :=
         (Nat.le_self_pow (by decide : 2 ≠ 0) (q + 1)).trans hpad_l
       have hσ_le : (encNat x.args.schedule).length ≤ (encHpv x).length :=
-        (encHpvArgs_schedule_length_le x.args).trans (encHpv_args_length_le x)
+        (ScheduleSearch.encStartArgs_schedule_length_le x.args).trans (encHpv_args_length_le x)
       have hqenc_le : (encNat x.args.horizon).length ≤ (encHpv x).length :=
-        (encHpvArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
+        (ScheduleSearch.encStartArgs_horizon_length_le x.args).trans (encHpv_args_length_le x)
       simp only [hpvEdgeSpace, length_encProd, encBits_apply, hul, hvl]
       dsimp only [q] at hdiff_len hq_le hpeb_len
       omega
@@ -2046,10 +2018,10 @@ private theorem hpvRequest_inSpace {k s : ℕ} {Q : Type} [Finite Q] (e : Q ≃ 
       (fun x => (encHpv x).length) := by
   have hid := of_inO (ComputableInDegree.id'.inO_one (encIn := encHpv))
   have hargs := encHpv_args_budget hid
-  have hN := encHpvArgs_inputLength_budget hargs
-  have hb := encHpvArgs_blockWidth_budget hargs
-  have hσ := encHpvArgs_schedule_budget hargs
-  have hq := encHpvArgs_horizon_budget hargs
+  have hN := ScheduleSearch.encStartArgs_inputLength_budget hargs
+  have hb := ScheduleSearch.encStartArgs_blockWidth_budget hargs
+  have hσ := ScheduleSearch.encStartArgs_schedule_budget hargs
+  have hq := ScheduleSearch.encStartArgs_horizon_budget hargs
   have hphase3 := budget_natEq (encHpv_phase_budget hid)
     (budget_const (encIn := encHpv) (Bs := fun x => (encHpv x).length) (encB := encNat) 3)
   have hwalk := encHpv_walk_budget hid
@@ -2144,20 +2116,13 @@ noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
     (QueryReplay.CheckedGate.encState (k := k) (Q := Q))
     (budget_natEq (encHpv_phase_budget (of_inO ComputableInDegree.id'.inO_one))
       (budget_const (encB := encNat) 4))
-  start_inSpace := by
-    have hstart := of_inO ScheduleSearch.encStartArgs_fields_deg.inO_one
-    have hid : ComputableInSpace
-        (fun a : ScheduleSearch.StartArgs =>
-          (⟨a.inputLength, a.blockWidth, a.schedule, a.horizon⟩ : HpvArgs))
-        ScheduleSearch.encStartArgs encHpvArgs
-        (fun a => (ScheduleSearch.encStartArgs a).length) :=
-      encHpvArgs_mk_budget hstart.fst' hstart.snd'.fst' hstart.snd'.snd'.fst'
-        hstart.snd'.snd'.snd'
-    have hc := encHpv_mk_budget hid (budget_const (encB := encNat) 0)
-      (budget_const (encB := encHpvWalk) ⟨([], []), ([], []), 0⟩)
-      (budget_const (encB := encHpvMem) ⟨[], [], []⟩)
-    exact (budget_comp_linear (of_inO (ComputableInO.inl encHpv
-      (encProd encHpv (QueryReplay.CheckedGate.encState (k := k) (Q := Q))))) hc).of_enc_eq
+  start_inSpace :=
+    (budget_comp_linear (of_inO (ComputableInO.inl encHpv
+      (encProd encHpv (QueryReplay.CheckedGate.encState (k := k) (Q := Q)))))
+      (encHpv_mk_budget (of_inO ComputableInDegree.id'.inO_one)
+        (budget_const (encB := encNat) 0)
+        (budget_const (encB := encHpvWalk) ⟨([], []), ([], []), 0⟩)
+        (budget_const (encB := encHpvMem) ⟨[], [], []⟩))).of_enc_eq
       fun _ => rfl
   outcome_inSpace := by
     have hargs := fst ScheduleSearch.encArgs
@@ -2275,8 +2240,9 @@ private theorem encHpv_length_le (N b σ q phase : ℕ) (ws nextWs : Walk.State)
         (encNat phase).length + (Walk.encState ws).length + (Walk.encState nextWs).length +
         (encNat stepsLeft).length + src.length + (Descending.encTable tbl).length +
         pad.length + 1) := by
-  simp only [encHpv_apply, encHpvFields, encHpvArgs_apply, encHpvArgsFields, encHpvWalk_apply,
-    encHpvWalkFields, encHpvMem_apply, encHpvMemFields, length_encProd, encBits_apply]
+  simp only [encHpv_apply, encHpvFields, ScheduleSearch.encStartArgs_apply,
+    ScheduleSearch.encStartArgsFields, encHpvWalk_apply, encHpvWalkFields, encHpvMem_apply,
+    encHpvMemFields, length_encProd, encBits_apply]
   omega
 
 private abbrev hpvBaseSpace (k N b q : ℕ) : ℕ :=
@@ -2360,7 +2326,7 @@ private theorem hpv_callee_enc_le {k s : ℕ} {Q : Type} [Finite Q]
 
 private theorem hpv_step_normal {k s : ℕ} {Q : Type} [Finite Q]
     (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
-    (args : HpvArgs) (phase : ℕ) (wk : HpvWalk) (mem : HpvMem)
+    (args : ScheduleSearch.StartArgs) (phase : ℕ) (wk : HpvWalk) (mem : HpvMem)
     (hlt : phase < 4) (hne3 : phase ≠ 3) :
     (hpvEvaluator M e).machine.step w (Sum.inl ⟨args, phase, wk, mem⟩) =
       Sum.inl (hpvCallerStep M e ⟨args, phase, wk, mem⟩) := by

@@ -1028,9 +1028,9 @@ private structure CHWalkIn (α : Type) where
   /-- Input instance `a`. -/
   input : α
 
-/-- Private right-nested logspace encoding of `CHWalkIn α`, agreeing bit-for-bit with
+/-- Private right-nested `encProd` encoding of `CHWalkIn α`, agreeing bit-for-bit with
 `encProd encNat (encProd encCHSeedPair enc)`. -/
-private enc_structure encCHWalkIn (α : Type) (enc : α ↪ List Bool) : CHWalkIn α logspace where
+private enc_structure encCHWalkIn (α : Type) (enc : α ↪ List Bool) : CHWalkIn α where
   round : encNat,
   seedPair : encCHSeedPair,
   input : enc
@@ -1052,24 +1052,21 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
   let SB (p : CHWalkIn α) : ℕ := chTripleBudget encCHSeedPair enc (toTuple p)
   obtain ⟨hlen_t, hT_t, hB_t, hW_t, hN_t, hm_t, hScale_t⟩ :=
     chSchedule_triple_budgets encCHSeedPair enc k d D K
-  have hlen_B : ComputableInSpace (fun p : CHWalkIn α => (enc p.input).length) encB encNat SB :=
-    hlen_t.of_encIn_eq toTuple heq
-  have hT_B : ComputableInSpace (fun p : CHWalkIn α => chT d (enc p.input).length)
-      encB encNat SB := hT_t.of_encIn_eq toTuple heq
-  have hB_B : ComputableInSpace (fun p : CHWalkIn α => chB D (enc p.input).length)
-      encB encNat SB := hB_t.of_encIn_eq toTuple heq
-  have hW_B : ComputableInSpace (fun p : CHWalkIn α => chW k D (enc p.input).length)
-      encB encNat SB := hW_t.of_encIn_eq toTuple heq
-  have hN_B : ComputableInSpace (fun p : CHWalkIn α => chN k d D (enc p.input).length)
-      encB encNat SB := hN_t.of_encIn_eq toTuple heq
-  have hm_B : ComputableInSpace (fun p : CHWalkIn α => chM k d D K (enc p.input).length)
-      encB encNat SB := hm_t.of_encIn_eq toTuple heq
-  have hScale_B : ComputableInSpace (fun p : CHWalkIn α => chScale k d D K (enc p.input).length)
-      encB encNat SB := hScale_t.of_encIn_eq toTuple heq
-  have hr_B : ComputableInSpace (fun p : CHWalkIn α => p.round) encB encNat SB :=
-    (chTriple_fst encCHSeedPair enc).of_encIn_eq toTuple heq
-  have hsp_B : ComputableInSpace (fun p : CHWalkIn α => p.seedPair) encB encCHSeedPair SB :=
-    (chTriple_mid encCHSeedPair enc).of_encIn_eq toTuple heq
+  let lift {β : Type} {e : β ↪ List Bool} {f : ℕ × CHSeedPair × α → β}
+      (h : ComputableInSpace f (encProd encNat (encProd encCHSeedPair enc)) e
+        (chTripleBudget encCHSeedPair enc)) :
+      ComputableInSpace (fun p : CHWalkIn α => f (toTuple p)) encB e SB :=
+    h.of_encIn_eq toTuple heq
+  have hlen_B := lift hlen_t
+  have hT_B := lift hT_t
+  have hB_B := lift hB_t
+  have hW_B := lift hW_t
+  have hN_B := lift hN_t
+  have hm_B := lift hm_t
+  have hScale_B := lift hScale_t
+  have hr_B := lift (chTriple_fst encCHSeedPair enc)
+  have hsp_B := lift (chTriple_mid encCHSeedPair enc)
+  dsimp only [toTuple] at hlen_B hT_B hB_B hW_B hN_B hm_B hScale_B hr_B hsp_B
   have hB_pos (a : α) : 0 < chB D (enc a).length :=
     radix_pos_of_radixExponent (State := State) c (enc a).length
   have hW_pos (a : α) : 0 < chW k D (enc a).length :=

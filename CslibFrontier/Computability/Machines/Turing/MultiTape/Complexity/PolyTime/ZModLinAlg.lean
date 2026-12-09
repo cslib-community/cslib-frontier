@@ -911,9 +911,13 @@ theorem computableInPolyTime_scaleMod :
 
 /-- Input bundle for appending a newly normalized pivot row inside `insertBasis`. -/
 private structure InsertPivotIn where
+  /-- Prime modulus `p`. -/
   modulus : ℕ
+  /-- Current pivot basis. -/
   basis : PivotBasis
+  /-- Reduced row vector to normalize and insert. -/
   vec : List ℕ
+  /-- First nonzero column index (pivot position) of `vec`. -/
   pivot : ℕ
 
 /-- Private flattened right-nested `encProd` encoding of `InsertPivotIn` (`modulus` in binary

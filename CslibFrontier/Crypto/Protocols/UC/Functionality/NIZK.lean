@@ -1360,9 +1360,13 @@ private theorem computable_anyAccepted :
 
 /-- Input bundle for party `prove` and `verify` activations of `fnizk`. -/
 private structure NIZKPartyPairIn (n : ℕ) where
+  /-- Activating party index. -/
   party : Fin (n + 1)
+  /-- Current ideal-functionality state. -/
   state : NIZKState n
+  /-- First message field (statement for `prove` or `verify`). -/
   first : List Bool
+  /-- Second message field (witness for `prove`, proof for `verify`). -/
   second : List Bool
 
 /-- Private flattened right-nested `encProd` encoding of `NIZKPartyPairIn n`
@@ -1376,8 +1380,11 @@ private enc_structure encNIZKPartyPairIn (n : ℕ) : NIZKPartyPairIn n where
 
 /-- Input bundle for party `pollProof` and `pollVerify` handle lookups in `fnizk`. -/
 private structure NIZKPollIn (n : ℕ) where
+  /-- Polling party index. -/
   party : Fin (n + 1)
+  /-- Current ideal-functionality state. -/
   state : NIZKState n
+  /-- Pending request handle to inspect. -/
   handle : ℕ
 
 /-- Private flattened right-nested `encProd` encoding of `NIZKPollIn n`
@@ -1390,9 +1397,13 @@ private enc_structure encNIZKPollIn (n : ℕ) : NIZKPollIn n where
 
 /-- Input bundle for computing a verification verdict in `fnizk`. -/
 private structure NIZKVerdictIn (n : ℕ) where
+  /-- Current ideal-functionality state. -/
   state : NIZKState n
+  /-- Optional witness supplied by the simulator. -/
   wit : Option (List Bool)
+  /-- Statement being verified. -/
   stmt : List Bool
+  /-- Candidate proof being verified. -/
   proof : List Bool
 
 /-- Private flattened right-nested `encProd` encoding of `NIZKVerdictIn n`
@@ -1406,8 +1417,11 @@ private enc_structure encNIZKVerdictIn (n : ℕ) : NIZKVerdictIn n where
 
 /-- Input bundle for backdoor handle delivery (`deliverProof` / `deliverVerify`) in `fnizk`. -/
 private structure NIZKDeliverIn (n : ℕ) (P : Type) where
+  /-- Current ideal-functionality state. -/
   state : NIZKState n
+  /-- Handle of the pending request being delivered. -/
   handle : ℕ
+  /-- Simulator-supplied delivery payload. -/
   payload : P
 
 /-- Right-nested `encProd` encoding of `NIZKDeliverIn n P` (`state`, `handle`, `payload` via
@@ -1421,10 +1435,15 @@ private enc_structure encNIZKDeliverIn (n : ℕ) (P : Type) (encP : P ↪ List B
 
 /-- Input bundle for the pending-entry callback of backdoor handle delivery in `fnizk`. -/
 private structure NIZKDeliverPendIn (n : ℕ) (P E A : Type) where
+  /-- Current ideal-functionality state. -/
   state : NIZKState n
+  /-- Handle of the pending request being delivered. -/
   handle : ℕ
+  /-- Simulator-supplied delivery payload. -/
   payload : P
+  /-- Matched pending-request entry. -/
   entry : E
+  /-- Auxiliary callback argument. -/
   arg : A
 
 /-- Private flattened right-nested `encProd` encoding of `NIZKDeliverPendIn n P E A`
