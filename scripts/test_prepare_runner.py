@@ -128,41 +128,38 @@ class PrepareRunnerTests(unittest.TestCase):
             "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
             "github.ref == 'refs/heads/main' && vars.DOCS_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
-        allowed_extra = {
+        expected_jobs = {
             "lean_action_ci.yml": {
-                lean_selected: 1,
-                control_shared_selected: 4,
-                control_main_selected: 3,
-                control_pr_selected: 1,
+                "select-checks": control_shared_selected,
+                "cache-origin-checks": control_shared_selected,
+                "source-checks": control_shared_selected,
+                "cold-cache-gate": "ubuntu-latest",
+                "lean-checks": lean_selected,
+                "prune-lake-caches": control_main_selected,
+                "ci-checks": control_shared_selected,
+                "publish-gcs-cache": control_main_selected,
+                "publish-bump-cache": "ubuntu-latest",
+                "publish-mit-cache": control_main_selected,
+                "pr-notices": control_pr_selected,
             },
-            "docs.yml": {docs_selected: 1},
+            "pr-title.yml": {"check-title": control_pr_selected},
+            "docs.yml": {"docs": docs_selected, "deploy": "ubuntu-latest"},
         }
         for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
-            extra = allowed_extra.get(path.name, {})
-            allowed = {"ubuntu-latest", "ubuntu-24.04", *extra}
-            counts = {expr: 0 for expr in extra}
+            job_runners = {}
+            current_job = None
             for line in path.read_text().splitlines():
-                if line.strip().startswith("runs-on:"):
+                if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+                    current_job = line.strip()[:-1]
+                elif current_job is not None and line.strip().startswith("runs-on:"):
                     runner = line.split("runs-on:", 1)[1].strip()
-                    with self.subTest(workflow=path.name, runner=runner):
-                        self.assertIn(runner, allowed)
-                    if runner in counts:
-                        counts[runner] += 1
-            if extra:
-                self.assertEqual(counts, extra, path.name)
-        lean = (ROOT / ".github/workflows/lean_action_ci.yml").read_text()
-        lean_job = lean.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
-        self.assertIn(f"    runs-on: {lean_selected}\n", lean_job)
-        gate_job = lean.split("  cold-cache-gate:\n", 1)[1].split("\n  lean-checks:\n", 1)[0]
-        self.assertIn("    runs-on: ubuntu-latest\n", gate_job)
-        bump_job = lean.split("  publish-bump-cache:\n", 1)[1].split("\n  publish-mit-cache:\n", 1)[0]
-        self.assertIn("    runs-on: ubuntu-latest\n", bump_job)
-        docs = (ROOT / ".github/workflows/docs.yml").read_text()
-        docs_job = docs.split("  docs:\n", 1)[1].split("\n  deploy:\n", 1)[0]
-        self.assertIn(f"    runs-on: {docs_selected}\n", docs_job)
+                    job_runners[current_job] = runner
+                    if path.name not in expected_jobs:
+                        with self.subTest(workflow=path.name, job=current_job, runner=runner):
+                            self.assertIn(runner, {"ubuntu-latest", "ubuntu-24.04"})
+            if path.name in expected_jobs:
+                self.assertEqual(job_runners, expected_jobs[path.name], path.name)
         self.assertNotIn("pull_request", docs_selected)
-        deploy_job = docs.split("\n  deploy:\n", 1)[1]
-        self.assertIn("    runs-on: ubuntu-latest\n", deploy_job)
 
 
 if __name__ == "__main__":

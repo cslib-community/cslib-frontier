@@ -237,6 +237,8 @@ class HardeningTests(unittest.TestCase):
             (False, False, False, "needed=false\n"),
             (False, False, True, "needed=true\n"),
             (API_ERROR, False, True, "needed=true\n"),
+            (False, API_ERROR, True, "needed=true\n"),
+            (False, False, API_ERROR, "needed=true\n"),
         ):
             def call_or_raise(val):
                 if isinstance(val, Exception):
@@ -267,6 +269,8 @@ class HardeningTests(unittest.TestCase):
                                 lines.append(a[0]) if file is None else None):
                     self.assertEqual(gate.main(["--should-wait"]), 0)
                 self.assertEqual("".join(f"{x}\n" for x in lines), "needed=true\n")
+        with self.assertRaises(SystemExit):
+            gate.main(["--bad"])
 
 
 if __name__ == "__main__":

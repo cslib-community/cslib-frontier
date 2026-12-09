@@ -6,10 +6,13 @@ The snapshot it waits for is the `.lake/packages` entry of the Actions cache
 
 After a change of `lean-toolchain` or `lake-manifest.json`, no snapshot matches until the first
 `main` build on the new pins has saved one, and a build that starts before then compiles
-everything from scratch. The build starts at once when the snapshot exists, when this commit
-itself changes the pins, when no `main` build is running, or at the deadline for its event
-(`deadline`). Repeated errors also let it start, and the script always exits 0. Needs `gh` with
-`actions: read`.
+everything from scratch. `--should-wait` runs as a bounded pre-check in `select-checks` (`id:
+cold-cache`), emitting `needed=false` so `cold-cache-gate` skips when the snapshot already exists,
+when this commit itself changes the pins, or when no `main` build is running (failing safe to
+`needed=true` on missing inputs or probe errors). When `cold-cache-gate` runs, the build starts at
+once when the snapshot exists, when this commit itself changes the pins, when no `main` build is
+running, or at the deadline for its event (`deadline`). Repeated errors also let it start, and the
+script always exits 0. Needs `gh` with `actions: read`.
 
 A build released at the deadline has no snapshot and compiles from scratch. A merge group must
 still finish that build before the merge queue's check timeout fails it, so its deadline is that
