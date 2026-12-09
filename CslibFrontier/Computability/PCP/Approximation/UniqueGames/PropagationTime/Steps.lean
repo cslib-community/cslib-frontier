@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagat
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Extend
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.StartPrune
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Settle
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
 /-!
@@ -119,7 +120,7 @@ theorem resetStateCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x2 : Data
     (hzero2 : ∀ a, visBase g ≤ a → x2.mem a = 0) :
     ∃ x3, ExecWithin w resetStateCode x2 x3 3 ∧
       TableStateAt g (init g) x3 ∧ x3.regs rOuterIdx = 0 := by
-  wram_exec [resetStateCode, hc2.zero]
+  wram_exec * [resetStateCode]
   refine ⟨⟨by wram_simp [hc2],
     by simpa only [Data.set_mem] using hinp2,
     by simpa only [Data.set_mem] using hbkt2, List.length_replicate,
@@ -144,21 +145,20 @@ private theorem visitListLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L))
     generalize hp : x.regs rCurNode = p at hch
     cases hch with
     | @cons _ j _ hj hlo hhi hp0 htl =>
-    rw [← hp] at hlo hhi hp0 htl
     have hc_loop : (Cond.lt rZero rCurNode).Holds x := by
-      simp only [Cond.holds_lt, hS.consts.zero, nodeBase, headBase] at hlo ⊢
+      simp only [Cond.holds_lt, hS.consts.zero, hp, nodeBase, headBase] at hlo ⊢
       omega
     obtain ⟨x1, hx1, hS1, hcn1, he1, hs1, hd1, hrem1, hidx1, hm1⟩ :
         ∃ x1, ExecWithin w visitListHead x x1 8 ∧
-          StateAt g S x1 ∧ x1.regs rCurNode = x.mem (x.regs rCurNode + 1) ∧
+          StateAt g S x1 ∧ x1.regs rCurNode = x.mem (p + 1) ∧
           x1.regs rEdgeIdx = 4 + j * (L + 2) ∧
           x1.regs rSrc = g.edges[j].src ∧ x1.regs rDst = g.edges[j].dst ∧
           x1.regs rRem = x.regs rRem ∧ x1.regs rOuterIdx = x.regs rOuterIdx ∧
           x1.mem = x.mem := by
-      have hed := edge_end_le_wordBound hj
-      have : Fits w (x.regs rCurNode + 1) := fits_top hw (by wram_omega)
-      wram_exec [visitListHead, hS.consts.one, hS.consts.stride, hS.consts.edgeB, hp0,
-        hS.inp.edge_src j hj, hS.inp.edge_dst j hj]
+      have hed := edge_end_le_headBase hj
+      have htop := fits_top hw le_rfl
+      have hC := hS.consts
+      wram_exec * [visitListHead, hS.inp.edge_src j hj, hS.inp.edge_dst j hj]
       exact ⟨hS.of_eq (by wram_simp [hS.consts]) (by wram_simp [hS.stack_len])
           (by wram_simp [hS.comp_len]) (by wram_simp),
         by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
@@ -210,20 +210,17 @@ private theorem scanCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : Sta
       x1.regs rRem = x.regs rRem ∧ x1.regs rOuterIdx = x.regs rOuterIdx ∧
       x1.mem = Function.update x.mem (compBase g + S.comp.length) u := by
     have hlen_u : x.regs rStackLen = rest.length + 1 := by simp [hS.stack_len, hst]
-    have : Fits w (stackBase g + rest.length) := fits_top hw (by wram_omega)
-    have : Fits w (compBase g + S.comp.length) := fits_top hw (by wram_omega)
-    have : Fits w (S.comp.length + 1) := fits_top hw (by wram_omega)
-    have : Fits w (headBase g + u) := fits_top hw (by wram_omega)
+    have htop := fits_top hw le_rfl
     have hfr_hb : Function.update x.mem (compBase g + S.comp.length) u (headBase g + u) =
-        x.mem (headBase g + u) := Function.update_of_ne (by wram_omega) _ _
-    wram_exec [scanPop, hS.consts.one, hS.consts.headB, hS.consts.stackB, hS.consts.compB,
-      hlen_u, Nat.add_sub_cancel rest.length 1, (holdsList_cons_iff.mp hstk2).1, hS.comp_len,
-      hfr_hb]
+        x.mem (headBase g + u) := by update_simp
+    have hC := hS.consts
+    wram_exec * [scanPop, Nat.add_sub_cancel rest.length 1, (holdsList_cons_iff.mp hstk2).1,
+      hS.comp_len, hfr_hb]
     exact ⟨by wram_simp [hS.consts], by wram_simp, by wram_simp, by wram_simp [hfr_hb],
       by wram_simp, by wram_simp, by wram_simp⟩
   obtain ⟨x1, ⟨t1, ht1, hex1⟩, hc1, hsl1, hcl1, hcn1, hrem1, hidx1, hx1m⟩ := hpop_raw
   have hfr_comp : ∀ a < compBase g, x1.mem a = x.mem a := fun a ha => by
-    rw [hx1m]; exact Function.update_of_ne (by omega) _ _
+    update_simp [hx1m]
   have hS1 : StateAt g S1 x1 :=
     ⟨hS.toTableStateAt.frame hc1 rfl (compBase g) (by wram_omega) hfr_comp,
       show S1.potential ≤ slots g by
@@ -263,7 +260,7 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
   obtain ⟨x0, ⟨t0, ht0, hex0⟩, hS0, hrem0, hidx0⟩ :
       ∃ x0, ExecWithin w (ram[ rRem ← rN ] : Code .standard 34) x x0 1 ∧
         StateAt g S x0 ∧ x0.regs rRem = slots g ∧ x0.regs rOuterIdx = x.regs rOuterIdx := by
-    wram_exec [hS.consts.regN]
+    wram_exec * [hS.consts.regN]
     exact ⟨hState_rem hS _,
       by wram_simp,
       by wram_simp⟩
@@ -291,7 +288,7 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
       obtain ⟨z1, ⟨tb, htb, hexb⟩, hS1, hrem1, hidx1⟩ :
           ∃ z1, ExecWithin w (ram[ rRem ← rZero ] : Code .standard 34) z z1 1 ∧
             StateAt g S' z1 ∧ z1.regs rRem = 0 ∧ z1.regs rOuterIdx = z.regs rOuterIdx := by
-        wram_exec [hS'.consts.zero]
+        wram_exec * [hS'.consts.zero]
         exact ⟨hState_rem hS' _,
           by wram_simp,
           by wram_simp⟩
@@ -306,8 +303,8 @@ private theorem exploreCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : 
       obtain ⟨z1, ⟨td, htd, hexd⟩, hS1, hrem1, hidx1⟩ :
           ∃ z1, ExecWithin w (ram[ rRem ← rRem - rOne ] : Code .standard 34) z z1 1 ∧
             StateAt g S' z1 ∧ z1.regs rRem = k ∧ z1.regs rOuterIdx = z.regs rOuterIdx := by
-        have hke := edges_lt_wordBound g
-        wram_exec [hS'.consts.one, hrem']
+        have htop := fits_top hw le_rfl
+        wram_exec * [hS'.consts.one]
         exact ⟨hState_rem hS' _,
           by wram_simp,
           by wram_simp⟩
@@ -359,13 +356,13 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
     intro j hj S z hzT hzIdx hzComp hzStk
     set e := g.edges[j]
     have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
-    have hed := edge_end_le_wordBound hj
-    have : Fits w (visBase g + e.src) := fits_top hw (by wram_omega)
+    have hed := edge_end_le_headBase hj
+    have htop := fits_top hw le_rfl
     have hinc (S' : State (Fin L)) (z4 : Data 34) (hz4T : TableStateAt g S' z4)
         (hz4Idx : z4.regs rOuterIdx = j) :
         ∃ y, ExecWithin w (ram[ rOuterIdx ← rOuterIdx + rOne ] : Code .standard 34) z4 y 1 ∧
           TableStateAt g S' y ∧ y.regs rOuterIdx = j + 1 := by
-      wram_exec [hz4T.consts.one, hz4Idx]
+      wram_exec * [hz4T.consts.one]
       exact ⟨hz4T.of_eq
           (by wram_simp [hz4T.consts])
           (by wram_simp),
@@ -374,8 +371,8 @@ theorem stepsLoop_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
         ∃ z1, ExecWithin w stepHead z z1 5 ∧
           TableStateAt g S z1 ∧ z1.regs rSrc = e.src ∧ z1.regs rTmp1 = z.mem (visBase g + e.src) ∧
           z1.regs rOuterIdx = j := by
-      wram_exec [stepHead, hzT.consts.stride, hzT.consts.edgeB, hzT.consts.visB, hzIdx,
-        hzT.inp.edge_src j hj]
+      have hC := hzT.consts
+      wram_exec * [stepHead, hzT.inp.edge_src j hj]
       exact ⟨hzT.of_eq (by wram_simp [hzT.consts]) (by wram_simp),
         by wram_simp; rfl, by wram_simp; rfl, by wram_simp [hzIdx]⟩
     cases hgs : S.get e.src with

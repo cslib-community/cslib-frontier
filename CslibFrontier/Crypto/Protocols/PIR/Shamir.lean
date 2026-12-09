@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Polynomial Shamir `t`-private information retrieval
@@ -310,15 +311,12 @@ theorem reconstruct_answer_shamirCube {D ι : Type} [Fintype D] [DecidableEq D]
     simp only [poly, term, _root_.Polynomial.eval_finsetSum]
     refine Finset.sum_congr rfl fun j _ => ?_
     by_cases hxj : x j <;> simp [hxj, _root_.Polynomial.eval_prod, factor, Shamir.share]
-  have hpoly_deg : poly.degree < Fintype.card S :=
-    _root_.Polynomial.degree_le_natDegree.trans_lt <| WithBot.coe_lt_coe.2 <|
-      (_root_.Polynomial.natDegree_sum_le_of_forall_le _ _ fun j _ => by
-        by_cases hxj : x j
-        · simp only [term, hxj, ↓reduceIte]
-          exact (_root_.Polynomial.natDegree_prod_le _ _).trans
-            ((Finset.sum_le_sum fun l _ => Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
-              (Shamir.Polynomial.tailPolynomial_degree_lt _ _)).trans_eq (by simp))
-        · simp [term, hxj]).trans_lt hdeg
+  have hpoly_deg : poly.degree < Fintype.card S := by
+    have _ (l : D) (u : ι) : (factor l u).natDegree ≤ params.threshold :=
+      Shamir.Polynomial.natDegree_sharingPolynomial_le _ _
+        (Shamir.Polynomial.tailPolynomial_degree_lt _ _)
+    nat_degree
+    by_cases hxj : x ‹_› <;> simp only [term, hxj, Bool.false_eq_true, ↓reduceIte] <;> nat_degree
   dsimp only [shamirCube]
   rw [hans,
     Shamir.Polynomial.reconstruct_eq_constantCoeff_of_eval_eq params.point_injective hpoly_deg]

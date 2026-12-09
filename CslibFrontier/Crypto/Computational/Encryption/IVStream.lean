@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Encryption under a random initial value
@@ -98,9 +99,7 @@ theorem ivModeDecrypt_ivModeEncrypt
     (hmsg : msg.length % n = 0) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (ivModeEncrypt encBody n k msg)).support) :
     ivModeDecrypt decBody n k ct = some msg := by
-  simp only [ivModeEncrypt, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
-  obtain ⟨iv, hiv, rfl⟩ := hct
+  supp_cases hct [ivModeEncrypt, BitString.eval_sampleList] with ⟨iv, hiv, rfl⟩
   have hivLen : iv.length = n := BitString.length_of_mem_support_uniformList hiv
   have hbodyLen : (encBody n k iv msg).length = msg.length := hlen iv hivLen
   have hctLen : (iv ++ encBody n k iv msg).length = n + msg.length := by

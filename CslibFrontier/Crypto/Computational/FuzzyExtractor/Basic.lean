@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational fuzzy extractors and secure sketches
@@ -457,11 +457,8 @@ theorem Correct.sketchAndExtract [Fintype Seed] [Nonempty Seed]
   change r' ∈ (ProbComp.eval (do
     let wHat ← ss.recover w' p.sketch
     return ext wHat p.seed)).support at hr'
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype,
-    true_and, Prod.mk.injEq] at hrp hr'
-  obtain ⟨s, hs, _, rfl, rfl⟩ := hrp
-  obtain ⟨wHat, hwHat, rfl⟩ := hr'
+  supp_cases hrp with ⟨s, hs, _, rfl, rfl⟩
+  supp_cases hr' with ⟨wHat, hwHat, rfl⟩
   rw [h w w' hdis s hs wHat hwHat]
 
 /-- For every pair `(w, w')`, the reproduction failure probability of `ss.sketchAndExtract ext`

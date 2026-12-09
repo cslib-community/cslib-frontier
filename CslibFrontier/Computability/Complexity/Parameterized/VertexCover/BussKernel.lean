@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -502,11 +499,9 @@ and converted to binary to compare it with the binary target. -/
 theorem computableInPolyTime_accept :
     ComputableInPolyTime accept encVertexCoverInstance encBool := by
   unfold accept
-  refine bool_and' (bool_and' ?_ (by fun_prop)) (by fun_prop)
-  exact ((unary_to_binary.comp computableInPolyTime_cap).beq
-    (show ComputableInPolyTime (fun x : VertexCoverInstance => x.k)
-      encVertexCoverInstance encNat by fun_prop)).of_enc_eq
-    fun _ => by simp [beq_eq_decide]
+  exact bool_and'
+    (bool_and' ((unary_to_binary.comp computableInPolyTime_cap).beq (by polytime)) (by polytime))
+    (by polytime)
 
 /-- Listing the kernel edges is polynomial-time. -/
 @[fun_prop]
@@ -520,10 +515,10 @@ theorem computableInPolyTime_edges :
 theorem computableInPolyTime_graph :
     ComputableInPolyTime graph encVertexCoverInstance encGraph := by
   have hV : ComputableInPolyTime (fun x : VertexCoverInstance => List.range (numVertices x))
-      encVertexCoverInstance (encList encNat) := by
-    simpa only [Function.comp_def, List.map_id'] using
-      (map unary_to_binary).comp (range.comp computableInPolyTime_numVertices)
-  exact encGraph_mk_polyTime hV computableInPolyTime_edges
+      encVertexCoverInstance (encList encNat) :=
+    (by polytime : ComputableInPolyTime (fun x : VertexCoverInstance => List.range (numVertices x))
+      encVertexCoverInstance (encList encUnary)).reencodeList unary_to_binary
+  polytime [graph]
 
 end VertexCover.Buss
 

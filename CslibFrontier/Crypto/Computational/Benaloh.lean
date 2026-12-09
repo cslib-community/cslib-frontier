@@ -14,7 +14,7 @@ public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.GroupTheory.OrderOfElement
@@ -681,9 +681,8 @@ theorem rthResidueDist_eq_uniformOfFinset (n r : ℕ) [NeZero n] :
       right_inv := fun _ => rfl }
   have : Nonempty (rthResidueFinset n r) :=
     Finset.nonempty_coe_sort.mpr (rthResidueFinset_nonempty n r)
-  have hval : (Subtype.val : rthResidueSubgroup n r → (ZMod n)ˣ) = Subtype.val ∘ e := rfl
-  rw [hval, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e]
-  exact PMF.uniformOfFintype_finset_map_val (rthResidueFinset n r)
+  rw [← PMF.uniformOfFintype_finset_map_val (rthResidueFinset n r)]
+  relabel_uniform e
 
 namespace BenalohParams
 
@@ -750,13 +749,10 @@ theorem rerandomize_eq_encryptDist (P : BenalohParams) {c : (ZMod P.modulus)ˣ} 
   rcases (P.decrypt_eq_some_iff_coset c m).mp hc with ⟨_, ⟨u₀, hu₀⟩⟩
   have hcEq : c = P.y ^ m * u₀ ^ P.r := by
     rw [hu₀, ← mul_assoc, inv_pow, mul_inv_cancel, one_mul]
-  have hfun : (fun v : (ZMod P.modulus)ˣ => c * v ^ P.r) =
-      (fun u => encrypt P.y P.r m u) ∘ Equiv.mulLeft u₀ := by
-    funext v
-    change c * v ^ P.r = P.y ^ m * (u₀ * v) ^ P.r
-    rw [hcEq, mul_pow, mul_assoc]
-  rw [hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (Equiv.mulLeft u₀)]
-  rfl
+  unfold encryptDist
+  relabel_uniform (Equiv.mulLeft u₀) with v
+  change c * v ^ P.r = P.y ^ m * (u₀ * v) ^ P.r
+  rw [hcEq, mul_pow, mul_assoc]
 
 /-- Multiplying any fixed ciphertext `c₁` of `m₁` by a fresh encryption of `m₂` yields the fresh
 encryption distribution `P.encryptDist ((m₁ + m₂) % P.r)`. -/
@@ -809,10 +805,8 @@ theorem abs_encryptDist_sub_le_rthResiduosity (P : BenalohParams) (m₀ m₁ : �
     rw [P.encryptDist_eq_map_rthResidueDist m, PMF.bind_map]
     rfl
   have hmid : ∀ m : ℕ, (PMF.uniformOfFintype (ZMod P.modulus)ˣ).bind (fun z => D (P.y ^ m * z)) =
-      (PMF.uniformOfFintype (ZMod P.modulus)ˣ).bind D := fun m =>
-    (PMF.bind_map (PMF.uniformOfFintype (ZMod P.modulus)ˣ)
-      (⇑(Equiv.mulLeft (P.y ^ m))) D).symm.trans
-      (congrArg (·.bind D) (PMF.uniformOfFintype_map_equiv (Equiv.mulLeft (P.y ^ m))))
+      (PMF.uniformOfFintype (ZMod P.modulus)ˣ).bind D := fun m => by
+    relabel_uniform (Equiv.mulLeft (P.y ^ m))
   rw [henc m₀, henc m₁, hmid m₀, hmid m₁]
   have htri := abs_sub_le
     ((rthResidueDist P.modulus P.r).bind (fun z => D (P.y ^ m₀ * z)) true).toReal

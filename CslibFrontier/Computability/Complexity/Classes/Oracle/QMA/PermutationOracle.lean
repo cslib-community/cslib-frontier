@@ -221,46 +221,56 @@ makes only forward oracle calls (`inv = false`). -/
 @[expose] def IsForwardOnly (V : UniformUnitaryOracleVerifierFamily) : Prop :=
   ∀ ℓ : ℕ, UnitaryOracleCircuit.IsForwardOnly (V.description ℓ).instructions
 
+private abbrev toForwardOnlyDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    UnitaryOracleCircuitDescription :=
+  { width := (V.description ℓ).width
+    witnessLength := (V.description ℓ).witnessLength
+    instructions := UnitaryOracleCircuit.stripInv (V.description ℓ).instructions }
+
+open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
+private theorem computableInPolyTime_toForwardOnlyDesc (V : UniformUnitaryOracleVerifierFamily) :
+    ComputableInPolyTime (toForwardOnlyDesc V) encUnary encUnitaryOracleCircuitDescription := by
+  have hd := V.computableInPolyTime_description
+  have hqstrip : ComputableInPolyTime UnitaryOracleQueryCode.stripInv
+      encUnitaryOracleQueryCode encUnitaryOracleQueryCode := by
+    unfold UnitaryOracleQueryCode.stripInv
+    fun_prop
+  have hsum : ComputableInPolyTime
+      (fun g : UnitaryOracleGateCode => match g with
+        | .gate c => Sum.inl c
+        | .query q => Sum.inr q)
+      encUnitaryOracleGateCode (encSum encPhaseGateCode encUnitaryOracleQueryCode) :=
+    ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
+  have hgstrip : ComputableInPolyTime UnitaryOracleGateCode.stripInv
+      encUnitaryOracleGateCode encUnitaryOracleGateCode := by
+    have helim : ComputableInPolyTime
+        (fun s : PhaseGateCode ⊕ UnitaryOracleQueryCode =>
+          s.elim UnitaryOracleGateCode.gate
+            (fun q => UnitaryOracleGateCode.query q.stripInv))
+        (encSum encPhaseGateCode encUnitaryOracleQueryCode) encUnitaryOracleGateCode :=
+      ComputableInPolyTime.sumElim (by fun_prop) (by fun_prop)
+    exact (helim.comp hsum).of_enc_eq fun g => by cases g <;> rfl
+  have hinst : ComputableInPolyTime
+      (fun ℓ => UnitaryOracleCircuit.stripInv (V.description ℓ).instructions)
+      encUnary (encList encUnitaryOracleGateCode) := by
+    unfold UnitaryOracleCircuit.stripInv
+    fun_prop
+  unfold toForwardOnlyDesc
+  fun_prop
+
+private theorem wellFormed_toForwardOnlyDesc (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (toForwardOnlyDesc V ℓ).WellFormed ℓ := by
+  have hwf := V.wellFormed ℓ
+  refine ⟨hwf.width_pos, hwf.input_le, fun g hg => ?_⟩
+  obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
+  exact UnitaryOracleGateCode.wellFormed_stripInv.mpr (hwf.instructions g' hg')
+
 /-- Strip inverse flags from every oracle call in `V`, preserving polynomial-time uniformity. -/
 private def toForwardOnly (V : UniformUnitaryOracleVerifierFamily) :
     UniformUnitaryOracleVerifierFamily where
-  description ℓ :=
-    { width := (V.description ℓ).width
-      witnessLength := (V.description ℓ).witnessLength
-      instructions := UnitaryOracleCircuit.stripInv (V.description ℓ).instructions }
-  computableInPolyTime_description := by
-    open scoped UnitaryOracleCircuitDescription UnitaryOracleQueryCode in
-    have hd := V.computableInPolyTime_description
-    have hqstrip : ComputableInPolyTime UnitaryOracleQueryCode.stripInv
-        encUnitaryOracleQueryCode encUnitaryOracleQueryCode := by
-      unfold UnitaryOracleQueryCode.stripInv
-      fun_prop
-    have hsum : ComputableInPolyTime
-        (fun g : UnitaryOracleGateCode => match g with
-          | .gate c => Sum.inl c
-          | .query q => Sum.inr q)
-        encUnitaryOracleGateCode (encSum encPhaseGateCode encUnitaryOracleQueryCode) :=
-      ComputableInPolyTime.id'.of_enc_eq fun g => by cases g <;> rfl
-    have hgstrip : ComputableInPolyTime UnitaryOracleGateCode.stripInv
-        encUnitaryOracleGateCode encUnitaryOracleGateCode := by
-      have helim : ComputableInPolyTime
-          (fun s : PhaseGateCode ⊕ UnitaryOracleQueryCode =>
-            s.elim UnitaryOracleGateCode.gate
-              (fun q => UnitaryOracleGateCode.query q.stripInv))
-          (encSum encPhaseGateCode encUnitaryOracleQueryCode) encUnitaryOracleGateCode :=
-        ComputableInPolyTime.sumElim (by fun_prop) (by fun_prop)
-      exact (helim.comp hsum).of_enc_eq fun g => by cases g <;> rfl
-    have hinst : ComputableInPolyTime
-        (fun ℓ => UnitaryOracleCircuit.stripInv (V.description ℓ).instructions)
-        encUnary (encList encUnitaryOracleGateCode) := by
-      unfold UnitaryOracleCircuit.stripInv
-      fun_prop
-    fun_prop
-  wellFormed ℓ := by
-    have hwf := V.wellFormed ℓ
-    refine ⟨hwf.width_pos, hwf.input_le, fun g hg => ?_⟩
-    obtain ⟨g', hg', rfl⟩ := List.mem_map.mp hg
-    exact UnitaryOracleGateCode.wellFormed_stripInv.mpr (hwf.instructions g' hg')
+  description := toForwardOnlyDesc V
+  computableInPolyTime_description := computableInPolyTime_toForwardOnlyDesc V
+  wellFormed := wellFormed_toForwardOnlyDesc V
 
 private theorem isForwardOnly_toForwardOnly (V : UniformUnitaryOracleVerifierFamily) :
     V.toForwardOnly.IsForwardOnly :=

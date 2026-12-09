@@ -28,9 +28,10 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Probability.PMF.Finiteness
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Crypto.Game.Order
 import Mathlib.Data.List.GetD
 
@@ -836,11 +837,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hcover :
       ∀ t ∈ μ.support, W t = true → ∃ s : Fin (dyadicSize (n + 1)), Wi s t = true := by
     rintro ⟨choice, K, x₁⟩ ht hW
-    simp only [μ, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
-    obtain ⟨choice', _, K', _, ⟨x₁', _, htuple⟩⟩ := ht
-    injection htuple with h1 h23
-    injection h23 with h2 h3
-    subst h1 h2 h3
+    supp_cases ht [μ] with ⟨choice', -, K', -, x₁', -, rfl, rfl, rfl⟩
     rw [isCollision_eq_true_iff] at hW
     obtain ⟨hx₀_v, hx₁_v, hne, hcol⟩ := hW
     obtain ⟨i, hi_lt, hw_ne, hw_col⟩ :=
@@ -875,8 +872,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hpos : (0 : ℝ≥0) < dyadicSize (n + 1) := by exact_mod_cast dyadicSize_pos (n + 1)
   rw [hcomp_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin,
     mul_div_cancel₀ _ hpos.ne']
-  have hmono := ENNReal.toNNReal_mono (by finiteness) hsum_le
-  rwa [ENNReal.toNNReal_sum fun s _ => PMF.apply_ne_top _ _] at hmono
+  ennreal_to_nnreal using hsum_le
 
 /-- **Naor–Yung `KeyedCompressionFamily`** ([NaorYung1989], Section 3; [Goldreich2004],
 Section 6.4.3.2): compresses `2(n + 1)`-bit blocks to `(n + 1)`-bit blocks under

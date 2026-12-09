@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init.Table
 public import CslibFrontier.Computability.WordRAM.Defs
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
@@ -101,9 +100,8 @@ private theorem dfsBody_leaf_spec {w base d ptr : ℕ} {s : Data 32}
     simpa only [Nat.mul_zero, Nat.add_zero, splitSize] using (hinv 0 (by omega)).1
   have htbl1 : s.mem (base + span d + 1) = 0 := by
     simpa only [Nat.mul_zero, Nat.add_zero, childSpan] using (hinv 0 (by omega)).2
-  have hf_p5 : Fits w (ptr + 5) := ha.of_le (by omega)
   apply WP.exists_execWithin
-  wram_exec [dfsBody, dfsEnterBody, h0, h1, h2, h3, h5, htbl, hp, hx, hkind, htbl0, htbl1]
+  wram_exec * [dfsBody, dfsEnterBody, h0, h1, h2, h3, h5, htbl, hp, hx, hkind, htbl0, htbl1]
   refine ⟨⟨by struct_frame hc, by wram_simp [span], by wram_simp [hx], by wram_simp,
     by wram_simp [hrun]⟩, ?_, by mem_frame⟩
   change Header 0 none ptr _
@@ -129,13 +127,9 @@ private theorem dfsBody_enter_succ_spec {w base d ptr k : ℕ} {s : Data 32}
     rw [Nat.mul_comm]; exact (hinv (k + 1) hk).1
   have htbl1 : s.mem (base + span d + (k + 1) * 2 + 1) = span k := by
     rw [Nat.mul_comm]; exact (hinv (k + 1) hk).2
-  have hf_a1 : Fits w (base + span d + (k + 1) * 2 + 1) := ha.of_le (by omega)
-  have hf_p5 : Fits w (ptr + 5) := ha.of_le (by omega)
-  have hf_lw : Fits w (base + span d + 2 * (d + 1) + (k + 1)) := ha.of_le (by omega)
   have hne : k + 1 ≠ 0 := by omega
   apply WP.exists_execWithin
-  wram_exec [dfsBody, dfsEnterBody,
-    h0, h1, h2, h3, h5, htbl, hlow, hp, hx, hkind, htbl0, htbl1, hne]
+  wram_exec * [dfsBody, dfsEnterBody, hne]
   refine ⟨⟨by struct_frame hc, by wram_simp, by wram_simp, by wram_simp [hkind],
     by wram_simp [hrun]⟩, ?_, by wram_simp, by mem_frame⟩
   simp only [Header, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, splitSize, childSpan]
@@ -153,11 +147,10 @@ private theorem dfsBody_next_cluster_spec {w base d ptr k cnt : ℕ} {s : Data 3
       (∀ a, a ≠ base + span d + 2 * (d + 1) + (k + 1) → s₁.mem a = s.mem a) := by
   have ⟨hc, hp, hx, hkind, hrun⟩ := hs
   have ⟨h0, h1, _, _, _, _, _, hdepth, _, _, _, hlow, _⟩ := hc
-  have hf_lw : Fits w (base + span d + 2 * (d + 1) + (k + 1)) := ha.of_le (by omega)
   have hnot_lt : ¬d < k + 1 := by omega
   have hne : cnt + 1 ≠ 0 := by omega
   apply WP.exists_execWithin
-  wram_exec [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hcnt, hnot_lt, hne]
+  wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hcnt, hnot_lt, hne]
   exact ⟨⟨by struct_frame hc, by wram_simp [hp], by wram_simp, by wram_simp,
     by wram_simp [hrun]⟩, by wram_simp, by mem_frame⟩
 
@@ -171,10 +164,9 @@ private theorem dfsBody_exit_node_spec {w base d ptr k : ℕ} {s : Data 32}
       DfsState base d ptr (k + 1) 1 s' ∧ s'.mem = s.mem := by
   have ⟨hc, hp, hx, hkind, hrun⟩ := hs
   have ⟨h0, h1, _, _, _, _, _, hdepth, _, _, _, hlow, _⟩ := hc
-  have hf_lw : Fits w (base + span d + 2 * (d + 1) + (k + 1)) := ha.of_le (by omega)
   have hnot_lt : ¬d < k + 1 := by omega
   apply WP.exists_execWithin
-  wram_exec [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hrem, hnot_lt]
+  wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hlow, hx, hkind, hrem, hnot_lt]
   exact ⟨⟨by struct_frame hc, by wram_simp [hp], by wram_simp, by wram_simp,
     by wram_simp [hrun]⟩, by wram_simp⟩
 
@@ -190,7 +182,7 @@ private theorem dfsBody_finish_spec {w base d ptr : ℕ} {s : Data 32}
   obtain ⟨h0, h1, _, _, _, _, hroot, hdepth, hpay, _, hstk, _, _⟩ := hc
   have hlt : d < d + 1 := by omega
   apply WP.exists_execWithin
-  wram_exec [dfsBody, dfsExitBody, h0, h1, hdepth, hx, hkind, hlt]
+  wram_exec * [dfsBody, dfsExitBody, h0, h1, hdepth, hx, hkind, hlt]
   exact ⟨by wram_simp [h0], by wram_simp, by wram_simp [hroot],
     by wram_simp [hpay], by wram_simp [hstk], by wram_simp⟩
 
@@ -234,11 +226,10 @@ private theorem dfs_clusters_spec {w base d ptr k : ℕ}
     have hm_lt : m < universeSize k := by omega
     have hu_le : universeSize k ≤ span d :=
       (universeSize_le_span k).trans (span_mono (by omega))
-    have hcnt_fit : Fits w cnt := ha.of_le (by omega)
     let p_m := ptr + 5 + (m + 1) * span k
     let lw := base + span d + 2 * (d + 1)
     obtain ⟨s₁, hstep, hs₁_state, hs₁_cnt, hs₁_away⟩ :=
-      dfsBody_next_cluster_spec hs hk hcnt ha hcnt_fit
+      dfsBody_next_cluster_spec hs hk hcnt ha (by fits)
     have hp_m_end : p_m + span k ≤ ptr + span (k + 1) := by
       have : p_m = ptr + clusterOffset k m := by dsimp only [p_m, clusterOffset]; omega
       have hce := cluster_end_le_span k hm_lt
@@ -388,28 +379,25 @@ theorem init_dispatch_spec {w base d : ℕ} {s : Data 32}
       z.regs out = base + span d ∧
       (∀ a, a < base ∨ base + span d + 4 * (d + 1) ≤ a → z.mem a = s.mem a) := by
   have h5_le := five_le_span d
-  have hw5 : Fits w 5 := ha.of_le (by omega)
-  have hspan : Fits w (span d) := ha.of_le (by omega)
-  have hd : Fits w d := ha.of_le (by omega)
   apply WP.exists_execWithin
-  wram_exec [initProgram, initSetup]
-  wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) hspan hd)
+  wram_exec * [initProgram, initSetup]
+  wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) (by fits) (by fits))
     [hdepth, universeSize, span]
     with s₂ ⟨hs₂0, hs₂1, hs₂2, hs₂3, hs₂4, hs₂5, _, hs₂d, _, hs₂t, hs₂m⟩
   have hs₂_root : s₂.regs root = base := by regs_frame
-  wram_exec [tableSetup, hs₂0, hs₂1, hs₂2, hs₂5, hs₂_root, hs₂t]
+  wram_exec * [tableSetup, hs₂0, hs₂1, hs₂2, hs₂5, hs₂_root, hs₂t]
   wram_call (tableLoop_spec (w := w) (base := base) (d := d) d (k := 0) (by omega) ha)
     [hs₂0, hs₂1, hs₂2, hs₂3, hs₂4, hs₂5, hs₂_root, hs₂d, universeSize, span]
     with s₄ ⟨hs₄0, hs₄1, hs₄2, hs₄3, hs₄4, hs₄5, hs₄r, hs₄d, hs₄p, hs₄tbl, hs₄stk,
       hs₄sp, hs₄inv, hs₄frame⟩
-  · wram_exec [dfsSetup, hs₄0, hs₄1, hs₄r, hs₄d, hs₄sp]
+  · wram_exec * [dfsSetup, hs₄0, hs₄1, hs₄r, hs₄d, hs₄sp]
     wram_call (dfsLoop_spec ⟨⟨by wram_simp [hs₄0], by wram_simp [hs₄1], by wram_simp [hs₄2],
         by wram_simp [hs₄3], by wram_simp [hs₄4], by wram_simp [hs₄5],
         by wram_simp [hs₄r], by wram_simp [hs₄d], by wram_simp [hs₄p],
         by wram_simp [hs₄tbl], by wram_simp [hs₄stk], by wram_simp, hs₄inv⟩,
         by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩ ha)
       with s₆ ⟨hs₆_rep, hs₆r, hs₆p, hs₆stk, hs₆frame⟩
-    wram_exec [hs₆p]
+    wram_exec * [hs₆p]
     refine ⟨by simpa only [Data.set_mem] using hs₆_rep, by wram_simp [hs₆r],
       by wram_simp [hs₆stk], by wram_simp, fun a ha => ?_⟩
     clear *- ha hs₆frame hs₄frame hs₂m

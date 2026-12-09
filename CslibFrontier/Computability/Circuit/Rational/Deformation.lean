@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -206,20 +207,16 @@ private lemma uni_totalDegree_le (p : K[X]) : (uni p).totalDegree ≤ p.natDegre
     Polynomial.eval₂_X]
   total_degree
 
-private lemma coeffP_natDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
-    (hR : ∀ i j, (R i j).natDegree ≤ D) (a b : ZMod d) :
-    (coeffP χ R a b).natDegree ≤ D :=
-  (Polynomial.natDegree_C_mul_le _ _).trans <|
-    Polynomial.natDegree_sum_le_of_forall_le _ _ fun _ _ =>
-      (Polynomial.natDegree_C_mul_le _ _).trans (hR _ _)
-
 private lemma lift_totalDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
     (hR : ∀ i j, (R i j).natDegree ≤ D) (i j : ZMod d) :
     (lift χ R i j).totalDegree ≤ D + 2 * (d - 1) := by
   unfold lift
   total_degree
   rename_i a _ b _
-  have := (uni_totalDegree_le (coeffP χ R a b)).trans (coeffP_natDegree_le χ R D hR a b)
+  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by
+    unfold coeffP
+    nat_degree
+  have := (uni_totalDegree_le (coeffP χ R a b)).trans hcoeff
   have := ZMod.val_lt a
   have := ZMod.val_lt b
   omega
@@ -304,21 +301,19 @@ theorem det_ne_zero (χ : AddChar (ZMod M) K) (hχ : χ.IsPrimitive)
   exact fun hz => hd (by rw [← specialize χ ψ τ, ← RingHom.map_det, hz, map_zero])
 
 omit [CharZero K] in
-private lemma polyBlocks_degree (A : Fin w → Matrix (Fin q) (Fin q) K) (points : Fin w → K)
-    (α β : Fin q) (i j : ZMod M) :
-    (polyBlocks (M := M) (N := N) A points α β i j).natDegree ≤ M - 1 := by
-  simp only [polyBlocks, Matrix.sum_apply, Matrix.smul_apply, Polynomial.smul_eq_C_mul]
-  exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun r _ =>
-    (Polynomial.natDegree_C_mul_le _ _).trans (padded_natDegree_le M N (points r) _ _)
-
-omit [CharZero K] in
 /-- Every entry of `polynomial χ A points` has total degree at most `3 * M`. -/
 lemma entry_degree (χ : AddChar (ZMod M) K)
     (A : Fin w → Matrix (Fin q) (Fin q) K) (points : Fin w → K)
     (a b : Fin q × ZMod M) :
-    (polynomial (N := N) χ A points a b).totalDegree ≤ 3 * M :=
-  (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
-    (M - 1) (polyBlocks_degree A points a.1 b.1) a.2 b.2).trans (by omega)
+    (polynomial (N := N) χ A points a b).totalDegree ≤ 3 * M := by
+  have hblk (i j : ZMod M) : (polyBlocks (M := M) (N := N) A points a.1 b.1 i j).natDegree ≤
+      M - 1 := by
+    have _ (r : Fin w) (u v : Fin M) := padded_natDegree_le M N (points r) u v
+    simp only [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
+      Matrix.submatrix_apply]
+    nat_degree
+  exact (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
+    (M - 1) hblk a.2 b.2).trans (by omega)
 
 end
 end Rational.PencilDeformation

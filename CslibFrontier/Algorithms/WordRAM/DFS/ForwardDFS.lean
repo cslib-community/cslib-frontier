@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
 -- Reads private `visitRootCode`, `visitRootCode_spec`, `VisAt`, `foldEmpty`, `foldEmpty_cons`,
 -- and `dfsRegs_of_frame` from `DFS.Visit`.
 import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Word-RAM forward DFS finishing order (`O(N + M)`)
@@ -103,7 +103,8 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
       simpa [List.getElem_cons_zero] using hrs 0 (Nat.zero_lt_succ _)
     have hcard_le : vis.card ≤ N := by simpa using Finset.card_le_univ vis
     have hcons : F₀ + (N - vis.card) ≤ N := by omega
-    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + Mc + 4) := hfit.of_le (by wram_omega)
+    have hfit_stk : Fits w (kStkAddr wb N Mc + 3 * N + Mc + 4) := by
+      fits [show kStkAddr wb N Mc + 3 * N + Mc + 4 ≤ kTopAddr wb N Mc + Mc + 4 by wram_omega]
     let st_u := x.set uReg idx
     obtain ⟨y₁, hy₁_ex, hy₁_r, hy₁_csr, hy₁_vis, hy₁_fc, hy₁_ord, hy₁_out, hy₁_fr⟩ :=
       visitRootCode_spec hN adj (kOffAddr wb) (kEdgeAddr wb N) (kVisAddr wb N Mc)
@@ -115,14 +116,11 @@ private theorem forwardDFSLoop_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → Li
     set s₁ := visit adj N r ⟨vis, []⟩
     have hy₁_i : y₁.regs iReg = idx :=
       (hy₁_fr iReg (.inl (by decide))).trans (by wram_simp [st_u, hi])
-    have hf_i1 : Fits w (idx + 1) := hfit.of_le (by wram_omega)
+    have h2 : ExecWithin w (ram[ iReg ← iReg + cOne ]) y₁ (y₁.set iReg (idx + 1)) 1 := by
+      wram_exec * []
     have hbody_ex : ExecWithin w forwardDFSBody x (y₁.set iReg (idx + 1))
-        (18 + 60 * s₁.finished.length + 36 * outDegreeSum adj s₁.finished) := by
-      have h1 : ExecWithin (B := .standard) w (ram[ uReg ← iReg ]) x st_u 1 := by
-        wram_exec [hi]
-      have h2 : ExecWithin w (ram[ iReg ← iReg + cOne ]) y₁ (y₁.set iReg (idx + 1)) 1 := by
-        wram_exec [hy₁_i, hy₁_r.cone, hf_i1]
-      exact (h1.seq (hy₁_ex.seq h2)).mono (by omega)
+        (18 + 60 * s₁.finished.length + 36 * outDegreeSum adj s₁.finished) :=
+      ((hi ▸ ExecWithin.copy).seq (hy₁_ex.seq h2)).mono (by omega)
     set x₂ := y₁.set iReg (idx + 1)
     have hcard_s₁ : s₁.visited.card = vis.card + s₁.finished.length :=
       card_visit_nil adj N r vis
@@ -183,7 +181,8 @@ theorem forwardDFSCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin 
           (kOrdAddr wb N Mc ≤ a ∧ a < kOrdAddr wb N Mc + N) ∨
           (kStkAddr wb N Mc ≤ a ∧ a < kStkAddr wb N Mc + 3 * N)) → y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
-  have hfit_vis : Fits w (kVisAddr wb N Mc + N) := hfit.of_le (by wram_omega)
+  have hfit_vis : Fits w (kVisAddr wb N Mc + N) := by
+    fits [show kVisAddr wb N Mc + N ≤ kTopAddr wb N Mc + Mc + 4 by wram_omega]
   obtain ⟨x₁, hx₁_ex, hx₁_zero, hx₁_out, hx₁_fr⟩ :=
     zeroBlockCode_spec visB (by decide) (kVisAddr wb N Mc) N hfit_vis hregs.czero hregs.cone
       hregs.hvis hNv
@@ -194,7 +193,7 @@ theorem forwardDFSCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin 
   have hx₁_r := dfsRegs_of_frame hregs hx₁_fr
   let x₂ := (x₁.set finCnt 0).set iReg 0
   have hprep : ExecWithin (B := .standard) w (ram[ finCnt ← cZero; iReg ← cZero ]) x₁ x₂ 2 := by
-    wram_exec [hx₁_r.czero]
+    wram_exec * []
   obtain ⟨y, hy_ex, -, hy_csr, -, -, hy_ord, hy_out, hy_fr⟩ :=
     forwardDFSLoop_spec hN adj wb Mc hmc hfit (List.finRange N) 0 ∅ 0 x₂ (by simp)
       (fun q hq => by simp) rfl

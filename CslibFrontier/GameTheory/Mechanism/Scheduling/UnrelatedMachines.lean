@@ -13,11 +13,11 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -873,10 +873,9 @@ theorem card_le_of_minWorkMechanism_hasApproxRatioOn [LinearOrder Machine] [Fint
   classical
   by_contra hc_not
   set n := Fintype.card Machine
-  have hn : (1 : ℝ) ≤ n := by exact_mod_cast Fintype.card_pos (α := Machine)
   set c' := max c 0
   have hc'0 : 0 ≤ c' := le_max_right c 0
-  have hc'n : c' < n := max_lt (not_le.mp hc_not) (by linarith)
+  have hc'n : c' < n := max_lt (not_le.1 hc_not) (by cast_linarith [@Fintype.card_pos Machine _ _])
   set k : ℝ := (Fintype.card Job : ℝ)
   set ε : ℝ := (n - c') / (2 * (c' + 1) * (k + 1))
   have hε : 0 < ε := div_pos (by linarith) (by positivity)

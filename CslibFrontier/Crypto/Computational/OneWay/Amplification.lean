@@ -20,6 +20,7 @@ import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -95,9 +96,8 @@ namespace OneWayAmplification
 
 /-! ### Geometric amplification bounds -/
 
-private theorem inv_two_mul_le_one {m : ℕ} (hm : 0 < m) : 1 / (2 * (m : ℝ)) ≤ 1 := by
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  exact div_le_one_of_le₀ (by linarith) (by positivity)
+private theorem inv_two_mul_le_one {m : ℕ} (hm : 0 < m) : 1 / (2 * (m : ℝ)) ≤ 1 :=
+  div_le_one_of_le₀ (by cast_linarith) (by positivity)
 
 private theorem pow_one_sub_inv_two_mul_le {q : ℕ} (hq : 0 < q) (r : ℕ) :
     (1 - 1 / (2 * (q : ℝ))) ^ (2 * q * r) ≤ (1 / 2 : ℝ) ^ r := by
@@ -110,7 +110,6 @@ private theorem pow_one_sub_inv_two_mul_le {q : ℕ} (hq : 0 < q) (r : ℕ) :
 
 private theorem pow_one_sub_le_inv_two_mul {q m : ℕ} (hq : 0 < q) (hm : 0 < m) :
     (1 - 1 / (2 * (m : ℝ))) ^ (4 * q * m) ≤ 1 / (2 * (q : ℝ)) := by
-  have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   have h := Real.one_sub_pow_le_one_div_one_add_mul (by positivity) (inv_two_mul_le_one hm)
     (4 * q * m)
@@ -119,7 +118,7 @@ private theorem pow_one_sub_le_inv_two_mul {q m : ℕ} (hq : 0 < q) (hm : 0 < m)
     field_simp
     ring
   rw [hmul] at h
-  exact h.trans (one_div_le_one_div_of_le (by positivity) (le_add_of_nonneg_left zero_le_one))
+  exact h.trans (one_div_le_one_div_of_le (by cast_linarith) (le_add_of_nonneg_left zero_le_one))
 
 private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
     {famProb invProb gProb : ENNReal} (hinv_top : invProb ≠ ⊤) (hg_top : gProb ≠ ⊤)

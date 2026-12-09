@@ -71,10 +71,6 @@ open Reg (mRead mOne mEq mPair mShare)
 private theorem fits_11 {w : ℕ} (h4 : 4 ≤ w) : Fits w 11 :=
   Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right (by decide) h4)
 
-/-- Every Boolean word fits at every positive width. -/
-private theorem fits_bool {w : ℕ} (hw : 1 ≤ w) (d : Bool) : Fits w d.toNat :=
-  Nat.lt_of_le_of_lt (Bool.toNat_le d) (Nat.one_lt_two_pow (by omega))
-
 /-- Scratch registers. -/
 private abbrev c1 : Fin 32 := 1
 private abbrev c2 : Fin 32 := 2
@@ -275,8 +271,7 @@ private theorem exec_outCode {w b N E n : ℕ} {P : PackedState} {mem₀ : ℕ �
       y.regs chooseLimit = 11 ∧ y.regs c1 = P.out / 2 ∧ y.regs c2 = 1 ∧ y.regs c3 = 2 ∧
       y.regs c4 = (P.params.testBit (P.out / 2 - 2)).toNat := by
     refine WP.exists_execWithin ?_
-    wram_exec [outCode, hb, ho, hp, f₁, f₂, f₃, f₄, f₅, h1,
-      fits_bool (Nat.le_trans (by decide) hV.h4), s₁, hcb, Nat.shiftRight_and_one]
+    wram_exec [outCode, hb, ho, hp, f₁, f₂, f₃, f₄, f₅, h1, s₁, hcb, Nat.shiftRight_and_one]
     exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
   have m : y.mem = z.mem := e.mem_eq (by decide)
@@ -353,8 +348,7 @@ private theorem exec_d1Scan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
         by_cases h₂ : (P.gateRows.getD K ⟨0, 0, 0⟩).right < 2 <;>
         by_cases h₃ : (P.gateRows.getD K ⟨0, 0, 0⟩).left = (P.gateRows.getD K ⟨0, 0, 0⟩).right <;>
         wram_exec [hbz, hpz, hK, ho, g₂, g₃, hg, f₁, f₂, h0, h1, h2, h11,
-          fits_bool (w := w) (by omega), h₁, h₂, h₃, Nat.shiftRight_and_one, hand1,
-          Nat.and_zero] <;>
+          h₁, h₂, h₃, Nat.shiftRight_and_one, hand1, Nat.and_zero] <;>
         (wram_simp; simp only [isDegenerateRow_eq, h₁, h₂, h₃, ↓reduceIte, Bool.and_true,
           Bool.and_false, Bool.toNat_false]))
   refine ⟨y, ey.mono (by omega), my, ry, ?_⟩
@@ -413,8 +407,7 @@ private theorem exec_movScan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       have h21 : (2 : ℕ) + 1 = 3 := rfl
       refine exec_scanTest movTest (h := ?_)
       wram_exec [movTest, hbz, hpz, hK, ho, g₁, g₂, g₃, hg, f₁, f₂, f₃, f₄, h1, h2, h3, h11, h21,
-        fits_bool (w := w) (by omega), Nat.shiftRight_and_one, parity_and_one, Bool.toNat_xor_one,
-        Bool.toNat_and_toNat]
+        Nat.shiftRight_and_one, parity_and_one, Bool.toNat_xor_one, Bool.toNat_and_toNat]
       wram_simp; simp [rowMovable, codeIn, Bool.and_assoc])
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
@@ -474,8 +467,8 @@ private theorem exec_aopScan {w b N E n M : ℕ} {P : PackedState} (x : Data 32)
       unfold aopTest
       by_cases h₁ : (P.gateRows.getD K ⟨0, 0, 0⟩).left = (P.gateRows.getD K ⟨0, 0, 0⟩).right <;>
         wram_exec [hbz, hpz, hMz, hK, ho, g₁, g₂, g₃, hg, hpm, f₁, f₂, f₃, f₄, f₅, hMw, h0, h1,
-          h2, h3, h11, h21, fits_bool (w := w) (by omega), h₁, Nat.shiftRight_and_one,
-          parity_and_one, Bool.toNat_and_toNat, Bool.toNat_or_toNat] <;>
+          h2, h3, h11, h21, h₁, Nat.shiftRight_and_one, parity_and_one, Bool.toNat_and_toNat,
+          Bool.toNat_or_toNat] <;>
         (wram_simp
          first
            | (simp only [rowAndOnPair, h₁, bne_self_eq_false, Bool.and_false, Bool.false_and,
@@ -522,8 +515,7 @@ private theorem exec_d3Scan {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       refine exec_scanTest d3Test (h := ?_)
       unfold d3Test
       by_cases h₁ : v % 2 ^ N &&& (v % 2 ^ N - 1) &&& ((v % 2 ^ N &&& (v % 2 ^ N - 1)) - 1) = 0 <;>
-        wram_exec [hNz, hpz, hK, ho, hv, f₁, f₂, f₃, f₄, h0, h1, fits_bool (w := w) (by omega), t₁,
-          h₁, Nat.shiftRight_and_one] <;>
+        wram_exec [hNz, hpz, hK, ho, hv, f₁, f₂, f₃, f₄, h0, h1, t₁, h₁, Nat.shiftRight_and_one] <;>
         (wram_simp
          first
            | rw [show atMostTwo (v % 2 ^ N) = true by unfold atMostTwo; exact beq_iff_eq.mpr h₁,
@@ -569,8 +561,8 @@ private theorem exec_eqnBitScan {w b N E n a : ℕ} {P : PackedState} (x : Data 
       have hmul := eqnMask_eq_mul N P K
       have f₆ : Fits w (eqnMask N P K) := (eqnMask_le N P K).trans_lt f₂
       refine exec_scanTest eqnBitTest (h := ?_)
-      wram_exec [eqnBitTest, hNz, hpz, haz, hK, ho, hv, f₁, f₂, h1, fits_bool (w := w) (by omega),
-        f₃, ← hmul, f₆, Nat.shiftRight_and_one]
+      wram_exec [eqnBitTest, hNz, hpz, haz, hK, ho, hv, f₁, f₂, h1, f₃, ← hmul, f₆,
+        Nat.shiftRight_and_one]
       wram_simp)
   exact ⟨y, ey.mono (by omega), my, ry, Fy⟩
 
@@ -857,9 +849,8 @@ private theorem exec_minHit (hV : Env w b N E n P mem₀) {G : ℕ} (hG : G < N)
   cases hax : ((P.aux <<< 2).testBit r.left || (P.aux <<< 2).testBit r.right) <;>
     by_cases hu : P.out / 2 - 2 = G
   all_goals
-    wram_exec * [hC.base, hC.u, hF, g₂, g₃, ha, f₁, f₂, f₃, f₁₁,
-      fits_bool (Nat.le_trans (by decide) hV.h4), hax, hu, Nat.shiftRight_and_one,
-      Bool.toNat_or_toNat]
+    wram_exec * [hC.base, hC.u, hF, g₂, g₃, ha, f₁, f₂, f₃, f₁₁, hax, hu,
+      Nat.shiftRight_and_one, Bool.toNat_or_toNat]
     simp only [rowAuxIn, codeIn, hax, hu, Bool.false_eq_true, ↓reduceIte, ChoiceRegs, StepRegs]
     wram_simp
 
@@ -893,8 +884,8 @@ private theorem exec_aopHit (hV : Env w b N E n P mem₀) {G : ℕ} (hG : G < N)
   unfold aopHit
   cases hb : (pPairMasks N E P).1.testBit (r.left - 2) <;> by_cases hu : P.out / 2 - 2 = G
   all_goals
-    wram_exec * [hC.base, hC.u, hC.pair, hF, g₂, g₃, f₁, f₂, f₃, f₄, f₁₁,
-      fits_bool (Nat.le_trans (by decide) hV.h4), hb, hu, Nat.shiftRight_and_one]
+    wram_exec * [hC.base, hC.u, hC.pair, hF, g₂, g₃, f₁, f₂, f₃, f₄, f₁₁, hb, hu,
+      Nat.shiftRight_and_one]
     simp only [hu, Bool.false_eq_true, ↓reduceIte, ChoiceRegs, StepRegs]
     wram_simp
 

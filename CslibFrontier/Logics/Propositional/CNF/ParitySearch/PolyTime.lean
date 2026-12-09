@@ -10,15 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.ParitySearch
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Searching the three-wise independent sample space runs in polynomial time
@@ -64,12 +57,11 @@ theorem computableInPolyTime_paritySample :
 theorem computableInPolyTime_betterCandidate :
     ComputableInPolyTime (fun p : (CNF V × List V) × List V => betterCandidate p.1.1 p.1.2 p.2)
       (encProd (encProd (encCNFOver enc) (encList enc)) (encList enc)) (encList enc) := by
+  let encIn := encProd (encProd (encCNFOver enc) (encList enc)) (encList enc)
   have h := computableInPolyTime_countUnsat_mem enc
-  have hp := fst (encProd (encList (encList (encProd enc encBool))) (encList enc)) (encList enc)
-  have hlt := unary_lt' (h.comp (hp.fst'.prod (snd _ _))) (h.comp (hp.fst'.prod hp.snd'))
-  have h' := ite hlt (snd _ _) hp.snd'
-  simp only [Function.comp_apply, decide_eq_true_eq] at h'
-  exact h'
+  have _ := h.comp (by polytime : ComputableInPolyTime (fun p => (p.1.1, p.2)) encIn _)
+  have _ := h.comp (by polytime : ComputableInPolyTime (fun p => (p.1.1, p.1.2)) encIn _)
+  polytime [betterCandidate]
 
 /-- Listing the points of the sample space is polynomial-time. -/
 theorem computableInPolyTime_parityCandidates :

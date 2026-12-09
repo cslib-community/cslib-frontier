@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Procedure.Compile
 import CslibFrontier.Computability.WordRAM.Procedure.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Bulk construction of bounded-chunk ropes on the Word RAM
@@ -120,10 +121,12 @@ private theorem copyLoop_exec {w top pos dst k : ℕ} (x : Data 21)
         rw [Nat.add_zero, Nat.add_zero, outside _ (Or.inl (by lia)), sm, Function.update_self]
       | succ i =>
         have rr := reads i (by lia)
-        rw [sm, Function.update_of_ne (by lia : pos + 1 + i ≠ dst)] at rr
+        rw [sm] at rr
+        update_simp at rr
         rw [show dst + (i + 1) = dst + 1 + i by lia, show pos + (i + 1) = pos + 1 + i by lia]
         exact rr
-    · rw [outside d (by lia), sm, Function.update_of_ne (by lia : d ≠ dst)]
+    · rw [outside d (by lia), sm]
+      update_simp
 
 private theorem record_exec {w top a : ℕ} (fields : List (Fin 21)) (x : Data 21)
     (hf : x.regs freep = a) (ho : x.regs one = 1) (hr : a + fields.length ≤ top)
@@ -149,11 +152,13 @@ private theorem record_exec {w top a : ℕ} (fields : List (Fin 21)) (x : Data 2
         simp [m, Data.write_mem]
       · have hi := read j
         have hj : fields[j] ≠ freep := fun he => hs (by rw [← he]; simp)
-        have hv : m.regs fields[j] = x.regs fields[j] := Function.update_of_ne hj _ _
+        have hv : m.regs fields[j] = x.regs fields[j] := by wram_simp [m, hj]
         rw [hv] at hi
         simpa [Nat.add_assoc, Nat.add_comm 1] using hi
-    · rw [outside d (by simp at hd; lia)]
-      simp [m, Data.write_mem, Function.update_of_ne (by simp at hd; lia : d ≠ a)]
+    · simp only [List.length_cons] at hd
+      rw [outside d (by lia)]
+      simp only [m, Data.set_mem, Data.write_mem]
+      update_simp
 
 private theorem leafArgs_exec {w top pos free avail m : ℕ} (x : Data 21)
     (hs : x.regs src = pos) (hf : x.regs freep = free) (ha : x.regs remn = avail)
@@ -191,7 +196,7 @@ private theorem leaf_exec {w top pos free avail B : ℕ} (x : Data 21) (xs : Lis
   let select : Code .standard 21 := ram[ if chunk < remn then [ len ← chunk ] else [ len ← remn ] ]
   have sel : ExecBounded w top select x s 3 := by
     apply ExecBounded.of_execWithin_regOnly (by decide)
-    wram_exec [select, hregs.chunk_eq, ha]
+    wram_exec * [select, hregs.chunk_eq, ha]
     · simp [s, m, hxs, min_eq_left (by lia : B ≤ avail)]
     · simp [s, m, hxs, min_eq_right (by lia : avail ≤ B)]
   obtain ⟨a, arun, ar, ae, an, am⟩ := leafArgs_exec (pos := pos) (free := free)
@@ -511,7 +516,7 @@ private theorem evalTree {w top B : ℕ} (cs : List (List ℕ)) (x : Data 21) {p
       ((height_foldChunks l).trans_le
         ((Nat.clog_mono_right 2 (by lia)).trans_eq (height_foldChunks r).symm))
       (length_fold l ▸ length_fold r ▸ (by lia)) (by lia) (by lia) hfit
-    have ev := node_control hc cfg.one_eq cfg.two_eq hk (hfit.of_le (by lia)) evL evR jrun
+    have ev := node_control hc cfg.one_eq cfg.two_eq hk (by fits) evL evR jrun
     have fEnd : free + words cs = free + words l + words r + 5 := by lia
     refine ⟨y, _, _, ev, by lia, ?_,
       ⟨constants, ?_, ?_, by rwa [fEnd], htree.symm ▸ yl, htree.symm ▸ yh,
@@ -631,17 +636,17 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
         ∀ b, b < A ∨ y.regs rF ≤ b ∧ b < T ∨ T + 3 * Nat.clog 2 (xs.toChunks B).length ≤ b →
           y.mem b = x.mem b := by
     obtain ⟨z, t, d, eval, ht, hd, front, tree, frame⟩ :=
-      sourceRoot (q.comap userReg) hB hne hIA hAT (hfit.of_le (by lia))
+      sourceRoot (w := w) (q.comap userReg) hB hne hIA hAT (by fits)
         (fun i hi => (congrFun hq (I + i)).trans (hin i hi)) hi hn hb hf h1 h2 hk
     have hpos : 0 < (xs.toChunks B).length := by
       rw [List.length_toChunks hB]
       have hlen := List.length_pos_iff.2 hne
       exact Nat.div_pos (by lia) hB
-    have hw : Fits w 3 := hfit.of_le (by lia)
+    have hw : Fits w 3 := by fits
     have hbase : q.regs (userReg stack) = T := hs
-    have hr : Fits w (q.regs (userReg stack) + d * 3) := hfit.of_le (by
+    have hr : Fits w (q.regs (userReg stack) + d * 3) := by
       rw [hbase]
-      lia)
+      fits [hd]
     rw [← hbase] at eval
     obtain ⟨y, hy, ready⟩ := eval.execWithin stack hw (show Fits w body.blocks.length from hw) hr
     have low := ready.mem
@@ -663,17 +668,12 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
   change ∃ y, ExecWithin _ _ _ y _ ∧ y.regs (userReg freep) ≤ _ ∧
     Encodes (y.regs (userReg freep)) y.mem (y.regs (userReg Bulk.node)) _ ∧
     ∀ b, b < A ∨ y.regs (userReg freep) ≤ b ∧ b < T ∨ _ ≤ b → _
-  have f1 : Fits w 1 := hfit.of_le (by lia)
-  have f2 : Fits w 2 := hfit.of_le (by lia)
   rcases eq_or_ne xs [] with rfl | hne
   · have hc : ([] : List ℕ).toChunks B = [] := List.eq_nil_of_length_eq_zero (by
       rw [List.length_toChunks hB, List.length_nil]
       exact Nat.div_eq_of_lt (by lia))
     simp only [hc, List.length_nil] at hAT hn ⊢
-    have hA1 : Fits w (A + 1) := hfit.of_le (by lia)
-    have hA2 : Fits w (A + 2) := hfit.of_le (by lia)
-    unfold ofListCode
-    wram_exec [hn, hF, f1, f2, hA1, hA2]
+    wram_exec * [ofListCode, hn, hF]
     refine ⟨?_, ?_, fun b hb => ?_⟩
     · wram_simp
       lia
@@ -689,13 +689,7 @@ theorem ofListCode_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (hB : 0 
     have hk : xs.length.pred / B + 1 = (xs.toChunks B).length := by
       rw [List.length_toChunks hB, Nat.pred_eq_sub_one,
         show xs.length + B - 1 = xs.length - 1 + B by lia, Nat.add_div_right _ hB]
-    have hfsub : Fits w (xs.length - 1) := hfit.of_le (by lia)
-    have hfdiv : Fits w ((xs.length - 1) / B) := hfsub.of_le (Nat.div_le_self ..)
-    have hfinc : Fits w ((xs.length - 1) / B + 1) := hfit.of_le (by
-      have := Nat.div_le_self (xs.length - 1) B
-      lia)
-    unfold ofListCode
-    wram_exec [hn, hb, hpos.ne', hfsub, hfdiv, hfinc, f1, f2]
+    wram_exec * [ofListCode, hn, hb, hpos.ne']
     wram_call (run hne _ rfl (by wram_simp [hI]) (by wram_simp [hn]) (by wram_simp [hb])
       (by wram_simp [hF]) (by wram_simp [hT]) (by wram_simp) (by wram_simp)
       (by
@@ -719,7 +713,7 @@ theorem ofListCode_linear_spec {w I A T B : ℕ} {xs : List ℕ} {x : Data 29} (
   have hk := List.length_toChunks_le hB xs
   have hc := Nat.clog_mono_right 2 hk
   obtain ⟨y, hy, hf, he, hm⟩ :=
-    ofListCode_spec hB hIA (by lia) (hfit.of_le (by lia)) hin hI hn hb hF hT
+    ofListCode_spec (w := w) hB hIA (by lia) (by fits [hc]) hin hI hn hb hF hT
   exact ⟨y, hy.mono (by lia), by lia, he, fun b h => hm b (by lia)⟩
 
 end Cslib.DataStructure.Rope.WordRAM

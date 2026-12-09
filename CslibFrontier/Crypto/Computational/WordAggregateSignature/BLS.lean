@@ -499,6 +499,82 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
   exact ((hparamEq.bool_and' hlenEq).bool_and' his0).bool_and'
     (ComputableInPolyTime.beq hfold hrhs)
 
+private noncomputable abbrev blsBaseKeyGen (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) : ProbComp (List Bool × List Bool) := do
+  let dn := d n
+  let α ← P.G₀.sampleExp n dn
+  let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
+  return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α))
+
+private noncomputable abbrev blsBaseSign (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (sk msg : List Bool) :
+    ProbComp (List Bool) :=
+  let dec := (Decoder.unary.pair Decoder.nat).decode sk
+  let dn := d dec.fst
+  pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn msg)))
+
+private theorem blsBase_keyGen_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
+    IsPPTOn encUnary (encProd encBits encBits) (blsBaseKeyGen P d) := by
+  have hS : IsPPTOn encUnary encNat fun n => P.G₀.sampleExp n (d n) :=
+    P.G₀.isPPTOn_sampleExp .id' hd
+  refine hS.bind_with ?_
+  have := hd
+  exact ComputableInPolyTime.isPPTOn (by fun_prop : ComputableInPolyTime
+    (fun p : ℕ × ℕ => (encProd encUnary encBits (p.1, P.G₁.smul (d p.1, p.2,
+        P.G₁.encode (d p.1) (P.G₁.generator (d p.1)))),
+      encProd encUnary encNat (p.1, p.2)))
+    (encProd encUnary encNat) (encProd encBits encBits))
+
+private theorem blsBase_sign_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
+    (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
+      (encProd P.G₀.encDesc encBits) encBits) :
+    IsPPTOn (encProd encBits encBits) encBits fun p => blsBaseSign P d H p.1 p.2 := by
+  have := hd
+  have hh : ComputableInPolyTime (fun p : List Bool × List Bool =>
+      P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
+        (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2))
+      (encProd encBits encBits) encBits :=
+    hH.comp (by polytime : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        (d ((Decoder.unary.pair Decoder.nat).decode p.1).1, p.2))
+      (encProd encBits encBits) (encProd P.G₀.encDesc encBits))
+  exact ComputableInPolyTime.isPPTOn (by polytime : ComputableInPolyTime
+    (fun p : List Bool × List Bool =>
+      P.G₀.smul (d ((Decoder.unary.pair Decoder.nat).decode p.1).1,
+        ((Decoder.unary.pair Decoder.nat).decode p.1).2,
+        P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
+          (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2)))
+    (encProd encBits encBits) encBits)
+
+private theorem blsBase_verify_sign (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
+    (n : ℕ) (pk sk : List Bool) (hkeys : (pk, sk) ∈ (blsBaseKeyGen P d n).eval.support)
+    (msg sig : List Bool) (hsig : sig ∈ (blsBaseSign P d H sk msg).eval.support) :
+    blsBaseVerify P d H pk msg sig = true := by
+  supp_cases hkeys with ⟨α, _, rfl, rfl⟩
+  have hdecSk : (Decoder.unary.pair Decoder.nat).decode (encProd encUnary encNat (n, α)) =
+      (n, α) :=
+    Decoder.decode_enc _ _
+  supp_cases hsig
+  have hdecPk : (Decoder.unary.pair Decoder.bits).decode
+      (encProd encUnary encBits
+        (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n))))) =
+      (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n)))) :=
+    Decoder.decode_enc _ _
+  dsimp only [blsBaseVerify]
+  rw [hdecSk, hdecPk]
+  have hs : P.isElem₀ (d n, P.G₀.encode (d n)
+      ((α : ZMod (P.G₀.order (d n))) • H (d n) msg)) = true :=
+    P.toDecodableG₀.isElem_encode (d n) _
+  have hpk : P.isElem₁ (d n, P.G₁.encode (d n)
+      ((α : ZMod (P.G₀.order (d n))) • P.G₁.generator (d n))) = true :=
+    P.G₁Dec.isElem_encode (d n) _
+  simp only [beq_self_eq_true, P.G₁.smul_encode, P.G₀.smul_encode,
+    hs, hpk, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, Bool.and_self]
+
 /-- Underlying BLS single-signature `WordSignatureScheme` over a `BiDecodablePairingGroupFamily`,
 parameterized by a polynomial-time group schedule `d : ℕ → P.G₀.Desc` and hash `H`. -/
 noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
@@ -507,65 +583,13 @@ noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
     (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
       (encProd P.G₀.encDesc encBits) encBits) :
     WordSignatureScheme where
-  keyGen n := do
-    let dn := d n
-    let α ← P.G₀.sampleExp n dn
-    let pkWord := P.G₁.smul (dn, α, P.G₁.encode dn (P.G₁.generator dn))
-    return (encProd encUnary encBits (n, pkWord), encProd encUnary encNat (n, α))
-  sign sk msg :=
-    let dec := (Decoder.unary.pair Decoder.nat).decode sk
-    let dn := d dec.fst
-    pure (P.G₀.smul (dn, dec.snd, P.G₀.encode dn (H dn msg)))
+  keyGen := blsBaseKeyGen P d
+  sign := blsBaseSign P d H
   verify := blsBaseVerify P d H
-  keyGen_ppt := by
-    have hS : IsPPTOn encUnary encNat fun n => P.G₀.sampleExp n (d n) :=
-      P.G₀.isPPTOn_sampleExp .id' hd
-    refine hS.bind_with ?_
-    have := hd
-    exact ComputableInPolyTime.isPPTOn (by fun_prop : ComputableInPolyTime
-      (fun p : ℕ × ℕ => (encProd encUnary encBits (p.1, P.G₁.smul (d p.1, p.2,
-          P.G₁.encode (d p.1) (P.G₁.generator (d p.1)))),
-        encProd encUnary encNat (p.1, p.2)))
-      (encProd encUnary encNat) (encProd encBits encBits))
-  sign_ppt := by
-    have := hd
-    have hh : ComputableInPolyTime (fun p : List Bool × List Bool =>
-        P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
-          (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2))
-        (encProd encBits encBits) encBits :=
-      hH.comp (by polytime : ComputableInPolyTime
-        (fun p : List Bool × List Bool =>
-          (d ((Decoder.unary.pair Decoder.nat).decode p.1).1, p.2))
-        (encProd encBits encBits) (encProd P.G₀.encDesc encBits))
-    exact ComputableInPolyTime.isPPTOn (by polytime : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        P.G₀.smul (d ((Decoder.unary.pair Decoder.nat).decode p.1).1,
-          ((Decoder.unary.pair Decoder.nat).decode p.1).2,
-          P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
-            (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2)))
-      (encProd encBits encBits) encBits)
+  keyGen_ppt := blsBase_keyGen_ppt P d hd
+  sign_ppt := blsBase_sign_ppt P d hd H hH
   verify_polyTime := computableInPolyTime_blsBaseVerify P hd hH
-  verify_sign n pk sk hkeys msg sig hsig := by
-    supp_cases hkeys with ⟨α, _, rfl, rfl⟩
-    have hdecSk : (Decoder.unary.pair Decoder.nat).decode (encProd encUnary encNat (n, α)) =
-        (n, α) :=
-      Decoder.decode_enc _ _
-    supp_cases hsig
-    have hdecPk : (Decoder.unary.pair Decoder.bits).decode
-        (encProd encUnary encBits
-          (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n))))) =
-        (n, P.G₁.smul (d n, α, P.G₁.encode (d n) (P.G₁.generator (d n)))) :=
-      Decoder.decode_enc _ _
-    dsimp only [blsBaseVerify]
-    rw [hdecSk, hdecPk]
-    have hs : P.isElem₀ (d n, P.G₀.encode (d n)
-        ((α : ZMod (P.G₀.order (d n))) • H (d n) msg)) = true :=
-      P.toDecodableG₀.isElem_encode (d n) _
-    have hpk : P.isElem₁ (d n, P.G₁.encode (d n)
-        ((α : ZMod (P.G₀.order (d n))) • P.G₁.generator (d n))) = true :=
-      P.G₁Dec.isElem_encode (d n) _
-    simp only [beq_self_eq_true, P.G₁.smul_encode, P.G₀.smul_encode,
-      hs, hpk, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, Bool.and_self]
+  verify_sign := blsBase_verify_sign P d H
 
 /-- Naive BLS aggregate signature scheme ([BonehShoup2023], Section 15.5.2, equation (15.10),
 p. 630, without message augmentation or proofs of possession) instantiated as a

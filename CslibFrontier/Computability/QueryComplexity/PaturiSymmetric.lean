@@ -17,13 +17,13 @@ import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 
@@ -498,11 +498,10 @@ private noncomputable def leftBumpPoly (r n Γ : ℕ) (w : ℕ → ℝ) : ℝ[X]
 
 private theorem natDegree_leftBumpPoly_le (r n Γ : ℕ) (w : ℕ → ℝ) :
     (leftBumpPoly r n Γ w).natDegree ≤ r - 1 := by
-  refine natDegree_sum_le_of_forall_le _ _ fun m _ => le_trans (natDegree_C_mul_le _ _) ?_
+  have _ (θ₀ : ℝ) := natDegree_fejerCosPoly_le r θ₀
+  refine natDegree_sum_le_of_forall_le _ _ fun m _ => ?_
   dsimp only [bumpAt]
-  split_ifs
-  · exact natDegree_fejerCosPoly_le r 0
-  · exact le_trans (natDegree_C_mul_le _ _) (natDegree_fejerCosPoly_le r _)
+  split_ifs <;> nat_degree
 
 private theorem eval_bumpAt_sub_ite {r n j : ℕ} (hr : 1 ≤ r) (m : ℕ) :
     (bumpAt r n m).eval (Real.cos (gridAngle n j)) - (if m = j then 1 else 0) =
@@ -587,16 +586,10 @@ private theorem fejerBump_approx {n r : ℕ} {a : ℕ → Bool}
   set wR : ℕ → ℝ := fun m => bitVal ℝ (a (n - m)) - c
   set aff : ℝ[X] := C (1 : ℝ) - C (2 / (n : ℝ)) * X
   set Q : ℝ[X] := C c + (leftBumpPoly r n Γ wL).comp aff + (leftBumpPoly r n Γ wR).comp (-aff)
-  have haff_deg : aff.natDegree ≤ 1 :=
-    (by compute_degree! : (C (1 : ℝ) - C (2 / (n : ℝ)) * X).natDegree ≤ 1)
   have hQ_deg : Q.natDegree ≤ r - 1 := by
-    have hL : ((leftBumpPoly r n Γ wL).comp aff).natDegree ≤ r - 1 :=
-      natDegree_comp_le.trans (by nlinarith [haff_deg, natDegree_leftBumpPoly_le r n Γ wL])
-    have hR : ((leftBumpPoly r n Γ wR).comp (-aff)).natDegree ≤ r - 1 :=
-      natDegree_comp_le.trans
-        (by nlinarith [natDegree_neg aff, haff_deg, natDegree_leftBumpPoly_le r n Γ wR])
-    dsimp only [Q]
-    compute_degree!
+    have _ := natDegree_leftBumpPoly_le r n Γ wL
+    have _ := natDegree_leftBumpPoly_le r n Γ wR
+    nat_degree
   have hwL : ∀ m < Γ, |wL m| ≤ 1 := fun m _ => by
     dsimp only [wL, c]; cases a m <;> cases a Γ <;> norm_num [bitVal]
   have hwR : ∀ m < Γ, |wR m| ≤ 1 := fun m _ => by

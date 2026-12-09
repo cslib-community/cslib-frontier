@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Certified `Memory.Prog` Implementations of `locState`, `permuteByTarget`, and `fastToCsr`
@@ -58,6 +59,9 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offPoolOwner offPoolFreeStack offBackAux offQuotWhp offHashFp
+  offHashBkt
 
 /-! ## Section 1: Overflow-Free 2-Bit `offLocState` Accessors -/
 
@@ -814,7 +818,7 @@ private def PermEvalPre (w : ℕ) : (PermRt × ℕ) × ℕ → Memory.State → 
 
 private theorem front_add_pool_lt_n_max {n_max bpVal : ℕ} (h : bpVal < poolSizeWhp n_max) :
     numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by
-  unfold poolSizeWhp at h; omega
+  wram_omega
 
 private theorem realizes_permEvalActDest :
     Realizes .exact permEvalActDestProg
@@ -1139,9 +1143,7 @@ private theorem permInnerStepProg_step {c U V w n_max base mode running curDest 
   have hq_b := seg_add_le (base := base) hseg.1
   have hv_b := seg_add_le (base := base) hseg.2.1
   have hpa_b := seg_add_le (base := base) hseg.2.2.1
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   dsimp only
   unfold permInnerStepProg
   dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
@@ -2085,8 +2087,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hls_end : offLocState c U V w n_max +
       packedWords (M * totalLocalCoordsWhp n_max) 2 w = offBktMeta c U V w n_max := rfl
-  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by
-    unfold offPoolOwner offPoolFreeStack offBackAux; omega
+  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by wram_omega
   have hdisj := perm_seg_disjoint c U V w n_max
   have ⟨hrep_qv, hrep_bm, hrep_bp, hrep_pool⟩ :=
     let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hqv, _, hbm, hbp, hpool, _⟩ := hrep
@@ -2160,10 +2161,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     permuteByTargetProg_spec (mode := 1) henv hq_sfb hv_sfb heval
   set s_p := (Memory.spec 0).clientState s_fb (permuteByTargetProg (prt, 1))
   -- Stage 3: the header word `mem[base] := 2` marks the CSR mode.
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by
-      dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   obtain ⟨_, hrun⟩ : ∃ C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (fastToCsrGenProg (mkWhpCoreParams c U V w n_max, base))
       { mem := Function.update s_p.mem base 2, frontier := s_p.frontier } () C := by
@@ -2174,8 +2172,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       (CostBoundedStep.mk rfl rfl le_rfl hvp_fb).bind <|
       (CostBoundedStep.mk rfl rfl le_rfl hp_vp).bind <|
       .memWrite hbase_lt (henv.fits_const (by decide))⟩
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by
-    change offHashBkt ≤ _; unfold offQuotWhp offHashFp; omega
+  have h32_q : 32 ≤ offQuotWhp c w n_max := by wram_omega
   -- Every word but the header, outside the permuted `(q, v)` arrays and the written `fbStart`
   -- array, is unchanged.
   have hframe : ∀ a, a ≠ base → (a < base + offQuotWhp c w n_max ∨
@@ -2189,7 +2186,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   rw [hrun.clientState_eq]
   refine ⟨?_, ⟨?_, fun b hb => ?_, fun i hi => ?_⟩, hp_f.trans hf_fb, hrun.validProg, ?_⟩
   · refine SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => (hframe a ?_ (Or.inl ha2)).symm) hseed
-    dsimp only [offHashBkt] at ha1; omega
+    wram_omega
   · dsimp only [hdrMode]; rw [Nat.add_zero, Function.update_self]
   · rw [readPacked_update_outside hw (Nat.lt_succ_of_le hb) (Or.inl (by omega)),
       readPacked_congr hw (fun a ⟨_, _⟩ => hp_out a (Or.inr (by omega))) (Nat.lt_succ_of_le hb)]

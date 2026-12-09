@@ -13,14 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -125,10 +123,7 @@ private theorem galoisBinaryEquiv_pval (tail : List Bool) (words : List (List �
   rw [← hzero, List.getD_map]
   exact galoisBinaryEquiv_val tail (words.getD i [])
 
-open Turing.MultiTapeTM ComputableInPolyTime in
-private theorem computableInPolyTime_coefficientsToWord :
-    ComputableInPolyTime (List.map (·.testBit 0)) (encList encNat) encBits :=
-  listToBits.comp (map (binary_testBit id' (const 0)))
+attribute [local fun_prop] computableInPolyTime_boolToNatVector
 
 /-- Evaluate a coefficient list in constant-term-first order, using Horner's rule in the
 binary quotient. The modulus tail has an implicit leading one. The evaluation point and
@@ -178,10 +173,7 @@ theorem computableInPolyTime_evalCoefficientWords {I : Type} {enc : I ↪ List B
     (hpoint : ComputableInPolyTime point enc encBits) :
     ComputableInPolyTime (fun i => evalCoefficientWords (tail i) (coefficients i) (point i))
       enc encBits := by
-  have hword := computableInPolyTime_boolToNatVector
-  unfold evalCoefficientWords
-  exact computableInPolyTime_coefficientsToWord.comp (GaloisRingArith.computableInPolyTime_peval
-    (const 1) (hword.comp htail) ((map hword).comp hcoefficients) (hword.comp hpoint))
+  polytime [evalCoefficientWords]
 
 /-- The constant-term-first coefficients of the product of the linear factors at all node
 words, with multiplicity. Nodes use the same modulus-width coordinates as interpolation. -/
@@ -231,12 +223,7 @@ theorem computableInPolyTime_nodalWords {I : Type} {enc : I ↪ List Bool}
     (htail : ComputableInPolyTime tail enc encBits)
     (hnodes : ComputableInPolyTime nodes enc (encList encBits)) :
     ComputableInPolyTime (fun i => nodalWords (tail i) (nodes i)) enc (encList encBits) := by
-  have hword := computableInPolyTime_boolToNatVector
-  have hnodes' := (map hword).comp hnodes
-  unfold nodalWords
-  exact (map computableInPolyTime_coefficientsToWord).comp
-    (GaloisRingArith.computableInPolyTime_basisNum (const 1) (hword.comp htail)
-      hnodes' hnodes'.length_list')
+  polytime [nodalWords]
 
 /-- Interpolate from binary-coordinate node and value words. The modulus is given by its lower
 coefficients with an implicit leading one. Missing values are zero and extra values are
@@ -272,11 +259,7 @@ theorem computableInPolyTime_interpolateWords {I : Type} {enc : I ↪ List Bool}
     (hvalues : ComputableInPolyTime values enc (encList encBits)) :
     ComputableInPolyTime (fun i => interpolateWords (tail i) (nodes i) (values i))
       enc (encList encBits) := by
-  have hword := computableInPolyTime_boolToNatVector
-  have hr := GaloisRingArith.computableInPolyTime_interp
-    (const 1) (hword.comp htail) ((map hword).comp hnodes) ((map hword).comp hvalues)
-  unfold interpolateWords
-  exact (map computableInPolyTime_coefficientsToWord).comp hr
+  polytime [interpolateWords]
 
 /-- At distinct decoded nodes over the supplied binary field, interpolation gives the
 decoded value at each node. Only the modulus-width prefix of a word is used. -/

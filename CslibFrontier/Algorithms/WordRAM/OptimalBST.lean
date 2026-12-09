@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -461,6 +462,8 @@ private def MidDiagMem (I : OptimalBSTInstance) (d i : ℕ) (mem : ℕ → ℕ) 
     ∀ i' < i, memTable I mem i' (i' + d + 1) =
       ⟨optCost I.weightFn i' (i' + d + 1), optRoot I.weightFn i' (i' + d + 1)⟩
 
+attribute [local wram_arith] costAddr costBase rootAddr rootBase stride
+
 private theorem diagBoundaryMem_init (I : OptimalBSTInstance) :
     DiagBoundaryMem I 0 (Data.init I.encode : Data 22).mem := by
   refine ⟨fun _ _ => rfl, fun a b _ hab => ?_⟩
@@ -469,9 +472,9 @@ private theorem diagBoundaryMem_init (I : OptimalBSTInstance) :
   unfold memTable
   split_ifs with h
   · have hc : (Data.init I.encode : Data 22).mem (costAddr I a b) = 0 :=
-      init_mem_above I.encode (by dsimp only [costAddr, costBase]; omega)
+      init_mem_above I.encode (by wram_omega)
     have hr : (Data.init I.encode : Data 22).mem (rootAddr I a b) = 0 :=
-      init_mem_above I.encode (by dsimp only [rootAddr, rootBase, costBase]; omega)
+      init_mem_above I.encode (by wram_omega)
     rw [hc, hr]
   · rfl
 
@@ -495,13 +498,10 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
       ∀ a b, (a ≠ i ∨ b ≠ j) → memTable I mem' a b = memTable I mem a b := by
   intro mem'
   have hoff_ij := offset_lt_sq I hi hj
-  have hcr_ne : costAddr I i j ≠ rootAddr I i j := by
-    dsimp only [costAddr, rootAddr, rootBase]
-    omega
   refine ⟨?_, fun a b hne => ?_⟩
   · rw [memTable_in_bounds I mem' hi hj]
     dsimp only [mem']
-    rw [Function.update_of_ne hcr_ne, Function.update_self, Function.update_self]
+    update_simp
   · unfold memTable
     split_ifs with hab
     · have hoff_ab := offset_lt_sq I hab.1 hab.2
@@ -509,10 +509,7 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
         obtain ⟨rfl, rfl⟩ := offset_inj I hab.2 hj heq
         rcases hne with h | h <;> exact h rfl
       dsimp only [mem']
-      rw [Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega),
-        Function.update_of_ne (by dsimp only [costAddr]; omega),
-        Function.update_of_ne (by dsimp only [rootAddr]; omega),
-        Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega)]
+      update_simp
     · rfl
 
 private theorem midDiagMem_step (I : OptimalBSTInstance) {d i : ℕ}
@@ -526,8 +523,7 @@ private theorem midDiagMem_step (I : OptimalBSTInstance) {d i : ℕ}
   obtain ⟨hself, hother⟩ := memTable_write_cell I mem hi_le hj_le
     (optCost I.weightFn i (i + d + 1)) (optRoot I.weightFn i (i + d + 1))
   refine ⟨fun addr hlt => ?_, fun a b hb hab => ?_, fun i' hi' => ?_⟩
-  · rw [Function.update_of_ne (by dsimp only [rootAddr, rootBase]; omega),
-      Function.update_of_ne (by dsimp only [costAddr]; omega)]
+  · update_simp
     exact hm.1 addr hlt
   · rw [hother a b (by omega)]
     exact hm.2.1 a b hb hab
@@ -688,7 +684,7 @@ private theorem exec_cellWriteCode {w : ℕ} (I : OptimalBSTInstance)
   have hoff : i * (I.numKeys + 1) + (i + d + 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
     offset_lt_sq I (by omega) (by omega)
   have hread_w : st.mem (2 + (i * stride I + (i + d + 1))) = I.weightFn i (i + d + 1) := by
-    rw [hm.1 _ (by dsimp only [stride, costBase]; omega)]
+    rw [hm.1 _ (by wram_omega)]
     exact bst_read_weight I (by omega) (by omega)
   have hopt_le := (optCost_le_mul_maxWeight I i (i + d + 1)).trans
     (Nat.mul_le_mul_right I.maxWeight (by omega : i + d + 1 - i ≤ I.numKeys + 1))

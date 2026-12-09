@@ -118,7 +118,6 @@ theorem exists_assignment_of_checkAxis [NeZero n]
   let η : ℝ := 1 / (1000 * d ^ 3)
   let L (i : Fin n) (z : Fin n → F) (t : F) := (lines i z).slope * t + (lines i z).intercept
   have hn : 0 < n := NeZero.pos n
-  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
   have hd : (0 : ℝ) < d := by dsimp [d]; positivity
   have hnd : (n : ℝ) ≤ d := by dsimp [d]; linarith
   have hqr : (1000 : ℝ) * d ^ 3 ≤ Fintype.card F := by dsimp [d]; exact_mod_cast hq
@@ -130,7 +129,7 @@ theorem exists_assignment_of_checkAxis [NeZero n]
     apply one_div_le_one_div_of_le (by positivity)
     calc 400 * (n : ℝ) ^ 2 ≤ 1000 * d ^ 2 := by gcongr; norm_num
       _ ≤ 1000 * d ^ 3 := mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ (by dsimp [d]; linarith : 1 ≤ d) (by decide : 2 ≤ 3)) (by norm_num)
+        (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by decide)) (by norm_num)
   have hε : η ≤ 1 / (800 * (n : ℝ) ^ 3) := by
     apply one_div_le_one_div_of_le (by positivity)
     gcongr; norm_num

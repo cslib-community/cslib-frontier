@@ -354,35 +354,52 @@ theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
 
 /-! ### The cost of the verifiers -/
 
+/-- Input of a `Σ₂TIME` chain verifier: problem instance, existential block, and universal
+block. -/
+private structure VerifierInput (α : Type) where
+  /-- Problem instance (or instance-and-parameter pair). -/
+  input : α
+  /-- Existential certificate word `u`. -/
+  exist : List Bool
+  /-- Universal certificate word `v`. -/
+  univ : List Bool
+
+section
+
+variable {α : Type}
+
+/-- Framing encoding of `VerifierInput α`: `enc input`, `exist`, and `univ` in field order,
+matching `encProd enc (encProd encBits encBits)`. -/
+private enc_structure eV (enc : α ↪ List Bool) : VerifierInput α where
+  input : enc, exist : encBits, univ : encBits
+
+end
+
 section Cost
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- The encoding of the inputs of a `Σ₂TIME` verifier. -/
-private abbrev eV (enc : α ↪ List Bool) : α × (List Bool × List Bool) ↪ List Bool :=
-  encProd enc (encProd encBits encBits)
-
 /-- Linear time and space in the encoded input of the verifier. -/
-private abbrev Lin (enc : α ↪ List Bool) {β : Type} (f : α × (List Bool × List Bool) → β)
+private abbrev Lin (enc : α ↪ List Bool) {β : Type} (f : VerifierInput α → β)
     (e : β ↪ List Bool) : Prop :=
   ComputableInO f (eV enc) e (fun x => (eV enc x).length) (fun x => (eV enc x).length)
 
 private theorem lin_comp {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
-    {g : α × (List Bool × List Bool) → β}
+    {g : VerifierInput α → β}
     (hf : ComputableInO f eβ eγ (fun b => (eβ b).length) (fun b => (eβ b).length))
     (hg : Lin enc g eβ) : Lin enc (fun x => f (g x)) eγ :=
   hf.comp_linear hg
 
 private theorem lin_pair {β₁ β₂ γ : Type} {e₁ : β₁ ↪ List Bool} {e₂ : β₂ ↪ List Bool}
-    {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : α × (List Bool × List Bool) → β₁}
-    {g₂ : α × (List Bool × List Bool) → β₂}
+    {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : VerifierInput α → β₁}
+    {g₂ : VerifierInput α → β₂}
     (hf : ComputableInO f (encProd e₁ e₂) eγ (fun b => (encProd e₁ e₂ b).length)
       (fun b => (encProd e₁ e₂ b).length))
     (h₁ : Lin enc g₁ e₁) (h₂ : Lin enc g₂ e₂) : Lin enc (fun x => f (g₁ x, g₂ x)) eγ :=
   hf.comp_linear ((h₁.prod h₂).mono 2 (fun _ => by omega) fun _ => by omega)
 
 /-- Equality of two computed words of length at most two, in linear time. -/
-private theorem lin_eq_short {g₁ g₂ : α × (List Bool × List Bool) → List Bool}
+private theorem lin_eq_short {g₁ g₂ : VerifierInput α → List Bool}
     (h₁ : Lin enc g₁ encBits) (h₂ : Lin enc g₂ encBits) (hl₁ : ∀ x, (g₁ x).length ≤ 2)
     (hl₂ : ∀ x, (g₂ x).length ≤ 2) : Lin enc (fun x => decide (g₁ x = g₂ x)) encBool := by
   refine (ComputableInO.eq' h₁ h₂).mono 16 (fun x => ?_) fun x => ?_
@@ -392,58 +409,59 @@ private theorem lin_eq_short {g₁ g₂ : α × (List Bool × List Bool) → Lis
     enc_len
 
 /-- A constant number of copies of a computed word, in linear time. -/
-private theorem lin_copies (K : ℕ) {g : α × (List Bool × List Bool) → List Bool}
+private theorem lin_copies (K : ℕ) {g : VerifierInput α → List Bool}
     (hg : Lin enc g encBits) : Lin enc (fun x => (List.replicate K (g x)).flatten) encBits := by
   induction K with
   | zero => exact ComputableInO.const []
   | succ K ih => exact (hg.bitsAppend' ih).mono 2 (fun _ => by omega) fun _ => by omega
 
 /-- The bit at a computed position of a computed word, in linear time. -/
-private theorem lin_bitAt {g : α × (List Bool × List Bool) → List Bool}
-    {n : α × (List Bool × List Bool) → ℕ} (hg : Lin enc g encBits) (hn : Lin enc n encUnary) :
+private theorem lin_bitAt {g : VerifierInput α → List Bool}
+    {n : VerifierInput α → ℕ} (hg : Lin enc g encBits) (hn : Lin enc n encUnary) :
     Lin enc (fun x => ((g x).drop (n x)).take 1) encBits :=
   lin_pair ComputableInDegree.bitsTake.inO_one
     (lin_pair ComputableInDegree.bitsDrop.inO_one hg hn) (ComputableInO.const 1)
 
-private theorem lin_u : Lin enc (fun x => x.2.1) encBits :=
-  (ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _)
+private theorem lin_u : Lin enc (fun x => x.exist) encBits :=
+  eV_exist_inO enc
 
-private theorem lin_v : Lin enc (fun x => x.2.2) encBits :=
-  (ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _)
+private theorem lin_v : Lin enc (fun x => x.univ) encBits :=
+  eV_univ_inO enc
 
 private theorem lin_afterIndex :
-    Lin enc (fun x => x.2.2.drop (leadingTrues x.2.2 + 1)) encBits :=
-  lin_pair (g₁ := fun x => x.2.2) (g₂ := fun x => leadingTrues x.2.2 + 1)
+    Lin enc (fun x => x.univ.drop (leadingTrues x.univ + 1)) encBits :=
+  lin_pair (g₁ := fun x => x.univ) (g₂ := fun x => leadingTrues x.univ + 1)
     ComputableInDegree.bitsDrop.inO_one lin_v
-    (lin_comp (g := fun x => leadingTrues x.2.2) ComputableInO.unarySucc'
+    (lin_comp (g := fun x => leadingTrues x.univ) ComputableInO.unarySucc'
       (lin_comp leadingTrues_inO lin_v))
 
-private theorem lin_cvPos : Lin enc (fun x => cvPos x.2.2) encUnary :=
-  lin_comp (g := fun x => x.2.2.drop (leadingTrues x.2.2 + 1)) leadingTrues_inO lin_afterIndex
+private theorem lin_cvPos : Lin enc (fun x => cvPos x.univ) encUnary :=
+  lin_comp (g := fun x => x.univ.drop (leadingTrues x.univ + 1)) leadingTrues_inO lin_afterIndex
 
-private theorem lin_cvCert : Lin enc (fun x => cvCert x.2.2) encBits :=
-  lin_pair (g₁ := fun x => x.2.2.drop (leadingTrues x.2.2 + 1)) (g₂ := fun x => cvPos x.2.2 + 1)
+private theorem lin_cvCert : Lin enc (fun x => cvCert x.univ) encBits :=
+  lin_pair (g₁ := fun x => x.univ.drop (leadingTrues x.univ + 1)) (g₂ := fun x => cvPos x.univ + 1)
     ComputableInDegree.bitsDrop.inO_one lin_afterIndex
-    (lin_comp (g := fun x => cvPos x.2.2) ComputableInO.unarySucc' lin_cvPos)
+    (lin_comp (g := fun x => cvPos x.univ) ComputableInO.unarySucc' lin_cvPos)
 
 private theorem lin_cvRest (w₀ : List Bool) :
-    Lin enc (fun x => cvRest w₀ x.2.1 x.2.2) (encList encBits) := by
-  have hws : Lin enc (fun x => w₀ :: frames (undelimit (dropDelimited x.2.1))) (encList encBits) :=
+    Lin enc (fun x => cvRest w₀ x.exist x.univ) (encList encBits) := by
+  have hws : Lin enc (fun x => w₀ :: frames (undelimit (dropDelimited x.exist)))
+      (encList encBits) :=
     lin_pair (ComputableInO.cons' (enc := encBits)) (ComputableInO.const w₀)
       (lin_comp computableInDegree_frames.inO_one lin_u.dropDelimited'.undelimit')
   exact lin_pair (ComputableInDegree.dropUnary encBits).inO_one hws
     (lin_comp leadingTrues_inO lin_v)
 
 private theorem lin_word (w₀ : List Bool) :
-    Lin enc (fun x => (cvRest w₀ x.2.1 x.2.2).headD []) encBits :=
+    Lin enc (fun x => (cvRest w₀ x.exist x.univ).headD []) encBits :=
   lin_comp (ComputableInO.headD' (enc := encBits) []) (lin_cvRest w₀)
 
 private theorem lin_tail (w₀ : List Bool) :
-    Lin enc (fun x => (cvRest w₀ x.2.1 x.2.2).tail) (encList encBits) :=
+    Lin enc (fun x => (cvRest w₀ x.exist x.univ).tail) (encList encBits) :=
   lin_comp (ComputableInO.tail' (enc := encBits)) (lin_cvRest w₀)
 
 private theorem lin_framedNext (w₀ : List Bool) :
-    Lin enc (fun x => delimit ((cvRest w₀ x.2.1 x.2.2).tail.headD []) ++ [true]) encBits :=
+    Lin enc (fun x => delimit ((cvRest w₀ x.exist x.univ).tail.headD []) ++ [true]) encBits :=
   ((lin_comp (ComputableInO.headD' (enc := encBits) []) (lin_tail w₀)).delimit'.bitsAppend'
     (ComputableInO.const [true])).mono 2 (fun _ => by omega) fun _ => by omega
 
@@ -451,22 +469,23 @@ variable {Pb : α → List Bool}
   {rF rG rB : List Bool × List Bool → List Bool}
 
 /-- The frame of the verifiers is linear, given a linear replay `rG`, parameter and step test. -/
-private theorem cvVerdict_inO (w₀ : List Bool) {b : α × (List Bool × List Bool) → Bool}
+private theorem cvVerdict_inO (w₀ : List Bool) {b : VerifierInput α → Bool}
     (hrG : ComputableInO rG (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length))
     (hb : Lin enc b encBool) :
-    Lin enc (fun x => cvVerdict rG (Pb x.1) w₀ x.2.1 x.2.2 (b x)) encBool := by
-  have hpb : Lin enc (fun x => Pb x.1) encBits := lin_comp hPb (ComputableInO.fst enc _)
-  have he0 : Lin enc (fun x => (cvRest w₀ x.2.1 x.2.2).isEmpty) encBool :=
+    Lin enc (fun x => cvVerdict rG (Pb x.input) w₀ x.exist x.univ (b x)) encBool := by
+  have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
+  have he0 : Lin enc (fun x => (cvRest w₀ x.exist x.univ).isEmpty) encBool :=
     lin_comp (ComputableInDegree.listIsEmpty encBits).inO_one (lin_cvRest w₀)
-  have he1 : Lin enc (fun x => (cvRest w₀ x.2.1 x.2.2).tail.isEmpty) encBool :=
+  have he1 : Lin enc (fun x => (cvRest w₀ x.exist x.univ).tail.isEmpty) encBool :=
     lin_comp (ComputableInDegree.listIsEmpty encBits).inO_one (lin_tail w₀)
   -- the replay of the goal test
-  have hinG : Lin enc (fun x => delimit (Pb x.1) ++ (cvRest w₀ x.2.1 x.2.2).headD []) encBits :=
+  have hinG : Lin enc (fun x => delimit (Pb x.input) ++ (cvRest w₀ x.exist x.univ).headD [])
+      encBits :=
     (hpb.delimit'.bitsAppend' (lin_word w₀)).mono 2 (fun _ => by omega) fun _ => by omega
-  have hg2 : Lin enc (fun x => (rG (x.2.1, delimit (Pb x.1) ++
-      (cvRest w₀ x.2.1 x.2.2).headD [])).take 2) encBits :=
+  have hg2 : Lin enc (fun x => (rG (x.exist, delimit (Pb x.input) ++
+      (cvRest w₀ x.exist x.univ).headD [])).take 2) encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrG lin_u hinG) (ComputableInO.const 2)
   have hgc := lin_eq_short hg2 (ComputableInO.const [true]) (fun _ => by simp) (fun _ => by simp)
   exact ((he0.or' (he1.and' hgc)).or' (he1.not'.and' hb)).mono 5 (fun _ => by omega)
@@ -477,10 +496,10 @@ private theorem replayTest_inO (w₀ : List Bool)
     (hrF : ComputableInO rF (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
-    Lin enc (fun x => replayTest rF (Pb x.1) w₀ x.2.1 x.2.2) encBool := by
-  have hpb : Lin enc (fun x => Pb x.1) encBits := lin_comp hPb (ComputableInO.fst enc _)
-  have hinF : Lin enc (fun x => delimit (Pb x.1) ++ (delimit ((cvRest w₀ x.2.1 x.2.2).headD []) ++
-      undelimit x.2.1)) encBits :=
+    Lin enc (fun x => replayTest rF (Pb x.input) w₀ x.exist x.univ) encBool := by
+  have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
+  have hinF : Lin enc (fun x => delimit (Pb x.input) ++
+      (delimit ((cvRest w₀ x.exist x.univ).headD []) ++ undelimit x.exist)) encBits :=
     (hpb.delimit'.bitsAppend' ((lin_word w₀).delimit'.bitsAppend' lin_u.undelimit')).mono 3
       (fun _ => by omega) fun _ => by omega
   have hlhs := lin_bitAt (lin_pair hrF lin_u hinF) lin_cvPos
@@ -492,32 +511,32 @@ private theorem refuteTest_inO (w₀ : List Bool) (K : ℕ)
     (hrB : ComputableInO rB (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
-    Lin enc (fun x => refuteTest rB K (Pb x.1) w₀ x.2.1 x.2.2) encBool := by
-  have hpb : Lin enc (fun x => Pb x.1) encBits := lin_comp hPb (ComputableInO.fst enc _)
+    Lin enc (fun x => refuteTest rB K (Pb x.input) w₀ x.exist x.univ) encBool := by
+  have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
   -- the position is past the framed words of the parameter's length
-  have hlong : Lin enc (fun x => delimit (Pb x.1) ++ [true, true]) encBits :=
+  have hlong : Lin enc (fun x => delimit (Pb x.input) ++ [true, true]) encBits :=
     (hpb.delimit'.bitsAppend' (ComputableInO.const [true, true])).mono 2
       (fun _ => by omega) fun _ => by omega
   have hfar := lin_eq_short (lin_bitAt hlong lin_cvPos) (ComputableInO.const [])
     (fun _ => (List.length_take_le _ _).trans (by omega)) (fun _ => by simp)
   -- the certificate is short
-  have hfour : Lin enc (fun x => (List.replicate 4 (cvCert x.2.2)).flatten) encBits :=
+  have hfour : Lin enc (fun x => (List.replicate 4 (cvCert x.univ)).flatten) encBits :=
     lin_copies 4 lin_cvCert
   have hlong4 := lin_eq_short (lin_bitAt lin_u hfour.bitsLengthUnary') (ComputableInO.const [])
     (fun _ => (List.length_take_le _ _).trans (by omega)) (fun _ => by simp)
   -- the replay on the claim
-  have hj : Lin enc (fun x => List.replicate (cvPos x.2.2) true) encBits :=
+  have hj : Lin enc (fun x => List.replicate (cvPos x.univ) true) encBits :=
     lin_cvPos.of_enc_eq fun _ => rfl
-  have hclaim : Lin enc (fun x => cvClaim (Pb x.1) w₀ x.2.1 x.2.2) encBits :=
+  have hclaim : Lin enc (fun x => cvClaim (Pb x.input) w₀ x.exist x.univ) encBits :=
     (hpb.delimit'.bitsAppend' ((lin_word w₀).delimit'.bitsAppend' (hj.delimit'.bitsAppend'
       (lin_bitAt (lin_framedNext w₀) lin_cvPos)))).mono 4 (fun _ => by omega) fun _ => by omega
-  have hinput : Lin enc (fun x => delimit (cvClaim (Pb x.1) w₀ x.2.1 x.2.2) ++ cvCert x.2.2)
+  have hinput : Lin enc (fun x => delimit (cvClaim (Pb x.input) w₀ x.exist x.univ) ++ cvCert x.univ)
       encBits :=
     (hclaim.delimit'.bitsAppend' lin_cvCert).mono 2 (fun _ => by omega) fun _ => by omega
-  have hclock : Lin enc (fun x => (List.replicate K (x.2.1 ++ Pb x.1)).flatten) encBits :=
+  have hclock : Lin enc (fun x => (List.replicate K (x.exist ++ Pb x.input)).flatten) encBits :=
     lin_copies K ((lin_u.bitsAppend' hpb).mono 2 (fun _ => by omega) fun _ => by omega)
-  have hrun : Lin enc (fun x => (rB ((List.replicate K (x.2.1 ++ Pb x.1)).flatten,
-      delimit (cvClaim (Pb x.1) w₀ x.2.1 x.2.2) ++ cvCert x.2.2)).take 2) encBits :=
+  have hrun : Lin enc (fun x => (rB ((List.replicate K (x.exist ++ Pb x.input)).flatten,
+      delimit (cvClaim (Pb x.input) w₀ x.exist x.univ) ++ cvCert x.univ)).take 2) encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrB hclock hinput)
       (ComputableInO.const 2)
   have hacc := lin_eq_short hrun (ComputableInO.const [true]) (fun _ => by simp) (fun _ => by simp)
@@ -558,14 +577,12 @@ word following an iterate that passes at every position is the next iterate. Com
 private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List Bool}
     {eS : σ ↪ List Bool} {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ} {step : α → List Bool → σ → σ}
     {goal : π × σ → Bool} {Tg Sg : π × σ → ℕ} {TP SP : α → ℕ}
-    {test : (α × List Bool) × (List Bool × List Bool) → Bool}
+    {test : VerifierInput (α × List Bool) → Bool}
     (hP : ComputableInO P enc eP TP SP)
     (hPcost : ∃ K, ∀ a, TP a ≤ K * ((enc a).length + t (enc a).length) + K ∧
       (eP (P a)).length ≤ K * ((enc a).length + t (enc a).length) + K)
     (hgoal : ComputableInO goal (encProd eP eS) encBool Tg Sg)
-    (htest : ComputableInO test (encProd (encProd enc encBits) (encProd encBits encBits)) encBool
-      (fun x => (encProd (encProd enc encBits) (encProd encBits encBits) x).length)
-      (fun x => (encProd (encProd enc encBits) (encProd encBits encBits) x).length))
+    (htest : Lin (encProd enc encBits) test encBool)
     (hsound : ∀ a bw m, goal (P a, (step a bw)^[m] s₀) = true → a ∈ A)
     (hstep : ∃ c, ∀ a (u : List Bool), c * t (enc a).length + c ≤ u.length →
       ∀ (k : ℕ) (w' : List Bool) (r : List (List Bool)),
@@ -573,7 +590,7 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
         eS ((step a (undelimit u))^[k] s₀) :: w' :: r →
       2 * k + 4 * w'.length ≤ u.length →
       (∀ v : List Bool, v.length = u.length → leadingTrues v = k →
-        test ((a, eP (P a)), (u, v)) = true) →
+        test ⟨(a, eP (P a)), u, v⟩ = true) →
       w' = eS ((step a (undelimit u))^[k + 1] s₀))
     (hcomplete : ∃ D, ∀ a ∈ A, ∃ bw m, goal (P a, (step a bw)^[m] s₀) = true ∧
       Tg (P a, (step a bw)^[m] s₀) ≤ D * t (enc a).length + D ∧
@@ -583,7 +600,7 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
         undelimit u = bw → leadingTrues v < m →
         (∃ r, cvRest (eS s₀) u v = eS ((step a bw)^[leadingTrues v] s₀) ::
           eS ((step a bw)^[leadingTrues v + 1] s₀) :: r) →
-        test ((a, eP (P a)), (u, v)) = true) :
+        test ⟨(a, eP (P a)), u, v⟩ = true) :
     A ∈ SigmaTwoTIME enc t := by
   obtain ⟨K, hK⟩ := hPcost
   obtain ⟨c₀, hstep⟩ := hstep
@@ -592,21 +609,21 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
   -- the verifier computes the parameter and then runs a linear frame
   have hframe := cvVerdict_inO (enc := encProd enc encBits) (eS s₀) hrG (Pb := Prod.snd)
     (ComputableInO.snd enc encBits) htest
-  have hpb : ComputableInO (fun x : α × (List Bool × List Bool) => eP (P x.1)) (eV enc) encBits
-      (fun x => (eV enc x).length + TP x.1) (fun x => (eV enc x).length + SP x.1) :=
-    (hP.comp' (ComputableInO.fst enc (encProd encBits encBits))).of_enc_eq fun _ => rfl
-  have hinput := ((ComputableInO.fst enc (encProd encBits encBits)).prod hpb).prod
-    (ComputableInO.snd enc (encProd encBits encBits))
-  refine mem_SigmaTwoTIME_of_time_le (c := 2 * D + 10 + cG * (D + 1) + c₀) (K := 3 * K + 6)
+  have hpb := (hP.comp' (ComputableInO.fst enc (encProd encBits encBits))).of_enc_eq fun _ => rfl
+  have hinput := eV_mk_inO (encProd enc encBits) ((ComputableInO.fst enc _).prod hpb)
+    ((ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _))
+    ((ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _))
+  refine mem_SigmaTwoTIME_of_time_le (c := 2 * D + 10 + cG * (D + 1) + c₀) (K := 3 * K + 8)
     (hframe.comp' hinput) (fun a L hL u v hu hv => ?_) fun a L hL => ?_
   · -- on certificates of the required length, computing the parameter is linear
     obtain ⟨hTP, hPlen⟩ := hK a
     have ht : t (enc a).length ≤ L :=
       (Nat.le_mul_of_pos_left _ (by omega)).trans ((Nat.le_add_right _ _).trans hL)
-    have hX : (enc a).length + t (enc a).length ≤ (eV enc (a, (u, v))).length := by enc_len
+    have hX : (enc a).length + t (enc a).length ≤
+        (encProd enc (encProd encBits encBits) (a, (u, v))).length := by enc_len
     have hKX := Nat.mul_le_mul_left K hX
     rw [Nat.add_mul, Nat.mul_assoc]
-    enc_len at hKX ⊢
+    enc_len [eV_apply, Function.comp_apply, Function.Embedding.toFun_eq_coe] at hKX ⊢
   have h10 : 10 ≤ L := by omega
   have hL2 := mul_succ_le_of_le (e := 2) (X := D * t (enc a).length + D) le_rfl (by omega) hL
   have hLD : D * t (enc a).length + D ≤ L := by omega
@@ -630,7 +647,7 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
         List.map_map, List.range_succ_eq_map, List.map_cons, List.map_map]
       rfl
     refine ⟨u, hlen, fun v hv => ?_⟩
-    change cvVerdict rG (eP (P a)) (eS s₀) u v (test ((a, eP (P a)), (u, v))) = true
+    change cvVerdict rG (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true
     rcases hR : cvRest (eS s₀) u v with _ | ⟨w, rest⟩
     · exact cvVerdict_nil hR
     obtain ⟨hi, hw, hr⟩ := drop_map_range_eq_cons (by rwa [cvRest, hws] at hR)
@@ -668,7 +685,7 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
           refine hstep a u (hu.symm ▸ hL₀) k w' r ihk (by omega) fun v hv hk => ?_
           have h := hV v (hv.trans hu)
           have hR : cvRest (eS s₀) u v = eS (f^[k] s₀) :: w' :: r := by rwa [cvRest, hk]
-          change cvVerdict rG (eP (P a)) (eS s₀) u v (test ((a, eP (P a)), (u, v))) = true at h
+          change cvVerdict rG (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true at h
           rwa [cvVerdict_cons_cons hR] at h
         rw [← List.tail_drop, ihk, List.tail_cons, hw', ← List.tail_drop, hwr, List.tail_cons]
     set m := (frames E).length with hm
@@ -677,7 +694,7 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
     have hmE := length_frames_le E
     have hlast := hV (pick m 0 L) (length_pick (by omega))
     change cvVerdict rG (eP (P a)) (eS s₀) u (pick m 0 L)
-      (test ((a, eP (P a)), (u, pick m 0 L))) = true at hlast
+      (test ⟨(a, eP (P a)), u, pick m 0 L⟩) = true at hlast
     simp only [cvVerdict_single hR, decide_eq_true_iff] at hlast
     have hpre := hpreG u (P a, f^[m] s₀)
     simp only [encProd_apply, encBool_apply] at hpre
@@ -713,7 +730,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
   obtain ⟨cF, rF, hrF, hpreF, heqF⟩ := exists_replay hnext
   obtain ⟨cP, hcP⟩ := hP.length_le
   refine mem_SigmaTwoTIME_of_chainTest (step := fun a bw s => next (P a, (s, bw)))
-    (test := fun x => replayTest rF x.1.2 (eS s₀) x.2.1 x.2.2) hP
+    (test := fun x => replayTest rF x.input.2 (eS s₀) x.exist x.univ) hP
     ⟨cP + 1, fun a => ?_⟩ hgoal
     (replayTest_inO (enc := encProd enc encBits) (eS s₀) hrF (Pb := Prod.snd)
       (ComputableInO.snd enc encBits))
@@ -803,7 +820,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
         eX ⟨p, s, cvPos v, ((delimit w' ++ [true]).drop (cvPos v)).take 1⟩ := by
     simp [cvClaim, hR, heX, encChainClaim_apply, encProd_apply, encUnary_apply]
   refine mem_SigmaTwoTIME_of_chainTest (step := fun a _ s => next (P a, s))
-    (test := fun x => refuteTest rB (16 * cB) x.1.2 (eS s₀) x.2.1 x.2.2) hP
+    (test := fun x => refuteTest rB (16 * cB) x.input.2 (eS s₀) x.exist x.univ) hP
     ⟨D, fun a => ⟨hTP a, (hpar a).trans
       (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)⟩⟩ hgoal
     (refuteTest_inO (enc := encProd enc encBits) (eS s₀) (16 * cB) hrB (Pb := Prod.snd)

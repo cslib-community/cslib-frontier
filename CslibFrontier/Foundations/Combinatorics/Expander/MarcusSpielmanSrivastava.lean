@@ -17,6 +17,7 @@ public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.InterlacingFamilies
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Analysis.Complex.Polynomial.Basic
@@ -189,10 +190,7 @@ public theorem exists_roots_le_of_convex_splits {n : ℕ} {p₀ p₁ : Polynomia
     have hcomb_monic_deg (t : ℝ) :
         (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).Monic ∧
         (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).natDegree = n := by
-      have hle : (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).natDegree ≤ n :=
-        (Polynomial.natDegree_add_le _ _).trans
-          (max_le ((Polynomial.natDegree_C_mul_le _ _).trans hd₀.le)
-            ((Polynomial.natDegree_C_mul_le _ _).trans hd₁.le))
+      have hle : (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).natDegree ≤ n := by nat_degree
       have hcn : (Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁).coeff n = 1 := by
         rw [Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_C_mul,
           ← hd₀, hm₀.coeff_natDegree, hd₀, ← hd₁, hm₁.coeff_natDegree]

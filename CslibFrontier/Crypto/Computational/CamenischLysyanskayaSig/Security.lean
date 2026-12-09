@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Conditional EUF-CMA security of word-level Camenisch–Lysyanskaya Scheme A under `LRSWHard`
@@ -504,43 +504,7 @@ theorem isOraclePPT_dlogToLrswAdversary (P : PairingGroupFamily)
     (hA : IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
       (fun input => dlogAdv input.1 input.2)) :
     (dlogToLrswAdversary P dlogAdv).IsOraclePPT := by
-  let E0 := encLRSWInput P
-  let E1 := encProd E0 encBits
-  let E2 := encProd E1 encBits
-  have hn := encLRSWInput_secParam_polyTime P ComputableInPolyTime.id'
-  have hpk := encLRSWInput_publicKey_polyTime P ComputableInPolyTime.id'
-  have hd := encWordPublicKey_groupParameters_polyTime P hpk
-  have hxW := encWordPublicKey_pubX_polyTime P hpk
-  have hyW := encWordPublicKey_pubY_polyTime P hpk
-  have h1 : IsPPTOn E0 encBits (fun inp => dlogAdv inp.secParam
-      (inp.publicKey.groupParameters, inp.publicKey.pubX)) :=
-    hA.preprocess (hn.prod (hd.prod hxW))
-  have h1_0 : ComputableInPolyTime Prod.fst E1 E0 := .fst _ _
-  have h2 : IsPPTOn E1 encBits (fun p => dlogAdv p.1.secParam
-      (p.1.publicKey.groupParameters, p.1.publicKey.pubY)) :=
-    hA.preprocess ((hn.comp h1_0).prod ((hd.comp h1_0).prod (hyW.comp h1_0)))
-  have h2_0 : ComputableInPolyTime (fun p : (LRSWInput P × List Bool) × List Bool => p.1.1)
-      E2 E0 :=
-    h1_0.comp (ComputableInPolyTime.fst E1 encBits)
-  have hd2 := hd.comp h2_0
-  have hxBits := (ComputableInPolyTime.fst E1 encBits).snd'
-  have hyBits := ComputableInPolyTime.snd E1 encBits
-  have hg₀ := P.G₀.computableInPolyTime_encode_generator hd2
-  have hb := P.G₀.computableInPolyTime_smul_comp hd2 (ComputableInPolyTime.bitsToNat.comp hyBits)
-    hg₀
-  have hc := P.G₀.computableInPolyTime_smul_comp hd2 (ComputableInPolyTime.bitsToNat.comp hxBits)
-    hg₀
-  let outFn (p : LRSWInput P × List Bool) (yBits : List Bool) : WordForgery :=
-    let d := p.1.publicKey.groupParameters
-    let g₀ := P.G₀.encode d (P.G₀.generator d)
-    ⟨encNat 0, encWordSig ⟨g₀, P.G₀.smul (d, ofBits yBits, g₀), P.G₀.smul (d, ofBits p.2, g₀)⟩⟩
-  have hout : ComputableInPolyTime (fun q => outFn q.1 q.2) E2 encWordForgery :=
-    encWordForgery_mk_polyTime (ComputableInPolyTime.const (encIn := E2) (encOut := encBits)
-      (encNat 0)) (encWordSig_mk_polyTime hg₀ hb hc).encoding_comp
-  have hppt := h1.bind_with (second := fun inp xBits => outFn (inp, xBits) <$>
-      dlogAdv inp.secParam (inp.publicKey.groupParameters, inp.publicKey.pubY)) (h2.map_with hout)
-  refine (hppt.congr fun inp => ?_).isOraclePPTOn
-  simp [outFn, bind_pure_comp]
+  realize_ppt [LRSWAdversary.IsOraclePPT, dlogToLrswAdversary]
 
 /-- Per-pair winning bound for `dlogToLrswAdversary` at fixed `(d, x, y)`. -/
 private theorem dlog_pair_le_lrsw_fixed (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)

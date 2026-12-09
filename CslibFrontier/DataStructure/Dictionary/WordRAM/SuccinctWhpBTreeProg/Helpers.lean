@@ -15,9 +15,10 @@ import CslibFrontier.Tactic.Realize
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
 
-Internal bit-width bounds (`validSubtree_root_bounds_gen`, `validSubtree_root_bounds`,
-`descendToLeaf_leaf`), split-child preservation (`splitFullChild_next_valid`), leaf-hit helper
-(`checkLeafHitGenProg`), and tail-node preservation (`btreeInsert_nodes_eq_of_ge_alloc`).
+Internal bit-width bounds (`validSubtree_root_bounds_gen`, `descendToLeaf_leaf`), split-child
+preservation (`splitFullChild_next_valid`), leaf-hit helper (`checkLeafHitGenProg`), shared
+value-update bound (`btreeUpdate_nd_vals_lt`), and tail-node preservation
+(`btreeInsert_nodes_eq_of_ge_alloc`).
 -/
 
 public section
@@ -101,25 +102,6 @@ theorem validSubtree_root_bounds_gen {isRoot : Bool}
     · exact hhi_last.trans hhi
     · exact ((hmono j (c0 - 1) hlt (by omega)).trans hhi_last).trans hhi
 
-/-- Packed bit-width and SWAR preconditions at the root of any `ValidSubtree` in the large
-regime. -/
-theorem validSubtree_root_bounds {isRoot : Bool} {c n_max alloc lo hi : ℕ}
-    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
-    (hth : whpThreshold c ≤ n_max) (hhi : hi < 2 ^ fpBitsWhp n_max)
-    (hv : ValidSubtree isRoot (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-      alloc nodes lo hi mapFn T) :
-    let nd := nodes T.rootIdx
-    let cnt := metaCount nd.metaWord
-    T.rootIdx < alloc ∧
-    cnt ≤ 2 * tMinWhp n_max - 1 ∧
-    nd.metaWord < 2 ^ nodeMetaBitsWhp n_max ∧
-    nd.keysWord < 2 ^ (cnt * keyLaneBitsWhp n_max) ∧
-    nd.keysWord < 2 ^ keysWordBitsWhp n_max ∧
-    nd.valsWord < 2 ^ valsWordBitsWhp n_max ∧
-    (∀ j < cnt, laneGet (keyLaneBitsWhp n_max) nd.keysWord j < 2 ^ fpBitsWhp n_max) :=
-  let ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
-  validSubtree_root_bounds_gen (by omega) hmeta_cap hhi hv
-
 private theorem validSubtree_root_lt_full {isRoot : Bool} {fp wV t alloc lo hi : ℕ}
     {nodes : ℕ → BTreeNode} {mf : ℕ → Option ℕ} {T : BTreeTree}
     (hv : ValidSubtree isRoot fp wV t alloc nodes lo hi mf T)
@@ -155,7 +137,6 @@ private theorem realizesBounded_checkLeafHitBody :
   realize
   all_goals
     rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
-    dsimp only at *
     first
     | exact Nat.one_lt_two_pow (by omega)
     | exact (h ‹_›).1
@@ -191,6 +172,17 @@ theorem realizesBounded_checkLeafHitGen :
   unfold checkLeafHitGenProg
   exact realizesBounded_checkLeafHitBody
 
+/-- Updated leaf value word fits in `r.wVals` when replacing an existing lane below `cnt`. -/
+theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
+    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
+    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
+    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
+    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
+  rw [hv.hwVals]
+  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
+    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+
+/-- Validity of both child subtrees after splitting a full child of a valid branch. -/
 theorem splitFullChild_next_valid {isRoot : Bool}
     {fp wV t idx c0 lo hi : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
     {cs : Fin (c0 + 1) → BTreeTree} {r_fin : Fin (c0 + 1)}

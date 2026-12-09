@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.RealizePPT
@@ -746,22 +747,10 @@ theorem isOraclePPT_restrictQueries {adm : ℕ → List Bool → Bool}
       (encProd encUnary encUnary) encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encBits encBits) (restrictQueries adm bound adversary) := by
-  refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun (caller : ℕ × List Bool) (request : Unit × List Bool) =>
-      if adm caller.1 request.2 then
-        List.take (bound caller.1 request.2.length) <$> ProbOracleComp.query ((), request.2)
-      else pure [])
-    (prepare := id) (resources := fun caller w => bound caller.1 w.length)
-    (by realize_ppt)
-    (IsOraclePPTOn.cond (by realize_ppt)
-      (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
-    (by realize_ppt)
-    fun caller request reply hreply => ?_).isOraclePPT
-  split_ifs at hreply
-  · supp_cases hreply
-    exact List.length_take_le _ _
-  · supp_cases hreply
-    exact Nat.zero_le _
+  exact hadversary.interpret_wordGuard hadm
+    (IsOraclePPTOn.query_take () (limit := fun pair => bound pair.1 pair.2.length)
+      (ComputableInPolyTime.snd encUnary encBits) (by realize_ppt))
+    (fun _ _ => rfl)
 
 /-- Running `restrictQueries adm bound adversary` against the signing oracle on every word is
 running `adversary` against the signing oracle on `adm n`, whenever every output of `sign sk msg`

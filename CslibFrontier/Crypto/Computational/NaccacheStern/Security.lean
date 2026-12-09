@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units
 
 /-!
@@ -109,83 +109,28 @@ coins, replace non-units by `1` (`unitOrOne`), and output `g ^ m * r' ^ σ mod N
 
 /-! ### Efficiency and correctness -/
 
-private theorem computableInPolyTime_pkModulus {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkModulus (pk a)) enc encNat := by
-  unfold pkModulus
-  exact ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hpk)
-
-private theorem computableInPolyTime_pkSigma {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkSigma (pk a)) enc encNat := by
-  unfold pkSigma
-  exact ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.undelimit.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
-
-private theorem computableInPolyTime_pkGen {α : Type} {enc : α ↪ List Bool}
-    {pk : α → List Bool} (hpk : ComputableInPolyTime pk enc encBits) :
-    ComputableInPolyTime (fun a => pkGen (pk a)) enc encNat := by
-  unfold pkGen
-  exact ComputableInPolyTime.bitsToNat.comp'
-    (ComputableInPolyTime.dropDelimited.comp' (ComputableInPolyTime.dropDelimited.comp' hpk))
-
-private theorem computableInPolyTime_ciphertext {α : Type} {enc : α ↪ List Bool}
-    {N σ gVal m r : α → ℕ}
-    (hN : ComputableInPolyTime N enc encNat) (hσ : ComputableInPolyTime σ enc encNat)
-    (hg : ComputableInPolyTime gVal enc encNat) (hm : ComputableInPolyTime m enc encNat)
-    (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun a => ciphertext (N a) (σ a) (gVal a) (m a) (r a)) enc encNat := by
-  unfold ciphertext
-  exact .binary_mod' (.binary_mul' (computableInPolyTime_powMod hN hg hm)
-    (computableInPolyTime_powMod hN hr hσ)) hN
-
-private theorem computableInPolyTime_keyDescToTuple :
-    ComputableInPolyTime KeyDesc.toTuple encKeyDesc
-      (encProd encNat (encProd encNat (encProd (encList encNat) encNat))) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
+attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_unitOrOne
+  isPPTOn_sampleModNat
 
 /-- `keyGen gen` is uniformly strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary encKeyDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
+  have hd : ComputableInPolyTime KeyDesc.toTuple encKeyDesc
+      (encProd encNat (encProd encNat (encProd (encList encNat) encNat))) :=
+    .of_eq fun _ => rfl
+  have hp : ComputableInPolyTime KeyDesc.p encKeyDesc encNat := hd.fst'
+  have hq : ComputableInPolyTime KeyDesc.q encKeyDesc encNat := hd.snd'.fst'
+  have hs : ComputableInPolyTime KeyDesc.s encKeyDesc (encList encNat) := hd.snd'.snd'.fst'
+  have hg : ComputableInPolyTime KeyDesc.gVal encKeyDesc encNat := hd.snd'.snd'.snd'
   unfold keyGen
-  have hd := computableInPolyTime_keyDescToTuple.comp (.snd encUnary encKeyDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.modulus)
-      (encProd encUnary encKeyDesc) encNat := .binary_mul' hd.fst' hd.snd'.fst'
-  have hσ : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.sigma)
-      (encProd encUnary encKeyDesc) encNat := by
-    have heq : (fun x : ℕ × KeyDesc => x.2.sigma) = fun x => x.2.s.prod :=
-      funext fun x => x.2.sigma_eq_prod
-    rw [heq]
-    exact ComputableInPolyTime.binary_prod.comp' hd.snd'.snd'.fst'
-  have hg : ComputableInPolyTime (fun x : ℕ × KeyDesc => x.2.gVal)
-      (encProd encUnary encKeyDesc) encNat := hd.snd'.snd'.snd'
-  have hpk := (hN.prod (hσ.prod hg)).encoding_comp
-  have hsk := (ComputableInPolyTime.snd encUnary encKeyDesc).encoding_comp
-  exact hgen.bind_with (hpk.prod hsk).isPPTOn
+  simp only [KeyDesc.modulus, KeyDesc.sigma_eq_prod]
+  realize_ppt
 
 /-- `encrypt` is uniformly strict PPT. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encProd encUnary (encProd encBits encNat)
-  have hpk : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ => x.2.1) E encBits :=
-    (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).fst'
-  have hN := computableInPolyTime_pkModulus hpk
-  have hwidth : ComputableInPolyTime (fun x : ℕ × List Bool × ℕ =>
-      x.1 + (encNat (pkModulus x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.fst encUnary (encProd encBits encNat)).unary_add'
-      ((ComputableInPolyTime.encoding_length encNat).comp hN)
-  have hpk' := hpk.comp' (ComputableInPolyTime.fst E encNat)
-  have hN' := hN.comp' (ComputableInPolyTime.fst E encNat)
-  have hσ' := computableInPolyTime_pkSigma hpk'
-  have hg' := computableInPolyTime_pkGen hpk'
-  have hm := (ComputableInPolyTime.snd encUnary (encProd encBits encNat)).snd'.comp'
-    (ComputableInPolyTime.fst E encNat)
-  have hr := ComputableInPolyTime.snd E encNat
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    (computableInPolyTime_ciphertext hN' hσ' hg' hm
-      (computableInPolyTime_unitOrOne hN' hr)).encoding_comp.isPPTOn
+  realize_ppt [encrypt, pkModulus, pkSigma, pkGen, ciphertext]
 
 /-- **Perfect correctness of Naccache–Stern word encryption**: for any `m < d.sigma` and any
 ciphertext `ct` in the support of `encrypt n (encPK (d.modulus, d.sigma, d.gVal)) m`, decrypting
@@ -226,78 +171,15 @@ theorem decryptDesc_encrypt {d : KeyDesc} {n m : ℕ} (hm : m < d.sigma) {ct : L
   else
     return false
 
-private theorem computableInPolyTime_hrPK :
-    ComputableInPolyTime (fun input : ℕ × (ℕ × ℕ × ℕ) × ℕ => (input.1, encPK input.2.1))
-      encHigherResiduosityInput (encProd encUnary encBits) := by
-  have h1 := ComputableInPolyTime.fst encUnary (encProd encPK encNat)
-  have hpk := (ComputableInPolyTime.snd encUnary (encProd encPK encNat)).fst'.encoding_comp
-  exact h1.prod hpk
-
-private theorem computableInPolyTime_hrValidMessages :
-    ComputableInPolyTime
-      (fun x : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ =>
-        validMessages x.1.1 (encPK x.1.2.1)
-          (Encryption.ChoiceOut.msg₀ x.2) (Encryption.ChoiceOut.msg₁ x.2))
-      (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)) encBool := by
-  have heq : (fun x : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ =>
-      validMessages x.1.1 (encPK x.1.2.1)
-        (Encryption.ChoiceOut.msg₀ x.2) (Encryption.ChoiceOut.msg₁ x.2)) =
-      fun x => decide (x.2.1.1 < x.1.2.1.2.1) && decide (x.2.1.2 < x.1.2.1.2.1) :=
-    funext fun x => by
-      simp only [validMessages]
-      rw [pkSigma_encPK x.1.2.1.1 x.1.2.1.2.1 x.1.2.1.2.2, Bool.decide_and]
-  rw [heq]
-  have hx := ComputableInPolyTime.snd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hm₀ := hx.fst'.fst'
-  have hm₁ := hx.fst'.snd'
-  have hσ := (ComputableInPolyTime.fst encHigherResiduosityInput
-    (Encryption.encChoiceOut encNat)).snd'.fst'.snd'.fst'
-  have hcheck : ∀ {p q : (ℕ × (ℕ × ℕ × ℕ) × ℕ) × Encryption.ChoiceOut ℕ → Bool},
-      ComputableInPolyTime p (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat))
-        encBool →
-      ComputableInPolyTime q (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat))
-        encBool →
-      ComputableInPolyTime (fun x => p x && q x)
-        (encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)) encBool :=
-    fun hp hq => by fun_prop
-  exact hcheck (ComputableInPolyTime.binary_lt' hm₀ hσ)
-    (ComputableInPolyTime.binary_lt' hm₁ hσ)
-
 /-- `hrDistinguisher A bit` is uniform strict PPT whenever `A` is uniform strict PPT over
 `encNat`. -/
 theorem isPPTOn_hrDistinguisher {A : Encryption.AdversaryOf ℕ} (hA : A.IsPPT encNat)
     (bit : Bool) :
     IsPPTOn encHigherResiduosityInput encBool
       (fun input => hrDistinguisher A bit input.1 input.2) := by
-  unfold hrDistinguisher
-  have hchoose : IsPPTOn encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-      (fun input => A.choose input.1 (encPK input.2.1)) :=
-    IsPPTOn.preprocess hA.choose.on computableInPolyTime_hrPK
-  refine hchoose.bind_with ?_
-  let B := encProd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hin := ComputableInPolyTime.fst encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hch := ComputableInPolyTime.snd encHigherResiduosityInput (Encryption.encChoiceOut encNat)
-  have hN : ComputableInPolyTime (fun x => x.1.2.1.1) B encNat := hin.snd'.fst'.fst'
-  have hg : ComputableInPolyTime (fun x => x.1.2.1.2.2) B encNat := hin.snd'.fst'.snd'.snd'
-  have hy : ComputableInPolyTime (fun x => x.1.2.2) B encNat := hin.snd'.snd'
-  have hm : ComputableInPolyTime (fun x =>
-      if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) B encNat := by
-    cases bit
-    · simpa using hch.fst'.fst'
-    · simpa using hch.fst'.snd'
-  have hct : ComputableInPolyTime
-      (fun x => encNat (powMod x.1.2.1.1 x.1.2.1.2.2
-        (if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) *
-          x.1.2.2 % x.1.2.1.1)) B encBits :=
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (computableInPolyTime_powMod hN hg hm) hy)
-      hN).encoding_comp
-  have hguess : IsPPTOn B encBool
-      (fun x => A.guess x.1.1 (Encryption.ChoiceOut.state x.2) (encNat (powMod x.1.2.1.1
-        x.1.2.1.2.2 (if bit then Encryption.ChoiceOut.msg₁ x.2 else Encryption.ChoiceOut.msg₀ x.2) *
-          x.1.2.2 % x.1.2.1.1))) :=
-    IsPPTOn.preprocess hA.guess ((hin.fst').prod (hch.snd'.prod hct))
-  exact hguess.cond computableInPolyTime_hrValidMessages (ComputableInPolyTime.const false).isPPTOn
+  dsimp only [hrDistinguisher, validMessages]
+  simp only [pkSigma_encPK]
+  realize_ppt [encHigherResiduosityInput]
 
 private theorem ciphertext_val_coe_unit (d : KeyDesc) (m : ℕ) (u : (ZMod d.modulus)ˣ) :
     ciphertext d.modulus d.sigma d.gVal m (unitOrOne d.modulus (u : ZMod d.modulus).val) =

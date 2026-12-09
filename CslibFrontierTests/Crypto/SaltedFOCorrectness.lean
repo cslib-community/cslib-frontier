@@ -6,8 +6,8 @@ Authors: Samuel Schlesinger
 
 module
 
+-- `import all`: exercises the private `Scheme.cacheJoint` handler directly.
 import all CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -23,7 +23,7 @@ leaves `LD` unchanged and has an independent key from a subsequent target query.
 challenge-aware client checks the public averaged theorem.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SaltedFOCorrectness
 

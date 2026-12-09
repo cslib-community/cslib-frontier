@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -344,8 +343,7 @@ theorem computableInPolyTime_crtKeyWith_invert {α : Type} {enc : α ↪ List Bo
     (hd : ComputableInPolyTime (fun a => (desc a).d) enc encNat)
     (hqInv : ComputableInPolyTime qInv enc encNat) (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => ((desc a).crtKeyWith (qInv a)).invert (y a)) enc encNat :=
-  computableInPolyTime_crtInvert hp hq (.binary_mod' hd (.binary_sub' hp (.const 1)))
-    (.binary_mod' hd (.binary_sub' hq (.const 1))) hqInv hy
+  computableInPolyTime_crtInvert hp hq (by realize_ppt) (by realize_ppt) hqInv hy
     (fun a => (desc a).hp.pos) fun a => (desc a).hq.pos
 
 /-- The inverse `RSADesc.crtQInv` of `q` modulo `p` is computable in polynomial time whenever
@@ -398,9 +396,8 @@ theorem computableInPolyTime_gcd_val_pow_sub {α : Type} {enc : α ↪ List Bool
     have : NeZero (n a) := ⟨(hn_pos a).ne'⟩
     rw [val_natCast_pow_sub_natCast]
   rw [hfun]
-  exact .binary_gcd'
-    (.binary_mod' (.binary_add' (.binary_powMod hσ he hn hn_pos)
-      (.binary_sub' hn (.binary_mod' hh hn))) hn) hn
+  have _ := ComputableInPolyTime.binary_powMod hσ he hn hn_pos
+  exact .binary_gcd' (by realize_ppt) hn
 
 end PolyTime
 

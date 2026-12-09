@@ -66,6 +66,8 @@ namespace Cslib.Algorithms.WordRAM.Refuter4n
 open Cslib.WordRAM
 open Cslib.Circuits Cslib.Circuits.Boolean.AffineDisperser4n
 
+attribute [local wram_arith] Layout.top Layout.phiAddr Layout.pairAddr
+
 /-! ### The interface of the step program -/
 
 /-- The registers hold the step `c`: its tag in `Reg.argA` (the index of its constructor), its
@@ -142,9 +144,8 @@ private theorem exec_loadTag {w k : ℕ} (x : Data 32) (hk : Fits w k) :
     ∃ y, ExecWithin w (ram[ dT ← #k ] : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
       y.regs dT = k ∧ ∀ i : Fin 32, i ≠ dT → y.regs i = x.regs i := by
   refine WP.exists_execWithin ?_
-  wram_exec [hk]
-  exact ⟨rfl, by wram_simp, fun i h₁ => by
-    fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+  wram_exec *
+  exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
 
 /-- The tag test that holds: two instructions, then `pos`. -/
 private theorem exec_tagTest_pos {w k t T : ℕ} {pos neg : Code .standard 32} {x₀ x : Data 32}
@@ -195,9 +196,8 @@ private theorem exec_eqnArg {w N e : ℕ} (x : Data 32) (hN : x.regs Reg.argN = 
     ∃ y, ExecWithin w eqnArg x y 1 ∧ y.mem = x.mem ∧ y.regs Reg.tmp₁ = N + e ∧
       ∀ i : Fin 32, i ≠ Reg.tmp₁ → y.regs i = x.regs i := by
   refine WP.exists_execWithin ?_
-  wram_exec [eqnArg, hN, hv, hf]
-  exact ⟨rfl, by wram_simp, fun i h₁ => by
-    fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+  wram_exec * [eqnArg]
+  exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
 
 private theorem exec_pairArgs {w G p : ℕ} (x : Data 32) (hv : x.regs Reg.passVar = G)
     (hq : x.regs Reg.argQ = p) :
@@ -205,10 +205,8 @@ private theorem exec_pairArgs {w G p : ℕ} (x : Data 32) (hv : x.regs Reg.passV
       y.regs Reg.argQ = G ∧
       ∀ i : Fin 32, i ≠ dT → i ≠ Reg.passVar → i ≠ Reg.argQ → y.regs i = x.regs i := by
   refine WP.exists_execWithin ?_
-  wram_exec [pairArgs, hv, hq]
-  exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ h₃ => by
-    fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
-      wram_simp⟩
+  wram_exec * [pairArgs]
+  exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ h₃ => by wram_simp [h₁, h₂, h₃]⟩
 
 /-- The branch of the step program for the tag `k`: the step program of that choice after its
 arguments are put where that program reads them; tags from `10` on are pair creation. -/
@@ -284,8 +282,7 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n ∧
       ∀ a, (a < b ∨ (b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ a ∧
         b + 5 + 3 * N + E + n + 2 * N + 11 ≤ a)) → y.mem a = x₀.mem a := by
-  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by
-    dsimp only [Layout.top]; omega
+  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by wram_omega
   have r₀ := hS.regs
   have hI' : Stored ⟨b, N, E, n⟩ P x.mem := by rw [hS.mem]; exact hI
   cases c <;> simp only [StepRegs, StepArgsOK, stepTag, branchAt, stepTime, dispatchTime] at hr hc ⊢
@@ -294,7 +291,7 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       (by regs_frame)
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₁ (by regs_frame)
       (by regs_frame) (by regs_frame) v₁ (by dsimp only; omega) h4 hw
-      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) (by rw [m₁]; exact hI') hP
+      (by wram_omega) (by rw [m₁]; exact hI') hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, (e₁.seq ey).mono (by omega), by rw [pApplyStep_deleteConstantGate P hc]; exact Iy,
       (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
@@ -302,17 +299,16 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       fun a ha => by rw [my a (by omega), m₁, hS.mem]⟩
   case deleteDeadGate J =>
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteDeadGateCode (L := ⟨b, N, E, n⟩) x (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw
-      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) hI' hP
+      (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw (by wram_omega) hI' hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, ey.mono (by omega), Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
       fun a ha => by rw [my a (by omega), hS.mem]⟩
   case deleteShortEqn e =>
-    obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ := exec_eqnArg (N := N) (e := e) x (by regs_frame) (by regs_frame)
-      (haddr.of_le (by omega))
+    obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ := exec_eqnArg (w := w) (N := N) (e := e) x (by regs_frame)
+      (by regs_frame) (by fits)
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₁ (by regs_frame)
       (by regs_frame) (by regs_frame) v₁ (by dsimp only; omega) h4 hw
-      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) (by rw [m₁]; exact hI') hP
+      (by wram_omega) (by rw [m₁]; exact hI') hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, (e₁.seq ey).mono (by omega), by rw [pApplyStep_deleteShortEqn P]; exact Iy,
       (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
@@ -330,22 +326,21 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
       by regs_frame, fun a ha => by rw [my a (by omega), m₁, hS.mem]⟩
   case moveAffine J =>
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_moveAffineStepCode (L := ⟨b, N, E, n⟩) x (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) hc.1 hc.2 h4 hw
-      (haddr.of_le (by dsimp only [Layout.phiAddr]; omega)) hI' hP
+      (by regs_frame) (by regs_frame) (by regs_frame) hc.1 hc.2 h4 hw (by wram_omega) hI' hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, ey.mono (by omega), Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
       fun a ha => by rw [my a (by omega), hS.mem]⟩
   case degeneratePair p =>
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_degeneratePairCode (L := ⟨b, N, E, n⟩) x (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw h8
-      (haddr.of_le (by dsimp only [Layout.pairAddr]; omega)) hI' hP
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw h8 (by wram_omega)
+      hI' hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, ey.mono (by omega), Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
       fun a ha => by rw [my a (by omega), hS.mem]⟩
   case partnersShareChild p =>
     obtain ⟨y, ey, Iy, yb, yN, yE, yn, my⟩ := exec_partnersShareChildCode (L := ⟨b, N, E, n⟩) x
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw h8
-      (haddr.of_le (by dsimp only [Layout.pairAddr]; omega)) hI' hP
+      (by wram_omega) hI' hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy my
     exact ⟨y, ey.mono (by omega), Iy, yb, yN, yE, yn, fun a ha => by rw [my a (by omega), hS.mem]⟩
   case pairInSystem p =>
@@ -373,8 +368,8 @@ private theorem exec_branchCode {w b N E n : ℕ} {P : PackedState} {c : StepCho
     exact ⟨y, ey.mono (by omega), Iy, yb, yN, yE, yn, fun a ha => by rw [my a (by omega), hS.mem]⟩
   case pairCreation G =>
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_pairCreationCode (L := ⟨b, N, E, n⟩) x (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw
-      (hspill.of_le (by dsimp only [Layout.pairAddr]; omega)) hI' hP
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hc h4 hw (by wram_omega)
+      hI' hP
     dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
     exact ⟨y, ey.mono (by omega), Iy, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
       fun a ha => by rw [my a (by omega), hS.mem]⟩
@@ -401,18 +396,17 @@ theorem exec_stepCode {w b N E n : ℕ} {P : PackedState} {c : StepChoice} (x : 
       y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n ∧
       ∀ a, (a < b ∨ (Layout.top ⟨b, N, E, n⟩ + E + N + 1 ≤ a ∧
         Layout.top ⟨b, N, E, n⟩ + 11 ≤ a)) → y.mem a = x.mem a := by
-  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by
-    dsimp only [Layout.top]; omega
+  have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by wram_omega
   rw [htop] at haddr hspill ⊢
   -- the word bounds `4 ≤ w` and `8 N + 1` follow from `N + 2 ≤ w` and the end of the spill cells
   have h4 : 4 ≤ w := by
-    have h16 : 16 < 2 ^ w := hspill.of_le (by omega)
+    have h16 : 16 < 2 ^ w := by fits
     by_contra h
     have : 2 ^ w ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) (by omega)
     omega
   have h8 : Fits w (8 * N + 1) := by
     rcases Nat.lt_or_ge N 6 with hN6 | hN6
-    · exact hspill.of_le (by omega)
+    · fits
     · have h1 : N - 3 < 2 ^ (N - 3) := Nat.lt_two_pow_self
       have h2 : 2 ^ (N + 2) = 2 ^ (N - 3) * 32 := by
         rw [show N + 2 = N - 3 + 5 by omega, Nat.pow_add]

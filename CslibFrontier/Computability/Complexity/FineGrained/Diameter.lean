@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Orthogonal vectors hardness of diameter two versus three
@@ -1011,7 +1012,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
       ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D + t (toDiameter p) : ℕ) : ℝ) ≤
         (K + c * C₁ ^ 2) * (((encOV p).length : ℝ) + 1) ^ r + c := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
-    have hX1 : 1 ≤ X := by linarith [(Nat.cast_nonneg (encOV p).length : (0 : ℝ) ≤ _)]
+    have hX1 : 1 ≤ X := by cast_linarith
     have hX0 : 0 < X := by linarith
     have hT : (((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D : ℕ) ≤
         K * X ^ (1 + ε₀ / 4) := by
@@ -1023,13 +1024,9 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
         _ = K * (X * X ^ (ε₀ / 4)) := by ring
     -- the reduced instance has encoded length `O(X ^ (1 + δ))`
     have hLG : ((encGraph (toDiameter p)).length : ℝ) + 1 ≤ C₁ * X ^ (1 + ε₀ / 4) := by
-      have h' : ((encGraph (toDiameter p)).length : ℝ) ≤
-          cR * ((((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D : ℕ) + 1) := by
-        exact_mod_cast hcR p
       have hXp : 1 ≤ X ^ (1 + ε₀ / 4) := Real.one_le_rpow hX1 (by positivity)
-      have hcR0 : (0 : ℝ) ≤ cR := Nat.cast_nonneg cR
-      have := mul_le_mul_of_nonneg_left hT hcR0
-      nlinarith
+      have := mul_le_mul_of_nonneg_left hT (Nat.cast_nonneg cR)
+      cast_nlinarith [hcR p, this]
     have hpowLG : ((encGraph (toDiameter p)).length : ℝ) ^ (2 - ε) ≤
         (((encGraph (toDiameter p)).length : ℝ) + 1) ^ (2 - ε₀) := by
       rcases Nat.eq_zero_or_pos (encGraph (toDiameter p)).length with h0 | h0
@@ -1055,9 +1052,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
     have htLG : (t (toDiameter p) : ℝ) ≤ c * (C₁ ^ 2 * X ^ r) + c :=
       (ht _).trans (by nlinarith [hpowLG.trans hLGr])
     have hXr : X ^ (1 + ε₀ / 4) ≤ X ^ r := Real.rpow_le_rpow_of_exponent_le hX1 (by linarith)
-    push_cast
-    push_cast at hT
-    nlinarith
+    cast_nlinarith
   -- in terms of the number `N` of vectors and the dimension `d`
   set C₂ : ℝ := K + c * C₁ ^ 2 with hC₂
   have hC₂0 : 0 ≤ C₂ := by positivity
@@ -1066,14 +1061,10 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
         (40 * C₂ + c) * ((((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) *
           ((OV.dim p : ℝ) + 1) ^ 2)) + (40 * C₂ + c) := by
     set X : ℝ := ((encOV p).length : ℝ) + 1 with hX
-    have hX1 : 1 ≤ X := by linarith [(Nat.cast_nonneg (encOV p).length : (0 : ℝ) ≤ _)]
+    have hX1 : 1 ≤ X := by cast_linarith
     have hlen := length_encOV_le p
     have hlen' : X ≤ 4 * ((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1) + 2 := by
-      have : (((encOV p).length + 1 : ℕ) : ℝ) ≤
-          ((4 * (p.1.length + p.2.length) * (OV.dim p + 1) + 2 : ℕ) : ℝ) := by exact_mod_cast hlen
-      push_cast at this
-      push_cast
-      linarith
+      cast_linarith [hlen]
     set Y : ℝ := ((p.1.length + p.2.length : ℕ) : ℝ) ^ (2 - ε₀ / 2) * ((OV.dim p : ℝ) + 1) ^ 2
     have hY0 : 0 ≤ Y := by positivity
     have hXr : X ^ r ≤ 36 * Y + 4 := by
@@ -1084,11 +1075,8 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
                 (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
           _ = 4 := by norm_num
           _ ≤ 36 * Y + 4 := by linarith
-      · have hN1 : (1 : ℝ) ≤ ((p.1.length + p.2.length : ℕ) : ℝ) := by exact_mod_cast hN
-        have hd1 : (1 : ℝ) ≤ (OV.dim p : ℝ) + 1 := by
-          linarith [(Nat.cast_nonneg (OV.dim p) : (0 : ℝ) ≤ _)]
-        have hX6 : X ≤ 6 * (((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1)) := by
-          nlinarith
+      · have hX6 : X ≤ 6 * (((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1)) := by
+          cast_nlinarith [hN, hlen']
         calc X ^ r ≤ (6 * (((p.1.length + p.2.length : ℕ) : ℝ) * ((OV.dim p : ℝ) + 1))) ^ r :=
               Real.rpow_le_rpow (by linarith) hX6 (by linarith)
           _ = 6 ^ r * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r) := by
@@ -1100,7 +1088,7 @@ theorem DecidableInTimeO.decidableInTimeO_OV_of_diameter {ε : ℝ} (hε : 0 < �
                   (by norm_num : (6 : ℝ) ^ (2 : ℝ) ≤ 36)
               have hd : ((OV.dim p : ℝ) + 1) ^ r ≤ ((OV.dim p : ℝ) + 1) ^ 2 := by
                 rw [← Real.rpow_two]
-                exact Real.rpow_le_rpow_of_exponent_le hd1 (by linarith)
+                exact Real.rpow_le_rpow_of_exponent_le (by cast_linarith) (by linarith)
               have hNr : (0 : ℝ) ≤ ((p.1.length + p.2.length : ℕ) : ℝ) ^ r := by positivity
               calc 6 ^ r * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ r)
                   ≤ 36 * (((p.1.length + p.2.length : ℕ) : ℝ) ^ r * ((OV.dim p : ℝ) + 1) ^ 2) :=

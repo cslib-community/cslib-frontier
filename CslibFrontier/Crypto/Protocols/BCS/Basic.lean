@@ -10,15 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -792,6 +788,8 @@ theorem computableInPolyTime_encode_oracles_apply {r d : ℕ} {Sym γ : Type}
   (ComputableInPolyTime.finFn_apply'
     (ComputableInPolyTime.finFn_apply' horacles hj) hidx).of_enc_eq fun _ => rfl
 
+attribute [local fun_prop] computableInPolyTime_oracleLeaves_apply
+
 /-- Computing `rootPrefix` at round `j` takes polynomial time. -/
 @[scoped fun_prop, program_certificate]
 theorem computableInPolyTime_rootPrefix {r : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
@@ -846,14 +844,10 @@ theorem computableInPolyTime_bcsFindConflict {r d : ℕ} {Stmt Wit Sym Chal γ :
       (fun a => bcsFindConflict iop encSym hFS (x a) (oracles a) (prf a))
       encIn
       (encSilentOption (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) :=
-  ComputableInPolyTime.findWithInput
-    ((ComputableInPolyTime.zip (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)).comp
-      ((hqueries.comp (hx.prod (computableInPolyTime_bcsChallenge hhFS hx
-        (encBCSProof_roots_polyTime r Sym encSym hprf)))).prod
-        (encBCSProof_openings_polyTime r Sym encSym hprf)))
-    (ComputableInPolyTime.bne (encB := encBits) (by fun_prop)
+  ComputableInPolyTime.findWithInput (by realize_ppt)
+    (ComputableInPolyTime.bne (encB := encBits) (by realize_ppt)
       (computableInPolyTime_encode_oracles_apply
-        (horacles.comp (.fst _ _)) (by fun_prop) (by fun_prop)))
+        (horacles.comp (.fst _ _)) (by realize_ppt) (by realize_ppt)))
 
 /-- Deterministic Merkle collision extraction for the BCS transform (`bcsExtractTableCollision`)
 runs in polynomial time. -/
@@ -879,36 +873,14 @@ theorem computableInPolyTime_bcsExtractTableCollision {r d : ℕ} {Stmt Wit Sym 
     ComputableInPolyTime
       (fun a => bcsExtractTableCollision iop H (k a) encSym hFS (x a) (oracles a) (prf a))
       encIn (encProd encBits encBits) := by
-  let encElem : ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) ↪ List Bool :=
-    encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym)
-  have hfind := computableInPolyTime_bcsFindConflict hqueries hhFS hx horacles hprf
-  have hfst := ComputableInPolyTime.fst encIn encElem
-  have hj : ComputableInPolyTime
-      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => p.2.1.1)
-      (encProd encIn encElem) (encFinEnum (Fin r)) := by fun_prop
-  have hidx : ComputableInPolyTime
-      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => p.2.1.2)
-      (encProd encIn encElem) (encFinEnum (Fin (2 ^ d))) := by fun_prop
-  have hhonestPath := (computableInPolyTime_merklePath hH hlen).comp
-    ((hk.comp hfst).prod
-      ((computableInPolyTime_oracleLeaves_apply (horacles.comp hfst) hj).prod hidx.finVal))
-  have hcol := (computableInPolyTime_extractMerkleCollision hH hlen).comp
-    ((hk.comp hfst).prod
-      ((((by fun_prop : ComputableInPolyTime
-          (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => encSym p.2.2.leaf)
-          (encProd encIn encElem) encBits)).prod
-        (computableInPolyTime_encode_oracles_apply (horacles.comp hfst) hj hidx)).prod
-        (hidx.finVal.prod
-          ((encMerkleOpeningOf_path_polyTime Sym encSym
-            ((ComputableInPolyTime.snd _ _).comp (.snd encIn encElem))).prod hhonestPath))))
-  convert hfind.optionElimWithInput
-    (body := fun a (e : (Fin r × Fin (2 ^ d)) × MerkleOpening Sym) =>
-      extractMerkleCollision H (k a) (encSym e.2.leaf) (encSym (oracles a e.1.1 e.1.2))
-        e.1.2.val e.2.path (merklePath H (k a) (oracleLeaves encSym d (oracles a e.1.1)) e.1.2.val))
-    (ComputableInPolyTime.const ([], [])) hcol using 1
-  funext a
-  unfold bcsExtractTableCollision
-  cases bcsFindConflict iop encSym hFS (x a) (oracles a) (prf a) <;> rfl
+  have _ := computableInPolyTime_extractMerkleCollision hH hlen
+  have _ : ComputableInPolyTime
+      (fun p : γ × ((Fin r × Fin (2 ^ d)) × MerkleOpening Sym) => oracles p.1 p.2.1.1 p.2.1.2)
+      (encProd encIn (encProd (encIOPQuery r d) (encMerkleOpeningOf Sym encSym))) encSym :=
+    ComputableInPolyTime.finFn_apply'
+      (ComputableInPolyTime.finFn_apply' (horacles.comp (.fst _ _)) (by realize_ppt))
+      (by realize_ppt)
+  realize_ppt [bcsExtractTableCollision]
 
 /-- Output of a committed-table BCS adversary: a statement `stmt`, committed round oracle tables
 `oracles`, and a non-interactive BCS proof `proof`. -/
@@ -1023,18 +995,7 @@ theorem isPPT_bcsTableCollisionFinder {encStmt : Stmt ↪ List Bool} {encSym : S
     {adversary : BCSTableCommitAdversary r d Stmt Sym}
     (hadversary : IsPPT (encBCSTableCommitOutput r d Stmt Sym encStmt encSym) adversary) :
     IsPPT (encProd encBits encBits) (bcsTableCollisionFinder iop H encSym hFS adversary) := by
-  let encOut := encBCSTableCommitOutput r d Stmt Sym encStmt encSym
-  have hfst := ComputableInPolyTime.fst (encProd encUnary encBits) encOut
-  have hsnd := ComputableInPolyTime.snd (encProd encUnary encBits) encOut
-  have hk := (ComputableInPolyTime.snd encUnary encBits).comp hfst
-  have hstmt := encBCSTableCommitOutput_stmt_polyTime r d Stmt Sym encStmt encSym hsnd
-  have horacles := encBCSTableCommitOutput_oracles_polyTime r d Stmt Sym encStmt encSym hsnd
-  have hprf := encBCSTableCommitOutput_proof_polyTime r d Stmt Sym encStmt encSym hsnd
-  have hpost := computableInPolyTime_bcsExtractTableCollision hH hlen hqueries hhFS
-    hk hstmt horacles hprf
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => bcsTableCollisionFinder iop H encSym hFS adversary p.1 p.2)
-  exact hadversary.bind_with hpost.isPPTOn
+  realize_ppt [bcsTableCollisionFinder]
 
 /-- **Standard-model committed-table BCS binding from collision resistance**: if `H` is
 collision-resistant (`CollisionResistant H`), every uniform strict PPT committed-table BCS adversary

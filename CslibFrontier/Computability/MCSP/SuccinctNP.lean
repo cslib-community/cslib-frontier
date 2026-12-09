@@ -386,12 +386,10 @@ theorem computableInPolyTime_verifier_encBinary :
 encoding (`encBinary`) is computable in polynomial time. -/
 theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
-  have hconv : ComputableInPolyTime
-      (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
-      (encProd encArityAndSamples encUnary) (encProd encArityAndSamples encNat) :=
-    (ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  exact (hconv.comp (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
+  refine ((by polytime : ComputableInPolyTime
+    (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
+    (encProd encArityAndSamples encUnary) (encProd encArityAndSamples encNat)).comp
+    (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
 theorem computableInPolyTime_verifier :

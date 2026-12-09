@@ -11,12 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1460,34 +1455,25 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
         fnizkOnInput R stmtBound witBound proofBound p.1.1 p.1.2 p.2)
       (encProd (nizkPartyPort n).query (encNIZKState n))
       (encProd (nizkPartyPort n).reply (encNIZKState n)) := by
-  have hpolls := computable_nizk_polls n (R := R) (stmtBound := stmtBound)
+  have _ := computable_nizk_polls n (R := R) (stmtBound := stmtBound)
     (witBound := witBound) (proofBound := proofBound)
-  have hpair : ComputableInPolyTime
-      (fun p : (Fin (n + 1) × NIZKInput) × NIZKState n => ((p.1.1, p.2), nizkInputEquiv p.1.2))
-      (encProd (nizkPartyPort n).query (encNIZKState n))
-      (encProd (encProd (encFinEnum (Fin (n + 1))) (encNIZKState n))
-        (encSum (encProd encBits encBits)
-          (encSum encNat (encSum (encProd encBits encBits) encNat)))) :=
-    (((ComputableInPolyTime.fst (encFinEnum (Fin (n + 1))) nizkInputPort.query).comp
-      (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)).prod
-      (((ComputableInPolyTime.snd (encFinEnum (Fin (n + 1))) nizkInputPort.query).comp
-        (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl)
+  have _ : ComputableInPolyTime nizkInputEquiv nizkInputPort.query
+      (encSum (encProd encBits encBits)
+        (encSum encNat (encSum (encProd encBits encBits) encNat))) := .of_eq fun _ => rfl
   let step (x : NIZKInput) (b : Fin (n + 1) × NIZKState n) :=
     fnizkOnInput R stmtBound witBound proofBound b.1 x b.2
-  have ht2 := ComputableInPolyTime.sumElimSnd
-    (left := fun b (sp : List Bool × List Bool) => step (.verify sp.1 sp.2) b)
-    (right := fun b h => step (.pollVerify h) b) (computable_nizk_verify n hstmt hproof) hpolls.2
-  have ht1 := ComputableInPolyTime.sumElimSnd
-    (left := fun b h => step (.pollProof h) b)
-    (right := fun b s => Sum.elim (fun (sp : List Bool × List Bool) => step (.verify sp.1 sp.2) b)
-      (fun h => step (.pollVerify h) b) s) hpolls.1 ht2
-  have hsum := (ComputableInPolyTime.sumElimSnd
-    (left := fun b (sw : List Bool × List Bool) => step (.prove sw.1 sw.2) b)
-    (right := fun b s => Sum.elim (fun h => step (.pollProof h) b)
-      (fun s' => Sum.elim (fun (sp : List Bool × List Bool) => step (.verify sp.1 sp.2) b)
-        (fun h => step (.pollVerify h) b) s') s)
-    (computable_nizk_prove n hR hstmt hwit) ht1).comp hpair
-  exact hsum.of_enc_eq fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
+  have _ := computable_nizk_prove n (proofBound := proofBound) hR hstmt hwit
+  have _ := computable_nizk_verify n (R := R) (witBound := witBound) hstmt hproof
+  refine (by realize_ppt [step] : ComputableInPolyTime
+      (fun p : (Fin (n + 1) × NIZKInput) × NIZKState n =>
+        let b := (p.1.1, p.2)
+        Sum.elim (fun sw : List Bool × List Bool => step (.prove sw.1 sw.2) b)
+          (Sum.elim (fun h => step (.pollProof h) b)
+            (Sum.elim (fun sp : List Bool × List Bool => step (.verify sp.1 sp.2) b)
+              (fun h => step (.pollVerify h) b))) (nizkInputEquiv p.1.2))
+      (encProd (nizkPartyPort n).query (encNIZKState n))
+      (encProd (nizkPartyPort n).reply (encNIZKState n))).of_enc_eq
+    fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
 
 private theorem computable_nizk_verdict (n : ℕ) {R : ℕ → List Bool → List Bool → Bool}
     {witBound : ℕ → ℕ}
@@ -1674,24 +1660,24 @@ private theorem computable_fnizkOnBackdoor (n : ℕ) {R : ℕ → List Bool → 
       (fun p : NIZKBackQ × NIZKState n => fnizkOnBackdoor R witBound proofBound p.1 p.2)
       (encProd nizkBackPort.query (encNIZKState n))
       (encProd nizkBackPort.reply (encNIZKState n)) := by
-  let bPoll : NIZKState n → Unit → NIZKBackR × NIZKState n :=
-    fun s _ => (NIZKBackR.pending s.pendingProves s.pendingVerifies, s)
-  let bP : NIZKState n → ℕ × List Bool → NIZKBackR × NIZKState n :=
-    fun s hp => fnizkOnBackdoor R witBound proofBound (.deliverProof hp.1 hp.2) s
-  let bV : NIZKState n → ℕ × Option (List Bool) → NIZKBackR × NIZKState n :=
-    fun s hw => fnizkOnBackdoor R witBound proofBound (.deliverVerify hw.1 hw.2) s
-  have hswap : ComputableInPolyTime
-      (fun p : NIZKBackQ × NIZKState n => (p.2, nizkBackQEquiv p.1))
+  have _ : ComputableInPolyTime nizkBackQEquiv nizkBackPort.query
+      (encSum encUnit
+        (encSum (encProd encNat encBits) (encProd encNat (encSilentOption encBits)))) :=
+    .of_eq fun _ => rfl
+  have _ := computable_nizk_delProof n (R := R) (witBound := witBound) hproof
+  have _ := computable_nizk_delVerify n (proofBound := proofBound) hR hwit
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun p : NIZKBackQ × NIZKState n =>
+        Sum.elim (fun _ : Unit => (NIZKBackR.pending p.2.pendingProves p.2.pendingVerifies, p.2))
+          (Sum.elim
+            (fun hp : ℕ × List Bool =>
+              fnizkOnBackdoor R witBound proofBound (.deliverProof hp.1 hp.2) p.2)
+            (fun hw : ℕ × Option (List Bool) =>
+              fnizkOnBackdoor R witBound proofBound (.deliverVerify hw.1 hw.2) p.2))
+          (nizkBackQEquiv p.1))
       (encProd nizkBackPort.query (encNIZKState n))
-      (encProd (encNIZKState n)
-        (encSum encUnit
-          (encSum (encProd encNat encBits) (encProd encNat (encSilentOption encBits))))) :=
-    (ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).of_enc_eq fun _ => rfl)
-  have htail := ComputableInPolyTime.sumElimSnd (left := bP) (right := bV)
-    (computable_nizk_delProof n hproof) (computable_nizk_delVerify n hR hwit)
-  have hsum := (ComputableInPolyTime.sumElimSnd (left := bPoll)
-    (right := fun s u => Sum.elim (bP s) (bV s) u) (by realize_ppt) htail).comp hswap
-  exact hsum.of_enc_eq fun ⟨q, _⟩ => by cases q <;> rfl
+      (encProd nizkBackPort.reply (encNIZKState n))).of_enc_eq
+    fun ⟨q, _⟩ => by cases q <;> rfl
 
 /-- Uniform strict-PPT certificate for `fnizk` given polynomial-time relation `R` and polynomial
 length bounds `stmtBound`, `witBound`, `proofBound`. -/

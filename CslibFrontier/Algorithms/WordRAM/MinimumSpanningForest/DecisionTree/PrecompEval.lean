@@ -530,7 +530,6 @@ private theorem realizes_dtEvalSkelWalkStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, h1, hnp, he, h2n, hpw, hpa, hpb, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtEvalSkelWalkStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -615,7 +614,6 @@ private theorem realizes_dtLeafUpdate : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, hpa, hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtLeafUpdate, StateTransitionSpec.clientHistory] at hv
     by_cases h0 : s.mem (d.1.env.bufB.leafSeen + d.2.2.1) = 0 <;>
       simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
@@ -676,7 +674,6 @@ private theorem realizes_dtCheckOnePermStep : Realizes .exact
   realize [realizes_dtEvalSkelWalkStep, realizes_dtLeafUpdate]
   all_goals
     obtain ⟨h2, hidx, hlt, hbr⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact (hbr ‹_› ‹_›).1
     | exact iterationSafe_imp (hbr ‹_› ‹_›).2.1 (fun _ => rfl) (fun _ _ hs => hs)
@@ -713,7 +710,6 @@ theorem realizes_dtTestSkelProg : Realizes .exact
   realize [realizes_fillConstProg, realizes_dtCheckOnePermStep]
   all_goals
     obtain ⟨h2, hp2d, hls, hla, hchk⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hls
     | exact hla
@@ -943,7 +939,6 @@ private theorem realizes_dtWriteIntNodesStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, hnp, hidx, hnz, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtWriteIntNodesStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
@@ -1060,7 +1055,6 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hp2d, hfr, htb, hep1, heps, hepd, hint, hls, hld⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hp2d
     | exact heps
@@ -1251,7 +1245,6 @@ theorem realizes_dtWriteTrivialEntry : Realizes .exact
   all_goals
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, he1, hfr, htb, hep1, hed⟩ := h
-    have hfront := hmem.frontier_fits
     proj_nf at *
     fits
 

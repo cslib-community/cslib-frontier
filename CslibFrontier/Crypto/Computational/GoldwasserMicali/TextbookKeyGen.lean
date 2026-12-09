@@ -11,31 +11,17 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Foundations.Data.ZMod.CRTUnits
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Probability.DDGTree.Rejection
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Textbook Goldwasser–Micali `QNR_N^{+1}` key generation and IND-CPA security
@@ -299,21 +285,16 @@ theorem KeyDesc.ofNonresidues_z (d : ModulusDesc) {z_p z_q : ℕ}
 
 /-! ### Polynomial-time and uniform strict-PPT certificates -/
 
+attribute [local fun_prop] computableInPolyTime_powMod
+
 /-- `isNonresidueModPrime` is computable in polynomial time on binary naturals. -/
 theorem computableInPolyTime_isNonresidueModPrime {α : Type} {input : α ↪ List Bool}
     {p a : α → ℕ} (hp : ComputableInPolyTime p input encNat)
     (ha : ComputableInPolyTime a input encNat) :
     ComputableInPolyTime (fun x => isNonresidueModPrime (p x) (a x)) input encBool := by
-  have hexp : ComputableInPolyTime (fun x => (p x - 1) / 2) input encNat :=
-    .binary_div' (.binary_sub' hp (.const 1)) (.const 2)
-  have hpm1 : ComputableInPolyTime (fun x => p x - 1) input encNat :=
-    .binary_sub' hp (.const 1)
-  have hpos := ComputableInPolyTime.binary_lt' (.const 0) ha
-  have hlt := ComputableInPolyTime.binary_lt' ha hp
-  have heq := (computableInPolyTime_powMod hp ha hexp).beq hpm1
-  unfold isNonresidueModPrime
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp (hpos.prod hlt)).prod heq)
+  realize_ppt [isNonresidueModPrime]
+
+attribute [local fun_prop] computableInPolyTime_isNonresidueModPrime
 
 /-- `sampleNonresidueModPrime` is uniformly strict PPT for a unary security parameter and binary
 modulus. -/
@@ -321,63 +302,22 @@ theorem isPPTOn_sampleNonresidueModPrime {α : Type} {input : α ↪ List Bool}
     {n p : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
     (hp : ComputableInPolyTime p input encNat) :
     IsPPTOn input encNat (fun x => sampleNonresidueModPrime (n x) (p x)) := by
-  have htrials : ComputableInPolyTime (fun x => 3 * (n x + 1)) input encUnary := by fun_prop
-  have hwidth : ComputableInPolyTime (fun x => (qnrRejectionSpec (p x)).width) input encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hp
-  have ha : ComputableInPolyTime (fun pair : α × List Bool => BitString.binaryValue pair.2)
-      (encProd input encBits) encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.snd input encBits)
-  have hp1 := hp.comp (ComputableInPolyTime.fst input encBits)
-  have hcond := computableInPolyTime_isNonresidueModPrime hp1 ha
-  have hyes : ComputableInPolyTime
-      (fun pair : α × List Bool => (some (BitString.binaryValue pair.2) : Option ℕ))
-      (encProd input encBits) (encSilentOption encNat) :=
-    (ComputableInPolyTime.optionSome encNat).comp ha
-  have hattempt : ComputableInPolyTime
-      (fun pair : α × List Bool => (qnrRejectionSpec (p pair.1)).attempt pair.2)
-      (encProd input encBits) (encSilentOption encNat) :=
-    ComputableInPolyTime.ite hcond hyes (.const none)
-  exact isPPTOn_sampleBlockCapped htrials hwidth hattempt (.const 1)
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [qnrRejectionSpec]) ?_
+    (.const 1)
+  exact ComputableInPolyTime.ite (by realize_ppt)
+    ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
+
+attribute [local fun_prop] isPPTOn_sampleNonresidueModPrime
 
 /-- `textbookKeyGen gen` is uniformly strict PPT whenever the modulus sampler `gen` is. -/
 theorem isPPTOn_textbookKeyGen {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) := by
-  let E₁ := encProd encUnary encModulusDesc
-  let E₂ := encProd E₁ encNat
-  let E₃ := encProd E₂ encNat
-  have hn₁ := ComputableInPolyTime.fst encUnary encModulusDesc
-  have hd₁ := (ComputableInPolyTime.of_eq (f := ModulusDesc.toPair)
-    (encIn := encModulusDesc) (encOut := encProd encNat encNat) fun _ => rfl).comp
-    (ComputableInPolyTime.snd encUnary encModulusDesc)
-  have hp₁ := hd₁.fst'
-  have hq₁ := hd₁.snd'
-  have hzp_prog : IsPPTOn E₁ encNat (fun x : ℕ × ModulusDesc =>
-      sampleNonresidueModPrime x.1 x.2.p) :=
-    isPPTOn_sampleNonresidueModPrime hn₁ hp₁
-  have hf₂ := ComputableInPolyTime.fst E₁ encNat
-  have hzq_prog : IsPPTOn E₂ encNat (fun y : (ℕ × ModulusDesc) × ℕ =>
-      sampleNonresidueModPrime y.1.1 y.1.2.q) :=
-    isPPTOn_sampleNonresidueModPrime (hn₁.comp hf₂) (hq₁.comp hf₂)
-  have hf₃ := ComputableInPolyTime.fst E₂ encNat
-  have hp₃ := (hp₁.comp hf₂).comp hf₃
-  have hq₃ := (hq₁.comp hf₂).comp hf₃
-  have hzp₃ := (ComputableInPolyTime.snd E₁ encNat).comp hf₃
-  have hzq₃ := ComputableInPolyTime.snd E₂ encNat
-  have hN₃ := ComputableInPolyTime.binary_mul' hp₃ hq₃
-  have hcrt₃ := ComputableInPolyTime.crtCombine' hp₃ hq₃ (.binary_mod' hzp₃ hp₃) hzq₃
-    (.binary_modInv' hp₃ hq₃)
-  have hpk₃ : ComputableInPolyTime
-      (fun w : ((ℕ × ModulusDesc) × ℕ) × ℕ =>
-        textbookPublicKey w.1.1.2.p w.1.1.2.q w.1.2 w.2) E₃ encBits :=
-    (hN₃.prod hcrt₃).encoding_comp
-  have hsk₃ : ComputableInPolyTime
-      (fun w : ((ℕ × ModulusDesc) × ℕ) × ℕ =>
-        encProd encNat encNat (w.1.1.2.p, w.1.1.2.q)) E₃ encBits :=
-    (hp₃.prod hq₃).encoding_comp
-  unfold textbookKeyGen
-  exact IsPPTOn.bind_with hgen
-    (IsPPTOn.bind_with hzp_prog (IsPPTOn.bind_with hzq_prog (hpk₃.prod hsk₃).isPPTOn))
+  have hd : ComputableInPolyTime ModulusDesc.toPair encModulusDesc
+      (encProd encNat encNat) := .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime ModulusDesc.p encModulusDesc encNat := hd.fst'
+  have _ : ComputableInPolyTime ModulusDesc.q encModulusDesc encNat := hd.snd'
+  realize_ppt [textbookKeyGen, textbookPublicKey]
 
 /-! ### Rejection-sampling law, `1 / 2 ^ n` closeness to `publicKeyLaw`, and correctness -/
 

@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
 import CslibFrontier.Computability.MCSP.PartialHardness.EvaluatorPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The `MINKT*` generator runs in polynomial time
@@ -80,18 +78,14 @@ namespace GenWitness
 theorem computableInPolyTime_generate (Δ k : ℕ) {w : α → GenWitness}
     (hw : ComputableInPolyTime w input enc) :
     ComputableInPolyTime (fun a => generate Δ k (w a)) input encBits := by
-  have hI := enc_inst_polyTime hw
-  have hlam := enc_lam_polyTime hw
-  have h₁ := ComputableInPolyTime.fst input encUnary
-  have hx := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd input encUnary)
-  have hj := computableInPolyTime_mod_two_pow_indexWidth (hI.comp h₁) hx
-  have ht := ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary) 0
-    (enc_choice_polyTime (hw.comp h₁)) hj
   unfold generate genEntry
-  exact ComputableInPolyTime.mapToBitsWithInput
-    (ComputableInPolyTime.unary_range' (computableInPolyTime_two_pow_inputLength Δ k hI hlam))
-    (computableInPolyTime_termParityN Δ k (hI.comp h₁) (hlam.comp h₁)
-      (enc_tables_polyTime (hw.comp h₁)) hx ht)
+  refine ComputableInPolyTime.mapToBitsWithInput
+    (ComputableInPolyTime.unary_range'
+      (computableInPolyTime_two_pow_inputLength Δ k (by polytime) (by polytime)))
+    (computableInPolyTime_termParityN Δ k (by polytime) (by polytime) (by polytime)
+      (by polytime) (ComputableInPolyTime.listGetD_binary (encA := encUnary)
+        (encL := encList encUnary) 0 (by polytime)
+        (computableInPolyTime_mod_two_pow_indexWidth (by polytime) (by polytime))))
 
 end GenWitness
 

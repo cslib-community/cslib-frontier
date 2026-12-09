@@ -10,14 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -39,7 +33,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open ComputableInPolyTime (fst snd id' ite optionIsSome sumInl sumInr)
+open ComputableInPolyTime (id' sumInl sumInr)
 
 attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 
@@ -87,9 +81,8 @@ theorem length_aeNetPort_deliverRecv (req c : List Bool)
 /-- Associative lookup on `encAETable` is computable in polynomial time. -/
 theorem computable_lookup_bits :
     ComputableInPolyTime (fun p : List (List Bool × List Bool) × List Bool => p.1.lookup p.2)
-      (encProd encAETable encBits) (encSilentOption encBits) :=
-  (ComputableInPolyTime.listLookup encBits encBits).comp
-    ((snd encAETable encBits).prod (fst encAETable encBits))
+      (encProd encAETable encBits) (encSilentOption encBits) := by
+  realize_ppt
 
 /-- First-write-wins table insertion `insertTableIfAbsent` is computable in polynomial time. -/
 theorem computable_insertTableIfAbsent :
@@ -97,11 +90,7 @@ theorem computable_insertTableIfAbsent :
       (fun p : List (List Bool × List Bool) × (List Bool × List Bool) =>
         insertTableIfAbsent p.1 p.2.1 p.2.2)
       (encProd encAETable (encProd encBits encBits)) encAETable := by
-  have hpair : ComputableInPolyTime
-      (fun p : List (List Bool × List Bool) × (List Bool × List Bool) => (p.1, p.2.1))
-      (encProd encAETable (encProd encBits encBits)) (encProd encAETable encBits) := by
-    polytime
-  exact ite (optionIsSome (computable_lookup_bits.comp hpair)) (by fun_prop) (by polytime)
+  realize_ppt [insertTableIfAbsent]
 
 end UCSymmetricAEInternal
 

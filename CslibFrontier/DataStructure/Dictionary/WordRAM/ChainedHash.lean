@@ -1161,6 +1161,87 @@ def charge (U V n_max : ℕ) :
     (Dictionary.spec U V n_max).State → (Dictionary.spec U V n_max).Op → ℕ :=
   fun _ _ => chargeVal
 
+private theorem impl_incCur_eval {U n_max w : ℕ} {x : Data rHash}
+    (hone : x.regs (subroutineCode U n_max).oneReg = 1)
+    (hfit : Fits w (x.regs (subroutineCode U n_max).curReg + 1)) :
+    (subroutineCode U n_max).incCur.eval w x =
+      some (x.set (subroutineCode U n_max).curReg
+        (x.regs (subroutineCode U n_max).curReg + 1)) := by
+  change Data.put w x regT1 (x.regs regT1 + x.regs one) =
+    some (x.set (subroutineCode U n_max).curReg (x.regs (subroutineCode U n_max).curReg + 1))
+  change x.regs one = 1 at hone
+  rw [hone]
+  exact Data.put_of_fits hfit
+
+private theorem impl_step_exec {U V n_max w base : ℕ}
+    (hw : 2 * hashBits U n_max ≤ w) (hS : Fits w (base + space n_max)) (hV : Fits w V)
+    {s : Dictionary.State U} {o : Dictionary.Op U}
+    {ν : PMF (Fin (2 ^ (hashBits U n_max - 1)) × Data rHash)}
+    (hv : (Dictionary.spec U V n_max).valid s o)
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤
+      1 * PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1))) θ)
+    (hsupp : ∀ p ∈ ν.support, Rep U V n_max w base p.1 s p.2 ∧ argMatch o p.2.regs) :
+    ∃ (μ_step : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash →
+        PMF (Fin (2 ^ (hashBits U n_max - 1)) × Data rHash))
+      (T_step : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash → ℝ≥0∞),
+      (∀ p ∈ ν.support,
+        ExecCodeDist w (subroutineCode U n_max).code p.2 ((μ_step p).map Prod.snd) (T_step p) ∧
+        ∀ q ∈ (μ_step p).support,
+          @decode U V n_max o q.2.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
+          Rep U V n_max w base q.1 ((Dictionary.spec U V n_max).stepFn s o).1 q.2 ∧
+          Modifies (Block.mk base (space n_max)).footprint p.2.mem q.2.mem) ∧
+      (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤
+        1 * PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1))) θ') ∧
+      (∑' p, ν p * (T_step p + ∑' q, μ_step p q * ((0 : ℕ) : ℝ≥0∞))) ≤
+        (charge U V n_max s o : ℝ≥0∞) + ∑' p, ν p * ((0 : ℕ) : ℝ≥0∞) := by
+  classical
+  let seedLaw := PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1)))
+  have hstep_ex : ∀ p : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash,
+      ∃ z : Data rHash, p ∈ ν.support →
+        ExecWithin w (opCode U n_max) p.2 z (55 + 9 * collCount n_max s (opKey o) p.1) ∧
+        @decode U V n_max o z.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
+        Rep U V n_max w base p.1 ((Dictionary.spec U V n_max).stepFn s o).1 z ∧
+        Modifies (Block.mk base (space n_max)).footprint p.2.mem z.mem := fun p =>
+    if hp : p ∈ ν.support then
+      let ⟨hr, harg⟩ := hsupp p hp
+      let ⟨z, h⟩ := opCode_spec hw hS hV hr o hv harg
+      ⟨z, fun _ => h⟩
+    else ⟨p.2, fun h => absurd h hp⟩
+  choose z_of hz_spec using hstep_ex
+  refine ⟨fun p => PMF.pure (p.1, z_of p),
+    fun p => ((55 + 9 * collCount n_max s (opKey o) p.1 : ℕ) : ℝ≥0∞), ?_, ?_, ?_⟩
+  · intro p hp
+    obtain ⟨he, hdec, hrep, hmod⟩ := hz_spec p hp
+    exact ⟨PMF.pure_map Prod.snd _ ▸ ExecCodeDist.of_execWithin he, fun q hq => by
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hq
+      exact ⟨hdec, hrep, hmod⟩⟩
+  · intro θ'
+    have hmap : (ν.bind fun p => PMF.pure (p.1, z_of p)).map Prod.fst = ν.map Prod.fst := by
+      rw [PMF.map_bind]
+      simp only [PMF.pure_map]
+      rfl
+    exact hmap ▸ hseed θ'
+  · obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
+    simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero, Nat.cast_add, Nat.cast_mul,
+      Nat.cast_ofNat]
+    calc
+      (∑' p, ν p * (55 + 9 * (collCount n_max s (opKey o) p.1 : ℝ≥0∞)))
+        = 55 + 9 * ∑' p, ν p * (collCount n_max s (opKey o) p.1 : ℝ≥0∞) := by
+          simpa only [add_comm (55 : ℝ≥0∞)] using
+            Cslib.Probability.PMF.tsum_mul_affine ν
+              (fun p => (collCount n_max s (opKey o) p.1 : ℝ≥0∞)) 9 55
+      _ = 55 + 9 * ∑' b, (ν.map Prod.fst) b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
+          rw [Cslib.Probability.PMF.tsum_map_mul]
+      _ ≤ 55 + 9 * ∑' b, seedLaw b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
+          gcongr with b
+          exact (hseed b).trans_eq (one_mul _)
+      _ ≤ 55 + 9 * (2 : ℝ≥0∞) := by
+          gcongr
+          exact expect_collCount_le_two (hsupp p₀ hp₀).1.card_le (opKey o)
+      _ = (charge U V n_max s o : ℝ≥0∞) := by
+          dsimp [charge, chargeVal]
+          norm_num
+
 /-- **Chained hash table `Randomized.StateTransitionImpl` certificate over `Basis.exact`.**
 Realizes `Dictionary.spec U V n_max` in `space n_max = 4 + 2 ^ M + 3 * n_max = O(n_max)` words of
 memory, `O(1)` (`16`-instruction) initialization on zeroed memory (`O(n_max)` via `initClear` on
@@ -1191,63 +1272,19 @@ noncomputable def impl (U V n_max w base : ℕ)
     (encode_matches := encode_matches)
     (rep_supported := fun hreg hmem hbx hr => hr.supported hreg hmem hbx)
     (potential_supported := fun _ _ _ => rfl)
-    (clear_nodup := by dsimp [subroutineCode]; decide)
+    (clear_nodup := by
+      dsimp only [subroutineCode]
+      decide)
     (params_not_clear := fun j => Fin.elim0 j)
-    (incCur_eval := fun {x} hone hfit => by
-      change Data.put w x regT1 (x.regs regT1 + x.regs one) =
-        some (x.set (subroutineCode U n_max).curReg (x.regs (subroutineCode U n_max).curReg + 1))
-      change x.regs one = 1 at hone
-      rw [hone]
-      exact Data.put_of_fits hfit)
-    (span_exec := fun {x} _ hfr _ => by
+    (incCur_eval := by exact fun hone hfit => impl_incCur_eval hone hfit)
+    (span_exec := fun _ hfr _ => by
       obtain ⟨x₁, he, hm, hb, hf⟩ := allocSpan_spec hS hfr
       exact ⟨x₁, he, hm, hb, hf, fun j => Fin.elim0 j⟩)
-    (setup_exec := fun {x₁} hx₁ hbase hfr _ hz => by
+    (setup_exec := fun hx₁ hbase hfr _ hz => by
       obtain ⟨ν₀, he, hseed, hsupp⟩ := initSetup_spec (V := V) hw hS hx₁ hbase hfr hz
       exact ⟨ν₀, he, hseed, fun p hp =>
         ⟨(hsupp p hp).1, (hsupp p hp).2.1, le_rfl, (hsupp p hp).2.2⟩⟩)
-    (step_exec := fun {s} o ν hv hseed hsupp => by
-      classical
-      let seedLaw := PMF.uniformOfFintype (Fin (2 ^ (hashBits U n_max - 1)))
-      have hstep_ex : ∀ p : Fin (2 ^ (hashBits U n_max - 1)) × Data rHash,
-          ∃ z : Data rHash, p ∈ ν.support →
-            ExecWithin w (opCode U n_max) p.2 z (55 + 9 * collCount n_max s (opKey o) p.1) ∧
-            @decode U V n_max o z.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
-            Rep U V n_max w base p.1 ((Dictionary.spec U V n_max).stepFn s o).1 z ∧
-            Modifies (Block.mk base (space n_max)).footprint p.2.mem z.mem := fun p =>
-        if hp : p ∈ ν.support then
-          let ⟨hr, harg⟩ := hsupp p hp
-          let ⟨z, h⟩ := opCode_spec hw hS hV hr o hv harg
-          ⟨z, fun _ => h⟩
-        else ⟨p.2, fun h => absurd h hp⟩
-      choose z_of hz_spec using hstep_ex
-      refine ⟨fun p => PMF.pure (p.1, z_of p),
-        fun p => ((55 + 9 * collCount n_max s (opKey o) p.1 : ℕ) : ℝ≥0∞), ?_, ?_, ?_⟩
-      · intro p hp
-        obtain ⟨he, hdec, hrep, hmod⟩ := hz_spec p hp
-        exact ⟨PMF.pure_map Prod.snd _ ▸ ExecCodeDist.of_execWithin he, fun q hq => by
-          obtain rfl := (PMF.mem_support_pure_iff _ _).mp hq
-          exact ⟨hdec, hrep, hmod⟩⟩
-      · intro θ'
-        have hmap : (ν.bind fun p => PMF.pure (p.1, z_of p)).map Prod.fst = ν.map Prod.fst := by
-          rw [PMF.map_bind]; simp only [PMF.pure_map]; rfl
-        exact hmap ▸ hseed θ'
-      · obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
-        simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero, Nat.cast_add, Nat.cast_mul,
-          Nat.cast_ofNat]
-        calc
-          (∑' p, ν p * (55 + 9 * (collCount n_max s (opKey o) p.1 : ℝ≥0∞)))
-            = 55 + 9 * ∑' p, ν p * (collCount n_max s (opKey o) p.1 : ℝ≥0∞) := by
-              simpa only [add_comm (55 : ℝ≥0∞)] using
-                Cslib.Probability.PMF.tsum_mul_affine ν
-                  (fun p => (collCount n_max s (opKey o) p.1 : ℝ≥0∞)) 9 55
-          _ = 55 + 9 * ∑' b, (ν.map Prod.fst) b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
-              rw [Cslib.Probability.PMF.tsum_map_mul]
-          _ ≤ 55 + 9 * ∑' b, seedLaw b * (collCount n_max s (opKey o) b : ℝ≥0∞) := by
-              gcongr with b; exact (hseed b).trans_eq (one_mul _)
-          _ ≤ 55 + 9 * (2 : ℝ≥0∞) := by
-              gcongr; exact expect_collCount_le_two (hsupp p₀ hp₀).1.card_le (opKey o)
-          _ = (charge U V n_max s o : ℝ≥0∞) := by dsimp [charge, chargeVal]; norm_num)
+    (step_exec := by exact fun _ _ hv hseed hsupp => impl_step_exec hw hS hV hv hseed hsupp)
 
 /-- **Chained hash table `Randomized.StateTransitionImpl` certificate over `Basis.standard`.**
 Obtained from `impl` by basis transport (`Randomized.StateTransitionImpl.toStandard`). -/

@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -669,7 +669,7 @@ theorem CoCDH.vesUnforgeable (P : DecodablePairingGroupFamily)
   intro A hA
   have hneg := hEuf.negligible (vesToBlsForger P description cL kL A)
     (isOraclePPT_vesToBlsForger P hdesc cL kL hA)
-  exact negligible_of_le hneg fun n =>
+  negligible using fun n =>
     succProbability_vesUnforgeGame_le_bls P description cL kL A n (hlen (description n))
 
 /-! ### Part 2: No-adjudication opacity step from co-CDH -/
@@ -1747,26 +1747,22 @@ theorem CoCDH.vesOpaqueNoAdj (P : DecodablePairingGroupFamily)
   let L (n : ℕ) := 2 * n + 2 * L0 n + 2 * (c₁ * (L0 n + 1) ^ k₁) +
     2 * (c₀ * (L0 n + 1) ^ k₀) + c₁ * (L0 n + 1) ^ k₁ + 16
   let Q (n : ℕ) := cT * (L n + 1) ^ kT
-  have hQpoly : PolynomiallyBounded Q := by
-    dsimp only [Q, L, L0]; fun_prop
   have hbreak := hCoCDH (vesOpacityNoAdjToCoCDHAdversary P A)
     (isPPT_vesOpacityNoAdjToCoCDHAdversary P hA)
-  have herr : Negligible (fun n => ((3 * Q n + 4 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    Negligible.polynomiallyBounded_div (by fun_prop) negligible_inv_two_pow
-  refine negligible_of_le (hbreak.add herr) fun n =>
-    succProbability_vesOpacityNoAdjGame_le_coCdh P setup A n (Q n) fun d hd a skA => ?_
-  have hdL : (P.G₀.encDesc d).length ≤ L0 n := hdescLen n d hd
-  have h1 : (P.G₁.encode d (a • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
-    (hlen₁ d _).trans (by gcongr)
-  have h2 : (P.G₀.encode d (skA • P.G₀.generator d)).length ≤ c₀ * (L0 n + 1) ^ k₀ :=
-    (hlen₀ d _).trans (by gcongr)
-  have h3 : (P.G₁.encode d (skA • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
-    (hlen₁ d _).trans (by gcongr)
-  refine (hcomp.isQueryBounded ⟨n, d, P.G₁.encode d (a • P.G₁.generator d),
-    P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d)⟩).mono ?_
-  refine (htle _).trans ?_
-  dsimp only [Q, L]
-  gcongr
-  enc_len [encVESPublicInput_apply]
+  negligible using fun n =>
+    succProbability_vesOpacityNoAdjGame_le_coCdh P setup A n (Q n) fun d hd a skA => by
+      have hdL : (P.G₀.encDesc d).length ≤ L0 n := hdescLen n d hd
+      have h1 : (P.G₁.encode d (a • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
+        (hlen₁ d _).trans (by gcongr)
+      have h2 : (P.G₀.encode d (skA • P.G₀.generator d)).length ≤ c₀ * (L0 n + 1) ^ k₀ :=
+        (hlen₀ d _).trans (by gcongr)
+      have h3 : (P.G₁.encode d (skA • P.G₁.generator d)).length ≤ c₁ * (L0 n + 1) ^ k₁ :=
+        (hlen₁ d _).trans (by gcongr)
+      refine (hcomp.isQueryBounded ⟨n, d, P.G₁.encode d (a • P.G₁.generator d),
+        P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d)⟩).mono ?_
+      refine (htle _).trans ?_
+      dsimp only [Q, L]
+      gcongr
+      enc_len [encVESPublicInput_apply]
 
 end Cslib.Crypto.VerifiablyEncryptedSig

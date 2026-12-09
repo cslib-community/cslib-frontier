@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Spec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -57,14 +58,14 @@ theorem exec_readRecord {W n D g i records heap out : ℕ} (x : Data 400) (v : F
   let r := records + i * stride
   have heq : stride = 6 + 2 * (n * D) := by dsimp only [stride]; omega
   have hrange : r + 6 ≤ heap := by simpa only [r, heq] using hrec
-  have hmul : Fits W (i * stride) := hfit.of_le (by dsimp only [r] at hrange; omega)
   have hv1 : x.mem (r + 1) = v 1 := by simpa +decide [r, heq] using hv ⟨1, by decide⟩
   have hv2 : x.mem (r + 1 + 1) = v 2 := by
     simpa +decide [r, heq, Nat.add_assoc] using hv ⟨2, by decide⟩
   have hv3 : x.mem (r + 1 + 1 + 1) = v 3 := by
     simpa +decide [r, heq, Nat.add_assoc] using hv ⟨3, by decide⟩
-  dsimp only [r, stride] at hmul hv1 hv2 hv3
-  wram_exec [readRecord, hD, hg, hn, hi, hrecords, hout, hv1, hv2, hv3]
+  dsimp only [r, stride] at hrange hv1 hv2 hv3
+  wram_exec (disch := first | fits | omega)
+    [readRecord, hD, hg, hn, hi, hrecords, hout, hv1, hv2, hv3]
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
@@ -107,11 +108,9 @@ theorem exec_finishHeader {W n S g k : ℕ} (x : Data 400)
         i = Reg.divisor ∨ 392 ≤ i.val → y.regs i = x.regs i := by
   intro B first length
   have hquot : (S + g - 1) / g = B := Nat.ceilDiv_eq_add_pred_div S g
-  have hB : Fits W B := hquot ▸ (hfit.of_le (by omega)).of_le (Nat.div_le_self ..)
-  have hfirst : Fits W first := hfit.of_le (by change k * B ≤ n at hc; dsimp only [first]; omega)
   unfold finishHeader
   by_cases hlt : B < n - first <;> (
-    wram_exec [hroot, hn, hg, hk, h1, hquot, hlt]
+    wram_exec (disch := first | fits | omega) [hroot, hn, hg, hk, h1, hquot, hlt]
     refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun i hi => ?_⟩
     · wram_simp [B]
     · wram_simp [first]
@@ -151,14 +150,13 @@ theorem exec_header {W n D g i records heap out : ℕ} (x : Data 400) (v : Fin 6
       y.regs Reg.found = 0 ∧ y.regs Reg.witnessA = 0 ∧ y.regs Reg.witnessB = 0 ∧
       y.regs Reg.witnessC = 0 ∧ y.regs Reg.scans = 0 ∧ y.regs Reg.index = 0 ∧
       ∀ j : Fin 400, j.val < 320 → y.regs j = x.regs j := by
-  have hsqrt := Nat.sqrt_le_self D
   wram_exec [header]
-  wram_call (exec_readRecord x v hD hg hn hi hrecords hout hrec hv (hfit.of_le (by omega)))
+  wram_call (exec_readRecord x v hD hg hn hi hrecords hout hrec hv (by fits))
     with a ⟨am, aD, an, ag, ao, ak, aq, aQ, af, aa, ab, ac, as, ai, a1, a0, ar⟩
   wram_exec
-  wram_call (exec_squareRoot a aD (hfit.of_le (by omega))) with b ⟨bS, bm, br⟩
+  wram_call (exec_squareRoot a aD (by fits)) with b ⟨bS, bm, br⟩
   wram_call (exec_finishHeader b bS (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) hfirst (hfit.of_le (by omega)))
+      (by regs_frame) hfirst (by fits [Nat.sqrt_le_self D]))
     with y ⟨ym, yB, yf, yl, yab, ybc, yac, yn, yfirst, ylength, yr⟩
   exact ⟨by omega, by regs_frame, ym.trans (bm.trans am),
     by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
