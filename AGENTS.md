@@ -71,7 +71,7 @@ Existing stand-ins on `main` are defects, not precedents (#5293).
 
 ### Structures for domain objects and records
 
-Model domain objects, instances, certificates, configurations, and multi-field records as documented
+Model domain objects, instances, certificates, configurations, and records as documented
 `structure`s with named fields—never tuple synonyms, bare products in problem sets, or `.1.2`
 chains (#1764, #4385). Keep `×` for combinators, math products, and uncurried inputs (`Instance × List Bool`).
 
@@ -129,20 +129,23 @@ and API quality (one reviewer suffices unless expertise is missing):
    [review record](policy/review.md#review-record) (callers, nearest results, strength, proofs,
    removals). Lean cannot check fidelity.
 
-Substantial post-review changes need fresh whole review by a new reviewer; mechanical deltas keep
-approval only if a coordinator verifies semantics, exports, attributes, imports, and automation.
-Agent review is the gate (never wait for/claim human review); same-account non-authors may review in
-a separate context (one comment naming reviewer, revision, verdict). Cited headlines enter
-[results inventory](results/README.md) only after source check.
+Substantial post-review changes need fresh whole review by a new reviewer; deltas keep approval
+only if a coordinator verifies semantics, exports, attributes, imports, and automation. Agent
+review is the gate (except net-positive meta-dir PRs under
+[policy/workflow.md](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening),
+never wait for/claim human review); same-account non-authors may review in a separate context (one
+comment naming reviewer, revision, verdict). Cited headlines enter [results inventory](results/README.md)
+only after source check.
 
 ### Approve and queue
 
 Non-author reviewer approves head and queues via `scripts/queue_pr.py` from trusted `main`; authors
 never queue. Approve without queueing (stating why) only for an explicit hold (lower PR, migration,
-pending source/notice review; human-review request is not a hold, maintainer hold is). Never run
-`queue_pr.py --wait` while CI notices remain pending. **All `main` merges use the merge queue**
-(never direct merge APIs, connector merge tools, or `gh pr merge --admin` unless a maintainer
-explicitly requests it on that PR). Watch queued batches until landed and requeue ejected PRs.
+pending source/notice review, or unapproved net-positive meta-dir PR per `policy/workflow.md`;
+ordinary human-review requests are not holds, maintainer holds are). Never run `queue_pr.py --wait`
+while CI notices remain pending. **All `main` merges use the merge queue** (never direct merge APIs,
+connector tools, or `gh pr merge --admin` unless a maintainer explicitly requests it on that PR).
+Watch queued batches and requeue ejected PRs.
 
 ### Verdicts, claims and holds
 
@@ -282,8 +285,8 @@ lake exe checkInitImports
 ```
 
 Must pass before integrating Lean/dep/build changes (hosted CI counts; run `scripts/check.sh`
-locally only when asked or CI unavailable). Locally use `scripts/check.sh --focused` or
-`--quick --no-full-fallback` (exit 3 → focused checks + CI). Doc-only changes need link/consistency
+locally only when asked or CI unavailable). Iterate with `scripts/check.sh --focused` or
+`--quick --no-full-fallback` (exit 3 → focused checks + CI). Doc-only PRs need link/consistency
 checks. Run `lake exe mk_all` after adding files; tests go in `CslibFrontierTests/`
 ([details](policy/build-and-files.md#validation-sequence)).
 
@@ -292,20 +295,20 @@ checks. Run `lake exe mk_all` after adding files; tests go in `CslibFrontierTest
 Full text and template: [policy/build-and-files.md](policy/build-and-files.md#file-rules).
 
 1. **Path/namespace mirror cslib:** `Turing` for multi-tape machines, `Cslib.*` elsewhere.
-2. **File template:** Apache header, `module`, `-- upstream:`, `public import` (API) / `import`
-   (proof-only), module docstring, minimal `@[expose]`, `Authors:` (originator + human).
+2. **File template:** Apache header, `module`, `-- upstream:`, `public import`/`import`, module
+   docstring, minimal `@[expose]`, `Authors:` (originator + human).
 3. **Upstream marker:** `candidate`, `submitted #N @SHA`, `vendored <owner>:<branch> @SHA
    (unsubmitted)`, `merged @SHA` (deprecated shim), or `local-only (reason)`. Ports keep authors.
 4. **Publicly import `Cslib.Init`** (via `CslibFrontier.Init`).
-5. **Reuse upstream first:** search cslib and in-flight PRs first.
-6. **Bit strings** in `Cslib.BitString` (`+`, single bits `^^`).
-7. **Citations** use `references.bib` keys in sorted key order.
+5. **Reuse upstream first:** search cslib and in-flight PRs.
+6. **Bit strings** in `Cslib.BitString` (`+`, bits `^^`).
+7. **Citations** use `references.bib` keys in key order.
 
 ## Staying current with upstream
 
-Pin upstream `main` SHA in focused PRs; replace superseded local files with deprecated shims in the
-same commit ([details](policy/build-and-files.md#staying-current-with-upstream)). Every pin bump
-lists and adapts to `cslib-frontier-adaptation` PRs
+Pin upstream `main` SHA in focused PRs; replace superseded files with deprecated shims in the same
+commit ([details](policy/build-and-files.md#staying-current-with-upstream)). Every pin bump lists and
+adapts to `cslib-frontier-adaptation` PRs
 ([query](policy/build-and-files.md#upstream-changes-labelled-for-adaptation)).
 
 ## Design commitments (do not re-litigate casually)
@@ -313,13 +316,13 @@ lists and adapts to `cslib-frontier-adaptation` PRs
 - Base pin is upstream cslib `main` at a SHA; never a fork.
 - Parametric `Turing.Cfg`/`Turing.Action` with `Id` (`MultiTapeTM`) and `Set` (`MultiTapeNTM`).
 - Computability predicates use `@[fun_prop]`, `iterate_spec`, and Aesop `polytime`.
-- Plain computability (`ComputableInTimeAndSpace…`, `ComputableInPolyTime`) with independent time/
-  space bounds; tidy calculus is being deleted (#862) except as an internal Machines kernel.
+- Plain computability (`ComputableInTimeAndSpace…`, `ComputableInPolyTime`) with independent bounds;
+  tidy calculus is being deleted (#862) except as an internal Machines kernel.
 - Programs are `PFunctor.FreeM` values; clocked runs are programs.
-- Runtimes are Word-RAM or multi-tape TM theorems; `TimeM` is permanently forbidden (#7636, #6301;
+- Runtimes are Word-RAM or multi-tape TM theorems; `TimeM` is forbidden (#7636, #6301;
   `scripts/check_timem.py`).
 - Universal machine is a certified interpreter program, not hand-built.
-- Never cite the unpublished draft "A Small Calculus of Finite Computation" in source or PR text.
+- Never cite unpublished "A Small Calculus of Finite Computation" in source or PR text.
 
 ## PR titles (for upstream PRs and here)
 
