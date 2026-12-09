@@ -123,11 +123,11 @@ private structure StepSymbols (k : ℕ) (Operation : Type) where
 
 private instance {k : ℕ} {Operation : Type} [Finite Operation] :
     Finite (StepSymbols k Operation) :=
-  Finite.of_injective (fun s => (s.inputSym, s.workSyms, s.answerSyms, s.coin)) fun a b h => by
-    cases a; cases b
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl, rfl, rfl⟩
-    rfl
+  Finite.of_injective (fun s => (s.inputSym, s.workSyms, s.answerSyms, s.coin))
+    fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl⟩
+      rfl
 
 noncomputable section
 

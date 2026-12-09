@@ -145,50 +145,11 @@ private theorem encRawState_ofTuple (q : State) :
   simp only [RawState.ofTuple, encRawState_apply, encRawStateFields, encState, encProd_apply,
     encList_encRawFrame_map]
 
-/-- Runtime parameters paired with `RawState`, matching `encFullState`. -/
-private structure RawFullState where
-  /-- Runtime parameters `(p, d, r)`. -/
-  params : RawParams
-  /-- Raw controller state `(bank, stack, mode)`. -/
-  state : RawState
-
-/-- Bit-for-bit encoding of `RawFullState` matching `encFullState` (under `RawState.ofTuple`):
-framed `encRawParams` `params`, then `encRawState` `state`. -/
-private enc_structure encRawFullState : RawFullState where
-  params : encRawParams,
-  state : encRawState
-
-private def RawFullState.ofTuple : Params × State → RawFullState
-  | ((p, d, r), q) => ⟨⟨p, d, r⟩, RawState.ofTuple q⟩
-
-private theorem encRawFullState_ofTuple (q : Params × State) :
-    encRawFullState (RawFullState.ofTuple q) = encFullState q := by
-  rcases q with ⟨⟨p, d, r⟩, st⟩
-  simp only [RawFullState.ofTuple, encRawFullState_apply, encRawFullStateFields, encFullState,
-    encProd_apply, encRawState_ofTuple]
+private theorem encRawFull_eq (p d r : ℕ) (st : State) :
+    encProd encRawParams encRawState (⟨p, d, r⟩, RawState.ofTuple st) =
+      encFullState ((p, d, r), st) := by
+  simp only [encFullState, encProd_apply, encRawState_ofTuple]
   rfl
-
-/-- Full step input `(full, reply)` matching `encStepArgs`. -/
-private structure RawStepArgs where
-  /-- Runtime parameters and controller state. -/
-  full : RawFullState
-  /-- External reply `(tag, values)` being applied (`encReply`). -/
-  reply : Reply
-
-/-- Bit-for-bit encoding of `RawStepArgs` matching `encStepArgs` (under `RawFullState.ofTuple`):
-framed `encRawFullState` `full`, then `encReply` `reply`. -/
-private enc_structure encRawStepArgs : RawStepArgs where
-  full : encRawFullState,
-  reply : encReply
-
-private def RawStepArgs.ofTuple : (Params × State) × Reply → RawStepArgs
-  | (full, reply) => ⟨RawFullState.ofTuple full, reply⟩
-
-private theorem encRawStepArgs_ofTuple (a : (Params × State) × Reply) :
-    encRawStepArgs (RawStepArgs.ofTuple a) = encStepArgs a := by
-  rcases a with ⟨full, reply⟩
-  simp only [RawStepArgs.ofTuple, encRawStepArgs_apply, encRawStepArgsFields,
-    encStepArgs, encProd_apply, encRawFullState_ofTuple]
 
 private theorem rawFrame_toTuple_comp_ofTuple :
     RawFrame.toTuple ∘ RawFrame.ofTuple = id :=
@@ -248,33 +209,35 @@ theorem validBank_inSpace :
 private theorem needCore_inSpace :
     ComputableInSpace (fun q : Params × State => needCore q.1.2.1 q.1.2.2 q.2)
       encFullState (encSilentOption encNeed) (fun q => (encFullState q).length) := by
+  let eFull := encProd encRawParams encRawState
   have := rawPath_inSpace
   have := budget_comp_linear point_inSpace
-    (by space : ComputableInSpace (fun q : RawFullState =>
-      ((q.params.d, q.params.r, (q.state.stack.headD ⟨0, 0, false, 0, 0⟩).target), q.state.bank))
-      encRawFullState (encProd encNat3 (encList encNat)) _)
-  have hraw : ComputableInSpace (fun q : RawFullState =>
-      if q.state.mode.isSome then some (0, rawPath q.state.stack, [], 0)
-      else if q.state.stack.isEmpty then none
-      else if (q.state.stack.headD ⟨0, 0, false, 0, 0⟩).undo ||
-          decide ((q.state.stack.headD ⟨0, 0, false, 0, 0⟩).child + 1 < q.params.d) then none
-      else some (1, rawPath q.state.stack.tail,
-        point q.params.d q.params.r (q.state.stack.headD ⟨0, 0, false, 0, 0⟩).target
-          q.state.bank, 0))
-      encRawFullState (encSilentOption encNeed) (fun q => (encRawFullState q).length) := by
+    (by space : ComputableInSpace (fun q : RawParams × RawState =>
+      ((q.1.d, q.1.r, (q.2.stack.headD ⟨0, 0, false, 0, 0⟩).target), q.2.bank))
+      eFull (encProd encNat3 (encList encNat)) _)
+  have hraw : ComputableInSpace (fun q : RawParams × RawState =>
+      if q.2.mode.isSome then some (0, rawPath q.2.stack, [], 0)
+      else if q.2.stack.isEmpty then none
+      else if (q.2.stack.headD ⟨0, 0, false, 0, 0⟩).undo ||
+          decide ((q.2.stack.headD ⟨0, 0, false, 0, 0⟩).child + 1 < q.1.d) then none
+      else some (1, rawPath q.2.stack.tail,
+        point q.1.d q.1.r (q.2.stack.headD ⟨0, 0, false, 0, 0⟩).target q.2.bank, 0))
+      eFull (encSilentOption encNeed) (fun q => (eFull q).length) := by
     space
-  refine (hraw.of_encIn_eq RawFullState.ofTuple (fun q => (encRawFullState_ofTuple q).symm)).weaken
-      (.of_le_linear 1 0 fun q => by
-        rw [encRawFullState_ofTuple]
-        omega) |>.of_enc_eq ?_
+  let toRaw : Params × State → RawParams × RawState := fun ((p, d, r), st) =>
+    (⟨p, d, r⟩, RawState.ofTuple st)
+  have henc : ∀ q, encFullState q = eFull (toRaw q) := fun ⟨⟨p, d, r⟩, st⟩ =>
+    (encRawFull_eq p d r st).symm
+  refine ((hraw.of_encIn_eq toRaw henc).weaken
+      (.of_le fun q => (congrArg List.length (henc q)).symm.le)).of_enc_eq ?_
   rintro ⟨⟨p, d, r⟩, bank, stack, mode⟩
   have hpath := rawPath_map stack
   rcases mode with _ | ct
   · rcases stack with _ | ⟨⟨_, _, _, _, _⟩, st⟩
-    · simp [RawFullState.ofTuple, RawState.ofTuple, needCore]
-    · simp [RawFullState.ofTuple, RawState.ofTuple, RawFrame.ofTuple, needCore,
+    · simp [toRaw, RawState.ofTuple, needCore]
+    · simp [toRaw, RawState.ofTuple, RawFrame.ofTuple, needCore,
         State.bank, Frame.undo, Frame.child, Frame.target, rawPath_map]
-  · simp [RawFullState.ofTuple, RawState.ofTuple, needCore, State.stack, hpath]
+  · simp [toRaw, RawState.ofTuple, needCore, State.stack, hpath]
 
 /-- Requests have a native certificate linear in the actual encoded runtime state. -/
 theorem need_inSpace :
@@ -373,52 +336,38 @@ private theorem encState_toTuple (q : RawState) : encState q.toTuple = encRawSta
 
 private theorem checkedStepCore_inSpace :
     ComputableInSpace (fun a : (Params × State) × Reply =>
-      (checkedStepCore (RawStepArgs.ofTuple a).full.params (RawStepArgs.ofTuple a).reply
-        (RawStepArgs.ofTuple a).full.state).toTuple)
+      (checkedStepCore ⟨a.1.1.1, a.1.1.2.1, a.1.1.2.2⟩ a.2 (RawState.ofTuple a.1.2)).toTuple)
       encStepArgs encState (fun a => (encStepArgs a).length) := by
-  have hret := return_budget (encIn := encRawStepArgs) (S := fun a => (encRawStepArgs a).length)
-    (p := fun a => a.full.params.p) (d := fun a => a.full.params.d)
-    (r := fun a => a.full.params.r) (bank := fun a => a.full.state.bank)
-    (values := fun a => a.reply.2)
-    (fr := fun a => a.full.state.stack.headD ⟨0, 0, false, 0, 0⟩)
-    (st := fun a => a.full.state.stack.tail)
+  let eArgs := encProd (encProd encRawParams encRawState) encReply
+  have hret := return_budget (encIn := eArgs) (S := fun a => (eArgs a).length)
+    (p := fun a => a.1.1.p) (d := fun a => a.1.1.d) (r := fun a => a.1.1.r)
+    (bank := fun a => a.1.2.bank) (values := fun a => a.2.2)
+    (fr := fun a => a.1.2.stack.headD ⟨0, 0, false, 0, 0⟩) (st := fun a => a.1.2.stack.tail)
     (by space) (by space) (by space) (by space) (by space) (by space) (by space)
-  have hcall := call_budget (encIn := encProd encRawStepArgs (encProd encNat encNat))
-    (S := fun a => (encProd encRawStepArgs (encProd encNat encNat) a).length)
-    (p := fun a => a.1.full.params.p) (d := fun a => a.1.full.params.d)
-    (r := fun a => a.1.full.params.r) (c := fun a => a.2.1) (t := fun a => a.2.2)
-    (tag := fun a => a.1.reply.1) (bank := fun a => a.1.full.state.bank)
-    (values := fun a => a.1.reply.2) (stack := fun a => a.1.full.state.stack)
+  have hcall := call_budget (encIn := encProd eArgs (encProd encNat encNat))
+    (S := fun a => (encProd eArgs (encProd encNat encNat) a).length)
+    (p := fun a => a.1.1.1.p) (d := fun a => a.1.1.1.d) (r := fun a => a.1.1.1.r)
+    (c := fun a => a.2.1) (t := fun a => a.2.2) (tag := fun a => a.1.2.1)
+    (bank := fun a => a.1.1.2.bank) (values := fun a => a.1.2.2) (stack := fun a => a.1.1.2.stack)
     (by space) (by space) (by space) (by space) (by space) (by space) (by space) (by space)
     (by space)
-  have hnone : ComputableInSpace
-      (fun a : RawStepArgs =>
-        if a.full.state.stack.isEmpty then a.full.state else
-          checkedReturn a.full.params.p a.full.params.d a.full.params.r (0, a.reply.2)
-            a.full.state.bank (a.full.state.stack.headD ⟨0, 0, false, 0, 0⟩)
-            a.full.state.stack.tail)
-      encRawStepArgs encRawState (fun a => (encRawStepArgs a).length) :=
-    budget_ite (by space) (by space) hret
-  have hraw : ComputableInSpace (fun a : RawStepArgs =>
-      checkedStepCore a.full.params a.reply a.full.state)
-      encRawStepArgs encRawState (fun a => (encRawStepArgs a).length) := by
-    have := hnone
-    have := hcall
-    refine (by space : ComputableInSpace (fun a : RawStepArgs =>
-        a.full.state.mode.elim
-          (if a.full.state.stack.isEmpty then a.full.state else
-            checkedReturn a.full.params.p a.full.params.d a.full.params.r (0, a.reply.2)
-              a.full.state.bank (a.full.state.stack.headD ⟨0, 0, false, 0, 0⟩)
-              a.full.state.stack.tail)
-          (fun ct => checkedCall a.full.params.p a.full.params.d a.full.params.r
-            (a.reply.1, a.reply.2) a.full.state.bank a.full.state.stack ct.1 ct.2))
-        encRawStepArgs encRawState (fun a => (encRawStepArgs a).length)).of_enc_eq fun a => by
-      cases hm : a.full.state.mode <;> simp [checkedStepCore, hm, checkedReturn]
-  exact ((hraw.of_enc_eq fun a => encState_toTuple _).of_encIn_eq RawStepArgs.ofTuple
-      (fun a => (encRawStepArgs_ofTuple a).symm)).weaken
-      (.of_le_linear 1 0 fun a => by
-        rw [encRawStepArgs_ofTuple]
-        omega)
+  have hraw : ComputableInSpace (fun a : (RawParams × RawState) × Reply =>
+      checkedStepCore a.1.1 a.2 a.1.2) eArgs encRawState (fun a => (eArgs a).length) :=
+    (linear_optionElim
+      (o := fun a : (RawParams × RawState) × Reply => a.1.2.mode) (by space)
+      (budget_ite (c := fun a : (RawParams × RawState) × Reply => a.1.2.stack.isEmpty) (by space)
+        (f := fun a : (RawParams × RawState) × Reply => a.1.2) (by space) hret)
+      (g := fun a ct => checkedCall a.1.1.p a.1.1.d a.1.1.r (a.2.1, a.2.2) a.1.2.bank
+        a.1.2.stack ct.1 ct.2)
+      hcall).of_enc_eq fun a => by
+        cases hm : a.1.2.mode <;> simp [checkedStepCore, hm, checkedReturn]
+  let toRaw : (Params × State) × Reply → (RawParams × RawState) × Reply :=
+    fun (((p, d, r), st), reply) => ((⟨p, d, r⟩, RawState.ofTuple st), reply)
+  have henc : ∀ a, encStepArgs a = eArgs (toRaw a) := fun ⟨⟨⟨p, d, r⟩, st⟩, reply⟩ => by
+    simp only [toRaw, eArgs, encStepArgs, encProd_apply, encRawFull_eq p d r st]
+  exact (((hraw.of_enc_eq fun _ => encState_toTuple _).of_encIn_eq toRaw henc).weaken
+    (.of_le fun a => (congrArg List.length (henc a)).symm.le)).of_enc_eq
+    fun ⟨⟨⟨_, _, _⟩, _⟩, _⟩ => rfl
 
 private theorem checkedBeginRound_eq (p d r round c t : ℕ) (bank : List ℕ)
     (st : List Frame) (hbank : validBank p d r bank = true) :
@@ -442,24 +391,19 @@ private theorem checkedStepCore_eq (p d r : ℕ) (reply : Reply) (q : State)
       cases undo
       · by_cases hj : child + 1 < d <;>
           simp [hj, RawState.toTuple, RawFrame.toTuple, rawFrame_toTuple_comp_ofTuple,
-            checkedScaleBank_eq p d r _ _ bank hbank,
-            checkedSubBank_eq p d r _ _ _ bank hbank]
-      · simp only [↓reduceIte]
-        rw [checkedScaleBank_eq p d r _ _ bank hbank]
+            checkedScaleBank_eq p d r _ _ bank hbank, checkedSubBank_eq p d r _ _ _ bank hbank]
+      · simp only [↓reduceIte, checkedScaleBank_eq p d r _ _ bank hbank]
         have hscaled := validBank_scaleBank p d r (reg d t child) (unitInv p round) bank hbank
-        by_cases hj : child + 1 < d
-        · simp [hj, RawState.toTuple, RawFrame.toTuple, rawFrame_toTuple_comp_ofTuple]
-        · by_cases hi : round + 1 < p - 1
-          · simpa [hj, hi] using checkedBeginRound_eq p d r (round + 1) c t
-              (scaleBank p r (reg d t child) (unitInv p round) bank) st hscaled
-          · simp [hj, hi, RawState.toTuple, rawFrame_toTuple_comp_ofTuple]
+        split_ifs <;>
+          first
+          | exact checkedBeginRound_eq p d r (round + 1) c t _ st hscaled
+          | simp [RawState.toTuple, RawFrame.toTuple, rawFrame_toTuple_comp_ofTuple]
   · simp only [checkedStepCore, RawState.ofTuple, Option.elim_some, checkedCall, stepCore]
-    split_ifs
-    · simp [RawState.toTuple, rawFrame_toTuple_comp_ofTuple,
-        checkedAddBank_eq p d r _ _ _ bank hbank]
-    · simp [RawState.toTuple, rawFrame_toTuple_comp_ofTuple]
-    · simpa using checkedBeginRound_eq p d r 0 c t bank stack hbank
-    · simp [RawState.toTuple, rawFrame_toTuple_comp_ofTuple]
+    split_ifs <;>
+      first
+      | exact checkedBeginRound_eq p d r 0 c t bank stack hbank
+      | simp [RawState.toTuple, rawFrame_toTuple_comp_ofTuple,
+          checkedAddBank_eq p d r _ _ _ bank hbank]
 
 /-- One returned reply advances the actual raw controller in native linear work space. -/
 theorem stepState_inSpace :
@@ -471,8 +415,7 @@ theorem stepState_inSpace :
   have hguard := budget_comp_linear validBank_inSpace hfull
   refine (budget_ite hguard checkedStepCore_inSpace hq).of_enc_eq ?_
   rintro ⟨⟨⟨p, d, r⟩, q⟩, reply⟩
-  by_cases h : validBank p d r q.1 = true <;>
-    simp [step, h, RawStepArgs.ofTuple, RawFullState.ofTuple, checkedStepCore_eq]
+  by_cases h : validBank p d r q.1 = true <;> simp [step, h, checkedStepCore_eq]
 
 /-- The runtime parameter header is retained beside the updated raw state. -/
 theorem step_inSpace :

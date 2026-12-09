@@ -290,22 +290,6 @@ private enc_structure encPolyEvalState : PolyEvalState where
   pow : encUnary,
   rem : encUnary
 
-/-- Step input bundle `(params, state, stepIdx)` for one iteration of `evalPolyMod`. -/
-private structure PolyEvalStepIn where
-  /-- Modulus and evaluation point `(p, x)` (`encProd encUnary encUnary`). -/
-  params : ℕ × ℕ
-  /-- Current accumulator state. -/
-  state : PolyEvalState
-  /-- Loop index (unused by the step). -/
-  stepIdx : ℕ
-
-/-- Purely private flat right-nested encoding of `PolyEvalStepIn`: framed
-`encProd encUnary encUnary` `params`, framed `encPolyEvalState` `state`, then unary `stepIdx`. -/
-private enc_structure encPolyEvalStepIn : PolyEvalStepIn where
-  params : (encProd encUnary encUnary),
-  state : encPolyEvalState,
-  stepIdx : encUnary
-
 /-- `evalPolyMod` is polynomial-time in unary parameters. -/
 @[fun_prop]
 theorem computableInPolyTime_evalPolyMod {p a j x : α → ℕ}
@@ -322,10 +306,8 @@ theorem computableInPolyTime_evalPolyMod {p a j x : α → ℕ}
       (fun q : ((ℕ × ℕ) × PolyEvalState) × ℕ => stepFn q.1.1 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) encPolyEvalState) encUnary) encPolyEvalState :=
     (by polytime [stepFn] :
-        ComputableInPolyTime (fun q : PolyEvalStepIn => stepFn q.params q.state q.stepIdx)
-          encPolyEvalStepIn encPolyEvalState).comp
-      (g := fun q : ((ℕ × ℕ) × PolyEvalState) × ℕ => (⟨q.1.1, q.1.2, q.2⟩ : PolyEvalStepIn))
-      (by polytime)
+        ComputableInPolyTime (fun q : (ℕ × ℕ) × PolyEvalState => stepFn q.1 q.2 0)
+          (encProd (encProd encUnary encUnary) encPolyEvalState) encPolyEvalState).comp (fst _ _)
   have hsz : PolyBounded (fun u => (input u).length)
       (fun u => 4 * (p u + 1) + 2 * (p u + 1) + j u + 10) := by
     have h1 := hp.polyBounded.add (.const 1)

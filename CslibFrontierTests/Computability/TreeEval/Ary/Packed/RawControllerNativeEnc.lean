@@ -8,8 +8,7 @@ module
 -- upstream: local-only (tests)
 
 -- Narrow `import all` solely to verify the layouts of private `enc_structure` encodings
--- `encRawParams` (`RawParams`), `encRawFrame` (`RawFrame`), `encRawState` (`RawState`),
--- `encRawFullState` (`RawFullState`), and `encRawStepArgs` (`RawStepArgs`) in
+-- `encRawParams` (`RawParams`), `encRawFrame` (`RawFrame`), and `encRawState` (`RawState`) in
 -- `Computability.TreeEval.Ary.Packed.RawControllerNative`.
 import all CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNative
 
@@ -17,8 +16,7 @@ import all CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNative
 # Encoding Layout Tests for `RawControllerNative`
 
 Checked `rfl` equalities verifying that the private `enc_structure` definitions `encRawParams`
-(`RawParams`), `encRawFrame` (`RawFrame`), `encRawState` (`RawState`), `encRawFullState`
-(`RawFullState`), and `encRawStepArgs` (`RawStepArgs`) in
+(`RawParams`), `encRawFrame` (`RawFrame`), and `encRawState` (`RawState`) in
 `CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNative` match their former nested
 `encProd` wire layouts bit-for-bit.
 -/
@@ -38,11 +36,5 @@ example (x : RawState) :
       encProd (encList encNat)
         (encProd (encList encRawFrame) (encSilentOption (encProd encNat encNat)))
         (x.bank, x.stack, x.mode) := rfl
-
-example (x : RawFullState) :
-    encRawFullState x = encProd encRawParams encRawState (x.params, x.state) := rfl
-
-example (x : RawStepArgs) :
-    encRawStepArgs x = encProd encRawFullState encReply (x.full, x.reply) := rfl
 
 end Cslib.TreeEval.Ary.Packed.RawController

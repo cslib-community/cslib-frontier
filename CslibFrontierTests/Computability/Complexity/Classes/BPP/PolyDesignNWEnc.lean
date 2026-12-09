@@ -7,16 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify the layouts of private `enc_structure` encodings
--- `encPolyEvalState` (`PolyEvalState`) and `encPolyEvalStepIn` (`PolyEvalStepIn`) in
--- `Computability.Complexity.Classes.BPP.PolyDesignNW`.
+-- Narrow `import all` solely to verify the layout of private `enc_structure` encoding
+-- `encPolyEvalState` (`PolyEvalState`) in `Computability.Complexity.Classes.BPP.PolyDesignNW`.
 import all CslibFrontier.Computability.Complexity.Classes.BPP.PolyDesignNW
 
 /-!
 # Encoding Layout Tests for `PolyDesignNW`
 
-Checked `rfl` equalities verifying the wire layouts of the purely private flattened `enc_structure`
-definitions `encPolyEvalState` (`PolyEvalState`) and `encPolyEvalStepIn` (`PolyEvalStepIn`) in
+Checked `rfl` equality verifying the wire layout of the purely private flattened `enc_structure`
+definition `encPolyEvalState` (`PolyEvalState`) in
 `CslibFrontier.Computability.Complexity.Classes.BPP.PolyDesignNW`.
 -/
 
@@ -27,10 +26,5 @@ open Turing.MultiTapeTM
 example (x : PolyEvalState) :
     encPolyEvalState x =
       encProd encUnary (encProd encUnary encUnary) (x.acc, x.pow, x.rem) := rfl
-
-example (x : PolyEvalStepIn) :
-    encPolyEvalStepIn x =
-      encProd (encProd encUnary encUnary) (encProd encPolyEvalState encUnary)
-        (x.params, x.state, x.stepIdx) := rfl
 
 end Cslib.Complexity.PolyDesignNW
