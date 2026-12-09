@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Data.Code.GriesmerBound
-import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Ring.GeomSum
@@ -111,24 +110,19 @@ theorem coe_residualLinear {ι R M : Type*} [Semiring R] [AddCommMonoid M] [Modu
       puncture (C : Set (ι → M)) Subtype.val :=
   coe_punctureLinear C Subtype.val
 
-private theorem sum_hammingNorm_sub_smul {ι F : Type*} [Fintype ι] [Field F] [Fintype F]
-    [DecidableEq F] (x c : ι → F) :
-    ∑ a : F, hammingNorm (x - a • c) =
-      Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
-        (Fintype.card F - 1) * hammingNorm c := by
-  simpa only [hammingNorm, Function.comp_apply] using sum_card_filter_ne_zero_sub_smul x c
-
 private theorem card_mul_le_of_forall_sub_smul_ne_zero {ι F : Type*} [Fintype ι] [Field F]
     [Fintype F] [DecidableEq F] {C : Submodule F (ι → F)} {x c : ι → F} (hx : x ∈ C) (hc : c ∈ C)
     {d : ℕ} (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → F))) (hne : ∀ a : F, x - a • c ≠ 0) :
     Fintype.card F * d ≤
       Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
-        (Fintype.card F - 1) * hammingNorm c := by
-  rw [← sum_hammingNorm_sub_smul]
+        (Fintype.card F - 1) * hammingNorm c :=
   calc Fintype.card F * d = ∑ _a : F, d := by rw [sum_const, card_univ, smul_eq_mul]
     _ ≤ ∑ a : F, hammingNorm (x - a • c) := sum_le_sum fun a _ =>
         Nat.cast_le.1 ((le_minDist_iff_hammingNorm C).1 hd (x - a • c)
           (C.sub_mem hx (C.smul_mem a hc)) (hne a))
+    _ = Fintype.card F * hammingNorm (x ∘ (Subtype.val : {i : ι // c i = 0} → ι)) +
+          (Fintype.card F - 1) * hammingNorm c := by
+        simpa only [hammingNorm, Function.comp_apply] using sum_card_filter_ne_zero_sub_smul x c
 
 /-- **Minimum distance of a residual code**: if `C` has minimum distance at least `d` over a finite
 field `F` of size `q = |F|` and `c ∈ C`, then

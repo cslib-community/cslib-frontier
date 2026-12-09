@@ -753,7 +753,6 @@ private theorem integral_sin_nat_mul {n : ℕ} (hn : n ≠ 0) :
     ∫ θ in (0 : ℝ)..(2 * Real.pi), Real.sin ((n : ℝ) * θ) = 0 := by
   rw [intervalIntegral.integral_comp_mul_left (f := Real.sin) (Nat.cast_ne_zero.mpr hn),
     integral_sin, mul_zero, Real.cos_zero,
-    show (n : ℝ) * (2 * Real.pi) = n * (2 * Real.pi) by ring,
     Real.cos_nat_mul_two_pi, sub_self, smul_zero]
 
 private theorem integral_trig_lincomb_zero {f g h : ℝ → ℝ} (c : ℝ)
