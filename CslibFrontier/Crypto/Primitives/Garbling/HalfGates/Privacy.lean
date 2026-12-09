@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Per-instance reduction step for half-gates garbling
@@ -506,10 +507,7 @@ theorem realGame_reduction (hK : ∀ k : K, k + k = 0) (D : View C K → ProbCom
   simp only [PRF.realExperiment, realGame, garble, ProbComp.eval_uniform,
     eval_run_reduction, pmf_norm]
   congr 1 with R : 1
-  conv_lhs =>
-    rw [← Probability.PMF.uniformOfFintype_map_equiv
-      (Equiv.addRight fun i => bitOffset (CCR.offset R) (x i)), PMF.bind_map]
-  congr 1 with Z : 1
+  relabel_uniform ← (fun Z => Z + fun i => bitOffset (CCR.offset R) (x i)) with Z
   exact congrArg (fun V => ProbComp.eval (D V)) (view_garbleWith C hK H tw x R Z).symm
 
 variable [Fintype T] [DecidableEq T] [DecidableEq K]

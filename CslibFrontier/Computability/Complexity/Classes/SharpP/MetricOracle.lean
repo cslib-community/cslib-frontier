@@ -14,13 +14,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Metric reductions as oracle computations
@@ -79,15 +75,10 @@ theorem MetricReducible.polyTimeOracleProgram {f : α → Y} {g : β → ℕ}
   let req : α → ℕ → List Bool := fun a i => encProd encB encNat (r a, i)
   let count : α → ℕ := fun a => p.eval (encB (r a)).length
   have hreq : ComputableInPolyTime (fun q : α × ℕ => req q.1 q.2) (encProd encA encUnary)
-      encBits :=
-    .encoding_comp (f := fun q : α × ℕ => (r q.1, q.2))
-      ((hr.comp (.fst _ _)).prod (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)))
-  have hcount : ComputableInPolyTime count encA encUnary :=
-    (by fun_prop : ComputableInPolyTime (fun b => p.eval (encB b).length) encB encUnary).comp hr
+      encBits := by polytime [req]
+  have hcount : ComputableInPolyTime count encA encUnary := by polytime [count]
   have hpost' : ComputableInPolyTime (fun q : α × List Bool => post (q.1, ofBits q.2))
-      (encProd encA encBits) encY :=
-    hpost.comp ((ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.bitsToNat.comp (.snd _ _)))
+      (encProd encA encBits) encY := by polytime
   refine ⟨fun a => (fun bits => post (a, ofBits bits)) <$> readBitsProgram req count a,
     by simpa only [OracleComp.interpret_map] using
       (isOraclePPTOn_readBitsProgram hreq hcount).map_with hpost',

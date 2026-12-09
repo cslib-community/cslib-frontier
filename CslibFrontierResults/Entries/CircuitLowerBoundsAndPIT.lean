@@ -1,0 +1,259 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
+import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
+import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2
+import CslibFrontier.Computability.Circuit.Boolean.NoisyUniversalRelationAndEIRS
+import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazAsymptotics
+import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazLowerBound
+import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazTriangleDAG
+
+/-!
+# Collected results: circuit lower bounds, Fermat multiplication, and non-commutative PIT
+-/
+
+register_result "raz-shpilka-noncommutative-pit" where
+  title := "Raz–Shpilka deterministic polynomial-time PIT and equivalence for non-commutative ABPs \
+    and formulas"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := RazShpilka2005,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Arithmetic.razShpilkaIsZero_eq_true_iff,
+    Cslib.Circuits.Arithmetic.razShpilkaEquiv_eq_true_iff,
+    Cslib.Circuits.Arithmetic.razShpilkaGeneralIsZero_eq_true_iff,
+    Cslib.Circuits.Arithmetic.razShpilkaGeneralEquiv_eq_true_iff,
+    Cslib.Circuits.Arithmetic.razShpilkaFormulaIsZero_eq_true_iff,
+    Cslib.Circuits.Arithmetic.razShpilkaFormulaEquiv_eq_true_iff,
+    Cslib.Circuits.Arithmetic.noncommABPPIT_mem_P,
+    Cslib.Circuits.Arithmetic.noncommABPEquiv_mem_P,
+    Cslib.Circuits.Arithmetic.generalNoncommABPPIT_mem_P,
+    Cslib.Circuits.Arithmetic.generalNoncommABPEquiv_mem_P,
+    Cslib.Circuits.Arithmetic.noncommFormulaPIT_mem_P,
+    Cslib.Circuits.Arithmetic.noncommFormulaEquiv_mem_P
+  ]
+  corollaries := [
+    Cslib.Circuits.Formula.polynomial_toGeneralNoncommABP
+  ]
+  review := .recorded
+  scope := "Over any field [Field K] [DecidableEq K], razShpilkaIsZero, razShpilkaEquiv, \
+    razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
+    razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
+    unlayered GeneralNoncommABP, and non-commutative Formula (arithSignature K) n via incremental \
+    spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
+    fixed prime field ZMod p (p is a parameter, not part of the input; fields such as ℚ are not \
+    certified in P), using unary structural encodings (encUnary) and binary ZMod p encodings \
+    (encZMod p). RazShpilka2005 (Computational Complexity 14(1):1–19, 2005) is paywalled and \
+    unverified locally; awaits independent statement-to-source check."
+
+register_result "nisan-constructive-abp-minimization" where
+  title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := Nisan1991NonCommutative,
+      theorem := "Theorem 1",
+      locator := "open copy of the extended abstract (pages 1–9, not the ACM pagination), §3 \
+        (p. 5)" }
+  ]
+  theorems := [
+    Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial,
+    Cslib.Circuits.Arithmetic.minimizeNoncommABP_width_eq_rank,
+    Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size
+  ]
+  review := .recorded
+  scope := "Over any field [Field K] [DecidableEq K], minimizeNoncommABP compresses a layered \
+    NoncommABP K (Fin n) d layer by layer via basisReduce, preserving the computed non-commutative \
+    polynomial, matching Nisan's Hankel-matrix rank at every layer, and attaining the minimum \
+    total vertex count among all equivalent layered ABPs of degree d. Correctness and minimality \
+    only; no Turing-machine running-time or P complexity bound is proved for minimizeNoncommABP. \
+    Awaits independent statement-to-source check."
+
+register_result "biclique-cover-and-star-cover-lower-bounds" where
+  title := "Zarankiewicz biclique-cover, projective norm-graph depth-2/3, and star-cover circuit \
+    reductions"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Jukna2012,
+      theorem := "Section 1.7.1–1.7.2, Lemma 1.32 (Magnification Lemma), and Example 13.24 \
+        (Norm graphs)",
+      locator := "bool-V7.pdf (SHA-256 c8eef126), §1.7.1–1.7.2 printed pp. 40–44 (PDF pp. 47–51) \
+        and §13.6 Example 13.24 printed p. 380 (PDF p. 387)" }
+  ]
+  theorems := [
+    Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg,
+    Cslib.boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree,
+    Cslib.exists_bipartiteGraph_starCoverCost_ge,
+    Cslib.Circuits.Boolean.bicliqueCoverNumber_le_altFormula_two_length,
+    Cslib.Circuits.Boolean.boolMatrixWeight_le_altFormula_three_of_bipartiteFree,
+    Cslib.Circuits.Boolean.bicliqueCoverNumber_projectiveNormMatrix_ge,
+    Cslib.Circuits.Boolean.exists_normGraph_altFormula_two_and_three_lb,
+    Cslib.Circuits.Boolean.bipartiteStarCoverCost_add_one_le_altFormula_three_size,
+    Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb,
+    Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb
+  ]
+  review := .recorded
+  scope := "Proves degree-aware K_{s,t}-free biclique and co-biclique cover lower bounds, counting \
+    existence of N × N matrices with bipartiteStarCoverCost > (N - 1) / 2 (N ≥ 4), unconditional \
+    non-monotone DNF and bounded-middle-fan-in depth-3 AltFormula lower bounds instantiated on \
+    Kollár–Rónyai–Szabó projective norm graphs via Bertrand primes, and conditional reductions \
+    from bipartiteStarCoverCost lower bounds to SIZE-DEPTH(O(n), O(log n)) over B₂ and \
+    DepthThreeStronglyExpForP. Historical originals PudlakRodlSavicky1988, Jukna2006, \
+    KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are paywalled/uninspected locally \
+    and credited historically; awaits independent statement-to-source check."
+
+register_result "pudlak-rodl-projective-dimension-branching-programs" where
+  title := "Pudlák–Rödl projective-dimension branching-program lower bound, counting bound, and \
+    NC¹ transfer"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Jukna2012,
+      theorem := "Section 6.14.2 (Pudlák–Rödl 1992 branching-program lower bound and finite-field \
+        counting bound)",
+      locator := "bool-V7.pdf (SHA-256 c8eef126), §6.14.2 printed pp. 196–197 (PDF pp. 203–204)" }
+  ]
+  theorems := [
+    Cslib.exists_bipartiteGraph_projDim_zmodTwo_ge,
+    Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one,
+    Cslib.Circuits.Boolean.notMem_NC_one_of_bipartiteProjDim
+  ]
+  review := .recorded
+  scope := "Over any division ring K, proves bipartiteProjDim K (splitMatrix bp.eval) \
+    ≤ bp.size + 1 for deterministic branching programs bp (with additive +1 accounting for the \
+    constant-sink dimension convention), counting existence of N × N Boolean matrices (N ≥ 8) with \
+    Nat.sqrt ((N - 1) / 2) < bipartiteProjDim (ZMod 2) A, and conditional transfer of \
+    superpolynomial bipartiteProjDim K (G m) to ∉ NC 1, ∉ TC0, and ∉ ACC0. Historical original \
+    PudlakRodl1992 (Combinatorica 12(2):221–226) is paywalled and uninspected locally; awaits \
+    independent statement-to-source check."
+
+register_result "schonhage-strassen-b2-multiplication" where
+  title := "Schönhage–Strassen O(w log w log log w) B₂ Boolean circuits for integer multiplication"
+  topic := "circuit complexity"
+  sources := [
+    { paper := SchonhageStrassen1971,
+      theorem := unverified,
+      locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_mulBits_nlogn_loglogn,
+    Cslib.Circuits.Boolean.FermatNegacyclicB2.complexity_mulBits_b2_le_nlogn_loglogn,
+    Cslib.Circuits.Boolean.FermatNegacyclicB2.b2_mulBits_strictly_beats_karatsuba_asymptotically
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.FermatNegacyclicB2.exists_b2Circuit_fermatMul,
+    Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log
+  ]
+  review := .recorded
+  scope := "Constructs explicit fan-in-2 Boolean circuits over the canonical full binary basis \
+    fullInterpretation (k := 2) computing 2w-bit unsigned multiplication mulBits w using Fermat \
+    quotient rings ℤ / (2^m + 1)ℤ, power-of-2 negacyclic Cooley–Tukey butterflies, and \
+    multiplier-free Garner CRT reconstruction, proving O(w log₂ w log₂ log₂ w) gate complexity \
+    that strictly beats Karatsuba's O(w^{log₂ 3}) bound asymptotically. Circuit size only (no \
+    depth bound or Turing-machine time bound). SchonhageStrassen1971 (Computing 7:281–292) and \
+    vonZurGathenGerhard2013 are paywalled and unverified locally; awaits independent \
+    statement-to-source check."
+
+register_result "frpu-noisy-universal-relation-and-kw-composition" where
+  title := "Seeded public-coin FRPU O(log n + k) universal relation protocol and error-tolerant \
+    KW_f ⋄ UR_m bounds"
+  topic := "communication complexity"
+  sources := [
+    { paper := FeigeRaghavanPelegUpfal1994,
+      theorem := unverified,
+      locator := unverified },
+    { paper := KarchmerRazWigderson1995,
+      theorem := "Theorems 2.2–2.3 and Corollary 2.7",
+      locator := "Author full PDF KarchmerRaWi1995.pdf (SHA-256 929a9ba4), §2 pp. 192–193" }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.universalRel_leafCount_lower_bound,
+    Cslib.Circuits.Boolean.universalRel_hammingOne_lower_bound,
+    Cslib.Circuits.Boolean.depth_frpuUniversalProtocol_le,
+    Cslib.Circuits.Boolean.frpuUniversalProtocol_error_le,
+    Cslib.Circuits.Boolean.formulaSize_mul_le_leafCount_add_eirsFailures,
+    Cslib.Circuits.Boolean.seeded_kwUniversalCompose_leaf_lower_bound,
+    Cslib.Circuits.Boolean.seeded_kwUniversalCompose_error_lower_bound,
+    Cslib.Circuits.Boolean.exists_seeded_kwUniversalCompose_protocol
+  ]
+  review := .recorded
+  scope := "Strictly zero-Real/zero-Complex formalization of distributional lower bounds for \
+    UniversalRel (Fin n), an explicit finite-seed public-coin FRPU noisy binary search protocol \
+    achieving depth ≤ 20 * Nat.clog 2 n + 20 * k and per-pair failure ≤ 2 ^ (-(k + 1)), and \
+    matching error-tolerant seeded KW_f ⋄ UR_m leaf/error lower bounds at the randomized \
+    m * formulaSize f scale (distinct from deterministic linear-in-m UR ⋄ UR in \
+    EdmondsImpagliazzoRudichSgall2001 and deterministic 2^m * formulaSize f in \
+    GavinskyMeirWeinsteinWigderson2017). FeigeRaghavanPelegUpfal1994 (SIAM J. Comput. \
+    23(5):1001–1018) is paywalled and unverified locally; awaits independent statement-to-source \
+    check."
+
+register_result "harnik-raz-monotone-real-circuit-lower-bound" where
+  title := "Superpolynomial lower bound for fan-in-k monotone real circuits on the Harnik–Raz \
+    function"
+  topic := "circuit complexity"
+  sources := [
+    { paper := CavalarKumarRossman2022,
+      theorem := "Section 2, Theorem 2.19 and Lemmas 2.3–2.5, 2.17–2.18",
+      locator := "arXiv:2012.03883 (SHA-256 6fef00db), §2.2–2.7, pp. 5–12" },
+    { paper := Pudlak1997,
+      theorem := "Section 4 Definition 1",
+      locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2 / PDF 77af69c2), \
+        Sec. 4 Def. 1 (p. 9)" }
+  ]
+  theorems := [
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_pointwise_advantage_kary,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_expectation_gap,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_randomized_advantage,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_advantage_size_lb,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_exact_size_lb,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_weak_advantage_size_lb,
+    Cslib.Circuits.Monotone.RealWPluck.monRealDAG_harnikRaz_exact_size_lb
+  ]
+  corollaries := [
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_asymptotic_logb2_lb,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_asymptotic_kary_lb
+  ]
+  review := .recorded
+  scope := "Defines the explicit k-dependent Harnik–Raz monotone Boolean family harnikRazFn k N \
+    and proves non-asymptotic pointwise threshold advantage ≤ S · 4^{-ℓ}, bounded-range \
+    expectation gap, finite-mixture randomized advantage, exact and weak-advantage size lower \
+    bounds for fan-in-k MonotoneRealCircuit and fan-in-2 MonRealDAG N ℝ, together with the \
+    explicit asymptotic exponent lower bounds (log₂ S ≥ (1 / (4√3) - ε) √N / log₂ N for k = 2) \
+    in HarnikRazAsymptotics. Extends Cavalar–Kumar–Rossman's robust-sunflower proof of the \
+    Harnik–Raz 2^{Ω(√N / log N)} bound from monotone Boolean circuits to fan-in-k monotone real \
+    circuits. Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and \
+    uninspected locally; awaits independent statement-to-source check."
+
+register_result "harnik-raz-triangle-dag-lower-bound" where
+  title := "Superpolynomial Triangle-DAG lower bound on the Harnik–Raz YES/NO separation"
+  topic := "circuit complexity"
+  sources := [
+    { paper := HrubesPudlak2018,
+      theorem := "Section 3 Definition and Theorem 5",
+      locator := "ECCC TR17-048 (SHA-256 37984830), §3 pp. 4–6" },
+    { paper := HrubesPudlak2017,
+      theorem := "Section 3.2 Theorems 7–8",
+      locator := "ECCC TR17-042 (SHA-256 2abc8194), §3.2 pp. 8–9" },
+    { paper := CavalarKumarRossman2022,
+      theorem := "Section 2, Theorem 2.19",
+      locator := "arXiv:2012.03883 (SHA-256 6fef00db), §2.7 p. 12" }
+  ]
+  theorems := [
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_size_lb,
+    Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_asymptotic_lb
+  ]
+  review := .recorded
+  scope := "Combines the fan-in-2 Harnik–Raz monotone real circuit lower bound with the \
+    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean) and a \
+    self-contained monotone DNF witness to prove that every Triangle-DAG separating \
+    (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and \
+    asymptotically log₂(minTriangleDAGSize) ≥ (1 / (4√3) - ε) √N / log₂ N. Historical original \
+    HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and uninspected locally; awaits \
+    independent statement-to-source check."

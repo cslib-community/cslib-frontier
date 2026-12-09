@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.RealizePPT
@@ -29,9 +30,9 @@ model (not Definition 6 of [Canetti2020]).
   `J`-oracle program into a lowered `K`-oracle program via a `WordInterface.PortMap` may change
   reply word lengths (for instance, prepending a sum tag bit). The theorem takes an explicit inner
   reply bound `capIn` and a fit hypothesis `hfit` ensuring every translated `r a`-truncated reply
-  fits in `capIn a` bits; the polynomial-time reply allowance required by
-  `IsOraclePPTOn.interpret_preprocess_open'` is derived directly from `PortMap.replyMap_poly` and
-  `hr`, so `capIn` itself needs no computability certificate.
+  fits in `capIn a` bits; stateless open substitution (`IsOraclePPTOn.isOraclePPTOn_simulate`)
+  derives the reply-length bound from the handler's own certificate, so `capIn` itself needs no
+  computability certificate.
 * **Party-index extraction in `routeCorrupt` / `corruptRouter`.** For an arbitrary
   `party : WordPort (Fin n × In) (Option Out)`, `party.queryDecoder` certifies only the re-encoded
   pair `party.query ∘ party.queryDecoder.decode`, which does not in general expose the party index
@@ -243,34 +244,15 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
     have := m.replyMap_poly
     unfold handler
     realize_ppt
-  obtain ⟨c, d, hreplyBound⟩ := m.replyMap_poly.polyBounded_length.exists_le
-  let resources (a : α) (_ : List Bool) : ℕ := c * (2 * Nat.card iJ.Channel + 2 + r a) ^ d
-  have hresources : ComputableInPolyTime (fun pair : α × List Bool => resources pair.1 pair.2)
-      (encProd input encBits) encUnary := by
-    dsimp only [resources]; fun_prop
-  have hbound : ∀ (a : α) (req : iJ.Channel × List Bool) (reply : List Bool),
-      reply ∈ OracleComp.support (handler a req) → reply.length ≤ resources a req.2 := by
-    intro a req reply hmem
-    simp only [handler, OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
-      Set.mem_univ, true_and] at hmem
-    rcases hmem with ⟨u, ⟨w, rfl⟩, rfl⟩
-    have hle := hreplyBound (req.1, List.take (r a) w)
-    simp only [length_encProd, encBits_apply] at hle
-    have := length_encFinite_lt req.1
-    have := List.length_take_le (r a) w
-    exact hle.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
-  convert hprogram.interpret_preprocess_open' (operationEncoding := encFinite iJ.Channel)
-      (handler := handler) (prepare := id) (resources := resources)
-      ComputableInPolyTime.id' hhandler hresources hbound using 2 with a
-  rw [← OracleComp.substitute_eq_interpret]
-  change ProbOracleComp.lowerWith iK (r a) (m.adapt (program a)) =
-    ProbOracleComp.simulate (handler a) (ProbOracleComp.lowerWith iJ (capIn a) (program a))
+  refine (hprogram.isOraclePPTOn_simulate (operationEncoding := encFinite iJ.Channel)
+      (handler := handler) (prepare := id) ComputableInPolyTime.id' hhandler).of_eq fun a => ?_
   rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
     ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
   congr 1 with j : 1
   simp only [WordInterface.lowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
     handler, m.channelMap_channel j, m.wordMap_request j, Functor.map_map]
   congr 1 with w : 1
+  dsimp only [id_eq]
   rw [List.take_of_length_le (hfit a (iJ.channel j) w), m.decodeReply_replyMap j]
 
 /-- Library infrastructure (no cited result): adapting through a `PortMap` maps the support of

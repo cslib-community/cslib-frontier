@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.PolyTime
 
@@ -134,11 +133,8 @@ def batchNatOracleProgram (encB : β ↪ List Bool) (queries : α → List β)
 
 private theorem computableInPolyTime_natBitWords (encB : β ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × β => natBitWords encB p.2 p.1)
-      (encProd encUnary encB) (encList encBits) :=
-  ComputableInPolyTime.mapWithInput (by fun_prop) <|
-    ComputableInPolyTime.encoding_comp <|
-      (ComputableInPolyTime.fst _ _).snd'.prod
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
+      (encProd encUnary encB) (encList encBits) := by
+  polytime [natBitWords]
 
 private theorem computableInPolyTime_batchNatBitWords (encB : β ↪ List Bool) :
     ComputableInPolyTime (fun p : List β × ℕ => batchNatBitWords encB p.1 p.2)
@@ -197,9 +193,8 @@ theorem isOraclePPTOn_queryNatBits (encB : β ↪ List Bool) :
     IsOraclePPTOn (encProd encB encUnary) encNat
       (fun p => OracleComp.interpret ProbOracleComp.query (queryNatBits encB p.1 p.2)) := by
   simp only [queryNatBits, OracleComp.interpret_map]
-  exact (isOraclePPTOn_queryWords.preprocess ((computableInPolyTime_natBitWords encB).comp
-    ((ComputableInPolyTime.snd _ _).prod (ComputableInPolyTime.fst _ _)))).map
-    ComputableInPolyTime.bitsToNat
+  have _ := computableInPolyTime_natBitWords encB
+  exact (isOraclePPTOn_queryWords.preprocess (by polytime)).map ComputableInPolyTime.bitsToNat
 
 open Classical in
 /-- Batch constructor for `CountingTuringReducible`: any polynomial-time list of queries `queries`

@@ -18,6 +18,7 @@ import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
@@ -402,15 +403,8 @@ theorem condMutualInfo_eq_expected_klDivBits [Fintype γ] [Fintype β] [Finite �
   let Q : PMF α := condLaw ν C A c
   have hdisint : μ.bind (fun b ↦ (P b).map (·, b)) = νc.map (fun ω ↦ (A ω, B ω)) := by
     ext ⟨a, b⟩
-    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a := by
-      rw [PMF.bind_apply, tsum_eq_single b]
-      · rw [PMF.map_apply, tsum_eq_single a]
-        · simp
-        · intro a' ha'; simp [ha'.symm]
-      · intro b' hb'
-        have h0 : ((P b').map (·, b')) (a, b) = 0 := by
-          simp [PMF.map_apply, hb'.symm]
-        simp [h0]
+    have hbind : (μ.bind fun b' ↦ (P b').map (·, b')) (a, b) = μ b * P b a :=
+      bind_map_apply_eq_of_unique μ rfl fun _ _ _ _ h => ⟨(Prod.mk.inj h).2, (Prod.mk.inj h).1⟩
     have hmul : (ν.map C) c * (μ.bind (fun b' ↦ (P b').map (·, b'))) (a, b) =
         (ν.map C) c * (νc.map (fun ω ↦ (A ω, B ω))) (a, b) := by
       rw [hbind, ← mul_assoc, marginal_mul_condLaw, marginal_mul_condLaw,

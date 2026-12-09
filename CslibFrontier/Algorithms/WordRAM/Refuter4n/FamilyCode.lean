@@ -199,15 +199,12 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N := by
     refine WP.exists_execWithin ?_
     wram_exec * [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
-    refine WP.loop_count (N := k) (T := 15)
+    wram_loop_count
       (fun j z => z.mem = x.mem ∧ z.regs SReg.free = (fold j).1 ∧
         z.regs SReg.fixed = (fold j).2.1 ∧ z.regs fPaired = (fold j).2.2 ∧ z.regs q2 = R + 2 * j ∧
-        (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N)
-      (by decide) (by wram_simp) (by wram_simp; exact Nat.zero_le _)
-      ⟨by wram_simp, by wram_simp; rfl, by wram_simp; rfl, by wram_simp; rfl, by wram_simp; omega,
-        Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩ ?_ ?_
+        (fold j).1 < 2 ^ N ∧ (fold j).2.1 < 2 ^ N ∧ (fold j).2.2 < 2 ^ N) limit k cost 15
+    · exact ⟨rfl, rfl, rfl, by omega, Nat.two_pow_pos N, Nat.two_pow_pos N, Nat.two_pow_pos N⟩
     · intro j hj v m hidx ⟨hmz, hfz, hxz, hpz, haz, l₁, l₂, l₃⟩
-      wram_simp at hidx hmz hfz hxz hpz haz
       subst hmz
       obtain ⟨c₁, c₂⟩ := hI.pair (hk ▸ hj)
       have t₁ : x.mem (R + 2 * j) = (P.pairs.getD j (0, 0)).1 := by
@@ -247,7 +244,6 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
         by wram_simp; rw [hstep], by wram_simp; omega, by rw [hstep]; exact n₁,
         by rw [hstep]; exact n₂, by rw [hstep]; exact n₃⟩
     · rintro v m hidx ⟨hmz, hfz, hxz, hpz, -, l₁, l₂, l₃⟩
-      wram_simp at hidx hmz hfz hxz hpz
       subst hmz
       rw [hfin] at hfz hxz hpz l₁ l₂ l₃
       have hpm : x.mem b = P.params := hI.params

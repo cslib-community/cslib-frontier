@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
@@ -1019,13 +1020,10 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le
   refine P.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked d A hA
     ((PMF.uniformOfFintype (Fin (Qs + 1))).map fun i => decide (i.val = 0))
     (a := (Qs + 1 : ℝ)) ?_ le_rfl
-  rw [PMF.map_apply, tsum_eq_single ⟨0, Nat.succ_pos _⟩]
-  · rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    simp only [decide_true, ↓reduceIte, ENNReal.toReal_inv]
-    rw [ENNReal.toReal_natCast, Nat.cast_add, Nat.cast_one]
-  · intro i hi
-    have hne : i.val ≠ 0 := fun h => hi (Fin.ext h)
-    simp [hne]
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨0, Nat.succ_pos _⟩) (b := true) rfl
+    fun _ _ h => Fin.ext (of_decide_eq_true h)]
+  rw [PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Nat.cast_succ]
 
 end PairingGroupFamily
 

@@ -96,6 +96,27 @@ macro "unknown" : term => `(True)
         rows = command.tidy_source_signals(text, {"Ns.first", "Ns.second"})
         self.assertEqual([r["target"] for r in rows["local_tidy_fun_prop"]], ["first", "second"])
 
+    def test_indented_declarations_after_attribute_are_not_swallowed(self):
+        text = (
+            "attribute [local fun_prop] foo def'\n"
+            "  @[simp]\n"
+            "  private theorem bar : Raw f := old\n"
+            "  attribute [scoped fun_prop] baz\n"
+            "  def qux : Nat := 0\n"
+        )
+        rows = command.tidy_source_signals(text, {"Ns.foo", "Ns.def'", "Ns.baz"}, {"bar", "qux"})
+        self.assertEqual([r["target"] for r in rows["local_tidy_fun_prop"]], ["foo", "def'", "baz"])
+        self.assertEqual(rows["unresolved_local_fun_prop"], [])
+
+    def test_negative_top_is_rejected(self):
+        report = {"internal_prefixes": [], "modules": [], "totals": {},
+                  "files_mentioning_tidy": 0, "notes": []}
+        with self.assertRaises(ValueError):
+            command.tidy_usage_markdown(report, top=-1)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
+            command.main(["--top", "-1"])
+        self.assertEqual(e.exception.code, 2)
+
     def test_scoped_priorities_options_and_stacked_attribute_blocks(self):
         text = '''@[scoped fun_prop]
 theorem scopedRule : Raw f := old

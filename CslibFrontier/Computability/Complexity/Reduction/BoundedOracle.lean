@@ -31,7 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Foundations.Data.List.Blocks
 
@@ -716,16 +716,11 @@ private theorem comp_isOraclePPTOn {oracle₁ oracle₂ : List Bool → List Boo
         (by dsimp only [EIn]; fun_prop)).map_with
         (f := fun ⟨a, _⟩ reply => reply.take (R₁.alenCap a)) htake_pt
   simpa only [_root_.id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
-    R₁.isOraclePPTOn.interpret_preprocess_open'
+    R₁.isOraclePPTOn.interpret_preprocess_open
       (operationEncoding := encFinEnum Unit)
       (handler := fun a q => OracleComp.interpret ProbOracleComp.query
         (List.take (R₁.alenCap a) <$> R₂.program q.2))
-      (prepare := _root_.id) (resources := fun a _ => R₁.alenCap a)
-      .id' hhandler (R₁.computableInPolyTime_alenCap.comp (.fst encA encBits))
-      fun _ _ _ hreply => by
-        rw [OracleComp.interpret_map] at hreply
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ _
+      (prepare := _root_.id) .id' hhandler
 
 private theorem comp_respects_bound {oracle₁ oracle₂ : List Bool → List Bool} {f : α → β}
     (R₁ : BoundedOracleProgram encA encB oracle₁ f)
@@ -774,7 +769,7 @@ private theorem comp_respects_bound {oracle₁ oracle₂ : List Bool → List Bo
 /-- **Composition of `BoundedOracleProgram`s with explicit query and answer length accounting.**
 Substitutes `R₂ : BoundedOracleProgram encBits encBits oracle₂ oracle₁` for each query of
 `R₁ : BoundedOracleProgram encA encB oracle₁ f`, truncating replies to `R₁.alenCap a` so open
-machine realization (`IsOraclePPTOn.interpret_preprocess_open'`) holds against every stateful
+machine realization (`IsOraclePPTOn.interpret_preprocess_open`) holds against every stateful
 external oracle while `OracleCallBound.comp` records the composed `(qcount, qlen, totalQlen, alen)`
 budget (with `alen` additionally capped by the polynomial machine reply bound). -/
 @[expose]

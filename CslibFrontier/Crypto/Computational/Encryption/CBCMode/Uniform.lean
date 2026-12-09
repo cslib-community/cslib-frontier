@@ -477,23 +477,6 @@ private theorem isOraclePPTOn_cbcBodyQueries :
       omega)
   realize_ppt [cbcBodyQueries]
 
-/-- Every supported output of `cbcBodyQueries n iv msg` has at most `msg.length` bits. -/
-private theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
-    (hreply : reply ∈ OracleComp.support (cbcBodyQueries n iv msg)) :
-    reply.length ≤ msg.length := by
-  supp_cases hreply [cbcBodyQueries] with ⟨⟨_, _, acc⟩, hstate, rfl⟩
-  have hinv := OracleComp.iterate_invariant
-    (invariant := fun i (_, _, a) => a.length ≤ i * n)
-    (by simp)
-    (fun i (blocks, prev, a) _ ha next hnext => by
-      supp_cases hnext [cbcBodyStep] with ⟨c, ⟨raw, -, rfl⟩, rfl⟩
-      have htake := List.length_take_le n raw
-      simp only [List.length_append, Nat.succ_mul]
-      omega)
-    _ hstate
-  simp only [BitString.length_listRows] at hinv
-  exact hinv.trans (Nat.div_mul_le_self msg.length n)
-
 /-! ### Ideal games and concrete CPA bounds -/
 
 private theorem cbcChainWords_randomFunction_map_ofFn {n : ℕ} (f : BitString n → BitString n)
@@ -527,7 +510,7 @@ theorem BlockCipher.isOraclePPT_cbcToPrpDistinguisher (E : BlockCipher)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (E.cbcToPrpDistinguisher adversary bit) :=
   isOraclePPT_ivModeToPrfDistinguisher_blockLen E.blockLen_polyTime isOraclePPTOn_cbcBodyQueries
-    length_le_of_mem_support_cbcBodyQueries hadversary bit
+    hadversary bit
 
 /-- **Real block-cipher game.** Against `E.prpRealGame`, `E.cbcToPrpDistinguisher adversary bit` has
 the exact output law of `adversary` in the random-IV CBC CPA game for `E.cbcEncrypt` with challenge

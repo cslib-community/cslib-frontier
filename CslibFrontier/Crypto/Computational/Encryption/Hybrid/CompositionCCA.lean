@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -436,33 +436,7 @@ private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
     IsOraclePPTOn.cond (by polytime) (ComputableInPolyTime.const ([] : List Bool)).isOraclePPTOn
       (isOraclePPTOn_hybridKEMCCAHandler E hctSpace hF hdecBound
         (by polytime) (by polytime) (by polytime) (by polytime))
-  obtain ⟨c, d, hsize⟩ :=
-    (computableInPolyTime_hybridKEMReply E hF).polyBounded_length.exists_le
-  let resources := fun (a : α) (ct : List Bool) =>
-    (encSilentOption encBits (E.decrypt (n a) (key a) (dropDelimited ct))).length +
-      c * (2 * n a + 2 * (dropDelimited ct).length + decBound (n a) (undelimit ct) + 5) ^ d
-  have hres : ComputableInPolyTime (fun p : α × List Bool => resources p.1 p.2)
-      (encProd input encBits) encUnary := by
-    polytime [resources]
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  apply IsOraclePPTOn.interpret_preprocess_open' hprogram ComputableInPolyTime.id' hhandler hres
-  intro a request reply hreply
-  split_ifs at hreply with hr
-  · supp_cases hreply
-    exact Nat.zero_le _
-  · unfold hybridKEMCCAHandler at hreply
-    split_ifs at hreply
-    · supp_cases hreply
-      exact Nat.le_add_right _ _
-    · supp_cases hreply with ⟨raw, ⟨full, _, rfl⟩, rfl⟩
-      have hlen := List.length_take_le (decBound (n a) (undelimit request.2)) full
-      have h := hsize (n a, dropDelimited request.2,
-        full.take (decBound (n a) (undelimit request.2)))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at h
-      exact (h.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))).trans
-        (Nat.le_add_left _ _)
-    · supp_cases hreply
-      exact Nat.zero_le _
+  exact hprogram.isOraclePPTOn_simulate ComputableInPolyTime.id' hhandler
 
 @[local fun_prop]
 private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)

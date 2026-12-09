@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The PMAC0 outer PRF reduction
@@ -190,27 +191,20 @@ private theorem isOraclePPTOn_pmac0OuterHandler {p ℓ width digestWidth outWidt
   have hsample := isPPTOn_pmac0SampledDigest hℓ hwidth hdigest
   realize_ppt [pmac0OuterHandler, StateT.run, encHandlerCall, pmac0TagCacheEncoding]
 
-private theorem pmac0OuterHandler_resources {p ℓ width digestWidth outWidth : ℕ}
+private theorem pmac0OuterHandler_growth {p ℓ width digestWidth outWidth : ℕ}
     {req : Unit × List Bool} {cache : List (List Bool × List Bool)}
     {result : List Bool × List (List Bool × List Bool)}
     (hresult : result ∈ OracleComp.support ((pmac0OuterHandler p ℓ width digestWidth outWidth
       req).run cache)) :
-    result.1.length ≤ outWidth ∧ (pmac0TagCacheEncoding result.2).length ≤
+    (pmac0TagCacheEncoding result.2).length ≤
       (pmac0TagCacheEncoding cache).length + ℓ * (4 * (ℓ + width) + 2 * digestWidth + 3) := by
   simp only [pmac0OuterHandler, StateT.run] at hresult
   split at hresult
-  · obtain ⟨⟨digest, cache'⟩, hsample, hcont⟩ :=
-      OracleComp.mem_supportWith_bind_iff.mp hresult
-    change (digest, cache') ∈ OracleComp.support
-      (ProbOracleComp.sample (spec := fun _ : Unit × List Bool => List Bool)
-        ((pmac0SampledDigest ℓ width digestWidth req.2).run cache)) at hsample
-    rw [ProbOracleComp.support_sample] at hsample
-    have hgrowth := pmac0SampledDigest_growth hsample
-    simp only [Functor.map_map] at hcont
-    obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcont
-    exact ⟨List.length_take_le _ _, hgrowth⟩
-  · rw [OracleComp.eq_of_mem_supportWith_pure hresult]
-    exact ⟨Nat.zero_le _, Nat.le_add_right _ _⟩
+  · supp_cases hresult with ⟨⟨digest, cache'⟩, hsample, _, _, rfl⟩
+    rw [← OracleComp.support, ProbOracleComp.support_sample] at hsample
+    simpa only using pmac0SampledDigest_growth hsample
+  · supp_cases hresult
+    exact Nat.le_add_right _ _
 
 /-- The outer reduction is uniform strict oracle PPT with a binary modulus schedule and
 unary block cap, block width, digest width and reply cap. Each simulated message adds at most
@@ -223,16 +217,15 @@ theorem isOraclePPT_pmac0OuterReduction {p ℓ width digestWidth outWidth : ℕ 
     (hout : ComputableInPolyTime outWidth encUnary encUnary)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (pmac0OuterReduction p ℓ width digestWidth outWidth A) := by
-  have hrun := hA.on.run_interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+  have hrun := hA.on.run_interpret_preprocess_open_of_bounded_growth
+    (operationEncoding := encFinEnum Unit)
     (handler := fun x req cache => (pmac0OuterHandler (p x.1) (ℓ x.1) (width x.1)
       (digestWidth x.1) (outWidth x.1) req).run cache)
-    (prepare := id) (resources := fun x _ =>
-      ℓ x.1 * (4 * (ℓ x.1 + width x.1) + 2 * digestWidth x.1 + 3) + outWidth x.1)
+    (prepare := id) (growth := fun x _ =>
+      ℓ x.1 * (4 * (ℓ x.1 + width x.1) + 2 * digestWidth x.1 + 3))
     ComputableInPolyTime.id' (isOraclePPTOn_pmac0OuterHandler hp hℓ hwidth hdigest hout)
-    (ComputableInPolyTime.const []) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-    (fun x req cache _ result hresult => by
-      obtain ⟨hreply, hgrowth⟩ := pmac0OuterHandler_resources hresult
-      exact ⟨trivial, hreply.trans (Nat.le_add_left _ _), by omega⟩)
+    (ComputableInPolyTime.const []) (fun _ _ => True) (fun _ => trivial) (by growth_poly)
+    (fun _ _ _ _ _ hresult => ⟨trivial, pmac0OuterHandler_growth hresult⟩)
   exact (hrun.map (ComputableInPolyTime.fst encBool pmac0TagCacheEncoding)).isOraclePPT
 
 /-- The outer reduction forwards at most one digest per message. Private table draws

@@ -674,6 +674,29 @@ class ImprovementShareTests(unittest.TestCase):
             run_mock.assert_not_called()
             self.assertIn("cannot read", err.getvalue())
 
+    def test_negative_days_rejected_by_argparse(self):
+        err = io.StringIO()
+        with mock.patch.object(tr.subprocess, "run") as run_mock, \
+             contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as ctx:
+                tr.main(["--share", "--days", "-1"])
+        self.assertEqual(ctx.exception.code, 2)
+        run_mock.assert_not_called()
+        self.assertIn("--days", err.getvalue())
+
+    def test_stalled_change_request_handles_force_push_without_created_at(self):
+        root = {**pr(10), "user": None}
+        events = [
+            comment(f"**REQUEST_CHANGES** at {sha(10)} by `rev`", 1),
+            {"event": "commented", "created_at": stamp(10), "user": None, "body": "Ghost reply."},
+            {"event": "head_ref_force_pushed"},
+            {"event": "head_ref_force_pushed", "created_at": None},
+            {"event": "head_ref_force_pushed", "created_at": "not-a-date"},
+            {"event": "committed", "sha": "c" * 40, "committer": {"date": "bad"}},
+        ]
+        analysis = tr.analyze(root, events, lambda _u: True)
+        self.assertTrue(tr.has_stalled_change_request(analysis, events, T0 + timedelta(hours=60)))
+
 
 if __name__ == "__main__":
     unittest.main()

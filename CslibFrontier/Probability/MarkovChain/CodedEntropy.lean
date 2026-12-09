@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.PathLaw
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Block entropies from a tracked description
@@ -91,16 +92,8 @@ private theorem pathLaw_snoc (ρ : PMF V) (K : V → PMF V) (n : ℕ) (y : Fin (
     (v : V) :
     pathLaw ρ K (n + 1) (Fin.snoc y v : Fin (n + 2) → V) =
       pathLaw ρ K n y * K (y (Fin.last n)) v := by
-  classical
-  rw [pathLaw_succ, PMF.bind_apply, tsum_eq_single y]
-  · rw [map_apply_of_injective (K (y (Fin.last n)))
-      (fun _ _ h => by simpa using congrFun h (Fin.last (n + 1)))]
-  · intro y' hy'
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro v'
-    have hne : (Fin.snoc y v : Fin (n + 2) → V) ≠ Fin.snoc y' v' :=
-      fun h => hy' (by simpa using (congrArg Fin.init h).symm)
-    simp [hne]
+  rw [pathLaw_succ]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Fin.snoc_injective2 (α := fun _ => V) h
 
 /-- **Step charges along a stationary path**: the mean of `∑ₖ f(y_k, y_{k+1})` over the first
 `n` steps is `n` times the mean of `f` over one step. -/
