@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.BlockCols
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Abel
@@ -138,9 +139,7 @@ theorem mul_sum_hasZhegCol_le (d : PaddedDecomp f M k) (s : ℕ) :
   calc s * (∑ r : Fin (2 * M), #{c : ZhegCol n M s | hasZhegCol d s r c = true})
       ≤ s * (∑ r : Fin (2 * M), (n / s + (r.val / 2) / s)) :=
         Nat.mul_le_mul_left s (sum_le_sum fun r _ => hrow r)
-    _ = ∑ r : Fin (2 * M), (s * (n / s) + s * ((r.val / 2) / s)) := by
-        rw [mul_sum]
-        exact sum_congr rfl fun r _ => by ring
+    _ = ∑ r : Fin (2 * M), (s * (n / s) + s * ((r.val / 2) / s)) := by sum_ring
     _ ≤ ∑ r : Fin (2 * M), (n + r.val / 2) :=
         sum_le_sum fun r _ => Nat.add_le_add (Nat.mul_div_le n s) (Nat.mul_div_le _ s)
     _ = 2 * M * n + ∑ r ∈ range (2 * M), r / 2 := by

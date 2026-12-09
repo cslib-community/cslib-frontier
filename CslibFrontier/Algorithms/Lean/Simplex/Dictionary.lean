@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Order.Bounds.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
@@ -355,16 +356,13 @@ private theorem sum_mul_smul_ray {s : ι} (hs : s ∉ D.basis) (f : ι → K) (t
 theorem isSolution_add_smul_ray {s : ι} (hs : s ∉ D.basis) {x : ι → K} (hx : D.IsSolution x)
     (t : K) : D.IsSolution (x + t • D.ray s) := by
   intro i hi
-  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib]
-  rw [hx i hi, D.ray_of_mem hi hs, D.sum_mul_smul_ray hs]
-  ring
+  sum_ring [Pi.add_apply, Pi.smul_apply, mul_add, hx i hi, D.ray_of_mem hi hs,
+    D.sum_mul_smul_ray hs]
 
 /-- Along the edge of a nonbasic `s` the objective changes at rate `objCoeff s`. -/
 theorem value_add_smul_ray {s : ι} (hs : s ∉ D.basis) (x : ι → K) (t : K) :
     D.value (x + t • D.ray s) = D.value x + t * D.objCoeff s := by
-  simp only [value, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib]
-  rw [D.sum_mul_smul_ray hs]
-  ring
+  sum_ring [value, Pi.add_apply, Pi.smul_apply, mul_add, D.sum_mul_smul_ray hs]
 
 omit [Fintype ι] in
 /-- The pivot on `r` and `s` moves the basic solution along the edge of `s` by the ratio of

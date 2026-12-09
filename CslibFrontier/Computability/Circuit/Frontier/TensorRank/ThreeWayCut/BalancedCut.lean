@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Foundations.Probability.UnionBound
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -116,9 +117,7 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
       refine hdeg_le.trans ?_
       split_ifs <;> exact_mod_cast (by omega : (Q.incidenceSet B).ncard ≤ _)
   refine (hsum_bad.trans (Finset.sum_le_sum fun B _ => hB_bound B)).trans_eq ?_
-  simp only [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-    Finset.sum_const, nsmul_eq_mul]
-  ring
+  sum_ring [Finset.sum_add_distrib, Finset.sum_ite]
 
 /-- **Balanced `3`-way cut of a connected loopless subcubic multigraph.** For every `ξ > 0` there is
 a constant `C₀ : ℕ` such that every finite connected loopless multigraph `G` of maximum degree at
@@ -248,11 +247,10 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
       (b := Sum.elim (fun _ => h * (M : ℝ) ^ 2 * D_blk / thr ^ 2)
         (fun _ => 3 * h * 1 ^ 2 * D_edg / thr ^ 2))
       (by rintro (c | c) -; exacts [hdevA c, hdevCut c]) (by
-        simp only [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Finset.sum_const,
-          Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         have ha : B_conc / η ^ 2 < h :=
           (Nat.le_ceil _).trans_lt (Nat.cast_lt.mpr ((le_max_right _ _).trans_lt hsmall))
-        calc _ = B_conc * h / thr ^ 2 := by dsimp [B_conc]; ring
+        calc _ = B_conc * h / thr ^ 2 := by
+              sum_ring [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Fintype.card_fin, B_conc]
           _ < 1 := mul_div_mul_sq_lt_one hη.ne' hh_pos ha)
     have hslack_h : (ξ / 2 + 16 / (M : ℝ)) * h + thr ≤ ξ * h + (C₀ : ℝ) := by
       dsimp only [thr]; nlinarith only [hslack, hξ, hh_pos, Nat.cast_nonneg (α := ℝ) C₀]

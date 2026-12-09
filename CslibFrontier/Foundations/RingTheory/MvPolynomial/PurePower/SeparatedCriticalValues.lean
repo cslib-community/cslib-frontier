@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.CriticalSystem
 public import Mathlib.Analysis.Complex.Basic
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.SeparatedSums
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Distinct initial values for a separated power potential
@@ -34,11 +34,8 @@ private theorem eval_potentialPolynomial_mul_of_pow_eq_one {S : Type*} [CommRing
     eval (fun i => a i * z i) (potentialPolynomial ell a) =
       (ell + 1 : ℕ) * (∑ i, a i ^ (ell + 1)) -
         (ell : S) * (∑ i, a i ^ (ell + 1) * z i) := by
-  rw [potentialPolynomial, map_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  simp only [map_add, map_sub, map_mul, map_pow, eval_X, eval_C, mul_pow,
-    pow_succ, hz, Nat.cast_add, Nat.cast_one]
-  ring
+  sum_ring [potentialPolynomial, map_sum, map_add, map_sub, map_mul, map_pow, eval_X, eval_C,
+    mul_pow, pow_succ, hz, Nat.cast_add, Nat.cast_one]
 
 /-- Initial potential values at the separated centers distinguish tuples of roots of unity. -/
 theorem eq_of_eval_potentialPolynomial_eq_of_pow_eq_one {n ell : ℕ} (hell : 1 ≤ ell)

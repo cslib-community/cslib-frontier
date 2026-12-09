@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.GameTheory.Congestion.WeightedAffine
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -537,8 +538,7 @@ theorem socialCost_weightedChainOpt {L : ℕ} (hL : 1 ≤ L) :
     simp only [weightedChainOpt, Fin.val_succ, Fin.val_last, Nat.succ_pos', ↓reduceIte,
       Nat.add_sub_cancel, weightedChain, ← pow_add]
     rw [show L + (2 * (L - (L + 1)) + L) = 2 + (2 * L - 2) by omega]
-  simp only [hmid, hlast, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  ring
+  sum_ring [hmid, hlast, Fintype.card_fin]
 
 /-- **Tightness of `(3 + √5) / 2` for weighted affine asymmetric scheduling**
 ([Roughgarden2007Routing], Exercise 18.3(b), p. 485;
@@ -810,16 +810,12 @@ private theorem unweightedTreeTail_socialCost_eq (k L : ℕ)
   congr 1
   · refine Finset.sum_congr rfl fun ℓ _ => ?_
     simp_rw [hTree]
-    simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
-      Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow]
-    ring
+    sum_ring [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow]
   · simp_rw [hTail]
-    simp only [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
-      Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hpow, mul_pow, pow_succ, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    ring
+    sum_ring [toWeightedCongestionGame, unweightedTreeTail, treeTailSlope, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, hpow,
+      mul_pow, pow_succ (2 : ℝ) k]
 
 /-- Exact social cost of `treeTailNE k L` for `1 ≤ L`:
 `(20 - 4 * (1 / 2) ^ L) * (4 / 3) ^ k - 12`. -/

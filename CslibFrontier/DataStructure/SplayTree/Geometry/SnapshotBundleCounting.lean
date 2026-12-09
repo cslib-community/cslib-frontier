@@ -13,11 +13,11 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 import CslibFrontier.Foundations.Combinatorics.IntervalBundling
 import CslibFrontier.Foundations.Data.Finset.InteriorCharge
 import CslibFrontier.Foundations.Data.Finset.OffDiag
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Counting pairs in a coarsening's bundles
@@ -64,9 +64,7 @@ private theorem mul_sum_bundle_sizes_le {I : Type*} (S : Finset I) (size : I →
   rw [Finset.mul_sum]
   calc
     _ ≤ ∑ i ∈ S, (k * k + 4 * (size i).choose 2) := hsum
-    _ = _ := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul, ← Finset.mul_sum]
-      ring
+    _ = _ := by sum_ring
 
 /-! ### Parent bundling across source vertices -/
 

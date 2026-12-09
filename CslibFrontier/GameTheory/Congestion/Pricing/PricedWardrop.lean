@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
@@ -270,9 +271,7 @@ theorem nonneg_update_sub_add {ι : Type*} [DecidableEq ι] {x : ι → ℝ} (hx
 theorem socialSurplus_eq_consumerSurplus_add_monopolyProfit (R : ℝ) (latency : Link → ℝ → ℝ)
     (p x : Link → ℝ) :
     socialSurplus R latency x = consumerSurplus R latency p x + monopolyProfit p x := by
-  simp only [socialSurplus, consumerSurplus, monopolyProfit, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  ring
+  sum_ring [socialSurplus, consumerSurplus, monopolyProfit]
 
 /-- When full demand `d` is routed and active links satisfy the reservation ceiling `R`, priced
 Wardrop equilibrium coincides with `NonatomicCongestionGame.IsWardrop` under effective latencies

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.KWiseIndependent
 public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Constant-independence cluster bounds for linear probing
@@ -317,13 +318,9 @@ theorem expect_indicator_mul_sum_pow_four_le {ι X Y : Type*} [Fintype ι] [Fint
               (if #(univ.image t) ≤ 2 then p ^ 2 else 0)) :=
         sum_le_sum hterm
     _ = (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
-          ((∑ t ∈ piFinset (fun _ : Fin 4 => S), if #(univ.image t) ≤ 1 then p else 0) +
-            (∑ t ∈ piFinset (fun _ : Fin 4 => S), if #(univ.image t) ≤ 2 then p ^ 2 else 0)) := by
-        rw [← mul_sum, sum_add_distrib]
-    _ = (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
           ((#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 1} : ℝ) * p +
             (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 2} : ℝ) * p ^ 2) := by
-        simp only [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul]
+        sum_ring [← mul_sum, sum_add_distrib, sum_ite]
     _ ≤ (𝔼 y : Y, if y = b then (1 : ℝ) else 0) *
           ((#S : ℝ) * p + 16 * ((#S : ℝ) * p) ^ 2) := by
         have hc1 : (#{t ∈ piFinset (fun _ : Fin 4 => S) | #(univ.image t) ≤ 1} : ℝ) ≤ #S := by

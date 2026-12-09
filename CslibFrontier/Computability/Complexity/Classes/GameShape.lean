@@ -21,10 +21,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Two-player extensive-form bit-block games
@@ -830,10 +830,9 @@ theorem evalRat_affine (b : Bool) (g : GameShape) (f : List Bool → ℚ) {c : �
     (onV₂ := fun n ψ => (∑ r : Fin n → Bool, ψ r) / 2 ^ n)
     (onP₂ := fun _ ψ => if b then univ.sup' univ_nonempty ψ else univ.inf' univ_nonempty ψ)
     (fun n ψ => by
-      simp only [sum_add_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul]
       field_simp
-      push_cast; ring)
+      sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+        Nat.cast_pow, Nat.cast_ofNat])
     (fun _ ψ => by
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -880,10 +879,9 @@ theorem evalRat_one_sub (b : Bool) (g : GameShape) (f : List Bool → ℚ) :
     (onV₂ := fun n ψ => (∑ r : Fin n → Bool, ψ r) / 2 ^ n)
     (onP₂ := fun _ ψ => if b then univ.sup' univ_nonempty ψ else univ.inf' univ_nonempty ψ)
     (fun n ψ => by
-      simp only [sum_sub_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-        Fintype.card_fin, nsmul_eq_mul]
       field_simp
-      push_cast; ring)
+      sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+        Nat.cast_pow, Nat.cast_ofNat])
     (fun _ ψ => by
       cases b
       · simpa only [Bool.not_false, Bool.false_eq_true, ↓reduceIte] using one_sub_sup' ψ
@@ -902,8 +900,7 @@ theorem evalRat_merge_verifier (b : Bool) (σ τ : GameShape) (n₁ n₂ : ℕ) 
         rw [← Fintype.sum_prod_type']
         exact (Fintype.sum_equiv (Fin.appendEquiv n₁ n₂) _ _ fun p => rfl).symm
       rw [hsum, pow_add]
-      simp only [div_eq_mul_inv, sum_mul, mul_inv]
-      refine sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring) σ τ n₁ n₂ f
+      sum_ring) σ τ n₁ n₂ f
 
 theorem evalRat_merge_prover (b : Bool) (σ τ : GameShape) (n₁ n₂ : ℕ) (f : List Bool → ℚ) :
     evalRat b (σ ++ (.prover, n₁) :: (.prover, n₂) :: τ) f =

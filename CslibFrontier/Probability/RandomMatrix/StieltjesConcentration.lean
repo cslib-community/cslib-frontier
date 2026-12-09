@@ -14,6 +14,7 @@ public import Mathlib.Probability.Moments.Variance
 import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.SubGaussian
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 import Mathlib.Tactic.FieldSimp
@@ -336,10 +337,7 @@ theorem abs_im_empiricalStieltjes_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 
           · exact hψ_bdd t
       have hdec : (∑ i : Fin (n + 1), ψ (a i)) - (∑ k : Fin n, ψ (b k)) =
           ((∑ i, φ₁ (a i)) - ∑ k, φ₁ (b k)) + ((∑ i, φ₂ (a i)) - ∑ k, φ₂ (b k)) - z.im⁻¹ := by
-        simp_rw [hpt, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
-          Finset.card_fin, nsmul_eq_mul]
-        push_cast
-        ring
+        sum_ring [hpt, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
       rw [hdec]
       exact ⟨by linarith [h1.1, h2.1], by linarith [h1.2, h2.2]⟩
   rw [im_empiricalStieltjes_eq, im_empiricalStieltjes_eq, ← mul_sub, abs_mul,
@@ -423,7 +421,7 @@ private theorem real_cauchy_interlace_mem_Icc {n : ℕ} {a : Fin (n + 1) → ℝ
     ((∑ i, g₂ (s (a i))) - ∑ k, g₂ (s (b k))) + ((∑ i, g₃ (s (a i))) - ∑ k, g₃ (s (b k)))
   have hD : (∑ i, (g₁ (s (a i)) + g₂ (s (a i)) + g₃ (s (a i)))) -
       ∑ k, (g₁ (s (b k)) + g₂ (s (b k)) + g₃ (s (b k))) = D := by
-    simp only [D, Finset.sum_add_distrib]; ring
+    sum_ring [D]
   rw [hD]
   have hDlo : (-1 : ℝ) ≤ D := by
     dsimp only [Function.comp_apply] at h1 h2 h3; linarith [h1.1, h2.1, h3.1]

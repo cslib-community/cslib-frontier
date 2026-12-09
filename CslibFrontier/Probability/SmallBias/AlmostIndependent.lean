@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Almost `k`-wise independence and Fourier smoothing
@@ -177,13 +178,11 @@ theorem exists_isKWiseIndependent_dist_le (D : PMF (ι → Bool)) (k : ℕ) :
       rw [sum_comm]
       simp only [← mul_sum, chi_mul_chi, sum_chi, ← bot_eq_empty, symmDiff_eq_bot, mul_ite,
         mul_zero, sum_ite_eq', ite_eq_left hU_mem, N]
-    have hexp (x : ι → Bool) : (D' x).toReal * chi ℝ U x =
-        ((D x).toReal * chi ℝ U x + (B * chi ℝ U x - Δ x * chi ℝ U x) / N) / (1 + B) := by
-      rw [hD'_toReal]
-      ring
-    rw [abs_nonpos_iff, bias, sum_congr rfl fun x _ => hexp x, ← sum_div, sum_add_distrib,
-      ← sum_div, sum_sub_distrib, ← mul_sum, sum_chi, ite_eq_right hU.ne_empty, hsum_Δ_U, ← bias,
-      mul_zero, zero_sub, neg_div, mul_div_cancel_right₀ _ hN.ne', add_neg_cancel, zero_div]
+    rw [abs_nonpos_iff]
+    trans (bias D U + (B * ∑ x, chi ℝ U x - ∑ x, Δ x * chi ℝ U x) / N) / (1 + B)
+    · sum_ring [bias, hD'_toReal, w]
+    · rw [sum_chi, ite_eq_right hU.ne_empty, hsum_Δ_U, mul_zero, zero_sub, neg_div,
+        mul_div_cancel_right₀ _ hN.ne', add_neg_cancel, zero_div]
   · have hterm (x : ι → Bool) :
         |(D x).toReal - (D' x).toReal| ≤ ((B - Δ x) / N + B * (D x).toReal) / (1 + B) := by
       have h1 := mul_nonneg hB (D x).toReal_nonneg
@@ -194,9 +193,7 @@ theorem exists_isKWiseIndependent_dist_le (D : PMF (ι → Bool)) (k : ℕ) :
     rw [dist_eq]
     calc (∑ x, |(D x).toReal - (D' x).toReal|) / 2
         ≤ (∑ x, ((B - Δ x) / N + B * (D x).toReal) / (1 + B)) / 2 := by gcongr with x; exact hterm x
-      _ = B / (1 + B) := by
-          rw [← sum_div, sum_add_distrib, hsum_corr, ← mul_sum, sum_toReal, mul_one]
-          ring
+      _ = B / (1 + B) := by sum_ring [← sum_div, ← mul_sum, hsum_corr, sum_toReal]
 
 /-- **Fourier smoothing for `k`-wise `ε`-biased distributions**: a `k`-wise `ε`-biased
 distribution on `n` bits is within statistical distance `n ^ k * ε` of an exact `k`-wise

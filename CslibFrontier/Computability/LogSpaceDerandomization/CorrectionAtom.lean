@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.StochasticAtom
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Positivity
@@ -94,8 +95,7 @@ theorem card_filter_le_card_filter_mul_le {ι : Type*} (X : ι → V → Prop) [
   have hMarkov : (#{s ∈ S | K ≤ #{w ∈ D | X s w}} : ℝ) * K ≤ ∑ s ∈ S, (#{w ∈ D | X s w} : ℝ) :=
     card_filter_mul_le_sum S _ _ (fun _ _ => by positivity) fun s _ hs => by exact_mod_cast hs
   have hswap : ∑ s ∈ S, (#{w ∈ D | X s w} : ℝ) = ∑ w ∈ D, (#{s ∈ S | X s w} : ℝ) := by
-    simp only [natCast_card_filter]
-    exact sum_comm
+    sum_ring [natCast_card_filter]
   have hterm : ∀ w ∈ D, (#{s ∈ S | X s w} : ℝ) ≤ (if x = w then (#S : ℝ) else 0) + p * #S := by
     intro w hw
     split_ifs with hxw
@@ -319,8 +319,7 @@ theorem expect_correctionAtom {x y : V} (hSx : ({s | X s x} : Finset ι).Nonempt
           ∑ t ∈ Sy, (#{s ∈ Sx | incomingGate I τ K Kc f G {w | X s w} {w | Y t w} y < 1} : ℝ) := by
       rw [natCast_card_filter]
       refine (sum_le_sum fun d _ => hsplit d).trans_eq ?_
-      rw [sum_add_distrib, sum_product, sum_product_right]
-      simp only [sum_const, nsmul_eq_mul, ← natCast_card_filter]
+      sum_ring [C, sum_product, natCast_card_filter]
     have hsum : (∑ t ∈ Sy,
         (#{s ∈ Sx | incomingGate I τ K Kc f G {w | X s w} {w | Y t w} y < 1} : ℝ)) * 4 ≤
           #Sy * #Sx := by

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Probability.HashFamily.Polynomial
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
@@ -102,9 +103,7 @@ theorem synthesis_binaryFieldMul (hn : n ≠ 0) (s : Set (BooleanFunction a))
     simpa only [sum_const, smul_eq_mul] using Nat.add_le_add_right (Nat.mul_le_mul_right 4 hsz) 1
   have h := hc.trans (Synthesis.family _ _ hout)
   refine h.mono Set.Subset.rfl Set.Subset.rfl (le_of_eq ?_)
-  simp only [sum_add_distrib, ← sum_mul, hcard, sum_const, card_univ, Fintype.card_fin,
-    smul_eq_mul]
-  ring
+  sum_ring [← sum_mul, hcard, Fintype.card_fin]
 
 /-- A fixed vector of `k` field coefficients gives an `n`-input, `n`-output circuit for the
 corresponding polynomial. Only the input point varies when this circuit is evaluated. -/

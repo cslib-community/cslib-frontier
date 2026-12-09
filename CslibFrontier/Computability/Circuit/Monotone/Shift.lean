@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.List.FinRange
@@ -935,16 +936,14 @@ theorem mul_sum_clog_le_cost_of_computesMonotoneShift {n q m : ℕ}
             ∑ i : Fin n, (pathGates (cyclicShiftPerm i j) (finProdFinEquiv (i, b))).card :=
           sum_le_sum fun j _ => sum_le_sum fun b _ => hper_output j b
       _ = ∑ i : Fin n, ∑ b : Fin q,
-            ∑ j : Fin n, (pathGates (cyclicShiftPerm i j) (finProdFinEquiv (i, b))).card :=
-          (sum_congr rfl fun _ _ => Finset.sum_comm).trans
-            (Finset.sum_comm.trans (sum_congr rfl fun _ _ => Finset.sum_comm))
+            ∑ j : Fin n, (pathGates (cyclicShiftPerm i j) (finProdFinEquiv (i, b))).card := by
+          sum_ring
       _ = ∑ i : Fin n, ∑ b : Fin q,
             ∑ k : Fin n, (pathGates k (finProdFinEquiv (i, b))).card :=
           sum_congr rfl fun i _ => sum_congr rfl fun b _ => Equiv.sum_comp (cyclicShiftPerm i)
             fun k => (pathGates k (finProdFinEquiv (i, b))).card
-      _ = ∑ k : Fin n, ∑ u : Fin (n * q), (pathGates k u).card :=
-          (sum_congr rfl fun _ _ => Finset.sum_comm).trans (Finset.sum_comm.trans
-            (sum_congr rfl fun k _ => by rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]))
+      _ = ∑ k : Fin n, ∑ u : Fin (n * q), (pathGates k u).card := by
+          sum_ring [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
       _ ≤ ∑ _k : Fin n, c.program.cost binaryCost := sum_le_sum fun k _ => hper_shift k
       _ = n * c.program.cost binaryCost := by simp
   exact Nat.le_of_mul_le_mul_left htotal (Nat.pos_of_ne_zero hn)

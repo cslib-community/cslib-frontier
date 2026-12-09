@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.Atom
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Basic
 import CslibFrontier.Computability.Circuit.Simps
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Ring
@@ -329,8 +330,7 @@ private theorem eval_impLayer_eq_true_iff (M : ℕ) (u v : Fin M → Bool) (idx 
   rw [eval_impOne_eq_true_iff, Fin.append_left, Fin.append_right]
 
 private theorem size_impLayer (M : ℕ) : (impLayer M).size = 2 * M := by
-  simp only [impLayer, Circuit.size_pi, size_impOne, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul, mul_comm]
+  sum_ring [impLayer, Circuit.size_pi, size_impOne, Fintype.card_fin]
 
 private theorem cost_program_impLayer_andOrCost (M : ℕ) :
     (impLayer M).program.cost Unbounded.andOrCost = M := by
@@ -366,14 +366,12 @@ private theorem eval_exLayer_eq_true_iff (v n : ℕ) (i : Fin v) (x : Fin (n ^ v
     decide_eq_true_iff]
 
 private theorem size_exLayer (v n : ℕ) (i : Fin v) : (exLayer v n i).size = n ^ v := by
-  simp only [exLayer, exOne, Circuit.size_pi, Circuit.size_oneGate, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  sum_ring [exLayer, exOne, Circuit.size_pi, Circuit.size_oneGate, Fintype.card_fin]
 
 private theorem cost_program_exLayer_andOrCost (v n : ℕ) (i : Fin v) :
     (exLayer v n i).program.cost Unbounded.andOrCost = n ^ v := by
-  simp only [exLayer, exOne, Circuit.cost_program_pi, Circuit.cost_program_oneGate,
-    Unbounded.andOrCost_or, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-    mul_one]
+  sum_ring [exLayer, exOne, Circuit.cost_program_pi, Circuit.cost_program_oneGate,
+    Unbounded.andOrCost_or, Fintype.card_fin]
 
 private theorem depth_exLayer_le (v n : ℕ) (i : Fin v) : (exLayer v n i).depth ≤ 1 :=
   Circuit.depth_pi_le _ fun _ => by simp only [exOne, Circuit.depth_oneGate, le_refl]
@@ -524,8 +522,7 @@ theorem cost_andOrCost_toCircuitAll_le (spec : Atom L n → Fin N ⊕ Bool)
             Unbounded.andOrCost
         ≤ ∑ _idx : Fin (n ^ v), 1 :=
           Finset.sum_le_sum fun idx _ => cost_program_atomGate_andOrCost_le N _
-      _ = n ^ v := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+      _ = n ^ v := by sum_ring [Fintype.card_fin]
   | imp φ ψ ihφ ihψ =>
     simp only [toCircuitAll, Circuit.cost_program_comp, Circuit.cost_program_append,
       cost_program_impLayer_andOrCost, formulaSize_imp]

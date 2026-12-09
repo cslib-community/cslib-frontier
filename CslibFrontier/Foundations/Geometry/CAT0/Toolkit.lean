@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Topology.MetricSpace.Cauchy
 
@@ -140,10 +141,7 @@ theorem exists_isBarycenter {ι : Type*} [Fintype ι] [Nonempty Y] (w : ι → �
             have h1 := mul_le_mul_of_nonneg_left (dist_mid_sq_le y y' (x i)) (hw i)
             rw [dist_comm (x i), dist_comm (x i), dist_comm (x i)] at h1
             linarith
-        _ = _ := by
-          rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.sum_div,
-            ← Finset.sum_div, ← Finset.sum_mul]
-          ring
+        _ = _ := by sum_ring
   exact ⟨b, fun y => by linarith [hb y (Set.mem_univ y)]⟩
 
 section

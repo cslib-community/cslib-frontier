@@ -34,6 +34,7 @@ public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -1071,9 +1072,7 @@ theorem card_restrictedKSumset_ge_charZero {K : Type*} [Field K] [DecidableEq K]
   have hd_le : ∀ i : Fin k, d i + 1 ≤ c := fun i => by
     dsimp only [d]; have := i.isLt; omega
   have hsum_d : ∑ i : Fin k, d i = N + k.choose 2 := by
-    dsimp only [d, N]
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      smul_eq_mul, sum_fin_val_eq_choose_two]
+    sum_ring [d, N, Fintype.card_fin, sum_fin_val_eq_choose_two]
   have hstrict : ∀ i : Fin k, ∀ j ∈ Finset.Ioi i, d i < d j := fun i j hj => by
     dsimp only [d]
     have hij : i.val < j.val := Fin.lt_def.mp (Finset.mem_Ioi.mp hj)
@@ -1661,8 +1660,7 @@ theorem dyson_vandermonde_sq_coeff (k : ℕ) :
       rw [ite_eq_right hneq, mul_zero]
     · intro h; exact absurd (Finset.mem_univ _) h
   simp_rw [hinner]
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_perm, Fintype.card_fin, nsmul_eq_mul,
-    mul_comm]
+  sum_ring [Fintype.card_perm, Fintype.card_fin]
 
 /-- **Alon's list-Snevily theorem** (Alon 2000): over any field `K` with `k! ≠ 0`, for any
 `a : Fin k → K` and lists `B i` of size `k`, there is an injective selection `b i ∈ B i` such that
@@ -1949,8 +1947,7 @@ private theorem centered_subset_sum_mem_Icc (c : ℕ) {U : Finset ℕ}
           (fun j hj _ => by have := Finset.mem_range.mp hj; omega)
       have hneg_eq : ∑ j ∈ U.filter (fun j => j < m), ((j : ℤ) - (m : ℤ)) =
           -(∑ j ∈ U.filter (fun j => j < m), ((m : ℤ) - (j : ℤ))) := by
-        rw [← Finset.sum_neg_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
+        sum_ring
       omega
     have htri_m : ∑ j ∈ Finset.range m, ((m : ℤ) - (j : ℤ)) = ((m * (m + 1) / 2 : ℕ) : ℤ) := by
       have hnat : ∑ j ∈ Finset.range m, (m - j) = m * (m + 1) / 2 := by

@@ -34,6 +34,7 @@ import CslibFrontier.Probability.BitString.AffineHash
 import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Card
@@ -306,8 +307,7 @@ private theorem card_filter_exists_unique_mem_mul_le {ι X Out : Type*}
         _ = ∑ y ∈ Y.erase y₀, #{s : ι | h s y₀ = b₀ ∧ h s y = b₀} * Fintype.card Out ^ 2 :=
             Finset.sum_mul _ _ _
         _ = ∑ _y ∈ Y.erase y₀, Fintype.card ι := Finset.sum_congr rfl hpair_mul
-        _ = (Y.card - 1) * Fintype.card ι := by
-            rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem hy₀Y]
+        _ = (Y.card - 1) * Fintype.card ι := by sum_ring [Finset.card_erase_of_mem hy₀Y]
     have hmul : Fintype.card Out * Fintype.card ι ≤
         Fintype.card Out ^ 2 * (isoCell y₀).card + (Y.card - 1) * Fintype.card ι := by
       calc Fintype.card Out * Fintype.card ι
@@ -321,8 +321,7 @@ private theorem card_filter_exists_unique_mem_mul_le {ι X Out : Type*}
     rw [Nat.sub_mul]
     exact Nat.sub_le_iff_le_add.mpr hmul
   calc G.card * (Fintype.card Out - (Y.card - 1)) * Fintype.card ι
-      = ∑ _y₀ ∈ G, (Fintype.card Out - (Y.card - 1)) * Fintype.card ι := by
-          rw [Finset.sum_const, smul_eq_mul, mul_assoc]
+      = ∑ _y₀ ∈ G, (Fintype.card Out - (Y.card - 1)) * Fintype.card ι := by sum_ring
     _ ≤ ∑ y₀ ∈ G, Fintype.card Out ^ 2 * (isoCell y₀).card := Finset.sum_le_sum hper
     _ = Fintype.card Out ^ 2 *
           #{s : ι | ∃ y₀ ∈ G, Y.filter (fun y => h s y = b₀) = {y₀}} := by
@@ -1966,10 +1965,8 @@ private theorem card_filter_round_fail_le {enc : α ↪ List Bool} {p q : Polyno
           2 ^ mZ * 15 ^ k * 2 ^ (k * stride + d * (k * stride)) :=
         Finset.sum_le_sum fun u _ =>
           card_filter_round_fail_of_prefix_le a hm hmZ hk hstride rfl htd u
-    _ = 2 ^ (t * (k * stride)) * (2 ^ mZ * 15 ^ k * 2 ^ (k * stride + d * (k * stride))) := by
-        rw [Finset.sum_const, smul_eq_mul, card_univ, BitString.card]
     _ = 2 ^ mZ * 15 ^ k * 2 ^ ((m + 1) * (k * stride)) := by
-        rw [hsplitLen, pow_add]; ring
+        sum_ring [BitString.card, hsplitLen, pow_add]
 
 open Classical in
 private theorem card_filter_not_goodAt_le_aux {enc : α ↪ List Bool} {p q : Polynomial ℕ}
@@ -2019,7 +2016,7 @@ private theorem card_filter_not_goodAt_le_aux {enc : α ↪ List Bool} {p q : Po
           Finset.sum_le_sum fun t ht =>
             card_filter_round_fail_le a hm hmZ hk hstride (Nat.lt_succ_iff.mp (mem_range.mp ht))
       _ = (m + 1) * 2 ^ mZ * 15 ^ k * 2 ^ ((m + 1) * (k * stride)) := by
-          rw [Finset.sum_const, smul_eq_mul, Finset.card_range]; ring
+          sum_ring [Finset.card_range]
   have hmul16 :
       16 ^ k * (16 * #{r : BitString ((m + 1) * (k * stride)) |
           ¬ goodAt enc p q V_raw a (m + 1) (List.ofFn r)}) ≤

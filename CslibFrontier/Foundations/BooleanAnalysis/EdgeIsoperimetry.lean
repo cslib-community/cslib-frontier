@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Tactic.Linarith
@@ -125,11 +126,9 @@ private theorem weightedEdges_le_fin : ∀ (n : ℕ) (w : (Fin n → Bool) → �
     set w₁ : (Fin n → Bool) → ℝ := fun y => w (Fin.cons true y)
     have hedges : weightedEdges w = weightedEdges w₀ + weightedEdges w₁ +
         2 * ∑ y, min (w₀ y) (w₁ y) := by
-      simp only [weightedEdges, Fin.sum_univ_cons_bool, Fin.sum_univ_succ, Fin.cons_zero,
+      sum_ring [weightedEdges, Fin.sum_univ_cons_bool, Fin.sum_univ_succ, Fin.cons_zero,
         Fin.update_cons_zero, Fin.cons_succ, ← Fin.cons_update, Bool.not_false, Bool.not_true,
-        sum_add_distrib, w₀, w₁]
-      rw [sum_congr rfl fun y _ => min_comm (w (Fin.cons true y)) (w (Fin.cons false y))]
-      ring
+        w₀, w₁, min_comm (w (Fin.cons true _)) (w (Fin.cons false _))]
     have hc : (∑ y, min (w₀ y) (w₁ y)) ≤ min (totalWeight w₀) (totalWeight w₁) :=
       le_min (sum_le_sum fun y _ => min_le_left _ _) (sum_le_sum fun y _ => min_le_right _ _)
     rw [hedges,
@@ -216,12 +215,8 @@ theorem two_mul_hammingDist_div_mul_logb_inv_le_totalInfluence (f : (ι → Bool
     simp only [totalInfluence, influence_signVal, Fintype.expect_eq_sum_div_card,
       show (Fintype.card (ι → Bool) : ℝ) = 2 ^ n by simp [n], ← sum_div]
     congr 1
-    rw [show edges g = ∑ i, ∑ x,
-        (if g x = true ∧ g (update x i !x i) = true then (1 : ℝ) else 0) from sum_comm]
-    simp only [hflip, sum_sub_distrib, sum_add_distrib, ← mul_sum,
-      sum_update_not (F := fun y => if g y = true then (1 : ℝ) else 0), sum_const, card_univ,
-      nsmul_eq_mul, size]
-    ring
+    sum_ring [hflip, sum_sub_distrib, sum_add_distrib,
+      sum_update_not (F := fun y => if g y = true then (1 : ℝ) else 0), size, edges, n]
   rcases (show 0 ≤ size g from sum_nonneg fun _ _ => by positivity).eq_or_lt with hs | hs
   · rw [hdist, ← hs, zero_div, mul_zero, zero_mul]
     exact totalInfluence_nonneg _

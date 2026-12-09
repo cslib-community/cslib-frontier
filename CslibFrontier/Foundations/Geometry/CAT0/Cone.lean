@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Euclidean cones and the symmetrization of suppliers
@@ -170,8 +171,7 @@ variable {κ : Type*} [Fintype κ] {Y : κ → Type*} [∀ k, MetricSpace (Y k)]
 /-- The pairing in a finite `ℓ²` product of spaces adds over the coordinates. -/
 theorem pairing_piFamily (o : ∀ k, Y k) (x z : PiLp 2 Y) :
     pairing (WithLp.toLp 2 o) x z = ∑ k, pairing (o k) (x k) (z k) := by
-  simp only [pairing, PiLp.dist_sq_eq_sum, Finset.sum_div,
-    ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+  sum_ring [pairing, PiLp.dist_sq_eq_sum]
 
 /-- The `ℓ²` product of finitely many cones, with the dilations in each coordinate. -/
 @[expose] noncomputable def piFamily (K : ∀ k, EuclideanCone (Y k)) : EuclideanCone (PiLp 2 Y) where
@@ -270,9 +270,8 @@ theorem centered_symmetrize (U : Fin d → Y) (hU : C.Centered U) :
   intro v
   have hsum : ∑ i, pairing (C.pi (Fin d)).tip v (C.symmetrize fun h => U (i + h)) =
       (√(d : ℝ))⁻¹ * ∑ h, ∑ i, pairing C.tip (v h) (U (i + h)) := by
-    simp only [symmetrize, (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg',
-      ← Finset.mul_sum, pairing_pi_tip]
-    rw [Finset.sum_comm]
+    sum_ring [symmetrize, (C.pi (Fin d)).pairing_dilate_right sqrt_inv_nonneg',
+      pairing_pi_tip]
   rw [hsum]
   refine mul_nonpos_of_nonneg_of_nonpos sqrt_inv_nonneg' (Finset.sum_nonpos fun h _ => ?_)
   have := Equiv.sum_comp (Equiv.addRight h) fun j => pairing C.tip (v h) (U j)

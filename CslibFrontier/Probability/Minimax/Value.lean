@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
@@ -104,10 +105,7 @@ strategy. -/
 private theorem sum_mul_sum_le {M : I → J → K} {c : K} {p : I → K} (q : J → K)
     (hq0 : ∀ j, 0 ≤ q j) (hq1 : ∑ j, q j = 1) (hp : ∀ j, ∑ i, p i * M i j ≤ c) :
     ∑ i, p i * ∑ j, q j * M i j ≤ c :=
-  calc ∑ i, p i * ∑ j, q j * M i j = ∑ j, q j * ∑ i, p i * M i j := by
-        simp only [mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun j _ => sum_congr rfl fun i _ => by ring
+  calc ∑ i, p i * ∑ j, q j * M i j = ∑ j, q j * ∑ i, p i * M i j := by sum_ring
     _ ≤ ∑ j, q j * c := sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hp j) (hq0 j)
     _ = c := by rw [← sum_mul, hq1, one_mul]
 

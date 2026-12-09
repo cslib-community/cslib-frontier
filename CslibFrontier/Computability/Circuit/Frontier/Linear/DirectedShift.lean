@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Shift
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -479,10 +480,7 @@ theorem sum_measureReal_inCut_shiftedCut_le {Ω V E : Type*} [MeasurableSpace Ω
           simpa [shiftedCut, hv] using hneg v hv
         rw [hP, abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
         ring
-    simp_rw [hv_eq]
-    rw [Finset.sum_add_distrib, ← Finset.sum_div, hsum_zero, zero_div, zero_add,
-      ← Finset.mul_sum]
-    ring
+    sum_ring [hv_eq, ← Finset.sum_div, hsum_zero]
   have hprod := mul_le_mul_of_nonneg_left (card_le_sum_abs_divergence G hodd)
     (by linarith : 0 ≤ (1 - 2 * q) / 2)
   linarith [hmean_eq, hdiv_eval, hprod]
@@ -691,8 +689,7 @@ theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype 
       · rw [abs_of_nonpos (by exact_mod_cast le_of_not_gt hv)]
         ring
     have habs_sum : 2 * (e_pm - e_mp) = ∑ v : V, |(Q.divergence v : ℝ)| := by
-      rw [Finset.sum_congr rfl fun v _ => hpt v, Finset.sum_sub_distrib, hsum_zero, sub_zero,
-        ← Finset.mul_sum, hflux]
+      sum_ring [hpt, hsum_zero, hflux]
     have hge : h ≤ ∑ v : V, |(Q.divergence v : ℝ)| :=
       card_le_sum_abs_divergence Q (Q.one_le_abs_divergence_of_cubic hloop h3)
     linarith

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslat
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.EfronStein
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Elementary moves on the nonzero vectors of `𝔽_P ^ H`
@@ -263,9 +264,7 @@ private theorem fiber_bound (hH : 3 ≤ H) (k : Fin H) (g : (Fin H → ZMod P) �
           exact mul_nonneg (by norm_num)
             (sum_nonneg fun _ _ ↦ sum_nonneg fun _ _ ↦ expect_nonneg fun _ _ ↦ sq_nonneg _)
         · exact hi i hik
-    _ = 2048 * H * dir g := by
-        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        ring
+    _ = 2048 * H * dir g := by sum_ring [Fintype.card_fin]
 
 /-- **Gluing two fibrations**: for `k ≠ l`, the fiber averages over `{F k = c}` and `{F l = d}`
 differ little on independent nonzero values `c` and `d`. -/
@@ -378,8 +377,6 @@ theorem exists_expect_sq_sub_le_elementaryMove (hH : 3 ≤ H) (g : (Fin H → ZM
         expect_le_expect fun F _ ↦ hpt F
     _ = ∑ k, 𝔼 F, nz (F k) * (g F - ybar) ^ 2 := expect_sum_comm _ _ _
     _ ≤ ∑ _k : Fin H, 18 * B := sum_le_sum fun k _ ↦ hT k
-    _ = 36864 * H ^ 2 * dir g := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, B]
-        ring
+    _ = 36864 * H ^ 2 * dir g := by sum_ring [Fintype.card_fin, B]
 
 end Cslib.RotationMap

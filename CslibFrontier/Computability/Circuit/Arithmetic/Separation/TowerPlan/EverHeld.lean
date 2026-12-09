@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Given
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Plan
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.PlayMoves
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The tower plan: the units that a node ever holds
@@ -110,10 +111,7 @@ private theorem vertex_ends_le (hr : 0 < r) (hb : 0 < b) (hg : ∀ mv, GoodOutco
             if (Move.vertex l : Move R ch FL).party q = P then moveCount lhat n o (.vertex l)
             else 0) (fun _ _ => Nat.zero_le _) (mem_univ _))
         · exact Nat.zero_le _
-    _ = _ := by
-        simp only [sum_const, card_univ, Fintype.card_bool, smul_eq_mul,
-          Fintype.card_congr (FL.nearPair l.kind)]
-        ring
+    _ = _ := by sum_ring [Fintype.card_bool, Fintype.card_congr (FL.nearPair l.kind)]
 
 end Move
 

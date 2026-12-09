@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.Grover
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Composition
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Quantum search with an unknown number of marked items
@@ -149,9 +150,7 @@ theorem two_mul_sin_mul_sum_cos (α : ℝ) (m : ℕ) :
 private theorem sum_sin_sq_eq (θ : ℝ) (m : ℕ) :
     ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 =
       m / 2 - (∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ))) / 2 := by
-  simp only [Real.sin_sq_eq_half_sub, mul_left_comm (2 : ℝ) _ θ, sum_sub_distrib, sum_const,
-    card_range, nsmul_eq_mul, ← sum_div]
-  ring
+  sum_ring [Real.sin_sq_eq_half_sub, mul_left_comm (2 : ℝ) _ θ, card_range]
 
 /-- **The average success probability of a random number of iterations** [Boyer, Brassard, Høyer,
 Tapp][BoyerBrassardHoyerTapp1998] (Lemma 2): for `j` uniform below `m`, a marked item is found
@@ -258,10 +257,9 @@ theorem sum_regProb_run_randomGrover (hN : 0 < N) {m T : ℕ} (hT : m ≤ T + 1)
     rw [slice_run_randomGrover hN hT, regProb_smul, regProb_flipCtrl, Complex.norm_real,
       Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt (Nat.cast_nonneg m)]
   simp only [regProb_eq_sum_slice, hslice]
-  rw [sum_comm, ← Fin.sum_univ_eq_sum_range (fun j => Real.sin ((2 * j + 1) *
-    searchAngle N (weight x)) ^ 2), sum_div]
-  refine sum_congr rfl fun j _ => ?_
-  rw [← mul_sum, sum_regProb_run_grover hN, inv_mul_eq_div]
+  rw [sum_comm]
+  sum_ring [← Fin.sum_univ_eq_sum_range (fun j => Real.sin ((2 * j + 1) *
+    searchAngle N (weight x)) ^ 2), inv_mul_eq_div, ← sum_div, sum_regProb_run_grover hN]
 
 /-- **Quantum search with an unknown number of marked items** [Boyer, Brassard, Høyer,
 Tapp][BoyerBrassardHoyerTapp1998]: if `c² N ≤ m²` with `c > 0`, then on every input with at least

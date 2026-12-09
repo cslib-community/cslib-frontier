@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Search
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
@@ -119,8 +120,7 @@ theorem diffusion_apply (hN : 0 < N) (ψ : State N Unit) (p : Fin N × Bool × U
   have hdot : (∑ q : Fin N × Bool × Unit,
       if q.2.1 then ψ.ofLp q * ((Real.sqrt N : ℂ))⁻¹ else ψ.ofLp q * 0) =
       ((Real.sqrt N : ℂ))⁻¹ * ∑ q, (if q.2.1 then ψ.ofLp q else 0) := by
-    rw [mul_sum]
-    exact sum_congr rfl fun q _ => by split_ifs <;> ring
+    sum_ring [mul_ite, mul_zero, zero_mul, mul_comm (ψ.ofLp _)]
   rw [div_one, hdot]
   split_ifs
   · linear_combination (2 * ∑ q : Fin N × Bool × Unit, (if q.2.1 then ψ.ofLp q else 0)) * hsq
@@ -224,12 +224,11 @@ theorem run_grover_of_weight (hN : 0 < N) (x : Fin N → Bool) (k : ℕ) (p : Fi
         ite_false, add_zero]
       trans ∑ i : Fin N, if x i = true then ((-(S / st) : ℝ) : ℂ) else ((C / su : ℝ) : ℂ)
       · exact sum_congr rfl fun i _ => by cases x i <;> simp
-      rw [sum_ite, sum_const, sum_const]
-      have hcardT : #(univ.filter fun i : Fin N => x i = true) = t := rfl
       have hcardF : #(univ.filter fun i : Fin N => ¬x i = true) = N - t := by
         simpa [Fintype.card_fin] using card_filter_eq_false_eq_card_sub_weight x
-      rw [hcardT, hcardF, nsmul_eq_mul, nsmul_eq_mul, Nat.cast_sub htN, ← hta, ← hub]
-      push_cast; ring
+      sum_ring [sum_ite, show #(univ.filter fun i : Fin N => x i = true) = t from rfl, hcardF,
+        Nat.cast_sub htN, ← hta, ← hub, Complex.ofReal_add, Complex.ofReal_neg, Complex.ofReal_mul,
+        Complex.ofReal_sub, Complex.ofReal_natCast]
     have harg : (2 * ((k + 1 : ℕ) : ℝ) + 1) * θ = (2 * k + 1) * θ + 2 * θ := by push_cast; ring
     simp only [run, grover, LinearIsometryEquiv.coe_toLinearIsometry]
     rw [diffusion_apply hN, hsum, phaseOracle_apply, ih]

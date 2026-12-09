@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Foundations.Data.Finset.Expect.Chebyshev
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -106,9 +107,8 @@ theorem expect_boole_apply_mem_and_apply_mem [Semifield 𝕜] [CharZero 𝕜]
     rw [ite_and, ← sum_ite_eq B₁ (h i x₁) fun _ ↦ (if h i x₂ ∈ B₂ then 1 else 0 : 𝕜)]
     refine sum_congr rfl fun y₁ _ ↦ ?_
     by_cases hy : h i x₁ = y₁ <;> simp [hy, sum_ite_eq]
-  simp only [hpt, expect_sum_comm, Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq hx,
-    NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast, sum_const, nsmul_eq_mul]
-  ring
+  sum_ring [hpt, expect_sum_comm, Fintype.expect_boole, hh.dens_filter_apply_eq_and_apply_eq hx,
+    NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_natCast]
 
 /-- **Pairwise independent retention**: two distinct points are retained by `B₁` and `B₂` with
 probability `#B₁ / |Y| * (#B₂ / |Y|)`. -/
@@ -141,10 +141,8 @@ theorem expect_card_filter_apply_mem_mul_sub_one [Field 𝕜] [CharZero 𝕜]
   have hpair (q : X × X) (hq : q ∈ S.offDiag) :
       𝔼 i, (if h i q.1 ∈ B ∧ h i q.2 ∈ B then 1 else 0 : 𝕜) = (#B / Fintype.card Y) ^ 2 := by
     rw [hh.expect_boole_apply_mem_and_apply_mem (mem_offDiag.1 hq).2.2, sq]
-  simp only [hcount]
-  rw [expect_sum_comm, sum_congr rfl hpair, sum_const, nsmul_eq_mul, offDiag_card,
+  sum_ring [hcount, expect_sum_comm, sum_congr rfl hpair, offDiag_card,
     Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
-  ring
 
 /-- **The variance of the number of retained points** is `#S p (1 - p)` with `p = #B / |Y|`. -/
 theorem expect_card_filter_apply_mem_sub_sq [Field 𝕜] [CharZero 𝕜]

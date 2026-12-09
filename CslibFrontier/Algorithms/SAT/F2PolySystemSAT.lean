@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Fin
@@ -1247,9 +1248,7 @@ private theorem card_single_copy_false_pos_le {n₁ n₂ n m : ℕ} (h : n₁ + 
             Finset.sum_congr rfl fun y _ =>
               card_isolatingProduct_eq_one_of_not_satisfies (hno y)
       _ = 2 ^ n₂ * Fintype.card (Matrix (Fin (n₂ + 3)) (Fin m) (ZMod 2)) := by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_pi]
-            simp only [Fintype.card_bool, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-              smul_eq_mul]
+            sum_ring [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
   have h8R :
       8 * #(Finset.univ.filter fun R : Matrix (Fin (n₂ + 3)) (Fin m) (ZMod 2) =>
         ∃ y : BitString n₂, isolatingProduct sys R (splitJoin h x y) = 1) ≤
@@ -1347,8 +1346,7 @@ private theorem card_votes_false_pos_le {n₁ n₂ n m d : ℕ} (h : n₁ + n₂
             Fintype.card (LptwyRoundRand n₂ m) :=
           Finset.sum_le_sum fun J hJ => h8J J (Finset.mem_powersetCard.mp hJ).right
       _ = (2 * n₂ + 1).choose (n₂ + 1) * Fintype.card (LptwyRoundRand n₂ m) := by
-          rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin,
-            smul_eq_mul]
+          sum_ring [Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
   refine Nat.le_of_mul_le_mul_left ?_ (show 0 < 4 ^ n₂ by positivity)
   have h8 : 4 ^ n₂ * (8 * 2 ^ n₂) = 8 ^ (n₂ + 1) := by
     rw [pow_succ, show (8 : ℕ) ^ n₂ = 4 ^ n₂ * 2 ^ n₂ by rw [← mul_pow]; rfl]
@@ -2178,8 +2176,7 @@ private theorem length_encodePolys {n m : ℕ} (sys : F2PolySystem n m) :
       simp only [List.mem_toFinset, List.mem_finRange, Finset.mem_univ]
     rw [hto]
     exact Finset.sum_congr rfl fun i _ => length_encodePoly (sys.polys i)
-  rw [hsum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
+  sum_ring [hsum, Fintype.card_fin]
 
 private theorem length_encodeLptwyInput {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) :
     (encodeLptwyInput d reps sys).length = 4 + sys.syntaxSize := by

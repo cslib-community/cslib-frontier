@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -437,10 +438,8 @@ theorem sum_pushFun_sub (f : V → V → ℕ) (u v : V) (δ : ℕ) (x : V) :
     (∑ y, (pushFun f u v δ y x : ℤ)) - ∑ y, (pushFun f u v δ x y : ℤ) =
       (∑ y, (f y x : ℤ)) - (∑ y, (f x y : ℤ)) - (if x = u then (δ : ℤ) else 0) +
         (if x = v then (δ : ℤ) else 0) := by
-  rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-  simp only [pushFun_sub_pushFun, add_sub_assoc, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-    ite_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  omega
+  rw [← Finset.sum_sub_distrib]
+  sum_ring [pushFun_sub_pushFun, ite_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- Push `f.pushAmount u v` units from `u` to `v`, cancelling reverse flow first ([CLRS2009],
 Section 26.4, procedure `PUSH`). -/

@@ -16,6 +16,7 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -185,9 +186,7 @@ theorem totalStableInfluence_eq_sum (ρ : ℝ) (f : (ι → Bool) → ℝ) :
     totalStableInfluence ρ f = ∑ S, (#S : ℝ) * ρ ^ (#S - 1) * fourierCoeff f S ^ 2 := by
   simp only [totalStableInfluence, stableInfluence_eq_sum, sum_filter]
   rw [sum_comm]
-  refine sum_congr rfl fun S _ => ?_
-  rw [sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul]
-  ring
+  sum_ring [sum_ite_mem, univ_inter]
 
 /-- **The derivative of the noise stability is the total stable influence**
 [O'Donnell, Fact 2.53][ODonnell2014]:

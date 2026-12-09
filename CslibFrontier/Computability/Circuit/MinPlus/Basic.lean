@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Cslib.Computability.Circuit.Homomorphism
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -379,8 +380,7 @@ theorem minPlusMatMulCircuit_addCost (m p q : ℕ) (hp : 0 < p) :
     dsimp only
     rw [minSumCircuit_addCost]
     omega
-  simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  ring
+  sum_ring [hterm, Fintype.card_fin]
 
 /-- `minPlusMatMulCircuit m p q hp` uses exactly `m * q * (p - 1)` minimum gates. -/
 theorem minPlusMatMulCircuit_minCost (m p q : ℕ) (hp : 0 < p) :
@@ -480,10 +480,7 @@ theorem eval_add (f g : LinearForm N) (x : Fin N → ℝ) :
   unfold eval add
   have hsum : ∑ v : Fin N, ((f.coeff v + g.coeff v : ℕ) : ℝ) * x v =
       (∑ v : Fin N, (f.coeff v : ℝ) * x v) + ∑ v : Fin N, (g.coeff v : ℝ) * x v := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    push_cast
-    ring
+    sum_ring [Nat.cast_add, add_mul]
   linarith
 
 @[simp]

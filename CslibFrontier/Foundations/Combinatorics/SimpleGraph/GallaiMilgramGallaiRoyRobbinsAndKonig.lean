@@ -24,6 +24,7 @@ public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Data.Finset.Fold
@@ -2134,20 +2135,13 @@ theorem konig_birkhoff_permNatMatrix_sum_iff {n k : ℕ} (M : Matrix (Fin n) (Fi
     · intro i
       simp only [Matrix.sum_apply, hpeq_apply]
       rw [Finset.sum_comm]
-      have hterm : ∀ r : Fin k, ∑ j : Fin n, (if σ r i = j then (1 : ℕ) else 0) = 1 := by
-        intro r
-        simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-      simp_rw [hterm, Finset.sum_const, Finset.card_fin, smul_eq_mul, mul_one]
+      sum_ring [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Fintype.card_fin]
     · intro j
       simp only [Matrix.sum_apply, hpeq_apply]
       rw [Finset.sum_comm]
-      have hterm : ∀ r : Fin k, ∑ i : Fin n, (if σ r i = j then (1 : ℕ) else 0) = 1 := by
-        intro r
-        have hiff : ∀ i : Fin n, σ r i = j ↔ i = (σ r)⁻¹ j :=
-          fun i => (Equiv.eq_symm_apply (σ r)).symm
-        simp_rw [hiff]
-        simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-      simp_rw [hterm, Finset.sum_const, Finset.card_fin, smul_eq_mul, mul_one]
+      sum_ring [show ∀ (r : Fin k) (i : Fin n), σ r i = j ↔ i = (σ r)⁻¹ j from
+        fun r i => (Equiv.eq_symm_apply (σ r)).symm, Finset.sum_ite_eq', Finset.mem_univ,
+        ↓reduceIte, Fintype.card_fin]
   · induction k generalizing M with
     | zero =>
       rintro ⟨hrow, _⟩

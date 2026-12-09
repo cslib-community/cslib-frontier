@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava
 public import CslibFrontier.Foundations.Combinatorics.Expander.SimpleGraph
 import CslibFrontier.Foundations.Combinatorics.Expander.WalkExpansion
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -157,8 +158,7 @@ theorem Cslib.Ramanujan.IsRamanujanBipartite.rayleigh_le {V : Type*} [Fintype V]
       set α : ℝ := (χ ⬝ᵥ z) / n
       set z₀ : V → ℝ := z - α • χ
       have hz₀_sum : ∑ v : V, z₀ v = 0 := by
-        simp only [z₀, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, sum_sub_distrib, ← mul_sum,
-          hz, hsumχ, mul_zero, sub_zero]
+        sum_ring [z₀, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, ← mul_sum, hz, hsumχ]
       have hz₀_orth : χ ⬝ᵥ z₀ = 0 := by
         rw [dotProduct_sub, dotProduct_smul, hχχ, smul_eq_mul, div_mul_cancel₀ _ hn_pos.ne',
           sub_self]
@@ -204,8 +204,7 @@ private theorem isSimple_secondEigenvalue_le_of_rayleigh {V D : Type*} [Fintype 
       Fintype.card_mul_expect _
     calc (Fintype.card V : ℝ) * (Fintype.card D : ℝ) * (𝔼 v, f v * R.walk f v)
         = (Fintype.card D : ℝ) * ((Fintype.card V : ℝ) * 𝔼 v, f v * R.walk f v) := by ring
-      _ = ∑ v : V, f v * ((Fintype.card D : ℝ) * R.walk f v) := by
-            rw [h1, mul_sum]; exact sum_congr rfl fun _ _ ↦ by ring
+      _ = ∑ v : V, f v * ((Fintype.card D : ℝ) * R.walk f v) := by sum_ring [h1]
       _ = f ⬝ᵥ (R.toSimpleGraph.adjMatrix ℝ *ᵥ f) := by
             refine sum_congr rfl fun v _ ↦ ?_
             rw [hR.walk_apply_eq_adjMatrix_mulVec_div, mul_div_cancel₀ _ hd_pos.ne']

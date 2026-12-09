@@ -8,6 +8,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Absolute row errors and conditional maximum envelopes
@@ -42,9 +43,7 @@ theorem rowNormPow_add_le (hNu : 0 ≤ N * u) (A B : Ω → V → V → ℝ) :
       mul_le_mul_of_nonneg_left
         (expect_le_expect fun σ _ => sum_le_sum fun x _ => sum_le_sum fun y _ => hp _ _)
         (inv_nonneg.mpr hNu)
-    _ = _ := by
-      simp only [mul_add, sum_add_distrib, expect_add_distrib, ← mul_sum, ← mul_expect]
-      ring
+    _ = _ := by sum_ring [Fintype.expect_eq_sum_div_card, mul_add]
 
 /-- Three nonnegative error envelopes pay a fourth moment with constant 64. -/
 theorem rowNormPow_le_three (hNu : 0 ≤ N * u) (D A B C : Ω → V → V → ℝ)
@@ -99,14 +98,14 @@ theorem rowNormPow_le_fullRank_max (hNu : 0 ≤ N * u)
       _ ≤ ∑ _y : V, c ^ 4 * ∑ w ∈ ({w | Y σ w} : Finset V), |D σ x w| ^ 4 :=
         (sum_le_sum hb).trans (sum_le_univ_sum_of_nonneg fun _ =>
           mul_nonneg (pow_nonneg hc 4) (sum_nonneg fun _ _ => pow_nonneg (abs_nonneg _) 4))
-      _ = _ := by simp only [sum_const, card_univ, nsmul_eq_mul]; ring
+      _ = _ := by sum_ring
   calc
     _ ≤ (N * u)⁻¹ * 𝔼 σ, ∑ x ∈ ({x | X σ x} : Finset V),
         (Fintype.card V : ℝ) * c ^ 4 * ∑ w ∈ ({w | Y σ w} : Finset V), |D σ x w| ^ 4 :=
       mul_le_mul_of_nonneg_left
         (expect_le_expect fun σ _ => sum_le_sum fun x hx => hp σ x (mem_filter.mp hx).2)
         (inv_nonneg.mpr hNu)
-    _ = _ := by simp only [← mul_sum, ← mul_expect]; ring
+    _ = _ := by sum_ring [Fintype.expect_eq_sum_div_card]
 
 /-- Repeating a maximum over the same source by terminal rank rectangle costs two
 explicit ambient widths. The input payment remains the original masked row norm. -/

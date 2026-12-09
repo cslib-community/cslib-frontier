@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Measuring finite mixtures
@@ -138,12 +139,9 @@ theorem kronecker_mixture {C D κ : Type*} [Fintype C] [Fintype D] [Fintype κ] 
     (mixture p M).kronecker (mixture q N) =
       mixture (p.bind fun a => q.map (a, ·)) (fun (a, c) => (M a).kronecker (N c)) := by
   ext ⟨b, d⟩ ⟨i, k⟩ ⟨j, l⟩
-  simp only [kronecker, mixture_effect, kronecker_apply, Matrix.sum_apply, Fintype.sum_prod_type,
-    Probability.PMF.bind_map_prodMk_apply, ENNReal.toReal_mul]
-  rw [Finset.sum_mul_sum]
-  refine sum_congr rfl fun a _ => sum_congr rfl fun c _ => ?_
-  simp only [Matrix.smul_apply, Complex.real_smul, Complex.ofReal_mul, kroneckerMap_apply]
-  ring
+  sum_ring [kronecker, mixture_effect, kronecker_apply, Matrix.sum_apply, Fintype.sum_prod_type,
+    Probability.PMF.bind_map_prodMk_apply, ENNReal.toReal_mul, Matrix.smul_apply,
+    Complex.real_smul, Complex.ofReal_mul, kroneckerMap_apply]
 
 end POVM
 

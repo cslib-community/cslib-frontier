@@ -11,11 +11,10 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 public import CslibFrontier.Foundations.Data.Finset.KthLargest
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The root error of a gated table
@@ -88,9 +87,8 @@ theorem rootDistPow_mul_gate_le (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) (hf : 0
     _ = 2 ^ (s - 1) * (rootDistPow s N u X Y A A' + C * ((N * u)⁻¹ * 𝔼 σ,
         ∑ x ∈ ({x | X σ x} : Finset V), ∑ y ∈ ({y | Y σ y} : Finset V) with E σ x y,
           |v σ y| ^ s)) := by
-        simp only [rootDistPow, rowNormPow, sum_add_distrib, expect_add_distrib, ← mul_sum,
-          ← mul_expect, sum_filter (E _ _)]
-        ring
+        sum_ring [rootDistPow, rowNormPow, Fintype.expect_eq_sum_div_card, sum_filter (E _ _),
+          mul_add]
     _ ≤ _ := by
         refine mul_le_mul_of_nonneg_left (add_le_add_right
           (mul_le_mul_of_nonneg_left ?_ hC) _) (by positivity)
@@ -127,10 +125,6 @@ theorem vertexNormPow_gate_le (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) (hf : 0 <
       mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun y _ => hpoint σ y)
         (by positivity)
     _ = _ := by
-      simp only [rowNormPow, ← mul_sum, ← mul_expect]
-      rw [mul_left_comm]
-      congr 3
-      funext σ
-      exact sum_comm
+      sum_ring [rowNormPow, Fintype.expect_eq_sum_div_card]
 
 end Cslib

@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.GoemansWilliamsonDicut
 import CslibFrontier.Foundations.Analysis.Normed.UnitSphere
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Unoriented.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Geometry.Euclidean.Angle.Unoriented.TriangleInequality
 
 /-!
@@ -354,10 +355,8 @@ private theorem dicutValue_eq_tripleCutValue (ends : ι → V × V) (w : ι → 
 private theorem dicutSdpValue_eq_tripleSdpValue (ends : ι → V × V) (w : ι → ℝ)
     (v : Option V → F) :
     dicutSdpValue ends w v = tripleSdpValue (dicutTriple ends) w 0 v := by
-  refine Finset.sum_congr rfl fun e _ => ?_
-  simp only [dicutTriple, Pi.zero_apply,
-    real_inner_comm (v (some (ends e).1)) (v (some (ends e).2))]
-  ring
+  sum_ring [dicutSdpValue, tripleSdpValue, dicutTriple, Pi.zero_apply,
+    real_inner_comm (v (some _)) (v (some _))]
 
 /-- At `liftDicutSet u S` (for `‖u‖ = 1`), `dicutSdpValue` equals `dicutValue`. -/
 theorem dicutSdpValue_liftDicutSet (ends : ι → V × V) (w : ι → ℝ) {u : F} (hu : ‖u‖ = 1)

@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Field.Rat
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -116,10 +117,7 @@ theorem sum_potential_eq_collisions_sub {T : Type*} [Fintype T]
     ∑ t, potential (label t) =
       (∑ t, ∑ a, ∑ a', if label t a = label t a' then (1 : ℚ) else 0) -
         Fintype.card T * (Fintype.card A : ℚ) ^ 2 / Fintype.card B := by
-  simp_rw [potential_eq_collisions_sub]
-  rw [Finset.sum_sub_distrib]
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  ring
+  sum_ring [potential_eq_collisions_sub]
 
 /-- The paper's normalized potential bound controls both nonnegative components separately.
 No relation between the two normalization factors is assumed. -/

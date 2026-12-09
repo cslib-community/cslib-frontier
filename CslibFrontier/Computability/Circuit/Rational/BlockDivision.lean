@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.QuantumMatrices
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockEmbedding
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Block division and rank specialization
@@ -163,14 +164,11 @@ lemma kernelRows_mem (φ : D →+* Matrix κ κ E)
   change (kernelRows φ v x) ᵥ* (blockEmbedding φ A) = 0
   funext ⟨j, β⟩
   change (∑ i : m × κ, (∑ γ, x γ * φ (v i.1) γ i.2) * φ (A i.1 j) i.2 β) = 0
-  rw [Fintype.sum_prod_type]
-  simp_rw [Finset.sum_mul, mul_assoc]
-  conv_lhs => arg 2; ext i; rw [Finset.sum_comm]
-  have heq : (∑ γ, ∑ i, ∑ α, x γ * (φ (v i) γ α * φ (A i j) α β)) =
+  have heq : (∑ i : m × κ, (∑ γ, x γ * φ (v i.1) γ i.2) * φ (A i.1 j) i.2 β) =
       (x ᵥ* φ ((v ᵥ* A) j)) β := by
-    simp only [Matrix.vecMul, dotProduct, map_sum, map_mul, Matrix.sum_apply,
-      Matrix.mul_apply, Finset.mul_sum]
-  rw [Finset.sum_comm, heq, hv]
+    sum_ring [Fintype.sum_prod_type, Matrix.vecMul, dotProduct, map_sum, map_mul,
+      Matrix.sum_apply, Matrix.mul_apply]
+  rw [heq, hv]
   simp
 
 /-- The rank gap obtained by block elimination over a division ring: a block-embedded matrix

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Card
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Foundations.Probability.EfronStein
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -837,9 +838,7 @@ theorem exists_layout_signalWidth_reuse_le (c : Circuit σ n m) (hfan : c.FanInA
             if w ∈ sevSet then (1 / 2 : ℝ) else 0 := Finset.sum_le_sum hterm_unit
       _ ≤ ∑ w : ActiveSignal c, if w ∈ sevSet then (1 / 2 : ℝ) else 0 :=
           Finset.sum_le_univ_sum_of_nonneg fun _ => by split_ifs <;> norm_num
-      _ = (sevSet.card : ℝ) / 2 := by
-          rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-          ring
+      _ = (sevSet.card : ℝ) / 2 := by sum_ring [Finset.sum_ite_mem, Finset.univ_inter]
       _ ≤ (Nat.card (Node c) : ℝ) / (2 * (B + 1)) := by
           rw [Nat.card_eq_fintype_card, div_le_div_iff₀ two_pos hBpos]
           cast_linarith [(Nat.mul_le_mul_left (B + 1) hsev_card).trans hsev]
@@ -924,9 +923,7 @@ theorem exists_node_cut_margin (c : Circuit σ n m) {r : ℕ} (hfan : c.FanInAtM
     refine (Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun u _ =>
       pow_le_pow_left₀ (Nat.cast_nonneg _) (by exact_mod_cast hdeg_le u : (deg u : ℝ) ≤ r + 1)
         2).trans_eq ?_
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      Nat.card_eq_fintype_card]
-    ring
+    sum_ring [Fintype.card_fin, Nat.card_eq_fintype_card]
   have hexp0 (b : Bool) :
       (𝔼 ω' : Node c → Bool,
         ((Finset.univ.filter fun x : {i : Fin n // Reach c (.input i)} =>

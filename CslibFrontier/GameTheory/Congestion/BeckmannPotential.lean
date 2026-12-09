@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -261,13 +262,10 @@ theorem isWardrop_iff_variationalInequality [DecidableEq K] [Fintype E] {f : P �
   rw [isWardrop_iff_forall_cost_le_sum_mul_pathLatency]
   refine and_congr_right fun _ => forall_congr' fun g => imp_congr_right fun _ => ?_
   have h1 : G.cost f = ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow f e := by
-    rw [G.cost_eq_sum_edgeFlow]
-    exact Finset.sum_congr rfl fun e _ => mul_comm _ _
+    sum_ring [G.cost_eq_sum_edgeFlow]
   have h2 : ∑ p, g p * G.pathLatency f p =
       ∑ e, G.latency e (G.edgeFlow f e) * G.edgeFlow g e := by
-    simp only [pathLatency]
-    rw [G.sum_mul_sum_resources]
-    exact Finset.sum_congr rfl fun e _ => mul_comm _ _
+    sum_ring [pathLatency, G.sum_mul_sum_resources]
   rw [h1, h2]
 
 end VariationalInequality

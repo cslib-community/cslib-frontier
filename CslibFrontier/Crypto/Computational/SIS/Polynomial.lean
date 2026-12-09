@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 public import Mathlib.RingTheory.AdjoinRoot
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Group.Fin.Basic
 
 /-!
@@ -103,13 +104,11 @@ private theorem negacyclic_column (hn : n ≠ 0) (a : Fin n → R) (j : Fin n) :
 private theorem negacyclicLinearEquiv_mul (hn : n ≠ 0) (a b : Fin n → R) :
     negacyclicLinearEquiv hn (negacyclicMul a b) =
       negacyclicLinearEquiv hn a * negacyclicLinearEquiv hn b := by
-  simp only [negacyclicLinearEquiv_apply, negacyclicMul, Matrix.mulVec, dotProduct,
-    map_sum, map_mul, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  simp_rw [mul_right_comm (algebraMap R _ (rotMatrix a _ _)), ← Finset.sum_mul,
-    negacyclic_column hn]
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  trans ∑ j, (∑ i, algebraMap R _ (rotMatrix a i j) *
+      AdjoinRoot.root ((X : R[X]) ^ n + 1) ^ (i : ℕ)) * algebraMap R _ (b j)
+  · sum_ring [negacyclicLinearEquiv_apply, negacyclicMul, Matrix.mulVec, dotProduct,
+      map_sum, map_mul]
+  · sum_ring [negacyclic_column hn, negacyclicLinearEquiv_apply]
 
 /-- For positive `n`, `Negacyclic R n` is Mathlib's canonical quotient `R[X]/(X^n + 1)`: an
 element is the polynomial with its coefficients, taken modulo `X^n + 1`. -/

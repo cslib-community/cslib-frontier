@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Scan
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Decoder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Dynamics.PeriodicPts.Defs
 
 /-!
@@ -71,8 +72,7 @@ theorem synthesis_leastRankFlag {a : ℕ} (s : Set (BooleanFunction a)) (q : Cir
       synthesis_bits_eq _ (fun x => ranks x j) least
         (by rintro _ ⟨bit, rfl⟩; exact Or.inl (hwire j bit)) (fun _ hb => Or.inr hb)
   refine (hr.trans (hm.trans he)).mono .rfl .rfl ?_
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
-  exact le_of_eq (by ring)
+  exact le_of_eq (by sum_ring [Fintype.card_fin])
 
 /-- Using the same flags for both scans selects the same position even in a tie. -/
 private theorem chooseRecord_eq_apply {α : Type*} (flags : Fin K → Bool)
@@ -174,8 +174,7 @@ private theorem synthesis_finish (s : Set (BooleanFunction n)) (f : BitString n 
       lia) bit))
     fun bit => Or.inl (hb ⟨bit, rfl⟩)
   refine (hflag.trans hout).mono .rfl .rfl ?_
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul]
-  exact le_of_eq (by ring)
+  exact le_of_eq (by sum_ring [Fintype.card_fin])
 
 /-- A fixed power from a rank circuit and a circuit computing the pre-shifted payload on `H`.
 For an injective prefix of length `2 * L`, each least-ranked position must give a checkpoint in

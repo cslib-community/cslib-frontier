@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
@@ -199,7 +200,7 @@ theorem coeff_restrict (I : Ineq V) (w : V) :
 theorem restrict_add (I J : Ineq V) : (I + J).restrict S τ = I.restrict S τ + J.restrict S τ := by
   ext w
   · simp only [coeff_restrict, coeff_add, Finsupp.add_apply]; split_ifs <;> simp
-  · simp only [restrict, bound_add, coeff_add, Finsupp.add_apply, add_mul, sum_add_distrib]; ring
+  · sum_ring [restrict, bound_add, coeff_add, Finsupp.add_apply, add_mul]
 
 theorem restrict_nsmul (c : ℕ) (I : Ineq V) : (c • I).restrict S τ = c • I.restrict S τ := by
   ext w
@@ -275,10 +276,8 @@ private theorem add_sum_offLit (I : Ineq V) (K : ℕ) (hK : ∀ v ∈ S, offCoef
       have := hK v hv
       unfold offCoeff at this ⊢
       rcases Bool.eq_false_or_eq_true (τ v) with ht | ht <;> simp [ht] at this ⊢; omega
-    simp only [bound_add, bound_sum, bound_nsmul, bound_offLit, bound_restrict, bound_guard,
-      nsmul_eq_mul]
-    rw [Finset.sum_congr rfl hpt, Finset.sum_sub_distrib, Finset.sum_neg_distrib, ← Finset.mul_sum]
-    ring
+    sum_ring [bound_add, bound_sum, bound_nsmul, bound_offLit, bound_restrict, bound_guard,
+      nsmul_eq_mul, Finset.sum_congr rfl hpt]
 
 theorem restrict_of_coeff_eq_zero {I : Ineq V} (h : ∀ v ∈ S, I.coeff v = 0) :
     I.restrict S τ = I := by

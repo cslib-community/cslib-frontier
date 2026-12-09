@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Window
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Avg
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
 import CslibFrontier.Foundations.GroupTheory.SLTower.Gen
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # A Poincaré inequality on unitriangular groups: Theorem F.6
@@ -211,9 +212,7 @@ private theorem exists_windowSum_le [CompleteCAT0Space Z] (A : IsoAct (U h) Z) (
     mul_one] at hb
   have h3 : 2 * (L * ∑ i, dist b (Q i) ^ 2) ≤ ∑ i, ∑ j, dist (Q i) (Q j) ^ 2 := by
     refine le_trans (le_of_eq ?_) (sum_le_sum fun i _ => hb (Q i))
-    rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum,
-      sum_congr rfl fun i _ => congrArg (· ^ 2) (dist_comm (Q i) b)]
-    ring
+    sum_ring [Fintype.card_fin, dist_comm _ b]
   have h4 : windowSum A u L b ≤ ∑ i, dist b (Q i) ^ 2 := sum_le_sum fun i _ =>
     pow_le_pow_left₀ dist_nonneg (dist_P_le _ (IsoAct.P_fix _ z) b) 2
   have h5 : ∑ i, dist b (Q i) ^ 2 ≤ (1 - 1 / 2 / L) * windowSum A u L z :=

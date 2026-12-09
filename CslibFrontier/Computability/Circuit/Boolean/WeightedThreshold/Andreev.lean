@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Exact quadratic depth-two weighted threshold circuits for Andreev's function
@@ -140,12 +141,10 @@ theorem card_andreevBottomIndex (b m : ℕ) :
     rw [Fintype.card_sigma, Fintype.sum_bool]
     simp only [Fintype.card_fin, andreevStairLength, ↓reduceIte, Bool.false_eq_true]
     ring
-  have h2 : (∑ S : Finset (Fin b), 2 * (#S * m)) = (2 * ∑ S : Finset (Fin b), #S) * m := by
-    simp_rw [← mul_assoc, ← sum_mul, ← mul_sum]
-  have h4 : (4 : ℕ) ^ b = (2 * 2) ^ b := rfl
-  simp only [Fintype.card_sigma, hS, sum_add_distrib, sum_const, card_univ, Fintype.card_finset,
-    Fintype.card_fin, smul_eq_mul, h4, mul_pow, h2, two_mul_sum_card_finset]
-  ring
+  trans 2 * 2 ^ b * 2 ^ b + (2 * ∑ S : Finset (Fin b), #S) * m
+  · sum_ring [Fintype.card_sigma, hS, Fintype.card_finset, Fintype.card_fin]
+  · rw [two_mul_sum_card_finset, show (4 : ℕ) ^ b = (2 * 2) ^ b from rfl, mul_pow]
+    ring
 
 /-- Equivalence between `AndreevBottomIndex b m` and `Fin (2 * 4 ^ b + b * m * 2 ^ b)`. -/
 noncomputable def andreevBottomEquiv (b m : ℕ) :
@@ -353,9 +352,8 @@ theorem sum_andreevStairWeightInt_mul (b m : ℕ) (S : Finset (Fin b)) (τ : Boo
     simp only [andreevStairWeightInt, Fin.addCases_left, ↓reduceIte]
     rw [← (BitString.equivFin b).sum_comp fun idx =>
       -2 * chi ℤ S ((BitString.equivFin b).symm idx) * ((w (Fin.castAdd (b * m) idx)).toNat : ℤ)]
-    simp only [Equiv.symm_apply_apply, andreevTableScore, andreevTableOffset, ← sum_sub_distrib,
+    sum_ring [Equiv.symm_apply_apply, andreevTableScore, andreevTableOffset,
       andreevTable, andreevTableIndex]
-    exact sum_congr rfl fun _ _ => by ring
   have hright :
       (∑ u : Fin (b * m),
         andreevStairWeightInt b m S τ (Fin.natAdd (2 ^ b) u) *

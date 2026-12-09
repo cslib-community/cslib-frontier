@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Nash
 public import CslibFrontier.GameTheory.Strategic.Potential
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Sort
@@ -531,8 +532,7 @@ private theorem expectedCost_update_sub_eq (H : CostGame ι S) {p : ∀ i, S i �
     rw [← H.sum_mul_deviationCost_eq_expectedCost (update p i q) (by simpa [update_self] using hq)]
     exact sum_congr rfl fun a _ => by
       rw [update_self, H.deviationCost_update_self p (by rw [hq, hp i])]
-  rw [h_upd]
-  simp only [mul_sub, sum_sub_distrib, ← sum_mul, hq, one_mul]
+  sum_ring [h_upd, mul_sub, ← sum_mul, hq]
 
 /-- If `Φ` is a `w`-potential for `G`, then unilateral mixed deviations change player `i`'s
 expected cost by `w i` times the change in `mixedPotential Φ`. -/
@@ -544,12 +544,10 @@ theorem IsWeightedPotential.expectedCost_update_sub {G : CostGame ι S} {w : ι 
   let C : CostGame ι S := ⟨fun _ s => Φ s⟩
   have hdev (a : S i) : G.deviationCost p i a - G.expectedCost p i =
       w i * (C.deviationCost p i a - C.expectedCost p i) := by
-    rw [deviationCost_def, expectedCost_def, deviationCost_def, expectedCost_def,
-      ← sum_sub_distrib, ← sum_sub_distrib, mul_sum]
-    exact sum_congr rfl fun s _ => by simp only [C, ← mul_sub, hΦ s i a]; ring
-  rw [mixedPotential_def, mixedPotential_def, ← C.expectedCost_def _ i, ← C.expectedCost_def _ i,
-    expectedCost_update_sub_eq G hp i hq, expectedCost_update_sub_eq C hp i hq, mul_sum]
-  exact sum_congr rfl fun a _ => by rw [hdev a]; ring
+    sum_ring [deviationCost_def, expectedCost_def, C, fun s => sub_eq_iff_eq_add.mp (hΦ s i a),
+      mul_add, mul_sub]
+  rw [mixedPotential_def, mixedPotential_def, ← C.expectedCost_def _ i, ← C.expectedCost_def _ i]
+  sum_ring [expectedCost_update_sub_eq _ hp i hq, hdev, mul_left_comm (q _)]
 
 /-- If `Φ` is a `w`-potential for `G`, then `fun p => mixedPotential Φ (fun j => (p j).1)` is a
 `w`-potential for `G.mixedExtension` ([MondererShapley1996], equation (2.4), p. 132). -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -78,15 +79,10 @@ private theorem exists_colour_mul_monochromatic_le {R I : Type*}
   have htotal :
       (∑ colour : R → Fin q, q * monochromaticConflictCount edge colour) =
         ∑ _colour : R → Fin q, Fintype.card I := by
-    simp only [monochromaticConflictCount, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    calc
-      _ = ∑ _i : I, Fintype.card (R → Fin q) := by
-        apply Finset.sum_congr rfl
-        intro i _
-        rw [← Finset.mul_sum]
-        exact mul_sum_same_colour_eq_card q (hloop i)
-      _ = _ := by simp [Nat.mul_comm]
+    rw [show (∑ colour : R → Fin q, q * monochromaticConflictCount edge colour) =
+        ∑ i : I, q * ∑ colour : R → Fin q, if colour (edge i).1 = colour (edge i).2 then 1 else 0
+        by sum_ring [monochromaticConflictCount]]
+    sum_ring [fun i => mul_sum_same_colour_eq_card q (hloop i)]
   obtain ⟨colour, _, hcolour⟩ := Finset.exists_le_of_sum_le hnonempty htotal.le
   exact ⟨colour, hcolour⟩
 

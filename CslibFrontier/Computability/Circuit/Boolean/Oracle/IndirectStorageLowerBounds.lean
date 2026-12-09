@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Nechiporuk
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.VecNotation
@@ -348,9 +349,8 @@ theorem isaCircuit_computes (a b : ℕ) :
 /-- Exact gate count of `isaCircuit a b`. -/
 theorem isaCircuit_size (a b : ℕ) :
     (isaCircuit a b).size = 3 * b * (2 ^ a - 1) + 3 * (2 ^ b - 1) := by
-  simp only [isaCircuit, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
-    Circuit.size_pi, b2MuxTree_size, zero_add, sum_const, card_univ, Fintype.card_fin,
-    smul_eq_mul]; ring
+  sum_ring [isaCircuit, Circuit.size_comp, Circuit.size_append, Circuit.size_wiring,
+    Circuit.size_pi, b2MuxTree_size, Fintype.card_fin]
 /-- Depth upper bound `2 * (a + b)` for `isaCircuit a b`. -/
 theorem isaCircuit_depth_le (a b : ℕ) : (isaCircuit a b).depth ≤ 2 * (a + b) := by
   dsimp only [isaCircuit]; refine (Circuit.depth_comp_le _ _).trans ?_
@@ -708,10 +708,7 @@ private theorem double_count_disjoint_inter {n ℓ : ℕ} {α ι : Type*}
   have hswap :
       ∑ i ∈ s, ∑ a ∈ S.filter (fun a => ((q a).support ∩ B i).Nonempty), w a =
         ∑ a ∈ S, #(s.filter fun i => ((q a).support ∩ B i).Nonempty) * w a := by
-    simp only [Finset.sum_filter]; rw [Finset.sum_comm]
-    refine sum_congr rfl fun a _ => ?_
-    simp only [Finset.card_filter, Finset.sum_mul]
-    exact sum_congr rfl fun i _ => by split_ifs <;> simp
+    sum_ring [Finset.sum_filter, Finset.card_filter, ite_mul, one_mul, zero_mul]
   rw [hswap, mul_sum]
   refine sum_le_sum fun a _ => Nat.mul_le_mul_right (w a) ?_
   let pick : {i // i ∈ s.filter fun i => ((q a).support ∩ B i).Nonempty} → Fin n :=
@@ -1229,8 +1226,7 @@ theorem bottomWireCount_lower_bound {n ℓ b : ℕ} (hℓ : 1 ≤ ℓ)
   have h1 : ∑ i ∈ s, Real.logb 2 #(subfunctions C.eval (B i)) ≤
       ((ℓ + b : ℕ) : ℝ) * ((∑ i ∈ s, C.activeBottomWireCount (B i) : ℕ) : ℝ) +
         (#s : ℝ) * ((b : ℝ) + 1) :=
-    (sum_le_sum hblk).trans_eq (by
-      rw [sum_add_distrib, ← mul_sum, Nat.cast_sum, sum_const, nsmul_eq_mul])
+    (sum_le_sum hblk).trans_eq (by sum_ring [Nat.cast_sum])
   have h2 : ((∑ i ∈ s, C.activeBottomWireCount (B i) : ℕ) : ℝ) ≤
       (ℓ : ℝ) * (C.bottomWireCount : ℝ) := by exact_mod_cast C.sum_activeBottomWireCount_le hB
   have hden : (0 : ℝ) < (ℓ : ℝ) * ((ℓ : ℝ) + (b : ℝ)) := by

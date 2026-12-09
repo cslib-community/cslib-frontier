@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -242,9 +243,7 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
           Finset.sum_le_sum fun p _ => Finset.sum_le_sum fun c _ =>
             measureReal_rayCross_le hloop hdeg hq (by linarith) hρ c p.1 p.2
       _ = 3 / (2 * π) * ∑ p ∈ s.offDiag, arccos ⟪edgeVector Q q R p.1, edgeVector Q q R p.2⟫ := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun p _ => by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+          sum_ring [Fintype.card_fin]
       _ ≤ 3 / (2 * π) * (6 * arccos ((1 + 3 * ρ₀) / 4)) := by gcongr
       _ = 6 * straddleBound ρ₀ := by unfold straddleBound; ring
   have hpart2 : P.real Conv ≤ 1 - √((1 + ρ₀) / 2) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
 
@@ -52,8 +53,7 @@ theorem BitString.sum_signVal_eq_sub_two_mul_weight {t : ℕ} (x : BitString t) 
     ∑ i, signVal (x i) = t - 2 * (weight x : ℝ) := by
   have h (i : Fin t) : signVal (x i) = 1 - 2 * ((x i).toNat : ℝ) := by
     cases x i <;> norm_num
-  rw [sum_congr rfl fun i _ => h i, sum_sub_distrib, ← mul_sum, weight_eq_sum_toNat]
-  simp
+  sum_ring [h, weight_eq_sum_toNat, Nat.cast_sum, Fintype.card_fin]
 
 /-- **The discriminator lemma for unweighted threshold votes**: if the threshold vote
 `threshold t θ (v u)` equals `F u` at every point `u` of a finite type `U`, then the votes
@@ -72,8 +72,7 @@ theorem sub_le_sum_sum_signVal_mul_of_threshold_eq {U : Type*} [Fintype U] {t θ
       simp only [hF, signVal_false, mul_one, sum_signVal_eq_sub_two_mul_weight]
       cast_linarith [weight_le_length (v u)]
     calc (Fintype.card U : ℝ) - (t + 1) * |∑ u, signVal (F u)| = ∑ _u : U, -(t : ℝ) := by
-          rw [hsum, sum_const, card_univ, nsmul_eq_mul]
-          ring
+          sum_ring [hsum]
       _ ≤ _ := sum_le_sum fun u _ => hlow u
   · -- the signed margin is at least one at every point
     set c : ℝ := 2 * θ - 1 - t with hc

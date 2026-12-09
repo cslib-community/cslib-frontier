@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Smooth games and the robust price of anarchy
@@ -117,11 +117,7 @@ theorem IsSmooth.expected_socialCost_le_of_forall_le {lam μ : ℝ} (hG : G.IsSm
       mul_le_mul_of_nonneg_left (hG s s') (Convexity.StdSimplex.weights_nonneg s)
   have h3 : ∑ s ∈ σ.weights.support, σ.weights s * (lam * G.socialCost s' + μ * G.socialCost s)
       = lam * G.socialCost s' + μ * ∑ s ∈ σ.weights.support, σ.weights s * G.socialCost s := by
-    have : ∀ s ∈ σ.weights.support, σ.weights s * (lam * G.socialCost s' + μ * G.socialCost s)
-        = lam * G.socialCost s' * σ.weights s + μ * (σ.weights s * G.socialCost s) :=
-      fun _ _ => by ring
-    rw [Finset.sum_congr rfl this, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-      htot, mul_one]
+    sum_ring [mul_add, ← Finset.sum_mul, htot]
   rw [le_div_iff₀ (by linarith)]
   nlinarith
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -115,14 +116,8 @@ theorem corrValidVec_dotProduct_corrVertex (a b : Finset α) :
         Finset.sum_congr rfl fun p _ => hterm p
     _ = ∑ i ∈ a ∩ b, ∑ j ∈ a ∩ b, ((if i = j then (2 : K) else 0) - 1) := by
         rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_product]
-    _ = (∑ i ∈ a ∩ b, ∑ j ∈ a ∩ b, if i = j then (2 : K) else 0) -
-          ∑ _i ∈ a ∩ b, ∑ _j ∈ a ∩ b, (1 : K) := by
-        simp only [Finset.sum_sub_distrib]
     _ = 2 * ((a ∩ b).card : K) - ((a ∩ b).card : K) ^ 2 := by
-        congr 1
-        · rw [Finset.sum_congr rfl fun i hi => by rw [Finset.sum_ite_eq, ite_eq_left hi],
-            Finset.sum_const, nsmul_eq_mul, mul_comm]
-        · simp only [Finset.sum_const, nsmul_eq_mul, mul_one, sq]
+        sum_ring [Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.sum_ite_mem, Finset.inter_self]
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- The slack of `corrValidVec K a` at vertex `corrVertex K b` is `(|a ∩ b| - 1) ^ 2`

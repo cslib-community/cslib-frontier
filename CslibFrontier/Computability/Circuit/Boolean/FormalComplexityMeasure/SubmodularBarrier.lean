@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.FormalComplexityMeasure
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -344,16 +345,6 @@ private theorem sum_measure_succ_step {k : ℕ} (ν : RealFormalComplexityMeasur
       (2 : ℝ) ^ (2 ^ (k + 1)) * (ν.measure (fun _ => false) + ν.measure (fun _ => true)) ≤
       2 * (2 : ℝ) ^ (2 ^ k) * (∑ g : BooleanFunction k, ν.restrictTail.measure g) +
         2 * (2 : ℝ) ^ (2 ^ (k + 1)) := by
-  have hraw :
-      ∑ p : BooleanFunction k × BooleanFunction k,
-        (ν.measure (joinPair p) + ν.measure (joinPair (p.2, p.1)) +
-          (ν.measure (fun _ => false) + ν.measure (fun _ => true))) ≤
-      ∑ p : BooleanFunction k × BooleanFunction k,
-        (ν.restrictTail.measure p.1 + ν.restrictTail.measure p.2 + 2) :=
-    Finset.sum_le_sum fun p _ => by
-      have hp := pair_measure_step ν hsub p.1 p.2
-      linarith
-  simp only [Finset.sum_add_distrib] at hraw
   have hj₁ : (∑ p : BooleanFunction k × BooleanFunction k, ν.measure (joinPair p)) =
       ∑ f : BooleanFunction (k + 1), ν.measure f :=
     Finset.sum_bijective (joinEquiv k) (joinEquiv k).bijective
@@ -379,25 +370,18 @@ private theorem sum_measure_succ_step {k : ℕ} (ν : RealFormalComplexityMeasur
       (2 : ℝ) ^ (2 ^ (k + 1)) := by
     simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ← pow_add,
       ← mul_two, ← pow_succ, Nat.cast_pow, Nat.cast_ofNat]
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard_prod] at hraw
-  rw [hj₁, hj₂, hfst, hsnd] at hraw
-  have hlhs :
-      (∑ f : BooleanFunction (k + 1), ν.measure f) +
-          (∑ f : BooleanFunction (k + 1), ν.measure f) +
-          ((2 : ℝ) ^ (2 ^ (k + 1)) * ν.measure (fun _ => false) +
-            (2 : ℝ) ^ (2 ^ (k + 1)) * ν.measure (fun _ => true)) =
-        2 * (∑ f : BooleanFunction (k + 1), ν.measure f) +
-          (2 : ℝ) ^ (2 ^ (k + 1)) *
-            (ν.measure (fun _ => false) + ν.measure (fun _ => true)) := by
-    ring
-  have hrhs :
-      (2 : ℝ) ^ (2 ^ k) * (∑ g : BooleanFunction k, ν.restrictTail.measure g) +
-          (2 : ℝ) ^ (2 ^ k) * (∑ g : BooleanFunction k, ν.restrictTail.measure g) +
-          (2 : ℝ) ^ (2 ^ (k + 1)) * 2 =
-        2 * (2 : ℝ) ^ (2 ^ k) * (∑ g : BooleanFunction k, ν.restrictTail.measure g) +
+  calc 2 * (∑ f : BooleanFunction (k + 1), ν.measure f) +
+        (2 : ℝ) ^ (2 ^ (k + 1)) * (ν.measure (fun _ => false) + ν.measure (fun _ => true))
+      = ∑ p : BooleanFunction k × BooleanFunction k,
+          (ν.measure (joinPair p) + ν.measure (joinPair (p.2, p.1)) +
+            (ν.measure (fun _ => false) + ν.measure (fun _ => true))) := by
+        sum_ring [hj₁, hj₂, hcard_prod]
+    _ ≤ ∑ p : BooleanFunction k × BooleanFunction k,
+          (ν.restrictTail.measure p.1 + ν.restrictTail.measure p.2 + 2) :=
+        Finset.sum_le_sum fun p _ => by linarith [pair_measure_step ν hsub p.1 p.2]
+    _ = 2 * (2 : ℝ) ^ (2 ^ k) * (∑ g : BooleanFunction k, ν.restrictTail.measure g) +
           2 * (2 : ℝ) ^ (2 ^ (k + 1)) := by
-    ring
-  rwa [hlhs, hrhs] at hraw
+        sum_ring [Finset.sum_add_distrib, hfst, hsnd, hcard_prod]
 
 private def boolEquivBooleanFunctionZero : Bool ≃ BooleanFunction 0 where
   toFun b _ := b

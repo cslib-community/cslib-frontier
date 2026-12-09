@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.WithBot
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Max
@@ -102,8 +103,7 @@ theorem ParityGame.outNeighbors_nonempty (G : ParityGame n d) (v : Fin n) :
 theorem ParityGame.sum_indeg_eq_edgeCount (G : ParityGame n d) :
     ∑ v : Fin n, G.indeg v = G.edgeCount := by
   classical
-  simp only [indeg, edgeCount, outdeg, inNeighbors, outNeighbors, Finset.card_filter]
-  rw [Finset.sum_comm]
+  sum_ring [indeg, edgeCount, outdeg, inNeighbors, outNeighbors, Finset.card_filter]
 
 /-- An infinite sequence of vertices is a valid play if every consecutive pair is an edge. -/
 @[expose] def IsValidPlay (G : ParityGame n d) (π : ℕ → Fin n) : Prop :=
@@ -1797,9 +1797,7 @@ theorem potential_le_maxTotalRank (G : ParityGame n d) (ρ : Fin n → ProgVal G
     potential G ρ ≤ G.maxTotalRank := by
   calc potential G ρ
       ≤ ∑ _v : Fin n, G.maxRank := Finset.sum_le_sum fun v _ => (ρ v).rank_le_maxRank
-    _ = G.maxTotalRank := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-          ParityGame.maxTotalRank]
+    _ = G.maxTotalRank := by sum_ring [Fintype.card_fin, ParityGame.maxTotalRank]
 
 /-- Strictly increasing a progress-measure assignment strictly increases its total potential. -/
 theorem potential_lt_of_lt {G : ParityGame n d} {ρ₁ ρ₂ : Fin n → ProgVal G}

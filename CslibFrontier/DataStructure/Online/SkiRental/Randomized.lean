@@ -14,6 +14,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Randomized ski rental: the ratio `1 / (1 - (1 - 1/B)^B) ≤ e/(e-1)`, tight
@@ -516,13 +517,9 @@ private theorem pow_le_of_isCompetitive {B : ℕ} [NeZero B] {μ : RandStrategy 
             RandStrategy.expectedCost μ false (List.replicate (advDays B o) ())
         ≤ ∑ o, (advWeight B o : ℝ≥0∞) * (c * (min (advDays B o) B : ℕ) + b) :=
             Finset.sum_le_sum fun o _ => by gcongr; exact hpoint o
-      _ = c * ∑ o, (advWeight B o : ℝ≥0∞) * (min (advDays B o) B : ℕ) +
-            b * ∑ o, (advWeight B o : ℝ≥0∞) := by
-            simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-            congr 1 <;> exact Finset.sum_congr rfl fun o _ => by ring
       _ = c * ((B ^ B - (B - 1) ^ B : ℕ) : ℝ≥0∞) + b * ((B ^ (B - 1) : ℕ) : ℝ≥0∞) := by
             rw [← sum_advWeight_mul_min B, ← sum_advWeight B, Nat.cast_sum, Nat.cast_sum]
-            simp only [Nat.cast_mul]
+            sum_ring [mul_add, Nat.cast_mul]
   exact hlow.trans hhigh
 
 /-- **Asymptotic randomized lower bound with additive constant** ([KarlinManasseMcGeochOwicki1994];

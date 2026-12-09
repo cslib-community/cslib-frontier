@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
 public import Mathlib.Algebra.Order.BigOperators.Expect
 public import Mathlib.Logic.Equiv.Prod
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma
@@ -110,15 +111,11 @@ theorem expect_potential [DecidableEq L] :
         1 / (Fintype.card L : ℚ) +
           if i = j then (1 - 1 / (Fintype.card L : ℚ)) else 0 := by
       split_ifs <;> ring
-    simp_rw [hite]
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-    ring
+    sum_ring [hite, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   simp_rw [potential_eq_collisions_sub]
   rw [Finset.expect_sub_distrib, Fintype.expect_const]
   simp_rw [Finset.expect_sum_comm, expect_schedule_collision]
-  simp only [hrow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  ring
+  sum_ring [hrow]
 
 /-- The expected total group potential for a schedule family. Every variable has one whole
 schedule, reused at all points; swapping the two function indices just enumerates that same data. -/
@@ -133,9 +130,7 @@ theorem expect_group_potential {T V G : Type*} [Fintype T] [DecidableEq T]
     _ = ∑ t : T, 𝔼 a : T → V → G, potential (a t) := Finset.expect_sum_comm _ _ _
     _ = ∑ _ : T, (Fintype.card V : ℚ) * (1 - 1 / (Fintype.card G : ℚ)) :=
       Finset.sum_congr rfl fun t _ => (expect_schedule_apply t potential).trans expect_potential
-    _ = _ := by
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      ring
+    _ = _ := by sum_ring
 
 /-- Exact average collision probability for two incidence labels. Only variable labels and
 factor labels are independently enumerated; incidences sharing either endpoint stay correlated. -/
@@ -215,9 +210,7 @@ theorem expect_incidence_potential_le {V F : Type*} [Fintype V] [DecidableEq V]
   simp_rw [Finset.expect_sum_comm, expect_incidenceLabel_collision]
   have hconst :
       (Fintype.card A : ℚ) ^ 2 / Fintype.card (L × L) =
-        ∑ _ : A, ∑ _ : A, (1 / (Fintype.card (L × L) : ℚ)) := by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    ring
+        ∑ _ : A, ∑ _ : A, (1 / (Fintype.card (L × L) : ℚ)) := by sum_ring
   rw [hconst, ← Finset.sum_sub_distrib]
   calc
     (∑ e : A,

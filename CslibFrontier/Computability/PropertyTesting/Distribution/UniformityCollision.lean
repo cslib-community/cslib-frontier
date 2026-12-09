@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 public import CslibFrontier.Probability.IID.CollisionCount
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Chebyshev
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -114,16 +115,13 @@ private theorem sum_cube_sub_sq_le [Nonempty α] (p : PMF α) :
     linarith
   obtain ⟨D, hD⟩ : ∃ D, D = ∑ a, d a ^ 2 := ⟨_, rfl⟩
   have hs : collisionProbability p = n⁻¹ + D := by
-    have h (a : α) : (p a).toReal ^ 2 = n⁻¹ * n⁻¹ + 2 * n⁻¹ * d a + d a ^ 2 := by rw [hd]; ring
-    simp only [collisionProbability_eq_sum, hD, h, sum_add_distrib, sum_const, card_univ,
-      nsmul_eq_mul, ← hn, ← mul_sum, hsum, mul_zero, add_zero, ← mul_assoc, mul_inv_cancel₀ hn0,
-      one_mul]
+    sum_ring [collisionProbability_eq_sum, hD, hd, add_sq, pow_two n⁻¹, ← mul_sum, hsum, ← hn,
+      ← mul_assoc, mul_inv_cancel₀ hn0]
   have ht : ∑ a, (p a).toReal ^ 3 = n⁻¹ * n⁻¹ + 3 * n⁻¹ * D + ∑ a, d a ^ 3 := by
     have h (a : α) : (p a).toReal ^ 3 =
         n⁻¹ * (n⁻¹ * n⁻¹) + 3 * (n⁻¹ * n⁻¹) * d a + 3 * n⁻¹ * d a ^ 2 + d a ^ 3 := by
       rw [hd]; ring
-    simp only [hD, h, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, ← hn, ← mul_sum, hsum,
-      mul_zero, add_zero, ← mul_assoc, mul_inv_cancel₀ hn0, one_mul]
+    sum_ring [hD, h, ← mul_sum, hsum, ← hn, ← mul_assoc, mul_inv_cancel₀ hn0]
   have hcube : ∑ a, d a ^ 3 ≤ Real.sqrt D * D := by
     calc ∑ a, d a ^ 3 ≤ ∑ a, Real.sqrt D * d a ^ 2 := by
           refine sum_le_sum fun a _ => ?_

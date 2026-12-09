@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Tactic.Positivity
@@ -108,8 +109,7 @@ theorem sq_sum_matrix_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β] [De
       (b.sum_sq_inner_right (w q)).trans (EuclideanSpace.real_norm_sq_eq (w q).val)
   let S (k) : ℝ := ∑ p, ∑ q, u k p * c k q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val
   have hsum : ∑ p, ∑ q, M' p q * (-1 : ℝ) ^ (p ⬝ᵥ B *ᵥ q).val = ∑ k, S k := by
-    simp_rw [hM'_eq, Finset.sum_mul]
-    exact (Fintype.sum_congr _ _ fun _ => Finset.sum_comm).trans Finset.sum_comm
+    sum_ring [hM'_eq, S]
   simp_rw [← hM'_apply, hsum]
   calc (∑ k, S k) ^ 2 * 2 ^ B.rank
       ≤ M'.rank * ∑ k, S k ^ 2 * 2 ^ B.rank := by
@@ -123,8 +123,7 @@ theorem sq_sum_matrix_bilinear_mul_two_pow_rank_le [Fintype α] [Fintype β] [De
           (Finset.sum_le_sum fun k _ => sq_sum_bilinear_mul_two_pow_rank_le_l2 B (u k) (c k))
           (Nat.cast_nonneg _)
     _ = M'.rank * (∑ p, ∑ q, M' p q ^ 2) * 2 ^ Fintype.card α * 2 ^ Fintype.card β := by
-        simp only [hu_norm, one_mul, ← Finset.sum_mul, hpyth]
-        ring
+        sum_ring [hu_norm, one_mul, ← Finset.sum_mul, hpyth, mul_assoc]
     _ ≤ M.rank * (∑ p, ∑ q, M p q ^ 2) * 2 ^ Fintype.card α * 2 ^ Fintype.card β := by gcongr
 
 end Matrix

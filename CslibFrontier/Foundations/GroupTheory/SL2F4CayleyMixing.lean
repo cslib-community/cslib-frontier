@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Algebra.Order.Ring.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.Nat.Prime.Defs
@@ -246,18 +247,13 @@ theorem diaconisShahshahani_sl2GF4 {μ : GF4.SL2 → ℝ} (hμ : ∑ x : GF4.SL2
       5 * frobNormSq (fourierMat symTracelessRep5OrthSL2 μ ^ t) := by
   have hp_sum : ∑ x : GF4.SL2, convPow μ t x = 1 := by
     rw [sum_convPow, hμ, one_pow]
-  have hcard : (∑ _x : GF4.SL2, (1 : ℝ)) = 60 := by
-    simp only [Finset.sum_const, Finset.card_univ, card_SL2, nsmul_eq_mul, mul_one,
-      Nat.cast_ofNat]
   have hexp :
       60 * ∑ x : GF4.SL2, (convPow μ t x - 1 / 60) ^ 2 =
         60 * (∑ x : GF4.SL2, convPow μ t x ^ 2) - 1 := by
-    have hpt : ∀ x : GF4.SL2,
-        (convPow μ t x - 1 / 60) ^ 2 =
-          convPow μ t x ^ 2 - (1 / 30 : ℝ) * convPow μ t x + (1 / 3600 : ℝ) * 1 :=
-      fun _ => by ring
-    simp_rw [hpt, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, hp_sum, hcard]
-    ring
+    trans 60 * (∑ x : GF4.SL2, convPow μ t x ^ 2) - 2 * (∑ x : GF4.SL2, convPow μ t x) + 1
+    · sum_ring [sub_sq, card_SL2]
+    · rw [hp_sum]
+      ring
   have hpar := parseval_sl2GF4 (convPow μ t)
   rw [hp_sum, fourierMat_convPow, fourierMat_convPow, fourierMat_convPow, fourierMat_convPow]
     at hpar
@@ -623,9 +619,7 @@ private theorem sum_trace_eq_zero_sl2GF4 :
       (∑ g : GF4.SL2, (stdPermRep4OrthSL2 g).trace) = 0 ∧
       (∑ g : GF4.SL2, (symTracelessRep5OrthSL2 g).trace) = 0 := by
   have hpar := parseval_sl2GF4 (fun _ : GF4.SL2 => (1 : ℝ))
-  have hsum1 : (∑ _x : GF4.SL2, (1 : ℝ)) = 60 := by
-    simp only [Finset.sum_const, Finset.card_univ, card_SL2, nsmul_eq_mul, mul_one,
-      Nat.cast_ofNat]
+  have hsum1 : (∑ _x : GF4.SL2, (1 : ℝ)) = 60 := by sum_ring [card_SL2]
   simp only [one_pow, hsum1] at hpar
   have h1 := frobNormSq_nonneg_real
     (fourierMat (Matrix.SpecialLinearGroup.coeMonoidHom.comp icosahedralRepSL2) fun _ => 1)
@@ -925,9 +919,8 @@ private theorem frobNormSq_smul_one_pow {d : ℕ} (c : ℝ) (t : ℕ) :
     frobNormSq ((c • (1 : Matrix (Fin d) (Fin d) ℝ)) ^ t) = (d : ℝ) * (c ^ 2) ^ t := by
   rw [smul_pow, one_pow]
   have h : frobNormSq ((c ^ t) • (1 : Matrix (Fin d) (Fin d) ℝ)) = (d : ℝ) * (c ^ t) ^ 2 := by
-    simp only [frobNormSq, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite, mul_one,
-      mul_zero, ite_mul, zero_mul, Finset.sum_ite_eq, mem_univ, ↓reduceIte, Finset.sum_const,
-      Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, sq]
+    sum_ring [frobNormSq, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite, mul_one,
+      mul_zero, ite_mul, zero_mul, Finset.sum_ite_eq, mem_univ, ↓reduceIte, Fintype.card_fin]
   rw [h, pow_right_comm]
 
 private theorem l2DistSq_convPow_of_scalar_fourier {μ : GF4.SL2 → ℝ}

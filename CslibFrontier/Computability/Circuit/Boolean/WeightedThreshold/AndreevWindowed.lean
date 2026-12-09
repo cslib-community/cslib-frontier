@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 public import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Windowed depth-two weighted threshold circuits for Andreev's function
@@ -496,9 +497,7 @@ private theorem cast_andreevTableScore_flipTable (b m : ℕ) (S : Finset (Fin b)
     simp only [Function.Embedding.coeFn_mk, Nat.cast_sum, ← (BitString.equivFin b).sum_comp]
     exact sum_congr rfl fun c _ => by
       cases h : w (andreevTableIndex b m (BitString.equivFin b c)) <;> simp [andreevTable, h]
-  rw [hscore, hcard, sum_sub_distrib, ← mul_sum]
-  simp only [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-  ring
+  sum_ring [hscore, hcard, BitString.card, Nat.cast_pow, Nat.cast_ofNat]
 
 /-- **Hoeffding tail bound for `andreevTableScore`**: at most a
 `2 * exp (-(2 * t ^ 2 / 2 ^ b))` fraction of inputs `w` have `|X_S(w)| ≥ 2 * t`. -/

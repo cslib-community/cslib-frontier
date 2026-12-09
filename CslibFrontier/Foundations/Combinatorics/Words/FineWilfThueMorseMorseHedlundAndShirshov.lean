@@ -26,6 +26,7 @@ public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.Order.Fin.Basic
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -739,21 +740,9 @@ private theorem prouhetDiff_succ (m k : ℕ) :
             ((if thueMorse n then (-1 : ℤ) else 1) * (n : ℤ) ^ j) := fun n _ => by
     rw [add_pow, Finset.sum_range_succ, Nat.choose_self, Nat.sub_self, pow_zero, Nat.cast_one,
       mul_one, mul_one, mul_add]
-    have hsub : (if thueMorse n then (-1 : ℤ) else 1) * (n : ℤ) ^ k +
-        -((if thueMorse n then (-1 : ℤ) else 1) *
-          (∑ j ∈ Finset.range k, (n : ℤ) ^ j * (2 ^ m : ℤ) ^ (k - j) * (k.choose j : ℤ)) +
-          (if thueMorse n then (-1 : ℤ) else 1) * (n : ℤ) ^ k) =
-        - ∑ j ∈ Finset.range k,
-            (if thueMorse n then (-1 : ℤ) else 1) *
-              ((n : ℤ) ^ j * (2 ^ m : ℤ) ^ (k - j) * (k.choose j : ℤ)) := by
-      rw [Finset.mul_sum]; ring
-    rw [hsub]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => by ring
-  rw [Finset.sum_congr rfl hexpand, Finset.sum_neg_distrib, Finset.sum_comm]
-  congr 1
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [← Finset.mul_sum]
+    sum_ring
+  rw [Finset.sum_congr rfl hexpand]
+  sum_ring
 
 private theorem prouhetDiff_spec :
     ∀ m : ℕ, (∀ k : ℕ, k < m → prouhetDiff m k = 0) ∧

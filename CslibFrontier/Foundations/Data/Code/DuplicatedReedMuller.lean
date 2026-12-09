@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.Concatenation
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 import CslibFrontier.Foundations.Data.BitString.Sign
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finset.Max
 
 /-!
@@ -212,13 +213,9 @@ theorem drmHadamardTransform_eq_sum {n : ℕ} (v : BitString n → ℤ) (a : Bit
   | succ n ih =>
     rw [← Fin.cons_self_tail a]
     cases a 0 <;>
-    · simp only [drmHadamardTransform, Fin.cons_zero, Fin.tail_cons, Bool.false_eq_true,
-        ite_false, ite_true]
-      rw [ih, sum_bitString_succ]
-      refine sum_congr rfl fun x _ => ?_
-      simp only [walshSign_cons, Bool.and_false, Bool.and_true, Bool.false_eq_true, ite_true,
-        ite_false]
-      ring
+      sum_ring [drmHadamardTransform, Fin.cons_zero, Fin.tail_cons, Bool.false_eq_true,
+        ite_false, ite_true, ih, sum_bitString_succ, walshSign_cons, Bool.and_false,
+        Bool.and_true]
 
 /-- The corrected Walsh–Hadamard coefficient used by the source decoder.  The subtraction at
 the zero slope is line 15 of `dRM.Decode.Hadamard`. -/
@@ -255,17 +252,10 @@ theorem drmHadamardCoeff_eq_hammingDist_sub {μ : ℕ} (w : DRMWord μ) (a : RMP
       (∑ x : RMPoint, walshSign a x * drmExpandAndSum w x) =
         (hammingDist (drmEncode μ ⟨false, a⟩) w : ℤ) -
           μ * #{x | a ⬝ᵥ x = true} := by
-    rw [hammingDist, ← Finset.sum_boole, Fintype.sum_prod_type]
-    simp only [drmExpandAndSum, mul_sum, hpoint, sum_sub_distrib]
-    rw [sum_comm (s := univ) (t := univ)]
-    congr 1
-    calc
-      (∑ x : RMPoint, ∑ _r : Fin μ, ((a ⬝ᵥ x).toNat : ℤ)) =
-          (μ : ℤ) * ∑ x : RMPoint, ((a ⬝ᵥ x).toNat : ℤ) := by
-            simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum]
-      _ = (μ : ℤ) * #{x | a ⬝ᵥ x = true} := by
-            rw [← Nat.cast_sum]
-            exact congrArg (fun n : ℕ => (μ : ℤ) * n) (weight_eq_sum_toNat (hadamardCode a)).symm
+    rw [hammingDist, ← Finset.sum_boole, Fintype.sum_prod_type,
+      show #{x | a ⬝ᵥ x = true} = ∑ x : RMPoint, (a ⬝ᵥ x).toNat from
+        weight_eq_sum_toNat (hadamardCode a), Nat.cast_sum]
+    sum_ring [drmExpandAndSum, mul_sum, hpoint, Fintype.card_fin]
   rw [drmHadamardCoeff, drmHadamardTransform_eq_sum, hraw, card_dotProduct_eq_true]
   split_ifs <;> push_cast <;> ring
 

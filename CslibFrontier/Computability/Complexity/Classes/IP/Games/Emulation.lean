@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Public coins emulate a count over private coins
@@ -263,8 +264,7 @@ theorem value_le (B Z K μ : ℕ) (hBK : B ≤ K) (hμ : 0 < μ) (V : List Bool 
         rcases Nat.eq_zero_or_pos N with h0 | hpos
         · simp [T, h0, sum_eq_zero_iff.1 h0]
         · have hsum : μ * 2 ^ b * #(T b) * N ≤ 2 ^ κ * N := by
-            calc μ * 2 ^ b * #(T b) * N = ∑ _m ∈ T b, μ * 2 ^ b * N := by
-                  rw [sum_const, smul_eq_mul]; ring
+            calc μ * 2 ^ b * #(T b) * N = ∑ _m ∈ T b, μ * 2 ^ b * N := by sum_ring
               _ ≤ ∑ m ∈ T b, 2 ^ κ * countFrom g V (p ++ List.ofFn m) :=
                   sum_le_sum fun m hm => (mem_filter.1 hm).2.le
               _ ≤ ∑ m, 2 ^ κ * countFrom g V (p ++ List.ofFn m) :=
@@ -419,9 +419,7 @@ theorem one_sub_le_value (B Z K : ℕ) (hBK : B ≤ K) (hZ : B + K ≤ Z) (V : L
                 if 2 ^ β ≤ countFrom g V (p ++ List.ofFn m) then 2 ^ β else 0 :=
               sum_le_sum fun m _ => le_sum_two_pow B _ (hlt m)
           _ = ∑ β ∈ range (B + 1), 2 ^ β * #(U β) := by
-              rw [sum_comm]
-              refine sum_congr rfl fun β _ => ?_
-              rw [← sum_filter, sum_const, smul_eq_mul, mul_comm]
+              sum_ring [U, Finset.card_filter, mul_ite, mul_one, mul_zero]
       obtain ⟨β, hβ, hβU⟩ : ∃ β ∈ range (B + 1), 2 ^ κ ≤ (B + 1) * (2 ^ β * #(U β)) :=
         exists_le_of_card_mul_le_sum nonempty_range_add_one <| by
           rw [card_range, ← mul_sum]; exact Nat.mul_le_mul_left (B + 1) hsumU
