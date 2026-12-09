@@ -1,9 +1,9 @@
 # Project Instructions
 
 cslib-frontier is the frontier formalization library for **cslib** (`leanprover/cslib`) in Lean 4
-(algorithms, data structures, complexity, cryptography, logic, computation models). Library modules
-must upstream unchanged apart from `CslibFrontier.` → `Cslib.`, except documented Mathlib-bound math
-or scaffolding marked `-- upstream:`. Follow pinned cslib conventions
+(algorithms, data structures, complexity, cryptography, logic, models). Modules must upstream
+unchanged apart from `CslibFrontier.` → `Cslib.`, except documented Mathlib math or
+`-- upstream:` scaffolding. Follow pinned cslib conventions
 (`.lake/packages/cslib/{AGENTS,CONTRIBUTING,CODESTYLE}.md`). Workflow, validation, and layout live
 here, in `policy/`, and in `CONTRIBUTING.md`; `ROADMAP.md` and `roadmap/` track open directions.
 
@@ -129,13 +129,13 @@ and API quality (one reviewer suffices unless expertise is missing):
    [review record](policy/review.md#review-record) (callers, nearest results, strength, proofs,
    removals). Lean cannot check fidelity.
 
-Substantial post-review changes need fresh whole review by a new reviewer; deltas keep approval
-only if a coordinator verifies semantics, exports, attributes, imports, and automation. Agent
-review is the gate (except net-positive meta-dir PRs under
-[policy/workflow.md](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening),
-never wait for/claim human review); same-account non-authors may review in a separate context (one
-comment naming reviewer, revision, verdict). Cited headlines enter [results inventory](results/README.md)
-only after source check.
+Substantial post-review changes need fresh whole review by a new reviewer; mechanical deltas keep
+approval only if a coordinator verifies semantics, exports, attributes, imports, and automation.
+Independent agent review is required on every PR (never wait for/claim human review; qualifying
+net-positive meta-dir PRs also need maintainer authorization before queueing under
+[policy/workflow.md](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening));
+same-account non-authors may review in a separate context (one comment naming reviewer, revision,
+verdict). Cited headlines enter [results inventory](results/README.md) only after source check.
 
 ### Approve and queue
 
@@ -257,9 +257,9 @@ or `def` bodies ([targeting long proofs](policy/workflow.md#targeting-long-proof
 
 ### Check the API through its callers
 
-Before handoff, inspect a representative caller and nearby implementations; reviewers repeat this.
-Use named fields/semantic facts, one shared-behavior implementation, specializations from general
-bridges, expected public API with private one-proof wrappers, and name the caller in handoff.
+Before handoff, inspect a representative caller and nearby code (reviewers repeat this).
+Use named fields/semantic facts, one shared implementation, specializations from general
+bridges, expected public API with private one-proof wrappers, and name the caller.
 
 ## Writing in issues and PRs
 
@@ -284,10 +284,10 @@ lake exe lint-style
 lake exe checkInitImports
 ```
 
-Must pass before integrating Lean/dep/build changes (hosted CI counts; run `scripts/check.sh`
-locally only when asked or CI unavailable). Iterate with `scripts/check.sh --focused` or
-`--quick --no-full-fallback` (exit 3 → focused checks + CI). Doc-only PRs need link/consistency
-checks. Run `lake exe mk_all` after adding files; tests go in `CslibFrontierTests/`
+Must pass before Lean/dep/build integration (hosted CI counts; run `scripts/check.sh` locally
+only when asked or CI unavailable). Iterate via `scripts/check.sh --focused` or
+`--quick --no-full-fallback` (exit 3 → focused + CI). Doc-only PRs run link/consistency checks.
+Run `lake exe mk_all` for new files; tests go in `CslibFrontierTests/`
 ([details](policy/build-and-files.md#validation-sequence)).
 
 ## File rules
