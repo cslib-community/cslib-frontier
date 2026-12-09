@@ -219,9 +219,9 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥
   set B := ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) with hB_def
   have hp : p = (n : ℝ≥0∞)⁻¹ := by rw [← hacc, toOuterMeasure_eq_tsum_bool]
   have hpr : p + r = 1 := by
-    rw [hp_def, hr_def, ← tsum_add]
-    simpa only [← mul_add] using Cslib.Probability.PMF.tsum_mul_eq_const_of_support ν fun o _ => by
-      by_cases h : tieAccept τ o = true <;> simp [h]
+    rw [hp_def, hr_def, ← tsum_add, ← ν.tsum_coe]
+    refine tsum_congr fun o => ?_
+    by_cases h : tieAccept τ o = true <;> simp [h]
   have hpne : p ≠ ⊤ := by rw [hp]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn.ne')
   have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := by
     rw [← hp]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)

@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.BigOperators
@@ -438,8 +437,8 @@ private theorem expect_uniformError_liftInput_le {n m₀ : ℕ} (f : BooleanFunc
         (𝔼 r : ι → Bool, error (fun i => r (e i))) = 𝔼 u, error u := by
       have hmap := PMF.sum_uniformOfFintype_map_mul (fun (r : ι → Bool) i => r (e i)) error
       rw [PMF.uniformOfFintype_pi_map_comp_embedding (α := Bool) e] at hmap
-      simpa only [PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-        ← Fintype.expect_eq_sum_div_card] using hmap.symm
+      simpa only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+        inv_mul_eq_div, ← Finset.sum_div, ← Fintype.expect_eq_sum_div_card] using hmap.symm
     let e : S ↪ Fin m₀ :=
       ⟨fun i => h i, fun i j hij => Subtype.ext (hinj i.property j.property hij)⟩
     simp_rw [hrestrict]
