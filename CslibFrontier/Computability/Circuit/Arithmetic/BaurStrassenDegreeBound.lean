@@ -18,6 +18,7 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.WireNumber
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
@@ -3357,17 +3358,10 @@ private theorem prodSubEvalMatrix_det_ne_zero {L : Type*} [Field L] {n : ℕ} (h
     exact Finset.sum_congr rfl fun _ _ => by ring
   have hQ0 : Q = 0 := by
     by_contra hne
-    have hsub : Finset.univ.image b ⊆ Q.roots.toFinset := by
-      rintro _ hx
-      obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hx
-      exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hne).mpr (hQ_eval j))
-    have hcard : n ≤ Q.roots.card := by
-      calc n = (Finset.univ.image b).card := by
-              rw [Finset.card_image_of_injective _ hb, Finset.card_fin]
-        _ ≤ Q.roots.toFinset.card := Finset.card_le_card hsub
-        _ ≤ Q.roots.card := Multiset.toFinset_card_le Q.roots
+    have hcard := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := Finset.univ)
+      hne hb.injOn fun j _ => hQ_eval j
     have hdeg : Q.natDegree < n := by nat_degree
-    have hle := hcard.trans (Polynomial.card_roots' Q)
+    rw [Finset.card_univ, Fintype.card_fin] at hcard
     omega
   ext r
   have hcoeff := congrArg (fun f : Polynomial L => f.coeff (n - 1 - r.val)) hQ0

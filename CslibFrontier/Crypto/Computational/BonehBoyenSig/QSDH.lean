@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The `q`-Strong Diffie–Hellman assumption and modulo-`q` polynomial division
@@ -236,38 +235,17 @@ theorem computableInPolyTime_polyProd {γ : Type} {encIn : γ ↪ List Bool}
     (hβ : ComputableInPolyTime β encIn encNat)
     (hmsgs : ComputableInPolyTime msgs encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyProd (q a) (β a) (msgs a))
-      encIn (encList encNat) := by
-  have hzero : ComputableInPolyTime (fun a => decide (q a = 0)) encIn encBool := by fun_prop
-  have hmod : ComputableInPolyTime (fun a => [β a % q a]) encIn (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' hβ hq).prod (ComputableInPolyTime.const []))
-  have hinit : ComputableInPolyTime
-      (fun a => if q a = 0 then ([] : List ℕ) else [β a % q a]) encIn (encList encNat) :=
-    hzero.ite_decide (ComputableInPolyTime.const []) hmod
-  exact PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq hmsgs hinit
+      encIn (encList encNat) :=
+  PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq hmsgs (by realize_ppt)
 
+@[local fun_prop]
 private theorem computableInPolyTime_polyDivLinear_aux :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => polyDivLinear p.1.1 p.1.2 p.2)
       encModPolyArg (encProd (encList encNat) encNat) := by
-  let encStep := encProd (encProd (encProd encNat encNat) (encProd (encList encNat) encNat)) encNat
-  have hrem : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ =>
-        (x.2 % x.1.1.1 + (x.1.1.1 - x.1.1.2 * x.1.2.2 % x.1.1.1)) % x.1.1.1)
-      encStep encNat :=
-    .binary_mod' (.binary_add' (.binary_mod' (by fun_prop) (by fun_prop))
-      (.binary_sub' (by fun_prop) (.binary_mod' (by fun_prop) (by fun_prop)))) (by fun_prop)
-  have hstep : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => polyDivLinearStep x.1.1 x.1.2 x.2)
-      encStep (encProd (encList encNat) encNat) :=
-    (by fun_prop : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => decide (x.1.1.1 = 0)) encStep encBool).ite_decide
-      (by fun_prop) ((by fun_prop : ComputableInPolyTime
-        (fun x : ((ℕ × ℕ) × (List ℕ × ℕ)) × ℕ => x.1.2.2 :: x.1.2.1)
-        encStep (encList encNat)).prod hrem)
   exact (ComputableInPolyTime.foldlWith_spec
-    (par := fun p : (ℕ × ℕ) × List ℕ => p.1) (list := fun p => p.2.reverse)
+    (encA := encNat) (par := fun p : (ℕ × ℕ) × List ℕ => p.1) (list := fun p => p.2.reverse)
     (init := fun _ => ([], 0)) (step := polyDivLinearStep)
-    (by fun_prop) (by polytime) (by fun_prop) hstep
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [polyDivLinearStep])
     (fun p pre acc =>
       if p.1.1 = 0 then acc = ([], 0)
       else (∀ x ∈ acc.1, x < p.1.1) ∧ acc.2 < p.1.1 ∧ acc.1.length ≤ pre.length)
@@ -302,8 +280,8 @@ theorem computableInPolyTime_polyDivLinear {γ : Type} {encIn : γ ↪ List Bool
     (hm : ComputableInPolyTime m encIn encNat)
     (hcs : ComputableInPolyTime cs encIn (encList encNat)) :
     ComputableInPolyTime (fun a => polyDivLinear (q a) (m a) (cs a))
-      encIn (encProd (encList encNat) encNat) :=
-  computableInPolyTime_polyDivLinear_aux.comp ((hq.prod hm).prod hcs)
+      encIn (encProd (encList encNat) encNat) := by
+  realize_ppt
 
 /-! ### The `q`-Strong Diffie–Hellman assumption -/
 

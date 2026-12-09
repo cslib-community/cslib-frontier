@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Matrix.Basis
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
@@ -339,18 +340,6 @@ lemma natDegree_wronskian_le {K : Type*} [CommRing K] {h : ℕ}
   have _ (j : Fin h) (k : ℕ) :=
     (natDegree_iterate_derivative (f j) k).trans ((Nat.sub_le _ _).trans (hd j))
   nat_degree
-
-lemma sum_rootMultiplicity_le_natDegree {K : Type*} [Field K]
-    (f : K[X]) (s : Finset K) :
-    ∑ a ∈ s, f.rootMultiplicity a ≤ f.natDegree := by
-  classical
-  simp only [← count_roots]
-  calc
-    ∑ a ∈ s, f.roots.count a ≤ ∑ a ∈ s ∪ f.roots.toFinset, f.roots.count a :=
-      Finset.sum_le_sum_of_subset Finset.subset_union_left
-    _ = f.roots.card := Multiset.sum_count_eq_card (fun a ha =>
-      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ha))
-    _ ≤ f.natDegree := card_roots' f
 
 lemma wronskian_order_at {K : Type*} [Field K] [CharZero K] {h : ℕ}
     (a : K) (f : Fin h → K[X]) (hf : ∀ j, f j ≠ 0)

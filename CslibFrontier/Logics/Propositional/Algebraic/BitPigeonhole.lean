@@ -146,8 +146,8 @@ private noncomputable def addressBit (R : Type*) [CommRing R] (x : Fin m × Fin 
   ∑ j ∈ univ.filter (fun j : Fin (2 ^ ℓ) => (j : ℕ).testBit x.2), X (x.1, j)
 
 private theorem totalDegree_addressBit_le (x : Fin m × Fin ℓ) :
-    (addressBit R x).totalDegree ≤ 1 :=
-  totalDegree_finsetSum_le fun _ _ => totalDegree_X_le _
+    (addressBit R x).totalDegree ≤ 1 := by
+  total_degree [addressBit]
 
 /-- The factor of the substituted collision clause for the pigeon `i` and the bit `t`. -/
 private noncomputable def addressFactor (R : Type*) [CommRing R] (i : Fin m) (a : Fin ℓ → Bool)
@@ -156,9 +156,7 @@ private noncomputable def addressFactor (R : Type*) [CommRing R] (i : Fin m) (a 
 
 private theorem totalDegree_addressFactor_le (i : Fin m) (a : Fin ℓ → Bool) (t : Fin ℓ) :
     (addressFactor R i a t).totalDegree ≤ 1 := by
-  have := totalDegree_addressBit_le (R := R) (i, t)
-  unfold addressFactor
-  split_ifs <;> total_degree
+  total_degree [addressFactor, addressBit]
 
 /-- Modulo the axioms of the pigeon `i`, the product saying that its address is `a` is the variable
 for the hole with the address `a`. -/
@@ -209,8 +207,8 @@ private theorem aeval_addressBit_bitHoleClause_mem {i i' : Fin m} (h : i ≠ i')
       (∏ t, addressFactor R i' a t) * (∏ t, addressFactor R i a t - X (i, j)) +
         X (i, j) * (∏ t, addressFactor R i' a t - X (i', j)) + X (i, j) * X (i', j) := by
     ring
-  have hfac := totalDegree_addressFactor_le (m := m) (ℓ := ℓ) (R := R)
-  have hP (p : Fin m) : (∏ t, addressFactor R p a t).totalDegree ≤ ℓ := by total_degree
+  have hP (p : Fin m) : (∏ t, addressFactor R p a t).totalDegree ≤ ℓ := by
+    total_degree [totalDegree_addressFactor_le]
   have hPX (p : Fin m) : (∏ t, addressFactor R p a t - X (p, j)).totalDegree ≤ max ℓ 1 := by
     total_degree
   rw [heq, eq]
@@ -273,9 +271,7 @@ theorem two_pow_lt_six_mul_of_refutableInDegree_bitPigeonhole {m ℓ d : ℕ} (h
     fun g hg => by
       obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hg
       obtain ⟨i, i', a, -, rfl⟩ := CNF.mem_bitPigeonhole.1 hc
-      refine (Clause.totalDegree_toBoolPoly_le _).trans ?_
-      rw [CNF.length_bitHoleClause]
-      omega
+      total_degree [Clause.totalDegree_toBoolPoly_le, CNF.length_bitHoleClause]
   have := le_of_pc_refutableInDegree_algFPHP Nat.one_le_two_pow
     (refutableInDegree_algFPHP_of_bitPigeonhole hpc (by omega) (by omega))
   -- `2 ^ k` is not a multiple of three

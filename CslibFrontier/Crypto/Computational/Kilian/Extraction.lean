@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
@@ -19,7 +20,6 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
 
 /-!
@@ -337,16 +337,7 @@ private theorem computableInPolyTime_listSet {β Γ : Type} {encB : β ↪ List 
     (hv : ComputableInPolyTime v encIn encB) :
     ComputableInPolyTime (fun x => (l x).set (i x) (v x)) encIn (encList encB) := by
   simp_rw [listSet_eq_map_zipIdx]
-  have hzip : ComputableInPolyTime (fun x => (l x).zipIdx) encIn
-      (encList (encProd encB encUnary)) :=
-    (ComputableInPolyTime.zipIdx encB).comp hl
-  refine ComputableInPolyTime.mapWithInput hzip ?_
-  have htest : ComputableInPolyTime
-      (fun p : Γ × (β × ℕ) => p.2.2 == i p.1)
-      (encProd encIn (encProd encB encUnary)) encBool :=
-    ComputableInPolyTime.beq (encB := encUnary) (by fun_prop)
-      (hi.comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.ite htest (hv.comp (ComputableInPolyTime.fst _ _)) (by fun_prop)
+  realize_ppt
 
 private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → List Bool → List Bool}
     {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
@@ -403,15 +394,11 @@ private theorem computableInPolyTime_kilianExtractTableFromRuns
       (fun a => kilianExtractTableFromRuns H V (k a) (x a) (root a) (runs a))
       encIn encBits := by
   have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have hlenVec : ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary := by
-    realize_ppt
-  have hopen := computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns
-  have hvec := computableInPolyTime_merkleExtractVector hlenVec
-    (ComputableInPolyTime.const [false]) hopen
-  unfold kilianExtractTableFromRuns
-  exact ComputableInPolyTime.mapToBitsWithInput hvec
-    ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-      (ComputableInPolyTime.snd encIn encBits))
+  have _ := computableInPolyTime_merkleExtractVector (by realize_ppt :
+      ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary)
+    (ComputableInPolyTime.const [false])
+    (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns)
+  realize_ppt [kilianExtractTableFromRuns]
 
 private abbrev KilianStage0 (α : Type) := (ℕ × List Bool) × KilianCommitment α
 private abbrev KilianStage1 (α : Type) := KilianStage0 α × List Bool
@@ -1123,19 +1110,9 @@ theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List B
     dsimp only [θ]
     rw [mul_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
     cast_nlinarith
-  have hexpPow : (1 - θ) ^ T n ≤ (1 / 2 : ℝ) ^ n := by
-    have h1θ : 0 ≤ 1 - θ := sub_nonneg.mpr hθ1
-    have hstep1 : (1 - θ) ^ T n ≤ (Real.exp (-θ)) ^ T n :=
-      pow_le_pow_left₀ h1θ (Real.one_sub_le_exp_neg θ) (T n)
-    have hprod : (-θ) * (T n : ℝ) = (n : ℝ) * (-1) := by
-      dsimp only [θ, T]
-      push_cast
-      field_simp
-    have hstep2 : (Real.exp (-θ)) ^ T n = (Real.exp (-1)) ^ n := by
-      rw [← Real.exp_natCast_mul, mul_comm, hprod, Real.exp_natCast_mul]
-    have hstep3 : (Real.exp (-1)) ^ n ≤ (1 / 2 : ℝ) ^ n :=
-      pow_le_pow_left₀ (Real.exp_pos (-1)).le Real.exp_neg_one_lt_half.le n
-    exact hstep1.trans (hstep2 ▸ hstep3)
+  have hexpPow : (1 - θ) ^ T n ≤ (1 / 2 : ℝ) ^ n :=
+    (Real.one_sub_pow_le_exp hθ1 (c := (n : ℝ)) (by
+      dsimp only [θ, T]; push_cast; field_simp; rfl)).trans (Real.exp_le_half_pow n le_rfl)
   rw [← NNReal.coe_le_coe]
   simp only [Game.succProbability, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv,
     NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal, ν₁, ν₂, ν₃, NNReal.coe_pow,

@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.GaussLemma
@@ -230,12 +232,9 @@ theorem card_sub_natDegree_swap_le_filter_map_ne_zero [DecidableEq F]
     rw [coeff_natDegree]
     exact leadingCoeff_ne_zero.2 hp
   have hzero : (A.filter fun x => p.map (evalRingHom x) = 0).card ≤ (swap p).natDegree :=
-    (card_le_degree_of_subset_roots (p := p.coeff p.natDegree) fun x hx => by
-      rw [mem_roots hcoeff, IsRoot.def]
-      have hmap := (mem_filter.1 (show x ∈ A.filter (fun x => p.map (evalRingHom x) = 0)
-        from hx)).2
+    (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hcoeff fun x hx => by
       simpa only [coeff_map, coe_evalRingHom, coeff_zero] using
-        congrArg (fun q : F[X] => q.coeff p.natDegree) hmap).trans
+        congrArg (fun q : F[X] => q.coeff p.natDegree) (mem_filter.1 hx).2).trans
       (natDegree_coeff_le_natDegree_swap p _)
   have hcount := card_filter_add_card_filter_not (s := A) (fun x => p.map (evalRingHom x) = 0)
   change _ + (A.filter fun x => p.map (evalRingHom x) ≠ 0).card = A.card at hcount
@@ -332,15 +331,12 @@ theorem natDegree_le_of_map_eval_eq_mul {f g : F[X][Y]} {m : ℕ} {W : Finset F}
     f.natDegree ≤ m + g.natDegree :=
   natDegree_le_iff_coeff_eq_zero.2 fun t ht =>
     eq_zero_of_degree_lt_of_eval_finset_eq_zero W (by
-      by_cases h0 : f.coeff t = 0
-      · rw [h0, degree_zero]; exact WithBot.bot_lt_coe _
-      · rw [degree_eq_natDegree h0, Nat.cast_lt]
-        exact (natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
+      have := natDegree_coeff_le_natDegree_swap f t
+      nat_degree) fun w hw => by
       obtain ⟨p, hp, hfw⟩ := hmap w hw
       have hc : (f.coeff t).eval w = (g.map (evalRingHom w) * p).coeff t := by
         simpa only [coeff_map, coe_evalRingHom] using congrArg (fun q : F[X] => q.coeff t) hfw
-      exact hc ▸ coeff_eq_zero_of_natDegree_lt
-        ((natDegree_mul_le.trans (Nat.add_le_add natDegree_map_le hp)).trans_lt (by omega))
+      exact hc ▸ coeff_eq_zero_of_natDegree_lt (by nat_degree)
 
 /-- A bivariate quotient with the slice degree bounds and agreement on every specialization
 where the denominator is nonzero. The numerator's two degree budgets divided by the respective

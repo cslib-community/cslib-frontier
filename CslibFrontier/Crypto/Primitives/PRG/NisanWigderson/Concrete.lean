@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -243,13 +244,10 @@ private theorem toReal_realExperiment_nwWireTest {ℓ n a m : ℕ} (D : Design �
 
 private theorem toReal_idealExperiment_nwWireTest (m : ℕ) (i : Fin m) :
     (Generator.idealExperiment (nwWireTest m i) true).toReal = (1 / 2 : ℝ) := by
-  classical
-  have hlaw : Generator.idealExperiment (nwWireTest m i) = PMF.uniformOfFintype Bool := by
-    unfold nwWireTest
-    rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
-    exact PMF.pi_map_eval (fun _ : Fin m => PMF.uniformOfFintype Bool) i
-  rw [hlaw, PMF.uniformOfFintype_apply, Fintype.card_bool, ENNReal.toReal_inv]
-  norm_num
+  unfold nwWireTest
+  rw [Generator.idealExperiment, ← PMF.pi_uniformOfFintype]
+  change (((PMF.pi fun _ : Fin m => PMF.uniformOfFintype Bool).map (· i)) true).toReal = 1 / 2
+  rw [PMF.pi_map_eval, PMF.uniformOfFintype_bool_apply_toReal]
 
 /-- **Exact `0`-gate projection advantage against Nisan–Wigderson**: for every design `D`, Boolean
 function `f`, and coordinate `i : Fin m`, the `0`-gate test `nwWireTest m i` achieves distinguishing

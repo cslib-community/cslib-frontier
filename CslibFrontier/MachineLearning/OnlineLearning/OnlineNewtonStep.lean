@@ -174,28 +174,24 @@ theorem IsExpConcaveOn.quadratic_lower_bound {E : Type*} [NormedAddCommGroup E]
     (hx : x ∈ K) (hy : y ∈ K) (hg : HasGradientWithinAt f g K x)
     (hbound : -(3 / 4 : ℝ) ≤ 2 * β * ⟪g, y - x⟫) :
     f x + ⟪g, y - x⟫ + β / 2 * ⟪g, y - x⟫ ^ 2 ≤ f y := by
-  have h2β_ec := hf.mono (by positivity : 0 < 2 * β) h2β
-  have hneg_conv : ConvexOn ℝ K (fun z => -Real.exp (-(2 * β) * f z)) := h2β_ec.2.neg
-  have hfd_f : HasFDerivWithinAt f (InnerProductSpace.toDual ℝ E g) K x := hg.hasFDerivWithinAt
-  have hfd_arg : HasFDerivWithinAt (fun z => -(2 * β) * f z)
-      (-(2 * β) • InnerProductSpace.toDual ℝ E g) K x := hfd_f.const_mul (-(2 * β))
+  have hneg_conv : ConvexOn ℝ K (fun z => -Real.exp (-(2 * β) * f z)) :=
+    (hf.mono (by positivity) h2β).2.neg
   have hfd_exp : HasFDerivWithinAt (fun z => Real.exp (-(2 * β) * f z))
       (Real.exp (-(2 * β) * f x) • (-(2 * β) • InnerProductSpace.toDual ℝ E g)) K x := by
     simpa only [Function.comp_def] using
-      (Real.hasDerivAt_exp (-(2 * β) * f x)).comp_hasFDerivWithinAt x hfd_arg
+      (Real.hasDerivAt_exp (-(2 * β) * f x)).comp_hasFDerivWithinAt x
+        (hg.hasFDerivWithinAt.const_mul (-(2 * β)))
   have htan := hneg_conv.add_le_of_hasFDerivWithinAt hx hy hfd_exp.neg
   simp only [neg_apply, smul_apply, InnerProductSpace.toDual_apply_apply, smul_eq_mul] at htan
-  have hexp_pos : 0 < Real.exp (-(2 * β) * f x) := Real.exp_pos _
   have hdiv : Real.exp (-(2 * β) * (f y - f x)) ≤ 1 - 2 * β * ⟪g, y - x⟫ := by
-    have hmul : Real.exp (-(2 * β) * f y) ≤
-        Real.exp (-(2 * β) * f x) * (1 - 2 * β * ⟪g, y - x⟫) := by linarith
     have heq : Real.exp (-(2 * β) * (f y - f x)) =
         Real.exp (-(2 * β) * f y) / Real.exp (-(2 * β) * f x) := by
-      rw [← Real.exp_sub]; congr 1; ring
-    rw [heq, div_le_iff₀ hexp_pos]
+      rw [← Real.exp_sub]
+      congr 1
+      ring
+    rw [heq, div_le_iff₀ (Real.exp_pos _)]
     linarith
-  have hquad := hdiv.trans (one_sub_le_exp_neg_sub_sq_div_four hbound)
-  have harg := Real.exp_le_exp.mp hquad
+  have harg := Real.exp_le_exp.mp (hdiv.trans (one_sub_le_exp_neg_sub_sq_div_four hbound))
   nlinarith
 
 /-- **Quadratic lower bound under diameter and gradient bounds** [Hazan2022, HazanAgarwalKale2007]:
@@ -224,70 +220,63 @@ theorem isExpConcaveOn_sq_norm_sub {E : Type*} [NormedAddCommGroup E] [InnerProd
   set α := 1 / (2 * B ^ 2)
   have hα : 0 < α := by positivity
   refine ⟨hα, hK, fun x hx y hy a b ha hb hab => ?_⟩
-  -- Restrict to the 1D segment `φ t = (1 - t) • x + t • y` for `t ∈ [0, 1]`.
-  let φ : ℝ → E := fun t => x + t • (y - x)
-  have hφ_mem : ∀ t ∈ Icc (0 : ℝ) 1, φ t ∈ K := fun t ht => by
-    have heq : φ t = (1 - t) • x + t • y := by
-      dsimp only [φ]; module
-    rw [heq]
-    exact hK hx hy (sub_nonneg.mpr ht.2) ht.1 (by ring)
   set v := y - x
   set u := x - c
-  let q : ℝ → ℝ := fun t => ‖u + t • v‖ ^ 2
-  let ψ : ℝ → ℝ := fun t => Real.exp (-α * q t)
-  have hq_eq (t : ℝ) : q t = ‖u‖ ^ 2 + 2 * ⟪u, v⟫ * t + ‖v‖ ^ 2 * t ^ 2 := by
-    dsimp only [q]
+  set c₁ := ⟪u, v⟫
+  set c₂ := ‖v‖ ^ 2
+  let q (t : ℝ) := ‖u‖ ^ 2 + 2 * c₁ * t + c₂ * t ^ 2
+  let ψ (t : ℝ) := Real.exp (-α * q t)
+  have hq_norm (t : ℝ) : q t = ‖u + t • v‖ ^ 2 := by
+    dsimp only [q, c₁, c₂]
     rw [norm_add_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
     ring
-  have hq1 (t : ℝ) : HasDerivAt q (2 * ⟪u + t • v, v⟫) t := by
-    have hpoly : HasDerivAt (fun s => ‖u‖ ^ 2 + 2 * ⟪u, v⟫ * s + ‖v‖ ^ 2 * s ^ 2)
-        (0 + 2 * ⟪u, v⟫ * 1 + ‖v‖ ^ 2 * (2 * t ^ (2 - 1))) t :=
-      ((hasDerivAt_const t _).add ((hasDerivAt_id' t).const_mul _)).add
-        ((hasDerivAt_pow 2 t).const_mul _)
-    convert hpoly using 1
-    · funext s; exact hq_eq s
-    · rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]; ring
-  have hψ1 (t : ℝ) : HasDerivAt ψ (-α * (2 * ⟪u + t • v, v⟫) * ψ t) t := by
-    convert ((hq1 t).const_mul (-α)).exp using 1
-    dsimp only [ψ]; ring
-  have hψ2 (t : ℝ) : HasDerivAt (fun s => -α * (2 * ⟪u + s • v, v⟫) * ψ s)
-      (2 * α * ψ t * (2 * α * ⟪u + t • v, v⟫ ^ 2 - ‖v‖ ^ 2)) t := by
-    have hlin : HasDerivAt (fun s => -α * (2 * (⟪u, v⟫ + s * ‖v‖ ^ 2)))
-        (-α * (2 * (0 + 1 * ‖v‖ ^ 2))) t :=
-      (((hasDerivAt_const t _).add ((hasDerivAt_id' t).mul_const _)).const_mul 2).const_mul (-α)
-    have hlin' : HasDerivAt (fun s => -α * (2 * ⟪u + s • v, v⟫)) (-2 * α * ‖v‖ ^ 2) t := by
-      convert hlin using 1
-      · funext s; rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]
-      · ring
-    convert hlin'.mul (hψ1 t) using 1
+  have hψ1 (t : ℝ) : HasDerivAt ψ (-2 * α * (c₁ + c₂ * t) * ψ t) t := by
+    have hq1 : HasDerivAt q (2 * (c₁ + c₂ * t)) t := by
+      convert ((hasDerivAt_const t (‖u‖ ^ 2)).add ((hasDerivAt_id' t).const_mul (2 * c₁))).add
+        ((hasDerivAt_pow 2 t).const_mul c₂) using 1
+      ring
+    convert (hq1.const_mul (-α)).exp using 1
+    dsimp only [ψ]
+    ring
+  have hψ2 (t : ℝ) : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s) * ψ s)
+      (2 * α * ψ t * (2 * α * (c₁ + c₂ * t) ^ 2 - c₂)) t := by
+    have hlin : HasDerivAt (fun s => -2 * α * (c₁ + c₂ * s)) (-2 * α * c₂) t := by
+      convert (((hasDerivAt_const t c₁).add ((hasDerivAt_id' t).const_mul c₂)).const_mul
+        (-2 * α)) using 1
+      ring
+    convert hlin.mul (hψ1 t) using 1
     ring
   have hanti : AntitoneOn (deriv ψ) (Icc 0 1) := by
-    have heq : deriv ψ = fun s => -α * (2 * ⟪u + s • v, v⟫) * ψ s :=
-      funext fun s => (hψ1 s).deriv
-    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 1) ?_ ?_ ?_
-    · rw [heq]
-      exact (continuous_iff_continuousAt.mpr fun s =>
-        (hψ2 s).differentiableAt.continuousAt).continuousOn
-    · rw [heq]
-      exact fun t _ => (hψ2 t).differentiableAt.differentiableWithinAt
-    · intro t ht
-      rw [heq, (hψ2 t).deriv]
-      have ht_mem : φ t ∈ K := hφ_mem t (interior_subset ht)
-      have hnorm : ‖u + t • v‖ ≤ B := by
-        have hEq : u + t • v = φ t - c := by dsimp only [u, v, φ]; abel
-        rw [hEq]
-        exact hbound _ ht_mem
-      have hcs : ⟪u + t • v, v⟫ ^ 2 ≤ B ^ 2 * ‖v‖ ^ 2 := by
-        have h1 : |⟪u + t • v, v⟫| ≤ B * ‖v‖ :=
-          (abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right hnorm (norm_nonneg v))
-        calc ⟪u + t • v, v⟫ ^ 2 = |⟪u + t • v, v⟫| ^ 2 := (sq_abs _).symm
-          _ ≤ (B * ‖v‖) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) h1 2
-          _ = B ^ 2 * ‖v‖ ^ 2 := mul_pow _ _ _
-      have hnonpos : 2 * α * ⟪u + t • v, v⟫ ^ 2 - ‖v‖ ^ 2 ≤ 0 := by
-        have h2α : 2 * α * B ^ 2 = 1 := by dsimp only [α]; field_simp
-        have hmul := mul_le_mul_of_nonneg_left hcs (by positivity : 0 ≤ 2 * α)
-        nlinarith
-      exact mul_nonpos_of_nonneg_of_nonpos (by positivity) hnonpos
+    have heq : deriv ψ = fun s => -2 * α * (c₁ + c₂ * s) * ψ s := funext fun s => (hψ1 s).deriv
+    refine antitoneOn_of_deriv_nonpos (convex_Icc 0 1)
+      (heq ▸ (continuous_iff_continuousAt.mpr fun s =>
+        (hψ2 s).differentiableAt.continuousAt).continuousOn)
+      (heq ▸ fun t _ => (hψ2 t).differentiableAt.differentiableWithinAt) fun t ht => ?_
+    rw [heq, (hψ2 t).deriv]
+    have ht_mem : (1 - t) • x + t • y ∈ K :=
+      hK hx hy (sub_nonneg.mpr (interior_subset ht).2) (interior_subset ht).1 (by ring)
+    have hnorm : ‖u + t • v‖ ≤ B := by
+      have hEq : u + t • v = (1 - t) • x + t • y - c := by
+        dsimp only [u, v]
+        module
+      exact hEq ▸ hbound _ ht_mem
+    have hinner : c₁ + c₂ * t = ⟪u + t • v, v⟫ := by
+      rw [inner_add_left, real_inner_smul_left, real_inner_self_eq_norm_sq]
+      dsimp only [c₁, c₂]
+      ring
+    have hcs : (c₁ + c₂ * t) ^ 2 ≤ B ^ 2 * c₂ := by
+      rw [hinner, ← sq_abs ⟪u + t • v, v⟫, ← mul_pow]
+      exact pow_le_pow_left₀ (abs_nonneg _)
+        ((abs_real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right hnorm (norm_nonneg v))) 2
+    have h2α : 2 * α * B ^ 2 = 1 := by
+      dsimp only [α]
+      field_simp
+    have hle : 2 * α * (c₁ + c₂ * t) ^ 2 ≤ c₂ :=
+      calc 2 * α * (c₁ + c₂ * t) ^ 2
+          ≤ 2 * α * (B ^ 2 * c₂) := mul_le_mul_of_nonneg_left hcs (by positivity)
+        _ = (2 * α * B ^ 2) * c₂ := by ring
+        _ = c₂ := by rw [h2α, one_mul]
+    exact mul_nonpos_of_nonneg_of_nonpos (by positivity) (sub_nonpos.mpr hle)
   have hconc : ConcaveOn ℝ (Icc (0 : ℝ) 1) ψ :=
     AntitoneOn.concaveOn_of_deriv (convex_Icc 0 1)
       ((continuous_iff_continuousAt.mpr fun t =>
@@ -295,19 +284,20 @@ theorem isExpConcaveOn_sq_norm_sub {E : Type*} [NormedAddCommGroup E] [InnerProd
       (fun t _ => (hψ1 t).differentiableAt.differentiableWithinAt)
       (hanti.mono interior_subset)
   have hval := hconc.2 (left_mem_Icc.mpr zero_le_one) (right_mem_Icc.mpr zero_le_one) ha hb hab
-  have h0 : ψ 0 = Real.exp (-α * ‖x - c‖ ^ 2) := by simp [ψ, q, u]
+  have h0 : ψ 0 = Real.exp (-α * ‖x - c‖ ^ 2) := by simp [ψ, hq_norm, u]
   have h1 : ψ 1 = Real.exp (-α * ‖y - c‖ ^ 2) := by
-    have hvec : u + (1 : ℝ) • v = y - c := by dsimp only [u, v]; module
-    simp only [ψ, q, hvec]
+    have hvec : u + (1 : ℝ) • v = y - c := by
+      dsimp only [u, v]
+      module
+    simp only [ψ, hq_norm, hvec]
   have hmid : ψ (a • (0 : ℝ) + b • (1 : ℝ)) = Real.exp (-α * ‖a • x + b • y - c‖ ^ 2) := by
     have hvec : u + (a • (0 : ℝ) + b • (1 : ℝ)) • v = a • x + b • y - c := by
       dsimp only [u, v]
       simp only [smul_eq_mul, mul_zero, mul_one, zero_add]
       rw [show a = 1 - b by linarith]
       module
-    simp only [ψ, q, hvec]
-  rw [h0, h1, hmid] at hval
-  exact hval
+    simp only [ψ, hq_norm, hvec]
+  rwa [h0, h1, hmid] at hval
 
 end ExpConcave
 
@@ -342,37 +332,27 @@ theorem mahalanobisSq_vecMulVec (g v : EuclideanSpace ℝ (Fin d)) :
     EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm g.ofLp v.ofLp, sq]
 
 open scoped MatrixOrder in
+private theorem sqrt_symm_mul_det {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
+    (CFC.sqrt A)ᵀ = CFC.sqrt A ∧ CFC.sqrt A * CFC.sqrt A = A ∧ (CFC.sqrt A).det ≠ 0 :=
+  ⟨hA.isStrictlyPositive.sqrt.posDef.isHermitian.isSymm.eq,
+    CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg, hA.isStrictlyPositive.sqrt.posDef.det_pos.ne'⟩
+
+open scoped MatrixOrder in
 /-- The symmetric positive-definite square root `CFC.sqrt A` as a continuous linear equivalence on
 `EuclideanSpace ℝ (Fin d)`. -/
 private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
-    EuclideanSpace ℝ (Fin d) ≃L[ℝ] EuclideanSpace ℝ (Fin d) := by
-  set S := CFC.sqrt A
-  have hSdet : S.det = √A.det := by simpa using hA.posSemidef.det_sqrt
-  have hSdet0 : S.det ≠ 0 := by rw [hSdet]; exact (Real.sqrt_pos.mpr hA.det_pos).ne'
-  have hSS : S * S⁻¹ = 1 := mul_nonsing_inv S (isUnit_iff_ne_zero.mpr hSdet0)
-  have hS'S : S⁻¹ * S = 1 := nonsing_inv_mul S (isUnit_iff_ne_zero.mpr hSdet0)
-  refine LinearEquiv.toContinuousLinearEquiv
-    { toLinearMap := S.toEuclideanLin
-      invFun := S⁻¹.toEuclideanLin
-      left_inv := fun v => by
-        apply PiLp.ext
-        intro i
-        change (S⁻¹ *ᵥ (S *ᵥ v.ofLp)) i = v.ofLp i
-        rw [mulVec_mulVec, hS'S, one_mulVec]
-      right_inv := fun v => by
-        apply PiLp.ext
-        intro i
-        change (S *ᵥ (S⁻¹ *ᵥ v.ofLp)) i = v.ofLp i
-        rw [mulVec_mulVec, hSS, one_mulVec] }
-
-open scoped MatrixOrder in
-private theorem sqrt_symm_mul_det {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
-    (CFC.sqrt A)ᵀ = CFC.sqrt A ∧ CFC.sqrt A * CFC.sqrt A = A ∧ (CFC.sqrt A).det ≠ 0 := by
-  refine ⟨(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.isSymm.eq,
-    CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg, ?_⟩
-  have hdet : (CFC.sqrt A).det = √A.det := by simpa using hA.posSemidef.det_sqrt
-  rw [hdet]
-  exact (Real.sqrt_pos.mpr hA.det_pos).ne'
+    EuclideanSpace ℝ (Fin d) ≃L[ℝ] EuclideanSpace ℝ (Fin d) :=
+  LinearEquiv.toContinuousLinearEquiv
+    { toLinearMap := (CFC.sqrt A).toEuclideanLin
+      invFun := (CFC.sqrt A)⁻¹.toEuclideanLin
+      left_inv := fun v => PiLp.ext fun i => by
+        change ((CFC.sqrt A)⁻¹ *ᵥ (CFC.sqrt A *ᵥ v.ofLp)) i = v.ofLp i
+        rw [mulVec_mulVec, nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr (sqrt_symm_mul_det hA).2.2),
+          one_mulVec]
+      right_inv := fun v => PiLp.ext fun i => by
+        change (CFC.sqrt A *ᵥ ((CFC.sqrt A)⁻¹ *ᵥ v.ofLp)) i = v.ofLp i
+        rw [mulVec_mulVec, mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr (sqrt_symm_mul_det hA).2.2),
+          one_mulVec] }
 
 open scoped MatrixOrder in
 private theorem inner_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
@@ -479,9 +459,8 @@ theorem mahalanobisProj_eq_iff_isMinOn {K : Set (EuclideanSpace ℝ (Fin d))}
     Cslib.metricProjection_eq_iff_forall_norm_le hc' hK' (Set.mem_image_of_mem _ hx)]
   have hneg (v : EuclideanSpace ℝ (Fin d)) :
       mahalanobisSq A (y - v) = mahalanobisSq A (v - y) := by
-    simp only [mahalanobisSq]
-    have : (y - v).ofLp = -(v - y).ofLp := by ext i; simp
-    rw [this, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
+    simp only [mahalanobisSq, show (y - v).ofLp = -(v - y).ofLp from congrArg WithLp.ofLp
+      (neg_sub v y).symm, mulVec_neg, dotProduct_neg, neg_dotProduct, neg_neg]
   constructor
   · intro h z hz
     have hle := h (sqrtEquiv hA z) (Set.mem_image_of_mem _ hz)
@@ -569,35 +548,30 @@ with `0 < d`, `Real.log A.det ≤ d * Real.log (A.trace / d)`. -/
 theorem log_det_le_card_mul_log_trace_div {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)
     (hd : 0 < d) :
     Real.log A.det ≤ (d : ℝ) * Real.log (A.trace / d) := by
+  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
   have hdet_eq : A.det = ∏ i : Fin d, hA.isHermitian.eigenvalues i := by
     simpa using hA.isHermitian.det_eq_prod_eigenvalues
   have htr_eq : A.trace = ∑ i : Fin d, hA.isHermitian.eigenvalues i := by
     simpa using hA.isHermitian.trace_eq_sum_eigenvalues
-  have heig_pos : ∀ i : Fin d, 0 < hA.isHermitian.eigenvalues i := hA.eigenvalues_pos
+  have heig_pos := hA.eigenvalues_pos
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have htr_pos : 0 < A.trace := by
-    rw [htr_eq]
-    exact Finset.sum_pos (fun i _ => heig_pos i) (Finset.univ_nonempty_iff.mpr ⟨⟨0, hd⟩⟩)
   set μ := A.trace / d
+  have htr_pos : 0 < A.trace := hA.trace_pos
   have hμ_pos : 0 < μ := div_pos htr_pos hd_pos
-  have hlog_det : Real.log A.det = ∑ i : Fin d, Real.log (hA.isHermitian.eigenvalues i) := by
-    rw [hdet_eq, Real.log_prod fun i _ => (heig_pos i).ne']
-  have hsum_le : ∑ i : Fin d, (Real.log (hA.isHermitian.eigenvalues i) - Real.log μ) ≤ 0 := by
-    calc ∑ i : Fin d, (Real.log (hA.isHermitian.eigenvalues i) - Real.log μ)
-        = ∑ i : Fin d, Real.log (hA.isHermitian.eigenvalues i / μ) :=
+  have hsum_le : ∑ i : Fin d, (Real.log (hA.isHermitian.eigenvalues i) - Real.log μ) ≤ 0 :=
+    calc _ = ∑ i : Fin d, Real.log (hA.isHermitian.eigenvalues i / μ) :=
           Finset.sum_congr rfl fun i _ => (Real.log_div (heig_pos i).ne' hμ_pos.ne').symm
       _ ≤ ∑ i : Fin d, (hA.isHermitian.eigenvalues i / μ - 1) :=
           Finset.sum_le_sum fun i _ =>
             Real.log_le_sub_one_of_pos (div_pos (heig_pos i) hμ_pos)
-      _ = (∑ i : Fin d, hA.isHermitian.eigenvalues i) / μ - (d : ℝ) := by
-          rw [Finset.sum_sub_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ,
-            Fintype.card_fin, nsmul_eq_mul, mul_one]
+      _ = A.trace / μ - (d : ℝ) := by
+          rw [Finset.sum_sub_distrib, ← Finset.sum_div, ← htr_eq, Finset.sum_const,
+            Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
       _ = 0 := by
-          rw [← htr_eq]
           dsimp only [μ]
-          field_simp
+          field_simp [htr_pos.ne']
           ring
-  rw [hlog_det]
+  rw [hdet_eq, Real.log_prod fun i _ => (heig_pos i).ne']
   rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul] at hsum_le
   linarith
@@ -613,37 +587,24 @@ theorem elliptical_potential_le {ε G : ℝ} (hε : 0 < ε) (hd : 0 < d)
     ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
       (d : ℝ) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
   intro A
-  have hA_psd_sum (t : ℕ) : (∑ s ∈ range t, vecMulVec (g s).ofLp (g s).ofLp).PosSemidef := by
-    induction t with
-    | zero => simpa only [range_zero, sum_empty] using Matrix.PosSemidef.zero
-    | succ t ih =>
-      rw [sum_range_succ]
-      exact ih.add (by simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g t).ofLp)
+  have hA_psd_sum (t : ℕ) : (∑ s ∈ range t, vecMulVec (g s).ofLp (g s).ofLp).PosSemidef :=
+    Matrix.posSemidef_sum (range t) fun s _ => by
+      simpa only [star_trivial] using posSemidef_vecMulVec_self_star (g s).ofLp
   have hA_pd (t : ℕ) : (A t).PosDef := (Matrix.PosDef.one.smul hε).add_posSemidef (hA_psd_sum t)
-  have hstep : ∀ t ∈ range T,
-      (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
-        Real.log (A (t + 1)).det - Real.log (A t).det := fun t _ => by
+  have htele : ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
+      Real.log (A T).det - Real.log (A 0).det := by
+    refine (sum_le_sum fun t _ => ?_).trans_eq (sum_range_sub (fun t => Real.log (A t).det) T)
     have hdiff : A (t + 1) - vecMulVec (g t).ofLp (g t).ofLp = A t := by
       simp only [A, sum_range_succ]
       abel
-    have hdet := det_sub_vecMulVec_self (hA_pd (t + 1)) (g t).ofLp
-    rw [hdiff] at hdet
+    have hdet := hdiff ▸ det_sub_vecMulVec_self (hA_pd (t + 1)) (g t).ofLp
     have hdet1_pos : 0 < (A (t + 1)).det := (hA_pd (t + 1)).det_pos
     have hdet0_pos : 0 < (A t).det := (hA_pd t).det_pos
     have hratio : 1 - (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) =
-        (A t).det / (A (t + 1)).det := by
-      rw [eq_div_iff hdet1_pos.ne']
-      exact hdet.symm
-    have hpos : 0 < 1 - (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) :=
-      hratio ▸ div_pos hdet0_pos hdet1_pos
-    have hlog := Real.log_le_sub_one_of_pos hpos
+        (A t).det / (A (t + 1)).det := (eq_div_iff hdet1_pos.ne').mpr hdet.symm
+    have hlog := Real.log_le_sub_one_of_pos (hratio ▸ div_pos hdet0_pos hdet1_pos)
     rw [hratio, Real.log_div hdet0_pos.ne' hdet1_pos.ne'] at hlog
     linarith
-  have htele : ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp) ≤
-      Real.log (A T).det - Real.log (A 0).det := by
-    calc ∑ t ∈ range T, (g t).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (g t).ofLp)
-        ≤ ∑ t ∈ range T, (Real.log (A (t + 1)).det - Real.log (A t).det) := sum_le_sum hstep
-      _ = Real.log (A T).det - Real.log (A 0).det := sum_range_sub (fun t => Real.log (A t).det) T
   have hA0_det : Real.log (A 0).det = (d : ℝ) * Real.log ε := by
     simp only [A, range_zero, sum_empty, add_zero, Matrix.det_smul, Fintype.card_fin,
       Matrix.det_one, mul_one, Real.log_pow]
@@ -652,34 +613,27 @@ theorem elliptical_potential_le {ε G : ℝ} (hε : 0 < ε) (hd : 0 < d)
       simp only [A, Matrix.trace_add, Matrix.trace_smul, Matrix.trace_one, Fintype.card_fin,
         smul_eq_mul, mul_comm ε (d : ℝ), Matrix.trace_sum]
       congr 1
-      refine Finset.sum_congr rfl fun s _ => ?_
-      simp only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply,
-        ← real_inner_self_eq_norm_sq, EuclideanSpace.inner_eq_star_dotProduct, star_trivial,
-        dotProduct]
+      exact Finset.sum_congr rfl fun s _ => by
+        simp only [Matrix.trace, Matrix.diag_apply, vecMulVec_apply,
+          ← real_inner_self_eq_norm_sq, EuclideanSpace.inner_eq_star_dotProduct, star_trivial,
+          dotProduct]
     rw [htr_eq]
-    have hgs : ∑ s ∈ range T, ‖g s‖ ^ 2 ≤ (T : ℝ) * G ^ 2 := by
-      calc ∑ s ∈ range T, ‖g s‖ ^ 2
-          ≤ ∑ _s ∈ range T, G ^ 2 := sum_le_sum fun s hs =>
-            pow_le_pow_left₀ (norm_nonneg _) (hG s (mem_range.mp hs)) 2
-        _ = (T : ℝ) * G ^ 2 := by simp [sum_const, card_range, nsmul_eq_mul]
+    have hgs : ∑ s ∈ range T, ‖g s‖ ^ 2 ≤ (T : ℝ) * G ^ 2 :=
+      (sum_le_sum fun s hs =>
+        pow_le_pow_left₀ (norm_nonneg _) (hG s (mem_range.mp hs)) 2).trans_eq (by simp)
     linarith
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr hd
-  have htr_pos : 0 < (A T).trace := by
-    have htr_eq := (hA_pd T).isHermitian.trace_eq_sum_eigenvalues
-    simpa only [RCLike.ofReal_real_eq_id, id_eq] using
-      htr_eq.symm ▸ Finset.sum_pos (fun i _ => (hA_pd T).eigenvalues_pos i)
-        (Finset.univ_nonempty_iff.mpr ⟨⟨0, hd⟩⟩)
-  have hamgm := log_det_le_card_mul_log_trace_div (hA_pd T) hd
+  have : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
+  have htr_pos : 0 < (A T).trace := (hA_pd T).trace_pos
   have hlog_mono : Real.log ((A T).trace / (d : ℝ)) - Real.log ε ≤
       Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
     rw [← Real.log_div (div_pos htr_pos hd_pos).ne' hε.ne', div_div]
     refine Real.log_le_log (div_pos htr_pos (mul_pos hd_pos hε)) ?_
-    have heq : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) =
-        ((d : ℝ) * ε + (T : ℝ) * G ^ 2) / ((d : ℝ) * ε) := by field_simp
-    rw [heq]
+    rw [show 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) =
+        ((d : ℝ) * ε + (T : ℝ) * G ^ 2) / ((d : ℝ) * ε) by field_simp]
     exact div_le_div_of_nonneg_right htr (by positivity)
-  have hmul := mul_le_mul_of_nonneg_left hlog_mono hd_pos.le
-  linarith [htele, hA0_det, hamgm, hmul]
+  linarith [htele, hA0_det, log_det_le_card_mul_log_trace_div (hA_pd T) hd,
+    mul_le_mul_of_nonneg_left hlog_mono hd_pos.le]
 
 end EllipticalPotential
 
@@ -815,23 +769,17 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
     positivity
   | succ m =>
     have hpd (t : ℕ) : (A t).PosDef := onsGram_posDef K grad β hε x₀ t
-    let ψ : ℕ → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t z => β / 2 * mahalanobisSq (A (t + 1)) z
-    let gradψ : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d) :=
-      fun t z => β • (A (t + 1)).toEuclideanLin z
-    let primal : ℕ → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t v => √β * ‖sqrtEquiv (hpd (t + 1)) v‖
-    let dual : ℕ → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t a => ‖(sqrtEquiv (hpd (t + 1))).symm a‖ / √β
-    let μ : ℕ → EuclideanSpace ℝ (Fin d) → EuclideanSpace ℝ (Fin d) → ℝ :=
-      fun t v y => β / 2 * ⟪grad t (x t), v - y⟫ ^ 2
+    let ψ (t : ℕ) (z : EuclideanSpace ℝ (Fin d)) := β / 2 * mahalanobisSq (A (t + 1)) z
+    let gradψ (t : ℕ) (z : EuclideanSpace ℝ (Fin d)) := β • (A (t + 1)).toEuclideanLin z
+    let primal (t : ℕ) (v : EuclideanSpace ℝ (Fin d)) := √β * ‖sqrtEquiv (hpd (t + 1)) v‖
+    let dual (t : ℕ) (a : EuclideanSpace ℝ (Fin d)) := ‖(sqrtEquiv (hpd (t + 1))).symm a‖ / √β
+    let μ (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) := β / 2 * ⟪grad t (x t), v - y⟫ ^ 2
     have hB (t : ℕ) (v y : EuclideanSpace ℝ (Fin d)) :
         bregmanDiv (ψ t) (gradψ t) v y = β / 2 * mahalanobisSq (A (t + 1)) (v - y) :=
       bregmanDiv_mahalanobis (hpd (t + 1)) β v y
     have hbase := omd_adaptive_regret_le (K := K) (ψ := ψ) (gradψ := gradψ)
       (primal := primal) (dual := dual) (μ := μ) (f := f) (g := fun t => grad t (x t))
-      (x := x) (u := fun _ => u) (m + 1) (fun _ _ => hu)
-      (fun h => absurd h (Nat.succ_ne_zero m))
+      (x := x) (u := fun _ => u) (m + 1) (fun _ _ => hu) (fun h => absurd h (Nat.succ_ne_zero m))
       (fun _ => hB .. ▸ mul_nonneg (by positivity) (mahalanobisSq_nonneg (hpd _).posSemidef _))
       (fun t _ => by
         dsimp only [primal, dual]
@@ -848,7 +796,7 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
         have hxt : x t ∈ K := ons_mem hcl hK grad β hε hx₀ t
         have hql := (hEC t).quadratic_lower_bound_of_bounds hβ h2β hβGD hxt hu
           (hgrad t (x t) hxt) (hG t (x t) hxt) (hD u hu (x t) hxt)
-        have hinner : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
+        have hneg : ⟪grad t (x t), u - x t⟫ = -⟪grad t (x t), x t - u⟫ := by
           rw [← neg_sub (x t) u, inner_neg_right]
         dsimp only [μ]
         linarith)
@@ -866,20 +814,20 @@ theorem ons_regret_le {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed K) 
       exact hD u hu x₀ hx₀
     have hpot := elliptical_potential_le hε hd (fun t => grad t (x t)) (T := m + 1)
       (fun t _ => hG t (x t) (ons_mem hcl hK grad β hε hx₀ t))
-    have hA_eq (t : ℕ) : A t = ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
-        ∑ s ∈ range t, vecMulVec (grad s (x s)).ofLp (grad s (x s)).ofLp := onsGram_eq ..
-    simp only [← hA_eq] at hpot
     have hdual_le : (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2 ≤
         (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
       calc (1 / 2) * ∑ t ∈ range (m + 1), (dual t (grad t (x t))) ^ 2
           = 1 / (2 * β) * ∑ t ∈ range (m + 1),
-              (grad t (x t)).ofLp ⬝ᵥ ((A (t + 1))⁻¹ *ᵥ (grad t (x t)).ofLp) := by
-            simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div]
+              (grad t (x t)).ofLp ⬝ᵥ
+                ((ε • (1 : Matrix (Fin d) (Fin d) ℝ) +
+                  ∑ s ∈ range (t + 1), vecMulVec (grad s (x s)).ofLp (grad s (x s)).ofLp)⁻¹ *ᵥ
+                  (grad t (x t)).ofLp) := by
+            simp only [dual, div_pow, sq_sqrt hβ.le, norm_sq_sqrtEquiv_symm, ← sum_div, A,
+              onsGram_eq]
             ring
         _ ≤ 1 / (2 * β) * ((d : ℝ) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε))) := by
             gcongr
-        _ = (d : ℝ) / (2 * β) * Real.log (1 + ((m + 1 : ℕ) : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-            ring
+        _ = _ := by ring
     linarith [hstep 0 u (x 0)]
 
 /-- Elementary logarithmic estimate for `T ≥ 2`: `4 * (1 + log (1 + T / 64)) ≤ 5 * log (T + 1)`. -/
@@ -938,9 +886,7 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
     ring
   have h2β : 2 * β ≤ α := h2β_eq.le.trans (min_le_right _ _)
   have hβGD : β * G * D ≤ 1 / 8 := by
-    have hmul : 2 * β * (4 * G * D) ≤ 1 :=
-      (le_div_iff₀ (by positivity)).mp (h2β_eq.le.trans (min_le_left _ _))
-    linarith
+    linarith [(le_div_iff₀ (by positivity)).mp (h2β_eq.le.trans (min_le_left _ _))]
   rcases Nat.lt_or_ge T 2 with hTlt | hTge
   · interval_cases T
     · simp
@@ -949,17 +895,15 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
       have hcs : |⟪grad 0 x₀, u - x₀⟫| ≤ G * D :=
         (abs_real_inner_le_norm _ _).trans
           (mul_le_mul (hG 0 x₀ hx₀) (hD u hu x₀ hx₀) (norm_nonneg _) hG0.le)
-      have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-      have h5d : (1 : ℝ) ≤ 5 * (d : ℝ) * Real.log 2 := by nlinarith
+      have h5d : (1 : ℝ) ≤ 5 * (d : ℝ) * Real.log 2 := by nlinarith [Real.log_two_gt_d9]
       rw [show (1 : ℝ) + 1 = 2 by norm_num]
       nlinarith [(abs_le.mp hcs).1, div_pos one_pos hα, mul_pos hG0 hD0]
   · have hb := ons_regret_le hcl hK hβ hε h2β (hβGD.trans (by norm_num)) hD hG hEC hgrad hx₀ hu T
     have hterm1 : β * ε / 2 * D ^ 2 = 1 / (2 * β) := by
       dsimp only [ε]
       field_simp
-    have harg : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) ≤ 1 + (T : ℝ) / 64 := by
-      calc 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)
-          = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
+    have harg : 1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε) ≤ 1 + (T : ℝ) / 64 :=
+      calc _ = 1 + (T : ℝ) / (d : ℝ) * (β * G * D) ^ 2 := by
             dsimp only [ε]
             field_simp
         _ ≤ 1 + (T : ℝ) * (1 / 8) ^ 2 := by
@@ -976,9 +920,9 @@ theorem ons_regret_le_log {K : Set (EuclideanSpace ℝ (Fin d))} (hcl : IsClosed
     have hlog_nn : 0 ≤ Real.log (1 + (T : ℝ) / 64) :=
       Real.log_nonneg (le_add_of_nonneg_right (by positivity))
     calc ∑ t ∈ range T, (f t (ons K grad β ε x₀ t) - f t u)
-        ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) * G ^ 2 / ((d : ℝ) * ε)) := by
-          rwa [hterm1] at hb
-      _ ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) := by gcongr
+        ≤ 1 / (2 * β) + (d : ℝ) / (2 * β) * Real.log (1 + (T : ℝ) / 64) := by
+          rw [hterm1] at hb
+          exact hb.trans (by gcongr)
       _ ≤ (d : ℝ) * (1 / (2 * β)) * (1 + Real.log (1 + (T : ℝ) / 64)) := by
           rw [div_eq_mul_one_div (d : ℝ) (2 * β)]
           nlinarith [div_pos one_pos (by positivity : 0 < 2 * β)]

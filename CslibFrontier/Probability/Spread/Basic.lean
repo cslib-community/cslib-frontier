@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
 import CslibFrontier.Foundations.Order.UpperLower
+import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Data.Bool.Basic
 import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import Mathlib.Tactic.FieldSimp
@@ -175,13 +176,8 @@ theorem not_isWeaklySmall_of_spread {q : ℝ} (hq : 0 < q) {ν : PMF (Finset ι)
     (hν : IsSpreadLaw q ν) {A : Set (Finset ι)} (hA : ∀ J ∈ ν.support, J ∈ A) :
     ¬ IsWeaklySmall q A := by
   rintro ⟨η, hη⟩
-  have hl : (2 : ℝ) ≤ ∑ J : Finset ι, (ν J).toReal * coverScore q η J := by
-    calc 2 = ∑ J : Finset ι, (ν J).toReal * 2 := by rw [← sum_mul, PMF.sum_toReal]; ring
-      _ ≤ _ := sum_le_sum fun J _ => by
-        by_cases hJ : ν J = 0
-        · simp [hJ]
-        · exact mul_le_mul_of_nonneg_left (hη J (hA J ((PMF.mem_support_iff _ _).mpr hJ)))
-            ENNReal.toReal_nonneg
+  have hl : (2 : ℝ) ≤ ∑ J : Finset ι, (ν J).toReal * coverScore q η J :=
+    PMF.le_sum_toReal_mul_of_support ν fun J hJ => hη J (hA J hJ)
   have hu := average_coverScore_le_one hq hν η
   linarith
 

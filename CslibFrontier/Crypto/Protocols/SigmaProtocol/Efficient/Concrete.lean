@@ -13,14 +13,14 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Verifier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security, soundness, and sharpness for efficient Sigma protocols
@@ -374,15 +374,8 @@ theorem isPPT_wordGuessingProver {enc : Encoding I Y T C Z}
     (hchall : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i)
     (hsim : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) wordSim) :
     (wordGuessingProver enc sampleChallenge wordSim).IsPPT enc.index where
-  commit := by
-    change IsPPTOn (encProd enc.index encBits) (encProd encBits encBits) fun p : I × List Bool => do
-      let c ← (fun i => enc.challenge i <$> sampleChallenge i) p.1
-      wordSim (p.1, p.2, c)
-    ppt
-  respond := by
-    change IsPPTOn (encProd enc.index (encProd encBits encBits)) encBits
-      fun p : I × List Bool × List Bool => pure p.2.1
-    fun_prop
+  commit := by realize_ppt [wordGuessingProver]
+  respond := by realize_ppt [wordGuessingProver]
 
 /-- Concrete word-acceptance experiment against the honest uniform verifier at `(i, y)`. -/
 @[expose] noncomputable def wordAcceptanceGame
@@ -647,13 +640,10 @@ theorem not_wordTranscript_indistinguishableWithin_of_eq {Resource : Type*}
     have hne : encProd encBits encBits w ≠ target :=
       (encProd encBits encBits).injective.ne fun heq => hsim (heq ▸ hw)
     exact congrArg PMF.pure (decide_eq_false hne)
-  have hadv : Game.advantage
-      (wordTranscriptRealGame P enc i x y c D κ)
-      (wordTranscriptSimGame program enc i y c D κ) = 1 := by
-    rw [h1, h0]
-    simp [Game.succProbability]
   intro h
-  exact not_lt_of_ge (hadv ▸ h κ r D hD) hlt
+  exact not_lt_of_ge ((by rw [h1, h0, Game.advantage_pure_of_ne Bool.false_ne_true.symm] :
+    Game.advantage (wordTranscriptRealGame P enc i x y c D κ)
+      (wordTranscriptSimGame program enc i y c D κ) = 1) ▸ h κ r D hD) hlt
 
 /-- Certified Attack Game 20.4 adversary submitting `(x₀, y₀)` and running a polynomial-time
 word predicate `predWord` on `(i, enc.commitment i t, enc.challenge i c, enc.response i z)`. -/
@@ -678,23 +668,9 @@ theorem isPPT_conversationPredAdversary {enc : Encoding I Y T C Z} {encW : ∀ i
     CHVZKAdversary.IsPPT enc encW encUnit
       (conversationPredAdversary enc predWord x₀ y₀) where
   choose := by
-    have hsnd := ComputableInPolyTime.snd encUnary enc.index
-    refine (((hx₀.comp hsnd).prod (hy₀.comp hsnd)).prod
-        (ComputableInPolyTime.const ())).isPPTOn.congr fun ⟨n, i⟩ =>
-      congrArg ProbComp.eval ?_
-    simp [conversationPredAdversary]
-  guess := by
-    have hg : ComputableInPolyTime
-        (fun g : CHVZKGuessInput I T C Z Unit => g)
-        (encCHVZKGuessInput enc encUnit) (encCHVZKGuessInput enc encUnit) :=
-      ComputableInPolyTime.id'
-    have hi := encCHVZKGuessInput_index_polyTime enc encUnit hg
-    have ht := encCHVZKGuessInput_commitment_polyTime enc encUnit hg
-    have hc := encCHVZKGuessInput_challenge_polyTime enc encUnit hg
-    have hz := encCHVZKGuessInput_response_polyTime enc encUnit hg
-    refine (hpred.comp (hi.prod (ht.prod (hc.prod hz)))).isPPTOn.congr fun g =>
-      congrArg ProbComp.eval ?_
-    simp [conversationPredAdversary]
+    simp only [conversationPredAdversary, map_pure]
+    realize_ppt
+  guess := by realize_ppt [conversationPredAdversary]
 
 private theorem eval_chvzkReal_conversationPred
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
@@ -749,8 +725,8 @@ theorem advantage_chvzk_conversationPred_eq_one
     Game.advantage
       (chvzkRealGame P R setup (conversationPredAdversary enc predWord x₀ y₀) n)
       (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n) = 1 := by
-  rw [eval_chvzkReal_conversationPred hxy₀ h0, eval_chvzkSim_conversationPred hxy₀ hs]
-  simp [Game.succProbability]
+  rw [eval_chvzkReal_conversationPred hxy₀ h0, eval_chvzkSim_conversationPred hxy₀ hs,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- Single-adversary `= 1` conversation-predicate separation: separates real Attack Game 20.4
 from `sim` over arbitrary `{Within}` admitting `conversationPredAdversary` whenever `predWord`
@@ -839,9 +815,7 @@ theorem advantage_chvzk_witnessLeak_sum_ge_one
       conversationPredAdversary]
     peel_binds i
     simp only [hxy₀ i i_mem, hxy₁ i i_mem, ↓reduceIte]
-  have hpure : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
-    simp [Game.succProbability]
-  rw [hr₀, hr₁, hsim, ← hpure]
+  rw [hr₀, hr₁, hsim, ← Game.advantage_pure_of_ne Bool.false_ne_true.symm]
   game_trans [chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n]
     using [le_rfl, le_rfl]
 

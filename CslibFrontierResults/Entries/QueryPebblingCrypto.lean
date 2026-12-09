@@ -43,42 +43,55 @@ register_result "paul-tarjan-celoni-black-pebbling-lower-bound" where
     239–251) is paywalled; verified against Nordstrom2015Survey."
 
 register_result "kaufman-ron-reed-muller-flat-characterization" where
-  title := "Kaufman–Ron weighted t-flat characterization of Reed–Muller codes over 𝔽_p"
+  title := "Jutla–Patthak–Rudra–Zuckerman weighted pseudoflat characterization of Reed–Muller \
+    codes over 𝔽_p"
   topic := "property testing"
   sources := [
+    { paper := JutlaPatthakRudraZuckerman2004,
+      theorem := "Section 3, Theorem 3.11 and equations (9)–(10)",
+      locator := "Section 3, Theorem 3.11 and equations (9)–(10) (authors' manuscript \
+        low_deg_test.pdf)" },
     { paper := HaramatyShpilkaSudan2013,
       theorem := "Definition 1.1 and Proposition 1.2 (prime-field testing dimension t = d/(p-1)+1)",
-      locator := "ECCC TR11-059, Section 1.1 (p. 2) and Section 4.3 (p. 16)" }
+      locator := "ECCC TR11-059, Section 1.1 (p. 2) and Section 4.3 (p. 16)" },
+    { paper := KaufmanRon2006,
+      theorem := unverified,
+      locator := unverified }
   ]
   theorems := [
-    Cslib.PropertyTesting.ReedMuller.kaufmanRon_mem_reedMuller_iff
+    Cslib.PropertyTesting.ReedMuller.jutlaPatthakRudraZuckerman_mem_reedMuller_iff
   ]
   review := .recorded
   scope := "Characterizes membership in the n-variate degree-d Reed–Muller code over ZMod p for \
-    every prime p and all n, d : ℕ via vanishing of weighted affine t-flat sums with \
-    t = d / (p - 1) + 1 (linearly dependent direction tuples automatically sum to 0). Original \
-    reference KaufmanRon2006 (SIAM J. Comput. 36(3), 779–802) is paywalled; testing dimension \
-    verified against HaramatyShpilkaSudan2013 (ECCC TR11-059)."
+    every prime p and all n, d : ℕ via vanishing of the single weighted pseudoflat sum of \
+    JutlaPatthakRudraZuckerman2004 (§3, Theorem 3.11 and equations (9)–(10)): writing \
+    d = (p - 1)k + R with k = d / (p - 1) and R = d % (p - 1), takes t = k + 1 directions and \
+    weights the distinguished coordinate (placed last in Lean) by exponent p - 2 - R. \
+    HaramatyShpilkaSudan2013 Proposition 1.2 confirms the testing dimension t = d / (p - 1) + 1 \
+    (without stating this weighted criterion); KaufmanRon2006 (SIAM J. Comput. 36(3), 779–802, \
+    paywalled) provides the general-field affine-flat background."
 
 register_result "kaufman-ron-reed-muller-adaptive-query-lower-bound" where
-  title := "Tight Ω(2^(d+1)) adaptive query lower bounds for binary Reed–Muller testing"
+  title := "Scoped degree-dependent Ω(2^(d+1)) adaptive query lower bounds for binary Reed–Muller \
+    testing"
   topic := "property testing"
   sources := [
     { paper := AlonKaufmanKrivelevichLitsynRon2005,
       theorem := "Theorem 2 and Corollary 8",
-      locator := "Section 4.1, p. 9 (author manuscript lowdeg13.pdf)" }
+      locator := "Section 4.1, printed p. 9 (author manuscript lowdeg13.pdf)" }
   ]
   theorems := [
     Cslib.PropertyTesting.ReedMuller.rm_adaptive_query_lower
   ]
   review := .recorded
-  scope := "Proves three adaptive query lower bounds for any RandomizedDecisionTree tester μ of \
-    the binary Reed–Muller code RM(n, d) over ZMod 2: (1) for d + 1 ≤ n, any one-sided tester \
-    rejecting functions at relative distance ≥ 2^(-(d+1)) with positive probability has depth \
-    2^(d+1) ≤ μ.depth; (2) for d + 1 ≤ n, any two-sided (≤ 1/3 error) tester at proximity \
-    2^(-(d+1)) satisfies 2^(d+1) ≤ 3 * μ.depth; (3) for 2 * d + 1 ≤ n and 6 ≤ n, any two-sided \
-    (≤ 1/3 error) tester at constant proximity 1/10 satisfies 2^(d+1) ≤ μ.depth. Historical \
-    general-field lower bound discussion also appears in KaufmanRon2006 (paywalled)."
+  scope := "Scoped formalization of the degree-dependent 2^(d+1) part on full truth tables \
+    (RandomizedDecisionTree on Fin n → Bool) for RM(n, d) over ZMod 2; does not include the \
+    shortened-code model or the 1/ε factor in Corollary 8 of AlonKaufmanKrivelevichLitsynRon2005 \
+    (printed p. 9). States three exact full-table bounds: (1) for d + 1 ≤ n, one-sided testers \
+    rejecting at relative distance ≥ 2^(-(d+1)) satisfy 2^(d+1) ≤ μ.depth; (2) for d + 1 ≤ n, \
+    two-sided (≤ 1/3 error) testers at proximity 2^(-(d+1)) satisfy 2^(d+1) ≤ 3 * μ.depth; \
+    (3) for 2 * d + 1 ≤ n and 6 ≤ n, two-sided (≤ 1/3 error) testers at constant proximity 1/10 \
+    satisfy 2^(d+1) ≤ μ.depth."
 
 register_result "sherstov-bun-thaler-dual-composition-and-or" where
   title := "One-sided dual block composition and tight Ω(√(m·n)) approximate degree of AND_m ∘ OR_n"
@@ -116,8 +129,10 @@ register_result "jain-klauck-santha-decision-tree-direct-sum" where
   topic := "query complexity"
   sources := [
     { paper := JainKlauckSantha2010,
-      theorem := "Theorem 1 (Deterministic Direct Sum) and Theorem 2 (Randomized Direct Sum)",
-      locator := "arXiv:1004.0105v1, Section 2 Theorem 1 (p. 3) and Section 3 Theorem 2 (p. 5)" }
+      theorem := "Theorem 1 (coordinate-independent lower bound), Corollary 1 \
+        (exact tensor equality), and Theorem 2 (randomized direct sum)",
+      locator := "arXiv:1004.0105v1, Section 3 Theorem 1 (p. 3), Corollary 1 (p. 5), \
+        and Section 4 Theorem 2 (p. 5)" }
   ]
   theorems := [
     Cslib.QueryComplexity.relComplexity_tensorRel,

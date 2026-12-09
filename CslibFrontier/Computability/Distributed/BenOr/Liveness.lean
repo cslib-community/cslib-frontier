@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Distributed.BenOr.Basic
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -172,8 +173,7 @@ private lemma singlePhase_not_unanimous_eq_zero {P : Type*} [Fintype P] {t : ℕ
     {sched : PhaseSchedule P} (hv : sched.Valid t)
     {st : P → ProcState} (hu : IsUnanimous st) :
     (coinLaw.map fun c => phaseStep t sched c st).toOuterMeasure {st' | ¬ IsUnanimous st'} = 0 := by
-  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro _ hsupp hnot
+  refine toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => ?_
   supp_cases hsupp with ⟨c, _, rfl⟩
   exact hnot (hu.phaseStep ht hv c)
 
@@ -198,8 +198,7 @@ private lemma singlePhase_not_allDecided_eq_zero {P : Type*} [Fintype P] {t : �
     {st : P → ProcState} (hlock : EstimateLocked st) (hu : IsUnanimous st) :
     (coinLaw.map fun c => phaseStep t sched c st).toOuterMeasure {st' | ¬ AllDecided st'} = 0 := by
   obtain ⟨b, hb⟩ := hu
-  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-  intro _ hsupp hnot
+  refine toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => ?_
   supp_cases hsupp with ⟨c, _, rfl⟩
   exact hnot ⟨b, phaseStep_allDecided_of_est_eq ht hv c hlock hb⟩
 

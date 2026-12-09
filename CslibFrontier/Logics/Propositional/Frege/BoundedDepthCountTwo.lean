@@ -2401,71 +2401,18 @@ private def mkBaseCountTwoKEval (n s : ℕ) (hs : 1 ≤ s)
     | cons _ _ => rw [DMFormula.depth_or_cons] at hdep; omega
   treeLitTrue := fun _ => rfl
 
-private def dnfOf {n s j : ℕ} {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))}
-    (E : CountTwoKEval n s 𝒮 j) (fs : List (DMFormula (CountEdge (2 * n + 1)))) :
-    List (PartialGraphMatching (2 * n + 1)) :=
-  fs.flatMap fun g =>
-    ((GraphMatchingTree.leaves E.ρ (E.tree g)).filter Prod.snd).map fun p =>
-      PartialGraphMatching.diffMatching p.1 E.ρ
-
-private theorem mem_dnfOf_iff {n s j : ℕ} {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))}
-    (E : CountTwoKEval n s 𝒮 j) {fs : List (DMFormula (CountEdge (2 * n + 1)))}
-    {δ : PartialGraphMatching (2 * n + 1)} :
-    δ ∈ dnfOf E fs ↔
-      ∃ g ∈ fs, ∃ π, (π, true) ∈ GraphMatchingTree.leaves E.ρ (E.tree g) ∧
-        δ = PartialGraphMatching.diffMatching π E.ρ := by
-  simp only [dnfOf, List.mem_flatMap, List.mem_map, List.mem_filter, Prod.exists]
-  constructor
-  · rintro ⟨g, hg, π, b, ⟨hmem, hb⟩, rfl⟩
-    cases b with
-    | false => cases hb
-    | true => exact ⟨g, hg, π, hmem, rfl⟩
-  · rintro ⟨g, hg, π, hmem, rfl⟩
-    exact ⟨g, hg, π, true, ⟨hmem, rfl⟩, rfl⟩
-
-private theorem evalOrIff_canonTree_dnfOf {n s j : ℕ}
-    {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))}
-    (E : CountTwoKEval n s 𝒮 j) {ρ' τ : PartialGraphMatching (2 * n + 1)}
-    (hρ'Ext : ρ'.Extends E.ρ) (hτρ' : τ.Extends ρ')
-    {fs : List (DMFormula (CountEdge (2 * n + 1)))} {b : Bool}
-    (hleaf : GraphMatchingTree.leaves τ (canonTree (dnfOf E fs) ρ') = [(τ, b)]) :
-    b = true ↔ ∃ g ∈ fs, GraphMatchingTree.leaves τ (E.tree g) = [(τ, true)] := by
-  obtain ⟨σ, hσleaf, hτσ⟩ :=
-    GraphMatchingTree.exists_mem_leaves_of_mem_leaves_of_extends hτρ'
-      (hleaf ▸ List.mem_cons_self ..)
-  constructor
-  · rintro rfl
-    obtain ⟨δ, hδmem, hσδ⟩ := canonTree_leaf_true_iff hσleaf rfl
-    obtain ⟨g, hg, π, hπleaf, rfl⟩ := (mem_dnfOf_iff E).mp hδmem
-    have hπExt := (GraphMatchingTree.extends_and_size_le_of_mem_leaves hπleaf).1
-    have hσExt := (GraphMatchingTree.extends_and_size_le_of_mem_leaves hσleaf).1
-    have hσπ : σ.Extends π :=
-      PartialGraphMatching.extends_of_extends_diffMatching (hσExt.trans hρ'Ext) hπExt hσδ
-    exact ⟨g, hg, GraphMatchingTree.leaves_of_extends_mem_leaves hπleaf (hτσ.trans hσπ)⟩
-  · rintro ⟨g, hg, hgleaf⟩
-    obtain ⟨π, hπleaf, hτπ⟩ :=
-      GraphMatchingTree.exists_mem_leaves_of_mem_leaves_of_extends (hτρ'.trans hρ'Ext)
-        (hgleaf ▸ List.mem_cons_self ..)
-    have hδmem : PartialGraphMatching.diffMatching π E.ρ ∈ dnfOf E fs :=
-      (mem_dnfOf_iff E).mpr ⟨g, hg, π, hπleaf, rfl⟩
-    have hcons : σ.Consistent (PartialGraphMatching.diffMatching π E.ρ) :=
-      PartialGraphMatching.Consistent.of_extends hτσ
-        (PartialGraphMatching.extends_diffMatching_of_extends hτπ)
-    cases b with
-    | true => rfl
-    | false => exact absurd hcons (canonTree_leaf_false_iff hσleaf rfl _ hδmem)
-
 private theorem exists_stepExtension {n s j k : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)
     (hchild : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ g ∈ fs, g ∈ 𝒮)
     (hcard : (𝒮.filter DMFormula.IsNonemptyOr).card < 2 ^ s)
     (E : CountTwoKEval n s 𝒮 j) (hfree : Frege.stageBound 256 s (k + 1) ≤ E.ρ.freePairs) :
     ∃ ρ' ∈ E.ρ.extensions (Frege.stageBound 256 s k),
-      ∀ fs, DMFormula.or fs ∈ 𝒮 → fs ≠ [] → (DMFormula.or fs).depth = j + 1 →
-        (canonTree (dnfOf E fs) ρ').height < 2 * s := by
+      ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 →
+        (canonTree (E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching f.orChildren) ρ').height <
+          2 * s := by
   set ℓ := Frege.stageBound 256 s k
   set Sstage := 𝒮.filter fun f => f.IsNonemptyOr ∧ f.depth = j + 1
-  set ℱ := Sstage.image fun f => dnfOf E f.orChildren
+  set ℱ := Sstage.image fun f => E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching f.orChildren
   have hℱcard : ℱ.card < 2 ^ s :=
     Finset.card_image_le.trans_lt <|
       (Finset.card_le_card fun f hf =>
@@ -2478,7 +2425,8 @@ private theorem exists_stepExtension {n s j k : ℕ}
     cases f with
     | lit _ _ | and _ => simp [DMFormula.IsNonemptyOr] at hor
     | or fs =>
-      obtain ⟨g, hg, π, hleaf, rfl⟩ := (mem_dnfOf_iff E).mp hδ
+      obtain ⟨g, hg, π, hleaf, rfl⟩ :=
+        (E.toTreeKEval.mem_dnfOf_iff PartialGraphMatching.diffMatching).mp hδ
       have hg' : g ∈ fs := hg
       have hht : (E.tree g).height < 2 * s :=
         E.heightLt g (hchild fs hfS g hg') (by have := DMFormula.depth_lt_of_mem_or hg'; omega)
@@ -2494,12 +2442,8 @@ private theorem exists_stepExtension {n s j k : ℕ}
     nlinarith
   obtain ⟨ρ', hρ'mem, hgood⟩ :=
     exists_extension_canonTree_height_lt hℱwidth hℱcard hs (by omega) (by omega) hℓhalf hparam
-  refine ⟨ρ', hρ'mem, fun fs hfs hne hdep => ?_⟩
-  cases fs with
-  | nil => exact absurd rfl hne
-  | cons g gs =>
-    exact hgood _ (Finset.mem_image.mpr ⟨.or (g :: gs),
-      Finset.mem_filter.mpr ⟨hfs, trivial, hdep⟩, rfl⟩)
+  exact ⟨ρ', hρ'mem, fun f hfS hor hdep =>
+    hgood _ (Finset.mem_image.mpr ⟨f, Finset.mem_filter.mpr ⟨hfS, hor, hdep⟩, rfl⟩)⟩
 
 private theorem stepCountTwoKEval {n s j k : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)
@@ -2510,81 +2454,21 @@ private theorem stepCountTwoKEval {n s j k : ℕ}
     ∃ E' : CountTwoKEval n s 𝒮 (j + 1), Frege.stageBound 256 s k ≤ E'.ρ.freePairs := by
   obtain ⟨ρ', hρ'mem, hgood⟩ := exists_stepExtension hs hchild hcard E hfree
   obtain ⟨hρ'Ext, hρ'Free⟩ := PartialGraphMatching.mem_extensions_iff.mp hρ'mem
-  let nextTree (f : DMFormula (CountEdge (2 * n + 1))) : GraphMatchingTree (2 * n + 1) :=
-    match f with
-    | .or fs => if (DMFormula.or fs).depth = j + 1 then canonTree (dnfOf E fs) ρ' else E.tree f
-    | .and fs =>
-      if (DMFormula.and fs).depth = j + 1 then (canonTree (dnfOf E (fs.map DMFormula.neg)) ρ').neg
-      else E.tree f
-    | .lit _ _ => E.tree f
-  have hnext_lt : ∀ g, g.depth ≤ j → nextTree g = E.tree g := fun g hg => by
-    cases g with
-    | lit _ _ => rfl
-    | or fs => simp [nextTree, show (DMFormula.or fs).depth ≠ j + 1 by omega]
-    | and fs => simp [nextTree, show (DMFormula.and fs).depth ≠ j + 1 by omega]
-  have hnextNeg : ∀ f, nextTree f.neg = (nextTree f).neg := fun f => by
-    cases f with
-    | lit v pos =>
-      simpa [DMFormula.neg_lit, nextTree, GraphMatchingTree.countTwoTreeSystem] using
-        E.treeNeg (.lit v pos)
-    | or fs =>
-      have hdep : (DMFormula.and (fs.map DMFormula.neg)).depth = (DMFormula.or fs).depth := by
-        rw [← DMFormula.neg_or, DMFormula.depth_neg]
-      simp only [DMFormula.neg_or, nextTree, hdep]
-      split_ifs
-      · simp [List.map_map, show (DMFormula.neg ∘ DMFormula.neg) = id from funext DMFormula.neg_neg]
-      · simpa [DMFormula.neg_or, GraphMatchingTree.countTwoTreeSystem] using E.treeNeg (.or fs)
-    | and fs =>
-      have hdep : (DMFormula.or (fs.map DMFormula.neg)).depth = (DMFormula.and fs).depth := by
-        rw [← DMFormula.neg_and, DMFormula.depth_neg]
-      simp only [DMFormula.neg_and, nextTree, hdep]
-      split_ifs
-      · simp
-      · simpa [DMFormula.neg_and, GraphMatchingTree.countTwoTreeSystem] using E.treeNeg (.and fs)
+  let E' := E.toTreeKEval.step hneg hρ'Ext
+    (fun fs => canonTree (E.toTreeKEval.dnfOf PartialGraphMatching.diffMatching fs) ρ') hgood
+    (fun fs τ hτρ' b hleaf => E.toTreeKEval.evalOrIff_of_dnfTree
+      (consistent := PartialGraphMatching.Consistent) hρ'Ext hτρ' hleaf
+      (fun h => canonTree_leaf_true_iff h rfl) (fun h => canonTree_leaf_false_iff h rfl)
+      (fun h1 h2 h3 => PartialGraphMatching.extends_of_extends_diffMatching h1 h2 h3)
+      (fun h1 h2 => PartialGraphMatching.Consistent.of_extends h1
+        (PartialGraphMatching.extends_diffMatching_of_extends h2)))
   refine ⟨{
-    ρ := ρ'
-    tree := nextTree
-    heightLt := fun f hfS hfdep => by
-      by_cases hle : f.depth ≤ j
-      · rw [hnext_lt f hle]; exact E.heightLt f hfS hle
-      · have heq : f.depth = j + 1 := by omega
-        cases f with
-        | lit _ _ => simp at heq
-        | or fs =>
-          cases fs with
-          | nil => simp at heq
-          | cons g gs =>
-            simp only [nextTree, heq, ↓reduceIte]
-            exact hgood _ hfS (List.cons_ne_nil _ _) heq
-        | and fs =>
-          cases fs with
-          | nil => simp at heq
-          | cons g gs =>
-            simp only [GraphMatchingTree.countTwoTreeSystem, nextTree, heq, ↓reduceIte,
-              GraphMatchingTree.height_neg]
-            have hnegMem : DMFormula.or ((g :: gs).map DMFormula.neg) ∈ 𝒮 := by
-              rw [← DMFormula.neg_and]; exact hneg _ hfS
-            have hnegDep : (DMFormula.or ((g :: gs).map DMFormula.neg)).depth = j + 1 := by
-              rw [← DMFormula.neg_and, DMFormula.depth_neg]; exact heq
-            exact hgood _ hnegMem (List.cons_ne_nil _ _) hnegDep
-    treeNeg := hnextNeg
-    treeLitTrue := E.treeLitTrue
-    treeOrNil := by simp [nextTree, E.treeOrNil]
-    evalOrIff := fun f hfS hfdep fs hfEq τ hτρ' b hleaf => by
-      subst hfEq
-      have hchildEq : ∀ g ∈ fs, nextTree g = E.tree g := fun g hg =>
-        hnext_lt g (by have := DMFormula.depth_lt_of_mem_or hg; omega)
-      by_cases hle : (DMFormula.or fs).depth ≤ j
-      · rw [hnext_lt (.or fs) hle] at hleaf
-        rw [E.evalOrIff (.or fs) hfS hle fs rfl τ (hτρ'.trans hρ'Ext) b hleaf]
-        exact exists_congr fun g => and_congr_right fun hg => by rw [hchildEq g hg]
-      · have heq : (DMFormula.or fs).depth = j + 1 := by omega
-        simp only [nextTree, heq, ↓reduceIte] at hleaf
-        change GraphMatchingTree.leaves τ (canonTree (dnfOf E fs) ρ') = [(τ, b)] at hleaf
-        rw [evalOrIff_canonTree_dnfOf E hρ'Ext hτρ' hleaf]
-        exact exists_congr fun g => and_congr_right fun hg => by
-          rw [hchildEq g hg]; rfl
-  }, hρ'Free.ge⟩
+    toTreeKEval := E'
+    treeLitTrue := fun e => by
+      rw [show E'.tree = E.toTreeKEval.stepTree _ from Frege.TreeKEval.step_tree ..]
+      simp only [Frege.TreeKEval.stepTree, DMFormula.depth_lit, Nat.zero_ne_add_one, ↓reduceIte]
+      exact E.treeLitTrue e
+  }, (show E'.ρ = ρ' from Frege.TreeKEval.step_ρ ..).symm ▸ hρ'Free.ge⟩
 
 private theorem exists_countTwoKEval {n d s : ℕ}
     {𝒮 : Finset (DMFormula (CountEdge (2 * n + 1)))} (hs : 1 ≤ s)

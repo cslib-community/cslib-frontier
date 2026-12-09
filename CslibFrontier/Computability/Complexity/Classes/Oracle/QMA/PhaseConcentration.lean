@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.SubGaussian
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Jensen
@@ -466,15 +467,9 @@ theorem exists_phaseState_forall_lt_of_sq_le_queryWeight {W n M T : ℕ} {ι : T
       _ ≤ (2 : ℝ) ^ M * (2 * (2 : ℝ) ^ (2 ^ n)) :=
           mul_le_mul_of_nonneg_right hcard_real (by positivity)
       _ = (2 : ℝ) ^ (M + 1) * (2 : ℝ) ^ (2 ^ n) := by ring
-  have h2exp : (2 : ℝ) ^ (M + 1) < E := by
-    have h2le : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    have hpow : (2 : ℝ) ^ (M + 1) ≤ Real.exp ((M + 1 : ℕ) : ℝ) := by
-      have h1 : (Real.exp 1) ^ (M + 1) = Real.exp ((M + 1 : ℕ) : ℝ) := by
-        rw [← Real.exp_natCast_mul, mul_one]
-      rw [← h1]
-      exact pow_le_pow_left₀ (by norm_num) h2le (M + 1)
-    refine hpow.trans_lt (Real.exp_lt_exp.mpr ?_)
-    exact (lt_div_iff₀ (by positivity)).mpr (by cast_linarith)
+  have h2exp : (2 : ℝ) ^ (M + 1) < E :=
+    (Real.two_pow_le_exp (M + 1)).trans_lt <| Real.exp_lt_exp.mpr <|
+      (lt_div_iff₀ (by positivity)).mpr (by cast_linarith)
   have hlt_real : (badUnion.card : ℝ) < (2 : ℝ) ^ (2 ^ n) := by
     have hlt_mul : (badUnion.card : ℝ) * E < (2 : ℝ) ^ (2 ^ n) * E :=
       hcard_union.trans_lt (by

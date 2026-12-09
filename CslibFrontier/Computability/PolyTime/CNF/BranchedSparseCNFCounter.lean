@@ -351,14 +351,12 @@ private def denseFallbackGuard (k : ℕ) (x : (Unit × ℕ) × CNF ℕ) : Bool :
 
 private theorem computableInPolyTime_denseFallbackGuard (k : ℕ) :
     ComputableInPolyTime (denseFallbackGuard k) encLeafInput encBool := by
-  let u := ComputableInPolyTime.unary_to_binary
-  have _ := u.comp' ((computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF))
-  have _ := u.comp' ((ComputableInPolyTime.snd encUnit encUnary).comp' (.fst encLeafCtx encCNF))
+  have _ := (computableInPolyTime_leafDensityRatio k).comp' (.fst encLeafCtx encCNF)
+  have _ := computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary)
+  have _ := SAT.computableInPolyTime_length (.snd encLeafCtx encCNF)
   unfold denseFallbackGuard
-  exact ComputableInPolyTime.bool_and'
-    (computableInPolyTime_validDeclaredInput k (ComputableInPolyTime.snd encUnit encUnary))
-    (ComputableInPolyTime.binary_lt' (by polytime)
-      (u.comp' (SAT.computableInPolyTime_length (.snd encLeafCtx encCNF))))
+  exact ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.binary_lt' (by polytime) (by polytime))
 
 private theorem computableInPolyTime_leafExhProj :
     ComputableInPolyTime (fun x : (Unit × ℕ) × CNF ℕ => (x.1.2, x.2))

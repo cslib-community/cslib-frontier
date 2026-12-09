@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.FactorPigeonhole
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Lift
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Separable
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.ShiftAndFactor
+import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Tactic.Positivity
@@ -159,23 +160,6 @@ end Cslib.Code.ProximityGap
 namespace Cslib.Code
 
 open Cslib.Code.ProximityGap Finset Polynomial
-
-section JohnsonHelpers
-
-private theorem hammingDist_add_smul_le_of_eq_on {F ι : Type*} [Field F] [Fintype ι]
-    [DecidableEq F] {u₀ u₁ v₀ v₁ : ι → F} {D' : Finset ι} {e : ℕ}
-    (hD' : Fintype.card ι - e ≤ #D')
-    (hagree : ∀ i ∈ D', u₀ i = v₀ i ∧ u₁ i = v₁ i) (z : F) :
-    hammingDist (u₀ + z • u₁) (v₀ + z • v₁) ≤ e := by
-  have hsub : D' ⊆ Finset.univ.filter fun i => (u₀ + z • u₁) i = (v₀ + z • v₁) i := by
-    intro i hi
-    obtain ⟨h0, h1⟩ := hagree i hi
-    exact mem_filter.2 ⟨mem_univ i, by simp only [Pi.add_apply, Pi.smul_apply, h0, h1]⟩
-  have hcard := card_le_card hsub
-  have htot := card_filter_eq_add_hammingDist (u₀ + z • u₁) (v₀ + z • v₁)
-  omega
-
-end JohnsonHelpers
 
 public section
 

@@ -29,6 +29,7 @@ class Book:
     authors: str
     edition: str
     exercises_path: str | None = None
+    bib_key: str | None = None
 
 
 # Curated registry of source-pinned textbook audits under `results/`.
@@ -168,6 +169,19 @@ BOOKS: tuple[Book, ...] = (
 )
 
 BOOKS_BY_KEY: dict[str, Book] = {b.key: b for b in BOOKS}
+
+# These indexes start from citations in the library, so they cannot supply coverage denominators.
+CITATION_INDEXES: tuple[Book, ...] = (
+    Book(
+        key="katz-lindell",
+        path="results/katz-lindell-2020.md",
+        title="Katz–Lindell (2020), Introduction to Modern Cryptography",
+        short_title="Katz–Lindell (2020)",
+        authors="Jonathan Katz and Yehuda Lindell",
+        edition="3rd ed. (2020, CRC Press)",
+        bib_key="KatzLindell2020",
+    ),
+)
 
 # Canonical item kinds.
 KINDS: list[str] = ["Definition", "Theorem", "Lemma", "Exercise"]

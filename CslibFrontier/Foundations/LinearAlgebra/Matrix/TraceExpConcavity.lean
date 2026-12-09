@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.MatrixCalculus
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -181,13 +182,8 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- `NormedSpace.exp A` is positive definite for every real symmetric matrix `A`. -/
 theorem posDef_exp_of_isHermitian {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
     (NormedSpace.exp A).PosDef := by
-  rw [← CFC.real_exp_eq_normedSpace_exp hA.isSelfAdjoint, hA.cfc_eq, IsHermitian.cfc,
-    Unitary.conjStarAlgAut_apply]
-  simpa only [Matrix.star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial,
-      Function.comp_def, RCLike.ofReal_real_eq_id, id_eq] using
-    (posDef_diagonal_iff.mpr fun _ => Real.exp_pos _).mul_mul_conjTranspose_same
-      (B := (hA.eigenvectorUnitary : Matrix ι ι ℝ))
-      (Matrix.vecMul_injective_iff_isUnit.mpr Unitary.isUnit_coe)
+  rw [← CFC.real_exp_eq_normedSpace_exp hA.isSelfAdjoint]
+  exact hA.posDef_cfc_iff.mpr fun _ => Real.exp_pos _
 
 /-- **Klein's inequality** over `ℝ` [Lieb1973], [Ruskai2007]: for `A ≻ 0` and real symmetric `M`,
 `Tr(A * (M - log A + 1)) ≤ Tr(exp M)`. -/

@@ -11,6 +11,7 @@ import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Probability.PMF.Event
@@ -1068,15 +1069,11 @@ private theorem pow_succ_le_three_mul_ballSize_mul_pow {k : ℕ} (hk : 1 ≤ k) 
       (ballSize n m : ℝ) * (k : ℝ) ^ (n - m) * (n + 1 : ℝ) := by exact_mod_cast hnat
   have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
   have hrem : (((k : ℝ) + 1) / k) ^ e ≤ 3 := by
-    have h1 : ((k : ℝ) + 1) / k = 1 / (k : ℝ) + 1 := by field_simp; ring
-    calc
-      (((k : ℝ) + 1) / k) ^ e ≤ Real.exp (1 / (k : ℝ)) ^ e := by
-        rw [h1]; exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) _
-      _ = Real.exp ((e : ℝ) * (1 / (k : ℝ))) := by rw [Real.exp_natCast_mul]
-      _ ≤ Real.exp 1 := by
-        rw [Real.exp_le_exp, ← mul_div_assoc, mul_one, div_le_one hk0]
-        exact_mod_cast (by omega : e ≤ k)
-      _ ≤ 3 := Real.exp_one_lt_three.le
+    rw [show ((k : ℝ) + 1) / k = 1 + 1 / (k : ℝ) by field_simp]
+    refine (Real.one_add_pow_le_exp (by positivity) e).trans
+      ((Real.exp_le_exp.mpr ?_).trans Real.exp_one_lt_three.le)
+    rw [← mul_div_assoc, mul_one, div_le_one hk0]
+    exact_mod_cast (by omega : e ≤ k)
   have hrem_mul : ((k : ℝ) + 1) ^ e ≤ 3 * (k : ℝ) ^ e := by
     rwa [div_pow, div_le_iff₀ (by positivity)] at hrem
   calc

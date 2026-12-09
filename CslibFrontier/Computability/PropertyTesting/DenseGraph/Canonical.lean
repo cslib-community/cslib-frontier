@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -309,10 +310,7 @@ theorem acceptProb_canonicalTester (n s : ℕ) (hs : s ≤ n) (D : SimpleGraph (
       PMF.pure (decide (D (G.comap fun i => σ (Fin.castLE hs i))))) =
       (PMF.uniformOfFintype (Equiv.Perm (Fin n))).map
         fun σ => decide (D (G.comap fun i => σ (Fin.castLE hs i))) := rfl
-  rw [h, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 2
-  ext σ
-  simp
+  rw [h, Probability.PMF.map_decide_apply_true]
 
 /-- Every injection `Fin s ↪ Fin n` extends a permutation of `Fin n` along `Fin.castLE`. -/
 private theorem exists_perm_extend {n s : ℕ} (hs : s ≤ n) (φ : Fin s ↪ Fin n) :
@@ -593,9 +591,8 @@ private theorem toOuterMeasure_good_le [NeZero n] {P : SimpleGraph (Fin n) → P
     | true => exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (by simp)
     | false =>
       simp only [Bool.true_eq_false, ite_false]
-      refine le_of_eq ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).2 ?_)
-      rw [Set.disjoint_left]
-      rintro σ hσ ⟨H, hH, hadj⟩
+      refine le_of_eq (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+        fun σ hσ ⟨H, hH, hadj⟩ => ?_)
       have hlen := hc.length_le
       have hσc := mem_support_complete (isPartialBijection_posCache hc) hσ
       obtain ⟨π, hπ⟩ := hc.1

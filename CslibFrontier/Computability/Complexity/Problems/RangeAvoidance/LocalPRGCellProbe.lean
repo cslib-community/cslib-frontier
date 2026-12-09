@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
@@ -853,57 +854,17 @@ private theorem linearIndependent_snoc_of_notMem_span {m k : ℕ}
 private theorem surjective_rowMap_of_linearIndependent {m B : ℕ}
     {L : Fin B → (Fin m → ZMod 2)} (hLind : LinearIndependent (ZMod 2) L) :
     Function.Surjective (fun (y : Fin m → ZMod 2) (b : Fin B) => ∑ j : Fin m, L b j * y j) := by
-  classical
-  let Phi : (Fin m → ZMod 2) →ₗ[ZMod 2] (Fin B → ZMod 2) :=
-    { toFun := fun y b => ∑ j : Fin m, L b j * y j
-      map_add' := fun y₁ y₂ => by
-        funext b
-        simp [mul_add, Finset.sum_add_distrib]
-      map_smul' := fun c y => by
-        funext b
-        simp [mul_left_comm, Finset.mul_sum] }
-  change Function.Surjective Phi
+  let A : Matrix (Fin B) (Fin m) (ZMod 2) := Matrix.of L
+  change Function.Surjective A.mulVecLin
   by_contra hnot
-  have hne_top : LinearMap.range Phi ≠ ⊤ := fun htop =>
-    hnot fun z => LinearMap.mem_range.mp (htop ▸ Submodule.mem_top)
-  have hlt : Module.finrank (ZMod 2) (LinearMap.range Phi) <
-      Module.finrank (ZMod 2) (Fin B → ZMod 2) :=
-    Submodule.finrank_lt hne_top
-  let Psi : (Fin B → ZMod 2) →ₗ[ZMod 2] (LinearMap.range Phi →ₗ[ZMod 2] ZMod 2) :=
-    { toFun := fun g =>
-        { toFun := fun z => ∑ b : Fin B, g b * z.val b
-          map_add' := fun z₁ z₂ => by simp [mul_add, Finset.sum_add_distrib]
-          map_smul' := fun c z => by simp [mul_left_comm, Finset.mul_sum] }
-      map_add' := fun g₁ g₂ => by
-        ext z
-        simp [add_mul, Finset.sum_add_distrib]
-      map_smul' := fun c g => by
-        ext z
-        simp [mul_assoc, Finset.mul_sum] }
-  have hrank_dual : Module.finrank (ZMod 2) (LinearMap.range Phi →ₗ[ZMod 2] ZMod 2) =
-      Module.finrank (ZMod 2) (LinearMap.range Phi) :=
-    Subspace.dual_finrank_eq
-  have hnot_inj : ¬ Function.Injective Psi := fun hinj =>
-    not_lt_of_ge ((LinearMap.finrank_le_finrank_of_injective hinj).trans_eq hrank_dual) hlt
-  obtain ⟨g, hg_ker, hg_ne⟩ : ∃ g : Fin B → ZMod 2, Psi g = 0 ∧ g ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    apply hnot_inj
-    rw [← LinearMap.ker_eq_bot, Submodule.eq_bot_iff]
-    intro v hv
-    by_contra hne
-    exact hne (hall v hv)
-  have hcomb0 : ∑ b : Fin B, g b • L b = 0 := by
+  have hlt : A.rank < Fintype.card (Fin B) := by
+    rw [← Matrix.finrank_range_mulVecLin, ← Module.finrank_fintype_fun_eq_card (ZMod 2)]
+    exact Submodule.finrank_lt (fun htop => hnot fun z =>
+      LinearMap.mem_range.mp (htop ▸ Submodule.mem_top))
+  obtain ⟨g, hg0, hgA⟩ := Matrix.exists_vecMul_eq_zero_of_rank_lt A hlt
+  exact hg0 <| funext fun b => (linearIndependent_iff'.mp hLind) Finset.univ g (by
     funext j
-    let ej : Fin m → ZMod 2 := fun k => if k = j then 1 else 0
-    have h0 := congrArg (fun f => f ⟨Phi ej, LinearMap.mem_range_self Phi ej⟩) hg_ker
-    dsimp only [Psi, Phi, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.zero_apply] at h0
-    have hPhi_ej : ∀ b : Fin B, (∑ k : Fin m, L b k * ej k) = L b j := fun b => by simp [ej]
-    simp only [hPhi_ej] at h0
-    simpa [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using h0
-  apply hg_ne
-  funext b
-  exact (linearIndependent_iff'.mp hLind) Finset.univ g hcomb0 b (Finset.mem_univ b)
+    simpa [A, Matrix.vecMul, dotProduct, mul_comm] using congrFun hgA j) b (Finset.mem_univ b)
 
 private theorem exists_minSupport_sol_le {m B : ℕ} (L : Fin B → (Fin m → ZMod 2))
     (target : Fin B → ZMod 2)

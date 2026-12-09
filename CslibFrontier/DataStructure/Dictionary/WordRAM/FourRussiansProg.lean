@@ -1637,10 +1637,9 @@ theorem realizesBounded_nibbleSizeGen :
       rw [h1b, hv.powB_eq]
       exact Nat.and_two_pow_sub_one_lt _ _
     have hm_w : ∀ x, x &&& (1 <<< p.b - 1) < 2 ^ p.w := fun x =>
-      (hm_b x).trans (hv.powB_eq ▸ h2b_w)
-    try unfold Fits)
+      (hm_b x).trans (hv.powB_eq ▸ h2b_w))
   all_goals first
-    | omega
+    | fits
     | (have hlt : 3 * p.b + p.b < 2 ^ p.w :=
          (by omega : 3 * p.b + p.b ≤ 4 * p.b).trans_lt
            (h4bw.trans (@Nat.lt_two_pow_self p.w))

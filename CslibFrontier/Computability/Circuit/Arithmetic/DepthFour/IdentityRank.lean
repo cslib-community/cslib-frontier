@@ -15,7 +15,6 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
@@ -453,11 +452,8 @@ private theorem substLinear_isHomogDeg_one {K : Type*} [Field K] {n : Nat}
 private theorem totalDegree_substLinear_le {K : Type*} [Field K] {n : Nat}
     {a : Fin n} {A : MvPolynomial (Fin n) K} (hA : A.totalDegree ≤ 1)
     (p : MvPolynomial (Fin n) K) :
-    (substLinear a A p).totalDegree ≤ p.totalDegree :=
-  MvPolynomial.totalDegree_aeval_le (fun j => by
-    split_ifs
-    · exact hA
-    · total_degree) p
+    (substLinear a A p).totalDegree ≤ p.totalDegree := by
+  total_degree [substLinear]
 
 /-- Extracting the coefficient of `X i * X j` in `X u * X v`. -/
 theorem coeff_pair_X_mul_X {K : Type*} [CommSemiring K] {n : Nat}
@@ -1024,10 +1020,9 @@ theorem homog_linear_k3_sylvester_gallai {K : Type*} [Field K] {n : Nat}
     rw [map_sub, map_mul, algHom_C, algebraMap_eq, hγ, ← mul_assoc, ← map_mul,
       inv_mul_cancel₀ hγ_ne0, map_one, one_mul, sub_self]
   have hdiff_deg : (Q - C γ⁻¹ * R).totalDegree ≤ 1 := by
-    have := totalDegree_eq_of_isHomogDeg ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ)
-    have := totalDegree_eq_of_isHomogDeg
-      ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem)
-    total_degree
+    total_degree [
+      totalDegree_eq_of_isHomogDeg ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ),
+      totalDegree_eq_of_isHomogDeg ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem)]
   obtain ⟨β, hβ⟩ := exists_C_mul_of_dvd_deg_le_one hP_deg hdiff_deg ((hker _).mp hφ_diff)
   exact ⟨R, hR_mem, γ⁻¹, β, inv_ne_zero hγ_ne0, by linear_combination hβ⟩
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete receiver-privacy bounds and degeneracy refutations for DH OT
@@ -128,8 +129,7 @@ theorem bmReceiver_advantage_eq_one_of_not_smul {g u : G} (hu : ¬ ∃ c : ZMod 
       refine ⟨b + b', ?_⟩
       change u - b' • g = b • g at hb
       rw [add_smul, ← hb, sub_add_cancel]
-  rw [hfalse, htrue, Game.advantage_pure_false]
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
+  rw [hfalse, htrue, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end BellareMicali
 
@@ -177,8 +177,7 @@ theorem coReceiver_advantage_eq_one_of_not_smul [Fact q.Prime] {g A : G} {c c' :
       rw [decide_eq_false_iff_not]
       rintro ⟨k, hk⟩
       exact hA ((exists_coReceiverMsg_eq_iff g A hc).mp ⟨k, k', hk.symm⟩)
-  rw [h1, h2, Game.advantage_pure_false]
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
+  rw [h1, h2, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 open scoped Classical in
 /-- Algebraic zero-test distinguisher `decide (B = 0)` separating choices `0` and `1` when
@@ -197,8 +196,7 @@ theorem coReceiver_advantage_eq_one_zeroGen {A : G} (hA : A ≠ 0) (n : ℕ) :
     eval_withSetup_map_const _ _ p fun _ => by simp [p, coReceiverMsg]
   have h1 : coReceiverGame (q := q) (0 : G) A 1 coZeroGenDistinguisher n = PMF.pure false :=
     eval_withSetup_map_const _ _ p fun _ => by simp [p, coReceiverMsg, hA]
-  rw [h0, h1, Game.advantage_pure_false]
-  simp only [Game.succProbability, PMF.pure_apply, ite_true, ENNReal.toNNReal_one]
+  rw [h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 end ChouOrlandi
 

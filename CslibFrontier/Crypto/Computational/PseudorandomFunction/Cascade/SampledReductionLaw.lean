@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRedu
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Sampled game law for the cascade child challenge
@@ -97,12 +98,10 @@ theorem evalWith_cascadeChildChallengeWithIndex {count width n : ℕ}
   change _ = (PMF.pi law).bind _
   simp only [htable, ← BitString.uniformList_map_listRow_equiv (.refl (Fin count)) n, pmf_norm]
   congr 1 with word : 1
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin count) (BitString width) (BitString n))]
-  simp only [Equiv.refl_apply, pmf_norm]
-  congr 1 with ideal : 1
+  relabel_uniform (Equiv.curry (Fin count) (BitString width) (BitString n)).symm with ideal
   congr 3
   funext channel block
-  simp [choose, Function.curry, BitString.ofFn_ofList (BitString.length_listRow _ _ _), ite_apply]
+  simp [choose, BitString.ofFn_ofList (BitString.length_listRow _ _ _), ite_apply]
 
 /-- Under any external function distribution, the wrapper realizes the sampled finite-table
 game with a range of size `2 ^ indexBits`. For the keyed family, keys have width `n`, inputs

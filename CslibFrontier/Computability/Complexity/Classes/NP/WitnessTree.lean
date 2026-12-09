@@ -61,8 +61,7 @@ Arvind–Köbler–Mundhenk's bounded truth-table theorem
 
 ## Main results
 
-* `Cslib.Complexity.WitnessTree.replicate_false_le`,
-  `Cslib.Complexity.WitnessTree.append_replicate_false_le_iff`: lexicographic padding laws.
+* `Cslib.Complexity.WitnessTree.append_replicate_false_le_iff`: lexicographic padding law.
 * `Cslib.Complexity.WitnessTree.pad_mem_leftSet_iff_le`: left-set membership on a level is an
   initial segment ending at the largest valid prefix.
 * `Cslib.Complexity.WitnessTree.acceptsWith_iff_of_isLargest_mem_prune`: a pruning rule keeping the
@@ -101,18 +100,12 @@ namespace WitnessTree
 
 /-! ### Lexicographic padding -/
 
-/-- The all-`false` word is lexicographically least among words of its length. -/
-theorem replicate_false_le : ∀ {w : List Bool}, List.replicate w.length false ≤ w
-  | [] => le_rfl
-  | false :: _ => List.cons_le_cons_iff'.2 (.inr ⟨rfl, replicate_false_le⟩)
-  | true :: _ => List.cons_le_cons_iff'.2 (.inl rfl)
-
 /-- A word padded with `false` is lexicographically at most a word `v` of the same length exactly
 when it is at most the prefix of `v` of its own length. -/
 theorem append_replicate_false_le_iff :
     ∀ {y v : List Bool}, y.length ≤ v.length →
       (y ++ List.replicate (v.length - y.length) false ≤ v ↔ y ≤ v.take y.length)
-  | [], v, _ => by simpa using replicate_false_le (w := v)
+  | [], v, _ => by simpa using List.replicate_false_le (w := v)
   | _ :: _, [], h => by simp at h
   | b :: y, c :: v, h => by
     simp only [List.length_cons, Nat.add_sub_add_right, List.cons_append, List.take_succ_cons,

@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
@@ -599,9 +600,8 @@ private theorem map_countLaw_apply_le (ν : PMF Bool) {e f : ℝ} (he : 0 < e) (
     (hf : f < 2) (test : Fin (sampleCount e f + 1) → Bool) (b : Bool)
     (h : ∀ count, test count = b →
       e ≤ |(count.val : ℝ) / sampleCount e f - (ν true).toReal|) :
-    (countLaw ν (sampleCount e f)).map test b ≤ ENNReal.ofReal f := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  exact ((countLaw ν _).toOuterMeasure_mono fun count hc => h count hc.1).trans
+    (countLaw ν (sampleCount e f)).map test b ≤ ENNReal.ofReal f :=
+  (PMF.map_apply_le_toOuterMeasure _ test b fun count _ hc => h count hc).trans
     (countLaw_sampleCount_tail ν he hf0 hf)
 
 /-- The law of the verifier's decision. -/
@@ -1026,11 +1026,11 @@ theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
     OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) false ≤
       ENNReal.ofReal (2 * Real.exp (-2 * P.verifierSamples * e ^ 2)) := by
   change ev law (verdict P bits claim) false ≤ _
-  rw [ev_verdict, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [ev_verdict, PMF.map_decide_apply_false]
   refine ((countLaw (law bits) _).toOuterMeasure_mono fun count hc => ?_).trans
     ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).2
       (countLaw_tail (law bits) hsamples he))
-  exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 (of_decide_eq_false hc.1)) (by linarith)
+  exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 hc.1) (by linarith)
 
 private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
   have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
@@ -1174,10 +1174,9 @@ private theorem map_countLaw_apply_le_exp (ν : PMF Bool) {n : ℕ} (hn : 0 < n)
     (he : 0 ≤ e) (test : Fin (n + 1) → Bool) (b : Bool)
     (h : ∀ count, test count = b → e ≤ |(count.val : ℝ) / n - (ν true).toReal|) :
     (countLaw ν n).map test b ≤ ENNReal.ofReal (2 * Real.exp (-2 * n * e ^ 2)) := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  refine ((countLaw ν n).toOuterMeasure_mono
-    (t := {k : Fin (n + 1) | e ≤ |(k.val : ℝ) / n - (ν true).toReal|})
-    fun count hc => h count hc.1).trans ?_
+  refine (PMF.map_apply_le_toOuterMeasure (countLaw ν n) test b
+    (s := {k : Fin (n + 1) | e ≤ |(k.val : ℝ) / n - (ν true).toReal|})
+    fun count _ hc => h count hc).trans ?_
   rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)]
   exact countLaw_tail ν hn he
 

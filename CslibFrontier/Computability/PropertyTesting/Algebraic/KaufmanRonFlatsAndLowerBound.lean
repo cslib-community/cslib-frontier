@@ -28,15 +28,24 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Kaufman–Ron All-Prime `𝔽_p` Weighted `t`-Flat Characterization and Tight `2 ^ (d + 1)` LBs
+# Jutla–Patthak–Rudra–Zuckerman `𝔽_p` Weighted Pseudoflat Criterion and Tight `2 ^ (d + 1)` LBs
 
-1. **Kaufman–Ron all-prime all-degree weighted `t`-flat characterization**
-   (`kaufmanRon_mem_reedMuller_iff`, [KaufmanRon2006]; cf. [HaramatyShpilkaSudan2013],
-   Definition 1.1 and Proposition 1.2): `t = d / (p - 1) + 1`, valid across all primes `p` and all
-   `n, d : ℕ` (including `n = 0`, `d = 0`, and `d ≥ n * (p - 1)`).
-2. **Exact matching `2 ^ (d + 1)` one-sided and two-sided adaptive query lower bounds**
+1. **Weighted pseudoflat characterization of prime-field Reed–Muller codes**
+   (`jutlaPatthakRudraZuckerman_mem_reedMuller_iff`, [JutlaPatthakRudraZuckerman2004], §3,
+   Theorem 3.11 and equations (9)–(10)): writing `d = (p - 1)k + R` (`k = d / (p - 1)`,
+   `R = d % (p - 1)`), characterizes membership in `Code.reedMuller (ZMod p) n d` over `k + 1`
+   affine directions via vanishing of the single weighted pseudoflat sum (with weight exponent
+   `p - 2 - R` on the distinguished last coordinate). See also [KaufmanRon2006] for the
+   general-field affine-flat characterization and [HaramatyShpilkaSudan2013], Definition 1.1 and
+   Proposition 1.2, for the testing dimension `t = d / (p - 1) + 1` (without the weighted
+   pseudoflat criterion). Valid across all primes `p` and all `n, d : ℕ` (including `n = 0`,
+   `d = 0`, and `d ≥ n * (p - 1)`).
+2. **Scoped degree-dependent `2 ^ (d + 1)` adaptive query lower bounds for `RM(n, d)`**
    (`rm_adaptive_query_lower`, [AlonKaufmanKrivelevichLitsynRon2005], Section 4.1, Theorem 2 and
-   Corollary 8), including constant proximity `ε = 1 / 10` for `2 * d + 1 ≤ n`, `6 ≤ n`.
+   Corollary 8, printed p. 9): formalizes the degree-dependent `2 ^ (d + 1)` lower-bound part for
+   full truth tables (one-sided, two-sided at proximity `2 ^ (-(d + 1))`, and two-sided at constant
+   proximity `ε = 1 / 10` for `2 * d + 1 ≤ n`, `6 ≤ n`; Corollary 8 in the source uses the
+   shortened-code model and includes an additional `1 / ε` factor).
 -/
 
 public section
@@ -46,7 +55,7 @@ namespace Cslib.PropertyTesting.ReedMuller
 open Finset Function
 open scoped BigOperators
 
-/-! ### Part 1: Kaufman–Ron all-prime weighted `t`-flat characterization -/
+/-! ### Part 1: Jutla–Patthak–Rudra–Zuckerman weighted pseudoflat characterization -/
 
 private theorem sum_pow_zmod_pred {p : ℕ} [Fact p.Prime] :
     (∑ a : ZMod p, a ^ (p - 1)) = -1 := by
@@ -364,9 +373,11 @@ private theorem mem_reedMuller_of_reduced_totalDegree {p n d : ℕ} [Fact p.Prim
     hQ_coeff ▸ mul_ne_zero (mul_ne_zero hce_ne hmult_ne) (pow_ne_zero _ (neg_ne_zero.2 one_ne_zero))
   exact hQ_coeff_ne (by simp [hQ0])
 
-/-- **Kaufman–Ron weighted `t`-flat characterization** ([KaufmanRon2006]) for all `[Fact p.Prime]`
-and all `n, d : ℕ`. -/
-theorem kaufmanRon_mem_reedMuller_iff {p : ℕ} [Fact p.Prime] (n d : ℕ)
+/-- **Jutla–Patthak–Rudra–Zuckerman weighted pseudoflat characterization**
+([JutlaPatthakRudraZuckerman2004], §3, Theorem 3.11 and equations (9)–(10); cf.
+[KaufmanRon2006] and [HaramatyShpilkaSudan2013], Proposition 1.2) for all `[Fact p.Prime]` and
+all `n, d : ℕ`. -/
+theorem jutlaPatthakRudraZuckerman_mem_reedMuller_iff {p : ℕ} [Fact p.Prime] (n d : ℕ)
     (f : (Fin n → ZMod p) → ZMod p) :
     let t := d / (p - 1) + 1
     f ∈ Code.reedMuller (ZMod p) n d ↔
@@ -1374,7 +1385,9 @@ private theorem rm_adaptive_query_lower_constProx {n d : ℕ}
       _ < 1 / 3 + 1 / 8 := by linarith
   linarith
 
-/-- **Tight `2 ^ (d + 1)` one-sided and two-sided adaptive query lower bounds for `RM(n, d)`**. -/
+/-- Scoped full-table formalization of the degree-dependent `2 ^ (d + 1)` adaptive query lower
+bounds for `RM(n, d)` ([AlonKaufmanKrivelevichLitsynRon2005], §4.1, Theorem 2 and Corollary 8,
+printed p. 9; Corollary 8 uses the shortened-code model and includes a `1 / ε` factor). -/
 theorem rm_adaptive_query_lower {n d : ℕ}
     (μ : RandomizedDecisionTree (Fin n → Bool) Bool) :
     (d + 1 ≤ n →

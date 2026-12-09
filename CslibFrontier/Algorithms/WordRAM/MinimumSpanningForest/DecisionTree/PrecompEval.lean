@@ -1274,7 +1274,6 @@ theorem dtWriteTrivialEntry_spec {w r0 tableBase mask e edgePair : ℕ}
         s'.mem ep = e ∧ s'.mem (ep + 1) = 0 ∧
         (e = 1 → s'.mem (ep + 2) = s.mem edgePair ∧ s'.mem (ep + 3) = 1) ∧
         (e = 0 → s'.mem (ep + 2) = 0) := by
-    have hfront := hwf.frontier_fits
     dsimp only [dtWriteTrivialEntry]
     framed_walk
     · rcases hdisj with h | h <;> (update_simp; exact hwf.mem_fits _)

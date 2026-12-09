@@ -616,9 +616,8 @@ interval `[p, q] ⊆ [0, n + 1]` of `P` over a field extension `K` of `F`. -/
   rightVec := P.rightVec
   layer t := (P.layer t).map fun q => q.comp (Polynomial.X + Polynomial.C (a (P.order t)))
   layer_natDegree_le t i j := by
-    simp only [Matrix.map_apply]
     have _ := P.layer_natDegree_le t i j
-    nat_degree
+    nat_degree [Matrix.map_apply]
 
 theorem shiftedFrozenInterval_shiftROABP_zero {K : Type*} [Field K] {n d w : ℕ}
     (P : UnknownOrderROABP K n d w) (a : Fin n → K) (F₀ : Finset (Fin n)) (p q : ℕ) :

@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Lifting
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native certificates for finite lifting operations
@@ -83,17 +81,8 @@ private theorem poly_exitsAt : ComputableInPolyTime
     (fun p : EdgeForest.Input × WalkCode × WalkCode × ℕ => exitsAt p.1 p.2.1 p.2.2.1 p.2.2.2)
     (encProd EdgeForest.encInput (encProd encWalkCode (encProd encWalkCode encUnary)))
     (encList (encProd encNat encNat)) := by
-  unfold exitsAt
-  apply ComputableInPolyTime.flatMapWithInput (encA := encRecord) (by fun_prop)
-  apply ComputableInPolyTime.mapWithInput (encA := encNat) _ (by fun_prop)
-  apply ComputableInPolyTime.filterWithInput (encA := encNat) (by fun_prop)
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.beq (encB := encNat) (by fun_prop) (by fun_prop))
-        (ComputableInPolyTime.beq (encB := encUnary) (by fun_prop) (by fun_prop)))
-      (by simp only [List.contains_eq_mem]; fun_prop))
-    (EdgeAugmenting.poly_validWith (by fun_prop) (by fun_prop))
+  simp only [exitsAt, List.contains_eq_mem]
+  polytime
 
 /-- Framed original input and cycle, followed by the complete binary-position outside walk. -/
 abbrev encPrefixArgs := encProd EdgeForest.encInput (encProd encWalkCode encWalkCode)

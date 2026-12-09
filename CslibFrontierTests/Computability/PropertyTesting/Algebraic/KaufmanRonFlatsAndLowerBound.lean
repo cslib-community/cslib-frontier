@@ -10,18 +10,18 @@ module
 import CslibFrontier.Computability.PropertyTesting.Algebraic.KaufmanRonFlatsAndLowerBound
 
 /-!
-# Client tests for Kaufman–Ron `𝔽_p` weighted `t`-flat characterization and `2 ^ (d + 1)` LBs
+# Client tests for `𝔽_p` weighted pseudoflat characterization and `2 ^ (d + 1)` LBs
 
-Concrete non-vacuous witnesses for `kaufmanRon_mem_reedMuller_iff` across primes `p = 2, 3, 5`
-(including `n = 0`, `d = 0`, and degree-`5` non-membership over `𝔽_5`) and for all three adaptive
-query lower bounds in `rm_adaptive_query_lower`.
+Concrete non-vacuous witnesses for `jutlaPatthakRudraZuckerman_mem_reedMuller_iff` across primes
+`p = 2, 3, 5` (including `n = 0`, `d = 0`, and degree-`5` non-membership over `𝔽_5`) and for all
+three adaptive query lower bounds in `rm_adaptive_query_lower`.
 -/
 
 namespace CslibFrontierTests.KaufmanRonFlatsAndLowerBound
 
 open Cslib Cslib.PropertyTesting.ReedMuller
 
--- 1. Concrete `kaufmanRon_mem_reedMuller_iff` witnesses across `p = 2, 3, 5` and `n = 0, d = 0`.
+-- 1. Concrete `jutlaPatthakRudraZuckerman_mem_reedMuller_iff` witnesses across `p = 2, 3, 5`.
 example :
     letI : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     ∀ (x₀ : Fin 2 → ZMod 3) (v : Fin 1 → Fin 2 → ZMod 3),
@@ -31,20 +31,20 @@ example :
   have hmem : (fun x : Fin 2 → ZMod 3 => x 0) ∈ Code.reedMuller (ZMod 3) 2 1 :=
     Code.mem_reedMuller.2 ⟨MvPolynomial.X 0, (MvPolynomial.totalDegree_X 0).le,
       funext fun _ => MvPolynomial.eval_X 0⟩
-  simpa using (kaufmanRon_mem_reedMuller_iff (p := 3) 2 1 (fun x => x 0)).1 hmem
+  simpa using (jutlaPatthakRudraZuckerman_mem_reedMuller_iff (p := 3) 2 1 (fun x => x 0)).1 hmem
 
 example :
     letI : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
     (fun _ : Fin 0 → ZMod 3 => (1 : ZMod 3)) ∈ Code.reedMuller (ZMod 3) 0 0 := by
   let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  exact (kaufmanRon_mem_reedMuller_iff (p := 3) 0 0 _).2 fun _ _ => by decide
+  exact (jutlaPatthakRudraZuckerman_mem_reedMuller_iff (p := 3) 0 0 _).2 fun _ _ => by decide
 
 example :
     letI : Fact (Nat.Prime 5) := ⟨by decide⟩
     (fun x : Fin 2 → ZMod 5 => x 0 ^ 3 * x 1 ^ 2) ∉ Code.reedMuller (ZMod 5) 2 4 := by
   let : Fact (Nat.Prime 5) := ⟨by decide⟩
   intro hmem
-  have h0 := (kaufmanRon_mem_reedMuller_iff (p := 5) 2 4
+  have h0 := (jutlaPatthakRudraZuckerman_mem_reedMuller_iff (p := 5) 2 4
     (fun x : Fin 2 → ZMod 5 => x 0 ^ 3 * x 1 ^ 2)).1 hmem 0 ![fun i => if i = 0 then 1 else 1,
       fun i => if i = 0 then 0 else 1]
   have hne : (∑ y : Fin 2 → ZMod 5,

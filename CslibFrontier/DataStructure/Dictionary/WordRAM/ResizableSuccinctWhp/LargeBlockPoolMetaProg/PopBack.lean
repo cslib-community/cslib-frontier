@@ -1129,13 +1129,11 @@ private theorem realizesBounded_prepPopT2 :
     have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
     have hns_f : Fits w bp.nSide := hval.hwEq ▸ hrep.nSide_fits
     have := hval.bounds_for_omega
-    have := Nat.mod_lt bp.nSide hval.K_pos
     try simp only [clientResult_rdBlkArrProg] at *
     rw [hbf_eq] at *
   all_goals first
     | exact hval | exact hval.K_pos.ne'
-    | (unfold Fits at *
-       omega)
+    | fits
     | (have hrem : 0 < bp.rem := by simpa only [BlockPoolState.rem, hK] using hc
        obtain ⟨hlt, _, hrd, hlt_w, _⟩ := hax.1 hrem
        rw [BlockPoolState.rem, hK] at hlt_w

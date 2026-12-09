@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
@@ -319,22 +320,19 @@ private theorem iopRunRounds_ofCausal_aux {r d : ℕ} {Sym Chal : Type}
       simp only [causalPref, Fin.snoc_castSucc, Fin.snoc_last]
     rw [iopRunRounds, hstep_P, PMF.pure_bind]
     simp_rw [hcausal_succ, iopRunRounds_ofCausal_aux P m (j + 1) (by omega)]
-    rw [Cslib.Probability.PMF.uniformOfFintype_bind_map,
-      ← Cslib.Probability.PMF.uniformOfFintype_map_equiv
-        (Fin.consEquiv (fun _ : Fin (m + 1) => Chal)).symm,
-      PMF.map_comp]
-    congr 1 with rest : 1
-    simp only [Function.comp_apply, Fin.consEquiv_symm_apply]
+    relabel_uniform (Fin.consEquiv (fun _ : Fin (m + 1) => Chal)) with rest
     congr 1 with k : 1
     rcases lt_trichotomy k.val j with hk | hkeq | hk
     · have hk1 : k.val < j + 1 := by omega
       simp only [hk, hk1, ↓reduceDIte]
-      exact Fin.snoc_castSucc (α := fun _ => Chal) (rest 0) hist ⟨k.val, hk⟩
+      exact Fin.snoc_castSucc (α := fun _ => Chal) rest.1 hist ⟨k.val, hk⟩
     · simp only [hkeq, lt_irrefl, Nat.lt_succ_self, ↓reduceDIte]
-      exact (Fin.snoc_last (α := fun _ => Chal) (rest 0) hist).trans
-        (congrArg rest (Fin.ext (Nat.sub_self j).symm))
-    · simp only [not_lt.mpr hk.le, not_lt.mpr (Nat.succ_le_of_lt hk), ↓reduceDIte, Fin.tail]
-      exact congrArg rest (Fin.ext (by simp only [Fin.val_succ]; omega))
+      exact (Fin.snoc_last (α := fun _ => Chal) rest.1 hist).trans
+        (by simp [Fin.consEquiv])
+    · simp only [not_lt.mpr hk.le, not_lt.mpr (Nat.succ_le_of_lt hk), ↓reduceDIte, Fin.consEquiv,
+        Equiv.coe_fn_mk]
+      exact (Fin.cons_succ (α := fun _ => Chal) rest.1 rest.2 ⟨k.val - j - 1, by omega⟩).symm.trans
+        (congrArg (Fin.cons rest.1 rest.2) (Fin.ext (by simp only [Fin.val_succ]; omega)))
 
 /-- For a deterministic causal prover `P`, the sequential `iopInteractiveGame` coincides with
 evaluating `iopVerify` under a single uniform draw of `chals : Fin r → Chal`. -/

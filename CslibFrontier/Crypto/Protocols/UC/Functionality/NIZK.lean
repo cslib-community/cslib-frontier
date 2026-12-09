@@ -1689,40 +1689,15 @@ theorem fnizk_isPPT (n : ℕ) {R : ℕ → List Bool → List Bool → Bool}
     (hwit : ComputableInPolyTime witBound encUnary encUnary)
     (hproof : ComputableInPolyTime proofBound encUnary encUnary) :
     (fnizk n R stmtBound witBound proofBound).IsPPT (nizkPartyPort n) nizkBackPort := by
-  have hwordIn : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let q := (nizkPartyPort n).queryDecoder.decode p.1
-        let r := fnizkOnInput R stmtBound witBound proofBound q.1 q.2
-          ((nizkStateDecoder n).decode p.2)
-        ((nizkPartyPort n).reply r.1, encNIZKState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_fnizkOnInput n hR hstmt hwit hproof).comp
-      (((nizkPartyPort n).queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst _ _)).prod ((nizkStateDecoder n).computableInPolyTime.comp
-          (ComputableInPolyTime.snd _ _)))).of_enc_eq fun _ => rfl
-  have hwordBack : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := fnizkOnBackdoor R witBound proofBound (nizkBackPort.queryDecoder.decode p.1)
-          ((nizkStateDecoder n).decode p.2)
-        (nizkBackPort.reply r.1, encNIZKState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_fnizkOnBackdoor n hR hwit hproof).comp
-      ((nizkBackPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.fst _ _)).prod ((nizkStateDecoder n).computableInPolyTime.comp
-          (ComputableInPolyTime.snd _ _)))).of_enc_eq fun _ => rfl
   refine ⟨{
     stateCodec := nizkStateCodec n
-    init := (by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin (n + 1)) => ({ secParam := p.1 } : NIZKState n))
-      (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encNIZKState n)).encoding_comp.isPPTOn
-      |>.congr fun _ => by
-        simp only [fnizk, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]; rfl
-    onInput := hwordIn.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fnizk, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
-    onBackdoor := hwordBack.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fnizk, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
+    init := by realize_ppt [fnizk, nizkStateCodec]
+    onInput := by
+      have _ := computable_fnizkOnInput n hR hstmt hwit hproof
+      realize_ppt [IdealFunctionality.wordStep, fnizk, nizkStateCodec, StateT.run]
+    onBackdoor := by
+      have _ := computable_fnizkOnBackdoor n hR hwit hproof
+      realize_ppt [IdealFunctionality.wordStep, fnizk, nizkStateCodec, StateT.run]
     normalize := (nizkStateDecoder n).computableInPolyTime.encoding_comp
     growth := fun req => 12 * req.length + 8 * n + 16
     growth_poly := PolyBounded.of_forall_le (8 * n + 28) 1 fun w => by

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Zero-error expected time
@@ -228,13 +229,8 @@ private theorem computableInPolyTime_decide_runClosedCoins_eq {k : ℕ} {State :
     [Finite State] (machine : MultiTapePTM k Bool State) (w : List Bool) :
     ComputableInPolyTime
       (fun x : α × List Bool => decide (machine.runClosedCoins x.2 (enc x.1) = w))
-      (encProd enc encBits) encBool :=
-  ComputableInPolyTime.decide_eq'
-    ((MultiTapePTM.computableInPolyTime_runClosedCoins machine).comp
-      ((ComputableInPolyTime.snd enc encBits).prod
-        ((ComputableInPolyTime.of_eq (encIn := enc) (encOut := encBits) (f := fun x : α => enc x)
-          fun _ => rfl).comp (ComputableInPolyTime.fst enc encBits))))
-    (ComputableInPolyTime.const w)
+      (encProd enc encBits) encBool := by
+  polytime
 
 /-- A problem in `ZTIME(n ^ d)` with answer `b` on the instances of `S` puts `S` in `RP`. -/
 private theorem mem_RP_of_mem_ZTIME_pow {d : ℕ} {A : Set α} (hA : A ∈ ZTIME enc (· ^ d))
