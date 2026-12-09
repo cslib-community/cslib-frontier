@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -479,55 +480,38 @@ private theorem isCostBounded_romDraftBridgeStep
           (A pk)).run st₀
         return ctx)
       Q := by
-  rw [← Nat.zero_add Q]
-  refine (ProbOracleComp.isCostBounded_sample _ _).bind fun pst₀ => ?_
-  dsimp only
-  rw [← Nat.add_zero Q]
-  refine (OracleComp.IsCostBounded.run_interpret (fun r st => ?_) hA
-    (⟨pst₀, [], [], []⟩ : IssuerState Nullifier Context Opening Commitment Sig PolicyState)).bind
-    fun (_, _) => OracleComp.IsCostBounded.pure _ 0
-  rcases r with k | q
-  · simpa only [OracleComp.sumHandler, StateT.run_lift, Sum.elim_inl] using
-      ((ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)).bind fun a =>
-        OracleComp.IsCostBounded.pure (a, st) 0).mono (Nat.zero_le 0)
-  · rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
-      simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, romDraftBridgeHandler,
-        romDraftStep, agreeIssueTransition, acceptedSpendRefund, draftStepBridgeCost]
-    · change IsCostBounded _ _ (0 + 0)
-      refine (ProbOracleComp.isCostBounded_sample _ _).bind fun p => ?_
-      rcases p with ⟨amt?, pst'⟩
-      dsimp only
-      cases amt? <;> exact OracleComp.IsCostBounded.pure _ 0
-    · cases acceptDraftIssue com bound req st with
-      | none => exact OracleComp.IsCostBounded.pure _ cReq
-      | some creq =>
-        rw [← Nat.add_zero cReq]
-        refine ((ProbOracleComp.isCostBounded_query cTgt (.inl creq)).mono
-          (hcReq creq).le).bind fun sig? => ?_
-        cases sig? <;> exact OracleComp.IsCostBounded.pure _ 0
-    · split_ifs
-      · refine (hVerify _ req.signature).bind fun ok => ?_
-        split_ifs
-        · rw [← Nat.zero_add cReq]
-          refine (ProbOracleComp.isCostBounded_sample _ _).bind fun p => ?_
-          rcases p with ⟨refund?, pst'⟩
+  refine ProbOracleComp.isCostBounded_sample_bind fun pst₀ =>
+    (ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_) hA
+      (⟨pst₀, [], [], []⟩ :
+        IssuerState Nullifier Context Opening Commitment Sig PolicyState)).bind_pure
+  rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
+    simp only [StateT.run, romDraftBridgeHandler, romDraftStep, agreeIssueTransition,
+      acceptedSpendRefund, draftStepBridgeCost]
+  · refine ProbOracleComp.isCostBounded_sample_bind fun ⟨amt?, _⟩ => ?_
+    cases amt? <;> exact .pure _ 0
+  · cases acceptDraftIssue com bound req st with
+    | none => exact .pure _ cReq
+    | some creq =>
+      refine ((ProbOracleComp.isCostBounded_query cTgt (.inl creq)).mono
+        (hcReq creq).le).bind_zero_right fun sig? => ?_
+      cases sig? <;> exact .pure _ 0
+  · split_ifs
+    · refine (hVerify _ req.signature).bind fun ok => ?_
+      split_ifs
+      · refine ProbOracleComp.isCostBounded_sample_bind fun ⟨refund?, _⟩ => ?_
+        cases refund? with
+        | none => exact .pure _ cReq
+        | some refund =>
           dsimp only
-          cases refund? with
-          | none => exact OracleComp.IsCostBounded.pure _ cReq
-          | some refund =>
-            dsimp only
-            split_ifs
-            · rw [← Nat.add_zero cReq]
-              refine ((ProbOracleComp.isCostBounded_query cTgt
-                (.inl (Conservation.Request.spend (req.toSpendRequest refund)))).mono
-                (hcReq _).le).bind fun sig? => ?_
-              cases sig? <;> exact OracleComp.IsCostBounded.pure _ 0
-            · exact OracleComp.IsCostBounded.pure _ cReq
-        · exact OracleComp.IsCostBounded.pure _ cReq
-      · exact OracleComp.IsCostBounded.pure _ (vCost + cReq)
-    · rw [← Nat.add_zero cHash]
-      exact ((ProbOracleComp.isCostBounded_query cTgt (.inr x)).mono (hcHash x).le).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+          split_ifs
+          · refine ((ProbOracleComp.isCostBounded_query cTgt
+              (.inl (Conservation.Request.spend (req.toSpendRequest refund)))).mono
+              (hcReq _).le).bind_zero_right fun sig? => ?_
+            cases sig? <;> exact .pure _ 0
+          · exact .pure _ cReq
+      · exact .pure _ cReq
+    · exact .pure _ (vCost + cReq)
+  · exact ((ProbOracleComp.isCostBounded_query cTgt (.inr x)).mono (hcHash x).le).bind_pure
 
 /-- Query preservation for `romDraftBridgeAdversary`: maps `ROMDraftExtractedCallBounded A q_R q_H`
 together with verification RO bound `vQ` to `UOV.HashAndSign.ROMExtractedCallBounded ... q_R

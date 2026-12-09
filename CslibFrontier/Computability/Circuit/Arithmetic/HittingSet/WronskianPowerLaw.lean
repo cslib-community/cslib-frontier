@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Polynomial.Derivation
+import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
@@ -84,21 +85,6 @@ private lemma iterate_derivative'_eq {F : Type*} [CommSemiring F] (k : ℕ) (p :
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
     rfl
 
-private lemma coeff_prod_top {F : Type*} [Field F] {ι : Type*} (s : Finset ι)
-    (f : ι → F[X]) (b : ι → ℕ) (hb : ∀ i ∈ s, (f i).natDegree ≤ b i) :
-    (∏ i ∈ s, f i).coeff (∑ i ∈ s, b i) = ∏ i ∈ s, (f i).coeff (b i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s has ih =>
-    rw [prod_insert has, sum_insert has, prod_insert has]
-    have hdeg1 : (f a).natDegree ≤ b a := hb a (mem_insert_self a s)
-    have hdeg2 : (∏ i ∈ s, f i).natDegree ≤ ∑ i ∈ s, b i :=
-      (Polynomial.natDegree_prod_le _ _).trans
-        (sum_le_sum fun i hi => hb i (mem_insert_of_mem hi))
-    rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg1 hdeg2,
-      ih fun i hi => hb i (mem_insert_of_mem hi)]
-
 private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
     (e : Fin m → F[X]) (σ : Equiv.Perm (Fin m)) :
     (((Equiv.Perm.sign σ : ℤ) : F[X]) *
@@ -119,7 +105,7 @@ private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
       have h2 : ∑ j : Fin m, (σ j : ℕ) = m * (m - 1) / 2 := by
         rw [Equiv.sum_comp σ (fun i : Fin m => (i : ℕ)), hsum_id]
       omega
-    rw [hM, coeff_prod_top univ _ (fun j => d j - (σ j : ℕ))]
+    rw [hM, Polynomial.coeff_prod_sum_of_natDegree_le univ _ (fun j => d j - (σ j : ℕ))]
     · rw [← prod_mul_distrib]
       refine prod_congr rfl fun j _ => ?_
       simp only [Derivation.wronskianMatrix, Matrix.of_apply, iterate_derivative'_eq]

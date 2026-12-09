@@ -127,7 +127,6 @@ private theorem realizesBounded_pageInitDirStep :
       | exact hv
       | exact hfr
       | (have h1_w : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
-         have hfr_w := hmem.frontier_fits
          have hhdr := hfr.1
          omega))
 
@@ -395,8 +394,7 @@ private theorem pageInitTailQbMod_fits {L : PageArenaLayout} {w : ℕ} (hv : L.V
     (n₀ : ℕ) : Fits w (pageInitTailQbMod L n₀) := by
   have := pageInitTailQbMod_lt hv n₀
   have := hv.tailBounds.2.1
-  dsimp only [Fits]
-  omega
+  fits
 
 private def pageInitTailQbModProg (x : PageArenaLayout × ℕ) : Memory.Prog ℕ :=
   pure (pageInitTailQbMod x.1 x.2)
@@ -496,7 +494,6 @@ private theorem realizesBounded_pageInitTailStep :
     | (have := hv.hpgTail
        have := hv.hwEq
        have := hfr.1
-       have hfr_w := hmem.frontier_fits
        have := hmod8 (cur + 8 * L.pgB - pageInitTailQbMod L n₀)
        omega)
 

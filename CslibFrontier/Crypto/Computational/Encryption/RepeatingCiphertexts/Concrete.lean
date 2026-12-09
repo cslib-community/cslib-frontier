@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 
@@ -83,14 +84,9 @@ on the all-zero `n`-bit string `0^n` and outputs `()`. -/
 /-- `twoZeroRepeatAdversary n aux` makes at most `2` oracle queries on every input. -/
 theorem isQueryBounded_twoZeroRepeatAdversary (n : ℕ) (aux : List Bool) :
     (twoZeroRepeatAdversary n aux).IsQueryBounded 2 := by
-  unfold twoZeroRepeatAdversary ProbOracleComp.IsQueryBounded
-  refine (OracleComp.IsCostBounded.bind (n := 1) (m := 1)
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)) fun _ => ?_)
-  exact OracleComp.IsCostBounded.bind (n := 1) (m := 0)
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)) fun _ =>
-      OracleComp.IsCostBounded.pure () 0
+  unfold twoZeroRepeatAdversary
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
 /-- `twoZeroRepeatAdversary` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_twoZeroRepeatAdversary :

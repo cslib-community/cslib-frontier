@@ -38,6 +38,7 @@ import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -1790,28 +1791,6 @@ theorem permanent_alexandrov_fenchel {m : ℕ}
   rwa [hdiag_eq a a, hdiag_eq b b, hdiag_eq a b, mixedDiscriminant_diagonal,
     mixedDiscriminant_diagonal, mixedDiscriminant_diagonal] at haf
 
-private theorem exists_perm_comp_ite {α : Type*} {N : ℕ} (A B : α)
-    (P P' : Fin N → Prop) [DecidablePred P] [DecidablePred P']
-    (hcard : (Finset.univ.filter P).card = (Finset.univ.filter P').card) :
-    ∃ τ : Equiv.Perm (Fin N),
-      (fun j : Fin N => if P (τ j) then A else B) = fun j : Fin N => if P' j then A else B := by
-  have hc1 : Fintype.card {j : Fin N // P' j} = Fintype.card {j : Fin N // P j} := by
-    rw [Fintype.card_subtype, Fintype.card_subtype, hcard]
-  have hc2 : Fintype.card {j : Fin N // ¬P' j} = Fintype.card {j : Fin N // ¬P j} := by
-    rw [Fintype.card_subtype_compl, Fintype.card_subtype_compl, hc1]
-  let e₁ : {j : Fin N // P' j} ≃ {j : Fin N // P j} := Fintype.equivOfCardEq hc1
-  let e₂ : {j : Fin N // ¬P' j} ≃ {j : Fin N // ¬P j} := Fintype.equivOfCardEq hc2
-  let τ : Equiv.Perm (Fin N) :=
-    (Equiv.sumCompl P').symm.trans ((Equiv.sumCongr e₁ e₂).trans (Equiv.sumCompl P))
-  refine ⟨τ, funext fun j => ?_⟩
-  by_cases hj : P' j
-  · have hτ : τ j = (e₁ ⟨j, hj⟩).val := by
-      simp [τ, Equiv.sumCompl_symm_apply_of_pos hj]
-    rw [hτ, ite_eq_left (e₁ ⟨j, hj⟩).property, ite_eq_left hj]
-  · have hτ : τ j = (e₂ ⟨j, hj⟩).val := by
-      simp [τ, Equiv.sumCompl_symm_apply_of_neg hj]
-    rw [hτ, ite_eq_right (e₂ ⟨j, hj⟩).property, ite_eq_right hj]
-
 /-- **Log-concavity of two-matrix mixed discriminants:** for positive semidefinite `A, B` of size
 `n × n` and `1 ≤ r`, `r + 1 ≤ n`, the two-matrix mixed discriminant sequence
 `D_s := D(A^{[s]}, B^{[n - s]})` satisfies `D_{r - 1} * D_{r + 1} ≤ D_r ^ 2` (equivalently, the
@@ -1862,12 +1841,16 @@ theorem mixedDiscriminant_pair_logConcave {n r : ℕ} (hr1 : 1 ≤ r) (hrn : r +
       have hp1 : (if P (Fin.last (m + 1)) then 1 else 0) = p₁.toNat := by
         cases p₁ <;> simp [P, show ¬ m + 1 < r - 1 by omega]
       rw [hpre, hp0, hp1]
-    obtain ⟨τ, hτ⟩ := exists_perm_comp_ite A B P
-      (fun j : Fin (m + 2) => j.val < r - 1 + p₀.toNat + p₁.toNat)
-      (hcardP.trans (hcard_lt _ (Nat.le_trans
-        (Nat.add_le_add (Nat.add_le_add_left (Bool.toNat_le p₀) _) (Bool.toNat_le p₁))
-        (by omega))).symm)
-    rw [heq, ← hτ]
+    obtain ⟨τ, hτ_map⟩ := Equiv.Perm.exists_map_finset_eq
+      (Finset.univ.filter fun j : Fin (m + 2) => j.val < r - 1 + p₀.toNat + p₁.toNat)
+      (Finset.univ.filter P)
+      ((hcard_lt _ (by cases p₀ <;> cases p₁ <;> simp <;> omega)).trans hcardP.symm)
+    rw [heq, ← show (fun j : Fin (m + 2) => if P (τ j) then A else B) =
+        fun j : Fin (m + 2) => if j.val < r - 1 + p₀.toNat + p₁.toNat then A else B from
+      funext fun j => if_congr (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using
+        (hτ_map ▸ Finset.mem_map' τ.toEmbedding : τ j ∈ Finset.univ.filter P ↔
+          j ∈ Finset.univ.filter fun j : Fin (m + 2) => j.val < r - 1 + p₀.toNat + p₁.toNat))
+        rfl rfl]
     exact (mixedDiscriminant_perm (fun j => if P j then A else B) τ).symm
   have hBB := hsnoc false false
   have hAB := hsnoc true false

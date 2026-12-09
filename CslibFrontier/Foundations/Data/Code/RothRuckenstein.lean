@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.ToLin
@@ -341,13 +342,12 @@ theorem degree_polyOfCoeffs_lt (cs : List F) : (polyOfCoeffs cs).degree < cs.len
   induction cs with
   | nil => simp
   | cons c cs ih =>
-    rw [polyOfCoeffs_cons, List.length_cons, Nat.cast_add, Nat.cast_one]
-    refine (Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · exact Polynomial.degree_C_le.trans_lt (by norm_cast; omega)
-    · rcases eq_or_ne (polyOfCoeffs cs) 0 with h0 | h0
-      · simp [h0]
-      · rw [Polynomial.degree_mul, Polynomial.degree_X, add_comm (1 : WithBot ℕ)]
-        exact WithBot.add_lt_add_right WithBot.coe_ne_bot ih
+    rw [polyOfCoeffs_cons, List.length_cons]
+    rcases eq_or_ne (polyOfCoeffs cs) 0 with h0 | h0
+    · rw [h0, mul_zero, add_zero]
+      nat_degree
+    have := (Polynomial.natDegree_lt_iff_degree_lt h0).mpr ih
+    nat_degree
 
 section DecidableF
 
@@ -1137,11 +1137,7 @@ theorem mem_rsHadamardSudanRoots {F : Type*} [Field F] [Fintype F] [DecidableEq 
     simp only [pts, rsHadamardInnerPoints, List.mem_flatMap, List.mem_map, List.mem_filter,
       decide_eq_true_eq]
     exact ⟨α, hfull α, P.eval α, ⟨hfull _, (Finset.mem_filter.mp hα).2⟩, rfl⟩
-  have hP_natDeg : P.natDegree ≤ d := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · exact le_trans (Nat.le_sub_one_of_lt ((Polynomial.natDegree_lt_iff_degree_lt hP0).mpr hP_deg))
-        (le_max_right 1 _)
+  have hP_natDeg : P.natDegree ≤ d := by nat_degree
   have hQ_ne : Q ≠ 0 := sudanBoxInterpolant_ne_zero hpts_lt
   have hQ_eval : Q.eval P = 0 := sudanBoxInterpolant_eval_eq_zero hP_natDeg hgood_mem hgood_ge
   have hmem_rr : (List.ofFn fun i : Fin k_rs => P.coeff i.val) ∈ rrRoots enumF Q k_rs := by

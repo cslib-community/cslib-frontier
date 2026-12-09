@@ -18,8 +18,8 @@ public import CslibFrontier.Tactic.PolyTime
 
 Checks that `fun_prop` (with `maxTransitionDepth := 0`) and `polytime` discharge plain
 `Turing.MultiTapeTM.ComputableInPolyTime` goals through `PolyTime.Captured`, including hidden
-list-element encoding resolution via `@[program_certificate hlist]` and explicit `binary_mod'`
-without making `HMod.hMod` dispatch ambiguous.
+list-element encoding resolution via `@[program_certificate hlist]` and `binary_mod'` registered in
+`certificateExt` for `polytime` without making `HMod.hMod` dispatch in `fun_prop` ambiguous.
 -/
 
 set_option linter.privateModule false
@@ -158,14 +158,22 @@ example (tags : List UnencodedTag) (test : α → UnencodedTag → Bool)
     ComputableInPolyTime (fun a => tags.any (test a)) enc encBool := by
   polytime
 
--- `binary_mod'` is available explicitly on `encNat` without making `HMod.hMod` ambiguous on
--- `encUnary`.
+-- `binary_mod'` is registered in `certificateExt` for `polytime` without `@[fun_prop]`, so
+-- `polytime` closes binary `%` (together with `binary_add'` / `binary_sub'`) while `fun_prop`
+-- remains unambiguous on `encUnary`.
 example (x y : α → ℕ)
     (hx : ComputableInPolyTime x enc encNat)
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => x a % y a) enc encNat := by
   fail_if_success fun_prop (config := { maxTransitionDepth := 0 })
-  exact ComputableInPolyTime.binary_mod' hx hy
+  polytime
+
+example (x y z : α → ℕ)
+    (hx : ComputableInPolyTime x enc encNat)
+    (hy : ComputableInPolyTime y enc encNat)
+    (hz : ComputableInPolyTime z enc encNat) :
+    ComputableInPolyTime (fun a => (x a + y a - z a % y a) % y a) enc encNat := by
+  polytime
 
 example (x : α → ℕ) (hx : ComputableInPolyTime x enc encUnary) :
     ComputableInPolyTime (fun a => x a % 2) enc encUnary := by

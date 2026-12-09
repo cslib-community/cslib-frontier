@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Local
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Algorithms.WordRAM.MergeSort
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
@@ -1100,8 +1101,7 @@ private theorem localEmit_both {n : ℕ} {x : MachineState (3 * n)} (side : Bool
     exact (Nat.sub_le (x.scalars count : ℕ) _).trans hcntLe)
   have hys : y.scalars =
       Function.update (Function.update x.scalars lvalue k.val) count (x.scalars count - 1) := by
-    simp only [y, w, Op.eval, model, hws, hzs, Function.update_of_ne hc,
-      Function.update_of_ne (by decide : one ≠ lvalue), ho]
+    simp only [y, w, Op.eval, model, hws, hzs, Cslib.Tactic.UpdateSimp.reduceUpdate, ho]
   have hya : y.addr = Function.update (Function.update x.addr out (Direction.move .next a))
       hd (Direction.move .next h) := hwa.trans (by rw [hza])
   have hyv : y.values = Function.update x.values a k.val := by
@@ -1876,10 +1876,9 @@ private theorem mergePass_both {keys : List ℕ} {x : MachineState (3 * keys.len
       rw [hdw]
       exact (Nat.add_le_add hwn'.le hwn'.le).trans (by omega)))
   have hsrc : y.addr src = d.addr dst := by
-    simp [y, d₃, d₂, d₁, Op.eval, Function.update_of_ne (by decide : src ≠ dst),
-      Function.update_of_ne (by decide : dst ≠ left)]
+    update_simp [y, d₃, d₂, d₁, Op.eval]
   have hdst : y.addr dst = d.addr src := by
-    simp [y, d₃, d₂, d₁, Op.eval, Function.update_of_ne (by decide : left ≠ src)]
+    update_simp [y, d₃, d₂, d₁, Op.eval]
   have hyw : y.scalars width = 2 * W := by
     change (d.scalars width : ℕ) + (d.scalars width : ℕ) = 2 * W
     rw [hdw, two_mul]
@@ -1953,15 +1952,12 @@ private theorem initEntries_both (keys : List ℕ) (hn : 0 < keys.length) :
     let d := writeEntryState key key c
     let y := (Op.scalar (M := model) .sub remain remain one).eval d
     have hby := both_scalar .sub remain remain one d (by
-      dsimp only [d]; rw [hds]
-      simp only [c, Op.eval, Function.update_of_ne (by decide : remain ≠ lvalue),
-        Function.update_of_ne (by decide : one ≠ lvalue)]
+      update_simp [d, hds, c, Op.eval]
       exact (Nat.sub_le rem _).trans (hzrem.trans (by omega)))
     have hr : y.scalars remain = rem - 1 := by
       change (d.scalars remain : ℕ) - (d.scalars one : ℕ) = rem - 1
-      dsimp only [d]; rw [hds]
-      simp only [c, Op.eval, Function.update_of_ne (by decide : remain ≠ lvalue),
-        Function.update_of_ne (by decide : one ≠ lvalue), hone z hz, rem]
+      update_simp [d, hds, c, Op.eval]
+      rw [hone z hz]
     have hik : n - y.scalars remain = k + 1 := by
       rw [hr]; dsimp only [k]; omega
     refine ⟨y, hbc.seq (hd.seq hby), ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hr⟩
@@ -1972,17 +1968,15 @@ private theorem initEntries_both (keys : List ℕ) (hn : 0 < keys.length) :
       rw [Function.update_of_ne h₁]; dsimp only [d]; rw [hds]
       simp only [c, Op.eval, Function.update_of_ne h₂]
       exact hz.scalars r h₁ h₂
-    · simp only [y, d, Op.eval, hda, Function.update_of_ne (by decide : src ≠ key),
-        Function.update_of_ne (by decide : src ≠ out)]
+    · update_simp [y, d, Op.eval, hda]
       exact hz.src
-    · simp only [y, d, Op.eval, hda, Function.update_of_ne (by decide : dst ≠ key),
-        Function.update_of_ne (by decide : dst ≠ out)]
+    · update_simp [y, d, Op.eval, hda]
       exact hz.dst
     · simp only [y, d, Op.eval, hda, Function.update_self, Direction.move, ka,
         dite_eq_left (show k + 1 < 3 * n by omega)]
       exact congrArg some (Fin.ext hik.symm)
-    · simp only [y, d, Op.eval, hda, Function.update_of_ne (by decide : out ≠ key),
-        Function.update_self, Direction.move, oa,
+    · update_simp [y, d, Op.eval, hda]
+      simp only [Direction.move, oa,
         dite_eq_left (show permBase n + k + 1 < 3 * n by unfold permBase; omega)]
       exact congrArg some (Fin.ext (by
         unfold permBase; change n + k + 1 = n + (n - y.scalars remain); rw [hik]; omega))

@@ -13,14 +13,10 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.ExtractionSchedul
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.EntropyExtraction
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Repeated extraction with public side information
@@ -145,12 +141,8 @@ theorem isPPTOn_extractLabels_list {Param Observation Label Seed Output : Type}
       (encProd (encProd input key) (encList label)) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation label))) :
     IsPPTOn input (encProd (encList observation) (encProd key output))
-      (fun a => extractLabels (seed a) (hash a) (samples a)) :=
-  let p0 := ComputableInPolyTime.fst input key; let p1 := ComputableInPolyTime.snd input key
-  let hs := p0.trans hsamples
-  let hobs := hs.mapWithInput ((ComputableInPolyTime.snd _ _).trans (.fst observation label))
-  let hlbl := hs.mapWithInput ((ComputableInPolyTime.snd _ _).trans (.snd observation label))
-  hseed.bind_with (hobs.prod (p1.prod (((p0.prod p1).prod hlbl).trans hhash))).isPPTOn
+      (fun a => extractLabels (seed a) (hash a) (samples a)) := by
+  realize_ppt [extractLabels]
 
 /-- Label extraction composes ordinary sampling, list projections, and an efficient hash. -/
 theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Param ↪ List Bool}
@@ -162,10 +154,8 @@ theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Pa
       (encProd (encProd input key) encBits) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation encBool))) :
     IsPPTOn input (encProd (encList observation) (encProd key output))
-      (fun a => extractLabels (seed a) (hash a) (samples a)) :=
-  isPPTOn_extractLabels_list hseed
-    (((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.snd _ _).trans .listToBits)).trans hhash) hsamples
+      (fun a => extractLabels (seed a) (hash a) (samples a)) := by
+  realize_ppt [extractLabels]
 
 attribute [program_certificate hseed hsamples] isPPTOn_extractLabels isPPTOn_extractLabels_list
 

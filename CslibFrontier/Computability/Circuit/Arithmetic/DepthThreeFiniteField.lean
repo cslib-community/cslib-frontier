@@ -1004,10 +1004,8 @@ theorem exists_lowDegree_approx {K : Type u} [Field K] [Fintype K]
     else 0
   have hpick_deg (T : DepthThreeTerm K σ) :
       (pickLow T).totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
-    by_cases h : T.linRank < t
-    · simp only [pickLow, h, ↓reduceDIte]
-      exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt h)).1
-    · simp [pickLow, h]
+    total_degree
+    exact (Classical.choose_spec (T.exists_mvPolynomial_totalDegree_le_of_linRank_lt ‹_›)).1
   let Q : MvPolynomial σ K := (lowTerms.map pickLow).sum
   have hQ_deg : Q.totalDegree ≤ (t - 1) * (Fintype.card K - 1) := by
     change (lowTerms.map pickLow).sum.totalDegree ≤ _
@@ -1485,9 +1483,8 @@ private theorem hankelDetPoly_lex_degree_leadingCoeff (K : Type u) [Field K] [Fi
 private theorem hankelDetPoly_totalDegree_le (K : Type u) [Field K] [Fintype K]
     (aL : Fin (Fintype.card K) → QuadExt K) (k : ℕ) :
     (hankelDetPoly K aL k).totalDegree ≤ k := by
-  rw [hankelDetPoly_eq_sum]
-  refine totalDegree_finsetSum_le fun s _ => (totalDegree_monomial_le _ _).trans_eq ?_
-  exact subsetMonom_degree s
+  total_degree [hankelDetPoly_eq_sum]
+  exact (subsetMonom_degree _).le
 
 private theorem hankelProd_coeff_totalDegree (K : Type u) [Field K] [Fintype K]
     {aL : Fin (Fintype.card K) → QuadExt K} (haL_inj : Function.Injective aL) :
@@ -2005,9 +2002,8 @@ private theorem tensorB_mem_monomSpan (K : Type u) [Field K] [Fintype K]
   by_cases hlow : 2 * (∑ i : Fin m, (d i : ℕ)) ≤ (q - 1) * m
   · let Pb := ∏ i : Fin m, polyOf i (dualBasisB K (d i))
     have hPb_deg : 2 * Pb.totalDegree ≤ (q - 1) * m + 2 * D := by
-      have h1 : Pb.totalDegree ≤ ∑ i : Fin m, (d i : ℕ) :=
-        (totalDegree_finsetProd _ _).trans (Finset.sum_le_sum fun i _ =>
-          (hpolyOf_deg i _).trans_eq (dualBasisB_monic_natDegree K (d i)).2)
+      have h1 : Pb.totalDegree ≤ ∑ i : Fin m, (d i : ℕ) := by
+        total_degree [fun i => (hpolyOf_deg i _).trans_eq (dualBasisB_monic_natDegree K (d i)).2]
       omega
     have hPb_eq : (fun y : G => ∏ i : Fin m, (dualBasisB K (d i)).eval (quadEmbed K (y.val i))) =
         (fun y : G => MvPolynomial.eval (fun i => quadEmbed K (y.val i)) Pb) := by
@@ -2016,10 +2012,6 @@ private theorem tensorB_mem_monomSpan (K : Type u) [Field K] [Fintype K]
     exact lowDegree_eval_mem_monomSpan K G Pb hPb_deg
   · let Ph := Q * ∏ i : Fin m, polyOf i (dualBasisH K (d i))
     have hPh_deg : 2 * Ph.totalDegree ≤ (q - 1) * m + 2 * D := by
-      have hprod : (∏ i : Fin m, polyOf i (dualBasisH K (d i))).totalDegree ≤
-          ∑ i : Fin m, (q - 1 - (d i : ℕ)) :=
-        (totalDegree_finsetProd _ _).trans (Finset.sum_le_sum fun i _ =>
-          (hpolyOf_deg i _).trans (dualBasisH_natDegree_le K (d i)))
       have hsum_le : (∑ i : Fin m, (q - 1 - (d i : ℕ))) + (∑ i : Fin m, (d i : ℕ)) =
           (q - 1) * m := by
         rw [← Finset.sum_add_distrib]
@@ -2027,7 +2019,9 @@ private theorem tensorB_mem_monomSpan (K : Type u) [Field K] [Fintype K]
             = ∑ _i : Fin m, (q - 1) :=
               Finset.sum_congr rfl fun i _ => by have := (d i).isLt; omega
           _ = (q - 1) * m := by simp [mul_comm]
-      have h1 : Ph.totalDegree ≤ D + ∑ i : Fin m, (q - 1 - (d i : ℕ)) := by total_degree
+      have h1 : Ph.totalDegree ≤ D + ∑ i : Fin m, (q - 1 - (d i : ℕ)) := by
+        total_degree [fun i =>
+          ((hpolyOf_deg i _).trans (dualBasisH_natDegree_le K (d i)) : _ ≤ q - 1 - (d i : ℕ))]
       omega
     have hPh_eq : (fun y : G => ∏ i : Fin m, (dualBasisB K (d i)).eval (quadEmbed K (y.val i))) =
         (fun y : G => MvPolynomial.eval (fun i => quadEmbed K (y.val i)) Ph) := by
@@ -2954,14 +2948,6 @@ theorem eval_dualSymmPoly_perm_invariant (K : Type u) [Field K] [Fintype K] (m :
   rw [(quad_coord_pair K _ _).2, (quad_coord_pair K _ _).2] at h1
   simp only [eval_dualSymmPoly, h0, h1]
 
-private theorem totalDegree_map_quadEmbed_le (K : Type u) [Field K] [Fintype K] {m : ℕ}
-    (P : MvPolynomial (Fin m) K) : (P.map (quadEmbed K)).totalDegree ≤ P.totalDegree := by
-  conv_lhs => rw [P.as_sum]
-  rw [map_sum]
-  refine totalDegree_finsetSum_le fun d hd => ?_
-  rw [map_monomial]
-  exact (totalDegree_monomial_le _ _).trans (le_totalDegree hd)
-
 private theorem eval_map_quadEmbed (K : Type u) [Field K] [Fintype K] {m : ℕ}
     (P : MvPolynomial (Fin m) K) (y : Fin m → K) :
     eval (fun i => quadEmbed K (y i)) (P.map (quadEmbed K)) = quadEmbed K (eval y P) := by
@@ -2990,20 +2976,9 @@ private theorem exists_quad_totalDegree_approx (K : Type u) [Field K] [Fintype K
     C c₀ * (Q₀.map (quadEmbed K) +
       C α₁ * (Q₁.map (quadEmbed K) - C (quadEmbed K α₂) * Q₀.map (quadEmbed K)))
   have hQ_deg : Q.totalDegree ≤ (q - 1) * t := by
-    have hmap0 : (Q₀.map (quadEmbed K)).totalDegree ≤ (q - 1) * t :=
-      (totalDegree_map_quadEmbed_le K Q₀).trans (hQ₀_deg.trans (by
-        rw [mul_comm]; exact Nat.mul_le_mul_left _ (Nat.sub_le t 1)))
-    have hmap1 : (Q₁.map (quadEmbed K)).totalDegree ≤ (q - 1) * t :=
-      (totalDegree_map_quadEmbed_le K Q₁).trans (hQ₁_deg.trans (by
-        rw [mul_comm]; exact Nat.mul_le_mul_left _ (Nat.sub_le t 1)))
-    have hcQ0 : (C (quadEmbed K α₂) * Q₀.map (quadEmbed K)).totalDegree ≤ (q - 1) * t :=
-      (totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hmap0)
-    have hterm1 : (C α₁ * (Q₁.map (quadEmbed K) -
-        C (quadEmbed K α₂) * Q₀.map (quadEmbed K))).totalDegree ≤ (q - 1) * t :=
-      (totalDegree_mul _ _).trans (by
-        rw [totalDegree_C, zero_add]; exact (totalDegree_sub _ _).trans (max_le hmap1 hcQ0))
-    exact (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]; exact (totalDegree_add _ _).trans (max_le hmap0 hterm1))
+    have hle : (t - 1) * (Fintype.card K - 1) ≤ (q - 1) * t := by
+      rw [mul_comm]; exact Nat.mul_le_mul_left _ (Nat.sub_le t 1)
+    total_degree
   have hQ_eq : ∀ y ∈ G, (∏ i : Fin m, (dualChar K (y i) : QuadExt K)) =
       eval (fun i => quadEmbed K (y i)) Q := fun y hy => by
     have hmem : y ∉ E₀ ∪ E₁ := (Finset.mem_sdiff.mp hy).2

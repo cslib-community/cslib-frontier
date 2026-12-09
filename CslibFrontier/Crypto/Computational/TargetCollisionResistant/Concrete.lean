@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.XorTarg
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security of target collision resistance, enhanced TCR, and tree UOWHF
@@ -396,12 +396,8 @@ def fixedTreeOverflowFinder (n₀ : ℕ) : TargetCollisionFinder where
 /-- For every fixed `n₀ : ℕ`, `fixedTreeOverflowFinder n₀` is uniformly strict PPT in both
 stages. -/
 theorem isPPT_fixedTreeOverflowFinder (n₀ : ℕ) : (fixedTreeOverflowFinder n₀).IsPPT where
-  choose := by
-    dsimp only [fixedTreeOverflowFinder]
-    exact (ComputableInPolyTime.const _).isPPTOn
-  find := by
-    dsimp only [fixedTreeOverflowFinder]
-    exact (ComputableInPolyTime.const _).isPPTOn
+  choose := by realize_ppt [fixedTreeOverflowFinder]
+  find := by realize_ppt [fixedTreeOverflowFinder]
 
 /-- `fixedTreeOverflowFinder n₀` wins `targetCollisionGame` against `uowhfTreeHash` with
 probability `1` at `n = n₀` for every compression function `h`. Combine with
@@ -593,7 +589,7 @@ def targetedPairCollisionFinder : CollisionFinder :=
 /-- `targetedPairCollisionFinder` is uniformly strict PPT. -/
 theorem isPPT_targetedPairCollisionFinder :
     Probability.IsPPT (encProd encBits encBits) targetedPairCollisionFinder := by
-  ppt [targetedPairCollisionFinder]
+  realize_ppt [targetedPairCollisionFinder]
 
 /-- `targetedPairCollisionFinder` wins `collisionGame` against `targetedPairHash` with
 probability `1` at every `n ≥ 1`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
@@ -653,8 +649,8 @@ def flipPairEnhancedAdversary : EnhancedTargetCollisionFinder where
 
 /-- `flipPairEnhancedAdversary` is uniformly strict PPT in both stages. -/
 theorem isPPT_flipPairEnhancedAdversary : flipPairEnhancedAdversary.IsPPT where
-  choose := by ppt [flipPairEnhancedAdversary]
-  find := by ppt [flipPairEnhancedAdversary]
+  choose := by realize_ppt [flipPairEnhancedAdversary]
+  find := by realize_ppt [flipPairEnhancedAdversary]
 
 private theorem listXor_flipHeadBit_both {n : ℕ} (hn : 1 ≤ n) {u v : List Bool}
     (hu : u.length = n) (hv : v.length = n) :

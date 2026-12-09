@@ -11,10 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Ideal Common Reference String Functionality `F_crs`
@@ -159,26 +157,16 @@ theorem fcrs_isPPT {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool} (
     {sample : ℕ → ProbComp CRS} (hsample : IsPPTOn encUnary enc sample) :
     (fcrs n sample).IsPPT (crsPartyPort n dec) (crsBackPort dec) := by
   let codec : WordCodec CRS := { enc := enc, decode := dec.decode, decode_enc := dec.decode_enc }
-  have hnorm : ComputableInPolyTime (fun w : List Bool => enc (dec.decode w)) encBits encBits :=
-    dec.computableInPolyTime.of_enc_eq fun _ => rfl
-  have hsnd : ComputableInPolyTime (fun p : List Bool × List Bool => enc (dec.decode p.2))
-      (encProd encBits encBits) encBits :=
-    hnorm.comp (ComputableInPolyTime.snd encBits encBits)
-  have honInput : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        ((crsPartyPort n dec).reply (some (dec.decode p.2)), enc (dec.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.of_enc_eq (encD := encBits)
-      ((ComputableInPolyTime.optionSome encBits).comp hsnd) (fun _ => rfl)).prod hsnd
+  have _ := dec.computableInPolyTime
   refine ⟨{
     stateCodec := codec
-    init := isPPTOn_iff_encoded.mp
-      (hsample.preprocess (ComputableInPolyTime.fst encUnary (encFinite (Finset (Fin n)))))
-    onInput := honInput.isPPTOn.congr fun p => by
-      simp only [IdealFunctionality.wordStep, fcrs, codec, StateT.run, map_pure]; rfl
-    onBackdoor := (hsnd.prod hsnd).isPPTOn.congr fun p => by
-      simp only [IdealFunctionality.wordStep, fcrs, codec, StateT.run, map_pure]; rfl
-    normalize := hnorm
+    init := by realize_ppt [fcrs, codec]
+    onInput := by
+      realize_ppt [IdealFunctionality.wordStep, fcrs, codec, crsPartyPort, WordPort.party,
+        crsIOPort, StateT.run]
+    onBackdoor := by
+      realize_ppt [IdealFunctionality.wordStep, fcrs, codec, crsBackPort, crsIOPort, StateT.run]
+    normalize := by realize_ppt [codec]
     growth := fun _ => 0
     growth_poly := ⟨fun _ => 0, polynomiallyBounded_iff_le.mpr ⟨0, 0, fun _ => Nat.zero_le _⟩,
       fun _ => Nat.le_refl 0⟩

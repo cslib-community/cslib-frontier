@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.Spec
 public import CslibFrontier.Computability.WordRAM.Heap
 import Mathlib.Order.Interval.Finset.Nat
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -224,31 +225,29 @@ theorem HeapInv.push (h : HeapInv N base S mem) {v c : ℕ} (hv : v < N)
     have := h.pos_vertex i h1 h2
     rw [he, hp] at this
     omega
-  have hent : ∀ i, 1 ≤ i → i ≤ S → heapEntry N base m' i = heapEntry N base mem i := by
-    intro i h1 h2
+  have hent (i : ℕ) (h1 : 1 ≤ i) (h2 : i ≤ S) : heapEntry N base m' i = heapEntry N base mem i := by
     have := hne i h1 h2
     have := h.vertex_lt i h1 h2
-    simp only [m', heapEntry, Function.update_apply]
-    ext <;> (dsimp only; split_ifs <;> omega)
+    simp only [heapEntry]
+    update_simp [m']
   refine ⟨⟨by omega, fun i h1 h2 => ?_, fun i h1 h2 => ?_, fun w hw => ?_,
     fun w hw hw0 => ?_⟩, fun i h1 h2 => ⟨fun hi => ?_, fun hi _ => by omega⟩⟩
-  · have := h.vertex_lt i h1
-    simp only [m', Function.update_apply]; split_ifs <;> omega
-  · have := h.vertex_lt i h1
-    have := hne i h1
-    have := h.pos_vertex i h1
-    simp only [m', Function.update_apply]; split_ifs <;> omega
-  · have := h.pos_le w hw
-    simp only [m', Function.update_apply]; split_ifs <;> omega
-  · by_cases hwv : w = v
-    · subst hwv
-      simp only [m', Function.update_apply]; split_ifs <;> omega
-    · have hP : m' (base + 2 * N + 1 + w) = mem (base + 2 * N + 1 + w) := by
-        simp only [m', Function.update_apply]; split_ifs <;> omega
-      rw [hP] at hw0 ⊢
+  · rcases h2.eq_or_lt with rfl | hi <;> update_simp [m']
+    exacts [hv, h.vertex_lt i h1 (by omega)]
+  · rcases h2.eq_or_lt with rfl | hi
+    · update_simp [m']
+    · have := h.vertex_lt i h1 (by omega)
+      have := hne i h1 (by omega)
+      update_simp [m']
+      exact h.pos_vertex i h1 (by omega)
+  · rcases eq_or_ne w v with rfl | hwv <;> update_simp [m']
+    exacts [le_rfl, (h.pos_le w hw).trans (Nat.le_succ S)]
+  · rcases eq_or_ne w v with rfl | hwv
+    · update_simp [m']
+    · update_simp [m'] at hw0 ⊢
       have := h.pos_le w hw
-      have := h.vertex_pos w hw hw0
-      simp only [m', Function.update_apply]; split_ifs <;> omega
+      update_simp [m']
+      exact h.vertex_pos w hw hw0
   · rw [hent i (by omega) (by omega), hent (i / 2) (by omega) (by omega)]
     exact h.ordered i h1 (by omega)
 
@@ -261,8 +260,7 @@ theorem HeapInv.decrease (h : HeapInv N base S mem) {v c : ℕ} (hv : v < N)
       UpOrdered (heapEntry N base m') S (mem (base + 2 * N + 1 + v)) := by
   intro m'
   have hkS := h.pos_le v hv
-  have hm_hi : ∀ a, base + N ≤ a → m' a = mem a :=
-    fun a _ => Function.update_of_ne (by omega) _ _
+  have hm_hi : ∀ a, base + N ≤ a → m' a = mem a := fun a _ => by update_simp [m']
   have hval (j : ℕ) : heapEntry N base m' j =
       if mem (base + N + j) = v then (v, c) else heapEntry N base mem j := by
     simp only [heapEntry, hm_hi (base + N + j) (by omega), m', Function.update_apply, add_right_inj]
@@ -323,34 +321,35 @@ theorem HeapInv.extract (h : HeapInv N base S mem) (hS : 2 ≤ S) :
     have hltS : mem (base + 2 * N + 1 + w) < S :=
       (h.pos_le w hw).lt_of_ne fun hs => h2 (hs ▸ hv).symm
     exact ⟨by omega, fun e => h1 (e ▸ hv).symm⟩
-  have hpos : ∀ w < N, m' (base + 2 * N + 1 + w) = if w = mem (base + N + S) then 1
+  have hpos (w : ℕ) (hw : w < N) : m' (base + 2 * N + 1 + w) = if w = mem (base + N + S) then 1
       else if w = mem (base + N + 1) then 0 else mem (base + 2 * N + 1 + w) := by
-    intro w hw
-    simp only [m', Function.update_apply]; split_ifs <;> omega
-  have hent : ∀ j, 2 ≤ j → j ≤ S - 1 → heapEntry N base m' j = heapEntry N base mem j := by
-    intro j h1 h2
+    split_ifs <;> update_simp [m']
+  have hent (j : ℕ) (h1 : 2 ≤ j) (h2 : j ≤ S - 1) :
+      heapEntry N base m' j = heapEntry N base mem j := by
     have := hmid j h1 h2
-    simp only [m', heapEntry, Function.update_apply]
-    ext <;> (dsimp only; split_ifs <;> omega)
+    simp only [heapEntry]
+    update_simp [m']
   refine ⟨⟨by omega, fun i h1 h2 => ?_, fun i h1 h2 => ?_, fun w hw => ?_,
     fun w hw hw0 => ?_⟩, fun i h1 h2 => ⟨fun _ => ?_, fun _ h => by omega⟩, fun w hw => ?_⟩
-  · have := h.vertex_lt i h1 (by omega)
-    simp only [m', Function.update_apply]; split_ifs <;> omega
+  · rcases eq_or_ne i 1 with rfl | hi1 <;> update_simp [m']
+    exacts [hL, h.vertex_lt i h1 (by omega)]
   · rcases Nat.lt_or_ge i 2 with hi | hi
     · obtain rfl : i = 1 := by omega
-      simp only [m', Function.update_apply]; split_ifs <;> omega
+      update_simp [m']
     · have := hmid i hi h2
-      simp only [m', Function.update_apply]; split_ifs <;> omega
+      update_simp [m']
+      exact this.2.2.2
   · rw [hpos w hw]
     split_ifs with h1 h2
     exacts [by omega, by omega, (hother w hw h2 h1).1]
   · rw [hpos w hw] at hw0 ⊢
     split_ifs at hw0 ⊢ with h1 h2
-    · simp only [m', Function.update_apply]; split_ifs <;> omega
+    · update_simp [m']
+      exact h1.symm
     · exact absurd rfl hw0
     · have := hother w hw h2 h1
-      have := h.vertex_pos w hw hw0
-      simp only [m', Function.update_apply]; split_ifs <;> omega
+      update_simp [m']
+      exact h.vertex_pos w hw hw0
   · rw [hent i h1 h2, hent (i / 2) (by omega) (by omega)]
     exact h.ordered i h1 (by omega)
   · rw [hpos w hw]

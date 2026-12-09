@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Data.Code.Johnson
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Sudan's list decoder for Reed–Solomon codes
@@ -114,13 +115,9 @@ lists exactly the polynomials of degree less than `k` that agree with the receiv
 theorem mem_sudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : Fintype.card ι < #(Sudan.monomials (k - 1) D)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
-  refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun hP => ?_⟩
+  refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun ⟨hP1, hP2⟩ => ?_⟩
   have hQ := Sudan.isInterpolant_interpolant α w (by omega) hn
-  have hPdeg : P.natDegree ≤ k - 1 := by
-    rcases eq_or_ne P 0 with rfl | hP0
-    · simp
-    · exact Nat.le_sub_one_of_lt ((natDegree_lt_iff_degree_lt hP0).2 hP.1)
-  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
+  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα (by nat_degree) hP2), hP1, hP2⟩
 
 /-- **Sudan's list decoding of Reed–Solomon codes** [Sudan1997]. With distinct points, `k ≥ 2` and
 `2 * (k - 1) * n < (D + 1) * (D + 2)`, Sudan's decoder lists exactly the polynomials of degree less
