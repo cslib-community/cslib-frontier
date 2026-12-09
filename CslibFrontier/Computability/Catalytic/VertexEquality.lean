@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Catalytic.Comparison
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -288,16 +289,8 @@ theorem natChunkVec_eq_iff {q ℓ x y : ℕ} (hx : x < 2 ^ (ℓ * q)) (hy : y < 
 
 private theorem mul_two_pow_sub_one_sq_lt (q ℓ : ℕ) :
     ℓ * (2 ^ q - 1) ^ 2 < 2 ^ (2 * q + Nat.log 2 ℓ + 1) := by
-  have hℓ : ℓ < 2 ^ (Nat.log 2 ℓ + 1) := Nat.lt_pow_succ_log_self (by decide) ℓ
-  have hsq : (2 ^ q - 1) ^ 2 ≤ 2 ^ (2 * q) := by
-    calc (2 ^ q - 1) ^ 2 ≤ (2 ^ q) ^ 2 := Nat.pow_le_pow_left (Nat.sub_le _ _) 2
-      _ = 2 ^ (2 * q) := by rw [← pow_mul, Nat.mul_comm]
-  calc ℓ * (2 ^ q - 1) ^ 2
-      ≤ ℓ * 2 ^ (2 * q) := Nat.mul_le_mul_left ℓ hsq
-    _ < 2 ^ (Nat.log 2 ℓ + 1) * 2 ^ (2 * q) :=
-        Nat.mul_lt_mul_of_pos_right hℓ (by positivity)
-    _ = 2 ^ (2 * q + Nat.log 2 ℓ + 1) :=
-        (pow_add 2 _ _).symm.trans (congrArg (2 ^ ·) (by omega))
+  have : (2 ^ q - 1) ^ 2 ≤ (2 ^ q) ^ 2 := Nat.pow_le_pow_left (Nat.sub_le _ _) 2
+  nat_log
 
 /-! ### Two-stage bit-width parameterization and 64-excursion vertex equality -/
 
@@ -507,23 +500,11 @@ theorem card_vertexCatState (B n : ℕ) :
 private theorem outerAccBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
     outerAccBits B n ≤ 3 * outerChunkBits B + Nat.log 2 (C_N + 1) + 2 := by
   have hq₁ : 0 < outerChunkBits B := by simp [outerChunkBits]
-  have hℓ₁_le_n : outerDigits B n ≤ n :=
-    (Nat.ceilDiv_le_iff hq₁).2 (Nat.le_mul_of_pos_right n hq₁)
-  have hBq₁ : B < 2 ^ (outerChunkBits B + 1) :=
-    (Nat.lt_pow_succ_log_self one_lt_two B).trans_le
-      (Nat.pow_le_pow_right two_pos (Nat.add_le_add_right (le_max_right 1 _) 1))
-  have hc : C_N + 1 < 2 ^ (Nat.log 2 (C_N + 1) + 1) :=
-    Nat.lt_pow_succ_log_self (by decide) (C_N + 1)
-  have hℓ₁_lt : outerDigits B n < 2 ^ (Nat.log 2 (C_N + 1) + outerChunkBits B + 2) := by
-    calc outerDigits B n ≤ C_N * B := hℓ₁_le_n.trans hn
-      _ ≤ C_N * 2 ^ (outerChunkBits B + 1) := Nat.mul_le_mul_left C_N hBq₁.le
-      _ < (C_N + 1) * 2 ^ (outerChunkBits B + 1) :=
-          Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self C_N) (by positivity)
-      _ < 2 ^ (Nat.log 2 (C_N + 1) + 1) * 2 ^ (outerChunkBits B + 1) :=
-          Nat.mul_lt_mul_of_pos_right hc (by positivity)
-      _ = 2 ^ (Nat.log 2 (C_N + 1) + outerChunkBits B + 2) :=
-          (pow_add _ _ _).symm.trans (congrArg (2 ^ ·) (by omega))
-  have := Nat.log_lt_of_lt_pow' (by omega) hℓ₁_lt
+  have hℓ₁ : outerDigits B n ≤ (C_N + 1) * B :=
+    ((Nat.ceilDiv_le_iff hq₁).2 (Nat.le_mul_of_pos_right n hq₁)).trans
+      (hn.trans (Nat.mul_le_mul_right B (Nat.le_succ _)))
+  have : Nat.log 2 B ≤ outerChunkBits B := le_max_right 1 _
+  have : Nat.log 2 (outerDigits B n) < Nat.log 2 (C_N + 1) + outerChunkBits B + 2 := by nat_log
   rw [outerAccBits]; omega
 
 /-- **Constant Stage-2 chunk count.** When `n ≤ C_N * B`, the number of inner chunks
@@ -566,22 +547,9 @@ theorem vertexCatBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
     grind [Nat.le_mul_of_pos_right d (Nat.succ_pos B)]
   have hstage2 : (innerDigits B n + 1) * innerAccBits B n ≤ (c + 12) * (d + 2) * (B + 1) :=
     (Nat.mul_le_mul (Nat.add_le_add_right hℓ₂ 1) hk₂_lin).trans_eq (by ring)
-  have hpow_q₂ : 2 ^ (2 * innerChunkBits B) ≤ 4 * (B + 1) := by
-    by_cases hlog : Nat.log 2 B ≤ 1
-    · have hq₂1 : innerChunkBits B = 1 := by grind [innerChunkBits, outerChunkBits]
-      rw [hq₂1]; omega
-    · have hB0 : B ≠ 0 := fun h0 => by simp [h0] at hlog
-      have h2q₂ : 2 * innerChunkBits B ≤ Nat.log 2 B := by grind [innerChunkBits, outerChunkBits]
-      calc 2 ^ (2 * innerChunkBits B)
-          ≤ 2 ^ Nat.log 2 B := Nat.pow_le_pow_right (by decide) h2q₂
-        _ ≤ B := Nat.pow_log_le_self 2 hB0
-        _ ≤ 4 * (B + 1) := by omega
   have hstage3 : 2 ^ innerAccBits B n ≤ 2 ^ (d + 2) * (B + 1) := by
-    calc 2 ^ innerAccBits B n
-        ≤ 2 ^ (2 * innerChunkBits B + d) := Nat.pow_le_pow_right (by decide) hk₂
-      _ = 2 ^ d * 2 ^ (2 * innerChunkBits B) := by ring
-      _ ≤ 2 ^ d * (4 * (B + 1)) := Nat.mul_le_mul_left _ hpow_q₂
-      _ = 2 ^ (d + 2) * (B + 1) := by ring
+    have : 2 * innerChunkBits B ≤ Nat.log 2 B + 2 := by grind [innerChunkBits, outerChunkBits]
+    nat_log
   calc vertexCatBits B n
       = (outerDigits B n + 1) * outerAccBits B n +
           (innerDigits B n + 1) * innerAccBits B n + 2 ^ innerAccBits B n := rfl

@@ -308,7 +308,6 @@ private theorem exec_gridCode {α : Type*} {w : ℕ} (Ti Tb Tc : ℕ)
   have hx_rev {mem : ℕ → ℕ} (hlt : ∀ a < dpBase, mem a = x₀.mem a) {s : ℕ} (hs : s < x.length) :
       mem (x₀.regs regXBase + x.length - 1 - s) = encSym x[x.length - 1 - s] := by
     rw [hlt _ (by omega), ← hxmem _ (by omega)]; congr 1; omega
-  refine WP.exists_execWithin ?_
   wram_exec * [gridCode, gridSetup, hfit1, hfitNil]
   -- Row `0`: `D.value [] (y.rtake t)` for `t = 0, …, |y|`.
   wram_fold (fun rest z => z.regs regT + rest.length = y.length ∧ GridFixedRegs x₀ z ∧
@@ -672,7 +671,6 @@ private theorem exec_unitEditDistCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWi
       · exact ⟨rfl, by wram_simp *; exact Nat.add_comm _ 1⟩
       · exact editDist_unit_sub_fits hw _ _)
     (fun s t hs ht st hone ha hb hdiag hup hcur => by
-      refine WP.exists_execWithin ?_
       wram_exec * [unitInnerCell]
       all_goals first
         | exact editDist_unit_sub_fits hw _ _
@@ -1078,7 +1076,6 @@ private theorem exec_weightedInnerCell {w : ℕ} (I : WeightedInstance) (x₀ : 
   have he_d := weighted_entry_le I s t
   have he_u := weighted_entry_le I s (t + 1)
   have he_l := weighted_entry_le I (s + 1) t
-  refine WP.exists_execWithin ?_
   wram_exec * [weightedInnerCell, hinsb, hread_sub, hread_ins]
   wram_call (exec_min3Tail _) with s₂ ⟨hm₂, hmin⟩
   wram_simp * [hinsb, hread_sub, hread_ins]

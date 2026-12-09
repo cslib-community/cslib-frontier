@@ -120,34 +120,13 @@ private theorem reachesOut_rows {N : ℕ} (hN : ∀ r c, numV.eval [G.n, r, c] =
       ((ustconWriter numV within position endpoint).Active B) (10, [G.n, i₀, 0]) (21, regs)
       ((List.range N).flatMap fun r =>
         (List.range N).map (entryOf within position endpoint G r)) ∧ ∀ x ∈ regs, x ≤ B := by
-  have hreg {r c : ℕ} (hr : r ≤ N) (hc : c ≤ N) := bounded3 hnB (hr.trans hB) (hc.trans hB)
-  have hcode₁ : (ustconWriter numV within position endpoint).CodeAt 10 (forCode 10 1 numV 13 21) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : (ustconWriter numV within position endpoint).CodeAt 13 (forCode 13 2 numV 16 12) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := G.encode)
-    (N := N) (o := fun r => (List.range N).map (entryOf within position endpoint G r))
-    hcode₁ (fun r regs => ∃ x, regs = [G.n, r, x] ∧ r ≤ N ∧ x ≤ N) hB
-    (by
-      rintro r _ ⟨x, rfl, hr, hx⟩
-      exact ⟨rfl, hN r x, by simp, hreg hr hx⟩)
-    (by
-      rintro r hr _ ⟨x, rfl, -, hx⟩
-      obtain ⟨_, hreach, rfl, -⟩ := reachesOut_forCode (w := G.encode)
-        (N := N) (o := fun c => [entryOf within position endpoint G r c]) hcode₂
-        (fun c regs => regs = [G.n, r, c] ∧ c ≤ N) hB
-        (by
-          rintro c _ ⟨rfl, hc⟩
-          exact ⟨rfl, hN r c, by simp, hreg hr.le hc⟩)
-        (by
-          rintro c hc _ ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry G (hreg hr.le hc.le), rfl, hreg hr.le hc.le,
-            by simp, by omega⟩)
-        [G.n, r, x] (hreg hr.le hx) ⟨by simp, Nat.zero_le _⟩
-      rw [← List.map_eq_flatMap] at hreach
-      exact ⟨_, hreach, rfl, hreg hr.le le_rfl, N, by simp, by omega, le_rfl⟩)
-    [G.n, i₀, 0] (bounded3 hnB hi₀ (Nat.zero_le _)) ⟨0, by simp, Nat.zero_le _, Nat.zero_le _⟩
-  exact ⟨_, hreach, hreg le_rfl hx⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
+    (fun r c => [G.n, r, c]) (fun r c => [entryOf within position endpoint G r c])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) hN
+    (fun hr hc => bounded3 hnB (hr.trans hB) (hc.trans hB))
+    (fun r hr c hc => reachesOut_entry G (bounded3 hnB (hr.le.trans hB) (hc.le.trans hB)))
+    (bounded3 hnB hi₀ (Nat.zero_le _))
 
 /-- **Instances whose entries are input bits or arithmetic are computed in logarithmic space.**
 Let `F` map undirected graphs to instances of undirected connectivity with source `0` and target

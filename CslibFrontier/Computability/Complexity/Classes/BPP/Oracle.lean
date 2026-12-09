@@ -214,6 +214,52 @@ private def simVerifier {k m : ℕ} (enc : α ↪ List Bool)
   let init := FiniteConfig.init machine.initial (encProd enc encBits (x.1, r))
   (step^[Tpoly.eval n] init).tapes.output.headD false
 
+/-- Space-bound step inequality for simulating an oracle machine on
+`(x.1, x.2.take (p |enc x.1|))` over `i ≤ Tpoly |enc x.1|` steps. -/
+theorem length_simInputWord_add_step_le {enc : α ↪ List Bool} (p Tpoly : Polynomial ℕ)
+    (x : α × List Bool) {i : ℕ} (hi : i ≤ Tpoly.eval (enc x.1).length) :
+    (encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))).length + i + 1 + 1 ≤
+      2 * (encProd enc encBits x).length + 1 + p.eval (encProd enc encBits x).length +
+        Tpoly.eval (encProd enc encBits x).length + 2 := by
+  have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
+  have hword_le : (encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))).length ≤
+      2 * (enc x.1).length + 1 + p.eval (enc x.1).length := by
+    enc_len [List.length_take]
+  have hp_le : p.eval (enc x.1).length ≤ p.eval (encProd enc encBits x).length :=
+    Polynomial.monotone_eval p hlen_le
+  have hT_le : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=
+    Polynomial.monotone_eval Tpoly hlen_le
+  omega
+
+/-- Two-stage random-string counting bound: if every `mr`-bit prefix `r` satisfying `P r` has at
+least an `a / b` fraction of `ms`-bit suffixes `s` satisfying `Q (r ++ s)`, then
+`a * 2 ^ ms * #{r | P r} ≤ b * #{x : Fin (mr + ms) → Bool | Q x}`. -/
+theorem mul_two_pow_mul_card_filter_le {mr ms a b : ℕ}
+    (P : (Fin mr → Bool) → Prop) [DecidablePred P] (Q : List Bool → Prop) [DecidablePred Q]
+    (hmatch : ∀ r : Fin mr → Bool, P r →
+      a * 2 ^ ms ≤ b * (univ.filter fun s : Fin ms → Bool =>
+        Q (List.ofFn r ++ List.ofFn s)).card) :
+    a * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => P r).card ≤
+      b * (univ.filter fun x : Fin (mr + ms) → Bool => Q (List.ofFn x)).card := by
+  have hsplit :
+      (univ.filter fun x : Fin (mr + ms) → Bool => Q (List.ofFn x)).card =
+        ∑ r : Fin mr → Bool,
+          (univ.filter fun s : Fin ms → Bool => Q (List.ofFn r ++ List.ofFn s)).card := by
+    have h := BitString.card_filter_ofFn_add mr ms (fun u v => Q (u ++ v))
+    convert h using 2
+    ext x
+    simp only [mem_filter, mem_univ, true_and, List.take_append_drop]
+  rw [hsplit, mul_sum]
+  calc a * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => P r).card
+      = ∑ _r ∈ univ.filter (fun r : Fin mr → Bool => P r), a * 2 ^ ms := by
+        rw [sum_const, smul_eq_mul, mul_comm]
+    _ ≤ ∑ r ∈ univ.filter (fun r : Fin mr → Bool => P r),
+          b * (univ.filter fun s : Fin ms → Bool => Q (List.ofFn r ++ List.ofFn s)).card :=
+        sum_le_sum fun r hr => hmatch r (mem_filter.mp hr).2
+    _ ≤ ∑ r : Fin mr → Bool,
+          b * (univ.filter fun s : Fin ms → Bool => Q (List.ofFn r ++ List.ofFn s)).card :=
+        sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+
 private theorem computableInPolyTime_simVerifier {k m : ℕ} (enc : α ↪ List Bool)
     (machine : MultiTapePTM k Bool (Fin m) Unit) (p Tpoly pA : Polynomial ℕ)
     {VA : List Bool × List Bool → Bool}
@@ -263,18 +309,10 @@ private theorem computableInPolyTime_simVerifier {k m : ℕ} (enc : α ↪ List 
       have hsb := machine.spaceBound_iterate_answerStep
         (fun q => simOracle Tpoly pA VA ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) q)
         (inputWord x) i
-      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
-      have hword_le : (inputWord x).length ≤
-          2 * (enc x.1).length + 1 + p.eval (enc x.1).length := by
-        enc_len [inputWord, List.length_take]
-      have hp_le : p.eval (enc x.1).length ≤ p.eval (encProd enc encBits x).length :=
-        Polynomial.monotone_eval p hlen_le
-      have hT_le : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=
-        Polynomial.monotone_eval Tpoly hlen_le
       refine (hcf _ _ _ _ hsb).trans ?_
       simp only [Bpoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
         Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-      exact Nat.mul_le_mul_left cf (by omega)
+      exact Nat.mul_le_mul_left cf (length_simInputWord_add_step_le p Tpoly x hi)
   exact (by realize_ppt : ComputableInPolyTime
     (fun cfg : FiniteConfig k Bool (Fin m) Unit => cfg.tapes.output.headD false)
     encFiniteConfig encBool).comp hiter
@@ -387,32 +425,11 @@ private theorem simVerifier_weak_bound {enc : α ↪ List Bool} {p Spoly : Polyn
   set ms := Spoly.eval (enc a).length
   have hlen : (p + Spoly).eval (enc a).length = mr + ms := Polynomial.eval_add
   rw [hlen, Polynomial.eval_C]
-  have hsplit :
-      (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card =
-        ∑ r : Fin mr → Bool,
-          (univ.filter fun s : Fin ms → Bool => Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
-    have h := BitString.card_filter_ofFn_add mr ms (fun u v => Wsim (a, u ++ v) = b)
-    convert h using 2
-    ext x
-    simp only [mem_filter, mem_univ, true_and, List.take_append_drop]
   have hsum_ge :
       15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card ≤
-        16 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
-    rw [hsplit, mul_sum]
-    calc 15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card
-        = ∑ _r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
-            15 * 2 ^ ms := by
-          rw [sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
-            16 * (univ.filter fun s : Fin ms → Bool =>
-              Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
-          refine sum_le_sum fun r hr => ?_
-          have hVr : V (a, List.ofFn r) = b := (mem_filter.mp hr).2
-          simpa only [hVr] using hsim_match r
-      _ ≤ ∑ r : Fin mr → Bool,
-            16 * (univ.filter fun s : Fin ms → Bool =>
-              Wsim (a, List.ofFn r ++ List.ofFn s) = b).card :=
-          sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+        16 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card :=
+    mul_two_pow_mul_card_filter_le (fun r => V (a, List.ofFn r) = b) (fun w => Wsim (a, w) = b)
+      fun r hr => by simpa only [hr] using hsim_match r
   have h30 : 30 * 2 ^ (mr + ms) ≤
       48 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
     rw [pow_add]

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckProof
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The scalar sumcheck verifier with a static bit proof
@@ -63,14 +64,11 @@ theorem isOraclePPTOn_verifyRounds {α : Type} {e : α ↪ List Bool} {p d width
       (fun a => verifyRounds (p a) (external a) (d a) (width a) (rs a)) := by
   unfold verifyRounds
   apply IsOraclePPTOn.iterateWith_of_bounded_growth
-    ((ComputableInPolyTime.length_list encNat).comp hr) (ComputableInPolyTime.const _)
-  · apply isOraclePPTOn_advance (hp.comp (.fst _ _)) (he.comp (.fst _ _))
-      (hd.comp (.fst _ _)) (hw.comp (.fst _ _)) _ (.snd _ _)
-    exact ComputableInPolyTime.listGetDWithInput (hr.comp (.fst _ _))
-      ((ComputableInPolyTime.length_list encNat).comp (encWordState_challenges_polyTime (.snd _ _)))
-      0
-  · exact (PolyBounded.const 8).mul
-      ((hr.polyBounded_length.add hp.polyBounded_length).add (.const 2))
+    (growth := fun a => 8 * ((encList encNat (rs a)).length + (encNat (p a)).length + 2))
+    (by polytime) (by polytime)
+  · exact isOraclePPTOn_advance (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime)
+  · growth_poly
   · intro a s next hnext
     obtain ⟨cs, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     let r := (rs a).getD s.challenges.length 0

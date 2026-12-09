@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -466,18 +467,8 @@ theorem totalSurplus_eq (E : LinearExchangeMarket I G)
       (∑ g : G, s.unsold g * s.price g) - ε * ∑ g : G, (∑ i : I, s.high i g) * s.price g := by
   have hinc : ∑ i : I, E.toExchangeMarket.income s.price i = ∑ g : G, s.price g := by
     simp [E.toExchangeMarket.sum_income, expenditure_eq_sum, hunit]
-  have hsp : ∑ i : I, s.spent ε i =
-      ∑ g : G, (s.price g - s.unsold g * s.price g + ε * ((∑ i : I, s.high i g) * s.price g)) := by
-    rw [show (∑ i : I, s.spent ε i) =
-        ∑ g : G, ∑ i : I, (s.low i g * s.price g + s.high i g * ((1 + ε) * s.price g)) from
-      Finset.sum_comm]
-    refine Finset.sum_congr rfl fun g _ => ?_
-    simp only [unsold, sub_mul, one_mul, sub_sub_cancel, Finset.sum_mul, Finset.mul_sum,
-      add_mul, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun _ _ => by ring
-  simp only [totalSurplus, surplus, Finset.sum_sub_distrib, hinc, hsp, Finset.sum_add_distrib,
-    Finset.mul_sum]
-  ring
+  simp only [totalSurplus, surplus, Finset.sum_sub_distrib, hinc]
+  sum_ring [AuctionState.spent, unsold]
 
 end AuctionState
 
@@ -786,12 +777,7 @@ private theorem updateAlloc_unsold (s : AuctionState I G) (g : G) (dLow dHigh : 
       s.unsold g' - if g' = g then ∑ i' : I, (dLow i' + dHigh i') else 0 := by
   by_cases hg : g' = g
   · subst hg
-    simp only [updateAlloc, AuctionState.unsold, ↓reduceIte]
-    have hsum : ∑ i' : I, (s.low i' g' + dLow i' + (s.high i' g' + dHigh i')) =
-        (∑ i' : I, (s.low i' g' + s.high i' g')) + ∑ i' : I, (dLow i' + dHigh i') := by
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    linarith
+    sum_ring [updateAlloc, AuctionState.unsold, ↓reduceIte]
   · simp [updateAlloc, AuctionState.unsold, hg]
 
 omit [Fintype I] [DecidableEq I] in

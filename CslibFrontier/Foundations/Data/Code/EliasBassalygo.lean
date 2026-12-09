@@ -12,12 +12,12 @@ public import CslibFrontier.Foundations.Data.Code.Linear
 public import CslibFrontier.Foundations.Data.Code.ListDecoding.JohnsonBound
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -270,15 +270,10 @@ theorem eventually_rate_le_one_sub_qaryEntropy_johnsonRadius
       ∀ᶠ s in l, Real.log (2 * q) ≤ ε / 4 * Real.log q * (Fintype.card (ιs s) : ℝ) :=
     (hnR.eventually_ge_atTop (Real.log (2 * q) / (ε / 4 * Real.log q))).mono fun s hs => by
       linarith [(div_le_iff₀ (by positivity)).1 hs]
-  have h_nlog :
-      ∀ᶠ s in l, Real.log (Fintype.card (ιs s)) ≤
-        ε / 12 * Real.log q * (Fintype.card (ιs s) : ℝ) := by
-    have := Real.isLittleO_log_id_atTop.bound (c := ε / 12 * Real.log q) (by positivity)
-    filter_upwards [hnR.eventually this, hnR.eventually_ge_atTop 1] with s hs hs1
-    simpa only [Real.norm_eq_abs, id, abs_of_nonneg (Real.log_nonneg hs1),
-      abs_of_nonneg (by linarith : (0 : ℝ) ≤ Fintype.card (ιs s))] using hs
   filter_upwards [hn.eventually_ge_atTop 1, hnR.eventually_ge_atTop (2 / η), h_nconst,
-    h_nlog] with s hs1 hsη hsconst hslog
+    hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
+      (by positivity : 0 < ε / 12 * Real.log q))] with s hs1 hsη hsconst hslog
+  rw [Real.rpow_one] at hslog
   have : Nonempty (ιs s) := Fintype.card_pos_iff.1 hs1
   set n : ℕ := Fintype.card (ιs s)
   have hnR' : (0 : ℝ) < n := Nat.cast_pos.2 hs1

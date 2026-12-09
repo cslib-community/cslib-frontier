@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Rat.Rounding
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
@@ -406,11 +407,7 @@ theorem abs_log_ten_sub_le (n : ℕ) : |Real.log 10 - log10Mid n| ≤ log10Err n
     have e : (10 : ℝ) = ((((1 - (1 / 16 : ℚ) : ℚ) : ℝ) ^ 23)⁻¹ *
         (((1 - (1 / 25 : ℚ) : ℚ) : ℝ) ^ 17)⁻¹) * (((1 - (1 / 81 : ℚ) : ℚ) : ℝ) ^ 10)⁻¹ := by
       norm_num
-    rw [e, Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity)
-      (by positivity), Real.log_inv, Real.log_inv, Real.log_inv, Real.log_pow, Real.log_pow,
-      Real.log_pow]
-    push_cast
-    ring
+    real_log [e]
   have h1 := abs_neg_log_sub_logSeries (x := 1 / 16) (by norm_num) (by norm_num) n
   have h2 := abs_neg_log_sub_logSeries (x := 1 / 25) (by norm_num) (by norm_num) n
   have h3 := abs_neg_log_sub_logSeries (x := 1 / 81) (by norm_num) (by norm_num) n
@@ -533,21 +530,13 @@ theorem dbMagnitude_mem (p : Precision) (a : ℚ) :
     rw [hf_def]
     linarith
   have hsplit : (10 : ℝ) ^ ((a : ℝ) / 20) = (10 : ℝ) ^ n * (10 : ℝ) ^ (f : ℝ) := by
-    rw [← Real.rpow_intCast, ← Real.rpow_add (by norm_num)]
-    congr 1
-    rw [hf_def]
-    push_cast
-    ring
+    rw [hf_def]; real_log
   have h10n : (0 : ℝ) < (10 : ℝ) ^ n := zpow_pos (by norm_num) _
   have hf0' : (0 : ℝ) ≤ f := by exact_mod_cast hf0
   rw [hsplit]
   split_ifs with hu
   · dsimp only
-    have hexp : (10 : ℝ) ^ (f : ℝ) = Real.exp (f * Real.log 10 / 4) ^ 4 := by
-      rw [Real.rpow_def_of_pos (by norm_num), ← Real.exp_natCast_mul]
-      congr 1
-      push_cast
-      ring
+    have hexp : (10 : ℝ) ^ (f : ℝ) = Real.exp (f * Real.log 10 / 4) ^ 4 := by real_log
     obtain ⟨hul, huh⟩ := log_ten_quarter_mem (N := p.terms) p.scale_pos hf0
     have hu0 : (0 : ℝ) ≤ f * Real.log 10 / 4 := by
       have := Real.log_pos (by norm_num : (1 : ℝ) < 10)

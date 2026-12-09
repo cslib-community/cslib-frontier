@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.CDM
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -190,12 +191,11 @@ theorem mulProtocol_reconstruct_succWithin [DecidableEq F] {Resource : Type*}
     (Within : ℕ → Resource → (F → ProbComp Bool) → Prop) :
     Game.SuccWithin (mulReconstructErrorGame P ρ k₁ k₂ a b s) Within (fun _ _ => 0) := by
   intro r _ A _
-  have hgame : mulReconstructErrorGame P ρ k₁ k₂ a b s A r = PMF.pure false := by
-    rw [mulReconstructErrorGame]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
-    have hrec := linearReconstruct_output_mulProtocol_eq_mul P hρ k₁ k₂ a b hres hs
-    simp [hrec]
-  simp [Game.succProbability, hgame]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  rw [mulReconstructErrorGame]
+  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun res hres => ?_
+  have hrec := linearReconstruct_output_mulProtocol_eq_mul P hρ k₁ k₂ a b hres hs
+  simp [hrec]
 
 /-- For an unauthorized coalition `¬ P.Accepts I`, every adversary `A` wins
 `mulSecretRecoveryGame` with exact probability `(Fintype.card F : ℝ≥0)⁻¹`. -/
@@ -203,16 +203,16 @@ theorem succProbability_mulSecretRecoveryGame_of_not_accepts [DecidableEq F]
     {I : Finset (Fin m)} (hI : ¬ P.Accepts I) (b : F)
     (A : MulViewTuple P I → ProbComp F) (r : ℕ) :
     Game.succProbability (mulSecretRecoveryGame P ρ I b A r) = (Fintype.card F : ℝ≥0)⁻¹ := by
-  have hprob : (mulSecretRecoveryGame P ρ I b A r) true = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    simp only [mulSecretRecoveryGame]
-    simp_rw [bind_map_restrict_evalWith_mulProtocol_eq P ρ hI _ b 0 b]
-    rw [PMF.bind_comm]
-    refine Cslib.Probability.PMF.bind_apply_of_forall _ fun v => ?_
-    simp_rw [← PMF.bind_pure_comp, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine Cslib.Probability.PMF.bind_apply_of_forall _ fun guess => ?_
-    exact Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true guess
-  simp [Game.succProbability, hprob]
+  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_inv
+    (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
+  simp only [mulSecretRecoveryGame]
+  simp_rw [bind_map_restrict_evalWith_mulProtocol_eq P ρ hI _ b 0 b]
+  rw [PMF.bind_comm]
+  refine Cslib.Probability.PMF.bind_apply_of_forall _ fun v => ?_
+  simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+  rw [PMF.bind_comm]
+  refine Cslib.Probability.PMF.bind_apply_of_forall _ fun guess => ?_
+  exact Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true guess
 
 /-- **Concrete `|F|⁻¹`-error unauthorized secret-recovery bound**: when `¬ P.Accepts I`, any
 adversary `A` recovers the uniformly sampled secret `a` with probability at most
@@ -281,23 +281,19 @@ theorem succProbability_mulSecretRecoveryGame_authorized {I : Finset (Fin m)} (h
     (b : F) (r : ℕ) :
     Game.succProbability
       (mulSecretRecoveryGame P ρ I b (authorizedSecretRecoverer P I) r) = 1 := by
-  have hgame : mulSecretRecoveryGame P ρ I b (authorizedSecretRecoverer P I) r =
-      PMF.pure true := by
-    simp only [mulSecretRecoveryGame, authorizedSecretRecoverer, ProbComp.eval_pure,
-      PMF.pure_map]
-    have hinner : ∀ a : F,
-        ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>
-            ((mulProtocol P ρ).evalWith noOracleWorld
-              (fun i => (linearShare P k.fst a i, linearShare P k.snd b i))).map
-              (fun r => I.restrict r.fst)).bind
-            (fun v => PMF.pure (decide
-              (linearReconstruct P I (fun i => (v i).input.fst) = a))) =
-          PMF.pure true := fun a => by
-      simpa using bind_mulProtocol_reconstruct_eq_pure P ρ hI a b
-        (fun guess => decide (guess = a))
-    simp only [hinner, PMF.bind_const]
-  rw [hgame]
-  simp [Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [mulSecretRecoveryGame, authorizedSecretRecoverer, ProbComp.eval_pure, PMF.pure_map]
+  have hinner : ∀ a : F,
+      ((PMF.uniformOfFintype (LinearKey P × LinearKey P)).bind fun k =>
+          ((mulProtocol P ρ).evalWith noOracleWorld
+            (fun i => (linearShare P k.fst a i, linearShare P k.snd b i))).map
+            (fun r => I.restrict r.fst)).bind
+          (fun v => PMF.pure (decide
+            (linearReconstruct P I (fun i => (v i).input.fst) = a))) =
+        PMF.pure true := fun a => by
+    simpa using bind_mulProtocol_reconstruct_eq_pure P ρ hI a b
+      (fun guess => decide (guess = a))
+  simp only [hinner, PMF.bind_const]
 
 /-- **Concrete authorized-coalition secret-recovery refutation** over arbitrary `{Within}`: when
 `P.Accepts I` and `Within` admits `authorizedSecretRecoverer P I`, no recovery bound `ε κ r < 1`
@@ -325,8 +321,8 @@ theorem advantage_mulFreshSharingViewGame_ne_of_accepts {I : Finset (Fin m)} (hI
         PMF.pure (decide (a = a₀)) := fun a => by
     simp only [mulFreshSharingViewGame, authorizedSecretDistinguisher, ProbComp.eval_pure]
     exact bind_mulProtocol_reconstruct_eq_pure P ρ hI a b (fun guess => decide (guess = a₀))
-  rw [heval a₀, heval a₁, decide_eq_true rfl, decide_eq_false hne.symm]
-  simp [Game.advantage, Game.succProbability]
+  rw [heval a₀, heval a₁, decide_eq_true rfl, decide_eq_false hne.symm,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-- **Concrete authorized-coalition view-privacy refutation** over arbitrary `{Within}`: whenever
 `P.Accepts I`, `a₀ ≠ a₁`, and `Within` admits `authorizedSecretDistinguisher P I a₀`, no concrete
@@ -382,8 +378,7 @@ theorem not_mulProtocol_reconstruct_succWithin_zeroRecomb {Resource : Type*}
     simp [hrec, hab.symm, ProbComp.eval_pure]
   intro hsucc
   have hle := hsucc κ r (fun _ => pure true) hA
-  rw [hgame] at hle
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hle
+  rw [Game.succProbability_eq_one_iff.mpr hgame] at hle
   exact (hlt.trans_le hle).false
 
 end Attacks

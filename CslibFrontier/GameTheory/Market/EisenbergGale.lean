@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Topology.Constructions
 import Mathlib.Topology.Order.Compact
@@ -444,8 +445,8 @@ theorem IsEquilibrium.isEisenbergGaleKKT {M : LinearFisherMarket I G}
     M.IsEisenbergGaleKKT x p := by
   obtain ⟨hp_pos, hx_nn, _, hexp, hmax⟩ := (isEquilibrium_iff_bangPerBuck hbuyer hgood).1 heq
   have hex_buy (i : I) : ∃ g₀ : G, 0 < x i g₀ := by
-    obtain ⟨g, -, hg⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-      (g := fun g => p g * x i g) (by simp [← expenditure_eq_sum, hexp i, hbudget i])
+    obtain ⟨g, -, hg⟩ := Finset.exists_pos_of_sum_pos (s := Finset.univ)
+      (f := fun g => p g * x i g) (by rw [← expenditure_eq_sum, hexp i]; exact hbudget i)
     exact ⟨g, pos_of_mul_pos_right hg (hp_pos g).le⟩
   have hUi_eq (i : I) {g₀ : G} (hg₀ : 0 < x i g₀) :
       M.buyerUtility x i = (M.utility i g₀ / p g₀) * M.budget i := by
@@ -577,10 +578,8 @@ theorem price_eq_of_isEquilibrium {M : LinearFisherMarket I G}
     have hkkt₂ := (isEquilibrium_iff_isEisenbergGaleKKT hnd x₂ p₂).1 hx₂
     have hU_eq : M.buyerUtility x₁ = M.buyerUtility x₂ :=
       buyerUtility_eq_of_isEquilibrium hnd hx₁ hx₂
-    obtain ⟨i, -, hi⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
-      (g := fun i => x₁ i g)
-      (by simpa [hx₁.sum_eq_supply_of_price_pos (hx₁.price_pos hnd.good_desired g)] using
-        hnd.supply_pos g)
+    obtain ⟨i, -, hi⟩ := Finset.exists_pos_of_sum_pos (f := fun i => x₁ i g) <| by
+      rw [hx₁.sum_eq_supply_of_price_pos (hx₁.price_pos hnd.good_desired g)]; exact hnd.supply_pos g
     calc
       p₁ g = M.budget i * M.utility i g / M.buyerUtility x₁ i :=
         (hkkt₁.primal_slackness i g hi).symm

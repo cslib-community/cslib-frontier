@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
@@ -184,30 +183,16 @@ private theorem mapGateKind_inSpace {ρ G H : Type} {encR : ρ ↪ List Bool}
     ComputableInSpace (fun p : ρ × GateKind G => p.2.map (fun g => f (p.1, g)))
       (encProd encR (encGateKind encG)) (encGateKind encH)
       (fun p => (encProd encR (encGateKind encG) p).length) := by
-  let encChildren := encProd encG encG
   let encS := encSum encBool (encSum (encSum encH (encProd encH encH)) encUnit)
-  have hleaf : ComputableInSpace (fun p : ρ × Bool => GateKind.leaf p.2)
-      (encProd encR encBool) (encGateKind encH) (fun p => (encProd encR encBool p).length) :=
-    (budget_sumInl (encC := encSum (encSum encH (encProd encH encH)) encUnit)
-      (snd encR encBool)).of_enc_eq fun _ => rfl
-  have hunary : ComputableInSpace (fun p : ρ × G => GateKind.and (.unary (f p)))
-      (encProd encR encG) (encGateKind encH) (fun p => (encProd encR encG p).length) :=
-    (budget_sumInr (encB := encBool) (budget_sumInl (encC := encUnit)
-      (budget_sumInl (encC := encProd encH encH) hf))).of_enc_eq fun _ => rfl
-  have hbinary : ComputableInSpace (fun p : ρ × (G × G) =>
-      GateKind.and (.binary (f (p.1, p.2.1)) (f (p.1, p.2.2))))
-      (encProd encR encChildren) (encGateKind encH)
-      (fun p => (encProd encR encChildren p).length) :=
-    (by space : ComputableInSpace (fun p : ρ × (G × G) =>
-      (Sum.inr (.inl (.inr (f (p.1, p.2.1), f (p.1, p.2.2)))) : Bool ⊕ ((H ⊕ (H × H)) ⊕ Unit)))
-      (encProd encR encChildren) encS
-      fun p => (encProd encR encChildren p).length).of_enc_eq fun _ => rfl
-  have hor : ComputableInSpace (fun _ : ρ × Unit => GateKind.or)
-      (encProd encR encUnit) (encGateKind encH)
-      (fun p => (encProd encR encUnit p).length) := budget_const (GateKind.or : GateKind H)
-  refine ((sumElimSnd hleaf (sumElimSnd (sumElimSnd hunary hbinary) hor)).of_encIn_eq
-    (fun p : ρ × GateKind G => (p.1, GateKind.equivSum G p.2)) (fun _ => rfl)).of_enc_eq ?_
-  rintro ⟨_, kind⟩
+  have h : ComputableInSpace
+      (fun p : ρ × (Bool ⊕ ((G ⊕ (G × G)) ⊕ Unit)) =>
+        p.2.elim Sum.inl (Sum.elim (Sum.elim (fun g => .inr (.inl (.inl (f (p.1, g)))))
+          (fun q => .inr (.inl (.inr (f (p.1, q.1), f (p.1, q.2)))))) fun _ => .inr (.inr ())))
+      (encProd encR (encSum encBool (encSum (encSum encG (encProd encG encG)) encUnit))) encS
+      (fun p => (encProd encR (encSum encBool (encSum (encSum encG (encProd encG encG)) encUnit))
+        p).length) := by space
+  refine (h.of_encIn_eq (fun p : ρ × GateKind G => (p.1, GateKind.equivSum G p.2))
+    fun _ => rfl).of_enc_eq fun ⟨_, kind⟩ => ?_
   cases kind with
   | leaf b => rfl
   | or => rfl
@@ -343,15 +328,12 @@ private theorem gateKindAnd_inSpace :
       | .and _ => true
       | _ => false) (encGateKind encNat) encBool
       (fun kind => (encGateKind encNat kind).length) := by
-  let encArgs := encSum encNat (encProd encNat encNat)
-  let encTail := encSum encArgs encUnit
-  have htail : ComputableInSpace (fun x : (ℕ ⊕ (ℕ × ℕ)) ⊕ Unit => x.isLeft)
-      encTail encBool (fun x => (encTail x).length) :=
-    of_inO (ComputableInO.isLeft_deg encArgs encUnit).inO_one
-  have hleaf : ComputableInSpace (fun _ : Bool => false) encBool encBool
-      (fun b => (encBool b).length) := budget_const false
-  apply ((sumElim hleaf htail).of_encIn_eq (GateKind.equivSum ℕ) fun _ => rfl).of_enc_eq
-  intro kind
+  have h : ComputableInSpace
+      (fun x : Bool ⊕ ((ℕ ⊕ (ℕ × ℕ)) ⊕ Unit) => x.elim (fun _ => false) (Sum.elim (fun _ => true)
+        fun _ => false)) (encSum encBool (encSum (encSum encNat (encProd encNat encNat)) encUnit))
+      encBool (fun x => (encSum encBool (encSum (encSum encNat (encProd encNat encNat)) encUnit)
+        x).length) := by space
+  refine (h.of_encIn_eq (GateKind.equivSum ℕ) fun _ => rfl).of_enc_eq fun kind => ?_
   cases kind with
   | leaf b => rfl
   | or => rfl

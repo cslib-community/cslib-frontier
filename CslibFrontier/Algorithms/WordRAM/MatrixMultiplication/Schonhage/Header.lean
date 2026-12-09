@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Charged initialization from the actual depth header
@@ -78,34 +77,22 @@ theorem exec_setup {w : ℕ} (L : ℕ) (x : Data 32) (hheader : x.mem 1 = L)
     unfold addressBound
     omega
   let P (j : ℕ) (y : Data 32) : Prop :=
-    y.mem = x.mem ∧ y.regs depth = L ∧ y.regs inputSize = 7 ^ j ∧
-      y.regs capacity = 10 ^ j ∧
-      y.regs one = 1 ∧ y.regs seven = 7 ∧ y.regs ten = 10
-  have hbody (y : Data 32) (hy : P (y.regs stage) y) (hjL : y.regs stage < L) :
-      ∃ z, ExecWithin w powerBody y z 3 ∧ P (y.regs stage + 1) z ∧
-        z.regs stage = y.regs stage + 1 := by
-    obtain ⟨hm, hd, hi, hcap, ho, hs, ht⟩ := hy
-    have hpi : Fits w (y.regs inputSize * 7) :=
-      hi ▸ pow_succ 7 (y.regs stage) ▸ hpow 7 _ (by decide) (by omega)
-    have hpc : Fits w (y.regs capacity * 10) :=
-      hcap ▸ pow_succ 10 (y.regs stage) ▸ hpow 10 _ (by decide) (by omega)
-    have hjfit : Fits w (y.regs stage + 1) := haddr.of_le (by rw [addressBound]; omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [powerBody, hi, hcap, ho, hs, ht, hpi, hpc, hjfit]
-    dsimp only [P]
-    wram_simp [hd, ho, hs, ht, pow_succ]
-    exact hm
+    y.mem = x.mem ∧ y.regs inputSize = 7 ^ j ∧ y.regs capacity = 10 ^ j
   have h7_10 := Nat.pow_le_pow_left (by decide : 7 ≤ 10) L
   have hout : Fits w (2 + 7 ^ L) := haddr.of_le (by rw [addressBound]; omega)
   have hscratch : Fits w (2 + 7 ^ L + 10 ^ L) := haddr.of_le (by rw [addressBound]; omega)
-  refine WP.exists_execWithin ?_
   unfold setup setupHead setupTail
   wram_exec [hheader, h1, h7, h10]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.2.1) hbody (by wram_simp; omega)
-    (by dsimp only [P]; wram_simp [pow_zero]))
-    with u ⟨⟨hm, hd, hin, hcap, ho, hs, ht⟩, _⟩
-  wram_exec [hin, hcap, h2, h1, hout, hscratch]
-  constructor <;> wram_simp [outputBase, scratchBase, hm, hd, hin, hcap, ho, hs, ht]
+  wram_loop_count P limit L cost 3
+  · intro j hjL v m hj ⟨hm, hi, hcap⟩
+    have hpi : Fits w (7 ^ j * 7) := pow_succ 7 j ▸ hpow 7 _ (by decide) (by omega)
+    have hpc : Fits w (10 ^ j * 10) := pow_succ 10 j ▸ hpow 10 _ (by decide) (by omega)
+    have hjfit : Fits w (j + 1) := haddr.of_le (by rw [addressBound]; omega)
+    wram_exec [powerBody, hj, hi, hcap, hpi, hpc, hjfit]
+    wram_simp [hj, hm, pow_succ]
+  · rintro v m - ⟨hm, hin, hcap⟩
+    wram_exec [hin, hcap, h2, h1, hout, hscratch]
+    constructor <;> wram_simp [outputBase, scratchBase, hm, hin, hcap]
 
 /-- The actual flat input fits the target machine. Each signed input value uses the existing
 canonical encoding; the depth and the ordinary unsigned length header are bounded separately. -/

@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -233,31 +231,15 @@ actual constraint, scope and occurrence lists, independently of relation arities
     (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : CSP Rel V × Graph.RotationCertificate =>
       verifyArgumentOrder p.1 p.2) (encCSPRotationCertificate encRel encV) encBool := by
-  have ho := computableInPolyTime_occurrences encRel encV
-  have hn := argumentNextIndex_polyTime encRel encV
-  unfold verifyArgumentOrder
-  apply ComputableInPolyTime.allWithInput ((ComputableInPolyTime.zipIdx
-    (encOccurrenceRecord encV)).comp (ho.comp (by fun_prop)) : ComputableInPolyTime
-      (fun p : CSP Rel V × Graph.RotationCertificate => p.1.occurrences.zipIdx)
-      (encCSPRotationCertificate encRel encV)
-      (encList (encProd (encOccurrenceRecord encV) encUnary)))
-  have hk : ComputableInPolyTime
-      (fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) => 2 * p.2.2 + 1)
-      (encProd (encCSPRotationCertificate encRel encV)
-        (encProd (encOccurrenceRecord encV) encUnary)) encUnary := by
-    unfold encCSPRotationCertificate encOccurrenceRecord
-    fun_prop
-  have hnext : ComputableInPolyTime
-      (fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) =>
-        argumentNextIndex p.1.1 p.2.1.1 p.2.1.2.1)
-      (encProd (encCSPRotationCertificate encRel encV)
-        (encProd (encOccurrenceRecord encV) encUnary)) encUnary :=
-    hn.comp (g := fun p : (CSP Rel V × Graph.RotationCertificate) × ((ℕ × ℕ × V) × ℕ) =>
-      ((p.1.1, p.2.1.1), p.2.1.2.1)) (by unfold encOccurrenceRecord; fun_prop)
-  apply ComputableInPolyTime.decide_eq'
-  · unfold encCSPRotationCertificate
-    fun_prop
-  · exact ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+  unfold verifyArgumentOrder encCSPRotationCertificate
+  refine ComputableInPolyTime.allWithInput
+    (encA := encProd (encOccurrenceRecord encV) encUnary) (by polytime) ?_
+  have _ := (argumentNextIndex_polyTime encRel encV).comp
+    (encIn := encProd (encProd (encCSP encRel encV) Graph.encRotationCertificate)
+      (encProd (encOccurrenceRecord encV) encUnary))
+    (g := fun p => ((p.1.1, p.2.1.1), p.2.1.2.1)) (by polytime [encOccurrenceRecord])
+  exact ComputableInPolyTime.decide_eq' (by polytime)
+    (ComputableInPolyTime.unary_to_binary.comp (by polytime))
 
 /-- Native polynomial-time verification of the supplied incidence rotation, componentwise
 numerical genus zero and the CSP's actual cyclic argument order. This supplies no solver or

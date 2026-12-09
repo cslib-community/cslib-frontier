@@ -79,20 +79,18 @@ public theorem copyWordsProg_spec {w : ℕ} (a : CopyArgs) (s₀ : Memory.State)
       · simp [copyStep, client_simps]
       · intro x hx
         simp only [copyStep, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp [copyStep, client_simps]
       · simpa [copyStep, client_simps] using hfr
       · intro j hj
         simp only [copyStep, client_simps]
         by_cases hjk : j = k
         · subst j
-          simp [hsrc_eq]
-        · rw [Function.update_of_ne (by omega)]
-          exact hdst j (by omega)
+          update_simp using hsrc_eq
+        · update_simp using hdst j (by omega)
       · intro j hj
         simp only [copyStep, client_simps]
-        rw [Function.update_of_ne (by omega)]
-        exact hsrc j hj)
+        update_simp using hsrc j hj)
     0 s₀ ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   unfold copyWordsProg
   exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.2.2.1⟩
@@ -123,16 +121,15 @@ private theorem zeroWordsProg_spec {w : ℕ} (a : ZeroArgs) (s₀ : Memory.State
       · simp [zeroStep, client_simps]
       · intro x hx
         simp only [zeroStep, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp [zeroStep, client_simps]
       · simpa [zeroStep, client_simps] using hfr
       · intro j hj
         simp only [zeroStep, client_simps]
         by_cases hjk : j = k
         · subst j
-          simp
-        · rw [Function.update_of_ne (by omega)]
-          exact hz j (by omega))
+          update_simp
+        · update_simp using hz j (by omega))
     0 s₀ ⟨rfl, rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   unfold zeroWordsProg
   refine ⟨h.1, h.2.1, by simpa using h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
@@ -412,21 +409,14 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         by_cases hmr : m = r.val
         · have hopt_r : optFn r = some r := by simp [optFn]
           simp only [hmr, ↓reduceIte, client_simps]
-          refine ⟨trivial, ?_, hfr,
-            fun u col => by
-              update_simp
-              exact ha_s u col,
-            fun u col => by
-              update_simp
-              exact hc_s u col,
-            fun j hj => ?_⟩
+          refine ⟨trivial, ?_, hfr, fun u col => by update_simp using ha_s u col,
+            fun u col => by update_simp using hc_s u col, fun j hj => ?_⟩
           · rw [show (⟨r.val, _⟩ : Fin n) = r from Fin.ext rfl, hopt_r]
             simp [hfeas, hmr]
           · by_cases hjm : j.val = m
             · obtain rfl : j = r := Fin.ext (hjm.trans hmr)
               simp [hopt_r]
-            · rw [Function.update_of_ne (by omega)]
-              exact hpar j (by omega)
+            · update_simp using hpar j (by omega)
         · have hvr : vFin ≠ r := fun h => hmr (congrArg Fin.val h)
           have hopt_v : optFn vFin =
               argMinFin n (fun col => a[m][col.val] && col != vFin) (fun col => c[m][col.val]) := by
@@ -667,28 +657,25 @@ public theorem cycleMaskProg_spec {w n parentBase maskBase : ℕ} (f : ParentTab
       · simp [cycleMaskStep, cm, client_simps]
       · intro addr haddr
         simp only [cycleMaskStep, cm, client_simps]
-        exact Function.update_of_ne (by omega) _ _
+        update_simp
       · simp only [cycleMaskStep, cm, client_simps, hmem_cur, Function.iterate_succ_apply']
-        refine ⟨trivial, rfl, hfr, ?_, ?_⟩
-        · intro v
-          rw [Function.update_of_ne (by have := v.isLt; omega)]
-          exact hpar_s v
-        · intro y
-          by_cases hcy : y.val = cur
-          · have hy_eq : (fun i : Fin n => f[i.val])^[m] x0 = y :=
-              Fin.ext (hcur.symm.trans hcy.symm)
-            have hex : ∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y :=
-              ⟨m, Nat.lt_succ_self m, hy_eq⟩
-            rw [hcy, Function.update_self, ite_eq_left hex]
-          · rw [Function.update_of_ne (by omega), hmask_s y]
-            have hiff : (∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y) ↔
-                (∃ j < m, (fun i : Fin n => f[i.val])^[j] x0 = y) := by
-              refine ⟨?_, fun ⟨j, hj, h⟩ => ⟨j, Nat.lt_succ_of_lt hj, h⟩⟩
-              rintro ⟨j, hj, h⟩
-              rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
-              · exact ⟨j, hlt, h⟩
-              · exact absurd (hcur.trans (congrArg Fin.val h)).symm hcy
-            rw [if_congr hiff rfl rfl])
+        refine ⟨trivial, rfl, hfr, fun v => by update_simp using hpar_s v, ?_⟩
+        intro y
+        by_cases hcy : y.val = cur
+        · have hy_eq : (fun i : Fin n => f[i.val])^[m] x0 = y :=
+            Fin.ext (hcur.symm.trans hcy.symm)
+          have hex : ∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y :=
+            ⟨m, Nat.lt_succ_self m, hy_eq⟩
+          rw [hcy, Function.update_self, ite_eq_left hex]
+        · rw [Function.update_of_ne (by omega), hmask_s y]
+          have hiff : (∃ j < m + 1, (fun i : Fin n => f[i.val])^[j] x0 = y) ↔
+              (∃ j < m, (fun i : Fin n => f[i.val])^[j] x0 = y) := by
+            refine ⟨?_, fun ⟨j, hj, h⟩ => ⟨j, Nat.lt_succ_of_lt hj, h⟩⟩
+            rintro ⟨j, hj, h⟩
+            rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with hlt | rfl
+            · exact ⟨j, hlt, h⟩
+            · exact absurd (hcur.trans (congrArg Fin.val h)).symm hcy
+          rw [if_congr hiff rfl rfl])
     ⟨0, x0.val⟩ s0z
     ⟨rfl, rfl, rfl, hf_mem_z, fun y => by
       simp [hzero.2.2.2.2.2 y.val y.isLt]⟩

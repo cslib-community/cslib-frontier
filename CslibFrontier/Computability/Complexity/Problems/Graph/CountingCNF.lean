@@ -822,10 +822,7 @@ private theorem polyTime_seqStepClosed {α : Type} {encIn : α ↪ List Bool}
     (hws : ComputableInPolyTime ws encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => seqStepClosed (nw x) (s1 x) (s2 x) (ws x))
       encIn (encList encGate) := by
-  have : ComputableInPolyTime s1 encIn encNat := unary_to_binary.comp hs1
-  have : ComputableInPolyTime s2 encIn encNat := unary_to_binary.comp hs2
-  refine flatMapWithInput (encA := encProd encUnary encUnary) (by polytime) ?_
-  polytime
+  polytime [seqStepClosed]
 
 @[local fun_prop]
 private theorem polyTime_seqExactlyOneClause {α : Type} {encIn : α ↪ List Bool}
@@ -922,46 +919,18 @@ private theorem polyTime_gateClauses {α : Type} {encIn : α ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encUnary)
     (hg : ComputableInPolyTime g encIn encGate) :
     ComputableInPolyTime (fun x => gateClauses (w x) (g x)) encIn (encList (encClause encNat)) := by
-  have hwb : ComputableInPolyTime w encIn encNat := unary_to_binary.comp hw
-  have ha : ComputableInPolyTime (fun x => (g x).2.getD 0 0) encIn encNat := by polytime
-  have hb : ComputableInPolyTime (fun x => (g x).2.getD 1 0) encIn encNat := by polytime
-  have hOp (op : Op) : ComputableInPolyTime (fun x => decide ((g x).1 = op)) encIn encBool :=
-    (of_finite (encIn := encOp) (encOut := encBool) fun o => decide (o = op)).comp (by polytime)
-  have hcl (u v t : α → ℕ) (su sv st : Bool)
-      (hu : ComputableInPolyTime u encIn encNat) (hv : ComputableInPolyTime v encIn encNat)
-      (ht : ComputableInPolyTime t encIn encNat) :
-      ComputableInPolyTime (fun x => ([(u x, su), (v x, sv), (t x, st)] : Clause ℕ))
-        encIn (encClause encNat) := by
-    polytime
-  have h3 (c1 c2 c3 : α → Clause ℕ)
-      (h1 : ComputableInPolyTime c1 encIn (encClause encNat))
-      (h2 : ComputableInPolyTime c2 encIn (encClause encNat))
-      (h3 : ComputableInPolyTime c3 encIn (encClause encNat)) :
-      ComputableInPolyTime (fun x => ([c1 x, c2 x, c3 x] : CNF ℕ))
-        encIn (encList (encClause encNat)) := by
-    polytime
-  have hcf := h3 _ _ _ (hcl _ _ _ false false false hwb hwb hwb)
-    (hcl _ _ _ false false false hwb hwb hwb) (hcl _ _ _ false false false hwb hwb hwb)
-  have hct := h3 _ _ _ (hcl _ _ _ true true true hwb hwb hwb)
-    (hcl _ _ _ true true true hwb hwb hwb) (hcl _ _ _ true true true hwb hwb hwb)
-  have hcnot := h3 _ _ _ (hcl _ _ _ true true true hwb ha ha)
-    (hcl _ _ _ false false false hwb ha ha) (hcl _ _ _ true true true hwb ha ha)
-  have hcand := h3 _ _ _ (hcl _ _ _ false true true hwb ha ha)
-    (hcl _ _ _ false true true hwb hb hb) (hcl _ _ _ true false false hwb ha hb)
-  have hcor := h3 _ _ _ (hcl _ _ _ true false false hwb ha ha)
-    (hcl _ _ _ true false false hwb hb hb) (hcl _ _ _ false true true hwb ha hb)
-  exact (ite (hOp (.const false)) hcf (ite (hOp (.const true)) hct
-    (ite (hOp .not) hcnot (ite (hOp .and) hcand hcor)))).of_enc_eq fun x => by
-    rw [gateClauses_eq_ite]
-    simp only [decide_eq_true_eq]
+  have _ : ComputableInPolyTime w encIn encNat := unary_to_binary.comp hw
+  have _ : ComputableInPolyTime (fun x => (g x).2.getD 0 0) encIn encNat := by polytime
+  have _ : ComputableInPolyTime (fun x => (g x).2.getD 1 0) encIn encNat := by polytime
+  simp only [gateClauses_eq_ite]
+  polytime
 
 /-- Constructing `G.toPerfectMatchingCNF` from `encGraph` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_toPerfectMatchingCNF :
     ComputableInPolyTime toPerfectMatchingCNF encGraph encCNF := by
-  have hE := computableInPolyTime_edgeList
-  have hout : ComputableInPolyTime (fun G : Graph => G.perfectMatchingCircuit.outWire)
-      encGraph encNat := unary_to_binary.comp polyTime_perfectMatchingOutWire
+  have _ := computableInPolyTime_edgeList
+  have _ := polyTime_perfectMatchingOutWire
   have hts : ComputableInPolyTime
       (fun G : Graph => tseitinCNF G.edgeList.length G.perfectMatchingCircuit.gates)
       encGraph encCNF :=

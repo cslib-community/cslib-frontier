@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -239,9 +240,7 @@ private theorem half_log_one_add_le_log_ratio {x : ℝ} (hx : 0 < x) :
   have hu_sq : u * u = 1 + x := Real.mul_self_sqrt h1x_pos.le
   have hu_ge1 : 1 ≤ u := Real.one_le_sqrt.mpr (by linarith)
   -- `log (1 + x) = 2 * log u ≤ 2 * (u - 1)`, so `u * log (1 + x) ≤ 2 * (u^2 - 1) = 2 * x`.
-  have hlog_u : Real.log (1 + x) = 2 * Real.log u := by
-    rw [Real.log_sqrt h1x_pos.le]
-    ring
+  have hlog_u : Real.log (1 + x) = 2 * Real.log u := by real_log [u]
   have hlog_le : Real.log (1 + x) ≤ 2 * (u - 1) := by
     linarith [Real.log_le_sub_one_of_pos hu_pos]
   have hu_mul_le : u * Real.log (1 + x) ≤ 2 * x := by
@@ -253,9 +252,7 @@ private theorem half_log_one_add_le_log_ratio {x : ℝ} (hx : 0 < x) :
   have h2_le_6e : (2 : ℝ) ≤ 6 / Real.exp 1 := (le_div_iff₀ (Real.exp_pos 1)).mpr (by linarith)
   have hu_le_ratio : u ≤ (6 / Real.exp 1) * x / Real.log (1 + x) :=
     (le_div_iff₀ hlog_pos).mpr (hu_mul_le.trans (by nlinarith))
-  calc Real.log (1 + x) / 2 = Real.log u := (Real.log_sqrt h1x_pos.le).symm
-    _ ≤ Real.log ((6 / Real.exp 1) * x / Real.log (1 + x)) :=
-        Real.log_le_log hu_pos hu_le_ratio
+  real_log [u, hu_le_ratio]
 
 /-- **General `(n, m)` balls-into-bins expected maximum occupancy upper bound** ([Vocking2007],
 §20.4.1, Proposition 20.11, p. 530): for all `n ≥ 1` balls thrown independently and uniformly into
@@ -305,15 +302,7 @@ theorem expectedMaxOccupancy_le {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       simp only [T, μ, x]
       field_simp [hm_pos.ne', hn_pos.ne', hlogx_pos.ne', (Real.exp_pos 1).ne']
     have hlog_tr_ge : Real.log (1 + x) / 2 ≤ Real.log (tr / μ) - 1 := by
-      have h1 : Real.log (T / (Real.exp 1 * μ)) = Real.log (T / μ) - 1 := by
-        rw [Real.log_div hT_pos.ne' (by positivity), Real.log_mul (Real.exp_pos 1).ne' hμ_pos.ne',
-          Real.log_exp, Real.log_div hT_pos.ne' hμ_pos.ne']
-        ring
-      have h2 : Real.log (T / μ) ≤ Real.log (tr / μ) :=
-        Real.log_le_log (div_pos hT_pos hμ_pos) (div_le_div_of_nonneg_right htr_ge_T hμ_pos.le)
-      have h3 := half_log_one_add_le_log_ratio hx_pos
-      rw [← hT_div_eμ, h1] at h3
-      linarith
+      real_log [hT_div_eμ, htr_ge_T, half_log_one_add_le_log_ratio hx_pos]
     refine (unitBallsGame n m).prob_subset_load_ge_le_one_div_pow
       (isMixedStrategy_uniformBallsProfile n m) j univ (2 * (r + 1)) (z := 1) (μ := μ) (t := tr)
       zero_lt_one hμ_pos htr_ge_μ
@@ -356,11 +345,7 @@ private theorem inv_47_mul_le_log_one_add {x : ℝ} (hx : 0 < x) (hx256 : x ≤ 
   have hcomb : (1 - x / 256) * 1 + (x / 256) * 257 = 1 + x := by ring
   simp only [smul_eq_mul, hcomb, Real.log_one, mul_zero, zero_add] at hconc
   have hlog257 : (256 / 47 : ℝ) ≤ Real.log 257 := by
-    have hlog256 : Real.log (256 : ℝ) = 8 * Real.log 2 := by
-      rw [show (256 : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    have hle : Real.log (256 : ℝ) ≤ Real.log 257 := Real.log_le_log (by norm_num) (by norm_num)
-    linarith [Real.log_two_gt_d9]
+    real_log [show (256 : ℝ) ≤ 257 by norm_num, Real.log_two_gt_d9]
   calc (1 / 47 : ℝ) * x = (x / 256) * (256 / 47) := by ring
     _ ≤ (x / 256) * Real.log 257 := mul_le_mul_of_nonneg_left hlog257 ht_nn
     _ ≤ Real.log (1 + x) := hconc
@@ -369,18 +354,8 @@ private theorem inv_47_mul_le_log_one_add {x : ℝ} (hx : 0 < x) (hx256 : x ≤ 
 private theorem mul_log_one_add_le_of_gt_256 {x : ℝ} (hx : 256 < x) :
     32 * Real.log (1 + x) ≤ x := by
   have hlog257_lt : Real.log (257 : ℝ) < 5.56 := by
-    have hlog256 : Real.log (256 : ℝ) = 8 * Real.log 2 := by
-      rw [show (256 : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    have hratio : Real.log (257 / 256 : ℝ) ≤ 257 / 256 - 1 :=
-      Real.log_le_sub_one_of_pos (by norm_num)
-    have hsplit : Real.log (257 : ℝ) = Real.log (256 : ℝ) + Real.log (257 / 256 : ℝ) := by
-      rw [← Real.log_mul (by norm_num) (by norm_num)]
-      norm_num
-    linarith [Real.log_two_lt_d9]
-  have hsplit : Real.log (1 + x) = Real.log 257 + Real.log ((1 + x) / 257) := by
-    rw [← Real.log_mul (by norm_num) (by positivity)]
-    congr 1; ring
+    real_log [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 257 / 256), Real.log_two_lt_d9]
+  have hsplit : Real.log (1 + x) = Real.log 257 + Real.log ((1 + x) / 257) := by real_log
   have hle : Real.log ((1 + x) / 257) ≤ (1 + x) / 257 - 1 :=
     Real.log_le_sub_one_of_pos (by positivity)
   linarith
@@ -403,9 +378,7 @@ private theorem one_le_expected_count_general {n m d : ℕ} (hn : 1 ≤ n) (hm :
   have hμ_pos : 0 < μ := div_pos hn_pos hm_pos
   set x : ℝ := (m : ℝ) / (n : ℝ) * Real.log (m : ℝ)
   have hlogx_gt1 : 1 < Real.log (1 + x) := by
-    have h1 : Real.exp 1 < 1 + x := by linarith [Real.exp_one_lt_d9]
-    calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
-      _ < Real.log (1 + x) := Real.log_lt_log (Real.exp_pos 1) h1
+    real_log [show Real.exp 1 < 1 + x by linarith [Real.exp_one_lt_d9]]
   -- Rewrite the exact probability using `(n)_d / n^d`, `(μ / d)^d`, and `((m - 1) / m)^(n - d)`.
   have hdesc_ge : (1 / 2 : ℝ) ^ d ≤ (n.descFactorial d : ℝ) / (n : ℝ) ^ d :=
     half_pow_le_descFactorial_div_pow hn h2d
@@ -485,11 +458,7 @@ private theorem one_le_expected_count_general {n m d : ℕ} (hn : 1 ≤ n) (hm :
       have h2 : x / (4 * Real.log (1 + x)) ≤ x :=
         div_le_self (by linarith) (by linarith)
       linarith
-    have hlog_ratio : -Real.log (1 + x) ≤ Real.log (μ / (2 * (d : ℝ))) := by
-      have hinv : Real.log (μ / (2 * (d : ℝ))) = -Real.log (2 * (d : ℝ) / μ) := by
-        rw [← Real.log_inv, inv_div]
-      rw [hinv, neg_le_neg_iff]
-      exact Real.log_le_log (by positivity) h2d_div_le
+    have hlog_ratio : -Real.log (1 + x) ≤ Real.log (μ / (2 * (d : ℝ))) := by real_log [h2d_div_le]
     have hterm_d : -(Real.log (m : ℝ) / 8) ≤ (d : ℝ) * Real.log (μ / (2 * (d : ℝ))) := by
       have hd_mul : (d : ℝ) * Real.log (1 + x) ≤ Real.log (m : ℝ) / 8 := by
         have h := (le_div_iff₀ (by positivity : 0 < 8 * Real.log (1 + x))).mp hd_le_L
@@ -500,9 +469,7 @@ private theorem one_le_expected_count_general {n m d : ℕ} (hn : 1 ≤ n) (hm :
             mul_le_mul_of_nonneg_left hlog_ratio hd_pos_r.le
     linarith
   have h1_le : 1 ≤ (m : ℝ) * ((μ / (2 * (d : ℝ))) ^ d *
-      (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (n - d)) := by
-    rw [← Real.log_le_log_iff zero_lt_one (by positivity), Real.log_one]
-    exact hlog_ge0
+      (((m - 1 : ℕ) : ℝ) / (m : ℝ)) ^ (n - d)) := by real_log [hlog_ge0]
   exact h1_le.trans hlower
 
 /-- **General `(n, m)` balls-into-bins expected maximum occupancy lower bound** ([Vocking2007],
@@ -544,9 +511,7 @@ theorem expectedMaxOccupancy_ge {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       have hd_ge_L16 : L / 16 ≤ (d : ℝ) := by linarith
       have hd_ge2 : 2 ≤ d := (Nat.le_floor_iff (by positivity)).mpr (by linarith)
       have hlogx_gt1 : 1 < Real.log (1 + x) := by
-        have h1 : Real.exp 1 < 1 + x := by linarith [Real.exp_one_lt_d9]
-        calc (1 : ℝ) = Real.log (Real.exp 1) := (Real.log_exp 1).symm
-          _ < Real.log (1 + x) := Real.log_lt_log (Real.exp_pos 1) h1
+        real_log [show Real.exp 1 < 1 + x by linarith [Real.exp_one_lt_d9]]
       -- Check `2 * n ≤ d * m` via `32 * log (1 + x) ≤ x`.
       have h2n_le_dm : 2 * n ≤ d * m := by
         have h32 := mul_log_one_add_le_of_gt_256 hx_le
@@ -565,10 +530,8 @@ theorem expectedMaxOccupancy_ge {n m : ℕ} [NeZero m] (hn : 1 ≤ n) (hm : 2 �
       -- Check `2 * d ≤ n` via `x < m` (since `log x < log (1 + x) < log m / 16 < log m`).
       have h2d_le_n : 2 * d ≤ n := by
         have hx_lt_m : x < (m : ℝ) := by
-          rw [← Real.log_lt_log_iff hx_pos hm_pos]
-          have h1 : Real.log x < Real.log (1 + x) := Real.log_lt_log hx_pos (by linarith)
-          have h2 : 16 * Real.log (1 + x) < Real.log (m : ℝ) := (lt_div_iff₀ hlogx_pos).mp hL_le
-          linarith
+          real_log [show x < 1 + x by linarith,
+            show 16 * Real.log (1 + x) < Real.log (m : ℝ) from (lt_div_iff₀ hlogx_pos).mp hL_le]
         have hreal : (2 : ℝ) * (d : ℝ) ≤ (n : ℝ) := by
           have h2d_x : (2 * (d : ℝ)) * x < (n : ℝ) * x := by
             have hd_lt_log : (d : ℝ) ≤ Real.log (m : ℝ) / 8 :=

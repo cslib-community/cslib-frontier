@@ -424,10 +424,9 @@ theorem computableInPolyTime_certify :
       have := Nat.mul_le_mul hconsumed
         (show 2 * (2 * Bk x + 1 + Bs x) + 1 ≤ 4 * Bk x + 2 * Bs x + 3 by omega)
       enc_len [encCertState_apply, encCertStateFields, hpath, hkey]
-  have hbridge : ComputableInPolyTime
+  exact (hmain.comp (by realize_ppt : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainInput))
-      (encProd (encProd encUnary encBits) encBits) encChainInput := by fun_prop
-  exact (hmain.comp hbridge).of_enc_eq fun _ => rfl
+      (encProd (encProd encUnary encBits) encBits) encChainInput)).of_enc_eq fun _ => rfl
 
 include hcoins in
 /-- Signing at a given leaf is computable in polynomial time. -/
@@ -491,19 +490,6 @@ private theorem computableInPolyTime_chainCheck :
       (fun q : ChainCheckInput => chainCheck S q.root q.leaf q.certificates)
       encChainCheckInput (encProd encBool encBits) := by
   have _ := S.verify_polyTime
-  have hzip : ComputableInPolyTime
-      (fun q : ChainCheckInput =>
-        (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
-      encChainCheckInput (encList (encProd encBool (encProd encBits encBits))) :=
-    (ComputableInPolyTime.zip encBool (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.bitsToList.comp (by polytime)).prod (by polytime))
-  have hstep' : ComputableInPolyTime
-      (fun p : (Bool × (Bool × List Bool)) × (Bool × (List Bool × List Bool)) =>
-        verifyStep S p.1.2 p.2)
-      (encProd (encProd encBool (encProd encBool encBits))
-        (encProd encBool (encProd encBits encBits)))
-      (encProd encBool encBits) := by
-    polytime [verifyStep]
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
     (encP := encBool) (encA := encProd encBool (encProd encBits encBits))
     (encL := encList (encProd encBool (encProd encBits encBits)))
@@ -512,9 +498,8 @@ private theorem computableInPolyTime_chainCheck :
       (q.leaf.take (q.leaf.length - 1)).zip q.certificates)
     (init := fun q => (true, q.root))
     (step := fun _ state e => verifyStep S state e)
-    (.const false) hzip (by polytime) hstep'
-    (growth := fun q => (encChainCheckInput q).length + 3)
-    (PolyBounded.self.add (.const 3)) ?_
+    (.const false) (by realize_ppt) (by realize_ppt) (by realize_ppt [verifyStep])
+    (growth := fun q => (encChainCheckInput q).length + 3) (by growth_poly) ?_
   rintro ⟨root, leaf, certs⟩ ⟨ok, curPk⟩ ⟨bit, childPk, sig⟩ he
   have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.of_mem_zip he).2
   have hle : (encList (encProd encBits encBits) certs).length ≤

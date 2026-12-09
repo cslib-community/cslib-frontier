@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MartonTransportation
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
@@ -857,10 +858,8 @@ theorem optimal_coupling_condDisagree_left {μ ν : PMF α} {ω : PMF (α × α)
   classical
   have hcomp : ((conditionalSnd ω a).toOuterMeasure {b | a ≠ b}).toReal =
       1 - ((conditionalSnd ω a) a).toReal := by
-    have h := toOuterMeasure_toReal_add_compl (conditionalSnd ω a) {a}
-    rw [PMF.toOuterMeasure_apply_singleton] at h
-    have hset : ({a} : Set α)ᶜ = {b | a ≠ b} := Set.ext fun _ => ne_comm
-    linarith [hset ▸ h]
+    rw [show ({b | a ≠ b} : Set α) = {a}ᶜ from Set.ext fun _ => ne_comm,
+      toOuterMeasure_toReal_compl, PMF.toOuterMeasure_apply_singleton]
   rw [hcomp, conditionalSnd_apply ω a (hω.1.symm ▸ ha), hω.1,
     optimal_coupling_diag_eq_min hω hdis a, ENNReal.toReal_div,
     ENNReal.toReal_min (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]

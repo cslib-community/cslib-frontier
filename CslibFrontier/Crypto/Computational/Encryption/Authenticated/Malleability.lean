@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -174,9 +175,8 @@ theorem not_oneTimeCiphertextIntegrity_of_maul (E : SymmetricCipher)
     (isOraclePPT_maulCIAdversary hmaulPoly bit hctBoundPoly)
   have hle : ∀ᶠ n in Filter.atTop, (1 : ℝ≥0) ≤
       Game.succProbability (ProbComp.eval (E.ciOneTimeGame (maulCIAdversary maul bit ctBound) n)) :=
-    Filter.eventually_atTop.mpr ⟨n₀, fun n hn => by
-      rw [E.eval_ciOneTimeGame_maulCIAdversary bit ctBound n (hctBound n) (hmaul n hn)]
-      simp [Game.succProbability]⟩
+    Filter.eventually_atTop.mpr ⟨n₀, fun n hn => (Game.succProbability_eq_one_iff.mpr
+      (E.eval_ciOneTimeGame_maulCIAdversary bit ctBound n (hctBound n) (hmaul n hn))).ge⟩
   exact not_negligible_const one_ne_zero (by negligible eventually hle)
 
 /-! ### The mauling distinguisher -/
@@ -343,10 +343,8 @@ theorem one_le_ccaOneTimeAdvantage_add_bad_of_maul (E : SymmetricCipher)
       Game.succProbability
         (ProbComp.eval (E.ccaOneTimeGame (maulCCAAdversary maul target ctBound) true n)) +
       Game.succProbability ((E.encDist true n).bind fun p => PMF.pure (bad true p.1 p.2)) := by
-    have h1 : (1 : ℝ≥0) =
-        Game.succProbability ((E.encDist true n).bind fun _ => PMF.pure true) := by
-      simp [Game.succProbability]
-    rw [h1, hworld true]
+    rw [← Game.succProbability_eq_one_iff.mpr (PMF.bind_const (E.encDist true n) (PMF.pure true)),
+      hworld true]
     refine Game.succProbability_bind_pure_le_add _ fun p hp _ => ?_
     obtain ⟨hk, hct⟩ := mem_support_encDist hp
     rcases (hmaul true p.1 hk p.2 hct).2 with hdec | hbad

@@ -60,7 +60,8 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
 * `Cslib.Tensor.IsRestriction.tprod`, `Cslib.Tensor.IsRestriction.tprodPi`,
   `Cslib.Tensor.IsRestriction.dsum`, `Cslib.Tensor.IsRestriction.swap12`,
   `Cslib.Tensor.IsRestriction.swap23`, `Cslib.Tensor.IsRestriction.swap13`,
-  `Cslib.Tensor.isRestriction_reindex`: closure of restriction.
+  `Cslib.Tensor.isRestriction_reindex`, `Cslib.Tensor.isRestriction_padTensor`,
+  `Cslib.Tensor.isRestriction_of_padTensor`: closure of restriction.
 * `Cslib.Tensor.isRestriction_dsum_comp`, `Cslib.Tensor.isRestriction_slSum_comp`,
   `Cslib.Tensor.isRestriction_dsum_const_of_card_le`: deleting, reordering and adding summands.
 * `Cslib.Tensor.tprod_comm`, `Cslib.Tensor.tprod_assoc`, `Cslib.Tensor.tprod_dsum`,
@@ -70,7 +71,8 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
   `Cslib.Tensor.isRestriction_mm_tprod_swaps`, `Cslib.Tensor.isRestriction_mm_of_le`,
   `Cslib.Tensor.isRestriction_mm_pow_tpow`: role exchanges, products, padding and powers of
   matrix multiplication.
-* `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`, `Cslib.Tensor.rank_mm`: rank bounds.
+* `Cslib.Tensor.Rank.add`, `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`,
+  `Cslib.Tensor.rank_mm`: rank bounds.
 
 ## References
 
@@ -230,6 +232,40 @@ theorem dsum_const [MulZeroOneClass R] (n : ℕ) (T : Tensor R X Y Z) :
     dsum (fun _ : Fin n => T) = tprod (unit n) T := by
   ext
   simp only [dsum_apply, tprod_apply, unit_apply, ite_mul, one_mul, zero_mul]
+
+
+/-- Zero-pad `T : Tensor R (Fin a) (Fin b) (Fin c)` into `Fin a' × Fin b' × Fin c'`. -/
+def padTensor [Zero R] {a b c : ℕ} (a' b' c' : ℕ) (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    Tensor R (Fin a') (Fin b') (Fin c') :=
+  fun x y z =>
+    if hx : x.val < a then
+      if hy : y.val < b then
+        if hz : z.val < c then T ⟨x.val, hx⟩ ⟨y.val, hy⟩ ⟨z.val, hz⟩ else 0
+      else 0
+    else 0
+
+@[simp] theorem padTensor_apply [Zero R] {a b c : ℕ} (a' b' c' : ℕ)
+    (T : Tensor R (Fin a) (Fin b) (Fin c)) (x : Fin a') (y : Fin b') (z : Fin c') :
+    padTensor a' b' c' T x y z =
+      if hx : x.val < a then
+        if hy : y.val < b then
+          if hz : z.val < c then T ⟨x.val, hx⟩ ⟨y.val, hy⟩ ⟨z.val, hz⟩ else 0
+        else 0
+      else 0 :=
+  rfl
+
+@[simp] theorem padTensor_self [Zero R] {a b c : ℕ} (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    padTensor a b c T = T := by
+  funext x y z
+  simp only [padTensor_apply, x.isLt, y.isLt, z.isLt, ↓reduceDIte, Fin.eta]
+
+theorem map_padTensor [Zero R] [Zero R'] (f : R → R') (hf : f 0 = 0) {a b c : ℕ} (a' b' c' : ℕ)
+    (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    (padTensor a' b' c' T).map f = padTensor a' b' c' (T.map f) := by
+  funext x y z
+  simp only [map_apply, padTensor_apply]
+  split_ifs <;> simp only [hf]
+
 
 end Structural
 
@@ -682,6 +718,58 @@ theorem isRestriction_dsum_const_of_card_le [Fintype X] [Fintype Y] [Fintype Z] 
     (T : Tensor R X Y Z) : IsRestriction (dsum fun _ : ι => T) (dsum fun _ : κ => T) :=
   (Function.Embedding.nonempty_of_card_le h).elim fun e => isRestriction_dsum_comp _ e e.injective
 
+
+
+/-- Zero-padding a tensor on `Fin a × Fin b × Fin c` to `Fin a' × Fin b' × Fin c'` is a
+restriction of the original tensor (by coordinate projection onto the initial block). -/
+theorem isRestriction_padTensor {a b c : ℕ} (a' b' c' : ℕ) (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    IsRestriction (padTensor a' b' c' T) T := by
+  refine ⟨Matrix.of fun x₀ x => if x₀.val = x.val then 1 else 0,
+    Matrix.of fun y₀ y => if y₀.val = y.val then 1 else 0,
+    Matrix.of fun z z₀ => if z.val = z₀.val then 1 else 0, ?_⟩
+  funext x y z
+  simp only [restrict, Matrix.of_apply, padTensor_apply]
+  by_cases hx : x.val < a
+  · simp only [hx, ↓reduceDIte]
+    rw [Fintype.sum_eq_single ⟨x.val, hx⟩
+      (fun x₀ hx₀ => by simp only [Fin.ext_iff.not.mp hx₀, ↓reduceIte, zero_mul,
+        Finset.sum_const_zero])]
+    by_cases hy : y.val < b
+    · simp only [hy, ↓reduceDIte]
+      rw [Fintype.sum_eq_single ⟨y.val, hy⟩
+        (fun y₀ hy₀ => by simp only [Fin.ext_iff.not.mp hy₀, ↓reduceIte, mul_zero, zero_mul,
+          Finset.sum_const_zero])]
+      by_cases hz : z.val < c
+      · simp only [hz, ↓reduceDIte]
+        rw [Fintype.sum_eq_single ⟨z.val, hz⟩
+          (fun z₀ hz₀ => by simp only [Ne.symm (Fin.ext_iff.not.mp hz₀), ↓reduceIte, mul_zero,
+            zero_mul])]
+        simp
+      · simp only [hz, ↓reduceDIte]
+        refine Finset.sum_eq_zero fun z₀ _ => ?_
+        have hne : z.val ≠ z₀.val := by omega
+        simp [hne]
+    · simp only [hy, ↓reduceDIte]
+      refine Finset.sum_eq_zero fun y₀ _ => Finset.sum_eq_zero fun z₀ _ => ?_
+      have hne : y₀.val ≠ y.val := by omega
+      simp [hne]
+  · simp only [hx, ↓reduceDIte]
+    refine Finset.sum_eq_zero fun x₀ _ => Finset.sum_eq_zero fun y₀ _ =>
+      Finset.sum_eq_zero fun z₀ _ => ?_
+    have hne : x₀.val ≠ x.val := by omega
+    simp [hne]
+
+/-- When `a ≤ a'`, `b ≤ b'`, and `c ≤ c'`, `T` is a restriction of `padTensor a' b' c' T` along
+`Fin.castLE`. -/
+theorem isRestriction_of_padTensor {a b c a' b' c' : ℕ}
+    (ha : a ≤ a') (hb : b ≤ b') (hc : c ≤ c') (T : Tensor R (Fin a) (Fin b) (Fin c)) :
+    IsRestriction T (padTensor a' b' c' T) := by
+  refine ⟨incl (Fin.castLE ha), incl (Fin.castLE hb), (incl (Fin.castLE hc))ᵀ, ?_⟩
+  funext x y z
+  rw [restrict_incl]
+  simp only [padTensor_apply, Fin.val_castLE, x.isLt, y.isLt, z.isLt, ↓reduceDIte, Fin.eta]
+
+
 /-! ### Rank -/
 
 /-- `T` has rank at most `r`: it is a restriction of `unit r`, so a bilinear algorithm with `r`
@@ -724,6 +812,26 @@ theorem isRestriction_unit_of_le {r r' : ℕ} (h : r ≤ r') :
 
 theorem Rank.mono {T : Tensor R X Y Z} {r r' : ℕ} (h : Rank r T) (hr : r ≤ r') : Rank r' T :=
   h.trans (isRestriction_unit_of_le hr)
+
+/-- The zero tensor has rank `0`. -/
+theorem Rank.zero : Rank 0 (0 : Tensor R X Y Z) :=
+  ⟨0, 0, 0, funext fun _ => funext fun _ => funext fun _ => by simp [restrict]⟩
+
+theorem Rank.add {T₁ T₂ : Tensor R X Y Z} {r₁ r₂ : ℕ} (h₁ : Rank r₁ T₁) (h₂ : Rank r₂ T₂) :
+    Rank (r₁ + r₂) (T₁ + T₂) := by
+  obtain ⟨α₁, β₁, γ₁, rfl⟩ := h₁
+  obtain ⟨α₂, β₂, γ₂, rfl⟩ := h₂
+  let e : Fin r₁ ⊕ Fin r₂ ≃ Fin (r₁ + r₂) := finSumFinEquiv
+  refine ⟨Matrix.of fun k x => Sum.elim (α₁ · x) (α₂ · x) (e.symm k),
+    Matrix.of fun k y => Sum.elim (β₁ · y) (β₂ · y) (e.symm k),
+    Matrix.of fun z k => Sum.elim (γ₁ z) (γ₂ z) (e.symm k), ?_⟩
+  funext x y z
+  simp only [Pi.add_apply, restrict_unit, Matrix.of_apply]
+  refine (Fintype.sum_equiv e.symm _
+    (fun s => Sum.elim (α₁ · x) (α₂ · x) s * Sum.elim (β₁ · y) (β₂ · y) s *
+      Sum.elim (γ₁ z) (γ₂ z) s) fun _ => rfl).trans ?_
+  simp [Fintype.sum_sum_type]
+
 
 theorem Rank.tprod {X₂ Y₂ Z₂ : Type*} {T : Tensor R X Y Z} {T' : Tensor R X₂ Y₂ Z₂} {r r' : ℕ}
     (h : Rank r T) (h' : Rank r' T') : Rank (r * r') (tprod T T') :=

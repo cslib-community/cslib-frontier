@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -153,8 +154,7 @@ theorem advantage_icUnblindedCheckGame_eq_one (q : ℕ → ℕ) [∀ n, NeZero (
   have h2 : icUnblindedCheckGame q s₂ (icUnblindedTagDistinguisher q s₁) n = PMF.pure false := by
     simp only [icUnblindedCheckGame, icUnblindedTagDistinguisher, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, decide_eq_false hne.symm, PMF.bind_const]
-  rw [h1, h2, Game.advantage_comm, Game.advantage_pure_false_left]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  rw [h1, h2, Game.advantage_pure_of_ne Bool.false_ne_true.symm]
 
 /-! ### 2. Single-vector and batched unit-key unforgeability (`Game.SuccWithin`) -/
 
@@ -287,9 +287,8 @@ theorem succProbability_dealerCheckZeroChallengeGame_const (q : ℕ → ℕ)
         (dealerCheckZeroChallengeGame q sig check (dealerCheckConstCheatAdv q) n) = 1 := by
   have hok : dealerCheckAccept (sig n) (⟨0, 0⟩ : Signature (q n)) (check n) 0 0 = true := by
     simp only [dealerCheckAccept, CheckVec.Verify, zero_mul, add_zero, decide_true]
-  simp only [dealerCheckZeroChallengeGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind, hok, Game.succProbability, PMF.pure_apply, ↓reduceIte,
-    ENNReal.toNNReal_one]
+  simp only [Game.succProbability_eq_one_iff, dealerCheckZeroChallengeGame,
+    dealerCheckConstCheatAdv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hok]
 
 /-- Real transcript distinguishing game for the dealer consistency check. -/
 noncomputable def dealerCheckTranscriptRealGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]

@@ -218,26 +218,7 @@ private theorem check_iff (inst : ThreePartitionInstance) (g : List ℕ) :
 
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encThreePartition (encList encUnary)) encBool := by
-  let encIn := encProd encThreePartition (encList encUnary)
-  have h6 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      x.2.all fun j => decide (j < x.1.numGroups)) encIn encBool :=
-    allWithInput (snd _ _) (by polytime)
-  have h7 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      (List.range (x.1.numbers.length / 3)).all fun j =>
-        decide ((((List.range x.1.numbers.length).filter fun i => x.2.getD i 0 == j).map
-          fun i => x.1.numbers.getD i 0).sum = x.1.target)) encIn encBool :=
-    allWithInput (by polytime) (by polytime)
-  have h13 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      decide (0 < x.1.numGroups) && decide (x.1.numbers.length = 3 * x.1.numGroups) &&
-        decide (x.1.numbers.sum = x.1.numGroups * x.1.target)) encIn encBool := by
-    polytime
-  have h4 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      x.1.numbers.all fun s => decide (x.1.target < 4 * s) && decide (2 * s < x.1.target))
-      encIn encBool := by polytime
-  have h5 : ComputableInPolyTime (fun x : ThreePartitionInstance × List ℕ =>
-      decide (x.2.length = x.1.numbers.length)) encIn encBool :=
-    decide_eq' (by polytime) (by polytime)
-  exact bool_and' (bool_and' (bool_and' (bool_and' h13 h4) h5) h6) h7
+  polytime [check]
 
 private theorem computableInPolyTime_id_unary_to_binary :
     ComputableInPolyTime (fun x : ThreePartitionInstance => x)
@@ -247,9 +228,7 @@ private theorem computableInPolyTime_id_unary_to_binary :
     simpa only [Function.comp_def, List.map_id'] using
       (ComputableInPolyTime.map unary_to_binary).comp
         (encThreePartitionUnary_numbers_polyTime id')
-  exact encThreePartition_mk_polyTime h1
-    (unary_to_binary.comp (encThreePartitionUnary_numGroups_polyTime id'))
-    (unary_to_binary.comp (encThreePartitionUnary_target_polyTime id'))
+  exact encThreePartition_mk_polyTime h1 (by polytime) (by polytime)
 
 /-! ### Strong NP-hardness reduction from `ThreeDM` -/
 

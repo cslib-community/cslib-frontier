@@ -1034,6 +1034,13 @@ theorem isCostBounded_bcsMTCost_rsBatchProximityVerifyROM {F BatchChal : Type}
   isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym M prf
     (fun chals => (length_rsBatchProximityIOP_queries m hk α q weights M chals).le) hops
 
+/-- Row-combination farness condition: the batched row vector `r ᵥ* M` has Hamming distance
+strictly greater than `e` from every Reed–Solomon codeword. -/
+@[expose] def ligeroRowFar {F : Type} [Field F] [DecidableEq F]
+    {m d : ℕ} (α : Fin (2 ^ d) → F) (k e : ℕ) (r : Fin m → F)
+    (M : Matrix (Fin m) (Fin (2 ^ d)) F) : Prop :=
+  ∀ cw ∈ reedSolomon α k, e < hammingDist (r ᵥ* M) cw
+
 /-- Doomed-prefix predicate for `rsBatchProximityIOP`. -/
 @[expose] def rsBatchDoomed {F BatchChal : Type} [Field F] [DecidableEq F]
     (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
@@ -1041,7 +1048,7 @@ theorem isCostBounded_bcsMTCost_rsBatchProximityVerifyROM {F BatchChal : Type}
     (M : Matrix (Fin m) (Fin (2 ^ d)) F) :
     List (OracleTable d F × LigeroIOPChal BatchChal d q) → Prop
   | [] => M ∉ ligeroProximityLang m (reedSolomonGenerator α k) e
-  | [(_, chal₀)] => ∀ cw ∈ reedSolomon α k, e < hammingDist (weights chal₀.batchChal ᵥ* M) cw
+  | [(_, chal₀)] => ligeroRowFar α k e (weights chal₀.batchChal) M
   | [(_, chal₀), (π₁, chal₁)] =>
       ¬ ∀ s : Fin q,
         ligeroColumnCheck (reedSolomonGenerator α k) M (weights chal₀.batchChal)
@@ -1055,13 +1062,40 @@ theorem isCostBounded_bcsMTCost_rsBatchProximityVerifyROM {F BatchChal : Type}
     (M : Matrix (Fin m) (Fin (2 ^ d)) F)
     (pref : List (OracleTable d F × LigeroIOPChal BatchChal d q))
     (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) : Prop :=
-  match pref with
-  | [] => ∀ cw ∈ reedSolomon α k, e < hammingDist (weights chal.batchChal ᵥ* M) cw
-  | [(_, chal₀)] =>
-      ¬ ∀ s : Fin q,
+  rsBatchDoomed m hk α q e weights M (pref ++ [(π, chal)])
+
+@[simp]
+theorem rsBatchGoodStep_nil {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (M : Matrix (Fin m) (Fin (2 ^ d)) F)
+    (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) :
+    rsBatchGoodStep m hk α q e weights M [] π chal =
+      ligeroRowFar α k e (weights chal.batchChal) M :=
+  rfl
+
+@[simp]
+theorem rsBatchGoodStep_singleton {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (M : Matrix (Fin m) (Fin (2 ^ d)) F)
+    (π₀ : OracleTable d F) (chal₀ : LigeroIOPChal BatchChal d q)
+    (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) :
+    rsBatchGoodStep m hk α q e weights M [(π₀, chal₀)] π chal =
+      (¬ ∀ s : Fin q,
         ligeroColumnCheck (reedSolomonGenerator α k) M (weights chal₀.batchChal)
-          (fun t : Fin k => π ⟨t.val, lt_of_lt_of_le t.isLt hk⟩) (chal.queryIdxs s) = true
-  | _ :: _ :: _ => True
+          (fun t : Fin k => π ⟨t.val, lt_of_lt_of_le t.isLt hk⟩) (chal.queryIdxs s) =
+          true) :=
+  rfl
+
+@[simp]
+theorem rsBatchGoodStep_cons_cons {F BatchChal : Type} [Field F] [DecidableEq F]
+    (m : ℕ) {d k : ℕ} (hk : k ≤ 2 ^ d) (α : Fin (2 ^ d) → F) (q e : ℕ)
+    (weights : BatchChal → (Fin m → F)) (M : Matrix (Fin m) (Fin (2 ^ d)) F)
+    (e₀ e₁ : OracleTable d F × LigeroIOPChal BatchChal d q)
+    (rest : List (OracleTable d F × LigeroIOPChal BatchChal d q))
+    (π : OracleTable d F) (chal : LigeroIOPChal BatchChal d q) :
+    rsBatchGoodStep m hk α q e weights M (e₀ :: e₁ :: rest) π chal = True := by
+  simp only [rsBatchGoodStep, List.cons_append]
+  cases rest <;> rfl
 
 /-- **Unconditional `IOPRoundByRoundSoundness` of `rsBatchProximityIOP`** at any proximity radius
 `e : ℕ`. -/
@@ -1073,20 +1107,38 @@ theorem rsBatchProximityIOP_rbrSound {F BatchChal : Type} [Field F] [DecidableEq
       (rsBatchDoomed m hk α q e weights)
       (rsBatchGoodStep m hk α q e weights) where
   init_doomed _ hM := hM
-  step_doomed M pref π chal _ hgood := by
-    rcases pref with _ | ⟨e₀, _ | ⟨e₁, rest⟩⟩
-    · exact hgood
-    · exact hgood
-    · rw [List.cons_append, List.cons_append]
-      rcases h : rest ++ [(π, chal)] with _ | ⟨_, _⟩
-      · simp at h
-      · trivial
+  step_doomed _ _ _ _ _ hgood := hgood
   reject_of_doomed M oracles chals hd := by
     have hofFn : (List.ofFn fun j : Fin 2 => (oracles j, chals j)) =
         [(oracles 0, chals 0), (oracles 1, chals 1)] := rfl
     rw [hofFn] at hd
     exact Bool.eq_false_iff.2 fun hver =>
       hd ((iopVerify_rsBatchProximityIOP_eq_true_iff m hk α q weights M chals oracles).1 hver)
+
+/-- Shared round-`0` uniform challenge escape bound for `¬ ligeroRowFar α k e (weights ·) M`:
+complements the Hamming condition, pulls back along `LigeroIOPChal.equivProd`, and applies
+`Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst`. -/
+theorem toOuterMeasure_not_ligeroRowFar_le {F BatchChal : Type}
+    [Field F] [DecidableEq F] [Fintype BatchChal] [Nonempty BatchChal]
+    {m d q : ℕ} (α : Fin (2 ^ d) → F) (k e : ℕ) (weights : BatchChal → (Fin m → F))
+    {M : Matrix (Fin m) (Fin (2 ^ d)) F} {ε_row : ℝ≥0∞}
+    (hrowM : (PMF.uniformOfFintype BatchChal).toOuterMeasure
+      {b | ∃ cw ∈ reedSolomon α k, hammingDist (weights b ᵥ* M) cw ≤ e} ≤ ε_row) :
+    (PMF.uniformOfFintype (LigeroIOPChal BatchChal d q)).toOuterMeasure
+      {chal : LigeroIOPChal BatchChal d q |
+        ¬ ligeroRowFar α k e (weights chal.batchChal) M} ≤ ε_row := by
+  let P_row : BatchChal → Prop :=
+    fun b => ∃ cw ∈ reedSolomon α k, hammingDist (weights b ᵥ* M) cw ≤ e
+  have hset : {chal : LigeroIOPChal BatchChal d q |
+        ¬ ligeroRowFar α k e (weights chal.batchChal) M} =
+      {chal | P_row (LigeroIOPChal.equivProd BatchChal d q chal).1} := by
+    ext chal
+    simp only [Set.mem_ofPred_eq, ligeroRowFar, P_row, LigeroIOPChal.equivProd,
+      Equiv.coe_fn_mk, not_forall, not_lt]
+    exact ⟨fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩, fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩⟩
+  rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst
+    (LigeroIOPChal.equivProd BatchChal d q) P_row]
+  exact hrowM
 
 private lemma rsBatchProximityIOP_round0_escape_le {F BatchChal : Type}
     [Field F] [DecidableEq F] [Fintype BatchChal] [Nonempty BatchChal]
@@ -1098,18 +1150,8 @@ private lemma rsBatchProximityIOP_round0_escape_le {F BatchChal : Type}
     (π : OracleTable d F) :
     (PMF.uniformOfFintype (LigeroIOPChal BatchChal d q)).toOuterMeasure
       {chal | ¬ rsBatchGoodStep m hk α q e weights M [] π chal} ≤ ε_row := by
-  let P_row : BatchChal → Prop :=
-    fun b => ∃ cw ∈ reedSolomon α k, hammingDist (weights b ᵥ* M) cw ≤ e
-  have hset : {chal : LigeroIOPChal BatchChal d q |
-        ¬ rsBatchGoodStep m hk α q e weights M [] π chal} =
-      {chal | P_row (LigeroIOPChal.equivProd BatchChal d q chal).1} := by
-    ext chal
-    simp only [Set.mem_ofPred_eq, rsBatchGoodStep, P_row, LigeroIOPChal.equivProd,
-      Equiv.coe_fn_mk, not_forall, not_lt]
-    exact ⟨fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩, fun ⟨cw, hcw, hle⟩ => ⟨cw, hcw, hle⟩⟩
-  rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst
-    (LigeroIOPChal.equivProd BatchChal d q) P_row]
-  exact hrowM
+  simp only [rsBatchGoodStep_nil]
+  exact toOuterMeasure_not_ligeroRowFar_le α k e weights hrowM
 
 private lemma rsBatchProximityIOP_round1_escape_le {F BatchChal : Type}
     [Field F] [DecidableEq F] [Fintype BatchChal] [Nonempty BatchChal]
@@ -1134,8 +1176,9 @@ private lemma rsBatchProximityIOP_round1_escape_le {F BatchChal : Type}
         ¬ rsBatchGoodStep m hk α q e weights M [(π₀, chal₀)] π chal} =
       {chal | P_col (eSwap chal).1} := by
     ext chal
-    simp only [Set.mem_ofPred_eq, rsBatchGoodStep, P_col, not_not, eSwap, Equiv.trans_apply,
-      LigeroIOPChal.equivProd, Equiv.coe_fn_mk, Equiv.prodComm_apply, Prod.fst_swap, v]
+    simp only [Set.mem_ofPred_eq, rsBatchGoodStep_singleton, P_col, not_not, eSwap,
+      Equiv.trans_apply, LigeroIOPChal.equivProd, Equiv.coe_fn_mk, Equiv.prodComm_apply,
+      Prod.fst_swap, v]
   rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst eSwap P_col]
   simpa only [P_col, Nat.cast_pow, Nat.cast_ofNat] using
     toOuterMeasure_ligeroColumnCheck_all_le (q := q) (reedSolomonGenerator α k) M
@@ -1163,7 +1206,7 @@ private lemma rsBatchProximityIOP_escape_le {F BatchChal : Type}
   · have hemp : {chal : LigeroIOPChal BatchChal d q |
         ¬ rsBatchGoodStep m hk α q e weights M ((π₀, chal₀) :: e₁ :: rest) π chal} = ∅ := by
       ext chal
-      simp [rsBatchGoodStep]
+      simp [rsBatchGoodStep_cons_cons]
     simp only [hemp, MeasureTheory.measure_empty, zero_le]
 
 /-- **Interactive IOP soundness of `rsBatchProximityIOP`** against any adaptive (possibly

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Static-vs-adaptive UC emulation separation for erasing protocols
@@ -249,19 +249,17 @@ theorem eval_adaptiveExec_sepAdapt_real (κ : ℕ) (z : List Bool) :
     (adaptiveExec .adaptive staticVsAdaptReal (adaptiveDummyAdversary (fun _ => ∅) Unit Unit)
       sepAdaptEnv κ z).eval = PMF.pure true := by
   rw [adaptiveExec_dummyAdversary]
-  simp only [Machine.run, Machine.link]
-  change Machine.closeEval _ = PMF.pure true
   let rs₀ : AdaptiveRouterState Bool Bool 1 :=
     { inner := false, corrupted := ∅, trace := fun _ => [false] }
-  have hinit : (adaptiveRouter .adaptive staticVsAdaptReal κ ∅).init = pure rs₀ := by
+  have hinit : (adaptiveRouter .adaptive staticVsAdaptReal κ ∅).init.eval = PMF.pure rs₀ := by
     simp [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.applyInitialCorruptions, rs₀]
-  erw [hinit, ProbOracleComp.sample_pure, pure_bind]
+  rw [Machine.eval_run_of_init_pure _ _ hinit]
   dsimp only [sepAdaptEnv]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, map_bind,
-    Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_unifFin]
+  erw [Machine.closeEval_runFrom_sample_bind]
+  rw [PMF.map_bind, ProbComp.eval_unifFin]
   have hbranch : ∀ u : Fin 2,
-      Machine.closeEval (Prod.fst <$>
-        (adaptiveRouter .adaptive staticVsAdaptReal κ ∅).runFrom
+      (Machine.closeEval
+        ((adaptiveRouter .adaptive staticVsAdaptReal κ ∅).runFrom
           (if u = 0 then do
             let _ ← ProbOracleComp.query
               (spec := adaptiveExecSpec 1 Unit Unit (AdaptiveNetQ 1 Unit Unit)
@@ -275,7 +273,7 @@ theorem eval_adaptiveExec_sepAdapt_real (κ : ℕ) (z : List Bool) :
               (spec := adaptiveExecSpec 1 Unit Unit (AdaptiveNetQ 1 Unit Unit)
                 (AdaptiveNetR Unit Unit Bool)) (.inr (.corrupt 0))
             pure (!(match rep with | .corrupt (some r) => r.current | _ => false)))
-          rs₀) =
+          rs₀)).map Prod.fst =
         PMF.pure true := by
     intro u
     rcases Fin.eq_zero_or_eq_succ u with rfl | ⟨j, rfl⟩
@@ -286,13 +284,13 @@ theorem eval_adaptiveExec_sepAdapt_real (κ : ℕ) (z : List Bool) :
       erw [Machine.runFrom_bind, Machine.runFrom_query]
       simp only [AdaptiveProtocol.corruptionReport, AdaptiveProtocol.recordSnapshot, StateT.run,
         Finset.notMem_empty, ↓reduceIte, pure_bind]
-      erw [Machine.runFrom_pure, map_pure, Machine.closeEval_pure]
+      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     · obtain rfl := Fin.eq_zero j
       simp only [Fin.succ_ne_zero, ↓reduceIte]
       erw [Machine.runFrom_bind, Machine.runFrom_query]
       simp only [adaptiveRouter, staticVsAdaptReal, AdaptiveProtocol.corruptionReport, StateT.run,
         Finset.notMem_empty, ↓reduceIte, pure_bind, rs₀]
-      erw [Machine.runFrom_pure, map_pure, Machine.closeEval_pure]
+      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       rfl
   exact (congrArg (PMF.bind _) (funext hbranch)).trans (PMF.bind_const _ _)
 
@@ -388,14 +386,14 @@ theorem eval_adaptiveExec_sepAdapt_ideal_eq_half
       Bool := do
     let rep ← ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt (NetQ := Unit) 0))
     pure (match rep with | .corrupt (some r) => r.current | _ => false)
-  let μ : PMF Bool := Machine.closeEval (ProbOracleComp.sample M.init >>= fun s =>
-    Prod.fst <$> M.runFrom guessProg s)
+  let μ : PMF Bool := (M.run guessProg).eval
   have hneg :
-      Machine.closeEval (ProbOracleComp.sample M.init >>= fun s => Prod.fst <$> M.runFrom (do
+      (M.run (do
         let rep ← ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt (NetQ := Unit) 0))
-        pure (!(match rep with | .corrupt (some r) => r.current | _ => false))) s) =
+        pure (!(match rep with | .corrupt (some r) => r.current | _ => false)))).eval =
         μ.map Bool.not := by
-    dsimp only [μ]
+    simp only [μ, Machine.run, Machine.link]
+    change Machine.closeEval _ = (Machine.closeEval _).map Bool.not
     rw [← Machine.closeEval_map]
     erw [map_bind (g := fun s => Prod.fst <$> M.runFrom guessProg s)]
     refine congrArg Machine.closeEval (bind_congr fun s => ?_)
@@ -407,31 +405,15 @@ theorem eval_adaptiveExec_sepAdapt_ideal_eq_half
       (adaptiveExec .adaptive staticVsAdaptIdeal S sepAdaptEnv κ z).eval =
         (Probability.PMF.uniformOfFintype (Fin 2)).bind fun u =>
           if u = 0 then μ else μ.map Bool.not := by
-    simp only [adaptiveExec, Machine.run, Machine.link]
-    change Machine.closeEval (ProbOracleComp.sample M.init >>= fun s =>
-      Prod.fst <$> M.runFrom (sepAdaptEnv κ z) s) = _
-    have hcomm :
-        (ProbOracleComp.sample M.init >>= fun s => Prod.fst <$> M.runFrom (sepAdaptEnv κ z) s) =
-          ProbOracleComp.sample M.init >>= fun s => ProbOracleComp.sample (ProbComp.unifFin 1) >>=
-            fun u => Prod.fst <$> M.runFrom (if u = 0 then
-              ProbOracleComp.query (.inl (.party 0 ())) >>= fun _ => guessProg
-              else (do
-                let rep ← ProbOracleComp.query (Sum.inr (AdaptiveNetQ.corrupt (NetQ := Unit) 0))
-                pure (!(match rep with | .corrupt (some r) => r.current | _ => false)))) s := by
-      refine bind_congr fun s => ?_
-      dsimp only [sepAdaptEnv, guessProg]
-      erw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left, map_bind]
-      rfl
-    rw [hcomm, Machine.closeEval_bind]
-    simp_rw [Machine.closeEval_bind, Machine.closeEval_sample (ProbComp.unifFin 1),
-      ProbComp.eval_unifFin]
-    pmf_hoist (Probability.PMF.uniformOfFintype (Fin 2))
+    dsimp only [adaptiveExec, sepAdaptEnv]
+    erw [Machine.eval_run_sample_bind]
+    rw [ProbComp.eval_unifFin]
     refine congrArg _ (funext fun u => ?_)
     split_ifs with hu
-    · rw [← Machine.closeEval_bind]
+    · simp only [μ, Machine.run, Machine.link]
       exact congrArg Machine.closeEval (bind_congr fun ⟨sA, rs⟩ =>
         sepAdapt_ideal_party0_noop S κ sA rs guessProg)
-    · rw [← Machine.closeEval_bind, hneg]
+    · exact hneg
   rw [hsplit, PMF.bind_apply]
   have hsum : μ true + μ false = 1 := by simpa [Fintype.sum_bool] using μ.tsum_coe
   simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat,
