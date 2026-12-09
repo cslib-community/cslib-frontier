@@ -13,6 +13,7 @@ import all CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.Subroutine
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
@@ -93,10 +94,6 @@ private theorem cSc_mul_gamma_succ_ge (P : Params) :
   have hr : ((P.cScFull + 80 + P.gamma) / (P.gamma + 1) + 1) * (P.gamma + 1) =
       (P.cScFull + 80 + P.gamma) / (P.gamma + 1) * (P.gamma + 1) + (P.gamma + 1) := by ring
   omega
-
-private theorem mul_add_inj {u v p q b : ℕ} (hp : p < b) (hq : q < b)
-    (heq : u * b + p = v * b + q) : u = v ∧ p = q := by
-  stride_omega
 
 /-- Generic one-side fixed-stride `H`-adjacency invariant (instantiated for Left and Right). -/
 private structure AdjSideInv (cap maxE betaScan : ℕ)
@@ -234,13 +231,6 @@ def removeFromHCode : Code .standard 48 :=
               (.seq (maybePushScCode pScanDegL pDegHL pInScL pScStackL sScLLen rU)
                 (maybePushScCode pScanDegR pDegHR pInScR pScStackR sScRLen rV)))))))
 
-private theorem exec_subOne_step {w v : ℕ} {dst src : Fin 48} {x : Data 48}
-    (hsrc : x.regs src = v) (h1 : x.regs rOne = 1) (hf : Fits w (v - 1)) :
-    ExecWithin w (ram[ dst ← src - rOne ] : Code .standard 48) x (x.set dst (v - 1)) 1 := by
-  refine WP.execWithin ?_
-  wram_exec [hsrc, h1, hf]
-  rfl
-
 private theorem exec_mulAdd_step {w v bs off : ℕ} {vReg offReg dst1 dst2 : Fin 48} {x : Data 48}
     (hv : x.regs vReg = v) (hbs : x.regs rBetaScan = bs) (hoff : x.regs offReg = off)
     (hne : offReg ≠ dst1) (hf1 : Fits w (v * bs)) (hf2 : Fits w (v * bs + off)) :
@@ -345,11 +335,8 @@ private theorem exec_adjHAddSideCode
   have hrv4 : x4.regs rVal = d := (rr4 rVal (by decide)).trans (by wram_simp [x3, hrv2])
   have h1_4 : x4.regs rOne = 1 := (rr4 rOne (by decide)).trans (by wram_simp [x3, h1_2])
   have e5 : ExecWithin w (ram[ rVal ← rVal + rOne ] : Code .standard 48) x4
-      (x4.set rVal (d + 1)) 1 := by
-    refine WP.execWithin ?_
-    have hf_d1 : Fits w (d + 1) := by fits
-    wram_exec [hrv4, h1_4, hf_d1]
-    rfl
+      (x4.set rVal (d + 1)) 1 :=
+    exec_addOne_step hrv4 h1_4 (by fits)
   have hv5 : (x4.set rVal (d + 1)).regs vReg = v := by
     have hne1 := hv_ne.2.1
     have hne2 := hv_ne.2.2.1
@@ -606,7 +593,7 @@ private theorem exec_adjHAddSideCode
             rw [hinH_old] at hin_k
             exact absurd hin_k (by decide)
           have hidx_ne : u * betaScan + p ≠ v * betaScan + d := fun heq =>
-            hcase (mul_add_inj (lt_of_lt_of_le hp_old (hadj_old.deg_le u hu)) hd_lt heq)
+            hcase (Nat.mul_add_inj_right (lt_of_lt_of_le hp_old (hadj_old.deg_le u hu)) hd_lt heq)
           exact ⟨k, hk_lt, (hadj_other _ hup_lt hidx_ne).trans hadj_k, by simp [hk_ne, hin_k],
             hend_k, (hpos_other k hk_lt hk_ne).trans hpos_k⟩
       pos_valid := fun k hk_lt hin_k => by
@@ -619,7 +606,7 @@ private theorem exec_adjHAddSideCode
           have hdeg_e := hadj_old.deg_le _ he_lt
           have hidx_lt : endSelf k * betaScan + x.mem (pB + k) < cap * betaScan := by stride_omega
           have hidx_ne : endSelf k * betaScan + x.mem (pB + k) ≠ v * betaScan + d := fun heq => by
-            have ⟨hev, hpeq⟩ := mul_add_inj (lt_of_lt_of_le hp_lt hdeg_e) hd_lt heq
+            have ⟨hev, hpeq⟩ := Nat.mul_add_inj_right (lt_of_lt_of_le hp_lt hdeg_e) hd_lt heq
             rw [hev, hpeq] at hp_lt
             exact Nat.lt_irrefl d hp_lt
           rw [hpos_other k hk_lt hkh, hadj_other _ hidx_lt hidx_ne]
@@ -788,11 +775,8 @@ private theorem exec_adjHRemSideCode
   have h1_8 : x8.regs rOne = 1 :=
     (hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1
   have e9 : ExecWithin w (ram[ rVal4 ← rVal4 - rOne ] : Code .standard 48) x8
-      (x8.set rVal4 hLast) 1 := by
-    refine WP.execWithin ?_
-    have hf : Fits w hLast := by fits
-    wram_exec [hrv4_8, h1_8, hf]
-    simp
+      (x8.set rVal4 hLast) 1 :=
+    exec_subOne_step hrv4_8 h1_8 (by fits)
   have hrv2_9 : (x8.set rVal4 hLast).regs rVal2 = p := by
     dsimp only [Data.set]
     rw [Function.update_of_ne (by decide), rr8 rVal2 (by decide)]
@@ -992,7 +976,7 @@ private theorem exec_adjHRemSideCode
           omega
         exact ⟨hLast, hhLast_lt, hadj_vp_y, by simp [hlast_ne_h, hin_last], hend_last, hpos_last_y⟩
       · have hidx_ne : u * betaScan + q ≠ v * betaScan + p := fun heq =>
-          hcase (mul_add_inj (lt_of_lt_of_le hq_old hdeg_u)
+          hcase (Nat.mul_add_inj_right (lt_of_lt_of_le hq_old hdeg_u)
             (lt_of_lt_of_le hpos_h.2.1 hd_le_b) heq)
         obtain ⟨k, hk_lt, hadj_k, hin_k, hend_k, hpos_k⟩ := hadj_old.adj_valid u hu q hq_old
         have hk_ne_h : k ≠ h := fun heq => by
@@ -1813,12 +1797,8 @@ private theorem exec_updateInH_numH_step {P : Params} {w base h : ℕ} (isAdd : 
       (if isAdd then ram[ rVal ← rVal + rOne ] else ram[ rVal ← rVal - rOne ]) x2
       (x2.set rVal newNum) 1 := by
     cases isAdd <;> simp only [newNum, Bool.false_eq_true, ↓reduceIte] at hnumH_fit ⊢
-    · refine WP.execWithin ?_
-      wram_exec [rv2, h1_2, hnumH_fit]
-      rfl
-    · refine WP.execWithin ?_
-      wram_exec [rv2, h1_2, hnumH_fit]
-      rfl
+    · exact exec_subOne_step rv2 h1_2 hnumH_fit
+    · exact exec_addOne_step rv2 h1_2 hnumH_fit
   obtain ⟨x4, e4, rr4, mnum4, fm4⟩ := exec_storeHdr_step (w := w) (base := base)
     (slot := sNumH) (val := newNum) (src := rVal)
     (x := x2.set rVal newNum) (by decide) (by wram_simp [b2]) (by wram_simp)
@@ -3347,11 +3327,8 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
         (hrr9 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
           (by decide) (by decide) (by decide)).trans h1
       let x10 := x9.set rLim (x.regs rLim - 1)
-      have e10 : ExecWithin w (ram[ rLim ← rLim - rOne ] : Code .standard 48) x9 x10 1 := by
-        refine WP.execWithin ?_
-        have hf : Fits w (x.regs rLim - 1) := by wram_omega
-        wram_exec [hlim9, h1_9, hf]
-        rfl
+      have e10 : ExecWithin w (ram[ rLim ← rLim - rOne ] : Code .standard 48) x9 x10 1 :=
+        exec_subOne_step hlim9 h1_9 (by wram_omega)
       have hrr10 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rVal3 → i ≠ rVal4 →
           i ≠ rTmp1 → i ≠ rH → i ≠ rU → i ≠ rV → i ≠ rLim → x10.regs i = x.regs i :=
         fun i h1' h2' h3' h4' h5' h6' h7' h8' h9' h10' => by
@@ -3539,11 +3516,8 @@ private theorem exec_overfullScanLoop {isLeft : Bool} {P : Params} {w base xV : 
       have h1_8 : x8.regs rOne = 1 :=
         (hrr8 rOne (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1
       let x9 := x8.set rIdx (idx + 1)
-      have e9 : ExecWithin w (ram[ rIdx ← rIdx + rOne ] : Code .standard 48) x8 x9 1 := by
-        refine WP.execWithin ?_
-        have hf : Fits w (idx + 1) := by wram_omega
-        wram_exec [hidx8, h1_8, hf]
-        rfl
+      have e9 : ExecWithin w (ram[ rIdx ← rIdx + rOne ] : Code .standard 48) x8 x9 1 :=
+        exec_addOne_step hidx8 h1_8 (by wram_omega)
       have hrr9 : ∀ i : Fin 48, i ≠ rPtr → i ≠ rVal → i ≠ rVal2 → i ≠ rH → i ≠ rU → i ≠ rV →
           i ≠ rIdx → x9.regs i = x.regs i := fun i h1' h2' h3' h4' h5' h6' h7' => by
         dsimp only [x9, Data.set]
