@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Simulator
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -75,7 +77,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The reduction -/
 
@@ -218,11 +220,9 @@ private theorem isCostBounded_reductionStep (k n : ℕ) (gates : List (ℕ × �
   unfold reductionStep
   dsimp only
   split
-  · refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.isCostBounded_query _ _)).bind fun _ =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.isCostBounded_query _ _)).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono ?_
+  · refine (ProbOracleComp.isCostBounded_query_map_bind (cost := CCR.tweakCost k t) fun _ =>
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.isCostBounded_query (CCR.tweakCost k t) _)).bind_pure).mono ?_
     have h₁ := tweakCost_request_le k t (st.labels.getD (leftArg ⟨k, n, gates, ws⟩ st.labels) [])
       (st.labels.length - n) false
       (colourWord k (st.labels.getD (rightArg ⟨k, n, gates, ws⟩ st.labels) []) ^^
@@ -300,13 +300,12 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary X
   intro t
   refine (CCR.codec k).isCostBounded_adapt (wordCost := CCR.tweakCost k t)
     (CCR.tweakCost_encodeQuery k t) ?_
-  refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨query, state⟩ => ?_).mono
-    (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   split_ifs with hguard
-  · refine ((ProbOracleComp.isCostBounded_sample _ _).bind fun coins =>
-      ((isCostBounded_iterate_reductionStep hash k _ _ _ t _ (by simp) _ hguard.2).1.bind
-        fun st => ProbOracleComp.isCostBounded_sample _ _)).mono ?_
+  · refine ProbOracleComp.isCostBounded_sample_bind fun coins => ?_
+    refine ((isCostBounded_iterate_reductionStep hash k _ _ _ t _ (by simp) _ hguard.2).1
+      |>.bind_zero_right fun st => ProbOracleComp.isCostBounded_sample _ _).mono ?_
     split_ifs <;> omega
   · exact (ProbOracleComp.isCostBounded_sample _ _).mono (by omega)
 
@@ -391,7 +390,7 @@ private theorem run_reductionStep {x : List Bool} (hx : x.length = f.circuit.n)
     omega
   have hlabel (w : Wire f.circuit.n (toCircuit f).size) (hw : w.toNat < f.circuit.n + s) :
       (labelsUpTo k f E s).getD w.toNat [] = labelBits (E w) := by
-    rw [labelsUpTo, getD_take_labels E hw (by omega), Wire.ofNat_toNat]
+    rw [labelsUpTo, PointPermute.getD_take_labels E hw (by omega), Wire.ofNat_toNat]
   have hv (w : Wire f.circuit.n (toCircuit f).size) :
       (f.circuit.wires x f.circuit.q).getD w.toNat false =
         (toCircuit f).program.trace interpretation (BitString.ofList f.circuit.n x) w := by
@@ -563,7 +562,7 @@ private theorem reductionView_eq {x : List Bool} (hx : x.length = f.circuit.n)
     have hlabel : (labelsUpTo k f E f.circuit.q).getD
         (f.circuit.n + f.circuit.q - f.circuit.m + o) [] =
           labelBits (E ((toCircuit f).outputs o)) := by
-      rw [labelsUpTo, getD_take_labels E (by omega) (by omega), hout]
+      rw [labelsUpTo, PointPermute.getD_take_labels E (by omega) (by omega), hout]
     have hval : (f.circuit.wires x f.circuit.q).getD (f.circuit.n + f.circuit.q - f.circuit.m + o)
         false = (toCircuit f).eval interpretation (BitString.ofList f.circuit.n x) o := by
       rw [← toNat_outputs_toCircuit, Circuit.eval, Function.comp_apply, trace_toCircuit,

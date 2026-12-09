@@ -12,6 +12,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Phase-1 Batched Page-Arena Directory and Tail Initializers (`PageArenaInitProg`)
@@ -86,10 +87,8 @@ private theorem memoryCost_pageInitDirStepProg_pos (x : PageArenaLayout × ℕ) 
   unfold pageInitDirStepProg
   dsimp only
   split_ifs with hc
-  · rw [Realization.memoryCost_bind', memoryCost_pageWritePageOfProg hc]
-    omega
-  · rw [Realization.memoryCost_bind', memoryCost_read]
-    omega
+  · prog_cost [memoryCost_pageWritePageOfProg hc]
+  · simp only [Realization.memoryCost_bind', memoryCost_read, Nat.le_add_right]
 
 private theorem rwConfined_pageInitDirStepProg {L : PageArenaLayout} {cur : ℕ}
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
@@ -215,13 +214,9 @@ private theorem pageInitDirStep_framed {L : PageArenaLayout} {s : Memory.State} 
       rw [hwo_po, hwp2_po, hwp1_po, hwo_os, hwp2_os, hwp1_os, hwo_ov, hwp2_ov, hwp1_ov]
       refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [Function.update_self]
   · rw [ite_eq_right hc]
-    refine (Memory.FramedTriple.read_bind (k := fun _ => pure cur) (S := L.dirSet)
-      (by
-        have := hfr.1
-        omega)
-      (Memory.FramedTriple.pure (c := 0) (Q := fun r t => r = cur ∧ t = s) ⟨rfl, rfl⟩)).mono
-      (by decide) fun _ _ ⟨rfl, rfl⟩ =>
-        ⟨by omega, hwf, rfl, fun _ _ _ => ⟨fun _ => rfl, rfl, rfl⟩, fun h => absurd h hc⟩
+    have := hfr.1
+    framed_triple
+    exact ⟨by omega, hwf, rfl, fun _ _ _ => ⟨fun _ => rfl, rfl, rfl⟩, fun h => absurd h hc⟩
 
 /-- Framing and initialization certificate for `pageInitDirBatchProg` (`≤ 16 * fuel` memory
 operations within `L.dirSet`): initializes `[cur, min L.maxPages (cur + fuel))` and preserves
@@ -435,12 +430,9 @@ private theorem memoryCost_pageInitTailStepProg_pos
   rcases x with ⟨⟨L, n₀⟩, cur⟩
   unfold pageInitTailStepProg pageInitTailQbModProg
   dsimp only
-  by_cases hcond : n₀ ≤ L.nCap ∧ cur < 8 * L.pgB
-  · rw [ite_eq_left hcond]
-    simp only [pure_bind, Realization.memoryCost_bind', memoryCost_pageWriteTailOwnerProg hcond.2]
-    omega
-  · rw [ite_eq_right hcond]
-    simp [Realization.memoryCost_map, Realization.memoryCost_read]
+  split_ifs with hcond
+  · prog_cost [memoryCost_pageWriteTailOwnerProg hcond.2]
+  · prog_cost [Realization.memoryCost_map, Realization.memoryCost_read]
 
 private theorem rwConfined_pageInitTailStepProg {L : PageArenaLayout} {n₀ cur : ℕ}
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
@@ -556,16 +548,11 @@ private theorem pageInitTailStep_framed {L : PageArenaLayout} {s : Memory.State}
   · rw [ite_eq_left (c := n₀ ≤ L.nCap ∧ cur < 8 * L.pgB) ⟨hn₀, hc⟩]
     let qbMod := pageInitTailQbMod L n₀
     let ringV := (cur + 8 * L.pgB - qbMod) % (8 * L.pgB)
-    refine ((pageInitTailResSub_framed (qbMod := qbMod) (cur := cur) hwf hvL hfr).call
-      (S := L.tailSet) Set.Subset.rfl
-      (c₂ := 4) fun _ t₁ ⟨_, hwf₁, hfr₁, htr1, htr1c, htr1o⟩ _ =>
-      ((pageWriteTailOwnerProg_framedTriple (sb := 0) (k := ringV) hwf₁ hvL (hfr₁ ▸ hfr) hc
-        Set.Subset.rfl).call_eq Set.Subset.rfl (k := fun _ => pure (cur + 1))
-        (Memory.FramedTriple.pure (c := 0) (Q := fun r t => r = cur + 1 ∧
-          t = ⟨writePacked (L.metaBase + L.offTail) L.ptrB L.w t₁.mem (8 * L.pgB + cur)
-            (2 * ringV), t₁.frontier⟩) ⟨rfl, by simp only [ite_true, Nat.add_zero]⟩)).mono
-        (by decide) fun _ t₂ ⟨hr₂, ht₂⟩ => ?_).mono (by decide) fun _ _ h => h
-    subst hr₂ ht₂
+    obtain ⟨_, t₁, -, -, hsub_eq, -, _, hwf₁, hfr₁, htr1, htr1c, htr1o⟩ :=
+      (pageInitTailResSub_framed (qbMod := qbMod) (cur := cur) hwf hvL hfr).exists_eq
+    have hw_to := pageWriteTailOwnerProg_framedTriple (sb := 0) (k := ringV) hwf₁ hvL (hfr₁ ▸ hfr)
+      hc Set.Subset.rfl
+    framed_triple
     have hwf₂ : Memory.WellFormed L.w ⟨writePacked (L.metaBase + L.offTail) L.ptrB L.w t₁.mem
         (8 * L.pgB + cur) (2 * ringV), t₁.frontier⟩ :=
       wellFormed_writePacked (hvL.hwEq ▸ hvL.hptrB) hwf₁
@@ -576,7 +563,7 @@ private theorem pageInitTailStep_framed {L : PageArenaLayout} {s : Memory.State}
         dsimp only [Bool.rec]
         omega)
     dsimp only [Bool.rec] at hupd_tr hupd_tos hupd_tor
-    simp only [Nat.add_zero] at hupd_tr hupd_tos hupd_tor
+    simp only [ite_true, Nat.add_zero] at hupd_tr hupd_tos hupd_tor ⊢
     refine ⟨by omega, hwf₂, hfr₁,
       fun side k hk hne => by
         rw [hupd_tr]
@@ -592,13 +579,8 @@ private theorem pageInitTailStep_framed {L : PageArenaLayout} {s : Memory.State}
         rw [hupd_tos, hupd_tor]
         exact ⟨Function.update_self .., Function.update_self ..⟩⟩
   · rw [ite_eq_right (c := n₀ ≤ L.nCap ∧ cur < 8 * L.pgB) (fun h => hc h.2)]
-    have hr : L.hdrBase < s.frontier := by
-      have := hfr.1
-      omega
-    refine (Memory.FramedTriple.read_bind (k := fun _ => pure cur) (S := L.tailSet) hr
-      (Memory.FramedTriple.pure (c := 0) (Q := fun r t => r = cur ∧ t = s) ⟨rfl, rfl⟩)).mono
-      (by decide) fun _ _ ⟨h1, h2⟩ => ?_
-    subst h1 h2
+    have := hfr.1
+    framed_triple
     exact ⟨by omega, hwf, rfl, fun _ _ _ _ => rfl, fun _ _ _ => ⟨rfl, rfl⟩,
       fun h => absurd (h.trans (by omega)) hc, fun h => absurd h hc⟩
 

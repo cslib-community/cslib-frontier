@@ -64,7 +64,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The simulated view -/
 
@@ -477,8 +477,8 @@ private theorem simViewWord_polyTime :
     realize_ppt [BitString.listRow]
   have hev := ((scheme_isEfficient hf).evalGarbled.comp (hF.prod hX)).comp
     (ComputableInPolyTime.fst (encProd encSimInput encBits) encUnary)
-  dsimp only [Function.comp_def, scheme] at hev
-  simp only [simViewWord_eq_data]
+  dsimp only [Function.comp_def, scheme, WordGadget.scheme] at hev
+  simp only [simViewWord_eq_data, evalWord]
   exact encPrvView_mk_polyTime hF hX (by realize_ppt)
 
 include hf in

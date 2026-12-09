@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncated
 public import CslibFrontier.Foundations.Data.Polynomial.BinaryDigits
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 
@@ -89,12 +89,9 @@ theorem natDegree_polyContraction_binaryEntry_le
     (h : ∀ v ∈ G.vertices, ∀ n ∈ v.2, n.size ≤ B) :
     (G.polyContraction binaryEntry).natDegree ≤ G.binaryDegreeBound B := by
   refine natDegree_sum_le_of_forall_le _ _ fun x _ => (natDegree_list_prod_le _).trans ?_
-  rw [List.map_map]
-  refine (List.sum_le_length_nsmul _ (B - 1) fun d hd => ?_).trans ?_
-  · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hd
-    exact (natDegree_binaryDigits_le _).trans
-      (Nat.sub_le_sub_right (size_entry_le (h v hv) _) 1)
-  · simp only [List.length_map, nsmul_eq_mul, Nat.cast_id, binaryDegreeBound, mul_comm, le_refl]
+  rw [List.map_map, binaryDegreeBound, mul_comm]
+  exact List.sum_map_le_length_mul fun v hv =>
+    (natDegree_binaryDigits_le _).trans (Nat.sub_le_sub_right (size_entry_le (h v hv) _) 1)
 
 /-- The coefficient sum is at most the number of edge assignments times `B` per vertex. -/
 theorem eval_one_polyContraction_binaryEntry_le

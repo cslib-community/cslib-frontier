@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.LoopFree
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Constraint graphs from explicit weighted endpoints
@@ -86,11 +86,9 @@ private theorem portMultiset_eq [Fintype V] (es : List E) :
 
 /-- A complete nonrepeating edge enumeration produces a well-formed constraint graph. -/
 theorem wellFormed [Fintype V] [Fintype E]
-    (es : List E) (hn : es.Nodup) (hc : ∀ e, e ∈ es) : (D.graph es).WellFormed := by
-  classical
-  refine ⟨D.weight, ?_⟩
-  have he : es.toFinset = Finset.univ := Finset.ext fun e => by simp [hc e]
-  rw [portMultiset_eq, ← List.sum_toFinset _ hn, he]
+    (es : List E) (hn : es.Nodup) (hc : ∀ e, e ∈ es) : (D.graph es).WellFormed :=
+  ⟨D.weight, (D.portMultiset_eq es).trans <|
+    hn.sum_map_eq_sum_of_mem_iff fun e => ⟨fun _ => Finset.mem_univ e, fun _ => hc e⟩⟩
 
 /-- Distinct endpoints and a nonrepeating enumeration exclude repeated edges at a vertex. -/
 theorem loopFree (es : List E) (hn : es.Nodup)
