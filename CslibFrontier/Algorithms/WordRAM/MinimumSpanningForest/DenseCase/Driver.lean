@@ -294,7 +294,7 @@ private theorem realizes_retagLocalEdgesProg : Realizes .exact
       Fits w (s.frontier + 4 * a.count))
     (fun _ _ => 0) := by
   have hloop := realizes_forRangeFoldProg realizes_retagEdgeBody fun x t => by
-    rw [memoryCost_retagEdgeBody]; omega
+    simp [memoryCost_retagEdgeBody]
   unfold retagLocalEdgesProg
   realize [realizes_allocBlockDirty, hloop]
   · exact h.2.2.of_le (by omega)

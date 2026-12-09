@@ -97,28 +97,6 @@ word_enc_structure encEvalScopeArgs : EvalScopeArgs where
 
 instance : WordEncoding EvalScopeArgs := ⟨8, encEvalScopeArgs⟩
 
-/-- Read-only environment record forwarded into Horner scope-index iteration. -/
-structure EvalScopeEnv where
-  /-- Field `dom` of `EvalScopeEnv`. -/
-  dom : ℕ
-  /-- Field `x` of `EvalScopeEnv`. -/
-  x : ℕ
-  /-- Field `a` of `EvalScopeEnv`. -/
-  a : ℕ
-  /-- Field `outPtr` of `EvalScopeEnv`. -/
-  outPtr : ℕ
-  /-- Field `outLen` of `EvalScopeEnv`. -/
-  outLen : ℕ
-  /-- Field `idx` of `EvalScopeEnv`. -/
-  idx : ℕ
-
-/-- Faithful six-word encoding of `EvalScopeEnv`. -/
-word_enc_structure encEvalScopeEnv : EvalScopeEnv where
-  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
-  idx : wordWords
-
-instance : WordEncoding EvalScopeEnv := ⟨6, encEvalScopeEnv⟩
-
 private def evalScopeBody (x : (EvalScopeArgs × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
   let ((a, k), (acc, pow)) := x
   Memory.read (a.scopePtr + k) >>= fun v =>
@@ -137,7 +115,7 @@ private theorem evalScopeBody_state (a : EvalScopeArgs) (k : ℕ) (st : ℕ × �
   rw [clientState_bind_read, StateTransitionSpec.clientState_bind]
   split_ifs
   · rfl
-  · rw [lookupAssign_state]; rfl
+  · rw [lookupAssign_state, StateTransitionSpec.clientState_pure]
 
 private theorem evalScopeBody_result (a : EvalScopeArgs) (k : ℕ) (st : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (evalScopeBody ((a, k), st)) =
@@ -149,23 +127,20 @@ private theorem evalScopeBody_result (a : EvalScopeArgs) (k : ℕ) (st : ℕ × 
   rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind]
   split_ifs
   · rfl
-  · rw [lookupAssign_state]; rfl
+  · rw [lookupAssign_state, StateTransitionSpec.clientResult_pure]
 
 theorem evalScopeIdx_state (args : EvalScopeArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (evalScopeIdx args) = s := by
-  unfold evalScopeIdx
-  rw [StateTransitionSpec.clientState_bind, forRangeFoldProg_state (evalScopeBody_state args)]
-  rfl
+  rw [evalScopeIdx, StateTransitionSpec.clientState_bind,
+    forRangeFoldProg_state (evalScopeBody_state args), StateTransitionSpec.clientState_pure]
 
 theorem evalScopeIdx_cost (args : EvalScopeArgs) (s : Memory.State) :
     memoryCost (evalScopeIdx args) s ≤ args.scopeLen * (args.outLen + 1) := by
-  unfold evalScopeIdx
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
-  refine memoryCost_forRangeFoldProg_le (fun _ _ _ => True) trivial fun k _ st t _ =>
-    ⟨?_, trivial⟩
-  have hlk := lookupAssign_cost ⟨args.dom, t.mem (args.scopePtr + k), args.outPtr, args.outLen,
-    args.idx⟩ t
-  dsimp only at hlk
+  rw [evalScopeIdx, memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
+  refine memoryCost_forRangeFoldProg_le (fun _ _ _ => True) trivial fun k _ _ t _ => ⟨?_, trivial⟩
+  have hlk : memoryCost (lookupAssign
+      ⟨args.dom, t.mem (args.scopePtr + k), args.outPtr, args.outLen, args.idx⟩) t ≤
+      args.outLen := lookupAssign_cost _ t
   prog_cost [evalScopeBody]
 
 theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
@@ -238,9 +213,7 @@ theorem evalScopeIdx_realizes :
     realize [lookupAssign_realizes]
     all_goals
       obtain ⟨hdom, h1, hout, hsc, hacc, hpow⟩ := h
-      first
-      | assumption
-      | (split_ifs at hacc ⊢ <;> exact hacc)
+      first | assumption | (split_ifs at hacc ⊢ <;> exact hacc)
   have hloop := realizes_forRangeFoldProg hbody fun _ _ => one_le_memoryCost_liftBind _ _ _
   unfold evalScopeIdx
   realize [hloop]
@@ -251,19 +224,14 @@ theorem evalScopeIdx_realizes :
     set valV := if t.mem (d.scopePtr + k) = d.x then d.a else
       (Memory.spec 0).clientResult t
         (lookupAssign ⟨d.dom, t.mem (d.scopePtr + k), d.outPtr, d.outLen, d.idx⟩)
-    have hval_lt : valV < d.dom := by
-      dsimp only [valV]
-      split_ifs
-      · exact ha
-      · exact lookupAssign_lt hdom t
+    have hval_lt : valV < d.dom :=
+      if hv : t.mem (d.scopePtr + k) = d.x then by simpa [valV, hv] using ha
+      else by simpa [valV, hv] using lookupAssign_lt hdom t
     have hpow_le : d.dom ^ (k + 1) ≤ d.dom ^ d.scopeLen := Nat.pow_le_pow_right hdom hk
     have hacc_lt : acc + valV * d.dom ^ k < d.dom ^ (k + 1) := by
-      have hmul : (1 + valV) * d.dom ^ k ≤ d.dom * d.dom ^ k :=
-        Nat.mul_le_mul_right _ (by omega)
-      calc acc + valV * d.dom ^ k < d.dom ^ k + valV * d.dom ^ k := Nat.add_lt_add_right hacc _
-        _ = (1 + valV) * d.dom ^ k := by ring
-        _ ≤ d.dom * d.dom ^ k := hmul
-        _ = d.dom ^ (k + 1) := by rw [pow_succ']
+      have hmul := Nat.mul_le_mul_right (d.dom ^ k) hval_lt
+      rw [Nat.succ_mul, ← pow_succ'] at hmul
+      omega
     refine ⟨⟨hdom, h1, hout, hsc.of_le (Nat.add_le_add_left hk.le _),
       hpow_fit.of_le ((hpow ▸ hacc_lt).le.trans hpow_le),
       hpow_fit.of_le ((hpow ▸ (pow_succ d.dom k).symm) ▸ hpow_le)⟩, ?_⟩

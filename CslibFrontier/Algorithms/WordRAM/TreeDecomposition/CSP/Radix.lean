@@ -92,7 +92,7 @@ private theorem lookupRadixProg_spec {w : ℕ} (args : LookupRadixArgs)
     (fun k (curM, found, ans) => ((found = 0 ∧ ans = 0) ∨ found = 1) ∧
       (if found = 1 then ans else ofRadix args.q (LB.drop k) curM args.target) =
         ofRadix args.q LB args.m args.target)
-    (by have := hLB.1; omega) ⟨.inl ⟨rfl, rfl⟩, by simp⟩
+    (hlen ▸ hLB.1) ⟨.inl ⟨rfl, rfl⟩, by simp⟩
     fun k hk (curM, found, ans) ⟨hfd, hans⟩ => Memory.FramedTriple.pure ⟨by
       dsimp only [lookupRadixStep]
       rw [← hans, hLB.get k (by omega), List.drop_eq_getElem_cons (i := k) (by omega)]
