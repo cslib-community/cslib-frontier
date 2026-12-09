@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Selection
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Training and evaluating a boosted predictor
@@ -82,8 +82,7 @@ theorem isPPTOn_finish {source : α → ProbComp (List Bool × Bool)} {params : 
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
     IsPPTOn input (encProd State.encoding encUnary)
       (fun a => finish evaluate (source a) (params a) (state a)) := by
-  unfold finish
-  fun_prop
+  realize_ppt [finish]
 
 /-- Training is strict PPT on every execution, including guard and learner failures. -/
 @[program_certificate]
@@ -96,8 +95,7 @@ theorem isPPTOn_train {source : α → ProbComp (List Bool × Bool)}
     (hparams : ComputableInPolyTime params input Parameters.encoding) :
     IsPPTOn input (encProd State.encoding encUnary)
       (fun a => train evaluate (source a) (learn a) (params a)) := by
-  unfold train
-  ppt
+  realize_ppt [train]
 
 /-- Applying a trained predictor requires only efficient observations and the stored description. -/
 @[program_certificate]
@@ -110,8 +108,7 @@ theorem isPPTOn_predict {precision : α → ℕ} {model : α → State × ℕ}
     (hobservation : ComputableInPolyTime observation input encBits) :
     IsPPTOn input encBool
       (fun a => predict evaluate (precision a) (model a) (observation a)) := by
-  unfold predict
-  ppt
+  realize_ppt [predict]
 
 end Efficiency
 

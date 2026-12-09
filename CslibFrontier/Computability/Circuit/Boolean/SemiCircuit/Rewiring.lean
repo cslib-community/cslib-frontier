@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Moving and rewiring gates
@@ -175,13 +176,12 @@ theorem MoveOK.liftsTo {J e : ℕ} (h : C.MoveOK J e) : (C.moveAffine J e).Lifts
 the gate. -/
 theorem deg_moveAffine_le {J e : ℕ} (h : C.MoveOK J e) {z : ℕ} (hzJ : z ≠ J) :
     (C.moveAffine J e).deg z ≤ C.deg z := by
-  have hsub : (C.moveAffine J e).children z ⊆
-      (C.children z).erase (.inl J) ∪ (if Sum.inl J ∈ C.children z then {.inr e} else ∅) := by
-    intro w hw
-    rcases w with K | e'
+  refine (Finset.card_le_card_add_card (t₁ := (C.children z).erase (.inl J))
+    (t₂ := if Sum.inl J ∈ C.children z then {.inr e} else ∅) fun w hw => ?_).trans ?_
+  · rcases w with K | e'
     · simp only [inl_mem_children] at hw
       change K ∈ C.gates.erase J ∧ _ at hw
-      refine Finset.mem_union_left _ (Finset.mem_erase.2
+      refine Or.inl (Finset.mem_erase.2
         ⟨fun he => by cases Sum.inl.inj he; exact Finset.notMem_erase _ _ hw.1, ?_⟩)
       exact (inl_mem_children _).2 ⟨Finset.mem_of_mem_erase hw.1, hw.2⟩
     · simp only [inr_mem_children] at hw
@@ -191,13 +191,12 @@ theorem deg_moveAffine_le {J e : ℕ} (h : C.MoveOK J e) {z : ℕ} (hzJ : z ≠ 
         rw [Function.update_self] at hw
         rcases mem_affEqn hw.2 with h' | h'
         · exact absurd h' hzJ
-        · refine Finset.mem_union_right _ ?_
+        · refine Or.inr ?_
           rw [ite_eq_left ((inl_mem_children _).2 ⟨h.mem, h'⟩)]
           exact Finset.mem_singleton_self _
       · rw [Function.update_of_ne hee] at hw
-        exact Finset.mem_union_left _ (Finset.mem_erase.2 ⟨Sum.inr_ne_inl,
+        exact Or.inl (Finset.mem_erase.2 ⟨Sum.inr_ne_inl,
           (inr_mem_children _).2 ⟨Finset.mem_of_mem_insert_of_ne hw.1 hee, hw.2⟩⟩)
-  refine (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans ?_)
   unfold deg
   split_ifs with hJ
   · rw [Finset.card_singleton, Finset.card_erase_add_one hJ]

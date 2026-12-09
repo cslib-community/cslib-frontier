@@ -80,20 +80,19 @@ theorem exec_node_return {w L f a0 b0 d N k : ℕ} (x : Data registers)
       (Or.inl (by rw [hul', huv']; dsimp [vb]; nlinarith only [hcap, hpow]))
       (Or.inl (by rw [huv', huch']; dsimp [vb]; nlinarith only []))
       (by regs_frame) (by regs_frame) (by regs_frame)
-      (hw.of_le (by rw [hul', huv', huch']; dsimp [vb]; nlinarith only [hcap, hpow, hmul, hL])))
+      (by rw [hul', huv', huch']; dsimp [vb]; fits))
     with v ⟨_, hvmem, hvFrame, _, _⟩
   obtain ⟨hvf, hvt⟩ : v.regs frame = f + 4 * d ∧ v.regs term = k := by regs_frame
   wram_call (exec_advance v (by regs_frame) (by regs_frame)
-      (hw.of_le (by rw [hvt]; omega)) (hw.of_le (by rw [hvf]; nlinarith only [hL, hdL])))
+      (by fits [hvt]) (by fits [hvf]))
     with y ⟨_, hym, hymem, _⟩
   let written := ((range N).filter fun i => selected true k (input i)).image (fun i => vb + input i)
   have hvmem' : v.mem = written.piecewise
       (fun a => encode (V (a - vb) + B ((a - vb) / 10))) x.mem := by
     rwa [huv', hut', humem] at hvmem
-  have hyframe : Modifies (Block.mk (f + 4 * d) 4).footprint v.mem y.mem := by
-    rw [hymem, hvf]; exact Modifies.write_of_owns (by constructor <;> omega) _
-  have hvframe : Modifies (Block.mk vb (10 ^ L)).footprint x.mem v.mem := by
-    simpa only [huv', humem] using hvFrame
+  have hyframe : Modifies (Block.mk (f + 4 * d) 4).footprint v.mem y.mem :=
+    hymem ▸ hvf ▸ Modifies.write_of_owns (by constructor <;> omega) _
+  have hvframe := huv' ▸ humem ▸ hvFrame
   have frameBeforeValue : f + 4 * d + 4 ≤ vb := by dsimp [vb]; omega
   refine ⟨by omega, by regs_frame, by regs_frame, hym, by regs_frame, by regs_frame,
     fun i hi => ?_, fun j hj => ?_, by simp only [hymem, hvf, hvt, Function.update_self],

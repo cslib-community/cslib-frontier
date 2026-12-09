@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -1061,10 +1062,7 @@ private theorem sum_simRandWeights {d : ℕ}
           (fun t' w' => w' * g t') =
         μ.weights t * (Fintype.card ((Fin d → Bool) → Bool) : ℝ)⁻¹ * g (simTree t r) :=
     Finsupp.sum_single_index (zero_mul (g (simTree t r)))
-  rw [sum_congr rfl fun r _ => hsingle r, Fintype.expect_eq_sum_div_card, mul_div_assoc',
-    mul_sum, sum_div]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  ring
+  sum_ring [hsingle, Fintype.expect_eq_sum_div_card, div_eq_mul_inv]
 
 /-- Lazy one-step bottom-up simulation of a randomized decision tree `μ` on `Fin (d + 1) → Bool`:
 draw `t ~ μ` and a uniform coin vector `r : (Fin d → Bool) → Bool`, and run `simTree t r`. -/
