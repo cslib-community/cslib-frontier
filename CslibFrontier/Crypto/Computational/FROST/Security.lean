@@ -313,22 +313,6 @@ private lemma iid_snoc {α : Type} (μ : PMF α) (k : ℕ) :
       dsimp only [Fin.snoc] at h'
       simpa [i.isLt] using h') hv
 
-private lemma list_ofFn_snoc {α : Type} {k : ℕ} (v : Fin k → α) (x : α) :
-    List.ofFn (Fin.snoc v x) = List.ofFn v ++ [x] := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  rw [List.getElem_ofFn]
-  have hik : i ≤ k := Nat.lt_succ_iff.mp (by simpa using hi)
-  rcases Nat.lt_or_eq_of_le hik with hi' | rfl
-  · have hil : i < (List.ofFn v).length := by simpa using hi'
-    rw [List.getElem_append_left hil, List.getElem_ofFn]
-    dsimp only [Fin.snoc]
-    simp [hi']
-  · have hil : (List.ofFn v).length ≤ i := by simp
-    rw [List.getElem_append_right hil]
-    simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton]
-    dsimp only [Fin.snoc]
-    simp
-
 private lemma run_interpret_liftBind {ι σ α : Type} {spec : ι → Type}
     (h : (q : ι) → StateT σ PMF (spec q)) (q : ι)
     (cont : spec q → OracleComp spec α) (s : σ) :
@@ -566,7 +550,7 @@ private lemma interpret_frostSimUnifHandler_step_ro
     · rw [PMF.bind_comm]; simp [PMF.map, Function.comp_def]
   rw [hL]
   refine congrArg _ (funext fun tailVec => ?_)
-  simp only [list_ofFn_snoc]
+  simp only [List.ofFn_succ_last, Fin.snoc_castSucc, Fin.snoc_last]
   symm
   calc (F.simBundleUnif d parties width).bind (fun extra =>
         ((F.frostSimPreHandler isElem d parties threshold width pk vks corrupt
@@ -633,7 +617,7 @@ private lemma interpret_frostSimUnifHandler_step_signInvalid
   rw [hL, PMF.pure_bind, ih ans0 ro msgs pref]
   simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
   refine congrArg _ (funext fun tailVec => ?_)
-  simp only [list_ofFn_snoc]
+  simp only [List.ofFn_succ_last, Fin.snoc_castSucc, Fin.snoc_last]
   symm
   calc (F.simBundleUnif d parties width).bind (fun extra =>
         ((F.frostSimPreHandler isElem d parties threshold width pk vks corrupt
@@ -1819,9 +1803,9 @@ private lemma frostBindStep_step_match {qCount width : ℕ} (default : BitString
       (frostOracleROStep width (F.frostBindPayload d pk i msg commitsB) roO hist.length)
       ((List.ofFn h).drop hist.length)
     let stepF := F.frostBindStep d pk msg commitsB banks roFBase maxRhos
-      (accL, roFNew, hist.length) i
-    stepF.1 = r1.1.1 :: accL ∧ stepF.2.2 = r1.1.2.2 ∧
-    ROOracleRel banks r1.1.2.1 (stepF.2.1 ++ roFBase) := by
+      ⟨accL, roFNew, hist.length⟩ i
+    stepF.rhos = r1.1.1 :: accL ∧ stepF.nextIdx = r1.1.2.2 ∧
+    ROOracleRel banks r1.1.2.1 (stepF.added ++ roFBase) := by
   have hs := frostOracleROStep_runWithAnswers default h (F.frostBindPayload d pk i msg commitsB)
     roO hist hlt hinv
   rcases hs.2.2 simBank (roFNew ++ roFBase) hrel with ⟨hval, hcnt, hrel1⟩
@@ -1862,9 +1846,9 @@ private lemma frostOracleBindFoldAux_runWithAnswers {qCount width : ℕ}
         let banks : FROSTForkBanks := ⟨List.ofFn fun i : Fin qCount => List.ofFn (h i), simBank⟩
         let resF := quorum.foldl
           (F.frostBindStep d pk msg commitsB banks roFBase maxRhos)
-          (accL, roFNew, nextIdx)
-        res.1.1 = resF.1 ∧ res.1.2.2 = resF.2.2 ∧
-        ROOracleRel banks res.1.2.1 (resF.2.1 ++ roFBase) := by
+          ⟨accL, roFNew, nextIdx⟩
+        res.1.1 = resF.rhos ∧ res.1.2.2 = resF.nextIdx ∧
+        ROOracleRel banks res.1.2.1 (resF.added ++ roFBase) := by
   induction quorum with
   | nil =>
     intro accL roO nextIdx hist hnext _ hinv
@@ -1903,11 +1887,15 @@ private lemma frostOracleBindFoldAux_runWithAnswers {qCount width : ℕ}
         simBank roFBase roFNew hltm hrel
       set stepF := F.frostBindStep d pk msg commitsB
         ⟨List.ofFn fun i : Fin qCount => List.ofFn (h i), simBank⟩ roFBase maxRhos
-        (accL, roFNew, hist.length) i
-      have hihr := hih.2.2.2 simBank roFBase stepF.2.1 maxRhos
+        ⟨accL, roFNew, hist.length⟩ i
+      have hihr := hih.2.2.2 simBank roFBase stepF.added maxRhos
         (by simp only [List.length_cons] at hmax ⊢; omega) hsm.2.2
-      have hstep : stepF = (r1.1.1 :: accL, stepF.2.1, r1.1.2.2) :=
-        Prod.ext hsm.1 (Prod.ext rfl hsm.2.1)
+      have h1 : stepF.rhos = r1.1.1 :: accL := hsm.1
+      have h2 : stepF.nextIdx = r1.1.2.2 := hsm.2.1
+      have hstep : stepF = ⟨r1.1.1 :: accL, stepF.added, r1.1.2.2⟩ := by
+        rcases stepF with ⟨r, a, n⟩
+        simp only at h1 h2
+        rw [h1, h2]
       rwa [hstep]
 
 private lemma frostOracleBindFold_runWithAnswers {qCount width : ℕ}
@@ -1926,8 +1914,8 @@ private lemma frostOracleBindFold_runWithAnswers {qCount width : ℕ}
       ROOracleRel ⟨List.ofFn fun i : Fin qCount => List.ofFn (h i), simBank⟩ roO roF →
       let banks : FROSTForkBanks := ⟨List.ofFn fun i : Fin qCount => List.ofFn (h i), simBank⟩
       let resF := F.frostBindFold d pk msg commitsB banks roF hist.length quorum
-      res.1.1 = resF.1 ∧ res.1.2.2 = resF.2.2 ∧
-      ROOracleRel banks res.1.2.1 (resF.2.1 ++ roF) := by
+      res.1.1 = resF.rhos ∧ res.1.2.2 = resF.nextIdx ∧
+      ROOracleRel banks res.1.2.1 (resF.added ++ roF) := by
   have ha := F.frostOracleBindFoldAux_runWithAnswers default h d pk msg commitsB quorum []
     roO hist.length hist rfl hle hinv
   simp only [frostOracleBindFold, OracleComp.runWithAnswers_bind, OracleComp.runWithAnswers_pure,
@@ -2049,7 +2037,7 @@ private lemma frostForkOracleStep_runWithAnswers_signValid_rel
     set sigPt := F.frostSigPayload d (F.frostGroupCommitWord isElem d
       ((commitsB.map Prod.snd).zip (bO.1.map ofBits))) pk req.msg
     have hsigEq : F.frostSigPayload d (F.frostGroupCommitWord isElem d
-        ((commitsB.map Prod.snd).zip (bF.1.map ofBits))) pk req.msg = sigPt := by
+        ((commitsB.map Prod.snd).zip (bF.rhos.map ofBits))) pk req.msg = sigPt := by
       dsimp only [sigPt, bO, bF] at hb1 ⊢
       rw [← hb1]
     simp only [OracleComp.runWithAnswers_bind, OracleComp.runWithAnswers_pure]
@@ -2057,20 +2045,20 @@ private lemma frostForkOracleStep_runWithAnswers_signValid_rel
       (some (F.frostSimReplies d corrupt commitsB honestNonces (x.map ofBits)))) hb1,
       rfl, Prod.ext hb2 rfl, ?_⟩
     change ROOracleRel _ (if (bO.2.1.lookup sigPt).isSome then bO.2.1 else _)
-      (if ((bF.2.1 ++ roF).lookup _).isSome then bF.2.1 ++ roF else _)
+      (if ((bF.added ++ roF).lookup _).isSome then bF.added ++ roF else _)
     rw [hsigEq]
     have hlu := roOracleRel_lookup _ hbRel sigPt
     cases h1 : bO.2.1.lookup sigPt with
     | none =>
       rw [h1] at hlu
-      cases h2 : (bF.2.1 ++ roF).lookup sigPt with
+      cases h2 : (bF.added ++ roF).lookup sigPt with
       | none =>
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
         exact List.Forall₂.cons ⟨rfl, rfl, hcSim⟩ hbRel
       | some _ => rw [h2] at hlu; exact False.elim hlu
     | some _ =>
       rw [h1] at hlu
-      cases h2 : (bF.2.1 ++ roF).lookup sigPt with
+      cases h2 : (bF.added ++ roF).lookup sigPt with
       | none => rw [h2] at hlu; exact False.elim hlu
       | some _ =>
         simp only [Option.isSome_some, ↓reduceIte]
@@ -2294,8 +2282,8 @@ private lemma runWithAnswers_frostForkOracleFinal_rel (d : F.Desc) (pk : List Bo
       ((List.ofFn h).drop hist.length)
     let resF := F.frostForkFinal d pk banks (out.1, ⟨roF, out.2.2.1, out.2.2.2.1, out.2.2.2.2⟩)
     (OracleComp.validIndex qCount (hist.length + res.2.length) res.1.1).map (fun j => j.val + 1) =
-      (if resF.1 == 0 then none else some resF.1) ∧
-    (∀ j, resF.1 = j + 1 → res.1.2 = (resF.2.1, resF.2.2)) := by
+      (if resF.forkIndex == 0 then none else some resF.forkIndex) ∧
+    (∀ j, resF.forkIndex = j + 1 → res.1.2 = (resF.challenge, resF.response)) := by
   dsimp only [frostForkOracleFinal, frostForkFinal]
   set resWord := (Decoder.bits.pair Decoder.bits).decode out.1
   set msg := resWord.1
@@ -2422,8 +2410,8 @@ private theorem runWithAnswers_frostForkOracleProg_eq
       n forgeIn (List.ofFn s.1) banks)
     ∃ resF, passPMF = PMF.pure resF ∧
       (OracleComp.validIndex qCount out.2.length out.1.1).map (fun j => j.val + 1) =
-        (if resF.1 == 0 then none else some resF.1) ∧
-      (∀ j, resF.1 = j + 1 → out.1.2 = (resF.2.1, resF.2.2)) := by
+        (if resF.forkIndex == 0 then none else some resF.forkIndex) ∧
+      (∀ j, resF.forkIndex = j + 1 → out.1.2 = (resF.challenge, resF.response)) := by
   dsimp only [frostForkOracleProg, frostForkPass, frostForkRun]
   let qCount := budget * (static.parties + 1) + 1
   let banks : FROSTForkBanks := ⟨List.ofFn fun i : Fin qCount => List.ofFn (h i), s.2⟩
@@ -2655,17 +2643,17 @@ private lemma frostForkPass_of_validIndex
     ∃ resF,
       (F.frostForkPass isElem machine c deg static n forgeIn (List.ofFn s.1)
         ⟨List.ofFn fun i => List.ofFn (h i), s.2⟩).eval = PMF.pure resF ∧
-      resF.1 = j.val + 1 ∧
+      resF.forkIndex = j.val + 1 ∧
       (OracleComp.runWithAnswers default
         (F.frostForkOracleProg isElem machine c deg static n forgeIn budget s)
-        (List.ofFn h)).1.2 = (resF.2.1, resF.2.2) := by
+        (List.ofFn h)).1.2 = (resF.challenge, resF.response) := by
   obtain ⟨resF, hp, hvalid, hres⟩ := F.runWithAnswers_frostForkOracleProg_eq isElem machine c deg
     static n forgeIn budget s hb default h
   change OracleComp.validIndex _ _ _ = some j at hidx
   rw [hidx] at hvalid
   split_ifs at hvalid with hz
   · simp at hvalid
-  · have hj : resF.1 = j.val + 1 := (Option.some.inj hvalid).symm
+  · have hj : resF.forkIndex = j.val + 1 := (Option.some.inj hvalid).symm
     exact ⟨resF, hp, hj, hres j.val hj⟩
 
 private lemma frostFork_splice_payload_eq
@@ -2782,15 +2770,14 @@ private lemma discreteLog_extract_of_onTapes
       (ofBits out₂.1.2.1 : ZMod (F.order static.desc))) :
     let ans := List.ofFn fun i : Fin (budget * (static.parties + 1) + 1) => List.ofFn (h i)
     let ans' := List.ofFn fun i : Fin (budget * (static.parties + 1) + 1) => List.ofFn (h' i)
-    ∃ r₁ r₂,
+    ∃ r₁ r₂ : FROSTForkResult,
       ProbComp.eval (F.frostForkPass isElem machine c deg static
         n forgeIn (List.ofFn coins) ⟨ans, simBundles⟩) = PMF.pure r₁ ∧
       ProbComp.eval (F.frostForkPass isElem machine c deg static
           n forgeIn (List.ofFn coins)
-          ⟨List.take (r₁.1 - 1) ans ++ List.drop (r₁.1 - 1) ans',
+          ⟨List.take (r₁.forkIndex - 1) ans ++ List.drop (r₁.forkIndex - 1) ans',
             simBundles⟩) = PMF.pure r₂ ∧
-      (ofBits (F.frostForkOutput static.desc ans ans'
-          r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+      (ofBits (F.frostForkOutput static.desc ans ans' r₁ r₂) :
         ZMod (F.order static.desc)) = x := by
   intro ans ans'
   obtain ⟨h1_idx, h2_idx, hres1, hres2⟩ := F.discreteLog_onTapes_unfold machine c deg static n
@@ -2804,7 +2791,7 @@ private lemma discreteLog_extract_of_onTapes
     forgeIn budget (coins, simBundles) hb default h h1_idx
   obtain ⟨res₂, hp₂, hj₂_eq, hpair₂⟩ := F.frostForkPass_of_validIndex machine c deg static n
     forgeIn budget (coins, simBundles) hb default (Forking.splice j h h') h2_idx
-  have hsplice_ans : List.take (res₁.1 - 1) ans ++ List.drop (res₁.1 - 1) ans' =
+  have hsplice_ans : List.take (res₁.forkIndex - 1) ans ++ List.drop (res₁.forkIndex - 1) ans' =
       List.ofFn fun i => List.ofFn (Forking.splice j h h' i) := by
     rw [hj₁_eq, Nat.add_sub_cancel, ← Forking.ofFn_splice j (fun i => List.ofFn (h i)) _]
     congr 1
@@ -2812,7 +2799,8 @@ private lemma discreteLog_extract_of_onTapes
     dsimp only [Forking.splice]
     split_ifs <;> rfl
   refine ⟨res₁, res₂, hp₁, by rw [hsplice_ans, hp₂], ?_⟩
-  have hne_ans : ans.getD (res₁.1 - 1) [] ≠ ans'.getD (res₁.1 - 1) [] := by
+  have hne_ans :
+      ans.getD (res₁.forkIndex - 1) [] ≠ ans'.getD (res₁.forkIndex - 1) [] := by
     rw [hj₁_eq, Nat.add_sub_cancel]
     have h1c : ans.getD j.val [] = out₁.1.2.1 := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
@@ -2828,12 +2816,11 @@ private lemma discreteLog_extract_of_onTapes
     exact hc (by rw [← h1c, ← h2c, heq])
   rw [← hres1] at hpair₁
   rw [← hres2] at hpair₂
-  have hc1_eq : res₁.2.1 = out₁.1.2.1 := (congrArg Prod.fst hpair₁).symm
-  have hz1_eq : res₁.2.2 = out₁.1.2.2 := (congrArg Prod.snd hpair₁).symm
-  have hc2_eq : res₂.2.1 = out₂.1.2.1 := (congrArg Prod.fst hpair₂).symm
-  have hz2_eq : res₂.2.2 = out₂.1.2.2 := (congrArg Prod.snd hpair₂).symm
-  exact F.frostForkOutput_cast_eq_of_encodeSchnorrVerify static.desc x ans ans'
-    res₁.1 res₁.2.1 res₁.2.2 res₂.1 res₂.2.1 res₂.2.2
+  have hc1_eq : res₁.challenge = out₁.1.2.1 := (congrArg Prod.fst hpair₁).symm
+  have hz1_eq : res₁.response = out₁.1.2.2 := (congrArg Prod.snd hpair₁).symm
+  have hc2_eq : res₂.challenge = out₂.1.2.1 := (congrArg Prod.fst hpair₂).symm
+  have hz2_eq : res₂.response = out₂.1.2.2 := (congrArg Prod.snd hpair₂).symm
+  exact F.frostForkOutput_cast_eq_of_encodeSchnorrVerify static.desc x ans ans' res₁ res₂
     (by omega) (hj₂_eq.trans hj₁_eq.symm) hne_ans
     (by rw [hc1_eq, hz1_eq]; exact hv₁) (by rw [hc2_eq, hz2_eq]; exact hv₂)
     (by rw [hc1_eq, hc2_eq]; exact hc)
@@ -3423,11 +3410,10 @@ private lemma frostOuterFork_neq_le_idealDL
                           n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                         (ProbComp.eval (F.frostForkPass isElem machine c deg static
                             n forgeIn (List.ofFn coinsVec)
-                            ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                            ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                               bundles⟩)).bind
                           fun r₂ =>
-                            PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans'
-                              r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+                            PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
                               ZMod (F.order d)) = sk))
       else pure false) true := by
   intro budget qCount d Aouter
@@ -3505,11 +3491,10 @@ private lemma frostOuterFork_idealDL_branch_closeTo
                       n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                     (ProbComp.eval (F.frostForkPass isElem machine c deg static
                         n forgeIn (List.ofFn coinsVec)
-                        ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                        ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                           bundles⟩)).bind
                       fun r₂ =>
-                        PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans'
-                          r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+                        PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
                           ZMod (F.order d)) = sk)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
         (ProbComp.eval
@@ -3533,11 +3518,10 @@ private lemma frostOuterFork_idealDL_branch_closeTo
                       n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                     (ProbComp.eval (F.frostForkPass isElem machine c deg static
                         n forgeIn (List.ofFn coinsVec)
-                        ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                        ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                           bundles⟩)).bind
                       fun r₂ =>
-                        PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans'
-                          r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+                        PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
                           ZMod (F.order d)) = sk)))
       ((ε₁ + ε₂ : ℝ≥0) : ℝ≥0∞) := by
   intro ε₁ ε₂
@@ -3606,10 +3590,9 @@ private lemma frostOuterFork_idealDL_branch_closeTo
                       n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                     (ProbComp.eval (F.frostForkPass isElem machine c deg static
                         n forgeIn (List.ofFn coinsVec)
-                        ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                        ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                           bundles⟩)).bind fun r₂ =>
-                      PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans'
-                        r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+                      PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
                         ZMod (F.order d)) = sk))) = _ := PMF.bind_map _ _ _
   dsimp only [Function.comp_def] at hbm
   rw [← hbm]
@@ -3652,11 +3635,11 @@ private lemma discreteLogGame_frostDiscreteLogAdversary_eq
                           n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                         (ProbComp.eval (F.frostForkPass isElem machine c deg static
                             n forgeIn (List.ofFn coinsVec)
-                            ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                            ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                               bundles⟩)).bind
                           fun r₂ => PMF.pure (decide
-                            ((ofBits (F.frostForkOutput d ans ans'
-                              r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) : ZMod (F.order d)) = sk))
+                            ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
+                              ZMod (F.order d)) = sk))
         else
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun sk =>
             PMF.pure (decide ((ofBits ([] : List Bool) : ZMod (F.order d)) = sk)) := by
@@ -3710,11 +3693,10 @@ private lemma frostOuterFork_idealDL_le_dlGame
                           n forgeIn (List.ofFn coinsVec) ⟨ans, bundles⟩)).bind fun r₁ =>
                         (ProbComp.eval (F.frostForkPass isElem machine c deg static
                             n forgeIn (List.ofFn coinsVec)
-                            ⟨ans.take (r₁.1 - 1) ++ ans'.drop (r₁.1 - 1),
+                            ⟨ans.take (r₁.forkIndex - 1) ++ ans'.drop (r₁.forkIndex - 1),
                               bundles⟩)).bind
                           fun r₂ =>
-                            PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans'
-                              r₁.1 r₁.2.1 r₁.2.2 r₂.1 r₂.2.1 r₂.2.2) :
+                            PMF.pure (decide ((ofBits (F.frostForkOutput d ans ans' r₁ r₂) :
                               ZMod (F.order d)) = sk))
       else pure false) true ≤
       (F.discreteLogGame (fun m => PMF.pure (description m))

@@ -42,14 +42,15 @@ This module constructs the explicit strict-PPT two-pass forking discrete-logarit
 EUF-CMA reduction (`CslibFrontier.Crypto.Computational.FROST.Security`).
 
 All pass records (`FROSTForkTag`, `FROSTSimBundle`, `FROSTForkBanks`, `FROSTForkState`,
-`FROSTForkStatic`) are defined as structures with `enc_structure` encodings, mirroring
-`CslibFrontier/Crypto/Computational/SchnorrSignature/ForkPass.lean`, while internal step
-parameter/accumulator records and all `enc_*` helpers in this module are `private`.
+`FROSTForkStatic`, `FROSTBindAcc`, `FROSTForkResult`) are defined as structures with `enc_structure`
+encodings, mirroring `CslibFrontier/Crypto/Computational/SchnorrSignature/ForkPass.lean`, while
+internal step parameter/caller records and all `enc_*` helpers in this module are `private`.
 
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.FROSTForkTag`, `FROSTForkEntry`, `FROSTSimBundle`,
-  `FROSTForkBanks`, `FROSTForkState`, `FROSTForkStatic`: native forking pass records.
+  `FROSTForkBanks`, `FROSTForkState`, `FROSTForkStatic`, `FROSTBindAcc`, `FROSTForkResult`: native
+  forking pass records.
 * `Cslib.Crypto.PrimeOrderGroupFamily.frostSampleSimBundle`, `frostROLookupWord`, `frostROStep`,
   `frostBindStep`, `frostBindFold`, `frostForkSignCore`, `frostForkStep`, `frostForkRun`,
   `frostForkFinal`, `frostForkPass`, `frostForkOutput`: native pass operations.
@@ -154,7 +155,7 @@ private enc_structure encFROSTForkStatic (F : PrimeOrderGroupFamily) : FROSTFork
   pk : encBits, vks : (encList encBits), corrupt : (encList encNat)
 
 /-- Accumulator returned by `frostBindFold` when answering all `H_bind` queries for a quorum. -/
-private structure FROSTBindAcc where
+structure FROSTBindAcc where
   /-- Binding-factor words (reversed during the fold, in quorum order on return). -/
   rhos : List (List Bool)
   /-- New random-oracle table entries added during the bind queries, newest first. -/
@@ -165,6 +166,20 @@ private structure FROSTBindAcc where
 /-- Framing encoding of `FROSTBindAcc`. -/
 private enc_structure encFROSTBindAcc : FROSTBindAcc where
   rhos : (encList encBits), added : (encList encFROSTForkEntry), nextIdx : encUnary
+
+/-- Output of one native FROST forking pass: 1-based fork index (`0` on failure), challenge word,
+and Schnorr response word. -/
+structure FROSTForkResult where
+  /-- `0` on failure, or `j + 1` for a forgery whose challenge came from answer bank index `j`. -/
+  forkIndex : ℕ
+  /-- Challenge word `c` from the forgery verification. -/
+  challenge : List Bool
+  /-- Schnorr response word `z` from the forgery. -/
+  response : List Bool
+
+/-- Framing encoding of `FROSTForkResult`. -/
+private enc_structure encFROSTForkResult : FROSTForkResult where
+  forkIndex : encUnary, challenge : encBits, response : encBits
 
 /-- Full input handed to one native FROST forking replay pass (`frostForkRun`). -/
 private structure FROSTForkCaller (F : PrimeOrderGroupFamily) where
@@ -254,14 +269,13 @@ private structure FROSTForkOutInput (F : PrimeOrderGroupFamily) where
   desc : F.Desc
   answers : List (List Bool)
   answers' : List (List Bool)
-  res₁ : ℕ × List Bool × List Bool
-  res₂ : ℕ × List Bool × List Bool
+  res₁ : FROSTForkResult
+  res₂ : FROSTForkResult
 
 private enc_structure encFROSTForkOutInput (F : PrimeOrderGroupFamily) :
     FROSTForkOutInput F where
   desc : F.encDesc, answers : (encList encBits), answers' : (encList encBits),
-  res₁ : (encProd encUnary (encProd encBits encBits)),
-  res₂ : (encProd encUnary (encProd encBits encBits))
+  res₁ : encFROSTForkResult, res₂ : encFROSTForkResult
 
 /-- Stage-1 state passed into the valid-corruption branch of `frostDiscreteLogAdversary`. -/
 private structure FROSTDLStage1 (F : PrimeOrderGroupFamily) where
@@ -432,49 +446,28 @@ private theorem computableInPolyTime_frostROStep :
     | some tag => rfl
     | none => cases banks.answers[nextIdx]? <;> rfl
 
-/-- One step of answering `H_bind` queries over a quorum during a simulated signing call, returning
-`(rhos, added, nextIdx)`. -/
+/-- One step of answering `H_bind` queries over a quorum during a simulated signing call. -/
 @[expose] def frostBindStep (d : F.Desc) (pk msg : List Bool)
     (commitsB : List (ℕ × FROSTCommitWord)) (banks : FROSTForkBanks)
-    (roCache : List FROSTForkEntry) (maxRhos : ℕ)
-    (acc : List (List Bool) × List FROSTForkEntry × ℕ) (i : ℕ) :
-    List (List Bool) × List FROSTForkEntry × ℕ :=
-  let (rhos, added, nextIdx) := acc
-  if rhos.length < maxRhos then
+    (roCache : List FROSTForkEntry) (maxRhos : ℕ) (acc : FROSTBindAcc) (i : ℕ) : FROSTBindAcc :=
+  if acc.rhos.length < maxRhos then
     let pt := F.frostBindPayload d pk i msg commitsB
-    match (added ++ roCache).lookup pt with
-    | some tag => (frostROLookupWord banks tag :: rhos, added, nextIdx)
+    match (acc.added ++ roCache).lookup pt with
+    | some tag => ⟨frostROLookupWord banks tag :: acc.rhos, acc.added, acc.nextIdx⟩
     | none =>
-      match banks.answers[nextIdx]? with
-      | some ans => (ans :: rhos, (pt, ⟨true, nextIdx⟩) :: added, nextIdx + 1)
-      | none => ([] :: rhos, added, nextIdx)
+      match banks.answers[acc.nextIdx]? with
+      | some ans => ⟨ans :: acc.rhos, (pt, ⟨true, acc.nextIdx⟩) :: acc.added, acc.nextIdx + 1⟩
+      | none => ⟨[] :: acc.rhos, acc.added, acc.nextIdx⟩
   else acc
 
-/-- Fold `frostBindStep` across `quorum`, returning `(rhos, added, nextIdx)` with binding factors
-in quorum order. -/
+/-- Fold `frostBindStep` across `quorum`, returning binding factors in quorum order along with the
+newly cached random-oracle entries and updated `nextIdx`. -/
 @[expose] def frostBindFold (d : F.Desc) (pk msg : List Bool)
     (commitsB : List (ℕ × FROSTCommitWord)) (banks : FROSTForkBanks)
-    (roCache : List FROSTForkEntry) (nextIdx : ℕ) (quorum : List ℕ) :
-    List (List Bool) × List FROSTForkEntry × ℕ :=
-  let (rhos, added, nextIdx') := quorum.foldl
-    (F.frostBindStep d pk msg commitsB banks roCache quorum.length) ([], [], nextIdx)
-  (rhos.reverse, added, nextIdx')
-
-private theorem frostBindFold_acc_eq (d : F.Desc) (pk msg : List Bool)
-    (commitsB : List (ℕ × FROSTCommitWord)) (banks : FROSTForkBanks)
-    (roCache : List FROSTForkEntry) (maxRhos : ℕ) :
-    ∀ (l : List ℕ) (acc : FROSTBindAcc),
-      let res := l.foldl (fun a i =>
-        let s := F.frostBindStep d pk msg commitsB banks roCache maxRhos
-          (a.rhos, a.added, a.nextIdx) i
-        FROSTBindAcc.mk s.1 s.2.1 s.2.2) acc
-      (res.rhos, res.added, res.nextIdx) =
-        l.foldl (F.frostBindStep d pk msg commitsB banks roCache maxRhos)
-          (acc.rhos, acc.added, acc.nextIdx)
-  | [], _ => rfl
-  | i :: rest, acc => by
-    simpa only [List.foldl_cons] using
-      frostBindFold_acc_eq d pk msg commitsB banks roCache maxRhos rest _
+    (roCache : List FROSTForkEntry) (nextIdx : ℕ) (quorum : List ℕ) : FROSTBindAcc :=
+  let res := quorum.foldl
+    (F.frostBindStep d pk msg commitsB banks roCache quorum.length) ⟨[], [], nextIdx⟩
+  ⟨res.rhos.reverse, res.added, res.nextIdx⟩
 
 private theorem computableInPolyTime_frostBindStep_miss :
     ComputableInPolyTime
@@ -528,9 +521,8 @@ private theorem computableInPolyTime_frostBindStep_miss :
 private theorem computableInPolyTime_frostBindStep :
     ComputableInPolyTime
       (fun p : (FROSTBindPar F × FROSTBindAcc) × ℕ =>
-        let s := F.frostBindStep p.1.1.desc p.1.1.pk p.1.1.msg p.1.1.commitsB p.1.1.banks
-          p.1.1.roCache p.1.1.maxRhos (p.1.2.rhos, p.1.2.added, p.1.2.nextIdx) p.2
-        FROSTBindAcc.mk s.1 s.2.1 s.2.2)
+        F.frostBindStep p.1.1.desc p.1.1.pk p.1.1.msg p.1.1.commitsB p.1.1.banks
+          p.1.1.roCache p.1.1.maxRhos p.1.2 p.2)
       (encProd (encProd (encFROSTBindPar F) encFROSTBindAcc) encNat) encFROSTBindAcc := by
   let E := encProd (encProd (encFROSTBindPar F) encFROSTBindAcc) encNat
   have hpt : ComputableInPolyTime
@@ -620,9 +612,8 @@ private theorem frostBindStep_inv {γ : Type} (d : γ → F.Desc) (pk msg : γ �
     (x : γ) (acc : FROSTBindAcc) {a : ℕ} (ha : a ∈ quorum x)
     (hacc : F.frostBindInv d pk msg commitsB banks nextIdx quorum x acc) :
     F.frostBindInv d pk msg commitsB banks nextIdx quorum x
-      (let s := F.frostBindStep (d x) (pk x) (msg x) (commitsB x) (banks x) (roCache x)
-        (quorum x).length (acc.rhos, acc.added, acc.nextIdx) a
-       FROSTBindAcc.mk s.1 s.2.1 s.2.2) := by
+      (F.frostBindStep (d x) (pk x) (msg x) (commitsB x) (banks x) (roCache x)
+        (quorum x).length acc a) := by
   rcases hacc with ⟨h1, h2, h3, h4, h5⟩
   dsimp only [frostBindStep]
   split_ifs with hlt
@@ -715,7 +706,7 @@ private theorem computableInPolyTime_frostBindFold {γ : Type} {encIn : γ ↪ L
     ComputableInPolyTime
       (fun x => F.frostBindFold (d x) (pk x) (msg x) (commitsB x) (banks x)
         (roCache x) (nextIdx x) (quorum x))
-      encIn (encProd (encList encBits) (encProd (encList encFROSTForkEntry) encUnary)) := by
+      encIn encFROSTBindAcc := by
   have hpar : ComputableInPolyTime
       (fun x : γ =>
         FROSTBindPar.mk (d x) (pk x) (msg x) (commitsB x) (banks x) (roCache x) (quorum x).length)
@@ -743,9 +734,7 @@ private theorem computableInPolyTime_frostBindFold {γ : Type} {encIn : γ ↪ L
   have hfold := ComputableInPolyTime.foldlWith_inv (encIn := encIn) (encA := encNat)
     (encB := encFROSTBindAcc) (encL := encList encNat) (encP := encFROSTBindPar F)
     (step := fun (par : FROSTBindPar F) (acc : FROSTBindAcc) (i : ℕ) =>
-      let s := F.frostBindStep par.desc par.pk par.msg par.commitsB par.banks par.roCache
-        par.maxRhos (acc.rhos, acc.added, acc.nextIdx) i
-      FROSTBindAcc.mk s.1 s.2.1 s.2.2)
+      F.frostBindStep par.desc par.pk par.msg par.commitsB par.banks par.roCache par.maxRhos acc i)
     hpar hq hinit F.computableInPolyTime_frostBindStep
     (F.frostBindInv d pk msg commitsB banks nextIdx quorum)
     (fun x => ⟨by simp, by simp, le_max_left _ _, by simp, by simp⟩)
@@ -754,28 +743,11 @@ private theorem computableInPolyTime_frostBindFold {γ : Type} {encIn : γ ↪ L
     hsize
     (fun x acc hacc => F.frostBindAcc_length_le d pk msg commitsB banks nextIdx quorum x acc hacc)
   have hpost : ComputableInPolyTime
-      (fun acc : FROSTBindAcc => (acc.rhos.reverse, acc.added, acc.nextIdx))
-      encFROSTBindAcc
-      (encProd (encList encBits) (encProd (encList encFROSTForkEntry) encUnary)) := by
-    have _ := (ComputableInPolyTime.listReverse encBits).comp
-      (show ComputableInPolyTime (fun acc : FROSTBindAcc => acc.rhos)
-        encFROSTBindAcc (encList encBits) by fun_prop)
-    polytime
-  have hEq :
-      (fun x =>
-        let res := (quorum x).foldl (fun a i =>
-          let s := F.frostBindStep (d x) (pk x) (msg x) (commitsB x) (banks x) (roCache x)
-            (quorum x).length (a.rhos, a.added, a.nextIdx) i
-          FROSTBindAcc.mk s.1 s.2.1 s.2.2) ⟨[], [], nextIdx x⟩
-        (res.rhos.reverse, res.added, res.nextIdx)) =
-      (fun x => F.frostBindFold (d x) (pk x) (msg x) (commitsB x) (banks x)
-        (roCache x) (nextIdx x) (quorum x)) := by
-    funext x
-    have hfold_eq := F.frostBindFold_acc_eq (d x) (pk x) (msg x) (commitsB x) (banks x)
-      (roCache x) (quorum x).length (quorum x) ⟨[], [], nextIdx x⟩
-    dsimp only [frostBindFold]
-    rw [← hfold_eq]
-  exact hEq ▸ (hpost.comp hfold)
+      (fun acc : FROSTBindAcc => FROSTBindAcc.mk acc.rhos.reverse acc.added acc.nextIdx)
+      encFROSTBindAcc encFROSTBindAcc :=
+    encFROSTBindAcc_mk_polyTime ((ComputableInPolyTime.listReverse encBits).comp (by fun_prop))
+      (by fun_prop) (by fun_prop)
+  exact (hpost.comp hfold).of_enc_eq fun _ => rfl
 
 /-! ### 3. Polynomial-time simulated commitments, replies, and signing step -/
 
@@ -898,17 +870,17 @@ private theorem computableInPolyTime_frostSimReplies {α : Type} {enc : α ↪ L
       let honestNonces := honest.zip bundle.nonces
       let commitsB := F.frostSimCommitsB static.desc req.quorum static.corrupt static.vks
         req.corruptCommits honestNonces cNat
-      let (rhoWords, added, nextIdx') := F.frostBindFold static.desc static.pk req.msg commitsB
-        banks state.roCache state.nextIdx req.quorum
-      let rhoNats := rhoWords.map ofBits
+      let bindRes := F.frostBindFold static.desc static.pk req.msg commitsB banks state.roCache
+        state.nextIdx req.quorum
+      let rhoNats := bindRes.rhos.map ofBits
       let R := F.frostGroupCommitWord isElem static.desc ((commitsB.map Prod.snd).zip rhoNats)
-      let roCache' := added ++ state.roCache
+      let roCache' := bindRes.added ++ state.roCache
       let sigPt := F.frostSigPayload static.desc R static.pk req.msg
       let roCache'' := if (roCache'.lookup sigPt).isSome then roCache'
         else (sigPt, ⟨false, state.simIdx⟩) :: roCache'
       let replies := F.frostSimReplies static.desc static.corrupt commitsB honestNonces rhoNats
       (encSilentOption (encList encFROSTShareReply) (some replies),
-        ⟨roCache'', req.msg :: state.signedMsgs, nextIdx', state.simIdx + 1⟩)
+        ⟨roCache'', req.msg :: state.signedMsgs, bindRes.nextIdx, state.simIdx + 1⟩)
   else (encSilentOption (encList encFROSTShareReply) none, state)
 
 private def frostForkSignSome (isElem : F.Desc × List Bool → Bool)
@@ -918,17 +890,17 @@ private def frostForkSignSome (isElem : F.Desc × List Bool → Bool)
   let honestNonces := (req.quorum.filter fun i => !s.corrupt.contains i).zip p.2.nonces
   let commitsB := F.frostSimCommitsB s.desc req.quorum s.corrupt s.vks req.corruptCommits
     honestNonces (ofBits p.2.challenge)
-  let (rhoWords, added, nextIdx') := F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks
-    p.1.state.roCache p.1.state.nextIdx req.quorum
-  let rhoNats := rhoWords.map ofBits
+  let bindRes := F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
+    p.1.state.nextIdx req.quorum
+  let rhoNats := bindRes.rhos.map ofBits
   let R := F.frostGroupCommitWord isElem s.desc ((commitsB.map Prod.snd).zip rhoNats)
-  let roCache' := added ++ p.1.state.roCache
+  let roCache' := bindRes.added ++ p.1.state.roCache
   let sigPt := F.frostSigPayload s.desc R s.pk req.msg
   let roCache'' := (roCache'.lookup sigPt).elim
     ((sigPt, ⟨false, p.1.state.simIdx⟩) :: roCache') (fun _ => roCache')
   let replies := F.frostSimReplies s.desc s.corrupt commitsB honestNonces rhoNats
   (encSilentOption (encList encFROSTShareReply) (some replies),
-    ⟨roCache'', req.msg :: p.1.state.signedMsgs, nextIdx', p.1.state.simIdx + 1⟩)
+    ⟨roCache'', req.msg :: p.1.state.signedMsgs, bindRes.nextIdx, p.1.state.simIdx + 1⟩)
 
 private theorem computableInPolyTime_frostForkReqHonest {α : Type} {enc : α ↪ List Bool}
     {reqWord : α → List Bool} {corrupt : α → List ℕ} {nonces : α → List (ℕ × ℕ)}
@@ -990,8 +962,7 @@ private theorem computableInPolyTime_frostForkSignBind :
           (ofBits p.2.challenge)
         F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
           p.1.state.nextIdx req.quorum)
-      (encProd (encFROSTForkSignCtx F) encFROSTSimBundle)
-      (encProd (encList encBits) (encProd (encList encFROSTForkEntry) encUnary)) := by
+      (encProd (encFROSTForkSignCtx F) encFROSTSimBundle) encFROSTBindAcc := by
   let E := encProd (encFROSTForkSignCtx F) encFROSTSimBundle
   have hdec := decFROSTSignReq.computableInPolyTime
   have hcom := F.computableInPolyTime_frostForkReqCommitsB
@@ -1025,18 +996,9 @@ private theorem computableInPolyTime_frostForkSignSome
     (reqWord := fun p => p.1.reqWord) (bundle := fun p => p.2)
     (by fun_prop) (by fun_prop) (by fun_prop)
   have hbind := F.computableInPolyTime_frostForkSignBind
-  have hrhos : ComputableInPolyTime
-      (fun p : FROSTForkSignCtx F × FROSTSimBundle =>
-        let s := p.1.static
-        let req := decFROSTSignReq.decode p.1.reqWord
-        let commitsB := F.frostSimCommitsB s.desc req.quorum s.corrupt s.vks req.corruptCommits
-          ((req.quorum.filter fun j => !s.corrupt.contains j).zip p.2.nonces)
-          (ofBits p.2.challenge)
-        (F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
-          p.1.state.nextIdx req.quorum).1)
-      E (encList encBits) := (ComputableInPolyTime.fst _ _).comp hbind
   have hrho := ComputableInPolyTime.mapWithInput (f := fun _ b => ofBits b)
-    hrhos (ComputableInPolyTime.bitsToNat.comp (by fun_prop))
+    (encFROSTBindAcc_rhos_polyTime hbind)
+    (ComputableInPolyTime.bitsToNat.comp (by fun_prop))
   have hcsnd := ComputableInPolyTime.mapWithInput (f := fun _ q => q.2) hcom (by fun_prop)
   have hd : ComputableInPolyTime (fun p : FROSTForkSignCtx F × FROSTSimBundle => p.1.static.desc)
       E F.encDesc := by fun_prop
@@ -1057,20 +1019,10 @@ private theorem computableInPolyTime_frostForkSignSome
       ((req.quorum.filter fun j => !s.corrupt.contains j).zip p.2.nonces)
       (ofBits p.2.challenge)
     (F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
-      p.1.state.nextIdx req.quorum).2.1 ++ p.1.state.roCache
-  have hadded : ComputableInPolyTime
-      (fun p : FROSTForkSignCtx F × FROSTSimBundle =>
-        let s := p.1.static
-        let req := decFROSTSignReq.decode p.1.reqWord
-        let commitsB := F.frostSimCommitsB s.desc req.quorum s.corrupt s.vks req.corruptCommits
-          ((req.quorum.filter fun j => !s.corrupt.contains j).zip p.2.nonces)
-          (ofBits p.2.challenge)
-        (F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
-          p.1.state.nextIdx req.quorum).2.1)
-      E (encList encFROSTForkEntry) :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hbind)
+      p.1.state.nextIdx req.quorum).added ++ p.1.state.roCache
   have hro' : ComputableInPolyTime ro'Fn E (encList encFROSTForkEntry) :=
-    (ComputableInPolyTime.listAppend encFROSTForkEntry).comp (hadded.prod (by fun_prop))
+    (ComputableInPolyTime.listAppend encFROSTForkEntry).comp
+      ((encFROSTBindAcc_added_polyTime hbind).prod (by fun_prop))
   have hsigPt := F.computableInPolyTime_frostSigPayload hd hR hpk hmsg
   have hro'' := ComputableInPolyTime.optionElimWithInput
     (body := fun p (_ : FROSTForkTag) => ro'Fn p)
@@ -1086,21 +1038,11 @@ private theorem computableInPolyTime_frostForkSignSome
   have hrep := F.computableInPolyTime_frostSimReplies hd hcorr hcom hhon hrho
   have hout := ComputableInPolyTime.encoding_comp
     ((ComputableInPolyTime.optionSome (encList encFROSTShareReply)).comp hrep)
-  have hnextIdx : ComputableInPolyTime
-      (fun p : FROSTForkSignCtx F × FROSTSimBundle =>
-        let s := p.1.static
-        let req := decFROSTSignReq.decode p.1.reqWord
-        let commitsB := F.frostSimCommitsB s.desc req.quorum s.corrupt s.vks req.corruptCommits
-          ((req.quorum.filter fun j => !s.corrupt.contains j).zip p.2.nonces)
-          (ofBits p.2.challenge)
-        (F.frostBindFold s.desc s.pk req.msg commitsB p.1.banks p.1.state.roCache
-          p.1.state.nextIdx req.quorum).2.2)
-      E encUnary :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hbind)
   have hst : ComputableInPolyTime
       (fun p : FROSTForkSignCtx F × FROSTSimBundle => (F.frostForkSignSome isElem p).2)
       E encFROSTForkState :=
-    encFROSTForkState_mk_polyTime hro'' (by fun_prop) hnextIdx (by fun_prop)
+    encFROSTForkState_mk_polyTime hro'' (by fun_prop)
+      (encFROSTBindAcc_nextIdx_polyTime hbind) (by fun_prop)
   exact (hout.prod hst).of_enc_eq fun _ => rfl
 
 private theorem computableInPolyTime_frostForkSignCore
@@ -1150,7 +1092,7 @@ private theorem computableInPolyTime_frostForkSignCore
       | none => rfl
       | some b =>
         dsimp only [Option.elim]
-        cases ((F.frostBindFold _ _ _ _ _ _ _ _).2.1 ++ x.state.roCache).lookup _ <;> rfl
+        cases ((F.frostBindFold _ _ _ _ _ _ _ _).added ++ x.state.roCache).lookup _ <;> rfl
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
 /-- One combined oracle step of a native FROST forking pass: channel `true` answers the random
@@ -1213,19 +1155,17 @@ private theorem frostBindFold_inv (d : F.Desc) (pk msg : List Bool)
     (roCache : List FROSTForkEntry) {nextIdx : ℕ} (quorum : List ℕ)
     (hnext : nextIdx ≤ banks.answers.length) :
     let res := F.frostBindFold d pk msg commitsB banks roCache nextIdx quorum
-    res.1.length ≤ quorum.length ∧
-      res.2.1.length ≤ quorum.length ∧
-      res.2.2 ≤ banks.answers.length ∧
-      (∀ w ∈ res.1, w.length ≤ (encFROSTForkBanks banks).length) ∧
-      (∀ e ∈ res.2.1, e.2.isAnswer = true ∧ e.2.index < banks.answers.length ∧
+    res.rhos.length ≤ quorum.length ∧
+      res.added.length ≤ quorum.length ∧
+      res.nextIdx ≤ banks.answers.length ∧
+      (∀ w ∈ res.rhos, w.length ≤ (encFROSTForkBanks banks).length) ∧
+      (∀ e ∈ res.added, e.2.isAnswer = true ∧ e.2.index < banks.answers.length ∧
         ∃ i ∈ quorum, e.1 = F.frostBindPayload d pk i msg commitsB) := by
   have hfold : ∀ l : List ℕ, (∀ a ∈ l, a ∈ quorum) →
       F.frostBindInv (fun _ : Unit => d) (fun _ => pk) (fun _ => msg) (fun _ => commitsB)
         (fun _ => banks) (fun _ => nextIdx) (fun _ => quorum) ()
-        (l.foldl (fun a i =>
-          let s := F.frostBindStep d pk msg commitsB banks roCache quorum.length
-            (a.rhos, a.added, a.nextIdx) i
-          FROSTBindAcc.mk s.1 s.2.1 s.2.2) ⟨[], [], nextIdx⟩) := by
+        (l.foldl (F.frostBindStep d pk msg commitsB banks roCache quorum.length)
+          ⟨[], [], nextIdx⟩) := by
     intro l hl
     have hinit : F.frostBindInv (fun _ : Unit => d) (fun _ => pk) (fun _ => msg)
         (fun _ => commitsB) (fun _ => banks) (fun _ => nextIdx) (fun _ => quorum) ()
@@ -1239,14 +1179,10 @@ private theorem frostBindFold_inv (d : F.Desc) (pk msg : List Bool)
         (fun _ => commitsB) (fun _ => banks) (fun _ => roCache) (fun _ => nextIdx)
         (fun _ => quorum) () _ (hl a (by simp)) (ih fun b hb => hl b (by simp [hb]))
   rcases hfold quorum (fun _ h => h) with ⟨h1, h2, h3, h4, h5⟩
-  have hfold_eq := F.frostBindFold_acc_eq d pk msg commitsB banks roCache quorum.length quorum
-    ⟨[], [], nextIdx⟩
-  dsimp only [frostBindFold]
-  rw [← hfold_eq]
-  refine ⟨by simpa using h1, by simpa using h2.trans h1,
-    by simpa [max_eq_right hnext] using h3, ?_, h5⟩
+  refine ⟨by simpa [frostBindFold] using h1, by simpa [frostBindFold] using h2.trans h1,
+    by simpa [frostBindFold, max_eq_right hnext] using h3, ?_, h5⟩
   intro w hw
-  exact h4 w (by simpa using hw)
+  exact h4 w (by simpa [frostBindFold] using hw)
 
 private theorem frostForkStep_ro_growth (caller : FROSTForkCaller F) (word : List Bool)
     (state : FROSTForkState) (isElem : F.Desc × List Bool → Bool)
@@ -1400,9 +1336,9 @@ private lemma frostForkSignSome_roAdd_bound
     let bindRes := F.frostBindFold caller.static.desc caller.static.pk req.msg commitsB
       caller.banks state.roCache state.nextIdx req.quorum
     ∃ extra : List FROSTForkEntry,
-      (if ((bindRes.2.1 ++ state.roCache).lookup sigPt).isSome then
-        bindRes.2.1 ++ state.roCache
-      else (sigPt, ⟨false, state.simIdx⟩) :: (bindRes.2.1 ++ state.roCache)) =
+      (if ((bindRes.added ++ state.roCache).lookup sigPt).isSome then
+        bindRes.added ++ state.roCache
+      else (sigPt, ⟨false, state.simIdx⟩) :: (bindRes.added ++ state.roCache)) =
         extra ++ state.roCache ∧
       (encList encFROSTForkEntry extra).length ≤
         qBound * (2 * (2 * ptsBound + 1 + (3 + N)) + 1) +
@@ -1413,7 +1349,7 @@ private lemma frostForkSignSome_roAdd_bound
   have hsimN : state.simIdx ≤ N := hsim.le.trans
     ((length_le_length_encList encFROSTSimBundle _).trans
       ((encFROSTForkBanks_simBundles_length_le caller.banks).trans hBanksN))
-  have hBindE : (encList encFROSTForkEntry bindRes.2.1).length ≤
+  have hBindE : (encList encFROSTForkEntry bindRes.added).length ≤
       qBound * (2 * (2 * ptsBound + 1 + (3 + N)) + 1) := by
     rw [length_encList]
     refine (Cslib.Tactic.CircuitBound.sum_map_le_length_mul
@@ -1430,8 +1366,8 @@ private lemma frostForkSignSome_roAdd_bound
     have hb1 : (encBool e.2.isAnswer).length ≤ 1 := by simp [encBool]
     enc_len [encFROSTForkEntry, encFROSTForkTag_apply, encFROSTForkTagFields]
   split_ifs
-  · exact ⟨bindRes.2.1, rfl, hBindE.trans (Nat.le_add_right _ _)⟩
-  · refine ⟨(sigPt, ⟨false, state.simIdx⟩) :: bindRes.2.1, rfl, ?_⟩
+  · exact ⟨bindRes.added, rfl, hBindE.trans (Nat.le_add_right _ _)⟩
+  · refine ⟨(sigPt, ⟨false, state.simIdx⟩) :: bindRes.added, rfl, ?_⟩
     have hE : (encFROSTForkEntry (sigPt, ⟨false, state.simIdx⟩)).length ≤
         2 * sigBound + 1 + (3 + N) := by
       enc_len [encFROSTForkEntry, encFROSTForkTag_apply, encFROSTForkTagFields]
@@ -1499,7 +1435,7 @@ private theorem frostForkSignSome_growth_bound
       have hmsgLen : req.msg.length ≤ c0 * (N + 1) ^ d0 := by
         have h := encFROSTSignReq_msg_length_le req; simp only [encBits_apply] at h; omega
       have hmLen : (encList encBits [req.msg]).length ≤ 2 * (c0 * (N + 1) ^ d0) + 1 := by enc_len
-      have hrhoLen : (encList encBits bindRes.1).length ≤ Grho N := by
+      have hrhoLen : (encList encBits bindRes.rhos).length ≤ Grho N := by
         rw [length_encList]
         exact (Cslib.Tactic.CircuitBound.sum_map_le_length_mul fun w hw =>
           Nat.add_le_add_right (Nat.mul_le_mul_left 2 ((hbi.2.2.2.1 w hw).trans hBanksN)) 1).trans
@@ -1509,11 +1445,11 @@ private theorem frostForkSignSome_growth_bound
       have hptsB := (h1 ⟨caller.static, reqWord, bundle⟩).trans
         (Nat.mul_le_mul_left c1 (Nat.pow_le_pow_left (Nat.add_le_add_right hqIn 1) d1))
       have hsigIn : (encFROSTSigPolyInput F ⟨⟨caller.static, reqWord, bundle⟩,
-          bindRes.1⟩).length ≤ 2 * (6 * N + 6) + 1 + Grho N := by
+          bindRes.rhos⟩).length ≤ 2 * (6 * N + 6) + 1 + Grho N := by
         enc_len [encFROSTSigPolyInput_apply, encFROSTSigPolyInputFields]
-      have hsigB := (h2 ⟨⟨caller.static, reqWord, bundle⟩, bindRes.1⟩).trans
+      have hsigB := (h2 ⟨⟨caller.static, reqWord, bundle⟩, bindRes.rhos⟩).trans
         (Nat.mul_le_mul_left c2 (Nat.pow_le_pow_left (Nat.add_le_add_right hsigIn 1) d2))
-      have hnextN : bindRes.2.2 ≤ state.nextIdx + N := hbi.2.2.1.trans
+      have hnextN : bindRes.nextIdx ≤ state.nextIdx + N := hbi.2.2.1.trans
         (((length_le_length_encList encBits _).trans
           ((encFROSTForkBanks_answers_length_le caller.banks).trans hBanksN)).trans
           (Nat.le_add_left _ _))
@@ -1521,13 +1457,13 @@ private theorem frostForkSignSome_growth_bound
           (c0 * (N + 1) ^ d0) (Gpts N) (Gsig N) N hqLen hBanksN hptsB _ hsigB with
         ⟨extra, hroEq, hexEnc⟩
       have hlenSt := length_frostForkState_add extra [req.msg] state.roCache state.signedMsgs
-        state.nextIdx state.simIdx bindRes.2.2 (state.simIdx + 1) N hnextN (by omega)
+        state.nextIdx state.simIdx bindRes.nextIdx (state.simIdx + 1) N hnextN (by omega)
       have hfin : 2 * (encList encFROSTForkEntry extra).length +
           2 * (encList encBits [req.msg]).length + 2 * N + 3 ≤ G N := by
         dsimp only [G, Gadd]
         omega
       dsimp only at hroEq
-      change (encFROSTForkState ⟨_, req.msg :: state.signedMsgs, bindRes.2.2,
+      change (encFROSTForkState ⟨_, req.msg :: state.signedMsgs, bindRes.nextIdx,
         state.simIdx + 1⟩).length ≤ (encFROSTForkState ⟨state.roCache, state.signedMsgs,
         state.nextIdx, state.simIdx⟩).length + G N
       rw [hroEq, show req.msg :: state.signedMsgs = [req.msg] ++ state.signedMsgs from rfl]
@@ -1617,14 +1553,14 @@ private theorem isPPTOn_frostForkRun
 
 /-- Final check of one native FROST forking pass: rejects previously signed messages, looks up the
 forgery challenge in `state.roCache` or the next fresh bank slot, verifies the Schnorr signature,
-and returns `(forkIndex, challenge, response)`. -/
+and returns a `FROSTForkResult`. -/
 @[expose] def frostForkFinal (d : F.Desc) (pk : List Bool) (banks : FROSTForkBanks)
-    (out : List Bool × FROSTForkState) : ℕ × List Bool × List Bool :=
+    (out : List Bool × FROSTForkState) : FROSTForkResult :=
   let resWord := (Decoder.bits.pair Decoder.bits).decode out.1
   let msg := resWord.1
   let tz := (Decoder.bits.pair Decoder.bits).decode resWord.2
   let state := out.2
-  if state.signedMsgs.contains msg then (0, [], [])
+  if state.signedMsgs.contains msg then ⟨0, [], []⟩
   else
     let sigPt := F.frostSigPayload d tz.1 pk msg
     let ch : ℕ × List Bool :=
@@ -1633,8 +1569,8 @@ and returns `(forkIndex, challenge, response)`. -/
         fun tag => if tag.isAnswer then (tag.index, frostROLookupWord banks tag)
           else (banks.answers.length, [])
     if ch.1 < banks.answers.length && F.encodeSchnorrVerify d pk tz.1 ch.2 tz.2 then
-      (ch.1 + 1, ch.2, tz.2)
-    else (0, [], [])
+      ⟨ch.1 + 1, ch.2, tz.2⟩
+    else ⟨0, [], []⟩
 
 private theorem computableInPolyTime_frostForkFinalCh :
     ComputableInPolyTime
@@ -1695,7 +1631,7 @@ private theorem computableInPolyTime_frostForkFinalCh :
 private theorem computableInPolyTime_frostForkFinal :
     ComputableInPolyTime
       (fun x : FROSTForkFinalInput F => F.frostForkFinal x.desc x.pk x.banks (x.outWord, x.state))
-      (encFROSTForkFinalInput F) (encProd encUnary (encProd encBits encBits)) := by
+      (encFROSTForkFinalInput F) encFROSTForkResult := by
   let E := encFROSTForkFinalInput F
   have hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime
   have hmsg : ComputableInPolyTime
@@ -1723,38 +1659,21 @@ private theorem computableInPolyTime_frostForkFinal :
       (show ComputableInPolyTime (fun x : FROSTForkFinalInput F => x.banks.answers) E
         (encList encBits) by fun_prop))
   have hchk := ComputableInPolyTime.bool_and.comp (hlt.prod hve)
-  have hsucc : ComputableInPolyTime
-      (fun x : FROSTForkFinalInput F =>
-        let ch :=
-          (x.state.roCache.lookup (F.frostSigPayload x.desc
-            ((Decoder.bits.pair Decoder.bits).decode
-              ((Decoder.bits.pair Decoder.bits).decode x.outWord).2).1
-            x.pk ((Decoder.bits.pair Decoder.bits).decode x.outWord).1)).elim
-            (x.state.nextIdx, x.banks.answers.getD x.state.nextIdx [])
-            fun tag => if tag.isAnswer then (tag.index, frostROLookupWord x.banks tag)
-              else (x.banks.answers.length, [])
-        (ch.1 + 1, ch.2,
-          ((Decoder.bits.pair Decoder.bits).decode
-            ((Decoder.bits.pair Decoder.bits).decode x.outWord).2).2))
-      E (encProd encUnary (encProd encBits encBits)) := by
-    have _ := hch1
-    have _ := hch2
-    have _ := htz2
-    polytime
+  have hsucc := encFROSTForkResult_mk_polyTime
+    (ComputableInPolyTime.unary_add' hch1 (ComputableInPolyTime.const 1)) hch2 htz2
   have hmem : ComputableInPolyTime
       (fun x : FROSTForkFinalInput F =>
         x.state.signedMsgs.contains ((Decoder.bits.pair Decoder.bits).decode x.outWord).1)
       E encBool := ComputableInPolyTime.contains (by fun_prop) hmsg
-  have hzero : ComputableInPolyTime
-      (fun _ : FROSTForkFinalInput F => (0, ([] : List Bool), ([] : List Bool)))
-      E (encProd encUnary (encProd encBits encBits)) := by fun_prop
+  have hzero : ComputableInPolyTime (fun _ : FROSTForkFinalInput F => FROSTForkResult.mk 0 [] [])
+      E encFROSTForkResult := by fun_prop
   exact ComputableInPolyTime.ite' hmem hzero (ComputableInPolyTime.ite' hchk hsucc hzero)
 
 /-- One complete native FROST forking pass (replay run followed by `frostForkFinal`). -/
 @[expose] noncomputable def frostForkPass (isElem : F.Desc × List Bool → Bool)
     {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
     (c deg : ℕ) (static : FROSTForkStatic F) (n : ℕ) (forgeIn coins : List Bool)
-    (banks : FROSTForkBanks) : ProbComp (ℕ × List Bool × List Bool) :=
+    (banks : FROSTForkBanks) : ProbComp FROSTForkResult :=
   F.frostForkFinal static.desc static.pk banks <$>
     F.frostForkRun isElem machine c deg static n forgeIn coins banks
 
@@ -1766,7 +1685,7 @@ private theorem isPPTOn_frostForkPass
     (machine : Turing.MultiTapePTM k Bool Control Bool) (c deg : ℕ)
     (hmachine : IsOraclePPTOn (encProd encBits encBits) encBits fun p =>
       machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2) :
-    IsPPTOn (encFROSTForkCaller F) (encProd encUnary (encProd encBits encBits))
+    IsPPTOn (encFROSTForkCaller F) encFROSTForkResult
       (fun caller => F.frostForkPass isElem machine c deg caller.static caller.secParam
         caller.forgeIn caller.coins caller.banks) := by
   have hrun := F.isPPTOn_frostForkRun hisElem hmem machine c deg hmachine
@@ -1774,7 +1693,7 @@ private theorem isPPTOn_frostForkPass
       (fun p : FROSTForkCaller F × (List Bool × FROSTForkState) =>
         F.frostForkFinal p.1.static.desc p.1.static.pk p.1.banks p.2)
       (encProd (encFROSTForkCaller F) (encProd encBits encFROSTForkState))
-      (encProd encUnary (encProd encBits encBits)) :=
+      encFROSTForkResult :=
     F.computableInPolyTime_frostForkFinal.comp
       (show ComputableInPolyTime
         (fun p : FROSTForkCaller F × (List Bool × FROSTForkState) =>
@@ -1784,61 +1703,65 @@ private theorem isPPTOn_frostForkPass
   unfold frostForkPass
   exact IsPPTOn.map_with hrun hpost
 
-/-- Extract the discrete logarithm word from two forked native pass results `(idx₁, ch₁, z₁)` and
-`(idx₂, ch₂, z₂)`. -/
+/-- Extract the discrete logarithm word from two forked native pass results `r₁`, `r₂`. -/
 def frostForkOutput (d : F.Desc) (answers answers' : List (List Bool))
-    (idx₁ : ℕ) (ch₁ z₁ : List Bool) (idx₂ : ℕ) (ch₂ z₂ : List Bool) : List Bool :=
-  if !(idx₁ == 0) && (idx₂ == idx₁) &&
-      !(answers.getD (idx₁ - 1) [] == answers'.getD (idx₁ - 1) []) then
-    (extractNat (F.order d) (ofBits ch₁) (ofBits z₁)
-      (ofBits ch₂) (ofBits z₂)).bits
+    (r₁ r₂ : FROSTForkResult) : List Bool :=
+  if !(r₁.forkIndex == 0) && (r₂.forkIndex == r₁.forkIndex) &&
+      !(answers.getD (r₁.forkIndex - 1) [] == answers'.getD (r₁.forkIndex - 1) []) then
+    (extractNat (F.order d) (ofBits r₁.challenge) (ofBits r₁.response)
+      (ofBits r₂.challenge) (ofBits r₂.response)).bits
   else []
 
 /-- Extraction correctness for `frostForkOutput`: when both passes succeed at the same non-zero
 fork index with distinct answers, distinct challenges modulo `F.order d`, and valid Schnorr
 equations against `x • g`, `frostForkOutput` decodes to `x`. -/
 theorem frostForkOutput_cast_eq_of_encodeSchnorrVerify (d : F.Desc) (x : ZMod (F.order d))
-    (answers answers' : List (List Bool))
-    (idx₁ : ℕ) (ch₁ z₁ : List Bool) (idx₂ : ℕ) (ch₂ z₂ : List Bool) {R : List Bool}
-    (hidx : idx₁ ≠ 0) (heq : idx₂ = idx₁)
-    (hneAns : answers.getD (idx₁ - 1) [] ≠ answers'.getD (idx₁ - 1) [])
-    (hv₁ : F.encodeSchnorrVerify d (F.encode d (x • F.generator d)) R ch₁ z₁ = true)
-    (hv₂ : F.encodeSchnorrVerify d (F.encode d (x • F.generator d)) R ch₂ z₂ = true)
-    (hc : (ofBits ch₁ : ZMod (F.order d)) ≠ (ofBits ch₂ : ZMod (F.order d))) :
-    (ofBits (F.frostForkOutput d answers answers' idx₁ ch₁ z₁ idx₂ ch₂ z₂) :
-      ZMod (F.order d)) = x := by
-  have hbool : (!(idx₁ == 0) && (idx₂ == idx₁) &&
-      !(answers.getD (idx₁ - 1) [] == answers'.getD (idx₁ - 1) [])) = true := by
+    (answers answers' : List (List Bool)) (r₁ r₂ : FROSTForkResult) {R : List Bool}
+    (hidx : r₁.forkIndex ≠ 0) (heq : r₂.forkIndex = r₁.forkIndex)
+    (hneAns : answers.getD (r₁.forkIndex - 1) [] ≠ answers'.getD (r₁.forkIndex - 1) [])
+    (hv₁ : F.encodeSchnorrVerify d (F.encode d (x • F.generator d)) R
+      r₁.challenge r₁.response = true)
+    (hv₂ : F.encodeSchnorrVerify d (F.encode d (x • F.generator d)) R
+      r₂.challenge r₂.response = true)
+    (hc : (ofBits r₁.challenge : ZMod (F.order d)) ≠ (ofBits r₂.challenge : ZMod (F.order d))) :
+    (ofBits (F.frostForkOutput d answers answers' r₁ r₂) : ZMod (F.order d)) = x := by
+  have hbool : (!(r₁.forkIndex == 0) && (r₂.forkIndex == r₁.forkIndex) &&
+      !(answers.getD (r₁.forkIndex - 1) [] == answers'.getD (r₁.forkIndex - 1) [])) = true := by
     simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, beq_eq_false_iff_ne]
     exact ⟨⟨hidx, heq⟩, hneAns⟩
   simp only [frostForkOutput, hbool, ↓reduceIte, ofBits_bits]
-  have h1 := (F.encodeSchnorrVerify_eq_true_iff d (x • F.generator d) R ch₁ z₁).mp hv₁
-  have h2 := (F.encodeSchnorrVerify_eq_true_iff d (x • F.generator d) R ch₂ z₂).mp hv₂
+  have h1 := (F.encodeSchnorrVerify_eq_true_iff d (x • F.generator d) R r₁.challenge
+    r₁.response).mp hv₁
+  have h2 := (F.encodeSchnorrVerify_eq_true_iff d (x • F.generator d) R r₂.challenge
+    r₂.response).mp hv₂
   have hgrp := F.encode_injective d (h1.symm.trans h2)
-  have hlin : ((ofBits z₁ : ZMod (F.order d)) - (ofBits ch₁ : ZMod (F.order d)) * x) •
-      F.generator d =
-    ((ofBits z₂ : ZMod (F.order d)) - (ofBits ch₂ : ZMod (F.order d)) * x) • F.generator d := by
+  have hlin : ((ofBits r₁.response : ZMod (F.order d)) -
+      (ofBits r₁.challenge : ZMod (F.order d)) * x) • F.generator d =
+    ((ofBits r₂.response : ZMod (F.order d)) -
+      (ofBits r₂.challenge : ZMod (F.order d)) * x) • F.generator d := by
     simpa [sub_smul, mul_smul] using hgrp
   have hscalar := F.smul_generator_injective d hlin
-  have hmul : ((ofBits ch₁ : ZMod (F.order d)) - (ofBits ch₂ : ZMod (F.order d))) * x =
-      (ofBits z₁ : ZMod (F.order d)) - (ofBits z₂ : ZMod (F.order d)) := by
+  have hmul : ((ofBits r₁.challenge : ZMod (F.order d)) -
+      (ofBits r₂.challenge : ZMod (F.order d))) * x =
+      (ofBits r₁.response : ZMod (F.order d)) - (ofBits r₂.response : ZMod (F.order d)) := by
     linear_combination -hscalar
-  have hx : x = ((ofBits ch₁ : ZMod (F.order d)) - (ofBits ch₂ : ZMod (F.order d)))⁻¹ *
-      ((ofBits z₁ : ZMod (F.order d)) - (ofBits z₂ : ZMod (F.order d))) := by
-    calc x = ((ofBits ch₁ : ZMod (F.order d)) - (ofBits ch₂ : ZMod (F.order d)))⁻¹ *
-          (((ofBits ch₁ : ZMod (F.order d)) - (ofBits ch₂ : ZMod (F.order d))) * x) := by
+  have hx : x = ((ofBits r₁.challenge : ZMod (F.order d)) -
+      (ofBits r₂.challenge : ZMod (F.order d)))⁻¹ *
+      ((ofBits r₁.response : ZMod (F.order d)) - (ofBits r₂.response : ZMod (F.order d))) := by
+    calc x = ((ofBits r₁.challenge : ZMod (F.order d)) -
+          (ofBits r₂.challenge : ZMod (F.order d)))⁻¹ *
+          (((ofBits r₁.challenge : ZMod (F.order d)) -
+            (ofBits r₂.challenge : ZMod (F.order d))) * x) := by
             rw [← mul_assoc, inv_mul_cancel₀ (sub_ne_zero.mpr hc), one_mul]
       _ = _ := by rw [hmul]
   rw [extractNat_cast (q := F.order d) hc, hx]
 
 private theorem computableInPolyTime_frostForkOutput :
     ComputableInPolyTime
-      (fun x : FROSTForkOutInput F =>
-        F.frostForkOutput x.desc x.answers x.answers'
-          x.res₁.1 x.res₁.2.1 x.res₁.2.2 x.res₂.1 x.res₂.2.1 x.res₂.2.2)
+      (fun x : FROSTForkOutInput F => F.frostForkOutput x.desc x.answers x.answers' x.res₁ x.res₂)
       (encFROSTForkOutInput F) encBits := by
   let E := encFROSTForkOutInput F
-  have hi : ComputableInPolyTime (fun x : FROSTForkOutInput F => x.res₁.1 - 1)
+  have hi : ComputableInPolyTime (fun x : FROSTForkOutInput F => x.res₁.forkIndex - 1)
       E encUnary := by fun_prop
   have hg₁ := ComputableInPolyTime.listGetDWithInput
     (show ComputableInPolyTime (fun x : FROSTForkOutInput F => x.answers) E (encList encBits) by
@@ -1849,19 +1772,19 @@ private theorem computableInPolyTime_frostForkOutput :
   have hex := computableInPolyTime_extractNat
     (show ComputableInPolyTime (fun x : FROSTForkOutInput F => x.desc) E F.encDesc by fun_prop)
     (ComputableInPolyTime.bitsToNat.comp (show ComputableInPolyTime
-      (fun x : FROSTForkOutInput F => x.res₁.2.1) E encBits by fun_prop))
+      (fun x : FROSTForkOutInput F => x.res₁.challenge) E encBits by fun_prop))
     (ComputableInPolyTime.bitsToNat.comp (show ComputableInPolyTime
-      (fun x : FROSTForkOutInput F => x.res₁.2.2) E encBits by fun_prop))
+      (fun x : FROSTForkOutInput F => x.res₁.response) E encBits by fun_prop))
     (ComputableInPolyTime.bitsToNat.comp (show ComputableInPolyTime
-      (fun x : FROSTForkOutInput F => x.res₂.2.1) E encBits by fun_prop))
+      (fun x : FROSTForkOutInput F => x.res₂.challenge) E encBits by fun_prop))
     (ComputableInPolyTime.bitsToNat.comp (show ComputableInPolyTime
-      (fun x : FROSTForkOutInput F => x.res₂.2.2) E encBits by fun_prop))
+      (fun x : FROSTForkOutInput F => x.res₂.response) E encBits by fun_prop))
   have hbits := ComputableInPolyTime.natBits.comp hex
   have hcond : ComputableInPolyTime
       (fun x : FROSTForkOutInput F =>
-        !(x.res₁.1 == 0) && (x.res₂.1 == x.res₁.1) &&
-          !(x.answers.getD (x.res₁.1 - 1) [] ==
-            x.answers'.getD (x.res₁.1 - 1) [])) E encBool := by
+        !(x.res₁.forkIndex == 0) && (x.res₂.forkIndex == x.res₁.forkIndex) &&
+          !(x.answers.getD (x.res₁.forkIndex - 1) [] ==
+            x.answers'.getD (x.res₁.forkIndex - 1) [])) E encBool := by
     have _ := hg₁.beq hg₂
     polytime
   exact ComputableInPolyTime.ite' hcond hbits (by fun_prop)
@@ -1901,12 +1824,10 @@ replay machine. -/
       (F.frostSampleSimBundle n dpk.1 (parties n) (width n))
     let static : FROSTForkStatic F :=
       ⟨dpk.1, parties n, threshold n, width n, dpk.2, vks, corrupt⟩
-    let (idx₁, ch₁, z₁) ← F.frostForkPass isElem machine c deg static n forgeIn coins
-      ⟨answers, simBundles⟩
-    let answers₂ := answers.take (idx₁ - 1) ++ answers'.drop (idx₁ - 1)
-    let (idx₂, ch₂, z₂) ← F.frostForkPass isElem machine c deg static n forgeIn coins
-      ⟨answers₂, simBundles⟩
-    return F.frostForkOutput dpk.1 answers answers' idx₁ ch₁ z₁ idx₂ ch₂ z₂
+    let r₁ ← F.frostForkPass isElem machine c deg static n forgeIn coins ⟨answers, simBundles⟩
+    let answers₂ := answers.take (r₁.forkIndex - 1) ++ answers'.drop (r₁.forkIndex - 1)
+    let r₂ ← F.frostForkPass isElem machine c deg static n forgeIn coins ⟨answers₂, simBundles⟩
+    return F.frostForkOutput dpk.1 answers answers' r₁ r₂
   else
     return []
 
@@ -2035,12 +1956,12 @@ private noncomputable def frostDLTail (isElem : F.Desc × List Bool → Bool)
     (F.frostSampleSimBundle x.secParam x.desc (parties x.secParam) (width x.secParam))
   let static : FROSTForkStatic F :=
     ⟨x.desc, parties x.secParam, threshold x.secParam, width x.secParam, x.pk, vks, x.corrupt⟩
-  let (idx₁, ch₁, z₁) ← F.frostForkPass isElem machine c deg static x.secParam forgeIn s.coins
+  let r₁ ← F.frostForkPass isElem machine c deg static x.secParam forgeIn s.coins
     ⟨s.answers, simBundles⟩
-  let answers₂ := s.answers.take (idx₁ - 1) ++ s.answers'.drop (idx₁ - 1)
-  let (idx₂, ch₂, z₂) ← F.frostForkPass isElem machine c deg static x.secParam forgeIn s.coins
+  let answers₂ := s.answers.take (r₁.forkIndex - 1) ++ s.answers'.drop (r₁.forkIndex - 1)
+  let r₂ ← F.frostForkPass isElem machine c deg static x.secParam forgeIn s.coins
     ⟨answers₂, simBundles⟩
-  return F.frostForkOutput x.desc s.answers s.answers' idx₁ ch₁ z₁ idx₂ ch₂ z₂
+  return F.frostForkOutput x.desc s.answers s.answers' r₁ r₂
 
 private noncomputable def frostDLBranch (isElem : F.Desc × List Bool → Bool)
     (parties threshold width : ℕ → ℕ)
@@ -2094,25 +2015,21 @@ private theorem isPPTOn_frostDL_tail
     (answers := fun p => p.1.answers) (simBundles := fun p => p.2)
     (by fun_prop) (by fun_prop) (by fun_prop)
   refine (IsPPTOn.preprocess hpass hc1).bind_with ?_
-  let E2 := encProd (encProd E0 (encList encFROSTSimBundle))
-    (encProd encUnary (encProd encBits encBits))
+  let E2 := encProd (encProd E0 (encList encFROSTSimBundle)) encFROSTForkResult
   have hspl : ComputableInPolyTime
-      (fun p : (FROSTDLPassSetup F × List FROSTSimBundle) × (ℕ × List Bool × List Bool) =>
-        p.1.1.answers.take (p.2.1 - 1) ++ p.1.1.answers'.drop (p.2.1 - 1))
+      (fun p : (FROSTDLPassSetup F × List FROSTSimBundle) × FROSTForkResult =>
+        p.1.1.answers.take (p.2.forkIndex - 1) ++ p.1.1.answers'.drop (p.2.forkIndex - 1))
       E2 (encList encBits) := by fun_prop
   have hc2 := F.computableInPolyTime_dlCaller hparties hthresh hwidth (enc := E2)
-    (setup := fun p : (FROSTDLPassSetup F × List FROSTSimBundle) ×
-      (ℕ × List Bool × List Bool) => p.1.1)
-    (answers := fun p => p.1.1.answers.take (p.2.1 - 1) ++
-      p.1.1.answers'.drop (p.2.1 - 1))
+    (setup := fun p : (FROSTDLPassSetup F × List FROSTSimBundle) × FROSTForkResult => p.1.1)
+    (answers := fun p => p.1.1.answers.take (p.2.forkIndex - 1) ++
+      p.1.1.answers'.drop (p.2.forkIndex - 1))
     (simBundles := fun p => p.1.2) (by fun_prop) hspl (by fun_prop)
   refine (IsPPTOn.preprocess hpass hc2).bind_with ?_
   exact (F.computableInPolyTime_frostForkOutput.comp (show ComputableInPolyTime
-    (fun p : ((FROSTDLPassSetup F × List FROSTSimBundle) × (ℕ × List Bool × List Bool)) ×
-        (ℕ × List Bool × List Bool) =>
+    (fun p : ((FROSTDLPassSetup F × List FROSTSimBundle) × FROSTForkResult) × FROSTForkResult =>
       FROSTForkOutInput.mk p.1.1.1.stage1.desc p.1.1.1.answers p.1.1.1.answers' p.1.2 p.2)
-    (encProd E2 (encProd encUnary (encProd encBits encBits)))
-    (encFROSTForkOutInput F) by fun_prop)).isPPTOn
+    (encProd E2 encFROSTForkResult) (encFROSTForkOutInput F) by fun_prop)).isPPTOn
 
 private theorem isPPTOn_frostDiscreteLogAdversary_branch
     {isElem : F.Desc × List Bool → Bool}
