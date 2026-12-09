@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Recovering commutation from coarsened outcomes
@@ -125,9 +126,7 @@ private theorem sum_sandwich_copy_le_one (φ : AlgState A)
   change (∑ a : α, ∑ a' : α, ∑ b : β, (φ (E a b * R.effect (some a'))).re) ≤ 1
   calc
     _ = ∑ a : α, ∑ b : β, (φ (E a b * R.successfulEffect)).re := by
-      refine sum_congr rfl fun a _ => ?_
-      rw [sum_comm]
-      simp only [successfulEffect, mul_sum, map_sum, Complex.re_sum]
+      sum_ring [successfulEffect, mul_sum, map_sum, Complex.re_sum]
     _ ≤ ∑ a : α, ∑ b : β, (φ (E a b)).re :=
       sum_le_sum fun a _ => sum_le_sum fun b _ => φ.re_apply_mono (hterm a b)
     _ ≤ 1 := by
@@ -187,15 +186,13 @@ private theorem mixedDefect_le_average_map (φ : AlgState A)
     have hfib (g : α → β → ℝ) :
         (∑ c : γ, ∑ b : β, ∑ a with f x a = c, g a b) = ∑ a : α, ∑ b : β, g a b := by
       rw [← sum_fiberwise univ (f x) fun a => ∑ b, g a b]
-      exact sum_congr rfl fun c _ => sum_comm
+      sum_ring
     have hthird :
         (∑ c : γ, ∑ b : β, ∑ a' with f x a' = c,
           ∑ a with f x a = c, (φ (q b * p a * q b * r a')).re) =
         ∑ a, ∑ a', if f x a' = f x a then w a a' else 0 := by
       rw [← sum_paired_fibers (f x) w]
-      refine sum_congr rfl fun c _ => ?_
-      rw [sum_comm]
-      exact (sum_congr rfl fun a' _ => sum_comm).trans sum_comm
+      sum_ring [w]
     rw [hfib, hfib, hthird]
   -- the diagonal survives every map; off the diagonal a collision costs at most `κ`
   have hmean (a a' : α) : (𝔼 x, if f x a' = f x a then w a a' else 0) ≤
