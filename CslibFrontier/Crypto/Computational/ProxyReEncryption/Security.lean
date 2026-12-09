@@ -49,14 +49,17 @@ Concretely, for a deterministic group-parameter schedule `d`:
    delegatee `B` and one fixed corrupted delegator `C`; single-key level-1 security follows by
    projection.
 3. **`AFGH` Level 2 (`Cslib.Crypto.ProxyReEncryption.InvDBDH`)**: for any `PairingGroupFamily` `P`
-   (without requiring pairing symmetry `P.G₁ = P.G₀.self`), under the novel inverse-exponent
-   assumption `InvDBDH`, `(afghLevel2PreKeyGen P d, afghLevel2PreEncryptEncoded P d)` and its
-   bitwise word scheme satisfy `INDCPAOn` and `WordINDCPAOracle` when `(pkA, pkB, rk_{A → B})` is
-   published for two fixed honest parties; single-key level-2 security follows by projection. Under
-   a public key `α • g₀`, a level-2 ciphertext `(r • (α • g₀), m + r • gT)` rewrites (for `α ≠ 0`,
-   setting `ρ = r * α`) as `(ρ • g₀, m + ρ • (α⁻¹ • gT))`, yielding the one-way reduction proved
-   here from `InvDBDH` to `AFGH` level-2 IND-CPA (no converse is proved here, since `ρ` is hidden
-   inside the ciphertext whereas `InvDBDH` fixes `ρ = 1`).
+   (without requiring pairing symmetry `P.G₁ = P.G₀.self`; note, however, that `AFGH` decryption
+   and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
+   `P.G₁ = P.G₀.self`), hardness of the novel inverse-exponent assumption `InvDBDH` implies IND-CPA
+   security for `(afghLevel2PreKeyGen P d, afghLevel2PreEncryptEncoded P d)` and its bitwise word
+   scheme when `(pkA, pkB, rk_{A → B})` is published for two fixed honest parties, and single-key
+   level-2 security follows by projection. Under `pk = α • g₀`, a level-2 ciphertext
+   `(r • (α • g₀), m + r • gT)` rewrites (for `α ≠ 0`, setting `ρ = r * α`) as
+   `(ρ • g₀, m + ρ • (α⁻¹ • gT))`, so `afghL2InvDBDHDistinguisher` reduces breaking `AFGH` level-2
+   IND-CPA to breaking `InvDBDH` (up to the `1 / order` and `2⁻ⁿ` exponent-sampling gaps; no
+   converse is proved here, since `ρ` is hidden inside the ciphertext whereas `InvDBDH` fixes
+   `ρ = 1`).
 
 Inverse group-order negligibility comes directly from `DDH.negligible_inv_order`
 (`CslibFrontier/Crypto/Computational/DiffieHellman/Order.lean`), `DecisionBDH.negligible_inv_order`
@@ -97,7 +100,8 @@ so no separate group-order decay hypothesis is needed.
   `Cslib.Crypto.ProxyReEncryption.wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH`,
   `Cslib.Crypto.ProxyReEncryption.indcpaOn_afghEncrypt₂Encoded_of_invDBDH`,
   `Cslib.Crypto.ProxyReEncryption.wordINDCPAOracle_afghWordEncrypt₂_of_invDBDH`: encoded and
-  single-challenge CPA-oracle word IND-CPA security steps for `AFGH` level 2 under `InvDBDH`.
+  single-challenge CPA-oracle word IND-CPA security for `AFGH` level 2 implied by `InvDBDH`
+  (while decryption and re-encryption correctness in `Scheme.lean` require `P.G₁ = P.G₀.self`).
 -/
 
 public section
@@ -546,12 +550,14 @@ This assumption is novel to this library:
 * **Plausibility:** in the generic bilinear group model on cryptographic pairing families with
   efficiently samplable nondegenerate `setup`, pairing `g₀` or `α • g₀` with `g₁` produces only
   target-group multiples `c₀ • gT + c₁ • (α • gT)` of degree at most `1` in `α`, never `α⁻¹ • gT`.
-* **Reduction from `InvDBDH` to `AFGH` level-2 IND-CPA:** under `pk = α • g₀`, a level-2
+* **`InvDBDH` hardness implies `AFGH` level-2 IND-CPA:** under `pk = α • g₀`, a level-2
   ciphertext `(r • (α • g₀), m + r • gT)` rewrites via `ρ = r * α` (for `α ≠ 0`) as
-  `(ρ • g₀, m + ρ • (α⁻¹ • gT))`, yielding the one-way reduction proved below (up to the
-  `1 / order` and `2⁻ⁿ` exponent-sampling gaps). No converse reduction from `AFGH` level-2 IND-CPA
-  to `InvDBDH` is proved here, because `ρ` is hidden inside the ciphertext whereas `InvDBDH` fixes
-  `ρ = 1`. -/
+  `(ρ • g₀, m + ρ • (α⁻¹ • gT))`, so `afghL2InvDBDHDistinguisher` reduces breaking `AFGH` level-2
+  IND-CPA to distinguishing `InvDBDH` (one-way up to the `1 / order` and `2⁻ⁿ` exponent-sampling
+  gaps). No converse is proved here, because `ρ` is hidden inside the ciphertext whereas `InvDBDH`
+  fixes `ρ = 1`. Note also that while `InvDBDH` and the level-2 IND-CPA reduction hold for any
+  `PairingGroupFamily`, `AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold
+  for symmetric pairings (`P.G₁ = P.G₀.self`). -/
 def InvDBDH (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   Game.Indistinguishable (invDbdhRealGame P setup) (invDbdhRandomGame P setup)
     InvDBDHDistinguisher.IsPPT
@@ -575,17 +581,23 @@ private theorem isPPT_invDbdhIdentityTest (P : PairingGroupFamily) :
 theorem InvDBDH.negligible_expected_inv_order {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hInv : InvDBDH P setup) :
     Negligible fun n => (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  refine negligible_of_le ((hInv (invDbdhIdentityTest P) (isPPT_invDbdhIdentityTest P)).const_mul 2)
-    fun n => P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
+  have hadv := hInv (invDbdhIdentityTest P) (isPPT_invDbdhIdentityTest P)
+  have hbound : ∀ n, (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (invDbdhRealGame P setup (invDbdhIdentityTest P) n)
+        (invDbdhRandomGame P setup (invDbdhIdentityTest P) n) := by
+    intro n
+    refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
       (fun d => ?_) (fun d => ?_)
-  · simp only [invDbdhRealExperiment, invDbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, inv_eq_zero, ← Bool.decide_and,
-      and_self]
-    simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-  · simp [invDbdhRandomExperiment, invDbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and, Finset.sum_ite_eq', ZMod.card]
+    · simp only [invDbdhRealExperiment, invDbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, inv_eq_zero,
+        ← Bool.decide_and, and_self]
+      simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+    · simp only [invDbdhRandomExperiment, invDbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
+      rw [Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+        PMF.uniformOfFintype_apply, ZMod.card]
+  negligible using hbound
 
 /-- Helper deriving negligible `(P.G₀.order (d n))⁻¹` from `InvDBDH` on `fun n => PMF.pure (d n)`.
 -/
@@ -605,7 +617,7 @@ private noncomputable def bbsPreMkPk (F : PrimeOrderGroupFamily)
   let rkMod := rkRaw % F.order d
   let pkA := encProd F.encDesc encBits (d, F.encode d u)
   let pkB := encProd F.encDesc encBits (d, F.smul (d, rkMod, F.encode d u))
-  return encProd encBits (encProd encBits encBits) (pkA, pkB, encNat rkMod)
+  return encPreTriple (pkA, pkB, encNat rkMod)
 
 private noncomputable def bbsDDHDistinguisher (F : PrimeOrderGroupFamily)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -634,7 +646,7 @@ private theorem isPPTOn_bbsPreMkPk (F : PrimeOrderGroupFamily) :
         (q.1.groupParameters, F.encode q.1.groupParameters q.1.leftPublic)
       let pkB := encProd F.encDesc encBits (q.1.groupParameters,
         F.smul (q.1.groupParameters, rkMod, F.encode q.1.groupParameters q.1.leftPublic))
-      encProd encBits (encProd encBits encBits) (pkA, pkB, encNat rkMod))
+      encPreTriple (pkA, pkB, encNat rkMod))
       (encProd F.encDDHInput encNat) encBits := by
     polytime
   exact (F.isPPTOn_sampleExp hsec hd).bind_with hpost.isPPTOn
@@ -710,7 +722,7 @@ private noncomputable def bbsPreKernel (F : PrimeOrderGroupFamily) (d : ℕ → 
   let pkA := encProd F.encDesc encBits (d n, F.encode (d n) (α • F.generator (d n)))
   let pkB := encProd F.encDesc encBits
     (d n, F.encode (d n) ((rkMod : ZMod (F.order (d n))) • (α • F.generator (d n))))
-  let pkBundle := encProd encBits (encProd encBits encBits) (pkA, pkB, encNat rkMod)
+  let pkBundle := encPreTriple (pkA, pkB, encNat rkMod)
   runCPAOnGame valid bit adversary pkBundle n fun m => PMF.pure (encProd encBits encBits
     (F.encode (d n) ((α * β) • F.generator (d n)),
       F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
@@ -723,8 +735,7 @@ private noncomputable def bbsPreMidB (F : PrimeOrderGroupFamily) (d : ℕ → F.
     (d n, F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)))
   let pkB := encProd F.encDesc encBits (d n, F.encode (d n) (bZ • F.generator (d n)))
   let rk := encNat (BinaryGcd.modInv a (F.order (d n)) * bZ.val % F.order (d n))
-  runCPAOnGame valid bit adversary
-    (encProd encBits (encProd encBits encBits) (pkA, pkB, rk)) n fun m =>
+  runCPAOnGame valid bit adversary (encPreTriple (pkA, pkB, rk)) n fun m =>
     PMF.pure (encProd encBits encBits
       (F.encode (d n) (((a : ZMod (F.order (d n))) * β) • F.generator (d n)),
         F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
@@ -892,11 +903,11 @@ theorem indcpaOn_bbsPreEncryptEncoded {F : PrimeOrderGroupFamily} {d : ℕ → F
       m₀ ∈ Set.range (F.encode (d n)) ∧ m₁ ∈ Set.range (F.encode (d n))) :
     INDCPAOn valid encBits (BBS.bbsPreKeyGen F d) (BBS.bbsPreEncryptEncoded F d) := by
   intro adv hA
+  have hinv := hDDH.negligible_inv_order
   have hB : Negligible fun n =>
       (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) +
-        (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) :=
-    (negligible_one_div_two_pow.add (hDDH.negligible_inv_order.add negligible_one_div_two_pow)).add
-      (negligible_one_div_two_pow.add (hDDH.negligible_inv_order.add negligible_one_div_two_pow))
+        (1 / 2 ^ n + ((F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
+    negligible
   exact indcpaOn_of_symmetric_reduction adv
     (fun bit n => F.ddhRealGame (fun k => PMF.pure (d k))
       (bbsDDHDistinguisher F valid adv bit) n)
@@ -974,7 +985,7 @@ private noncomputable def afghL1PreMkPk (P : PairingGroupFamily)
   let pkC := encProd P.G₀.encDesc encBits
     (d, P.G₀.smul (d, c, P.G₀.encode d (P.G₀.generator d)))
   let rkCB := P.G₀.smul (d, invC, P.G₀.encode d u₀)
-  return encProd encBits (encProd encBits (encProd encBits encBits)) (pkB, encNat c, pkC, rkCB)
+  return encPreQuad (pkB, encNat c, pkC, rkCB)
 
 private noncomputable def afghL1DBDHDistinguisher (P : PairingGroupFamily)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -1009,7 +1020,7 @@ private theorem isPPTOn_afghL1PreMkPk (P : PairingGroupFamily) :
           P.G₀.encode q.1.groupParameters (P.G₀.generator q.1.groupParameters)))
       let rkCB := P.G₀.smul (q.1.groupParameters, invC,
         P.G₀.encode q.1.groupParameters q.1.leftZero)
-      encProd encBits (encProd encBits (encProd encBits encBits)) (pkB, encNat q.2, pkC, rkCB))
+      encPreQuad (pkB, encNat q.2, pkC, rkCB))
       (encProd P.encDBDHInput encNat) encBits := by
     polytime
   exact (P.G₀.isPPTOn_sampleNonzeroExp hsec hd).bind_with hbundle.isPPTOn
@@ -1043,12 +1054,6 @@ private theorem isPPT_afghL1DBDHDistinguisher (P : PairingGroupFamily)
     (P.encDBDHInput_secParam_polyTime .id') (isPPTOn_afghL1PreMkPk P) hvalid
     (hct.isPPTOn.congr fun _ => rfl) hA
 
-private theorem pairEncoded_smul_smul_dbdh (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (β γ : ZMod (P.G₀.order d)) :
-    P.pairEncoded (d, P.G₀.encode d (β • P.G₀.generator d), P.G₁.encode d (γ • P.G₁.generator d)) =
-      P.GT.encode d ((β * γ) • P.GT.generator d) := by
-  rw [P.pairEncoded_encode, P.pair_smul_generator_smul_generator]
-
 private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {d : ℕ → P.G₀.Desc}
     (hsound : ∀ n pk m₀ m₁, valid n pk m₀ m₁ = true →
@@ -1078,7 +1083,8 @@ private theorem advantage_dbdhRandomGame_afghL1_le (P : PairingGroupFamily)
                   P.GT.toFamily.add (d n, m,
                     P.GT.encode (d n) ((β * γ) • P.GT.generator (d n))))) := by
     simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup_pure, eval_dbdhRandomExperiment,
-      afghL1DBDHDistinguisher, outer, pmf_norm, eval_runCPAOnReduction, pairEncoded_smul_smul_dbdh]
+      afghL1DBDHDistinguisher, outer, pmf_norm, eval_runCPAOnReduction,
+      P.pairEncoded_smul_generator_smul_generator]
     rw [PMF.bind_comm]
     refine PMF.bind_congr_on_support _ _ _ fun β _ =>
       PMF.bind_congr_on_support _ _ _ fun α _ => ?_
@@ -1159,8 +1165,8 @@ private theorem advantage_afghL1Pre_dbdhReal_le (P : PairingGroupFamily) (hsym :
             (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun γ =>
               K α (β * γ) := by
       simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment,
-        afghL1DBDHDistinguisher, pmf_norm, eval_runCPAOnReduction, pairEncoded_smul_smul_dbdh,
-        mul_assoc, K]
+        afghL1DBDHDistinguisher, pmf_norm, eval_runCPAOnReduction,
+        P.pairEncoded_smul_generator_smul_generator, mul_assoc, K]
     rw [hideal]
     exact P.G₀.advantage_bind_sampleNonzeroExp_le n (d n) fun α =>
       (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun β =>
@@ -1186,10 +1192,10 @@ theorem indcpaOn_afghLevel1PreEncryptEncoded {P : PairingGroupFamily} {d : ℕ �
     INDCPAOn valid encBits (AFGH.afghLevel1PreKeyGen P d)
       (AFGH.afghLevel1PreEncryptEncoded P d) := by
   intro adv hA
+  have hinv := hDBDH.negligible_inv_order
   have hB : Negligible fun n =>
-      (1 / 2 ^ n + (P.G₀.order (d n) : ℝ≥0)⁻¹) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) :=
-    (negligible_one_div_two_pow.add hDBDH.negligible_inv_order).add
-      (hDBDH.negligible_inv_order.add negligible_one_div_two_pow)
+      (1 / 2 ^ n + (P.G₀.order (d n) : ℝ≥0)⁻¹) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
+    negligible
   exact indcpaOn_of_symmetric_reduction adv
     (fun bit n => P.dbdhRealGame (fun k => PMF.pure (d k))
       (afghL1DBDHDistinguisher P valid adv bit) n)
@@ -1250,7 +1256,7 @@ private noncomputable def afghL2PreMkPk (P : PairingGroupFamily)
   let pkA := encProd P.G₀.encDesc encBits (d, P.G₀.encode d u)
   let pkB := encProd P.G₀.encDesc encBits (d, P.G₀.smul (d, rkMod, P.G₀.encode d u))
   let rkAB := P.G₀.smul (d, rkMod, P.G₀.encode d (P.G₀.generator d))
-  return encProd encBits (encProd encBits encBits) (pkA, pkB, rkAB)
+  return encPreTriple (pkA, pkB, rkAB)
 
 private noncomputable def afghL2InvDBDHDistinguisher (P : PairingGroupFamily)
     (valid : ℕ → List Bool → List Bool → List Bool → Bool)
@@ -1285,7 +1291,7 @@ private theorem isPPTOn_afghL2PreMkPk (P : PairingGroupFamily) :
         P.G₀.smul (q.1.groupParameters, rkMod, P.G₀.encode q.1.groupParameters q.1.basePublic))
       let rkAB := P.G₀.smul (q.1.groupParameters, rkMod,
         P.G₀.encode q.1.groupParameters (P.G₀.generator q.1.groupParameters))
-      encProd encBits (encProd encBits encBits) (pkA, pkB, rkAB))
+      encPreTriple (pkA, pkB, rkAB))
       (encProd (encInvDBDHInput P) encNat) encBits := by
     polytime
   exact (P.G₀.isPPTOn_sampleExp hsec hd).bind_with hpost.isPPTOn
@@ -1548,8 +1554,7 @@ private noncomputable def afghL2PreKernel (P : PairingGroupFamily) (d : ℕ → 
     let pkAWord := encProd P.G₀.encDesc encBits
       (d n, P.G₀.encode (d n) (a • P.G₀.generator (d n)))
     let pkBWord := encProd P.G₀.encDesc encBits (d n, P.G₀.encode (d n) pkB)
-    let pkBundle := encProd encBits (encProd encBits encBits)
-      (pkAWord, pkBWord, P.G₀.encode (d n) rk)
+    let pkBundle := encPreTriple (pkAWord, pkBWord, P.G₀.encode (d n) rk)
     runCPAOnGame valid bit adversary pkBundle n fun m => PMF.pure (encProd encBits encBits
       (P.G₀.encode (d n) ((r : ZMod (P.G₀.order (d n))) • (a • P.G₀.generator (d n))),
         P.GT.toFamily.add (d n, m,
@@ -1654,15 +1659,17 @@ noncomputable abbrev afghLevel2PreWordEncrypt (P : PairingGroupFamily) (d : ℕ 
     ℕ → List Bool → List Bool → ProbComp (List Bool) :=
   bitwiseEncrypt (AFGH.afghLevel2PreEncryptBit P d)
 
-/-- Step reducing encoded target-group IND-CPA security for `AFGH` level 2 with one published
-re-encryption key to `InvDBDH` (introduced here for #5293; see also #11120): holds for any
-`PairingGroupFamily` `P` (without pairing symmetry) in the fixed two-party model publishing
-`(pkA, pkB, rk_{A → B})`, with no re-encryption or re-key oracles and no adaptive corruptions. Note
-that under `pkA = α • g₀`, a level-2 ciphertext `(r • (α • g₀), m + r • gT)` rewrites as
-`(ρ • g₀, m + ρ • (α⁻¹ • gT))` (`ρ = r * α`), giving the one-way reduction proved here up to the
-`1 / order` and `2⁻ⁿ` exponent-sampling gaps (no converse is proved, since `ρ` is hidden inside the
-ciphertext whereas `InvDBDH` fixes `ρ = 1`); this reduction additionally absorbs the re-key
-bijection `(b • g₀, (a⁻¹ * b) • g₀) ↦ (t • pkA, t • g₀)`. -/
+/-- **`InvDBDH` hardness implies encoded target-group IND-CPA security for `AFGH` level 2 with
+one published re-encryption key** (#5293; see also #11120): holds for any `PairingGroupFamily` `P`
+(without pairing symmetry) in the stated fixed two-party model publishing `(pkA, pkB, rk_{A → B})`,
+with no re-encryption or re-key oracles and no adaptive corruptions; note, however, that `AFGH`
+decryption and re-encryption correctness in `Scheme.lean` only hold for symmetric pairings
+(`P.G₁ = P.G₀.self`). Under `pkA = α • g₀`, a level-2 ciphertext `(r • (α • g₀), m + r • gT)`
+rewrites as `(ρ • g₀, m + ρ • (α⁻¹ • gT))` (`ρ = r * α`), so `afghL2InvDBDHDistinguisher` turns an
+IND-CPA adversary into an `InvDBDH` distinguisher (one-way up to the `1 / order` and `2⁻ⁿ`
+exponent-sampling gaps; no converse is proved, since `ρ` is hidden inside the ciphertext whereas
+`InvDBDH` fixes `ρ = 1`); this reduction additionally absorbs the re-key bijection
+`(b • g₀, (a⁻¹ * b) • g₀) ↦ (t • pkA, t • g₀)`. -/
 theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
     {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -1673,14 +1680,13 @@ theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
     INDCPAOn valid encBits (AFGH.afghLevel2PreKeyGen P d)
       (AFGH.afghLevel2PreEncryptEncoded P d) := by
   intro adv hA
+  have hinv := hInv.negligible_inv_order
   have hB : Negligible fun n =>
       (((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n) +
-        ((1 / 2 ^ n + 1 / 2 ^ n) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) :=
-    ((hInv.negligible_inv_order.add negligible_one_div_two_pow).add negligible_one_div_two_pow).add
-      ((negligible_one_div_two_pow.add negligible_one_div_two_pow).add
-        (hInv.negligible_inv_order.add negligible_one_div_two_pow))
-  have hR : Negligible fun n => 1 / 2 ^ n + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) :=
-    negligible_one_div_two_pow.add (hInv.negligible_inv_order.add negligible_one_div_two_pow)
+        ((1 / 2 ^ n + 1 / 2 ^ n) + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n)) := by
+    negligible
+  have hR : Negligible fun n => 1 / 2 ^ n + ((P.G₀.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
+    negligible
   exact indcpaOn_of_symmetric_reduction adv
     (fun bit n => invDbdhRealGame P (fun k => PMF.pure (d k))
       (afghL2InvDBDHDistinguisher P valid adv bit) n)
@@ -1694,10 +1700,11 @@ theorem indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH {P : PairingGroupFamily}
     (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := false) hvalid hA))
     (hInv _ (isPPT_afghL2InvDBDHDistinguisher P (bit := true) hvalid hA))
 
-/-- Step reducing single-challenge CPA-oracle word IND-CPA security for `AFGH` level 2 with one
-published re-key to `InvDBDH` (#5293; see also #11120): fixed two-party model publishing
+/-- **`InvDBDH` hardness implies single-challenge CPA-oracle word IND-CPA security for `AFGH` level
+2 with one published re-key** (#5293; see also #11120): fixed two-party model publishing
 `(pkA, pkB, rk_{A → B})`, any `PairingGroupFamily` without pairing symmetry, no re-encryption or
-re-key oracles. -/
+re-key oracles (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold for
+symmetric pairings `P.G₁ = P.G₀.self`). -/
 theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFamily}
     {d : ℕ → P.G₀.Desc} (hInv : InvDBDH P (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
@@ -1706,11 +1713,14 @@ theorem wordINDCPAOracle_afghLevel2PreWordEncrypt_of_invDBDH {P : PairingGroupFa
     (AFGH.isPPTOn_afghLevel2PreKeyGen hd) (AFGH.isPPTOn_afghLevel2PreEncryptBit hd)
     fun _ hv hs => indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH hInv hv hs
 
-/-- Step reducing encoded target-group single-key IND-CPA security for `AFGH` level 2 to `InvDBDH`
-(#5293; see also #11120): holds for any `PairingGroupFamily` `P` (without pairing symmetry), derived
-directly from `indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH` by projecting
-`undelimit pkBundle = pkA`. As noted in `InvDBDH`, this proves the one-way reduction up to the
-`1 / order` and `2⁻ⁿ` exponent-sampling gaps without proving a converse. -/
+/-- **`InvDBDH` hardness implies encoded target-group single-key IND-CPA security for `AFGH` level
+2** (#5293; see also #11120): derived directly from
+`indcpaOn_afghLevel2PreEncryptEncoded_of_invDBDH` by projecting `undelimit pkBundle = pkA` for
+any `PairingGroupFamily` `P` (without pairing symmetry; note `AFGH` decryption and re-encryption
+correctness in `Scheme.lean` only hold for symmetric pairings `P.G₁ = P.G₀.self`). As noted in
+`InvDBDH`, `afghL2InvDBDHDistinguisher` transforms an IND-CPA adversary into an `InvDBDH`
+distinguisher (one-way up to the `1 / order` and `2⁻ⁿ` exponent-sampling gaps, with no converse
+proved). -/
 theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
     (hInv : InvDBDH P (fun n => PMF.pure (d n)))
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
@@ -1724,9 +1734,10 @@ theorem indcpaOn_afghEncrypt₂Encoded_of_invDBDH {P : PairingGroupFamily} {d : 
       (computableInPolyTime_valid_undelimit hvalid)
       fun n pk m₀ m₁ h => hsound n (undelimit pk) m₀ m₁ h)
 
-/-- Step reducing single-challenge CPA-oracle single-key word IND-CPA security for `AFGH` level 2
-(`afghWordEncrypt₂`) to `InvDBDH` (#5293; see also #11120) for any `PairingGroupFamily` without
-pairing symmetry. -/
+/-- **`InvDBDH` hardness implies single-challenge CPA-oracle single-key word IND-CPA security for
+`AFGH` level 2** (`afghWordEncrypt₂`, #5293; see also #11120): holds for any `PairingGroupFamily`
+without pairing symmetry (`AFGH` decryption and re-encryption correctness in `Scheme.lean` only hold
+for symmetric pairings `P.G₁ = P.G₀.self`). -/
 theorem wordINDCPAOracle_afghWordEncrypt₂_of_invDBDH {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
     (hInv : InvDBDH P (fun n => PMF.pure (d n)))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :

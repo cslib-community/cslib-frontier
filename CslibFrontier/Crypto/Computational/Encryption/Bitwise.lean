@@ -184,11 +184,8 @@ theorem computableInPolyTime_bitwiseReEncrypt {reEnc : List Bool → List Bool �
       (encProd encBits encBits) encBits :=
   (ComputableInPolyTime.mapWithInput
     (f := fun (p : List Bool × List Bool) ct => reEnc p.1 ct)
-    (computableInPolyTime_frames.comp (ComputableInPolyTime.snd encBits encBits))
-    (hre.comp
-      (show ComputableInPolyTime (fun q : (List Bool × List Bool) × List Bool => (q.1.1, q.2))
-        (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) by
-          fun_prop))).encoding_comp
+    (by have := computableInPolyTime_frames; polytime)
+    (by have := hre; polytime)).encoding_comp
 
 /-- `bitwiseReEncrypt reEnc rk` on a framed list maps `reEnc rk` across it. -/
 @[simp] theorem bitwiseReEncrypt_encList (reEnc : List Bool → List Bool → List Bool)

@@ -466,10 +466,10 @@ theorem DecisionBDH.negligible_expected_inv_order {P : PairingGroupFamily}
       simp only [hcond, PMF.bind_const]
       simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
         Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-    · simp [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, PMF.bind_const, PMF.bind_apply,
-        tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and, Finset.sum_ite_eq',
-        ZMod.card]
+    · simp only [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, PMF.bind_const]
+      rw [Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+        PMF.uniformOfFintype_apply, ZMod.card]
   negligible using hbound
 
 /-- Along a deterministic group-parameter schedule `d : ℕ → P.G₀.Desc`, `P.DecisionBDH` at

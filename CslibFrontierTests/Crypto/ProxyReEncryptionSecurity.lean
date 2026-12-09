@@ -38,8 +38,6 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Symmetric pairing fixture over `primeFields` -/
 
-private theorem hsym_primePairing : primePairing.G₁ = primePairing.G₀.self := rfl
-
 private abbrev d7Const : ℕ → PrimeDesc := fun _ => d7
 
 /-! ### 2. Concrete word-level PRE and collusion checks over `ZMod 7` -/
@@ -103,10 +101,6 @@ example :
       show ((6 : ZMod 7) - ((3 : ℕ) : ZMod 7) • ((6 : ℕ) : ZMod 7) • (4 : ZMod 7)) =
         (4 : ZMod 7) by decide +kernel]
     decide
-
-private theorem primePairing_pair_eq (a b : ZMod 7) :
-    primePairing.pair d7 a b = a * b := by
-  simp only [primePairing, bilinearOfSmulGenerator_apply]
 
 -- Concrete `AFGH` level-2 decryption, level-2 -> level-1 re-encryption, and collusion weak-key
 -- recovery over `primePairing` at `d7` (`skA = 2`, `skB = 5`, `r = 2`, `m = 3` -> `ct₂ = (4, 5)`).

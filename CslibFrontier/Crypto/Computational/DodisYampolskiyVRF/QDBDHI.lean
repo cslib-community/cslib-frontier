@@ -160,26 +160,18 @@ private theorem qDbdhiRandom_identity_apply (P : PairingGroupFamily) (degree : �
           (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
           (α • P.G₁.generator d) (β • P.GT.generator d))) true =
       (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-  simp [qDbdhiIdentityTest, ProbComp.eval_pure, smul_eq_zero, P.G₁.generator_ne_zero,
-    P.GT.generator_ne_zero, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-    PMF.pure_apply, ite_and, Finset.sum_ite_eq', ZMod.card]
+  simp only [qDbdhiIdentityTest, ProbComp.eval_pure, smul_eq_zero, P.G₁.generator_ne_zero,
+    P.GT.generator_ne_zero, or_false]
+  rw [PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
 
 private theorem expected_inv_order_le_two_mul_advantage_qdbdhi (P : PairingGroupFamily)
     (degree : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
     (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n)
-        (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) := by
-  refine P.G₀.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
-  dsimp only [PMF.monad_bind_eq_bind]
-  rw [qDbdhiReal_identity_apply, qDbdhiRandom_identity_apply, ENNReal.coe_ofNat]
-  have hq2 : (2 : ℝ≥0∞) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
-  have h1 : (2 : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ 1 :=
-    (mul_le_mul_of_nonneg_right hq2 zero_le).trans (ENNReal.mul_inv_le_one _)
-  calc (2 : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) + (P.G₀.order d : ℝ≥0∞)⁻¹
-      = (2 * (P.G₀.order d : ℝ≥0∞)⁻¹) * (P.G₀.order d : ℝ≥0∞)⁻¹ + (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        ring
-    _ ≤ 1 * (P.G₀.order d : ℝ≥0∞)⁻¹ + (P.G₀.order d : ℝ≥0∞)⁻¹ := by gcongr
-    _ = 2 * (P.G₀.order d : ℝ≥0∞)⁻¹ := by ring
+        (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) :=
+  P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
+    (fun d => qDbdhiReal_identity_apply P degree d n)
+    (fun d => qDbdhiRandom_identity_apply P degree d n)
 
 /-- Under `PairingGroupFamily.QDBDHI`, the expected inverse group order
 `(∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal` is negligible. -/
