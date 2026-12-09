@@ -63,7 +63,10 @@ register_result "st-connectivity-monotone-separation" where
     st-connectivity matching Karchmer and Wigderson's depth lower bound"
   topic := "circuit complexity"
   sources := [
-    { paper := KarchmerWigderson1990, theorem := unverified, locator := unverified }
+    { paper := KarchmerWigderson1990,
+      theorem := "Introduction: the upper bound and the separation; Section 4.1: the protocol",
+      locator := "journal version, SIAM J. Discrete Math. 3(2), pp. 256 and 260; scan at \
+        https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/KW90/KW90.pdf" }
   ]
   theorems := [
     Cslib.Circuits.Monotone.MonotoneNC_one_ssubset_MonotoneAC_one,
@@ -74,9 +77,8 @@ register_result "st-connectivity-monotone-separation" where
     Cslib.Circuits.Monotone.exists_unbounded_computes_stConnectivity,
     Cslib.Circuits.Monotone.eformulaDepth_stConnectivity_le
   ]
-  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
-    only the abstract of the paper. That its introduction draws the separation rests on the \
-    record of the entry st-connectivity-monotone-depth."
+  reviewNote := "Not yet checked against the source by a non-author. An authoring agent read \
+    pp. 255–256 and 260 of the journal scan; the file holds another paper before this one."
   scope := "Nonuniform classes of languages over bits, decided at every input length n by \
     circuits of polynomially bounded size: monotone NC^i has AND and OR gates of fan-in two and \
     constants, monotone AC^i has AND and OR gates of any fan-in, and the depth is at most a \
@@ -88,5 +90,8 @@ register_result "st-connectivity-monotone-separation" where
     d = ⌈log₂ N⌉: fan-in two circuits of depth at most d(d+1)+1 and at most N² + 2dN³ gates, \
     formulas of depth at most d(d+1)+1 with constants free, and unbounded fan-in circuits of \
     depth at most 2d+1 and at most N² + dN²(N+1) gates. The upper bounds are repeated squaring \
-    of the adjacency matrix. Not claimed: uniformity of the circuits, the inclusion of all of \
-    monotone AC^1 in monotone NC^2, and the directed problem (#890)."
+    of the adjacency matrix. The source's introduction states monotone circuits of size \
+    O(n² log n) and depth O(log² n). That depth is proved here and that size is not: the \
+    fan-in two circuits here have O(N³ log N) gates. Not claimed: the size O(n² log n), \
+    uniformity of the circuits, the inclusion of all of monotone AC^1 in monotone NC^2, and \
+    the directed problem (#890)."

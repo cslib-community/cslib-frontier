@@ -38,6 +38,11 @@ So the language of st-connectivity is in monotone `NC²` and in monotone `AC¹` 
 bound, not in monotone `NC¹`. Hence **monotone `NC¹` is strictly contained in monotone `AC¹`**
 (`Monotone.MonotoneNC_one_ssubset_MonotoneAC_one`). The classes are nonuniform.
 
+The introduction of [Karchmer and Wigderson][KarchmerWigderson1990] (p. 256) says that
+st-connectivity has monotone circuits of size `O(N² log N)` and depth `O(log² N)`, and draws this
+separation; their Section 4.1 describes the protocol that powers the adjacency matrix. The depth
+here is of that order. The size bound is not proved here: these circuits have `O(N³ log N)` gates.
+
 ## Main definitions
 
 * `Cslib.Circuits.Monotone.stConnectivityLanguage`: st-connectivity on adjacency bits as a

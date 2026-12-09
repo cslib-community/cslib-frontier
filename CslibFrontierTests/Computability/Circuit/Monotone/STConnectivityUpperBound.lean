@@ -10,14 +10,14 @@ module
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivityUpperBound
 import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
-set_option linter.privateModule false
-
 /-!
 # Verification tests for monotone st-connectivity circuits
 
 The boundary behaviour of `stConnectivityLanguage` (the one edge on two vertices, and a length that
 is no number of pairs) and the empty conjunction and disjunction of the unbounded fan-in basis.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.STConnectivityUpperBound
 
