@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
@@ -500,6 +501,30 @@ theorem isQueryBounded_twoQueryRandomMACForger (k : ℕ) :
     · rw [OracleComp.isCostBounded_map_iff]
       exact ProbOracleComp.IsQueryBounded.query ((), List.replicate k true)
     · exact OracleComp.IsCostBounded.pure _ 0
+
+-- `randomMAC.verify` rejects a non-canonical empty word even when the underlying verifier accepts.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg : List Bool) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg [] = false := by
+  simp [NonceMACScheme.randomMAC]
+
+-- `randomMAC.verify` rejects a canonically framed tag whose nonce has the wrong length.
+example (M : NonceMACScheme) (nonceLenOfKey : List Bool → ℕ)
+    (hpoly : ComputableInPolyTime nonceLenOfKey encBits encUnary)
+    (hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, nonceLenOfKey sk = M.nonceLen n)
+    (sk msg nonce tag : List Bool) (hnl : nonce.length ≠ nonceLenOfKey sk) :
+    (M.randomMAC nonceLenOfKey hpoly hlen).verify sk msg
+      (encProd encBits encBits (nonce, tag)) = false := by
+  simp [NonceMACScheme.randomMAC, encProd_apply, encBits_apply, undelimit_delimit_append, hnl]
+
+-- `randomNonceForger` preserves the query budget of `twoQueryRandomMACForger`.
+example (k : ℕ) :
+    (NonceMACScheme.randomNonceForger id id (fun n _ => n)
+      twoQueryRandomMACForger k []).IsQueryBounded 2 :=
+  NonceMACScheme.isQueryBounded_randomNonceForger id id (fun n _ => n)
+    (isQueryBounded_twoQueryRandomMACForger k)
 
 -- Concrete `IsOraclePPT` admissibility check for `prfRandomNonceToPrfDistinguisher` on the
 -- two-query adaptive `Forger` and `BitString.LinearHash.wordHash`.
