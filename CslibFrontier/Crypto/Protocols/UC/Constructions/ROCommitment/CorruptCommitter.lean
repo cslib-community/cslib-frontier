@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Union
@@ -277,8 +278,7 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
       · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
         · rw [corruptRouter_handle_inl_of_mem _ _ h0]
-          erw [StateT.run_pure, Machine.closeEval_pure]
-          simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
+          uc_norm [c0Step, ↓reduceIte]
         · cases x <;> cases hr : s.recState <;>
           refine Eq.trans ?_
             (closeEval_real_inl_pure saltBits outBits κ {0} h1 _ _ _ _ _ (by exact rfl)).symm <;>
@@ -289,9 +289,7 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
         case deliverOpen.committed o h =>
           erw [closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h o
             { secParam := κ, cache := s.cache } rfl (Or.inl h0)]
-          simp only [c0Step, hr, ↓reduceIte, decide_eq_true_eq, PMF.map_comp]
-          rw [← c0Eval_map_fst outBits κ o s, PMF.map_comp]
-          rfl
+          uc_norm [c0Step, hr, ↓reduceIte, decide_eq_true_eq, ← c0Eval_map_fst outBits κ o s]
         -- Every other network message is a pure step of the receiver.
         all_goals
           refine Eq.trans ?_
@@ -299,14 +297,10 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
           simp [c0Step, hr, PMF.pure_map]
       · erw [closeEval_real_roParty]
         rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-        · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
-          rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]
-          rfl
+        · uc_norm [c0Step, h0, ↓reduceIte, ← c0Eval_map_fst outBits κ q s]
         · simp [c0Step, h1, one_ne_zero, PMF.pure_map, Prod.map]
       · erw [closeEval_real_roBackdoor]
-        simp only [c0Step, PMF.map_comp]
-        rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]
-        rfl) (Z κ z) _)
+        uc_norm [c0Step, ← c0Eval_map_fst outBits κ q s]) (Z κ z) _)
 
 private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (Z : Environment 2 CommitmentInput CommitmentOutput
@@ -353,9 +347,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     dsimp only [rep]
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · erw [execMachine_handle_inl_of_mem _ _ _ _ h0]
-        erw [StateT.run_pure, Machine.closeEval_pure]
-        simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
+      · erw [execMachine_handle_inl_of_mem _ _ _ _ h0]; uc_norm [c0Step, ↓reduceIte]
       · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h1 x]
         obtain ⟨cache, rec, ext⟩ := s
         cases rec
@@ -368,54 +360,38 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       case deliverCommit.waiting c =>
         erw [Machine.closeEval_comp_handle]
         simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
-          StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
-        erw [Machine.runFrom_bind, Machine.closeEval_bind,
-          closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
-        simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
-          ProbComp.eval_pure, PMF.pure_map]
-        erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-          closeEval_ideal_queryNet_inr fcom κ {0} .deliverCommit]
-        simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
-          ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
-        erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+          StateT.run, c0Step]
+        uc_norm [corruptRouter_handle_inr_inl_of_mem _ _ h0, corruptRouter_handle_inr_inr]
+        uc_norm [IdealFunctionality.toProtocol, fcom, fcomVal, ValComState.stepInput,
+          ValComState.stepBackdoor, ValComState.applyDeliverCommit, ValComState.committed,
+          StateT.run, h0, ↓reduceIte, eq_self]
       case deliverOpen.committed o h =>
         erw [Machine.closeEval_comp_handle]
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
-          StateT.run, c0Step, Bool.false_eq_true, Machine.liftRightProgram_bind]
-        erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_simROEval]
-        simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.map_comp]
+        uc_norm [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte, StateT.run,
+          c0Step, Bool.false_eq_true]
+        erw [closeEval_simROEval]
+        uc_norm
         rw [← c0Eval_map_fst outBits κ o s, PMF.bind_map, PMF.map]
         refine congrArg (PMF.bind _) (funext fun ⟨v, cache', bad⟩ => ?_)
         dsimp only [Function.comp_apply, Prod.map]
         by_cases hcond : v = h ∧ s.extracted = some o.1
-        · simp only [hcond.1, hcond.2, and_self, decide_true, ↓reduceIte,
-            Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
-          erw [Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
-          simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
-            StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
-          erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_ideal_queryNet_inr fcom κ {0} .deliverOpen]
-          simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
-            StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
-          erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-        · simp only [hcond, decide_false, Bool.false_eq_true, ↓reduceIte,
-            Machine.liftRightProgram_pure]
-          erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+        · uc_norm [hcond.1, hcond.2, and_self, decide_true, ↓reduceIte,
+            corruptRouter_handle_inr_inl_of_mem _ _ h0, corruptRouter_handle_inr_inr]
+          uc_norm [IdealFunctionality.toProtocol, fcom, fcomVal, ValComState.stepInput,
+            ValComState.applyOpen, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
+            StateT.run, h0, eq_self, Bool.true_and, ↓reduceIte]
+        · uc_norm [hcond, decide_false, Bool.false_eq_true, ↓reduceIte]
       -- The remaining network messages leave the simulator idle.
       all_goals
         erw [Machine.closeEval_comp_handle]
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
-          StateT.run, Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
-        erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+        uc_norm [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte, StateT.run,
+          c0Step, Prod.map]
     · erw [closeEval_ideal_roParty]
       rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
-        rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]; rfl
+      · uc_norm [c0Step, h0, ↓reduceIte, ← c0Eval_map_fst outBits κ q s]
       · simp [c0Step, h1, one_ne_zero, PMF.pure_map, Prod.map]; rfl
     · erw [closeEval_ideal_roBackdoor]
-      simp only [c0Step, PMF.map_comp]
-      rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]; rfl
+      uc_norm [c0Step, ← c0Eval_map_fst outBits κ q s]
   have hinv0 : inv { cache := [], recState := .waiting, extracted := none } := fun _ h => by cases h
   exact (c0_runWith_map_fst false outBits κ (Z κ z) _).trans
     (ProbOracleComp.runWith_map_fst_of_invariant

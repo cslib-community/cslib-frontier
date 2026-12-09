@@ -228,12 +228,25 @@ operating system, architecture and base image family (`ImageOS`), not the runner
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
 merge-group handoffs.
 
-Larger runners are billed per minute even in public repositories. If the organization's Actions
+Larger runners are billed per minute even in public repositories. The lightweight orchestration
+jobs in `lean_action_ci.yml` (`select-checks`, `cache-origin-checks`, `source-checks`,
+`prune-lake-caches`, `ci-checks`, `publish-gcs-cache`, `publish-mit-cache`, and `pr-notices`)
+and `check-title` in `pr-title.yml` can likewise be moved off `ubuntu-latest` by setting
+`CONTROL_RUNNER` (fork PRs, manual `workflow_dispatch` runs, `cold-cache-gate`, and
+`publish-bump-cache` stay on `ubuntu-latest`). `CONTROL_RUNNER` must name an ephemeral `Linux-X64`
+runner with `gh`, `gcloud` (`publish-gcs-cache`), `curl` (`publish-mit-cache`), `go` /
+`actions/setup-go`, and `node` plus passwordless `sudo`/`apt-get` (`cache-origin-checks`);
+`Linux-X64` keeps `select-checks`'s `LAKE_KEY_PREFIX` (`${{ runner.os }}-${{ runner.arch }}`)
+aligned with `cold-cache-gate` and `lean-checks`, and ephemerality isolates PR `source-checks` /
+`cache-origin-checks` from privileged `main` jobs (`prune-lake-caches`, `publish-gcs-cache`,
+`publish-mit-cache`). If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
-`main` shows a failed run and publishes no cache, a `docs` run fails without deploying, and merge
-groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
+`main` shows a failed run and publishes no cache, a `docs` run fails without deploying,
+`CONTROL_RUNNER` outages stall `main`, `merge_group`, and same-repo `pull_request` runs at
+`select-checks`/`source-checks`/`ci-checks`/`check-title` until `CONTROL_RUNNER` is deleted, and
+merge groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
 repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
-`PR_BUILD_RUNNER` or `DOCS_BUILD_RUNNER`) to return that event to the
+`PR_BUILD_RUNNER`, `DOCS_BUILD_RUNNER` or `CONTROL_RUNNER`) to return that event to the
 standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
@@ -289,7 +302,10 @@ misses were in the first seven hours), and no job saw a file written by a merge-
 After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
 pull-request and merge-group Lean builds until `main` has saved the `.lake/packages` entry for
 the new pins, which it does after its first successful build on them, so that they do not compile
-from scratch. The limits and release conditions are in
+from scratch. The `cold-cache` step inside `select-checks` first runs `cold_cache_gate.py
+--should-wait` and skips `cold-cache-gate` (`needed=false`) whenever the snapshot already exists,
+this commit itself changes the pins, or no `main` build is running (failing safe to `cold-cache-gate`
+on probe failure or timeout). The limits and release conditions are in
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 

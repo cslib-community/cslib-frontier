@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import Mathlib.Analysis.Asymptotics.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 
 /-!
@@ -234,9 +235,7 @@ theorem goemansWilliamson_curve_guarantee {ι V F : Type*} [Fintype ι]
           (∑ e : ι, w e) * (θ / Real.pi) +
             2 / (Real.pi * Real.sin θ) *
               (sdpValue ends w v - (∑ e : ι, w e) * (1 / 2 - 1 / 2 * Real.cos θ)) := by
-        simp only [sdpValue, Finset.sum_mul, Finset.mul_sum,
-          ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun e _ => by ring
+        sum_ring [sdpValue]
       rw [hexp, sdpFraction]
       field_simp [hsum.ne', Real.pi_ne_zero, hsin_pos.ne']
     have hdiv := div_le_div_of_nonneg_right hsum_le hsum.le

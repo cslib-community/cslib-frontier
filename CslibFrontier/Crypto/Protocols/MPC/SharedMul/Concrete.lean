@@ -292,14 +292,8 @@ theorem not_indistinguishableWithin_detZeroMul_pairTarget {m : ℕ} {I : Finset 
     change PMF.pure (decide ((0 : Bool) + ((0 : Bool) + pairTarget y i₀ j₀) =
       pairTarget x i₀ j₀)) = _
     rw [zero_add, zero_add]
-  have hg1 : detZeroMulRealGame m I x (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
-      PMF.pure true := by
-    simpa using heval x
-  have hg2 : detZeroMulRealGame m I x' (pairTargetDistinguisher I hj hi₀ (pairTarget x i₀ j₀)) n =
-      PMF.pure false := by
-    simpa [hne.symm] using heval x'
-  exact Game.IndistinguishableWithin.not_of_lt n res _ hD
-    (by rwa [hg1, hg2, Game.advantage_pure_of_ne Bool.false_ne_true.symm])
+  refine Game.IndistinguishableWithin.not_of_lt n res _ hD ?_
+  simpa [heval x, heval x', hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 end Attacks
 

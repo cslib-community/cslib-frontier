@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import Mathlib.Data.Nat.Bitwise
 public import Mathlib.Order.Interval.Set.Basic
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
@@ -777,7 +777,7 @@ theorem offsetSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
   have hbOff_lt := bitOffset_lt (k := k) (idx := idx) hw
   have hwo : (idx / w) * k + ((idx % w) * k) / w = wordOffset k w idx := rfl
   have hbo : ((idx % w) * k) % w = bitOffset k w idx := rfl
-  wram_exec [offsetSetupCode, hbase, hr1, hr8, hr9, hwo, hbo]
+  wram_exec * [offsetSetupCode, hwo, hbo]
   wram_simp [hbase, hr1, hr8, hr9]
 
 /-- `addrSetupCode` executes deterministically in at most `25` instructions. -/
@@ -799,8 +799,6 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
       x₁.regs 6 = lowWidth k w idx ∧
       x₁.regs 7 = 2 ^ lowWidth k w idx - 1 ∧
       x₁.regs 8 = 2 ^ highWidth k w idx - 1 := by
-  obtain ⟨s14, he_off, hmem14, hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hs14_8, hs14_9⟩ :=
-    offsetSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 hfit_idx hfit_end
   have hbOff_lt : bitOffset k w idx < w := bitOffset_lt hw
   have hk0_le_k : lowWidth k w idx ≤ k := Nat.min_le_left _ _
   have hk1_lt_w : highWidth k w idx < w := highWidth_lt hw hkw
@@ -814,15 +812,17 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
     omega
   refine WP.exists_execWithin ?_
   unfold addrSetupCode maskSetupCode
-  refine WP.seq (WP.of_execWithin he_off.within ?_)
-  wram_exec -split [hs14_5, hs14_8]
+  wram_call ((offsetSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 hfit_idx hfit_end).imp
+      fun _ h => ⟨h.1.within, h.2⟩)
+    with s14 ⟨hmem14, hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hs14_8, hs14_9⟩
+  wram_exec * -split
   refine WP.cut (fun y t => t ≤ 3 ∧
     y = (s14.set 6 (w - bitOffset k w idx)).set 6 (lowWidth k w idx)) ?_ ?_
-  · wram_exec [hs14_9]
+  · wram_exec *
     · rw [lowWidth, Nat.min_eq_left hc.le]
     · rw [lowWidth, Nat.min_eq_right (by omega)]
   · rintro y t ⟨ht, rfl⟩
-    wram_exec [hs14_9, hk1, hsum, Nat.one_shiftLeft, Nat.one_le_two_pow]
+    wram_exec * [hk1, hsum, Nat.one_shiftLeft, Nat.one_le_two_pow]
     all_goals wram_simp [hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hmem14, hc, pow_zero]
 
 private def codeAddrIn {B : Basis} {r : ℕ} (P : Fin r → Prop) : Code B r → Prop
@@ -911,7 +911,7 @@ theorem readPackedCode_execBounded {base offset N k w idx L : ℕ} {x : Data 10}
       x₂.regs 2 = readPacked (base + offset) k w x.mem idx := by
     refine WP.exists_execWithin ?_
     unfold readPackedFinishCode
-    wram_exec [hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    wram_exec * [hmem₁]
     wram_simp [hr0, hr1', hmem₁, readPacked, readBitSlice]
     rfl
   refine ⟨x₂, (ExecBounded.of_execWithin_regOnly hreg_addr hex₁).seq
@@ -919,10 +919,8 @@ theorem readPackedCode_execBounded {base offset N k w idx L : ℕ} {x : Data 10}
       (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
       (fun a ha => by
         rcases ha with rfl | rfl
-        · rw [hr3]
-          omega
-        · rw [hr4]
-          exact hbound₁)),
+        · exact hr3 ▸ by omega
+        · exact hr4 ▸ hbound₁)),
     hmem₂, hr0₂, hr1₂, hr2₂⟩
 
 /-- `writePackedCode` runs in `≤ 45` instructions with all loads/stores `< L`, updating `x.mem` to
@@ -952,7 +950,7 @@ theorem writePackedCode_execBounded {base offset N k w idx val L : ℕ} {x : Dat
       x₂.regs 0 = base + offset ∧ x₂.regs 1 = idx ∧ x₂.regs 2 = val := by
     refine WP.exists_execWithin ?_
     unfold writePackedFinishCode
-    wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    wram_exec * [hr2'.trans hr2, hmem₁]
     refine ⟨?_, by wram_simp [hr0, hr1', hr2'.trans hr2]⟩
     simp only [Data.write_mem, Data.set_mem, hmem₁, writePacked, writeBitSlice,
       Function.update_of_ne hne]
@@ -962,10 +960,8 @@ theorem writePackedCode_execBounded {base offset N k w idx val L : ℕ} {x : Dat
       (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
       (fun a ha => by
         rcases ha with rfl | rfl
-        · rw [hr3]
-          omega
-        · rw [hr4]
-          exact hbound₁)),
+        · exact hr3 ▸ by omega
+        · exact hr4 ▸ hbound₁)),
     hmem₂, hr0₂, hr1₂, hr2₂⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray

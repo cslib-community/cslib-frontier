@@ -31,6 +31,13 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 open scoped BigOperators
 
+attribute [local wram_arith] memoryEnd resultBase stackBase valueBase recordBase directoryBase
+  QueriedProduct.memoryEnd QueriedProduct.stampBase QueriedProduct.scratchBase
+  QueriedProduct.outputBase QueriedProduct.groupedBase QueriedProduct.originalBase
+  QueriedProduct.codeBase QueriedProduct.offsetBase QueriedProduct.inputEnd timeBound
+  frontTime snapshotFrontTime QueriedProduct.routingTimeBound
+  QueriedProduct.snapshotTime QueriedProduct.routingFromSnapshotTime
+
 private theorem buffer_order (L m t N Q : ℕ) :
     BandPreparation.memoryEnd L m N ≤ directoryBase L m N Q ∧
     QueriedProduct.snapshotBase L m N Q + QueriedProduct.inputEnd m N Q ≤
@@ -40,13 +47,7 @@ private theorem buffer_order (L m t N Q : ℕ) :
     QueriedProduct.outputBase L m N Q + Q ≤ directoryBase L m N Q ∧
     directoryBase L m N Q ≤ valueBase L m t N Q ∧
     valueBase L m t N Q ≤ memoryEnd L m t N Q := by
-  have hs := QueriedProduct.producers_le_snapshot L m N Q
-  have hT := Nat.zero_le (10 ^ L)
-  dsimp only [memoryEnd, resultBase, stackBase, valueBase, recordBase, directoryBase,
-    QueriedProduct.memoryEnd, QueriedProduct.stampBase, QueriedProduct.scratchBase,
-    QueriedProduct.outputBase, QueriedProduct.groupedBase, QueriedProduct.originalBase,
-    QueriedProduct.codeBase, QueriedProduct.offsetBase]
-  omega
+  wram_omega [QueriedProduct.producers_le_snapshot L m N Q, Nat.zero_le (10 ^ L)]
 
 /-- Remaining source allowance after layout and the original snapshot copy. -/
 @[expose] def snapshotTimeBound (L m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) : ℕ :=
@@ -54,6 +55,8 @@ private theorem buffer_order (L m t N Q : ℕ) :
     ((∑ j ∈ Finset.range (Cslib.Algorithms.MatrixMultiplication.Schonhage.numBands L m N ^ 2),
       BoxProduct.tileCharge L m t qs j) + 2) + (9 * qs.length + 3) +
     (7 * QueriedProduct.inputEnd m N qs.length + 12)
+
+attribute [local wram_arith] snapshotTimeBound
 
 /-- Execute the unchanged product back end from an actually gathered snapshot. -/
 theorem exec_fromSnapshot {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t ≤ m) (bits : Bool)
@@ -95,7 +98,7 @@ theorem exec_fromSnapshot {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : 
   wram_call (QueriedProduct.exec_reconstruct X Y qs old v vp vg (fun i => (rv i).2) va
       (old_fits hfit)) with o ⟨op, oa, oframe⟩
   wram_call (exec_restoreInput o op (by regs_frame) hfit) with y ⟨yp, ym⟩
-  refine ⟨by unfold snapshotTimeBound; omega, yp, by regs_frame,
+  refine ⟨by wram_omega, yp, by regs_frame,
     fun i => by
       rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega)]
       exact oa i,
@@ -109,7 +112,7 @@ theorem exec_fromSnapshot {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : 
     by rw [ym, Function.update_self],
     fun a ha => by
       rw [ym, Function.update_of_ne (by omega), ArrayCopy.copyPrefix_outside (by omega),
-        oframe _ (Or.inr (by unfold QueriedProduct.scratchBase; omega)),
+        oframe _ (Or.inr (by wram_omega)),
         vf _ (by omega) (by omega), gf _ (by omega), rf _ (Or.inr (by omega))]⟩
 
 /-- One fixed native program computes exact original-order signed matrix products from
@@ -134,19 +137,13 @@ theorem exec {w L m t N A : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t ≤ m) (bit
   have horder := QueriedProduct.producers_le_snapshot L m N qs.length
   obtain ⟨y, hy, yp, yt, ya, yi, ythreshold, yf⟩ :=
     exec_fromSnapshot hw hm ht bits X Y qs x.mem s hinput sp st
-      (fun a ha hb => (sf a (Or.inl (by
-        unfold QueriedProduct.inputEnd at horder; omega))).trans
-          (hinput a ha (by unfold QueriedProduct.inputEnd; omega)))
+      (fun a ha hb => (sf a (Or.inl (by wram_omega))).trans (hinput a ha (by wram_omega)))
       ss hX hY hbits hmag hfit
   refine ⟨y, ?_, yp, yt, ya, fun a ha => ?_⟩
   · exact match hs, hy with
       | ⟨_, hhs, Cslib.Program.Exec.seq hu (.seq hp (.seq hl hs))⟩,
         ⟨_, hhy, Cslib.Program.Exec.seq (.seq hr hf) ht⟩ =>
-        ⟨_, by
-            unfold timeBound snapshotTimeBound frontTime snapshotFrontTime
-              QueriedProduct.routingTimeBound QueriedProduct.snapshotTime
-              QueriedProduct.routingFromSnapshotTime at *
-            omega,
+        ⟨_, by wram_omega,
           .seq (.seq hu (.seq (.seq hp (.seq hl (.seq hs hr))) hf)) ht⟩
   · rcases lt_trichotomy a (QueriedProduct.inputEnd m N qs.length) with hi | rfl | hi
     · exact yi a hi

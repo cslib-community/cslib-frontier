@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.Ring.Int
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Vanishing of bounded signed radix sums
@@ -39,11 +39,7 @@ theorem eq_zero_of_sum_mul_pow_eq_zero :
     have hK : 0 < K := lt_of_le_of_lt (abs_nonneg (a 0)) (ha 0 (Nat.zero_lt_succ n))
     have hsplit : ∑ i ∈ Finset.range (n + 1), a i * K ^ i =
         K * ∑ i ∈ Finset.range n, a (i + 1) * K ^ i + a 0 := by
-      rw [Finset.sum_range_succ', pow_zero, mul_one, Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [pow_succ']
-      ring
+      sum_ring [Finset.sum_range_succ', pow_succ']
     have ha0_dvd : K ∣ a 0 :=
       ⟨-(∑ i ∈ Finset.range n, a (i + 1) * K ^ i), by linarith [hsum, hsplit]⟩
     have ha0 : a 0 = 0 := by
