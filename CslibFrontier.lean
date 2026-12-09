@@ -9063,6 +9063,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 public import CslibFrontier.Algorithms.Recursion.StackScheme
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Search
 public import CslibFrontier.GameTheory.Mechanism.Holmstrom
 public import CslibFrontier.Foundations.Data.List.MergeSort
