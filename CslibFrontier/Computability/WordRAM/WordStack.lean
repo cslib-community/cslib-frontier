@@ -276,13 +276,11 @@ theorem push_exec {α : Type*} {k w baseAddr cap : ℕ} [NeZero k] (R : RecordSp
       Modifies (Block.mk baseAddr (cap * k)).footprint x.mem y.mem ∧
       ∀ i, ¬PushLocal top cursor i → y.regs i = x.regs i := by
   have hslot_le : (items.length + 1) * k ≤ cap * k := Nat.mul_le_mul_right k hcap
-  obtain ⟨y, hy, hytop, hymem, hmod_slot, hyregs⟩ :=
-    pushWords_exec base top cursor width one fields x
-      hbase_cur htop_cur hone_cur hfields_cur hbase htop hwidth hone
-      (hfit.of_le (by omega))
-  have hwords : (fun i => x.regs (fields i)) = R.toWords v := funext hfields
-  rw [hwords] at hymem
   have hnk : items.length * k + k = (items.length + 1) * k := (Nat.succ_mul _ _).symm
+  obtain ⟨y, hy, hytop, hymem, hmod_slot, hyregs⟩ :=
+    pushWords_exec (w := w) base top cursor width one fields x
+      hbase_cur htop_cur hone_cur hfields_cur hbase htop hwidth hone (by fits)
+  simp only [hfields] at hymem
   refine ⟨y, hy, hytop, hymem ▸ hstack.push_write v, hymem,
     fun a ha => hmod_slot a (mt (fun ha => ?_) ha), hyregs⟩
   simp only [Block.mem_footprint, Block.Owns] at ha ⊢
