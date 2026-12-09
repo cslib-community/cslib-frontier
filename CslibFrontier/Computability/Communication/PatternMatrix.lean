@@ -400,7 +400,7 @@ private theorem sum_sq_patternMatrix_mul_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fi
         · simp
         · intro T _ hT; simp [Ne.symm hT]
         · intro h; exact (h (mem_univ _)).elim
-      sum_ring [hpx, hre]
+      sum_ring [hre]
     rw [hfiber]
     have hcoeff_le (T : Finset (Fin n × Fin k)) :
         ∑ S : Finset (Fin n), ∑ V : Fin n → Fin k,

@@ -186,7 +186,7 @@ private theorem mixedDefect_le_average_map (φ : AlgState A)
     have hfib (g : α → β → ℝ) :
         (∑ c : γ, ∑ b : β, ∑ a with f x a = c, g a b) = ∑ a : α, ∑ b : β, g a b := by
       rw [← sum_fiberwise univ (f x) fun a => ∑ b, g a b]
-      sum_ring
+      exact sum_congr rfl fun c _ => sum_comm
     have hthird :
         (∑ c : γ, ∑ b : β, ∑ a' with f x a' = c,
           ∑ a with f x a = c, (φ (q b * p a * q b * r a')).re) =

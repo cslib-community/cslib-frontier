@@ -99,7 +99,7 @@ private lemma sum_card_filter_sq_le [DecidableEq Y] [Nonempty Seed] {h : Seed �
     ∑ p : Seed × Y, (#{w ∈ S | h p.1 w = p.2} : ℝ) ^ 2 ≤
       (Fintype.card Seed : ℝ) * (#S + #S * (#S - 1) / (Fintype.card Y : ℝ)) := by
   classical
-  rw [sum_card_filter_sq_eq]
+  rw [sum_card_filter_sq_eq, Finset.sum_comm]
   have hdiag : ∑ w ∈ S, ∑ w' ∈ S, ∑ s : Seed, (if h s w = h s w' then (1 : ℝ) else 0) =
       (Fintype.card Seed : ℝ) * #S +
         ∑ p ∈ S.offDiag, ∑ s : Seed, (if h s p.1 = h s p.2 then (1 : ℝ) else 0) := by
@@ -129,9 +129,9 @@ private lemma sum_card_filter_sq_le [DecidableEq Y] [Nonempty Seed] {h : Seed �
       _ = (Fintype.card Seed : ℝ) * (#S * (#S - 1) / (Fintype.card Y : ℝ)) := by
           rw [Finset.offDiag_card, Nat.cast_sub (Nat.le_mul_self _), Nat.cast_mul]
           ring
-  have hcomm : ∑ s : Seed, ∑ w ∈ S, ∑ w' ∈ S, (if h s w = h s w' then (1 : ℝ) else 0) =
-      ∑ w ∈ S, ∑ w' ∈ S, ∑ s : Seed, (if h s w = h s w' then (1 : ℝ) else 0) := by
-    sum_ring
+  have hcomm : ∑ w ∈ S, ∑ s : Seed, ∑ w' ∈ S, (if h s w = h s w' then (1 : ℝ) else 0) =
+      ∑ w ∈ S, ∑ w' ∈ S, ∑ s : Seed, (if h s w = h s w' then (1 : ℝ) else 0) :=
+    Finset.sum_congr rfl fun _ _ => Finset.sum_comm
   rw [hcomm, hdiag]
   linarith
 

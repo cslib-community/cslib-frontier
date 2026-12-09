@@ -580,9 +580,7 @@ theorem ballsIntoBins_tail_ge_half_of_one_le {n B d : ℕ} [NeZero B]
     simp only [w, p, one_div_pow, Nat.cast_mul, Nat.cast_pow]
     ring
   have hEY : ∑ A : Fin n → Fin B, w * Y A = (B : ℝ) * p := by
-    simp only [Y, mul_sum]
-    rw [sum_comm]
-    simp only [hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    sum_ring [Y, hbin, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
   have hEY2 : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =
       (B : ℝ) * p + (B : ℝ) * ((B : ℝ) - 1) * q := by
     have hmid : ∑ A : Fin n → Fin B, w * (Y A) ^ 2 =

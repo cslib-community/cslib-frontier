@@ -26,6 +26,10 @@ can be restricted to the original players, as in [JNVWY2020LowIndividualDegree, 
 
 public section
 
+private theorem ite_add_div_two (p : Prop) [Decidable p] (x y : ℝ) :
+    (if p then (x + y) / 2 else 0) = (if p then x else 0) / 2 + (if p then y else 0) / 2 := by
+  split_ifs <;> ring
+
 namespace Cslib.PCP.QuantumStrategy
 
 open Cslib.Quantum Matrix Finset
@@ -174,10 +178,7 @@ theorem symmetrize_agreement {V : Type*} [Fintype V] [DecidableEq V]
       Complex.div_ofNat_re, Complex.add_re]
     rfl
   classical
-  have hite (p : Prop) [Decidable p] (x y : ℝ) :
-      (if p then (x + y) / 2 else 0) = (if p then x else 0) / 2 + (if p then y else 0) / 2 := by
-    split_ifs <;> ring
-  sum_ring [Measurement.agreement_map_map, h, hite, eq_comm (a := g _)]
+  sum_ring [Measurement.agreement_map_map, h, ite_add_div_two, eq_comm (a := g _)]
 
 end Cslib.PCP.QuantumStrategy
 
@@ -207,12 +208,10 @@ theorem quantumWinProb_symmetrize (G : TwoProverGame Q Q A A)
     refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
     rw [hquestions, Finset.sum_comm]
     exact congrArg _ (sum_congr rfl fun a _ => sum_congr rfl fun b _ => by rw [haccepts])
-  have hite (p : Prop) [Decidable p] (x y : ℝ) :
-      (if p then (x + y) / 2 else 0) = (if p then x else 0) / 2 + (if p then y else 0) / 2 := by
-    split_ifs <;> ring
   have hsum : G.quantumWinProb S.symmetrize = score S.prob / 2 + score rev / 2 := by
     rw [quantumWinProb_eq_sum]
-    sum_ring [← QuantumStrategy.prob_eq, QuantumStrategy.symmetrize_prob, hite, score, rev]
+    sum_ring [← QuantumStrategy.prob_eq, QuantumStrategy.symmetrize_prob, ite_add_div_two,
+      score, rev]
   rw [hsum, hrev, quantumWinProb_eq_sum]
   simp only [← QuantumStrategy.prob_eq, score]
   ring
