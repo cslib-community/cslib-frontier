@@ -4,9 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.AntiHadamard
-
+module
 -- upstream: local-only (tests)
+
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.AntiHadamard
 
 /-!
 # Tests for Anti-Hadamard and PTF Integer Weight Bound modules
@@ -14,7 +21,16 @@ import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.AntiHadamard
 
 namespace CslibFrontierTests
 
--- Basic sanity check for antiHadamardMatrix definition or related theorems
-example : True := trivial
+open Cslib.BitString
+
+example :
+    antiHadamardMatrix (1 : Matrix (Fin 1) (Fin 1) ℤ) false 0 0 = 0 ∨
+      antiHadamardMatrix (1 : Matrix (Fin 1) (Fin 1) ℤ) false 0 0 = 1 :=
+  antiHadamardMatrix_mem_zero_one 1 false 0 0
+
+example :
+    antiHadamardMatrix (1 : Matrix (Fin 1) (Fin 1) ℤ) true 0 0 = 0 ∨
+      antiHadamardMatrix (1 : Matrix (Fin 1) (Fin 1) ℤ) true 0 0 = 1 :=
+  antiHadamardMatrix_mem_zero_one 1 true 0 0
 
 end CslibFrontierTests

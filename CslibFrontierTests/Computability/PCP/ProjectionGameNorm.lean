@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.PCP.ProjectionGameNorm
+import CslibFrontier.Init
+import CslibFrontier.Computability.PCP.ProjectionGameNorm
 
 /-! Regression tests for ProjectionGameNorm. -/
 
@@ -16,17 +16,18 @@ namespace CslibFrontierTests.ProjectionGameNorm
 
 open Cslib.PCP ProjectionGame
 
-example {V AV : Type} [Fintype V] [Fintype AV] (g : V × AV → ℝ) : 0 ≤ norm22 g :=
-  norm22_nonneg g
+example :
+    norm22 (fun _ : Unit × Unit => (0 : ℝ)) = 0 := by
+  simp [norm22, norm22Sq]
 
-example {U V E AU AV : Type} [Fintype U] [Fintype V] [Fintype E] [Fintype AU] [Fintype AV]
-    [DecidableEq AV] (G : ProjectionGame U V E AU AV) (f : U → AU) (g₀ : V → AV) :
-    0 ≤ G.winFrac f g₀ :=
-  winFrac_nonneg G f g₀
+example :
+    ({ src := fun _ => (), dst := fun _ => (), proj := fun _ _ => () } :
+      ProjectionGame Unit Unit Unit Unit Unit).winFrac (fun _ => ()) (fun _ => ()) = 1 := by
+  simp [winFrac]
 
-example {U V E AU AV : Type} [Fintype U] [Fintype V] [Fintype E] [Fintype AU] [Fintype AV]
-    [Nonempty E] [DecidableEq U] [DecidableEq V] [DecidableEq AV]
-    [Nonempty AU] [Nonempty AV] (G : ProjectionGame U V E AU AV) : G.val ≤ 1 :=
-  val_le_one G
+example :
+    ({ src := fun _ => (), dst := fun _ => (), proj := fun _ _ => () } :
+      ProjectionGame Unit Unit Unit Unit Unit).val ≤ 1 :=
+  val_le_one _
 
 end CslibFrontierTests.ProjectionGameNorm
