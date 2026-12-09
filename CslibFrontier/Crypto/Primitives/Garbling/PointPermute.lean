@@ -364,7 +364,7 @@ theorem gb_eq_encodeGarbled (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
 /-! ### Encoding, evaluation and decoding on words -/
 
 /-- A list of `c` words of width `L`, flattened, has `c * L` bits. -/
-private theorem length_flatten_ofFn {c L : ℕ} (word : Fin c → List Bool)
+theorem length_flatten_ofFn {c L : ℕ} (word : Fin c → List Bool)
     (hword : ∀ j, (word j).length = L) : (List.ofFn word).flatten.length = c * L := by
   simp [List.length_flatten, List.sum_ofFn, hword]
 
@@ -477,7 +477,7 @@ private theorem gate_parts {w : ℕ} {a b rows : List Bool} (ha : a.length = w)
   rw [two_mul, ← List.drop_drop, List.append_assoc, List.drop_left, ← hb, List.drop_left]
 
 /-- An entry of a prefix of the labels of a labelling. -/
-private theorem getD_take_labels {k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {j i : ℕ}
+theorem getD_take_labels {k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {j i : ℕ}
     (hij : i < j) (hj : j ≤ n + s) :
     ((List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).take j).getD i [] =
       labelBits (A (Wire.ofNat i (by omega))) := by

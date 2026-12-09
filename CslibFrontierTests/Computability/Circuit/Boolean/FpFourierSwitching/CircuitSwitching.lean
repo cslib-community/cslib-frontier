@@ -22,7 +22,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.FpFourierSwitching.CircuitSwitching
 
-open Finset Cslib.Circuits.Boolean.FpFourierSwitching
+open Finset Cslib.Fourier Cslib.Circuits.Boolean.FpFourierSwitching
 
 /-- Depth-1 `FpCircuit 3 2` computing `(x₀ ∈ {1, 2}) ∧ ¬(x₁ ∈ {0})`. -/
 private def sampleCircuit : FpCircuit 3 2 where
@@ -90,7 +90,7 @@ private def litCircuit8 : FpCircuit 3 8 where
   out := ⟨0, by decide⟩
 
 example :
-    fpFourierTail (fun x => if litCircuit8.eval x then (1 : ℂ) else 0) 8 ≤ 1 / 2 := by
+    fourierTail (fun x => if litCircuit8.eval x then (1 : ℂ) else 0) 8 ≤ 1 / 2 := by
   have hdepth : litCircuit8.depth = 0 := by
     rw [FpCircuit.depth, FpCircuit.gateDepth]
     rfl

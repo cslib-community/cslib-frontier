@@ -92,7 +92,8 @@ noncomputable def hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux => do
   let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (H n key) (outLen n)) (A n aux)
+  ProbOracleComp.simulate
+    (precomposeWordOracleQuery (valid n) (H n key) (List.take (outLen n))) (A n aux)
 
 /-- The reduction's query budget is at most that of the original adversary. -/
 theorem isQueryBounded_hashThenPRFWordReduction (keyLen outLen : ℕ → ℕ)
@@ -122,12 +123,8 @@ theorem queriesSatisfy_hashThenPRFWordReduction
   intro key hkey
   rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hkey
   have hlen := BitString.length_of_mem_support_uniformList hkey
-  refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
-  unfold precomposeWordOracleQuery
-  split_ifs with hrequest
-  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query
-      (q := ((), H n key request.2)) (p := fun q => P q.2) (hH key request.2 hlen hrequest))
-  · exact OracleComp.QueriesSatisfy.pure _
+  exact ProbOracleComp.queriesSatisfy_simulate
+    (fun request => queriesSatisfy_precomposeWordOracleQuery (hH key request.2 hlen)) _
 
 /-- The word reduction is uniform strict oracle PPT when the hash evaluator, domain test and
 unary width schedules are polynomial-time, and the original adversary is strict oracle PPT. -/
@@ -142,7 +139,7 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
     IsOraclePPT encBool (hashThenPRFWordReduction keyLen outLen valid H A) := by
   have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p => ProbOracleComp.simulate
-        (precomposeWordOracleQuery (valid p.1.1) (H p.1.1 p.2) (outLen p.1.1))
+        (precomposeWordOracleQuery (valid p.1.1) (H p.1.1 p.2) (List.take (outLen p.1.1)))
         (A p.1.1 p.1.2)) :=
     hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
       (by realize_ppt)

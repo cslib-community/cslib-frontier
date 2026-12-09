@@ -11,9 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -128,11 +126,6 @@ noncomputable def weakToPrfDistinguisher (adversary : OracleDistinguisher) :
     (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
       (fun _ : Unit × List Bool => weakSampleQuery n)) (adversary n [])
 
-private theorem isOraclePPTOn_weakSampleQuery :
-    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun pair : (ℕ × List Bool) × (Unit × List Bool) => weakSampleQuery pair.1.1) := by
-  realize_ppt [weakSampleQuery]
-
 private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List Bool}
     (hreply : reply ∈ OracleComp.support (weakSampleQuery n)) : reply.length ≤ 2 * n + 2 := by
   supp_cases hreply [weakSampleQuery] with ⟨point, hpoint, _, ⟨raw, -, rfl⟩, rfl⟩
@@ -146,10 +139,10 @@ theorem isOraclePPT_weakToPrfDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (weakToPrfDistinguisher adversary) :=
   (IsOraclePPTOn.interpret_preprocess_open' (input := encProd encUnary encBits)
-    (handler := fun caller _ => weakSampleQuery caller.1)
+    (operationEncoding := encFinEnum Unit) (handler := fun caller _ => weakSampleQuery caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (resources := fun caller _ => 2 * caller.1 + 2)
-    hadversary (by fun_prop) isOraclePPTOn_weakSampleQuery (by fun_prop)
+    (resources := fun caller _ => 2 * caller.1 + 2) hadversary (by realize_ppt)
+    (by realize_ppt [weakSampleQuery]) (by realize_ppt)
     fun _ _ _ hreply => length_le_of_mem_support_weakSampleQuery hreply).isOraclePPT
 
 /-- Against any deterministic oracle with answers of width at most `n` on `n`-bit points,

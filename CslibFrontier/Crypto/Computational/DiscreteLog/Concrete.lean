@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -57,15 +58,13 @@ theorem inv_le_succProbability_discreteLogGame_zeroGuesser (setup : ℕ → PMF 
     {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
     (M : ℝ≥0)⁻¹ ≤ Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) := by
   classical
-  have hle : (M : ℝ≥0∞)⁻¹ ≤ (F.discreteLogGame setup F.dlogZeroGuesser n) true := by
-    simp only [discreteLogGame, dlogZeroGuesser, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      ProbComp.eval_pure, PMF.pure_bind]
-    refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
-    simp only [show (ofBits [] : ZMod (F.order d)) = 0 from Nat.cast_zero, PMF.bind_apply]
-    rw [tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [Ne.symm hα]]
-    simpa [PMF.uniformOfFintype_apply, ZMod.card] using
-      ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
-  rw [← ENNReal.toNNReal_natCast M, ← ENNReal.toNNReal_inv, Game.succProbability]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [discreteLogGame, dlogZeroGuesser, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_pure, PMF.pure_bind, ENNReal.coe_natCast]
+  refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
+  simp only [show (ofBits [] : ZMod (F.order d)) = 0 from Nat.cast_zero, PMF.bind_apply]
+  rw [tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [Ne.symm hα]]
+  simpa [PMF.uniformOfFintype_apply, ZMod.card] using
+    ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -113,18 +108,6 @@ noncomputable def ivModeToPrfDistinguisher
 
 /-! ### Efficiency -/
 
-/-- The handler is uniformly strict oracle PPT in the parameter, the auxiliary word and the
-request. -/
-private theorem isOraclePPTOn_ivModePrfHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
-      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (bit : Bool) :
-    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun pair : (ℕ × List Bool) × (Unit × List Bool) =>
-        ivModePrfHandler bodyQueries pair.1.1 bit pair.2) := by
-  cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid]
-
 /-- **Efficiency of the reduction at a reindexed block length.** When `blockLen` is computable in
 polynomial time in unary, running `ivModeToPrfDistinguisher` at block width `blockLen n` on
 `adversary n []` is uniform strict oracle PPT whenever `adversary` is. -/
@@ -140,9 +123,7 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     (handler := fun caller : ℕ × List Bool => ivModePrfHandler bodyQueries (blockLen caller.1) bit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (by realize_ppt)
-    ((isOraclePPTOn_ivModePrfHandler hbody bit).preprocess
-      (prepare := fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
-      (by realize_ppt))).isOraclePPT
+    (by cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid])).isOraclePPT
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
 `(1ⁿ, iv, msg)`, then for every uniform strict oracle-PPT adversary,

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
@@ -180,12 +181,10 @@ theorem not_oneTimeCiphertextIntegrity_constForgeExtension (E : SymmetricCipher)
       Game.succProbability
         (ProbComp.eval ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n)) =
         1 := by
-    have hprob : ProbComp.eval
-        ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n) = PMF.pure true := by
-      simp only [ciOneTimeGame, constForgeExtension_keyGen,
-        constForgeExtension_decrypt_singleton_true, runWith_norm, pmf_norm]
-      exact PMF.bind_const _ _
-    simp [hprob, Game.succProbability]
+    rw [Game.succProbability_eq_one_iff]
+    simp only [ciOneTimeGame, constForgeExtension_keyGen,
+      constForgeExtension_decrypt_singleton_true, runWith_norm, pmf_norm]
+    exact PMF.bind_const _ _
   exact not_negligible_const one_ne_zero (by simpa [heq] using hneg)
 
 private noncomputable def simConstForgeHandler (oneTime : Bool) (n ctBound : ℕ)

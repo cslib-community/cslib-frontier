@@ -14,10 +14,10 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.R
 /-!
 # Reconnecting and ascending as structured pointer-machine programs
 
-`Structured.reconnect` is the program of `Reconnect` written as a structured program: cursor
-zero holds the promoted node of a rotation and register six the former root; the program
-installs the cursor in root register one at the overall root, and otherwise replaces the
-parent's link to the former root. `Structured.ascend` follows the parent link of the cursor.
+`Structured.reconnect` reattaches a rotated subtree: cursor zero holds the promoted node of a
+rotation and register six the former root; the program installs the cursor in root register one
+at the overall root, and otherwise replaces the parent's link to the former root.
+`Structured.ascend` follows the parent link of the cursor.
 
 ## Main definitions
 

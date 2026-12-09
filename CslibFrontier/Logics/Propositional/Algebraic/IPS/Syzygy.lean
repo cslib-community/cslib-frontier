@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculu
 public import Mathlib.RingTheory.Ideal.Maps
 public import Mathlib.RingTheory.Noetherian.Defs
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.RingTheory.Noetherian.Basic
@@ -375,8 +376,7 @@ private noncomputable def evalAxiomsLinearMap (F : List (MvPolynomial V R)) :
   map_add' G₁ G₂ := by
     simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
   map_smul' p G := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => mul_left_comm _ _ _
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
 /-- The **`MvPolynomial V R`-submodule of syzygies** of `F`: all multiplier tuples
 `G : Fin F.length → MvPolynomial V R` satisfying the homogeneous linear equation
@@ -1165,10 +1165,7 @@ theorem sum_eval_greedySummandPoly [Fintype V] [DecidableEq V] (φ : CNF V) :
           rename Sum.inl (∑ e : V → Bool,
               C (greedyIndicator R φ e i) * clauseComplementPoly (φ.get i) e) *
             (X (Sum.inr (i.cast hm_eq.symm)) : MvPolynomial (V ⊕ Fin m) R) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [map_sum, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun e _ => ?_
-        rw [map_mul, rename_C, mul_comm]
+        sum_ring [map_sum, map_mul, rename_C]
     _ = greedyCertificatePoly φ := by
         unfold greedyCertificatePoly linearLift
         refine (Fin.sum_congr' (fun j : Fin φ.length =>
