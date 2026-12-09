@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
@@ -300,9 +301,7 @@ theorem orthonormal_star_dotProduct [Fintype ι] {α : Type*} [DecidableEq α]
 theorem pureState_mulVec [Fintype ι] (ψ : EuclideanSpace ℂ ι) (v : ι → ℂ) :
     pureState ψ *ᵥ v = (star ψ.ofLp ⬝ᵥ v) • ψ.ofLp := by
   ext i
-  simp only [mulVec, dotProduct, pureState_apply, Pi.smul_apply, smul_eq_mul,
-    Finset.sum_mul, Pi.star_apply]
-  refine Finset.sum_congr rfl fun j _ => by ring
+  sum_ring [mulVec, dotProduct, pureState_apply, Pi.smul_apply, smul_eq_mul, Pi.star_apply]
 
 /-- If every unit vector in the code subspace `range P` is an eigenvector of `M`, then `M` acts as
 a single scalar multiple of the identity on `range P`, i.e., `M * P = μ • P`. -/
@@ -494,8 +493,7 @@ theorem knillLaflamme_matrix_linear_comb [Fintype ι] [Fintype α] {β : Type*}
     congr 1; ring
   simp_rw [hterm, ← Finset.sum_smul]
   congr 1
-  simp only [Matrix.mul_apply, conjTranspose_apply, Finset.sum_mul]
-  rw [Finset.sum_comm]
+  sum_ring [Matrix.mul_apply, conjTranspose_apply]
 
 /-- The Knill-Laflamme condition is closed under taking finite linear combinations of errors. -/
 theorem knillLaflamme_linear_span [Fintype ι] [Fintype α] {β : Type*} {P : Matrix ι ι ℂ}
