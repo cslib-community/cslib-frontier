@@ -145,6 +145,10 @@ example (x : ℕ) : x = x := by
   fail_if_success have : (1 <<< 36893488147419103232) ≤ x := by nat_bound
   fail_if_success have : (1 >>> (2 ^ 65)) ≤ x := by nat_bound
   fail_if_success have : (1 >>> 36893488147419103232) ≤ x := by nat_bound
+  fail_if_success have : (2 ^ 10000) ^ 2 ≤ 2 ^ (2 * 10000) := by nat_bound
+  fail_if_success have : (2 ^ (2 ^ 65)) ^ 2 ≤ 2 ^ (2 * 2 ^ 65) := by nat_bound
+  fail_if_success have : 2 ^ 10000 + 2 ^ (5000 + 5000) ≤ 2 * 2 ^ 10000 := by nat_bound
+  fail_if_success have : (2 + 0) ^ 10000 * 2 ^ 10000 ≤ 2 ^ 20000 := by nat_bound
   rfl
 
 example (x : ℕ) : 1 ^ 36893488147419103232 * x ≤ x := by nat_bound
@@ -154,9 +158,7 @@ example (x y : ℕ) (_ : 2 ^ (2 ^ 65) ≤ y) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_b
 example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) (_ : h = h) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
 example (x y : ℕ) (h : let k := 2 ^ 65; 2 ^ k ≤ y) (_ : h = h) :
     2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
-example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) : 2 ^ x ≤ 2 ^ (x + 1) := by
-  have _ := h
-  nat_bound [h]
+example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) : 2 ^ x ≤ 2 ^ (x + 1) := by have _ := h; nat_bound [h]
 example (x : ℕ) (_h : ((2 ^ 10000) ^ 10000) ^ 10000 ≤ x) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
 example (x : ℕ) (_h : 1 <<< (2 ^ 65) ≤ x) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
 example (x : ℕ) (_p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
@@ -164,9 +166,19 @@ example (x : ℕ) (p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) :
     let _q := p; 2 ^ x ≤ 2 ^ (x + 1) := by intro; nat_bound
 example (x : ℕ) : let big := 2 ^ (2 ^ 65); let _h : big ≤ big := Nat.le_refl big;
     2 ^ x ≤ 2 ^ (x + 1) := by intro _ _; nat_bound
-example : (2 ^ (2 ^ 65)) ^ 1 ≤ 2 ^ (2 ^ 65) := by nat_bound
-example : (2 ^ (2 ^ 65)) + 0 ≤ 2 ^ (2 ^ 65) := by nat_bound
+example : (2 ^ (2 ^ 65)) ^ 1 ≤ 2 ^ (2 ^ 65) ∧ (2 ^ (2 ^ 65)) + 0 ≤ 2 ^ (2 ^ 65) :=
+  ⟨by nat_bound, by nat_bound⟩
 example (x : ℕ) : 2 ^ (2 ^ 65) * 2 ^ x ≤ 2 ^ (2 ^ 65 + x) := by nat_bound
+example : 2 ^ 10000 ≤ 2 ^ (5000 + 5000) ∧ (2 ^ 10000) ^ 2 ≤ 2 ^ (2 * 10000) := by
+  constructor <;> try nat_bound
+  exact Nat.le_of_eq (by generalize (10000 : ℕ) = k; rw [← Nat.pow_mul, Nat.mul_comm])
+example : 2 ^ (2 ^ 65) ≤ 2 ^ (2 ^ 65 + 0) ∧ (2 + 0) ^ 10000 ≤ 2 ^ 10000 :=
+  ⟨by nat_bound, by nat_bound⟩
+example (a : ℕ) (h : a ≤ 2) : a ^ 10000 ≤ 2 ^ (5000 + 5000) ∧ 2 * (2 + 0) ^ 10000 ≤ 2 ^ 10001 :=
+  ⟨by nat_bound, by nat_bound⟩
+example (_h : 2 + 0 ≤ 3) (h2 : 2 ^ 65 + 0 ≤ 2 ^ 66) :
+    2 ^ 10000 ≤ 3 ^ 10000 ∧ 2 ^ (2 ^ 65) ≤ 2 ^ (2 ^ 66) := ⟨by nat_bound, by nat_bound⟩
+example (x : ℕ) (h : 2 ^ 10000 ≤ x) : 2 ^ (5000 + 5000) ≤ x := by nat_bound
 
 /-! ## Safety: heterogeneous and exotic local `ℕ` instances -/
 
