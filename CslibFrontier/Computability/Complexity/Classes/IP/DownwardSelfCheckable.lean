@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
@@ -614,13 +615,7 @@ private theorem length_arithTokens_le (ψ : QBF ℕ) :
     unfold QBF.expandToken
     rw [List.length_append, List.length_singleton]
     split_ifs <;> simp [hxs]
-  calc (ψ.tokens.map (fun t => (QBF.expandToken (linVars ψ) t).length)).sum
-      ≤ ψ.tokens.length * (ψ.tokens.length + 1) := by
-        simpa only [smul_eq_mul, List.length_map] using
-          List.sum_le_length_nsmul (ψ.tokens.map fun t => (QBF.expandToken (linVars ψ) t).length)
-            (ψ.tokens.length + 1) (fun a ha => by
-              obtain ⟨t, ht, rfl⟩ := List.mem_map.mp ha
-              exact hle t ht)
+  exact List.sum_map_le_length_mul hle
 
 private theorem length_arithTokens_le_maxTokens (ψ : QBF ℕ) :
     (ψ.arithmetize (linVars ψ)).tokens.length ≤ downwardQBFMaxTokens (encQBF ψ).length := by
