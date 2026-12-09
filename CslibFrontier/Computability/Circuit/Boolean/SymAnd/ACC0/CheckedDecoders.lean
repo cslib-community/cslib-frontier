@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checked `ACC⁰` decoders for polynomial-time functions under `P ⊆ ACC⁰`
@@ -62,13 +63,10 @@ private theorem certificateLength_polyTime_and_le {nG : List Bool → ℕ}
   let Q : ℕ → ℕ := fun N => 2 ^ (c * (Nat.log 2 N + 1) ^ k)
   have hlenx : ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary := by
     fun_prop
-  have hexp : ComputableInPolyTime
-      (fun x => c * (Nat.log 2 ((2 * x.length + 1) + nG x) + 1) ^ k) encBits encUnary := by
-    have hlog := unary_log_two
-    fun_prop
-  have hQx : ComputableInPolyTime (fun x => Q ((2 * x.length + 1) + nG x)) encBits encNat :=
-    binary_two_pow.comp hexp
-  refine ⟨by dsimp only [Q] at hQx; fun_prop, ?_⟩
+  refine ⟨?_, ?_⟩
+  · have hlog := unary_log_two
+    have hpow := binary_two_pow
+    polytime
   obtain ⟨cn, kn, hn_le⟩ := hnG.polyBounded_length.exists_le
   have hQ : QuasiPolynomiallyBounded Q := ⟨c, k, fun _ => le_rfl⟩
   have hbudget : QuasiPolynomiallyBounded
