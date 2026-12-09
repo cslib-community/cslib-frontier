@@ -314,13 +314,6 @@ theorem realizable_insert (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ s
 
 /-! ### Claim 75 -/
 
-/-- The domain of an assurance of `q` consists of words of length at most `|q|`. -/
-theorem dom_subset_of_mem_assurances (ht : t.Valid) {q : List Bool} {τ : PartialOracle}
-    (hτ : τ ∈ assurances t q) : τ.dom ⊆ {v | v.length ≤ q.length} := fun v hv => by
-  by_cases hvq : v = q
-  · exact (show v.length ≤ q.length from hvq ▸ le_rfl)
-  · exact (ht.length_lt_of_mem_assurances hτ hv hvq).le
-
 /-- One iteration of the proof of Claim 75 [EgidyGlasserPleyer2026]: given assurances `T` of a
 word `q` without an assurance agreeing with `A_{i+1}`, few enough that `2 |T| N ≤ r_i`, some
 assurance `τ ∉ T` of `q` answers `q` as `A_{i+1}` and agrees with `A_{i+1}` on the domains of the
@@ -339,7 +332,7 @@ theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.length �
   set B' := approx t m r (i + 1)
   set S : Set (List Bool) := ⋃ τ ∈ T, τ.dom
   have hS : S.Finite := (List.finite_length_le Bool q.length).subset <|
-    Set.iUnion₂_subset fun τ hτ => dom_subset_of_mem_assurances ht.toValid (hT τ hτ)
+    Set.iUnion₂_subset fun τ hτ => ht.toValid.dom_subset_of_mem_assurances (hT τ hτ)
   have hcard : 2 * (hS.toFinset.erase q).card ≤ r i := by
     refine le_trans ?_ hc
     rw [mul_assoc]

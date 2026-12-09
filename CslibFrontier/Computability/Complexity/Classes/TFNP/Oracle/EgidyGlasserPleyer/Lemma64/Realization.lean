@@ -29,9 +29,12 @@ uses.
 * `Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_mem_assurances_eq_false`: a word
   `u ∉ dom w` outside `R_ϱ` has an assurance defined only at `u`, answering *no* (Claims 34, 45, 51
   and 54, as used in Claim 72).
+* `Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_extends_of_agree`: Claim 80, repeated as
+  in the proof of Claim 71, for a partial oracle `T` with the properties of the union of agreeing
+  assurances.
 * `Cslib.Complexity.EgidyGlasserPleyer.Triple.Safe.exists_extends_of_pairwise`: pairwise agreeing
   assurances `τ_q`, defined on fewer than `2 ^ l(‖w‖)` words in total, are all extended by one
-  valid extension of a safe triple: Claim 80, repeated as in the proof of Claim 71.
+  valid extension of a safe triple.
 
 ## References
 
@@ -272,6 +275,57 @@ theorem Safe.exists_extends_of_agree (ht : t.Safe) {F : Finset (List Bool)} (hF 
   calc v.length ≤ F.sup List.length := Finset.le_sup (f := List.length) (hF hv)
     _ ≤ K := le_max_right _ _
     _ ≤ stage K := le_stage K
+
+/-- The domain of an assurance of `q` consists of words of length at most `|q|`. -/
+theorem Valid.dom_subset_of_mem_assurances (ht : t.Valid) {q : List Bool} {τ : PartialOracle}
+    (hτ : τ ∈ assurances t q) : τ.dom ⊆ {v | v.length ≤ q.length} := fun v hv => by
+  by_cases hvq : v = q
+  · exact (show v.length ≤ q.length from hvq ▸ le_rfl)
+  · exact (ht.length_lt_of_mem_assurances hτ hv hvq).le
+
+open Classical in
+/-- **Pairwise agreeing assurances are realized together** [EgidyGlasserPleyer2026, proofs of
+Claims 80 and 71]: let `(w, ϱ, Δ)` be safe and let `τ_q ∈ D^w_ϱ(q)`, for `q` in a finite set `Q`,
+pairwise agree, with fewer than `2 ^ l(‖w‖)` words in their domains in total. Then some valid
+extension `(w', ϱ, Δ)` extends every `τ_q`. The source's union `T = ⋃ τ_q` is the partial oracle
+answering as some `τ_q` defined at the word. -/
+theorem Safe.exists_extends_of_pairwise (ht : t.Safe) {Q : Finset (List Bool)}
+    {τ : List Bool → PartialOracle} (hτ : ∀ q ∈ Q, τ q ∈ assurances t q)
+    (hpair : ∀ q ∈ Q, ∀ q' ∈ Q, Set.EqOn (τ q) (τ q') ((τ q).dom ∩ (τ q').dom))
+    (hcard : ∑ q ∈ Q, (τ q).dom.ncard < 2 ^ solutionLength (domLength t.oracle)) :
+    ∃ w' : PartialOracle, ({ t with oracle := w' }).Valid ∧ t ≤ { t with oracle := w' } ∧
+      ∀ q ∈ Q, (τ q).Extends w' := by
+  let T : PartialOracle := fun v => if h : ∃ q ∈ Q, v ∈ (τ q).dom then τ h.choose v else none
+  have hTq {q v : List Bool} (hq : q ∈ Q) (hv : v ∈ (τ q).dom) : T v = τ q v := by
+    have h : ∃ q ∈ Q, v ∈ (τ q).dom := ⟨q, hq, hv⟩
+    exact (dite_eq_left h).trans (hpair _ h.choose_spec.1 q hq ⟨h.choose_spec.2, hv⟩)
+  have hTdom {v : List Bool} (hv : v ∈ T.dom) : ∃ q ∈ Q, v ∈ (τ q).dom := by
+    by_contra h
+    exact absurd (dite_eq_right h : T v = none) (Option.isSome_iff_ne_none.mp hv)
+  set S : Set (List Bool) := ⋃ q ∈ Q, (τ q).dom
+  have hS : S.Finite := Set.Finite.biUnion Q.finite_toSet fun q hq =>
+    (List.finite_length_le Bool q.length).subset (ht.dom_subset_of_mem_assurances (hτ q hq))
+  obtain ⟨w', hv, hle, hext⟩ := ht.exists_extends_of_agree (T := T) (F := hS.toFinset)
+    (fun v hv => by
+      obtain ⟨q, hq, hvq⟩ := hTdom hv
+      exact hS.mem_toFinset.2 (Set.mem_iUnion₂.2 ⟨q, hq, hvq⟩))
+    (by rw [← Set.ncard_eq_toFinset_card S hS]
+        exact (Finset.set_ncard_biUnion_le Q _).trans_lt hcard)
+    (fun v ⟨hvT, hvw⟩ => by
+      obtain ⟨q, hq, hvq⟩ := hTdom hvT
+      rw [hTq hq hvq]
+      exact ht.eqOn_of_mem_assurances (hτ q hq) ⟨hvq, hvw⟩)
+    (fun v hvT hlen => by
+      obtain ⟨q, hq, hvq⟩ := hTdom hvT
+      rw [hTq hq hvq]
+      exact ht.eq_some_false_of_mem_assurances (hτ q hq) hvq hlen)
+    (fun v hvT hR w'' heq => by
+      obtain ⟨q, hq, hvq⟩ := hTdom hvT
+      refine ht.encodesAt_of_eqOn_assurance (hτ q hq) hvq hR fun x hx hxv => ?_
+      have hxT : x ∈ T.dom := by rw [mem_dom, hTq hq hx]; exact hx
+      rw [heq x hxT hxv, hTq hq hx])
+  refine ⟨w', hv, hle, fun q hq => (fun v b hvb => hext ?_)⟩
+  rw [hTq hq (by simp [hvb]), hvb]
 
 end Triple
 
