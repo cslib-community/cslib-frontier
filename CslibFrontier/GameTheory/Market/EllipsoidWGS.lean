@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Ellipsoid.Basic
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.MeanValue

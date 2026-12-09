@@ -81,10 +81,8 @@ theorem eq_of_moments_eq_of_sign [Fintype α] {d : ℕ}
       _ = ∑ j ∈ range (d + 1), p.coeff j * ∑ i, bitVal ℝ (y i) * t i ^ j :=
           sum_congr rfl fun j hj => by rw [hmom j (Nat.le_of_lt_succ (mem_range.mp hj))]
       _ = _ := by sum_ring [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hdeg)]
-  calc _ = (∑ i, p.eval (t i)) - 2 * ∑ i, bitVal ℝ (x i) * p.eval (t i) := by
-        sum_ring [signVal_eq_one_sub_two_mul_bitVal]
-    _ = _ := by
-        rw [heval]
-        sum_ring [signVal_eq_one_sub_two_mul_bitVal]
+  simp_rw [signVal_eq_one_sub_two_mul_bitVal, sub_mul, one_mul, sum_sub_distrib,
+    mul_assoc, ← mul_sum]
+  rw [heval]
 
 end Cslib.BitString

@@ -308,8 +308,8 @@ theorem variance_gaussianMixture_linear (π : Measure T) [IsProbabilityMeasure �
     (memLp_two_iff_integrable_sq (by fun_prop)).mpr (integrable_gaussianMixture hsq)
   have h1 : ∑ τ, π.real {τ} = 1 := by simp
   rw [variance_eq_sub hmix, integral_gaussianMixture hsq, integral_gaussianMixture_linear]
-  conv_rhs => rw [← one_mul ((v : ℝ) * _), ← h1]
-  sum_ring [h2]
+  simp only [h2, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, h1, one_mul]
+  ring
 
 /-- **The shift only adds variance.** Under the shifted-trace law, the variance of a linear
 statistic is at least `v ∑ k, w k²`, its variance under every fixed shift. -/
