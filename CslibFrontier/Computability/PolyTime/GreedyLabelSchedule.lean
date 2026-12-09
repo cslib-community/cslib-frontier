@@ -812,22 +812,6 @@ private abbrev encOuterSt : OuterSt ↪ List Bool := encProd encNat encOuterAcc
 private abbrev encSlotOpt : Option (Bool × ℕ) ↪ List Bool := encSilentOption
     (encProd encBool encUnary)
 
-/-- Structured view of the outer `IndexFold` accumulator `(params, (varSched, facSched))`. -/
-private structure OuterAccView where
-  /-- Immutable schedule construction parameters. -/
-  params : ScheduleParams
-  /-- Current partial variable schedules. -/
-  varSched : List (Option (List ℕ))
-  /-- Current partial factor schedules. -/
-  facSched : List (Option (List ℕ))
-
-/-- Bit-for-bit encoding of `OuterAccView` matching `encOuterAcc`: framed `encScheduleParams`,
-framed partial variable schedules, then partial factor schedules. -/
-private enc_structure encOuterAccView : OuterAccView where
-  params : encScheduleParams,
-  varSched : (encList (encSilentOption (encList encNat))),
-  facSched : (encList (encSilentOption (encList encNat)))
-
 /-- Structured view of the outer `IndexFold` loop state `(stepIdx, (params, (varSched,
 facSched)))`. -/
 private structure OuterState where
@@ -875,10 +859,6 @@ private def outerStateOfSt (st : OuterSt) : OuterState :=
 private def outerSlotOfPair (q : OuterSt × (Bool × ℕ)) : OuterSlot :=
   let (st, (isFac, idx)) := q
   ⟨outerStateOfSt st, isFac, idx⟩
-
-private def outerAccViewOfAcc (q : OuterAcc) : OuterAccView :=
-  let (p, (vs, fs)) := q
-  ⟨p, vs, fs⟩
 
 @[local fun_prop]
 private theorem computableInPolyTime_schedNumVars :
@@ -974,13 +954,12 @@ private def outerCount (p : ScheduleParams) : ℕ := p.numVars + p.numFactors
 private def outerInit (p : ScheduleParams) : OuterAcc :=
   (p, (List.replicate p.numVars none, List.replicate p.numFactors none))
 
-private def finalizeBalancedSchedulesView (q : OuterAccView) : List (List ℕ) × List (List ℕ) :=
-  let Q := q.params.wordLen; let edges := q.params.edges
-  (q.varSched.map fun o => o.getD (List.replicate Q 0),
-    normalizeEmptyFactorSchedules Q edges (q.facSched.map fun o => o.getD (List.replicate Q 0)))
-
-private def finalizeBalancedSchedules (q : OuterAcc) : List (List ℕ) × List (List ℕ) :=
-  finalizeBalancedSchedulesView (outerAccViewOfAcc q)
+private def finalizeBalancedSchedules : OuterAcc → List (List ℕ) × List (List ℕ)
+  | (p, (vs, fs)) =>
+    let Q := p.wordLen
+    let edges := p.edges
+    (vs.map fun o => o.getD (List.replicate Q 0),
+      normalizeEmptyFactorSchedules Q edges (fs.map fun o => o.getD (List.replicate Q 0)))
 
 private theorem computableInPolyTime_outerCount :
     ComputableInPolyTime outerCount encScheduleParams encNat := by
@@ -992,10 +971,8 @@ private theorem computableInPolyTime_outerInit :
 
 private theorem computableInPolyTime_finalizeBalancedSchedules :
     ComputableInPolyTime finalizeBalancedSchedules encOuterAcc encCompleteSchedules := by
-  have hview : ComputableInPolyTime finalizeBalancedSchedulesView encOuterAccView
-      encCompleteSchedules := by
-    polytime [finalizeBalancedSchedulesView, normalizeEmptyFactorSchedules, encCompleteSchedules]
-  exact hview.comp (.of_eq fun (_, (_, _)) => rfl)
+  polytime [finalizeBalancedSchedules, normalizeEmptyFactorSchedules, encOuterAcc,
+    encPartialSchedules, encCompleteSchedules]
 
 private noncomputable def outerAccCertificate :
     NativeCertificate
@@ -1025,8 +1002,7 @@ noncomputable def constructBalancedSchedulesCertificate :
       have hp := run_greedySlotStepBody_params ((n, m, Q), (r, C), edges)
         (List.replicate n none, List.replicate m none) (n + m)
       dsimp only [Function.comp_apply, outerCount, outerInit, finalizeBalancedSchedules,
-        finalizeBalancedSchedulesView, outerAccViewOfAcc, constructBalancedSchedules,
-        greedySchedulePass]
+        constructBalancedSchedules, greedySchedulePass]
       rw [hp]
 
 private theorem greedySlotStepBodyCertificate_factorTimePolySpace :

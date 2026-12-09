@@ -1316,20 +1316,6 @@ theorem initialTestsRows_computableInO :
   refine (Nat.mul_le_mul_left _ (hEp p)).trans ?_
   rw [← Nat.pow_add]; exact Nat.pow_le_pow_right (by decide : 0 < 2)
     (by have := hEq p; dsimp only [X] at this ⊢; omega)
-/-- Triple-input parameters `(n, m, B)` for `initialTestsRows_computableInO_nmb`, all unary. -/
-private structure NMBInput where
-  /-- Outer variable count `n` (encoded in unary). -/
-  n : ℕ
-  /-- Row width `m` (encoded in unary). -/
-  m : ℕ
-  /-- Degree parameter `B` (encoded in unary). -/
-  B : ℕ
-
-/-- Bit-for-bit encoding of `NMBInput` matching `encProd encUnary (encProd encUnary encUnary)`:
-framed unary `n`, framed unary `m`, then unary `B`. -/
-private enc_structure encNMBInput : NMBInput where
-  n : encUnary, m : encUnary, B : encUnary
-
 /-- Triple-input `(n, m, B)` form of `initialTestsRows_computableInO` on unary `(n, m, B)`,
 proving `n + 2 ^ q (B + Nat.log 2 (m + 2))` time (where `+ n` scans past the unary `n` prefix on
 the input tape) and `S (n + m + B)` space. -/
@@ -1339,46 +1325,29 @@ theorem initialTestsRows_computableInO_nmb :
         (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
         (fun (n, m, B) => n + 2 ^ q (B + Nat.log 2 (m + 2))) (fun (n, m, B) => S (n + m + B)) := by
   obtain ⟨q, S, hq, hS, hcomp⟩ := initialTestsRows_computableInO
-  let sz (p : NMBInput) : ℕ := p.n + p.m + p.B
-  have hdrop : ComputableInO (fun p : NMBInput => (p.m, p.B)) encNMBInput encMB
-      (fun p => (encNMBInput p).length) (fun p => (encNMBInput p).length) :=
-    ((ComputableInO.snd encUnary encMB).of_encIn_eq
-      (fun p : NMBInput => (p.n, p.m, p.B))
-      (fun p => by simp only [encNMBInput_apply, encNMBInputFields, encMB])).mono_le
-      (fun p => by
-        simp only [Function.comp_apply, encNMBInput_apply, encNMBInputFields, encMB]
-        exact le_rfl)
-      (fun p => by
-        simp only [Function.comp_apply, encNMBInput_apply, encNMBInputFields, encMB]
-        exact le_rfl)
-  let cRes := (NativeCertificate.mk _ _ hcomp).comp (NativeCertificate.linear hdrop)
-  have hLenNMB : PolyBounded sz (fun p => (encNMBInput p).length) :=
-    (((PolyBounded.const 4).mul PolyBounded.self).add (.const 3)).mono fun p => by
-      enc_len [sz, encNMBInput_apply, encNMBInputFields]
+  let encNMB := encProd encUnary encMB
+  let sz : ℕ × ℕ × ℕ → ℕ | (n, m, B) => n + m + B
+  let cRes := (NativeCertificate.mk _ _ hcomp).comp
+    (NativeCertificate.linear (ComputableInO.snd encUnary encMB))
+  have hLenNMB : PolyBounded sz (fun p => (encNMB p).length) :=
+    (((PolyBounded.const 4).mul PolyBounded.self).add (.const 3)).mono fun (n, m, B) => by
+      enc_len [sz, encNMB, encMB]
   obtain ⟨S', hS', hSpace⟩ := hLenNMB.add ((pOf id hS).comp ((PolyBounded.self (size := sz)).mono
-    (u := fun p : NMBInput => p.m + p.B) fun _ => by dsimp only [sz]; omega))
+    (u := fun (_n, m, B) => m + B) fun (_, _, _) => by dsimp only [sz]; omega))
   let q' (X : ℕ) : ℕ := q X + (X + 5)
-  have hstruct : ComputableInO (fun p : NMBInput => initialTestsRows p.m p.B)
-      encNMBInput (encList encBits)
-      (fun p => p.n + 2 ^ q' (p.B + Nat.log 2 (p.m + 2))) (fun p => S' (p.n + p.m + p.B)) := by
-    refine cRes.computes.mono 2 (fun p => ?_) fun p => ?_
-    · change (encNMBInput p).length + 2 ^ q (p.B + Nat.log 2 (p.m + 2)) ≤
-        2 * (p.n + 2 ^ q' (p.B + Nat.log 2 (p.m + 2)) + 1)
-      set X := p.B + Nat.log 2 (p.m + 2)
-      have hlen : (encNMBInput p).length = 2 * p.n + (2 * p.m + 2 + p.B) := by
-        enc_len [encNMBInput_apply, encNMBInputFields]
-      have h1 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : X + 4 ≤ q X + (X + 4))
-      have h2 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : q X ≤ q X + (X + 4))
-      have h3 : 2 ^ q' X = 2 * 2 ^ (q X + (X + 4)) := by
-        dsimp only [q']
-        ring
-      have hmb : 2 * p.m + 2 + p.B ≤ 2 ^ (X + 4) := linear_mb_le_two_pow p.m p.B
-      omega
-    · change (encNMBInput p).length + S (p.m + p.B) ≤ 2 * (S' (p.n + p.m + p.B) + 1)
-      have hs : (encNMBInput p).length + S (p.m + p.B) ≤ S' (p.n + p.m + p.B) := hSpace p
-      omega
-  exact ⟨q', S', hq.add (.add .id (.const 5)), hS',
-    ((hstruct.of_encIn_eq (fun (n, m, B) => (⟨n, m, B⟩ : NMBInput))
-      fun (_, _, _) => by simp only [encNMBInput_apply, encNMBInputFields]).of_enc_eq
-      fun (_, _, _) => rfl).mono_le (fun (_, _, _) => le_rfl) (fun (_, _, _) => le_rfl)⟩
+  refine ⟨q', S', hq.add (.add .id (.const 5)), hS',
+    cRes.computes.mono 2 (fun (n, m, B) => ?_) fun (n, m, B) => ?_⟩
+  · change (encNMB (n, m, B)).length + 2 ^ q (B + Nat.log 2 (m + 2)) ≤
+      2 * (n + 2 ^ q' (B + Nat.log 2 (m + 2)) + 1)
+    set X := B + Nat.log 2 (m + 2)
+    have hlen : (encNMB (n, m, B)).length = 2 * n + (2 * m + 2 + B) := by
+      enc_len [encNMB, encMB]
+    have h1 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : X + 4 ≤ q X + (X + 4))
+    have h2 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : q X ≤ q X + (X + 4))
+    have h3 : 2 ^ q' X = 2 * 2 ^ (q X + (X + 4)) := by dsimp only [q']; ring
+    have hmb : 2 * m + 2 + B ≤ 2 ^ (X + 4) := linear_mb_le_two_pow m B
+    omega
+  · change (encNMB (n, m, B)).length + S (m + B) ≤ 2 * (S' (n + m + B) + 1)
+    have hs : (encNMB (n, m, B)).length + S (m + B) ≤ S' (n + m + B) := hSpace (n, m, B)
+    omega
 end Cslib.Complexity.InitialTestsSearch

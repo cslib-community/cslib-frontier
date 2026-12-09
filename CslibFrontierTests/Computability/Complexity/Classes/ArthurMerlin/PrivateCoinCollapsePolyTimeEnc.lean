@@ -15,8 +15,8 @@ import all CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCo
 /-!
 # Encoding layout tests for `PrivateCoinCollapse.PolyTime`
 
-Checked equalities verifying that `encDecCtx` (`DecCtx`) and `encDecIdx` (`DecIdx`) match their
-former `encProd` layouts bit-for-bit.
+Checked equalities verifying that `encDecCtx` (`DecCtx`, embedding `encMsgCtx` for `MsgCtx`) and
+`encDecIdx` (`DecIdx`) match their former `encProd` layouts bit-for-bit.
 -/
 
 namespace Cslib.Complexity.PrivateCoinCollapse

@@ -16,10 +16,9 @@ import all CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Batch
 /-!
 # Encoding layout tests for `Crypto.Computational.ElGamal.MultiUser.Batch`
 
-Checked equalities verifying that `encRawMultiDDHInput` (`RawMultiDDHInput`) matches its former
-nested `encProd` layout bit-for-bit, and verifying the purely private layouts of
-`encRawBatchPostIn` (`RawBatchPostIn`, flattened) and `encBatchQueryStepIn`
-(`BatchQueryStepIn`, framed over `encRawBatchPostIn`).
+Checked equalities verifying that `encRawMultiDDHInput` (`RawMultiDDHInput`), `encRawBatchPostIn`
+(`RawBatchPostIn`), and `encBatchQueryStepIn` (`BatchQueryStepIn`) match their former nested
+`encProd` layouts bit-for-bit.
 -/
 
 namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
@@ -36,11 +35,10 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
 example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (rawBlocks : List (List Bool × List (List Bool × List Bool)))
     (choice : MultiUserChoiceOut) :
-    encRawBatchPostIn F ⟨n, d, rawBlocks, choice⟩ =
-      encProd encUnary (encProd F.encDesc
-        (encProd (encList (encProd encBits (encList (encProd encBits encBits))))
-          encMultiUserChoiceOut))
-        (n, (d, (rawBlocks, choice))) :=
+    encRawBatchPostIn F ⟨⟨n, d, rawBlocks⟩, choice⟩ =
+      encProd (encProd encUnary (encProd F.encDesc
+        (encList (encProd encBits (encList (encProd encBits encBits))))))
+        encMultiUserChoiceOut ((n, (d, rawBlocks)), choice) :=
   rfl
 
 example (F : PrimeOrderGroupFamily) (post : RawBatchPostIn F)

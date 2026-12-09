@@ -8,18 +8,17 @@ module
 -- upstream: local-only (tests)
 
 -- Narrow `import all` solely to verify the layouts of private `enc_structure` encodings
--- `encRawCircuit`, `encCVRaw`, `encAltCV`, `encRewriteRaw`, and `encPrefixWireArgs` (on private
--- structures `RawCircuit`, `CVRaw`, `AltCVRaw`, `RewriteRaw`, and `PrefixWireArgs`) in
+-- `encRawCircuit`, `encCVRaw`, `encAltCV`, and `encRewriteRaw` (on private structures
+-- `RawCircuit`, `CVRaw`, `AltCVRaw`, and `RewriteRaw`) in
 -- `Computability.Complexity.Classes.Space.PolyLogSeparation`.
 import all CslibFrontier.Computability.Complexity.Classes.Space.PolyLogSeparation
 
 /-!
 # Encoding layout tests for `Computability.Complexity.Classes.Space.PolyLogSeparation`
 
-Checked equalities verifying that `encRawCircuit` (`RawCircuit`), `encCVRaw` (`CVRaw`),
-`encRewriteRaw` (`RewriteRaw`), and `encPrefixWireArgs` (`PrefixWireArgs`) match their former
-nested `encProd` layouts bit-for-bit, and verifying the purely private flat layout of `encAltCV`
-(`AltCVRaw`).
+Checked equalities verifying that `encRawCircuit` (`RawCircuit`), `encCVRaw` (`CVRaw`), and
+`encRewriteRaw` (`RewriteRaw`) match their former nested `encProd` layouts bit-for-bit, and
+verifying the purely private flat layout of `encAltCV` (`AltCVRaw`).
 -/
 
 namespace Cslib.Complexity
@@ -41,9 +40,5 @@ example (ns : List ℕ) (n : ℕ) (gs : List (Op × List ℕ)) (outs : List ℕ)
 example (n : ℕ) (r : List Bool) (gs : List (Op × List ℕ)) :
     encRewriteRaw ⟨n, r, gs⟩ =
       encProd encUnary (encProd encBits (encList encGate)) (n, (r, gs)) := rfl
-
-example (rLen n i : ℕ) (b : Bool) :
-    encPrefixWireArgs ⟨rLen, n, i, b⟩ =
-      encProd encNat (encProd encNat (encProd encNat encBool)) (rLen, (n, (i, b))) := rfl
 
 end Cslib.Complexity

@@ -9,9 +9,8 @@ module
 
 -- Narrow `import all` solely to verify that the private `enc_structure` encodings
 -- `encAllIdxState`, `encSearchPay`, `encSearchState`, `encBiasHdr`, `encBiasQ`, `encLocalHdr`,
--- `encLocalQ`, and `encNMBInput` (on private structures `AllIdxState`, `SearchPay`, `SearchState`,
--- `BiasHdr`, `BiasQ`, `LocalHdr`, `LocalQ`, and `NMBInput`) match the former nested-pair tuple
--- encodings bit-for-bit.
+-- and `encLocalQ` (on private structures `AllIdxState`, `SearchPay`, `SearchState`, `BiasHdr`,
+-- `BiasQ`, `LocalHdr`, and `LocalQ`) match the former nested-pair tuple encodings bit-for-bit.
 import all CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
 
 /-!
@@ -19,8 +18,8 @@ import all CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
 
 Checked equalities confirming that `encAllIdxState` (`AllIdxState`), `encSearchPay` (`SearchPay`),
 `encSearchState` (`SearchState`), `encBiasHdr` (`BiasHdr`), `encBiasQ` (`BiasQ`), `encLocalHdr`
-(`LocalHdr`), `encLocalQ` (`LocalQ`), and `encNMBInput` (`NMBInput`) produce the exact same
-bitstrings as the former nested-pair tuple encodings.
+(`LocalHdr`), and `encLocalQ` (`LocalQ`) produce the exact same bitstrings as the former
+nested-pair tuple encodings.
 -/
 
 open Cslib.Complexity.InitialTestsSearch Turing.MultiTapeTM
@@ -57,8 +56,4 @@ example (c d minDist : ℕ) :
 example (c d minDist : ℕ) (matrix : List (List Bool)) :
     encLocalQ ⟨⟨c, d, minDist⟩, matrix⟩ =
       encProd encLocalCodeParams (encList encBits) ((c, d, minDist), matrix) :=
-  rfl
-
-example (n m B : ℕ) :
-    encNMBInput ⟨n, m, B⟩ = encProd encUnary (encProd encUnary encUnary) (n, m, B) :=
   rfl
