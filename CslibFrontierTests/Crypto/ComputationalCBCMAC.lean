@@ -10,7 +10,6 @@ public import CslibFrontier.Crypto.Computational.CBCMAC
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import Mathlib.Tactic.NormNum
