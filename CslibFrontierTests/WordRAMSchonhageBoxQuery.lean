@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine
 -/
 
-import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Flat
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.InputLayout
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Values
 
 /-!
 Actual native constructor/query regressions. The ordinary headers, both signed arrays,
@@ -97,69 +98,6 @@ private def sparseQueryState : Data registers :=
       y.mem 873 != 99 && y.mem 2000 == 777 && n ≤ 10000 &&
       (List.range 205).all (fun p => y.mem p == sparseQueryState.mem p)
   | none => false
-
-
--- The actual pre-halt witness is the one consumed by Runs and the charged halt.
-example : ∃ (y : Data registers) (n : ℕ),
-    n + 1 ≤ timeBound 0 0 (PrunedQuery.queryAt (0 : Fin (10 ^ 0))) ∧
-    Runs 24 (program.program Reg.answer)
-      (State.init (input 0 0 0 0 (fun _ => 2) (fun _ => -3))) ⟨program.size, y⟩ n ∧
-    Executes 24 (program.program Reg.answer)
-      (State.init (input 0 0 0 0 (fun _ => 2) (fun _ => -3))) (encode (-6)) (n + 1) ∧
-    y.regs Reg.answer = encode (-6) ∧ y.regs Reg.top = 0 := by
-  obtain ⟨_, y, n, hn, hp, he, _, _, ht, hv, _⟩ :=
-    runs_wide (W := 24) (m := 0) (t := 0) (A := 2) (B := 3) (0 : Fin (10 ^ 0))
-      (by decide +kernel) (fun _ => 2) (fun _ => -3)
-      (by intro i; decide +kernel) (by intro i; decide +kernel) (by decide +kernel)
-  have hvalue : queryValue 0 0 (PrunedQuery.queryAt (0 : Fin (10 ^ 0)))
-      (fun _ => 2) (fun _ => -3) = -6 := by decide +kernel
-  exact ⟨y, n, hn, hp, by simpa only [hvalue] using he,
-    by simpa only [hvalue] using hv, ht⟩
-
-private def encodedLeft (i : Fin 10) : ℤ := encodingL a (BoxTable.leafAt i)
-private def encodedRight (i : Fin 10) : ℤ := encodingR b (BoxTable.leafAt i)
-
--- Positive depth, nonzero signed encodings, and every specialization premise discharged.
-example : ∃ (y : Data registers) (n : ℕ),
-    Runs 32 (program.program Reg.answer)
-      (State.init (input 1 1 1 9 encodedLeft encodedRight)) ⟨program.size, y⟩ n ∧
-    Executes 32 (program.program Reg.answer)
-      (State.init (input 1 1 1 9 encodedLeft encodedRight)) (encode (-8)) (n + 1) ∧
-    y.regs Reg.answer = encode (-8) ∧
-    y.mem 5 = encode (encodedLeft 0) := by
-  have hl (τ : Leaf 1) : encodedLeft (Encoding.leafIndex τ) = encodingL a τ := by
-    simp only [encodedLeft, BoxTable.leafAt_leafIndex]
-  have hr (τ : Leaf 1) : encodedRight (Encoding.leafIndex τ) = encodingR b τ := by
-    simp only [encodedRight, BoxTable.leafAt_leafIndex]
-  obtain ⟨_, y, n, _, hp, he, _, hv, hf⟩ :=
-    runs_bilinear (W := 32) (m := 1) (t := 1) (A := 16) (B := 16) (9 : Fin (10 ^ 1))
-      (by decide +kernel) (by decide) a b encodedLeft encodedRight hl hr
-      (by intro i; fin_cases i <;> decide +kernel)
-      (by intro i; fin_cases i <;> decide +kernel) (by decide +kernel)
-  have hvalue : bilinearProduct a b (PrunedQuery.queryAt (9 : Fin (10 ^ 1))) = -8 := by
-    decide +kernel
-  refine ⟨y, n, hp, by simpa only [hvalue] using he,
-    by simpa only [hvalue] using hv, ?_⟩
-  rw [hf 5 (by unfold directoryBase; omega)]
-  exact (input_readback 1 1 1 (9 : Fin (10 ^ 1)) encodedLeft encodedRight).2.2.2.2.1 0
-
-
--- Zero operands also instantiate the exact minimum admitted physical width.
-example : ∃ (y : Data registers) (n : ℕ),
-    Runs (admissionWidth 0 0 0 0 0) (program.program Reg.answer)
-      (State.init (input 0 0 0 0 (fun _ => 0) (fun _ => 0))) ⟨program.size, y⟩ n ∧
-    Executes (admissionWidth 0 0 0 0 0) (program.program Reg.answer)
-      (State.init (input 0 0 0 0 (fun _ => 0) (fun _ => 0))) 0 (n + 1) ∧
-    y.regs Reg.answer = 0 := by
-  obtain ⟨_, y, n, _, hp, he, _, _, _, hv, _⟩ :=
-    runs_wide (m := 0) (t := 0) (A := 0) (B := 0) (0 : Fin (10 ^ 0))
-      (by decide +kernel) (fun _ => 0) (fun _ => 0)
-      (by intro i; decide +kernel) (by intro i; decide +kernel) le_rfl
-  have hvalue : queryValue 0 0 (PrunedQuery.queryAt (0 : Fin (10 ^ 0)))
-      (fun _ => 0) (fun _ => 0) = 0 := by decide +kernel
-  have hz : encode (0 : ℤ) = 0 := rfl
-  exact ⟨y, n, hp, by simpa only [hvalue, hz] using he,
-    by simpa only [hvalue, hz] using hv⟩
 
 example : (queryLeaves 2 0 (PrunedQuery.queryAt (99 : Fin (10 ^ 2)))).card = 1 := by
   decide +kernel
