@@ -8518,6 +8518,7 @@ public import CslibFrontier.Computability.Streaming.Frequency
 public import CslibFrontier.Algorithms.LinearAlgebra.FreeResponseCertificate
 public import CslibFrontier.Algorithms.Lean.TrimmedYates
 public import CslibFrontier.Foundations.Data.BitString.Parity.SubsetSum
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.KEMConcrete
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Model
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.UnitaryOracle
 public import CslibFrontier.Computability.Complexity.Reduction.Equiv
