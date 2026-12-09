@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Fusion.Cyclic.Closure
 import CslibFrontier.Foundations.Data.ENat.IInf
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Tree-like fusion, Karchmer–Wigderson duality, and grill collapse barriers
@@ -214,11 +215,8 @@ theorem leafCount_le_two_pow_depth (t : RelFusionTree R A B) : t.leafCount ≤ 2
   induction t with
   | leaf _ _ => simp only [leafCount_leaf, depth_leaf, pow_zero, le_refl]
   | leftSplit _ t₀ t₁ ih₀ ih₁ | rightSplit _ t₀ t₁ ih₀ ih₁ =>
-    simp only [leafCount_leftSplit, depth_leftSplit, leafCount_rightSplit, depth_rightSplit,
-      pow_succ]
-    have h₀ := Nat.pow_le_pow_right Nat.zero_lt_two (le_max_left t₀.depth t₁.depth)
-    have h₁ := Nat.pow_le_pow_right Nat.zero_lt_two (le_max_right t₀.depth t₁.depth)
-    omega
+    simp only [leafCount_leftSplit, depth_leftSplit, leafCount_rightSplit, depth_rightSplit]
+    nat_log
 
 /-! ### Functorial combinators -/
 
@@ -832,22 +830,18 @@ theorem pairCoverComplexity_or_eq_zero {n : ℕ}
 /-- Helper arithmetic for balanced halving of `Nat.clog 2`. -/
 private theorem clog_two_halve_max_add_one {m : ℕ} (hm : 2 ≤ m) :
     max (Nat.clog 2 (m / 2)) (Nat.clog 2 (m - m / 2)) + 1 = Nat.clog 2 m := by
-  have h1 : 1 ≤ Nat.clog 2 m := Nat.clog_pos Nat.one_lt_two (by omega)
-  have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog Nat.one_lt_two m
+  have h1 : 1 ≤ Nat.clog 2 m := by nat_log
   have hhalf_le : m - m / 2 ≤ 2 ^ (Nat.clog 2 m - 1) := by
+    have hpow : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog Nat.one_lt_two m
     have heq : 2 ^ Nat.clog 2 m = 2 * 2 ^ (Nat.clog 2 m - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel h1, pow_succ']
     omega
-  have hc1 : Nat.clog 2 (m - m / 2) ≤ Nat.clog 2 m - 1 :=
-    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hhalf_le
+  have hc1 : Nat.clog 2 (m - m / 2) ≤ Nat.clog 2 m - 1 := by nat_log
   have hc0 : Nat.clog 2 (m / 2) ≤ Nat.clog 2 (m - m / 2) := Nat.clog_mono_right 2 (by omega)
   have hge : Nat.clog 2 m ≤ max (Nat.clog 2 (m / 2)) (Nat.clog 2 (m - m / 2)) + 1 := by
-    rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, pow_succ]
-    have hp0 := (Nat.le_pow_clog Nat.one_lt_two (m / 2)).trans
-      (Nat.pow_le_pow_right Nat.zero_lt_two (le_max_left _ (Nat.clog 2 (m - m / 2))))
-    have hp1 := (Nat.le_pow_clog Nat.one_lt_two (m - m / 2)).trans
-      (Nat.pow_le_pow_right Nat.zero_lt_two (le_max_right (Nat.clog 2 (m / 2)) _))
-    omega
+    have hp0 := Nat.le_pow_clog Nat.one_lt_two (m / 2)
+    have hp1 := Nat.le_pow_clog Nat.one_lt_two (m - m / 2)
+    nat_log
   omega
 
 /-- Balanced `leftSplit`-only fusion tree on `[lo, lo + len)` with exact structural measures. -/

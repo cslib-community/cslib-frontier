@@ -753,6 +753,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
         gate = job_steps(self.text, "cold-cache-gate")
         env = next(step["env"] for step in gate if "env" in step)
         self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", env)
+        select = job_steps(self.text, "select-checks")
+        probe = next(step for step in select if step.get("id") == "cold-cache")
+        self.assertIn(f"LAKE_KEY_PREFIX: {self.PACKAGES_KEY}", probe["env"])
+        self.assertEqual(probe.get("continue-on-error"), "true")
+        self.assertIn("timeout-minutes", probe)
 
     def test_other_workflows_read_both_entries_with_the_same_keys(self):
         for name in ("guide.yml", "daily-lint.yml"):

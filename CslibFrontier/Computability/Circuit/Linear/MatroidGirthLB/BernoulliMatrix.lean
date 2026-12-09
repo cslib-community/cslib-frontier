@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.DiscreteProb
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Bernoulli Distributions on `ZMod 2` and Random Binary Matrices
@@ -283,11 +281,7 @@ theorem bernoulliMatrixDist_prob_weight_le {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p)
     have hcard : (Finset.univ.filter (fun i : Fin m => (A.mulVec b + v₀) i ≠ 0)).card =
         hammingWeight (A.mulVec b + v₀) := (hammingWeight_eq_card_filter _).symm
     rw [hcard]
-    have hhalf : (1 / 2 : ℝ) = Real.exp (-Real.log 2) := by
-      rw [Real.exp_neg, Real.exp_log (by norm_num : (0 : ℝ) < 2), one_div]
-    rw [hhalf, ← Real.exp_natCast_mul]
-    congr 1
-    ring
+    real_log
   have hmarkov : μM.prob (fun A => (hammingWeight (A.mulVec b + v₀) : ℝ) ≤ a) ≤
       μM.expect f / Real.exp (-a * Real.log 2) := by
     refine le_trans (FinDist.prob_mono _ ?_) (μM.markov_le hf_nonneg (Real.exp_pos _))
@@ -337,12 +331,12 @@ theorem bernoulliMatrixDist_prob_weight_le {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p)
         ≤ ∏ _i : Fin m, Real.exp (-q / 2) :=
           Finset.prod_le_prod₀ (fun i _ => hnonneg i) (fun i _ => hfactor i)
       _ = Real.exp (-q / 2) ^ m := by rw [Finset.prod_const, Finset.card_fin]
-      _ = Real.exp (-(m : ℝ) * q / 2) := by rw [← Real.exp_natCast_mul]; congr 1; ring
+      _ = Real.exp (-(m : ℝ) * q / 2) := by real_log
   change μM.prob (fun A => (hammingWeight (A.mulVec b + v₀) : ℝ) ≤ a) ≤ _
   calc μM.prob (fun A => (hammingWeight (A.mulVec b + v₀) : ℝ) ≤ a)
       ≤ Real.exp (-(m : ℝ) * q / 2) / Real.exp (-a * Real.log 2) :=
         le_trans hmarkov (div_le_div_of_nonneg_right hexpect (Real.exp_pos _).le)
-    _ = Real.exp (a * Real.log 2 - (m : ℝ) * q / 2) := by rw [← Real.exp_sub]; congr 1; ring
+    _ = Real.exp (a * Real.log 2 - (m : ℝ) * q / 2) := by real_log
 
 /-- Point-mass bias bound for GV theorems: `Pr[A b + v₀ = y] ≤ ((1 + (1 - 2 p)^w) / 2)^m`. -/
 theorem bernoulliMatrixDist_prob_eq_vec {m k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1 / 2)

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PMFSwap
@@ -86,8 +87,8 @@ private def slotReq (k n : ℕ) (labels : List (List Bool)) (ws : List Bool)
     (g a b : ℕ) (tt : List Bool) (i s : ℕ) : List Bool :=
   let la := labels.getD a []
   let lb := labels.getD b []
-  let f₀ := decide (2 ≤ i) ^^ HalfGates.colourWord k la
-  let f₁ := decide (i % 2 = 1) ^^ HalfGates.colourWord k lb
+  let f₀ := decide (2 ≤ i) ^^ GateGadget.colourWord k la
+  let f₁ := decide (i % 2 = 1) ^^ GateGadget.colourWord k lb
   let rbit := ws.getD (n + g) false ^^
     tt.getD ((if f₀ ^^ ws.getD a false then 2 else 0) +
       (if f₁ ^^ ws.getD b false then 1 else 0)) false
@@ -132,8 +133,8 @@ private def redRow (k n : ℕ) (free : List Bool) (labels : List (List Bool))
   let la := labels.getD a []
   let lb := labels.getD b []
   let lout := labels.getD (n + g) []
-  let f₀ := decide (2 ≤ i) ^^ HalfGates.colourWord k la
-  let f₁ := decide (i % 2 = 1) ^^ HalfGates.colourWord k lb
+  let f₀ := decide (2 ≤ i) ^^ GateGadget.colourWord k la
+  let f₁ := decide (i % 2 = 1) ^^ GateGadget.colourWord k lb
   let rank := nonXorRank free g
   let o₀ := if f₀ then rs.getD (8 * rank + 2 * i) []
     else keyHashWord hash k la (PointPermute.tweak k g i 0)
@@ -160,7 +161,7 @@ private def redView (k : ℕ) (f : ConventionalCircuit) (ws coins : List Bool)
         (fun g a b i => redRowData hash k f.n free labels rs g a b i)),
     ((List.range f.n).map fun i => PointPermute.simLabel k coins i).flatten,
     (List.range f.m).map fun o =>
-      HalfGates.colourWord k (labels.getD (f.n + f.gateList.length - f.m + o) []) ^^
+      GateGadget.colourWord k (labels.getD (f.n + f.gateList.length - f.m + o) []) ^^
         ws.getD (f.n + f.gateList.length - f.m + o) false⟩
 
 /-- The non-adaptive oracle request list constructed by `prvSimReduction` for valid circuit `f`,
@@ -195,50 +196,12 @@ end Words
 
 section Helpers
 
-private theorem length_getD_simPropWords (k : ℕ) (f : ValidCircuit) (coins : List Bool)
-    {s : ℕ} (hs : s ≤ f.val.q) :
-    ∀ w ∈ simPropWords k f.val.topo (xorFlags f.val.gateList) coins s, w.length = k + 2 := by
-  induction s with
-  | zero =>
-    intro w hw
-    simp only [simPropWords, List.mem_ofFn] at hw
-    obtain ⟨i, rfl⟩ := hw
-    exact PointPermute.length_simLabel k coins i
-  | succ s ih =>
-    have hsq : s < f.val.q := hs
-    have hsq' : s < f.val.topo.q := hsq
-    rw [simPropWords, dite_eq_left hsq']
-    intro w hw
-    rcases List.mem_append.mp hw with hw | hw
-    · exact ih hsq.le w hw
-    · rw [List.mem_singleton.mp hw]
-      split
-      · have hlen : (simPropWords k f.val.topo (xorFlags f.val.gateList) coins s).length =
-            f.val.n + s :=
-          length_simPropWords k f.val.topo (xorFlags f.val.gateList) coins hsq.le
-        have hA₁ := f.property.one_le_A ⟨s, hsq⟩
-        have hAB := f.property.A_lt_B ⟨s, hsq⟩
-        have hBg := f.property.B_lt_gate ⟨s, hsq⟩
-        simp only [ConventionalCircuit.topo] at hA₁ hAB hBg hlen ⊢
-        have hwire : ∀ v, v < f.val.n + s →
-            ((simPropWords k
-                { n := f.val.n, m := f.val.m, q := f.val.q, A := f.val.A, B := f.val.B }
-              (xorFlags f.val.gateList) coins s).getD v []).length = k + 2 := by
-          intro v hv
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-          exact ih hsq.le _ (List.getElem_mem _)
-        rw [List.length_zipWith, hwire _ (by omega), hwire _ (by omega), min_self]
-      · exact PointPermute.length_simLabel k coins _
-
 private theorem length_getD_simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool)
     {i : ℕ} (hi : i < f.val.n + f.val.q) :
     ((simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).getD i []).length =
       k + 2 := by
-  have hlen : (simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).length =
-      f.val.n + f.val.q :=
-    length_simPropWords k f.val.topo (xorFlags f.val.gateList) coins le_rfl
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-  exact length_getD_simPropWords k f coins le_rfl _ (List.getElem_mem _)
+  rw [xorFlags_gateList, show f.val.topo = (phiXor.phi f).topo.val from rfl, simPropWords_q,
+    GateGadget.getD_ofFn_labels _ (by rwa [size_toCircuit]), length_labelBits]
 
 private theorem length_tweak (k g i s : ℕ) : (PointPermute.tweak k g i s).length = k := by
   simp [PointPermute.tweak]
@@ -515,19 +478,17 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary V
   intro t
   refine (CCR.codec k).isCostBounded_adapt (wordCost := CCR.tweakCost k t)
     (CCR.tweakCost_encodeQuery k t) ?_
-  refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨query, state⟩ => ?_).mono
-    (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   split_ifs with hguard
-  · refine ((ProbOracleComp.isCostBounded_sample (CCR.tweakCost k t) _).bind (m := 1)
-        fun coins => ?_).mono (by omega)
+  · refine ProbOracleComp.isCostBounded_sample_bind fun coins => ?_
     let labels :=
       simPropWords k query.fn.val.topo (xorFlags query.fn.val.gateList) coins query.fn.val.q
     let reqs := allReqs k query.fn.val.n query.fn.val.gateList labels
       (query.fn.val.wires query.input query.fn.val.q)
     have hcost := (isCostBounded_iterate_replyStep k reqs
       (hasUniqueTweaks_allReqs k query.fn _ coins hguard.2) t le_rfl).1
-    refine (hcost.bind fun _ => ProbOracleComp.isCostBounded_sample _ _).mono ?_
+    refine (hcost.bind_zero_right fun _ => ProbOracleComp.isCostBounded_sample _ _).mono ?_
     split_ifs <;> omega
   · exact (ProbOracleComp.isCostBounded_sample (CCR.tweakCost k t)
       ((B k).guess state none)).mono (by omega)
@@ -662,13 +623,13 @@ private theorem flipped_garbledRowOf_toCircuit (k : ℕ) (f : ValidCircuit) (coi
         (garbledRowOf (toCircuit f).topology g hg i)
         (Fin.cast (arity_topology_toCircuit f g).symm s) =
       ((if s = 0 then decide (2 ≤ i) else decide (i % 2 = 1)) ^^
-        HalfGates.colourWord k
+        GateGadget.colourWord k
           ((simPropWords k f.val.topo (xorFlags f.val.gateList) coins f.val.q).getD
             ((if s = 0 then f.val.A (g.cast (size_toCircuit f))
               else f.val.B (g.cast (size_toCircuit f))) - 1) [])) := by
   have harity := arity_topology_toCircuit f g
   have htb := testBit_decide_lt_four hi
-  rw [simPropWords_getD_input k f coins g s, HalfGates.colourWord_labelBits]
+  rw [simPropWords_getD_input k f coins g s, GateGadget.colourWord_labelBits]
   dsimp only [flipped, garbledRowOf]
   rw [Bool.add_eq_xor]
   fin_cases s <;> simp [harity, htb.1, htb.2]
@@ -718,9 +679,9 @@ private theorem slotReq_eq_encodeQuery {k : ℕ} {f : ValidCircuit} {x : List Bo
   have hrowBit : (ws.getD (f.val.n + g.val) false ^^
       [f.val.G gc false false, f.val.G gc false true, f.val.G gc true false,
         f.val.G gc true true].getD
-        ((if (decide (2 ≤ i) ^^ HalfGates.colourWord k (labels.getD (f.val.A gc - 1) [])) ^^
+        ((if (decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])) ^^
             ws.getD (f.val.A gc - 1) false then 2 else 0) +
-          (if (decide (i % 2 = 1) ^^ HalfGates.colourWord k (labels.getD (f.val.B gc - 1) [])) ^^
+          (if (decide (i % 2 = 1) ^^ GateGadget.colourWord k (labels.getD (f.val.B gc - 1) [])) ^^
             ws.getD (f.val.B gc - 1) false then 1 else 0)) false) =
       rowBit (toCircuit f) fullInterpretation (BitString.ofList f.val.n x) A r := by
     rw [getD_table, ← hf₀, ← hf₁, hva, hvb, hvg]
@@ -739,9 +700,9 @@ private theorem slotReq_eq_encodeQuery {k : ℕ} {f : ValidCircuit} {x : List Bo
     · simp only [↓reduceIte, labels, gc, p, hla, htake_lbl, reductionQuery]; rfl
     · simp only [one_ne_zero, ↓reduceIte, labels, gc, p, hlb, htake_lbl, reductionQuery]; rfl
   have hbit : ((if s.val = 0 then
-          decide (2 ≤ i) ^^ HalfGates.colourWord k (labels.getD (f.val.A gc - 1) [])
-        else !(decide (2 ≤ i) ^^ HalfGates.colourWord k (labels.getD (f.val.A gc - 1) [])) &&
-          (decide (i % 2 = 1) ^^ HalfGates.colourWord k (labels.getD (f.val.B gc - 1) []))) &&
+          decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])
+        else !(decide (2 ≤ i) ^^ GateGadget.colourWord k (labels.getD (f.val.A gc - 1) [])) &&
+          (decide (i % 2 = 1) ^^ GateGadget.colourWord k (labels.getD (f.val.B gc - 1) []))) &&
         rowBit (toCircuit f) fullInterpretation (BitString.ofList f.val.n x) A r) =
       (reductionQuery (toCircuit f) fullInterpretation
         (slotTweak (toCircuit f).topology (freeCircuit f) k)
@@ -879,7 +840,7 @@ private theorem redGate_eq (hash : List Bool → List Bool → List Bool) {k : �
               (slotTweak (toCircuit f).topology (freeCircuit f) k
                 ⟨r, Fin.cast harity_row.symm s⟩)) =
             if ((if s = 0 then decide (2 ≤ i) else decide (i % 2 = 1)) ^^
-                HalfGates.colourWord k (labels.getD
+                GateGadget.colourWord k (labels.getD
                   ((if s = 0 then f.val.A gc else f.val.B gc) - 1) [])) = true then
               rs.getD (8 * nonXorRank free g.val + 2 * i + s.val) []
             else keyHashWord hash k (labels.getD
@@ -949,8 +910,8 @@ private theorem redView_eq (hash : List Bool → List Bool → List Bool) {k : �
       simp only [show Fin.cast (size_toCircuit f) (Fin.cast (size_toCircuit f).symm g) = g
         from Fin.ext rfl]
   · rw [List.map_range_eq_ofFn]
-    simp only [propagate_input (toCircuit f).isOrdered_topology, simBaseLabels, Wire.toNat_input,
-      labelBits_labelOfWord (PointPermute.length_simLabel k coins _)]
+    simp only [PointPermute.simLabel, propagate_input (toCircuit f).isOrdered_topology,
+      simBaseLabels, Wire.toNat_input, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
   · rw [List.map_range_eq_ofFn, ConventionalCircuit.length_gateList, simPropWords_ofFn_labelBits]
     refine congrArg List.ofFn (funext fun o => ?_)
     have hval : (f.val.wires x f.val.q).getD (f.val.n + f.val.q - f.val.m + o) false =
@@ -958,7 +919,7 @@ private theorem redView_eq (hash : List Bool → List Bool → List Bool) {k : �
       rw [← toNat_outputs_toCircuit, Circuit.eval, Function.comp_apply,
         ← BitString.ofFn_ofList hx, trace_toCircuit]
       simp [BitString.ofList_ofFn]
-    rw [getD_ofFn_wire_output, hval, HalfGates.colourWord_labelBits, Bool.add_eq_xor]
+    rw [getD_ofFn_wire_output, hval, GateGadget.colourWord_labelBits, Bool.add_eq_xor]
     rfl
 
 variable (hash) in
@@ -1081,7 +1042,7 @@ private theorem eval_prvView (k : ℕ) (query : Query ValidCircuit)
   have hcoins : (scheme hash).coins k query.fn =
       (k + 1) + (query.fn.val.n + query.fn.val.q) * (k + 2) := rfl
   have hunif : (BitString.uniformList ((k + 1) + (query.fn.val.n + query.fn.val.q) *
-      (k + 2))).map (fun coins => (HalfGates.offsetKey k coins,
+      (k + 2))).map (fun coins => (GateGadget.offsetKey k coins,
         (baseLabels k coins : Wire query.fn.val.n (toCircuit query.fn).size → _))) =
       PMF.uniformOfFintype (BitString (k + 1) ×
         (Wire query.fn.val.n (toCircuit query.fn).size → BitString (k + 1) × Bool)) := by
@@ -1097,8 +1058,7 @@ private theorem eval_prvView (k : ℕ) (query : Query ValidCircuit)
           congr 1
           funext back
           refine Prod.ext (BitString.ofList_append_of_le hlen.ge _) (funext fun w => ?_)
-          simp [baseLabels, simBaseLabels, baseWord, PointPermute.simLabel, BitString.listRow,
-            List.drop_left' hlen]
+          simp [baseLabels, simBaseLabels, GateGadget.inputWord, List.drop_left' hlen]
       _ = _ := by
           rw [uniformList_map_simBaseLabels, ← Cslib.Probability.PMF.uniformOfFintype_prod,
             ← BitString.uniformList_ofList, PMF.bind_map]
@@ -1278,7 +1238,7 @@ attribute [local fun_prop] PointPermute.tweak_polyTime PointPermute.simLabel_pol
     (hi : ComputableInPolyTime i encIn encUnary) (hs : ComputableInPolyTime s encIn encUnary) :
     ComputableInPolyTime (fun x => slotReq (k x) (n x) (labels x) (ws x) (g x) (a x) (b x)
       (tt x) (i x) (s x)) encIn encBits := by
-  realize_ppt [slotReq, HalfGates.colourWord]
+  realize_ppt [slotReq, GateGadget.colourWord]
 
 @[local fun_prop] private theorem gateReqs_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k n g : γ → ℕ} {labels : γ → List (List Bool)} {ws : γ → List Bool}
@@ -1319,7 +1279,7 @@ include hf in
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => redRowData hash (k x) (n x) (free x) (labels x) (rs x)
       (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by realize_ppt [redRow, HalfGates.colourWord])
+  rowData_polyTime hfree hg hi (by realize_ppt [redRow, GateGadget.colourWord])
 
 @[local fun_prop] private theorem validSimPropWords_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {f : γ → ValidCircuit} {coins : γ → List Bool}
@@ -1329,8 +1289,7 @@ include hf in
     ComputableInPolyTime (fun x => simPropWords (k x) (f x).val.topo (xorFlags (f x).val.gateList)
       (coins x) (f x).val.q) encIn (encList encBits) :=
   simPropWords_polyTime_of hk (topoData_polyTime.comp (phiTopo_polyTime.comp hfv)) (by realize_ppt)
-    hcoins (fun x g => (f x).property.one_le_A g) (fun x g => (f x).property.A_lt_B g)
-    (fun x g => (f x).property.B_lt_gate g)
+    hcoins
 
 include hf in
 @[local fun_prop] private theorem redView_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -1343,7 +1302,7 @@ include hf in
     ComputableInPolyTime (fun x => redView hash (k x) (f x).val (ws x) (coins x) (rs x))
       encIn encPrvView := by
   unfold redView
-  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [HalfGates.colourWord])
+  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [GateGadget.colourWord])
   have hgate : ComputableInPolyTime (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
       (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) := by
     realize_ppt

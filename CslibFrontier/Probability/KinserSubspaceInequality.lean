@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -287,8 +288,7 @@ theorem kinser_ineq_of_subspace_rank {n : ℕ} (hn : 4 ≤ n) {F V : Type*} [Div
           (Module.finrank F ↥(W ⟨j.val + 3, by omega⟩) : ℝ) -
           (Module.finrank F ↥(W ⟨1, by omega⟩ ⊔ W ⟨j.val + 2, by omega⟩ ⊔
             W ⟨j.val + 3, by omega⟩) : ℝ)) := by
-    rw [← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun j _ => by ring
+    sum_ring
   linarith
 
 /-- Every vector in `SubspaceRankCone n` (`L_n`) satisfies Kinser's $n$-subspace inequality
@@ -304,16 +304,12 @@ theorem kinser_ineq_subspaceRankCone {n : ℕ} (hn : 4 ≤ n) {h : Finset (Fin n
       exact kinser_ineq_of_subspace_rank hn W
   | @smul c h' hc _ ih =>
       have hsc : kinserExpr hn (c • h') = c * kinserExpr hn h' := by
-        unfold kinserExpr
-        simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, ← mul_add]
-        ring
+        sum_ring [kinserExpr, Pi.smul_apply, smul_eq_mul]
       rw [hsc]
       exact mul_nonneg hc ih
   | @add h₁ h₂ _ _ ih₁ ih₂ =>
       have had : kinserExpr hn (h₁ + h₂) = kinserExpr hn h₁ + kinserExpr hn h₂ := by
-        unfold kinserExpr
-        simp only [Pi.add_apply, Finset.sum_add_distrib]
-        ring
+        sum_ring [kinserExpr, Pi.add_apply]
       rw [had]
       linarith
 

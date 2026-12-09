@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # `Memory.Prog` Envelopes, SWAR Word-Lane Subroutines, and B+-Tree Slice Primitives
@@ -406,7 +407,7 @@ theorem packed_safe_of_le (h : WhpLargeEnv c U V w₀ n_max w base)
     (hend : off + packedWords N k w₀ ≤ largeSpaceWhp c U V w₀ n_max) :
     ∃ N', w = w₀ ∧ 0 < w ∧ k ≤ w ∧ idx < N' ∧ Fits w (base + off + packedWords N' k w) := by
   obtain rfl := h.2.2.1
-  exact ⟨N, rfl, h.2.1, hk, hidx, h.fits_largeSpace.of_le (by omega)⟩
+  exact ⟨N, rfl, h.2.1, hk, hidx, by fits [h.fits_largeSpace]⟩
 
 /-- Full offset bound ladder for `largeSpaceWhp` segments. -/
 theorem seg_end_le (c U V w₀ n_max : ℕ) :
@@ -660,7 +661,8 @@ theorem realizesBounded_wordInsertAtGen :
   all_goals
     rcases d with ⟨⟨⟨W, j⟩, v⟩, word⟩
     obtain ⟨m, hj, hmW, hv, hword⟩ := h
-    have hsh : j * W < w := (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
+    dsimp only at *
+    have hsh : j * W < w := by stride_omega
     simp only [Fits, Nat.one_shiftLeft]
   · exact hsh.trans Nat.lt_two_pow_self
   · exact Nat.two_pow_pos _
@@ -705,15 +707,14 @@ theorem realizesBounded_wordDeleteAtGen :
   all_goals
     rcases d with ⟨⟨W, j⟩, word⟩
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
-    have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
-    have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
     dsimp only at *
+    have hsh1 : (j + 1) * W < w := by stride_omega
+    have hsh : j * W < w := by stride_omega
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
     | (simp only [Nat.one_shiftLeft]
-       exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide)
-         ((Nat.mul_le_mul_right _ (Nat.le_succ m)).trans_lt hmW)))
+       exact (wordDeleteAt_lt hj hword).trans (Nat.pow_lt_pow_right (by decide) (by stride_omega)))
 
 /-- Parameter-free `wordUpdateAt` (`d = (((W, j), v), word)`). -/
 @[expose] def wordUpdateAtGenProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
@@ -757,10 +758,10 @@ theorem realizesBounded_wordUpdateAtGen :
   realize
   all_goals
     rcases d with ⟨⟨⟨W, j⟩, v⟩, word⟩
-    obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
-    have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
-    have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
     dsimp only at *
+    obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
+    have hsh1 : (j + 1) * W < w := by stride_omega
+    have hsh : j * W < w := by stride_omega
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
@@ -852,21 +853,11 @@ theorem realizesBounded_swarRankScalar :
     rcases d with ⟨⟨fp, t⟩, ⟨⟨m, q⟩, kw⟩⟩
     dsimp only at h ⊢
     obtain ⟨ht, hw_le, hm, hq, hkw, hlanes⟩ := h
-    have h4t : 8 ≤ 4 * t := by omega
-    have hwK_lt : fp + 2 < w := by
-      have : fp + 2 < 4 * t * (fp + 2) := by
-        calc fp + 2 = 1 * (fp + 2) := (one_mul _).symm
-          _ < 4 * t * (fp + 2) := Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-      exact this.trans_le hw_le
-    have h2t_lt : 2 * t * (fp + 2) < w := by
-      have : 2 * t * (fp + 2) < 4 * t * (fp + 2) :=
-        Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-      exact this.trans_le hw_le
-    have hmW : m * (fp + 2) < w := (Nat.mul_le_mul_right _ hm.le).trans_lt h2t_lt
-    have hconv : (4 * t - 1) * (fp + 2) < w := by
-      have : (4 * t - 1) * (fp + 2) < 4 * t * (fp + 2) :=
-        Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
-      exact this.trans_le hw_le
+    have h2t_lt : 2 * t * (fp + 2) < w := by stride_omega
+    have hwK_lt : fp + 2 < w :=
+      (Nat.le_mul_of_pos_left (fp + 2) (by omega : 0 < 2 * t)).trans_lt h2t_lt
+    have hmW : m * (fp + 2) < w := by stride_omega
+    have hconv : (4 * t - 1) * (fp + 2) < w := by stride_omega
     have hpow4 : 4 ≤ 2 ^ (fp + 2) := by
       rw [Nat.pow_add]
       have := Nat.two_pow_pos fp
@@ -975,19 +966,10 @@ theorem realizesBounded_splitFullNodeScalar :
     dsimp only at h ⊢
     obtain ⟨ht2, hwK2, hkw_lt, hvw_lt⟩ := h
     have hwK_lt : wK < w := (Nat.le_mul_of_pos_left wK (by omega : 0 < 2 * t)).trans_lt hkw_lt
-    have htk_lt : t * wK < w :=
-      (Nat.mul_le_mul_right wK (by omega : t ≤ 2 * t)).trans_lt hkw_lt
-    have htm1k_lt : (t - 1) * wK < w :=
-      (Nat.mul_le_mul_right wK (by omega : t - 1 ≤ 2 * t)).trans_lt hkw_lt
-    have htv_lt : t * wV < w :=
-      (Nat.mul_le_mul_right wV (by omega : t ≤ 2 * t)).trans_lt hvw_lt
     have h1_2t_lt : 1 + 2 * t < w := by
-      have := Nat.mul_le_mul_left (2 * t) hwK2
+      have : 2 * t * 2 ≤ 2 * t * wK := by stride_omega
       omega
-    first
-    | omega
-    | exact (by omega : 2 < w).trans Nat.lt_two_pow_self
-    | exact (show _ < w by omega).trans Nat.lt_two_pow_self
+    stride_omega
 
 /-! ## Section 3: Packed B+-Tree Slice Header Reset Primitive -/
 

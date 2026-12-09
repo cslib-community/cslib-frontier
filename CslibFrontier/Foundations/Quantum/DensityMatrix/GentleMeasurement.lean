@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 
@@ -669,8 +670,7 @@ theorem quantumUnionBound_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix
         Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero,
         mul_pureState_mul_conjTranspose, trace_pureState]
       norm_cast
-    rw [hMρ, ← hsum_e, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => by rw [hH.eigenvectorBasis.orthonormal.1 i]; ring
+    sum_ring [hMρ, v, hH.eigenvectorBasis.orthonormal.1, one_pow, mul_sub, mul_one, hsum_e]
   have hRHS : (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum =
       ∑ i : ι, hH.eigenvalues i * (Λs.map fun Λ =>
         (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re).sum := by
@@ -687,8 +687,7 @@ theorem quantumUnionBound_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix
     | nil => simp
     | cons Λ rest ih =>
       simp only [List.map_cons, List.sum_cons, hterm Λ]
-      rw [ih, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => by ring
+      sum_ring [ih]
   rw [hLHS, hRHS, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   have hpure := norm_sub_prod_sqrt_mulVec_sq_add_half_le Λs hΛs (v i)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Pebbling.Blocking
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.Ring.Parity
 
 /-!
@@ -389,10 +390,8 @@ theorem PyramidVertex.nodup_vertices (h : ℕ) : (PyramidVertex.vertices h).Nodu
 
 /-- Exact vertex count of `PyramidVertex.vertices h`: `(h + 1) * (h + 2) / 2`. -/
 theorem PyramidVertex.length_vertices (h : ℕ) :
-    (PyramidVertex.vertices h).length = (h + 1) * (h + 2) / 2 := by
-  have hto : (PyramidVertex.vertices h).toFinset = Finset.univ :=
-    Finset.eq_univ_iff_forall.mpr fun v => List.mem_toFinset.mpr (PyramidVertex.mem_vertices h v)
-  rw [← List.toFinset_card_of_nodup (PyramidVertex.nodup_vertices h), hto, Finset.card_univ,
-    PyramidVertex.card]
+    (PyramidVertex.vertices h).length = (h + 1) * (h + 2) / 2 :=
+  ((PyramidVertex.nodup_vertices h).length_eq_card_of_forall_mem
+    (PyramidVertex.mem_vertices h)).trans (PyramidVertex.card h)
 
 end Cslib.Pebbling

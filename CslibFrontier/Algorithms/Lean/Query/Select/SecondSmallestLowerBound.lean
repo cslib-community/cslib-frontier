@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Tournament
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Fooling
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
@@ -500,11 +501,8 @@ private theorem exists_adv_step (S : Finset α) (T : List (α × α)) (r : α �
               (beaten S (moveToBot r x) (T ++ [(a, b)]) x).card := by
             rw [beaten_congr hagree x, ← Finset.card_insert_of_notMem hv_notmem]
             exact Finset.card_le_card hins
-          calc w x + w v ≤ 2 * w x := by omega
-            _ ≤ 2 * 2 ^ (beaten S r T x).card := Nat.mul_le_mul_left 2 (hinv.pow_bound x huS)
-            _ = 2 ^ ((beaten S r T x).card + 1) := by rw [pow_succ']
-            _ ≤ 2 ^ (beaten S (moveToBot r x) (T ++ [(a, b)]) x).card :=
-                Nat.pow_le_pow_right (by omega) hcard
+          have := hinv.pow_bound x huS
+          nat_log
         · by_cases hxv : x = v
           · subst hxv
             simp [w', huv_ne.symm]
@@ -659,11 +657,10 @@ theorem IsRankAlg.exists_secondMin_le_countQueries {alg : List α → FreeM (LEQ
     have hsum : ∑ x ∈ S, w x = w m := Finset.sum_eq_single m hzero fun h => absurd hmS h
     rw [← hsum, hinv.sum_eq]
   have hclog_le : Nat.clog 2 xs.length ≤ (beaten S r Q m).card := by
-    have hpow : xs.length ≤ 2 ^ (beaten S r Q m).card := by
-      have hlen : S.card = xs.length := List.toFinset_card_of_nodup hxs
-      rw [← hlen, ← hwm]
+    have : xs.length ≤ 2 ^ (beaten S r Q m).card := by
+      rw [← List.toFinset_card_of_nodup hxs, ← hwm]
       exact hinv.pow_bound m hmS
-    exact Nat.clog_le_of_le_pow hpow
+    nat_log
   -- Step 3: every `x ∈ S \ {m, y}` must lose to some element strictly above `m`.
   have hfound_above_m : ∀ x ∈ S, x ≠ m → x ≠ y → FoundAboveAboveMin r m Q x := by
     intro x hxS hxm hxy

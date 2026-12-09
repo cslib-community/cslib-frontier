@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Derivation
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
@@ -558,10 +559,8 @@ private lemma deriv_quotient_linearComb {k : ℕ} {J : Set ℝ} (hJ : IsOpen J)
   have hq_eq : (fun t => (∑ i : Fin (k + 2), c i * f i t) / f 0 t) =ᶠ[𝓝 x]
       fun t => c 0 + ∑ j : Fin (k + 1), c j.succ * (f j.succ t / f 0 t) := by
     filter_upwards [hnhds] with t ht
-    rw [Fin.sum_univ_succ, add_div, mul_div_cancel_right₀ _ (hf0 t ht), div_eq_mul_inv,
-      Finset.sum_mul]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => by ring
+    rw [Fin.sum_univ_succ, add_div, mul_div_cancel_right₀ _ (hf0 t ht)]
+    sum_ring
   rw [hq_eq.deriv_eq, deriv_const_add']
   have hdiff (j : Fin (k + 1)) : DifferentiableAt ℝ (fun t => f j.succ t / f 0 t) x :=
     (((hf j.succ).div (hf 0) hf0).differentiableOn (by simp) x hx).differentiableAt hnhds
@@ -1073,17 +1072,11 @@ private lemma exists_linearIndependent_subcomb {k : ℕ} (F : Fin k → ℝ[X]) 
       calc F i₀ = C (g j₀)⁻¹ * (C (g j₀) * F i₀) := by
             rw [← mul_assoc, ← map_mul, inv_mul_cancel₀ hj₀, map_one, one_mul]
         _ = -(∑ i ∈ S.erase i₀, C (gS i / g j₀) * F i) := by
-            rw [h1, mul_neg, Finset.mul_sum]
-            congr 1
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [← mul_assoc, ← map_mul, div_eq_inv_mul]
+            sum_ring [h1, div_eq_inv_mul, map_mul]
     let d' (i : Fin k) : ℝ := d i - d i₀ * (gS i / g j₀)
     have hf_smaller : f = ∑ i ∈ S.erase i₀, C (d' i) * F i := by
-      rw [hfS, ← Finset.add_sum_erase S _ (e j₀).property, hFi₀, mul_neg, Finset.mul_sum,
-        ← sub_eq_neg_add, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [d', map_sub, map_mul]
-      ring
+      rw [hfS, ← Finset.add_sum_erase S _ (e j₀).property, hFi₀]
+      sum_ring [d', map_sub, map_mul]
     exact Nat.find_min hP (by rw [Finset.card_erase_of_mem (e j₀).property, hScard]; omega)
       ⟨S.erase i₀, rfl, d', hf_smaller⟩
   have hc'_ne : ∃ j, c' j ≠ 0 := by

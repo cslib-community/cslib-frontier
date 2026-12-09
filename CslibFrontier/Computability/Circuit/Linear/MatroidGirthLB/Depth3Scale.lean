@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierLogBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Doubly-Exponential Scale Sequence for Depth-3 Matroid-Girth Barriers
@@ -86,13 +82,7 @@ theorem d3_scaleExpr_eq_ratio {n s : ℕ} (hn : 1 ≤ n) (hs : 1 ≤ s) :
   have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr (by omega)
   unfold d3ScaleExpr
   have hnum : (n : ℝ) ^ (2 / 5 : ℝ) * (s : ℝ) ^ (3 / 5 : ℝ) =
-      (s : ℝ) * ((n : ℝ) / (s : ℝ)) ^ (2 / 5 : ℝ) := by
-    rw [Real.div_rpow hn_pos.le hs_pos.le]
-    have hs1 : (s : ℝ) ^ (3 / 5 : ℝ) = (s : ℝ) / (s : ℝ) ^ (2 / 5 : ℝ) := by
-      have hpos : (0 : ℝ) < (s : ℝ) ^ (2 / 5 : ℝ) := Real.rpow_pos_of_pos hs_pos _
-      rw [eq_div_iff hpos.ne', ← Real.rpow_add hs_pos]
-      norm_num
-    rw [hs1]; ring
+      (s : ℝ) * ((n : ℝ) / (s : ℝ)) ^ (2 / 5 : ℝ) := by real_log
   rw [hnum, mul_div_assoc, mul_div_assoc]
 
 /-- Lower bound `s * (n / s)^(1/5) ≤ d3ScaleExpr n s` when `10^8 ≤ n` and `1 ≤ s ≤ n / 10000`. -/
@@ -107,19 +97,9 @@ theorem d3_scaleExpr_ge_rpow {n s : ℕ} (hn : 10 ^ 8 ≤ n) (hs1 : 1 ≤ s) (hs
     have h := d3_log_eR_le hR_ge
     have hpos : 0 ≤ R ^ (1 / 3 : ℝ) := by positivity
     linarith
-  have hdenom_le : (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ) ≤ R ^ (1 / 5 : ℝ) := by
-    calc
-      (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ)
-          ≤ (R ^ (1 / 3 : ℝ)) ^ (3 / 5 : ℝ) :=
-            Real.rpow_le_rpow hlog_pos.le hlog_le (by norm_num)
-      _ = R ^ ((1 / 3 : ℝ) * (3 / 5 : ℝ)) := (Real.rpow_mul hR_pos.le _ _).symm
-      _ = R ^ (1 / 5 : ℝ) := by norm_num
-  have hratio_eq : R ^ (2 / 5 : ℝ) / R ^ (1 / 5 : ℝ) = R ^ (1 / 5 : ℝ) := by
-    rw [← Real.rpow_sub hR_pos]; norm_num
   rw [d3_scaleExpr_eq_ratio (by omega) hs1, ← hR_def]
-  apply mul_le_mul_of_nonneg_left _ hs_pos.le
-  rw [← hratio_eq]
-  exact div_le_div_of_nonneg_left (by positivity) (Real.rpow_pos_of_pos hlog_pos _) hdenom_le
+  generalize Real.log (Real.exp 1 * R) = L at hlog_pos hlog_le ⊢
+  real_log [hlog_le]
 
 /-- Six-fold growth bound `6 * s ≤ d3ScaleExpr n s` for `10^8 ≤ n` and `1 ≤ s ≤ n / 10000`. -/
 theorem d3_scaleExpr_ge_six_mul {n s : ℕ} (hn : 10 ^ 8 ≤ n) (hs1 : 1 ≤ s) (hsc : s ≤ n / 10000) :
@@ -234,16 +214,8 @@ theorem d3_scale_one_ge {n : ℕ} (hn : 10 ^ 8 ≤ n) :
       exact_mod_cast (by omega : n < 10000 * (n / 10000 + 1))
     linarith
   have hcap_ge : (n : ℝ) ^ (1 / 5 : ℝ) ≤ ((n / 10000 : ℕ) : ℝ) := by
-    have hpow5 : ((n : ℝ) ^ (1 / 5 : ℝ)) ^ 5 ≤ ((n : ℝ) / 20000) ^ 5 := by
-      have hL : ((n : ℝ) ^ (1 / 5 : ℝ)) ^ 5 = (n : ℝ) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le]; norm_num
-      rw [hL, div_pow, le_div_iff₀ (by positivity)]
-      have h4 : (20000 : ℝ) ^ 5 ≤ (n : ℝ) ^ 4 :=
-        le_trans (by norm_num) (pow_le_pow_left₀ (by positivity) hnR 4)
-      have hmul := mul_le_mul_of_nonneg_left h4 hn_pos.le
-      nlinarith [show (n : ℝ) * (n : ℝ) ^ 4 = (n : ℝ) ^ 5 by ring]
-    have hle := le_of_pow_le_pow_left₀ (by norm_num : 5 ≠ 0) (by positivity) hpow5
-    linarith
+    have h20 : (20000 : ℝ) ^ 5 ≤ (10 ^ 8 : ℝ) ^ 4 := by norm_num
+    real_log [hnR, hdiv, h20]
   have hfloor_le_s1 : Nat.floor ((n : ℝ) ^ (1 / 5 : ℝ)) ≤ d3Scale n 1 := by
     simp only [d3Scale]
     exact le_min (Nat.floor_le_of_le hcap_ge) (Nat.floor_mono hexpr)
@@ -289,54 +261,14 @@ theorem d3_scale_ratio_rpow {n : ℕ} (hn : 10 ^ 8 ≤ n) {t : ℕ} (ht : t < d3
       have hsub : y - 1 < (Nat.floor y : ℝ) := Nat.sub_one_lt_floor y
       linarith
     have hlog_pos : 0 < Real.log (Real.exp 1 * R) := log_exp_one_mul_pos (by linarith)
-    have hn_div_y :
-        (n : ℝ) / y = R ^ (3 / 5 : ℝ) * (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ) := by
+    have hnext_pos : (0 : ℝ) < d3Scale n (t + 1) := by linarith
+    have hy_eq :
+        y = (d3Scale n t : ℝ) * (R ^ (2 / 5 : ℝ) / (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ)) := by
       rw [hy_def, d3_scaleExpr_eq_ratio (by omega) hs1, ← hR_def]
-      have hlog35 : (0 : ℝ) < (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ) :=
-        Real.rpow_pos_of_pos hlog_pos _
-      rw [div_eq_iff (by positivity)]
-      have hR1 : R ^ (3 / 5 : ℝ) * R ^ (2 / 5 : ℝ) = R := by
-        rw [← Real.rpow_add hR_pos]; norm_num
-      have hns : R * (d3Scale n t : ℝ) = (n : ℝ) := div_mul_cancel₀ (n : ℝ) hs_pos.ne'
-      calc
-        (n : ℝ) = R * (d3Scale n t : ℝ) := hns.symm
-        _ = (R ^ (3 / 5 : ℝ) * R ^ (2 / 5 : ℝ)) * (d3Scale n t : ℝ) := by rw [hR1]
-        _ = R ^ (3 / 5 : ℝ) * (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ) *
-              ((d3Scale n t : ℝ) *
-                (R ^ (2 / 5 : ℝ) / (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ))) := by
-              field_simp [hlog35.ne']
-    have hconst_le1 : (6 / 5 : ℝ) * (2 / 3 : ℝ) ^ (3 / 5 : ℝ) ≤ 1 := by
-      have hpow5 : ((6 / 5 : ℝ) * (2 / 3 : ℝ) ^ (3 / 5 : ℝ)) ^ 5 ≤ (1 : ℝ) ^ 5 := by
-        rw [mul_pow, ← Real.rpow_natCast ((2 / 3 : ℝ) ^ (3 / 5 : ℝ)) 5,
-          ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2 / 3)]
-        norm_num
-      exact le_of_pow_le_pow_left₀ (by norm_num : 5 ≠ 0) (by norm_num) hpow5
-    have hstep_R : (n : ℝ) / (d3Scale n (t + 1) : ℝ) ≤ R ^ (4 / 5 : ℝ) := by
-      calc
-        (n : ℝ) / (d3Scale n (t + 1) : ℝ)
-            ≤ (n : ℝ) / ((5 / 6 : ℝ) * y) :=
-              div_le_div_of_nonneg_left hn_pos.le (by positivity) hsnext_ge
-        _ = (6 / 5 : ℝ) * ((n : ℝ) / y) := by ring
-        _ = (6 / 5 : ℝ) * (R ^ (3 / 5 : ℝ) * (Real.log (Real.exp 1 * R)) ^ (3 / 5 : ℝ)) := by
-              rw [hn_div_y]
-        _ ≤ (6 / 5 : ℝ) *
-              (R ^ (3 / 5 : ℝ) * ((2 / 3 : ℝ) * R ^ (1 / 3 : ℝ)) ^ (3 / 5 : ℝ)) := by
-              apply mul_le_mul_of_nonneg_left _ (by norm_num)
-              apply mul_le_mul_of_nonneg_left _ (by positivity)
-              exact Real.rpow_le_rpow hlog_pos.le (d3_log_eR_le hR_ge) (by norm_num)
-        _ = ((6 / 5 : ℝ) * (2 / 3 : ℝ) ^ (3 / 5 : ℝ)) * R ^ (4 / 5 : ℝ) := by
-              rw [Real.mul_rpow (by norm_num) (by positivity), ← Real.rpow_mul hR_pos.le]
-              have hadd : R ^ (3 / 5 : ℝ) * R ^ ((1 / 3 : ℝ) * (3 / 5 : ℝ)) = R ^ (4 / 5 : ℝ) := by
-                rw [← Real.rpow_add hR_pos]; norm_num
-              rw [← hadd]; ring
-        _ ≤ 1 * R ^ (4 / 5 : ℝ) := mul_le_mul_of_nonneg_right hconst_le1 (by positivity)
-        _ = R ^ (4 / 5 : ℝ) := one_mul _
-    calc
-      (n : ℝ) / (d3Scale n (t + 1) : ℝ) ≤ R ^ (4 / 5 : ℝ) := hstep_R
-      _ ≤ ((n : ℝ) ^ ((4 / 5 : ℝ) ^ t)) ^ (4 / 5 : ℝ) :=
-            Real.rpow_le_rpow hR_pos.le hih (by norm_num)
-      _ = (n : ℝ) ^ ((4 / 5 : ℝ) ^ (t + 1)) := by
-            rw [← Real.rpow_mul hn_pos.le, pow_succ]
+    have hlog_le := d3_log_eR_le hR_ge
+    generalize Real.log (Real.exp 1 * R) = L at hlog_pos hlog_le hy_eq
+    have hc : (6 / 5 : ℝ) ^ 5 * (2 / 3 : ℝ) ^ 3 ≤ 1 := by norm_num
+    real_log [hR_def, hy_eq, hsnext_ge, hlog_le, hih, hc]
 
 /-- Upper bounds on the stopping time: `L₁ ≤ 5 log log n` and `L₁ ≤ 25 s₁`. -/
 theorem d3_scaleLen_le {n : ℕ} (hn : 10 ^ 8 ≤ n) :
@@ -357,23 +289,12 @@ theorem d3_scaleLen_le {n : ℕ} (hn : 10 ^ 8 ≤ n) :
       exact_mod_cast hnat
     exact lt_of_lt_of_le h1 (d3_scale_ratio_rpow hn hm_lt)
   have hlog_step1 : (9 : ℝ) < (4 / 5 : ℝ) ^ m * Real.log (n : ℝ) := by
-    have hlog := Real.log_lt_log (by norm_num : (0 : ℝ) < 10000) h10000_lt
-    rw [Real.log_rpow hn_pos] at hlog
-    linarith [d3_log_10000_gt_nine]
-  have h54_lt : (5 / 4 : ℝ) ^ m < Real.log (n : ℝ) / 9 := by
-    have hinv : (5 / 4 : ℝ) ^ m * (4 / 5 : ℝ) ^ m = 1 := by
-      rw [← mul_pow]; norm_num
-    rw [lt_div_iff₀ (by norm_num)]
-    have hmul := mul_lt_mul_of_pos_left hlog_step1 (by positivity : (0 : ℝ) < (5 / 4 : ℝ) ^ m)
-    have hR : (5 / 4 : ℝ) ^ m * ((4 / 5 : ℝ) ^ m * Real.log (n : ℝ)) = Real.log (n : ℝ) := by
-      rw [← mul_assoc, hinv, one_mul]
-    linarith
+    have := d3_log_10000_gt_nine
+    real_log [h10000_lt]
   have hlog_step2 :
       (m : ℝ) * Real.log (5 / 4 : ℝ) < Real.log (Real.log (n : ℝ)) - Real.log 9 := by
-    have h := Real.log_lt_log (by positivity : (0 : ℝ) < (5 / 4 : ℝ) ^ m) h54_lt
-    rw [Real.log_pow] at h
-    rw [Real.log_div (ne_of_gt (by linarith : 0 < Real.log (n : ℝ))) (by norm_num)] at h
-    exact h
+    have hlogn_pos : 0 < Real.log (n : ℝ) := by linarith
+    real_log [hlog_step1]
   have hL_le5 : (d3ScaleLen hn : ℝ) ≤ 5 * Real.log (Real.log (n : ℝ)) := by
     have hm_cast : (m : ℝ) = (d3ScaleLen hn : ℝ) - 1 := by
       rw [hm_def, Nat.cast_sub hL1, Nat.cast_one]
@@ -418,32 +339,13 @@ theorem d3_scale_wire_ratio_le {n : ℕ} (hn : 10 ^ 8 ≤ n) (t : ℕ) :
     have h2 : (Nat.floor (d3ScaleExpr n s_lo) : ℝ) ≤ d3ScaleExpr n s_lo :=
       Nat.floor_le (by unfold d3ScaleExpr; positivity)
     exact le_trans (Nat.cast_le.mpr h1) h2
-  have hshi_53 : (s_hi : ℝ) ^ (5 / 3 : ℝ) ≤
-      (n : ℝ) ^ (2 / 3 : ℝ) * (s_lo : ℝ) / Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ)) := by
-    calc
-      (s_hi : ℝ) ^ (5 / 3 : ℝ)
-          ≤ (d3ScaleExpr n s_lo) ^ (5 / 3 : ℝ) :=
-            Real.rpow_le_rpow hhi_pos.le hshi_le_expr (by norm_num)
-      _ = ((n : ℝ) ^ (2 / 5 : ℝ) * (s_lo : ℝ) ^ (3 / 5 : ℝ)) ^ (5 / 3 : ℝ) /
-            ((Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ))) ^ (3 / 5 : ℝ)) ^ (5 / 3 : ℝ) := by
-            unfold d3ScaleExpr
-            exact Real.div_rpow (by positivity) (by positivity) _
-      _ = (n : ℝ) ^ (2 / 3 : ℝ) * (s_lo : ℝ) / Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ)) := by
-            rw [Real.mul_rpow (by positivity) (by positivity),
-              ← Real.rpow_mul hn_pos.le, ← Real.rpow_mul hlo_pos.le,
-              ← Real.rpow_mul hlog_lo_pos.le]
-            norm_num
-  rw [div_le_one (by positivity)]
-  calc
-    (s_hi : ℝ) ^ (5 / 3 : ℝ) * Real.log (Real.exp 1 * (n : ℝ) / (s_hi : ℝ))
-        ≤ ((n : ℝ) ^ (2 / 3 : ℝ) * (s_lo : ℝ) /
-            Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ))) *
-            Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ)) := by
-          have hlog_hi_nonneg : 0 ≤ Real.log (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) := by
-            rw [mul_div_assoc]
-            exact (log_exp_one_mul_pos (by linarith [ratio_ge_10000 hhi1 hhic])).le
-          exact mul_le_mul hshi_53 hlog_hi_le hlog_hi_nonneg (by positivity)
-    _ = (n : ℝ) ^ (2 / 3 : ℝ) * (s_lo : ℝ) := div_mul_cancel₀ _ hlog_lo_pos.ne'
+  have hlog_hi_pos : 0 < Real.log (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) := by
+    rw [mul_div_assoc]
+    exact log_exp_one_mul_pos (by linarith [ratio_ge_10000 hhi1 hhic])
+  unfold d3ScaleExpr at hshi_le_expr
+  generalize Real.log (Real.exp 1 * (n : ℝ) / (s_lo : ℝ)) = L_lo at *
+  generalize Real.log (Real.exp 1 * (n : ℝ) / (s_hi : ℝ)) = L_hi at *
+  real_log [hshi_le_expr, hlog_hi_le]
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 

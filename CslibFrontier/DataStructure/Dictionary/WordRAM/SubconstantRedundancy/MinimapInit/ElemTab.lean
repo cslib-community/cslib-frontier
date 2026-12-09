@@ -14,6 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -336,8 +337,7 @@ private theorem realizes_unrankElemLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_unrankElemStep fun _ s => by
     dsimp only [unrankElemStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    omega
+    prog_cost [memoryCost_readBitsAtGenProg]
 
 private theorem unrankCombination_drop_step {U' n' subIdx u : ℕ} (hu : u < U') :
     let bs := Cslib.BitString.unrankCombination U' n' subIdx
@@ -733,18 +733,10 @@ private theorem realizes_initElemLoop :
       realizes_initElemStep fun ⟨env, subIdx⟩ s => by
     dsimp only [initElemStepProg, nonZeroULeafProg]
     split_ifs with h0
-    · rw [memoryCost_bind', memoryCost_pure, zero_add]
-      simp only [StateTransitionSpec.clientResult_pure]
-      rw [memoryCost_bind', unrankElemLoopProg, iterate, memoryCost_bind', unrankElemStepProg,
-        memoryCost_bind', memoryCost_readBitsAtGenProg]
-      omega
-    · have hne : ∃ u, env.base.ctx.env.uLeaf = u + 1 := Nat.exists_eq_succ_of_ne_zero h0
-      obtain ⟨u, hu⟩ := hne
-      rw [memoryCost_bind', memoryCost_pure, zero_add]
-      simp only [StateTransitionSpec.clientResult_pure]
-      rw [memoryCost_bind', unrankElemLoopProg, hu, iterate, memoryCost_bind', unrankElemStepProg,
-        memoryCost_bind', memoryCost_readBitsAtGenProg]
-      omega
+    · prog_cost [unrankElemLoopProg, iterate, unrankElemStepProg, memoryCost_readBitsAtGenProg]
+    · obtain ⟨u, hu⟩ := Nat.exists_eq_succ_of_ne_zero h0
+      prog_cost [unrankElemLoopProg, hu, iterate, unrankElemStepProg,
+        memoryCost_readBitsAtGenProg]
 
 private theorem initElemStepProg_ft {X k : ℕ} {env : MinimapElemEnv} {s₀ t : Memory.State}
     (hv : env.Valid X s₀.frontier) (hk : k < env.base.chooseUn)
@@ -783,10 +775,10 @@ private theorem initElemStepProg_ft {X k : ℕ} {env : MinimapElemEnv} {s₀ t :
     have := hv.nLeaf_pos
     have := hv.two_mul_nLeaf_le_uLeaf
     omega
-  rw [ite_eq_right hpos_u.ne', pure_bind, ← Nat.add_zero (6 * env.base.ctx.env.uLeaf)]
-  refine Memory.FramedTriple.call hu.2 Set.Subset.rfl
-    fun _ t' ⟨hwf', hfr', hch', het', hd'⟩ _ => Memory.FramedTriple.pure
-      ⟨rfl, hwf', hfr'.trans hfrt, hch', fun si hsi r => ?_, fun off wid hd => ?_⟩
+  obtain ⟨_, t', -, -, hu_eq, -, hwf', hfr', hch', het', hd'⟩ := hu.2.exists_eq
+  rw [ite_eq_right hpos_u.ne', pure_bind]
+  framed_triple
+  refine ⟨rfl, hwf', hfr'.trans hfrt, hch', fun si hsi r => ?_, fun off wid hd => ?_⟩
   · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hsi) with heq | hlt
     · obtain rfl : si = ⟨k, hv.chooseUn_eq ▸ hk⟩ := Fin.ext heq
       exact het' r
@@ -873,10 +865,9 @@ theorem initElemProg_framedTriple {X : ℕ} {env : MinimapElemEnv} {s : Memory.S
       (∀ off width, (off + width ≤ env.elemOff ∨ env.elemEndBit ≤ off) →
         readBitsAt env.base.ctx.env.streamBase off width env.base.ctx.env.w s'.mem =
           readBitsAt env.base.ctx.env.streamBase off width env.base.ctx.env.w s.mem) := by
-  have hlp := (initElemLoopProg_framedTriple hv hwf hch).2
+  obtain ⟨_, _, -, -, hlp, -, hpost⟩ := (initElemLoopProg_framedTriple hv hwf hch).2.exists_eq
   unfold initElemProg initElemCost
-  exact Memory.FramedTriple.call (c₂ := 0) hlp Set.Subset.rfl
-    fun _ _ h _ => Memory.FramedTriple.pure h
+  framed_triple
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
