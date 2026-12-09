@@ -16,7 +16,7 @@ import CslibFrontier.Algorithms.Lean.Yates
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
@@ -1743,8 +1743,6 @@ private theorem f2FmtInnerBody_spec {r w k i base q j : ℕ}
   have hne_1_b : one ≠ bVal := hne (i := 1) (j := 10) rfl rfl (by decide)
   have hne_b_lo : baseReg ≠ loAddr := hne (i := 2) (j := 7) rfl rfl (by decide)
   have hne_s_lo : stepReg ≠ loAddr := hne (i := 4) (j := 7) rfl rfl (by decide)
-  refine WP.exists_execWithin (w := w) (c := f2FmtInnerBody one baseReg stepReg blkReg jReg
-    loAddr hiAddr aVal bVal) ?_
   wram_exec (disch := first | assumption | fits | omega)
     [f2FmtInnerBody, hj, h1, hb, hs, hbl,
       show base + (2 ^ i * (2 * q) + j) = base + loIdx from rfl,
@@ -1868,7 +1866,6 @@ private theorem f2FmtMidBody_spec {r w k i base q : ℕ}
         s3.regs reg = s.regs reg) := by
   have hne := @nodup_ne_at _ _ hnd
   have hmul_c : 2 * q * 2 ^ i = 2 ^ i * (2 * q) := by ring
-  refine WP.exists_execWithin (w := w) ?_
   wram_exec [f2FmtMidBody, hz]
   refine WP.of_spec (f2FmtInner_spec hnd hi hq t _
       (by
@@ -2013,7 +2010,6 @@ private theorem f2FmtOuterBody_spec {r w k i base : ℕ}
       (∀ reg : Fin r, reg ∉ [stepReg, blkReg, jReg, loAddr, hiAddr, aVal, bVal] →
         s3.regs reg = s.regs reg) := by
   have hne := @nodup_ne_at _ _ hnd
-  refine WP.exists_execWithin (w := w) ?_
   wram_exec [f2FmtOuterBody, hz]
   have hupd {reg : Fin r} {p : ℕ} (hp : p < 5) (hr : [zero, one, baseReg, powNReg, stepReg,
       blkReg, jReg, loAddr, hiAddr, aVal, bVal][p]? = some reg) :
@@ -2112,7 +2108,6 @@ private theorem f2FmtSub_spec {r w k base : ℕ}
           (fun reg hr => (hs3_regs reg hr).trans (hregs reg hr))
       exact ⟨y, (ExecWithin.loop_iter hcond hs3_exec hy_exec).mono (by ring_nf; omega),
         hy_mem, hy_out, hy_regs⟩
-  refine WP.exists_execWithin (w := w) ?_
   wram_exec [f2FmtSub, ho]
   refine WP.of_spec (houter k 0 (x.set stepReg 1) (by omega)
       (by rw [Data.set_regs, Function.update_self, pow_zero]) hmem (fun _ _ => rfl)
@@ -2505,40 +2500,28 @@ private theorem popcountLoop_spec {w n₁ xMask : ℕ} (s0 : Data 38)
       y.mem = s0.mem ∧
       y.regs LptwyReg.lCnt = #(maskSet n₁ xMask) ∧
       ∀ i : Fin 38, i.val < 29 → y.regs i = s0.regs i := by
-  let P (j : ℕ) (s : Data 38) : Prop :=
-    s.mem = s0.mem ∧
-    s.regs LptwyReg.lCnt = #(Finset.univ.filter fun i : Fin j => xMask.testBit i.val = true) ∧
-    s.regs LptwyReg.lLim = xMask >>> j ∧
-    ∀ i : Fin 38, i.val < 29 → s.regs i = s0.regs i
-  have hP0 : P (s0.regs LptwyReg.iReg) s0 := by
-    rw [hi0]
-    refine ⟨rfl, by rw [hc0]; simp only [Finset.univ_eq_empty, Finset.filter_empty,
-      Finset.card_empty], by rw [hl0, Nat.shiftRight_zero], fun _ _ => rfl⟩
-  obtain ⟨y, hy, ⟨hym, hyc, _, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := n₁) (T := 4) P
-      (fun s ⟨_, _, _, hsregs⟩ => (hsregs LptwyReg.n1Reg (by decide)).trans hn1)
-      (fun s ⟨hsm, hsc, hsl, hsregs⟩ hjlt => by
-        set j := s.regs LptwyReg.iReg with hj_eq
-        symm at hj_eq
-        have h1 : s.regs LptwyReg.one = 1 := (hsregs LptwyReg.one (by decide)).trans ho
-        have hbit_le : (xMask >>> j) &&& 1 ≤ 1 := by rw [Nat.and_one_is_mod]; omega
-        have hcnt_le : #(Finset.univ.filter fun i : Fin j => xMask.testBit i.val = true) ≤ j := by
-          calc _ ≤ #(Finset.univ : Finset (Fin j)) := Finset.card_filter_le _ _
-            _ = j := by rw [Finset.card_univ, Fintype.card_fin]
-        refine WP.exists_execWithin (w := w) (c := popcountBody) ?_
-        wram_exec (disch := first | assumption | fits | omega) [popcountBody, hj_eq, h1, hsc, hsl]
-        refine ⟨⟨hsm, ?_, ?_, ?_⟩, ?_⟩
-        · wram_simp
-          exact (card_maskSet_succ xMask j).symm
-        · wram_simp [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_succ]
-        · intro i hi
-          update_simp [LptwyReg.iReg, LptwyReg.lLim, LptwyReg.lCnt, LptwyReg.vVal]
-          exact hsregs i hi
-        · wram_simp)
-      (by rw [hi0]; exact Nat.zero_le _) hP0
-  refine ⟨y, hy.mono (by rw [hi0]; omega), hym, ?_, hyregs⟩
-  rw [hyc]
-  rfl
+  wram_loop_count
+    (fun j s => s.mem = s0.mem ∧
+      s.regs LptwyReg.lCnt = #(Finset.univ.filter fun i : Fin j => xMask.testBit i.val = true) ∧
+      s.regs LptwyReg.lLim = xMask >>> j)
+    limit n₁ cost 4 [hn1, hi0]
+  · refine ⟨by rw [hc0, hi0]; simp, by rw [hl0, Nat.shiftRight_zero]⟩
+  · intro j hjlt vr m hj_eq ⟨hsm, hsc, hsl⟩
+    have hbit_le : (xMask >>> j) &&& 1 ≤ 1 := by rw [Nat.and_one_is_mod]; omega
+    have hcnt_le : #(Finset.univ.filter fun i : Fin j => xMask.testBit i.val = true) ≤ j := by
+      calc _ ≤ #(Finset.univ : Finset (Fin j)) := Finset.card_filter_le _ _
+        _ = j := by rw [Finset.card_univ, Fintype.card_fin]
+    wram_exec (disch := first | assumption | fits | omega) [popcountBody, ho, hj_eq, hsc, hsl]
+    refine ⟨by wram_simp, by wram_simp [hsm], ?_, ?_⟩
+    · wram_simp
+      exact (card_maskSet_succ xMask j).symm
+    · wram_simp [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_succ]
+  · intro vr m _ ⟨hym, hyc, _⟩
+    refine ⟨by omega, hym, hyc, fun i hi => ?_⟩
+    have hp : popcountBody.Preserves i := by
+      revert i hi
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp]
 
 private theorem popcountCode_spec {w n₁ xMask : ℕ} (x : Data 38)
     (hz : x.regs LptwyReg.zero = 0) (ho : x.regs LptwyReg.one = 1)
@@ -2548,7 +2531,6 @@ private theorem popcountCode_spec {w n₁ xMask : ℕ} (x : Data 38)
       y.mem = x.mem ∧
       y.regs LptwyReg.lCnt = #(maskSet n₁ xMask) ∧
       ∀ i : Fin 38, i.val < 29 → y.regs i = x.regs i := by
-  refine WP.exists_execWithin (w := w) (c := popcountCode) ?_
   wram_exec (disch := first | assumption | fits | omega) [popcountCode, hz, hx]
   refine WP.of_spec (popcountLoop_spec _ (by wram_simp [ho]) (by wram_simp [hn1])
     (by wram_simp) (by wram_simp) (by wram_simp) hfit_n1 hfit_x) ?_
@@ -2647,7 +2629,6 @@ private theorem lptwy_xLoop_spec {w n m d reps T : ℕ} (sys : F2PolySystem n m)
     ∃ y, ExecWithin w
         (open LptwyReg in ram[xReg ← zero; ⟪.loop (.lt xReg powN1) body⟫]) x y
         ((T + 2) * 2 ^ (n - lptwyBlock n d) + 3) ∧ P (2 ^ (n - lptwyBlock n d)) y := by
-  refine WP.exists_execWithin (w := w) ?_
   wram_exec [hframe.zero_eq]
   obtain ⟨y, hy, hPN, _⟩ := ExecWithin.loop_count (B := .standard) (w := w)
     (N := 2 ^ (n - lptwyBlock n d)) (T := T)
@@ -2681,67 +2662,49 @@ private theorem evalLitLoop_spec {w n₁ n₂ n xMask yMask p₀ : ℕ} (hsplit 
       ∀ i : Fin 38, i.val < 34 → i ≠ LptwyReg.ptr → y.regs i = x.regs i := by
   let zBit := splitJoin hsplit ((BitString.equivFin n₁).symm ⟨xMask, hxlt⟩)
     ((BitString.equivFin n₂).symm ⟨yMask, hylt⟩)
-  let P (j : ℕ) (s : Data 38) : Prop :=
-    s.mem = x.mem ∧ s.regs LptwyReg.ptr = p₀ + j ∧
-    s.regs LptwyReg.monoVal = (if (mono.take j).all (fun v => zBit v) then 1 else 0) ∧
-    ∀ i : Fin 38, i.val < 34 → i ≠ LptwyReg.ptr → s.regs i = x.regs i
-  have hP0 : P (x.regs LptwyReg.lCnt) x := by
-    rw [hlCnt]
-    refine ⟨rfl, by rw [hptr, Nat.add_zero],
-      by simp only [List.take_zero, List.all_nil, ↓reduceIte, hmono], fun _ _ _ => rfl⟩
-  obtain ⟨y, hy_exec, ⟨hym, hyptr, hymono, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := mono.length) (T := 9) P
-      (fun s ⟨_, _, _, hsregs⟩ => (hsregs LptwyReg.lLim (by decide) (by decide)).trans hlLim)
-      (fun s ⟨hsm, hsptr, hsmono, hsregs⟩ hjlt => by
-        set j := s.regs LptwyReg.lCnt with hj_eq
-        symm at hj_eq
-        have h1 := (hsregs LptwyReg.one (by decide) (by decide)).trans ho
-        have hn1s := (hsregs LptwyReg.n1Reg (by decide) (by decide)).trans hn1
-        have hxs := (hsregs LptwyReg.xReg (by decide) (by decide)).trans hx
-        have hys := (hsregs LptwyReg.yReg (by decide) (by decide)).trans hy
-        set v : Fin n := mono[j]
-        have hv_mem : s.mem (p₀ + j) = v.val := by
-          rw [hsm]
-          have hget := hmem.get j (by
-            simp only [List.length_append, List.length_map]
-            omega)
-          rwa [List.getElem_append_left (by simp only [List.length_map]; exact hjlt),
-            List.getElem_map] at hget
-        have hbit_eq := bit_of_splitJoin hsplit hxlt hylt v
-        have htake_succ : (mono.take (j + 1)).all (fun u => zBit u) =
-            ((mono.take j).all (fun u => zBit u) && zBit v) := by
-          rw [List.take_succ_eq_append_getElem hjlt, List.all_append, List.all_cons, List.all_nil,
-            Bool.and_true]
-        have hand_eq (b1 b2 : Bool) :
-            ((if b1 = true then 1 else 0) &&& b2.toNat) =
-              if (b1 && b2) = true then 1 else 0 := by cases b1 <;> cases b2 <;> decide
-        refine WP.exists_execWithin (w := w) (c := evalLitBody) ?_
-        by_cases hvn : v.val < n₁
-        · have hxb : (xMask >>> v.val) &&& 1 = (zBit v).toNat := by
-            simpa only [hvn, ↓reduceIte] using hbit_eq
-          wram_exec (disch := first | assumption | fits | omega)
-            [evalLitBody, hj_eq, h1, hn1s, hxs, hys, hsptr, hsmono, hv_mem, hvn, hxb]
-          refine ⟨⟨hsm, ?_, by wram_simp [htake_succ, hand_eq], fun i hi hnp => ?_⟩, by wram_simp⟩
-          · wram_simp
-            omega
-          · simp (discharger := first | exact Nat.lt_of_lt_of_le hi <| by decide | exact hnp) only
-              [set_regs_of_lt, Data.set_regs_of_ne]
-            exact hsregs i hi hnp
-        · have hyb : (yMask >>> (v.val - n₁)) &&& 1 = (zBit v).toNat := by
-            simpa only [hvn, ↓reduceIte] using hbit_eq
-          wram_exec (disch := first | assumption | fits | omega)
-            [evalLitBody, hj_eq, h1, hn1s, hxs, hys, hsptr, hsmono, hv_mem, hvn, hyb]
-          refine ⟨⟨hsm, ?_, by wram_simp [htake_succ, hand_eq], fun i hi hnp => ?_⟩, by wram_simp⟩
-          · wram_simp
-            omega
-          · simp (discharger := first | exact Nat.lt_of_lt_of_le hi <| by decide | exact hnp) only
-              [set_regs_of_lt, Data.set_regs_of_ne]
-            exact hsregs i hi hnp)
-      (by rw [hlCnt]; exact Nat.zero_le _) hP0
-  refine ⟨y, hy_exec.mono (by rw [hlCnt]; omega), hym, hyptr, ?_, hyregs⟩
-  rw [hymono, List.take_length]
-  unfold F2Poly.evalMono
-  split_ifs <;> decide
+  wram_loop_count
+    (fun j s => s.mem = x.mem ∧ s.regs LptwyReg.ptr = p₀ + j ∧
+      s.regs LptwyReg.monoVal = (if (mono.take j).all (fun v => zBit v) then 1 else 0))
+    limit mono.length cost 9 [hlLim, hlCnt, hptr, hmono, List.take_zero, List.all_nil]
+  · intro j hjlt vr m hj_eq ⟨hsm, hsptr, hsmono⟩
+    set v : Fin n := mono[j]
+    have hv_mem : m (p₀ + j) = v.val := by
+      rw [hsm]
+      have hget := hmem.get j (by
+        simp only [List.length_append, List.length_map]
+        omega)
+      rwa [List.getElem_append_left (by simp only [List.length_map]; exact hjlt),
+        List.getElem_map] at hget
+    have hbit_eq := bit_of_splitJoin hsplit hxlt hylt v
+    have htake_succ : (mono.take (j + 1)).all (fun u => zBit u) =
+        ((mono.take j).all (fun u => zBit u) && zBit v) := by
+      rw [List.take_succ_eq_append_getElem hjlt, List.all_append, List.all_cons, List.all_nil,
+        Bool.and_true]
+    have hand_eq (b1 b2 : Bool) :
+        ((if b1 = true then 1 else 0) &&& b2.toNat) =
+          if (b1 && b2) = true then 1 else 0 := by cases b1 <;> cases b2 <;> decide
+    by_cases hvn : v.val < n₁
+    · have hxb : (xMask >>> v.val) &&& 1 = (zBit v).toNat := by
+        simpa only [hvn, ↓reduceIte] using hbit_eq
+      wram_exec (disch := first | assumption | fits | omega)
+        [evalLitBody, ho, hn1, hx, hy, hj_eq, hsptr, hsmono, hv_mem, hvn, hxb]
+      exact ⟨by wram_simp, by wram_simp [hsm], by wram_simp; omega,
+        by wram_simp [htake_succ, hand_eq]⟩
+    · have hyb : (yMask >>> (v.val - n₁)) &&& 1 = (zBit v).toNat := by
+        simpa only [hvn, ↓reduceIte] using hbit_eq
+      wram_exec (disch := first | assumption | fits | omega)
+        [evalLitBody, ho, hn1, hx, hy, hj_eq, hsptr, hsmono, hv_mem, hvn, hyb]
+      exact ⟨by wram_simp, by wram_simp [hsm], by wram_simp; omega,
+        by wram_simp [htake_succ, hand_eq]⟩
+  · intro vr m _ ⟨hym, hyptr, hymono⟩
+    refine ⟨by omega, hym, hyptr, ?_, fun i hi hnp => ?_⟩
+    · rw [hymono, List.take_length]
+      unfold F2Poly.evalMono
+      split_ifs <;> decide
+    · have hp : evalLitBody.Preserves i := by
+        revert i hi hnp
+        decide +kernel
+      wram_simp [Data.havoc_regs_of_preserves hp]
 
 private theorem evalMonoLoop_spec {w n₁ n₂ n xMask yMask : ℕ} (hsplit : n₁ + n₂ = n)
     (hxlt : xMask < 2 ^ n₁) (hylt : yMask < 2 ^ n₂) (hfit_n : Fits w (n + 1))
@@ -2794,7 +2757,6 @@ private theorem evalMonoLoop_spec {w n₁ n₂ n xMask yMask : ℕ} (hsplit : n�
         s2.regs LptwyReg.polyVal = (acc0 + F2Poly.evalMono mono zBit).val ∧
         s2.regs LptwyReg.mCnt = x.regs LptwyReg.mCnt + 1 ∧
         ∀ i : Fin 38, i.val < 31 → i ≠ LptwyReg.ptr → s2.regs i = x.regs i := by
-      refine WP.exists_execWithin (w := w) (c := evalMonoBody) ?_
       wram_exec (disch := first | assumption | fits | omega) [evalMonoBody, hz, ho, hptr, hmem_head]
       refine WP.of_spec (evalLitLoop_spec (p₀ := p₀ + 1) hsplit mono
           (rest.flatMap encodeMono ++ suffix) _
@@ -2882,7 +2844,6 @@ private theorem evalPolyBody_spec {w n m d reps xMask yMask idx p₀ : ℕ}
     simp only [encodePoly, List.length_cons]
     omega
   have hlen_p2 := length_encodePoly curPoly
-  refine WP.exists_execWithin (w := w) (c := evalPolyBody) ?_
   wram_exec (disch := first | assumption | fits | omega)
     [evalPolyBody, hs_z, hs_o, hptr, hmem_head]
   refine WP.of_spec (evalMonoLoop_spec (w := w) hsplit hxlt hylt (by fits)
@@ -3040,7 +3001,6 @@ private theorem evalSysCode_spec {w n m d reps xMask yMask : ℕ}
       y.regs LptwyReg.fAcc = (sys.solutionIndicator zBit).val ∧
       (∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → y.mem a = x.mem a) ∧
       ∀ i : Fin 38, i.val < 27 → y.regs i = x.regs i := by
-  refine WP.exists_execWithin (w := w) (c := evalSysCode) ?_
   wram_exec (disch := first | assumption | fits | omega)
     [evalSysCode, hframe.sysBase_eq, hframe.zero_eq, hframe.one_eq]
   refine WP.of_spec (evalSysLoop_spec sys x hframe hx hy hxlt hylt hw m 0 5 1 _ (by omega)
@@ -3109,40 +3069,29 @@ private theorem evalFRColLoop_spec {w m p₀ vBase : ℕ}
       ∀ i : Fin 38, i.val < 32 → y.regs i = x.regs i := by
   let partDot (k : ℕ) : ZMod 2 :=
     ∑ i ∈ Finset.univ.filter (fun i : Fin m => i.val < k), row i * vals i
-  let P (k : ℕ) (s : Data 38) : Prop :=
-    s.mem = x.mem ∧ s.regs LptwyReg.polyVal = (partDot k).val ∧
-    ∀ i : Fin 38, i.val < 32 → s.regs i = x.regs i
-  have hP0 : P (x.regs LptwyReg.lCnt) x := by
-    rw [hlCnt]
-    refine ⟨rfl, by rw [hpoly]; simp only [partDot, Nat.not_lt_zero, Finset.filter_false,
-      Finset.sum_empty, ZMod.val_zero], fun _ _ => rfl⟩
-  obtain ⟨y, hy_exec, ⟨hym, hypoly, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := m) (T := 7) P
-      (fun s ⟨_, _, hsregs⟩ => (hsregs LptwyReg.mReg (by decide)).trans hm)
-      (fun s ⟨hsm, hspoly, hsregs⟩ hklt => by
-        set k := s.regs LptwyReg.lCnt with hk_eq
-        symm at hk_eq
-        have h1 := (hsregs LptwyReg.one (by decide)).trans ho
-        have hvb' := (hsregs LptwyReg.valsBase (by decide)).trans hvb
-        have hptr' := (hsregs LptwyReg.ptr (by decide)).trans hptr
-        have hrk : s.mem (p₀ + k) = (row ⟨k, hklt⟩).val := hsm ▸ hrow ⟨k, hklt⟩
-        have hvk : s.mem (vBase + k) = (vals ⟨k, hklt⟩).val := hsm ▸ hvals ⟨k, hklt⟩
-        have := zmod2_val_le_one (row ⟨k, hklt⟩)
-        have := zmod2_val_le_one (partDot k)
-        refine WP.exists_execWithin (w := w) (c := evalFRColBody) ?_
-        wram_exec (disch := first | assumption | fits | omega)
-          [evalFRColBody, hk_eq, h1, hvb', hptr', hspoly, hrk, hvk]
-        refine ⟨⟨hsm, ?_, fun i hi => ?_⟩, by wram_simp⟩
-        · wram_simp
-          rw [← zmod2_val_mul_eq_and, ← zmod2_val_add_eq_xor]
-          dsimp only [partDot]
-          rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt),
-            add_comm]
-        · update_simp [LptwyReg.lCnt, LptwyReg.polyVal, LptwyReg.vVal, LptwyReg.lLim, LptwyReg.addr]
-          exact hsregs i hi)
-      (by rw [hlCnt]; exact Nat.zero_le _) hP0
-  refine ⟨y, hy_exec.mono (by rw [hlCnt]; omega), hym, ?_, hyregs⟩
-  simpa only [partDot, fin_filter_lt_full] using hypoly
+  wram_loop_count
+    (fun k s => s.mem = x.mem ∧ s.regs LptwyReg.polyVal = (partDot k).val)
+    limit m cost 7 [hm, hlCnt]
+  · rw [hpoly]
+    simp only [partDot, Nat.not_lt_zero, Finset.filter_false, Finset.sum_empty, ZMod.val_zero]
+  · intro k hklt vr mem hk_eq ⟨hsm, hspoly⟩
+    have hrk : mem (p₀ + k) = (row ⟨k, hklt⟩).val := hsm ▸ hrow ⟨k, hklt⟩
+    have hvk : mem (vBase + k) = (vals ⟨k, hklt⟩).val := hsm ▸ hvals ⟨k, hklt⟩
+    have := zmod2_val_le_one (row ⟨k, hklt⟩)
+    have := zmod2_val_le_one (partDot k)
+    wram_exec (disch := first | assumption | fits | omega)
+      [evalFRColBody, ho, hvb, hptr, hk_eq, hspoly, hrk, hvk]
+    refine ⟨by wram_simp, by wram_simp [hsm], ?_⟩
+    wram_simp
+    rw [← zmod2_val_mul_eq_and, ← zmod2_val_add_eq_xor]
+    dsimp only [partDot]
+    rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt), add_comm]
+  · intro vr mem _ ⟨hym, hypoly⟩
+    refine ⟨by omega, hym, by simpa only [partDot, fin_filter_lt_full] using hypoly, fun i hi => ?_⟩
+    have hp : evalFRColBody.Preserves i := by
+      revert i hi
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp]
 
 private theorem evalFRRowBody_spec {w m p₀ vBase k : ℕ}
     (row : Fin m → ZMod 2) (vals : Fin m → ZMod 2) (acc : ZMod 2) (s : Data 38)
@@ -3160,7 +3109,6 @@ private theorem evalFRRowBody_spec {w m p₀ vBase k : ℕ}
       s2.regs LptwyReg.iReg = k + 1 ∧
       s2.regs LptwyReg.fAcc = (acc * (1 + ∑ i : Fin m, row i * vals i)).val ∧
       ∀ i : Fin 38, i.val < 27 → s2.regs i = s.regs i := by
-  refine WP.exists_execWithin (w := w) (c := evalFRRowBody) ?_
   wram_exec (disch := first | assumption | fits | omega) [evalFRRowBody, hsz]
   refine WP.of_spec (evalFRColLoop_spec row vals _ (by wram_simp [hso]) (by wram_simp [hsmr])
       (by wram_simp [hsvb]) (by wram_simp [hsptr]) (by wram_simp) (by wram_simp)
@@ -3208,62 +3156,45 @@ private theorem evalFRCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
   have hblk_le := lptwyBlock_le n d
   let partProd (k : ℕ) : ZMod 2 :=
     ∏ j ∈ Finset.univ.filter (fun j : Fin r => j.val < k), (1 + ∑ i : Fin m, R j i * vals i)
-  let P (k : ℕ) (s : Data 38) : Prop :=
-    s.mem = x.mem ∧ s.regs LptwyReg.ptr = lptwyRBase sys + k * m ∧
-    s.regs LptwyReg.fAcc = (partProd k).val ∧
-    ∀ i : Fin 38, i.val < 27 → s.regs i = x.regs i
-  refine WP.exists_execWithin (w := w) (c := evalFRCode) ?_
   wram_exec (disch := first | assumption | fits | omega)
     [evalFRCode, hframe.one_eq, hframe.rBase_eq, hframe.zero_eq]
-  obtain ⟨y, hy, ⟨hym, _, hyf, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := r) (T := 9 * m + 8)
-      (index := LptwyReg.iReg) (limit := LptwyReg.rReg) (body := evalFRRowBody)
-      (x := ((x.set LptwyReg.fAcc 1).set LptwyReg.ptr (lptwyRBase sys)).set LptwyReg.iReg 0) P
-      (fun s ⟨_, _, _, hsregs⟩ => (hsregs LptwyReg.rReg (by decide)).trans hframe.r_eq)
-      (fun s ⟨hsm, hsptr, hsf, hsregs⟩ hklt => by
-        set k := s.regs LptwyReg.iReg with hk_eq
-        symm at hk_eq
-        have hkm : k * m + m ≤ r * m := by
-          rw [← Nat.add_one_mul]
-          exact Nat.mul_le_mul_right m (by omega)
-        obtain ⟨s2, hs2_exec, hs2m, hs2ptr, hs2i, hs2f, hs2regs⟩ :=
-          evalFRRowBody_spec (w := w) (R ⟨k, hklt⟩) vals (partProd k) s
-            ((hsregs LptwyReg.zero (by decide)).trans hframe.zero_eq)
-            ((hsregs LptwyReg.one (by decide)).trans hframe.one_eq)
-            ((hsregs LptwyReg.mReg (by decide)).trans hframe.m_eq)
-            ((hsregs LptwyReg.valsBase (by decide)).trans hframe.valsBase_eq)
-            hsptr hsf hk_eq
-            (fun i => by
-              rw [hsm]
-              simpa only [Nat.add_assoc] using hR ⟨k, hklt⟩ i)
-            (fun i => hsm ▸ hvals i) (by dsimp only [r] at hkm; fits) (by fits)
-            (by dsimp only [lptwyWordBound] at hw; fits)
-            (by dsimp only [r] at hklt; dsimp only [lptwyWordBound] at hw; fits)
-        refine ⟨s2, hs2_exec,
-          ⟨hs2m.trans hsm, ?_, ?_, fun i hi => (hs2regs i hi).trans (hsregs i hi)⟩, hs2i⟩
-        · rw [hs2ptr]
-          ring
-        · rw [hs2f]
-          dsimp only [partProd]
-          rw [Finset.filter_fin_lt_succ hklt, Finset.prod_insert (notMem_fin_filter_lt hklt),
-            mul_comm])
-      (Nat.zero_le _)
-      ⟨rfl, by
-        wram_simp
-        omega, by
-        wram_simp
-        simp only [partProd, Nat.not_lt_zero, Finset.filter_false, Finset.prod_empty]
-        rfl, fun i hi => by
-          simp (discharger := exact Nat.lt_of_lt_of_le hi (by decide)) only [set_regs_of_lt]⟩
-  have hy' : ExecWithin w (.loop (.lt LptwyReg.iReg LptwyReg.rReg) evalFRRowBody)
-      (((x.set LptwyReg.fAcc 1).set LptwyReg.ptr (lptwyRBase sys)).set LptwyReg.iReg 0) y
-      (r * (9 * m + 8 + 2) + 2) :=
-    hy.mono (by simp only [Data.set_regs, Function.update_self, Nat.sub_zero]; exact le_rfl)
-  refine WP.of_spec (P := fun y => y.mem = x.mem ∧ y.regs LptwyReg.fAcc = (partProd r).val ∧
-      ∀ i : Fin 38, i.val < 27 → y.regs i = x.regs i)
-    ⟨y, hy', hym, hyf, hyregs⟩ fun y ⟨hym, hyf, hyregs⟩ =>
-    ⟨by dsimp only [r]; linarith, hym, by simpa only [partProd, fin_filter_lt_full] using hyf,
-      hyregs⟩
+  wram_loop_count
+    (fun k s => s.mem = x.mem ∧ s.regs LptwyReg.ptr = lptwyRBase sys + k * m ∧
+      s.regs LptwyReg.fAcc = (partProd k).val)
+    limit r cost (9 * m + 8) [hframe.r_eq]
+  · simp only [partProd, Nat.not_lt_zero, Finset.filter_false, Finset.prod_empty]
+    exact ⟨by omega, rfl⟩
+  · intro k hklt vr mem hk_eq ⟨hsm, hsptr, hsf⟩
+    have hkm : k * m + m ≤ r * m := by
+      rw [← Nat.add_one_mul]
+      exact Nat.mul_le_mul_right m (by omega)
+    wram_call (evalFRRowBody_spec (w := w) (p₀ := lptwyRBase sys + k * m)
+        (vBase := lptwyValsBase sys) (k := k) (R ⟨k, hklt⟩) vals (partProd k) _
+        (by wram_simp [hframe.zero_eq]) (by wram_simp [hframe.one_eq])
+        (by wram_simp [hframe.m_eq]) (by wram_simp [hframe.valsBase_eq])
+        (by wram_simp [hsptr]) (by wram_simp [hsf]) (by wram_simp [hk_eq])
+        (fun i => by
+          wram_simp [hsm]
+          simpa only [Nat.add_assoc] using hR ⟨k, hklt⟩ i)
+        (fun i => by wram_simp [hsm, hvals i])
+        (by dsimp only [r] at hkm; fits) (by fits)
+        (by dsimp only [lptwyWordBound] at hw; fits)
+        (by dsimp only [r] at hklt; dsimp only [lptwyWordBound] at hw; fits))
+      with s2 ⟨hs2m, hs2ptr, hs2i, hs2f, _⟩
+    refine ⟨le_rfl, hs2i, by wram_simp [hs2m, hsm], by rw [hs2ptr]; ring, ?_⟩
+    rw [hs2f]
+    dsimp only [partProd]
+    rw [Finset.filter_fin_lt_succ hklt, Finset.prod_insert (notMem_fin_filter_lt hklt), mul_comm]
+  · intro vr mem _ ⟨hym, _, hyf⟩
+    refine ⟨by dsimp only [r]; linarith, hym,
+      by simpa only [partProd, fin_filter_lt_full] using hyf, fun i hi => ?_⟩
+    have hp : evalFRRowBody.Preserves i := by
+      revert i hi
+      decide +kernel
+    have hne : i ≠ LptwyReg.fAcc ∧ i ≠ LptwyReg.ptr ∧ i ≠ LptwyReg.iReg := by
+      revert i hi
+      decide +kernel
+    wram_simp [Data.havoc_regs_of_preserves hp, hne.1, hne.2.1, hne.2.2]
 
 /-! ##### Subroutines 4–8: `zeroVotesCode`, `maskLowDegCode`, `accVotesCode`, `fillTblCode`,
 `verifyScanCode` -/
@@ -3389,7 +3320,6 @@ private theorem zeroVotesCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m)
       have hsz := (hsregs LptwyReg.zero (by decide)).trans hframe.zero_eq
       have hso := (hsregs LptwyReg.one (by decide)).trans hframe.one_eq
       have hsv := (hsregs LptwyReg.votesBase (by decide)).trans hframe.votesBase_eq
-      refine WP.exists_execWithin (w := w) ?_
       wram_exec (disch := first | assumption | fits | omega) [hk_eq, hsz, hso, hsv]
       refine ⟨⟨fun idx hidx => ?_, fun a ha => ?_, fun i hi => ?_⟩, by wram_simp⟩
       · simp only [Data.set_mem, Data.write_mem]
@@ -3667,43 +3597,40 @@ private theorem fillTblYLoop_spec {w n m d reps xMask : ℕ}
       isolatingProduct sys rg.fst (splitJoin hsplit xBit ((BitString.equivFin n₂).symm yIdx)) *
         rg.snd ((BitString.equivFin n₂).symm yIdx)
   obtain ⟨hvb, hrb, hgb, htb, h2n2, h2n1⟩ := lptwy_bases_le d sys
-  let P (k : ℕ) (s : Data 38) : Prop :=
-    s.regs LptwyReg.sAcc = (partSum k).val ∧
-    (∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → s.mem a = x.mem a) ∧
-    ∀ i : Fin 38, i.val < 25 → s.regs i = x.regs i
-  obtain ⟨y, hy_exec, ⟨hys, hyout, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := 2 ^ n₂)
-      (T := 15 * sys.syntaxSize + 9 * ((n₂ + 3) * m) + 10 * (n₂ + 3) + 16)
-      (index := LptwyReg.yReg) (limit := LptwyReg.powN2) (body := fillTblYBody) (x := x) P
-      (fun s ⟨_, _, hsregs⟩ => (hsregs LptwyReg.powN2 (by decide)).trans hframe.powN2_eq)
-      (fun s ⟨hss, hsout, hsregs⟩ hklt => by
-        set k := s.regs LptwyReg.yReg with hk_eq
-        symm at hk_eq
-        obtain ⟨s', hs'_exec, hs'_y, hs'_s, hs'_out, hs'_regs⟩ :=
-          fillTblYBody_spec sys rg (partSum k) s
-            (hframe.of_delimit (fun i hi => hsregs i (by omega)) (fun a ha => hsout a (by omega)))
-            ((hsregs LptwyReg.xReg (by decide)).trans hx) hk_eq hss hxlt hklt
-            (fun j i => (hsout _ (by omega)).trans (hR j i))
-            ((hsout _ (by omega)).trans (hG ⟨k, hklt⟩)) hw
-        refine ⟨s', hs'_exec, ⟨?_, fun a ha => (hs'_out a ha).trans (hsout a ha),
-          fun i hi => (hs'_regs i hi).trans (hsregs i hi)⟩, hs'_y⟩
-        rw [hs'_s]
-        dsimp only [partSum]
-        rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt),
-          add_comm])
-      (by rw [hy0]; exact Nat.zero_le _)
-      (by
-        rw [hy0]
-        exact ⟨by
-          rw [hs0]
-          simp only [partSum, Nat.not_lt_zero, Finset.filter_false, Finset.sum_empty,
-            ZMod.val_zero],
-          fun _ _ => rfl, fun _ _ => rfl⟩)
-  refine ⟨y, hy_exec.mono (by rw [hy0, Nat.sub_zero]), ?_, hyout, hyregs⟩
-  rw [hys]
-  congr 1
-  simp only [partSum, fin_filter_lt_full, lptwyCopySum]
-  exact Fintype.sum_equiv (BitString.equivFin n₂).symm _ _ fun _ => rfl
+  have hfy_pres (i : Fin 38) (hi : i.val < 25) : fillTblYBody.Preserves i := by
+    revert i hi
+    decide +kernel
+  wram_loop_count
+    (fun k s => s.regs LptwyReg.sAcc = (partSum k).val ∧
+      ∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → s.mem a = x.mem a)
+    limit (2 ^ n₂) cost (15 * sys.syntaxSize + 9 * ((n₂ + 3) * m) + 10 * (n₂ + 3) + 16)
+    [hframe.powN2_eq, hy0, Nat.zero_le]
+  · rw [hs0]
+    simp only [partSum, Nat.not_lt_zero, Finset.filter_false, Finset.sum_empty, ZMod.val_zero]
+  · intro k hklt vr mem hk_eq ⟨hss, hsout⟩
+    wram_call (fillTblYBody_spec sys rg (partSum k) _
+        (hframe.of_delimit
+          (fun i hi => by wram_simp [Data.havoc_regs_of_preserves (hfy_pres i (by omega))])
+          (fun a ha => by wram_simp [hsout a (by omega)]))
+        (by wram_simp [hx]) (by wram_simp [hk_eq]) (by wram_simp [hss]) hxlt hklt
+        (fun j i => by
+          wram_simp
+          exact (hsout _ (by omega)).trans (hR j i))
+        (by
+          wram_simp
+          exact (hsout _ (by omega)).trans (hG ⟨k, hklt⟩)) hw)
+      with s' ⟨hs'_y, hs'_s, hs'_out, _⟩
+    refine ⟨le_rfl, hs'_y, ?_, fun a ha => by wram_simp [hs'_out a ha, hsout a ha]⟩
+    rw [hs'_s]
+    dsimp only [partSum]
+    rw [Finset.filter_fin_lt_succ hklt, Finset.sum_insert (notMem_fin_filter_lt hklt), add_comm]
+  · intro vr mem _ ⟨hys, hyout⟩
+    refine ⟨le_rfl, ?_, hyout, fun i hi => by
+      wram_simp [Data.havoc_regs_of_preserves (hfy_pres i hi)]⟩
+    rw [hys]
+    congr 1
+    simp only [partSum, fin_filter_lt_full, lptwyCopySum]
+    exact Fintype.sum_equiv (BitString.equivFin n₂).symm _ _ fun _ => rfl
 
 private theorem fillTblXBody_spec {w n m d reps k : ℕ}
     (sys : F2PolySystem n m) (rg : LptwyCopyRand (lptwyBlock n d) m) (s : Data 38)
@@ -3885,7 +3812,6 @@ private theorem fillTblCode_spec {w n m d reps : ℕ}
       refine ⟨y, (ExecWithin.loop_iter hcond hs2_exec hy_exec).mono ?_, hytbl, hyout, hyregs⟩
       rw [hhc]
       split_ifs <;> (dsimp only [yCost, n₁, n₂]; ring_nf; omega)
-  refine WP.exists_execWithin (w := w) (c := fillTblCode) ?_
   wram_exec (disch := first | assumption | fits | omega) [fillTblCode, hframe.zero_eq]
   refine WP.of_spec (hiter N 0 (x.set LptwyReg.xReg 0) (by omega) rfl
     (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ _ => rfl)
@@ -3933,83 +3859,76 @@ private theorem verifyYLoop_spec {w n m d reps xMask : ℕ}
   let hasSol (k : ℕ) : Bool :=
     decide (∃ yIdx : Fin (2 ^ n₂), yIdx.val < k ∧
       sys.Satisfies (splitJoin hsplit xBit ((BitString.equivFin n₂).symm yIdx)))
-  let P (k : ℕ) (s : Data 38) : Prop :=
-    s.regs LptwyReg.sAcc = (hasSol k).toNat ∧
-    (∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → s.mem a = x.mem a) ∧
-    ∀ i : Fin 38, i.val < 25 → s.regs i = x.regs i
-  obtain ⟨y, hy_exec, ⟨hys, hyout, hyregs⟩, _⟩ :=
-    ExecWithin.loop_count (B := .standard) (w := w) (N := 2 ^ n₂) (T := 15 * sys.syntaxSize + 8)
-      (index := LptwyReg.yReg) (limit := LptwyReg.powN2) (body := verifyYBody) (x := x) P
-      (fun s ⟨_, _, hsregs⟩ => (hsregs LptwyReg.powN2 (by decide)).trans hframe.powN2_eq)
-      (fun s ⟨hss, hsout, hsregs⟩ hklt => by
-        set k := s.regs LptwyReg.yReg with hk_eq
-        symm at hk_eq
-        have hsframe := hframe.of_delimit (fun i hi => hsregs i (by omega))
-          (fun a ha => hsout a (by omega))
-        have hsx := (hsregs LptwyReg.xReg (by decide)).trans hx
-        have hso := (hsregs LptwyReg.one (by decide)).trans hframe.one_eq
-        let yBit := (BitString.equivFin n₂).symm ⟨k, hklt⟩
-        have hind_eq : (sys.solutionIndicator (splitJoin hsplit xBit yBit)).val =
-            (decide (sys.Satisfies (splitJoin hsplit xBit yBit))).toNat := by
-          rw [F2PolySystem.solutionIndicator_eq_ite]
-          split_ifs with hsat <;> simp only [decide_eq_true, decide_eq_false, hsat,
-            not_false_eq_true, Bool.toNat_true, Bool.toNat_false, ZMod.val_zero, ZMod.val_one]
-        have hor_eq (b1 b2 : Bool) : (b1.toNat ||| b2.toNat) = (b1 || b2).toNat := by
-          cases b1 <;> cases b2 <;> decide
-        refine WP.exists_execWithin (w := w) (c := verifyYBody) ?_
-        unfold verifyYBody
-        apply WP.seq
-        refine WP.of_spec (evalSysCode_spec sys s hsframe hsx hk_eq hxlt hklt hw)
-          fun s1 ⟨_, hs1f, hs1out, hs1regs⟩ => ?_
-        have hs1_s := (hs1regs LptwyReg.sAcc (by decide)).trans hss
-        have hs1_y := (hs1regs LptwyReg.yReg (by decide)).trans hk_eq
-        have hs1_o := (hs1regs LptwyReg.one (by decide)).trans hso
-        have hs1f' : s1.regs LptwyReg.fAcc =
-            (sys.solutionIndicator (splitJoin hsplit xBit yBit)).val := hs1f
-        have := Bool.toNat_le (hasSol k)
-        have := zmod2_val_le_one (sys.solutionIndicator (splitJoin hsplit xBit yBit))
-        wram_exec (disch := first | assumption | fits | omega) [hs1_s, hs1f', hs1_y, hs1_o]
-        refine ⟨⟨?_, fun a ha => (hs1out a ha).trans (hsout a ha), fun i hi => ?_⟩, by wram_simp⟩
-        · wram_simp [hind_eq, hor_eq]
-          congr 1
-          dsimp only [hasSol]
-          rw [← Bool.decide_or]
-          refine decide_eq_decide.mpr ⟨?_, ?_⟩
-          · rintro (⟨yIdx, hylt', hsat⟩ | hsat)
-            · exact ⟨yIdx, by omega, hsat⟩
-            · exact ⟨⟨k, hklt⟩, Nat.lt_succ_self k, hsat⟩
-          · rintro ⟨yIdx, hylt', hsat⟩
-            by_cases heq : yIdx.val = k
-            · have hyeq : yIdx = ⟨k, hklt⟩ := Fin.ext heq
-              exact Or.inr (by dsimp only [yBit]; rwa [← hyeq])
-            · exact Or.inl ⟨yIdx, by omega, hsat⟩
-        · simp (discharger := exact Nat.lt_of_lt_of_le hi <| by decide) only [set_regs_of_lt]
-          exact (hs1regs i (by omega)).trans (hsregs i hi))
-      (by rw [hy0]; exact Nat.zero_le _)
-      (by
-        rw [hy0]
-        exact ⟨by
-          rw [hs0]
-          simp only [hasSol, Nat.not_lt_zero, false_and, exists_false, decide_false,
-            Bool.toNat_false], fun _ _ => rfl, fun _ _ => rfl⟩)
-  refine ⟨y, hy_exec.mono (by rw [hy0, Nat.sub_zero]), ?_, hyout, hyregs⟩
-  rw [hys]
-  congr 1
-  dsimp only [hasSol]
-  by_cases hex : ∃ yIdx : Fin (2 ^ n₂), yIdx.val < 2 ^ n₂ ∧
-      sys.Satisfies (splitJoin hsplit xBit ((BitString.equivFin n₂).symm yIdx))
-  · obtain ⟨yIdx, _, hsat⟩ := hex
-    rw [decide_eq_true ⟨yIdx, yIdx.isLt, hsat⟩, scanSuffixBlock_isSome_of_satisfies hsplit sys hsat]
-  · rw [decide_eq_false hex]
-    cases hs : scanSuffixBlock hsplit sys xBit with
-    | none => rfl
-    | some z =>
-      simp only [scanSuffixBlock, Option.map_eq_some_iff] at hs
-      obtain ⟨yIdx, hfind, rfl⟩ := hs
-      exact absurd ⟨yIdx, yIdx.isLt, of_decide_eq_true (List.find?_some
-        (p := fun i : Fin (2 ^ n₂) =>
-          decide (sys.Satisfies (splitJoin hsplit xBit ((BitString.equivFin n₂).symm i)))) hfind)⟩
-        hex
+  have hvy_pres (i : Fin 38) (hi : i.val < 25) : verifyYBody.Preserves i := by
+    revert i hi
+    decide +kernel
+  wram_loop_count
+    (fun k s => s.regs LptwyReg.sAcc = (hasSol k).toNat ∧
+      ∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → s.mem a = x.mem a)
+    limit (2 ^ n₂) cost (15 * sys.syntaxSize + 8) [hframe.powN2_eq, hy0, Nat.zero_le]
+  · rw [hs0]
+    simp only [hasSol, Nat.not_lt_zero, false_and, exists_false, decide_false, Bool.toNat_false]
+  · intro k hklt vr mem hk_eq ⟨hss, hsout⟩
+    have hsframe := hframe.of_delimit
+      (fun i hi => Data.havoc_regs_of_preserves (hvy_pres i (by omega)) x vr mem)
+      (fun a ha => by wram_simp [hsout a (by omega)])
+    let yBit := (BitString.equivFin n₂).symm ⟨k, hklt⟩
+    have hind_eq : (sys.solutionIndicator (splitJoin hsplit xBit yBit)).val =
+        (decide (sys.Satisfies (splitJoin hsplit xBit yBit))).toNat := by
+      rw [F2PolySystem.solutionIndicator_eq_ite]
+      split_ifs with hsat <;> simp only [decide_eq_true, decide_eq_false, hsat,
+        not_false_eq_true, Bool.toNat_true, Bool.toNat_false, ZMod.val_zero, ZMod.val_one]
+    have hor_eq (b1 b2 : Bool) : (b1.toNat ||| b2.toNat) = (b1 || b2).toNat := by
+      cases b1 <;> cases b2 <;> decide
+    unfold verifyYBody
+    wram_call (evalSysCode_spec sys _ hsframe (by wram_simp [hx]) (by wram_simp [hk_eq]) hxlt hklt
+        hw) with s1 ⟨_, hs1f, hs1out, hs1regs⟩
+    have hs1_s : s1.regs LptwyReg.sAcc = (hasSol k).toNat :=
+      (hs1regs LptwyReg.sAcc (by decide)).trans (by wram_simp [hss])
+    have hs1_y : s1.regs LptwyReg.yReg = k :=
+      (hs1regs LptwyReg.yReg (by decide)).trans (by wram_simp [hk_eq])
+    have hs1_o : s1.regs LptwyReg.one = 1 :=
+      (hs1regs LptwyReg.one (by decide)).trans (by wram_simp [hframe.one_eq])
+    have hs1f' : s1.regs LptwyReg.fAcc =
+        (sys.solutionIndicator (splitJoin hsplit xBit yBit)).val := hs1f
+    have := Bool.toNat_le (hasSol k)
+    have := zmod2_val_le_one (sys.solutionIndicator (splitJoin hsplit xBit yBit))
+    wram_exec (disch := first | assumption | fits | omega) [hs1_s, hs1f', hs1_y, hs1_o]
+    refine ⟨by wram_simp, ?_, fun a ha => by wram_simp [hs1out a ha, hsout a ha]⟩
+    wram_simp [hind_eq, hor_eq]
+    congr 1
+    dsimp only [hasSol]
+    rw [← Bool.decide_or]
+    refine decide_eq_decide.mpr ⟨?_, ?_⟩
+    · rintro (⟨yIdx, hylt', hsat⟩ | hsat)
+      · exact ⟨yIdx, by omega, hsat⟩
+      · exact ⟨⟨k, hklt⟩, Nat.lt_succ_self k, hsat⟩
+    · rintro ⟨yIdx, hylt', hsat⟩
+      by_cases heq : yIdx.val = k
+      · have hyeq : yIdx = ⟨k, hklt⟩ := Fin.ext heq
+        exact Or.inr (by dsimp only [yBit]; rwa [← hyeq])
+      · exact Or.inl ⟨yIdx, by omega, hsat⟩
+  · intro vr mem _ ⟨hys, hyout⟩
+    refine ⟨le_rfl, ?_, hyout, fun i hi => by
+      wram_simp [Data.havoc_regs_of_preserves (hvy_pres i hi)]⟩
+    rw [hys]
+    congr 1
+    dsimp only [hasSol]
+    by_cases hex : ∃ yIdx : Fin (2 ^ n₂), yIdx.val < 2 ^ n₂ ∧
+        sys.Satisfies (splitJoin hsplit xBit ((BitString.equivFin n₂).symm yIdx))
+    · obtain ⟨yIdx, _, hsat⟩ := hex
+      rw [decide_eq_true ⟨yIdx, yIdx.isLt, hsat⟩,
+        scanSuffixBlock_isSome_of_satisfies hsplit sys hsat]
+    · rw [decide_eq_false hex]
+      cases hs : scanSuffixBlock hsplit sys xBit with
+      | none => rfl
+      | some z =>
+        simp only [scanSuffixBlock, Option.map_eq_some_iff] at hs
+        obtain ⟨yIdx, hfind, rfl⟩ := hs
+        exact absurd ⟨yIdx, yIdx.isLt, of_decide_eq_true (List.find?_some
+          (p := fun i : Fin (2 ^ n₂) =>
+            decide (sys.Satisfies (splitJoin hsplit xBit ((BitString.equivFin n₂).symm i)))) hfind)⟩
+          hex
 
 private theorem verifyXBody_spec {w n m d reps k checked : ℕ} (found : Bool)
     (sys : F2PolySystem n m) (votes : BitString (n - lptwyBlock n d) → ℕ) (s : Data 38)
@@ -4045,7 +3964,6 @@ private theorem verifyXBody_spec {w n m d reps k checked : ℕ} (found : Bool)
         s2.regs LptwyReg.copyIdx = checked ∧ s2.regs LptwyReg.sAcc = 1 ∧
         (∀ a, ¬(lptwyValsBase sys ≤ a ∧ a < lptwyValsBase sys + m) → s2.mem a = s.mem a) ∧
         ∀ i : Fin 38, i.val < 23 → s2.regs i = s.regs i := by
-      refine WP.exists_execWithin (w := w) (c := verifyXBody) ?_
       wram_exec (disch := first | assumption | fits | omega)
         [verifyXBody, hsacc, hsframe.zero_eq, hsframe.one_eq, hxreg]
       refine ⟨by wram_simp, by wram_simp [hcopy], by wram_simp [hsacc], fun _ _ => rfl,
@@ -4065,7 +3983,6 @@ private theorem verifyXBody_spec {w n m d reps k checked : ℕ} (found : Bool)
         dsimp only
         rw [hdo]
         simp only [↓reduceIte]
-        refine WP.exists_execWithin (w := w) (c := verifyXBody) ?_
         wram_exec (disch := first | assumption | fits | omega)
           [verifyXBody, hsacc, hsframe.zero_eq, hsframe.one_eq, hsframe.votesBase_eq,
             hsframe.n2_eq, hsframe.b_eq, hxreg, hcopy, hvk, hv, hcb]
@@ -4094,7 +4011,6 @@ private theorem verifyXBody_spec {w n m d reps k checked : ℕ} (found : Bool)
         dsimp only
         rw [hdo]
         simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-        refine WP.exists_execWithin (w := w) (c := verifyXBody) ?_
         wram_exec (disch := first | assumption | fits | omega)
           [verifyXBody, hsacc, hsframe.zero_eq, hsframe.one_eq, hsframe.votesBase_eq,
             hsframe.n2_eq, hsframe.b_eq, hxreg, hcopy, hvk, hv, hcb]
@@ -4107,7 +4023,6 @@ private theorem verifyXBody_spec {w n m d reps k checked : ℕ} (found : Bool)
       dsimp only
       rw [hdo]
       simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-      refine WP.exists_execWithin (w := w) (c := verifyXBody) ?_
       wram_exec (disch := first | assumption | fits | omega)
         [verifyXBody, hsacc, hsframe.zero_eq, hsframe.one_eq, hsframe.votesBase_eq,
           hsframe.n2_eq, hxreg, hvk, hv]
@@ -4264,7 +4179,6 @@ private theorem verifyScanCode_spec {w n m d reps : ℕ}
     dsimp only [B, N]
     rw [← pow_add, Nat.sub_add_cancel hn₂_le_n₁]
   obtain ⟨_, _, _, _, h2n2, _⟩ := lptwy_bases_le d sys
-  refine WP.exists_execWithin (w := w) (c := verifyScanCode) ?_
   wram_exec (disch := first | assumption | fits | omega) [verifyScanCode, hframe.zero_eq]
   refine WP.of_spec (verifyScanLoop_spec sys votes x hframe hvotes hw N 0 0 false _ (Nat.zero_add N)
       (Nat.zero_le _) (by wram_simp) (by wram_simp) (by wram_simp; rfl) (fun _ _ => rfl)
@@ -5077,14 +4991,12 @@ private theorem lptwySetupBlockCode_spec {w n m d reps : ℕ} (sys : F2PolySyste
   have hblk_le := lptwyBlock_le n d
   by_cases hlt : n + n < 18 * d + 2
   · have hblk0 : lptwyBlock n d = 0 := by rw [lptwyBlock, ite_eq_right (by omega)]
-    refine WP.exists_execWithin (w := w) (c := lptwySetupBlockCode) ?_
     wram_exec (disch := first | assumption | fits | omega)
       [lptwySetupBlockCode, hm1, hm2, hm3, hm4, hlt]
     refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp [hblk0], rfl⟩
   · have hblk_eq : (n + n - (18 * d + 2)) / (6 * d + 5) = lptwyBlock n d := by
       rw [lptwyBlock, ite_eq_left (by omega), two_mul]
-    refine WP.exists_execWithin (w := w) (c := lptwySetupBlockCode) ?_
     wram_exec (disch := first | assumption | fits | omega)
       [lptwySetupBlockCode, hm1, hm2, hm3, hm4, hlt, hblk_eq]
     refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
