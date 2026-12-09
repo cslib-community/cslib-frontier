@@ -5699,6 +5699,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Gate
 public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.PrefixPartition
+public import CslibFrontier.Computability.WordRAM.FourRussians.TableBuildReloc
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.OutScope
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Reduction
 public import CslibFrontier.Foundations.Analysis.NewmanRational
