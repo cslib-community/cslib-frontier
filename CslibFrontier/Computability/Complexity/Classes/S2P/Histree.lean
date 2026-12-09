@@ -1631,7 +1631,7 @@ theorem canonicalHistreeDesc_inRange_eval {C : List Bool → List Bool} {N d : �
 structure RootDiffState where
   /-- Current position along `De.uPath`. -/
   step : ℕ
-  /-- Whether a disagreeing left sibling has been found. -/
+  /-- Whether a disagreeing maximal root has been found. -/
   found : Bool
   /-- Path of the first disagreeing maximal root (when `found = true`). -/
   rp : List Bool
