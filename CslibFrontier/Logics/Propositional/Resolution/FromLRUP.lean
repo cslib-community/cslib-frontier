@@ -83,11 +83,6 @@ structure LRUPEntry where
   /-- The line of the proof standing for the clause. -/
   line : Clause ℕ
 
-/-- The resolvent of `d₀`, which contains `l`, and `d₁`, which contains its negation, on the
-variable of `l`, the premise with the positive literal first. -/
-def resolveOn (l : Literal ℕ) (d₀ d₁ : Clause ℕ) : Clause ℕ :=
-  if l.2 then d₀.resolvent d₁ l.1 else d₁.resolvent d₀ l.1
-
 /-- **The resolution chain of a RUP step**, following unit propagation along the hints from the
 literals `t` assumed true, as `Cslib.Logic.PL.CNF.propagateHints` does, by the residual of each
 hinted clause (`Cslib.Logic.PL.Clause.residual`): the lines it adds, latest first, and the line
@@ -153,25 +148,8 @@ private theorem freeVars_cons (l : Literal ℕ) (t : List (Literal ℕ)) :
     simp only [freeVars, Finset.mem_filter, Finset.mem_erase, List.mem_cons, Prod.mk.injEq,
       reduceCtorEq, and_false, and_true, false_or, not_or] <;> tauto
 
-/-- Every clause of the formula is a line of a proof. -/
-private theorem isProof_of_subset : ∀ {ls : List (Clause ℕ)}, (∀ c ∈ ls, c ∈ φ) → φ.IsProof ls
-  | [], _ => .nil
-  | _ :: _, h => (isProof_of_subset fun c hc => h c (List.mem_cons_of_mem _ hc)).mem
-      (h _ List.mem_cons_self)
-
 private theorem negate_eq_iff {l m : Literal ℕ} : Literal.negate m = l ↔ m = Literal.negate l := by
   constructor <;> rintro rfl <;> simp
-
-/-- Resolving on a literal of `d₀` whose negation is in `d₁` adds a line with the other literals
-of both. -/
-private theorem isProof_resolveOn {ls : List (Clause ℕ)} (h : φ.IsProof ls) {l : Literal ℕ}
-    {d₀ d₁ : Clause ℕ} (h₀ : d₀ ∈ ls) (h₁ : d₁ ∈ ls) (hl₀ : l ∈ d₀)
-    (hl₁ : Literal.negate l ∈ d₁) :
-    φ.IsProof (resolveOn l d₀ d₁ :: ls) ∧ ∀ m ∈ resolveOn l d₀ d₁,
-      (m ∈ d₀ ∧ m ≠ l) ∨ (m ∈ d₁ ∧ m ≠ Literal.negate l) := by
-  obtain ⟨v, _ | _⟩ := l
-  · exact ⟨h.resolvent v h₁ h₀ hl₁ hl₀, fun m hm => (Clause.mem_resolvent.1 hm).symm⟩
-  · exact ⟨h.resolvent v h₀ h₁ hl₀ hl₁, fun m hm => Clause.mem_resolvent.1 hm⟩
 
 /-- The checker's lookup in the database it sees is the lookup in the translation's. -/
 private theorem find?_map_toPair (db : List LRUPEntry) (h : ℕ) :
@@ -219,10 +197,10 @@ private theorem rupChain_spec {db : List LRUPEntry} {ls : List (Clause ℕ)} (hl
     · simp only [hA, not_false_eq_true, and_self, ↓reduceIte]
       by_cases hl₀ : l ∈ e.line
       · simp only [hl₀, ↓reduceIte]
-        obtain ⟨hp, hmem⟩ := isProof_resolveOn hp₁ (List.mem_append_right _ hd₀) hd₁ hl₀ hA.1
+        have hp := hp₁.resolveOn (List.mem_append_right _ hd₀) hd₁ hl₀ hA.1
         refine ⟨_ :: ls₁, _, rfl, hp, List.mem_cons_self, fun m hm => ?_,
           Nat.succ_le_succ hlen₁, ?_⟩
-        · rcases hmem m hm with ⟨hm, hne⟩ | ⟨hm, hne⟩
+        · rcases mem_resolveOn.1 hm with ⟨hm, hne⟩ | ⟨hm, hne⟩
           exacts [(hopen m hm).resolve_right hne,
             (List.mem_cons.1 (hf₁ m hm)).resolve_left fun h => hne (negate_eq_iff.1 h)]
         · -- the variable resolved on is free in `t` but not in `l :: t`
@@ -301,7 +279,7 @@ theorem isProof_lrupToProof {cert : Array LRAT.IntAction} (h : φ.checkLRUP cert
         φ.length + min (lrupHintCount cert.toList) (cert.size * φ.vars.toFinset.card) := by
   obtain ⟨ls', hc, hp, hnil, hlen, hvar⟩ := lrupToProofAux_spec cert.toList
     (φ.zipIdx.map fun e => (⟨e.2 + 1, e.1, e.1⟩ : LRUPEntry)) φ
-    (isProof_of_subset fun _ => id)
+    (IsProof.of_forall_mem fun _ => id)
     (List.forall_mem_map.2 fun _ hp =>
       ⟨List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hp), fun _ hl => hl⟩)
     (by simpa [checkLRUP, lratDB, LRUPEntry.toPair, Function.comp_def] using h)

@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.MAC.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
@@ -52,26 +54,6 @@ private noncomputable def secretKeyTagMAC : MACScheme where
     rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
     simp [htag]
 
-private theorem eval_interpret_zero_independent {ι σ α : Type}
-    (o₁ o₂ : ι × List Bool → StateT σ ProbComp (List Bool)) (c : WordOracleComp ι α)
-    {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₁) c).run s).eval =
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) o₂) c).run s).eval := by
-  induction hc generalizing s with
-  | pure _ _ => rfl
-  | liftBind q _ rem _ ih =>
-    cases q with
-    | inl k =>
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query,
-        StateT.run_bind, ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨b, s'⟩ => ?_)
-      exact ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr) s'
-    | inr _ =>
-      simp only [Sum.elim_inr] at hr
-      omega
-
 private theorem secretKeyTagMAC_sufCma_zero {n : ℕ} {f : Forger} (hQ : (f n []).IsQueryBounded 0) :
     Game.succProbability (secretKeyTagMAC.sufCmaGame f n).eval ≤ (1 : ℝ≥0) / 2 ^ n := by
   let dummyO : Unit × List Bool → StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
@@ -90,24 +72,17 @@ private theorem secretKeyTagMAC_sufCma_zero {n : ℕ} {f : Forger} (hQ : (f n []
           PMF.pure ((out.1.1.length == secretKeyTagMAC.msgLen n) && !out.2.contains out.1 &&
             secretKeyTagMAC.verify sk out.1.1 out.1.2))
     · refine congrArg (PMF.bind _) (funext fun sk => ?_)
-      rw [eval_interpret_zero_independent (secretKeyTagMAC.signingPairOracle n sk) dummyO
-        (f n []) rfl hQ []]
+      rw [ProbOracleComp.eval_run_interpret_eq_runWith,
+        ProbOracleComp.eval_run_interpret_eq_runWith,
+        ProbOracleComp.runWith_of_isQueryBounded_zero _ _ hQ []]
     · rw [PMF.bind_comm]
       simp only [secretKeyTagMAC, BitString.eval_sampleList]
   have hle : (secretKeyTagMAC.sufCmaGame f n).eval true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
     rw [hcomm]
-    refine PMF.bind_apply_le_on_support _ fun ⟨⟨msg, tag⟩, queried⟩ _ => ?_
-    simp only [PMF.bind_apply, PMF.pure_apply]
-    calc _ ≤ (∑' sk : List Bool,
-            if sk = tag then (BitString.uniformList n) sk else 0) := by
-          refine _root_.tsum_le_tsum fun sk => ?_
-          split_ifs with h1 h2
-          · exact (mul_one _).le
-          · exact absurd (beq_iff_eq.mp ((Bool.and_eq_true _ _).mp h1.symm).2).symm h2
-          · simp
-          · simp
-      _ = (BitString.uniformList n) tag := tsum_ite_eq tag (BitString.uniformList n)
-      _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n tag
+    refine Probability.PMF.bind_uniformList_apply_true_le_of_unique _ n _
+      (fun out => out.1.2) fun out _ sk _ hne => ?_
+    have hfalse : (out.1.2 == sk) = false := beq_false_of_ne hne.symm
+    simp [hfalse]
   rw [Game.succProbability]
   refine (ENNReal.toNNReal_mono
     (ENNReal.div_ne_top ENNReal.one_ne_top (pow_ne_zero n (by norm_num : (2 : ℝ≥0∞) ≠ 0)))

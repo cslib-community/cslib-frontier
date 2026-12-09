@@ -16,8 +16,7 @@ import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -726,31 +725,8 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun p => hybViewWord family (k p) (f p).val (x p) (j p) (kc p) (sc p) (rs p))
       encIn encPrvView := by
   simp only [hybViewWord_eq_data]
-  have hws : ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
-    wires_polyTime.comp (hf'.prod hx)
-  have hgate : ComputableInPolyTime
-      (fun p : γ × ℕ => (f p.1).val.gateList.getD p.2 (0, 0, []))
-      (encProd encIn encUnary) (encProd encNat (encProd encNat encBits)) :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
-  have hrow : ComputableInPolyTime
-      (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-        hybRowData (family := family) (k p.1) (f p.1).val.n (f p.1).val.gateList.length
-          (j p.1) ((f p.1).val.wires (x p.1) (f p.1).val.q) (kc p.1) (sc p.1) (rs p.1)
-          p.2.2.1 p.2.2.2.1 ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2 p.2.1 p.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-      encBits := by
-    have hws' : ComputableInPolyTime
-        (fun p : γ × ℕ × ℕ × ℕ × ℕ => (f p.1).val.wires (x p.1) (f p.1).val.q)
-        (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-        encBits :=
-      hws.comp (ComputableInPolyTime.fst _ _)
-    have ht : ComputableInPolyTime
-        (fun p : γ × ℕ × ℕ × ℕ × ℕ => ((f p.1).val.gateList.getD p.2.1 (0, 0, [])).2.2)
-        (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary))))
-        encBits :=
-      (ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) (0, 0, [])).snd'.snd'
-    unfold hybRowData hiddenBit maskWord targetBit actBit plainWord
-    fun_prop
+  have _ := wires_polyTime
+  have _ := decInfoWord_polyTime
   have hbody := bodyWith_polyTime (encIn := encIn)
     (n := fun p => (f p).val.n) (q := fun p => (f p).val.gateList.length)
     (cap := fun p => ((f p).val.wires (x p) (f p).val.q).length + 1)
@@ -760,10 +736,9 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       hybRowData (family := family) (k p) (f p).val.n (f p).val.gateList.length (j p)
         ((f p).val.wires (x p) (f p).val.q) (kc p) (sc p) (rs p) a b
         ((f p).val.gateList.getD g (0, 0, [])).2.2 g i)
-    (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd'.fst' hrow
-  have hdec : ComputableInPolyTime (fun p => decInfoWord (f p).val (kc p)) encIn encBits :=
-    decInfoWord_polyTime.comp (hf'.prod hkc)
-  polytime
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [hybRowData, hiddenBit, maskWord, targetBit, actBit, plainWord])
+  realize_ppt
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
   (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
@@ -782,30 +757,23 @@ strict PPT `prv.sim` adversary `B` and every step range `P` computed in polynomi
 theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
     (hP : ComputableInPolyTime P encUnary encUnary) :
     IsOraclePPT encBool (prvSimReduction family B P) := by
-  have hrs : IsOraclePPTOn (encDrawn encσ) (encList encBits)
+  have _ : IsOraclePPTOn (encDrawn encσ) (encList encBits)
       (fun p => OracleComp.iterate (8 * p.1.1.1.2.1.fn.val.q) (replyStep p.1.1.1.1.1) []) := by
     unfold replyStep
     exact isOraclePPTOn_iterate_replyStepWord (encIn := encDrawn encσ)
       (count := fun p => 8 * p.1.1.1.2.1.fn.val.q) (len := fun p => p.1.1.1.1.1 + 2)
       (req := fun p => BitString.lowBits p.1.1.1.1.1.1 p.2.length)
-      (by polytime) (by polytime)
-      (ComputableInPolyTime.bitsLow (by polytime)
-        (ComputableInPolyTime.length_list_binary' (by polytime)))
-  have hview := hybViewWord_polyTime (encIn := encProd (encDrawn encσ) (encList encBits)) hf
+      (by realize_ppt) (by realize_ppt)
+      (ComputableInPolyTime.bitsLow (by realize_ppt)
+        (ComputableInPolyTime.length_list_binary' (by realize_ppt)))
+  have _ := hybViewWord_polyTime (encIn := encProd (encDrawn encσ) (encList encBits)) hf
     (k := fun p => p.1.1.1.1.1.1) (f := fun p => p.1.1.1.1.2.1.fn)
     (x := fun p => p.1.1.1.1.2.1.input) (j := fun p => p.1.1.1.2)
     (kc := fun p => p.1.1.2) (sc := fun p => p.1.2) (rs := fun p => p.2)
-    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-    (by polytime)
-  have hguess : IsOraclePPTOn (encDrawn encσ) encBool
-      (fun p => do
-        let rs ← OracleComp.iterate (8 * p.1.1.1.2.1.fn.val.q) (replyStep p.1.1.1.1.1) []
-        ProbOracleComp.sample ((B p.1.1.1.1.1).guess p.1.1.1.2.2
-          (some (hybViewWord family p.1.1.1.1.1 p.1.1.1.2.1.fn.val p.1.1.1.2.1.input p.1.1.2 p.1.2
-            p.2 rs)))) :=
-    hrs.bind_with (by ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
   refine isOraclePPT_prvSimReduction_of_guard hB
-    (fun _ query => query.input.length = query.fn.val.n) (by fun_prop)
+    (fun _ query => query.input.length = query.fn.val.n) (by realize_ppt)
     (fun k query state => do
       let j ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (P k))
       let kc ← ProbOracleComp.sample
@@ -815,9 +783,7 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
       let rs ← OracleComp.iterate (8 * query.fn.val.q) (replyStep k) []
       ProbOracleComp.sample ((B k).guess state
         (some (hybViewWord family k query.fn.val query.input j kc sc rs)))) ?_
-  refine IsOraclePPTOn.bind_with (middle := encUnary) (by ppt) ?_
-  refine IsOraclePPTOn.bind_with (middle := encBits) (by ppt) ?_
-  exact IsOraclePPTOn.bind_with (middle := encBits) (by ppt [simCoinLen]) hguess
+  realize_ppt [simCoinLen]
 
 end Efficiency
 

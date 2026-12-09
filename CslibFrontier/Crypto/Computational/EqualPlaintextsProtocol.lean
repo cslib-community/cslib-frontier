@@ -14,12 +14,11 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational equal-plaintexts Sigma protocol, ROM NIZK, and re-encryption security
@@ -355,19 +354,7 @@ def equalPlaintextsTripleWord : (ℕ × F.Desc) × List Bool → List Bool
 @[fun_prop] theorem computableInPolyTime_equalPlaintextsTripleWord :
     ComputableInPolyTime F.equalPlaintextsTripleWord
       (encProd F.chaumPedersenEncoding.index encBits) encBits := by
-  have heq : F.equalPlaintextsTripleWord = fun p =>
-      let d := p.1.2
-      let y := p.2
-      let pkW := undelimit y
-      let ct₀W := undelimit (dropDelimited y)
-      let ct₁W := dropDelimited (dropDelimited y)
-      encProd encBits (encProd encBits encBits)
-        (pkW, F.wordSub d (undelimit ct₀W) (undelimit ct₁W),
-          F.wordSub d (dropDelimited ct₀W) (dropDelimited ct₁W)) := by
-    funext ⟨⟨_, d⟩, y⟩
-    rfl
-  rw [heq]
-  fun_prop
+  realize_ppt [equalPlaintextsTripleWord]
 
 /-- `equalPlaintextsTripleWord` computes `equalPlaintextsTriple` on encoded statements. -/
 theorem equalPlaintextsTripleWord_realized (i : ℕ × F.Desc)
@@ -414,13 +401,8 @@ theorem eval_equalPlaintextsCommitWord (i : ℕ × F.Desc) (β : ZMod (F.order i
 theorem isPPTOn_equalPlaintextsCommitWord :
     IsPPTOn (encProd F.equalPlaintextsEncoding.index encBits) (encProd encBits encBits)
       F.equalPlaintextsCommitWord := by
-  unfold equalPlaintextsCommitWord
-  exact F.isPPTOn_chaumPedersenCommitWord.preprocess (by
-    change ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool =>
-        (p.1, F.equalPlaintextsTripleWord p))
-      (encProd F.chaumPedersenEncoding.index encBits)
-      (encProd F.chaumPedersenEncoding.index encBits)
-    fun_prop)
+  have _ := F.isPPTOn_chaumPedersenCommitWord
+  realize_ppt [equalPlaintextsCommitWord, equalPlaintextsEncoding, chaumPedersenEncoding]
 
 /-- `schnorrRespondBits` computes the response step of `equalPlaintextsProbFamily` on words. -/
 theorem schnorrRespondBits_equalPlaintexts (i : ℕ × F.Desc) (β : ZMod (F.order i.2))
@@ -441,20 +423,8 @@ def equalPlaintextsVerifyWord :
     ComputableInPolyTime F.equalPlaintextsVerifyWord
       (encProd F.equalPlaintextsEncoding.index
         (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool := by
-  have heq : F.equalPlaintextsVerifyWord = fun p =>
-      F.chaumPedersenVerifyWord (p.1, F.equalPlaintextsTripleWord (p.1, p.2.1), p.2.2) := by
-    funext ⟨i, stmtW, rest⟩
-    rfl
-  rw [heq]
-  exact F.computableInPolyTime_chaumPedersenVerifyWord.comp (by
-    change ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool =>
-        (p.1, F.equalPlaintextsTripleWord (p.1, p.2.1), p.2.2))
-      (encProd F.chaumPedersenEncoding.index
-        (encProd encBits (encProd encBits (encProd encBits encBits))))
-      (encProd F.chaumPedersenEncoding.index
-        (encProd encBits (encProd encBits (encProd encBits encBits))))
-    fun_prop)
+  have _ := F.computableInPolyTime_chaumPedersenVerifyWord
+  realize_ppt [equalPlaintextsVerifyWord, equalPlaintextsEncoding, chaumPedersenEncoding]
 
 /-- `equalPlaintextsVerifyWord` realizes verification for `equalPlaintextsProbFamily` on
 encodings. -/
@@ -519,12 +489,8 @@ theorem eval_equalPlaintextsSimulateWord (i : ℕ × F.Desc)
 @[program_certificate] theorem isPPTOn_equalPlaintextsSimulateWord :
     IsPPTOn (encProd (encProd encUnary F.encDesc) (encProd encBits encBits))
       (encProd encBits encBits) F.equalPlaintextsSimulateWord := by
-  have heq : F.equalPlaintextsSimulateWord = fun p =>
-      F.chaumPedersenSimulateWord (p.1, F.equalPlaintextsTripleWord (p.1, p.2.1), p.2.2) := by
-    funext ⟨i, stmtW, cW⟩
-    rfl
-  rw [heq]
-  exact F.isPPTOn_chaumPedersenSimulateWord.preprocess (by fun_prop)
+  have _ := F.isPPTOn_chaumPedersenSimulateWord
+  realize_ppt [equalPlaintextsSimulateWord]
 
 /-- `equalPlaintextsSimulator` is uniform strict PPT, certified by `equalPlaintextsSimulateWord`. -/
 theorem isPPT_equalPlaintextsSimulator :
@@ -900,7 +866,7 @@ noncomputable def equalPlaintextsReencryptToDDH (A : WordEqualPlaintextsReencryp
 theorem isPPT_equalPlaintextsReencryptToDDH {A : WordEqualPlaintextsReencryptAdversary F}
     (hA : A.IsPPT) : (F.equalPlaintextsReencryptToDDH A).IsPPT := by
   rcases hA with ⟨_, _⟩
-  ppt [DDHDistinguisher.IsPPT, equalPlaintextsReencryptToDDH, reencryptSimProof]
+  realize_ppt [DDHDistinguisher.IsPPT, equalPlaintextsReencryptToDDH, reencryptSimProof]
 
 private theorem encScalar_sub_val_mod (d : F.Desc) (β : ZMod (F.order d)) :
     ((F.order d - β.val) % F.order d).bits = F.encScalar d (-β) := by

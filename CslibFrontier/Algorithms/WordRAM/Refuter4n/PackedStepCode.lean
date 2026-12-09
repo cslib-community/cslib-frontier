@@ -293,7 +293,6 @@ private theorem exec_deArgs {w N W s : ℕ} (z : Data 32) (hW : z.regs Reg.argA 
       z'.regs Reg.argC = (if s = N then 0 else (W.testBit N).toNat) ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.tmp₂ →
         z'.regs i = z.regs i := by
-  have hNw : Fits w (N + 2) := by fits
   obtain ⟨hsr, hbit, hbt⟩ := bitRead (i := N) hfW (by fits)
   refine WP.exists_execWithin ?_
   unfold deArgs

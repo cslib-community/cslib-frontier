@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finsupp.Weight
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
@@ -201,9 +202,7 @@ private lemma exists_hasTwoCutWidth {k l d : ℕ} {f : MvPolynomial σ F}
   · calc
       ∑ i : Fin r, p i * q' i
         = ∑ i : Fin r, ∑ j : Fin (s i), p i * a i j * b i j := by
-          refine Finset.sum_congr rfl fun i _ ↦ ?_
-          rw [hq'_eq i, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ ↦ by ring
+          sum_ring [hq'_eq]
       _ = ∑ x : (Σ i : Fin r, Fin (s i)), p x.1 * a x.1 x.2 * b x.1 x.2 :=
           (Fintype.sum_sigma (fun x : (Σ i : Fin r, Fin (s i)) ↦
             p x.1 * a x.1 x.2 * b x.1 x.2)).symm
@@ -547,19 +546,14 @@ theorem max_oneCutComplexity_le_twoCutComplexity {k l d : ℕ} {f : MvPolynomial
       have hdeg : l - k + (d - l) = d - k := by omega
       rw [← hdeg]
       exact (hm i j).mul (hq j)
-    · refine hfeq.trans ?_
-      refine Finset.sum_congr rfl fun i _ ↦ ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ ↦ by ring
+    · refine hfeq.trans (by sum_ring)
   · refine oneCutComplexity_le (hasOneCutWidth_iff.mpr ⟨fun j ↦ ∑ i, p i * m i j, q, ?_, hq, ?_⟩)
     · intro j
       refine IsHomogeneous.sum _ _ l fun i _ ↦ ?_
       have hdeg : k + (l - k) = l := by omega
       rw [← hdeg]
       exact (hp i).mul (hm i j)
-    · refine hfeq.trans ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ ↦ (Finset.sum_mul ..).symm
+    · refine hfeq.trans (by sum_ring)
 
 end CoreDefs
 
@@ -748,28 +742,15 @@ theorem hasTwoCutWidth_iff_exists_subspaces [Finite σ] {k l d r : ℕ} {f : MvP
           have h2 := congrArg ((homogeneousSubmodule σ F (d - l)).subtype.comp Q.subtype) h1
           simpa only [LinearMap.comp_apply, Submodule.coe_subtype, map_sum, LinearMap.map_smul]
             using h2
-        rw [hp_val, hq_val, Finset.sum_mul, Finset.sum_mul]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ ↦ ?_
-        simp only [Algebra.smul_def, map_mul]
-        ring
+        sum_ring [hp_val, hq_val, Algebra.smul_def, map_mul]
       · exact ⟨fun _ _ ↦ 0, fun _ _ ↦ isHomogeneous_zero σ F (l - k), by simp⟩
       · rintro x y _ _ ⟨m₁, hm₁, rfl⟩ ⟨m₂, hm₂, rfl⟩
         refine ⟨fun i j ↦ m₁ i j + m₂ i j, fun i j ↦ (hm₁ i j).add (hm₂ i j), ?_⟩
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ ↦ by ring
+        sum_ring
       · rintro a x _ ⟨m₁, hm₁, rfl⟩
         refine ⟨fun i j ↦ a • m₁ i j,
           fun i j ↦ by dsimp only; rw [← MvPolynomial.C_mul']; exact (hm₁ i j).C_mul a, ?_⟩
-        rw [Finset.smul_sum]
-        refine Finset.sum_congr rfl fun i _ ↦ ?_
-        rw [Finset.smul_sum]
-        refine Finset.sum_congr rfl fun j _ ↦ ?_
-        simp only [Algebra.smul_def]
-        ring
+        sum_ring [Algebra.smul_def]
     obtain ⟨m, hm, rfl⟩ := hrect
     exact (hasTwoCutWidth_of_rect
       (fun i ↦ (bP i : homogeneousSubmodule σ F k).val) m
@@ -906,8 +887,7 @@ theorem pathPoly_add (a m n : ℕ) (i : Fin (A.width a)) (j : Fin (A.width (a + 
               A.edge (a + m + n) v
                 (Fin.cast (congrArg A.width (by omega : a + (m + n) + 1 = a + m + n + 1)) j) := by
       intro u
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun v _ ↦ by ring
+      sum_ring
     simp_rw [h1]
     rw [Finset.sum_comm]
     have heq : a + (m + n) = a + m + n := (Nat.add_assoc a m n).symm
@@ -1031,26 +1011,7 @@ theorem twoCutComplexity_le_max_abp_layer_widths {F σ : Type*} [CommSemiring F]
           (Fin.cast (congrArg A.width (by omega : d = 0 + k + (l - k) + (d - l))) j)
     rw [HomogeneousABP.polynomial_eq]
     simp_rw [hsplit]
-    calc
-      ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d),
-          ∑ u : Fin (A.width k), ∑ v : Fin (A.width l),
-            A.pathPoly 0 k i (Fin.cast (congrArg A.width (Nat.zero_add k).symm) u) * m u v *
-              A.pathPoly l (d - l) v (Fin.cast (congrArg A.width hl_add.symm) j)
-        = ∑ u : Fin (A.width k), ∑ v : Fin (A.width l),
-            ∑ i : Fin (A.width 0), ∑ j : Fin (A.width d),
-              A.pathPoly 0 k i (Fin.cast (congrArg A.width (Nat.zero_add k).symm) u) * m u v *
-                A.pathPoly l (d - l) v (Fin.cast (congrArg A.width hl_add.symm) j) := by
-          rw [Finset.sum_comm]
-          conv_lhs => arg 2; ext j; rw [Finset.sum_comm]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun u _ ↦ ?_
-          rw [Finset.sum_comm]
-          conv_lhs => arg 2; ext j; rw [Finset.sum_comm]
-          rw [Finset.sum_comm]
-      _ = ∑ u : Fin (A.width k), ∑ v : Fin (A.width l), p u * m u v * q v := by
-          refine Finset.sum_congr rfl fun u _ ↦ Finset.sum_congr rfl fun v _ ↦ ?_
-          simp only [p, q, Finset.sum_mul, Finset.mul_sum]
-          exact Finset.sum_comm
+    sum_ring [p, q]
   rw [hpoly]
   exact twoCutComplexity_le (hasTwoCutWidth_of_rect p m q hp hm hq)
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Fuel Monotonicity, Truncation Bounds, and Pull-to-Push Bridge for UC Execution
@@ -146,12 +147,9 @@ theorem eval_pushRun_some_le_add_none (S : PushSystem m Msg) (κ : ℕ) (z : Lis
 /-- `pushExec` outputs `true` exactly when `pushRun` outputs `some true`. -/
 @[simp] theorem eval_pushExec_true_eq (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     (pushExec S κ z fuel).eval true = (pushRun S κ z fuel).eval (some true) := by
-  rw [pushExec, ProbComp.eval_map, PMF.map_apply, tsum_eq_single (some true)]
-  · simp
-  · intro r hr
-    cases r with
-    | none => simp
-    | some b => cases b <;> simp_all
+  rw [pushExec, ProbComp.eval_map]
+  exact Cslib.Probability.PMF.map_apply_eq_of_unique _ rfl fun r _ h => by
+    cases r with | none => simp at h | some b => cases b <;> simp_all
 
 /-- Two-fuel truncation error bound for `pushExec`: when `fuel₁ ≤ fuel₂`, the difference in
 acceptance probability is at most the probability that `pushRun` has not halted at `fuel₁`

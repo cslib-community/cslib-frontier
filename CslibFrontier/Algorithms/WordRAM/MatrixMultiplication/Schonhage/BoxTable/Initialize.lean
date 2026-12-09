@@ -29,7 +29,7 @@ theorem exec_inputHeaders {w L m t : ℕ} (x : Data registers)
     (hfit : Fits w 3) :
     ∃ y, ExecWithin w inputHeaders x y 6 ∧ y.regs Reg.levels = L ∧
       y.regs Reg.inner = m ∧ y.regs Reg.threshold = t ∧ y.mem = x.mem := by
-  wram_exec [inputHeaders, hL, hm, ht]
+  wram_exec * [inputHeaders]
   wram_simp
 
 /-- Complete native initialization from the three actual input header words. -/
@@ -42,17 +42,13 @@ theorem exec_loadInput {w L m t : ℕ} (x : Data registers)
       y.regs Reg.directory = directoryBase L ∧ y.mem = x.mem := by
   refine WP.exists_execWithin ?_
   unfold loadInput inputPointers
-  wram_call (exec_inputHeaders x hL hm ht (hfit.of_le (by omega)))
-    with a ⟨aL, am, ath, haμ⟩
-  wram_call (exec_constants a (hfit.of_le (by omega)))
-    with b ⟨_, _, b10, _, _, hbμ, bf⟩
-  wram_call (exec_span b (by regs_frame) b10 (hfit.of_le (by omega)))
-    with c ⟨cT, _, hcμ, cf⟩
-  wram_exec [*]
+  wram_call (exec_inputHeaders x hL hm ht (by fits)) with a ⟨aL, am, ath, haμ⟩
+  wram_call (exec_constants a (by fits)) with b ⟨_, _, b10, _, _, hbμ, bf⟩
+  wram_call (exec_span b (by regs_frame) b10 (by fits)) with c ⟨cT, _, hcμ, cf⟩
+  wram_exec *
   refine ⟨by regs_frame, by regs_frame, by regs_frame,
     by wram_simp, by wram_simp, ?_, by wram_simp; exact hcμ.trans (hbμ.trans haμ)⟩
-  wram_simp
-  unfold directoryBase
+  wram_simp [directoryBase]
   omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

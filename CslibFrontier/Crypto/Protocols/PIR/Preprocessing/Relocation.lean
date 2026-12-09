@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 import CslibFrontier.Probability.PMF.UniformSubset
 import Mathlib.Data.Finset.Basic
@@ -857,8 +857,7 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
     (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π j.val)) =
       (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π ⟨k, hk⟩)) := by
   let τ : Equiv.Perm (Fin m') := Equiv.swap ⟨k, hk⟩ j.val
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulRight τ)]
-  congr 1; ext π
+  relabel_uniform ← (fun π => π * τ) with π
   have hpre : ∀ i : Fin m', i.val < k → (π * τ) i = π i := by
     intro i hi
     have hik : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
@@ -866,7 +865,6 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
       have := j.property
       exact Fin.ne_of_lt (by omega : i < j.val)
     simp [τ, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hik hij]
-  change (f (π * τ) ((π * τ) j.val)) _ = _
   rw [hf (π * τ) π hpre]
   simp [τ, Equiv.Perm.mul_apply]
 

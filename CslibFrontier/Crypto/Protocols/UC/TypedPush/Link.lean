@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.SuppCases
@@ -406,14 +407,10 @@ omit [DecidableEq Node] in
 has budget `t`. -/
 theorem isQueryBounded_initSystem [FinEnum Node] (S : TypedSystem envSig nodeSig) {t : ℕ}
     (hEnv : S.env.IsBounded t) (hNode : ∀ i, (S.comp i).IsBounded t) :
-    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) := by
-  unfold initSystem
-  dsimp only
-  refine hEnv.1.bind fun _ => ?_
-  simpa only [Nat.add_zero] using
+    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) :=
+  hEnv.1.bind fun _ =>
     (OracleComp.isCostBounded_pi fun k =>
-      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind_pure
 
 /-- One scheduler step activates at most one component and makes at most `t` sampling calls. -/
 theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
@@ -422,18 +419,15 @@ theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
     (step S ts st).IsQueryBounded t := by
   unfold step
   cases ts.output with
-  | some _ => exact OracleComp.IsCostBounded.pure _ t
+  | some _ => exact .pure _ t
   | none =>
     cases ts.token with
-    | env d =>
-      simpa only [Nat.add_zero] using
-        (hEnv.2 d st.env).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    | env d => exact (hEnv.2 d st.env).bind_pure
     | node i input =>
       dsimp only
       split_ifs
-      · exact OracleComp.IsCostBounded.pure _ t
-      · simpa only [Nat.add_zero] using
-          ((hNode i).2 input (st.node i)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      · exact .pure _ t
+      · exact ((hNode i).2 input (st.node i)).bind_pure
 
 /-- Executing `fuel` scheduler steps makes at most `fuel * t` sampling calls. -/
 theorem isQueryBounded_runFrom (S : TypedSystem envSig nodeSig) {t : ℕ}

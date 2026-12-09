@@ -11,14 +11,10 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingExponen
 public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 
@@ -524,9 +520,7 @@ theorem SharpETH.singleSharpETH (h : SharpETH) : SingleSharpETH := fun hsingle =
 theorem DecidableInSingleSubexpTime.KSAT_of_SharpKSAT {k : ℕ}
     (h : ComputableInSingleSubexpTime (SharpKSAT k) encCNF encNat CNF.numVars) :
     DecidableInSingleSubexpTime (KSAT k) encCNF CNF.numVars := by
-  have hpos : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool :=
-    ComputableInPolyTime.binary_lt.comp
-      ((ComputableInPolyTime.const 0).prod ComputableInPolyTime.id')
+  have hpos : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool := by polytime
   have heq : {φ : CNF ℕ | decide (0 < SharpKSAT k φ) = true} = KSAT k :=
     Set.ext fun _ => by simp [mem_KSAT_iff_pos_SharpKSAT]
   exact heq ▸ .of_computableInSingleSubexpTime_polyBounded h

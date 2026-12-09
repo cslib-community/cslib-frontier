@@ -130,28 +130,6 @@ theorem table_add_two (d : ℕ) (g : Fin (s + 1)) :
 
 /-! ### Degrees in the parameters -/
 
-/-- Every coefficient of `p` has total degree at most `D`. -/
-private def CoeffDegLE {σ τ : Type*} (D : ℕ) (p : MvPolynomial σ (MvPolynomial τ ℤ)) : Prop :=
-  ∀ μ, (p.coeff μ).totalDegree ≤ D
-
-private theorem CoeffDegLE.sum {σ τ ι : Type*} {D : ℕ} (S : Finset ι)
-    {p : ι → MvPolynomial σ (MvPolynomial τ ℤ)} (hp : ∀ i ∈ S, CoeffDegLE D (p i)) :
-    CoeffDegLE D (∑ i ∈ S, p i) := fun μ => by
-  rw [coeff_sum]
-  exact totalDegree_finsetSum_le fun i hi => hp i hi μ
-
-private theorem CoeffDegLE.mul {σ τ : Type*} {D E : ℕ} {p q : MvPolynomial σ (MvPolynomial τ ℤ)}
-    (hp : CoeffDegLE D p) (hq : CoeffDegLE E q) : CoeffDegLE (D + E) (p * q) := fun μ => by
-  classical
-  rw [coeff_mul]
-  exact totalDegree_finsetSum_le fun ab _ => totalDegree_mul_le (hp _) (hq _)
-
-private theorem CoeffDegLE.C_X_mul {σ τ : Type*} {D : ℕ} (t : τ)
-    {p : MvPolynomial σ (MvPolynomial τ ℤ)} (hp : CoeffDegLE D p) :
-    CoeffDegLE (1 + D) (C (X t) * p) := fun μ => by
-  rw [coeff_C_mul]
-  exact totalDegree_mul_le (totalDegree_X_le t) (hp μ)
-
 /-- **The degree of the parse table in the parameters:** every coefficient of `T_{g,d}`, `d ≥ 1`,
 has total degree at most `2d - 1`. -/
 theorem totalDegree_coeff_table_le (d : ℕ) (hd : 1 ≤ d) (g : Fin (s + 1))
@@ -159,22 +137,16 @@ theorem totalDegree_coeff_table_le (d : ℕ) (hd : 1 ≤ d) (g : Fin (s + 1))
   induction d using Nat.strong_induction_on generalizing g μ with
   | _ d ih =>
     match d, hd with
-    | 1, _ =>
-      rw [table_one]
-      refine CoeffDegLE.sum (D := 1) _ (fun i _ => ?_) μ
-      intro ν
-      rw [coeff_C_mul, coeff_X]
-      split_ifs <;> total_degree
+    | 1, _ => total_degree [table_one, coeff_sum, coeff_C_mul, coeff_X]
     | d + 2, _ =>
+      classical
       rw [table_add_two]
-      refine CoeffDegLE.sum _ (fun e _ => CoeffDegLE.sum _ fun a _ => CoeffDegLE.sum _
-        fun b _ => ?_) μ
-      have he := e.isLt
-      have h1 := ih (e + 1) (by omega) (by omega)
-      have h2 := ih (d + 1 - e) (by omega) (by omega)
-      have h := ((CoeffDegLE.C_X_mul (Sum.inr (g, deg n (d + 2), deg n (e + 1), a, b))
-        (fun ν => h1 a ν)).mul (fun ν => h2 b ν))
-      exact fun ν => (h ν).trans (by omega)
+      simp_rw [coeff_sum, mul_assoc, coeff_C_mul, coeff_mul]
+      have h1 (e : Fin (d + 1)) (a : Fin (s + 1)) (ν : Fin m →₀ ℕ) :=
+        ih (e + 1) (by omega) (by omega) a ν
+      have h2 (e : Fin (d + 1)) (b : Fin (s + 1)) (ν : Fin m →₀ ℕ) :=
+        ih (d + 1 - e) (by omega) (by omega) b ν
+      total_degree
 
 /-! ### Specializing the parameters -/
 

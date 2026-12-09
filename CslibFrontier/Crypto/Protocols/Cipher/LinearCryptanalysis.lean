@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Linear cryptanalysis by majority vote
@@ -93,13 +94,11 @@ theorem HasLinearRelation.prob_linearKeyBitEstimate_ge {h n : ℕ}
       ProbComp.eval program = (Probability.PMF.uniformOfFintype (BitString n)).map vote := by
     simp only [program, ProbComp.eval_map, ProbComp.eval_uniform]
   have hp : 1 / 2 + ε ≤ (ProbComp.eval program (parityOn S₂ k)).toReal := by
-    rw [hlaw, ← _root_.PMF.toOuterMeasure_apply_singleton, _root_.PMF.toOuterMeasure_map_apply]
+    rw [hlaw, Probability.PMF.map_apply_eq_toOuterMeasure]
     exact hrel k
   have hmain := ProbComp.one_sub_exp_le_eval_plurality_replicate_toReal false (parityOn S₂ k) t
     program hε hp
-  rw [ProbComp.eval_map, ProbComp.eval_replicate_of_uniform t program vote hlaw,
-    _root_.PMF.map_comp, ← _root_.PMF.toOuterMeasure_apply_singleton,
-    _root_.PMF.toOuterMeasure_map_apply] at hmain
-  exact hmain
+  rwa [ProbComp.eval_map, ProbComp.eval_replicate_of_uniform t program vote hlaw,
+    _root_.PMF.map_comp, Probability.PMF.map_apply_eq_toOuterMeasure] at hmain
 
 end Cslib.Crypto.LinearCryptanalysis

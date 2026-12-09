@@ -28,10 +28,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Encryption-based strongly reusable fuzzy extractor from LWE
@@ -471,11 +471,7 @@ private theorem uniform_bind_splitRows {m l Q : ℕ} {α β : Type} [Fintype α]
         (PMF.uniformOfFintype (Fin l → α)).bind fun xB =>
           (PMF.uniformOfFintype (Fin Q → Fin l → α)).bind fun xQ =>
             k (joinRows xA xB xQ) := by
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (splitRowsEquiv m l Q α) k]
-  congr 1 with xA : 1
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl _)
-    (fun b => k ((splitRowsEquiv m l Q α) (xA, b)))]
-  rfl
+  relabel_uniform (splitRowsEquiv m l Q α)
 
 private theorem uniform_bind_splitMatrixRows {m n l Q : ℕ} {α β : Type}
     [Fintype α] [Inhabited α]

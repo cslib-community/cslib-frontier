@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -86,15 +87,12 @@ private theorem succProbability_eq_div_minFac {n A : ℕ} [NeZero n] {P : ZMod n
     Game.succProbability ((PMF.uniformOfFintype (ZMod n)).map fun delta => decide (P delta)) =
       (A : ℝ≥0) / (n.minFac : ℝ≥0) := by
   have houter :
-      ((PMF.uniformOfFintype (ZMod n)).map fun delta => decide (P delta)).toOuterMeasure {true} =
+      ((PMF.uniformOfFintype (ZMod n)).map fun delta => decide (P delta)) true =
         ((A : ℝ≥0∞) * ((n / n.minFac : ℕ) : ℝ≥0∞)) / (n : ℝ≥0∞) := by
     classical
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
-      div_eq_mul_inv]
-    have hset : (Finset.univ.filter fun delta : ZMod n =>
-        delta ∈ (fun d : ZMod n => decide (P d)) ⁻¹' {true}) = Finset.univ.filter P := by
-      ext delta; simp
-    rw [hset, hcard, Nat.cast_mul]
+    rw [Probability.PMF.map_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
+      div_eq_mul_inv, show (Finset.univ.filter (· ∈ {delta : ZMod n | P delta})) =
+        Finset.univ.filter P from rfl, hcard, Nat.cast_mul]
   have hmul : (A : ℝ≥0) * ((n / n.minFac : ℕ) : ℝ≥0) / (n : ℝ≥0) =
       (A : ℝ≥0) / (n.minFac : ℝ≥0) := by
     have hn0 : (n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne n)
@@ -105,7 +103,6 @@ private theorem succProbability_eq_div_minFac {n A : ℕ} [NeZero n] {P : ZMod n
     calc (A : ℝ≥0) * ((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)
         = (A : ℝ≥0) * (((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)) := by ring
       _ = (A : ℝ≥0) * (n : ℝ≥0) := by rw [hdiv]
-  rw [PMF.toOuterMeasure_apply_singleton] at houter
   ennreal_to_nnreal at houter
   simpa only [Game.succProbability, hmul] using houter
 
@@ -135,8 +132,8 @@ theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
     Game.succProbability (ringVerifyOpeningGame n k f) ≤ 1 / (n.minFac : ℝ≥0) := by
   by_cases hne : f.x' ≠ f.x
   · have hle : (ringVerifyOpeningGame n k f) true ≤ 1 / (n.minFac : ℝ≥0∞) := by
-      rw [← PMF.toOuterMeasure_apply_singleton, ringVerifyOpeningGame, PMF.toOuterMeasure_map_apply]
-      exact (MeasureTheory.measure_mono fun delta hd => (decide_eq_true_eq.mp hd).2).trans
+      rw [ringVerifyOpeningGame, Probability.PMF.map_decide_apply_true]
+      exact le_trans (MeasureTheory.measure_mono fun _ hd => hd.2)
         (toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne)
     have := (Nat.minFac_pos n).ne'
     ennreal_to_nnreal [Game.succProbability] using hle
@@ -221,9 +218,8 @@ theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
     simp only [ringMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def]
   have hle : (ringMulCheckGame c) true ≤ 2 / (n.minFac : ℝ≥0∞) := by
-    rw [← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply]
-    exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans
-      (toOuterMeasure_ringMulCheck_bind_le c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply)
+    rw [hmap, Probability.PMF.map_decide_apply_true]
+    exact toOuterMeasure_ringMulCheck_bind_le c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply
   have := (Nat.minFac_pos n).ne'
   ennreal_to_nnreal [Game.succProbability] using hle
 

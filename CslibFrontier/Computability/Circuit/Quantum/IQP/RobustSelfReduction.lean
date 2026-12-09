@@ -508,11 +508,8 @@ theorem bwLineRecover_repeat_fail_prob_le {F V : Type*} [Field F] [Fintype F] [D
 (via `Matrix.permanentLinePoly` from `CslibFrontier.Foundations.Data.Matrix.Permanent.Line`). -/
 theorem permanent_hasLineDegree (F : Type*) [Field F] (n : ℕ) :
     HasLineDegree (Matrix.permanent : Matrix (Fin n) (Fin n) F → F) n := fun A R => by
-  have hdeg : (Matrix.permanentLinePoly A R).natDegree ≤ n := by
-    simpa only [Fintype.card_fin] using Matrix.natDegree_permanentLinePoly_le A R
-  exact ⟨Matrix.permanentLinePoly A R,
-    Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.2 (Nat.lt_succ_of_le hdeg)),
-    Matrix.eval_permanentLinePoly A R⟩
+  have := Matrix.natDegree_permanentLinePoly_le A R
+  exact ⟨Matrix.permanentLinePoly A R, by nat_degree, Matrix.eval_permanentLinePoly A R⟩
 
 /-- **Berlekamp–Welch high-noise permanent self-reduction over `ZMod p`.**
 For prime `p` with `n + 2 ≤ p` and any oracle with uniform error rate

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBran
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkAdmissible
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkBuilder
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedEntry
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A native incidence-network counter for one sparse branch
@@ -63,17 +64,14 @@ private theorem exists_incidenceCount_certificate_raw (k c : ℕ) :
   let cap (p : ℕ × List (List (List ℕ))) := degreeCap k p.1 p.2.length
   let d := max c (max 1 k * (c + 2))
   obtain ⟨C, n₁, hadm⟩ := exists_truncEntryAdmissible d
-  have hn := fst encUnary encSparseSystem
-  have hsys := snd encUnary encSparseSystem
-  have hcap : ComputableInPolyTime cap input encUnary :=
-    unary_mul' (const (max 1 k)) (unary_add' ((length_list encSparseEquation).comp hsys)
-      (unary_mul' (const 2) hn))
-  have hp := fst input encNat
-  have hb := indexedNetwork_polyTime (hcap.comp hp) (hn.comp hp) (hsys.comp hp) (snd input encNat)
-  have hcount := arrayCount_polyTime.comp (hcap.prod hn)
-  have hmod := binary_two_pow.comp (unary_add' hn (const 1))
+  have hcap : ComputableInPolyTime cap input encUnary := by polytime [cap, degreeCap]
+  have hb := indexedNetwork_polyTime (input := encProd input encNat)
+    (K := fun q => cap q.1) (n := fun q => q.1.1) (sys := fun q => q.1.2) (i := Prod.snd)
+    (by polytime) (by polytime) (by polytime) (by polytime)
   obtain ⟨cs, a, ha⟩ := CountingSimulation.exists_truncSum_certificate
-    (CountingSimulation.truncEntryContractionAlgorithm incCertificate) hb hmod hcount
+    (CountingSimulation.truncEntryContractionAlgorithm incCertificate) hb
+    (modulus := fun p => 2 ^ (p.1 + 1)) (by polytime)
+    (arrayCount_polyTime.comp (g := fun p => (cap p, p.1)) (by polytime))
     (fun _ => Nat.two_pow_pos _) C 2 (fun p => sizeParam p.1)
   refine ⟨cs.congr (fun p => ?_), a, max 4 n₁, fun n hn₀ sys h => ?_⟩
   · rw [incidenceCount, CountingSimulation.truncSum_eq, CountingSimulation.truncSum_eq]

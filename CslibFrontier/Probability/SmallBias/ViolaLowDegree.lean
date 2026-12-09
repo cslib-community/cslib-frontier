@@ -15,9 +15,8 @@ public import CslibFrontier.Probability.SmallBias.Powering
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
@@ -112,8 +111,7 @@ private theorem uniformOfFintype_fin_succ {Seed : Type*} [Fintype Seed] [Nonempt
     PMF.uniformOfFintype (Fin (d + 1) → Seed) =
       (PMF.uniformOfFintype Seed).bind fun s₀ =>
         (PMF.uniformOfFintype (Fin d → Seed)).map (Fin.cons s₀) := by
-  rw [Probability.PMF.uniformOfFintype_bind_map]
-  exact (PMF.uniformOfFintype_map_equiv (Fin.consEquiv fun _ : Fin (d + 1) => Seed)).symm
+  relabel_uniform (Fin.consEquiv fun _ : Fin (d + 1) => Seed)
 
 /-- Pushing the uniform seed product `Fin d → Seed` through a sum of generators `∑ j, g j (s j)`
 yields the XOR-convolution `xorDist` of the individual pushforward distributions. -/
@@ -654,17 +652,13 @@ private theorem map_violaGen_eq_xorDist {F : Type*} [Field F] [Fintype F] {m : �
     (PMF.uniformOfFintype (BitString (2 * d * m))).map (violaGen bits n d) =
       xorDist fun _ : Fin d => (PMF.uniformOfFintype (F × F)).map (powering bits n) := by
   have : Nonempty F := ⟨0⟩
-  let e : BitString (2 * d * m) ≃ (Fin d → F × F) :=
-    (violaSeedEquiv d m).trans
-      (Equiv.piCongrRight fun _ => Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)
-  have hcomp : violaGen bits n d = (fun s : Fin d → F × F => ∑ j, powering bits n (s j)) ∘ e := by
-    funext s
-    simp only [Function.comp_apply, e, Equiv.trans_apply, Equiv.piCongrRight_apply, violaGen]
-    refine sum_congr rfl fun j _ => ?_
-    rw [Pi.map_apply, violaSeedEquiv_apply]
-    rfl
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e,
-    map_sum_uniformOfFintype_eq_xorDist]
+  rw [← map_sum_uniformOfFintype_eq_xorDist]
+  relabel_uniform ((violaSeedEquiv d m).trans
+    (Equiv.piCongrRight fun _ => Equiv.prodCongr bits.toEquiv.symm bits.toEquiv.symm)) with s
+  simp only [Equiv.trans_apply, Equiv.piCongrRight_apply, violaGen]
+  refine sum_congr rfl fun j _ => ?_
+  rw [Pi.map_apply, violaSeedEquiv_apply]
+  rfl
 
 private theorem isSmallBias_powering_of_addEquiv {F : Type*} [Field F] [Fintype F] {m : ℕ}
     (bits : F ≃+ BitString m) (n : ℕ) :

@@ -182,8 +182,9 @@ class HubImpactTests(unittest.TestCase):
         self.write("CslibFrontier/Mid2.lean", "module\npublic import CslibFrontier.TacPub\n")
         self.write("CslibFrontier/TacPubClient.lean", "module\nimport CslibFrontier.Mid2\n")
 
-        # 3. `meta import all` checks `allTransTrace` (`Module.lean:352`), so on unrebuilt
-        #    `UnrebuiltMid` it does NOT rebuild.
+        # 3. `meta import all` checks `allTransTrace` (`Lake/Build/Module.lean:391-407`,
+        #    `else if imp.importAll` precedes `if imp.isMeta`), so on unrebuilt `UnrebuiltMid`
+        #    it does NOT rebuild.
         self.write(
             "CslibFrontier/MetaAllUnrebuilt.lean",
             "module\nmeta import all CslibFrontier.UnrebuiltMid\n",
@@ -607,6 +608,133 @@ class HubImpactTests(unittest.TestCase):
             ])
         self.assertEqual(rc, 0)
         self.assertIn("No modified library modules exceed", buf.getvalue())
+
+    def test_same_topic_parent_child_and_depth3_siblings(self):
+        # Parent-child relationships share a topic (no parent-child inversion).
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Probability.PMF.Uniform", "CslibFrontier.Probability.PMF"
+        ))
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Probability.PMF", "CslibFrontier.Probability.PMF.Uniform"
+        ))
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Crypto.Computational.CBCMAC", "CslibFrontier.Crypto.Computational"
+        ))
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Probability.PMF.Uniform.Basic", "CslibFrontier.Probability.PMF"
+        ))
+        # Siblings under the same 3-component topic share a topic.
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Crypto.Lattice.Sibling", "CslibFrontier.Crypto.Lattice.HeavyLeaf"
+        ))
+        # Distinct depth-3 standalone leaves in the same top-level area are cross-topic.
+        self.assertFalse(hub._same_topic(
+            "CslibFrontier.Probability.Azuma", "CslibFrontier.Probability.MatrixCalculus"
+        ))
+        self.assertFalse(hub._same_topic(
+            "CslibFrontier.Probability.Azuma", "CslibFrontier.Probability.PMF.Uniform"
+        ))
+        # 2-component area root is same-topic with its descendants, cross-topic with other areas.
+        self.assertTrue(hub._same_topic(
+            "CslibFrontier.Probability.PMF", "CslibFrontier.Probability"
+        ))
+        self.assertFalse(hub._same_topic(
+            "CslibFrontier.Probability.PMF", "CslibFrontier.Init"
+        ))
+
+        # End-to-end heavy-leaf test: parent-child import is same-topic (ignored), while distinct
+        # depth-3 sibling leaf import IS flagged.
+        self.write("CslibFrontier/Probability/PMF/Dep3.lean", "module\ndef d3 := 3\n")
+        self.write(
+            "CslibFrontier/Probability/PMF/Dep2.lean",
+            "module\npublic import CslibFrontier.Probability.PMF.Dep3\ndef d2 := d3\n",
+        )
+        self.write(
+            "CslibFrontier/Probability/PMF/Dep1.lean",
+            "module\npublic import CslibFrontier.Probability.PMF.Dep2\ndef d1 := d2\n",
+        )
+        self.write(
+            "CslibFrontier/Probability/PMF.lean",
+            "module\npublic import CslibFrontier.Probability.PMF.Dep1\ndef pmf := d1\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "seed pmf parent")
+        base = self.git("rev-parse", "HEAD").strip()
+
+        # Submodule importing its parent `Probability.PMF` is same-topic -> NOT flagged.
+        self.write(
+            "CslibFrontier/Probability/PMF/Uniform.lean",
+            "module\npublic import CslibFrontier.Probability.PMF\ndef u := pmf\n",
+        )
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+        (self.root / "CslibFrontier/Probability/PMF/Uniform.lean").unlink()
+
+        # Unrelated depth-3 leaf `Probability.Azuma` importing `Probability.PMF` IS cross-topic!
+        self.write(
+            "CslibFrontier/Probability/Azuma.lean",
+            "module\npublic import CslibFrontier.Probability.PMF\ndef a := pmf\n",
+        )
+        self.assertEqual(
+            hub.heavy_leaf_public_imports(self.root, base, min_deps=4),
+            [("CslibFrontier/Probability/Azuma.lean", "CslibFrontier.Probability.PMF", 0, 4, 4)],
+        )
+
+    def test_tabbed_headers_are_parsed_not_silently_dropped(self):
+        has_mod, imps = hub.scan_local_imports_text(
+            "module\n\tpublic import\tCslibFrontier.Hub\n-- comment\twith tab\nimport\tCslibFrontier.Mid\ndef x := 1\n"
+        )
+        self.assertTrue(has_mod)
+        self.assertEqual(
+            [(imp.module, imp.is_public) for imp in imps],
+            [("CslibFrontier.Hub", True), ("CslibFrontier.Mid", False)],
+        )
+        # Non-module tabbed file also parses cleanly.
+        has_mod_legacy, imps_legacy = hub.scan_local_imports_text("import\tCslibFrontier.Hub\ndef y := 1\n")
+        self.assertFalse(has_mod_legacy)
+        self.assertEqual([imp.module for imp in imps_legacy], ["CslibFrontier.Hub"])
+        # Tabbed file with a genuine unterminated comment still safely returns `(True, [])`.
+        self.assertEqual(
+            hub.scan_local_imports_text("module\n\t/- unterminated comment\nimport CslibFrontier.Hub\n"),
+            (True, []),
+        )
+        # End-to-end reverse graph includes tabbed importers.
+        self.write("CslibFrontier/Hub.lean", "module\ndef h := 1\n")
+        self.write("CslibFrontier/TabbedClient.lean", "module\n\tpublic import\tCslibFrontier.Hub\n")
+        graph, total = hub.build_reverse_graph(self.root)
+        self.assertEqual(total, 2)
+        self.assertEqual(hub.rebuilt_importers(graph, "CslibFrontier.Hub"), {"CslibFrontier.TabbedClient"})
+
+    def test_add_only_pr_short_circuits_full_graph_scan(self):
+        base = self.seed_heavy_leaf_graph()
+
+        # 1. Add-only PR with only private / same-topic imports must NOT scan the repo graph at all!
+        self.write(
+            "CslibFrontier/Algorithms/Graph/PrivOnly.lean",
+            "module\nimport CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef p := 1\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Lattice/SameTopicNew.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef s := leaf\n",
+        )
+        with patch.object(hub, "_scan_import_graphs", wraps=hub._scan_import_graphs) as spy, \
+             redirect_stdout(io.StringIO()):
+            rc = hub.main(["--root", str(self.root), "--base", base, "--heavy-leaf-deps", "4"])
+        self.assertEqual(rc, 0)
+        spy.assert_not_called()
+
+        # 2. Add-only PR WITH a cross-topic `public import` scans ONLY `CslibFrontier/`
+        #    (`include_tests=False`), skipping `CslibFrontierTests/`!
+        self.write(
+            "CslibFrontier/Algorithms/Graph/CrossTopicNew.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef c := leaf\n",
+        )
+        with patch.object(hub, "_scan_import_graphs", wraps=hub._scan_import_graphs) as spy, \
+             redirect_stdout(io.StringIO()) as buf:
+            rc = hub.main(["--root", str(self.root), "--base", base, "--heavy-leaf-deps", "4"])
+        self.assertEqual(rc, 0)
+        self.assertIn("CrossTopicNew.lean", buf.getvalue())
+        self.assertEqual(spy.call_count, 1)
+        self.assertIs(spy.call_args.kwargs.get("include_tests"), False)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
-import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Grothendieck-constant bound on quantum advantage in XOR games
@@ -63,7 +63,6 @@ namespace Cslib.PCP.TwoProverGame
 
 open Matrix Quantum Finset Real
 open Cslib.BitString (signVal)
-open scoped MatrixOrder
 
 section WeightMatrix
 
@@ -240,17 +239,7 @@ private theorem exists_fin_unit_vectors_of_posSemidef {m n : Type*} [Fintype m] 
       (v' : n → EuclideanSpace ℝ (Fin (Fintype.card (m ⊕ n)))),
       (∀ i, ‖u' i‖ = 1) ∧ (∀ j, ‖v' j‖ = 1) ∧
       ∀ i j, inner ℝ (u' i) (v' j) = M (Sum.inl i) (Sum.inr j) := by
-  classical
-  let d := Fintype.card (m ⊕ n)
-  let e : (m ⊕ n) ≃ Fin d := Fintype.equivFin (m ⊕ n)
-  obtain ⟨C, hC⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hM.nonneg
-  let vec (p : m ⊕ n) : EuclideanSpace ℝ (Fin d) :=
-    WithLp.toLp 2 fun k => C (e.symm k) p
-  have hvec_inner (p q : m ⊕ n) : inner ℝ (vec p) (vec q) = M p q := by
-    rw [PiLp.inner_apply, Fintype.sum_equiv e.symm _ (fun k => C k p * C k q) (fun k => by
-      simp [vec, RCLike.inner_apply, conj_trivial, mul_comm])]
-    have hpq : (star C * C) p q = M p q := by rw [← hC]
-    simpa [Matrix.mul_apply, Matrix.star_apply, star_trivial] using hpq
+  obtain ⟨vec, hvec_inner⟩ := hM.exists_gram_vectors (Fintype.equivFin (m ⊕ n))
   have hnorm (p : m ⊕ n) : ‖vec p‖ = 1 := by
     rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, ← real_inner_self_eq_norm_sq,
       hvec_inner, hdiag p]

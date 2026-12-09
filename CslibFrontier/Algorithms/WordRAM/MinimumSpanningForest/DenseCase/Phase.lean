@@ -125,7 +125,6 @@ private theorem realizes_ftInitTrStep : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hn, hs1, hfr⟩
-    have hfront := hmem.frontier_fits
     fits
 
 private def ftTreeStep (d : FTCtx × FTPhaseIterAcc) : Memory.Prog FTPhaseIterAcc := do
@@ -149,7 +148,6 @@ private theorem realizes_ftTreeStep : Realizes .exact
   realize [realizes_ftRunTree]
   all_goals
     rcases h with ⟨h16, haux, hs1, hs, haux_fr, hrun⟩
-    have hfront := hmem.frontier_fits
     first
     | exact hrun (by assumption)
     | fits
@@ -171,7 +169,6 @@ private theorem realizes_ftWriteCompStep : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h16, haux, hv1, hv, hfr, htr⟩
-    have hfront := hmem.frontier_fits
     fits
 
 private def ftPhaseBody (d : FTPhaseBodyArgs) : Memory.Prog FTPhaseOut := do

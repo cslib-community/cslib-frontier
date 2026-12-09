@@ -235,6 +235,87 @@ theorem le_of_pow_le_mul_pow {x B C m : ℕ} (hm : 0 < m) (h : x ^ m ≤ C * B ^
     (h.trans (Nat.mul_le_mul_right _ ((Nat.le_succ C).trans (Nat.le_self_pow hm.ne' _)))).trans_eq
       (mul_pow _ _ _).symm
 
+/-- `f y ^ q ≤ C * (y.length + 1) ^ e` for a constant `C` independent of `y`. -/
+private def PowBound (f : List Bool → ℕ) (q e : ℕ) : Prop :=
+  ∃ C, ∀ y : List Bool, f y ^ q ≤ C * (y.length + 1) ^ e
+
+private theorem PowBound.mono_exp {f : List Bool → ℕ} {q e₁ e₂ : ℕ}
+    (he : e₁ ≤ e₂) (hf : PowBound f q e₁) : PowBound f q e₂ :=
+  let ⟨C, hC⟩ := hf
+  ⟨C, fun y => (hC y).trans (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (Nat.succ_pos _) he))⟩
+
+private theorem PowBound.of_le_pow {f : List Bool → ℕ} {q d C : ℕ}
+    (hf : ∀ y, f y ≤ C * (y.length + 1) ^ d) : PowBound f q (d * q) :=
+  ⟨C ^ q, fun y =>
+    (Nat.pow_le_pow_left (hf y) q).trans_eq (by rw [mul_pow, ← pow_mul])⟩
+
+private theorem PowBound.add {f g : List Bool → ℕ} {q e₁ e₂ : ℕ}
+    (hf : PowBound f q e₁) (hg : PowBound g q e₂) :
+    PowBound (fun y => f y + g y) q (max e₁ e₂) := by
+  obtain ⟨Cf, hCf⟩ := hf.mono_exp (le_max_left e₁ e₂)
+  obtain ⟨Cg, hCg⟩ := hg.mono_exp (le_max_right e₁ e₂)
+  refine ⟨2 ^ q * (Cf + Cg), fun y => ?_⟩
+  calc (f y + g y) ^ q ≤ 2 ^ q * (f y ^ q + g y ^ q) := add_pow_le_two_pow_mul _ _ q
+    _ ≤ 2 ^ q * (Cf * (y.length + 1) ^ max e₁ e₂ + Cg * (y.length + 1) ^ max e₁ e₂) :=
+        Nat.mul_le_mul_left _ (Nat.add_le_add (hCf y) (hCg y))
+    _ = 2 ^ q * (Cf + Cg) * (y.length + 1) ^ max e₁ e₂ := by ring
+
+private theorem PowBound.mul {f g : List Bool → ℕ} {q e₁ e₂ : ℕ}
+    (hf : PowBound f q e₁) (hg : PowBound g q e₂) :
+    PowBound (fun y => f y * g y) q (e₁ + e₂) := by
+  obtain ⟨Cf, hCf⟩ := hf
+  obtain ⟨Cg, hCg⟩ := hg
+  refine ⟨Cf * Cg, fun y => ?_⟩
+  rw [mul_pow]
+  exact (Nat.mul_le_mul (hCf y) (hCg y)).trans_eq (by rw [Nat.mul_mul_mul_comm, ← pow_add])
+
+private theorem PowBound.double {f : List Bool → ℕ} {q e : ℕ}
+    (hf : PowBound f q e) : PowBound f (2 * q) (2 * e) := by
+  obtain ⟨C, hC⟩ := hf
+  refine ⟨C ^ 2, fun y => ?_⟩
+  calc f y ^ (2 * q) = (f y ^ q) ^ 2 := by rw [Nat.mul_comm, pow_mul]
+    _ ≤ (C * (y.length + 1) ^ e) ^ 2 := Nat.pow_le_pow_left (hC y) 2
+    _ = C ^ 2 * (y.length + 1) ^ (2 * e) := by rw [mul_pow, ← pow_mul, Nat.mul_comm e 2]
+
+private theorem PowBound.sqrt_succ {f : List Bool → ℕ} {q e : ℕ}
+    (hf : PowBound f q e) : PowBound (fun y => (f y).sqrt + 1) (2 * q) e := by
+  obtain ⟨C, hC⟩ := hf
+  refine ⟨(6 ^ q * C + 2 ^ q), fun y => ?_⟩
+  have hsq : ((f y).sqrt + 1) ^ 2 ≤ 3 * f y + 1 := by
+    have h1 := Nat.sqrt_le (f y)
+    have h2 := Nat.sqrt_le_self (f y)
+    nlinarith
+  have h1le : 1 ≤ (y.length + 1) ^ e := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  calc ((f y).sqrt + 1) ^ (2 * q)
+      = (((f y).sqrt + 1) ^ 2) ^ q := pow_mul _ 2 q
+    _ ≤ (3 * f y + 1) ^ q := Nat.pow_le_pow_left hsq q
+    _ ≤ 2 ^ q * ((3 * f y) ^ q + 1 ^ q) := add_pow_le_two_pow_mul _ 1 q
+    _ = 6 ^ q * f y ^ q + 2 ^ q := by
+        rw [one_pow, mul_pow, mul_add, mul_one, ← mul_assoc, ← mul_pow]; norm_num
+    _ ≤ 6 ^ q * (C * (y.length + 1) ^ e) + 2 ^ q * (y.length + 1) ^ e :=
+        Nat.add_le_add (Nat.mul_le_mul_left _ (hC y)) (Nat.le_mul_of_pos_right _ h1le)
+    _ = (6 ^ q * C + 2 ^ q) * (y.length + 1) ^ e := by ring
+
+private theorem PowBound.of_comp_succ {g : ℕ → ℕ} {mF : List Bool → ℕ}
+    {q e C cM K₁ k : ℕ}
+    (hg : ∀ m, g m ^ q ≤ C * (m + 1) ^ e)
+    (hm : ∀ y, mF y + 1 ≤ K₁ * (y.length + 1) ^ k) :
+    PowBound (fun y => cM * (g (mF y) + 1)) q (k * e) := by
+  refine ⟨(2 * cM) ^ q * (C * K₁ ^ e + 1), fun y => ?_⟩
+  have h1 : g (mF y) ^ q ≤ C * K₁ ^ e * (y.length + 1) ^ (k * e) :=
+    (hg _).trans ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hm y) e)).trans_eq
+      (by rw [mul_pow, ← pow_mul]; ring))
+  have h1le : 1 ≤ (y.length + 1) ^ (k * e) := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  calc (cM * (g (mF y) + 1)) ^ q
+      = cM ^ q * (g (mF y) + 1) ^ q := mul_pow _ _ _
+    _ ≤ cM ^ q * (2 ^ q * (g (mF y) ^ q + 1 ^ q)) :=
+        Nat.mul_le_mul_left _ (add_pow_le_two_pow_mul _ 1 q)
+    _ = (2 * cM) ^ q * (g (mF y) ^ q + 1) := by
+        rw [one_pow, ← mul_assoc, ← mul_pow, Nat.mul_comm cM 2]
+    _ ≤ (2 * cM) ^ q * ((C * K₁ ^ e + 1) * (y.length + 1) ^ (k * e)) :=
+        Nat.mul_le_mul_left _ (by rw [add_one_mul]; omega)
+    _ = (2 * cM) ^ q * (C * K₁ ^ e + 1) * (y.length + 1) ^ (k * e) := by ring
+
 /-! ### Virtual-padding speedup from `NTIME(n) ⊆ TISP(t, s)` -/
 
 /-- **Virtual-padding time–space speedup:** if `NTIME(n) ⊆ TISP(t, s)` with
@@ -284,21 +365,23 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
     (Nat.add_le_add_right
       (Nat.size_le_size ((hι_le y).trans (Nat.le_add_right _ _))) 1).trans
       (size_mul_pow_add_le Kι k y.length)
+  have hpos_sz (y : List Bool) (pos : ℕ) (hpos : pos ≤ (ι y).length + 1) :
+      (encNat pos).length + 1 ≤ D_sz * (y.length.size + 1) := by
+    rw [length_encNat_eq_size]
+    exact (Nat.add_le_add_right (Nat.size_le_size hpos) 1).trans (hι_sz y)
+  have hpos_lin (y : List Bool) (pos : ℕ) (hpos : pos ≤ (ι y).length + 1) :
+      (encNat pos).length ≤ 8 * D_sz * (y.length + 1) :=
+    ((Nat.le_succ _).trans ((hpos_sz y pos hpos).trans (Nat.mul_le_mul_left D_sz
+      ((Nat.le_self_pow two_ne_zero _).trans (size_succ_sq_le_linear _))))).trans_eq (by ring)
   have hP_len (y : List Bool) :
       (encVPadParam (P y)).length ≤ (16 + 32 * D_sz) * (y.length + 1) := by
     have h1 := length_encList_map_eBit_le (delimit y)
     have h2 : (encNat (delimit y).length).length ≤ (delimit y).length := by
-      rw [length_encNat_eq_size]; exact Nat.size_le_self _
-    have h3 : (encNat ((delimit y).length + padLen y)).length ≤ D_sz * (8 * (y.length + 1)) := by
       rw [length_encNat_eq_size]
-      exact ((Nat.size_le_size (by rw [← hιLen]; omega)).trans
-        ((Nat.le_succ _).trans (hι_sz y))).trans
-        (Nat.mul_le_mul_left D_sz ((Nat.le_self_pow two_ne_zero _).trans
-          (size_succ_sq_le_linear _)))
+      exact Nat.size_le_self _
+    have h3 := hpos_lin y ((delimit y).length + padLen y) (by rw [← hιLen]; omega)
     have hfr := length_delimit y
     simp only [encVPadParam, P, length_encProd]
-    rw [Nat.add_mul, show 32 * D_sz * (y.length + 1) = 4 * (D_sz * (8 * (y.length + 1))) by
-      rw [← Nat.mul_assoc, ← Nat.mul_assoc, Nat.mul_right_comm 4 D_sz 8]]
     linarith
   let KL : ℕ := 48 * D_sz ^ 2 + 160 * D_sz + 80
   let L (y : List Bool) : ℕ := KL * (y.length + 1) ^ 2
@@ -308,181 +391,63 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
         (encProd encVPadParam encNat (P y, pos)).length ≤ L y := by
     have h1 := length_encList_map_eBit_le (delimit y)
     rw [length_delimit] at h1
-    have h2 : (encNat pos).length + 1 ≤ D_sz * (y.length.size + 1) := by
-      rw [length_encNat_eq_size]
-      exact (Nat.add_le_add_right (Nat.size_le_size hpos) 1).trans (hι_sz y)
     have hprod : ((encList encUnary (P y).1).length + 1) * ((encNat pos).length + 1) ^ 2 ≤
         48 * D_sz ^ 2 * (y.length + 1) ^ 2 :=
       (Nat.mul_le_mul (show (encList encUnary (P y).1).length + 1 ≤ 6 * (y.length + 1) by
           dsimp only [P]; linarith)
-        (sq_le_eight_mul_of_le_mul_size_succ h2)).trans_eq (by ring)
-    have hpos_lin : (encNat pos).length ≤ 8 * D_sz * (y.length + 1) :=
-      ((Nat.le_succ _).trans (h2.trans (Nat.mul_le_mul_left D_sz
-        ((Nat.le_self_pow two_ne_zero _).trans (size_succ_sq_le_linear _))))).trans_eq
-        (by rw [← Nat.mul_assoc, Nat.mul_comm D_sz 8])
+        (sq_le_eight_mul_of_le_mul_size_succ (hpos_sz y pos hpos))).trans_eq (by ring)
     have hPl := hP_len y
+    have hpl := hpos_lin y pos hpos
     have hlin_sq : 4 * (encVPadParam (P y)).length + 2 + 2 * (encNat pos).length ≤
-        (160 * D_sz + 80) * (y.length + 1) ^ 2 := by
-      have hlin : 4 * (encVPadParam (P y)).length + 2 + 2 * (encNat pos).length ≤
-          (160 * D_sz + 80) * (y.length + 1) := by
-        linarith [Nat.zero_le (D_sz * (y.length + 1)),
-          show (160 * D_sz + 80) * (y.length + 1) =
-            4 * ((16 + 32 * D_sz) * (y.length + 1)) + 2 * (8 * D_sz * (y.length + 1)) +
-              16 * (D_sz * (y.length + 1)) + 16 * (y.length + 1) by ring]
-      exact hlin.trans (Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _))
+        (160 * D_sz + 80) * (y.length + 1) ^ 2 :=
+      (show 4 * (encVPadParam (P y)).length + 2 + 2 * (encNat pos).length ≤
+          (160 * D_sz + 80) * (y.length + 1) by nlinarith).trans
+        (Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _))
     rw [length_encProd]
-    have hKL : L y = 48 * D_sz ^ 2 * (y.length + 1) ^ 2 + (160 * D_sz + 80) * (y.length + 1) ^ 2 :=
-      by dsimp only [L, KL]; ring
+    dsimp only [L, KL]
     linarith
   refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (g := indicator A) (M := M)
     (T := fun y => cM * (t (ι y).length + 1)) (S := fun y => cM * (s (ι y).length + 1))
     (fun y => by rw [← hind y]; exact hM (ι y)) (vPadParam_inO c k) vPadLook_inO
     (fun y pos _ => vPadLook_eq_inputSymbol y (padLen y) pos)
     (L := L) hL_bound ?_
-  suffices ∀ (mF pF : List Bool → ℕ) (K₁ D₁ K₂ : ℕ),
-      (∀ y, mF y + 1 ≤ K₁ * (y.length + 1) ^ k) →
-      (∀ y, (mF y + 1).size + 1 ≤ D₁ * (y.length.size + 1)) →
-      (∀ y, pF y ≤ (16 + 32 * D₁) * (y.length + 1)) →
-      ∃ K, ∀ y : List Bool,
-        (Nat.sqrt (cM * (t (mF y) + 1)) + 1) *
-          (cM * (s (mF y) + 1) + pF y + K₂ * (y.length + 1) ^ 2 +
-            ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2) ≤
-          K * ((encBits y).length + 1) ^ a + K from
-    this (fun y => (ι y).length) (fun y => (encVPadParam (P y)).length)
-      Kι D_sz KL hι_le hι_sz hP_len
-  intro mF pF K₁ D₁ K₂ hm_le hm_sz hp_len
-  clear V c hV hc BA hBA_NTIME numTapes State hfin M hM padLen ι hιLen hmem_iff hind
-    Kι hι_le P D_sz hι_sz hP_len KL L hL_bound
-  have ht_le (m : ℕ) : t m ≤ (C + 1) * (m + 1) ^ p :=
-    le_of_pow_le_mul_pow hq ((ht m).trans (Nat.mul_le_mul_left C (Nat.le_self_pow hq.ne' _)))
-  obtain ⟨M_T, hT_crude⟩ : ∃ M_T, ∀ y : List Bool,
-      cM * (t (mF y) + 1) ≤ M_T * (y.length + 1) ^ (k * p) := by
-    refine ⟨cM * ((C + 1) * K₁ ^ p + 1), fun y => ?_⟩
-    have h1 : t (mF y) ≤ (C + 1) * K₁ ^ p * (y.length + 1) ^ (k * p) := by
-      calc t (mF y) ≤ (C + 1) * (mF y + 1) ^ p := ht_le _
-        _ ≤ (C + 1) * (K₁ * (y.length + 1) ^ k) ^ p :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hm_le y) p)
-        _ = (C + 1) * K₁ ^ p * (y.length + 1) ^ (k * p) := by rw [mul_pow, ← pow_mul]; ring
-    have hm1 := Nat.mul_le_mul_left cM h1
-    have hm2 := Nat.mul_le_mul_left cM (Nat.one_le_pow (k * p) (y.length + 1) (Nat.succ_pos _))
-    have hr : cM * ((C + 1) * K₁ ^ p + 1) * (y.length + 1) ^ (k * p) =
-        cM * ((C + 1) * K₁ ^ p * (y.length + 1) ^ (k * p)) + cM * (y.length + 1) ^ (k * p) := by
-      ring
-    rw [mul_add, mul_one]; omega
-  obtain ⟨K_other, hother⟩ : ∃ K_other, ∀ y : List Bool,
-      pF y + K₂ * (y.length + 1) ^ 2 + ((mF y).size + 1) ^ 2 +
-        ((cM * (t (mF y) + 1)).size + 1) ^ 2 ≤ K_other * (y.length + 1) ^ 2 := by
-    let D_T : ℕ := 2 * M_T + k * p + 2
-    refine ⟨(16 + 32 * D₁) + K₂ + 8 * D₁ ^ 2 + 8 * D_T ^ 2, fun y => ?_⟩
-    have hT_sz_sq : ((cM * (t (mF y) + 1)).size + 1) ^ 2 ≤ 8 * D_T ^ 2 * (y.length + 1) :=
+  have hT_pow : PowBound (fun y => cM * (t (ι y).length + 1)) q (k * p) :=
+    PowBound.of_comp_succ ht hι_le
+  have hS_pow : PowBound (fun y => cM * (s (ι y).length + 1)) q (k * r) :=
+    PowBound.of_comp_succ hs hι_le
+  have ⟨M_T, hT_crude⟩ := hT_pow
+  have hT_lin (y : List Bool) : cM * (t (ι y).length + 1) ≤ (M_T + 1) * (y.length + 1) ^ (k * p) :=
+    le_of_pow_le_mul_pow hq <|
+      (hT_crude y).trans (Nat.mul_le_mul_left M_T (Nat.le_self_pow hq.ne' _))
+  have hother : PowBound (fun y => (encVPadParam (P y)).length + L y +
+        ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2)
+      (2 * q) (2 * (2 * q)) := by
+    let D_T : ℕ := 2 * (M_T + 1) + k * p + 2
+    refine PowBound.of_le_pow (C := (16 + 32 * D_sz) + KL + 8 * D_sz ^ 2 + 8 * D_T ^ 2) fun y => ?_
+    have hT_sq : ((cM * (t (ι y).length + 1)).size + 1) ^ 2 ≤ 8 * D_T ^ 2 * (y.length + 1) :=
       sq_le_eight_mul_of_le_mul_size_succ <|
-        (Nat.add_le_add_right (Nat.size_le_size ((hT_crude y).trans (Nat.le_add_right _ _)))
-          1).trans (size_mul_pow_add_le M_T (k * p) y.length)
-    have hm_sq : ((mF y).size + 1) ^ 2 ≤ 8 * D₁ ^ 2 * (y.length + 1) :=
+        (Nat.add_le_add_right (Nat.size_le_size ((hT_lin y).trans (Nat.le_add_right _ _)))
+          1).trans (size_mul_pow_add_le (M_T + 1) (k * p) y.length)
+    have hm_sq : ((ι y).length.size + 1) ^ 2 ≤ 8 * D_sz ^ 2 * (y.length + 1) :=
       sq_le_eight_mul_of_le_mul_size_succ <|
-        (Nat.add_le_add_right (Nat.size_le_size (Nat.le_succ _)) 1).trans (hm_sz y)
-    have hPl := hp_len y
-    have hl : pF y + ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2 ≤
-        ((16 + 32 * D₁) + 8 * D₁ ^ 2 + 8 * D_T ^ 2) * (y.length + 1) := by
-      have hr : ((16 + 32 * D₁) + 8 * D₁ ^ 2 + 8 * D_T ^ 2) * (y.length + 1) =
-          (16 + 32 * D₁) * (y.length + 1) + 8 * D₁ ^ 2 * (y.length + 1) +
-            8 * D_T ^ 2 * (y.length + 1) := by ring
-      omega
-    have hsum1 := hl.trans (Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _))
-    have hr : ((16 + 32 * D₁) + K₂ + 8 * D₁ ^ 2 + 8 * D_T ^ 2) * (y.length + 1) ^ 2 =
-        ((16 + 32 * D₁) + 8 * D₁ ^ 2 + 8 * D_T ^ 2) * (y.length + 1) ^ 2 +
-          K₂ * (y.length + 1) ^ 2 := by ring
-    omega
-  have hpow_of {f : ℕ → ℕ} {e : ℕ} (hf : ∀ m, f m ^ q ≤ C * (m + 1) ^ e) (y : List Bool) :
-      f (mF y) ^ q ≤ C * K₁ ^ e * (y.length + 1) ^ (k * e) := by
-    calc f (mF y) ^ q ≤ C * (mF y + 1) ^ e := hf _
-      _ ≤ C * (K₁ * (y.length + 1) ^ k) ^ e :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hm_le y) e)
-      _ = C * K₁ ^ e * (y.length + 1) ^ (k * e) := by rw [mul_pow, ← pow_mul]; ring
-  obtain ⟨CT, hsqrt_pow⟩ : ∃ CT, ∀ y : List Bool,
-      (Nat.sqrt (cM * (t (mF y) + 1)) + 1) ^ (2 * q) ≤ CT * (y.length + 1) ^ (k * p) := by
-    refine ⟨(8 * cM + 4) ^ q * (C * K₁ ^ p + 1), fun y => ?_⟩
-    set X := cM * (t (mF y) + 1)
-    have hlin : (X.sqrt + 1) ^ 2 ≤ (4 * cM + 2) * (t (mF y) + 1) := by
-      have hle := Nat.sqrt_le X
-      have hself := Nat.sqrt_le_self X
-      have hsq : (X.sqrt + 1) ^ 2 = X.sqrt * X.sqrt + 2 * X.sqrt + 1 := by ring
-      have hr : (4 * cM + 2) * (t (mF y) + 1) = 4 * X + 2 * (t (mF y) + 1) := by
-        dsimp only [X]; ring
-      omega
-    have hpow_t := hpow_of ht y
-    have h1le : 1 ≤ (y.length + 1) ^ (k * p) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    calc (X.sqrt + 1) ^ (2 * q)
-        = ((X.sqrt + 1) ^ 2) ^ q := pow_mul _ 2 q
-      _ ≤ ((4 * cM + 2) * (t (mF y) + 1)) ^ q := Nat.pow_le_pow_left hlin q
-      _ ≤ (4 * cM + 2) ^ q * (2 ^ q * (t (mF y) ^ q + 1 ^ q)) := by
-          rw [mul_pow]; exact Nat.mul_le_mul_left _ (add_pow_le_two_pow_mul _ 1 q)
-      _ = (8 * cM + 4) ^ q * (t (mF y) ^ q + 1) := by
-          rw [one_pow, ← mul_assoc, ← mul_pow]; ring
-      _ ≤ (8 * cM + 4) ^ q * ((C * K₁ ^ p + 1) * (y.length + 1) ^ (k * p)) :=
-          Nat.mul_le_mul_left _ (by rw [add_one_mul]; omega)
-      _ = ((8 * cM + 4) ^ q * (C * K₁ ^ p + 1)) * (y.length + 1) ^ (k * p) := by ring
-  obtain ⟨CS, hS_pow⟩ : ∃ CS, ∀ y : List Bool,
-      (cM * (s (mF y) + 1)) ^ (2 * q) ≤ CS * (y.length + 1) ^ (2 * (k * r)) := by
-    refine ⟨(2 * cM) ^ (2 * q) * (C * K₁ ^ r + 1) ^ 2, fun y => ?_⟩
-    have hpow_s := hpow_of hs y
-    have h1le : 1 ≤ (y.length + 1) ^ (k * r) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hsq1 : (s (mF y) + 1) ^ q ≤ 2 ^ q * ((C * K₁ ^ r + 1) * (y.length + 1) ^ (k * r)) :=
-      (add_pow_le_two_pow_mul _ 1 q).trans
-        (Nat.mul_le_mul_left _ (by rw [one_pow, add_one_mul]; omega))
-    calc (cM * (s (mF y) + 1)) ^ (2 * q)
-        = cM ^ (2 * q) * ((s (mF y) + 1) ^ q) ^ 2 := by
-          rw [mul_pow, Nat.mul_comm 2 q, pow_mul, pow_mul, ← pow_mul]
-      _ ≤ cM ^ (2 * q) * (2 ^ q * ((C * K₁ ^ r + 1) * (y.length + 1) ^ (k * r))) ^ 2 :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsq1 2)
-      _ = ((2 * cM) ^ (2 * q) * (C * K₁ ^ r + 1) ^ 2) * (y.length + 1) ^ (2 * (k * r)) := by
-          rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, mul_pow]; ring
-  obtain ⟨KW, hW_pow⟩ : ∃ KW, ∀ y : List Bool,
-      (cM * (s (mF y) + 1) + (pF y + K₂ * (y.length + 1) ^ 2 +
-          ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2)) ^ (2 * q) ≤
-        KW * (y.length + 1) ^ (2 * max (k * r) (2 * q)) := by
-    refine ⟨2 ^ (2 * q) * (CS + K_other ^ (2 * q)), fun y => ?_⟩
-    have hO_pow : (pF y + K₂ * (y.length + 1) ^ 2 + ((mF y).size + 1) ^ 2 +
-        ((cM * (t (mF y) + 1)).size + 1) ^ 2) ^ (2 * q) ≤
-        K_other ^ (2 * q) * (y.length + 1) ^ (2 * (2 * q)) := by
-      calc _ ≤ (K_other * (y.length + 1) ^ 2) ^ (2 * q) := Nat.pow_le_pow_left (hother y) _
-        _ = K_other ^ (2 * q) * (y.length + 1) ^ (2 * (2 * q)) := by rw [mul_pow, ← pow_mul]
-    have hpow1 := Nat.pow_le_pow_right (Nat.succ_pos y.length)
-      (Nat.mul_le_mul_left 2 (le_max_left (k * r) (2 * q)))
-    have hpow2 := Nat.pow_le_pow_right (Nat.succ_pos y.length)
-      (Nat.mul_le_mul_left 2 (le_max_right (k * r) (2 * q)))
-    calc _ ≤ 2 ^ (2 * q) * ((cM * (s (mF y) + 1)) ^ (2 * q) +
-            (pF y + K₂ * (y.length + 1) ^ 2 + ((mF y).size + 1) ^ 2 +
-              ((cM * (t (mF y) + 1)).size + 1) ^ 2) ^ (2 * q)) :=
-          add_pow_le_two_pow_mul _ _ (2 * q)
-      _ ≤ 2 ^ (2 * q) * (CS * (y.length + 1) ^ (2 * max (k * r) (2 * q)) +
-            K_other ^ (2 * q) * (y.length + 1) ^ (2 * max (k * r) (2 * q))) :=
-          Nat.mul_le_mul_left _ (Nat.add_le_add
-            ((hS_pow y).trans (Nat.mul_le_mul_left _ hpow1))
-            (hO_pow.trans (Nat.mul_le_mul_left _ hpow2)))
-      _ = (2 ^ (2 * q) * (CS + K_other ^ (2 * q))) *
-            (y.length + 1) ^ (2 * max (k * r) (2 * q)) := by rw [← Nat.add_mul, ← Nat.mul_assoc]
-  refine ⟨CT * KW + 1, fun y => ?_⟩
-  have hprod_pow :
-      ((Nat.sqrt (cM * (t (mF y) + 1)) + 1) *
-          (cM * (s (mF y) + 1) + pF y + K₂ * (y.length + 1) ^ 2 +
-            ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2)) ^ (2 * q) ≤
-        (CT * KW) * ((y.length + 1) ^ a) ^ (2 * q) := by
-    rw [show cM * (s (mF y) + 1) + pF y + K₂ * (y.length + 1) ^ 2 +
-        ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2 =
-      cM * (s (mF y) + 1) + (pF y + K₂ * (y.length + 1) ^ 2 +
-        ((mF y).size + 1) ^ 2 + ((cM * (t (mF y) + 1)).size + 1) ^ 2) by omega,
-      mul_pow]
-    calc _ ≤ (CT * (y.length + 1) ^ (k * p)) *
-            (KW * (y.length + 1) ^ (2 * max (k * r) (2 * q))) :=
-          Nat.mul_le_mul (hsqrt_pow y) (hW_pow y)
-      _ = (CT * KW) * (y.length + 1) ^ (k * p + 2 * max (k * r) (2 * q)) := by
-          rw [Nat.mul_mul_mul_comm, ← pow_add]
-      _ ≤ (CT * KW) * (y.length + 1) ^ (2 * q * a) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) ha)
-      _ = (CT * KW) * ((y.length + 1) ^ a) ^ (2 * q) := by rw [← pow_mul, Nat.mul_comm (2 * q) a]
+        (Nat.add_le_add_right (Nat.size_le_size (Nat.le_succ _)) 1).trans (hι_sz y)
+    have hsq : y.length + 1 ≤ (y.length + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
+    have hPl := hP_len y
+    dsimp only [L]
+    nlinarith
+  have hW : PowBound (fun y => cM * (s (ι y).length + 1) + ((encVPadParam (P y)).length + L y +
+        ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2))
+      (2 * q) (2 * max (k * r) (2 * q)) := by
+    simpa only [Nat.mul_max_mul_left] using hS_pow.double.add hother
+  obtain ⟨K_p, hK_p⟩ := (hT_pow.sqrt_succ.mul hW).mono_exp ha
+  refine ⟨K_p + 1, fun y => ?_⟩
+  have hprod : ((Nat.sqrt (cM * (t (ι y).length + 1)) + 1) *
+      (cM * (s (ι y).length + 1) + (encVPadParam (P y)).length + L y +
+        ((ι y).length.size + 1) ^ 2 + ((cM * (t (ι y).length + 1)).size + 1) ^ 2)) ^ (2 * q) ≤
+      K_p * ((y.length + 1) ^ a) ^ (2 * q) := by
+    simpa only [Nat.add_assoc, ← pow_mul, Nat.mul_comm a (2 * q)] using hK_p y
   simp only [encBits_apply]
-  exact (le_of_pow_le_mul_pow (by omega : 0 < 2 * q) hprod_pow).trans (Nat.le_add_right _ _)
+  exact (le_of_pow_le_mul_pow (by omega : 0 < 2 * q) hprod).trans (Nat.le_add_right _ _)
 
 /-! ### Master polynomial time–space lower bound for `NTIME(n)` -/
 

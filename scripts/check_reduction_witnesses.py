@@ -229,12 +229,12 @@ class ViaCheck:
 def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     """The reductions and the summary line of `scripts/SecurityPremises.lean --reductions`."""
     reductions, summary = {}, {}
-    for line in output.splitlines():
-        row = json.loads(line)
+    for row in lo.parse_json_lines(output):
         if "v" in row:
             continue
         if "n" not in row:
-            summary = row
+            if "missing" in row or "theorems" in row or "modules" in row:
+                summary = row
             continue
         reductions[row["n"]] = Reduction(
             row["n"], csp.module_path(row["m"]), row["l"], tuple(row["t"]),
@@ -246,8 +246,7 @@ def parse_checks(output: str) -> dict[str, ViaCheck]:
     """The verdicts of `scripts/SecurityPremises.lean --reductions` on `via_certified_program`
     entries, by reduction."""
     checks = {}
-    for line in output.splitlines():
-        row = json.loads(line)
+    for row in lo.parse_json_lines(output):
         if "v" in row:
             checks[row["v"]] = ViaCheck(tuple(row["p"]), row["at"],
                                         tuple(csp.module_path(m) for m in row["vm"]),
@@ -290,6 +289,8 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
     reductions, summary = parse(out.stdout)
+    if not summary:
+        sys.exit(f"{csp.TOOL} returned no summary row")
     if summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
                  f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
@@ -456,10 +457,16 @@ def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
 
 def outside(everywhere: Problems, here: Problems) -> Problems:
     """The differences of `everywhere` that are not in `here`."""
-    return Problems([p for p in everywhere.new if p not in here.new],
-                    [p for p in everywhere.stale if p not in here.stale],
-                    [p for p in everywhere.unjustified if p not in here.unjustified],
-                    [p for p in everywhere.invalid if p not in here.invalid])
+    here_new = set(here.new)
+    here_unjustified = set(here.unjustified)
+    return Problems(
+        [p for p in everywhere.new if p not in here_new],
+        csp._without_by_key(everywhere.stale, here.stale, lambda p: p[0],
+                            lambda p: (p[0], csp._freeze(p[1]), p[2])),
+        [p for p in everywhere.unjustified if p not in here_unjustified],
+        csp._without_by_key(everywhere.invalid, here.invalid, lambda p: p[0],
+                            lambda p: (p[0], csp._freeze(p[1]), p[2])),
+    )
 
 
 def checker_changed(root: Path, ref: str) -> bool:

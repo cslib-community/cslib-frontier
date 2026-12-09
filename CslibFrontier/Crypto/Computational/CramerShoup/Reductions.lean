@@ -95,12 +95,9 @@ private theorem computableInPolyTime_decodeCramerShoup_comp
     (had : ComputableInPolyTime ad encIn encBits) :
     ComputableInPolyTime
       (fun a => F.decodeCramerShoup H isElem (d a) (sk a) (ct a) (ad a))
-      encIn (encSilentOption encBits) := by
-  change ComputableInPolyTime
-    ((fun p => F.decodeCramerShoup H isElem p.1 p.2.1 p.2.2.1 p.2.2.2) ∘
-      fun a => (d a, sk a, ct a, ad a)) _ _
-  exact (F.computableInPolyTime_decodeCramerShoup hH hisElem).comp
-    (hd.prod (hsk.prod (hct.prod had)))
+      encIn (encSilentOption encBits) :=
+  (F.computableInPolyTime_decodeCramerShoup hH hisElem).comp
+    (g := fun a => (d a, sk a, ct a, ad a)) (by realize_ppt)
 
 /-! ### Approximate exponent sampling via `sampleModNat` -/
 
@@ -534,9 +531,7 @@ theorem isPPT_cramerShoupADToDDHDistinguisher
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hA : adversary.IsPPT encBits encAD) (bit : Bool) :
     (F.cramerShoupADToDDHDistinguisher encAD H isElem adversary bit).IsPPT :=
-  F.isPPT_cramerShoupMsgToDDHDistinguisher true
-    (ComputableInPolyTime.snd F.encDesc encBits)
-    (ComputableInPolyTime.snd F.encDesc encAD).encoding_comp hH hisElem hA bit
+  F.isPPT_cramerShoupMsgToDDHDistinguisher true (by realize_ppt) (by realize_ppt) hH hisElem hA bit
 
 /-- `cramerShoupToDDHDistinguisher` is uniform strict PPT whenever `H` and `isElem` are computable
 in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary. -/
@@ -547,8 +542,7 @@ theorem isPPT_cramerShoupToDDHDistinguisher
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hA : adversary.IsPPT encBits) (bit : Bool) :
     (F.cramerShoupToDDHDistinguisher H isElem adversary bit).IsPPT :=
-  F.isPPT_cramerShoupMsgToDDHDistinguisher false
-    (ComputableInPolyTime.snd F.encDesc encBits) (.const [])
+  F.isPPT_cramerShoupMsgToDDHDistinguisher false (by realize_ppt) (by realize_ppt)
     hH hisElem hA.toADUnit bit
 
 /-- The setup-parameterized collision finder constructed from an `ADCCA2AdversaryOf Msg AD` with
@@ -639,9 +633,7 @@ theorem isPPTOn_cramerShoupADToCollisionFinder
     (hA : adversary.IsPPT encBits encAD) (bit : Bool) :
     IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
       (fun p => F.cramerShoupADToCollisionFinder encAD H isElem adversary bit p.1 p.2) :=
-  F.isPPTOn_cramerShoupMsgToCollisionFinder true
-    (ComputableInPolyTime.snd F.encDesc encBits)
-    (ComputableInPolyTime.snd F.encDesc encAD).encoding_comp hH hisElem hA bit
+  F.isPPTOn_cramerShoupMsgToCollisionFinder true (by realize_ppt) (by realize_ppt) hH hisElem hA bit
 
 /-- `cramerShoupToCollisionFinder` is uniform strict PPT whenever `H` and `isElem` are computable
 in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary. -/

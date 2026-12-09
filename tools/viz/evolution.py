@@ -16,10 +16,10 @@ import datetime as dt
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 import tempfile
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -55,13 +55,42 @@ AREA_RGB = {a: _rgb(c) for a, c in s.area_colors(T).items()}
 def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     path = font_manager.findfont(font_manager.FontProperties(
         family="DejaVu Sans", weight="bold" if bold else "normal"))
-    return ImageFont.truetype(path, size)
+    return ImageFont.truetype(path, max(1, int(size)))
 
 
 # --------------------------------------------------------------------------------------------
 # Layout
 
 _sfdp_ok: bool | None = None
+SFDP_PROBE_TIMEOUT = 15
+SFDP_TIMEOUT = 300
+
+
+def _write_json_atomic(path: Path, payload: object, *, stale_glob: str | None = None) -> None:
+    """Atomically write JSON `payload` to `path` via temp file + `os.replace`, then prune stale caches."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(text)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    if stale_glob is not None:
+        for old in path.parent.glob(stale_glob):
+            if old != path:
+                old.unlink(missing_ok=True)
 
 
 def has_sfdp() -> bool:
@@ -71,15 +100,21 @@ def has_sfdp() -> bool:
         if not shutil.which("sfdp"):
             _sfdp_ok = False
         else:
-            probe = subprocess.run(
-                ["sfdp", "-Tplain"], input="graph G {\n0;\n}\n",
-                capture_output=True, text=True,
-            )
-            _sfdp_ok = probe.returncode == 0 and "node 0 " in probe.stdout
+            try:
+                probe = subprocess.run(
+                    ["sfdp", "-Tplain"], input="graph G {\n0;\n}\n",
+                    capture_output=True, text=True, timeout=SFDP_PROBE_TIMEOUT,
+                )
+                _sfdp_ok = probe.returncode == 0 and "node 0 " in probe.stdout
+            except (OSError, subprocess.TimeoutExpired):
+                _sfdp_ok = False
     return _sfdp_ok
 
 
-def _sfdp(nodes: list[str], edges: list[tuple[str, str]], init: dict[str, tuple[float, float]]):
+def _sfdp(nodes: list[str], edges: list[tuple[str, str]], init: dict[str, tuple[float, float]],
+          timeout: float = SFDP_TIMEOUT):
+    if not shutil.which("sfdp"):
+        raise SystemExit("Graphviz sfdp not found on PATH")
     ids = {m: i for i, m in enumerate(nodes)}
     lines = ["graph G {", "graph [overlap=true, splines=false, outputorder=edgesfirst];",
              "node [shape=point];"]
@@ -93,7 +128,7 @@ def _sfdp(nodes: list[str], edges: list[tuple[str, str]], init: dict[str, tuple[
         lines.append(f"{ids[a]}--{ids[b]};")
     lines.append("}")
     out = subprocess.run(["sfdp", "-Tplain"], input="\n".join(lines), capture_output=True,
-                         text=True, check=True).stdout
+                         text=True, check=True, timeout=timeout).stdout
     pos = {}
     for line in out.splitlines():
         if line.startswith("node "):
@@ -112,6 +147,8 @@ def layout(H: h.History) -> dict[str, tuple[float, float]]:
     The graph laid out is the union over history: each module with the imports of its latest
     version. A fixed layout keeps every module in place for the whole video, so growth reads as
     the graph filling in while the camera pulls back."""
+    if not H.commits:
+        return {}
     use_sfdp = has_sfdp()
     key = f"{LAYOUT_VERSION}:{int(use_sfdp)}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
     fp = hashlib.sha256(key.encode()).hexdigest()[:16]
@@ -143,10 +180,7 @@ def layout(H: h.History) -> dict[str, tuple[float, float]]:
             child = d
     pos = _sfdp(sorted(graph) + sorted(dirs), edges, {})
     pos = {m: p for m, p in pos.items() if not m.startswith("dir:")}
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    for old in cache.parent.glob("layout-*.json"):
-        old.unlink()
-    cache.write_text(json.dumps(pos))
+    _write_json_atomic(cache, pos, stale_glob="layout-*.json")
     return pos
 
 
@@ -162,7 +196,7 @@ class Renderer:
         pos = layout(H) if pos is None else pos
         self.mods = sorted(pos)
         self.mid = {m: i for i, m in enumerate(self.mods)}
-        self.P = np.array([pos[m] for m in self.mods])
+        self.P = np.array([pos[m] for m in self.mods], dtype=float).reshape((-1, 2))
         self.area = np.array([s.ALL_AREAS.index(h.area_of(m.replace(".", "/") + ".lean"))
                               for m in self.mods])
         self.cam = None
@@ -196,7 +230,7 @@ class Renderer:
              caption: bool = True) -> Image.Image:
         P = self.positions(t)
         vis = np.array([self.mid[m] for m in state.graph if m in self.mid], dtype=int)
-        vis = vis[~np.isnan(P[vis, 0])] if len(vis) else vis
+        vis = vis[np.isfinite(P[vis]).all(axis=1)] if len(vis) else vis
         cx, cy, span = self.camera(P[vis], smooth)
         ox = self.W * 0.56
         oy = self.Hh * 0.53
@@ -210,17 +244,19 @@ class Renderer:
         d = ImageDraw.Draw(layer, "RGBA")
         n_vis = max(1, len(vis))
         # Edges.
-        if state.edges:
-            ea = np.array([self.mid[a] for a, _ in state.edges])
-            eb = np.array([self.mid[b] for _, b in state.edges])
-            ok = ~(np.isnan(P[ea, 0]) | np.isnan(P[eb, 0]))
+        edge_pairs = [(self.mid[a], self.mid[b]) for a, b in state.edges if a in self.mid and b in self.mid]
+        if edge_pairs:
+            ea = np.array([a for a, _ in edge_pairs], dtype=int)
+            eb = np.array([b for _, b in edge_pairs], dtype=int)
+            ok = np.isfinite(P[ea]).all(axis=1) & np.isfinite(P[eb]).all(axis=1)
             ea, eb = ea[ok], eb[ok]
-            sa, sb = screen(ea), screen(eb)
-            alpha = int(max(28, min(90, 4000 / math.sqrt(len(ea) + 1))))
-            ew = max(1, int(round(self.u)))
-            for (x0, y0), (x1, y1), ar in zip(sa, sb, self.area[ea]):
-                r, g, b = AREA_RGB[s.ALL_AREAS[ar]]
-                d.line((x0, y0, x1, y1), fill=(r, g, b, alpha), width=ew)
+            if len(ea):
+                sa, sb = screen(ea), screen(eb)
+                alpha = int(max(28, min(90, 4000 / math.sqrt(len(ea) + 1))))
+                ew = max(1, int(round(self.u)))
+                for (x0, y0), (x1, y1), ar in zip(sa, sb, self.area[ea]):
+                    r, g, b = AREA_RGB[s.ALL_AREAS[ar]]
+                    d.line((x0, y0, x1, y1), fill=(r, g, b, alpha), width=ew)
         img.paste(layer, (0, 0), layer)
         d = ImageDraw.Draw(img, "RGBA")
         # Nodes.
@@ -364,11 +400,13 @@ def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: in
     """How did the import graph grow, day by day?"""
     if not shutil.which("ffmpeg") or not shutil.which("sfdp"):
         raise SystemExit("evolution video needs ffmpeg and Graphviz sfdp on PATH")
+    if not H.commits:
+        raise ValueError("cannot render evolution video for empty history")
     out.mkdir(parents=True, exist_ok=True)
     R = Renderer(H, width, height)
     st = State(H)
     t0, t1 = H.commits[0].time, H.commits[-1].time
-    n = int(seconds * fps)
+    n = max(1, int(seconds * fps))
     per_frame = (t1 - t0) / max(1, n - 1)
     glow_span = per_frame * fps * 0.5  # a change glows for half a second of video
     path = out / "evolution.mp4"
@@ -377,34 +415,52 @@ def video(H: h.History, out: Path, seconds: float = 48, fps: int = 30, width: in
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
          "-preset", "slow", "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
-    assert ff.stdin
+    assert ff.stdin is not None
     ci = 0
     touched: dict[str, float] = {}
     img = None
-    for f in range(n):
-        t = t0 + f * per_frame
-        while ci < len(H.commits) and H.commits[ci].time <= t:
-            c = H.commits[ci]
-            st.apply(c)
-            lib = [p for p, _ in c.changes if h.is_library(p)]
-            if len(lib) <= SWEEP:  # sweeping renames and refactors would light up everything
-                for p in lib:
-                    touched[h.module_of(p)] = c.time
+    try:
+        for f in range(n):
+            t = t0 + f * per_frame
+            while ci < len(H.commits) and H.commits[ci].time <= t:
+                c = H.commits[ci]
+                st.apply(c)
+                lib = [p for p, _ in c.changes if h.is_library(p)]
+                if len(lib) <= SWEEP:  # sweeping renames and refactors would light up everything
+                    for p in lib:
+                        touched[h.module_of(p)] = c.time
+                ci += 1
+            st.refresh()
+            recent = (
+                {m: (t - tt) / glow_span for m, tt in touched.items() if 0 <= t - tt < glow_span}
+                if glow_span > 0
+                else {}
+            )
+            img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent)
+            ff.stdin.write(img.tobytes())
+        while ci < len(H.commits):
+            st.apply(H.commits[ci])
             ci += 1
         st.refresh()
-        recent = {m: (t - tt) / glow_span for m, tt in touched.items() if t - tt < glow_span}
-        img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent)
-        ff.stdin.write(img.tobytes())
-    while ci < len(H.commits):
-        st.apply(H.commits[ci])
-        ci += 1
-    st.refresh()
-    for f in range(int(hold * fps)):
-        img = R.draw(t1, st, smooth=0.06, recent={})
-        ff.stdin.write(img.tobytes())
-    ff.stdin.close()
-    if ff.wait():
-        raise SystemExit("ffmpeg failed")
+        for f in range(int(hold * fps)):
+            img = R.draw(t1, st, smooth=0.06, recent={})
+            ff.stdin.write(img.tobytes())
+        ff.stdin.close()
+        if ff.wait():
+            raise SystemExit("ffmpeg failed")
+    finally:
+        try:
+            ff.stdin.close()
+        except OSError:
+            pass
+        if ff.poll() is None:
+            ff.terminate()
+            try:
+                ff.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                ff.kill()
+                ff.wait()
+    assert img is not None
     poster = out / "evolution.png"
     img.save(poster)
     return [path, poster]
@@ -414,6 +470,8 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     """The whole import graph today."""
     if not shutil.which("sfdp"):
         raise SystemExit("import-graph poster needs Graphviz sfdp on PATH")
+    if not H.commits:
+        raise ValueError("cannot render import-graph poster for empty history")
     out.mkdir(parents=True, exist_ok=True)
     R = Renderer(H, width, height)
     st = State(H)

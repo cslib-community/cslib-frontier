@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -523,16 +523,7 @@ private theorem bind_blindFactor_eq_uniform_prod {α : Type}
         (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf)) =
       (PMF.uniformOfFintype G).bind fun R' =>
         (PMF.uniformOfFintype (ZMod q)).bind fun c' => K R' c' := by
-  let e : G × ZMod q ≃ BlindFactor q :=
-    ((blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q)).symm
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv e
-    (fun bf => K (blindNonce g pk R bf) (blindChallenge H g pk R m bf))]
-  congr 1 with R' : 1
-  congr 1 with c' : 1
-  have he : blindMap H g pk R m (e (R', c')) = ⟨R', c'⟩ :=
-    (blindEquiv hg hcard H pk R m).apply_symm_apply ⟨R', c'⟩
-  rw [show blindNonce g pk R (e (R', c')) = R' from congrArg BlindOutput.R' he,
-    show blindChallenge H g pk R m (e (R', c')) = c' from congrArg BlindOutput.c' he]
+  relabel_uniform ((blindEquiv hg hcard H pk R m).trans (blindOutputEquiv G q))
 
 private theorem assembleOutput_eq_validSig [DecidableEq G]
     {g : G} (hg : g ≠ 0) (hcard : Fintype.card G = q)

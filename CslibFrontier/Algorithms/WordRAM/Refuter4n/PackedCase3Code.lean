@@ -120,9 +120,6 @@ private theorem exec_phiCode {w t : ℕ} {r : GateRow} {A B : Bool} (a b o : Fin
       ∀ i : Fin 32, i ≠ o → i ≠ kTa → i ≠ kT1 → i ≠ kT2 → z'.regs i = z.regs i := by
   have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
-  have hb : ∀ k, Fits w (r.tt.testBit k).toNat := fun k =>
-    Fits.mono (by cases r.tt.testBit k <;> decide : (r.tt.testBit k).toNat < 2 ^ 4) h4
-  have hb0 := hb 0; have hb1 := hb 1; have hb2 := hb 2; have hb3 := hb 3
   by_cases hl : r.left = t + 2 <;> by_cases hr : r.right = t + 2 <;> cases A <;> cases B <;>
     simp only [hl, hr, decide_true, decide_false, Bool.toNat_true,
       Bool.toNat_false] at hla hra ha hb <;>
@@ -152,9 +149,6 @@ private theorem exec_c3Prep {w N f s : ℕ} {fb sb : Bool} {r : GateRow} (z : Da
       z'.regs kRa = (decide (r.right = f + 2)).toNat ∧
       ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
   have hNw : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
-  have hfb := Bool.toNat_le fb
-  have hsb := Bool.toNat_le sb
-  have hns := Bool.toNat_le (!sb)
   by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
     simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false] <;>
     refine WP.exists_execWithin ?_ <;>
@@ -311,8 +305,6 @@ private theorem exec_c3Eqn {w b N E n p e : ℕ} {pr : ZeroPair} {P : PackedStat
       C3Post ⟨b, N, E, n⟩ (pPartnersShareChildStep N pr P (.inr e)) P.pairs.length mem₀ y := by
   subst hmem
   obtain ⟨hNw, hfb, hsb, hnx⟩ := c3BiasBounds pr.fstBias pr.sndBias hw
-  have haddrR' : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := by
-    simpa only [Layout.pairAddr, Nat.add_zero] using haddrR
   refine WP.exists_execWithin ?_
   wram_exec * [c3Eqn, pairCode, encodeBias_shiftRight_one, encodeBias_and_one, xor_bias_toNat]
   wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hnx]

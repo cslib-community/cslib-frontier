@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -109,12 +110,9 @@ theorem prob_eq_le_one_sub_dist {α : Type*} [Fintype α] {P Q : PMF α}
     (ω : PMF (α × α)) (hfst : ω.map Prod.fst = P) (hsnd : ω.map Prod.snd = Q) :
     (ω.toOuterMeasure {p : α × α | p.1 = p.2}).toReal ≤ 1 - dist P Q := by
   have hc : CoupledWithin P Q (ω.toOuterMeasure {p | p.1 ≠ p.2}) := ⟨ω, hfst, hsnd, le_rfl⟩
-  have hdist : dist P Q ≤ (ω.toOuterMeasure {p | p.1 ≠ p.2}).toReal :=
+  have hdist : dist P Q ≤ (ω.toOuterMeasure {p | p.1 = p.2}ᶜ).toReal :=
     hc.dist_le (toOuterMeasure_ne_top _ _)
-  have hcompl : ({p : α × α | p.1 = p.2} : Set (α × α))ᶜ = {p : α × α | p.1 ≠ p.2} := by
-    ext p; simp
-  have hsum := toOuterMeasure_toReal_add_compl ω {p : α × α | p.1 = p.2}
-  rw [hcompl] at hsum
+  rw [toOuterMeasure_toReal_compl] at hdist
   linarith
 
 /-- Heterogeneous product lower bound for statistical distance: if the marginals of `P` and `W`
@@ -202,8 +200,8 @@ theorem dist_mixture_of_dist_or_expect {ι α : Type*} [Fintype ι] [Fintype α]
   have hEi_Q (i : ι) (hi : i ∈ I₁) : (Q.toOuterMeasure (E_i i)ᶜ).toReal ≤ η₁ := by
     have hd : 1 - η₁ ≤ dist (P i) Q := (Finset.mem_filter.mp hi).2
     have h1 := hEi_gap i
-    have h2 := toOuterMeasure_toReal_add_compl Q (E_i i)
     have h3 : 0 ≤ ((P i).toOuterMeasure (E_i i)).toReal := ENNReal.toReal_nonneg
+    rw [toOuterMeasure_toReal_compl]
     linarith
   have hEi_P (i : ι) (hi : i ∈ I₁) : ((P i).toOuterMeasure (E_i i)).toReal ≤ η₁ := by
     have hd : 1 - η₁ ≤ dist (P i) Q := (Finset.mem_filter.mp hi).2
@@ -366,7 +364,7 @@ theorem dist_filter_le {α : Type*} [Fintype α] (P Q : PMF α) (E : Set α)
         ∑ a : α, if a ∈ Eᶜ then (P a).toReal - (Q a).toReal else 0 := by
       have hPQ : (Q.toOuterMeasure E).toReal - (P.toOuterMeasure E).toReal =
           (P.toOuterMeasure Eᶜ).toReal - (Q.toOuterMeasure Eᶜ).toReal := by
-        linarith [toOuterMeasure_toReal_add_compl P E, toOuterMeasure_toReal_add_compl Q E]
+        linarith [toOuterMeasure_toReal_compl P E, toOuterMeasure_toReal_compl Q E]
       rw [hPQ, toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, ← Finset.sum_sub_distrib]
       refine Finset.sum_congr rfl fun a _ ↦ ?_
       split_ifs <;> ring

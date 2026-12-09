@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import gc
 import hashlib
 import http.client
 import importlib.util
@@ -19,23 +20,28 @@ import sys
 import tarfile
 import tempfile
 import time
+import types
 import unittest
 import urllib.error
 from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
-MAPS_DIR = REPO / "tools" / "maps"
-VIZ_DIR = REPO / "tools" / "viz"
-STATS_DIR = REPO / "tools" / "stats"
+TOOLS_DIR = REPO / "tools"
+MAPS_DIR = TOOLS_DIR / "maps"
+VIZ_DIR = TOOLS_DIR / "viz"
+STATS_DIR = TOOLS_DIR / "stats"
+PLAYGROUND_DIR = TOOLS_DIR / "playground"
 INSTALL_LEAN_DIR = REPO / ".github" / "actions" / "install-lean"
 
-# Load pure-stdlib modules from tools/maps, tools/viz, and tools/stats cleanly.
-for _d in (str(MAPS_DIR), str(VIZ_DIR)):
+# Load pure-stdlib modules from tools/, tools/maps, tools/viz, and tools/stats cleanly.
+for _d in (str(TOOLS_DIR), str(MAPS_DIR), str(VIZ_DIR)):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
+import _md_links  # noqa: E402
 import agent_activity  # noqa: E402
+import algorithms as maps_algorithms  # noqa: E402
 import audits as viz_audits  # noqa: E402
 import blueprints as maps_blueprints  # noqa: E402
 import common as maps_common  # noqa: E402
@@ -51,19 +57,23 @@ def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
 stats_build = _load_module("stats_build", STATS_DIR / "build.py")
+playground_build = _load_module("playground_build", PLAYGROUND_DIR / "build.py")
+check_site_browser = _load_module("check_site_browser_test", REPO / "scripts" / "check_site_browser.py")
 
 
 def _measure_ms(fn, arg, repeats: int = 3) -> float:
+    gc.collect()
     best = float("inf")
     for _ in range(repeats):
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         fn(arg)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
+        dt_ms = (time.process_time() - t0) * 1000.0
         if dt_ms < best:
             best = dt_ms
     return best
@@ -210,6 +220,36 @@ class MapsHardeningTests(unittest.TestCase):
         self.assertLess(_measure_ms(maps_crypto._strip_md, "[a" * 8192), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_crypto._iter_crypto_theorems, "theorem f : a\n" * 1200), MAX_16K_MS)
         self.assertLess(_measure_ms(maps_crypto._iter_crypto_theorems, "@[a]\n" * 3500), MAX_16K_MS)
+
+    def test_algorithms_pub_thm_scanner_linear_time_and_classification(self):
+        src = (
+            "/-!\nThe\ntheorem is about docstrings.\n-/\n"
+            "@[simp [a, b[0]]] public theorem real_thm : True := trivial\n"
+            "@[simp [«a[b»], «c]d», «e\"f», «g/-h»] public theorem guil_thm : True := trivial\n"
+            "private theorem hidden_thm : True := trivial\n"
+        )
+        self.assertEqual(list(maps_algorithms._iter_public_theorems(src)), [("real_thm", 5), ("guil_thm", 6)])
+        self.assertEqual(
+            maps_algorithms._classify_model("DataStructure/CountMin", "Computability.WordRAM"),
+            "Streaming Sketch",
+        )
+        self.assertEqual(
+            maps_algorithms._classify_model("DataStructure/FusionTree/WordRAM", ""),
+            "Certified Word RAM",
+        )
+        self.assertEqual(maps_algorithms.CLI_TOOLS["Languages/SQL"]["exe"], "sql_eval")
+        for payload in (
+            "@[a]\n" * 3500,
+            "@[a [b]]\n" * 2000,
+            "@[" * 8192,
+            "@[«a]\n" * 3000,
+            "/- " * 5500,
+            "theorem f : " * 1400,
+        ):
+            self.assertLess(
+                _measure_ms(lambda s: list(maps_algorithms._iter_public_theorems(s)), payload),
+                MAX_16K_MS,
+            )
 
 
 class VizParsersHardeningTests(unittest.TestCase):
@@ -422,13 +462,27 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
         self.assertEqual(viz_history.scan_blob(b"/- comment --/ def x := 1\n").code, 1)
         self.assertEqual(viz_history.scan_blob(b"/- /- nested -/ still comment -/ def y := 2\n").code, 1)
 
-        # Inline / nested block-comment dense lines stay O(n).
+        # Inline / nested block-comment dense lines and repeated modifiers stay O(n).
         for payload in (
             b"/- " * 5500,
             b"/- x -/ " * 2048,
             b"/- " * 3200 + b"-/" * 3200,
+            b"private\n" * 6000,
+            b"public " * 4096,
         ):
             self.assertLess(_measure_ms(viz_history.scan_blob, payload), MAX_16K_MS)
+
+        # Module-system `public`/`meta`/`local` declarations are counted accurately.
+        mod_src = (
+            b"public theorem t1 : True := trivial\n"
+            b"@[simp]\npublic noncomputable def d1 : Nat := 0\n"
+            b"public meta def d2 : Nat := 1\n"
+            b"local instance : Inhabited Nat := \xe2\x9f\xa80\xe2\x9f\xa9\n"
+        )
+        self.assertEqual(
+            viz_history.scan_blob(mod_src).decls,
+            {"theorem": 1, "def": 2, "instance": 1},
+        )
 
     def test_history_blob_cache_missing_sha_and_atomic_save(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -635,6 +689,26 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             self.assertEqual(target.read_text(), '{"ok": true}\n')
             self.assertEqual([p.name for p in target.parent.iterdir()], ["item.json"])
 
+            # viz_history.read_commits passes --end-of-options and rejects option-like refs.
+            with self.assertRaises(subprocess.CalledProcessError):
+                viz_history.read_commits(repo, "--all")
+            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.json")
+            self.assertEqual(hist.ref, "HEAD")
+
+            # stats_build.daily_snapshots clamps epoch-0 timestamps and scales linearly.
+            base_ts = int(dt.datetime(2025, 12, 1, tzinfo=dt.timezone.utc).timestamp())
+            raw_1970 = f"0 {'0' * 40}\n{base_ts} {'1' * 40}\n".encode()
+            with mock.patch.object(stats_build, "git", return_value=raw_1970):
+                rows_1970 = stats_build.daily_snapshots(repo, "HEAD", dt.date(2025, 12, 5))
+            self.assertEqual(len(rows_1970), 5)
+            big_lines = "\n".join(f"{base_ts + i * 300} {i:040x}" for i in range(16384)).encode()
+            with mock.patch.object(stats_build, "git", return_value=big_lines):
+                t_16k = _measure_ms(
+                    lambda d: stats_build.daily_snapshots(repo, "HEAD", d),
+                    dt.date(2026, 12, 8),
+                )
+            self.assertLess(t_16k, MAX_16K_MS)
+
 
 class InstallLeanHardeningTests(unittest.TestCase):
     def test_action_yml_has_continue_on_error_and_partial_elan_cleanup(self):
@@ -755,6 +829,226 @@ class InstallLeanHardeningTests(unittest.TestCase):
             )
             self.assertNotEqual(empty_res.returncode, 0)
             self.assertIn("empty", empty_res.stderr)
+
+
+class SharedMdLinksAndTimeoutTests(unittest.TestCase):
+    def test_shared_md_links_semantics_and_caller_parity(self):
+        sample = (
+            "Prefix [ok](https://example.org/a) [ws](a b) [empty]() [](u) "
+            "[nested](x [inner](y)) [a](b)[c](d) [unclosed"
+        )
+        # allow_ws=True (maps/common.py and viz/audits.py)
+        links_ws = list(_md_links.iter_md_links(sample, allow_ws=True))
+        self.assertEqual(
+            [(lbl, tgt) for _, _, lbl, tgt in links_ws],
+            [
+                ("ok", "https://example.org/a"),
+                ("ws", "a b"),
+                ("nested", "x [inner](y"),
+                ("a", "b"),
+                ("c", "d"),
+            ],
+        )
+        self.assertEqual(
+            list(maps_common.iter_md_links(sample)),
+            links_ws,
+        )
+        stripped_ws = _md_links.strip_md_links(sample, allow_ws=True)
+        self.assertEqual(maps_common.strip_md_links(sample), stripped_ws)
+        self.assertEqual(viz_audits._strip_md_links(sample), stripped_ws)
+        self.assertEqual(
+            stripped_ws,
+            "Prefix ok ws [empty]() [](u) nested) ac [unclosed",
+        )
+        self.assertEqual(
+            _md_links.search_md_link("no link here [ws](a b) [ok](c)", allow_ws=True),
+            ("ws", "a b"),
+        )
+
+        # allow_ws=False (viz/repo_meta.py)
+        links_nows = list(_md_links.iter_md_links(sample, allow_ws=False))
+        self.assertEqual(
+            [(lbl, tgt) for _, _, lbl, tgt in links_nows],
+            [
+                ("ok", "https://example.org/a"),
+                ("inner", "y"),
+                ("a", "b"),
+                ("c", "d"),
+            ],
+        )
+        stripped_nows = _md_links.strip_md_links(sample, allow_ws=False)
+        self.assertEqual(repo_meta._strip_md_links(sample), stripped_nows)
+        self.assertEqual(
+            stripped_nows,
+            "Prefix ok [ws](a b) [empty]() [](u) [nested](x inner) ac [unclosed",
+        )
+        self.assertEqual(
+            repo_meta._search_md_link("x [ws](a b) [ok](../CslibFrontierTests/T.lean)"),
+            ("ok", "../CslibFrontierTests/T.lean"),
+        )
+        self.assertIsNone(_md_links.search_md_link("[ws](a b)", allow_ws=False))
+        self.assertEqual(_md_links.strip_md_links("no brackets here"), "no brackets here")
+
+    def test_shared_md_links_linear_scaling_adversarial(self):
+        payloads = (
+            lambda n: "[" * n,
+            lambda n: "[a](" * (n // 4),
+            lambda n: "[a](b" * (n // 5),
+            lambda n: "[a](b" * (n // 5) + " )",
+            lambda n: "[[a](b(c))](" * (n // 12),
+        )
+        for allow_ws in (True, False):
+            for idx, make_payload in enumerate(payloads):
+                with self.subTest(allow_ws=allow_ws, payload=idx):
+                    t16 = _measure_ms(
+                        lambda s, aw=allow_ws: _md_links.strip_md_links(s, allow_ws=aw),
+                        make_payload(16384),
+                        repeats=5,
+                    )
+                    t64 = _measure_ms(
+                        lambda s, aw=allow_ws: _md_links.strip_md_links(s, allow_ws=aw),
+                        make_payload(65536),
+                        repeats=5,
+                    )
+                    self.assertLess(t16, MAX_16K_MS)
+                    self.assertLess(t64, MAX_16K_MS * 4)
+                    self.assertLess(t64 / max(t16, 0.5), 9.0)
+
+    def test_tools_subpackages_import_shared_md_links_in_isolation(self):
+        # Verify direct invocation with ONLY the subpackage dir on sys.path resolves `tools/_md_links.py`.
+        for subdir, mod_name, check_expr in (
+            (MAPS_DIR, "common", "assert common.strip_md_links('[a](b c)') == 'a'"),
+            (VIZ_DIR, "audits", "assert audits._strip_md_links('[a](b c)') == 'a'"),
+            (VIZ_DIR, "repo_meta", "assert repo_meta._strip_md_links('[a](b c)') == '[a](b c)'"),
+        ):
+            with self.subTest(subdir=subdir.name, module=mod_name):
+                code = (
+                    f"import sys; sys.path.insert(0, {str(subdir)!r}); "
+                    f"import {mod_name}; {check_expr}"
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-B", "-I", "-c", code],
+                    cwd=tempfile.gettempdir(),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_subprocess_timeouts_and_narrowed_exceptions(self):
+        timeout_err = subprocess.TimeoutExpired(["git"], 30)
+        with mock.patch.object(maps_common.subprocess, "check_output", side_effect=timeout_err) as co:
+            meta = maps_common.repo_meta(REPO)
+        self.assertEqual(meta["sha"], "main")
+        self.assertEqual(meta["time"], 0)
+        self.assertEqual(co.call_args.kwargs.get("timeout"), 30)
+
+        with mock.patch.object(playground_build.subprocess, "check_output", side_effect=timeout_err) as co:
+            sha, ts = playground_build.git_head_info(REPO)
+        self.assertEqual((sha, ts), ("main", 0))
+        self.assertEqual(co.call_args.kwargs.get("timeout"), 30)
+        with mock.patch.object(playground_build.subprocess, "check_output", side_effect=RuntimeError("bug")):
+            with self.assertRaises(RuntimeError):
+                playground_build.git_head_info(REPO)
+
+        # `check_site_browser.build_fixture` passes `timeout=300` to every subprocess call.
+        seen_timeouts: list[object] = []
+
+        def fake_run(cmd, **kwargs):
+            seen_timeouts.append(kwargs.get("timeout"))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            with mock.patch.object(check_site_browser.subprocess, "run", side_effect=fake_run):
+                check_site_browser.build_fixture(out_dir, REPO)
+        self.assertTrue(seen_timeouts)
+        self.assertTrue(all(t == 300 for t in seen_timeouts))
+
+        # `audit_with_playwright` catches Playwright timeout on networkidle, but propagates non-timeout errors.
+        class FakePlaywrightTimeout(Exception):
+            pass
+
+        class FakePage:
+            def __init__(self, exc):
+                self._exc = exc
+                self.closed = False
+
+            def add_init_script(self, _s):
+                pass
+
+            def on(self, _ev, _cb):
+                pass
+
+            def goto(self, _url, **_kw):
+                pass
+
+            def wait_for_load_state(self, _state, **_kw):
+                raise self._exc
+
+            def evaluate(self, expr):
+                if "requestAnimationFrame" in expr:
+                    return None
+                return {"errors": [], "selectors": {}}
+
+            def close(self):
+                self.closed = True
+
+        class FakeContext:
+            def __init__(self, page):
+                self._page = page
+
+            def route(self, _pat, _fn):
+                pass
+
+            def new_page(self):
+                return self._page
+
+            def close(self):
+                pass
+
+        class FakeBrowser:
+            def __init__(self, page):
+                self._page = page
+
+            def new_context(self, **_kw):
+                return FakeContext(self._page)
+
+            def close(self):
+                pass
+
+        def make_fake_pw(page):
+            class FakeCM:
+                def __enter__(self):
+                    return types.SimpleNamespace(
+                        chromium=types.SimpleNamespace(launch=lambda **_kw: FakeBrowser(page))
+                    )
+
+                def __exit__(self, *args):
+                    return False
+
+            return types.SimpleNamespace(
+                TimeoutError=FakePlaywrightTimeout,
+                sync_playwright=lambda: FakeCM(),
+            )
+
+        spec = check_site_browser.PageSpec(rel_path="index.html")
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            (site / "index.html").write_text("<html></html>", encoding="utf-8")
+            p_ok = FakePage(FakePlaywrightTimeout("slow networkidle"))
+            with mock.patch.dict(sys.modules, {"playwright.sync_api": make_fake_pw(p_ok)}), \
+                 mock.patch.object(check_site_browser, "evaluate_snapshot", return_value=[]):
+                self.assertEqual(
+                    check_site_browser.audit_with_playwright(site, [spec], [(800, 600)]), []
+                )
+            self.assertTrue(p_ok.closed)
+
+            p_bad = FakePage(RuntimeError("browser crashed"))
+            with mock.patch.dict(sys.modules, {"playwright.sync_api": make_fake_pw(p_bad)}):
+                with self.assertRaisesRegex(RuntimeError, "browser crashed"):
+                    check_site_browser.audit_with_playwright(site, [spec], [(800, 600)])
+            self.assertTrue(p_bad.closed)
 
 
 if __name__ == "__main__":

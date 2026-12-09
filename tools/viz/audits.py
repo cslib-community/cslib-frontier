@@ -8,9 +8,16 @@ from __future__ import annotations
 import dataclasses
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Iterable
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import strip_md_links as _strip_md_links  # noqa: E402
 
 
 @dataclasses.dataclass(frozen=True)
@@ -270,40 +277,6 @@ _SKIP_PREFIX_RE = re.compile(
 )
 
 
-def _strip_md_links(text: str) -> str:
-    """Replace every `[label](target)` Markdown link with `label` in O(n) time."""
-    if "[" not in text:
-        return text
-    n = len(text)
-    out: list[str] = []
-    pos = 0
-    i = 0
-    while i < n:
-        open_b = text.find("[", i)
-        if open_b < 0:
-            break
-        close_b = text.find("]", open_b + 1)
-        if close_b < 0:
-            break
-        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
-            i = close_b + 1
-            continue
-        close_p = text.find(")", close_b + 2)
-        if close_p < 0:
-            break
-        if close_p == close_b + 2:
-            i = close_p + 1
-            continue
-        out.append(text[pos:open_b])
-        out.append(text[open_b + 1 : close_b])
-        pos = close_p + 1
-        i = pos
-    if pos == 0:
-        return text
-    out.append(text[pos:])
-    return "".join(out)
-
-
 def _strip_trailing_list_sep(seg: str) -> str:
     """Strip a single trailing `;`, `,`, or word `and` separator in O(1) time without ReDoS."""
     s = seg.rstrip()
@@ -480,24 +453,27 @@ def _split_md_row(line: str, max_cols: int | None = None) -> list[str]:
 
 
 def _strip_outer_parens(s: str) -> str:
-    """Strip one pair of balanced outer parentheses `( ... )` if they wrap the entire string."""
+    """Strip balanced outer parentheses `( ... )` wrapping the entire string in O(n) time."""
     t = s.strip()
-    while len(t) >= 2 and t[0] == "(" and t[-1] == ")":
-        depth = 0
-        wraps = True
-        for idx, ch in enumerate(t):
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0 and idx < len(t) - 1:
-                    wraps = False
-                    break
-        if wraps and depth == 0:
-            t = t[1:-1].strip()
-        else:
-            break
-    return t
+    if len(t) < 2 or t[0] != "(" or t[-1] != ")":
+        return t
+    n = len(t)
+    match = [-1] * n
+    stack: list[int] = []
+    for idx, ch in enumerate(t):
+        if ch == "(":
+            stack.append(idx)
+        elif ch == ")" and stack:
+            match[stack.pop()] = idx
+    lo, hi = 0, n - 1
+    while lo < hi and t[lo] == "(" and t[hi] == ")" and match[lo] == hi:
+        lo += 1
+        hi -= 1
+        while lo <= hi and t[lo].isspace():
+            lo += 1
+        while lo <= hi and t[hi].isspace():
+            hi -= 1
+    return t[lo : hi + 1] if lo <= hi else ""
 
 
 def _clean_note(text: str, limit: int = 240) -> str:
@@ -1167,7 +1143,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
     """
     head_proc = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", ref],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=30,
     )
     head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
     cache_key = (str(repo.resolve()), head_sha, book.key)
@@ -1181,7 +1157,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
         ["git", "-C", str(repo), "log", "--first-parent", "--diff-merges=first-parent",
          "--no-renames", "--reverse", "--format=COMMIT %H %ct", "--raw", "--no-abbrev",
          ref, "--", *paths],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=120,
     )
     if log_proc.returncode != 0:
         return []
@@ -1212,7 +1188,7 @@ def covered_history(repo: Path, book: Book, *, ref: str = "HEAD") -> list[tuple[
             return cached
         p = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "blob", blob_sha],
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=30,
         )
         parsed = {
             r.id: r for r in parse(p.stdout, book=book.key, source_path=source_path)

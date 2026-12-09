@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -360,22 +361,6 @@ private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
   have hnonce := M.nonceLen_polyTime
   realize_ppt [counterHandler]
 
-/-- The counter handler's reply and counter growth are bounded by the truncation bound and the
-nonce length, whatever the external oracle answers. -/
-private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × List Bool)
-    (request : Unit × List Bool) (j : ℕ) {result : List Bool × ℕ}
-    (hresult : result ∈ OracleComp.support (M.counterHandler c.1 bound request j)) :
-    result.1.length ≤ bound c.1 request.2.length + 2 * M.nonceLen c.1 + 2 ∧
-      (encUnary result.2).length ≤
-        (encUnary j).length + (bound c.1 request.2.length + 2 * M.nonceLen c.1 + 2) := by
-  unfold counterHandler at hresult
-  split_ifs at hresult with hj
-  · supp_cases hresult with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
-    have := List.length_take_le (bound c.1 request.2.length) raw
-    enc_len [BitString.length_lowBits]
-  · supp_cases hresult
-    enc_len
-
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and
 every polynomial-time truncation bound. -/
 theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
@@ -383,14 +368,17 @@ theorem isOraclePPT_counterForger {bound : ℕ → ℕ → ℕ}
       (encProd encUnary encUnary) encUnary)
     {adversary : NonceMACForger} (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsOraclePPT encNonceTaggedMessage (M.counterForger bound adversary) := by
-  have hnonce := M.nonceLen_polyTime
-  refine ((hadversary.run_interpret_preprocess_open (prepare := fun c => c)
-      (initial := fun _ => (0 : ℕ))
-      (resources := fun c w => bound c.1 w.length + 2 * M.nonceLen c.1 + 2)
+  refine ((hadversary.run_interpret_preprocess_open_of_bounded_growth (prepare := fun c => c)
+      (initial := fun _ => (0 : ℕ)) (growth := fun _ _ => 1)
       ComputableInPolyTime.id' (isOraclePPTOn_counterHandler hboundPoly)
-      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-      (fun c request j _ result hresult =>
-        ⟨trivial, counterHandler_bound c request j hresult⟩)).bind
+      (ComputableInPolyTime.const 0) (fun _ _ => True) (fun _ => trivial) (PolyBounded.const 1)
+      fun c request j _ result hresult => by
+        unfold counterHandler at hresult
+        split_ifs at hresult
+        · supp_cases hresult
+          exact ⟨trivial, by enc_len⟩
+        · supp_cases hresult
+          exact ⟨trivial, by enc_len⟩).bind
     ((ComputableInPolyTime.isOraclePPTOn (Operation := Unit)) (by fun_prop))).isOraclePPT
 
 /-! ### Security -/

@@ -867,9 +867,7 @@ private theorem abs_eval_le_of_lagrange_sum {d : ℕ} {v : ℕ → ℝ} {p : ℝ
     (hsum : ∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x| ≤ C) :
     |p.eval x| ≤ C * B := by
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (mem_range.mpr (Nat.succ_pos d)))
-  have hdeg : p.degree < #(range (d + 1)) := by
-    rw [card_range]
-    exact lt_of_le_of_lt degree_le_natDegree (by exact_mod_cast Nat.lt_succ_of_le hp)
+  have hdeg : p.degree < #(range (d + 1)) := by nat_degree
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
   calc |∑ r ∈ range (d + 1), (Lagrange.basis (range (d + 1)) v r).eval x * p.eval (v r)|
       ≤ (∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x|) * B := by

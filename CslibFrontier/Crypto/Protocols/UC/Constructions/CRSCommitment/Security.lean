@@ -13,7 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -373,12 +373,10 @@ private theorem eval_H4_step_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
             ↓reduceIte, PMF.pure_bind, clampCRS_crsOfExponents, PMF.map_comp, Function.comp_def]
           let e : ZMod (F.order desc) ≃ ZMod (F.order desc) :=
             if b then Equiv.subRight s else Equiv.refl _
-          rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-          conv_rhs => rw [← PMF.uniformOfFintype_bind_equiv e]
-          refine congrArg _ (funext fun r₀ => ?_)
+          relabel_uniform e with r₀
           have heq := dualModeCommit_equivocate F desc x s r₀ b
-          cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply, Function.comp_def,
-            realStateOf, Bool.false_eq_true, ↓reduceIte] at heq ⊢
+          cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply, realStateOf,
+            Bool.false_eq_true, ↓reduceIte] at heq ⊢
           rw [heq.1, heq.2]
         | active _ ph =>
           exact honestStep_noop_active hp fun _ => by

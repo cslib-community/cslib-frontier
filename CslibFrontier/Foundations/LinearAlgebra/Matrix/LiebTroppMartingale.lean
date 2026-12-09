@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceExpConcavity
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Tactic.Linarith
@@ -239,34 +240,22 @@ theorem potential_zero_le :
   exact (trace_exp_mono_of_le (S.stateMat_isHermitian (Nat.zero_le m) Fin.elim0) hY0).trans_eq
     hexp_c
 
-private theorem trace_cfc {M : Matrix (Fin D) (Fin D) ℝ} (hM : M.IsHermitian) (f : ℝ → ℝ) :
-    (cfc f M).trace = ∑ i : Fin D, f (hM.eigenvalues i) := by
-  let U : Matrix (Fin D) (Fin D) ℝ := hM.eigenvectorUnitary
-  have hUt : Uᵀ * U = 1 := by
-    simpa [U, star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] using
-      Unitary.coe_star_mul_self hM.eigenvectorUnitary
-  have hcfc : cfc f M = U * diagonal (fun i => f (hM.eigenvalues i)) * Uᵀ := by
-    rw [hM.cfc_eq, IsHermitian.cfc, Unitary.conjStarAlgAut_apply]
-    rfl
-  rw [hcfc, Matrix.mul_assoc U, Matrix.trace_mul_comm U, Matrix.mul_assoc, hUt, Matrix.mul_one,
-    Matrix.trace_diagonal]
-
 private theorem eigenvalues_sumA_lt {b : Fin m → Bool} (hpot : S.potential le_rfl b < 1)
     (i : Fin D) : (S.prefixSumA_isHermitian le_rfl b).eigenvalues i < S.lam := by
   have hM := S.prefixSumA_isHermitian le_rfl b
   have htail : S.tailSumV m = 0 := Finset.sum_eq_zero fun s _ => by simp [Nat.not_le_of_lt s.isLt]
   have hYm :
-      S.stateMat le_rfl b = cfc (fun x : ℝ => S.θ • x - S.θ * S.lam) (S.prefixSumA le_rfl b) := by
-    rw [cfc_sub _ _ _ (by fun_prop) (by fun_prop), cfc_smul_id S.θ _ hM.isSelfAdjoint,
-      cfc_const _ _ hM.isSelfAdjoint, Algebra.algebraMap_eq_smul_one, stateMat, htail,
-      smul_zero, add_zero, sub_eq_add_neg, neg_smul, add_comm]
+      S.stateMat le_rfl b =
+        cfc (fun x : ℝ => -(S.θ * S.lam) + S.θ * x) (S.prefixSumA le_rfl b) := by
+    rw [hM.cfc_affine (-(S.θ * S.lam)) S.θ, stateMat, htail, smul_zero, add_zero, neg_smul,
+      add_comm, ← sub_eq_add_neg]
   have hexp_ym :
       S.potential le_rfl b = ∑ j : Fin D, Real.exp (S.θ * hM.eigenvalues j - S.θ * S.lam) := by
     rw [potential,
       ← CFC.real_exp_eq_normedSpace_exp (S.stateMat_isHermitian le_rfl b).isSelfAdjoint,
-      hYm, ← cfc_comp Real.exp (fun x : ℝ => S.θ • x - S.θ * S.lam) _ hM.isSelfAdjoint
-        (by fun_prop) (by fun_prop), trace_cfc hM]
-    rfl
+      hYm, ← cfc_comp Real.exp (fun x : ℝ => -(S.θ * S.lam) + S.θ * x) _ hM.isSelfAdjoint
+        (by fun_prop) (by fun_prop)]
+    simpa only [RCLike.re_to_real, Function.comp_apply, neg_add_eq_sub] using hM.re_trace_cfc _
   have hterm := (Finset.single_le_sum (fun j _ => (Real.exp_pos (S.θ * hM.eigenvalues j -
     S.θ * S.lam)).le) (Finset.mem_univ i)).trans_eq hexp_ym.symm
   exact (mul_lt_mul_iff_right₀ S.hθ).mp (by linarith [Real.exp_lt_one_iff.mp (hterm.trans_lt hpot)])
@@ -277,32 +266,30 @@ theorem dotProduct_sumA_lt {b : Fin m → Bool} (hpot : S.potential le_rfl b < 1
     {v : Fin D → ℝ} (hv : v ≠ 0) : dotProduct v (S.sumA b *ᵥ v) < S.lam * dotProduct v v := by
   let hM := S.prefixSumA_isHermitian le_rfl b
   let U : Matrix (Fin D) (Fin D) ℝ := hM.eigenvectorUnitary
-  let w : Fin D → ℝ := Uᵀ *ᵥ v
-  have hU_n : U * Uᵀ = 1 := by
-    simpa [U, star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial] using
-      Unitary.coe_mul_star_self hM.eigenvectorUnitary
-  have hw_norm : dotProduct w w = dotProduct v v := by
-    dsimp only [w]
-    rw [dotProduct_mulVec, vecMul_transpose, mulVec_mulVec, hU_n, one_mulVec]
-  have hw_ne : w ≠ 0 :=
-    fun h0 => hv (dotProduct_self_eq_zero.mp (by rw [← hw_norm, h0, dotProduct_zero]))
-  have hquad : dotProduct v (S.sumA b *ᵥ v) = ∑ i : Fin D, w i ^ 2 * hM.eigenvalues i := by
-    have hspec : S.sumA b = U * diagonal hM.eigenvalues * Uᵀ := by
-      simpa [sumA, U, Unitary.conjStarAlgAut_apply, star_eq_conjTranspose,
-        conjTranspose_eq_transpose_of_trivial] using hM.spectral_theorem
-    rw [hspec, Matrix.mul_assoc, ← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose,
-      ← mulVec_mulVec]
-    simp only [dotProduct, mulVec_diagonal, sq]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+  let w : Fin D → ℝ := Uᴴ *ᵥ v
+  have hUU : (Uᴴ)ᴴ * Uᴴ = 1 := by
+    rw [conjTranspose_conjTranspose]
+    exact Unitary.coe_mul_star_self hM.eigenvectorUnitary
+  have hw_norm : ∑ i : Fin D, w i ^ 2 = v ⬝ᵥ v := by
+    simpa only [w, Real.norm_eq_abs, sq_abs, RCLike.re_to_real, star_trivial] using
+      sum_norm_sq_isometry_mulVec hUU v
+  have hw_ne : w ≠ 0 := by
+    intro h0
+    have hvv : v ⬝ᵥ v = 0 := by
+      simpa only [h0, Pi.zero_apply, zero_pow two_ne_zero, sum_const_zero] using hw_norm.symm
+    exact hv (dotProduct_self_eq_zero.mp hvv)
+  have hquad : v ⬝ᵥ (S.sumA b *ᵥ v) = ∑ i : Fin D, hM.eigenvalues i * w i ^ 2 := by
+    have h := hM.re_star_dotProduct_cfc_mulVec id v
+    rw [cfc_id ℝ _ hM.isSelfAdjoint] at h
+    simpa only [sumA, w, U, RCLike.re_to_real, star_trivial, id_eq, Real.norm_eq_abs,
+      sq_abs] using h
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hw_ne
-  have hstrict := Finset.sum_lt_sum (fun i _ => mul_le_mul_of_nonneg_left
+  have hstrict := Finset.sum_lt_sum (fun i _ => mul_le_mul_of_nonneg_right
       (S.eigenvalues_sumA_lt hpot i).le (sq_nonneg _))
-    ⟨i₀, Finset.mem_univ i₀, mul_lt_mul_of_pos_left (S.eigenvalues_sumA_lt hpot i₀)
+    ⟨i₀, Finset.mem_univ i₀, mul_lt_mul_of_pos_right (S.eigenvalues_sumA_lt hpot i₀)
       (sq_pos_of_ne_zero hi₀)⟩
   rw [hquad]
-  refine hstrict.trans_eq ?_
-  rw [← Finset.sum_mul, mul_comm, ← hw_norm]
-  simp only [dotProduct, sq]
+  exact hstrict.trans_eq (by rw [← Finset.mul_sum, hw_norm])
 
 private theorem sum_potential_prefix_le :
     ∀ (t : ℕ) (ht : t ≤ m),

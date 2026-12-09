@@ -599,13 +599,7 @@ private theorem computableInPolyTime_nthRoot_estimate {β : Type} {encB : β ↪
       encB encNat := by
   have hfind := ComputableInPolyTime.findGreatest (predicate := fun b j => D (b, j) = true) hM
     (hD.of_enc_eq fun _ => by simp only [Bool.decide_eq_true])
-  have hzero : ComputableInPolyTime (fun b => D (b, 0)) encB encBool :=
-    hD.comp (ComputableInPolyTime.id'.prod (.const 0))
-  have hest : ComputableInPolyTime (fun b =>
-      Probability.ApproximateCounting.estimate (M b) fun j => D (b, j) = true) encB encNat := by
-    unfold Probability.ApproximateCounting.estimate
-    exact hzero.ite' (ComputableInPolyTime.binary_pow' (.const 2) hfind) (.const 0)
-  exact ComputableInPolyTime.binary_nthRoot' hk (ComputableInPolyTime.binary_mul' (.const 16) hest)
+  polytime [Probability.ApproximateCounting.estimate]
 
 /-- The estimate from the answers is computable in polynomial time. -/
 private theorem computableInPolyTime_estimateOf :
@@ -665,14 +659,12 @@ theorem computableInPolyTime_estimator_of_NP_subset_P
     ComputableInPolyTime (estimator R q) (encProd enc encBits) encNat := by
   classical
   obtain ⟨d, hd, hdL⟩ := h _ R.hashQuery.language_mem_NP
-  have hans : ComputableInPolyTime (fun x : α × List Bool =>
-      (List.range ((tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)).map
-        fun idx => d (query R q x idx)) (encProd enc encBits) encBits :=
-    ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (computableInPolyTime_queryCount R q))
-      (hd.comp (computableInPolyTime_query R q)))
-  refine ((computableInPolyTime_estimateOf R q).comp
-    ((ComputableInPolyTime.fst _ _).prod hans)).of_enc_eq
+  have := computableInPolyTime_query R q
+  have := computableInPolyTime_estimateOf R q
+  refine (show ComputableInPolyTime (fun x : α × List Bool =>
+      estimateOf R q x.1 ((List.range
+        ((tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)).map
+        fun idx => d (query R q x idx))) (encProd enc encBits) encNat by polytime).of_enc_eq
     fun x => ?_
   simp only [estimator, answers]
   congr 3

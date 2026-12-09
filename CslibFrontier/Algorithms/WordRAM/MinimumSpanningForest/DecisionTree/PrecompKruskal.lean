@@ -303,7 +303,6 @@ private theorem realizes_dtFillPairsInnerStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h1, h2, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtFillPairsInnerStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid] at hv
@@ -328,7 +327,6 @@ private theorem realizes_dtFillPairsOuterStep : Realizes .exact
   realize [realizes_dtFillPairsInnerStep]
   all_goals
     obtain ⟨hlt, hidx, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
     | fits
@@ -349,7 +347,6 @@ private theorem realizes_dtFillPowStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hmul, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtFillPowStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -379,7 +376,6 @@ private theorem realizes_dtDecodeMaskStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h2, h1, hacc, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtDecodeMaskStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -404,7 +400,6 @@ private theorem realizes_dtInitIdStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtInitIdStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.write, Memory.step_write, Memory.valid] at hv
@@ -429,7 +424,6 @@ private theorem realizes_dtMergeCompStep : Realizes .exact
   realize
   all_goals
     obtain ⟨hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtMergeCompStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
@@ -457,7 +451,6 @@ private theorem realizes_dtKruskalMerge : Realizes .exact
   realize [realizes_dtMergeCompStep]
   all_goals
     obtain ⟨h2, hrk, hm⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp (hm hc).2 (fun _ => rfl) (fun _ _ hs => hs)
     | exact (hm hc).1
@@ -489,7 +482,6 @@ private theorem realizes_dtKruskalEdgeStep : Realizes .exact
   realize [realizes_dtKruskalMerge]
   all_goals
     obtain ⟨h0, h1, h2, h3, h4, hm⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact hm
     | fits
@@ -769,7 +761,6 @@ private theorem realizes_dtFillPowProg_raw : Realizes .exact
   realize [realizes_dtFillPowStep]
   all_goals
     obtain ⟨h2, hlt, hit⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hit (fun _ => rfl) (fun _ _ hs => hs)
     | fits

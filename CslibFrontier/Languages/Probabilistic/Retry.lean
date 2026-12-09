@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Option
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Bounded retries and independent coordinates
@@ -400,13 +401,11 @@ private theorem eval_retry_none_eq (attempt : ProbComp (Option α)) (fuel : ℕ)
 `(Pr[attempt = none]) ^ fuel`. -/
 theorem eval_retrySome_none (attempt : ProbComp (Option α)) (fuel : ℕ) :
     ProbComp.eval (retrySome attempt fuel) none = (ProbComp.eval attempt none) ^ fuel := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply]
-  refine (tsum_eq_single (none : Option (Option α)) fun o ho => ?_).trans ?_
-  · rcases o with _ | (_ | b)
-    · exact absurd rfl ho
-    · simp [eval_retry_some_none attempt fuel]
-    · simp
-  · simpa using eval_retry_none_eq attempt fuel
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | b <;> simp_all [PMF.mem_support_iff,
+        eval_retry_some_none]]
+  exact eval_retry_none_eq attempt fuel
 
 /-- Exact probability of returning `some a` under `retrySome attempt fuel`:
 `Pr[attempt = some a] * ∑ i < fuel, (Pr[attempt = none]) ^ i`. -/
@@ -414,26 +413,18 @@ theorem eval_retrySome_some (attempt : ProbComp (Option α)) (fuel : ℕ) (a : �
     ProbComp.eval (retrySome attempt fuel) (some a) =
       ProbComp.eval attempt (some a) *
         ∑ i ∈ Finset.range fuel, (ProbComp.eval attempt none) ^ i := by
-  rw [retrySome, ProbComp.eval_map, PMF.map_apply, tsum_eq_single (some (some a))]
-  · simp only [Option.join_some, ↓reduceIte]
-    rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
-    simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
-    congr 1
-    refine Finset.sum_congr rfl fun i _ => ?_
-    congr 1
-    have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
-      ext o
-      cases o <;> simp
-    rw [hset, PMF.toOuterMeasure_apply_singleton]
-  · intro o ho
-    rcases o with _ | (_ | b)
-    · simp
-    · simp
-    · have hfalse : (some a = some b) = False := eq_false fun h => ho (by
-        have hb := Option.some.inj h
-        subst hb
-        rfl)
-      simp only [Option.join_some, hfalse, ↓reduceIte]
+  rw [retrySome, ProbComp.eval_map,
+    Probability.PMF.map_apply_eq_of_unique _ (f := Option.join) (a₀ := some (some a)) (b := some a)
+      rfl fun o _ h => by rcases o with _ | _ | b <;> simp_all]
+  rw [ProbComp.eval_eq_evalWith, evalWith_retry_some]
+  simp only [Option.isSome_some, ↓reduceIte, ← ProbComp.eval_eq_evalWith]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  congr 1
+  have hset : {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by
+    ext o
+    cases o <;> simp
+  rw [hset, PMF.toOuterMeasure_apply_singleton]
 
 private lemma toOuterMeasure_isSome_eq_one_sub (attempt : ProbComp (Option α)) :
     (ProbComp.eval attempt).toOuterMeasure {o : Option α | o.isSome = true} =

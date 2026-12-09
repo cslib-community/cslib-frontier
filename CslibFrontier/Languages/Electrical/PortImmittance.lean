@@ -204,8 +204,10 @@ private theorem div_parts (x y : ℂ) :
     (x / y).re = (x * (starRingEnd ℂ) y).re / normSq y ∧
       (x / y).im = (x * (starRingEnd ℂ) y).im / normSq y := by
   refine ⟨?_, ?_⟩
-  · rw [div_re, mul_re, conj_re, conj_im]; ring
-  · rw [div_im, mul_im, conj_re, conj_im]; ring
+  · rw [div_re, mul_re, conj_re, conj_im]
+    ring
+  · rw [div_im, mul_im, conj_re, conj_im]
+    ring
 
 /-- **The parts at `i ω`.** For every real `ω`: `Re F (i ω) = reNum (ω²) / absDen (ω²)`,
 `Im F (i ω) = ω imNum (ω²) / absDen (ω²)` and `|F (i ω)|² = absNum (ω²) / absDen (ω²)`, with
@@ -277,18 +279,14 @@ theorem not_holds_of_violated {E : ImmittanceBounds} {re im sq : ℚ}
   simp only [violated, Bool.or_eq_true, Option.any_eq_true, decide_eq_true_eq] at h
   rcases h with ((((⟨a, ha, h⟩ | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) | ⟨a, ha, h⟩) |
     ⟨a, ha, h⟩
-  · have := h1 a ha; rw [hre] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
-  · have := h2 a ha; rw [hre] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
-  · have := h3 a ha; rw [him] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
-  · have := h4 a ha; rw [him] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
-  · have := h5 a ha
-    have : (a : ℝ) * a ≤ sq := by rw [← hsq]; cast_nlinarith only [h.1, this]
-    exact absurd (by exact_mod_cast h.2) (not_lt.2 this)
-  · have := h6 a ha
-    rcases h with h | h
-    · cast_linarith only [h, this, norm_nonneg z]
-    · have : (sq : ℝ) ≤ a * a := by rw [← hsq]; nlinarith [norm_nonneg z]
-      exact absurd (by exact_mod_cast h) (not_lt.2 this)
+  · cast_linarith only [h1 a ha, hre, h]
+  · cast_linarith only [h2 a ha, hre, h]
+  · cast_linarith only [h3 a ha, him, h]
+  · cast_linarith only [h4 a ha, him, h]
+  · cast_nlinarith only [h5 a ha, hsq, h.1, h.2]
+  · rcases h with h | h
+    · cast_linarith only [h6 a ha, h, norm_nonneg z]
+    · cast_nlinarith only [h6 a ha, hsq, h, norm_nonneg z]
 
 end ImmittanceBounds
 
@@ -309,6 +307,30 @@ private theorem nonneg_of_nonnegOrZero {cs : List ℚ} {a : ℚ} {hi : Option �
   · simp
   · have := eval_nonneg_of_nonnegOn h hx
     rwa [eval_map_algebraMap] at this
+
+private theorem le_of_nonnegOrZero_sub {p q : List ℚ} {a : ℚ} {hi : Option ℚ} {x : ℝ}
+    (h : ((CoeffList.sub p q).isEmpty || nonnegOn (CoeffList.sub p q) a hi) = true)
+    (hx : x ∈ bandSet a hi) :
+    aeval x (ofCoeffList q) ≤ aeval x (ofCoeffList p) := by
+  simpa only [CoeffList.ofCoeffList_sub, map_sub, sub_nonneg] using nonneg_of_nonnegOrZero h hx
+
+private theorem le_div_of_nonnegOrZero {num den : List ℚ} {c a : ℚ} {hi : Option ℚ} {x : ℝ}
+    (h : ((CoeffList.sub num (CoeffList.smul c den)).isEmpty ||
+      nonnegOn (CoeffList.sub num (CoeffList.smul c den)) a hi) = true)
+    (hx : x ∈ bandSet a hi) (hQ : 0 < aeval x (ofCoeffList den)) :
+    (c : ℝ) ≤ aeval x (ofCoeffList num) / aeval x (ofCoeffList den) := by
+  rw [le_div_iff₀ hQ]
+  simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
+    le_of_nonnegOrZero_sub h hx
+
+private theorem div_le_of_nonnegOrZero {num den : List ℚ} {c a : ℚ} {hi : Option ℚ} {x : ℝ}
+    (h : ((CoeffList.sub (CoeffList.smul c den) num).isEmpty ||
+      nonnegOn (CoeffList.sub (CoeffList.smul c den) num) a hi) = true)
+    (hx : x ∈ bandSet a hi) (hQ : 0 < aeval x (ofCoeffList den)) :
+    aeval x (ofCoeffList num) / aeval x (ofCoeffList den) ≤ (c : ℝ) := by
+  rw [div_le_iff₀ hQ]
+  simpa only [CoeffList.ofCoeffList_smul, map_mul, aeval_C, eq_ratCast] using
+    le_of_nonnegOrZero_sub h hx
 
 /-- **The band check.** On the band `B` (with `0 ≤ B.lo`): `absDen` has no root, and each bound
 of `E`, with the denominator cleared, is a polynomial nonnegative on the band or identically zero
@@ -345,49 +367,26 @@ theorem encloses_of_checkOn {F : Immittance} {B : FreqBand} {E : ImmittanceBound
     have := eval_ne_zero_of_rootFreeOn hQ hu
     rwa [eval_map_algebraMap] at this
   have hQpos : 0 < Q := lt_of_le_of_ne (hQd ▸ normSq_nonneg _) hQne.symm
-  have hden : aeval ((ω : ℂ) * I) (ofCoeffList F.den) ≠ 0 := by
-    intro h0'; apply hQne; rw [hQd, h0', map_zero]
-  refine ⟨hden, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro c hc
-    have := nonneg_of_nonnegOrZero (hrl c hc) hu
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
-      eq_ratCast, sub_nonneg] at this
-    rw [hre, le_div_iff₀ hQpos]; exact this
-  · intro c hc
-    have := nonneg_of_nonnegOrZero (hrh c hc) hu
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
-      eq_ratCast, sub_nonneg] at this
-    rw [hre, div_le_iff₀ hQpos]; exact this
-  · intro c hc
-    have := nonneg_of_nonnegOrZero (hil c hc) hw
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, CoeffList.ofCoeffList_shift,
-      map_sub, map_mul, aeval_C, aeval_X, eq_ratCast, sub_nonneg, aeval_spreadSq,
-      pow_one] at this
-    rw [him, le_div_iff₀ hQpos]; exact this
-  · intro c hc
-    have := nonneg_of_nonnegOrZero (hih c hc) hw
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, CoeffList.ofCoeffList_shift,
-      map_sub, map_mul, aeval_C, aeval_X, eq_ratCast, sub_nonneg, aeval_spreadSq,
-      pow_one] at this
-    rw [him, div_le_iff₀ hQpos]; exact this
+  have hQω : 0 < aeval ω (ofCoeffList (spreadSq F.absDen)) := by
+    simpa only [aeval_spreadSq] using hQpos
+  have him' : (F.eval (ω * I)).im =
+      aeval ω (ofCoeffList (CoeffList.shift 1 (spreadSq F.imNum))) /
+        aeval ω (ofCoeffList (spreadSq F.absDen)) := by
+    simpa only [CoeffList.ofCoeffList_shift, map_mul, aeval_X, pow_one, aeval_spreadSq] using him
+  have hden : aeval ((ω : ℂ) * I) (ofCoeffList F.den) ≠ 0 :=
+    fun h0' => hQne (by rw [hQd, h0', map_zero])
+  refine ⟨hden, fun c hc => hre ▸ le_div_of_nonnegOrZero (hrl c hc) hu hQpos,
+    fun c hc => hre ▸ div_le_of_nonnegOrZero (hrh c hc) hu hQpos,
+    fun c hc => him' ▸ le_div_of_nonnegOrZero (hil c hc) hw hQω,
+    fun c hc => him' ▸ div_le_of_nonnegOrZero (hih c hc) hw hQω, ?_, ?_⟩
   · intro c hc
     obtain ⟨hc0, hP⟩ := hal c hc
-    have hc0' : (0 : ℝ) ≤ c := by exact_mod_cast hc0
-    have := nonneg_of_nonnegOrZero hP hu
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
-      eq_ratCast, sub_nonneg] at this
-    have hsq : (c : ℝ) ^ 2 ≤ ‖F.eval (ω * I)‖ ^ 2 := by
-      rw [habs, le_div_iff₀ hQpos, sq (c : ℝ)]; exact this
-    exact (pow_le_pow_iff_left₀ hc0' (norm_nonneg _) two_ne_zero).1 hsq
+    exact (pow_le_pow_iff_left₀ (by exact_mod_cast hc0) (norm_nonneg _) two_ne_zero).1
+      (by simpa only [habs, Rat.cast_mul, sq (c : ℝ)] using le_div_of_nonnegOrZero hP hu hQpos)
   · intro c hc
     obtain ⟨hc0, hP⟩ := hah c hc
-    have hc0' : (0 : ℝ) ≤ c := by exact_mod_cast hc0
-    have := nonneg_of_nonnegOrZero hP hu
-    simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
-      eq_ratCast, sub_nonneg] at this
-    have hsq : ‖F.eval (ω * I)‖ ^ 2 ≤ (c : ℝ) ^ 2 := by
-      rw [habs, div_le_iff₀ hQpos, sq (c : ℝ)]; exact this
-    exact (pow_le_pow_iff_left₀ (norm_nonneg _) hc0' two_ne_zero).1 hsq
+    exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by exact_mod_cast hc0) two_ne_zero).1
+      (by simpa only [habs, Rat.cast_mul, sq (c : ℝ)] using div_le_of_nonnegOrZero hP hu hQpos)
 
 /-! ### Violation witnesses -/
 
@@ -441,13 +440,12 @@ theorem verdict_holds (F : Immittance) (B : FreqBand) (E : ImmittanceBounds) :
       obtain ⟨⟨⟨h0, hB⟩, hQ⟩, hv⟩ := hf
       obtain ⟨hre, him, habs, hQd⟩ := F.parts_eval ω
       have hQ' : aeval ((ω : ℝ) ^ 2) (ofCoeffList F.absDen) ≠ 0 := by
-        rw [← Rat.cast_pow, aeval_ratCast, sq]; exact_mod_cast hQ
+        rw [← Rat.cast_pow, aeval_ratCast, sq]
+        exact_mod_cast hQ
       refine ⟨FreqBand.mem_of_memRat hB, fun h0' => hQ' (by rw [hQd, h0', map_zero]), ?_⟩
       intro hH
-      refine ImmittanceBounds.not_holds_of_violated hv ?_ ?_ ?_ (hH (by exact_mod_cast h0))
-      · rw [hre, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
-      · rw [him, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
-      · rw [habs, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
+      refine ImmittanceBounds.not_holds_of_violated hv ?_ ?_ ?_ (hH (by exact_mod_cast h0)) <;>
+        simp only [hre, him, habs, sq, ← Rat.cast_mul, aeval_ratCast, Rat.cast_div]
 
 end Immittance
 
@@ -460,39 +458,43 @@ private theorem forall_merge {x y : Option ℚ} {P : ℚ → Prop} {f : ℚ → 
     ∀ a ∈ x.merge f y, P a := by
   intro a ha
   cases x with
-  | none => rw [Option.merge_none_left] at ha; exact hy a ha
+  | none =>
+    rw [Option.merge_none_left] at ha
+    exact hy a ha
   | some u =>
     cases y with
-    | none => rw [Option.merge_none_right] at ha; exact hx a ha
+    | none =>
+      rw [Option.merge_none_right] at ha
+      exact hx a ha
     | some v =>
       rw [Option.merge_some_some, Option.mem_def, Option.some.injEq] at ha
       exact ha ▸ hf u v (hx u rfl) (hy v rfl)
 
 private theorem lo_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
     (hy : ∀ a ∈ y, (a : ℝ) ≤ t) : ∀ a ∈ x.merge max y, (a : ℝ) ≤ t :=
-  forall_merge (fun u v hu hv => by rw [Rat.cast_max]; exact max_le hu hv) hx hy
+  forall_merge (fun _ _ hu hv => (Rat.cast_max ..).trans_le (max_le hu hv)) hx hy
 
 private theorem hi_merge {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, t ≤ (a : ℝ))
     (hy : ∀ a ∈ y, t ≤ (a : ℝ)) : ∀ a ∈ x.merge min y, t ≤ (a : ℝ) :=
-  forall_merge (fun u v hu hv => by rw [Rat.cast_min]; exact le_min hu hv) hx hy
+  forall_merge (fun _ _ hu hv => (le_min hu hv).trans_eq (Rat.cast_min ..).symm) hx hy
+
+private theorem forall_map₂ {x y : Option ℚ} {P Q R : ℚ → Prop} {f : ℚ → ℚ → ℚ}
+    (hf : ∀ u v, P u → Q v → R (f u v)) (hx : ∀ a ∈ x, P a) (hy : ∀ b ∈ y, Q b) :
+    ∀ c ∈ Option.map₂ f x y, R c := by
+  intro c hc
+  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
+    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
+  exact hc ▸ hf _ _ hx hy
 
 private theorem lo_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ s)
     (hy : ∀ a ∈ y, (a : ℝ) ≤ t) :
-    ∀ a ∈ Option.map₂ (fun a b : ℚ => a + b) x y, (a : ℝ) ≤ s + t := by
-  intro a ha
-  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
-    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
-  rw [← ha]
-  cast_linarith only [hx, hy]
+    ∀ a ∈ Option.map₂ (fun a b : ℚ => a + b) x y, (a : ℝ) ≤ s + t :=
+  forall_map₂ (fun _ _ hu hv => by cast_linarith only [hu, hv]) hx hy
 
 private theorem hi_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, s ≤ (a : ℝ))
     (hy : ∀ a ∈ y, t ≤ (a : ℝ)) :
-    ∀ a ∈ Option.map₂ (fun a b : ℚ => a + b) x y, s + t ≤ (a : ℝ) := by
-  intro a ha
-  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
-    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
-  rw [← ha]
-  cast_linarith only [hx, hy]
+    ∀ a ∈ Option.map₂ (fun a b : ℚ => a + b) x y, s + t ≤ (a : ℝ) :=
+  forall_map₂ (fun _ _ hu hv => by cast_linarith only [hu, hv]) hx hy
 
 /-- The **tightened** bounds: the modulus is at least `|Re z|` and `|Im z|` and at most
 `max |reLo| |reHi| + max |imLo| |imHi|`, and both parts lie in `[-absHi, absHi]`. -/
@@ -514,13 +516,10 @@ private theorem lo_neg {x : Option ℚ} {t : ℝ} (hx : ∀ b ∈ x, t ≤ (b : 
   cast_linarith only [hx b hb]
 
 private theorem hi_rect {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
-    (hy : ∀ b ∈ y, t ≤ (b : ℝ)) : ∀ c ∈ Option.map₂ (fun a b => max |a| |b|) x y, |t| ≤ c := by
-  intro c hc
-  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
-    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
-  rw [← hc]
-  push_cast
-  exact abs_le_max_abs_abs hx hy
+    (hy : ∀ b ∈ y, t ≤ (b : ℝ)) : ∀ c ∈ Option.map₂ (fun a b => max |a| |b|) x y, |t| ≤ c :=
+  forall_map₂ (fun _ _ hu hv => by
+    rw [Rat.cast_max, Rat.cast_abs, Rat.cast_abs]
+    exact abs_le_max_abs_abs hu hv) hx hy
 
 /-- Tightening keeps every value that satisfies the bounds. -/
 theorem Holds.tighten {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.tighten.Holds z := by
@@ -530,16 +529,15 @@ theorem Holds.tighten {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.tight
   refine ⟨lo_merge h1 fun a ha => ?_, hi_merge h2 fun a ha => ?_, lo_merge h3 fun a ha => ?_,
     hi_merge h4 fun a ha => ?_, lo_merge (lo_merge (lo_merge (lo_merge h5 fun a ha => ?_)
       fun a ha => ?_) fun a ha => ?_) fun a ha => ?_, hi_merge h6 fun c hc => ?_⟩
-  · have := lo_neg h6 a ha; linarith [neg_abs_le z.re]
-  · have := h6 a ha; linarith [le_abs_self z.re]
-  · have := lo_neg h6 a ha; linarith [neg_abs_le z.im]
-  · have := h6 a ha; linarith [le_abs_self z.im]
-  · have := h1 a ha; linarith [le_abs_self z.re]
-  · have := lo_neg h2 a ha; linarith [neg_abs_le z.re]
-  · have := h3 a ha; linarith [le_abs_self z.im]
-  · have := lo_neg h4 a ha; linarith [neg_abs_le z.im]
-  · have := hi_add (hi_rect h1 h2) (hi_rect h3 h4) c hc
-    linarith [norm_le_abs_re_add_abs_im z]
+  · linarith [lo_neg h6 a ha, neg_abs_le z.re]
+  · linarith [h6 a ha, le_abs_self z.re]
+  · linarith [lo_neg h6 a ha, neg_abs_le z.im]
+  · linarith [h6 a ha, le_abs_self z.im]
+  · linarith [h1 a ha, le_abs_self z.re]
+  · linarith [lo_neg h2 a ha, neg_abs_le z.re]
+  · linarith [h3 a ha, le_abs_self z.im]
+  · linarith [lo_neg h4 a ha, neg_abs_le z.im]
+  · linarith [hi_add (hi_rect h1 h2) (hi_rect h3 h4) c hc, norm_le_abs_re_add_abs_im z]
 
 /-- **Bounds of a sum**: rectangular bounds add, `‖z₁ + z₂‖ ≤ absHi₁ + absHi₂`, and
 `‖z₁ + z₂‖ ≥ absLo₁ - absHi₂` and `≥ absLo₂ - absHi₁`; then `tighten`. -/
@@ -554,12 +552,8 @@ theorem Holds.tighten {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.tight
 
 private theorem lo_sub {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ s)
     (hy : ∀ b ∈ y, t ≤ (b : ℝ)) :
-    ∀ a ∈ Option.map₂ (fun a b : ℚ => a - b) x y, (a : ℝ) ≤ s - t := by
-  intro a ha
-  cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
-    Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
-  rw [← ha]
-  cast_linarith only [hx, hy]
+    ∀ a ∈ Option.map₂ (fun a b : ℚ => a - b) x y, (a : ℝ) ≤ s - t :=
+  forall_map₂ (fun _ _ hu hv => by cast_linarith only [hu, hv]) hx hy
 
 /-- **Composition for a sum** (series impedances, parallel admittances): if `z₁` and `z₂` satisfy
 `E₁` and `E₂`, then `z₁ + z₂` satisfies `E₁.add E₂`. -/
@@ -608,19 +602,26 @@ lower bound on the modulus there are no bounds. -/
     else {}
   | none => {}
 
-private theorem min_le_mul {a x p q t : ℝ} (hx : a ≤ x) (hp : 0 ≤ p) (hpt : p ≤ t) (htq : t ≤ q) :
-    min (a * p) (a * q) ≤ x * t := by
+private theorem lo_mul_interval {s : Option ℚ} {f : ℚ → ℚ} {x t : ℝ} {p q : ℚ}
+    (hx : ∀ u ∈ s, (f u : ℝ) ≤ x) (hp : (0 : ℝ) ≤ p) (hpt : (p : ℝ) ≤ t) (htq : t ≤ q) :
+    ∀ a ∈ s.map fun u => min (f u * p) (f u * q), (a : ℝ) ≤ x * t := by
+  intro a ha
+  obtain ⟨u, hu, rfl⟩ := Option.mem_map.1 ha
+  push_cast
   have ht : 0 ≤ t := hp.trans hpt
-  rcases le_total 0 a with ha | ha
-  · exact (min_le_left _ _).trans (by nlinarith)
-  · exact (min_le_right _ _).trans (by nlinarith)
+  rcases le_total 0 (f u : ℝ) with h | h
+  · exact (min_le_left _ _).trans (by nlinarith [hx u hu])
+  · exact (min_le_right _ _).trans (by nlinarith [hx u hu])
 
-private theorem mul_le_max {b x p q t : ℝ} (hx : x ≤ b) (hp : 0 ≤ p) (hpt : p ≤ t) (htq : t ≤ q) :
-    x * t ≤ max (b * p) (b * q) := by
-  have ht : 0 ≤ t := hp.trans hpt
-  rcases le_total 0 b with hb | hb
-  · exact (by nlinarith : x * t ≤ b * q).trans (le_max_right _ _)
-  · exact (by nlinarith : x * t ≤ b * p).trans (le_max_left _ _)
+private theorem hi_mul_interval {s : Option ℚ} {f : ℚ → ℚ} {x t : ℝ} {p q : ℚ}
+    (hx : ∀ u ∈ s, x ≤ (f u : ℝ)) (hp : (0 : ℝ) ≤ p) (hpt : (p : ℝ) ≤ t) (htq : t ≤ q) :
+    ∀ b ∈ s.map fun u => max (f u * p) (f u * q), x * t ≤ (b : ℝ) := by
+  intro b hb
+  obtain ⟨u, hu, rfl⟩ := Option.mem_map.1 hb
+  have h := lo_mul_interval (s := s) (f := fun v => -f v) (x := -x)
+    (fun v hv => by cast_linarith only [hx v hv]) hp hpt htq _ (Option.mem_map_of_mem _ hu)
+  simp only [neg_mul, min_neg_neg, Rat.cast_neg] at h
+  linarith
 
 /-- **Composition for the reciprocal** (from `Z` to `Y = 1 / Z`, or back): if `z` satisfies `E`,
 then `z⁻¹` satisfies `E.inv`. The bounds `E.inv` are empty unless `E` bounds `‖z‖` below by some
@@ -641,42 +642,33 @@ theorem Holds.inv {E : ImmittanceBounds} {z : ℂ} (h : E.Holds z) : E.inv.Holds
     set p : ℚ := (E.absHi.map fun H => 1 / (H * H)).getD 0
     obtain ⟨hp0, hpt⟩ : (0 : ℝ) ≤ p ∧ (p : ℝ) ≤ t := by
       rcases hH : E.absHi with _ | H
-      · simp only [p, hH, Option.map_none, Option.getD_none, Rat.cast_zero, t]
-        exact ⟨le_rfl, by positivity⟩
-      · have := h6 H hH
+      · exact ⟨by simp [p, hH], by simp [p, hH, t]⟩
+      · have hHz := h6 H hH
         simp only [p, hH, Option.map_some, Option.getD_some, Rat.cast_div, Rat.cast_one,
-          Rat.cast_mul, t]
-        rw [← sq]
-        exact ⟨div_nonneg zero_le_one (sq_nonneg _),
-          one_div_le_one_div_of_le (pow_pos hz 2) (pow_le_pow_left₀ (norm_nonneg _) this 2)⟩
-    have htq : t ≤ 1 / ((m : ℝ) * m) := by
-      rw [← sq]
-      exact one_div_le_one_div_of_le (pow_pos hm' 2) (pow_le_pow_left₀ hm'.le hmz 2)
-    have hre : z⁻¹.re = z.re * t := by
-      rw [inv_re, normSq_eq_norm_sq]; simp [t, div_eq_mul_inv]
-    have him : z⁻¹.im = -z.im * t := by
-      rw [inv_im, normSq_eq_norm_sq]; simp [t, div_eq_mul_inv]
-    refine Holds.tighten ⟨fun a ha => ?_, fun b hb => ?_, fun a ha => ?_, fun b hb => ?_,
-      fun a ha => ?_, fun b hb => ?_⟩
-    · obtain ⟨a, ha', rfl⟩ := Option.mem_map.1 ha
-      rw [hre]; push_cast
-      exact min_le_mul (h1 a ha') hp0 hpt htq
-    · obtain ⟨b, hb', rfl⟩ := Option.mem_map.1 hb
-      rw [hre]; push_cast
-      exact mul_le_max (h2 b hb') hp0 hpt htq
-    · obtain ⟨b, hb', rfl⟩ := Option.mem_map.1 ha
-      rw [him]; push_cast
-      exact min_le_mul (neg_le_neg (h4 b hb')) hp0 hpt htq
-    · obtain ⟨a, ha', rfl⟩ := Option.mem_map.1 hb
-      rw [him]; push_cast
-      exact mul_le_max (neg_le_neg (h3 a ha')) hp0 hpt htq
-    · obtain ⟨H, hH, rfl⟩ := Option.mem_map.1 ha
-      rw [norm_inv]; push_cast
-      exact one_div_le_one_div_of_le hz (h6 H hH) |>.trans_eq (one_div _)
-    · simp only [Option.mem_def, Option.some.injEq] at hb
+          ← sq, Rat.cast_pow, t]
+        exact ⟨by positivity, by gcongr⟩
+    have htq : t ≤ ((1 / (m * m) : ℚ) : ℝ) := by
+      simp only [t, Rat.cast_div, Rat.cast_one, ← sq, Rat.cast_pow]
+      gcongr
+    have hre : z⁻¹.re = z.re * t := by simp [inv_re, normSq_eq_norm_sq, t, div_eq_mul_inv]
+    have him : z⁻¹.im = -z.im * t := by simp [inv_im, normSq_eq_norm_sq, t, div_eq_mul_inv]
+    refine Holds.tighten ⟨hre ▸ lo_mul_interval (f := id) h1 hp0 hpt htq,
+      hre ▸ hi_mul_interval (f := id) h2 hp0 hpt htq,
+      him ▸ lo_mul_interval (f := Neg.neg)
+        (fun b hb => (Rat.cast_neg b).trans_le (neg_le_neg (h4 b hb))) hp0 hpt htq,
+      him ▸ hi_mul_interval (f := Neg.neg)
+        (fun a ha => (neg_le_neg (h3 a ha)).trans_eq (Rat.cast_neg a).symm) hp0 hpt htq,
+      ?_, ?_⟩
+    · intro a ha
+      obtain ⟨H, hH, rfl⟩ := Option.mem_map.1 ha
+      have hHz := h6 H hH
+      rw [norm_inv, inv_eq_one_div, Rat.cast_div, Rat.cast_one]
+      gcongr
+    · intro b hb
+      rw [Option.mem_def, Option.some.injEq] at hb
       subst hb
-      rw [norm_inv]; push_cast
-      exact (one_div ‖z‖ ▸ one_div_le_one_div_of_le hm' hmz)
+      rw [norm_inv, inv_eq_one_div, Rat.cast_div, Rat.cast_one]
+      gcongr
 
 end ImmittanceBounds
 
@@ -687,22 +679,23 @@ enclosure of `F + G` (series impedances or parallel admittances) in `E₁.add E�
 theorem Encloses.add {F G : Immittance} {E₁ E₂ : ImmittanceBounds} {s : ℂ}
     (h₁ : F.Encloses E₁ s) (h₂ : G.Encloses E₂ s) : (F + G).Encloses (E₁.add E₂) s := by
   refine ⟨?_, ?_⟩
-  · rw [add_den, CoeffList.ofCoeffList_mul, map_mul]; exact mul_ne_zero h₁.1 h₂.1
-  · rw [eval_add h₁.1 h₂.1]; exact h₁.2.add h₂.2
+  · rw [add_den, CoeffList.ofCoeffList_mul, map_mul]
+    exact mul_ne_zero h₁.1 h₂.1
+  · rw [eval_add h₁.1 h₂.1]
+    exact h₁.2.add h₂.2
 
 /-- **The switch between impedance and admittance**: an enclosure of `F` at `s` whose bounds keep
 `‖F (s)‖ ≥ m > 0` (`awayFromZero`) gives an enclosure of `F⁻¹` in `E.inv`. -/
 theorem Encloses.inv {F : Immittance} {E : ImmittanceBounds} {s : ℂ} (h : F.Encloses E s)
     (hm : E.awayFromZero = true) : F⁻¹.Encloses E.inv s := by
-  refine ⟨?_, ?_⟩
-  · simp only [ImmittanceBounds.awayFromZero, Option.any_eq_true, decide_eq_true_eq] at hm
-    obtain ⟨m, hm, hm0⟩ := hm
-    obtain ⟨-, -, -, -, h5, -⟩ := h.2
-    have hpos : (0 : ℝ) < ‖F.eval s‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le (h5 m hm)
-    intro h0
-    rw [inv_den] at h0
-    simp [eval, h0] at hpos
-  · rw [eval_inv]; exact h.2.inv
+  refine ⟨?_, eval_inv F s ▸ h.2.inv⟩
+  simp only [ImmittanceBounds.awayFromZero, Option.any_eq_true, decide_eq_true_eq] at hm
+  obtain ⟨m, hm, hm0⟩ := hm
+  obtain ⟨-, -, -, -, h5, -⟩ := h.2
+  have hpos : (0 : ℝ) < ‖F.eval s‖ := (by exact_mod_cast hm0 : (0 : ℝ) < m).trans_le (h5 m hm)
+  intro h0
+  rw [inv_den] at h0
+  simp [eval, h0] at hpos
 
 /-- An enclosure moves to an immittance with the same value (`sameAs`) whose denominator is
 nonzero at `s`. -/

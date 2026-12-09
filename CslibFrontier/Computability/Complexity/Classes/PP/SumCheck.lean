@@ -21,12 +21,12 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Direct CNF arithmetization and sum-check over small primes
@@ -350,7 +350,7 @@ private theorem natDegree_cnfPoly_ptPoly_le (vs : List ℕ) (j : ℕ) (pt : ℕ 
     (cnfPoly vs (ptPoly j pt) φ).natDegree ≤ φ.vars.length := by
   have hlit (l : Literal ℕ) : (falsLitPoly vs (ptPoly j pt) l).natDegree ≤ 1 := by
     unfold falsLitPoly ptPoly
-    split_ifs <;> compute_degree!
+    split_ifs <;> nat_degree
   rw [cnfPoly, CNF.length_vars]
   refine (Polynomial.natDegree_list_prod_le _).trans ?_
   rw [List.map_map]
@@ -936,10 +936,8 @@ private theorem foldl_sumCheckStep_complete (φ : CNF ℕ) {p : ℕ} [Fact p.Pri
         List.mem_singleton.1 h ▸ Nat.mod_lt z hp.pos) ?_
     have hdeg : (partialSumPoly φ (r.map (Nat.cast : ℕ → ZMod p))).degree <
         (Finset.range (D + 1)).card := by
-      rw [Finset.card_range]
-      exact (Polynomial.degree_le_natDegree.trans
-        (WithBot.coe_le_coe.2 (natDegree_partialSumPoly_le φ _))).trans_lt
-        (WithBot.coe_lt_coe.2 (Nat.lt_succ_self D))
+      have := natDegree_partialSumPoly_le φ (r.map (Nat.cast : ℕ → ZMod p))
+      nat_degree
     have hcongr : Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => (v : ZMod p))
           (fun u => (ys.getD u 0 : ZMod p)) =
         partialSumPoly φ (r.map Nat.cast) := by
@@ -1002,12 +1000,8 @@ theorem mul_card_filter_binaryValue_mod_le {W p : ℕ} (hp : 0 < p) (hpW : p ≤
 private theorem natDegree_lagrange_interpolate_le {p D : ℕ} [Fact p.Prime] (hD : D < p)
     (r : ℕ → ZMod p) :
     (Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => (v : ZMod p)) r).natDegree ≤ D := by
-  have hlt := Lagrange.degree_interpolate_lt r (natCast_injOn_range hD)
-  rw [Finset.card_range] at hlt
-  by_cases h0 : Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => (v : ZMod p)) r = 0
-  · simp [h0]
-  · rw [Polynomial.degree_eq_natDegree h0] at hlt
-    exact Nat.lt_succ_iff.1 (WithBot.coe_lt_coe.1 hlt)
+  have := Lagrange.degree_interpolate_lt r (natCast_injOn_range hD)
+  nat_degree
 
 /-- **Single-round sum-check soundness split**: when the prover's univariate evaluations `ys` pass
 `(ys[0] + ys[1]) % p = c % p` against a false claim `c ≠ partialSum φ r`, there is a finite bad

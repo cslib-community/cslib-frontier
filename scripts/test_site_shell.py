@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from contextlib import closing, redirect_stdout
+import gc
 import importlib.util
 import io
 import json
@@ -14,6 +15,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -1045,6 +1047,103 @@ class InlineMarkdownScannerTests(unittest.TestCase):
         for invalid in ("- * _", "    ---", "--", "-   " * 2000 + "!"):
             with self.subTest(invalid=invalid[:24]):
                 self.assertIsNone(site_shell.HR_RE.match(invalid))
+
+    @staticmethod
+    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
+        fn(payload)
+        best = float("inf")
+        for _ in range(repeats):
+            gc.collect()
+            t0 = time.process_time()
+            fn(payload)
+            dt = (time.process_time() - t0) * 1000.0
+            if dt < best:
+                best = dt
+        return best
+
+    def test_slugify_title_strip_and_html_scanners_edge_cases(self):
+        # Empty parens/brackets, nested brackets, ref links, and HTML tags match CommonMark behavior.
+        self.assertEqual(site_shell.slugify_heading("[Foo](https://a) and [Bar]()", {}), "foo-and-bar")
+        self.assertEqual(site_shell.slugify_heading("[Foo][ref] and [Bar][]", {}), "foo-and-bar")
+        self.assertEqual(site_shell.slugify_heading("[[nested](url) `code` <em>hi</em>", {}), "nested-code-hi")
+        self.assertEqual(
+            site_shell.strip_markdown_inline("See [One](a) [Two]() [Three][r] [Four][] **bold**"),
+            "See One Two Three Four bold",
+        )
+        self.assertEqual(site_shell.clean_html_text("<> <b>hi</b> <unclosed"), "<> hi <unclosed")
+
+        # Title suffix stripping across dashes, multiline, trailing newlines, and non-matching text.
+        self.assertEqual(
+            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier", "—–-", "A Guide to cslib-frontier"),
+            "Chapter 1",
+        )
+        self.assertEqual(
+            site_shell._strip_title_suffix("Chapter 1 —\nA Guide to cslib-frontier", "—–-", "A Guide to cslib-frontier"),
+            "Chapter 1",
+        )
+        self.assertEqual(
+            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier\n", "—–-", "A Guide to cslib-frontier"),
+            "Chapter 1",
+        )
+        self.assertEqual(
+            site_shell._strip_title_suffix("Chapter 1 — A Guide to cslib-frontier\nMore", "—–-", "A Guide to cslib-frontier"),
+            "Chapter 1 — A Guide to cslib-frontier\nMore",
+        )
+        self.assertEqual(
+            site_shell._strip_title_suffix("Map · cslib-frontier docs", "·—–-", "cslib-frontier"),
+            "Map",
+        )
+
+        # ATX headings, table separator rows, and HTML block/tag extractors.
+        self.assertEqual(site_shell._match_heading("## Title ## "), (2, "Title"))
+        self.assertEqual(site_shell._match_heading("# a # #"), (1, "a #"))
+        self.assertEqual(site_shell._match_heading("# ###"), (1, "#"))
+        self.assertIsNone(site_shell._match_heading("    # indented"))
+        self.assertIsNotNone(site_shell.TABLE_SEP_RE.match("| --- | :---: | ---: |"))
+        self.assertIsNone(site_shell.TABLE_SEP_RE.match("   | --- |"))
+        self.assertEqual(
+            list(site_shell._iter_th_row_contents('<th scope="row">P</th><th scope="row" class="x">NP</th><th scope="row"a>bad</th>')),
+            ["P", "NP"],
+        )
+        self.assertEqual(
+            site_shell.extract_page_title(Path("p.html"), "<TITLE>My <b>Title</b></TITLE>"),
+            "My Title",
+        )
+        self.assertEqual(
+            site_shell.extract_page_title(Path("p.html"), "<title>unclosed <h1 class='t'>Fall back</h1>"),
+            "Fall back",
+        )
+        self.assertEqual(
+            site_shell._strip_delimited_blocks(
+                f"a{site_shell.SHELL_HEAD_START}x{site_shell.SHELL_HEAD_END}b{site_shell.SHELL_HEAD_START}c",
+                site_shell.SHELL_HEAD_START,
+                site_shell.SHELL_HEAD_END,
+            ),
+            f"ab{site_shell.SHELL_HEAD_START}c",
+        )
+
+    def test_slugify_title_and_html_scanners_linear_scaling_adversarial(self):
+        cases = (
+            ("slugify_[a](", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a](" * (n // 4)),
+            ("slugify_[a][", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a][" * (n // 4)),
+            ("slugify_[a", lambda s: site_shell.slugify_heading(s, {}), lambda n: "[a" * (n // 2)),
+            ("slugify_<a", lambda s: site_shell.slugify_heading(s, {}), lambda n: "<a" * (n // 2)),
+            ("strip_md_inline_[a](", site_shell.strip_markdown_inline, lambda n: "[a](" * (n // 4)),
+            ("guide_title_spaces", lambda s: site_shell._strip_title_suffix(s, "—–-", "A Guide to cslib-frontier"), lambda n: " " * n + "x"),
+            ("subsite_title_spaces", lambda s: site_shell._strip_title_suffix(s, "·—–-", "cslib-frontier"), lambda n: " " * n + "x"),
+            ("heading_hashes", site_shell._match_heading, lambda n: "# a" + "#" * n + "x"),
+            ("table_sep_spaces", site_shell.TABLE_SEP_RE.match, lambda n: " " * n + "x"),
+            ("title_open_unclosed", lambda s: site_shell.extract_page_title(Path("p.html"), s), lambda n: "<title>" * (n // 7)),
+            ("h1_open_unclosed", lambda s: site_shell.extract_page_title(Path("p.html"), s), lambda n: "<h1 " * (n // 4)),
+            ("shell_head_unclosed", lambda s: site_shell._strip_delimited_blocks(s, site_shell.SHELL_HEAD_START, site_shell.SHELL_HEAD_END), lambda n: site_shell.SHELL_HEAD_START * (n // 23)),
+            ("th_row_unclosed", lambda s: list(site_shell._iter_th_row_contents(s)), lambda n: '<th scope="row">' * (n // 16)),
+        )
+        for label, fn, gen in cases:
+            with self.subTest(case=label):
+                t16 = self._min_cpu_ms(fn, gen(16384))
+                t64 = self._min_cpu_ms(fn, gen(65536))
+                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
+                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
 
 
 if __name__ == "__main__":

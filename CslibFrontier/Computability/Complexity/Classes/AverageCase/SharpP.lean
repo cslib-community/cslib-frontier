@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 import CslibFrontier.Computability.Complexity.Classes.Counting.OracleSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.WordCount
@@ -193,22 +190,8 @@ private theorem computableInPolyTime_recoveredCount {num den : List Bool → ℕ
     (hnum : ComputableInPolyTime num encBits encNat)
     (hden : ComputableInPolyTime den encBits encNat) :
     ComputableInPolyTime (recoveredCount p num den) encBits encNat := by
-  have hpow : ComputableInPolyTime (fun x : List Bool => 2 ^ (x.length + p.eval x.length))
-      encBits encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      (ComputableInPolyTime.unary_add' .length_bits
-        ((ComputableInPolyTime.unary_eval p).comp .length_bits))
-  have hmul {f g : List Bool → ℕ} (hf : ComputableInPolyTime f encBits encNat)
-      (hg : ComputableInPolyTime g encBits encNat) :
-      ComputableInPolyTime (fun x => f x * g x) encBits encNat :=
-    ComputableInPolyTime.binary_mul.comp (hf.prod hg)
-  have hat {g : List Bool → ℕ} (hg : ComputableInPolyTime g encBits encNat) (b : Bool) :
-      ComputableInPolyTime (fun x => g (x ++ [b])) encBits encNat :=
-    hg.comp (by fun_prop)
-  exact ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_sub' (hmul (hmul hpow (hat hnum true)) (hat hden false))
-      (hmul (hmul hpow (hat hnum false)) (hat hden true)))
-    (hmul (hat hden true) (hat hden false))
+  unfold recoveredCount
+  fun_prop
 
 /-- If the cumulative distribution of the counting ensemble is `num / den`, the count of `x` is
 `recoveredCount p num den x`. -/

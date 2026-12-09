@@ -23,27 +23,25 @@ This module establishes the parameter-free runtime envelopes (`WhpLargeEnv`, `Wh
 `WhpSmallEnv`, `WhpSmallEnvGen`), `Succinct.ValidProg` primitive admissibility lemmas, packed-array
 safety projections, SWAR word-lane `Memory.Prog` subroutines (`laneGetGenProg`,
 `wordTakeLowGenProg`, `wordDropLowGenProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`,
-`wordUpdateAtGenProg`, `swarRankScalarProg`, `splitFullNodeScalarProg`, `swarRankGenProg`), and
-packed B+-tree slice/node accessors (`resetBTreeSliceGenProg`, `readBTreeNodeGenProg`,
-`writeBTreeNodeGenProg`), all certified over `Basis.exact` with zero local work via `realize`.
+`wordUpdateAtGenProg`, `swarRankScalarProg`, `splitFullNodeScalarProg`), and packed B+-tree
+slice reset (`resetBTreeSliceGenProg`), all certified over `Basis.exact` with zero local
+work via `realize`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.WhpLargeEnv`,
   `WhpLargeEnvGen`, `WhpSmallEnv`, `WhpSmallEnvGen`: runtime parameter envelopes.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.swarRankScalarProg`,
-  `splitFullNodeScalarProg`, `swarRankGenProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`,
-  `wordUpdateAtGenProg`: certified `O(1)` SWAR `Memory.Prog` helpers.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.resetBTreeSliceGenProg`,
-  `readBTreeNodeGenProg`, `writeBTreeNodeGenProg`: packed B+-tree slice header and node
-  `Memory.Prog` accessors.
+  `splitFullNodeScalarProg`, `wordInsertAtGenProg`, `wordDeleteAtGenProg`, `wordUpdateAtGenProg`:
+  certified `O(1)` SWAR `Memory.Prog` helpers.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.resetBTreeSliceGenProg`:
+  packed B+-tree slice header reset `Memory.Prog` primitive.
 
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_swarRankScalar`,
-  `realizesBounded_splitFullNodeScalar`, `realizes_swarRankGen`, `realizes_readBTreeNodeGen`,
-  `realizes_writeBTreeNodeGen`, `realizes_resetBTreeSliceGen`: parameter-free
-  `RealizesBounded .exact` / `Realizes .exact` certificates.
+  `realizesBounded_splitFullNodeScalar`, `realizes_resetBTreeSliceGen`:
+  parameter-free `RealizesBounded .exact` / `Realizes .exact` certificates.
 -/
 
 public section
@@ -51,10 +49,8 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
@@ -771,14 +767,6 @@ theorem realizesBounded_wordUpdateAtGen :
     | (simp only [Nat.one_shiftLeft]
        exact (wordUpdateAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
 
-theorem realizes_wordUpdateAtGen :
-    Realizes .exact wordUpdateAtGenProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w (((W, j), v), word) _ => ∃ m, 0 < W ∧ j < m ∧ m * W < w ∧
-        v < 2 ^ W ∧ word < 2 ^ (m * W))
-      (fun _ _ => 0) :=
-  realizesBounded_wordUpdateAtGen.toRealizes
-
 /-- Borrow-free subtraction definedness and upper bound for `swarRank`. -/
 private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
     (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
@@ -808,15 +796,6 @@ private theorem swarRank_lhs_bounds {fpBits m q keysWord : ℕ}
         ≤ (2 ^ W - 1) * ((2 ^ (m * W) - 1) / (2 ^ W - 1)) := Nat.mul_le_mul_right _ h2W
       _ ≤ 2 ^ (m * W) - 1 := Nat.mul_div_le _ _
       _ < 2 ^ (m * W) := Nat.sub_lt (Nat.two_pow_pos _) one_pos
-
-/-- Precondition for `swarRankGenProg` (`d = (cp, ((m, q), keysWord))`). -/
-@[expose] def SwarRankGenPre (w : ℕ) : WhpCoreParams × ((ℕ × ℕ) × ℕ) → Memory.State → Prop
-  | (cp, ((m, q), kw)), _ =>
-    (∃ base, WhpLargeEnvGen w cp base) ∧
-    m < wpCapLanes cp ∧
-    q < wpPowFp cp ∧
-    kw < 2 ^ (m * wpWKey cp) ∧
-    (∀ j < m, laneGet (wpWKey cp) kw j < wpPowFp cp)
 
 /-- Scalar-parameterized SWAR rank (`d = ((fp, t), ((m, q), kw))`), computing
 `swarRank fp (2 * t) m q kw`. -/
@@ -916,69 +895,6 @@ theorem realizesBounded_swarRankScalar :
         convert hconv using 2
         omega))
 
-/-- Parameter-free `swarRank` (`d = (cp, ((m, q), keysWord))`). -/
-@[expose] def swarRankGenProg : WhpCoreParams × ((ℕ × ℕ) × ℕ) → Memory.Prog ℕ
-  | (cp, ((m, q), kw)) => swarRankScalarProg ((wpFpBits cp, wpTMin cp), ((m, q), kw))
-
-theorem swarRankGenProg_eq_pure {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
-    (m q keysWord : ℕ) :
-    swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord)) =
-      pure (swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord) := by
-  simp only [swarRankGenProg, wp_large_fpBits hth, wp_large_tMin hth, swarRankScalarProg_eq_pure]
-
-theorem clientResult_swarRankGenProg {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
-    (m q keysWord : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s
-      (swarRankGenProg (mkWhpCoreParams c U V w n_max, ((m, q), keysWord))) =
-      swarRank (fpBitsWhp n_max) (2 * tMinWhp n_max) m q keysWord := by
-  rw [swarRankGenProg_eq_pure hth, StateTransitionSpec.clientResult_pure]
-
-theorem clientState_swarRankGenProg (d : WhpCoreParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (swarRankGenProg d) = s := rfl
-
-@[simp]
-theorem memoryCost_swarRankGenProg (d : WhpCoreParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
-    memoryCost (swarRankGenProg d) s = 0 := rfl
-
-private theorem realizesBounded_swarRankGen :
-    RealizesBounded .exact swarRankGenProg
-      (WordEncoding.encode (α := WhpCoreParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := ℕ))
-      SwarRankGenPre
-      (fun _ _ => 0) := by
-  realize [realizesBounded_swarRankScalar]
-  all_goals
-    rcases d with ⟨cp, ⟨⟨m, q⟩, kw⟩⟩
-    obtain ⟨⟨base, c, U, V, w₀, n_max, henv, rfl⟩, hm, hq, hkw, hlanes⟩ := h
-    have hth := henv.2.2.2.1
-  · have ht8 := eight_le_tMinWhp hth
-    rw [wp_large_tMin hth]
-    omega
-  · rw [wp_large_tMin hth, wp_large_fpBits hth]
-    exact ((swarConvBits_lt_log hth).trans henv.log_lt_w).le
-  · dsimp only
-    rw [wp_large_tMin hth]
-    rw [wp_large_capLanes hth] at hm
-    exact hm
-  · dsimp only
-    rw [wp_large_fpBits hth]
-    rw [wp_large_powFp hth] at hq
-    exact hq
-  · dsimp only
-    rw [wp_large_wKey hth] at hkw
-    rw [wp_large_fpBits hth]
-    exact hkw
-  · dsimp only
-    rw [wp_large_wKey hth, wp_large_powFp hth] at hlanes
-    rw [wp_large_fpBits hth]
-    exact hlanes
-
-theorem realizes_swarRankGen :
-    Realizes .exact swarRankGenProg
-      (WordEncoding.encode (α := WhpCoreParams × ((ℕ × ℕ) × ℕ))) (WordEncoding.encode (α := ℕ))
-      SwarRankGenPre
-      (fun _ _ => 0) :=
-  realizesBounded_swarRankGen.toRealizes
-
 /-- Scalar-parameterized `splitFullNode` (`d = (((wK, wV), t), nd)`), returning
 `(left, (sep, right))`. -/
 @[expose] def splitFullNodeScalarProg :
@@ -1073,7 +989,7 @@ theorem realizesBounded_splitFullNodeScalar :
     | exact (by omega : 2 < w).trans Nat.lt_two_pow_self
     | exact (show _ < w by omega).trans Nat.lt_two_pow_self
 
-/-! ## Section 3: Packed B+-Tree Slice Header and Node `Memory.Prog` Primitives -/
+/-! ## Section 3: Packed B+-Tree Slice Header Reset Primitive -/
 
 /-- Arithmetic fit and packed-array safety bounds for bucket-metadata accesses under
 `WhpLargeEnvGen`. -/
@@ -1108,20 +1024,6 @@ private theorem sliceNodeIdx_lt {n_max sIdx v : ℕ} (hsIdx : sIdx < 3 * numBuck
   calc sIdx * nSliceWhp n_max + v < (sIdx + 1) * nSliceWhp n_max := by
         rw [Nat.add_one_mul]; omega
     _ ≤ totalBTreeNodesWhp n_max := Nat.mul_le_mul_right _ hsIdx
-
-/-- The three packed B-tree node arrays end inside the large-regime region. -/
-private theorem btNodeSegs_le (c U V w n_max base : ℕ) :
-    base + offBtMeta c U V w n_max +
-        packedWords (totalBTreeNodesWhp n_max) (nodeMetaBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max ∧
-    base + offBtKeys c U V w n_max +
-        packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max ∧
-    base + offBtVals c U V w n_max +
-        packedWords (totalBTreeNodesWhp n_max) (valsWordBitsWhp n_max) w ≤
-      base + largeSpaceWhp c U V w n_max := by
-  have hseg := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.2.2
-  omega
 
 theorem resetBTreeSliceGenProg_spec {c U V w n_max base sIdx : ℕ}
     {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
@@ -1214,308 +1116,6 @@ theorem realizes_resetBTreeSliceGen :
       (fun w ((cp, base), sIdx) _ => WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp)
       (fun _ _ => 0) :=
   realizesBounded_resetBTreeSliceGen.toRealizes
-
-/-- Read `(metaWord, (keysWord, valsWord))` of node `u = d.2` in slice `sIdx = d.1.2`. -/
-@[expose] def readBTreeNodeGenProg :
-    ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
-  | (((cp, base), sIdx), u) => do
-    let idx ← pure (sIdx * wpNSlice cp + u)
-    let mW ← readPackedGenProg (((base, wpOffBtMeta cp),
-      (wpNodeMetaBits cp, wpW cp)), idx)
-    let kW ← readPackedGenProg (((base, wpOffBtKeys cp),
-      (wpKeysWordBits cp, wpW cp)), idx)
-    let vW ← readPackedGenProg (((base, wpOffBtVals cp),
-      (wpValsWordBits cp, wpW cp)), idx)
-    pure (mW, (kW, vW))
-
-theorem memoryCost_readBTreeNodeGenProg (d : ((WhpCoreParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (readBTreeNodeGenProg d) s = 6 := rfl
-
-theorem readBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {sl : BTreeSlice}
-    {s : Memory.State} (hth : whpThreshold c ≤ n_max) (hw : 0 < w)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max) (hu : u < sl.alloc)
-    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl s.mem) :
-    let prog := readBTreeNodeGenProg (((mkWhpCoreParams c U V w n_max, base), sIdx), u)
-    (Memory.spec 0).clientState s prog = s ∧
-    (Memory.spec 0).clientResult s prog =
-      ((sl.nodes u).metaWord, ((sl.nodes u).keysWord, (sl.nodes u).valsWord)) ∧
-    memoryCost prog s = 6 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hu_ns : u < nSliceWhp n_max := hu.trans_le hrep.1
-  have hidx := sliceNodeIdx_lt hsIdx hu_ns
-  obtain ⟨hsegM, hsegK, hsegV⟩ := btNodeSegs_le c U V w n_max base
-  obtain ⟨hndM, hndK, hndV⟩ := hrep.2.2.2 u hu
-  unfold readBTreeNodeGenProg
-  simp only [wp_large_nSlice hth, wp_large_offBtMeta hth, wp_large_offBtKeys hth,
-    wp_large_offBtVals hth, wp_large_nodeMetaBits hth, wp_large_keysWordBits hth,
-    wp_large_valsWordBits hth, wp_large_w hth, pure_bind]
-  refine ⟨rfl, ?_, rfl, ?_⟩
-  · dsimp only [readPackedGenProg]
-    rw [clientResult_bind, clientState_readPackedProg,
-      clientResult_bind, clientState_readPackedProg,
-      clientResult_bind, clientState_readPackedProg,
-      clientResult_readPackedProg, clientResult_readPackedProg, clientResult_readPackedProg,
-      StateTransitionSpec.clientResult_pure, hndM, hndK, hndV]
-  · exact validProg_bind (validProg_readPacked hw hidx hsegM)
-      (validProg_bind (validProg_readPacked hw hidx hsegK)
-        (validProg_bind (validProg_readPacked hw hidx hsegV) (validProg_pure _)))
-
-/-- Index fit and packed-array safety bounds for B-tree node accesses under `WhpLargeEnvGen`. -/
-private theorem btNode_realize_bounds {w base sIdx u : ℕ} {cp : WhpCoreParams}
-    (henv : WhpLargeEnvGen w cp base) (hsIdx : sIdx < 3 * wpM cp) (hu : u < wpNSlice cp) :
-    let idx := sIdx * wpNSlice cp + u
-    Fits w idx ∧
-    (∃ N, w = wpW cp ∧ 0 < w ∧ wpNodeMetaBits cp ≤ w ∧ idx < N ∧
-      Fits w (base + wpOffBtMeta cp + packedWords N (wpNodeMetaBits cp) w)) ∧
-    (∃ N, w = wpW cp ∧ 0 < w ∧ wpKeysWordBits cp ≤ w ∧ idx < N ∧
-      Fits w (base + wpOffBtKeys cp + packedWords N (wpKeysWordBits cp) w)) ∧
-    (∃ N, w = wpW cp ∧ 0 < w ∧ wpValsWordBits cp ≤ w ∧ idx < N ∧
-      Fits w (base + wpOffBtVals cp + packedWords N (wpValsWordBits cp) w)) := by
-  obtain ⟨c, U, V, w₀, n_max, he, rfl⟩ := henv
-  have hth := he.2.2.2.1
-  simp only [wp_large_M hth, wp_large_nSlice hth, wp_large_offBtMeta hth,
-    wp_large_offBtKeys hth, wp_large_offBtVals hth, wp_large_nodeMetaBits hth,
-    wp_large_keysWordBits hth, wp_large_valsWordBits hth, wp_large_w hth] at hsIdx hu ⊢
-  have hidx := sliceNodeIdx_lt hsIdx hu
-  exact ⟨he.fits_of_le_n_max (hidx.le.trans (totalBTreeNodesWhp_le_n_max hth)),
-    he.btMeta_safe hidx, he.btKeys_safe hidx, he.btVals_safe hidx⟩
-
-private theorem realizesBounded_readBTreeNodeGen :
-    RealizesBounded .exact readBTreeNodeGenProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w (((cp, base), sIdx), u) _ => WhpLargeEnvGen w cp base ∧
-        sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) := by
-  realize [realizesBounded_readPackedGen]
-  all_goals
-    obtain ⟨hfit, hm, hk, hv⟩ := btNode_realize_bounds h.1 h.2.1 h.2.2
-    first | exact hfit | exact hm | exact hk | exact hv
-
-theorem realizes_readBTreeNodeGen :
-    Realizes .exact readBTreeNodeGenProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w (((cp, base), sIdx), u) _ => WhpLargeEnvGen w cp base ∧
-        sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) :=
-  realizesBounded_readBTreeNodeGen.toRealizes
-
-/-- Write `(metaWord, (keysWord, valsWord)) = d.2` to node `u = d.1.2` in slice `sIdx = d.1.1.2`. -/
-@[expose] def writeBTreeNodeGenProg :
-    (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
-  | ((((cp, base), sIdx), u), (mW, (kW, vW))) => do
-    let idx ← pure (sIdx * wpNSlice cp + u)
-    writePackedGenProg ((((base, wpOffBtMeta cp),
-      (wpNodeMetaBits cp, wpW cp)), idx), mW)
-    writePackedGenProg ((((base, wpOffBtKeys cp),
-      (wpKeysWordBits cp, wpW cp)), idx), kW)
-    writePackedGenProg ((((base, wpOffBtVals cp),
-      (wpValsWordBits cp, wpW cp)), idx), vW)
-
-theorem memoryCost_writeBTreeNodeGenProg
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))) (s : Memory.State) :
-    memoryCost (writeBTreeNodeGenProg d) s = 12 := rfl
-
-theorem writeBTreeNodeGenProg_spec {c U V w n_max base sIdx u : ℕ} {nd : BTreeNode}
-    {s : Memory.State} (henv : WhpLargeEnv c U V w n_max w base)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max) (hu : u < nSliceWhp n_max)
-    (hm_lt : nd.metaWord < 2 ^ nodeMetaBitsWhp n_max)
-    (hk_lt : nd.keysWord < 2 ^ keysWordBitsWhp n_max)
-    (hv_lt : nd.valsWord < 2 ^ valsWordBitsWhp n_max) :
-    let prog := writeBTreeNodeGenProg
-      ((((mkWhpCoreParams c U V w n_max, base), sIdx), u),
-        (nd.metaWord, (nd.keysWord, nd.valsWord)))
-    let s' := (Memory.spec 0).clientState s prog
-    s'.frontier = s.frontier ∧
-    memoryCost prog s = 12 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    (∀ sl : BTreeSlice, sl.alloc ≤ nSliceWhp n_max →
-      (∀ v < sl.alloc, v ≠ u →
-        let idx_v := sIdx * nSliceWhp n_max + v
-        readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w s.mem idx_v =
-          (sl.nodes v).metaWord ∧
-        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w s.mem idx_v =
-          (sl.nodes v).keysWord ∧
-        readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w s.mem idx_v =
-          (sl.nodes v).valsWord) →
-      ∀ v < sl.alloc,
-        let idx_v := sIdx * nSliceWhp n_max + v
-        let nd_v := Function.update sl.nodes u nd v
-        readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w s'.mem idx_v =
-          nd_v.metaWord ∧
-        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w s'.mem idx_v =
-          nd_v.keysWord ∧
-        readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w s'.mem idx_v =
-          nd_v.valsWord) ∧
-    (∀ sIdx' < 3 * numBucketsWhp n_max, sIdx' ≠ sIdx → ∀ sl',
-      BTreeSliceMemRep base c U V w n_max sIdx' sl' s.mem →
-      BTreeSliceMemRep base c U V w n_max sIdx' sl' s'.mem) ∧
-    (∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
-      s'.mem a = s.mem a) := by
-  have hth := henv.2.2.2.1
-  have hw := henv.2.1
-  have hch := largeOffsetChain c U V w n_max
-  have hnm_le : nodeMetaBitsWhp n_max ≤ w := by
-    have h1 := log_ge_mul_ell hth
-    have h2 := one_le_logLogFactor n_max
-    have h3 := henv.log_lt_w
-    unfold nodeMetaBitsWhp; omega
-  have hkw_le : keysWordBitsWhp n_max ≤ w := henv.keysWordBits_lt_w.le
-  have hvw_le : valsWordBitsWhp n_max ≤ w := henv.valsWordBits_lt_w.le
-  set idx := sIdx * nSliceWhp n_max + u
-  have hidx : idx < totalBTreeNodesWhp n_max := sliceNodeIdx_lt hsIdx hu
-  unfold writeBTreeNodeGenProg
-  simp only [wp_large_nSlice hth, wp_large_offBtMeta hth, wp_large_offBtKeys hth,
-    wp_large_offBtVals hth, wp_large_nodeMetaBits hth, wp_large_keysWordBits hth,
-    wp_large_valsWordBits hth, wp_large_w hth, pure_bind]
-  set mem₁ := writePacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w
-    s.mem idx nd.metaWord
-  set mem₂ := writePacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w
-    mem₁ idx nd.keysWord
-  set mem₃ := writePacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w
-    mem₂ idx nd.valsWord
-  have hout : ∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
-      mem₃ a = s.mem a := fun a ha =>
-    (writePacked_outside hw _ hidx _ (by omega)).trans
-      ((writePacked_outside hw _ hidx _ (by omega)).trans
-        (writePacked_outside hw _ hidx _ (by omega)))
-  have hrM : ∀ i < totalBTreeNodesWhp n_max,
-      readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₃ i =
-        readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₁ i :=
-    fun i hi =>
-      (readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))).trans
-        (readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega)))
-  have hrK : ∀ i < totalBTreeNodesWhp n_max,
-      readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₃ i =
-        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₂ i :=
-    fun i hi => readPacked_writePacked_disjoint hw hi hidx (Or.inl (by omega))
-  have hnode_ne {i : ℕ} (hi : i < totalBTreeNodesWhp n_max) (hne_i : i ≠ idx) :
-      readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w mem₃ i =
-        readPacked (base + offBtMeta c U V w n_max) (nodeMetaBitsWhp n_max) w s.mem i ∧
-      readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w mem₃ i =
-        readPacked (base + offBtKeys c U V w n_max) (keysWordBitsWhp n_max) w s.mem i ∧
-      readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w mem₃ i =
-        readPacked (base + offBtVals c U V w n_max) (valsWordBitsWhp n_max) w s.mem i :=
-    ⟨(hrM i hi).trans (readPacked_writePacked_of_ne hw s.mem hne_i _),
-      (hrK i hi).trans ((readPacked_writePacked_of_ne hw mem₁ hne_i _).trans
-        (readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega)))),
-      (readPacked_writePacked_of_ne hw mem₂ hne_i _).trans
-        ((readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))).trans
-          (readPacked_writePacked_disjoint hw hi hidx (Or.inr (by omega))))⟩
-  obtain ⟨hsegM, hsegK, hsegV⟩ := btNodeSegs_le c U V w n_max base
-  have hs'_eq : (Memory.spec 0).clientState s
-      (writePackedGenProg
-        ((((base, offBtMeta c U V w n_max), (nodeMetaBitsWhp n_max, w)), idx), nd.metaWord) >>=
-        fun _ => writePackedGenProg
-          ((((base, offBtKeys c U V w n_max), (keysWordBitsWhp n_max, w)), idx), nd.keysWord) >>=
-          fun _ => writePackedGenProg
-            ((((base, offBtVals c U V w n_max), (valsWordBitsWhp n_max, w)), idx), nd.valsWord)) =
-      { mem := mem₃, frontier := s.frontier } := rfl
-  rw [hs'_eq]
-  refine ⟨rfl, rfl, ?_, ?_, ?_, hout⟩
-  · exact validProg_bind (validProg_writePacked hw hnm_le hidx hsegM)
-      (validProg_bind (validProg_writePacked hw hkw_le hidx hsegK)
-        (validProg_writePacked hw hvw_le hidx hsegV))
-  · intro sl ha_le hprev v hv
-    have hidx_v := sliceNodeIdx_lt hsIdx (hv.trans_le ha_le)
-    dsimp only
-    by_cases hvu : v = u
-    · subst hvu
-      rw [Function.update_self, hrM _ hidx_v, hrK _ hidx_v]
-      exact ⟨readPacked_writePacked_self _ _ _ s.mem idx hm_lt,
-        readPacked_writePacked_self _ _ _ mem₁ idx hk_lt,
-        readPacked_writePacked_self _ _ _ mem₂ idx hv_lt⟩
-    · rw [Function.update_of_ne hvu]
-      obtain ⟨e1, e2, e3⟩ := hnode_ne hidx_v (by dsimp only [idx]; omega)
-      obtain ⟨p1, p2, p3⟩ := hprev v hv hvu
-      exact ⟨e1.trans p1, e2.trans p2, e3.trans p3⟩
-  · intro sIdx' hsIdx' hne sl' hrep'
-    dsimp only at hrep' ⊢
-    have hbm_eq : ∀ i < 16 * numBucketsWhp n_max,
-        readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₃ i =
-          readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem i :=
-      fun i hi => readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hout a (Or.inl (by omega))
-    refine ⟨hrep'.1,
-      (hbm_eq _ (by omega)).trans hrep'.2.1,
-      (hbm_eq _ (by omega)).trans hrep'.2.2.1,
-      fun v hv => ?_⟩
-    have hv_ns : v < nSliceWhp n_max := hv.trans_le hrep'.1
-    have hne_idx : sIdx' * nSliceWhp n_max + v ≠ idx := by
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have := Nat.add_one_mul sIdx' (nSliceWhp n_max) ▸ Nat.mul_le_mul_right _ hlt
-        omega
-      · have := Nat.add_one_mul sIdx (nSliceWhp n_max) ▸ Nat.mul_le_mul_right _ hgt
-        omega
-    obtain ⟨e1, e2, e3⟩ := hnode_ne (sliceNodeIdx_lt hsIdx' hv_ns) hne_idx
-    obtain ⟨p1, p2, p3⟩ := hrep'.2.2.2 v hv
-    exact ⟨e1.trans p1, e2.trans p2, e3.trans p3⟩
-
-/-- Writing an updated node `nd'` at an already-allocated index `u < sl.alloc` preserves
-`BTreeSliceMemRep` for `{ sl with nodes := Function.update sl.nodes u nd' }` and frames all other
-slices and non-B+-tree memory words. -/
-theorem writeBTreeNodeGenProg_inPlace_sliceRep {c U V w n_max base sIdx u : ℕ}
-    {sl : BTreeSlice} {nd' : BTreeNode} {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hsIdx : sIdx < 3 * numBucketsWhp n_max)
-    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl s.mem)
-    (hu : u < sl.alloc)
-    (hm_lt : nd'.metaWord < 2 ^ nodeMetaBitsWhp n_max)
-    (hk_lt : nd'.keysWord < 2 ^ keysWordBitsWhp n_max)
-    (hv_lt : nd'.valsWord < 2 ^ valsWordBitsWhp n_max) :
-    let prog := writeBTreeNodeGenProg
-      ((((mkWhpCoreParams c U V w n_max, base), sIdx), u),
-        (nd'.metaWord, (nd'.keysWord, nd'.valsWord)))
-    let s' := (Memory.spec 0).clientState s prog
-    s'.frontier = s.frontier ∧
-    memoryCost prog s = 12 ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
-    BTreeSliceMemRep base c U V w n_max sIdx { sl with nodes := Function.update sl.nodes u nd' }
-      s'.mem ∧
-    (∀ sIdx' < 3 * numBucketsWhp n_max, sIdx' ≠ sIdx → ∀ sl₂,
-      BTreeSliceMemRep base c U V w n_max sIdx' sl₂ s.mem →
-      BTreeSliceMemRep base c U V w n_max sIdx' sl₂ s'.mem) ∧
-    (∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
-      s'.mem a = s.mem a) := by
-  have hw := henv.2.1
-  have hoff := largeOffsetChain c U V w n_max
-  obtain ⟨hwn_fr, hwn_mc, hwn_vp, hwn_up, hwn_other, hwn_out⟩ :=
-    writeBTreeNodeGenProg_spec (nd := nd') henv hsIdx (hu.trans_le hrep.1) hm_lt hk_lt hv_lt
-      (s := s)
-  dsimp only at hwn_fr hwn_mc hwn_vp hwn_up hwn_other hwn_out ⊢
-  have hbm_eq : ∀ i < 16 * numBucketsWhp n_max,
-      readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w
-        ((Memory.spec 0).clientState s
-          (writeBTreeNodeGenProg
-            ((((mkWhpCoreParams c U V w n_max, base), sIdx), u),
-              (nd'.metaWord, (nd'.keysWord, nd'.valsWord))))).mem i =
-        readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem i :=
-    fun i hi => readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hwn_out a (Or.inl (by omega))
-  exact ⟨hwn_fr, hwn_mc, hwn_vp,
-    ⟨hrep.1, (hbm_eq _ (by omega)).trans hrep.2.1, (hbm_eq _ (by omega)).trans hrep.2.2.1,
-      hwn_up sl hrep.1 fun v hv _ => hrep.2.2.2 v hv⟩,
-    hwn_other, hwn_out⟩
-
-private theorem realizesBounded_writeBTreeNodeGen :
-    RealizesBounded .exact writeBTreeNodeGenProg
-      (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((((cp, base), sIdx), u), _) _ => WhpLargeEnvGen w cp base ∧
-        sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) := by
-  realize [realizesBounded_writePackedGen]
-  all_goals
-    obtain ⟨hfit, hm, hk, hv⟩ := btNode_realize_bounds h.1 h.2.1 h.2.2
-    first | exact hfit | exact hm | exact hk | exact hv
-
-theorem realizes_writeBTreeNodeGen :
-    Realizes .exact writeBTreeNodeGenProg
-      (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((((cp, base), sIdx), u), _) _ => WhpLargeEnvGen w cp base ∧
-        sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) :=
-  realizesBounded_writeBTreeNodeGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

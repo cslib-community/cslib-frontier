@@ -82,10 +82,6 @@ theorem IsProof.append_of_forall {ls es : List (Clause V)} (h : φ.IsProof ls)
     · exact ih.mem he
     · exact ih.resolvent u (List.mem_append_right _ h₁) (List.mem_append_right _ h₂) hu₁ hu₂
 
-/-- Clauses of a formula, listed in any order, form a proof from it. -/
-theorem IsProof.of_forall_mem {es : List (Clause V)} (hes : ∀ e ∈ es, e ∈ φ) : φ.IsProof es := by
-  simpa using IsProof.nil.append_of_forall (φ := φ) fun e he => Or.inl (hes e he)
-
 /-- Fixing a variable does not widen clauses. -/
 theorem width_le_of_mem_restrict {v : V} {b : Bool} {k : ℕ} (hk : ∀ c ∈ φ, c.width ≤ k)
     {c : Clause V} (hc : c ∈ φ.restrict v b) : c.width ≤ k := by

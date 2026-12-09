@@ -14,6 +14,7 @@ import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -92,12 +93,7 @@ private theorem seqProcess_snoc (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (n : ℕ) (h₀ : Fin n → α) (a : α) :
     seqProcess step (n + 1) (Fin.snoc (α := fun _ => α) h₀ a) =
       seqProcess step n h₀ * step n h₀ a := by
-  rw [seqProcess, PMF.bind_apply, tsum_eq_single h₀ fun h hh => ?_, PMF.map_apply,
-    tsum_eq_single a fun b hb => ?_]
-  · simp
-  · exact ite_eq_right fun heq => hb (Fin.snoc_right_injective (α := fun _ => α) h₀ heq).symm
-  · rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun b => ite_eq_right fun heq =>
-      hh (Fin.snoc_injective2 (α := fun _ => α) heq).1.symm, mul_zero]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Fin.snoc_injective2 (α := fun _ => α) h
 
 /-- A one-step expectation bound along every supported history gives the corresponding
 finite-horizon bound by the initial value. -/

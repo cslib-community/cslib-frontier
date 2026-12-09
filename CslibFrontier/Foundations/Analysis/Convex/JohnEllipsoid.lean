@@ -13,12 +13,12 @@ public import Mathlib.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Topology.Instances.Matrix
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -187,15 +187,6 @@ private lemma mem_ellipsoid_mul_transpose_iff {B : Matrix (Fin d) (Fin d) ℝ}
     have hdot : (B *ᵥ u) ⬝ᵥ (((B⁻¹)ᵀ * B⁻¹) *ᵥ (B *ᵥ u)) = u ⬝ᵥ u := by
       rw [← mulVec_mulVec, hBu, dotProduct_transpose_mulVec, dotProduct_comm, hBu]
     rwa [hdot]
-
-private lemma cfc_sqrt_posDef {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
-    (CFC.sqrt A).PosDef := by
-  have hSn : 0 ≤ CFC.sqrt A := CFC.sqrt_nonneg A
-  have hSdet : (CFC.sqrt A).det = Real.sqrt A.det := by simpa using hA.posSemidef.det_sqrt
-  have hSdet0 : (CFC.sqrt A).det ≠ 0 := by
-    rw [hSdet]; exact (Real.sqrt_pos.mpr hA.det_pos).ne'
-  exact (Matrix.nonneg_iff_posSemidef.mp hSn).posDef_iff_isUnit.mpr
-    ((isUnit_iff_isUnit_det _).mpr hSdet0.isUnit)
 
 private lemma rankOneStretch_det_eq {d : ℕ} (hd : 1 ≤ d) {z : Fin d → ℝ}
     {a c : ℝ} (hR2 : z ⬝ᵥ z ≠ 0) (hc : c ≠ 0) :
@@ -475,7 +466,7 @@ theorem exists_johnEllipsoid_symm {K : Set (Fin d → ℝ)}
   refine ⟨A, hA_pd, hA_sub, ?_, ?_⟩
   · intro C hC_pd hC_sub
     set S := CFC.sqrt C
-    have hS_pd : S.PosDef := cfc_sqrt_posDef hC_pd
+    have hS_pd : S.PosDef := IsStrictlyPositive.posDef hC_pd.isStrictlyPositive.sqrt
     have hS_mem : S ∈ admissibleLinearMaps K := fun u hu => by
       have hS_unit : IsUnit S.det := hS_pd.det_pos.ne'.isUnit
       have hSS : S * Sᵀ = C := by
@@ -588,7 +579,7 @@ private lemma eq_of_posDef_det_eq_and_mid_det_le {B₁ B₂ : Matrix (Fin d) (Fi
     (hB₁_pd : B₁.PosDef) (hB₂_pd : B₂.PosDef) (hB_det_eq : B₁.det = B₂.det)
     (hM_det_le : ((1 / 2 : ℝ) • (B₁ + B₂)).det ≤ B₁.det) : B₁ = B₂ := by
   set S := CFC.sqrt B₁
-  have hS_pd : S.PosDef := cfc_sqrt_posDef hB₁_pd
+  have hS_pd : S.PosDef := IsStrictlyPositive.posDef hB₁_pd.isStrictlyPositive.sqrt
   have hS_sq : S * S = B₁ := CFC.sqrt_mul_sqrt_self B₁ hB₁_pd.posSemidef.nonneg
   have hS_unit : IsUnit S.det := hS_pd.det_pos.ne'.isUnit
   have hSinv_symm : (S⁻¹)ᵀ = S⁻¹ := by
@@ -637,8 +628,8 @@ theorem johnEllipsoid_unique {K : Set (Fin d → ℝ)} (hK_conv : Convex ℝ K)
     (heq : A₂.det = A₁.det) : A₁ = A₂ := by
   set B₁ := CFC.sqrt A₁
   set B₂ := CFC.sqrt A₂
-  have hB₁_pd : B₁.PosDef := cfc_sqrt_posDef hA₁
-  have hB₂_pd : B₂.PosDef := cfc_sqrt_posDef hA₂
+  have hB₁_pd : B₁.PosDef := IsStrictlyPositive.posDef hA₁.isStrictlyPositive.sqrt
+  have hB₂_pd : B₂.PosDef := IsStrictlyPositive.posDef hA₂.isStrictlyPositive.sqrt
   have hB₁_sq : B₁ * B₁ = A₁ := CFC.sqrt_mul_sqrt_self A₁ hA₁.posSemidef.nonneg
   have hB₂_sq : B₂ * B₂ = A₂ := CFC.sqrt_mul_sqrt_self A₂ hA₂.posSemidef.nonneg
   have hB₁_det : B₁.det = Real.sqrt A₁.det := by simpa using hA₁.posSemidef.det_sqrt
@@ -919,40 +910,7 @@ private lemma hasDerivAt_det_add_smul {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ}
 
 private lemma posDef_quad_lower_bound {d : ℕ} {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
     ∃ m > 0, ∀ v : Fin d → ℝ, m * (v ⬝ᵥ v) ≤ v ⬝ᵥ (A *ᵥ v) := by
-  classical
-  rcases Nat.eq_zero_or_pos d with rfl | hd
-  · exact ⟨1, one_pos, fun v => by simp [dotProduct]⟩
-  · let : Nonempty (Fin d) := ⟨⟨0, hd⟩⟩
-    let U : Matrix (Fin d) (Fin d) ℝ := ↑hA.isHermitian.eigenvectorUnitary
-    let lam : Fin d → ℝ := hA.isHermitian.eigenvalues
-    have hU_mul : U * star U = 1 := Unitary.coe_mul_star_self hA.isHermitian.eigenvectorUnitary
-    have hU_trans : (star U)ᵀ = U := by
-      ext i j; simp only [transpose_apply, star_eq_conjTranspose, conjTranspose_apply, star_trivial]
-    have hspec : A = U * diagonal lam * star U := by
-      simpa only [U, lam, Unitary.conjStarAlgAut_apply, RCLike.ofReal_real_eq_id,
-        Function.id_comp] using hA.isHermitian.spectral_theorem
-    set m := Finset.univ.inf' Finset.univ_nonempty lam
-    have hm_pos : 0 < m := (Finset.lt_inf'_iff Finset.univ_nonempty).mpr fun i _ =>
-      hA.eigenvalues_pos i
-    refine ⟨m, hm_pos, fun v => ?_⟩
-    set y := star U *ᵥ v
-    have hvy : v ⬝ᵥ (A *ᵥ v) = ∑ k, lam k * (y k) ^ 2 := by
-      calc
-        v ⬝ᵥ (A *ᵥ v) = v ⬝ᵥ (U *ᵥ (diagonal lam *ᵥ y)) := by
-          rw [hspec, Matrix.mul_assoc]; simp only [y, mulVec_mulVec]
-        _ = y ⬝ᵥ (diagonal lam *ᵥ y) := by
-          rw [dotProduct_mulVec, ← hU_trans, vecMul_transpose]
-        _ = ∑ k, lam k * (y k) ^ 2 := by
-          simp only [dotProduct, mulVec_diagonal]; exact sum_congr rfl fun _ _ => by ring
-    have hy_sq : ∑ k, (y k) ^ 2 = v ⬝ᵥ v := by
-      calc
-        ∑ k, (y k) ^ 2 = y ⬝ᵥ y := by simp only [dotProduct, sq]
-        _ = v ⬝ᵥ (U *ᵥ (star U *ᵥ v)) := by
-          simp only [y]; rw [← vecMul_transpose, hU_trans, ← dotProduct_mulVec]
-        _ = v ⬝ᵥ v := by rw [mulVec_mulVec, hU_mul, one_mulVec]
-    rw [hvy, ← hy_sq, Finset.mul_sum]
-    exact Finset.sum_le_sum fun k _ =>
-      mul_le_mul_of_nonneg_right (Finset.inf'_le lam (Finset.mem_univ k)) (sq_nonneg _)
+  simpa only [RCLike.re_to_real, star_trivial] using hA.exists_pos_mul_re_dotProduct_self_le
 
 private lemma posDef_add_smul_eventually {d : ℕ} {A H : Matrix (Fin d) (Fin d) ℝ}
     (hA : A.PosDef) (hH : Hᵀ = H) :

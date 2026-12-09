@@ -106,7 +106,14 @@ def scan_local_imports_text(text: str) -> tuple[bool, list[HeaderImport]]:
     try:
         has_module, imports = parse_header_details_text(text, resolve_module_paths=False)
     except AmbiguousHeader:
-        return True, []
+        if "\t" not in text:
+            return True, []
+        try:
+            has_module, imports = parse_header_details_text(
+                text.replace("\t", " "), resolve_module_paths=False
+            )
+        except AmbiguousHeader:
+            return True, []
     return has_module, [
         imp
         for imp in imports
@@ -164,8 +171,10 @@ def _scan_import_graphs(
     root: Path,
     *,
     ref: str | None = None,
+    include_tests: bool = True,
 ) -> tuple[ReverseGraph, int, dict[str, set[str]], dict[str, set[str]]]:
-    """Scan `CslibFrontier/`, `CslibFrontierTests/`, and `CslibFrontierKiCadTests/` in one pass.
+    """Scan `CslibFrontier/` (and, when `include_tests` is True, `CslibFrontierTests/` and
+    `CslibFrontierKiCadTests/`) in one pass.
 
     When `ref` is given, scans blobs from that committed revision instead of the working tree.
     Returns `(reverse_graph, total_modules, lib_pub_imports, lib_any_importers)`.
@@ -194,6 +203,9 @@ def _scan_import_graphs(
             is_exported = imp.is_public or not has_module
             if is_exported:
                 exp_imp[dep].add(mod)
+            # Matches Lake 5 `Lake/Build/Module.lean` (`ModuleImportInfo.addImport`): `else if
+            # imp.importAll` precedes `if imp.isMeta`, so `meta import all` mixes `allTransTrace`
+            # and `allArtsTrace` rather than `metaTransTrace`.
             if imp.is_meta and not imp.is_all:
                 meta_imp[dep].add(mod)
             if is_exported and imp.is_meta:
@@ -205,7 +217,11 @@ def _scan_import_graphs(
                 if is_exported:
                     lib_pub_imp[mod].add(dep)
 
-    roots = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+    roots = (
+        ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+        if include_tests
+        else ("CslibFrontier",)
+    )
     if ref is None:
         for dirname in roots:
             base_dir = root / dirname
@@ -322,8 +338,23 @@ def _comparison_base(root: Path, base: str, *, ref: str | None = None) -> str:
 
 
 def _topic_key(mod: str) -> tuple[str, ...]:
-    parts = mod.split(".")
-    return tuple(parts[:3]) if len(parts) >= 4 else tuple(parts[:2])
+    """Return the `(CslibFrontier, Area, Topic)` key (up to 3 components) for `mod`.
+
+    A 3-component module `CslibFrontier.Area.Topic` shares its key with its submodules
+    `CslibFrontier.Area.Topic.*`, while distinct standalone leaves `CslibFrontier.Area.A` and
+    `CslibFrontier.Area.B` get distinct keys."""
+    return tuple(mod.split(".")[:3])
+
+
+def _same_topic(mod: str, dep: str) -> bool:
+    """Return True if `mod` and `dep` belong to the same topic (or share a 2-component area root
+    when one of them is that 2-component module itself)."""
+    a = _topic_key(mod)
+    b = _topic_key(dep)
+    if a == b:
+        return True
+    n = min(len(a), len(b))
+    return n == 2 and a[:2] == b[:2]
 
 
 def _is_import_only_file(text: str) -> bool:
@@ -462,31 +493,10 @@ def heavy_leaf_public_imports(
     cmp_base, changed = changed_library_modules(root, base, ref=ref) if _changed is None else _changed
     if not changed:
         return []
-    if _lib_graphs is None:
-        _, _, pub_imports, lib_any_importers = _scan_import_graphs(root, ref=ref)
-    else:
-        pub_imports, lib_any_importers = _lib_graphs
 
-    closure_cache: dict[str, frozenset[str]] = {}
-
-    def pub_closure(start: str) -> frozenset[str]:
-        cached = closure_cache.get(start)
-        if cached is not None:
-            return cached
-        seen: set[str] = {start}
-        queue: deque[str] = deque([start])
-        while queue:
-            u = queue.popleft()
-            for v in pub_imports.get(u, ()):
-                if v not in seen:
-                    seen.add(v)
-                    queue.append(v)
-        res = frozenset(seen)
-        closure_cache[start] = res
-        return res
-
-    # Batch-read current and base file contents for every changed library file so we can
-    # exclude both `mod` itself and newly added sibling importer edges from `rev_lib`.
+    # Batch-read current and base file contents for every changed library file BEFORE scanning the
+    # full library graph, so PRs with no cross-topic added `public import`s short-circuit with zero
+    # background file scans.
     if ref is None:
         cur_texts: dict[str, str | None] = {
             rel: (root / rel).read_text(encoding="utf-8", errors="replace")
@@ -503,7 +513,7 @@ def heavy_leaf_public_imports(
     )
 
     added_any_importers: dict[str, set[str]] = defaultdict(set)
-    parsed_changed: list[tuple[str, str, str, bool, list[HeaderImport], set[str], bool]] = []
+    candidate_files: list[tuple[str, str, set[str], list[str]]] = []
     for status, rel in changed:
         text = cur_texts.get(rel)
         if text is None:
@@ -542,31 +552,49 @@ def heavy_leaf_public_imports(
                 base_ok = True
         for dep in cur_any - base_any:
             added_any_importers[dep].add(mod)
-        parsed_changed.append((rel, mod, text, has_module, cur_imports, base_pub, base_ok))
-
-    hits: list[tuple[str, str, int, int, int]] = []
-    for rel, mod, text, has_module, cur_imports, base_pub, base_ok in parsed_changed:
-        if len(mod.split(".")) <= 2:
-            continue
-        if _is_import_only_file(text):
-            continue
-        if not has_module or not base_ok:
+        if len(mod.split(".")) <= 2 or not has_module or not base_ok:
             continue
         cur_pub = {
             imp.module
             for imp in cur_imports
             if imp.is_public and imp.module != mod and imp.module.startswith("CslibFrontier.")
         }
-        if not cur_pub:
+        added_cross_pubs = sorted(dep for dep in (cur_pub - base_pub) if not _same_topic(mod, dep))
+        if not added_cross_pubs or _is_import_only_file(text):
             continue
-        added_pubs = cur_pub - base_pub
-        if not added_pubs:
-            continue
-        mod_topic = _topic_key(mod)
+        candidate_files.append((rel, mod, cur_pub, added_cross_pubs))
+
+    if not candidate_files:
+        return []
+    if _lib_graphs is None:
+        _, _, pub_imports, lib_any_importers = _scan_import_graphs(
+            root, ref=ref, include_tests=False,
+        )
+    else:
+        pub_imports, lib_any_importers = _lib_graphs
+
+    closure_cache: dict[str, frozenset[str]] = {}
+
+    def pub_closure(start: str) -> frozenset[str]:
+        cached = closure_cache.get(start)
+        if cached is not None:
+            return cached
+        seen: set[str] = {start}
+        queue: deque[str] = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in pub_imports.get(u, ()):
+                if v not in seen:
+                    seen.add(v)
+                    queue.append(v)
+        res = frozenset(seen)
+        closure_cache[start] = res
+        return res
+
+    hits: list[tuple[str, str, int, int, int]] = []
+    for rel, mod, cur_pub, added_cross_pubs in candidate_files:
         candidates: dict[str, int] = {}
-        for dep in sorted(added_pubs):
-            if mod_topic == _topic_key(dep):
-                continue
+        for dep in added_cross_pubs:
             pre_existing = lib_any_importers.get(dep, set()) - added_any_importers.get(dep, set())
             rev_lib = len(pre_existing - {mod})
             if rev_lib <= max_importers:
@@ -675,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             cmp_base, changed = "", []
             modified = modified_library_modules(args.root, args.base, ref=args.ref)
-        if modified or changed:
+        if modified:
             graph, total, pub_imports, lib_any_importers = _scan_import_graphs(
                 args.root, ref=args.ref,
             )
@@ -699,6 +727,16 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if args.heavy_leaf_deps > 0
                 else []
+            )
+        elif changed and args.heavy_leaf_deps > 0:
+            hits, total = [], 0
+            heavy_hits = heavy_leaf_public_imports(
+                args.root,
+                args.base,
+                min_deps=args.heavy_leaf_deps,
+                max_importers=args.heavy_leaf_max_importers,
+                ref=args.ref,
+                _changed=(cmp_base, changed),
             )
         else:
             hits, total, heavy_hits = [], 0, []

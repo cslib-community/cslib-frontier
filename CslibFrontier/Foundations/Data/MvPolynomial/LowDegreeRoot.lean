@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.RingTheory.MvPolynomial.Ideal
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
@@ -201,10 +202,7 @@ theorem exists_shift_eq_truncate_sum_of_root [CharZero F]
       hmapeval, hcc]
     exact hx₀
   refine ⟨j, x₀, hder, fun D hD => ?_⟩
-  have hdeg : f₁.totalDegree ≤ D := (totalDegree_sub _ _).trans <| max_le
-    ((totalDegree_aeval_le (fun i => (totalDegree_add _ _).trans
-      (max_le (totalDegree_X i).le ((totalDegree_C (x₀ i)).trans_le (Nat.zero_le 1)))) f).trans hD)
-    ((totalDegree_C α).trans_le (Nat.zero_le D))
+  have hdeg : f₁.totalDegree ≤ D := by total_degree [hf₁, shift]
   rw [← truncateTotalDegree_root_eq hf₁0 hQroot hder D, truncateTotalDegree_eq_self hdeg, hf₁,
     add_sub_cancel]
 

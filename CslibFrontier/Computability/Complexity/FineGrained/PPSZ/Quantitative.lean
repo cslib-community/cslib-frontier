@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -214,11 +215,9 @@ private theorem R_sub_Q_le_exp (hk : 3 ≤ k) {r : ℝ}
       nlinarith [h1rA]
     rwa [hlhs]
   have hlam_exp : lam ^ 2 ≤ Real.exp (-((m : ℝ) * (((k : ℝ) - 2) / ((k : ℝ) - 1) - r))) := by
-    have ha_exp : a ≤ Real.exp (-(1 - a)) := by
-      simpa only [show -(1 - a) = a - 1 by ring, sub_add_cancel] using Real.add_one_le_exp (a - 1)
-    refine hlam_sq.trans ((pow_le_pow_left₀ ha0 ha_exp (m - 1)).trans ?_)
-    rw [← Real.exp_natCast_mul, Nat.cast_sub hm1, Nat.cast_one]
-    exact Real.exp_le_exp.mpr (by linarith)
+    refine hlam_sq.trans ?_
+    rw [show a = 1 - (1 - a) by ring]
+    exact Real.one_sub_pow_le_exp (by linarith) (by rw [Nat.cast_sub hm1, Nat.cast_one]; linarith)
   set E := Real.exp (-((d : ℝ) * ((k : ℝ) - 1) / 2 * (((k : ℝ) - 2) / ((k : ℝ) - 1) - r)))
   have hsq : (lam ^ d) ^ 2 ≤ E ^ 2 :=
     calc (lam ^ d) ^ 2 = (lam ^ 2) ^ d := by rw [← pow_mul, mul_comm d 2, pow_mul]

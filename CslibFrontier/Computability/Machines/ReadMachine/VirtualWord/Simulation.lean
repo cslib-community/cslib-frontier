@@ -211,16 +211,10 @@ theorem symbol_inSpace (enc : σ ↪ List Bool)
     ComputableInSpace (fun p : State σ × Option Bool => symbol M p.1 p.2)
       (encStateRead (encState enc)) (encSilentOption encBool)
       (fun p => (encStateRead (encState enc) p).length) := by
-  have hp := fst (encState enc) (encSilentOption encBool)
-  have hd := budget_comp_linear (data_inSpace enc) hp
-  have hquery := budget_comp_linear hq (encState_outer_budget enc hp)
-  have hwidth := budget_comp_linear (width_inSpace enc) hp
-  have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd (encState enc) (encSilentOption encBool))
-  have ha := budget_comp_linear answer_inSpace
-    (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) hquery) hb)
-  simpa only [symbol, decide_eq_true_eq] using budget_ite (budget_natLt hquery hwidth)
-    (budget_finite (encC := encSilentOption encBool) some ha) (budget_const none)
+  have := data_inSpace enc
+  have := Evaluator.width_data_inSpace
+  have := answer_inSpace
+  space [symbol]
 
 /-- Native certificates for every simulator component; all outer continuations are arbitrary.
 Only ordinary native outer component certificates are premises, never substitution certificates. -/

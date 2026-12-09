@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Algebra.MvPolynomial.CommRing
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -65,9 +63,8 @@ cycle sum of the generic `n × n` matrix, a polynomial in `n * n` variables. -/
 
 /-- The Hamiltonian cycle polynomial has total degree at most `n`. -/
 theorem totalDegree_hamiltonianCycleSum_genericMatrix_le {K : Type u} [CommSemiring K] (n : ℕ) :
-    (genericMatrix K n).hamiltonianCycleSum.totalDegree ≤ n :=
-  totalDegree_finsetSum_le fun _ _ =>
-    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
+    (genericMatrix K n).hamiltonianCycleSum.totalDegree ≤ n := by
+  total_degree [Matrix.hamiltonianCycleSum, genericMatrix, Matrix.of_apply]
 
 /-- The Hamiltonian cycle family is a p-family. -/
 theorem isPFamily_hcFamily {K : Type u} [CommSemiring K] : (hcFamily K).IsPFamily :=
@@ -234,12 +231,9 @@ private theorem computedWithin_hcWitness :
 
 private theorem totalDegree_hcWitness_le :
     (hcWitness (K := K) n).totalDegree ≤ 40 * (n + 1) ^ 4 := by
-  unfold hcWitness orderTest orderEdges pos entry
-  split_ifs with h
-  · total_degree
-    simp only [card_univ, Fintype.card_fin]
-    nlinarith [card_clash_le n, Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
-  · simp
+  total_degree [hcWitness, orderTest, orderEdges, pos, entry]
+  simp only [card_univ, Fintype.card_fin]
+  nlinarith [card_clash_le n, Nat.zero_le (n ^ 3), Nat.zero_le (n ^ 2)]
 
 /-- **The Hamiltonian cycle family belongs to `VNP`** over every commutative ring `K`
 [Claude, *VP ≠ VNP over every field*][AnthropicVPVNP2026]. The witness sums over `n * n` bits a

@@ -16,15 +16,14 @@ public import CslibFrontier.Computability.WordRAM.Realization.Loop
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Algebraic Model, Representation Invariants, and Pool Specs for Soft Heaps
@@ -88,8 +87,8 @@ private theorem SHTree.ind {motive : SHTree → Prop}
       motive (.node id r ck items l r')) : ∀ t, motive t
   | .node id r ck items l r' =>
       node id r ck items l r'
-        (fun c hc => by subst hc; exact SHTree.ind node c)
-        (fun c hc => by subst hc; exact SHTree.ind node c)
+        (fun c hc => match l, hc with | some _, rfl => SHTree.ind node c)
+        (fun c hc => match r', hc with | some _, rfl => SHTree.ind node c)
 
 /-- 1-based node pool slot index of the root of `t`. -/
 @[expose] def SHTree.rootId : SHTree → ℕ
@@ -216,23 +215,28 @@ inductive SHTree.Valid (rt : ℕ) : ℕ → SHTree → Prop where
       SHTree.Valid rt lb (.node id r ck items l r')
 
 private theorem SHTree.Valid.items_ne {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    t.items ≠ [] := by cases h; assumption
+    t.items ≠ [] :=
+  match h with | .node h .. => h
 
 private theorem SHTree.Valid.cap {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    t.items.length ≤ sizeCap rt t.rank := by cases h; assumption
+    t.items.length ≤ sizeCap rt t.rank :=
+  match h with | .node _ h .. => h
 
 private theorem SHTree.Valid.lb_le {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    lb ≤ t.ckey := by cases h; assumption
+    lb ≤ t.ckey :=
+  match h with | .node _ _ h .. => h
 
 private theorem SHTree.Valid.origKey_le {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    ∀ it ∈ t.items, it.origKey ≤ t.ckey := by cases h; assumption
+    ∀ it ∈ t.items, it.origKey ≤ t.ckey :=
+  match h with | .node _ _ _ h .. => h
 
 private theorem SHTree.Valid.rank_le_threshold {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    t.rank ≤ rt → ∀ it ∈ t.items, it.origKey = t.ckey := by cases h; assumption
+    t.rank ≤ rt → ∀ it ∈ t.items, it.origKey = t.ckey :=
+  match h with | .node _ _ _ _ h .. => h
 
 private theorem SHTree.Valid.half_full {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
-    (t.left.isSome ∨ t.right.isSome) → targetSize rt t.rank ≤ 2 * t.items.length := by
-  cases h; assumption
+    (t.left.isSome ∨ t.right.isSome) → targetSize rt t.rank ≤ 2 * t.items.length :=
+  match h with | .node _ _ _ _ _ h .. => h
 
 private theorem SHTree.Valid.left_valid {rt lb : ℕ} {t : SHTree} (h : t.Valid rt lb) :
     ∀ c, t.left = some c → c.rank + 1 = t.rank ∧ c.Valid rt t.ckey := by
@@ -258,12 +262,12 @@ private theorem SHTree.nodeIds_length (t : SHTree) : t.nodeIds.length = t.nodeCo
     cases l <;> cases r' <;> simp [ihL, ihR] <;> omega
 
 /-- `SHTree.nodeCount ≥ 1`. -/
-private theorem SHTree.nodeCount_pos (t : SHTree) : 0 < t.nodeCount := by
-  cases t; simp
+private theorem SHTree.nodeCount_pos : ∀ t : SHTree, 0 < t.nodeCount
+  | .node .. => by simp
 
 /-- `rootId` is the head of `nodeIds`. -/
-private theorem SHTree.rootId_mem_nodeIds (t : SHTree) : t.rootId ∈ t.nodeIds := by
-  cases t; simp [SHTree.rootId]
+private theorem SHTree.rootId_mem_nodeIds : ∀ t : SHTree, t.rootId ∈ t.nodeIds
+  | .node .. => by simp [SHTree.rootId]
 
 /-- `itemPhiSum` is always non-negative. -/
 private theorem SHTree.itemPhiSum_nonneg (rt : ℕ) (t : SHTree) : 0 ≤ t.itemPhiSum rt := by
@@ -348,10 +352,6 @@ private theorem SHTree.corrupted_le_sum_countRank {rt lb K : ℕ} {t : SHTree} (
   | node id r ck items l r' ihL ihR =>
     rcases ht with ⟨_, hcap, _, _, hrt, _, _, hl, _, hr⟩
     have hrK : r ≤ K := hK r (by simp)
-    have hK_L : ∀ c, l = some c → ∀ k, 0 < c.countRank k → k ≤ K := fun c hc k hk =>
-      hK k (by simp only [SHTree.countRank_node, hc, Option.elim_some]; omega)
-    have hK_R : ∀ c, r' = some c → ∀ k, 0 < c.countRank k → k ≤ K := fun c hc k hk =>
-      hK k (by simp only [SHTree.countRank_node, hc, Option.elim_some]; omega)
     have hroot : ((items.map (fun it => (it, ck))).filter
         (fun p => decide (p.1.origKey < p.2))).length ≤
         if rt + 1 ≤ r then sizeCap rt r else 0 := by
@@ -366,29 +366,24 @@ private theorem SHTree.corrupted_le_sum_countRank {rt lb K : ℕ} {t : SHTree} (
         ∑ k ∈ Finset.Icc (rt + 1) K, (l.elim 0 (SHTree.countRank k)) * sizeCap rt k := by
       cases l with
       | none => simp
-      | some c => exact ihL c rfl (hl c rfl) (hK_L c rfl)
+      | some c =>
+        exact ihL c rfl (hl c rfl) fun k hk =>
+          hK k (by simp only [SHTree.countRank_node, Option.elim_some]; omega)
     have hR_bound : ((r'.elim [] SHTree.allEntries).filter
         (fun p => decide (p.1.origKey < p.2))).length ≤
         ∑ k ∈ Finset.Icc (rt + 1) K, (r'.elim 0 (SHTree.countRank k)) * sizeCap rt k := by
       cases r' with
       | none => simp
-      | some c => exact ihR c rfl (hr c rfl) (hK_R c rfl)
+      | some c =>
+        exact ihR c rfl (hr c rfl) fun k hk =>
+          hK k (by simp only [SHTree.countRank_node, Option.elim_some]; omega)
     have hsum_eq : ∑ k ∈ Finset.Icc (rt + 1) K,
         SHTree.countRank k (.node id r ck items l r') * sizeCap rt k =
         (if rt + 1 ≤ r then sizeCap rt r else 0) +
           (∑ k ∈ Finset.Icc (rt + 1) K, l.elim 0 (SHTree.countRank k) * sizeCap rt k) +
           (∑ k ∈ Finset.Icc (rt + 1) K, r'.elim 0 (SHTree.countRank k) * sizeCap rt k) := by
-      have hterm : ∀ k ∈ Finset.Icc (rt + 1) K,
-          SHTree.countRank k (.node id r ck items l r') * sizeCap rt k =
-          (if r = k then sizeCap rt k else 0) +
-            l.elim 0 (SHTree.countRank k) * sizeCap rt k +
-            r'.elim 0 (SHTree.countRank k) * sizeCap rt k := by
-        intro k _
-        simp only [SHTree.countRank_node]
-        split_ifs <;> ring
-      rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, Finset.sum_add_distrib,
-        Finset.sum_ite_eq]
-      simp [Finset.mem_Icc, hrK]
+      simp only [SHTree.countRank_node, Nat.add_mul, Finset.sum_add_distrib, ite_mul, one_mul,
+        zero_mul, Finset.sum_ite_eq, Finset.mem_Icc, hrK, and_true]
     simp only [SHTree.allEntries_node, List.filter_append, List.length_append]
     omega
 
@@ -433,7 +428,9 @@ private theorem popDeficit_ge_rank {rt m : ℕ} {t : SHTree}
 theorem totalPhi_nonneg (rt : ℕ) (roots : List SHTree) : 0 ≤ totalPhi rt roots := by
   refine List.sum_nonneg fun x hx => ?_
   rcases List.mem_map.mp hx with ⟨t, _, rfl⟩
-  have h2 : (0 : ℚ) ≤ rootCredit t.rank := by unfold rootCredit; positivity
+  have h2 : (0 : ℚ) ≤ rootCredit t.rank := by
+    unfold rootCredit
+    positivity
   linarith [t.phi_nonneg rt, popDeficit_nonneg rt t]
 
 /-- All `(item, ckey)` pairs across all roots in `roots`. -/
@@ -530,20 +527,17 @@ theorem ItemListRep.congr {itemBase : ℕ} {mem₁ mem₂ : ℕ → ℕ} {head t
   induction items generalizing head with
   | nil => exact hrep
   | cons it rest ih =>
+    have h0 := hagree it List.mem_cons_self
     cases rest with
     | nil =>
-      rcases hrep with ⟨hh, ht, hid, h0, h1, h2⟩
-      refine ⟨hh, ht, hid, ?_, ?_, ?_⟩
-      · simpa using (hagree it (by simp) 0 (by decide)).symm.trans h0
-      · simpa using (hagree it (by simp) 1 (by decide)).symm.trans h1
-      · simpa using (hagree it (by simp) 2 (by decide)).symm.trans h2
+      rcases hrep with ⟨hh, ht, hid, r0, r1, r2⟩
+      exact ⟨hh, ht, hid, (Nat.add_zero _ ▸ h0 0 (by decide)).symm.trans r0,
+        (h0 1 (by decide)).symm.trans r1, (h0 2 (by decide)).symm.trans r2⟩
     | cons it2 rest2 =>
-      rcases hrep with ⟨hh, hid, h0, h1, h2, htail⟩
-      refine ⟨hh, hid, ?_, ?_, ?_, ?_⟩
-      · simpa using (hagree it (by simp) 0 (by decide)).symm.trans h0
-      · simpa using (hagree it (by simp) 1 (by decide)).symm.trans h1
-      · simpa using (hagree it (by simp) 2 (by decide)).symm.trans h2
-      · exact ih (fun x hx => hagree x (by simp [hx])) htail
+      rcases hrep with ⟨hh, hid, r0, r1, r2, htail⟩
+      exact ⟨hh, hid, (Nat.add_zero _ ▸ h0 0 (by decide)).symm.trans r0,
+        (h0 1 (by decide)).symm.trans r1, (h0 2 (by decide)).symm.trans r2,
+        ih (fun x hx => hagree x (List.mem_cons_of_mem _ hx)) htail⟩
 
 /-- If `xs ≠ []`, `tail` equals `it.id` for some `it ∈ xs`. -/
 private theorem ItemListRep.tail_mem {itemBase : ℕ} {mem : ℕ → ℕ} {head tail : ℕ}
@@ -555,11 +549,11 @@ private theorem ItemListRep.tail_mem {itemBase : ℕ} {mem : ℕ → ℕ} {head 
     cases rest with
     | nil =>
       rcases h with ⟨_, ht, hid, _⟩
-      exact ⟨x, by simp, ht, hid⟩
+      exact ⟨x, List.mem_cons_self, ht, hid⟩
     | cons x2 rest2 =>
       rcases h with ⟨_, _, _, _, _, hrest⟩
-      rcases ih (by simp) hrest with ⟨it, hit, htail, hid⟩
-      exact ⟨it, by simp [hit], htail, hid⟩
+      rcases ih (List.cons_ne_nil _ _) hrest with ⟨it, hit, htail, hid⟩
+      exact ⟨it, List.mem_cons_of_mem _ hit, htail, hid⟩
 
 /-- Appending a non-empty list onto `ItemListRep` updates either `head` (if empty) or
 `curTail.nextItem` (`+2`), provided item IDs do not alias. -/
@@ -577,67 +571,44 @@ private theorem ItemListRep.append {itemBase : ℕ} {mem : ℕ → ℕ} {h₁ t�
     rcases hx_rep with ⟨rfl, _⟩
     simp [hy_rep]
   | cons x rest ih =>
-    have hx_id : x.id ≠ 0 := by
-      cases rest with
-      | nil => exact hx_rep.2.2.1
-      | cons _ _ => exact hx_rep.2.1
-    have h₁_ne : h₁ ≠ 0 := by
-      cases rest with
-      | nil => rw [hx_rep.1]; exact hx_id
-      | cons _ _ => rw [hx_rep.1]; exact hx_id
-    simp only [h₁_ne, ↓reduceIte, List.cons_append]
     cases rest with
     | nil =>
-      rcases hx_rep with ⟨rfl, rfl, _, h0, h1, _⟩
+      rcases hx_rep with ⟨rfl, rfl, hx_id, h0, h1, _⟩
+      simp only [hx_id, ↓reduceIte, List.cons_append, List.nil_append]
       cases ys with
       | nil => contradiction
       | cons y ys' =>
-        have hhd_y : h₂ = y.id := by
-          cases ys' with
-          | nil => exact hy_rep.1
-          | cons _ _ => exact hy_rep.1
-        have hagree_y : ∀ z ∈ y :: ys', ∀ j < 3,
-            mem (itemBase + 3 * z.id + j) =
-              Function.update mem (itemBase + 3 * x.id + 2) h₂ (itemBase + 3 * z.id + j) := by
-          intro z hz j hj
-          have hzx : x.id ≠ z.id := hdisj x (by simp) z hz
-          rw [Function.update_of_ne (by omega)]
-        refine ⟨rfl, hx_id, ?_, ?_, ?_, ?_⟩
-        · rw [Function.update_of_ne (by omega)]; exact h0
-        · rw [Function.update_of_ne (by omega)]; exact h1
-        · rw [Function.update_self, hhd_y]
-        · rw [← hhd_y]
-          exact ItemListRep.congr hagree_y hy_rep
+        have hhd_y : h₂ = y.id := by cases ys' <;> exact hy_rep.1
+        refine ⟨rfl, hx_id, (Function.update_of_ne (by omega) _ _).trans h0,
+          (Function.update_of_ne (by omega) _ _).trans h1,
+          (Function.update_self _ _ _).trans hhd_y, hhd_y ▸ ItemListRep.congr (fun z hz j hj => ?_)
+            hy_rep⟩
+        have hzx : x.id ≠ z.id := hdisj x List.mem_cons_self z hz
+        exact (Function.update_of_ne (by omega) _ _).symm
     | cons x2 rest2 =>
-      rcases hx_rep with ⟨rfl, _, h0, h1, h2, hrest⟩
+      rcases hx_rep with ⟨rfl, hx_id, h0, h1, h2, hrest⟩
       have hx2_ne : x2.id ≠ 0 := by
         cases rest2 with
         | nil => exact hrest.2.2.1
         | cons _ _ => exact hrest.2.1
-      obtain ⟨it_t, hit_t, htail_eq, _⟩ := ItemListRep.tail_mem (by simp) hrest
-      have hnodup' : x.id ∉ (x2 :: rest2).map SHItem.id ∧
-          ((x2 :: rest2).map SHItem.id).Nodup := by
-        rw [List.map_cons, List.nodup_cons] at hnodup
-        exact hnodup
+      obtain ⟨it_t, hit_t, htail_eq, _⟩ := ItemListRep.tail_mem (List.cons_ne_nil _ _) hrest
+      obtain ⟨hx_not, hnd'⟩ := List.nodup_cons.mp (List.map_cons ▸ hnodup)
       have hx_ne_t₁ : x.id ≠ t₁ := fun heq =>
-        hnodup'.1 (heq ▸ htail_eq ▸ List.mem_map_of_mem hit_t)
-      have hih := ih hnodup'.2 (fun a ha => hdisj a (by simp [ha])) hrest
-      simp only [hx2_ne, ↓reduceIte] at hih
-      refine ⟨rfl, hx_id, ?_, ?_, ?_, hih⟩
-      · rw [Function.update_of_ne (by omega)]; exact h0
-      · rw [Function.update_of_ne (by omega)]; exact h1
-      · rw [Function.update_of_ne (by omega)]; exact h2
+        hx_not (heq ▸ htail_eq ▸ List.mem_map_of_mem hit_t)
+      have hih := ih hnd' (fun a ha => hdisj a (List.mem_cons_of_mem _ ha)) hrest
+      simp only [hx_id, hx2_ne, ↓reduceIte, List.cons_append] at hih ⊢
+      exact ⟨rfl, hx_id, (Function.update_of_ne (by omega) _ _).trans h0,
+        (Function.update_of_ne (by omega) _ _).trans h1,
+        (Function.update_of_ne (by omega) _ _).trans h2, hih⟩
 
 /-- Head of a non-empty `ItemListRep` cannot be `0`. -/
 private theorem ItemListRep.head_ne_zero {itemBase : ℕ} {mem : ℕ → ℕ} {head tail : ℕ}
     {xs : List SHItem} (hne : xs ≠ []) (h : ItemListRep itemBase mem head tail xs) :
     head ≠ 0 := by
-  cases xs with
-  | nil => contradiction
-  | cons x rest =>
-    cases rest with
-    | nil => rw [h.1]; exact h.2.2.1
-    | cons _ _ => rw [h.1]; exact h.2.1
+  rcases xs with _ | ⟨x, _ | ⟨x2, rest2⟩⟩
+  · contradiction
+  · exact h.1 ▸ h.2.2.1
+  · exact h.1 ▸ h.2.1
 
 /-- Empty list iff `head = 0` in `ItemListRep`. -/
 private theorem ItemListRep.head_eq_zero_iff {itemBase : ℕ} {mem : ℕ → ℕ} {head tail : ℕ}
@@ -686,44 +657,54 @@ inductive TreeMemRep (rt itemBase nodeBase : ℕ) (mem : ℕ → ℕ) : SHTree �
       TreeMemRep rt itemBase nodeBase mem (.node id r ck items l r')
 
 private theorem TreeMemRep.rootId_ne {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
-    (h : TreeMemRep rt itemBase nodeBase mem t) : t.rootId ≠ 0 := by cases h; assumption
+    (h : TreeMemRep rt itemBase nodeBase mem t) : t.rootId ≠ 0 :=
+  match h with | .node h .. => h
 
 private theorem TreeMemRep.ckey_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId) = t.ckey := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId) = t.ckey :=
+  match h with | .node _ h .. => h
 
 private theorem TreeMemRep.rank_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId + 1) = t.rank := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId + 1) = t.rank :=
+  match h with | .node _ _ h .. => h
 
 private theorem TreeMemRep.target_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId + 2) = targetSize rt t.rank := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId + 2) = targetSize rt t.rank :=
+  match h with | .node _ _ _ h .. => h
 
 private theorem TreeMemRep.size_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId + 3) = t.items.length := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId + 3) = t.items.length :=
+  match h with | .node _ _ _ _ h .. => h
 
 private theorem TreeMemRep.items_rep {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
     ItemListRep itemBase mem (mem (nodeBase + 12 * t.rootId + 4))
-      (mem (nodeBase + 12 * t.rootId + 5)) t.items := by cases h; assumption
+      (mem (nodeBase + 12 * t.rootId + 5)) t.items :=
+  match h with | .node _ _ _ _ _ h .. => h
 
 private theorem TreeMemRep.left_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId + 6) = t.left.elim 0 SHTree.rootId := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId + 6) = t.left.elim 0 SHTree.rootId :=
+  match h with | .node _ _ _ _ _ _ h .. => h
 
 private theorem TreeMemRep.right_eq {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    mem (nodeBase + 12 * t.rootId + 7) = t.right.elim 0 SHTree.rootId := by cases h; assumption
+    mem (nodeBase + 12 * t.rootId + 7) = t.right.elim 0 SHTree.rootId :=
+  match h with | .node _ _ _ _ _ _ _ h .. => h
 
 private theorem TreeMemRep.left_mem {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    ∀ c, t.left = some c → TreeMemRep rt itemBase nodeBase mem c := by cases h; assumption
+    ∀ c, t.left = some c → TreeMemRep rt itemBase nodeBase mem c :=
+  match h with | .node _ _ _ _ _ _ _ _ h _ => h
 
 private theorem TreeMemRep.right_mem {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ} {t : SHTree}
     (h : TreeMemRep rt itemBase nodeBase mem t) :
-    ∀ c, t.right = some c → TreeMemRep rt itemBase nodeBase mem c := by cases h; assumption
+    ∀ c, t.right = some c → TreeMemRep rt itemBase nodeBase mem c :=
+  match h with | .node _ _ _ _ _ _ _ _ _ h => h
 
 /-- `TreeMemRep` depends only on node offsets `+0..+7` for `id ∈ t.nodeIds` and item offsets
 `+0..+2` for `it ∈ t.allItems`. -/
@@ -737,32 +718,25 @@ theorem TreeMemRep.congr {rt itemBase nodeBase : ℕ} {mem₁ mem₂ : ℕ → �
   induction t using SHTree.ind with
   | node id r ck items l r' ihL ihR =>
     rcases hrep with ⟨hid, h0, h1, h2, h3, h45, h6, h7, hl, hr⟩
-    have hn : ∀ j < 8, mem₁ (nodeBase + 12 * id + j) = mem₂ (nodeBase + 12 * id + j) :=
-      hnode id (by simp)
+    have hn := hnode id (by simp)
     have hi : ItemListRep itemBase mem₂ (mem₂ (nodeBase + 12 * id + 4))
         (mem₂ (nodeBase + 12 * id + 5)) items := by
       rw [← hn 4 (by decide), ← hn 5 (by decide)]
-      exact ItemListRep.congr (fun it hit j hj => hitem it (by simp [SHTree.allItems, hit]) j hj)
-        h45
-    refine .node hid ?_ ?_ ?_ ?_ hi ?_ ?_ ?_ ?_
-    · simpa using (hn 0 (by decide)).symm.trans h0
-    · simpa using (hn 1 (by decide)).symm.trans h1
-    · simpa using (hn 2 (by decide)).symm.trans h2
-    · simpa using (hn 3 (by decide)).symm.trans h3
-    · simpa using (hn 6 (by decide)).symm.trans h6
-    · simpa using (hn 7 (by decide)).symm.trans h7
-    · exact fun c hc => ihL c hc
-        (fun nid hnid => hnode nid (by simp [hc, hnid]))
+      exact ItemListRep.congr (fun it hit => hitem it (by simp [SHTree.allItems, hit])) h45
+    exact .node hid ((Nat.add_zero _ ▸ hn 0 (by decide)).symm.trans h0)
+      ((hn 1 (by decide)).symm.trans h1) ((hn 2 (by decide)).symm.trans h2)
+      ((hn 3 (by decide)).symm.trans h3) hi ((hn 6 (by decide)).symm.trans h6)
+      ((hn 7 (by decide)).symm.trans h7)
+      (fun c hc => ihL c hc (fun nid hnid => hnode nid (by simp [hc, hnid]))
         (fun it hit => hitem it (by
           simp only [SHTree.allItems, SHTree.allEntries_node, hc, Option.elim_some,
             List.map_append, List.mem_append]
-          exact Or.inl (Or.inr hit))) (hl c hc)
-    · exact fun c hc => ihR c hc
-        (fun nid hnid => hnode nid (by simp [hc, hnid]))
+          exact .inl (.inr hit))) (hl c hc))
+      (fun c hc => ihR c hc (fun nid hnid => hnode nid (by simp [hc, hnid]))
         (fun it hit => hitem it (by
           simp only [SHTree.allItems, SHTree.allEntries_node, hc, Option.elim_some,
             List.map_append, List.mem_append]
-          exact Or.inr hit)) (hr c hc)
+          exact .inr hit)) (hr c hc))
 
 /-- Suffix-minimum root selector breaking ties to the front (`t.ckey ≤ sm.ckey`), matching
 `updateSuffixMinStep` and `shInsertLinkRoot`. -/
@@ -831,10 +805,10 @@ theorem RootListRep.congr {nodeBase : ℕ} {mem₁ mem₂ : ℕ → ℕ} {prev :
   | nil => trivial
   | cons t rest ih =>
     rcases hrep with ⟨hrank, h9, h10, h11, hrest⟩
-    refine ⟨hrank, ?_, ?_, ?_, ih (fun u hu => hagree u (by simp [hu])) hrest⟩
-    · rw [← hagree t (by simp) 9 (Or.inl rfl)]; exact h9
-    · rw [← hagree t (by simp) 10 (Or.inr (Or.inl rfl))]; exact h10
-    · rw [← hagree t (by simp) 11 (Or.inr (Or.inr rfl))]; exact h11
+    exact ⟨hrank, (hagree t List.mem_cons_self 9 (.inl rfl)).symm.trans h9,
+      (hagree t List.mem_cons_self 10 (.inr (.inl rfl))).symm.trans h10,
+      (hagree t List.mem_cons_self 11 (.inr (.inr rfl))).symm.trans h11,
+      ih (fun u hu => hagree u (List.mem_cons_of_mem _ hu)) hrest⟩
 
 private theorem option_rootId_ne_zero_iff {o : Option SHTree}
     (h : ∀ c, o = some c → c.rootId ≠ 0) : o.elim 0 SHTree.rootId ≠ 0 ↔ o.isSome := by
@@ -905,7 +879,7 @@ private theorem TreeMemRep.of_mod_nodes {rt itemBase nodeBase maxItems maxNodes 
   TreeMemRep.congr
     (fun id hid j hj =>
       (node_cell_eq_of_mod
-        (fun a ha => let ⟨id', j', hP, _, hj', he⟩ := hmod a ha; ⟨id', j', hP, hj', he⟩)
+        (fun a ha => match hmod a ha with | ⟨id', j', hP, _, hj', he⟩ => ⟨id', j', hP, hj', he⟩)
         (by omega) (hnode id hid j hj)).symm)
     (fun it hit k hk => by_contra fun hne => by
       obtain ⟨id', j', _, hid', hj', heq⟩ := hmod _ (Ne.symm hne)
@@ -1062,7 +1036,7 @@ theorem totalPhi_append (rt : ℕ) (xs ys : List SHTree) :
 
 private theorem targetSize_le_two_pow (rt r : ℕ) : targetSize rt r ≤ 2 ^ r := by
   by_cases hr : r ≤ rt
-  · rw [targetSize_le_threshold hr]; exact Nat.one_le_two_pow
+  · exact (targetSize_le_threshold hr).symm ▸ Nat.one_le_two_pow
   · simp only [targetSize, hr, ↓reduceIte]
     exact Nat.pow_le_pow_right (by decide) (by omega)
 
@@ -1100,10 +1074,12 @@ private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
     t.phi rt + 5 ≤ 5 * ((shFuelBound rt maxItems : ℕ) : ℚ) := by
   have hall_len : t.allItems.length ≤ maxItems := by
     have := length_le_of_nodup_Ioc hid_nd hid_rng
-    rw [SHTree.itemIds, List.length_map] at this; omega
+    rw [SHTree.itemIds, List.length_map] at this
+    omega
   have hnc_len : t.nodeCount ≤ 2 * maxItems := by
     have := length_le_of_nodup_Ioc hnd hnd_rng
-    rw [t.nodeIds_length] at this; omega
+    rw [t.nodeIds_length] at this
+    omega
   have hphi_it : t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) := by
     simpa [SHTree.allItems] using t.itemPhiSum_le rt
   unfold SHTree.phi shFuelBound
@@ -1144,31 +1120,18 @@ theorem allocPool_spec {w maxItems maxNodes : ℕ} {s : Memory.State}
     s'.frontier = s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1) ∧
     (∀ a < s.frontier, s'.mem a = s.mem a) ∧
     Memory.WellFormed w s' := by
-  have hv : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (allocPool maxItems maxNodes)) := by
-    dsimp only [allocPool]
-    exact validHistory_allocDirty_bind (by fits) (validHistory_allocDirty_bind
-      (show Fits w (s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1)) by fits)
-      (validHistory_pure w _ _))
   have hm : memoryCost (allocPool maxItems maxNodes) s = 2 := by
     dsimp only [allocPool]
-    rw [memoryCost_bind', memoryCost_allocDirty, clientState_allocDirty, memoryCost_bind',
-      memoryCost_allocDirty, memoryCost_pure, add_zero]
-  have hres : (Memory.spec 0).clientResult s (allocPool maxItems maxNodes) =
-      (s.frontier, s.frontier + 3 * (maxItems + 1)) := by
+    prog_cost
+  have hft : Memory.FramedTriple w s (allocPool maxItems maxNodes) 2 ∅
+      fun res s' =>
+        res.1 = s.frontier ∧ res.2 = s.frontier + 3 * (maxItems + 1) ∧
+        s'.frontier = s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1) ∧
+        ∀ a < s.frontier, s'.mem a = s.mem a := by
     dsimp only [allocPool]
-    rw [StateTransitionSpec.clientResult_bind, clientState_allocDirty, clientResult_allocDirty,
-      StateTransitionSpec.clientResult_bind, clientResult_allocDirty]
-    rfl
-  have hs' : (Memory.spec 0).clientState s (allocPool maxItems maxNodes) =
-      ⟨s.mem, s.frontier + 3 * (maxItems + 1) + 12 * (maxNodes + 1)⟩ := by
-    dsimp only [allocPool]
-    rw [StateTransitionSpec.clientState_bind, clientState_allocDirty,
-      StateTransitionSpec.clientState_bind, clientState_allocDirty]
-    rfl
-  exact ⟨hv, hm, congrArg Prod.fst hres, congrArg Prod.snd hres,
-    by simp [hs', Nat.add_assoc],
-    fun _ _ => by simp [hs'], wellFormed_clientState hwf hv⟩
+    framed_triple
+  obtain ⟨hv, -, -, h1, h2, hfr, hmem⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hm, h1, h2, hfr, hmem, wellFormed_clientState hwf hv⟩
 
 private def RootListLinksOnly (nodeBase : ℕ) (mem : ℕ → ℕ) (prev : ℕ) (suf : List SHTree) :
     List SHTree → Prop
@@ -1198,9 +1161,9 @@ private theorem rootListLinksOnly_congr {nodeBase : ℕ} {mem₁ mem₂ : ℕ �
   | nil => trivial
   | cons t rest ih =>
     rcases hrep with ⟨hrk, h9, h10, hrest⟩
-    refine ⟨hrk, ?_, ?_, ih (fun u hu => hagree u (by simp [hu])) hrest⟩
-    · rw [← hagree t (by simp) 9 (Or.inl rfl)]; exact h9
-    · rw [← hagree t (by simp) 10 (Or.inr rfl)]; exact h10
+    exact ⟨hrk, (hagree t List.mem_cons_self 9 (.inl rfl)).symm.trans h9,
+      (hagree t List.mem_cons_self 10 (.inr rfl)).symm.trans h10,
+      ih (fun u hu => hagree u (List.mem_cons_of_mem _ hu)) hrest⟩
 
 private theorem rootListLinksOnly_snoc {nodeBase : ℕ} {mem : ℕ → ℕ} {prev : ℕ}
     {pre suf : List SHTree} {x : SHTree} :
@@ -1274,7 +1237,7 @@ private theorem updateSuffixMinStep_spec {w nodeBase prev : ℕ} {s : Memory.Sta
   | cons y suf' =>
     have hsm_spec := suffixMinTree_spec (y :: suf')
     cases hsm_eq : suffixMinTree (y :: suf') with
-    | none => rw [hsm_eq] at hsm_spec; simp at hsm_spec
+    | none => simp [hsm_eq] at hsm_spec
     | some sm =>
       rw [hsm_eq] at hsm_spec
       obtain ⟨hy_ck, hy_pos, hy_lt⟩ := hinfo y (by simp)
@@ -1320,21 +1283,20 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
       (fun ⟨p, q⟩ a t ⟨hpq, hsub, ha, hfr, hwf_t, hlinks, hrep, hck⟩ hg => by
         rcases List.eq_nil_or_concat' p with rfl | ⟨p₁, x, rfl⟩
         · exact absurd (by simpa using ha) hg
-        have hx_in : x ∈ pre := hsub x (by simp)
         obtain ⟨hlinks', hrk_x, hx9, hx10⟩ := rootListLinksOnly_snoc.mp hlinks
-        have hstart : (p₁ ++ [x]).getLast?.elim 0 SHTree.rootId = x.rootId := by simp
-        rw [hstart] at ha hrep
+        simp only [List.getLast?_concat, Option.elim_some] at ha hrep
         subst ha
-        have hnd_xq : ((x :: q).map SHTree.rootId).Nodup := by
-          have h1 : p₁ ++ x :: q = pre ++ suf := by simpa [List.append_assoc] using hpq
-          exact (List.nodup_append.mp (List.map_append ▸ h1 ▸ hnd)).2.1
-        have hstep := updateSuffixMinStep_spec hwf_t hrk_x hx9 hx10 hrep
-          (fun u hu => by
-            have hu' : u ∈ pre ++ suf :=
-              hpq ▸ by simp only [List.mem_append, List.mem_cons] at hu ⊢; tauto
-            exact ⟨hck u hu', (hinfo u hu').2.1, hfr ▸ (hinfo u hu').2.2⟩)
-          hnd_xq
-        obtain ⟨hv_s, hm_s, hfr_s, hmem_s, hres_s, hrep_s⟩ := hstep.realization_of_frontier_eq
+        have h1 : p₁ ++ x :: q = pre ++ suf := by simpa [List.append_assoc] using hpq
+        have hnd_xq : ((x :: q).map SHTree.rootId).Nodup :=
+          (List.nodup_append.mp (List.map_append ▸ h1 ▸ hnd)).2.1
+        obtain ⟨hv_s, hm_s, hfr_s, hmem_s, hres_s, hrep_s⟩ :=
+          (updateSuffixMinStep_spec hwf_t hrk_x hx9 hx10 hrep
+            (fun u hu => by
+              have hu' : u ∈ pre ++ suf := hpq ▸ by
+                simp only [List.mem_append, List.mem_cons] at hu ⊢
+                tauto
+              exact ⟨hck u hu', (hinfo u hu').2.1, hfr ▸ (hinfo u hu').2.2⟩)
+            hnd_xq).realization_of_frontier_eq
         have hmod_n : ∀ a, ((Memory.spec 0).clientState t
             (updateSuffixMinStep ![nodeBase, x.rootId])).mem a ≠ t.mem a →
             ∃ id' j', (id' = x.rootId ∧ j' = 11) ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j' :=
@@ -1347,7 +1309,7 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
               simpa using (node_cell_eq_of_mod hmod_n (j := 0) (by decide) (by omega)).trans
                 (hck u hu)⟩,
           by cast_linarith only [hm_s],
-          ⟨hfr_s.ge, fun a _ haS => by_contra fun h => haS ⟨x, hx_in,
+          ⟨hfr_s.ge, fun a _ haS => by_contra fun h => haS ⟨x, hsub x (by simp),
             Set.mem_singleton_iff.mp (hmem_s a h)⟩⟩,
           by simp⟩)
       fuel (pre, suf) (pre.getLast?.elim 0 SHTree.rootId) s
@@ -1355,8 +1317,7 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
   have hp'_nil : p' = [] := by
     rcases List.eq_nil_or_concat' p' with rfl | ⟨p₁, x, rfl⟩
     · rfl
-    · have hx : x ∈ pre ++ suf := hpq ▸ by simp
-      have hpos := (hinfo x hx).2.1
+    · have hpos := (hinfo x (hpq ▸ by simp)).2.1
       simp only [List.getLast?_concat, Option.elim_some] at ha'
       exact absurd (ha' ▸ hpos.ne') hstop
   subst hp'_nil
@@ -1483,22 +1444,19 @@ private theorem SHTree.Valid.rank_le_of_countRank_pos {rt lb r : ℕ} {t : SHTre
     dsimp only [SHTree.rank]
     split_ifs at hpos with heq
     · omega
-    · have hcase : 0 < l.elim 0 (SHTree.countRank r) ∨
-          0 < r'.elim 0 (SHTree.countRank r) := by omega
-      rcases hcase with hl | hr
-      · cases hl_eq : l with
-        | none => rw [hl_eq] at hl; simp at hl
+    · rcases (by omega : 0 < l.elim 0 (SHTree.countRank r) ∨
+          0 < r'.elim 0 (SHTree.countRank r)) with hl | hr
+      · cases l with
+        | none => simp at hl
         | some c =>
-          rw [hl_eq] at hl
-          have hcr := hlr c hl_eq
-          have hle := ihL c hl_eq (hlv c hl_eq) hl
+          have := hlr c rfl
+          have := ihL c rfl (hlv c rfl) hl
           omega
-      · cases hr_eq : r' with
-        | none => rw [hr_eq] at hr; simp at hr
+      · cases r' with
+        | none => simp at hr
         | some c =>
-          rw [hr_eq] at hr
-          have hcr := hrr c hr_eq
-          have hle := ihR c hr_eq (hrv c hr_eq) hr
+          have := hrr c rfl
+          have := ihR c rfl (hrv c rfl) hr
           omega
 
 private theorem forest_corrupted_le {rt K : ℕ} {roots : List SHTree}

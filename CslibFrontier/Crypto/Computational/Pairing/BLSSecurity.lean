@@ -10,19 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.CloseTo
@@ -30,15 +18,13 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Asymptotic EUF-CMA and SUF-CMA security of native BLS signatures from co-CDH
@@ -231,60 +217,14 @@ noncomputable def blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
 
 /-! ### Polynomial-time certificates for `blsBankedCoCDHAdversary` -/
 
-private theorem computableInPolyTime_coronSampleWord (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × BLSBankSample => coronSampleWord P p.1 p.2.1 p.2.2)
-      (encProd P.G₀.encDesc (encProd encBits encBLSBankSample)) encBits := by
-  let E := encProd P.G₀.encDesc (encProd encBits encBLSBankSample)
-  have hd : ComputableInPolyTime (fun p : _ => p.1) E P.G₀.encDesc := by fun_prop
-  have hc : ComputableInPolyTime (fun p : _ => p.2.2.coin) E encBool := by fun_prop
-  have hmask := P.G₀.computableInPolyTime_smul.comp
-    (hd.prod (ComputableInPolyTime.prod (f := fun p => p.2.2.exponent) (by fun_prop)
-      (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd)))
-  exact (hc.ite (P.G₀.computableInPolyTime_add.comp
-    (hd.prod (ComputableInPolyTime.prod (f := fun p => p.2.1) (by fun_prop) hmask)))
-      hmask).of_enc_eq fun _ => rfl
-
+@[local fun_prop]
 private theorem computableInPolyTime_blsBankReplyWord (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List Bool × Bool × BLSBankSample =>
         blsBankReplyWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encProd P.G₀.encDesc (encProd encBits (encProd encBits (encProd encBool encBLSBankSample))))
       encBits := by
-  let E := encProd P.G₀.encDesc
-    (encProd encBits (encProd encBits (encProd encBool encBLSBankSample)))
-  have hd : ComputableInPolyTime (fun p : _ => p.1) E P.G₀.encDesc := by fun_prop
-  have hhash : ComputableInPolyTime (fun p : _ => p.2.2.2.1) E encBool := by fun_prop
-  have hcoin : ComputableInPolyTime (fun p : _ => p.2.2.2.2.coin) E encBool := by fun_prop
-  exact (hhash.ite ((computableInPolyTime_coronSampleWord P).comp
-      (hd.prod (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))))
-    (hcoin.ite (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
-      (P.G₀.computableInPolyTime_smul.comp
-        (hd.prod (ComputableInPolyTime.prod (by fun_prop) (by fun_prop)))))).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_blsBankLookupEntry {α : Type} {encIn : α ↪ List Bool}
-    {tab : α → List BLSBankEntry} {q : α → List Bool}
-    (htab : ComputableInPolyTime tab encIn (encList encBLSBankEntry))
-    (hq : ComputableInPolyTime q encIn encBits) :
-    ComputableInPolyTime (fun a => blsBankLookupEntry (tab a) (q a))
-      encIn (encSilentOption encBLSBankEntry) :=
-  ComputableInPolyTime.findWith (test := fun x : List Bool × BLSBankEntry => x.1 == x.2.query)
-    ((by fun_prop : ComputableInPolyTime (fun x : List Bool × BLSBankEntry => x.1)
-      (encProd encBits encBLSBankEntry) encBits).beq (by fun_prop)) hq htab
-
-private theorem computableInPolyTime_blsBankSelectSample {α : Type} {encIn : α ↪ List Bool}
-    {st : α → BLSBankState} {q : α → List Bool}
-    (hst : ComputableInPolyTime st encIn encBLSBankState)
-    (hq : ComputableInPolyTime q encIn encBits) :
-    ComputableInPolyTime
-      (fun a => ((blsBankLookupEntry (st a).table (q a)).map
-        fun e => (⟨e.coin, e.exponent⟩ : BLSBankSample)).getD ((st a).remaining.headD ⟨false, 0⟩))
-      encIn encBLSBankSample := by
-  have _ := computableInPolyTime_blsBankLookupEntry
-    ((by fun_prop : ComputableInPolyTime BLSBankState.table encBLSBankState _).comp hst) hq
-  have _ := (ComputableInPolyTime.headD (encA := encBLSBankSample) ⟨false, 0⟩).comp
-    ((by fun_prop : ComputableInPolyTime BLSBankState.remaining encBLSBankState _).comp hst)
-  polytime
+  realize_ppt [blsBankReplyWord, coronSampleWord]
 
 private theorem computableInPolyTime_blsBankWordStep (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -292,20 +232,12 @@ private theorem computableInPolyTime_blsBankWordStep (P : PairingGroupFamily) :
         blsBankWordStep P p.1 p.2.1 p.2.2)
       (encHandlerCall (encBLSBankCaller P) (encFinEnum Bool) encBLSBankState)
       (encProd encBits encBLSBankState) := by
-  let E := encHandlerCall (encBLSBankCaller P) (encFinEnum Bool) encBLSBankState
-  have hop : ComputableInPolyTime (fun p : _ => p.2.1.1) E encBool :=
-    (ComputableInPolyTime.of_finite (id : Bool → Bool) (encIn := encFinEnum Bool)
-      (encOut := encBool)).comp (by polytime)
-  have _ := computableInPolyTime_blsBankLookupEntry (encIn := E)
-    (tab := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.2.table)
-    (q := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.1.2)
-    (by polytime) (by polytime)
-  have _ := computableInPolyTime_blsBankSelectSample (encIn := E)
-    (st := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.2)
-    (q := fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.1.2)
-    (by polytime) (by polytime)
-  have _ := computableInPolyTime_blsBankReplyWord P
-  polytime [blsBankWordStep]
+  have _ : ComputableInPolyTime
+      (fun p : BLSBankCaller P × (Bool × List Bool) × BLSBankState => p.2.1.1)
+      (encHandlerCall (encBLSBankCaller P) (encFinEnum Bool) encBLSBankState) encBool :=
+    (ComputableInPolyTime.of_finite (encIn := encFinEnum Bool) (encOut := encBool) id).comp
+      (by realize_ppt [encHandlerCall])
+  realize_ppt [encHandlerCall, blsBankWordStep, blsBankLookupEntry]
 
 private theorem computableInPolyTime_blsBankWordFinish (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime
@@ -314,27 +246,7 @@ private theorem computableInPolyTime_blsBankWordFinish (P : DecodablePairingGrou
       (encProd (encBLSBankCaller P.toPairingGroupFamily)
         (encProd (encProd encBits encBits) encBLSBankState))
       encBits := by
-  let E := encProd (encBLSBankCaller P.toPairingGroupFamily)
-    (encProd (encProd encBits encBits) encBLSBankState)
-  have hd : ComputableInPolyTime (fun p : _ => p.1.groupParameters) E P.G₀.encDesc := by fun_prop
-  have hu : ComputableInPolyTime (fun p : _ => p.1.leftZeroWord) E encBits := by fun_prop
-  have hsig : ComputableInPolyTime (fun p : _ => p.2.1.2) E encBits := by fun_prop
-  have hsample := computableInPolyTime_blsBankSelectSample
-    (by fun_prop : ComputableInPolyTime (fun p : _ => p.2.2) E encBLSBankState)
-    (by fun_prop : ComputableInPolyTime (fun p : _ => p.2.1.1) E encBits)
-  have hcoin := (by fun_prop : ComputableInPolyTime BLSBankSample.coin encBLSBankSample
-    encBool).comp hsample
-  have hexp := (by fun_prop : ComputableInPolyTime BLSBankSample.exponent encBLSBankSample
-    encNat).comp hsample
-  have hzero := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hsigWord := (P.computableInPolyTime_isElem₀_app hd hsig).ite hsig hzero
-  have hadd := P.G₀.computableInPolyTime_add.comp
-    (hd.prod (hsigWord.prod
-      (P.G₀.computableInPolyTime_smul.comp
-        (hd.prod ((hq.binary_sub' (hexp.binary_mod' hq)).prod hu)))))
-  exact ((by fun_prop : ComputableInPolyTime (fun p : _ => p.2.2.aborted) E encBool).ite hzero
-    (hcoin.ite hadd hzero)).of_enc_eq fun _ => rfl
+  realize_ppt [blsBankWordFinish, blsBankLookupEntry]
 
 private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l : List α) :
     (encList enc l.tail).length ≤ (encList enc l).length := by
@@ -359,40 +271,14 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
   let invariant (caller : BLSBankCaller P) (st : BLSBankState) : Prop :=
     (∀ entry ∈ st.table, (encBLSBankSample ⟨entry.coin, entry.exponent⟩).length ≤ bankMax caller) ∧
       ∀ s ∈ st.remaining, (encBLSBankSample s).length ≤ bankMax caller
-  have hprepare : ComputableInPolyTime
-      (fun caller : BLSBankCaller P =>
-        (caller.secParam, caller.leftOneWord, caller.forgerCoins))
-      (encBLSBankCaller P) encReplayInput :=
-    (ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.prod (by fun_prop) (by fun_prop))).of_enc_eq fun _ => rfl
-  have hinitial : ComputableInPolyTime
-      (fun caller : BLSBankCaller P => (⟨[], false, caller.bank⟩ : BLSBankState))
-      (encBLSBankCaller P) encBLSBankState :=
-    (encBLSBankState_mk_polyTime (ComputableInPolyTime.const [])
-      (ComputableInPolyTime.const false) (by fun_prop)).of_enc_eq fun _ => rfl
-  have hresources : ComputableInPolyTime
-      (fun pair : BLSBankCaller P × List Bool => resources pair.1 pair.2)
-      (encProd (encBLSBankCaller P) encBits) encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    let E := encProd (encBLSBankCaller P) encBits
-    let k (n : ℕ) := const (encIn := E) (encOut := encUnary) n
-    have hbankMax : ComputableInPolyTime (fun p : _ => bankMax p.1) E encUnary :=
-      unary_add' (input := E) ((encoding_length (encList encBLSBankSample)).comp (by fun_prop))
-        (k (encBLSBankSample ⟨false, 0⟩).length)
-    have hargLen : ComputableInPolyTime (fun p : _ => argLen p.1) E encUnary :=
-      unary_add' (unary_add' (unary_add' (unary_add'
-        (unary_mul' (k 2) ((encoding_length P.G₀.encDesc).comp (by fun_prop)))
-        (unary_mul' (k 2) (length_bits.comp (by fun_prop))))
-        (unary_mul' (k 2) (length_bits.comp (by fun_prop)))) hbankMax) (k 64)
-    exact unary_max.comp
-      ((unary_mul' (k cR) ((unary_pow dR).comp (unary_add' hargLen (k 1)))).prod
-        (unary_add' (unary_add' (unary_mul' (k 8) (length_bits.comp (snd _ _)))
-          (unary_mul' (k 4) hbankMax)) (k 64)))
   refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedWordReplay machine c e keyC keyD)
-    hprepare (computableInPolyTime_blsBankWordStep P).isPPTOn hinitial invariant
+    (prepare := fun caller : BLSBankCaller P =>
+      (caller.secParam, caller.leftOneWord, caller.forgerCoins))
+    (by realize_ppt [encReplayInput]) (computableInPolyTime_blsBankWordStep P).isPPTOn
+    (by realize_ppt) invariant
     (fun caller => ⟨fun _ h => (by cases h), fun s hs =>
       (length_le_encList_of_mem encBLSBankSample hs).trans (Nat.le_add_right _ _)⟩)
-    hresources ?_
+    (resources := resources) (by realize_ppt [resources, argLen, bankMax]) ?_
   intro caller request state hinv result hres
   obtain rfl : result = blsBankWordStep P caller request state := by
     simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hres
@@ -458,70 +344,11 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
       enc_len [encBLSBankState_apply]
   exact ⟨hinv', hreplyLen, hstateLen⟩
 
-private def blsBankAdversaryCaller (P : PairingGroupFamily)
-    (p : ((P.G₀.CoCDHInput P.G₁ × List Bool) × List Bool) × List ℕ) : BLSBankCaller P :=
-  ⟨p.1.1.1.secParam, p.1.1.1.groupParameters,
-    P.G₀.encode p.1.1.1.groupParameters p.1.1.1.leftZero,
-    P.G₁.encode p.1.1.1.groupParameters p.1.1.1.leftOne,
-    P.G₀.encode p.1.1.1.groupParameters p.1.1.1.rightZero,
-    p.1.1.2, (p.1.2.zip p.2).map fun q => ⟨q.1, q.2⟩⟩
-
-private theorem computableInPolyTime_savedCoinBudget (F : PrimeOrderGroupFamily) (C : F.Companion)
-    (c e keyC keyD : ℕ) :
-    ComputableInPolyTime (fun x : F.CoCDHInput C => savedCoinBudget c e keyC keyD x.secParam)
-      (F.encCoCDHInput C) encUnary := by
-  open Turing.MultiTapeTM.ComputableInPolyTime in
-  have hn0 := F.encCoCDHInput_secParam_polyTime C id'
-  exact unary_mul' (const c) ((unary_pow e).comp (unary_add'
-    (unary_add' (unary_mul' (const 2) hn0) (const 2))
-    (unary_mul' (const keyC) ((unary_pow keyD).comp (unary_add' hn0 (const 1))))))
-
-private theorem computableInPolyTime_blsBankAdversaryCaller (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (blsBankAdversaryCaller P)
-      (encProd (encProd (encProd (P.G₀.encCoCDHInput P.G₁) encBits) (encList encBool))
-        (encList encNat))
-      (encBLSBankCaller P) := by
-  have hp := ComputableInPolyTime.id' (encIn :=
-    encProd (encProd (encProd (P.G₀.encCoCDHInput P.G₁) encBits) (encList encBool))
-      (encList encNat))
-  have hx := hp.fst'.fst'.fst'
-  have hbank :=
-    (ComputableInPolyTime.map (encA := encProd encBool encNat) (encB := encBLSBankSample)
-      ((encBLSBankSample_mk_polyTime (ComputableInPolyTime.fst encBool encNat)
-        (ComputableInPolyTime.snd encBool encNat)).of_enc_eq fun _ => rfl)).comp
-      ((ComputableInPolyTime.zip encBool encNat).comp (hp.fst'.snd'.prod hp.snd'))
-  exact (encBLSBankCaller_mk_polyTime P
-    (P.G₀.encCoCDHInput_secParam_polyTime P.G₁ hx)
-    (P.G₀.encCoCDHInput_groupParameters_polyTime P.G₁ hx)
-    (P.G₀.encCoCDHInput_leftZero_polyTime P.G₁ hx)
-    (P.G₀.encCoCDHInput_leftOne_polyTime P.G₁ hx)
-    (P.G₀.encCoCDHInput_rightZero_polyTime P.G₁ hx)
-    hp.fst'.fst'.snd' hbank).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_blsBankAdversaryFinish (P : DecodablePairingGroupFamily) :
-    ComputableInPolyTime
-      (fun q : (((P.G₀.CoCDHInput P.G₁ × List Bool) × List Bool) × List ℕ) ×
-          ((List Bool × List Bool) × BLSBankState) =>
-        let caller := blsBankAdversaryCaller P.toPairingGroupFamily q.1
-        let outWord := blsBankWordFinish P caller q.2.1 q.2.2
-        if P.isElem₀ (caller.groupParameters, outWord) then outWord
-        else P.G₀.encode caller.groupParameters 0)
-      (encProd
-        (encProd (encProd (encProd (P.G₀.encCoCDHInput P.G₁) encBits) (encList encBool))
-          (encList encNat))
-        (encProd (encProd encBits encBits) encBLSBankState))
-      encBits := by
-  have hq := ComputableInPolyTime.id' (encIn := encProd
-    (encProd (encProd (encProd (P.G₀.encCoCDHInput P.G₁) encBits) (encList encBool))
-      (encList encNat))
-    (encProd (encProd encBits encBits) encBLSBankState))
-  have hout := (computableInPolyTime_blsBankWordFinish P).comp
-    (((computableInPolyTime_blsBankAdversaryCaller P.toPairingGroupFamily).comp
-      hq.fst').prod hq.snd')
-  have hd4 := P.G₀.encCoCDHInput_groupParameters_polyTime P.G₁ hq.fst'.fst'.fst'.fst'
-  exact ((P.computableInPolyTime_isElem₀_app hd4 hout).ite hout
-    (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd4)).of_enc_eq fun _ => rfl
+attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
+  PrimeOrderGroupFamily.encCoCDHInput_groupParameters_polyTime
+  PrimeOrderGroupFamily.encCoCDHInput_leftZero_polyTime
+  PrimeOrderGroupFamily.encCoCDHInput_leftOne_polyTime
+  PrimeOrderGroupFamily.encCoCDHInput_rightZero_polyTime
 
 /-- **The explicit banked co-CDH reduction is uniform strict PPT** (`[BonehShoup2023]`,
 Theorem 15.1, pp. 628–629). -/
@@ -529,25 +356,23 @@ theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
     (blsBankedCoCDHAdversary P machine c e keyC keyD).IsPPT := by
-  dsimp only [PrimeOrderGroupFamily.CoCDHAdversary.IsPPT]
-  have hn0 := P.G₀.encCoCDHInput_secParam_polyTime P.G₁ ComputableInPolyTime.id'
-  have hd0 := P.G₀.encCoCDHInput_groupParameters_polyTime P.G₁ ComputableInPolyTime.id'
-  have hbud0 := computableInPolyTime_savedCoinBudget P.G₀ P.G₁ c e keyC keyD
-  have hbud1 := hbud0.comp (ComputableInPolyTime.fst (P.G₀.encCoCDHInput P.G₁) encBits)
-  have hK1 := ComputableInPolyTime.unary_add.comp
-    ((ComputableInPolyTime.unary_add.comp (hbud1.prod hbud1)).prod (.const 1))
-  have hcs1 := (isPPTOn_sampleDyadicCoin hbud1 (ComputableInPolyTime.const 1)).replicate hK1
-  have hfst2 := ComputableInPolyTime.fst (encProd (P.G₀.encCoCDHInput P.G₁) encBits)
-    (encList encBool)
-  have hx2 := (ComputableInPolyTime.fst (P.G₀.encCoCDHInput P.G₁) encBits).comp hfst2
-  have hrhos2 := (P.G₀.isPPTOn_sampleExp (hn0.comp hx2) (hd0.comp hx2)).replicate (hK1.comp hfst2)
-  have hrun := (isPPTOn_blsBankReplay P.toPairingGroupFamily machine c e keyC keyD).preprocess
-    (computableInPolyTime_blsBankAdversaryCaller P.toPairingGroupFamily)
-  have hcomp := hbud0.sampleList.keep_input.bind
-    (hcs1.keep_input.bind (hrhos2.keep_input.bind
-      (hrun.keep_input.bind (computableInPolyTime_blsBankAdversaryFinish P).isPPTOn)))
-  refine hcomp.congr fun x => ?_
-  dsimp only [blsBankedCoCDHAdversary, blsBankAdversaryCaller]
+  have _ := isPPTOn_blsBankReplay P.toPairingGroupFamily machine c e keyC keyD
+  have _ := computableInPolyTime_blsBankWordFinish P
+  refine (by realize_ppt : IsPPTOn (P.G₀.encCoCDHInput P.G₁) encBits fun x => do
+    let budget := savedCoinBudget c e keyC keyD x.secParam
+    let s ← BitString.sampleList budget
+    let cs ← OracleComp.replicate (budget + budget + 1) (ProbComp.sampleDyadicCoin budget 1)
+    let rhos ← OracleComp.replicate (budget + budget + 1)
+      (P.G₀.sampleExp x.secParam x.groupParameters)
+    let caller : BLSBankCaller P.toPairingGroupFamily :=
+      ⟨x.secParam, x.groupParameters, P.G₀.encode x.groupParameters x.leftZero,
+        P.G₁.encode x.groupParameters x.leftOne, P.G₀.encode x.groupParameters x.rightZero,
+        s, (cs.zip rhos).map fun p => ⟨p.1, p.2⟩⟩
+    let res ← blsBankReplay P.toPairingGroupFamily machine c e keyC keyD caller
+    let outWord := blsBankWordFinish P caller res.1 res.2
+    return if P.isElem₀ (x.groupParameters, outWord) then outWord
+      else P.G₀.encode x.groupParameters 0).congr fun x => ?_
+  dsimp only [blsBankedCoCDHAdversary]
   simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun s _ =>
     PMF.bind_congr_on_support _ _ _ fun cs _ =>

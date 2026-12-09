@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Place
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Charged execution of the native Chan–He placement scan
@@ -189,9 +190,7 @@ theorem exec {w M N U t : ℕ} (x : Data 32) (values : ℕ → ℤ) (neg : Bool)
   wram_call (ExecWithin.loop_count Inv (fun _ hy => hy.1 len (by decide)) hbody
     (by wram_simp; omega) ⟨fun i hi => by
       dsimp only [P] at hi
-      simp only [Data.set_regs, Function.update_apply, Fin.ext_iff,
-        idx, count, one, two, four, zero]
-      split_ifs <;> omega,
+      update_simp [idx, count, one, two, four, zero],
       by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp [heavyList, List.length_nil], by wram_simp [memory]⟩)
     with y ⟨⟨hr, _, _, _, _, hcount, hm⟩, _⟩

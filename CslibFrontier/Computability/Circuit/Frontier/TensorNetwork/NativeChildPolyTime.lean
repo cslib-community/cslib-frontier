@@ -432,13 +432,8 @@ theorem computableInPolyTime_nativeParentPacking (hr : ComputableInPolyTime r en
     (hD : ComputableInPolyTime D encIn (DescribedNetwork.encDescribed (VertexDesc.enc encT))) :
     ComputableInPolyTime (fun x => nativeParentPacking (r x) (a x) (D x)) encIn
       PacketPacking.encNativePacking := by
-  have hends := (DescribedNetwork.computableInPolyTime_edgeEnds (VertexDesc.enc encT)).comp hD
-  have hvtx := DescribedNetwork.vertices_polyTime.comp hD
-  have hin : ComputableInPolyTime (fun x => (((r x, (D x).vertices.length - r x, a x), 64,
-      (D x).edgeEnds.map fun e => (e.1, e.2 - r x)) : PacketPacking.PackingInput)) encIn
-      PacketPacking.encPackingInput := by fun_prop
-  refine (PacketPacking.computableInPolyTime_nativePacking.comp hin).of_enc_eq fun x => ?_
-  simp only [Function.comp_apply, nativeParentPacking]
+  have _ := PacketPacking.computableInPolyTime_nativePacking
+  polytime [nativeParentPacking]
 
 /-- **The number of packets of the native parent packing in unary** is polynomial-time, with `a`
 and `2 ^ a` in unary. -/
@@ -448,13 +443,9 @@ theorem computableInPolyTime_numPackets_nativeParentPacking
     (hD : ComputableInPolyTime D encIn (DescribedNetwork.encDescribed (VertexDesc.enc encT))) :
     ComputableInPolyTime (fun x => (nativeParentPacking (r x) (a x) (D x)).2.1) encIn
       encUnary := by
-  have hpk : ComputableInPolyTime (fun x => nativeParentPacking (r x) (a x) (D x)) encIn
-      (encProd (encProd (encList (encList encNat)) (encList (encList encNat)))
-        (encProd encNat (encList (encProd encNat encNat)))) :=
-    computableInPolyTime_nativeParentPacking hr ha hD
-  exact ComputableInPolyTime.binary_to_unary_bounded hpk.snd'.fst'
-    (ComputableInPolyTime.unary_mul' (DescribedNetwork.numEdges_polyTime.comp hD)
-      ((ComputableInPolyTime.unary_pow 12).comp hL))
+  have _ := computableInPolyTime_nativeParentPacking hr ha hD
+  exact ComputableInPolyTime.binary_to_unary_bounded
+    (bound := fun x => (D x).numEdges * (2 ^ a x) ^ 12) (by polytime) (by polytime)
     fun x => numPackets_nativeParentPacking_le (r x) (a x) (D x)
 
 /-- **The native child of the native parent packing is polynomial-time**, with the number of rows

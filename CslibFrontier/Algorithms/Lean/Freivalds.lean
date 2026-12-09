@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.Freivalds
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Freivalds' Matrix-Product Verification
@@ -122,10 +123,8 @@ theorem eval_verify_true_le {e : S → R}
     ProbComp.eval (verify e k A B C) true ≤ ((Fintype.card S : ℝ≥0∞)⁻¹) ^ k := by
   have hbound := toOuterMeasure_forall_mulVec_eq_le (κ := Fin k) (S := S) he h
   rw [Fintype.card_fin] at hbound
-  rw [eval_verify, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  convert hbound using 2
-  ext xs
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq, Set.mem_ofPred_eq]
+  rw [eval_verify, Probability.PMF.map_decide_apply_true]
+  exact hbound
 
 end Soundness
 

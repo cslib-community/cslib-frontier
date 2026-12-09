@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientCharacteristicEvaluation
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -56,28 +57,27 @@ private theorem zeroCenteredCharacteristicValue_mem {α : Type} {enc : α ↪ Li
     (fun w => zeroCenteredCharacteristicValue (p w) (n w) (d w) (u w) (B w) (k w)
       (fun z => multiplier (w, z)) (fun y => value (w, y))) ∈
         CountingFunction (a + 9) enc encNat := by
-  let Epoint := encList encNat
-  let Eindexed := encProd encNat Epoint
-  have hell := binary_add' hd (.const 1)
-  have hf := fst enc Epoint
-  have hz := snd enc Epoint
-  have hpoint := fst (encProd enc Epoint) Epoint
-  have hsource := CountingFunction.preprocess hv ((hf.comp hpoint).prod (snd _ _))
-  have hJ := criticalJacobianValue_mem (Decoder.pair E (Decoder.list Decoder.nat))
-    (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf) hz hsource
-  have hf' := fst enc Eindexed
-  have hj := (fst encNat Epoint).comp (snd enc Eindexed)
-  have hz' := (snd encNat Epoint).comp (snd enc Eindexed)
-  have hquery := fst (encProd enc Eindexed) Epoint
-  have hsource' := CountingFunction.preprocess hv ((hf'.comp hquery).prod (snd _ _))
-  have hpartial := firstPartialResidue_mem
+  let Ept := encProd enc (encList encNat)
+  let Eidx := encProd enc (encProd encNat (encList encNat))
+  have hJ := criticalJacobianValue_mem (enc := Ept) (Decoder.pair E (Decoder.list Decoder.nat))
+    (p := fun q => p q.1) (n := fun q => n q.1) (ell := fun q => d q.1 + 1)
+    (u := fun q => u q.1) (z := Prod.snd)
+    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+    (CountingFunction.preprocess hv (input := encProd Ept (encList encNat))
+      (g := fun q => (q.1.1, q.2)) (by polytime))
+  have hpartial := firstPartialResidue_mem (enc := Eidx)
     (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat)))
-    (hp.comp hf') (hn.comp hf') hj hz' hsource'
-  have hlow := modularSub_mem (CountingFunction.of_polyTime (hp.comp hf'))
-    (CountingFunction.of_polyTime (.const 0))
-    (CountingFunction.nat_mul (CountingFunction.of_polyTime (hu.comp hf')) hpartial)
+    (p := fun q => p q.1) (n := fun q => n q.1) (i := fun q => q.2.1) (z := fun q => q.2.2)
+    (by polytime) (by polytime) (by polytime) (by polytime)
+    (CountingFunction.preprocess hv (input := encProd Eidx (encList encNat))
+      (g := fun q => (q.1.1, q.2)) (by polytime))
+  have hlow := modularSub_mem
+    (CountingFunction.of_polyTime (input := Eidx) (f := fun q => p q.1) (by polytime))
+    (CountingFunction.of_polyTime (input := Eidx) (f := fun _ => 0) (by polytime))
+    (CountingFunction.nat_mul
+      (CountingFunction.of_polyTime (input := Eidx) (f := fun q => u q.1) (by polytime)) hpartial)
   simpa only [zeroCenteredCharacteristicValue, Function.comp_apply, Nat.add_assoc] using
-    quotientCharacteristicValue_mem E hp hn hell hB hk hmul hJ hlow
+    quotientCharacteristicValue_mem E hp hn (by polytime) hB hk hmul hJ hlow
 
 private theorem zeroCenteredCharacteristicValue_eq {p n B : ℕ} [Fact p.Prime]
     (d : ℕ) (hd : 1 ≤ d) (u k : ℕ) (F v : MvPolynomial (Fin n) (ZMod p))
@@ -133,18 +133,15 @@ theorem criticalCoordinateCoefficientValue_mem {α : Type} {enc : α ↪ List Bo
     (hv : value ∈ CountingFunction a (encInstancePoint enc) encNat) :
     (fun w => criticalCoordinateCoefficientValue (p w) (n w) (d w) (u w) (i w) (k w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 9) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  have hB := binary_add' (binary_pow' hell hn) (binary_mul' (unary_to_binary.comp hn) hd)
-  have hf := fst enc (encList encNat)
-  have hz := snd enc (encList encNat)
-  have hread : ComputableInPolyTime (fun (w, z) => z[i w]?.getD 0)
+  have hread : ComputableInPolyTime (fun q : α × List ℕ => q.2[i q.1]?.getD 0)
       (encInstancePoint enc) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      listGetD_binary 0 hz (hi.comp hf)
-  have hcoordinate := CountingFunction.of_polyTime (a := a + 1)
-    (binary_mod.comp (hread.prod (hp.comp hf)))
-  have hcoeff := zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk hcoordinate hv
-  simpa only [criticalCoordinateCoefficientValue, Function.comp_apply] using hcoeff
+    simpa only [List.getD_eq_getElem?_getD] using
+      listGetD_binary 0 (l := Prod.snd) (i := fun q => i q.1) (by polytime) (by polytime)
+  have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w + n w * d w) enc encNat := by polytime
+  simpa only [criticalCoordinateCoefficientValue, Function.comp_apply] using
+    zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk
+      (CountingFunction.of_polyTime (a := a + 1)
+        (binary_mod.comp (hread.prod (hp.comp (fst enc (encList encNat)))))) hv
 
 /-- The queried residue is the corresponding characteristic coefficient of multiplication
 by `X i` in the actual pure-power quotient over the prime field. -/
@@ -181,18 +178,17 @@ theorem zeroObjectiveCoefficientValue_mem {α : Type} {enc : α ↪ List Bool} {
     (hv : value ∈ CountingFunction a (encInstancePoint enc) encNat) :
     (fun w => zeroObjectiveCoefficientValue (p w) (n w) (d w) (u w) (k w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 9) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  have hB := binary_add' (binary_mul' (binary_pow' hell hn) (binary_add' hd (.const 2)))
-    (binary_mul' (unary_to_binary.comp hn) hd)
-  have hf := fst enc (encList encNat)
-  have hz := snd enc (encList encNat)
-  have hsource := CountingFunction.preprocess hv ((hf.comp (fst (encInstancePoint enc) _)).prod
-    (snd _ _))
-  have hobj := zeroObjectiveValue_mem (hp.comp hf) (hn.comp hf) (hell.comp hf) (hu.comp hf)
-    hz hsource
-  have hcoeff := zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk
-    (CountingFunction.mono (by omega : a ≤ a + 1) hobj) hv
-  simpa only [zeroObjectiveCoefficientValue, Function.comp_apply] using hcoeff
+  have hobj := zeroObjectiveValue_mem (enc := encInstancePoint enc)
+    (p := fun q => p q.1) (n := fun q => n q.1)
+    (ell := fun q => d q.1 + 1) (u := fun q => u q.1) (z := Prod.snd)
+    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+    (CountingFunction.preprocess hv (input := encProd (encInstancePoint enc) (encList encNat))
+      (g := fun q => (q.1.1, q.2)) (by polytime))
+  have hB : ComputableInPolyTime (fun w => (d w + 1) ^ n w * (d w + 2) + n w * d w) enc encNat := by
+    polytime
+  simpa only [zeroObjectiveCoefficientValue, Function.comp_apply] using
+    zeroCenteredCharacteristicValue_mem E hp hn hd hu hB hk
+      (CountingFunction.mono (by omega : a ≤ a + 1) hobj) hv
 
 /-- The objective coefficient query returns the residue of the actual zero-centered quotient
 characteristic coefficient over the prime field, with the trace interpolation cutoffs. -/

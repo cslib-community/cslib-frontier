@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.LubyRackoff
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
@@ -248,10 +249,9 @@ private theorem isQueryBounded_ccaToStrongPRPHandler (n : ℕ) (bit : Bool)
   · by_cases hlenEq : ((undelimit request.2).length == n &&
         (dropDelimited request.2).length == n) = true
     · simp only [Bool.false_eq_true, hlenEq, ↓reduceIte]
-      simpa only [Nat.zero_add] using
-        (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun _ => by
-          simp only [OracleComp.isCostBounded_map_iff]
-          exact ProbOracleComp.IsQueryBounded.query _
+      exact ProbOracleComp.isCostBounded_sample_bind fun _ => by
+        simp only [OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.IsQueryBounded.query _
     · simp only [Bool.false_eq_true, hlenEq, ↓reduceIte]
       exact OracleComp.IsCostBounded.pure _ 1
   · simp only [↓reduceIte]
@@ -264,15 +264,9 @@ private theorem isQueryBounded_ccaToStrongPRPHandler (n : ℕ) (bit : Bool)
 /-- The reduction makes at most as many oracle calls as the adversary. -/
 theorem isQueryBounded_ccaToStrongPRPAdversary (bit : Bool) (adversary : CCAAdversary) (n : ℕ)
     (aux : List Bool) {Q : ℕ} (hq : (adversary n []).IsQueryBounded Q) :
-    (ccaToStrongPRPAdversary bit adversary n aux).IsQueryBounded Q := by
-  unfold ccaToStrongPRPAdversary
-  simp only [bind_pure_comp, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  refine OracleComp.IsCostBounded.run_interpret (fun q s => ?_) hq []
-  cases q with
-  | inl m =>
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m))
-  | inr request => exact isQueryBounded_ccaToStrongPRPHandler n bit request s
+    (ccaToStrongPRPAdversary bit adversary n aux).IsQueryBounded Q :=
+  (ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_ccaToStrongPRPHandler n bit) hq []).bind_pure
 
 /-- The reduction is uniform strict oracle PPT whenever the adversary is. -/
 theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
@@ -306,8 +300,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
           ⟨r, -, ct, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, by lia, ?_⟩
-        simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-        lia
+        enc_len
       · supp_cases hresult [hreq, Bool.false_eq_true, hlenEq]
         exact ⟨trivial, by simp, by lia⟩
     · simp only [hreq, ↓reduceIte] at hresult
@@ -317,8 +310,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
       · supp_cases hresult with ⟨block, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, ?_, by lia⟩
-        simp only [encSilentOption_some, encBits_apply, List.length_cons, List.length_drop]
-        lia
+        enc_len [List.length_drop]
       · supp_cases hresult
         exact ⟨trivial, by simp, by lia⟩
   unfold ccaToStrongPRPAdversary

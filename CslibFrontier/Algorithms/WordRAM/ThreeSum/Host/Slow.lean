@@ -207,17 +207,13 @@ private theorem exec_body {w t F abp bcp acp free : ℕ}
   have hqlt := q.isLt
   refine WP.exists_execWithin ?_
   unfold body
-  refine WP.seq ?_
   wram_call (exec_loadTriple (v₀ := encode za) (v₁ := encode zb) (v₂ := encode zc) x
       hs hab hbc' hac' harea q hq hbc hac hf hfit (hmA _ _) (hmB _ _) (hmC _ _))
     framed with v₁ m₁ ⟨ha₀, ha₁, ha₂, hap, han, ham⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode za) 0 _ ..) framed [ha₀, h2, h0, hap, han]
     with v₂ m₂ ⟨hbp, hbn, hbm⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode zb) 1 _ ..) framed [ha₁, h2, h0, hbp, hbn, hap, han]
     with v₃ m₃ ⟨hcp, hcn, hcm⟩
-  refine WP.seq ?_
   wram_call (exec_accumulate (v := encode zc) 2 _ ..)
       framed [ha₂, h2, h0, hcp, hcn, hbp, hbn, hap, han]
     with v₄ m₄ ⟨hdp, hdn, hdm⟩

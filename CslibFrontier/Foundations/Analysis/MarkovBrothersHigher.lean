@@ -12,11 +12,11 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Extremal
 public import Mathlib.Order.Interval.Set.Defs
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
 
@@ -633,9 +633,7 @@ private theorem eval_iterate_derivative_eq_sum_chebNodeAsc {d : ℕ} (k : ℕ) {
     (derivative^[k] f).eval t =
       ∑ i : Fin (d + 1), f.eval (chebNodeAsc d i) * Lagrange.nodalWeight univ (chebNodeAsc d) i *
         (derivative^[k] (Lagrange.nodal (univ.erase i) (chebNodeAsc d))).eval t := by
-  have hdeg : f.degree < #(univ : Finset (Fin (d + 1))) := by
-    rw [card_univ, Fintype.card_fin]
-    exact degree_le_natDegree.trans_lt (by exact_mod_cast Nat.lt_succ_of_le hf)
+  have hdeg : f.degree < #(univ : Finset (Fin (d + 1))) := by nat_degree
   have hinterp : f = ∑ i : Fin (d + 1),
       C (f.eval (chebNodeAsc d i) * Lagrange.nodalWeight univ (chebNodeAsc d) i) *
         Lagrange.nodal (univ.erase i) (chebNodeAsc d) := by
@@ -709,8 +707,7 @@ private theorem abs_eval_le_of_zolotarev_sign {m : ℕ} {r q : ℝ[X]} (hr_deg :
   have hlam_lt : |lam| < 1 := by rw [abs_div, div_lt_one (abs_pos.mpr hq_ne)]; exact hgt
   let Q : ℝ[X] := r - C lam * q
   have hQ_deg : Q.natDegree = m + 1 := by
-    have hlt : (C lam * q).natDegree < r.natDegree :=
-      (natDegree_C_mul_le _ _).trans_lt (by omega)
+    have hlt : (C lam * q).natDegree < r.natDegree := by nat_degree
     rw [natDegree_sub_eq_left_of_natDegree_lt hlt, hr_deg]
   have hQ_ne : Q ≠ 0 := fun h0 ↦ by rw [h0, natDegree_zero] at hQ_deg; omega
   have hQx : Q.eval x = 0 := by
@@ -785,10 +782,7 @@ private theorem natDegree_shadrin_poly {d k : ℕ} (hk1 : 1 ≤ k) (hkd : k < d)
   obtain ⟨hTk1_deg, -⟩ :=
     natDegree_and_leadingCoeff_iterate_derivative_T d (by omega : k + 1 ≤ d)
   have hle : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
-      X * derivative^[k] (Chebyshev.T ℝ d)).natDegree ≤ m + 1 := by
-    compute_degree
-    rw [Function.iterate_succ_apply] at hTk1_deg
-    omega
+      X * derivative^[k] (Chebyshev.T ℝ d)).natDegree ≤ m + 1 := by nat_degree
   have hcoeff_pos : 0 < (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d) +
       X * derivative^[k] (Chebyshev.T ℝ d)).coeff (m + 1) := by
     have h1 : (C ((k : ℝ)⁻¹) * (X ^ 2 - 1) * derivative^[k + 1] (Chebyshev.T ℝ d)).coeff (m + 1) =

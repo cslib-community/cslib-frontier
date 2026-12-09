@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
@@ -784,12 +785,8 @@ private theorem update4_tapeOfList (b0 b1 b2 b3 : Bool) (w : List Bool)
   · simp [tapeOfList]
   · simp [tapeOfList]
   · rw [Int.ofNat_eq_natCast]
-    have hne0 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 0 := by omega
-    have hne1 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 1 := by omega
-    have hne2 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 2 := by omega
-    have hne3 : ((n + 1 + 1 + 1 + 1 : ℕ) : ℤ) ≠ 3 := by omega
-    simp only [Function.update_of_ne hne3, Function.update_of_ne hne2, Function.update_of_ne hne1,
-      Function.update_of_ne hne0, tapeOfList]
+    update_simp
+    simp only [tapeOfList]
     rcases hw with rfl | h4w
     · simp
     · change w[n + 4]? = ([b0, b1, b2, b3] ++ w.drop 4)[n + 4]?

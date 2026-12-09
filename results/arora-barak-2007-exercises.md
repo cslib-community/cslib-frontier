@@ -10,6 +10,9 @@ Source inspection only; no Lean build was run.
 The 2026-11-24 samplable-ensemble update moves 15 §4 from T to C; the Chapter 15 counts below
 include that change.
 
+The 2026-12-08 random-oracle update moves 3 §7 from T to C; the Chapter 3 counts below include
+that change.
+
 The 2026-11-29 audit-schema pass against `979cf21b13` (`origin/main`) places the four previously
 bulleted Chapter 6–7 source-issue rows (6 §8, 6 §11, 7 §9(b) main inequality, 7 §12) directly into
 their chapter tables for uniform parsing, updates the renamed declaration in 4 §2
@@ -53,7 +56,7 @@ linked issue bodies read; a mention only in an older body may be missed.
 |---|---|---|---|---|---|
 | 1 | 17 | 8 | 0 | 1 | — |
 | 2 | 23 | 2 | 16 | 3 | §1(a), §1(b): [#4213](https://github.com/cslib-community/cslib-frontier/issues/4213) |
-| 3 | 7 | 4 | 2 | 1 | — |
+| 3 | 7 | 3 | 3 | 1 | — |
 | 4 | 9 | 5 | 2 | 2 | §3 (partial, degenerate source class as audit 4.16): [#5461](https://github.com/cslib-community/cslib-frontier/issues/5461); §4 (partial, degenerate source class as audit 4.16): [#5283](https://github.com/cslib-community/cslib-frontier/issues/5283) |
 | 5 | 11 | 4 | 7 | 1 | — |
 | 6 | 15 | 8 | 7 | 2 | §9(a)–(b), and the uniform halves of §11 (corrected) and §12: [#4224](https://github.com/cslib-community/cslib-frontier/issues/4224) |
@@ -140,7 +143,7 @@ Model conventions are the audit's Chapter 3 ones: explicit constructibility pred
 | 3 §4(a) | 73 / 89 | **T** | $DTIME(n^{1.1})$ is superior to $DTIME(n)$ (answer: yes). Endpoint: there is $L\in DTIME(n^{1.1})$ such that for every $L'\in DTIME(n)$ and all large $n$, some $x$ with $n\le\lvert x\rvert\le n^2$ has $x\in L\iff x\notin L'$. The draft states this per machine; on languages it is equivalent. This is an almost-everywhere-in-windows strengthening of the hierarchy theorem. Not located. `exists_DTIME_ssubset_DTIME_polylog` ([Hierarchy/TimePolylog.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/TimePolylog.lean)) gives only a single separation. |
 | 3 §4(b) | 74 / 90 | **S** | “Is $NTIME(n^{1.1})$ superior to $NTIME(n)$?” is a yes/no question, and the draft does not settle it. The chapter notes (printed 73) say only that “??? have shown the limitations of relativizing techniques” for similar questions, an unresolved citation. There is no determinate endpoint to formalize. |
 | 3 §6 | 74 / 90 | **C** | There are an oracle $A$ and $L\in NP^A$ with no polynomial-time many-one reduction to 3SAT, even with access to $A$. Covered by `Cslib.Complexity.exists_unaryLengthLanguage_not_reducibleWithOracle` in [BakerGillSolovay.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/BakerGillSolovay.lean). The theorem works for any fixed encoded target. The [checked client](../CslibFrontierTests/Relativization.lean) uses the word language `encCNF '' ThreeSAT`, including malformed outputs among nonmembers. Its source language is `unaryLengthLanguage A`, in `NPWithOracle A encBits`. Registered as `arora-barak-oracle-counterexample-to-3sat` ([source check](https://github.com/cslib-community/cslib-frontier/pull/6463#pullrequestreview-5958790305)). |
-| 3 §7 | 74 / 90 | **T** | Random oracle: if $B$ contains each string independently with probability 1/2, then $P^B\ne NP^B$ with high probability. Precise endpoint: under the product Bernoulli(1/2) measure on `Set (List Bool)`, the event $\{B : P^B\ne NP^B\}$ has probability 1 (Bennett–Gill). The event is invariant under finite changes of $B$, so by the 0–1 law it has probability 0 or 1, and “with high probability” is equivalent to probability 1. Not located. [Classes/Measure](../CslibFrontier/Computability/Complexity/Classes/Measure/Basic.lean) is Lutz resource-bounded measure (martingales), not a probability measure on oracles. |
+| 3 §7 | 74 / 90 | **C** | Random oracle: if $B$ contains each string independently with probability 1/2, then $P^B\ne NP^B$ with high probability. Precise endpoint: under the product Bernoulli(1/2) measure on `Set (List Bool)`, the event $\{B : P^B\ne NP^B\}$ has probability 1 (Bennett–Gill). The event is invariant under finite changes of $B$, so by the 0–1 law it has probability 0 or 1, and “with high probability” is equivalent to probability 1. Covered by `Cslib.Complexity.ae_PWithOracle_ssubset_NPWithOracle` in [BennettGill.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/BennettGill.lean), which gives probability 1 on the sample space `List Bool → Bool` of truth tables, with the oracle `oracleOf ω`. |
 
 Routine (R): §5 (existence of a non-time-constructible function, for example any uncomputable $T$; this is elementary. The library's `TimeConstructible` in [Constructible.lean](../CslibFrontier/Computability/Complexity/Classes/Constructible.lean) also differs from the draft by allowing constant bounds).
 

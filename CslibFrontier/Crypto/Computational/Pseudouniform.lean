@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 
@@ -293,11 +294,9 @@ private theorem uniformList_apply (n : ℕ) (word : List Bool) :
     BitString.uniformList n word = if word.length = n then (2 ^ n)⁻¹ else 0 := by
   split_ifs with h
   · subst h
-    rw [BitString.uniformList, PMF.map_apply, tsum_eq_single word.get]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro r hr
-      simp only [ite_eq_right_iff]
-      exact fun h => absurd (List.ofFn_injective (by rw [← h, List.ofFn_get])) hr
+    rw [BitString.uniformList, PMF.map_apply_eq_of_unique _ (a₀ := word.get) (List.ofFn_get word)
+      fun _ _ hr => List.ofFn_injective (hr.trans (List.ofFn_get word).symm)]
+    simp [PMF.uniformOfFintype_apply]
   · exact PMF.apply_eq_zero_iff _ _ |>.2 fun hw =>
       h (BitString.length_of_mem_support_uniformList hw)
 

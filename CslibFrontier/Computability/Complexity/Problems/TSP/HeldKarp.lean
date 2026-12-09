@@ -15,10 +15,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
@@ -466,15 +465,7 @@ private theorem computableInPolyTime_optMin :
     funext ⟨a, b⟩
     cases a <;> cases b <;> simp [optMin, Nat.min_def]
   rw [heq]
-  refine optionElimWithInput (fst _ _) (snd _ _) ?_
-  refine optionElimWithInput (snd _ (encSilentOption encNat) |>.comp (fst _ _))
-    (optionSome _ |>.comp (snd _ _)) ?_
-  refine (optionSome encNat).comp ?_
-  exact (binary_le.comp
-    ((snd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat |>.comp (fst _ _)).prod
-      (snd _ _))).ite_decide
-    (snd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat |>.comp (fst _ _))
-    (snd _ _)
+  polytime
 
 private theorem computableInPolyTime_relaxRow :
     ComputableInPolyTime (fun p : (List ℕ × Option ℕ) × Row => relaxRow p.1.1 p.1.2 p.2)
@@ -485,22 +476,8 @@ private theorem computableInPolyTime_relaxRow :
     funext ⟨⟨d, u⟩, r⟩
     cases u <;> rfl
   rw [heq]
-  refine optionElimWithInput (snd _ _ |>.comp (fst _ _)) (snd _ _) ?_
-  refine mapWithInput (zipIdx (encSilentOption encNat) |>.comp (snd _ _ |>.comp (fst _ _))) ?_
-  let encCtx := encProd (encProd (encProd (encList encNat) (encSilentOption encNat)) encRow) encNat
-  have hcur : ComputableInPolyTime
-      (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) => q.2.1)
-      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) (encSilentOption encNat) := by
-        fun_prop
-  have hdistq : ComputableInPolyTime
-      (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) =>
-        q.1.1.1.1.getD q.2.2 0)
-      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) encNat := by fun_prop
-  have hbase : ComputableInPolyTime
-      (fun q : (((List ℕ × Option ℕ) × Row) × ℕ) × (Option ℕ × ℕ) => q.1.2)
-      (encProd encCtx (encProd (encSilentOption encNat) encUnary)) encNat := by fun_prop
-  exact computableInPolyTime_optMin.comp
-    (hcur.prod ((optionSome _).comp (binary_add' hbase hdistq)))
+  have _ := computableInPolyTime_optMin
+  polytime [encRow]
 
 private theorem computableInO_passOdds :
     ∃ d, ComputableInO
@@ -517,16 +494,8 @@ private theorem computableInO_passOdds :
       (fun q : (OddParams × Row) × Row =>
         relaxRow q.1.1.row (q.1.2.getD (q.1.1.vertex + 1) none) q.2)
       (encProd (encProd encOddParams encRow) encRow) encRow := by
-    have hd : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.row)
-        (encProd (encProd encOddParams encRow) encRow) (encList encNat) := by fun_prop
-    have hi : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.vertex + 1)
-        (encProd (encProd encOddParams encRow) encRow) encUnary := by fun_prop
-    have hr0 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.2)
-        (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
-    have hu := listGetDWithInput hr0 hi none
-    have hr1 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.2)
-        (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
-    exact computableInPolyTime_relaxRow.comp ((hd.prod hu).prod hr1)
+    have _ := computableInPolyTime_relaxRow
+    polytime
   exact ComputableInO.streamPairAdjacentWith
     (f := fun (p : OddParams) r₀ r₁ => relaxRow p.row (r₀.getD (p.vertex + 1) none) r₁) hstep
 

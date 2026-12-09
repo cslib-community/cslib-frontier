@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.FieldSimp
@@ -738,14 +738,12 @@ private theorem map_seedSeq_uniformOfFintype_hardKeyValSeed {U V n : ℕ}
   let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
-  let e : (((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V)) × Equiv.Perm (Fin n)) ≃
+  let e : ((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V) × Equiv.Perm (Fin n)) ≃
       HardKeyValSeed U V n :=
-    ⟨fun ⟨⟨k, kv⟩, d⟩ => ⟨k, kv, d⟩, fun s => ((s.keys, s.kv), s.delPerm),
-      fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
-  rw [hdist, ← PMF.uniformOfFintype_map_equiv e, _root_.PMF.map_comp, ← PMF.uniformOfFintype_prod,
-    _root_.PMF.map_bind, ← PMF.uniformOfFintype_prod, _root_.PMF.bind_bind]
-  congr 1 with keys; congr 1 with kv
-  simp [_root_.PMF.map_comp, Function.comp_def, e]
+    ⟨fun ⟨k, kv, d⟩ => ⟨k, kv, d⟩, fun s => (s.keys, s.kv, s.delPerm),
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+  rw [hdist]
+  relabel_uniform e
 
 /-- Pushing `PMF.uniformOfFintype (HardKeyValSeed U V n)` forward by `HardKeyValSeed.ops` recovers
 `insertQueryDeleteDist U V n hU hV`. -/

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Garbling labels from a length-preserving pseudorandom function
@@ -167,29 +167,14 @@ private theorem isOraclePPTOn_labelHandler :
   unfold labelHandler
   fun_prop
 
-/-- Every answer of the handler has at most `m + 1` bits. -/
-private theorem length_le_of_mem_support_labelHandler {m : ℕ} {request : Unit × List Bool}
-    {reply : List Bool} (hreply : reply ∈ OracleComp.support (labelHandler m request)) :
-    reply.length ≤ m + 1 := by
-  supp_cases hreply [labelHandler] with ⟨_, _, ⟨_, _, rfl⟩, _, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, rfl⟩
-  · simp only [List.length_append, List.length_take]
-    omega
-  · simp
-
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
-    IsOraclePPT encBool (labelReduction W) := by
-  change IsOraclePPTOn (encProd encUnary encBits) encBool
-    (fun caller : ℕ × List Bool =>
-      ProbOracleComp.simulate (labelHandler caller.1) (W (caller.1 - 1) []))
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact (IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+    IsOraclePPT encBool (labelReduction W) :=
+  (hW.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
     (handler := fun caller : ℕ × List Bool => labelHandler caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1 - 1, ([] : List Bool)))
-    (resources := fun caller _ => caller.1 + 1)
-    hW (by fun_prop) isOraclePPTOn_labelHandler (by fun_prop)
-    fun _ _ _ hreply => length_le_of_mem_support_labelHandler hreply)
+    (by fun_prop) isOraclePPTOn_labelHandler).isOraclePPT
 
 /-! ### Security -/
 
