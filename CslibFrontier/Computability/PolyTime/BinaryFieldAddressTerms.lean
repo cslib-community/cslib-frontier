@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -166,22 +165,14 @@ theorem computableInPolyTime_addressedTerms {I : Type} {enc : I ↪ List Bool}
     (hslices : ComputableInPolyTime slices enc (encList (encList PolynomialTerm.enc))) :
     ComputableInPolyTime (fun a => addressedTerms (tail a) (nodes a) (address a) (slices a))
       enc (encList PolynomialTerm.enc) := by
-  let inputs := encProd encBits (encList encBits)
-  let layout := encProd encNat (encList (encList PolynomialTerm.enc))
-  let params := encProd encTable (encProd inputs layout)
-  have htable := computableInPolyTime_powerMulTable.comp (bitsAppend htail (const [true]))
-  have hparams := htable.prod ((htail.prod hnodes).prod (haddress.prod hslices))
-  have hparamsRow := fst params encUnary
-  have hfields := hparamsRow.snd'.fst'
-  have hlayout := hparamsRow.snd'.snd'
-  have hindex := snd params encUnary
+  let params := encProd encTable
+    (encProd (encProd encBits (encList encBits))
+      (encProd encNat (encList (encList PolynomialTerm.enc))))
   refine flatMapWith (encP := params) (encA := encUnary)
     (f := fun ((table, (tail, nodes), (address, slices)), i) =>
       mulTerms table (indicatorTerms tail nodes address i) (slices.getD i []))
     (par := fun a => (powerMulTable (tail a ++ [true]), (tail a, nodes a), (address a, slices a)))
-    (list := fun a => List.range (nodes a).length) ?_ hparams (unary_range' hnodes.length_list')
-  exact computableInPolyTime_mulTerms hparamsRow.fst'
-    (computableInPolyTime_indicatorTerms hfields.fst' hfields.snd' hlayout.fst' hindex)
-    (listGetDWithInput hlayout.snd' hindex [])
+    (list := fun a => List.range (nodes a).length) ?_ ?_ (by polytime)
+  all_goals polytime [params]
 
 end Cslib.BinaryField
