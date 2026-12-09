@@ -49,7 +49,7 @@ changes the oracle while keeping such assurances fixed.
   Eq. (6), `max R^w_p(u) = u`.
 * `PathSelector.card_reach_le`: Claim 48.
 * `finite_assurances`: Observation 50. `Triple.Valid.assurances_nonempty`: Claim 51.
-* `Triple.Valid.eqOn_of_mem_assurances`, `extends_of_mem_assurances`: Claim 52.
+* `eqOn_of_mem_assurances`, `extends_of_mem_assurances`: Claim 52.
 * `Triple.Valid.assurances_eq_of_extends`: Observation 53.
 * `Triple.Valid.assurances_subset_of_extends`: Claim 54.
 * `Triple.Valid.eq_some_false_of_mem_assurances`: Claim 55, stated for a single assurance: on a
@@ -111,7 +111,7 @@ theorem Triple.Valid.nonempty_pathSelector {t : Triple} (ht : t.Valid) :
 /-- **Observation 42** [EgidyGlasserPleyer2026]: a path selector for an extension `w'` of a valid
 `w` is, restricted to `R_ϱ ∩ dom w`, a path selector for `w`. The source also assumes `w'` valid;
 it is not needed. -/
-def PathSelector.restrict {t : Triple} (ht : t.Valid) (hext : t.oracle.Extends w')
+@[expose] def PathSelector.restrict {t : Triple} (ht : t.Valid) (hext : t.oracle.Extends w')
     (p : PathSelector w' t.rho) : PathSelector t.oracle t.rho where
   path := p.path
   mem_acceptingPaths _ _ hR hd := by
@@ -119,6 +119,9 @@ def PathSelector.restrict {t : Triple} (ht : t.Valid) (hext : t.oracle.Extends w
     exact p.mem_acceptingPaths hR (hext.dom_subset hd)
   head?_eq _ _ hR hd := by
     rw [p.head?_eq hR (hext.dom_subset hd), extends_iff_eqOn.mp hext hd]
+
+@[simp] theorem PathSelector.restrict_path {t : Triple} (ht : t.Valid) (hext : t.oracle.Extends w')
+    (p : PathSelector w' t.rho) : (p.restrict ht hext).path = p.path := rfl
 
 /-! ### The dependency graph -/
 
@@ -137,6 +140,9 @@ noncomputable def adj (u : List Bool) : Finset (List Bool) :=
   else ∅
 
 theorem adj_eq_empty {u : List Bool} (hu : u ∉ requiredCodewords ϱ) : p.adj u = ∅ := by
+  simp [adj, hu]
+
+theorem adj_eq_empty_of_notMem_dom {u : List Bool} (hu : u ∉ w.dom) : p.adj u = ∅ := by
   simp [adj, hu]
 
 /-- At a codeword in `R_ϱ ∩ dom w`, the neighbourhood is the set of words queried on the selected
@@ -339,14 +345,21 @@ private theorem dom_subset_of_isAssuranceAt {u : List Bool} {τ : PartialOracle}
   rw [hdom]
   exact fun v hv => p.length_le_of_mem_reach hv
 
+/-- An assurance of `u` is an assurance at some extension of `w` defined at `u`. -/
+private theorem exists_isAssuranceAt_of_mem_assurances {t : Triple} {u : List Bool}
+    {τ : PartialOracle} (hτ : τ ∈ assurances t u) :
+    ∃ w', t.oracle.Extends w' ∧ IsAssuranceAt w' t.rho u τ := by
+  unfold assurances at hτ
+  split_ifs at hτ
+  · exact ⟨_, .refl _, hτ⟩
+  · obtain ⟨w', hext, -, -, h⟩ := hτ
+    exact ⟨w', hext, h⟩
+
 /-- **Observation 50** [EgidyGlasserPleyer2026]: `D^w_ϱ(u)` is finite. -/
 theorem finite_assurances (t : Triple) (u : List Bool) : (assurances t u).Finite := by
   refine (finite_dom_subset u.length).subset fun τ hτ => ?_
-  unfold assurances at hτ
-  split_ifs at hτ
-  · exact dom_subset_of_isAssuranceAt hτ
-  · obtain ⟨_, -, -, -, h⟩ := hτ
-    exact dom_subset_of_isAssuranceAt h
+  obtain ⟨_, -, h⟩ := exists_isAssuranceAt_of_mem_assurances hτ
+  exact dom_subset_of_isAssuranceAt h
 
 /-- An assurance at `w` is a restriction of `w`. -/
 private theorem extends_of_isAssuranceAt {u : List Bool} {τ : PartialOracle}
@@ -359,6 +372,36 @@ theorem extends_of_mem_assurances {t : Triple} {u : List Bool} {τ : PartialOrac
     (hτ : τ ∈ assurances t u) (hu : u ∈ t.oracle.dom) : τ.Extends t.oracle := by
   rw [assurances, ite_eq_left hu] at hτ
   exact extends_of_isAssuranceAt hτ
+
+/-- An assurance of `u` is defined at `u`. -/
+theorem mem_dom_of_mem_assurances {t : Triple} {u : List Bool} {τ : PartialOracle}
+    (hτ : τ ∈ assurances t u) : u ∈ τ.dom := by
+  obtain ⟨_, -, p, hdom, -⟩ := exists_isAssuranceAt_of_mem_assurances hτ
+  rw [hdom]
+  exact p.self_mem_reach u
+
+/-- The words of the domain of an assurance of `u` other than `u` are shorter than `u`
+[EgidyGlasserPleyer2026, Claim 47 and Eq. (6)]. -/
+theorem length_lt_of_mem_assurances {t : Triple} {u : List Bool} {τ : PartialOracle}
+    (hτ : τ ∈ assurances t u) {v : List Bool} (hv : v ∈ τ.dom) (hne : v ≠ u) :
+    v.length < u.length := by
+  obtain ⟨_, -, p, hdom, -⟩ := exists_isAssuranceAt_of_mem_assurances hτ
+  rw [hdom] at hv
+  exact p.length_lt_of_mem_reach hv hne
+
+/-- An assurance of `u` is defined on at most `|u| / 2 + 1` words, by Claim 48
+[EgidyGlasserPleyer2026, proof of Claim 68]. -/
+theorem ncard_dom_le_of_mem_assurances {t : Triple} {u : List Bool} {τ : PartialOracle}
+    (hτ : τ ∈ assurances t u) : τ.dom.ncard ≤ u.length / 2 + 1 := by
+  obtain ⟨_, -, p, hdom, -⟩ := exists_isAssuranceAt_of_mem_assurances hτ
+  rw [hdom, Set.ncard_coe_finset]
+  exact p.card_reach_le u
+
+/-- **Claim 52** [EgidyGlasserPleyer2026], first part: an assurance agrees with `w`. -/
+theorem eqOn_of_mem_assurances {t : Triple} {u : List Bool} {τ : PartialOracle}
+    (hτ : τ ∈ assurances t u) : Set.EqOn τ t.oracle (τ.dom ∩ t.oracle.dom) := by
+  obtain ⟨w', hext, -, -, heq⟩ := exists_isAssuranceAt_of_mem_assurances hτ
+  exact fun v hv => (heq hv.1).trans (extends_iff_eqOn.mp hext hv.2)
 
 namespace Triple.Valid
 
@@ -375,28 +418,6 @@ theorem exists_of_mem_assurances (ht : t.Valid) (hτ : τ ∈ assurances t u) :
   · exact ⟨t.oracle, .refl _, ht, hu, hτ⟩
   · exact hτ
 
-/-- An assurance of `u` is defined at `u`. -/
-theorem mem_dom_of_mem_assurances (ht : t.Valid) (hτ : τ ∈ assurances t u) : u ∈ τ.dom := by
-  obtain ⟨_, -, -, -, p, hdom, -⟩ := ht.exists_of_mem_assurances hτ
-  rw [hdom]
-  exact p.self_mem_reach u
-
-/-- The words of the domain of an assurance of `u` other than `u` are shorter than `u`
-[EgidyGlasserPleyer2026, Claim 47 and Eq. (6)]. -/
-theorem length_lt_of_mem_assurances (ht : t.Valid) (hτ : τ ∈ assurances t u) {v : List Bool}
-    (hv : v ∈ τ.dom) (hne : v ≠ u) : v.length < u.length := by
-  obtain ⟨_, -, -, -, p, hdom, -⟩ := ht.exists_of_mem_assurances hτ
-  rw [hdom] at hv
-  exact p.length_lt_of_mem_reach hv hne
-
-/-- An assurance of `u` is defined on at most `|u| / 2 + 1` words, by Claim 48
-[EgidyGlasserPleyer2026, proof of Claim 68]. -/
-theorem ncard_dom_le_of_mem_assurances (ht : t.Valid) (hτ : τ ∈ assurances t u) :
-    τ.dom.ncard ≤ u.length / 2 + 1 := by
-  obtain ⟨_, -, -, -, p, hdom, -⟩ := ht.exists_of_mem_assurances hτ
-  rw [hdom, Set.ncard_coe_finset]
-  exact p.card_reach_le u
-
 /-- **Claim 51** [EgidyGlasserPleyer2026]: for a valid triple and `u ∈ dom w`, `D^w_ϱ(u)` is not
 empty. -/
 theorem assurances_nonempty (ht : t.Valid) (hu : u ∈ t.oracle.dom) :
@@ -411,12 +432,6 @@ theorem assurances_nonempty (ht : t.Valid) (hu : u ∈ t.oracle.dom) :
     · simp [hv]
   · have hv : v ∈ p.reach u := by by_contra h; simp [h] at hv
     simp [hv]
-
-/-- **Claim 52** [EgidyGlasserPleyer2026], first part: an assurance agrees with `w`. -/
-theorem eqOn_of_mem_assurances (ht : t.Valid) (hτ : τ ∈ assurances t u) :
-    Set.EqOn τ t.oracle (τ.dom ∩ t.oracle.dom) := by
-  obtain ⟨w', hext, -, -, -, -, heq⟩ := ht.exists_of_mem_assurances hτ
-  exact fun v hv => (heq hv.1).trans (extends_iff_eqOn.mp hext hv.2)
 
 /-- Observation 53 for `IsAssuranceAt`. -/
 private theorem isAssuranceAt_iff (ht : t.Valid) (hext : t.oracle.Extends w')
