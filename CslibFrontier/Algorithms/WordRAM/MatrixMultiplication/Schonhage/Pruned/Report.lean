@@ -71,17 +71,29 @@ theorem exec_report {w N capacity : ℕ} (x : Data registers) (codes : ℕ → �
     wram_exec * [reportStep, h1, hidx, hread', hval']
     refine ⟨by wram_simp [hidx], fun i hi => ?_, fun i hi => ?_, fun q hq' => ?_, fun a ha => ?_⟩
     · by_cases he : i = k
-      · subst he; wram_simp
-      · wram_simp; exact hdone i (by omega)
-    · have hne := hawaySrc i hi; wram_simp [hne]; exact hread i hi
-    · have hne := hawayVal q hq'; wram_simp [hne]; exact hvalue q hq'
+      · subst he
+        wram_simp
+      · wram_simp
+        exact hdone i (by omega)
+    · have hne := hawaySrc i hi
+      wram_simp [hne]
+      exact hread i hi
+    · have hne := hawayVal q hq'
+      wram_simp [hne]
+      exact hvalue q hq'
     · have hnot : a ≠ x.regs output + k := by
-        intro he; apply ha; rw [Block.mem_footprint]
-        change x.regs output ≤ a ∧ a < x.regs output + N; omega
-      wram_simp [hnot]; exact hframe a ha
+        intro he
+        apply ha
+        rw [Block.mem_footprint]
+        change x.regs output ≤ a ∧ a < x.regs output + N
+        omega
+      wram_simp [hnot]
+      exact hframe a ha
   · rintro v m hidx ⟨hdone, -, -, hframe⟩
     refine ⟨by omega, hidx, hdone, hframe, fun i hi => ?_⟩
     rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
-    simp only [ReportLocal, not_or] at hi; rcases hi with ⟨h1', _, _, _⟩; wram_simp [h1']
+    simp only [ReportLocal, not_or] at hi
+    rcases hi with ⟨h1', _, _, _⟩
+    wram_simp [h1']
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

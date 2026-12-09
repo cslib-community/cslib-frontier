@@ -77,22 +77,26 @@ public theorem exec_reconstruct {w L m N : ℕ}
       exact hanswers i
     have fo : Fits w (originalBase L m N qs.length + k) := allocated_fits hfit (by omega)
     have fg : Fits w (groupedBase L m N qs.length + k) := allocated_fits hfit (by omega)
-    have fy : Fits w (outputBase L m N qs.length + i.val) :=
-      allocated_fits hfit (by have h := i.isLt; omega)
+    have fy : Fits w (outputBase L m N qs.length + i.val) := allocated_fits hfit (by
+      have h := i.isLt
+      omega)
     have fn : Fits w (k + 1) := allocated_fits hfit (by omega)
     wram_exec * [reconstructStep, hp.originals, hp.grouped, hp.output, hp.one, hk,
       hreadIndex, hreadValue, fo, fg, fy, fn]
     refine ⟨by wram_simp [hk], fun j hj => ?_, fun a ha => ?_⟩
     · by_cases hij : j = i
-      · subst hij; wram_simp
+      · subst hij
+        wram_simp
       · have hne : j.val ≠ i.val := fun heq => hij (Fin.ext heq)
         wram_simp [hne]
         have hpne : pos j.val ≠ pos i.val := fun heq => hij
           (CountingSort.position_injective key qs.length heq)
         exact hzj j (by omega)
     · have hne : a ≠ outputBase L m N qs.length + i.val := by
-        have h := i.isLt; rcases ha with ha | ha <;> omega
-      wram_simp [hne]; exact hza a ha
+        have h := i.isLt
+        rcases ha with ha | ha <;> omega
+      wram_simp [hne]
+      exact hza a ha
   · rintro v m' - ⟨hyj, hya⟩
     exact ⟨by omega, by regs_frame, fun i => hyj i (CountingSort.position_lt key i.isLt), hya⟩
 

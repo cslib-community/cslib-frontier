@@ -65,15 +65,21 @@ public theorem exec_prepareBits {w L m N Q A : ℕ} (x : Data 160)
     have hdst : Fits w (4 + k) := allocated_fits hfit (by dsimp [S, M] at *; omega)
     have hnext : Fits w (k + 1) := allocated_fits hfit (by dsimp [S, M] at *; omega)
     have hvalue : Fits w (x.mem (S + k) * 2) := hA.of_le (by
-      have hv := hentries k hi; dsimp only [S]; omega)
+      have hv := hentries k hi
+      dsimp only [S]
+      omega)
     dsimp only [S] at hload
     wram_exec * [bitCopyStep, hp.two, hp.four, hp.one, hk, hload, hsrc, hdst, hnext, hvalue]
     refine ⟨by wram_simp [hk], fun j hj => ?_, fun a ha => ?_⟩
     · by_cases h : j = k
-      · subst h; wram_simp [hload]; exact Nat.mul_comm _ _
-      · wram_simp; exact hzj j (by omega)
+      · subst h
+        wram_simp [hload]
+        exact Nat.mul_comm _ _
+      · wram_simp
+        exact hzj j (by omega)
     · have hne : a ≠ 4 + k := by rcases ha with ha | ha <;> omega
-      wram_simp [hne]; exact hza a (by rcases ha with ha | ha <;> omega)
+      wram_simp [hne]
+      exact hza a (by rcases ha with ha | ha <;> omega)
   · rintro v m' - ⟨hyj, hya⟩
     exact ⟨by omega, by regs_frame, hyj, hya⟩
 

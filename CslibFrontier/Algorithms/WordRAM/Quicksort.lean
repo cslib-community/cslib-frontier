@@ -660,15 +660,15 @@ theorem partLoop_spec {w vlo vhi vpiv : ℕ} {x : Data 16} (hI : PartInv w vlo v
     (_hlt_init : x.regs lt = vlo) (hcur_init : x.regs cur = vlo) (hgt_init : x.regs gt = vhi) :
     ∃ y, ExecWithin w (ram[ while cur < gt do [ ⟪partStep⟫ ] ]) x y (11 * (vhi - vlo) + 2) ∧
       PartInv w vlo vhi vpiv x.mem y ∧ y.regs cur = y.regs gt := by
-  wram_loop_invariant (PartInv w vlo vhi vpiv x.mem) measure (fun z => z.regs gt - z.regs cur)
-    cost 9
+  refine WP.exists_execWithin ?_
+  refine WP.loop_invariant (T := 9) (PartInv w vlo vhi vpiv x.mem)
+    (fun z => z.regs gt - z.regs cur) hI ?_ ?_
   · intro v m hIv hc
-    wram_call (partStep_spec hIv (by wram_simp [Cond.holds_lt, hc])) with z ⟨hIz, hdec⟩
-    wram_simp at hdec
+    wram_call (partStep_spec hIv hc) with z ⟨hIz, hdec⟩
     exact ⟨le_rfl, hIz, hdec⟩
   · intro v m hIy hnc
     have hcur_le := hIy.cur_le_gt
-    wram_simp at hcur_le
+    change ¬(x.havoc partStep v m).regs cur < (x.havoc partStep v m).regs gt at hnc
     exact ⟨by rw [hgt_init, hcur_init]; omega, hIy, by omega⟩
 
 /-! ## Work-stack representation and `pushIfNonTrivial` -/

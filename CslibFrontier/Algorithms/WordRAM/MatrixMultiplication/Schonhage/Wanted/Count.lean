@@ -53,10 +53,13 @@ theorem exec_clearCounts {w L m N Q : ℕ} (x : Data 96) (hx : Parameters L m N 
     wram_exec * [hk, hfaddr, hnext]
     refine ⟨by wram_simp [hk], fun t ht => ?_, fun a ha => ?_⟩
     · by_cases h : t = k
-      · subst h; wram_simp
-      · wram_simp; exact hzt t (by omega)
+      · subst h
+        wram_simp
+      · wram_simp
+        exact hzt t (by omega)
     · have hne : a ≠ countAddress L Q + k := by rcases ha with ha | ha <;> omega
-      wram_simp [hne]; exact hza a ha
+      wram_simp [hne]
+      exact hza a ha
   · rintro v m' - ⟨hyzero, hyframe⟩
     exact ⟨by omega, by regs_frame, hyzero, hyframe⟩
 

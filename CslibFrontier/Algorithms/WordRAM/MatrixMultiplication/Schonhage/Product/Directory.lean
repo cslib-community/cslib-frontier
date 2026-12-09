@@ -44,17 +44,26 @@ public theorem exec_initializeDirectory {w L m N Q : ℕ} (x : Data 160)
     exact Nat.zero_le _
   · intro k hi v m' hk ⟨hzj, hza⟩
     have ha : Fits w (stampBase L m N Q + k) := allocated_fits hfit (by
-      unfold memoryEnd; dsimp only [H] at hi; omega)
+      unfold memoryEnd
+      dsimp only [H] at hi
+      omega)
     have hn : Fits w (k + 1) := allocated_fits hfit (by
-      unfold memoryEnd; dsimp only [H] at hi; omega)
+      unfold memoryEnd
+      dsimp only [H] at hi
+      omega)
     wram_exec * [hp.stamps, hp.zero, hp.one, hk, ha, hn]
     refine ⟨by wram_simp [hk], fun j hj => ?_, fun a ha' => ?_⟩
     · by_cases h : j = k
-      · subst h; wram_simp
-      · wram_simp; exact hzj j (by omega)
+      · subst h
+        wram_simp
+      · wram_simp
+        exact hzj j (by omega)
     · have hne : a ≠ stampBase L m N Q + k := by
-        unfold memoryEnd at ha'; dsimp only [H] at hi; rcases ha' with ha' | ha' <;> omega
-      wram_simp [hne]; exact hza a ha'
+        unfold memoryEnd at ha'
+        dsimp only [H] at hi
+        rcases ha' with ha' | ha' <;> omega
+      wram_simp [hne]
+      exact hza a ha'
   · rintro v m' - ⟨hyj, hya⟩
     wram_exec
     refine ⟨by regs_frame, by wram_simp, by wram_simp, ?_, ?_⟩
