@@ -26,7 +26,7 @@ every public definition and theorem of
    `p = 2`), local conic equivalence, and Hilbert global reciprocity & even-ramification laws;
 3. Global rational conic criteria and binary/ternary Hasse–Witt `GL_n(ℚ)` congruence (`iff`),
    exercising both positive lifts and local obstructions;
-4. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 35 public declarations.
+4. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 34 public declarations.
 -/
 
 assert_not_exists Real
@@ -82,13 +82,19 @@ example :
   hensel_singular_tower_unique (p := 2) (e := 1) (by decide) (X ^ 2 - 17) 1
     (by simp [derivative_pow]) (by simp [derivative_pow]) (by norm_num)
 
+-- Sharpness of the `p ^ (k + e)` modulus in `existsUnique_hensel_singular_lift`: for `p = 2`,
+-- `e = 1`, `f = X ^ 2 - 1`, `a₀ = 1`, and `k = 3`, both `1 : Fin 8` and `5 : Fin 8` satisfy
+-- `r ≡ 1 [ZMOD 4]` and `8 ∣ f(r)`, whereas `1 : Fin 8` is the unique lift with `16 ∣ f(r)`.
 example :
     ((1 : ℤ) ≡ 1 [ZMOD 4] ∧ (8 : ℤ) ∣ (X ^ 2 - 1 : Polynomial ℤ).eval 1) ∧
     ((5 : ℤ) ≡ 1 [ZMOD 4] ∧ (8 : ℤ) ∣ (X ^ 2 - 1 : Polynomial ℤ).eval 5) ∧
     (∀ r : Fin 8,
       ((r.val : ℤ) ≡ 1 [ZMOD 4] ∧ (16 : ℤ) ∣ (X ^ 2 - 1 : Polynomial ℤ).eval (r.val : ℤ)) ↔
-        r = 1) :=
-  hensel_singular_mod_pk_sharp
+        r = 1) := by
+  refine ⟨⟨by decide, by simp⟩, ⟨by decide, by norm_num [Polynomial.eval_sub, Polynomial.eval_pow]⟩,
+    ?_⟩
+  intro r
+  fin_cases r <;> simp [Int.ModEq]
 
 -- Kernel-reducible valuations and prime-free parts
 example : henselNatPrimeExp 2 0 = 0 := by decide
@@ -435,13 +441,6 @@ info: 'Cslib.NumberTheory.HenselAndHilbertSymbol.hensel_singular_tower_unique' d
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms hensel_singular_tower_unique
-
-/--
-info: 'Cslib.NumberTheory.HenselAndHilbertSymbol.hensel_singular_mod_pk_sharp' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hensel_singular_mod_pk_sharp
 
 /--
 info: 'Cslib.NumberTheory.HenselAndHilbertSymbol.henselNatPrimeExp' depends on axioms: [propext]

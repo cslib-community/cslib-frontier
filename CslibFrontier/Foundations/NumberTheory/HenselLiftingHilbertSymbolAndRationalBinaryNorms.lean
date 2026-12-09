@@ -39,6 +39,49 @@ privately, complements `CslibFrontier/Computability/Circuit/Arithmetic/PowerSeri
 provides kernel-reducible `henselNatPrimeExp` / `oddPrimeQuadSym` / `hilbertSymPrime` /
 `hasseWittPrime`, finite-modulus simple and singular Hensel lifts, H. Zassenhaus's (1969) monic
 coprime factorization lift, Hilbert reciprocity, and binary/ternary Hasse–Witt classification.
+
+These declarations provide classical foundational mathematical infrastructure (without
+`Real`, `Complex`, or `Padics`) rather than a `CslibFrontierResults/` registry entry.
+
+## Main definitions
+
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.henselSimpleSeq`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.henselSingularSeq`: explicit Hensel–Newton and
+  singular-derivative root-lifting sequences over `ℤ`.
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.henselNatPrimeExp`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.henselIntPrimeFree`: kernel-reducible prime-exponent
+  and prime-free-part decompositions.
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.oddPrimeQuadSym`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.hilbertSymArch`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.hilbertSymPrime`: kernel-reducible Legendre and
+  Hilbert norm-residue symbols over `ℚ` (including `p = 2`).
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.hasseWittPrime`: rational diagonal quadratic-form
+  Hasse–Witt invariants.
+
+## Main results
+
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.existsUnique_hensel_simple_lift`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.existsUnique_hensel_singular_lift`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.henselZassenhaus_factor_lift`: simple, singular,
+  and monic coprime factorization lifts modulo `p ^ k`.
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.hilbert_reciprocity_prod`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.hilbertSym_ternary_iff`: global Hilbert reciprocity
+  and local-global ternary conic solvability criterion.
+* `Cslib.NumberTheory.HenselAndHilbertSymbol.hasseWitt_binary_equiv_iff`,
+  `Cslib.NumberTheory.HenselAndHilbertSymbol.hasseWitt_ternary_equiv_iff`: binary and ternary
+  diagonal quadratic-form equivalence over `ℚ`.
+
+## References
+
+* K. Hensel, *Untersuchung der Fundamentalgleichung einer Gattung für eine reelle Primzahl als
+  Modul und Bestimmung der Theiler ihrer Discriminante*, J. Reine Angew. Math. 113 (1894),
+  61–83; *Theorie der algebraischen Zahlen*, Teubner (1908).
+* D. Hilbert, *Die Theorie der algebraischen Zahlkörper* (*Zahlbericht*), Jahresber. Deutsch.
+  Math.-Verein. 4 (1897), 175–546.
+* H. Zassenhaus, *On Hensel factorization, I*, J. Number Theory 1 (1969), 291–311.
+* J. Milnor, *Introduction to Algebraic K-Theory*, Annals of Mathematics Studies 72, Princeton
+  University Press (1971).
+* J.-P. Serre, *A Course in Arithmetic*, Graduate Texts in Mathematics 7, Springer (1973).
 -/
 
 public section
@@ -684,20 +727,6 @@ theorem hensel_singular_tower_unique {p e : ℕ} (hp : p.Prime) (f : Polynomial 
       ⟨_, _, ha_congr, ha_dvd, _⟩
     rw [hk_eq] at ha_dvd
     exact singular_lift_modEq_unique hp f hde hde_succ hk hxk_e1 ha_congr hxk_dvd ha_dvd
-
-/-- Sharpness of the `p ^ (k + e)` modulus in `existsUnique_hensel_singular_lift`: for `p = 2`,
-`e = 1`, `f = X ^ 2 - 1`, `a₀ = 1`, and `k = 3`, both `1 : Fin 8` and `5 : Fin 8` satisfy
-`r ≡ 1 [ZMOD 4]` and `8 ∣ f(r)`, whereas `1 : Fin 8` is the unique lift with `16 ∣ f(r)`. -/
-theorem hensel_singular_mod_pk_sharp :
-    let f : Polynomial ℤ := Polynomial.X ^ 2 - 1
-    ((1 : ℤ) ≡ 1 [ZMOD 4] ∧ (8 : ℤ) ∣ f.eval 1) ∧
-    ((5 : ℤ) ≡ 1 [ZMOD 4] ∧ (8 : ℤ) ∣ f.eval 5) ∧
-    (∀ r : Fin 8, ((r.val : ℤ) ≡ 1 [ZMOD 4] ∧ (16 : ℤ) ∣ f.eval (r.val : ℤ)) ↔ r = 1) := by
-  dsimp only
-  refine ⟨⟨by decide, by simp⟩, ⟨by decide, by norm_num [Polynomial.eval_sub, Polynomial.eval_pow]⟩,
-    ?_⟩
-  intro r
-  fin_cases r <;> simp [Int.ModEq]
 
 /-- Computable exact exponent of `p ≥ 2` dividing a nonzero natural number `n` (`0` if `p < 2`
 or `n = 0`), implemented via structural `Nat.rec` fuel recursion so it is `@[expose]` and

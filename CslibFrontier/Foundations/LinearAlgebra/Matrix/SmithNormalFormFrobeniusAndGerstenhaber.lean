@@ -19,8 +19,9 @@ import Mathlib.Tactic.TypeStar
 /-!
 # Smith Normal Form, Frobenius Rational Canonical Form, Gerstenhaber, and Schur–Jacobson
 
-Purely algebraic formalization (without `Real`, `Complex`, or algebraic geometry) of three linked
-pillars of canonical matrix theory:
+Purely algebraic foundational mathematical infrastructure (without `Real`, `Complex`,
+algebraic geometry, or a `CslibFrontierResults/` claim entry) covering three linked pillars of
+canonical matrix theory:
 
 1. **H. J. S. Smith's (1861) normal form** over every `EuclideanDomain`, determinantal-divisor
    ideal identity and associate uniqueness, linear Diophantine solvability (`iff`), primitive
