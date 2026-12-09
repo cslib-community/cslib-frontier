@@ -133,7 +133,8 @@ private theorem exists_stepSpec (h64 : Lemma64) {n : ℕ} {t : Triple} (ht : Inv
       ((t₂.rho (n + 1)).Dom ∨ ∃ u, code (n + 1) u ∈ t₂.oracle.dom ∧
         ∀ w'' : PartialOracle, t₂.oracle.Extends w'' → acceptingPaths w''.toSet (n + 1) u = ∅) := by
     by_cases hs : ({ t₁ with
-        rho := Function.update t₁.rho (n + 1) (Part.some (domLength t₁.oracle)) } : Triple).Safe
+        rho := Function.update t₁.rho (n + 1) (Part.some (domLength t₁.oracle).toNat) } :
+        Triple).Safe
     · exact ⟨_, hs, ⟨.refl _, le_update_of_not_dom hρ _, le_rfl⟩, rfl,
         fun i => dom_update_iff.1, Or.inl (dom_update_iff.2 (Or.inl rfl))⟩
     · obtain ⟨w₂, hv₂, hle, u, hu, hempty⟩ := hs₁.exists_acceptingPaths_eq_empty (by omega) hρ hs
@@ -234,7 +235,7 @@ theorem exists_mem_searchSpace_limitOracle (h64 : Lemma64) :
   have hmem := ht.mem_dom (List.replicate d false) (by simp)
   rw [hdom] at hmem
   simp only [Set.mem_ofPred_eq, List.length_replicate] at hmem
-  obtain ⟨u, hu, huO⟩ := ht.safe.exists_mem_searchSpace d hd (by omega)
+  obtain ⟨u, hu, huO⟩ := ht.safe.exists_mem_searchSpace d hd (by rw [hlen, Nat.cast_lt]; omega)
   exact ⟨u, hu, d, huO⟩
 
 /-- **Claims 59 and 60** [EgidyGlasserPleyer2026]: `S^O ∈ TFNP^O`. -/
