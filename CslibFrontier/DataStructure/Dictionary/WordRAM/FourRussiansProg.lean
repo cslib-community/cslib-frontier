@@ -406,16 +406,10 @@ private theorem realizesBounded_fillSelectStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, hpB, _⟩ := valid_arith hv
-    have hfr : Fits p.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ p.w := hfr
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
-    | omega
-    | exact ⟨p.powB * p.b, rfl, hw, hbw, by assumption, hfr.of_le hv.sel_in_bounds⟩
+    | fits
+    | exact ⟨p.powB * p.b, rfl, hw, hbw, by assumption, by fits [hv.sel_in_bounds]⟩
 
 private def fillSelectIterGenProg : (FRTablesParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((p, st), fuel) => iterate fillSelectStepGenProg p fuel st
@@ -497,17 +491,11 @@ private theorem realizesBounded_initPopSelStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, hpB, _⟩ := valid_arith hv
-    have hfr := hmem.frontier_fits
-    have hbit : step % p.b < p.b := Nat.mod_lt _ hb
     have hcnt_w : Fits p.w cntAcc := fits_pair_snd frTablesParamsWords hwords
-    have hcnt_lt : cntAcc < 2 ^ p.w := hcnt_w
     have hdiv_le : step / p.b * p.b ≤ step := Nat.div_mul_le_self step p.b
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    try dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
+    | fits
     | omega
     | (have hlim : step < p.powB * p.b := by assumption
        have hx : step / p.b < p.powB := Nat.div_lt_of_lt_mul (by
@@ -520,12 +508,12 @@ private theorem realizesBounded_initPopSelStep :
          rw [mul_comm]
          exact hlim)
        have hc : (if step % p.b = 0 then 0 else cntAcc) < p.b := by assumption
-       exact ⟨p.powB * p.b, rfl, hw, hbw, idx_mul_add_lt hx hc, hfr.of_le hv.sel_in_bounds⟩)
+       exact ⟨p.powB * p.b, rfl, hw, hbw, idx_mul_add_lt hx hc, by fits [hv.sel_in_bounds]⟩)
     | (have hlim : step < p.powB * p.b := by assumption
        have hx : step / p.b < p.powB := Nat.div_lt_of_lt_mul (by
          rw [mul_comm]
          exact hlim)
-       exact ⟨p.powB, rfl, hw, hbw, hx, hfr.of_le hv.pop_in_bounds⟩)
+       exact ⟨p.powB, rfl, hw, hbw, hx, by fits [hv.pop_in_bounds]⟩)
 
 private def initPopSelIterGenProg : (FRTablesParams × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((p, st), fuel) => iterate initPopSelStepGenProg p fuel st
@@ -602,10 +590,9 @@ private theorem realizesBounded_probeFindKickStep :
     subst hwEq
     obtain ⟨hb, hw, hbw, _, hpB, _⟩ := valid_arith hv
     have h4b := hv.four_b_lt_w
-    have hfr := hmem.frontier_fits
     have hbd := probe_step_bounds hv hwd hbS hr
-    have hsel_fit : Fits p.w (p.base + p.offSel + packedWords (p.powB * p.b) p.b p.w) :=
-      hfr.of_le hv.sel_in_bounds)
+    have hsel_fit : Fits p.w (p.base + p.offSel + packedWords (p.powB * p.b) p.b p.w) := by
+      fits [hv.sel_in_bounds])
   all_goals try first
     | exact ⟨p.powB * p.b, rfl, hw, hbw, hbd.1, hsel_fit⟩
     | exact ⟨p.powB * p.b, rfl, hw, hbw, hbd.2.1, hsel_fit⟩
@@ -614,11 +601,10 @@ private theorem realizesBounded_probeFindKickStep :
     have hr0 := (probe_read_sel_spec hv hbd.1).2
     have hr1 := (probe_read_sel_spec hv hbd.2.1).2
     have hr2 := (probe_read_sel_spec hv hbd.2.2).2
-    try simp only [(probe_read_sel_spec hv hbd.1).1, (probe_read_sel_spec hv hbd.2.1).1] at *
-    have h4bw : 4 * p.b < 2 ^ p.w := h4b.trans (@Nat.lt_two_pow_self p.w)
-    have h2bw : 2 ^ p.b < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    try dsimp only [Fits])
+    have hpb_lt : 2 ^ p.b < 2 ^ p.w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    try simp only [(probe_read_sel_spec hv hbd.1).1, (probe_read_sel_spec hv hbd.2.1).1] at *)
   all_goals first
+    | fits
     | omega
     | (rw [Nat.shiftLeft_eq, one_mul]
        exact Nat.one_le_two_pow)
@@ -681,29 +667,17 @@ private theorem realizesBounded_initFindKickStep :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, hbw, hbase, _, hpK⟩ := valid_arith hv
-    have hfr : Fits p.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ p.w := hfr
-    have hr_lt : step % p.b < p.b := Nat.mod_lt _ hb
-    have hf_w : found < 2 ^ p.w := fits_pair_snd frTablesParamsWords hwords
-    have hq0_le : step / p.b ≤ step := Nat.div_le_self _ _
-    have hq1_le : (step / p.b) / p.b ≤ step / p.b := Nat.div_le_self _ _
-    have hwd_le : ((step / p.b) / p.b) / p.b ≤ (step / p.b) / p.b := Nat.div_le_self _ _
-    have hbw_lt : p.b < 2 ^ p.w :=
-      (@Nat.lt_two_pow_self p.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    have hpK3_w : p.powBHalf * p.b * p.b < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK
-    have hpK2_w : p.powBHalf * p.b < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK3_w
-    have hpBh_w : p.powBHalf < 2 ^ p.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK2_w
-    try dsimp only [Fits])
+    have hf_w : Fits p.w found := fits_pair_snd frTablesParamsWords hwords
+    have := hv.four_b_lt_w
+    have hpK3_w : Fits p.w (p.powBHalf * p.b * p.b) := by fits
+    have hpK2_w : Fits p.w (p.powBHalf * p.b) := by fits
+    have hpBh_w : Fits p.w p.powBHalf := by fits)
   all_goals first
+    | fits
     | omega
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
        have hs := findKick_step_bounds hv hstep
-       exact ⟨p.powBHalf * p.b * p.b, rfl, hw, hbw, hs.1, hfr.of_le hv.kick_in_bounds⟩)
+       exact ⟨p.powBHalf * p.b * p.b, rfl, hw, hbw, hs.1, by fits [hv.kick_in_bounds]⟩)
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
        exact (findKick_step_bounds hv hstep).2.1)
     | (have hstep : step < p.powBHalf * p.b * p.b * p.b := by assumption
@@ -1423,22 +1397,9 @@ theorem realizesBounded_initFRTablesGen :
     obtain ⟨hwEq, hv⟩ := h
     subst hwEq
     obtain ⟨hb, hw, _, _, hpB, hpK⟩ := valid_arith hv
-    have hfr : Fits d.w s.frontier := hmem.frontier_fits
-    have hfr_lt : s.frontier < 2 ^ d.w := hfr
-    have hpB_w : d.powB < 2 ^ d.w := (Nat.le_mul_of_pos_right _ hb).trans_lt hpB
-    have hpK3_w : d.powBHalf * d.b * d.b < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK
-    have hpK2_w : d.powBHalf * d.b < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK3_w
-    have hpBh_w : d.powBHalf < 2 ^ d.w :=
-      (Nat.le_mul_of_pos_right _ hb).trans_lt hpK2_w
-    have hbw_lt : d.b < 2 ^ d.w :=
-      (@Nat.lt_two_pow_self d.b).trans (Nat.pow_lt_pow_right Nat.one_lt_two (by
-        have := hv.four_b_lt_w
-        omega))
-    try dsimp only [Fits])
+    have := hv.four_b_lt_w)
   all_goals first
-    | omega
+    | fits
     | exact (fillSelect_framedTriple d s hmem hv).1
     | (have h1 := fillSelect_framedTriple d s hmem hv
        have h2 := initPopSel_framedTriple d _ h1.2.post.2.1 (h1.2.post.1 ▸ hv) h1.2.post.2.2
@@ -1676,10 +1637,9 @@ theorem realizesBounded_nibbleSizeGen :
       rw [h1b, hv.powB_eq]
       exact Nat.and_two_pow_sub_one_lt _ _
     have hm_w : ∀ x, x &&& (1 <<< p.b - 1) < 2 ^ p.w := fun x =>
-      (hm_b x).trans (hv.powB_eq ▸ h2b_w)
-    try unfold Fits)
+      (hm_b x).trans (hv.powB_eq ▸ h2b_w))
   all_goals first
-    | omega
+    | fits
     | (have hlt : 3 * p.b + p.b < 2 ^ p.w :=
          (by omega : 3 * p.b + p.b ≤ 4 * p.b).trans_lt
            (h4bw.trans (@Nat.lt_two_pow_self p.w))

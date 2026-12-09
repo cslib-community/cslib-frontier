@@ -21,8 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -630,23 +629,44 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
       have hlen := length_encList_le encPairOut (gatherScan p.1 p.2) hmem
       nlinarith⟩
 
-private abbrev gatherBox {β : Type} (encB : β ↪ List Bool) (d : ℕ)
-    (q : (β × List β) × List ℕ) : ℕ :=
+/-- Default value and source table for the radix-sort-backed batch gather. -/
+private structure GatherTable (β : Type) where
+  /-- Fallback value returned for out-of-range indices. -/
+  dflt : β
+  /-- Source table indexed by the query list. -/
+  table : List β
+
+private enc_structure encGatherTable (β : Type) (encB : β ↪ List Bool) : GatherTable β where
+  dflt : encB,
+  table : (encList encB)
+
+/-- Full input `(src, queries)` to the radix-sort-backed batch gather. -/
+private structure GatherInput (β : Type) where
+  /-- Default value and source table. -/
+  src : GatherTable β
+  /-- Queried indices into `src.table`. -/
+  queries : List ℕ
+
+private enc_structure encGatherInput (β : Type) (encB : β ↪ List Bool) : GatherInput β where
+  src : (encGatherTable β encB),
+  queries : (encList encNat)
+
+private abbrev gatherBox {β : Type} (encB : β ↪ List Bool) (d : ℕ) (q : GatherInput β) : ℕ :=
   linearPolyBox
-    (encProd (encProd encB (encList encB)) (encList encNat) q).length
-    (q.1.2.length + q.2.length)
-    (Nat.log2 (q.1.2.length + q.2.length + 1) + (encB q.1.1).length +
-      listMax (fun b => (encB b).length) q.1.2 + listMax (fun i => (encNat i).length) q.2)
+    (encGatherInput β encB q).length
+    (q.src.table.length + q.queries.length)
+    (Nat.log2 (q.src.table.length + q.queries.length + 1) + (encB q.src.dflt).length +
+      listMax (fun b => (encB b).length) q.src.table +
+      listMax (fun i => (encNat i).length) q.queries)
     d
 
-private def gatherTagged {β : Type*} (q : (β × List β) × List ℕ) :
-    List (List Bool × (β ⊕ ℕ)) :=
-  ((q.1.2.zipIdx.map fun p => (Nat.bits (2 * p.2), Sum.inl p.1)) ++
-    [(Nat.bits (2 * q.1.2.length), Sum.inl q.1.1)]) ++
-    (q.2.zipIdx.map fun p => (Nat.bits (2 * min p.1 q.1.2.length + 1), Sum.inr p.2))
+private def gatherTagged {β : Type} (q : GatherInput β) : List (List Bool × (β ⊕ ℕ)) :=
+  ((q.src.table.zipIdx.map fun p => (Nat.bits (2 * p.2), Sum.inl p.1)) ++
+    [(Nat.bits (2 * q.src.table.length), Sum.inl q.src.dflt)]) ++
+    (q.queries.zipIdx.map fun p => (Nat.bits (2 * min p.1 q.src.table.length + 1), Sum.inr p.2))
 
-private theorem gatherTagged_len {β : Type*} (q : (β × List β) × List ℕ) :
-    (gatherTagged q).length = q.1.2.length + q.2.length + 1 := by
+private theorem gatherTagged_len {β : Type} (q : GatherInput β) :
+    (gatherTagged q).length = q.src.table.length + q.queries.length + 1 := by
   simp [gatherTagged]
   omega
 
@@ -659,53 +679,58 @@ private theorem length_encTagged_le {α β : Type} (encA : α ↪ List Bool) (en
   cases v <;> enc_len [Sum.elim] at hv ⊢
 
 private theorem gatherTagged_mem_len {β : Type} (encB : β ↪ List Bool)
-    (q : (β × List β) × List ℕ) {p : List Bool × (β ⊕ ℕ)} (hp : p ∈ gatherTagged q) :
+    (q : GatherInput β) {p : List Bool × (β ⊕ ℕ)} (hp : p ∈ gatherTagged q) :
     (encProd encBits (encSum encB encNat) p).length ≤
-      3 * (Nat.log2 (q.1.2.length + q.2.length + 1) + (encB q.1.1).length +
-        listMax (fun b => (encB b).length) q.1.2 +
-        listMax (fun i => (encNat i).length) q.2) + 8 := by
-  set n := q.1.2.length + q.2.length
-  set w := Nat.log2 (n + 1) + (encB q.1.1).length +
-    listMax (fun b => (encB b).length) q.1.2 + listMax (fun i => (encNat i).length) q.2
+      3 * (Nat.log2 (q.src.table.length + q.queries.length + 1) + (encB q.src.dflt).length +
+        listMax (fun b => (encB b).length) q.src.table +
+        listMax (fun i => (encNat i).length) q.queries) + 8 := by
+  set n := q.src.table.length + q.queries.length
+  set w := Nat.log2 (n + 1) + (encB q.src.dflt).length +
+    listMax (fun b => (encB b).length) q.src.table + listMax (fun i => (encNat i).length) q.queries
   have hlog : Nat.log2 (n + 1) ≤ w := by omega
   dsimp only [gatherTagged] at hp
   rcases List.mem_append.mp hp with ht | hq
   · rw [List.mem_append, List.mem_map, List.mem_singleton] at ht
     rcases ht with ⟨⟨b, t⟩, ht', rfl⟩ | rfl
-    · have ht_lt : t < q.1.2.length := by simpa using List.snd_lt_of_mem_zipIdx ht'
+    · have ht_lt : t < q.src.table.length := by simpa using List.snd_lt_of_mem_zipIdx ht'
       have hb := le_listMax (f := fun b => (encB b).length) (List.fst_mem_of_mem_zipIdx ht')
       exact (length_encTagged_le encB encNat (n := n) (w := w) (c := 0) (by omega) hlog
         (by dsimp only [Sum.elim] at hb ⊢; omega)).trans (by omega)
     · exact (length_encTagged_le encB encNat (n := n) (w := w) (c := 0) (by omega) hlog
         (by dsimp only [Sum.elim]; omega)).trans (by omega)
   · obtain ⟨⟨idx, i⟩, hi, rfl⟩ := List.mem_map.mp hq
-    have hi_lt : i < q.2.length := by simpa using List.snd_lt_of_mem_zipIdx hi
-    have hm := Nat.min_le_right idx q.1.2.length
+    have hi_lt : i < q.queries.length := by simpa using List.snd_lt_of_mem_zipIdx hi
+    have hm := Nat.min_le_right idx q.src.table.length
     have hi' := length_encNat_le_log2 (by omega : i ≤ n + 1)
     exact (length_encTagged_le encB encNat (n := n) (w := w) (c := 1) (by omega) hlog
       (by dsimp only [Sum.elim]; omega)).trans (by omega)
 
 private theorem gatherBox_dflt {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : (β × List β) × List ℕ => q.1.1)
-      (encProd (encProd encB (encList encB)) (encList encNat)) encB
+    ComputableInO (fun q : GatherInput β => q.src.dflt) (encGatherInput β encB) encB
       (gatherBox encB 1) (gatherBox encB 1) :=
-  ((ComputableInO.fst _ _).comp (ComputableInO.fst _ _)).weaken
-    ⟨2, fun q => by enc_len [gatherBox, linearPolyBox]⟩
-    ⟨2, fun q => by enc_len [gatherBox, linearPolyBox]⟩
+  ((encGatherTable_dflt_inO β encB).comp (encGatherInput_src_inO β encB)).weaken
+    ⟨2, fun q => by
+      enc_len [gatherBox, linearPolyBox, encGatherInput_apply, encGatherInputFields,
+        encGatherTable_apply, encGatherTableFields]⟩
+    ⟨2, fun q => by
+      enc_len [gatherBox, linearPolyBox, encGatherInput_apply, encGatherInputFields,
+        encGatherTable_apply, encGatherTableFields]⟩
 
 private theorem gatherBox_table {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : (β × List β) × List ℕ => q.1.2)
-      (encProd (encProd encB (encList encB)) (encList encNat)) (encList encB)
+    ComputableInO (fun q : GatherInput β => q.src.table) (encGatherInput β encB) (encList encB)
       (gatherBox encB 1) (gatherBox encB 1) :=
-  ((ComputableInO.snd _ _).comp (ComputableInO.fst _ _)).weaken
-    ⟨2, fun q => by enc_len [gatherBox, linearPolyBox]⟩
-    ⟨2, fun q => by enc_len [gatherBox, linearPolyBox]⟩
+  ((encGatherTable_table_inO β encB).comp (encGatherInput_src_inO β encB)).weaken
+    ⟨2, fun q => by
+      enc_len [gatherBox, linearPolyBox, encGatherInput_apply, encGatherInputFields,
+        encGatherTable_apply, encGatherTableFields]⟩
+    ⟨2, fun q => by
+      enc_len [gatherBox, linearPolyBox, encGatherInput_apply, encGatherInputFields,
+        encGatherTable_apply, encGatherTableFields]⟩
 
 private theorem gatherBox_queries {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : (β × List β) × List ℕ => q.2)
-      (encProd (encProd encB (encList encB)) (encList encNat)) (encList encNat)
+    ComputableInO (fun q : GatherInput β => q.queries) (encGatherInput β encB) (encList encNat)
       (gatherBox encB 1) (gatherBox encB 1) :=
-  (ComputableInO.snd _ _).weaken
+  (encGatherInput_queries_inO β encB).weaken
     ⟨2, fun _ => by dsimp only [gatherBox, linearPolyBox]; omega⟩
     ⟨2, fun _ => by dsimp only [gatherBox, linearPolyBox]; omega⟩
 
@@ -742,32 +767,34 @@ private theorem computableInO_comp_listBox {ι α γ : Type}
   exact (hf.comp hproj).weaken hstep hstep
 
 private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool) :
-    ∃ d, ComputableInO (gatherTagged (β := β))
-      (encProd (encProd encB (encList encB)) (encList encNat))
+    ∃ d, ComputableInO (gatherTagged (β := β)) (encGatherInput β encB)
       (encList (encProd encBits (encSum encB encNat)))
       (gatherBox encB d) (gatherBox encB d) := by
-  let encIn := encProd (encProd encB (encList encB)) (encList encNat)
+  let encIn := encGatherInput β encB
   let encItem := encProd encBits (encSum encB encNat)
-  let W (q : (β × List β) × List ℕ) :=
-    Nat.log2 (q.1.2.length + q.2.length + 1) + (encB q.1.1).length +
-      listMax (fun b => (encB b).length) q.1.2 + listMax (fun i => (encNat i).length) q.2
-  have htlen : ComputableInO (fun q : (β × List β) × List ℕ => q.1.2.length) encIn encNat
+  let W (q : GatherInput β) :=
+    Nat.log2 (q.src.table.length + q.queries.length + 1) + (encB q.src.dflt).length +
+      listMax (fun b => (encB b).length) q.src.table +
+      listMax (fun i => (encNat i).length) q.queries
+  have htlen : ComputableInO (fun q : GatherInput β => q.src.table.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
     (ComputableInO.listLengthBin encB).comp_linear (gatherBox_table encB)
   obtain ⟨dzt, hzt_raw⟩ := computableInO_listZipIdx encB
   obtain ⟨dzq, hzq_raw⟩ := computableInO_listZipIdx encNat
   have hzt := computableInO_comp_listBox (gatherBox_table encB) hzt_raw
-    (fun _ => by enc_len)
+    (fun _ => by
+      enc_len [encGatherInput_apply, encGatherInputFields, encGatherTable_apply,
+        encGatherTableFields])
     (fun _ => Nat.le_add_right _ _) (fun _ => by omega)
   have hzq := computableInO_comp_listBox (gatherBox_queries encB) hzq_raw
-    (fun _ => by enc_len)
+    (fun _ => by enc_len [encGatherInput_apply, encGatherInputFields])
     (fun _ => Nat.le_add_left _ _) (fun _ => by omega)
   obtain ⟨dmt, hmt⟩ := computableInO_streamMap_box hzt
     (f := fun p : β × ℕ => (Nat.bits (2 * p.2), (Sum.inl p.1 : β ⊕ ℕ)))
     ((natBits.comp (by fun_prop)).prod ((sumInl encB encNat).comp (fst encB encNat)))
     (BigOLe.of_le fun _ => by rw [List.length_zipIdx]; exact Nat.le_add_right _ _)
     ⟨2, fun q p hp =>
-      (mem_zipIdx_encPair_length_le encB hp (n := q.1.2.length + q.2.length) (w := W q)
+      (mem_zipIdx_encPair_length_le encB hp (n := q.src.table.length + q.queries.length) (w := W q)
         (by omega) (by dsimp only [W]; omega)).trans (by dsimp only [W]; omega)⟩
   obtain ⟨_, _, hsent_deg⟩ := (((natBits.comp (by fun_prop)).prod
     ((sumInl encB encNat).comp (snd encNat encB))).cons' (const []) :
@@ -775,7 +802,8 @@ private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool)
       (encProd encNat encB) (encList encItem)).exists_degree
   have hsent := computableInO_comp_polyBox (computableInO_prod_box htlen (gatherBox_dflt encB))
     hsent_deg.inO ⟨4, fun q => by
-      have := length_encNat_le_log2 (by omega : q.1.2.length ≤ q.1.2.length + q.2.length + 1)
+      have := length_encNat_le_log2
+        (by omega : q.src.table.length ≤ q.src.table.length + q.queries.length + 1)
       enc_len⟩
   obtain ⟨dmq, hmq_raw⟩ := computableInO_streamMapWith _
     (((natBits.comp (binary_add' (binary_mul' (const 2)
@@ -786,23 +814,26 @@ private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool)
         (encProd encNat (encProd encNat encNat)) encItem)
   let d_q := max (max 1 (max dzq 1)) dmq
   have hD1 : 1 ≤ d_q := by dsimp only [d_q]; omega
-  have hzq_mem : ∀ (q : (β × List β) × List ℕ), ∀ p ∈ q.2.zipIdx,
+  have hzq_mem : ∀ (q : GatherInput β), ∀ p ∈ q.queries.zipIdx,
       (encProd encNat encNat p).length ≤ 2 * (W q + 1) := fun q p hp =>
-    (mem_zipIdx_encPair_length_le encNat hp (n := q.1.2.length + q.2.length) (w := W q)
+    (mem_zipIdx_encPair_length_le encNat hp (n := q.src.table.length + q.queries.length) (w := W q)
       (by omega) (by dsimp only [W]; omega)).trans (by dsimp only [W]; omega)
-  have hmq_step : (fun q : (β × List β) × List ℕ =>
+  have hmq_step : (fun q : GatherInput β =>
       gatherBox encB (max 1 (max dzq 1)) q +
-        ((encProd encNat (encList (encProd encNat encNat)) (q.1.2.length, q.2.zipIdx)).length +
-          (q.2.zipIdx.length + 1) * ((encNat q.1.2.length).length +
-            listMax (fun p => (encProd encNat encNat p).length) q.2.zipIdx + 1) ^ dmq)) ≼
+        ((encProd encNat (encList (encProd encNat encNat))
+            (q.src.table.length, q.queries.zipIdx)).length +
+          (q.queries.zipIdx.length + 1) * ((encNat q.src.table.length).length +
+            listMax (fun p => (encProd encNat encNat p).length) q.queries.zipIdx + 1) ^ dmq)) ≼
       gatherBox encB d_q := by
-    have htl_w : (fun q : (β × List β) × List ℕ => (encNat q.1.2.length).length) ≼ W :=
+    have htl_w : (fun q : GatherInput β => (encNat q.src.table.length).length) ≼ W :=
       ⟨2, fun q => by
-        have := length_encNat_le_log2 (by omega : q.1.2.length ≤ q.1.2.length + q.2.length + 1)
+        have := length_encNat_le_log2
+          (by omega : q.src.table.length ≤ q.src.table.length + q.queries.length + 1)
         dsimp only [W]
         omega⟩
-    have hpair : (fun q : (β × List β) × List ℕ =>
-        (encProd encNat (encList (encProd encNat encNat)) (q.1.2.length, q.2.zipIdx)).length) ≼
+    have hpair : (fun q : GatherInput β =>
+        (encProd encNat (encList (encProd encNat encNat))
+          (q.src.table.length, q.queries.zipIdx)).length) ≼
         gatherBox encB d_q :=
       (BigOLe.of_le fun q => by enc_len).trans
         (((BigOLe.width_linearPolyBox htl_w hD1).const_mul 2).add
@@ -817,8 +848,9 @@ private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool)
           rw [List.length_zipIdx]
           omega⟩
         ⟨5, fun q => by
-          have h1 := length_encNat_le_log2 (by omega : q.1.2.length ≤ q.1.2.length + q.2.length + 1)
-          have h2 : listMax (fun p => (encProd encNat encNat p).length) q.2.zipIdx ≤
+          have h1 := length_encNat_le_log2
+            (by omega : q.src.table.length ≤ q.src.table.length + q.queries.length + 1)
+          have h2 : listMax (fun p => (encProd encNat encNat p).length) q.queries.zipIdx ≤
               2 * (W q + 1) := listMax_le (hzq_mem q)
           dsimp only [W] at h2 ⊢; omega⟩
         (by dsimp only [d_q]; omega)))
@@ -841,13 +873,13 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
           (Nat.log2 (q.1.2.length + q.2.length + 1) + (encB q.1.1).length +
             listMax (fun b => (encB b).length) q.1.2 +
             listMax (fun i => (encNat i).length) q.2 + 1) ^ d) := by
-  let encIn := encProd (encProd encB (encList encB)) (encList encNat)
+  let encIn := encGatherInput β encB
   let encItem := encProd encBits (encSum encB encNat)
   let encOut := encProd encBits encB
-  have htlen : ComputableInO (fun q : (β × List β) × List ℕ => q.1.2.length) encIn encNat
+  have htlen : ComputableInO (fun q : GatherInput β => q.src.table.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
     (ComputableInO.listLengthBin encB).comp_linear (gatherBox_table encB)
-  have hqlen : ComputableInO (fun q : (β × List β) × List ℕ => q.2.length) encIn encNat
+  have hqlen : ComputableInO (fun q : GatherInput β => q.queries.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
     (ComputableInO.listLengthBin encNat).comp_linear (gatherBox_queries encB)
   have hbkey_poly : ComputableInPolyTime (fun t : ℕ => Nat.size (2 * t + 1)) encNat encNat :=
@@ -855,52 +887,58 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
   obtain ⟨dbk, _, hbk_deg⟩ := hbkey_poly.exists_degree
   obtain ⟨dbq, hbq_raw⟩ := computableInO_natSize_nat
   have hbkey := computableInO_comp_polyBox htlen hbk_deg.inO ⟨2, fun q => by
-    have := length_encNat_le_log2 (by omega : q.1.2.length ≤ q.1.2.length + q.2.length + 1)
+    have := length_encNat_le_log2
+      (by omega : q.src.table.length ≤ q.src.table.length + q.queries.length + 1)
     dsimp only; omega⟩
   have hbq := computableInO_comp_polyBox hqlen hbq_raw ⟨2, fun q => by
-    have := length_encNat_le_log2 (by omega : q.2.length ≤ q.1.2.length + q.2.length + 1)
+    have := length_encNat_le_log2
+      (by omega : q.queries.length ≤ q.src.table.length + q.queries.length + 1)
     dsimp only; omega⟩
   obtain ⟨dtag, htag⟩ := computableInO_gatherTagged encB
   obtain ⟨d_s1, _, hsort1⟩ := computableInO_radixSortLSB_box hbkey htag (BigOLe.refl _)
     ⟨3, fun q => by
-      have := nat_size_two_mul_add_one_le (n := q.1.2.length + q.2.length)
-        (by omega : 2 * q.1.2.length + 1 ≤ 2 * (q.1.2.length + q.2.length + 1))
+      have := nat_size_two_mul_add_one_le (n := q.src.table.length + q.queries.length)
+        (by omega : 2 * q.src.table.length + 1 ≤ 2 * (q.src.table.length + q.queries.length + 1))
       dsimp only; omega⟩
     ⟨2, fun q => by
       dsimp only
       rw [gatherTagged_len]
       omega⟩
     ⟨8, fun q r hr => (gatherTagged_mem_len encB q hr).trans (by omega)⟩
-  let sorted (q : (β × List β) × List ℕ) :=
-    radixSortLSB (Nat.size (2 * q.1.2.length + 1)) (gatherTagged q)
-  have hlen_sort (q : (β × List β) × List ℕ) : (sorted q).length = q.1.2.length + q.2.length + 1 :=
+  let sorted (q : GatherInput β) :=
+    radixSortLSB (Nat.size (2 * q.src.table.length + 1)) (gatherTagged q)
+  have hlen_sort (q : GatherInput β) :
+      (sorted q).length = q.src.table.length + q.queries.length + 1 :=
     (perm_radixSortLSB _ _).length_eq.trans (gatherTagged_len q)
-  let W (q : (β × List β) × List ℕ) :=
-    Nat.log2 (q.1.2.length + q.2.length + 1) + (encB q.1.1).length +
-      listMax (fun b => (encB b).length) q.1.2 + listMax (fun i => (encNat i).length) q.2
+  let W (q : GatherInput β) :=
+    Nat.log2 (q.src.table.length + q.queries.length + 1) + (encB q.src.dflt).length +
+      listMax (fun b => (encB b).length) q.src.table +
+      listMax (fun i => (encNat i).length) q.queries
   obtain ⟨dg, hgsf⟩ := computableInO_gatherScan encB
-  let matched (q : (β × List β) × List ℕ) := gatherScan q.1.1 (sorted q)
+  let matched (q : GatherInput β) := gatherScan q.src.dflt (sorted q)
   let d_mat := max d_s1 (max dg 1)
   have hdm1 : 1 ≤ d_mat := by dsimp only [d_mat]; omega
   have hmat : ComputableInO matched encIn (encList encOut)
       (gatherBox encB d_mat) (gatherBox encB d_mat) := by
-    have hsm : ∀ (q : (β × List β) × List ℕ), ∀ r ∈ sorted q,
-        (encItem r).length ≤ 8 * (W q + 1) := fun q r hr =>
-      (gatherTagged_mem_len encB q ((perm_radixSortLSB _ _).mem_iff.mp hr)).trans
+    have hsm : ∀ (q : GatherInput β), ∀ r ∈ sorted q, (encItem r).length ≤ 8 * (W q + 1) :=
+      fun q r hr => (gatherTagged_mem_len encB q ((perm_radixSortLSB _ _).mem_iff.mp hr)).trans
         (by dsimp only [W]; omega)
-    have hsl : (fun q : (β × List β) × List ℕ => (sorted q).length) ≼
-        fun q => q.1.2.length + q.2.length :=
-      ⟨2, fun q => by have := hlen_sort q; dsimp only; omega⟩
-    have hu : (fun q : (β × List β) × List ℕ => (encB q.1.1).length +
+    have hsl : (fun q : GatherInput β => (sorted q).length) ≼
+        fun q => q.src.table.length + q.queries.length :=
+      ⟨2, fun q => by
+        have := hlen_sort q
+        dsimp only; omega⟩
+    have hu : (fun q : GatherInput β => (encB q.src.dflt).length +
         listMax (fun r => (encItem r).length) (sorted q) + 1) ≼ W :=
-      ⟨10, fun q => by have := listMax_le (hsm q); dsimp only [W] at this ⊢; omega⟩
+      ⟨10, fun q => by
+        have := listMax_le (hsm q)
+        dsimp only [W] at this ⊢; omega⟩
     have henc_s : (fun q => (encList encItem (sorted q)).length) ≼ gatherBox encB d_mat :=
       BigOLe.encList_linearPolyBox encItem hsl ⟨8, hsm⟩ hdm1
-    have hdflt_w : (fun q : (β × List β) × List ℕ => (encB q.1.1).length) ≼
-        gatherBox encB d_mat :=
+    have hdflt_w : (fun q : GatherInput β => (encB q.src.dflt).length) ≼ gatherBox encB d_mat :=
       BigOLe.width_linearPolyBox (BigOLe.of_le fun _ => by omega) hdm1
-    have hpair_l : (fun q : (β × List β) × List ℕ =>
-        (encProd encB (encList encItem) (q.1.1, sorted q)).length) ≼ gatherBox encB d_mat :=
+    have hpair_l : (fun q : GatherInput β =>
+        (encProd encB (encList encItem) (q.src.dflt, sorted q)).length) ≼ gatherBox encB d_mat :=
       (BigOLe.of_le fun q => by enc_len).trans
         ((hdflt_w.const_mul 2).add (henc_s.add (BigOLe.const 1 _)))
     have hb1 : gatherBox encB 1 ≼ gatherBox encB d_mat :=
@@ -913,18 +951,17 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
         (hsl.add (BigOLe.const 1 _)) hu hdg)))
       ((hb1.add hb2).add ((BigOLe.pow_linearPolyBox hu hdg).add
         (BigOLe.mul_linearPolyBox (hsl.add (BigOLe.const 1 _)) hu hdm1)))
-  have hM_mat : ∀ (q : (β × List β) × List ℕ), ∀ r ∈ matched q,
-      (encOut r).length ≤ 4 * (W q + 1) := by
+  have hM_mat : ∀ (q : GatherInput β), ∀ r ∈ matched q, (encOut r).length ≤ 4 * (W q + 1) := by
     intro q r hr
-    obtain ⟨⟨k, i, hi_mem, hk⟩, hv⟩ := (gatherScan_bounds q.1.1 (sorted q)).2 r hr
+    obtain ⟨⟨k, i, hi_mem, hk⟩, hv⟩ := (gatherScan_bounds q.src.dflt (sorted q)).2 r hr
     have hi_le : (Nat.bits i).length ≤ W q + 1 := by
       have hi_all := (perm_radixSortLSB _ _).mem_iff.mp hi_mem
       simp only [gatherTagged, List.mem_append, List.mem_map, List.mem_singleton, Prod.mk.injEq,
         Sum.inr.injEq, reduceCtorEq, and_false, exists_false, or_false, false_or] at hi_all
       obtain ⟨⟨_, i'⟩, hi', _, rfl⟩ := hi_all
-      have hi_lt : i' < q.2.length := by simpa using List.snd_lt_of_mem_zipIdx hi'
+      have hi_lt : i' < q.queries.length := by simpa using List.snd_lt_of_mem_zipIdx hi'
       simpa only [encNat_apply] using
-        (length_encNat_le_log2 (by omega : i' ≤ q.1.2.length + q.2.length + 1)).trans
+        (length_encNat_le_log2 (by omega : i' ≤ q.src.table.length + q.queries.length + 1)).trans
           (by dsimp only [W]; omega)
     have hv_le : (encB r.2).length ≤ W q := by
       rcases hv with heq | ⟨k', hv_mem⟩
@@ -940,14 +977,15 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
         · rw [h_eq]
           dsimp only [W]; omega
     enc_len [encOut, hk]
-  have hlen_mat (q : (β × List β) × List ℕ) : (matched q).length ≤ q.1.2.length + q.2.length + 1 :=
+  have hlen_mat (q : GatherInput β) :
+      (matched q).length ≤ q.src.table.length + q.queries.length + 1 :=
     ((gatherScan_bounds _ _).1).trans (hlen_sort q).le
   obtain ⟨d_s2, _, hsort2⟩ := computableInO_radixSortLSB_box hbq hmat (BigOLe.refl _)
     ⟨2, fun q => by
-      have h1 : Nat.size q.2.length ≤ Nat.log2 q.2.length + 1 := by
+      have h1 : Nat.size q.queries.length ≤ Nat.log2 q.queries.length + 1 := by
         simpa only [encNat_apply, Nat.size_eq_bits_len] using
-          length_encNat_le_log2 (j := q.2.length) le_rfl
-      have h2 := log2_mono (by omega : q.2.length ≤ q.1.2.length + q.2.length + 1)
+          length_encNat_le_log2 (j := q.queries.length) le_rfl
+      have h2 := log2_mono (by omega : q.queries.length ≤ q.src.table.length + q.queries.length + 1)
       dsimp only; omega⟩
     ⟨2, fun q => by
       have := hlen_mat q
@@ -960,8 +998,10 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
       have := hlen_mat q
       omega⟩
     ⟨4, fun q r hr => hM_mat q r ((perm_radixSortLSB _ _).mem_iff.mp hr)⟩
-  exact ⟨D, hstrip.of_enc_eq fun q =>
-    congrArg (encList encB) (gatherImpl_eq q.1.1 q.1.2 q.2).symm⟩
+  exact ⟨D, (hstrip.of_enc_eq fun q =>
+    congrArg (encList encB) (gatherImpl_eq q.src.dflt q.src.table q.queries).symm).of_encIn_eq
+    (fun q : (β × List β) × List ℕ => GatherInput.mk ⟨q.1.1, q.1.2⟩ q.2)
+    fun ((_, _), _) => rfl⟩
 
 /-! ### Radix-sort-backed linear-time `List.zipWith` -/
 
@@ -1161,10 +1201,8 @@ private theorem computableInO_zipScan {α β γ : Type}
     polytime [zEmit]
   have hzState_le := streamState_length_le (encOption encA) encItem (next := zNext) fun _ p => by
     rcases p with ⟨k, a | b⟩
-    · simp only [zNext, Sum.elim_inl]
-      enc_len [encItem, encVal, encOption_some]
-    · simp only [zNext, Sum.elim_inr, encOption_none, List.length_nil]
-      omega
+    · enc_len [zNext, Sum.elim_inl, encItem, encVal]
+    · enc_len [zNext, Sum.elim_inr]
   obtain ⟨df_out, _, hdeg_f⟩ := hf.exists_degree
   obtain ⟨cf_out, hcf_out⟩ := hdeg_f.inO.length_le
   let lMaxZ : Option α × List (List Bool × (α ⊕ β)) → ℕ :=
@@ -1191,7 +1229,7 @@ private theorem computableInO_zipScan {α β γ : Type}
         obtain ⟨a, b, ha, ⟨k', hb⟩, rfl⟩ := hm c hc
         have ha_le : (encA a).length ≤ lMaxZ p := by
           rcases ha with heq | ⟨k, ha_mem⟩
-          · enc_len [lMaxZ, heq, encOption_some]
+          · enc_len [lMaxZ, heq]
           · exact hitem_le (k, Sum.inl a) ha_mem
         have hb_le : (encB b).length ≤ lMaxZ p := hitem_le (k', Sum.inr b) hb
         have hp : ((encProd encA encB (a, b)).length + 1) ^ df_out ≤
@@ -1363,13 +1401,12 @@ theorem computableInO_listZipWith {α β γ : Type}
       listMax (fun r => (encItem r).length) (sorted q) + 1) ≼
       fun q => Nat.log2 (q.1.length + q.2.length + 1) +
         listMax (fun a => (encA a).length) q.1 + listMax (fun b => (encB b).length) q.2 :=
-    ⟨7, fun q => by
-      dsimp only; rw [encOption_none, List.length_nil]; have := listMax_le (hsm q); omega⟩
+    ⟨7, fun q => by have := listMax_le (hsm q); enc_len⟩
   have henc_s : (fun q => (encList encItem (sorted q)).length) ≼ zipBox encA encB D :=
     BigOLe.encList_linearPolyBox encItem hsl ⟨6, hsm⟩ hD1
   have hpair_l : (fun q => (encProd (encOption encA) (encList encItem) (none, sorted q)).length) ≼
       zipBox encA encB D :=
-    (BigOLe.of_le fun q => by enc_len [encOption_none]).trans
+    (BigOLe.of_le fun q => by enc_len).trans
       (henc_s.add (BigOLe.const 1 _))
   have hb : zipBox encA encB d_s ≼ zipBox encA encB D :=
     BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl (le_max_left _ _)

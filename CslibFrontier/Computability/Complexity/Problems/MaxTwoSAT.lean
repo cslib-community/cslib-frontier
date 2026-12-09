@@ -11,11 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Logics.Propositional.MaxSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Logics.Propositional.CNF.Eval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MAX 2-SAT is NP-complete
@@ -81,7 +79,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- An instance `(formula, target)` of **MAX 2-SAT**. -/
 @[ext]
@@ -99,6 +97,8 @@ enc_structure encMaxTwoSAT : MaxTwoSATInstance where
 
 attribute [fun_prop] encMaxTwoSAT_formula_polyTime encMaxTwoSAT_target_polyTime
   encMaxTwoSAT_mk_polyTime
+
+attribute [local program_certificate] encMaxTwoSAT_mk_polyTime
 
 /-- Maximum 2-satisfiability: the instances `x : MaxTwoSATInstance` such that every clause of
 `x.formula` has at most two literals and some assignment satisfies at least `x.target` clauses of
@@ -145,13 +145,11 @@ is computed in unary and compared with the binary target. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encMaxTwoSAT encBits) encBool := by
-  have hφ : ComputableInPolyTime (fun x : MaxTwoSATInstance × List Bool => x.1.formula)
-      (encProd encMaxTwoSAT encBits) (encList (encList (encProd encNat encBool))) :=
-    encMaxTwoSAT_formula_polyTime (fst _ _)
-  exact bool_and' ((computableInPolyTime_all_length_le 2).comp hφ)
-    (binary_le' (encMaxTwoSAT_target_polyTime (fst _ _))
-      (unary_to_binary.comp (countPWithInput hφ (SAT.computableInPolyTime_clause.comp
-        (((hφ.comp (fst _ _)).prod ((snd _ _).comp (fst _ _))).prod (snd _ _))))))
+  have _ := computableInPolyTime_all_length_le 2
+  have _ := SAT.computableInPolyTime_clause
+  unfold verifier
+  exact ComputableInPolyTime.bool_and' (by polytime)
+    (ComputableInPolyTime.binary_le' (by polytime) (by polytime))
 
 /-- `MaxTwoSAT` belongs to `NP`. -/
 theorem mem_NP : MaxTwoSAT ∈ NP encMaxTwoSAT :=
@@ -284,7 +282,7 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
             exact (gadgetScore_false_le _).trans_lt (by decide)⟩
     · rintro ⟨-, τ, hτ⟩
       refine ⟨fun d hd => ?_, fun n => if n % 2 = 0 then τ (n / 2) else
-        majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
+        MaxTwoSAT.majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
           (Literal.eval τ ((φ.getD (n / 2) []).tail.headD (0, true)))
           (Literal.eval τ ((φ.getD (n / 2) []).tail.tail.headD (0, true))), le_of_eq ?_⟩
       · obtain ⟨_, _, hd⟩ := List.mem_flatMap.1 hd
@@ -308,57 +306,11 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
 
 /-! ### Polynomial time -/
 
-/-- Doubling the variable of a literal is polynomial-time. -/
-private theorem computableInPolyTime_doubleLiteral :
-    ComputableInPolyTime doubleLiteral (encProd encNat encBool) (encProd encNat encBool) := by
-  unfold doubleLiteral
-  fun_prop
-
-/-- Negating a literal is polynomial-time. -/
-private theorem computableInPolyTime_negate :
-    ComputableInPolyTime (Std.Sat.Literal.negate (α := ℕ)) (encProd encNat encBool)
-      (encProd encNat encBool) := by
-  unfold Std.Sat.Literal.negate
-  fun_prop
-
-/-- The gadget of a numbered clause, with the number in unary, is polynomial-time. -/
-private theorem computableInPolyTime_clauseGadget :
-    ComputableInPolyTime (fun p : CNF ℕ × Clause ℕ × ℕ => clauseGadget p.2.1 p.2.2)
-      (encProd encCNF (encProd (encList (encProd encNat encBool)) encUnary)) encCNF := by
-  have hodd : ComputableInPolyTime (fun i : ℕ => 2 * i + 1) encUnary encNat :=
-    unary_to_binary.comp (by fun_prop)
-  have hd := computableInPolyTime_doubleLiteral
-  have hn := computableInPolyTime_negate
-  unfold clauseGadget gadget encCNF
-  fun_prop
-
-private theorem computableInPolyTime_zipIdx_cnf :
-    ComputableInPolyTime (List.zipIdx (α := Clause ℕ)) encCNF
-      (encList (encProd (encList (encProd encNat encBool)) encUnary)) := by
-  unfold encCNF
-  fun_prop
-
-private theorem computableInPolyTime_allThree :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.all fun c => c.length == 3) encCNF encBool := by
-  unfold encCNF
-  fun_prop
-
-private theorem computableInPolyTime_target :
-    ComputableInPolyTime (fun φ : CNF ℕ => 7 * φ.length) encCNF encNat :=
-  unary_to_binary.comp (by fun_prop)
-
-private theorem computableInPolyTime_gadgets :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.zipIdx.flatMap fun c => clauseGadget c.1 c.2) encCNF
-      encCNF :=
-  flatMapWithInput computableInPolyTime_zipIdx_cnf computableInPolyTime_clauseGadget
-
 /-- The reduction `toMaxTwoSAT` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_toMaxTwoSAT :
-    ComputableInPolyTime toMaxTwoSAT encCNF encMaxTwoSAT :=
-  ite' computableInPolyTime_allThree
-    (encMaxTwoSAT_mk_polyTime computableInPolyTime_gadgets computableInPolyTime_target)
-    (const _)
+    ComputableInPolyTime toMaxTwoSAT encCNF encMaxTwoSAT := by
+  polytime [toMaxTwoSAT, clauseGadget, gadget, doubleLiteral, Std.Sat.Literal.negate, encCNF]
 
 /-- `ExactThreeSAT` reduces to `MaxTwoSAT` in polynomial time via `toMaxTwoSAT`. -/
 theorem polyTimeReducible_ExactThreeSAT_MaxTwoSAT :

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gc
 import io
 import json
 from pathlib import Path
@@ -558,6 +559,44 @@ class EndToEndAndCliTests(unittest.TestCase):
                 rc = cbs.main(["--root", str(root), "--check"])
             self.assertEqual(rc, 1)
             self.assertIn("`brandnew26` does not match any entry", err.getvalue())
+
+    @staticmethod
+    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
+        fn(payload)
+        best = float("inf")
+        for _ in range(repeats):
+            gc.collect()
+            t0 = time.process_time()
+            fn(payload)
+            dt = (time.process_time() - t0) * 1000.0
+            if dt < best:
+                best = dt
+        return best
+
+    def test_clean_latex_and_edition_suffix_edge_cases(self) -> None:
+        self.assertEqual(cbs.clean_latex("  foo   ,   (  bar  )   !  =  a  !=  b  ..  c  .  "), "foo, (bar)! = a != b .. c.")
+        self.assertEqual(cbs.clean_latex("(   )   [   ]"), "() []")
+        self.assertEqual(cbs.clean_latex("a\u00a0,\u00a0( b )"), "a, (b)")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms   (2nd ed.)  "), "Algorithms")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms,  Revised Edition "), "Algorithms")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms (2nd ed.) revisited"), "Algorithms (2nd ed.) revisited")
+        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=True), "algorithms")
+        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=False), "algorithms 3rd edition")
+
+    def test_clean_latex_and_edition_suffix_linear_scaling_adversarial(self) -> None:
+        cases = (
+            ("clean_latex_spaces", cbs.clean_latex, lambda n: " " * n + "x"),
+            ("clean_latex_open_paren", cbs.clean_latex, lambda n: "(" + " " * n + "x"),
+            ("normalize_title_no_strip", lambda s: cbs.normalize_title(s, strip_edition=False), lambda n: " " * n + "x"),
+            ("edition_suffix_spaces", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: " " * n + "x"),
+            ("edition_suffix_commas", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: ", " * (n // 2) + "x"),
+        )
+        for label, fn, gen in cases:
+            with self.subTest(case=label):
+                t16 = self._min_cpu_ms(fn, gen(16384))
+                t64 = self._min_cpu_ms(fn, gen(65536))
+                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
+                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
 
 
 class CommittedBibliographyTests(unittest.TestCase):

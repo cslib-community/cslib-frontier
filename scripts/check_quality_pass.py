@@ -7,9 +7,10 @@ Usage: python3 scripts/check_quality_pass.py (--pr N | --file PATH | --event PAT
 Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of scope):
 - Preprocessing strips fenced code blocks (``` / ~~~, 0–3 leading spaces) and closed `<!-- -->`.
 - Header: column-0 standalone line (case-insensitive, optional trailing spaces/tabs): plain
-  `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings unless the next
-  non-blank line is a `Q1`–`Q5` list item), or ATX heading (`#`–`######` + space/tab) with
-  optional trailing `:`. The last recognized header wins.
+  `Quality pass:` (or wrapped in `**` / `` ` ``; optional parenthetical `(Q1–Q5)`; `:` required
+  outside headings unless followed by a setext underline `===`/`---` or a `Q1`–`Q5` list item),
+  or ATX heading (`#`–`######` + space/tab) with optional trailing `:`. The last recognized
+  header wins.
 - Items: column-0 `-` or `*` list lines (with optional task-list checkbox `[ ]`/`[x]`/`[X]`) for
   `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``), skipping range lines (`- Q1–Q5: ...`).
   Optional template labels (`Reuse (...):`, `Proofs —`, `(Reuse):`) are stripped. If a tag
@@ -49,12 +50,14 @@ STATUS_TAGS = ("changed", "checked", "declined", "n/a")
 # PR #10911 (`b7b7fcefdb9d5fc858ca3af7f61165fb152d33ea`) GitHub `mergedAt` (strict `>`).
 TEMPLATE_CUTOFF = "2026-12-04T14:55:22Z"
 
-_PLAIN_HDRS = frozenset({
-    "quality pass:", "**quality pass:**", "**quality pass**:", "`quality pass:`", "`quality pass`:",
-})
-_COLONLESS_PLAIN_HDRS = frozenset({"quality pass", "**quality pass**", "`quality pass`"})
-_ATX_HDRS = _PLAIN_HDRS | _COLONLESS_PLAIN_HDRS
+_HDR_INNER = r"quality[ \t]+pass(?:[ \t]+\(`?q1`?[ \t]*[–—\-][ \t]*`?q5`?\))?"
+_HDR_RE = re.compile(
+    rf"(?:(?P<w>\*\*|`){_HDR_INNER}(?P<wc>:)?(?P=w)(?P<ac>:)?|{_HDR_INNER}(?P<pc>:)?)\Z",
+    re.I,
+)
 _ATX_RE = re.compile(r"#{1,6}(?:[ \t]+|$)")
+_ATX_CLOSE_RE = re.compile(r"[ \t]+#+\Z")
+_SETEXT_RE = re.compile(r"(?:=+|-+)[ \t]*\Z")
 _BULLET_RE = re.compile(r"[-*][ \t]+")
 _ITEM_RE = re.compile(
     r"[-*][ \t]+(?:\[[ xX]\][ \t]+)?(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)",
@@ -75,7 +78,8 @@ _JOIN_RE = re.compile(r"[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*", re.
 _TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*(?:\[[ xX]\][ \t]+)?")
 _LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
 _LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
-_ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
+_ANGLE_SPAN_RE = re.compile(r"<(?!https?://)[^<>\n]+>", re.I)
+_ANGLE_FILL_CHARS = frozenset(" \t\r\n*_`()[].,:;!?—–-…/")
 _PLACEHOLDER_PREFIX_RE = re.compile(
     r"(?:todo|tbd|tba|fixme|xxx)[*_]*(?:(?=\s|[:,.;!?—–)\]}])|\Z)", re.I
 )
@@ -188,17 +192,33 @@ def _match_q_item(line: str) -> re.Match[str] | None:
     return None
 
 
+def _match_header_core(text: str) -> tuple[bool, bool]:
+    """Return `(matched, has_colon)` for a trimmed header text (without ATX `#` prefix)."""
+    if len(text) > 48:
+        return False, False
+    m = _HDR_RE.match(text)
+    if m is None:
+        return False, False
+    wc, ac, pc = m.group("wc"), m.group("ac"), m.group("pc")
+    if wc and ac:
+        return False, False
+    return True, bool(wc or ac or pc)
+
+
+def _is_setext_underline(line: str) -> bool:
+    return bool(line) and line[0] in "=-" and _SETEXT_RE.match(line) is not None
+
+
 def _is_header(line: str, *, allow_colonless_plain: bool = False) -> bool:
     if not line or line[0] in " \t":
         return False
     s = line.rstrip(" \t")
     if (atx := _ATX_RE.match(s)) is not None:
-        tail = s[atx.end():]
-        return len(tail) <= 24 and tail.lower() in _ATX_HDRS
-    if len(s) > 24:
-        return False
-    low = s.lower()
-    return low in _PLAIN_HDRS or (allow_colonless_plain and low in _COLONLESS_PLAIN_HDRS)
+        tail = _ATX_CLOSE_RE.sub("", s[atx.end():])
+        matched, _ = _match_header_core(tail)
+        return matched
+    matched, has_colon = _match_header_core(s)
+    return matched and (has_colon or allow_colonless_plain)
 
 
 def _is_hr(line: str) -> bool:
@@ -286,12 +306,23 @@ def _strip_status_from(text: str, pos: int, pattern: re.Pattern[str]) -> int | N
     return sep.end() if sep else pos
 
 
+def _is_angle_placeholders(text: str) -> bool:
+    """True when `text` consists only of non-URL `<...>` placeholders and punctuation/decorators."""
+    pos, found = 0, False
+    for m in _ANGLE_SPAN_RE.finditer(text):
+        if any(ch not in _ANGLE_FILL_CHARS for ch in text[pos:m.start()]):
+            return False
+        found = True
+        pos = m.end()
+    return found and all(ch in _ANGLE_FILL_CHARS for ch in text[pos:])
+
+
 def _is_bare_placeholder(text: str) -> bool:
     stripped = text.strip()
     if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
         stripped = stripped[bul.end():].strip()
     trimmed = stripped.strip("*_`")
-    if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
+    if _is_angle_placeholders(trimmed):
         return True
     s = trimmed.strip(_DECOR)
     if not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS):
@@ -327,12 +358,22 @@ def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, l
     raw: dict[str, tuple[str, list[str]]] = {}
     cur: list[str] | None = None
     saw_blank = other = False
-    for line in lines[start:]:
+    n = len(lines)
+    for idx in range(start, n):
+        line = lines[idx]
         if not line.strip():
             saw_blank = True
         elif _is_header(line) or _is_hr(line):
             break
         elif _ATX_RE.match(line):
+            other = other or (not raw and bool(_Q_TAG_RE.search(line.upper())))
+            break
+        elif (
+            idx + 1 < n
+            and not line.startswith(("  ", "\t"))
+            and not _BULLET_RE.match(line)
+            and _is_setext_underline(lines[idx + 1])
+        ):
             other = other or (not raw and bool(_Q_TAG_RE.search(line.upper())))
             break
         elif (item := _match_q_item(line)) is not None:
@@ -373,16 +414,24 @@ def check_body(body: str) -> Report:
     lines = cleaned.splitlines()
     next_nonblank_item = False
     last_hdr: int | None = None
+    body_start = 0
     for i in range(len(lines) - 1, -1, -1):
-        if _is_header(lines[i], allow_colonless_plain=next_nonblank_item):
+        line = lines[i]
+        is_setext = (
+            i + 1 < len(lines)
+            and _is_setext_underline(lines[i + 1])
+            and not _ATX_RE.match(line)
+        )
+        if _is_header(line, allow_colonless_plain=next_nonblank_item or is_setext):
             last_hdr = i
+            body_start = i + 2 if is_setext else i + 1
             break
-        if lines[i].strip():
-            next_nonblank_item = _match_q_item(lines[i]) is not None
+        if line.strip():
+            next_nonblank_item = _match_q_item(line) is not None
     if last_hdr is None:
         return (Report(False, True, (), (), ()) if _has_other_layout(cleaned)
                 else Report(True, False, ITEMS, (), ()))
-    raw, other = _extract_items(lines, last_hdr + 1)
+    raw, other = _extract_items(lines, body_start)
     if not raw and other:
         return Report(False, True, (), (), ())
     missing, placeholders, missing_status = [], [], []
@@ -458,15 +507,35 @@ def escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def _pr_has_library_file(pr: int, data: dict[str, object], root: Path) -> bool:
+    raw_files = data.get("files")
+    files = [
+        f.get("path", "") for f in raw_files
+        if isinstance(f, dict) and isinstance(f.get("path"), str)
+    ] if isinstance(raw_files, list) else []
+    if any(is_library_path(p) for p in files):
+        return True
+    changed_total = data.get("changedFiles")
+    if len(files) >= 100 or (isinstance(changed_total, int) and changed_total > len(files)):
+        paged = subprocess.run(
+            ["gh", "api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{pr}/files?per_page=100",
+             "--jq", ".[].filename"],
+            cwd=root, capture_output=True, text=True, check=True,
+        )
+        return any(is_library_path(p) for p in paged.stdout.splitlines())
+    return False
+
+
 def _load_input(args: argparse.Namespace, root: Path) -> tuple[str, str | None, bool]:
     if args.pr is not None:
-        res = subprocess.run(["gh", "pr", "view", str(args.pr), "--json", "createdAt,body,files"],
-                             cwd=root, capture_output=True, text=True, check=True)
+        res = subprocess.run(
+            ["gh", "pr", "view", str(args.pr), "--json", "createdAt,body,files,changedFiles"],
+            cwd=root, capture_output=True, text=True, check=True,
+        )
         data = json.loads(res.stdout)
-        files = [f.get("path", "") for f in (data.get("files") or []) if isinstance(f, dict)]
         return (data.get("body") or "",
                 args.created_at if args.created_at is not None else data.get("createdAt"),
-                any(is_library_path(p) for p in files))
+                _pr_has_library_file(args.pr, data, root))
     if args.event is not None:
         pr = json.loads(Path(args.event).read_text(encoding="utf-8")).get("pull_request") or {}
         return (pr.get("body") or "",

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Mallea
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
@@ -167,9 +168,8 @@ private theorem isQueryBounded_hybridKEMCCAHandler (E : SymmetricCipher)
     (hybridKEMCCAHandler E ctSpace F decBound n key ctK request).IsQueryBounded 1 := by
   unfold hybridKEMCCAHandler
   split_ifs <;> first
-    | exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-    | exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (ProbOracleComp.IsQueryBounded.query _)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    | exact .pure _ 1
+    | exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 private theorem isQueryBounded_hybridKEMCCAContinuation (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool) (F : ℕ → List Bool → List Bool)
@@ -184,13 +184,13 @@ private theorem isQueryBounded_hybridKEMCCAContinuation (E : SymmetricCipher)
     (isQueryBounded_hybridKEMCCAHandler E ctSpace F decBound n key ctK) hchoose).bind
       fun choice => ?_
   split
-  · rw [show q₂ = 0 + q₂ by omega]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun ctD => ?_
-    exact ProbOracleComp.IsQueryBounded.simulate (fun req => by
-      split_ifs <;> first
-        | exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-        | exact isQueryBounded_hybridKEMCCAHandler E ctSpace F decBound n key ctK req) (hguess _ _)
-  · exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.IsQueryBounded.simulate (fun req => by
+        split_ifs <;> first
+          | exact .pure _ 1
+          | exact isQueryBounded_hybridKEMCCAHandler E ctSpace F decBound n key ctK req)
+        (hguess _ _)
+  · exact .pure false q₂
 
 /-- `hybridToKEMCCAHiddenBit` uses at most `q₁ + q₂` external KEM decapsulation queries on
 `input` at parameter `n` when `adversary.choose n (undelimit input)` makes at most `q₁` queries
@@ -202,13 +202,10 @@ theorem isQueryBounded_hybridToKEMCCAHiddenBit (E : SymmetricCipher)
     (hchoose : (adversary.choose n (undelimit input)).IsQueryBounded q₁)
     (hguess : ∀ state ct, (adversary.guess n state ct).IsQueryBounded q₂) :
     (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary n input).IsQueryBounded
-      (q₁ + q₂) := by
-  unfold hybridToKEMCCAHiddenBit hybridToKEMCCA
-  rw [show q₁ + q₂ = 0 + ((q₁ + q₂) + 0) by omega]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun bit => ?_
-  exact (isQueryBounded_hybridKEMCCAContinuation E ctSpace F decBound adversary bit n
-    q₁ q₂ _ _ _ hchoose hguess).bind fun guess =>
-      OracleComp.IsCostBounded.pure (guess ^^ bit) 0
+      (q₁ + q₂) :=
+  ProbOracleComp.isCostBounded_sample_bind fun bit =>
+    (isQueryBounded_hybridKEMCCAContinuation E ctSpace F decBound adversary bit n
+      q₁ q₂ _ _ _ hchoose hguess).bind_pure
 
 private theorem isQueryBounded_hybridDEMHandler (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool) (decaps : ℕ → List Bool → List Bool → Option (List Bool))
@@ -237,21 +234,18 @@ theorem isQueryBounded_hybridToOneTimeCCAAdversary (E : SymmetricCipher)
     (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps decaps ctBound decBound
       adversary n aux).IsQueryBounded (q₁ + 1 + q₂) := by
   unfold hybridToOneTimeCCAAdversary hybridDEMContinuation
-  rw [show q₁ + 1 + q₂ = 0 + (0 + (q₁ + (1 + q₂))) by omega]
+  rw [show q₁ + 1 + q₂ = 0 + (q₁ + (q₂ + 1)) by omega]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind_on_support fun keys hk =>
-    (ProbOracleComp.IsQueryBounded.sample _).bind fun enc => ?_
+    ProbOracleComp.isCostBounded_sample_bind fun enc => ?_
   rw [ProbOracleComp.support_sample] at hk
-  have h1 := ProbOracleComp.IsQueryBounded.simulate
-    (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hchoose keys hk)
-  refine h1.bind fun choice => ?_
+  refine (ProbOracleComp.IsQueryBounded.simulate
+    (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2)
+    (hchoose keys hk)).bind fun choice => ?_
   split
-  · have henc : ProbOracleComp.IsQueryBounded (List.take (ctBound n) <$>
-        (ProbOracleComp.query (false, encProd encBits encBits
-          (ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice)) : WordOracleComp Bool (List Bool))) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    exact henc.bind fun _ => ProbOracleComp.IsQueryBounded.simulate
-      (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hguess _ _)
-  · exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  · exact ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+      ProbOracleComp.IsQueryBounded.simulate
+        (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hguess _ _)
+  · exact .pure false _
 
 /-! ### Concrete cipher and exact `= 1` necessity separations -/
 

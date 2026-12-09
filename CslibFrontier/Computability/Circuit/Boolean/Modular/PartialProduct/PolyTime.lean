@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct
 public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native partial-product generation
@@ -66,16 +64,11 @@ theorem computableInPolyTime_partialProduct {α : Type} {enc : α ↪ List Bool}
     (hw : ComputableInPolyTime w enc encUnary)
     (hi : ComputableInPolyTime (fun a => (i a).val) enc encNat) :
     ComputableInPolyTime (fun a => (partialProduct (w a) (i a)).code) enc encCode := by
-  have hwb : ComputableInPolyTime w enc encNat := unary_to_binary.comp hw
   unfold partialProduct
-  apply Circuit.computableInPolyTime_code_pi (σ := signature) (encOp := encOp)
-  · fun_prop
-  · exact hw
-  · let encQ := Circuit.encWithFinUnary enc w
-    exact computableInPolyTime_partialProductBit
-      (hwb.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))))
-      (hi.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))))
-      (Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ)))
+  apply Circuit.computableInPolyTime_code_pi (σ := signature) (encOp := encOp) (by polytime) hw
+  let encQ := Circuit.encWithFinUnary enc w
+  exact computableInPolyTime_partialProductBit (unary_to_binary.comp (by polytime)) (by polytime)
+    (Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ)))
 
 /-- `@[fun_prop]` rule for `partialProduct` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_partialProduct {α : Type} {enc : α ↪ List Bool}

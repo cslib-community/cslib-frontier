@@ -599,11 +599,9 @@ private theorem keys_exec {w n : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data
     ∀ j, j < s → (hj : j < es.length) → v.mem (3 + 3 * es.length + j) = es[j].weight
   refine WP.exists_execWithin ?_
   wram_exec * [keysCode]
-  refine WP.loop_count (N := es.length) (T := 9) I (by decide) (by regs_frame)
-    (by wram_simp [Nat.zero_le])
-    ⟨Modifies.refl _ _, fun _ hj => by wram_simp at hj⟩ ?_ ?_
+  wram_loop_count I limit es.length cost 9
+  · exact Modifies.refl _ _
   · intro s hs v m hidx ⟨hmod, hkeys⟩
-    wram_simp [I, Data.havoc_mem] at hidx hmod hkeys
     have hread : m (3 + (s + s + s) + 1 + 1) = es[s].weight := by
       have h3 : 3 + (s + s + s) + 1 + 1 = 3 + 3 * s + 2 := by omega
       rw [h3]
@@ -617,7 +615,6 @@ private theorem keys_exec {w n : ℕ} (es : List (WeightedEdge n ℕ)) (x : Data
     · rw [Function.update_of_ne (by omega)]
       exact hkeys j (by omega) hj'
   · intro v m _ ⟨hmod, hkeys⟩
-    wram_simp [Data.havoc_mem] at hmod hkeys ⊢
     refine ⟨by omega, hmod, fun j => ?_⟩
     have hj : j.val < es.length := by simpa using j.isLt
     change m (3 + 3 * es.length + j.val) = (es.map WeightedEdge.weight)[j.val]
@@ -650,11 +647,9 @@ private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
     (∀ i, i < s → v.mem (3 + 6 * m + n + i) = 0)
   refine WP.exists_execWithin ?_
   wram_exec * [ufInitCode]
-  refine WP.loop_count (N := n) (T := 5) I (by decide) (by regs_frame)
-    (by wram_simp [Nat.zero_le])
-    ⟨Modifies.refl _ _, fun _ hi => by wram_simp at hi, fun _ hi => by wram_simp at hi⟩ ?_ ?_
+  wram_loop_count I limit n cost 5
+  · exact Modifies.refl _ _
   · intro s hs v m' hidx ⟨hmod, hpar, hrnk⟩
-    wram_simp [I, Data.havoc_mem] at hidx hmod hpar hrnk
     wram_exec * [ufInitBody, hidx]
     refine ⟨by wram_simp, by mem_frame, fun i hi => ?_, fun i hi => ?_⟩
     · wram_simp [Data.write_mem]
@@ -671,7 +666,6 @@ private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
       · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
         exact hrnk i (by omega)
   · intro v m' _ hI
-    wram_simp [I, Data.havoc_mem] at hI ⊢
     exact ⟨by omega, hI⟩
 
 private structure FindInv {n : ℕ} (dst : Fin 26)
@@ -711,16 +705,15 @@ private theorem findRoot_exec {w n pb : ℕ} {p : Partition n}
       (h0 : FindInv dst par repOf u x.mem x₀) :
       WP w (.loop (.lt zero flag) (findStepBody dst)) x₀ fun y t =>
         t ≤ 8 * Nat.log 2 n + 2 ∧ y.mem = x.mem ∧ y.regs dst = (repOf u).val := by
-    refine WP.loop_invariant (T := 6) (FindInv dst par repOf u x.mem)
-      (fun v => Nat.log 2 n - rnkVal (v.regs dst)) h0 ?_ ?_
+    wram_loop_invariant (FindInv dst par repOf u x.mem)
+      measure (fun v => Nat.log 2 n - rnkVal (v.regs dst)) cost 6 [hpres_z, hpres_pb, h0z, h0pb]
     · intro v m hv hc
       set x_v := x₀.havoc (findStepBody dst) v m
       obtain ⟨hmem_v, cur, hdst_v, htmp1_v, hrep_v, hflag_v⟩ := hv
-      have hvz : x_v.regs zero = 0 := by rw [Data.havoc_regs_of_preserves hpres_z, h0z]
       have hvpb : x_v.regs parBase = pb := by rw [Data.havoc_regs_of_preserves hpres_pb, h0pb]
       have hcur_ne : cur ≠ par cur := fun heq => by
-        simp only [Cond.holds_lt, hvz, hflag_v, ite_eq_left heq] at hc
-        omega
+        rw [ite_eq_left heq] at hflag_v
+        wram_simp [x_v, hflag_v] at hc
       set nxt := par cur
       have hrnk_lt : rnk cur < rnk nxt := huf.rnk_strict cur hcur_ne.symm
       have hrnk_le : rnk nxt ≤ Nat.log 2 n := ufValid_rnk_le_log huf nxt
@@ -737,14 +730,12 @@ private theorem findRoot_exec {w n pb : ℕ} {p : Partition n}
           omega
     · intro v m hv hstop
       obtain ⟨hmem_v, cur, hdst_v, _, hrep_v, hflag_v⟩ := hv
-      have hvz : (x₀.havoc (findStepBody dst) v m).regs zero = 0 := by
-        rw [Data.havoc_regs_of_preserves hpres_z, h0z]
-      simp only [Cond.holds_lt, hvz] at hstop
       have hcur_root : cur = par cur := by
         by_contra hne
         rw [ite_eq_right hne] at hflag_v
-        omega
-      exact ⟨by omega, hmem_v, by rw [hdst_v, ← hrep_v, huf.rep_of_root cur hcur_root.symm]⟩
+        wram_simp [hflag_v] at hstop
+      exact ⟨by omega, by simpa only [Data.havoc_mem] using hmem_v,
+        by rw [hdst_v, ← hrep_v, huf.rep_of_root cur hcur_root.symm]⟩
   have hread_u : x.mem (pb + u.val) = (par u).val := hpar_mem u
   have := u.isLt
   refine WP.exists_execWithin ?_
@@ -918,12 +909,10 @@ private theorem kruskalScanBody_exec {w n : ℕ}
   wram_exec * [kruskalScanBody, loadScanEdge, hs, hread_i, he0, he1, he2]
   wram_call (findRoot_exec hufm.uf uReg ruReg (by decide) e.u _ (by regs_frame) (by regs_frame)
     (by wram_simp) hufm.par_mem (by fits)) framed with v₁ m₁ ⟨hm₁, hru⟩
-  refine WP.seq ?_
   wram_call (findRoot_exec hufm.uf vReg rvReg (by decide) e.v _ (by regs_frame) (by regs_frame)
     (by wram_simp) (by simpa [Data.havoc_mem, hm₁] using hufm.par_mem) (by fits)) framed
     with v₂ m₂ ⟨hm₂, hrv⟩
   have hm₂_eq : m₂ = y.mem := hm₂.trans hm₁
-  refine WP.seq ?_
   wram_call (emitAndUnion_exec (repOf := repOf) e acc x_mem _ hlt hacc_le hfit (by regs_frame)
     (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp [hru])
     (by wram_simp [hrv]) ..) framed [hm₂_eq, hmodS, hufm]
@@ -960,23 +949,20 @@ private theorem kruskalScan_exec {w n : ℕ}
         encodeEdges (kruskalScan (Partition.discrete n) sorted) := by
   refine WP.exists_execWithin ?_
   wram_exec * [kruskalScanCode]
-  refine WP.loop_count (N := es.length) (T := 16 * Nat.log 2 n + 51)
-    (ScanInv sorted es.length yU.mem) (by decide) (by regs_frame)
-    (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  wram_loop_count (ScanInv sorted es.length yU.mem) limit es.length cost (16 * Nat.log 2 n + 51)
   · refine ⟨Modifies.refl _ _, Partition.discrete n, id, (fun _ => 0), id, [],
       ⟨ufValid_discrete n, fun z => hpar_init z.val z.isLt, fun z => hrnk_init z.val z.isLt,
         fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
       by wram_simp [List.length_nil], Nat.zero_le _, by wram_simp [List.drop_zero, List.nil_append]⟩
   · intro s hs v m hidx hy
     exact kruskalScanBody_exec es sorted perm yU.mem hsorted_len hperm_len hperm_bound
-      hsorted_eq hes_mem hperm_mem hfit _ s hidx hs (by regs_frame) hy
+      hsorted_eq hes_mem hperm_mem hfit _ s (by wram_simp [hidx]) hs (by regs_frame) hy
   · intro v m hctr ⟨hmodS, p, par, rnk, repOf, acc, hufm, how, hacc_le, hscan_end⟩
     wram_simp [Data.havoc_mem] at hmodS hufm
     rw [← hsorted_len, List.drop_length, kruskalScan_nil, List.append_nil] at hscan_end
     wram_exec * [how]
     refine ⟨?_, by mem_frame, ?_⟩
-    · wram_simp
-      have hmul : es.length * (16 * Nat.log 2 n + 51 + 2) =
+    · have hmul : es.length * (16 * Nat.log 2 n + 51 + 2) =
           16 * es.length * Nat.log 2 n + 53 * es.length := by ring
       omega
     · wram_simp * [Data.write_mem, Data.havoc_mem]
@@ -1004,10 +990,8 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (outputList_eq_iff.mp (outputList_init (encode es))).2
   refine WP.exists_execWithin ?_
   unfold kruskalCode
-  refine WP.seq ?_
   wram_call (kruskalSetup_exec es hfit) framed with v₁ m₁ ⟨hm₁, hregs₁⟩
   have hes₁ : HoldsEdges 3 es m₁ := hm₁ ▸ holdsEdges_init es
-  refine WP.seq ?_
   wram_call (keys_exec es _ hregs₁ ..) framed [hes₁] with vK mK ⟨hmodK, hkeys⟩
   refine WP.seq ?_
   wram_call (MergeSort.mergeSortPerm_exec (kb := 3 + 3 * es.length) (pb := 3 + 4 * es.length)
@@ -1019,7 +1003,6 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     regs_frame
   simp only [List.length_map] at hmodS hperm_range hySm
   have hregsS : KruskalRegs n es.length yS := by regs_frame
-  refine WP.seq ?_
   wram_call (ufInit_exec yS hregsS ..) framed with vU mU ⟨hmodU, hpar_init, hrnk_init⟩
   have hperm_len : perm.length = es.length := by simpa using hperm_range.length_eq
   have hperm_bound : ∀ i ∈ perm, i < es.length := fun i hi =>

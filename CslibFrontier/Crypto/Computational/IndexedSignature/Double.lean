@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
@@ -381,10 +382,8 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
       (2 : ℝ≥0∞) * (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true =
         (ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary false) n)) true +
           (ProbComp.eval (S.indexedEufCmaGame (S.doubleForgerAt bound adversary true) n)) true := by
-    rw [hsplit, PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-    simp only [ProbComp.eval_uniform, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    rw [← mul_add, ← mul_assoc, ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top,
-      one_mul, add_comm]
+    rw [hsplit, ProbComp.eval_uniform, PMF.uniformOfFintype_bool_bind_apply, ← mul_add, ← mul_assoc,
+      ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top, one_mul, add_comm]
   let slotEvent (b : Bool) (k₀ k₁ : List Bool × List Bool) : PMF Bool :=
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))

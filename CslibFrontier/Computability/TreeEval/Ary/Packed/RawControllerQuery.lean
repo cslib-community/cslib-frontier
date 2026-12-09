@@ -195,9 +195,8 @@ private theorem advance_inSpace (encG : γ ↪ List Bool) :
       (encProd (encContext encG) encReply) (encContext encG)
       (fun a => (encProd (encContext encG) encReply a).length) := by
   have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
-    (fun a : Context γ × Reply => (a.1.2, a.2))
-    (encProd (encContext encG) encReply) encStepArgs
-    (fun a => (encProd (encContext encG) encReply a).length))
+    (fun a : Context γ × Reply => (a.1.2, a.2)) (encProd (encContext encG) encReply) encStepArgs
+    fun a => (encProd (encContext encG) encReply a).length)
   space [advance]
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)

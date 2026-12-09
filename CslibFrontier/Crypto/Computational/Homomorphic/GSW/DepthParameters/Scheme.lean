@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircu
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DepthParameters.Security
 public import CslibFrontier.Crypto.Computational.Homomorphic.Refresh
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # GSW evaluates its own augmented decryption circuit
@@ -133,46 +133,30 @@ theorem isPPTOn_keyGen : IsPPTOn encUnary (encProd encBits encBits) scheme.keyGe
 /-- Encryption is strict PPT on every public word and message. -/
 theorem isPPTOn_encrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun (n, pk, bit) => scheme.encrypt n pk bit) := by
-  have hk := ComputableInPolyTime.fst encUnary (encProd encBits encBool)
-  exact isPPTOn_encryptSerialized (Parameters.computableInPolyTime_dimension.comp hk)
-    (computableInPolyTime_samples.comp hk) (computableInPolyTime_width.comp hk)
-    (by fun_prop)
-    (by fun_prop)
+  realize_ppt [scheme]
 
 /-- Decryption runs in native polynomial time on every raw secret and ciphertext word. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => scheme.decrypt n sk c)
-      (encProd encUnary (encProd encBits encBits)) encBool := by
-  exact computableInPolyTime_decryptSerialized
-    (Parameters.computableInPolyTime_dimension.comp (.fst _ _))
-    (computableInPolyTime_width.comp (.fst _ _))
-    (by fun_prop)
-    (by fun_prop)
+      (encProd encUnary (encProd encBits encBits)) encBool :=
+  computableInPolyTime_decryptSerialized (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt)
 
 /-- Evaluation is strict PPT on every security parameter, public word, circuit and input list;
 it samples no coins. -/
 theorem isPPTOn_evaluate :
     IsPPTOn (encProd encUnary (encProd encBits (encProd (encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => scheme.evaluate n pk C cts) := by
-  change IsPPTOn _ _ (fun p : ℕ × List Bool × (Σ k, Circuit signature k 1) × List (List Bool) =>
-    pure (evaluateCircuit (dimension p.1) (width p.1) p.2.2.1 p.2.2.2))
-  exact ComputableInPolyTime.isPPTOn (computableInPolyTime_evaluateCircuit
-    (Parameters.computableInPolyTime_dimension.comp (.fst _ _))
-    (computableInPolyTime_width.comp (.fst _ _))
-    (by fun_prop)
-    (by fun_prop))
+  realize_ppt [scheme]
 
 /-- The decryption circuits, with their unary input arity, have a native generator. -/
 theorem computableInPolyTime_decryptionCircuits :
     ComputableInPolyTime
       (fun security => (⟨_, decryptionCircuits.circuit security⟩ : Σ k, Circuit signature k 1))
-      encUnary (encCircuit 1) := by
-  change ComputableInPolyTime (fun security => (fun p : ℕ × ℕ =>
-      (⟨DecryptionCircuit.inputWidth p.1 p.2, DecryptionCircuit.circuit p.1 p.2⟩ :
-        Σ k, Circuit signature k 1)) (dimension security, width security)) _ _
-  exact DecryptionCircuit.computableInPolyTime_circuit.comp
-    (Parameters.computableInPolyTime_dimension.prod computableInPolyTime_width)
+      encUnary (encCircuit 1) :=
+  DecryptionCircuit.computableInPolyTime_circuit.comp
+    (g := fun security => (dimension security, width security)) (by realize_ppt)
 
 /-- The scheme's key generation and encryption are IND-CPA under decision LWE for exactly this
 family's dimensions, modulus and centered-binomial noise. -/

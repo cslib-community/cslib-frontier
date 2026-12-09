@@ -62,8 +62,10 @@ This module proves the model-independent discrepancy and corruption lower-bound 
 * `Cslib.Communication.ViewProtocol.discrepancy_equiv`: view-system equivalences preserve
   discrepancy.
 * `Cslib.Communication.ViewProtocol.two_mul_le_two_pow_mul_discrepancy`,
-  `Cslib.Communication.ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy`: unified
-  discrepancy lower bound.
+  `Cslib.Communication.ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy`,
+  `Cslib.Communication.ViewProtocol.generalized_discrepancy_bound`,
+  `Cslib.Communication.ViewProtocol.PublicCoin.generalized_discrepancy_bound`: unified discrepancy
+  and generalized discrepancy lower bounds.
 * `Cslib.Communication.ViewProtocol.discrepancy_method`: leaf partition distinguishing-advantage
   bound.
 * `Cslib.Communication.ViewProtocol.Corrupted.mul_sub_distributionalError_le`,
@@ -378,6 +380,98 @@ theorem two_mul_le_two_pow_mul_discrepancy {view : ∀ i, Ω → V i} {f : Ω �
   exact hμ.two_mul_le_two_pow_mul_discrepancy hc ν
 
 end PublicCoin
+
+/-- Normalize a nonzero weight function `Ψ : Ω → ℝ` to the `ℓ¹` probability mass function
+`|Ψ ω| / ‖Ψ‖₁`. -/
+private noncomputable def absPMF (Ψ : Ω → ℝ) (hnorm : 0 < ∑ ω, |Ψ ω|) : PMF Ω :=
+  PMF.ofFintype (fun ω => ENNReal.ofReal (|Ψ ω| / ∑ a, |Ψ a|)) <| by
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun ω _ => div_nonneg (abs_nonneg _) hnorm.le),
+      ← Finset.sum_div, div_self hnorm.ne', ENNReal.ofReal_one]
+
+private theorem absPMF_toReal (Ψ : Ω → ℝ) (hnorm : 0 < ∑ ω, |Ψ ω|) (ω : Ω) :
+    (absPMF Ψ hnorm ω).toReal = |Ψ ω| / ∑ a, |Ψ a| := by
+  simp only [absPMF, PMF.ofFintype_apply]
+  exact ENNReal.toReal_ofReal (div_nonneg (abs_nonneg _) hnorm.le)
+
+/-- **Unified generalized discrepancy bound (deterministic)**: if `Ψ : Ω → ℝ` has positive `ℓ¹`
+norm, correlation at least `γ * ‖Ψ‖₁` with `f`, and view-cylinder sums bounded by `D * ‖Ψ‖₁`, then
+any deterministic protocol `p` erring with probability at most `ε` under a distribution `ν` with
+density `|Ψ| / ‖Ψ‖₁` satisfies `γ - 2 * ε ≤ 2 ^ p.depth * D`. -/
+theorem generalized_discrepancy_bound {view : ∀ i, Ω → V i} (p : ViewProtocol V Bool)
+    (f : Ω → Bool) (Ψ : Ω → ℝ) (hnorm : 0 < ∑ ω, |Ψ ω|) (ν : PMF Ω)
+    (hν : ∀ ω, (ν ω).toReal = |Ψ ω| / ∑ a, |Ψ a|) {γ D ε : ℝ}
+    (hcorr : γ * (∑ ω, |Ψ ω|) ≤ ∑ ω, Ψ ω * signVal (f ω))
+    (hcyl : ∀ φ : ∀ i, V i → Bool,
+      |∑ ω with ω ∈ viewCylinder view φ, Ψ ω| ≤ D * (∑ ω, |Ψ ω|))
+    (herr : p.distributionalError view ν (fun ω b => f ω = b) ≤ ε) :
+    γ - 2 * ε ≤ (2 : ℝ) ^ p.depth * D := by
+  classical
+  set Z : ℝ := ∑ ω, |Ψ ω|
+  let g : Ω → Bool := fun ω => decide (Ψ ω < 0)
+  have hνg (ω : Ω) : (ν ω).toReal * signVal (g ω) = Ψ ω / Z := by
+    rw [hν]
+    by_cases h : Ψ ω < 0
+    · simp only [g, decide_eq_true h, signVal_true, abs_of_neg h, Z]; ring
+    · simp only [g, decide_eq_false h, signVal_false, abs_of_nonneg (not_lt.mp h), mul_one, Z]
+  have hdisc : discrepancy view ν g ≤ D := ciSup_le fun φ => by
+    simp_rw [hνg, ← Finset.sum_div, abs_div, abs_of_pos hnorm]
+    exact (div_le_iff₀ hnorm).mpr (hcyl φ)
+  have hupper : |∑ ω, (Ψ ω / Z) * signVal (p.run view ω)| ≤ (2 : ℝ) ^ p.depth * D := by
+    have h1 := p.abs_sum_mul_signVal_le view ν g (fun _ _ => true)
+    simp only [viewCylinder_true, Set.mem_univ, filter_true, hνg] at h1
+    exact h1.trans (mul_le_mul_of_nonneg_left hdisc (by positivity))
+  have herr_sum : ∑ ω, (if f ω ≠ p.run view ω then |Ψ ω| / Z else 0) ≤ ε := by
+    rw [distributionalError_eq, PMF.errorProb_eq_sum] at herr
+    refine le_trans (le_of_eq ?_) herr
+    refine sum_congr rfl fun ω _ => ?_
+    by_cases h : f ω = p.run view ω <;> simp [h, hν, Z]
+  have hpt (ω : Ω) :
+      Ψ ω / Z * signVal (f ω) - 2 * (if f ω ≠ p.run view ω then |Ψ ω| / Z else 0) ≤
+        Ψ ω / Z * signVal (p.run view ω) := by
+    by_cases h : f ω = p.run view ω
+    · simp [h]
+    · simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
+      have hneg : signVal (p.run view ω) = -signVal (f ω) := by
+        cases hf : f ω <;> cases hp : p.run view ω <;> simp_all
+      rw [hneg, mul_neg]
+      have h1 : Ψ ω / Z * signVal (f ω) ≤ |Ψ ω| / Z := by
+        calc Ψ ω / Z * signVal (f ω) ≤ |Ψ ω / Z * signVal (f ω)| := le_abs_self _
+          _ = |Ψ ω| / Z := by rw [abs_mul, abs_signVal, mul_one, abs_div, abs_of_pos hnorm]
+      linarith
+  have hsum_pt :
+      (∑ ω, Ψ ω / Z * signVal (f ω)) - 2 * ∑ ω, (if f ω ≠ p.run view ω then |Ψ ω| / Z else 0) ≤
+        ∑ ω, Ψ ω / Z * signVal (p.run view ω) := by
+    simpa only [sum_sub_distrib, ← mul_sum] using sum_le_sum fun ω _ => hpt ω
+  have hcorr' : γ ≤ ∑ ω, Ψ ω / Z * signVal (f ω) := by
+    have : ∑ ω, Ψ ω / Z * signVal (f ω) = (∑ ω, Ψ ω * signVal (f ω)) / Z := by
+      simp_rw [div_mul_eq_mul_div, ← Finset.sum_div]
+    rw [this, le_div_iff₀ hnorm]
+    exact hcorr
+  exact (by linarith : γ - 2 * ε ≤ ∑ ω, Ψ ω / Z * signVal (p.run view ω)).trans
+    ((le_abs_self _).trans hupper)
+
+/-- **Unified generalized discrepancy bound (public-coin)**: if `μ` solves `f` with error at most
+`ε` and support depth at most `c`, then `γ - 2 * ε ≤ 2 ^ c * D`. -/
+theorem PublicCoin.generalized_discrepancy_bound {view : ∀ i, Ω → V i}
+    {μ : PublicCoin V Bool} {c : ℕ} {f : Ω → Bool} (Ψ : Ω → ℝ)
+    (hnorm : 0 < ∑ ω, |Ψ ω|) {γ D ε : ℝ}
+    (hcorr : γ * (∑ ω, |Ψ ω|) ≤ ∑ ω, Ψ ω * signVal (f ω))
+    (hcyl : ∀ φ : ∀ i, V i → Bool,
+      |∑ ω with ω ∈ viewCylinder view φ, Ψ ω| ≤ D * (∑ ω, |Ψ ω|))
+    (hsol : μ.Solves view ε (fun ω b => f ω = b) Set.univ)
+    (hdepth : μ.depth ≤ c) :
+    γ - 2 * ε ≤ (2 : ℝ) ^ c * D := by
+  obtain ⟨p, hp_mem, hp_err⟩ := hsol.exists_distributionalError_le (absPMF Ψ hnorm) (by simp)
+  have hp_depth : p.depth ≤ c :=
+    Nat.cast_le.mp ((PublicCoin.depth_le_depth hp_mem).trans hdepth)
+  have hD_nn : 0 ≤ D := by
+    have := le_trans (abs_nonneg _) (hcyl fun _ _ => false)
+    nlinarith
+  calc γ - 2 * ε ≤ (2 : ℝ) ^ p.depth * D :=
+        p.generalized_discrepancy_bound f Ψ hnorm (absPMF Ψ hnorm) (absPMF_toReal Ψ hnorm)
+          hcorr hcyl hp_err
+    _ ≤ (2 : ℝ) ^ c * D :=
+        mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth) hD_nn
 
 end Discrepancy
 

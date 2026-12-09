@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Protocols.LogUp
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 
 /-!
@@ -89,13 +89,6 @@ namespace Cslib.Crypto.Protocols.LogUp
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-private theorem map_decide_false {α : Type*} (p : PMF α) (P : α → Prop) [DecidablePred P] :
-    (p.map fun x => decide (P x)) false = p.toOuterMeasure {x | ¬ P x} := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext x
-  simp
-
 section GrandProduct
 
 /-- Randomized prover outputting pairs of field lists `(a, b)` for the grand-product multiset
@@ -161,7 +154,7 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
     refine Cslib.Probability.PMF.bind_apply_le_on_support (P.chooseLists n) fun ⟨a, b⟩ hab => ?_
     obtain ⟨hne, hmax⟩ := hinvalid n r P hw a b hab
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → F n |
         ∀ u, (a.map (fun y => x u + y)).prod = (b.map (fun y => x u + y)).prod} =
@@ -215,7 +208,7 @@ theorem indistinguishableWithin_logUpVerifyGame_valid {Resource : Type*} (q k : 
       fun ⟨t, f, m⟩ hmem => ?_
     obtain ⟨ht, hf, hm, hcard⟩ := hvalid n r P hw t f m hmem
     dsimp only
-    rw [map_decide_false]
+    rw [Cslib.Probability.PMF.map_decide_apply_false]
     have hft : f.toFinset ∪ t.toFinset = t.toFinset :=
       Finset.union_eq_right.mpr fun x hx => List.mem_toFinset.mpr (hf x (List.mem_toFinset.mp hx))
     refine ((PMF.toOuterMeasure _).mono (s₂ := {βs : Fin (k n) → ZMod (q n) |
@@ -270,7 +263,7 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
       fun ⟨t, f, m⟩ hmem => ?_
     obtain ⟨ht, hf, hm, hinv, hdeg⟩ := hinvalid n r P hw t f m hmem
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n) → ZMod (q n) | ∀ u, (∀ y ∈ f, x u + y ≠ 0) ∧
         (∀ y ∈ t, x u + y ≠ 0) ∧ logUpWitnessEval f (x u) = logUpTableEval t m (x u)} =
@@ -362,7 +355,7 @@ theorem not_succWithin_logUpVerifyGame_of_charWraparound {Resource : Type*} (q k
       (((q n₀ - 1 : ℕ) : ℝ≥0) / (q n₀ : ℝ≥0)) ^ (k n₀) := by
     rw [Game.succProbability, logUpVerifyGame, hP, PMF.pure_bind]
     dsimp only
-    rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true,
+    rw [Cslib.Probability.PMF.map_decide_apply_true,
       ← Cslib.Probability.PMF.pi_uniformOfFintype,
       show {x : Fin (k n₀) → ZMod (q n₀) | ∀ u,
         (∀ y ∈ List.replicate (q n₀) (1 : ZMod (q n₀)), x u + y ≠ 0) ∧

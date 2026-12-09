@@ -13,19 +13,17 @@ public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
 
 /-!
-# Integer Power (`powProg`) and Mixed-Radix Lookup (`lookupAssign`)
+# Mixed-Radix Lookup (`lookupAssign`)
 
-Realizable exact-basis Word-RAM routines for computing `d ^ n` and extracting the assigned value of
-a variable from an LSB mixed-radix index over an array scope.
+Realizable exact-basis Word-RAM routine extracting the assigned value of a variable from an LSB
+mixed-radix index over an array scope, built on `arrayFoldProg`.
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.VariableElimination.powProg`: repeated multiplication computing `d ^ n`.
 * `Cslib.Algorithms.WordRAM.VariableElimination.lookupAssign`: radix assignment value lookup.
 -/
 
@@ -39,71 +37,7 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-/-! ### Primitive 3: Power `d ^ n`, radix assignment lookup, and scope evaluation -/
-
-/-- Arguments `(base, exp)` for `powProg`. -/
-structure PowArgs where
-  /-- Field `base` of `PowArgs`. -/
-  base : ℕ
-  /-- Field `exp` of `PowArgs`. -/
-  exp : ℕ
-
-/-- Faithful two-word encoding of `PowArgs`. -/
-word_enc_structure encPowArgs : PowArgs where
-  base : wordWords, exp : wordWords
-
-instance : WordEncoding PowArgs := ⟨2, encPowArgs⟩
-
-private def powStep (env : ℕ × ℕ) : Memory.Prog ℕ := do
-  let _ ← Memory.read 0
-  pure (env.2 * env.1)
-
-/-- Exact-basis Word-RAM program computing `base ^ exp`. -/
-def powProg (args : PowArgs) : Memory.Prog ℕ :=
-  iterate powStep args.base args.exp 1
-
-theorem powProg_state (args : PowArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (powProg args) = s :=
-  clientState_iterate_eq_of powStep args.base (fun _ _ => rfl) args.exp 1 s
-
-theorem powProg_cost (args : PowArgs) (s : Memory.State) :
-    memoryCost (powProg args) s ≤ args.exp := by
-  unfold powProg
-  simpa using memoryCost_iterate_le_of powStep 1 args.base (fun _ _ => le_rfl) args.exp 1 s
-
-theorem powProg_valid {w : ℕ} (args : PowArgs) {s : Memory.State} (hs : 0 < s.frontier) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (powProg args)) :=
-  validHistory_iterate_inv (fun t => 0 < t.frontier) powStep args.base
-    (fun _ t ht => validHistory_read_bind ht (validHistory_pure w t _)) args.exp 1 hs
-
-theorem powProg_result (args : PowArgs) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (powProg args) = args.base ^ args.exp := by
-  unfold powProg
-  suffices ∀ n acc, (Memory.spec 0).clientResult s (iterate powStep args.base n acc) =
-      acc * args.base ^ n by
-    simpa using this args.exp 1
-  intro n
-  induction n with
-  | zero => exact fun acc => (Nat.mul_one acc).symm
-  | succ n ih =>
-    intro acc
-    rw [iterate, StateTransitionSpec.clientResult_bind]
-    exact (ih (acc * args.base)).trans (by rw [pow_succ', Nat.mul_assoc])
-
-theorem powProg_realizes :
-    Realizes .exact powProg WordEncoding.encode WordEncoding.encode
-      (fun w args _ => Fits w 1 ∧ Fits w ((max 1 args.base) ^ args.exp)) (fun _ _ => 0) := by
-  unfold powProg
-  realize
-  · exact h.1
-  · refine iterationSafe_of_stepInv _ _ w _
-      (fun j acc _ => acc * (max 1 d.base) ^ j ≤ (max 1 d.base) ^ d.exp)
-      (fun j acc t hinv => ?_) (Nat.one_mul _).le
-    have h2 : acc * d.base * (max 1 d.base) ^ j ≤ (max 1 d.base) ^ d.exp := by
-      rw [pow_succ', ← Nat.mul_assoc] at hinv
-      exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left acc (le_max_right 1 d.base))).trans hinv
-    exact ⟨h.2.of_le
-      ((Nat.le_mul_of_pos_right _ (Nat.one_le_pow j _ (le_max_left 1 d.base))).trans h2), h2⟩
+/-! ### Radix assignment lookup (`lookupAssign`) -/
 
 /-- Arguments for reading the value of variable `v` in a mixed-radix assignment. -/
 structure LookupArgs where
@@ -134,146 +68,123 @@ private word_enc_structure encLookupEnv : LookupEnv where
 private instance : WordEncoding LookupEnv := ⟨2, encLookupEnv⟩
 
 private structure LookupState where
-  cur : ℕ
   remIdx : ℕ
   found : ℕ
   ans : ℕ
 
 private word_enc_structure encLookupState : LookupState where
-  cur : wordWords, remIdx : wordWords, found : wordWords, ans : wordWords
+  remIdx : wordWords, found : wordWords, ans : wordWords
 
-private instance : WordEncoding LookupState := ⟨4, encLookupState⟩
+private instance : WordEncoding LookupState := ⟨3, encLookupState⟩
 
-private def lookupStep (p : LookupEnv × LookupState) : Memory.Prog LookupState := do
-  let u ← Memory.read p.2.cur
-  let dig := p.2.remIdx % p.1.dom
-  let nextIdx := p.2.remIdx / p.1.dom
-  if p.2.found = 0 ∧ u = p.1.target then
-    pure ⟨p.2.cur + 1, nextIdx, 1, dig⟩
+private def lookupFoldFn (env : LookupEnv) (st : LookupState) (u : ℕ) : LookupState :=
+  if st.found = 0 ∧ u = env.target then
+    ⟨st.remIdx / env.dom, 1, st.remIdx % env.dom⟩
   else
-    pure ⟨p.2.cur + 1, nextIdx, p.2.found, p.2.ans⟩
+    ⟨st.remIdx / env.dom, st.found, st.ans⟩
+
+private def lookupStep (p : (LookupEnv × LookupState) × ℕ) : Memory.Prog LookupState :=
+  pure (lookupFoldFn p.1.1 p.1.2 p.2)
 
 /-- Look up variable `v` in an LSB-encoded radix-`dom` assignment. -/
 def lookupAssign (args : LookupArgs) : Memory.Prog ℕ := do
-  let res ← iterate lookupStep ⟨args.dom, args.target⟩ args.outLen ⟨args.outPtr, args.idx, 0, 0⟩
+  let res ← arrayFoldProg lookupStep ⟨args.dom, args.target⟩ args.outPtr args.outLen
+    ⟨args.idx, 0, 0⟩
   pure res.ans
-
-private theorem lookupStep_eval (env : LookupEnv) (st : LookupState) (t : Memory.State) :
-    (Memory.spec 0).clientState t (lookupStep (env, st)) = t ∧
-      (Memory.spec 0).clientResult t (lookupStep (env, st)) =
-        if st.found = 0 ∧ t.mem st.cur = env.target then
-          ⟨st.cur + 1, st.remIdx / env.dom, 1, st.remIdx % env.dom⟩
-        else ⟨st.cur + 1, st.remIdx / env.dom, st.found, st.ans⟩ := by
-  unfold lookupStep
-  dsimp only
-  rw [clientState_bind_read, clientResult_bind_read]
-  split_ifs <;> exact ⟨rfl, rfl⟩
-
-private theorem lookup_iterate_succ (env : LookupEnv) (n : ℕ) (st : LookupState)
-    (s : Memory.State) :
-    (Memory.spec 0).clientResult s (iterate lookupStep env (n + 1) st) =
-      (Memory.spec 0).clientResult s (iterate lookupStep env n
-        (if st.found = 0 ∧ s.mem st.cur = env.target then
-          ⟨st.cur + 1, st.remIdx / env.dom, 1, st.remIdx % env.dom⟩
-        else ⟨st.cur + 1, st.remIdx / env.dom, st.found, st.ans⟩)) := by
-  obtain ⟨hst, hres⟩ := lookupStep_eval env st s
-  rw [iterate, StateTransitionSpec.clientResult_bind, hst, hres]
 
 theorem lookupAssign_state (args : LookupArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (lookupAssign args) = s := by
   unfold lookupAssign
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of lookupStep _ (fun a t => (lookupStep_eval _ a t).1)
-    args.outLen _ s
+  rw [StateTransitionSpec.clientState_bind, arrayFoldProg_state (fun _ _ => rfl),
+    StateTransitionSpec.clientState_pure]
 
 theorem lookupAssign_cost (args : LookupArgs) (s : Memory.State) :
     memoryCost (lookupAssign args) s ≤ args.outLen := by
-  have := memoryCost_iterate_le_of lookupStep 1 ⟨args.dom, args.target⟩
-    (fun _ _ => by prog_cost [lookupStep, ite_self])
-    args.outLen ⟨args.outPtr, args.idx, 0, 0⟩ s
-  prog_cost [lookupAssign]
+  unfold lookupAssign
+  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
+  simpa only [Nat.zero_add, Nat.one_mul] using
+    memoryCost_arrayFoldProg_le (step := lookupStep) (c := 0) (fun _ _ => le_rfl)
+      ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩ s
 
 theorem lookupAssign_valid {w : ℕ} (args : LookupArgs) {s : Memory.State}
     (hb : args.outPtr + args.outLen ≤ s.frontier) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (lookupAssign args)) := by
-  obtain ⟨-, h⟩ := Memory.FramedTriple.iterate (w := w) (s := s) (body := lookupStep)
-    (safe := fun _ _ _ => True) (d := ⟨args.dom, args.target⟩) (n := args.outLen)
-    (a₀ := ⟨args.outPtr, args.idx, 0, 0⟩) (c := 1) (S := ∅) (Q := fun _ _ => True)
-    (fun k st _ => st.cur = args.outPtr + k) rfl (fun k hk st t hst hm => ⟨trivial, by
-      have := hm.1; unfold lookupStep; framed_triple⟩)
-    fun _ _ _ _ => trivial
   unfold lookupAssign
-  exact (Memory.FramedTriple.call (c₂ := 0) h subset_rfl fun _ _ _ _ =>
-    Memory.FramedTriple.pure (Q := fun _ _ => True) trivial).validHistory
+  exact validHistory_bind_step
+    (arrayFoldProg_pure_framed (w := w) (f := lookupFoldFn) (env := ⟨args.dom, args.target⟩)
+      (init := ⟨args.idx, 0, 0⟩) hb).validHistory
+    (validHistory_pure w _ _)
+
+private theorem foldl_lookupFoldFn_found1 (env : LookupEnv) (zs : List ℕ) (remIdx ans : ℕ) :
+    (zs.foldl (lookupFoldFn env) ⟨remIdx, 1, ans⟩).ans = ans := by
+  induction zs generalizing remIdx with
+  | nil => rfl
+  | cons u rest ih =>
+    simp only [List.foldl_cons, lookupFoldFn, one_ne_zero, false_and, ↓reduceIte]
+    exact ih _
+
+private theorem foldl_lookupFoldFn_eq (env : LookupEnv) (zs : List ℕ) (remIdx : ℕ) :
+    (zs.foldl (lookupFoldFn env) ⟨remIdx, 0, 0⟩).ans =
+      assignScope zs (lsbDecode env.dom zs.length remIdx) env.target := by
+  induction zs generalizing remIdx with
+  | nil => rfl
+  | cons u rest ih =>
+    simp only [List.foldl_cons, lookupFoldFn, List.length_cons, lsbDecode, assignScope]
+    by_cases htu : env.target = u
+    · subst htu
+      simp [foldl_lookupFoldFn_found1]
+    · rw [ite_eq_right (fun h => htu h.2.symm), ih (remIdx / env.dom)]
+      simp [htu]
+
+private theorem foldl_lookupFoldFn_lt {env : LookupEnv} (hd : 0 < env.dom) (zs : List ℕ)
+    (st : LookupState) (hans : st.ans < env.dom) :
+    (zs.foldl (lookupFoldFn env) st).ans < env.dom := by
+  induction zs generalizing st with
+  | nil => exact hans
+  | cons u rest ih =>
+    simp only [List.foldl_cons, lookupFoldFn]
+    split_ifs
+    · exact ih _ (Nat.mod_lt _ hd)
+    · exact ih _ hans
 
 theorem lookupAssign_result {args : LookupArgs} {us : List ℕ} {s : Memory.State}
     (hus : Block.HoldsList args.outPtr us s.mem) (hlen : us.length = args.outLen) :
     (Memory.spec 0).clientResult s (lookupAssign args) =
       assignScope us (lsbDecode args.dom us.length args.idx) args.target := by
   unfold lookupAssign
-  rw [StateTransitionSpec.clientResult_bind, ← hlen]
-  have hfound1 : ∀ (n cur remIdx ans : ℕ),
-      ((Memory.spec 0).clientResult s
-        (iterate lookupStep ⟨args.dom, args.target⟩ n ⟨cur, remIdx, 1, ans⟩)).ans = ans := by
-    intro n
-    induction n with
-    | zero => intros; rfl
-    | succ n ih =>
-      intro cur remIdx ans
-      rw [lookup_iterate_succ, ite_eq_right (fun h => absurd h.1 one_ne_zero)]
-      exact ih _ _ _
-  suffices ∀ (zs : List ℕ) (cur remIdx : ℕ), Block.HoldsList cur zs s.mem →
-      ((Memory.spec 0).clientResult s
-        (iterate lookupStep ⟨args.dom, args.target⟩ zs.length ⟨cur, remIdx, 0, 0⟩)).ans =
-      assignScope zs (lsbDecode args.dom zs.length remIdx) args.target from
-    this us args.outPtr args.idx hus
-  intro zs
-  induction zs with
-  | nil => intro cur remIdx _; rfl
-  | cons u rest ih =>
-    intro cur remIdx hcur
-    obtain ⟨hhead, htail⟩ := Block.holdsList_cons_iff.mp hcur
-    rw [List.length_cons, lookup_iterate_succ]
-    dsimp only
-    rw [hhead]
-    by_cases htu : args.target = u
-    · rw [ite_eq_left ⟨rfl, htu.symm⟩, hfound1]
-      simp [lsbDecode, assignScope, htu]
-    · rw [ite_eq_right (fun h => htu h.2.symm), ih (cur + 1) (remIdx / args.dom) htail]
-      simp [lsbDecode, assignScope, htu]
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  change ((Memory.spec 0).clientResult s
+    (arrayFoldProg (fun ((e, a), v) => pure (lookupFoldFn e a v))
+      ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩)).ans = _
+  rw [arrayFoldProg_pure_result_holdsList (f := lookupFoldFn) hus hlen, foldl_lookupFoldFn_eq]
 
 theorem lookupAssign_realizes :
     Realizes .exact lookupAssign WordEncoding.encode WordEncoding.encode
       (fun w args _ => 0 < args.dom ∧ Fits w 1 ∧ Fits w (args.outPtr + args.outLen))
       (fun _ _ => 0) := by
+  have hstep : Realizes .exact lookupStep WordEncoding.encode WordEncoding.encode
+      (fun w ((env, _), _) _ => 0 < env.dom ∧ Fits w 1) (fun _ _ => 0) := by
+    unfold lookupStep lookupFoldFn
+    realize
+    all_goals first | exact h.1.ne' | exact h.2
+  have hfold := realizes_arrayFoldProg (Env := LookupEnv) (Acc := LookupState)
+    (pre := fun w (((env, base), len), _) _ => 0 < env.dom ∧ Fits w 1 ∧ Fits w (base + len))
+    hstep fun _ _ _ _ _ _ _ ⟨hd, h1, hfit⟩ =>
+      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨⟨hd, h1⟩, rfl, trivial⟩⟩
   unfold lookupAssign
-  realize
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun j st _ => st.cur + j = d.outPtr + d.outLen) (fun j st t hinv => ?_) rfl
-  dsimp only
-  refine ⟨?_, ?_⟩
-  · split_ifs
-    · exact ⟨h.1.ne', h.2.2.of_le (by omega), h.2.1⟩
-    all_goals exact ⟨h.1.ne', h.2.2.of_le (by omega)⟩
-  · rw [(lookupStep_eval _ st t).2]
-    split_ifs <;> (dsimp only; omega)
+  realize [hfold]
+  · exact h.1
+  · exact h.2.1
+  · exact h.2.2
 
 theorem lookupAssign_lt {args : LookupArgs} (hd : 0 < args.dom) (s : Memory.State) :
     (Memory.spec 0).clientResult s (lookupAssign args) < args.dom := by
   unfold lookupAssign
-  rw [StateTransitionSpec.clientResult_bind]
-  suffices ∀ (n cur remIdx found ans : ℕ), ans < args.dom →
-      ((Memory.spec 0).clientResult s
-        (iterate lookupStep ⟨args.dom, args.target⟩ n ⟨cur, remIdx, found, ans⟩)).ans <
-      args.dom from
-    this args.outLen args.outPtr args.idx 0 0 hd
-  intro n
-  induction n with
-  | zero => intro _ _ _ _ hans; exact hans
-  | succ n ih =>
-    intro cur remIdx found ans hans
-    rw [lookup_iterate_succ]
-    split_ifs
-    exacts [ih _ _ _ _ (Nat.mod_lt _ hd), ih _ _ _ _ hans]
+  rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  change ((Memory.spec 0).clientResult s
+    (arrayFoldProg (fun ((e, a), v) => pure (lookupFoldFn e a v))
+      ⟨args.dom, args.target⟩ args.outPtr args.outLen ⟨args.idx, 0, 0⟩)).ans < _
+  rw [arrayFoldProg_pure_result (f := lookupFoldFn)]
+  exact foldl_lookupFoldFn_lt hd _ _ hd
 
 end Cslib.Algorithms.WordRAM.VariableElimination

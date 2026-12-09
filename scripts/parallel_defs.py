@@ -69,7 +69,6 @@ description why the copies are needed.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -174,6 +173,78 @@ def path_of(module: str) -> str:
     return module.replace(".", "/") + ".lean"
 
 
+_GIT_C_ESCAPES = {
+    "a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92,
+}
+
+
+def _unquote_git_path(token: str) -> str:
+    """Decode a git diff path token, unquoting C-escaped paths and stripping trailing delimiter
+    tabs appended by git for unquoted paths containing whitespace."""
+    if token.endswith("\t"):
+        token = token[:-1]
+    if len(token) >= 2 and token[0] == '"' and token[-1] == '"':
+        buf = bytearray()
+        i, end = 1, len(token) - 1
+        while i < end:
+            ch = token[i]
+            if ch == "\\" and i + 1 < end:
+                nxt = token[i + 1]
+                if nxt in _GIT_C_ESCAPES:
+                    buf.append(_GIT_C_ESCAPES[nxt])
+                    i += 2
+                    continue
+                if i + 3 < end and all(c in "01234567" for c in token[i + 1:i + 4]):
+                    buf.append(int(token[i + 1:i + 4], 8))
+                    i += 4
+                    continue
+            buf.extend(ch.encode("utf-8"))
+            i += 1
+        return buf.decode("utf-8", errors="surrogateescape")
+    return token
+
+
+def _parse_diff_dst_path(raw: str) -> str | None:
+    """Parse the destination path after `+++ ` in a `--dst-prefix=b/` diff header."""
+    path = _unquote_git_path(raw)
+    if path == "/dev/null":
+        return None
+    if path.startswith("b/"):
+        return path[2:]
+    return path
+
+
+def _parse_batched_diff(diff: str) -> dict[str, list[tuple[int, int]]]:
+    """Parse a multi-file `git diff -U0 --src-prefix=a/ --dst-prefix=b/` into
+    `{rel_path: [(start, end), ...]}` in a single O(N) pass."""
+    by_file: dict[str, list[tuple[int, int]]] = {}
+    current: str | None = None
+    in_header = False
+    for line in diff.split("\n"):
+        if line.startswith("diff --git "):
+            current = None
+            in_header = True
+            continue
+        if in_header:
+            if line.startswith("+++ "):
+                raw_dst = line[4:]
+                if raw_dst.endswith("\r"):
+                    raw_dst = raw_dst[:-1]
+                current = _parse_diff_dst_path(raw_dst)
+                in_header = False
+            elif line.startswith("@@ "):
+                in_header = False
+            continue
+        if current is not None and line.startswith("@@ "):
+            match = HUNK.match(line)
+            if match:
+                start = int(match.group(1))
+                count = 1 if match.group(2) is None else int(match.group(2))
+                rng = (start, start + count - 1) if count else (max(start, 1), start + 1)
+                by_file.setdefault(current, []).append(rng)
+    return by_file
+
+
 def added_ranges(diff: str) -> list[tuple[int, int]]:
     """The 1-based line ranges that a `git diff -U0` adds or modifies on its new side. A pure
     deletion (`+N,0`) contributes the lines `N` and `N + 1` around the place of the deleted text,
@@ -190,19 +261,30 @@ def changed_ranges(root: Path, ref: str) -> dict[str, list[tuple[int, int]] | No
     lines it adds or modifies, compared to the merge base of `ref` as in
     `scripts/check_changed_files.py`."""
     added, modified = ccf.changed_files(root, ref)
-    base = ccf.comparison_base(root, ref)
+    added_set = set(added)
     out: dict[str, list[tuple[int, int]] | None] = {}
-    for rel in added + modified:
-        if not (rel.startswith("CslibFrontier/") and rel.endswith(".lean")):
-            continue
-        if rel in added:
+    for rel in added:
+        if rel.startswith("CslibFrontier/") and rel.endswith(".lean"):
             out[rel] = None
-            continue
-        diff = ccf.git(root, "diff", "--no-ext-diff", "--no-renames", "--no-color", "-U0", base,
-                       "--", rel)
-        ranges = added_ranges(diff.stdout)
-        if ranges:
-            out[rel] = ranges
+    modified_lean = [
+        rel for rel in modified
+        if rel.startswith("CslibFrontier/") and rel.endswith(".lean") and rel not in added_set
+    ]
+    if modified_lean:
+        base = ccf.comparison_base(root, ref)
+        diff = ccf.git(
+            root, "-c", "core.quotePath=false", "diff",
+            "--no-ext-diff", "--no-renames", "--no-color",
+            "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=MT", "-U0",
+            base, "--", "CslibFrontier/",
+        )
+        if diff.returncode:
+            sys.exit(f"git diff failed: {diff.stderr.strip()}")
+        parsed = _parse_batched_diff(diff.stdout)
+        for rel in modified_lean:
+            ranges = parsed.get(rel)
+            if ranges:
+                out[rel] = ranges
     return out
 
 
@@ -241,17 +323,7 @@ def run_reader(build_dir: Path, stdin: str, min_size: int, max_shared: int,
                          cwd=root, input=stdin, capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError(f"scripts/ParallelDefs.lean failed: {out.stderr.strip()[-2000:]}")
-    rows: list[dict] = []
-    for line in out.stdout.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+    return lo.parse_json_lines(out.stdout)
 
 
 def parse_tiers(spec: str) -> list[tuple[int, float]]:
@@ -335,9 +407,21 @@ def github_source_url() -> str | None:
     return f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/blob/{revision}"
 
 
+def _nonnegative_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"invalid int value: {value!r}") from error
+    if parsed < 0:
+        raise argparse.ArgumentTypeError(f"must be non-negative, got {parsed}")
+    return parsed
+
+
 def markdown(found: list[Finding] | list[Group], examined: int, limit: int,
              theorems: bool = False, *, source_url: str | None = None,
              missing: list[str] | None = None) -> str:
+    if limit < 0:
+        raise ValueError(f"limit must be non-negative, got {limit}")
     head = f"### {THEOREMS_TITLE if theorems else DEFS_TITLE} (advisory)\n\n"
     if not found:
         lines = [head + (f"No theorem among the {examined} examined has the statement of another "
@@ -370,6 +454,8 @@ def markdown(found: list[Finding] | list[Group], examined: int, limit: int,
 
 
 def annotations(found: list[Finding] | list[Group], limit: int) -> list[str]:
+    if limit < 0:
+        raise ValueError(f"limit must be non-negative, got {limit}")
     def notice(path: str, line: int, title: str, text: str) -> str:
         return (f"::notice file={escape(path, True)},line={line},title={escape(title, True)}::"
                 f"{escape(text + ' Advisory only; see the job summary.')}")
@@ -478,7 +564,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT, build_dir: Path = BUI
                         help="ignore subterms that more declarations contain (default 4)")
     parser.add_argument("--same-module", action="store_true",
                         help="also report pairs (or groups) within one module")
-    parser.add_argument("--limit", type=int, default=10, help="report at most this many")
+    parser.add_argument("--limit", type=_nonnegative_int, default=10,
+                        help="report at most this many")
     parser.add_argument("--github", action="store_true",
                         help="write the job summary and notice annotations")
     parser.add_argument("--summary-file", type=Path, default=None,

@@ -21,10 +21,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.Order.Ring.Pow
+import Mathlib.Tactic.Linarith
 
 /-!
 # Natural properties against one-sided and self-certifying solvers
@@ -154,24 +155,6 @@ end NaturalProof
 
 /-! ### Disjunction complexity and exponential-weights one-sided game -/
 
-/-- Bernoulli bound `2 * (8 * b - 1) ^ (8 * b) ≤ (8 * b) ^ (8 * b)` for `1 ≤ b`. -/
-private theorem two_mul_pred_pow_le {b : ℕ} (hb : 1 ≤ b) :
-    2 * (8 * b - 1) ^ (8 * b) ≤ (8 * b) ^ (8 * b) := by
-  set d := 8 * b - 1
-  have hd : 1 ≤ d := by omega
-  have hd0 : (0 : ℚ) < d := Nat.cast_pos.2 (by omega)
-  have hbern : (2 : ℚ) ≤ (1 + (1 : ℚ) / d) ^ (d + 1) := by
-    have ha : (-2 : ℚ) ≤ (1 : ℚ) / d := by linarith [show (0 : ℚ) ≤ (1 : ℚ) / d by positivity]
-    have h1 := one_add_mul_le_pow ha (d + 1)
-    have h2 : (2 : ℚ) ≤ 1 + (d + 1 : ℕ) * ((1 : ℚ) / d) := by
-      have hdiv : (1 : ℚ) ≤ (d + 1 : ℚ) / d := (one_le_div hd0).2 (by linarith)
-      cast_linarith [mul_one_div (d + 1 : ℚ) (d : ℚ)]
-    exact h2.trans h1
-  have hsum : (1 + (1 : ℚ) / d) = (d + 1 : ℚ) / d := by field_simp
-  rw [hsum, div_pow, le_div_iff₀ (pow_pos hd0 _)] at hbern
-  have hnat : 2 * d ^ (d + 1) ≤ (d + 1) ^ (d + 1) := by exact_mod_cast hbern
-  simpa only [show d + 1 = 8 * b by omega] using hnat
-
 /-- Exponential bound `(8 * b + 1) ^ (16 * b) ≤ 8 * (8 * b) ^ (16 * b)` for `1 ≤ b`, using
 `(1 + 1 / (8 b)) ^ (16 b) ≤ e ^ 2 < 8`. -/
 private theorem succ_pow_sixteen_le {b : ℕ} (hb : 1 ≤ b) :
@@ -296,7 +279,7 @@ private theorem exists_low_weight_input {n b : ℕ} (hb : 1 ≤ b) {f : BooleanF
   have hcard : #Pos ≤ 2 ^ n :=
     (card_filter_le _ _).trans_eq (by simp only [card_univ, BitString.card])
   have hpow : 2 ^ n * (8 * b - 1) ^ m ≤ (8 * b) ^ m := by
-    have hstep := Nat.pow_le_pow_left (two_mul_pred_pow_le hb) (n + 1)
+    have hstep := Nat.pow_le_pow_left (Nat.two_mul_pred_pow_le (by omega : 1 ≤ 8 * b)) (n + 1)
     rw [mul_pow, ← pow_mul, ← pow_mul] at hstep
     exact le_trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right two_pos (Nat.le_succ n))) hstep
   have hcontra : #Pos * ((8 * b - 1) ^ m * Φ ^ m) ≤ (8 * b) ^ m * Φ ^ m :=

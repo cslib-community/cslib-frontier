@@ -12,24 +12,12 @@ public import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSi
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Crypto.Computational.GMW.Soundness
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -210,6 +198,7 @@ theorem eval_gmwSeqInteract (generator : List Bool → List Bool) (s m : ℕ) (�
 abbrev encSeqState : (Bool × List ProverCoins) ↪ List Bool :=
   encProd encBool (encList encProverCoins)
 
+@[local fun_prop]
 private theorem computableInPolyTime_seqStep {α : Type} {input : α ↪ List Bool}
     {generator : List Bool → List Bool} {s m : α → ℕ} {φ : α → CNF ℕ}
     {q : α → List Bool} {st : α → Bool × List ProverCoins}
@@ -258,18 +247,13 @@ theorem isPPTOn_runSeq_honest {α Caller : Type} {enc : α ↪ List Bool}
     IsPPTOn input (encProd encBits encSeqState)
       (fun c => runSeq generator (s c) (m c) (φ c)
         (Vstar (n c) (a c) (z c)) (false, coinsList c)) := by
-  let encStepMid := encProd (encProd (encFinEnum Unit) encBits) encSeqState
-  have hc := ComputableInPolyTime.fst input encStepMid
-  have hrest := ComputableInPolyTime.snd input encStepMid
-  have hstep := computableInPolyTime_seqStep hg (hs.comp' hc) (hm.comp' hc) (hφ.comp' hc)
-    hrest.fst'.snd' hrest.snd'
   refine hV.run_interpret_preprocess_of_bounded_growth (operationEncoding := encFinEnum Unit)
     (stateEncoding := encSeqState)
     (handler := fun c q state =>
       pure (seqStep (honestReply1 generator (m c) (φ c)) (honestReply2 (s c) (φ c)) q.2 state))
     (prepare := fun c => (n c, a c, z c)) (initial := fun c => (false, coinsList c))
     (growth := fun _ _ => 0)
-    (hn.prod (ha.prod hz)) hstep.isPPTOn ((ComputableInPolyTime.const false).prod hcoins)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun _ _ => True) (fun _ => trivial) (.const 0)
     (fun _ _ state _ result hresult => ?_)
   supp_cases hresult
@@ -293,19 +277,14 @@ theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
       (fun (n, a, w, z) =>
         gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n)
           (Vstar n a z)) := by
-  let input := encProd encUnary (encProd enc (encProd encBits encBits))
-  have hlength := PRG.polyTime_length hg hlen
-  have hn := ComputableInPolyTime.fst encUnary (encProd enc (encProd encBits encBits))
-  have hs := hn.unary_add' (.const 7)
-  have hrest := ComputableInPolyTime.snd encUnary (encProd enc (encProd encBits encBits))
-  have hp1 := ComputableInPolyTime.fst input (encList encProverCoins)
-  have hs1 := hp1.fst'.unary_add' (.const 7)
-  simpa only [gmwSeqInteract, bind_pure_comp] using
-    ((isPPTOn_sampleHonestCoins hs (hf.comp' hrest.fst') hrest.snd'.fst').replicate
-      (hk.comp' hn)).bind_with
-      ((isPPTOn_runSeq_honest hV hg hp1.fst' hs1 (hlength.comp' hs1)
-        hp1.snd'.fst' hp1.snd'.snd'.snd' (hf.comp' hp1.snd'.fst')
-        (.snd input (encList encProverCoins))).map (.fst encBits encSeqState))
+  have _ := PRG.polyTime_length hg hlen
+  have _ : IsPPTOn (encProd (encInstanceWitnessAuxInput enc) (encList encProverCoins))
+      (encProd encBits encSeqState)
+      (fun p => runSeq generator (p.1.1 + 7) (length (p.1.1 + 7)) (f p.1.2.1)
+        (Vstar p.1.1 p.1.2.1 p.1.2.2.2) (false, p.2)) :=
+    isPPTOn_runSeq_honest hV hg (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [gmwSeqInteract]
 
 private theorem replicate_eq_iterate {Query : Type} {spec : OracleSpec.{0, 0} Query} {α : Type}
     (count : ℕ) (program : OracleComp spec α) :
@@ -321,7 +300,7 @@ theorem isOraclePPTOn_replicate_bool {Operation α : Type} [DecidableEq Operatio
     (hcount : ComputableInPolyTime count input encUnary) :
     IsOraclePPTOn input encBits (fun a => OracleComp.replicate (count a) (program a)) := by
   simp only [replicate_eq_iterate]
-  refine IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const []) (by ppt)
+  refine IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const []) (by realize_ppt)
     (.const 1) fun _ _ _ hnext => ?_
   supp_cases hnext
   simp
@@ -679,9 +658,9 @@ theorem isOraclePPTOn_oneSessionStep {k : ℕ} {Control : Type} [Finite Control]
       (fun ⟨limit, req, q⟩ => sessionQueryHandler limit req q) := by
     change IsOraclePPTOn _ _ (fun p : ℕ × (Unit × List Bool) × ℕ =>
       (fun ans => (ans, p.2.2 - 1)) <$> (List.take p.1 <$> ProbOracleComp.query ((), p.2.1.2)))
-    dsimp only [encHandlerCall]; ppt
+    realize_ppt [encHandlerCall]
   have hstep := OpenOracleSimulation.isOraclePPTOn_step machine hhandler
-  ppt [oneSessionStep]
+  realize_ppt [oneSessionStep]
 
 /-- `sessionStep` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
@@ -711,11 +690,11 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       (T := T₀ a) (by dsimp [T₀]; have := hst.1; omega) hst.2.2 hnext
     exact ⟨h1.trans hst.1, h2.trans hst.2.1, h3⟩
   have hstep := (isOraclePPTOn_oneSessionStep machine).preprocess
-    (((ComputableInPolyTime.fst encIn encSt).fst').prod (.snd encIn encSt))
+    (input := encProd encIn encSt) (prepare := fun p => (p.1.1, p.2)) (by realize_ppt)
   have hiter := (IsOraclePPTOn.iterateWith_spec (input := encIn) (stateEncoding := encSt)
     (count := fun a => a.2.1) (initial := fun a => a.2)
     (step := fun a st => oneSessionStep machine a.1 st)
-    ((ComputableInPolyTime.snd encUnary encSt).fst') (.snd encUnary encSt) hstep inv hbase hpres
+    (by realize_ppt) (by realize_ppt) hstep inv hbase hpres
     (size := fun a => (4 * cf + 6) * ((encIn a).length + 1))
     (PolyBounded.of_forall_le (4 * cf + 6) 1 (fun _ => by simp))
     (by
@@ -726,9 +705,7 @@ theorem isOraclePPTOn_sessionStep {k : ℕ} {Control : Type} [Finite Control]
       have hmul : (4 * cf + 6) * ((encIn a).length + 1) =
           2 * (cf * (2 * ((encIn a).length + 1))) + 6 * ((encIn a).length + 1) := by ring
       enc_len [encIn, encSt, encCfg] at hcf' hmul ⊢)).1
-  exact hiter.map (output := encProd encUnary encCfg)
-    ((ComputableInPolyTime.fst encUnary (encProd encUnary encCfg)).prod
-      ((ComputableInPolyTime.snd encUnary (encProd encUnary encCfg)).snd'))
+  exact hiter.map (output := encProd encUnary encCfg) (by realize_ppt)
 
 /-- Every state reachable by `sessionStep` preserves the countdown and `FiniteConfig.SpaceBound`. -/
 theorem mem_support_sessionStep {k : ℕ} {Control : Type}
@@ -778,8 +755,8 @@ theorem isPPTOn_finishSessionRun {k : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit) :
     IsPPTOn (encProd encUnary (encProd encUnary encFiniteConfig)) encBits
       (fun p => finishSessionRun machine p.1 p.2) := by
-  have := isOraclePPTOn_sessionStep machine
-  exact IsOraclePPTOn.isPPTOn_runEmptyOracle (by ppt)
+  have _ := isOraclePPTOn_sessionStep machine
+  exact IsOraclePPTOn.isPPTOn_runEmptyOracle (by realize_ppt)
 
 private theorem runSeq_sessionStep_split {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Unit)

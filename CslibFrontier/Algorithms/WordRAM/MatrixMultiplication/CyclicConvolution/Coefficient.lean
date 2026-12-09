@@ -100,12 +100,10 @@ theorem exec_coefficient {w p r A B : ℕ} (x : Data 32) (u v : ℕ → ℤ)
       hbound.of_natAbs_le (partial_le_bound hr hlt.le hu hv)
     have hya := hregs Reg.inputA (by decide)
     have hyb := hregs Reg.inputB (by decide)
-    have hwrap : Fits (w + 2) (y.regs Reg.coefficient + y.regs Reg.length) := by
-      rw [hr', hl]; exact h2p.of_le (by omega)
     have haddrA : Fits (w + 2) (y.regs Reg.inputA + i) := by rw [hya]; exact ha.of_le (by omega)
     have haddrB : Fits (w + 2) (y.regs Reg.inputB + j) := by rw [hyb]; exact hb.of_le (by omega)
     obtain ⟨z, hz, hzacc, hzi, hzmem, hzregs⟩ :=
-      exec_term y (u i) (v j) (partialConvolution p u v r i) huf hvf hpf hsf hwrap haddrA
+      exec_term y (u i) (v j) (partialConvolution p u v r i) huf hvf hpf hsf (by fits) haddrA
         (by simpa only [hl, hr'] using haddrB) (h2p.of_le (by omega))
         (by rw [hmem, hya]; exact hA i hlt)
         (by simpa only [hl, hr', hmem, hyb] using hB j hj) hacc

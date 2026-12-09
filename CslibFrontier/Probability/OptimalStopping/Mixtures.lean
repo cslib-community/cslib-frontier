@@ -12,6 +12,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Option
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
 import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
@@ -163,7 +164,7 @@ private theorem randomizedStopIndex_cons_apply (rule : BehavioralRule α) (past 
       rule (x :: past) true * PMF.pure (some 0) o +
         rule (x :: past) false *
           ((randomizedStopIndex rule (x :: past) future).map (Option.map (· + 1))) o := by
-  rw [randomizedStopIndex_cons, PMF.bind_apply, tsum_bool, add_comm]
+  rw [randomizedStopIndex_cons, Cslib.Probability.PMF.bind_bool_apply]
   simp
 
 private theorem randomizedStopIndex_cons_some_zero (rule : BehavioralRule α) (past : List α) (x : α)
@@ -178,14 +179,8 @@ private theorem randomizedStopIndex_cons_some_succ (rule : BehavioralRule α) (p
       rule (x :: past) false * randomizedStopIndex rule (x :: past) future (some k) := by
   rw [randomizedStopIndex_cons_apply, PMF.pure_apply_of_ne _ _ (by simp), mul_zero, zero_add]
   congr 1
-  rw [PMF.map_apply, tsum_eq_single (some k)]
-  · simp
-  · intro a ha
-    cases a with
-    | none => simp
-    | some j =>
-      simp only [Option.map_some, Option.some.injEq, Nat.add_right_cancel_iff]
-      exact ite_eq_right fun h => absurd (congrArg some h.symm) ha
+  exact Cslib.Probability.PMF.map_apply_eq_of_unique _ rfl fun a _ h => by
+    cases a <;> simp_all
 
 private theorem randomizedStopIndex_cons_none (rule : BehavioralRule α) (past : List α) (x : α)
     (future : List α) :
@@ -551,17 +546,8 @@ private theorem pi_map_pair_of_indep {ι β : Type*} [Fintype ι]
       (p i₀).bind fun a => ((Cslib.Probability.PMF.pi p).map g).map fun y => (a, y) := by
   classical
   ext ⟨a, b⟩
-  rw [PMF.map_apply, PMF.bind_apply]
-  have hrhs : ∑' a' : Bool, p i₀ a' * (((Cslib.Probability.PMF.pi p).map g).map (a', ·)) (a, b) =
-      p i₀ a * ((Cslib.Probability.PMF.pi p).map g) b := by
-    rw [tsum_eq_single a]
-    · congr 1
-      rw [PMF.map_apply, tsum_eq_single b]
-      · simp
-      · intro b' hb'; simp [Ne.symm hb']
-    · intro a' ha'
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun _ => by simp [Ne.symm ha'], mul_zero]
-  rw [hrhs, PMF.map_apply, ← ENNReal.tsum_mul_left, tsum_fintype, tsum_fintype]
+  rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Prod.mk.inj h,
+    PMF.map_apply, PMF.map_apply, ← ENNReal.tsum_mul_left, tsum_fintype, tsum_fintype]
   have hsum_split : ∀ f : (ι → Bool) → ℝ≥0∞,
       ∑ x : ι → Bool, f x =
         ∑ y : {i : ι // i ≠ i₀} → Bool,

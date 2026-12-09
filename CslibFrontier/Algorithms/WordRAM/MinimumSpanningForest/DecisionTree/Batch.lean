@@ -240,7 +240,6 @@ private theorem realizes_dtBatchSumStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hidx, hacc, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [dtBatchSumStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
@@ -279,12 +278,6 @@ private theorem realizes_dtMapVertex : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv1, hv⟩ := h
-    have hfront := hmem.frontier_fits
-    have hw_vm : Fits w d.vertMap := fits_at 0 hwords
-    have hw_av : Fits w d.activeVerts := fits_at 1 hwords
-    have hw_n : Fits w d.n := fits_at 2 hwords
-    have hw_u : Fits w d.u := fits_at 3 hwords
-    have hw_vc : Fits w d.vCount := fits_at 4 hwords
     dsimp only [dtMapVertex, StateTransitionSpec.clientHistory] at hv
     by_cases h0 : s.mem (d.vertMap + d.u) = d.n <;>
       simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
@@ -311,7 +304,6 @@ private theorem realizes_dtWriteCompEdge : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv⟩ := h
-    have hfront := hmem.frontier_fits
     have hw_eb : Fits w d.edgeBase := fits_at 0 hwords
     have hw_ce : Fits w d.compEdges := fits_at 1 hwords
     have hw_idx : Fits w d.idx := fits_at 2 hwords
@@ -362,7 +354,6 @@ private theorem realizes_dtCompactEdgeStep : Realizes .exact
   realize [realizes_dtMapVertex, realizes_dtWriteCompEdge]
   all_goals
     obtain ⟨h16, hidx, hlt, hm1, hm2, hwr⟩ := h
-    have hfront := hmem.frontier_fits
     have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
     have := fits_at 3 hwords; have := fits_at 4 hwords; have := fits_at 5 hwords
     have := fits_at 6 hwords
@@ -392,7 +383,6 @@ private theorem realizes_dtResetVertMapStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
     dsimp only [dtResetVertMapStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -423,7 +413,6 @@ private theorem realizes_dtLiftOutStep : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hidx, hv⟩ := h
-    have hfront := hmem.frontier_fits
     have := fits_at 0 hwords; have := fits_at 1 hwords
     dsimp only [dtLiftOutStep, StateTransitionSpec.clientHistory] at hv
     simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
@@ -456,7 +445,6 @@ private theorem realizes_dtBatchEvalAndLift : Realizes .exact
   realize [realizes_evalDecisionTreeWithSlotMapProg, realizes_dtLiftOutStep]
   all_goals
     obtain ⟨h16, hob, hci, hoc, hdt, hlift⟩ := h
-    have hfront := hmem.frontier_fits
     have hw_tb : Fits w d.tableBase := fits_at 0 hwords
     have hw_vc : Fits w d.vCount := fits_at 1 hwords
     have hw_m : Fits w d.m := fits_at 2 hwords
@@ -515,7 +503,6 @@ private theorem realizes_dtBatchCompStep : Realizes .exact
   realize [realizes_dtCompactEdgeStep, realizes_dtResetVertMapStep, realizes_dtBatchEvalAndLift]
   all_goals
     obtain ⟨h16, hlt, h4m, hs1, hc, hr, hev⟩ := h
-    have hfront := hmem.frontier_fits
     have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
     have := fits_at 3 hwords; have := fits_at 4 hwords; have := fits_at 5 hwords
     have := fits_at 6 hwords; have := fits_at 7 hwords; have := fits_at 8 hwords
@@ -573,7 +560,6 @@ theorem realizes_evalDecisionTreeBatchProg : Realizes .exact
     obtain ⟨h16, h4m, hmul, hme, hs1, hvm, hs3, hs5, hsum, hcomp⟩ := h
     have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
     have := fits_at 3 hwords; have := fits_at 4 hwords
-    have hfront := hmem.frontier_fits
     first
     | exact iterationSafe_imp hsum (fun _ => rfl) (fun _ _ hs => hs)
     | exact h16
@@ -971,7 +957,7 @@ private theorem iterate_dtLiftOutStep_spec {w n v activeVerts outBase : ℕ}
   replace hmu := (hrest _ (by omega)).trans hmu; replace hmv := (hrest _ (by omega)).trans hmv
   replace hw := (hrest _ (by omega)).trans hw; replace hid := (hrest _ (by omega)).trans hid
   refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
-    ⟨h16, by fits [hwf.frontier_fits], hv⟩
+    ⟨h16, by fits, hv⟩
   dsimp only [dtLiftOutStep, env]
   framed_walk
   · exact hwt.mem_fits _

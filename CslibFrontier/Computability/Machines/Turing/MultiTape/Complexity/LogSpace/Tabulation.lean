@@ -12,13 +12,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Streaming a list of values at successive indices
@@ -70,17 +69,13 @@ private theorem countdown_run (w : List Bool) (n i : ℕ) :
 number of binary input digits. -/
 theorem exists_computableInTimeAndSpace_natToUnary :
     ∃ t c, ComputableInTimeAndSpace id encNat encUnary t fun n => c * ((encNat n).length + 1) := by
-  have hi : ComputableInSpace id encNat encNat fun n => (encNat n).length :=
-    of_inO (.of_eq fun _ => rfl)
-  have hn : ComputableInSpace countdown.next (QueryMachine.encStateRead encNat) encNat
-      (fun q => (QueryMachine.encStateRead encNat q).length) := by
-    change ComputableInSpace (fun q : ℕ × Option Bool => q.1 - 1) _ _ _
-    exact budget_comp_lin natPred linear_succ (fst encNat (encSilentOption encBool))
+  have : (fun n => (encNat n).length) ≼ fun n => (encNat n).length + 1 :=
+    .of_le fun _ => Nat.le_succ _
   obtain ⟨t, c, h⟩ := countdown.computableInSpaceFrom (encS := encNat) (enc := encNat)
     (encOut := encUnary) (f := id) (start := id)
-    (budget_const 0) hn
-    (budget_const [true]) natIsZero (budget_const []) id (fun n => (encNat n).length + 1)
-    (hi.weaken ⟨1, fun _ => by dsimp only; omega⟩)
+    (by space [countdown]) (by space [countdown])
+    (by space [countdown]) (by space [countdown]) (by space [countdown]) id
+    (fun n => (encNat n).length + 1) (by space)
     (fun n => by
       change decide (countdown.runFrom (encNat n) n n = 0) = true
       simp [countdown_run])
@@ -150,9 +145,7 @@ private theorem ComputableInTimeAndSpace.flatMap_range_binaryIndex {σ : Type} {
     dsimp only [S]
     omega
   have hn : ComputableInSpace (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
-      (fun p => (encProd enc encNat p).length) := by
-    change ComputableInSpace (fun p : σ × ℕ => (p.1, p.2 + 1)) _ _ _
-    exact budget_prod (fst enc encNat) (budget_comp_lin natSucc linear_succ (snd enc encNat))
+      (fun p => (encProd enc encNat p).length) := by space [bumpIndex]
   obtain ⟨tn, cn, hn, _⟩ := hn
   have hf : ComputableInSpace (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
       encBits (fun _ => 0) := constZero []
@@ -327,8 +320,7 @@ theorem ComputableInLogSpace.binaryParameter {σ : Type} {e : σ ↪ List Bool}
     {f : ℕ × σ → Bool} (hf : ComputableInLogSpace f (encProd encUnary e) encBool) :
     ComputableInPolySpace f (encProd encNat e) encBool := by
   have same : Expansion e e := by
-    have hi : ComputableInSpace (fun x => x) e e (fun x => (e x).length) :=
-      of_inO (ComputableInO.of_eq (f := fun x : σ => x) fun _ => rfl)
+    have hi : ComputableInSpace (fun x => x) e e (fun x => (e x).length) := by space
     obtain ⟨_, h⟩ := hi.exists_inO
     refine ⟨⟨_, h.computableInBigO⟩, 1, fun x => ?_⟩
     simpa using (length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self :

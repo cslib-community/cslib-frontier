@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.ModulusGeneration
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Crypto.Game.CloseTo
@@ -24,8 +20,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.StatisticalDistance.Filter
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -143,50 +138,31 @@ private theorem coe_nativeModulusErr (n : ℕ) :
 
 /-! ### Efficiency certificates -/
 
-private theorem computableInPolyTime_isBalancedModulusPair :
-    ComputableInPolyTime (fun pq : ℕ × ℕ => isBalancedModulusPair pq.fst pq.snd)
-      (encProd encNat encNat) encBool := by
-  have hne : ComputableInPolyTime (fun pq : ℕ × ℕ => decide (pq.1 ≠ pq.2))
-      (encProd encNat encNat) encBool :=
-    ComputableInPolyTime.decide_not
-      (ComputableInPolyTime.decide_eq' (.fst encNat encNat) (.snd encNat encNat))
-  polytime [isBalancedModulusPair]
-
 /-- Postprocessing `genModulus` into a candidate pair is computable in polynomial time. -/
 private theorem computableInPolyTime_pairOfGenModulusOut :
     ComputableInPolyTime pairOfGenModulusOut
       (encSilentOption (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) := by
   let EOut := encSilentOption (encProd encNat (encProd encNat encNat))
-  have hbal := computableInPolyTime_isBalancedModulusPair
-  have hcond : ComputableInPolyTime
-      (fun t : Option (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
-        if isBalancedModulusPair t.snd.snd.fst t.snd.snd.snd then t.snd.snd else balancedFallback)
-      (encProd EOut (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) := by
-    polytime
   have helim := ComputableInPolyTime.optionElimWithInput
     (body := fun _ (x : ℕ × ℕ × ℕ) =>
       if isBalancedModulusPair x.snd.fst x.snd.snd then x.snd else balancedFallback)
-    (ComputableInPolyTime.id' (encIn := EOut)) (.const balancedFallback) hcond
+    (ComputableInPolyTime.id' (encIn := EOut)) (.const balancedFallback)
+    (by realize_ppt [isBalancedModulusPair])
   refine helim.of_enc_eq fun out => ?_
   cases out <;> rfl
 
 /-- `genBalancedModulus` is uniform strict PPT in `n`. -/
 theorem isPPTOn_genBalancedModulus :
     IsPPTOn encUnary (encProd encNat encNat) genBalancedModulus := by
-  refine (isPPTOn_genModulus.map computableInPolyTime_pairOfGenModulusOut).congr fun n => ?_
-  simp only [genBalancedModulus, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
-
-private theorem computableInPolyTime_keyPairOfFactors :
-    ComputableInPolyTime keyPairOfFactors (encProd encNat encNat) (encProd encBits encBits) := by
-  polytime [keyPairOfFactors]
+  have _ := isPPTOn_genModulus
+  have _ := computableInPolyTime_pairOfGenModulusOut
+  realize_ppt [genBalancedModulus]
 
 /-- `nativeKeyGen` is uniform strict PPT in `n`. -/
 theorem isPPTOn_nativeKeyGen :
     IsPPTOn encUnary (encProd encBits encBits) nativeKeyGen := by
-  refine (isPPTOn_genBalancedModulus.map computableInPolyTime_keyPairOfFactors).congr fun n => ?_
-  simp only [nativeKeyGen, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have _ := isPPTOn_genBalancedModulus
+  realize_ppt [nativeKeyGen, keyPairOfFactors]
 
 /-! ### Good balanced-modulus event and tail bound -/
 

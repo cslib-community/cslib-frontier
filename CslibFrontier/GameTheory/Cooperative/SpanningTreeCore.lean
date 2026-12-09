@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.GameTheory.Cooperative.Basic
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DeleteEdges
 import Mathlib.Data.Fintype.Option
@@ -185,84 +184,40 @@ private theorem reachable_map {α β : Type*} (f : α ↪ β) {G : SimpleGraph �
   obtain ⟨p⟩ := h
   exact ⟨p.map (SimpleGraph.Embedding.map f G).toHom⟩
 
+private theorem isTree_of_connected_card_edgeFinset {α : Type*} [Fintype α]
+    {G : SimpleGraph α} [Fintype G.edgeSet]
+    (hconn : G.Connected) (hcard : G.edgeFinset.card + 1 = Fintype.card α) : G.IsTree := by
+  rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
+    ← edgeFinset_card]
+  exact ⟨hconn, hcard⟩
+
 theorem coalitionMstCost_univ_eq_of_isMST [Fintype V] {w : Sym2 (Option V) → ℝ}
     {T : SimpleGraph (Option V)} (hMST : IsMST (⊤ : SimpleGraph (Option V)) w T) :
     coalitionMstCost w Finset.univ = edgeWeightSum T w := by
-  classical
-  let eFin : (Finset.univ : Finset V) ≃ V :=
-    ⟨Subtype.val, fun v => ⟨v, Finset.mem_univ v⟩, fun _ => rfl, fun _ => rfl⟩
-  let eEquiv : Option (Finset.univ : Finset V) ≃ Option V := Equiv.optionCongr eFin
+  let eEquiv : Option (Finset.univ : Finset V) ≃ Option V :=
+    Equiv.optionCongr (Equiv.subtypeUnivEquiv Finset.mem_univ)
   have he_eq : (eEquiv : Option (Finset.univ : Finset V) → Option V) =
-      coalitionEmbed Finset.univ := by
-    funext x
-    cases x <;> rfl
-  let T_u : SimpleGraph (Option (Finset.univ : Finset V)) := T.map eEquiv.symm.toEmbedding
-  have hTu_iso : T_u ≃g T :=
-    { toEquiv := eEquiv
-      map_rel_iff' := fun {a b} => by
-        change T.Adj (eEquiv a) (eEquiv b) ↔ (T.map eEquiv.symm.toEmbedding).Adj a b
-        rw [SimpleGraph.map_adj]
-        constructor
-        · intro h
-          exact ⟨eEquiv a, eEquiv b, h,
-            eEquiv.symm_apply_apply a, eEquiv.symm_apply_apply b⟩
-        · rintro ⟨x, y, hxy, hx, hy⟩
-          have hx' : eEquiv a = x := by rw [← hx, Equiv.coe_toEmbedding, Equiv.apply_symm_apply]
-          have hy' : eEquiv b = y := by rw [← hy, Equiv.coe_toEmbedding, Equiv.apply_symm_apply]
-          rw [hx', hy']
-          exact hxy }
-  have hTu_tree : T_u.IsTree := by
-    have hconn : T_u.Connected := hTu_iso.connected_iff.mpr hMST.1.2.connected
-    have hcard : T_u.edgeFinset.card + 1 = Fintype.card (Option (Finset.univ : Finset V)) := by
-      have hmap : T_u.edgeFinset.card = T.edgeFinset.card := by
-        rw [edgeFinset_map_eq, Finset.card_image_of_injective _
-          (Sym2.map.injective eEquiv.symm.toEmbedding.injective)]
-      rw [hmap, Fintype.card_congr eEquiv]
-      exact hMST.1.2.card_edgeFinset
-    rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-      ← edgeFinset_card]
-    exact ⟨hconn, hcard⟩
-  have hTu_wt : edgeWeightSum T_u (coalitionWeight w Finset.univ) = edgeWeightSum T w := by
-    rw [edgeWeightSum_map]
-    refine congrArg (edgeWeightSum T) (funext fun e => ?_)
-    simp only [coalitionWeight, ← he_eq, Sym2.map_map]
-    have hid : (⇑eEquiv ∘ ⇑eEquiv.symm.toEmbedding) = id :=
-      funext fun x => eEquiv.apply_symm_apply x
-    rw [hid, Sym2.map_id]
-    rfl
+      coalitionEmbed Finset.univ := funext fun x => by cases x <;> rfl
   have hle : coalitionMstCost w Finset.univ ≤ edgeWeightSum T w := by
-    rw [← hTu_wt]
-    exact coalitionMstCost_le_of_isTree w Finset.univ hTu_tree
+    have hwt : edgeWeightSum (T.map eEquiv.symm.toEmbedding) (coalitionWeight w Finset.univ) =
+        edgeWeightSum T w := by
+      rw [edgeWeightSum_map]
+      refine congrArg (edgeWeightSum T) (funext fun e => ?_)
+      simp only [coalitionWeight, ← he_eq, Sym2.map_map, Function.comp_def, Equiv.coe_toEmbedding,
+        Equiv.apply_symm_apply, Sym2.map_id', id_eq]
+    exact hwt ▸ coalitionMstCost_le_of_isTree w Finset.univ
+      ((SimpleGraph.Iso.map eEquiv.symm T).isTree_iff.mp hMST.1.2)
   have hge : edgeWeightSum T w ≤ coalitionMstCost w Finset.univ := by
     let T_opt := (exists_isMST_coalition w Finset.univ).choose
-    have hopt_spec := (exists_isMST_coalition w Finset.univ).choose_spec
-    let T_lift : SimpleGraph (Option V) := T_opt.map (coalitionEmbed Finset.univ)
-    have hlift_iso : T_opt ≃g T_lift :=
-      { toEquiv := eEquiv
-        map_rel_iff' := fun {a b} => by
-          change (T_opt.map (coalitionEmbed Finset.univ)).Adj (eEquiv a) (eEquiv b) ↔ T_opt.Adj a b
-          rw [SimpleGraph.map_adj]
-          simp only [← he_eq]
-          constructor
-          · rintro ⟨x, y, hxy, hx, hy⟩
-            rw [← eEquiv.injective hx, ← eEquiv.injective hy]
-            exact hxy
-          · intro h
-            exact ⟨a, b, h, rfl, rfl⟩ }
-    have hlift_tree : T_lift.IsTree := by
-      have hconn : T_lift.Connected := hlift_iso.connected_iff.mp hopt_spec.1.2.connected
-      have hcard : T_lift.edgeFinset.card + 1 = Fintype.card (Option V) := by
-        rw [edgeFinset_map_eq, Finset.card_image_of_injective _
-          (Sym2.map.injective (coalitionEmbed Finset.univ).injective), ← Fintype.card_congr eEquiv]
-        exact hopt_spec.1.2.card_edgeFinset
-      rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-        ← edgeFinset_card]
-      exact ⟨hconn, hcard⟩
-    have hwt : edgeWeightSum T_lift w = coalitionMstCost w Finset.univ := by
+    have hlift_tree : (T_opt.map (coalitionEmbed Finset.univ)).IsTree := by
+      rw [← he_eq]
+      exact (SimpleGraph.Iso.map eEquiv T_opt).isTree_iff.mp
+        (exists_isMST_coalition w Finset.univ).choose_spec.1.2
+    have hwt : edgeWeightSum (T_opt.map (coalitionEmbed Finset.univ)) w =
+        coalitionMstCost w Finset.univ := by
       rw [edgeWeightSum_map]
       rfl
-    rw [← hwt]
-    exact hMST.2 T_lift ⟨le_top, hlift_tree⟩
+    exact hwt ▸ hMST.2 _ ⟨le_top, hlift_tree⟩
   exact le_antisymm hle hge
 
 /-- The minimum spanning tree cost-sharing game is subadditive: for disjoint coalitions `S₁, S₂`,
@@ -285,45 +240,33 @@ theorem spanningTreeGame_isSubadditive [DecidableEq V] (w : Sym2 (Option V) → 
   let L₂ := T₂.map f₂
   let T_u := L₁ ⊔ L₂
   have hdisj_edges : Disjoint L₁.edgeFinset L₂.edgeFinset := by
+    have hne_both : ∀ {u₁ : Option S₁} {u₂ : Option S₂}, f₁ u₁ = f₂ u₂ → u₁ = none := by
+      rintro (_ | i₁) (_ | i₂) h
+      · rfl
+      · rfl
+      · exact nomatch h
+      · have hi : i₁.val = i₂.val := by simpa [f₁, f₂] using h
+        exact absurd (hi ▸ i₂.property) (Finset.disjoint_left.mp hdisj i₁.property)
     rw [Finset.disjoint_left]
     intro e he₁ he₂
-    rw [mem_edgeFinset] at he₁ he₂
     induction e using Sym2.ind with
     | _ x y =>
-      rw [mem_edgeSet, SimpleGraph.map_adj] at he₁ he₂
+      rw [mem_edgeFinset, mem_edgeSet, SimpleGraph.map_adj] at he₁ he₂
       obtain ⟨a₁, b₁, hab₁, hx₁, hy₁⟩ := he₁
       obtain ⟨a₂, b₂, _, hx₂, hy₂⟩ := he₂
-      have hne_none : x ≠ none ∨ y ≠ none := by
-        by_contra h
-        push Not at h
-        have ha₁ : a₁ = none := by cases a₁ <;> simp [f₁, h.1] at hx₁ ⊢
-        have hb₁ : b₁ = none := by cases b₁ <;> simp [f₁, h.2] at hy₁ ⊢
-        exact hab₁.ne (ha₁.trans hb₁.symm)
-      have hcontra : ∀ {z : Option (S₁ ∪ S₂ : Finset V)} {u₁ : Option S₁} {u₂ : Option S₂},
-          z ≠ none → f₁ u₁ = z → f₂ u₂ = z → False := by
-        intro z u₁ u₂ hz hu₁ hu₂
-        cases u₁ with
-        | none => exact hz hu₁.symm
-        | some i₁ =>
-          cases u₂ with
-          | none => exact hz hu₂.symm
-          | some i₂ =>
-            have hi : i₁.val = i₂.val := by simpa [f₁, f₂] using hu₁.trans hu₂.symm
-            exact Finset.disjoint_left.mp hdisj i₁.property (hi ▸ i₂.property)
-      rcases hne_none with hx | hy
-      · exact hcontra hx hx₁ hx₂
-      · exact hcontra hy hy₁ hy₂
+      exact hab₁.ne
+        ((hne_both (hx₁.trans hx₂.symm)).trans (hne_both (hy₁.trans hy₂.symm)).symm)
   have hreach_none : ∀ x : Option (S₁ ∪ S₂ : Finset V), T_u.Reachable x none := by
     rintro (_ | ⟨v, hv⟩)
     · exact SimpleGraph.Reachable.rfl
     · rcases Finset.mem_union.mp hv with hv₁ | hv₂
       · exact (reachable_map f₁ (hT₁.connected (some ⟨v, hv₁⟩) none)).mono le_sup_left
       · exact (reachable_map f₂ (hT₂.connected (some ⟨v, hv₂⟩) none)).mono le_sup_right
-  have hconn : T_u.Connected := ⟨fun x y => (hreach_none x).trans (hreach_none y).symm⟩
   have hedge_union : T_u.edgeFinset = L₁.edgeFinset ∪ L₂.edgeFinset := by
     ext e
     simp [T_u, mem_edgeFinset]
-  have hcard : T_u.edgeFinset.card + 1 = Fintype.card (Option (S₁ ∪ S₂ : Finset V)) := by
+  have hTu_tree : T_u.IsTree := isTree_of_connected_card_edgeFinset
+    ⟨fun x y => (hreach_none x).trans (hreach_none y).symm⟩ <| by
     rw [hedge_union, Finset.card_union_of_disjoint hdisj_edges,
       edgeFinset_map_eq, edgeFinset_map_eq,
       Finset.card_image_of_injective _ (Sym2.map.injective f₁.injective),
@@ -334,32 +277,22 @@ theorem spanningTreeGame_isSubadditive [DecidableEq V] (w : Sym2 (Option V) → 
       simpa only [Fintype.card_option, Fintype.card_coe] using hT₂.card_edgeFinset
     simp only [Fintype.card_option, Fintype.card_coe, Finset.card_union_of_disjoint hdisj]
     omega
-  have hTu_tree : T_u.IsTree := by
-    rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-      ← edgeFinset_card]
-    exact ⟨hconn, hcard⟩
   have hwt : edgeWeightSum T_u (coalitionWeight w (S₁ ∪ S₂)) =
       coalitionMstCost w S₁ + coalitionMstCost w S₂ := by
     rw [edgeWeightSum_eq_sum_edgeFinset, hedge_union, Finset.sum_union hdisj_edges,
       ← edgeWeightSum_eq_sum_edgeFinset, ← edgeWeightSum_eq_sum_edgeFinset,
       edgeWeightSum_map, edgeWeightSum_map]
-    have h₁ : (fun e : Sym2 (Option S₁) => coalitionWeight w (S₁ ∪ S₂) (e.map f₁)) =
-        coalitionWeight w S₁ := by
-      funext e
+    have hcomp : ∀ {S : Finset V} (f : Option S ↪ Option (S₁ ∪ S₂ : Finset V)),
+        (∀ x, coalitionEmbed (S₁ ∪ S₂) (f x) = coalitionEmbed S x) →
+        (fun e : Sym2 (Option S) => coalitionWeight w (S₁ ∪ S₂) (e.map f)) =
+          coalitionWeight w S := fun f hf => funext fun e => by
       simp only [coalitionWeight, Sym2.map_map]
-      congr 1
-      refine congrArg (fun g => Sym2.map g e) (funext fun x => ?_)
-      cases x <;> rfl
-    have h₂ : (fun e : Sym2 (Option S₂) => coalitionWeight w (S₁ ∪ S₂) (e.map f₂)) =
-        coalitionWeight w S₂ := by
-      funext e
-      simp only [coalitionWeight, Sym2.map_map]
-      congr 1
-      refine congrArg (fun g => Sym2.map g e) (funext fun x => ?_)
-      cases x <;> rfl
-    rw [h₁, h₂]
+      congr 2
+      exact funext hf
+    rw [hcomp f₁ (fun x => by cases x <;> rfl), hcomp f₂ (fun x => by cases x <;> rfl)]
     rfl
-  simpa only [spanningTreeGame_cost, ← hwt] using coalitionMstCost_le_of_isTree w (S₁ ∪ S₂) hTu_tree
+  simpa only [spanningTreeGame_cost, ← hwt] using
+    coalitionMstCost_le_of_isTree w (S₁ ∪ S₂) hTu_tree
 
 end CoalitionMST
 
@@ -448,57 +381,44 @@ theorem sum_birdShare_le_of_isTree [Finite V] {w : Sym2 (Option V) → ℝ}
     intro x
     induction hlen : (hT.pathTo none x).length using Nat.strong_induction_on generalizing x with
     | _ k ih =>
-      cases x with
-      | none => exact ⟨none, SimpleGraph.Reachable.rfl⟩
-      | some j =>
-        by_cases hj : j ∈ S
+      rcases x with _ | j
+      · exact ⟨none, SimpleGraph.Reachable.rfl⟩
+      · by_cases hj : j ∈ S
         · exact ⟨some ⟨j, hj⟩, SimpleGraph.Reachable.rfl⟩
-        · have hadj : T.Adj (some j) (hT.parent none (some j)) :=
-            hT.adj_parent none (Option.some_ne_none j)
-          have hnot_mem : birdEdge hT j ∉ (E_S_fin : Set (Sym2 (Option V))) := by
-            simp only [E_S_fin, Finset.mem_coe, Finset.mem_image]
-            rintro ⟨i, hi, heq⟩
-            exact hj (birdEdge_injective hT heq ▸ hi)
-          have hFadj : F.Adj (some j) (hT.parent none (some j)) := by
+        · have hFadj : F.Adj (some j) (hT.parent none (some j)) := by
             rw [deleteEdges_adj]
-            exact ⟨hadj, hnot_mem⟩
+            refine ⟨hT.adj_parent none (Option.some_ne_none j), ?_⟩
+            simp only [E_S_fin, Finset.mem_coe, Finset.mem_image, not_exists, not_and]
+            exact fun i hi heq => hj (birdEdge_injective hT heq ▸ hi)
           have hlt : (hT.pathTo none (hT.parent none (some j))).length < k := by
-            have hstep := hT.length_pathTo_parent none (Option.some_ne_none j)
+            have := hT.length_pathTo_parent none (Option.some_ne_none j)
             omega
           obtain ⟨a, ha⟩ := ih _ hlt _ rfl
           exact ⟨a, hFadj.reachable.trans ha⟩
-  have hT'_conn : T'.Connected := by
-    refine ⟨fun x y => ?_⟩
+  have hT'_conn : T'.Connected := ⟨fun x y => by
     obtain ⟨a, ha⟩ := hF_reach x
     obtain ⟨b, hb⟩ := hF_reach y
-    have hab : L.Reachable (coalitionEmbed S a) (coalitionEmbed S b) :=
-      reachable_map (coalitionEmbed S) (hTS.connected a b)
-    exact (ha.mono le_sup_left).trans ((hab.mono le_sup_right).trans (hb.mono le_sup_left).symm)
+    have hab := reachable_map (coalitionEmbed S) (hTS.connected a b)
+    exact (ha.mono le_sup_left).trans ((hab.mono le_sup_right).trans (hb.mono le_sup_left).symm)⟩
   have hdisj_FL : Disjoint F.edgeFinset L.edgeFinset := by
     rw [Finset.disjoint_left]
     intro e heF heL
     rw [mem_edgeFinset, edgeSet_deleteEdges, Set.mem_sdiff] at heF
-    rw [mem_edgeFinset] at heL
     induction e using Sym2.ind with
     | _ x y =>
-      rw [mem_edgeSet, SimpleGraph.map_adj] at heL
+      rw [mem_edgeFinset, mem_edgeSet, SimpleGraph.map_adj] at heL
       obtain ⟨a, b, _, rfl, rfl⟩ := heL
-      have hTadj : T.Adj (coalitionEmbed S a) (coalitionEmbed S b) := T.mem_edgeSet.mp heF.1
-      rcases (hT.adj_iff_parent none).mp hTadj with ⟨ha, hpar⟩ | ⟨hb, hpar⟩
-      · cases a with
-        | none => exact absurd rfl ha
-        | some i =>
-          refine heF.2 (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨i.val, i.property, ?_⟩))
-          simp only [coalitionEmbed_some] at hpar
-          simp only [birdEdge, coalitionEmbed_some, hpar]
-      · cases b with
-        | none => exact absurd rfl hb
-        | some j =>
-          refine heF.2 (Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨j.val, j.property, ?_⟩))
-          simp only [coalitionEmbed_some] at hpar
-          simp only [birdEdge, coalitionEmbed_some, hpar, Sym2.eq_swap]
-  have hE_sub : E_S_fin ⊆ T.edgeFinset := by
-    intro e he
+      have hbird : ∀ {u v : Option S}, coalitionEmbed S u ≠ none →
+          hT.parent none (coalitionEmbed S u) = coalitionEmbed S v →
+          s(coalitionEmbed S u, coalitionEmbed S v) ∈ E_S_fin := by
+        rintro (_ | i) v hu hpar
+        · exact absurd rfl hu
+        · simp only [coalitionEmbed_some] at hpar ⊢
+          exact Finset.mem_image.mpr ⟨i.val, i.property, by simp [birdEdge, hpar]⟩
+      rcases (hT.adj_iff_parent none).mp (T.mem_edgeSet.mp heF.1) with ⟨ha, hpar⟩ | ⟨hb, hpar⟩
+      · exact heF.2 (hbird ha hpar)
+      · exact heF.2 (Sym2.eq_swap ▸ hbird hb hpar)
+  have hE_sub : E_S_fin ⊆ T.edgeFinset := fun e he => by
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp he
     exact mem_edgeFinset.mpr (birdEdge_mem_edgeSet hT i)
   have hF_edges : F.edgeFinset = T.edgeFinset \ E_S_fin := by
@@ -507,33 +427,29 @@ theorem sum_birdShare_le_of_isTree [Finite V] {w : Sym2 (Option V) → ℝ}
   have hT'_edges : T'.edgeFinset = F.edgeFinset ∪ L.edgeFinset := by
     ext e
     simp [T', mem_edgeFinset]
-  have hE_card : E_S_fin.card = S.card :=
-    Finset.card_image_of_injective S (birdEdge_injective hT)
   have hL_card : L.edgeFinset.card = S.card := by
     rw [edgeFinset_map_eq,
       Finset.card_image_of_injective _ (Sym2.map.injective (coalitionEmbed S).injective)]
     have hc := hTS.card_edgeFinset
     simp only [Fintype.card_option, Fintype.card_coe] at hc
     omega
-  have hT'_card : T'.edgeFinset.card + 1 = Fintype.card (Option V) := by
-    finset_card [hT.card_edgeFinset]
-  have hT'_tree : T'.IsTree := by
-    rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-      ← edgeFinset_card]
-    exact ⟨hT'_conn, hT'_card⟩
+  have hT'_tree : T'.IsTree := isTree_of_connected_card_edgeFinset hT'_conn <| by
+    rw [hT'_edges, Finset.card_union_of_disjoint hdisj_FL, hL_card,
+      ← Finset.card_image_of_injective S (birdEdge_injective hT), hF_edges,
+      Finset.card_sdiff_add_card_eq_card hE_sub]
+    exact hT.card_edgeFinset
   have hsum_F : edgeWeightSum F w + ∑ i ∈ S, birdShare hT w i = edgeWeightSum T w := by
-    rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset, hF_edges]
-    have hbird_sum : ∑ i ∈ S, birdShare hT w i = ∑ e ∈ E_S_fin, w e := by
-      rw [Finset.sum_image (fun i _ j _ h => birdEdge_injective hT h)]
-      rfl
-    rw [hbird_sum, Finset.sum_sdiff hE_sub]
-  have hsum_T' : edgeWeightSum T' w = edgeWeightSum F w + edgeWeightSum L w := by
-    rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset,
-      edgeWeightSum_eq_sum_edgeFinset, hT'_edges, Finset.sum_union hdisj_FL]
-  have hwt_L : edgeWeightSum L w = edgeWeightSum T_S (coalitionWeight w S) :=
-    edgeWeightSum_map (coalitionEmbed S) T_S w
-  have hopt : edgeWeightSum T w ≤ edgeWeightSum T' w := hMST.2 T' ⟨le_top, hT'_tree⟩
-  linarith
+    rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset, hF_edges,
+      show ∑ i ∈ S, birdShare hT w i = ∑ e ∈ E_S_fin, w e from
+        (Finset.sum_image (fun i _ j _ h => birdEdge_injective hT h)).symm,
+      Finset.sum_sdiff hE_sub]
+  have hsum_T' : edgeWeightSum T' w =
+      edgeWeightSum F w + edgeWeightSum T_S (coalitionWeight w S) := by
+    rw [edgeWeightSum_eq_sum_edgeFinset, hT'_edges, Finset.sum_union hdisj_FL,
+      ← edgeWeightSum_eq_sum_edgeFinset, ← edgeWeightSum_eq_sum_edgeFinset,
+      edgeWeightSum_map (coalitionEmbed S) T_S w]
+    rfl
+  linarith [hMST.2 T' ⟨le_top, hT'_tree⟩]
 
 /-- Bird's cost-sharing allocation on any minimum spanning tree satisfies every core inequality. -/
 theorem birdShare_isCoreFeasible [Finite V] {w : Sym2 (Option V) → ℝ}

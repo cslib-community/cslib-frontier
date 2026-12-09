@@ -242,10 +242,6 @@ private theorem exec_childTestCode {w b N E n p : ℕ} {P : PackedState} (x z : 
       rw [hm, show b + 5 + 2 * N + K = b + 5 + 3 * N + (K - N) by omega]
       exact hI.eqnRow (e := K - N) (by omega)
     have hfv := heq _ he
-    have hb₁ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit (N + 1))
-    have hb₂ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit p)
-    have hb₃ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit (N + 1) &&
-      (P.eqnRows.getD (K - N) 0).testBit p)
     wram_exec * [hK, hN, hKN, eqnChildTest, hD, hp, ho, hv, Nat.shiftRight_and_one,
       Bool.toNat_and_toNat]
     refine ⟨rfl, by wram_simp [childTest, hKN], fun i hi => ?_⟩
@@ -642,7 +638,6 @@ theorem exec_evalAuxCode {w b N E n y a : ℕ} {P : PackedState} (x : Data 32)
           (pEvaluateAux N E a P (fun j => j == y)).toNat := by
         rw [pEvaluateAux, auxWords_eq_filterMap]
         cases ((cols W N).all fun v => !v.testBit N) <;> rfl
-      have hle := Bool.toNat_le ((cols W N).all fun v => !v.testBit N)
       wram_exec * [hL₃]
       have : 30 * (W.length + 1) * (N + 1) ≤ 30 * (E + N + 2) * (N + 1) :=
         Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
@@ -771,7 +766,6 @@ theorem exec_findAffineRepCode {w b N E n a : ℕ} {P : PackedState} (x : Data 3
     with x₂ ⟨s₂, r₂, m₂⟩
   rw [htop] at m₂
   have hs : x₂.regs Reg.result = cst.toNat := by rw [s₂, pEvaluateAux_eq_N]
-  have hcst := Bool.toNat_le cst
   wram_exec * [farInit, hs]
   refine WP.loop_count (N := N) (T := evalAuxTime N E + 9)
     (fun j z => z.regs Reg.tmp₂ = M j ∧

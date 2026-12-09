@@ -405,7 +405,6 @@ private theorem realizes_partWriteLocalEdge_history : Realizes .exact
   realize [realizes_partWriteStride4]
   all_goals
     obtain ⟨⟨h16, hc1, he_lt, hu_lt, hv_lt, hd_lt⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -475,7 +474,6 @@ private theorem realizes_partMaybeEmitLocal_history : Realizes .exact
   realize [realizes_partWriteLocalEdge]
   all_goals
     obtain ⟨⟨h16, _, hst_lt, hnb_lt, hwle⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -541,7 +539,6 @@ private theorem realizes_partEmitEdgeStep_history : Realizes .exact
   realize [realizes_partMaybeEmitLocal]
   all_goals
     obtain ⟨⟨h16, hj1, hadj_lt, hme⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -609,7 +606,6 @@ private theorem realizes_partEmitVertStep_history : Realizes .exact
   realize [realizes_partEmitEdgeStep]
   all_goals
     obtain ⟨⟨h16, ht1, hcv_lt, hoff_lt, hle, hiter⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -685,7 +681,6 @@ private theorem realizes_partEmitCorrStep_history : Realizes .exact
   realize [realizes_partCopyIndexedEdge]
   all_goals
     obtain ⟨⟨h16, ht1, hmc1, _, hcb_lt, hst_lt, hcopy⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -755,7 +750,6 @@ private theorem realizes_partMarkDeadStep_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, ht1, hl1, hcv_lt, hcl_lt, hd_lt⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -810,7 +804,6 @@ private theorem realizes_partWriteRoundMeta : Realizes .exact
     have h16 := h.1
     have hcm_lt := h.2.1
     have hlm_lt := h.2.2
-    have hfront := hmem.frontier_fits
     fits
 
 /-- Unfolding equation for `partWriteRoundMeta`. -/
@@ -851,7 +844,6 @@ private theorem realizes_partEmitComp : Realizes .exact
   realize [realizes_partEmitVertStep]
   all_goals
     obtain ⟨h16, hsub, hiter⟩ := h
-    have hfront := hmem.frontier_fits
     first
     | (simp only [hc, ↓reduceIte] at hiter
        exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs))
@@ -1010,7 +1002,7 @@ theorem realizes_partRoundFinish : Realizes .exact
     | (have h16 := h.1; have hu1 := h.2.1; have hnc1 := h.2.2.1
        have h2m := h.2.2.2.1; have hce := h.2.2.2.2.1
        have hbuf := h.2.2.2.2.2.1; have hcep := h.2.2.2.2.2.2.1
-       have hclp := h.2.2.2.2.2.2.2.1; have hfront := hmem.frontier_fits; fits)
+       have hclp := h.2.2.2.2.2.2.2.1; fits)
 
 /-- Unfolding equation for `partRoundFinish`. -/
 theorem partRoundFinish_def (d : PartRoundFinishArgs) : partRoundFinish d =
@@ -1156,7 +1148,6 @@ private theorem realizes_partOuterStep_history : Realizes .exact
   realize [realizes_partRunRound]
   all_goals
     obtain ⟨⟨h16, hu1, hd_lt, hrun⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [ne_eq, StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -1217,7 +1208,6 @@ private theorem realizes_partEmitRemStep_history : Realizes .exact
   realize [realizes_partCopyIndexedEdge]
   all_goals
     obtain ⟨⟨h16, he1, hr1, _, hst_lt, hcopy⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
@@ -1365,7 +1355,7 @@ theorem realizes_partitionProg : Realizes .exact
     | exact (h.2 (by assumption)).2.2.2.2.1
     | exact (h.2 (by assumption)).2.2.2.2.2.1
     | exact (h.2 (by assumption)).2.2.2.2.2.2
-    | (have h16 := h.1; have hbuf := (h.2 hc).1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; have hbuf := (h.2 hc).1; fits)
 
 /-- Unfolding equation for `partitionProg`. -/
 theorem partitionProg_def (d : PartSetupArgs) : partitionProg d =

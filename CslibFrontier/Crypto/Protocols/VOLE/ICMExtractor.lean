@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -944,13 +945,11 @@ theorem icmVerifyCall_cost (parse : Req → ICMProof d n Stmt Key Block Msg) (re
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => c) (fun _ => f)))
       (icmVerifyCall (Resp := Resp) P parse req) (f + (2 ^ d) * (c + c)) := by
   unfold icmVerifyCall
-  change IsCostBounded _ _ ((f + (2 ^ d) * (c + c)) + 0)
-  apply IsCostBounded.bind _ (fun _ => IsCostBounded.query _)
+  refine IsCostBounded.bind_zero_right ?_ (fun _ => IsCostBounded.query _)
   apply IsCostBounded.liftRight (cost₂ := Sum.elim (fun _ => c) (fun _ => f)) _ (fun _ => le_rfl)
   unfold icmVerify
   refine ((IsCostBounded.query (cost := fun _ => f) _).liftRight (fun _ => le_rfl)).bind fun z => ?_
-  change IsCostBounded _ _ (((2 ^ d) * (c + c)) + 0)
-  apply IsCostBounded.bind _ (fun _ => IsCostBounded.pure _ 0)
+  refine IsCostBounded.bind_pure ?_
   apply IsCostBounded.liftLeft (cost₁ := fun _ => c) _ (fun _ => le_rfl)
   apply isCostBounded_pi
   intro i

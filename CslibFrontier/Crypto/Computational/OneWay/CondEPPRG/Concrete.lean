@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security for conditional entropy-preserving PRGs
@@ -95,11 +93,7 @@ and its first bit is `false`; empty outputs default to `true` and are rejected).
 /-- `headZeroDistinguisher` is uniformly strict PPT on `encBool`. -/
 @[program_certificate]
 theorem isPPT_headZeroDistinguisher : IsPPT encBool headZeroDistinguisher := by
-  have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD true)
-      (encProd encUnary encBits) encBool :=
-    (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) true).comp
-      (ComputableInPolyTime.snd encUnary encBits)
-  exact (hhead.decide_eq' (.const false)).isPPTOn
+  realize_ppt [headZeroDistinguisher]
 
 private theorem ideal_headZeroDistinguisher_pmf {m : ℕ} (hm : 1 ≤ m) (n : ℕ) :
     ((BitString.uniformList m).bind fun y => ProbComp.eval (headZeroDistinguisher n y)) true =

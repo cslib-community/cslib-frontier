@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Entropy.Continuity
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.Probability.Distributions.Uniform
 
 /-!
@@ -35,19 +36,16 @@ variable {W : Type*}
 /-- The two orders of padding have the same first marginal. -/
 theorem map_fst_pad_comm (μ ν : PMF (W × W)) :
     (pad μ ν).map Prod.fst = (pad ν μ).map Prod.fst := by
-  classical
   ext x
-  simp only [pad, PMF.map_bind, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    Bool.cond_true, Bool.cond_false, PMF.map_comp, Function.comp_def,
-    PMF.uniformOfFintype_apply]
+  simp only [pad, PMF.map_bind, uniformOfFintype_bool_bind_apply, Bool.cond_true,
+    Bool.cond_false, PMF.map_comp, Function.comp_def]
   exact add_comm _ _
 
 /-- Padding a symmetric law by diagonal steps preserves symmetry. -/
 theorem pad_symm (μ ν : PMF (W × W)) (hμ : ∀ x y, μ (x, y) = μ (y, x)) (x y : W) :
     pad μ ν (x, y) = pad μ ν (y, x) := by
   classical
-  simp only [pad, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    Bool.cond_true, Bool.cond_false, PMF.map_apply]
+  simp only [pad, uniformOfFintype_bool_bind_apply, Bool.cond_true, Bool.cond_false, PMF.map_apply]
   simp [hμ x y, Prod.ext_iff, and_comm]
 
 /-- At least half the step law's conditional entropy survives padding. -/

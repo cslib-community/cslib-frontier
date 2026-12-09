@@ -113,9 +113,6 @@ theorem nextRegisters_budget {r : α → Register k → ℕ}
   | control => exact budget_const _
   | output => exact outputStep_budget act.output (hr .output)
   | head i | left i | right i =>
-    have := hr (.head i)
-    have := hr (.left i)
-    have := hr (.right i)
     cases hw : (act.workTapes i).1 <;> cases hm : (act.workTapes i).2 <;>
       simp only [nextRegisters, tapeStep, hw, hm, Option.elim] <;> space
 
@@ -126,7 +123,6 @@ theorem matchesEntry_budget {r : α → Register k → ℕ}
     (hs : ComputableInSpace symbol enc (encSilentOption encBool) S)
     (t : Instruction k State) :
     ComputableInSpace (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
-  have := hr .control
   have := inputSymbol_budget hn (hr .inputPos) hs
   have hh := budget_listAll (List.ofFn fun i : Fin k => i)
     (fun i => budget_natEq (hr (.head i)) (budget_const (symbolCode (t.2.2.1 i))))
@@ -141,6 +137,8 @@ theorem fitsB_budget {r : α → Register k → ℕ}
   simpa only [fitsB, List.all_map, Function.comp_def, id_eq] using
     budget_listAll (Finset.univ.toList : List (Register k)) (fun i => budget_natLt (hr i) hB)
 
+attribute [local fun_prop] readRegisters_budget valid_budget matchesEntry_budget fitsB_budget
+
 /-- Local edge evaluation preserves any budget covering the short arguments. -/
 theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
     (hB : ComputableInSpace B enc encNat S)
@@ -151,15 +149,10 @@ theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
     ComputableInSpace (fun a => edgeWithSymbol ntm (B a) (n a) (u a) (v a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
-  have hh := budget_boolAnd
-    (budget_natEq (hr .control) (budget_const (stateCode (none : Option State))))
-    (budget_natEq hv hu)
-  have hentry (t : Instruction k State) :=
-    let hnxt := nextRegisters_budget hn hr t.2.2.2
-    budget_boolAnd (budget_boolAnd (matchesEntry_budget hn hr hs t) (fitsB_budget hB hnxt))
-      (budget_natEq hv (pack_inSpace hB hnxt))
-  exact budget_boolAnd (budget_boolAnd (valid_budget hB hn hu) (valid_budget hB hn hv))
-    (budget_boolOr hh (budget_listAny (instructions ntm) hentry))
+  refine budget_boolAnd (by space) (budget_boolOr (by space) (budget_listAny _ fun t => by
+    have hnxt := nextRegisters_budget hn hr t.2.2.2
+    have := pack_inSpace hB hnxt
+    space))
 
 /-- The overflow test preserves any budget covering the short arguments. -/
 theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
@@ -170,11 +163,9 @@ theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
     ComputableInSpace (fun a => overflow ntm (B a) (n a) (u a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
-  have hentry (t : Instruction k State) :=
-    budget_boolAnd (matchesEntry_budget hn hr hs t)
-      (budget_finite (encC := encBool) not
-        (fitsB_budget hB (nextRegisters_budget hn hr t.2.2.2)))
-  exact budget_boolAnd (valid_budget hB hn hu) (budget_listAny (instructions ntm) hentry)
+  refine budget_boolAnd (valid_budget hB hn hu) (budget_listAny _ fun t => by
+    have := nextRegisters_budget hn hr t.2.2.2
+    space)
 
 /-- Compute the only input query in native deterministic linear workspace. -/
 theorem queryIndex_budget (hB : ComputableInSpace B enc encNat S)
@@ -188,10 +179,7 @@ theorem bad_budget (hB : ComputableInSpace B enc encNat S)
     (hu : ComputableInSpace u enc encNat S) :
     ComputableInSpace (fun a => bad (State := State) (k := k) (B a) (n a) (u a))
       enc encBool S := by
-  have hr := readRegisters_budget (k := k) hB hu
-  exact budget_boolAnd (budget_boolAnd (valid_budget hB hn hu)
-    (budget_natEq (hr .control) (budget_const (stateCode (none : Option State)))))
-    (budget_natEq (hr .output) (budget_const 1))
+  space [bad]
 
 /-- Compute the input-independent start ID from the radix. -/
 theorem startID_budget (ntm : MultiTapeNTM k Bool State)

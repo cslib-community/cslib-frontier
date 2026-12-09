@@ -16,7 +16,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -512,9 +514,7 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
       refine ⟨trivial, ?_, ?_⟩
       · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
-      · simp only [encList_cons, List.length_append, length_delimit, encBits_apply,
-          List.length_zipWith, List.length_take, hrLen]
-        lia
+      · enc_len [List.length_zipWith, List.length_take, hrLen]
     · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
       (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp
@@ -532,50 +532,19 @@ theorem isQueryBounded_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → 
   dsimp only
   split_ifs with hmatch
   · let k := GeneratorReindex.parameter ptLen m
-    have hkm : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-        (ProbOracleComp.sample (M.keyGen k)) 0 :=
-      ProbOracleComp.IsQueryBounded.sample _
-    have hhandler : ∀ km (req : Unit × List Bool) (log : List (List Bool)),
-        ProbOracleComp.IsQueryBounded ((mteCIToPrfHandler M k m km req).run log) 1 :=
-      fun km req log => by
-        unfold mteCIToPrfHandler
-        dsimp only [StateT.run]
-        split_ifs
-        · have hs0 : ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (ProbOracleComp.sample (M.sign km req.2)) 0 :=
-            ProbOracleComp.IsQueryBounded.sample _
-          have hs1 : ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (ProbOracleComp.sample (BitString.sampleList m)) 0 :=
-            ProbOracleComp.IsQueryBounded.sample _
-          have hpad : ∀ r : List Bool, ProbOracleComp.IsQueryBounded
-              (spec := fun _ : Unit × List Bool => List Bool)
-              (List.take m <$> ProbOracleComp.query ((), r)) 1 := fun _ =>
-            (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-          simpa [Nat.zero_add, Nat.add_zero] using hs0.bind fun tag => hs1.bind fun r =>
-            (hpad r).bind fun pad =>
-              OracleComp.IsCostBounded.pure
-                (let ct := r ++ List.zipWith xor pad (encProd encBits encBits (req.2, tag))
-                 (ct, ct :: log)) 0
-        · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-    have hfinal : ∀ km (out : List Bool × List (List Bool)),
-        ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-          (if (!out.2.contains out.1 && out.1.length == 2 * m) = true then do
-            let pad ← List.take m <$> ProbOracleComp.query ((), List.take m out.1)
-            pure (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1)))
-          else pure false) 1 := fun km out => by
+    refine ProbOracleComp.isCostBounded_sample_bind fun km =>
+      (ProbOracleComp.IsCostBounded.run_interpret (fun req log => ?_)
+        (hq (beq_iff_eq.mp hmatch)) []).bind fun out => ?_
+    · unfold mteCIToPrfHandler
+      dsimp only [StateT.run]
       split_ifs
-      · have hpad : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
-            (List.take m <$> ProbOracleComp.query ((), List.take m out.1)) 1 :=
-          (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-        simpa [Nat.add_zero] using hpad.bind fun pad =>
-          OracleComp.IsCostBounded.pure
-            (mtePlaintextValid M k km (List.zipWith xor pad (List.drop m out.1))) 0
-      · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
-    simpa [Nat.zero_add] using hkm.bind fun km =>
-      (ProbOracleComp.IsCostBounded.run_interpret (hhandler km) (hq (beq_iff_eq.mp hmatch))
-        []).bind (hfinal km)
-  · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le (q + 1))
+      · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_sample_bind fun _ =>
+            ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+      · exact .pure _ 1
+    · split_ifs
+      · exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
+      · exact .pure _ 1
+  · exact .pure _ (q + 1)
 
 end Cslib.Crypto

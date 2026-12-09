@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CCA
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -82,7 +81,7 @@ theorem isPPT_kemToCCAAdversary {keyLen : ℕ → ℕ} {distinguisher : OracleDi
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hdist : IsOraclePPT encBool distinguisher) :
     (kemToCCAAdversary keyLen distinguisher).IsPPT encBits :=
-  ⟨(isPPTOn_kemToPKEChoose hkeyLen).isOraclePPTOn.isOraclePPT, by ppt [kemToCCAAdversary]⟩
+  ⟨(isPPTOn_kemToPKEChoose hkeyLen).isOraclePPTOn.isOraclePPT, by realize_ppt [kemToCCAAdversary]⟩
 
 private theorem eval_cca2GameOn_kemToCCAAdversary (ctSpace : ℕ → List Bool → Bool)
     (keyLen : ℕ → ℕ)
@@ -223,24 +222,10 @@ theorem isPPTOn_kemCCAGames_encryptKeyEncaps
     IsPPTOn encUnary encBool
       (kemCCAIdealGame ctSpace keyLen keyGen (encryptKeyEncaps keyLen encrypt) decrypt
         distinguisher) := by
-  have hvalid : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => p.2.2.1.length == p.2.2.2.length)
-      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by fun_prop
-  have hspace : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => ctSpace p.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBool :=
-    hctSpace.comp (show ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => (p.1, p.2.2))
-      (encProd encUnary (encProd encBits encBits)) (encProd encUnary encBits) by fun_prop)
-  have hdecOn : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => if ctSpace p.1 p.2.2 then decrypt p.1 p.2.1 p.2.2
-        else none)
-      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) :=
-    ComputableInPolyTime.ite hspace hdecrypt (.const none)
   have hgame := isPPTOn_cca2GameOn
     (valid := fun _ _ (m₀ m₁ : List Bool) => m₀.length == m₁.length)
     (decrypt := fun n sk ct => if ctSpace n ct then decrypt n sk ct else none)
-    hvalid hkeyGen hencrypt hdecOn
+    (by realize_ppt) hkeyGen hencrypt (by realize_ppt)
     (isPPT_kemToCCAAdversary hkeyLen hdist)
   exact ⟨(hgame false).congr (fun n => eval_cca2GameOn_kemToCCAAdversary_false _ _ _ _ _ _ n),
     (hgame true).congr (fun n => eval_cca2GameOn_kemToCCAAdversary_true _ _ _ _ _ _ n)⟩

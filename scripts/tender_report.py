@@ -78,7 +78,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -760,6 +760,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, default=7, help="window for --share (default 7)")
     parser.add_argument("--ref", default="origin/main", help="history for --share")
     args = parser.parse_args(argv)
+    if args.days < 0:
+        parser.error("--days must be non-negative")
     if args.share:
         try:
             _validate_git_ref(args.ref)

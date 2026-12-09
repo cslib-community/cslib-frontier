@@ -17,6 +17,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.HashFamily.Collisions
@@ -158,13 +159,11 @@ same digest. Repeated messages alone cannot give a collision. -/
 /-- Each retained valid message costs at most `ℓ n` oracle calls, even for arbitrary replies. -/
 theorem isQueryBounded_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ → ℕ)
     (A : ℕ × ℕ → ProbComp (List (List (List Bool)))) (n : ℕ) (aux : List Bool) :
-    (xorHashWordMultiQueryReduction ℓ blockWidth width Q A n aux).IsQueryBounded (Q n * ℓ n) := by
-  rw [xorHashWordMultiQueryReduction, ← Nat.zero_add (Q n * ℓ n)]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun guesses => ?_
-  refine ((OracleComp.IsCostBounded.mapM fun m _ =>
-    isQueryBounded_xorHashWordQueries (ℓ n) (width n) m).bind fun _ => .pure _ 0).mono ?_
-  simpa only [Nat.add_zero] using
-    Nat.mul_le_mul_right (ℓ n) ((List.length_filter_le _ _).trans (List.length_take_le _ _))
+    (xorHashWordMultiQueryReduction ℓ blockWidth width Q A n aux).IsQueryBounded (Q n * ℓ n) :=
+  ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    (OracleComp.IsCostBounded.mapM fun m _ =>
+      isQueryBounded_xorHashWordQueries (ℓ n) (width n) m).bind_pure.mono
+      (Nat.mul_le_mul_right (ℓ n) ((List.length_filter_le _ _).trans (List.length_take_le _ _)))
 
 /-- The multi-query wrapper is strict oracle PPT whenever its adversary is strict PPT and
 its dimensions and list cap are polynomial-time computable in unary. -/

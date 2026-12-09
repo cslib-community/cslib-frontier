@@ -308,7 +308,7 @@ private theorem realizes_optimalMSFFinishProg : Realizes .exact
     | exact h.2.2.2 (by assumption) |>.1
     | exact h.2.2.2 (by assumption) |>.2.1
     | exact h.2.2.2 (by assumption) |>.2.2
-    | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; fits)
 
 private theorem optimalMSFFinishProg_spec {w nOrig n₀ nEnd r0 selBuf ebEnd selLen : ℕ}
     {es : List (WeightedEdge nOrig ℕ)} {accIds : List (Fin es.length)}
@@ -466,7 +466,7 @@ private theorem realizes_optimalMSFBranchA : Realizes .exact
     | exact h.2.2.1
     | exact h.2.2.2.2.1
     | exact h.2.2.2.2.2
-    | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+    | (have h16 := h.1; fits)
 
 private theorem optimalMSFBranchA_spec {w nOrig n₀ edgeBase₀ : ℕ}
     {es : List (WeightedEdge nOrig ℕ)} {es₀ : List (IndexedEdge n₀)} {s : Memory.State}
@@ -602,9 +602,7 @@ private theorem realizes_optimalMSFBranchB : Realizes .exact
     unfold optimalMSFBranchB
     realize [realizes_precomputeDTProg, realizes_pr02LoopBodyProg, realizes_optimalMSFFinishProg]
     · exact h.2.2.2.2.2.2.1
-    · have h16 := h.1; have hfront := hmem.frontier_fits; have h1 := h.2.1
-      have h2 := h.2.2.1; have h3 := h.2.2.2.1; have h4 := h.2.2.2.2.1
-      have h5 := h.2.2.2.2.2.1; have h6 := h.2.2.2.2.2.2.2.1
+    · rcases h with ⟨h16, h1, h2, h3, h4, h5, -, h6, -⟩
       fits
     · exact fun _ => h.2.2.2.2.2.2.2.2.1
     · exact h.2.2.2.2.2.2.2.2.2
@@ -960,7 +958,7 @@ theorem realizes_optimalMSFProg :
       split_ifs at h
       first
         | exact h
-        | (have h16 := h.1; have hfront := hmem.frontier_fits; fits)
+        | (have h16 := h.1; fits)
   refine hraw.consequence (fun _ _ _ _ _ h => h) fun a _ => ?_
   split_ifs <;> omega
 

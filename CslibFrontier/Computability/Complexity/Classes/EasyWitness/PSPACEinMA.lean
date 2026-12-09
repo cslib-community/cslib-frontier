@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.BestReply
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -136,13 +137,11 @@ private theorem length_encReplyInput_le {t ρ : ℕ} (a : List Bool) (h : Histor
       2 * a.length + 1 + (2 * (t * (2 * (2 * t + 1 + ρ) + 1)) + 1 + t) := by
   have h1 : (encHistory h).length ≤ h.length * (2 * (2 * t + 1 + ρ) + 1) :=
     length_encList_le (encProd encBits encBits) h (b := 2 * t + 1 + ρ) fun e he => by
-      simp only [length_encProd, encBits_apply]
       have := hent e he
-      lia
+      enc_len
   have h2 : h.length * (2 * (2 * t + 1 + ρ) + 1) ≤ t * (2 * (2 * t + 1 + ρ) + 1) :=
     Nat.mul_le_mul_right _ hh
-  simp only [encReplyInput, length_encProd, encBits_apply]
-  lia
+  enc_len [encReplyInput, encHistory] at h1 ⊢
 
 /-- **`PSPACE ⊆ MA` if `PSPACE ⊆ P/poly`** [ImpagliazzoKabanetsWigderson2002]. Every problem in
 `PSPACE` has an interactive proof (`PSPACE ⊆ IP`) whose best reply is computable in polynomial
@@ -221,8 +220,7 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
     exact List.take_of_length_le (hbestlen (a, (h, m)))
   refine ⟨delimit a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
   · rw [hℓ]
-    simp only [List.length_append, length_delimit, encBits_apply] at hw₀ ⊢
-    lia
+    enc_len at hw₀ ⊢
   · rw [acceptProb_ofHistoryFun_congr M (fun S oracle s => hreal a S oracle s)
       (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]

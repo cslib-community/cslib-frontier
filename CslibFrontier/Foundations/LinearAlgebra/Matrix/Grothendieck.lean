@@ -14,10 +14,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.ProdL2
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -212,31 +212,10 @@ section KrivineLift
 `M.PosSemidef` satisfies `M = B * Bᵀ` for some `B : Matrix ι ι ℝ`. -/
 private theorem exists_mul_transpose_self_of_posSemidef {ι : Type*} [Fintype ι] {M : Matrix ι ι ℝ}
     (hM : M.PosSemidef) : ∃ B : Matrix ι ι ℝ, ∀ i j, ∑ k, B i k * B j k = M i j := by
-  classical
-  have hH : M.IsHermitian := hM.isHermitian
-  let ev : ι → ℝ := hH.eigenvalues
-  let U : Matrix ι ι ℝ := (hH.eigenvectorUnitary : Matrix ι ι ℝ)
-  let B : Matrix ι ι ℝ := Matrix.of fun i k => U i k * √(ev k)
-  refine ⟨B, fun i j => ?_⟩
-  have hspec := congrFun (congrFun hH.spectral_theorem i) j
-  simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-    Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, star_trivial,
-    Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq] at hspec
-  rw [hspec]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  have hinner : ∑ x : ι, U i x * (if x = k then ev x else 0) = U i k * ev k := by
-    rw [Finset.sum_eq_single k]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact (h (Finset.mem_univ k)).elim
-  change B i k * B j k = (∑ x : ι, U i x * (if x = k then ev x else 0)) * U j k
-  rw [hinner]
-  have hev0 : 0 ≤ ev k := hM.eigenvalues_nonneg k
-  have hsq : √(ev k) * √(ev k) = ev k := Real.mul_self_sqrt hev0
-  simp only [B, Matrix.of_apply]
-  calc U i k * √(ev k) * (U j k * √(ev k))
-      = U i k * (√(ev k) * √(ev k)) * U j k := by ring
-    _ = U i k * ev k * U j k := by rw [hsq]
+  obtain ⟨w, hw⟩ := hM.exists_gram_vectors (Equiv.refl ι)
+  refine ⟨Matrix.of fun i k => (w i).ofLp k, fun i j => ?_⟩
+  simpa only [Matrix.of_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial,
+    mul_comm] using hw i j
 
 /-- **Krivine's finite-dimensional sine-lift** [Krivine1979]: for any unit vectors `u i` (`i : m`)
 and `v j` (`j : n`) in a real inner product space `H`, there exist unit vectors `X i, Y j` in
