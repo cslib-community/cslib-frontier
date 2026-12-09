@@ -12011,6 +12011,7 @@ public import CslibFrontier.Computability.Communication.Lifting.DensitySimulatio
 public import CslibFrontier.Computability.QueryComplexity.Quantum.DeutschJozsa
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Asymptotics
 public import CslibFrontier.Crypto.Computational.ElGamal.StronglyUnpredictable
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Theorem58
 public import CslibFrontier.Computability.Complexity.Classes.NP.UniversalSearch
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamsonCurve
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity

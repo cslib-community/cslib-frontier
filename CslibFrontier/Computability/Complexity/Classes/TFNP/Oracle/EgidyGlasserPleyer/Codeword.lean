@@ -69,7 +69,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 @[expose] def stageCeil (n : ℕ) : ℕ := stage (Nat.clog 2 (Nat.clog 2 n))
 
 /-- `n ≤ s_k` exactly when `⌈log₂ ⌈log₂ n⌉⌉ ≤ k`. -/
-private theorem le_stage_iff {n k : ℕ} : n ≤ stage k ↔ Nat.clog 2 (Nat.clog 2 n) ≤ k := by
+theorem le_stage_iff {n k : ℕ} : n ≤ stage k ↔ Nat.clog 2 (Nat.clog 2 n) ≤ k := by
   rw [stage, ← Nat.clog_le_iff_le_pow one_lt_two, ← Nat.clog_le_iff_le_pow one_lt_two]
 
 /-- `stageCeil n` is the smallest stage at least `n`: the specification of the function computed in
