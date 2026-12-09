@@ -5209,7 +5209,6 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.ProofOfKnowledge
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryDefs
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI.General
@@ -11101,7 +11100,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryBCS
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.MaxCost
 public import CslibFrontier.Probability.PMF.ToReal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
@@ -11753,7 +11751,6 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryBridge
 public import CslibFrontier.Foundations.Combinatorics.Lautemann
 public import CslibFrontier.GameTheory.Congestion.Weighted
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.OrTree
@@ -11911,7 +11908,6 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import CslibFrontier.Foundations.Computability.RecursiveInRecursion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Weights
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinarySoundness
 public import CslibFrontier.Computability.Pebbling.BlackWhiteBinaryTree
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 public import CslibFrontier.Computability.Circuit.Rational.Rectangular
