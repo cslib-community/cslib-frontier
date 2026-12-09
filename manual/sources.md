@@ -1620,6 +1620,20 @@ Also checked against the text of the authors' PDF on 2026-12-01: §2.7.2 "The po
 [BoundedReal.lean](../CslibFrontier/Foundations/Analysis/ODE/BoundedReal.lean) and [PositiveReal.lean](../CslibFrontier/Foundations/Analysis/ODE/PositiveReal.lean) prove only the soundness directions of the bounded-real and positive-real lemmas, for a possibly singular positive semidefinite `P` and without minimality, with the frequency-domain conclusions on the imaginary axis `s = i ω` rather than on `Re s > 0`; the converses, which the book states for stable minimal systems, are not formalized.
 [ImpulseBounds.lean](../CslibFrontier/Foundations/Analysis/ODE/ImpulseBounds.lean), [Hurwitz.lean](../CslibFrontier/Foundations/Analysis/ODE/Hurwitz.lean) and [ImpulseCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/ImpulseCertificate.lean) cite the book by section only (§1.2, §2.7, §5.1.3 and §6.2); those locators were not rechecked in this pass.
 
+<a id="boylechandrangilboaguptaishaikumarrathee2021"></a>
+## boylechandrangilboaguptaishaikumarrathee2021
+
+Elette Boyle, Nishanth Chandran, Niv Gilboa, Divya Gupta, Yuval Ishai, Nishant Kumar and Mayank Rathee.
+"Function Secret Sharing for Mixed-Mode and Fixed-Point Secure Computation."
+*Advances in Cryptology -- EUROCRYPT 2021*, LNCS 12697, 871–900, Springer, 2021 (bibliography key `BoyleChandranGilboaGuptaIshaiKumarRathee2021`). https://doi.org/10.1007/978-3-030-77886-6_30 . Bibliographic metadata checked via DOI and secondary summaries on 2026-12-09 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal figure, section, or theorem locators are asserted.
+
+<a id="boylegilboaishai2016"></a>
+## boylegilboaishai2016
+
+Elette Boyle, Niv Gilboa and Yuval Ishai.
+"Function Secret Sharing: Improvements and Extensions."
+*Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security (CCS 2016)*, 1292–1303, ACM, 2016 (bibliography key `BoyleGilboaIshai2016`). https://doi.org/10.1145/2976749.2978429 . Bibliographic metadata checked via DOI and secondary summaries on 2026-12-09 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal figure, section, or theorem locators are asserted.
+
 <a id="bracha1987"></a>
 ## bracha1987
 
