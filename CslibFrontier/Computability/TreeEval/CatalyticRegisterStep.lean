@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.RingTheory.IntegralDomain
 import Mathlib.Tactic.Linarith
@@ -201,10 +202,8 @@ theorem sum_lagrangeZeroWeight_eval_mul_add {m : ℕ} (α : Fin m ↪ Kˣ)
     funext i
     rw [zero_mul, zero_add]
   have hg_deg : g.degree < (Finset.univ : Finset (Fin m)).card := by
-    rw [Finset.card_univ, Fintype.card_fin]
-    have hnat : g.natDegree < m :=
-      (FiniteField.natDegree_eval₂_line_le p τ x).trans_lt hp
-    exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hnat)
+    have := FiniteField.natDegree_eval₂_line_le p τ x
+    nat_degree
   have hinterp := Lagrange.eval_eq_sum_eval_basis_mul_eval (injOn_coe_units α) hg_deg 0
   rw [hg_zero] at hinterp
   exact (Finset.sum_congr rfl fun s _ => by rw [lagrangeZeroWeight, hg_eval]).trans hinterp.symm

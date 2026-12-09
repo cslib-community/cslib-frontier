@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
@@ -897,10 +898,8 @@ private theorem partialTraceRight_qip3_initStep {Anc : Type*} [Fintype Anc] [Dec
     have hpt_init := congrFun (congrFun hinit m₁) m₂
     simp only [partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
       kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply] at hpt_init ⊢
-    rw [← hpt_init, Finset.mul_sum]
-    exact sum_congr rfl fun r _ => by
-      simp only [star_mul']
-      ring
+    rw [← hpt_init]
+    sum_ring [star_mul']
   ext v₁ v₂
   have hre :
       partialTraceRight (pureState (reindexVec (Equiv.prodAssoc VReg MReg _) φ_joint)) v₁ v₂ =
@@ -1205,11 +1204,9 @@ private theorem re_trace_rieszHermitian_mul {ι : Type*} [Fintype ι] [Decidable
   have hswap2 :
       ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im =
       -(∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im) := by
-    rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
-    refine sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_neg_distrib]
-    refine sum_congr rfl fun j _ => ?_
-    rw [(hsym i j).2]; ring
+    rw [Finset.sum_comm]
+    refine (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by rw [(hsym i j).2]).trans ?_
+    sum_ring
   have hsplit :
       (∑ i : ι, ∑ j : ι,
         ((g (Matrix.single j i 1) + g (Matrix.single i j 1)) / 2 * (A i j).re +
@@ -1218,18 +1215,9 @@ private theorem re_trace_rieszHermitian_mul {ι : Type*} [Fintype ι] [Decidable
        ∑ i : ι, ∑ j : ι, g (Matrix.single i j 1) * (A i j).re) / 2 +
       (∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im -
        ∑ i : ι, ∑ j : ι, g (Matrix.single j i Complex.I) * (A i j).im) / 2 := by
-    simp only [Finset.sum_add_distrib, add_div, sub_div, add_mul, sub_mul, div_mul_eq_mul_div,
-      Finset.sum_sub_distrib, ← Finset.sum_div]
+    sum_ring
   rw [hsplit, hswap1, hswap2]
-  have hrhs :
-      (∑ i : ι, ∑ j : ι,
-        ((A i j).re * g (fun a b => Matrix.single i j (1 : ℂ) a b) +
-         (A i j).im * g (fun a b => Matrix.single i j Complex.I a b))) =
-      (∑ i : ι, ∑ j : ι, g (Matrix.single i j 1) * (A i j).re) +
-      (∑ i : ι, ∑ j : ι, g (Matrix.single i j Complex.I) * (A i j).im) := by
-    simp only [Finset.sum_add_distrib, mul_comm]
-  rw [hrhs]
-  ring
+  sum_ring
 
 /-- Cone of triples `(A₁, A₂, t)` admitting an off-diagonal block `X` with `[[A₁, X], [Xᴴ, A₂]] ≥ 0`
 and `t ≤ Re Tr(X)`. -/
@@ -1454,11 +1442,8 @@ private theorem riesz_of_blockCone_functional
     linarith [mul_comm t (f (0, 0, 1))]
   have htr_outer (W : Matrix VReg VReg ℂ) (x : VReg → ℂ) :
       (W * vecMulVec x (star x)).trace = star x ⬝ᵥ (W *ᵥ x) := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply, dotProduct,
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, vecMulVec_apply, dotProduct,
       Matrix.mulVec, Pi.star_apply]
-    refine sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun j _ => by ring
   have hquad (x y : VReg → ℂ) :
       α * (star y ⬝ᵥ x).re ≤ (star x ⬝ᵥ (W₁ *ᵥ x)).re + (star y ⬝ᵥ (W₂ *ᵥ y)).re := by
     have hmem : ((vecMulVec x (star x) : VReg → VReg → ℂ),
@@ -2080,11 +2065,8 @@ private theorem channel2_op_le_scalar (V : QIPVerifier 3 VReg MReg)
                 rw [← Matrix.mul_assoc (Z₂ ⊗ₖ 1), Matrix.trace_mul_comm]
                 simp only [Matrix.mul_assoc]
             _ = star u.ofLp ⬝ᵥ ((U1 * (Z₂ ⊗ₖ 1) * U1ᴴ) *ᵥ u.ofLp) := by
-                simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply,
+                sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, pureState_apply,
                   dotProduct, Matrix.mulVec, Pi.star_apply]
-                refine sum_congr rfl fun a _ => ?_
-                conv_rhs => rw [Finset.mul_sum]
-                exact sum_congr rfl fun b _ => by ring
         rwa [← htr_eq]
       rw [hxy]
       exact hle.trans (mul_le_mul_of_nonneg_left hynorm_le hμ₂)
@@ -2178,28 +2160,7 @@ private theorem inner_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fint
       ∑ m : κ, ∑ p : τ, ∑ v₁ : ι, ∑ v₂ : ι,
         (M₂ᴴ * M₁) v₂ v₁ * (ψ₁.ofLp ((v₁, m), p) * star (ψ₂.ofLp ((v₂, m), p))) := by
   simp only [PiLp.inner_apply, RCLike.inner_apply, liftVOp, Fintype.sum_prod_type]
-  rw [Finset.sum_comm]
-  conv_lhs =>
-    arg 2; ext m; rw [Finset.sum_comm]
-  refine sum_congr rfl fun m _ => sum_congr rfl fun p _ => ?_
-  have hterm (v : ι) :
-      (∑ v₁, M₁ v v₁ * ψ₁.ofLp ((v₁, m), p)) *
-        (starRingEnd ℂ) (∑ v₂, M₂ v v₂ * ψ₂.ofLp ((v₂, m), p)) =
-      ∑ v₁, ∑ v₂,
-        (star (M₂ v v₂) * M₁ v v₁) * (ψ₁.ofLp ((v₁, m), p) * star (ψ₂.ofLp ((v₂, m), p))) := by
-    simp only [map_sum, map_mul, Finset.sum_mul, Finset.mul_sum, Complex.star_def]
-    rw [Finset.sum_comm]
-    refine sum_congr rfl fun v₁ _ => sum_congr rfl fun v₂ _ => by ring
-  simp_rw [hterm]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun v₁ _ => ?_
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun v₂ _ => ?_
-  rw [← Finset.sum_mul]
-  have hmul : (∑ v : ι, star (M₂ v v₂) * M₁ v v₁) = (M₂ᴴ * M₁) v₂ v₁ := by
-    rw [Matrix.mul_apply]
-    rfl
-  rw [hmul]
+  sum_ring [map_sum, map_mul, Complex.star_def, Matrix.mul_apply, conjTranspose_apply]
 
 private theorem norm_sq_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fintype τ]
     (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
@@ -2213,26 +2174,8 @@ private theorem norm_sq_liftVOp {ι κ τ : Type*} [Fintype ι] [Fintype κ] [Fi
       (∑ m : κ, ∑ p : τ, ∑ v₁ : ι, ∑ v₂ : ι,
         (Mᴴ * M) v₂ v₁ * (ψ.ofLp ((v₁, m), p) * star (ψ.ofLp ((v₂, m), p)))) =
       ((Mᴴ * M) * partialTraceRight (partialTraceRight (pureState ψ))).trace := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, partialTraceRight_apply,
-      pureState_apply, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext p
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext v₁
-      rw [Finset.sum_comm]
-      arg 2
-      ext p
-      rw [Finset.sum_comm]
-    conv_lhs =>
-      arg 2
-      ext v₁
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
+    sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, partialTraceRight_apply,
+      pureState_apply]
   rw [h2] at h1
   simpa only [Complex.ofReal_re] using congrArg Complex.re h1
 
@@ -2284,12 +2227,9 @@ private theorem partialTraceRight_qip3_afterP {V' M' P' : Type*}
       partialTraceRight_kronecker_one_mul]
     congr 2
     ext ⟨v₁, m₁⟩ ⟨v₂, m₂⟩
-    simp only [UnitaryProver.initVec, show (3 : ℕ) % 2 = 1 by decide, ↓reduceIte,
+    sum_ring [UnitaryProver.initVec, show (3 : ℕ) % 2 = 1 by decide, ↓reduceIte,
       partialTraceRight_apply, pureState_apply, reindexVec_apply, prodState_apply,
-      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, Finset.mul_sum]
-    exact sum_congr rfl fun p _ => by
-      simp only [star_mul']
-      ring
+      kroneckerMap_apply, Equiv.symm_symm, Equiv.prodAssoc_apply, star_mul']
   rw [hpt_joint]
   rfl
 
@@ -2398,13 +2338,8 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
         (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Z₂)).isHermitian.eq, ← kronPow_mul,
         cfc_sqrt_mul_posDefInvSqrt hZ₂_pd, kronPow_one]
     rw [inner_liftVOp, hBA]
-    simp only [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
+    sum_ring [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
       ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ite_true, Complex.star_def]
-    conv_lhs =>
-      arg 2
-      ext m
-      rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
   have hbound1 : ‖liftVOp Aop φ₁_afterP‖ ^ 2 ≤ μ₁ ^ k := by
     have hAA : Aopᴴ * Aop = kronPow (posDefInv hZ₂_pd) k := by
       dsimp only [Aop]

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Expand
 import Mathlib.Algebra.Polynomial.Roots
@@ -662,8 +662,7 @@ private theorem card_filter_poly_eq_le {a : ℕ} (u v : Fin a → F) (hne : u �
   calc _ ≤ P.roots.toFinset.card := Finset.card_le_card hsub
     _ ≤ P.roots.card := Multiset.toFinset_card_le _
     _ ≤ P.natDegree := card_roots' P
-    _ ≤ a - 1 := natDegree_sum_le_of_forall_le _ _ fun r _ =>
-        (natDegree_monomial_le _).trans (Nat.le_sub_one_of_lt r.isLt)
+    _ ≤ a - 1 := by nat_degree
 
 /-- **Integer-weighted curve union bound**: given `a ≥ 1`, integer weights `W : ι → ℕ`, and two
 degree-`(a - 1)` curves `u, v : Fin a → ι → F`, if more than `(a - 1) * |{i | 0 < W i}|` scalars

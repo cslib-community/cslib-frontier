@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Polynomial
 public import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Sums of low-degree polynomials over the units of a finite field
@@ -75,11 +76,8 @@ polynomial of degree at most the total degree. -/
 theorem natDegree_eval₂_line_le {ι : Type*} (p : MvPolynomial ι K) (τ x : ι → K) :
     (p.eval₂ C fun i => C (τ i) * X + C (x i)).natDegree ≤ p.totalDegree := by
   rw [MvPolynomial.eval₂_eq]
-  refine natDegree_sum_le_of_forall_le _ _ fun s hs =>
-    (natDegree_C_mul_le _ _).trans <| (natDegree_prod_le _ _).trans ?_
-  calc _ ≤ ∑ i ∈ s.support, s i := Finset.sum_le_sum fun i _ =>
-        natDegree_pow_le.trans ((Nat.mul_le_mul_left _ natDegree_linear_le).trans_eq (mul_one _))
-    _ ≤ p.totalDegree := by simpa [Finsupp.sum] using MvPolynomial.le_totalDegree hs
+  nat_degree
+  simpa [Finsupp.sum] using MvPolynomial.le_totalDegree ‹_›
 
 omit [Fintype K] in
 /-- Evaluating the univariate restriction of `p` to the line `t ↦ t • τ + x` at `t` evaluates `p`

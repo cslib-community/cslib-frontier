@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GGM.Security
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete double-hybrid bounds for the GGM PRF
@@ -64,21 +64,10 @@ theorem isPPT_spliceDistinguisher {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary)
     (depth split count : ℕ) :
-    IsPPT encBool (spliceDistinguisher generator adversary depth split count) := by
-  have htest : IsPPTOn (encProd (encProd encUnary encBits) (encList encBits)) encBool
-      (fun p => sampleGame generator adversary p.1.1 depth p.2) :=
-    isPPTOn_sampleGame hgenerator (by polytime) (by polytime) (by polytime) hadversary
-  have hrepl : IsPPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => BitString.sampleList (2 * p.1)) := by
-    have hmul : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-        (encProd encUnary encBits) encUnary := by fun_prop
-    exact hmul.sampleList
-  have horig : IsPPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => generator <$> BitString.sampleList p.1) := by
-    have hfst : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-        (encProd encUnary encBits) encUnary := by fun_prop
-    exact hfst.sampleList.map hgenerator
-  exact isPPTOn_spliceTest hrepl horig (by fun_prop) (by fun_prop) htest (by polytime)
+    IsPPT encBool (spliceDistinguisher generator adversary depth split count) :=
+  isPPTOn_spliceTest (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (isPPTOn_sampleGame hgenerator (by realize_ppt) (by realize_ppt) (by realize_ppt) hadversary)
+    (by realize_ppt)
 
 /-! ### Unconditional double-hybrid bound -/
 

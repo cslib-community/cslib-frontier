@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.RSAHalfPredicate
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -108,12 +109,8 @@ private theorem eval_mapM_cons_apply {α β : Type} (f : α → ProbComp β)
     ProbComp.eval ((a :: list).mapM f) (y :: ys) =
       ProbComp.eval (f a) y * ProbComp.eval (list.mapM f) ys := by
   rw [List.mapM_cons]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply,
-    List.cons.injEq]
-  rw [tsum_eq_single y (fun b hb => by simp [hb.symm])]
-  congr 1
-  rw [tsum_eq_single ys (fun bs hbs => by simp [hbs.symm])]
-  simp
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  exact Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => List.cons.inj h
 
 private theorem one_le_eval_mapM_add_sum_false {α : Type}
     (f : α → ProbComp Bool) (g : α → Bool) :

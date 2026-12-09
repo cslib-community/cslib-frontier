@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.HessIBS
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Concrete security bounds and nonce-reuse attack for Hess IBS
@@ -149,10 +150,9 @@ theorem isQueryBounded_hessNonceReuseForger {q : ℕ} {G₁ G₂ GT M : Type}
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q)
     (m₁ m₂ target : M) (k₃ : ZMod q) :
     (hessNonceReuseForger P H m₁ m₂ target k₃).IsQueryBounded 2 := by
-  simpa [hessNonceReuseForger] using
-    (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => Signature G₁ q) m₁).bind fun _ =>
-      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : M => Signature G₁ q) m₂).bind fun _ =>
-        IsCostBounded.pure _ 0
+  unfold hessNonceReuseForger
+  refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
 
 /-- `hessNonceReuseForger` never queries the challenge message `target` when `m₁ ≠ target` and
 `m₂ ≠ target`. -/

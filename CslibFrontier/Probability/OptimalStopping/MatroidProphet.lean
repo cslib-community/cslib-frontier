@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Matroid.Circuit
@@ -127,14 +128,10 @@ noncomputable def piFintype (μ : E → PMF α) : PMF (E → α) :=
 /-- Pushing `piFin (μ ∘ σ)` along `σ.symm` has product masses `∏ x, μ x (w x)`. -/
 private theorem map_piFin_apply (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) (w : E → α) :
     ((piFin (fun i => μ (σ i))).map fun v x => v (σ.symm x)) w = ∏ x, μ x (w x) := by
-  rw [PMF.map_apply, tsum_eq_single (fun i => w (σ i))]
-  · simp only [Equiv.apply_symm_apply, ↓reduceIte, piFin_apply]
-    exact Fintype.prod_equiv σ (fun i => μ (σ i) (w (σ i))) (fun x => μ x (w x)) fun _ => rfl
-  · intro v hv
-    refine ite_eq_right fun h => absurd ?_ hv
-    funext i
-    have hi := congrFun h (σ i)
-    simpa using hi.symm
+  rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := fun i => w (σ i))
+      (funext fun x => by simp) fun v _ h => funext fun i => by simpa using congrFun h (σ i),
+    piFin_apply]
+  exact Fintype.prod_equiv σ (fun i => μ (σ i) (w (σ i))) (fun x => μ x (w x)) fun _ => rfl
 
 /-- Each weight vector has mass equal to the product of its coordinate masses. -/
 @[simp] theorem piFintype_apply (μ : E → PMF α) (w : E → α) :

@@ -54,23 +54,20 @@ variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 
 omit [CharZero F] in
 private theorem natDegree_logDenom_le : (logDenom F n).natDegree ≤ n := by
-  rw [logDenom]
-  nat_degree
+  nat_degree [logDenom]
 
 omit [CharZero F] in
 private theorem natDegree_logCoeff_le (i : Fin n) : (logCoeff F n i).natDegree ≤ n := by
-  rw [logCoeff]
-  nat_degree
+  nat_degree [logCoeff]
 
 omit [CharZero F] in
 /-- `D` raises the degree in `t` of every coefficient by at most `n`. -/
 private theorem natDegree_coeff_logDeriv_le {g : MvPolynomial (Fin n) F[X]} {k : ℕ}
     (h : ∀ μ, (g.coeff μ).natDegree ≤ k) (μ : Fin n →₀ ℕ) :
     ((logDeriv F n g).coeff μ).natDegree ≤ k + n := by
-  rw [coeff_logDeriv]
   have := natDegree_logDenom_le (F := F) (n := n)
   have := natDegree_logCoeff_le (F := F) (n := n)
-  nat_degree
+  nat_degree [coeff_logDeriv]
 
 omit [CharZero F] in
 private theorem natDegree_coeff_iterate_logDeriv_le (p : MvPolynomial (Fin n) F) (m : ℕ)
@@ -87,8 +84,7 @@ omit [CharZero F] in
 rows. -/
 private theorem natDegree_det_le {r : ℕ} (N : Matrix (Fin r) (Fin r) F[X]) (b : Fin r → ℕ)
     (h : ∀ i j, (N i j).natDegree ≤ b i) : N.det.natDegree ≤ ∑ i, b i := by
-  rw [det_apply']
-  nat_degree
+  nat_degree [det_apply']
   exact (Equiv.sum_comp _ b).le
 
 variable {V : Submodule F (MvPolynomial (Fin n) F)}

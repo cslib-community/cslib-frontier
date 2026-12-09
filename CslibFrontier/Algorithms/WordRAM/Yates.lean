@@ -14,11 +14,13 @@ public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 public import CslibFrontier.DataStructure.StateTransition
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Signed
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -363,57 +365,43 @@ private word_enc_structure encPassArgs : PassArgs where
 
 private instance : WordEncoding PassArgs := ⟨3, encPassArgs⟩
 
-private def passStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : PassArgs × ℕ) : Memory.Prog ℕ := do
-  let env := Prod.fst x
-  let p := Prod.snd x
+private def passBody (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : PassArgs × ℕ) : Memory.Prog Unit := do
+  let (env, p) := x
   let lo := env.base + loIdx env.step p
   let hi := env.base + hiIdx env.step p
   let vHi ← Memory.read hi
   let vLo ← Memory.read lo
   let vNew ← opProg (vHi, vLo)
   Memory.write hi vNew
-  pure (p + 1)
 
-private abbrev PassStepSafe (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop)
+private abbrev PassBodySafe (opSafe : ℕ → ℕ × ℕ → Memory.State → Prop)
     (w : ℕ) (x : PassArgs × ℕ) (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let p := Prod.snd x
+  let (env, p) := x
   let lo := env.base + loIdx env.step p
   let hi := env.base + hiIdx env.step p
-  env.step ≠ 0 ∧ Fits w hi ∧ Fits w (p + 1) ∧ opSafe w (s.mem hi, s.mem lo) s
+  env.step ≠ 0 ∧ Fits w hi ∧ opSafe w (s.mem hi, s.mem lo) s
 
-private theorem passStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
+private theorem passBody_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
     {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
     (hop : Realizes .exact opProg (appendWords wordWords wordWords) wordWords opSafe
       (fun _ _ => 0)) :
-    Realizes .exact (passStep opProg) (appendWords encPassArgs wordWords) wordWords
-      (PassStepSafe opSafe) (fun _ _ => 0) := by
-  unfold passStep hiIdx loIdx
+    Realizes .exact (passBody opProg) WordEncoding.encode WordEncoding.encode
+      (PassBodySafe opSafe) (fun _ _ => 0) := by
+  unfold passBody hiIdx loIdx
   realize [hop]
   all_goals
+    rcases h with ⟨hstep, hhi, hop'⟩
     first
-    | exact h.1
-    | exact h.2.1
-    | exact h.2.2.1
-    | exact h.2.2.2
-    | exact h.2.1.of_le (by
+    | exact hstep
+    | exact hhi
+    | exact hop'
+    | exact hhi.of_le (by
         unfold hiIdx loIdx
         have := Nat.div_mul_le_self d.2 d.1.step
         omega)
 
-private def passProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (a : PassArgs) : Memory.Prog ℕ :=
-  iterate (passStep opProg) a a.half 0
-
-private theorem passProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
-    {opSafe : ℕ → ℕ × ℕ → Memory.State → Prop}
-    (hop : Realizes .exact opProg (appendWords wordWords wordWords) wordWords opSafe
-      (fun _ _ => 0)) :
-    Realizes .exact (passProg opProg) encPassArgs wordWords
-      (fun w a s => iterationSafe (passStep opProg) (PassStepSafe opSafe) w a a.half 0 s)
-      (fun _ _ => 0) := by
-  unfold passProg
-  realize [passStep_realizes hop]
-  exact h
+private def passProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (a : PassArgs) : Memory.Prog Unit :=
+  forRangeProg (passBody opProg) a a.half
 
 private structure OuterArgs where
   base : ℕ
@@ -427,7 +415,7 @@ private instance : WordEncoding OuterArgs := ⟨2, encOuterArgs⟩
 private def outerStep (opProg : ℕ × ℕ → Memory.Prog ℕ) (x : OuterArgs × ℕ) : Memory.Prog ℕ := do
   let env := Prod.fst x
   let step := Prod.snd x
-  let _ ← passProg opProg ⟨env.base, step, env.half⟩
+  passProg opProg ⟨env.base, step, env.half⟩
   pure (step + step)
 
 private abbrev OuterStepSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
@@ -435,7 +423,7 @@ private abbrev OuterStepSafe (opProg : ℕ × ℕ → Memory.Prog ℕ)
     (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let step := Prod.snd x
-  iterationSafe (passStep opProg) (PassStepSafe opSafe) w ⟨env.base, step, env.half⟩ env.half 0 s ∧
+  forRangeSafe (passBody opProg) (PassBodySafe opSafe) w ⟨env.base, step, env.half⟩ env.half s ∧
     Fits w (step + step)
 
 private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
@@ -444,8 +432,8 @@ private theorem outerStep_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
       (fun _ _ => 0)) :
     Realizes .exact (outerStep opProg) (appendWords encOuterArgs wordWords) wordWords
       (OuterStepSafe opProg opSafe) (fun _ _ => 0) := by
-  unfold outerStep
-  realize [passProg_realizes hop]
+  unfold outerStep passProg
+  realize [realizes_forRangeProg (passBody_realizes hop) (fun _ _ => by prog_cost [passBody])]
   all_goals first | exact h.1 | exact h.2
 
 private def butterflyProg (opProg : ℕ × ℕ → Memory.Prog ℕ) (n : ℕ) : Memory.Prog ℕ := do
@@ -511,20 +499,20 @@ private theorem passProg_spec {w base n : ℕ}
     (hfit_addr : Fits w (base + 2 ^ n))
     (harr : ∀ k : Fin (2 ^ n), s₀.mem (base + k.val) = prev k) :
     let a : PassArgs := ⟨base, 2 ^ i.val, 2 ^ (n - 1)⟩
-    iterationSafe (passStep opProg) (PassStepSafe opSafe) w a a.half 0 s₀ ∧
+    forRangeSafe (passBody opProg) (PassBodySafe opSafe) w a a.half s₀ ∧
       Memory.FramedTriple w s₀ (passProg opProg a) (3 * 2 ^ (n - 1)) (Set.Ico base (base + 2 ^ n))
-        fun _ t => t.frontier = s₀.frontier ∧
+        fun () t => t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) = tablePass opWord prev i k := by
   intro a
-  simp only [a]
+  simp only [a, passProg]
   let next := tablePass opWord prev i
-  refine Memory.FramedTriple.iterate (fun p cur t => cur = p ∧ t.frontier = s₀.frontier ∧
+  refine forRangeProg_framed
+    (fun p t => t.frontier = s₀.frontier ∧
       ∀ k : Fin (2 ^ n),
         t.mem (base + k.val) = if ∃ r < p, hiIdx (2 ^ i.val) r = k.val then next k else prev k)
-    ⟨rfl, rfl, fun k => by simpa using harr k⟩ (fun p hp cur s ⟨hcur, hs_fr, hs_arr⟩ _ => ?_)
-    fun _ s' ⟨_, hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
-  · subst cur
-    have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
+    ⟨rfl, fun k => by simpa using harr k⟩ (fun p hp s ⟨hs_fr, hs_arr⟩ _ => ?_)
+    fun s' ⟨hs'_fr, harr'⟩ _ => ⟨hs'_fr, fun k => ?_⟩
+  · have hhi_lt : hiIdx (2 ^ i.val) p < 2 ^ n := hiIdx_lt_two_pow i.isLt hp
     have hlo_lt : loIdx (2 ^ i.val) p < 2 ^ n :=
       lt_trans (loIdx_lt_hiIdx (Nat.two_pow_pos i.val) p) hhi_lt
     let kHi : Fin (2 ^ n) := ⟨hiIdx (2 ^ i.val) p, hhi_lt⟩
@@ -552,13 +540,10 @@ private theorem passProg_spec {w base n : ℕ}
           (Nat.pow_lt_pow_right (by norm_num) i.isLt)⟩ : Fin (2 ^ n)) = kLo :=
         Fin.ext (hiIdx_xor_two_pow i.val p)
       rw [hxor]
-    have hfit_p1 : Fits w (p + 1) := hfit_addr.of_le (by
-      have : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
-      omega)
-    refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hfit_p1, hop_safe⟩, ?_⟩
-    unfold passStep
+    refine ⟨⟨Nat.ne_of_gt (Nat.two_pow_pos i.val), by region_omega, hop_safe⟩, ?_⟩
+    unfold passBody
     framed_triple
-    · refine ⟨rfl, hs_fr, fun k => ?_⟩
+    · refine ⟨hs_fr, fun k => ?_⟩
       simp only [hmem_hi, hmem_lo, hnext_hi]
       by_cases hk : k = kHi
       · have hex : ∃ r < p + 1, hiIdx (2 ^ i.val) r = k.val := ⟨p, Nat.lt_succ_self p, by rw [hk]⟩

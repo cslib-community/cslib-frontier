@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Interactive.Sequential
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -149,33 +150,23 @@ private theorem natDegree_aeval_le (k : Fin n) (φ : Fin n → Polynomial F)
     (hφ : ∀ j, j ≠ k → (φ j).natDegree = 0) (hk : (φ k).natDegree ≤ 1) :
     (MvPolynomial.aeval φ P).natDegree ≤ P.degreeOf k := by
   conv_lhs => rw [P.as_sum, map_sum]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-  rw [MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  refine le_trans ?_ (MvPolynomial.monomial_le_degreeOf k hm)
-  calc ∑ j ∈ m.support, ((φ j) ^ m j).natDegree
-      ≤ ∑ j ∈ m.support, if k = j then m j else 0 := by
-        refine Finset.sum_le_sum fun j _ => Polynomial.natDegree_pow_le.trans ?_
-        by_cases hj : k = j
-        · subst hj
-          simpa only [ite_true, mul_one] using Nat.mul_le_mul_left (m k) hk
-        · rw [hφ j (Ne.symm hj), mul_zero]
-          exact Nat.zero_le _
-    _ ≤ m k := by
-        rw [Finset.sum_ite_eq]
-        split_ifs <;> simp
+  simp_rw [MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq, Finsupp.prod]
+  nat_degree
+  rename_i m hm
+  rw [Finset.sum_eq_single k (fun j _ hjk => by simp [hφ j hjk])
+    (fun hk0 => by simp [Finsupp.notMem_support_iff.mp hk0])]
+  exact ((Nat.mul_le_mul_left _ hk).trans_eq (mul_one _)).trans
+    (MvPolynomial.monomial_le_degreeOf k hm)
 
 omit [Fintype F] [DecidableEq F] in
 /-- The round polynomial has degree at most `d`. -/
 theorem natDegree_roundPoly_le (hP : ∀ j, P.degreeOf j ≤ d) {i : ℕ} (hi : i < n)
-    (r : Fin i → F) : (roundPoly P r).natDegree ≤ d :=
-  Polynomial.natDegree_sum_le_of_forall_le _ _ fun _ _ =>
-    (natDegree_aeval_le P ⟨i, hi⟩ _
-      (fun j hj => by
-        have := Fin.val_ne_of_ne hj
-        split_ifs <;> exact Polynomial.natDegree_C _)
-      (by simp)).trans (hP _)
+    (r : Fin i → F) : (roundPoly P r).natDegree ≤ d := by
+  unfold roundPoly
+  nat_degree
+  refine (natDegree_aeval_le P ⟨i, hi⟩ _ (fun j hj => ?_) (by simp)).trans (hP _)
+  have := Fin.val_ne_of_ne hj
+  split_ifs <;> exact Polynomial.natDegree_C _
 
 omit [Fintype F] [DecidableEq F] in
 /-- The round polynomial at `z` is the partial sum of the next round at the point extended

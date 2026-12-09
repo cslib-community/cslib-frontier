@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Steps for Yao's protocol in the ideal oblivious-transfer hybrid model
@@ -428,7 +427,7 @@ private theorem viewWordsOfPrvView_polyTime {γ : Type} {enc : γ ↪ List Bool}
     (hV : ComputableInPolyTime V enc encPrvView) :
     ComputableInPolyTime (fun a => viewWordsOfPrvView (N a) (g a) (x₁ a) (V a)) enc
       encEvaluatorViewWords := by
-  polytime [viewWordsOfPrvView]
+  realize_ppt [viewWordsOfPrvView]
 
 /-- The word that the evaluator's simulator writes: the one-entry table of the evaluator's view
 words. -/
@@ -475,13 +474,8 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
           ((encoding G encFn).input.rep x.secParam x.desc 1
             (x.inputs ⟨1, Finset.mem_singleton_self 1⟩)) V) <$>
           S x.secParam ((encoding G encFn).output.rep x.secParam x.desc 1
-            (x.outputs ⟨1, Finset.mem_singleton_self 1⟩)) (Φ.phi x.desc.fn)) :=
-    (hS.preprocess (prepare := fun x : SimInput (family G) {1} =>
-        (x.secParam, (encoding G encFn).output.rep x.secParam x.desc 1
-          (x.outputs ⟨1, Finset.mem_singleton_self 1⟩), Φ.phi x.desc.fn))
-      (by polytime)).map_with (by
-        have := hx₁.comp (.fst _ encPrvView)
-        polytime)
+            (x.outputs ⟨1, Finset.mem_singleton_self 1⟩)) (Φ.phi x.desc.fn)) := by
+    realize_ppt
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun ⟨n, c, xs, ys⟩ => ?_)
   simp only [evaluatorSim, ← PMF.bind_pure_comp, pmf_norm]
   refine congrArg _ (funext fun V => congrArg PMF.pure ?_)
@@ -534,29 +528,27 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
       (encReductionState (G := G) encFn) (evaluatorToPrvSim samp Z) where
   choose := by
-    have hprog : IsPPTOn (encProd encUnary encUnit)
-        (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
+    have _ : IsPPTOn (encProd encUnary (encParams encFn)) (encProd (encPi encBits) encBits)
+        (fun p : ℕ × Params G => (fun ch =>
+          ((fun i => (encoding G encFn).input.rep p.1 p.2 i (ch.inputs i)), ch.state)) <$>
+            Z.choose p.1 p.2) := hZ.choose
+    refine (by realize_ppt : IsPPTOn (encProd encUnary encUnit)
+        (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) fun x : ℕ × Unit => do
           let c ← samp x.1
           let cw : ((i : Fin 2) → List Bool) × List Bool ←
             (fun ch => ((fun i => (encoding G encFn).input.rep x.1 c i (ch.inputs i)),
               ch.state)) <$> Z.choose x.1 c
-          pure ((⟨c.fn, cw.1 0 ++ cw.1 1⟩ : Query Fn),
-            (⟨c, cw.2, cw.1 1, G.ev c.fn (cw.1 0 ++ cw.1 1)⟩ : ReductionState G))) := by
-      ppt
-    refine hprog.congr fun x => ?_
-    simp only [evaluatorToPrvSim, pmf_norm]
-    rfl
+          pure (⟨c.fn, cw.1 0 ++ cw.1 1⟩,
+            ⟨c, cw.2, cw.1 1, G.ev c.fn (cw.1 0 ++ cw.1 1)⟩)).congr fun x => by
+      simp only [evaluatorToPrvSim, pmf_norm]
+      rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
     let E := encProd encUnary (encProd (encReductionState (G := G) encFn)
       (encSilentOption encPrvView))
-    have houts : ComputableInPolyTime
-        (fun p : ℕ × ReductionState G × Option PrvView =>
-          encPi encBits fun _ : Fin 2 => p.2.1.output) E encBits :=
-      (ComputableInPolyTime.pi fun _ => by polytime).encoding_comp
     have hwords : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView =>
         guessWords p.1 p.2.1 p.2.2) E (encGuessInputFields (encoding G encFn)) := by
-      polytime [guessWords, Params.evaluatorLen]
+      realize_ppt [guessWords, Params.evaluatorLen]
     refine (hW.preprocess hwords).congr fun ⟨k, st, V⟩ => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨k, st.params, st.envState, _, _⟩).symm)
@@ -602,7 +594,7 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
             E₂.view.encCoalition y.secParam y.desc {1} y.views,
             E₁.output.encAll y.secParam y.desc (oneSidedOutputs (y.outputs 1))))
         (encGuessInput E₂) (encGuessInputFields (P := oneSidedFamily G) E₁) := by
-      polytime
+      realize_ppt
     refine (hW.preprocess hprep).congr fun y => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨y.secParam, y.desc, y.state, _, _⟩).symm)
@@ -698,12 +690,10 @@ private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
       P (encDPi fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i) := by
     refine ComputableInPolyTime.dpi fun ⟨j, hj⟩ => ?_
     fin_cases j
-    · exact (by dsimp only [g0]; polytime :
-        ComputableInPolyTime g0 P encOneSidedGarblerViewWords)
-    · exact (by dsimp only [g1]; polytime :
-        ComputableInPolyTime g1 P encEvaluatorViewWords)
+    · exact (by realize_ppt [g0] : ComputableInPolyTime g0 P encOneSidedGarblerViewWords)
+    · exact (by realize_ppt [g1] : ComputableInPolyTime g1 P encEvaluatorViewWords)
   refine (IsPPTOn.of_seeded (count := fun x => G.coins x.secParam x.desc.fn)
-    (by polytime) hreps).congr fun ⟨n, c, xs, _⟩ => ?_
+    (by realize_ppt) hreps).congr fun ⟨n, c, xs, _⟩ => ?_
   simp only [oneSidedFullSim, ← PMF.bind_pure_comp, pmf_norm]
   refine congrArg _ (funext fun coins => congrArg PMF.pure (funext fun ⟨j, hj⟩ => ?_))
   fin_cases j

@@ -14,6 +14,8 @@ public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -953,26 +955,20 @@ private theorem isPPTOn_nonceSimulateForger {msgLen : ℕ → ℕ} {adversary : 
     (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
     IsPPTOn encUnary (encProd encNonceTaggedMessage (encList encNonceTaggedMessage))
       (nonceSimulateForger msgLen adversary) := by
-  let encLog := encList encNonceTaggedMessage
-  let encStep := encHandlerCall encUnary (encFinite Unit) encLog
-  have hstep : IsPPTOn encStep (encProd encBits encLog) (fun ⟨n, request, log⟩ =>
-      cwNonceSimWordStep msgLen n request log) := by
-    realize_ppt [cwNonceSimWordStep]
   unfold nonceSimulateForger
-  apply hadversary.isPPTOn_runState (input := encUnary)
-    (prepare := fun n => (n, ([] : List Bool))) (initial := fun _ => [])
-    (resources := fun n request => 2 * n + 4 * request.length + 14)
-    (by fun_prop) hstep (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro n request log _ result hresult
+  apply hadversary.on.run_interpret_preprocess_of_cons_le (operationEncoding := encFinite Unit)
+    (prepare := fun n => (n, [])) (initial := fun _ => [])
+    (entryBound := fun n request => 4 * request.length + n + 4) (by fun_prop)
+    (by realize_ppt [cwNonceSimWordStep, encHandlerCall]) (by fun_prop) (by growth_poly)
+  intro n request log result hresult
   have hsplit := length_undelimit_add_dropDelimited_le request.2
   simp only [cwNonceSimWordStep] at hresult
   split_ifs at hresult
   · simp only [ProbComp.eval_map, BitString.eval_sampleList] at hresult
     obtain ⟨tag, htag, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
     have ht := BitString.length_of_mem_support_uniformList htag
-    exact ⟨trivial, by dsimp only; omega, by dsimp only [encLog]; enc_len [ht]⟩
-  · obtain rfl : result = ([], log) := by simpa using hresult
-    exact ⟨trivial, by simp, by enc_len⟩
+    exact Or.inr ⟨_, rfl, by enc_len [ht]⟩
+  · exact Or.inl (congrArg Prod.snd (by simpa using hresult))
 
 private noncomputable def adaptNonceForger (msgLen : ℕ → ℕ) (adversary : NonceMACForger) (n : ℕ) :=
   (OracleComp.interpret (OracleComp.sumHandler

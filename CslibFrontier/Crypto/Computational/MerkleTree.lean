@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -510,7 +507,7 @@ private theorem computableInPolyTime_merkleLeafLevel
     (hleaves : ComputableInPolyTime leaves encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleLeafLevel H (k a) (leaves a)) encIn
       (encList encBits) := by
-  polytime [merkleLeafLevel]
+  realize_ppt [merkleLeafLevel]
 
 @[local fun_prop]
 private theorem computableInPolyTime_merkleParents
@@ -521,9 +518,7 @@ private theorem computableInPolyTime_merkleParents
     (hlevel : ComputableInPolyTime level encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleParents H (k a) (level a)) encIn
       (encList encBits) := by
-  dsimp only [merkleParents]
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime)
-  polytime
+  realize_ppt [merkleParents]
 
 private theorem computableInPolyTime_iterate_merkleParents
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -536,7 +531,7 @@ private theorem computableInPolyTime_iterate_merkleParents
     (par := fun p : List Bool × List (List Bool) => p.1)
     (count := fun p => Nat.clog 2 p.2.length)
     (step := fun k level => merkleParents H k level)
-    (by polytime) (by polytime) (by polytime) (by polytime)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun p _ level => LevelInv p.1 p.2.length level)
     (fun p => levelInv_merkleLeafLevel hlen p.1 p.2)
     (fun _ _ _ _ hinv => hinv.merkleParents hlen)
@@ -576,7 +571,7 @@ private theorem computableInPolyTime_merklePathStep
     ComputableInPolyTime
       (fun p : List Bool × MerklePathState => merklePathStepStruct H p.1 p.2)
       (encProd encBits encMerklePathState) encMerklePathState := by
-  polytime [merklePathStepStruct, merkleSibling]
+  realize_ppt [merklePathStepStruct, merkleSibling]
 
 private theorem computableInPolyTime_merklePath_struct
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -591,7 +586,7 @@ private theorem computableInPolyTime_merklePath_struct
     (count := fun p => Nat.clog 2 p.leaves.length)
     (init := fun p => (⟨merkleLeafLevel H p.key p.leaves, p.idx, []⟩ : MerklePathState))
     (step := fun k state => merklePathStepStruct H k state)
-    (by polytime) (by polytime) (by polytime) (computableInPolyTime_merklePathStep hH)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (computableInPolyTime_merklePathStep hH)
     (fun p j state => LevelInv p.key p.leaves.length state.level ∧ state.pos ≤ p.idx ∧
       (∀ y ∈ state.path, y.length ≤ p.key.length) ∧ state.path.length ≤ j)
     (fun p => ⟨levelInv_merkleLeafLevel hlen p.key p.leaves, le_rfl, by simp, by simp⟩)
@@ -651,7 +646,7 @@ theorem computableInPolyTime_merkleInputs
     (encB := encProd (encList encBits) encUnary)
     (init := fun a => ([leaf a], i a))
     (step := fun k state sibling => merkleInputsStep H k state sibling)
-    hk hpath (by polytime) (by polytime [merkleInputsStep])
+    hk hpath (by realize_ppt) (by realize_ppt [merkleInputsStep])
     (growth := fun a => 8 * (k a).length + 8 * (encList encBits (path a)).length + 6)
     ((((PolyBounded.const 8).mul hk.polyBounded_length).add
       ((PolyBounded.const 8).mul hpath.polyBounded_length)).add (.const 6))
@@ -669,8 +664,6 @@ theorem computableInPolyTime_merkleInputs
         omega)
   exact (ComputableInPolyTime.fst _ _).comp hfold
 
-attribute [local fun_prop] computableInPolyTime_merkleInputs
-
 /-- Recomputing a root from an opening is polynomial-time for a polynomial-time keyed hash whose
 digests have the length of the key. -/
 @[program_certificate]
@@ -682,7 +675,7 @@ theorem computableInPolyTime_merkleRootOfPath
       (fun p : List Bool × List Bool × ℕ × List (List Bool) =>
         merkleRootOfPath H p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits (encProd encBits (encProd encUnary (encList encBits)))) encBits := by
-  polytime [merkleRootOfPath]
+  realize_ppt [merkleRootOfPath]
 
 /-- Extracting a collision from two openings is polynomial-time for a polynomial-time keyed hash
 whose digests have the length of the key. -/
@@ -697,14 +690,7 @@ theorem computableInPolyTime_extractMerkleCollision
       (encProd encBits (encProd (encProd encBits encBits)
         (encProd encUnary (encProd (encList encBits) (encList encBits)))))
       (encProd encBits encBits) := by
-  let E := encProd encBits (encProd (encProd encBits encBits)
-    (encProd encUnary (encProd (encList encBits) (encList encBits))))
-  have hinputs₁ : ComputableInPolyTime
-      (fun p => merkleInputs H p.1 p.2.1.1 p.2.2.1 p.2.2.2.1) E (encList encBits) := by polytime
-  have hinputs₂ : ComputableInPolyTime
-      (fun p => merkleInputs H p.1 p.2.1.2 p.2.2.1 p.2.2.2.2) E (encList encBits) := by polytime
-  have _ := (ComputableInPolyTime.zip encBits encBits).comp (hinputs₁.prod hinputs₂)
-  polytime [extractMerkleCollision]
+  realize_ppt [extractMerkleCollision]
 
 end PolyTime
 

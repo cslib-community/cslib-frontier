@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
@@ -230,10 +231,8 @@ def pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ) : 
 /-- `pairReuseIndexedForger` makes at most `1` signing-oracle query on every input `(n, pk)`. -/
 theorem isQueryBounded_pairReuseIndexedForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ)
     (n : ℕ) (pk : List Bool) :
-    (pairReuseIndexedForger m₀ m₁ replyBound n pk).IsQueryBounded 1 := by
-  unfold pairReuseIndexedForger
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    (pairReuseIndexedForger m₀ m₁ replyBound n pk).IsQueryBounded 1 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- `pairReuseIndexedForger` is uniformly strict oracle PPT whenever `replyBound` is computable in
 plain polynomial time on unary `n`. -/
@@ -448,9 +447,7 @@ theorem isQueryBounded_fixedKeyTargetedForger (replyBound : ℕ → ℕ) (n : �
     (fixedKeyTargetedForger replyBound n pk).IsQueryBounded 1 := by
   unfold fixedKeyTargetedForger
   rcases fixedKeyDecoder.decode pk with ⟨_, _, hashKey⟩
-  dsimp only
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure _ 0
 
 /-- `fixedKeyTargetedForger` is uniformly strict oracle PPT whenever `replyBound` is computable in
 plain polynomial time on unary `n`. -/

@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.Field.GeomSum
@@ -1836,21 +1837,15 @@ theorem expanderWalk_fools_lowDegree_polySign {V D : Type*} [Fintype V] [Nonempt
     subst hpc
     rw [Fools]
     have h1 : (∑ x : BitString n, (expanderWalkDist G val n x).toReal * polySign (fun _ => c) x) =
-        (-1 : ℝ) ^ c.val := by
-      simp only [polySign, ← sum_mul, Probability.PMF.sum_toReal, one_mul]
+        (-1 : ℝ) ^ c.val :=
+      Probability.PMF.sum_toReal_mul_const (expanderWalkDist G val n) _
     rw [h1, show (𝔼 x : BitString n, polySign (fun _ => c) x) = (-1 : ℝ) ^ c.val by simp [polySign],
       sub_self, abs_zero]
     positivity
   by_cases hlarge : (1 / 128 : ℝ) < (d : ℝ) * lam
   · rw [Fools]
-    have h1 : |∑ x : BitString n, (expanderWalkDist G val n x).toReal * polySign p x| ≤ 1 := by
-      calc |∑ x : BitString n, (expanderWalkDist G val n x).toReal * polySign p x|
-          ≤ ∑ x : BitString n, |(expanderWalkDist G val n x).toReal * polySign p x| :=
-            abs_sum_le_sum_abs _ _
-        _ = ∑ x : BitString n, (expanderWalkDist G val n x).toReal :=
-            sum_congr rfl fun x _ => by
-              rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_polySign, mul_one]
-        _ = 1 := Probability.PMF.sum_toReal _
+    have h1 : |∑ x : BitString n, (expanderWalkDist G val n x).toReal * polySign p x| ≤ 1 :=
+      Probability.PMF.abs_sum_toReal_mul_le_of_support _ fun x _ => (abs_polySign p x).le
     have h2 : |𝔼 x : BitString n, polySign p x| ≤ 1 :=
       (abs_expect_le _ _).trans_eq <|
         (expect_congr rfl fun x _ => abs_polySign p x).trans (expect_const univ_nonempty 1)
@@ -1925,8 +1920,8 @@ theorem expanderWalk_fools_lowDegree_bitVal {V D : Type*} [Fintype V] [Nonempty 
   simp_rw [hrel]
   have hsum : (∑ x : BitString n, (expanderWalkDist G val n x).toReal * ((1 - polySign p x) / 2)) =
       (1 - ∑ x : BitString n, (expanderWalkDist G val n x).toReal * polySign p x) / 2 := by
-    simp_rw [← mul_div_assoc, ← sum_div, mul_sub, mul_one, sum_sub_distrib,
-      Probability.PMF.sum_toReal]
+    rw [← Probability.PMF.sum_toReal_mul_one_sub, sum_div]
+    exact sum_congr rfl fun _ _ => (mul_div_assoc ..).symm
   have hexp : (𝔼 x : BitString n, (1 - polySign p x) / 2) =
       (1 - 𝔼 x : BitString n, polySign p x) / 2 := by
     simp_rw [div_eq_inv_mul, ← mul_expect, expect_sub_distrib,

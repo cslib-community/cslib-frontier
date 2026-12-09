@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.GroupTheory.Perm.DomMulAct
 import Mathlib.LinearAlgebra.Matrix.IsDiag
 
 /-!
@@ -271,17 +271,6 @@ private theorem nisanMatrix_charPoly_row_perm {k m : ℕ} (χ : Perm (Fin (k + m
   · have h1 : ¬Fin.append a' b = pairWord (τ * extPerm m θ) := mt key.1 h
     simp [h, h1]
 
-/-- Two injective column functions with the same range differ by a permutation. -/
-private theorem exists_perm_comp_eq {k N : ℕ} {α α' : Fin k → Fin N}
-    (h' : Function.Injective α') (hr : Finset.univ.image α = Finset.univ.image α') :
-    ∃ θ : Perm (Fin k), ∀ i, α' i = α (θ i) := by
-  have hmem : ∀ i, ∃ j, α j = α' i := fun i => by
-    have : α' i ∈ Finset.univ.image α := hr ▸ Finset.mem_image_of_mem _ (Finset.mem_univ i)
-    simpa using this
-  choose θ0 hθ0 using hmem
-  have hinj : Function.Injective θ0 := fun i j hij => h' (by rw [← hθ0 i, ← hθ0 j, hij])
-  exact ⟨Equiv.ofBijective θ0 (Finite.injective_iff_bijective.1 hinj), fun i => (hθ0 i).symm⟩
-
 /-- **Upper bound on the Nisan ranks of the permutation polynomials.** The Nisan matrix `M_{k,m}` of
 `∑_σ χ σ · x_{0,σ 0} ⋯ x_{n-1,σ(n-1)}`, `n = k + m`, for a character `χ` of the symmetric group,
 has rank at most `n.choose k`: its rows are proportional when the first `k` letters use the same
@@ -307,12 +296,17 @@ private theorem rank_nisanMatrix_charPoly_le {k m : ℕ} (χ : Perm (Fin (k + m)
     · have h : ∃ a', P a' ∧ ρ a' = ρ a := ⟨a, hP, rfl⟩
       have hrep : rep ⟨ρ a, hcard a hP⟩ = M.row h.choose := by simp [rep, h]
       obtain ⟨hP0, hρ⟩ := h.choose_spec
-      obtain ⟨θ, hθ⟩ := exists_perm_comp_eq (α := fun i => (h.choose i).2) (α' := fun i => (a i).2)
-        hP.2 hρ
+      obtain ⟨θ, hθ⟩ := Perm.exists_comp_eq_of_range_subset (f := fun i => (h.choose i).2) hP.2
+        (by
+          rintro _ ⟨i, rfl⟩
+          have hx : (a i).2 ∈ ρ h.choose := by
+            rw [hρ]
+            exact Finset.mem_image_of_mem (fun j => (a j).2) (Finset.mem_univ i)
+          simpa only [ρ, Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range] using hx)
       have hprop : M.row a = (χ (extPerm m θ) : K) • M.row h.choose := by
         funext b
         exact nisanMatrix_charPoly_row_perm χ θ (α := fun i => (h.choose i).2)
-          (fun i => Prod.ext (hP0.1 i) rfl) (fun i => Prod.ext (hP.1 i) (hθ i)) b
+          (fun i => Prod.ext (hP0.1 i) rfl) (fun i => Prod.ext (hP.1 i) (congrFun hθ i).symm) b
       rw [hprop, ← hrep]
       exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨_, rfl⟩)
     · have hz : M.row a = 0 := by
@@ -412,40 +406,6 @@ private theorem compl_of_entry [CommSemiring K] {f : FreeAlgebra K (Fin (k + m) 
   have := split_of_perm (g := Fin.append u v) (σ := σ) hσ
   simpa only [Fin.append_left, Fin.append_right] using And.intro this.1 this.2.1
 
-/-- At most `|S₁|! (N - |S₁|)!` permutations of `Fin N` map `S₁` onto `S₂`. -/
-private theorem card_image_eq_le {N : ℕ} (S₁ S₂ : Finset (Fin N)) :
-    (Finset.univ.filter fun σ : Perm (Fin N) => S₁.image σ = S₂).card ≤
-      S₁.card.factorial * (N - S₁.card).factorial := by
-  classical
-  rcases (Finset.univ.filter fun σ : Perm (Fin N) => S₁.image σ = S₂).eq_empty_or_nonempty with
-    h | ⟨σ₀, hσ₀⟩
-  · simp [h]
-  · have key : ∀ σ : Perm (Fin N), S₁.image σ = S₂ → ∀ x, σ x ∈ S₂ ↔ x ∈ S₁ := by
-      intro σ hσ x
-      rw [← hσ]
-      constructor
-      · intro hx
-        obtain ⟨y, hy, hyx⟩ := Finset.mem_image.1 hx
-        rwa [← σ.injective hyx]
-      · exact fun hx => Finset.mem_image_of_mem _ hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ₀
-    -- the permutations preserving `S₁` are those preserving its indicator function
-    have hstab : (Finset.univ.filter fun ρ : Perm (Fin N) =>
-          (fun x => decide (x ∈ S₁)) ∘ ρ = fun x => decide (x ∈ S₁)).card =
-        S₁.card.factorial * (N - S₁.card).factorial := by
-      rw [← Fintype.card_subtype, DomMulAct.stabilizer_card, Fintype.prod_bool]
-      simp [Fintype.card_subtype_compl]
-    refine le_trans (Finset.card_le_card_of_injOn (fun σ => σ₀⁻¹ * σ) ?_ ?_) hstab.le
-    · intro σ hσ
-      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hσ
-      refine Finset.mem_coe.2 (Finset.mem_filter.2 ⟨Finset.mem_univ _, funext fun x => ?_⟩)
-      have h₀ : σ₀ ((σ₀⁻¹ * σ) x) = σ x := by simp
-      refine decide_eq_decide.2 ?_
-      rw [← key σ₀ hσ₀ ((σ₀⁻¹ * σ) x), h₀]
-      exact key σ hσ x
-    · intro σ _ τ _ h
-      exact mul_left_cancel h
-
 open scoped Classical in
 /-- **The rank bound from the support**: if every word of `f` is a rearrangement of the word of a
 permutation and every permutation has a rearrangement of its word in the support of `f`, then the
@@ -500,7 +460,9 @@ private theorem choose_le_rank_of_support [Field K] {f : FreeAlgebra K (Fin (k +
           refine Finset.card_le_card fun σ hσ => ?_
           simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
           rw [← hσ, ← (split_of_perm (hg σ)).2.2.2]
-      _ ≤ (κ σ₁).1.card.factorial * (k + m - (κ σ₁).1.card).factorial := card_image_eq_le _ _
+      _ ≤ (κ σ₁).1.card.factorial * (k + m - (κ σ₁).1.card).factorial := by
+          rw [Perm.card_filter_image_eq, Fintype.card_fin]
+          split_ifs <;> simp
       _ = k.factorial * m.factorial := by rw [hk, Nat.add_sub_cancel_left]
   have hcount : (k + m).factorial ≤ T.card * (k.factorial * m.factorial) :=
     calc (k + m).factorial = (Finset.univ : Finset (Perm (Fin (k + m)))).card := by
