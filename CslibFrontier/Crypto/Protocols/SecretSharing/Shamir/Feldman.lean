@@ -250,7 +250,7 @@ theorem reconstruct_smul_eq_commit_zero_of_verified
 
 /-- Each entry `C m` of any commitment vector `C : Fin (t + 1) → G` is uniquely determined by
 `evalCommit C (params.point j)` over any subset `J₀` of size `t + 1`. -/
-private theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
+theorem commit_entry_eq_sum_coeff_basis_smul [DecidableEq Party]
     (params : Params F Party) (C : Fin (params.threshold + 1) → G)
     {J₀ : Finset Party} (hJ₀ : J₀.card = params.threshold + 1)
     (m : Fin (params.threshold + 1)) :

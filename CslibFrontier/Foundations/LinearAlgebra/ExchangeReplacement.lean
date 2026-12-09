@@ -278,14 +278,12 @@ noncomputable def fI (A₀ R : ℕ) : ℚ[X] :=
 
 theorem natDegree_fallingTermPoly_le (A₀ j : ℕ) :
     (fallingTermPoly A₀ j).natDegree ≤ j := by
-  unfold fallingTermPoly
-  nat_degree
+  nat_degree [fallingTermPoly]
 
 /-- The parity interpolation polynomial `fI A₀ R` has degree at most `R - 1` (eq. 4.7, p. 28). -/
 theorem natDegree_fI_le (A₀ R : ℕ) : (fI A₀ R).natDegree ≤ R - 1 := by
-  unfold fI
   have _ := natDegree_fallingTermPoly_le A₀
-  nat_degree
+  nat_degree [fI]
 
 /-- Product of the `j` integer matrix factors `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)`. -/
 def fallingProdMatrixInt (Q r A₀ j : ℕ) : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ :=
@@ -950,8 +948,7 @@ theorem eval_mismatchAnnihilator_nodePoint_of_ne {Q r : ℕ} {u y : AuxLabel Q r
 
 theorem natDegree_mismatchAnnihilator_le {Q r : ℕ} (u y : AuxLabel Q r) :
     (mismatchAnnihilator u y).natDegree ≤ #(mismatchSet u y) := by
-  unfold mismatchAnnihilator
-  nat_degree
+  nat_degree [mismatchAnnihilator]
 
 /-- The auxiliary replacement polynomial row `P⃗_u(T) ∈ (AuxLabel Q r → ℚ[X])` (eq. 4.10):
 `P⃗_u(T)_y = (I - M_0)[u, y] + M_0[u, y] φ_{u,y}(T)`. -/
@@ -1011,8 +1008,7 @@ theorem natDegree_auxReplacementRow_le (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRow Q r A₀ R u y).natDegree ≤ R - 1 := by
   unfold auxReplacementRow
   by_cases hne : M0 Q r A₀ R u y = 0
-  · simp only [hne, map_zero, zero_mul, add_zero]
-    nat_degree
+  · nat_degree [hne, map_zero, zero_mul, add_zero]
   · have := (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
     nat_degree
 

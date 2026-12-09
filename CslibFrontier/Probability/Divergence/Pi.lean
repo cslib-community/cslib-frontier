@@ -16,6 +16,7 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
@@ -269,10 +270,8 @@ theorem mutualInfo_bind_mul_log_two_le_of_klDiv_le [Finite V] [Finite X]
     (hβ : ∀ v ∈ μ.support, (klDiv (P v).toMeasure Q.toMeasure).toReal ≤ β) :
     mutualInfo (μ.bind fun v => (P v).map (·, v)) * Real.log 2 ≤ β := by
   let _ := Fintype.ofFinite V
-  refine (mutualInfo_bind_mul_log_two_le_sum_klDiv μ P hQ).trans ?_
-  calc ∑ v, (μ v).toReal * (klDiv (P v).toMeasure Q.toMeasure).toReal
-      ≤ ∑ v, (μ v).toReal * β := sum_toReal_mul_mono_support μ hβ
-    _ = β := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+  exact (mutualInfo_bind_mul_log_two_le_sum_klDiv μ P hQ).trans
+    (sum_toReal_mul_le_of_support μ hβ)
 
 /-- **Pairwise-KL upper bound on mutual information**: when `P v` and `P w` have matching supports
 across `μ.support`, `I(X; V) · log 2 ≤ ∑ v, ∑ w, μ v · μ w · D(P v ‖ P w)`. -/
@@ -282,22 +281,11 @@ theorem mutualInfo_bind_mul_log_two_le_sum_sum_klDiv [Fintype V] [Finite X]
     (hsupp : ∀ v ∈ μ.support, ∀ w ∈ μ.support, (P v).support ⊆ (P w).support) :
     mutualInfo (μ.bind fun v => (P v).map (·, v)) * Real.log 2 ≤
       ∑ v, ∑ w, (μ v).toReal * (μ w).toReal * (klDiv (P v).toMeasure (P w).toMeasure).toReal := by
-  have hper_w (w : V) :
-      (μ w).toReal * (mutualInfo (μ.bind fun v => (P v).map (·, v)) * Real.log 2) ≤
-        ∑ v, (μ v).toReal * (μ w).toReal * (klDiv (P v).toMeasure (P w).toMeasure).toReal := by
-    by_cases hw : w ∈ μ.support
-    · have hle := mutualInfo_bind_mul_log_two_le_sum_klDiv μ P (Q := P w) fun v hv =>
-        hsupp v hv w hw
-      calc (μ w).toReal * (mutualInfo (μ.bind fun v => (P v).map (·, v)) * Real.log 2)
-          ≤ (μ w).toReal * ∑ v, (μ v).toReal * (klDiv (P v).toMeasure (P w).toMeasure).toReal :=
-            mul_le_mul_of_nonneg_left hle ENNReal.toReal_nonneg
-        _ = ∑ v, (μ v).toReal * (μ w).toReal *
-              (klDiv (P v).toMeasure (P w).toMeasure).toReal := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun v _ => by ring
-    · simp [(_root_.PMF.apply_eq_zero_iff μ w).mpr hw]
-  have hsum := Finset.sum_le_sum fun w (_ : w ∈ Finset.univ) => hper_w w
-  rwa [← Finset.sum_mul, sum_toReal, one_mul, Finset.sum_comm] at hsum
+  rw [Finset.sum_comm]
+  refine (le_sum_toReal_mul_of_support μ fun w hw =>
+    mutualInfo_bind_mul_log_two_le_sum_klDiv μ P fun v hv => hsupp v hv w hw).trans_eq ?_
+  simp_rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
 end MixtureKL
 

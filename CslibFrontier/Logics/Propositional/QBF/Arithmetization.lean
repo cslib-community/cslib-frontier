@@ -276,8 +276,7 @@ theorem natDegree_restrict_le (x : V) : (e.restrict r x).natDegree ≤ e.degBoun
   | case3 => simp only [degBound, natDegree_one, le_refl] -- top
   | case4 => simp only [degBound, natDegree_zero, le_refl] -- bot
   | case5 r e ih => -- not
-    dsimp only [degBound]
-    nat_degree
+    nat_degree [degBound]
   | case6 r o e₁ e₂ ih₁ ih₂ => -- bin
     exact (Connective.natDegree_apply_le o _ _).trans (Nat.add_le_add ih₁ ih₂)
   | case7 r o => simpa [degBound] using Operator.natDegree_apply_X_le o _ _ -- op binding x

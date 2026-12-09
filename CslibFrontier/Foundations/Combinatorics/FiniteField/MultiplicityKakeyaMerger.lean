@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
@@ -481,10 +482,10 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
     split_ifs <;> norm_num
   have hD_score : ∑ y : Output, (D y).toReal * score y =
       (∑ y : Output, (D y).toReal * if V y = true then (1 : ℝ) else 0) - 1 / 2 := by
-    simp only [score, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul]
+    simp only [score, mul_sub, sum_sub_distrib, sum_toReal_mul_const]
   have hU_score : ∑ y : Output, ((PMF.uniformOfFintype Output) y).toReal * score y =
       (#{y : Output | V y = true} : ℝ) / Fintype.card Output - 1 / 2 := by
-    simp only [score, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul]
+    simp only [score, mul_sub, sum_sub_distrib, sum_toReal_mul_const]
     congr 1
     have hterm : ∀ y : Output, ((PMF.uniformOfFintype Output) y).toReal *
         (if V y = true then (1 : ℝ) else 0) =
@@ -503,17 +504,7 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
   | true =>
     have h1 := (abs_le.mp hgap_le).1
     have ht := hTrue rfl
-    have hrew : ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
-        (if (true : Bool) = true then 1 -
-          (#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)
-         else (#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)) =
-        1 - ∑ x : Fin Λ → Fin n → F, (μ x).toReal *
-          ((#{p : F × Seed | V (ext (lagrangeCurveMerger P.nodes x p.1) p.2) = true} : ℝ) /
-            Fintype.card (F × Seed)) := by
-      simp only [↓reduceIte, mul_sub, mul_one, sum_sub_distrib, sum_toReal]
-    rw [hrew]
+    simp only [↓reduceIte, sum_toReal_mul_one_sub]
     linarith
   | false =>
     have h2 := (abs_le.mp hgap_le).2

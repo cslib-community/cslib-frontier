@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.RealExpect
 
 /-!
 # Canetti–Fischlin Plain-Model Impossibility of UC Bit Commitment
@@ -939,19 +940,12 @@ theorem succProbability_exec_fcom_corruptCommitterEnv_add_le_one
   rw [hexec false z₁, hexec true z₂, ← NNReal.coe_le_coe]
   simp only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability,
     Probability.PMF.bind_apply_toReal_tsum, ← (hsum false).tsum_add (hsum true)]
-  calc
-    ∑' x, ((preDist x).toReal * (sufDist false x true).toReal +
-        (preDist x).toReal * (sufDist true x true).toReal) =
-      ∑' x, (preDist x).toReal *
-        ((sufDist false x true).toReal + (sufDist true x true).toReal) :=
-      tsum_congr fun x => by ring
-    _ ≤ ∑' x, (preDist x).toReal * 1 :=
-      Summable.tsum_le_tsum (fun x => mul_le_mul_of_nonneg_left (hle x) ENNReal.toReal_nonneg)
-        (Summable.of_nonneg_of_le (fun _ => by positivity)
-          (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hle x))
-          (Probability.PMF.summable_toReal preDist))
-        (by simpa only [mul_one] using Probability.PMF.summable_toReal preDist)
-    _ = 1 := by simp [Probability.PMF.tsum_toReal]
+  refine (tsum_congr fun x => (mul_add _ _ _).symm).trans_le ?_
+  exact Probability.PMF.tsum_toReal_mul_le_of_support preDist
+    (Summable.of_nonneg_of_le (fun _ => by positivity)
+      (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (hle x))
+      (Probability.PMF.summable_toReal preDist))
+    fun x _ => hle x
 
 /-! ### Canetti–Fischlin quantitative trade-off and impossibility theorems -/
 

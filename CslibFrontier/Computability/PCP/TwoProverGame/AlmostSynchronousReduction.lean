@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.SchmidtReduction
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
+import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 
@@ -138,9 +139,9 @@ private theorem schmidtAgreement_defect_le_two_mul (S : QuantumStrategy X X A A 
     exact sum_nonneg fun i _ => sum_nonneg fun j _ => mul_nonneg
       (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
       (sum_nonneg fun a _ => sq_nonneg ‖(S.alice x).toMeasurement.effect a i j‖)
-  have hpavg : 0 ≤ pavg := sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (hp x)
-  have hqavg : 0 ≤ qavg := sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg
-    (sum_nonneg fun a _ => S.prob_nonneg x x a a)
+  have hpavg : 0 ≤ pavg := Cslib.Probability.PMF.sum_toReal_mul_nonneg ν fun x _ => hp x
+  have hqavg : 0 ≤ qavg := Cslib.Probability.PMF.sum_toReal_mul_nonneg ν fun x _ =>
+    sum_nonneg fun a _ => S.prob_nonneg x x a a
   have havg : qavg ≤ Real.sqrt pavg := by
     calc
       _ ≤ ∑ x, (ν x).toReal * Real.sqrt (p x) :=
@@ -152,9 +153,7 @@ private theorem schmidtAgreement_defect_le_two_mul (S : QuantumStrategy X X A A 
           (fun _ _ => ENNReal.toReal_nonneg) (Cslib.Probability.PMF.sum_toReal ν) (fun x _ => hp x)
   have hsq := (sq_le_sq₀ hqavg (Real.sqrt_nonneg _)).mpr havg
   rw [Real.sq_sqrt hpavg] at hsq
-  change (∑ x, (ν x).toReal * (1 - p x)) ≤ 2 * ∑ x, (ν x).toReal * (1 - q x)
-  simp only [mul_sub, mul_one, sum_sub_distrib, Cslib.Probability.PMF.sum_toReal ν]
-  change 1 - pavg ≤ 2 - 2 * qavg
+  rw [Cslib.Probability.PMF.sum_toReal_mul_one_sub, Cslib.Probability.PMF.sum_toReal_mul_one_sub]
   nlinarith [sq_nonneg (qavg - 1)]
 
 /-- The weighted probability of different answers when both players receive the same question. -/

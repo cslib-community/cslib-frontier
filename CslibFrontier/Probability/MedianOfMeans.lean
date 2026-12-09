@@ -84,20 +84,30 @@ theorem expect_expect_sub_sq [Nonempty Ω] {k : ℕ} [NeZero k] (g : Ω → ℝ)
   field_simp
 
 /-- **Median of means** [AlonMatiasSzegedy1999, Theorem 2.2]: if `g` has variance at most
-`k t² / 3`, the median of `2 r` averages of `k` independent samples of `g` is farther than `t` from
-the mean of `g` for at most an `(8 / 9) ^ r` fraction of the samples. -/
+`k t² / 3` (`0 ≤ t`), the median of `2 r` averages of `k` independent samples of `g` is farther
+than `t` from the mean of `g` for at most an `(8 / 9) ^ r` fraction of the samples. -/
 theorem dens_abs_medianOfMeans_sub_gt_le [Nonempty Ω] {r k : ℕ} [NeZero k] (g : Ω → ℝ) {t : ℝ}
-    (ht : 0 < t) (hvar : 3 * 𝔼 x, (g x - 𝔼 y, g y) ^ 2 ≤ k * t ^ 2) :
+    (ht : 0 ≤ t) (hvar : 3 * 𝔼 x, (g x - 𝔼 y, g y) ^ 2 ≤ k * t ^ 2) :
     (dens {ω : Fin (2 * r) → Fin k → Ω | t < |medianOfMeans g ω - 𝔼 x, g x|} : ℝ) ≤
       (8 / 9) ^ r := by
   classical
   set μ := 𝔼 x, g x
   have hk : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne k))
   have hbad : (dens {ω : Fin k → Ω | t < |𝔼 l, g (ω l) - μ|} : ℝ) ≤ 1 / 3 := by
-    refine (Fintype.dens_lt_abs_le_expect_sq_div_sq
-      (fun ω : Fin k → Ω => 𝔼 l, g (ω l) - μ) ht).trans ?_
-    rw [expect_expect_sub_sq, div_le_iff₀ (sq_pos_of_pos ht), div_le_iff₀ hk]
-    nlinarith [hvar]
+    rcases ht.eq_or_lt with rfl | ht
+    · have h0 : 𝔼 x, (g x - μ) ^ 2 = 0 :=
+        le_antisymm (by linarith) (Finset.expect_nonneg fun _ _ => sq_nonneg _)
+      have hconst (x : Ω) : g x = μ :=
+        sub_eq_zero.1 <| (pow_eq_zero_iff two_ne_zero).1 <|
+          (Finset.expect_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 h0 x (mem_univ x)
+      have : Nonempty (Fin k) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne k)⟩⟩
+      rw [filter_false_of_mem fun ω _ => by simp [hconst],
+        dens_empty, NNRat.cast_zero]
+      positivity
+    · refine (Fintype.dens_lt_abs_le_expect_sq_div_sq
+        (fun ω : Fin k → Ω => 𝔼 l, g (ω l) - μ) ht).trans ?_
+      rw [expect_expect_sub_sq, div_le_iff₀ (sq_pos_of_pos ht), div_le_iff₀ hk]
+      nlinarith [hvar]
   exact dens_abs_median_sub_gt_le (fun ω : Fin k → Ω => 𝔼 l, g (ω l)) hbad r
 
 end Cslib.Probability

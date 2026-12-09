@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import Mathlib.Probability.Kernel.IonescuTulcea.Traj
 public import Mathlib.Probability.Process.Filtration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
@@ -838,8 +839,8 @@ private theorem abs_tsum_pmf_mul_le_one {α : Type*} (p : PMF α) (F : α → �
     _ = 1 := PMF.tsum_toReal p
 
 private theorem tsum_indicator_pmf_toReal {α : Type*} (p : _root_.PMF α) (s : Set α) :
-    (∑' a : α, s.indicator (fun a => (p a).toReal) a) = (p.toOuterMeasure s).toReal := by
-  rw [PMF.toOuterMeasure_apply]
+    (∑' a : α, (p a).toReal * s.indicator (fun _ => (1 : ℝ)) a) = (p.toOuterMeasure s).toReal := by
+  simp_rw [← Set.indicator_mul_right s (fun a => (p a).toReal), mul_one, PMF.toOuterMeasure_apply]
   ennreal_to_real
 
 private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α : Type*}
@@ -885,16 +886,16 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
           Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
             ((step k h).toOuterMeasure (E k h)).toReal * D := by
         classical
-        have heq (a : α) : ((step k h) a).toReal *
-              Cslib.Probability.pbValue ps f (k + 1) (seqCount E (k + 1) (Fin.snoc h a)) =
-            ((step k h) a).toReal * Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
-              (E k h).indicator (fun a => ((step k h) a).toReal) a * D := by
+        have heq (a : α) : Cslib.Probability.pbValue ps f (k + 1)
+              (seqCount E (k + 1) (Fin.snoc h a)) =
+            Cslib.Probability.pbValue ps f (k + 1) (seqCount E k h) +
+              D * (E k h).indicator (fun _ => (1 : ℝ)) a := by
           rw [seqCount_snoc]
-          by_cases ha : a ∈ E k h <;> simp [D, ha]; ring
+          by_cases ha : a ∈ E k h <;> simp [D, ha]
         simp_rw [heq]
-        rw [((PMF.summable_toReal _).mul_right _).tsum_add
-            (((PMF.summable_toReal (step k h)).indicator (E k h)).mul_right D),
-          tsum_mul_right, PMF.tsum_toReal, one_mul, tsum_mul_right, tsum_indicator_pmf_toReal]
+        rw [tsum_toReal_mul_affine (step k h) _ D (summable_toReal_mul_of_abs_le (C := 1) _ _
+            fun a _ => by by_cases ha : a ∈ E k h <;> simp [ha]),
+          tsum_indicator_pmf_toReal, mul_comm D]
       rw [Cslib.Probability.pbValue_step ps f hk (seqCount E k h), hinner]
       exact add_le_add_right (mul_le_mul_of_nonneg_right (hp k hk h) hD_nn) _
   have hmain := hchain ps.length le_rfl
@@ -909,7 +910,7 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
         (Set.Ici r)).toReal := by
     simp_rw [Cslib.Probability.pbValue_length]
     rw [PMF.toOuterMeasure_map_apply, ← tsum_indicator_pmf_toReal]
-    refine tsum_congr fun h => by by_cases hh : r ≤ seqCount E ps.length h <;> simp [f, hh]
+    rfl
   rwa [← hlhs, ← hrhs]
 
 /-- **Sequential finite-horizon Poisson-binomial domination**: if at every step `t < ps.length` and
@@ -988,20 +989,15 @@ private theorem tsum_seqCount_sub_step {α : Type*} (step : ∀ t : ℕ, (Fin t 
         ((step k h).toOuterMeasure (E k h)).toReal := by
   classical
   have heq (x : α) :
-      ((step k h) x).toReal *
-          ((seqCount E (k + 1) (Fin.snoc h x) : ℝ) - ∑ t ∈ Finset.range (k + 1), p t) =
-        ((step k h) x).toReal * (((seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t) - p k) +
-          (E k h).indicator (fun a => ((step k h) a).toReal) x := by
+      (seqCount E (k + 1) (Fin.snoc h x) : ℝ) - ∑ t ∈ Finset.range (k + 1), p t =
+        ((seqCount E k h : ℝ) - ∑ t ∈ Finset.range k, p t) - p k +
+          1 * (E k h).indicator (fun _ => (1 : ℝ)) x := by
     rw [seqCount_snoc, Finset.sum_range_succ]
-    by_cases hx : x ∈ E k h
-    · simp only [hx, ↓reduceIte, Set.indicator_of_mem hx, Nat.cast_add, Nat.cast_one]
-      ring
-    · simp only [hx, ↓reduceIte, Set.indicator_of_notMem hx, add_zero]
-      ring
+    by_cases hx : x ∈ E k h <;> simp [hx] <;> ring
   simp_rw [heq]
-  rw [((PMF.summable_toReal (step k h)).mul_right _).tsum_add
-      ((PMF.summable_toReal (step k h)).indicator (E k h)),
-    tsum_mul_right, PMF.tsum_toReal, one_mul, tsum_indicator_pmf_toReal]
+  rw [tsum_toReal_mul_affine (step k h) _ 1 (summable_toReal_mul_of_abs_le (C := 1) _ _
+      fun a _ => by by_cases ha : a ∈ E k h <;> simp [ha]),
+    one_mul, tsum_indicator_pmf_toReal]
 
 private theorem seqCount_sub_step_range {α : Type*}
     (E : ∀ t : ℕ, (Fin t → α) → Set α) (p : ℕ → ℝ) (k : ℕ) (h : Fin k → α) :
