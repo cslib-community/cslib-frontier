@@ -36,6 +36,12 @@ it also gives a formal refutation from polynomials with the Boolean axioms, of d
 `e + 1`, for every `e ≥ 3 d` such that those polynomials have total degree at most `e + 1`
 (`Cslib.Logic.PL.SemanticPC.RefutableInDegree.pc_refutableInDegree`).
 
+Modulo an ideal `I`, the same holds on the common zeros of `I`, which is Lemma 4.10 of the report:
+there, `g - (g (1 + f₂) f₁ + g f₂)` vanishes at every common zero of `I`, so lies in `I`
+(`Cslib.Logic.PL.SemanticPC.mem_ideal_of_forall_eq_zero`), and `g` is derivable modulo `I` in
+degree `3 d` (`Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_semantic`,
+`Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_isSemanticDerivation`).
+
 ## Main definitions
 
 * `Cslib.Logic.PL.SemanticPC.RefutableInDegree`: semantic refutations of bounded degree.
@@ -50,6 +56,9 @@ it also gives a formal refutation from polynomials with the Boolean axioms, of d
 * `Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`,
   `Cslib.Logic.PL.SemanticPC.RefutableInDegree.pc_refutableInDegree`: the simulation of
   refutations.
+* `Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_semantic`,
+  `Cslib.Logic.PL.SemanticPC.mem_cubeDerivableModulo_of_isSemanticDerivation`: the simulation
+  modulo an ideal, Lemma 4.10.
 
 ## References
 
@@ -140,5 +149,76 @@ theorem RefutableInDegree.pc_refutableInDegree [Fintype V] {G : List (MvPolynomi
   have : Nontrivial (ZMod 2) := ⟨0, 1, by decide⟩
   exact PC.RefutableInDegree.of_one_mem_cubeDerivable hG
     (cubeDerivable_mono subset_rfl he h.one_mem_cubeDerivable)
+
+/-! ### Modulo an ideal -/
+
+/-- **An ideal of functions on a finite cube is determined by its common zeros**: a function that
+vanishes at every common zero of `I` lies in `I`. The indicator of a point where some `e ∈ I` does
+not vanish is a multiple of `e`. -/
+theorem mem_ideal_of_forall_eq_zero [Finite V] {I : Ideal ((V → Bool) → ZMod 2)}
+    {f : (V → Bool) → ZMod 2} (hf : ∀ x, (∀ e ∈ I, e x = 0) → f x = 0) : f ∈ I := by
+  classical
+  have : Fintype V := Fintype.ofFinite V
+  have h01 : ∀ a : ZMod 2, a ≠ 0 → a = 1 := by decide
+  rw [← Finset.univ_sum_single f]
+  refine Submodule.sum_mem _ fun x _ => ?_
+  by_cases hx : ∀ e ∈ I, e x = 0
+  · rw [hf x hx, Pi.single_zero]
+    exact I.zero_mem
+  obtain ⟨e, he, hex⟩ : ∃ e ∈ I, e x ≠ 0 := by simpa using hx
+  have heq : Pi.single x (f x) = Pi.single x (f x) * e := by
+    funext y
+    rcases eq_or_ne y x with rfl | hy
+    · simp [h01 _ hex]
+    · simp [hy]
+  rw [heq]
+  exact I.mul_mem_left _ he
+
+/-- **One semantic inference modulo an ideal**, Lemma 4.10 of
+[AlekseevGryaznovItsyksonPitassiRobereTzameret2026]. Let `f₁`, `f₂` and `g` have degree at most `d`,
+and let `g` vanish at every common zero of `I` where `f₁` and `f₂` do. If `f₁` and `f₂` are
+derivable modulo `I` in degree `3 d`, so is `g`: modulo `I`, `g = g (1 + f₂) f₁ + g f₂`. -/
+theorem mem_cubeDerivableModulo_of_semantic [Finite V] {I : Ideal ((V → Bool) → ZMod 2)}
+    (h₁ : f₁ ∈ cubeDerivableModulo I F (3 * d)) (hf₁ : f₁ ∈ lowDegree (ZMod 2) V d)
+    (h₂ : f₂ ∈ cubeDerivableModulo I F (3 * d)) (hf₂ : f₂ ∈ lowDegree (ZMod 2) V d)
+    (hg : g ∈ lowDegree (ZMod 2) V d)
+    (h : ∀ x, (∀ e ∈ I, e x = 0) → f₁ x = 0 → f₂ x = 0 → g x = 0) :
+    g ∈ cubeDerivableModulo I F (3 * d) := by
+  have key : ∀ a b c : ZMod 2, (a = 0 → b = 0 → c = 0) → c - (c * (1 + b) * a + c * b) = 0 := by
+    decide
+  exact mem_cubeDerivableModulo_of_sub_mem_of_mem
+    (add_mem (mul_mem_cubeDerivableModulo h₁ hf₁
+        (mul_mem_lowDegree hg (add_mem (one_mem_lowDegree d) hf₂)) (by omega))
+      (mul_mem_cubeDerivableModulo h₂ hf₂ hg (by omega)))
+    (lowDegree_mono (by omega) hg)
+    (mem_ideal_of_forall_eq_zero fun x hx => by
+      simp only [Pi.sub_apply, Pi.add_apply, Pi.mul_apply, Pi.one_apply]
+      exact key _ _ _ (h x hx))
+
+/-- **Polynomial calculus modulo an ideal simulates semantic derivations on its common zeros**,
+Lemma 4.10 of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026]: every line of a semantic
+derivation with lines of degree at most `d` is derivable modulo `I` in degree `3 d`. A line is read
+through the set of common zeros of `I` where it vanishes, so an initial line is an axiom up to
+congruence modulo `I`. -/
+theorem mem_cubeDerivableModulo_of_isSemanticDerivation [Finite V]
+    {I : Ideal ((V → Bool) → ZMod 2)} {k : ℕ} {L : Fin k → (V → Bool) → ZMod 2}
+    (hL : ∀ j, L j ∈ lowDegree (ZMod 2) V d)
+    (hder : IsSemanticDerivation ((fun f => {x | (∀ e ∈ I, e x = 0) → f x = 0}) '' F)
+      fun j => {x | (∀ e ∈ I, e x = 0) → L j x = 0})
+    (j : Fin k) : L j ∈ cubeDerivableModulo I F (3 * d) := by
+  have key : ∀ a b : ZMod 2, (a = 0 ↔ b = 0) → b - a = 0 := by decide
+  induction j using WellFoundedLT.induction with | _ j ih => ?_
+  rcases hder j with ⟨f, hf, hfL⟩ | huniv | ⟨i₁, i₂, h₁, h₂, hsub⟩
+  · refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert_of_mem 0 hf)
+      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx => ?_)
+    have hx' := Set.ext_iff.1 hfL x
+    rw [Pi.sub_apply]
+    exact key _ _ ⟨fun h => hx'.1 (fun _ => h) hx, fun h => hx'.2 (fun _ => h) hx⟩
+  · refine mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
+      (lowDegree_mono (by omega) (hL j)) (mem_ideal_of_forall_eq_zero fun x hx => ?_)
+    have hx' : (∀ e ∈ I, e x = 0) → L j x = 0 := Set.eq_univ_iff_forall.1 huniv x
+    simpa using hx' hx
+  · exact mem_cubeDerivableModulo_of_semantic (ih i₁ h₁) (hL i₁) (ih i₂ h₂) (hL i₂) (hL j)
+      fun x hx hx₁ hx₂ => hsub ⟨fun _ => hx₁, fun _ => hx₂⟩ hx
 
 end Cslib.Logic.PL.SemanticPC

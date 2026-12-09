@@ -107,9 +107,25 @@ theorem mem_cubeDerivableModulo_of_sub_bitVal_mul_mem {i : V} {p q : (V → Bool
     (h : q - (fun x => bitVal R (x i)) * p ∈ I) : q ∈ cubeDerivableModulo I F k :=
   Submodule.mem_sInf.2 fun M hM => hM.2 i p (Submodule.mem_sInf.1 hp M hM) q hq h
 
+/-- Derivability modulo `I` is monotone in the axioms and the degree. -/
+theorem cubeDerivableModulo_mono {G : Set ((V → Bool) → R)} {l : ℕ} (hF : F ⊆ G) (hk : k ≤ l) :
+    cubeDerivableModulo I F k ≤ cubeDerivableModulo I G l :=
+  cubeDerivableModulo_le (fun _ hf _ hq h => mem_cubeDerivableModulo_of_sub_mem
+      (Set.insert_subset_insert hF hf) (lowDegree_mono hk hq) h)
+    fun _ _ hp _ hq h => mem_cubeDerivableModulo_of_sub_bitVal_mul_mem hp (lowDegree_mono hk hq) h
+
 /-- A function derivable in degree `k` modulo `I` has degree at most `k`. -/
 theorem cubeDerivableModulo_le_lowDegree : cubeDerivableModulo I F k ≤ lowDegree R V k :=
   cubeDerivableModulo_le (fun _ _ _ hq _ => hq) fun _ _ _ _ hq _ => hq
+
+/-- A function of degree at most `k` congruent modulo `I` to a derivable function is derivable. -/
+theorem mem_cubeDerivableModulo_of_sub_mem_of_mem {p q : (V → Bool) → R}
+    (hp : p ∈ cubeDerivableModulo I F k) (hq : q ∈ lowDegree R V k) (h : q - p ∈ I) :
+    q ∈ cubeDerivableModulo I F k := by
+  have hd : q - p ∈ cubeDerivableModulo I F k :=
+    mem_cubeDerivableModulo_of_sub_mem (Set.mem_insert 0 F)
+      (sub_mem hq (cubeDerivableModulo_le_lowDegree hp)) (by rwa [sub_zero])
+  simpa using add_mem hd hp
 
 /-- A function of degree at most `a` that is derivable modulo `I` can be multiplied by any function
 of degree at most `b` when `a + b ≤ k`. -/
