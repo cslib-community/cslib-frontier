@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Mechanism.SingleParameter
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max

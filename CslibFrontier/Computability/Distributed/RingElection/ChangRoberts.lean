@@ -314,12 +314,6 @@ private theorem crHops_eq_n_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrde
 
 /-! ### Message conservation and reachable-state invariant -/
 
-private theorem sum_length_update {n : ℕ} {α : Type*} (ch : Fin n → List α) (i : Fin n)
-    (xs : List α) :
-    (∑ j : Fin n, (Function.update ch i xs j).length) + (ch i).length =
-      (∑ j : Fin n, (ch j).length) + xs.length :=
-  Finset.sum_apply_update_add_of_mem (Finset.mem_univ i) (fun _ => List.length) ch xs
-
 /-- Message conservation along every valid execution `(crLTS uid).MTr (crAllInit uid) sched cfg`:
 total messages transmitted equal messages delivered (`sched.length`) plus messages still in flight
 (`cfg.inFlight`). -/
@@ -346,14 +340,16 @@ private theorem crExecMsgs_eq_length_add_inFlight {n : ℕ} [NeZero n] {U : Type
     | cons m tl =>
       simp only [crForwardedMsgs, crStepMsgs, List.length_cons]
       let chan₁ := Function.update s1.chan (target - 1) tl
-      have hlen1 := sum_length_update s1.chan (target - 1) tl
+      have hlen1 := Finset.sum_apply_update_add_of_mem (Finset.mem_univ (target - 1))
+        (fun _ => List.length) s1.chan tl
       rw [hq, List.length_cons] at hlen1
       by_cases hlt : uid target < m
       · have hstep_eq : crStep uid target s1 =
             CRConfig.mk s1.isLeader (Function.update chan₁ target (chan₁ target ++ [m])) := by
           simp only [crStep, hq, hlt, ↓reduceIte, chan₁]
         simp only [hq, hlt, ↓reduceIte, hstep_eq] at ih ⊢
-        have hu2 := sum_length_update chan₁ target (chan₁ target ++ [m])
+        have hu2 := Finset.sum_apply_update_add_of_mem (Finset.mem_univ target)
+          (fun _ => List.length) chan₁ (chan₁ target ++ [m])
         rw [List.length_append, List.length_singleton] at hu2
         dsimp only [CRConfig.inFlight] at ih ⊢
         linarith
