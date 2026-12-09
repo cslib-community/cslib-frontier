@@ -48,7 +48,6 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

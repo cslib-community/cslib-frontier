@@ -72,11 +72,9 @@ theorem two_rpow_le_of_D_pow_le (m N : ℕ) (hN : D m ^ 18 ≤ N) :
     (by exact_mod_cast ((by nat_log : 2 ^ m ≤ (4 ^ m) ^ 18).trans hN))
 
 /-- At `L = 19 * m`, the outer dimension is at least the real power `2 ^ (m / 9)`. -/
-theorem two_rpow_le_N0 (m : ℕ) : (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N0 (19 * m) m : ℝ) := by
-  have hpow : 2 ^ m ≤ N0 (19 * m) m := by
-    unfold N0
-    nat_log
-  exact (two_rpow_ninth_le m).trans (by exact_mod_cast hpow)
+theorem two_rpow_le_N0 (m : ℕ) : (2 : ℝ) ^ ((m : ℝ) / 9) ≤ (N0 (19 * m) m : ℝ) :=
+  (two_rpow_ninth_le m).trans
+    (by exact_mod_cast (by nat_log : 2 ^ m ≤ 3 ^ (19 * m - m)))
 
 /-- The three counts of the remaining minutiae (Section 2.4.4), one by one: the subsets in the
 table, the tiles, and the positions of `W`. -/
