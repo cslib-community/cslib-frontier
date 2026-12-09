@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Controller
 
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Copy
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete charged execution of the shared encoder
@@ -52,15 +52,14 @@ theorem exec_coordinates {w L : ℕ} (hw : 0 < w) (side : Bool) (arr : ℕ → �
     (haddr : Fits (w + 2) (addressBound L)) :
     ∃ y, ExecWithin (w + 2) (.loop (.lt stage depth) (stageBody side)) x y
         (L * (207 * 10 ^ L + 14) + 2) ∧ Progress side L L arr initial y := by
-  let P (j : ℕ) (y : Data 32) : Prop := Progress side L j arr initial y
-  have hbody (y : Data 32) (hy : P (y.regs stage) y) (hlt : y.regs stage < L) :
-      ∃ z, ExecWithin (w + 2) (stageBody side) y z (207 * 10 ^ L + 12) ∧
-        P (y.regs stage + 1) z ∧ z.regs stage = y.regs stage + 1 :=
-    (progress_step hw hlt side arr initial y hy A hA ha hmag haddr).imp
-      fun _ ⟨he, hz⟩ => ⟨he, hz, hz.stage⟩
-  obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ hy => hy.fixed.1) hbody
-    (by rw [hx.stage]; omega) (by simpa only [hx.stage] using hx)
-  exact ⟨y, by simpa only [hx.stage, Nat.sub_zero, Nat.add_assoc] using he, hy⟩
+  wram_loop_count (fun j y => Progress side L j arr initial y)
+    limit L cost (207 * 10 ^ L + 12) [hx.stage, hx.fixed.1]
+  · cases side <;> decide
+  · intro j hlt v m _ hy
+    wram_call (progress_step hw hlt side arr initial _ hy A hA ha hmag haddr) with z hz
+    exact ⟨le_rfl, hz.stage, hz⟩
+  · intro v m _ hy
+    exact ⟨le_rfl, hy⟩
 
 /-- The encoder runs from a concrete flat memory layout and preserves every cell outside
 its output/scratch region. Only the original input magnitude and explicit address bounds are

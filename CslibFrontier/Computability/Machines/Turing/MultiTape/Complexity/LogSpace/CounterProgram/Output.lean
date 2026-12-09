@@ -37,6 +37,8 @@ this is the form of a logarithmic-space transducer.
 * `Turing.CounterProgram.reachesOut_blocksCode`: sequence block outputs and preserve an invariant.
 * `Turing.CounterProgram.reachesOut_forCode`: a counting loop emits what its body emits for each
   value of the counter.
+* `Turing.CounterProgram.reachesOut_nestedForCode`: nested counting loops over an `N × N` grid emit
+  the row-by-row concatenation of their body outputs.
 * `Turing.CounterProgram.reachesOut_count`: a loop counting a run of `true` bits of the input.
 * `Turing.CounterProgram.computableInLogSpace_of_reachesOut`: counter programs with output and
   polynomially bounded registers compute functions in logarithmic space.
@@ -267,6 +269,65 @@ theorem reachesOut_forCode {b u body exit N : ℕ} {bound : Expr}
   refine ⟨regs', ReachesOut.assign h₀ hB ?_, hinv⟩
   rw [List.range_eq_range']
   simpa using hreach
+
+/-- **Nested `forCode` loops over an `N × N` grid**: an outer loop at `b₁` over register `u₁`
+running an inner loop at `b₂` over register `u₂` whose body at `body` returns to `b₂ + 2` while
+preserving `mkRegs r c` and emitting `o r c`, emits
+`(List.range N).flatMap fun r => (List.range N).flatMap (o r)` and exits at `exit`. -/
+theorem reachesOut_nestedForCode {b₁ b₂ u₁ u₂ body exit N : ℕ} {bound : Expr}
+    (mkRegs : ℕ → ℕ → List ℕ) (o : ℕ → ℕ → List Bool)
+    (hcode₁ : P.CodeAt b₁ (forCode b₁ u₁ bound b₂ exit))
+    (hcode₂ : P.CodeAt b₂ (forCode b₂ u₂ bound body (b₁ + 2)))
+    (hget₁ : ∀ r c, (mkRegs r c).getD u₁ 0 = r)
+    (hset₁ : ∀ r c r', (mkRegs r c).set u₁ r' = mkRegs r' c)
+    (hget₂ : ∀ r c, (mkRegs r c).getD u₂ 0 = c)
+    (hset₂ : ∀ r c c', (mkRegs r c).set u₂ c' = mkRegs r c')
+    (hN : ∀ r c, bound.eval (mkRegs r c) = N)
+    (hreg : ∀ {r c}, r ≤ N → c ≤ N → ∀ z ∈ mkRegs r c, z ≤ B)
+    (hbody : ∀ r < N, ∀ c < N,
+      P.ReachesOut w (P.Active B) (body, mkRegs r c) (b₂ + 2, mkRegs r c) (o r c))
+    {r₀ : ℕ} (hr₀ : ∀ z ∈ mkRegs r₀ 0, z ≤ B) :
+    ∃ regs, P.ReachesOut w (P.Active B) (b₁, mkRegs r₀ 0) (exit, regs)
+      ((List.range N).flatMap fun r => (List.range N).flatMap (o r)) ∧
+      ∀ x ∈ regs, x ≤ B := by
+  have hlen {u : ℕ} (f : ℕ → List ℕ) (hget : ∀ k, (f k).getD u 0 = k)
+      (hset : ∀ k k', (f k).set u k' = f k') (k : ℕ) : u < (f k).length := by
+    have h1 : u < (f 1).length := by
+      by_contra h
+      have h0 := hget 1
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)] at h0
+      cases h0
+    simpa only [← hset 1 k, List.length_set] using h1
+  have hlen₁ : ∀ r c, u₁ < (mkRegs r c).length := fun r c =>
+    hlen (fun r' => mkRegs r' c) (fun r' => hget₁ r' c) (fun r₁ r₂ => hset₁ r₁ c r₂) r
+  have hlen₂ : ∀ r c, u₂ < (mkRegs r c).length := fun r c =>
+    hlen (fun c' => mkRegs r c') (fun c' => hget₂ r c') (fun c₁ c₂ => hset₂ r c₁ c₂) c
+  have hNB : N ≤ B := by
+    have hmem : (mkRegs N 0).getD u₁ 0 ∈ mkRegs N 0 := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen₁ N 0), Option.getD_some]
+      exact List.getElem_mem _
+    rw [hget₁ N 0] at hmem
+    exact hreg le_rfl (Nat.zero_le _) _ hmem
+  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := w) (B := B) (N := N)
+    (o := fun r => (List.range N).flatMap (o r)) hcode₁
+    (fun r regs => ∃ x, regs = mkRegs r x ∧ r ≤ N ∧ x ≤ N) hNB
+    (by
+      rintro r _ ⟨x, rfl, hr, hx⟩
+      exact ⟨hget₁ r x, hN r x, hlen₁ r x, hreg hr hx⟩)
+    (by
+      rintro r hr _ ⟨x, rfl, -, hx⟩
+      obtain ⟨_, hreach, rfl, -⟩ := reachesOut_forCode (w := w) (B := B) (N := N) (o := o r) hcode₂
+        (fun c regs => regs = mkRegs r c ∧ c ≤ N) hNB
+        (by
+          rintro c _ ⟨rfl, hc⟩
+          exact ⟨hget₂ r c, hN r c, hlen₂ r c, hreg hr.le hc⟩)
+        (by
+          rintro c hc _ ⟨rfl, -⟩
+          exact ⟨_, hbody r hr c hc, hget₂ r c, hreg hr.le hc.le, hset₂ r c (c + 1), by omega⟩)
+        (mkRegs r x) (hreg hr.le hx) ⟨hset₂ r x 0, Nat.zero_le _⟩
+      exact ⟨_, hreach, hget₁ r N, hreg hr.le le_rfl, N, hset₁ r N (r + 1), by omega, le_rfl⟩)
+    (mkRegs r₀ 0) hr₀ ⟨0, hset₁ r₀ 0 0, Nat.zero_le _, Nat.zero_le _⟩
+  exact ⟨_, hreach, hreg le_rfl hx⟩
 
 /-- **A read-and-count loop.** Label `c` reads the input at `e`; on `true`, label `c + 1`
 increments register `u` and returns to `c`, and on anything else the loop exits to `exit`. The

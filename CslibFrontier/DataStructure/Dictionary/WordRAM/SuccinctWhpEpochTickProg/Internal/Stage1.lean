@@ -517,60 +517,33 @@ theorem epochTickStage1GenProg_fastStep {c U V w n_max base : ℕ}
     memoryCost prog s ≤ 52 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ (epochTickStage1 fs) s s' := by
-  have hth := henv.2.2.2.1
-  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  set cp := mkWhpCoreParams c U V w n_max
-  obtain ⟨hold_or, hia_lt, _, hdc_lt_q, hpos_init, oldMap, hv_o, hrel_o⟩ :=
-    stage1_unpack_pre hth hc hpre hs1
-  have hr := stageCursorReads_spec henv hc.curEp_or hold_or hrep (s := s)
-  unfold epochTickStage1GenProg
-  simp only [pure_bind, epochTickStage1]
-  set oldTr := fs.buf fs.oldEp
-  by_cases hlt : fs.stageCursor < oldTr.itemAlloc
-  · rw [ite_eq_left hlt]
-    obtain ⟨hcs_st, hcs_res, hcs_mc, hcs_vp⟩ :=
-      bufCheckSlotGenProg_spec henv hold_or (hrep.buf_rep hold_or) hv_o
-        (id := fs.stageCursor) (s := s)
-    have hcur1_fit : Fits w (fs.stageCursor + 1) := henv.fits_of_le_n_max (by omega)
-    set kSlot : ℕ × (ℕ × ℕ) → Memory.Prog Unit := fun cs =>
-      let nextCur := fs.stageCursor + 1
-      let tail := writeHdrProg ((base, hdrStageCursor), nextCur) >>= fun _ =>
-        if oldTr.itemAlloc ≤ nextCur then stage1FinishGenProg (cp, base) else pure ()
-      if cs.1 = 1 then
-        stage1QueueBucketProg ((cp, base), slotCheckBucket cs) >>= fun _ => tail
-      else tail
-    cases hchk : bufCheckSlot oldTr fs.stageCursor with
-    | some p =>
-      rcases p with ⟨b₀, loc₀⟩
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
-      have hb₀ : b₀ < numBucketsWhp n_max := hrel_o k b₀ loc₀ hmk
-      obtain ⟨hqb_mc, hqb_vp, hqb_step⟩ :=
-        stage1QueueBucketProg_fastStep henv hb₀ hdc_lt_q hseed hrep (s := s)
-      have hbf := stage1BumpAndFinish_fastStep (fs := fs) henv hcur1_fit
-        (stage1_dirtyZero_bounds_after_queue hc hb₀ hpos_init rfl)
-        hqb_step.2.1 hqb_step.2.2.1
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (midCost := 12) (tailCost := 22)
-        hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_ hqb_mc hqb_vp hqb_step
-        hbf.1 hbf.2.1
-        (by simpa only [apply_ite fun f : FastState =>
-          { f with stageCursor := fs.stageCursor + 1 }] using hbf.2.2)
-        (by omega)
-      simp [kSlot, slotCheckBucket, cp, oldTr]
-    | none =>
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      have hbf := stage1BumpAndFinish_fastStep (fs := fs) (fsMid := fs) henv hcur1_fit hpos_init
-        hseed hrep (s := s)
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (fsMid := fs) (pMid := pure ())
-        (midCost := 0) (tailCost := 22) hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_
-        (by simp) (validProg_pure ()) (FastStateStep.refl hseed hrep)
-        hbf.1 hbf.2.1 hbf.2.2 (by omega)
-      simp [kSlot, cp, oldTr, zero_ne_one, pure_bind]
-  · rw [ite_eq_right hlt]
+  obtain ⟨_, hia_lt, _, hdc_lt_q, hpos_init, oldMap, hv_o, hrel_o⟩ :=
+    stage1_unpack_pre henv.2.2.2.1 hc hpre hs1
+  unfold epochTickStage1GenProg; simp only [pure_bind]
+  refine stageSlotCheckDispatch_fastStep henv hc.curEp_or hv_o hrep ?_ ?_ ?_
+  · intro ⟨b₀, loc₀⟩ hlt hchk
+    obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
+    have hb₀ : b₀ < numBucketsWhp n_max := hrel_o k b₀ loc₀ hmk
+    obtain ⟨hqb_mc, hqb_vp, hqb_step⟩ :=
+      stage1QueueBucketProg_fastStep henv hb₀ hdc_lt_q hseed hrep (s := s)
+    have hbf := stage1BumpAndFinish_fastStep (fs := fs) henv (henv.fits_of_le_n_max (by omega))
+      (stage1_dirtyZero_bounds_after_queue hc hb₀ hpos_init rfl)
+      hqb_step.2.1 hqb_step.2.2.1
+    rw [epochTickStage1, ite_eq_left hlt, hchk]
+    exact ⟨_, _, _, by simp [slotCheckBucket], hqb_vp, hqb_step, hbf.2.1,
+      by simpa only [apply_ite fun f : FastState =>
+        { f with stageCursor := fs.stageCursor + 1 }] using hbf.2.2,
+      by have := hbf.1; omega⟩
+  · intro hlt hchk
+    have hbf := stage1BumpAndFinish_fastStep (fs := fs) (fsMid := fs) henv
+      (henv.fits_of_le_n_max (by omega)) hpos_init hseed hrep (s := s)
+    rw [epochTickStage1, ite_eq_left hlt, hchk]
+    simpa [zero_ne_one] using ⟨by have := hbf.1; omega, hbf.2.1, hbf.2.2⟩
+  · intro hge
     obtain ⟨hfn_mc, hfn_vp, hfn_step⟩ :=
       stage1FinishGenProg_fastStep (fs := fs) henv hpos_init hseed hrep (s := s)
-    exact stageCursorPrefix_ge_fastStep (tailCost := 21)
-      hr hlt rfl hfn_mc hfn_vp hfn_step (by omega)
+    rw [epochTickStage1, ite_eq_right hge]
+    exact ⟨by omega, hfn_vp, hfn_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.EpochTickInternal
 

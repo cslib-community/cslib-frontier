@@ -14,8 +14,7 @@ public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Growing centered-binomial parameters for switched Module-LWE correctness
@@ -62,10 +61,7 @@ open Turing.MultiTapeTM in
 @[fun_prop]
 theorem computableInPolyTime_moduleLWECBDWidth :
     ComputableInPolyTime moduleLWECBDWidth encUnary encUnary := by
-  unfold moduleLWECBDWidth moduleLWECBDRadius
-  apply ComputableInPolyTime.binary_size.comp
-  apply ComputableInPolyTime.unary_to_binary.comp
-  fun_prop
+  realize_ppt [moduleLWECBDWidth, moduleLWECBDRadius]
 
 /-- The chosen modulus meets the actual strict decoder margin. -/
 theorem moduleLWECBD_margin (t : ℕ) :

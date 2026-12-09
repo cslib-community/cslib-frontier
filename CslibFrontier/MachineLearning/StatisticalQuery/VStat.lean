@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -998,10 +999,8 @@ private theorem sum_abs_acceptProbVStat_sub_le {ι : Type*} [Fintype ι]
           acceptProbVStat ans (OracleComp.query (Sum.inl m) >>= cont) =
             (∑ r : Fin (m + 1), acceptProbVStat ans (cont r)) / (m + 1 : ℝ) := by
         simp only [acceptProbVStat, OracleComp.evalWith_bind, OracleComp.evalWith_query,
-          ProbComp.unifOracle, Cslib.Probability.PMF.bind_apply_toReal]
-        simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
-          ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_sum, div_eq_inv_mul]
-        simp only [Nat.cast_add, Nat.cast_one]
+          ProbComp.unifOracle, Cslib.Probability.PMF.uniformOfFintype_bind_apply_toReal,
+          Fintype.card_fin, Nat.cast_add, Nat.cast_one]
       have hstep :
           ∑ i : ι, |acceptProbVStat (O i) (OracleComp.query (Sum.inl m) >>= cont) -
               acceptProbVStat O₀ (OracleComp.query (Sum.inl m) >>= cont)| ≤

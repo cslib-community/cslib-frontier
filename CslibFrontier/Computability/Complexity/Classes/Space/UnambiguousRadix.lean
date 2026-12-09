@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
 import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
 import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
@@ -489,18 +488,10 @@ private theorem modeLayeredCallback_parts_inSpace {k : ℕ} {State : Type} [Fint
       (fun p => (QueryMachine.encStateRead STCON.encLayeredCallback p).length) ∧
     ComputableInSpace M.halted STCON.encLayeredCallback encBool
       (fun s => (STCON.encLayeredCallback s).length) := by
-  have hquery := sumElim (STCON.layeredQueryIndex_inSpace (k := k))
-    (budget_const (encIn := encBool) 0)
-  have hhalt := sumElim
-    (budget_const (encIn := STCON.encLayeredQuery) (encB := encBool) false)
-    (budget_const (encIn := encBool) true)
+  have := STCON.layeredQueryIndex_inSpace (k := k)
   have := modeLayeredEdgeQuery_inSpace ntm
-  refine ⟨hquery, sumElimFst (f := fun p : STCON.LayeredQuery × Option Bool =>
-      (Sum.inr (modeLayeredEdgeQuery ntm ⟨p.1.radix, p.1.inputLength, mode, p.1.fromLayer,
-        p.1.fromLabel, p.1.toLayer, p.1.toLabel, p.2⟩) : STCON.LayeredQuery ⊕ Bool))
-      (g := fun p : Bool × Option Bool => (Sum.inr p.1 : STCON.LayeredQuery ⊕ Bool)) ?_ ?_, hhalt⟩
-  · space
-  · space
+  exact ⟨by space [modeLayeredCallback], by space [modeLayeredCallback],
+    by space [modeLayeredCallback]⟩
 
 private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) :
@@ -513,8 +504,6 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State :
   let : Inhabited STCON.JustesenSubdivisionContext := ⟨dummySubdivisionContext⟩
   let enc := STCON.encJustesenSubdivisionContext
   obtain ⟨hq, hn, hh⟩ := modeLayeredCallback_parts_inSpace ntm mode
-  have ha := sumElim (budget_const (encIn := STCON.encLayeredQuery) (encB := encBool) false)
-    (budget_id (enc := encBool) (.refl _))
   have hsize : modeSubdivisionSeedWidth ≼ fun ctx => (enc ctx).length := .of_le fun ctx => by
     rw [modeSubdivisionSeedWidth, ← length_encNat_eq_size]
     exact (Nat.sub_le _ _).trans ((encSeedSearchSize_seedLimit_length_le _).trans
@@ -533,7 +522,7 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace {k : ℕ} {State :
     (Sum.elim (fun _ => false) id)
     (STCON.subdivisionLayeredCall_inSpace enc _ (by space))
     (sourceWeight_inSpace enc _ _ modeSubdivisionSeedWidth modeSubdivisionCodeBit
-      (by space) (by space) (by space [modeSubdivisionSeedWidth]) hsize hbit) ha hq hn hh
+      (by space) (by space) (by space [modeSubdivisionSeedWidth]) hsize hbit) (by space) hq hn hh
   exact ⟨hcb.1, hcb.2.1, hcb.2.2.1⟩
 
 private theorem modeWeightedSubdivisionChoice_parts_inSpace {k : ℕ} {State : Type}
@@ -548,8 +537,8 @@ private theorem modeWeightedSubdivisionChoice_parts_inSpace {k : ℕ} {State : T
       (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh⟩ := modeWeightedSubdivisionCallback_parts_inSpace ntm mode
   obtain ⟨hq', hn', hh'⟩ := QueryMachine.withRejectingChoice_parts_inSpace _ _ hq hn hh
-  exact ⟨hq', hn', hh', (optionElim none (budget_optionSome
-    (callbackVerdict_inSpace _ _))).of_enc_eq fun s => by cases s <;> rfl⟩
+  have := callbackVerdict_inSpace STCON.encJustesenSubdivisionContext STCON.encLayeredCallback
+  exact ⟨hq', hn', hh', by space [Option.map]⟩
 
 private theorem modeSourceMembershipMachine_parts_inSpace {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) :
@@ -715,6 +704,7 @@ private theorem unambiguousRadixScheduler_query_inSpace
   simp only [unambiguousRadixScheduler, hmodeQ]
   space [modeSeedSchedulerFor]
 
+attribute [local fun_prop] STCON.SeedSchedulerMachine.encAnswer_reachable_budget in
 private theorem unambiguousRadixScheduler_next_inSpace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
     ComputableInSpace (unambiguousRadixScheduler ntm).next
@@ -733,18 +723,15 @@ private theorem unambiguousRadixScheduler_next_inSpace
     STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
       dummySetup (modeSeedSchedulerScan ntm .overflow)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
-  have hjoin := (budget_comp_linear
-    (optionElim (none : Option STCON.SeedSchedulerMachine.Answer)
-      (budget_id (enc := encOption STCON.SeedSchedulerMachine.encAnswer) (.refl _)))
-    (budget_comp_linear hschedReply
-      (encUnambiguousRadixState_scheduler_budget
-        (fst E NondeterministicQueryMachine.encReadChoice)))).of_enc_eq
-    (g := fun p : UnambiguousRadixState × Option Bool × Bool =>
-      (STCON.SeedSchedulerMachine.reply p.1.scheduler).join)
-    fun p => by cases STCON.SeedSchedulerMachine.reply p.1.scheduler <;> rfl
-  have := budget_comp_linear (optionElim false
-    (STCON.SeedSchedulerMachine.encAnswer_reachable_budget
-      (budget_id (enc := STCON.SeedSchedulerMachine.encAnswer) (.refl _)))) hjoin
+  have hjoin : ComputableInSpace
+      (fun p : UnambiguousRadixState × Option Bool × Bool =>
+        (STCON.SeedSchedulerMachine.reply p.1.scheduler).join)
+      encStep (encOption STCON.SeedSchedulerMachine.encAnswer) (fun p => (encStep p).length) := by
+    space [Option.join, Option.bind]
+  have : ComputableInSpace
+      (fun p : UnambiguousRadixState × Option Bool × Bool =>
+        (STCON.SeedSchedulerMachine.reply p.1.scheduler).join.elim false (·.reachable))
+      encStep encBool (fun p => (encStep p).length) := by space
   have := enterRadixRound_budget (enc := encStep) (S := fun p => (encStep p).length) ntm .overflow
     (n := fun p => p.1.inputLength) (B := fun p => startRadix State p.1.inputLength)
     (by space) (by space [startRadix])

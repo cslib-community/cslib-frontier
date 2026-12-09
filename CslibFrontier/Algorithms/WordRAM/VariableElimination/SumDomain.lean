@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BucketProd
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
@@ -60,66 +61,35 @@ word_enc_structure encSumDomainArgs : SumDomainArgs where
 
 instance : WordEncoding SumDomainArgs := ⟨7, encSumDomainArgs⟩
 
-private structure SumDomainState where
-  curA : ℕ
-  sumAcc : ℕ
-
-private word_enc_structure encSumDomainState : SumDomainState where
-  curA : wordWords, sumAcc : wordWords
-
-private instance : WordEncoding SumDomainState := ⟨2, encSumDomainState⟩
-
-private def sumDomainStep (p : SumDomainArgs × SumDomainState) : Memory.Prog SumDomainState :=
-  Memory.read 0 >>= fun _ =>
-  evalBucketProd
-    ⟨p.1.dom, p.1.x, p.2.curA, p.1.outPtr, p.1.outLen, p.1.idx, p.1.bucketPtr, p.1.bucketLen⟩
-    >>= fun prod =>
-  pure ⟨p.2.curA + 1, p.2.sumAcc + prod⟩
+private def sumDomainBody (p : (SumDomainArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((a, curA), sumAcc) := p
+  let _ ← Memory.read 0
+  let prod ← evalBucketProd
+    ⟨a.dom, a.x, curA, a.outPtr, a.outLen, a.idx, a.bucketPtr, a.bucketLen⟩
+  pure (sumAcc + prod)
 
 /-- Sum `evalBucketProd` across all domain values of the eliminated variable. -/
 def sumDomainValues (args : SumDomainArgs) : Memory.Prog ℕ :=
-  iterate sumDomainStep args args.dom ⟨0, 0⟩ >>= fun res => pure res.sumAcc
+  forRangeFoldProg sumDomainBody args args.dom 0
 
-private theorem sumDomainStep_state (args : SumDomainArgs) (st : SumDomainState)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (sumDomainStep (args, st)) = s := by
-  unfold sumDomainStep
-  have hr : (Memory.spec 0).clientState s (Memory.read 0) = s := rfl
-  rw [StateTransitionSpec.clientState_bind, hr, StateTransitionSpec.clientState_bind,
-    evalBucketProd_state]
+private theorem sumDomainBody_state (args : SumDomainArgs) (curA sumAcc : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (sumDomainBody ((args, curA), sumAcc)) = s := by
+  unfold sumDomainBody
+  rw [clientState_bind_read, StateTransitionSpec.clientState_bind, evalBucketProd_state]
   rfl
 
-private theorem sumDomainStep_result (args : SumDomainArgs) (st : SumDomainState)
-    (s : Memory.State) :
-    (Memory.spec 0).clientResult s (sumDomainStep (args, st)) =
-      ⟨st.curA + 1, st.sumAcc + (Memory.spec 0).clientResult s (evalBucketProd
-        ⟨args.dom, args.x, st.curA, args.outPtr, args.outLen, args.idx,
-          args.bucketPtr, args.bucketLen⟩)⟩ := by
-  unfold sumDomainStep
-  have hr : (Memory.spec 0).clientState s (Memory.read 0) = s := rfl
-  rw [StateTransitionSpec.clientResult_bind, hr, StateTransitionSpec.clientResult_bind,
-    evalBucketProd_state]
+private theorem sumDomainBody_result (args : SumDomainArgs) (curA sumAcc : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (sumDomainBody ((args, curA), sumAcc)) =
+      sumAcc + (Memory.spec 0).clientResult s (evalBucketProd
+        ⟨args.dom, args.x, curA, args.outPtr, args.outLen, args.idx,
+          args.bucketPtr, args.bucketLen⟩) := by
+  unfold sumDomainBody
+  rw [clientResult_bind_read, StateTransitionSpec.clientResult_bind, evalBucketProd_state]
   rfl
 
 theorem sumDomainValues_state (args : SumDomainArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (sumDomainValues args) = s := by
-  unfold sumDomainValues
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of sumDomainStep args (sumDomainStep_state args) args.dom ⟨0, 0⟩ s
-
-private theorem memoryCost_iterate_le_of_state_eq {α δ : Type} (step : δ × α → Memory.Prog α)
-    (c : ℕ) (env : δ) (s : Memory.State)
-    (hst : ∀ a, (Memory.spec 0).clientState s (step (env, a)) = s)
-    (hcost : ∀ a, memoryCost (step (env, a)) s ≤ c) :
-    ∀ n a, memoryCost (iterate step env n a) s ≤ n * c
-  | 0, _ => by simp [iterate]
-  | n + 1, a => by
-    change memoryCost (step (env, a) >>= iterate step env n) s ≤ (n + 1) * c
-    rw [memoryCost_bind', hst a]
-    calc memoryCost (step (env, a)) s + _
-        ≤ c + n * c := Nat.add_le_add (hcost a)
-          (memoryCost_iterate_le_of_state_eq step c env s hst hcost n _)
-      _ = (n + 1) * c := by ring
+    (Memory.spec 0).clientState s (sumDomainValues args) = s :=
+  forRangeFoldProg_state (sumDomainBody_state args) args.dom 0 s
 
 theorem sumDomainValues_cost {args : SumDomainArgs} {bucket : List (FactorTable ℕ ℕ)}
     {maxScope : ℕ} {s : Memory.State}
@@ -127,12 +97,11 @@ theorem sumDomainValues_cost {args : SumDomainArgs} {bucket : List (FactorTable 
     (hmax : ∀ f ∈ bucket, f.scope.length ≤ maxScope) :
     memoryCost (sumDomainValues args) s ≤
       args.dom * (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))) := by
-  unfold sumDomainValues
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  refine memoryCost_iterate_le_of_state_eq sumDomainStep
-    (1 + args.bucketLen * (5 + maxScope * (args.outLen + 1))) args s
-    (fun st => sumDomainStep_state args st s) (fun st => ?_) args.dom ⟨0, 0⟩
-  prog_cost [sumDomainStep, evalBucketProd_state]
+  rw [Nat.mul_comm]
+  refine memoryCost_forRangeFoldProg_le (fun _ _ t => t = s) rfl fun k _ acc t ht => ?_
+  subst t
+  refine ⟨?_, sumDomainBody_state args k acc s⟩
+  prog_cost [sumDomainBody, evalBucketProd_state]
   exact Nat.add_le_add_left (evalBucketProd_cost hb hlen hmax) 1
 
 theorem sumDomainValues_valid {w : ℕ} {args : SumDomainArgs}
@@ -140,46 +109,26 @@ theorem sumDomainValues_valid {w : ℕ} {args : SumDomainArgs}
     (hs0 : 0 < s.frontier) (hout : args.outPtr + args.outLen ≤ s.frontier)
     (hb : HoldsFactorList args.bucketPtr bucket s) (hlen : bucket.length = args.bucketLen) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (sumDomainValues args)) := by
-  unfold sumDomainValues
-  refine validHistory_bind_step ?_ (validHistory_pure w _ _)
-  suffices ∀ n st, (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (iterate sumDomainStep args n st)) from
-    this args.dom ⟨0, 0⟩
-  intro n
-  induction n with
-  | zero => intro _; exact validHistory_pure w s _
-  | succ n ih =>
-    intro st
-    rw [iterate]
-    unfold sumDomainStep
-    valid_prog [ih _] with [evalBucketProd_state]
-    exact evalBucketProd_valid hout hb hlen
+  refine validHistory_forRangeFoldProg (fun _ _ t => t = s) rfl fun k _ acc t ht => ?_
+  subst t
+  refine ⟨?_, sumDomainBody_state args k acc s⟩
+  unfold sumDomainBody
+  valid_prog [evalBucketProd_valid (args := ⟨args.dom, args.x, k, args.outPtr, args.outLen,
+    args.idx, args.bucketPtr, args.bucketLen⟩) hout hb hlen] with [evalBucketProd_state]
 
 theorem sumDomainValues_le_cap {args : SumDomainArgs} {bucket : List (FactorTable ℕ ℕ)}
     {s : Memory.State} (hb : HoldsFactorList args.bucketPtr bucket s)
     (hlen : bucket.length = args.bucketLen) :
     (Memory.spec 0).clientResult s (sumDomainValues args) ≤
-      args.dom * (bucket.map capFactor).prod := by
-  unfold sumDomainValues
-  rw [StateTransitionSpec.clientResult_bind]
-  have hpure (t : Memory.State) (v : ℕ) : (Memory.spec 0).clientResult t (pure v) = v := rfl
-  rw [hpure]
-  suffices ∀ (k curA acc : ℕ),
-      ((Memory.spec 0).clientResult s (iterate sumDomainStep args k ⟨curA, acc⟩)).sumAcc ≤
-      acc + k * (bucket.map capFactor).prod by
-    simpa using this args.dom 0 0
-  intro k
-  induction k with
-  | zero => intro curA acc; change acc ≤ acc + 0 * _; simp
-  | succ k ih =>
-    intro curA acc
-    change ((Memory.spec 0).clientResult s
-      (sumDomainStep (args, ⟨curA, acc⟩) >>= iterate sumDomainStep args k)).sumAcc ≤ _
-    rw [StateTransitionSpec.clientResult_bind, sumDomainStep_state, sumDomainStep_result]
-    have hp := evalBucketProd_le_cap
-      (args := ⟨args.dom, args.x, curA, args.outPtr, args.outLen, args.idx,
-        args.bucketPtr, args.bucketLen⟩) hb hlen
-    exact (ih (curA + 1) _).trans (by linarith)
+      args.dom * (bucket.map capFactor).prod :=
+  (forRangeFoldProg_inv (body := sumDomainBody) (env := args) (n := args.dom) (init := 0) (s := s)
+    (fun k acc t => t = s ∧ acc ≤ k * (bucket.map capFactor).prod) ⟨rfl, by simp⟩
+    fun k _ acc t ⟨ht, hle⟩ => by
+      subst t
+      rw [sumDomainBody_state, sumDomainBody_result]
+      have hp := evalBucketProd_le_cap (args := ⟨args.dom, args.x, k, args.outPtr, args.outLen,
+        args.idx, args.bucketPtr, args.bucketLen⟩) hb hlen
+      exact ⟨rfl, (Nat.add_le_add hle hp).trans_eq (by ring)⟩).2
 
 theorem sumDomainValues_result {args : SumDomainArgs} {outScope : List ℕ}
     {bucket : List (FactorTable ℕ ℕ)} {s : Memory.State}
@@ -190,40 +139,18 @@ theorem sumDomainValues_result {args : SumDomainArgs} {outScope : List ℕ}
         (bucket.map fun f => f.evalAt args.dom fun v =>
           if v = args.x then a.val
           else assignScope outScope (lsbDecode args.dom outScope.length args.idx) v).prod := by
-  unfold sumDomainValues
-  rw [StateTransitionSpec.clientResult_bind,
-    Fin.sum_univ_eq_sum_range (fun a =>
-      (bucket.map fun f => f.evalAt args.dom fun v =>
-        if v = args.x then a
-        else assignScope outScope (lsbDecode args.dom outScope.length args.idx) v).prod)]
-  have hpure (t : Memory.State) (v : ℕ) : (Memory.spec 0).clientResult t (pure v) = v := rfl
-  rw [hpure]
   let term : ℕ → ℕ := fun a =>
     (bucket.map fun f => f.evalAt args.dom fun v =>
       if v = args.x then a
       else assignScope outScope (lsbDecode args.dom outScope.length args.idx) v).prod
-  suffices ∀ (k startA acc : ℕ),
-      ((Memory.spec 0).clientResult s (iterate sumDomainStep args k ⟨startA, acc⟩)).sumAcc =
-      acc + ∑ i ∈ Finset.range k, term (startA + i) by
-    simpa [term] using this args.dom 0 0
-  intro k
-  induction k with
-  | zero => intro startA acc; change acc = acc + 0; simp
-  | succ k ih =>
-    intro startA acc
-    change ((Memory.spec 0).clientResult s
-      (sumDomainStep (args, ⟨startA, acc⟩) >>= iterate sumDomainStep args k)).sumAcc = _
-    rw [StateTransitionSpec.clientResult_bind, sumDomainStep_state, sumDomainStep_result]
-    have hev : (Memory.spec 0).clientResult s (evalBucketProd
-        ⟨args.dom, args.x, startA, args.outPtr, args.outLen, args.idx,
-          args.bucketPtr, args.bucketLen⟩) = term startA :=
-      evalBucketProd_result hout hout_len hb hlen
-    rw [hev, ih (startA + 1) _, Finset.sum_range_succ']
-    have hshift : (∑ i ∈ Finset.range k, term (startA + 1 + i)) =
-        ∑ i ∈ Finset.range k, term (startA + (i + 1)) :=
-      Finset.sum_congr rfl fun i _ => congrArg term (by omega)
-    rw [hshift, Nat.add_zero]
-    ring
+  rw [Fin.sum_univ_eq_sum_range term]
+  exact (forRangeFoldProg_inv (body := sumDomainBody) (env := args) (n := args.dom) (init := 0)
+    (s := s) (fun k acc t => t = s ∧ acc = ∑ i ∈ Finset.range k, term i) ⟨rfl, by simp⟩
+    fun k _ acc t ⟨ht, hacc⟩ => by
+      subst t
+      rw [sumDomainBody_state, sumDomainBody_result, hacc, Finset.sum_range_succ,
+        evalBucketProd_result hout hout_len hb hlen]
+      exact ⟨rfl, rfl⟩).2
 
 theorem sumDomainValues_realizes :
     Realizes .exact sumDomainValues WordEncoding.encode WordEncoding.encode
@@ -238,31 +165,39 @@ theorem sumDomainValues_realizes :
           args.dom * (bucket.map capFactor).prod ≤ B ∧
           Fits w B)
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact sumDomainBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, curA), sumAcc) t =>
+        (0 < a.dom ∧ curA < a.dom ∧ Fits w 1 ∧ a.outPtr + a.outLen ≤ t.frontier ∧
+          ∃ bucket B maxScope, bucket.length = a.bucketLen ∧
+            HoldsFactorList a.bucketPtr bucket t ∧ (∀ f ∈ bucket, f.scope.length ≤ maxScope) ∧
+            Fits w (a.dom ^ maxScope) ∧ (bucket.map capFactor).prod ≤ B ∧ Fits w B) ∧
+        Fits w (sumAcc + (Memory.spec 0).clientResult t (evalBucketProd
+          ⟨a.dom, a.x, curA, a.outPtr, a.outLen, a.idx, a.bucketPtr, a.bucketLen⟩)))
+      (fun _ _ => 0) := by
+    unfold sumDomainBody
+    realize [evalBucketProd_realizes]
+    all_goals
+      obtain ⟨⟨hdom, ha, h1, hout, hex⟩, hadd⟩ := h
+      assumption
+  have hloop := realizes_forRangeFoldProg hbody
+    fun _ _ => by prog_cost [sumDomainBody]
   unfold sumDomainValues
-  realize [evalBucketProd_realizes]
+  realize [hloop]
   obtain ⟨hdom, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow, hcapB, hB⟩ := h
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun j st t => t = s ∧ st.curA + j = d.dom ∧ st.sumAcc ≤ st.curA * (bucket.map capFactor).prod)
-    (fun j st t ⟨ht, hcurA, hsum⟩ => ?_)
-    ⟨rfl, by simp, by simp⟩
-  subst t
-  dsimp only
-  have h1_prod : 1 ≤ (bucket.map capFactor).prod :=
-    List.one_le_prod_of_one_le (by simp [one_le_capFactor])
   have hprod_le_B : (bucket.map capFactor).prod ≤ B := (Nat.le_mul_of_pos_left _ hdom).trans hcapB
-  have hcurA_fit : Fits w (st.curA + 1) := hB.of_le
-    ((show st.curA + 1 ≤ d.dom by omega).trans ((Nat.le_mul_of_pos_right _ h1_prod).trans hcapB))
+  refine forRangeFoldSafe_of_inv
+    (fun k acc t => t = s ∧ acc ≤ k * (bucket.map capFactor).prod) ⟨rfl, by simp⟩
+    fun k hk acc t ⟨ht, hsum⟩ => ?_
+  subst t
   have hp := evalBucketProd_le_cap
-    (args := ⟨d.dom, d.x, st.curA, d.outPtr, d.outLen, d.idx, d.bucketPtr, d.bucketLen⟩) hbf hblen
-  have hsum_next : st.sumAcc + (Memory.spec 0).clientResult s (evalBucketProd
-      ⟨d.dom, d.x, st.curA, d.outPtr, d.outLen, d.idx, d.bucketPtr, d.bucketLen⟩) ≤
-      (st.curA + 1) * (bucket.map capFactor).prod := (Nat.add_le_add hsum hp).trans_eq (by ring)
-  have hsum_B : (st.curA + 1) * (bucket.map capFactor).prod ≤ B :=
-    (Nat.mul_le_mul_right _ (by omega : st.curA + 1 ≤ d.dom)).trans hcapB
-  refine ⟨?_, ?_⟩
-  · exact ⟨⟨hdom, by omega, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow,
-      hprod_le_B, hB⟩, hcurA_fit, hB.of_le (hsum_next.trans hsum_B)⟩
-  · rw [sumDomainStep_state, sumDomainStep_result]
-    exact ⟨rfl, by dsimp only; omega, hsum_next⟩
+    (args := ⟨d.dom, d.x, k, d.outPtr, d.outLen, d.idx, d.bucketPtr, d.bucketLen⟩) hbf hblen
+  have hsum_next : acc + (Memory.spec 0).clientResult s (evalBucketProd
+      ⟨d.dom, d.x, k, d.outPtr, d.outLen, d.idx, d.bucketPtr, d.bucketLen⟩) ≤
+      (k + 1) * (bucket.map capFactor).prod := (Nat.add_le_add hsum hp).trans_eq (by ring)
+  have hsum_B : (k + 1) * (bucket.map capFactor).prod ≤ B :=
+    (Nat.mul_le_mul_right _ hk).trans hcapB
+  rw [sumDomainBody_state, sumDomainBody_result]
+  exact ⟨⟨⟨hdom, hk, h1, hout, bucket, B, maxScope, hblen, hbf, hmax, hdomPow,
+    hprod_le_B, hB⟩, hB.of_le (hsum_next.trans hsum_B)⟩, rfl, hsum_next⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

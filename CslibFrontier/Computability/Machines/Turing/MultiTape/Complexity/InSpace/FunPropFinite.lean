@@ -43,6 +43,8 @@ adds them when a first search without them fails; a direct `fun_prop` client can
   conditions, which `space` tries after the registered rules.
 * `budget_boolNot`, `budget_boolAnd`, `budget_boolOr`, `budget_optionIsNone`: Boolean connectives
   and option emptiness within the budget.
+* `budget_bitsAppend`, `budget_listAppend`: concatenating bit words and framed lists within the
+  budget.
 -/
 
 public section
@@ -104,6 +106,21 @@ theorem budget_optionIsNone {o : α → Option β}
     (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
     ComputableInSpace (fun x => (o x).isNone) encIn encBool Bs :=
   (budget_boolNot (budget_optionIsSome ho)).of_enc_eq fun x => by cases o x <;> rfl
+
+/-- Concatenating two bit words within the budget. -/
+@[fun_prop high]
+theorem budget_bitsAppend {f g : α → List Bool}
+    (hf : ComputableInSpace f encIn encBits Bs) (hg : ComputableInSpace g encIn encBits Bs) :
+    ComputableInSpace (fun x => f x ++ g x) encIn encBits Bs :=
+  (hf.append hg (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _))
+
+/-- Concatenating two framed lists within the budget. -/
+@[fun_prop]
+theorem budget_listAppend {f g : α → List β}
+    (hf : ComputableInSpace f encIn (encList encB) Bs)
+    (hg : ComputableInSpace g encIn (encList encB) Bs) :
+    ComputableInSpace (fun x => f x ++ g x) encIn (encList encB) Bs :=
+  (hf.append hg (encD := encList encB) fun _ => encList_append ..).weaken (.add (.refl _) (.refl _))
 
 /-- A function of a value of a finite type, through the canonical encoding of the value. -/
 @[fun_prop]

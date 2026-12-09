@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
@@ -1227,9 +1228,7 @@ theorem card_bfHintDecode_ne_le {w d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
         exact Finset.mem_image.2 ⟨ab.1, Finset.mem_range.2 (by omega), Prod.ext rfl hb0.symm⟩
       omega
     omega
-  refine (Finset.card_le_card (t := (S.eval P).roots.toFinset) fun τ hτ => ?_).trans
-    ((Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' _).trans hSdeg))
-  rw [Multiset.mem_toFinset, Polynomial.mem_roots hS0, Polynomial.IsRoot.def]
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hS0 fun τ hτ => ?_).trans hSdeg
   by_contra hne
   have hlam : (derivative Q).evalEval τ (P.eval τ) ≠ 0 := by
     simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero, one_mul,

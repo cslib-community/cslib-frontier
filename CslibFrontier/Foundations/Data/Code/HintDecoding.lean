@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 
 /-!
 # Reed–Solomon list decoding with a hint
@@ -283,9 +284,7 @@ theorem card_hintDecode_ne_le {α w : ι → F} {d D : ℕ} (hα : Function.Inje
     (fun Q' hQ' => Sudan.natDegree_interpolant_le α w hd hn hQ') hP hagree
   have hQP : (Sudan.interpolant α w d D).eval P = 0 := by
     rw [hQS, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul]
-  refine (card_le_card (t := (S.eval P).roots.toFinset) fun τ hτ => ?_).trans
-    ((Multiset.toFinset_card_le _).trans ((card_roots' _).trans hSdeg))
-  rw [Multiset.mem_toFinset, mem_roots hS0, IsRoot.def]
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hS0 fun τ hτ => ?_).trans hSdeg
   by_contra hne
   refine (mem_filter.1 hτ).2 (henselValue_eq hQ.weightedDegree_le hD hP hQP ?_)
   simpa only [hQS, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero, one_mul,

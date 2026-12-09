@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.BoundedUniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -445,12 +446,10 @@ private theorem fyOneStep_harmonic {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (
         have hsw := listSwap_permOfEquiv π ⟨i, hlt⟩ ⟨i + j.val, by omega⟩
         rw [hsw, htarget (i + 1) _ (by omega)]
       have : Nonempty (Fin (n - i)) := ⟨⟨0, by omega⟩⟩
-      rw [h1, fisherYatesTarget_of_lt hlt, PMF.bind_apply, tsum_fintype]
-      simp_rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-      have hm_inv : (m : ℝ≥0∞) * ((n - i : ℕ) : ℝ≥0∞)⁻¹ = 1 :=
-        ENNReal.mul_inv_cancel (by exact_mod_cast hm_pos.ne') (ENNReal.natCast_ne_top m)
-      rw [← Finset.mul_sum, ENNReal.div_eq_inv_mul, mul_assoc (dyadicSize m : ℝ≥0∞)⁻¹,
-        ← mul_assoc (m : ℝ≥0∞), hm_inv, one_mul]
+      rw [h1, fisherYatesTarget_of_lt hlt, ENNReal.div_eq_inv_mul,
+        mul_assoc (dyadicSize m : ℝ≥0∞)⁻¹,
+        show (m : ℝ≥0∞) = (Fintype.card (Fin (n - i)) : ℝ≥0∞) by rw [Fintype.card_fin],
+        Cslib.Probability.PMF.card_mul_uniformOfFintype_bind_apply]
     rw [hsum_lt, ← add_mul, div_dyadicSize_add_intervalFailure, one_mul]
   · simp only [hlt, ↓reduceIte, PMF.pure_bind]
     exact htarget i π hi

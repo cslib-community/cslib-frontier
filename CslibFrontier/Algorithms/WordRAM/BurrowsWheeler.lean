@@ -306,7 +306,6 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
       y.regs zero = 0 ∧ y.regs one = 1 := by
   let P (j : ℕ) (y : Data 16) : Prop :=
     y.mem = rankCountMem x.mem L (x.regs cBase) (x.regs sigma) (x.regs pBase) j
-  refine WP.exists_execWithin ?_
   wram_exec * [scanRankAndCount]
   wram_loop_count P limit (x.regs len) cost 9
   · funext a
@@ -363,7 +362,6 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
       (∀ i : Fin 16, i.val ≤ 6 → y.regs i = x.regs i) := by
   let P (j : ℕ) (y : Data 16) : Prop :=
     y.regs acc = L.countP (· < j) ∧ y.mem = cTableMem x.mem L (x.regs cBase) j
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixSumC]
   wram_loop_count P limit (x.regs sigma) cost 5
   · exact ⟨by simp, rfl⟩
@@ -538,7 +536,6 @@ theorem lfDecodeCode_exec {w : ℕ} (x : Data 16) (L : List ℕ) (σ : ℕ)
       outputList y.mem (y.regs out) = inverseBwt (L, x.regs row) ∧
       x.regs buf ≤ y.regs out ∧
       y.regs out + (inverseBwt (L, x.regs row)).length = x.regs buf + L.length := by
-  refine WP.exists_execWithin ?_
   unfold lfDecodeCode
   wram_exec * [hlen_eq]
   wram_call (while_lfStepBody_spec L σ hvalid L.length _ [] ..)
@@ -572,7 +569,6 @@ theorem decodeCode_exec (inp : Input) (w : ℕ)
     rw [haddr, Data.init_mem_succ]
     simpa only [Input.encode, List.getD_cons_succ] using List.getD_eq_getElem inp.last 0 hi
   dsimp only [Input.Valid] at hvalid
-  refine WP.exists_execWithin ?_
   unfold decodeCode
   wram_exec * [hm0, hm1, hm2]
   wram_call (buildTablesCode_exec _ inp.last ..) framed

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -337,18 +338,11 @@ theorem succProbability_collisionGame_constCollisionPair_eq_one
     (hv₁ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₁ = true)
     (hcoll : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k : K d, H n d k m₀ = H n d k m₁) :
     Game.succProbability (collisionGame setup valid H (constCollisionPair m₀ m₁) n) = 1 := by
-  have hgame : collisionGame setup valid H (constCollisionPair m₀ m₁) n = PMF.pure true := by
-    simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d hd => ?_).trans
-      (PMF.bind_const _ _)
-    have hinner : ∀ k : K d, PMF.pure (decide (m₀ ≠ m₁ ∧ valid n d m₀ = true ∧
-        valid n d m₁ = true ∧ H n d k m₀ = H n d k m₁)) = PMF.pure true := fun k => by
-      simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k]
-    simpa [PMF.bind_const] using PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-      fun k _ => hinner k
-  rw [hgame]
-  simp [Game.succProbability]
+  simp only [collisionGame, Game.withSetup, constCollisionPair, ProbComp.eval_bind,
+    ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
+  refine Game.succProbability_bind_eq_of_support _ fun d hd =>
+    Game.succProbability_bind_eq_of_support _ fun k _ =>
+      Game.succProbability_eq_one_iff.mpr (by simp [hne, hv₀ d hd, hv₁ d hd, hcoll d hd k])
 
 end UHF
 

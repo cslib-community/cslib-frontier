@@ -511,7 +511,6 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
     HoldsMatrix y.mem wb str W ∧
     Modifies (Finset.Ico db (db + k)) x.mem y.mem ∧
     ∀ a : Fin k, a.val < u_val → y.mem (db + a.val) = rowDeg W a
-  refine WP.exists_execWithin ?_
   wram_exec * [computeDegreesAndTotal]
   wram_loop_count P limit k cost (6 * k + 10) [hactiveK, prefixSum_zero]
   · exact ⟨hmat, Modifies.refl _ _⟩
@@ -1256,7 +1255,6 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
   have := rowBase_le (str := str) (k := m + 1) (Nat.le_succ m)
   have := rowBase_le (str := str) (Nat.le_of_lt v.isLt)
   have hread_dm : x.mem (db + m) = rowDeg W₁ (Fin.last m) := hws1.2 (Fin.last m)
-  refine WP.exists_execWithin ?_
   wram_exec * [compactSetup, hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
     hread_dm]
   have hdeg : ∀ i : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))

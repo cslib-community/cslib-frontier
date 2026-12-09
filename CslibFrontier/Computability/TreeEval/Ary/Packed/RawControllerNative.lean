@@ -54,13 +54,7 @@ theorem point_inSpace :
       point q.1.1 q.1.2.1 q.1.2.2 q.2)
       (encProd encNat3 (encList encNat)) (encList encNat)
       (fun q => (encProd encNat3 (encList encNat) q).length) := by
-  let E := encProd encNat3 (encList encNat)
-  have hdrop := budget_comp_linear (encIn := E) (Bs := fun q => (E q).length) (listDrop encNat)
-    (f := fun q : (ℕ × ℕ × ℕ) × List ℕ => (q.2, (q.1.2.2 % (q.1.1 + 1) + 1) * q.1.2.1)) (by space)
-  have htake := budget_comp_linear (encIn := E) (Bs := fun q => (E q).length) (listTake encNat)
-    (f := fun q : (ℕ × ℕ × ℕ) × List ℕ => (q.2, q.1.2.2 % (q.1.1 + 1) * q.1.2.1)) (by space)
-  exact (budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
-    (budget_prod hdrop htake)).of_enc_eq fun _ => rfl
+  space [point]
 
 private theorem path_encoding_le (st : List Frame) :
     (encList encNat (path st)).length ≤ (encList encFrame st).length := by
@@ -215,34 +209,27 @@ private def checkedStepCore (par : Params) (reply : Reply) (q : State) : State :
 private theorem checkedStepCore_inSpace :
     ComputableInSpace (fun a : (Params × State) × Reply => checkedStepCore a.1.1 a.2 a.1.2)
       encStepArgs encState (fun a => (encStepArgs a).length) := by
-  have hret := return_budget
-    (encIn := encStepArgs) (S := fun a => (encStepArgs a).length)
+  have := return_budget (encIn := encStepArgs) (S := fun a => (encStepArgs a).length)
     (p := fun a => a.1.1.1) (d := fun a => a.1.1.2.1) (r := fun a => a.1.1.2.2)
     (bank := fun a => a.1.2.1) (values := fun a => a.2.2)
     (fr := fun a => a.1.2.2.1.headD (0, 0, false, 0, 0)) (st := fun a => a.1.2.2.1.tail)
     (by space) (by space) (by space) (by space) (by space) (by space) (by space)
-  have hstop : ComputableInSpace (fun a : (Params × State) × Reply =>
-      if a.1.2.2.1.isEmpty then a.1.2
-      else checkedReturn a.1.1.1 a.1.1.2.1 a.1.1.2.2 (0, a.2.2) a.1.2.1
-        (a.1.2.2.1.headD (0, 0, false, 0, 0)) a.1.2.2.1.tail)
-      encStepArgs encState (fun a => (encStepArgs a).length) := by space
-  have hcall := call_budget
-    (encIn := encProd encStepArgs (encProd encNat encNat))
+  have := call_budget (encIn := encProd encStepArgs (encProd encNat encNat))
     (S := fun a => (encProd encStepArgs (encProd encNat encNat) a).length)
     (p := fun a => a.1.1.1.1) (d := fun a => a.1.1.1.2.1) (r := fun a => a.1.1.1.2.2)
     (c := fun a => a.2.1) (t := fun a => a.2.2) (tag := fun a => a.1.2.1)
     (bank := fun a => a.1.1.2.1) (values := fun a => a.1.2.2) (stack := fun a => a.1.1.2.2.1)
     (by space) (by space) (by space) (by space) (by space) (by space) (by space) (by space)
     (by space)
-  have harg : ComputableInSpace (fun a : (Params × State) × Reply => (a, a.1.2.2.2))
-      encStepArgs (encProd encStepArgs (encSilentOption (encProd encNat encNat)))
-      (fun a => (encStepArgs a).length) :=
-    budget_prod (budget_id (.refl _)) (snd' (snd' (snd' (fst encFullState encReply))))
-  refine (budget_comp_linear (optionElimSnd hstop hcall) harg).of_enc_eq ?_
-  intro a
-  cases hm : a.1.2.2.2 with
-  | none => simp [checkedStepCore, hm, checkedReturn]
-  | some ct => simp [checkedStepCore, hm]
+  refine (by space : ComputableInSpace (fun a : (Params × State) × Reply =>
+      a.1.2.2.2.elim
+        (if a.1.2.2.1.isEmpty then a.1.2 else
+          checkedReturn a.1.1.1 a.1.1.2.1 a.1.1.2.2 (0, a.2.2) a.1.2.1
+            (a.1.2.2.1.headD (0, 0, false, 0, 0)) a.1.2.2.1.tail)
+        (fun ct => checkedCall a.1.1.1 a.1.1.2.1 a.1.1.2.2 (a.2.1, a.2.2) a.1.2.1 a.1.2.2.1
+          (ct.1, ct.2))) encStepArgs encState (fun a => (encStepArgs a).length)).of_enc_eq
+      fun a => by
+    cases hm : a.1.2.2.2 <;> simp [checkedStepCore, hm, checkedReturn]
 
 private theorem checkedBeginRound_eq (p d r round c t : ℕ) (bank : List ℕ)
     (st : List Frame) (hbank : validBank p d r bank = true) :

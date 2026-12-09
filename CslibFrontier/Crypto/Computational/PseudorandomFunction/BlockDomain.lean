@@ -57,7 +57,7 @@ theorem computableInPolyTime_boundedBlockWordValid {width ℓ : ℕ → ℕ}
 
 /-- Test whether a word is nonempty and consists of at most the prescribed number of complete
 blocks. This is the variable-length CBC-MAC prefix-free domain when `blockWidth := id`
-([BonehShoup2023], v0.6, §6.4, printed p. 226). -/
+([BonehShoup2023], v0.6, §6.4, printed p. 225). -/
 @[expose] def nonemptyBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
     (word : List Bool) : Bool :=
   decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word

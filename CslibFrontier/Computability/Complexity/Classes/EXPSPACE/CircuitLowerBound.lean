@@ -354,21 +354,14 @@ private theorem isAlternatingVerifier_padded :
 
 private theorem computableInPolyTime_paddedVerifier :
     ComputableInPolyTime paddedVerifier (encProd padInEnc encBits) encBool := by
-  have := MCSP.computableInPolyTime_tableVerifier
-  have hL : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => padLen z.1)
+  have _ := MCSP.computableInPolyTime_tableVerifier
+  have _ : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => padLen z.1)
       (encProd padInEnc encBits) encUnary :=
     (ComputableInPolyTime.encoding_length padInEnc).comp (by polytime)
-  have hs : ComputableInPolyTime
-      (fun z : (List Bool × ℕ) × List Bool => z.1.2 / (z.1.1.length + 1))
-      (encProd padInEnc encBits) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hNeq : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun z : (List Bool × ℕ) × List Bool => decide (z.1.2 = 2 ^ z.1.1.length))
       (encProd padInEnc encBits) encBool :=
-    ComputableInPolyTime.decide_eq'
-      (by polytime : ComputableInPolyTime (fun z : (List Bool × ℕ) × List Bool => z.1.2)
-        (encProd padInEnc encBits) encNat)
-      (by polytime)
+    ComputableInPolyTime.decide_eq' (encB := encNat) (by polytime) (by polytime)
   polytime [paddedVerifier, certLength]
 
 /-- **`shannonHardLanguage` lies in `EXPSPACE encBits`.** -/

@@ -47,7 +47,6 @@ private theorem exec_bfsInnerStore (inp : Input) (w : ℕ) (hw : Fits w inp.word
   have hlo := layout_order inp
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
   have hrm_r := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hr_maxS ha
-  refine WP.exists_execWithin ?_
   wram_exec * [bfsInnerStoreCode, hx₀_r3, hx₀_r5, hx₀_r6, hx₀_r7, hx₀_r2]
   exact ⟨by wram_simp, by wram_simp⟩
 
@@ -64,7 +63,6 @@ private theorem exec_bfsInnerLink (inp : Input) (w : ℕ) (hw : Fits w inp.wordB
   have hlo := layout_order inp
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
   have hne_tm_on : inp.termBase + s ≠ inp.outNextBase + s := by omega
-  refine WP.exists_execWithin ?_
   wram_exec * [bfsInnerLinkCode, hxs_r6, hxs_r7, hoh_xs, htm_xs, hne_tm_on]
   exact ⟨by wram_simp, by wram_simp, by wram_simp⟩
 
@@ -100,7 +98,6 @@ private theorem exec_bfsInnerStep (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   have hdf_maxS : B.delta fr a < inp.maxS := lt_of_lt_of_le hdf_lt hT_maxS
   have hrm_r := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hr_maxS ha
   have hrm_fr := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hfr_maxS ha
-  refine WP.exists_execWithin ?_
   unfold bfsInnerStepCode
   set s := inp.trie.trie r a with hs
   set df := B.delta fr a with hdf
@@ -251,9 +248,7 @@ theorem exec_bfsBuild (inp : Input) (w : ℕ) (hvalid : inp.Valid)
   have hlo := layout_order inp
   have h1_maxS : 1 ≤ inp.maxS := by omega
   obtain ⟨hBFS₀, hqh₀⟩ := bfsInv_rootLoop hT hchar hterm
-  refine WP.exists_execWithin ?_
   unfold bfsBuildCode
-  apply WP.seq
   wram_exec *
   wram_call (exec_bfsRootLoop inp w hvalid hw inp.alphabetSize 0 PBFS.init _ (Nat.zero_add _)
       (by regs_frame) (bfsMem_init hM) (rootLoopInv_init hT)

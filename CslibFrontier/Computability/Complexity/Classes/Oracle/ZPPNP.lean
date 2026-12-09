@@ -962,25 +962,15 @@ private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ Li
     hstep hB fun x i hi => by
       have hsb := spaceBound_iterate_zppSimStep machine Tpoly pO VO
         ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) (inputWord x) i
-      have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by enc_len
-      have hword_le : (inputWord x).length ≤
-          2 * (enc x.1).length + 1 + p.eval (enc x.1).length := by
-        enc_len [inputWord, List.length_take]
-      have hp_le : p.eval (enc x.1).length ≤ p.eval (encProd enc encBits x).length :=
-        Polynomial.monotone_eval p hlen_le
-      have hT_le : Tpoly.eval (enc x.1).length ≤ Tpoly.eval (encProd enc encBits x).length :=
-        Polynomial.monotone_eval Tpoly hlen_le
-      have hcfg_le := hcf _ _ _ _ hsb
-      have hmul := Nat.mul_le_mul_left cf (show (inputWord x).length + i + 1 + 1 ≤
-          2 * (encProd enc encBits x).length + 1 + p.eval (encProd enc encBits x).length +
-            Tpoly.eval (encProd enc encBits x).length + 2 by omega)
+      have hcfg_le := (hcf _ _ _ _ hsb).trans
+        (Nat.mul_le_mul_left cf (length_simInputWord_add_step_le p Tpoly x hi))
       calc (encProd encFiniteConfig encBool
               ((zppSimStep machine Tpoly pO VO
                   ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))^[i]
                 (FiniteConfig.init machine.initial (inputWord x), true))).length
           ≤ 2 * (cf * (2 * (encProd enc encBits x).length + 1 +
               p.eval (encProd enc encBits x).length +
-              Tpoly.eval (encProd enc encBits x).length + 2)) + 2 := by enc_len at hmul ⊢
+              Tpoly.eval (encProd enc encBits x).length + 2)) + 2 := by enc_len at hcfg_le ⊢
         _ = Bpoly.eval (encProd enc encBits x).length := by
             simp only [Bpoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
               Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
@@ -1203,32 +1193,12 @@ theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encB
   set ms := Spoly.eval (enc a).length
   have hlen_add : (p + Spoly).eval (enc a).length = mr + ms := Polynomial.eval_add
   rw [hlen_add, acceptCount]
-  have hsplit :
-      (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = true).card =
-        ∑ r : Fin mr → Bool,
-          (univ.filter fun s : Fin ms → Bool =>
-            Wsim (a, List.ofFn r ++ List.ofFn s) = true).card := by
-    have h := BitString.card_filter_ofFn_add mr ms (fun u v => Wsim (a, u ++ v) = true)
-    convert h using 2
-    ext x
-    simp only [mem_filter, mem_univ, true_and, List.take_append_drop]
   have hsum_ge :
       3 * 2 ^ ms * acceptCount V a mr ≤
-        4 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = true).card := by
-    rw [hsplit, mul_sum]
-    calc 3 * 2 ^ ms * acceptCount V a mr
-        = ∑ _r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = true),
-            3 * 2 ^ ms := by rw [acceptCount, sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = true),
-            4 * (univ.filter fun s : Fin ms → Bool =>
-              Wsim (a, List.ofFn r ++ List.ofFn s) = true).card :=
-          sum_le_sum fun r hr =>
-            three_mul_two_pow_le_four_mul_card_zppSimVerifier machine hVO_dec r
-              (htrue_out a r) (mem_filter.mp hr).2
-      _ ≤ ∑ r : Fin mr → Bool,
-            4 * (univ.filter fun s : Fin ms → Bool =>
-              Wsim (a, List.ofFn r ++ List.ofFn s) = true).card :=
-          sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+        4 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = true).card :=
+    mul_two_pow_mul_card_filter_le (fun r => V (a, List.ofFn r) = true)
+      (fun w => Wsim (a, w) = true) fun r hr =>
+        three_mul_two_pow_le_four_mul_card_zppSimVerifier machine hVO_dec r (htrue_out a r) hr
   calc 3 * 2 ^ (mr + ms) = 3 * 2 ^ ms * 2 ^ mr := by rw [pow_add]; ring
     _ ≤ 3 * 2 ^ ms * (2 * acceptCount V a mr) := Nat.mul_le_mul_left _ ((hL a).1 ha)
     _ = 2 * (3 * 2 ^ ms * acceptCount V a mr) := by ring

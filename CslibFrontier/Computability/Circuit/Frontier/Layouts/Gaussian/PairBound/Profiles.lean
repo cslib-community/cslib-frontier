@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -949,15 +949,12 @@ theorem exists_radius_admissible :
         f 0 ∈ G.incidenceSet (G.src e) → f 1 ∈ G.incidenceSet (G.src e) →
         f 2 ∈ G.incidenceSet (G.tgt e) → f 3 ∈ G.incidenceSet (G.tgt e) →
         IsAdmissiblePair (fun i => rawEdgeVector G rawRatio R (f i))) := by
-  have hlt1 : 2 * rawRatio ^ 2 < 1 := by norm_num [rawRatio]
-  have hnn : 0 ≤ 2 * rawRatio ^ 2 := by positivity
-  have htend := tendsto_pow_atTop_nhds_zero_of_lt_one hnn hlt1
-  obtain ⟨N, hN⟩ := (tendsto_atTop_nhds.mp htend (Set.Iio ((1 : ℝ) / 10 ^ 9))
-    (by norm_num : (0 : ℝ) ∈ Set.Iio (1 / 10 ^ 9)) isOpen_Iio)
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp <|
+    Real.eventually_mul_pow_lt 1 (2 * rawRatio ^ 2) (by norm_num [rawRatio])
+      (by norm_num : (0 : ℝ) < 1 / 10 ^ 9)
   refine ⟨N + 3, fun V E _ _ G hloop hdeg => ?_⟩
   have hsmall : (2 * rawRatio ^ 2) ^ (N + 3 - 3) ≤ (1 : ℝ) / 10 ^ 9 := by
-    rw [Nat.add_sub_cancel]
-    exact (hN N le_rfl).le
+    simpa only [Nat.add_sub_cancel, one_mul] using (hN N le_rfl).le
   exact ⟨isAdmissibleStar_rawEdgeVector hloop hdeg (by omega) hsmall,
     isAdmissiblePair_rawEdgeVector hloop hdeg (by omega) hsmall⟩
 

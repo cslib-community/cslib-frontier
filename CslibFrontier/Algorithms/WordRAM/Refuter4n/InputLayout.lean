@@ -815,7 +815,6 @@ private theorem exec_litX0 {w W : ℕ} (y : Data 24) (L : List ℕ) (hW : Fits w
     ∃ z, ExecWithin w litX0 y z 6 ∧ z.mem = y.mem ∧
       (∀ i : Fin 24, i ≠ rX0 → z.regs i = y.regs i) ∧
       z.regs rX0 = wireLit (y.regs rN) L (y.regs rX0) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [litX0, hfour]
   · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc]⟩
   · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc, hm (by omega)]⟩
@@ -865,7 +864,6 @@ private theorem exec_absorbBlk {w : ℕ} (y : Data 24) (hw : 5 ≤ w)
       z.regs rT = absorbNeg (y.regs rT) (y.regs rX0) (y.regs rX1) := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   have hlo := swapLo_lt _ ht
-  refine WP.exists_execWithin ?_
   wram_exec * [absorbBlk, hone, htwo, hthree, hfive]
   all_goals exact ⟨rfl, fun i h1 h2 h3 => by wram_simp, by
     wram_simp
@@ -909,7 +907,6 @@ private theorem exec_classBlk {w W : ℕ} (y : Data 24) (hW : Fits w W) (hw : 5 
       ∀ a, (a < y.regs rRow + 3 * (y.regs rN + y.regs rI) ∨
         y.regs rRow + 3 * (y.regs rN + y.regs rI) + 3 ≤ a) → z.mem a = y.mem a := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
-  refine WP.exists_execWithin ?_
   wram_exec * [classBlk, hone, hzero, htwo, hthree, hfour, hfive]
   all_goals
     refine ⟨fun i h1 h2 h3 h4 h5 => by wram_simp, ?_, ?_, fun c hc3 => ?_, fun a ha => ?_⟩
@@ -967,7 +964,6 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       (∀ i : Fin 24, i ≠ rT → i ≠ rX0 → i ≠ rX1 → i ≠ rA → y₁.regs i = y.regs i) ∧
       y₁.regs rT = tr.tag ∧ y₁.regs rX0 = tr.left ∧ y₁.regs rX1 = tr.right ∧
       y₁.regs rA = y.regs rA + 3 := by
-    refine WP.exists_execWithin ?_
     wram_exec * [readBlk, hone, htr₀, htr₁, htr₂]
     exact ⟨rfl, fun i h1 h2 h3 h4 => by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
@@ -983,7 +979,6 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       y₂.regs rC = o.lit ∧ y₂.regs rG = y.regs rG + (if o.row.isSome then y.regs rP else 0) ∧
       (∀ c < 3, y₂.mem (R + c) = rowField o.row c) ∧
       ∀ a, (a < R ∨ R + 3 ≤ a) → y₂.mem a = y.mem a := by
-    refine WP.exists_execWithin ?_
     by_cases ht : tr.tag < 16
     · obtain ⟨ha₀, ha₁⟩ := hok.2.1 ht
       have hlook (x) (hx : n ≤ x) (hxj : x < n + j) :
@@ -1144,7 +1139,6 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       y₀.regs rTwo = 2 ∧ y₀.regs rThree = 3 ∧ y₀.regs rFour = 4 ∧ y₀.regs rFive = 5 ∧
       y₀.regs r16 = 16 ∧ y₀.regs rRow = row ∧ y₀.regs rLit = top ∧ y₀.regs rPhi = phi ∧
       y₀.regs rBase = base ∧ y₀.regs rP = 1 ∧ y₀.regs rG = 0 ∧ y₀.regs rI = 0 := by
-    refine WP.exists_execWithin ?_
     wram_exec * [setup, hi1, hi2]
     refine ⟨rfl, ?_⟩
     repeat' apply And.intro

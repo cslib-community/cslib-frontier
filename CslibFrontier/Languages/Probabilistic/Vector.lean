@@ -46,8 +46,9 @@ values with the product distribution `PMF.pi`.
 * `Cslib.ProbComp.eval_pi_uniform`: independent uniform coordinates are uniform on the tuple.
 * `Cslib.ProbComp.eval_pi_map`, `Cslib.ProbComp.eval_replicateFin_map_coords`: coordinatewise maps
   commute with `pi` and `replicateFin`.
-* `Cslib.ProbComp.eval_bind_pi_update`: resampling one coordinate of `pi programs` from its own
-  program leaves the law unchanged.
+* `Cslib.ProbComp.eval_bind_pi_update_of`, `Cslib.ProbComp.eval_bind_pi_update`: replacing one
+  coordinate of `pi programs` by a fresh draw from `p'` (or its own program) evaluates to
+  `pi (Function.update programs j p')`.
 * `Cslib.ProbComp.eval_bind_restrict_pi`, `Cslib.ProbComp.eval_map_restrict_pi`: restricting
   `eval (pi programs)` to `I : Finset (Fin m)` runs only the programs in `I`.
 * `Cslib.ProbComp.eval_replicateFin_map`: list-valued encodings preserve the joint law.
@@ -269,22 +270,40 @@ theorem eval_pi_comm {m k : ℕ} {α : Fin m → Fin k → Type}
     ext i s
     exact Fin.cases rfl (fun _ => rfl) s
 
-/-- Resampling one coordinate of `pi programs` from its own program leaves the law unchanged. -/
-theorem eval_bind_pi_update {m : ℕ} {α : Fin m → Type} (programs : (i : Fin m) → ProbComp (α i))
-    (j : Fin m) :
-    (eval (programs j)).bind (fun t => (eval (OracleComp.pi programs)).map fun r =>
-      Function.update r j t) = eval (OracleComp.pi programs) := by
+/-- Replacing one coordinate `j` of `pi programs` by a fresh draw from `p'` evaluates to
+`pi (Function.update programs j p')`. -/
+theorem eval_bind_pi_update_of {m : ℕ} {α : Fin m → Type} (programs : (i : Fin m) → ProbComp (α i))
+    (j : Fin m) (p' : ProbComp (α j)) :
+    (eval p').bind (fun t => (eval (OracleComp.pi programs)).map fun r =>
+      Function.update r j t) = eval (OracleComp.pi (Function.update programs j p')) := by
   induction m with
   | zero => exact j.elim0
   | succ m ih =>
     cases j using Fin.cases with
     | zero =>
-      simp only [OracleComp.pi_succ, pmf_norm, Fin.update_cons_zero, PMF.bind_const]
+      simp only [OracleComp.pi_succ, Function.update_self, pmf_norm, Fin.update_cons_zero,
+        PMF.bind_const]
+      refine congrArg (eval p').bind (funext fun t => congrArg (PMF.map (Fin.cons t)) ?_)
+      exact eval_pi_congr fun i => by rw [Function.update_of_ne (Fin.succ_ne_zero i)]
     | succ k =>
-      simp only [OracleComp.pi_succ, pmf_norm, ← Fin.cons_update]
+      simp only [OracleComp.pi_succ, Function.update_of_ne (Fin.succ_ne_zero k).symm, pmf_norm,
+        ← Fin.cons_update]
       pmf_swap with x
-      conv_rhs => rw [← ih (fun i => programs i.succ) k]
+      have hupd : (fun i : Fin m => Function.update programs k.succ p' i.succ) =
+          Function.update (fun i : Fin m => programs i.succ) k p' :=
+        funext fun i => by
+          rcases eq_or_ne i k with rfl | hne
+          · simp
+          · simp [hne, Fin.succ_inj]
+      rw [hupd, ← ih (fun i => programs i.succ) k p']
       simp only [pmf_norm]
+
+/-- Resampling one coordinate of `pi programs` from its own program leaves the law unchanged. -/
+theorem eval_bind_pi_update {m : ℕ} {α : Fin m → Type} (programs : (i : Fin m) → ProbComp (α i))
+    (j : Fin m) :
+    (eval (programs j)).bind (fun t => (eval (OracleComp.pi programs)).map fun r =>
+      Function.update r j t) = eval (OracleComp.pi programs) := by
+  simpa only [Function.update_eq_self] using eval_bind_pi_update_of programs j (programs j)
 
 /-- Evaluating a tuple of closed programs produces the product of their coordinate laws. -/
 theorem eval_pi_eq_piFin {m : ℕ} {β : Fin m → Type} (programs : ∀ i, ProbComp (β i)) :

@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BSS.AlgTree
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -291,13 +291,11 @@ theorem exists_eval_pos_and_ne_zero :
       let cand : Finset R := (Finset.range (q_h.natDegree + 1)).image (fun j : ℕ => M + (j : R))
       have hinj : Function.Injective (fun j : ℕ => M + (j : R)) :=
         fun a b hab => Nat.cast_injective (add_left_cancel hab)
-      have hcard_cand : cand.card = q_h.natDegree + 1 := by
+      have hlt : q_h.natDegree < cand.card := by
         rw [Finset.card_image_of_injective _ hinj, Finset.card_range]
-      have hcard_roots : q_h.roots.toFinset.card < cand.card := by
-        have h1 : q_h.roots.toFinset.card ≤ q_h.roots.card := Multiset.toFinset_card_le _
-        have h2 : q_h.roots.card ≤ q_h.natDegree := Polynomial.card_roots' q_h
         omega
-      obtain ⟨x₀, hx₀_mem, hx₀_notroot⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_roots
+      obtain ⟨x₀, hx₀_mem, hx₀_ne⟩ :=
+        Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt hqh_ne hlt
       rcases Finset.mem_image.mp hx₀_mem with ⟨j, _, rfl⟩
       have hx₀_ge : M ≤ M + (j : R) := le_add_of_nonneg_right (Nat.cast_nonneg j)
       refine ⟨Fin.cons (M + (j : R)) xTail, fun g hg => ?_, ?_⟩
@@ -308,10 +306,7 @@ theorem exists_eval_pos_and_ne_zero :
             MvPolynomial.eval xTail (MvPolynomial.finSuccEquiv R k g).leadingCoeff :=
           Polynomial.leadingCoeff_map_of_leadingCoeff_ne_zero _ hlc_pos.ne'
         exact eval_pos_of_cauchyBound_le (hlc_eq ▸ hlc_pos) ((hM_ge g hg).trans hx₀_ge)
-      · rw [eval_finSuccEquiv_eq]
-        intro hev0
-        exact hx₀_notroot (Multiset.mem_toFinset.mpr
-          ((Polynomial.mem_roots hqh_ne).mpr (by simpa only [Polynomial.IsRoot] using hev0)))
+      · rwa [eval_finSuccEquiv_eq]
 
 end LexSignCauchy
 

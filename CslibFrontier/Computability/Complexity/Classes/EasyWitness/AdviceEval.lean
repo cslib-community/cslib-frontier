@@ -108,18 +108,9 @@ private theorem adviceEval_computable {E : List Bool → Bool}
       (decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], []))
       (encProd (encProd encBits encBits) encUnary) (encProd encBits encBits) :=
     ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) ([], [])
-  have hfil := ComputableInPolyTime.filterWithInput
-    (test := fun (p : List Bool × List Bool) j =>
-      decide ((decAdvice.decode p.1).drop (queryWord j p.2).length ≠ []) &&
-      E (((decAdvice.decode p.1).getD (queryWord j p.2).length ([], [])).2 ++
-        queryWord j p.2))
-    (by polytime : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      List.range (decAdvice.decode p.1).length) (encProd encBits encBits) (encList encUnary))
-    (by polytime)
-  have hmap := ComputableInPolyTime.mapWith (f := fun q : (List Bool × List Bool) × ℕ =>
-      E (((decAdvice.decode q.1.1).getD (queryWord q.2 q.1.2).length ([], [])).1 ++
-        queryWord q.2 q.1.2)) (by polytime) .id' hfil
-  exact (bits_encList_polyTime encBool).2.comp hmap
+  exact (bits_encList_polyTime encBool).2.comp
+    (by polytime [adviceEval] : ComputableInPolyTime (adviceEval E)
+      (encProd encBits encBits) (encList encBool))
 
 /-- **Correctness of the evaluator on well-formed advice.** If the entries of `A` at the indices
 `2 j + 1 + |x|` decide, through `E`, the membership `j < |g|` and the bits of `g`, and `A` is long

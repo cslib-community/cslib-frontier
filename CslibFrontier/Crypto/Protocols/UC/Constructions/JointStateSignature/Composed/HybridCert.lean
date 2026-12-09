@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -604,11 +605,10 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
       (sigPartyPort.reply r).length ≤ sb p := fun p q _ hr => by
     supp_cases hr [WordInterface.lowerQuery]
     exact hsb p q _
-  have hqlen : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool =>
         ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode x.2)).length)
-      (encProd (encPPTParam 2) encBits) encUnary := by
-    realize_ppt
+      (encProd (encPPTParam 2) encBits) encUnary := by realize_ppt
   refine ⟨{
     codec := fun _ _ => jucStateCodec m
     init := by
@@ -620,11 +620,7 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
     growth := fun p w =>
       34 * sb p + 32 * ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +
         4 * m + 136
-    growth_poly := ((((PolyBounded.const 34).mul
-        (hsb_poly.comp (ComputableInPolyTime.fst _ _).polyBounded_length)).add
-      ((PolyBounded.const 32).mul
-        (by simpa only [encUnary_apply, List.length_replicate] using hqlen.polyBounded_length))).add
-      (PolyBounded.const (4 * m))).add (PolyBounded.const 136)
+    growth_poly := by growth_poly
     preserve := fun p req s res hres => by
       supp_cases hres [wordHandle] with ⟨y, hy, rfl⟩
       replace hy := congrArg (fun st : JucState m =>

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.LinearSummation
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Crypto.Protocols.SelectiveFailure
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 
@@ -266,12 +267,9 @@ variable [Fintype S] [DecidableEq S] {P : Scheme ι S R Q Bool}
 by `b + f s₀`. -/
 private theorem sum_update_bool (f : S → Bool) (s₀ : S) (b : Bool) :
     (∑ s : S, Function.update f s₀ b s) = (∑ s : S, f s) + (b + f s₀) := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ s₀),
-    ← Finset.add_sum_erase _ f (Finset.mem_univ s₀), Function.update_self,
-    Finset.sum_congr rfl fun s hs => Function.update_of_ne (Finset.ne_of_mem_erase hs) b f]
-  have hb : b = f s₀ + (b + f s₀) := by cases b <;> cases f s₀ <;> decide
-  nth_rw 1 [hb]
-  abel
+  rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ s₀) (fun _ x => x)]
+  have : b - f s₀ = b + f s₀ := by cases b <;> cases f s₀ <;> decide
+  rw [this]
 
 /-- In `Bool` (`BooleanRing`), `decide (a + δ ≠ a) = δ`. -/
 private theorem decide_add_ne_self_bool (a δ : Bool) : decide (a + δ ≠ a) = δ := by

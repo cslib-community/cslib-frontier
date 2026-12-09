@@ -17,6 +17,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.Bonami
 import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -140,39 +141,17 @@ theorem dens_le_exp_neg_half_mul_exp_neg_mul_rpow {k : ℕ} {f : (ι → Bool) �
   have ht0 : 0 < t := lt_of_lt_of_le (Real.exp_pos _) ht
   set s := t ^ (2 / k : ℝ)
   have hspos : 0 < s := Real.rpow_pos_of_pos ht0 _
-  have hlogs : Real.log s = 2 / k * Real.log t := Real.log_rpow ht0 _
-  have hlogt : (k : ℝ) / 2 ≤ Real.log t := by
-    have h := Real.log_le_log (Real.exp_pos _) ht
-    rwa [Real.log_exp] at h
   set q := 1 + s / Real.exp 1 with hq
-  have hq1_pos : 0 < s / Real.exp 1 := div_pos hspos he
-  have hs_ge_e : Real.exp 1 ≤ s := by
-    rw [← Real.log_le_log_iff he hspos, Real.log_exp, hlogs, div_mul_eq_mul_div,
-      le_div_iff₀ hkpos]
-    linarith
+  have hs_ge_e : Real.exp 1 ≤ s := by real_log [s, ht]
   have hq2 : 2 ≤ q := by
     have : 1 ≤ s / Real.exp 1 := (one_le_div he).2 hs_ge_e
     rw [hq]
     linarith
-  have hqsub : q - 1 = s / Real.exp 1 := by
-    rw [hq]
-    ring
-  have hmarkov := dens_le_rpow_of_lowDegree hf hf0 hq2 ht0
-  refine hmarkov.trans ?_
-  have hbase : 0 < √(q - 1) ^ k / t := div_pos (pow_pos (Real.sqrt_pos.2 (by linarith)) _) ht0
-  rw [Real.rpow_def_of_pos hbase, ← Real.exp_add]
-  refine Real.exp_le_exp.2 ?_
-  rw [Real.log_div (pow_pos (Real.sqrt_pos.2 (by linarith)) _).ne' ht0.ne', Real.log_pow,
-    Real.log_sqrt (by linarith), hqsub, Real.log_div hspos.ne' he.ne', hlogs, Real.log_exp]
-  have hsimp : (k : ℝ) * ((2 / k * Real.log t - 1) / 2) - Real.log t = -(k / 2) := by
-    field_simp
-    ring
-  rw [hsimp, hq]
-  have hlin : -(k / 2 : ℝ) * (1 + s / Real.exp 1) =
-      -(k / 2 : ℝ) + -(k / (2 * Real.exp 1) * s) := by
-    field_simp
-    ring
-  exact hlin.le
+  have hq1_pos : 0 < q - 1 := by linarith
+  refine (dens_le_rpow_of_lowDegree hf hf0 hq2 ht0).trans ?_
+  have : q - 1 = s / Real.exp 1 := by rw [hq]; ring
+  rw [this]
+  real_log [q, s]
 
 /-! ### Exact optimal-`q` Bonami-vs-Chebyshev threshold -/
 
@@ -223,22 +202,11 @@ theorem exists_bonami_tail_lt_chebyshev_iff {k : ℕ} (hk : 0 < k) {t : ℝ} (ht
       Real.exp 2 < t ^ (2 / k : ℝ) := by
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 hk
   set v := t ^ (2 / k : ℝ)
-  have hvpos : 0 < v := Real.rpow_pos_of_pos ht _
-  have hlogv : Real.log v = 2 / k * Real.log t := Real.log_rpow ht _
   have hiff (q : ℝ) (hq : 2 ≤ q) :
       (√(q - 1) ^ k / t) ^ q < t ^ (-2 : ℝ) ↔
         q * Real.log (q - 1) < (q - 2) * Real.log v := by
     have hq1 : 0 < q - 1 := by linarith
-    have hb : 0 < √(q - 1) ^ k / t := div_pos (pow_pos (Real.sqrt_pos.2 hq1) _) ht
-    rw [← Real.log_lt_log_iff (Real.rpow_pos_of_pos hb q) (Real.rpow_pos_of_pos ht _),
-      Real.log_rpow hb, Real.log_rpow ht,
-      Real.log_div (pow_pos (Real.sqrt_pos.2 hq1) _).ne' ht.ne',
-      Real.log_pow, Real.log_sqrt hq1.le, hlogv]
-    have hscale : q * ((k : ℝ) * (Real.log (q - 1) / 2) - Real.log t) - (-2 * Real.log t) =
-        (k / 2 : ℝ) * (q * Real.log (q - 1) - (q - 2) * (2 / k * Real.log t)) := by
-      field_simp
-      ring
-    constructor <;> intro h <;> nlinarith [hscale, div_pos hkpos two_pos]
+    constructor <;> intro h <;> real_log [v, h]
   constructor
   · rintro ⟨q, hq, hlt⟩
     rw [hiff q hq] at hlt
@@ -250,12 +218,9 @@ theorem exists_bonami_tail_lt_chebyshev_iff {k : ℕ} (hk : 0 < k) {t : ℝ} (ht
       have hqeq : q = 2 + u := by ring
       rw [hqeq, show 2 + u - 1 = 1 + u by ring] at hlt
       have h2lt : 2 < Real.log v := by nlinarith
-      rw [← Real.log_lt_log_iff (Real.exp_pos 2) hvpos, Real.log_exp]
-      exact h2lt
+      real_log [v, h2lt]
   · intro hv
-    have h2lt : 2 < Real.log v := by
-      have h := Real.log_lt_log (Real.exp_pos 2) hv
-      rwa [Real.log_exp] at h
+    have h2lt : 2 < Real.log v := by real_log [v, hv]
     set u := (Real.log v - 2) / 2 with hu_def
     have hu : 0 < u := div_pos (by linarith) two_pos
     have huv : 2 + u < Real.log v := by
@@ -295,21 +260,14 @@ private theorem rpow_two_div_one_add_div_pow_le {k : ℕ} {α : ℝ} (hk : 0 < k
   have hL : 0 < Real.log α⁻¹ := Real.log_pos ((one_lt_inv₀ hα₀).2 hα₁)
   have hρ₀ : 0 < ρ := div_pos hkr (mul_pos two_pos hL)
   have hge : 2 * (1 - ρ) ≤ 2 / (1 + ρ) := (le_div_iff₀ (by linarith)).2 (by nlinarith)
-  have hexp : α ^ (2 / (1 + ρ)) ≤ α ^ 2 * Real.exp k := by
-    refine (Real.rpow_le_rpow_of_exponent_ge hα₀ hα₁.le hge).trans_eq ?_
-    rw [show 2 * (1 - ρ) = (2 : ℝ) + -(2 * ρ) by ring, Real.rpow_add hα₀, Real.rpow_two,
-      Real.rpow_def_of_pos hα₀]
-    congr 2
-    rw [show Real.log α = -Real.log α⁻¹ by simp]
-    dsimp only [ρ]
-    field_simp
-    exact div_self (by simpa only [one_div] using hL.ne')
-  refine (div_le_div_of_nonneg_right hexp (pow_nonneg hρ₀.le k)).trans_eq ?_
-  have hbase : 2 * Real.exp 1 / k * Real.log α⁻¹ = Real.exp 1 / ρ := by
-    dsimp only [ρ]
-    field_simp
-  rw [hbase, div_pow (Real.exp 1) ρ k, ← Real.exp_natCast_mul, mul_one]
-  ring
+  have hexp : 2 / (1 + ρ) * Real.log α ≤ 2 * Real.log α + k :=
+    (mul_le_mul_of_nonpos_right hge (Real.log_nonpos hα₀.le hα₁.le)).trans_eq
+      (by
+        dsimp only [ρ]
+        rw [Real.log_inv] at hL ⊢
+        field_simp [show Real.log α ≠ 0 by linarith]
+        ring)
+  real_log [ρ, hL, hexp]
 
 /-- **Level-`k` Inequalities for `[-1, 1]`-valued functions**: if `|f x| ≤ 1` everywhere and
 `1 ≤ k ≤ 2 ln (1 / 𝔼 |f|)`, then `W^{≤k}[f] ≤ (2 e / k · ln (1 / 𝔼 |f|)) ^ k (𝔼 |f|)²`
@@ -393,10 +351,7 @@ private theorem mul_log_inv_add_mul_log_inv_le {a b : ℝ} (ha : 0 < a) (hb : 0 
   have hstep (x : ℝ) (hx : 0 < x) :
       x * (Real.log x⁻¹ - Real.log (2 / (a + b))) ≤ (a + b) / 2 - x := by
     have hlog := Real.log_le_sub_one_of_pos (div_pos hab (mul_pos two_pos hx))
-    have hl : Real.log ((a + b) / (2 * x)) = Real.log x⁻¹ - Real.log (2 / (a + b)) := by
-      rw [Real.log_div hab.ne' (mul_pos two_pos hx).ne', Real.log_mul two_ne_zero hx.ne',
-        Real.log_inv, Real.log_div two_ne_zero hab.ne']
-      ring
+    have hl : Real.log ((a + b) / (2 * x)) = Real.log x⁻¹ - Real.log (2 / (a + b)) := by real_log
     rw [hl] at hlog
     have hmul := mul_le_mul_of_nonneg_left hlog hx.le
     have he : x * ((a + b) / (2 * x) - 1) = (a + b) / 2 - x := by field_simp
@@ -451,9 +406,7 @@ private theorem levelWeight_one_le_log_two_div_of_zero_side {f z u : (ι → Boo
   · rw [← h0] at hWu ⊢
     simpa using htri.trans hWu
   · refine (htri.trans hWu).trans ?_
-    have hlog : Real.log (𝔼 x, u x)⁻¹ ≤ Real.log (2 / 𝔼 x, u x) :=
-      Real.log_le_log (inv_pos.2 hpos)
-        (by rw [inv_eq_one_div]; exact div_le_div_of_nonneg_right one_le_two hpos.le)
+    have hlog : Real.log (𝔼 x, u x)⁻¹ ≤ Real.log (2 / 𝔼 x, u x) := by real_log
     nlinarith [sq_nonneg (𝔼 x, u x)]
 
 /-- Two-sided Cauchy–Schwarz and binary-entropy step for
@@ -601,9 +554,8 @@ theorem exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3 :
     simp only [hfc, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     norm_num
   refine ⟨f, hbd, hα, ?_⟩
-  rw [hα, hw1, show (1 / 4 : ℝ)⁻¹ = 2 ^ (2 : ℕ) by norm_num, Real.log_pow, Nat.cast_ofNat]
-  have hlog2 : Real.log 2 < 3 / 4 := by linarith [Real.log_two_lt_d9]
-  linarith
+  rw [hα, hw1]
+  real_log [Real.log_two_lt_d9]
 
 /-! ### Exact optimal-`ρ` Level-`k` non-vacuity threshold -/
 
@@ -649,16 +601,7 @@ private theorem levelK_rpow_div_lt_self_iff_log (k : ℕ) {α ρ : ℝ} (hα0 : 
     α ^ (2 / (1 + ρ)) / ρ ^ k < α ↔
       (k : ℝ) * (-Real.log ρ) < (1 - ρ) / (1 + ρ) * Real.log α⁻¹ := by
   have h1ρ : 0 < 1 + ρ := by linarith
-  rw [← Real.log_lt_log_iff (div_pos (Real.rpow_pos_of_pos hα0 _) (pow_pos hρ0 k)) hα0,
-    Real.log_div (Real.rpow_pos_of_pos hα0 _).ne' (pow_pos hρ0 k).ne',
-    Real.log_rpow hα0, Real.log_pow]
-  have hlogα : Real.log α = -Real.log α⁻¹ := by simp
-  rw [hlogα]
-  have hrew : 2 / (1 + ρ) * -Real.log α⁻¹ - (k : ℝ) * Real.log ρ - -Real.log α⁻¹ =
-      (k : ℝ) * (-Real.log ρ) - (1 - ρ) / (1 + ρ) * Real.log α⁻¹ := by
-    field_simp
-    ring
-  constructor <;> intro h <;> linarith
+  constructor <;> intro h <;> real_log [h]
 
 /-- **Exact optimal-`ρ` Level-`k` non-vacuity threshold**: for `k ≥ 1` and `0 < α < 1`,
 `inf_{ρ ∈ (0, 1]} α ^ (2 / (1 + ρ)) / ρ ^ k < α` holds if and only if `α < e ^ (-2 k)`. -/
@@ -683,14 +626,9 @@ theorem exists_levelK_rpow_lt_self_iff {k : ℕ} (hk : 0 < k) {α : ℝ} (hα0 :
       rw [hfrac] at hlog
       have hpos : 0 < (1 - ρ) / (1 + ρ) := div_pos (by linarith) (by linarith)
       have h2kL : 2 * (k : ℝ) < L := by nlinarith
-      rw [← Real.log_lt_log_iff hα0 (Real.exp_pos _), Real.log_exp]
-      have : Real.log α = -L := by simp [L]
-      linarith
+      real_log [L, h2kL]
   · intro hlt
-    have h2kL : 2 * (k : ℝ) < L := by
-      have h := Real.log_lt_log hα0 hlt
-      rw [Real.log_exp, show Real.log α = -L by simp [L]] at h
-      linarith
+    have h2kL : 2 * (k : ℝ) < L := by real_log [L, hlt]
     set ρ := (1 + (k : ℝ) / (L - k)) / 2 with hρ_def
     have hLk : 0 < L - k := by linarith
     have hrat : (k : ℝ) / (L - k) < 1 := (div_lt_one hLk).2 (by linarith)

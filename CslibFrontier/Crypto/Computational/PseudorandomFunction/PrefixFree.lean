@@ -358,7 +358,7 @@ theorem isPrefixFreeOn_of_isQueryBounded_one {α : Type} (valid : List Bool → 
     omega
 
 /-- Prefix-free uniform computational pseudorandom function over `valid` ([BonehShoup2023],
-Section 4.6.1, Definition 4.5, printed p. 152, and Section 6.4, printed p. 226): deterministic
+Section 4.6.1, Definition 4.5, printed p. 152, and Section 6.4, printed p. 225): deterministic
 polynomial-time evaluation, output length `outLen`, and indistinguishability against
 the domain-relative class `IsPrefixFreeOraclePPT valid outLen`. -/
 structure PrefixFreePseudorandomFunctionOn (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)

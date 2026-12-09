@@ -140,30 +140,6 @@ private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     rw [totalDegree_mul_of_isDomain hp hu,
       (isUnit_iff_totalDegree_eq_zero_of_ne_zero hu).mp u.isUnit, add_zero]
 
-private theorem pderiv_ne_zero_of_coeff_ne_zero {σ F : Type*} [Field F]
-    {g : MvPolynomial σ F} {d : σ →₀ ℕ} {i : σ} (hd : g.coeff d ≠ 0)
-    (hdi_pos : 0 < d i) (hcast_ne : ((d i : ℕ) : F) ≠ 0) :
-    pderiv i g ≠ 0 := by
-  classical
-  intro h0
-  let s : σ →₀ ℕ := d - Finsupp.single i 1
-  have hs_add : s + Finsupp.single i 1 = d := by
-    ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-      Finsupp.single_apply]
-    by_cases hij : i = j
-    · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
-  have hsi : s i + 1 = d i := by
-    have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
-    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
-  have hcoeff := congrArg (fun q : MvPolynomial σ F => q.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hcast' : ((s i : F) + 1) ≠ 0 := by
-    rw [← Nat.cast_one, ← Nat.cast_add, hsi]
-    exact hcast_ne
-  exact mul_ne_zero hd hcast' hcoeff
-
 end Helpers
 
 /-! ### Section 1: Universal Separable Jacobi Soundness Over Every Field -/
@@ -212,11 +188,8 @@ private theorem exists_smaller_relation_of_forall_pderiv_eq_zero
   have hmul_divP : ∀ d ∈ g.support, p • divP d = d := fun d hd => Finsupp.ext fun i => by
     simp only [Finsupp.smul_apply, divP, Finsupp.mapRange_apply, smul_eq_mul]
     refine Nat.mul_div_cancel' ?_
-    rcases eq_or_ne (d i) 0 with hdi | hdi
-    · exact hdi ▸ dvd_zero p
-    · exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
-        pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd)
-          (Nat.pos_of_ne_zero hdi) hcast (hp0 i)
+    exact (CharP.cast_eq_zero_iff F p (d i)).mp <| by_contra fun hcast =>
+      pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast (hp0 i)
   let Fp := pthPowerSubfield F p hp
   let B := Module.Basis.ofVectorSpace ↥Fp F
   let rootP (z : ↥Fp) : F := if z = 0 then 0 else z.property.choose
@@ -639,7 +612,7 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
         have hcast_ne : ((d none : ℕ) : F) ≠ 0 := by
           rw [hdn_eq, Ne, CharP.cast_eq_zero_iff F p]
           exact fun hdvd => absurd (Nat.le_of_dvd hδ₀_pos hdvd) (by omega)
-        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) (hdn_eq ▸ hδ₀_pos) hcast_ne
+        exact pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne
       have hpnone_deg_lt : (pderiv none R_min).degreeOf none < δ₀ := by
         rw [degreeOf_eq_sup, Finset.sup_lt_iff hδ₀_pos]
         intro μ hμ
@@ -1112,7 +1085,7 @@ private theorem deg_add_one_le_sum_of_first_pos
         exact Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hj_pos)
       · rw [Ne, CharP.cast_eq_zero_iff F p]
         exact fun hdvd => absurd (Nat.le_of_dvd hj_pos hdvd) (by omega)
-    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hj_pos hcast_ne⟩
+    exact ⟨j, pderiv_ne_zero_of_coeff_ne_zero (mem_support_iff.mp hd) hcast_ne⟩
   let W := A * pderiv j B - B * pderiv j A
   have hW_ne : W ≠ 0 := fun hW0 => by
     obtain ⟨q, hq⟩ := hcAB.dvd_of_dvd_mul_left ⟨pderiv j B, (sub_eq_zero.mp hW0).symm⟩
