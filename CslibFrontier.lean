@@ -6422,6 +6422,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Evict
 public import CslibFrontier.Computability.Circuit.Encoding.Simulation
 public import CslibFrontier.Computability.Circuit.Quantum.DeferredMeasurement
 public import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.MassTransfer
 public import CslibFrontier.Computability.Automata.Weighted.Rat
