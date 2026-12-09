@@ -7,19 +7,19 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Codeword
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Codeword
 
 /-! Witnesses for the codewords of Egidy, Glaßer and Pleyer: the smallest stage at least `n` at its
 boundary values, and the lengths of small codewords. -/
-
-public section
 
 namespace CslibFrontierTests.EgidyGlasserPleyerCodeword
 
 open Cslib.Complexity.EgidyGlasserPleyer
 
-/-- The smallest stage at least `n` at the boundaries `0`, `s_0 = 2`, `s_0 + 1` and `s_2 + 1`. -/
-example : stageCeil 0 = 2 ∧ stageCeil 2 = 2 ∧ stageCeil 3 = 4 ∧ stageCeil 17 = 256 := by
+/-- The smallest stage at least `n` at the boundaries `0`, `1`, `s_0 = 2`, `s_0 + 1` and
+`s_2 + 1`. -/
+example : stageCeil 0 = 2 ∧ stageCeil 1 = 2 ∧ stageCeil 2 = 2 ∧ stageCeil 3 = 4 ∧
+    stageCeil 17 = 256 := by
   decide
 
 /-- `code(1, ε)` has length `s_2 = 16`, and `code(1, 11111)` the next stage `s_3 = 256`, so
