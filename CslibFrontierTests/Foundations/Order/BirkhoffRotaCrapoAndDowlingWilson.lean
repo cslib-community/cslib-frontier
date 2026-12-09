@@ -72,9 +72,11 @@ example :
 
 example :
     Nonempty (Fin 3 ≃o Fin 3) ∧
-    Nonempty (LowerSet (Fin 3) ≃o LowerSet (Fin 3)) :=
+    Nonempty (LowerSet (Fin 3) ≃o LowerSet (Fin 3)) ∧
+    Nonempty (ℕ ≃o ℕ) :=
   ⟨⟨OrderIso.refl (Fin 3)⟩,
-   (nonempty_orderIso_iff_lowerSet (Fin 3) (Fin 3)).mp ⟨OrderIso.refl (Fin 3)⟩⟩
+   (nonempty_orderIso_iff_lowerSet (Fin 3) (Fin 3)).mp ⟨OrderIso.refl (Fin 3)⟩,
+   (nonempty_orderIso_iff_lowerSet ℕ ℕ).mpr ⟨OrderIso.refl (LowerSet ℕ)⟩⟩
 
 /-- Concrete maximal chain `∅ ⊂ {0} ⊂ {0, 1} ⊂ {0, 1, 2}` in `B_3` of Jordan–Dedekind length
 `Nat.card {x : Finset (Fin 3) // SupIrred x} = 3`, with `|SupIrred| = |InfIrred|`. -/
@@ -588,5 +590,12 @@ example :
     let _ : Fintype (Submodule (ZMod 2) (Fin 3 → ZMod 2)) := Fintype.ofFinite _
     let _ : LocallyFiniteOrder (Submodule (ZMod 2) (Fin 3 → ZMod 2)) := Fintype.toLocallyFiniteOrder
     exact mu_geometric_sign_pos (bot_le : (⊥ : Submodule (ZMod 2) (Fin 3 → ZMod 2)) ≤ ⊤)
+
+/-- `mu_geometric_sign_pos` applies to `Finset ℕ`, which has `[OrderBot]` and no `[OrderTop]`. -/
+example :
+    0 < (-1 : ℤ) ^
+        ((Order.height ({0, 1, 2} : Finset ℕ)).toNat - (Order.height ({0} : Finset ℕ)).toNat) *
+      IncidenceAlgebra.mu ℤ ({0} : Finset ℕ) {0, 1, 2} :=
+  mu_geometric_sign_pos (by decide : ({0} : Finset ℕ) ≤ {0, 1, 2})
 
 end CslibFrontierTests.Foundations.Order.BirkhoffRotaCrapoAndDowlingWilson

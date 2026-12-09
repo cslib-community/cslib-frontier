@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Module.Submodule.Lattice
 public import Mathlib.Combinatorics.Enumerative.IncidenceAlgebra
 public import Mathlib.Data.Finset.Interval
 public import Mathlib.Data.ZMod.Basic
@@ -18,8 +19,6 @@ public import Mathlib.Order.Irreducible
 public import Mathlib.Order.KrullDimension
 public import Mathlib.Order.ModularLattice
 public import Mathlib.Order.UpperLower.Closure
-public import Mathlib.Order.UpperLower.CompleteLattice
-public import Mathlib.Algebra.Module.Submodule.Lattice
 
 import CslibFrontier.Foundations.Combinatorics.SetPartition.JoinMatrix
 import CslibFrontier.Foundations.Order.Mirsky
@@ -45,13 +44,14 @@ order- and matroid-lattice combinatorics built on Mathlib's `LowerSet`, `SupIrre
 `IsCompl`/`ComplementedLattice`, `IsAtomistic`, `IsUpperModularLattice`, `IsModularLattice`,
 `Order.height`, `Setoid`, `Submodule`, and `Cslib.SetPartition`:
 
-1. **Birkhoff representation extensions for finite distributive lattices**
+1. **Birkhoff representation extensions for distributive lattices**
    (G. Birkhoff, *Rings of sets*, Duke Math. J. 3(3) (1937), 443–454):
-   poset classification `nonempty_orderIso_iff_lowerSet`, lower-set/antichain bijection
-   `lowerSetEquivAntichain`, explicit join/meet-irreducible order isomorphism
-   `supIrredOrderIsoInfIrred : {x : L // SupIrred x} ≃o {x : L // InfIrred x}`, equal irreducible
-   counts `card_supIrred_eq_card_infIrred`, and the Jordan–Dedekind maximal chain theorem
-   `jordan_dedekind_distribLattice`.
+   poset classification `nonempty_orderIso_iff_lowerSet` for arbitrary posets, lower-set/antichain
+   bijection `lowerSetEquivAntichain` on finite posets, explicit join/meet-irreducible order
+   isomorphism `supIrredOrderIsoInfIrred : {x : L // SupIrred x} ≃o {x : L // InfIrred x}` and
+   equal irreducible counts `card_supIrred_eq_card_infIrred` for finite distributive lattices, and
+   the Jordan–Dedekind maximal chain theorem `jordan_dedekind_distribLattice` for finite bounded
+   distributive lattices.
 2. **Rota–Weisner–Crapo Möbius theory and the partition lattice** (L. Weisner, *Abstract theory of
    inversion of finite series*, Trans. Amer. Math. Soc. 38(3) (1935), 474–484; M. P.
    Schützenberger, *Contribution aux applications statistiques de la théorie de l'information*,
@@ -75,7 +75,8 @@ order- and matroid-lattice combinatorics built on Mathlib's `LowerSet`, `SupIrre
    grading `covBy_iff_height_eq_add_one` and Birkhoff rank submodularity
    `height_sup_add_height_inf_le` for finite upper semimodular lattices, coatomisticity
    `isCoatomistic_of_isAtomistic_isUpperModular`, Rota strict Möbius sign alternation
-   `mu_geometric_sign_pos`, pure-`ℚ` linear-algebraic proof of `dowling_wilson_top_heavy`
+   `mu_geometric_sign_pos` for locally finite atomistic upper semimodular lattices with `⊥`,
+   pure-`ℚ` linear-algebraic proof of `dowling_wilson_top_heavy`
    (`∑_{i ≤ k} W_i ≤ ∑_{j ≤ k} W_{r - j}`), modular symmetry `whitneySnd_symm_of_modular`
    (`W_k = W_{r - k}` under `[IsModularLattice L]`), Greene's atom-coatom and truncation bounds
    `greene_atoms_le_coatoms_and_whitneySnd`, geometric-lattice instances for `Finset α` and
@@ -88,7 +89,7 @@ order- and matroid-lattice combinatorics built on Mathlib's `LowerSet`, `SupIrre
 * `Cslib.Order.LatticeCombinatorics.lowerSetEquivAntichain`: bijection between `LowerSet P` and
   antichains `{A : Set P // IsAntichain (· ≤ ·) A}` on a finite poset `P`.
 * `Cslib.Order.LatticeCombinatorics.supIrredOrderIsoInfIrred`: order isomorphism
-  `{x : L // SupIrred x} ≃o {x : L // InfIrred x}` in a finite bounded distributive lattice `L`.
+  `{x : L // SupIrred x} ≃o {x : L // InfIrred x}` in a finite distributive lattice `L`.
 * `Cslib.Order.LatticeCombinatorics.IsMaxBotTopChain`: maximal covering chain from `⊥` to `⊤`.
 * `Cslib.Order.LatticeCombinatorics.whitneySnd`: Whitney numbers of the second kind
   `W_k(L) = Nat.card {x : L // Order.height x = k}`.
@@ -137,51 +138,75 @@ open scoped BigOperators
 
 universe u v
 
-/-! ### 1. Birkhoff representation extensions for finite distributive lattices -/
+/-! ### 1. Birkhoff representation extensions for distributive lattices -/
 
-private theorem supIrred_map_iff {L₁ : Type u} {L₂ : Type v} [SemilatticeSup L₁] [SemilatticeSup L₂]
-    (e : L₁ ≃o L₂) {x : L₁} : SupIrred (e x) ↔ SupIrred x := by
-  refine ⟨fun ⟨hmin, hsup⟩ => ⟨fun hx => hmin fun y hy => ?_, fun a b hab => ?_⟩,
-    fun ⟨hmin, hsup⟩ => ⟨fun hx => hmin fun y hy => ?_, fun a b hab => ?_⟩⟩
-  · have : e.symm y ≤ x := e.le_iff_le.mp (by simpa only [e.apply_symm_apply] using hy)
-    exact e.le_iff_le.mpr (hx this) |> fun h => by simpa only [e.apply_symm_apply] using h
-  · have h := hsup (b := e a) (c := e b) ((map_sup e a b).symm.trans (congrArg e hab))
-    exact h.imp (fun ha => e.injective ha) (fun hb => e.injective hb)
-  · exact e.le_iff_le.mp (hx (e.le_iff_le.mpr hy))
-  · have h := hsup (b := e.symm a) (c := e.symm b)
-      (e.injective (by rw [map_sup, e.apply_symm_apply, e.apply_symm_apply, hab]))
-    exact h.imp (fun ha => by rw [← ha, e.apply_symm_apply])
-      (fun hb => by rw [← hb, e.apply_symm_apply])
-
-private theorem infIrred_map_iff {L₁ : Type u} {L₂ : Type v} [SemilatticeInf L₁] [SemilatticeInf L₂]
-    (e : L₁ ≃o L₂) {x : L₁} : InfIrred (e x) ↔ InfIrred x :=
-  supIrred_map_iff e.dual
-
-private def orderIsoSupIrredOfOrderIso {L₁ : Type u} {L₂ : Type v} [SemilatticeSup L₁]
-    [SemilatticeSup L₂] (e : L₁ ≃o L₂) :
-    {x : L₁ // SupIrred x} ≃o {y : L₂ // SupIrred y} where
-  toFun x := ⟨e x.val, (supIrred_map_iff e).mpr x.property⟩
-  invFun y := ⟨e.symm y.val, (supIrred_map_iff e.symm).mpr y.property⟩
-  left_inv x := Subtype.ext (e.symm_apply_apply x.val)
-  right_inv y := Subtype.ext (e.apply_symm_apply y.val)
-  map_rel_iff' := e.map_rel_iff'
+private theorem infIrred_map {L₁ : Type u} {L₂ : Type v} [SemilatticeInf L₁] [SemilatticeInf L₂]
+    (e : L₁ ≃o L₂) {x : L₁} (h : InfIrred x) : InfIrred (e x) :=
+  ⟨fun hmax => h.1 fun y hy => e.le_iff_le.mp (hmax (e.le_iff_le.mpr hy)),
+   fun b c hbc =>
+     (h.2 (show e.symm b ⊓ e.symm c = x from
+       e.injective (by rw [map_inf, e.apply_symm_apply, e.apply_symm_apply, hbc]))).imp
+       (fun hb => by rw [← hb, e.apply_symm_apply])
+       (fun hc => by rw [← hc, e.apply_symm_apply])⟩
 
 private def orderIsoInfIrredOfOrderIso {L₁ : Type u} {L₂ : Type v} [SemilatticeInf L₁]
     [SemilatticeInf L₂] (e : L₁ ≃o L₂) :
     {x : L₁ // InfIrred x} ≃o {y : L₂ // InfIrred y} where
-  toFun x := ⟨e x.val, (infIrred_map_iff e).mpr x.property⟩
-  invFun y := ⟨e.symm y.val, (infIrred_map_iff e.symm).mpr y.property⟩
+  toFun x := ⟨e x.val, infIrred_map e x.property⟩
+  invFun y := ⟨e.symm y.val, infIrred_map e.symm y.property⟩
   left_inv x := Subtype.ext (e.symm_apply_apply x.val)
   right_inv y := Subtype.ext (e.apply_symm_apply y.val)
   map_rel_iff' := e.map_rel_iff'
 
-/-- Two finite posets are order-isomorphic iff their lower-set distributive lattices are. -/
+private theorem lowerSet_sSup_lt_ne_iff {P : Type u} [PartialOrder P] (I : LowerSet P) :
+    sSup {J : LowerSet P | J < I} ≠ I ↔ ∃ a : P, I = LowerSet.Iic a := by
+  refine ⟨fun hne => ?_, ?_⟩
+  · have hle : sSup {J : LowerSet P | J < I} ≤ I := sSup_le fun _ hJ => hJ.le
+    obtain ⟨a, haI, hanot⟩ := Set.not_subset.mp fun hsub => hne (le_antisymm hle hsub)
+    refine ⟨a, le_antisymm ?_ (LowerSet.Iic_le.mpr haI)⟩
+    by_contra hnotle
+    exact hanot (LowerSet.mem_sSup_iff.mpr ⟨LowerSet.Iic a,
+      lt_of_le_of_ne (LowerSet.Iic_le.mpr haI) fun h => hnotle h.ge, le_rfl⟩)
+  · rintro ⟨a, rfl⟩ heq
+    have ha : a ∈ sSup {J : LowerSet P | J < LowerSet.Iic a} := by rw [heq]; exact le_rfl
+    obtain ⟨J, hJlt, haJ⟩ := LowerSet.mem_sSup_iff.mp ha
+    exact hJlt.not_ge (LowerSet.Iic_le.mpr haJ)
+
+private theorem lowerSet_map_sSup_lt_ne {P : Type u} {Q : Type v} [PartialOrder P]
+    [PartialOrder Q] (F : LowerSet P ≃o LowerSet Q) {I : LowerSet P}
+    (hI : sSup {J : LowerSet P | J < I} ≠ I) :
+    sSup {K : LowerSet Q | K < F I} ≠ F I := by
+  have himg : {K : LowerSet Q | K < F I} = F '' {J : LowerSet P | J < I} := by
+    ext K
+    exact ⟨fun hK => ⟨F.symm K,
+      F.lt_iff_lt.mp (by simpa only [F.apply_symm_apply] using show K < F I from hK),
+      F.apply_symm_apply K⟩, fun ⟨J, hJ, hKJ⟩ => hKJ ▸ F.lt_iff_lt.mpr hJ⟩
+  rw [himg, sSup_image, ← F.map_sSup]
+  exact fun h => hI (F.injective h)
+
+private noncomputable def orderIsoCJLowerSet (P : Type u) [PartialOrder P] :
+    P ≃o {I : LowerSet P // sSup {J : LowerSet P | J < I} ≠ I} :=
+  RelIso.ofSurjective
+    ⟨⟨fun a => ⟨LowerSet.Iic a, (lowerSet_sSup_lt_ne_iff _).mpr ⟨a, rfl⟩⟩,
+      fun _ _ h => LowerSet.Iic_injective (congrArg Subtype.val h)⟩,
+     LowerSet.Iic_le⟩
+    fun ⟨I, hI⟩ =>
+      let ⟨a, ha⟩ := (lowerSet_sSup_lt_ne_iff I).mp hI
+      ⟨a, Subtype.ext ha.symm⟩
+
+/-- Two posets are order-isomorphic iff their lower-set lattices are. -/
 theorem nonempty_orderIso_iff_lowerSet (P : Type u) (Q : Type v) [PartialOrder P]
-    [PartialOrder Q] [Finite P] [Finite Q] :
+    [PartialOrder Q] :
     Nonempty (P ≃o Q) ↔ Nonempty (LowerSet P ≃o LowerSet Q) :=
   ⟨fun ⟨e⟩ => ⟨LowerSet.map e⟩,
-   fun ⟨E⟩ => ⟨(OrderIso.supIrredLowerSet (α := P)).trans
-     ((orderIsoSupIrredOfOrderIso E).trans (OrderIso.supIrredLowerSet (α := Q)).symm)⟩⟩
+   fun ⟨E⟩ => ⟨(orderIsoCJLowerSet P).trans
+     ((OrderIso.trans
+       { toFun := fun I => ⟨E I.val, lowerSet_map_sSup_lt_ne E I.property⟩
+         invFun := fun K => ⟨E.symm K.val, lowerSet_map_sSup_lt_ne E.symm K.property⟩
+         left_inv := fun I => Subtype.ext (E.symm_apply_apply I.val)
+         right_inv := fun K => Subtype.ext (E.apply_symm_apply K.val)
+         map_rel_iff' := E.map_rel_iff' }
+       (orderIsoCJLowerSet Q).symm))⟩⟩
 
 /-- Explicit bijection between lower sets and antichains of a finite poset `P`. -/
 noncomputable def lowerSetEquivAntichain (P : Type u) [PartialOrder P] [Finite P] :
@@ -208,20 +233,25 @@ noncomputable def lowerSetEquivAntichain (P : Type u) [PartialOrder P] [Finite P
 
 open scoped Classical in
 /-- Explicit order isomorphism between join-irreducible and meet-irreducible elements of a finite
-bounded distributive lattice `L`, constructed via Birkhoff's representation and upper/lower-set
+distributive lattice `L`, constructed via Birkhoff's representation and upper/lower-set
 complementation. -/
-noncomputable def supIrredOrderIsoInfIrred (L : Type u) [DistribLattice L] [BoundedOrder L]
-    [Finite L] :
+noncomputable def supIrredOrderIsoInfIrred (L : Type u) [DistribLattice L] [Finite L] :
     {x : L // SupIrred x} ≃o {x : L // InfIrred x} :=
-  letI : Fintype L := Fintype.ofFinite L
-  (OrderIso.infIrredUpperSet (α := {x : L // SupIrred x})).trans
-    ((orderIsoInfIrredOfOrderIso (upperSetIsoLowerSet (α := {x : L // SupIrred x}))).trans
-      (orderIsoInfIrredOfOrderIso (OrderIso.lowerSetSupIrred (α := L)).symm))
+  if h : Nonempty L then
+    letI : Nonempty L := h
+    letI : Fintype L := Fintype.ofFinite L
+    letI : OrderBot L := Fintype.toOrderBot L
+    (OrderIso.infIrredUpperSet (α := {x : L // SupIrred x})).trans
+      ((orderIsoInfIrredOfOrderIso (upperSetIsoLowerSet (α := {x : L // SupIrred x}))).trans
+        (orderIsoInfIrredOfOrderIso (OrderIso.lowerSetSupIrred (α := L)).symm))
+  else
+    letI : IsEmpty L := not_nonempty_iff.mp h
+    { toEquiv := Equiv.equivOfIsEmpty _ _
+      map_rel_iff' := fun {a} => isEmptyElim a.val }
 
-/-- Equal cardinality of join-irreducible and meet-irreducible elements in a finite bounded
-distributive lattice. -/
-theorem card_supIrred_eq_card_infIrred (L : Type u) [DistribLattice L] [BoundedOrder L]
-    [Finite L] :
+/-- Equal cardinality of join-irreducible and meet-irreducible elements in a finite distributive
+lattice. -/
+theorem card_supIrred_eq_card_infIrred (L : Type u) [DistribLattice L] [Finite L] :
     Nat.card {x : L // SupIrred x} = Nat.card {x : L // InfIrred x} :=
   Nat.card_congr (supIrredOrderIsoInfIrred L).toEquiv
 
@@ -711,9 +741,12 @@ private theorem height_add_compositionSeries_dual {L : Type u} [Lattice L] [Boun
 
 /-- Grading of finite upper semimodular lattices: `x ⋖ y` iff `x ≤ y` and
 `Order.height y = Order.height x + 1`. -/
-theorem covBy_iff_height_eq_add_one {L : Type u} [Lattice L] [BoundedOrder L] [Finite L]
+theorem covBy_iff_height_eq_add_one {L : Type u} [Lattice L] [Finite L]
     [IsUpperModularLattice L] {x y : L} :
     x ⋖ y ↔ x ≤ y ∧ Order.height y = Order.height x + 1 := by
+  have : Nonempty L := ⟨x⟩
+  have : Fintype L := Fintype.ofFinite L
+  have : BoundedOrder L := Fintype.toBoundedOrder L
   refine ⟨fun hcov => ⟨hcov.le, ?_⟩, fun ⟨hxy, hr⟩ => ?_⟩
   · let s : CompositionSeries Lᵒᵈ :=
       (RelSeries.singleton _ (OrderDual.toDual y)).snoc (OrderDual.toDual x) hcov.toDual
@@ -741,9 +774,12 @@ theorem covBy_iff_height_eq_add_one {L : Type u} [Lattice L] [BoundedOrder L] [F
     exact hstep.ofDual
 
 /-- Birkhoff rank submodularity for finite upper semimodular lattices. -/
-theorem height_sup_add_height_inf_le {L : Type u} [Lattice L] [BoundedOrder L] [Finite L]
+theorem height_sup_add_height_inf_le {L : Type u} [Lattice L] [Finite L]
     [IsUpperModularLattice L] (x y : L) :
     Order.height (x ⊔ y) + Order.height (x ⊓ y) ≤ Order.height x + Order.height y := by
+  have : Nonempty L := ⟨x⟩
+  have : Fintype L := Fintype.ofFinite L
+  have : BoundedOrder L := Fintype.toBoundedOrder L
   obtain ⟨s, hs1, hs2⟩ := exists_compositionSeries_dual (inf_le_left : x ⊓ y ≤ x)
   have hx := height_add_compositionSeries_dual s hs1 hs2
   have hstep : ∀ (k : ℕ) (hk : k < s.length + 1),
@@ -852,10 +888,11 @@ theorem isCoatomistic_of_isAtomistic_isUpperModular {L : Type u} [Lattice L] [Bo
     rwa [sup_comm, hcb] at h
   exact hnbc' (hbm.trans (hm ⟨covBy_top_iff.mp hcov_top, hxc⟩))
 
-private theorem mu_subtype_Icc {P : Type u} [PartialOrder P] [LocallyFiniteOrder P]
-    [DecidableEq P] [DecidableLE P] {a b : P} (x y : Set.Icc a b) :
+private theorem mu_subtype {P : Type u} [PartialOrder P] [LocallyFiniteOrder P]
+    [DecidableEq P] {s : Set P} [DecidablePred (· ∈ s)] (hs : s.OrdConnected) (x y : s) :
     IncidenceAlgebra.mu ℤ x y = IncidenceAlgebra.mu ℤ x.val y.val := by
-  let ν : IncidenceAlgebra ℤ (Set.Icc a b) :=
+  classical
+  let ν : IncidenceAlgebra ℤ s :=
     ⟨fun u v => IncidenceAlgebra.mu ℤ u.val v.val,
      fun u v h => IncidenceAlgebra.apply_eq_zero_of_not_le (show ¬ u.val ≤ v.val from h)
        (IncidenceAlgebra.mu ℤ)⟩
@@ -866,8 +903,8 @@ private theorem mu_subtype_Icc {P : Type u} [PartialOrder P] [LocallyFiniteOrder
     have hsum : ∑ w ∈ Icc u v,
         IncidenceAlgebra.mu ℤ u.val w.val * (if w ≤ v then (1 : ℤ) else 0) =
         ∑ w ∈ Icc u.val v.val, IncidenceAlgebra.mu ℤ u.val w := by
-      have hmap := Finset.map_subtype_embedding_Icc (p := (· ∈ Set.Icc a b)) u v
-        fun _ _ _ h1 h2 ha hb => ⟨ha.1.trans h1, h2.trans hb.2⟩
+      have hmap := Finset.map_subtype_embedding_Icc (p := (· ∈ s)) u v
+        fun _ _ _ h1 h2 ha hb => hs.out ha hb ⟨h1, h2⟩
       rw [← hmap, sum_map]
       refine sum_congr rfl fun w hw => ?_
       simp only [(mem_Icc.mp hw).2, ↓reduceIte, mul_one, Function.Embedding.coe_subtype]
@@ -890,16 +927,39 @@ private theorem height_toNat_strictMono {L : Type u} [Preorder L] [Finite L] {x 
     rw [height_natCast_toNat, height_natCast_toNat]
     exact Order.height_strictMono h (Order.height_lt_top_of_finite x))
 
-/-- Rota's strict Möbius sign-alternation theorem for finite geometric lattices. -/
-theorem mu_geometric_sign_pos {L : Type u} [Lattice L] [BoundedOrder L] [LocallyFiniteOrder L]
+/-- Rota's strict Möbius sign-alternation theorem for locally finite atomistic upper semimodular
+lattices with `⊥`. -/
+theorem mu_geometric_sign_pos {L : Type u} [Lattice L] [OrderBot L] [LocallyFiniteOrder L]
     [DecidableEq L] [IsAtomistic L] [IsUpperModularLattice L] {x y : L} (hxy : x ≤ y) :
     0 < (-1 : ℤ) ^ ((Order.height y).toNat - (Order.height x).toNat) *
       IncidenceAlgebra.mu ℤ x y := by
   classical
-  have : Fintype L := ⟨Icc ⊥ ⊤, fun w => mem_Icc.mpr ⟨bot_le, le_top⟩⟩
-  suffices h : ∀ (d : ℕ) (u v : L), u ≤ v →
+  have : IsAtomistic (Set.Iic y) := ⟨fun u =>
+    ⟨{a : Set.Iic y | IsAtom a ∧ a ≤ u},
+     ⟨fun _ ha => ha.2, fun w hw => (isLUB_atoms_le u.val).2 fun a ⟨ha, hau⟩ =>
+       hw ⟨ha.Iic (hau.trans u.prop), hau⟩⟩,
+     fun _ ha => ha.1⟩⟩
+  have hcov_iff {a b : Set.Iic y} : a.val ⋖ b.val ↔ a ⋖ b :=
+    Set.OrdConnected.apply_covBy_apply_iff (OrderEmbedding.subtype (· ∈ Set.Iic y))
+      (show (Set.range (OrderEmbedding.subtype (· ∈ Set.Iic y))).OrdConnected by
+        rw [OrderEmbedding.coe_subtype, Subtype.range_coe_subtype]
+        exact Set.ordConnected_Iic)
+  have : IsUpperModularLattice (Set.Iic y) :=
+    ⟨fun h => hcov_iff.mp (covBy_sup_of_inf_covBy_left (hcov_iff.mpr h))⟩
+  have hheight (z : Set.Iic y) : Order.height z = Order.height z.val :=
+    le_antisymm
+      (Order.height_le_iff.mpr fun p hp =>
+        Order.length_le_height (p := ⟨p.length, fun i => (p i).val, fun i => p.step i⟩) hp)
+      (Order.height_le_iff.mpr fun p hp => by
+        let q : LTSeries (Set.Iic y) :=
+          ⟨p.length, fun i => ⟨p i, (p.monotone (Fin.le_last i)).trans (hp.trans z.prop)⟩,
+            fun i => p.step i⟩
+        exact Order.length_le_height (p := q) hp)
+  rw [← hheight ⟨y, le_rfl⟩, ← hheight ⟨x, hxy⟩,
+    ← mu_subtype Set.ordConnected_Iic (⟨x, hxy⟩ : Set.Iic y) ⟨y, le_rfl⟩]
+  suffices h : ∀ (d : ℕ) (u v : Set.Iic y), u ≤ v →
       (Order.height v).toNat - (Order.height u).toNat = d →
-      0 < (-1 : ℤ) ^ d * IncidenceAlgebra.mu ℤ u v from h _ x y hxy rfl
+      0 < (-1 : ℤ) ^ d * IncidenceAlgebra.mu ℤ u v from h _ ⟨x, hxy⟩ ⟨y, le_rfl⟩ hxy rfl
   intro d
   induction d with
   | zero =>
@@ -912,57 +972,45 @@ theorem mu_geometric_sign_pos {L : Type u} [Lattice L] [BoundedOrder L] [Locally
     intro u v huv hd
     have huv_lt : u < v := lt_of_le_of_ne huv fun h => by
       subst h
-      simp only [Nat.sub_self] at hd
-      exact Nat.noConfusion hd
+      omega
     obtain ⟨a, hua_cov, hav⟩ := exists_covBy_le_of_lt huv_lt
     have : Fact (u ≤ v) := ⟨huv⟩
-    let aI : Set.Icc u v := ⟨a, hua_cov.le, hav⟩
     have hw := weisner_sum_join_eq_zero (L := Set.Icc u v)
-      (show (⊥ : Set.Icc u v) < aI from hua_cov.lt) (⊤ : Set.Icc u v)
-    let S : Finset L := (Ico u v).filter (fun z : L => z ⊔ a = v)
-    have hv_in : (⊤ : Set.Icc u v) ∈
-        (Iic (⊤ : Set.Icc u v)).filter (fun w : Set.Icc u v => w ⊔ aI = ⊤) :=
-      mem_filter.mpr ⟨mem_Iic.mpr le_rfl, Subtype.ext (sup_eq_left.mpr hav)⟩
-    rw [← add_sum_erase _ _ hv_in, mu_subtype_Icc (⊥ : Set.Icc u v) (⊤ : Set.Icc u v),
-      Set.Icc.coe_bot, Set.Icc.coe_top] at hw
-    have her_eq :
-        ∑ w ∈ ((Iic (⊤ : Set.Icc u v)).filter (fun w : Set.Icc u v => w ⊔ aI = ⊤)).erase ⊤,
-          IncidenceAlgebra.mu ℤ (⊥ : Set.Icc u v) w =
-        ∑ z ∈ S, IncidenceAlgebra.mu ℤ u z := by
+      (a := ⟨a, hua_cov.le, hav⟩) (show (⊥ : Set.Icc u v) < _ from hua_cov.lt) ⊤
+    have hw' : ∑ z ∈ (Icc u v).filter (· ⊔ a = v), IncidenceAlgebra.mu ℤ u z = 0 := by
+      rw [← hw]
+      symm
       refine sum_bij (fun w _ => w.val)
-        (fun w hw_m => mem_filter.mpr ⟨mem_Ico.mpr ⟨w.property.1,
-            lt_of_le_of_ne w.property.2 fun h => (mem_erase.mp hw_m).1 (Subtype.ext h)⟩,
-          congrArg Subtype.val (mem_filter.mp (mem_erase.mp hw_m).2).2⟩)
+        (fun w hw => mem_filter.mpr
+          ⟨mem_Icc.mpr w.property, congrArg Subtype.val (mem_filter.mp hw).2⟩)
         (fun _ _ _ _ h => Subtype.ext h)
-        (fun z hzS => ⟨⟨z, (mem_Ico.mp (mem_filter.mp hzS).1).1,
-            (mem_Ico.mp (mem_filter.mp hzS).1).2.le⟩,
-          mem_erase.mpr ⟨fun h => (mem_Ico.mp (mem_filter.mp hzS).1).2.ne (congrArg Subtype.val h),
-            mem_filter.mpr ⟨mem_Iic.mpr le_top, Subtype.ext (mem_filter.mp hzS).2⟩⟩, rfl⟩)
-        fun w _ => by rw [mu_subtype_Icc (⊥ : Set.Icc u v) w, Set.Icc.coe_bot]
-    rw [her_eq] at hw
-    have hmu_eq : (-1 : ℤ) ^ (k + 1) * IncidenceAlgebra.mu ℤ u v =
-        ∑ z ∈ S, (-1 : ℤ) ^ k * IncidenceAlgebra.mu ℤ u z := by
-      rw [eq_neg_of_add_eq_zero_left hw, pow_succ, ← mul_sum]
-      ring
-    rw [hmu_eq]
+        (fun z hz => ⟨⟨z, mem_Icc.mp (mem_filter.mp hz).1⟩,
+          mem_filter.mpr ⟨mem_Iic.mpr le_top, Subtype.ext (mem_filter.mp hz).2⟩, rfl⟩)
+        fun w _ => by rw [mu_subtype Set.ordConnected_Icc (⊥ : Set.Icc u v) w, Set.Icc.coe_bot]
+    have hv_in : v ∈ (Icc u v).filter (· ⊔ a = v) :=
+      mem_filter.mpr ⟨mem_Icc.mpr ⟨huv, le_rfl⟩, sup_eq_left.mpr hav⟩
+    rw [← add_sum_erase _ _ hv_in] at hw'
+    rw [eq_neg_of_add_eq_zero_left hw', pow_succ, mul_neg, mul_comm _ (-1 : ℤ), neg_one_mul,
+      neg_mul, neg_neg, mul_sum]
     obtain ⟨z₀, hz₀u, hz₀v, _, hz₀join⟩ :=
       exists_maximal_not_le_join_eq hua_cov.le hav hua_cov.lt.not_ge
     refine Finset.sum_pos (fun z hzS => ?_)
-      ⟨z₀, mem_filter.mpr ⟨mem_Ico.mpr ⟨hz₀u, hz₀v⟩, hz₀join⟩⟩
-    have hz := mem_filter.mp hzS
-    have hco := mem_Ico.mp hz.1
-    have hnaz : ¬ a ≤ z := fun haz => hco.2.ne ((sup_eq_left.mpr haz).symm.trans hz.2)
+      ⟨z₀, mem_erase.mpr ⟨hz₀v.ne, mem_filter.mpr ⟨mem_Icc.mpr ⟨hz₀u, hz₀v.le⟩, hz₀join⟩⟩⟩
+    obtain ⟨hz_ne, hz_f⟩ := mem_erase.mp hzS
+    obtain ⟨hz_cc, hz_join⟩ := mem_filter.mp hz_f
+    obtain ⟨huz, _⟩ := mem_Icc.mp hz_cc
+    have hnaz : ¬ a ≤ z := fun haz => hz_ne ((sup_eq_left.mpr haz).symm.trans hz_join)
     have haz_inf : a ⊓ z = u :=
-      ((le_inf hua_cov.le hco.1).eq_of_not_lt fun hlt =>
+      ((le_inf hua_cov.le huz).eq_of_not_lt fun hlt =>
         hnaz (inf_eq_left.mp (inf_le_left.eq_of_not_lt fun hlt2 => hua_cov.2 hlt hlt2))).symm
     have hcov_zv : z ⋖ v := by
       have hc := covBy_sup_of_inf_covBy_left (haz_inf.symm ▸ hua_cov)
-      rwa [sup_comm, hz.2] at hc
+      rwa [sup_comm, hz_join] at hc
     have hrz := (covBy_iff_height_eq_add_one.mp hcov_zv).2
     rw [← height_natCast_toNat v, ← height_natCast_toNat z] at hrz
     have hrz_nat : (Order.height v).toNat = (Order.height z).toNat + 1 := by exact_mod_cast hrz
-    have hru_le : (Order.height u).toNat ≤ (Order.height z).toNat := height_toNat_mono hco.1
-    exact ih u z hco.1 (by omega)
+    have hru_le : (Order.height u).toNat ≤ (Order.height z).toNat := height_toNat_mono huz
+    exact ih u z huz (by omega)
 
 /-- Whitney numbers of the second kind `W_k(L) = Nat.card {x : L // Order.height x = k}`. -/
 @[expose] noncomputable def whitneySnd (L : Type u) [PartialOrder L] (k : ℕ) : ℕ :=
@@ -1513,132 +1561,115 @@ instance instIsUpperModularLatticeSetoid {α : Type u} : IsUpperModularLattice (
     rw [hsup_eq]
     exact setoidMerge_covBy hnqab
 
-private theorem whitneySnd_setoid_fin4_one : whitneySnd (Setoid (Fin 4)) 1 = 6 := by
+private theorem blocks_setoidMerge {α : Type u} [Finite α] {p : Setoid α} {a b : α}
+    (hab : ¬ p a b) :
+    Cslib.SetPartition.blocks (setoidMerge p a b) + 1 = Cslib.SetPartition.blocks p := by
   classical
-  let pairSetoid (S : Finset (Fin 4)) : Setoid (Fin 4) :=
-    { r := fun i j => i = j ∨ (i ∈ S ∧ j ∈ S)
-      iseqv := ⟨fun _ => Or.inl rfl,
-        fun h => h.elim (fun h1 => Or.inl h1.symm) (fun ⟨h1, h2⟩ => Or.inr ⟨h2, h1⟩),
-        fun h1 h2 => by
-          rcases h1 with rfl | ⟨hi, hj⟩ <;> rcases h2 with rfl | ⟨hj', hk⟩
-          · exact Or.inl rfl
-          · exact Or.inr ⟨hj', hk⟩
-          · exact Or.inr ⟨hi, hj⟩
-          · exact Or.inr ⟨hi, hk⟩⟩ }
-  have hpair (a b : Fin 4) : pairSetoid {a, b} = setoidMerge ⊥ a b := by
-    ext i j
-    change (i = j ∨ i ∈ ({a, b} : Finset (Fin 4)) ∧ j ∈ ({a, b} : Finset (Fin 4))) ↔
-      i = j ∨ (i = a ∧ j = b) ∨ (i = b ∧ j = a)
-    simp only [mem_insert, mem_singleton]
-    exact ⟨fun h => h.elim Or.inl fun ⟨hi, hj⟩ => by
-      rcases hi with rfl | rfl <;> rcases hj with rfl | rfl
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inl ⟨rfl, rfl⟩)
-      · exact Or.inr (Or.inr ⟨rfl, rfl⟩)
-      · exact Or.inl rfl,
-      fun h => h.elim Or.inl fun h2 => h2.elim
-        (fun ⟨rfl, rfl⟩ => Or.inr ⟨Or.inl rfl, Or.inr rfl⟩)
-        (fun ⟨rfl, rfl⟩ => Or.inr ⟨Or.inr rfl, Or.inl rfl⟩)⟩
-  let mkPair : {S : Finset (Fin 4) // #S = 2} → {p : Setoid (Fin 4) // Order.height p = (1 : ℕ)} :=
-    fun S => ⟨pairSetoid S.val, by
-      obtain ⟨a, b, hab, hSab⟩ := card_eq_two.mp S.property
-      rw [hSab, hpair]
-      simpa only [Order.height_bot, zero_add, Nat.cast_one] using
-        (covBy_iff_height_eq_add_one.mp (setoidMerge_covBy (p := ⊥) hab)).2⟩
-  have hbij : Function.Bijective mkPair := by
-    refine ⟨fun S₁ S₂ heq => Subtype.ext ?_, fun p => ?_⟩
-    · obtain ⟨a₁, b₁, hab₁, hS₁⟩ := card_eq_two.mp S₁.property
-      have hrel := congrArg
-        (fun q : {p : Setoid (Fin 4) // Order.height p = (1 : ℕ)} => q.val a₁ b₁) heq
-      have h1 : (mkPair S₁).val a₁ b₁ := Or.inr ⟨hS₁ ▸ mem_insert_self _ _,
-        hS₁ ▸ mem_insert_of_mem (mem_singleton_self _)⟩
-      have h2 : a₁ ∈ S₂.val ∧ b₁ ∈ S₂.val := (hrel ▸ h1).resolve_left hab₁
-      exact eq_of_subset_of_card_le
-        (hS₁ ▸ insert_subset h2.1 (singleton_subset_iff.mpr h2.2))
-        (by rw [S₁.property, S₂.property])
-    · have hcov : (⊥ : Setoid (Fin 4)) ⋖ p.val := covBy_iff_height_eq_add_one.mpr
-        ⟨bot_le, by rw [Order.height_bot, zero_add]; exact_mod_cast p.property⟩
-      obtain ⟨a, b, hab, hpeq⟩ := setoid_covBy_iff.mp hcov
-      exact ⟨⟨{a, b}, card_pair hab⟩, Subtype.ext ((hpair a b).trans hpeq.symm)⟩
-  rw [whitneySnd, ← Nat.card_congr (Equiv.ofBijective mkPair hbij), Nat.card_eq_fintype_card,
-    Fintype.card_subtype]
-  decide
+  have : Fintype (Quotient p) := Fintype.ofFinite _
+  let g : α → Quotient p := fun x => if p x b then ⟦a⟧ else ⟦x⟧
+  have hker : Setoid.ker g = setoidMerge p a b := Setoid.ext fun x y => by
+    change (if p x b then (⟦a⟧ : Quotient p) else ⟦x⟧) = (if p y b then ⟦a⟧ else ⟦y⟧) ↔
+      p x y ∨ (p x a ∧ p y b) ∨ (p x b ∧ p y a)
+    by_cases hxb : p x b <;> by_cases hyb : p y b <;>
+      simp only [hxb, hyb, ↓reduceIte, Quotient.eq, and_true, and_false, true_and, false_and,
+        or_false, false_or, true_iff]
+    · exact Or.inl (p.trans' hxb (p.symm' hyb))
+    · exact ⟨fun h => Or.inr (p.symm' h), fun h => h.elim
+        (fun hxy => False.elim (hyb (p.trans' (p.symm' hxy) hxb))) p.symm'⟩
+    · exact ⟨Or.inr, fun h => h.elim (fun hxy => False.elim (hxb (p.trans' hxy hyb))) id⟩
+  have hrange : Set.range g = {c : Quotient p | ¬ c = ⟦b⟧} := Set.ext fun c =>
+    Quotient.inductionOn c fun x => by
+      simp only [Set.mem_range, Set.mem_ofPred_eq, Quotient.eq, g]
+      refine ⟨fun ⟨y, hy⟩ => ?_, fun hnb => ⟨x, by simp only [hnb, ↓reduceIte]⟩⟩
+      by_cases hyb : p y b <;> simp only [hyb, ↓reduceIte, Quotient.eq] at hy
+      · exact fun hxb => hab (p.trans' hy hxb)
+      · exact fun hxb => hyb (p.trans' hy hxb)
+  rw [← hker, Cslib.SetPartition.blocks_ker, hrange, Cslib.SetPartition.blocks,
+    Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
+  change Fintype.card {c : Quotient p // ¬ c = ⟦b⟧} + 1 = Fintype.card (Quotient p)
+  rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq]
+  exact Nat.sub_add_cancel (Fintype.card_pos_iff.mpr ⟨⟦b⟧⟩)
 
-private theorem whitneySnd_setoid_fin4_two : whitneySnd (Setoid (Fin 4)) 2 = 7 := by
+private theorem height_setoid {α : Type u} [Finite α] (p : Setoid α) :
+    Order.height p = ((Nat.card α - Cslib.SetPartition.blocks p : ℕ) : ℕ∞) := by
+  induction p using WellFoundedLT.induction with | _ p ih =>
+  rcases eq_or_ne p ⊥ with rfl | hne
+  · rw [Order.height_bot, Cslib.SetPartition.blocks_bot, Nat.sub_self, Nat.cast_zero]
+  · obtain ⟨q, hqp, _⟩ := exists_covBy_le_of_lt (α := (Setoid α)ᵒᵈ)
+      (show OrderDual.toDual p < OrderDual.toDual (⊥ : Setoid α) from bot_lt_iff_ne_bot.mpr hne)
+    obtain ⟨a, b, hab, rfl⟩ := setoid_covBy_iff.mp hqp.ofDual
+    have hcov : OrderDual.ofDual q ⋖ setoidMerge (OrderDual.ofDual q) a b := hqp.ofDual
+    have hb := blocks_setoidMerge hab
+    have hle := Cslib.SetPartition.blocks_le_card (OrderDual.ofDual q)
+    rw [(covBy_iff_height_eq_add_one.mp hcov).2, ih (OrderDual.ofDual q) hcov.lt]
+    exact_mod_cast show Nat.card α - Cslib.SetPartition.blocks (OrderDual.ofDual q) + 1 =
+      Nat.card α - Cslib.SetPartition.blocks (setoidMerge (OrderDual.ofDual q) a b) by omega
+
+private def fin4Rep : Fin 2 × Fin 3 × Fin 4 → Fin 4 → Fin 4
+  | (_, _, _), 0 => 0
+  | (a, _, _), 1 => ⟨a.val, by omega⟩
+  | (_, b, _), 2 => ⟨b.val, by omega⟩
+  | (_, _, c), 3 => c
+
+private theorem whitneySnd_setoid_fin4 (k : ℕ) :
+    whitneySnd (Setoid (Fin 4)) k =
+      #(univ.filter fun t : Fin 2 × Fin 3 × Fin 4 =>
+        (∀ i, fin4Rep t (fin4Rep t i) = fin4Rep t i) ∧ 4 - #(univ.image (fin4Rep t)) = k) := by
   classical
-  have hcov_ker (S : Finset (Fin 4)) (h0 : (0 : Fin 4) ∈ S) (hne : S ≠ univ) :
-      Setoid.ker (fun i : Fin 4 => decide (i ∈ S)) ⋖ ⊤ := by
-    obtain ⟨b, hb⟩ : ∃ b : Fin 4, b ∉ S := by
-      by_contra hno
-      push Not at hno
-      exact hne (eq_univ_of_forall hno)
-    have hnb : ¬ Setoid.ker (fun i : Fin 4 => decide (i ∈ S)) 0 b := by
-      simp only [Setoid.ker_def, decide_eq_true h0, decide_eq_false hb, reduceCtorEq,
-        not_false_eq_true]
-    have hmerge : setoidMerge (Setoid.ker fun i : Fin 4 => decide (i ∈ S)) 0 b = ⊤ :=
-      Setoid.eq_top_iff.mpr fun x y => by
-        by_cases hx : x ∈ S <;> by_cases hy : y ∈ S
-        · exact Or.inl (by simp only [Setoid.ker_def, decide_eq_true hx, decide_eq_true hy])
-        · exact Or.inr (Or.inl ⟨by simp only [Setoid.ker_def, decide_eq_true hx, decide_eq_true h0],
-            by simp only [Setoid.ker_def, decide_eq_false hy, decide_eq_false hb]⟩)
-        · exact Or.inr (Or.inr
-            ⟨by simp only [Setoid.ker_def, decide_eq_false hx, decide_eq_false hb],
-             by simp only [Setoid.ker_def, decide_eq_true hy, decide_eq_true h0]⟩)
-        · exact Or.inl (by simp only [Setoid.ker_def, decide_eq_false hx, decide_eq_false hy])
-    exact hmerge ▸ setoidMerge_covBy hnb
-  have htop : Order.height (⊤ : Setoid (Fin 4)) = 3 := by
-    let p₁ : Setoid (Fin 4) := setoidMerge ⊥ 0 1
-    let p₂ : Setoid (Fin 4) := Setoid.ker fun i : Fin 4 => decide (i ∈ ({0, 1, 2} : Finset (Fin 4)))
-    have h01 : (⊥ : Setoid (Fin 4)) ⋖ p₁ :=
-      setoidMerge_covBy (p := ⊥) (show (0 : Fin 4) ≠ 1 by decide)
-    have h12 : p₁ ⋖ p₂ := by
-      have hcov := setoidMerge_covBy (p := p₁) (a := (0 : Fin 4)) (b := 2) (by
-        rintro (h | ⟨_, h⟩ | ⟨h, _⟩) <;> exact absurd (Eq.symm h) (by decide))
-      have heq : setoidMerge p₁ 0 2 = p₂ := Setoid.ext fun i j => by
-        change ((i = j ∨ (i = 0 ∧ j = 1) ∨ (i = 1 ∧ j = 0)) ∨
-          ((i = 0 ∨ (i = 0 ∧ 0 = 1) ∨ (i = 1 ∧ 0 = 0)) ∧
-            (j = 2 ∨ (j = 0 ∧ 2 = 1) ∨ (j = 1 ∧ 2 = 0))) ∨
-          ((i = 2 ∨ (i = 0 ∧ 2 = 1) ∨ (i = 1 ∧ 2 = 0)) ∧
-            (j = 0 ∨ (j = 0 ∧ 0 = 1) ∨ (j = 1 ∧ 0 = 0)))) ↔
-          decide (i ∈ ({0, 1, 2} : Finset (Fin 4))) = decide (j ∈ ({0, 1, 2} : Finset (Fin 4)))
-        fin_cases i <;> fin_cases j <;> decide
-      rwa [heq] at hcov
-    have h23 : p₂ ⋖ (⊤ : Setoid (Fin 4)) := hcov_ker {0, 1, 2} (by decide) (by decide)
-    rw [(covBy_iff_height_eq_add_one.mp h23).2, (covBy_iff_height_eq_add_one.mp h12).2,
-      (covBy_iff_height_eq_add_one.mp h01).2, Order.height_bot]
-    rfl
-  let mkTwo : {S : Finset (Fin 4) // (0 : Fin 4) ∈ S ∧ S ≠ univ} →
-      {p : Setoid (Fin 4) // Order.height p = (2 : ℕ)} := fun S =>
-    ⟨Setoid.ker (fun i : Fin 4 => decide (i ∈ S.val)), by
-      have h := (covBy_iff_height_eq_add_one.mp (hcov_ker S.val S.property.1 S.property.2)).2
-      rw [htop, ← height_natCast_toNat _] at h
-      have : 3 = (Order.height (Setoid.ker (fun i : Fin 4 => decide (i ∈ S.val)))).toNat + 1 :=
-        by exact_mod_cast h
-      rw [← height_natCast_toNat _]
-      exact_mod_cast show (Order.height _).toNat = 2 by omega⟩
-  have hbij : Function.Bijective mkTwo := by
-    refine ⟨fun S₁ S₂ heq => Subtype.ext ?_, fun p => ?_⟩
-    · ext i
-      have h := congrArg
-        (fun q : {p : Setoid (Fin 4) // Order.height p = (2 : ℕ)} => q.val 0 i) heq
-      simp only [mkTwo, Setoid.ker_def, decide_eq_true S₁.property.1, decide_eq_true S₂.property.1,
-        eq_iff_iff] at h
-      simpa only [true_eq_decide_iff] using h
-    · have hcov : p.val ⋖ (⊤ : Setoid (Fin 4)) := covBy_iff_height_eq_add_one.mpr
-        ⟨le_top, by rw [htop, p.property]; rfl⟩
-      let S : Finset (Fin 4) := univ.filter fun i : Fin 4 => p.val 0 i
-      have hS0 : (0 : Fin 4) ∈ S := mem_filter.mpr ⟨mem_univ 0, p.val.refl' 0⟩
-      have hSne : S ≠ univ := fun huniv => hcov.lt.ne (Setoid.eq_top_iff.mpr fun x y =>
-        p.val.trans' (p.val.symm' (mem_filter.mp (huniv.symm ▸ mem_univ x)).2)
-          (mem_filter.mp (huniv.symm ▸ mem_univ y)).2)
-      refine ⟨⟨S, hS0, hSne⟩, Subtype.ext ?_⟩
-      have hle : p.val ≤ (mkTwo ⟨S, hS0, hSne⟩).val := fun i j hij => by
-        simp only [mkTwo, S, Setoid.ker_def, decide_eq_decide, mem_filter, mem_univ, true_and]
-        exact ⟨fun h0i => p.val.trans' h0i hij, fun h0j => p.val.trans' h0j (p.val.symm' hij)⟩
-      exact (hle.eq_of_not_lt fun hlt => hcov.2 hlt (hcov_ker S hS0 hSne).lt).symm
-  rw [whitneySnd, ← Nat.card_congr (Equiv.ofBijective mkTwo hbij), Nat.card_eq_fintype_card,
-    Fintype.card_subtype]
-  decide
+  have hrep_le (t : Fin 2 × Fin 3 × Fin 4) (i : Fin 4) : fin4Rep t i ≤ i := by
+    rcases t with ⟨a, b, c⟩
+    fin_cases i <;> simp only [fin4Rep, Fin.le_iff_val_le_val] <;> omega
+  let minRep (p : Setoid (Fin 4)) (i : Fin 4) : Fin 4 :=
+    (univ.filter fun j : Fin 4 => p i j).min' ⟨i, mem_filter.mpr ⟨mem_univ i, p.refl' i⟩⟩
+  have hmin_le (p : Setoid (Fin 4)) (i : Fin 4) : minRep p i ≤ i :=
+    min'_le _ i (mem_filter.mpr ⟨mem_univ i, p.refl' i⟩)
+  have hmin_rel (p : Setoid (Fin 4)) (i : Fin 4) : p i (minRep p i) :=
+    (mem_filter.mp (min'_mem _ _)).2
+  have hmin_ker (p : Setoid (Fin 4)) : Setoid.ker (minRep p) = p := Setoid.ext fun i j =>
+    ⟨fun h => p.trans' (hmin_rel p i) (h ▸ p.symm' (hmin_rel p j)), fun hij => by
+      have hf : univ.filter (fun m : Fin 4 => p i m) = univ.filter (fun m : Fin 4 => p j m) :=
+        Finset.ext fun m => by
+          simp only [mem_filter, mem_univ, true_and]
+          exact ⟨fun h => p.trans' (p.symm' hij) h, fun h => p.trans' hij h⟩
+      simp only [Setoid.ker_def, minRep]
+      congr 1⟩
+  let toTuple (p : Setoid (Fin 4)) : Fin 2 × Fin 3 × Fin 4 :=
+    (⟨(minRep p 1).val, Nat.lt_succ_of_le (hmin_le p 1)⟩,
+     ⟨(minRep p 2).val, Nat.lt_succ_of_le (hmin_le p 2)⟩, minRep p 3)
+  have hft (p : Setoid (Fin 4)) : fin4Rep (toTuple p) = minRep p := funext fun
+    | 0 => (Fin.le_zero_iff.mp (hmin_le p 0)).symm
+    | 1 => rfl
+    | 2 => rfl
+    | 3 => rfl
+  have hblocks_eq (f : Fin 4 → Fin 4) :
+      Cslib.SetPartition.blocks (Setoid.ker f) = #(univ.image f) := by
+    rw [Cslib.SetPartition.blocks_ker, ← Set.image_univ, ← coe_univ, ← coe_image,
+      Nat.card_coe_set_eq, Set.ncard_coe_finset]
+  let e : {t : Fin 2 × Fin 3 × Fin 4 //
+      (∀ i, fin4Rep t (fin4Rep t i) = fin4Rep t i) ∧ 4 - #(univ.image (fin4Rep t)) = k} ≃
+      {p : Setoid (Fin 4) // Order.height p = k} :=
+    { toFun := fun t => ⟨Setoid.ker (fin4Rep t.val), by
+        rw [height_setoid, Nat.card_fin, hblocks_eq, t.property.2]⟩
+      invFun := fun p => ⟨toTuple p.val, fun i => by
+        rw [hft]
+        exact ((Setoid.ext_iff.mp (hmin_ker p.val) i (minRep p.val i)).mpr
+          (hmin_rel p.val i)).symm, by
+        have hp := (height_setoid p.val).symm.trans p.property
+        rw [Nat.card_fin, ← hmin_ker p.val, ← hft, hblocks_eq] at hp
+        exact Nat.cast_inj.mp hp⟩
+      left_inv := fun t => by
+        have hmin_id (i : Fin 4) : minRep (Setoid.ker (fin4Rep t.val)) i = fin4Rep t.val i :=
+          le_antisymm
+            (min'_le _ (fin4Rep t.val i) (mem_filter.mpr ⟨mem_univ _, (t.property.1 i).symm⟩))
+            (le_min' _ _ _ fun j hj => by
+              have hij : fin4Rep t.val i = fin4Rep t.val j := (mem_filter.mp hj).2
+              exact hij ▸ hrep_le t.val j)
+        rcases t with ⟨⟨a, b, c⟩, ht⟩
+        dsimp only [toTuple]
+        exact Subtype.ext (Prod.ext (Fin.ext (congrArg (Fin.val : Fin 4 → ℕ) (hmin_id 1)))
+          (Prod.ext (Fin.ext (congrArg (Fin.val : Fin 4 → ℕ) (hmin_id 2))) (hmin_id 3)))
+      right_inv := fun p => Subtype.ext (by dsimp only; rw [hft, hmin_ker]) }
+  rw [whitneySnd, ← Nat.card_congr e, Nat.card_eq_fintype_card, Fintype.card_subtype]
 
 private theorem height_submodule {K : Type u} {V : Type v} [DivisionRing K] [AddCommGroup V]
     [Module K V] [Finite (Submodule K V)] [Module.Finite K V] (U : Submodule K V) :
@@ -1687,37 +1718,29 @@ private theorem fano_witness :
   have hW1 : whitneySnd (Submodule (ZMod 2) (Fin 3 → ZMod 2)) 1 = 7 := by
     let mkLine : {v : Fin 3 → ZMod 2 // v ≠ 0} →
         {U : Submodule (ZMod 2) (Fin 3 → ZMod 2) // Order.height U = (1 : ℕ)} := fun v =>
-      ⟨Submodule.span (ZMod 2) {v.val}, by
-        rw [height_submodule, finrank_span_singleton v.property]⟩
+      ⟨Submodule.span (ZMod 2) {v.val}, by rw [height_submodule, finrank_span_singleton v.property]⟩
     have hbij : Function.Bijective mkLine := by
       refine ⟨fun v₁ v₂ heq => Subtype.ext ?_, fun U => ?_⟩
       · have hspan : Submodule.span (ZMod 2) {v₁.val} = Submodule.span (ZMod 2) {v₂.val} :=
           congrArg Subtype.val heq
-        have hmem : v₁.val ∈ Submodule.span (ZMod 2) {v₂.val} :=
-          hspan ▸ Submodule.mem_span_singleton_self v₁.val
-        obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp hmem
-        have hc0 : c ≠ 0 := fun h0 => v₁.property (by rw [← hc, h0, zero_smul])
-        have hc1 : c = 1 :=
-          match c, hc0 with
-          | ⟨0, _⟩, h => False.elim (h rfl)
-          | ⟨1, _⟩, _ => rfl
-        rw [← hc, hc1, one_smul]
-      · have hfr : Module.finrank (ZMod 2) U.val = 1 := by
-          have h := U.property; rw [height_submodule] at h; exact_mod_cast h
-        have hne : U.val ≠ ⊥ := fun h => by rw [h, finrank_bot] at hfr; omega
-        obtain ⟨v, hvU, hv0⟩ := (Submodule.ne_bot_iff U.val).mp hne
+        obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp
+          (hspan ▸ Submodule.mem_span_singleton_self v₁.val)
+        rcases (show ∀ c : ZMod 2, c = 0 ∨ c = 1 by decide) c with rfl | rfl
+        · exact False.elim (v₁.property (by rw [← hc, zero_smul]))
+        · rw [← hc, one_smul]
+      · have hfr : Module.finrank (ZMod 2) U.val = 1 :=
+          Nat.cast_inj.mp ((height_submodule U.val).symm.trans U.property)
+        obtain ⟨v, hvU, hv0⟩ := (Submodule.ne_bot_iff U.val).mp fun h =>
+          Nat.zero_ne_one (by rwa [h, finrank_bot] at hfr)
         exact ⟨⟨v, hv0⟩, Subtype.ext (eq_span_singleton_of_mem_of_finrank_eq_one hfr hvU hv0).symm⟩
     rw [whitneySnd, ← Nat.card_congr (Equiv.ofBijective mkLine hbij), Nat.card_eq_fintype_card,
       Fintype.card_subtype_compl, Fintype.card_subtype_eq, Fintype.card_pi, prod_const, card_univ,
       Fintype.card_fin, ZMod.card]
     rfl
-  have hW2 : whitneySnd (Submodule (ZMod 2) (Fin 3 → ZMod 2)) 2 = 7 := by
-    have htop_nat : (Order.height (⊤ : Submodule (ZMod 2) (Fin 3 → ZMod 2))).toNat = 3 := by
-      rw [htop]; rfl
-    have hsym := whitneySnd_symm_of_modular (L := Submodule (ZMod 2) (Fin 3 → ZMod 2))
-      (k := 2) (by rw [htop_nat]; omega)
-    rwa [htop_nat, show 3 - 2 = 1 from rfl, hW1] at hsym
-  exact ⟨htop, hW1, hW2⟩
+  refine ⟨htop, hW1, ?_⟩
+  have hsym := whitneySnd_symm_of_modular (L := Submodule (ZMod 2) (Fin 3 → ZMod 2))
+    (k := 2) (by rw [htop]; decide)
+  rwa [htop, show (3 : ℕ∞).toNat - 2 = 1 from rfl, hW1] at hsym
 
 /-- Concrete strict and equality witnesses for Dowling–Wilson and Greene inequalities:
 partition lattice `Π_4 = Setoid (Fin 4)` (`W_1 = 6 < 7 = W_2`), uniform matroid `U_{3, 4}`
@@ -1732,25 +1755,21 @@ theorem exists_geometric_strict_and_eq_whitneySnd :
     (Order.height (⊤ : Submodule (ZMod 2) (Fin 3 → ZMod 2)) = 3 ∧
       whitneySnd (Submodule (ZMod 2) (Fin 3 → ZMod 2)) 1 = 7 ∧
       whitneySnd (Submodule (ZMod 2) (Fin 3 → ZMod 2)) 2 = 7) := by
-  refine ⟨whitneySnd_setoid_fin4_one, whitneySnd_setoid_fin4_two, ?_, fano_witness⟩
+  refine ⟨(whitneySnd_setoid_fin4 1).trans (by decide),
+    (whitneySnd_setoid_fin4 2).trans (by decide), ?_, fano_witness⟩
   have htop4 : (Order.height (⊤ : Finset (Fin 4))).toNat = 4 := by
-    have h := height_finset (univ : Finset (Fin 4))
-    rw [card_univ, Fintype.card_fin] at h
-    change (Order.height (univ : Finset (Fin 4))).toNat = 4
-    rw [h]; rfl
+    simpa only [Finset.top_eq_univ, height_finset, card_univ, Fintype.card_fin] using
+      ENat.toNat_natCast 4
   obtain ⟨hA, hU, hrU, hW1U, hW2U⟩ :=
     truncGeom_isGeometric_and_whitney (L := Finset (Fin 4)) (k := 2) (by omega)
       (by rw [htop4]; omega)
   have hW_B4 (j : ℕ) : whitneySnd (Finset (Fin 4)) j =
       #(univ.filter fun S : Finset (Fin 4) => #S = j) := by
     rw [whitneySnd, Nat.card_eq_fintype_card, Fintype.card_subtype]
-    refine congrArg Finset.card ?_
-    ext S
-    simp only [mem_filter, mem_univ, true_and, height_finset, Nat.cast_inj]
-  have hrU_enat : Order.height (⊤ : TruncGeom (Finset (Fin 4)) 2) = 3 := by
-    rw [← ENat.natCast_toNat (Order.height_lt_top_of_finite _).ne, hrU]
-    rfl
+    exact congrArg Finset.card <| Finset.ext fun S => by
+      simp only [mem_filter, mem_univ, true_and, height_finset, Nat.cast_inj]
   exact ⟨TruncGeom (Finset (Fin 4)) 2, inferInstance, inferInstance, inferInstance, hA, hU,
-    hrU_enat, hW1U.trans ((hW_B4 1).trans (by decide)), hW2U.trans ((hW_B4 2).trans (by decide))⟩
+    by rw [← height_natCast_toNat, hrU]; rfl,
+    hW1U.trans ((hW_B4 1).trans (by decide)), hW2U.trans ((hW_B4 2).trans (by decide))⟩
 
 end Cslib.Order.LatticeCombinatorics
