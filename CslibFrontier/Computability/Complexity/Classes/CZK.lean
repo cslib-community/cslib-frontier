@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -118,12 +118,14 @@ theorem hasSimulation_const {α : Type} (enc : α ↪ List Bool) (yes : Set α) 
     HasSimulation enc yes fun _ => Prover.const reply := by
   intro V hV p
   refine ⟨fun x => Prod.fst <$> ((V x).runState fun _ => pure reply).run (), ?_, fun select _ => ?_⟩
-  · exact (hV.isPPTOn_runState_of_bounded_growth (operationEncoding := encFinEnum Unit)
+  · refine (hV.isPPTOn_runState (operationEncoding := encFinEnum Unit)
       (stateEncoding := encFinEnum Unit) (oracle := fun _ _ => pure reply)
-      (prepare := id) (initial := fun _ => ()) (growth := fun _ _ => 0) .id'
+      (prepare := id) (initial := fun _ => ()) (resources := fun _ _ => reply.length) .id'
       (ComputableInPolyTime.const (reply, ())).isPPTOn
-      (.const ()) (fun _ _ => True) (fun _ => trivial) (.const 0)
-      fun _ _ _ _ _ _ => ⟨trivial, Nat.le_add_right _ _⟩).map (.fst _ _)
+      (.const ()) (fun _ _ => True) (fun _ => trivial) (.const reply.length)
+      fun _ _ _ _ result hresult => ?_).map (.fst _ _)
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hresult
+    exact ⟨trivial, le_rfl, Nat.le_add_right _ _⟩
   · have hlaw : (fun x : α × List Bool => Crypto.zkRealView (Prover.const reply) (V x)) =
         fun x => ProbComp.eval (Prod.fst <$> ((V x).runState fun _ => pure reply).run ()) := by
       funext x

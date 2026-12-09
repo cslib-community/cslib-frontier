@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.CloseTo
@@ -261,23 +260,25 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
     IsPPTOn (encBLSBankCaller P) (encProd (encProd encBits encBits) encBLSBankState)
       (blsBankReplay P machine c e keyC keyD) := by
   unfold blsBankReplay
+  obtain ⟨cR, dR, hlenR⟩ := (computableInPolyTime_blsBankReplyWord P).polyBounded_length.exists_le
   let bankMax (caller : BLSBankCaller P) : ℕ :=
-    (encBLSBankCaller P caller).length + (encBLSBankSample ⟨false, 0⟩).length
+    (encList encBLSBankSample caller.bank).length + (encBLSBankSample ⟨false, 0⟩).length
+  let argLen (caller : BLSBankCaller P) : ℕ :=
+    2 * (P.G₀.encDesc caller.groupParameters).length + 2 * caller.leftZeroWord.length +
+      2 * caller.rightZeroWord.length + bankMax caller + 64
+  let resources (caller : BLSBankCaller P) (req : List Bool) : ℕ :=
+    max (cR * (argLen caller + 1) ^ dR) (8 * req.length + 4 * bankMax caller + 64)
   let invariant (caller : BLSBankCaller P) (st : BLSBankState) : Prop :=
     (∀ entry ∈ st.table, (encBLSBankSample ⟨entry.coin, entry.exponent⟩).length ≤ bankMax caller) ∧
       ∀ s ∈ st.remaining, (encBLSBankSample s).length ≤ bankMax caller
-  refine IsOraclePPTOn.isPPTOn_runState_of_bounded_growth
-    (isOraclePPTOn_savedWordReplay machine c e keyC keyD)
+  refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedWordReplay machine c e keyC keyD)
     (prepare := fun caller : BLSBankCaller P =>
       (caller.secParam, caller.leftOneWord, caller.forgerCoins))
     (by realize_ppt [encReplayInput]) (computableInPolyTime_blsBankWordStep P).isPPTOn
     (by realize_ppt) invariant
     (fun caller => ⟨fun _ h => (by cases h), fun s hs =>
-      (length_le_encList_of_mem encBLSBankSample hs).trans (by
-        dsimp only [bankMax]
-        enc_len [encBLSBankCaller_apply, encBLSBankCallerFields])⟩)
-    (growth := fun caller req => 8 * req.length + 4 * bankMax caller + 64)
-    (by dsimp only [bankMax]; growth_poly) ?_
+      (length_le_encList_of_mem encBLSBankSample hs).trans (Nat.le_add_right _ _)⟩)
+    (resources := resources) (by realize_ppt [resources, argLen, bankMax]) ?_
   intro caller request state hinv result hres
   obtain rfl : result = blsBankWordStep P caller request state := by
     simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hres
@@ -306,12 +307,21 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
     | none =>
       simp only [hf, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.mem_cons] at hentry
       exact hentry.elim (fun h => h ▸ hsampleLen) (hinv.1 entry)
+  have hreplyLen :
+      (blsBankReplyWord P caller.groupParameters caller.leftZeroWord caller.rightZeroWord
+        request.1 sample).length ≤ resources caller request.2 := by
+    refine (hlenR (caller.groupParameters, caller.leftZeroWord, caller.rightZeroWord,
+      request.1, sample)).trans ((Nat.mul_le_mul_left cR (Nat.pow_le_pow_left ?_ dR)).trans
+      (le_max_left _ _))
+    have hbool : (encBool request.1).length = 1 := by cases request.1 <;> rfl
+    dsimp only [argLen]
+    enc_len
   have hstateLen :
       (encBLSBankState
         ⟨if found.isSome then state.table
           else ⟨request.2, sample.coin, sample.exponent⟩ :: state.table,
           state.aborted || (!request.1 && sample.coin), state.remaining.tail⟩).length ≤
-        (encBLSBankState state).length + (8 * request.2.length + 4 * bankMax caller + 64) := by
+        (encBLSBankState state).length + resources caller request.2 := by
     have htail := length_encList_tail_le encBLSBankSample state.remaining
     have habEq : (encBool (state.aborted || (!request.1 && sample.coin))).length =
         (encBool state.aborted).length := by
@@ -328,8 +338,11 @@ private theorem isPPTOn_blsBankReplay (P : PairingGroupFamily)
             2 * request.2.length + bankMax caller + 8 := by
         enc_len [encBLSBankSample_apply, encBLSBankEntry_apply, encBLSBankEntryFields]
           at hsampleLen ⊢
+      refine (?_ : _ ≤ (encBLSBankState state).length +
+          (8 * request.2.length + 4 * bankMax caller + 64)).trans
+        (Nat.add_le_add_left (le_max_right _ _) _)
       enc_len [encBLSBankState_apply]
-  exact ⟨hinv', hstateLen⟩
+  exact ⟨hinv', hreplyLen, hstateLen⟩
 
 attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_groupParameters_polyTime

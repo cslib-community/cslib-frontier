@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation

@@ -533,23 +533,6 @@ private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
     fun a State oracle s => ?_
   rw [iterate_searchStep_eq_findSomeM?]
 
-theorem mem_support_findSomeM?
-    {select : DHKEMSimEntry → WordOracleComp Unit (Option (List Bool))}
-    {table : List DHKEMSimEntry} {v : List Bool}
-    (h : some v ∈ OracleComp.support (table.findSomeM? select)) :
-    ∃ e ∈ table, some v ∈ OracleComp.support (select e) := by
-  induction table with
-  | nil => simp [List.findSomeM?_nil, OracleComp.support] at h
-  | cons e rest ih =>
-    supp_cases h [List.findSomeM?_cons] with ⟨r, hr, h'⟩
-    cases r with
-    | some w =>
-      supp_cases h' [Option.some.injEq]
-      exact ⟨e, List.mem_cons_self, hr⟩
-    | none =>
-      obtain ⟨e', he', hse'⟩ := ih h'
-      exact ⟨e', List.mem_cons_of_mem e he', hse'⟩
-
 namespace DecodablePrimeOrderGroupFamily
 
 variable (F : DecodablePrimeOrderGroupFamily)
