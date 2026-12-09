@@ -14,16 +14,19 @@ register_result "mincc-np-complete" where
   title := "Deterministic communication complexity is NP-complete (Hirahara–Ilango–Loff)"
   topic := "communication complexity"
   sources := [
-    { paper := HiraharaIlangoLoff2025, theorem := "main result, stated in the abstract",
-      locator := "arXiv:2507.10426v1, abstract" }
+    { paper := HiraharaIlangoLoff2025, theorem := "main result (unnumbered)",
+      locator := "arXiv:2507.10426v1, Sections 1 and 7" }
   ]
   theorems := [Cslib.Complexity.MinCC_npComplete]
   corollaries := [Cslib.Complexity.MinCC_npHard,
     Cslib.Complexity.polyTimeReducible_VertexCover_MinCC]
+  reviewNote := "Not yet checked against the source by a non-author. The carrying agent read \
+    the arXiv version listed."
   scope := "The problem is MinCC of the entry mincc-mem-np: a Boolean matrix listed row by row \
     and a bound in binary, a member when it is rectangular and its deterministic communication \
     complexity (protocol-tree depth) is at most the bound. NP-hardness is by a polynomial-time \
     many-one reduction from Vertex Cover through the block-diagonal matrix of the entry \
-    mincc-vertex-cover-combinatorial-reduction; membership in NP is that of mincc-mem-np. Only \
-    exact computation is covered: nothing is claimed about approximating the communication \
-    complexity or about other cost measures such as the number of leaves."
+    mincc-vertex-cover-combinatorial-reduction, which pads the graph block differently from \
+    Section 5 of the paper; membership in NP is that of mincc-mem-np. Only exact computation is \
+    covered: nothing is claimed about approximating the communication complexity or about other \
+    cost measures such as the number of leaves."

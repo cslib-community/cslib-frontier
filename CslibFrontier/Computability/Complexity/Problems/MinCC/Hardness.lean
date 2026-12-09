@@ -24,7 +24,12 @@ at most a given number of bits. `VertexCover` reduces to it in polynomial time
 `Cslib.Complexity.MinCC.reducedMatrix` of the graph on the positions of its distinct vertices, with
 the bound `Cslib.Complexity.MinCC.reducedDepth`. A target larger than the number of vertices is
 sent to a fixed instance outside `MinCC`. With membership in `NP` this gives
-`NP`-completeness [HiraharaIlangoLoff2025].
+`NP`-completeness.
+
+The result is that of [HiraharaIlangoLoff2025] (stated in Sections 1 and 7; the paper numbers
+sections, not theorems). The matrix differs from the paper's: Section 5 there pads the graph block
+with one identity block, whereas `reducedMatrix` pads it with the two blocks described in
+`CslibFrontier.Computability.Complexity.Problems.MinCC.Reduction`.
 
 ## Main results
 
@@ -49,7 +54,9 @@ namespace MinCC
 /-! ### The graph on vertex positions -/
 
 /-- The edges between positions in the list of distinct vertices: the pairs `i < j` whose vertices
-are joined by a declared edge, in either direction. -/
+are joined by a declared edge, in either direction. Each edge occurs once with the smaller position
+first, as `ValidEdgeList` requires; `IndependentSet.edgeIndices` keeps the listed orientation and
+repetitions. -/
 private def positionEdges (G : Graph) : List (ℕ × ℕ) :=
   (List.range G.distinctVertices.length).flatMap fun i =>
     ((List.range G.distinctVertices.length).filter fun j =>
