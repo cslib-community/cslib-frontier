@@ -106,10 +106,10 @@ theorem succProbability_multiQueryGame_cbcMac_le
     (cbcMacFamily family) guessBatch n (ℓ n) hBudget
     (fun _ hw => boundedBlockWordValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
     (PRF.nonemptyBlockWordValid_append (width := id) hn)
-    (fun hk hl hr hb heq => by
+    (fun hk hl hr _ heq => by
       subst n
-      exact cbcMacFamily_append_block_congr family
-        (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 hb heq)
+      exact cbcMacFamily_append_congr family
+        (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 heq)
   have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
     (isQueryBounded_prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch n [])
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n

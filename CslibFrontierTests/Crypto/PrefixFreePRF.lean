@@ -46,12 +46,12 @@ private theorem cbcMacFamily_extend (family : List Bool → List Bool → List B
     {cap : ℕ → ℕ} {n : ℕ} {key left right block : List Bool} (hKey : key.length = n)
     (hLeft : nonemptyBlockWordValid id cap n left = true) (hRight :
       nonemptyBlockWordValid id cap n right = true)
-    (hBlock : block.length = n)
+    (_ : block.length = n)
     (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
     cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
   subst n
-  exact cbcMacFamily_append_block_congr family
-    (aligned_of_cbcBlockValid hLeft).2 (aligned_of_cbcBlockValid hRight).2 hBlock hEq
+  exact cbcMacFamily_append_congr family
+    (aligned_of_cbcBlockValid hLeft).2 (aligned_of_cbcBlockValid hRight).2 hEq
 
 example : IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun _ => 3)) id
     (prefixFreeCollisionReduction id id (nonemptyBlockWordValid id (fun _ => 2))

@@ -63,11 +63,11 @@ example :
     cbcMacFamily xnorFamily [true, false] [false, false, false, true] = [false, true] := by
   decide
 
--- A common full block preserves this collision between a one- and a two-block message.
+-- A suffix with a trailing partial block preserves this collision between aligned messages.
 example :
-    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true]) =
-      cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true]) :=
-  cbcMacFamily_append_block_congr xnorFamily (by decide) (by decide) (by decide) (by decide)
+    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) =
+      cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true, false]) :=
+  cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)
 
 -- Empty-message (`0`-block) and 1-block evaluations of `prependLengthWord` and
 -- `lengthPrependedCbcMacFamily` at `n = 2`: `[]` prepends `0^2 = [false, false]`, while a 1-block
