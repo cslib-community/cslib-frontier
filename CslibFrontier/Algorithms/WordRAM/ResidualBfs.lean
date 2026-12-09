@@ -132,7 +132,7 @@ theorem preservesAt_search {a : ℕ} {c : Ctx} {src : ℕ}
 keeps `readCap` valid, provided the distance and predecessor cells lie below `s.frontier`. -/
 theorem validHistory_search {w : ℕ} {Inv : Memory.State → Prop} [MonotoneMemInv w Inv]
     {c : Ctx} {src : ℕ} {s : Memory.State} (hs : Inv s)
-    (hsrc : src < size c) (hsize : Fits w (size c)) (hwf : Memory.WellFormed w s)
+    (hsrc : src < size c) (hsize : Fits w (size c))
     (hfill : distAddr c 0 + size c ≤ s.frontier)
     (hdist : ∀ v < size c, distAddr c v < s.frontier)
     (hpred : ∀ v < size c, predAddr c v < s.frontier)
@@ -144,8 +144,13 @@ theorem validHistory_search {w : ℕ} {Inv : Memory.State → Prop} [MonotoneMem
           (visitNeighbor size distAddr predAddr readCap))) (c, src))) := by
   let Inv' : Memory.State → Prop := fun t => Inv t ∧ s.frontier ≤ t.frontier
   have hs' : Inv' s := ⟨hs, le_rfl⟩
-  refine validHistory_bind_inv hs'
-    (validHistory_fillConstProg hwf hfill hsize) fun _ t1 ht1 =>
+  have hfill_vh : (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (fillConstProg (distAddr c 0) (size c) (size c))) :=
+    validHistory_iterate_nat_bind (Inv := fun t => distAddr c 0 + size c ≤ t.frontier) hfill
+      (fun idx hidx _ ht =>
+        ⟨validHistory_write_bind (by omega) hsize (validHistory_pure _ _ _), rfl⟩)
+      fun _ _ _ => validHistory_pure _ _ _
+  refine validHistory_bind_inv hs' hfill_vh fun _ t1 ht1 =>
     validHistory_bind_inv ht1
       (validHistory_write ((hdist src hsrc).trans_le ht1.2) (fits_zero w)) fun _ t2 ht2 =>
     validHistory_bind_inv ht2

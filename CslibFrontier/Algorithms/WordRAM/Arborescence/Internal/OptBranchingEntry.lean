@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -39,6 +40,17 @@ attribute [local client_simps] StateTransitionSpec.clientState
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
 attribute [local wram_arith] wsSize curAdjBase curCostBase
+
+private theorem init_mem_encode_branching_wt (I : BranchingInput) (u v : Fin I.n) :
+    (Memory.State.init I.encode).mem (2 + I.n * I.n + (u.val * I.n + v.val)) =
+      Signed.encode (I.weight u v) := by
+  have h := Data.init_mem_flatMap_finRange (r := 0)
+    ([I.n] ++ flattenBoolMatrix I.n I.adj) (fun x y => Signed.encode (I.weight x y)) u v
+  rw [show ([I.n] ++ flattenBoolMatrix I.n I.adj).length + 1 = 2 + I.n * I.n by
+    simp only [List.length_append, List.length_cons, List.length_nil, length_flattenBoolMatrix]
+    omega] at h
+  simp only [List.cons_append, List.nil_append] at h
+  exact h
 
 public theorem inputFits_branching_encode {w M₀ : ℕ} (I : BranchingInput)
     (hM : ∀ u v, (I.weight u v).natAbs ≤ M₀) (hwb : Fits w (wordBound (I.n + 1) M₀)) :
@@ -431,7 +443,7 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
     (fun u v => by
       simpa [s1, s₀, I, G, BranchingInput.encode, BranchingInput.digraph] using
         init_mem_hdr_flattenBool_append [I.n] (flattenSignedMatrix I.n I.weight) I.adj u v)
-    (fun u v => init_mem_hdr_flattenBool_append_flattenSigned [I.n] I.adj I.weight u v)
+    (fun u v => init_mem_encode_branching_wt I u v)
     hfit_wt1
   obtain ⟨hsr_vh, hsr_mc, -, hs3_fr, hsr_adj, hsr_cost⟩ := framedTriple_iff_realization.mp hsr_ft
   let s3 := (Memory.spec 0).clientState s1 (superRootProg (n, ws))

@@ -11,8 +11,10 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Input
 public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Fits
+import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
 
 /-!
@@ -90,33 +92,12 @@ public theorem init_mem_hdr_flattenBool_append (hdr rest : List ℕ) {n : ℕ}
     (adj : Fin n → Fin n → Bool) (u v : Fin n) :
     (Memory.State.init (hdr ++ (flattenBoolMatrix n adj ++ rest))).mem
       (hdr.length + 1 + (u.val * n + v.val)) = if adj u v then 1 else 0 := by
-  rw [show hdr.length + 1 + (u.val * n + v.val) = (hdr.length + (u.val * n + v.val)) + 1 by omega]
-  change (Data.init (r := 0) (hdr ++ (flattenBoolMatrix n adj ++ rest))).mem
-    ((hdr.length + (u.val * n + v.val)) + 1) = _
-  rw [Data.init_mem_succ, List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  have h := Data.init_mem_append (r := 0) hdr (flattenBoolMatrix n adj ++ rest) (u.val * n + v.val)
   have hlt : u.val * n + v.val < (flattenBoolMatrix n adj).length := by
     rw [length_flattenBoolMatrix]
     exact List.mul_add_lt_sq u.isLt v.isLt
-  rw [List.getElem?_append_left hlt, ← List.getD_eq_getElem?_getD]
-  exact getD_flattenBoolMatrix n adj u v
-
-/-- Reading an initial memory holding `hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt)`
-at entry `(u, v)` of the weight block returns `Signed.encode (wt u v)`. -/
-public theorem init_mem_hdr_flattenBool_append_flattenSigned (hdr : List ℕ) {n : ℕ}
-    (adj : Fin n → Fin n → Bool) (wt : Fin n → Fin n → ℤ) (u v : Fin n) :
-    (Memory.State.init (hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt))).mem
-      (hdr.length + 1 + n * n + (u.val * n + v.val)) = Signed.encode (wt u v) := by
-  rw [show hdr.length + 1 + n * n + (u.val * n + v.val) =
-    (hdr.length + (n * n + (u.val * n + v.val))) + 1 by omega]
-  change (Data.init (r := 0) (hdr ++ (flattenBoolMatrix n adj ++ flattenSignedMatrix n wt))).mem
-    ((hdr.length + (n * n + (u.val * n + v.val))) + 1) = _
-  rw [Data.init_mem_succ, List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
-  have hlen1 : (flattenBoolMatrix n adj).length = n * n := length_flattenBoolMatrix n adj
-  rw [List.getElem?_append_right (by rw [hlen1]; omega), hlen1, Nat.add_sub_cancel_left,
-    ← List.getD_eq_getElem?_getD]
-  exact getD_flattenSignedMatrix n wt u v
+  rw [List.getD_append _ _ _ _ hlt, getD_flattenBoolMatrix] at h
+  exact h
 
 public theorem init_mem_encode_arb_adj (I : ArborescenceInput) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (3 + (u.val * I.n + v.val)) = if I.adj u v then 1 else 0 :=
@@ -124,8 +105,14 @@ public theorem init_mem_encode_arb_adj (I : ArborescenceInput) (u v : Fin I.n) :
 
 public theorem init_mem_encode_arb_cost (I : ArborescenceInput) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (3 + I.n * I.n + (u.val * I.n + v.val)) =
-      Signed.encode (I.cost u v) :=
-  init_mem_hdr_flattenBool_append_flattenSigned [I.n, I.root.val] I.adj I.cost u v
+      Signed.encode (I.cost u v) := by
+  have h := Data.init_mem_flatMap_finRange (r := 0)
+    ([I.n, I.root.val] ++ flattenBoolMatrix I.n I.adj) (fun x y => Signed.encode (I.cost x y)) u v
+  rw [show ([I.n, I.root.val] ++ flattenBoolMatrix I.n I.adj).length + 1 = 3 + I.n * I.n by
+    simp only [List.length_append, List.length_cons, List.length_nil, length_flattenBoolMatrix]
+    omega] at h
+  simp only [List.cons_append, List.nil_append] at h
+  exact h
 
 public theorem fits_mem_flatten_adj_signed {w n m M₀ : ℕ}
     (adj : Fin n → Fin n → Bool) (wt : Fin n → Fin n → ℤ)

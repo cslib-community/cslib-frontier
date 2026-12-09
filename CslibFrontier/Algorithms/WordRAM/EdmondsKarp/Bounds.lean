@@ -157,8 +157,8 @@ theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
     omega
   intro j layer t' hsum
   have hl : layer + 1 < c.n := by omega
-  have hres : (Memory.spec 0).clientResult t' (bfsLayerStep (c, layer)) = layer + 1 := by
-    unfold bfsLayerStep ResidualBfs.visitLayer; simp only [client_simps]
+  have hres : (Memory.spec 0).clientResult t' (bfsLayerStep (c, layer)) = layer + 1 :=
+    ResidualBfs.clientResult_visitLayer ..
   rw [hres]
   refine ⟨by omega, ?_⟩
   have hcost := memoryCost_bfsLayerStep_le c layer hl t'
@@ -255,7 +255,7 @@ theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.State}
   dsimp only at hc hs ht
   obtain ⟨hlay, hws, _⟩ := hc
   exact ResidualBfs.validHistory_search Ctx.n distAddr predAddr readResCap ht hs
-    (hws.of_le (by ek_omega)) ht.1 (by have := ht.2; ek_omega)
+    (hws.of_le (by ek_omega)) (by have := ht.2; ek_omega)
     (fun _ _ => by have := ht.2; ek_omega)
     (fun _ _ => by have := ht.2; ek_omega)
     (fun _ hu _ hv _ ht' => validHistory_readResCap ht' hlay hu hv)

@@ -58,18 +58,6 @@ abbrev SplitNetArgs.m (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.2
 /-- First query node or BFS layer in a `(((n, m), u), v)` tuple. -/
 abbrev SplitNetArgs.arg1 (d : ((ℕ × ℕ) × ℕ) × ℕ) : ℕ := d.1.2
 
-/-- Graph dimension `n` in a `((((n, m), layer), u), v)` BFS inner-loop tuple. -/
-abbrev BfsInnerArgs.n (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1.1
-
-/-- Subgraph prefix size `m` in a `((((n, m), layer), u), v)` BFS inner-loop tuple. -/
-abbrev BfsInnerArgs.m (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.1.2
-
-/-- Current BFS distance `layer` in a `((((n, m), layer), u), v)` tuple. -/
-abbrev BfsInnerArgs.layer (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := d.1.1.2
-
-/-- Source vertex `u` in a `((((n, m), layer), u), v)` BFS inner-loop tuple. -/
-abbrev BfsInnerArgs.u (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) : ℕ := d.1.2
-
 /-- Query the split-network capacity `c(x, y)` for `d = (((n, m), x), y)`. -/
 @[expose] def readSplitCap (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
   let n := SplitNetArgs.n d
@@ -251,10 +239,9 @@ private theorem bfsProg_realizes :
   refine iterationSafe_of_stepInv _ _ w _
     (fun rem (layer : ℕ) _ => layer + rem = splitCount d.1 - 1) ?_ (Nat.zero_add _)
   intro rem layer t hsum
-  dsimp -failIfUnchanged only [bfsLayerStep, ResidualBfs.visitLayer] at *
   refine ⟨⟨h, by wram_omega⟩, ?_⟩
-  simp only [client_simps]
-  omega
+  rw [bfsLayerStep, ResidualBfs.clientResult_visitLayer]
+  wram_omega
 
 theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
     (ha : a < distBase d.1 ∨ parBase d.1 + splitCount d.1 ≤ a) :

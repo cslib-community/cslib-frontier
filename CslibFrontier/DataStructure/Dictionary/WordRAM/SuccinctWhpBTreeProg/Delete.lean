@@ -47,7 +47,6 @@ open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -112,9 +111,11 @@ private theorem btreeDeleteLayout_core {r : BTreeSliceRef} {B : BTreePoolBounds}
     (Memory.WellFormed w s → r.inFrontier B s.frontier →
       (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
       Memory.WellFormed w s') := by
-  obtain ⟨hst, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
+  obtain ⟨_, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
   unfold btreeDeleteLayoutProg
-  refine btreeLocateOptWrite_spec hv hrep hst hmc hrw ?_
+  refine (fun ⟨hfr, hmc', hrw', hrep', hnef, hout, hvhwf⟩ =>
+    ⟨hfr, hmc'.trans (Nat.add_le_add_right hmc 12), hrw', hrep', hnef, hout, hvhwf⟩)
+    (btreeLocateOptWrite_spec hv hrep hrw ?_)
   rcases hres with ⟨hres0, _, hdel0, _⟩ |
       ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, hkw_cnt, hvw_cnt, _, hdel1, _⟩
   · exact Or.inl ⟨by rw [hres0]; simp only [pure_bind, ↓reduceIte], hdel0⟩

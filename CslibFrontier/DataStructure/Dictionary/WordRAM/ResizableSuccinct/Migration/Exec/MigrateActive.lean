@@ -86,15 +86,54 @@ private theorem migrateSetupCode_exec {U V w N_old n n_init base : ℕ}
     (hsplit : CompactedSplitRep base (base + offCompItems U w N_old) U V w N_old n n_init θ_old
       s_abs ⟨x.mem, x.frontier⟩)
     (hbase : x.regs mBase = base) :
+    let N_new := targetCap U n
+    let newMeta := base + offCompItems U w N_old
+    let offNew := offCompItems U w N_new
+    let iwOld := compactedItemWords U V w N_old n
+    let iwNew := compactedItemWords U V w N_new n
+    let arenaW := migrateArenaWords U V w N_old N_new n
+    let arenaB := newMeta + offNew
+    let peakF := base + migratePeakWords U V w N_old n
     ∃ (y : RData rResize) (steps_setup : ℕ),
-      RDemonicExec w (base + migratePeakWords U V w N_old n) migrateSetupCode x steps_setup
-        (· = y) ∧
+      RDemonicExec w peakF migrateSetupCode x steps_setup (· = y) ∧
       steps_setup ≤ (265 * migFactor + 12400) * n ∧
-      MigrateSetupState U V w N_old n base θ_old s_abs x y := by
-  obtain ⟨s₈, steps_p, hex_p, hc_p, hs₈⟩ :=
+      y.Bounded w ∧
+      y.frontier = peakF ∧
+      abiPreserved x y ∧
+      (∀ addr < base, y.mem addr = x.mem addr) ∧
+      RootHeaderValid U V w N_new n n newMeta y.mem ∧
+      EpochParamsStored U V w N_new newMeta y.mem ∧
+      ReducedKWise.Rep (base + epochHdrWords) w (qBits U N_old) (hashB N_old)
+        (totalMicroBits N_old) 3 θ_old y.mem ∧
+      (∃ s_fix_old : Memory.State,
+        DictStateInv U V (ghostW w) N_old 0 θ_old s_abs s_fix_old ∧
+        totalSlots N_old (compGmAt base U w N_old y.mem) = n ∧
+        FixedCoupled base (arenaB + (arenaW - iwOld)) U V w N_old s_fix_old ⟨y.mem, y.frontier⟩) ∧
+      y.regs mBase = base ∧
+      y.regs mCnt = n ∧
+      y.regs mFr = peakF ∧
+      y.regs mNewMeta = newMeta ∧
+      y.regs mOffNew = offNew ∧
+      y.regs mIwNew = iwNew ∧
+      y.regs mArena = arenaB ∧
+      y.regs mPeakFront = peakF ∧
+      y.regs mOldItemDst = arenaB + (arenaW - iwOld) ∧
+      y.regs mHashBase = newMeta + epochHdrWords ∧
+      (∀ i : Fin 19, y.regs (mOldHp i) =
+        mkHashParams w (epochQBits U N_old) (epochHashB N_old) (totalMicroBits N_old) 3 i) ∧
+      (∀ i : Fin 36, y.regs (mOldCp i) = mkCompParams U V w N_old i) ∧
+      (∀ i : Fin 19, y.regs (mNewHp i) =
+        mkHashParams w (epochQBits U N_new) (epochHashB N_new) (totalMicroBits N_new) 3 i) ∧
+      (∀ i : Fin 36, y.regs (mNewCp i) = mkCompParams U V w N_new i) := by
+  intro N_new newMeta offNew iwOld iwNew arenaW arenaB peakF
+  obtain ⟨s₈, steps_p, hex_p, hc_p, hs₈b, hs₈f, habi₈, hbelow₈, hsplit₈,
+      hs₈_base, hs₈_cnt, hs₈_nn, hs₈_nm, hs₈_off, hs₈_iwo, hs₈_iwn, hs₈_ar, hs₈_pf, hs₈_k, hs₈_oid,
+      hs₈_ohp, hs₈_ocp, hs₈_nhp, hs₈_ncp⟩ :=
     migrateSetupParamsCode_exec hx hn hev hfr hfit_peak hsplit hbase
   obtain ⟨y, steps_s, hex_s, hc_s, hrest⟩ :=
-    migrateSetupShiftCode_exec hn hev hfr hfit_peak hs₈
+    migrateSetupShiftCode_exec hn hev hfr hfit_peak hs₈b hs₈f habi₈ hbelow₈ hsplit₈
+      hs₈_base hs₈_cnt hs₈_nn hs₈_nm hs₈_off hs₈_iwo hs₈_iwn hs₈_ar hs₈_pf hs₈_k hs₈_oid
+      hs₈_ohp hs₈_ocp hs₈_nhp hs₈_ncp
   refine ⟨y, steps_p + steps_s, hex_p.seq_eq hex_s, (Nat.add_le_add hc_p hc_s).trans ?_, hrest⟩
   rw [← Nat.add_mul]
   exact Nat.mul_le_mul_right n (by generalize migFactor = F; omega)
@@ -137,7 +176,10 @@ theorem migrateActiveCode_execRCodeDist {U V w N_old n n_init base : ℕ}
   obtain ⟨hn_old, _, hNU_old⟩ := epochValid_iff_capacity_bounds.mp hev
   have hnU : n ≤ U := hn_old.trans hNU_old
   obtain ⟨_, _, _, hNU_new⟩ := targetCap_bounds_of_pos hn hnU
-  obtain ⟨y_set, steps_set, hex_set, hc_set, hy_set⟩ :=
+  obtain ⟨y_set, steps_set, hex_set, hc_set, hy_set_b, hy_set_fr, habi_set, hbelow_set,
+      hhdr_set, hpar_set, hrep_old, hcpl_old,
+      hr_base, hr_cnt, hr_fr, hr_nm, hr_off, hr_iwn, hr_ar, hr_pf, hr_oid, hr_hb,
+      hr_ohp, hr_ocp, hr_nhp, hr_ncp⟩ :=
     migrateSetupCode_exec hx hn hev hfr hfit_peak hsplit hbase
   set newMeta := base + offCompItems U w N_old
   have hpeak_def : peakF =
@@ -158,12 +200,13 @@ theorem migrateActiveCode_execRCodeDist {U V w N_old n n_init base : ℕ}
         z.regs mArgU = x.regs mArgU ∧
         z.regs mArgV = x.regs mArgV ∧
         (∀ addr < base, z.mem addr = x.mem addr))
-      hw hU hNU_new hex_set hy_set.bounded hy_set.frontier_eq (hfit_peak.of_le hnm_le) hnm_le
-      hy_set.reg_hashBase hy_set.reg_newHp
+      hw hU hNU_new hex_set hy_set_b hy_set_fr (hfit_peak.of_le hnm_le) hnm_le hr_hb hr_nhp
       (fun θ_new y_rs hfr_y hseed_y hmem_y hreg_y => by
         obtain ⟨z, stepsClean, hex_cl, hzb, hzf, hsp, habi, hbel, hbd⟩ :=
           migrateFinishCode_exec hn hev hsplit.card_eq hsplit.vals_lt hfit_peak
-            hy_set hfr_y hseed_y hmem_y hreg_y
+            hy_set_b hy_set_fr habi_set hbelow_set hhdr_set hpar_set hrep_old hcpl_old
+            hr_base hr_cnt hr_fr hr_nm hr_off hr_iwn hr_ar hr_pf hr_oid hr_ohp hr_ocp hr_nhp hr_ncp
+            hfr_y hseed_y hmem_y hreg_y
         exact ⟨z, stepsClean, hex_cl,
           ⟨hzb, hzf, hsp, habi.1.trans hbase, habi.2.1, habi.2.2.1, habi.2.2.2, hbel⟩, hbd⟩)
   refine ⟨zOf, T_mig, hex_full, hpost, hcost.trans ((Nat.cast_le (α := ℝ≥0∞)).mpr ?_)⟩

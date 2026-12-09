@@ -230,7 +230,7 @@ theorem bfsProg_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _ (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by dsimp only; omega⟩)
-    (fun _ _ _ => by simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps])
+    (fun _ _ _ => ResidualBfs.clientResult_visitLayer ..)
     _ _ _ (Nat.zero_add _).le
 
 private theorem bnStep_realizes :

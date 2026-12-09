@@ -656,7 +656,7 @@ private theorem validHistory_bfsProg {w n m : ℕ} {s : Memory.State}
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (bfsProg (n, m))) :=
   ResidualBfs.validHistory_search (fun c : ℕ × ℕ => splitCount c.1)
     (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) readResCap hs
-    (by wram_omega) (fits_of_le_splitCount (hs.1.frontier_fits.of_le hs.2) le_rfl) hs.1
+    (by wram_omega) (fits_of_le_splitCount (hs.1.frontier_fits.of_le hs.2) le_rfl)
     (by wram_omega [hs.2, splitCount_sq n])
     (fun _ hv => distAddr_lt_frontier hv hs.2)
     (fun _ hv => parAddr_lt_frontier hv hs.2) fun u hu v hv t ht => by
