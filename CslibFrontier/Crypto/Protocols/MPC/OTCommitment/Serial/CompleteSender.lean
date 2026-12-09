@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Complete senders in the common serial world
@@ -160,14 +160,12 @@ private theorem run_senderTail {Output : Type} (k : ℕ) (choices : List Bool)
       (ProbComp.eval (sessionProgram k program)).map (fun (out, s) =>
         (s.receipt, s.observation k choices (selectedBits s.tables choices), out)) := by
   rw [ProbOracleComp.runWith_bind, run_senderSchedule k choices hchoices]
-  simp only [PMF.bind_map, Interactive.liftVerifier, interp_norm, ProbOracleComp.runWith_bind,
+  simp only [Interactive.liftVerifier, interp_norm, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, world, handler, ProbComp.eval_pure,
-    PMF.pure_bind, PMF.map_bind]
-  apply PMF.bind_congr_on_support
-  rintro ⟨out, s⟩ hs
-  dsimp only [Function.comp_def]
+    PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+  refine Probability.PMF.bind_map_congr_on_support fun ⟨out, s⟩ hs => ?_
   rw [senderStore_observations k choices hchoices s (sessionProgram_length k program out s hs).2]
-  exact PMF.pure_map _ _
+  rfl
 
 /-- The existing complete real execution is exactly the common world's execution under the
 explicit honest-receiver scheduler. The equality retains receipt, final observation and arbitrary

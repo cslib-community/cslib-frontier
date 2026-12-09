@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
@@ -272,11 +273,10 @@ private theorem eval_runFrom_parFinLazy_map_unitResource_step
     have hs' : s0' sid = none := by rw [hs0 sid, hs]; rfl
     erw [closeEval_parFinLazy_unitResource_none draw₁ sid s0 hs,
       closeEval_parFinLazy_unitResource_none draw₂ sid s0' hs', hdraw, PMF.map_comp,
-      PMF.bind_map, PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-    dsimp only [Function.comp_apply]
-    exact ih (f (proj a)) (Function.update s0 sid (some a))
-      (Function.update s0' sid (some (proj a))) (hupd a)
+      PMF.bind_map]
+    refine (Probability.PMF.bind_map_congr_on_support fun a _ => ?_).symm
+    exact (ih (f (proj a)) (Function.update s0 sid (some a))
+      (Function.update s0' sid (some (proj a))) (hupd a)).symm
 
 private theorem eval_runFrom_parFinLazy_map_unitResource_duplex
     (F : DecodablePrimeOrderGroupFamily) {SID α β : Type} [DecidableEq SID] (d : F.Desc)
@@ -1687,10 +1687,9 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step2 (F : DecodablePrimeOrderGr
               ((assocGet s1.2 (routedNetSID a)).getD
                 { secParam := κ, external := false, key := none }).req1
         · simp only [hreq, ↓reduceIte, bind_assoc, pure_bind]
-          simp_rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-            PMF.map_bind]
-          refine Probability.PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-          exact ih _ y.2 _
+          simp_rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
+          rw [PMF.map_bind]
+          exact (Probability.PMF.map_bind_congr_on_support fun y _ => (ih _ y.2 _).symm).symm
         · simp only [hreq, Bool.false_eq_true, ↓reduceIte, pure_bind]
           exact ih _ s0 _
 

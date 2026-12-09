@@ -13,9 +13,9 @@ public import Mathlib.GroupTheory.Perm.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Languages.Probabilistic.BoundedUniform
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -366,9 +366,8 @@ private theorem fyIter_support {n k i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fi
       ∃ (i' : ℕ) (π' : Equiv.Perm (Fin n)), i' ≤ n ∧ st' = (i', permOfEquiv π') := by
   induction k generalizing i π with
   | zero =>
-    intro st' hst'
-    rw [fyIter, PMF.mem_support_pure_iff] at hst'
-    exact ⟨i, π, hi, hst'⟩
+    rw [fyIter, Probability.PMF.forall_mem_support_pure]
+    exact ⟨i, π, hi, rfl⟩
   | succ k ih =>
     intro st' hst'
     rw [fyIter, PMF.mem_support_bind_iff] at hst'
@@ -472,14 +471,9 @@ theorem fyBatch_harmonic {n i : ℕ} (hi : i ≤ n) (π : Equiv.Perm (Fin n))
       exact htarget j σ hj
     | succ k ih =>
       intro j σ hj
-      rw [fyIter, PMF.bind_bind]
-      have hcongr :
-          (fyOneStep n (j, permOfEquiv σ)).bind (fun mid => (fyIter n k mid).bind target) =
-          (fyOneStep n (j, permOfEquiv σ)).bind target := by
-        refine PMF.bind_congr_on_support _ _ _ fun mid hmid => ?_
+      rw [fyIter, Probability.PMF.bind_bind_congr_on_support (k := target) fun mid hmid => by
         obtain ⟨j', σ', hj', rfl⟩ := fyOneStep_support hj σ mid hmid
-        rw [ih j' σ' hj', htarget j' σ' hj']
-      rw [hcongr]
+        rw [ih j' σ' hj', htarget j' σ' hj']]
       exact fyOneStep_harmonic hj σ target htarget
   exact hgen (4 * n + 4) i π hi
 

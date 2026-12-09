@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -626,11 +627,8 @@ private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
     rw [PMF.map_comp]
     exact (PMF.map_congr_on_support _ _ _ fun z1 hz1 => h_seed z1 hz1).trans hres_law
   refine ⟨μ_att, hfull, hlaw_att, ?_, ?_⟩
-  · intro y hy
-    dsimp only [μ_att] at hy
-    rw [PMF.mem_support_map_iff] at hy
-    obtain ⟨z1, hz1, rfl⟩ := hy
-    exact ⟨h_inv z1 hz1, by rw [h_seed z1 hz1]; exact h_iff z1 hz1⟩
+  · exact Probability.PMF.forall_mem_support_map.mpr fun z1 hz1 =>
+      ⟨h_inv z1 hz1, by rw [h_seed z1 hz1]; exact h_iff z1 hz1⟩
   · let G : Set (Seed c_exp n_max U (tableBits n_max)) :=
       {θ' | GoodForSet (evalHash1 θ') (evalHash2 θ') (maxEvictions n_max) (Dictionary.dom s)}
     have hcard_le : (Dictionary.dom s).card ≤ n_max := by

@@ -12,9 +12,8 @@ import CslibFrontier.Computability.PCP.ParallelRepetition.CoordinateModel
 import CslibFrontier.Computability.PCP.ParallelRepetition.Embedding
 import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.SupportCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -243,8 +242,7 @@ private theorem bind_revealA_pair (G : TwoProverGame X Y A B) :
     ((uniformOfFintype Bool).bind fun d => G.questions.map fun q => (revealA d q, q)) =
       ((uniformOfFintype Bool).bind fun d => G.questions.map (revealA d)).bind fun r =>
         (pairGivenA G r).map (r, ·) := by
-  rw [PMF.bind_bind]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
+  refine (Cslib.Probability.PMF.bind_bind_congr_on_support fun d _ => ?_).symm
   cases d
   · rw [PMF.bind_map]
     simp only [revealA, Bool.false_eq_true, ite_false, pairGivenA, PMF.map, PMF.pure_bind,
@@ -254,7 +252,7 @@ private theorem bind_revealA_pair (G : TwoProverGame X Y A B) :
       rw [PMF.bind_map, PMF.bind_map]
       rfl
     rw [hR]
-    conv_lhs => rw [← Cslib.Probability.PMF.bind_conditionalSnd G.questions]
+    conv_rhs => rw [← Cslib.Probability.PMF.bind_conditionalSnd G.questions]
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, revealA, ite_true, pairGivenA,
       pairGiven]
 

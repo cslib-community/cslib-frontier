@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Computability.CellProbe.Randomized
 import CslibFrontier.DataStructure.StateTransition.SeedCoupled
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
@@ -662,11 +662,9 @@ private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
           (((P.step o).run m₁).map Prod.fst).map fun (a, m₂) => ([⟨o, a⟩], m₂) := by
         simp only [P.runFrom_cons_fst, Cslib.CellProbe.Randomized.Scheme.runFrom_nil, PMF.pure_map]
         exact PMF.bind_pure_comp _ _
-      simp_rw [P.runFrom_append_fst, hone, ← PMF.bind_bind, ← hmarg, ν₁, PMF.bind_map,
-        PMF.map_bind]
-      refine PMF.bind_congr_on_support ν _ _ fun u hu => ?_
+      simp_rw [P.runFrom_append_fst, hone, ← PMF.bind_bind, ← hmarg, ν₁]
+      refine PMF.map_bind_eq_bind_map_on_support fun u hu => ?_
       have hst : ((P.step o).run u.mem).map Prod.fst = _ := (hstep (traceToCoupled u) (hc hu)).1
-      dsimp only [Function.comp_def]
       rw [hst]
       simp [PMF.map_comp, Function.comp_def, liftStep, CoupledOutcome.resultMem]
     have hseed_ν₁ : ∀ θ, (ν₁.map TraceState.seed) θ ≤ C.seedSlack * C.seedLaw θ := fun θ => by

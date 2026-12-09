@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.Roulette
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Concrete Bounds and Spin-Recovery Attacks for Internet Roulette
@@ -115,9 +115,7 @@ private theorem eval_rouletteDEMExperiment_spinBetAdversary (keyLen : ℕ → �
       (PMF.uniformOfFintype (Fin 37)).map fun r => decide (r ≠ 0) := by
   simp only [rouletteDEMExperiment, rouletteExperiment, wordCipher, spinBetAdversary,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  simp only [Function.comp_def]
+  refine Probability.PMF.bind_eq_map_on_support fun r _ => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
   simp only [PMF.pure_bind]

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.De
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Joint-State UC Multi-Session Dual-Mode DDH Commitment: Reduction and Completeness
@@ -372,8 +372,7 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
         ((jucFixedCRSMachine F (d κ) m crs κ C).run prog).eval := by
   let MReal := corruptRouter C (jucCRSProtocol F d m κ C)
   rw [SSP.eval_run_eq_runWith MReal prog, jucCRSProtocol_init_eval]
-  erw [PMF.bind_map]
-  refine PMF.bind_congr_on_support (crsSample F d κ).eval _ _ fun crs hcrs => ?_
+  refine Probability.PMF.bind_map_congr_on_support fun crs hcrs => ?_
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   let crs₀ := crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init (jucFixedCRSMachine F (d κ) m crs₀ κ C)
@@ -638,11 +637,7 @@ theorem eval_exec_jucCRS_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F.De
     (exec (jucCRSProtocol F d m) (dummyAdversary 2 _ _) ∅ (honestJucCRSEnv m bits) κ z).eval =
       PMF.pure true := by
   rw [exec_dummyAdversary, eval_exec_jucCRSProtocol_eq_fixedCRS]
-  suffices h : ∀ crs ∈ (crsSample F d κ).eval.support,
-      ((jucFixedCRSMachine F (d κ) m crs κ ∅).run (honestJucCRSEnv m bits κ z)).eval =
-        PMF.pure true by
-    rw [PMF.bind_congr_on_support _ _ _ h, PMF.bind_const]
-  intro crs hcrs
+  refine Probability.PMF.bind_eq_const_on_support fun crs hcrs => ?_
   rcases mem_support_crsSample hcrs with ⟨x, s, t, rfl⟩
   let crs₀ := crsOfExponents F (d κ) x s t
   let f : ∀ q, JucCRSState m → PMF (JucCRSExecSpec m q × JucCRSState m) :=
@@ -652,7 +647,7 @@ theorem eval_exec_jucCRS_honestEnv (F : PrimeOrderGroupFamily) (d : ℕ → F.De
       Prod.fst = PMF.pure true
   dsimp only [honestJucCRSEnv]
   rw [ProbOracleComp.runWith_bind, PMF.map_bind]
-  refine (PMF.bind_congr_on_support _ _ _ fun ⟨okC, st₁⟩ hp => ?_).trans (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun ⟨okC, st₁⟩ hp => ?_
   obtain ⟨rfl, hcomm, _⟩ := runWith_honestCommitSessions_support F d κ x s t bits
     (List.finRange m) (List.nodup_finRange m) (JucCRSState.empty m) (fun _ _ => rfl) okC st₁ hp
   rw [ProbOracleComp.runWith_bind, PMF.map_bind]

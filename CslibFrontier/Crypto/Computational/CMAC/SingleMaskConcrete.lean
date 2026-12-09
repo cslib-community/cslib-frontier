@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
@@ -123,10 +124,8 @@ private theorem eval_cmacSingleMaskRealGame_collisionAdv
   obtain ⟨hval0, hval1⟩ := boundedBitWordValid_collisionPair ℓ hn hℓ
   simp only [PRF.randomizedPrecompositionRealGame, ProbComp.eval_bind, BitString.eval_sampleList,
     cmacSingleMaskCollisionAdv]
-  refine (PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun K _ => ?_).trans
-    (PMF.bind_const _ _)
-  refine (PMF.bind_congr_on_support (BitString.uniformList n) _ _ fun k hk => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun K _ => ?_
+  refine Probability.PMF.bind_eq_const_on_support fun k hk => ?_
   have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
     ProbOracleComp.run_pure, map_pure, pure_bind, ProbComp.eval_pure]
@@ -191,10 +190,8 @@ theorem advantage_cmacSingleMaskCollisionAdv_eq
           cmacSingleMaskCollisionAdv 0) = PMF.pure true := by
       simp only [PRF.randomizedPrecompositionRealGame, ProbComp.eval_bind,
         BitString.eval_sampleList, cmacSingleMaskCollisionAdv]
-      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
-      refine (PMF.bind_congr_on_support (BitString.uniformList 0) _ _ fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
+      refine Probability.PMF.bind_eq_const_on_support fun _ _ => ?_
+      refine Probability.PMF.bind_eq_const_on_support fun _ _ => ?_
       simp [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbComp.eval_pure]
     have hideal :
         ProbComp.eval (prfIdealGameOn (PRF.boundedBitWordValid id ℓ) id

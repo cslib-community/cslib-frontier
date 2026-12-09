@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Full receiver views for the circuit-bound VOLE session
@@ -142,9 +142,8 @@ theorem circuitReceiverView_eq_expand (C : Circuit (arithSignature F) (p + k) m)
           (circuitExpandView C statement) := by
   rw [maskedMulCheckReceiverView_eq_run]
   unfold circuitReceiverView
-  simp only [voleWorld_eval, PMF.monad_bind_eq_bind, PMF.map_bind]
-  apply PMF.bind_congr_on_support
-  intro c hc
+  simp only [voleWorld_eval, PMF.monad_bind_eq_bind]
+  refine (Probability.PMF.map_bind_congr_on_support fun c hc => ?_).symm
   have hfirst := circuitPublicFirst_correct C statement.1 w statement.2 hy c
     (valid_of_mem_support_voleIdealDist hc)
   simp only [interp_norm, pmf_norm, VOLECorrelation.senderView, interpret_liftVerifier,

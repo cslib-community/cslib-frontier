@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Calls
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -86,20 +86,17 @@ private theorem selected_test_law (bit : Bool) (n : ℕ) (qK qE qCh qGu : ℕ �
     (BitString.uniformList (qE n)).bind fun t => (BitString.uniformList (qGu n)).map (result s t)
   · simp only [publicKeyGame, ProbComp.eval_bind]
     have hc := (calls (pad _) (pad _) (pad _) (length_pad _) (length_pad _) (length_pad _)).1
-    rw [hc, PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro s hs
+    rw [hc]
+    refine Probability.PMF.bind_map_congr_on_support fun s hs => ?_
     have hs' := BitString.length_of_mem_support_uniformList hs
     have he := (calls s (pad _) (pad _) hs' (length_pad _) (length_pad _)).2.1
-    dsimp only [Function.comp_def]
     have he' : ProbComp.eval (E.encrypt n pk (msg s)) =
         (BitString.uniformList (qE n)).map (enc s) :=
       he
-    rw [show ProbComp.eval (E.encrypt n _ _) = _ from he', PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro t ht
-    exact (calls s t (pad _) hs' (BitString.length_of_mem_support_uniformList ht)
-      (length_pad _)).2.2
+    rw [show ProbComp.eval (E.encrypt n _ _) = _ from he']
+    exact Probability.PMF.bind_map_congr_on_support fun t ht =>
+      (calls s t (pad _) hs' (BitString.length_of_mem_support_uniformList ht)
+        (length_pad _)).2.2
   · exact (BitString.uniformList_map_split3 _ _ _ _).symm
 
 private theorem zero_law_of_calls (p : ModLeveledGameParameters) (D : ℕ → ℕ)
@@ -152,9 +149,8 @@ private theorem zero_law_of_calls (p : ModLeveledGameParameters) (D : ℕ → �
   trans (BitString.uniformList K).bind fun s => (BitString.uniformList L).bind fun t =>
     (BitString.uniformList p.chooseCoins).map (evalCh (m.n, art s t))
   · simp only [zeroLinkAdversary, ProbComp.eval_bind, ← hdepth,
-      ProbComp.eval_replicate_of_uniformList _ _ _ _ hkey, PMF.bind_map, Function.comp_def]
-    apply PMF.bind_congr_on_support
-    intro s hs
+      ProbComp.eval_replicate_of_uniformList _ _ _ _ hkey]
+    refine Probability.PMF.bind_map_congr_on_support fun s hs => ?_
     have hs' := BitString.length_of_mem_support_uniformList hs
     have cap : ∀ k ∈ keys s, k.2.length ≤ m.capacity := by
       intro k hk
@@ -171,11 +167,10 @@ private theorem zero_law_of_calls (p : ModLeveledGameParameters) (D : ℕ → �
     have hlen : ((all s).zip (all s).tail).length = m.depth := by simp [all, keys]
     simp only [ite_true, hlen, ← Nat.mul_assoc] at hlinks
     change ((ProbComp.eval (E.encryptZeroKeyLinks m.n (all s))).bind _) = _
-    rw [hlinks, PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro t ht
-    exact (laws s t (List.replicate p.chooseCoins false) hs'
-      (BitString.length_of_mem_support_uniformList ht) List.length_replicate).2
+    rw [hlinks]
+    exact Probability.PMF.bind_map_congr_on_support fun t ht =>
+      (laws s t (List.replicate p.chooseCoins false) hs'
+        (BitString.length_of_mem_support_uniformList ht) List.length_replicate).2
   · exact (BitString.uniformList_map_split3 _ _ _ _).symm
 
 private abbrev metadata (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) :=
@@ -305,13 +300,12 @@ private theorem active_guess_law (i D C qK qE qCh qGu : ℕ → ℕ) (n : ℕ) (
     hcut hwidth (fun a ha => by
       obtain ⟨_, _, _, _, _, rfl⟩ := spliceEncryptionCalls_input ha
       exact he _ ha)
-  rw [Scheme.guessLink_active, ProbComp.eval_bind, hsplice, PMF.bind_map, ← size]
+  rw [Scheme.guessLink_active, ProbComp.eval_bind, hsplice, ← size]
   trans (BitString.uniformList front).bind fun s => (BitString.uniformList tail).map
     (publicKeyGameCoins evalCh evalE evalGu bit (qCh n) (qE n) (n, art s))
-  · apply PMF.bind_congr_on_support
-    intro s hs
-    apply selected_test_law E adv evalK evalE evalCh evalGu bit n qK qE qCh qGu
-    exact fun t ht => (calls s t (BitString.length_of_mem_support_uniformList hs) ht).2
+  · exact Probability.PMF.bind_map_congr_on_support fun s hs =>
+      selected_test_law E adv evalK evalE evalCh evalGu bit n qK qE qCh qGu _
+        fun t ht => (calls s t (BitString.length_of_mem_support_uniformList hs) ht).2
   · unfold Scheme.guessLinkCoins
     simp only [Scheme.linkStateDecoder_decode_active, ite_true]
     exact (BitString.uniformList_map_split _ _ _).symm

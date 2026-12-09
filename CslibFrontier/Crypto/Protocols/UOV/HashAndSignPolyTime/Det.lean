@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
@@ -153,9 +154,8 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (sys : WordTrapdoorPreimag
             fun invTable => PMF.pure (keys.1, keys.2, invTable) := rfl
   simp only [hkg, hkgT, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  rw [← wordInvTable_eq_map sys n bound hboundInv hkeys, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun tblT _ => ?_
+  rw [← wordInvTable_eq_map sys n bound hboundInv hkeys]
+  refine PMF.bind_map_congr_on_support fun tblT _ => ?_
   simp only [ROMSignature.eval_world_worldRealize, liftForger, wordDetProbForgerToTyped,
     ROMSignature.runLoggedForger, eufCmaAccept, PMF.monad_bind_eq_bind]
   rw [ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
@@ -368,9 +368,8 @@ private theorem eval_detPSOneDistinguisher_of_oracle
   unfold detPSOneDistinguisherWord detPSOneDistinguisher
   rw [ProbOracleComp.run_bind, ProbOracleComp.run_bind, ProbOracleComp.run_map,
     ProbOracleComp.run_query, ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_bind,
-    ProbComp.eval_map, hO_eq, PMF.map_comp, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun yxStar hyxStar => ?_
+    ProbComp.eval_map, hO_eq, PMF.map_comp, Function.comp_def]
+  refine PMF.bind_map_congr_on_support fun yxStar hyxStar => ?_
   have hyxW_len := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yxStar, hyxStar, rfl⟩)
   have hyStarBits_eq :
       (decodeWordPSReplyList (sys.targetLen n)

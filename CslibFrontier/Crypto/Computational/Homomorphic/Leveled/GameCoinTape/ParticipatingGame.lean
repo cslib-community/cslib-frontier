@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ParticipatingLaw
 import CslibFrontier.Probability.BitString.UniformSplit
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Adaptive fair-coin coupling of the modular leveled game
@@ -69,28 +69,25 @@ theorem eval_game_eq_map_of_participating (world : Bool) (n : ℕ)
   have hpad (w) : (pad w).length = w := List.length_replicate
   have hkey : ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n) :=
     (packed _ _ _ _ (hpad _) (hpad _) (hpad _) (hpad _)).1
-  have hw (k) (hk : k ∈ (ProbComp.eval (E.keyGen n)).support) : k.2.length ≤ C n := by
-    rw [hkey] at hk
-    obtain ⟨seed, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
-    exact hcap _ (BitString.length_of_mem_support_uniformList hs)
-  simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, ProbComp.eval_bind, hkey, PMF.bind_map]
+  have hw : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, k.2.length ≤ C n :=
+    hkey ▸ Probability.PMF.forall_mem_support_map.mpr fun _ hs =>
+      hcap _ (BitString.length_of_mem_support_uniformList hs)
+  simp only [Encryption.game, Encryption.gameOn, ↓reduceIte, ProbComp.eval_bind, hkey]
   trans (BitString.uniformList (qK n)).bind fun ks =>
     (BitString.uniformList p.choiceBudget).bind fun cs =>
       (BitString.uniformList (qE n)).bind fun es => (BitString.uniformList G).map (finish ks cs es)
-  · refine PMF.bind_congr_on_support _ _ _ fun ks hks => ?_
+  · refine Probability.PMF.bind_map_congr_on_support fun ks hks => ?_
     have hk := BitString.length_of_mem_support_uniformList hks
     have hch := choice_law_of_calls E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n
       (evalK n ks).1 hkey hcap (fun cs hc => (packed ks cs _ _ hk hc (hpad _) (hpad _)).2.1)
-    dsimp only [Function.comp_def]
-    rw [hch, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun cs hcs => ?_
+    rw [hch]
+    refine Probability.PMF.bind_map_congr_on_support fun cs hcs => ?_
     have hc := BitString.length_of_mem_support_uniformList hcs
     have henc : ProbComp.eval (E.encrypt n (evalK n ks).1 (msg (chosen ks cs))) =
         (BitString.uniformList (qE n)).map (challenge ks cs) :=
       (packed ks cs _ _ hk hc (hpad _) (hpad _)).2.2.1
-    dsimp only [Function.comp_def]
-    rw [henc, PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun es hes => ?_
+    rw [henc]
+    refine Probability.PMF.bind_map_congr_on_support fun es hes => ?_
     have he := BitString.length_of_mem_support_uniformList hes
     apply guess_law_of_calls E adv evalK evalE evalCh evalGu i D C qK qE qCh qGu n
       (evalK n ks).1 (chosen ks cs) (challenge ks cs es) hw

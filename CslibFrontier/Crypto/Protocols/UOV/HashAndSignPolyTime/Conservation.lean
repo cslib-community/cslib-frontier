@@ -22,7 +22,6 @@ import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.BindingPrograms
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -31,7 +30,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
@@ -1227,18 +1226,16 @@ private theorem saltedTyped_signStep_eq (sys : WordTrapdoorPreimageSystem)
                     acc0.map (mapWordRequestSig (saltedWordToSig sLen bound)) ++
                       [mapWordRequestSig (saltedWordToSig sLen bound) reqItem]))) := by
   intro tLen rep
-  rw [PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  rw [← wordInvTable_eq_map sys n bound hboundInv hkeys, PMF.bind_map, PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _
+  refine PMF.map_bind_congr_on_support fun r _ => ?_
+  rw [← wordInvTable_eq_map sys n bound hboundInv hkeys, PMF.bind_map]
+  refine PMF.map_bind_congr_on_support
     fun (tbl : BitString tLen → Option (BoundedWord bound)) _ => ?_
-  dsimp only [Function.comp_def]
   have hRo := lookupOrSampleTarget_map_split tLen (parseSaltedTagQuery? sLen)
     (saltedWordTagEmbed sLen) (parseSaltedTagQuery?_iff_saltedWordTagEmbed sLen) ro0
     (encProd encBits encBits (AnonymousToken.Conservation.wordTag tgt.1 tgt.2, encBitString sLen r))
   rw [parseSaltedTagQuery?_wordTag_encBitString] at hRo
   dsimp only at hRo
-  rw [PMF.map_bind]
+  rw [Function.comp_apply, PMF.map_bind]
   refine bind_congr_of_cache_projection hRo fun ⟨y, ro⟩ _ hbad => ?_
   dsimp only at hbad
   simp [PMF.pure_map, rep, saltedSigToWord, hbad]

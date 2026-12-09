@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Group.Subgroup.Even
 public import Mathlib.Data.ZMod.Units
 import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -778,14 +779,9 @@ distribution `P.encryptDist ((m₁ + m₂) % P.r)`. -/
 theorem encryptDist_mul_encryptDist (P : BenalohParams) (m₁ m₂ : ℕ) :
     (P.encryptDist m₁).bind (fun c₁ => (P.encryptDist m₂).map (fun c₂ => c₁ * c₂)) =
       P.encryptDist ((m₁ + m₂) % P.r) := by
-  have hfun : (fun c₁ : (ZMod P.modulus)ˣ => (P.encryptDist m₂).map (fun c₂ => c₁ * c₂)) ∘
-      (fun u₁ => encrypt P.y P.r m₁ u₁) =
-      fun _ => P.encryptDist ((m₁ + m₂) % P.r) := by
-    funext u₁
-    change (P.encryptDist m₂).map (fun c₂ => encrypt P.y P.r m₁ u₁ * c₂) =
-      P.encryptDist ((m₁ + m₂) % P.r)
+  rw [encryptDist]
+  exact Cslib.Probability.PMF.bind_map_eq_const_on_support fun u₁ _ => by
     rw [P.encryptDist_mul_left (P.decrypt_encrypt_mod m₁ u₁) m₂, Nat.mod_add_mod]
-  rw [encryptDist, PMF.bind_map, hfun, PMF.bind_const]
 
 /-- **Fixed-modulus indistinguishability bridge to `r`-th residuosity**: for any messages `m₀, m₁`
 and any probabilistic test `D : (ZMod P.modulus)ˣ → PMF Bool`, the difference in acceptance

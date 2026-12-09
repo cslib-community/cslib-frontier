@@ -13,7 +13,7 @@ public import CslibFrontier.DataStructure.Paging.Basic
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
@@ -411,8 +411,8 @@ theorem markLaw_bind_markingStep {k : ℕ} (hk : 0 < k) {tr : MarkTracker α}
     Finset.powersetCard_nonempty.mpr hst
   by_cases hpM : p ∈ tr.marked
   · simp only [stepTracker, hpM, ↓reduceIte]
-    rw [markLaw, dite_eq_left hne, PMF.bind_map, ← PMF.bind_pure_comp]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun U _ => ?_
+    rw [markLaw, dite_eq_left hne, PMF.bind_map]
+    refine Cslib.Probability.PMF.bind_eq_map_on_support fun U _ => ?_
     simp only [Function.comp_apply, markingStep, Finset.mem_union_left U hpM, ↓reduceIte,
       Finset.insert_eq_of_mem hpM]
   · by_cases ht0 : tr.staleCached = 0
@@ -442,24 +442,23 @@ theorem markLaw_bind_markingStep {k : ℕ} (hk : 0 < k) {tr : MarkTracker α}
         have hne' : ((tr.stale.erase p).powersetCard (tr.staleCached - 1)).Nonempty :=
           Finset.powersetCard_nonempty.mpr (by rw [Finset.card_erase_of_mem hpS]; omega)
         rw [markLaw, dite_eq_left hne',
-          ← uniformOfFinset_powersetCard_hitOrErase hpS htpos hst, PMF.map_bind]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun U hU => ?_
+          ← uniformOfFinset_powersetCard_hitOrErase hpS htpos hst]
+        refine (Cslib.Probability.PMF.map_bind_congr_on_support fun U hU => ?_).symm
         rw [mem_support_uniformOfFinset_iff] at hU
         obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU
         have hU_ne : U.Nonempty := Finset.card_pos.mp (by omega)
-        exact markingStep_on_union (hdisj.mono_right hUS) (hUcard ▸ hsum) hU_ne hpM
+        exact (markingStep_on_union (hdisj.mono_right hUS) (hUcard ▸ hsum) hU_ne hpM).symm
       · simp only [hpS, ↓reduceIte]
         have hne' : (tr.stale.powersetCard (tr.staleCached - 1)).Nonempty :=
           Finset.powersetCard_nonempty.mpr (by omega)
-        rw [markLaw, dite_eq_left hne',
-          ← uniformOfFinset_powersetCard_erase htpos hst, PMF.map_bind]
-        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun U hU => ?_
+        rw [markLaw, dite_eq_left hne', ← uniformOfFinset_powersetCard_erase htpos hst]
+        refine (Cslib.Probability.PMF.map_bind_congr_on_support fun U hU => ?_).symm
         rw [mem_support_uniformOfFinset_iff] at hU
         obtain ⟨hUS, hUcard⟩ := Finset.mem_powersetCard.mp hU
         have hU_ne : U.Nonempty := Finset.card_pos.mp (by omega)
         have hpU : p ∉ U := fun hp => hpS (hUS hp)
-        rw [Function.comp_apply, markingStep_on_union (hdisj.mono_right hUS)
-          (hUcard ▸ hsum) hU_ne hpM, ite_eq_right hpU]
+        exact ((markingStep_on_union (hdisj.mono_right hUS)
+          (hUcard ▸ hsum) hU_ne hpM).trans (congrArg (PMF.map _) (ite_eq_right hpU))).symm
 
 /-- Single-step expected fault cost of `markingStrategy` under `markLaw tr` equals
 `ENNReal.ofReal (stepTrackerCost tr p)`. -/

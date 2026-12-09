@@ -13,7 +13,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Card
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Logic.Embedding.Set
@@ -238,9 +238,8 @@ theorem solves_pure (A : Algorithm σ α β) {R : List α → β → Prop} {m : 
 
 /-- A deterministic algorithm keeps its memory bound as a randomized one. -/
 theorem spaceLE_pure {A : Algorithm σ α β} {m b : ℕ} (hA : A.SpaceLE m b) :
-    SpaceLE (PMF.pure A) m b := by
-  intro A' hA'
-  exact (PMF.mem_support_pure_iff _ _).1 hA' ▸ hA
+    SpaceLE (PMF.pure A) m b :=
+  Probability.PMF.forall_mem_support_pure.2 hA
 
 /-- The error of an algorithm drawn with a uniformly random seed is the fraction of the seeds on
 which it errs. -/
@@ -270,10 +269,8 @@ theorem errorProb_map_reduce_le {α' β' : Type*} (μ : Randomized σ α β) (p 
 stream length. -/
 theorem SpaceLE.map_reduce {α' β' : Type*} {μ : Randomized σ α β} {m b : ℕ} (p : List α)
     (h : μ.SpaceLE (p.length + m) b) (g : α' → α) (d : β → β') :
-    SpaceLE (μ.map fun A => A.reduce p g d) m b := by
-  intro A' hA'
-  obtain ⟨A, hA, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hA'
-  exact (h A hA).reduce p g d
+    SpaceLE (μ.map fun A => A.reduce p g d) m b :=
+  Probability.PMF.forall_mem_support_map.2 fun A hA => (h A hA).reduce p g d
 
 end Randomized
 

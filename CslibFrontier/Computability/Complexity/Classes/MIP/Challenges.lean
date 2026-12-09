@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -97,8 +97,7 @@ theorem bind_sampleTableauChallenges_of_forall {α : Type} {R p precision : ℕ}
     (h : ∀ r z : Fin R → ZMod p,
       next (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val) = law) :
     (ProbComp.eval (sampleTableauChallenges R p precision)).bind next = law := by
-  refine (PMF.bind_congr_on_support _ _ (fun _ => law) fun c hc => ?_).trans
-    (_root_.PMF.bind_const _ _)
+  refine PMF.bind_eq_const_on_support fun c hc => ?_
   obtain ⟨r, z, rfl⟩ := exists_vectors_of_mem_support_sampleTableauChallenges hc
   exact h r z
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditTok
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # End-to-End Honest Completeness for `voleACTProtocol`
@@ -635,8 +635,7 @@ private theorem runWith_honestSpendPhase_postMid (h : HonestSetup) (nf r σ nf' 
   simp only [voleACTOnInput, StateT.run, stP₈, HonestSetup.postIssueState, HonestSetup.st₀,
     ↓reduceIte, List.getElem?_cons_zero, VOLEACTState.findSpentRecord, List.find?_nil,
     h.hadm.ref_lt, decide_true, runWith_fnizk_sample_bind, runWith_fnizk_pure, pmf_norm]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun σ' hσ' => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun σ' hσ' => ?_
   have hrepDom := hrepBd σ' hσ'
   have hver' := h.cfg.sig.verify_sign h.κ h.pk h.sk h.hkeys _ σ' hσ'
   simp only [fanonCanSendReply, actAnonRepDom, hrepDom, decide_true, List.getElem?_cons_zero,
@@ -695,9 +694,8 @@ private theorem runWith_honestSpendPhase (h : HonestSetup) (nf r σ : List Bool)
     List.zipIdx_cons, List.zipIdx_nil, List.find?_cons, beq_self_eq_true, Bool.and_self, hcan,
     VOLEACTNote.balance, note₀, Nat.add_zero, List.length_nil, runWith_fnizk_sample_bind,
     pmf_norm]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun nf' hnf' =>
-    (Probability.PMF.bind_congr_on_support _ _ _ fun r' hr' => ?_).trans
-      (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun nf' hnf' => ?_
+  refine Probability.PMF.bind_eq_const_on_support fun r' hr' => ?_
   have hbd := h.hadm.spend_bounds h.ck h.hck h.pk h.sk h.hkeys nf hnf r hr σ hσ nf' hnf' r' hr'
   have hrel : actNIZKRel h.cfg.toVOLEACTRelConfig h.κ
       (encActNIZKStmt (h.ck, .spend ⟨h.pk, h.ctx, nf, h.debit,
@@ -743,18 +741,15 @@ theorem eval_exec_voleACT_honestIssueSpend (cfg : VOLEACTConfig) (n κ : ℕ)
     subst hs
     rfl
   rw [hinit, PMF.bind_bind]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ck hck => ?_).trans (PMF.bind_const _ _)
-  rw [PMF.bind_map]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun ck hck => ?_
+  refine Probability.PMF.bind_map_eq_const_on_support fun ⟨pk, sk⟩ hkeys => ?_
   refine (hbody (mkSt ck (pk, sk)) _ _ rfl).trans ?_
   dsimp only [mkSt]
   let h : HonestSetup :=
     { cfg, n, κ, client, hclient, ctx, amt, debit, ref, hadm, ck, pk, sk, hck, hkeys }
   dsimp only [honestIssueSpendEnv, Function.comp]
   rw [ProbOracleComp.runWith_bind, PMF.map_bind]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨okI, stP₁, stN₁⟩ hp => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun ⟨okI, stP₁, stN₁⟩ hp => ?_
   obtain ⟨rfl, nf, hnf, r, hr, σ, hσ, hst⟩ := runWith_honestIssuePhase h okI (stP₁, stN₁) hp
   rw [Prod.mk.injEq] at hst
   rcases hst with ⟨rfl, rfl⟩

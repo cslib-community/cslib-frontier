@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Traverse
 public import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Flat saved tapes for probabilistic list traversal
@@ -47,9 +47,8 @@ theorem eval_mapM_of_uniformList {α β : Type} (program : α → ProbComp β)
     rw [hlaw a (List.mem_cons_self ..), ih (fun b hb => hlaw b (List.mem_cons_of_mem _ hb))]
     rw [show (a :: list).length * width = width + list.length * width by
       simp [Nat.add_mul, Nat.add_comm]]
-    rw [BitString.uniformList_add, PMF.map_bind, PMF.bind_map]
-    apply PMF.bind_congr_on_support
-    intro front hfront
+    rw [BitString.uniformList_add]
+    refine (PMF.map_bind_eq_bind_map_on_support fun front hfront => ?_).symm
     have hlength := BitString.length_of_mem_support_uniformList hfront
     simp [PMF.map_comp, Function.comp_def, BitString.listRows_succ_append _ _ hlength]
 

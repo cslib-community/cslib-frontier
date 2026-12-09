@@ -12,7 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Query-membership equivalence between lazy memoization and eager random-oracle logs
@@ -93,8 +93,7 @@ theorem runWith_memoize_mem_eq_eager_runLog {Q V α : Type} [Fintype Q] [Decidab
       have hcongr : ((answer d q c).bind fun ⟨a, c'⟩ => (relate c').map (a, ·)) =
           ((answer d q c).bind fun ⟨a, c'⟩ => (complete d c').map (a, ·)).map
             fun ⟨a, table⟩ => (a, (table, (c s).isSome || decide (q = s))) := by
-        rw [PMF.map_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ac hac => ?_
+        refine (PMF.map_bind_congr_on_support fun ac hac => ?_).symm
         simp only [relate, PMF.map_comp, Function.comp_def,
           isSome_of_mem_support_answer d q s c hac]
       rw [hcongr]

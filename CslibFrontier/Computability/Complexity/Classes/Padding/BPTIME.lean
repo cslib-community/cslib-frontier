@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitive
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Translation of Bounded-Error Probabilistic Time Collapses
@@ -60,10 +61,8 @@ private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂
     obtain ⟨hhalt, hout⟩ := (htm₁ x).runFrom_of_le le_rfl
     simp only [encBits_apply] at hhalt hout
     constructor
-    · intro final hfinal
-      rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
-        Set.mem_singleton_iff] at hfinal
-      subst hfinal
+    · rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic,
+        Probability.PMF.forall_mem_support_pure]
       exact hhalt
     · rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout]
   refine ⟨(2 * c_f + c₁) * C + 1, (2 * c_f + c₁) * C + 2 * c_f + c₂ + 4, _, _, inferInstance, m,
@@ -77,9 +76,7 @@ private theorem preimage_mem_BPTIME {f : List Bool → List Bool} {T S t₁ t₂
   have h2_halt : ∀ word ∈ (ProbComp.eval (m₁.runClosed t_f x)).support,
       ∀ final ∈ (ProbComp.eval (m₂.runClosedConfigFrom t_s (m₂.initialConfig word))).support,
         final.tapes.state = none := by
-    intro word hword
-    rw [h1_out, PMF.support_pure, Set.mem_singleton_iff] at hword
-    subst hword
+    rw [h1_out, Probability.PMF.forall_mem_support_pure]
     exact (hm₂ (f x)).1
   have hcomb_halt := MultiTapePTM.comp_halted m₁ m₂ true x t_f t_s h1_halt h2_halt
   have hcomb_eval := MultiTapePTM.eval_comp m₁ m₂ true x t_f t_s h1_halt h2_halt

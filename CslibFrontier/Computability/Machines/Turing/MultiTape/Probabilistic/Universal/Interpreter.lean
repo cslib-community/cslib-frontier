@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 import Init.Data.List.Nat.Modify
@@ -712,10 +713,7 @@ private theorem runWith_wordQuery_eq_sourceQuery {r : ℕ} {State : Type}
       (fun replyState => PMF.pure
         (pending.receive operation next
           ((unaryListDecoder.decode (replyState.1.take replyBits)).take fuel), replyState.2)) = _
-  rw [PMF.bind_map]
-  apply PMF.bind_congr_on_support
-  rintro ⟨reply, nextState⟩ hreply
-  simp only [Function.comp_apply]
+  refine Probability.PMF.bind_map_congr_on_support fun ⟨reply, nextState⟩ hreply => ?_
   rw [unaryListDecoder, Decoder.list_decode_take .unary reply fuel replyBits
     (hfit (operation, request) state reply nextState hreply)]
 

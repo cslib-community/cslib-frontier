@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Concrete Security Bounds and Threshold-Violation Attacks for Weak Secret Sharing (`n > 3t`)
@@ -456,10 +457,7 @@ theorem coreEquivocationBindingAttack_props {F Party : ℕ → Type*}
     exact ⟨hn2, _, matchesPolyOn_share (params κ) Finset.univ r s,
       by simp [Polynomial.sharingPolynomial_eval]⟩
   refine ⟨⟨_, matchesPolyOn_share (params κ) core r₀ 0⟩, ?_, ?_⟩
-  · intro wa hwa
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hwa
-    subst hwa
-    refine ⟨fun i hi => ?_, fun _ _ _ _ => rfl⟩
+  · refine Probability.PMF.forall_mem_support_pure.mpr ⟨fun i hi => ?_, fun _ _ _ _ => rfl⟩
     split_ifs
     · exact (share_interpCoeffs (params κ) core (hcoreLe κ) 1 0 ⟨i, hi⟩).trans
         (share_interpCoeffs (params κ) core (hcoreLe κ) 0 0 ⟨i, hi⟩).symm

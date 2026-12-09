@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Eras
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: DDH hybrid hop
@@ -768,10 +769,8 @@ private theorem mid_abort_eq_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
         (fun x => if x.2.mid.earlyCorrupt then false else x.1) =
       (closeEval ((bhMidMachine F desc ∅ useRand).runFrom (Z κ z) (bhMidInit ∅))).map
         (fun x => if x.2.earlyCorrupt then false else x.1) := by
-    refine (PMF.map_bind _ _ _).trans ?_
-    refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-    dsimp only [μPre, PMF.map]
-    simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_apply, PMF.bind_const]
+    refine PMF.map_bind_congr_on_support fun y _ => ?_
+    simp only [μPre, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply, PMF.bind_const]
   refine hrhs.symm.trans (hm.symm.trans ((PMF.map_bind _ _ _).trans ?_))
   dsimp only [μPre]
   simp only [bhMidInit, ne_eq, not_true_eq_false, decide_false, Option.isNone_none,
@@ -803,7 +802,7 @@ private theorem mid_abort_eq_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
     simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame,
       Game.withSetup_pure, eval_ddhRealExperiment]
     refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-    refine (PMF.bind_congr_on_support _ _ _ fun c _ => ?_).trans (PMF.bind_const _ _)
+    refine PMF.bind_eq_const_on_support fun c _ => ?_
     exact (pre_not_early_eq_ddh F desc a b c false (Z κ z)).trans (hddh a b c).symm
   | true =>
     simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,

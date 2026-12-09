@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -443,8 +444,7 @@ theorem advantage_hashThenPRFWord_twoQueryEquality_eq (keyLen outLen : ℕ → �
     simp only [hashThenPRFWordRealGame, hashThenPRF, twoQueryEqualityDistinguisher,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, hv₀, hv₁, ↓reduceIte, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support (BitString.uniformList (keyLen n)) _
-      (fun _ => PMF.pure true) fun key hkey => ?_).trans (PMF.bind_const _ _)
+    refine Probability.PMF.bind_eq_const_on_support fun key hkey => ?_
     have hklen : key.length = keyLen n := BitString.length_of_mem_support_uniformList hkey
     simp only [hcoll key hklen, decide_true, PMF.bind_const]
   rw [eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn]
@@ -468,8 +468,7 @@ theorem advantage_prfOn_twoQueryEquality_eq (outLen : ℕ → ℕ)
     simp only [prfRealGameOn, prfOracleOn, twoQueryEqualityDistinguisher,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, hv₀, hv₁, ↓reduceIte, PMF.pure_bind]
-    refine (PMF.bind_congr_on_support (BitString.uniformList n) _ (fun _ => PMF.pure true)
-      fun key hkey => ?_).trans (PMF.bind_const _ _)
+    refine Probability.PMF.bind_eq_const_on_support fun key hkey => ?_
     have hklen : key.length = n := BitString.length_of_mem_support_uniformList hkey
     simp only [hcoll key hklen, decide_true]
   exact advantage_pureTrue_prfIdealGameOn_twoQuery_eq _ outLen valid hne n hreal hv₀ hv₁

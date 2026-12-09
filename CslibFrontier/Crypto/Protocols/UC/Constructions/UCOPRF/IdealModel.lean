@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -602,21 +603,20 @@ private theorem runWith_simHandleRO_c0 (F : DecodablePrimeOrderGroupFamily)
           (stepTableFn outBits κ (some (unblindWord F c.desc (.ofUnit t) u), x) s₁.table).map
             fun (y, tab') => (.digest y, { s₁ with
               table := tab', h2 := Function.update s₁.h2 (x, u) (some y) })
-    · rw [PMF.map_bind, PMF.bind_map]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨sc, c₁⟩, f₁⟩ hmem => ?_
+    · refine Probability.PMF.map_bind_eq_bind_map_on_support fun ⟨⟨sc, c₁⟩, f₁⟩ hmem => ?_
       obtain ⟨⟨t, rfl⟩, -, -, hf1⟩ := simEnsureH1_keep F gen outBits κ C c.desc x c f hc hmem
       subst hf1
-      simp only [Function.comp_apply, decodeUnit_ofUnit, ProbOracleComp.runWith_query,
+      simp only [decodeUnit_ofUnit, ProbOracleComp.runWith_query,
         foprfNetHandler_inr, foprfOnBackdoor, hsc', ↓reduceIte, ProbComp.eval_bind,
         ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind,
         ProbOracleComp.runWith_pure, PMF.pure_map]
       have htab := evalTable_map_ofList outBits κ
         (some (unblindWord F c.desc (.ofUnit t) u), x) f₁ hsec
       dsimp only [toIdealFnCore]
-      rw [← htab, PMF.map_comp, ← PMF.bind_pure_comp]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ hm => ?_
+      rw [← htab, PMF.map_comp]
+      refine Probability.PMF.bind_eq_map_on_support fun ⟨_, _⟩ hm => ?_
       rcases evalTable_mem_support outBits _ f₁ hm with ⟨_, rfl⟩
-      simp only [Function.comp_apply, RandomOracle.ofList_cons]
+      simp only [RandomOracle.ofList_cons]
       rfl
     · rw [hstep, PMF.bind_map]
       rfl
@@ -657,10 +657,9 @@ private theorem runWith_simHandleRO_c1_hit (F : DecodablePrimeOrderGroupFamily)
         { toIdealFnCore F d c f with
           used := f.used + 1, table := tab',
           h2 := Function.update (RandomOracle.ofList c.h2Cache) (x, u) (some y) })
-  · rw [PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ hm => ?_
+  · refine (Probability.PMF.bind_map_congr_on_support fun ⟨_, _⟩ hm => ?_).symm
     rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩
-    simp only [Function.comp_apply, toIdealFnCore, RandomOracle.ofList_cons]
+    simp only [toIdealFnCore, RandomOracle.ofList_cons]
   · rw [htab]
     exact congrArg (PMF.bind _) (funext fun ⟨y, tab'⟩ => rfl)
 
@@ -697,15 +696,14 @@ private theorem runWith_simHandleRO_c1 (F : DecodablePrimeOrderGroupFamily)
                 h2 := Function.update s₁.h2 (x, u) (some y) })
           else idealFnSampleH2 F outBits κ c.desc x u s₁
         else idealFnSampleH2 F outBits κ c.desc x u s₁
-  · rw [PMF.map_bind, PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨sc, c₁⟩, f₁⟩ hmem => ?_
+  · refine Probability.PMF.map_bind_eq_bind_map_on_support fun ⟨⟨sc, c₁⟩, f₁⟩ hmem => ?_
     obtain ⟨⟨t, rfl⟩, -, hkey1, hf1⟩ := simEnsureH1_keep F gen outBits κ C c.desc x c f hc hmem
     subst hf1
     have htarg : F.smul (c.desc, c.key, blindWord F c.desc (.ofUnit t)
         (F.encode c.desc (F.generator c.desc))) =
         F.encode c.desc (((c.key : ZMod (F.order c.desc)) * t) • F.generator c.desc) := by
       rw [blindWord_ofUnit_encode, F.smul_encode, Units.smul_def, smul_smul]
-    simp only [Function.comp_apply, decodeUnit_ofUnit, hkey1, htarg]
+    simp only [decodeUnit_ofUnit, hkey1, htarg]
     by_cases hu : (u == F.encode c.desc
         (((c.key : ZMod (F.order c.desc)) * t) • F.generator c.desc)) = true
     · simp only [hu, ↓reduceIte]
@@ -1046,15 +1044,14 @@ private theorem ideal_step_core_inner {R : Type} (F : DecodablePrimeOrderGroupFa
             let (r, c₂) ← kSim f.toStatus c₁
             return (r, { sim with core := some c₂ })) f).bind fun y =>
         (idealKernel F d (y.1.2, y.2)).map fun s₁ => (y.1.1, s₁)) := by
-  rw [← runWith_simSyncBlinded F gen outBits κ C d c f hc.1, PMF.bind_map]
+  rw [← runWith_simSyncBlinded F gen outBits κ C d c f hc.1]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.bind_bind,
     PMF.pure_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨c₁, f₁⟩ hm₁ => ?_
+  refine Probability.PMF.bind_map_congr_on_support fun ⟨c₁, f₁⟩ hm₁ => ?_
   obtain ⟨hc₁, hk₁, hf1⟩ := simSyncBlinded_keep F gen outBits κ C d c f hc hm₁
   subst hf1
-  dsimp only [Function.comp_apply]
-  rw [← hk₁, ← hkStep c₁ f₁ hc₁ hfInv, PMF.map_comp, ← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨r, c₂⟩, f₂⟩ hm₂ => ?_
+  rw [← hk₁, ← hkStep c₁ f₁ hc₁ hfInv, PMF.map_comp]
+  refine (Probability.PMF.bind_eq_map_on_support fun ⟨⟨r, c₂⟩, f₂⟩ hm₂ => ?_).symm
   have hk₂ := hkKey c₁ f₁ hc₁ hfInv _ hm₂
   dsimp only at hk₂
   simp only [idealKernel, PMF.pure_map, Function.comp_apply, hk₂]

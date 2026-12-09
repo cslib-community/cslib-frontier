@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Probability.Independence.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
@@ -56,9 +56,8 @@ variable {Ω α β : Type*}
 theorem map_bind_pair_eq_of_fixed_second {Ω' : Type*} (p : PMF Ω) (k : Ω → PMF Ω')
     (observe : Ω' → α × β) (first : Ω → α) (q : PMF β)
     (h : ∀ z ∈ p.support, (k z).map observe = q.map (first z, ·)) :
-    (p.bind k).map observe = (p.map first).bind fun a => q.map (a, ·) := by
-  rw [PMF.map_bind, PMF.bind_map]
-  exact PMF.bind_congr_on_support _ _ _ h
+    (p.bind k).map observe = (p.map first).bind fun a => q.map (a, ·) :=
+  map_bind_eq_bind_map_on_support h
 
 /-- A factorization of the joint PMF is Mathlib's measure-theoretic independence. -/
 theorem indepFun_iff_map_pair_eq_bind

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.BGW
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Concrete-Security Bounds and `t + 1` Threshold Sharpness for Semi-Honest BGW Protocols
@@ -162,36 +163,23 @@ private theorem bind_bgwSumReconstructDistinguisher {F : Type} [Field F] [Fintyp
     ((bgwSumProtocol params).realJoint noOracleWorld I x).bind
         (fun r => ProbComp.eval (bgwSumReconstructDistinguisher params I s target r)) =
       PMF.pure (decide (x s = target)) := by
-  simp only [Protocol.realJoint, evalWith_bgwSumProtocol, PMF.map_comp, PMF.bind_map,
-    Function.comp_def, bgwSumReconstructDistinguisher, ProbComp.eval_pure]
-  have hfn :
-      (fun r : Fin m → Randomness params =>
-        PMF.pure (decide (reconstruct params I (fun i =>
-          ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
-            (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
-              i.val () (Schedule.Received.split
-                (sc₁ := allToAllSchedule m (spec := noOracleSpec) F)
-                (bgwSumViewOf params i.val (x i.val) (r i.val)
-                  (fun s' => share params (r s') (x s') i.val)
-                  (fun k => ∑ s' : Fin m, share params (r s') (x s') k)).received).1) s) =
-          target))) =
-        fun _ => PMF.pure (decide (x s = target)) := by
-    funext r
-    have hrec :
-        (fun i : I =>
-          ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
-            (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
-              i.val () (Schedule.Received.split
-                (sc₁ := allToAllSchedule m (spec := noOracleSpec) F)
-                (bgwSumViewOf params i.val (x i.val) (r i.val)
-                  (fun s' => share params (r s') (x s') i.val)
-                  (fun k => ∑ s' : Fin m, share params (r s') (x s') k)).received).1) s) =
-          fun i : I => share params (r s) (x s) i.val := by
-      ext i
-      simp [bgwSumViewOf]
-    rw [hrec, reconstruct_share_eq_secret params (r s) (x s) hI]
-  exact (congrArg (PMF.bind (PMF.uniformOfFintype (Fin m → Randomness params))) hfn).trans
-    (PMF.bind_const _ _)
+  simp only [Protocol.realJoint, evalWith_bgwSumProtocol, PMF.map_comp, Function.comp_def,
+    bgwSumReconstructDistinguisher, ProbComp.eval_pure]
+  refine Probability.PMF.bind_map_eq_const_on_support fun r _ => ?_
+  have hrec :
+      (fun i : I =>
+        ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
+          (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
+            i.val () (Schedule.Received.split
+              (sc₁ := allToAllSchedule m (spec := noOracleSpec) F)
+              (bgwSumViewOf params i.val (x i.val) (r i.val)
+                (fun s' => share params (r s') (x s') i.val)
+                (fun k => ∑ s' : Fin m, share params (r s') (x s') k)).received).1) s) =
+        fun i : I => share params (r s) (x s) i.val := by
+    ext i
+    simp [bgwSumViewOf]
+  simp only [Prod.map, id, Finset.restrict, hrec,
+    reconstruct_share_eq_secret params (r s) (x s) hI]
 
 private theorem bind_bgwDegreeReductionReconstructDistinguisher {F : Type} [Field F] [Fintype F]
     [DecidableEq F] {m : ℕ} (params : Params F (Fin m)) {I : Finset (Fin m)}
@@ -200,30 +188,20 @@ private theorem bind_bgwDegreeReductionReconstructDistinguisher {F : Type} [Fiel
         (fun r => I.restrict r.1)).bind
         (fun v => ProbComp.eval (bgwDegreeReductionReconstructDistinguisher params I s target v)) =
       PMF.pure (decide ((uv s).1 * (uv s).2 = target)) := by
-  simp only [evalWith_bgwDegreeReductionProtocol, PMF.map_comp, PMF.bind_map,
-    Function.comp_def, bgwDegreeReductionReconstructDistinguisher, ProbComp.eval_pure]
-  have hfn :
-      (fun r : Fin m → Randomness params =>
-        PMF.pure (decide (reconstruct params I (fun i =>
-          ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
-            (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
-              i.val () (bgwDegreeReductionViewOf params i.val (uv i.val) (r i.val)
-                (fun s' => share params (r s') ((uv s').1 * (uv s').2) i.val)).received) s) =
-          target))) =
-        fun _ => PMF.pure (decide ((uv s).1 * (uv s).2 = target)) := by
-    funext r
-    have hrec :
-        (fun i : I =>
-          ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
-            (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
-              i.val () (bgwDegreeReductionViewOf params i.val (uv i.val) (r i.val)
-                (fun s' => share params (r s') ((uv s').1 * (uv s').2) i.val)).received) s) =
-          fun i : I => share params (r s) ((uv s).1 * (uv s).2) i.val := by
-      ext i
-      simp [bgwDegreeReductionViewOf]
-    rw [hrec, reconstruct_share_eq_secret params (r s) ((uv s).1 * (uv s).2) hI]
-  exact (congrArg (PMF.bind (PMF.uniformOfFintype (Fin m → Randomness params))) hfn).trans
-    (PMF.bind_const _ _)
+  simp only [evalWith_bgwDegreeReductionProtocol, PMF.map_comp, Function.comp_def,
+    bgwDegreeReductionReconstructDistinguisher, ProbComp.eval_pure]
+  refine Probability.PMF.bind_map_eq_const_on_support fun r _ => ?_
+  have hrec :
+      (fun i : I =>
+        ((allToAllStepsWith m (spec := noOracleSpec) (Msg := F) (State := fun _ => Unit)
+          (Out := fun _ => Fin m → F) (fun _ _ _ => 0) (fun _ _ inbox => inbox)).outputAt
+            i.val () (bgwDegreeReductionViewOf params i.val (uv i.val) (r i.val)
+              (fun s' => share params (r s') ((uv s').1 * (uv s').2) i.val)).received) s) =
+        fun i : I => share params (r s) ((uv s).1 * (uv s).2) i.val := by
+    ext i
+    simp [bgwDegreeReductionViewOf]
+  simp only [Finset.restrict, hrec,
+    reconstruct_share_eq_secret params (r s) ((uv s).1 * (uv s).2) hI]
 
 /-- **Exact advantage-`1` input recovery above threshold for `bgwSumProtocol`:** whenever `I` is an
 authorized coalition (`params.threshold + 1 ≤ I.card`) and `x₀ s ≠ x₁ s`,

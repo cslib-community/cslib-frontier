@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega
@@ -218,8 +219,7 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
   · intro θ
     simp only [ν₀, lift0, PMF.map_comp]
     exact le_of_eq ((congrArg (· θ) hunif).trans (one_mul _).symm)
-  · intro p hp
-    obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
+  · refine Probability.PMF.forall_mem_support_map.mpr fun q hq => ?_
     obtain ⟨hq_base, hq_tab, hq_seed, hq_mod⟩ := hsupp_res q hq
     have hq_bdd : q.data.Bounded w :=
       he_res.bounded (hx₂_bdd.comap coreReg) q.data
@@ -450,13 +450,9 @@ private theorem impl_step_exec {U V w n_max base : ℕ}
     · dsimp only [μ_step, T_step]
       rw [PMF.pure_map, hd_eq, hs_eq]
       exact ExecCodeDist.of_execWithin hspec.1
-    · intro q hq
-      dsimp only [μ_step] at hq
-      rw [PMF.support_pure, Set.mem_singleton_iff] at hq
-      subst hq
-      dsimp only
-      rw [hd_eq]
-      exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩
+    · exact Probability.PMF.forall_mem_support_pure.mpr (by
+        rw [hd_eq]
+        exact ⟨hspec.2.1, hspec.2.2.1, hspec.2.2.2.1⟩)
   · intro θ'
     have hmap_eq : (ν.bind μ_step).map Prod.fst = ν.map Prod.fst := by
       rw [PMF.map_bind]

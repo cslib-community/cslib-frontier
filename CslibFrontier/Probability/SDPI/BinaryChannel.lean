@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.Entropy.Fano
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
@@ -339,10 +339,9 @@ theorem mutualInfo_noisyBit_le [Finite υ] (ν : PMF (υ × Bool))
 
 private lemma mutualInfo_eq_zero_of_snd_const [Finite α] [Finite β] (m : PMF (α × β)) (b0 : β)
     (hb : ∀ p ∈ m.support, p.2 = b0) : mutualInfo m = 0 := by
-  have hsnd : (m.map Prod.snd).support.Subsingleton := fun _ h₁ _ h₂ => by
-    obtain ⟨p₁, hp₁, rfl⟩ := (PMF.mem_support_map_iff ..).mp h₁
-    obtain ⟨p₂, hp₂, rfl⟩ := (PMF.mem_support_map_iff ..).mp h₂
-    exact (hb p₁ hp₁).trans (hb p₂ hp₂).symm
+  have hsnd : (m.map Prod.snd).support.Subsingleton :=
+    forall_mem_support_map.mpr fun p₁ hp₁ =>
+      forall_mem_support_map.mpr fun p₂ hp₂ => (hb p₁ hp₁).trans (hb p₂ hp₂).symm
   linarith [mutualInfo_nonneg m,
     entropy_eq_zero_of_subsingleton_support _ hsnd ▸ mutualInfo_le_entropy_map_snd m]
 
@@ -366,11 +365,10 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
     simpa only [PMF.map_comp, Function.comp_def, map_fst_bind_pair] using
       congrArg (PMF.map Prod.fst) hpair
   have hAB : (jointZ.map fun ω => (ω.1, ω.2.isSome)) =
-      (ν.map Prod.fst).bind fun u => (coin ⟨η, hη⟩).map (u, ·) := by
-    dsimp [jointZ, erasureBitChannel]
-    simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine bind_congr_on_support ν _ _ fun p _ =>
-      congrArg (PMF.map · (coin ⟨η, hη⟩)) (funext fun keep => by cases keep <;> rfl)
+      (ν.map Prod.fst).bind fun u => (coin ⟨η, hη⟩).map (u, ·) :=
+    map_bind_eq_bind_map_on_support fun p _ =>
+      (PMF.map_comp ..).trans <| (PMF.map_comp ..).trans <|
+        congrArg (PMF.map · (coin ⟨η, hη⟩)) (funext fun keep => by cases keep <;> rfl)
   have hchain := mutualInfo_map_eq_add_sum jointZ Prod.fst Prod.snd
     (fun ω => ω.2.isSome) Option.isSome (fun _ => rfl)
   simp only [show (fun ω : υ × Option Bool => (ω.1, ω.2)) = id from rfl, PMF.map_id, hB,
@@ -380,7 +378,7 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
     by_cases hf : coin ⟨η, hη⟩ false = 0
     · simp [hf]
     · have hK0 : mutualInfo (K false) = 0 := mutualInfo_eq_zero_of_snd_const (K false) none
-        fun _ hp => by obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp; rfl
+        (forall_mem_support_map.mpr fun _ _ => rfl)
       rw [conditionalSnd_bind_pair _ _ false hf, hK0, mul_zero]
   rw [hfalse, add_zero] at hchain
   by_cases ht : coin ⟨η, hη⟩ true = 0

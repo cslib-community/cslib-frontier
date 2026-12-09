@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformEval
@@ -404,13 +404,12 @@ theorem repEscape_le_dyadicSize_mul_escape (t inLen₀ outLen₀ : ℕ → ℕ)
   have hj_eq (j : Fin rCount) :
       μ.map (fun p => decide (rowPred j.val p.1 p.2)) = idxGame j.val := by
     simp only [μ, idxGame, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    conv_lhs => rw [← Cslib.BitString.uniformList_replaceRow w₀ rCount j, PMF.bind_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun xWord hx => ?_
+    conv_lhs => rw [← Cslib.BitString.uniformList_replaceRow w₀ rCount j]
+    refine Probability.PMF.bind_bind_congr_on_support fun xWord hx => ?_
     have hx_len := Cslib.BitString.length_of_mem_support_uniformList hx
-    rw [PMF.bind_map, List.take_of_length_le hx_len.le]
-    refine PMF.bind_congr_on_support _ _ _ fun dummy _ => ?_
-    simp only [Function.comp_def, rowPred,
-      Cslib.BitString.listRow_replaceRow hx_len dummy j.isLt, ↓reduceIte]
+    rw [List.take_of_length_le hx_len.le]
+    refine Probability.PMF.bind_map_congr_on_support fun dummy _ => ?_
+    simp only [rowPred, Cslib.BitString.listRow_replaceRow hx_len dummy j.isLt, ↓reduceIte]
   let lhsGame := ProbComp.eval
     (accessibleEscapeGame
       (fun k => repEvalWord (t k) (inLen₀ k) (evalWord₀ k))

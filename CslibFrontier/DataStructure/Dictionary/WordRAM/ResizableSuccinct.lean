@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -494,16 +495,9 @@ private theorem obliviousImpl_init_exec {U V w base : ℕ}
   have hex_dist : ExecRCodeDist w (initCode U V w) x₀
       ((PMF.pure s_init).map LatentRState.data) initSteps (base + 8) :=
     (ExecRCodeDist.of_demonicExec hex_init).congr_dist (by simp [s_init]) le_rfl
-  refine ⟨PMF.pure s_init, hex_dist, ⟨fun t ht => ?_, ⟨x₀.mem, fun t ht => ?_⟩⟩, fun t ht => ?_⟩
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
-    subst ht
-    exact hrep_y
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
-    subst ht
-    exact hbel_y
-  · rw [PMF.support_pure, Set.mem_singleton_iff] at ht
-    subst ht
-    exact hbel_y
+  refine ⟨PMF.pure s_init, hex_dist, ⟨Probability.PMF.forall_mem_support_pure.mpr hrep_y,
+    ⟨x₀.mem, Probability.PMF.forall_mem_support_pure.mpr hbel_y⟩⟩,
+    Probability.PMF.forall_mem_support_pure.mpr hbel_y⟩
 
 private theorem obliviousImpl_steps_exec {U V w base : ℕ}
     (hw2 : Fits w 2) (hU_pos : 0 < U) (hU : Fits w U) (hV : V ≤ 2 ^ w)
@@ -534,11 +528,8 @@ private theorem obliviousImpl_steps_exec {U V w base : ℕ}
     ν₀.map SeqROutcome.ofLatentRState
   have hseq_inv₀ : EpochSeqInv V w base (EpochState.run V (EpochState.empty U) [])
       [] mem₀ ν_seq₀ := by
-    refine ⟨fun t ht => ?_, fun hpos => ?_⟩
-    · dsimp only [ν_seq₀] at ht
-      rw [PMF.mem_support_map_iff] at ht
-      obtain ⟨u, hu, rfl⟩ := ht
-      exact ⟨hrep₀ u hu, rfl, hmem₀ u hu⟩
+    refine ⟨Probability.PMF.forall_mem_support_map.mpr fun u hu => ⟨hrep₀ u hu, rfl, hmem₀ u hu⟩,
+      fun hpos => ?_⟩
     · dsimp only [EpochState.run, EpochState.empty] at hpos
       rw [Dictionary.dom_empty, Finset.card_empty] at hpos
       exact absurd hpos (Nat.not_lt_zero 0)
@@ -556,9 +547,7 @@ private theorem obliviousImpl_steps_exec {U V w base : ℕ}
       ops (ν_final.map SeqROutcome.transcript) := by
     rw [(Dynamic.spec U V U).toObliviousSequenceSpec_contract_iff_of_hasStepFn
       (Dictionary.empty U) hvh]
-    intro out hout
-    rw [PMF.mem_support_map_iff] at hout
-    obtain ⟨t, ht, rfl⟩ := hout
+    refine Probability.PMF.forall_mem_support_map.mpr fun t ht => ?_
     have htr := (hinv_fin.1 t ht).2.1
     simpa only [EpochState.run_nil, EpochState.empty, List.nil_append] using htr
   refine ⟨ν_final, T_ops, hex_steps, hcontract, ?_⟩

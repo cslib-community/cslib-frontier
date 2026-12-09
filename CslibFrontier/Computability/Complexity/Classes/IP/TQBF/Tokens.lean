@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Protocol
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -366,9 +366,8 @@ theorem run_verifyAt_of_agreesAt_of_closed (f : QueryAt F → List F)
       rw [← eval_ofCoeffList, ofCoeffList_coeffsBelow (Nat.lt_succ_of_le
         ((e.natDegree_restrict_le r v).trans hD.1)), ArithQBF.eval_restrict]
     simp only [PMF.pure_bind, hlist, hval, ArithQBF.eval_op, ↓reduceIte]
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map]
-    simp only [Function.comp_def, ih hD.2 rest (hop _ _ _ _ he)]
-    exact PMF.bind_const _ _
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+    exact Probability.PMF.bind_map_eq_const_on_support fun _ _ => ih hD.2 rest (hop _ _ _ _ he) _
 
 /-- **Perfect completeness of the verifier on a stream of tokens.** A stateless prover whose reply
 to every query about a subformula all of whose variables lie in `xs` agrees with the honest reply

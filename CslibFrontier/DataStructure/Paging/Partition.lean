@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
@@ -1312,8 +1313,7 @@ private theorem uniformOfFinset_bind_hitOrPick_propagate {seen prev pages' prev'
           if x ∈ M then PMF.pure (M.erase x) else uniformErase M).bind fun M' =>
             (levelsLaw (decQuotas bs) M').map fun rest' =>
               ⟨pages', b.quota - 1, M'⟩ :: rest' := by
-        rw [PMF.bind_bind]
-        refine bind_congr_on_support _ _ _ fun M _ => ?_
+        refine (bind_bind_congr_on_support fun M _ => ?_).symm
         rw [← hitOrPick_map_erase]
         simp only [pmf_norm]
     _ = (uniformOfFinset ((pages' ∪ prev').powersetCard (b.quota - 1)) hne').bind fun M' =>
@@ -1385,9 +1385,7 @@ private theorem levelsLaw_map_dropZeroQuota_of_any {k : ℕ} {seen prev : Finset
     simp only [dropZeroQuota, levelsLaw_cons hne, pmf_norm]
     by_cases hr : bs.any (fun x => decide (x.quota = 0)) = true
     · simp only [hr, ↓reduceIte]
-      rw [← PMF.bind_const (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne)
-        (levelsLaw (dropZeroQuota PartBlock.quota bs) ∅)]
-      refine bind_congr_on_support _ _ _ fun M hM => ?_
+      refine bind_eq_const_on_support fun M hM => ?_
       obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
       rw [← ih (hMcard.symm ▸ hrest) hMseen hr, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
       refine bind_congr_on_support _ _ _ fun rest hrest_supp => ?_

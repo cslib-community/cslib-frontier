@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Data.Finset.Basic
@@ -845,9 +846,7 @@ private theorem runExtracted_noteForger_eq
       ProbComp.eval (toExtractedExecution <$> runExtractedConservation com tag S A) := by
   simp only [runExtracted, runExtractedConservation, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_pure]
-  rw [PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
-  dsimp only
+  refine (Probability.PMF.map_bind_congr_on_support fun ⟨pk, sk⟩ _ => ?_).symm
   let represent : List (Request Nullifier Context Opening Commitment Sig × Option Sig) →
       List (Request Nullifier Context Opening Commitment Sig) ×
         List (Payload (Credit.Note Nullifier Context) Opening × Sig) :=
@@ -904,9 +903,9 @@ private theorem runExtracted_noteForger_eq
         rfl
     rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, ← hsim, PMF.bind_map]
     simp only [PMF.map, ProbOracleComp.runWith_pure, Function.comp_def]
-  rw [hrun, PMF.bind_map, PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨ctx, log⟩ _ => ?_
-  simp [toExtractedExecution, represent]
+  rw [hrun]
+  exact (Probability.PMF.map_bind_eq_bind_map_on_support fun ⟨ctx, log⟩ _ => by
+    simp [toExtractedExecution, represent]).symm
 
 private theorem extractedConservationAccept_imp_extractedAccept
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]

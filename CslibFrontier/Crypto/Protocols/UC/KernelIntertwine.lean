@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -120,15 +121,12 @@ theorem eval_run_eq_of_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M�
     (hinit : ∀ s ∈ M₂.init.eval.support, Inv s)
     (program : ProbOracleComp E α) :
     (M₁.run program).eval = (M₂.run program).eval := by
-  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, init, PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
-  have h := congrArg (PMF.map Prod.fst)
-    (closeEval_runFrom_kernel M₁ M₂ Inv μ step keep program s (hinit s hs))
-  have hc : ∀ y : α × M₂.State,
-      (μ y.2).map (Prod.fst ∘ fun s₁ => (y.1, s₁)) = PMF.pure y.1 :=
-    fun y => PMF.bind_const (μ y.2) (PMF.pure y.1)
-  simp only [PMF.map_bind, PMF.map_comp, hc] at h
-  exact h
+  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, init]
+  refine Probability.PMF.bind_bind_congr_on_support fun s hs =>
+    (PMF.map_bind ..).symm.trans <| (congrArg (PMF.map Prod.fst)
+      (closeEval_runFrom_kernel M₁ M₂ Inv μ step keep program s (hinit s hs))).trans <|
+    Probability.PMF.map_bind_congr_on_support fun y _ =>
+      (PMF.map_comp ..).trans (PMF.bind_const (μ y.2) (PMF.pure y.1))
 
 end Machine
 

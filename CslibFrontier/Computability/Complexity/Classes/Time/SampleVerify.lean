@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Compo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Sampling a random string and running a verifier, within explicit time
@@ -90,8 +90,8 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   have hsecond₁ (a : α) : ∀ word ∈ (ProbComp.eval (M₁.runClosed (t₁ a) (enc a))).support,
       ∀ final ∈ (ProbComp.eval (MultiTapePTM.pairSampler.runClosedConfigFrom (t₂ a)
         (MultiTapePTM.pairSampler.initialConfig word))).support, final.tapes.state = none := by
-    rw [hout₁ a, PMF.support_pure, Set.forall_mem_singleton]
-    exact MultiTapePTM.pairSampler_halted (enc a) (List.replicate (ℓ a) true)
+    exact hout₁ a ▸ Probability.PMF.forall_mem_support_pure.mpr
+      (MultiTapePTM.pairSampler_halted (enc a) (List.replicate (ℓ a) true))
   let P₁₂ := MultiTapePTM.pairSampler.comp M₁ false
   let t₁₂ (a : α) : ℕ := t₁ a + (t₁ a + 4 + t₂ a)
   have heval₁₂ (a : α) : ProbComp.eval (P₁₂.runClosed (t₁₂ a) (enc a)) =
@@ -109,8 +109,7 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   have hsecond₂ (a : α) : ∀ word ∈ (ProbComp.eval (P₁₂.runClosed (t₁₂ a) (enc a))).support,
       ∀ final ∈ (ProbComp.eval (M₃.runClosedConfigFrom (t₃ a) (M₃.initialConfig word))).support,
       final.tapes.state = none := by
-    rw [heval₁₂ a, PMF.support_map, Set.forall_mem_image]
-    exact fun w hw =>
+    exact heval₁₂ a ▸ Probability.PMF.forall_mem_support_map.mpr fun w hw =>
       MultiTapePTM.ofDeterministic_halted tm₃
         (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).1
   let P := M₃.comp P₁₂ false
@@ -121,10 +120,9 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
   have heval (a : α) : ProbComp.eval (P.runClosed (total a) (enc a)) =
       (BitString.uniformList (ℓ a)).map fun w => [V (a, w)] := by
     rw [MultiTapePTM.eval_comp P₁₂ M₃ false (enc a) (t₁₂ a) (t₃ a) (hhalt₁₂ a) (hsecond₂ a),
-      Probability.PMF.monad_bind_eq_bind, heval₁₂ a, PMF.bind_map, ← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun w hw => ?_
-    simp only [Function.comp_apply]
-    rw [MultiTapePTM.eval_runClosed_ofDeterministic]
+      Probability.PMF.monad_bind_eq_bind, heval₁₂ a, PMF.bind_map]
+    refine Probability.PMF.bind_eq_map_on_support fun w hw => ?_
+    rw [Function.comp_apply, MultiTapePTM.eval_runClosed_ofDeterministic]
     exact congrArg PMF.pure (hrun₃ a w (BitString.mem_support_uniformList_iff.mp hw)).2
   -- the composed clock is within `c * B a + c`
   have hle (a : α) : total a ≤ (6 * c₁ + c₃ + 14) * B a + (6 * c₁ + c₃ + 14) := by

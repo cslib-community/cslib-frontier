@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Exten
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Finite-control timed composition and polynomial envelopes
@@ -216,8 +216,7 @@ theorem bind {first : α → ProbComp β} {second : β → ProbComp γ} {t₂ : 
       ∀ final ∈ (ProbComp.eval
         (m₂.runClosedConfigFrom (t₂' a) (m₂.initialConfig word))).support,
         final.tapes.state = none := by
-    intro word hword final hfinal
-    obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hout₁ ▸ hword)
+    refine hout₁ ▸ Probability.PMF.forall_mem_support_map.mpr fun b hb final hfinal => ?_
     rw [m₂.eval_runClosedConfigFrom_eq_of_halted _ (ht₂ a b hb) (hm₂ b).2] at hfinal
     exact (hm₂ b).2 final hfinal
   have hstep : 2 * t₁ a + t₂' a + 4 = t₁ a + (t₁ a + 4 + t₂' a) := by omega
@@ -228,11 +227,10 @@ theorem bind {first : α → ProbComp β} {second : β → ProbComp γ} {t₂ : 
   change (ProbComp.eval (first a)).bind (fun b => (ProbComp.eval (second b)).map output) =
     (ProbComp.eval (m₁.runClosed (t₁ a) (input a))).bind
       (fun word => ProbComp.eval (m₂.runClosed (t₂' a) word))
-  rw [← hout₁, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun b hb => ?_
-  dsimp only [Function.comp_def]
+  rw [← hout₁]
+  refine (Probability.PMF.bind_map_congr_on_support fun b hb => ?_).symm
   rw [m₂.eval_runClosed_eq_of_halted (middle b) (ht₂ a b hb) (hm₂ b).2]
-  exact (hm₂ b).1
+  exact (hm₂ b).1.symm
 
 /-- Sequential composition of finite-control length-indexed budgets when the second step profile
 is monotone. -/

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -697,16 +698,15 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
     · cases x with
       | params =>
         erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
-        simp only [dhCorruptedKernel, KeGroupState.input, PMF.bind_map, PMF.map_comp,
-          Function.comp_def]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+        simp only [dhCorruptedKernel, KeGroupState.input, PMF.map_comp]
+        refine Probability.PMF.bind_map_congr_on_support fun e _ => ?_
         erw [dhRealMachine_handle_params _ _ _ _ hi, Machine.closeEval_pure]
         rfl
       | key =>
         erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
         have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
-        simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def, hdesc]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
+        simp only [dhCorruptedKernel, PMF.map_comp, hdesc]
+        refine Probability.PMF.bind_map_congr_on_support fun e he => ?_
         erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure]
         apply congrArg PMF.pure
         have hpeer : 1 - i ∈ C := fin2_peer_mem hC hi
@@ -752,18 +752,17 @@ private theorem dhCorrupted_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
               DhState.started, DuplexState.get, DuplexState.set, AuthSlot.submit,
               KeGroupState.input, KeState.input, KeState.setReq, KeGroupState.req, hi, hreq]
   · erw [Machine.closeEval_pure, PMF.pure_bind]
-    simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+    simp only [dhCorruptedKernel, PMF.map_comp]
+    refine Probability.PMF.bind_map_congr_on_support fun e _ => ?_
     erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure]; rfl
   · erw [dhIdealMachine_handle_net_params, Machine.closeEval_pure, PMF.pure_bind]
-    simp only [dhCorruptedKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+    simp only [dhCorruptedKernel, PMF.map_comp]
+    refine Probability.PMF.bind_map_congr_on_support fun e _ => ?_
     erw [dhRealMachine_handle_net_params, Machine.closeEval_pure]; rfl
-  · erw [dhIdealMachine_handle_net_duplex, dhCorruptedKernel, PMF.bind_map, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
+  · erw [dhIdealMachine_handle_net_duplex, dhCorruptedKernel, PMF.bind_map]
+    refine (Probability.PMF.bind_map_congr_on_support fun e he => Eq.symm ?_).symm
     obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
-    erw [dhRealMachine_handle_net_duplex, Machine.closeEval_pure]
+    erw [Function.comp_apply, dhRealMachine_handle_net_duplex, Machine.closeEval_pure]
     change
       (let step := DuplexState.routed (fun _ _ => true) C a (toRealState F κ C e sim ke).2
        PMF.pure ((Sum.inr (Sum.inr step.1) : DhRealR F),

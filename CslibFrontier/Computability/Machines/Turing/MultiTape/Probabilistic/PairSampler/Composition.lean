@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Preparing, sampling and replaying a fixed number of coins
@@ -73,16 +73,15 @@ theorem comp_pairSampler_of_computesInTimeAndSpace {kp kr : ℕ} {P R : Type}
   have hrs : ∀ word ∈ (ProbComp.eval (pairSampler.runClosed sampleTime input)).support,
       ∀ final ∈ (ProbComp.eval ((ofDeterministic replay).runClosedConfigFrom tr
         ((ofDeterministic replay).initialConfig word))).support, final.tapes.state = none := by
-    rw [hsample, PMF.support_map, Set.forall_mem_image]
-    exact fun w hw => ofDeterministic_halted replay
-      ((hr w (BitString.length_of_mem_support_uniformList hw)).runFrom_of_le le_rfl).1
+    exact hsample ▸ Probability.PMF.forall_mem_support_map.mpr fun w hw =>
+      ofDeterministic_halted replay
+        ((hr w (BitString.length_of_mem_support_uniformList hw)).runFrom_of_le le_rfl).1
   have hiHalt := comp_halted pairSampler (ofDeterministic replay) true input sampleTime tr hs hrs
   have hiLaw : ProbComp.eval (inner.runClosed innerTime input) =
       (BitString.uniformList budget).map f := by
     rw [eval_comp pairSampler (ofDeterministic replay) true input sampleTime tr hs hrs,
-      Probability.PMF.monad_bind_eq_bind, hsample, PMF.bind_map, ← PMF.bind_pure_comp]
-    apply Probability.PMF.bind_congr_on_support
-    intro w hw
+      Probability.PMF.monad_bind_eq_bind, hsample, PMF.bind_map]
+    refine Probability.PMF.bind_eq_map_on_support fun w hw => ?_
     simp only [Function.comp_apply, eval_runClosed_ofDeterministic,
       ((hr w (BitString.length_of_mem_support_uniformList hw)).runFrom_of_le le_rfl).2]
   have hiSpace : inner.toNTM.RunsInSpace input
@@ -90,9 +89,8 @@ theorem comp_pairSampler_of_computesInTimeAndSpace {kp kr : ℕ} {P R : Type}
     apply (runsInSpace_toNTM_comp pairSampler (ofDeterministic replay) true
       (sourceSpace := 0) (consumerSpace := sr) (outputBound := width) hs (by simp) ?_ ?_).mono
     · simp
-    · rw [hsample, PMF.support_map, Set.forall_mem_image]
-      intro w hw
-      simp [width, BitString.length_of_mem_support_uniformList hw]
+    · exact hsample ▸ Probability.PMF.forall_mem_support_map.mpr fun w hw => by
+        simp [width, BitString.length_of_mem_support_uniformList hw]
     · rw [hsample, PMF.support_map, Set.forall_mem_image, toNTM_ofDeterministic]
       exact fun w hw => (hr w (BitString.length_of_mem_support_uniformList hw)).2.2
   have hpr := hp.runFrom_of_le le_rfl
@@ -104,8 +102,7 @@ theorem comp_pairSampler_of_computesInTimeAndSpace {kp kr : ℕ} {P R : Type}
       ∀ final ∈ (ProbComp.eval
         (inner.runClosedConfigFrom innerTime (inner.initialConfig word))).support,
       final.tapes.state = none := by
-    rw [hpLaw, PMF.support_pure, Set.forall_mem_singleton]
-    exact hiHalt
+    exact hpLaw ▸ Probability.PMF.forall_mem_support_pure.mpr hiHalt
   dsimp only
   rw [show 2 * tp + 4 + 2 * ((delimit y).length + budget + 1) + 4 + tr =
     tp + (tp + 4 + innerTime) by dsimp [innerTime, sampleTime, width]; omega]
@@ -116,9 +113,7 @@ theorem comp_pairSampler_of_computesInTimeAndSpace {kp kr : ℕ} {P R : Type}
       (time := tp) hpHalt
     · rw [toNTM_ofDeterministic]
       exact hp.2.2
-    · rw [hpLaw, PMF.support_pure, Set.forall_mem_singleton]
-      exact hlen.le
-    · rw [hpLaw, PMF.support_pure, Set.forall_mem_singleton]
-      exact hiSpace
+    · exact hpLaw ▸ Probability.PMF.forall_mem_support_pure.mpr hlen.le
+    · exact hpLaw ▸ Probability.PMF.forall_mem_support_pure.mpr hiSpace
 
 end Turing.MultiTapePTM

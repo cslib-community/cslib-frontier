@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
@@ -142,11 +142,9 @@ private theorem constLabelDistinguisher_real_eq_one {Observation Label Seed : â„
         (constLabelDistinguisher count outputBits labelFn hash) n = PMF.pure true := by
   simp only [pmf_norm, extractLabelsRealGame, extractLabelsReal, extractLabels,
     constLabelDistinguisher, OracleComp.replicate_map]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun xs hxs => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun xs hxs => ?_
   have hlen : xs.length = count n := ((ProbComp.mem_support_replicate_iff _ _ _).mp hxs).1
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun key _ => ?_).trans
-    (PMF.bind_const _ _)
+  refine Probability.PMF.bind_eq_const_on_support fun key _ => ?_
   have hmap : (List.map (fun obs => (obs, labelFn n)) xs).map Prod.snd =
       List.replicate (count n) (labelFn n) := by
     simp only [List.map_map, Function.comp_def, List.map_const', hlen]

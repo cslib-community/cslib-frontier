@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Handler reductions and exact corrupted-session simulation for multi-session DHKE
@@ -269,8 +270,7 @@ theorem eval_runFrom_parFinLazy_discard_query {SID α β : Type} [DecidableEq SI
       erw [PMF.pure_bind]
     | none =>
       rw [closeEval_parFinLazy_handle_unit_none read hdet sid s hs]
-      erw [PMF.bind_map, PMF.bind_const]
-      rfl
+      exact Probability.PMF.bind_map_eq_const_on_support fun _ _ => rfl
   | query_bind q k ih =>
     cases hs : s sid with
     | some st =>
@@ -792,10 +792,8 @@ theorem dhMultiRealMachine_handle_inl_key (F : DecodablePrimeOrderGroupFamily)
   dsimp only [dhMultiReal, compose, hybridWrap, dhMultiProtocol, Machine.comp, StateT.run]
   simp only [hi, ↓reduceIte, dhMultiKeyStep, liftParty_bind, liftParty_sample]
   erw [Machine.closeEval_map, Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-    PMF.map_bind, ← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-  dsimp only [Function.comp_apply]
+    Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.map_bind]
+  refine Probability.PMF.bind_map_congr_on_support fun e _ => ?_
   by_cases hst : ((assocGet sm.sessions sid).getD {}).started i
   · simp only [hst, Bool.not_true, Bool.false_eq_true, ↓reduceIte, dhMultiRealKeyStep]
     erw [Machine.runFrom_bind, Machine.runFrom_query, corruptRouter_handle_inl_of_notMem C _ hi,
@@ -1080,10 +1078,9 @@ private theorem dhMultiIdealMachine_handle_inr_inr_inr (F : DecodablePrimeOrderG
   let ke' : KeGroupMultiState F SID := { ke with sessions := sessInit }
   rw [closeEval_dhMultiIdealMachine_inr_inr_inr_preamble]
   simp only [hne, ne_eq, not_false_eq_true, true_or, ↓reduceIte]
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_bind,
-    ← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-  dsimp only [dhMultiIdealDuplexStep, Function.comp_apply]
+  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_bind]
+  refine Probability.PMF.bind_eq_map_on_support fun e _ => ?_
+  dsimp only [dhMultiIdealDuplexStep]
   erw [PMF.pure_bind]
   dsimp only
   have hcur : (assocGet ke'.sessions (routedNetSID a)).getD ke'.emptySession =

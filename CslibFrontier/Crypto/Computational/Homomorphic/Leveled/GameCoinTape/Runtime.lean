@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.OutputBounds
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceScalar
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessBounds
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Component time and workspace for the complete modular leveled encryption game
@@ -211,20 +212,14 @@ private theorem exists_bounded_model (m : ModLeveledPrimitiveParameters) (qCh K 
       (BitString.uniformList m.keyCoins).map (evalK m.n) := by
     simp only [E, ProbComp.eval_map, BitString.eval_sampleList]
   refine ⟨E, adv, e, ch, keyLaw, ⟨?_, ?_, ?_⟩, ?_⟩
-  · intro k hk
-    rw [keyLaw] at hk
-    obtain ⟨s, hs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk
-    exact keys s (BitString.mem_support_uniformList_iff.mp hs)
+  · exact keyLaw ▸ Probability.PMF.forall_mem_support_map.mpr fun s hs =>
+      keys s (BitString.mem_support_uniformList_iff.mp hs)
   · intro pk _ b
     simp only [E, ProbComp.eval_map, BitString.eval_sampleList, true_and, eq_self]
-    intro ct hct
-    obtain ⟨s, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hct
-    exact List.length_take_le ..
+    exact Probability.PMF.forall_mem_support_map.mpr fun _ _ => List.length_take_le ..
   · intro artifact _
     simp only [adv, ProbComp.eval_map, BitString.eval_sampleList, true_and, eq_self]
-    intro c hc
-    obtain ⟨s, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
-    exact List.length_take_le ..
+    exact Probability.PMF.forall_mem_support_map.mpr fun _ _ => List.length_take_le ..
   · intro call h
     cases call with
     | key | guess => trivial

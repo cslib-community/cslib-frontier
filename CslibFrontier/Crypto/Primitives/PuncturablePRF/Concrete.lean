@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Equality
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -183,19 +184,16 @@ private theorem realGame_pprfLeafTest {κ n : ℕ} (hn : 0 < n)
       PMF.pure (pprfLeafTest hn R (packPPRF p.fst.copath p.snd))) = PMF.pure true := by
   obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
   subst hm
-  have hval (k : BitString κ) :
-      pprfLeafTest hn R (packPPRF (ggmPuncture G k xStar).copath (GGM.evalBits G k xStar)) =
-        true := by
-    rw [pprfLeafTest, pprfLeafBlockPair_packPPRF]
-    have hc := ggmPuncture_copath_last G m k xStar
-    have he := evalBits_last G m k xStar
-    simp only [Nat.succ_sub_one] at hc he ⊢
-    rw [hc, he]
-    cases hx : xStar ⟨m, Nat.lt_succ_self m⟩
-    · exact (hR _).2
-    · exact (hR _).1
-  simp only [pprfRealDist, PMF.bind_map, Function.comp_def, hval]
-  exact PMF.bind_const _ _
+  rw [pprfRealDist]
+  refine PMF.bind_map_eq_const_on_support fun k _ => congrArg PMF.pure ?_
+  rw [pprfLeafTest, pprfLeafBlockPair_packPPRF]
+  have hc := ggmPuncture_copath_last G m k xStar
+  have he := evalBits_last G m k xStar
+  simp only [Nat.succ_sub_one] at hc he ⊢
+  rw [hc, he]
+  cases hx : xStar ⟨m, Nat.lt_succ_self m⟩
+  · exact (hR _).2
+  · exact (hR _).1
 
 private theorem idealGame_pprfLeafTest_le {κ n c : ℕ} (hn : 0 < n)
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n)

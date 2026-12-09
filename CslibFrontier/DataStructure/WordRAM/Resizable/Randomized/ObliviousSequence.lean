@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.Randomized.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
 import CslibFrontier.Foundations.Analysis.ENNRealTsum
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -203,9 +203,8 @@ theorem ExecSteps.bounded {B : Basis} {r_ds k_init : ℕ}
   induction h with
   | nil _ _ => exact hbdd
   | cons hstep _ ih =>
-    refine ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht => ?_)
-    rw [PMF.support_map, Set.forall_mem_image]
-    exact fun q hq => ((hstep t ht).2.2.2.2 q hq).1
+    exact ih (Cslib.Probability.PMF.forall_mem_support_bind.mpr fun t ht =>
+      Cslib.Probability.PMF.forall_mem_support_map.mpr fun q hq => ((hstep t ht).2.2.2.2 q hq).1)
 
 /-- `ExecSteps` establishes resting frontier bounds `base ≤ t.data.frontier ≤
 base + spaceBound (prefOps ++ remOps)` and `t.data.regs P.baseReg = base` on `ν_final.support`. -/
@@ -523,13 +522,10 @@ theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
         C.initTime + (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) := by
   obtain ⟨ν₀, he_init, hinv, hcaller₀⟩ := C.init_exec hx₀ hfr₀ hpar hfit₀
   obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ := C.steps_exec ops ν₀ hv hfit_ops hinv
-  have hmap {Q : SeqROutcome C.Latent S.Result r_ds → Prop}
-      (hQ : ∀ u ∈ ν₀.support, Q (.ofLatentRState u)) (t)
-      (ht : t ∈ (ν₀.map SeqROutcome.ofLatentRState).support) : Q t :=
-    ((PMF.mem_support_map_iff _ _ _).mp ht).elim fun u ⟨hu, h⟩ => h ▸ hQ u hu
   exact ⟨ν₀, ν_final, T_ops, he_init, hcaller₀, hex, fun t ht =>
-    ⟨hex.bounded (hmap (C.bounded hinv)) t ht, hex.frontier_le (hmap (C.frontier_le hinv)) t ht,
-      hex.caller_mem (hmap hcaller₀) t ht⟩,
+    ⟨hex.bounded (Cslib.Probability.PMF.forall_mem_support_map.mpr (C.bounded hinv)) t ht,
+      hex.frontier_le (Cslib.Probability.PMF.forall_mem_support_map.mpr (C.frontier_le hinv)) t ht,
+      hex.caller_mem (Cslib.Probability.PMF.forall_mem_support_map.mpr hcaller₀) t ht⟩,
     hcontract, by simpa only [add_assoc, totalCharge] using add_le_add le_rfl hcost⟩
 
 /-- **End-to-end compiled flat-`RProgram` expected-time theorem (`seq_toExecRProgramDist`).** -/
@@ -794,20 +790,12 @@ private theorem toObliviousSequenceImpl_init_exec (C : StateTransitionImpl P D w
     rw [PMF.map_comp, PMF.map_comp]
     exact hseed θ
   · intro _
-    refine ⟨s₀, fun t ht => ?_⟩
-    simp only [PMF.mem_support_map_iff] at ht
-    obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := ht
-    rfl
-  · intro t ht
-    rw [PMF.mem_support_map_iff] at ht
-    obtain ⟨p, hp, rfl⟩ := ht
-    obtain ⟨hrep, hpot, _⟩ := hsupp p hp
-    exact ⟨rfl, rfl, hrep, hpot⟩
-  · intro t ht
-    rw [PMF.mem_support_map_iff] at ht
-    obtain ⟨p, hp, rfl⟩ := ht
-    obtain ⟨_, _, hcaller⟩ := hsupp p hp
-    exact hcaller
+    exact ⟨s₀, Cslib.Probability.PMF.forall_mem_support_map.mpr <|
+      Cslib.Probability.PMF.forall_mem_support_map.mpr fun _ _ => rfl⟩
+  · exact Cslib.Probability.PMF.forall_mem_support_map.mpr fun p hp => by
+      obtain ⟨hrep, hpot, _⟩ := hsupp p hp
+      exact ⟨rfl, rfl, hrep, hpot⟩
+  · exact Cslib.Probability.PMF.forall_mem_support_map.mpr fun p hp => (hsupp p hp).2.2
 
 private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D w base params s₀)
     (seqSpaceBound : List D.Op → ℕ) (seqPeakSpaceBound : List D.Op → D.Op → ℕ)

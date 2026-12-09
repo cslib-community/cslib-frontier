@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SupportCongr
 
 /-!
 # Decodable group-element ElGamal games and `INDCPAOn` without `valid` stand-ins
@@ -169,11 +169,9 @@ theorem computableInPolyTime_elGamalGroupValid {d : ℕ → F.Desc}
 elements under the identity word message encoding. -/
 theorem admitsGroupElementsOn_elGamalGroupValid (d : ℕ → F.Desc) :
     F.toPrimeOrderGroupFamily.AdmitsGroupElementsOn (fun n => PMF.pure (d n))
-      (fun _ m => m) (F.elGamalGroupValid d) := by
-  intro n d' hd' _ m₀ m₁ hv
-  simp only [PMF.support_pure, Set.mem_singleton_iff] at hd'
-  subst hd'
-  exact F.elemGuard_sound (d n) m₀ m₁ hv
+      (fun _ m => m) (F.elGamalGroupValid d) :=
+  fun n => Probability.PMF.forall_mem_support_pure.mpr fun _ m₀ m₁ hv =>
+    F.elemGuard_sound (d n) m₀ m₁ hv
 
 /-- **Group-element multiplicative ElGamal satisfies `Encryption.INDCPAOn` under DDH** for any
 `DecodablePrimeOrderGroupFamily` and polynomial-time group description family `d : ℕ → F.Desc`,

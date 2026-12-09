@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Seque
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -686,17 +686,16 @@ private theorem eval_runOracleConfigFrom_orElse (first : MultiTapePTM k₁ Bool 
         final.1.tapes.state = none := fun r hr hnot =>
     second_halted_of_fallback second oracle t₂ r hnot (hch r hr) (h₂ r hr)
   rw [initialConfig_orElse, orElse,
-    run_interpret_runOracleConfigFrom_seq _ _ _ _ t₁ _ s ?hfirst ?hsecond, hP1, PMF.bind_map]
+    run_interpret_runOracleConfigFrom_seq _ _ _ _ t₁ _ s ?hfirst ?hsecond, hP1]
   case hfirst =>
-    intro r hr
-    obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hP1 ▸ hr)
-    simp [liftCfg, embed₁, h₁ c hc]
+    rw [hP1]
+    exact Probability.PMF.forall_mem_support_map.2 fun c hc => by simp [liftCfg, embed₁, h₁ c hc]
   case hsecond =>
-    intro r hr final hfinal
-    obtain ⟨c, hc, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (hP1 ▸ hr)
-    exact halted_of_mem_support_contOracleResult second oracle t₂ c (ht₂ c hc)
-      (eval_runOracle_cont_start second oracle t₂ c (h₁ c hc) (ht₂ c hc) ▸ hfinal)
-  exact Probability.PMF.bind_congr_on_support _ _ _ fun r hr =>
+    rw [hP1]
+    exact Probability.PMF.forall_mem_support_map.2 fun c hc final hfinal =>
+      halted_of_mem_support_contOracleResult second oracle t₂ c (ht₂ c hc)
+        (eval_runOracle_cont_start second oracle t₂ c (h₁ c hc) (ht₂ c hc) ▸ hfinal)
+  exact Probability.PMF.bind_map_congr_on_support fun r hr =>
     congrArg (PMF.map (Prod.map Sequential.right id))
       (eval_runOracle_cont_start second oracle t₂ r (h₁ r hr) (ht₂ r hr))
 
@@ -824,10 +823,8 @@ private theorem runClosed_oracle_halted {k : ℕ} {S : Type} (M : MultiTapePTM k
     ∀ r ∈ (ProbOracleComp.runWith (fun q : Empty × List Bool => q.1.elim)
         (M.runOracleConfigFrom t (M.initialConfig input)) ()).support,
       r.1.tapes.state = none := by
-  intro r hr
-  rw [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hr
-  obtain ⟨c, hc, rfl⟩ := hr
-  exact hM c hc
+  rw [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample]
+  exact Probability.PMF.forall_mem_support_map.2 hM
 
 end OrElse
 
@@ -903,10 +900,9 @@ theorem eval_runOracle_orElse :
         else ProbOracleComp.runWith oracle (second.runOracle t₂ input) s' := by
   rw [runOracle_eq_map, ProbOracleComp.runWith_map,
     OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂,
-    runOracle_eq_map, ProbOracleComp.runWith_map, PMF.bind_map, PMF.map_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-  rcases r with ⟨c₁, s₁⟩
-  simp only [Function.comp_apply, Prod.map_apply, OrElse.contOracleResult, PMF.map_comp]
+    runOracle_eq_map, ProbOracleComp.runWith_map]
+  refine Probability.PMF.map_bind_eq_bind_map_on_support fun ⟨c₁, s₁⟩ hr => ?_
+  simp only [Prod.map_apply, OrElse.contOracleResult, PMF.map_comp]
   split_ifs with hacc
   · rw [PMF.pure_map]; rfl
   · have hEq : ({ tapes := (second.initialConfig input).tapes, channels := c₁.channels } :

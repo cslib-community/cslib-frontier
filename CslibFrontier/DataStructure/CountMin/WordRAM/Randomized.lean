@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.CountMin.Probability
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Probability.PMF.SupportCongr
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.UpdateSimp
@@ -583,10 +584,8 @@ theorem initRand_wordRAM_accuracy {w base d w₀ M : ℕ} [NeZero d]
     rw [hst] at hrep₁
     refine ⟨y₀, y₁, traces, rfl, hout, hexec, hrep₁, by rw [← hcost]; exact htot,
       CountMin.frequency_le_estimate_run _ s q⟩
-  · intro a ha
-    rw [PMF.mem_support_map_iff] at ha
-    rcases ha with ⟨cfg, _, rfl⟩
-    exact CountMin.frequency_le_estimate_run _ s q
+  · exact Cslib.Probability.PMF.forall_mem_support_map.2 fun _ _ =>
+      CountMin.frequency_le_estimate_run _ s q
   · classical
     have hlaw : ((runRand w (initRandCodeStandard.program rBase) (initRandSteps d M + 1)
         (.running ⟨0, x⟩)).eval).map (sketchAnswer base d w₀ M hM s q) =
