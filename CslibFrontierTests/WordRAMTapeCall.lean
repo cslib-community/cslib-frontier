@@ -136,6 +136,20 @@ private def sliceCallerRegs : Fin 10 → ℕ := ![77, 88, 99, 1, 2, 4, 1, 6, 55,
 private def sliceCaller : Program singleSig .additive 10 :=
   compileCall sliceAdapters sliceRegMap sliceCallee 0 ++ [.halt]
 
+private theorem sliceAdapters_valid : AdaptersValid sliceAdapters sliceRegMap sliceCallerRegs := by
+  refine ⟨fun a b h => Fin.ext (by simpa [sliceRegMap] using h), ?_, ?_, ?_, ?_⟩
+  · exact fun i c => by cases i <;> fin_cases c <;>
+      simp [sliceAdapters, TapeAdapter.fixedSlice, TapeAdapter.tailSlice, sliceRegMap]
+  · exact fun i c => by cases i <;> fin_cases c <;>
+      simp [sliceAdapters, TapeAdapter.fixedSlice, TapeAdapter.tailSlice, sliceRegMap]
+  · exact fun i j r hr => by
+      cases i <;> cases j <;> simp only [sliceAdapters, TapeAdapter.fixedSlice,
+        TapeAdapter.tailSlice, Set.mem_insert_iff, Set.mem_singleton_iff] at hr ⊢ <;>
+        rcases hr with rfl | rfl <;> decide
+  · exact fun i j hij hwi _ idx ⟨hi, hj⟩ => by
+      cases i <;> cases j <;> simp [sliceSig, TapeMode.canWrite, sliceAdapters,
+        TapeAdapter.fixedSlice, TapeAdapter.tailSlice, sliceCallerRegs] at hij hwi hi hj <;> omega
+
 example {callerPost : TapeStore Unit → Prop}
     (hdone : ∀ y : Data Unit 10,
       (y.tapes ()).Bounded → (y.tapes ()).frontier = 6 →
@@ -145,23 +159,6 @@ example {callerPost : TapeStore Unit → Prop}
     DemonicHaltsPeak 8 sliceCaller ⟨0, ⟨sliceCallerRegs, fun _ => sliceCallerTape⟩⟩
       (fun fin peak => callerPost fin ∧ peak () ≤ 7) (3 + 3 * 10 + 1) := by
   let x : Data Unit 10 := ⟨sliceCallerRegs, fun _ => sliceCallerTape⟩
-  have hvalid : AdaptersValid sliceAdapters sliceRegMap x.regs := by
-    refine ⟨fun a b h => Fin.ext (by simpa [sliceRegMap] using h), ?_, ?_, ?_, ?_⟩
-    · intro i c
-      cases i <;> fin_cases c <;>
-        simp [sliceAdapters, TapeAdapter.fixedSlice, TapeAdapter.tailSlice, sliceRegMap]
-    · intro i c
-      cases i <;> fin_cases c <;>
-        simp [sliceAdapters, TapeAdapter.fixedSlice, TapeAdapter.tailSlice, sliceRegMap]
-    · intro i j r hr
-      cases i <;> cases j <;>
-        simp only [sliceAdapters, TapeAdapter.fixedSlice, TapeAdapter.tailSlice,
-          Set.mem_insert_iff, Set.mem_singleton_iff] at hr ⊢ <;>
-        rcases hr with rfl | rfl <;> decide
-    · intro i j hij hwi _ idx ⟨hi, hj⟩
-      cases i <;> cases j <;>
-        simp [sliceSig, TapeMode.canWrite, sliceAdapters, TapeAdapter.fixedSlice,
-          TapeAdapter.tailSlice, x, sliceCallerRegs] at hij hwi hi hj <;> omega
   have hinv : ∀ i, (sliceAdapters i).inv x := by
     intro i
     cases i <;>
@@ -179,7 +176,7 @@ example {callerPost : TapeStore Unit → Prop}
       sliceCallerRegs, Fits]
     omega
   refine compileCall_sound sliceAdapters sliceRegMap (dilation := 3) (by decide)
-    (fun i => by cases i <;> decide) hvalid hinv ⟨[], [.halt], rfl, rfl⟩
+    (fun i => by cases i <;> decide) sliceAdapters_valid hinv ⟨[], [.halt], rfl, rfl⟩
     (hcal.mono hhead le_rfl)
     fun y _ callPeak ⟨hout, htailFin, htailPeak⟩ _ hframe hpeak =>
       .halt (by simp [sliceCaller]) ?_

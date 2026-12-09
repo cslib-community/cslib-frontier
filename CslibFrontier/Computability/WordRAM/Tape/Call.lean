@@ -208,15 +208,14 @@ private theorem contains_lowerBody (curPc k : ℕ) {l : Program σ_c B r_c} {ins
     cases k with
     | zero =>
       cases hk
-      refine ⟨[], lowerBody adapters regMap targetPc exitPc
-        (curPc + compiledInstrWidth adapters regMap instr) tl, ?_, rfl⟩
-      simp [lowerBody, offsetAt]
+      exact ⟨[], lowerBody adapters regMap targetPc exitPc
+        (curPc + compiledInstrWidth adapters regMap instr) tl, by simp [lowerBody, offsetAt], rfl⟩
     | succ k =>
       obtain ⟨pre, post, hsplit, hlen⟩ := ih (curPc + compiledInstrWidth adapters regMap hd) k hk
-      refine ⟨lowerInstr adapters regMap targetPc exitPc curPc hd ++ pre, post, ?_, ?_⟩
-      · simp only [lowerBody, hsplit, List.append_assoc, List.map_cons, offsetAt,
-          List.take_succ_cons, List.sum_cons, Nat.add_assoc]
-      · simp [length_lowerInstr, hlen, offsetAt]
+      exact ⟨lowerInstr adapters regMap targetPc exitPc curPc hd ++ pre, post,
+        by simp only [lowerBody, hsplit, List.append_assoc, List.map_cons, offsetAt,
+          List.take_succ_cons, List.sum_cons, Nat.add_assoc],
+        by simp [length_lowerInstr, hlen, offsetAt]⟩
 
 end Lowering
 
@@ -279,19 +278,28 @@ private theorem demonicHaltsPeak_exists_post {ι : Type*} [DecidableEq ι] {w bo
     obtain ⟨fin, _, hp⟩ := ih 0 _ (WordTape.push?_eq_some.mpr ⟨fits_zero _, rfl⟩)
     exact ⟨fin, _, hp⟩
 
-private theorem drop_init_peak {ι : Type*} [DecidableEq ι] {w bound pc : ℕ}
+private theorem init_peak_iff {ι : Type*} [DecidableEq ι] {w bound pc : ℕ}
     {σ : TapeSig ι} {B : Basis} {r : ℕ} {p : Program σ B r} {x : Data ι r}
-    {post : TapeStore ι → (ι → ℕ) → Prop}
-    (h : DemonicHaltsPeak w p ⟨pc, x⟩
-      (fun fin pk => post fin (fun t => max (x.tapes t).frontier (pk t))) bound) :
-    DemonicHaltsPeak w p ⟨pc, x⟩ post bound :=
-  h.le_peak.mono (fun _ pk ⟨hp, hle⟩ => by
-    rwa [show (fun t => max (x.tapes t).frontier (pk t)) = pk from
-      funext fun t => Nat.max_eq_right (hle t).1] at hp) le_rfl
+    {post : TapeStore ι → (ι → ℕ) → Prop} :
+    DemonicHaltsPeak w p ⟨pc, x⟩
+      (fun fin pk => post fin (fun t => max (x.tapes t).frontier (pk t))) bound ↔
+    DemonicHaltsPeak w p ⟨pc, x⟩ post bound := by
+  constructor <;> intro h <;> exact h.le_peak.mono (fun _ pk ⟨hp, hle⟩ => by
+    have heq : (fun t => max (x.tapes t).frontier (pk t)) = pk :=
+      funext fun t => Nat.max_eq_right (hle t).1
+    first | rwa [heq] at hp | rwa [heq]) le_rfl
 
 private theorem assoc_peak {ι_p : Type*} {p₁ p₂ p₃ : ι_p → ℕ} :
     (fun t => max (p₁ t) (max (p₂ t) (p₃ t))) = fun t => max (max (p₁ t) (p₂ t)) (p₃ t) :=
   funext fun _ => (Nat.max_assoc _ _ _).symm
+
+private theorem eq_max_of_other {ι_p : Type*} {x y : TapeStore ι_p} {k : ι_p} {pk : ι_p → ℕ}
+    (hother : ∀ t, t ≠ k → y t = x t) (hpk : ∀ t, pk t = (x t).frontier)
+    (hle : (y k).frontier ≤ (x k).frontier) (t : ι_p) :
+    pk t = max (x t).frontier (y t).frontier := by
+  rcases eq_or_ne t k with rfl | hne
+  · exact (hpk t).trans (Nat.max_eq_left hle).symm
+  · rw [hpk t, hother t hne, Nat.max_self]
 
 section SimHelpers
 
@@ -335,74 +343,49 @@ private theorem callPeak_of_eq {x y z : Data ι_p r_p} {cp₁ cp₂ : ι_c → �
 private theorem callPeak_step {k : ι_c} {x y z : Data ι_p r_p} {cp₂ : ι_c → ℕ} {pk₁ pk₂ : ι_p → ℕ}
     (hother_t : ∀ t, t ≠ (adapters k).target → y.tapes t = x.tapes t)
     (hother_v : ∀ j, j ≠ k → (adapters j).view y = (adapters j).view x)
-    (hpk₁_other : ∀ t, t ≠ (adapters k).target → pk₁ t = (x.tapes t).frontier)
-    (hmode : ((y.tapes (adapters k).target).frontier = (x.tapes (adapters k).target).frontier ∧
-        ((adapters k).view y).frontier = ((adapters k).view x).frontier ∧
-        pk₁ (adapters k).target = (x.tapes (adapters k).target).frontier) ∨
-      ((σ_c k).canGrow = true ∧
-        (y.tapes (adapters k).target).frontier = (x.tapes (adapters k).target).frontier + 1 ∧
-        ((adapters k).view y).frontier = ((adapters k).view x).frontier + 1 ∧
-        pk₁ (adapters k).target = (y.tapes (adapters k).target).frontier) ∨
-      ((σ_c k).canShrink = true ∧
-        (y.tapes (adapters k).target).frontier + 1 = (x.tapes (adapters k).target).frontier ∧
-        ((adapters k).view y).frontier + 1 = ((adapters k).view x).frontier ∧
-        pk₁ (adapters k).target = (x.tapes (adapters k).target).frontier))
+    (hdelta : (y.tapes (adapters k).target).frontier + ((adapters k).view x).frontier =
+      (x.tapes (adapters k).target).frontier + ((adapters k).view y).frontier)
+    (hpk₁ : ∀ t, pk₁ t = max (x.tapes t).frontier (y.tapes t).frontier)
+    (hgrow : (x.tapes (adapters k).target).frontier < (y.tapes (adapters k).target).frontier →
+      (σ_c k).canGrow = true)
+    (hres : (y.tapes (adapters k).target).frontier ≠ (x.tapes (adapters k).target).frontier →
+      (σ_c k).canGrow = true ∨ (σ_c k).canShrink = true)
     (hle : ((adapters k).view y).frontier ≤ cp₂ k) (h₂ : CallPeak adapters y z cp₂ pk₂) :
     CallPeak adapters x z (fun j => max ((adapters j).view x).frontier (cp₂ j))
       (fun t => max (pk₁ t) (pk₂ t)) := by
-  have huniqEq : ∀ {i}, (adapters i).target = (adapters k).target →
-      (∀ j, j ≠ i → (adapters j).target = (adapters k).target →
-        (σ_c j).canGrow = false ∧ (σ_c j).canShrink = false) →
-      ((σ_c k).canGrow = true ∨ (σ_c k).canShrink = true) → i = k := fun _ huniq hres =>
-    by_contra fun hik =>
-      have ⟨hg, hs⟩ := huniq k (Ne.symm hik) rfl
-      hres.elim (fun h => Bool.false_ne_true (hg.symm.trans h))
-        (fun h => Bool.false_ne_true (hs.symm.trans h))
+  have hstep {t i} (ht : (adapters i).target = t)
+      (huniq : ∀ j, j ≠ i → (adapters j).target = t →
+        (σ_c j).canGrow = false ∧ (σ_c j).canShrink = false) :
+      (y.tapes t).frontier + ((adapters i).view x).frontier =
+        (x.tapes t).frontier + ((adapters i).view y).frontier ∧
+      (((adapters i).view y).frontier ≤ cp₂ i ∨ (y.tapes t).frontier = (x.tapes t).frontier) := by
+    rcases eq_or_ne i k with rfl | hik
+    · exact ⟨ht ▸ hdelta, Or.inl hle⟩
+    · have hvf := congrArg WordTape.frontier (hother_v i hik)
+      have htf : (y.tapes t).frontier = (x.tapes t).frontier := by
+        rcases eq_or_ne t (adapters k).target with rfl | hne
+        · have ⟨hg, hs⟩ := huniq k hik.symm rfl
+          exact by_contra fun h => (hres h).elim (by simp [hg]) (by simp [hs])
+        · exact congrArg WordTape.frontier (hother_t t hne)
+      exact ⟨by omega, Or.inr htf⟩
   refine ⟨fun t => ?_, fun t hng => ?_, fun {t i} ht huniq => ?_, fun {t i} ht huniq => ?_⟩
-  · have hb := h₂.bounds t
-    rcases eq_or_ne t (adapters k).target with rfl | hne
-    · rcases hmode with ⟨hf, -, hp⟩ | ⟨-, hf, -, hp⟩ | ⟨-, hf, -, hp⟩ <;> omega
-    · rw [hother_t t hne] at hb
-      rw [hpk₁_other t hne]
-      omega
-  · have hng₂ := h₂.nonGrow_eq t hng
-    rcases eq_or_ne t (adapters k).target with rfl | hne
-    · have hk := hng k rfl
-      rcases hmode with ⟨hf, -, hp⟩ | ⟨hcg, -⟩ | ⟨-, hf, -, hp⟩
-      · omega
-      · exact absurd hcg (by simp [hk])
-      · omega
-    · rw [hother_t t hne] at hng₂
-      rw [hpk₁_other t hne, hng₂, Nat.max_self]
-  · have hup := h₂.unique_peak_le ht huniq
-    rcases eq_or_ne t (adapters k).target with rfl | hne
-    · rcases hmode with ⟨hf, hv, hp⟩ | ⟨hcg, hf, hv, hp⟩ | ⟨hcs, hf, hv, hp⟩
-      · rcases eq_or_ne i k with rfl | hik
-        · omega
-        · rw [hother_v i hik] at hup
-          omega
-      · rcases huniqEq ht huniq (Or.inl hcg) with rfl
-        omega
-      · rcases huniqEq ht huniq (Or.inr hcs) with rfl
-        omega
-    · have hik : i ≠ k := fun h => hne (h ▸ ht.symm)
-      rw [hother_t t hne, hother_v i hik] at hup
-      rw [hpk₁_other t hne]
-      omega
-  · have hd := h₂.unique_frontier_delta ht huniq
-    rcases eq_or_ne t (adapters k).target with rfl | hne
-    · rcases hmode with ⟨hf, hv, -⟩ | ⟨hcg, hf, hv, -⟩ | ⟨hcs, hf, hv, -⟩
-      · rcases eq_or_ne i k with rfl | hik
-        · omega
-        · rw [hother_v i hik] at hd
-          omega
-      · rcases huniqEq ht huniq (Or.inl hcg) with rfl
-        omega
-      · rcases huniqEq ht huniq (Or.inr hcs) with rfl
-        omega
-    · have hik : i ≠ k := fun h => hne (h ▸ ht.symm)
-      rw [hother_t t hne, hother_v i hik] at hd
-      exact hd
+  · have := h₂.bounds t
+    have := hpk₁ t
+    omega
+  · have := h₂.nonGrow_eq t hng
+    have := hpk₁ t
+    have hle_f : (y.tapes t).frontier ≤ (x.tapes t).frontier := by
+      rcases eq_or_ne t (adapters k).target with rfl | hne
+      · exact le_of_not_gt fun h => Bool.false_ne_true ((hng k rfl).symm.trans (hgrow h))
+      · exact (congrArg WordTape.frontier (hother_t t hne)).le
+    omega
+  · have := h₂.unique_peak_le ht huniq
+    have := hpk₁ t
+    have := hstep ht huniq
+    omega
+  · have := h₂.unique_frontier_delta ht huniq
+    have := (hstep ht huniq).1
+    omega
 
 private theorem param_regs_eq {x y : Data ι_p r_p} (hv : AdaptersValid adapters regMap x.regs)
     (hfr : CallFrame adapters regMap x y) (i : ι_c) {r : Fin r_p}
@@ -432,26 +415,19 @@ private theorem callFrame_of_mutates {i : ι_c} {allowed : Set (Fin r_p)} {x y :
     (hallow : ∀ r ∈ allowed, r ∈ Set.range regMap ∨ r ∈ (adapters i).scratch)
     (hmut : MutatesOnly (adapters i).target (σ_c i) (adapters i).owns allowed x y) :
     CallFrame adapters regMap x y := by
-  refine ⟨fun r hr hs => hmut.regs_eq r fun ha => (hallow r ha).elim hr (hs i), fun t ht => ?_,
-    fun t => ?_, fun t h => ?_, fun t ht => ?_, fun t idx hi => ?_⟩
-  · rcases eq_or_ne t (adapters i).target with rfl | hne
-    · exact hmut.readOnly_eq (Bool.eq_false_iff.mpr fun hw => ht i hw rfl)
-    · exact hmut.other_tapes t hne
-  · rcases eq_or_ne t (adapters i).target with rfl | hne
-    · exact hmut.width_eq
-    · rw [hmut.other_tapes t hne]
-  · rcases eq_or_ne t (adapters i).target with rfl | hne
-    · exact hmut.bounded h
-    · exact (hmut.other_tapes t hne).symm ▸ h
-  · rcases eq_or_ne t (adapters i).target with rfl | hne
-    · obtain ⟨hng, hns⟩ := ht i rfl
-      exact le_antisymm (hmut.frontier_le hng) (hmut.le_frontier hns)
-    · rw [hmut.other_tapes t hne]
-  · rcases eq_or_ne t (adapters i).target with rfl | hne
-    · cases hcw : (σ_c i).canWrite
-      · rw [hmut.readOnly_eq hcw]
-      · exact hmut.mem_eq idx (hi i hcw rfl)
-    · rw [hmut.other_tapes t hne]
+  have onTape {P : Prop} (t : ι_p) (heq : t = (adapters i).target → P)
+      (hne : y.tapes t = x.tapes t → P) : P :=
+    (eq_or_ne t (adapters i).target).elim heq fun h => hne (hmut.other_tapes t h)
+  refine ⟨fun r hr hs => hmut.regs_eq r fun ha => (hallow r ha).elim hr (hs i),
+    fun t ht => onTape t (fun h => h ▸ hmut.readOnly_eq
+      (Bool.eq_false_iff.mpr fun hw => ht i hw h.symm)) id,
+    fun t => onTape t (fun h => h ▸ hmut.width_eq) (congrArg _),
+    fun t h => onTape t (fun h' => h' ▸ hmut.bounded (h' ▸ h)) (· ▸ h),
+    fun t ht => onTape t (fun h => h ▸ le_antisymm (hmut.frontier_le (ht i h.symm).1)
+      (hmut.le_frontier (ht i h.symm).2)) (congrArg _),
+    fun t idx hi => onTape t (fun h => h ▸ match hcw : (σ_c i).canWrite with
+      | false => congrArg (·.mem idx) (hmut.readOnly_eq hcw)
+      | true => hmut.mem_eq idx (hi i hcw h.symm)) (· ▸ rfl)⟩
 
 private theorem transport_valid {x y : Data ι_p r_p} (hv : AdaptersValid adapters regMap x.regs)
     (hframe : CallFrame adapters regMap x y) :
@@ -494,38 +470,26 @@ private theorem other_adapter_preserved {i j : ι_c} {allowed : Set (Fin r_p)} {
 private theorem clearList_sound {pc contBound : ℕ} (regMap : Fin r_c → Fin r_p)
     {caller : Program σ_p B r_p} {l : List (Fin r_c)} {x : Data ι_p r_p}
     {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
+    (hnodup : l.Nodup) (hinj : Function.Injective regMap)
     (hp : Cslib.Program.Contains caller pc (l.map fun i => .op (.const (regMap i) 0)))
     (hcont : ∀ y, (∀ i ∈ l, y.regs (regMap i) = 0) →
       (∀ r, (∀ i ∈ l, r ≠ regMap i) → y.regs r = x.regs r) →
       y.tapes = x.tapes → DemonicHaltsPeak w caller ⟨pc + l.length, y⟩ post contBound) :
     DemonicHaltsPeak w caller ⟨pc, x⟩ post (l.length + contBound) := by
-  induction l generalizing pc x post with
-  | nil =>
-    have h0 := hcont x (fun _ h => nomatch h) (fun _ _ => rfl) rfl
-    simpa only [List.length_nil, Nat.add_zero, Nat.zero_add] using h0
+  induction l generalizing pc x with
+  | nil => simpa using hcont x (fun _ h => nomatch h) (fun _ _ => rfl) rfl
   | cons a tl ih =>
-    have hstep : (Op.const (σ := σ_p) (B := B) (regMap a) 0).eval w x = some (x.set (regMap a) 0) :=
-      Data.put_eq_some.mpr ⟨fits_zero w, rfl⟩
+    obtain ⟨ha, htl⟩ := List.nodup_cons.mp hnodup
     rw [List.length_cons, Nat.add_right_comm]
-    refine .op hp.head hstep (ih hp.cons_tail fun y hzero hkeep htapes => ?_)
-    have hzAll : ∀ i ∈ a :: tl, y.regs (regMap i) = 0 := by
-      intro i hi
-      rcases List.mem_cons.mp hi with rfl | htl
-      · by_cases hmem : ∃ j ∈ tl, regMap i = regMap j
-        · obtain ⟨j, hj, heq⟩ := hmem
-          exact heq ▸ hzero j hj
-        · push Not at hmem
-          simpa [Data.set] using hkeep (regMap i) hmem
-      · exact hzero i htl
-    have hkAll : ∀ r, (∀ i ∈ a :: tl, r ≠ regMap i) → y.regs r = x.regs r := by
-      intro r hr
+    refine .op hp.head (Data.put_eq_some.mpr ⟨fits_zero w, rfl⟩)
+      (init_peak_iff.mpr (ih htl hp.cons_tail fun y hzero hkeep htapes => ?_))
+    have hzAll i hi := (List.mem_cons.mp hi).elim
+      (fun h => h ▸ by simpa [Data.set] using hkeep (regMap a) fun j hj he => ha (hinj he ▸ hj))
+      (hzero i)
+    have hkAll r (hr : ∀ i ∈ a :: tl, r ≠ regMap i) : y.regs r = x.regs r := by
       rw [hkeep r fun i hi => hr i (List.mem_cons_of_mem a hi)]
       simp [Data.set, Function.update_of_ne (hr a List.mem_cons_self)]
-    have hc : DemonicHaltsPeak w caller ⟨pc + 1 + tl.length, y⟩ post contBound := by
-      simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm 1] using hcont y hzAll hkAll htapes
-    exact hc.le_peak.mono (fun _ pk ⟨hpost, hle⟩ => by
-      rwa [show (fun t => max (x.tapes t).frontier (pk t)) = pk from
-        funext fun t => Nat.max_eq_right (htapes ▸ (hle t).1)]) le_rfl
+    simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm 1] using hcont y hzAll hkAll htapes
 
 private theorem mul_step_le {a d b c : ℕ} (h : a ≤ d) : a + (d * b + c) ≤ d * (b + 1) + c := by
   rw [Nat.mul_succ]
@@ -542,19 +506,20 @@ private theorem views_of_frame_tapes {x y : Data ι_p r_p}
   (adapters j).view_congr (fun _ => param_regs_eq hv hfr j)
     (by rw [htapes]) (fun _ _ => by rw [htapes]) (fun hne => absurd (by rw [htapes]) hne)
 
-private theorem lift_read {slotPc nextPc dilation bound contBound : ℕ}
+private theorem lift_read {slotPc nextPc stepBound dilation bound contBound : ℕ}
     {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {code : Code σ_p B r_p} {d : Fin r_c} {i : ι_c} {v : ℕ}
+    {code : Code σ_p B r_p} {scratch : Set (Fin r_p)} {d : Fin r_c} {v : ℕ}
     {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
-    (hsteps : (adapters i).maxSteps ≤ dilation) (hnextPc : slotPc + code.size = nextPc)
+    (hsteps : stepBound ≤ dilation) (hnextPc : slotPc + code.size = nextPc)
+    (hscrSub : ∀ r ∈ scratch, ∃ i, r ∈ (adapters i).scratch)
     (hregs : ∀ c, x.regs (regMap c) = s.regs c)
     (htapes : (fun j => (adapters j).view x) = s.tapes)
     (hv : AdaptersValid adapters regMap x.regs) (hinv : ∀ j, (adapters j).inv x)
     (hc : Cslib.Program.Contains caller slotPc (code.assemble slotPc))
     (hex : CodeExecPeak w code x (fun y pk =>
       y.regs (regMap d) = v ∧ y.tapes = x.tapes ∧
-        (∀ r, r ≠ regMap d → r ∉ (adapters i).scratch → y.regs r = x.regs r) ∧
-        ∀ t, pk t = (x.tapes t).frontier) (adapters i).maxSteps)
+        (∀ r, r ≠ regMap d → r ∉ scratch → y.regs r = x.regs r) ∧
+        ∀ t, pk t = (x.tapes t).frontier) stepBound)
     (hcont : ∀ z, (∀ c, z.regs (regMap c) = Function.update s.regs d v c) →
       (fun j => (adapters j).view z) = s.tapes → (∀ j, (adapters j).inv z) →
       CallFrame adapters regMap x z →
@@ -571,7 +536,9 @@ private theorem lift_read {slotPc nextPc dilation bound contBound : ℕ}
   subst hpkEq
   rw [hnextPc]
   have hframe := callFrame_of_regs (adapters := adapters) (regMap := regMap)
-    (fun r hr hs => hkeep r (fun h => hr ⟨d, h.symm⟩) (hs i)) hzt
+    (fun r hr hs => hkeep r (fun h => hr ⟨d, h.symm⟩) fun h =>
+      let ⟨i, hi⟩ := hscrSub r h
+      hs i hi) hzt
   have hvi := views_of_frame_tapes hv hframe hzt
   have hveq : (fun j => (adapters j).view z) = fun j => (adapters j).view x :=
     funext fun j => (hvi j).1
@@ -579,156 +546,77 @@ private theorem lift_read {slotPc nextPc dilation bound contBound : ℕ}
     fun _ _ _ _ h₂ => ?_
   · rcases eq_or_ne c d with rfl | hne
     · simpa using hd
-    · rw [Function.update_of_ne hne, hkeep _ (fun h => hne (hv.regMap_inj h))
-        (hv.scratch_disjoint_regs i c), hregs c]
+    · rw [Function.update_of_ne hne, hkeep _ (hv.regMap_inj.ne hne) (fun h =>
+        let ⟨i, hi⟩ := hscrSub _ h
+        hv.scratch_disjoint_regs i c hi), hregs c]
   · rw [show (fun t => max (x.tapes t).frontier _) = _ from
       funext fun t => Nat.max_eq_right (hzt ▸ (h₂.bounds t).1)]
-    exact callPeak_of_eq hzt hveq (fun j => le_max_right _ _) h₂
+    exact callPeak_of_eq hzt hveq (fun _ => le_max_right _ _) h₂
 
 private theorem lift_mut [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
     {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {code : Code σ_p B r_p} {i : ι_c} {t' : WordTape}
-    {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
+    {code : Code σ_p B r_p} {i : ι_c} {dst : Option (Fin r_c × ℕ)}
+    {stepRel : WordTape → Prop} {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
     (hwi : (σ_c i).canWrite = true) (hsteps : (adapters i).maxSteps ≤ dilation)
     (hnextPc : slotPc + code.size = nextPc) (hregs : ∀ c, x.regs (regMap c) = s.regs c)
     (htapes : (fun j => (adapters j).view x) = s.tapes)
     (hv : AdaptersValid adapters regMap x.regs) (hinv : ∀ j, (adapters j).inv x)
     (hc : Cslib.Program.Contains caller slotPc (code.assemble slotPc))
     (hex : CodeExecPeak w code x (fun y pk =>
-      (adapters i).view y = t' ∧ (adapters i).inv y ∧
-        MutatesOnly (adapters i).target (σ_c i) (adapters i).owns (adapters i).scratch x y ∧
-        ((y.tapes (adapters i).target).frontier = (x.tapes (adapters i).target).frontier ∧
-            t'.frontier = ((adapters i).view x).frontier ∨
-          (σ_c i).canShrink = true ∧
-            (y.tapes (adapters i).target).frontier + 1 = (x.tapes (adapters i).target).frontier ∧
-            t'.frontier + 1 = ((adapters i).view x).frontier) ∧
-        ∀ t, pk t = (x.tapes t).frontier) (adapters i).maxSteps)
-    (hcont : ∀ z, (∀ c, z.regs (regMap c) = s.regs c) →
+      ∃ t', stepRel t' ∧ (adapters i).view y = t' ∧ (adapters i).inv y ∧
+        (∀ dv, dst = some dv → y.regs (regMap dv.1) = dv.2) ∧
+        MutatesOnly (adapters i).target (σ_c i) (adapters i).owns
+          (dst.elim (adapters i).scratch (fun dv => {regMap dv.1} ∪ (adapters i).scratch)) x y ∧
+        (y.tapes (adapters i).target).frontier + ((adapters i).view x).frontier =
+          (x.tapes (adapters i).target).frontier + t'.frontier ∧
+        ∀ t, pk t = max (x.tapes t).frontier (y.tapes t).frontier) (adapters i).maxSteps)
+    (hcont : ∀ t' z, stepRel t' →
+      (∀ c, z.regs (regMap c) = dst.elim s.regs (fun dv => Function.update s.regs dv.1 dv.2) c) →
       (fun j => (adapters j).view z) = (s.setTape i t').tapes → (∀ j, (adapters j).inv z) →
       CallFrame adapters regMap x z →
       (∀ u cp₂ pk₂, (∀ j, ((s.setTape i t').tapes j).frontier ≤ cp₂ j) →
         CallPeak adapters z u cp₂ pk₂ →
         CallPeak adapters x u (fun j => max (s.tapes j).frontier (cp₂ j))
-          (fun t => max (x.tapes t).frontier (pk₂ t))) →
+          (fun t => max (max (x.tapes t).frontier (z.tapes t).frontier) (pk₂ t))) →
       DemonicHaltsPeak w caller ⟨nextPc, z⟩
-        (fun fin pk₂ => post fin (fun t => max (x.tapes t).frontier (pk₂ t)))
+        (fun fin pk₂ =>
+          post fin (fun t => max (max (x.tapes t).frontier (z.tapes t).frontier) (pk₂ t)))
         (dilation * bound + contBound)) :
     DemonicHaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) := by
-  refine (hex.assemble_sound hc fun z pk₁ ⟨hvi, hinvi, hmut, hfr, hpk⟩ => ?_).mono (fun _ _ h => h)
-    (mul_step_le hsteps)
-  have hpkEq : pk₁ = fun t => (x.tapes t).frontier := funext hpk
+  refine (hex.assemble_sound hc fun z pk₁ ⟨t', hrel, hvi, hinvi, hdst, hmut, hdelta, hpk⟩ =>
+    ?_).mono (fun _ _ h => h) (mul_step_le hsteps)
+  have hpkEq : pk₁ = _ := funext hpk
   subst hpkEq
   rw [hnextPc]
-  have hallow : ∀ r ∈ (adapters i).scratch, r ∈ Set.range regMap ∨ r ∈ (adapters i).scratch :=
-    fun _ => Or.inr
-  refine hcont z (fun c => (hmut.regs_eq _ (hv.scratch_disjoint_regs i c)).trans (hregs c))
-    (funext fun j => ?_) (fun j => ?_) (callFrame_of_mutates hallow hmut)
-    fun u cp₂ pk₂ hle h₂ => ?_
-  · rcases eq_or_ne j i with rfl | hij
-    · simp [Data.setTape, hvi]
-    · simp only [Data.setTape, Function.update_of_ne hij, ← congrFun htapes j]
-      exact (other_adapter_preserved hij hwi hv hallow hmut).1
-  · rcases eq_or_ne j i with rfl | hij
-    · exact hinvi
-    · exact (other_adapter_preserved hij hwi hv hallow hmut).2 (hinv j)
-  · have hlei : ((adapters i).view z).frontier ≤ cp₂ i := by simpa [Data.setTape, hvi] using hle i
-    simpa only [← htapes] using callPeak_step hmut.other_tapes
-      (fun j hij => (other_adapter_preserved hij hwi hv hallow hmut).1)
-      (fun _ _ => rfl)
-      (hfr.elim (fun ⟨hf, hvf⟩ => Or.inl ⟨hf, hvi ▸ hvf, rfl⟩)
-        (fun ⟨hs, hf, hvf⟩ => Or.inr (Or.inr ⟨hs, hf, hvi ▸ hvf, rfl⟩))) hlei h₂
-
-private theorem lift_scalar {slotPc dilation bound contBound : ℕ}
-    {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {opP : Op σ_p B r_p} {d : Fin r_c} {v : ℕ} {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
-    (hdil : 1 ≤ dilation) (hv : AdaptersValid adapters regMap x.regs)
-    (hinv : ∀ j, (adapters j).inv x) (hregs : ∀ c, x.regs (regMap c) = s.regs c)
-    (htapes : (fun j => (adapters j).view x) = s.tapes)
-    (hpc : caller[slotPc]? = some (.op opP)) (heval : opP.eval w x = some (x.set (regMap d) v))
-    (hcont : ∀ z, (∀ c, z.regs (regMap c) = (s.set d v).regs c) →
-      (fun j => (adapters j).view z) = s.tapes → (∀ j, (adapters j).inv z) →
-      CallFrame adapters regMap x z →
-      (∀ u cp₂ pk₂, (∀ j, (s.tapes j).frontier ≤ cp₂ j) → CallPeak adapters z u cp₂ pk₂ →
-        CallPeak adapters x u (fun j => max (s.tapes j).frontier (cp₂ j))
-          (fun t => max (x.tapes t).frontier (pk₂ t))) →
-      DemonicHaltsPeak w caller ⟨slotPc + 1, z⟩
-        (fun fin pk₂ => post fin (fun t => max (x.tapes t).frontier (pk₂ t)))
-        (dilation * bound + contBound)) :
-    DemonicHaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) := by
-  refine (DemonicHaltsPeak.op hpc heval (bound := dilation * bound + contBound) ?_).mono
-    (fun _ _ h => h) (mul_step_le_right hdil)
-  have hfr : CallFrame adapters regMap x (x.set (regMap d) v) :=
-    callFrame_of_regs (fun r hr _ => by
-      simp only [Data.set, Function.update_of_ne fun h => hr ⟨d, h.symm⟩]) rfl
-  have hvi := views_of_frame_tapes hv hfr rfl
-  have hveq : (fun j => (adapters j).view (x.set (regMap d) v)) = fun j => (adapters j).view x :=
-    funext fun j => (hvi j).1
-  refine hcont (x.set (regMap d) v) (fun c => ?_) (hveq.trans htapes) (fun j => (hvi j).2 (hinv j))
-    hfr fun _ _ _ _ h₂ => ?_
-  · rcases eq_or_ne c d with rfl | hne
-    · simp [Data.set]
-    · simp [Data.set, Function.update_of_ne hne, Function.update_of_ne (hv.regMap_inj.ne hne),
-        hregs]
-  · rw [show (fun t => max (x.tapes t).frontier _) = _ from
-      funext fun t => Nat.max_eq_right (h₂.bounds t).1]
-    exact callPeak_of_eq (y := x.set (regMap d) v) rfl hveq (fun _ => le_max_right _ _) h₂
-
-private theorem lift_grow [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
-    {caller : Program σ_p B r_p} {x : Data ι_p r_p} {s : Data ι_c r_c}
-    {d : Fin r_c} {i : ι_c} {ht : (σ_c i).canGrow = true}
-    {post : TapeStore ι_p → (ι_p → ℕ) → Prop}
-    (hsteps : (adapters i).maxSteps ≤ dilation)
-    (hnextPc : slotPc + ((adapters i).grow (regMap d) ht).size = nextPc)
-    (hv : AdaptersValid adapters regMap x.regs) (hinv : ∀ j, (adapters j).inv x)
-    (hregs : ∀ c, x.regs (regMap c) = s.regs c)
-    (htapes : (fun j => (adapters j).view x) = s.tapes)
-    (hhr : (adapters i).headroom w x.regs ((s.tapes i).frontier + 1))
-    (hfit : Fits w ((s.tapes i).frontier + 1))
-    (hc : Cslib.Program.Contains caller slotPc (((adapters i).grow (regMap d) ht).assemble slotPc))
-    (hcont : ∀ v t' y, (s.tapes i).push? v = some t' →
-      (∀ c, y.regs (regMap c) = ((s.setTape i t').set d (s.tapes i).frontier).regs c) →
-      (fun j => (adapters j).view y) = (s.setTape i t').tapes → (∀ j, (adapters j).inv y) →
-      CallFrame adapters regMap x y →
-      (∀ u cp₂ pk₂, (∀ j, ((s.setTape i t').tapes j).frontier ≤ cp₂ j) →
-        CallPeak adapters y u cp₂ pk₂ →
-        CallPeak adapters x u (fun j => max (s.tapes j).frontier (cp₂ j))
-          (fun t => max (y.tapes t).frontier (pk₂ t))) →
-      DemonicHaltsPeak w caller ⟨nextPc, y⟩
-        (fun fin pk₂ => post fin (fun t => max (y.tapes t).frontier (pk₂ t)))
-        (dilation * bound + contBound)) :
-    DemonicHaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) := by
-  have hti : (adapters i).view x = s.tapes i := congrFun htapes i
-  have hex := (adapters i).grow_spec (ht := ht) (hv.scratch_disjoint_regs i d)
-    (hv.param_disjoint_regs i d) (hinv i) (hti ▸ hhr) (hti ▸ hfit)
-  refine (hex.assemble_sound hc fun y pk₁ ⟨v, t', hsp, hvi, hd, hinvi, hmut, hfr, hpk⟩ => ?_).mono
-    (fun _ _ h => h) (mul_step_le hsteps)
-  have hpkEq : pk₁ = fun t => (y.tapes t).frontier := funext hpk
-  subst hpkEq
-  rw [hnextPc]
-  have hwi : (σ_c i).canWrite = true := match σ_c i, ht with | .readWrite _, _ => rfl
-  have hallow : ∀ r ∈ ({regMap d} ∪ (adapters i).scratch),
-      r ∈ Set.range regMap ∨ r ∈ (adapters i).scratch :=
-    fun _ hr => hr.elim (fun he => Or.inl ⟨d, he.symm⟩) Or.inr
-  have hvf : ((adapters i).view y).frontier = ((adapters i).view x).frontier + 1 :=
-    hvi ▸ (WordTape.push?_eq_some.mp hsp).2 ▸ rfl
-  refine hcont v t' y (hti ▸ hsp) (fun c => ?_) (funext fun j => ?_) (fun j => ?_)
+  have hallow : ∀ r ∈ dst.elim (adapters i).scratch
+      (fun dv => {regMap dv.1} ∪ (adapters i).scratch),
+      r ∈ Set.range regMap ∨ r ∈ (adapters i).scratch := fun _ =>
+    match dst with
+    | none => .inr
+    | some dv => fun h => h.elim (fun he => .inl ⟨dv.1, he.symm⟩) .inr
+  have hoth {j} (hij : j ≠ i) := other_adapter_preserved hij hwi hv hallow hmut
+  have hrz c :
+      z.regs (regMap c) = dst.elim s.regs (fun dv => Function.update s.regs dv.1 dv.2) c :=
+    match dst, hmut, hdst with
+    | none, hm, _ => (hm.regs_eq _ (hv.scratch_disjoint_regs i c)).trans (hregs c)
+    | some d, hm, hd => (eq_or_ne c d.1).elim (fun h => h ▸ by simpa using hd d rfl) fun hne => by
+        rw [Option.elim_some, Function.update_of_ne hne]
+        exact (hm.regs_eq _ fun h => h.elim (fun he => hne (hv.regMap_inj he))
+          (hv.scratch_disjoint_regs i c)).trans (hregs c)
+  refine hcont t' z hrel hrz (funext fun j => ?_)
+    (fun j => (eq_or_ne j i).elim (fun h => h ▸ hinvi) fun hij => (hoth hij).2 (hinv j))
     (callFrame_of_mutates hallow hmut) fun _ cp₂ _ hle h₂ => ?_
-  · rcases eq_or_ne c d with rfl | hcd
-    · simp [Data.set, hd, hti]
-    · simp only [Data.set, Function.update_of_ne hcd]
-      exact (hmut.regs_eq _ fun ha =>
-        ha.elim (fun h => hcd (hv.regMap_inj h)) (hv.scratch_disjoint_regs i c)).trans (hregs c)
   · rcases eq_or_ne j i with rfl | hij
     · simp [Data.setTape, hvi]
-    · simp only [Data.setTape, Function.update_of_ne hij, ← congrFun htapes j]
-      exact (other_adapter_preserved hij hwi hv hallow hmut).1
-  · rcases eq_or_ne j i with rfl | hij
-    · exact hinvi
-    · exact (other_adapter_preserved hij hwi hv hallow hmut).2 (hinv j)
-  · have hlei : ((adapters i).view y).frontier ≤ cp₂ i := by simpa [Data.setTape, hvi] using hle i
-    simpa only [← htapes] using callPeak_step hmut.other_tapes
-      (fun j hij => (other_adapter_preserved hij hwi hv hallow hmut).1)
-      (fun t hne => by rw [hmut.other_tapes t hne]) (Or.inr (Or.inl ⟨ht, hfr, hvf, rfl⟩)) hlei h₂
+    · simpa only [Data.setTape, Function.update_of_ne hij, ← congrFun htapes j] using (hoth hij).1
+  · have hgrow hlt := Bool.eq_true_of_not_eq_false fun h => not_le_of_gt hlt (hmut.frontier_le h)
+    have hres
+        (hne : (z.tapes (adapters i).target).frontier ≠ (x.tapes (adapters i).target).frontier) :=
+      by_contra fun h => hne (le_antisymm
+        (hmut.frontier_le (Bool.eq_false_iff.mpr fun hg => h (Or.inl hg)))
+        (hmut.le_frontier (Bool.eq_false_iff.mpr fun hs => h (Or.inr hs))))
+    simpa only [← htapes] using callPeak_step hmut.other_tapes (fun _ hij => (hoth hij).1)
+      (hvi ▸ hdelta) (fun _ => rfl) hgrow hres (by simpa [Data.setTape, hvi] using hle i) h₂
 
 private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound contBound : ℕ}
     (adapters : ∀ i, TapeAdapter σ_p (σ_c i) B r_p) (regMap : Fin r_c → Fin r_p)
@@ -743,75 +631,75 @@ private theorem compileOp_sound [DecidableEq ι_c] {slotPc nextPc dilation bound
     (hc : Cslib.Program.Contains caller slotPc
       (lowerInstr adapters regMap targetPc exitPc slotPc (.op o)))
     (heval : o.eval w s = some y)
-    (hcont : ∀ z, (∀ c, z.regs (regMap c) = y.regs c) →
+    (hcont : ∀ z (pk₁ : ι_p → ℕ), (∀ c, z.regs (regMap c) = y.regs c) →
       (fun j => (adapters j).view z) = y.tapes → (∀ j, (adapters j).inv z) →
       CallFrame adapters regMap x z →
       (∀ u cp₂ pk₂, (∀ j, (y.tapes j).frontier ≤ cp₂ j) → CallPeak adapters z u cp₂ pk₂ →
         CallPeak adapters x u (fun j => max (s.tapes j).frontier (cp₂ j))
-          (fun t => max (x.tapes t).frontier (pk₂ t))) →
+          (fun t => max (pk₁ t) (pk₂ t))) →
       DemonicHaltsPeak w caller ⟨nextPc, z⟩
-        (fun fin pk₂ => post fin (fun t => max (x.tapes t).frontier (pk₂ t)))
+        (fun fin pk₂ => post fin (fun t => max (pk₁ t) (pk₂ t)))
         (dilation * bound + contBound)) :
     DemonicHaltsPeak w caller ⟨slotPc, x⟩ post (dilation * (bound + 1) + contBound) := by
+  have hti := congrFun htapes
+  have liftScalar {opP : Op σ_p B r_p} {d : Fin r_c} {v : ℕ} (hy : y = s.set d v)
+      (hnp : slotPc + 1 = nextPc) (hcp : Cslib.Program.Contains caller slotPc [.op opP])
+      (hev : opP.eval w x = some (x.set (regMap d) v)) := by
+    subst hy
+    exact lift_read (code := .op opP) (scratch := ∅) hdil hnp (fun _ => False.elim)
+      hregs htapes hv hinv hcp (CodeExecPeak.op hev ⟨by simp [Data.set], rfl,
+        fun _ hne _ => Function.update_of_ne hne _ _, fun _ => rfl⟩) (fun z => hcont z _)
   cases o with
   | const d v =>
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp heval
-    subst hnextPc
-    exact lift_scalar hdil hv hinv hregs htapes hc.head (by simp [Op.eval, Data.put, hf]) hcont
+    exact liftScalar rfl hnextPc hc (by simp [Op.eval, Data.put, hf])
   | copy d src =>
     cases heval
-    subst hnextPc
-    exact lift_scalar hdil hv hinv hregs htapes hc.head (by simp [Op.eval, hregs]) hcont
+    exact liftScalar rfl hnextPc hc (by simp [Op.eval, hregs])
   | alu f d args =>
     obtain ⟨v, ha, hp⟩ := Option.bind_eq_some_iff.mp heval
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hp
-    have ha' : B.interp w f (x.regs ∘ regMap ∘ args) = some v := by
-      simpa [Function.comp_def, hregs] using ha
-    subst hnextPc
-    exact lift_scalar hdil hv hinv hregs htapes hc.head (by simp [Op.eval, ha', Data.put, hf]) hcont
+    exact liftScalar rfl hnextPc hc (by simp [Op.eval, show B.interp w f (x.regs ∘ regMap ∘ args) =
+      some v by simpa [Function.comp_def, hregs] using ha, Data.put, hf])
   | load d i a =>
-    have hti : (adapters i).view x = s.tapes i := congrFun htapes i
     obtain ⟨v, hr, hp⟩ := Option.bind_eq_some_iff.mp heval
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hp
-    exact lift_read (hsteps i) hnextPc hregs htapes hv hinv hc
+    exact lift_read (hsteps i) hnextPc (fun _ h => ⟨i, h⟩) hregs htapes hv hinv hc
       ((adapters i).load_spec (hv.scratch_disjoint_regs i d) (hv.param_disjoint_regs i d)
-        (hv.scratch_disjoint_regs i a) (hinv i) (hti ▸ hhr i)
-        (by simpa [hregs, hti] using hr) hf) hcont
+        (hv.scratch_disjoint_regs i a) (hinv i) (hti i ▸ hhr i)
+        (by simpa [hregs, hti] using hr) hf) (fun z => hcont z _)
   | tapeLen d i =>
-    have hti : (adapters i).view x = s.tapes i := congrFun htapes i
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp heval
-    exact lift_read (hsteps i) hnextPc hregs htapes hv hinv hc
+    exact lift_read (hsteps i) hnextPc (fun _ h => ⟨i, h⟩) hregs htapes hv hinv hc
       ((adapters i).tapeLen_spec (hv.scratch_disjoint_regs i d) (hv.param_disjoint_regs i d)
-        (hinv i) (hti ▸ hhr i) (hti ▸ hf))
-      (fun z hrz => hcont z (by simpa [Data.set, hti] using hrz))
+        (hinv i) (hti i ▸ hhr i) (hti i ▸ hf))
+      (fun z hrz => hcont z _ (by simpa [Data.set, hti] using hrz))
   | tapeWidth d i =>
-    have hti : (adapters i).view x = s.tapes i := congrFun htapes i
     obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp heval
-    exact lift_read (hsteps i) hnextPc hregs htapes hv hinv hc
+    exact lift_read (hsteps i) hnextPc (fun _ h => ⟨i, h⟩) hregs htapes hv hinv hc
       ((adapters i).tapeWidth_spec (hv.scratch_disjoint_regs i d) (hv.param_disjoint_regs i d)
-        (hinv i) (hti ▸ hf))
-      (fun z hrz => hcont z (by simpa [Data.set, hti] using hrz))
+        (hinv i) (hti i ▸ hf))
+      (fun z hrz => hcont z _ (by simpa [Data.set, hti] using hrz))
   | store i ht a src =>
-    have hti : (adapters i).view x = s.tapes i := congrFun htapes i
     obtain ⟨t', hw, rfl⟩ := Option.map_eq_some_iff.mp heval
-    have hvf : t'.frontier = ((adapters i).view x).frontier :=
-      hti ▸ (WordTape.write?_eq_some.mp hw).2.2 ▸ rfl
-    exact lift_mut ht (hsteps i) hnextPc hregs htapes hv hinv hc
+    exact lift_mut (dst := none) (stepRel := (· = t')) ht (hsteps i) hnextPc hregs htapes hv hinv hc
       (((adapters i).store_spec (hv.scratch_disjoint_regs i a) (hv.scratch_disjoint_regs i src)
-        (hinv i) (hti ▸ hhr i) (by simpa [hregs, hti] using hw)).mono
-        (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ => ⟨h1, h2, h3, Or.inl ⟨hf, hvf⟩, hpk⟩) le_rfl) hcont
+        (hinv i) (hti i ▸ hhr i) (by simpa [hregs, hti] using hw)).mono
+        (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ => ⟨t', rfl, h1, h2, (fun _ h => nomatch h), h3,
+          (WordTape.write?_eq_some.mp hw).2.2 ▸ hti i ▸ hf ▸ rfl,
+          eq_max_of_other h3.other_tapes hpk hf.le⟩) le_rfl)
+      fun _ z (hr : _ = t') => hr ▸ hcont z _
   | shrink i ht =>
-    have hti : (adapters i).view x = s.tapes i := congrFun htapes i
     have hwi : (σ_c i).canWrite = true := match σ_c i, ht with | .readWrite _, _ => rfl
     obtain ⟨t', hp, rfl⟩ := Option.map_eq_some_iff.mp heval
-    have hvf : t'.frontier + 1 = ((adapters i).view x).frontier := by
-      obtain ⟨hpos, rfl⟩ := WordTape.pop?_eq_some.mp hp
-      rw [hti]
-      dsimp only
-      omega
-    exact lift_mut hwi (hsteps i) hnextPc hregs htapes hv hinv hc
-      (((adapters i).shrink_spec (hinv i) (hti ▸ hhr i) (hti ▸ hp)).mono
-        (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ => ⟨h1, h2, h3, Or.inr ⟨ht, hf, hvf⟩, hpk⟩) le_rfl) hcont
+    obtain ⟨hpos, htp⟩ := WordTape.pop?_eq_some.mp hp
+    have hvf : t'.frontier + 1 = ((adapters i).view x).frontier :=
+      hti i ▸ htp ▸ Nat.sub_add_cancel hpos
+    exact lift_mut (dst := none) (stepRel := (· = t')) hwi (hsteps i) hnextPc hregs htapes hv hinv
+      hc (((adapters i).shrink_spec (hinv i) (hti i ▸ hhr i) (hti i ▸ hp)).mono
+        (fun _ _ ⟨h1, h2, h3, hf, hpk⟩ => ⟨t', rfl, h1, h2, (fun _ h => nomatch h), h3, by omega,
+          eq_max_of_other h3.other_tapes hpk (by omega)⟩) le_rfl)
+      fun _ z (hr : _ = t') => hr ▸ hcont z _
 
 private theorem headroom_post_eq (adapters : ∀ i, TapeAdapter σ_p (σ_c i) B r_p)
     (initRegs : Fin r_p → ℕ) (tapes : TapeStore ι_c)
@@ -844,6 +732,50 @@ private theorem headroom_grow_next [DecidableEq ι_c] {bound : ℕ}
   obtain ⟨-, rfl⟩ := WordTape.push?_eq_some.mp hp0
   simpa [Data.set, Data.setTape] using hi
 
+private theorem transport_step {exitPc pc bound contBound : ℕ}
+    {initRegs : Fin r_p → ℕ} {caller : Program σ_p B r_p}
+    {tapes₁ tapes₂ : TapeStore ι_c} {x y : Data ι_p r_p} {pk₁ : ι_p → ℕ}
+    {calleePost : TapeStore ι_c → (ι_c → ℕ) → Prop}
+    {callerPost : TapeStore ι_p → (ι_p → ℕ) → Prop}
+    (hv : AdaptersValid adapters regMap x.regs)
+    (hhrEq : ∀ i pk, (adapters i).headroom w initRegs pk → (adapters i).headroom w x.regs pk)
+    (hcont : ∀ z cp pk, calleePost (fun i => (adapters i).view z) cp →
+      (∀ i, (tapes₁ i).frontier ≤ cp i) → (∀ i, (adapters i).inv z) →
+      CallFrame adapters regMap x z → CallPeak adapters x z cp pk →
+      DemonicHaltsPeak w caller ⟨exitPc, z⟩
+        (fun fin contPeak => callerPost fin (fun t => max (pk t) (contPeak t))) contBound)
+    (hfy : CallFrame adapters regMap x y)
+    (hstep : ∀ z cp₂ pk₂, (∀ j, (tapes₂ j).frontier ≤ cp₂ j) → CallPeak adapters y z cp₂ pk₂ →
+      CallPeak adapters x z (fun j => max (tapes₁ j).frontier (cp₂ j))
+        (fun t => max (pk₁ t) (pk₂ t)))
+    (hih : AdaptersValid adapters regMap y.regs →
+      (∀ i pk, (adapters i).headroom w initRegs pk → (adapters i).headroom w y.regs pk) →
+      (∀ z cp₂ pk₂,
+        (calleePost (fun i => (adapters i).view z) (fun j => max (tapes₁ j).frontier (cp₂ j)) ∧
+          ∀ j, (adapters j).headroom w initRegs (max (tapes₁ j).frontier (cp₂ j))) →
+        (∀ i, (tapes₂ i).frontier ≤ cp₂ i) → (∀ i, (adapters i).inv z) →
+        CallFrame adapters regMap y z → CallPeak adapters y z cp₂ pk₂ →
+        DemonicHaltsPeak w caller ⟨exitPc, z⟩
+          (fun fin contPeak => callerPost fin (fun t => max (pk₁ t) (max (pk₂ t) (contPeak t))))
+          contBound) →
+      (fun (fin : TapeStore ι_c) (pk : ι_c → ℕ) =>
+        (calleePost fin (fun j => max (tapes₁ j).frontier (pk j)) ∧
+          ∀ j, (adapters j).headroom w initRegs (max (tapes₁ j).frontier (pk j))) ∧
+        ∀ j, (adapters j).headroom w initRegs (pk j)) =
+      (fun (fin : TapeStore ι_c) (pk : ι_c → ℕ) =>
+        calleePost fin (fun j => max (tapes₁ j).frontier (pk j)) ∧
+          ∀ j, (adapters j).headroom w initRegs (max (tapes₁ j).frontier (pk j))) →
+      DemonicHaltsPeak w caller ⟨pc, y⟩
+        (fun fin pk₂ => callerPost fin (fun t => max (pk₁ t) (pk₂ t))) bound) :
+    DemonicHaltsPeak w caller ⟨pc, y⟩
+      (fun fin pk₂ => callerPost fin (fun t => max (pk₁ t) (pk₂ t))) bound := by
+  obtain ⟨hv', htr⟩ := transport_valid (w := w) hv hfy
+  exact hih hv' (fun j p h => htr j p (hhrEq j p h))
+    (fun z cp₂ pk₂ hz hle₂ hiz hfz hpk₂ => by
+      simpa only [assoc_peak] using hcont z _ _ hz.1 (fun _ => le_max_left _ _) hiz
+        (callFrame_trans hv hfy hfz) (hstep z cp₂ pk₂ hle₂ hpk₂))
+    (headroom_post_eq adapters initRegs tapes₁ calleePost)
+
 private theorem compileBody_sound [DecidableEq ι_c]
     {bodyPc faultPc exitPc bound contBound dilation : ℕ}
     (adapters : ∀ i, TapeAdapter σ_p (σ_c i) B r_p) (regMap : Fin r_c → Fin r_p)
@@ -875,16 +807,14 @@ private theorem compileBody_sound [DecidableEq ι_c]
   let widths := callee.map (compiledInstrWidth adapters regMap)
   have slotAt {k instr} (h : callee[k]? = some instr) :=
     contains_trans hbody (contains_lowerBody adapters regMap _ exitPc bodyPc k h)
-  generalize hpEq :
-      (fun fin peak => calleePost fin peak ∧ ∀ i, (adapters i).headroom w initRegs (peak i)) =
-      fullPost at hcallee
+  generalize hpEq : (fun fin peak => calleePost fin peak ∧
+    ∀ i, (adapters i).headroom w initRegs (peak i)) = fullPost at hcallee
   induction hcallee generalizing x calleePost callerPost with
   | @halt s _ bound hpc hp =>
     subst hpEq
-    have hgo := drop_init_peak (hcont x (fun i => ((adapters i).view x).frontier) _
-      (Eq.mp (congrArg (fun f => calleePost f fun i => (f i).frontier) htapes.symm) hp.1)
-      (fun i => (congrArg WordTape.frontier (congrFun htapes i)).ge) hinv
-      (callFrame_refl adapters regMap x) (callPeak_refl adapters x))
+    have hgo := init_peak_iff.mp (hcont x (fun i => ((adapters i).view x).frontier) _
+      (by simpa [← htapes] using hp.1) (fun i => (congrArg _ (congrFun htapes i)).ge)
+      hinv (callFrame_refl adapters regMap x) (callPeak_refl adapters x))
     exact (DemonicHaltsPeak.jump (slotAt hpc).head hgo).mono (fun _ _ h => h)
       (Nat.add_comm contBound 1 ▸ Nat.add_le_add_right (Nat.mul_pos hdil (Nat.succ_pos bound)) _)
   | @jump s target _ _ hpc hnext ih =>
@@ -894,7 +824,6 @@ private theorem compileBody_sound [DecidableEq ι_c]
       (fun _ _ h => h) (mul_step_le_right hdil)
   | @branch s cond target _ _ hpc hnext ih =>
     subst hpEq
-    have hlt := demonicHaltsPeak_pc_lt hnext
     have hih := ih hv hhrEq hinv hregs htapes hcont rfl
     let cond' : Cond r_p := cond.casesOn (fun i j => .eq (regMap i) (regMap j))
       (fun i j => .lt (regMap i) (regMap j))
@@ -903,34 +832,35 @@ private theorem compileBody_sound [DecidableEq ι_c]
     refine (DemonicHaltsPeak.branch (c := cond') (by cases cond <;> exact (slotAt hpc).head)
       ?_).mono (fun _ _ h => h) (mul_step_le_right hdil)
     by_cases hbr : cond.Holds ⟨s.data.regs, fun _ => 0⟩
-    · simpa [hcond.mpr hbr, hbr, show target < callee.length by simpa [hbr] using hlt] using hih
+    · simpa [hcond.mpr hbr, hbr, show target < callee.length by
+        simpa [hbr] using demonicHaltsPeak_pc_lt hnext] using hih
     · simpa [mt hcond.mp hbr, hbr, offsetAt_succ (compiledInstrWidth adapters regMap) hpc,
         compiledInstrWidth, Nat.add_assoc] using hih
-  | @grow s _ i _ _ _ hpc hfit hnextFn ih =>
+  | @grow s d i ht _ _ hpc hfit hnextFn ih =>
     subst hpEq
-    refine lift_grow (hsteps i) (nextPc := bodyPc + offsetAt widths (s.pc + 1))
-      (by simp only [widths, offsetAt_succ _ hpc, compiledInstrWidth, Nat.add_assoc])
-      hv hinv hregs htapes (hhrEq i _ (headroom_grow_next adapters hnextFn)) hfit (slotAt hpc)
-      fun v t' y hsp hry hty hiy hfy hstep => ?_
-    obtain ⟨hv', htr⟩ := transport_valid (w := w) hv hfy
-    exact ih v t' hsp hv' (fun j p h => htr j p (hhrEq j p h)) hiy hry hty
-      (fun z cp₂ pk₂ hz hle₂ hiz hfz hpk₂ => by
-        simpa only [assoc_peak] using hcont z _ _ hz.1 (fun _ => le_max_left _ _) hiz
-          (callFrame_trans hv hfy hfz) (hstep z cp₂ pk₂ hle₂ hpk₂))
-      (headroom_post_eq adapters initRegs s.data.tapes calleePost)
+    have hti := congrFun htapes i
+    have hwi : (σ_c i).canWrite = true := match σ_c i, ht with | .readWrite _, _ => rfl
+    refine lift_mut (dst := some (d, (s.data.tapes i).frontier))
+      (stepRel := fun t' => ∃ v, (s.data.tapes i).push? v = some t') hwi (hsteps i)
+      (nextPc := bodyPc + offsetAt widths (s.pc + 1))
+      (by simp only [widths, offsetAt_succ _ hpc, compiledInstrWidth, Nat.add_assoc]) hregs htapes
+      hv hinv (slotAt hpc) (((adapters i).grow_spec (ht := ht) (hv.scratch_disjoint_regs i d)
+        (hv.param_disjoint_regs i d) (hinv i) (hti ▸ hhrEq i _ (headroom_grow_next adapters
+          hnextFn)) (hti ▸ hfit)).mono (fun _ _ ⟨v, t', hsp, hvi, hd, hinvi, hmut, hfr, hpk⟩ =>
+          ⟨t', ⟨v, hti ▸ hsp⟩, hvi, hinvi, fun _ h => Option.some.inj h ▸ hd.trans (congrArg _ hti),
+            hmut, (WordTape.push?_eq_some.mp hsp).2 ▸ hfr ▸ Nat.add_right_comm _ 1 _,
+            fun t => Nat.max_comm _ _ ▸
+              eq_max_of_other (fun _ hs => (hmut.other_tapes _ hs).symm) hpk (by omega) t⟩) le_rfl)
+      fun _ _ ⟨v, hsp⟩ hry hty hiy hfy hs =>
+        transport_step hv hhrEq hcont hfy hs fun hv' hr' c e => ih v _ hsp hv' hr' hiy hry hty c e
   | @op s _ _ _ _ hpc heval hrest ih =>
     subst hpEq
-    refine compileOp_sound adapters regMap _ exitPc hdil hsteps
+    exact compileOp_sound adapters regMap _ exitPc hdil hsteps
       (nextPc := bodyPc + offsetAt widths (s.pc + 1))
       (by simp only [widths, offsetAt_succ _ hpc, Nat.add_assoc]) hv hinv hregs htapes
       (fun j => hhrEq j _ (headroom_now adapters (.op hpc heval hrest) j)) (slotAt hpc) heval
-      fun z hrz htz hiz hfz hstep => ?_
-    obtain ⟨hv', htr⟩ := transport_valid (w := w) hv hfz
-    exact ih hv' (fun j p h => htr j p (hhrEq j p h)) hiz hrz htz
-      (fun u cp₂ pk₂ hu hle₂ hiu hfu hpk₂ => by
-        simpa only [assoc_peak] using hcont u _ _ hu.1 (fun _ => le_max_left _ _) hiu
-          (callFrame_trans hv hfz hfu) (hstep u cp₂ pk₂ hle₂ hpk₂))
-      (headroom_post_eq adapters initRegs s.data.tapes calleePost)
+      fun _ _ hrz htz hiz hfz hstep =>
+        transport_step hv hhrEq hcont hfz hstep (fun hv' hhr' c e => ih hv' hhr' hiz hrz htz c e)
 
 end SimHelpers
 
@@ -960,14 +890,12 @@ theorem compileCall_sound {ι_c ι_p : Type*} [DecidableEq ι_c] [DecidableEq ι
       DemonicHaltsPeak w caller ⟨entryPc + (compileCall adapters regMap callee entryPc).length, y⟩
         (fun fin contPeak => callerPost fin (fun t => max (callPeak t) (contPeak t))) contBound) :
     DemonicHaltsPeak w caller ⟨entryPc, x⟩ callerPost (r_c + dilation * bound + contBound) := by
-  have hclear : Cslib.Program.Contains caller entryPc (clearRegs regMap) :=
-    hcontProg.append_left.append_left
   have hbody := hcontProg.append_left.append_right
-  have hlenClear : (clearRegs (σ_p := σ_p) (B := B) regMap).length = r_c := by simp [clearRegs]
   have hlenCall := length_compileCall adapters regMap callee entryPc
-  rw [hlenClear] at hbody
+  rw [show (clearRegs (σ_p := σ_p) (B := B) regMap).length = r_c by simp [clearRegs]] at hbody
   rw [Nat.add_assoc]
-  simpa only [List.length_finRange] using clearList_sound (l := List.finRange r_c) regMap hclear
+  simpa only [List.length_finRange] using clearList_sound (l := List.finRange r_c) regMap
+    (List.nodup_finRange r_c) hvalid.regMap_inj hcontProg.append_left.append_left
     fun x₀ hzero hkeep htapes => by
       have hfr₀ := callFrame_of_regs (adapters := adapters) (regMap := regMap)
         (fun r hr _ => hkeep r fun i _ h => hr ⟨i, h.symm⟩) htapes
