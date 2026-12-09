@@ -9939,6 +9939,7 @@ public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.PointerWalk
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
 public import CslibFrontier.Computability.LogSpaceDerandomization.SignedResidualBins
+public import CslibFrontier.Computability.Circuit.Boolean.Restriction
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
@@ -11611,6 +11612,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Map
 public import CslibFrontier.Computability.RAM.Squaring
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
+public import CslibFrontier.Computability.BranchingProgram.LayeredVarABP
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeExec
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NL
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
@@ -11756,6 +11758,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Residue
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedOccurrence
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Basic
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableDarts
+public import CslibFrontier.Computability.Circuit.Arithmetic.NodeBound
 public import CslibFrontier.Computability.Circuit.Boolean.Spira
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual
 public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
@@ -12758,6 +12761,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLiveOm
 public import CslibFrontier.Languages.Electrical.NetlistDecomposition
+public import CslibFrontier.Computability.Circuit.Boolean.B2ListCircuit
 public import CslibFrontier.Foundations.Combinatorics.Sunflower.Implication
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Encoding
 public import CslibFrontier.GameTheory.Mechanism.Randomized
