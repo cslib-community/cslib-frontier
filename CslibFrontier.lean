@@ -4092,6 +4092,7 @@ public import CslibFrontier.Foundations.Probability.SecondMoment
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import CslibFrontier.Foundations.Probability.Bonferroni
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Approximation
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reachability
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.MartonTransportationKW
@@ -9722,6 +9723,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Nat
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.Reduction
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.AlonPerturbedIdentityAndXorSplitting
@@ -11467,6 +11469,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCyc
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Conflict
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstPayment
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Word
@@ -13137,6 +13140,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
 public import CslibFrontier.Computability.PolyTime.FixedPointExp
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Realization
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunWord
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.StoerWagner

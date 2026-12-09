@@ -56,9 +56,10 @@ existence statements above.
 
 ## Main results
 
-* `Lemma64.dom_approx`, `Lemma64.extends_approx`, `Lemma64.oracle_extends_approx`: the domains of
-  the `A_i`, which extend each other and `w`.
-* `Lemma64.realizable_insert`: Claims 73 and 74.
+* `Lemma64.dom_approx`, `Lemma64.extends_approx`, `Lemma64.oracle_extends_approx`,
+  `Lemma64.approx_zero_of_notMem`: the domains of the `A_i`, which extend each other and `w`.
+* `Lemma64.hard_cases`: Claim 72, in contrapositive form.
+* `Lemma64.exists_eq_approxBit`, `Lemma64.realizable_insert`: Claims 73 and 74.
 * `Lemma64.exists_assurances_card_eq`: Claim 75.
 
 ## References
@@ -164,19 +165,21 @@ theorem approx_zero_of_notMem {u : List Bool} (hu : u ∉ t.oracle.dom)
   rw [approx_zero_apply, ite_eq_right hu, ite_eq_left hlen]
 
 /-- `A_{i+1}` at a new word is given by `approxBit`. -/
-theorem approx_succ_of_notMem {i : ℕ} {u : List Bool} (hu : u ∉ (approx t m r i).dom)
+private theorem approx_succ_of_notMem {i : ℕ} {u : List Bool} (hu : u ∉ (approx t m r i).dom)
     (hlen : u.length < stage (m + i + 2)) :
     approx t m r (i + 1) u = some (approxBit t (r i) (approx t m r i) u) := by
   rw [approx_succ_apply, ite_eq_right hu, ite_eq_left hlen]
 
 /-- Agreement with `B` on a subset of `dom B` survives extension of the oracle. -/
-theorem eqOn_of_extends {w' w'' B : PartialOracle} {S : Set (List Bool)} (h : Set.EqOn w' B S)
+private theorem eqOn_of_extends {w' w'' B : PartialOracle} {S : Set (List Bool)}
+    (h : Set.EqOn w' B S)
     (hS : S ⊆ B.dom) (hext : w'.Extends w'') : Set.EqOn w'' B S := fun v hv => by
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hS hv)
   rw [hb, hext ((h hv).trans hb)]
 
 /-- `Q`-validity for `A_i` on `Q ⊆ dom A_i` is `Q`-validity for every extension of `A_i`. -/
-theorem Realizable.of_extends {B B' : PartialOracle} {Q : Set (List Bool)} (h : Realizable t B Q)
+private theorem Realizable.of_extends {B B' : PartialOracle} {Q : Set (List Bool)}
+    (h : Realizable t B Q)
     (hQ : Q ⊆ B.dom) (hext : B.Extends B') : Realizable t B' Q := by
   obtain ⟨w', hv, hle, heq⟩ := h
   exact ⟨w', hv, hle, fun v hv => (heq hv).trans (extends_iff_eqOn.mp hext (hQ hv)).symm⟩
@@ -185,7 +188,7 @@ theorem Realizable.of_extends {B B' : PartialOracle} {Q : Set (List Bool)} (h : 
 
 /-- Rule A1a [EgidyGlasserPleyer2026, Definition 67]: when an assurance of `u ∈ R_ϱ` agrees with
 `B`, one of them answers `u` as `approxBit` does. -/
-theorem exists_eqOn_approxBit (ht : t.Valid) {s : ℕ} {B : PartialOracle} {u : List Bool}
+private theorem exists_eqOn_approxBit (ht : t.Valid) {s : ℕ} {B : PartialOracle} {u : List Bool}
     (hR : u ∈ requiredCodewords t.rho)
     (h : ∃ τ ∈ assurances t u, Set.EqOn τ B (τ.dom ∩ B.dom)) :
     ∃ τ ∈ assurances t u, Set.EqOn τ B (τ.dom ∩ B.dom) ∧ τ u = some (approxBit t s B u) := by
@@ -324,7 +327,7 @@ word `q` without an assurance agreeing with `A_{i+1}`, few enough that `2 |T| N 
 assurance `τ ∉ T` of `q` answers `q` as `A_{i+1}` and agrees with `A_{i+1}` on the domains of the
 members of `T`. It is an assurance for a valid extension that agrees with `A_{i+1}` on `q` and on
 those domains (Claim 74). -/
-theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+private theorem exists_new_assurance (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
     {i : ℕ} (IH : ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q) (hr : 2 ≤ r i) {q : List Bool}
     (hq : q ∈ (approx t m r (i + 1)).dom) (hhard : ¬∃ τ ∈ assurances t q,

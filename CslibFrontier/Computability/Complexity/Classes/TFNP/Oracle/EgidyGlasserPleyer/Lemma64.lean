@@ -54,14 +54,19 @@ less than `N` (Claim 10). This removes the source's index `k` of Eq. (10) and th
 of Claim 68; `N` is still polynomial in `d` for fixed `j`, so the base condition (9),
 `N r_0(d) < 2 ^ l(d) ≤ |S_d|`, holds for all large `d` (`exists_forall_lt_two_pow`).
 
-Further deviations from the source in the definition of the `A_i` are listed in
-`CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Approximation`.
+Further deviations from the source in the definition of the `A_i` are listed in the module
+documentation of the approximation module, where `Lemma64.approx` is defined.
 
 ## Main results
 
 * `Lemma64.realizable_approx`: Claim 71.
 * `Lemma64.diagonalizes_of_eqOn`: Claim 70.
+* `Lemma64.exists_forall_lt_two_pow`: the base condition (9) holds for all large `d`.
 * `Triple.Safe.exists_safe_update_delta`: Lemma 64.
+
+Claims 75 to 80 enter through private lemmas of this module; the generic parts are
+`Lemma64.exists_assurances_card_eq` (Claim 75), `Lemma64.card_le_card_filter_eqOn_add` (Claim 76),
+`Lemma64.exists_pairwise_eqOn` (Claim 77) and `Triple.Safe.exists_extends_of_pairwise` (Claim 80).
 
 ## References
 
@@ -83,7 +88,8 @@ variable {t : Triple} {m : ℕ} {r : ℕ → ℕ}
 in a finite set `Q`, with at most `N` words each and `|Q| N < 2 ^ l(‖w‖)`. Suppose the `τ_q` for
 `q ∈ Q̂` pairwise agree, and every other `τ_q` is defined only on a set `S` on which all `τ_q` agree
 with `B`. Then some valid extension agrees with `B` on `Q`. -/
-theorem realizable_of_assurances (ht : t.Safe) {B : PartialOracle} {Q Qh : Finset (List Bool)}
+private theorem realizable_of_assurances (ht : t.Safe) {B : PartialOracle}
+    {Q Qh : Finset (List Bool)}
     {S : Set (List Bool)} {N : ℕ} (τ : List Bool → PartialOracle)
     (hmem : ∀ q ∈ Q, τ q ∈ assurances t q) (hval : ∀ q ∈ Q, τ q q = B q)
     (hB : ↑Q ⊆ B.dom) (hN : ∀ q ∈ Q, (τ q).dom.ncard ≤ N)
@@ -109,26 +115,34 @@ theorem realizable_of_assurances (ht : t.Safe) {B : PartialOracle} {Q Qh : Finse
 
 /-! ### The induction step of Claim 71 -/
 
+/-- A word of `dom A_i` has `|q| / 2 + 1 ≤ N` if `s_{m+i+1} ≤ N`. -/
+private theorem half_add_one_le (hm : t.oracle.dom = {v | v.length ≤ stage m}) {i N : ℕ}
+    (hN : stage (m + i + 1) ≤ N) {q : List Bool} (hq : q ∈ (approx t m r i).dom) :
+    q.length / 2 + 1 ≤ N := by
+  rw [dom_approx hm] at hq
+  have h2 : 2 ≤ stage (m + i + 1) := Nat.le_self_pow (Nat.two_pow_pos _).ne' 2
+  simp only [Set.mem_ofPred_eq] at hq
+  omega
+
 /-- An assurance of a word of `dom A_i` is defined on at most `N` words, inside `dom A_i`, if
 `s_{m+i+1} ≤ N`. -/
-theorem assurance_bounds (ht : t.Valid) (hm : t.oracle.dom = {v | v.length ≤ stage m}) {i N : ℕ}
-    (hN : stage (m + i + 1) ≤ N) {q : List Bool} (hq : q ∈ (approx t m r i).dom)
+private theorem assurance_bounds (ht : t.Valid) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+    {i N : ℕ} (hN : stage (m + i + 1) ≤ N) {q : List Bool} (hq : q ∈ (approx t m r i).dom)
     {τ : PartialOracle} (hτ : τ ∈ assurances t q) :
     τ.dom.Finite ∧ τ.dom.ncard ≤ N ∧ τ.dom ⊆ (approx t m r i).dom := by
   have hsub := ht.dom_subset_of_mem_assurances hτ
+  have hNq := half_add_one_le hm hN hq
   rw [dom_approx hm] at hq ⊢
-  have h2 : 2 ≤ stage (m + i + 1) := Nat.le_self_pow (Nat.two_pow_pos _).ne' 2
-  refine ⟨(List.finite_length_le Bool q.length).subset hsub,
-    (ht.ncard_dom_le_of_mem_assurances hτ).trans ?_, fun v hv => show v.length < _ from (hsub hv).trans_lt hq⟩
-  simp only [Set.mem_ofPred_eq] at hq
-  omega
+  exact ⟨(List.finite_length_le Bool q.length).subset hsub,
+    (ht.ncard_dom_le_of_mem_assurances hτ).trans hNq,
+    fun v hv => show v.length < _ from (hsub hv).trans_lt hq⟩
 
 open Classical in
 /-- **Claims 75 and 76** [EgidyGlasserPleyer2026]: assume Claim 71 for `A_i`, with
 `r_i = 90 N² r_{i+1}`. A word `q ∈ dom A_{i+1}` without an assurance agreeing with `A_{i+1}` has
 `44 N r_{i+1}` assurances that answer `q` as `A_{i+1}`, agree with `A_{i+1}` on a given set `W` of
 at most `N r_{i+1}` words, and of which at most one disagrees with `A_{i+1}` at each word. -/
-theorem exists_assurances_eqOn (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+private theorem exists_assurances_eqOn (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
     {i N : ℕ} (IH : ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q) (hr : r i = 90 * N ^ 2 * r (i + 1))
     (hpos : 0 < N * r (i + 1)) {q : List Bool} (hq : q ∈ (approx t m r (i + 1)).dom)
@@ -159,7 +173,8 @@ open Classical in
 `r_i = 90 N² r_{i+1}`. Words `q ∈ Q̂ ⊆ dom A_{i+1}`, at most `r_{i+1}` of them and none with an
 assurance agreeing with `A_{i+1}`, have pairwise agreeing assurances `g q` that answer `q` as
 `A_{i+1}` and agree with `A_{i+1}` on a given set `W` of at most `N r_{i+1}` words. -/
-theorem exists_pairwise_assurances (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+private theorem exists_pairwise_assurances (ht : t.Safe)
+    (hm : t.oracle.dom = {v | v.length ≤ stage m})
     {i N : ℕ} (IH : ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q) (hr : r i = 90 * N ^ 2 * r (i + 1))
     (hpos : 0 < N * r (i + 1)) {Qh : Finset (List Bool)}
@@ -171,11 +186,11 @@ theorem exists_pairwise_assurances (ht : t.Safe) (hm : t.oracle.dom = {v | v.len
     ∃ g : List Bool → PartialOracle, (∀ q ∈ Qh, g q ∈ assurances t q ∧
       g q q = approx t m r (i + 1) q ∧ ∀ v ∈ W, v ∈ (g q).dom → g q v = approx t m r (i + 1) v) ∧
       ∀ q ∈ Qh, ∀ q' ∈ Qh, Set.EqOn (g q) (g q') ((g q).dom ∩ (g q').dom) := by
-  have hfam (q : Qh) := exists_assurances_eqOn ht hm IH hr hpos (hQh q q.2).1 (hQh q q.2).2.1
-    (hQh q q.2).2.2 hW
+  have hfam (q : Qh) := exists_assurances_eqOn ht hm IH hr hpos (hQh q q.property).1
+    (hQh q q.property).2.1 (hQh q q.property).2.2 hW
   choose V hVc hVmem hVbad hVW using hfam
   obtain ⟨f, hfV, hfpair⟩ := exists_pairwise_eqOn V hVc hpos (by simpa using hQhc)
-    (fun q τ hτ => hbd q q.2 τ (hVmem q τ hτ).1) hVbad
+    (fun q τ hτ => hbd q q.property τ (hVmem q τ hτ).1) hVbad
   refine ⟨fun q => if h : q ∈ Qh then f ⟨q, h⟩ else fun _ => none, fun q hq => ?_,
     fun q hq q' hq' => ?_⟩
   · simp only [dite_eq_left hq]
@@ -190,7 +205,8 @@ words of `dom A_i` has a valid extension agreeing with `A_i` on it, then every s
 `s_{m+i+2} ≤ N` and `r_{i+1} N < 2 ^ l(‖w‖)`. The words with an assurance agreeing with `A_{i+1}`
 keep it (Claim 72); the others get pairwise agreeing assurances that agree with `A_{i+1}` on the
 domains of the former (Claims 75 to 77). -/
-theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m}) {i N : ℕ}
+private theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+    {i N : ℕ}
     (IH : ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
       Realizable t (approx t m r i) ↑Q) (hr : r i = 90 * N ^ 2 * r (i + 1))
     (hN : stage (m + i + 2) ≤ N) (hr1 : 1 ≤ r (i + 1))
@@ -202,12 +218,7 @@ theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ sta
   have hbd (q) (hq : q ∈ Q) (τ) (hτ : τ ∈ assurances t q) :=
     assurance_bounds (r := r) ht.toValid hm hN' (hQ hq) hτ
   have hpos : 0 < N * r (i + 1) := Nat.mul_pos ((Nat.two_pow_pos _).trans_le hN) hr1
-  have hNq (q) (hq : q ∈ Q) : q.length / 2 + 1 ≤ N := by
-    have := hQ hq
-    rw [dom_approx hm] at this
-    have h2 : 2 ≤ stage (m + (i + 1) + 1) := Nat.le_self_pow (Nat.two_pow_pos _).ne' 2
-    simp only [Set.mem_ofPred_eq] at this
-    omega
+  have hNq (q) (hq : q ∈ Q) : q.length / 2 + 1 ≤ N := half_add_one_le hm hN' (hQ hq)
   have heasy (q : List Bool) : ∃ τ : PartialOracle,
       (∃ τ ∈ assurances t q, Set.EqOn τ B' (τ.dom ∩ B'.dom)) →
         τ ∈ assurances t q ∧ Set.EqOn τ B' (τ.dom ∩ B'.dom) := by
@@ -261,4 +272,216 @@ theorem realizable_succ (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ sta
   · rw [show τ q = g q from ite_eq_left hq, show τ q' = g q' from ite_eq_left hq']
     exact hgpair q hq q' hq'
 
+/-! ### Claim 71 -/
+
+/-- **The base case of Claim 71** [EgidyGlasserPleyer2026]: every set `Q ⊆ dom A_0` with
+`|Q| N < 2 ^ l(‖w‖)` has a valid extension agreeing with `A_0` on `Q`. The source extends `w` by
+one stage directly; here every `q ∈ Q` gets an assurance agreeing with `A_0` (Claim 72, Cases 1
+and 2), and Claim 80 realizes them. -/
+private theorem realizable_zero (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m}) {N : ℕ}
+    (hN : stage (m + 1) ≤ N) {Q : Finset (List Bool)} (hQ : ↑Q ⊆ (approx t m r 0).dom)
+    (hbig : Q.card * N < 2 ^ solutionLength (domLength t.oracle)) :
+    Realizable t (approx t m r 0) ↑Q := by
+  have heach (q : List Bool) : ∃ τ : PartialOracle, q ∈ (approx t m r 0).dom →
+      τ ∈ assurances t q ∧ ∀ v ∈ τ.dom, τ v = approx t m r 0 v := by
+    by_cases hq : q ∈ (approx t m r 0).dom
+    swap
+    · exact ⟨fun _ => none, fun h => absurd h hq⟩
+    by_cases hqw : q ∈ t.oracle.dom
+    · obtain ⟨τ, hτ⟩ := ht.assurances_nonempty hqw
+      exact ⟨τ, fun _ => ⟨hτ, fun v hv => by
+        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hv
+        rw [hb, (extends_of_mem_assurances hτ hqw).trans (oracle_extends_approx 0) hb]⟩⟩
+    have hlen : stage m < q.length ∧ q.length < stage (m + 1) := by
+      rw [hm] at hqw
+      rw [dom_approx hm] at hq
+      simp only [Set.mem_ofPred_eq, not_le] at hqw hq
+      exact ⟨hqw, hq⟩
+    have hR : q ∉ requiredCodewords t.rho := by
+      rintro ⟨j, u, -, rfl, -⟩
+      have := eq_stage_of_mem_stages (length_code_mem_stages j u) hlen.1 hlen.2.le
+      omega
+    obtain ⟨τ, hτ, hdom, hτq⟩ := ht.exists_mem_assurances_eq_false hqw hR
+    refine ⟨τ, fun _ => ⟨hτ, fun v hv => ?_⟩⟩
+    obtain rfl : v = q := by rw [hdom] at hv; exact hv
+    rw [hτq, approx_zero_of_notMem hqw hlen.2]
+  choose τ hτ using heach
+  have hN' : stage (m + 0 + 1) ≤ N := hN
+  refine realizable_of_assurances ht (Qh := ∅) (S := (approx t m r 0).dom) (N := N) τ
+    (fun q hq => (hτ q (hQ hq)).1) (fun q hq => (hτ q (hQ hq)).2 q
+      (ht.toValid.mem_dom_of_mem_assurances (hτ q (hQ hq)).1)) hQ
+    (fun q hq => (assurance_bounds ht.toValid hm hN' (hQ hq) (hτ q (hQ hq)).1).2.1) hbig
+    (fun q hq v _ hv => (hτ q (hQ hq)).2 v hv)
+    (fun q hq _ => (assurance_bounds ht.toValid hm hN' (hQ hq) (hτ q (hQ hq)).1).2.2) (by simp)
+
+/-- **Claim 71** [EgidyGlasserPleyer2026]: let `(w, ϱ, Δ)` be safe with `dom w = Σ≤s_m`, and let
+the thresholds satisfy `r_i = 90 N² r_{i+1}` and `r_i ≥ 1` for `i ≤ n`, with `s_{m+n+1} ≤ N` and
+`r_0 N < 2 ^ l(‖w‖)`. Then for `i ≤ n`, every set of at most `r_i` words of `dom A_i` has a valid
+extension of `(w, ϱ, Δ)` agreeing with `A_i` on it. -/
+theorem realizable_approx (ht : t.Safe) (hm : t.oracle.dom = {v | v.length ≤ stage m})
+    {n N : ℕ} (hN : stage (m + n + 1) ≤ N) (hr : ∀ i < n, r i = 90 * N ^ 2 * r (i + 1))
+    (hr1 : ∀ i ≤ n, 1 ≤ r i) (hbig : r 0 * N < 2 ^ solutionLength (domLength t.oracle)) :
+    ∀ i ≤ n, ∀ Q : Finset (List Bool), ↑Q ⊆ (approx t m r i).dom → Q.card ≤ r i →
+      Realizable t (approx t m r i) ↑Q := by
+  have hN1 : 1 ≤ N := (Nat.two_pow_pos _).trans_le hN
+  have hmono : ∀ i ≤ n, r i ≤ r 0 := fun i hi => by
+    induction i with
+    | zero => exact le_rfl
+    | succ i ih =>
+      refine le_trans ?_ (ih (by omega))
+      rw [hr i (by omega)]
+      exact Nat.le_mul_of_pos_left _ (by positivity)
+  intro i hi
+  induction i with
+  | zero =>
+    exact fun Q hQ hQc => realizable_zero ht hm
+      ((stage_strictMono.monotone (by omega)).trans hN) hQ
+      ((Nat.mul_le_mul_right N hQc).trans_lt hbig)
+  | succ i ih =>
+    exact fun Q hQ hQc => realizable_succ ht hm (ih (by omega)) (hr i (by omega))
+      ((stage_strictMono.monotone (by omega)).trans hN) (hr1 _ hi)
+      ((Nat.mul_le_mul_right N (hmono _ hi)).trans_lt hbig) hQ hQc
+
+/-! ### Claim 70 and Lemma 64 -/
+
+/-- **Claim 70** [EgidyGlasserPleyer2026]: an oracle `w'` that agrees with `A` on the requests of
+`F_j^A(0^d)`, all in `dom A`, defeats `F_j` at `d` (condition V5) if `A` answers the output of
+`F_j^A(0^d)` *no*: the run of `F_j` on `0^d` against `w'` is the run against `A`. -/
+theorem diagonalizes_of_eqOn {A w' : PartialOracle} {j d : ℕ}
+    (hQ : ∀ q ∈ queriesWith (languageOracle A.toSet) (transducer j (List.replicate d false)),
+      q.2 ∈ A.dom)
+    (heq : ∀ q ∈ queriesWith (languageOracle A.toSet) (transducer j (List.replicate d false)),
+      w' q.2 = A q.2)
+    (hA : A (interpret (m := Id) (languageOracle A.toSet) (transducer j (List.replicate d false)))
+      = some false) : Diagonalizes w' j d := by
+  have h := interpret_congr_of_eqOn _ heq
+  refine ⟨fun q hq => ?_, ?_⟩
+  · rw [h.2] at hq
+    rw [mem_dom, heq q hq]
+    exact hQ q hq
+  · rw [h.1, heq _ (mem_queriesWith_transducer _ _ _), hA]
+
+/-! ### The base condition (9) -/
+
+/-- `(X + 1)² ≤ 2 ^ X + 1` for `X ≥ 6`. -/
+private theorem sq_add_one_le_two_pow {X : ℕ} (hX : 6 ≤ X) : (X + 1) ^ 2 ≤ 2 ^ X + 1 := by
+  induction X, hX using Nat.le_induction with
+  | base => norm_num
+  | succ X hX ih =>
+    rw [show 2 ^ (X + 1) = 2 * 2 ^ X by ring]
+    nlinarith [ih]
+
+/-- `l(s_m + 1) ≥ (2 ^ m + 1)²` once `2 ^ m ≥ 6`. -/
+private theorem sq_le_solutionLength {m : ℕ} (hm : 6 ≤ 2 ^ m) :
+    (2 ^ m + 1) ^ 2 ≤ solutionLength (stage m + 1) := by
+  have hclog : 2 ^ m + 1 ≤ Nat.clog 2 (stage m + 1) :=
+    (Nat.lt_clog_iff_pow_lt one_lt_two).2 (Nat.lt_succ_self _)
+  exact le_min (sq_add_one_le_two_pow hm) (Nat.pow_le_pow_left hclog 2)
+
+/-- **The base condition (9)** [EgidyGlasserPleyer2026], with the thresholds of this proof: for
+fixed `n` and `N = s_{m+n+1}`, `(90 N²)^n N · N < 2 ^ l(s_m + 1)` for all large `m`, since `N` is a
+polynomial in `s_m` while `l(s_m + 1) ≥ (log₂ s_m)²`. -/
+theorem exists_forall_lt_two_pow (n : ℕ) : ∃ m₀, ∀ m ≥ m₀,
+    (90 * stage (m + n + 1) ^ 2) ^ n * stage (m + n + 1) * stage (m + n + 1) <
+      2 ^ solutionLength (stage m + 1) := by
+  set c := (2 * n + 2) * 2 ^ (n + 1) with hc
+  refine ⟨7 * n + c + 6, fun m hm => ?_⟩
+  set X := 2 ^ m
+  have hX : 7 * n + c + 6 ≤ X := hm.trans Nat.lt_two_pow_self.le
+  have hE : stage (m + n + 1) = 2 ^ (X * 2 ^ (n + 1)) := by
+    rw [stage, show m + n + 1 = m + (n + 1) by omega, pow_add]
+  calc (90 * stage (m + n + 1) ^ 2) ^ n * stage (m + n + 1) * stage (m + n + 1)
+      ≤ (2 ^ 7 * stage (m + n + 1) ^ 2) ^ n * stage (m + n + 1) * stage (m + n + 1) := by
+        gcongr; norm_num
+    _ = 2 ^ (7 * n + X * c) := by rw [hE, hc, pow_add (2 : ℕ) (7 * n), pow_mul 2 7 n]; ring
+    _ < 2 ^ ((X + 1) ^ 2) := Nat.pow_lt_pow_right one_lt_two (by nlinarith)
+    _ ≤ 2 ^ solutionLength (stage m + 1) :=
+        Nat.pow_le_pow_right two_pos (sq_le_solutionLength (by omega))
+
+/-- Lemma 64 for a safe triple with `‖w‖ = s_m + 1` large enough for the base condition (9). -/
+private theorem exists_safe_update_delta_of_dom {t : Triple} (ht : t.Safe) {j : ℕ} (hj : 1 ≤ j)
+    (hjΔ : ¬(t.delta j).Dom) {m : ℕ} (hm : t.oracle.dom = {v | v.length ≤ stage m})
+    (hbig : (90 * stage (m + (Nat.clog 2 j + 1) + 1) ^ 2) ^ (Nat.clog 2 j + 1) *
+      stage (m + (Nat.clog 2 j + 1) + 1) * stage (m + (Nat.clog 2 j + 1) + 1) <
+        2 ^ solutionLength (stage m + 1)) :
+    ∃ w' : PartialOracle, t.oracle.Extends w' ∧
+      ({ oracle := w', rho := t.rho,
+         delta := Function.update t.delta j (Part.some (stage m + 1)) } : Triple).Safe := by
+  set n := Nat.clog 2 j + 1
+  set N := stage (m + n + 1)
+  set r : ℕ → ℕ := fun i => (90 * N ^ 2) ^ (n - i) * N
+  set A := approx t m r n
+  set prog := transducer j (List.replicate (stage m + 1) false)
+  have hN1 : 0 < N := Nat.two_pow_pos _
+  have hlen (q) (hq : q ∈ queriesWith (languageOracle A.toSet) prog) : q.2.length < N :=
+    (length_le_of_mem_queriesWith_transducer hj _ _ q hq).trans_lt (by
+      simpa [N, n, show m + (Nat.clog 2 j + 1) + 1 = m + Nat.clog 2 j + 2 by omega] using
+        timeBound_lt_stage j m)
+  have hdomA : A.dom = {u | u.length < N} := dom_approx hm n
+  set Q := ((queriesWith (languageOracle A.toSet) prog).map Prod.snd).toFinset
+  have hQ : ↑Q ⊆ A.dom := fun v hv => by
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hv)
+    rw [hdomA]; exact hlen q hq
+  have hQc : Q.card ≤ r n := by
+    refine (List.toFinset_card_le _).trans ?_
+    rw [List.length_map]
+    refine (length_queriesWith_transducer_le _ _ _).trans ?_
+    change _ ≤ (90 * N ^ 2) ^ (n - n) * N
+    rw [Nat.sub_self, pow_zero, one_mul, List.length_replicate]
+    exact (timeBound_lt_stage j m).le.trans (le_of_eq (congrArg stage (by omega)))
+  obtain ⟨w', hv, hle, heq⟩ := realizable_approx ht hm (n := n) (N := N) le_rfl
+    (fun i hi => by
+      rw [show n - i = n - (i + 1) + 1 by omega, pow_succ]
+      ring)
+    (fun i _ => Nat.succ_le_of_lt (show 0 < (90 * N ^ 2) ^ (n - i) * N by positivity))
+    (by rw [domLength_eq hm]; simpa [r] using hbig) n le_rfl Q hQ hQc
+  have hz : (interpret (m := Id) (languageOracle A.toSet) prog).length = stage m + 1 :=
+    (length_interpret_transducer _ j _).trans List.length_replicate
+  have hzw : interpret (m := Id) (languageOracle A.toSet) prog ∉ t.oracle.dom := by
+    intro h
+    rw [hm] at h
+    have : _ ≤ stage m := h
+    omega
+  have hdiag := diagonalizes_of_eqOn (w' := w') (A := A) (fun q hq => hQ (List.mem_toFinset.2
+    (List.mem_map_of_mem hq))) (fun q hq => heq (List.mem_toFinset.2 (List.mem_map_of_mem hq)))
+    ((extends_approx (Nat.zero_le n)) (approx_zero_of_notMem hzw (by
+      rw [hz]; exact stage_add_one_lt_stage_succ m)))
+  refine ⟨w', extends_of_le hle, (ht.of_le hv hle).withDelta (hv.withDelta ?_ ?_) ?_⟩
+  · intro i d hd
+    by_cases hij : i = j
+    · subst hij
+      rw [Function.update_self, Part.mem_some_iff] at hd
+      exact ⟨hj, hd ▸ ⟨m, rfl⟩⟩
+    · rw [Function.update_of_ne hij] at hd
+      exact hv.delta_mem hd
+  · intro i d hd
+    by_cases hij : i = j
+    · subst hij
+      rw [Function.update_self, Part.mem_some_iff] at hd
+      exact hd ▸ hdiag
+    · rw [Function.update_of_ne hij] at hd
+      exact hv.diagonalizes hd
+  · intro i d hd
+    have : i ≠ j := fun h => hjΔ (Part.dom_iff_mem.2 ⟨d, h ▸ hd⟩)
+    rwa [Function.update_of_ne this]
+
 end Cslib.Complexity.EgidyGlasserPleyer.Lemma64
+
+namespace Cslib.Complexity.EgidyGlasserPleyer.Triple
+
+/-- **Lemma 64** [EgidyGlasserPleyer2026]: let `(w, ϱ, Δ)` be safe and let `j ∉ dom Δ`, `j ≥ 1`.
+There are `w' ⊒ w` and `d` such that `(w', ϱ, Δ ∪ {j ↦ d})` is safe. Validity of the new triple
+makes `d` a search length and the run of `F_j^{w'}` on `0^d` definite with its output answered
+*no*. -/
+theorem Safe.exists_safe_update_delta {t : Triple} (ht : t.Safe) {j : ℕ} (hj : 1 ≤ j)
+    (hjΔ : ¬(t.delta j).Dom) : ∃ (w' : PartialOracle) (d : ℕ), t.oracle.Extends w' ∧
+      ({ oracle := w', rho := t.rho, delta := Function.update t.delta j (Part.some d) } :
+        Triple).Safe := by
+  obtain ⟨m₀, hm₀⟩ := Lemma64.exists_forall_lt_two_pow (Nat.clog 2 j + 1)
+  obtain ⟨k, hk⟩ := ht.dom_eq
+  obtain ⟨w₁, hv₁, hle₁, hdom₁⟩ := ht.exists_le_dom_eq hk (le_max_right m₀ k)
+  obtain ⟨w', hext, hsafe⟩ := Lemma64.exists_safe_update_delta_of_dom (ht.of_le hv₁ hle₁) hj
+    hjΔ hdom₁ (hm₀ _ (le_max_left m₀ k))
+  exact ⟨w', _, (extends_of_le hle₁).trans hext, hsafe⟩
+
+end Cslib.Complexity.EgidyGlasserPleyer.Triple

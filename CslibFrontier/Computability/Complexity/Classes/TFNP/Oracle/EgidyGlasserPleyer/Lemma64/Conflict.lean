@@ -26,7 +26,8 @@ disagree at a word where both are defined (Definition 56).
 The source applies the theorem of Glock and Sudakov [EgidyGlasserPleyer2026, Lemma 57], which needs
 parts of size `6 M` for an average degree `M`. Here the independent transversal comes from
 `Cslib.Combinatorics.SimpleGraph.exists_independent_transversal_of_sum_cross_degree_le`, which needs
-parts of size `22 M`; the parts have `44 N R` elements instead of the source's `12 p_j(d) r_{i+1}(d)`.
+parts of size `22 M`; the parts have `44 N R` elements instead of the source's
+`12 p_j(d) r_{i+1}(d)`.
 
 ## Main definitions
 
