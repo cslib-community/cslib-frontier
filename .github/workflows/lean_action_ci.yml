@@ -258,10 +258,11 @@ jobs:
     needs: [select-checks, cold-cache-gate]
     if: ${{ !cancelled() && needs.select-checks.result == 'success' && needs.select-checks.outputs.lean == 'true' }}
     # Pushes to `main` run on the runner named by MAIN_BUILD_RUNNER when set, merge groups on
-    # MERGE_GROUP_RUNNER when set, and pull requests on PR_BUILD_RUNNER when set; larger runners
-    # are billed even in public repositories. Manual runs, and events whose variable is unset,
-    # always use the standard runner. Delete a variable to return to `ubuntu-24.04` without a
-    # commit (scripts/cache/README.md).
+    # MERGE_GROUP_RUNNER when set, and pull requests from branches of this repository on
+    # PR_BUILD_RUNNER when set; larger runners are billed even in public repositories. Pull
+    # requests from forks (GitHub passes them no repository variables), manual runs, and events
+    # whose variable is unset always use the standard runner. Delete a variable to return to
+    # `ubuntu-24.04` without a commit (scripts/cache/README.md).
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
