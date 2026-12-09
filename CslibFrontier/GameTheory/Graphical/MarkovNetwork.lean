@@ -1584,8 +1584,8 @@ private theorem isCorrelatedEquilibrium_iff_satisfiesLocalCE [DecidableEq ι]
         -(∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
           if u ⟨i, Or.inl rfl⟩ = a then neighborhoodMarginal M.graph σ i u * g u else 0) := by
     rw [sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i
-      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -g u else 0)]
-    sum_ring [mul_ite, mul_zero, ← sum_filter, ← sum_neg_distrib]
+      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -g u else 0), ← sum_neg_distrib]
+    exact sum_congr rfl fun u _ => by split_ifs <;> ring
   have hupd (s : ∀ k, S k) :
       M.payoff i (update s i b) =
         M.localPayoff i (update (fun j : ClosedNeighborhood M.graph i => s j.val)
