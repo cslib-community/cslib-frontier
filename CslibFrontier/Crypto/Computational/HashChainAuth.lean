@@ -14,7 +14,8 @@ public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Protocols.HashChainAuth
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.RepeatedInversion.SlotBound
@@ -328,25 +329,12 @@ theorem isPPT_hashChainInverter {f : List Bool → List Bool} {d : ℕ → ℕ}
     (hd : ComputableInPolyTime d encUnary encUnary)
     {adversary : HashChainForger} (hadversary : IsOraclePPT encHashChainOut adversary) :
     IsPPT encBits (hashChainInverter f d adversary) := by
-  have hres : ComputableInPolyTime (fun p : ChainCtx × List Bool => p.1.challenge.length)
-      (encProd encChainCtx encBits) encUnary :=
-    ComputableInPolyTime.length_bits.comp (by polytime)
-  have hpres : ∀ ctx (_req : Unit × List Bool) (_s : Unit), True →
-      ∀ res ∈ (ProbComp.eval (chainHandler f d ctx _req _s)).support,
-        True ∧ res.1.length ≤ ctx.challenge.length ∧
-          (encUnit res.2).length ≤ (encUnit _s).length + ctx.challenge.length := by
-    intro ctx req _ _ res hres
-    refine ⟨trivial, ?_, Nat.le_add_right _ _⟩
-    dsimp only [chainHandler] at hres
-    split_ifs at hres <;>
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres <;>
-      subst hres
-    · exact (congrFun (Function.iterate_invariant (g := List.length) (funext hlen) _) _).le
-    · simp
-  have hrun := IsOraclePPT.isPPTOn_runState (resources := fun ctx _ => ctx.challenge.length)
-    hadversary (computableInPolyTime_chainPrepare hf hlen hd)
-    (isPPTOn_chainHandler hf hlen hd) (ComputableInPolyTime.const ()) (fun _ _ => True)
-    (fun _ => trivial) hres hpres
+  have hrun := hadversary.on.isPPTOn_runState_of_bounded_growth
+    (prepare := chainPrepare f d) (oracle := chainHandler f d)
+    (initial := fun _ => ()) (growth := fun _ _ => 0)
+    (computableInPolyTime_chainPrepare hf hlen hd) (isPPTOn_chainHandler hf hlen hd)
+    (ComputableInPolyTime.const ()) (fun _ _ => True) (fun _ => trivial) (by growth_poly)
+    (fun _ _ _ _ _ _ => ⟨trivial, by simp⟩)
   have _ := computableInPolyTime_chainPost hf hlen hd
   let body : ℕ → List Bool → ProbComp (List Bool) := fun n c => do
     let g ← ProbComp.sampleDyadicIndex (d n)

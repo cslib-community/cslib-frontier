@@ -13813,6 +13813,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.EqMin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubeEndPoints
 public import CslibFrontier.Probability.MarkovChain.SparseObstruction
+public import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Source
 public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
 public import CslibFrontier.Computability.Machines.Memory.MultiTape

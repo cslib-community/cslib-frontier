@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
@@ -143,18 +144,13 @@ private theorem isPPTOn_pmac0SampledDigest {ℓ width digestWidth : ℕ → ℕ}
       (encProd encBits pmac0TagCacheEncoding)
       (fun x => (pmac0TagStep (digestWidth x.1.1.1) x.2.1).run x.2.2) := by
     realize_ppt [pmac0TagStep, StateT.run, encHandlerCall, pmac0TagCacheEncoding]
-  unfold pmac0SampledDigest ProbOracleComp.runState
+  unfold pmac0SampledDigest
   refine (isOraclePPTOn_pmac0DigestQueries hℓ hwidth hdigest)
-    |>.run_interpret_preprocess_of_bounded_growth (operationEncoding := encFinEnum Unit)
+    |>.isPPTOn_runState_of_bounded_growth (operationEncoding := encFinEnum Unit)
       (prepare := Prod.fst) (growth := fun x word => 4 * word.length + 2 * digestWidth x.1.1 + 3)
-      (by realize_ppt) hstep (by realize_ppt) (fun _ _ => True) (fun _ => trivial) ?_ ?_
-  · have hwidthBound : PolyBounded
-        (fun x => (encProd input encBits x).length) (fun x => digestWidth x.1.1.1) :=
-      (by realize_ppt : ComputableInPolyTime (fun x : ((ℕ × List Bool) × _) × List Bool =>
-        digestWidth x.1.1.1) (encProd input encBits) encUnary).polyBounded
-    growth_poly
-  · intro x req cache _ result hresult
-    exact ⟨trivial, pmac0TagStep_growth hresult⟩
+      (by realize_ppt) hstep (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
+      (by growth_poly) (fun x _ _ _ _ hresult =>
+        ⟨trivial, pmac0TagStep_growth (digestWidth := digestWidth x.1.1) hresult⟩)
 
 private theorem pmac0SampledDigest_growth {ℓ width digestWidth : ℕ} {word : List Bool}
     {cache : List (List Bool × List Bool)} {result : List Bool × List (List Bool × List Bool)}
