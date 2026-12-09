@@ -5629,6 +5629,14 @@ Robert Kleinberg and S. Matthew Weinberg.
 Bibliographic metadata only (`references.bib` and secondary search records); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [Prophet.lean](../CslibFrontier/Probability/OptimalStopping/Prophet.lean) and [MatroidProphet.lean](../CslibFrontier/Probability/OptimalStopping/MatroidProphet.lean) for the `1/2`-approximation matroid prophet inequality via balanced thresholds.
 
+<a id="klivansvanmelkebeek2002"></a>
+## klivansvanmelkebeek2002
+
+Adam R. Klivans and Dieter van Melkebeek.
+"Graph Nonisomorphism Has Subexponential Size Proofs Unless the Polynomial-Time Hierarchy Collapses."
+*SIAM Journal on Computing* 31(5), 1501–1526, 2002 (bibliography key `KlivansVanMelkebeek2002`). https://doi.org/10.1137/S0097539700389652 ; open-access preprint: Electronic Colloquium on Computational Complexity (ECCC) TR98-075, https://eccc.weizmann.ac.il/report/1998/075/download . Checked firsthand against the ECCC TR98-075 PDF (SHA-256 `905491fe7a6c7c7f48326259a126e152a57f34a2e08ed71d80e395791bb5f810`) on 2026-12-07 UTC: §3.2 Theorems 3.10–3.12 (printed p. 6 / PDF p. 7, relativized Nisan–Wigderson pseudorandom generators against `A`-oracle circuits), §4 Theorem 4.2 (printed p. 7 / PDF p. 8, `BP·C` derandomization under `E` hardness against `C`-oracle circuits), and §5.1 Theorem 5.8 (printed p. 9 / PDF p. 10, `PH ⊆ ⊕P` under an `E`-computable function requiring `2^{Ω(n)}`-size `⊕SAT`-oracle circuits).
+Cited in [CircuitLowerBound.lean](../CslibFrontier/Computability/Complexity/Classes/ParityP/CircuitLowerBound.lean) for the relativized Nisan–Wigderson derandomization of `BP·⊕P` and fixed-polynomial circuit lower bounds for `⊕P` under `P = ⊕P`.
+
 <a id="kmb81"></a>
 ## kmb81
 
@@ -5853,6 +5861,21 @@ Jan Krajíček.
 DOI: [10.1002/malq.19980440403](https://doi.org/10.1002/malq.19980440403).
 Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
 Cited by [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for deterministic two-party real communication protocols (`RealProtocol`).
+
+<a id="krajicek2019"></a>
+## krajicek2019
+
+Jan Krajíček.
+"The Cook-Reckhow Definition." arXiv:1909.03691, 2019 (bibliography key `Krajicek2019`). https://arxiv.org/abs/1909.03691 . Checked firsthand against the arXiv:1909.03691 PDF (SHA-256 `6ed91e27b092107d1e7466b9206cba80002ff273a9683e1df9bc2f0f0f312dfc`) on 2026-12-07 UTC: §2 Problem 2.3 (pp. 7–8, the optimality problem for propositional proof systems).
+Cited in [KrajicekPudlak.lean](../CslibFrontier/Computability/Complexity/ProofSystem/KrajicekPudlak.lean) for the Cook–Reckhow formulation of optimal and p-optimal propositional proof systems for `UNSAT`.
+
+<a id="krajicekpudlak1989"></a>
+## krajicekpudlak1989
+
+Jan Krajíček and Pavel Pudlák.
+"Propositional Proof Systems, the Consistency of First Order Theories and the Complexity of Computations."
+*The Journal of Symbolic Logic* 54(3), 1063–1079, 1989 (bibliography key `KrajicekPudlak1989`). https://doi.org/10.2307/2274765 ; author-hosted scan: https://karlin.mff.cuni.cz/~krajicek/scan10.pdf . Checked firsthand against the author-hosted scan PDF (SHA-256 `b7139873a75ae2bd766447dbfd0b010d6bc6153ab7f628384835ac19e57781f0`) on 2026-12-07 UTC: §1 (p. 1066) defines `EXP` and `NEXP` as deterministic and nondeterministic time `2^{O(n)}` (standard `E` and `NE`); §2 Theorem 2.1(i)–(ii) (pp. 1066–1067) states that `NEXP = coNEXP` implies the existence of an optimal propositional proof system and `EXP = NEXP` implies the existence of a p-optimal propositional proof system; §3 Part 2 (pp. 1069–1072) gives the proofs.
+Cited in [KrajicekPudlak.lean](../CslibFrontier/Computability/Complexity/ProofSystem/KrajicekPudlak.lean), which formalizes the `UNSAT` (co-NP) formulation matching the repository's `PropProofSystem` API.
 
 <a id="krichevskii1964"></a>
 ## krichevskii1964
@@ -7034,6 +7057,14 @@ Hervé Moulin and Scott Shenker.
 *Economic Theory* 18(3), 511–533, 2001. https://doi.org/10.1007/PL00004200 . Bibliographic metadata checked via DOI and secondary search summaries on 2026-11-24; the published PDF was not inspected directly, so internal page and theorem numbers are not claimed.
 Cited by [MulticastCostSharing.lean](../CslibFrontier/GameTheory/Cooperative/MulticastCostSharing.lean) for the per-link Shapley cost-sharing mechanism on submodular multicast games, impossibility of combining strategyproofness, voluntary participation, no positive transfers, exact budget balance, and social-welfare maximization on excludable public goods, and the tight `(H_n - 1) C` minimax worst-case additive welfare-loss bound for `1`-budget-balanced cross-monotonic Moulin mechanisms.
 
+<a id="muchnik2002"></a>
+## muchnik2002
+
+Andrej A. Muchnik.
+"Conditional Complexity and Codes."
+*Theoretical Computer Science* 271(1–2), 97–109, 2002 (bibliography key `Muchnik2002`). https://doi.org/10.1016/S0304-3975(01)00033-0 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for conditional Kolmogorov compression via bipartite expanders and online matchers.
+
 <a id="mullersatterthwaite77"></a>
 ## mullersatterthwaite77
 
@@ -7067,6 +7098,14 @@ Katta G. Murty and Santosh N. Kabadi.
 "Some NP-Complete Problems in Quadratic and Nonlinear Programming."
 *Mathematical Programming* 39(2), 117–129, 1987. https://doi.org/10.1007/BF02592948 . Bibliographic metadata checked via DOI and secondary search summaries on 2026-11-10; the published text is uninspected.
 The manual cites it for the `coNP`-completeness of testing matrix copositivity (and `NP`-completeness of non-copositivity), noting that secondary summaries describe [Murty–Kabadi] as reducing from subset sum whereas this library proves completeness via `Clique` and Motzkin–Straus; no internal theorem or section numbers are cited.
+
+<a id="musatovromashchenkoshen2011"></a>
+## musatovromashchenkoshen2011
+
+Daniil Musatov, Andrei Romashchenko and Alexander Shen.
+"Variations on Muchnik's Conditional Complexity Theorem."
+*Theory of Computing Systems* 49(2), 227–245, 2011 (bibliography key `MusatovRomashchenkoShen2011`). https://doi.org/10.1007/s00224-011-9321-z ; open-access preprint: arXiv:0904.3116, https://arxiv.org/pdf/0904.3116 . Checked firsthand against the arXiv:0904.3116 PDF (SHA-256 `a612ed1713900bdb8c78e7b6d65988dbc28f44c23f8dac3c94264935cc0bb45d`) on 2026-12-07 UTC: §1 Theorem 1 (p. 1, Muchnik's conditional complexity theorem), §2.1 (p. 3, combinatorial online-matching statement `(OM)`), §2.2 (p. 4, computable exhaustive-search selection of a canonical online matcher), and §2.3 (pp. 4–6, layered halving-expander construction achieving `(OM)`).
+Cited in [BipartiteMatcher.lean](../CslibFrontier/Computability/Kolmogorov/BipartiteMatcher.lean) and [CanonicalMatcher.lean](../CslibFrontier/Computability/Kolmogorov/CanonicalMatcher.lean) for the combinatorial online-matching engine `(OM)` and its deterministic computable selector.
 
 <a id="myerson81"></a>
 ## myerson81
@@ -9703,6 +9742,14 @@ Alasdair Urquhart.
 *Discrete Applied Mathematics* 96–97:177–193, 1999 (bibliography key `Urquhart1999`). https://doi.org/10.1016/S0166-218X(99)00039-6 . Section 2 and Section 3 Theorem 3.2 (pp. 178–180) present the global variable-permutation symmetry rule and credit Krishnamurthy (`Krishnamurthy1985`) with the polynomial-size pigeonhole refutation, counting inferences on the bipartite perfect-matching CNF.
 Cited in [SymRes.lean](../CslibFrontier/Logics/Propositional/Resolution/SymRes.lean) for global symmetry-rule Resolution (`SymRes`) and polynomial-size pigeonhole refutations.
 
+<a id="vadhan2012"></a>
+## vadhan2012
+
+Salil P. Vadhan.
+*Pseudorandomness*.
+*Foundations and Trends in Theoretical Computer Science* 7(1–3), 1–336, 2012 (bibliography key `Vadhan2012`). https://doi.org/10.1561/0400000010 ; author-hosted published PDF: https://people.seas.harvard.edu/~salil/pseudorandomness/pseudorandomness-published-Dec12.pdf . Checked firsthand against the author-hosted PDF (SHA-256 `bf2ce542208824ebf39ce132aae2d26a3b90bc04d3496a4ec05361f27e62118c`) on 2026-12-07 UTC: §7.2 Theorem 7.19 (printed p. 232 / PDF p. 235, Nisan–Wigderson PRG from a design and hard Boolean function), Definition 7.21 and Construction 7.23 (printed pp. 233–234 / PDF pp. 236–237, explicit polynomial-evaluation design over a finite field `𝔽_q`), and Theorems 7.62–7.63 (printed p. 259 / PDF p. 262, worst-case hardness to PRGs).
+Cited in [PolyDesignNW.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/PolyDesignNW.lean) for the explicit polynomial-evaluation Nisan–Wigderson design and polynomial-time NW generator.
+
 <a id="valiant77"></a>
 ## valiant77
 
@@ -10119,6 +10166,14 @@ Mihalis Yannakakis.
 Journal of Computer and System Sciences 43(3), 441–466, 1991. https://doi.org/10.1016/0022-0000(91)90024-Y . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
 The publisher page returned HTTP 403 and the primary text was not inspected.
 No theorem number is claimed; the factorization theorem and the rectangle covering bound are attributed to this paper as reported by [fmptw15](#fmptw15), Section 1 and Theorems 3 and 4.
+
+<a id="yao1979"></a>
+## yao1979
+
+Andrew Chi-Chih Yao.
+"Some Complexity Questions Related to Distributive Computing."
+*Proceedings of the 11th Annual ACM Symposium on Theory of Computing (STOC 1979)*, 209–213, 1979 (bibliography key `Yao1979`). https://doi.org/10.1145/800135.804414 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [NP.lean](../CslibFrontier/Computability/Complexity/Problems/MinCC/NP.lean) for deterministic two-party communication complexity.
 
 <a id="yao1982"></a>
 ## yao1982

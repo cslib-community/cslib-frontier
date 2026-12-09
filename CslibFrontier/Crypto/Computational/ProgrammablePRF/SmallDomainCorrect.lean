@@ -25,6 +25,7 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # Programming correctness of the small-domain programmable PRF (Theorem 5.1)
@@ -447,11 +448,8 @@ private theorem sub_one_div_pow_self_le_half {N : ℕ} (hN : 0 < N) :
   have h1 : 1 ≤ N := hN
   have hreal : (((N : ℝ) - 1) / N) ^ N ≤ 1 / 2 := by
     rw [sub_div, div_self (Nat.cast_ne_zero.2 hN.ne')]
-    calc (1 - 1 / (N : ℝ)) ^ N ≤ Real.exp (-1) :=
-          Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast h1)
-      _ ≤ 1 / 2 := by
-          rw [Real.exp_neg, one_div]
-          exact inv_anti₀ two_pos (by linarith [Real.add_one_le_exp 1])
+    exact (Real.one_sub_div_pow_le_exp_neg (by exact_mod_cast h1)).trans
+      Real.exp_neg_one_lt_half.le
   rw [← NNReal.coe_le_coe]
   convert hreal using 1
   · rw [NNReal.coe_pow, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast, Nat.cast_sub h1,

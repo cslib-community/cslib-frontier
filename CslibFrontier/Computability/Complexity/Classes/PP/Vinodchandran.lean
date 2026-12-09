@@ -530,43 +530,62 @@ private theorem scChallengesAt_pt (P_adv : Polynomial ℕ) :
       (encProd encSharpSATTarget encBits) (encList encUnary) :=
   ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
 
+/-- Private sum-check oracle call `(target, tape, prefixVals, point)` shared by
+`scOracleBit_pt` and `scOracleAt_pt`, replacing depth-4 `.1.1.1.1` tuple chains. -/
+private structure SCOracleCall where
+  /-- Counting-SAT target instance. -/
+  target : SharpSATTarget
+  /-- Concatenated advice and randomness tape. -/
+  tape : List Bool
+  /-- Sum-check challenge prefix values (unary-encoded). -/
+  prefixVals : List ℕ
+  /-- Current univariate evaluation point (unary-encoded). -/
+  point : ℕ
+
+/-- Private right-nested encoding of `SCOracleCall` (`target`, `tape`, `prefixVals` unary list,
+`point` unary). -/
+private enc_structure encSCOracleCall : SCOracleCall where
+  target : encSharpSATTarget,
+  tape : encBits,
+  prefixVals : (encList encUnary),
+  point : encUnary
+
 private theorem scOracleBit_pt (S W_blk P_adv : Polynomial ℕ) :
     ComputableInPolyTime
-      (fun t : (((SharpSATTarget × List Bool) × List ℕ) × ℕ) × ℕ =>
-        evalAdvice (S.eval (encSharpSATTarget t.1.1.1.1).length)
-          (W_blk.eval (encSharpSATTarget t.1.1.1.1).length)
-          (t.1.1.1.2.take (P_adv.eval (encSharpSATTarget t.1.1.1.1).length))
+      (fun t : SCOracleCall × ℕ =>
+        evalAdvice (S.eval (encSharpSATTarget t.1.target).length)
+          (W_blk.eval (encSharpSATTarget t.1.target).length)
+          (t.1.tape.take (P_adv.eval (encSharpSATTarget t.1.target).length))
           (encSumCheckQuery
-            ⟨t.1.1.1.1.formula, scPrimeAt P_adv t.1.1.1, t.1.1.2 ++ [t.1.2], t.2⟩))
-      (encProd
-        (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
-        encUnary)
+            ⟨t.1.target.formula, scPrimeAt P_adv (t.1.target, t.1.tape),
+              t.1.prefixVals ++ [t.1.point], t.2⟩))
+      (encProd encSCOracleCall encUnary)
       encBool :=
   computableInPolyTime_evalAdvice_eval S W_blk (by polytime) (by polytime)
     (ComputableInPolyTime.encoding_comp (by polytime))
 
 private theorem scOracleAt_pt (S W_blk P_adv : Polynomial ℕ) :
     ComputableInPolyTime
-      (fun q : ((SharpSATTarget × List Bool) × List ℕ) × ℕ =>
-        scOracleOf S W_blk q.1.1.1
-          (q.1.1.2.take (P_adv.eval (encSharpSATTarget q.1.1.1).length))
-          (scPrimeAt P_adv q.1.1) q.1.2 q.2)
-      (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
+      (fun q : SCOracleCall =>
+        scOracleOf S W_blk q.target
+          (q.tape.take (P_adv.eval (encSharpSATTarget q.target).length))
+          (scPrimeAt P_adv (q.target, q.tape)) q.prefixVals q.point)
+      encSCOracleCall
       encUnary := by
   have hfb : ComputableInPolyTime
-      (fun q : ((SharpSATTarget × List Bool) × List ℕ) × ℕ => scFieldBits q.1.1.1.formula)
-      (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
-      encUnary := by
+      (fun q : SCOracleCall => scFieldBits q.target.formula)
+      encSCOracleCall encUnary := by
     polytime
   have hbits : ComputableInPolyTime
-      (fun q : ((SharpSATTarget × List Bool) × List ℕ) × ℕ =>
-        (List.range (scFieldBits q.1.1.1.formula)).map fun t =>
-          evalAdvice (S.eval (encSharpSATTarget q.1.1.1).length)
-            (W_blk.eval (encSharpSATTarget q.1.1.1).length)
-            (q.1.1.2.take (P_adv.eval (encSharpSATTarget q.1.1.1).length))
-            (encSumCheckQuery ⟨q.1.1.1.formula, scPrimeAt P_adv q.1.1, q.1.2 ++ [q.2], t⟩))
-      (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
-      encBits :=
+      (fun q : SCOracleCall =>
+        (List.range (scFieldBits q.target.formula)).map fun t =>
+          evalAdvice (S.eval (encSharpSATTarget q.target).length)
+            (W_blk.eval (encSharpSATTarget q.target).length)
+            (q.tape.take (P_adv.eval (encSharpSATTarget q.target).length))
+            (encSumCheckQuery
+              ⟨q.target.formula, scPrimeAt P_adv (q.target, q.tape),
+                q.prefixVals ++ [q.point], t⟩))
+      encSCOracleCall encBits :=
     ComputableInPolyTime.mapToBitsWithInput
       (ComputableInPolyTime.range.comp' hfb) (scOracleBit_pt S W_blk P_adv)
   exact ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime)
@@ -595,6 +614,20 @@ private theorem computableInPolyTime_sharpSATExactMAVerifier (S W_blk P_adv : Po
     ComputableInPolyTime.binary_min_unary' (scPrimeAt_pt P_adv)
       (ComputableInPolyTime.binary_mod' hK
         (ComputableInPolyTime.unary_to_binary.comp' (scPrimeAt_pt P_adv)))
+  have hpack : ComputableInPolyTime
+      (fun q : ((SharpSATTarget × List Bool) × List ℕ) × ℕ =>
+        SCOracleCall.mk q.1.1.1 q.1.1.2 q.1.2 q.2)
+      (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
+      encSCOracleCall := by
+    polytime
+  have horacle : ComputableInPolyTime
+      (fun q : ((SharpSATTarget × List Bool) × List ℕ) × ℕ =>
+        scOracleOf S W_blk q.1.1.1
+          (q.1.1.2.take (P_adv.eval (encSharpSATTarget q.1.1.1).length))
+          (scPrimeAt P_adv q.1.1) q.1.2 q.2)
+      (encProd (encProd (encProd encSharpSATTarget encBits) (encList encUnary)) encUnary)
+      encUnary :=
+    ((scOracleAt_pt S W_blk P_adv).comp' hpack).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
   have hver : ComputableInPolyTime
       (fun x : SharpSATTarget × List Bool =>
         SumCheck.sumCheckVerify x.1.formula (scPrimeAt P_adv x)
@@ -604,7 +637,7 @@ private theorem computableInPolyTime_sharpSATExactMAVerifier (S W_blk P_adv : Po
           (scChallengesAt P_adv x))
       (encProd encSharpSATTarget encBits) encBool :=
     SumCheck.computableInPolyTime_sumCheckVerify hφ (scPrimeAt_pt P_adv) hc₀
-      (scChallengesAt_pt P_adv) (scOracleAt_pt S W_blk P_adv)
+      (scChallengesAt_pt P_adv) horacle
   unfold sharpSATExactMAVerifier
   exact ComputableInPolyTime.bool_and' hbound hver
 
