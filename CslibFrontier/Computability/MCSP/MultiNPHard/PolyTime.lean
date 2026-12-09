@@ -273,12 +273,6 @@ open ComputableInPolyTime
 variable {γ : Type} {encIn : γ ↪ List Bool} {sys : γ → SetSystem} {bits : γ → List Bool}
 
 @[local fun_prop]
-private theorem polyTime_testBit_unary {n i : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun c => (n c).testBit (i c)) encIn encBool :=
-  binary_testBit (unary_to_binary.comp hn) hi
-
-@[local fun_prop]
 private theorem polyTime_bound (hsys : ComputableInPolyTime sys encIn encSetSystem) :
     ComputableInPolyTime (fun c => bound (sys c)) encIn encUnary := by
   polytime [bound]

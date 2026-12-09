@@ -1377,12 +1377,7 @@ private theorem computableInPolyTime_decide_eq_zero {α : Type} {enc : α ↪ Li
     ComputableInPolyTime (fun a => decide (p a = 0)) enc encBool :=
   decide_eq' hp (const 0)
 
-@[local fun_prop]
-private theorem computableInPolyTime_mod_binary {α : Type} {enc : α ↪ List Bool}
-    {x p : α → ℕ} (hx : ComputableInPolyTime x enc encNat)
-    (hp : ComputableInPolyTime p enc encNat) :
-    ComputableInPolyTime (fun a => x a % p a) enc encNat :=
-  binary_mod' hx hp
+attribute [local fun_prop] binary_mod'
 
 @[local fun_prop]
 private theorem computableInPolyTime_mulMod {α : Type} {enc : α ↪ List Bool}

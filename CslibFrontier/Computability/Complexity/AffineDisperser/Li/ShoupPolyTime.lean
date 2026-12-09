@@ -133,13 +133,13 @@ theorem computableInPolyTime_ordTwoMod :
   have hmod : ComputableInPolyTime (fun p : ℕ × ℕ => 2 ^ (p.2 + 1) % p.1)
       (encProd encUnary encUnary) encNat :=
     binary_mod' (binary_two_pow.comp (by polytime)) (by polytime)
-  convert optionElimWithInput (encA := encUnary) (encB := encUnary) (encC := encUnary)
+  refine (optionElimWithInput (encA := encUnary) (encB := encUnary) (encC := encUnary)
     (body := fun _ x : ℕ => x + 1)
     (findWithInput (list := fun q => List.range (q - 1))
       (test := fun q i => 2 ^ (i + 1) % q == 1) (by polytime) (hmod.beq (.const 1)))
-    (.const 0) (by polytime) using 1
-  funext q; unfold ordTwoMod
-  cases (List.find? (fun i => 2 ^ (i + 1) % q == 1) (List.range (q - 1))) <;> rfl
+    (.const 0) (by polytime)).of_enc_eq fun q => congrArg encUnary ?_
+  unfold ordTwoMod
+  cases List.find? (fun i => 2 ^ (i + 1) % q == 1) (List.range (q - 1)) <;> rfl
 
 /-- `qAdicValTwoPowSubOne` is computable in polynomial time on unary naturals. -/
 theorem computableInPolyTime_qAdicValTwoPowSubOne :
