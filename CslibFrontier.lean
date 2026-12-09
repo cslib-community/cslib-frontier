@@ -142,6 +142,7 @@ public import CslibFrontier.Computability.Complexity.ExplicitObstructions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+public import CslibFrontier.Computability.WordRAM.RegisterReduceRand
 public import CslibFrontier.Logics.Propositional.Algebraic.SumEqOne
 public import CslibFrontier.Computability.Communication.OneOutLargeRectangle
 public import CslibFrontier.Logics.Propositional.PlaistedGreenbaumCNF.Numbered
