@@ -1817,14 +1817,13 @@ theorem sum_probeCount_oddStride_doubleTab_le
       (Nat.mul_le_mul hmax_le_2b (Nat.pow_le_pow_left (by omega : 2 ≤ b) 2))
   have hclog_le_M : Nat.clog 2 (max n_max 4) ≤ M :=
     (Nat.clog_le_iff_le_pow (by decide)).mpr (by omega)
-  have hbp : b ^ (24 * c + 8) ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (hb_min_def ▸ hb_ge)
-  have hw4 : 2 * (2 * maxProbeCutoff n_max) ^ 4 ≤ 2 ^ M := by
-    have : 2 * maxProbeCutoff n_max ≤ b ^ 2 := by omega
-    have hbM : b ≤ M := by dsimp only [b]; omega
-    have hc9 : 9 ≤ 24 * c + 8 := by dsimp only [c]; omega
-    have : b ^ 9 ≤ 2 ^ M :=
-      (Nat.pow_le_pow_right (by omega) hc9).trans (hbp.trans (Nat.pow_le_pow_right (by decide) hbM))
-    nat_bound
+  have hw4 : 2 * (2 * maxProbeCutoff n_max) ^ 4 ≤ 2 ^ M :=
+    calc 2 * (2 * maxProbeCutoff n_max) ^ 4
+        ≤ b * (b ^ 2) ^ 4 := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left (by omega) 4)
+      _ = b ^ 9 := by ring
+      _ ≤ b ^ (24 * c + 8) := Nat.pow_le_pow_right (by omega) (by omega)
+      _ ≤ 2 ^ b := Nat.pow_le_two_pow (by omega) (hb_min_def ▸ hb_ge)
+      _ ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) (by omega)
   exact sum_probeCount_oddStride_doubleTab_of_codeBound_le (by omega) hU_cb hM hm hw4
     (mul_doubleTabCodeBound_le hb_ge h2cut_sq h2n_le) hrep hdom u
 

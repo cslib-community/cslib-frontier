@@ -190,7 +190,9 @@ private theorem negative_budget
       (4 * w ^ 2) ^ petals * colors ^ (n - petals) := by
     dsimp only [fb, petals]
     nat_bound [six_mul_sunflowerBound_sq_mul_sixtyFour_pow_lt w sixteen_le]
-  exact (h1.trans_lt h2).trans_le (by dsimp only [colors, petals]; nat_bound)
+  exact (h1.trans_lt h2).trans_le (by
+    dsimp only [colors, petals]
+    nat_bound)
 
 /-- A monotone circuit separating the graphs with a `k`-clique from the `(k - 1)`-colourable graphs
 on `n` vertices has more than `64 ^ w` gates, for every width `w ≥ 16` with `4 w ^ 2 ≤ k - 1` and

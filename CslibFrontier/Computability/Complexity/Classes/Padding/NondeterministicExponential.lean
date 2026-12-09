@@ -101,8 +101,12 @@ theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk :
       · nat_bound
     have hs : m ^ k ≤ n := by omega
     have hex : e x = m ^ k + (c + 1) := rfl
-    have h2e : 2 ^ e x ≤ 2 ^ (c + 1) * 2 ^ n := by rw [hex]; nat_bound
-    have h4e : 4 ^ e x ≤ 4 ^ (c + 1) * 2 ^ n := by rw [hex]; nat_bound
+    have h2e : 2 ^ e x ≤ 2 ^ (c + 1) * 2 ^ n := by
+      rw [hex]
+      nat_bound
+    have h4e : 4 ^ e x ≤ 4 ^ (c + 1) * 2 ^ n := by
+      rw [hex]
+      nat_bound
     have hsq : n + 1 ≤ (n + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
     nlinarith [Nat.zero_le (CQ + C₂ + 4 ^ (c + 1) + 4 * 2 ^ (c + 1))]
   · simp only [ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte] at hw ⊢

@@ -281,11 +281,8 @@ theorem BPTIME_subset_DTIME_of_exponentialTimePRG_of_growth {G : List Bool → L
   refine (BPTIME_subset_DTIME_of_canonicalDerandomizer_of_growth hC hgrowth hS hℓ (fun _ => le_rfl)
     enc).trans (Set.iUnion_subset fun D => ?_)
   refine Set.subset_iUnion_of_subset (2 * D) (DTIME_mono_of_le_mul_add (C := 4 ^ D) fun n => ?_)
-  have hS2 := hC.le_two_pow (ℓ n)
-  have hS3 : S (ℓ n) + 1 ≤ 2 ^ (ℓ n + 2) := by
-    have : 2 ≤ 2 ^ (ℓ n + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
-    rw [pow_succ]
-    omega
+  have hS3 : S (ℓ n) + 1 ≤ 2 * 2 ^ (ℓ n + 1) := by
+    linarith [hC.le_two_pow (ℓ n), Nat.le_self_pow (by omega : ℓ n + 1 ≠ 0) 2]
   exact (by nat_bound : (2 ^ ℓ n * (S (ℓ n) + 1)) ^ D ≤ 4 ^ D * 2 ^ (2 * D * ℓ n)).trans
     (Nat.le_add_right _ _)
 

@@ -1497,7 +1497,8 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
         · exact Or.inr (Or.inr fun h => h.elim hA hB)
   have hC_card : C_sites.card ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) :=
     card_bpt_skeleton_le rfl hP_hi hP_lo (by omega)
-  have hC_P2 : C_sites.card * P ^ 2 ≤ 3 * D * (D - 1) * w ^ 2 * L ^ D := by nat_bound
+  have hC_P2 : C_sites.card * P ^ 2 ≤ 3 * D * (D - 1) * w ^ 2 * L ^ D :=
+    (Nat.mul_le_mul_right (P ^ 2) hC_card).trans (by nat_bound)
   have hmul : L ^ D * (C.code.logicalDim * P ^ 2) ≤ L ^ D * (3 * D * (D - 1) * w ^ 2 * n) := by
     calc L ^ D * (C.code.logicalDim * P ^ 2)
         = (L ^ D * C.code.logicalDim) * P ^ 2 := by ring

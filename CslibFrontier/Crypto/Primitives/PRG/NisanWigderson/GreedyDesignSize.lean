@@ -74,7 +74,9 @@ theorem two_pow_succ_le_length_greedyMasks {ℓ n d : ℕ} (hdn : d < n) (hℓ :
       rw [mul_pow, pow_mul, show (6 : ℕ) = 2 * 3 by rfl, mul_pow]; ring
     rw [h6]
     exact (Nat.pow_le_pow_left hkey k).trans
-      (by rw [mul_pow]; nat_bound [Nat.pow_self_le_three_pow_mul_factorial k])
+      (by
+        rw [mul_pow]
+        nat_bound [Nat.pow_self_le_three_pow_mul_factorial k])
   have hpow' : 2 ^ k * n ^ (2 * k) ≤ (ℓ - d) ^ k * k ! :=
     Nat.le_of_mul_le_mul_right hpow (by positivity)
   -- `C(n, k) k! ≤ n ^ k` and `(ℓ - d) ^ k ≤ C(ℓ, k) k!`.

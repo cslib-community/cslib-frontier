@@ -19,7 +19,6 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatBound
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
@@ -2326,7 +2325,10 @@ theorem expanderWalkQuadForm_readK_nbp_lower_bound
       (s : ℝ) ^ 2 / 2 := by
     have hs_ge2 : 2 ≤ s := by
       have hk2 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k hk
-      nat_bound
+      have h2m : 2 * (16 * 4 ^ k) ≤ m :=
+        (calc 2 * (16 * 4 ^ k) = 32 * 4 ^ k := by ring
+          _ ≤ 64 * k ^ 2 * 4 ^ k := Nat.mul_le_mul_right _ (by omega)).trans hm
+      exact (Nat.le_div_iff_mul_le (by positivity)).mpr h2m
     have hm_le_32s : (m : ℝ) ≤ 32 * (4 : ℝ) ^ k * s := by
       have h1 : m ≤ 16 * 4 ^ k * (s + 1) := le_of_lt (Nat.lt_mul_div_succ m (by positivity))
       have h3 : m ≤ 32 * 4 ^ k * s :=
@@ -2394,9 +2396,11 @@ private theorem exists_exp_gt_poly_div (c d e : ℕ) (hc : 1 ≤ c) :
       have h1 : m ^ d ≤ c ^ d * (t + 1) ^ d := by
         simpa only [mul_pow] using Nat.pow_le_pow_left hm_le d
       have h2 : 1 ≤ c ^ d * (t + 1) ^ d := Nat.mul_pos (Nat.pow_pos hc) (Nat.pow_pos (by omega))
-      nlinarith only [h1, h2]
-    exact (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hmd e)).trans_eq
-      (by rw [mul_pow, ← pow_mul, mul_assoc])
+      calc m ^ d + 1 ≤ c ^ d * (t + 1) ^ d + c ^ d * (t + 1) ^ d := Nat.add_le_add h1 h2
+        _ = 2 * c ^ d * (t + 1) ^ d := by ring
+    calc 4 * (m ^ d + 1) ^ e
+        ≤ 4 * (2 * c ^ d * (t + 1) ^ d) ^ e := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hmd e)
+      _ = 4 * (2 * c ^ d) ^ e * (t + 1) ^ (d * e) := by rw [mul_pow, ← pow_mul, mul_assoc]
   have hreal : ((4 * (m ^ d + 1) ^ e : ℕ) : ℝ) < ((2 ^ t : ℕ) : ℝ) := by
     have hleR : ((4 * (m ^ d + 1) ^ e : ℕ) : ℝ) ≤
         ((4 * (2 * c ^ d) ^ e : ℕ) : ℝ) * ((t : ℝ) + 1) ^ (d * e) := by

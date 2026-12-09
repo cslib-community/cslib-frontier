@@ -3049,8 +3049,8 @@ private theorem exists_pow_le_quart_size_of_ge_seven {N k : ℕ} (hN45 : 2 ^ 45 
     zify [show 1 ≤ d by omega, hr_eq]
     nlinarith [show (3 : ℤ) ≤ d by exact_mod_cast hd3]
   have hN_quart : N ^ (2 * (r + 1)) ≤ N'.size ^ 4 * N ^ (r + 1) := by
-    have : (2 ^ (15 * d)) ^ (r + 1) ≤ N ^ (r + 1) := Nat.pow_le_pow_left hpow15d (r + 1)
-    nat_bound
+    rw [Nat.mul_comm 2, pow_mul]
+    exact (Nat.pow_le_pow_left hN_pow 2).trans (by nat_bound [Nat.pow_le_pow_left hpow15d (r + 1)])
   have hNS4 : N ^ (r + 1) ≤ N'.size ^ 4 := by
     have hmul : N ^ (r + 1) * N ^ (r + 1) ≤ N'.size ^ 4 * N ^ (r + 1) := by
       simpa [two_mul, pow_add] using hN_quart

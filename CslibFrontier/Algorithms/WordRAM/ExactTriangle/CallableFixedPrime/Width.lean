@@ -131,9 +131,12 @@ theorem wordBound_le_pow {n d g p A κ β b P : ℕ} (values : List ℤ)
     (hb : b ≤ (n + 2) ^ β) (hP : P ≤ (n + 2) ^ β) :
     wordBound n d g p (rawTotal n values) b P ≤
       (n + 2) ^ (12332 * (κ + 9) + β + 15) := by
+  have he := envelope_le_pow values hlen hv hd hg hp hA hb hP
   have hc : 4 ≤ (n + 2) ^ 2 :=
     (by decide : 4 ≤ (2 : ℕ) ^ 2).trans (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 2)
-  unfold wordBound
-  nat_bound [envelope_le_pow values hlen hv hd hg hp hA hb hP]
+  calc
+    _ ≤ 4 * (n + 2) ^ (12332 * (κ + 9) + β + 13) := Nat.mul_le_mul_left _ he
+    _ ≤ (n + 2) ^ 2 * (n + 2) ^ (12332 * (κ + 9) + β + 13) := Nat.mul_le_mul_right _ hc
+    _ = _ := by rw [← pow_add]; congr 1; omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime

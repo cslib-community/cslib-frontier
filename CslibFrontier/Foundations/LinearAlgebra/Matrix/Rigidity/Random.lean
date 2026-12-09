@@ -12,6 +12,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Tactic.NatBound
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
@@ -118,13 +119,7 @@ private theorem add_one_mul_prod_pow_le {q : ℕ} (hq : 2 ≤ q) :
       refine Nat.le_sub_of_add_le ?_
       have hcore : a * q + a + 1 ≤ a * (q * q) := by nlinarith
       nlinarith
-    calc (q ^ (r + 1) + 1) * (Q * q ^ (r + 2))
-        = Q * ((q ^ (r + 1) + 1) * q ^ (r + 2)) := by ring
-      _ ≤ Q * (q * (a + 1) * (q ^ (r + 2) - 1)) := Nat.mul_le_mul_left _ hstep
-      _ = q * ((a + 1) * Q) * (q ^ (r + 2) - 1) := by ring
-      _ ≤ q * (4 * a * P) * (q ^ (r + 2) - 1) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ih)
-      _ = 4 * q ^ (r + 1) * (P * (q ^ (r + 2) - 1)) := by rw [hqr]; ring
+    nat_bound
 
 /-- For `q ≥ 2`, `(q ^ r) ^ r ≤ 4 * ∏_{i < r} (q ^ r - q ^ i)`. -/
 private theorem pow_mul_le_four_mul_prod_sub {q : ℕ} (hq : 2 ≤ q) (r : ℕ) :
@@ -288,19 +283,17 @@ theorem card_rank_le_mul_lt (r : ℕ) :
     have hSlt : #S < 4 * q ^ (r * (N - r)) := by
       have h := card_submodule_finrank_eq_lt (K := K) hrN
       rwa [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
-    calc #{B : Matrix m n K | B.rank ≤ r} * q ^ ((M - r) * (N - r))
-        ≤ #S * q ^ (r * M) * q ^ ((M - r) * (N - r)) := by
-          exact Nat.mul_le_mul_right _ ((card_le_card hcov).trans
-            (card_biUnion_le_card_mul _ _ _ fun W hW => (hWcard W hW).le))
-      _ < 4 * q ^ (r * (N - r)) * q ^ (r * M) * q ^ ((M - r) * (N - r)) :=
-          Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right hSlt (Nat.pow_pos (by omega)))
-            (Nat.pow_pos (by omega))
-      _ = 4 * q ^ (M * N) := by
-          rw [mul_assoc, mul_assoc, ← pow_add, ← pow_add]
-          congr 2
-          have h1 : M - r + r = M := Nat.sub_add_cancel hrM
-          have h2 : N - r + r = N := Nat.sub_add_cancel hrN
-          nlinarith
+    have hcov_card : #{B : Matrix m n K | B.rank ≤ r} ≤ #S * q ^ (r * M) :=
+      (card_le_card hcov).trans (card_biUnion_le_card_mul _ _ _ fun W hW => (hWcard W hW).le)
+    have hexp : r * (N - r) + r * M + (M - r) * (N - r) = M * N := by
+      have h1 : M - r + r = M := Nat.sub_add_cancel hrM
+      have h2 : N - r + r = N := Nat.sub_add_cancel hrN
+      nlinarith
+    exact ((Nat.mul_le_mul_right _ hcov_card).trans_lt
+      (Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right hSlt (Nat.pow_pos (by omega)))
+        (Nat.pow_pos (by omega)))).trans_le (by
+          rw [← hexp]
+          nat_bound)
   · have hzero : (M - r) * (N - r) = 0 := Nat.mul_eq_zero.mpr (by omega)
     rw [hzero, pow_zero, mul_one]
     calc #{B : Matrix m n K | B.rank ≤ r}

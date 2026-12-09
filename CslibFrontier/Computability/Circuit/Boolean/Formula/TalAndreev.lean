@@ -2020,7 +2020,7 @@ private theorem andreev_div_combine_bound {b m D q L : ℕ} (hDpos : 1 ≤ D) (h
     nat_bound
   generalize (20480 : ℕ) ^ 2 = K at hsq ⊢
   rw [show 3 * b = 2 * b + b by omega, pow_add]
-  nat_bound
+  exact (Nat.mul_le_mul_right (2 ^ b) hsq).trans (by nat_bound)
 
 private theorem andreev_div_param_step {b : ℕ} (hb5 : 5 ≤ b)
     (hdom : 10240 * (b + 1) ^ 2 ≤ 2 ^ b) :

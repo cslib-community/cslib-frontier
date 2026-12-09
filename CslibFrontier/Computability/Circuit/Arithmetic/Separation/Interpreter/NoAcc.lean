@@ -280,20 +280,25 @@ private theorem thm_noacc_all_scales {h : ℕ} (hh : 17 ≤ h)
   have hK3 : K.ht ≤ 256 * P ^ 3 := by nat_bound
   have hP4 : 4096 * P ^ 3 ≤ (α * l) ^ 4 := by
     have : 4096 * h ^ 3 ≤ l := by omega
-    rw [hP]; nat_bound
+    rw [hP]
+    nat_bound
   have hah : a ≤ h * α := haα.trans (Nat.le_mul_of_pos_left _ (by omega))
   obtain ⟨D₁, hD₁, hs₁⟩ :=
       hnext R v (by omega) α hα5 (hl ▸ hlog) K B D hD (hKn.trans (Nat.pow_le_pow_right hv1 hah))
     (hDs.trans (Nat.pow_le_pow_right hv1 hah)) (by rw [← hl]; omega) (by rw [← hl]; omega)
   rw [← hl] at hD₁
-  have hinc : 51 * h * α ^ 2 * l ≤ 51 * P ^ 3 := by rw [hP]; nat_bound
+  have hinc : 51 * h * α ^ 2 * l ≤ 51 * P ^ 3 := by
+    rw [hP]
+    nat_bound
   have hlgα : α * l ≤ 2 * lg (v ^ α) := by
     have h1 := le_lg_pow (n := v) (k := α) (by omega)
     have h2 : α * (l - 1) = α * l - α := by rw [Nat.mul_sub, Nat.mul_one]
     have h3 : α * 2 ≤ α * l := Nat.mul_le_mul_left _ hl2
     rw [← hl] at h1
     omega
-  have hcBP : 12500 * P ^ 3 ≤ 100000 * h ^ 3 * lg (v ^ α) ^ 3 := by rw [hP]; nat_bound
+  have hcBP : 12500 * P ^ 3 ≤ 100000 * h ^ 3 * lg (v ^ α) ^ 3 := by
+    rw [hP]
+    nat_bound
   have hvα : v ≤ v ^ α := Nat.le_self_pow (by omega) v
   have start : AllScales θ h (v ^ α) K (B + 51 * h * α ^ 2 * l) D₁ :=
     ⟨hD₁.mono (Nat.pow_le_pow_right (by omega) (by omega)) le_rfl,

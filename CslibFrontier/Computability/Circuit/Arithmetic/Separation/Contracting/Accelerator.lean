@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunRename
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunValue
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Automaton
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Tactic.NatBound
 
 /-!
 # Accelerators from small circuits
@@ -228,8 +227,11 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
     rw [hcode, eval_aeval_letterSubst hbt, hval _ (by rw [List.length_map, length_tbits]; omega),
       runVal_map, huni _ z _ hpl]
     have hlg : lg (z.size + v ^ H) ≤ z.size + v ^ H := Nat.log_lt_self 2 (by omega)
-    have hzv : z.size + v ^ H ≤ 2 * v ^ H := by omega
-    nat_bound
+    calc Cu * (z.size + v ^ H) * lg (z.size + v ^ H) ^ 2
+        ≤ Cu * (2 * v ^ H) * (2 * v ^ H) ^ 2 := by gcongr <;> omega
+      _ = 8 * Cu * v ^ (3 * H) := by ring
+      _ ≤ v * v ^ (3 * H) := Nat.mul_le_mul_right _ (by omega)
+      _ = v ^ (3 * H + 1) := by ring
   -- the program of Lemma K.2, with `M = lg X` bits for the nodes and the places
   obtain ⟨X, hX⟩ : ∃ X, v ^ (a + H + 1) = X := ⟨_, rfl⟩
   obtain ⟨M, hM⟩ : ∃ M, lg X = M := ⟨_, rfl⟩
@@ -249,9 +251,10 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
   have hXM : X < 2 ^ M := hM ▸ lt_two_pow_lg X
   have hM5 : 5 ≤ M := hM ▸ le_lg_of_two_pow_le (k := 4) (by omega)
   obtain ⟨K, D, hnds, hht, hsize, hrun⟩ := hc F M M n n (5 * (5 * v ^ a)) Ψ hΨ (by
-    have : 25 * v ^ a ≤ X := by
-      rw [← hX]
-      nat_bound
+    have : 25 * v ^ a ≤ X :=
+      calc 25 * v ^ a ≤ v * v ^ a := Nat.mul_le_mul_right _ (by omega)
+        _ = v ^ (a + 1) := by ring
+        _ ≤ X := hX ▸ Nat.pow_le_pow_right hv1 (by omega)
     omega) (by
       have : v ^ (H - 32) < v ^ H := Nat.pow_lt_pow_right (by omega) (by omega)
       have : v ^ H ≤ v ^ (H + 1) := Nat.pow_le_pow_right hv1 (by omega)
@@ -266,13 +269,16 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
   · obtain ⟨h1, h2, -⟩ := hrun A θ z (by omega)
     refine ⟨h1, fun r hr => ⟨(h2 r hr).1.trans ?_, (h2 r hr).2⟩⟩
     have hn7 : n + z.size + 4 ≤ 7 * v ^ (H - 32) := by omega
-    have h1 : (n + 1) * (800 * (M + M) + 4000) + (z.size + 2) * (40 * M + 60) + 10 * M + 100 ≤
-        (n + z.size + 4) * v := by
-      have : 800 * (M + M) + 4000 ≤ v := by omega
-      have : 40 * M + 60 ≤ v := by omega
-      have : 10 * M + 100 ≤ v := by omega
-      nlinarith
-    nat_bound
+    calc (n + 1) * (800 * (M + M) + 4000) + (z.size + 2) * (40 * M + 60) + 10 * M + 100
+        ≤ (n + 1) * v + (z.size + 2) * v + v := by
+          rw [add_assoc (_ * _ + _ * _)]
+          refine Nat.add_le_add (Nat.add_le_add
+            (Nat.mul_le_mul_left _ ?_) (Nat.mul_le_mul_left _ ?_)) ?_ <;> omega
+      _ = (n + z.size + 4) * v := by ring
+      _ ≤ v * v ^ (H - 32) * v :=
+          Nat.mul_le_mul_right _ (hn7.trans (Nat.mul_le_mul_right _ (by omega)))
+      _ = v ^ (H - 32 + 2) := by ring
+      _ ≤ v ^ (H - 16) := Nat.pow_le_pow_right hv1 (by omega)
   · rw [(hrun A θ z (by omega)).2.2, ← hΨval z hz hpl]
     exact (sum_congr rfl fun i _ => (coeff_line _ Ψ i).symm).trans
       (sum_coeff_line_eq_eval _ _ hΨdeg n.lt_succ_self)
@@ -281,10 +287,26 @@ theorem exists_hasAcc_of_computedWithin (hθ : (Function.support θ).Finite) {H 
       rw [← Nat.sub_add_cancel (m := 1) (Nat.one_le_of_lt hM5), pow_succ]
       omega
     have hX : 51 ≤ X := by omega
-    exact (hnds.trans (by nat_bound :
-      (2 ^ M + 1) * (2 ^ M + 1) * (2 * 2 ^ M + 1) + 2 ^ M + 2 ≤ X ^ 8)).trans hX8
-  · have hcM : c * (M + M + 1) ≤ v := by nat_bound
-    exact (hsize.trans (by nat_bound : c * (M + M + 1) + 2 * (n + 1) ≤ X ^ 8)).trans hX8
+    calc K.nds ≤ 2 * (2 ^ M) ^ 3 + 8 * (2 ^ M) ^ 2 + 3 := hnds.trans_eq (by ring)
+      _ ≤ 2 * (2 * X) ^ 3 + 8 * (2 * X) ^ 2 + 3 := by gcongr
+      _ = 16 * X ^ 3 + 32 * X ^ 2 + 3 := by ring
+      _ ≤ X * X ^ 3 := by
+        have := Nat.pow_le_pow_right (i := 2) (j := 3) (hv1.trans hvX') (by norm_num)
+        have := Nat.one_le_pow 3 X (hv1.trans hvX')
+        have := Nat.mul_le_mul_right (X ^ 3) hX
+        omega
+      _ ≤ X ^ 8 := by rw [← pow_succ']; exact Nat.pow_le_pow_right (by omega) (by norm_num)
+      _ ≤ _ := hX8
+  · have hcM : c * (M + M + 1) ≤ v :=
+      calc c * (M + M + 1) ≤ c * (3 * M) := Nat.mul_le_mul_left c (by omega)
+        _ ≤ (3 * c + 6000) * M := by rw [← mul_assoc]; exact Nat.mul_le_mul_right _ (by omega)
+        _ ≤ v := hMv
+    calc D.size ≤ c * (M + M + 1) + 2 * (n + 1) := hsize
+      _ ≤ 5 * v ^ H := by omega
+      _ ≤ v * v ^ H := Nat.mul_le_mul_right _ (by omega)
+      _ ≤ X := by rw [← pow_succ']; exact hvX
+      _ ≤ X ^ 8 := Nat.le_self_pow (by norm_num) X
+      _ ≤ _ := hX8
   · calc K.ht ≤ 8 * (M - 1) + 1 := by omega
       _ ≤ lg (X ^ 8) := hM ▸ le_lg_pow (by omega)
       _ ≤ lg (max (v ^ H) (v ^ (8 * (H + 1) * (a + 1)))) := lg_mono (hX8.trans hsz)

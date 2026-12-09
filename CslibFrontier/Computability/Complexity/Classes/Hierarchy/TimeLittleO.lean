@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatBound
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Size
 
@@ -162,7 +161,15 @@ private theorem eventually_two_pow_cutoff_le {f g : ℕ → ℕ} (hn : ∀ n, n 
   have h2 : 2 ^ (Nat.size (g n) - 1) ≤ g n := Nat.lt_size.mp (by omega)
   have h3 := Nat.lt_size_self (f n * (Nat.size (f n) + 1))
   unfold cutoff
-  nat_bound
+  calc 2 ^ (Nat.size (g n) - Nat.size (f n * (Nat.size (f n) + 1))) *
+        (f n * (Nat.size (f n) + 1))
+      ≤ 2 ^ (Nat.size (g n) - Nat.size (f n * (Nat.size (f n) + 1))) *
+        2 ^ Nat.size (f n * (Nat.size (f n) + 1)) := Nat.mul_le_mul_left _ h3.le
+    _ = 2 * 2 ^ (Nat.size (g n) - 1) := by
+        rw [← pow_add, ← pow_succ']
+        congr 1
+        omega
+    _ ≤ 2 * g n := Nat.mul_le_mul_left _ h2
 
 /-- The cost of the diagonal below the cutoff is eventually below `g n`, for any exponent `k`. -/
 private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
@@ -184,7 +191,11 @@ private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
   have ha2 : a + 1 ≤ 2 ^ Nat.size a := Nat.lt_size_self a
   have hu2 : u + 2 ≤ 2 ^ (u + 1) := Nat.lt_two_pow_self (n := u + 1)
   have hJ1 : (a + 1) * (u + 1) + 1 ≤ (a + 1) * (u + 2) := by nlinarith
-  have hJ2 : (a + 1) * (u + 1) + 1 < 2 ^ (Nat.size a + u + 2) := by nat_bound
+  have hJ2 : (a + 1) * (u + 1) + 1 < 2 ^ (Nat.size a + u + 2) := by
+    calc (a + 1) * (u + 1) + 1 ≤ (a + 1) * (u + 2) := hJ1
+      _ ≤ 2 ^ Nat.size a * 2 ^ (u + 1) := Nat.mul_le_mul ha2 hu2
+      _ = 2 ^ (Nat.size a + u + 1) := by rw [← pow_add]; ring_nf
+      _ < 2 ^ (Nat.size a + u + 2) := Nat.pow_lt_pow_right (by norm_num) (by omega)
   have hlog : Nat.log 2 ((a + 1) * (u + 1) + 1) < Nat.size a + u + 2 :=
     Nat.log_lt_of_lt_pow (by omega) hJ2
   have hc1 : Nat.log 2 ((a + 1) * (u + 1) + 1) + 1 ≤ S * (u + 3) := by
@@ -192,8 +203,10 @@ private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
     omega
   have hY : ((a + 1) * (u + 1) + 1) * (Nat.log 2 ((a + 1) * (u + 1) + 1) + 1) ≤
       2 * (a * S) * (u + 3) ^ 2 := by
-    have : a + 1 ≤ 2 * a := by omega
-    nat_bound
+    calc ((a + 1) * (u + 1) + 1) * (Nat.log 2 ((a + 1) * (u + 1) + 1) + 1)
+        ≤ ((2 * a) * (u + 3)) * (S * (u + 3)) :=
+          Nat.mul_le_mul (hJ1.trans (Nat.mul_le_mul (by omega) (by omega))) hc1
+      _ = 2 * (a * S) * (u + 3) ^ 2 := by ring
   have haF : a ≤ a * S := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
   have hpow : (u + 1) ^ k ≤ (u + 3) ^ k := Nat.pow_le_pow_left (by omega) k
   have hbound : n + (u + 1) ^ k * (((a + 1) * (u + 1) + 1) *
@@ -205,7 +218,12 @@ private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
     have e₂ : a * S * (1 + 2 * (u + 3) ^ (k + 2)) = a * S + 2 * (a * S) * (u + 3) ^ (k + 2) := by
       ring
     omega
-  have hfin : 2 * (a * S * (1 + 2 * (u + 3) ^ (k + 2))) ≤ 2 * g n := by nat_bound
+  have hfin : 2 * (a * S * (1 + 2 * (u + 3) ^ (k + 2))) ≤ 2 * g n := by
+    calc 2 * (a * S * (1 + 2 * (u + 3) ^ (k + 2)))
+        = a * S * (2 + 4 * (u + 3) ^ (k + 2)) := by ring
+      _ ≤ a * S * 2 ^ u := Nat.mul_le_mul_left _ hPoly
+      _ = 2 ^ u * (a * S) := mul_comm _ _
+      _ ≤ 2 * g n := h2
   omega
 
 end LittleO

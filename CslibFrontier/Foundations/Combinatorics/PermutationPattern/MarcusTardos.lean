@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
@@ -78,13 +79,10 @@ private theorem block_recurrence_bound_at_powers {F : ℕ → ℕ} {s a B C : �
   | zero => simpa using hbase
   | succ d ih =>
     rw [pow_succ']
-    calc
-      F (s * s ^ d) ≤ a * F (s ^ d) + B * s ^ d := hstep (s ^ d)
-      _ ≤ a * (C * s ^ d) + B * s ^ d :=
-        Nat.add_le_add_right (Nat.mul_le_mul_left a ih) _
-      _ = (a * C + B) * s ^ d := by ring
-      _ ≤ (s * C) * s ^ d := Nat.mul_le_mul_right (s ^ d) hcoef
-      _ = C * (s * s ^ d) := by ring
+    have h1 : F (s * s ^ d) ≤ (a * C + B) * s ^ d := by
+      rw [Nat.add_mul]
+      nat_bound [hstep (s ^ d)]
+    exact h1.trans (by nat_bound)
 
 private theorem block_recurrence_linear_bound {F : ℕ → ℕ} {s a B C : ℕ}
     (hs : 1 < s) (hmono : Monotone F) (hzero : F 0 = 0)
@@ -97,11 +95,7 @@ private theorem block_recurrence_linear_bound {F : ℕ → ℕ} {s a B C : ℕ}
     have hdn : s ^ d ≤ s * n := by
       rw [show s ^ d = s * s ^ Nat.log s n by exact pow_succ' s _]
       exact Nat.mul_le_mul_left s (Nat.pow_log_le_self s (Nat.ne_of_gt hn))
-    calc
-      F n ≤ F (s ^ d) := hmono hnd
-      _ ≤ C * s ^ d := block_recurrence_bound_at_powers hbase hstep hcoef d
-      _ ≤ C * (s * n) := Nat.mul_le_mul_left C hdn
-      _ = C * s * n := by ring
+    nat_bound [hmono hnd, block_recurrence_bound_at_powers hbase hstep hcoef d]
 
 private theorem card_rowGroups_le_sub_one_of_common_columns
     {k h w N s : ℕ} (p : Equiv.Perm (Fin k)) (S : Finset (Fin w × Fin h))
@@ -345,17 +339,7 @@ private theorem card_le_block_recurrence_of_avoidsPermutation {k N s : ℕ}
     (fun b => (matrixBlockCell S b).card) ((k - 1) * (k - 1)) (s * s)
     (Finset.filter_subset _ _) (Finset.filter_subset _ _) hlarge hsmall
   rw [← hsum] at hcount
-  calc
-    S.card ≤ (k - 1) * (k - 1) * (matrixBlockContract S).card +
-        (s * s) * (matrixWideBlocks S k).card + (s * s) * (matrixTallBlocks S k).card := hcount
-    _ ≤ (k - 1) * (k - 1) * (matrixBlockContract S).card +
-        (s * s) * ((k - 1) * Nat.choose s k * N) +
-        (s * s) * ((k - 1) * Nat.choose s k * N) :=
-      Nat.add_le_add
-        (Nat.add_le_add_left (Nat.mul_le_mul_left _ (matrixWideBlocks_card_le p S havoid)) _)
-        (Nat.mul_le_mul_left _ (matrixTallBlocks_card_le p S havoid))
-    _ = (k - 1) ^ 2 * (matrixBlockContract S).card +
-        2 * s ^ 2 * (k - 1) * Nat.choose s k * N := by ring
+  nat_bound [matrixWideBlocks_card_le p S havoid, matrixTallBlocks_card_le p S havoid]
 
 /-! ### Public extremal function and Marcus–Tardos theorem -/
 

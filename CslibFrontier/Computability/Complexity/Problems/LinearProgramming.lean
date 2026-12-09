@@ -190,7 +190,9 @@ private theorem factorial_mul_pow_le {k l L B : ℕ} (hk : k ≤ 3 * L) (hl : l 
     have h2 : l + 1 ≤ 2 ^ (L + 1) := (by omega : l + 1 ≤ L + 2).trans Nat.lt_two_pow_self
     exact h1.trans (by nat_bound)
   exact (Nat.mul_le_mul ((Nat.factorial_le_pow k).trans (Nat.pow_le_pow_left hkT k))
-    (Nat.pow_le_pow_left hbase k)).trans (by dsimp only [T]; nat_bound)
+    (Nat.pow_le_pow_left hbase k)).trans (by
+      dsimp only [T]
+      nat_bound)
 
 /-- Every coefficient of a system has absolute value below `2 ^ L`, `L` its encoded length. -/
 private theorem abs_le_two_pow {C : List LinearInequality} {c : LinearInequality} (hc : c ∈ C)

@@ -13,7 +13,6 @@ public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
 
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.NatBound
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.FieldTheory.Finite.Basic
@@ -1124,10 +1123,15 @@ theorem card_threeAPFree_zmod3_cube_le {n : ℕ} {A : Finset (Fin n → ZMod 3)}
     (hA : ThreeAPFree (A : Set (Fin n → ZMod 3))) :
     5625 ^ n * #A ^ 3 ≤ 27 * 117649 ^ n := by
   have hle : #A ≤ 3 * lowDegMonomialCount 3 n := card_threeAPFree_le_lowDeg 3 (by decide) hA
+  have hcube : #A ^ 3 ≤ 27 * lowDegMonomialCount 3 n ^ 3 :=
+    (Nat.pow_le_pow_left hle 3).trans_eq (by ring)
   have hcram : 5625 ^ n * lowDegMonomialCount 3 n ^ 3 ≤ 117649 ^ n :=
     homog_cramer_cube_le_of_eq (p := 3) (a := 3) (b := 5) (by decide) (by decide)
       (by decide) (by decide)
-  nat_bound
+  calc 5625 ^ n * #A ^ 3
+      ≤ 5625 ^ n * (27 * lowDegMonomialCount 3 n ^ 3) := Nat.mul_le_mul_left _ hcube
+    _ = 27 * (5625 ^ n * lowDegMonomialCount 3 n ^ 3) := by ring
+    _ ≤ 27 * 117649 ^ n := Nat.mul_le_mul_left 27 hcram
 
 /-- Explicit Cramer numerator at `r = (2 * p - 1) / (2 * p)` for all-odd-prime cap-set saving. -/
 private def capSetCramerNum (p : ℕ) : ℕ :=
@@ -1358,11 +1362,13 @@ private theorem odd_prime_lowDeg_pow_le (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) 
   obtain ⟨hden, hratio, hcram⟩ := capSetCramerNum_mul_le hp3 hodd
   have hpos : 0 < capSetCramerDen p ^ n := Nat.one_le_pow n _ hden
   refine Nat.le_of_mul_le_mul_left ?_ hpos
-  have h1 : capSetCramerDen p ^ n * (25 ^ n * lowDegMonomialCount p n) ≤
-      25 ^ n * capSetCramerNum p ^ n := by nat_bound [hcram n]
-  exact h1.trans <| by
-    rw [← mul_pow]
-    exact (Nat.pow_le_pow_left hratio n).trans_eq (by rw [mul_pow, mul_comm])
+  calc
+    capSetCramerDen p ^ n * (25 ^ n * lowDegMonomialCount p n)
+        = 25 ^ n * (capSetCramerDen p ^ n * lowDegMonomialCount p n) := by ring
+    _ ≤ 25 ^ n * capSetCramerNum p ^ n := Nat.mul_le_mul_left _ (hcram n)
+    _ = (25 * capSetCramerNum p) ^ n := (mul_pow _ _ _).symm
+    _ ≤ (23 * p * capSetCramerDen p) ^ n := Nat.pow_le_pow_left hratio n
+    _ = capSetCramerDen p ^ n * (23 * p) ^ n := by rw [mul_pow, mul_comm]
 
 /-- **Universal all-prime (`p ≥ 2`, including `p = 2`) zero-`Real` exponential tri-colored saving:**
 `20 ^ n * m ≤ 3 * (19 * p) ^ n`. -/
@@ -1394,11 +1400,15 @@ theorem tricoloredSumFree_pow_mul_le_all_prime (p : ℕ) [Fact p.Prime] {n m : �
       refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 25 ^ n)
       calc
         25 ^ n * (20 ^ n * lowDegMonomialCount p n)
-            ≤ 20 ^ n * (23 * p) ^ n := by nat_bound
+            = 20 ^ n * (25 ^ n * lowDegMonomialCount p n) := by ring
+        _ ≤ 20 ^ n * (23 * p) ^ n := Nat.mul_le_mul_left _ h25
         _ = (460 * p) ^ n := by rw [← mul_pow]; ring_nf
         _ ≤ (475 * p) ^ n := Nat.pow_le_pow_left (by omega) n
         _ = 25 ^ n * (19 * p) ^ n := by rw [← mul_pow]; ring_nf
-  nat_bound
+  calc
+    20 ^ n * m ≤ 20 ^ n * (3 * lowDegMonomialCount p n) := Nat.mul_le_mul_left _ hm
+    _ = 3 * (20 ^ n * lowDegMonomialCount p n) := by ring
+    _ ≤ 3 * (19 * p) ^ n := Nat.mul_le_mul_left 3 h20
 
 /-- **Universal all-odd-prime (`p ≥ 3`) pure-`ℕ` exponential cap-set bound:**
 `25 ^ n * #A ≤ 3 * (23 * p) ^ n`. -/
@@ -1407,7 +1417,10 @@ theorem card_threeAPFree_all_odd_prime_le (p : ℕ) [Fact p.Prime] (hp : p ≠ 2
     25 ^ n * #A ≤ 3 * (23 * p) ^ n := by
   have hle := card_threeAPFree_le_lowDeg p hp hA
   have h25 := odd_prime_lowDeg_pow_le p hp n
-  nat_bound
+  calc
+    25 ^ n * #A ≤ 25 ^ n * (3 * lowDegMonomialCount p n) := Nat.mul_le_mul_left _ hle
+    _ = 3 * (25 ^ n * lowDegMonomialCount p n) := by ring
+    _ ≤ 3 * (23 * p) ^ n := Nat.mul_le_mul_left 3 h25
 
 /-- Coordinate-concatenation product preserves `ThreeAPFree` and multiplies cardinalities. -/
 theorem exists_threeAPFree_prodConcat {p n₁ n₂ : ℕ} {A : Finset (Fin n₁ → ZMod p)}
@@ -1962,10 +1975,21 @@ theorem card_zmodFour_threeAPFree_cube_le {n : ℕ} {A : Finset (Fin n → ZMod 
   have hc := four_pow_mul_sum_choose_cube_le n
   refine Nat.le_of_mul_le_mul_left ?_ (by positivity : 0 < 4 ^ n)
   calc
-    4 ^ n * #A ^ 3 ≤ 27 * 8 ^ n * 27 ^ n := by nat_bound
+    4 ^ n * #A ^ 3
+        ≤ 4 ^ n * (3 * 2 ^ n * ∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3 :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hle 3)
+    _ = 27 * 8 ^ n * (4 ^ n * (∑ j ∈ range (n / 3 + 1), n.choose j) ^ 3) := by
+          rw [mul_pow, mul_pow, pow_right_comm 2 n 3, show 2 ^ 3 = 8 by decide]
+          ring
+    _ ≤ 27 * 8 ^ n * 27 ^ n := Nat.mul_le_mul_left _ hc
     _ = 4 ^ n * (27 * 54 ^ n) := by
-        rw [mul_assoc, ← mul_pow, show 8 * 27 = 4 * 54 by decide, mul_pow]
-        ring
+          have h8_27 : 8 ^ n * 27 ^ n = 4 ^ n * 54 ^ n := by
+            rw [← mul_pow, ← mul_pow]
+            norm_num
+          calc
+            27 * 8 ^ n * 27 ^ n = 27 * (8 ^ n * 27 ^ n) := by ring
+            _ = 27 * (4 ^ n * 54 ^ n) := by rw [h8_27]
+            _ = 4 ^ n * (27 * 54 ^ n) := by ring
 
 private def zmodFourBase2 : Finset (Fin 2 → ZMod 4) :=
   {![0, 0], ![2, 2], ![0, 1], ![2, 1], ![1, 0], ![1, 2]}

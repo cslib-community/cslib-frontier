@@ -1036,7 +1036,9 @@ private theorem card_smallTriple_le {n m r d K : ℕ} (hn : n ≤ 2 ^ K) (hK : 1
       Fintype.card (Fin r → Option (Fin n × Fin m × Bool)) = (n * m * 2 + 1) ^ r := by
     simp [Fintype.card_option, Fintype.card_prod]
     ring
-  have hbase : n * m * 2 + 1 ≤ 2 ^ (1003 * K) := by rw [hm]; nat_bound
+  have hbase : n * m * 2 + 1 ≤ 2 ^ (1003 * K) := by
+    rw [hm]
+    nat_bound
   have hdiv : 1003 * r ≤ 22 * d := by omega
   have hexp : 1003 * K * r ≤ 22 * K * d := by nat_bound
   refine hcard_le.trans ?_

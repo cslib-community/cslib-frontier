@@ -331,7 +331,8 @@ private def minAbsorbExp? (strict : Bool) (c1 c2 B : ℕ) : Option ℕ :=
 private structure Mono where
   coeff : ℕ
   factors : Array (Expr × Expr)
-  deriving Inhabited
+
+private instance : Inhabited Mono := ⟨{ coeff := 0, factors := #[] }⟩
 
 private def mkPowOpt (b e : Expr) : MetaM Expr :=
   if natLit? e == some 1 then pure b else mkPow b e
@@ -440,7 +441,9 @@ private structure NatHyp where
   rhs : Expr
   pf : Expr
   dir : Int := 0
-  deriving Inhabited
+
+private instance : Inhabited NatHyp :=
+  ⟨{ strict := false, lhs := default, rhs := default, pf := default }⟩
 
 private def collectNatHyps (goalLhs : Expr) : NBM (Array NatHyp) := do
   let mut out : Array NatHyp := #[]
