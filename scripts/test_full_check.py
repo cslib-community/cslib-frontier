@@ -614,7 +614,8 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}\n"
+                         "lookup-only: ${{ steps.lake-volume.outputs.hit == 'true' }}")
 
     def test_merge_group_handoff_staging_requires_restored_packages_cache(self):
         stage = self.step("Stage merge-group build outputs")
