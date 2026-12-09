@@ -338,13 +338,9 @@ theorem extractedForgerOfROM_isQueryBounded {d sdLen comLen rowLen : ℕ}
       (Sum.elim (fun _ => 1) (fun _ => 0))) (A pk) m) :
     ∀ pk, (extractedForgerOfROM expand decWit chalToIdx checkRel A pk).IsQueryBounded m := by
   intro pk
-  unfold extractedForgerOfROM
-  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  refine run_interpret_sumUnif_isCostBounded
-    (romToExtractedInner expand decWit chalToIdx checkRel)
-    (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun req roSt => ?_) (fun qRO roSt => ?_)
-    (A pk) ([], []) (hm pk)
-  · simpa only [StateT.run, romToExtractedInner] using
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q roSt => ?_) (hm pk) ([], [])
+  rcases q with req | qRO
+  · simpa only [StateT.run, romToExtractedInner, Sum.elim_inl] using
       isCostBounded_sample_ite_query
         (spec := fun _ : Payload Message Opening => Sig) (R := Option Sig)
         ((ProbOracleComp.runState
@@ -352,7 +348,7 @@ theorem extractedForgerOfROM_isQueryBounded {d sdLen comLen rowLen : ℕ}
           voleithMemoizeProg).run roSt)
         ⟨req.message, extractWitnessFromTrace expand decWit roSt.1 req.proof⟩
         (fun roSt' sig => (some sig, roSt')) (fun roSt' => (none, roSt'))
-  · simpa only [StateT.run, romToExtractedInner] using
+  · simpa only [StateT.run, romToExtractedInner, Sum.elim_inr] using
       isCostBounded_sample_bind_pure_zero _ _ _
 
 private noncomputable def romTokenAcceptExt {d sdLen comLen rowLen : ℕ}
@@ -974,13 +970,9 @@ theorem extractedAdversaryOfROM_isQueryBounded {d sdLen comLen rowLen : ℕ}
       (Sum.elim (fun _ => 1) (fun _ => 0))) (A pk) m) :
     ∀ pk, (extractedAdversaryOfROM expand decWit chalToIdx checkRel A pk).IsQueryBounded m := by
   intro pk
-  unfold extractedAdversaryOfROM
-  rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  refine run_interpret_sumUnif_isCostBounded
-    (consToExtractedInner expand decWit chalToIdx checkRel pk)
-    (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun req roSt => ?_) (fun qRO roSt => ?_)
-    (A pk) ([], []) (hm pk)
-  · simpa only [StateT.run, consToExtractedInner] using
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q roSt => ?_) (hm pk) ([], [])
+  rcases q with req | qRO
+  · simpa only [StateT.run, consToExtractedInner, Sum.elim_inl] using
       isCostBounded_sample_ite_query
         (spec := fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
           Option Sig)
@@ -991,7 +983,7 @@ theorem extractedAdversaryOfROM_isQueryBounded {d sdLen comLen rowLen : ℕ}
         (romConservationToExtractedRequest req
           (extractWitnessFromTrace expand decWit roSt.1 req.proof))
         (fun roSt' sig => (sig, roSt')) (fun roSt' => (none, roSt'))
-  · simpa only [StateT.run, consToExtractedInner] using
+  · simpa only [StateT.run, consToExtractedInner, Sum.elim_inr] using
       isCostBounded_sample_bind_pure_zero _ _ _
 
 private noncomputable def romConsAcceptExt {d sdLen comLen rowLen : ℕ}

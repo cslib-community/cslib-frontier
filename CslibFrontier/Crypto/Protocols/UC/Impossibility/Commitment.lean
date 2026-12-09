@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 
@@ -473,8 +474,7 @@ theorem isQueryBounded_corruptReceiverEnv {scheme : PlainCommitmentScheme Commit
   refine (OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun r₂ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-  simp only [bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (Machine.isQueryBounded_sample (hV c o))
+  exact (Machine.isQueryBounded_sample (hV c o)).bind_pure
 
 /-- If `scheme.verify` has polynomial call budget `pV`, then `corruptReceiverEnv scheme b` has
 polynomial call budget `pV + 4`. -/
@@ -609,8 +609,7 @@ theorem isQueryBounded_corruptCommitterEnv {S₁ : PlainCommitmentSim CommitMsg 
     fun pre => ?_
   · rcases x with ⟨⟨r₁, _⟩, _⟩
     rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-    simp only [bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    exact (OracleComp.IsCostBounded.query _).bind_pure
   · rcases pre with _ | ⟨st₁, recDel₁⟩
     · exact OracleComp.IsCostBounded.pure _ _
     · refine (OracleComp.IsCostBounded.query _).bind fun recOut => ?_
@@ -619,8 +618,7 @@ theorem isQueryBounded_corruptCommitterEnv {S₁ : PlainCommitmentSim CommitMsg 
         fun r₂ => ?_
       rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
       refine (OracleComp.IsCostBounded.query _).bind fun _ => ?_
-      simp only [bind_pure_comp]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+      exact (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- If `S₁` at `C = {1}` has polynomial call budget `pS`, then `corruptCommitterEnv S₁ b` has
 polynomial call budget `3 * pS + 4`. -/

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PMFSwap
@@ -515,19 +516,17 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary V
   intro t
   refine (CCR.codec k).isCostBounded_adapt (wordCost := CCR.tweakCost k t)
     (CCR.tweakCost_encodeQuery k t) ?_
-  refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun ⟨query, state⟩ => ?_).mono
-    (by omega)
+  refine ProbOracleComp.isCostBounded_sample_bind fun ⟨query, state⟩ => ?_
   dsimp only
   split_ifs with hguard
-  · refine ((ProbOracleComp.isCostBounded_sample (CCR.tweakCost k t) _).bind (m := 1)
-        fun coins => ?_).mono (by omega)
+  · refine ProbOracleComp.isCostBounded_sample_bind fun coins => ?_
     let labels :=
       simPropWords k query.fn.val.topo (xorFlags query.fn.val.gateList) coins query.fn.val.q
     let reqs := allReqs k query.fn.val.n query.fn.val.gateList labels
       (query.fn.val.wires query.input query.fn.val.q)
     have hcost := (isCostBounded_iterate_replyStep k reqs
       (hasUniqueTweaks_allReqs k query.fn _ coins hguard.2) t le_rfl).1
-    refine (hcost.bind fun _ => ProbOracleComp.isCostBounded_sample _ _).mono ?_
+    refine (hcost.bind_zero_right fun _ => ProbOracleComp.isCostBounded_sample _ _).mono ?_
     split_ifs <;> omega
   · exact (ProbOracleComp.isCostBounded_sample (CCR.tweakCost k t)
       ((B k).guess state none)).mono (by omega)
