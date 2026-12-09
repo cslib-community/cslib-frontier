@@ -10788,6 +10788,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing
+public import CslibFrontier.Foundations.Data.List.Finset
 public import CslibFrontier.Computability.Communication.ViewProtocol
 public import CslibFrontier.MachineLearning.OnlineLearning.EntropicFTRL
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.VectorStep
