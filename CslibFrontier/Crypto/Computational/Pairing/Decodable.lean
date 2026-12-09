@@ -24,6 +24,9 @@ This module defines decodable extensions of `Cslib.Crypto.PairingGroupFamily`:
   source group `G₁` also admits a canonical polynomial-time recognizable decoder, used when
   verifiers and aggregators must validate arbitrary encoded public keys in `G₁` (e.g., aggregate
   signatures).
+* `Cslib.Crypto.FullDecodablePairingGroupFamily`: a `BiDecodablePairingGroupFamily` whose target
+  group `GT` also admits a canonical polynomial-time recognizable decoder, used when word-level
+  schemes accept `GT` plaintexts and validate `G₀`, `G₁`, and `GT` components.
 -/
 
 public section
@@ -70,6 +73,10 @@ variable (P : DecodablePairingGroupFamily)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => P.isElem₀ (d a, w a)) enc encBool :=
   DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
+
+@[simp] theorem isElem₀_encode (d : P.G₀.Desc) (x : P.G₀.Carrier d) :
+    P.isElem₀ (d, P.G₀.encode d x) = true := by
+  simp [isElem₀, DecodablePrimeOrderGroupFamily.isElem, toDecodableG₀, P.decode₀_encode]
 
 /-- Build a `DecodablePairingGroupFamily` from a `DecodablePrimeOrderGroupFamily` for `G₀` and
 the remaining pairing components. -/
@@ -136,6 +143,10 @@ variable (P : BiDecodablePairingGroupFamily)
     ComputableInPolyTime (fun a => P.isElem₁ (d a, w a)) enc encBool :=
   DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
 
+@[simp] theorem isElem₁_encode (d : P.G₀.Desc) (x : P.G₁.Carrier d) :
+    P.isElem₁ (d, P.G₁.encode d x) = true := by
+  simp [isElem₁, DecodablePrimeOrderGroupFamily.isElem, G₁Dec, P.decode₁_encode]
+
 /-- Extend a `DecodablePairingGroupFamily` to a `BiDecodablePairingGroupFamily` by supplying a
 canonical polynomial-time recognizable decoder for `G₁`. -/
 abbrev ofDecodable (P : DecodablePairingGroupFamily)
@@ -156,5 +167,54 @@ abbrev ofDecodable (P : DecodablePairingGroupFamily)
   computableInPolyTime_isElem₁ := computableInPolyTime_isElem₁
 
 end BiDecodablePairingGroupFamily
+
+/-- A `BiDecodablePairingGroupFamily` whose target group `GT` also admits a canonical
+polynomial-time recognizable decoder and membership test, allowing word-level schemes to accept
+`GT` plaintexts and validate `G₀`, `G₁`, and `GT` components. -/
+structure FullDecodablePairingGroupFamily extends BiDecodablePairingGroupFamily where
+  /-- Decode a bit string as an element of `GT.Carrier d`. -/
+  decodeT : ∀ d : G₀.Desc, List Bool → Option (GT.Carrier d)
+  /-- Decoding the encoding of any element in `GT` recovers it. -/
+  decodeT_encode : ∀ (d : G₀.Desc) (x : GT.Carrier d), decodeT d (GT.encode d x) = some x
+  /-- `decodeT` rejects non-canonical encodings. -/
+  encodeT_eq_of_decodeT_eq_some :
+    ∀ {d : G₀.Desc} {w : List Bool} {x : GT.Carrier d}, decodeT d w = some x → w = GT.encode d x
+  /-- Testing membership in `Set.range (GT.encode d)` is computable in polynomial time. -/
+  computableInPolyTime_isElemT :
+    ComputableInPolyTime (fun p : G₀.Desc × List Bool => (decodeT p.1 p.2).isSome)
+      (encProd G₀.encDesc encBits) encBool
+
+namespace FullDecodablePairingGroupFamily
+
+variable (P : FullDecodablePairingGroupFamily)
+
+/-- View the target group of `P` as a `DecodablePrimeOrderGroupFamily`. -/
+@[expose] def GTDec : DecodablePrimeOrderGroupFamily where
+  toPrimeOrderGroupFamily := P.GT.toFamily
+  decode := P.decodeT
+  decode_encode := P.decodeT_encode
+  encode_eq_of_decode_eq_some := P.encodeT_eq_of_decodeT_eq_some
+  computableInPolyTime_isElem := P.computableInPolyTime_isElemT
+
+/-- Boolean group-element membership test on `GT`: `true` iff `P.decodeT d w` succeeds. -/
+@[expose] def isElemT (p : P.G₀.Desc × List Bool) : Bool :=
+  P.GTDec.isElem p
+
+@[fun_prop] theorem computableInPolyTime_isElemT_app {α : Type} {enc : α ↪ List Bool}
+    {d : α → P.G₀.Desc} {w : α → List Bool} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
+    (hw : ComputableInPolyTime w enc encBits) :
+    ComputableInPolyTime (fun a => P.isElemT (d a, w a)) enc encBool :=
+  DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
+
+@[simp] theorem isElemT_encode (d : P.G₀.Desc) (x : P.GT.Carrier d) :
+    P.isElemT (d, P.GT.encode d x) = true := by
+  simp [isElemT, GTDec, DecodablePrimeOrderGroupFamily.isElem, P.decodeT_encode]
+
+/-- Recover the encoded element `x : P.GT.Carrier d` whenever `P.isElemT (d, w) = true`. -/
+theorem exists_encode_of_isElemT {d : P.G₀.Desc} {w : List Bool}
+    (h : P.isElemT (d, w) = true) : ∃ x : P.GT.Carrier d, w = P.GT.encode d x :=
+  (P.GTDec.exists_decode_eq_some_of_isElem h).imp fun _ hx => hx.2.symm
+
+end FullDecodablePairingGroupFamily
 
 end Cslib.Crypto

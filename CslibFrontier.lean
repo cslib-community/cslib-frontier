@@ -3516,6 +3516,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Bou
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Unambiguous
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
+public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.NondeterministicBudget
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.SelectorGadget
 public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
