@@ -38,7 +38,7 @@ The instance `Cslib.Complexity.EasyWitness.derandomizer` checks the table with t
 language in `NE` and runs a polynomial-time Merlin–Arthur verifier against all seeds, in
 exponential time. The quasi-polynomial regime of [Murray and Williams, 2018][MurrayWilliams2018],
 with the verifier of a language in `NQuasiP` and a protocol with advice, is a second instance of
-the same data (open under #889).
+the same data (`Cslib.Complexity.EasyWitness.QuasiPoly.derandomizer`).
 
 This file defines the language, shows that its pieces are computable in polynomial time and
 bounds the running time of its verifier.
