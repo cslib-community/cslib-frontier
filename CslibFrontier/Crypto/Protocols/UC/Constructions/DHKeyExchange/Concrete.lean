@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -37,7 +39,7 @@ conditional algebraic transfer helpers, and statistical separation results built
 2. **Unconditional `0`-error corrupted-party security (`dh_corrupt_indistinguishableWithin`,
    `dhMulti_corrupt_indistinguishableWithin`):** whenever `test.corrupted.Nonempty`, both
    single-session and multi-session protocols realize their ideal functionalities with exact error
-   `0` against arbitrary adversaries and resource predicates, without DDH or query bounds.
+   `0` against arbitrary adversaries over any resource type, without DDH or query bounds.
 3. **Conditional single-session and tight factor-`1` multi-session DDH transfer helpers:**
    * Single-session `dh_indistinguishableWithin_of_ddh_of_reduction_within` and
      `dh_dummy_indistinguishableWithin_of_ddh_of_reduction_within` are conditional transfer helpers
@@ -45,8 +47,9 @@ conditional algebraic transfer helpers, and statistical separation results built
      `dhDistinguisher`) with additive error `4 / 2 ^ κ`.
    * Multi-session `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within` and
      `dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within` are conditional transfer
-     helpers over a caller-supplied `WithinUC` (accompanied by `hQ` showing honest runs satisfy
-     `ucWithinCalls κ (qZ κ r)`) connecting to `advantage_dhMulti_le_of_queryBounded`, yielding
+     helpers over a caller-supplied `WithinUC` (accompanied by `hQ` bounding honest-run calls via
+     `ucWithinCalls` or external queries `ProbOracleComp.IsQueryBounded` in the dummy case)
+     connecting to `advantage_dhMulti_le_of_queryBounded`, yielding
      **factor `1`** on the single-DDH advantage plus expected inverse group order and
      `10 * (Q + 1) / 2 ^ κ` statistical loss. Because the port model has unbounded local
      computation and `ucWithinCalls` alone does not rule out Section 4's `7`-query key-checking
@@ -84,7 +87,6 @@ conditional algebraic transfer helpers, and statistical separation results built
 * `Cslib.Crypto.Protocols.UC.dhKeyCheckEnv_withinCalls`,
   `Cslib.Crypto.Protocols.UC.succProbability_ucDummyGame_dhReal_keyCheck_eq_one`,
   `Cslib.Crypto.Protocols.UC.succProbability_ucGame_fkeGroup_keyCheck_le`,
-  `Cslib.Crypto.Protocols.UC.not_dh_indistinguishableWithin_ucWithinCalls_of_check`,
   `Cslib.Crypto.Protocols.UC.not_dh_indistinguishableWithin_ucWithinCalls`: `7`-query all-honest
   impossibility separation showing computational hardness is required.
 
@@ -154,20 +156,12 @@ private theorem isQueryBounded_queryNet {NetQ NetR : Type} (q : NetQ) :
 private theorem isQueryBounded_dhMultiCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     {SID : Type} (sid : SID) (qs : List KeBackdoor) :
     OracleComp.IsQueryBounded (dhMultiCallBackdoors F sid qs) qs.length := by
-  have hfold : ∀ (acc : Unit) (l : List KeBackdoor),
-      OracleComp.IsQueryBounded (l.foldlM (fun _ q =>
-        (fun _ => ()) <$> queryNet (NetQ := KeMultiGroupNetQ SID) (NetR := KeGroupNetR F)
-          (.inr (.inr ⟨sid, q⟩))) acc) l.length := by
-    intro acc l
-    induction l generalizing acc with
-    | nil => exact OracleComp.IsCostBounded.pure _ 0
-    | cons q qs ih =>
-      simp only [List.foldlM_cons, List.length_cons]
-      rw [Nat.add_comm]
-      refine OracleComp.IsCostBounded.bind (n := 1) (m := qs.length) ?_ fun u => ?_
-      · exact (OracleComp.isCostBounded_map_iff (fun _ => 1) _ _).mpr (isQueryBounded_queryNet _)
-      · exact ih u
-  exact hfold () qs
+  have hf : ∀ (_ : Unit) (q : KeBackdoor),
+      OracleComp.IsQueryBounded
+        ((fun _ => ()) <$> queryNet (NetQ := KeMultiGroupNetQ SID) (NetR := KeGroupNetR F)
+          (.inr (.inr ⟨sid, q⟩))) 1 := fun _ q =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_queryNet _)
+  simpa only [dhMultiCallBackdoors, Nat.mul_one] using OracleComp.IsCostBounded.foldlM hf () qs
 
 /-- Under a uniform descriptor order bit-length bound `orderBits`, every activation of `dhSim F`
 makes at most `2 * (κ + orderBits) + 3` calls (`1` status query, `≤ 2 * (κ + orderBits)` fair coins
@@ -238,18 +232,19 @@ section Corrupted
 /-- **Unconditional `0`-error concrete UC security under corruption (single-session):** whenever
 `test.corrupted.Nonempty`, `dhReal F gen` with any adversary `A` has exact `0` distinguishing
 advantage against `(fkeGroup F gen).toProtocol` with `compSim (dhSim F) A`, over any resource
-predicate `Within` and with no DDH or call-budget assumptions. -/
+type `Resource` and with no DDH or call-budget assumptions. -/
 theorem dh_corrupt_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR)
-    {Resource : Type*}
-    (Within : ℕ → Resource → UCTest 2 KeGroupInput (F.Desc ⊕ List Bool) AdvQ AdvR → Prop) :
+    {Resource : Type*} :
     Game.IndistinguishableWithin
       (ucGame (dhReal F gen) A)
       (ucGame (fkeGroup F gen).toProtocol (compSim (dhSim F) A))
-      (fun κ r test => test.corrupted.Nonempty ∧ Within κ r test)
+      (fun (_ : ℕ) (_ : Resource)
+        (test : UCTest 2 KeGroupInput (F.Desc ⊕ List Bool) AdvQ AdvR) =>
+          test.corrupted.Nonempty)
       (fun _ _ => 0) := by
-  intro κ _ test ⟨hC, _⟩
+  intro κ _ test hC
   change Game.advantage (exec (dhReal F gen) A test.corrupted test.env κ test.aux).eval
     (exec (fkeGroup F gen).toProtocol (compSim (dhSim F) A)
       test.corrupted test.env κ test.aux).eval ≤ 0
@@ -258,21 +253,21 @@ theorem dh_corrupt_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
 /-- **Unconditional `0`-error concrete UC security under corruption (multi-session):** whenever
 `test.corrupted.Nonempty`, `dhMultiReal F gen SID` with any adversary `A` has exact `0`
 distinguishing advantage against `(fkeGroupMulti F gen SID).toProtocol` with
-`compSim (dhMultiSim F SID) A`, over any resource predicate `Within` and with no DDH, order, or
+`compSim (dhMultiSim F SID) A`, over any resource type `Resource` and with no DDH, order, or
 call-budget assumptions. -/
 theorem dhMulti_corrupt_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (SID : Type) [DecidableEq SID] {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
       (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
-    {Resource : Type*}
-    (Within : ℕ → Resource →
-      UCTest 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR → Prop) :
+    {Resource : Type*} :
     Game.IndistinguishableWithin
       (ucGame (dhMultiReal F gen SID) A)
       (ucGame (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A))
-      (fun κ r test => test.corrupted.Nonempty ∧ Within κ r test)
+      (fun (_ : ℕ) (_ : Resource)
+        (test : UCTest 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR) =>
+          test.corrupted.Nonempty)
       (fun _ _ => 0) := by
-  intro κ _ test ⟨hC, _⟩
+  intro κ _ test hC
   change Game.advantage (exec (dhMultiReal F gen SID) A test.corrupted test.env κ test.aux).eval
     (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A)
       test.corrupted test.env κ test.aux).eval ≤ 0
@@ -368,7 +363,7 @@ private theorem dhMulti_advantage_le_of_ddh_at {DDHRes : Type*}
     (κ Q : ℕ) {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
     {εDDH : ℕ → DDHRes → ℝ≥0} (rDDH : DDHRes)
     (hQ : test.corrupted = ∅ →
-      OracleComp.IsQueryBounded (absorbAdversary ∅ A test.env κ test.aux) Q)
+      ProbOracleComp.IsQueryBounded (absorbAdversary ∅ A test.env κ test.aux) Q)
     (hDDH : Game.IndistinguishableWithin
       (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
       (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval)
@@ -383,9 +378,8 @@ private theorem dhMulti_advantage_le_of_ddh_at {DDHRes : Type*}
         (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
         (10 * (Q + 1) : ℝ≥0) / 2 ^ κ := by
   rcases test.corrupted.eq_empty_or_nonempty with hC | hC
-  · have hqp : ProbOracleComp.IsQueryBounded (absorbAdversary ∅ A test.env κ test.aux) Q :=
-      (hQ hC).of_le fun q => by cases q <;> simp
-    have hadv := advantage_dhMulti_le_of_queryBounded F gen (fun _ => Q) A test.env κ test.aux hqp
+  · have hadv :=
+      advantage_dhMulti_le_of_queryBounded F gen (fun _ => Q) A test.env κ test.aux (hQ hC)
     have hddh := hDDH κ rDDH
       (dhMultiDistinguisherOfQueryBounded F SID (fun _ => Q) A test.env test.aux) (hMap hC)
     change advantage (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol A
@@ -437,18 +431,19 @@ theorem dhMulti_indistinguishableWithin_of_ddh_of_reduction_within {UCRes DDHRes
           (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
           (10 * (ucAbsorbBound (qZ κ r) (qA κ) + 1) : ℝ≥0) / 2 ^ κ) := fun κ r test hW =>
   dhMulti_advantage_le_of_ddh_at F gen SID A test κ (ucAbsorbBound (qZ κ r) (qA κ)) (mapRes κ r)
-    (fun hC => Machine.isQueryBounded_link
+    (fun hC => (Machine.isQueryBounded_link
       (Machine.isBounded_liftRight (partySpec 2 (SubSessionInput SID KeGroupInput)
         (F.Desc ⊕ List Bool)) (hA κ))
-      (hQ κ r test hW hC))
+      (hQ κ r test hW hC)).of_le fun q => by cases q <;> simp)
     hDDH (hMap κ r test hW)
 
 /-- **Conditional algebraic transfer helper (multi-session, dummy adversary):** sharper
 dummy-adversary instantiation using `absorbAdversary_dummy` directly so the `MultiDDH` query bound
-is `qZ κ r` (giving `(10 * (qZ κ r + 1) : ℝ≥0) / 2 ^ κ`). Assumes both `hQ` and `hMap` (`WithinDDH`
-on `dhMultiDistinguisherOfQueryBounded`, `#5285`), and is not a standalone computational security
-theorem; callers must instantiate `WithinUC` with a computational class rather than `ucWithinCalls`
-alone (Section 4). -/
+is `qZ κ r` (giving `(10 * (qZ κ r + 1) : ℝ≥0) / 2 ^ κ`), requiring only an external-query bound
+`ProbOracleComp.IsQueryBounded (test.env κ test.aux) (qZ κ r)` (`hQ`). Assumes both `hQ` and
+`hMap` (`WithinDDH` on `dhMultiDistinguisherOfQueryBounded`, `#5285`), and is not a standalone
+computational security theorem; callers must instantiate `WithinUC` with a computational class
+rather than `ucWithinCalls` alone (Section 4). -/
 theorem dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within {UCRes DDHRes : Type*}
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (SID : Type) [DecidableEq SID]
@@ -457,7 +452,8 @@ theorem dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within {UCRes 
         (DhMultiRealQ SID) (DhMultiRealR F) → Prop}
     {WithinDDH : ℕ → DDHRes → F.toPrimeOrderGroupFamily.DDHDistinguisher → Prop}
     {εDDH : ℕ → DDHRes → ℝ≥0} (qZ : ℕ → UCRes → ℕ) (mapRes : ℕ → UCRes → DDHRes)
-    (hQ : ∀ κ r test, WithinUC κ r test → test.corrupted = ∅ → ucWithinCalls κ (qZ κ r) test)
+    (hQ : ∀ κ r test, WithinUC κ r test → test.corrupted = ∅ →
+      ProbOracleComp.IsQueryBounded (test.env κ test.aux) (qZ κ r))
     (hDDH : Game.IndistinguishableWithin
       (F.toPrimeOrderGroupFamily.ddhRealGame fun n => (gen n).eval)
       (F.toPrimeOrderGroupFamily.ddhRandomGame fun n => (gen n).eval)
@@ -477,33 +473,9 @@ theorem dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within {UCRes 
   intro κ r test hW
   have h := dhMulti_advantage_le_of_ddh_at F gen SID
     (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) test κ (qZ κ r) (mapRes κ r)
-    (fun hC => by
-      have hq := hQ κ r test hW hC
-      dsimp only [ucWithinCalls] at hq
-      simpa only [absorbAdversary_dummy] using hq)
+    (fun hC => by simpa only [absorbAdversary_dummy] using hQ κ r test hW hC)
     hDDH (hMap κ r test hW)
   simpa only [ucDummyGame, ucGame, exec_compSim, absorbAdversary_dummy] using h
-
-/-- Concrete inverse-order upper bound helper for instantiating the multi-session and key-check
-`(∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal` term from a lower bound `m > 0` on every
-supported group order at security parameter `κ`. -/
-theorem expectedInvOrder_le_inv_of_order_ge (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc) {κ m : ℕ} (hm0 : 0 < m)
-    (hm : ∀ d ∈ (gen κ).eval.support, m ≤ F.order d) :
-    (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤ (m : ℝ≥0)⁻¹ := by
-  have hsum : ∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹ ≤ (((m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-    calc ∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹
-        ≤ ∑' d, (gen κ).eval d * (m : ℝ≥0∞)⁻¹ := by
-          refine tsum_le_tsum fun d => ?_
-          by_cases hd : d ∈ (gen κ).eval.support
-          · exact mul_le_mul_of_nonneg_left
-              (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hm d hd))) zero_le
-          · simp [(PMF.apply_eq_zero_iff (gen κ).eval d).mpr hd]
-      _ = (∑' d, (gen κ).eval d) * (m : ℝ≥0∞)⁻¹ := ENNReal.tsum_mul_right
-      _ = (((m : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        rw [(gen κ).eval.tsum_coe, one_mul, ENNReal.coe_inv (Nat.cast_ne_zero.mpr hm0.ne')]
-        rfl
-  exact ENNReal.toNNReal_mono ENNReal.coe_ne_top hsum
 
 end MultiSession
 
@@ -1014,26 +986,17 @@ theorem succProbability_ucGame_fkeGroup_keyCheck_le (F : DecodablePrimeOrderGrou
       simpa only [ZMod.card] using Probability.PMF.uniformOfFintype_bind_pure_apply_true_le
         (keyCheckMaskEval_subsingleton F check d (huniq d hd) y)
     · simp [(PMF.apply_eq_zero_iff (gen κ).eval d).mpr hd]
-  have hfin : ∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹ ≤ 1 := by
-    calc ∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹
-        ≤ ∑' d, (gen κ).eval d * (1 : ℝ≥0∞) := by
-          refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-          simpa using ENNReal.inv_le_inv.mpr
-            (show (1 : ℝ≥0∞) ≤ F.order d by exact_mod_cast (F.prime_order d).one_lt.le)
-      _ = 1 := by simp [(gen κ).eval.tsum_coe]
+  have hfin : ∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹ ≤ 1 :=
+    Probability.PMF.tsum_mul_le_of_support (gen κ).eval fun d _ => by
+      simpa using ENNReal.inv_le_inv.mpr
+        (show (1 : ℝ≥0∞) ≤ F.order d by exact_mod_cast (F.prime_order d).one_lt.le)
   exact ENNReal.toNNReal_mono (lt_of_le_of_lt hfin ENNReal.one_lt_top).ne htsum
 
-/-- **Concrete `7`-query statistical UC impossibility separation (`dhReal` vs. `fkeGroup`):** for
-any `DecodablePrimeOrderGroupFamily` `F`, any group-parameter sampler `gen`, any simulator `S`
-(even computationally and call-unbounded), and any `check` satisfying valid-DH completeness `hreal`
-and unique-key soundness `huniq` on `(gen κ).eval.support`, no `Game.IndistinguishableWithin` bound
-against `ucWithinCalls` can hold at `qZ ≥ 7` with error satisfying
-`ε κ qZ + (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal < 1`. -/
-theorem not_dh_indistinguishableWithin_ucWithinCalls_of_check
+private theorem not_dh_indistinguishableWithin_ucWithinCalls_of_check
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (S : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
       DhRealQ (DhRealR F))
-    (check : F.Desc → List Bool → List Bool → List Bool → Bool) (aux : List Bool)
+    (check : F.Desc → List Bool → List Bool → List Bool → Bool)
     {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ} (hq : 7 ≤ qZ)
     (hreal : ∀ d ∈ (gen κ).eval.support, ∀ a b : ZMod (F.order d),
       check d (F.encode d (a • F.generator d)) (F.encode d (b • F.generator d))
@@ -1045,36 +1008,36 @@ theorem not_dh_indistinguishableWithin_ucWithinCalls_of_check
       (ucDummyGame (dhReal F gen))
       (ucGame (fkeGroup F gen).toProtocol S)
       ucWithinCalls ε := by
-  refine Game.IndistinguishableWithin.not_of_lt κ qZ ⟨∅, dhKeyCheckEnv F check, aux⟩
-    (dhKeyCheckEnv_withinCalls F check ∅ aux hq) ?_
-  have hr := succProbability_ucDummyGame_dhReal_keyCheck_eq_one F gen check aux κ hreal
-  have hi := succProbability_ucGame_fkeGroup_keyCheck_le F gen S check aux κ huniq
+  refine Game.IndistinguishableWithin.not_of_lt κ qZ ⟨∅, dhKeyCheckEnv F check, []⟩
+    (dhKeyCheckEnv_withinCalls F check ∅ [] hq) ?_
+  have hr := succProbability_ucDummyGame_dhReal_keyCheck_eq_one F gen check [] κ hreal
+  have hi := succProbability_ucGame_fkeGroup_keyCheck_le F gen S check [] κ huniq
   have hadv : (1 : ℝ) ≤
-      (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, aux⟩ κ).succProbability +
-        Game.advantage (ucDummyGame (dhReal F gen) ⟨∅, dhKeyCheckEnv F check, aux⟩ κ)
-          (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, aux⟩ κ) := by
+      (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, []⟩ κ).succProbability +
+        Game.advantage (ucDummyGame (dhReal F gen) ⟨∅, dhKeyCheckEnv F check, []⟩ κ)
+          (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, []⟩ κ) := by
     rw [Game.coe_advantage, hr, NNReal.coe_one]
     linarith [le_abs_self ((1 : ℝ) -
-      (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, aux⟩ κ).succProbability)]
+      (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, []⟩ κ).succProbability)]
   have hiR : ((ucGame (fkeGroup F gen).toProtocol S
-      ⟨∅, dhKeyCheckEnv F check, aux⟩ κ).succProbability : ℝ) ≤
+      ⟨∅, dhKeyCheckEnv F check, []⟩ κ).succProbability : ℝ) ≤
       ((∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) :=
     NNReal.coe_le_coe.mpr hi
   have hsum :
       1 ≤
         (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          Game.advantage (ucDummyGame (dhReal F gen) ⟨∅, dhKeyCheckEnv F check, aux⟩ κ)
-            (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, aux⟩ κ) := by
+          Game.advantage (ucDummyGame (dhReal F gen) ⟨∅, dhKeyCheckEnv F check, []⟩ κ)
+            (ucGame (fkeGroup F gen).toProtocol S ⟨∅, dhKeyCheckEnv F check, []⟩ κ) := by
     rw [← NNReal.coe_le_coe, NNReal.coe_one, NNReal.coe_add]
     linarith
   exact lt_of_not_ge fun hle =>
     not_le_of_gt hε (hsum.trans (by rw [add_comm]; exact add_le_add hle le_rfl))
 
 open Classical in
-/-- Canonical classical specialization of `not_dh_indistinguishableWithin_ucWithinCalls_of_check`
-with no caller-supplied `check` predicate: no computationally unbounded simulator `S` achieves
-concrete error `ε κ qZ` below `1 - E[1 / F.order d]` against `dhReal F gen` under `ucWithinCalls`
-at `qZ ≥ 7`. -/
+/-- **Concrete `7`-query statistical UC impossibility separation (`dhReal` vs. `fkeGroup`):** for
+any `DecodablePrimeOrderGroupFamily` `F`, any group-parameter sampler `gen`, and any (even
+computationally and call-unbounded) simulator `S`, no concrete `Game.IndistinguishableWithin` bound
+against `ucWithinCalls` holds at `qZ ≥ 7` with error `ε κ qZ < 1 - E[1 / F.order d]`. -/
 theorem not_dh_indistinguishableWithin_ucWithinCalls
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (S : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
@@ -1090,7 +1053,7 @@ theorem not_dh_indistinguishableWithin_ucWithinCalls
       u = F.encode d (a • F.generator d) ∧
       v = F.encode d (b • F.generator d) ∧
       w = F.encode d ((a * b) • F.generator d))
-  refine not_dh_indistinguishableWithin_ucWithinCalls_of_check F gen S check [] hq
+  refine not_dh_indistinguishableWithin_ucWithinCalls_of_check F gen S check hq
     (fun d _ a b => decide_eq_true ⟨a, b, rfl, rfl, rfl⟩)
     (fun d _ u v w₁ w₂ h1 h2 => ?_) hε
   obtain ⟨a₁, b₁, rfl, hv₁, rfl⟩ := of_decide_eq_true h1

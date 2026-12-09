@@ -21,93 +21,43 @@ private def testGen23 : ℕ → ProbComp schnorrDecodableGroups.Desc := fun _ =>
 
 private noncomputable def testGen47 : ℕ → ProbComp twoSchnorrGroups.Desc := fun _ => pure td47
 
-private def corruptZeroAdv :
-    ExecAdversary 2 KeGroupInput (twoSchnorrGroups.Desc ⊕ List Bool)
-      DhNetQ (DhNetR twoSchnorrGroups) PUnit PUnit :=
-  fun _ _ =>
-    { State := PUnit
-      init := pure PUnit.unit
-      handle := fun _ s => pure (PUnit.unit, s) }
-
-private def corruptZeroMultiAdv :
-    ExecAdversary 2 (SubSessionInput Bool KeGroupInput) (twoSchnorrGroups.Desc ⊕ List Bool)
-      (DhMultiNetQ Bool) (DhNetR twoSchnorrGroups) PUnit PUnit :=
-  fun _ _ =>
-    { State := PUnit
-      init := pure PUnit.unit
-      handle := fun _ s => pure (PUnit.unit, s) }
-
-private def corruptZeroEnv :
-    Environment 2 KeGroupInput (twoSchnorrGroups.Desc ⊕ List Bool) PUnit PUnit :=
-  fun _ _ => pure false
-
-private def corruptZeroMultiEnv :
-    Environment 2 (SubSessionInput Bool KeGroupInput) (twoSchnorrGroups.Desc ⊕ List Bool)
-      PUnit PUnit :=
-  fun _ _ => pure false
-
-private theorem dh_corrupt_c0_advantage_eq_zero (κ : ℕ) :
-    Game.advantage
-      (ucGame (dhReal twoSchnorrGroups testGen47) corruptZeroAdv
-        ⟨{0}, corruptZeroEnv, []⟩ κ)
-      (ucGame (fkeGroup twoSchnorrGroups testGen47).toProtocol
-        (compSim (dhSim twoSchnorrGroups) corruptZeroAdv)
-        ⟨{0}, corruptZeroEnv, []⟩ κ) = 0 := by
-  have hbound :=
-    (dh_corrupt_indistinguishableWithin twoSchnorrGroups testGen47 corruptZeroAdv ucWithinCalls)
-      κ 0 ⟨{0}, corruptZeroEnv, []⟩
-      ⟨⟨0, by simp⟩, OracleComp.IsCostBounded.pure false 0⟩
-  exact le_antisymm hbound bot_le
-
-private theorem dhMulti_corrupt_c0_advantage_eq_zero (κ : ℕ) :
-    Game.advantage
-      (ucGame (dhMultiReal twoSchnorrGroups testGen47 Bool) corruptZeroMultiAdv
-        ⟨{0}, corruptZeroMultiEnv, []⟩ κ)
-      (ucGame (fkeGroupMulti twoSchnorrGroups testGen47 Bool).toProtocol
-        (compSim (dhMultiSim twoSchnorrGroups Bool) corruptZeroMultiAdv)
-        ⟨{0}, corruptZeroMultiEnv, []⟩ κ) = 0 := by
-  have hbound :=
-    (dhMulti_corrupt_indistinguishableWithin twoSchnorrGroups testGen47 Bool corruptZeroMultiAdv
-      ucWithinCalls) κ 0 ⟨{0}, corruptZeroMultiEnv, []⟩
-      ⟨⟨0, by simp⟩, OracleComp.IsCostBounded.pure false 0⟩
-  exact le_antisymm hbound bot_le
-
 private theorem twoSchnorrGroups_order_bits_le :
     ∀ d : twoSchnorrGroups.Desc, (Encoding.encNat (twoSchnorrGroups.order d)).length ≤ 5 := by
   rintro ⟨d, rfl | rfl⟩
   · change (Encoding.encNat 11).length ≤ 5; decide
   · change (Encoding.encNat 23).length ≤ 5; decide
 
-private theorem twoSchnorrGroups_dhSim_budget_test (κ : ℕ) (C : Finset (Fin 2)) :
-    (dhSim twoSchnorrGroups κ C).IsBounded (2 * (κ + 5) + 3) :=
-  dhSim_isBounded twoSchnorrGroups twoSchnorrGroups_order_bits_le κ C
-
 private theorem twoSchnorrGroups_dhSim_budget_k8 (C : Finset (Fin 2)) :
     (dhSim twoSchnorrGroups 8 C).IsBounded 29 := by
-  simpa using twoSchnorrGroups_dhSim_budget_test 8 C
-
-private theorem twoSchnorrGroups_dhMultiSim_budget_test (κ : ℕ) (C : Finset (Fin 2)) :
-    (dhMultiSim twoSchnorrGroups Bool κ C).IsBounded (2 * (κ + 5) + 3) :=
-  dhMultiSim_isBounded twoSchnorrGroups twoSchnorrGroups_order_bits_le Bool κ C
+  simpa using dhSim_isBounded twoSchnorrGroups twoSchnorrGroups_order_bits_le 8 C
 
 private theorem twoSchnorrGroups_dhMultiSim_budget_k8 (C : Finset (Fin 2)) :
     (dhMultiSim twoSchnorrGroups Bool 8 C).IsBounded 29 := by
-  simpa using twoSchnorrGroups_dhMultiSim_budget_test 8 C
+  simpa using dhMultiSim_isBounded twoSchnorrGroups twoSchnorrGroups_order_bits_le Bool 8 C
 
-private theorem twoSchnorrGroups_flushBackdoor_len_le
-    (C : Finset (Fin 2)) (d : twoSchnorrGroups.Desc) (e : DhExps) (auth : DuplexState) :
-    (dhFlushBackdoor twoSchnorrGroups C d e auth).length ≤ 2 :=
-  dhFlushBackdoor_length_le twoSchnorrGroups C d e auth
-
-private theorem expectedInvOrder_testGen47_le (κ : ℕ) :
-    (∑' d, (testGen47 κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+private theorem expectedInvOrder_testGen47_eq (κ : ℕ) :
+    (∑' d, (testGen47 κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal =
       (23 : ℝ≥0)⁻¹ := by
-  refine expectedInvOrder_le_inv_of_order_ge twoSchnorrGroups testGen47 (by decide) ?_
-  intro d hd
-  dsimp only [testGen47] at hd
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-  subst hd
-  rfl
+  have hsum :
+      (∑' d : twoSchnorrGroups.Desc,
+          (testGen47 κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹) =
+        (23 : ℝ≥0∞)⁻¹ := by
+    change (∑' d : TwoDesc,
+        (testGen47 κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹) = (23 : ℝ≥0∞)⁻¹
+    rw [tsum_eq_single td47]
+    · dsimp only [testGen47]
+      erw [ProbComp.eval_pure, PMF.pure_apply]
+      split_ifs with h
+      · simp [show twoSchnorrGroups.order td47 = 23 by rfl]
+      · exact False.elim (h rfl)
+    · intro d hd
+      dsimp only [testGen47]
+      erw [ProbComp.eval_pure, PMF.pure_apply]
+      split_ifs with h
+      · exact False.elim (hd h)
+      · simp
+  rw [hsum]
+  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
 
 private theorem eq_pure_of_isQueryBounded_zero {ι : Type*} {spec : OracleSpec ι} {α : Type*}
     {p : OracleComp spec α} (h : OracleComp.IsQueryBounded p 0) : ∃ a, p = pure a := by
@@ -229,17 +179,17 @@ private theorem dhMulti_zeroQuery_concrete_regime_lt_one :
       (WithinDDH := approxConstantDDHWithin twoSchnorrGroups)
       (εDDH := fun κ _ => (6 : ℝ≥0) / 2 ^ κ)
       (fun _ _ => 0) (fun _ _ => ())
-      (fun _ _ _ hW _ => hW)
+      (fun _ _ _ hW _ => hW.of_le fun q => by cases q <;> simp)
       (approxConstantDDHWithin_indistinguishable testGen47)
       zeroQuery_dhMultiDistinguisher_constant
   refine ⟨hmulti, ?_, by norm_num⟩
-  have hinv := expectedInvOrder_testGen47_le 8
+  have hinv := expectedInvOrder_testGen47_eq 8
   calc (6 : ℝ≥0) / 2 ^ 8 +
         (∑' d, (testGen47 8).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
         (10 * ((0 : ℕ) + 1) : ℝ≥0) / 2 ^ 8
       = (∑' d, (testGen47 8).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
         16 / 256 := by rw [add_right_comm, add_comm]; congr 1; norm_num
-    _ ≤ (23 : ℝ≥0)⁻¹ + 16 / 256 := add_le_add hinv le_rfl
+    _ ≤ (23 : ℝ≥0)⁻¹ + 16 / 256 := add_le_add hinv.le le_rfl
 
 private def pow23Bits (a : ℕ) : List Bool := ((2 ^ a) % 23).bits
 
@@ -319,25 +269,21 @@ private theorem expectedInvOrder_testGen23_eq (κ : ℕ) :
   rw [hsum]
   simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
 
-private theorem dhKeyCheckEnv_withinCalls_q7 (aux : List Bool) (κ : ℕ) :
-    ucWithinCalls κ 7
-      { corrupted := ∅
-        env := dhKeyCheckEnv schnorrDecodableGroups d23Check
-        aux := aux } :=
-  dhKeyCheckEnv_withinCalls schnorrDecodableGroups d23Check ∅ aux (le_refl 7)
-
-private theorem not_dh_indistinguishable_half
+private theorem d23Check_keyCheck_bounds
     (S : ExecAdversary 2 KeGroupInput (schnorrDecodableGroups.Desc ⊕ List Bool) KeBackdoor
-      (KeGroupStatus schnorrDecodableGroups) DhRealQ (DhRealR schnorrDecodableGroups)) :
-    ¬ Game.IndistinguishableWithin
-      (ucDummyGame (dhReal schnorrDecodableGroups testGen23))
-      (ucGame (fkeGroup schnorrDecodableGroups testGen23).toProtocol S)
-      ucWithinCalls (fun _ _ => (1 : ℝ≥0) / 2) := by
-  refine not_dh_indistinguishableWithin_ucWithinCalls_of_check
-    schnorrDecodableGroups testGen23 S d23Check [] (κ := 0) (qZ := 7) (le_refl 7)
-    (d23Check_real 0) (d23Check_uniq 0) ?_
-  rw [expectedInvOrder_testGen23_eq 0]
-  norm_num
+      (KeGroupStatus schnorrDecodableGroups) DhRealQ (DhRealR schnorrDecodableGroups))
+    (aux : List Bool) (κ : ℕ) :
+    Game.succProbability
+        (ucDummyGame (dhReal schnorrDecodableGroups testGen23)
+          ⟨∅, dhKeyCheckEnv schnorrDecodableGroups d23Check, aux⟩ κ) = 1 ∧
+      Game.succProbability
+          (ucGame (fkeGroup schnorrDecodableGroups testGen23).toProtocol S
+            ⟨∅, dhKeyCheckEnv schnorrDecodableGroups d23Check, aux⟩ κ) ≤
+        (11 : ℝ≥0)⁻¹ :=
+  ⟨succProbability_ucDummyGame_dhReal_keyCheck_eq_one schnorrDecodableGroups testGen23 d23Check
+      aux κ (d23Check_real κ),
+    (succProbability_ucGame_fkeGroup_keyCheck_le schnorrDecodableGroups testGen23 S d23Check aux κ
+      (d23Check_uniq κ)).trans_eq (expectedInvOrder_testGen23_eq κ)⟩
 
 private theorem not_dh_indistinguishable_lt_ten_elevenths
     (S : ExecAdversary 2 KeGroupInput (schnorrDecodableGroups.Desc ⊕ List Bool) KeBackdoor
@@ -347,9 +293,8 @@ private theorem not_dh_indistinguishable_lt_ten_elevenths
       (ucDummyGame (dhReal schnorrDecodableGroups testGen23))
       (ucGame (fkeGroup schnorrDecodableGroups testGen23).toProtocol S)
       ucWithinCalls ε := by
-  refine not_dh_indistinguishableWithin_ucWithinCalls_of_check
-    schnorrDecodableGroups testGen23 S d23Check [] hq
-    (d23Check_real κ) (d23Check_uniq κ) ?_
+  refine not_dh_indistinguishableWithin_ucWithinCalls
+    schnorrDecodableGroups testGen23 S (κ := κ) hq ?_
   rw [expectedInvOrder_testGen23_eq κ]
   calc ε κ qZ + (11 : ℝ≥0)⁻¹ < 10 / 11 + 11⁻¹ := add_lt_add_of_lt_of_le hε le_rfl
     _ = 1 := by norm_num
