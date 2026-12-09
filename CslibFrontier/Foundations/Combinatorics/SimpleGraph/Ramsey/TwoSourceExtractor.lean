@@ -10,9 +10,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Basic
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import Mathlib.Combinatorics.SimpleGraph.Clique
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FieldSimp
@@ -54,8 +54,7 @@ open scoped ENNReal
 /-- A constant Boolean distribution is at statistical distance `1 / 2` from uniform on `Bool`. -/
 private theorem dist_pure_bool_uniform (b : Bool) :
     dist (PMF.pure b) (PMF.uniformOfFintype Bool) = 1 / 2 := by
-  rw [PMF.dist_pure_left, PMF.uniformOfFintype_apply, Fintype.card_bool,
-    Nat.cast_ofNat, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  rw [PMF.dist_pure_left, PMF.uniformOfFintype_bool_apply_toReal]
   norm_num
 
 /-- Any `(k₁, k₂, ε)` two-source extractor with `ε < 1 / 2` has no monochromatic rectangle `A × B`
@@ -131,16 +130,11 @@ theorem ramseyGraph_of_symm_twoSourceExtractor {V : Type*} [Finite V]
         · refine Finset.sum_congr rfl fun x hx => ?_
           rw [PMF.map_apply_toReal, Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ s)]
           · refine Finset.sum_congr rfl fun y hy => ?_
-            have hpSx : (pS x).toReal = (K : ℝ)⁻¹ := by
-              simp [pS, PMF.uniformOfFinset_apply, hx, hcard]
-            have hpSy : (pS y).toReal = (K : ℝ)⁻¹ := by
-              simp [pS, PMF.uniformOfFinset_apply, hy, hcard]
             by_cases he : ext x y = (!b)
-            · simp [he, hpSx, hpSy]
+            · simp only [pS, PMF.uniformOfFinset_apply_toReal, hx, hy, ↓reduceIte, hcard, he]
             · simp [he, Ne.symm he]
           · intro y _ hy
-            have hpSy0 : (pS y).toReal = 0 := by simp [pS, PMF.uniformOfFinset_apply, hy]
-            simp [hpSy0]
+            simp only [pS, PMF.uniformOfFinset_apply_toReal, hy, ↓reduceIte, mul_zero, ite_self]
         · intro x _ hx
           simp [pS, PMF.uniformOfFinset_apply, hx]
       rw [hPout_eq]

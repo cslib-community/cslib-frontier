@@ -74,7 +74,6 @@ private theorem successorUnwindBody_cluster_spec {w stackBase₀ sp₀ pay child
     ∃ s', ExecWithin w successorUnwindBody s s' 19 ∧
       UnwindState stackBase₀ sp₀ (pay + childAns) mem s' := by
   have ⟨hz, ho, hfive, _, hsp_eq, _, hout_eq, hmem⟩ := hs
-  apply WP.exists_execWithin
   wram_exec [successorUnwindBody, popFrame,
     hz, ho, hfive, hsp_eq, hout_eq, hmem, hk, hpay, Nat.add_sub_assoc, Nat.add_zero]
   struct_frame hs
@@ -117,7 +116,6 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
   · have hans_eq : ans = m := by
       cases tree <;> simp_all [Tree.bounds, Tree.successor]
     apply stack4_finish hs
-    apply WP.exists_execWithin
     wram_exec* [successorDescentBody, readAt, finishMin, hpres, hm, hlt_m]
     exact ⟨by wram_simp *, by wram_simp, by wram_simp, by constructor <;> wram_simp * [hans_eq]⟩
   cases tree with
@@ -128,7 +126,6 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
     have hans_eq : ans = M := by
       simpa [Tree.successor, hlt_m, hlt_M] using hans.symm
     apply stack4_finish hs
-    apply WP.exists_execWithin
     wram_exec* [successorDescentBody, readAt, finishMax, hpres, hm, hM, hq, splitSize, hlt_m, hlt_M]
     exact ⟨by wram_simp *, by wram_simp, by wram_simp, by constructor <;> wram_simp * [hans_eq]⟩
   | @node d b summary cluster =>
@@ -197,7 +194,6 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
           (hr.2.2 i).header.1
       have hc_max : (cluster i).maximum.any (lo < ·) = false := by simp [Tree.maximum, hcb]
       apply summary_branch hc_max
-      apply WP.exists_execWithin
       wram_exec* [successorDescentBody, readAt, coordinates, descendSummary, pushFrame,
         hpres, hm, hM, hq, hspan, splitSize, childSpan, hlt_m, hlt_M, hqne, hch0]
       exact ⟨by struct_frame hs, ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩,
@@ -226,7 +222,6 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
             (next.mem sp₀ = 0 ∧ next.mem (sp₀ + 1) = i.val * universeSize d ∧
               next.mem (sp₀ + 2) = universeSize d ∧ next.mem (sp₀ + 3) = span d) ∧
             (∀ a, a < sp₀ ∨ sp₀ + 4 ≤ a → next.mem a = s.mem a) := by
-          apply WP.exists_execWithin
           wram_exec* [successorDescentBody, readAt, coordinates, descendCluster, pushFrame,
             hpres, hm, hM, hq, hspan, splitSize, childSpan, hlt_m, hlt_M, hqne,
             hch_ne0, hcM, hlo_mx]
@@ -246,7 +241,6 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
         have hc_max : (cluster i).maximum.any (lo < ·) = false := by
           simp [Tree.maximum, hcb, hlo_cM]
         apply summary_branch hc_max
-        apply WP.exists_execWithin
         wram_exec* [successorDescentBody, readAt, coordinates, descendSummary, pushFrame,
           hpres, hm, hM, hq, hspan, splitSize, childSpan, hlt_m, hlt_M, hqne,
           hch_ne0, hcM, hlo_mx]
@@ -267,7 +261,6 @@ private theorem successor_none_spec {d w stackBase₀ sp₀ base query : ℕ} {t
   have hstep : ∃ s₁, ExecWithin w successorDescentBody s s₁ 42 ∧
       s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.regs stackBase = stackBase₀ ∧
       s₁.regs sp = sp₀ ∧ s₁.regs found = 0 ∧ s₁.regs out = 0 ∧ s₁.mem = s.mem := by
-    apply WP.exists_execWithin
     unfold successorDescentBody readAt finishNone
     rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
     · have hempty : s.mem base = 0 := hheader.1

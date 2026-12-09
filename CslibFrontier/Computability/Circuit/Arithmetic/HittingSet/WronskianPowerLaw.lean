@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Polynomial.Derivation
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
@@ -199,23 +200,13 @@ private lemma linearIndependent_update_sub_smul {F : Type*} [Field F] {m : ℕ}
   intro g hg
   have hg2 : ∑ i : Fin m, (if i = j then g j - g k * c else g i) • f i = 0 := by
     rw [← hg]
-    have hsum1 := (add_sum_erase univ (fun i => g i • f' i) (mem_univ k)).symm
-    have hsum2 := (add_sum_erase univ
-      (fun i => (if i = j then g j - g k * c else g i) • f i) (mem_univ k)).symm
-    have hjmem : j ∈ univ.erase k := mem_erase.2 ⟨hjk, mem_univ j⟩
-    rw [← add_sum_erase (univ.erase k) _ hjmem] at hsum1 hsum2
-    rw [hsum1, hsum2]
-    have hrest : ∑ x ∈ (univ.erase k).erase j,
-        (if x = j then g j - g k * c else g x) • f x =
-        ∑ x ∈ (univ.erase k).erase j, g x • f' x :=
-      sum_congr rfl fun x hx => by
-        have hxj : x ≠ j := (mem_erase.1 hx).1
-        have hxk : x ≠ k := (mem_erase.1 (mem_erase.1 hx).2).1
-        simp [f', hxk, hxj]
-    rw [hrest]
-    simp only [f', Function.update_self, Function.update_of_ne hjk, ↓reduceIte,
-      ite_eq_right_iff.2 (fun h => (hjk.symm h).elim), Algebra.smul_def,
-      Polynomial.algebraMap_eq, map_sub, map_mul]
+    have h1 := Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ k) (fun i x => g i • x) f
+      (f k - Polynomial.C c * f j)
+    have h2 : ∑ i : Fin m, (if i = j then g j - g k * c else g i) • f i =
+        ∑ i : Fin m, Function.update g j (g j - g k * c) i • f i :=
+      sum_congr rfl fun i _ => by by_cases h : i = j <;> simp [h]
+    rw [h2, Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ j) (fun i a => a • f i), h1]
+    simp only [Algebra.smul_def, Polynomial.algebraMap_eq, map_sub, map_mul]
     ring
   have hzero := hli _ hg2
   intro i

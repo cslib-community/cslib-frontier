@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
@@ -178,8 +179,7 @@ private theorem gtDiffMSB_apply_snoc (m : ℕ) (x' y' : BitString m) (a b : Bool
       snocPairEquiv m ((!b, x', y'), !!b) by simp [snocPairEquiv_apply],
       Cslib.Probability.PMF.map_apply_of_injective _ hinj]
     simp [Fintype.card_prod, mul_assoc]
-  · rw [PMF.apply_eq_zero_iff, gtDiffMSB, PMF.support_map]
-    rintro ⟨⟨w, u, v⟩, -, h⟩
+  · refine Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun ⟨w, u, v⟩ _ h => ?_
     have h' := (snocPairEquiv m).injective (h.trans (snocPairEquiv_apply m a b x' y').symm)
     cases h'
     exact hab (Bool.not_not _).symm
@@ -196,8 +196,7 @@ private theorem map_snocPair_apply {m : ℕ} (D : PMF (BitString m × BitString 
     have h2 := congrArg Fin.init (congrArg Prod.snd h)
     simp only [snocPair, Fin.init_snoc] at h1 h2
     exact Prod.ext h1 h2
-  · rw [PMF.apply_eq_zero_iff, PMF.support_map]
-    rintro ⟨q, -, h⟩
+  · refine Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun q _ h => ?_
     have h1 := congrFun (congrArg Prod.fst h) (Fin.last m)
     have h2 := congrFun (congrArg Prod.snd h) (Fin.last m)
     simp only [snocPair, Fin.snoc_last] at h1 h2
@@ -243,9 +242,9 @@ theorem greaterThanDistSucc_succ_apply_snoc (m : ℕ) (x' y' : BitString (m + 1)
       ((2 * (m + 2) * 2 ^ (m + 1) * 2 ^ (m + 1) : ℕ) : ℝ≥0∞)⁻¹ := by
     rw [← ENNReal.mul_inv (Or.inl (by positivity)) (Or.inr (by simp))]
     push_cast; ring_nf
-  simp only [greaterThanDistSucc, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
-    topCoin_apply, ↓reduceIte, Bool.false_eq_true, gtDiffMSB_apply_snoc,
-    PMF.uniformOfFintype_apply, Fintype.card_bool, map_snocPair_apply]
+  simp only [greaterThanDistSucc, Cslib.Probability.PMF.bind_bool_apply, topCoin_apply, ↓reduceIte,
+    Bool.false_eq_true, gtDiffMSB_apply_snoc, PMF.uniformOfFintype_apply, Fintype.card_bool,
+    map_snocPair_apply]
   cases a <;> cases b <;> simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
     Bool.not_false, Bool.not_true, and_self, and_false, false_and, mul_zero, zero_add, add_zero,
     Nat.cast_ofNat, hsame, hdiff]
@@ -258,8 +257,8 @@ private theorem uniform_fin_succ_eq_bernoulli (m : ℕ) :
         if isTop then PMF.pure (Fin.last (m + 1))
         else (PMF.uniformOfFintype (Fin (m + 1))).map Fin.castSucc := by
   ext i
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
-    Fintype.sum_bool, topCoin_apply, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, Cslib.Probability.PMF.bind_bool_apply,
+    topCoin_apply, ↓reduceIte, Bool.false_eq_true, PMF.pure_apply]
   refine Fin.lastCases ?_ (fun j => ?_) i
   · simp [PMF.map_apply, (Fin.castSucc_ne_last _).symm]
   · rw [Cslib.Probability.PMF.map_apply_of_injective _ (Fin.castSucc_injective _)]

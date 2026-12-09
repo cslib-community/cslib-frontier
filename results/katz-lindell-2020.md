@@ -2,13 +2,15 @@
 
 Primary source: Jonathan Katz and Yehuda Lindell, *Introduction to Modern Cryptography*, 3rd edition, CRC Press, 2020 (ISBN `9780815354369`; bibliography key `KatzLindell2020`).
 
+Jonathan Katz contributed the original index in [PR #9675](https://github.com/cslib-community/cslib-frontier/pull/9675).
+
 Snapshot verified against `origin/main` commit `0828a006e35f418d8cfa6cc93224c438e10be800` (`CslibFrontier/`, `CslibFrontierResults/`, and pinned upstream CSLib). Source inspection only; no Lean build was run.
 
 ## Scope and source attribution
 
 - **Verified against primary TOC (`toc-preface-3rd.pdf`):** Chapter titles, section structure, and chapter page ranges across Chapters 1–15 and Appendices A–B were checked directly against the authors' 3rd-edition Table of Contents and Preface at [cs.umd.edu/~jkatz/imc/toc-preface-3rd.pdf](https://www.cs.umd.edu/~jkatz/imc/toc-preface-3rd.pdf).
 - **Copied from existing repository `KatzLindell2020` citations (not independently checked against the closed-access full text):** Numbered item identifiers, titles, and item-level page locators in the tables below are compiled from existing `KatzLindell2020` citations in `CslibFrontier/` and `CslibFrontierResults/`. Because `toc-preface-3rd.pdf` does not contain numbered theorem statements, those item numbers and statements are **not** independently verified against the 3rd-edition body text.
-- **Not a book-wide coverage scorecard:** This file indexes **94 numbered items** already cited in `cslib-frontier` (plus section-level cross-references to results covered under [Boneh–Shoup (2023)](boneh-shoup-2023.md) or original papers). Because items without existing Lean citations are omitted by construction, it is intentionally **not** registered in `tools/viz/audits.py` (`BOOKS`) and reports no book-wide coverage percentage.
+- **Citation index:** The original index listed **94 numbered items** already cited in `cslib-frontier`, with section-level cross-references to [Boneh–Shoup (2023)](boneh-shoup-2023.md) or original papers. The [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell) makes the numbered items searchable. A book-wide coverage percentage would require an inventory that also includes items without Lean citations.
 
 ## Chapter 1: Introduction
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
@@ -165,16 +164,11 @@ private enc_structure encAERedState : AERedState where
 @[local fun_prop] private theorem fp_decodeFixedLenOpt :
     ComputableInPolyTime (fun p : ℕ × List Bool => decodeFixedLenOpt p.1 p.2)
       (encProd encUnary encBits) (encSilentOption encBits) := by
-  have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD false)
-      (encProd encUnary encBits) encBool :=
-    (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp (by realize_ppt)
-  have h : ComputableInPolyTime
+  refine (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         if p.2.headD false && (p.2.tail.length == p.1) then some p.2.tail else none)
-      (encProd encUnary encBits) (encSilentOption encBits) := by
-    realize_ppt
-  exact h.of_enc_eq fun ⟨_, w⟩ => by
-    cases w with | nil => rfl | cons b _ => cases b <;> simp [decodeFixedLenOpt]
+      (encProd encUnary encBits) (encSilentOption encBits)).of_enc_eq fun ⟨_, w⟩ => ?_
+  cases w with | nil => rfl | cons b _ => cases b <;> simp [decodeFixedLenOpt]
 
 /-- Caller parameters for the `C = ∅` AE reduction handler: security parameter and auxiliary
 word. -/
@@ -394,14 +388,12 @@ theorem isOraclePPT_ucToAEAdversary {Q R : Type} (control : WordPort Q R) (ctBou
         (encFinite aeExecWire.Channel) encAERedState)
       (f := fun p : (ℕ × List Bool) × ((aeExecWire.Channel × List Bool) × AERedState) =>
         (⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, p.2.2⟩ : RedCall)) fun _ => rfl)
-  have hCaller : ComputableInPolyTime (fun p : ℕ × List Bool =>
-      ({ secParam := p.1, replyBound := aeReplyCap ctBound p.1, aux := p.2 } : EnvParam))
-      (encProd encUnary encBits) encEnvParam := by
-    realize_ppt [aeReplyCap]
   have hRun := hZ'.run_interpret_preprocess_open_of_bounded_growth (External := Bool)
     (operationEncoding := encFinite aeExecWire.Channel)
     (handler := fun c req st => aeReductionHandler c.1 (ctBound c.1) req st)
-    (initial := fun _ => ({} : AERedState)) hCaller hHandler
+    (prepare := fun p : ℕ × List Bool =>
+      ({ secParam := p.1, replyBound := aeReplyCap ctBound p.1, aux := p.2 } : EnvParam))
+    (initial := fun _ => ({} : AERedState)) (by realize_ppt [aeReplyCap]) hHandler
     (ComputableInPolyTime.const ({} : AERedState)) (fun _ _ => True) (fun _ => trivial)
     (growth := fun c req => 4 * ctBound c.1 + 2 * req.length + 4) (by growth_poly)
     (fun c ⟨ch, req⟩ s _ ⟨r, s'⟩ hs' => ⟨trivial, by

@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.Subring
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -135,16 +136,9 @@ private theorem linearIndependent_update_sub_smul {m : ℕ} {p : Fin m → F[X]}
   intro g hg
   have hsum : ∑ i : Fin m, (g i - if i = j then g k * c else 0) • p i =
       ∑ i : Fin m, g i • Function.update p k (p k - c • p j) i := by
+    rw [Finset.sum_apply_update_eq_add_sub_of_mem (Finset.mem_univ k) (fun i x => g i • x)]
     simp only [sub_smul, Finset.sum_sub_distrib, ite_smul, zero_smul, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ k),
-      ← Finset.add_sum_erase _ (fun i => g i • Function.update p k (p k - c • p j) i)
-        (Finset.mem_univ k),
-      Function.update_self, smul_sub, mul_smul]
-    have hrest : ∑ i ∈ Finset.univ.erase k, g i • Function.update p k (p k - c • p j) i =
-        ∑ i ∈ Finset.univ.erase k, g i • p i :=
-      Finset.sum_congr rfl fun i hi => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-    rw [hrest]
+      Finset.mem_univ, ↓reduceIte, smul_sub, mul_smul]
     abel
   have h0 := hp _ (hsum.trans hg)
   have hk0 : g k = 0 := by simpa [hjk.symm] using h0 k

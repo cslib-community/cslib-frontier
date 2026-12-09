@@ -1565,6 +1565,173 @@ structure TreeKEval {V R T : Type*} (S : TreeSystem R T) (s : ℕ)
 
 namespace TreeKEval
 
+/-- Relative DNF formed from the `true`-leaves of the children `fs` above `E.ρ`, using `diff` to
+subtract the base restriction `E.ρ`. -/
+@[expose] def dnfOf {V R T : Type*} {S : TreeSystem R T} {s j : ℕ} {𝒮 : Finset (DMFormula V)}
+    (diff : R → R → R) (E : TreeKEval S s 𝒮 j) (fs : List (DMFormula V)) : List R :=
+  fs.flatMap fun g => ((S.leaves E.ρ (E.tree g)).filter Prod.snd).map fun p => diff p.1 E.ρ
+
+/-- Membership characterization for `TreeKEval.dnfOf`. -/
+theorem mem_dnfOf_iff {V R T : Type*} {S : TreeSystem R T} {s j : ℕ} {𝒮 : Finset (DMFormula V)}
+    (diff : R → R → R) (E : TreeKEval S s 𝒮 j) {fs : List (DMFormula V)} {δ : R} :
+    δ ∈ E.dnfOf diff fs ↔
+      ∃ g ∈ fs, ∃ π, (π, true) ∈ S.leaves E.ρ (E.tree g) ∧ δ = diff π E.ρ := by
+  simp only [dnfOf, List.mem_flatMap, List.mem_map, List.mem_filter, Prod.exists]
+  exact ⟨fun ⟨g, hg, π, b, ⟨hmem, hb⟩, hδ⟩ =>
+    ⟨g, hg, π, by cases b <;> [cases hb; exact hmem], hδ.symm⟩,
+    fun ⟨g, hg, π, hmem, hδ⟩ => ⟨g, hg, π, true, ⟨hmem, rfl⟩, hδ.symm⟩⟩
+
+/-- Exact local `OR` soundness and completeness for a decision tree `t` whose `true`- and
+`false`-leaves over `ρ'` witness the relative DNF `E.dnfOf diff fs`. -/
+theorem evalOrIff_of_dnfTree {V R T : Type*} {S : TreeSystem R T} {s j : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 j) {diff : R → R → R}
+    {consistent : R → R → Prop} {ρ' τ : R} {t : T}
+    (hρ'Ext : S.extendsRel ρ' E.ρ) (hτρ' : S.extendsRel τ ρ')
+    {fs : List (DMFormula V)} {b : Bool} (hleaf : S.leaves τ t = [(τ, b)])
+    (htrue : ∀ {σ}, (σ, true) ∈ S.leaves ρ' t → ∃ δ ∈ E.dnfOf diff fs, S.extendsRel σ δ)
+    (hfalse : ∀ {σ}, (σ, false) ∈ S.leaves ρ' t → ∀ δ ∈ E.dnfOf diff fs, ¬consistent σ δ)
+    (hext_diff : ∀ {σ π}, S.extendsRel σ E.ρ → S.extendsRel π E.ρ →
+      S.extendsRel σ (diff π E.ρ) → S.extendsRel σ π)
+    (hcons : ∀ {σ π}, S.extendsRel τ σ → S.extendsRel τ π → consistent σ (diff π E.ρ)) :
+    b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)] := by
+  obtain ⟨σ, hσleaf, hτσ⟩ :=
+    S.exists_mem_leaves_of_mem_leaves_of_extends hτρ' (hleaf ▸ List.mem_cons_self ..)
+  constructor
+  · rintro rfl
+    obtain ⟨δ, hδmem, hσδ⟩ := htrue hσleaf
+    obtain ⟨g, hg, π, hπleaf, rfl⟩ := (E.mem_dnfOf_iff diff).mp hδmem
+    have hπExt := (S.extends_and_free_sub_le hπleaf).1
+    have hσExt := (S.extends_and_free_sub_le hσleaf).1
+    exact ⟨g, hg, S.leaves_of_extends_mem_leaves hπleaf
+      (S.extends_trans hτσ (hext_diff (S.extends_trans hσExt hρ'Ext) hπExt hσδ))⟩
+  · rintro ⟨g, hg, hgleaf⟩
+    obtain ⟨π, hπleaf, hτπ⟩ := S.exists_mem_leaves_of_mem_leaves_of_extends
+      (S.extends_trans hτρ' hρ'Ext) (hgleaf ▸ List.mem_cons_self ..)
+    have hδmem : diff π E.ρ ∈ E.dnfOf diff fs := (E.mem_dnfOf_iff diff).mpr ⟨g, hg, π, hπleaf, rfl⟩
+    cases b with
+    | true => rfl
+    | false => exact absurd (hcons hτσ hτπ) (hfalse hσleaf _ hδmem)
+
+/-- One-level tree update replacing depth-`(j + 1)` disjunctions by `mkOrTree` and
+depth-`(j + 1)` conjunctions by negated `mkOrTree` on their negated children. -/
+@[expose] def stepTree {V R T : Type*} {S : TreeSystem R T} {s j : ℕ} {𝒮 : Finset (DMFormula V)}
+    (E : TreeKEval S s 𝒮 j) (mkOrTree : List (DMFormula V) → T) (f : DMFormula V) : T :=
+  if f.depth = j + 1 then
+    match f with
+    | .or fs => mkOrTree fs
+    | .and fs => S.neg (mkOrTree (fs.map DMFormula.neg))
+    | .lit _ _ => E.tree f
+  else E.tree f
+
+private theorem stepTree_heightLt {V R T : Type*} {S : TreeSystem R T} {s j : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮)
+    (mkOrTree : List (DMFormula V) → T)
+    (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 → S.height (mkOrTree f.orChildren) < 2 * s)
+    {f : DMFormula V} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ j + 1) :
+    S.height (E.stepTree mkOrTree f) < 2 * s := by
+  by_cases hle : f.depth ≤ j
+  · simp only [stepTree, show f.depth ≠ j + 1 by omega, ↓reduceIte]
+    exact E.heightLt f hfS hle
+  · have heq : f.depth = j + 1 := by omega
+    cases f with
+    | lit _ _ => simp at heq
+    | or fs =>
+      cases fs with
+      | nil => simp at heq
+      | cons g gs =>
+        simp only [stepTree, heq, ↓reduceIte]
+        exact hgood (.or (g :: gs)) hfS trivial heq
+    | and fs =>
+      cases fs with
+      | nil => simp at heq
+      | cons g gs =>
+        simp only [stepTree, heq, ↓reduceIte, S.height_neg]
+        have hnegMem : DMFormula.or ((g :: gs).map DMFormula.neg) ∈ 𝒮 :=
+          DMFormula.neg_and (g :: gs) ▸ hneg _ hfS
+        have hnegDep : (DMFormula.or ((g :: gs).map DMFormula.neg)).depth = j + 1 := by
+          rw [← DMFormula.neg_and, DMFormula.depth_neg]
+          exact heq
+        exact hgood (.or ((g :: gs).map DMFormula.neg)) hnegMem trivial hnegDep
+
+private theorem stepTree_neg {V R T : Type*} {S : TreeSystem R T} {s j : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 j) (mkOrTree : List (DMFormula V) → T)
+    (f : DMFormula V) :
+    E.stepTree mkOrTree f.neg = S.neg (E.stepTree mkOrTree f) := by
+  unfold stepTree
+  rw [DMFormula.depth_neg]
+  split_ifs with hdep
+  · cases f with
+    | lit v pos => simpa [DMFormula.neg_lit] using E.treeNeg (.lit v pos)
+    | or fs =>
+      rw [DMFormula.neg_or]
+      dsimp only
+      have hid : List.map (DMFormula.neg ∘ DMFormula.neg) fs = fs :=
+        List.map_id'' (fun g => DMFormula.neg_neg g) fs
+      rw [List.map_map, hid]
+    | and fs =>
+      rw [DMFormula.neg_and]
+      dsimp only
+      rw [S.neg_neg]
+  · exact E.treeNeg f
+
+private theorem stepTree_evalOrIff {V R T : Type*} {S : TreeSystem R T} {s j : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 j) {ρ' : R} (hρ'Ext : S.extendsRel ρ' E.ρ)
+    (mkOrTree : List (DMFormula V) → T)
+    (heval : ∀ fs τ, S.extendsRel τ ρ' → ∀ b, S.leaves τ (mkOrTree fs) = [(τ, b)] →
+      (b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)]))
+    {f : DMFormula V} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ j + 1) {fs : List (DMFormula V)}
+    (hfEq : f = .or fs) {τ : R} (hτρ' : S.extendsRel τ ρ') {b : Bool}
+    (hleaf : S.leaves τ (E.stepTree mkOrTree f) = [(τ, b)]) :
+    b = true ↔ ∃ g ∈ fs, S.leaves τ (E.stepTree mkOrTree g) = [(τ, true)] := by
+  subst hfEq
+  have hchildTree : ∀ g ∈ fs, E.stepTree mkOrTree g = E.tree g := fun g hg => by
+    have hgne : g.depth ≠ j + 1 := by
+      have := DMFormula.depth_lt_of_mem_or hg
+      omega
+    simp only [stepTree, hgne, ↓reduceIte]
+  by_cases hle : (DMFormula.or fs).depth ≤ j
+  · simp only [stepTree, show (DMFormula.or fs).depth ≠ j + 1 by omega, ↓reduceIte] at hleaf
+    rw [E.evalOrIff (.or fs) hfS hle fs rfl τ (S.extends_trans hτρ' hρ'Ext) b hleaf]
+    exact exists_congr fun g => and_congr_right fun hg => by rw [hchildTree g hg]
+  · simp only [stepTree, show (DMFormula.or fs).depth = j + 1 by omega, ↓reduceIte] at hleaf
+    rw [heval fs τ hτρ' b hleaf]
+    exact exists_congr fun g => and_congr_right fun hg => by rw [hchildTree g hg]
+
+/-- Advance a depth-`j` `TreeKEval` to depth `j + 1` along an extension `ρ'` using a height-bounded
+and locally sound disjunction tree builder `mkOrTree`. -/
+def step {V R T : Type*} {S : TreeSystem R T} {s j : ℕ} {𝒮 : Finset (DMFormula V)}
+    (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) {ρ' : R} (hρ'Ext : S.extendsRel ρ' E.ρ)
+    (mkOrTree : List (DMFormula V) → T)
+    (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 → S.height (mkOrTree f.orChildren) < 2 * s)
+    (heval : ∀ fs τ, S.extendsRel τ ρ' → ∀ b, S.leaves τ (mkOrTree fs) = [(τ, b)] →
+      (b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)])) :
+    TreeKEval S s 𝒮 (j + 1) where
+  ρ := ρ'
+  tree := E.stepTree mkOrTree
+  heightLt := fun _ hfS hfdep => E.stepTree_heightLt hneg mkOrTree hgood hfS hfdep
+  treeNeg := E.stepTree_neg mkOrTree
+  treeOrNil := by
+    simp only [stepTree, DMFormula.depth_or_nil, Nat.zero_ne_add_one, ↓reduceIte]
+    exact E.treeOrNil
+  evalOrIff := fun _ hfS hfdep _ hfEq _ hτρ' _ hleaf =>
+    E.stepTree_evalOrIff hρ'Ext mkOrTree heval hfS hfdep hfEq hτρ' hleaf
+
+@[simp] theorem step_ρ {V R T : Type*} {S : TreeSystem R T} {s j : ℕ} {𝒮 : Finset (DMFormula V)}
+    (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) {ρ' : R} (hρ'Ext : S.extendsRel ρ' E.ρ)
+    (mkOrTree : List (DMFormula V) → T)
+    (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 → S.height (mkOrTree f.orChildren) < 2 * s)
+    (heval : ∀ fs τ, S.extendsRel τ ρ' → ∀ b, S.leaves τ (mkOrTree fs) = [(τ, b)] →
+      (b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)])) :
+    (E.step hneg hρ'Ext mkOrTree hgood heval).ρ = ρ' := by rfl
+
+@[simp] theorem step_tree {V R T : Type*} {S : TreeSystem R T} {s j : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 j) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) {ρ' : R}
+    (hρ'Ext : S.extendsRel ρ' E.ρ) (mkOrTree : List (DMFormula V) → T)
+    (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 → S.height (mkOrTree f.orChildren) < 2 * s)
+    (heval : ∀ fs τ, S.extendsRel τ ρ' → ∀ b, S.leaves τ (mkOrTree fs) = [(τ, b)] →
+      (b = true ↔ ∃ g ∈ fs, S.leaves τ (E.tree g) = [(τ, true)])) :
+    (E.step hneg hρ'Ext mkOrTree hgood heval).tree = E.stepTree mkOrTree := by rfl
+
 private theorem extendByTree {R T : Type*} {S : TreeSystem R T} {π : R} {t : T}
     (hht : S.height t ≤ S.freeCount π) :
     ∃ τ b, S.extendsRel τ π ∧ S.freeCount π - S.height t ≤ S.freeCount τ ∧

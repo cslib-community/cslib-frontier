@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.PerturbationProjection
 public import Mathlib.Logic.Relation
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Stoquastic Hamiltonians and Perron–Frobenius Ground-State Theory
@@ -457,10 +458,7 @@ theorem collatzWielandt_lower {H : Matrix ι ι ℂ} (hH : IsStoquastic H)
     linarith
   have hquad_eig :
       ∑ i : ι, x i * (realMatrix H *ᵥ y) i = groundEnergy hH.isHermitian * ∑ i : ι, x i * y i := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [realMatrix_mulVec_of_eigenvector hH (fun k => (hψ_nonneg k).1) hψ_eig i]
-    ring
+    sum_ring [y, realMatrix_mulVec_of_eigenvector hH (fun k => (hψ_nonneg k).1) hψ_eig]
   have hquad_symm :
       ∑ i : ι, x i * (realMatrix H *ᵥ y) i = ∑ j : ι, y j * (realMatrix H *ᵥ x) j := by
     simp only [Matrix.mulVec, dotProduct, Finset.mul_sum]
@@ -503,11 +501,8 @@ theorem collatzWielandt_upper {H : Matrix ι ι ℂ} (hH : IsStoquastic H)
   have hray : (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re =
       ∑ i : ι, x i * (realMatrix H *ᵥ x) i := by
     rw [re_inner_toEuclideanCLM_real hH.im_eq_zero ψ]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [Matrix.mulVec, dotProduct, Finset.mul_sum, realMatrix]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [ψ, Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul, Complex.ofReal_re]
-    ring
+    sum_ring [Matrix.mulVec, dotProduct, realMatrix, ψ, Complex.star_def, Complex.conj_ofReal,
+      ← Complex.ofReal_mul, Complex.ofReal_re]
   have hray_le : (⟪ψ, Matrix.toEuclideanCLM (𝕜 := ℂ) H ψ⟫_ℂ).re ≤ M * ‖ψ‖ ^ 2 := by
     rw [hray, hnorm_sq, Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ?_

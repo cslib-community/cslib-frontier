@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Polylogarithmic space (`PolyL`) and separation from linear space and `PSPACE`
@@ -76,21 +76,15 @@ theorem L_subset_PolyL : L enc ⊆ PolyL enc := fun _ hA =>
 /-- Every polylogarithmic function `c * Nat.log2 n ^ k + c` is eventually at most `n + 1`. -/
 private theorem eventually_mul_log2_pow_add_le_succ (k c : ℕ) :
     ∀ᶠ n in atTop, c * Nat.log2 n ^ k + c ≤ n + 1 := by
-  rcases k with _ | k
-  · filter_upwards [eventually_ge_atTop (2 * c)] with n hn
-    simp only [pow_zero, mul_one]
-    omega
-  · obtain ⟨M, hM⟩ := eventually_atTop.mp (Nat.eventually_mul_pow_le_pow (2 * c + 1) (k + 1)
-      one_lt_two)
-    filter_upwards [eventually_ge_atTop (max (2 ^ M) (2 * c + 1))] with n hn
-    have hpowM : 2 ^ M ≤ n := (le_max_left _ _).trans hn
-    have hnc : 2 * c + 1 ≤ n := (le_max_right _ _).trans hn
-    have hn0 : n ≠ 0 := by have := Nat.one_le_two_pow (n := M); omega
-    have hMn : M ≤ Nat.log 2 n := (Nat.le_log_iff_pow_le one_lt_two hn0).mpr hpowM
-    have hmul : (2 * c + 1) * Nat.log 2 n ^ (k + 1) ≤ n :=
-      (hM (Nat.log 2 n) hMn).trans (Nat.pow_log_le_self 2 hn0)
-    rw [Nat.log2_eq_log_two]
-    nlinarith [Nat.zero_le (Nat.log 2 n ^ (k + 1))]
+  filter_upwards [(Nat.tendsto_log_atTop one_lt_two).eventually
+      (Nat.eventually_mul_pow_le_pow (2 * c + 1) k one_lt_two),
+    eventually_ge_atTop (max 1 (2 * c))] with n hmul hn
+  have hle : (2 * c + 1) * Nat.log 2 n ^ k ≤ n :=
+    hmul.trans (Nat.pow_log_le_self 2 (by omega))
+  rw [Nat.log2_eq_log_two]
+  rcases Nat.eq_zero_or_pos (Nat.log 2 n ^ k) with h0 | hpos
+  · rw [h0]; omega
+  · nlinarith
 
 /-- **`PolyL ⊆ DSPACE (n)`**: every polylogarithmic space bound is eventually linear. -/
 theorem PolyL_subset_DSPACE_id : PolyL enc ⊆ DSPACE enc id := by

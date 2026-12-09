@@ -36,6 +36,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
@@ -1096,11 +1097,9 @@ private theorem exists_polyStretch_exponentialTimePRG_of_forall_poly
     nlinarith
   have hN_exp : ∀ᶠ N : ℕ in atTop, N ≤ 2 ^ (b N / 20) := by
     filter_upwards [hlog_top.eventually (eventually_ge_atTop 1)] with N hlg1
-    set L2 := Nat.log 2 (N + 2)
-    have hlt : N + 2 < 2 ^ (L2 + 1) := Nat.lt_pow_succ_log_self one_lt_two (N + 2)
-    have hdiv : L2 + 1 ≤ b N / 20 := (Nat.le_div_iff_mul_le (by decide)).2 (by
+    have hdiv : Nat.log 2 (N + 2) + 1 ≤ b N / 20 := (Nat.le_div_iff_mul_le (by decide)).2 (by
       dsimp only [b]; nlinarith)
-    exact (by omega : N ≤ 2 ^ (L2 + 1)).trans (Nat.pow_le_pow_right two_pos hdiv)
+    nat_log
   have hmb_top := tendsto_genBlockCount_mul_safeB hb_top h16b
   have h40b : ∀ᶠ N : ℕ in atTop,
       2 ^ (40 * safeB b N) ≤
@@ -1139,23 +1138,17 @@ private theorem exists_polyStretch_exponentialTimePRG_of_forall_poly
     have hdiv11 := Nat.lt_div_mul_add (a := ℓ) (b := 11) (by decide)
     nlinarith only [hlt, hdiv11, hn100]
   have hlog_ℓ : Nat.log 2 ℓ + 1 ≤ 3 * (Nat.log 2 (n + 2) + 1) := by
-    have hlt2 : n + 2 < 2 ^ (Nat.log 2 (n + 2) + 1) := Nat.lt_pow_succ_log_self one_lt_two (n + 2)
-    have hpow3 : ℓ < 2 ^ (3 * (Nat.log 2 (n + 2) + 1)) :=
-      calc ℓ ≤ (n + 2) ^ 3 := hℓ_le_n3
-        _ < (2 ^ (Nat.log 2 (n + 2) + 1)) ^ 3 := Nat.pow_lt_pow_left hlt2 (by decide)
-        _ = 2 ^ (3 * (Nat.log 2 (n + 2) + 1)) := by rw [← pow_mul, mul_comm]
-    exact Nat.log_lt_of_lt_pow (by omega) hpow3
-  have hlog_n6 : 6 ≤ Nat.log 2 (n + 2) := Nat.le_log_of_pow_le one_lt_two (by omega)
+    have : Nat.log 2 ℓ < 3 * (Nat.log 2 (n + 2) + 1) := by nat_log
+    omega
+  have hlog_n6 : 6 ≤ Nat.log 2 (n + 2) := by nat_log
   have hexp : a_target * (Nat.log 2 ℓ + 1) ≤ (b n / 50 - 2) / 5 := by
     rw [hdiv]
     refine (Nat.le_div_iff_mul_le (by decide)).2 ?_
     have h5 : a_target * (Nat.log 2 ℓ + 1) * 5 + 2 ≤
         (20 * a_target + 20) * Nat.log 2 (n + 2) := by nlinarith only [hlog_ℓ, hlog_n6]
     omega
-  calc ℓ ^ a_target ≤ (2 ^ (Nat.log 2 ℓ + 1)) ^ a_target :=
-        Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self one_lt_two ℓ).le _
-    _ = 2 ^ (a_target * (Nat.log 2 ℓ + 1)) := by rw [← pow_mul, mul_comm]
-    _ ≤ 2 ^ ((b n / 50 - 2) / 5) := Nat.pow_le_pow_right two_pos hexp
+  have : ℓ ≤ 2 ^ (Nat.log 2 ℓ + 1) := by nat_log
+  nat_log
 
 /-- **Subexponential derandomization from superpolynomial worst-case hardness in `E`**
 [ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001], [AroraBarak09]: if some problem `L ∈ E`
@@ -1586,11 +1579,8 @@ private theorem exists_io_nw_decider
   · have hBt : 8 * (p.eval N + Tc N + 5) ≤ 2 ^ (3 + e * (Nat.log 2 N + 1)) := by
       have he_le : Nat.clog 2 (B N) ≤ e * (Nat.log 2 N + 1) :=
         (he₀ N).trans (Nat.mul_le_mul_right _ (by omega))
-      calc 8 * B N ≤ 8 * 2 ^ Nat.clog 2 (B N) :=
-            Nat.mul_le_mul_left 8 (Nat.le_pow_clog one_lt_two _)
-        _ ≤ 2 ^ 3 * 2 ^ (e * (Nat.log 2 N + 1)) :=
-            Nat.mul_le_mul_left 8 (Nat.pow_le_pow_right two_pos he_le)
-        _ = 2 ^ (3 + e * (Nat.log 2 N + 1)) := by rw [← pow_add]
+      change 8 * B N ≤ _
+      nat_log
     have hcomp_N : complexity interpretation
         (single fun r : BitString (p.eval N) => V (x, List.ofFn r)) ≤ Tc N + 2 := by
       have h := hV_comp x hvalid

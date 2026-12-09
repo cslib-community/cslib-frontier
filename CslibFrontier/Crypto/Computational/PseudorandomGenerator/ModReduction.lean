@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pseudorandom residues from pseudorandom words
@@ -104,18 +103,17 @@ def modDistinguisher (m : ℕ → ℕ) (adversary : Distinguisher) : Distinguish
 /-- Reduction modulo a modulus computed from the unary parameter is polynomial time. -/
 theorem computableInPolyTime_modWord {m : ℕ → ℕ} (hm : ComputableInPolyTime m encUnary encNat) :
     ComputableInPolyTime (fun p : ℕ × List Bool => modWord (m p.1) p.2)
-      (encProd encUnary encBits) encBits := by
-  exact (ComputableInPolyTime.binary_mod' (left := fun p : ℕ × List Bool =>
-    BitString.binaryValue p.2) (right := fun p => m p.1) (by fun_prop) (by fun_prop)).encoding_comp
+      (encProd encUnary encBits) encBits :=
+  (by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool =>
+    BitString.binaryValue p.2 % m p.1) (encProd encUnary encBits) encNat).encoding_comp
 
 /-- The reduction is uniform strict PPT when the modulus is computable in polynomial time from
 the unary security parameter and the given distinguisher is PPT. -/
 theorem isPPT_modDistinguisher {m : ℕ → ℕ} {adversary : Distinguisher}
     (hm : ComputableInPolyTime m encUnary encNat) (hadversary : IsPPT encBool adversary) :
     IsPPT encBool (modDistinguisher m adversary) := by
-  have hf := computableInPolyTime_modWord hm
-  unfold modDistinguisher
-  ppt
+  have _ := computableInPolyTime_modWord hm
+  realize_ppt [modDistinguisher]
 
 /-- Running a distinguisher on residues is running the reduction on the words. -/
 theorem distinguishingGame_map_modWord (m : ℕ → ℕ) (adversary : Distinguisher) (n : ℕ)

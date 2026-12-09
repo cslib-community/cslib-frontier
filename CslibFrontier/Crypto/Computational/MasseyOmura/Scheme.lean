@@ -223,10 +223,8 @@ variable {F} in
     {d : α → F.Desc} {r : α → ℕ} (hd : ComputableInPolyTime d enc F.encDesc)
     (hr : ComputableInPolyTime r enc encNat) :
     ComputableInPolyTime (fun a => F.masseyOmuraKeyPair (d a) (r a)) enc encMOKeyPair := by
-  have hord : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by fun_prop
-  have he : ComputableInPolyTime (fun a => unitOrOne (F.order (d a)) (r a)) enc encNat :=
-    computableInPolyTime_unitOrOne hord hr
-  exact encMOKeyPair_mk_polyTime he (ComputableInPolyTime.binary_modInv' he hord)
+  have _ := @computableInPolyTime_unitOrOne
+  realize_ppt [masseyOmuraKeyPair]
 
 /-- Strict-PPT key generation for Massey–Omura over `F.Carrier d`: sample an approximate uniform
 exponent via `F.sampleExp n d` and derive a guaranteed-invertible `MasseyOmuraKeyPair`. -/
@@ -304,16 +302,7 @@ variable {F} in
     (hm : ComputableInPolyTime msgWord enc encBits) :
     ComputableInPolyTime (fun a => F.masseyOmuraRun (d a) (eA a) (eB a) (dA a) (msgWord a))
       enc encMOTranscript := by
-  have hc₁ : ComputableInPolyTime (fun a => F.masseyOmuraPass1 (d a) (eA a) (msgWord a))
-      enc encBits := by unfold masseyOmuraPass1; fun_prop
-  have hc₂ : ComputableInPolyTime
-      (fun a => F.masseyOmuraPass2 (d a) (eB a) (F.masseyOmuraPass1 (d a) (eA a) (msgWord a)))
-      enc encBits := by unfold masseyOmuraPass2; fun_prop
-  have hc₃ : ComputableInPolyTime
-      (fun a => F.masseyOmuraPass3 (d a) (dA a)
-        (F.masseyOmuraPass2 (d a) (eB a) (F.masseyOmuraPass1 (d a) (eA a) (msgWord a))))
-      enc encBits := by unfold masseyOmuraPass3; fun_prop
-  exact encMOTranscript_mk_polyTime hc₁ hc₂ hc₃
+  realize_ppt [masseyOmuraRun, masseyOmuraPass1, masseyOmuraPass2, masseyOmuraPass3]
 
 variable {F} in
 /-- `masseyOmuraDecrypt` is computable in polynomial time. -/
@@ -322,8 +311,7 @@ variable {F} in
     (hd : ComputableInPolyTime d enc F.encDesc) (hdB : ComputableInPolyTime dB enc encNat)
     (ht : ComputableInPolyTime t enc encMOTranscript) :
     ComputableInPolyTime (fun a => F.masseyOmuraDecrypt (d a) (dB a) (t a)) enc encBits := by
-  unfold masseyOmuraDecrypt
-  fun_prop
+  realize_ppt [masseyOmuraDecrypt]
 
 private lemma natCast_smul_eq_toAdd_pow (d : F.Desc) (k : ℕ) (x : F.Carrier d) :
     (k : ZMod (F.order d)) • x = Multiplicative.toAdd (Multiplicative.ofAdd x ^ k) := by

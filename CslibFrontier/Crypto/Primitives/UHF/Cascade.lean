@@ -42,15 +42,12 @@ open scoped NNReal
 private theorem cascade_collision_extend
     {width : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hLen : ∀ key block, block.length = width key.length → (family key block).length = key.length)
-    {key left right block : List Bool} (hWidth : 0 < width key.length)
+    {key left right block : List Bool}
     (hLeft : width key.length ∣ left.length) (hRight : width key.length ∣ right.length)
-    (hBlock : block.length = width key.length)
     (hEq : cascadeFamily width family key left = cascadeFamily width family key right) :
     cascadeFamily width family key (left ++ block) = cascadeFamily width family key
       (right ++ block) := by
-  have hab : width key.length ∣ block.length := by simp only [hBlock, dvd_refl]
-  rw [cascadeFamily_append hLen key hWidth hLeft hab, cascadeFamily_append hLen key hWidth
-    hRight hab, hEq]
+  rw [cascadeFamily_append hLen key hLeft, cascadeFamily_append hLen key hRight, hEq]
 
 private abbrev cascadeOracleValid (width hops : ℕ → ℕ) : ℕ → List Bool → Bool :=
   PRF.boundedBlockWordValid width (fun n => hops n + 1)
@@ -71,17 +68,13 @@ private theorem prefixFree_cascade_extended
 private theorem cascade_collision_extend_of_positive
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOver width id family)
-    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
-    {n : ℕ} {key left right block : List Bool} (hk : key.length = n)
-    (hl : PRF.positiveBlockDomain width valid n left = true)
-    (hr : PRF.positiveBlockDomain width valid n right = true) (hb : block.length = width n)
-    (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
-    cascadeFamily width family key (left ++ block) =
-      cascadeFamily width family key (right ++ block) := by
-  subst n
-  exact cascade_collision_extend hF.length_eq (PRF.positiveBlockDomain_spec hl).1
+    (hAligned : ∀ n word, valid n word = true → width n ∣ word.length) :
+    PRF.IsBlockExtendableOn width (PRF.positiveBlockDomain width valid)
+      (cascadeFamily width family) := by
+  intro key left right block hl hr _ heq
+  exact cascade_collision_extend hF.length_eq
     (hAligned _ _ (PRF.positiveBlockDomain_spec hl).2)
-    (hAligned _ _ (PRF.positiveBlockDomain_spec hr).2) hb heq
+    (hAligned _ _ (PRF.positiveBlockDomain_spec hr).2) heq
 
 /-- The single-pair cascade case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260),
 via Theorem 7.3 (printed pp. 258–259). A secure base PRF maps whole bit blocks to `n`-bit keys.
@@ -202,14 +195,13 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
       (fun word h => hw ▸ hAligned word h)]
     simp [Game.succProbability]
   have hExtend {key left right block : List Bool} (hk : key.length = n)
-      (hl : valid n left = true) (hr : valid n right = true) (hb : block.length = width n)
+      (hl : valid n left = true) (hr : valid n right = true) (_hb : block.length = width n)
       (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
       cascadeFamily width family key (left ++ block) =
         cascadeFamily width family key (right ++ block) := by
-    have hw : 0 < width key.length := by simpa only [hk] using hWidth
     have hal : width key.length ∣ left.length := by simpa only [hk] using hAligned left hl
     have har : width key.length ∣ right.length := by simpa only [hk] using hAligned right hr
-    exact cascade_collision_extend hLen hw hal har (by simpa only [hk] using hb) heq
+    exact cascade_collision_extend hLen hal har heq
   let batch := prefixFreeBatchReduction width id (fun _ => Q) valid guessBatch
   have hCollision := succProbability_multiQueryGame_le_prefixFreeBatchReduction
     (width := width) (outLen := id) (Q := fun _ => Q) (valid := valid)

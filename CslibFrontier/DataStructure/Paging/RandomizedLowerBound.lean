@@ -16,6 +16,7 @@ import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.List.FinRange
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -220,12 +221,8 @@ theorem exists_subphase {S M : Finset α} {cost : List α → ℝ}
       exact div_le_div_of_nonneg_right hU_sum hu_pos.le
     exact hdiv.trans hj_ge
   · push Not at hP0
-    have hex : ∃ i₀ ∈ M, 0 < cost (σ ++ [i₀]) - cost σ := by
-      by_contra! hall
-      have : ∑ x ∈ M, (cost (σ ++ [x]) - cost σ) ≤ 0 :=
-        Finset.sum_nonpos fun x hx => hall x hx
-      linarith
-    obtain ⟨i₀, hi₀, hε⟩ := hex
+    obtain ⟨i₀, hi₀, hε⟩ := Finset.exists_pos_of_sum_pos (s := M)
+      (f := fun x => cost (σ ++ [x]) - cost σ) (by linarith)
     set ε := cost (σ ++ [i₀]) - cost σ
     have hM_pos : (0 : ℝ) < M.card := Nat.cast_pos.mpr hM_ne.card_pos
     have hstep_pos : 0 < ε / (M.card : ℝ) := div_pos hε hM_pos

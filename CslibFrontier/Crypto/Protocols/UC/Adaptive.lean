@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Emulation
 public import CslibFrontier.Crypto.Protocols.UC.Linking
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Adaptive corruptions (snapshot model) in the UC execution
@@ -344,10 +345,7 @@ theorem adaptiveRouter_empty_step_map {n : ℕ} {In Out NetQ NetR View α β : T
           (AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])))).map
           Prod.fst := by
   intro R
-  refine (congrArg (PMF.map Prod.fst)
-    ((congrArg Machine.closeEval ((Machine.runFrom_bind R (ProbOracleComp.query q) k _).trans
-      (congrArg (· >>= _) (Machine.runFrom_query R q _)))).trans
-      (Machine.closeEval_bind _ _))).trans ?_
+  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom_query_bind R q k _)).trans ?_
   have hb : Machine.closeEval ((R.handle q).run (AdaptiveRouterState.mk s ∅ tr)) =
       (Machine.closeEval step).bind fun a => PMF.pure ((wrap a).1,
         AdaptiveRouterState.mk (wrap a).2 ∅ (fun j => tr j ++ [P.view κ j (wrap a).2])) :=

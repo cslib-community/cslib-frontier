@@ -11,8 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.RadixSort.Model
 public import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.MemoryView
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native stable digit-selection scan
@@ -103,65 +102,48 @@ theorem exec {w s d b t : ℕ} (xs acc : List ℕ) (x : Data 16)
     simp only [selected, List.length_append] at hcap ⊢
     have := hsub.length_le
     omega
-  let P (j : ℕ) (y : Data 16) : Prop :=
-    (∀ j : Fin 16, j.val ≤ 6 → y.regs j = x.regs j) ∧
-    y.regs out = (selected j).length ∧
-    Block.HoldsList s xs y.mem ∧ Block.HoldsList d (selected j) y.mem ∧
-    Modifies (Block.mk d xs.length).footprint x.mem y.mem
-  have hbody (y : Data 16) (hy : P (y.regs idx) y) (hi : y.regs idx < xs.length) :
-      ∃ z, ExecWithin w body y z 9 ∧ P (y.regs idx + 1) z ∧
-        z.regs idx = y.regs idx + 1 := by
-    obtain ⟨hr, hu, hm, ha, hf⟩ := hy
-    have hread : y.mem (s + y.regs idx) = xs[y.regs idx] := hm.get _ hi
-    have hv : Fits w xs[y.regs idx] := hwords _ (List.getElem_mem hi)
-    have hshift : Fits w (xs[y.regs idx] >>> b) := hv.of_le (Nat.shiftRight_le _ _)
-    have hmod : Fits w ((xs[y.regs idx] >>> b) % 2) := hshift.of_le (Nat.mod_le _ _)
-    have hcur := hselected (y.regs idx)
-    have hsuc : selected (y.regs idx + 1) = selected (y.regs idx) ++
-        (if digit b xs[y.regs idx] = t then [xs[y.regs idx]] else []) := by
+  wram_exec [code]
+  wram_loop_count
+    (fun j y => y.regs out = (selected j).length ∧
+      Block.HoldsList s xs y.mem ∧ Block.HoldsList d (selected j) y.mem ∧
+      Modifies (Block.mk d xs.length).footprint x.mem y.mem)
+    limit xs.length cost 9 [hn]
+  · refine ⟨by simpa [selected, select] using hout, hsrc,
+      by simpa [selected, select] using hacc, Modifies.refl _ _⟩
+  · intro i hi v m hidx ⟨hu, hm, ha, hf⟩
+    have hread : m (s + i) = xs[i] := hm.get _ hi
+    have hv : Fits w xs[i] := hwords _ (List.getElem_mem hi)
+    have hshift : Fits w (xs[i] >>> b) := hv.of_le (Nat.shiftRight_le _ _)
+    have hmod : Fits w ((xs[i] >>> b) % 2) := hshift.of_le (Nat.mod_le _ _)
+    have hcur := hselected i
+    have hsuc : selected (i + 1) = selected i ++
+        (if digit b xs[i] = t then [xs[i]] else []) := by
       dsimp only [selected]
       rw [List.take_succ_eq_append_getElem hi, select_append]
       simp only [select, List.filter_cons, List.filter_nil, decide_eq_true_eq]
       split_ifs <;> simp only [List.append_assoc, List.append_nil]
-    have hjne (j : Fin 16) (hj : j.val ≤ 6) :
-        j ≠ idx ∧ j ≠ out ∧ j ≠ addr ∧ j ≠ value ∧ j ≠ keyDigit := by
-      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rintro rfl <;> exact absurd hj (by decide)
-    apply WP.exists_execWithin
-    unfold body
-    by_cases heq : digit b xs[y.regs idx] = t
-    · have hlt : (selected (y.regs idx)).length < xs.length := by
-        have hlim := hselected (y.regs idx + 1)
+    by_cases heq : digit b xs[i] = t
+    · have hlt : (selected i).length < xs.length := by
+        have hlim := hselected (i + 1)
         rw [hsuc, ite_eq_left heq, List.length_append, List.length_singleton] at hlim
         omega
-      have hdig : (xs[y.regs idx] >>> b) % 2 = t := (digit_eq_shift _ _).symm.trans heq
-      wram_exec * [hread]
-      wram_simp * [P, hsuc, heq, List.length_append, List.length_singleton]
-      refine ⟨fun j hj => ?_, ?_, ha.append_one _, ?_⟩
-      · obtain ⟨_, _, _, _, _⟩ := hjne j hj
-        wram_simp; exact hr j hj
+      have hdig : (xs[i] >>> b) % 2 = t := (digit_eq_shift _ _).symm.trans heq
+      wram_exec * [body, hs, hd, hb, ht, ho, h2, hidx, hu, hread]
+      wram_simp * [hsuc, heq, List.length_append, List.length_singleton]
+      refine ⟨?_, ha.append_one _, ?_⟩
       · rcases hdisj with h | h <;> ram_keep hm
       · intro a hnot
-        have hne : a ≠ d + (selected (y.regs idx)).length := fun heqa =>
+        have hne : a ≠ d + (selected i).length := fun heqa =>
           hnot (Block.mem_footprint.mpr (by dsimp only [Block.Owns]; omega))
         exact (Function.update_of_ne hne ..).trans (hf a hnot)
-    · have hdig : (xs[y.regs idx] >>> b) % 2 ≠ t := by rwa [← digit_eq_shift]
-      wram_exec * [hread]
-      wram_simp * [P, hsuc, heq, List.append_nil]
-      refine ⟨fun j hj => ?_, hm, ha, hf⟩
-      obtain ⟨_, _, _, _, _⟩ := hjne j hj
-      wram_simp; exact hr j hj
-  let x₀ := x.set idx 0
-  have hx₀ : P (x₀.regs idx) x₀ := by
-    refine ⟨fun j hj => Function.update_of_ne (Fin.ne_of_val_ne (by change j.val ≠ 7; omega)) _ _,
-      ?_, hsrc, ?_, Modifies.refl _ _⟩
-    · simpa +decide [x₀, selected, select] using hout
-    · simpa [x₀, selected, select] using hacc
-  obtain ⟨y, he, ⟨hr, hu, hm, ha, hf⟩, _⟩ := ExecWithin.loop_count P
-    (fun y hy => (hy.1 len (by decide)).trans hn) hbody (by simp [x₀]) hx₀
-  have hi := (ExecWithin.const (d := idx) (x := x) (fits_zero w)).seq he
-  refine ⟨y, hi.mono (by simp [x₀]; omega), ?_, hm, ?_, hf⟩
-  · simpa only [selected, List.take_length] using ha
-  · simpa only [selected, List.take_length] using hu
+    · have hdig : (xs[i] >>> b) % 2 ≠ t := by rwa [← digit_eq_shift]
+      wram_exec * [body, hs, hd, hb, ht, ho, h2, hidx, hu, hread]
+      wram_simp * [hsuc, heq, List.append_nil]
+      exact ⟨hu, hm, ha, hf⟩
+  · intro v m _ ⟨hu, hm, ha, hf⟩
+    refine ⟨by omega, ?_, hm, ?_, hf⟩
+    · simpa only [selected, List.take_length] using ha
+    · simpa only [selected, List.take_length] using hu
 
 end Scan
 end Cslib.Algorithms.WordRAM.RadixSort

@@ -31,6 +31,5 @@ register_result "mincc-mem-np" where
     requiring rectangularity and Protocol.ecomplexityFun x.matrix ≤ k. Caps certificate protocol \
     tree depth at min (⌈log₂ m⌉ + 1) k so flat node-table certificates have quadratic length in \
     the encoded matrix even for large binary k. Historical credit: Yao1979 (STOC text \
-    unverified). Scope note: proves only the MinCC ∈ NP membership half; the NP-hardness / \
-    NP-completeness of MinCC (main theorem of HiraharaIlangoLoff2025) is not proved here and \
-    remains open."
+    unverified). This entry is the MinCC ∈ NP membership half; NP-completeness is the entry \
+    mincc-np-complete."

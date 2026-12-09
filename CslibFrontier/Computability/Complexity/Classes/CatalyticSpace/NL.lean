@@ -2267,63 +2267,22 @@ private theorem reachesOut_stconEntry {B : ℕ} (I : STCONInstance)
       simp only [hlt2, ↓reduceIte]
       simpa [MatPowThresholdInstance.entryNat, stconToMatPow, hu, hv, heqFin] using hTT
 
-private theorem reachesOut_stconRow {B : ℕ} (I : STCONInstance)
-    (hhdr : I.n + I.s + I.t + 3 ≤ B) {u v₀ : ℕ} (hu : u < I.n) (hv₀ : v₀ ≤ I.n) :
-    stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
-      (31, [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v₀])
-      (30, [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, I.n])
-      ((List.range I.n).flatMap fun v =>
-        [decide (0 < (stconToMatPow I).entryNat u v),
-         decide (1 < (stconToMatPow I).entryNat u v)]) := by
-  have hcode : stconToMatPowWriter.CodeAt 31 (forCode 31 5 (reg 0) 34 30) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode)
-    (o := fun v => [decide (0 < (stconToMatPow I).entryNat u v),
-      decide (1 < (stconToMatPow I).entryNat u v)])
-    (N := I.n) hcode
-    (fun v regs => regs = [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v] ∧ v ≤ I.n) (by omega)
-    (by
-      rintro v regs ⟨rfl, hv⟩
-      exact ⟨rfl, by simp, by simp,
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega)⟩)
-    (by
-      rintro v hv regs ⟨rfl, -⟩
-      exact ⟨_, reachesOut_stconEntry I hhdr hu hv, rfl,
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega),
-        by simp, by omega⟩)
-    [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v₀]
-    (bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega))
-    ⟨by simp, by omega⟩
-  exact hreach
-
 private theorem reachesOut_stconMatrix {B : ℕ} (I : STCONInstance)
     (hhdr : I.n + I.s + I.t + 3 ≤ B) :
     ∃ regs, stconToMatPowWriter.ReachesOut I.encode (stconToMatPowWriter.Active B)
       (28, [I.n, I.s, I.t, I.n + I.s + I.t + 3, I.n, 0]) (41, regs)
       (stconToMatPow I).matrixBits ∧ ∀ r ∈ regs, r ≤ B := by
-  have hcode : stconToMatPowWriter.CodeAt 28 (forCode 28 4 (reg 0) 31 41) :=
-    codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs', hreach, v₀, rfl, -, hv₀⟩ := reachesOut_forCode (w := I.encode)
-    (o := fun u => (List.range I.n).flatMap fun v =>
-      [decide (0 < (stconToMatPow I).entryNat u v),
-       decide (1 < (stconToMatPow I).entryNat u v)])
-    (N := I.n) hcode
-    (fun u regs => ∃ v, regs = [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v] ∧ u ≤ I.n ∧ v ≤ I.n)
-    (by omega)
-    (by
-      rintro u regs ⟨v, rfl, hu, hv⟩
-      exact ⟨rfl, by simp, by simp,
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega)⟩)
-    (by
-      rintro u hu regs ⟨v, rfl, -, hv⟩
-      exact ⟨_, reachesOut_stconRow I hhdr hu hv, rfl,
-        bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega),
-        I.n, by simp, by omega, le_rfl⟩)
-    [I.n, I.s, I.t, I.n + I.s + I.t + 3, I.n, 0]
+  obtain ⟨regs', hreach, hregs⟩ := reachesOut_nestedForCode (r₀ := I.n)
+    (fun u v => [I.n, I.s, I.t, I.n + I.s + I.t + 3, u, v])
+    (fun u v => [decide (0 < (stconToMatPow I).entryNat u v),
+      decide (1 < (stconToMatPow I).entryNat u v)])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun _ _ => by simp)
+    (fun hu hv => bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega))
+    (fun u hu v hv => reachesOut_stconEntry I hhdr hu hv)
     (bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (Nat.zero_le _))
-    ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach.of_eq (List.twoBitTable_eq_flatMap _ _).symm,
-    bounded_regs6 (by omega) (by omega) (by omega) hhdr (by omega) (by omega)⟩
+  exact ⟨regs', hreach.of_eq (List.twoBitTable_eq_flatMap _ _).symm, hregs⟩
 
 private theorem computableInLogSpace_stconToMatPow :
     ComputableInLogSpace stconToMatPow encSTCON encMatPowThreshold := by
