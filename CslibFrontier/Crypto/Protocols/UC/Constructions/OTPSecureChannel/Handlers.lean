@@ -585,13 +585,15 @@ theorem padProtocol_polyBounded (P : PadScheme) : (padProtocol P).PolyBounded 2 
             OracleComp.IsCostBounded.pure _ 0).mono (by decide)
   · exact OracleComp.IsCostBounded.pure _ _
 
-private theorem PadSimState.length_flush_le (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
+/-- Library infrastructure (no cited result): flushing updates at most three subroutine ports. -/
+theorem PadSimState.length_flush_le (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
     (s : PadSimState) : (s.flush P κ C).length ≤ 3 := by
   by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;> cases ho : s.ke.out0 <;>
     cases hd : s.due <;> cases hk : s.ke.key <;> cases hm : s.auth.slot.msg <;>
     simp [PadSimState.flush, h0, h1, ho, hd, hk, hm]
 
-private theorem isQueryBounded_padFetch (b : Bool) : (padFetch b).IsQueryBounded 2 := by
+/-- Library infrastructure (no cited result): `padFetch` makes at most two queries. -/
+theorem isQueryBounded_padFetch (b : Bool) : (padFetch b).IsQueryBounded 2 := by
   unfold padFetch
   split_ifs
   · exact (OracleComp.IsCostBounded.query _).bind fun _ =>
