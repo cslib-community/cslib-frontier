@@ -49,7 +49,7 @@ the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p`.
   rational power, unary in and out.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
