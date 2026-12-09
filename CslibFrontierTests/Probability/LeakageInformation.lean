@@ -35,11 +35,6 @@ private noncomputable def bitTraces (N : ℕ) (x : Fin N → ℝ) (v : ℝ≥0) 
   Kernel.ofFunOfCountable fun b =>
     Measure.pi fun j => Measure.pi fun _ : Fin 1 => gaussianReal (bif b then x j else 0) v
 
-private instance (N : ℕ) (x : Fin N → ℝ) (v : ℝ≥0) : IsMarkovKernel (bitTraces N x v) :=
-  ⟨fun b => by
-    change IsProbabilityMeasure (Measure.pi fun j => Measure.pi fun _ : Fin 1 => _)
-    infer_instance⟩
-
 private theorem bitTraces_apply (N : ℕ) (x : Fin N → ℝ) (v : ℝ≥0) (b : Bool) :
     bitTraces N x v b = Measure.pi fun j => Measure.pi fun k : Fin 1 =>
       gaussianReal ((fun b j (_ : Fin 1) => bif b then x j else 0) b j k) v := rfl

@@ -7,8 +7,12 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Divergence.Mixture
+public import CslibFrontier.Init
+public import Mathlib.InformationTheory.KullbackLeibler.Basic
+public import Mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated
+public import Mathlib.Probability.Kernel.Composition.MeasureComp
 public import Mathlib.Probability.Kernel.Composition.MeasureCompProd
+import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.Pinsker
 
 /-!
