@@ -15,12 +15,8 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Computability.Automata.Omega.BuchiHierarchyAndClosure
 import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Nondeterministic ω-Automata Acceptance Hierarchy, Co-Büchi Separation, and Lasso Emptiness
@@ -71,19 +67,29 @@ private theorem frequently_mem_iff_infOcc_inter {State : Type*} [Finite State]
   rw [ωSequence.frequently_in_finite_type]
   exact ⟨fun ⟨q, hqF, hqinf⟩ => ⟨q, hqinf, hqF⟩, fun ⟨q, hqinf, hqF⟩ => ⟨q, hqF, hqinf⟩⟩
 
-/-- Eventually every position of an ω-sequence over a finite type belongs to its infinity set. -/
-private theorem eventually_mem_infOcc {State : Type*} [Finite State] (ss : ωSequence State) :
-    ∀ᶠ k in atTop, ss k ∈ ss.infOcc := by
-  by_contra h
-  rw [Filter.not_eventually] at h
-  obtain ⟨q, hqinf, hqnot⟩ := (frequently_mem_iff_infOcc_inter ss ss.infOccᶜ).mp h
-  exact hqnot hqinf
-
 end Cslib.ωSequence
 
 namespace Cslib.Automata.NA
 
 open ωSequence ωLanguage ωAcceptor
+
+private def buchiToOmega {State Symbol : Type*} (A : Buchi State Symbol) :
+    Omega.BuchiAutomaton State Symbol where
+  init := A.start
+  step s a := {s' | A.Tr s a s'}
+  accept := A.accept
+
+private def omegaToBuchi {State Symbol : Type*} (A : Omega.BuchiAutomaton State Symbol) :
+    Buchi State Symbol where
+  Tr s a s' := s' ∈ A.step s a
+  start := A.init
+  accept := A.accept
+
+private theorem mem_language_buchi_iff_omega {State Symbol : Type*}
+    (A : Buchi State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language A ↔ xs.get ∈ (buchiToOmega A).omegaLang :=
+  ⟨fun ⟨ss, ⟨h0, hstep⟩, hinf⟩ => ⟨ss.get, ⟨h0, hstep⟩, frequently_atTop.mp hinf⟩,
+    fun ⟨r, ⟨h0, hstep⟩, hinf⟩ => ⟨⟨r⟩, ⟨h0, hstep⟩, frequently_atTop.mpr hinf⟩⟩
 
 /-! ### Part 1: Generalized Büchi, co-Büchi, parity, Rabin, and Streett automata -/
 
@@ -134,138 +140,21 @@ instance instDecidableTrToBuchi {State Symbol : Type*} {k : ℕ}
       (s.1 ∉ G.accept ⟨s.2.val, h⟩ ∧ s'.2.val = s.2.val)
     else s'.2.val = 0))
 
-private theorem exists_counter_hit {c : ℕ → ℕ} {a b target : ℕ}
-    (hab : a ≤ b) (hca : c a ≤ target) (hcb : target < c b)
-    (hstep : ∀ t, a ≤ t → t < b → c t ≤ target → c (t + 1) ≤ c t + 1) :
-    ∃ t, a ≤ t ∧ t < b ∧ c t = target ∧ c (t + 1) = target + 1 := by
-  induction d : b - a generalizing a with
-  | zero =>
-    have heq : b = a := by omega
-    subst heq
-    omega
-  | succ d ih =>
-    by_cases h1 : c (a + 1) ≤ target
-    · obtain ⟨t, hat, htb, hct, hct1⟩ :=
-        ih (by omega) h1 (fun t h1' h2' => hstep t (by omega) h2') (by omega)
-      exact ⟨t, by omega, htb, hct, hct1⟩
-    · have hle : c (a + 1) ≤ c a + 1 := hstep a le_rfl (by omega) hca
-      exact ⟨a, le_rfl, by omega, by omega, by omega⟩
-
-private theorem toBuchi_mp {State Symbol : Type*} {k : ℕ}
-    (G : GenBuchi State (Fin k) Symbol) {xs : ωSequence Symbol}
-    (h : xs ∈ language G.toBuchi) : xs ∈ language G := by
-  rcases h with ⟨R, ⟨h0, hstep⟩, hinf⟩
-  refine ⟨R.map Prod.fst, ⟨h0.1, fun n => (hstep n).1⟩, fun i => ?_⟩
-  rw [frequently_atTop] at hinf ⊢
-  intro N
-  obtain ⟨m₁, hm₁, hcm₁⟩ := hinf N
-  have hcm₁' : (R m₁).2.val = k := hcm₁
-  have hcm₁_next : (R (m₁ + 1)).2.val = 0 := by
-    have hs := (hstep m₁).2
-    have hnot : ¬ (R m₁).2.val < k := by omega
-    simp only [hnot, ↓reduceDIte] at hs
-    exact hs
-  obtain ⟨m₂, hm₂, hcm₂⟩ := hinf (m₁ + 1)
-  have hcm₂' : (R m₂).2.val = k := hcm₂
-  have hstep_le : ∀ t, m₁ + 1 ≤ t → t < m₂ → (R t).2.val ≤ i.val →
-      (R (t + 1)).2.val ≤ (R t).2.val + 1 := by
-    intro t _ _ hle
-    have hlt : (R t).2.val < k := lt_of_le_of_lt hle i.isLt
-    have hs := (hstep t).2
-    simp only [hlt, ↓reduceDIte] at hs
-    rcases hs with ⟨_, heq⟩ | ⟨_, heq⟩ <;> omega
-  obtain ⟨t, ht1, _, hct, hct1⟩ := exists_counter_hit (c := fun n => (R n).2.val)
-    (a := m₁ + 1) (b := m₂) (target := i.val) hm₂ (by omega) (by omega) hstep_le
-  have hlt : (R t).2.val < k := by omega
-  have hs := (hstep t).2
-  simp only [hlt, ↓reduceDIte] at hs
-  rcases hs with ⟨hacc, _⟩ | ⟨_, heq⟩
-  · refine ⟨t, by omega, ?_⟩
-    have hfin : (⟨(R t).2.val, hlt⟩ : Fin k) = i := Fin.ext hct
-    rwa [hfin] at hacc
-  · omega
-
-private theorem toBuchi_counter_step {State Symbol : Type*} {k : ℕ}
-    (G : GenBuchi State (Fin k) Symbol) [∀ i, DecidablePred (· ∈ G.accept i)]
-    (ss : ωSequence State) (hinf : ∀ i : Fin k, ∃ᶠ m in atTop, ss m ∈ G.accept i)
-    (c : ℕ → Fin (k + 1))
-    (hc : ∀ n, c (n + 1) =
-      if h : (c n).val < k then
-        if ss n ∈ G.accept ⟨(c n).val, h⟩ then ⟨(c n).val + 1, Nat.succ_lt_succ h⟩ else c n
-      else ⟨0, Nat.zero_lt_succ k⟩)
-    {n : ℕ} (hlt : (c n).val < k) :
-    ∃ m ≥ n, (c m).val = (c n).val + 1 := by
-  obtain ⟨t, htn, hacc⟩ := frequently_atTop.mp (hinf ⟨(c n).val, hlt⟩) n
-  have hwalk : ∀ d : ℕ, (c (n + d)).val = (c n).val ∨
-      ∃ m ≥ n, (c m).val = (c n).val + 1 := by
-    intro d
-    induction d with
-    | zero => exact Or.inl rfl
-    | succ d ihd =>
-      rcases ihd with heq | hex
-      · have hlt' : (c (n + d)).val < k := by omega
-        by_cases ha : ss (n + d) ∈ G.accept ⟨(c (n + d)).val, hlt'⟩
-        · refine Or.inr ⟨n + d + 1, by omega, ?_⟩
-          rw [hc (n + d)]
-          simp only [hlt', ha, ↓reduceDIte, ↓reduceIte]
-          omega
-        · refine Or.inl ?_
-          rw [← Nat.add_assoc, hc (n + d)]
-          simp only [hlt', ha, ↓reduceDIte, ↓reduceIte]
-          exact heq
-      · exact Or.inr hex
-  rcases hwalk (t - n) with heq | hex
-  · have htn' : n + (t - n) = t := by omega
-    rw [htn'] at heq
-    have hlt' : (c t).val < k := by omega
-    have ha : ss t ∈ G.accept ⟨(c t).val, hlt'⟩ := by
-      have hfin : (⟨(c t).val, hlt'⟩ : Fin k) = ⟨(c n).val, hlt⟩ := Fin.ext heq
-      rwa [hfin]
-    refine ⟨t + 1, by omega, ?_⟩
-    rw [hc t]
-    simp only [hlt', ha, ↓reduceDIte, ↓reduceIte]
-    omega
-  · exact hex
-
-private theorem toBuchi_mpr {State Symbol : Type*} {k : ℕ}
-    (G : GenBuchi State (Fin k) Symbol) {xs : ωSequence Symbol}
-    (h : xs ∈ language G) : xs ∈ language G.toBuchi := by
-  classical
-  rcases h with ⟨ss, ⟨h0, hstep⟩, hinf⟩
-  let nextC : ℕ → Fin (k + 1) → Fin (k + 1) := fun n c =>
-    if h : c.val < k then
-      if ss n ∈ G.accept ⟨c.val, h⟩ then ⟨c.val + 1, Nat.succ_lt_succ h⟩ else c
-    else ⟨0, Nat.zero_lt_succ k⟩
-  let c : ℕ → Fin (k + 1) := Nat.rec ⟨0, Nat.zero_lt_succ k⟩ nextC
-  have hc : ∀ n, c (n + 1) = nextC n (c n) := fun _ => rfl
-  refine ⟨⟨fun n => (ss n, c n)⟩, ⟨⟨h0, rfl⟩, fun n => ?_⟩, ?_⟩
-  · refine ⟨hstep n, ?_⟩
-    simp only [ωSequence.get_fun]
-    rw [hc n]
-    dsimp only [nextC]
-    split_ifs with hlt hacc
-    · exact Or.inl ⟨hacc, rfl⟩
-    · exact Or.inr ⟨hacc, rfl⟩
-    · rfl
-  · rw [frequently_atTop]
-    intro N
-    have hreach : ∀ j : ℕ, j ≤ k → ∀ n : ℕ, (c n).val = k - j → ∃ m ≥ n, (c m).val = k := by
-      intro j
-      induction j with
-      | zero => intro _ n hn; exact ⟨n, le_rfl, by omega⟩
-      | succ j ih =>
-        intro hjk n hn
-        obtain ⟨m, hmn, hcm⟩ := toBuchi_counter_step G ss hinf c hc (n := n) (by omega)
-        obtain ⟨m', hm'm, hcm'⟩ := ih (by omega) m (by omega)
-        exact ⟨m', le_trans hmn hm'm, hcm'⟩
-    have hle : (c N).val ≤ k := Nat.lt_succ_iff.mp (c N).isLt
-    exact hreach (k - (c N).val) (Nat.sub_le k _) N (by omega)
+private def toOmega {State Index Symbol : Type*} (G : GenBuchi State Index Symbol) :
+    Omega.GenBuchiAutomaton State Index Symbol where
+  init := G.start
+  step s a := {s' | G.Tr s a s'}
+  accept := G.accept
 
 /-- Exact equivalence of `GenBuchi.toBuchi` for every `k : ℕ` [Thomas1990]. -/
 @[simp] theorem toBuchi_language_eq {State Symbol : Type*} {k : ℕ}
     (G : GenBuchi State (Fin k) Symbol) : language G.toBuchi = language G := by
   ext xs
-  exact ⟨toBuchi_mp G, toBuchi_mpr G⟩
+  have h := congrArg (xs.get ∈ ·) G.toOmega.toBuchi_omegaLang
+  refine (mem_language_buchi_iff_omega G.toBuchi xs).trans
+    ((eq_iff_iff.mp h).trans ?_)
+  exact ⟨fun ⟨r, h0, hstep, hinf⟩ => ⟨⟨r⟩, ⟨h0, hstep⟩, fun i => frequently_atTop.mpr (hinf i)⟩,
+    fun ⟨ss, ⟨h0, hstep⟩, hinf⟩ => ⟨ss.get, h0, hstep, fun i => frequently_atTop.mp (hinf i)⟩⟩
 
 end GenBuchi
 
@@ -290,45 +179,25 @@ instance {State Symbol : Type*} : ωAcceptor (CoBuchi State Symbol) Symbol where
   start := {s | s.1 ∈ C.start ∧ (s.2 = false ∨ s.1 ∈ C.safe)}
   accept := {s | s.2 = true ∧ s.1 ∈ C.safe}
 
+private def toOmega {State Symbol : Type*} (C : CoBuchi State Symbol) :
+    Omega.CoBuchiAutomaton State Symbol where
+  init := C.start
+  step s a := {s' | C.Tr s a s'}
+  safe := C.safe
+
+private theorem mem_language_iff_omega {State Symbol : Type*}
+    (C : CoBuchi State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language C ↔ xs.get ∈ C.toOmega.omegaLang :=
+  ⟨fun ⟨ss, ⟨h0, hstep⟩, hsafe⟩ => ⟨ss.get, h0, hstep, eventually_atTop.mp hsafe⟩,
+    fun ⟨r, h0, hstep, hsafe⟩ => ⟨⟨r⟩, ⟨h0, hstep⟩, eventually_atTop.mpr hsafe⟩⟩
+
 /-- `C.toBuchi` accepts the exact ω-language of `C` [Thomas1990]. -/
 @[simp] theorem toBuchi_language_eq {State Symbol : Type*} (C : CoBuchi State Symbol) :
     language C.toBuchi = language C := by
   ext xs
-  constructor
-  · rintro ⟨R, ⟨h0, hstep⟩, hinf⟩
-    obtain ⟨N, _, hNtrue, hNsafe⟩ := frequently_atTop.mp hinf 0
-    have hstay : ∀ d : ℕ, (R (N + d)).2 = true ∧ (R (N + d)).1 ∈ C.safe := by
-      intro d
-      induction d with
-      | zero => exact ⟨hNtrue, hNsafe⟩
-      | succ d ih =>
-        have hs := (hstep (N + d)).2
-        simp only [ih.1, Bool.true_eq_false, ↓reduceIte] at hs
-        exact hs
-    refine ⟨R.map Prod.fst, ⟨h0.1, fun n => (hstep n).1⟩, eventually_atTop.mpr ⟨N, fun k hk => ?_⟩⟩
-    have h := (hstay (k - N)).2
-    have hk' : N + (k - N) = k := by omega
-    rwa [hk'] at h
-  · rintro ⟨ss, ⟨h0, hstep⟩, hsafe⟩
-    obtain ⟨N, hsafe⟩ := eventually_atTop.mp hsafe
-    refine ⟨⟨fun n => (ss n, decide (N ≤ n))⟩, ⟨⟨h0, ?_⟩, fun n => ?_⟩, ?_⟩
-    · by_cases hN : N ≤ 0
-      · exact Or.inr (hsafe 0 hN)
-      · exact Or.inl (decide_eq_false hN)
-    · refine ⟨hstep n, ?_⟩
-      simp only [ωSequence.get_fun]
-      by_cases hn : N ≤ n
-      · simp only [decide_eq_true hn, Bool.true_eq_false, ↓reduceIte,
-          decide_eq_true (show N ≤ n + 1 by omega), true_and]
-        exact hsafe (n + 1) (by omega)
-      · simp only [decide_eq_false hn, ↓reduceIte]
-        by_cases hn1 : N ≤ n + 1
-        · exact Or.inr (hsafe (n + 1) hn1)
-        · exact Or.inl (decide_eq_false hn1)
-    · rw [frequently_atTop]
-      intro M
-      exact ⟨max M N, le_max_left M N, decide_eq_true (le_max_right M N),
-        hsafe (max M N) (le_max_right M N)⟩
+  have h := congrArg (xs.get ∈ ·) C.toOmega.toBuchi_omegaLang
+  exact (mem_language_buchi_iff_omega C.toBuchi xs).trans
+    ((eq_iff_iff.mp h).trans (C.mem_language_iff_omega xs).symm)
 
 end CoBuchi
 
@@ -345,6 +214,26 @@ infinitely often and dominates all priorities eventually. -/
 instance {State Symbol : Type*} : ωAcceptor (Parity State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
     ∃ p : ℕ, Even p ∧ (∃ᶠ k in atTop, a.prio (ss k) = p) ∧ (∀ᶠ k in atTop, a.prio (ss k) ≤ p)
+
+private def toOmega {State Symbol : Type*} (P : Parity State Symbol) :
+    Omega.ParityAutomaton State Symbol where
+  init := P.start
+  step s a := {s' | P.Tr s a s'}
+  prio := P.prio
+
+private def ofOmega {State Symbol : Type*} (P : Omega.ParityAutomaton State Symbol) :
+    Parity State Symbol where
+  Tr s a s' := s' ∈ P.step s a
+  start := P.init
+  prio := P.prio
+
+private theorem mem_language_iff_omega {State Symbol : Type*}
+    (P : Parity State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language P ↔ xs.get ∈ P.toOmega.omegaLang :=
+  ⟨fun ⟨ss, ⟨h0, hstep⟩, p, hp, hinf, hle⟩ =>
+      ⟨ss.get, h0, hstep, p, hp, frequently_atTop.mp hinf, eventually_atTop.mp hle⟩,
+    fun ⟨r, h0, hstep, p, hp, hinf, hle⟩ =>
+      ⟨⟨r⟩, ⟨h0, hstep⟩, p, hp, frequently_atTop.mpr hinf, eventually_atTop.mpr hle⟩⟩
 
 end Parity
 
@@ -363,6 +252,28 @@ instance {State Symbol : Type*} : ωAcceptor (Rabin State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
     ∃ p ∈ a.pairs, (∀ᶠ k in atTop, ss k ∉ p.1) ∧ (∃ᶠ k in atTop, ss k ∈ p.2)
 
+private def toOmega {State Symbol : Type*} (R : Rabin State Symbol) :
+    Omega.RabinAutomaton State Symbol where
+  init := R.start
+  step s a := {s' | R.Tr s a s'}
+  pairs := R.pairs
+
+private def ofOmega {State Symbol : Type*} (R : Omega.RabinAutomaton State Symbol) :
+    Rabin State Symbol where
+  Tr s a s' := s' ∈ R.step s a
+  start := R.init
+  pairs := R.pairs
+
+private theorem mem_language_iff_omega {State Symbol : Type*}
+    (R : Rabin State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language R ↔ xs.get ∈ R.toOmega.omegaLang :=
+  ⟨fun ⟨ss, ⟨h0, hstep⟩, p, hp, hfin, hinf⟩ =>
+      ⟨ss.get, h0, hstep, p, hp,
+        fun h => not_frequently.mpr hfin (frequently_atTop.mpr h), frequently_atTop.mp hinf⟩,
+    fun ⟨r, h0, hstep, p, hp, hfin, hinf⟩ =>
+      ⟨⟨r⟩, ⟨h0, hstep⟩, p, hp,
+        not_frequently.mp fun h => hfin (frequently_atTop.mp h), frequently_atTop.mpr hinf⟩⟩
+
 end Rabin
 
 /-- Nondeterministic Streett automaton with fairness pairs `(req, grant)`. -/
@@ -380,246 +291,51 @@ instance {State Symbol : Type*} : ωAcceptor (Streett State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
     ∀ p ∈ a.pairs, (∃ᶠ k in atTop, ss k ∈ p.1) → (∃ᶠ k in atTop, ss k ∈ p.2)
 
+private def toOmega {State Symbol : Type*} (S : Streett State Symbol) :
+    Omega.StreettAutomaton State Symbol where
+  init := S.start
+  step s a := {s' | S.Tr s a s'}
+  pairs := S.pairs
+
+private def ofOmega {State Symbol : Type*} (S : Omega.StreettAutomaton State Symbol) :
+    Streett State Symbol where
+  Tr s a s' := s' ∈ S.step s a
+  start := S.init
+  pairs := S.pairs
+
+private theorem mem_language_iff_omega {State Symbol : Type*}
+    (S : Streett State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language S ↔ xs.get ∈ S.toOmega.omegaLang :=
+  ⟨fun ⟨ss, ⟨h0, hstep⟩, hpair⟩ =>
+      ⟨ss.get, h0, hstep,
+        fun p hp h1 => frequently_atTop.mp (hpair p hp (frequently_atTop.mpr h1))⟩,
+    fun ⟨r, h0, hstep, hpair⟩ =>
+      ⟨⟨r⟩, ⟨h0, hstep⟩,
+        fun p hp h1 => frequently_atTop.mpr (hpair p hp (frequently_atTop.mp h1))⟩⟩
+
 end Streett
 
-/-! ### Part 2: Translations across the nondeterministic acceptance hierarchy -/
+private def mullerToOmega {State Symbol : Type*} (M : Muller State Symbol) :
+    Omega.MullerAutomaton State Symbol where
+  init := M.start
+  step s a := {s' | M.Tr s a s'}
+  table := M.accept
 
-private theorem buchi_to_parity {State Symbol : Type*} (A : Buchi State Symbol) :
-    ∃ P : Parity State Symbol, language P = language A := by
-  classical
-  refine ⟨⟨A.toNA, fun q => if q ∈ A.accept then 2 else 1⟩, ?_⟩
-  ext xs
-  constructor
-  · rintro ⟨ss, hrun, p, heven, hinf, _⟩
-    refine ⟨ss, hrun, hinf.mono fun k hpk => ?_⟩
-    by_contra hnot
-    simp only [hnot, ↓reduceIte] at hpk
-    rw [← hpk] at heven
-    obtain ⟨m, hm⟩ := heven
-    omega
-  · rintro ⟨ss, hrun, hinf⟩
-    refine ⟨ss, hrun, 2, ⟨1, rfl⟩, hinf.mono fun k hk => by simp only [hk, ↓reduceIte],
-      Eventually.of_forall fun k => by dsimp only; split_ifs <;> omega⟩
+private def omegaToMuller {State Symbol : Type*} (M : Omega.MullerAutomaton State Symbol) :
+    Muller State Symbol where
+  Tr s a s' := s' ∈ M.step s a
+  start := M.init
+  accept := M.table
 
-private theorem buchi_to_rabin {State Symbol : Type*} (A : Buchi State Symbol) :
-    ∃ R : Rabin State Symbol, language R = language A := by
-  refine ⟨⟨A.toNA, [(∅, A.accept)]⟩, ?_⟩
-  ext xs
-  constructor
-  · rintro ⟨ss, hrun, p, hp, _, hinf⟩
-    simp only [List.mem_singleton] at hp
-    subst hp
-    exact ⟨ss, hrun, hinf⟩
-  · rintro ⟨ss, hrun, hinf⟩
-    exact ⟨ss, hrun, (∅, A.accept), List.mem_singleton_self _,
-      Eventually.of_forall fun _ => Set.notMem_empty _, hinf⟩
+private theorem mem_language_muller_iff_omega {State Symbol : Type*}
+    (M : Muller State Symbol) (xs : ωSequence Symbol) :
+    xs ∈ language M ↔ xs.get ∈ (mullerToOmega M).omegaLang := by
+  have hinf : ∀ ss : ωSequence State, ss.infOcc = Omega.infSet ss.get := fun _ =>
+    Set.ext fun _ => frequently_atTop
+  exact ⟨fun ⟨ss, ⟨h0, hstep⟩, hacc⟩ => ⟨ss.get, h0, hstep, hinf ss ▸ hacc⟩,
+    fun ⟨r, h0, hstep, hacc⟩ => ⟨⟨r⟩, ⟨h0, hstep⟩, (hinf ⟨r⟩).symm ▸ hacc⟩⟩
 
-private theorem buchi_to_streett {State Symbol : Type*} (A : Buchi State Symbol) :
-    ∃ S : Streett State Symbol, language S = language A := by
-  refine ⟨⟨A.toNA, [(Set.univ, A.accept)]⟩, ?_⟩
-  ext xs
-  constructor
-  · rintro ⟨ss, hrun, hpair⟩
-    exact ⟨ss, hrun, hpair (Set.univ, A.accept) (List.mem_singleton_self _)
-      (Frequently.of_forall fun _ => Set.mem_univ _)⟩
-  · rintro ⟨ss, hrun, hinf⟩
-    refine ⟨ss, hrun, fun p hp _ => ?_⟩
-    simp only [List.mem_singleton] at hp
-    subst hp
-    exact hinf
-
-private theorem parity_to_rabin {State Symbol : Type*} [Finite State] (P : Parity State Symbol) :
-    ∃ R : Rabin State Symbol, language R = language P := by
-  have : Fintype State := Fintype.ofFinite State
-  let M : ℕ := univ.sup P.prio
-  let pairs : List (Set State × Set State) :=
-    (List.range (M / 2 + 1)).map fun e => ({q | 2 * e < P.prio q}, {q | P.prio q = 2 * e})
-  refine ⟨⟨P.toNA, pairs⟩, ?_⟩
-  ext xs
-  constructor
-  · rintro ⟨ss, hrun, p, hp, hnot, hinf⟩
-    simp only [pairs, List.mem_map, List.mem_range] at hp
-    obtain ⟨e, _, rfl⟩ := hp
-    exact ⟨ss, hrun, 2 * e, ⟨e, by omega⟩, hinf, hnot.mono fun k hk => not_lt.mp hk⟩
-  · rintro ⟨ss, hrun, p, ⟨e, he⟩, hinf, hle⟩
-    have hp : p = 2 * e := by omega
-    subst hp
-    obtain ⟨k₀, _, hk₀⟩ := frequently_atTop.mp hinf 0
-    have hleM : 2 * e ≤ M := hk₀ ▸ Finset.le_sup (mem_univ (ss k₀))
-    refine ⟨ss, hrun, ({q | 2 * e < P.prio q}, {q | P.prio q = 2 * e}), ?_,
-      hle.mono fun k hk => not_lt.mpr hk, hinf⟩
-    simp only [pairs, List.mem_map, List.mem_range]
-    exact ⟨e, by omega, rfl⟩
-
-private theorem rabin_to_muller {State Symbol : Type*} [Finite State] (R : Rabin State Symbol) :
-    ∃ M : Muller State Symbol, language M = language R := by
-  refine ⟨⟨R.toNA, {S | ∃ p ∈ R.pairs, ¬ (S ∩ p.1).Nonempty ∧ (S ∩ p.2).Nonempty}⟩, ?_⟩
-  ext xs
-  change (∃ ss, R.Run xs ss ∧
-      ∃ p ∈ R.pairs, ¬ (ss.infOcc ∩ p.1).Nonempty ∧ (ss.infOcc ∩ p.2).Nonempty) ↔
-    (∃ ss, R.Run xs ss ∧
-      ∃ p ∈ R.pairs, (∀ᶠ k in atTop, ss k ∉ p.1) ∧ (∃ᶠ k in atTop, ss k ∈ p.2))
-  simp only [← Filter.not_frequently, frequently_mem_iff_infOcc_inter]
-
-private theorem streett_to_muller {State Symbol : Type*} [Finite State]
-    (S : Streett State Symbol) :
-    ∃ M : Muller State Symbol, language M = language S := by
-  refine ⟨⟨S.toNA, {T | ∀ p ∈ S.pairs, (T ∩ p.1).Nonempty → (T ∩ p.2).Nonempty}⟩, ?_⟩
-  ext xs
-  change (∃ ss, S.Run xs ss ∧
-      ∀ p ∈ S.pairs, (ss.infOcc ∩ p.1).Nonempty → (ss.infOcc ∩ p.2).Nonempty) ↔
-    (∃ ss, S.Run xs ss ∧
-      ∀ p ∈ S.pairs, (∃ᶠ k in atTop, ss k ∈ p.1) → (∃ᶠ k in atTop, ss k ∈ p.2))
-  simp only [frequently_mem_iff_infOcc_inter]
-
-private noncomputable def mullerToGenBuchi {State Symbol : Type*} [Fintype State]
-    (M : Muller State Symbol) :
-    GenBuchi (State ⊕ (Finset State × State)) (Fin (Fintype.card State)) Symbol :=
-  let e : State ≃ Fin (Fintype.card State) := Fintype.equivFin State
-  { Tr s a s' := match s, s' with
-      | .inl q, .inl q' => M.Tr q a q'
-      | .inl q, .inr (F, q') => M.Tr q a q' ∧ (F : Set State) ∈ M.accept ∧ q' ∈ F
-      | .inr (F, q), .inr (F', q') => F' = F ∧ M.Tr q a q' ∧ q' ∈ F
-      | .inr _, .inl _ => False
-    start := {s | match s with
-      | .inl q => q ∈ M.start
-      | .inr (F, q) => q ∈ M.start ∧ (F : Set State) ∈ M.accept ∧ q ∈ F}
-    accept i := {s | match s with
-      | .inl _ => False
-      | .inr (F, q) => e.symm i ∈ F → q = e.symm i} }
-
-private theorem mullerToGenBuchi_inr_inv {State Symbol : Type*} [Fintype State]
-    (M : Muller State Symbol) {xs : ωSequence Symbol}
-    {R : ωSequence (State ⊕ (Finset State × State))} (hrun : (mullerToGenBuchi M).Run xs R) :
-    ∀ k F q, R k = .inr (F, q) → (F : Set State) ∈ M.accept ∧ q ∈ F := by
-  intro k
-  induction k with
-  | zero =>
-    intro F q hR0
-    have h0 := hrun.start
-    simp only [mullerToGenBuchi, hR0, Set.mem_ofPred_eq] at h0
-    exact h0.2
-  | succ k ih =>
-    intro F q hRk1
-    have hs := hrun.trans k
-    rcases hRk : R k with q₀ | ⟨F₀, q₀⟩ <;> simp only [mullerToGenBuchi, hRk, hRk1] at hs
-    · exact hs.2
-    · rcases hs with ⟨rfl, _, hqF⟩
-      exact ⟨(ih F q₀ hRk).1, hqF⟩
-
-private theorem mullerToGenBuchi_proj_run {State Symbol : Type*} [Fintype State]
-    (M : Muller State Symbol) {xs : ωSequence Symbol}
-    {R : ωSequence (State ⊕ (Finset State × State))} (hrun : (mullerToGenBuchi M).Run xs R) :
-    M.Run xs (R.map (Sum.elim id Prod.snd)) := by
-  refine ⟨?_, fun k => ?_⟩
-  · have h0 := hrun.start
-    rcases hR0 : R 0 with q | ⟨F, q⟩ <;>
-      simp only [get_map, mullerToGenBuchi, hR0, Sum.elim_inl, Sum.elim_inr, id_eq,
-        Set.mem_ofPred_eq] at h0 ⊢
-    · exact h0
-    · exact h0.1
-  · have hs := hrun.trans k
-    rcases hRk : R k with q | ⟨F, q⟩ <;> rcases hRk1 : R (k + 1) with q' | ⟨F', q'⟩ <;>
-      simp only [get_map, mullerToGenBuchi, hRk, hRk1, Sum.elim_inl, Sum.elim_inr, id_eq] at hs ⊢
-    · exact hs
-    · exact hs.1
-    · exact hs.2.1
-
-private theorem mullerToGenBuchi_mp {State Symbol : Type*} [Fintype State]
-    (M : Muller State Symbol) {xs : ωSequence Symbol}
-    (h : xs ∈ language (mullerToGenBuchi M)) : xs ∈ language M := by
-  rcases h with ⟨R, hrun, hinf⟩
-  let r : ωSequence State := R.map (Sum.elim id Prod.snd)
-  have hpos : 0 < Fintype.card State := Fintype.card_pos_iff.mpr ⟨r 0⟩
-  obtain ⟨N₀, _, hacc0⟩ := frequently_atTop.mp (hinf ⟨0, hpos⟩) 0
-  rcases hRN0 : R N₀ with q | ⟨F, q⟩
-  · simp only [mullerToGenBuchi, hRN0, Set.mem_ofPred_eq] at hacc0
-  · have hstay : ∀ d : ℕ, R (N₀ + d) = .inr (F, r (N₀ + d)) ∧ r (N₀ + d) ∈ F := by
-      intro d
-      induction d with
-      | zero =>
-        simp only [Nat.add_zero, r, get_map, hRN0, Sum.elim_inr]
-        exact ⟨trivial, (mullerToGenBuchi_inr_inv M hrun N₀ F q hRN0).2⟩
-      | succ d ih =>
-        have hs := hrun.trans (N₀ + d)
-        rcases hR1 : R (N₀ + d + 1) with q' | ⟨F', q'⟩ <;>
-          simp only [mullerToGenBuchi, ih.1, hR1] at hs
-        rcases hs with ⟨rfl, _, hq'F⟩
-        have hr' : r (N₀ + (d + 1)) = q' := by
-          simp only [r, get_map, ← Nat.add_assoc, hR1, Sum.elim_inr]
-        rw [hr']
-        exact ⟨rfl, hq'F⟩
-    have hinf_eq : r.infOcc = (F : Set State) := by
-      ext x
-      constructor
-      · intro hx
-        obtain ⟨k, hk, hkx⟩ := frequently_atTop.mp hx N₀
-        have h := (hstay (k - N₀)).2
-        have hk' : N₀ + (k - N₀) = k := by omega
-        rwa [hk', hkx] at h
-      · intro hx
-        rw [ωSequence.infOcc, Set.mem_ofPred_eq, frequently_atTop]
-        intro N
-        obtain ⟨k, hk, hacc⟩ := frequently_atTop.mp (hinf (Fintype.equivFin State x)) (max N N₀)
-        have hst := (hstay (k - N₀)).1
-        have hk' : N₀ + (k - N₀) = k := by omega
-        rw [hk'] at hst
-        simp only [mullerToGenBuchi, hst, Set.mem_ofPred_eq, Equiv.symm_apply_apply] at hacc
-        exact ⟨k, le_trans (le_max_left N N₀) hk, hacc hx⟩
-    exact ⟨r, mullerToGenBuchi_proj_run M hrun,
-      hinf_eq ▸ (mullerToGenBuchi_inr_inv M hrun N₀ F q hRN0).1⟩
-
-private theorem mullerToGenBuchi_mpr {State Symbol : Type*} [Fintype State]
-    (M : Muller State Symbol) {xs : ωSequence Symbol}
-    (h : xs ∈ language M) : xs ∈ language (mullerToGenBuchi M) := by
-  classical
-  rcases h with ⟨ss, ⟨h0, hstep⟩, htable⟩
-  obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp (eventually_mem_infOcc ss)
-  let F : Finset State := univ.filter (· ∈ ss.infOcc)
-  have hFset : (F : Set State) = ss.infOcc := by
-    ext q; simp only [F, Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
-  have hFtable : (F : Set State) ∈ M.accept := hFset ▸ htable
-  let R : ωSequence (State ⊕ (Finset State × State)) :=
-    ⟨fun n => if n < N₀ then Sum.inl (ss n) else Sum.inr (F, ss n)⟩
-  refine ⟨R, ⟨?_, fun k => ?_⟩, fun i => ?_⟩
-  · by_cases hlt : 0 < N₀
-    · simp only [R, mullerToGenBuchi, ωSequence.get_fun, hlt, ↓reduceIte, Set.mem_ofPred_eq]
-      exact h0
-    · simp only [R, mullerToGenBuchi, ωSequence.get_fun, hlt, ↓reduceIte, Set.mem_ofPred_eq]
-      exact ⟨h0, hFtable, Finset.mem_coe.mp (hFset.symm ▸ hN₀ 0 (by omega))⟩
-  · by_cases hk : k < N₀
-    · by_cases hk1 : k + 1 < N₀
-      · simp only [R, mullerToGenBuchi, ωSequence.get_fun, hk, hk1, ↓reduceIte]
-        exact hstep k
-      · simp only [R, mullerToGenBuchi, ωSequence.get_fun, hk, hk1, ↓reduceIte]
-        exact ⟨hstep k, hFtable, Finset.mem_coe.mp (hFset.symm ▸ hN₀ (k + 1) (by omega))⟩
-    · have hk1 : ¬ k + 1 < N₀ := by omega
-      simp only [R, mullerToGenBuchi, ωSequence.get_fun, hk, hk1, ↓reduceIte]
-      exact ⟨trivial, hstep k, Finset.mem_coe.mp (hFset.symm ▸ hN₀ (k + 1) (by omega))⟩
-  · rw [frequently_atTop]
-    intro N
-    by_cases hmem : (Fintype.equivFin State).symm i ∈ F
-    · have hinf_i : (Fintype.equivFin State).symm i ∈ ss.infOcc := hFset ▸ Finset.mem_coe.mpr hmem
-      obtain ⟨k, hk, hreq⟩ := frequently_atTop.mp hinf_i (max N N₀)
-      have hnot : ¬ k < N₀ := by omega
-      refine ⟨k, le_trans (le_max_left N N₀) hk, ?_⟩
-      simp only [R, mullerToGenBuchi, ωSequence.get_fun, hnot, ↓reduceIte, Set.mem_ofPred_eq]
-      exact fun _ => hreq
-    · have hnot : ¬ max N N₀ < N₀ := not_lt.mpr (le_max_right N N₀)
-      refine ⟨max N N₀, le_max_left N N₀, ?_⟩
-      simp only [R, mullerToGenBuchi, ωSequence.get_fun, hnot, ↓reduceIte, Set.mem_ofPred_eq]
-      exact fun h => (hmem h).elim
-
-private theorem muller_to_isRegular {State : Type} [Finite State] {Symbol : Type*}
-    (M : Muller State Symbol) : (language M).IsRegular := by
-  have : Fintype State := Fintype.ofFinite State
-  refine ⟨(State ⊕ (Finset State × State)) × Fin (Fintype.card State + 1), inferInstance,
-    (mullerToGenBuchi M).toBuchi, ?_⟩
-  rw [GenBuchi.toBuchi_language_eq]
-  ext xs
-  exact ⟨mullerToGenBuchi_mp M, mullerToGenBuchi_mpr M⟩
-
-/-! ### Part 3: Sharp bounded-lasso emptiness and computable decision for `NA.Buchi` -/
+/-! ### Part 2: Sharp bounded-lasso emptiness and computable decision for `NA.Buchi` -/
 
 private theorem exists_lt_map_eq {Q : Type*} [Fintype Q] {n : ℕ} (f : Fin n → Q)
     (hlt : Fintype.card Q < n) : ∃ a b : Fin n, a.val < b.val ∧ f a = f b := by
@@ -820,39 +536,6 @@ theorem nonempty_iff_bounded_lasso {State Symbol : Type*} [Fintype State]
   · rintro ⟨u, v, hv, _, _, hmem⟩
     exact ⟨u ++ω ωSequence.cycle v hv, hmem⟩
 
-private theorem mem_reachStep_iterate_iff {State Symbol : Type*} [Fintype State]
-    [DecidableEq State] [Fintype Symbol] (A : Buchi State Symbol)
-    [∀ s a t, Decidable (A.Tr s a t)] (m : ℕ) (S : Finset State) (q' : State) :
-    q' ∈ (fun R => R ∪ univ.filter fun q'' => ∃ q ∈ R, ∃ a : Symbol, A.Tr q a q'')^[m] S ↔
-      ∃ q ∈ S, ∃ u : List Symbol, u.length ≤ m ∧ A.MTr q u q' := by
-  induction m generalizing q' with
-  | zero =>
-    simp only [Function.iterate_zero, id_eq, Nat.le_zero]
-    constructor
-    · intro hq'; exact ⟨q', hq', [], rfl, LTS.MTr.refl⟩
-    · rintro ⟨q, hqS, u, hu, hMTr⟩
-      obtain rfl : u = [] := List.eq_nil_of_length_eq_zero hu
-      exact LTS.MTr.nil_eq A.toLTS hMTr ▸ hqS
-  | succ m ih =>
-    rw [Function.iterate_succ_apply']
-    simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro (hprev | ⟨q₁, hq₁, a, hstep1⟩)
-      · obtain ⟨q, hqS, u, hulen, hMTr⟩ := (ih q').mp hprev
-        exact ⟨q, hqS, u, Nat.le_succ_of_le hulen, hMTr⟩
-      · obtain ⟨q, hqS, u, hulen, hMTr⟩ := (ih q₁).mp hq₁
-        refine ⟨q, hqS, u ++ [a], ?_, LTS.MTr.stepR A.toLTS hMTr hstep1⟩
-        simp only [List.length_append, List.length_singleton]; omega
-    · rintro ⟨q, hqS, u, hulen, hMTr⟩
-      by_cases hle : u.length ≤ m
-      · exact Or.inl ((ih q').mpr ⟨q, hqS, u, hle, hMTr⟩)
-      · rcases List.eq_nil_or_concat u with rfl | ⟨u₀, a, rfl⟩
-        · simp only [List.length_nil] at hle; omega
-        · simp only [List.concat_eq_append, List.length_append, List.length_singleton] at hulen
-          obtain ⟨q₁, hu₀, ha⟩ := LTS.MTr.split (by simpa only [List.concat_eq_append] using hMTr)
-          exact Or.inr ⟨q₁, (ih q₁).mpr ⟨q, hqS, u₀, by omega, hu₀⟩, a,
-            (LTS.MTr.singleton_iff A.toLTS q₁ a q').mp ha⟩
-
 /-- Computable Boolean lasso-emptiness decision procedure for a finite NBA
 [Buchi1962, Thomas1990]. -/
 @[expose] def decideNonempty {State Symbol : Type*} [Fintype State] [DecidableEq State]
@@ -869,22 +552,33 @@ theorem decideNonempty_eq_true_iff {State Symbol : Type*} [Fintype State] [Decid
     [Fintype Symbol] (A : Buchi State Symbol) [DecidablePred (· ∈ A.start)]
     [DecidablePred (· ∈ A.accept)] [∀ s a t, Decidable (A.Tr s a t)] :
     A.decideNonempty = true ↔ (language A).toSet.Nonempty := by
-  simp only [decideNonempty, decide_eq_true_eq, mem_reachStep_iterate_iff, Finset.mem_filter,
-    Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨qf, ⟨q₀, hq₀, u, _, huMTr⟩, hqf, ⟨q₁, ⟨a, hq₁⟩, v₁, _, hv₁MTr⟩⟩
-    exact ⟨u ++ω ωSequence.cycle (a :: v₁) (List.cons_ne_nil _ _),
-      lasso_mem_of_mTr A hq₀ hqf (List.cons_ne_nil _ _) huMTr (LTS.MTr.stepL hq₁ hv₁MTr)⟩
-  · intro hne
-    obtain ⟨q₀, qf, u, v, hq₀, hqf, hv, hulen, hvlen, huMTr, hvMTr⟩ :=
-      exists_lasso_mTr_of_nonempty A hne
-    cases v with
-    | nil => exact (hv rfl).elim
-    | cons a v₁ =>
-      obtain ⟨q₁, hq₁, hv₁MTr⟩ := LTS.MTr.cons_iff.mp hvMTr
-      simp only [List.length_cons] at hvlen
-      exact ⟨qf, ⟨q₀, hq₀, u, le_of_lt hulen, huMTr⟩, hqf,
-        ⟨q₁, ⟨a, hq₁⟩, v₁, by omega, hv₁MTr⟩⟩
+  let _ : DecidablePred (· ∈ (buchiToOmega A).init) :=
+    fun s => decidable_of_iff (s ∈ A.start) Iff.rfl
+  let _ : DecidablePred (· ∈ (buchiToOmega A).accept) :=
+    fun s => decidable_of_iff (s ∈ A.accept) Iff.rfl
+  let _ : ∀ q a, DecidablePred (· ∈ (buchiToOmega A).step q a) :=
+    fun q a q' => decidable_of_iff (A.Tr q a q') Iff.rfl
+  have hfilt : ∀ (p q : State → Prop) [DecidablePred p] [DecidablePred q],
+      (∀ s, p s ↔ q s) → univ.filter p = univ.filter q := fun _ _ _ _ hpq =>
+    Finset.ext fun s => by simp only [Finset.mem_filter, Finset.mem_univ, true_and, hpq s]
+  have hreach : ∀ (m : ℕ) (S : Finset State),
+      (fun R => R ∪ univ.filter fun q' => ∃ q ∈ R, ∃ a : Symbol, A.Tr q a q')^[m] S =
+        (buchiToOmega A).reachIn m S := by
+    intro m S
+    induction m with
+    | zero => rfl
+    | succ m ih =>
+      rw [Function.iterate_succ_apply', ih]
+      exact congrArg ((buchiToOmega A).reachIn m S ∪ ·) (hfilt _ _ fun _ => Iff.rfl)
+  have hiff : A.decideNonempty = true ↔ (buchiToOmega A).decideNonempty = true := by
+    simp only [decideNonempty, Omega.BuchiAutomaton.decideNonempty, hreach, decide_eq_true_eq]
+    rw [hfilt (· ∈ A.start) (· ∈ (buchiToOmega A).init) (fun _ => Iff.rfl)]
+    refine exists_congr fun qf => and_congr Iff.rfl (and_congr Iff.rfl ?_)
+    rw [hfilt (fun q₁ => ∃ a : Symbol, A.Tr qf a q₁)
+      (fun q₁ => ∃ a : Symbol, q₁ ∈ (buchiToOmega A).step qf a) (fun _ => Iff.rfl)]
+  rw [hiff, Omega.BuchiAutomaton.decideNonempty_eq_true_iff]
+  exact ⟨fun ⟨w, hw⟩ => ⟨⟨w⟩, (mem_language_buchi_iff_omega A ⟨w⟩).mpr hw⟩,
+    fun ⟨xs, hxs⟩ => ⟨xs.get, (mem_language_buchi_iff_omega A xs).mp hxs⟩⟩
 
 end Buchi
 
@@ -894,7 +588,44 @@ namespace Cslib.ωLanguage
 
 open ωSequence Automata ωAcceptor
 
-/-! ### Part 4: Nondeterministic ω-automata equivalence and co-Büchi separation -/
+/-! ### Part 3: Nondeterministic ω-automata equivalence and co-Büchi separation -/
+
+private theorem isRegular_iff_omega {Symbol : Type*} (p : ωLanguage Symbol) :
+    p.IsRegular ↔ Omega.IsOmegaRegular {w | (⟨w⟩ : ωSequence Symbol) ∈ p} := by
+  constructor
+  · rintro ⟨State, _, A, rfl⟩
+    have : Fintype State := Fintype.ofFinite State
+    exact ⟨State, inferInstance, NA.buchiToOmega A,
+      Set.ext fun w => (NA.mem_language_buchi_iff_omega A ⟨w⟩).symm⟩
+  · rintro ⟨Q, _, A, hA⟩
+    refine ⟨Q, inferInstance, NA.omegaToBuchi A, ?_⟩
+    ext xs
+    exact (NA.mem_language_buchi_iff_omega (NA.omegaToBuchi A) xs).trans
+      (eq_iff_iff.mp (congrArg (xs.get ∈ ·) hA))
+
+private theorem isRegular_iff_exists_of_omega {Symbol : Type*} {p : ωLanguage Symbol}
+    {Aut : Type → Type*} {OAut : Type → Type*}
+    {lang : ∀ {Q : Type}, Aut Q → ωLanguage Symbol}
+    {olang : ∀ {Q : Type}, OAut Q → Omega.OmegaLang Symbol}
+    (toO : ∀ {Q : Type}, Aut Q → OAut Q) (ofO : ∀ {Q : Type}, OAut Q → Aut Q)
+    (hiff : ∀ {Q : Type} (A : Aut Q) (xs : ωSequence Symbol),
+      xs ∈ lang A ↔ xs.get ∈ olang (toO A))
+    (hof : ∀ {Q : Type} (A : OAut Q), toO (ofO A) = A)
+    (heq : Omega.IsOmegaRegular {w | (⟨w⟩ : ωSequence Symbol) ∈ p} ↔
+      ∃ (Q : Type) (_ : Fintype Q) (A : OAut Q), olang A = {w | (⟨w⟩ : ωSequence Symbol) ∈ p}) :
+    p.IsRegular ↔ ∃ (State : Type) (_ : Finite State) (na : Aut State), lang na = p := by
+  rw [isRegular_iff_omega, heq]
+  constructor
+  · rintro ⟨Q, _, A, hA⟩
+    refine ⟨Q, inferInstance, ofO A, ?_⟩
+    ext xs
+    refine (hiff (ofO A) xs).trans ?_
+    rw [hof A]
+    exact eq_iff_iff.mp (congrArg (xs.get ∈ ·) hA)
+  · rintro ⟨Q, _, A, hA⟩
+    have : Fintype Q := Fintype.ofFinite Q
+    refine ⟨Q, inferInstance, toO A, Set.ext fun w => ?_⟩
+    exact (hiff A ⟨w⟩).symm.trans (eq_iff_iff.mp (congrArg ((⟨w⟩ : ωSequence Symbol) ∈ ·) hA))
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state generalized Büchi automaton
 [Thomas1990]. -/
@@ -916,139 +647,33 @@ theorem IsRegular.iff_na_genBuchi {Symbol : Type*} {p : ωLanguage Symbol} :
 automaton [Thomas1990]. -/
 theorem IsRegular.iff_na_parity {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
-      ∃ (State : Type) (_ : Finite State) (na : NA.Parity State Symbol), language na = p := by
-  constructor
-  · rintro ⟨State, hfin, A, rfl⟩
-    obtain ⟨P, hP⟩ := NA.buchi_to_parity A
-    exact ⟨State, hfin, P, hP⟩
-  · rintro ⟨State, _, P, rfl⟩
-    obtain ⟨R, hR⟩ := NA.parity_to_rabin P
-    obtain ⟨M, hM⟩ := NA.rabin_to_muller R
-    rw [← hR, ← hM]
-    exact NA.muller_to_isRegular M
+      ∃ (State : Type) (_ : Finite State) (na : NA.Parity State Symbol), language na = p :=
+  isRegular_iff_exists_of_omega NA.Parity.toOmega NA.Parity.ofOmega
+    NA.Parity.mem_language_iff_omega (fun _ => rfl) (Omega.omegaAutomata_hierarchy_equiv _).1
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state nondeterministic Rabin
 automaton [Thomas1990]. -/
 theorem IsRegular.iff_na_rabin {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
-      ∃ (State : Type) (_ : Finite State) (na : NA.Rabin State Symbol), language na = p := by
-  constructor
-  · rintro ⟨State, hfin, A, rfl⟩
-    obtain ⟨R, hR⟩ := NA.buchi_to_rabin A
-    exact ⟨State, hfin, R, hR⟩
-  · rintro ⟨State, _, R, rfl⟩
-    obtain ⟨M, hM⟩ := NA.rabin_to_muller R
-    rw [← hM]
-    exact NA.muller_to_isRegular M
+      ∃ (State : Type) (_ : Finite State) (na : NA.Rabin State Symbol), language na = p :=
+  isRegular_iff_exists_of_omega NA.Rabin.toOmega NA.Rabin.ofOmega
+    NA.Rabin.mem_language_iff_omega (fun _ => rfl) (Omega.omegaAutomata_hierarchy_equiv _).2.1
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state nondeterministic Streett
 automaton [Thomas1990]. -/
 theorem IsRegular.iff_na_streett {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
-      ∃ (State : Type) (_ : Finite State) (na : NA.Streett State Symbol), language na = p := by
-  constructor
-  · rintro ⟨State, hfin, A, rfl⟩
-    obtain ⟨S, hS⟩ := NA.buchi_to_streett A
-    exact ⟨State, hfin, S, hS⟩
-  · rintro ⟨State, _, S, rfl⟩
-    obtain ⟨M, hM⟩ := NA.streett_to_muller S
-    rw [← hM]
-    exact NA.muller_to_isRegular M
+      ∃ (State : Type) (_ : Finite State) (na : NA.Streett State Symbol), language na = p :=
+  isRegular_iff_exists_of_omega NA.Streett.toOmega NA.Streett.ofOmega
+    NA.Streett.mem_language_iff_omega (fun _ => rfl) (Omega.omegaAutomata_hierarchy_equiv _).2.2.1
 
 /-- An ω-language is ω-regular iff it is accepted by a finite-state nondeterministic Muller
 automaton [Thomas1990]. -/
 theorem IsRegular.iff_na_muller {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
-      ∃ (State : Type) (_ : Finite State) (na : NA.Muller State Symbol), language na = p := by
-  constructor
-  · rintro ⟨State, hfin, A, rfl⟩
-    obtain ⟨R, hR⟩ := NA.buchi_to_rabin A
-    obtain ⟨M, hM⟩ := NA.rabin_to_muller R
-    exact ⟨State, hfin, M, hM.trans hR⟩
-  · rintro ⟨State, _, M, rfl⟩
-    exact NA.muller_to_isRegular M
-
-private theorem coBuchi_pumped_mem {State : Type*} (C : NA.CoBuchi State Bool)
-    {w : ωSequence Bool} {ss : ωSequence State} (hrun : C.Run w ss)
-    {N p L : ℕ} (hp0 : 0 < p) (hNp : N ≤ p) (hLpos : 0 < L)
-    (hsafe : ∀ k ≥ N, ss k ∈ C.safe) (hloop : ss (p + L) = ss p)
-    (hfalse : ∀ d < L, w (p + d) = false) :
-    (⟨fun k => if k < p then w k else false⟩ : ωSequence Bool) ∈ language C := by
-  let r' : ωSequence State := ⟨fun k => if k < p then ss k else ss (p + (k - p) % L)⟩
-  refine ⟨r', ⟨?_, fun k => ?_⟩, eventually_atTop.mpr ⟨p, fun k hk => ?_⟩⟩
-  · simp only [r', ωSequence.get_fun, hp0, ↓reduceIte]
-    exact hrun.start
-  · by_cases hk : k < p
-    · by_cases hk1 : k + 1 < p
-      · simp only [r', ωSequence.get_fun, hk, hk1, ↓reduceIte]
-        exact hrun.trans k
-      · have hkp : k + 1 = p := by omega
-        simp only [r', ωSequence.get_fun, hk, hk1, ↓reduceIte]
-        rw [hkp, Nat.sub_self, Nat.zero_mod, Nat.add_zero, ← hkp]
-        exact hrun.trans k
-    · have hk1 : ¬ k + 1 < p := by omega
-      simp only [r', ωSequence.get_fun, hk, hk1, ↓reduceIte]
-      let d := (k - p) % L
-      have hd : d < L := Nat.mod_lt _ hLpos
-      have hstep_d : C.Tr (ss (p + d)) false (ss (p + d + 1)) := by
-        have hs := hrun.trans (p + d)
-        rwa [hfalse d hd] at hs
-      have hmod_next : (k + 1 - p) % L = (d + 1) % L := by
-        have heq : k + 1 - p = (k - p) + 1 := by omega
-        rw [heq]
-        simp only [d, Nat.mod_add_mod]
-      rw [hmod_next]
-      by_cases hd1 : d + 1 < L
-      · rw [Nat.mod_eq_of_lt hd1]
-        simpa only [Nat.add_assoc] using hstep_d
-      · have hdL : d + 1 = L := by omega
-        rw [hdL, Nat.mod_self, Nat.add_zero, ← hloop]
-        have heqL : p + d + 1 = p + L := by omega
-        rwa [heqL] at hstep_d
-  · simp only [r', ωSequence.get_fun, not_lt.mpr hk, ↓reduceIte]
-    exact hsafe (p + (k - p) % L) (by omega)
-
-private theorem exists_coBuchi_false_pump {State : Type*} [Finite State]
-    (C : NA.CoBuchi State Bool) (hC : language C = ⟨{xs | ∃ᶠ k in atTop, xs k = true}⟩) :
-    False := by
-  have : Fintype State := Fintype.ofFinite State
-  let m : ℕ := Fintype.card State
-  let v : List Bool := true :: List.replicate m false
-  have hv : v ≠ [] := List.cons_ne_nil _ _
-  have hvlen : v.length = m + 1 := by simp only [v, List.length_cons, List.length_replicate]
-  let w : ωSequence Bool := ωSequence.cycle v hv
-  have hw_in : w ∈ language C := by
-    rw [hC]
-    change ∃ᶠ k in atTop, w k = true
-    rw [frequently_atTop]
-    intro N
-    refine ⟨N * (m + 1), Nat.le_mul_of_pos_right N (Nat.succ_pos m), ?_⟩
-    simp only [w, ωSequence.get_cycle, hvlen, Nat.mul_mod_left, v, List.getElem_cons_zero]
-  obtain ⟨ss, hrun, hsafe⟩ := hw_in
-  obtain ⟨N, hsafe⟩ := eventually_atTop.mp hsafe
-  let base : ℕ := N * (m + 1) + 1
-  have hbase_ge : N ≤ base := by
-    have : N ≤ N * (m + 1) := Nat.le_mul_of_pos_right N (Nat.succ_pos m)
-    omega
-  obtain ⟨a, b, hab, hreq⟩ :=
-    NA.exists_lt_map_eq (fun i : Fin (m + 1) => ss (base + i.val)) (Nat.lt_succ_self m)
-  let p : ℕ := base + a.val
-  let L : ℕ := b.val - a.val
-  have hloop : ss (p + L) = ss p := by
-    have heq : p + L = base + b.val := by omega
-    rw [heq, hreq]
-  have hw'_false : ∀ d < L, w (p + d) = false := by
-    intro d hd
-    have hidx : (p + d) % v.length = a.val + d + 1 := by
-      rw [hvlen]
-      have heq : p + d = N * (m + 1) + (a.val + d + 1) := by omega
-      rw [heq, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-    simp only [w, ωSequence.get_cycle, hidx, v, List.getElem_cons_succ, List.getElem_replicate]
-  have hr'_in := coBuchi_pumped_mem C hrun (by omega) (by omega) (by omega) hsafe hloop hw'_false
-  rw [hC] at hr'_in
-  obtain ⟨k, hk, hktrue⟩ := frequently_atTop.mp hr'_in p
-  simp only [ωSequence.get_fun, not_lt.mpr hk, ↓reduceIte] at hktrue
-  exact Bool.false_ne_true hktrue
+      ∃ (State : Type) (_ : Finite State) (na : NA.Muller State Symbol), language na = p :=
+  isRegular_iff_exists_of_omega NA.mullerToOmega NA.omegaToMuller
+    NA.mem_language_muller_iff_omega (fun _ => rfl) (Omega.omegaAutomata_hierarchy_equiv _).2.2.2
 
 /-- Dual strict separation `NA.CoBuchi ⊊ DA.Buchi ⊆ NA.Buchi`:
 `{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}` is accepted by a 2-state deterministic
@@ -1073,6 +698,9 @@ theorem coBuchi_strict_separation :
       obtain ⟨k, hk, hktrue⟩ := hinf N
       exact ⟨k + 1, by omega, hktrue⟩
   · intro State _ C hC
-    exact exists_coBuchi_false_pump C hC
+    have : Fintype State := Fintype.ofFinite State
+    refine Omega.coBuchi_strict_separation.2 State C.toOmega (Set.ext fun w => ?_)
+    have h := eq_iff_iff.mp (congrArg ((⟨w⟩ : ωSequence Bool) ∈ ·) hC)
+    exact (C.mem_language_iff_omega ⟨w⟩).symm.trans (h.trans frequently_atTop)
 
 end Cslib.ωLanguage

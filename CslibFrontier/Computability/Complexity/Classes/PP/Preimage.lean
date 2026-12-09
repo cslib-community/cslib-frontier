@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 import Mathlib.Tactic.Linarith
@@ -70,32 +71,12 @@ theorem preimage_mem_PPTIME {α β : Type} {encA : α ↪ List Bool} {encB : β 
       · exact (m₀.runFrom_eq_of_halt _ hle hu).symm
       · exact m₀.runFrom_eq_of_halt _ hle hhalt0
     rw [← heq, hout]
-  have hp0_cfg : ProbComp.eval (p₀.runClosedConfigFrom t0 (p₀.initialConfig (encA a))) =
-      PMF.pure { p₀.initialConfig (encA a) with
-        tapes := m₀.runFrom (m₀.initCfg (encA a)) t0 } := by
-    have h := MultiTapePTM.run_interpret_runConfigFrom_ofDeterministic (Oracle := Empty) m₀
-      (ProbComp.uniform Bool) Empty.elim
-      (fun q (s : Unit) => (fun b => (b, s)) <$> ProbComp.unifOracle q)
-      (Cslib.Probability.PMF.uniformOfFintype Bool)
-      (fun s => by
-        rw [OracleComp.run_interpret_stateless]
-        exact congrArg (PMF.map (fun b => (b, s))) (ProbComp.eval_uniform Bool))
-      t0 (p₀.initialConfig (encA a)) ()
-    rw [OracleComp.run_interpret_stateless] at h
-    have hfst := congrArg (PMF.map Prod.fst) h
-    rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map] at hfst
-    change PMF.map id _ = _ at hfst
-    rw [PMF.map_id, ← OracleComp.evalWith_eq_interpret] at hfst
-    exact hfst
   have hp0_out : ProbComp.eval (p₀.runClosed t0 (encA a)) = PMF.pure (encB (g a)) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout0]
   have hfirst : ∀ final ∈ (ProbComp.eval
       (p₀.runClosedConfigFrom t0 (p₀.initialConfig (encA a)))).support,
-      final.tapes.state = none := by
-    intro final hf
-    rw [hp0_cfg, PMF.mem_support_pure_iff] at hf
-    subst hf
-    exact hhalt0
+      final.tapes.state = none :=
+    MultiTapePTM.ofDeterministic_halted m₀ (cfg := p₀.initialConfig (encA a)) hhalt0
   have hsecond : ∀ word ∈ (ProbComp.eval (p₀.runClosed t0 (encA a))).support,
       ∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t1 (m₁.initialConfig word))).support,
         final.tapes.state = none := by
