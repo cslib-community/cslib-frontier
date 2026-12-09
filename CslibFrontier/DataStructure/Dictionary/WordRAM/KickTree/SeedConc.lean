@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Int.CardIntervalMod
@@ -230,18 +231,6 @@ theorem mConc_mul_scale_pow_le_kIndepKick {c n_max a p : ℕ} (hth : kickThresho
         Nat.pow_le_pow_right (Nat.lt_of_lt_of_le Nat.zero_lt_two (two_le_slabScale n_max)) hp
     _ = kIndepKick n_max := rfl
 
-private theorem mul_512_pow_le_two_pow {n_max k m : ℕ}
-    (hexp : 9 + k * (Nat.log 2 n_max + 1) ≤ m) :
-    512 * n_max ^ k ≤ 2 ^ m := by
-  have hn_lt : n_max ≤ 2 ^ (Nat.log 2 n_max + 1) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
-  calc 512 * n_max ^ k
-      ≤ 2 ^ 9 * (2 ^ (Nat.log 2 n_max + 1)) ^ k :=
-        Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left hn_lt _)
-    _ = 2 ^ (9 + k * (Nat.log 2 n_max + 1)) := by
-        rw [← Nat.pow_mul, Nat.mul_comm (Nat.log 2 n_max + 1), ← Nat.pow_add]
-    _ ≤ 2 ^ m := Nat.pow_le_pow_right two_pos hexp
-
 /-- Independence budget bound `20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max`. -/
 theorem mConc_mul_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max :=
@@ -256,8 +245,7 @@ theorem two_mul_half_pow_mConc_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
   have hexp : 9 + (SuccinctWhp.cEff c + 5) * (Nat.log 2 n_max + 1) ≤ mConc c n_max := by
     unfold mConc
     nlinarith
-  have hpow_nat : 512 * n_max ^ (SuccinctWhp.cEff c + 5) ≤ 2 ^ mConc c n_max :=
-    mul_512_pow_le_two_pow hexp
+  have hpow_nat : 512 * n_max ^ (SuccinctWhp.cEff c + 5) ≤ 2 ^ mConc c n_max := by nat_log
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
   have hden_pos : (0 : ℝ) < 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5) := by positivity
   have hpow_pos : (0 : ℝ) < (2 : ℝ) ^ mConc c n_max := by positivity
@@ -659,17 +647,13 @@ theorem redBitsKick_le_cTab_mul_bChar {c n_max : ℕ} (hth : kickThreshold c ≤
     redBitsKick c n_max ≤ cTabKick c * SuccinctWhp.bCharWhp n_max := by
   have hm := log_ge_of_kickThreshold hth
   have hbm := le_bMinKick c
-  have hn4 : 4 ≤ n_max :=
-    (by decide : 4 ≤ 2 ^ 2).trans ((Nat.pow_le_pow_right two_pos (by omega)).trans hth)
-  have hlt : max n_max 4 ≤ 2 ^ (8 * SuccinctWhp.bCharWhp n_max) := by
+  have hn4 : 4 ≤ n_max := by unfold kickThreshold at hth; nat_log
+  have h2 : Nat.log 2 n_max + 1 ≤ 8 * SuccinctWhp.bCharWhp n_max := by
+    unfold SuccinctWhp.bCharWhp
+    omega
+  have hcl : Nat.clog 2 (max n_max 4) ≤ 8 * SuccinctWhp.bCharWhp n_max := by
     rw [max_eq_left hn4]
-    have h1 : n_max < 2 ^ (Nat.log 2 n_max + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n_max
-    have h2 : Nat.log 2 n_max + 1 ≤ 8 * SuccinctWhp.bCharWhp n_max := by
-      unfold SuccinctWhp.bCharWhp
-      omega
-    exact h1.le.trans (Nat.pow_le_pow_right two_pos h2)
-  have hcl : Nat.clog 2 (max n_max 4) ≤ 8 * SuccinctWhp.bCharWhp n_max :=
-    Nat.clog_le_of_le_pow hlt
+    nat_log
   calc redBitsKick c n_max
       = (8 * (max c 1 + 6) + 6) * Nat.clog 2 (max n_max 4) := rfl
     _ ≤ (8 * (max c 1 + 6) + 6) * (8 * SuccinctWhp.bCharWhp n_max) := Nat.mul_le_mul_left _ hcl
@@ -719,23 +703,14 @@ private theorem goodTop_stage1_term_le {c U n_max : ℕ} (hth : kickThreshold c 
       2 ^ redBitsKick c n_max := by
     have hpow_R : 64 * n_max ^ 2 * (512 * n_max ^ (SuccinctWhp.cEff c + 4)) ≤
         2 ^ redBitsKick c n_max := by
-      calc 64 * n_max ^ 2 * (512 * n_max ^ (SuccinctWhp.cEff c + 4))
-          = 32768 * n_max ^ (SuccinctWhp.cEff c + 6) := by ring
-        _ ≤ n_max ^ 2 * n_max ^ (SuccinctWhp.cEff c + 6) :=
-            Nat.mul_le_mul_right _
-              ((by decide : 32768 ≤ (2 ^ 9) ^ 2).trans (Nat.pow_le_pow_left hn_ge29 2))
-        _ = n_max ^ (SuccinctWhp.cEff c + 8) := by
-            rw [← Nat.pow_add]
-            ring_nf
-        _ ≤ n_max ^ (8 * (max c 1 + 6) + 6) :=
-            Nat.pow_le_pow_right (by omega) (by
-              unfold SuccinctWhp.cEff
-              omega)
-        _ ≤ (2 ^ Nat.clog 2 (max n_max 4)) ^ (8 * (max c 1 + 6) + 6) :=
-            Nat.pow_le_pow_left hn_le_2cl _
-        _ = 2 ^ redBitsKick c n_max := by
-            unfold redBitsKick
-            rw [← Nat.pow_mul, Nat.mul_comm]
+      have : 9 ≤ Nat.clog 2 (max n_max 4) := by rw [max_eq_left hn4]; nat_log
+      have : 6 + Nat.clog 2 (max n_max 4) * 2 +
+          (9 + Nat.clog 2 (max n_max 4) * (SuccinctWhp.cEff c + 4)) ≤
+          redBitsKick c n_max := by
+        have : SuccinctWhp.cEff c = max c 1 := rfl
+        unfold redBitsKick
+        nlinarith
+      nat_log
     exact (Nat.mul_le_mul_right _ hW2).trans hpow_R
   have hn_pos : 0 < n_max := by omega
   have hcast :
@@ -774,16 +749,11 @@ private theorem goodTop_stage2_term_le {c n_max : ℕ} (hth : kickThreshold c �
     nlinarith
   have hnat : (2 * C_bd ^ 2) * (512 * n_max ^ (SuccinctWhp.cEff c + 4)) ≤
       (2 ^ ((qTabKick c - 1) * b)) ^ 2 := by
-    have h512 : 512 * n_max ^ (SuccinctWhp.cEff c + 4) ≤ 2 ^ (2 * ((qTabKick c - 2) * b)) :=
-      mul_512_pow_le_two_pow hexp_b
-    calc (2 * C_bd ^ 2) * (512 * n_max ^ (SuccinctWhp.cEff c + 4))
-        ≤ (2 ^ b) ^ 2 * 2 ^ (2 * ((qTabKick c - 2) * b)) := Nat.mul_le_mul h2C_sq h512
-      _ = (2 ^ ((qTabKick c - 1) * b)) ^ 2 := by
-          rw [← Nat.pow_mul, ← Nat.pow_mul, ← Nat.pow_add]
-          congr 1
-          have hq1_eq : qTabKick c - 1 = 1 + (qTabKick c - 2) := by omega
-          rw [hq1_eq]
-          ring
+    have hq1_eq : qTabKick c - 1 = 1 + (qTabKick c - 2) := by omega
+    have : b * 2 + 2 * ((qTabKick c - 2) * b) = (qTabKick c - 1) * b * 2 := by rw [hq1_eq]; ring
+    have h512 : 512 * n_max ^ (SuccinctWhp.cEff c + 4) ≤ 2 ^ (2 * ((qTabKick c - 2) * b)) := by
+      nat_log
+    nat_log
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
   have hcast :
       (2 * (C_bd : ℝ≥0∞) ^ 2) / ((2 : ℝ≥0∞) ^ ((qTabKick c - 1) * b)) ^ 2 ≤

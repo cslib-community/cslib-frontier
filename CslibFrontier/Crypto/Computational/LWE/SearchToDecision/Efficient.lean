@@ -25,6 +25,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
@@ -1083,17 +1084,16 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
   set pU := (uniformLaw D true).toReal
   set B := (n * q + 1) * (2 * Real.exp (-(N * |pR - pU| ^ 2) / 8))
   have hB : 0 ≤ B := by positivity
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+  rw [PMF.map_decide_apply_false,
     ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hB]
   set μ := PMF.pi fun o => PMF.pi fun _ : Fin N => estimatorLaw noise D s o
   let p (o : Option (Fin n × ZMod q)) : ℝ := (estimatorLaw noise D s o true).toReal
   let E (o : Option (Fin n × ZMod q)) : Set (Option (Fin n × ZMod q) → Fin N → Bool) :=
     {X | N * |pR - pU| / 4 ≤ |(trueCount (X o) : ℝ) - N * p o|}
-  have hpre : ((fun X => decide (∀ j : Fin n, argmaxGuess q (trueCount (X none))
+  have hpre : {X | ¬ ∀ j : Fin n, argmaxGuess q (trueCount (X none))
       (List.ofFn fun g : Fin q => trueCount (X (some (j, (g.val : ZMod q))))) =
-      (s j).val)) ⁻¹' {false}) ⊆ ⋃ o ∈ Finset.univ, E o := by
+      (s j).val} ⊆ ⋃ o ∈ Finset.univ, E o := by
     intro X hX
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_false_iff_not] at hX
     by_contra hnot
     simp only [Set.mem_iUnion, Finset.mem_univ, exists_const, not_exists, Set.mem_ofPred_eq,
       not_le, E] at hnot
@@ -1115,8 +1115,7 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · simp [hN]
     · field_simp; ring
   calc (μ.toOuterMeasure _).toReal
-      ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal :=
-        ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _) (MeasureTheory.measure_mono hpre)
+      ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal := PMF.toOuterMeasure_toReal_mono μ hpre
     _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=
         Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le μ Finset.univ E
     _ ≤ ∑ _o : Option (Fin n × ZMod q), 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) :=

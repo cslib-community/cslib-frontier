@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -140,13 +139,12 @@ theorem advantage_prg_generatorImageDist_ge (generator : List Bool → List Bool
   have hideal : Game.succProbability
       (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) ≤
         ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := by
-    have htrue : ProbComp.eval (prgIdealGame length (generatorImageDist generator) n) true ≤
-        (2 : ℝ≥0∞) ^ n / (2 : ℝ≥0∞) ^ length n := by
-      rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
-      simp only [generatorImageDist, ProbComp.eval_pure]
-      rw [Probability.PMF.bind_pure_decide_apply_true _ (· ∈ generatorImage generator n)]
-      exact toOuterMeasure_uniformList_generatorImage_le generator n (length n)
-    ennreal_to_nnreal [Game.succProbability] using htrue
+    rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+    simp only [generatorImageDist, ProbComp.eval_pure]
+    refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+    simpa only [decide_eq_true_eq, ← Finset.mem_coe, Set.ofPred_mem_eq,
+      ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
+      toOuterMeasure_uniformList_generatorImage_le generator n (length n)
   rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq]
   exact tsub_le_tsub_left hideal 1
 
@@ -318,14 +316,13 @@ theorem advantage_hardCore_generatorImageDist_eq {f : List Bool → List Bool}
   have hideal : Game.succProbability
       (distinguishingGame (hardCoreIdeal f n)
         (generatorImageDist (fun seed => f seed ++ [predicate seed]) n)) = 1 / 2 := by
-    rw [Game.succProbability, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+    rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
     simp only [generatorImageDist, ProbComp.eval_pure]
-    rw [Probability.PMF.bind_pure_decide_apply_true _
-      (· ∈ generatorImage (fun seed => f seed ++ [predicate seed]) n)]
-    change ((hardCoreIdeal f n).toOuterMeasure
-      (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))).toNNReal =
-      1 / 2
-    ennreal_to_nnreal [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, one_div]
+    rw [show (hardCoreIdeal f n).bind (fun x => PMF.pure (decide _)) =
+        (hardCoreIdeal f n).map _ from rfl, Game.succProbability_map_eq_toOuterMeasure]
+    simpa only [decide_eq_true_eq, ← Finset.mem_coe, Set.ofPred_mem_eq, one_div,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using
+      congrArg ENNReal.toNNReal (toOuterMeasure_hardCoreIdeal_generatorImage predicate hf)
   rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
   exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm

@@ -15,7 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # UC Public-Key Encryption: Scheme Interface, Protocol, and Simulator
@@ -686,19 +686,15 @@ theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     have hrel0 : relateDeferred E κ ⟨none, none, none, none, none⟩ =
         PMF.pure ⟨none, none, none, none, none⟩ := by
       simp [relateDeferred, pending0Dist, pending1Dist]
-    have hsim := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_simulation oDef oReal
-      (relateDeferred E κ) (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩)
-    rw [hrel0, PMF.pure_bind] at hsim
-    simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
-      hsim
+    simpa only [hrel0, PMF.pure_bind] using
+      ProbOracleComp.runWith_map_fst_simulation oDef oReal (relateDeferred E κ)
+        (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩
   have hhop2 : (ProbOracleComp.runWith oDef Z' ⟨none, none, none, none, none⟩).map Prod.fst =
       (ProbOracleComp.runWith oIdeal Z'
-        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst := by
-    have hmap := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-      oDef oIdeal (deferredToIdeal E κ) deferredInv (deferredInv_preserve E κ C)
-      (fun q s hs => deferred_to_ideal_step E κ q s hs) Z' ⟨none, none, none, none, none⟩
-      ⟨fun h => (by cases h), fun _ h => (by cases h)⟩)
-    simpa only [PMF.map_comp, Function.comp_def] using hmap
+        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst :=
+    ProbOracleComp.runWith_map_fst_of_invariant oDef oIdeal (deferredToIdeal E κ) deferredInv
+      (deferredInv_preserve E κ C) (fun q s hs => deferred_to_ideal_step E κ q s hs) Z'
+      ⟨none, none, none, none, none⟩ ⟨fun h => (by cases h), fun _ h => (by cases h)⟩
   exact hhop1.symm.trans hhop2
 
 end Cslib.Crypto.Protocols.UC

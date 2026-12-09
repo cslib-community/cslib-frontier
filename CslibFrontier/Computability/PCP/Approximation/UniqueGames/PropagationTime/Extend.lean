@@ -181,14 +181,12 @@ private theorem invLoops_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (x : Dat
       | some a => simp [Fin.ext_iff, eq_comm, a.isLt.ne']
     wram_exec * [invFillBody, hcm, hinv]
     all_goals wram_simp
-    · refine ⟨by omega, fun b hb => ?_, fun a ha => ?_⟩ <;>
-        simp only [Data.write_mem, Data.set_mem, Data.havoc_mem]
-      · rcases eq_or_ne b (g.edges[j].constraint ⟨_, hk'⟩).val with rfl | hne
-        · simp [hnext, hc]
-        · update_simp
-          simpa [hinv b hb, hne] using (hnext b hb).symm
+    · refine ⟨by omega, fun b hb => ?_, fun a ha => by update_simp using hfr a ha⟩
+      rcases eq_or_ne b (g.edges[j].constraint ⟨_, hk'⟩).val with rfl | hne
       · update_simp
-        exact hfr a ha
+        simpa [hc] using (hnext _ hb).symm
+      · update_simp
+        simpa [hinv b hb, hne] using (hnext b hb).symm
     · refine ⟨by omega, fun b hb => ?_, hfr⟩
       rw [hinv b hb, hnext]
       rcases eq_or_ne b (g.edges[j].constraint ⟨_, hk'⟩).val with rfl | hne

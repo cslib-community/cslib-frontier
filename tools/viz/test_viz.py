@@ -1154,6 +1154,13 @@ class RepoMetadataAndTrust(unittest.TestCase):
                 "| 9.18, VCG | Theorem | 217 | **Covered.** `vcg_truthful`, `gap_pos`. |\n"
                 "| 9.19, Ambiguous | Lemma | 218 | **Covered.** `gap_pos`. |\n"
             )
+            (repo / "results" / "katz-lindell-2020.md").write_text(
+                "## Chapter 3: Private-Key Encryption\n\n"
+                "| Item | Kind | Locator (from repo citations) | Disposition & Lean Mapping |\n"
+                "|---|---|---|---|\n"
+                "| Thm. 3.33, CTR mode | Theorem | §3.6.3, p. 93 | **Covered.** PRF case. |\n",
+                encoding="utf-8",
+            )
             git("add", ".")
             git("commit", "-q", "-m", "feat: add VCG and BidSort (#1)")
 
@@ -1237,6 +1244,15 @@ class RepoMetadataAndTrust(unittest.TestCase):
             # short name `gap_pos` is NOT globally guessed (so 9.19 stays safely unlinked), while
             # 9.18 disambiguates `gap_pos` through its linked VCG result module!
             tb_p = load_payload("textbooks.html")["textbooks"]
+            self.assertEqual(tb_p["summary"]["total"], 2)
+            self.assertEqual([b["key"] for b in tb_p["books"]], ["nrtv"])
+            [katz_index] = tb_p["citation_indexes"]
+            self.assertEqual(katz_index["bib_key"], "KatzLindell2020")
+            self.assertNotIn("summary", katz_index)
+            [katz_row] = katz_index["rows"]
+            self.assertEqual(katz_row[tb_p["row_fields"].index("id")], "Thm. 3.33")
+            self.assertEqual(katz_row[tb_p["row_fields"].index("page")], "§3.6.3, p. 93")
+            self.assertEqual(list(idx_p["audit_totals"]), ["nrtv"])
             self.assertEqual(
                 tb_p["decl_links"]["vcg_truthful"],
                 ["CslibFrontier.GameTheory.Auction.VCG", "Cslib.GameTheory.vcg_truthful"],
@@ -1262,6 +1278,9 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(gt_entry["kind"], "Page")
             self.assertIn("viz/atlas.html", {row["url"] for row in sidx})
             self.assertIn("viz/textbooks.html#book=nrtv", {row["url"] for row in sidx})
+            katz_book = next(r for r in sidx if r["url"] == "viz/textbooks.html#book=katz-lindell")
+            self.assertEqual(katz_book["subtitle"], "Citation index · 1 indexed item")
+            self.assertIn("KatzLindell2020", katz_book["keywords"])
 
 
 class ResultDependencyDAG(unittest.TestCase):

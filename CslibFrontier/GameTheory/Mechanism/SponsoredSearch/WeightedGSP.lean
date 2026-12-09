@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -1074,23 +1075,19 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
   have hlhs : ∑ j, φ j (b j) * y j ≤ ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
     calc ∑ j, φ j (b j) * y j
         = ∑ j, ∑ r : Fin k, slotStep μ r * ((β j * φ j (b j)) * z r j) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [hy_decomp j, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun r _ => by ring
+          sum_ring [hy_decomp]
       _ ≤ ∑ j, ∑ r : Fin k, slotStep μ r * (posScore j * z r j) :=
           Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun r _ =>
             mul_le_mul_of_nonneg_left
               (mul_le_mul_of_nonneg_right (hφ_le_pos j) (by dsimp [z]; split_ifs <;> norm_num))
               (slotStep_nonneg hμ hμ_nonneg r)
       _ = ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun r _ => (Finset.mul_sum ..).symm
+          sum_ring
   have hrhs : ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * myersonStepInd r β φ b j =
       ∑ j, φ j (b j) * myersonSlotAlloc μ β φ b j := by
     calc ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * myersonStepInd r β φ b j
         = ∑ j, ∑ r : Fin k, slotStep μ r * (posScore j * myersonStepInd r β φ b j) := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ => by simp only [Finset.mul_sum]
+          sum_ring
       _ = ∑ j, φ j (b j) * myersonSlotAlloc μ β φ b j := by
           refine Finset.sum_congr rfl fun j _ => ?_
           rw [myersonSlotAlloc_eq_sum_stepInd, Finset.mul_sum]

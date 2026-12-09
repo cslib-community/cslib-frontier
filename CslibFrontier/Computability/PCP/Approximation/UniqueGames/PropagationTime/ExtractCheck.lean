@@ -112,20 +112,16 @@ theorem extractCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x
   let P (k : ℕ) (z : Data 34) : Prop :=
     (∀ v < k, z.mem (outBaseAddr g + 2 + v) = labVal v) ∧
     ∀ addr, ¬ (outBaseAddr g + 2 ≤ addr ∧ addr < outBaseAddr g + 2 + k) → z.mem addr = x.mem addr
-  refine WP.exists_execWithin ?_
   wram_exec * [extractCode]
-  refine WP.loop_count (N := slots g) (T := 10) P (by decide) (by wram_simp [hC.regN])
-    (by wram_simp [Nat.zero_le])
-    ⟨fun _ h => by wram_simp at h, fun _ _ => rfl⟩ (fun v hv regs m hidx ⟨hzOut, hzFr⟩ => ?_)
-    (fun regs m _ ⟨hyOut, hyFr⟩ => ?_)
-  · wram_simp at hidx hzOut hzFr
+  wram_loop_count P limit (slots g) cost 10 [hC.regN]
+  · intro v hv regs m hidx ⟨hzOut, hzFr⟩
     cases hgv : (run (List.finRange L) g).get v with
     | none =>
       have hvis0 : m (visBase g + v) = 0 := (hzFr _ (by wram_omega)).trans (hT.vis_none v hv hgv)
       have h0 : 0 = labVal v := by
         simp only [labVal, labelling, hgv, Option.elim_none, default, Fin.val_zero]
       wram_exec * [extractBody, hidx, hvis0]
-      wram_simp [P, Data.write_mem, Data.havoc_mem]
+      wram_simp [P, Data.write_mem]
       exact prefix_write_step hzOut hzFr (congrArg _ h0)
     | some fn =>
       obtain ⟨hvis1, htab_fn⟩ := hT.vis_some v hv fn hgv
@@ -138,9 +134,9 @@ theorem extractCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x
       have hfn : (fn default).val = labVal v := by
         simp only [labVal, labelling, hgv, Option.elim_some]
       wram_exec * [extractBody, hidx, hvis1', hf0_mem]
-      wram_simp [P, Data.write_mem, Data.havoc_mem]
+      wram_simp [P, Data.write_mem]
       exact prefix_write_step hzOut hzFr (congrArg _ hfn)
-  · wram_simp at hyOut hyFr ⊢
+  · intro regs m _ ⟨hyOut, hyFr⟩
     refine ⟨by omega, by wram_simp [hC],
       hT.inp.frame (fun a ha => hyFr a (by wram_omega)), fun i => ?_⟩
     simpa only [Block.read, labVal, Fin.getElem_fin, List.getElem_map, List.getElem_range] using
@@ -161,14 +157,10 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
   let P (k : ℕ) (z : Data 34) : Prop :=
     z.regs ok = ((g.edges.take k).all fun e => decide (e.constraint (σ e.src) = σ e.dst)).toNat ∧
     z.mem = x.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [checkCode, checkInit]
-  refine WP.loop_count (N := g.edges.length) (T := 17) P (by decide) (by wram_simp [hc.regE])
-    (by wram_simp [Nat.zero_le])
-    ⟨by wram_simp [List.take_zero, List.all_nil, Bool.toNat_true], rfl⟩
-    (fun j hj regs m hidx ⟨hzOk, hzMem⟩ => ?_)
-    (fun regs m _ ⟨hyOk, hyMem⟩ => ?_)
-  · wram_simp at hidx hzOk hzMem
+  wram_loop_count P limit g.edges.length cost 17 [hc.regE, List.take_zero, List.all_nil,
+    Bool.toNat_true]
+  · intro j hj regs m hidx ⟨hzOk, hzMem⟩
     set e := g.edges[j]
     have hs_lt : e.src < slots g := src_lt_slots (List.getElem_mem hj)
     have hd_lt : e.dst < slots g := dst_lt_slots (List.getElem_mem hj)
@@ -201,7 +193,7 @@ theorem checkCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L)) (x :
       wram_simp
       rw [hall_next, decide_eq_false (fun h => heq_v (congrArg Fin.val h)),
         Bool.and_false, Bool.toNat_false]
-  · wram_simp at hyOk hyMem ⊢
+  · intro regs m _ ⟨hyOk, hyMem⟩
     exact ⟨by omega, by wram_simp [hc],
       by simpa only [check, List.take_length] using hyOk, hyMem⟩
 

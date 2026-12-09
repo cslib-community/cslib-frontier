@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
@@ -365,18 +366,11 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
   have hone := Probability.PMF.apply_true_add_apply_false ((BitString.uniformList (n + 2)).map pred)
   have hfalse_le :
       ((BitString.uniformList (n + 2)).map pred) false ≤ (1 : ℝ≥0∞) / 2 ^ (n + 2) := by
-    rw [PMF.map_apply, tsum_eq_single z]
-    · split_ifs
-      · exact BitString.uniformList_apply_le (n + 2) z
-      · exact zero_le
-    · intro δ hδ
-      by_cases hlen : δ.length = n + 2
-      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hinv hlen hδ
-        simp only [hpred, Bool.false_eq_true, ↓reduceIte]
-      · have hz0 : BitString.uniformList (n + 2) δ = 0 := by
-          by_contra hne
-          exact hlen (BitString.length_of_mem_support_uniformList hne)
-        simp only [hz0, ite_self]
+    refine le_trans (PMF.map_apply_le_toOuterMeasure (s := {z}) _ _ _
+      fun δ hmem hpred => by_contra fun hδ => Bool.noConfusion <| hpred.symm.trans <|
+        naorYungStepInvertBreak_wins_nonzero hinv
+          (BitString.length_of_mem_support_uniformList hmem) hδ) ?_
+    simpa [PMF.toOuterMeasure_apply_singleton] using BitString.uniformList_apply_le (n + 2) z
   have hfalse_nn :
       (((BitString.uniformList (n + 2)).map pred) false).toNNReal ≤
         (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0) := by

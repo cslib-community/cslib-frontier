@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -23,7 +24,6 @@ import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Prime.Basic
@@ -1041,9 +1041,8 @@ theorem exists_bad_challenges_of_claim_ne (φ : CNF ℕ) {p W : ℕ} [Fact p.Pri
       eval_zero_add_eval_one_partialSumPoly φ (by simpa using hrm)]
   let Bad : Finset (ZMod p) := (Q - S).roots.toFinset
   have hBad_card : Bad.card ≤ D :=
-    (Multiset.toFinset_card_le _).trans <| (Polynomial.card_roots' _).trans <|
-      (Polynomial.natDegree_sub_le Q S).trans
-        (max_le (natDegree_lagrange_interpolate_le hD _) (natDegree_partialSumPoly_le φ _))
+    (Polynomial.card_roots_toFinset_le _).trans <| (Polynomial.natDegree_sub_le Q S).trans
+      (max_le (natDegree_lagrange_interpolate_le hD _) (natDegree_partialSumPoly_le φ _))
   refine ⟨Bad, ?_, fun u₀ hnot heq => ?_⟩
   · have hsub : (Finset.univ.filter fun u₀ : Fin W → Bool =>
         ((BitString.binaryValue (List.ofFn u₀) : ℕ) : ZMod p) ∈ Bad) ⊆

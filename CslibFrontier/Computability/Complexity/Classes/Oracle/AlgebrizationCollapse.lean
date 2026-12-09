@@ -375,40 +375,29 @@ private theorem computableInPolyTime_indicatorFactors {α : Type} {enc : α ↪ 
       computableInPolyTime_addSmulMod (by polytime) (by polytime)
         (computableInPolyTime_one (by polytime)) (by polytime) (by polytime)
 
+attribute [local fun_prop] ComputableInPolyTime.binary_max'
+
 /-- The sum over the cube is computable in polynomial space when `f` is: the terms are added one at
 a time. -/
 private theorem computableInPolySpace_cubeSum {f : List Bool → Bool}
     (hf : ComputableInPolySpace f encBits encBool) :
     ComputableInPolySpace (cubeSum f) encExtensionQueryData encNat := by
-  have hmodulus : ComputableInPolyTime (fun d : ExtensionQueryData => max d.characteristic 1)
-      encExtensionQueryData encNat :=
-    ComputableInPolyTime.binary_max' (by fun_prop) (ComputableInPolyTime.const 1)
-  have hcount : ComputableInPolyTime (fun d : ExtensionQueryData => 2 ^ d.point.length)
-      encExtensionQueryData encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      (by fun_prop : ComputableInPolyTime (fun d : ExtensionQueryData => d.point.length)
-        encExtensionQueryData encUnary)
-  have hd := ComputableInPolyTime.fst encExtensionQueryData encNat
   have hn : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => max x.1.characteristic 1)
-      (encProd encExtensionQueryData encNat) encNat := hmodulus.comp hd
-  have hz : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.point)
-      (encProd encExtensionQueryData encNat) (encList (encList encNat)) := by fun_prop
+      (encProd encExtensionQueryData encNat) encNat := by polytime
   have hword : ComputableInPolyTime
       (fun x : ExtensionQueryData × ℕ => lowBits x.1.point.length x.2)
-      (encProd encExtensionQueryData encNat) encBits :=
-    ComputableInPolyTime.bitsLow (by fun_prop) (ComputableInPolyTime.snd _ _)
+      (encProd encExtensionQueryData encNat) encBits := by polytime
   have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.modulus)
-      (encProd encExtensionQueryData encNat) (encList encNat) := by fun_prop
+      (encProd encExtensionQueryData encNat) (encList encNat) := by polytime
   have hterm := computableInPolyTime_getD
     (computableInPolyTime_prodMod hn (fun _ => by omega) hfl
-      (computableInPolyTime_indicatorFactors hn hfl hword hz))
-    (ComputableInPolyTime.binary_min_unary' hfl.length_list'
-      (by fun_prop : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.coefficient)
-        (encProd encExtensionQueryData encNat) encNat))
-  have hite : ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)
-      (encProd encBool encNat) encNat := by polytime
-  exact CountingSimulation.computableInPolySpace_modSum hmodulus hcount
-    ((ComputableInPolySpace.of_polyTime hite).comp
+      (computableInPolyTime_indicatorFactors hn hfl hword
+        (z := fun x : ExtensionQueryData × ℕ => x.1.point) (by polytime)))
+    (i := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient) (by polytime)
+  exact CountingSimulation.computableInPolySpace_modSum (by polytime) (by polytime)
+    ((ComputableInPolySpace.of_polyTime (by polytime :
+      ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)
+        (encProd encBool encNat) encNat)).comp
       ((hf.comp (.of_polyTime hword)).prod (.of_polyTime hterm))) fun _ => by omega
 
 /-- Testing whether coefficient lists witness zero divisors takes polynomial time, and reduced
@@ -423,17 +412,17 @@ private theorem exists_zeroDivisorPair_mem_NP :
   · let encIn := encProd encExtensionQueryData (encProd (encList encNat) (encList encNat))
     have hn : ComputableInPolyTime
         (fun x : ExtensionQueryData × (List ℕ × List ℕ) => max x.1.characteristic 1)
-        encIn encNat := ComputableInPolyTime.binary_max' (by polytime) (.const 1)
+        encIn encNat := by polytime
     have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.1.modulus)
         encIn (encList encNat) := by polytime
-    have ha : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.1)
-        encIn (encList encNat) := by polytime
-    have hb : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.2)
-        encIn (encList encNat) := by polytime
     have _ := computableInPolyTime_zero hfl
-    have _ := computableInPolyTime_normalForm hn hfl ha
-    have _ := computableInPolyTime_normalForm hn hfl hb
-    have _ := computableInPolyTime_mulMod hn (fun _ => by omega) hfl ha hb
+    have _ := computableInPolyTime_normalForm hn hfl
+      (c := fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.1) (by polytime)
+    have _ := computableInPolyTime_normalForm hn hfl
+      (c := fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.2) (by polytime)
+    have _ := computableInPolyTime_mulMod hn (fun _ => by omega) hfl
+      (c := fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.1)
+      (d := fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.2) (by polytime) (by polytime)
     polytime [IsZeroDivisorPair]
   have hn : 0 < max d.characteristic 1 := by omega
   set n := max d.characteristic 1 with hn'
@@ -474,16 +463,11 @@ private theorem isQueryData_mem_PSPACE : {d | IsQueryData d} ∈ PSPACE encExten
       d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point} ∈
       P encExtensionQueryData := by
     have hn : ComputableInPolyTime (fun d : ExtensionQueryData => max d.characteristic 1)
-        encExtensionQueryData encNat :=
-      ComputableInPolyTime.binary_max' (by polytime) (.const 1)
+        encExtensionQueryData encNat := by polytime
     have hfl : ComputableInPolyTime (fun d : ExtensionQueryData => d.modulus)
         encExtensionQueryData (encList encNat) := by polytime
     have _ := computableInPolyTime_normalForm hn hfl hfl
-    have _ := ComputableInPolyTime.mapWithInput
-      (f := fun (d : ExtensionQueryData) c => normalForm (max d.characteristic 1) d.modulus c)
-      (by polytime : ComputableInPolyTime (fun d : ExtensionQueryData => d.point)
-        encExtensionQueryData (encList (encList encNat)))
-      (computableInPolyTime_normalForm (hn.comp (.fst _ _)) (hfl.comp (.fst _ _)) (.snd _ _))
+    have _ := computableInPolyTime_normalForm (hn.comp (.fst _ _)) (hfl.comp (.fst _ _)) (.snd _ _)
     exact ⟨fun d => decide (d.modulus ≠ [] ∧
         normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
         d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point),

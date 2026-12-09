@@ -38,8 +38,10 @@ live in `CslibFrontier.Crypto.Protocols.PIR.Computational.Family`.
   `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.serverQuery`: execution and
   server-view distributions.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCorrect`,
-  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrect`: perfect and
-  `δ`-statistical correctness.
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCorrectOn`,
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrect`,
+  `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsStatCorrectOn`: perfect and
+  `δ`-statistical correctness (global and per-database).
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsCompPrivate`: computational
   indistinguishability of query distributions for every pair of database indices.
 * `Cslib.Crypto.Protocols.PIR.Computational.ChosenIndexAdversary`,
@@ -51,17 +53,21 @@ live in `CslibFrontier.Crypto.Protocols.PIR.Computational.Family`.
   combinator embedding databases `ι → β` into a protocol for `ι' → β'`.
 * `Cslib.Crypto.Protocols.PIR.Computational.pkCiphertextQuery`: generic public-key encrypted query
   distribution emitting the framed pair `(pk, ct)`.
+* `Cslib.Crypto.Protocols.PIR.Computational.oneHotBits`: length-`len` Boolean indicator vector
+  with `true` at coordinate `idx` and `false` elsewhere.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.PIR.Computational.wordINDCPA_pkCiphertextQuery_indistinguishable`:
   `Encryption.WordINDCPA` implies computational indistinguishability of public-key ciphertext
   queries for equal-length messages.
-* `Cslib.Crypto.Protocols.PIR.Computational.wordINDCPA_chosenIndexPrivate`,
+* `Cslib.Crypto.Protocols.PIR.Computational.indcpaOn_chosenIndexPrivate`,
+  `Cslib.Crypto.Protocols.PIR.Computational.indcpaOn_chosenIndexPrivate_of_finite`,
+  `Cslib.Crypto.Protocols.PIR.Computational.wordINDCPA_chosenIndexPrivate`,
   `Cslib.Crypto.Protocols.PIR.Computational.wordINDCPA_chosenIndexPrivate_of_finite`:
-  `Encryption.WordINDCPA` implies adaptive chosen-index computational privacy for any scheme whose
-  server query matches `pkCiphertextQuery` on a polynomial-time (or fixed finite-domain)
-  equal-length index encoding.
+  `Encryption.INDCPAOn` (and `Encryption.WordINDCPA`) implies adaptive chosen-index computational
+  privacy for any scheme whose server query matches `pkCiphertextQuery` on a polynomial-time (or
+  fixed finite-domain) valid index encoding.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate`:
   adaptive chosen-index privacy implies static pairwise query privacy.
 * `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIR.isCorrect_iff_forall_mem_support`:
@@ -155,6 +161,24 @@ execution always outputs `x i`. -/
 output distribution is within statistical distance `δ n` of `PMF.pure (x i)`. -/
 @[expose] def IsStatCorrect (P : SingleServerCPIR ι β) (δ : ℕ → ℝ≥0) : Prop :=
   ∀ n x i, CloseTo (ProbComp.eval (P.run n x i)) (PMF.pure (x i)) (δ n)
+
+/-- Per-database perfect correctness for a `SingleServerCPIR` scheme on a fixed database `D`. -/
+@[expose] def IsCorrectOn (P : SingleServerCPIR ι β) (D : ι → β) : Prop :=
+  ∀ n i, ProbComp.eval (P.run n D i) = PMF.pure (D i)
+
+/-- Per-database statistical correctness for a `SingleServerCPIR` scheme on a fixed database `D`. -/
+@[expose] def IsStatCorrectOn (P : SingleServerCPIR ι β) (D : ι → β) (δ : ℕ → ℝ≥0) : Prop :=
+  ∀ n i, CloseTo (ProbComp.eval (P.run n D i)) (PMF.pure (D i)) (δ n)
+
+/-- Global `IsCorrect` implies `IsCorrectOn` for every database `D`. -/
+theorem IsCorrect.isCorrectOn {P : SingleServerCPIR ι β} (h : P.IsCorrect) (D : ι → β) :
+    P.IsCorrectOn D :=
+  fun n i => h n D i
+
+/-- Global `IsStatCorrect` implies `IsStatCorrectOn` for every database `D`. -/
+theorem IsStatCorrect.isStatCorrectOn {P : SingleServerCPIR ι β} {δ : ℕ → ℝ≥0}
+    (h : P.IsStatCorrect δ) (D : ι → β) : P.IsStatCorrectOn D δ :=
+  fun n i => h n D i
 
 /-- Static pairwise query-level computational privacy, novel to this library: for any two target
 indices `i₀, i₁ : ι` (of a fixed database shape outside `n`), the ensembles of server queries
@@ -407,6 +431,62 @@ private theorem isPPT_chosenIndexToWordAdversary {ι : Type} {encIdx : ι ↪ Li
   · unfold Encryption.encGuessInput
     realize_ppt [chosenIndexToWordAdversary]
 
+/-- `Encryption.INDCPAOn valid` implies adaptive chosen-index computational privacy whenever every
+encoded index pair satisfies `valid` and the server query law equals `pkCiphertextQuery`. -/
+theorem indcpaOn_chosenIndexPrivate {ι β : Type} {encIdx : ι ↪ List Bool}
+    {P : SingleServerCPIR ι β}
+    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encryptWord : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {encodeIdx : ℕ → ι → List Bool}
+    (hIND : Encryption.INDCPAOn valid encBits keyGen encryptWord)
+    (henc : ComputableInPolyTime (fun p : ℕ × ι => encodeIdx p.1 p.2)
+      (encProd encUnary encIdx) encBits)
+    (hvalid : ∀ n pk i₀ i₁, valid n pk (encodeIdx n i₀) (encodeIdx n i₁) = true)
+    (hquery : ∀ n i,
+      ProbComp.eval (P.serverQuery n i) =
+        ProbComp.eval (pkCiphertextQuery keyGen encryptWord n (encodeIdx n i))) :
+    P.IsChosenIndexPrivate encIdx := by
+  intro A hA
+  have hadv := hIND (chosenIndexToWordAdversary encodeIdx A)
+    (isPPT_chosenIndexToWordAdversary henc hA)
+  suffices hEq : ∀ bit n,
+      ProbComp.eval
+          (Encryption.gameOn valid keyGen encryptWord
+            (chosenIndexToWordAdversary encodeIdx A) bit n) =
+        ProbComp.eval (P.chosenIndexGame A bit n) by
+    simpa only [hEq false, hEq true] using hadv
+  intro bit n
+  rw [Encryption.eval_gameOn]
+  simp only [chosenIndexToWordAdversary, SingleServerCPIR.chosenIndexGame, pmf_norm]
+  pmf_swap
+  rename_i c
+  rcases c with ⟨⟨i₀, i₁⟩, st⟩
+  rw [hquery n (if bit then i₁ else i₀)]
+  simp only [pkCiphertextQuery, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
+    Encryption.ChoiceOut.state_mk, hvalid n _ i₀ i₁, ↓reduceIte,
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm]
+  cases bit <;> rfl
+
+/-- Specialization of `indcpaOn_chosenIndexPrivate` to any fixed finite index type `ι` and any
+index encoding `encIdx : ι ↪ List Bool`, via finite case dispatch. -/
+theorem indcpaOn_chosenIndexPrivate_of_finite {ι β : Type} [Finite ι]
+    (encIdx : ι ↪ List Bool) {P : SingleServerCPIR ι β}
+    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encryptWord : ℕ → List Bool → List Bool → ProbComp (List Bool)}
+    {encodeIdx : ι → List Bool}
+    (hIND : Encryption.INDCPAOn valid encBits keyGen encryptWord)
+    (hvalid : ∀ n pk i₀ i₁, valid n pk (encodeIdx i₀) (encodeIdx i₁) = true)
+    (hquery : ∀ n i,
+      ProbComp.eval (P.serverQuery n i) =
+        ProbComp.eval (pkCiphertextQuery keyGen encryptWord n (encodeIdx i))) :
+    P.IsChosenIndexPrivate encIdx :=
+  indcpaOn_chosenIndexPrivate hIND
+    (ComputableInPolyTime.finite_cases (tag := Prod.snd) (tagEncoding := encIdx)
+      (branch := fun i _ => encodeIdx i) (.snd _ _) fun i => .const (encodeIdx i))
+    hvalid hquery
+
 /-- `Encryption.WordINDCPA` implies adaptive chosen-index computational privacy whenever the server
 query law equals `pkCiphertextQuery` on a polynomial-time equal-length index encoding `encodeIdx`.
 -/
@@ -422,27 +502,9 @@ theorem wordINDCPA_chosenIndexPrivate {ι β : Type} {encIdx : ι ↪ List Bool}
     (hquery : ∀ n i,
       ProbComp.eval (P.serverQuery n i) =
         ProbComp.eval (pkCiphertextQuery keyGen encryptWord n (encodeIdx n i))) :
-    P.IsChosenIndexPrivate encIdx := by
-  intro A hA
-  have hadv := hIND (chosenIndexToWordAdversary encodeIdx A)
-    (isPPT_chosenIndexToWordAdversary henc hA)
-  suffices hEq : ∀ bit n,
-      ProbComp.eval
-          (Encryption.gameOn (fun _ _ a b => a.length == b.length) keyGen encryptWord
-            (chosenIndexToWordAdversary encodeIdx A) bit n) =
-        ProbComp.eval (P.chosenIndexGame A bit n) by
-    simpa only [hEq false, hEq true] using hadv
-  intro bit n
-  rw [Encryption.eval_gameOn]
-  simp only [chosenIndexToWordAdversary, SingleServerCPIR.chosenIndexGame, pmf_norm]
-  pmf_swap
-  rename_i c
-  rcases c with ⟨⟨i₀, i₁⟩, st⟩
-  rw [hquery n (if bit then i₁ else i₀)]
-  simp only [pkCiphertextQuery, Encryption.ChoiceOut.msg₀_mk, Encryption.ChoiceOut.msg₁_mk,
-    Encryption.ChoiceOut.state_mk, hlen n i₀ i₁, beq_self_eq_true, ↓reduceIte,
-    undelimit_encProd_encBits, dropDelimited_encProd_encBits, pmf_norm]
-  cases bit <;> rfl
+    P.IsChosenIndexPrivate encIdx :=
+  indcpaOn_chosenIndexPrivate hIND henc
+    (fun n _ i₀ i₁ => by simp [hlen n i₀ i₁]) hquery
 
 /-- Specialization of `wordINDCPA_chosenIndexPrivate` to any fixed finite index type `ι` and any
 index encoding `encIdx : ι ↪ List Bool`, via finite case dispatch. -/
@@ -503,5 +565,23 @@ theorem SingleServerCPIR.IsChosenIndexPrivate.isCompPrivate {ι β : Type}
       realize_ppt
   simpa only [A, SingleServerCPIR.chosenIndexGame, distinguishingGame_eq_bind,
     Bool.false_eq_true, ↓reduceIte, pmf_norm] using h A hA
+
+/-! ### 3. Indicator-Vector Helpers -/
+
+/-- One-hot Boolean indicator list of length `len` with `true` at position `idx` and `false`
+elsewhere. -/
+@[expose] def oneHotBits (len : ℕ) (idx : Fin len) : List Bool :=
+  (List.finRange len).map (fun j => decide (j = idx))
+
+/-- Length of `oneHotBits len idx` is `len`. -/
+@[simp] theorem length_oneHotBits (len : ℕ) (idx : Fin len) :
+    (oneHotBits len idx).length = len := by
+  simp [oneHotBits]
+
+/-- Entry `j` of `oneHotBits len idx` is `decide (j = idx.val)`. -/
+@[simp] theorem getElem_oneHotBits {len : ℕ} (idx : Fin len) (j : ℕ)
+    (hj : j < (oneHotBits len idx).length) :
+    (oneHotBits len idx)[j] = decide (j = idx.val) := by
+  simp [oneHotBits, Fin.ext_iff]
 
 end Cslib.Crypto.Protocols.PIR.Computational

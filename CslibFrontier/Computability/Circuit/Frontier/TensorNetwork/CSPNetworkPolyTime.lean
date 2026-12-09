@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ClauseNetworkPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPNetwork
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The constraint network in polynomial time
@@ -72,9 +71,8 @@ unary row number. -/
 theorem computableInPolyTime_cspRow (idx : ℕ) :
     ComputableInPolyTime (fun p : CSP Rel ℕ × ℕ => cspRow k wt p.1 p.2 idx)
       (encProd (encCSP encRel encNat) encUnary) encNat := by
-  unfold cspRow
-  exact listGetDWithInput ((map (computableInPolyTime_cspEntry encRel k wt hwt idx)).comp
-    (fst _ _)) (snd _ _) 0
+  have _ := computableInPolyTime_cspEntry encRel k wt hwt idx
+  polytime [cspRow]
 
 /-- **The constraint network is polynomial-time** from the encoded instance, with its number of
 rows in binary. -/

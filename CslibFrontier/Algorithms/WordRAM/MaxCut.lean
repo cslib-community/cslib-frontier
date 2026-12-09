@@ -501,12 +501,9 @@ private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x :
     y.regs w1 = listGain side z true (edges.take i)
   refine WP.exists_execWithin ?_
   unfold edgeScanLoop
-  refine WP.loop_count (N := edges.length) (T := 18) P (by decide) hx.mReg_eq
-    (by rw [heIdx]; exact Nat.zero_le _)
-    ⟨rfl, by simp [hePtr, heIdx], by simp [hw0, heIdx, listGain],
-      by simp [hw1, heIdx, listGain]⟩ ?_ ?_
+  wram_loop_count P limit edges.length cost 18 [hx.mReg_eq, heIdx]
+  · simp [hePtr, hw0, hw1, listGain]
   · intro i hi v m hi_eq ⟨hym_y, hePtr_y, hyw0_y, hyw1_y⟩
-    wram_simp at hi_eq hym_y hePtr_y hyw0_y hyw1_y
     obtain ⟨hu_mem, hv_mem, hw_mem⟩ := hedges_at i hi
     have hu_y : m (3 + 3 * i) = edges[i].u := by rw [hym_y]; exact hu_mem
     have hv_y : m (3 + 3 * i + 1) = edges[i].v := by rw [hym_y]; exact hv_mem
@@ -529,7 +526,6 @@ private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x :
     have hfit1' : Fits w (listGain side z true (edges.take i) +
         edgeGain (sideAt m₁ (3 + 3 * edges.length) n) z true edges[i]) := by
       simpa only [hy₁_x] using hfit1
-    refine WP.seq ?_
     wram_call (accumOtherCode_spec (edges := edges) edges[i] hz
         (g0 := listGain side z false (edges.take i))
         (g1 := listGain side z true (edges.take i)) ..) framed
@@ -541,7 +537,7 @@ private theorem edgeScanLoop_spec {w n z : ℕ} {edges : List WeightedEdge} {x :
     refine ⟨by wram_simp, by wram_simp [hy₂_x], by wram_simp; omega,
       by wram_simp [hy₂_w0, hw0_cur]; rfl, by wram_simp [hy₂_w1, hw1_cur]; rfl⟩
   · intro v m _ ⟨hym, _, hyw0, hyw1⟩
-    refine ⟨by rw [heIdx]; omega, hym, ?_, ?_⟩
+    refine ⟨by omega, hym, ?_, ?_⟩
     · simpa [side] using hyw0
     · simpa [side] using hyw1
 
@@ -589,12 +585,9 @@ private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Dat
     List.filter_eq_nil_iff.mpr fun e _ => by simp [belowVertex]
   refine WP.exists_execWithin ?_
   unfold vertexLoop
-  refine WP.loop_count (N := n) (T := 20 * edges.length + 13) P (by decide) hx.nReg_eq
-    (by rw [hv0]; exact Nat.zero_le _)
-    ⟨hx.hedges, fun _ hu => absurd hu (by rw [hv0]; exact Nat.not_lt_zero _),
-      by simp [hv0, hc0, hemp, cutWeight], by simp [hv0, hc0, hemp, nonLoopWeight]⟩ ?_ ?_
+  wram_loop_count P limit n cost (20 * edges.length + 13) [hx.nReg_eq, hv0]
+  · exact ⟨hx.hedges, by simp [hc0, hemp, cutWeight], by simp [hc0, hemp, nonLoopWeight]⟩
   · intro z hz v m hz_eq ⟨hedges_y, hyside_y, hycut_y, hynl_y⟩
-    wram_simp at hz_eq hedges_y hyside_y hycut_y hynl_y
     let side := sideAt m sBase n
     let g0 := listGain side z false edges
     let g1 := listGain side z true edges
@@ -630,7 +623,6 @@ private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Dat
     have hfit_best : Fits w (v cutWt + gainBest) := by
       rw [hycut_y, hgainBest_eq, ← hcut_next]
       fits
-    refine WP.seq ?_
     wram_call (chooseSideCode_spec (g0 := g0) (g1 := g1) ..) framed
       [hx.zero_eq, hx.one_eq, hy₂_w0, hy₂_w1, hfit_best]
       with v₃ m₃ ⟨hy₃_mem, hy₃_chosen, hy₃_cut⟩
@@ -653,7 +645,7 @@ private theorem vertexLoop_spec {w n : ℕ} (edges : List WeightedEdge) {x : Dat
       rw [hycut_y] at hynl_y
       omega
   · intro v m _ ⟨hedges_y, hyside, hycut, hynl⟩
-    exact ⟨by rw [hv0, Nat.sub_zero], by struct_frame hx; exact hedges_y, hyside, hycut, hynl⟩
+    exact ⟨le_rfl, by struct_frame hx; wram_simp [hedges_y], hyside, hycut, hynl⟩
 
 private theorem setupCode_spec {w n : ℕ} (edges : List WeightedEdge)
     (hw : Fits w (wordBound n edges)) :

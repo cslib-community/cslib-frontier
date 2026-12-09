@@ -18,6 +18,7 @@ public import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
 # Point-and-permute garbling as a garbling scheme
@@ -597,6 +598,25 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
     Wire.toNat_injective (by simp)
   simp [show f.val.n + g < f.val.n + (toCircuit f).size by omega, hgate]
 
+/-- Dropping the non-output prefix of a full wire-label table leaves the output wire labels. -/
+theorem drop_ofFn_labelBits_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire n s}
+    (hout : ∀ o : Fin m, (outputs o).toNat = n + s - m + o.val)
+    (A : Wire n s → BitString (k + 1) × Bool) :
+    (List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).drop (n + s - m) =
+      List.ofFn fun o => labelBits (A (outputs o)) := by
+  have hm : m ≤ n + s := by
+    rcases Nat.eq_zero_or_pos m with rfl | hpos
+    · exact Nat.zero_le _
+    · have hlt := (outputs ⟨m - 1, by omega⟩).toNat_lt
+      have heq : (outputs ⟨m - 1, by omega⟩).toNat = n + s - m + (m - 1) := hout ⟨m - 1, by omega⟩
+      omega
+  apply List.ext_getElem (by simp; omega)
+  intro o h₁ h₂
+  simp only [List.length_ofFn] at h₂
+  have hw : (Wire.ofNat (n + s - m + o) (by omega) : Wire n s) = outputs ⟨o, h₂⟩ :=
+    Wire.toNat_injective (by rw [Wire.toNat_ofNat, hout])
+  simp only [List.getElem_drop, List.getElem_ofFn, hw]
+
 open ConventionalCircuit in
 /-- **`Ev` follows a fixed point of an evaluation round.** If the labelling `A` of the wires of
 `toCircuit f` is left unchanged by one round of the typed evaluation of `table` on the input
@@ -613,34 +633,30 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
   have hinit := listRows_flatten_labelBits_eq_take X A fun i => by
     simpa only [Garbling.evalStep] using (hA (.input i)).symm
-  have hfold : ∀ g ≤ (toCircuit f).size,
-      (List.range g).foldl (evalGate family k (wireWidth f.val.n (toCircuit f).size)
-          (encodeBody k (toCircuit f).topology table))
-        (BitString.listRows f.val.n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten) =
-      (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-        labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g) := by
-    intro g hg
-    induction g with
-    | zero => exact hinit
-    | succ g ih =>
-      rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
-      exact evalGate_take family k f table X A hA ⟨g, by omega⟩
+  let inv : ℕ → List (List Bool) := fun g =>
+    (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
+      labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g)
+  have hfold : (List.range (toCircuit f).size).foldl
+      (evalGate family k (wireWidth f.val.n (toCircuit f).size)
+        (encodeBody k (toCircuit f).topology table)) (inv 0) = inv (toCircuit f).size := by
+    have h := List.foldl_take_invariant (List.range (toCircuit f).size)
+      (evalGate family k (wireWidth f.val.n (toCircuit f).size)
+        (encodeBody k (toCircuit f).topology table)) (inv 0)
+      (fun g acc => acc = inv g) rfl
+      (fun g hg _ h => by
+        subst h
+        simpa [inv, Nat.add_assoc] using
+          evalGate_take family k f table X A hA ⟨g, by simpa using hg⟩)
+      (toCircuit f).size (by simp)
+    rwa [List.take_of_length_le (by simp)] at h
   simp only [evalWord, encodeFn, fnDecoder.decode_enc]
-  rw [hfold _ le_rfl, List.take_of_length_le (by simp)]
-  congr 1
-  apply List.ext_getElem (by
-    have := f.property.m_le_q
-    have := size_toCircuit f
-    simp only [topo] at *
-    simp
-    omega)
-  intro o h₁ h₂
-  simp only [List.length_ofFn] at h₂
-  have hout : (Wire.ofNat (f.val.n + (toCircuit f).size - f.val.m + o) (by
-      have := f.property.m_le_q; simp only [topo] at this; rw [size_toCircuit]; omega) :
-        Wire f.val.n (toCircuit f).size) = (toCircuit f).outputs ⟨o, h₂⟩ :=
-    Wire.toNat_injective (by rw [Wire.toNat_ofNat, toNat_outputs_toCircuit, size_toCircuit])
-  simp only [List.getElem_drop, List.getElem_ofFn, hout]
+  rw [hinit, show List.take f.val.n (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
+      labelBits (A (Wire.ofNat v v.isLt))) = inv 0 by simp [inv],
+    hfold]
+  dsimp only [inv]
+  rw [List.take_of_length_le (by simp)]
+  exact congrArg List.flatten (drop_ofFn_labelBits_eq_outputs
+    (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit]) A)
 
 /-! ### Validity -/
 

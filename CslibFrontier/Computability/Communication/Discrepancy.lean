@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF
@@ -253,11 +253,9 @@ theorem discrepancy_dotProduct_sq_mul_two_pow_le (n : ℕ) :
   obtain ⟨A, B, hAB⟩ := exists_abs_sum_eq_discrepancy
     (PMF.uniformOfFintype (BitString n × BitString n)) (fun x y => x ⬝ᵥ y)
   rw [← hAB]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_bool, ← mul_sum, abs_mul, mul_pow, sq_abs]
+  simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Fintype.card_fun,
+    Fintype.card_fin, Fintype.card_bool, ← mul_sum, abs_mul, mul_pow, sq_abs]
   push_cast
-  rw [ENNReal.toReal_inv, ENNReal.toReal_mul]
-  simp only [ENNReal.toReal_pow, ENNReal.toReal_ofNat]
   have hS := BitString.sq_sum_signVal_dotProduct_le A B
   rw [Fintype.card_fin] at hS
   have hA : (#A : ℝ) ≤ 2 ^ n := mod_cast (card_le_univ A).trans_eq (by simp)

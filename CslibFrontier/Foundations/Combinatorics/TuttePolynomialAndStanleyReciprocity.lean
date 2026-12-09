@@ -722,8 +722,8 @@ private theorem edgeConn_singleton_iff (G : EdgeGraph V E) (e : E) (a b : V) :
   have h := edgeConn_insert_iff G ∅ e a b
   simp only [insert_empty_eq, edgeConn_empty_iff] at h
   rw [h]
-  exact ⟨fun hx => by rcases hx with h0 | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all,
-    fun hx => by rcases hx with h0 | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> simp_all⟩
+  exact ⟨fun hx => by rcases hx with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto,
+    fun hx => by rcases hx with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto⟩
 
 private theorem liftDelSet_injective {e : E} :
     Function.Injective (liftDelSet (e := e)) := fun B₁ B₂ h => by
@@ -1683,6 +1683,173 @@ private theorem exists_cocircuit_exchange_of_not_isBridge [Fintype V] [Decidable
   rw [edgeRank_insert]
   simp [he'nc]
 
+private theorem liftDelSet_erase [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
+    liftDelSet (B.erase x) = (liftDelSet B).erase x.val :=
+  Finset.map_erase _ _ _
+
+private theorem liftDelSet_insert [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
+    liftDelSet (insert x B) = insert x.val (liftDelSet B) :=
+  Finset.map_insert _ _ _
+
+private theorem erase_insert_liftDelSet [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
+    (insert e (liftDelSet B)).erase x.val = insert e (liftDelSet (B.erase x)) := by
+  rw [erase_insert_of_ne x.property.symm, liftDelSet_erase]
+
+private theorem insert_insert_liftDelSet [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (y : {e' : E // e' ≠ e}) :
+    insert y.val (insert e (liftDelSet B)) = insert e (liftDelSet (insert y B)) := by
+  rw [insert_comm, liftDelSet_insert]
+
+@[instance_reducible]
+private def subLinearOrder [LinearOrder E] (e : E) : LinearOrder {e' : E // e' ≠ e} :=
+  { (inferInstance : LinearOrder {e' : E // e' ≠ e}) with
+    toDecidableEq := inferInstanceAs (DecidableEq {e' : E // e' ≠ e})
+    compare_eq_compareOfLessAndEq := fun a b => by
+      have h :=
+        (inferInstance : LinearOrder {e' : E // e' ≠ e}).compare_eq_compareOfLessAndEq a b
+      convert h }
+
+private theorem intActivity_insert_max_eq {W : Type u} [Fintype V] [DecidableEq V] [Fintype W]
+    [DecidableEq W] [Fintype E] [LinearOrder E] {e : E}
+    (hmax : ∀ x : E, x ≤ e) (G : EdgeGraph V E) (H : EdgeGraph W {e' : E // e' ≠ e})
+    (hr : ∀ S : Finset {e' : E // e' ≠ e}, edgeRank G (insert e (liftDelSet S)) = edgeRank H S + 1)
+    (B : Finset {e' : E // e' ≠ e}) :
+    let _ := subLinearOrder e
+    intActivity G (insert e (liftDelSet B)) = intActivity H B +
+      if ∀ f : E, edgeRank G (liftDelSet B) < edgeRank G (insert f (liftDelSet B)) → e ≤ f
+      then 1 else 0 := by
+  let _ := subLinearOrder e
+  unfold intActivity
+  set S := (insert e (liftDelSet B)).filter fun x =>
+    ∀ f : E, edgeRank G ((insert e (liftDelSet B)).erase x) <
+      edgeRank G (insert f ((insert e (liftDelSet B)).erase x)) → x ≤ f
+  have hcard_erase : (S.erase e).card =
+      (B.filter fun x => ∀ f : {e' : E // e' ≠ e},
+        edgeRank H (B.erase x) < edgeRank H (insert f (B.erase x)) → x ≤ f).card := by
+    refine (Finset.card_bij (fun (x : {e' : E // e' ≠ e}) _ => x.val)
+      (fun x hx => by
+        rw [mem_filter] at hx
+        rw [mem_erase, mem_filter]
+        refine ⟨x.property, mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨x, hx.1, rfl⟩),
+          fun f hf => ?_⟩
+        by_cases hfe : f = e
+        · subst hfe
+          exact hmax x.val
+        · rw [erase_insert_liftDelSet, insert_insert_liftDelSet (B.erase x) ⟨f, hfe⟩, hr, hr] at hf
+          exact hx.2 ⟨f, hfe⟩ (by omega))
+      (fun _ _ _ _ h => Subtype.ext h)
+      (fun y hy => by
+        rw [mem_erase, mem_filter] at hy
+        rcases mem_liftDelSet_iff.mp ((mem_insert.mp hy.2.1).resolve_left hy.1) with ⟨x, hxB, rfl⟩
+        refine ⟨x, mem_filter.mpr ⟨hxB, fun x' hx' => hy.2.2 x'.val ?_⟩, rfl⟩
+        rw [erase_insert_liftDelSet, insert_insert_liftDelSet, hr, hr]
+        omega)).symm
+  change S.card = _
+  by_cases heS : e ∈ S
+  · have hcond : ∀ f : E, edgeRank G (liftDelSet B) < edgeRank G (insert f (liftDelSet B)) →
+        e ≤ f := by
+      simpa only [S, mem_filter, mem_insert_self, true_and, erase_insert (not_mem_liftDelSet B)]
+        using heS
+    rw [← insert_erase heS, card_insert_of_notMem (notMem_erase _ _), hcard_erase]
+    simp only [eq_true hcond, ↓reduceIte]
+  · have hcond : ¬ ∀ f : E, edgeRank G (liftDelSet B) < edgeRank G (insert f (liftDelSet B)) →
+        e ≤ f := by
+      simpa only [S, mem_filter, mem_insert_self, true_and, erase_insert (not_mem_liftDelSet B)]
+        using heS
+    rw [← erase_eq_of_notMem heS, hcard_erase]
+    simp only [eq_false hcond, ↓reduceIte, add_zero]
+
+private theorem extActivity_insert_max_eq {W : Type u} [Fintype V] [DecidableEq V] [Fintype W]
+    [DecidableEq W] [Fintype E] [LinearOrder E] {e : E}
+    (hmax : ∀ x : E, x ≤ e) (G : EdgeGraph V E) (H : EdgeGraph W {e' : E // e' ≠ e})
+    (hr : ∀ S : Finset {e' : E // e' ≠ e}, edgeRank G (insert e (liftDelSet S)) = edgeRank H S + 1)
+    (B : Finset {e' : E // e' ≠ e}) :
+    let _ := subLinearOrder e
+    extActivity G (insert e (liftDelSet B)) = extActivity H B := by
+  let _ := subLinearOrder e
+  unfold extActivity
+  refine (Finset.card_bij (fun (x : {e' : E // e' ≠ e}) _ => x.val)
+    (fun x hx => by
+      rw [mem_filter, mem_sdiff] at hx
+      rw [mem_filter, mem_sdiff]
+      refine ⟨⟨mem_univ _, fun hmem => by
+        rcases mem_insert.mp hmem with hxe | hmem'
+        · exact x.property hxe
+        · rcases mem_liftDelSet_iff.mp hmem' with ⟨y, hy, hyx⟩
+          exact hx.1.2 ((Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
+      by_cases hfe : f = e
+      · subst hfe
+        exact hmax x.val
+      · rcases mem_liftDelSet_iff.mp ((mem_insert.mp hf).resolve_left hfe) with ⟨y, hyB, rfl⟩
+        rw [erase_insert_liftDelSet, insert_insert_liftDelSet, hr, hr] at heq
+        exact hx.2 y hyB (by omega))
+    (fun _ _ _ _ h => Subtype.ext h)
+    (fun y hy => by
+      rw [mem_filter, mem_sdiff] at hy
+      have hye : y ≠ e := fun h => hy.1.2 (h.symm ▸ mem_insert_self e _)
+      refine ⟨⟨y, hye⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
+        hy.1.2 (mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨⟨y, hye⟩, hmem, rfl⟩))⟩,
+        fun z hzB heq => hy.2 z.val
+          (mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩)) (by
+            rw [erase_insert_liftDelSet, insert_insert_liftDelSet (B.erase z) ⟨y, hye⟩,
+              hr, hr, heq])⟩, rfl⟩)).symm
+
+private theorem extActivity_liftDel_eq [Fintype V] [DecidableEq V]
+    [Fintype E] [LinearOrder E] {e : E}
+    (G : EdgeGraph V E) (B : Finset {e' : E // e' ≠ e}) :
+    let _ := subLinearOrder e
+    extActivity G (liftDelSet B) = extActivity (deleteEdge G e) B +
+      if ∀ f ∈ liftDelSet B,
+        edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) → e ≤ f
+      then 1 else 0 := by
+  let _ := subLinearOrder e
+  unfold extActivity
+  set S := (univ \ liftDelSet B).filter fun x =>
+    ∀ f ∈ liftDelSet B, edgeRank G (insert x ((liftDelSet B).erase f)) =
+      edgeRank G (liftDelSet B) → x ≤ f
+  have hcard_erase : (S.erase e).card =
+      ((univ \ B).filter fun x => ∀ f ∈ B,
+        edgeRank (deleteEdge G e) (insert x (B.erase f)) = edgeRank (deleteEdge G e) B →
+        x ≤ f).card := by
+    refine (Finset.card_bij (fun (x : {e' : E // e' ≠ e}) _ => x.val)
+      (fun x hx => by
+        rw [mem_filter, mem_sdiff] at hx
+        rw [mem_erase, mem_filter, mem_sdiff]
+        refine ⟨x.property, ⟨mem_univ _, fun hmem => hx.1.2 (by
+          rcases mem_liftDelSet_iff.mp hmem with ⟨y, hy, hyx⟩
+          exact (Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
+        rcases mem_liftDelSet_iff.mp hf with ⟨y, hyB, rfl⟩
+        exact hx.2 y hyB (by
+          rw [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase]
+          exact heq))
+      (fun _ _ _ _ h => Subtype.ext h)
+      (fun y hy => by
+        rw [mem_erase, mem_filter, mem_sdiff] at hy
+        refine ⟨⟨y, hy.1⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
+          hy.2.1.2 (mem_liftDelSet_iff.mpr ⟨⟨y, hy.1⟩, hmem, rfl⟩)⟩,
+          fun z hzB heq => hy.2.2 z.val
+            (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩) (by
+              rw [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase]
+                at heq
+              exact heq)⟩, rfl⟩)).symm
+  change S.card = _
+  by_cases heS : e ∈ S
+  · have hcond : ∀ f ∈ liftDelSet B,
+        edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) → e ≤ f := by
+      simpa only [S, mem_filter, mem_sdiff, mem_univ, not_mem_liftDelSet, not_false_eq_true,
+        and_self, true_and] using heS
+    rw [← insert_erase heS, card_insert_of_notMem (notMem_erase _ _), hcard_erase]
+    simp only [eq_true hcond, ↓reduceIte]
+  · have hcond : ¬ ∀ f ∈ liftDelSet B,
+        edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) → e ≤ f := by
+      simpa only [S, mem_filter, mem_sdiff, mem_univ, not_mem_liftDelSet, not_false_eq_true,
+        and_self, true_and] using heS
+    rw [← erase_eq_of_notMem heS, hcard_erase]
+    simp only [eq_false hcond, ↓reduceIte, add_zero]
+
 end CrapoActivity
 
 /-- **Crapo's (1969) spanning-forest activity theorem**: for any linear order on `E`,
@@ -1714,28 +1881,9 @@ theorem tuttePoly_eq_sum_activities [Fintype V] [DecidableEq V] [Fintype E] [Lin
     let e : F := univ.max' hne
     have hmax : ∀ x : F, x ≤ e := fun x => le_max' univ x (mem_univ x)
     have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by
-      have := card_subtype_ne e; omega
-    let _ : LinearOrder {e' : F // e' ≠ e} :=
-      { (inferInstance : LinearOrder {e' : F // e' ≠ e}) with
-        toDecidableEq := inferInstanceAs (DecidableEq {e' : F // e' ≠ e})
-        compare_eq_compareOfLessAndEq := fun a b => by
-          have h :=
-            (inferInstance : LinearOrder {e' : F // e' ≠ e}).compare_eq_compareOfLessAndEq a b
-          convert h }
-    -- Helper: lift/unlift `Finset {e' // e' ≠ e}` to `Finset F` omitting `e`.
-    have hlift_erase : ∀ (B : Finset {e' : F // e' ≠ e}) (x : {e' : F // e' ≠ e}),
-        liftDelSet (B.erase x) = (liftDelSet B).erase x.val := fun B x => by
-      ext y; simp only [liftDelSet, mem_map, mem_erase, Function.Embedding.coeFn_mk]
-      exact ⟨fun ⟨z, ⟨hzx, hzB⟩, hzy⟩ => ⟨fun hy => hzx (Subtype.ext (hzy.trans hy)), z, hzB, hzy⟩,
-        fun ⟨hyx, z, hzB, hzy⟩ => ⟨z,
-          ⟨fun hz => hyx (hzy.symm.trans (congrArg Subtype.val hz)), hzB⟩, hzy⟩⟩
-    have hlift_insert : ∀ (B : Finset {e' : F // e' ≠ e}) (x : {e' : F // e' ≠ e}),
-        liftDelSet (insert x B) = insert x.val (liftDelSet B) := fun B x => by
-      ext y; simp only [liftDelSet, mem_map, mem_insert, Function.Embedding.coeFn_mk]
-      exact ⟨fun ⟨z, hz, hzy⟩ => hz.elim (fun h => Or.inl (hzy.symm.trans (congrArg Subtype.val h)))
-        (fun h => Or.inr ⟨z, h, hzy⟩),
-        fun h => h.elim (fun h => ⟨x, Or.inl rfl, h.symm⟩)
-          (fun ⟨z, hz, hzy⟩ => ⟨z, Or.inr hz, hzy⟩)⟩
+      have := card_subtype_ne e
+      omega
+    let _ : LinearOrder {e' : F // e' ≠ e} := subLinearOrder e
     have ih_del : tuttePoly (deleteEdge G e) =
         ∑ B ∈ univ.filter (IsMaxForest (deleteEdge G e)),
           MvPolynomial.X 0 ^ intActivity (deleteEdge G e) B *
@@ -1752,18 +1900,19 @@ theorem tuttePoly_eq_sum_activities [Fintype V] [DecidableEq V] [Fintype E] [Lin
       refine Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
         (fun x hx => by
           rw [mem_filter] at hx ⊢
-          refine ⟨mem_liftDelSet_iff.mpr ⟨x, hx.left, rfl⟩, fun f hf => ?_⟩
+          refine ⟨mem_liftDelSet_iff.mpr ⟨x, hx.1, rfl⟩, fun f hf => ?_⟩
           by_cases hfe : f = e
-          · subst hfe; exact hmax x.val
-          · exact hx.right ⟨f, hfe⟩ (by
-              rw [edgeRank_deleteEdge, edgeRank_deleteEdge, hlift_insert, hlift_erase]
+          · subst hfe
+            exact hmax x.val
+          · exact hx.2 ⟨f, hfe⟩ (by
+              rw [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase]
               exact hf))
         (fun _ _ _ _ h => Subtype.ext h)
         (fun y hy => by
           rw [mem_filter] at hy
-          rcases mem_liftDelSet_iff.mp hy.left with ⟨x, hxB, rfl⟩
-          refine ⟨x, mem_filter.mpr ⟨hxB, fun x' hx' => hy.right x'.val ?_⟩, rfl⟩
-          rw [edgeRank_deleteEdge, edgeRank_deleteEdge, hlift_insert, hlift_erase] at hx'
+          rcases mem_liftDelSet_iff.mp hy.1 with ⟨x, hxB, rfl⟩
+          refine ⟨x, mem_filter.mpr ⟨hxB, fun x' hx' => hy.2 x'.val ?_⟩, rfl⟩
+          rw [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase] at hx'
           exact hx')
     by_cases hloop : IsLoop G e
     · have hruniv := (edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
@@ -1771,73 +1920,52 @@ theorem tuttePoly_eq_sum_activities [Fintype V] [DecidableEq V] [Fintype E] [Lin
       refine Finset.sum_bij (fun (B : Finset {e' : F // e' ≠ e}) _ => liftDelSet B)
         (fun B hB => by
           rw [mem_filter] at hB ⊢
-          exact ⟨mem_univ _, by rw [← edgeRank_deleteEdge G e B, hB.right.left, hruniv],
-            by rw [card_liftDelSet, hB.right.right, hruniv]⟩)
+          exact ⟨mem_univ _, by rw [← edgeRank_deleteEdge G e B, hB.2.1, hruniv],
+            by rw [card_liftDelSet, hB.2.2, hruniv]⟩)
         (fun _ _ _ _ h => liftDelSet_injective h)
         (fun A hA => by
           rw [mem_filter] at hA
           have heA : e ∉ A := fun heA =>
-            not_edgeConn_erase_of_isMaxForest hA.right heA (hloop ▸ Relation.EqvGen.refl _)
+            not_edgeConn_erase_of_isMaxForest hA.2 heA (hloop ▸ Relation.EqvGen.refl _)
           let B : Finset {e' : F // e' ≠ e} := univ.filter fun y => y.val ∈ A
           have hlift : liftDelSet B = A := liftDelSet_filter_of_notMem heA
           exact ⟨B, mem_filter.mpr ⟨mem_univ _,
-            by rw [edgeRank_deleteEdge, hlift, hA.right.left, hruniv],
-            by rw [← card_liftDelSet, hlift, hA.right.right, hruniv]⟩, hlift⟩)
+            by rw [edgeRank_deleteEdge, hlift, hA.2.1, hruniv],
+            by rw [← card_liftDelSet, hlift, hA.2.2, hruniv]⟩, hlift⟩)
         (fun B hB => by
           have hext : extActivity G (liftDelSet B) = extActivity (deleteEdge G e) B + 1 := by
-            unfold extActivity
-            have he_ext : e ∈ (univ \ liftDelSet B).filter (fun x =>
-                ∀ f ∈ liftDelSet B, edgeRank G (insert x ((liftDelSet B).erase f)) =
-                  edgeRank G (liftDelSet B) → x ≤ f) := by
-              rw [mem_filter, mem_sdiff]
-              refine ⟨⟨mem_univ e, not_mem_liftDelSet B⟩, fun f hf heq => ?_⟩
+            have hcond : ∀ f ∈ liftDelSet B,
+                edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) →
+                e ≤ f := by
+              intro f hf heq
               exfalso
               have hcl : EdgeConn G ((liftDelSet B).erase f) (G.ends e).fst (G.ends e).snd :=
                 hloop ▸ Relation.EqvGen.refl _
               rw [edgeRank_insert] at heq
               simp only [hcl, ↓reduceIte] at heq
-              have hB' := (mem_filter.mp hB).right
+              have hB' := (mem_filter.mp hB).2
               have hle := edgeRank_le_card G ((liftDelSet B).erase f)
               have hlt : ((liftDelSet B).erase f).card < (liftDelSet B).card :=
                 card_erase_lt_of_mem hf
               have hBeq : edgeRank G (liftDelSet B) = (liftDelSet B).card := by
-                rw [← edgeRank_deleteEdge, card_liftDelSet, hB'.left, hB'.right]
+                rw [← edgeRank_deleteEdge, card_liftDelSet, hB'.1, hB'.2]
               omega
-            rw [← insert_erase he_ext, card_insert_of_notMem (notMem_erase _ _)]
-            congr 1
-            refine (Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-              (fun x hx => by
-                rw [mem_filter, mem_sdiff] at hx
-                rw [mem_erase, mem_filter, mem_sdiff]
-                refine ⟨x.property, ⟨mem_univ _, fun hmem => hx.left.right (by
-                    rcases mem_liftDelSet_iff.mp hmem with ⟨y, hy, hyx⟩
-                    exact (Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
-                rcases mem_liftDelSet_iff.mp hf with ⟨y, hyB, rfl⟩
-                exact hx.right y hyB (by
-                  rw [edgeRank_deleteEdge, edgeRank_deleteEdge, hlift_insert, hlift_erase]
-                  exact heq))
-              (fun _ _ _ _ h => Subtype.ext h)
-              (fun y hy => by
-                rw [mem_erase, mem_filter, mem_sdiff] at hy
-                refine ⟨⟨y, hy.left⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
-                  hy.right.left.right (mem_liftDelSet_iff.mpr ⟨⟨y, hy.left⟩, hmem, rfl⟩)⟩,
-                  fun z hzB heq => ?_⟩, rfl⟩
-                exact hy.right.right z.val (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩) (by
-                  rw [edgeRank_deleteEdge, edgeRank_deleteEdge, hlift_insert, hlift_erase] at heq
-                  exact heq))).symm
-          rw [hint_del B, hext, pow_succ]; ring)
+            simpa only [eq_true hcond, ↓reduceIte] using extActivity_liftDel_eq G B
+          rw [hint_del B, hext, pow_succ]
+          ring)
     · by_cases hbr : IsBridge G e
       · have hruniv := edgeRank_deleteEdge_univ_of_isBridge G hbr
+        have hr_ins : ∀ S : Finset {e' : F // e' ≠ e},
+            edgeRank G (insert e (liftDelSet S)) = edgeRank (deleteEdge G e) S + 1 := fun S => by
+          rw [edgeRank_insert]
+          simp [not_edgeConn_liftDelSet_of_isBridge G hbr S, edgeRank_deleteEdge]
         rw [tuttePoly_of_isBridge G hbr, ih_del, Finset.mul_sum]
         refine Finset.sum_bij (fun (B : Finset {e' : F // e' ≠ e}) _ => insert e (liftDelSet B))
           (fun B hB => by
             rw [mem_filter] at hB ⊢
-            have hnot := not_edgeConn_liftDelSet_of_isBridge G hbr B
             refine ⟨mem_univ _, ?_, ?_⟩
-            · rw [edgeRank_insert]; simp only [hnot, ↓reduceIte, ← edgeRank_deleteEdge G e B,
-                hB.right.left, hruniv]
-            · rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet,
-                hB.right.right, hruniv])
+            · rw [hr_ins, hB.2.1, hruniv]
+            · rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hB.2.2, hruniv])
           (fun _ _ _ _ h => insert_liftDelSet_injective h)
           (fun A hA => by
             rw [mem_filter] at hA
@@ -1847,298 +1975,120 @@ theorem tuttePoly_eq_sum_activities [Fintype V] [DecidableEq V] [Fintype E] [Lin
                 mem_erase.mpr ⟨fun h => heA (h ▸ hx), mem_univ x⟩
               have hle := edgeRank_mono G hsub
               rw [← liftDelSet_univ e, ← edgeRank_deleteEdge] at hle
-              have := hA.right.left; omega
+              have := hA.2.1
+              omega
             let B : Finset {e' : F // e' ≠ e} := univ.filter fun y => y.val ∈ A
             have hlift : insert e (liftDelSet B) = A := insert_liftDelSet_filter_of_mem heA
-            have hnot := not_edgeConn_liftDelSet_of_isBridge G hbr B
-            refine ⟨B, mem_filter.mpr ⟨mem_univ _, ?_, ?_⟩, hlift⟩
-            · have hr := edgeRank_insert G (liftDelSet B) e
-              rw [hlift, hA.right.left, hruniv] at hr
-              simp only [hnot, ↓reduceIte, ← edgeRank_deleteEdge G e B] at hr
-              omega
-            · have hc := congrArg Finset.card hlift
-              rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet,
-                hA.right.right, hruniv] at hc
-              omega)
+            have hr := hr_ins B
+            rw [hlift, hA.2.1, hruniv] at hr
+            have hc := congrArg Finset.card hlift
+            rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hA.2.2, hruniv] at hc
+            exact ⟨B, mem_filter.mpr ⟨mem_univ _, by omega, by omega⟩, hlift⟩)
           (fun B hB => by
-            have hsub_all : ∀ S : Finset {e' : F // e' ≠ e},
-                liftDelSet S ⊆ univ.erase e := fun S => by
-              rw [← liftDelSet_univ e]; exact map_subset_map.mpr (subset_univ S)
-            have hr_ins : ∀ S : Finset {e' : F // e' ≠ e},
-                edgeRank G (insert e (liftDelSet S)) =
-                  edgeRank (deleteEdge G e) S + 1 := fun S => by
-              rw [edgeRank_insert]
-              simp [not_edgeConn_liftDelSet_of_isBridge G hbr S, edgeRank_deleteEdge]
             have hint : intActivity G (insert e (liftDelSet B)) =
                 intActivity (deleteEdge G e) B + 1 := by
-              unfold intActivity
-              have he_int : e ∈ (insert e (liftDelSet B)).filter (fun x =>
-                  ∀ f : F, edgeRank G ((insert e (liftDelSet B)).erase x) <
-                    edgeRank G (insert f ((insert e (liftDelSet B)).erase x)) → x ≤ f) := by
-                rw [mem_filter]
-                refine ⟨mem_insert_self e _, fun f hf => ?_⟩
-                rw [erase_insert (not_mem_liftDelSet B)] at hf
+              have hcond : ∀ f : F,
+                  edgeRank G (liftDelSet B) < edgeRank G (insert f (liftDelSet B)) → e ≤ f := by
+                intro f hf
                 by_cases hfe : f = e
-                · subst hfe; exact le_rfl
+                · subst hfe
+                  exact le_rfl
                 · exfalso
-                  have hf_in : f ∈ univ.erase e := mem_erase.mpr ⟨hfe, mem_univ f⟩
-                  have hle1 : insert f (liftDelSet B) ⊆ univ.erase e :=
-                    insert_subset hf_in (hsub_all B)
-                  have hle2 := edgeRank_mono G hle1
+                  have hsub : insert f (liftDelSet B) ⊆ univ.erase e :=
+                    insert_subset (mem_erase.mpr ⟨hfe, mem_univ f⟩)
+                      (by rw [← liftDelSet_univ e]; exact map_subset_map.mpr (subset_univ B))
+                  have hle2 := edgeRank_mono G hsub
                   rw [← liftDelSet_univ e, ← edgeRank_deleteEdge] at hle2
-                  have hBeq := (mem_filter.mp hB).right.left
+                  have hBeq := (mem_filter.mp hB).2.1
                   rw [edgeRank_deleteEdge] at hBeq
                   omega
-              rw [← insert_erase he_int, card_insert_of_notMem (notMem_erase _ _)]
-              congr 1
-              refine (Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-                (fun x hx => by
-                  rw [mem_filter] at hx
-                  rw [mem_erase, mem_filter]
-                  refine ⟨x.property, mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨x, hx.left, rfl⟩),
-                    fun f hf => ?_⟩
-                  by_cases hfe : f = e
-                  · subst hfe; exact hmax x.val
-                  · have her : (insert e (liftDelSet B)).erase x.val =
-                        insert e (liftDelSet (B.erase x)) := by
-                      rw [erase_insert_of_ne x.property.symm, hlift_erase]
-                    rw [her] at hf
-                    have hins : insert f (insert e (liftDelSet (B.erase x))) =
-                        insert e (liftDelSet (insert ⟨f, hfe⟩ (B.erase x))) := by
-                      rw [insert_comm, hlift_insert]
-                    rw [hins, hr_ins, hr_ins] at hf
-                    exact hx.right ⟨f, hfe⟩ (by omega))
-                (fun _ _ _ _ h => Subtype.ext h)
-                (fun y hy => by
-                  rw [mem_erase, mem_filter] at hy
-                  have hyB : y ∈ liftDelSet B := (mem_insert.mp hy.right.left).resolve_left hy.left
-                  rcases mem_liftDelSet_iff.mp hyB with ⟨x, hxB, rfl⟩
-                  refine ⟨x, mem_filter.mpr ⟨hxB, fun x' hx' => hy.right.right x'.val ?_⟩, rfl⟩
-                  have her : (insert e (liftDelSet B)).erase x.val =
-                      insert e (liftDelSet (B.erase x)) := by
-                    rw [erase_insert_of_ne x.property.symm, hlift_erase]
-                  have hins : insert x'.val (insert e (liftDelSet (B.erase x))) =
-                      insert e (liftDelSet (insert x' (B.erase x))) := by
-                    rw [insert_comm, hlift_insert]
-                  rw [her, hins, hr_ins, hr_ins]
-                  omega)).symm
-            have hext : extActivity G (insert e (liftDelSet B)) =
-                extActivity (deleteEdge G e) B := by
-              unfold extActivity
-              refine (Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-                (fun x hx => by
-                  rw [mem_filter, mem_sdiff] at hx
-                  rw [mem_filter, mem_sdiff]
-                  refine ⟨⟨mem_univ _, fun hmem => by
-                    rcases mem_insert.mp hmem with hxe | hmem'
-                    · exact x.property hxe
-                    · rcases mem_liftDelSet_iff.mp hmem' with ⟨y, hy, hyx⟩
-                      exact hx.left.right ((Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
-                  by_cases hfe : f = e
-                  · subst hfe; exact hmax x.val
-                  · have hfB : f ∈ liftDelSet B := (mem_insert.mp hf).resolve_left hfe
-                    rcases mem_liftDelSet_iff.mp hfB with ⟨y, hyB, rfl⟩
-                    have her : (insert e (liftDelSet B)).erase y.val =
-                        insert e (liftDelSet (B.erase y)) := by
-                      rw [erase_insert_of_ne y.property.symm, hlift_erase]
-                    have hins : insert x.val (insert e (liftDelSet (B.erase y))) =
-                        insert e (liftDelSet (insert x (B.erase y))) := by
-                      rw [insert_comm, hlift_insert]
-                    rw [her, hins, hr_ins, hr_ins] at heq
-                    exact hx.right y hyB (by omega))
-                (fun _ _ _ _ h => Subtype.ext h)
-                (fun y hy => by
-                  rw [mem_filter, mem_sdiff] at hy
-                  have hye : y ≠ e := fun h => hy.left.right (h.symm ▸ mem_insert_self e _)
-                  refine ⟨⟨y, hye⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
-                    hy.left.right (mem_insert_of_mem
-                      (mem_liftDelSet_iff.mpr ⟨⟨y, hye⟩, hmem, rfl⟩))⟩,
-                    fun z hzB heq => ?_⟩, rfl⟩
-                  exact hy.right z.val
-                    (mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩)) (by
-                    have her : (insert e (liftDelSet B)).erase z.val =
-                        insert e (liftDelSet (B.erase z)) := by
-                      rw [erase_insert_of_ne z.property.symm, hlift_erase]
-                    have hins : insert y (insert e (liftDelSet (B.erase z))) =
-                        insert e (liftDelSet (insert ⟨y, hye⟩ (B.erase z))) := by
-                      rw [insert_comm, hlift_insert]
-                    rw [her, hins, hr_ins, hr_ins, heq]))).symm
-            rw [hint, hext, pow_succ]; ring)
-      · -- Ordinary maximum edge `e = univ.max'`.
-        have hord : IsOrdinary G e := ⟨hloop, hbr⟩
+              simpa only [eq_true hcond, ↓reduceIte] using
+                intActivity_insert_max_eq hmax G (deleteEdge G e) hr_ins B
+            rw [hint, extActivity_insert_max_eq hmax G (deleteEdge G e) hr_ins B, pow_succ]
+            ring)
+      · have hord : IsOrdinary G e := ⟨hloop, hbr⟩
         have hr_del := edgeRank_deleteEdge_univ_of_edgeConn G (by_contra hbr)
         have hr_con := edgeRank_contractEdge_univ G hloop
         rw [tuttePoly_of_isOrdinary G hord, ih_del, ih_con]
         have hpart : univ.filter (IsMaxForest G) =
             (univ.filter fun A => IsMaxForest G A ∧ e ∉ A) ∪
             (univ.filter fun A => IsMaxForest G A ∧ e ∈ A) := by
-          ext A; simp only [mem_union, mem_filter, mem_univ, true_and]; tauto
+          ext A
+          simp only [mem_union, mem_filter, mem_univ, true_and]
+          tauto
         have hdisj : Disjoint (univ.filter fun A => IsMaxForest G A ∧ e ∉ A)
             (univ.filter fun A => IsMaxForest G A ∧ e ∈ A) := by
-          rw [Finset.disjoint_left]; intro A h1 h2
-          exact (mem_filter.mp h1).right.right (mem_filter.mp h2).right.right
+          rw [Finset.disjoint_left]
+          intro A h1 h2
+          exact (mem_filter.mp h1).2.2 (mem_filter.mp h2).2.2
         rw [hpart, Finset.sum_union hdisj]
         congr 1
         · refine Finset.sum_bij (fun (B : Finset {e' : F // e' ≠ e}) _ => liftDelSet B)
             (fun B hB => by
               rw [mem_filter] at hB ⊢
-              exact ⟨mem_univ _, ⟨by rw [← edgeRank_deleteEdge G e B, hB.right.left, hr_del],
-                by rw [card_liftDelSet, hB.right.right, hr_del]⟩, not_mem_liftDelSet B⟩)
+              exact ⟨mem_univ _, ⟨by rw [← edgeRank_deleteEdge G e B, hB.2.1, hr_del],
+                by rw [card_liftDelSet, hB.2.2, hr_del]⟩, not_mem_liftDelSet B⟩)
             (fun _ _ _ _ h => liftDelSet_injective h)
             (fun A hA => by
               rw [mem_filter] at hA
               let B : Finset {e' : F // e' ≠ e} := univ.filter fun y => y.val ∈ A
-              have hlift : liftDelSet B = A := liftDelSet_filter_of_notMem hA.right.right
+              have hlift : liftDelSet B = A := liftDelSet_filter_of_notMem hA.2.2
               exact ⟨B, mem_filter.mpr ⟨mem_univ _,
-                by rw [edgeRank_deleteEdge, hlift, hA.right.left.left, hr_del],
-                by rw [← card_liftDelSet, hlift, hA.right.left.right, hr_del]⟩, hlift⟩)
+                by rw [edgeRank_deleteEdge, hlift, hA.2.1.1, hr_del],
+                by rw [← card_liftDelSet, hlift, hA.2.1.2, hr_del]⟩, hlift⟩)
             (fun B hB => by
               have hF_G : IsMaxForest G (liftDelSet B) := by
                 rw [mem_filter] at hB
-                exact ⟨by rw [← edgeRank_deleteEdge G e B, hB.right.left, hr_del],
-                  by rw [card_liftDelSet, hB.right.right, hr_del]⟩
-              have hext : extActivity (deleteEdge G e) B = extActivity G (liftDelSet B) := by
-                unfold extActivity
-                refine Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-                  (fun x hx => by
-                    rw [mem_filter, mem_sdiff] at hx
-                    rw [mem_filter, mem_sdiff]
-                    refine ⟨⟨mem_univ _, fun hmem => hx.left.right (by
-                        rcases mem_liftDelSet_iff.mp hmem with ⟨y, hy, hyx⟩
-                        exact (Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
-                    rcases mem_liftDelSet_iff.mp hf with ⟨y, hyB, rfl⟩
-                    exact hx.right y hyB (by
-                      rw [edgeRank_deleteEdge, edgeRank_deleteEdge, hlift_insert, hlift_erase]
-                      exact heq))
-                  (fun _ _ _ _ h => Subtype.ext h)
-                  (fun y hy => by
-                    rw [mem_filter, mem_sdiff] at hy
-                    have hye : y ≠ e := by
-                      rintro rfl
-                      obtain ⟨f, hfB, hfeq⟩ := exists_exchange_of_isMaxForest_insert hF_G hloop
-                      have hle : e ≤ f := hy.right f hfB hfeq
-                      have hne : f ≠ e := fun h => not_mem_liftDelSet B (h ▸ hfB)
-                      exact hne (le_antisymm (hmax f) hle)
-                    refine ⟨⟨y, hye⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
-                      hy.left.right (mem_liftDelSet_iff.mpr ⟨⟨y, hye⟩, hmem, rfl⟩)⟩,
-                      fun z hzB heq => ?_⟩, rfl⟩
-                    exact hy.right z.val (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩) (by
-                      rw [edgeRank_deleteEdge, edgeRank_deleteEdge,
-                        hlift_insert, hlift_erase] at heq
-                      exact heq))
+                exact ⟨by rw [← edgeRank_deleteEdge G e B, hB.2.1, hr_del],
+                  by rw [card_liftDelSet, hB.2.2, hr_del]⟩
+              have hext : extActivity G (liftDelSet B) = extActivity (deleteEdge G e) B := by
+                have hcond : ¬ ∀ f ∈ liftDelSet B,
+                    edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) →
+                    e ≤ f := by
+                  intro hall
+                  obtain ⟨f, hfB, hfeq⟩ := exists_exchange_of_isMaxForest_insert hF_G hloop
+                  have hne : f ≠ e := fun h => not_mem_liftDelSet B (h ▸ hfB)
+                  exact hne (le_antisymm (hmax f) (hall f hfB hfeq))
+                simpa only [eq_false hcond, ↓reduceIte, add_zero] using extActivity_liftDel_eq G B
               rw [hint_del B, hext])
-        · refine Finset.sum_bij (fun (B : Finset {e' : F // e' ≠ e}) _ => insert e (liftDelSet B))
+        · have hr_ins : ∀ S : Finset {e' : F // e' ≠ e},
+              edgeRank G (insert e (liftDelSet S)) = edgeRank (contractEdge G e) S + 1 := fun S =>
+            (edgeRank_contractEdge G hloop S).symm
+          refine Finset.sum_bij (fun (B : Finset {e' : F // e' ≠ e}) _ => insert e (liftDelSet B))
             (fun B hB => by
               rw [mem_filter] at hB ⊢
-              have hrB := edgeRank_contractEdge G hloop B
-              have h1 := hB.right.left
-              refine ⟨mem_univ _, ⟨by omega, ?_⟩, mem_insert_self e _⟩
-              rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hB.right.right,
-                hr_con])
+              refine ⟨mem_univ _, ⟨by rw [hr_ins, hB.2.1]; omega,
+                by rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hB.2.2,
+                  hr_con]⟩, mem_insert_self e _⟩)
             (fun _ _ _ _ h => insert_liftDelSet_injective h)
             (fun A hA => by
               rw [mem_filter] at hA
               let B : Finset {e' : F // e' ≠ e} := univ.filter fun y => y.val ∈ A
-              have hlift : insert e (liftDelSet B) = A :=
-                insert_liftDelSet_filter_of_mem hA.right.right
-              have hrB := edgeRank_contractEdge G hloop B
-              rw [hlift, hA.right.left.left] at hrB
+              have hlift : insert e (liftDelSet B) = A := insert_liftDelSet_filter_of_mem hA.2.2
+              have hrB := hr_ins B
+              rw [hlift, hA.2.1.1] at hrB
               have hc := congrArg Finset.card hlift
-              rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet,
-                hA.right.left.right] at hc
+              rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hA.2.1.2] at hc
               exact ⟨B, mem_filter.mpr ⟨mem_univ _, by omega, by omega⟩, hlift⟩)
             (fun B hB => by
               have hF_G : IsMaxForest G (insert e (liftDelSet B)) := by
                 rw [mem_filter] at hB
-                have hrB := edgeRank_contractEdge G hloop B
-                have h1 := hB.right.left
-                refine ⟨by omega, ?_⟩
-                rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hB.right.right,
-                  hr_con]
-              have hint : intActivity (contractEdge G e) B =
-                  intActivity G (insert e (liftDelSet B)) := by
-                unfold intActivity
-                refine Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-                  (fun x hx => by
-                    rw [mem_filter] at hx ⊢
-                    refine ⟨mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨x, hx.left, rfl⟩),
-                      fun f hf => ?_⟩
-                    by_cases hfe : f = e
-                    · subst hfe; exact hmax x.val
-                    · have her : (insert e (liftDelSet B)).erase x.val =
-                          insert e (liftDelSet (B.erase x)) := by
-                        rw [erase_insert_of_ne x.property.symm, hlift_erase]
-                      have hins : insert f (insert e (liftDelSet (B.erase x))) =
-                          insert e (liftDelSet (insert ⟨f, hfe⟩ (B.erase x))) := by
-                        rw [insert_comm, hlift_insert]
-                      rw [her, hins, ← edgeRank_contractEdge G hloop,
-                        ← edgeRank_contractEdge G hloop] at hf
-                      exact hx.right ⟨f, hfe⟩ (by omega))
-                  (fun _ _ _ _ h => Subtype.ext h)
-                  (fun y hy => by
-                    rw [mem_filter] at hy
-                    have hye : y ≠ e := by
-                      rintro rfl
-                      obtain ⟨e', he'ne, he'gt⟩ :=
-                        exists_cocircuit_exchange_of_not_isBridge hF_G (mem_insert_self e _) hbr
-                      have hle : e ≤ e' := hy.right e' he'gt
-                      exact he'ne (le_antisymm (hmax e') hle)
-                    have hyB : y ∈ liftDelSet B := (mem_insert.mp hy.left).resolve_left hye
-                    rcases mem_liftDelSet_iff.mp hyB with ⟨x, hxB, rfl⟩
-                    refine ⟨x, mem_filter.mpr ⟨hxB, fun x' hx' => hy.right x'.val ?_⟩, rfl⟩
-                    have her : (insert e (liftDelSet B)).erase x.val =
-                        insert e (liftDelSet (B.erase x)) := by
-                      rw [erase_insert_of_ne x.property.symm, hlift_erase]
-                    have hins : insert x'.val (insert e (liftDelSet (B.erase x))) =
-                        insert e (liftDelSet (insert x' (B.erase x))) := by
-                      rw [insert_comm, hlift_insert]
-                    rw [her, hins, ← edgeRank_contractEdge G hloop,
-                      ← edgeRank_contractEdge G hloop]
-                    omega)
-              have hext : extActivity (contractEdge G e) B =
-                  extActivity G (insert e (liftDelSet B)) := by
-                unfold extActivity
-                refine Finset.card_bij (fun (x : {e' : F // e' ≠ e}) _ => x.val)
-                  (fun x hx => by
-                    rw [mem_filter, mem_sdiff] at hx
-                    rw [mem_filter, mem_sdiff]
-                    refine ⟨⟨mem_univ _, fun hmem => by
-                      rcases mem_insert.mp hmem with hxe | hmem'
-                      · exact x.property hxe
-                      · rcases mem_liftDelSet_iff.mp hmem' with ⟨y, hy, hyx⟩
-                        exact hx.left.right ((Subtype.ext hyx) ▸ hy)⟩, fun f hf heq => ?_⟩
-                    by_cases hfe : f = e
-                    · subst hfe; exact hmax x.val
-                    · have hfB : f ∈ liftDelSet B := (mem_insert.mp hf).resolve_left hfe
-                      rcases mem_liftDelSet_iff.mp hfB with ⟨y, hyB, rfl⟩
-                      have her : (insert e (liftDelSet B)).erase y.val =
-                          insert e (liftDelSet (B.erase y)) := by
-                        rw [erase_insert_of_ne y.property.symm, hlift_erase]
-                      have hins : insert x.val (insert e (liftDelSet (B.erase y))) =
-                          insert e (liftDelSet (insert x (B.erase y))) := by
-                        rw [insert_comm, hlift_insert]
-                      rw [her, hins, ← edgeRank_contractEdge G hloop,
-                        ← edgeRank_contractEdge G hloop] at heq
-                      exact hx.right y hyB (by omega))
-                  (fun _ _ _ _ h => Subtype.ext h)
-                  (fun y hy => by
-                    rw [mem_filter, mem_sdiff] at hy
-                    have hye : y ≠ e := fun h => hy.left.right (h.symm ▸ mem_insert_self e _)
-                    refine ⟨⟨y, hye⟩, mem_filter.mpr ⟨mem_sdiff.mpr ⟨mem_univ _, fun hmem =>
-                      hy.left.right (mem_insert_of_mem
-                        (mem_liftDelSet_iff.mpr ⟨⟨y, hye⟩, hmem, rfl⟩))⟩,
-                      fun z hzB heq => ?_⟩, rfl⟩
-                    exact hy.right z.val (mem_insert_of_mem
-                        (mem_liftDelSet_iff.mpr ⟨z, hzB, rfl⟩)) (by
-                      have her : (insert e (liftDelSet B)).erase z.val =
-                          insert e (liftDelSet (B.erase z)) := by
-                        rw [erase_insert_of_ne z.property.symm, hlift_erase]
-                      have hins : insert y (insert e (liftDelSet (B.erase z))) =
-                          insert e (liftDelSet (insert ⟨y, hye⟩ (B.erase z))) := by
-                        rw [insert_comm, hlift_insert]
-                      rw [her, hins, ← edgeRank_contractEdge G hloop,
-                        ← edgeRank_contractEdge G hloop, heq]))
-              rw [hint, hext])
+                exact ⟨by rw [hr_ins, hB.2.1]; omega,
+                  by rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet, hB.2.2,
+                    hr_con]⟩
+              have hint : intActivity G (insert e (liftDelSet B)) =
+                  intActivity (contractEdge G e) B := by
+                have hcond : ¬ ∀ f : F,
+                    edgeRank G (liftDelSet B) < edgeRank G (insert f (liftDelSet B)) →
+                    e ≤ f := by
+                  intro hall
+                  obtain ⟨e', he'ne, he'gt⟩ :=
+                    exists_cocircuit_exchange_of_not_isBridge hF_G (mem_insert_self e _) hbr
+                  rw [erase_insert (not_mem_liftDelSet B)] at he'gt
+                  exact he'ne (le_antisymm (hmax e') (hall e' he'gt))
+                simpa only [eq_false hcond, ↓reduceIte, add_zero] using
+                  intActivity_insert_max_eq hmax G (contractEdge G e) hr_ins B
+              rw [hint, extActivity_insert_max_eq hmax G (contractEdge G e) hr_ins B])
 
 /-- Crapo's beta invariant `β(G) = [X] T_G(X, Y)`. -/
 @[expose] noncomputable def betaInvariant [Fintype V] [DecidableEq V] [Fintype E]
@@ -3012,18 +2962,44 @@ private theorem card_nowhereZeroFlows_isOrdinary [Fintype V] [DecidableEq V] [Fi
       flowIn G f w = (if v = w then f e else 0) +
         flowIn (deleteEdge G e) (fun x => f x.val) w :=
     flowEnd_deleteEdge_split Prod.snd G e f w
-  -- Partition `IsNowhereZeroFlow (contractEdge G e)` by whether `δ f' = 0` or `δ f' ≠ 0`.
+  have hkir_con_iff (f' : {e' : E // e' ≠ e} → H) :
+      (∀ q, flowOut (contractEdge G e) f' q = flowIn (contractEdge G e) f' q) ↔
+        (flowOut (deleteEdge G e) f' u + flowOut (deleteEdge G e) f' v =
+          flowIn (deleteEdge G e) f' u + flowIn (deleteEdge G e) f' v) ∧
+        (∀ w : V, w ≠ u → w ≠ v →
+          flowOut (deleteEdge G e) f' w = flowIn (deleteEdge G e) f' w) := by
+    have hqvu : Quotient.mk (connSetoid G {e}) v = Quotient.mk (connSetoid G {e}) u :=
+      Quotient.sound ((heconn_sing v u).mpr (Or.inr (Or.inr ⟨rfl, rfl⟩)))
+    constructor
+    · intro hkir
+      refine ⟨by have h := hkir (Quotient.mk _ u); rwa [hq_out_uv, hq_in_uv] at h,
+        fun w hwu hwv => by
+          have h := hkir (Quotient.mk _ w)
+          rwa [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv] at h⟩
+    · rintro ⟨huv_k, hother⟩ q
+      refine Quotient.inductionOn q fun w => ?_
+      by_cases hwu : w = u
+      · subst hwu
+        rwa [hq_out_uv, hq_in_uv]
+      · by_cases hwv : w = v
+        · subst hwv
+          rwa [hqvu, hq_out_uv, hq_in_uv]
+        · rw [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv]
+          exact hother w hwu hwv
   let δ (f' : {e' : E // e' ≠ e} → H) : H :=
     flowIn (deleteEdge G e) f' u - flowOut (deleteEdge G e) f' u
   have hpart : univ.filter (IsNowhereZeroFlow (H := H) (contractEdge G e)) =
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' = 0) ∪
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' ≠ 0) := by
-    ext f'; simp only [mem_union, mem_filter, mem_univ, true_and]; tauto
+    ext f'
+    simp only [mem_union, mem_filter, mem_univ, true_and]
+    tauto
   have hdisj : Disjoint
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' = 0)
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' ≠ 0) := by
-    rw [Finset.disjoint_left]; intro f' h1 h2
-    exact (mem_filter.mp h2).right.right (mem_filter.mp h1).right.right
+    rw [Finset.disjoint_left]
+    intro f' h1 h2
+    exact (mem_filter.mp h2).2.2 (mem_filter.mp h1).2.2
   have hdel_eq :
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' = 0) =
         univ.filter (IsNowhereZeroFlow (H := H) (deleteEdge G e)) := by
@@ -3031,47 +3007,30 @@ private theorem card_nowhereZeroFlows_isOrdinary [Fintype V] [DecidableEq V] [Fi
     simp only [mem_filter, mem_univ, true_and]
     constructor
     · rintro ⟨⟨hkir, hnz⟩, hδ⟩
-      refine ⟨fun w => ?_, hnz⟩
-      change flowOut (deleteEdge G e) f' w = flowIn (deleteEdge G e) f' w
-      have hδ' : flowOut (deleteEdge G e) f' u = flowIn (deleteEdge G e) f' u :=
+      obtain ⟨huv_k, hother⟩ := (hkir_con_iff f').mp hkir
+      have hu : flowOut (deleteEdge G e) f' u = flowIn (deleteEdge G e) f' u :=
         (sub_eq_zero.mp hδ).symm
+      refine ⟨fun w => ?_, hnz⟩
       by_cases hwu : w = u
-      · subst hwu; exact hδ'
+      · exact hwu ▸ hu
       · by_cases hwv : w = v
-        · subst hwv
-          have huv_k := hkir (Quotient.mk _ u)
-          change flowOut (contractEdge G e) f' (Quotient.mk _ u) =
-            flowIn (contractEdge G e) f' (Quotient.mk _ u) at huv_k
-          rw [hq_out_uv, hq_in_uv, hδ'] at huv_k
-          exact add_left_cancel huv_k
-        · have hw_k := hkir (Quotient.mk _ w)
-          change flowOut (contractEdge G e) f' (Quotient.mk _ w) =
-            flowIn (contractEdge G e) f' (Quotient.mk _ w) at hw_k
-          rwa [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv] at hw_k
+        · rw [hu] at huv_k
+          exact hwv ▸ add_left_cancel huv_k
+        · exact hother w hwu hwv
     · rintro ⟨hkir, hnz⟩
-      refine ⟨⟨fun q => Quotient.inductionOn q fun w => ?_, hnz⟩, sub_eq_zero.mpr (hkir u).symm⟩
-      change flowOut (contractEdge G e) f' (Quotient.mk _ w) =
-        flowIn (contractEdge G e) f' (Quotient.mk _ w)
-      by_cases hwu : w = u
-      · subst hwu; rw [hq_out_uv, hq_in_uv]
-        exact congrArg₂ (· + ·) (hkir u) (hkir v)
-      · by_cases hwv : w = v
-        · subst hwv
-          have hq : Quotient.mk (connSetoid G {e}) v = Quotient.mk (connSetoid G {e}) u :=
-            Quotient.sound ((heconn_sing v u).mpr (Or.inr (Or.inr ⟨rfl, rfl⟩)))
-          rw [hq, hq_out_uv, hq_in_uv]
-          exact congrArg₂ (· + ·) (hkir u) (hkir v)
-        · rw [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv]; exact hkir w
+      exact ⟨⟨(hkir_con_iff f').mpr ⟨congrArg₂ (· + ·) (hkir u) (hkir v),
+          fun w _ _ => hkir w⟩, hnz⟩, sub_eq_zero.mpr (hkir u).symm⟩
   have hG_card :
       (univ.filter fun f' => IsNowhereZeroFlow (contractEdge G e) f' ∧ δ f' ≠ 0).card =
         (univ.filter (IsNowhereZeroFlow (H := H) G)).card := by
     refine Finset.card_bij
       (fun f' _ => fun x : E => if hx : x = e then δ f' else f' ⟨x, hx⟩)
       (fun f' hf' => by
-        obtain ⟨⟨hkir, hnz⟩, hδ⟩ := (mem_filter.mp hf').right
+        obtain ⟨⟨hkir, hnz⟩, hδ⟩ := (mem_filter.mp hf').2
+        obtain ⟨huv_k, hother⟩ := (hkir_con_iff f').mp hkir
         have hres : (fun x : {e' : E // e' ≠ e} =>
-            if hx : x.val = e then δ f' else f' ⟨x.val, hx⟩) = f' := by
-          funext ⟨x, hx⟩; simp [hx]
+            if hx : x.val = e then δ f' else f' ⟨x.val, hx⟩) = f' :=
+          funext fun ⟨_, hx⟩ => by simp [hx]
         rw [mem_filter]
         refine ⟨mem_univ _, fun w => ?_, fun x => if hx : x = e then by simp [hx, hδ] else by
             simp [hx, hnz ⟨x, hx⟩]⟩
@@ -3084,12 +3043,7 @@ private theorem card_nowhereZeroFlows_isOrdinary [Fintype V] [DecidableEq V] [Fi
           abel
         · by_cases hwv : w = v
           · subst hwv
-            simp only [huv, ↓reduceIte, zero_add]
-            have huv_k := hkir (Quotient.mk _ u)
-            change flowOut (contractEdge G e) f' (Quotient.mk _ u) =
-              flowIn (contractEdge G e) f' (Quotient.mk _ u) at huv_k
-            rw [hq_out_uv, hq_in_uv] at huv_k
-            dsimp only [δ]
+            simp only [huv, ↓reduceIte, zero_add, δ]
             exact eq_add_of_sub_eq (by
               calc flowOut (deleteEdge G e) f' v - flowIn (deleteEdge G e) f' v
                   = (flowOut (deleteEdge G e) f' u + flowOut (deleteEdge G e) f' v) -
@@ -3097,66 +3051,30 @@ private theorem card_nowhereZeroFlows_isOrdinary [Fintype V] [DecidableEq V] [Fi
                 _ = (flowIn (deleteEdge G e) f' u + flowIn (deleteEdge G e) f' v) -
                       flowOut (deleteEdge G e) f' u - flowIn (deleteEdge G e) f' v := by rw [huv_k]
                 _ = flowIn (deleteEdge G e) f' u - flowOut (deleteEdge G e) f' u := by abel)
-          · have h1 : ¬ u = w := Ne.symm hwu
-            have h2 : ¬ v = w := Ne.symm hwv
-            simp only [h1, h2, ↓reduceIte, zero_add]
-            have hw_k := hkir (Quotient.mk _ w)
-            change flowOut (contractEdge G e) f' (Quotient.mk _ w) =
-              flowIn (contractEdge G e) f' (Quotient.mk _ w) at hw_k
-            rwa [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv] at hw_k)
-      (fun f₁ _ f₂ _ h => by
-        funext ⟨x, hx⟩
-        have := congrFun h x
-        simpa [hx] using this)
+          · simp only [Ne.symm hwu, Ne.symm hwv, ↓reduceIte, zero_add]
+            exact hother w hwu hwv)
+      (fun f₁ _ f₂ _ h => funext fun ⟨x, hx⟩ => by simpa [hx] using congrFun h x)
       (fun f hf => by
-        obtain ⟨hkir, hnz⟩ := (mem_filter.mp hf).right
+        obtain ⟨hkir, hnz⟩ := (mem_filter.mp hf).2
         let f' : {e' : E // e' ≠ e} → H := fun x => f x.val
-        have hfe : f e = δ f' := by
-          have hu := hkir u
-          change flowOut G f u = flowIn G f u at hu
-          rw [hout_G f u, hin_G f u] at hu
-          simp only [↓reduceIte, huv.symm, zero_add] at hu
-          exact eq_sub_of_add_eq hu
-        refine ⟨f', mem_filter.mpr ⟨mem_univ _, ⟨fun q => Quotient.inductionOn q fun w => ?_,
+        have hkir_w (w : V) :
+            (if u = w then f e else 0) + flowOut (deleteEdge G e) f' w =
+              (if v = w then f e else 0) + flowIn (deleteEdge G e) f' w := by
+          have hw := hkir w
+          change flowOut G f w = flowIn G f w at hw
+          rwa [hout_G f w, hin_G f w] at hw
+        have hu := hkir_w u
+        have hv := hkir_w v
+        simp only [↓reduceIte, huv, huv.symm, zero_add] at hu hv
+        have hfe : f e = δ f' := eq_sub_of_add_eq hu
+        refine ⟨f', mem_filter.mpr ⟨mem_univ _, ⟨(hkir_con_iff f').mpr ⟨?_, fun w hwu hwv => ?_⟩,
             fun x => hnz x.val⟩, hfe ▸ hnz e⟩,
           funext fun x => by split_ifs with hx <;> simp [hx, hfe, f']⟩
-        change flowOut (contractEdge G e) f' (Quotient.mk _ w) =
-          flowIn (contractEdge G e) f' (Quotient.mk _ w)
-        by_cases hwu : w = u
-        · subst hwu
-          rw [hq_out_uv, hq_in_uv]
-          have hu := hkir u; have hv := hkir v
-          change flowOut G f u = flowIn G f u at hu
-          change flowOut G f v = flowIn G f v at hv
-          rw [hout_G f u, hin_G f u] at hu
-          rw [hout_G f v, hin_G f v] at hv
-          simp only [↓reduceIte, huv, huv.symm, zero_add] at hu hv
-          calc flowOut (deleteEdge G e) f' u + flowOut (deleteEdge G e) f' v
+        · calc flowOut (deleteEdge G e) f' u + flowOut (deleteEdge G e) f' v
               = flowOut (deleteEdge G e) f' u + (f e + flowIn (deleteEdge G e) f' v) := by rw [hv]
             _ = (f e + flowOut (deleteEdge G e) f' u) + flowIn (deleteEdge G e) f' v := by abel
             _ = flowIn (deleteEdge G e) f' u + flowIn (deleteEdge G e) f' v := by rw [hu]
-        · by_cases hwv : w = v
-          · subst hwv
-            have hq : Quotient.mk (connSetoid G {e}) v = Quotient.mk (connSetoid G {e}) u :=
-              Quotient.sound ((heconn_sing v u).mpr (Or.inr (Or.inr ⟨rfl, rfl⟩)))
-            rw [hq, hq_out_uv, hq_in_uv]
-            have hu := hkir u; have hv := hkir v
-            change flowOut G f u = flowIn G f u at hu
-            change flowOut G f v = flowIn G f v at hv
-            rw [hout_G f u, hin_G f u] at hu
-            rw [hout_G f v, hin_G f v] at hv
-            simp only [↓reduceIte, huv, huv.symm, zero_add] at hu hv
-            calc flowOut (deleteEdge G e) f' u + flowOut (deleteEdge G e) f' v
-                = flowOut (deleteEdge G e) f' u + (f e + flowIn (deleteEdge G e) f' v) := by rw [hv]
-              _ = (f e + flowOut (deleteEdge G e) f' u) + flowIn (deleteEdge G e) f' v := by abel
-              _ = flowIn (deleteEdge G e) f' u + flowIn (deleteEdge G e) f' v := by rw [hu]
-          · rw [hq_out_other f' hwu hwv, hq_in_other f' hwu hwv]
-            have hw := hkir w
-            change flowOut G f w = flowIn G f w at hw
-            rw [hout_G f w, hin_G f w] at hw
-            have h1 : ¬ u = w := Ne.symm hwu
-            have h2 : ¬ v = w := Ne.symm hwv
-            simpa only [h1, h2, ↓reduceIte, zero_add] using hw)
+        · simpa only [Ne.symm hwu, Ne.symm hwv, ↓reduceIte, zero_add] using hkir_w w)
   have hsum_card :
       (univ.filter (IsNowhereZeroFlow (H := H) (contractEdge G e))).card =
         (univ.filter (IsNowhereZeroFlow (H := H) (deleteEdge G e))).card +
@@ -3412,43 +3330,21 @@ theorem exists_intNowhereZeroKFlow_iff [Fintype V] [DecidableEq V] [Fintype E]
             (flowOut G g'' w - flowOut G g' w) - (flowIn G g'' w - flowIn G g' w) := by
           dsimp only [exc]; abel
         rw [hdiff_out, hdiff_in] at hstep
-        cases fwd
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hends hstep
-          have hfst : (G.ends e).fst = b := (Prod.ext_iff.mp hends).left
-          have hsnd : (G.ends e).snd = a := (Prod.ext_iff.mp hends).right
-          rw [hfst, hsnd] at hstep
-          have h1 : (b = w) ↔ (w = b) := eq_comm
-          have h2 : (a = w) ↔ (w = a) := eq_comm
-          simp only [h1, h2] at hstep
-          split_ifs at hstep ⊢ <;> linarith
-        · simp only [↓reduceIte] at hends hstep
-          have hfst : (G.ends e).fst = a := (Prod.ext_iff.mp hends).left
-          have hsnd : (G.ends e).snd = b := (Prod.ext_iff.mp hends).right
-          rw [hfst, hsnd] at hstep
-          have h1 : (a = w) ↔ (w = a) := eq_comm
-          have h2 : (b = w) ↔ (w = b) := eq_comm
-          simp only [h1, h2] at hstep
-          split_ifs at hstep ⊢ <;> linarith
-      -- Convert `ReflTransGen Res s t` into a shortest simple edge-disjoint walk and push `k`.
+        have heq_w : ∀ x : V, (x = w) ↔ (w = x) := fun _ => eq_comm
+        cases fwd <;>
+          (simp only [Bool.false_eq_true, ↓reduceIte] at hends hstep
+           rw [(Prod.ext_iff.mp hends).1, (Prod.ext_iff.mp hends).2] at hstep
+           simp only [heq_w] at hstep
+           split_ifs at hstep ⊢ <;> linarith)
+      -- Push `k` units along a simple (`Nodup`) residual chain, tracking untouched edges.
       have hwalk_push :
-          ∀ (L : ℕ) (a b : V),
-            (∃ vs : List V, vs.length = L + 1 ∧ vs.head? = some a ∧ vs.getLast? = some b ∧
-              vs.Nodup ∧ vs.IsChain Res) →
-            ∃ f' : E → ℤ,
-              (∀ e : E, f' e ≠ 0 ∧ (f' e).natAbs < k) ∧
-              (∀ w : V, exc f' w =
-                exc f w - (if w = a then (k : ℤ) else 0) + (if w = b then (k : ℤ) else 0)) := by
-        -- Prove a stronger form tracking the untouched edges outside the simple path.
-        suffices ∀ (vs : List V) (a b : V),
+          ∀ (vs : List V) (a b : V),
             vs.head? = some a → vs.getLast? = some b → vs.Nodup → vs.IsChain Res →
             ∃ f' : E → ℤ,
               (∀ e : E, f' e ≠ 0 ∧ (f' e).natAbs < k) ∧
               (∀ e : E, ((G.ends e).fst ∉ vs ∨ (G.ends e).snd ∉ vs) → f' e = f e) ∧
               (∀ w : V, exc f' w =
-                exc f w - (if w = a then (k : ℤ) else 0) + (if w = b then (k : ℤ) else 0)) from
-          fun _ a b ⟨vs, _, h1, h2, h3, h4⟩ => by
-            obtain ⟨f', hf1, _, hf3⟩ := this vs a b h1 h2 h3 h4
-            exact ⟨f', hf1, hf3⟩
+                exc f w - (if w = a then (k : ℤ) else 0) + (if w = b then (k : ℤ) else 0)) := by
         intro vs
         induction vs with
         | nil => intro a _ h; simp at h
@@ -3465,154 +3361,68 @@ theorem exists_intNowhereZeroKFlow_iff [Fintype V] [DecidableEq V] [Fintype E]
             rw [List.nodup_cons] at hnd
             rw [List.isChain_cons_cons] at hch
             have hlast' : (y :: ys).getLast? = some b := by simpa using hlast
-            obtain ⟨f₁, hf1_bd, hf1_eq, hf1_exc⟩ := ih y b rfl hlast' hnd.right hch.right
-            obtain ⟨e, he_res⟩ := hch.left
-            have he_untouched : f₁ e = f e := by
-              refine hf1_eq e ?_
-              rcases he_res with ⟨hends, _⟩ | ⟨hends, _⟩
-              · exact Or.inl (by rw [(Prod.ext_iff.mp hends).left]; exact hnd.left)
-              · exact Or.inr (by rw [(Prod.ext_iff.mp hends).right]; exact hnd.left)
-            rcases he_res with ⟨hends, hpos⟩ | ⟨hends, hneg⟩
-            · obtain ⟨hbd_e, hexc⟩ := hpush_one f₁ e x y true hends
-                (by simpa [he_untouched] using hpos) (hf1_bd e).right
-              simp only [↓reduceIte] at hbd_e hexc
-              refine ⟨Function.update f₁ e (f₁ e - (k : ℤ)),
-                fun e' => if h : e' = e then h ▸ hbd_e else by
-                  rw [Function.update_of_ne h]; exact hf1_bd e',
-                fun e' he' => ?_, fun w => ?_⟩
-              · have hne : e' ≠ e := by
-                  intro hEq
-                  have h1 : (G.ends e').fst = x := hEq ▸ (Prod.ext_iff.mp hends).left
-                  have h2 : (G.ends e').snd = y := hEq ▸ (Prod.ext_iff.mp hends).right
-                  rcases he' with h | h
-                  · exact h (h1 ▸ List.mem_cons_self)
-                  · exact h (h2 ▸ List.mem_cons_of_mem x List.mem_cons_self)
-                rw [Function.update_of_ne hne]
-                exact hf1_eq e' (he'.imp (fun h hm => h (List.mem_cons_of_mem x hm))
-                  (fun h hm => h (List.mem_cons_of_mem x hm)))
-              · rw [hexc w, hf1_exc w]; abel
-            · obtain ⟨hbd_e, hexc⟩ := hpush_one f₁ e x y false hends
-                (by simpa [he_untouched] using hneg) (hf1_bd e).right
-              simp only [Bool.false_eq_true, ↓reduceIte] at hbd_e hexc
-              refine ⟨Function.update f₁ e (f₁ e + (k : ℤ)),
-                fun e' => if h : e' = e then h ▸ hbd_e else by
-                  rw [Function.update_of_ne h]; exact hf1_bd e',
-                fun e' he' => ?_, fun w => ?_⟩
-              · have hne : e' ≠ e := by
-                  intro hEq
-                  have h1 : (G.ends e').fst = y := hEq ▸ (Prod.ext_iff.mp hends).left
-                  have h2 : (G.ends e').snd = x := hEq ▸ (Prod.ext_iff.mp hends).right
-                  rcases he' with h | h
-                  · exact h (h1 ▸ List.mem_cons_of_mem x List.mem_cons_self)
-                  · exact h (h2 ▸ List.mem_cons_self)
-                rw [Function.update_of_ne hne]
-                exact hf1_eq e' (he'.imp (fun h hm => h (List.mem_cons_of_mem x hm))
-                  (fun h hm => h (List.mem_cons_of_mem x hm)))
-              · rw [hexc w, hf1_exc w]; abel
-      -- Extract a simple (`Nodup`) residual chain from `s` to `t`.
-      have hchain_all : ∀ v : V, Relation.ReflTransGen Res s v →
-          ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some v ∧ vs.IsChain Res := by
+            obtain ⟨f₁, hf1_bd, hf1_eq, hf1_exc⟩ := ih y b rfl hlast' hnd.2 hch.2
+            obtain ⟨e, he_res⟩ := hch.1
+            have he_untouched : f₁ e = f e := hf1_eq e (he_res.elim
+              (fun h => Or.inl (by rw [(Prod.ext_iff.mp h.1).1]; exact hnd.1))
+              (fun h => Or.inr (by rw [(Prod.ext_iff.mp h.1).2]; exact hnd.1)))
+            obtain ⟨fwd, hends, hsign⟩ : ∃ fwd : Bool,
+                (if fwd then G.ends e = (x, y) else G.ends e = (y, x)) ∧
+                (if fwd then 0 < f₁ e else f₁ e < 0) :=
+              he_res.elim
+                (fun ⟨h, hp⟩ => ⟨true, h, by simpa [he_untouched] using hp⟩)
+                (fun ⟨h, hn⟩ => ⟨false, h, by simpa [he_untouched] using hn⟩)
+            obtain ⟨hbd_e, hexc⟩ := hpush_one f₁ e x y fwd hends hsign (hf1_bd e).2
+            refine ⟨Function.update f₁ e (if fwd then f₁ e - (k : ℤ) else f₁ e + (k : ℤ)),
+              fun e' => if h : e' = e then h ▸ hbd_e else by
+                rw [Function.update_of_ne h]
+                exact hf1_bd e',
+              fun e' he' => ?_, fun w => by rw [hexc w, hf1_exc w]; abel⟩
+            have hne : e' ≠ e := by
+              rintro rfl
+              cases fwd <;> simp only [Bool.false_eq_true, ↓reduceIte] at hends <;>
+                rcases he' with h | h <;>
+                [exact h ((Prod.ext_iff.mp hends).1 ▸ List.mem_cons_of_mem x List.mem_cons_self);
+                 exact h ((Prod.ext_iff.mp hends).2 ▸ List.mem_cons_self);
+                 exact h ((Prod.ext_iff.mp hends).1 ▸ List.mem_cons_self);
+                 exact h ((Prod.ext_iff.mp hends).2 ▸ List.mem_cons_of_mem x List.mem_cons_self)]
+            rw [Function.update_of_ne hne]
+            exact hf1_eq e' (he'.imp (fun h hm => h (List.mem_cons_of_mem x hm))
+              (fun h hm => h (List.mem_cons_of_mem x hm)))
+      -- Extract a simple (`Nodup`) residual chain from `s` to `t` directly by induction.
+      have hsimple_chain : ∀ v : V, Relation.ReflTransGen Res s v →
+          ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some v ∧ vs.Nodup ∧
+            vs.IsChain Res := by
         intro v hrt
         induction hrt with
-        | refl => exact ⟨[s], rfl, rfl, List.isChain_singleton s⟩
+        | refl => exact ⟨[s], rfl, rfl, List.nodup_singleton s, List.isChain_singleton s⟩
         | @tail b c _ hbc ih =>
-          obtain ⟨vs, hhd, hlt, hch⟩ := ih
-          refine ⟨vs ++ [c], ?_, by simp, ?_⟩
-          · cases vs with
-            | nil => simp at hhd
-            | cons a rest => simpa using hhd
-          · rw [List.isChain_append]
-            refine ⟨hch, List.isChain_singleton c, fun x hx y hy => ?_⟩
-            rw [hlt, Option.mem_def, Option.some.injEq] at hx
-            simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hy
-            subst hx; subst hy; exact hbc
-      have hchain_ex : ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some t ∧
-          vs.IsChain Res := hchain_all t (mem_filter.mp htR).right
-      -- Shorten to minimal-length chain, which must be `Nodup`.
-      let Lmin := Nat.find (⟨hchain_ex.choose.length, hchain_ex.choose,
-        hchain_ex.choose_spec.left, hchain_ex.choose_spec.right.left,
-        hchain_ex.choose_spec.right.right, rfl⟩ :
-        ∃ L, ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some t ∧
-          vs.IsChain Res ∧ vs.length = L)
-      obtain ⟨vs, hhd, hlt, hch, hlen⟩ :=
-        Nat.find_spec (⟨hchain_ex.choose.length, hchain_ex.choose,
-          hchain_ex.choose_spec.left, hchain_ex.choose_spec.right.left,
-          hchain_ex.choose_spec.right.right, rfl⟩ :
-          ∃ L, ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some t ∧
-            vs.IsChain Res ∧ vs.length = L)
-      have hnd : vs.Nodup := by
-        rw [List.nodup_iff_injective_getElem]
-        have hcut : ∀ i j : Fin vs.length, vs[i.val] = vs[j.val] → i.val < j.val → False := by
-          intro i j hij hlt_ij
-          let vs' := vs.take i.val ++ vs.drop j.val
-          have hlen_lt : vs'.length < vs.length := by
-            dsimp only [vs']
-            rw [List.length_append, List.length_take, List.length_drop]
-            have := i.isLt; have := j.isLt; omega
-          have hhd' : vs'.head? = some s := by
-            dsimp only [vs']
-            by_cases hi0 : i.val = 0
-            · simp only [hi0, List.take_zero, List.nil_append]
-              rw [List.head?_drop, List.getElem?_eq_getElem j.isLt, ← hij]
-              have h0 : vs[0]'(by have := i.isLt; omega) = s := by
-                rw [← Option.some_inj, ← List.getElem?_eq_getElem (by have := i.isLt; omega),
-                  ← List.head?_eq_getElem?]
-                exact hhd
-              simpa [hi0] using congrArg some h0
-            · have htake_ne : vs.take i.val ≠ [] := by
-                intro hnil
-                have hlen0 := congrArg List.length hnil
-                rw [List.length_take, List.length_nil] at hlen0
-                have := i.isLt; omega
-              rw [List.head?_append_of_ne_nil _ htake_ne, List.head?_take]
-              simp [hi0, hhd]
-          have hlt' : vs'.getLast? = some t := by
-            dsimp only [vs']
-            have hdrop_ne : vs.drop j.val ≠ [] := by
-              simp only [ne_eq, List.drop_eq_nil_iff, not_le]; exact j.isLt
-            rw [List.getLast?_append_of_ne_nil _ hdrop_ne, List.getLast?_drop]
-            have hnot : ¬ vs.length ≤ j.val := not_le.mpr j.isLt
-            simp [hnot, hlt]
-          have hch' : vs'.IsChain Res := by
-            dsimp only [vs']
-            rw [List.isChain_append]
-            refine ⟨hch.take i.val, hch.drop j.val, fun x hx y hy => ?_⟩
-            have hi_pos : 0 < i.val := by
-              by_contra h0; simp [Nat.eq_zero_of_not_pos h0] at hx
-            have hx_eq : x = vs[i.val - 1]'(by have := i.isLt; omega) := by
-              rw [List.getLast?_eq_getElem?] at hx
-              have hlen_t : (vs.take i.val).length = i.val := by
-                rw [List.length_take]; exact Nat.min_eq_left (Nat.le_of_lt i.isLt)
-              rw [hlen_t, List.getElem?_take_of_lt (by omega),
-                List.getElem?_eq_getElem (by have := i.isLt; omega),
-                Option.mem_def, Option.some.injEq] at hx
-              exact hx.symm
-            have hy_eq : y = vs[j.val] := by
-              rw [List.head?_drop, List.getElem?_eq_getElem j.isLt, Option.mem_def,
-                Option.some.injEq] at hy
-              exact hy.symm
-            rw [hx_eq, hy_eq, ← hij]
-            have hrel := List.isChain_iff_getElem.mp hch (i.val - 1) (by have := i.isLt; omega)
-            have hidx : i.val - 1 + 1 = i.val := by omega
-            simpa only [hidx] using hrel
-          have hmin := Nat.find_min' (⟨hchain_ex.choose.length, hchain_ex.choose,
-            hchain_ex.choose_spec.left, hchain_ex.choose_spec.right.left,
-            hchain_ex.choose_spec.right.right, rfl⟩ :
-            ∃ L, ∃ vs : List V, vs.head? = some s ∧ vs.getLast? = some t ∧
-              vs.IsChain Res ∧ vs.length = L) ⟨vs', hhd', hlt', hch', rfl⟩
-          omega
-        intro i j hij
-        by_contra hne
-        have hval_ne : i.val ≠ j.val := Fin.val_ne_of_ne hne
-        rcases lt_or_gt_of_ne hval_ne with hlt_ij | hgt_ij
-        · exact hcut i j hij hlt_ij
-        · exact hcut j i hij.symm hgt_ij
-      have hvs_len : ∃ L, vs.length = L + 1 := by
-        cases vs with
-        | nil => simp at hhd
-        | cons a rest => exact ⟨rest.length, rfl⟩
-      obtain ⟨L, hL⟩ := hvs_len
-      obtain ⟨f', hf'_bd, hf'_exc⟩ := hwalk_push L s t ⟨vs, hL, hhd, hlt, hnd, hch⟩
+          obtain ⟨vs, hhd, hlt, hnd, hch⟩ := ih
+          by_cases hc : c ∈ vs
+          · obtain ⟨i, hi, hvi⟩ := List.getElem_of_mem hc
+            refine ⟨vs.take (i + 1), ?_, ?_, hnd.take, hch.take (i + 1)⟩
+            · rw [List.head?_take]
+              simp [hhd]
+            · rw [List.getLast?_eq_getElem?, List.length_take, Nat.min_eq_left hi,
+                Nat.succ_sub_one, List.getElem?_take_of_lt (Nat.lt_succ_self i),
+                List.getElem?_eq_getElem hi, hvi]
+          · refine ⟨vs ++ [c], ?_, by simp, ?_, ?_⟩
+            · cases vs with
+              | nil => simp at hhd
+              | cons _ _ => simpa using hhd
+            · rw [List.nodup_append]
+              exact ⟨hnd, List.nodup_singleton c, fun x hx y hy => by
+                rw [List.mem_singleton.mp hy]
+                exact fun h => hc (h ▸ hx)⟩
+            · rw [List.isChain_append]
+              refine ⟨hch, List.isChain_singleton c, fun x hx y hy => ?_⟩
+              rw [hlt, Option.mem_def, Option.some.injEq] at hx
+              simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hy
+              subst hx
+              subst hy
+              exact hbc
+      obtain ⟨vs, hhd, hlt, hnd, hch⟩ := hsimple_chain t (mem_filter.mp htR).2
+      obtain ⟨f', hf'_bd, _, hf'_exc⟩ := hwalk_push vs s t hhd hlt hnd hch
       have hf'_valid : Valid f' := by
         refine ⟨hf'_bd, fun w => ?_⟩
         rw [hf'_exc w]
@@ -4210,27 +4020,31 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
                   refine Prod.ext (funext fun a => funext fun b => ?_) hc_eq
                   have hd := congrFun (congrFun hD_eq a) b
                   dsimp only [dropUV, addDir] at hd ⊢
-                  rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                  · by_cases h1 : a = u ∧ b = v
-                    · rcases h1 with ⟨rfl, rfl⟩; simpa using ht
-                    · by_cases h2 : a = v ∧ b = u
-                      · rcases h2 with ⟨rfl, rfl⟩; simp [huv.symm, hba_f, hnouv.right]
-                      · simp only [h1, h2, or_self, ↓reduceIte] at hd ⊢; exact hd
-                  · by_cases h2 : a = v ∧ b = u
-                    · rcases h2 with ⟨rfl, rfl⟩; simpa using ht
-                    · by_cases h1 : a = u ∧ b = v
-                      · rcases h1 with ⟨rfl, rfl⟩; simp [huv, hba_f, hnouv.left]
-                      · simp only [h1, h2, or_self, ↓reduceIte] at hd ⊢; exact hd
+                  by_cases h1 : a = a₀ ∧ b = b₀
+                  · rcases h1 with ⟨rfl, rfl⟩
+                    simpa using ht
+                  · by_cases h2 : a = b₀ ∧ b = a₀
+                    · rcases h2 with ⟨rfl, rfl⟩
+                      rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+                        simp [huv, huv.symm, hba_f, hnouv.1, hnouv.2]
+                    · have hnotuv : ¬ ((a = u ∧ b = v) ∨ (a = v ∧ b = u)) := by
+                        rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto
+                      simp only [hnotuv, h1, ↓reduceIte] at hd ⊢
+                      exact hd
                 rcases hq.left.left e with huv_t | hvu_t
                 · have hq_eq := hrec u v (Or.inl ⟨rfl, rfl⟩) huv_t
-                  rw [hq_eq] at hq ⊢; exact Or.inl (by simp [hq])
+                  rw [hq_eq] at hq ⊢
+                  exact Or.inl (by simp [hq])
                 · have hq_eq := hrec v u (Or.inr ⟨rfl, rfl⟩) hvu_t
-                  rw [hq_eq] at hq ⊢; exact Or.inr (by simp [hq])
+                  rw [hq_eq] at hq ⊢
+                  exact Or.inr (by simp [hq])
               · rintro (h | h) <;> split_ifs at h with hcompat
-                · rw [mem_singleton] at h; subst h
+                · rw [mem_singleton] at h
+                  subst h
                   exact ⟨hcompat, Prod.ext (hdrop_add u v (Or.inl ⟨rfl, rfl⟩)) rfl⟩
                 · exact absurd h (notMem_empty _)
-                · rw [mem_singleton] at h; subst h
+                · rw [mem_singleton] at h
+                  subst h
                   exact ⟨hcompat, Prod.ext (hdrop_add v u (Or.inr ⟨rfl, rfl⟩)) rfl⟩
                 · exact absurd h (notMem_empty _)
             have hne_pair : (addDir u v p.fst, p.snd) ≠ (addDir v u p.fst, p.snd) := fun h => by
@@ -4245,12 +4059,11 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
             rw [hsub_fiber, card_union_of_disjoint hdisj_f]
             have hcard_ite : ∀ {P Q : Prop} [Decidable P] [Decidable Q]
                 (x : (W → W → Bool) × (W → Fin k)),
-                (P ↔ Q) → (if P then ({x} : Finset _) else ∅).card = if Q then 1 else 0 := by
-              intro P Q _ _ x hPQ
-              by_cases hP : P
-              · simp [hP, hPQ.mp hP]
-              · have hQ : ¬ Q := fun h => hP (hPQ.mpr h)
-                simp [hP, hQ]
+                (P ↔ Q) → (if P then ({x} : Finset _) else ∅).card = if Q then 1 else 0 :=
+              fun {P Q} _ _ x hPQ => by
+                by_cases hP : P
+                · simp [hP, hPQ.mp hP]
+                · simp [hP, mt hPQ.mpr hP]
             rw [hcard_ite _ (hdel_ext_uv p hp), hcard_ite _ (hdel_ext_vu p hp)]
             have hnot_both_tr : ¬ (Relation.TransGen (fun a b => p.fst a b = true) u v ∧
                 Relation.TransGen (fun a b => p.fst a b = true) v u) := fun ⟨h1, h2⟩ =>
@@ -4307,12 +4120,10 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
                 Relation.TransGen (fun x y => Dq x y = true) q₁ q₂ →
                 (∃ a b : W, Quotient.mk _ a = q₁ ∧ Quotient.mk _ b = q₂ ∧
                   Relation.TransGen (fun x y => p.fst x y = true) a b) ∨
-                ((∃ a : W, Quotient.mk _ a = q₁ ∧
-                  (Relation.TransGen (fun x y => p.fst x y = true) a u ∨
-                   Relation.TransGen (fun x y => p.fst x y = true) a v)) ∧
-                 (∃ b : W, Quotient.mk _ b = q₂ ∧
-                  (Relation.TransGen (fun x y => p.fst x y = true) u b ∨
-                   Relation.TransGen (fun x y => p.fst x y = true) v b))) := by
+                ((∃ a w : W, Quotient.mk _ a = q₁ ∧ (w = u ∨ w = v) ∧
+                  Relation.TransGen (fun x y => p.fst x y = true) a w) ∧
+                 (∃ b w : W, Quotient.mk _ b = q₂ ∧ (w = u ∨ w = v) ∧
+                  Relation.TransGen (fun x y => p.fst x y = true) w b)) := by
             intro Dq q₁ q₂ htr
             induction htr with
             | single h12 =>
@@ -4322,25 +4133,23 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
             | @tail qm q₂ _ hm2 ih =>
               simp only [Dq, toQ, decide_eq_true_eq] at hm2
               obtain ⟨c, d, hc, hd, hcd⟩ := hm2
-              rcases ih with ⟨a, b, ha, hb, hab⟩ | ⟨hstart, ⟨b, hb, h_uv_b⟩⟩
-              · have hbc : EdgeConn G {e} b c := Quotient.exact (hb.trans hc.symm)
-                rcases (heconn_sing b c).mp hbc with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+              rcases ih with ⟨a, b, ha, hb, hab⟩ | ⟨hstart, ⟨b, w, hb, hw, hwb⟩⟩
+              · rcases (heconn_sing b c).mp (Quotient.exact (hb.trans hc.symm)) with
+                  rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
                 · exact Or.inl ⟨a, d, ha, hd, Relation.TransGen.tail hab hcd⟩
-                · exact Or.inr ⟨⟨a, ha, Or.inl hab⟩, ⟨d, hd, Or.inr (Relation.TransGen.single hcd)⟩⟩
-                · exact Or.inr ⟨⟨a, ha, Or.inr hab⟩, ⟨d, hd, Or.inl (Relation.TransGen.single hcd)⟩⟩
-              · have hbc : EdgeConn G {e} b c := Quotient.exact (hb.trans hc.symm)
-                rcases (heconn_sing b c).mp hbc with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                · rcases h_uv_b with hub | hvb
-                  · exact Or.inr ⟨hstart, ⟨d, hd, Or.inl (Relation.TransGen.tail hub hcd)⟩⟩
-                  · exact Or.inr ⟨hstart, ⟨d, hd, Or.inr (Relation.TransGen.tail hvb hcd)⟩⟩
-                · exact Or.inr ⟨hstart, ⟨d, hd, Or.inr (Relation.TransGen.single hcd)⟩⟩
-                · exact Or.inr ⟨hstart, ⟨d, hd, Or.inl (Relation.TransGen.single hcd)⟩⟩
+                · exact Or.inr ⟨⟨a, u, ha, .inl rfl, hab⟩, ⟨d, v, hd, .inr rfl, .single hcd⟩⟩
+                · exact Or.inr ⟨⟨a, v, ha, .inr rfl, hab⟩, ⟨d, u, hd, .inl rfl, .single hcd⟩⟩
+              · rcases (heconn_sing b c).mp (Quotient.exact (hb.trans hc.symm)) with
+                  rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+                · exact Or.inr ⟨hstart, ⟨d, w, hd, hw, Relation.TransGen.tail hwb hcd⟩⟩
+                · exact Or.inr ⟨hstart, ⟨d, v, hd, .inr rfl, .single hcd⟩⟩
+                · exact Or.inr ⟨hstart, ⟨d, u, hd, .inl rfl, .single hcd⟩⟩
           have hDq_acyc (p : (W → W → Bool) × (W → Fin k)) (hp : p ∈ Extra) :
               ∀ q : Quotient (connSetoid G {e}),
                 ¬ Relation.TransGen (fun x y => (toQ p hp).fst x y = true) q q := by
             intro q hq
             obtain ⟨hDel, _, hno_uv, hno_vu⟩ := mem_filter.mp hp
-            have hacyc := (mem_filter.mp hDel).right.left.right.right
+            have hacyc := (mem_filter.mp hDel).2.1.2.2
             have hno_pair : ∀ x y : W, (x = u ∨ x = v) → (y = u ∨ y = v) →
                 ¬ Relation.TransGen (fun a b => p.fst a b = true) x y := by
               rintro x y (rfl | rfl) (rfl | rfl)
@@ -4348,30 +4157,23 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
               · exact hno_uv
               · exact hno_vu
               · exact hacyc v
-            rcases hlift_q p hp q q hq with ⟨a, b, ha, hb, hab⟩ | ⟨⟨a, ha, ha_uv⟩, ⟨b, hb, h_uv_b⟩⟩
-            · have hrel : EdgeConn G {e} a b := Quotient.exact (ha.trans hb.symm)
-              rcases (heconn_sing a b).mp hrel with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+            rcases hlift_q p hp q q hq with
+              ⟨a, b, ha, hb, hab⟩ | ⟨⟨a, w₂, ha, hw₂, haw₂⟩, ⟨b, w₁, hb, hw₁, hw₁b⟩⟩
+            · rcases (heconn_sing a b).mp (Quotient.exact (ha.trans hb.symm)) with
+                rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
               · exact hacyc a hab
               · exact hno_uv hab
               · exact hno_vu hab
-            · have hrel : EdgeConn G {e} a b := Quotient.exact (ha.trans hb.symm)
-              rcases (heconn_sing a b).mp hrel with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-              · rcases h_uv_b with h1 | h1 <;> rcases ha_uv with h2 | h2
-                · exact hno_pair u u (Or.inl rfl) (Or.inl rfl) (h1.trans h2)
-                · exact hno_pair u v (Or.inl rfl) (Or.inr rfl) (h1.trans h2)
-                · exact hno_pair v u (Or.inr rfl) (Or.inl rfl) (h1.trans h2)
-                · exact hno_pair v v (Or.inr rfl) (Or.inr rfl) (h1.trans h2)
-              · rcases h_uv_b with h1 | h1
-                · exact hno_pair u v (Or.inl rfl) (Or.inr rfl) h1
-                · exact hno_pair v v (Or.inr rfl) (Or.inr rfl) h1
-              · rcases h_uv_b with h1 | h1
-                · exact hno_pair u u (Or.inl rfl) (Or.inl rfl) h1
-                · exact hno_pair v u (Or.inr rfl) (Or.inl rfl) h1
+            · rcases (heconn_sing a b).mp (Quotient.exact (ha.trans hb.symm)) with
+                rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+              · exact hno_pair w₁ w₂ hw₁ hw₂ (hw₁b.trans haw₂)
+              · exact hno_pair w₁ v hw₁ (.inr rfl) hw₁b
+              · exact hno_pair w₁ u hw₁ (.inl rfl) hw₁b
           have htoQ_mem : ∀ p (hp : p ∈ Extra),
               toQ p hp ∈ univ.filter (IsStanleyCompatible (contractEdge G e) (k := k)) := by
             intro p hp
             obtain ⟨hDel, _, _, _⟩ := mem_filter.mp hp
-            obtain ⟨⟨hcov, hadj, _⟩, hcomp⟩ := (mem_filter.mp hDel).right
+            obtain ⟨⟨hcov, hadj, _⟩, hcomp⟩ := (mem_filter.mp hDel).2
             rw [mem_filter]
             refine ⟨mem_univ _, ⟨fun x => ?_, fun q₁ q₂ h => ?_, hDq_acyc p hp⟩, fun q₁ q₂ h => ?_⟩
             · rcases hcov x with h1 | h2
@@ -4379,13 +4181,12 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
               · exact Or.inr (by simp only [toQ, decide_eq_true_eq]; exact ⟨_, _, rfl, rfl, h2⟩)
             · simp only [toQ, decide_eq_true_eq] at h
               obtain ⟨a, b, rfl, rfl, hab⟩ := h
-              rcases hadj a b hab with ⟨x, _, h1 | h2⟩
-              · refine ⟨x, mem_univ x, Or.inl (Prod.ext ?_ ?_)⟩
-                · exact congrArg (Quotient.mk _) (Prod.ext_iff.mp h1).left
-                · exact congrArg (Quotient.mk _) (Prod.ext_iff.mp h1).right
-              · refine ⟨x, mem_univ x, Or.inr (Prod.ext ?_ ?_)⟩
-                · exact congrArg (Quotient.mk _) (Prod.ext_iff.mp h2).left
-                · exact congrArg (Quotient.mk _) (Prod.ext_iff.mp h2).right
+              rcases hadj a b hab with ⟨x, _, hx⟩
+              refine ⟨x, mem_univ x, hx.imp
+                (fun h1 => Prod.ext (congrArg (Quotient.mk _) (Prod.ext_iff.mp h1).1)
+                  (congrArg (Quotient.mk _) (Prod.ext_iff.mp h1).2))
+                (fun h2 => Prod.ext (congrArg (Quotient.mk _) (Prod.ext_iff.mp h2).1)
+                  (congrArg (Quotient.mk _) (Prod.ext_iff.mp h2).2))⟩
             · simp only [toQ, decide_eq_true_eq] at h
               obtain ⟨a, b, rfl, rfl, hab⟩ := h
               exact hcomp a b hab

@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Arithmetic.IMMProjections
 import CslibFrontier.Computability.Circuit.Arithmetic.SumFlatten
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
@@ -1902,16 +1903,10 @@ private theorem evalTail_eq_zero_of_tensor_sum_eq_zero (K : Type u) [Field K] [F
     exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun d' _ => by ring
   have hP_zero : P = 0 := by
     by_contra hPne
-    have hinj : (Finset.univ : Finset K).image (quadEmbed K) ⊆ P.roots.toFinset := by
-      intro z hz
-      obtain ⟨y₀, -, rfl⟩ := Finset.mem_image.mp hz
-      exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hPne).mpr (hP_roots y₀))
-    have hcard1 : q ≤ P.roots.toFinset.card := by
-      have := Finset.card_image_of_injective Finset.univ (quadEmbed_injective K)
-      simpa [q, this] using Finset.card_le_card hinj
-    have hcard2 : P.roots.toFinset.card ≤ q - 1 :=
-      (Multiset.toFinset_card_le _).trans ((Polynomial.card_roots' P).trans hP_deg)
+    have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := (Finset.univ : Finset K))
+      hPne (quadEmbed_injective K).injOn fun y₀ _ => hP_roots y₀
     have hq : 2 ≤ q := Fintype.one_lt_card
+    rw [Finset.card_univ] at hle
     omega
   exact linearIndependent_poly_eval_of_monic_natDegree (dualBasisB K)
     (dualBasisB_monic_natDegree K) evalTail hP_zero k

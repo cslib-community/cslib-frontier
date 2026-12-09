@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.EncLen
@@ -211,8 +212,6 @@ private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ 
 private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ) :
     IsOraclePPTOn (encProd encAESimCtx encBits) encAEOut
       fun z => aeStep E keyBound z.1 (.inr (.deliverRecv z.2)) := by
-  have hCor : ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
-      (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
   have hOut : IsOraclePPTOn (encProd encAESimCtx encBits) encAEOut fun z =>
       ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.1.replyBound
         (queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ) (NetR := RoutedNetR AEOutput AEBackR)
@@ -230,10 +229,8 @@ private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) (keyBound : ℕ 
 private theorem aeSimOf_getKey_isPPT (E : SymmetricCipher) (keyBound : ℕ → ℕ)
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
     IsOraclePPTOn encAESimCtx encAEOut
-      fun x => aeStep E keyBound x (.inr .getKey) := by
-  have hCor : ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
-      (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
-  exact (aeIdealNetPort.lowerWith_pure (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound)
+      fun x => aeStep E keyBound x (.inr .getKey) :=
+  (aeIdealNetPort.lowerWith_pure (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound)
     (f := fun x : PPTParam 2 × List Bool =>
       ((Sum.inr (if decide x.1.corrupted.Nonempty && decide (x.2.length ≤ keyBound x.1.secParam)
         then some x.2 else none) : RoutedNetR AEOutput AENetR), x.2))
@@ -426,25 +423,9 @@ private theorem aeSimOf_isReplyBounded (E : SymmetricCipher) (keyBound : ℕ →
   obtain ⟨bTake, hbTake_poly, hbTake⟩ :=
     WordInterface.exists_polyBounded_reply_take (n := 2) (WordInterface.net aeIdealNetPort)
   obtain ⟨ce, de, hce⟩ := E.encrypt_ppt.length_le
-  have hsec : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length) (·.secParam) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by fun_prop : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam)
-        (encPPTParam 2) encUnary).polyBounded_length
-  have hkb_poly : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => keyBound p.secParam) := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (by realize_ppt : ComputableInPolyTime (fun p : PPTParam 2 => keyBound p.secParam)
-        (encPPTParam 2) encUnary).polyBounded_length
-  let bound : PPTParam 2 → ℕ := fun p =>
-    bTake p + ce * (2 * p.secParam + 2 * keyBound p.secParam + p.secParam + 4) ^ de +
-      keyBound p.secParam + 4
-  have hInner : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-      (fun p => 2 * p.secParam + 2 * keyBound p.secParam + p.secParam + 4) :=
-    ((((PolyBounded.const 2).mul hsec).add ((PolyBounded.const 2).mul hkb_poly)).add hsec).add
-      (PolyBounded.const 4)
-  exact ⟨bound,
-    ((hbTake_poly.add ((PolyBounded.const ce).mul (hInner.pow de))).add hkb_poly).add
-      (PolyBounded.const 4),
+  exact ⟨fun p => bTake p + ce * (2 * p.secParam + 2 * keyBound p.secParam + p.secParam + 4) ^ de +
+      keyBound p.secParam + 4,
+    by growth_poly,
     fun p q k x hx => aeSimOf_reply_le E keyBound bTake hbTake ce de hce p q k x hx⟩
 
 /-- Canonical ideal simulator `aeSim E` is globally reply-bounded. -/

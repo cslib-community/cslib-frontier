@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Persistent AVL map lookup for `CostedIR` on the word RAM
@@ -240,15 +241,11 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     rw [hg0] at hx₄hp hext₄ hx₄opt
     rw [hg1] at hx₄opt
     set y := x₄.set (mGetCurPtr rOrd) (x₄.regs (mGetZeroReg rOrd))
-    have h0ne7 : (0 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
-    have h1ne7 : (1 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
     have hy_keep : ∀ j : Fin (11 + rOrd), j ≠ mGetCurPtr rOrd → y.regs j = x₄.regs j :=
       fun j hj => by simp [y, Function.update_of_ne hj]
     refine ⟨y, hx₃.seq (hx₄.seq Exec.copy), by simp [y, hx₄hp, h0x₃],
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7, h0x₃, hx₃m]
-        using hext₄,
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7,
-        Function.update_of_ne h1ne7] using hx₄opt,
+      by update_simp [y, mGetCurPtr] using h0x₃ ▸ hx₃m ▸ hext₄,
+      by update_simp [y, mGetCurPtr] using hx₄opt,
       by simp [y, hg7, hg4, (hx₄r 4 (by fin_get) (by fin_get) (by fin_get)).trans
         ((hx₃r 4 (by fin_get) (by fin_get)).trans hzero)],
       fun j hj => ?_⟩
@@ -395,10 +392,7 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
     simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.add_zero,
       Matrix.cons_val_zero] at h0
     have hx₁k0 : ValRep BRep (x₁.regs 0) x₁.mem k k₀ (x₁.regs 8) := by
-      simp only [x₁, Data.set_regs, Data.set_mem,
-        Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetNodeK rOrd),
-        ← hg8, Function.update_self, hg7, h0]
-      exact hk0Rep
+      update_simp [x₁, mGetNodeK] using hg7 ▸ h0 ▸ hk0Rep
     have hx₁keep : ∀ j : Fin (11 + rOrd), j ≠ 8 → x₁.regs j = x.regs j := fun j hj => by
       simp [x₁, Function.update_of_ne (by rwa [hg8] : j ≠ mGetNodeK rOrd)]
     obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ :=
@@ -629,24 +623,17 @@ theorem mGet_execWithin {B : Type} {S : SortInterp B} {O : OpSig B}
   set x₂ := x₁.set (mGetCurPtr rOrd) (x₁.regs (mGetRootReg rOrd))
   have hpre : Exec w (Code.seq (B := .standard) (.op (.copy (mGetResReg rOrd) (mGetZeroReg rOrd)))
       (.op (.copy (mGetCurPtr rOrd) (mGetRootReg rOrd)))) x x₂ 2 := Exec.copy.seq Exec.copy
+  have hx₂ : x₂ = (x.set 1 0).set 7 (x.regs 2) := by
+    simp only [x₂, x₁, hg1, hg2, hg4, hg7, hzero]
+    congr 1
+    update_simp
   have hx₂m : x₂.mem = x.mem := rfl
-  have hx₂0 : x₂.regs 0 = x.regs 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
-  have hx₂1 : x₂.regs 1 = 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (1 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      hg1, hg4, hzero]
-  have hx₂3 : x₂.regs 3 = x.regs 3 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (3 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (3 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
-  have hx₂4 : x₂.regs 4 = 0 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (4 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (4 : Fin (11 + rOrd)) ≠ mGetResReg rOrd), hzero]
-  have hx₂5 : x₂.regs 5 = 1 := by
-    simp [x₂, x₁, Function.update_of_ne (by fin_get : (5 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd),
-      Function.update_of_ne (by fin_get : (5 : Fin (11 + rOrd)) ≠ mGetResReg rOrd), hone]
-  have hx₂7 : x₂.regs 7 = x.regs 2 := by
-    simp [x₂, x₁, hg7, hg2,
-      Function.update_of_ne (by fin_get : (2 : Fin (11 + rOrd)) ≠ mGetResReg rOrd)]
+  have hx₂0 : x₂.regs 0 = x.regs 0 := by update_simp [hx₂]
+  have hx₂1 : x₂.regs 1 = 0 := by update_simp [hx₂]
+  have hx₂3 : x₂.regs 3 = x.regs 3 := by update_simp [hx₂]
+  have hx₂4 : x₂.regs 4 = 0 := (by update_simp [hx₂] : x₂.regs 4 = x.regs 4).trans hzero
+  have hx₂5 : x₂.regs 5 = 1 := (by update_simp [hx₂] : x₂.regs 5 = x.regs 5).trans hone
+  have hx₂7 : x₂.regs 7 = x.regs 2 := by update_simp [hx₂]
   have hSp' : Fits w (x₂.regs 0 + t.cachedHeight * (R.eqSpace + R.ltSpace) + 1) :=
     hSpace.of_le (by rw [hx₂0]; simp only [mGetSpaceBudget]; nlinarith)
   obtain ⟨y, hy, hext, hsp, hopt⟩ := mGetLoop_execWithin R key t x₂ (hx₂0 ▸ hpos) hx₂1 hx₂4 hx₂5
