@@ -2791,6 +2791,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRotation
 public import CslibFrontier.Foundations.Analysis.Brouwer.KKMS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
+public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
 public import CslibFrontier.Foundations.Probability.Multilinear.Basic
 public import CslibFrontier.Foundations.Quantum.PauliEPR
 public import CslibFrontier.Crypto.Computational.Encryption.ECB
@@ -9100,6 +9101,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Restrictio
 public import CslibFrontier.Computability.Complexity.Classes.Space.TM2
 public import CslibFrontier.Computability.Circuit.Frontier.Projection
 public import CslibFrontier.Foundations.Data.Polynomial.SparseRealRoots
+public import CslibFrontier.Foundations.MeasureTheory.Integral.Lebesgue.Multiplicity
 public import CslibFrontier.Computability.Circuit.Boolean.Rectifier.Asymptotic
 public import CslibFrontier.DataStructure.CountMin.Program
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
