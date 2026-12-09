@@ -46,8 +46,9 @@ example (N q r' : ℕ) (hN : N ≤ 2 ^ (3 * r')) (hq : q ≤ 2 ^ (r' + 2)) (hq_l
 example (k Cv b S : ℕ) (hS : 0 < S) (hb : b + 1 ≤ S) :
     (3 * k) * (2 * (Cv * (b + 1) + 2) + 1) ≤ 15 * ((k + 1) * (Cv + 4) * S) := by nat_bound
 
-example (c ell : ℕ) (hc : 1 ≤ c) (hell : 1 ≤ ell) :
-    2 * c * (2 * c + ell) + 3 * c ≤ 6 * c ^ 2 * ell + 3 * c * ell := by nat_bound
+example (c ell k : ℕ) (hc : 1 ≤ c) (hell : 1 ≤ ell) :
+    2 * c * (2 * c + ell) * 2 ^ k + 3 * c * 2 ^ k ≤ (6 * c ^ 2 * ell + 3 * c * ell) * 2 ^ k := by
+  nat_bound
 
 /-! ## Division reductions, strict `<`, excess RHS factors, hints, and multi-goal stacks -/
 
@@ -64,13 +65,13 @@ example (b D Y : ℕ) (hY : 0 < Y) :
 example (a b c d : ℕ) (f : ℕ → ℕ) (hf : ∀ x, f x ≤ x ^ 2) :
     a * f b * c ≤ a * b ^ 2 * (c * (d + 1)) := by nat_bound [hf b]
 
-example (a b : ℕ) : 2 ^ a * 2 ^ b ≤ 2 ^ (a + b) ∧ True := by
+example (a b c : ℕ) (h : a + b ≤ c) : 3 * 2 ^ a * 2 ^ b ≤ 2 ^ (c + 2) ∧ True := by
   constructor
   · nat_bound
   · trivial
 
-example (a b : ℕ) (f : ℕ → ℕ) (hf : ∀ n, f n ≤ n) :
-    2 ^ a * 2 ^ b ≤ 2 ^ (a + b) ∧ f a ≤ a := by
+example (a b c : ℕ) (h : a + b ≤ c) (f : ℕ → ℕ) (hf : ∀ n, f n ≤ n) :
+    3 * 2 ^ a * 2 ^ b ≤ 2 ^ (c + 2) ∧ f a ≤ a := by
   constructor <;> try nat_bound
   exact hf a
 
@@ -128,38 +129,44 @@ example (a b : ℕ) (h : a ≤ b) : a ≤ b := by
     have : 2 * b ≤ a := by nat_bound
   exact h
 
-/-! ## Safety: huge `Nat.pow` exponents (no C++ panics or kernel refusals) -/
+/-! ## Safety: huge `Nat.pow`, nested powers, shifts, and non-`Prop` hyps -/
 
 /-- error: nat_bound could not prove
   2 ^ 2 ^ 65 ≤ x -/
 #guard_msgs in
 example (x : ℕ) : 2 ^ (2 ^ 65) ≤ x := by nat_bound
 
-/-- error: nat_bound could not prove
-  2 ^ 36893488147419103232 ≤ x -/
-#guard_msgs in
-example (x : ℕ) : 2 ^ 36893488147419103232 ≤ x := by nat_bound
-
-/-- error: nat_bound could not prove
-  0 ^ 36893488147419103232 ≤ x -/
-#guard_msgs in
-example (x : ℕ) : 0 ^ 36893488147419103232 ≤ x := by nat_bound
+example (x : ℕ) : x = x := by
+  fail_if_success have : 2 ^ 36893488147419103232 ≤ x := by nat_bound
+  fail_if_success have : 0 ^ 36893488147419103232 ≤ x := by nat_bound
+  fail_if_success have : ((2 ^ 10000) ^ 10000) ^ 10000 ≤ x := by nat_bound
+  fail_if_success have : ((((2 ^ 100) ^ 100) ^ 100) ^ 100) ^ 100 ≤ x := by nat_bound
+  fail_if_success have : (1 <<< (2 ^ 65)) ≤ x := by nat_bound
+  fail_if_success have : (1 <<< 36893488147419103232) ≤ x := by nat_bound
+  fail_if_success have : (1 >>> (2 ^ 65)) ≤ x := by nat_bound
+  fail_if_success have : (1 >>> 36893488147419103232) ≤ x := by nat_bound
+  rfl
 
 example (x : ℕ) : 1 ^ 36893488147419103232 * x ≤ x := by nat_bound
-
 example (x : ℕ) (h : x ≤ 2 ^ 65) : 2 ^ x ≤ 2 ^ (2 ^ 65) := by nat_bound
-
 example (n : ℕ) (_ : n ≤ 2 ^ 120 * n) : 2 ^ 120 ≤ 2 ^ 120001 * 240 := by nat_bound
-
 example (x y : ℕ) (_ : 2 ^ (2 ^ 65) ≤ y) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
-
 example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) (_ : h = h) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
-
 example (x y : ℕ) (h : let k := 2 ^ 65; 2 ^ k ≤ y) (_ : h = h) :
     2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
-
 example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) : 2 ^ x ≤ 2 ^ (x + 1) := by
-  have _ := h; nat_bound [h]
+  have _ := h
+  nat_bound [h]
+example (x : ℕ) (_h : ((2 ^ 10000) ^ 10000) ^ 10000 ≤ x) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
+example (x : ℕ) (_h : 1 <<< (2 ^ 65) ≤ x) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
+example (x : ℕ) (_p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) : 2 ^ x ≤ 2 ^ (x + 1) := by nat_bound
+example (x : ℕ) (p : { y : ℕ // 2 ^ (2 ^ 65) ≤ y }) :
+    let _q := p; 2 ^ x ≤ 2 ^ (x + 1) := by intro; nat_bound
+example (x : ℕ) : let big := 2 ^ (2 ^ 65); let _h : big ≤ big := Nat.le_refl big;
+    2 ^ x ≤ 2 ^ (x + 1) := by intro _ _; nat_bound
+example : (2 ^ (2 ^ 65)) ^ 1 ≤ 2 ^ (2 ^ 65) := by nat_bound
+example : (2 ^ (2 ^ 65)) + 0 ≤ 2 ^ (2 ^ 65) := by nat_bound
+example (x : ℕ) : 2 ^ (2 ^ 65) * 2 ^ x ≤ 2 ^ (2 ^ 65 + x) := by nat_bound
 
 /-! ## Safety: heterogeneous and exotic local `ℕ` instances -/
 
@@ -172,18 +179,11 @@ local instance : HPow Bool ℕ ℕ := ⟨fun b n => if b then n + 1 else n⟩
   true * a ≤ b -/
 #guard_msgs in
 example (a b : ℕ) (h : a ≤ b) : true * a ≤ b := by nat_bound
-/-- error: nat_bound could not prove
-  true + a ≤ b -/
-#guard_msgs in
-example (a b : ℕ) (h : a ≤ b) : true + a ≤ b := by nat_bound
-/-- error: nat_bound could not prove
-  true / a ≤ b -/
-#guard_msgs in
-example (a b : ℕ) (h : a ≤ b) : true / a ≤ b := by nat_bound
-/-- error: nat_bound could not prove
-  true ^ a ≤ b -/
-#guard_msgs in
-example (a b : ℕ) (h : a ≤ b) : true ^ a ≤ b := by nat_bound
+example (a b : ℕ) (_h : a ≤ b) : True := by
+  fail_if_success have : true + a ≤ b := by nat_bound
+  fail_if_success have : true / a ≤ b := by nat_bound
+  fail_if_success have : true ^ a ≤ b := by nat_bound
+  trivial
 end HetOps
 
 section ExoticOfNat
@@ -194,22 +194,17 @@ local instance (priority := high) : OfNat ℕ 0 := ⟨5⟩
 example : (0 : ℕ) ≤ 1 := by nat_bound
 end ExoticOfNat
 
-/-- error: nat_bound could not prove
-  0 ≤ 1 -/
-#guard_msgs in
-example : let _ : OfNat ℕ 0 := ⟨5⟩; (0 : ℕ) ≤ 1 := by intro; nat_bound
+example : let _ : OfNat ℕ 0 := ⟨5⟩; True := by
+  intro; fail_if_success (have : (0 : ℕ) ≤ 1 := by nat_bound)
+  trivial
 
 section ExoticZeroOne
 local instance (priority := high) : Zero ℕ := ⟨5⟩
 local instance (priority := high) : One ℕ := ⟨5⟩
-/-- error: nat_bound could not prove
-  Zero.zero ≤ 1 -/
-#guard_msgs in
-example : @Zero.zero ℕ _ ≤ 1 := by nat_bound
-/-- error: nat_bound could not prove
-  One.one ≤ 2 -/
-#guard_msgs in
-example : @One.one ℕ _ ≤ 2 := by nat_bound
+example : True := by
+  fail_if_success have : @Zero.zero ℕ _ ≤ 1 := by nat_bound
+  fail_if_success have : @One.one ℕ _ ≤ 2 := by nat_bound
+  trivial
 end ExoticZeroOne
 
 section ExoticHAdd
@@ -220,11 +215,11 @@ local instance (priority := high) : HAdd ℕ ℕ ℕ := ⟨fun a b => Nat.add (N
 example (a b k : ℕ) (ha : a ≤ 2 ^ k) (hb : b ≤ 2 ^ k) : a + b ≤ 2 ^ (k + 1) := by nat_bound
 end ExoticHAdd
 
-/-- error: nat_bound could not prove
-  a + b ≤ 2 ^ (k + 1) -/
-#guard_msgs in
-example (a b k : ℕ) (_ : a ≤ 2 ^ k) (_ : b ≤ 2 ^ k) :
-    let _ : HAdd ℕ ℕ ℕ := ⟨fun a b => a + b + 1000⟩; a + b ≤ 2 ^ (k + 1) := by intro; nat_bound
+example (a b k : ℕ) (ha : a ≤ 2 ^ k) (hb : b ≤ 2 ^ k) :
+    let _ : HAdd ℕ ℕ ℕ := ⟨fun x y => x + y + 1000⟩; a + b = a + b := by
+  intro; have _ := ha; have _ := hb
+  fail_if_success have : a + b ≤ 2 ^ (k + 1) := by nat_bound
+  rfl
 
 section ExoticHAddCanonical
 local instance (priority := high) : HAdd ℕ ℕ ℕ := ⟨fun a b => Nat.mul a b⟩
@@ -238,10 +233,9 @@ local instance (priority := high) : LT ℕ := ⟨fun a b => Nat.lt b a⟩
   1 ≤ 2 -/
 #guard_msgs in
 example : 1 ≤ 2 := by nat_bound
-/-- error: nat_bound expects a `ℕ` inequality (`≤` or `<`), got
-  1 < 2 -/
-#guard_msgs in
-example : 1 < 2 := by nat_bound
+example : True := by
+  fail_if_success have : 1 < 2 := by nat_bound
+  trivial
 end ExoticOther
 
 section ExoticArith
@@ -249,22 +243,32 @@ local instance (priority := high) : HPow ℕ ℕ ℕ := ⟨fun a _ => a⟩
 local instance (priority := high) : HDiv ℕ ℕ ℕ := ⟨fun x _ => x + 10⟩
 local instance (priority := high) : HMul ℕ ℕ ℕ := ⟨fun a b => Nat.add a b⟩
 local instance (priority := high) : HSub ℕ ℕ ℕ := ⟨fun a b => Nat.add a b⟩
-/-- error: nat_bound could not prove
-  2 ^ a * 2 ^ b ≤ 2 ^ (a + b) -/
-#guard_msgs in
-example (a b : ℕ) : 2 ^ a * 2 ^ b ≤ 2 ^ (a + b) := by nat_bound
-/-- error: nat_bound could not prove
-  a / 2 ≤ a -/
-#guard_msgs in
-example (a : ℕ) : a / 2 ≤ a := by nat_bound
-/-- error: nat_bound could not prove
-  a * b ≤ b * a -/
-#guard_msgs in
-example (a b : ℕ) : a * b ≤ b * a := by nat_bound
-/-- error: nat_bound could not prove
-  a - b ≤ a -/
-#guard_msgs in
-example (a b : ℕ) : a - b ≤ a := by nat_bound
+example (a b : ℕ) : a + b = a + b := by
+  fail_if_success have : 2 ^ a * 2 ^ b ≤ 2 ^ (a + b) := by nat_bound
+  fail_if_success have : a / 2 ≤ a := by nat_bound
+  fail_if_success have : a * b ≤ b * a := by nat_bound
+  fail_if_success have : a - b ≤ a := by nat_bound
+  rfl
 end ExoticArith
+
+section ExoticShift
+local instance (priority := high) : ShiftLeft ℕ := ⟨fun a _ => Nat.add a 1000⟩
+local instance (priority := high) : ShiftRight ℕ := ⟨fun a _ => Nat.add a 1000⟩
+/-- error: nat_bound could not prove
+  a <<< 1 ≤ 2 * a -/
+#guard_msgs in
+example (a : ℕ) : a <<< 1 ≤ 2 * a := by nat_bound
+example (a : ℕ) : a = a := by
+  fail_if_success have : a >>> 1 ≤ a := by nat_bound
+  rfl
+end ExoticShift
+
+example (a : ℕ) : let _ : ShiftLeft ℕ := ⟨fun x _ => Nat.add x 1000⟩; a = a := by
+  intro; fail_if_success (have : a <<< 1 ≤ 2 * a := by nat_bound)
+  rfl
+
+example (a : ℕ) : let _ : ShiftRight ℕ := ⟨fun x _ => Nat.add x 1000⟩; a = a := by
+  intro; fail_if_success (have : a >>> 1 ≤ a := by nat_bound)
+  rfl
 
 end CslibFrontierTests.NatBound

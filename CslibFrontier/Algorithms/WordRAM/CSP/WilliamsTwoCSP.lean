@@ -881,11 +881,13 @@ theorem williamsWidth_le (I : BinaryCSP) :
   have hS_pow : S ≤ 2 ^ Nat.clog 2 S := Nat.le_pow_clog (by decide) S
   have hQ_pow : 2 ^ 11 * Q ≤ 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by
     calc 2 ^ 11 * Q
-        ≤ 2 ^ 11 * ((2 ^ (b * Nat.clog 2 I.d + 1)) ^ 4 * (2 ^ Nat.clog 2 S) ^ 3) :=
+        = 2 ^ 11 * ((M + 1) ^ 4 * S ^ 3) := rfl
+      _ ≤ 2 ^ 11 * ((2 ^ (b * Nat.clog 2 I.d + 1)) ^ 4 * (2 ^ Nat.clog 2 S) ^ 3) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.pow_le_pow_left hM1_pow 4)
             (Nat.pow_le_pow_left hS_pow 3))
-      _ = 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]; congr 1; ring
+      _ = 2 ^ (11 + ((b * Nat.clog 2 I.d + 1) * 4 + Nat.clog 2 S * 3)) := by
+          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
+      _ = 2 ^ (4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15) := by congr 1; ring
   have hclog : Nat.clog 2 (williamsEnvelope I) ≤
       4 * b * Nat.clog 2 I.d + 3 * Nat.clog 2 S + 15 :=
     Nat.clog_le_of_le_pow (henv.trans hQ_pow)

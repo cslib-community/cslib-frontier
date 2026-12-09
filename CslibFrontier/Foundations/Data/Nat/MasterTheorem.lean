@@ -550,7 +550,9 @@ private theorem sum_le_of_ge (h : DivideConquerLower T a b n₀ T₀ f) (hb : 1 
     simpa using hge n (by simpa using hn)
   | succ k ih =>
     intro n hn
-    have hlt : n₀ < n := by nat_bound
+    have hlt : n₀ < n := by
+      have : n₀ * 2 ≤ n := by nat_bound
+      omega
     have hdiv : n₀ * b ^ k ≤ n / b := by nat_bound
     calc a ^ (k + 1) * T₀ + ∑ i ∈ range (k + 1), a ^ i * f (n₀ * b ^ (k + 1 - i))
         = a * (a ^ k * T₀ + ∑ i ∈ range k, a ^ i * f (n₀ * b ^ (k - i))) +

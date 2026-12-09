@@ -1380,10 +1380,11 @@ theorem two_pow_sq_div_four_le_size_of_pairedProd_specialization {K : Type u} [F
   have hup := hrank_le c
   rw [hfull] at hup
   have hDm : 2 ^ r ≤ m := Nat.pow_le_pow_right (by decide) (by omega)
-  have hlt_pow : (F.size + 1) * 2 ^ (m - 2 ^ r) < 2 ^ m := by
+  have hprod_le : (F.size + 1) * 2 ^ (m - 2 ^ r) ≤ 2 ^ (r ^ 2 / 4 + (m - 2 ^ r)) := by nat_bound
+  have hlt_pow : 2 ^ (r ^ 2 / 4 + (m - 2 ^ r)) < 2 ^ m := by
     have := sq_div_four_lt_two_pow hr
-    nat_bound
-  exact absurd hup (not_le_of_gt hlt_pow)
+    exact Nat.pow_lt_pow_right (by decide) (by omega)
+  exact absurd (hup.trans hprod_le) (not_le_of_gt hlt_pow)
 
 private theorem two_pow_log_sq_le_size_of_specialization {K : Type u} [Field K] {n : ℕ}
     (hn : 2 ^ 62 ≤ n) {P : MvPolynomial (Fin (n * n)) K} {sgn : K} (hsgn : sgn ≠ 0)

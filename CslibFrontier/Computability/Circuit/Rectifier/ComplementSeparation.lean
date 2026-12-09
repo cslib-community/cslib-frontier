@@ -555,8 +555,12 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
       rw [two_mul_choose_two]
       exact (Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (by ring)
     have h16n4 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ 2 ^ 27 * B_wt ^ 3 := by
-      have h1 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ (7 + t) ^ 24 := by nat_bound
-      exact h1.trans (by nat_bound)
+      calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
+          = (2 * ((7 + t) ^ 3).choose 2) ^ 4 := by ring
+        _ ≤ ((7 + t) ^ 6) ^ 4 := Nat.pow_le_pow_left h2n_le 4
+        _ = ((7 + t) ^ 8) ^ 3 := by ring
+        _ ≤ (512 * B_wt) ^ 3 := Nat.pow_le_pow_left hp8_le 3
+        _ = 2 ^ 27 * B_wt ^ 3 := by ring
     linarith
 
 end TheoremOnePartTwo
