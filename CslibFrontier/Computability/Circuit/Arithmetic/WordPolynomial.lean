@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Word polynomials and iterated matrix multiplication
@@ -727,25 +728,17 @@ theorem relRank_wordPoly {K : Type*} [Field K] {τ : ℕ} (hτ : τ < 2 ^ (∑ i
     card_blockChoice_wordBlocks, sum_eq_wordStringLen_sub]
   set a := wordStringLen (0 ≤ ·) (wordSeq w) d
   set b := wordStringLen (· < 0) (wordSeq w) d
-  have h2 : (0 : ℝ) < 2 := two_pos
   have hsqrt : √(((2 ^ a * 2 ^ b : ℕ) : ℝ)) = (2 : ℝ) ^ (((a : ℝ) + b) / 2) := by
-    rw [Real.sqrt_eq_rpow, ← pow_add, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast,
-      ← Real.rpow_mul h2.le]
-    congr 1
     push_cast
-    ring
+    real_log
   rw [hsqrt]
   rcases le_total b a with h | h
-  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast, ← Real.rpow_sub h2, show ((a : ℤ) - b).natAbs = a - b by omega]
-    congr 1
-    push_cast [h]
-    ring
-  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast, ← Real.rpow_sub h2, show ((a : ℤ) - b).natAbs = b - a by omega]
-    congr 1
-    push_cast [h]
-    ring
+  · rw [min_eq_right (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = a - b by omega,
+      Nat.cast_sub h]
+    real_log
+  · rw [min_eq_left (Nat.pow_le_pow_right two_pos h), show ((a : ℤ) - b).natAbs = b - a by omega,
+      Nat.cast_sub h]
+    real_log
 
 end Rank
 

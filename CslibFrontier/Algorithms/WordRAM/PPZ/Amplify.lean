@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The PPZ algorithm on the randomized word RAM
@@ -513,19 +514,14 @@ theorem length_ppzDigits_le (k n c : ℕ) : (ppzDigits k n c).length ≤ ppzCoun
 of `repeatRoundWith_false_le_exp`, for PPZ here and for PPSZ. -/
 theorem le_two_pow_mul_mul_rpow_neg {e c : ℕ} {x : ℝ} (hx : x ≤ e) :
     (c : ℝ) ≤ ((2 ^ e * c : ℕ) : ℝ) * (2 : ℝ) ^ (-x) := by
-  have h : (1 : ℝ) ≤ (2 : ℝ) ^ e * (2 : ℝ) ^ (-x) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_add two_pos]
-    exact Real.one_le_rpow one_le_two (by linarith)
+  have h : (1 : ℝ) ≤ (2 : ℝ) ^ e * (2 : ℝ) ^ (-x) := by real_log
   calc (c : ℝ) ≤ c * ((2 : ℝ) ^ e * (2 : ℝ) ^ (-x)) := le_mul_of_one_le_right (Nat.cast_nonneg c) h
     _ = ((2 ^ e * c : ℕ) : ℝ) * (2 : ℝ) ^ (-x) := by push_cast; ring
 
 /-- Rounding an exponent `x` up to `e ≤ x + 1` costs at most a factor of `2` in `2 ^ e`. -/
 theorem two_pow_le_two_mul_rpow {e : ℕ} {x : ℝ} (he : (e : ℝ) ≤ x + 1) :
     (2 : ℝ) ^ e ≤ 2 * (2 : ℝ) ^ x := by
-  have h2 : 2 * (2 : ℝ) ^ x = (2 : ℝ) ^ (x + 1) := by
-    rw [Real.rpow_add two_pos, Real.rpow_one, mul_comm]
-  rw [← Real.rpow_natCast, h2]
-  exact Real.rpow_le_rpow_of_exponent_le one_le_two he
+  real_log
 
 /-- `(a * n + b - 1) / b` is the ceiling of `(a / b) · n`. -/
 private theorem add_pred_div_eq_ceil {a b : ℕ} (hb : 0 < b) (n : ℕ) :

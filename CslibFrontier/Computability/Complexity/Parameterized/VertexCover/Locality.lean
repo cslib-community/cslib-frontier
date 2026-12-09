@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.EraseDups
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.List.GetD
 
@@ -1162,20 +1163,17 @@ private theorem eventually_polylogBound_le (C : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     cast_linarith [Nat.le_sqrt.2 (by omega : 22 * 22 ≤ ℓ), Real.nat_sqrt_le_real_sqrt (a := ℓ)]
   rw [← Real.sqrt_eq_rpow] at hlogℓ
   have hpos : (0 : ℝ) < ℓ := by exact_mod_cast (show 0 < ℓ by omega)
-  calc (polylogBound C ℓ : ℝ) ≤ (ℓ : ℝ) ^ (K * (Nat.sqrt ℓ + 22)) := by
-        exact_mod_cast polylogBound_le_pow C (show 100 ≤ ℓ by omega)
-    _ = Real.exp (Real.log ℓ * (K * (Nat.sqrt ℓ + 22) : ℕ)) := by
-        rw [← Real.rpow_natCast, Real.rpow_def_of_pos hpos]
-    _ ≤ Real.exp (Real.log 2 * (δ * ℓ)) := by
-        refine Real.exp_le_exp.2 ?_
-        push_cast
-        calc Real.log ℓ * (K * (Nat.sqrt ℓ + 22))
-            ≤ δ * Real.log 2 / (2 * K) * √ℓ * (K * (2 * √ℓ)) :=
-              mul_le_mul hlogℓ (mul_le_mul_of_nonneg_left hsqrt hK0.le) (by positivity)
-                (by have := Real.log_pos one_lt_two; positivity)
-          _ = Real.log 2 * (δ * (√ℓ * √ℓ)) := by field_simp
-          _ = Real.log 2 * (δ * ℓ) := by rw [Real.mul_self_sqrt hpos.le]
-    _ = 2 ^ (δ * ℓ) := (Real.rpow_def_of_pos two_pos _).symm
+  have hpoly : (polylogBound C ℓ : ℝ) ≤ (ℓ : ℝ) ^ (K * (Nat.sqrt ℓ + 22)) := by
+    exact_mod_cast polylogBound_le_pow C (show 100 ≤ ℓ by omega)
+  have hmul : (K * (Nat.sqrt ℓ + 22) : ℕ) * Real.log ℓ ≤ Real.log 2 * (δ * ℓ) := by
+    push_cast
+    calc (K * (Nat.sqrt ℓ + 22) : ℝ) * Real.log ℓ
+        ≤ (K * (2 * √ℓ)) * (δ * Real.log 2 / (2 * K) * √ℓ) :=
+          mul_le_mul (mul_le_mul_of_nonneg_left hsqrt hK0.le) hlogℓ
+            (Real.log_nonneg (by cast_linarith [show 1 ≤ ℓ by omega])) (by positivity)
+      _ = Real.log 2 * (δ * (√ℓ * √ℓ)) := by field_simp
+      _ = Real.log 2 * (δ * ℓ) := by rw [Real.mul_self_sqrt hpos.le]
+  exact hpoly.trans (by real_log [hmul])
 
 private theorem eventually_sizeBound_le (C : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop,

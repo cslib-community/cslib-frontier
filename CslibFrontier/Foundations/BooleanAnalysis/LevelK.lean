@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 
 /-!
@@ -138,14 +139,9 @@ theorem sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow {k : ℕ} (hk : 
   have hW := (pow_mul_sum_filter_card_le_le_noiseStability hρ₀.le hρ₁ k
     (A.indicator 1)).trans (noiseStability_indicator_le hρ₀.le hρ₁ A)
   have hexp : α ^ (2 / (1 + ρ)) ≤ α ^ 2 * exp k := by
-    refine (rpow_le_rpow_of_exponent_ge (z := 2 * (1 - ρ)) hα₀ hα₁.le
-      ((le_div_iff₀ (by linarith)).2 (by nlinarith))).trans_eq ?_
-    rw [show 2 * (1 - ρ) = (2 : ℝ) + -(2 * ρ) by ring, rpow_add hα₀, rpow_two,
-      rpow_def_of_pos hα₀]
-    congr 2
-    rw [show log α = -L by simp [L]]
-    simp only [ρ]
-    field_simp
+    have hlogα : log α ≠ 0 := (log_neg hα₀ hα₁).ne
+    exact (rpow_le_rpow_of_exponent_ge (z := 2 * (1 - ρ)) hα₀ hα₁.le
+      ((le_div_iff₀ (by linarith)).2 (by nlinarith))).trans_eq (by real_log [ρ, L])
   refine ((le_div_iff₀ (pow_pos hρ₀ k)).2 ((mul_comm _ _).trans_le (hW.trans hexp))).trans_eq ?_
   rw [show 2 * exp 1 / k * L = exp 1 / ρ by simp only [ρ]; field_simp, div_pow (exp 1) ρ k,
     ← exp_natCast_mul, mul_one]

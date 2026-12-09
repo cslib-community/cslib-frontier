@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Random functions are hard on average
@@ -121,9 +122,7 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
   have hpos : (0 : ℝ) < 2 ^ ((n : ℝ) / 10) := by positivity
   have hS₁ : (2 : ℝ) ^ ((n : ℝ) / 10) ≤ S := Nat.le_ceil _
   have hS₂ : (S : ℝ) < 2 ^ ((n : ℝ) / 10) + 1 := Nat.ceil_lt_add_one hpos.le
-  have hpow : ((2 : ℝ) ^ ((n : ℝ) / 10)) ^ 10 = 2 ^ n := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+  have hpow : ((2 : ℝ) ^ ((n : ℝ) / 10)) ^ 10 = 2 ^ n := by real_log
   -- `2 ^ n ≤ S ^ 10` and `(S - 1) ^ 10 < 2 ^ n`
   have hlow : 2 ^ n ≤ S ^ 10 := by
     have h := pow_le_pow_left₀ hpos.le hS₁ 10
@@ -165,12 +164,8 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
         field_simp
       rw [heq, lt_div_iff₀ (by positivity)]
       cast_nlinarith [hL, hkey]
-    calc (2 : ℝ) ^ L * exp (-(2 * t ^ 2 / 2 ^ n))
-        ≤ exp L * exp (-(2 * t ^ 2 / 2 ^ n)) :=
-          mul_le_mul_of_nonneg_right (Real.two_pow_le_exp L) (exp_pos _).le
-      _ = exp (L - 2 * t ^ 2 / 2 ^ n) := by rw [← exp_add]; ring_nf
-      _ < exp 0 := exp_lt_exp.mpr (by linarith)
-      _ = 1 := exp_zero
+    have h2 := Real.two_pow_le_exp L
+    real_log [h2]
   have hfin := (computableFunctions n S).toFinite
   let bad : Finset (BooleanFunction n) := hfin.toFinset.biUnion fun g =>
     {f | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}}

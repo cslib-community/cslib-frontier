@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.ProductConditioning
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith
@@ -886,14 +887,10 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div {ι : Type*} [Fintype ι]
       have := sq_nonneg (Real.sqrt xA - Real.sqrt xB)
       nlinarith [Real.sq_sqrt hxA, Real.sq_sqrt hxB]
     exact h1.trans h2
-  have hlog : d ^ 2 / ∑ i, w i ^ 2 ≤ Real.log (1 / (pA * pB)) := by
-    rw [div_le_iff₀ hw_pos, one_div, mul_inv, Real.log_mul (inv_ne_zero hApos.ne')
-      (inv_ne_zero hBpos.ne'), ← one_div, ← one_div]
+  have hlog : d ^ 2 / ∑ i, w i ^ 2 ≤ Real.log (1 / pA) + Real.log (1 / pB) := by
+    rw [div_le_iff₀ hw_pos]
     dsimp only [xA, xB] at hsq
     linarith
-  have hexp := Real.exp_le_exp.mpr (neg_le_neg hlog)
-  rw [Real.exp_neg, Real.exp_log (one_div_pos.mpr (mul_pos hApos hBpos)), one_div, inv_inv,
-    ← neg_div] at hexp
-  exact hexp
+  real_log [hlog]
 
 end Cslib.Probability.PMF

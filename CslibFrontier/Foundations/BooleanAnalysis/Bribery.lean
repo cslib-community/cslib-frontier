@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Bribing monotone elections
@@ -260,11 +261,8 @@ private theorem exists_card_le_and_nonneg_of_step {m : Finset ι → ℝ} {c δ 
       nlinarith [mul_le_mul_of_nonneg_left hlogc hlogδ]
     linarith
   · have hpow : 2 / δ ≤ (1 + c) ^ k := by
-      rw [← exp_log (show 0 < 2 / δ by positivity), ← exp_log (show 0 < (1 + c) by linarith),
-        ← exp_natCast_mul]
-      refine exp_le_exp.2 ?_
-      rw [← div_le_iff₀ hlc]
-      exact Nat.le_ceil _
+      have hceil : log (2 / δ) ≤ k * log (1 + c) := (div_le_iff₀ hlc).mp (Nat.le_ceil _)
+      real_log [hceil]
     have : 1 ≤ (1 + c) ^ k * (1 + m ∅) := by
       calc (1 : ℝ) = 2 / δ * (δ / 2) := by field_simp
         _ ≤ _ := by gcongr
@@ -341,10 +339,7 @@ theorem exists_card_le_and_one_sub_le_expect_signVal_piecewise_false {f : (ι �
     hε hε1 hJA0
   refine ⟨J, ?_, hJm⟩
   have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
-  have hsplit : log (2 / (ε * δ)) = log (2 / δ) + log (1 / ε) := by
-    rw [← log_mul (by positivity) (by positivity)]
-    congr 1
-    field_simp
+  have hsplit : log (2 / (ε * δ)) = log (2 / δ) + log (1 / ε) := by real_log
   calc (#J : ℝ) ≤ 2 * log (2 / δ) / c + 1 + (log (1 / ε) / c + 1) := by linarith
     _ ≤ 2 * log (2 / (ε * δ)) / c + 2 := by
         rw [hsplit, mul_add, add_div, mul_div_assoc 2 (log (1 / ε))]

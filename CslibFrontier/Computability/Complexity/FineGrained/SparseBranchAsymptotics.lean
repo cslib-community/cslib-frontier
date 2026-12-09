@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseParitySchedule
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -180,9 +181,7 @@ private theorem log_add_sixteen_bounds {n : ℕ} (hn : 16384 ≤ n) :
   have hX_le_lam : X ≤ (lam : ℝ) := by
     have hpow_lam : (n : ℝ) ≤ (2 : ℝ) ^ lam := mod_cast Nat.le_pow_clog one_lt_two n
     have hn_pow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by rw [pow_succ']; cast_linarith
-    have hlog : X ≤ ((lam : ℝ) + 1) * Real.log 2 := by
-      simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one] using
-        Real.log_le_log (by positivity) hn_pow
+    have hlog : X ≤ ((lam : ℝ) + 1) * Real.log 2 := by real_log [hn_pow, X]
     calc X ≤ ((lam : ℝ) + 1) * 0.7 :=
           hlog.trans (mul_le_mul_of_nonneg_left (by linarith [Real.log_two_lt_d9]) (by positivity))
       _ ≤ lam := by cast_linarith
@@ -400,11 +399,9 @@ theorem Feasible.branch_domainExaminationBound_le_two_pow_interpolationScale [Fi
           (2 : ℝ) ^ ((65792 * M_coeff * (β + 3) : ℕ) * interpolationScale N) :=
         mul_le_mul hpre_pow hexp_pow (Real.exp_pos _).le (by positivity)
     _ = (2 : ℝ) ^ ((branchExamScaleCoeff β k c : ℝ) * interpolationScale N) := by
-        rw [← Real.rpow_add two_pos]
-        congr 1
         simp only [branchExamScaleCoeff, M_coeff]
         push_cast
-        ring
+        real_log
 
 /-- **Branch-assignment sum bound against `interpolationScale`:**
 Whenever `16384 ≤ Fintype.card ι` and
