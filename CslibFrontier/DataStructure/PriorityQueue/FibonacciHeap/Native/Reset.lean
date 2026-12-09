@@ -550,7 +550,7 @@ private theorem reset_iter_spec {w : ℕ} {args : ResetArgs} {s : Memory.State}
         {a | ∃ i < args.touchedLen, a = addr i}
         fun () t => t.frontier = s.frontier ∧ ∀ i < args.touchedLen, t.mem (addr i) = 0 := by
   intro env addr
-  refine forRangeProg_framed (h.touchedFit.of_le (Nat.le_succ _))
+  refine forRangeProg_framed
     (fun k t => t.frontier = s.frontier ∧ ∀ j < k, t.mem (addr j) = 0)
     ⟨rfl, by simp⟩ (fun k hk t ⟨hfr, hdone⟩ hframe => ?_) fun _ hr _ => hr
   have halloc := lt_of_lt_of_le (Nat.add_lt_add_left hk args.touchedBase) h.touchedAllocated

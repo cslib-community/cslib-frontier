@@ -507,9 +507,6 @@ private theorem passProg_spec {w base n : ℕ}
   simp only [a, passProg]
   let next := tablePass opWord prev i
   refine forRangeProg_framed
-    (hfit_addr.of_le (by
-      have : 2 ^ (n - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (Nat.sub_le n 1)
-      omega))
     (fun p t => t.frontier = s₀.frontier ∧
       ∀ k : Fin (2 ^ n),
         t.mem (base + k.val) = if ∃ r < p, hiIdx (2 ^ i.val) r = k.val then next k else prev k)

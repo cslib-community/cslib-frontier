@@ -175,7 +175,7 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
   let m := n + 1
   have h1 : Fits w 1 := hws.of_le (by wram_omega)
   have hx_lt := xFin.isLt
-  refine forRangeProg_framed (hws.of_le (by dsimp only [wsSize, m]; nlinarith))
+  refine forRangeProg_framed
     (fun y sr => sr.frontier = s.frontier ∧ ∀ y0 : Fin m, y0.val < y →
       sr.mem (curAdjBase ws m + xFin.val * m + y0.val) =
         (if (superRootAdjFin G)[xFin.val][y0.val] then 1 else 0) ∧
@@ -270,7 +270,7 @@ private theorem superRootProg_spec {w n ws : ℕ}
               Signed.encode (superRootCostFin wt)[x.val][y.val]) := by
   let m := n + 1
   have hfit_m : Fits w m := hws.of_le (by dsimp only [wsSize, m]; nlinarith)
-  refine forRangeProg_framed hfit_m
+  refine forRangeProg_framed
     (fun k s => s.frontier = s₀.frontier ∧ ∀ x y : Fin m, x.val < k →
       s.mem (curAdjBase ws m + x.val * m + y.val) =
         (if (superRootAdjFin G)[x.val][y.val] then 1 else 0) ∧
@@ -342,8 +342,8 @@ private theorem extractBranchingProg_realizes :
   have hloop := realizes_forRangeProg_stateless hbody
     (fun _ _ => by simp only [extractBranchingBody, memoryCost_bind', memoryCost_read]; omega)
     (pre := fun w (a, cnt) _ => cnt = a.n ∧ Fits w (a.src + a.n) ∧ Fits w (a.dst + a.n))
-    fun _ a cnt _ _ ⟨hcnt, hsrc, hdst⟩ =>
-      ⟨hsrc.of_le (by omega), fun _ hv _ => ⟨hsrc.of_le (by omega), hdst.of_le (by omega)⟩⟩
+    fun _ a cnt _ _ ⟨hcnt, hsrc, hdst⟩ _ hv _ =>
+      ⟨hsrc.of_le (by omega), hdst.of_le (by omega)⟩
   unfold extractBranchingProg
   realize [hloop]
   all_goals

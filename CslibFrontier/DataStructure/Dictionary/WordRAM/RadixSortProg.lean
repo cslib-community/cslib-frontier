@@ -561,7 +561,7 @@ private theorem countingPass_count_spec {w sh : ℕ} {e : RadixSortEnv} {s : Mem
     t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
       ((xs.take k).filter fun x => decide (d x.1 = b)).length
-  refine forRangeProg_framed (bodySafe := countStepSafe) (rad_fit_len hv) inv
+  refine forRangeProg_framed (bodySafe := countStepSafe) inv
     ⟨rfl, hwf, fun b hb => by simp [hzero b hb]⟩
     (fun k hk t ⟨htfr, hwt, hcnt⟩ hmod => ?_)
     fun t ⟨htfr, hwt, hcnt⟩ _ => ⟨htfr, hwt, fun b hb => by
@@ -1177,7 +1177,7 @@ private theorem countingPass_scatter_spec {w sh : ℕ} {e : RadixSortEnv} {s : M
       (readPacked e.tmpKeysBase e.keyBits w t.mem (pref b + j),
        readPacked e.tmpValsBase e.valBits w t.mem (pref b + j)) =
         ((xs.take k).filter fun x => decide (d x.1 = b))[j]'hj)
-  refine forRangeProg_framed (bodySafe := scatterStepSafe) (rad_fit_len hv) inv
+  refine forRangeProg_framed (bodySafe := scatterStepSafe) inv
     ⟨rfl, hwf, fun b hb => by simpa [pref, bucket] using hcnt0 b hb,
       fun _ _ _ hj => absurd hj (Nat.not_lt_zero _)⟩
     (fun k hk t ⟨htfr, hwt, hcnt, hout⟩ hmod =>

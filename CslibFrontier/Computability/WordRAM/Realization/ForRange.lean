@@ -63,25 +63,29 @@ def forRangeProg {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
   pure ()
 
 /-- Step-by-step word-width safety domain for `forRangeProg body env n`: each reached step `k < n`
-satisfies `bodySafe w (env, k)` and the counter increment `k + 1` fits in a `w`-bit word. -/
+satisfies `bodySafe w (env, k)`. Counter increments `k + 1 ≤ n` are guaranteed to fit from the
+word-encoded input bound `n` inside `realizes_forRangeProg`. -/
 def forRangeSafe {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
     (bodySafe : ℕ → Env × ℕ → Memory.State → Prop)
     (w : ℕ) (env : Env) (n : ℕ) (s : Memory.State) : Prop :=
-  iterationSafe (forRangeStep body)
-    (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) w env n 0 s
+  iterationSafe (forRangeStep body) bodySafe w env n 0 s
 
-private theorem forRangeProg_framed_aux {Env : Type} {body : Env × ℕ → Memory.Prog Unit}
-    {stepSafe : ℕ → Env × ℕ → Memory.State → Prop}
+/-- Paired safety and framed triple specification for `forRangeProg body env n`: each step `k < n`
+receives the invariant `inv k t` and cumulative frame `Memory.Modifies S s t`, discharges
+`bodySafe w (env, k) t`, costs at most `c`, and establishes `inv (k + 1) t'`; the full loop
+establishes both `forRangeSafe` and a framed triple of cost `c * n` with modifies-region `S`. -/
+theorem forRangeProg_framed {Env : Type} {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
     {w c : ℕ} {S : Set ℕ} {env : Env} {n : ℕ} {s : Memory.State} {Q : Memory.State → Prop}
     (inv : ℕ → Memory.State → Prop) (h₀ : inv 0 s)
     (hstep : ∀ k < n, ∀ t, inv k t → Memory.Modifies S s t →
-      stepSafe w (env, k) t ∧
+      bodySafe w (env, k) t ∧
         Memory.FramedTriple w t (body (env, k)) c S fun () t' => inv (k + 1) t')
     (hpost : ∀ t, inv n t → Memory.Modifies S s t → Q t) :
-    iterationSafe (forRangeStep body) stepSafe w env n 0 s ∧
+    forRangeSafe body bodySafe w env n s ∧
       Memory.FramedTriple w s (forRangeProg body env n) (c * n) S fun () t => Q t := by
   obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s) (c := c) (S := S)
-    (body := forRangeStep body) (safe := stepSafe)
+    (body := forRangeStep body) (safe := bodySafe)
     (d := env) (n := n) (a₀ := 0) (Q := fun _ t => Q t)
     (fun k idx t => idx = k ∧ inv k t) ⟨rfl, h₀⟩
     (fun k hk idx t ⟨hidx, hinv⟩ hmod => by
@@ -97,25 +101,6 @@ private theorem forRangeProg_framed_aux {Env : Type} {body : Env × ℕ → Memo
   framed_triple
   exact clientState_width _ _ _ ▸ hloop.post
 
-/-- Paired safety and framed triple specification for `forRangeProg body env n`: each step `k < n`
-receives the invariant `inv k t` and cumulative frame `Memory.Modifies S s t`, discharges
-`bodySafe w (env, k) t`, costs at most `c`, and establishes `inv (k + 1) t'`; the full loop
-establishes both `forRangeSafe` and a framed triple of cost `c * n` with modifies-region `S`. -/
-theorem forRangeProg_framed {Env : Type} {body : Env × ℕ → Memory.Prog Unit}
-    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
-    {w c : ℕ} {S : Set ℕ} {env : Env} {n : ℕ} {s : Memory.State} {Q : Memory.State → Prop}
-    (hfit : Fits w n)
-    (inv : ℕ → Memory.State → Prop) (h₀ : inv 0 s)
-    (hstep : ∀ k < n, ∀ t, inv k t → Memory.Modifies S s t →
-      bodySafe w (env, k) t ∧
-        Memory.FramedTriple w t (body (env, k)) c S fun () t' => inv (k + 1) t')
-    (hpost : ∀ t, inv n t → Memory.Modifies S s t → Q t) :
-    forRangeSafe body bodySafe w env n s ∧
-      Memory.FramedTriple w s (forRangeProg body env n) (c * n) S fun () t => Q t :=
-  forRangeProg_framed_aux inv h₀ (fun k hk t hi hm =>
-    let ⟨hbs, hft⟩ := hstep k hk t hi hm
-    ⟨⟨hbs, by fits⟩, hft⟩) hpost
-
 /-- Framed triple specification for `forRangeProg body env n` without a realization safety
 predicate, for stateless loops whose realization is proved separately via
 `realizes_forRangeProg_stateless`. -/
@@ -126,7 +111,7 @@ theorem forRangeProg_framed_triple {Env : Type} {body : Env × ℕ → Memory.Pr
       Memory.FramedTriple w t (body (env, k)) c S fun () t' => inv (k + 1) t')
     (hpost : ∀ t, inv n t → Memory.Modifies S s t → Q t) :
     Memory.FramedTriple w s (forRangeProg body env n) (c * n) S fun () t => Q t :=
-  (forRangeProg_framed_aux (stepSafe := fun _ _ _ => True) inv h₀
+  (forRangeProg_framed (bodySafe := fun _ _ _ => True) inv h₀
     (fun k hk t hi hm => ⟨trivial, hstep k hk t hi hm⟩) hpost).2
 
 private theorem realizes_forRangeStep {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ))
@@ -203,7 +188,18 @@ theorem realizes_forRangeProg {Env : Type} [WordEncoding Env]
         (fun j => by simp [appendWords, ixLoop, eWithZero]))
       (fun j => by simp [appendWords, ixLoop, eWithZero, eIn])
   have hComb := (hZero.bind₀ (hLoop.bind₀ hUnit)).congr fun _ => rfl
-  exact hComb.consequence_valid fun _ _ _ _ _ _ hsafe => ⟨trivial, hsafe, trivial⟩
+  refine hComb.consequence_valid fun w (env, n) s hwords _ _ hsafe => ⟨trivial, ?_, trivial⟩
+  have hfit : Fits w n := by
+    simpa [WordEncoding.encode, eIn, appendWords_natAdd, wordWords] using
+      hwords (Fin.natAdd (WordEncoding.width Env) 0)
+  refine iterationSafe_of_stepInv _ _ w _
+    (fun rem idx t => idx + rem = n ∧ iterationSafe (forRangeStep body) bodySafe w env rem idx t)
+    (fun rem idx t ⟨hsum, hst⟩ => ?_) ⟨Nat.zero_add n, hsafe⟩
+  obtain ⟨hbs, hnext⟩ := hst
+  have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
+    dsimp only [forRangeStep]
+    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+  exact ⟨⟨hbs, by fits⟩, by rw [hres]; omega, hnext⟩
 
 /-- Stateless specialization of `realizes_forRangeProg`: when `bodySafe` holds for all indices
 `k < n` independently of mutable memory state, `forRangeSafe` is discharged once and for all. -/
@@ -214,17 +210,16 @@ theorem realizes_forRangeProg_stateless {Env : Type} [WordEncoding Env]
     (hbody : Realizes .exact body WordEncoding.encode WordEncoding.encode bodySafe (fun _ _ => 0))
     (hquery : ∀ x t, 1 ≤ memoryCost (body x) t)
     (hsafe : ∀ w env n s, Memory.WellFormed w s → pre w (env, n) s →
-      Fits w n ∧ ∀ k < n, ∀ t, bodySafe w (env, k) t) :
+      ∀ k < n, ∀ t, bodySafe w (env, k) t) :
     Realizes .exact (fun (env, n) => forRangeProg body env n)
       WordEncoding.encode WordEncoding.encode pre (fun _ _ => 0) :=
   (realizes_forRangeProg hbody hquery).consequence_valid fun w (env, n) s _ hwf _ hpre => by
-    obtain ⟨hfit, h⟩ := hsafe w env n s hwf hpre
     refine iterationSafe_of_stepInv _ _ w _ (fun rem idx _ => idx + rem = n) ?_ (Nat.zero_add n)
     intro rem idx t hsum
     have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
       dsimp only [forRangeStep]
       rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
     rw [hres]
-    exact ⟨⟨h idx (by omega) t, by fits⟩, by omega⟩
+    exact ⟨hsafe w env n s hwf hpre idx (by omega) t, by omega⟩
 
 end Cslib.WordRAM.Realization

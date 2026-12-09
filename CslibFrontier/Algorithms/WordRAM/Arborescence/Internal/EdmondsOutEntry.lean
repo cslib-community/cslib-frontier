@@ -77,8 +77,7 @@ private theorem transposeProg_realizes :
     (fun _ _ => by prog_cost [transposeRowBody])
     (pre := fun w (env, cnt) _ =>
       cnt = env.n ∧ env.u < env.n ∧ WsFits w env.ws env.n ∧ Fits w (3 + 2 * (env.n * env.n)))
-    fun _ env cnt _ _ ⟨hcnt, hu, hws, hin⟩ =>
-      ⟨hws.of_le (by dsimp only [wsSize]; nlinarith), fun _ hc _ => ⟨hu, hcnt ▸ hc, hws, hin⟩⟩
+    fun _ env cnt _ _ ⟨hcnt, hu, hws, hin⟩ _ hc _ => ⟨hu, hcnt ▸ hc, hws, hin⟩
   have houterBody : Realizes .exact transposeOuterBody WordEncoding.encode WordEncoding.encode
       (fun w ((n, ws), u) _ => u < n ∧ WsFits w ws n ∧ Fits w (3 + 2 * (n * n)))
       (fun _ _ => 0) := by
@@ -90,8 +89,7 @@ private theorem transposeProg_realizes :
   have houterLoop := realizes_forRangeProg_stateless houterBody
     (fun _ _ => by prog_cost [transposeOuterBody])
     (pre := fun w ((n, ws), cnt) _ => cnt = n ∧ WsFits w ws n ∧ Fits w (3 + 2 * (n * n)))
-    fun _ d cnt _ _ ⟨hcnt, hws, hin⟩ =>
-      ⟨hws.of_le (by dsimp only [wsSize]; nlinarith), fun _ hu _ => ⟨hcnt ▸ hu, hws, hin⟩⟩
+    fun _ d cnt _ _ ⟨hcnt, hws, hin⟩ _ hu _ => ⟨hcnt ▸ hu, hws, hin⟩
   unfold transposeProg
   realize [houterLoop]
   all_goals

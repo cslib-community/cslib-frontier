@@ -13,7 +13,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Linarith
@@ -78,7 +77,7 @@ private theorem initAuction_spec {w : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin
         (Set.Ico ws.bOwner ws.outBase) fun () t =>
           t.frontier = s₀.frontier ∧ AuctionMem ws C (auctionInit ws.n) t := by
   obtain ⟨hbO, hbP, hbS, hout, hfr⟩ := hws
-  refine forRangeProg_framed (by fits) (fun k t => t.frontier = s₀.frontier ∧
+  refine forRangeProg_framed (fun k t => t.frontier = s₀.frontier ∧
       ∀ j < k, t.mem (ws.bOwner + j) = ws.n ∧ t.mem (ws.bPrice + j) = 0 ∧
         t.mem (ws.bStack + j) = ws.n - (j + 1))
     ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩

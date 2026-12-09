@@ -1449,7 +1449,7 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
           t.frontier = s₂.frontier ∧
           ∀ k : Fin (2 ^ d), t.mem (baseF + k.val) = ovFreq A d k := by
   have hpow2_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  refine forRangeProg_framed (hfit := hfit_env.2.of_le (by omega))
+  refine forRangeProg_framed
     (fun i t => t.frontier = s₂.frontier ∧
       ∀ k : Fin (2 ^ d), t.mem (baseF + k.val) = ovFreq (A.take i) d k)
     ⟨rfl, fun k => by simp [ovFreq, hs₂_zero k.val k.isLt]⟩
@@ -1580,7 +1580,7 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
           ∀ j, j < p.snd.length → t.mem (outBase + 1 + j) = (sharpOV p).getD j 0 := by
   intro d
   have hpow2_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  refine forRangeProg_framed (hfit := hfit_env.1.of_le (by omega))
+  refine forRangeProg_framed
     (fun j t => t.frontier = s₆.frontier ∧ t.mem outBase = p.snd.length ∧
       ∀ r, r < j → t.mem (outBase + 1 + r) = (sharpOV p).getD r 0)
     ⟨rfl, hs₆_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
@@ -2786,7 +2786,7 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
   intro tableSize
   have hp3_pos : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
   have hp2_pos : 1 ≤ 2 ^ d2 := Nat.one_le_two_pow
-  refine forRangeProg_framed (c := d + 3) (hfit := hfit_env.2.2.of_le (by omega))
+  refine forRangeProg_framed (c := d + 3)
     (fun i t => t.frontier = s₅.frontier ∧
       ∀ idx < tableSize, t.mem (baseG + idx) =
         (db.take i).countP fun x => decide (MatchesSplitPass d1 d2 0 idx x))
@@ -2963,7 +2963,7 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
             db.countP fun x => decide (MatchesSplitPass d1 d2 (pass + 1) idx x) := by
   intro step third
   have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2)
-  refine forRangeProg_framed (hfit := hfit_env.1.of_le (by dsimp only [third]; omega))
+  refine forRangeProg_framed
     (fun p u => u.frontier = t.frontier ∧
       ∀ idx < 3 ^ d1 * 2 ^ d2, u.mem (baseG + idx) =
         if ∃ r < p, ternIdx2 step r = idx then
@@ -3088,7 +3088,7 @@ private theorem addPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
           ∀ m (hm : m < prev.length), t'.mem (bufBase + m) = prev[m] + pow2 := by
   have hpow2_le : 2 ^ (r + 1) ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr
   have hr_le : 2 ^ r ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr.le
-  refine forRangeProg_framed (hfit := hfit_buf.of_le (by omega))
+  refine forRangeProg_framed
     (fun k u => u.frontier = t.frontier ∧
       ∀ m (hm : m < prev.length), u.mem (bufBase + m) = if m < k then prev[m] + pow2 else prev[m])
     ⟨rfl, fun m hm => by simp [hbuf m hm]⟩
@@ -3129,7 +3129,7 @@ private theorem dupPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
             t'.mem (bufBase + m) = (prev ++ prev.map (· + pow2))[m] := by
   have hpow2_le : 2 ^ (r + 1) ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr
   have h2len_le : 2 * prev.length ≤ 2 ^ d2 := by rw [pow_succ'] at hpow2_le; omega
-  refine forRangeProg_framed (hfit := hfit_buf.of_le (by omega))
+  refine forRangeProg_framed
     (fun k u => u.frontier = t.frontier ∧
       (∀ m (hm : m < prev.length), u.mem (bufBase + m) = prev[m]) ∧
       (∀ m, m < k → (hm : m < prev.length) →
@@ -3602,7 +3602,7 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
           ∀ j < I.queries.length, t.mem (outBase + 1 + j) = (sharpPartialMatch I).getD j 0 := by
   intro d d2 qDataBase
   have hp2_pos : 1 ≤ 2 ^ d2 := Nat.one_le_two_pow
-  refine forRangeProg_framed (c := 4 * (d + 2 ^ d2 + 1)) (hfit := hfit_env.2.1.of_le (by omega))
+  refine forRangeProg_framed (c := 4 * (d + 2 ^ d2 + 1))
     (fun j t => t.frontier = s₈.frontier ∧ t.mem outBase = I.queries.length ∧
       ∀ r < j, t.mem (outBase + 1 + r) = (sharpPartialMatch I).getD r 0)
     ⟨rfl, hs₈_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩

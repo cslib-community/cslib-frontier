@@ -236,7 +236,7 @@ private theorem bmEdgeOuterLoop_realizes :
   have hinnerLoop := realizes_forRangeProg_stateless hinner
     (fun _ _ => by prog_cost [bmEdgeInnerBody])
     (pre := fun w (((m, r), u), cnt) _ => cnt = r ∧ u < m ∧ Fits w (bmWorkspace m r))
-    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ => ⟨by bm_omega, fun _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩
   have houter : Realizes .exact bmEdgeOuterBody WordEncoding.encode WordEncoding.encode
       (fun w ((m, r), u) _ => Fits w (bmWorkspace m r) ∧ u < m) (fun _ _ => 0) := by
     unfold bmEdgeOuterBody
@@ -246,7 +246,7 @@ private theorem bmEdgeOuterLoop_realizes :
       assumption
   exact realizes_forRangeProg_stateless houter
     (fun _ _ => by prog_cost [bmEdgeOuterBody])
-    fun _ _ _ _ _ ⟨hcnt, hw⟩ => ⟨by bm_omega, fun _ hu _ => ⟨hw, hcnt ▸ hu⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
 
 private theorem bmCovLOuterLoop_realizes :
     Realizes .exact (fun (d, n) => forRangeProg bmCovLOuterBody d n)
@@ -264,7 +264,7 @@ private theorem bmCovLOuterLoop_realizes :
   have hinnerLoop := realizes_forRangeProg_stateless hinner
     (fun _ _ => by prog_cost [bmCovLInnerBody])
     (pre := fun w (((m, r), u), cnt) _ => cnt = r ∧ u < m ∧ Fits w (bmWorkspace m r))
-    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ => ⟨by bm_omega, fun _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hu, hw⟩ _ hv _ => ⟨hw, hu, hcnt ▸ hv⟩
   have houter : Realizes .exact bmCovLOuterBody WordEncoding.encode WordEncoding.encode
       (fun w ((m, r), u) _ => Fits w (bmWorkspace m r) ∧ u < m) (fun _ _ => 0) := by
     unfold bmCovLOuterBody
@@ -274,7 +274,7 @@ private theorem bmCovLOuterLoop_realizes :
       bm_omega
   exact realizes_forRangeProg_stateless houter
     (fun _ _ => by prog_cost [bmCovLOuterBody])
-    fun _ _ _ _ _ ⟨hcnt, hw⟩ => ⟨by bm_omega, fun _ hu _ => ⟨hw, hcnt ▸ hu⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
 
 private theorem bmMain_realizes :
     Realizes .exact bmMain (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
@@ -290,7 +290,7 @@ private theorem bmMain_realizes :
   have hsrcLoop := realizes_forRangeProg_stateless hsrc
     (fun _ _ => by prog_cost [bmSrcBody])
     (pre := fun w ((m, r), cnt) _ => cnt = m ∧ Fits w (bmWorkspace m r))
-    fun _ _ _ _ _ ⟨hcnt, hw⟩ => ⟨by bm_omega, fun _ hu _ => ⟨hw, hcnt ▸ hu⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hu _ => ⟨hw, hcnt ▸ hu⟩
   have hsnk : Realizes .exact bmSnkBody WordEncoding.encode WordEncoding.encode
       (fun w ((m, r), v) _ => Fits w (bmWorkspace m r) ∧ v < r) (fun _ _ => 0) := by
     unfold bmSnkBody
@@ -304,7 +304,7 @@ private theorem bmMain_realizes :
   have hsnkLoop := realizes_forRangeProg_stateless hsnk
     (fun _ _ => by prog_cost [bmSnkBody])
     (pre := fun w ((m, r), cnt) _ => cnt = r ∧ Fits w (bmWorkspace m r))
-    fun _ _ _ _ _ ⟨hcnt, hw⟩ => ⟨by bm_omega, fun _ hv _ => ⟨hw, hcnt ▸ hv⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hv _ => ⟨hw, hcnt ▸ hv⟩
   have hcovR : Realizes .exact bmCovRBody WordEncoding.encode WordEncoding.encode
       (fun w ((m, r), v) _ => Fits w (bmWorkspace m r) ∧ v < r) (fun _ _ => 0) := by
     unfold bmCovRBody
@@ -315,7 +315,7 @@ private theorem bmMain_realizes :
   have hcovRLoop := realizes_forRangeProg_stateless hcovR
     (fun _ _ => by prog_cost [bmCovRBody])
     (pre := fun w ((m, r), cnt) _ => cnt = r ∧ Fits w (bmWorkspace m r))
-    fun _ _ _ _ _ ⟨hcnt, hw⟩ => ⟨by bm_omega, fun _ hv _ => ⟨hw, hcnt ▸ hv⟩⟩
+    fun _ _ _ _ _ ⟨hcnt, hw⟩ _ hv _ => ⟨hw, hcnt ▸ hv⟩
   unfold bmMain
   realize [realizes_fillConstProg_of_fits, hsrcLoop, hsnkLoop, bmEdgeOuterLoop_realizes,
     ekProg_realizes, hcovRLoop, bmCovLOuterLoop_realizes]
