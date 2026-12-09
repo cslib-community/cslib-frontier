@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
+import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
@@ -120,15 +121,16 @@ private theorem eventually_arity_padLen_le {r : ℕ} :
 
 /-- Membership of a padded word in Kannan's language, through its first hard table. -/
 private theorem padded_mem_iff {r n : ℕ} {T : List Bool}
-    (hT : Kannan.IsFirstHard 0 (n + padLen r n) T) (u : List Bool) (hu : u.length = n) :
+    (hT : IsFirstHardTable (Kannan.IsHard 0 (n + padLen r n)) T) (u : List Bool)
+    (hu : u.length = n) :
     u ++ List.replicate (padLen r u.length) true ∈ Kannan.language 0 ↔
       MCSP.tableValue T ((u ++ List.replicate (padLen r n) true).take
         (Kannan.arity 0 (n + padLen r n))) = true := by
   subst hu
-  change (∃ T', Kannan.IsFirstHard 0 (u ++ List.replicate (padLen r u.length) true).length T' ∧ _)
-    ↔ _
+  change (∃ T', IsFirstHardTable
+      (Kannan.IsHard 0 (u ++ List.replicate (padLen r u.length) true).length) T' ∧ _) ↔ _
   simp only [List.length_append, List.length_replicate]
-  exact ⟨fun ⟨T', hT', h⟩ => hT.unique hT' ▸ h, fun h => ⟨T, hT, h⟩⟩
+  exact ⟨fun ⟨T', hT', h⟩ => hT.unique (fun _ h => h.1) hT' ▸ h, fun h => ⟨T, hT, h⟩⟩
 
 /-- **A padded `PSPACE` language that is hard at every large length**: some language
 `A` in `PSPACE` pads to a language, whose word `y` is in it when `y` followed by `padLen r |y|`
@@ -145,7 +147,7 @@ theorem exists_padded_PSPACE_eventually_lt {r : ℕ} :
     (tendsto_atTop_mono (fun n : ℕ => Nat.le_add_right n (padLen r n)) tendsto_id).eventually
       (Kannan.eventually_exists_isHard 0)
   filter_upwards [eventually_arity_padLen_le, hhard, eventually_ge_atTop 1] with n hm hT hn1
-  obtain ⟨T, hT⟩ := Kannan.exists_isFirstHard hT
+  obtain ⟨T, hT⟩ := exists_isFirstHardTable hT
   set P : Language Bool := {y | y ++ List.replicate (padLen r y.length) true ∈ Kannan.language 0}
   have hfun : MCSP.tableFunction (Kannan.arity 0 (n + padLen r n)) T =
       fun y => P.slice n (substitute (padInputs (Kannan.arity 0 (n + padLen r n)) n) y) := by

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Pairs
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -49,8 +49,7 @@ pairs of distinct nodes plus `δ` for each of the `k (k - 1)` ends. -/
 theorem sum_pair_add_add_swap (G : Fin k → Fin k → ℝ) (δ : ℝ) :
     ∑ e : Pair k, ((G e.low e.high + δ) + (G e.high e.low + δ)) =
       (∑ a, ∑ b, if a = b then 0 else G a b) + 2 * ((k : ℝ) * (k - 1) / 2) * δ := by
-  rw [← sum_pair_add_swap, ← sum_pair_one, mul_sum, sum_mul, ← sum_add_distrib]
-  exact sum_congr rfl fun _ _ => by ring
+  sum_ring [← sum_pair_add_swap, ← sum_pair_one]
 
 /-- **The numbers of the lower bound.** -/
 theorem lower_numbers {k ℓ c N δ S1 S2 S3 lg : ℝ} (hk1 : 1 ≤ k) (hℓ0 : 0 ≤ ℓ) (hc : 0 ≤ c)

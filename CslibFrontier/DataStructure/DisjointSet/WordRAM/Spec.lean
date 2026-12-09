@@ -186,8 +186,7 @@ private theorem compress_step_parent_eq {b n : ℕ} {uf : Batteries.UnionFind}
     by_cases hjn : uf.rank uf.arr[cur.val].parent ≤ uf.rank j
     · exact hy_par j hj hjn
     · rw [hy_out (b + 1 + j) fun k _ hk heq => hjn ((by omega : k = j) ▸ hk)]
-      update_simp
-      exact (hmem j hj hle).trans
+      update_simp using (hmem j hj hle).trans
         (UnionFind.find_parent_of_rank_lt uf next (Nat.lt_of_not_ge hjn)).symm
 
 private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
@@ -231,8 +230,7 @@ private theorem compressLoop_exec {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     have hmem_next : ∀ j < n, uf.rank next.val ≤ uf.rank j → x₁.mem (b + 1 + j) = uf.parent j := by
       intro j hj hle
       have hne : j ≠ cur.val := fun h => Nat.not_le_of_gt hrank_lt (h ▸ hle)
-      update_simp [hx₁_mem]
-      exact hmem j hj (Nat.le_trans (Nat.le_of_lt hrank_lt) hle)
+      update_simp [hx₁_mem] using hmem j hj (Nat.le_trans (Nat.le_of_lt hrank_lt) hle)
     obtain ⟨y, hy, hy_par, hy_out⟩ := compressLoop_exec hfit hsz next (x := x₁)
       (by wram_simp [hx₁, hpbase]) (by wram_simp [hx₁, hone]) (by wram_simp [hx₁, hflag])
       (by wram_simp [hx₁, next, Batteries.UnionFind.parentD_eq cur.isLt])
@@ -308,8 +306,7 @@ private theorem update_parent_eq {b n : ℕ} {uf : Batteries.UnionFind} {mem : �
   rcases eq_or_ne c i with rfl | hci
   · simp only [↓reduceIte, Function.update_self]
   · rw [ite_eq_right hci]
-    update_simp
-    exact hpar i hi
+    update_simp using hpar i hi
 
 private theorem matchesState_link_no_promote {b n : ℕ} {s : UnionFind.State n} {mem : ℕ → ℕ}
     (hm : MatchesState b n s mem) {rx ry : Fin s.uf.size}
@@ -353,8 +350,7 @@ private theorem matchesState_link_le_eq {b n : ℕ} {s : UnionFind.State n} {mem
     rw [UnionFind.rank_link]
     rcases eq_or_ne ry.val i with rfl | hir
     · update_simp
-    · update_simp [s.size_eq, rx.isLt]
-      exact hm.rank_eq i hi
+    · update_simp [s.size_eq, rx.isLt] using hm.rank_eq i hi
 
 private theorem modifies_update_of_mem {F : Finset ℕ} {m : ℕ → ℕ} {a v : ℕ} (ha : a ∈ F) :
     Modifies F m (Function.update m a v) := fun x hc => by
