@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -40,12 +42,12 @@ infrastructure for the shared non-programmable Global Random Oracle (`gRO` in
 * **Local realization and `1`-vs-`2` separations:** `localROProto` realizes `indepROFunc` with
   `0` distinguishing error (`localROProto_indistinguishableWithin_indepROFunc` over arbitrary
   `{Resource : Type*}` and `Within`, and `localROProto_realizesWithin_indepROFunc` /
-  `localROProto_realizes_indepROFunc`). At `C = ∅`, `1`-query environments
-  (`ProbOracleComp.IsQueryBounded · 1`) achieve `0` advantage against `gDummyAdversary`, whereas
-  `2`-query `roMismatchEnv` achieves exact advantage `1 - (2⁻¹ : ℝ≥0) ^ (outLen κ)` against
-  arbitrary simulators for `indepROFunc` (and exact `1` for `flipROProto` whenever
-  `1 ≤ outLen κ`); similarly `sameKeyCheckProg` achieves `2`-query advantage
-  `1 - (2⁻¹ : ℝ≥0) ^ (outLen κ)` against stateless `uncachedROSetup`, while any `1`-query
+  `localROProto_realizes_indepROFunc`). For any corruption set `C : Finset (Fin 1)`, `1`-query
+  environments (`ProbOracleComp.IsQueryBounded · 1`) achieve `0` advantage against
+  `gDummyAdversary`, whereas `2`-query `roMismatchEnv` achieves exact advantage
+  `1 - (2⁻¹ : ℝ≥0) ^ (outLen κ)` against arbitrary simulators for `indepROFunc` (and exact `1`
+  for `flipROProto` whenever `1 ≤ outLen κ`); similarly `sameKeyCheckProg` achieves advantage
+  `1 - (2⁻¹ : ℝ≥0) ^ (outLen κ)` separating `gRO` from `uncachedROSetup`, whereas every `1`-query
   distinguisher (`ProbOracleComp.IsQueryBounded · 1`) gets `0` advantage.
 
 ## Main definitions
@@ -62,10 +64,9 @@ infrastructure for the shared non-programmable Global Random Oracle (`gRO` in
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.gRO_handle_isQueryBounded_of_lookup_some`,
-  `Cslib.Crypto.Protocols.UC.gRO_handle_isCostBounded_coinBits_of_lookup_some`,
-  `Cslib.Crypto.Protocols.UC.gRO_handle_isCostBounded_coinBits_of_lookup_none`: exact cache-hit
-  (`0` calls, `0` bits) and cache-miss (`outLen κ` coin bits) characterizations of `gRO`.
+* `Cslib.Crypto.Protocols.UC.gRO_handle_isCostBounded_of_lookup_some`,
+  `Cslib.Crypto.Protocols.UC.gRO_handle_isCostBounded_coinBits`: exact cache-hit (`0` cost for
+  arbitrary `cost`) and per-activation (`outLen κ` coin bits) characterizations of `gRO`.
 * `Cslib.Crypto.Protocols.UC.gRO_runFrom_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.gRO_run_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.gRO_runFrom_isCostBounded_of_cached`,
@@ -134,20 +135,17 @@ theorem gRO_handle_of_lookup_none (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bo
   rw [memoize_of_none _ _ _ h, ProbOracleComp.sample_bind]
   simp only [ProbOracleComp.sample_pure, bind_pure_comp]
 
-/-- `(gRO outLen κ).init` performs `0` queries (`pure []`). -/
-theorem gRO_init_isQueryBounded (outLen : ℕ → ℕ) (κ : ℕ) :
-    OracleComp.IsQueryBounded (gRO outLen κ).init 0 :=
-  OracleComp.IsCostBounded.pure _ 0
-
-/-- Exact cache-hit call budget: when `q` is in `cache`, `gRO` makes `0` random-coin calls. -/
-theorem gRO_handle_isQueryBounded_of_lookup_some (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
-    (cache : List (List Bool × List Bool)) (v : List Bool) (h : cache.lookup q = some v) :
-    OracleComp.IsQueryBounded (((gRO outLen κ).handle q).run cache) 0 := by
+/-- Exact cache-hit cost (`0` for arbitrary `cost`): when `q` is in `cache`, `gRO` spends `0`
+cost. -/
+theorem gRO_handle_isCostBounded_of_lookup_some {cost : ℕ ⊕ Empty → ℕ}
+    (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool) (cache : List (List Bool × List Bool))
+    (v : List Bool) (h : cache.lookup q = some v) :
+    OracleComp.IsCostBounded cost (((gRO outLen κ).handle q).run cache) 0 := by
   rw [gRO_handle_of_lookup_some outLen κ q cache v h]
   exact OracleComp.IsCostBounded.pure _ 0
 
 /-- Exact `outLen κ`-bit sampling budget for `ProbOracleComp.sample (BitString.uniformBits m)`. -/
-theorem gRO_uniformBits_isCostBounded_coinBits (m : ℕ) :
+private theorem gRO_uniformBits_isCostBounded_coinBits (m : ℕ) :
     OracleComp.IsCostBounded gROCoinBitCost
       (ProbOracleComp.sample (spec := OracleSpec.empty) (BitString.uniformBits m)) m := by
   rw [BitString.uniformBits, ProbOracleComp.sample_map, OracleComp.isCostBounded_map_iff,
@@ -159,31 +157,17 @@ theorem gRO_uniformBits_isCostBounded_coinBits (m : ℕ) :
   simpa only [gROCoinBitCost, Nat.sub_add_cancel Nat.one_le_two_pow,
     Nat.clog_pow 2 m Nat.one_lt_two] using hq
 
-/-- Exact cache-hit coin-bit cost: when `q` hits `cache`, `gRO` spends `0` coin bits. -/
-theorem gRO_handle_isCostBounded_coinBits_of_lookup_some (outLen : ℕ → ℕ) (κ : ℕ)
-    (q : List Bool) (cache : List (List Bool × List Bool)) (v : List Bool)
-    (h : cache.lookup q = some v) :
-    OracleComp.IsCostBounded gROCoinBitCost (((gRO outLen κ).handle q).run cache) 0 := by
-  rw [gRO_handle_of_lookup_some outLen κ q cache v h]
-  exact OracleComp.IsCostBounded.pure _ 0
-
-/-- Exact cache-miss coin-bit cost: when `q` misses `cache`, `gRO` spends `outLen κ` coin bits. -/
-theorem gRO_handle_isCostBounded_coinBits_of_lookup_none (outLen : ℕ → ℕ) (κ : ℕ)
-    (q : List Bool) (cache : List (List Bool × List Bool)) (h : cache.lookup q = none) :
-    OracleComp.IsCostBounded gROCoinBitCost (((gRO outLen κ).handle q).run cache) (outLen κ) := by
-  rw [gRO_handle_of_lookup_none outLen κ q cache h]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (gRO_uniformBits_isCostBounded_coinBits (outLen κ))
-
 /-- Every `gRO` activation spends at most `outLen κ` coin bits from any cache state. -/
 theorem gRO_handle_isCostBounded_coinBits (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
     (cache : List (List Bool × List Bool)) :
     OracleComp.IsCostBounded gROCoinBitCost (((gRO outLen κ).handle q).run cache) (outLen κ) := by
   cases h : cache.lookup q with
   | some v =>
-    exact (gRO_handle_isCostBounded_coinBits_of_lookup_some outLen κ q cache v h).mono
-      (Nat.zero_le _)
-  | none => exact gRO_handle_isCostBounded_coinBits_of_lookup_none outLen κ q cache h
+    exact (gRO_handle_isCostBounded_of_lookup_some outLen κ q cache v h).mono (Nat.zero_le _)
+  | none =>
+    rw [gRO_handle_of_lookup_none outLen κ q cache h]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (gRO_uniformBits_isCostBounded_coinBits (outLen κ))
 
 /-- Tight factor-`1` query-budget preservation for `gRO.runFrom`: running an `m`-call program
 over `gRO` from any cache preserves `OracleComp.IsQueryBounded m` without factor-`2` overhead. -/
@@ -314,18 +298,15 @@ theorem gRO_closeEval_handle_miss_apply (outLen : ℕ → ℕ) (κ : ℕ) (q : L
   change ((BitString.uniformList (outLen κ)).map fun w => (w, (q, w) :: cache))
       (v, (q, v) :: cache) = _
   rw [Probability.PMF.map_apply_of_injective _ (fun _ _ h => (Prod.mk.inj h).1)]
-  have happly := BitString.uniformList_map_apply id (outLen κ) v
-  simp only [PMF.map_id, id_eq] at happly
-  have hsingle : (Finset.univ.filter fun r : Fin (outLen κ) → Bool => List.ofFn r = v).card = 1 :=
-  by
-    rw [Finset.card_eq_one]
-    let r₀ : Fin (outLen κ) → Bool := fun i => v.get (i.cast hlen.symm)
-    have hr₀ : List.ofFn r₀ = v := List.ext_getElem (by simp [hlen]) fun i h1 h2 => by
-      simp [r₀]
-    refine ⟨r₀, Finset.ext fun r => ?_⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    exact ⟨fun hr => List.ofFn_injective (hr.trans hr₀.symm), fun hr => by rw [hr, hr₀]⟩
-  rw [happly, hsingle, Nat.cast_one, one_div]
+  rw [← hlen, BitString.uniformList]
+  have hv :
+      ((Probability.PMF.uniformOfFintype (Fin v.length → Bool)).map List.ofFn) v =
+        (Probability.PMF.uniformOfFintype (Fin v.length → Bool)) v.get := by
+    have h := Probability.PMF.map_apply_of_injective
+      (p := Probability.PMF.uniformOfFintype (Fin v.length → Bool)) List.ofFn_injective v.get
+    rwa [List.ofFn_get] at h
+  rw [hv, Probability.PMF.uniformOfFintype_apply]
+  simp
 
 /-! ### Non-programmability, deviating-protocol, and uncached-oracle separations -/
 
@@ -507,32 +488,6 @@ theorem localROProto_realizes_indepROFunc (outLen : ℕ → ℕ) :
     Realizes (localROProto outLen) (indepROFunc outLen) :=
   (localROProto_realizesWithin_indepROFunc outLen).emulates fun _ _ => negligible_zero
 
-/-- Any `0`-external-query `ProbOracleComp` program runs identically across arbitrary machines and
-initial states. -/
-private theorem closeEval_runFrom_fst_of_probQueryBounded_zero {ιE : Type} {E : ιE → Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) (s₁ : M₁.State) (s₂ : M₂.State)
-    {α : Type} (prog : ProbOracleComp E α) (hp : ProbOracleComp.IsQueryBounded prog 0) :
-    (Machine.closeEval (M₁.runFrom prog s₁)).map Prod.fst =
-      (Machine.closeEval (M₂.runFrom prog s₂)).map Prod.fst := by
-  suffices h : ∀ {n : ℕ} {p : ProbOracleComp E α},
-      ProbOracleComp.IsQueryBounded p n → ∀ s₁ s₂, n = 0 →
-      (Machine.closeEval (M₁.runFrom p s₁)).map Prod.fst =
-        (Machine.closeEval (M₂.runFrom p s₂)).map Prod.fst from h hp s₁ s₂ rfl
-  intro n p hn
-  induction hn with
-  | pure a n => intro _ _ _; simp
-  | liftBind q cont n _ ih =>
-    intro s₁ s₂ hzero
-    rcases q with k | qE
-    · simp only [Sum.elim_inl, Nat.add_zero] at hzero
-      erw [Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left, Machine.runFrom_bind,
-        Machine.runFrom_query_inl, bind_map_left]
-      simp only [Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-      congr 1 with a : 1
-      exact ih a s₁ s₂ hzero
-    · simp only [Sum.elim_inr] at hzero
-      omega
-
 /-- Helper for `1`-query minimality: two pure-init closed machines whose single-query marginals
 agree induce identical distributions on every `1`-external-query program
 (`ProbOracleComp.IsQueryBounded · 1`, allowing arbitrary private coins). -/
@@ -565,26 +520,65 @@ private theorem eval_run_eq_of_probQueryBounded_one {ιE : Type} {E : ιE → Ty
         erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_bind,
           Machine.runFrom_query]
         simp only [Machine.closeEval_bind, PMF.map_bind]
-        have hf :
-            ∀ M : Machine OracleSpec.empty E, ∀ s₀ : M.State,
-              ((Machine.closeEval ((M.handle qE).run s₀)).bind fun y =>
-                (Machine.closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =
-              ((Machine.closeEval ((M.handle qE).run s₀)).map Prod.fst).bind fun r =>
-                (Machine.closeEval (M₁.runFrom (cont r) s₁₀)).map Prod.fst := fun M s₀ => by
+        have hsat : ∀ a, ProbOracleComp.QueriesSatisfy (fun _ => False) (cont a) := fun a =>
+          (hcont a).of_le fun q => by cases q <;> simp
+        have hro : ∀ (M' : Machine OracleSpec.empty E) (s' : M'.State) (a : E qE),
+            (Machine.closeEval (M'.runFrom (cont a) s')).map Prod.fst =
+              OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+                (fun q => (Machine.closeEval ((M'.handle q).run s')).map Prod.fst))
+                (cont a) := fun M' s' a => by
+          rw [Machine.closeEval_runFrom, ProbOracleComp.runWith_eq_run_interpret]
+          have hinterp :
+              OracleComp.interpret
+                (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) fun q t =>
+                  Machine.closeEval ((M'.handle q).run t))
+                (cont a) =
+              OracleComp.interpret
+                (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
+                  (fun q state => PMF.map (fun x => (x, state))
+                    ((Machine.closeEval ((M'.handle q).run s')).map Prod.fst)))
+                (cont a) :=
+            OracleComp.QueriesSatisfy.interpret_congr (hsat a) fun q hq => by
+              cases q with
+              | inl _ => rfl
+              | inr _ => exact False.elim hq
+          rw [hinterp, ← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_readOnly,
+            PMF.map_comp, Function.comp_def]
+          exact PMF.map_id _
+        have hf : ∀ (M : Machine OracleSpec.empty E) (s₀ : M.State),
+            ((Machine.closeEval ((M.handle qE).run s₀)).bind fun y =>
+              (Machine.closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =
+            ((Machine.closeEval ((M.handle qE).run s₀)).map Prod.fst).bind fun r =>
+              (Machine.closeEval (M₁.runFrom (cont r) s₁₀)).map Prod.fst := fun M s₀ => by
           rw [PMF.bind_map]
           congr 1 with y : 1
-          exact closeEval_runFrom_fst_of_probQueryBounded_zero M M₁ y.2 s₁₀ (cont y.1) (hcont y.1)
+          rw [Function.comp_apply, hro M y.2 y.1, hro M₁ s₁₀ y.1,
+            OracleComp.evalWith_eq_interpret, OracleComp.evalWith_eq_interpret]
+          exact OracleComp.QueriesSatisfy.interpret_congr (hsat y.1) fun q hq => by
+            cases q <;> simp_all
         rw [hf M₁ s₁₀, hf M₂ s₂₀, h1 qE]
   rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval, hi₁, hi₂]
   simpa only [ProbComp.eval_pure, PMF.pure_bind] using hrun hp le_rfl
 
-private theorem gExec_gROReader_empty_within_one_eq_zero (outLen : ℕ → ℕ)
+private theorem closeEval_gROReader_party (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1))
+    (x : List Bool) :
+    (Machine.closeEval ((((shareRight (gROReaderProto κ C)).comp (gRO outLen κ)).handle
+        (.inl (.inl ((0 : Fin 1), x)))).run ((), []))).map Prod.fst =
+      (BitString.uniformList (outLen κ)).map some := by
+  dsimp only [Machine.comp, shareRight, gROReaderProto, gRO, execSpec, protocolSpec, partySpec,
+    netSpec, OracleSpec.sum]
+  simp only [StateT.run, StateT.lift, Machine.runFrom_map, Machine.runFrom_query, bind_pure_comp,
+    Functor.map_map, Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_memoize,
+    memoize_nil_pmf, BitString.eval_uniformBits, PMF.map_comp, Function.comp_def,
+    Equiv.prodAssoc_apply, Prod.map_apply]
+
+private theorem gExec_gROReader_within_one_eq_zero (outLen : ℕ → ℕ)
     (π : GlobalProtocol 1 (List Bool) (List Bool) Unit Unit (netSpec (List Bool) (List Bool)))
-    (κ : ℕ) (sπ₀ : (π κ ∅).State)
-    (hinit : (π κ ∅).init = pure sπ₀)
-    (hback : ((π κ ∅).handle (.inr ())).run sπ₀ = pure ((), sπ₀))
+    (κ : ℕ) (C : Finset (Fin 1)) (sπ₀ : (π κ C).State)
+    (hinit : (π κ C).init = pure sπ₀)
+    (hback : ((π κ C).handle (.inr ())).run sπ₀ = pure ((), sπ₀))
     (hparty : ∀ x,
-      (Machine.closeEval ((((shareRight (routeCorrupt ∅ (π κ ∅))).comp (gRO outLen κ)).handle
+      (Machine.closeEval ((((shareRight (π κ C)).comp (gRO outLen κ)).handle
           (.inl (.inl ((0 : Fin 1), x)))).run (sπ₀, []))).map Prod.fst =
         (BitString.uniformList (outLen κ)).map some)
     (Z : GlobalEnvironment 1 (List Bool) (List Bool)
@@ -592,12 +586,12 @@ private theorem gExec_gROReader_empty_within_one_eq_zero (outLen : ℕ → ℕ)
       (netSpec (List Bool) (List Bool)))
     (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
     gAdvantage (gRO outLen) gROReaderProto π
-      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) ∅ Z κ z = 0 := by
+      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) C Z κ z = 0 := by
   rw [gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
     ← Machine.run_comp]
   have hEq := eval_run_eq_of_probQueryBounded_one
-    ((shareRight (routeCorrupt ∅ (gROReaderProto κ ∅))).comp (gRO outLen κ))
-    ((shareRight (routeCorrupt ∅ (π κ ∅))).comp (gRO outLen κ))
+    ((shareRight (routeCorrupt C (gROReaderProto κ C))).comp (gRO outLen κ))
+    ((shareRight (routeCorrupt C (π κ C))).comp (gRO outLen κ))
     (PUnit.unit, ([] : List (List Bool × List Bool)))
     (sπ₀, ([] : List (List Bool × List Bool)))
     (by simp [Machine.comp, shareRight, routeCorrupt, gROReaderProto, gRO])
@@ -605,33 +599,42 @@ private theorem gExec_gROReader_empty_within_one_eq_zero (outLen : ℕ → ℕ)
     (fun q => ?_) (Z κ z) hZ
   · rw [hEq, Game.advantage_self]
   · rcases q with (⟨i, x⟩ | ⟨i, x⟩ | u) | g₀
-    · have hi : i = 0 := Fin.eq_zero i
-      subst hi
-      rw [hparty x]
-      dsimp only [Machine.comp, shareRight, routeCorrupt, gROReaderProto, gRO, execSpec,
-        protocolSpec, partySpec, netSpec, OracleSpec.sum]
-      simp only [Finset.notMem_empty, ↓reduceIte, StateT.run, StateT.lift, Machine.runFrom_map,
-        Machine.runFrom_query, bind_pure_comp, Functor.map_map, Machine.closeEval_map,
-        Machine.closeEval_sample, ProbComp.eval_memoize, memoize_nil_pmf,
-        BitString.eval_uniformBits, PMF.map_comp, Function.comp_def,
-        Equiv.prodAssoc_apply, Prod.map_apply]
-    · dsimp only [Machine.comp, shareRight, routeCorrupt, routeNet, gRO]
-      simp only [Finset.notMem_empty, ↓reduceIte]
-      erw [StateT.run_pure, StateT.run_pure]
-      simp only [Machine.closeEval_pure, PMF.pure_map]
+    · obtain rfl : i = 0 := Fin.eq_zero i
+      by_cases hi : (0 : Fin 1) ∈ C
+      · dsimp only [Machine.comp, shareRight, routeCorrupt, gRO]
+        simp only [hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure]
+        simp only [Machine.closeEval_pure, PMF.pure_map]
+      · dsimp only [Machine.comp, shareRight, routeCorrupt]
+        simp only [hi, ↓reduceIte]
+        exact (closeEval_gROReader_party outLen κ C x).trans (hparty x).symm
+    · obtain rfl : i = 0 := Fin.eq_zero i
+      by_cases hi : (0 : Fin 1) ∈ C
+      · have hroute (P : Machine (netSpec (List Bool) (List Bool))
+            (protocolSpec 1 (List Bool) (List Bool) Unit Unit))
+            (s₀ : P.State) (c₀ : (gRO outLen κ).State) :
+            (Machine.closeEval ((((shareRight (routeCorrupt C P)).comp (gRO outLen κ)).handle
+                (.inl (.inr (.inl ((0 : Fin 1), x))))).run (s₀, c₀))).map Prod.fst =
+              ((Machine.closeEval ((((shareRight P).comp (gRO outLen κ)).handle
+                  (.inl (.inl ((0 : Fin 1), x)))).run (s₀, c₀))).map Prod.fst).map Sum.inl := by
+          dsimp only [Machine.comp, shareRight, routeCorrupt, routeNet]
+          simp only [hi, ↓reduceIte, StateT.run_map]
+          dsimp only [StateT.run]
+          erw [Machine.runFrom_map]
+          simp only [Machine.closeEval_map, PMF.map_comp]
+          rfl
+        rw [hroute (gROReaderProto κ C) () [], hroute (π κ C) sπ₀ [],
+          closeEval_gROReader_party, hparty x]
+      · dsimp only [Machine.comp, shareRight, routeCorrupt, routeNet, gRO]
+        simp only [hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure]
+        simp only [Machine.closeEval_pure, PMF.pure_map]
     · cases u
-      have h1 : (Sum.inr (α := Option (List Bool)) <$> (π κ ∅).handle (.inr PUnit.unit)) sπ₀ =
-          pure (Sum.inr (), sπ₀) := by
-        change (Sum.inr (α := Option (List Bool)) <$> (π κ ∅).handle (.inr ())).run sπ₀ = _
-        rw [StateT.run_map, hback, map_pure]
-      have h0' : (Sum.inr (α := Option (List Bool)) <$>
-          (pure () : StateT Unit (ProbOracleComp (netSpec (List Bool) (List Bool))) Unit))
-          PUnit.unit = pure (Sum.inr (), PUnit.unit) := rfl
-      dsimp only [Machine.comp, shareRight, routeCorrupt, routeNet,
-        gROReaderProto, gRO, StateT.run]
-      erw [h0', h1]
-      simp only [Machine.runFrom_pure, Machine.closeEval_map,
-        Machine.closeEval_pure, PMF.pure_map]
+      dsimp only [Machine.comp, shareRight, routeCorrupt, routeNet, gROReaderProto, gRO]
+      simp only [StateT.run_map, StateT.run_pure, map_pure]
+      dsimp only [StateT.run] at hback ⊢
+      erw [hback]
+      simp only [map_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
       rfl
     · dsimp only [Machine.comp, shareRight, gRO, execSpec, protocolSpec, partySpec, netSpec,
         OracleSpec.sum]
@@ -640,22 +643,23 @@ private theorem gExec_gROReader_empty_within_one_eq_zero (outLen : ℕ → ℕ)
         ProbComp.eval_memoize, memoize_nil_pmf, BitString.eval_uniformBits, PMF.map_comp,
         Function.comp_def, Equiv.prodAssoc_apply, Prod.map_apply]
 
-/-- Query minimality (`q = 1`): against `gDummyAdversary` at `C = ∅`, every `1`-query environment
-achieves exact advantage `0` between `gROReaderProto` and `(indepROFunc outLen).toGlobalProtocol`.
--/
+/-- Query minimality (`q = 1`): against `gDummyAdversary` for any corruption set
+`C : Finset (Fin 1)`, every `1`-query environment achieves exact advantage `0` between
+`gROReaderProto` and `(indepROFunc outLen).toGlobalProtocol`. -/
 theorem gRO_advantage_reader_indepRO_within_one_eq_zero (outLen : ℕ → ℕ)
+    (C : Finset (Fin 1))
     (Z : GlobalEnvironment 1 (List Bool) (List Bool)
       (RoutedNetQ 1 (List Bool) Unit) (RoutedNetR (List Bool) Unit)
       (netSpec (List Bool) (List Bool)))
     (κ : ℕ) (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
     gAdvantage (gRO outLen) gROReaderProto (indepROFunc outLen).toGlobalProtocol
-      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) ∅ Z κ z = 0 := by
-  refine gExec_gROReader_empty_within_one_eq_zero outLen (indepROFunc outLen).toGlobalProtocol κ
+      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) C Z κ z = 0 := by
+  refine gExec_gROReader_within_one_eq_zero outLen (indepROFunc outLen).toGlobalProtocol κ C
     (κ, []) rfl (by simp [IdealFunctionality.toGlobalProtocol, indepROFunc, StateT.run,
       ProbOracleComp.sample_pure]) (fun x => ?_) Z z hZ
-  dsimp only [Machine.comp, shareRight, routeCorrupt, IdealFunctionality.toGlobalProtocol,
+  dsimp only [Machine.comp, shareRight, IdealFunctionality.toGlobalProtocol,
     indepROFunc, gRO, execSpec, protocolSpec, partySpec, netSpec, OracleSpec.sum]
-  simp only [Finset.notMem_empty, ↓reduceIte, StateT.run, Machine.runFrom_sample,
+  simp only [StateT.run, Machine.runFrom_sample,
     Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_memoize, memoize_nil_pmf, BitString.eval_uniformBits, PMF.bind_map, PMF.map_bind,
     PMF.pure_map, Function.comp_def, Equiv.prodAssoc_apply]
@@ -765,20 +769,12 @@ private theorem eval_gExec_indepRO_any (outLen : ℕ → ℕ) (q₀ : List Bool)
       simp only [StateT.run, StateT.lift, Machine.runFrom_map, Machine.runFrom_query,
         bind_pure_comp, Functor.map_map, Equiv.prodAssoc, Equiv.coe_fn_mk, Prod.map_apply, id_eq]
       rfl
-    have hpure : ∀ (b : Bool)
-        (t : ((S κ ∅).State × ℕ × List (List Bool × List Bool)) × List (List Bool × List Bool)),
-        M.runFrom (pure b) t = pure (b, t) := fun _ _ => rfl
-    have hclose : ∀ (b : Bool)
-        (t : ((S κ ∅).State × ℕ × List (List Bool × List Bool)) × List (List Bool × List Bool)),
-        (Machine.closeEval (pure (b, t))).map Prod.fst = PMF.pure b := fun b t => by
-      rw [Machine.closeEval_pure, PMF.pure_map]
-    erw [hq2, bind_map_left]
-    simp only [hpure]
-    erw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_memoize, memoize_nil_pmf,
-      BitString.eval_uniformBits]
+    erw [hq2, bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample,
+      ProbComp.eval_memoize, memoize_nil_pmf, BitString.eval_uniformBits]
     simp only [PMF.map_bind, PMF.bind_map, Function.comp_def, Option.some.injEq]
     congr 1 with a : 1
-    exact hclose _ _
+    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    rfl
   rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   change M.init.eval.bind _ = _
   erw [hinit, PMF.bind_bind]
@@ -843,16 +839,17 @@ theorem not_gRealizesWithin_gROReader_indepRO (outLen : ℕ → ℕ) (g : Polyno
   exact not_lt_of_ge hle hε
 
 /-- Query minimality (`q = 1`) for `flipROProto`: every `1`-query environment gets exact advantage
-`0` against `gDummyAdversary` at `C = ∅`, since bit complement preserves `BitString.uniformList`.
--/
+`0` against `gDummyAdversary` for any corruption set `C : Finset (Fin 1)`, since bit complement
+preserves `BitString.uniformList`. -/
 theorem gRO_advantage_reader_flipRO_within_one_eq_zero (outLen : ℕ → ℕ)
+    (C : Finset (Fin 1))
     (Z : GlobalEnvironment 1 (List Bool) (List Bool)
       (RoutedNetQ 1 (List Bool) Unit) (RoutedNetR (List Bool) Unit)
       (netSpec (List Bool) (List Bool)))
     (κ : ℕ) (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
     gAdvantage (gRO outLen) gROReaderProto flipROProto
-      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) ∅ Z κ z = 0 := by
-  refine gExec_gROReader_empty_within_one_eq_zero outLen flipROProto κ PUnit.unit rfl rfl
+      (gDummyAdversary 1 _ _ _) (gDummyAdversary 1 _ _ _) C Z κ z = 0 := by
+  refine gExec_gROReader_within_one_eq_zero outLen flipROProto κ C PUnit.unit rfl rfl
     (fun x => ?_) Z z hZ
   have hbij : Function.Bijective (List.map Bool.not) :=
     Function.Involutive.bijective fun l => by simp [List.map_map, Function.comp_def]
@@ -861,9 +858,9 @@ theorem gRO_advantage_reader_flipRO_within_one_eq_zero (outLen : ℕ → ℕ)
       (BitString.uniformList (outLen κ)).map (some ∘ List.map Bool.not) =
         (BitString.uniformList (outLen κ)).map some := by
     rw [← PMF.map_comp, BitString.uniformList_map_of_bijective _ hbij hlen]
-  dsimp only [Machine.comp, shareRight, routeCorrupt, flipROProto, gRO, execSpec, protocolSpec,
+  dsimp only [Machine.comp, shareRight, flipROProto, gRO, execSpec, protocolSpec,
     partySpec, netSpec, OracleSpec.sum]
-  simp only [Finset.notMem_empty, ↓reduceIte, StateT.run, StateT.lift,
+  simp only [StateT.run, StateT.lift,
     Machine.runFrom_map, Machine.runFrom_query, bind_pure_comp, Functor.map_map,
     Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_memoize, memoize_nil_pmf,
     BitString.eval_uniformBits, PMF.map_comp, Function.comp_def, Equiv.prodAssoc_apply]
