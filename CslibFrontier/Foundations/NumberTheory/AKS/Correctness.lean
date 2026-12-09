@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.NumberTheory.AKS.Introspective
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Central
@@ -148,20 +149,17 @@ theorem card_image_aeval_linProd [NeZero r] {ζ : K} (hζ : IsPrimitiveRoot ζ r
       (sub_ne_zero.mpr fun h => hne (linProd_injective hB h))
   have hζr : ζ ^ r = 1 := hζ.pow_eq_one
   -- The `|S|` distinct powers `ζ^m` are roots of `F`.
-  have hsub : (S.image fun x => ζ ^ x.val).val ⊆
-      ((linProd p s - linProd p s').map (algebraMap (ZMod p) K)).roots := by
-    intro y hy
-    obtain ⟨x, hx, rfl⟩ := mem_image.mp hy
-    obtain ⟨m, rfl, hm⟩ := hS x hx
-    rw [mem_roots hF, IsRoot, eval_map_algebraMap, map_sub, sub_eq_zero, ZMod.val_natCast,
-      pow_eq_pow_of_modEq (Nat.mod_modEq m r) hζr, ← hm s ζ hζr, ← hm s' ζ hζr, hss']
-  have hcard : (S.image fun x => ζ ^ x.val).card = S.card :=
-    card_image_of_injOn fun x _ y _ hxy =>
-      ZMod.val_injective r (hζ.pow_inj (ZMod.val_lt x) (ZMod.val_lt y) hxy)
-  have := (hcard ▸ card_le_degree_of_subset_roots hsub).trans (natDegree_map_le.trans
-    ((natDegree_sub_le _ _).trans (max_le (natDegree_linProd s).le (natDegree_linProd s').le)))
+  have := (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hF
+    (fun x _ y _ hxy => ZMod.val_injective r (hζ.pow_inj (ZMod.val_lt x) (ZMod.val_lt y) hxy))
+    fun x hx => by
+      obtain ⟨m, rfl, hm⟩ := hS x hx
+      rw [eval_map_algebraMap, map_sub, sub_eq_zero, ZMod.val_natCast,
+        pow_eq_pow_of_modEq (Nat.mod_modEq m r) hζr, ← hm s ζ hζr, ← hm s' ζ hζr, hss']).trans
+    (natDegree_map_le.trans
+      ((natDegree_sub_le _ _).trans (max_le (natDegree_linProd s).le (natDegree_linProd s').le)))
   omega
 
+omit [Fact p.Prime] in
 /-- **The upper bound.** If distinct `m₁ ≡ m₂ (mod r)` are both introspective for every product
 `∏_{a ∈ s} (X + a)`, then every value of these products at a primitive `r`-th root of unity is a
 root of `Y^{m₁} - Y^{m₂}`, so there are at most `max m₁ m₂` such values. -/
@@ -174,14 +172,11 @@ theorem card_image_aeval_linProd_le {ζ : K} (hζ : IsPrimitiveRoot ζ r) {m₁ 
   set Q : K[X] := X ^ m₁ - X ^ m₂
   have hQ : Q ≠ 0 := fun h => hne (by simpa using congrArg natDegree (sub_eq_zero.mp h))
   have hζr : ζ ^ r = 1 := hζ.pow_eq_one
-  have hsub : (univ.image fun s : Sym (Fin (B + 1)) B => aeval ζ (linProd p s)).val ⊆
-      Q.roots := by
-    intro y hy
+  simpa using (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hQ fun y hy => by
     obtain ⟨s, -, rfl⟩ := mem_image.mp hy
-    rw [mem_roots hQ, IsRoot, eval_sub, eval_pow, eval_X, eval_pow, eval_X, sub_eq_zero,
-      h₁ s ζ hζr, h₂ s ζ hζr,
-      pow_eq_pow_of_modEq ((ZMod.natCast_eq_natCast_iff m₁ m₂ r).mp hmod) hζr]
-  simpa using (card_le_degree_of_subset_roots hsub).trans (natDegree_sub_le _ _)
+    rw [eval_sub, eval_pow, eval_X, eval_pow, eval_X, sub_eq_zero, h₁ s ζ hζr, h₂ s ζ hζr,
+      pow_eq_pow_of_modEq ((ZMod.natCast_eq_natCast_iff m₁ m₂ r).mp hmod) hζr]).trans
+    (natDegree_sub_le _ _)
 
 end Bounds
 

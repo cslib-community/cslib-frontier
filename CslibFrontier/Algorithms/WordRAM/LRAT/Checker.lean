@@ -217,7 +217,6 @@ theorem checker_spec (φ : CNF ℕ) (cert : Array LRAT.IntAction)
   have hFl : (List.flatMap encodeClause φ).length = F.length := rfl
   have hLl : input.length = L := rfl
   have hSW : (stepWords cert.toList).length = C.length := rfl
-  refine WP.exists_execWithin ?_
   wram_exec * [checker, setup, Data.init_regs, Data.init_mem_zero, hm1]
   wram_call (loadLoop_spec (w := w) [] φ _ M T)
     [List.length_nil, hFl, hLl, hF, hφM, hw']

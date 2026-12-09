@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Invariance
 public import CslibFrontier.Foundations.Probability.Gaussian.Real
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
@@ -1049,18 +1050,11 @@ private theorem intervalIntegral_abs_deriv_rotU_le {n m d : ℕ} (hd : 1 ≤ d)
     have hS0_fin : S₀.Finite :=
       ((R.roots.toFinset.finite_toSet).subset hS0_img).of_finite_image (hinj.mono fun _ h => h.1)
     let Z₀ : Finset ℝ := hS0_fin.toFinset
-    have hZ0_card : Z₀.card ≤ 2 * d := by
-      have himg_card : (Z₀.image (fun θ : ℝ => Complex.exp (θ * Complex.I))).card = Z₀.card :=
-        Finset.card_image_of_injOn (hinj.mono fun θ hθ => (hS0_fin.mem_toFinset.mp hθ).1)
-      have himg_sub : Z₀.image (fun θ : ℝ => Complex.exp (θ * Complex.I)) ⊆ R.roots.toFinset := by
-        intro w hw
-        obtain ⟨θ, hθ, rfl⟩ := Finset.mem_image.mp hw
-        exact hS0_img ⟨θ, hS0_fin.mem_toFinset.mp hθ, rfl⟩
-      calc Z₀.card = (Z₀.image (fun θ : ℝ => Complex.exp (θ * Complex.I))).card := himg_card.symm
-        _ ≤ R.roots.toFinset.card := Finset.card_le_card himg_sub
-        _ ≤ R.roots.card := Multiset.toFinset_card_le _
-        _ ≤ R.natDegree := Polynomial.card_roots' R
-        _ ≤ 2 * d := hRdeg
+    have hZ0_card : Z₀.card ≤ 2 * d :=
+      (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hR0
+        (hinj.mono fun _ hθ => (hS0_fin.mem_toFinset.mp hθ).1) fun θ hθ =>
+          (Polynomial.mem_roots hR0).mp (Multiset.mem_toFinset.mp
+            (hS0_img ⟨θ, hS0_fin.mem_toFinset.mp hθ, rfl⟩))).trans hRdeg
     let Z : Finset ℝ := Z₀.erase θ₀
     have hZ_card : Z.card + 1 ≤ 2 * d := by
       rw [Finset.card_erase_add_one (hS0_fin.mem_toFinset.mpr

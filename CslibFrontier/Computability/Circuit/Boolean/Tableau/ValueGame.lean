@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
@@ -435,23 +433,19 @@ theorem position_inSpace :
       fun c : Claim => (encClaim c).length := by
   have : ComputableInSpace (fun c : Claim => (Claim.gate tm c).1) encClaim (encFinite Op)
       fun c => (encClaim c).length := budget_finite id (fst' (gate_inSpace tm))
-  have := budget_comp_linear (listDrop encBool) (by space : ComputableInSpace
-    (fun c : Claim => (c.input, c.wire)) encClaim (encProd (encList encBool) encNat)
-    fun c => (encClaim c).length)
   have hq : ComputableInSpace
       (fun c : Claim => (decide (c.wire < c.input.length), (c.input.drop c.wire).headD false,
         (Claim.gate tm c).1, c.value)) encClaim
       (encProd encBool (encProd encBool (encProd (encFinite Op) encBool)))
       fun c : Claim => (encClaim c).length := by
     space
-  have hplayer := budget_finite (encC := encList encBool)
+  have hplayer := budget_finite (encC := encBits)
     (fun q : Op × Bool => [playerOf q, false]) hq.snd'.snd'
   have hid : ComputableInSpace (fun c : Claim => encClaim c) encClaim encBits
-      fun c : Claim => (encClaim c).length :=
-    (of_inO ComputableInDegree.id'.inO_one).of_enc_eq fun _ => rfl
-  have hcons := ((budget_comp_linear listToBits hplayer).append hid
-    (g := fun c => Claim.player tm c :: false :: encClaim c) (encD := encBits)
-    fun c => by simp [player_eq_playerOf]).weaken (.add (.refl _) (.refl _))
+      fun c : Claim => (encClaim c).length := (budget_id (.refl _)).of_enc_eq fun _ => rfl
+  have hcons := (budget_bitsAppend hplayer hid).of_enc_eq
+    (g := fun c => Claim.player tm c :: false :: encClaim c)
+    fun c => congrArg encBits (by simp [player_eq_playerOf])
   exact (budget_ite (budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq)
     (budget_finite (encC := encBits) (fun q => if (outcomeOf q).getD false then [true] else []) hq)
     hcons).of_enc_eq fun c => by simp only [position_eq_ite, outcome_eq_outcomeOf]
@@ -476,10 +470,10 @@ noncomputable def step : Pos → List Bool :=
 /-- The update on typed positions is computed within linear space in the encoded position. -/
 theorem step_inSpace :
     ComputableInSpace (step tm) encPos encBits fun p => (encPos p).length := by
-  have h (b : Bool) : ComputableInSpace (fun c => position tm encClaim (Claim.next tm c b)) encClaim
-      encBits fun c : Claim => (encClaim c).length :=
-    budget_comp_linear (position_inSpace tm) (next_inSpace tm b)
-  exact sumElim (sumElim (h false) (h true)) (sumElim (h false) (h true))
+  have := position_inSpace tm
+  have := next_inSpace tm false
+  have := next_inSpace tm true
+  space [step]
 
 /-- The typed position of `u :: b :: encClaim c`. -/
 def pos (u b : Bool) (c : Claim) : Pos :=

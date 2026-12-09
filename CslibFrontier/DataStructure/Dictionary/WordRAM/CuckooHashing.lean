@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -463,7 +464,7 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
       (opCode_execCodeDist o hreh (Classical.choose_spec hp.1)
         hv hp.2 hfit_ev hw hfit_end hfit_V hfit_q)
     refine ⟨?_, fun q hq => ?_⟩
-    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := (PMF.map_comp _ _ _).trans (PMF.map_id _)
+    · have hsnd : (μ_step p).map Prod.snd = μ_raw p := map_map_eq_self _ fun _ => rfl
       simpa only [cuckooCode, T_step, hsnd, μ_raw, hp, and_self, ↓reduceDIte] using
         hex.mono (opSeedSteps_le_stepWorstCharge _ _ _ _ _ _ _)
     · obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hq
@@ -471,10 +472,8 @@ private theorem opCode_coupled_step_spec {w base c_exp n_max U V : ℕ}
         hpost y (by simpa only [μ_raw, hp, and_self, ↓reduceDIte] using hy)
       exact ⟨hdec, hrep'.toRep, hmod⟩
   · intro θ'
-    have hfst : (ν.bind μ_step).map Prod.fst = ν.map Prod.fst :=
-      (PMF.map_bind ..).trans <|
-        congrArg ν.bind (funext fun p => (PMF.map_comp _ _ _).trans (PMF.map_const _ _))
-    exact hfst ▸ hseed θ'
+    simpa only [μ_step, PMF.map_bind, PMF.map_comp, Function.comp_def, bind_map_const] using
+      hseed θ'
   · simp only [T_step, Nat.cast_zero, mul_zero, tsum_zero, add_zero]
     rw [Cslib.Probability.PMF.tsum_mul_const]
 

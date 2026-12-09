@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 public import CslibFrontier.Computability.Complexity.Classes.S2P.RangeAvoidance
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Data.Fintype.Card
@@ -643,70 +641,6 @@ private theorem histreeAction_injective {C : List Bool → List Bool} {N d : ℕ
 
 /-! ### 3. Polynomial-time `histreeDescLt` and `histreeBitsLt` -/
 
-private structure HistreeDiffState where
-  step : ℕ
-  found : Bool
-  rp : List Bool
-  ae : List Bool
-  al : List Bool
-
-private enc_structure encHistreeDiffState : HistreeDiffState where
-  step : encUnary, found : encBool, rp : encBits, ae : encBits, al : encBits
-
-private def histreeDiffStep (C : List Bool → List Bool) (N : ℕ) (De Dl : HistreeDesc)
-    (st : HistreeDiffState) : HistreeDiffState :=
-  let k := st.step
-  if st.found then { st with step := k + 1 }
-  else if De.uPath.getD k false then
-    let rp := De.uPath.take k ++ [false]
-    let ae := De.leftSeeds.getD ((De.uPath.take k).count true) []
-    let al := (evalDesc C N Dl rp).getD []
-    if ae != al then ⟨k + 1, true, rp, ae, al⟩
-    else { st with step := k + 1 }
-  else { st with step := k + 1 }
-
-private def histreeFindFirstDiff (C : List Bool → List Bool) (N : ℕ)
-    (De Dl : HistreeDesc) : HistreeDiffState :=
-  if !De.isFailed then
-    let ae := De.rootSeed
-    let al := (evalDesc C N Dl []).getD []
-    if ae != al then ⟨0, true, [], ae, al⟩ else ⟨0, false, [], [], []⟩
-  else
-    let st := (histreeDiffStep C N De Dl)^[De.uPath.length] ⟨0, false, [], [], []⟩
-    if st.found then st
-    else
-      let rpL := De.uPath ++ [false]
-      let alL := (evalDesc C N Dl rpL).getD []
-      if De.vL != alL then ⟨De.uPath.length, true, rpL, De.vL, alL⟩
-      else
-        let rpR := De.uPath ++ [true]
-        let alR := (evalDesc C N Dl rpR).getD []
-        if De.vR != alR then ⟨De.uPath.length, true, rpR, De.vR, alR⟩
-        else ⟨De.uPath.length, false, [], [], []⟩
-
-private structure HistreeDescentState where
-  done : Bool
-  pickEarly : Bool
-  cur : List Bool
-  ve : List Bool
-  vl : List Bool
-
-private enc_structure encHistreeDescentState : HistreeDescentState where
-  done : encBool, pickEarly : encBool, cur : encBits, ve : encBits, vl : encBits
-
-private def histreeDescentStep (C : List Bool → List Bool) (N d : ℕ)
-    (st : HistreeDescentState) : HistreeDescentState :=
-  if st.done || decide (d ≤ st.cur.length) then st
-  else
-    let ye := clampOut C N st.ve
-    let yl := clampOut C N st.vl
-    if ye == yl then
-      { st with done := true, pickEarly := BitString.wordLt st.ve st.vl }
-    else if ye.take N != yl.take N then
-      { st with cur := st.cur ++ [false], ve := ye.take N, vl := yl.take N }
-    else
-      { st with cur := st.cur ++ [true], ve := ye.drop N, vl := yl.drop N }
-
 /-- Polynomial-time strict linear order comparator on well-formed `HistreeDesc`s, parameterized by
 a local leaf bit oracle `leafBit : List Bool → HistreeDesc → Bool` (evaluated via `evalDesc`). -/
 def histreeDescLt (C : List Bool → List Bool) (N d : ℕ)
@@ -716,11 +650,11 @@ def histreeDescLt (C : List Bool → List Bool) (N d : ℕ)
     let swapped := descStopLt D₂ D₁
     let De := if swapped then D₂ else D₁
     let Dl := if swapped then D₁ else D₂
-    let diff := histreeFindFirstDiff C N De Dl
+    let diff := findFirstDiff C N De Dl
     let pickEarly : Bool :=
       if !diff.found then false
       else
-        let final := (histreeDescentStep C N d)^[d] ⟨false, false, diff.rp, diff.ae, diff.al⟩
+        let final := (descentStep C N d)^[d] ⟨false, false, diff.rp, diff.ae, diff.al⟩
         if final.done then final.pickEarly
         else leafRankLt N (leafBit final.cur De) final.ve final.vl
     if swapped then !pickEarly else pickEarly
@@ -742,81 +676,6 @@ def histreeBitsLt (C : List Bool → List Bool) (N d : ℕ)
   else BitString.wordLt w₁ w₂
 
 /-! ### Correctness of `histreeDescLt` via first-difference alignment -/
-
-private theorem histreeDiffStep_iterate_step (C : List Bool → List Bool) (N : ℕ)
-    (De Dl : HistreeDesc) (m : ℕ) (st : HistreeDiffState) :
-    ((histreeDiffStep C N De Dl)^[m] st).step = st.step + m := by
-  induction m generalizing st with
-  | zero => simp
-  | succ m ih =>
-    rw [Function.iterate_succ_apply]
-    have h1 : (histreeDiffStep C N De Dl st).step = st.step + 1 := by
-      unfold histreeDiffStep; dsimp only; split_ifs <;> rfl
-    rw [ih, h1]; omega
-
-private theorem histreeDiffStep_iterate_spec (C : List Bool → List Bool) (N : ℕ)
-    (De Dl : HistreeDesc) (m : ℕ) :
-    let st := (histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩
-    (st.found = false ∧ ∀ k < m, De.uPath.getD k false = true →
-        De.leftSeeds.getD ((De.uPath.take k).count true) [] =
-          (evalDesc C N Dl (De.uPath.take k ++ [false])).getD []) ∨
-    (st.found = true ∧ ∃ k < m, De.uPath.getD k false = true ∧
-      st.rp = De.uPath.take k ++ [false] ∧
-      st.ae = De.leftSeeds.getD ((De.uPath.take k).count true) [] ∧
-      st.al = (evalDesc C N Dl st.rp).getD [] ∧
-      st.ae ≠ st.al ∧
-      ∀ k' < k, De.uPath.getD k' false = true →
-        De.leftSeeds.getD ((De.uPath.take k').count true) [] =
-          (evalDesc C N Dl (De.uPath.take k' ++ [false])).getD []) := by
-  induction m with
-  | zero => left; exact ⟨rfl, fun _ hk => by omega⟩
-  | succ m ih =>
-    dsimp only at ih ⊢
-    rw [Function.iterate_succ_apply']
-    set st := (histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩
-    have hstep : st.step = m := by
-      simpa using histreeDiffStep_iterate_step C N De Dl m ⟨0, false, [], [], []⟩
-    rcases ih with ⟨hf, hall⟩ | ⟨hf, k, hk, hgk, hrp, hae, hal, hne, hprev⟩
-    · by_cases hgm : De.uPath.getD m false = true
-      · by_cases hneq : De.leftSeeds.getD ((De.uPath.take m).count true) [] ≠
-            (evalDesc C N Dl (De.uPath.take m ++ [false])).getD []
-        · have hbt : (De.leftSeeds.getD ((De.uPath.take m).count true) [] !=
-              (evalDesc C N Dl (De.uPath.take m ++ [false])).getD []) = true := bne_iff_ne.2 hneq
-          have hres : histreeDiffStep C N De Dl st =
-              ⟨m + 1, true, De.uPath.take m ++ [false],
-                De.leftSeeds.getD ((De.uPath.take m).count true) [],
-                (evalDesc C N Dl (De.uPath.take m ++ [false])).getD []⟩ := by
-            unfold histreeDiffStep
-            simp only [hf, Bool.false_eq_true, ↓reduceIte, hstep, hgm, hbt]
-          rw [hres]
-          exact Or.inr ⟨rfl, m, Nat.lt_succ_self m, hgm, rfl, rfl, rfl, hneq, hall⟩
-        · push Not at hneq
-          have hbf : (De.leftSeeds.getD ((De.uPath.take m).count true) [] !=
-              (evalDesc C N Dl (De.uPath.take m ++ [false])).getD []) = false := by
-            rw [hneq, bne_self_eq_false]
-          have hres : histreeDiffStep C N De Dl st = { st with step := m + 1 } := by
-            unfold histreeDiffStep
-            simp only [hf, Bool.false_eq_true, ↓reduceIte, hstep, hgm, hbf]
-          rw [hres]
-          left
-          refine ⟨hf, fun k hk hgk => ?_⟩
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hk with hlt | rfl
-          · exact hall k hlt hgk
-          · exact hneq
-      · have hgmf : De.uPath.getD m false = false := Bool.eq_false_iff.2 hgm
-        have hres : histreeDiffStep C N De Dl st = { st with step := m + 1 } := by
-          unfold histreeDiffStep
-          simp only [hf, Bool.false_eq_true, ↓reduceIte, hstep, hgmf]
-        rw [hres]
-        left
-        refine ⟨hf, fun k hk hgk => ?_⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.1 hk with hlt | rfl
-        · exact hall k hlt hgk
-        · exact absurd hgk hgm
-    · have hres : histreeDiffStep C N De Dl st = { st with step := st.step + 1 } := by
-        unfold histreeDiffStep; simp only [hf, ↓reduceIte]
-      rw [hres]
-      exact Or.inr ⟨hf, k, Nat.lt_succ_of_lt hk, hgk, hrp, hae, hal, hne, hprev⟩
 
 private theorem descStopLt_swap_false (D₁ D₂ : HistreeDesc) :
     let swapped := descStopLt D₂ D₁
@@ -859,218 +718,6 @@ private theorem prefix_take_append_false_of_diff {u v : List Bool} {k : ℕ}
         Nat.min_eq_left hkv.le]
       omega
 
-private theorem postOrderLt_append_false_true (p π : List Bool) :
-    postOrderLt (p ++ [false]) ((p ++ [true]) ++ π) = true := by
-  have h1 : p ++ [false] = p ++ false :: [] := rfl
-  have h2 : (p ++ [true]) ++ π = p ++ true :: π := by simp
-  rw [h1, h2]
-  unfold postOrderLt
-  simp only [Bool.or_eq_true, List.any_eq_true, List.mem_range, Bool.and_eq_true,
-    List.all_eq_true, beq_iff_eq, Bool.not_eq_true']
-  left
-  refine ⟨p.length, by simp, fun j hj => ?_, ?_, ?_⟩
-  · rw [List.getD_append _ _ _ _ hj, List.getD_append _ _ _ _ hj]
-  · rw [List.getD_append_right _ _ _ _ le_rfl]
-    simp
-  · rw [List.getD_append_right _ _ _ _ le_rfl]
-    simp
-
-/-- Step invariant for `histreeDescentStep` iterated `m` times from a disagreeing node `rp`. -/
-private theorem histreeDescentStep_iterate_inv {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} {rp ae al : List Bool} (hrp_len : rp.length ≤ d)
-    (he_rp : evalDesc C N De rp = some ae) (hl_rp : evalDesc C N Dl rp = some al)
-    (hne_rp : ae ≠ al) (m : ℕ) :
-    let st := (histreeDescentStep C N d)^[m] ⟨false, false, rp, ae, al⟩
-    rp <+: st.cur ∧ st.cur.length ≤ d ∧
-    (st.done = false → min d (rp.length + m) ≤ st.cur.length) ∧
-    evalDesc C N De st.cur = some st.ve ∧
-    evalDesc C N Dl st.cur = some st.vl ∧
-    st.ve ≠ st.vl ∧
-    (∀ u : List Bool, rp <+: u →
-      (∃ k, rp.length ≤ k ∧ k < st.cur.length ∧
-        st.cur.getD k false = true ∧ (st.cur.take k ++ [false]) <+: u) →
-      evalDesc C N De u = evalDesc C N Dl u) ∧
-    (st.done = true →
-      st.cur.length < d ∧ clampOut C N st.ve = clampOut C N st.vl ∧
-      st.pickEarly = BitString.wordLt st.ve st.vl) := by
-  induction m with
-  | zero =>
-    refine ⟨List.prefix_rfl, hrp_len, fun _ => Nat.min_le_right _ _, he_rp, hl_rp, hne_rp,
-      fun _ _ ⟨k, hge, hlt, _⟩ => by simp only [Function.iterate_zero, id_eq] at hlt; omega,
-      fun h => Bool.noConfusion h⟩
-  | succ m ih =>
-    dsimp only at ih ⊢
-    rw [Function.iterate_succ_apply']
-    set st := (histreeDescentStep C N d)^[m] ⟨false, false, rp, ae, al⟩
-    obtain ⟨hpre, hlen, hprog, he, hl, hne, hleft, hdone⟩ := ih
-    by_cases hstop : st.done = true ∨ d ≤ st.cur.length
-    · have hbt : (st.done || decide (d ≤ st.cur.length)) = true :=
-        hstop.elim (fun h1 => by simp [h1]) (fun h2 => by simp [h2])
-      have hres : histreeDescentStep C N d st = st := by
-        unfold histreeDescentStep
-        simp only [hbt, ↓reduceIte]
-      rw [hres]
-      refine ⟨hpre, hlen, fun hnd => ?_, he, hl, hne, hleft, hdone⟩
-      rcases hstop with h1 | h2
-      · exact absurd (h1.symm.trans hnd) Bool.noConfusion
-      · exact (Nat.min_le_left _ _).trans h2
-    · push Not at hstop
-      have hnd : st.done = false := Bool.eq_false_iff.2 hstop.1
-      have hlt_d : st.cur.length < d := hstop.2
-      have hbf : (st.done || decide (d ≤ st.cur.length)) = false := by
-        simp [hnd, Nat.not_le_of_lt hlt_d]
-      set ye := clampOut C N st.ve
-      set yl := clampOut C N st.vl
-      by_cases hye : ye = yl
-      · have hres : histreeDescentStep C N d st =
-            { st with done := true, pickEarly := BitString.wordLt st.ve st.vl } := by
-          unfold histreeDescentStep
-          simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-          change (if (ye == yl) = true then _ else _) = _
-          simp only [beq_iff_eq.2 hye, ↓reduceIte]
-        rw [hres]
-        exact ⟨hpre, hlen, fun h => Bool.noConfusion h, he, hl, hne, hleft,
-          fun _ => ⟨hlt_d, hye, rfl⟩⟩
-      · have hlen_next (b : Bool) : (st.cur ++ [b]).length ≤ d := by
-          rw [List.length_append, List.length_singleton]
-          omega
-        have hprog_next (b : Bool) : min d (rp.length + (m + 1)) ≤ (st.cur ++ [b]).length := by
-          have := hprog hnd
-          rw [List.length_append, List.length_singleton]
-          omega
-        have heL : evalDesc C N De (st.cur ++ [false]) = some (ye.take N) :=
-          evalDesc_append he [false]
-        have hlL : evalDesc C N Dl (st.cur ++ [false]) = some (yl.take N) :=
-          evalDesc_append hl [false]
-        by_cases htk : ye.take N ≠ yl.take N
-        · have hres : histreeDescentStep C N d st =
-              { st with cur := st.cur ++ [false], ve := ye.take N, vl := yl.take N } := by
-            unfold histreeDescentStep
-            simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-            change (if (ye == yl) = true then _ else if (ye.take N != yl.take N) = true then _
-              else _) = _
-            simp only [beq_eq_false_iff_ne.2 hye, Bool.false_eq_true, ↓reduceIte, bne_iff_ne.2 htk]
-            rfl
-          rw [hres]
-          refine ⟨hpre.trans (List.prefix_append st.cur [false]), hlen_next false,
-            fun _ => hprog_next false, heL, hlL, htk,
-            fun u hu ⟨k, hge, hkl, hbit, hpre_u⟩ => ?_,
-            fun h => Bool.noConfusion (hnd.symm.trans h)⟩
-          have hkl' : k < st.cur.length := by
-            simp only [List.length_append, List.length_singleton] at hkl
-            rcases Nat.lt_succ_iff_lt_or_eq.1 hkl with h | rfl
-            · exact h
-            · rw [List.getD_append_right _ _ _ _ le_rfl] at hbit
-              simp at hbit
-          exact hleft u hu ⟨k, hge, hkl', by rwa [List.getD_append _ _ _ _ hkl'] at hbit,
-            by rwa [List.take_append_of_le_length hkl'.le] at hpre_u⟩
-        · push Not at htk
-          have hbf2 : (ye.take N != yl.take N) = false := by rw [htk, bne_self_eq_false]
-          have hres : histreeDescentStep C N d st =
-              { st with cur := st.cur ++ [true], ve := ye.drop N, vl := yl.drop N } := by
-            unfold histreeDescentStep
-            simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-            change (if (ye == yl) = true then _ else if (ye.take N != yl.take N) = true then _
-              else _) = _
-            simp only [beq_eq_false_iff_ne.2 hye, Bool.false_eq_true, ↓reduceIte, hbf2]
-            rfl
-          rw [hres]
-          have hdp_ne : ye.drop N ≠ yl.drop N := fun hdp => hye (by
-            rw [← List.take_append_drop N ye, ← List.take_append_drop N yl, htk, hdp])
-          refine ⟨hpre.trans (List.prefix_append st.cur [true]), hlen_next true,
-            fun _ => hprog_next true, evalDesc_append he [true], evalDesc_append hl [true],
-            hdp_ne, fun u hu ⟨k, hge, hkl, hbit, hpre_u⟩ => ?_,
-            fun h => Bool.noConfusion (hnd.symm.trans h)⟩
-          simp only [List.length_append, List.length_singleton] at hkl
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hkl with hkl' | rfl
-          · exact hleft u hu ⟨k, hge, hkl', by rwa [List.getD_append _ _ _ _ hkl'] at hbit,
-              by rwa [List.take_append_of_le_length hkl'.le] at hpre_u⟩
-          · rw [List.take_left] at hpre_u
-            obtain ⟨π, rfl⟩ := hpre_u
-            rw [evalDesc_append heL π, evalDesc_append hlL π, htk]
-
-/-- Descending from a disagreeing node `rp` (`|rp| ≤ d`) where `De` and `Dl` disagree finds the
-post-order-first node `u*` in `rp`'s subtree where `De` and `Dl` disagree, and computes the exact
-local comparison at `u*`. -/
-private theorem histreeDescent_spec {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc}
-    {rp ae al : List Bool} (hrp_len : rp.length ≤ d)
-    (he_rp : evalDesc C N De rp = some ae) (hl_rp : evalDesc C N Dl rp = some al)
-    (hne_rp : ae ≠ al) :
-    let final := (histreeDescentStep C N d)^[d] ⟨false, false, rp, ae, al⟩
-    rp <+: final.cur ∧ final.cur.length ≤ d ∧
-    evalDesc C N De final.cur = some final.ve ∧
-    evalDesc C N Dl final.cur = some final.vl ∧
-    final.ve ≠ final.vl ∧
-    (∀ u : List Bool, rp <+: u → u.length ≤ d → postOrderLt u final.cur = true →
-      evalDesc C N De u = evalDesc C N Dl u) ∧
-    (final.done = true →
-      final.cur.length < d ∧ final.pickEarly = BitString.wordLt final.ve final.vl) ∧
-    (final.done = false → final.cur.length = d) := by
-  dsimp only
-  obtain ⟨hpre, hlen, hprog, he, hl, hne, hleft, hdone⟩ :=
-    histreeDescentStep_iterate_inv hrp_len he_rp hl_rp hne_rp d
-  set final := (histreeDescentStep C N d)^[d] ⟨false, false, rp, ae, al⟩
-  have hnd_eq : final.done = false → final.cur.length = d := fun hnd => by
-    have := hprog hnd
-    have hmin : min d (rp.length + d) = d := Nat.min_eq_left (by omega)
-    rw [hmin] at this
-    omega
-  refine ⟨hpre, hlen, he, hl, hne, fun u hu_pre hu_len hlt => ?_,
-    fun hd => ⟨(hdone hd).1, (hdone hd).2.2⟩, hnd_eq⟩
-  unfold postOrderLt at hlt
-  simp only [Bool.or_eq_true, List.any_eq_true, List.mem_range, Bool.and_eq_true,
-    List.all_eq_true, beq_iff_eq, Bool.not_eq_true', decide_eq_true_eq] at hlt
-  rcases hlt with ⟨k, hk, hpref, huk, hfk⟩ | ⟨hall, hlen_lt⟩
-  · have hku : k < u.length := (Nat.lt_min.1 hk).1
-    have hkf : k < final.cur.length := (Nat.lt_min.1 hk).2
-    have hge_rp : rp.length ≤ k := by
-      by_contra hlt_rp
-      push Not at hlt_rp
-      obtain ⟨πu, rfl⟩ := hu_pre
-      obtain ⟨πf, hfeq⟩ := hpre
-      have h1 : (rp ++ πu).getD k false = rp.getD k false := List.getD_append _ _ _ _ hlt_rp
-      have h2 : final.cur.getD k false = rp.getD k false := by
-        rw [← hfeq, List.getD_append _ _ _ _ hlt_rp]
-      rw [h1] at huk
-      rw [h2] at hfk
-      exact Bool.noConfusion (huk.symm.trans hfk)
-    exact hleft u hu_pre
-      ⟨k, hge_rp, hkf, hfk, prefix_take_append_false_of_diff hku hkf hpref huk⟩
-  · have hdone_t : final.done = true := by
-      cases hd : final.done
-      · have := hnd_eq hd
-        omega
-      · rfl
-    have hcl := (hdone hdone_t).2.1
-    have hpre_fu : final.cur <+: u := by
-      refine ⟨u.drop final.cur.length, ?_⟩
-      apply List.ext_getElem (by simp; omega)
-      intro j hj₁ hj₂
-      by_cases hj : j < final.cur.length
-      · rw [List.getElem_append_left hj]
-        have h := hall j (by simp [Nat.min_eq_right hlen_lt.le, hj])
-        simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hj.trans hlen_lt),
-          List.getElem?_eq_getElem hj, Option.getD_some] using h.symm
-      · rw [List.getElem_append_right (Nat.le_of_not_lt hj), List.getElem_drop]
-        congr 1
-        omega
-    obtain ⟨suf, rfl⟩ := hpre_fu
-    cases suf with
-    | nil => simp at hlen_lt
-    | cons b rest =>
-      have he_b : evalDesc C N De (final.cur ++ [b]) = some (ggmStep C N final.ve b) := by
-        rw [evalDesc_append he [b]]
-        rfl
-      have hl_b : evalDesc C N Dl (final.cur ++ [b]) = some (ggmStep C N final.vl b) := by
-        rw [evalDesc_append hl [b]]
-        rfl
-      have hstep_eq : ggmStep C N final.ve b = ggmStep C N final.vl b := by
-        unfold ggmStep
-        rw [hcl]
-      have hcons : final.cur ++ b :: rest = (final.cur ++ [b]) ++ rest := by simp
-      rw [hcons, evalDesc_append he_b rest, evalDesc_append hl_b rest, hstep_eq]
-
 /-- On leaves of equal length `d`, `postOrderLt j' j = true` iff
 `BitString.binaryValue j' < BitString.binaryValue j`. -/
 theorem postOrderLt_iff_binaryValue_lt {j' j : List Bool} (hlen : j'.length = j.length) :
@@ -1078,332 +725,6 @@ theorem postOrderLt_iff_binaryValue_lt {j' j : List Bool} (hlen : j'.length = j.
   rw [← wordLt_iff_binaryValue_lt hlen]
   unfold postOrderLt BitString.wordLt
   simp [hlen]
-
-/-- When `histreeFindFirstDiff` finds no disagreeing maximal root of `De` against a distinct `Dl`
-with `descStopLt Dl De = false`, `De` must fail at `De.uPath`, `De` and `Dl` agree on every node
-in `De`'s domain, and `Dl` assigns a label at `De.uPath`. -/
-private theorem histreeFindFirstDiff_not_found_spec {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true) (hDl : Dl.wellFormed N d = true)
-    (hne : De ≠ Dl) (hle : descStopLt Dl De = false)
-    (hfound : (histreeFindFirstDiff C N De Dl).found = false) :
-    De.isFailed = true ∧ De.uPath.length < d ∧
-    (∀ u : List Bool, (evalDesc C N De u).isSome = true →
-      evalDesc C N De u = evalDesc C N Dl u) ∧
-    ∃ vl, evalDesc C N Dl De.uPath = some vl := by
-  have hagree : ∀ u : List Bool, (evalDesc C N De u).isSome = true →
-      evalDesc C N De u = evalDesc C N Dl u := by
-    intro u hs
-    rcases evalDesc_isSome_root_prefix hs with ⟨hfe, _⟩ | ⟨hfe, hroot⟩
-    · unfold histreeFindFirstDiff at hfound
-      simp only [hfe, Bool.not_false, ↓reduceIte] at hfound
-      have hroot_eq : De.rootSeed = (evalDesc C N Dl []).getD [] := by
-        by_contra hne_r
-        simp [bne_iff_ne.2 hne_r] at hfound
-      have hDl_some := isSome_evalDesc_of_descStopLt_false hle
-        (show (evalDesc C N De []).isSome = true by rw [evalDesc_of_isFailed_false hfe]; rfl)
-      obtain ⟨al, hal⟩ := Option.isSome_iff_exists.1 hDl_some
-      rw [hal, Option.getD_some] at hroot_eq
-      have he0 : evalDesc C N De [] = some De.rootSeed := by
-        rw [evalDesc_of_isFailed_false hfe, ggmEval_nil]
-      rw [← List.nil_append u, evalDesc_append he0 u, evalDesc_append hal u, hroot_eq]
-    · unfold histreeFindFirstDiff at hfound
-      simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfound
-      rcases histreeDiffStep_iterate_spec C N De Dl De.uPath.length with
-        ⟨hno_l, hall_l⟩ | ⟨hfound_l, _⟩
-      · simp only [hno_l, Bool.false_eq_true, ↓reduceIte] at hfound
-        have hvL_eq : De.vL = (evalDesc C N Dl (De.uPath ++ [false])).getD [] := by
-          by_contra hne_v
-          simp [bne_iff_ne.2 hne_v] at hfound
-        simp only [hvL_eq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hfound
-        have hvR_eq : De.vR = (evalDesc C N Dl (De.uPath ++ [true])).getD [] := by
-          by_contra hne_v
-          simp [bne_iff_ne.2 hne_v] at hfound
-        have hroot_eq (p v : List Bool) (he0 : evalDesc C N De p = some v)
-            (hget : v = (evalDesc C N Dl p).getD []) (π : List Bool) :
-            evalDesc C N De (p ++ π) = evalDesc C N Dl (p ++ π) := by
-          obtain ⟨al, hal⟩ := Option.isSome_iff_exists.1
-            (isSome_evalDesc_of_descStopLt_false hle (by rw [he0]; rfl))
-          rw [hal, Option.getD_some] at hget
-          rw [evalDesc_append he0 π, evalDesc_append hal π, hget]
-        rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | ⟨π, rfl⟩ | ⟨π, rfl⟩
-        · exact hroot_eq _ _ (evalDesc_failed_leftSibling hfe hk hgk) (hall_l k hk hgk) π
-        · exact hroot_eq _ _ (evalDesc_failed_child hfe false) hvL_eq π
-        · exact hroot_eq _ _ (evalDesc_failed_child hfe true) hvR_eq π
-      · simp [hfound_l] at hfound
-  have hfe : De.isFailed = true := by
-    cases hf : De.isFailed
-    · exfalso
-      apply hne
-      exact histreeAction_injective hDe hDl fun t' => by
-        have hs : (evalDesc C N De (treeNodeToList t')).isSome = true := by
-          rw [evalDesc_of_isFailed_false hf]
-          rfl
-        have heq := hagree (treeNodeToList t') hs
-        exact (evalDesc_eq_iff_action_eq hDe hDl hs (heq ▸ hs)).1 heq
-    · rfl
-  have hu_lt_d : De.uPath.length < d := by
-    have hwf := hDe
-    unfold HistreeDesc.wellFormed at hwf
-    simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
-      decide_eq_true_eq] at hwf
-    exact hwf.1.1.1.1.2
-  have hDl_some_u : (evalDesc C N Dl De.uPath).isSome = true := by
-    rw [isSome_evalDesc_iff]
-    cases hfl : Dl.isFailed
-    · left
-      rfl
-    · right
-      unfold descStopLt at hle
-      simp only [hfe, hfl, Bool.true_and] at hle
-      rcases postOrderLt_trichotomy De.uPath Dl.uPath with heq | hlt | hgt
-      · exfalso
-        apply hne
-        exact histreeAction_injective hDe hDl fun t' => by
-          by_cases hs : (evalDesc C N De (treeNodeToList t')).isSome = true
-          · have heq' := hagree (treeNodeToList t') hs
-            exact (evalDesc_eq_iff_action_eq hDe hDl hs (heq' ▸ hs)).1 heq'
-          · have hne_e : evalDesc C N De (treeNodeToList t') = none :=
-              Option.not_isSome_iff_eq_none.1 (by simpa using hs)
-            have hne_l : evalDesc C N Dl (treeNodeToList t') = none := by
-              apply Option.not_isSome_iff_eq_none.1
-              intro hsl
-              rw [isSome_evalDesc_iff, hfl, ← heq] at hsl
-              rw [isSome_evalDesc_iff, hfe] at hs
-              exact hs hsl
-            simp [histreeAction, hne_e, hne_l, hfe, hfl, heq]
-      · exact hlt
-      · exact absurd (hgt.symm.trans hle) Bool.noConfusion
-  exact ⟨hfe, hu_lt_d, hagree, Option.isSome_iff_exists.1 hDl_some_u⟩
-
-/-- Helper for `histreeFindFirstDiff_found_spec`: when the first disagreement occurs at left
-sibling `De.uPath.take k ++ [false]`, every node in `De`'s domain strictly post-order before it
-and not under it agrees between `De` and `Dl`. -/
-private theorem evalDesc_eq_before_leftSibling {C : List Bool → List Bool} {N : ℕ}
-    {De Dl : HistreeDesc} (hle : descStopLt Dl De = false) (hfe : De.isFailed = true)
-    {k : ℕ} (hk : k < De.uPath.length) (hgk : De.uPath.getD k false = true)
-    (hprev_k : ∀ k' < k, De.uPath.getD k' false = true →
-      De.leftSeeds.getD ((De.uPath.take k').count true) [] =
-        (evalDesc C N Dl (De.uPath.take k' ++ [false])).getD [])
-    {u : List Bool} (hs : (evalDesc C N De u).isSome = true)
-    (hnp : ¬((De.uPath.take k ++ [false]) <+: u))
-    (hlt : postOrderLt u (De.uPath.take k ++ [false]) = true) :
-    evalDesc C N De u = evalDesc C N Dl u := by
-  have huPath_pre : (De.uPath.take k ++ [true]) <+: De.uPath := by
-    refine ⟨De.uPath.drop (k + 1), ?_⟩
-    have hdrop := List.drop_eq_getElem_cons hk
-    have hget : De.uPath[k] = true := by
-      simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk,
-        Option.getD_some] using hgk
-    calc De.uPath.take k ++ [true] ++ De.uPath.drop (k + 1)
-        = De.uPath.take k ++ (true :: De.uPath.drop (k + 1)) := by simp
-      _ = De.uPath.take k ++ De.uPath.drop k := by rw [hdrop, hget]
-      _ = De.uPath := List.take_append_drop k De.uPath
-  have hcontra_right {r : List Bool} (hr : (De.uPath.take k ++ [true]) <+: r)
-      (hru : postOrderLt r (De.uPath.take k ++ [false]) = true) : False := by
-    obtain ⟨π, rfl⟩ := hr
-    exact Bool.noConfusion
-      ((postOrderLt_asymm (postOrderLt_append_false_true (De.uPath.take k) π)).symm.trans hru)
-  rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
-  · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
-  · rcases hroot with ⟨k', hk', hgk', ⟨π, rfl⟩⟩ | hpreL | hpreR
-    · by_cases hlt' : k' < k
-      · have hek' := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk' hgk'
-        obtain ⟨alk', halk'⟩ := Option.isSome_iff_exists.1
-          (isSome_evalDesc_of_descStopLt_false hle (by rw [hek']; rfl))
-        have heq := hprev_k k' hlt' hgk'
-        rw [halk', Option.getD_some] at heq
-        rw [evalDesc_append hek' π, evalDesc_append halk' π, heq]
-      · by_cases heqk : k' = k
-        · subst heqk
-          exact absurd (List.prefix_append _ π) hnp
-        · have hgt' : k < k' := by omega
-          have htake_k' : (De.uPath.take k').take (k + 1) = De.uPath.take k ++ [true] := by
-            rw [List.take_take, Nat.min_eq_left hgt']
-            obtain ⟨suf, hsuf⟩ := huPath_pre
-            have hlen1 : (De.uPath.take k ++ [true]).length = k + 1 := by
-              simp [Nat.min_eq_left hk.le]
-            conv_lhs => rw [← hsuf]
-            exact List.take_left' hlen1
-          have h1 : De.uPath.take k ++ [true] <+: De.uPath.take k' :=
-            ⟨(De.uPath.take k').drop (k + 1), by rw [← htake_k', List.take_append_drop]⟩
-          exact absurd
-            (hcontra_right (h1.trans ((List.prefix_append _ _).trans (List.prefix_append _ _))) hlt)
-            id
-    · exact absurd (hcontra_right (huPath_pre.trans ((List.prefix_append _ _).trans hpreL)) hlt) id
-    · exact absurd (hcontra_right (huPath_pre.trans ((List.prefix_append _ _).trans hpreR)) hlt) id
-
-/-- Convenience wrapper: when `descStopLt Dl De = false`, any node where `evalDesc C N De` returns
-`some ae` also evaluates to `some al` under `Dl`. -/
-private theorem exists_evalDesc_of_descStopLt_false {C : List Bool → List Bool} {N : ℕ}
-    {De Dl : HistreeDesc} (hle : descStopLt Dl De = false) {u ae : List Bool}
-    (he : evalDesc C N De u = some ae) :
-    ∃ al, evalDesc C N Dl u = some al := by
-  have hs : (evalDesc C N De u).isSome = true := by
-    rw [he]
-    rfl
-  exact Option.isSome_iff_exists.1 (isSome_evalDesc_of_descStopLt_false hle hs)
-
-/-- When `histreeFindFirstDiff` reports a disagreement `diff`, `diff.rp` has length at most `d`,
-evaluates to `diff.ae ≠ diff.al` under `De` and `Dl`, and `De`/`Dl` agree on every earlier node
-outside `diff.rp`'s subtree. -/
-private theorem histreeFindFirstDiff_found_spec {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true)
-    (hle : descStopLt Dl De = false) (hfound : (histreeFindFirstDiff C N De Dl).found = true) :
-    let diff := histreeFindFirstDiff C N De Dl
-    diff.rp.length ≤ d ∧
-    evalDesc C N De diff.rp = some diff.ae ∧
-    evalDesc C N Dl diff.rp = some diff.al ∧
-    diff.ae ≠ diff.al ∧
-    ∀ u : List Bool, (evalDesc C N De u).isSome = true →
-      ¬(diff.rp <+: u) → postOrderLt u diff.rp = true →
-      evalDesc C N De u = evalDesc C N Dl u := by
-  dsimp only
-  unfold histreeFindFirstDiff at hfound ⊢
-  by_cases hfe : De.isFailed = true
-  · simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-    have hu_lt_d : De.uPath.length < d := by
-      have hwf := hDe
-      unfold HistreeDesc.wellFormed at hwf
-      simp only [hfe, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
-        decide_eq_true_eq] at hwf
-      exact hwf.1.1.1.1.2
-    rcases histreeDiffStep_iterate_spec C N De Dl De.uPath.length with
-      ⟨hno_l, hall_l⟩ | ⟨hfound_l, k, hk, hgk, hrp, hae, hal, hne_a, hprev_k⟩
-    · simp only [hno_l, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-      have hagree_ls (k : ℕ) (hk : k < De.uPath.length) (hgk : De.uPath.getD k false = true)
-          (π : List Bool) :
-          evalDesc C N De ((De.uPath.take k ++ [false]) ++ π) =
-            evalDesc C N Dl ((De.uPath.take k ++ [false]) ++ π) := by
-        have hek := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk hgk
-        obtain ⟨alk, halk⟩ := exists_evalDesc_of_descStopLt_false hle hek
-        have heq := hall_l k hk hgk
-        rw [halk, Option.getD_some] at heq
-        rw [evalDesc_append hek π, evalDesc_append halk π, heq]
-      by_cases hvL : De.vL ≠ (evalDesc C N Dl (De.uPath ++ [false])).getD []
-      · simp only [bne_iff_ne.2 hvL, ↓reduceIte]
-        have he0 := evalDesc_failed_child (C := C) (N := N) hfe false
-        obtain ⟨al0, hal0⟩ := exists_evalDesc_of_descStopLt_false hle he0
-        have hlenL : (De.uPath ++ [false]).length ≤ d := by
-          simp only [List.length_append, List.length_singleton]
-          omega
-        refine ⟨hlenL, by simpa using he0, by simp [hal0], by simpa [hal0] using hvL,
-          fun u hs hnp hlt => ?_⟩
-        rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
-        · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
-        · rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | hpreL | ⟨π, rfl⟩
-          · exact hagree_ls k hk hgk π
-          · exact absurd hpreL hnp
-          · exact absurd
-              ((postOrderLt_asymm (postOrderLt_append_false_true De.uPath π)).symm.trans hlt)
-              Bool.noConfusion
-      · push Not at hvL
-        have hbfL : (De.vL != (evalDesc C N Dl (De.uPath ++ [false])).getD []) = false := by
-          rw [hvL, bne_self_eq_false]
-        simp only [hbfL, Bool.false_eq_true, ↓reduceIte] at hfound ⊢
-        have hvR : De.vR ≠ (evalDesc C N Dl (De.uPath ++ [true])).getD [] := fun h => by
-          simp [h] at hfound
-        simp only [bne_iff_ne.2 hvR, ↓reduceIte]
-        have he0 := evalDesc_failed_child (C := C) (N := N) hfe true
-        obtain ⟨al0, hal0⟩ := exists_evalDesc_of_descStopLt_false hle he0
-        have hlenR : (De.uPath ++ [true]).length ≤ d := by
-          simp only [List.length_append, List.length_singleton]
-          omega
-        refine ⟨hlenR, by simpa using he0, by simp [hal0], by simpa [hal0] using hvR,
-          fun u hs hnp _ => ?_⟩
-        rcases evalDesc_isSome_root_prefix hs with ⟨hbad, _⟩ | ⟨_, hroot⟩
-        · exact absurd (hfe.symm.trans hbad) Bool.noConfusion
-        · rcases hroot with ⟨k, hk, hgk, ⟨π, rfl⟩⟩ | ⟨π, rfl⟩ | hpreR
-          · exact hagree_ls k hk hgk π
-          · have heL := evalDesc_failed_child (C := C) (N := N) hfe false
-            obtain ⟨alL, halL⟩ := exists_evalDesc_of_descStopLt_false hle heL
-            rw [halL, Option.getD_some] at hvL
-            rw [evalDesc_append heL π, evalDesc_append halL π, hvL]
-            rfl
-          · exact absurd hpreR hnp
-    · simp only [hfound_l, ↓reduceIte]
-      have he0 := evalDesc_failed_leftSibling (C := C) (N := N) hfe hk hgk
-      obtain ⟨al0, hal0⟩ := exists_evalDesc_of_descStopLt_false hle he0
-      have hrp_len : (De.uPath.take k ++ [false]).length ≤ d := by
-        simp only [List.length_append, List.length_take, List.length_singleton,
-          Nat.min_eq_left hk.le]
-        omega
-      have he_rp : evalDesc C N De ((histreeDiffStep C N De Dl)^[De.uPath.length]
-          ⟨0, false, [], [], []⟩).rp = some ((histreeDiffStep C N De Dl)^[De.uPath.length]
-          ⟨0, false, [], [], []⟩).ae := by
-        rw [hrp, hae]
-        exact he0
-      have hl_rp : evalDesc C N Dl ((histreeDiffStep C N De Dl)^[De.uPath.length]
-          ⟨0, false, [], [], []⟩).rp = some ((histreeDiffStep C N De Dl)^[De.uPath.length]
-          ⟨0, false, [], [], []⟩).al := by
-        rw [hrp, hal, hrp, hal0]
-        rfl
-      refine ⟨hrp ▸ hrp_len, he_rp, hl_rp, hne_a, fun u hs hnp hlt => ?_⟩
-      rw [hrp] at hnp hlt
-      exact evalDesc_eq_before_leftSibling hle hfe hk hgk hprev_k hs hnp hlt
-  · have hff : De.isFailed = false := Bool.eq_false_iff.2 hfe
-    simp only [hff, Bool.not_false, ↓reduceIte] at hfound ⊢
-    have hne_r : De.rootSeed ≠ (evalDesc C N Dl []).getD [] := fun h => by simp [h] at hfound
-    simp only [bne_iff_ne.2 hne_r, ↓reduceIte]
-    have he0 : evalDesc C N De [] = some De.rootSeed := by
-      rw [evalDesc_of_isFailed_false hff, ggmEval_nil]
-    obtain ⟨al0, hal0⟩ := exists_evalDesc_of_descStopLt_false hle he0
-    refine ⟨Nat.zero_le d, he0, by simp [hal0], by simpa [hal0] using hne_r,
-      fun _ _ hnp _ => absurd List.nil_prefix hnp⟩
-
-/-- When `histreeFindFirstDiff` finds a root disagreement `diff`, the terminal node of
-`histreeDescentStep^[d]` is the post-order-first disagreeing node between `De` and `Dl`. -/
-private theorem histreeDescent_is_first_diff {C : List Bool → List Bool} {N d : ℕ}
-    {De Dl : HistreeDesc} (hDe : De.wellFormed N d = true) (hDl : Dl.wellFormed N d = true)
-    (hle : descStopLt Dl De = false) {rp ae al : List Bool}
-    (hrp_len : rp.length ≤ d) (he_rp : evalDesc C N De rp = some ae)
-    (hl_rp : evalDesc C N Dl rp = some al) (hne_rp : ae ≠ al)
-    (hbefore_rp : ∀ u : List Bool, (evalDesc C N De u).isSome = true →
-      ¬(rp <+: u) → postOrderLt u rp = true → evalDesc C N De u = evalDesc C N Dl u) :
-    let final := (histreeDescentStep C N d)^[d] ⟨false, false, rp, ae, al⟩
-    histreeAction C N De final.cur ≠ histreeAction C N Dl final.cur ∧
-    ∀ u : List Bool, u.length ≤ d → postOrderLt u final.cur = true →
-      histreeAction C N De u = histreeAction C N Dl u := by
-  intro final
-  obtain ⟨hpre_f, _, he_f, hl_f, hne_f, hsub_f, _, _⟩ :=
-    histreeDescent_spec hrp_len he_rp hl_rp hne_rp
-  constructor
-  · intro hact
-    have hse : (evalDesc C N De final.cur).isSome = true := by
-      rw [he_f]
-      rfl
-    have hsl : (evalDesc C N Dl final.cur).isSome = true := by
-      rw [hl_f]
-      rfl
-    have heq_ev := (evalDesc_eq_iff_action_eq hDe hDl hse hsl).2 hact
-    exact hne_f (Option.some.inj (he_f.symm.trans (heq_ev.trans hl_f)))
-  · intro u hu_len hlt_u
-    have hsf : (evalDesc C N De final.cur).isSome = true := by
-      rw [he_f]
-      rfl
-    have hs_e : (evalDesc C N De u).isSome = true := by
-      rw [isSome_evalDesc_iff]
-      exact ((isSome_evalDesc_iff final.cur).1 hsf).imp_right (postOrderLt_trans hlt_u)
-    refine (evalDesc_eq_iff_action_eq hDe hDl hs_e
-      (isSome_evalDesc_of_descStopLt_false hle hs_e)).1 ?_
-    by_cases hpre_u : rp <+: u
-    · exact hsub_f u hpre_u hu_len hlt_u
-    · refine hbefore_rp u hs_e hpre_u ?_
-      by_cases heq_rf : rp = final.cur
-      · exact heq_rf ▸ hlt_u
-      · obtain ⟨suf, hsuf⟩ := hpre_f
-        have hpos : 0 < suf.length := List.length_pos_iff.2 fun h =>
-          heq_rf (by simpa [h] using hsuf)
-        have hfd : postOrderLt final.cur rp = true := by
-          rw [← hsuf]
-          unfold postOrderLt
-          rw [Bool.or_eq_true]
-          right
-          simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq,
-            decide_eq_true_eq]
-          refine ⟨fun j hj => List.getD_append _ _ _ _ (by simp at hj; omega), ?_⟩
-          simp
-          omega
-        exact postOrderLt_trans hlt_u hfd
 
 /-- Symmetry helper for `actionLocalLt` when swapping two distinct `N`-bit labels. -/
 private theorem actionLocalLt_swap_labels {N d : ℕ} {u ve vl : List Bool} {tb : Bool}
@@ -1482,10 +803,10 @@ private theorem histreeDescLt_eq_actionLocalLt {C : List Bool → List Bool} {N 
     · exact heq
     · exact absurd (hprev_ed u0 hu0 hlt) hd0
     · exact absurd (hp0 (treeNodeToList t) (length_treeNodeToList_le t) hgt) hdiff_ed
-  set diff := histreeFindFirstDiff C N De Dl
+  set diff := findFirstDiff C N De Dl
   cases hfound : diff.found
   · obtain ⟨hfe, hu_lt_d, hagree_all_some, vl, hvl⟩ :=
-      histreeFindFirstDiff_not_found_spec hDe hDl hDeDl_ne hle hfound
+      findFirstDiff_not_found_spec hDe hDl hDeDl_ne hle hfound
     have hDe_none_u := evalDesc_failed_self_none (C := C) (N := N) hfe
     have hu_eq : De.uPath = treeNodeToList t :=
       huniq_first De.uPath hu_lt_d.le (by simp [histreeAction, hDe_none_u, hvl, hfe]) fun u _ hlt =>
@@ -1500,12 +821,18 @@ private theorem histreeDescLt_eq_actionLocalLt {C : List Bool → List Bool} {N 
       simp [← hu_eq, histreeAction, hDe_none_u, hfe, hvl, actionLocalLt]
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨hrp_len, he_rp, hl_rp, hne_rp, hbefore_rp⟩ :=
-      histreeFindFirstDiff_found_spec hDe hle hfound
-    obtain ⟨_, hlen_f, he_f, hl_f, hne_f, _, hdone_f, hnd_f⟩ :=
-      histreeDescent_spec hrp_len he_rp hl_rp hne_rp
-    obtain ⟨hd_f, hp_f⟩ :=
-      histreeDescent_is_first_diff hDe hDl hle hrp_len he_rp hl_rp hne_rp hbefore_rp
-    set final := (histreeDescentStep C N d)^[d] ⟨false, false, diff.rp, diff.ae, diff.al⟩
+      findFirstDiff_found_spec hDe hle hfound
+    obtain ⟨hlen_f, he_f, hl_f, hne_f, hbefore_f, hdone_f, hnd_f⟩ :=
+      descentStep_final_spec hrp_len he_rp hl_rp hne_rp hbefore_rp
+    set final := (descentStep C N d)^[d] ⟨false, false, diff.rp, diff.ae, diff.al⟩
+    have hd_f : histreeAction C N De final.cur ≠ histreeAction C N Dl final.cur := fun hact =>
+      hne_f (Option.some.inj (he_f.symm.trans
+        (((evalDesc_eq_iff_action_eq hDe hDl (Option.isSome_iff_exists.2 ⟨_, he_f⟩)
+          (Option.isSome_iff_exists.2 ⟨_, hl_f⟩)).2 hact).trans hl_f)))
+    have hp_f : ∀ u : List Bool, u.length ≤ d → postOrderLt u final.cur = true →
+        histreeAction C N De u = histreeAction C N Dl u := fun u hu hlt =>
+      let ⟨hs_e, heq⟩ := hbefore_f u hu hlt
+      (evalDesc_eq_iff_action_eq hDe hDl hs_e (isSome_evalDesc_of_descStopLt_false hle hs_e)).1 heq
     have hcur_eq : final.cur = treeNodeToList t := huniq_first final.cur hlen_f hd_f hp_f
     have hve_len : final.ve.length = N := length_of_evalDesc_eq_some hDe he_f
     have hvl_len : final.vl.length = N := length_of_evalDesc_eq_some hDl hl_f
@@ -1537,7 +864,7 @@ private theorem histreeDescLt_eq_actionLocalLt {C : List Bool → List Bool} {N 
         · simp [De, hsw]
         · simpa [De, Dl, hsw] using heq_ed
       simpa only [Bool.false_eq_true, ↓reduceIte, hleaf_eq, hlen_t, beq_self_eq_true] using hswap
-    · obtain ⟨hlt_d, hpick⟩ := hdone_f hdone_val
+    · obtain ⟨hlt_d, _, hpick⟩ := hdone_f hdone_val
       have hlen_t : (treeNodeToList t).length ≠ d := by
         rw [← hcur_eq]
         omega
@@ -2517,206 +1844,6 @@ theorem twoTreeExtract_min_spec {C : List Bool → List Bool} {N : ℕ} (hN : 1 
 
 /-! ### 5. Polynomial-time computability of `twoTreeOrderLt` and `twoTreeExtract` -/
 
-private theorem histreeDiffStep_iterate_found_false (C : List Bool → List Bool) (N : ℕ)
-    (De Dl : HistreeDesc) (m : ℕ)
-    (hf : ((histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩).found = false) :
-    ((histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩).rp = [] ∧
-    ((histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩).ae = [] ∧
-    ((histreeDiffStep C N De Dl)^[m] ⟨0, false, [], [], []⟩).al = [] := by
-  induction m with
-  | zero => exact ⟨rfl, rfl, rfl⟩
-  | succ m ih =>
-    rw [Function.iterate_succ_apply'] at hf ⊢
-    unfold histreeDiffStep at hf ⊢
-    dsimp only at hf ⊢
-    split_ifs at hf ⊢ with h1 h2 h3
-    · simp only [h1] at hf
-      exact Bool.noConfusion hf
-    · exact ih (Bool.eq_false_iff.2 h1)
-    · exact ih (Bool.eq_false_iff.2 h1)
-
-private theorem computableInPolyTime_histreeFindFirstDiff {γ π : Type} {encIn : γ ↪ List Bool}
-    {encP : π ↪ List Bool} {par : γ → π} {N : γ → ℕ} {DeFn DlFn : γ → HistreeDesc}
-    {C : π → List Bool → List Bool}
-    (hpar : ComputableInPolyTime par encIn encP)
-    (hN : ComputableInPolyTime N encIn encUnary)
-    (hDe : ComputableInPolyTime DeFn encIn encHistreeDesc)
-    (hDl : ComputableInPolyTime DlFn encIn encHistreeDesc)
-    (hC : ComputableInPolyTime (fun p : π × List Bool => C p.1 p.2)
-      (encProd encP encBits) encBits) :
-    ComputableInPolyTime
-      (fun a => histreeFindFirstDiff (C (par a)) (N a) (DeFn a) (DlFn a))
-      encIn encHistreeDiffState := by
-  let encDiffPar := encProd (encProd encP encUnary) (encProd encHistreeDesc encHistreeDesc)
-  have hdiffStep : ComputableInPolyTime
-      (fun p : ((π × ℕ) × (HistreeDesc × HistreeDesc)) × HistreeDiffState =>
-        histreeDiffStep (C p.1.1.1) p.1.1.2 p.1.2.1 p.1.2.2 p.2)
-      (encProd encDiffPar encHistreeDiffState) encHistreeDiffState := by
-    let encS := encProd encDiffPar encHistreeDiffState
-    unfold histreeDiffStep
-    have hev := computableInPolyTime_evalDesc (encIn := encS) (encP := encP) (C := C)
-      (par := fun p : ((π × ℕ) × (HistreeDesc × HistreeDesc)) × HistreeDiffState => p.1.1.1)
-      (N := fun p => p.1.1.2) (D := fun p => p.1.2.2)
-      (node := fun p => p.1.2.1.uPath.take p.2.step ++ [false])
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hC
-    exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.ite' (by fun_prop)
-        (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop))
-        (by fun_prop))
-  have hdiffBound : PolyBounded (fun a => (encIn a).length)
-      (fun a => 8 * (DeFn a).uPath.length + 4 * (N a) + 4 * (encHistreeDesc (DeFn a)).length +
-        4 * (encHistreeDesc (DlFn a)).length + 32) := by
-    have h1 := (by fun_prop : ComputableInPolyTime (fun a => (DeFn a).uPath.length)
-      encIn encUnary).polyBounded
-    exact (((((PolyBounded.const 8).mul h1).add ((PolyBounded.const 4).mul hN.polyBounded)).add
-      ((PolyBounded.const 4).mul hDe.polyBounded_length)).add
-      ((PolyBounded.const 4).mul hDl.polyBounded_length)).add (.const 32)
-  have hdiffLoop : ComputableInPolyTime
-      (fun a => (histreeDiffStep (C (par a)) (N a) (DeFn a) (DlFn a))^[(DeFn a).uPath.length]
-        ⟨0, false, [], [], []⟩) encIn encHistreeDiffState := by
-    refine ComputableInPolyTime.iterateWith (encPar := encDiffPar) (encState := encHistreeDiffState)
-      (par := fun a => ((par a, N a), (DeFn a, DlFn a))) (count := fun a => (DeFn a).uPath.length)
-      (init := fun _ => ⟨0, false, [], [], []⟩)
-      (step := fun q st => histreeDiffStep (C q.1.1) q.1.2 q.2.1 q.2.2 st)
-      ((hpar.prod hN).prod (hDe.prod hDl)) (by fun_prop) (by fun_prop) hdiffStep hdiffBound
-      fun a i hi => ?_
-    have hst_step := histreeDiffStep_iterate_step (C (par a)) (N a) (DeFn a) (DlFn a) i
-      ⟨0, false, [], [], []⟩
-    rcases histreeDiffStep_iterate_spec (C (par a)) (N a) (DeFn a) (DlFn a) i with
-      ⟨hfd, _⟩ | ⟨_, k, _, _, hrp, hae, hal, _, _⟩
-    · obtain ⟨hrp, hae, hal⟩ :=
-        histreeDiffStep_iterate_found_false (C (par a)) (N a) (DeFn a) (DlFn a) i hfd
-      simp only [encHistreeDiffState_apply, length_encProd, encUnary_apply, List.length_replicate,
-        encBool_apply, List.length_singleton, encBits_apply, hrp, hae, hal, List.length_nil]
-      rw [hst_step]
-      dsimp only
-      omega
-    · have hrp_len : ((histreeDiffStep (C (par a)) (N a) (DeFn a) (DlFn a))^[i]
-          ⟨0, false, [], [], []⟩).rp.length ≤ (DeFn a).uPath.length + 1 := by
-        rw [hrp]
-        simp
-      have hae_len : ((histreeDiffStep (C (par a)) (N a) (DeFn a) (DlFn a))^[i]
-          ⟨0, false, [], [], []⟩).ae.length ≤ (encHistreeDesc (DeFn a)).length := by
-        rw [hae]
-        have h1 : ((DeFn a).leftSeeds.getD (((DeFn a).uPath.take k).count true) []).length ≤
-            (encList encBits (DeFn a).leftSeeds).length := by
-          by_cases hidx : ((DeFn a).uPath.take k).count true < (DeFn a).leftSeeds.length
-          · rw [List.getD_eq_getElem _ _ hidx]
-            exact SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits)
-              (DeFn a).leftSeeds _ (List.getElem_mem hidx)
-          · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hidx)]
-            simp
-        have h2 : (encList encBits (DeFn a).leftSeeds).length ≤
-            (encHistreeDesc (DeFn a)).length := by
-          simp only [encHistreeDesc_apply, length_encProd]
-          omega
-        omega
-      have hal_len : ((histreeDiffStep (C (par a)) (N a) (DeFn a) (DlFn a))^[i]
-          ⟨0, false, [], [], []⟩).al.length ≤ N a + (encHistreeDesc (DlFn a)).length := by
-        rw [hal]
-        cases hev : evalDesc (C (par a)) (N a) (DlFn a) _ with
-        | none => simp
-        | some v =>
-          simp only [Option.getD_some]
-          exact length_of_evalDesc_eq_some_le hev
-      change (encHistreeDiffState
-        ((histreeDiffStep (C (par a)) (N a) (DeFn a) (DlFn a))^[i] ⟨0, false, [], [], []⟩)).length
-          ≤ _
-      simp only [encHistreeDiffState_apply, length_encProd, encUnary_apply, List.length_replicate,
-        encBool_apply, List.length_singleton, encBits_apply]
-      rw [hst_step]
-      dsimp only
-      omega
-  have hevRoot := computableInPolyTime_evalDesc hpar hN hDl (ComputableInPolyTime.const []) hC
-  have hevL := computableInPolyTime_evalDesc hpar hN hDl
-    (by fun_prop : ComputableInPolyTime (fun a => (DeFn a).uPath ++ [false]) encIn encBits) hC
-  have hevR := computableInPolyTime_evalDesc hpar hN hDl
-    (by fun_prop : ComputableInPolyTime (fun a => (DeFn a).uPath ++ [true]) encIn encBits) hC
-  unfold histreeFindFirstDiff
-  exact ComputableInPolyTime.ite' (by fun_prop)
-    (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop))
-    (ComputableInPolyTime.ite' (by fun_prop) hdiffLoop
-      (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop))))
-
-private theorem computableInPolyTime_histreeDescentIterate {γ π : Type} {encIn : γ ↪ List Bool}
-    {encP : π ↪ List Bool} {par : γ → π} {N d : γ → ℕ} {diffFn : γ → HistreeDiffState}
-    {C : π → List Bool → List Bool}
-    (hpar : ComputableInPolyTime par encIn encP)
-    (hN : ComputableInPolyTime N encIn encUnary)
-    (hd : ComputableInPolyTime d encIn encUnary)
-    (hdiff : ComputableInPolyTime diffFn encIn encHistreeDiffState)
-    (hC : ComputableInPolyTime (fun p : π × List Bool => C p.1 p.2)
-      (encProd encP encBits) encBits) :
-    ComputableInPolyTime
-      (fun a => (histreeDescentStep (C (par a)) (N a) (d a))^[d a]
-        ⟨false, false, (diffFn a).rp, (diffFn a).ae, (diffFn a).al⟩)
-      encIn encHistreeDescentState := by
-  let encDescPar := encProd (encProd encP encUnary) encUnary
-  have hdescStep : ComputableInPolyTime
-      (fun p : ((π × ℕ) × ℕ) × HistreeDescentState =>
-        histreeDescentStep (C p.1.1.1) p.1.1.2 p.1.2 p.2)
-      (encProd encDescPar encHistreeDescentState) encHistreeDescentState := by
-    let encS := encProd encDescPar encHistreeDescentState
-    unfold histreeDescentStep
-    have hclE := computableInPolyTime_clampOut (encIn := encS) (encP := encP) (C := C)
-      (par := fun p : ((π × ℕ) × ℕ) × HistreeDescentState => p.1.1.1)
-      (N := fun p => p.1.1.2) (v := fun p => p.2.ve)
-      (by fun_prop) (by fun_prop) (by fun_prop) hC
-    have hclL := computableInPolyTime_clampOut (encIn := encS) (encP := encP) (C := C)
-      (par := fun p : ((π × ℕ) × ℕ) × HistreeDescentState => p.1.1.1)
-      (N := fun p => p.1.1.2) (v := fun p => p.2.vl)
-      (by fun_prop) (by fun_prop) (by fun_prop) hC
-    exact ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
-      (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop)
-        (ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop)))
-  have hdescBound : PolyBounded (fun a => (encIn a).length)
-      (fun a => 4 * (d a) + 4 * (N a) + 6 * (encHistreeDiffState (diffFn a)).length + 32) :=
-    ((((PolyBounded.const 4).mul hd.polyBounded).add ((PolyBounded.const 4).mul hN.polyBounded)).add
-      ((PolyBounded.const 6).mul hdiff.polyBounded_length)).add (.const 32)
-  refine ComputableInPolyTime.iterateWith (encPar := encDescPar)
-    (encState := encHistreeDescentState)
-    (par := fun a => ((par a, N a), d a)) (count := d)
-    (init := fun a => ⟨false, false, (diffFn a).rp, (diffFn a).ae, (diffFn a).al⟩)
-    (step := fun q st => histreeDescentStep (C q.1.1) q.1.2 q.2 st)
-    ((hpar.prod hN).prod hd) hd (by fun_prop) hdescStep hdescBound fun a i hi => ?_
-  set diff := diffFn a
-  have hlen_inv : ∀ m,
-      let st := (histreeDescentStep (C (par a)) (N a) (d a))^[m]
-        ⟨false, false, diff.rp, diff.ae, diff.al⟩
-      st.cur.length ≤ diff.rp.length + m ∧
-      st.ve.length ≤ max diff.ae.length (N a) ∧
-      st.vl.length ≤ max diff.al.length (N a) := by
-    intro m
-    induction m with
-    | zero => exact ⟨by simp, le_max_left _ _, le_max_left _ _⟩
-    | succ m ih =>
-      rw [Function.iterate_succ_apply']
-      set st := (histreeDescentStep (C (par a)) (N a) (d a))^[m]
-        ⟨false, false, diff.rp, diff.ae, diff.al⟩
-      obtain ⟨h1, h2, h3⟩ := ih
-      unfold histreeDescentStep
-      dsimp only
-      split_ifs
-      · exact ⟨Nat.le_succ_of_le h1, h2, h3⟩
-      · exact ⟨Nat.le_succ_of_le h1, h2, h3⟩
-      · exact ⟨by simp only [List.length_append, List.length_singleton]; omega,
-          by rw [List.length_take, length_clampOut]; omega,
-          by rw [List.length_take, length_clampOut]; omega⟩
-      · exact ⟨by simp only [List.length_append, List.length_singleton]; omega,
-          by rw [List.length_drop, length_clampOut]; omega,
-          by rw [List.length_drop, length_clampOut]; omega⟩
-  obtain ⟨h1, h2, h3⟩ := hlen_inv i
-  have hrp_e : diff.rp.length + diff.ae.length + diff.al.length ≤
-      (encHistreeDiffState diff).length := by
-    simp only [encHistreeDiffState_apply, length_encProd, encBits_apply]
-    omega
-  change (encHistreeDescentState ((histreeDescentStep (C (par a)) (N a) (d a))^[i]
-    ⟨false, false, diff.rp, diff.ae, diff.al⟩)).length ≤ _
-  simp only [encHistreeDescentState_apply, length_encProd, encBool_apply, List.length_singleton,
-    encBits_apply]
-  omega
-
 private theorem computableInPolyTime_histreeBitsLt {γ π : Type} {encIn : γ ↪ List Bool}
     {encP : π ↪ List Bool} {par : γ → π} {N d : γ → ℕ} {w₁ w₂ : γ → List Bool}
     {C : π → List Bool → List Bool}
@@ -2767,15 +1894,15 @@ private theorem computableInPolyTime_histreeBitsLt {γ π : Type} {encIn : γ �
     ComputableInPolyTime.ite' hsw hD₂ hD₁
   have hDl : ComputableInPolyTime DlFn encIn encHistreeDesc :=
     ComputableInPolyTime.ite' hsw hD₁ hD₂
-  let diffFn : γ → HistreeDiffState := fun a =>
-    histreeFindFirstDiff (C (par a)) (N a) (DeFn a) (DlFn a)
-  have hdiff : ComputableInPolyTime diffFn encIn encHistreeDiffState :=
-    computableInPolyTime_histreeFindFirstDiff hpar hN hDe hDl hC
-  let finalFn : γ → HistreeDescentState := fun a =>
-    (histreeDescentStep (C (par a)) (N a) (d a))^[d a]
+  let diffFn : γ → RootDiffState := fun a =>
+    findFirstDiff (C (par a)) (N a) (DeFn a) (DlFn a)
+  have hdiff : ComputableInPolyTime diffFn encIn encRootDiffState :=
+    computableInPolyTime_findFirstDiff hpar hN hDe hDl hC
+  let finalFn : γ → DescentState := fun a =>
+    (descentStep (C (par a)) (N a) (d a))^[d a]
       ⟨false, false, (diffFn a).rp, (diffFn a).ae, (diffFn a).al⟩
-  have hfinal : ComputableInPolyTime finalFn encIn encHistreeDescentState :=
-    computableInPolyTime_histreeDescentIterate hpar hN hd hdiff hC
+  have hfinal : ComputableInPolyTime finalFn encIn encDescentState :=
+    computableInPolyTime_descentIterate hpar hN hd hdiff hC
   have hdescLt : ComputableInPolyTime
       (fun a => histreeDescLt (C (par a)) (N a) (d a) (leafBit (par a))
         (decodeDesc (N a) (d a) (w₁ a)) (decodeDesc (N a) (d a) (w₂ a)))

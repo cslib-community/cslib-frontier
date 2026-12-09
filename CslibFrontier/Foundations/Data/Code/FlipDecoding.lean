@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.ExpanderCode
 public import CslibFrontier.Foundations.Data.BitString.Flip
 public import Cslib.Foundations.Relation.RelatesInSteps
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -114,10 +115,8 @@ theorem exists_isFlippable {c k : ℕ} {α : ℝ} (hG : IsLeftBounded G c)
     calc ∑ j ∈ U, #(E.bipartiteBelow G j) = ∑ j ∈ U, 1 :=
           sum_congr rfl fun j hj => mem_uniqueNeighbors.1 hj
       _ = #U := by rw [sum_const, smul_eq_mul, mul_one]
-  have hlt : ∑ i ∈ E, c < ∑ i ∈ E, 2 * #(U.bipartiteAbove G i) := by
-    rw [← mul_sum, hsum, sum_const, smul_eq_mul, mul_comm]
-    exact hcU
-  obtain ⟨i, -, hi⟩ := exists_lt_of_sum_lt hlt
+  obtain ⟨i, -, hi⟩ := exists_lt_of_card_mul_lt_sum (s := E) (c := c)
+    (f := fun i => 2 * #(U.bipartiteAbove G i)) (by rw [← mul_sum, hsum, mul_comm]; exact hcU)
   refine ⟨i, ?_⟩
   have hUi : #(U.bipartiteAbove G i) ≤ #{j | G i j ∧ syndrome G y j = true} :=
     card_le_card fun j hj => by

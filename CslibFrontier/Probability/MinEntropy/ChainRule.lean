@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
@@ -196,8 +197,6 @@ theorem exists_dist_le_and_le_minEntropy_map_of_dist_uniform [Fintype α] [Finty
   have hcard_pos : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos
   set u : ℝ := (Fintype.card β : ℝ)⁻¹
   have hu_pos : 0 < u := inv_pos.mpr hcard_pos
-  have hu_eq (y : β) : (PMF.uniformOfFintype β y).toReal = u := by
-    simp [u, PMF.uniformOfFintype_apply]
   -- Rescale each fiber `f⁻¹(y)` by `min 1 (u / (A.map f y).toReal)` so its total mass is
   -- `min ((A.map f y).toReal) u`.
   let w : α → ℝ := fun a =>
@@ -231,7 +230,7 @@ theorem exists_dist_le_and_le_minEntropy_map_of_dist_uniform [Fintype α] [Finty
       _ = ∑ y : β, ∑ a, if y = f a then w a else 0 := Finset.sum_comm
       _ = ∑ y : β, min (((A.map f) y).toReal) u := Finset.sum_congr rfl fun y _ => hfiber y
       _ = ∑ y : β, min (((A.map f) y).toReal) ((PMF.uniformOfFintype β) y).toReal := by
-          simp_rw [hu_eq]
+          simp only [PMF.uniformOfFintype_apply_toReal, u]
       _ = 1 - d := sum_min_toReal (A.map f) (PMF.uniformOfFintype β)
   let A' : PMF α := PMF.ofFintype (fun a => ENNReal.ofReal (w a / (1 - d))) (by
     rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => div_nonneg (hw_nonneg a) hd1.le,

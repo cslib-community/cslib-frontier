@@ -14,6 +14,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -424,10 +425,7 @@ theorem exists_integralPlan_of_flow {d L k : ℕ} {p q : (Fin d → Fin L) → �
                 · simp [h]
                 · rw [hsupp a x (hKW x a y h) j le_rfl]
             _ = _ := by
-                simp_rw [← hKcol, Finset.sum_mul]
-                rw [Finset.sum_comm]
-                conv_rhs => rw [Finset.sum_comm]
-                exact Finset.sum_congr rfl fun y _ => Finset.sum_comm
+                sum_ring [← hKcol]
         · rw [← hcost j (by simpa using hlt)]
           refine Finset.sum_congr rfl fun a _ => ?_
           rw [Finset.sum_comm]

@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Analysis.SpecificLimits.Normed
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -123,15 +124,8 @@ theorem slice_encodedLanguage (L : Language Bool) (M N : ℕ) :
 
 /-- `3 ^ (⌊log₂ x⌋ + 1) ≤ 3 x ^ 2` for `x > 0`. -/
 private theorem three_pow_log_le {x : ℕ} (hx : 0 < x) : 3 ^ (Nat.log 2 x + 1) ≤ 3 * x ^ 2 := by
-  have h1 : 3 ^ Nat.log 2 x ≤ 4 ^ Nat.log 2 x := Nat.pow_le_pow_left (by norm_num) _
-  have h2 : 4 ^ Nat.log 2 x = (2 ^ Nat.log 2 x) ^ 2 := by
-    rw [← pow_mul, mul_comm, pow_mul]
-    norm_num
-  have h3 : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 hx.ne'
-  rw [pow_succ]
-  calc 3 ^ Nat.log 2 x * 3 ≤ (2 ^ Nat.log 2 x) ^ 2 * 3 := by rw [← h2]; gcongr
-    _ ≤ x ^ 2 * 3 := by gcongr
-    _ = 3 * x ^ 2 := by ring
+  rw [pow_succ']
+  exact Nat.mul_le_mul_left 3 ((Nat.pow_le_pow_left (by decide : 3 ≤ 4) _).trans (by nat_log))
 
 /-- The polynomial bounds used by the schedule, from the single eventual inequality. -/
 private theorem schedule_bounds {M b : ℕ} (hb : 1 ≤ b)
@@ -148,35 +142,22 @@ private theorem schedule_bounds {M b : ℕ} (hb : 1 ≤ b)
   have hE : 36 * M ≤ 2 ^ (b / 4) := by
     have : 4608 * M * 1 ≤ 4608 * M * b := Nat.mul_le_mul_left _ hb
     omega
-  have hA : 2 * M ≤ 2 ^ (b / 2) :=
-    calc 2 * M ≤ 2 ^ (b / 4) := by omega
-      _ ≤ 2 ^ (b / 2) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hA : 2 * M ≤ 2 ^ (b / 2) := by nat_log
   exact ⟨hA, hB, hD, hE, hF⟩
-
-/-- `2 ^ K = 4 ^ σ * 4 * 2 ^ ⌊log₂ (4 b)⌋` for the number of masks `K`. -/
-private theorem two_pow_masks (σ b : ℕ) :
-    2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) = 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) := by
-  rw [pow_add, pow_add, pow_mul]; ring
 
 private theorem two_pow_masks_le (σ : ℕ) {b : ℕ} (hb : 1 ≤ b) :
     2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) ≤ 16 * b * 4 ^ σ := by
-  rw [two_pow_masks]
-  calc 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) ≤ 4 ^ σ * 4 * (4 * b) :=
-        Nat.mul_le_mul_left _ (Nat.pow_log_le_self 2 (by omega))
-    _ = 16 * b * 4 ^ σ := by ring
+  have : 2 ^ Nat.log 2 (4 * b) ≤ 4 * b := by nat_log
+  rw [show 16 * b * 4 ^ σ = 4 * (4 * b) * 4 ^ σ by ring]
+  nat_log
 
 /-- The number of masks `2 ^ K` with `K = 2 σ + ⌊log₂ w⌋ + 2` exceeds `2 (4 b) 4 ^ σ`. -/
 private theorem two_pow_masks_ge (σ b : ℕ) :
     2 * (4 * b) * 4 ^ σ + 1 ≤ 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) := by
-  rw [two_pow_masks]
-  have h : 4 * b < 2 ^ (Nat.log 2 (4 * b) + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
-  rw [pow_succ] at h
-  have h4 : 1 ≤ 4 ^ σ := Nat.one_le_pow _ _ (by norm_num)
-  have h' : 2 * (4 * b) + 2 ≤ 4 * 2 ^ Nat.log 2 (4 * b) := by omega
-  calc 2 * (4 * b) * 4 ^ σ + 1 ≤ 2 * (4 * b) * 4 ^ σ + 2 * 4 ^ σ := by omega
-    _ = (2 * (4 * b) + 2) * 4 ^ σ := by ring
-    _ ≤ 4 * 2 ^ Nat.log 2 (4 * b) * 4 ^ σ := Nat.mul_le_mul_right _ h'
-    _ = 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) := by ring
+  have : 4 * b + 1 ≤ 2 ^ (Nat.log 2 (4 * b) + 1) := by nat_log
+  have h : (4 * b + 1) * 2 * 4 ^ σ ≤ 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) := by nat_log
+  have : 1 ≤ 4 ^ σ := by nat_log
+  nlinarith
 
 /-- The hypothesis on the number of masks for Goldreich–Levin decoding. -/
 private theorem masks_size {w σ K : ℕ} (hK : 2 * w * 4 ^ σ + 1 ≤ 2 ^ K) :
@@ -194,24 +175,16 @@ private theorem masks_size {w σ K : ℕ} (hK : 2 * w * 4 ^ σ + 1 ≤ 2 ^ K) :
 private theorem card_lt_card_monomials {M b : ℕ} (hM : 1 ≤ M) (hb : 1 ≤ b)
     (hA : 2 * M ≤ 2 ^ (b / 2)) :
     2 ^ (4 * b) < #(Sudan.monomials (M * (2 ^ b - 1)) (2 ^ (3 * b - b / 4))) := by
-  have h2b : 2 ≤ 2 ^ b :=
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ b := Nat.pow_le_pow_right (by norm_num) hb
+  have h2b : 2 ≤ 2 ^ b := by nat_log
   set d := M * (2 ^ b - 1) with hd
   set D := 2 ^ (3 * b - b / 4) with hD
   have hd1 : 1 ≤ d := Nat.mul_pos (by omega) (by omega)
   have hdlt : d < M * 2 ^ b := mul_lt_mul_of_pos_left (by omega) (by omega)
   have hmon := Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials hd1 D
-  have hDsq : 2 ^ (6 * b - b / 2) ≤ D * D := by
-    rw [hD, ← pow_add]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  have h2dq : 2 * d * 2 ^ (4 * b) < 2 ^ (6 * b - b / 2) :=
-    calc 2 * d * 2 ^ (4 * b) < 2 * (M * 2 ^ b) * 2 ^ (4 * b) :=
-          mul_lt_mul_of_pos_right (by omega) (by positivity)
-      _ = 2 * M * 2 ^ (b + 4 * b) := by rw [pow_add]; ring
-      _ ≤ 2 ^ (b / 2) * 2 ^ (b + 4 * b) := Nat.mul_le_mul_right _ hA
-      _ = 2 ^ (b / 2 + (b + 4 * b)) := (pow_add 2 (b / 2) (b + 4 * b)).symm
-      _ ≤ 2 ^ (6 * b - b / 2) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hDsq : 2 ^ (6 * b - b / 2) ≤ D * D := by nat_log
+  have h2dq : 2 * d * 2 ^ (4 * b) < 2 ^ (6 * b - b / 2) := by
+    have : 2 * d < 2 * M * 2 ^ b := (Nat.mul_lt_mul_of_pos_left hdlt two_pos).trans_eq (by ring)
+    nat_log
   have hlt : 2 * d * 2 ^ (4 * b) < 2 * d * #(Sudan.monomials d D) :=
     calc 2 * d * 2 ^ (4 * b) < D * D := h2dq.trans_le hDsq
       _ ≤ (D + 1) * (D + 2) := Nat.mul_le_mul (by omega) (by omega)
@@ -224,21 +197,13 @@ private theorem margin_le {b σ : ℕ} (hb : 1 ≤ b) (hB : 128 * b ≤ 2 ^ (b /
     (2 : ℝ) ^ (2 * σ + Nat.log 2 (4 * b) + 2 + 3) * ((2 ^ (3 * b - b / 4) : ℕ) : ℝ) ≤
       ((2 ^ (4 * b) : ℕ) : ℝ) * (1 / ((2 ^ σ : ℕ) : ℝ)) := by
   have hnat : 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2 + 3) * 2 ^ (3 * b - b / 4) * 2 ^ σ ≤
-      2 ^ (4 * b) :=
-    calc 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2 + 3) * 2 ^ (3 * b - b / 4) * 2 ^ σ
-        = 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) * 8 * 2 ^ (3 * b - b / 4) * 2 ^ σ := by
-          rw [pow_add _ _ 3]; ring
-      _ ≤ 16 * b * 4 ^ σ * 8 * 2 ^ (3 * b - b / 4) * 2 ^ σ := by
-          have := two_pow_masks_le σ hb
-          gcongr
-      _ = 128 * b * 2 ^ (3 * σ) * 2 ^ (3 * b - b / 4) := by
-          have h3 : 2 ^ (3 * σ) = 4 ^ σ * 2 ^ σ := by rw [Nat.succ_mul 2 σ, pow_add, pow_mul]; ring
-          rw [h3]; ring
-      _ ≤ 2 ^ (b / 4) * 2 ^ b * 2 ^ (3 * b - b / 4) := by
-          gcongr
-      _ = 2 ^ (4 * b) := by
-          rw [← pow_add, ← pow_add]
-          exact congrArg (2 ^ ·) (by omega)
+      2 ^ (4 * b) := by
+    have hlog_b : Nat.log 2 (4 * b) + 5 ≤ b / 4 := by
+      have : 2 ^ Nat.log 2 (4 * b) ≤ 4 * b := Nat.pow_log_le_self 2 (by omega)
+      have : 2 ^ (Nat.log 2 (4 * b) + 5) = 32 * 2 ^ Nat.log 2 (4 * b) := by rw [pow_add]; ring
+      have : 2 ^ (Nat.log 2 (4 * b) + 5) ≤ 2 ^ (b / 4) := by omega
+      nat_log
+    nat_log
   have hpos : (0 : ℝ) < ((2 ^ σ : ℕ) : ℝ) := by positivity
   rw [mul_one_div, le_div_iff₀ hpos]
   exact_mod_cast hnat
@@ -258,37 +223,33 @@ private theorem errors_le {M b σ : ℕ} (hM : 1 ≤ M) (hb : 1 ≤ b)
   set D := 2 ^ (3 * b - b / 4) with hD
   have hd1 : d + 1 ≤ M * 2 ^ b := by grind [Nat.mul_sub_one]
   have hq18 : 18 * (d + 1) ≤ q := by
-    have h18 : 18 * M ≤ 2 ^ (3 * b) :=
-      calc 18 * M ≤ 2 ^ (b / 4) := by omega
-        _ ≤ 2 ^ (3 * b) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    calc 18 * (d + 1) ≤ 18 * (M * 2 ^ b) := Nat.mul_le_mul_left _ hd1
-      _ = 18 * M * 2 ^ b := by ring
-      _ ≤ 2 ^ (3 * b) * 2 ^ b := Nat.mul_le_mul_right _ h18
-      _ = q := by rw [hq, ← pow_add]; congr 1; ring
+    have : 18 * (d + 1) ≤ 18 * M * 2 ^ b := by
+      calc 18 * (d + 1) ≤ 18 * (M * 2 ^ b) := Nat.mul_le_mul_left _ hd1
+        _ = 18 * M * 2 ^ b := by ring
+    have : 18 * M ≤ 2 ^ (b / 4) := by omega
+    nat_log
   have hT1 : 18 * (d + 1) ≤ q ^ M := hq18.trans (Nat.le_self_pow (by omega) q)
-  have hT2 : 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ ≤ q :=
-    calc 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ
-        ≤ 18 * (M * 2 ^ b) * (16 * b * 4 ^ σ * 16) * 2 ^ σ := by
-          have := two_pow_masks_le σ hb
-          have hK4 : 2 ^ (K + 4) = 2 ^ K * 16 := pow_add 2 K 4
-          rw [hK4]
-          gcongr
-      _ = 4608 * M * b * 2 ^ b * 2 ^ (3 * σ) := by
-          have h3 : 2 ^ (3 * σ) = 4 ^ σ * 2 ^ σ := by rw [Nat.succ_mul 2 σ, pow_add, pow_mul]; ring
-          rw [h3]; ring
-      _ ≤ 2 ^ (b / 4) * 2 ^ b * 2 ^ b := by
-          gcongr
-      _ = 2 ^ (b / 4 + b + b) := by rw [pow_add, pow_add]
-      _ ≤ q := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hT2 : 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ ≤ q := by
+    have h1 : 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ ≤ 4608 * M * b * 2 ^ b * 2 ^ (3 * σ) :=
+      calc 18 * (d + 1) * 2 ^ (K + 4) * 2 ^ σ
+          ≤ 18 * (M * 2 ^ b) * (16 * b * 4 ^ σ * 16) * 2 ^ σ := by
+            have := two_pow_masks_le σ hb
+            have hK4 : 2 ^ (K + 4) = 2 ^ K * 16 := pow_add 2 K 4
+            rw [hK4]
+            gcongr
+        _ = 4608 * M * b * 2 ^ b * 2 ^ (3 * σ) := by
+            have h3 : 2 ^ (3 * σ) = 4 ^ σ * 2 ^ σ := by
+              rw [Nat.succ_mul 2 σ, pow_add, pow_mul]; ring
+            rw [h3]; ring
+    nat_log
   have hT3 : 18 * (d + 1) * D + 1 ≤ q := by
-    have h1 : 18 * (d + 1) * D ≤ 18 * M * 2 ^ (4 * b - b / 4) :=
-      calc 18 * (d + 1) * D ≤ 18 * (M * 2 ^ b) * D := by gcongr
-        _ = 18 * M * 2 ^ (b + (3 * b - b / 4)) := by rw [hD, pow_add]; ring
-        _ = 18 * M * 2 ^ (4 * b - b / 4) := by congr 2; omega
-    have h2 : 36 * M * 2 ^ (4 * b - b / 4) ≤ q :=
-      calc 36 * M * 2 ^ (4 * b - b / 4) ≤ 2 ^ (b / 4) * 2 ^ (4 * b - b / 4) := by gcongr
-        _ = q := by rw [hq, ← pow_add]; congr 1; omega
-    have h3 : 1 ≤ 18 * M * 2 ^ (4 * b - b / 4) := Nat.one_le_iff_ne_zero.2 (by positivity)
+    have h1 : 18 * (d + 1) ≤ 18 * M * 2 ^ b := by
+      calc 18 * (d + 1) ≤ 18 * (M * 2 ^ b) := Nat.mul_le_mul_left _ hd1
+        _ = 18 * M * 2 ^ b := by ring
+    have h2 : 18 * (d + 1) * D ≤ 18 * M * 2 ^ (4 * b - b / 4) :=
+      (Nat.mul_le_mul_right D h1).trans_eq (by rw [hD, mul_assoc, ← pow_add]; congr 2; omega)
+    have h3 : 36 * M * 2 ^ (4 * b - b / 4) ≤ q := by nat_log
+    have h4 : 1 ≤ 18 * M * 2 ^ (4 * b - b / 4) := Nat.one_le_iff_ne_zero.2 (by positivity)
     linarith
   have hdpos : (0 : ℝ) < 18 * ((d : ℝ) + 1) := by positivity
   have e1 : 1 / (q : ℝ) ^ M ≤ 1 / (18 * ((d : ℝ) + 1)) :=
@@ -360,9 +321,7 @@ theorem card_agree_hardnessEncode_div_le {M B σ : ℕ} (hM : 1 ≤ M) (hB : 1 �
   have h3σ : 3 * σ ≤ B := by omega
   have h5σ : 5 * σ ≤ B := by omega
   have hd1 : 1 ≤ M * (2 ^ B - 1) := by
-    have : 2 ≤ 2 ^ B :=
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ B := Nat.pow_le_pow_right (by norm_num) hB
+    have : 2 ≤ 2 ^ B := by nat_log
     exact Nat.mul_pos (by omega) (by omega)
   by_contra hcon
   push Not at hcon

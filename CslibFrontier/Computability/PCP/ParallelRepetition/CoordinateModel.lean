@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Split
 
@@ -135,7 +136,7 @@ theorem bind_pairGiven_inr :
     (G.questions.map Prod.snd).bind (fun y => pairGiven G (.inr y)) = G.questions := by
   have h := congrArg (PMF.map Prod.swap)
     (Cslib.Probability.PMF.bind_conditionalSnd (G.questions.map Prod.swap))
-  rw [PMF.map_bind, PMF.map_comp, PMF.map_comp, Prod.swap_swap_eq, PMF.map_id] at h
+  rw [PMF.map_bind, Cslib.Probability.PMF.map_map_eq_self _ fun _ => rfl] at h
   simp only [PMF.map_comp, Function.comp_def, Prod.swap_prod_mk] at h
   exact h
 
@@ -479,9 +480,7 @@ theorem map_snd_condLaw (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questi
     (condLaw G C ha hb hC).map Prod.snd =
       (pi fun _ : Fin n => G.questions).filter (winsOnPairs G C ha hb)
         (exists_mem_winsOnPairs_support hC) := by
-  rw [condLaw_eq_bind, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id _
+  rw [condLaw_eq_bind, Cslib.Probability.PMF.map_snd_bind_pair_const]
 
 /-- **The recombined questions** [Holenstein, proof of Lemma 6.4][Holenstein2009]: under `W_C`, the
 question tuples of the sample have the law of the questions of the repetition conditioned on

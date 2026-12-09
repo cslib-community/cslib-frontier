@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
@@ -76,9 +77,7 @@ private theorem two_mul_lt_two_pow {n : ℕ} (hn : 4 ≤ n) : 2 * n < 2 ^ n := b
   induction n, hn using Nat.le_induction with
   | base => norm_num
   | succ m hm ih =>
-    have hpow : 2 ≤ 2 ^ m :=
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have hpow : 2 ≤ 2 ^ m := by nat_log
     rw [pow_succ]; omega
 
 private theorem self_le_two_pow_pred {k : ℕ} (hk : 1 ≤ k) : k ≤ 2 ^ (k - 1) := by
@@ -94,17 +93,14 @@ private theorem hrR_lt_pow {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ
   have hL3 : 3 ≤ hrL ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
   have hM17 : 17 ≤ hrM k ℓ := by unfold hrM; omega
   have hB4 : 4 ≤ hrB k ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
-  have hℓ_lt : ℓ < 2 ^ (hrL ℓ + 1) := Nat.lt_pow_succ_log_self (by norm_num) ℓ
   have hM_lt : hrM k ℓ < 2 ^ (hrB k ℓ + 1) := Nat.lt_pow_succ_log_self (by norm_num) (hrM k ℓ)
   have hB_lt : 2 * hrB k ℓ < 2 ^ hrB k ℓ := two_mul_lt_two_pow hB4
   have h24 : 24 * (hrM k ℓ + hrB k ℓ) < 2 ^ (hrB k ℓ + 6) := by
     have h1 : 2 ^ (hrB k ℓ + 1) = 2 * 2 ^ hrB k ℓ := by ring
     have h6 : 2 ^ (hrB k ℓ + 6) = 64 * 2 ^ hrB k ℓ := by ring
     omega
-  have hmul := Nat.mul_lt_mul_of_lt_of_lt hℓ_lt h24
-  have hpow : 2 ^ (hrL ℓ + 1) * 2 ^ (hrB k ℓ + 6) = 2 ^ (hrL ℓ + hrB k ℓ + 7) := by
-    rw [← pow_add]; congr 1; omega
-  unfold hrR; linarith
+  rw [show hrR k ℓ = ℓ * (24 * (hrM k ℓ + hrB k ℓ)) by unfold hrR; ring]
+  unfold hrL; nat_log
 
 /-- Lower bound `2 ≤ hrR k ℓ` for `ℓ ≥ 1`. -/
 theorem hrR_ge_two {k ℓ : ℕ} (hℓ : 1 ≤ ℓ) : 2 ≤ hrR k ℓ := by
@@ -120,70 +116,36 @@ theorem hrBits_le_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
 /-- Lower bound `4 * 2^{k(k-1)/2} * hrR k ℓ ≤ hrQ k ℓ`. -/
 theorem hrQ_ge_four_mul {k ℓ : ℕ} :
     4 * 2 ^ (k * (k - 1) / 2) * hrR k ℓ ≤ hrQ k ℓ := by
-  unfold hrQ hrBits
-  calc 4 * 2 ^ (k * (k - 1) / 2) * hrR k ℓ
-      ≤ 4 * 2 ^ (k * (k - 1) / 2) * 2 ^ Nat.clog 2 (hrR k ℓ) :=
-        Nat.mul_le_mul_left _ (Nat.le_pow_clog (by norm_num) (hrR k ℓ))
-    _ = 2 ^ (k * (k - 1) / 2 + 2 + Nat.clog 2 (hrR k ℓ)) := by rw [pow_add, pow_add]; ring
+  unfold hrQ hrBits; nat_log
 
 /-- Lower bound `8 * hrR k ℓ ≤ hrQ k ℓ` for `k ≥ 2`. -/
 theorem hrQ_ge_eight_mul_hrR {k ℓ : ℕ} (hk : 2 ≤ k) :
     8 * hrR k ℓ ≤ hrQ k ℓ := by
   have h1 : 1 ≤ k * (k - 1) / 2 := by
-    have h2 : 2 ≤ k * (k - 1) :=
-      calc 2 = 2 * 1 := by norm_num
-        _ ≤ k * (k - 1) := Nat.mul_le_mul hk (by omega)
-    exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-  have hpow : 2 ≤ 2 ^ (k * (k - 1) / 2) :=
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ (k * (k - 1) / 2) := Nat.pow_le_pow_right (by norm_num) h1
-  calc 8 * hrR k ℓ = 4 * 2 * hrR k ℓ := by ring
-    _ ≤ 4 * 2 ^ (k * (k - 1) / 2) * hrR k ℓ :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 hpow)
-    _ ≤ hrQ k ℓ := hrQ_ge_four_mul
+    have : 2 ≤ k * (k - 1) := Nat.mul_le_mul hk (by omega : 1 ≤ k - 1)
+    nat_log
+  unfold hrQ hrBits; nat_log
 
 /-- Spread-lemma parameter inequality `(P1)` for `k ≥ 2` and `ℓ ≥ max 10 k`. -/
 theorem hrP1 {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1) ≤ hrR k ℓ := by
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hkℓ : k ≤ ℓ := le_trans (le_max_right 10 k) hℓ
-  have hℓ_lt : ℓ < 2 ^ (hrL ℓ + 1) := Nat.lt_pow_succ_log_self (by norm_num) ℓ
-  have hL_lt_ℓ : hrL ℓ < ℓ :=
-    lt_of_lt_of_le Nat.lt_two_pow_self (Nat.pow_log_le_self 2 (by omega))
-  have h2R_lt : 2 ^ (k + 1) * hrR k ℓ < 2 ^ (hrL ℓ + hrB k ℓ + k + 8) :=
-    calc 2 ^ (k + 1) * hrR k ℓ
-        < 2 ^ (k + 1) * 2 ^ (hrL ℓ + hrB k ℓ + 7) :=
-          Nat.mul_lt_mul_of_pos_left (hrR_lt_pow hk hℓ) (by positivity)
-      _ = 2 ^ (hrL ℓ + hrB k ℓ + k + 8) := by rw [← pow_add]; congr 1; omega
-  have hpowR_lt : (2 ^ (k + 1) * hrR k ℓ) ^ ℓ < 2 ^ (ℓ * (hrL ℓ + hrB k ℓ + k + 8)) :=
-    calc (2 ^ (k + 1) * hrR k ℓ) ^ ℓ
-        < (2 ^ (hrL ℓ + hrB k ℓ + k + 8)) ^ ℓ := Nat.pow_lt_pow_left h2R_lt (by omega)
-      _ = 2 ^ (ℓ * (hrL ℓ + hrB k ℓ + k + 8)) := by rw [← pow_mul, mul_comm]
-  have hℓ2_lt : ℓ ^ 2 < 2 ^ (2 * hrL ℓ + 2) :=
-    calc ℓ ^ 2 < (2 ^ (hrL ℓ + 1)) ^ 2 := Nat.pow_lt_pow_left hℓ_lt (by norm_num)
-      _ = 2 ^ (2 * hrL ℓ + 2) := by rw [← pow_mul]; congr 1; omega
-  have hprod_lt :
-      2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ <
-        2 ^ (ℓ * (hrM k ℓ + hrB k ℓ)) := by
-    have h1 : 2 ^ (k + 1) * ℓ ^ 2 < 2 ^ (k + 1 + (2 * hrL ℓ + 2)) := by
-      rw [pow_add 2 (k + 1) (2 * hrL ℓ + 2)]
-      exact Nat.mul_lt_mul_of_pos_left hℓ2_lt (by positivity)
-    have hexp :
-        k + 1 + (2 * hrL ℓ + 2) + ℓ * (hrL ℓ + hrB k ℓ + k + 8) ≤
-          ℓ * (hrM k ℓ + hrB k ℓ) := by
-      unfold hrM
-      have hdist : ℓ * (hrL ℓ + k + 12 + hrB k ℓ) =
-          ℓ * (hrL ℓ + hrB k ℓ + k + 8) + 4 * ℓ := by ring
-      omega
-    calc 2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ
-        < 2 ^ (k + 1 + (2 * hrL ℓ + 2)) * 2 ^ (ℓ * (hrL ℓ + hrB k ℓ + k + 8)) :=
-          Nat.mul_lt_mul_of_lt_of_lt h1 hpowR_lt
-      _ = 2 ^ (k + 1 + (2 * hrL ℓ + 2) + ℓ * (hrL ℓ + hrB k ℓ + k + 8)) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ (ℓ * (hrM k ℓ + hrB k ℓ)) := Nat.pow_le_pow_right (by norm_num) hexp
+  have hL_lt_ℓ : hrL ℓ < ℓ := by unfold hrL; nat_log
+  have hR_lt := hrR_lt_pow hk hℓ
   have hlog :
       Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) <
-        ℓ * (hrM k ℓ + hrB k ℓ) :=
-    Nat.log_lt_of_lt_pow (by have := hrR_ge_two (k := k) (by omega : 1 ≤ ℓ); positivity) hprod_lt
+        ℓ * (hrM k ℓ + hrB k ℓ) := by
+    have hexp :
+        k + 1 + (hrL ℓ + 1) * 2 + (k + 1 + (hrL ℓ + hrB k ℓ + 7)) * ℓ ≤
+          ℓ * (hrM k ℓ + hrB k ℓ) := by
+      unfold hrM
+      have : ℓ * (hrL ℓ + k + 12 + hrB k ℓ) =
+          (k + 1 + (hrL ℓ + hrB k ℓ + 7)) * ℓ + 4 * ℓ := by ring
+      omega
+    have hR0 : 0 < hrR k ℓ := by have := hrR_ge_two (k := k) (by omega : 1 ≤ ℓ); omega
+    unfold hrL at hexp hR_lt
+    nat_log
   unfold hrR
   calc 24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1)
       ≤ 24 * (ℓ * (hrM k ℓ + hrB k ℓ)) := Nat.mul_le_mul_left 24 hlog
@@ -277,12 +239,6 @@ theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
     rw [zpow_neg]
     exact_mod_cast hinv
 
-private theorem nat_log2_succ_le {n : ℕ} (hn : 1 ≤ n) : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 := by
-  have h1 : n < 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num) n
-  have h2 : 2 ^ (Nat.log 2 n + 2) = 2 * 2 ^ (Nat.log 2 n + 1) := by ring
-  have hlog := Nat.log_lt_of_lt_pow (by omega) (by omega : n + 1 < 2 ^ (Nat.log 2 n + 2))
-  omega
-
 /-- Strict monotonicity and factor-4 step growth `hrN k ℓ < hrN k (ℓ + 1) < 4 * hrN k ℓ`. -/
 theorem hrN_step_bounds {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrN k ℓ < hrN k (ℓ + 1) ∧ hrN k (ℓ + 1) < 4 * hrN k ℓ := by
@@ -308,28 +264,27 @@ theorem hrN_step_bounds {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     calc hrCol k ℓ * hrQ k ℓ
         < hrCol k (ℓ + 1) * hrQ k ℓ := Nat.mul_lt_mul_of_pos_right hcol_lt (hrQ_pos k ℓ)
       _ ≤ hrCol k (ℓ + 1) * hrQ k (ℓ + 1) := Nat.mul_le_mul_left _ hq_mono
-  · have hL_up : hrL (ℓ + 1) ≤ hrL ℓ + 1 := nat_log2_succ_le (by omega)
+  · have hL_up : hrL (ℓ + 1) ≤ hrL ℓ + 1 := by
+      unfold hrL
+      nat_log
     have hM_up : hrM k (ℓ + 1) ≤ hrM k ℓ + 1 := by unfold hrM; omega
     have hM_pos : 17 ≤ hrM k ℓ := by
       have hL3 : 3 ≤ hrL ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
       unfold hrM; omega
-    have hB_up : hrB k (ℓ + 1) ≤ hrB k ℓ + 1 :=
-      le_trans (Nat.log_mono_right hM_up) (nat_log2_succ_le (by omega))
+    have hB_up : hrB k (ℓ + 1) ≤ hrB k ℓ + 1 := by
+      unfold hrB
+      nat_log
     have hB4 : 4 ≤ hrB k ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
     have hR_up : hrR k (ℓ + 1) ≤ 2 * hrR k ℓ := by
       unfold hrR
       have hMB : 21 ≤ hrM k ℓ + hrB k ℓ := by omega
       have hMB_up : hrM k (ℓ + 1) + hrB k (ℓ + 1) ≤ hrM k ℓ + hrB k ℓ + 2 := by omega
       nlinarith only [h10, hMB, hMB_up]
-    have hclog_up : Nat.clog 2 (hrR k (ℓ + 1)) ≤ Nat.clog 2 (hrR k ℓ) + 1 := by
-      apply (Nat.clog_le_iff_le_pow (by norm_num)).mpr
-      calc hrR k (ℓ + 1) ≤ 2 * hrR k ℓ := hR_up
-        _ ≤ 2 * 2 ^ Nat.clog 2 (hrR k ℓ) := Nat.mul_le_mul_left 2 (Nat.le_pow_clog (by norm_num) _)
-        _ = 2 ^ (Nat.clog 2 (hrR k ℓ) + 1) := by rw [pow_succ, mul_comm]
+    have hclog_up : Nat.clog 2 (hrR k (ℓ + 1)) ≤ Nat.clog 2 (hrR k ℓ) + 1 := by nat_log
     have hb_up : hrBits k (ℓ + 1) ≤ hrBits k ℓ + 1 := by unfold hrBits; omega
-    have hq_up : hrQ k (ℓ + 1) ≤ 2 * hrQ k ℓ :=
-      calc 2 ^ hrBits k (ℓ + 1) ≤ 2 ^ (hrBits k ℓ + 1) := Nat.pow_le_pow_right (by norm_num) hb_up
-        _ = 2 * 2 ^ hrBits k ℓ := by rw [pow_succ, mul_comm]
+    have hq_up : hrQ k (ℓ + 1) ≤ 2 * hrQ k ℓ := by
+      unfold hrQ
+      nat_log
     have hb3 : 3 ≤ hrBits k ℓ := by
       have h2le : 2 ≤ k * (k - 1) :=
         calc 2 = 2 * 1 := by norm_num

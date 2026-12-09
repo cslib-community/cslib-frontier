@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import Mathlib.Analysis.RCLike.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -913,9 +914,7 @@ private theorem exists_dyadic_rigidity_window {m K : Type*} [Fintype m] [Field K
         _ ≤ 2 ^ (L + 1) * Fintype.card m := Nat.mul_le_mul_right _ hr_lt.le
     exact Nat.le_of_mul_le_mul_left hmul (by positivity)
   refine ⟨R, S, hRS, fun k hk => ?_, hRk_pow, fun k => ?_, ?_⟩
-  · have h1 : 2 ≤ 2 ^ (k - (L + 1)) :=
-      calc 2 = 2 ^ 1 := by norm_num
-        _ ≤ 2 ^ (k - (L + 1)) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  · have h1 : 2 ≤ 2 ^ (k - (L + 1)) := by nat_log
     exact (Nat.mul_le_mul_right (R k) h1).trans (hRk_pow k hk)
   · have h := hS k
     linarith [show 2 ^ k * A.spikyRank * (Fintype.card m + Fintype.card m) =
@@ -951,9 +950,7 @@ private theorem natLog_le_six_mul_spikyRank_of_rigidity {m K : Type*} [Fintype m
     rw [hH0, Matrix.rigidity_eq_zero_iff.mpr (by simp)] at hr0
     nlinarith
   set L := Nat.log 2 r
-  have hL_le : L + 1 ≤ r :=
-    (Nat.lt_two_pow_self (n := L)).trans_le (Nat.pow_log_le_self 2 (by omega))
-  have hr_lt : r < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self (by norm_num) r
+  have hL_le : L + 1 ≤ r := by nat_log
   by_cases hsmall : n ≤ 2 * L + 2
   · omega
   obtain ⟨R, S, hRS, hR2, _, hSk, hsum⟩ :=
@@ -963,10 +960,7 @@ private theorem natLog_le_six_mul_spikyRank_of_rigidity {m K : Type*} [Fintype m
     intro k hk
     obtain ⟨hk_lo, hk_hi⟩ := Finset.mem_Ico.mp hk
     have hSk_lt : S k < N ^ 2 := by
-      have h1 : 2 ^ k * r < N :=
-        (Nat.mul_lt_mul_of_pos_left hr_lt (by positivity)).trans_le
-          ((pow_add 2 k (L + 1)).symm ▸
-            (Nat.pow_le_pow_right (by norm_num) (by omega)).trans hpow_le_N)
+      have h1 : 2 ^ k * r < N := by nat_log
       exact (hSk k).trans_lt ((Nat.mul_lt_mul_of_pos_right h1 hN_pos).trans_eq (sq N).symm)
     have hRk_pos : 1 ≤ R k := by
       by_contra h0

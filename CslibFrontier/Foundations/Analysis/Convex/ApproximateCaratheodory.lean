@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Convex.Combination
@@ -407,12 +408,9 @@ theorem walsh_approx_caratheodory_lower_bound (r : ℕ) :
         Finset.sum_eq_zero fun a ha => by rw [hμ_zero a (Finset.mem_compl.mp ha), sq, mul_zero]
       rw [← Finset.sum_add_sum_compl I, hzero, add_zero]
     let c : (Fin r → Bool) → ℝ := fun a => μ a - (n : ℝ)⁻¹
-    have hdiff_coord : ∀ idx, (x' - x) idx = ∑ a : Fin r → Bool, c a * walshVec r a idx := by
-      intro idx
-      have hx_idx : x idx = ∑ a : Fin r → Bool, (n : ℝ)⁻¹ * walshVec r a idx := by
-        simp only [x, Pi.smul_apply, Finset.sum_apply, smul_eq_mul, Finset.mul_sum]
-      rw [Pi.sub_apply, hx'_eq idx, hx_idx, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun a _ => (sub_mul _ _ _).symm
+    have hdiff_coord : ∀ idx, (x' - x) idx = ∑ a : Fin r → Bool, c a * walshVec r a idx :=
+      fun idx => by
+        sum_ring [Pi.sub_apply, hx'_eq idx, x, Pi.smul_apply, Finset.sum_apply, smul_eq_mul, c]
     have hparseval : ∑ idx : Fin n, (x' - x) idx ^ 2 = (n : ℝ) * ∑ a : Fin r → Bool, c a ^ 2 := by
       have hsum : ∑ idx : Fin n, (x' - x) idx ^ 2 =
           ∑ b : Fin r → Bool,
@@ -423,11 +421,9 @@ theorem walsh_approx_caratheodory_lower_bound (r : ℕ) :
       rw [hsum, Cslib.BitString.sum_sq_sum_mul_signVal_dotProduct]
       simp [n]
     have hcs_sum : ∑ a : Fin r → Bool, c a ^ 2 = (∑ a ∈ I, μ a ^ 2) - (n : ℝ)⁻¹ := by
-      have h1 : ∀ a, c a ^ 2 = μ a ^ 2 - 2 * (n : ℝ)⁻¹ * μ a + ((n : ℝ)⁻¹) ^ 2 := fun a => by
-        simp only [c]; ring
-      simp_rw [h1]
-      rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, hμ_sum_all, hμ_sq_all,
-        Finset.sum_const, Finset.card_univ, hcard_bool, nsmul_eq_mul]
+      rw [show ∑ a : Fin r → Bool, c a ^ 2 = (∑ a, μ a ^ 2) - 2 * (n : ℝ)⁻¹ * (∑ a, μ a) +
+          (Fintype.card (Fin r → Bool) : ℝ) * ((n : ℝ)⁻¹) ^ 2 by sum_ring [c, sub_sq],
+        hμ_sum_all, hμ_sq_all, hcard_bool]
       field_simp
       ring
     have hupper : ∑ idx : Fin n, (x' - x) idx ^ 2 ≤ (n : ℝ) * δ ^ 2 :=

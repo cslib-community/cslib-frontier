@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -183,15 +185,6 @@ word_enc_structure encRadixProjArgs : RadixProjArgs where
 
 instance : WordEncoding RadixProjArgs := ⟨9, encRadixProjArgs⟩
 
-private structure RadixProjState where
-  remIdx : ℕ
-  acc : ℕ
-
-private word_enc_structure encRadixProjState : RadixProjState where
-  remIdx : wordWords, acc : wordWords
-
-private instance : WordEncoding RadixProjState := ⟨2, encRadixProjState⟩
-
 /-- Functional assignment looked up by `radixProjProg`. -/
 @[expose] def radixProjAssign (args : RadixProjArgs) (srcL : List ℕ) : ℕ → ℕ :=
   if args.hasUpd = 1 then
@@ -199,72 +192,56 @@ private instance : WordEncoding RadixProjState := ⟨2, encRadixProjState⟩
   else
     ofRadix args.q srcL args.srcM
 
-private def radixProjStep (p : RadixProjArgs × RadixProjState) :
-    Memory.Prog RadixProjState := do
-  let a := p.1
-  let st := p.2
-  let idx := st.remIdx - 1
+private def radixProjBody (p : (RadixProjArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((a, k), acc) := p
+  let idx := a.dstLen - 1 - k
   let v ← Memory.read (a.dstPtr + idx)
   let looked ← lookupRadixProg ⟨a.q, a.srcPtr, a.srcLen, a.srcM, v⟩
   let val := if a.hasUpd = 1 ∧ v = a.updVar then a.updVal else looked
-  pure ⟨idx, val % a.q + a.q * st.acc⟩
+  pure (val % a.q + a.q * acc)
 
 /-- Horner projection evaluating `toRadix` along a materialized destination variable list. -/
-def radixProjProg (args : RadixProjArgs) : Memory.Prog ℕ := do
-  let res ← iterate radixProjStep args args.dstLen ⟨args.dstLen, 0⟩
-  pure res.acc
+def radixProjProg (args : RadixProjArgs) : Memory.Prog ℕ :=
+  forRangeFoldProg radixProjBody args args.dstLen 0
 
-private theorem radixProjStep_eval (a : RadixProjArgs) (st : RadixProjState) (t : Memory.State) :
-    let idx := st.remIdx - 1
+private theorem radixProjBody_eval (a : RadixProjArgs) (k acc : ℕ) (t : Memory.State) :
+    let idx := a.dstLen - 1 - k
     let v := t.mem (a.dstPtr + idx)
     let looked := (Memory.spec 0).clientResult t
       (lookupRadixProg ⟨a.q, a.srcPtr, a.srcLen, a.srcM, v⟩)
     let val := if a.hasUpd = 1 ∧ v = a.updVar then a.updVal else looked
-    (Memory.spec 0).clientState t (radixProjStep (a, st)) = t ∧
-    (Memory.spec 0).clientResult t (radixProjStep (a, st)) =
-      ⟨idx, val % a.q + a.q * st.acc⟩ := by
-  unfold radixProjStep
+    (Memory.spec 0).clientState t (radixProjBody ((a, k), acc)) = t ∧
+    (Memory.spec 0).clientResult t (radixProjBody ((a, k), acc)) =
+      val % a.q + a.q * acc := by
+  unfold radixProjBody
   dsimp only
   rw [clientState_bind_read, clientResult_bind_read, StateTransitionSpec.clientState_bind,
     StateTransitionSpec.clientResult_bind, lookupRadixProg_state]
   exact ⟨rfl, rfl⟩
 
 /-- One Horner step `v % q + q * acc` stays below the next power of `q`. -/
-private theorem horner_step_lt {q acc n j : ℕ} (hq : 0 < q) (hj : j < n)
-    (hacc : acc < q ^ (n - (j + 1))) (v : ℕ) : v % q + q * acc < q ^ (n - j) := by
+private theorem horner_step_lt {q acc k : ℕ} (hq : 0 < q) (hacc : acc < q ^ k) (v : ℕ) :
+    v % q + q * acc < q ^ (k + 1) := by
   have hmod : v % q < q := Nat.mod_lt v hq
-  have hmul : q * (acc + 1) ≤ q * q ^ (n - (j + 1)) := Nat.mul_le_mul_left q hacc
-  rw [show n - j = n - (j + 1) + 1 by omega, Nat.pow_succ, Nat.mul_comm (q ^ _) q]
+  have hmul : q * (acc + 1) ≤ q * q ^ k := Nat.mul_le_mul_left q hacc
+  rw [Nat.pow_succ, Nat.mul_comm (q ^ k) q]
   rw [Nat.mul_add, Nat.mul_one] at hmul
   omega
 
 /-- `radixProjProg` is read-only and leaves memory unchanged. -/
 theorem radixProjProg_state (args : RadixProjArgs) (s : Memory.State) :
-    (Memory.spec 0).clientState s (radixProjProg args) = s := by
-  unfold radixProjProg
-  rw [StateTransitionSpec.clientState_bind]
-  exact clientState_iterate_eq_of radixProjStep args
-    (fun st m => (radixProjStep_eval args st m).1) args.dstLen ⟨args.dstLen, 0⟩ s
+    (Memory.spec 0).clientState s (radixProjProg args) = s :=
+  forRangeFoldProg_state (fun k acc m => (radixProjBody_eval args k acc m).1) args.dstLen 0 s
 
 /-- The projected radix index lies strictly below `args.q ^ dstL.length`. -/
 theorem radixProjProg_result_lt {args : RadixProjArgs} (hq : 0 < args.q)
     (s : Memory.State) :
-    (Memory.spec 0).clientResult s (radixProjProg args) < args.q ^ args.dstLen := by
-  unfold radixProjProg
-  rw [StateTransitionSpec.clientResult_bind]
-  suffices ∀ k st, st.acc < args.q ^ (args.dstLen - k) → k ≤ args.dstLen →
-      ((Memory.spec 0).clientResult s (iterate radixProjStep args k st)).acc <
-        args.q ^ args.dstLen from
-    this args.dstLen ⟨args.dstLen, 0⟩
-      (by simp only [Nat.sub_self, Nat.pow_zero]; exact Nat.zero_lt_one) le_rfl
-  intro k
-  induction k with
-  | zero => exact fun st hacc _ => by rwa [Nat.sub_zero] at hacc
-  | succ j ih =>
-    intro st hacc hj_le
-    obtain ⟨hst_ev, hres_ev⟩ := radixProjStep_eval args st s
-    rw [iterate, StateTransitionSpec.clientResult_bind, hst_ev, hres_ev]
-    exact ih _ (horner_step_lt hq hj_le hacc _) (Nat.le_of_succ_le hj_le)
+    (Memory.spec 0).clientResult s (radixProjProg args) < args.q ^ args.dstLen :=
+  forRangeFoldProg_inv (body := radixProjBody) (env := args) (n := args.dstLen) (init := 0) (s := s)
+    (fun k acc _ => acc < args.q ^ k) (by simp)
+    fun k _ acc t hacc => by
+      rw [(radixProjBody_eval args k acc t).2]
+      exact horner_step_lt hq hacc _
 
 /-- Memory validity, functional correctness, and cost bound for `radixProjProg`. -/
 theorem radixProjProg_spec {w : ℕ} (args : RadixProjArgs)
@@ -277,32 +254,29 @@ theorem radixProjProg_spec {w : ℕ} (args : RadixProjArgs)
       toRadix args.q dstL (radixProjAssign args srcL) ∧
     memoryCost (radixProjProg args) s ≤ args.dstLen * (args.srcLen + 1) := by
   have hdf := hdst.1
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (s := s) (body := radixProjStep)
-    (c := args.srcLen + 1) (S := ∅) (safe := fun _ _ _ => True) (d := args) (n := args.dstLen)
-    (a₀ := ⟨args.dstLen, 0⟩)
-    (Q := fun st _ => st.acc = toRadix args.q dstL (radixProjAssign args srcL))
-    (fun k st t => t = s ∧ st.remIdx + k = args.dstLen ∧
-      st.acc = toRadix args.q (dstL.drop st.remIdx) (radixProjAssign args srcL))
-    ⟨rfl, rfl, by simp [← hdst_len]⟩
-    (fun k hk st t ⟨ht, hrem, hacc⟩ _ => ⟨trivial, by
-      subst t
-      have := lookupRadixProg_spec (w := w)
-        ⟨args.q, args.srcPtr, args.srcLen, args.srcM, s.mem (args.dstPtr + (st.remIdx - 1))⟩
-        hsrc hsrc_len
-      unfold radixProjStep
-      framed_triple
-      refine ⟨rfl, by dsimp only; omega, ?_⟩
-      dsimp only
-      rw [hacc, hdst.get _ (by omega), List.drop_eq_getElem_cons (i := st.remIdx - 1) (by omega),
-        Nat.sub_add_cancel (by omega), toRadix_cons]
-      unfold radixProjAssign
-      by_cases h1 : args.hasUpd = 1 <;> by_cases h2 : dstL[st.remIdx - 1] = args.updVar <;>
-        simp [h1, h2]⟩)
-    fun st t ⟨_, hrem, hacc⟩ _ => by rwa [show st.remIdx = 0 by omega, List.drop_zero] at hacc
   have hft : Memory.FramedTriple w s (radixProjProg args) (args.dstLen * (args.srcLen + 1)) ∅
       fun r _ => r = toRadix args.q dstL (radixProjAssign args srcL) :=
-    Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun st _ h _ => Memory.FramedTriple.pure h) (by rw [Nat.mul_comm]; omega) fun _ _ => id
+    (forRangeFoldProg_framed_triple (w := w) (s := s) (c := args.srcLen + 1) (S := ∅)
+      (fun k acc t => t = s ∧
+        acc = toRadix args.q (dstL.drop (args.dstLen - k)) (radixProjAssign args srcL))
+      ⟨rfl, by simp [← hdst_len]⟩
+      (fun k hk acc t ⟨ht, hacc⟩ _ => by
+        subst t
+        have := lookupRadixProg_spec (w := w)
+          ⟨args.q, args.srcPtr, args.srcLen, args.srcM,
+            s.mem (args.dstPtr + (args.dstLen - 1 - k))⟩ hsrc hsrc_len
+        unfold radixProjBody
+        framed_triple
+        refine ⟨rfl, ?_⟩
+        dsimp only
+        rw [hacc, hdst.get _ (by omega), show args.dstLen - (k + 1) = args.dstLen - 1 - k by omega,
+          List.drop_eq_getElem_cons (i := args.dstLen - 1 - k) (by omega),
+          show args.dstLen - 1 - k + 1 = args.dstLen - k by omega, toRadix_cons]
+        unfold radixProjAssign
+        by_cases h1 : args.hasUpd = 1 <;>
+          by_cases h2 : dstL[args.dstLen - 1 - k] = args.updVar <;> simp [h1, h2])
+      fun acc t ⟨_, hacc⟩ _ => by rwa [Nat.sub_self, List.drop_zero] at hacc).mono
+      (by rw [Nat.mul_comm]) fun _ _ => id
   obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
   exact ⟨hv, radixProjProg_state args s, hres, hc⟩
 
@@ -315,28 +289,33 @@ theorem radixProjProg_realizes :
         Fits w (args.dstPtr + args.dstLen) ∧
         Fits w (args.q ^ args.dstLen))
       (fun _ _ => 0) := by
+  have hbody : Realizes .exact radixProjBody WordEncoding.encode WordEncoding.encode
+      (fun w ((a, k), acc) _ =>
+        0 < a.q ∧ k < a.dstLen ∧ acc < a.q ^ k ∧ Fits w 1 ∧ Fits w a.q ∧ Fits w a.srcM ∧
+        Fits w (a.srcPtr + a.srcLen) ∧ Fits w (a.dstPtr + a.dstLen) ∧ Fits w (a.q ^ a.dstLen))
+      (fun _ _ => 0) := by
+    unfold radixProjBody
+    realize [lookupRadixProg_realizes]
+    all_goals
+      rcases d with ⟨⟨a, k⟩, acc⟩
+      obtain ⟨hq, hk, hacc, h1, hq_f, hm_f, hsrc_f, hdst_f, hpow_f⟩ := h
+      have hpow_le : a.q ^ (k + 1) ≤ a.q ^ a.dstLen := Nat.pow_le_pow_right hq hk
+      have hnext (v : ℕ) : Fits w (v % a.q + a.q * acc) :=
+        hpow_f.of_le (le_of_lt ((horner_step_lt hq hacc v).trans_le hpow_le))
+      first
+      | exact hnext _
+      | exact hq
+      | fits
+      | omega
+  have hloop := realizes_forRangeFoldProg hbody fun ⟨⟨_, _⟩, _⟩ _ => by
+    rw [radixProjBody, memoryCost_bind']
+    exact Nat.le_add_right 1 _
   unfold radixProjProg
-  realize [lookupRadixProg_realizes]
-  obtain ⟨hq_pos, h1, hfit_q, hfit_srcM, hfit_src, hfit_dst, hfit_pow⟩ := h
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun (j : ℕ) (st : RadixProjState) (_ : Memory.State) =>
-      j ≤ d.dstLen ∧ st.remIdx = j ∧ st.acc < d.q ^ (d.dstLen - j))
-    (fun j st m ⟨hj_le, hrem_eq, hacc_lt⟩ => ?_)
-    ⟨le_rfl, rfl, by simp only [Nat.sub_self, Nat.pow_zero]; exact Nat.zero_lt_one⟩
-  rcases st with ⟨_, acc⟩
-  subst hrem_eq
-  have hnext_lt : ∀ v, v % d.q + d.q * acc < d.q ^ (d.dstLen - j) :=
-    horner_step_lt hq_pos hj_le hacc_lt
-  have hpow_le : d.q ^ (d.dstLen - j) ≤ d.q ^ d.dstLen :=
-    Nat.pow_le_pow_right hq_pos (Nat.sub_le _ _)
-  have hfit_next (v : ℕ) : Fits w (v % d.q + d.q * acc) :=
-    hfit_pow.of_le (le_of_lt ((hnext_lt v).trans_le hpow_le))
-  have hfit_mul : Fits w (d.q * acc) := by simpa using hfit_next 0
-  obtain ⟨_, hres_ev⟩ := radixProjStep_eval d ⟨j + 1, acc⟩ m
-  refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; exact Nat.add_sub_cancel j 1,
-    by rw [hres_ev]; exact hnext_lt _⟩
-  dsimp only [radixProjStep]
-  repeat (first | split | exact hfit_next _ | assumption | omega | wram_omega |
-    refine And.intro ?_ ?_)
+  realize [hloop]
+  obtain ⟨hq, h1, hq_f, hm_f, hsrc_f, hdst_f, hpow_f⟩ := h
+  refine forRangeFoldSafe_of_inv (fun k acc _ => acc < d.q ^ k) (by simp) fun k hk acc t hacc =>
+    ⟨⟨hq, hk, hacc, h1, hq_f, hm_f, hsrc_f, hdst_f, hpow_f⟩, by
+      rw [(radixProjBody_eval d k acc t).2]
+      exact horner_step_lt hq hacc _⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

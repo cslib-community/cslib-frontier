@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
@@ -471,17 +470,7 @@ private theorem measure_pi_union_compression_le (D : Measure (α × β))
       simp only [g, GeneralCompressionScheme.learner, hlist]
     rw [hset_eq, hg_eq]
     exact hS
-  have hcard : Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) ≤ (m + 1) ^ k := by
-    simp only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_fin]
-    rw [Fin.sum_univ_eq_sum_range (fun j => m ^ j)]
-    exact Cslib.sum_range_pow_le_add_one_pow m k
-  calc μ {S | P (heldOutError (κ.keptSet S) (κ.learner S) S) (error D (κ.learner S)).toReal}
-      ≤ μ (⋃ ι, B ι) := measure_mono hsub
-    _ ≤ ∑ ι, μ (B ι) := measure_iUnion_fintype_le μ B
-    _ ≤ ∑ _ι : Σ j : Fin (k + 1), Fin j → Fin m, bound := Finset.sum_le_sum fun ι _ => hstep ι
-    _ = Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) * bound := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ ≤ ((m + 1) ^ k : ℕ) * bound := by gcongr
+  exact (measure_mono hsub).trans (SampleCompressionScheme.measure_iUnion_indexLists_le μ B hstep)
 
 private theorem card_image_le_k {k m : ℕ} (ι : Σ j : Fin (k + 1), Fin j → Fin m) :
     (Finset.univ.image ι.2).card ≤ k :=

@@ -85,17 +85,16 @@ private theorem exec_select {w N b : ℕ} {μ : ℕ → ℤ} {fill z : ℤ} (x :
     (hz : GenericRAM.Signed.Fits w z) (haddr : Fits (w + 2) (b + N)) :
     ∃ y, ExecWithin (w + 2) select x y 9 ∧
       y.regs right = encode (pick N μ fill z) ∧ y.mem = x.mem := by
-  have h2 : Fits (w + 2) 2 := (show Fits 2 2 from by decide).mono (by omega)
-  have hsign : Fits (w + 2) (if z < 0 then 1 else 0) := by
-    split_ifs <;> exact (show Fits 2 _ from by decide).mono (by omega)
-  have hmag : Fits (w + 2) z.natAbs :=
-    ((encode_fits hz).mono (by omega)).of_le (by unfold encode; split_ifs <;> omega)
+  have hsign : Fits (w + 2) (if z < 0 then 1 else 0) := by split_ifs <;> fits
+  have hmag : Fits (w + 2) z.natAbs := by
+    have := (encode_fits hz).mono (by omega : w + 1 ≤ w + 2)
+    unfold encode at this
+    split_ifs at this <;> fits
   refine WP.exists_execWithin ?_
-  wram_exec [select, hindex, hlen, hbase, hfiller, encode_div_two, encode_mod_two]
+  wram_exec * [select, hindex, hlen, hbase, hfiller, encode_div_two, encode_mod_two]
   · have hnn : 0 ≤ z := by
-      by_contra h
-      rw [not_le] at h
-      simp only [h, ↓reduceIte, one_ne_zero] at *
+      split_ifs at *
+      omega
     have hlt : z < N := by omega
     have heq : z.natAbs = z.toNat := by omega
     wram_simp [heq, hmem z.toNat (by omega)]
@@ -131,17 +130,17 @@ theorem exec_store {w N b d : ℕ} {μ : ℕ → ℤ} {fill z : ℤ} (negate : B
       y.mem = Function.update x.mem d
         (encode (if negate then -pick N μ fill z else pick N μ fill z)) := by
     refine WP.exists_execWithin ?_
-    wram_exec [store]
+    wram_exec * [store]
     wram_call (exec_select x hindex hlen hbase hfiller hmem hz haddr) framed
       with v m ⟨hvr, hvm⟩
     cases negate <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · wram_exec [hvr, hvm, hdest]
+    · wram_exec * [hvr, hvm, hdest]
       wram_simp [hvm]
-    · wram_exec
+    · wram_exec *
       wram_call (exec_subtract (GenericRAM.Signed.fits_zero hz.1) hval _
         (by wram_simp [encode]; decide) (by wram_simp [hvr])) framed with v₁ m₁ ⟨hyr, hym, _⟩
       wram_simp at hym
-      wram_exec [hyr, hym, hvm, hdest]
+      wram_exec * [hyr, hym, hvm, hdest]
       wram_simp [GenericRAM.Signed.Arithmetic.eval, zero_sub, hym, hvm]
   exact ⟨y, he, hym, fun i hi => he.regs_eq (hpres i hi)⟩
 

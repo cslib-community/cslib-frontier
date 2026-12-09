@@ -58,6 +58,7 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -1627,18 +1628,13 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
               Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _
       linarith
     · push Not at hsum_le
-      have hex_j₀ : ∃ j₀ : Fin d, (1 : K) / ((2 * (d + 1) : ℕ) : K) < z j₀ := by
-        by_contra hall
-        push Not at hall
-        have hle : ∑ t : Fin d, z t ≤ (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) :=
-          (Finset.sum_le_sum fun t _ => hall t).trans (by
-            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])
-        have hlt1 : (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) < 1 := by
-          rw [mul_one_div, div_lt_one (Nat.cast_pos.mpr (by omega))]
-          have : d < 2 * (d + 1) := by omega
-          exact_mod_cast this
-        linarith
-      obtain ⟨j₀, hj₀⟩ := hex_j₀
+      obtain ⟨j₀, -, hj₀⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := Finset.univ)
+        (f := z) (c := (1 : K) / ((2 * (d + 1) : ℕ) : K)) <| by
+          have hlt1 : (d : K) * ((1 : K) / ((2 * (d + 1) : ℕ) : K)) < 1 := by
+            rw [mul_one_div, div_lt_one (Nat.cast_pos.mpr (by omega))]
+            exact_mod_cast show d < 2 * (d + 1) by omega
+          rw [Finset.card_univ, Fintype.card_fin]
+          linarith
       refine tverberg_cluster_pigeonhole hr hPdisj j₀.succ fun k => ?_
       by_contra hno
       push Not at hno

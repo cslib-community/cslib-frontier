@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Oblivious-Sequence Word-RAM Implementation Certificates
@@ -552,11 +553,9 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
     let ν₁ : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result r_ds) :=
       ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hproj₁ : ν₁.map C.projCoupled = (ν.map C.projCoupled).bind μ_rel := by
-      dsimp only [ν₁, μ_step]
-      rw [PMF.map_bind, PMF.bind_map]
-      refine congrArg (ν.bind ·) (funext fun t => ?_)
-      rw [PMF.map_comp, PMF.map_comp]
-      exact PMF.map_id (μ_rel (C.projCoupled t))
+      simp only [ν₁, μ_step, PMF.map_bind, PMF.bind_map]
+      exact congrArg (ν.bind ·) (funext fun _ =>
+        (congrArg _ (PMF.map_comp ..)).trans (PMF.map_map_eq_self _ fun _ => rfl))
     have hsupp₁ : ∀ u ∈ ν₁.support,
         u.latent.trace.ops = prefOps ++ [o] ∧
         u.latent.trace.labels = u.transcript ∧

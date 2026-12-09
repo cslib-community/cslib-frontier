@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
@@ -1299,9 +1300,6 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
   have hcard_prod : (Fintype.card (BitString n × BitString n) : ℝ) = (4 : ℝ) ^ n := by
     rw [Fintype.card_prod, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← mul_pow]
     norm_num
-  have hmass (x y : BitString n) :
-      ((PMF.uniformOfFintype (BitString n × BitString n)) (x, y)).toReal = 1 / (4 : ℝ) ^ n := by
-    rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_prod, one_div]
   have hyes_le :
       (∑ x ∈ A, ∑ y ∈ B,
         if |(signInner x y : ℝ)| ≤ Real.sqrt n / 8 then
@@ -1309,7 +1307,7 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
       (#A : ℝ) * (#B : ℝ) / (4 : ℝ) ^ n := by
     calc _ ≤ ∑ _x ∈ A, ∑ _y ∈ B, (1 / (4 : ℝ) ^ n) :=
           sum_le_sum fun x _ => sum_le_sum fun y _ => by
-            rw [hmass]
+            rw [PMF.uniformOfFintype_apply_toReal, hcard_prod, one_div]
             split_ifs
             · exact le_rfl
             · positivity
@@ -1321,7 +1319,7 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
         if Real.sqrt n / 4 < |(signInner x y : ℝ)| then
           ((PMF.uniformOfFintype (BitString n × BitString n)) (x, y)).toReal else 0) =
       (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ) / (4 : ℝ) ^ n := by
-    simp_rw [hmass]
+    simp only [PMF.uniformOfFintype_apply_toReal, hcard_prod, ← one_div]
     have hcnt :
         (∑ x ∈ A, ∑ y ∈ B, if Real.sqrt n / 4 < |(signInner x y : ℝ)| then (1 : ℝ) else 0) =
         (#{q ∈ A ×ˢ B | Real.sqrt n / 4 < |(signInner q.1 q.2 : ℝ)|} : ℝ) := by
@@ -1649,7 +1647,7 @@ private theorem uniform_signInner_small_ge {n : ℕ} (hn : 256 ≤ n) :
   have hpt (q : BitString n × BitString n) :
       ((PMF.uniformOfFintype (BitString n × BitString n)) q).toReal =
         1 / ((2 : ℝ) ^ n * (2 : ℝ) ^ n) := by
-    rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_prod, one_div]
+    rw [PMF.uniformOfFintype_apply_toReal, hcard_prod, one_div]
   refine le_trans ?_ (le_of_eq (by
     have hconst :
         (#{q : BitString n × BitString n | |(signInner q.1 q.2 : ℝ)| ≤ Real.sqrt n / 8} : ℝ) /
