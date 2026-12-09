@@ -6539,6 +6539,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Matr
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Column
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricReplacement
+public import CslibFrontier.Foundations.GroupTheory.SL2FpFaithfulDim
 public import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Threshold
@@ -14735,6 +14736,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring
 public import CslibFrontier.Foundations.Data.Rat.ClearDenom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Basic
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagAssignment
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.FiniteFieldBMSDepthFour
 public import CslibFrontier.MachineLearning.Replicable.Basic
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Traceback
 public import CslibFrontier.Computability.WordRAM.Procedure.Syntax
