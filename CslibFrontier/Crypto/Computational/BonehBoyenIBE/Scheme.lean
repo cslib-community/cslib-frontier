@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 

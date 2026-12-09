@@ -9,15 +9,14 @@ module
 
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Foundations.Data.Nat.Bits
-import Mathlib.Tactic.NormNum.Prime
 import CslibFrontierTests.Crypto.Pairing
 
 /-!
 # Tests for Word-Level Boneh–Boyen (`BB1`) IBE Scheme and Checked Bit Layouts
 
-Tests `Cslib.Crypto.BonehBoyenIBE.Scheme` and `Cslib.Crypto.FullDecodablePairingGroupFamily` on
-the shared prime-field pairing fixture of `CslibFrontierTests.Crypto.Pairing`:
+Tests `CslibFrontier.Crypto.Computational.BonehBoyenIBE.Scheme` and
+`Cslib.Crypto.FullDecodablePairingGroupFamily` on the shared prime-field pairing fixture of
+`CslibFrontierTests.Crypto.Pairing`:
 
 1. **Concrete `FullDecodablePairingGroupFamily` (`bbFullDecodablePairing`):** extends
    `biDecodablePrimePairing` with `primeDecode` on `GT`.
