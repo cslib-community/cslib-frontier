@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Circuit.Monotone.Unbounded
 public import CslibFrontier.Computability.Circuit.STConnectivity
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
 import CslibFrontier.Computability.Circuit.Simps
@@ -385,9 +384,6 @@ private theorem stConnectivityLanguage_mem_polylogDepth {σ : Signature}
     · rw [Circuit.size_mapOp, Circuit.size_oneGate]
       exact Nat.mul_pos (by omega) hbig
 
-private theorem clog_two_le (N : ℕ) : Nat.clog 2 N ≤ N :=
-  Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
-
 /-- **Undirected st-connectivity is in monotone `NC²`.** -/
 theorem stConnectivityLanguage_mem_MonotoneNC_two : stConnectivityLanguage ∈ MonotoneNC 2 := by
   refine stConnectivityLanguage_mem_polylogDepth (Signature.Hom.id signature) (c := 1)
@@ -396,7 +392,7 @@ theorem stConnectivityLanguage_mem_MonotoneNC_two : stConnectivityLanguage ∈ M
   refine ⟨C, hC, hdepth.trans (by ring_nf; omega), hsize.trans ?_⟩
   have h2 : N ^ 2 ≤ N ^ 4 := Nat.pow_le_pow_right s.pos (by omega)
   have h4 : Nat.clog 2 N * (2 * N ^ 3) ≤ 2 * N ^ 4 :=
-    (Nat.mul_le_mul_right _ (clog_two_le N)).trans_eq (by ring)
+    (Nat.mul_le_mul_right _ (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le)).trans_eq (by ring)
   omega
 
 /-- **Undirected st-connectivity is in monotone `AC¹`.** -/
@@ -406,7 +402,7 @@ theorem stConnectivityLanguage_mem_MonotoneAC_one : stConnectivityLanguage ∈ M
   refine ⟨C, hC, hdepth.trans (by rw [pow_one]; omega), hsize.trans ?_⟩
   have h2 : N ^ 2 ≤ N ^ 4 := Nat.pow_le_pow_right s.pos (by omega)
   have h4 : Nat.clog 2 N * (N ^ 2 * (N + 1)) ≤ 2 * N ^ 4 :=
-    (Nat.mul_le_mul (clog_two_le N) (Nat.mul_le_mul_left _
+    (Nat.mul_le_mul (Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le) (Nat.mul_le_mul_left _
       (show N + 1 ≤ 2 * N by have := s.pos; omega))).trans_eq (by ring)
   omega
 

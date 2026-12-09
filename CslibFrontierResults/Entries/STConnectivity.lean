@@ -77,8 +77,12 @@ register_result "st-connectivity-monotone-separation" where
     Cslib.Circuits.Monotone.exists_unbounded_computes_stConnectivity,
     Cslib.Circuits.Monotone.eformulaDepth_stConnectivity_le
   ]
-  reviewNote := "Not yet checked against the source by a non-author. An authoring agent read \
-    pp. 255–256 and 260 of the journal scan; the file holds another paper before this one."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-12959-r1 at \
+    a1a45084cc, against pp. 255–256 and 259–260 of the journal scan of Karchmer–Wigderson, \
+    opening the circuit classes and graph functions the statements name, in \
+    https://github.com/cslib-community/cslib-frontier/pull/12959#issuecomment-7538265383. \
+    Not a human review."
   scope := "Nonuniform classes of languages over bits, decided at every input length n by \
     circuits of polynomially bounded size: monotone NC^i has AND and OR gates of fan-in two and \
     constants, monotone AC^i has AND and OR gates of any fan-in, and the depth is at most a \

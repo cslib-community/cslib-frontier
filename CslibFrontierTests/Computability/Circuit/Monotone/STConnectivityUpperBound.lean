@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Olivia Daniels
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -30,12 +30,7 @@ example : stConnectivityLanguage.slice (edgeCount 2) (fun _ => true) = true := b
 
 /-- On two vertices without their edge it is not. -/
 example : stConnectivityLanguage.slice (edgeCount 2) (fun _ => false) = false := by
-  have h : graph (fun _ : Fin (edgeCount 2) => false) = ⊥ := by
-    ext u v
-    by_cases huv : u = v
-    · simp [huv]
-    · simp
-  rw [slice_stConnectivityLanguage 0, Bool.eq_false_iff, Ne, stConnectivity_eq_true, h,
+  rw [slice_stConnectivityLanguage 0, Bool.eq_false_iff, Ne, stConnectivity_eq_true, graph_false,
     SimpleGraph.reachable_bot]
   decide
 
