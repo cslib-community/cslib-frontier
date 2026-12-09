@@ -13938,7 +13938,6 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Consolidation
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Mem
-public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackLayeredEngine
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTablesPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Lifting
