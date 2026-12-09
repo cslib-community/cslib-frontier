@@ -41,7 +41,7 @@ The cut bound applies the Boolean Poincaré inequality
 [O'Donnell, Section 2.3][ODonnell2014].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.HypergraphCut
 
