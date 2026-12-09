@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Cell
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Charged shared-coordinate array loop
@@ -56,38 +56,37 @@ theorem exec_cells {w : ℕ} (hw : 0 < w) (side : Bool) (x : Data 32)
       (∀ a, ¬(d ≤ a ∧ a < d + 10 * P * n) → y.mem a = x.mem a) ∧
       (∀ a, 9 ≤ a.val → ¬CellLocal a → y.regs a = x.regs a) := by
   let N := 10 * P * n
-  let Inv (j : ℕ) (y : Data 32) : Prop :=
-    (∀ a, 9 ≤ a.val → ¬CellLocal a → y.regs a = x.regs a) ∧
-      (∀ i < j, y.mem (d + i) = encode (stageResult side n v i)) ∧
-      (∀ a, ¬(d ≤ a ∧ a < d + j) → y.mem a = x.mem a)
-  have hbody (y : Data 32) (hy : Inv (y.regs cell) y) (hi : y.regs cell < N) :
-      ∃ z, ExecWithin (w + 2) (cellBody side) y z 205 ∧ Inv (y.regs cell + 1) z ∧
-        z.regs cell = y.regs cell + 1 := by
-    obtain ⟨hr, hm, hf⟩ := hy
-    have hyinput (a : Fin 7) :
-        y.mem (s + (y.regs cell / (10 * n) * 7 + a.val) * n + y.regs cell % n) =
-          encode (v (y.regs cell) a) := by
-      have hp : y.regs cell / (10 * n) < P :=
-        (Nat.div_lt_iff_lt_mul (by positivity)).mpr
-          (by dsimp only [N] at hi; nlinarith)
-      have hmod := Nat.mod_lt (y.regs cell) hnpos
-      have hproduct : (y.regs cell / (10 * n) * 7 + a.val + 1) * n ≤ 7 * P * n :=
-        Nat.mul_le_mul_right n (by omega)
-      have hoff : (y.regs cell / (10 * n) * 7 + a.val) * n + y.regs cell % n <
-          7 * P * n := by nlinarith only [hproduct, hmod]
-      rw [hf _ (by rcases hdisj with h | h <;> dsimp only [N] at hi <;> omega)]
-      exact hmem _ hi a
-    obtain ⟨z, he, hzmem, hzcell, hzreg⟩ := exec_cell hw side y P n s d (y.regs cell)
-      hP hnpos hi (by regs_frame) (by regs_frame) rfl (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (v (y.regs cell)) B hB (hv _ hi) hyinput hval haddr
-    obtain ⟨hm', hf'⟩ :=
-      prefix_write_step (e := fun i => encode (stageResult side n v i)) hm hf hzmem
-    exact ⟨z, he, ⟨fun a ha hl => (hzreg a ha hl).trans (hr a ha hl), hm', hf'⟩, hzcell⟩
-  obtain ⟨y, he, ⟨hr, hm, hf⟩, _⟩ := ExecWithin.loop_count Inv
-    (fun _ hy => (hy.1 stageSize (by decide) (by decide)).trans hsize) hbody
-    (by simp [hcell]) ⟨fun _ _ _ => rfl, by simp [hcell], fun _ _ => rfl⟩
-  refine ⟨y, ?_, hm, hf, hr⟩
-  simpa only [hcell, N, Nat.sub_zero, Nat.add_comm, Nat.mul_comm] using he
+  let res := stageResult side n v
+  have hpres (a : Fin 32) (ha : 9 ≤ a.val) (hl : ¬CellLocal a) : (cellBody side).Preserves a := by
+    cases side <;> revert a ha hl <;> decide +kernel
+  cases side
+  all_goals
+    wram_loop_count
+      (fun j y => (∀ i < j, y.mem (d + i) = encode (res i)) ∧
+        ∀ a, ¬(d ≤ a ∧ a < d + j) → y.mem a = x.mem a)
+      limit N cost 205 [hsize, hcell]
+    · intro idx hi v' m hidx ⟨hm, hf⟩
+      have hyinput (a : Fin 7) :
+          m (s + (idx / (10 * n) * 7 + a.val) * n + idx % n) = encode (v idx a) := by
+        have hp : idx / (10 * n) < P :=
+          (Nat.div_lt_iff_lt_mul (by positivity)).mpr (by dsimp only [N] at hi; nlinarith)
+        have hmod := Nat.mod_lt idx hnpos
+        have hproduct : (idx / (10 * n) * 7 + a.val + 1) * n ≤ 7 * P * n :=
+          Nat.mul_le_mul_right n (by omega)
+        have hoff : (idx / (10 * n) * 7 + a.val) * n + idx % n < 7 * P * n := by
+          nlinarith only [hproduct, hmod]
+        rw [hf _ (by rcases hdisj with h | h <;> dsimp only [N] at hi <;> omega)]
+        exact hmem _ hi a
+      wram_call (exec_cell hw _ _ P n s d idx hP hnpos hi
+          (by wram_simp [hsrc]) (by wram_simp [hdst]) (by wram_simp [hidx]) (by wram_simp [hn])
+          (by wram_simp [hseven]) (by wram_simp [hten]) (by wram_simp [hone])
+          (v idx) B hB (hv _ hi) (fun a => by wram_simp [hyinput a]) hval haddr)
+        with z ⟨hzmem, hzcell, _⟩
+      wram_simp at hzmem
+      exact ⟨le_rfl, hzcell, prefix_write_step (e := fun i => encode (res i)) hm hf hzmem⟩
+    · intro v' m _ ⟨hm, hf⟩
+      refine ⟨by omega, hm, hf, fun a ha hl => ?_⟩
+      wram_simp [Data.havoc_regs_of_preserves (hpres a ha hl)]
 
 /-- Registers changed by the stage controller or its cell loop. -/
 def StageLocal (i : Fin 32) : Prop :=
@@ -121,7 +120,6 @@ theorem exec_stageBody {w : ℕ} (hw : 0 < w) (side : Bool) (x : Data 32)
   have h10P : Fits (w + 2) (P * 10) := haddr.of_le (by nlinarith)
   have hN : Fits (w + 2) (P * 10 * n) := haddr.of_le (by nlinarith)
   have hnfit : Fits (w + 2) n := haddr.of_le (by nlinarith)
-  refine WP.exists_execWithin ?_
   unfold stageBody stageHead stageTail
   wram_exec [hn, hseven, hp, hten, Nat.mul_div_right n (by decide : 0 < 7), hnfit, h10P, hN]
   wram_call (exec_cells hw side _ P n s d hP hnpos (by wram_simp [hsrc]) (by wram_simp [hdst])

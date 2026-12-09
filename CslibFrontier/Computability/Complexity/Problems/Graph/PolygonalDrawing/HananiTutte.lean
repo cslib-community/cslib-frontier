@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Comp
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexParityWords
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Connectivity cases for polygonal Hanani–Tutte
@@ -44,22 +45,14 @@ private theorem reach_declared {G : Graph} (hG : ∀ v ∈ G.incidenceVertices, 
       (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable
       ⟨⟨x.val, hx⟩, hT x hx⟩
       ⟨⟨y.val, hy⟩, hT y hy⟩ := by
-  let declare (z : V) (hz : z.val ∈ G.vertices) :
-      ↥((T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ) :=
-    ⟨⟨z.val, hz⟩, hT z hz⟩
-  obtain ⟨p⟩ := h
-  have lift {a b : V} (q : K.Walk a b) (ha : a.val ∈ G.vertices) (hb : b.val ∈ G.vertices) :
-      (G.induced.induce
-        (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable (declare a ha) (declare b hb) := by
-    induction q with
-    | nil => exact .rfl
-    | @cons a b _ hab q ih =>
-      obtain ⟨d, _, hd⟩ := Dart.exists_of_adj (hK hab)
-      have hb' : b.val ∈ G.vertices := hd ▸ RotationSystem.vertex_mem hG d.reverse
-      have step : (G.induced.induce
-          (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Adj (declare a ha) (declare b hb') := hK hab
-      exact step.reachable.trans (ih hb' hb)
-  exact lift p hx hy
+  let P (z : V) : Prop := ∃ hz : z.val ∈ G.vertices,
+    (G.induced.induce (T : Set ({w | w ∈ G.vertices} : Set ℕ))ᶜ).Reachable
+      ⟨⟨x.val, hx⟩, hT x hx⟩ ⟨⟨z.val, hz⟩, hT z hz⟩
+  suffices P y from this.2
+  refine h.imp_of_adj (P := P) (fun a b hab ⟨_, hra⟩ => ?_) ⟨hx, .rfl⟩
+  obtain ⟨d, _, hd⟩ := Dart.exists_of_adj (hK hab)
+  have hb : b.val ∈ G.vertices := hd ▸ RotationSystem.vertex_mem hG d.reverse
+  exact ⟨hb, hra.trans (SimpleGraph.Adj.reachable (G := G.induced.induce _) (hK hab))⟩
 
 private theorem exists_small_separator {V : Type*} {K : SimpleGraph V} {k : ℕ}
     (hsize : (k : ℕ∞) < ENat.card V) (h : ¬ K.IsVertexConnected k) :

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Sym.Sym2
 import Mathlib.Data.ZMod.Basic
@@ -160,10 +161,8 @@ private theorem predict_prob_eq_half_of_kernel_shift [Fintype ι] [DecidableEq �
   simp_rw [hflip] at hbij
   rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at hbij
   have hcard_ne : (Fintype.card (ι → Bool) : ℝ) ≠ 0 := by positivity
-  rw [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  simp_rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  rw [← Finset.mul_sum]
-  change (Fintype.card (ι → Bool) : ℝ)⁻¹ * ∑ x : ι → Bool, (if x ∈ ev then (1 : ℝ) else 0) = 1 / 2
+  rw [PMF.toOuterMeasure_toReal_eq_sum_ite, PMF.sum_uniformOfFintype_toReal_mul_eq_div]
+  change (∑ x : ι → Bool, (if x ∈ ev then (1 : ℝ) else 0)) / Fintype.card (ι → Bool) = 1 / 2
   field_simp [hcard_ne]
   linarith
 

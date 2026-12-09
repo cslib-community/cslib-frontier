@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -1030,11 +1031,7 @@ private theorem exists_pipageStep_pair {M : Matroid ι} {x : ι → β}
       intro t S
       by_cases hiS : i ∈ S
       · simp only [hiS, ↓reduceIte]
-        rw [← Finset.add_sum_erase S (Function.update x i t) hiS,
-          ← Finset.add_sum_erase S x hiS, Function.update_self]
-        have heq : ∑ k ∈ S.erase i, Function.update x i t k = ∑ k ∈ S.erase i, x k :=
-          Finset.sum_congr rfl fun k hk => Function.update_of_ne (Finset.mem_erase.mp hk).1 t x
-        rw [heq]; ring
+        exact Finset.sum_apply_update_eq_add_sub_of_mem hiS (fun _ v => v) x t
       · simp only [hiS, ↓reduceIte, add_zero]
         exact Finset.sum_congr rfl fun k hk =>
           Function.update_of_ne (fun h : k = i => hiS (h ▸ hk)) t x

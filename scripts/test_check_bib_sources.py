@@ -615,6 +615,23 @@ class CommittedBibliographyTests(unittest.TestCase):
         self.assertIn("omega <= 9/4", by_key["Pass2026"].title)
         self.assertIn("{0, 1}-Functions", by_key["HausslerLittlestoneWarmuth1994"].title)
 
+    def test_committed_bibliography_parses_cleanly_in_viz_repo_meta(self) -> None:
+        viz_dir = cbs.ROOT / "tools" / "viz"
+        sys.path.insert(0, str(viz_dir))
+        try:
+            import repo_meta as rm  # noqa: E402
+        finally:
+            if sys.path and sys.path[0] == str(viz_dir):
+                sys.path.pop(0)
+        live_bib = rm.parse_bib(cbs.ROOT)
+        self.assertGreater(len(live_bib), 100)
+        for key, entry in live_bib.items():
+            for fld in ("authors", "title", "venue", "note"):
+                val = entry.get(fld, "")
+                self.assertNotIn("\\", val, f"uncleaned TeX command in {key}.{fld}: {val!r}")
+                for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
+                    self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

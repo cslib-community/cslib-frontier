@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Update
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Source forest domains for native Fibonacci updates
@@ -102,12 +103,12 @@ theorem cascadeStep_progress {n K w : ℕ} {s : IndexedMinPQ.State n} {g : Cell 
   refine ⟨hzn, ?_⟩
   by_cases hmz : (view n g).mark z = 0
   · have hmarked := h.mark hz hpz hmz
-    have hcount : (view n g).numMarked + 1 ≤ n :=
-      calc (view n g).numMarked + 1 = markedCount _ := hmarked.numMarked
+    have hcount : g .numMarked + 1 ≤ n :=
+      calc g .numMarked + 1 = markedCount _ := hmarked.numMarked
         _ ≤ n := markedCount_le_n _
     simp only [show g (.mark z) = 0 from hmz, ite_true, Record.wp_write_bind, Record.wp_read_bind,
       Record.wp_pure, Function.update_apply, reduceCtorEq, ite_false, Cell.ok, true_and]
-    exact ⟨⟨hzn, hfit.of_le (by omega)⟩, hfit.of_le hcount, Or.inl trivial⟩
+    exact ⟨⟨hzn, by fits⟩, by fits [hcount], Or.inl trivial⟩
   · simp only [show g (.mark z) ≠ 0 from hmz, ite_false]
     rw [Record.wp_bind]
     obtain ⟨rtail, hcirc, hperm⟩ := h.roots
@@ -132,15 +133,11 @@ theorem cutSafe_of_cascading {n K w base : ℕ} {s : IndexedMinPQ.State n}
     (hcur : cur ∈ forestNodes ts)
     (hpar : (view n ((layout n base).abs mem)).par cur = p.val + 1) :
     cutSafe w ![n, base, cur.val, p.val] mem := by
-  have hn : Fits w n := hfit.of_le (by omega)
-  have hw := wp_unlink_rootFields h hcur hpar hn
-  obtain ⟨hv, hfields⟩ := (Record.wp_iff _ _ _).mp hw
+  obtain ⟨hv, hfields⟩ :=
+    (Record.wp_iff _ _ _).mp (wp_unlink_rootFields (w := w) h hcur hpar (by fits))
   obtain ⟨_, _, habs, _⟩ :=
     (Record.refinement (layout n base) w).simulates_client (unlink cur p) halloc hv
   dsimp only [Record.refinement] at habs
-  change (layout n base).abs ((Memory.spec w).clientState mem
-      (DataStructure.link (E := Memory.spec w) ((layout n base).methods w) (unlink cur p))) =
-    (Record.spec (Cell.ok n) w).clientState ((layout n base).abs mem) (unlink cur p) at habs
   rw [Realization.clientState_width w, link_width] at habs
   rw [← habs] at hfields
   let next := (Memory.spec 0).clientState mem

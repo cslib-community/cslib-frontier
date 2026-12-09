@@ -1223,22 +1223,9 @@ private theorem sr_parts_inSpace (d : Universal.Desc) :
     ComputableInSpace (srMachine d).finish encStreamRangeState encBits
       (fun s => (encStreamRangeState s).length) := by
   obtain ⟨-, hn, he, -, -⟩ := VirtualWord.Native.components_inSpace d
-  have hbitsLen : ComputableInSpace (List.length (α := Bool)) encBits encNat
-      (fun l => (encBits l).length) := of_inO ComputableInO.lengthNat
   have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
       (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) := by
-    have : ComputableInSpace
-        (fun p : StreamRangeState × Option Bool => p.fst.pre.getD (p.fst.cfg.inputPos - 1) false)
-        (QueryMachine.encStateRead encStreamRangeState) encBool
-        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-      budget_comp_linear (f := fun p : StreamRangeState × Option Bool =>
-        (p.fst.pre, p.fst.cfg.inputPos - 1)) (bitsGetD false) (by space)
-    have : ComputableInSpace (fun p : StreamRangeState × Option Bool => p.fst.pre.length)
-        (QueryMachine.encStateRead encStreamRangeState) encNat
-        (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
-      budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.pre) hbitsLen
-        (by space)
     space [srSymbol, srVpos]
   have hdel : ComputableInSpace
       (fun p : StreamRangeState × Option Bool => delimit (encNat (p.fst.idx + 1)))
@@ -1246,13 +1233,8 @@ private theorem sr_parts_inSpace (d : Universal.Desc) :
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
     budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.idx + 1)
       (ComputableInSpace.delimit encNat) (by space)
-  refine ⟨?_, by dsimp only [srMachine]; space, by dsimp only [srMachine]; space,
-    by dsimp only [srMachine]; space, budget_const []⟩
-  have : ComputableInSpace (fun s : StreamRangeState => s.pre.length) encStreamRangeState encNat
-      (fun s => (encStreamRangeState s).length) :=
-    budget_comp_linear (f := StreamRangeState.pre) hbitsLen (by space)
-  dsimp only [srMachine]
-  space [srQuery, srVpos]
+  exact ⟨by space [srMachine, srQuery, srVpos], by space [srMachine], by space [srMachine],
+    by space [srMachine], budget_const []⟩
 
 private theorem srMachine_run_spec {α : Type} {encA : α ↪ List Bool}
     (d : Universal.Desc) (count : α → ℕ) (τ : α → ℕ → ℕ)

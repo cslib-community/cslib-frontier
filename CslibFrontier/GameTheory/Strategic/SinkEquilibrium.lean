@@ -12,12 +12,12 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 public import CslibFrontier.GameTheory.Strategic.Potential
 public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.Logic.Relation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Sink equilibria and smoothness bounds for best-response dynamics
@@ -419,20 +419,12 @@ theorem IsBestResponseStationary.sum_drift_eq_zero [Nonempty ι]
       (∑ s, π s * ∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by
     calc ∑ s, π s * f s
         = ∑ t, (π ᵥ* bestResponseMatrix br) t * f t := by rw [hπ.stationary]
-      _ = ∑ s, π s * ∑ t, bestResponseMatrix br s t * f t := by
-          simp only [Matrix.vecMul, dotProduct, sum_mul, mul_sum]
-          rw [sum_comm]
-          exact sum_congr rfl fun s _ => sum_congr rfl fun t _ => by ring
-      _ = ∑ s, π s * ((∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ)) := by
-          simp_rw [hrow]
-      _ = (∑ s, π s * ∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by
-          simp_rw [← mul_div_assoc, ← sum_div]
+      _ = ∑ s, π s * ∑ t, bestResponseMatrix br s t * f t := by sum_ring [Matrix.vecMul, dotProduct]
+      _ = (∑ s, π s * ∑ i, f (update s i (br s i))) / (Fintype.card ι : ℝ) := by sum_ring [hrow]
   have hmul : (Fintype.card ι : ℝ) * ∑ s, π s * f s =
       ∑ s, π s * ∑ i, f (update s i (br s i)) := by
     rw [hexp, mul_div_cancel₀ _ hcard_pos.ne']
-  have hconst : ∑ s, π s * ∑ _i : ι, f s = (Fintype.card ι : ℝ) * ∑ s, π s * f s := by
-    simp only [sum_const, card_univ, nsmul_eq_mul, mul_sum]
-    exact sum_congr rfl fun s _ => by ring
+  have hconst : ∑ s, π s * ∑ _i : ι, f s = (Fintype.card ι : ℝ) * ∑ s, π s * f s := by sum_ring
   simp only [sum_sub_distrib, mul_sub]
   linarith
 
@@ -456,11 +448,7 @@ theorem IsSmooth.expected_socialCost_le_of_isBestResponseStationary [Nonempty ι
       α * ∑ s, π s * ∑ i, G.cost i (update s i (br s i)) := by
     have hsplit : ∑ s, π s * ∑ i, (α * G.cost i (update s i (br s i)) - G.cost i s) =
         α * (∑ s, π s * ∑ i, G.cost i (update s i (br s i))) -
-          ∑ s, π s * G.socialCost s := by
-      simp only [sum_sub_distrib, ← mul_sum, mul_sub, socialCost]
-      congr 1
-      rw [mul_sum]
-      exact sum_congr rfl fun s _ => by ring
+          ∑ s, π s * G.socialCost s := by sum_ring [socialCost]
     linarith
   have hstep3 : ∑ s, π s * ∑ i, G.cost i (update s i (br s i)) ≤
       ∑ s, π s * ∑ i, G.cost i (update s i (s' i)) :=
@@ -471,10 +459,7 @@ theorem IsSmooth.expected_socialCost_le_of_isBestResponseStationary [Nonempty ι
     calc ∑ s, π s * ∑ i, G.cost i (update s i (s' i))
         ≤ ∑ s, π s * (lam * G.socialCost s' + μ * G.socialCost s) :=
           sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hSmooth s s') (hπ.nonneg s)
-      _ = (∑ s, π s) * (lam * G.socialCost s') + μ * ∑ s, π s * G.socialCost s := by
-          simp only [mul_add, sum_add_distrib, sum_mul, mul_sum]
-          congr 1
-          exact sum_congr rfl fun s _ => by ring
+      _ = (∑ s, π s) * (lam * G.socialCost s') + μ * ∑ s, π s * G.socialCost s := by sum_ring
       _ = lam * G.socialCost s' + μ * ∑ s, π s * G.socialCost s := by
           rw [hπ.sum_eq_one, one_mul]
   have hcomb : (1 - α * μ) * ∑ s, π s * G.socialCost s ≤ (α * lam) * G.socialCost s' := by

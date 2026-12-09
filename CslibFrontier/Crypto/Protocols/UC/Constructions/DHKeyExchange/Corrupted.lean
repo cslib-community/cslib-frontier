@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -178,13 +179,13 @@ theorem dhRealMachine_handle_key (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
   unfold dhRealKeyStep
   dsimp only [liftParty]
   split_ifs
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, duplexRouter_handle_inl hi, pure_bind, OracleComp.interpret_bind,
-      OracleComp.interpret_query, Machine.runFrom_bind, Machine.runFrom_query,
-      duplexRouter_handle_inl hi, pure_bind]
+  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..),
+      OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
     rfl
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, duplexRouter_handle_inl hi, pure_bind]
+  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
     rfl
 
 /-- An adversary-routed party input to `dhRealMachine` always returns `.inl none` without changing
@@ -273,10 +274,7 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
       (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
         fun _ => _)) ke)) = _
   erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_sample,
-    Machine.runFrom_sample, bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample,
-    PMF.map_bind]
+  erw [Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun e => ?_)
   change PMF.map _ (Machine.closeEval
     ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom

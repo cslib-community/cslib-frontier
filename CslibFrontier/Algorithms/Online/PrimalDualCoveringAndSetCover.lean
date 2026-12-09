@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -376,9 +377,7 @@ private theorem bnStep_dual_bound {n d : ℕ} {aMin δ : ℝ} {c a x z : Fin n �
         field_simp
       have hR : (d : ℝ) * (1 / aMin + 1 / (d : ℝ)) = (d : ℝ) / aMin + 1 := by field_simp
       linarith
-    have hz_lt : z j / c j < Real.log ((d : ℝ) / aMin + 1) := by
-      rw [← Real.log_exp (z j / c j)]
-      exact Real.log_lt_log (Real.exp_pos _) hexp_lt
+    have hz_lt : z j / c j < Real.log ((d : ℝ) / aMin + 1) := by real_log [hexp_lt]
     have hinc : a j * δ / c j ≤ 1 := hδ_le j haj
     have hsplit : (z j + a j * δ) / c j = z j / c j + a j * δ / c j := add_div _ _ _
     linarith
@@ -2173,8 +2172,7 @@ private theorem treeCube_log_n_upper {k r : ℕ} (hk : 1 ≤ k) (hr : 4 ≤ r)
   set n := Fintype.card (TreeCubeElem k r)
   have hr_pos : (0 : ℝ) < (r : ℝ) := by positivity
   have hlog2_lt1 : Real.log 2 < 1 := by
-    rw [← Real.log_exp 1]
-    exact Real.log_lt_log (by norm_num) (by linarith [Real.exp_one_gt_d9])
+    real_log [show (2 : ℝ) < Real.exp 1 by linarith [Real.exp_one_gt_d9]]
   have hn_pos : 0 < n := by
     rw [hn_card]
     have h0 : 0 ∈ range k := Finset.mem_range.mpr (by omega)
@@ -2192,11 +2190,7 @@ private theorem treeCube_log_n_upper {k r : ℕ} (hk : 1 ≤ k) (hr : 4 ≤ r)
   have hn_le : n ≤ r ^ k * 2 ^ r := by
     rw [hn_card, ← Finset.sum_mul]
     exact Nat.mul_le_mul_right (2 ^ r) (hsum_geom k)
-  have h1 : Real.log (n : ℝ) ≤ Real.log (((r ^ k * 2 ^ r : ℕ) : ℝ)) :=
-    Real.log_le_log (by exact_mod_cast hn_pos) (by exact_mod_cast hn_le)
-  rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
-    Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow] at h1
-  nlinarith
+  real_log [show (n : ℝ) ≤ (r : ℝ) ^ k * (2 : ℝ) ^ r by exact_mod_cast hn_le]
 
 private theorem treeCube_log_bounds {k r : ℕ} (hk : 1 ≤ k) (hr : 4 ≤ r)
     (hkr : (k : ℝ) * Real.log r ≤ r) :
@@ -2212,22 +2206,12 @@ private theorem treeCube_log_bounds {k r : ℕ} (hk : 1 ≤ k) (hr : 4 ≤ r)
   set m := Fintype.card (TreeCubeSet k r)
   set n := Fintype.card (TreeCubeElem k r)
   have hr_pos : (0 : ℝ) < (r : ℝ) := by positivity
-  have he1_lt4 : Real.exp 1 < 4 := by linarith [Real.exp_one_lt_d9]
   have hlog2_gt_half : (1 / 2 : ℝ) < Real.log 2 := by
-    have h4 : Real.exp 1 < (2 : ℝ) ^ (2 : ℕ) := by
-      norm_num
-      linarith
-    have hlog4 : (1 : ℝ) < 2 * Real.log 2 := by
-      have h := Real.log_lt_log (Real.exp_pos 1) h4
-      rw [Real.log_exp, Real.log_pow] at h
-      push_cast at h
-      exact h
-    linarith
+    real_log [show Real.exp 1 < 4 by linarith [Real.exp_one_lt_d9]]
   have hlogm_eq : Real.log (m : ℝ) = (k : ℝ) * Real.log (r : ℝ) := by
     rw [hm_card, Nat.cast_pow, Real.log_pow]
   have hlogr_gt1 : 1 < Real.log (r : ℝ) := by
-    rw [← Real.log_exp 1]
-    exact Real.log_lt_log (Real.exp_pos 1) (lt_of_lt_of_le he1_lt4 (by exact_mod_cast hr))
+    real_log [Real.exp_one_lt_d9, show (4 : ℝ) ≤ r by exact_mod_cast hr]
   have hlogm_gt1 : 1 < Real.log (m : ℝ) := by
     rw [hlogm_eq]
     cast_nlinarith
@@ -2238,23 +2222,14 @@ private theorem treeCube_log_bounds {k r : ℕ} (hk : 1 ≤ k) (hr : 4 ≤ r)
     have hle := Finset.single_le_sum (f := fun i => r ^ i * 2 ^ r) (fun _ _ => Nat.zero_le _) h0
     simpa only [pow_zero, one_mul] using hle
   have hlogn_ge : (r : ℝ) * Real.log 2 ≤ Real.log (n : ℝ) := by
-    have h1 : Real.log ((2 ^ r : ℕ) : ℝ) ≤ Real.log (n : ℝ) :=
-      Real.log_le_log (by positivity) (by exact_mod_cast hn_ge)
-    simpa only [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow] using h1
+    real_log [show (2 : ℝ) ^ r ≤ n by exact_mod_cast hn_ge]
   have hlogn_ge_half_r : (r : ℝ) / 2 ≤ Real.log (n : ℝ) := by nlinarith
   have hlogn_gt1 : 1 < Real.log (n : ℝ) := by cast_linarith
   have hloglogn_pos : 0 < Real.log (Real.log (n : ℝ)) := Real.log_pos hlogn_gt1
   have hdenom_ge : (1 / 2 : ℝ) * Real.log (r : ℝ) ≤
       Real.log (Real.log (m : ℝ)) + Real.log (Real.log (n : ℝ)) := by
     have hsq : (r : ℝ) ≤ ((r : ℝ) / 2) ^ (2 : ℕ) := by cast_nlinarith
-    have hlog_sq : Real.log (r : ℝ) ≤ 2 * Real.log ((r : ℝ) / 2) := by
-      have h := Real.log_le_log hr_pos hsq
-      rw [Real.log_pow] at h
-      push_cast at h
-      exact h
-    have hlog_mono : Real.log ((r : ℝ) / 2) ≤ Real.log (Real.log (n : ℝ)) :=
-      Real.log_le_log (by positivity) hlogn_ge_half_r
-    linarith
+    real_log [hsq, hlogn_ge_half_r]
   exact ⟨hlogm_eq, by linarith, hdenom_ge, treeCube_log_n_upper hk hr hkr⟩
 
 /-- **Quantitative `Ω(log m · log n / (log log m + log log n))` lower bound**

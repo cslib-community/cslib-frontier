@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.ChineseRemainder
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Mignotte and Asmuth–Bloom CRT Threshold Secret Sharing
@@ -571,12 +572,10 @@ theorem asmuthBloom_dist_le_min {n : ℕ} (params : AsmuthBloomParams n) (U : Fi
   have hfactor (s : ZMod params.secretMod) :
       asmuthBloomShareDist params U s =
         (ν.map (residueEquiv M_U params.secretMod hcop s.val)).map post := by
-    rw [asmuthBloomShareDist, PMF.map_comp, PMF.map_comp]
-    congr 1
-    funext α
-    ext i
-    simp only [Function.comp_apply, post, residueEquiv_natCast, asmuthBloomShare, asmuthBloomLift]
-    exact (ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.property) _).symm
+    rw [asmuthBloomShareDist, PMF.map_map_eq_map ν fun _ => rfl]
+    exact (PMF.map_map_eq_map _ fun α => funext fun i => by
+      simp only [post, residueEquiv_natCast, asmuthBloomShare, asmuthBloomLift]
+      exact ZMod.cast_natCast (Finset.dvd_prod_of_mem _ i.property) _).symm
   rw [hfactor s₁, hfactor s₂]
   exact (Cslib.Probability.PMF.dist_map_le _ _ post).trans
     (dist_map_perm_natCast_le_min

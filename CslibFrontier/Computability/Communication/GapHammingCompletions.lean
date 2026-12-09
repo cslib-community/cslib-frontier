@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.ContDiff.Deriv
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -848,25 +849,7 @@ private theorem walshSignMatrix_mem_unitaryGroup {sgn : Finset (Fin n) → ℂ}
       ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
         ∑ S : Finset (Fin n), ∑ T : Finset (Fin n),
           (sgn S * sgn T * chi ℂ S x * chi ℂ T z) * ∑ y : BitString n, chi ℂ S y * chi ℂ T y := by
-    trans ∑ y : BitString n, ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
-        ∑ S : Finset (Fin n), ∑ T : Finset (Fin n),
-          (sgn S * sgn T * chi ℂ S x * chi ℂ T z) * (chi ℂ S y * chi ℂ T y)
-    · refine sum_congr rfl fun y _ => ?_
-      rw [show ((2 ^ n : ℂ)⁻¹ * ∑ S, sgn S * chi ℂ S x * chi ℂ S y) *
-            ((2 ^ n : ℂ)⁻¹ * ∑ T, sgn T * chi ℂ T y * chi ℂ T z) =
-          ((2 ^ n : ℂ)⁻¹ * (2 ^ n : ℂ)⁻¹) *
-            ((∑ S, sgn S * chi ℂ S x * chi ℂ S y) * (∑ T, sgn T * chi ℂ T y * chi ℂ T z)) by ring]
-      congr 1
-      rw [sum_mul]
-      refine sum_congr rfl fun S _ => ?_
-      rw [mul_sum]
-      exact sum_congr rfl fun T _ => by ring
-    · rw [← mul_sum]
-      congr 1
-      rw [sum_comm]
-      refine sum_congr rfl fun S _ => ?_
-      rw [sum_comm]
-      exact sum_congr rfl fun T _ => (mul_sum _ _ _).symm
+    sum_ring
   rw [hexp]
   have horth : ∀ S T : Finset (Fin n),
       ∑ y : BitString n, chi ℂ S y * chi ℂ T y = if S = T then (2 : ℂ) ^ n else 0 := fun S T => by
@@ -915,16 +898,7 @@ private theorem trace_walshSignMatrix_mul_xor (sgn : Finset (Fin n) → ℂ) (f 
         ((2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S * chi ℂ S x * chi ℂ S y) * (f (x + y) : ℂ) =
       (2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S *
         ∑ x : BitString n, ∑ y : BitString n, (f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y) := by
-    trans ∑ x : BitString n, ∑ y : BitString n,
-        (2 ^ n : ℂ)⁻¹ * ∑ S : Finset (Fin n), sgn S * ((f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y))
-    · refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-      rw [mul_assoc, sum_mul]
-      exact congrArg _ (sum_congr rfl fun S _ => by ring)
-    · simp_rw [← mul_sum]
-      congr 1
-      conv_lhs => arg 2; ext x; rw [sum_comm]
-      rw [sum_comm]
-      exact sum_congr rfl fun S _ => by simp_rw [← mul_sum]
+    sum_ring
   rw [hstep1]
   have hinner : ∀ S : Finset (Fin n),
       ∑ x : BitString n, ∑ y : BitString n, (f (x + y) : ℂ) * (chi ℂ S x * chi ℂ S y) =
@@ -1073,14 +1047,7 @@ private theorem sum_fourierCoeff_pow_eq_bernstein {n : ℕ} (f : BitString n →
       refine sum_congr rfl fun S _ => ?_
       simp only [prod_const_one, mul_one, prod_mul_distrib, prod_const, chi]
     simp_rw [hprod_id]
-    trans ∑ S : Finset (Fin n), ∑ x : BitString n,
-        (2 ^ n : ℂ)⁻¹ * ((f x : ℂ) * chi ℂ S x * w ^ S.card)
-    · refine sum_congr rfl fun S _ => ?_
-      rw [mul_assoc, sum_mul, mul_sum]
-    · rw [sum_comm]
-      refine sum_congr rfl fun x _ => ?_
-      rw [mul_sum, mul_sum]
-      refine sum_congr rfl fun S _ => by ring
+    sum_ring
   rw [hstep1]
   -- Group `x : BitString n` by its Hamming weight `k = hammingDist x 0 ∈ range (n + 1)`.
   have hmaps : ∀ x ∈ (univ : Finset (BitString n)), hammingDist x 0 ∈ range (n + 1) := fun x _ =>
@@ -1422,9 +1389,8 @@ private theorem traceNorm_allOnes_eq (n : ℕ) :
     refine ⟨hJ_herm, fun v => ?_⟩
     have hmul : star v ⬝ᵥ (J *ᵥ v) =
         starRingEnd ℂ (∑ y : BitString n, v y) * (∑ y : BitString n, v y) := by
-      simp only [dotProduct, Matrix.mulVec, J, Matrix.of_apply, one_mul, map_sum, sum_mul,
-        mul_sum, Pi.star_apply, Complex.star_def]
-      exact sum_comm
+      sum_ring [dotProduct, Matrix.mulVec, J, Matrix.of_apply, one_mul, map_sum,
+        Pi.star_apply, Complex.star_def]
     rw [hmul]
     refine Complex.nonneg_iff.mpr ⟨?_, ?_⟩
     · simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im]
@@ -1857,12 +1823,9 @@ theorem traceNorm_sq_le_rank_mul_sum_sq {α : Type*} [Fintype α] [DecidableEq �
       rw [hDD, Matrix.trace_diagonal, Complex.re_sum]
       exact sum_congr rfl fun i _ => Complex.ofReal_re (ev i ^ 2)
     have h2 : (Aᴴ * A).trace.re = ∑ x : α, ∑ y : α, M x y ^ 2 := by
-      rw [Matrix.trace, Complex.re_sum]
-      simp only [Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply, A,
-        Matrix.map_apply, Complex.star_def, Complex.conj_ofReal, Complex.re_sum]
-      rw [sum_comm]
-      refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-      rw [← Complex.ofReal_mul, Complex.ofReal_re, sq]
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply, A,
+        Matrix.map_apply, Complex.star_def, Complex.conj_ofReal, Complex.re_sum,
+        ← Complex.ofReal_mul, Complex.ofReal_re]
     rw [← h1, hHH_eq, h2]
   let S : Finset α := univ.filter fun i => ev i ≠ 0
   have hS_sum : ∑ i : α, ev i = ∑ i ∈ S, ev i := by

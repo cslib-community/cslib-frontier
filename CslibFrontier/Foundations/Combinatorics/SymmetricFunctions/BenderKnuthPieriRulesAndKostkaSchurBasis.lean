@@ -647,11 +647,31 @@ private theorem bkSwapFn_mem_ab_of_free {lam : YoungShape} {m : ℕ} (r : ℕ) (
   · exact Or.inl rfl
   · exact Or.inr rfl
 
+private theorem youngCells_row_mono {lam : YoungShape} {i' i j : ℕ}
+    (hc : (i, j) ∈ youngCells lam) (hle : i' ≤ i) : (i', j) ∈ youngCells lam := by
+  rw [mem_youngCells_iff] at hc ⊢
+  exact lt_of_lt_of_le hc (shapePart_antitone lam hle)
+
+private theorem bk_not_free_of_ne {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
+    (T : YoungBox lam → Fin m) (c : YoungBox lam)
+    (hr1 : (T c).val ≠ r) (hr2 : (T c).val ≠ r + 1) :
+    c.val.snd ∉ bkRowFreeCols r hr T c.val.fst := fun hf => by
+  rcases ((bk_free_cell_info r hr T c).mp hf).1 with h | h
+  · exact hr1 (congrArg Fin.val h)
+  · exact hr2 (congrArg Fin.val h)
+
+private theorem bkSwapFn_mem_ab_bounds {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
+    (T : YoungBox lam → Fin m) (c : YoungBox lam)
+    (hfree : c.val.snd ∈ bkRowFreeCols r hr T c.val.fst) :
+    r ≤ (bkSwapFn r hr T c).val ∧ (bkSwapFn r hr T c).val ≤ r + 1 := by
+  rcases bkSwapFn_mem_ab_of_free r hr T c hfree with h | h <;> (rw [h]; dsimp only; omega)
+
 private theorem bkSwapFn_isSemiStd {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : r + 1 < m)
     {T : YoungBox lam → Fin m} (hT : IsSemiStdYoungTab T) :
     IsSemiStdYoungTab (bkSwapFn r hr T) := by
   have hab_le : (⟨r, Nat.lt_of_succ_lt hr⟩ : Fin m) ≤ ⟨r + 1, hr⟩ := by
-    change r ≤ r + 1; omega
+    change r ≤ r + 1
+    omega
   constructor
   · intro c₁ c₂ hrow hcol
     by_cases h1 : c₁.val.snd ∈ bkRowFreeCols r hr T c₁.val.fst <;>
@@ -667,7 +687,8 @@ private theorem bkSwapFn_isSemiStd {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : 
             bkRowFreeBCols r hr T c₂.val.fst).min' ⟨c₂.val.snd, h2'⟩ =
           (bkRowFreeACols r hr T c₁.val.fst ∪
             bkRowFreeBCols r hr T c₁.val.fst).min' ⟨c₁.val.snd, h1'⟩ := by
-        congr 1; rw [hrow]
+        congr 1
+        rw [hrow]
       have hcard_eq : (bkRowFreeBCols r hr T c₂.val.fst).card =
           (bkRowFreeBCols r hr T c₁.val.fst).card := by
         rw [hrow]
@@ -683,7 +704,8 @@ private theorem bkSwapFn_isSemiStd {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : 
       have hT1_ge : r ≤ (T c₁).val := by
         rcases hinfo1.1 with h | h
         · rw [h]
-        · rw [h]; change r ≤ r + 1; omega
+        · rw [h]
+          exact Nat.le_succ r
       have hT2_ge : r + 1 ≤ (T c₂).val := by
         by_contra hlt2
         have hT2_eqA : T c₂ = ⟨r, Nat.lt_of_succ_lt hr⟩ := Fin.ext (by dsimp only; omega)
@@ -693,27 +715,33 @@ private theorem bkSwapFn_isSemiStd {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : 
           exact h2 ((bk_free_cell_info r hr T c₂).mpr ⟨Or.inl hT2_eqA, Bool.eq_false_iff.mpr hnp2⟩)
         obtain ⟨hdown2, hdownB⟩ := (bkIsPaired_a_iff r hr T c₂ hT2_eqA).mp hp2
         have hdown1 : (c₁.val.fst + 1, c₁.val.snd) ∈ youngCells lam := by
-          rw [mem_youngCells_iff] at hdown2 ⊢; dsimp only at hdown2 ⊢; rw [hrow]; omega
+          rw [mem_youngCells_iff] at hdown2 ⊢
+          dsimp only at hdown2 ⊢
+          rw [hrow]
+          omega
         have hgt : (T c₁).val < (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val :=
           hT.2 c₁ ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ (by dsimp only; omega) rfl
         have hle' : (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val ≤
             (T ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩).val :=
           hT.1 ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩
             ⟨(c₂.val.fst + 1, c₂.val.snd), hdown2⟩ (by dsimp only; omega) hcol
-        rw [hT1_eqA] at hgt; rw [hdownB] at hle'; dsimp only at hgt hle'
+        rw [hT1_eqA] at hgt
+        rw [hdownB] at hle'
+        dsimp only at hgt hle'
         have hp1 : bkIsPaired r hr T c₁ = true :=
           (bkIsPaired_a_iff r hr T c₁ hT1_eqA).mpr ⟨hdown1, Fin.ext (by dsimp only; omega)⟩
         rw [hinfo1.2] at hp1
         exact Bool.noConfusion hp1
-      rcases bkSwapFn_mem_ab_of_free r hr T c₁ h1 with h | h
-      · rw [h]; change r ≤ (T c₂).val; omega
-      · rw [h]; exact hT2_ge
+      have hbd := (bkSwapFn_mem_ab_bounds r hr T c₁ h1).2
+      change (bkSwapFn r hr T c₁).val ≤ (T c₂).val
+      omega
     · rw [bkSwapFn_val_of_not_free r hr T c₁ h1]
       have hinfo2 := (bk_free_cell_info r hr T c₂).mp h2
       have hle12 : (T c₁).val ≤ (T c₂).val := hT.1 c₁ c₂ hrow hcol
       have hT2_le : (T c₂).val ≤ r + 1 := by
         rcases hinfo2.1 with h | h
-        · rw [h]; change r ≤ r + 1; omega
+        · rw [h]
+          exact Nat.le_succ r
         · rw [h]
       have hT1_le : (T c₁).val ≤ r := by
         by_contra hgt1
@@ -723,71 +751,58 @@ private theorem bkSwapFn_isSemiStd {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : 
           by_contra hnp1
           exact h1 ((bk_free_cell_info r hr T c₁).mpr ⟨Or.inr hT1_eqB, Bool.eq_false_iff.mpr hnp1⟩)
         obtain ⟨hpos1, hup1, hupA⟩ := (bkIsPaired_b_iff r hr T c₁ hT1_eqB).mp hp1
-        have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ youngCells lam := by
-          rw [mem_youngCells_iff]
-          dsimp only
-          exact lt_of_lt_of_le ((mem_youngCells_iff lam c₂.val).mp c₂.prop)
-            (shapePart_antitone lam (by omega))
+        have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ youngCells lam :=
+          youngCells_row_mono c₂.prop (Nat.sub_le _ _)
         have hle' : (T ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩).val ≤
             (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val :=
           hT.1 ⟨(c₁.val.fst - 1, c₁.val.snd), hup1⟩
             ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ (by dsimp only; omega) hcol
         have hlt' : (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val < (T c₂).val :=
           hT.2 ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ c₂ (by dsimp only; omega) rfl
-        rw [hupA] at hle'; rw [hT2_eqB] at hlt'; dsimp only at hle' hlt'
+        rw [hupA] at hle'
+        rw [hT2_eqB] at hlt'
+        dsimp only at hle' hlt'
         have hp2 : bkIsPaired r hr T c₂ = true :=
           (bkIsPaired_b_iff r hr T c₂ hT2_eqB).mpr ⟨by omega, hup2, Fin.ext (by dsimp only; omega)⟩
         rw [hinfo2.2] at hp2
         exact Bool.noConfusion hp2
-      rcases bkSwapFn_mem_ab_of_free r hr T c₂ h2 with h | h
-      · rw [h]; exact hT1_le
-      · rw [h]; change (T c₁).val ≤ r + 1; omega
+      have hbd := (bkSwapFn_mem_ab_bounds r hr T c₂ h2).1
+      change (T c₁).val ≤ (bkSwapFn r hr T c₂).val
+      omega
     · rw [bkSwapFn_val_of_not_free r hr T c₁ h1, bkSwapFn_val_of_not_free r hr T c₂ h2]
       exact hT.1 c₁ c₂ hrow hcol
   · intro c₁ c₂ hrow hcol
     by_cases h1 : c₁.val.snd ∈ bkRowFreeCols r hr T c₁.val.fst
-    · have hdown1 : (c₁.val.fst + 1, c₁.val.snd) ∈ youngCells lam := by
-        rw [mem_youngCells_iff]
-        have hc2 := (mem_youngCells_iff lam c₂.val).mp c₂.prop
-        rw [← hcol] at hc2
-        exact lt_of_lt_of_le hc2 (shapePart_antitone lam (by omega))
+    · have hdown1 : (c₁.val.fst + 1, c₁.val.snd) ∈ youngCells lam :=
+        youngCells_row_mono (hcol ▸ c₂.prop) (Nat.succ_le_of_lt hrow)
       have hgt1 := bk_free_down_gt r hr hT h1 hdown1
       have hT2_gt : r + 1 < (T c₂).val := by
         rcases eq_or_lt_of_le (Nat.succ_le_of_lt hrow) with hEq | hlt
         · have hcEq : c₂ = ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ :=
             Subtype.ext (Prod.ext hEq.symm hcol.symm)
-          rw [hcEq]; exact hgt1
-        · have h2gt : (T ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩).val < (T c₂).val :=
-            hT.2 ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ c₂ hlt hcol
-          omega
-      have h2 : c₂.val.snd ∉ bkRowFreeCols r hr T c₂.val.fst := by
-        intro hf2
-        rcases ((bk_free_cell_info r hr T c₂).mp hf2).1 with h | h <;>
-          rw [h] at hT2_gt <;> dsimp only at hT2_gt <;> omega
+          rw [hcEq]
+          exact hgt1
+        · exact lt_trans hgt1 (hT.2 ⟨(c₁.val.fst + 1, c₁.val.snd), hdown1⟩ c₂ hlt hcol)
+      have h2 := bk_not_free_of_ne r hr T c₂ (by omega) (by omega)
       rw [bkSwapFn_val_of_not_free r hr T c₂ h2]
-      rcases bkSwapFn_mem_ab_of_free r hr T c₁ h1 with h | h
-      · rw [h]; change r < (T c₂).val; omega
-      · rw [h]; exact hT2_gt
+      have hbd := (bkSwapFn_mem_ab_bounds r hr T c₁ h1).2
+      change (bkSwapFn r hr T c₁).val < (T c₂).val
+      omega
     · by_cases h2 : c₂.val.snd ∈ bkRowFreeCols r hr T c₂.val.fst
-      · have hpos2 : 0 < c₂.val.fst := by omega
-        have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ youngCells lam := by
-          rw [mem_youngCells_iff]
-          dsimp only
-          exact lt_of_lt_of_le ((mem_youngCells_iff lam c₂.val).mp c₂.prop)
-            (shapePart_antitone lam (by omega))
-        have hlt2 := bk_free_up_lt r hr hT h2 hpos2 hup2
+      · have hup2 : (c₂.val.fst - 1, c₂.val.snd) ∈ youngCells lam :=
+          youngCells_row_mono c₂.prop (Nat.sub_le _ _)
+        have hlt2 := bk_free_up_lt r hr hT h2 (by omega) hup2
         have hT1_lt : (T c₁).val < r := by
           rcases eq_or_lt_of_le (show c₁.val.fst ≤ c₂.val.fst - 1 by omega) with hEq | hlt
           · have hcEq : c₁ = ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ :=
               Subtype.ext (Prod.ext hEq hcol)
-            rw [hcEq]; exact hlt2
-          · have h1lt : (T c₁).val < (T ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩).val :=
-              hT.2 c₁ ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ hlt hcol
-            omega
+            rw [hcEq]
+            exact hlt2
+          · exact lt_trans (hT.2 c₁ ⟨(c₂.val.fst - 1, c₂.val.snd), hup2⟩ hlt hcol) hlt2
         rw [bkSwapFn_val_of_not_free r hr T c₁ h1]
-        rcases bkSwapFn_mem_ab_of_free r hr T c₂ h2 with h | h
-        · rw [h]; exact hT1_lt
-        · rw [h]; change (T c₁).val < r + 1; omega
+        have hbd := (bkSwapFn_mem_ab_bounds r hr T c₂ h2).1
+        change (T c₁).val < (bkSwapFn r hr T c₂).val
+        omega
       · rw [bkSwapFn_val_of_not_free r hr T c₁ h1, bkSwapFn_val_of_not_free r hr T c₂ h2]
         exact hT.2 c₁ c₂ hrow hcol
 
@@ -795,63 +810,54 @@ private theorem bkSwapFn_paired_eq {lam : YoungShape} {m : ℕ} (r : ℕ) (hr : 
     {T : YoungBox lam → Fin m} (hT : IsSemiStdYoungTab T) (c : YoungBox lam) :
     bkIsPaired r hr (bkSwapFn r hr T) c = bkIsPaired r hr T c := by
   by_cases hf : c.val.snd ∈ bkRowFreeCols r hr T c.val.fst
-  · have horig : bkIsPaired r hr T c = false := ((bk_free_cell_info r hr T c).mp hf).2
-    rw [horig, Bool.eq_false_iff]
+  · rw [((bk_free_cell_info r hr T c).mp hf).2, Bool.eq_false_iff]
     intro hp
     rcases bkSwapFn_mem_ab_of_free r hr T c hf with hA | hB
     · obtain ⟨hdown, hdownB⟩ := (bkIsPaired_a_iff r hr (bkSwapFn r hr T) c hA).mp hp
       have hgt := bk_free_down_gt r hr hT hf hdown
-      have hnf_down : c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst + 1) := by
-        intro hfd
-        rcases ((bk_free_cell_info r hr T ⟨(c.val.fst + 1, c.val.snd), hdown⟩).mp hfd).1 with
-          h | h <;> rw [h] at hgt <;> dsimp only at hgt <;> omega
-      rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst + 1, c.val.snd), hdown⟩ hnf_down] at hdownB
-      rw [hdownB] at hgt; dsimp only at hgt; omega
+      have hnf := bk_not_free_of_ne r hr T ⟨(c.val.fst + 1, c.val.snd), hdown⟩ (by omega) (by omega)
+      rw [bkSwapFn_val_of_not_free r hr T _ hnf] at hdownB
+      have := congrArg Fin.val hdownB
+      dsimp only at this
+      omega
     · obtain ⟨hpos, hup, hupA⟩ := (bkIsPaired_b_iff r hr (bkSwapFn r hr T) c hB).mp hp
       have hlt := bk_free_up_lt r hr hT hf hpos hup
-      have hnf_up : c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst - 1) := by
-        intro hfu
-        rcases ((bk_free_cell_info r hr T ⟨(c.val.fst - 1, c.val.snd), hup⟩).mp hfu).1 with
-          h | h <;> rw [h] at hlt <;> dsimp only at hlt <;> omega
-      rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst - 1, c.val.snd), hup⟩ hnf_up] at hupA
-      rw [hupA] at hlt; dsimp only at hlt; omega
+      have hnf := bk_not_free_of_ne r hr T ⟨(c.val.fst - 1, c.val.snd), hup⟩ (by omega) (by omega)
+      rw [bkSwapFn_val_of_not_free r hr T _ hnf] at hupA
+      have := congrArg Fin.val hupA
+      dsimp only at this
+      omega
   · have hEqc : bkSwapFn r hr T c = T c := bkSwapFn_val_of_not_free r hr T c hf
     by_cases hA : T c = ⟨r, Nat.lt_of_succ_lt hr⟩
     · apply Bool.eq_iff_iff.mpr
       rw [bkIsPaired_a_iff r hr _ c (hEqc.trans hA), bkIsPaired_a_iff r hr _ c hA]
-      have hnf_down : c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst + 1) := by
-        intro hfd
+      have hnf_down : c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst + 1) := fun hfd => by
         have hup : (c.val.fst + 1 - 1, c.val.snd) ∈ youngCells lam := by
           simpa only [Nat.add_sub_cancel] using c.prop
         have hlt := bk_free_up_lt r hr hT hfd (Nat.succ_pos _) hup
         have hcEq : (⟨(c.val.fst + 1 - 1, c.val.snd), hup⟩ : YoungBox lam) = c :=
           Subtype.ext (Prod.ext (Nat.add_sub_cancel _ _) rfl)
-        rw [hcEq, hA] at hlt; dsimp only at hlt; omega
-      constructor <;> rintro ⟨hdown, hB⟩
-      · rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst + 1, c.val.snd), hdown⟩ hnf_down] at hB
-        exact ⟨hdown, hB⟩
-      · refine ⟨hdown, ?_⟩
+        rw [hcEq, hA] at hlt
+        dsimp only at hlt
+        omega
+      exact exists_congr fun hdown => by
         rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst + 1, c.val.snd), hdown⟩ hnf_down]
-        exact hB
     · by_cases hB : T c = ⟨r + 1, hr⟩
       · apply Bool.eq_iff_iff.mpr
         rw [bkIsPaired_b_iff r hr _ c (hEqc.trans hB), bkIsPaired_b_iff r hr _ c hB]
-        have hnf_up : 0 < c.val.fst → c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst - 1) := by
-          intro hpos hfu
-          have hdown : (c.val.fst - 1 + 1, c.val.snd) ∈ youngCells lam := by
-            have hsub : c.val.fst - 1 + 1 = c.val.fst := by omega
-            simpa only [hsub] using c.prop
-          have hgt := bk_free_down_gt r hr hT hfu hdown
-          have hcEq : (⟨(c.val.fst - 1 + 1, c.val.snd), hdown⟩ : YoungBox lam) = c :=
-            Subtype.ext (Prod.ext (by dsimp only; omega) rfl)
-          rw [hcEq, hB] at hgt; dsimp only at hgt; omega
-        constructor <;> rintro ⟨hpos, hup, hA'⟩
-        · rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst - 1, c.val.snd), hup⟩
-            (hnf_up hpos)] at hA'
-          exact ⟨hpos, hup, hA'⟩
-        · refine ⟨hpos, hup, ?_⟩
+        have hnf_up : 0 < c.val.fst → c.val.snd ∉ bkRowFreeCols r hr T (c.val.fst - 1) :=
+          fun hpos hfu => by
+            have hdown : (c.val.fst - 1 + 1, c.val.snd) ∈ youngCells lam := by
+              have hsub : c.val.fst - 1 + 1 = c.val.fst := by omega
+              simpa only [hsub] using c.prop
+            have hgt := bk_free_down_gt r hr hT hfu hdown
+            have hcEq : (⟨(c.val.fst - 1 + 1, c.val.snd), hdown⟩ : YoungBox lam) = c :=
+              Subtype.ext (Prod.ext (by dsimp only; omega) rfl)
+            rw [hcEq, hB] at hgt
+            dsimp only at hgt
+            omega
+        exact and_congr_right fun hpos => exists_congr fun hup => by
           rw [bkSwapFn_val_of_not_free r hr T ⟨(c.val.fst - 1, c.val.snd), hup⟩ (hnf_up hpos)]
-          exact hA'
       · rw [bkIsPaired_eq_false_of_ne r hr _ c (hEqc.symm ▸ hA) (hEqc.symm ▸ hB),
           bkIsPaired_eq_false_of_ne r hr _ c hA hB]
 
@@ -993,39 +999,31 @@ theorem benderKnuthSwap_involutive_and_weight {lam : YoungShape} {m : ℕ} (r : 
           rw [Nat.card_Ico] at hcard
           omega
         exact Finset.eq_of_subset_of_card_le hsub (by rw [Nat.card_Ico]; omega)
-      have hf_u : c.val.snd ∈
-          bkRowFreeACols r hr (bkSwapFn r hr T.val) c.val.fst ∪
-            bkRowFreeBCols r hr (bkSwapFn r hr T.val) c.val.fst := hf'
-      have hminEq : (bkRowFreeACols r hr (bkSwapFn r hr T.val) c.val.fst ∪
-            bkRowFreeBCols r hr (bkSwapFn r hr T.val) c.val.fst).min' ⟨c.val.snd, hf_u⟩ = lo := by
-        congr 1
       have hval2 : bkSwapFn r hr (bkSwapFn r hr T.val) c =
           if c.val.snd < lo + SA.card then a else b := by
-        let U := bkSwapFn r hr T.val
-        change bkSwapFn r hr U c = _
+        let T' := bkSwapFn r hr T.val
+        change bkSwapFn r hr T' c = _
+        change c.val.snd ∈ bkRowFreeACols r hr T' c.val.fst ∪ bkRowFreeBCols r hr T' c.val.fst
+          at hf'
+        change (bkRowFreeBCols r hr T' c.val.fst).card = SA.card at hcardB
         unfold bkSwapFn
-        have hf_u' : c.val.snd ∈
-            bkRowFreeACols r hr U c.val.fst ∪ bkRowFreeBCols r hr U c.val.fst := hf_u
-        simp only [hf_u', ↓reduceDIte]
-        have hminEq' : (bkRowFreeACols r hr U c.val.fst ∪
-            bkRowFreeBCols r hr U c.val.fst).min' ⟨c.val.snd, hf_u'⟩ = lo := hminEq
-        have hcardB' : (bkRowFreeBCols r hr U c.val.fst).card = SA.card := hcardB
-        rw [hminEq', hcardB']
+        rw [dite_eq_left hf', hcardB]
+        have hminEq : (bkRowFreeACols r hr T' c.val.fst ∪
+            bkRowFreeBCols r hr T' c.val.fst).min' ⟨c.val.snd, hf'⟩ = lo := by
+          congr 1
+        rw [hminEq]
       rw [hval2]
       split_ifs with hlt
-      · have hcA : c.val.snd ∈ SA := by
-          rw [hSA_eq, Finset.mem_Ico]
-          exact ⟨((hico c.val.snd).mp hf).1, hlt⟩
+      · have hcA : c.val.snd ∈ SA := hSA_eq ▸ Finset.mem_Ico.mpr ⟨((hico c.val.snd).mp hf).1, hlt⟩
         obtain ⟨hc, hTa, _⟩ := (bk_mem_freeACols_iff r hr T.val c.val.fst c.val.snd).mp hcA
-        have hcEq : c = ⟨(c.val.fst, c.val.snd), hc⟩ := Subtype.ext (Prod.eta c.val).symm
-        rw [hcEq, hTa]
-      · have hcNotA : c.val.snd ∉ SA := by
-          rw [hSA_eq, Finset.mem_Ico]; omega
-        have hcB : c.val.snd ∈ bkRowFreeBCols r hr T.val c.val.fst :=
-          (Finset.mem_union.mp hf).resolve_left hcNotA
+        exact (show c = ⟨(c.val.fst, c.val.snd), hc⟩ from Subtype.ext (Prod.eta c.val).symm) ▸
+          hTa.symm
+      · have hcB : c.val.snd ∈ bkRowFreeBCols r hr T.val c.val.fst :=
+          (Finset.mem_union.mp hf).resolve_left fun h =>
+            hlt (Finset.mem_Ico.mp (by rw [← hSA_eq]; exact h)).2
         obtain ⟨hc, hTb, _⟩ := (bk_mem_freeBCols_iff r hr T.val c.val.fst c.val.snd).mp hcB
-        have hcEq : c = ⟨(c.val.fst, c.val.snd), hc⟩ := Subtype.ext (Prod.eta c.val).symm
-        rw [hcEq, hTb]
+        exact (show c = ⟨(c.val.fst, c.val.snd), hc⟩ from Subtype.ext (Prod.eta c.val).symm) ▸
+          hTb.symm
     · have hf' : c.val.snd ∉ bkRowFreeCols r hr (bkSwapFn r hr T.val) c.val.fst := by
         rw [bkRowFreeCols, hunion]; exact hf
       rw [bkSwapFn_val_of_not_free r hr _ c hf', bkSwapFn_val_of_not_free r hr _ c hf]
@@ -1070,16 +1068,12 @@ theorem benderKnuthSwap_involutive_and_weight {lam : YoungShape} {m : ℕ} (r : 
         (Finset.univ.filter fun c : YoungBox lam =>
           U c = val ∧ bkIsPaired r hr U c = true).card +
         (Finset.univ.filter fun c : YoungBox lam =>
-          U c = val ∧ bkIsPaired r hr U c = false).card := by
-    intro U val
+          U c = val ∧ bkIsPaired r hr U c = false).card := fun U val => by
     rw [← Finset.card_union_of_disjoint]
     · congr 1
       ext c
       simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_univ, true_and]
-      by_cases h : bkIsPaired r hr U c = true
-      · simp only [h, and_true, Bool.true_eq_false, and_false, or_false]
-      · have hf' : bkIsPaired r hr U c = false := Bool.eq_false_iff.mpr h
-        simp only [hf', Bool.false_eq_true, and_false, and_true, false_or]
+      cases bkIsPaired r hr U c <;> simp
     · rw [Finset.disjoint_left]
       intro c h1 h2
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
@@ -1130,19 +1124,13 @@ theorem benderKnuthSwap_involutive_and_weight {lam : YoungShape} {m : ℕ} (r : 
       (Finset.univ.filter fun c : YoungBox lam =>
         bkSwapFn r hr T.val c = val ∧ bkIsPaired r hr (bkSwapFn r hr T.val) c = true) =
       (Finset.univ.filter fun c : YoungBox lam =>
-        T.val c = val ∧ bkIsPaired r hr T.val c = true) := by
-    intro val
+        T.val c = val ∧ bkIsPaired r hr T.val c = true) := fun val => by
     ext c
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, bkSwapFn_paired_eq r hr hT c]
-    constructor <;> rintro ⟨h1, h2⟩
-    · have hnf : c.val.snd ∉ bkRowFreeCols r hr T.val c.val.fst := fun hf =>
-        Bool.noConfusion (h2.symm.trans ((bk_free_cell_info r hr T.val c).mp hf).2)
-      rw [bkSwapFn_val_of_not_free r hr T.val c hnf] at h1
-      exact ⟨h1, h2⟩
-    · have hnf : c.val.snd ∉ bkRowFreeCols r hr T.val c.val.fst := fun hf =>
-        Bool.noConfusion (h2.symm.trans ((bk_free_cell_info r hr T.val c).mp hf).2)
-      rw [bkSwapFn_val_of_not_free r hr T.val c hnf]
-      exact ⟨h1, h2⟩
+    refine and_congr_left fun h2 => ?_
+    have hnf : c.val.snd ∉ bkRowFreeCols r hr T.val c.val.fst := fun hf =>
+      Bool.noConfusion (h2.symm.trans ((bk_free_cell_info r hr T.val c).mp hf).2)
+    rw [bkSwapFn_val_of_not_free r hr T.val c hnf]
   refine ⟨hinv, ?_, ?_, ?_⟩
   · change (Finset.univ.filter fun c : YoungBox lam => bkSwapFn r hr T.val c = a).card = _
     rw [hcount_split _ a, hcount_split _ b, hpaired_same a, hpair_card_eq,
@@ -1160,15 +1148,9 @@ theorem benderKnuthSwap_involutive_and_weight {lam : YoungShape} {m : ℕ} (r : 
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     change bkSwapFn r hr T.val c = x ↔ T.val c = x
     by_cases hf : c.val.snd ∈ bkRowFreeCols r hr T.val c.val.fst
-    · constructor
-      · intro h
-        rcases bkSwapFn_mem_ab_of_free r hr T.val c hf with hA | hB
-        · exact absurd (congrArg Fin.val (h.symm.trans hA)) hxr
-        · exact absurd (congrArg Fin.val (h.symm.trans hB)) hxrp
-      · intro h
-        rcases ((bk_free_cell_info r hr T.val c).mp hf).1 with hA | hB
-        · exact absurd (congrArg Fin.val (h.symm.trans hA)) hxr
-        · exact absurd (congrArg Fin.val (h.symm.trans hB)) hxrp
+    · have hbd := bkSwapFn_mem_ab_bounds r hr T.val c hf
+      exact iff_of_false (fun h => by rw [h] at hbd; omega)
+        (fun h => bk_not_free_of_ne r hr T.val c (h ▸ hxr) (h ▸ hxrp) hf)
     · rw [bkSwapFn_val_of_not_free r hr T.val c hf]
 
 /-! #### `S_m`-symmetry and vanishing criterion for `schurMvPoly` -/
@@ -2572,6 +2554,40 @@ private theorem pieriUninsert_pieriInsert {m : ℕ} :
       simp only [pieriUninsert, pieriUninsert_pieriInsert rest hrest y,
         pieriUnbumpRow_pieriBumpRow x y row hpw hopt]
 
+private theorem pieriBumpRow_getElem_le_of_le_col {m : ℕ} (y : Fin m) (row : List (Fin m))
+    (j : ℕ) (hj : j < (pieriBumpRow y row).fst.length)
+    (hcol : j ≤ (pieriBumpRow y row).snd.snd) :
+    (pieriBumpRow y row).fst[j]'hj ≤ y := by
+  cases hopt : (pieriBumpRow y row).snd.fst with
+  | none =>
+    obtain ⟨heq, _, hle⟩ := pieriBumpRow_none_spec y row hopt
+    have hmem : (pieriBumpRow y row).fst[j]'hj ∈ row ++ [y] := heq ▸ List.getElem_mem hj
+    rcases List.mem_append.mp hmem with h | h
+    · exact hle _ h
+    · rw [List.mem_singleton.mp h]
+  | some b =>
+    obtain ⟨_, _, _, _, hset, hle⟩ := pieriBumpRow_some_spec y row b hopt
+    have hget : (pieriBumpRow y row).fst[j]'hj =
+        (row.set (pieriBumpRow y row).snd.snd y)[j]'(hset ▸ hj) := by
+      simp only [← hset]
+    rw [hget, List.getElem_set]
+    split_ifs with hEq
+    · exact le_rfl
+    · exact hle j (lt_of_le_of_ne hcol (Ne.symm hEq))
+
+private theorem pieriBumpRow_length_ge {m : ℕ} (y : Fin m) (row : List (Fin m)) :
+    row.length ≤ (pieriBumpRow y row).fst.length ∧
+      (pieriBumpRow y row).snd.snd < (pieriBumpRow y row).fst.length := by
+  cases hopt : (pieriBumpRow y row).snd.fst with
+  | none =>
+    obtain ⟨heq, hcol, _⟩ := pieriBumpRow_none_spec y row hopt
+    rw [heq, hcol, List.length_append, List.length_singleton]
+    omega
+  | some b =>
+    obtain ⟨hc, hlen, _, _, _, _⟩ := pieriBumpRow_some_spec y row b hopt
+    rw [hlen]
+    exact ⟨le_rfl, hc⟩
+
 private theorem pieriInsert_pieriUninsert {m : ℕ} :
     ∀ (rows : List (List (Fin m))) (r : ℕ), IsValidRows rows →
       (hr : r < rows.length) →
@@ -2680,24 +2696,8 @@ private theorem pieriInsert_pieriUninsert {m : ℕ} :
               have := pieriInsert_head_eq r₂' t' y
               rw [hins_rest'] at this
               exact this.symm
-            cases hopt2 : (pieriBumpRow y r₂').snd.fst with
-            | none =>
-              obtain ⟨heq, _, hle⟩ := pieriBumpRow_none_spec y r₂' hopt2
-              have hmem : r₂[0]'hpos2 ∈ r₂' ++ [y] := by
-                rw [← heq, hr2eq]; exact List.getElem_mem hpos2
-              rw [List.mem_append, List.mem_singleton] at hmem
-              rcases hmem with h | h
-              · exact hle _ h
-              · rw [h]
-            | some b₂ =>
-              obtain ⟨hc2, hlen2, _, _, hset2, hle2⟩ := pieriBumpRow_some_spec y r₂' b₂ hopt2
-              have hget2 : r₂[0]'hpos2 = (r₂'.set (pieriBumpRow y r₂').snd.snd y)[0]'(by
-                rw [← hset2, hr2eq]; exact hpos2) := by
-                simp only [← hset2, hr2eq]
-              rw [hget2, List.getElem_set]
-              split_ifs with h0'
-              · exact le_rfl
-              · exact hle2 0 (Nat.pos_of_ne_zero h0')
+            have h0' : 0 < (pieriBumpRow y r₂').fst.length := hr2eq ▸ hpos2
+            simpa only [hr2eq] using pieriBumpRow_getElem_le_of_le_col y r₂' 0 h0' (Nat.zero_le _)
         have hhead_eq : row.head hrow_ne = row[0]'hpos := by
           cases row with
           | nil => exact absurd rfl hrow_ne
@@ -2722,14 +2722,7 @@ private theorem pieriInsert_pieriUninsert {m : ℕ} :
         obtain ⟨r₂, t, hrest_eq, hr2_eq⟩ := hr2_rest
         subst hrest_eq
         have hbel := isValidRows_cons_head_rowBelow hvalid
-        have hr2'_le_r2 : r₂'.length ≤ r₂.length := by
-          rw [← hr2_eq]
-          cases hopt : (pieriBumpRow y r₂').snd.fst with
-          | none =>
-            rw [(pieriBumpRow_none_spec y r₂' hopt).1, List.length_append, List.length_singleton]
-            omega
-          | some b₂ =>
-            rw [(pieriBumpRow_some_spec y r₂' b₂ hopt).2.1]
+        obtain ⟨hr2'_le_r2, hcol2_lt_r2⟩ := hr2_eq ▸ pieriBumpRow_length_ge y r₂'
         have hbel_u : RowBelow u.fst r₂' := by
           refine ⟨by rw [hlen_u]; exact le_trans hr2'_le_r2 hbel.1, fun j hj2 hj1 => ?_⟩
           have hj_row : j < row.length := hlen_u ▸ hj1
@@ -2745,7 +2738,8 @@ private theorem pieriInsert_pieriUninsert {m : ℕ} :
                 (pieriBumpRow u.snd u.fst).snd.snd < (pieriBumpRow y r₂').snd.snd := by
               cases hopt2 : (pieriBumpRow y r₂').snd.fst with
               | none =>
-                rw [(pieriBumpRow_none_spec y r₂' hopt2).2.1]; exact hj2
+                rw [(pieriBumpRow_none_spec y r₂' hopt2).2.1]
+                exact hj2
               | some b₂ =>
                 obtain ⟨hc2, _, hyb2, hget2, _, _⟩ := pieriBumpRow_some_spec y r₂' b₂ hopt2
                 have hpw2' := (isValidRows_cons_tail hrest'_valid).2.1
@@ -2756,16 +2750,8 @@ private theorem pieriInsert_pieriUninsert {m : ℕ} :
                   · simp only [heq, le_refl]
                   · exact List.pairwise_iff_getElem.mp hpw2' _ _ hc2 hj2 hlt
                 exact absurd (lt_of_lt_of_le hyb2 hle_b2) (not_lt.mpr hr2'_le_y)
-            have hsucc_lt_r2 : (pieriBumpRow u.snd u.fst).snd.snd + 1 < r₂.length := by
-              cases hopt2 : (pieriBumpRow y r₂').snd.fst with
-              | none =>
-                rw [← hr2_eq, (pieriBumpRow_none_spec y r₂' hopt2).1, List.length_append,
-                  List.length_singleton]
-                omega
-              | some b₂ =>
-                obtain ⟨hc2, hlen2, _, _, _, _⟩ := pieriBumpRow_some_spec y r₂' b₂ hopt2
-                rw [← hr2_eq, hlen2]
-                omega
+            have hsucc_lt_r2 : (pieriBumpRow u.snd u.fst).snd.snd + 1 < r₂.length :=
+              lt_of_le_of_lt (Nat.succ_le_of_lt hcol1_lt_col2) hcol2_lt_r2
             have hsucc_lt_row : (pieriBumpRow u.snd u.fst).snd.snd + 1 < row.length :=
               lt_of_lt_of_le hsucc_lt_r2 hbel.1
             have hy_le_row : y ≤ row[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_row :=
@@ -2774,27 +2760,11 @@ private theorem pieriInsert_pieriUninsert {m : ℕ} :
                 r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 :=
               hbel.2 _ hsucc_lt_r2 hsucc_lt_row
             have hr2_le_y : r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 ≤ y := by
-              cases hopt2 : (pieriBumpRow y r₂').snd.fst with
-              | none =>
-                obtain ⟨heq2, hcol2, hle2⟩ := pieriBumpRow_none_spec y r₂' hopt2
-                have hmem :
-                    r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 ∈ r₂' ++ [y] := by
-                  rw [← heq2, hr2_eq]; exact List.getElem_mem hsucc_lt_r2
-                rw [List.mem_append, List.mem_singleton] at hmem
-                rcases hmem with hm | hm
-                · exact hle2 _ hm
-                · rw [hm]
-              | some b₂ =>
-                obtain ⟨hc2, _, _, _, hset2, hle2⟩ := pieriBumpRow_some_spec y r₂' b₂ hopt2
-                have hget : r₂[(pieriBumpRow u.snd u.fst).snd.snd + 1]'hsucc_lt_r2 =
-                    (r₂'.set (pieriBumpRow y r₂').snd.snd y)[
-                      (pieriBumpRow u.snd u.fst).snd.snd + 1]'(
-                      by rw [← hset2, hr2_eq]; exact hsucc_lt_r2) := by
-                  simp only [← hset2, hr2_eq]
-                rw [hget, List.getElem_set]
-                split_ifs with hEq'
-                · exact le_rfl
-                · exact hle2 _ (lt_of_le_of_ne (Nat.succ_le_of_lt hcol1_lt_col2) (Ne.symm hEq'))
+              have hlt' : (pieriBumpRow u.snd u.fst).snd.snd + 1 <
+                  (pieriBumpRow y r₂').fst.length :=
+                hr2_eq ▸ hsucc_lt_r2
+              simpa only [hr2_eq] using pieriBumpRow_getElem_le_of_le_col y r₂' _ hlt'
+                (Nat.succ_le_of_lt hcol1_lt_col2)
             exact absurd (lt_of_le_of_lt hy_le_row hrow_lt_r2) (not_lt.mpr hr2_le_y)
           · have hget_row : row[j]'hj_row =
                 (pieriBumpRow u.snd u.fst).fst[j]'(hbfst.symm ▸ hj_row) := by
@@ -3195,62 +3165,43 @@ private theorem pieriInsertList_horiz_forward {m : ℕ} :
         hmin_prev hd'
       rw [← hr_prev_eq]
       simpa only [fin, hmid_eq] using hbump.1
+    have hmid_eq_rows_lt : ∀ k < fin.snd.fst,
+        shapePart (rowsToShape rows h) k = shapePart (rowsToShape mid hmid_v) k := by
+      intro k hk
+      cases d' with
+      | zero =>
+        have hinit_nil : init = [] := List.eq_nil_of_length_eq_zero hinit_len
+        simp only [rowsToShape_shapePart, mid, hinit_nil, pieriInsertList]
+      | succ d'' =>
+        exact (findMinSkewRow_spec hstrip_prev).2.2.1 k
+          (lt_of_lt_of_le hk (hr_le_of_pos (Nat.succ_pos d'')))
     have hstrip_fin : IsHorizStrip (rowsToShape rows h) (rowsToShape fin.fst hfin_v) (d' + 1) := by
       refine ⟨fun i => ?_, fun i => ?_, by rw [hinc_sz, hstrip_prev.2.2]; omega⟩
       · by_cases hi : i = fin.snd.fst
-        · rw [hi, hinc_r]; exact le_trans (hstrip_prev.1 _) (Nat.le_succ _)
-        · rw [hinc_other i hi]; exact hstrip_prev.1 i
-      · by_cases hi : i + 1 = fin.snd.fst
         · rw [hi, hinc_r]
-          cases d' with
-          | zero =>
-            have hinit_nil : init = [] := List.eq_nil_of_length_eq_zero hinit_len
-            have hmid_eq : mid = rows := by simp only [mid, hinit_nil, pieriInsertList]
-            have hshape_mid : rowsToShape mid hmid_v = rowsToShape rows h := by
-              apply youngShape_ext; intro k; simp only [rowsToShape_shapePart, hmid_eq]
-            rw [hshape_mid]
-            have hfin_le := shapePart_antitone (rowsToShape fin.fst hfin_v)
-              (show i ≤ i + 1 from Nat.le_succ i)
-            rw [hi, hinc_r, hinc_other i (by omega), hshape_mid] at hfin_le
-            rw [← hi] at hfin_le ⊢
-            omega
-          | succ d'' =>
-            have hr_le := hr_le_of_pos (Nat.succ_pos d'')
-            have hmin_spec := findMinSkewRow_spec hstrip_prev
-            have hrow_i_eq : shapePart (rowsToShape rows h) i =
-                shapePart (rowsToShape mid hmid_v) i := hmin_spec.2.2.1 i (by omega)
-            have hfin_le := shapePart_antitone (rowsToShape fin.fst hfin_v)
-              (show i ≤ i + 1 from Nat.le_succ i)
-            rw [hi, hinc_r, hinc_other i (by omega), ← hrow_i_eq] at hfin_le
-            exact hfin_le
-        · rw [hinc_other (i + 1) hi]; exact hstrip_prev.2.1 i
+          exact le_trans (hstrip_prev.1 _) (Nat.le_succ _)
+        · rw [hinc_other i hi]
+          exact hstrip_prev.1 i
+      · by_cases hi : i + 1 = fin.snd.fst
+        · have hfin_le :=
+            shapePart_antitone (rowsToShape fin.fst hfin_v) (show i ≤ i + 1 from Nat.le_succ i)
+          rw [hi, hinc_r, hinc_other i (by omega), ← hmid_eq_rows_lt i (by omega)] at hfin_le
+          rwa [hi, hinc_r]
+        · rw [hinc_other (i + 1) hi]
+          exact hstrip_prev.2.1 i
     have hshape_eq : rowsToShape (pieriInsertList rows l) (pieriInsertList_valid l h) =
-        rowsToShape fin.fst hfin_v := by
-      apply youngShape_ext; intro k; simp only [rowsToShape_shapePart, hres_eq, fin, mid]
+        rowsToShape fin.fst hfin_v :=
+      youngShape_ext fun _ => by simp only [rowsToShape_shapePart, hres_eq, fin, mid]
     refine ⟨hshape_eq ▸ hstrip_fin, fun _ => ?_⟩
     rw [hshape_eq]
     have hmin_fin := findMinSkewRow_spec hstrip_fin
     have hr_le_min :
         fin.snd.fst ≤ findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) := by
       by_contra hgt
-      have hlt_r : findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) < fin.snd.fst :=
-        not_le.mp hgt
-      cases d' with
-      | zero =>
-        have hinit_nil : init = [] := List.eq_nil_of_length_eq_zero hinit_len
-        have hmid_eq : mid = rows := by simp only [mid, hinit_nil, pieriInsertList]
-        have hpart_eq := hinc_other _ (ne_of_lt hlt_r)
-        have hlt_spec := hmin_fin.2.1
-        rw [hpart_eq, rowsToShape_shapePart, rowsToShape_shapePart, hmid_eq] at hlt_spec
-        exact lt_irrefl _ hlt_spec
-      | succ d'' =>
-        have hr_le := hr_le_of_pos (Nat.succ_pos d'')
-        have hmin_prev_spec := findMinSkewRow_spec hstrip_prev
-        have heq_mid := hmin_prev_spec.2.2.1 _ (lt_of_lt_of_le hlt_r hr_le)
-        have hpart_eq := hinc_other _ (ne_of_lt hlt_r)
-        have hlt_spec := hmin_fin.2.1
-        rw [hpart_eq, ← heq_mid] at hlt_spec
-        exact lt_irrefl _ hlt_spec
+      have hlt_r := not_le.mp hgt
+      have hlt_spec := hmin_fin.2.1
+      rw [hinc_other _ (ne_of_lt hlt_r), ← hmid_eq_rows_lt _ hlt_r] at hlt_spec
+      exact lt_irrefl _ hlt_spec
     have hmin_le_r :
         findMinSkewRow (rowsToShape rows h) (rowsToShape fin.fst hfin_v) ≤ fin.snd.fst := by
       by_contra hgt
@@ -3435,90 +3386,126 @@ private theorem pieriUninsert_horiz_backward {m : ℕ} (lam : YoungShape) :
     rw [pieriInsertList_append, hl'_ins]
     exact hfin_eq
 
-/-- M. Pieri's (1893) horizontal rule over every commutative ring `R`. -/
-theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungShape) (d : ℕ) :
-    schurMvPoly R m lam * completeHomogMvPoly R m d =
-      ∑ mu ∈ (youngShapesOfSize (shapeSize lam + d)).filter (fun mu => IsHorizStrip lam mu d),
+private theorem schurMvPoly_mul_sum_eq_sum_strip {α : Type*} (R : Type u) [CommRing R]
+    (m : ℕ) (lam : YoungShape) (d : ℕ) (S : Finset α) (toList : α → List (Fin m))
+    (monom : α → MvPolynomial (Fin m) R) (IsStrip : YoungShape → YoungShape → ℕ → Prop)
+    [DecidablePred fun mu => IsStrip lam mu d] (rel : Fin m → Fin m → Prop)
+    (findRow : YoungShape → YoungShape → ℕ)
+    (hspec : ∀ x ∈ S, (toList x).length = d ∧ (toList x).Pairwise rel ∧
+      monom x = MvPolynomial.monomial
+        (Finsupp.equivFunOnFinite.symm fun a : Fin m => (toList x).count a) 1)
+    (hinj_list : ∀ x₁ ∈ S, ∀ x₂ ∈ S, toList x₁ = toList x₂ → x₁ = x₂)
+    (hfwd : ∀ (k : ℕ) (rows : List (List (Fin m))) (h : IsValidRows rows)
+      (l : List (Fin m)) (hlen : l.length = k), l.Pairwise rel →
+      let res := pieriInsertList rows l
+      let hv := pieriInsertList_valid l h
+      (IsStrip (rowsToShape rows h) (rowsToShape res hv) k ∧
+        shapeSize (rowsToShape res hv) = shapeSize (rowsToShape rows h) + k) ∧
+      (∀ (hk : 0 < k),
+        (pieriInsert (pieriInsertList rows l.dropLast)
+          (l.getLast (List.ne_nil_of_length_pos (hlen ▸ hk)))).snd.fst =
+          findRow (rowsToShape rows h) (rowsToShape res hv)))
+    (hbwd : ∀ (rows : List (List (Fin m))) (h : IsValidRows rows),
+      IsStrip lam (rowsToShape rows h) d →
+      ∃ (base : List (List (Fin m))) (hb : IsValidRows base) (x : α),
+        x ∈ S ∧ rowsToShape base hb = lam ∧ pieriInsertList base (toList x) = rows) :
+    schurMvPoly R m lam * ∑ x ∈ S, monom x =
+      ∑ mu ∈ (youngShapesOfSize (shapeSize lam + d)).filter (fun mu => IsStrip lam mu d),
         schurMvPoly R m mu := by
-  unfold schurMvPoly completeHomogMvPoly
+  unfold schurMvPoly
   rw [Finset.sum_mul]
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_sigma', Finset.sum_sigma']
   refine Finset.sum_bij
-    (fun (p : Σ _ : SemiStdYoungTab lam m, (Fin d → Fin m)) _ =>
-      let rows' := pieriInsertList (ssytToRows p.fst) (List.ofFn p.snd)
-      have hv' := pieriInsertList_valid (List.ofFn p.snd) (ssytToRows_valid p.fst)
+    (fun (p : Σ _ : SemiStdYoungTab lam m, α) _ =>
+      let rows' := pieriInsertList (ssytToRows p.fst) (toList p.snd)
+      have hv' := pieriInsertList_valid (toList p.snd) (ssytToRows_valid p.fst)
       ⟨rowsToShape rows' hv',
         rowsToSSYT (lam := rowsToShape rows' hv') rows' hv' (rowsToShape_parts rows' hv')⟩)
     ?_ ?_ ?_ ?_
   · intro p hp
     simp only [Finset.mem_sigma, Finset.mem_univ, and_true, Finset.mem_filter,
       mem_youngShapesOfSize_iff]
-    have hf_pw : (List.ofFn p.snd).Pairwise (· ≤ ·) :=
-      list_ofFn_pairwise_le (Finset.mem_filter.mp (Finset.mem_sigma.mp hp).2).2
-    have hstrip := (pieriInsertList_horiz_forward d (ssytToRows p.fst) (ssytToRows_valid p.fst)
-      (List.ofFn p.snd) (List.length_ofFn) hf_pw).1
-    have hshape_base : rowsToShape (ssytToRows p.fst) (ssytToRows_valid p.fst) = lam :=
-      youngShape_ext fun i => by
-        simp only [rowsToShape, shapePart, ssytToRows_length]
-    rw [hshape_base] at hstrip
-    exact ⟨hstrip.2.2, hstrip⟩
+    obtain ⟨hlen, hpw, _⟩ := hspec p.snd (Finset.mem_sigma.mp hp).2
+    have hst := (hfwd d (ssytToRows p.fst) (ssytToRows_valid p.fst) (toList p.snd) hlen hpw).1
+    rw [rowsToShape_ssytToRows] at hst
+    exact ⟨hst.2, hst.1⟩
   · intro p₁ hp₁ p₂ hp₂ hEq
-    have hrows_eq : pieriInsertList (ssytToRows p₁.fst) (List.ofFn p₁.snd) =
-        pieriInsertList (ssytToRows p₂.fst) (List.ofFn p₂.snd) := by
+    have hrows_eq : pieriInsertList (ssytToRows p₁.fst) (toList p₁.snd) =
+        pieriInsertList (ssytToRows p₂.fst) (toList p₂.snd) := by
       have hT_eq :=
         congrArg (fun q : Σ mu : YoungShape, SemiStdYoungTab mu m => ssytToRows q.snd) hEq
       simpa only [ssytToRows_rowsToSSYT] using hT_eq
-    have hpw1 := list_ofFn_pairwise_le (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₁).2).2
-    have hpw2 := list_ofFn_pairwise_le (Finset.mem_filter.mp (Finset.mem_sigma.mp hp₂).2).2
-    obtain ⟨hr_eq, hl_eq⟩ := pieriInsertList_inj_of_lastRow lam (· ≤ ·) findMinSkewRow
-      (fun d rows h l hlen hpw hd => (pieriInsertList_horiz_forward d rows h l hlen hpw).2 hd)
+    have hx₁ := (Finset.mem_sigma.mp hp₁).2
+    have hx₂ := (Finset.mem_sigma.mp hp₂).2
+    obtain ⟨hl1, hpw1, _⟩ := hspec p₁.snd hx₁
+    obtain ⟨hl2, hpw2, _⟩ := hspec p₂.snd hx₂
+    obtain ⟨hr_eq, hl_eq⟩ := pieriInsertList_inj_of_lastRow lam rel findRow
+      (fun k rows h l hlen hpw hk => (hfwd k rows h l hlen hpw).2 hk)
       d (ssytToRows p₁.fst) (ssytToRows p₂.fst)
-      (ssytToRows_valid p₁.fst) (ssytToRows_valid p₂.fst) (List.ofFn p₁.snd) (List.ofFn p₂.snd)
-      (youngShape_ext fun _ => by simp only [rowsToShape, shapePart, ssytToRows_length])
-      (youngShape_ext fun _ => by simp only [rowsToShape, shapePart, ssytToRows_length])
-      List.length_ofFn List.length_ofFn hpw1 hpw2 hrows_eq
+      (ssytToRows_valid p₁.fst) (ssytToRows_valid p₂.fst) (toList p₁.snd) (toList p₂.snd)
+      (rowsToShape_ssytToRows p₁.fst) (rowsToShape_ssytToRows p₂.fst)
+      hl1 hl2 hpw1 hpw2 hrows_eq
     have hT_eq : p₁.fst = p₂.fst := by
       rw [← rowsToSSYT_ssytToRows p₁.fst, ← rowsToSSYT_ssytToRows p₂.fst]
       congr 1
-    have hf_eq : p₁.snd = p₂.snd := List.ofFn_injective hl_eq
-    cases p₁; cases p₂; simp only at hT_eq hf_eq; subst hT_eq; subst hf_eq; rfl
+    have hx_eq : p₁.snd = p₂.snd := hinj_list p₁.snd hx₁ p₂.snd hx₂ hl_eq
+    exact Sigma.ext hT_eq (heq_of_eq hx_eq)
   · intro q hq
     simp only [Finset.mem_sigma, Finset.mem_filter, mem_youngShapesOfSize_iff,
       Finset.mem_univ, and_true] at hq
-    obtain ⟨base, hbase_v, l, hbase_eq, hl_len, hl_pw, hl_ins⟩ :=
-      pieriUninsert_horiz_backward lam d (ssytToRows q.snd) (ssytToRows_valid q.snd)
-        ((rowsToShape_ssytToRows q.snd).symm ▸ hq.2)
+    obtain ⟨base, hbase_v, x, hxS, hbase_eq, hl_ins⟩ :=
+      hbwd (ssytToRows q.snd) (ssytToRows_valid q.snd) ((rowsToShape_ssytToRows q.snd).symm ▸ hq.2)
     let T := rowsToSSYT base hbase_v
       ((rowsToShape_parts base hbase_v).trans (congrArg YoungShape.parts hbase_eq))
-    let f : Fin d → Fin m := fun i => l[i.val]'(hl_len.symm ▸ i.isLt)
-    have hofFn : List.ofFn f = l := List.ext_getElem (by rw [List.length_ofFn, hl_len])
-      fun i h1 h2 => by simp only [f, List.getElem_ofFn]
-    refine ⟨⟨T, f⟩, ?_, ?_⟩
-    · simp only [Finset.mem_sigma, Finset.mem_univ, true_and, Finset.mem_filter]
-      intro a b hab
-      rcases eq_or_lt_of_le hab with rfl | hlt
-      · exact le_rfl
-      · exact List.pairwise_iff_getElem.mp hl_pw a.val b.val _ _ hlt
-    · exact sigma_rowsToSSYT_surj_eq _
-        (by dsimp only [T]; rw [ssytToRows_rowsToSSYT, hofFn, hl_ins])
-  · intro p _
+    exact ⟨⟨T, x⟩, Finset.mem_sigma.mpr ⟨Finset.mem_univ _, hxS⟩,
+      sigma_rowsToSSYT_surj_eq _ (by dsimp only [T]; rw [ssytToRows_rowsToSSYT, hl_ins])⟩
+  · intro p hp
     dsimp only
     rw [prod_X_eq_monomial p.fst.val, prod_X_eq_monomial,
-      prod_X_finset_eq_monomial Finset.univ p.snd, MvPolynomial.monomial_mul_monomial, one_mul]
+      (hspec p.snd (Finset.mem_sigma.mp hp).2).2.2, MvPolynomial.monomial_mul_monomial, one_mul]
     apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
     ext a
     rw [Finsupp.add_apply, equivFunOnFinite_symm_apply, equivFunOnFinite_symm_apply,
       equivFunOnFinite_symm_apply, ssyt_count_eq_flatten_count p.fst a,
       ssyt_count_eq_flatten_count _ a, ssytToRows_rowsToSSYT,
-      pieriInsertList_count (List.ofFn p.snd) (ssytToRows p.fst) a]
-    congr 1
-    rw [List.ofFn_eq_map, List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
-      ← List.toFinset_card_of_nodup ((List.nodup_finRange d).filter _)]
-    congr 1
-    ext k
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset, List.mem_filter,
-      List.mem_finRange, Function.comp_apply, beq_iff_eq]
+      pieriInsertList_count (toList p.snd) (ssytToRows p.fst) a]
+
+/-- M. Pieri's (1893) horizontal rule over every commutative ring `R`. -/
+theorem pieri_horizontal_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungShape) (d : ℕ) :
+    schurMvPoly R m lam * completeHomogMvPoly R m d =
+      ∑ mu ∈ (youngShapesOfSize (shapeSize lam + d)).filter (fun mu => IsHorizStrip lam mu d),
+        schurMvPoly R m mu := by
+  unfold completeHomogMvPoly
+  refine schurMvPoly_mul_sum_eq_sum_strip R m lam d _ List.ofFn
+    (fun f => ∏ i : Fin d, (MvPolynomial.X (f i) : MvPolynomial (Fin m) R))
+    IsHorizStrip (· ≤ ·) findMinSkewRow (fun f hf => ?_)
+    (fun _ _ _ _ h => List.ofFn_injective h)
+    (fun k rows h l hlen hpw => by
+      obtain ⟨h1, h2⟩ := pieriInsertList_horiz_forward k rows h l hlen hpw
+      exact ⟨⟨h1, h1.2.2⟩, h2⟩)
+    (fun rows h hstrip => by
+      obtain ⟨base, hbase_v, l, hbase_eq, hl_len, hl_pw, hl_ins⟩ :=
+        pieriUninsert_horiz_backward lam d rows h hstrip
+      let f : Fin d → Fin m := fun i => l[i.val]'(hl_len.symm ▸ i.isLt)
+      have hofFn : List.ofFn f = l := List.ext_getElem (by rw [List.length_ofFn, hl_len])
+        fun i _ _ => by simp only [f, List.getElem_ofFn]
+      refine ⟨base, hbase_v, f, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun a b hab => ?_⟩,
+        hbase_eq, hofFn.symm ▸ hl_ins⟩
+      rcases eq_or_lt_of_le hab with rfl | hlt
+      · exact le_rfl
+      · exact List.pairwise_iff_getElem.mp hl_pw a.val b.val _ _ hlt)
+  refine ⟨List.length_ofFn, list_ofFn_pairwise_le (Finset.mem_filter.mp hf).2, ?_⟩
+  rw [prod_X_finset_eq_monomial Finset.univ f]
+  apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
+  ext a
+  rw [equivFunOnFinite_symm_apply, equivFunOnFinite_symm_apply, List.ofFn_eq_map,
+    List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((List.nodup_finRange d).filter _)]
+  congr 1
+  ext k
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset, List.mem_filter,
+    List.mem_finRange, Function.comp_apply, beq_iff_eq]
 
 /-! ##### Vertical Pieri bijection and theorem -/
 
@@ -3741,86 +3728,31 @@ theorem pieri_vertical_schur (R : Type u) [CommRing R] (m : ℕ) (lam : YoungSha
     schurMvPoly R m lam * elemSymmMvPoly R m d =
       ∑ mu ∈ (youngShapesOfSize (shapeSize lam + d)).filter (fun mu => IsVertStrip lam mu d),
         schurMvPoly R m mu := by
-  unfold schurMvPoly elemSymmMvPoly
-  rw [Finset.sum_mul]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_sigma', Finset.sum_sigma']
-  refine Finset.sum_bij
-    (fun (p : Σ _ : SemiStdYoungTab lam m, Finset (Fin m)) _ =>
-      let rows' := pieriInsertList (ssytToRows p.fst) (p.snd.sort (· ≥ ·))
-      have hv' := pieriInsertList_valid (p.snd.sort (· ≥ ·)) (ssytToRows_valid p.fst)
-      ⟨rowsToShape rows' hv',
-        rowsToSSYT (lam := rowsToShape rows' hv') rows' hv' (rowsToShape_parts rows' hv')⟩)
-    ?_ ?_ ?_ ?_
-  · intro p hp
-    simp only [Finset.mem_sigma, Finset.mem_univ, and_true, Finset.mem_filter,
-      mem_youngShapesOfSize_iff]
-    have hcard : p.snd.card = d := (Finset.mem_powersetCard.mp (Finset.mem_sigma.mp hp).2).2
-    obtain ⟨hlen, hpw, _⟩ := finset_sort_ge_spec p.snd hcard
-    have hstrip := (pieriInsertList_vert_forward d (ssytToRows p.fst) (ssytToRows_valid p.fst)
-      (p.snd.sort (· ≥ ·)) hlen hpw).1
-    rw [rowsToShape_ssytToRows] at hstrip
-    exact ⟨hstrip.2, hstrip⟩
-  · intro p₁ hp₁ p₂ hp₂ hEq
-    have hrows_eq : pieriInsertList (ssytToRows p₁.fst) (p₁.snd.sort (· ≥ ·)) =
-        pieriInsertList (ssytToRows p₂.fst) (p₂.snd.sort (· ≥ ·)) := by
-      have hT_eq :=
-        congrArg (fun q : Σ mu : YoungShape, SemiStdYoungTab mu m => ssytToRows q.snd) hEq
-      simpa only [ssytToRows_rowsToSSYT] using hT_eq
-    obtain ⟨hl1, hpw1, _⟩ :=
-      finset_sort_ge_spec p₁.snd (Finset.mem_powersetCard.mp (Finset.mem_sigma.mp hp₁).2).2
-    obtain ⟨hl2, hpw2, _⟩ :=
-      finset_sort_ge_spec p₂.snd (Finset.mem_powersetCard.mp (Finset.mem_sigma.mp hp₂).2).2
-    obtain ⟨hr_eq, hl_eq⟩ := pieriInsertList_inj_of_lastRow lam (· > ·) findMaxSkewRow
-      (fun d rows h l hlen hpw hd => (pieriInsertList_vert_forward d rows h l hlen hpw).2 hd)
-      d (ssytToRows p₁.fst) (ssytToRows p₂.fst)
-      (ssytToRows_valid p₁.fst) (ssytToRows_valid p₂.fst)
-      (p₁.snd.sort (· ≥ ·)) (p₂.snd.sort (· ≥ ·))
-      (rowsToShape_ssytToRows p₁.fst) (rowsToShape_ssytToRows p₂.fst)
-      hl1 hl2 hpw1 hpw2 hrows_eq
-    have hT_eq : p₁.fst = p₂.fst := by
-      rw [← rowsToSSYT_ssytToRows p₁.fst, ← rowsToSSYT_ssytToRows p₂.fst]
-      congr 1
-    have hs_eq : p₁.snd = p₂.snd := by
-      ext a
-      rw [← Finset.mem_sort (· ≥ ·), ← Finset.mem_sort (· ≥ ·), hl_eq]
-    cases p₁; cases p₂; simp only at hT_eq hs_eq; subst hT_eq; subst hs_eq; rfl
-  · intro q hq
-    simp only [Finset.mem_sigma, Finset.mem_filter, mem_youngShapesOfSize_iff,
-      Finset.mem_univ, and_true] at hq
-    obtain ⟨base, hbase_v, l, hbase_eq, hl_len, hl_pw, hl_ins⟩ :=
-      pieriUninsert_vert_backward lam d (ssytToRows q.snd) (ssytToRows_valid q.snd)
-        ((rowsToShape_ssytToRows q.snd).symm ▸ hq.2)
-    let T := rowsToSSYT base hbase_v
-      ((rowsToShape_parts base hbase_v).trans (congrArg YoungShape.parts hbase_eq))
-    obtain ⟨hsort_eq, hcard_eq⟩ := list_sort_ge_toFinset l hl_pw
-    refine ⟨⟨T, l.toFinset⟩, ?_, ?_⟩
-    · simp only [Finset.mem_sigma, Finset.mem_univ, true_and, Finset.mem_powersetCard]
-      exact ⟨Finset.subset_univ _, hcard_eq.trans hl_len⟩
-    · exact sigma_rowsToSSYT_surj_eq _
-        (by dsimp only [T]; rw [ssytToRows_rowsToSSYT, hsort_eq, hl_ins])
-  · intro p hp
-    dsimp only
-    have hcard : p.snd.card = d := (Finset.mem_powersetCard.mp (Finset.mem_sigma.mp hp).2).2
-    obtain ⟨_, _, hcnt⟩ := finset_sort_ge_spec p.snd hcard
-    rw [prod_X_eq_monomial p.fst.val, prod_X_eq_monomial,
-      prod_X_finset_eq_monomial p.snd (fun x => x), MvPolynomial.monomial_mul_monomial, one_mul]
-    apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
-    ext a
-    rw [Finsupp.add_apply, equivFunOnFinite_symm_apply, equivFunOnFinite_symm_apply,
-      equivFunOnFinite_symm_apply, ssyt_count_eq_flatten_count p.fst a,
-      ssyt_count_eq_flatten_count _ a, ssytToRows_rowsToSSYT,
-      pieriInsertList_count (p.snd.sort (· ≥ ·)) (ssytToRows p.fst) a, hcnt a]
-    congr 1
-    by_cases ha : a ∈ p.snd
-    · have hfilt : (p.snd.filter fun c => c = a) = {a} := by
-        ext x; simp only [Finset.mem_filter, Finset.mem_singleton]
-        exact ⟨fun h => h.2, fun h => h.symm ▸ ⟨ha, rfl⟩⟩
-      rw [hfilt, Finset.card_singleton, ite_eq_left_iff.mpr fun h => absurd ha h]
-    · have hfilt : (p.snd.filter fun c => c = a) = ∅ := by
-        ext x; simp only [Finset.mem_filter, Finset.notMem_empty, iff_false]
-        exact fun h => ha (h.2 ▸ h.1)
-      rw [hfilt, Finset.card_empty, ite_eq_right_iff.mpr fun h => absurd h ha]
+  unfold elemSymmMvPoly
+  refine schurMvPoly_mul_sum_eq_sum_strip R m lam d _ (fun s => s.sort (· ≥ ·))
+    (fun s => ∏ i ∈ s, (MvPolynomial.X i : MvPolynomial (Fin m) R))
+    IsVertStrip (· > ·) findMaxSkewRow (fun s hs => ?_)
+    (fun s₁ _ s₂ _ h => Finset.ext fun a => by
+      rw [← Finset.mem_sort (· ≥ ·), ← Finset.mem_sort (· ≥ ·), h])
+    (fun k rows h l hlen hpw => by
+      obtain ⟨h1, h2⟩ := pieriInsertList_vert_forward k rows h l hlen hpw
+      exact ⟨⟨h1, h1.2⟩, h2⟩)
+    (fun rows h hstrip => by
+      obtain ⟨base, hbase_v, l, hbase_eq, hl_len, hl_pw, hl_ins⟩ :=
+        pieriUninsert_vert_backward lam d rows h hstrip
+      obtain ⟨hsort_eq, hcard_eq⟩ := list_sort_ge_toFinset l hl_pw
+      exact ⟨base, hbase_v, l.toFinset,
+        Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hcard_eq.trans hl_len⟩,
+        hbase_eq, hsort_eq.symm ▸ hl_ins⟩)
+  obtain ⟨hlen, hpw, hcnt⟩ := finset_sort_ge_spec s (Finset.mem_powersetCard.mp hs).2
+  refine ⟨hlen, hpw, ?_⟩
+  rw [prod_X_finset_eq_monomial s (fun x => x)]
+  apply congrArg (fun e => MvPolynomial.monomial e (1 : R))
+  ext a
+  rw [equivFunOnFinite_symm_apply, equivFunOnFinite_symm_apply, hcnt a]
+  by_cases ha : a ∈ s
+  · simp [Finset.filter_eq', ha]
+  · simp [Finset.filter_eq', ha]
 
 /-- Dominance partial order `mu ⊴ lam` (`mu` is dominated by `lam`) on Young shapes of equal
 size. -/
@@ -3866,81 +3798,56 @@ theorem kostkaNum_diag_and_dominatedBy (lam mu : YoungShape) :
       intro k
       let S_lt := Finset.univ.filter fun c : YoungBox lam => (T c).val < k
       let S_row := Finset.univ.filter fun c : YoungBox lam => c.val.fst < k
-      have hsub : S_lt ⊆ S_row := by
-        intro c hc
+      have hsub : S_lt ⊆ S_row := fun c hc => by
         simp only [S_lt, S_row, Finset.mem_filter, Finset.mem_univ, true_and] at hc ⊢
         exact lt_of_le_of_lt (ssyt_row_le_val hssyt c) hc
       have hcard_lt : S_lt.card = ∑ i ∈ Finset.range k, shapePart mu i := by
-        have hpart : S_lt = (Finset.univ.filter fun a : Fin mu.parts.length => a.val < k).biUnion
-            fun a => Finset.univ.filter fun c : YoungBox lam => T c = a := by
-          ext c
-          simp only [S_lt, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion]
-          exact ⟨fun h => ⟨T c, h, rfl⟩, fun ⟨a, ha, hEq⟩ => hEq ▸ ha⟩
-        rw [hpart, Finset.card_biUnion]
-        · have hsum_fin : (∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k,
-              (Finset.univ.filter fun c : YoungBox lam => T c = a).card) =
-              ∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k,
-                shapePart mu a.val :=
-            Finset.sum_congr rfl fun a _ => hwt a
-          rw [hsum_fin]
-          have hrange : (∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k,
-              shapePart mu a.val) =
-              ∑ i ∈ Finset.range (min k mu.parts.length), shapePart mu i := by
-            refine Finset.sum_bij (fun a _ => a.val) ?_ ?_ ?_ (fun _ _ => rfl)
-            · intro a ha
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha
-              rw [Finset.mem_range]; exact lt_min ha a.isLt
-            · intro _ _ _ _ h; exact Fin.ext h
-            · intro i hi
+        rw [Finset.card_eq_sum_card_fiberwise (f := T)
+          (t := Finset.univ.filter fun a : Fin mu.parts.length => a.val < k)
+          (fun c hc => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hc).2⟩)]
+        have hsum_fin : (∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k,
+            (S_lt.filter fun c => T c = a).card) =
+            ∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k, shapePart mu a.val :=
+          Finset.sum_congr rfl fun a ha => by
+            have hfeq : (S_lt.filter fun c => T c = a) =
+                Finset.univ.filter fun c : YoungBox lam => T c = a := by
+              ext c
+              simp only [S_lt, Finset.mem_filter, Finset.mem_univ, true_and]
+              exact ⟨fun h => h.2, fun h => ⟨h ▸ (Finset.mem_filter.mp ha).2, h⟩⟩
+            rw [hfeq, hwt a]
+        rw [hsum_fin]
+        have hrange : (∑ a ∈ Finset.univ.filter fun a : Fin mu.parts.length => a.val < k,
+            shapePart mu a.val) =
+            ∑ i ∈ Finset.range (min k mu.parts.length), shapePart mu i := by
+          refine Finset.sum_bij (fun a _ => a.val)
+            (fun a ha => Finset.mem_range.mpr (lt_min (Finset.mem_filter.mp ha).2 a.isLt))
+            (fun _ _ _ _ h => Fin.ext h)
+            (fun i hi => by
               rw [Finset.mem_range, lt_min_iff] at hi
-              exact ⟨⟨i, hi.2⟩, by
-                simp only [Finset.mem_filter, Finset.mem_univ, true_and]; exact hi.1, rfl⟩
-          rw [hrange]
-          refine Finset.sum_subset (Finset.range_mono (min_le_left k mu.parts.length))
-            fun i hi1 hi2 => ?_
-          rw [Finset.mem_range] at hi1 hi2
-          exact shapePart_eq_zero_of_ge mu (by omega)
-        · intro a₁ _ a₂ _ hne'
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro c hc1 hc2
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc1 hc2
-          exact hne' (hc1.symm.trans hc2)
+              exact ⟨⟨i, hi.2⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi.1⟩, rfl⟩)
+            (fun _ _ => rfl)
+        rw [hrange]
+        refine Finset.sum_subset (Finset.range_mono (min_le_left k mu.parts.length))
+          fun i hi1 hi2 => shapePart_eq_zero_of_ge mu (by
+            rw [Finset.mem_range] at hi1 hi2
+            omega)
       have hcard_row : S_row.card = ∑ i ∈ Finset.range k, shapePart lam i := by
-        have hpart : S_row = (Finset.range k).biUnion fun i =>
+        rw [Finset.card_eq_sum_card_fiberwise (f := fun c : YoungBox lam => c.val.fst)
+          (t := Finset.range k) (fun c hc => Finset.mem_range.mpr (Finset.mem_filter.mp hc).2)]
+        refine Finset.sum_congr rfl fun i hi => ?_
+        have hfeq : (S_row.filter fun c : YoungBox lam => c.val.fst = i) =
             Finset.univ.filter fun c : YoungBox lam => c.val.fst = i := by
           ext c
-          simp only [S_row, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-            Finset.mem_range]
-          exact ⟨fun h => ⟨c.val.fst, h, rfl⟩, fun ⟨i, hi, hEq⟩ => hEq ▸ hi⟩
-        rw [hpart, Finset.card_biUnion]
-        · exact Finset.sum_congr rfl fun i _ => card_youngBox_row_eq i
-        · intro i₁ _ i₂ _ hne'
-          dsimp only [Function.onFun]
-          rw [Finset.disjoint_left]
-          intro c hc1 hc2
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc1 hc2
-          exact hne' (hc1.symm.trans hc2)
+          simp only [S_row, Finset.mem_filter, Finset.mem_univ, true_and]
+          exact ⟨fun h => h.2, fun h => ⟨h ▸ Finset.mem_range.mp hi, h⟩⟩
+        rw [hfeq, card_youngBox_row_eq i]
       rw [← hcard_lt, ← hcard_row]
       exact Finset.card_le_card hsub
     refine ⟨?_, hprefix⟩
     have hcard_tot : shapeSize lam = ∑ a : Fin mu.parts.length,
         (Finset.univ.filter fun c : YoungBox lam => T c = a).card := by
-      rw [← card_youngCells lam, ← Fintype.card_coe]
-      have huniv : (Finset.univ : Finset (YoungBox lam)) =
-          Finset.univ.biUnion fun a : Fin mu.parts.length =>
-            Finset.univ.filter fun c : YoungBox lam => T c = a := by
-        ext c
-        simp only [Finset.mem_univ, Finset.mem_biUnion, Finset.mem_filter, true_and, true_iff]
-        exact ⟨T c, rfl⟩
-      rw [← Finset.card_univ]
-      conv_lhs => rw [huniv]
-      exact Finset.card_biUnion fun a₁ _ a₂ _ hne' => by
-        dsimp only [Function.onFun]
-        rw [Finset.disjoint_left]
-        intro c hc1 hc2
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hc1 hc2
-        exact hne' (hc1.symm.trans hc2)
+      rw [← card_youngCells lam, ← Fintype.card_coe, ← Finset.card_univ]
+      exact Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _
     have hmu_tot : shapeSize mu = ∑ a : Fin mu.parts.length, shapePart mu a.val := by
       rw [shapeSize_eq_sum_range mu le_rfl]
       exact (Fin.sum_univ_eq_sum_range (shapePart mu) mu.parts.length).symm

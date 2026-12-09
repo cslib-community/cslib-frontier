@@ -46,16 +46,6 @@ open Cslib.Crypto.PRF (boundedBlockWordValid nonemptyBlockWordValid
   boundedBlockWordValid_blockCount_le)
 open scoped NNReal
 
-private theorem cbcMacFamily_extend_of_lpBlockValid (family : List Bool → List Bool → List Bool)
-    {ℓ : ℕ → ℕ} {n : ℕ} {key left right block : List Bool} (hn : 0 < n)
-    (hKey : key.length = n) (hLeft : boundedBlockWordValid id ℓ n left = true)
-    (hRight : boundedBlockWordValid id ℓ n right = true) (hBlock : block.length = n)
-    (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
-    cbcMacFamily family key (left ++ block) = cbcMacFamily family key (right ++ block) := by
-  simp only [cbcMacFamily, hKey] at hEq ⊢
-  rw [cbcMacWord_append_block family hn key (boundedBlockWordValid_spec.mp hLeft).1 hBlock,
-    cbcMacWord_append_block family hn key (boundedBlockWordValid_spec.mp hRight).1 hBlock, hEq]
-
 namespace UHF
 
 /-- Compose the prefix-free batch collision wrapper with the base-PRF reduction for CBC-MAC
@@ -116,7 +106,10 @@ theorem succProbability_multiQueryGame_cbcMac_le
     (cbcMacFamily family) guessBatch n (ℓ n) hBudget
     (fun _ hw => boundedBlockWordValid_blockCount_le hw) (Nat.lt_of_not_ge hSmallAlphabet)
     (PRF.nonemptyBlockWordValid_append (width := id) hn)
-    (cbcMacFamily_extend_of_lpBlockValid family hn)
+    (fun hk hl hr _ heq => by
+      subst n
+      exact cbcMacFamily_append_congr family
+        (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 heq)
   have hCBC := advantage_cbcMac_le hlen (fun k => ℓ k + 1) batch
     (isQueryBounded_prefixFreeBatchReduction id id Q (boundedBlockWordValid id ℓ) guessBatch n [])
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n

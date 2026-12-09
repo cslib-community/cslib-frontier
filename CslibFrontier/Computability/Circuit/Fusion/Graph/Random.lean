@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Fusion.Encoding
 public import CslibFrontier.Computability.Circuit.Fusion.Graph
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.NormNum
@@ -140,17 +140,13 @@ theorem random_cover_complexity {N : ℕ} (hN : 16 ≤ N) :
       ((PMF.uniformOfFintype (Set (Fin N × Fin N))).toOuterMeasure
         {graph | ((N / 16 : ℕ) : ℕ∞) < pairCoverComplexity graph sources ∧
           pairCoverComplexity graph sources ≤ N}).toReal := by
-  have h := PMF.toOuterMeasure_toReal_add_compl
-    (PMF.uniformOfFintype (Set (Fin N × Fin N)))
-    {graph | pairCoverComplexity graph sources ≤ (N / 16 : ℕ)}
   have heq : ({graph : Set (Fin N × Fin N) |
       pairCoverComplexity graph sources ≤ (N / 16 : ℕ)}ᶜ) =
       {graph | ((N / 16 : ℕ) : ℕ∞) < pairCoverComplexity graph sources ∧
         pairCoverComplexity graph sources ≤ N} := by
     ext graph
     simpa [not_le] using fun _ => pairCoverComplexity_le_card graph
-  rw [heq] at h
-  have hb := smallCoverProbability_le_half_pow hN
-  linarith [show smallCoverProbability N (N / 16) + _ = 1 from h]
+  rw [← heq, PMF.toOuterMeasure_toReal_compl]
+  exact sub_le_sub_left (smallCoverProbability_le_half_pow hN) 1
 
 end Cslib.Circuits.Fusion.Graph

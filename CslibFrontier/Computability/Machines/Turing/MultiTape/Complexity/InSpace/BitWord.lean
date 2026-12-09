@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
@@ -21,7 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachin
 
 Budget-preserving `fun_prop` rules for words of bits held in registers: a test of every bit, the
 binary counter `Cslib.BitString.increment`, the word that repeats a bit to a width given in unary,
-the value of a word, concatenation and a unary number in binary. Each costs space linear in its
+the value of a word and a unary number in binary (bit-word concatenation `budget_bitsAppend` is
+re-exported from `InSpace.FunPropFinite`). Each costs space linear in its
 arguments, which the caller's certificates already pay for, so a body of
 `Turing.MultiTapeTM.ComputableInSpace.loopWith` or
 `Turing.MultiTapeTM.ComputableInSpace.recWith` that steps a counter or compares stored words is
@@ -36,9 +37,7 @@ composed by `space` without a hand-written certificate. Stored words are compare
 * `Turing.MultiTapeTM.ComputableInSpace.budget_bitsReplicate`: the word that repeats a bit, such
   as the words of zeros and of ones.
 * `Turing.MultiTapeTM.ComputableInSpace.budget_ofBits`: the value of a word.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_bitsAppend`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_unaryToNat`: concatenation, and a unary number in
-  binary.
+* `Turing.MultiTapeTM.ComputableInSpace.budget_unaryToNat`: a unary number in binary.
 -/
 
 namespace Turing.MultiTapeTM
@@ -81,13 +80,6 @@ theorem budget_bitsReplicate (b : Bool) {n : α → ℕ}
 theorem budget_ofBits {l : α → List Bool} (hl : ComputableInSpace l encIn encBits Bs) :
     ComputableInSpace (fun x => ofBits (l x)) encIn encNat Bs :=
   budget_comp_linear (of_inO ComputableInO.bitsToNat) hl
-
-/-- The concatenation of two words, within the budget. -/
-@[fun_prop]
-theorem budget_bitsAppend {l₁ l₂ : α → List Bool} (h₁ : ComputableInSpace l₁ encIn encBits Bs)
-    (h₂ : ComputableInSpace l₂ encIn encBits Bs) :
-    ComputableInSpace (fun x => l₁ x ++ l₂ x) encIn encBits Bs :=
-  (h₁.append h₂ fun _ => rfl).weaken (.add (.refl _) (.refl _))
 
 /-- A number given in unary, in binary, within the budget. -/
 @[fun_prop]

@@ -350,24 +350,17 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
       (∀ a, ¬ ((offBase ≤ a ∧ a < offBase + N + 1) ∨ (degBase ≤ a ∧ a < degBase + N)) →
         y.mem a = x.mem a) ∧
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixSumCode, hc0, hoffB]
-  refine WP.loop_count (N := N) (T := 7)
+  wram_loop_count
     (fun k y => y.regs pReg = csrOffset targetAdj k ∧
       (∀ u ≤ k, y.mem (offBase + u) = csrOffset targetAdj u) ∧
       (∀ u : Fin N, y.mem (degBase + u.val) =
         if u.val < k then csrOffset targetAdj (u.val + 1) else (targetAdj u).length) ∧
       (∀ a, ¬ ((offBase ≤ a ∧ a ≤ offBase + k) ∨ (degBase ≤ a ∧ a < degBase + k)) →
         y.mem a = x.mem a))
-    (by decide) (by wram_simp [hL]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · refine ⟨by wram_simp [csrOffset_zero], fun u hu => ?_, fun u => ?_, fun a ha => ?_⟩
-    · wram_simp at hu ⊢
-      simp [Nat.le_zero.mp hu]
-    · wram_simp
-      exact hdeg u
-    · wram_simp
+    limit N cost 7 [hL, csrOffset_zero]
+  · exact ⟨fun u hu => by simp [Nat.le_zero.mp hu], hdeg, fun a ha => by wram_simp⟩
   · rintro k hlt v m hk ⟨hy_p, hy_off, hy_deg, hy_out⟩
-    wram_simp at hk hy_p hy_off hy_deg hy_out
     have hdeg_k : m (degBase + k) = (targetAdj ⟨k, hlt⟩).length := by
       simpa using hy_deg ⟨k, hlt⟩
     have hoff_succ := csrOffset_succ targetAdj hlt
@@ -389,7 +382,6 @@ theorem prefixSumCode_spec {N w : ℕ} (targetAdj : Fin N → List (Fin N))
     · update_simp
       wram_simp [hy_out a (by omega)]
   · rintro v m _ ⟨-, hy_off, hy_deg, hy_out⟩
-    wram_simp at hy_off hy_deg hy_out ⊢
     refine ⟨by omega, hy_off, fun u => by simpa [u.isLt] using hy_deg u,
       fun a ha => hy_out a (by omega), fun r hr => ?_⟩
     have hpb : prefixSumBody.Preserves r := by revert r hr; decide +kernel

@@ -338,9 +338,6 @@ private theorem computableInPolyTime_circuitBlock :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × Bool) × Bool => circuitBlock q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) encBool) encBool) (encList encGate) := by
-  have _ : ComputableInPolyTime (fun q : ((ℕ × ℕ) × Bool) × Bool => q.1.1.1)
-      (encProd (encProd (encProd encUnary encUnary) encBool) encBool) encNat :=
-    unary_to_binary.comp (by polytime)
   polytime [circuitBlock]
 
 /-- Writing the gates of the circuit of a formula is polynomial-time. -/
@@ -357,12 +354,12 @@ private theorem computableInPolyTime_circuitGates :
 to the binary encoding `encCircuit 1` of circuits. -/
 theorem computableInPolyTime_toCircuit :
     ComputableInPolyTime toCircuit encCNF (encCircuit 1) := by
-  have hout := unary_to_binary.comp (by polytime : ComputableInPolyTime
-    (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encUnary)
-  refine ((?_ : ComputableInPolyTime (fun φ => φ.vars.length) encCNF encUnary).prod
-    (computableInPolyTime_circuitGates.prod (cons' hout (const [])))).of_enc_eq
+  refine ((by polytime : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary).prod
+    (computableInPolyTime_circuitGates.prod
+      (cons' (by polytime : ComputableInPolyTime
+        (fun φ : CNF ℕ => φ.vars.length + 3 * (circuitSteps φ).length + 2) encCNF encNat)
+        (const [])))).of_enc_eq
     fun φ => by rw [encCircuit_apply, code_toCircuit]; rfl
-  polytime
 
 /-- **`SAT` reduces to `CircuitSAT`** in polynomial time. -/
 theorem polyTimeReducible_CircuitSAT : PolyTimeReducible encCNF (encCircuit 1) SAT CircuitSAT :=

@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Foundations.Probability.Gaussian.BorellOneDim
 import CslibFrontier.Foundations.Probability.Gaussian.NoiseOperator
 import CslibFrontier.Foundations.Probability.Multilinear.Bonami
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Majority Is Stablest Theorem
@@ -435,10 +436,7 @@ private theorem integral_multilinearEval_mul {ι : Type*} [Fintype ι]
       (fun _ => hasInvarianceMoments_gaussianReal),
     integral_multilinearEval_sq_of_hasInvarianceMoments _
       (fun _ => hasInvarianceMoments_gaussianReal)]
-  rw [← sum_sub_distrib, sum_div]
-  refine sum_congr rfl fun S _ => ?_
-  simp only [Pi.add_apply, Pi.sub_apply]
-  ring
+  sum_ring [Pi.add_apply, Pi.sub_apply]
 
 private theorem gaussianNoiseStability_multilinearEval {ι : Type*} [Fintype ι]
     {ρ : ℝ} (hρ : |ρ| ≤ 1) (c : Finset ι → ℝ) :
@@ -449,9 +447,9 @@ private theorem gaussianNoiseStability_multilinearEval {ι : Type*} [Fintype ι]
     funext z
     rw [show multilinearEval c = fun x => ∑ k ∈ univ, c k * ∏ i ∈ k, x i from
       funext (multilinearEval_def c), gaussianNoiseOp_sum_mul_prod, multilinearEval_def]
-    exact sum_congr rfl fun S _ => by ring
+    sum_ring
   rw [hop, integral_multilinearEval_mul]
-  exact sum_congr rfl fun S _ => by ring
+  sum_ring
 
 private theorem abs_gaussianNoiseStability_sub_le {ι : Type*} [Fintype ι]
     {ρ : ℝ} (hρ : |ρ| ≤ 1) {F H : (ι → ℝ) → ℝ} (hF : MemLp F 2 (γ ι))

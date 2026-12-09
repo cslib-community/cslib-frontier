@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -438,16 +439,13 @@ private theorem runFcom_pure {α : Type} (C a sf) :
     runFcom (α := α) C (pure a) sf = PMF.pure (a, sf) := rfl
 private theorem runFcom_bind {α β : Type} (C p) (k : α → ProbOracleComp ComSpec β) (sf) :
     runFcom C (p >>= k) sf = (runFcom C p sf).bind fun x => runFcom C (k x.1) x.2 := by
-  unfold runFcom; rw [liftParty, OracleComp.interpret_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
+  erw [runFcom, liftParty_bind, Machine.closeEval_runFrom_bind]
+  rfl
 private theorem runFcom_sample {α : Type} (C) (p : ProbComp α) (sf) :
     runFcom C (ProbOracleComp.sample p) sf = p.eval.map (·, sf) := by
-  have hs : liftParty (NetQ := FcomNQ) (NetR := FcomNR)
-      (ProbOracleComp.sample (spec := ComSpec) p) = ProbOracleComp.sample p := by
-    simp only [liftParty, ProbOracleComp.interpret_sample]
-    exact (OracleComp.substitute_eq_interpret _ _).symm
-  unfold runFcom; rw [hs]; erw [Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]; rfl
+  erw [runFcom, liftParty_sample, Machine.runFrom_sample, Machine.closeEval_map,
+    Machine.closeEval_sample]
+  rfl
 private theorem runFcom_query (C i x sf) : runFcom C (ProbOracleComp.query (i, x)) sf =
     if i ∈ C then PMF.pure (none, sf) else ((fcom.onInput i x).run sf).eval := by
   have hq : liftParty (NetQ := FcomNQ) (NetR := FcomNR)
@@ -465,9 +463,8 @@ theorem runFcoin_pure {α : Type} (C : Finset (Fin 2)) (a : α) (sf : CoinTossSt
 /-- Evaluating a bind under `runFcoin` sequences state transitions across `PMF.bind`. -/
 theorem runFcoin_bind {α β : Type} (C : Finset (Fin 2)) (p : ProbOracleComp FcoinRoutedSpec α)
     (k : α → ProbOracleComp FcoinRoutedSpec β) (sf : CoinTossState) :
-    runFcoin C (p >>= k) sf = (runFcoin C p sf).bind fun x => runFcoin C (k x.1) x.2 := by
-  unfold runFcoin; rw [liftNet, Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind]; rfl
+    runFcoin C (p >>= k) sf = (runFcoin C p sf).bind fun x => runFcoin C (k x.1) x.2 :=
+  Machine.closeEval_runFrom_liftRightProgram_bind _ (corruptRouter C (fcoin.toProtocol 0 C)) p k sf
 
 /-- Evaluating a private random sample under `runFcoin` maps over its `PMF` without changing
 `sf`. -/

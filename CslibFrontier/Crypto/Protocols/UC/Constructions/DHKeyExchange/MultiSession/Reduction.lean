@@ -211,39 +211,6 @@ private def answerMultiTriples {F : DecodablePrimeOrderGroupFamily} {α : Type}
 
 /-! ### General `parFinLazy` bridging helpers -/
 
-private theorem eval_runFrom_eq_parFinLazy_comp_prob_inv_local {SID ιE α β : Type}
-    [DecidableEq SID] {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
-    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
-    (M₂ : Machine OracleSpec.empty E)
-    (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → M₂.State → Prop)
-    (hstep : ∀ s0 s1 s2, Inv s0 s1 s2 → ∀ q : ιE,
-      (∃ (p : ProbComp (E q × M₁.State)) (g : M₁.State → M₂.State),
-        (M₁.handle q).run s1 = ProbOracleComp.sample p ∧
-        Machine.closeEval ((M₂.handle q).run s2) = p.eval.map (fun y => (y.1, g y.2)) ∧
-        ∀ y ∈ p.eval.support, Inv s0 y.2 (g y.2)) ∨
-      (∃ (sid : SID) (f1 : α → E q × M₁.State) (f2 : α → M₂.State),
-        (M₁.handle q).run s1 =
-          ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
-            (fun a => pure (f1 a)) ∧
-        Machine.closeEval ((M₂.handle q).run s2) =
-          (Machine.closeEval (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).map
-            (fun y => ((f1 y.1).1, f2 y.1)) ∧
-        ∀ y ∈ (Machine.closeEval
-            (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).support,
-          Inv y.2 (f1 y.1).2 (f2 y.1)))
-    (cont : ProbOracleComp E β) (s0 : (SSP.parFinLazy fun _ : SID => M₀).State)
-    (s1 : M₁.State) (s2 : M₂.State) (hinv : Inv s0 s1 s2) :
-    (Machine.closeEval
-      ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
-        (fun x => x.1.1) =
-    (Machine.closeEval (M₂.runFrom cont s2)).map Prod.fst :=
-  eval_runFrom_eq_parFinLazy_comp_prob_inv M₁ M₂ Inv
-    (fun s0 s1 s2 h q => by
-      rcases hstep s0 s1 s2 h q with h1 | h2
-      · exact .inr (.inl h1)
-      · exact .inr (.inr h2))
-    cont s0 s1 s2 hinv
-
 private theorem closeEval_parFinLazy_unitResource_some {SID α : Type} [DecidableEq SID]
     (draw : ProbComp α) (sid : SID)
     (s0 : (SSP.parFinLazy fun _ : SID => dhUnitResource draw).State)
@@ -1111,11 +1078,11 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
         ((dhMultiMappedOracle F SID (dhTripleOfExps F d) d).runFrom cont [])
         (fun _ => none))).map (fun x => x.1.1) := by
   symm
-  refine eval_runFrom_eq_parFinLazy_comp_prob_inv_local
+  refine eval_runFrom_eq_parFinLazy_comp_prob_inv
     (M₀ := dhUnitResource (dhResolveExps F κ d none))
     (dhMultiMappedOracle F SID (dhTripleOfExps F d) d) (dhMultiRealMachine F gen SID κ ∅)
     (RealEmptyInv F κ d)
-    (fun s0 flMap s2 hinv q => by
+    (fun s0 flMap s2 hinv q => Or.inr (by
       rcases s2 with ⟨sm, auths⟩
       rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
       · cases inp with
@@ -1147,7 +1114,7 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
         · intro y hy
           supp_cases hy
           exact hinv
-      · exact realEmptyInv_duplex_step F gen κ d a s0 flMap sm auths hinv)
+      · exact realEmptyInv_duplex_step F gen κ d a s0 flMap sm auths hinv))
     cont (fun _ => none) [] ({ secParam := κ, desc := d, sessions := [] }, fun _ => none)
     { secEq := rfl, descEq := rfl, flagsEq := fun _ => ⟨rfl, rfl, rfl, rfl⟩,
       expsMatch := fun _ => ⟨rfl, fun _ => rfl, fun _ h => by simp at h⟩,
@@ -2681,10 +2648,10 @@ private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrd
         ((dhMultiIdealExpsOracle F SID κ d false).runFrom prog ([], []))
         (fun _ => none))).map (fun x => x.1.1) := by
   symm
-  refine eval_runFrom_eq_parFinLazy_comp_prob_inv_local
+  refine eval_runFrom_eq_parFinLazy_comp_prob_inv
     (M₀ := dhUnitResource (dhResolveExps F κ d none)) (dhMultiIdealExpsOracle F SID κ d false)
     (dhMultiIdealMachine F gen SID κ ∅) (IdealLazyInv1 F κ d)
-    (fun s0 s1 s2 hinv q => ?_) prog (fun _ => none) ([], [])
+    (fun s0 s1 s2 hinv q => Or.inr ?_) prog (fun _ => none) ([], [])
     ([], { secParam := κ, external := false, desc := d, sessions := [] })
     { simEq := rfl, secEq := rfl, extFalse := rfl, descEq := rfl,
       keEq := fun _ => rfl, expsMatch := fun _ => ⟨rfl, fun _ h => by simp at h⟩ }

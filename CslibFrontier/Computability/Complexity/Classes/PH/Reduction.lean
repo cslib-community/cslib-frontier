@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.Reduction.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Reduction and bounded-quantifier closure of the polynomial hierarchy
@@ -75,12 +74,8 @@ theorem PolyTimeReducible.mem_SigmaP (h : PolyTimeReducible enc encB A B) (hB : 
   refine ⟨ps.map (·.comp q),
     fun x => V (f x.1, truncateBlocks ps (encB (f x.1)).length (q.eval (enc x.1).length) x.2),
     by simp [hps], ?_, fun a => ?_⟩
-  · have hfst : ComputableInPolyTime (fun x : α × List Bool => f x.1) (encProd enc encBits) encB :=
-      hf.comp (fst enc encBits)
-    exact hV.comp (hfst.prod (computableInPolyTime_truncateBlocks ps
-      ((encoding_length encB).comp hfst)
-      ((unary_eval q).comp ((encoding_length enc).comp (fst enc encBits)))
-      (snd enc encBits)))
+  · have _ := @computableInPolyTime_truncateBlocks
+    polytime
   · rw [hAB a, hBV (f a)]
     simp only [List.map_map, Function.comp_def, Polynomial.eval_comp]
     exact (alternation_truncateBlocks (hq a) (P := fun w => V (f a, w) = true)).symm

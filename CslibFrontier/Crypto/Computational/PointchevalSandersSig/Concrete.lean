@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -373,10 +374,9 @@ theorem not_psSufCma_succWithin_of_rerand
     (hw : Within n₀ r₀ psRerandSufForger) (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin (psSufCmaGame P g₁) Within ε := by
   intro hsec
-  have hprob := hsec n₀ r₀ psRerandSufForger hw
-  rw [psSufCmaGame_psRerandSufForger_eq_pure_true (r := r) P hq hg₁] at hprob
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hprob
-  exact (not_le_of_gt hε) hprob
+  exact (not_le_of_gt hε) ((Game.succProbability_eq_one_iff.mpr
+    (psSufCmaGame_psRerandSufForger_eq_pure_true (r := r) P hq hg₁)).symm.trans_le
+    (hsec n₀ r₀ psRerandSufForger hw))
 
 end ForgerGames
 
@@ -427,10 +427,8 @@ theorem not_psEufCma_succWithin_of_zeroPair {q r : ℕ → ℕ} [∀ n, Fact (q 
       refine ⟨hg₁, ?_⟩
       simp [map_smul, hpair]
     simp [hv, freshMessage]
-  have hprob := hsec n₀ r₀ (psZeroPairForger g₁) hw
-  rw [hgame] at hprob
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hprob
-  exact (not_le_of_gt hε) hprob
+  exact (not_le_of_gt hε) ((Game.succProbability_eq_one_iff.mpr hgame).symm.trans_le
+    (hsec n₀ r₀ (psZeroPairForger g₁) hw))
 
 end SharpnessAndMalleabilityAttacks
 

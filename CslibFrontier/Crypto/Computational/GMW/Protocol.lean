@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Crypto.Computational.Commitment
-public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation -- shake: keep
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import Mathlib.Data.List.GetD
 
 /-!
@@ -693,27 +694,19 @@ theorem run_gmwProver_fst {α : Type} (generator : List Bool → List Bool) (s m
       let step := twoRoundStep (honestReply1 generator m φ state.2)
         (honestReply2 s φ state.2) q.2 state.1
       PMF.pure (step.1, (step.2, state.2))
-  have hmap := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_simulation P.respond oracle' relate
-      (fun q state => by
-        rcases state with ⟨st, _ | coins⟩ <;>
-          simp [P, gmwProver, relate, oracle', PMF.bind_map, Function.comp_def])
-      prog P.init
-  have hlhs : ((ProbOracleComp.runWith P.respond prog P.init).bind
-        (fun (a, s') => (relate s').map (a, ·))).map Prod.fst =
-      (P.run prog P.init).map Prod.fst := by
-    have hconst (x : α × P.State) : PMF.map (fun _ => x.1) (relate x.2) = PMF.pure x.1 :=
-      PMF.map_const _ _
-    simp only [pmf_norm, Prover.run, hconst]; rfl
-  rw [← hlhs, hmap]
+  have hmap := ProbOracleComp.runWith_map_fst_simulation P.respond oracle' relate
+    (fun q state => by
+      rcases state with ⟨st, _ | coins⟩ <;>
+        simp [P, gmwProver, relate, oracle', PMF.bind_map, Function.comp_def])
+    prog P.init
+  rw [Prover.run, hmap]
   simp only [pmf_norm, P, gmwProver, relate]
   congr 1 with coins : 1
-  have hstate_fst := congrArg (PMF.map Prod.fst) <| ProbOracleComp.runWith_map_state
+  rw [← ProbOracleComp.runWith_map_fst_of_represent
     (fun q st => PMF.pure (twoRoundStep (honestReply1 generator m φ coins)
-        (honestReply2 s φ coins) q.2 st))
-    oracle' (fun st => (st, coins)) (fun q st => by simp [oracle']) prog .init
-  simp only [PMF.map_comp, Function.comp_def] at hstate_fst
-  rw [← hstate_fst, eval_runTwoRound]
+      (honestReply2 s φ coins) q.2 st))
+    oracle' (fun st => (st, coins)) (fun q st => by simp [oracle']) prog .init,
+    eval_runTwoRound]
 
 /-- The PPT program realizing the honest GMW prover's interaction with a verifier `prog`. -/
 noncomputable def gmwInteract (generator : List Bool → List Bool) (s m : ℕ) (φ : CNF ℕ)

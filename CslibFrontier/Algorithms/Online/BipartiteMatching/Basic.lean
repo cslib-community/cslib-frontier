@@ -13,6 +13,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -728,9 +729,7 @@ theorem expectedMatchingSize_map_uniformOfFintype {α : Type*} [Fintype α] [Non
     (f : α → DetAlg L) (arrivals : List (Finset L)) :
     expectedMatchingSize ((Cslib.Probability.PMF.uniformOfFintype α).map f) arrivals =
       (∑ a : α, (((f a).runMatching arrivals).card : ℝ)) / (Fintype.card α : ℝ) := by
-  rw [expectedMatchingSize_map, div_eq_inv_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  simp [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  rw [expectedMatchingSize_map, Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
 
 /-- **Yao's principle** [Yao1977] for expected matching size: if under an input distribution `ν`
 over arrival sequences, every deterministic online algorithm has expected matching size at most

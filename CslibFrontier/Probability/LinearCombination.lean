@@ -35,7 +35,7 @@ open scoped BigOperators ENNReal
 
 section LinearComb
 
-variable {ι F : Type} [Fintype ι] [DecidableEq ι]
+variable {ι F : Type*} [Fintype ι] [DecidableEq ι]
 
 omit [DecidableEq ι] in
 /-- The additive homomorphism `r ↦ ∑ i, r i * d i`. -/

@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Generic Seed-Coupled Randomized State-Transition Certificates
@@ -98,10 +99,8 @@ variable {Coupled : Type c} {Seed : Type s} {State : Type u} {Machine : Type w}
   R.machine_build p.1 st p.2
 
 private theorem map_proj_lift (st : State) (ν : PMF (Seed × Machine)) :
-    (ν.map (R.lift st)).map R.proj = ν := by
-  rw [PMF.map_comp]
-  exact (congrArg (ν.map ·) (funext fun p =>
-    Prod.ext (R.seed_lift st p) (R.machine_lift st p))).trans (PMF.map_id ν)
+    (ν.map (R.lift st)).map R.proj = ν :=
+  PMF.map_map_eq_self ν fun p => Prod.ext (R.seed_lift st p) (R.machine_lift st p)
 
 end CoupledRepr
 

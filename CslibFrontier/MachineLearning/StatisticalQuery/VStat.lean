@@ -14,6 +14,8 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -141,13 +143,9 @@ noncomputable def varPMF (D : PMF X) (f : X → ℝ) : ℝ :=
 
 /-- Expectation of a `[0, 1]`-valued query lies in `[0, 1]`. -/
 theorem pmfExpect_mem_Icc (D : PMF X) (f : VStatQuery X) :
-    0 ≤ pmfExpect D f ∧ pmfExpect D f ≤ 1 := by
-  constructor
-  · exact sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (f.nonneg x)
-  · calc
-      pmfExpect D f ≤ ∑ x, (D x).toReal * 1 :=
-        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (f.le_one x) ENNReal.toReal_nonneg
-      _ = 1 := by simp only [mul_one, Cslib.Probability.PMF.sum_toReal]
+    0 ≤ pmfExpect D f ∧ pmfExpect D f ≤ 1 :=
+  ⟨Cslib.Probability.PMF.sum_toReal_mul_nonneg D fun x _ => f.nonneg x,
+    Cslib.Probability.PMF.sum_toReal_mul_le_of_support D fun x _ => f.le_one x⟩
 
 /-- Variance is always nonnegative. -/
 theorem varPMF_nonneg (D : PMF X) (f : X → ℝ) : 0 ≤ varPMF D f :=
@@ -998,10 +996,8 @@ private theorem sum_abs_acceptProbVStat_sub_le {ι : Type*} [Fintype ι]
           acceptProbVStat ans (OracleComp.query (Sum.inl m) >>= cont) =
             (∑ r : Fin (m + 1), acceptProbVStat ans (cont r)) / (m + 1 : ℝ) := by
         simp only [acceptProbVStat, OracleComp.evalWith_bind, OracleComp.evalWith_query,
-          ProbComp.unifOracle, Cslib.Probability.PMF.bind_apply_toReal]
-        simp only [Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
-          ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_sum, div_eq_inv_mul]
-        simp only [Nat.cast_add, Nat.cast_one]
+          ProbComp.unifOracle, Cslib.Probability.PMF.uniformOfFintype_bind_apply_toReal,
+          Fintype.card_fin, Nat.cast_add, Nat.cast_one]
       have hstep :
           ∑ i : ι, |acceptProbVStat (O i) (OracleComp.query (Sum.inl m) >>= cont) -
               acceptProbVStat O₀ (OracleComp.query (Sum.inl m) >>= cont)| ≤

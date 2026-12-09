@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Memory
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Control
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Sparse initialization of requested accumulators
@@ -106,36 +105,30 @@ theorem exec_clearRequested {w N capacity : ℕ} (x : Data registers) (input : �
       y.mem = zeroQueryPrefix x.mem (x.regs valueBase) input N ∧
       (∀ i < N, y.mem (x.regs listBase + i) = input i) ∧
       (∀ i, ¬ClearLocal i → y.regs i = x.regs i) := by
-  let P (j : ℕ) (y : Data registers) : Prop :=
-    y.mem = zeroQueryPrefix x.mem (x.regs valueBase) input j ∧
-    (∀ i, ¬ClearLocal i → y.regs i = x.regs i)
-  have hread (j : ℕ) (y : Data registers) (hj : j ≤ N) (hy : P j y) (i : ℕ) (hi : i < N) :
-      y.mem (x.regs listBase + i) = input i := by
-    rw [hy.1, zeroQueryPrefix_outside (fun j hj => hcode j (by omega))]
+  have hread (j : ℕ) (m : ℕ → ℕ) (hj : j ≤ N)
+      (hm : m = zeroQueryPrefix x.mem (x.regs valueBase) input j) (i : ℕ) (hi : i < N) :
+      m (x.regs listBase + i) = input i := by
+    rw [hm, zeroQueryPrefix_outside (fun j hj => hcode j (by omega))]
     · exact hinput i hi
     · change ¬(x.regs valueBase ≤ x.regs listBase + i ∧
         x.regs listBase + i < x.regs valueBase + capacity)
       rcases hsep with h | h <;> omega
-  have hstep (y : Data registers) (hy : P (y.regs index) y) (hk : y.regs index < N) :
-      ∃ z, ExecWithin w clearValueStep y z 5 ∧ P (y.regs index + 1) z ∧
-        z.regs index = y.regs index + 1 := by
-    obtain ⟨hm, hf⟩ := hy
-    have hb := hf listBase (by decide)
-    have hv := hf valueBase (by decide)
-    have hq := hcode (y.regs index) hk
-    obtain ⟨z, hz, hi, hmem, hregs⟩ := exec_clearValueStep y (input (y.regs index))
-      (by rw [hb]; exact hread (y.regs index) y hk.le ⟨hm, hf⟩ _ hk) (by regs_frame) (by regs_frame)
-      (hw.of_le (by rw [hb]; omega)) (hw.of_le (by rw [hv]; omega)) (hw.of_le (by omega))
-    refine ⟨z, hz, ⟨?_, fun i hi => (hregs i hi).trans (hf i hi)⟩, hi⟩
-    rw [hmem, hm, hv, zeroQueryPrefix_succ]
-  refine WP.exists_execWithin ?_
   wram_exec [clearRequested]
-  wram_call (ExecWithin.loop_count P (fun _ hy => (hy.2 count (by decide)).trans hN) hstep
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; exact (zeroQueryPrefix_zero _ _ _).symm, fun i hi => by
-      simp only [ClearLocal, not_or] at hi; rcases hi with ⟨_, _, h3⟩; wram_simp⟩)
-    with y ⟨hIy, hindex⟩
-  exact ⟨by wram_simp; omega, hindex, hIy.1, hread N y le_rfl hIy, hIy.2⟩
+  wram_loop_count (fun j y => y.mem = zeroQueryPrefix x.mem (x.regs valueBase) input j)
+    limit N cost 5 [hN]
+  · exact (zeroQueryPrefix_zero _ _ _).symm
+  · intro k hk v m hidx hm
+    have hq := hcode k hk
+    wram_call (exec_clearValueStep _ (input k)
+      (by wram_simp [hidx]; exact hread k m hk.le hm _ hk)
+      (by wram_simp [h0]) (by wram_simp [h1])
+      (by wram_simp [hidx]; fits) (by wram_simp; fits)
+      (by wram_simp [hidx]; fits)) with z ⟨hi, hmem, -⟩
+    exact ⟨le_rfl, by wram_simp [hi, hidx], by wram_simp [hmem, hm, zeroQueryPrefix_succ]⟩
+  · rintro v m hidx hm
+    refine ⟨by omega, hidx, hm, hread N m le_rfl hm, fun i hi => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
+    simp only [ClearLocal, not_or] at hi; rcases hi with ⟨_, _, h3⟩; wram_simp [h3]
 
 /-- Registers changed by a complete internal-node initialization. -/
 def ClearValuesLocal (i : Fin registers) : Prop := ClearLocal i ∨ AdvanceLocal i

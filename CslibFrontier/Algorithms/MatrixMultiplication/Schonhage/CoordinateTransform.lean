@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Full
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
@@ -115,12 +116,8 @@ theorem abs_value_le_of_input {c : ℕ → ℕ → ℤ}
 
 private theorem index_cons {b L : ℕ} (s : Fin b) (u : Fin L → Fin b) :
     (finFunctionFinEquiv (Fin.cons s u) : ℕ) = s.val + b * (finFunctionFinEquiv u : ℕ) := by
-  simp only [finFunctionFinEquiv_apply, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
-    Fin.val_zero, pow_zero, mul_one, Fin.val_succ, pow_succ, Finset.mul_sum]
-  congr 1
-  apply sum_congr rfl
-  intro i _
-  ring
+  sum_ring [finFunctionFinEquiv_apply, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ,
+    Fin.val_zero, pow_zero, Fin.val_succ, pow_succ]
 
 /-- Digitwise coefficients as a total flat table. Only the first ten rows and seven columns
 are read by the transform. -/
