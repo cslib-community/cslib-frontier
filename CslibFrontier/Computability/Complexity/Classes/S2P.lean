@@ -251,26 +251,16 @@ private theorem computableInPolyTime_oracleSideValid {t m : ℕ}
       (encProd (encProd enc encBits) encUnary)
       (encProd (encProd encBits encBits) encUnary) := by
     polytime
-  have hquery := machine.replayPrefix_isQuery_pt.comp harg
+  have _ := machine.replayPrefix_isQuery_pt.comp harg
   have hreq := machine.replayPrefix_pendingRequest_pt.comp harg
-  have hstep : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ =>
-        !(p.1.2.take (T.eval (enc p.1.1).length)).getD p.2 false ||
-          ((machine.pendingQuery (machine.replayPrefix (enc p.1.1)
-              (p.1.2.take (T.eval (enc p.1.1).length)) p.2)).isSome &&
-            V_A (machine.pendingRequest (machine.replayPrefix (enc p.1.1)
-                (p.1.2.take (T.eval (enc p.1.1).length)) p.2),
-              (BitString.listRow (W_A.eval (enc p.1.1).length) p.2
-                (p.1.2.drop (T.eval (enc p.1.1).length))).take
-                (q_A.eval (machine.pendingRequest (machine.replayPrefix (enc p.1.1)
-                  (p.1.2.take (T.eval (enc p.1.1).length)) p.2)).length))))
-      (encProd (encProd enc encBits) encUnary) encBool := by
-    refine ComputableInPolyTime.bool_or' (by polytime) (hquery.bool_and' ?_)
-    exact hV_A.comp (hreq.prod (ComputableInPolyTime.bitsTakeWithInput (by polytime)
-      ((ComputableInPolyTime.unary_eval q_A).comp (ComputableInPolyTime.length_bits.comp hreq))))
-  unfold oracleSideValid
-  refine ComputableInPolyTime.bool_and' (by polytime) ?_
-  exact ComputableInPolyTime.allWithInput (by polytime) hstep
+  have _ := hV_A.comp (hreq.prod (by polytime : ComputableInPolyTime
+    (fun p : (α × List Bool) × ℕ =>
+      (BitString.listRow (W_A.eval (enc p.1.1).length) p.2
+        (p.1.2.drop (T.eval (enc p.1.1).length))).take
+        (q_A.eval (machine.pendingRequest (machine.replayPrefix (enc p.1.1)
+          (p.1.2.take (T.eval (enc p.1.1).length)) p.2)).length))
+    (encProd (encProd enc encBits) encUnary) encBits))
+  polytime [oracleSideValid]
 
 /-- The `S₂P` verifier simulating a deterministic polynomial-time oracle machine with an `NP`
 oracle. -/

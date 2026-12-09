@@ -30,7 +30,9 @@ A nonzero polynomial of total degree below `|S|` does not vanish on all of `S ^ 
 
 * `MvPolynomial.schwartz_zippel_totalDegree_fintype`: the Schwartz–Zippel lemma for variables
   indexed by a finite type.
-* `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`: its counting form over a finite domain.
+* `MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le`,
+  `MvPolynomial.card_filter_eval_eq_zero_mul_card_le`: its division-free counting form over an
+  arbitrary finite grid `S ^ n` and over a finite domain.
 * `MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card`: a nonzero polynomial of total degree
   below `|S|` has a nonzero value at a point of `S ^ σ`.
 -/
@@ -62,16 +64,26 @@ theorem schwartz_zippel_totalDegree_fintype {R σ : Type*} [CommRing R] [IsDomai
   exact and_congr ⟨fun h i => h _, fun h i => by simpa only [e.symm_apply_apply] using h (e i)⟩
     Iff.rfl
 
-/-- The **Schwartz–Zippel lemma** over a finite integral domain with `q` elements, in counting
-form: a nonzero polynomial in `n` variables of total degree at most `d` has at most `d * q ^ n / q`
-zeros, stated without division as `#zeros * q ≤ d * q ^ n`. -/
+/-- The **Schwartz–Zippel lemma** over an arbitrary finite subset `S` of an integral domain, in
+division-free counting form: a nonzero polynomial in `n` variables of total degree at most `d`
+vanishes on at most `d * |S| ^ n / |S|` points of `S ^ n`, stated as
+`#zeros * |S| ≤ d * |S| ^ n`. -/
+theorem card_filter_eval_eq_zero_piFinset_mul_card_le {R : Type*} [CommRing R] [IsDomain R]
+    [DecidableEq R] {n d : ℕ} {p : MvPolynomial (Fin n) R} (hp : p ≠ 0) (hd : p.totalDegree ≤ d)
+    (S : Finset R) :
+    #{x ∈ piFinset fun _ : Fin n => S | eval x p = 0} * #S ≤ d * #S ^ n := by
+  rcases S.eq_empty_or_nonempty with rfl | hne
+  · simp
+  · have hS : (0 : ℚ≥0) < #S := by exact_mod_cast hne.card_pos
+    have hsz := schwartz_zippel_totalDegree hp S
+    rw [div_le_div_iff₀ (pow_pos hS n) hS] at hsz
+    exact_mod_cast hsz.trans (by gcongr : (p.totalDegree : ℚ≥0) * #S ^ n ≤ d * #S ^ n)
+
 theorem card_filter_eval_eq_zero_mul_card_le {R : Type*} [CommRing R] [IsDomain R] [Fintype R]
     [DecidableEq R] {n d : ℕ} {p : MvPolynomial (Fin n) R} (hp : p ≠ 0) (hd : p.totalDegree ≤ d) :
     #{x | eval x p = 0} * card R ≤ d * card R ^ n := by
-  have hq : (0 : ℚ≥0) < card R := by exact_mod_cast Fintype.card_pos
-  have hsz := schwartz_zippel_totalDegree hp (univ : Finset R)
-  rw [piFinset_univ, card_univ, div_le_div_iff₀ (pow_pos hq n) hq] at hsz
-  exact_mod_cast hsz.trans (by gcongr : (p.totalDegree : ℚ≥0) * card R ^ n ≤ d * card R ^ n)
+  simpa only [piFinset_univ, card_univ] using
+    card_filter_eval_eq_zero_piFinset_mul_card_le hp hd univ
 
 /-- Two distinct polynomials of individual degree at most `d` in `n` variables
 can agree on at most a fraction `n * d / |R|` of the evaluation points. -/

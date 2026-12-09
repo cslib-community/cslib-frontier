@@ -18,6 +18,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Several independent keys of a pseudorandom function
@@ -353,10 +354,8 @@ private theorem run_semanticHandler (family : List Bool → List Bool → List B
     · simp only [OracleComp.sumHandler, adapter, eagerOracle, randomFunctionOracle]
       split_ifs <;> simp [Function.curry]
   simp only [adapted, OracleComp.interpret_interpret, hlazy, heager] at h
-  rw [← h, PMF.pi_uniformOfFintype,
-    ← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin t) (BitString n) (BitString n)),
-    PMF.bind_map]
-  rfl
+  rw [← h, PMF.pi_uniformOfFintype]
+  relabel_uniform (Equiv.curry (Fin t) (BitString n) (BitString n))
 
 /-- The blocks of a uniform `t * n`-bit word are independent uniform `n`-bit words. -/
 private theorem uniformList_bind_keyBlock {β : Type} (t n : ℕ) (f : (Fin t → List Bool) → PMF β) :
@@ -365,10 +364,9 @@ private theorem uniformList_bind_keyBlock {β : Type} (t n : ℕ) (f : (Fin t �
         (fun keys => f (fun i => List.ofFn (keys i))) := by
   let e : BitString (t * n) ≃ (Fin t → BitString n) :=
     (finProdFinEquiv.arrowCongr (Equiv.refl Bool)).symm.trans (Equiv.curry (Fin t) (Fin n) Bool)
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map, BitString.uniformList, PMF.bind_map]
-  congr 1 with w : 1
-  simp only [Function.comp_apply]
-  congr 1 with i : 1
+  rw [BitString.uniformList]
+  relabel_uniform e with w
+  congr 2 with i : 1
   apply List.ext_getElem
   · simp only [keyBlock, List.length_take, List.length_drop, List.length_ofFn]
     have := Nat.mul_le_mul_right n (Nat.succ_le_of_lt i.isLt)

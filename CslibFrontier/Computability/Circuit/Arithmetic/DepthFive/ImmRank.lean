@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SecondMoment
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceRank
 
 /-!
@@ -72,9 +73,7 @@ theorem rankMeasure_imm_ge (hp : p.Good)
   rw [rank_pathMatrix_eq K hcard hp.k_le_a] at hR
   have hpow : (1 + p.β) ^ p.m ≤ Real.exp (2 * √(p.n : ℝ)) := by
     have hm : (p.m : ℝ) ≤ p.n := by exact_mod_cast (by have := p.hkm; omega : p.m ≤ p.n)
-    calc (1 + p.β) ^ p.m ≤ Real.exp p.β ^ p.m :=
-          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp p.β]) _
-      _ = Real.exp (p.m * p.β) := (Real.exp_natCast_mul _ _).symm
+    calc (1 + p.β) ^ p.m ≤ Real.exp (p.m * p.β) := Real.one_add_pow_le_exp (by positivity) p.m
       _ ≤ Real.exp (2 * √(p.n : ℝ)) := by
           refine Real.exp_le_exp.2 ((mul_le_mul hm hp.β_le hβ.le (by positivity)).trans
             (le_of_eq ?_))

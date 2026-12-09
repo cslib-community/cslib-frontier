@@ -14,10 +14,9 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
 import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Randomized time bounds with a power in the exponent
@@ -393,17 +392,13 @@ private theorem computableInPowerExpTime_seedPrefix {β : Type} {encOut : β ↪
     ComputableInPowerExpTime (fun x => V (x.1, x.2.take (width x.1)))
       (encProd enc encBits) encOut (μ ∘ Prod.fst) p := by
   let encSeeded := encProd enc encBits
-  have hfst : ComputableInPolyTime (Prod.fst : α × List Bool → α) encSeeded enc :=
-    ComputableInPolyTime.fst _ _
-  have hsnd : ComputableInPolyTime (Prod.snd : α × List Bool → List Bool) encSeeded encBits :=
-    ComputableInPolyTime.snd _ _
   have hwidth : ComputableInPowerExpTime (width ∘ Prod.fst) encSeeded encUnary
       (μ ∘ Prod.fst) p := by
-    simpa only [one_mul] using hw.comp_polyTime hfst (b := 1) (K := 0) (fun _ => by simp)
-      zero_le_one hp
-  have htrim := powerTime_postcompose ComputableInPolyTime.bitsTake
-    ((polyTime_atPower hsnd).prod hwidth) hp
-  have hpair := (polyTime_atPower hfst).prod htrim
+    simpa only [one_mul] using hw.comp_polyTime (by polytime) (b := 1) (K := 0)
+      (fun _ => by simp) zero_le_one hp
+  have htrim := powerTime_postcompose (g := fun q : List Bool × ℕ => q.1.take q.2) (by polytime)
+    ((polyTime_atPower (f := Prod.snd) (by polytime)).prod hwidth) hp
+  have hpair := (polyTime_atPower (f := Prod.fst) (by polytime)).prod htrim
   simpa only [one_mul, max_self, Function.comp_def] using
     hV.comp hpair (b := 1) (K := 0) (fun _ => by simp) hp
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -281,8 +282,7 @@ theorem not_indistinguishableWithin_aontObsGame_of_fullInv {Resource : Type*}
     drop_uniform with rVec
     simp only [invert_transform hdet, decide_true]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ adv hWithin ?_
-  rw [hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability]
-  simpa only [PMF.pure_apply, ite_true, ENNReal.toNNReal_one] using hε
+  simpa only [hfalse, htrue, Game.advantage_pure_of_ne Bool.false_ne_true] using hε
 
 end PartialObservation
 
@@ -492,13 +492,11 @@ theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Typ
     drop_uniform with x
     simp only [dist, recoverCoordDist,
       recoverCoord_puncture_eq (Matrix.nonsing_inv_mul (M n) hdet) hzero x, decide_true]
-  have hideal : Game.succProbability (oneAontIdealGame F s j₀ dist n) =
-      (Fintype.card (F n) : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, oneAontIdealGame_recoverCoordDist M i j₀ n,
-      ← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.toNNReal_coe]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ dist hWithin ?_
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
+    (Game.succProbability_eq_iff_apply_true_eq (c := (Fintype.card (F n) : ℝ≥0)⁻¹)).mpr (by
+      simpa only [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+        ENNReal.coe_natCast] using oneAontIdealGame_recoverCoordDist M i j₀ n)]
   exact hε
 
 /-- Concrete `recoverCoordDist` coordinate-recovery attack against `offDiagOnes` over any

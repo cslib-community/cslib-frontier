@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Probability.StatisticalDistance.XOR
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
@@ -759,24 +760,11 @@ theorem amplifyCommitment_exists {p q g η : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q
       have h2 : (Nat.ceil (5 * Real.log (1 / (4 * η))) : ℝ) ≤ (2 ^ r : ℕ) := by
         exact_mod_cast (by omega)
       linarith
-    have hexp_le : (4 / 5 : ℝ) ≤ Real.exp (-(1 / 5 : ℝ)) := by
-      linarith [Real.add_one_le_exp (-(1 / 5 : ℝ))]
-    have hpow_le : (4 / 5 : ℝ) ^ (2 ^ r) ≤ Real.exp (-((2 ^ r : ℕ) : ℝ) / 5) := by
-      calc
-        (4 / 5 : ℝ) ^ (2 ^ r) ≤ (Real.exp (-(1 / 5 : ℝ))) ^ (2 ^ r) :=
-          pow_le_pow_left₀ (by norm_num) hexp_le _
-        _ = Real.exp (-((2 ^ r : ℕ) : ℝ) / 5) := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          ring
-    have hexp2 : Real.exp (-((2 ^ r : ℕ) : ℝ) / 5) ≤ 4 * η := by
-      have hlog : -((2 ^ r : ℕ) : ℝ) / 5 ≤ Real.log (4 * η) := by
-        rw [one_div, Real.log_inv] at hr_real
-        linarith
-      calc
-        Real.exp (-((2 ^ r : ℕ) : ℝ) / 5) ≤ Real.exp (Real.log (4 * η)) :=
-          Real.exp_le_exp.mpr hlog
-        _ = 4 * η := Real.exp_log (by positivity)
+    have hpow_le : (4 / 5 : ℝ) ^ (2 ^ r) ≤ 4 * η := by
+      rw [show (4 / 5 : ℝ) = 1 - 1 / 5 by norm_num]
+      exact (Real.one_sub_pow_le_exp (by norm_num) (c := Real.log (1 / (4 * η)))
+        (by linarith)).trans (by
+          simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos (by positivity) le_rfl)
     linarith
   have hdecay15 : (1 / 4 : ℝ) * (4 / 5 : ℝ) ^ (2 ^ r) ≤ 1 / 5 := by
     have hpow : (4 / 5 : ℝ) ^ (2 ^ r) ≤ (4 / 5 : ℝ) ^ 1 :=

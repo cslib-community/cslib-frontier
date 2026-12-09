@@ -306,13 +306,7 @@ theorem pow_spillUniv_mul_two_pow_le_three_mul {X n : ℕ} (hn : 1 ≤ n) :
     (spillUniv X n * 2 ^ memBits X n) ^ n ≤ 3 * X ^ n := by
   have hnR : (0 : ℝ) < n := by positivity
   have h1n : (1 + 1 / (n : ℝ)) ^ n ≤ 3 :=
-    calc (1 + 1 / (n : ℝ)) ^ n = (1 / (n : ℝ) + 1) ^ n := by ring
-      _ ≤ (Real.exp (1 / (n : ℝ))) ^ n :=
-          pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) n
-      _ = Real.exp 1 := by
-          rw [← Real.exp_natCast_mul]
-          exact congrArg Real.exp (by field_simp)
-      _ ≤ 3 := by linarith [Real.exp_one_lt_d9]
+    (Real.one_add_div_pow_le_exp (by linarith)).trans Real.exp_one_lt_three.le
   have hpow_nat : (n + 1) ^ n ≤ 3 * n ^ n := by
     have heq : ((n : ℝ) + 1) ^ n = (1 + 1 / (n : ℝ)) ^ n * (n : ℝ) ^ n := by
       rw [← mul_pow]

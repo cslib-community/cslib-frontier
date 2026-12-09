@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.ConsistencyTest
 public import CslibFrontier.Computability.PCP.TwoProverGame.SymmetricLinearity
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # The Pauli braiding verifier
@@ -223,10 +224,8 @@ theorem answersWinProb_pauliBraidingGame [Nonempty (Fin n)]
     (pauliBraidingGame n G special decode).answersWinProb answer =
       (∑ branch, (pauliBraidingBranchGame n G special decode branch).answersWinProb answer) /
         3 := by
-  unfold pauliBraidingGame
-  rw [SeededGame.answersWinProb_bind_seed]
-  simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv,
-    Nat.cast_ofNat, ← Finset.mul_sum, div_eq_inv_mul]
+  rw [pauliBraidingGame, SeededGame.answersWinProb_bind_seed,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
   rfl
 
 /-- A strategy within `ε` of the mean of the three branch upper bounds is within `3 * ε` of

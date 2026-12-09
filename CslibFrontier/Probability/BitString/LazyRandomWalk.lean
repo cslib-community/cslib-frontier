@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.MarkovChain.Coupling
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
@@ -214,13 +215,9 @@ theorem mixingTime_lazyRandomWalk_le {ε : ℝ} (hε : 0 < ε) :
   have hn : 0 < n := Nat.cast_pos.mpr (Fintype.card_pos (α := ι))
   set t := ⌈n * Real.log n + n * Real.log ε⁻¹⌉₊
   refine mixingTime_le_of_distToStationary_le ((distToStationary_lazyRandomWalk_le_exp t).trans ?_)
-  have hdiv : Real.log n + Real.log ε⁻¹ ≤ t / n := by
-    rw [le_div_iff₀ hn]
-    linarith [Nat.le_ceil (n * Real.log n + n * Real.log ε⁻¹)]
-  calc n * Real.exp (-(t / n)) ≤ n * Real.exp (-(Real.log n + Real.log ε⁻¹)) := by
-        gcongr
-    _ = ε := by
-        rw [Real.exp_neg, Real.exp_add, Real.exp_log hn, Real.exp_log (inv_pos.mpr hε)]
-        field_simp
+  rw [show (t : ℝ) / n = n⁻¹ * t by ring]
+  exact Real.mul_exp_neg_le_of_log le_rfl hn (inv_pos.mpr hn) hε <| by
+    rw [div_inv_eq_mul, Real.log_div hn.ne' hε.ne', mul_comm, mul_sub]
+    linarith [Nat.le_ceil (n * Real.log n + n * Real.log ε⁻¹), congrArg (n * ·) (Real.log_inv ε)]
 
 end Cslib.BitString

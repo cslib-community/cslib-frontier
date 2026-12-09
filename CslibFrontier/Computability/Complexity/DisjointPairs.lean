@@ -17,8 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Disjoint NP and coNP pairs
@@ -298,12 +297,7 @@ theorem canonicalPair_mem_DisjointNP (S : ProofSystem encCNF UNSAT) :
   · let check : CanonicalPairInstance × List Bool → Bool :=
       fun p => decide (S p.2 = p.1.formula) && decide (p.2.length ≤ p.1.bound)
     have hcheck : ComputableInPolyTime check
-        (encProd encCanonicalPairUnary encBits) encBool :=
-      bool_and'
-        (decide_eq' (S.computable.comp (snd encCanonicalPairUnary encBits))
-          (encCanonicalPairUnary_formula_polyTime (fst encCanonicalPairUnary encBits)))
-        (unary_le' (length_bits.comp (snd encCanonicalPairUnary encBits))
-          (encCanonicalPairUnary_bound_polyTime (fst encCanonicalPairUnary encBits)))
+        (encProd encCanonicalPairUnary encBits) encBool := by polytime [check]
     refine mem_NP_of_check (p := .X) Decoder.bits hcheck (fun x π h => ?_) (fun x hx => ?_)
     · simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
       exact ⟨π, h.1, h.2⟩
@@ -324,9 +318,7 @@ theorem Simulates.canonicalPair_reducible {S T : ProofSystem encCNF UNSAT} (hTS 
     PromiseProblem.PolyTimeReducible encCanonicalPairUnary encCanonicalPairUnary
       S.canonicalPair T.canonicalPair := by
   obtain ⟨p, hp⟩ := hTS
-  refine ⟨fun x => ⟨x.formula, p.eval x.bound⟩,
-    encCanonicalPairUnary_mk_polyTime (encCanonicalPairUnary_formula_polyTime id')
-      ((unary_eval p).comp (encCanonicalPairUnary_bound_polyTime id')),
+  refine ⟨fun x => ⟨x.formula, p.eval x.bound⟩, by polytime,
     fun x ⟨π, hπ, hlen⟩ => ?_, fun _ hsat => hsat⟩
   obtain ⟨π', hπ', hlen'⟩ := hp π
   exact ⟨π', hπ'.trans hπ, hlen'.trans (p.eval_mono hlen)⟩

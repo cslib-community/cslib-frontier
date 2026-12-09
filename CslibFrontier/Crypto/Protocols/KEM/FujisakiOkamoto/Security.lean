@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -316,23 +316,18 @@ theorem advantage_play_le (A : RandomizedROAdversary PK M R CT K)
       e + 2 * Pr[ow (A.run ω)]) :
     (Experiment.advantage (A.play game false) (A.play game true) : ℝ) ≤
       e + 2 * Pr[A.coins >>= fun ω => ow (A.run ω)] := by
-  set err : A.Coins → ℝ≥0∞ := fun ω => ENNReal.ofReal e + 2 * ProbComp.eval (ow (A.run ω)) true
-  have hclose : CloseTo (ProbComp.eval (A.play game false)) (ProbComp.eval (A.play game true))
-      (∑' ω, ProbComp.eval A.coins ω * err ω) := by
-    simp only [play, ProbComp.eval_bind]
-    refine CloseTo.bind_right_tsum _ fun ω _ => Game.closeTo_iff_coe_advantage_le.mpr ?_
+  have hstep : (Experiment.advantage (A.play game false) (A.play game true) : ℝ≥0∞) ≤
+      ENNReal.ofReal e + 2 * ProbComp.eval (A.coins >>= fun ω => ow (A.run ω)) true := by
+    simp only [play, Experiment.advantage, ProbComp.eval_bind, PMF.bind_apply]
+    refine Game.coe_advantage_bind_le_affine_tsum _ _ _ fun ω _ => ?_
     calc (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ≥0∞)
         = ENNReal.ofReal (Experiment.advantage (game (A.run ω) false)
             (game (A.run ω) true) : ℝ) := ENNReal.ofReal_coe_nnreal.symm
       _ ≤ ENNReal.ofReal (e + 2 * Pr[ow (A.run ω)]) := ENNReal.ofReal_le_ofReal (h ω)
-      _ = err ω := by
-        rw [ENNReal.ofReal_add he (by positivity), ENNReal.ofReal_mul (by norm_num),
-          ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ENNReal.ofReal_ofNat]
-  have hsum : ∑' ω, ProbComp.eval A.coins ω * err ω =
-      ENNReal.ofReal e + 2 * ProbComp.eval (A.coins >>= fun ω => ow (A.run ω)) true := by
-    simp only [err, mul_add, mul_left_comm _ (2 : ℝ≥0∞), tsum_add, ENNReal.tsum_mul_right,
-      ENNReal.tsum_mul_left, PMF.tsum_coe, one_mul, ProbComp.eval_bind, PMF.bind_apply]
-  ennreal_to_real using hsum ▸ Game.closeTo_iff_coe_advantage_le.mp hclose
+      _ = ENNReal.ofReal e + 2 * ProbComp.eval (ow (A.run ω)) true := by
+          rw [ENNReal.ofReal_add he (by positivity), ENNReal.ofReal_mul (by norm_num),
+            ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ENNReal.ofReal_ofNat]
+  ennreal_to_real using hstep
 
 end RandomizedROAdversary
 

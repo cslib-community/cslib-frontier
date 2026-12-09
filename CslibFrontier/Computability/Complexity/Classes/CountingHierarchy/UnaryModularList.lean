@@ -86,10 +86,6 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
   obtain ⟨A, hA, program, hprogram, heq⟩ := hf'
   let body (w : α) (s : ℕ × List ℕ) : WordQueryComp Unit (ℕ × List ℕ) :=
     (fun v => (s.1 + 1, s.2 ++ [v % modulus w])) <$> program (w, s)
-  have _ : ComputableInPolyTime
-      (fun q : (α × (ℕ × List ℕ)) × ℕ => q.2 % modulus q.1.1)
-      (encProd callEncoding encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
   have hpost : ComputableInPolyTime
       (fun q : (α × (ℕ × List ℕ)) × ℕ => (q.1.2.1 + 1, q.1.2.2 ++ [q.2 % modulus q.1.1]))
       (encProd callEncoding encNat) stateEncoding := by polytime
@@ -97,8 +93,8 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
       OracleComp.interpret ProbOracleComp.query (body q.1 q.2)) := by
     simp only [body, OracleComp.interpret_map]
     exact hprogram.map_with hpost
-  have hcanonical := (ComputableInPolyTime.unary_to_binary.comp hcount).prod
-    (ComputableInPolyTime.replicate hcount hmod)
+  have hcanonical : ComputableInPolyTime
+      (fun w => (count w, List.replicate (count w) (modulus w))) enc stateEncoding := by polytime
   have hpreserve (w : α) (i : ℕ) (s : ℕ × List ℕ) (_hi : i < count w)
       (hinv : s.1 = i ∧ s.2.length = i ∧ ∀ v ∈ s.2, v < modulus w)
       (next : ℕ × List ℕ)
@@ -174,7 +170,7 @@ theorem unaryModularSum_polyTime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun w => unaryModularSum (n w) (p w) (fun i => v (w, i)))
       enc encNat := by
   have _ := unaryModularList_polyTime hn hp hv
-  exact ComputableInPolyTime.binary_mod' (by polytime) hp
+  polytime [unaryModularSum]
 
 /-- Polynomially many modular summands use one fixed oracle at the original function level.
 The unary count bounds the collected list; no exponential index enumeration is used. -/

@@ -40,11 +40,6 @@ abbrev encBlockInput := encProd encWordInput (encList encNat)
 /-- Framed input/vertex pair followed by an optional framed binary dart block. -/
 abbrev encAdvanceInput := encProd encWordInput (encSilentOption (encList encNat))
 
-private theorem redirectEnd_polyTime : ComputableInPolyTime
-    (fun p : (ℕ × List ℕ) × (ℕ × ℕ) => redirectEnd p.1.1 p.1.2 p.2.1 p.2.2)
-    (encProd (encProd encNat (encList encNat)) (encProd encNat encNat)) encNat := by
-  polytime [redirectEnd]
-
 @[local fun_prop]
 private theorem redirectEnd_polyTime' {α : Type} {enc : α ↪ List Bool}
     {n i v : α → ℕ} {block : α → List ℕ}
@@ -53,28 +48,15 @@ private theorem redirectEnd_polyTime' {α : Type} {enc : α ↪ List Bool}
     (hi : ComputableInPolyTime i enc encNat)
     (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun x => redirectEnd (n x) (block x) (i x) (v x)) enc encNat := by
-  simpa only [Function.comp_def] using redirectEnd_polyTime.comp ((hn.prod hb).prod (hi.prod hv))
+  polytime [redirectEnd]
 
 /-- The split is a native list construction even on malformed raw labels and blocks. -/
 theorem split_polyTime : ComputableInPolyTime
     (fun p : (FixedRotationInput × ℕ) × List ℕ => split p.1.1 p.1.2 p.2)
     encBlockInput encFixedRotationInput := by
   unfold split encBlockInput encWordInput
-  refine encFixedRotationInput_mk_polyTime (encGraph_mk_polyTime (by polytime) ?_) ?_
-  · apply ComputableInPolyTime.listAppend'
-    · apply ComputableInPolyTime.mapWithInput (by polytime)
-      have _ : ComputableInPolyTime
-          (fun p : ((FixedRotationInput × ℕ) × List ℕ) × ((ℕ × ℕ) × ℕ) => 2 * p.2.2)
-          (encProd (encProd (encProd encFixedRotationInput encNat) (encList encNat))
-            (encProd (encProd encNat encNat) encUnary)) encNat :=
-        ComputableInPolyTime.unary_to_binary.comp (by polytime)
-      polytime
-    · polytime
-  · have _ : ComputableInPolyTime
-        (fun p : (FixedRotationInput × ℕ) × List ℕ => 2 * p.1.1.graph.edges.length)
-        (encProd (encProd encFixedRotationInput encNat) (encList encNat)) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by polytime)
-    polytime
+  refine encFixedRotationInput_mk_polyTime (encGraph_mk_polyTime (by polytime) ?_) (by polytime)
+  exact (ComputableInPolyTime.mapWithInput (by polytime) (by polytime)).listAppend' (by polytime)
 
 /-- Only actual unused fiber darts are scanned as candidates. -/
 theorem remaining_polyTime : ComputableInPolyTime
@@ -129,12 +111,11 @@ theorem prescribe_polyTime : ComputableInPolyTime
     (fun p : (FixedRotationInput × ℕ) × List ℕ => prescribe p.1.1 p.1.2 p.2)
     encBlockInput encFixedRotationInput := by
   unfold prescribe encBlockInput encWordInput
-  apply encFixedRotationInput_mk_polyTime (by polytime)
-  apply ComputableInPolyTime.mapWithInput (by polytime)
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (by polytime))
-    (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun p : _ × (Option (List ℕ) × ℕ) => decide (p.2.2 = p.1.1.2))
+      (encProd (encProd (encProd encFixedRotationInput encNat) (encList encNat))
+        (encProd (encOption (encList encNat)) encUnary)) encBool :=
+    .decide_eq' (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (by polytime)
+  polytime
 
 /-- A complete-vertex step uses only the current optional state and a binary vertex. -/
 theorem completeVertex_polyTime : ComputableInPolyTime
@@ -205,11 +186,7 @@ abbrev encFixedCertificate := encProd encFixedRotationInput encRotationCertifica
 theorem verifyFixed_polyTime : ComputableInPolyTime
     (fun p : FixedRotationInput × RotationCertificate => verifyFixed p.1 p.2)
     encFixedCertificate encBool := by
-  unfold verifyFixed encFixedCertificate
-  apply ComputableInPolyTime.allWithInput (by polytime)
-  apply ComputableInPolyTime.optionElimWithInput (by polytime) (by polytime)
-  apply ComputableInPolyTime.allWithInput (by polytime)
-  polytime
+  polytime [verifyFixed, encFixedCertificate]
 
 /-- The complete concrete candidate driver has native polynomial time on every raw input.
 Its sound guard uses the existing numerical checker; completeness remains separate. -/
@@ -244,11 +221,7 @@ binary cutoff is compared with labels, never converted into a unary scan bound. 
 theorem freePrefix_polyTime : ComputableInPolyTime
     (fun p : Graph × ℕ => freePrefix p.1 p.2)
     (encProd encGraph encNat) encFixedRotationInput := by
-  unfold freePrefix
-  apply encFixedRotationInput_mk_polyTime (by polytime)
-  apply ComputableInPolyTime.mapWithInput (by polytime)
-  exact ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.binary_lt' (by polytime) (by polytime)) (by polytime) (by polytime)
+  polytime [freePrefix]
 
 /-- Original CSP scopes compile through the existing dense incidence graph. Binary source
 names are compared as bit strings; relation semantics and declared arity fund no scans. -/

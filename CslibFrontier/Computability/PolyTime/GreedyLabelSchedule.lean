@@ -842,8 +842,7 @@ private def finalizeBalancedSchedules (q : OuterAcc) : List (List ℕ) × List (
 
 private theorem computableInPolyTime_outerCount :
     ComputableInPolyTime outerCount encScheduleParams encNat := by
-  unfold outerCount
-  exact ComputableInPolyTime.unary_to_binary.comp (by polytime [encScheduleParams])
+  polytime [outerCount, encScheduleParams]
 
 private theorem computableInPolyTime_outerInit :
     ComputableInPolyTime outerInit encScheduleParams encOuterAcc := by
@@ -851,23 +850,8 @@ private theorem computableInPolyTime_outerInit :
 
 private theorem computableInPolyTime_finalizeBalancedSchedules :
     ComputableInPolyTime finalizeBalancedSchedules encOuterAcc encCompleteSchedules := by
-  have hmap {l : OuterAcc → List (Option (List ℕ))}
-      (hl : ComputableInPolyTime l encOuterAcc (encList (encSilentOption (encList encNat)))) :
-      ComputableInPolyTime (fun q => (l q).map fun o => o.getD (List.replicate q.1.1.2.2 0))
-        encOuterAcc (encList (encList encNat)) := by
-    polytime [encOuterAcc, encScheduleParams, encPartialSchedules]
-  have hvar := hmap (l := fun q => q.2.1) (by polytime [encOuterAcc, encPartialSchedules])
-  have hraw2 := hmap (l := fun q => q.2.2) (by polytime [encOuterAcc, encPartialSchedules])
-  unfold finalizeBalancedSchedules normalizeEmptyFactorSchedules encCompleteSchedules
-  refine hvar.prod (ComputableInPolyTime.mapWithInput (by polytime) ?_)
-  have hany : ComputableInPolyTime
-      (fun q : OuterAcc × ℕ => q.1.1.2.2.any fun e => decide (e.1 = q.2))
-      (encProd encOuterAcc encUnary) encBool :=
-    ComputableInPolyTime.anyWithInput (by polytime [encOuterAcc, encScheduleParams])
-      (ComputableInPolyTime.decide_eq' (by polytime)
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-  exact hany.ite' (ComputableInPolyTime.listGetDWithInput (hraw2.comp' (.fst _ _)) (.snd _ _) [])
-    (by polytime [encOuterAcc, encScheduleParams])
+  polytime [finalizeBalancedSchedules, normalizeEmptyFactorSchedules, encCompleteSchedules,
+    encOuterAcc, encScheduleParams, encPartialSchedules]
 
 private noncomputable def outerAccCertificate :
     NativeCertificate
