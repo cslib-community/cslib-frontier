@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Activations of the `(fke, fauth)`-hybrid one-time-pad execution machines
@@ -288,16 +289,16 @@ theorem padRealMachine_handle_sender (h0 : (0 : Fin 2) ∉ C) (x : SmtInput) (p 
   simp only [padRealSender]
   split_ifs with hw
   · dsimp only [liftHetMultiParty]
-    erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, hetRouter_poll_ke P κ C h0, pure_bind]
+    erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_ke P κ C h0 ..)]
     cases hk : (KeState.input 0 e).1 with
     | none => rfl
     | some k =>
       cases hm : ((p.clean P κ).record P κ x).pending with
       | none => rfl
       | some m =>
-        erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-          Machine.runFrom_query, hetRouter_poll_auth P κ C h0, pure_bind]
+        erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+          Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_auth P κ C h0 ..)]
         rfl
   · rfl
 
@@ -310,10 +311,10 @@ theorem padRealMachine_handle_receiver (h1 : (1 : Fin 2) ∉ C) (x : SmtInput) (
   dsimp only [padRealPack]
   erw [padRealMachine_handle_inl_of_notMem P κ C h1, padProtocol_handle_receiver P κ C h1]
   dsimp only [liftHetMultiParty]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-    Machine.runFrom_query, hetRouter_poll_ke P κ C h1, pure_bind]
-  erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-    Machine.runFrom_query, hetRouter_poll_auth P κ C h1, pure_bind]
+  erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+    Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_ke P κ C h1 ..),
+    OracleComp.interpret_bind, OracleComp.interpret_query,
+    Machine.runFrom_query_bind_of_pure _ (hetRouter_poll_auth P κ C h1 ..)]
   rfl
 
 /-- An input that the adversary routes to a party of the protocol returns `none`. -/
@@ -517,11 +518,8 @@ private theorem runFrom_padSimWith_handle_net (j : Fin 2)
   rw [padSimWith_handle_net]
   refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_padStatus P κ C f)).trans ?_
   refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_padFetch P κ C _ f)).trans ?_
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_sample,
-    Machine.runFrom_sample, bind_map_left]
-  refine bind_congr fun c => ?_
-  exact (runFrom_padSim_tail P κ C _ j a _).trans rfl
+  erw [Machine.runFrom_liftRightProgram_sample_bind]
+  exact bind_congr fun c => (runFrom_padSim_tail P κ C _ j a _).trans rfl
 
 /-- A subroutine network activation of the simulator machine: draws a ciphertext from `gen` when
 `padDraws` holds, and the reply and next state are `padIdealNet` of the ciphertext. -/
