@@ -1,4 +1,4 @@
-"""Tests for `.lake` on the `main` runner's cache volume (#12122)."""
+"""Tests for `.lake` on the runner's cache volume (#12122, #10370)."""
 
 import io
 import json
@@ -118,6 +118,30 @@ class LakeVolumeTests(unittest.TestCase):
                 self.attach()
         self.assertEqual(self.unmounts, [self.workspace.resolve() / ".lake"])
 
+    def test_a_merge_group_uses_a_complete_copy_and_leaves_its_marker(self):
+        self.attach()
+        self.fill_and_seal()
+        (self.directory / "lake/handoff-abc123").mkdir()
+        self.mounts.clear()
+        result = self.attach(now=1090.0, sha="bbb", run="2", LAKE_VOLUME_READ_ONLY="true")
+        self.assertEqual((result["attached"], result["hit"]), (True, True))
+        self.assertEqual(result["marker"], {"sha": "aaa", "run": "1-1", "age_s": 90})
+        self.assertEqual(self.mounts, [(self.directory / "lake",
+                                        self.workspace.resolve() / ".lake")])
+        self.assertTrue((self.directory / lake_volume.MARKER).is_file())
+        self.assertFalse((self.directory / "lake/handoff-abc123").exists())
+
+    def test_a_merge_group_without_a_complete_copy_changes_nothing(self):
+        other = self.volume / "cslib-frontier-lake" / "lake-packages-0-Linux-X64-old-old"
+        (other / "lake/packages").mkdir(parents=True)
+        (self.volume / "cslib-frontier-probe").mkdir()
+        (self.directory / "lake/packages").mkdir(parents=True)
+        before = sorted(str(p) for p in self.volume.rglob("*"))
+        result = self.attach(LAKE_VOLUME_READ_ONLY="true")
+        self.assertEqual((result["attached"], result["hit"]), (False, False))
+        self.assertEqual(sorted(str(p) for p in self.volume.rglob("*")), before)
+        self.assertEqual(self.mounts, [])
+
     def test_detach_unmounts_dot_lake(self):
         self.assertEqual(lake_volume.detach(self.env(), unmount=self.unmounts.append),
                          {"detached": True})
@@ -193,17 +217,22 @@ class WorkflowTests(unittest.TestCase):
     def step(self, name):
         return self.steps[self.names.index(name)]
 
-    def test_only_main_pushes_attach_the_volume_and_the_steps_cannot_fail_the_job(self):
+    def test_main_pushes_and_merge_groups_attach_the_volume_and_no_step_can_fail_the_job(self):
         attach = self.step("Attach .lake from the runner's cache volume")
         seal = self.step("Mark .lake on the cache volume complete")
         self.assertEqual(attach.get("id"), "lake-volume")
         self.assertEqual(
             attach["if"],
-            "vars.LAKE_CACHE_VOLUME == 'main' && " + self.MAIN + " && "
+            "((vars.LAKE_CACHE_VOLUME == 'main' || vars.LAKE_CACHE_VOLUME == 'all') && "
+            + self.MAIN + " || "
+            "vars.LAKE_CACHE_VOLUME == 'all' && github.event_name == 'merge_group') && "
             "vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'")
+        self.assertIn("LAKE_VOLUME_READ_ONLY: ${{ github.event_name == 'merge_group' }}",
+                      attach["env"])
+        # Only a push writes the marker: the runner discards a merge group's writes.
         self.assertTrue(seal["if"].startswith(
-            "steps.lake-volume.outputs.attached == 'true' && "
-            "(steps.build.outcome == 'success' || steps.build-fail-fast.outcome == 'success') &&"))
+            "github.event_name == 'push' && steps.lake-volume.outputs.attached == 'true' && "
+            "steps.build.outcome == 'success' &&"))
         detach = self.step("Detach .lake from the cache volume")
         self.assertEqual(detach["if"],
                          "always() && steps.ancestor-handoff.outputs.exit-status != '125' && "

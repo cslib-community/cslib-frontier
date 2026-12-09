@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Memory
 public import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Native stack layout and frame loading
@@ -56,7 +57,7 @@ theorem exec_locate {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
         2 * (x.regs inputDepth + 1) * x.regs span ∧
       (∀ i, ¬LocateLocal i → y.regs i = x.regs i) := by
   refine WP.exists_execWithin_preserves locate_preserves ?_
-  wram_exec [locate, h1, h4]
+  wram_exec * [locate]
   intro hregs
   wram_simp
   exact ⟨by ring, by ring, by ring, hregs⟩
@@ -103,12 +104,9 @@ theorem exec_loadFrame {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
         childList ← lists + temporary; childValues ← values + temporary ])⟫ ] := rfl
   refine WP.exists_execWithin_preserves loadFrame_preserves ?_
   rw [hcode]
-  wram_exec [h1, h4]
-  refine WP.of_append_exec
-    (loadRecord_exec frame address one frameFields _
-      (by decide) (by decide) (by decide) (by decide)
-      (by wram_simp; exact h1)
-      (by wram_simp; exact hw.of_le (by omega))) ?_
+  wram_exec *
+  refine WP.of_append_exec (loadRecord_exec frame address one frameFields _ (by decide) (by decide)
+    (by decide) (by decide) (by wram_simp; exact h1) (by wram_simp; fits)) ?_
   rintro u ⟨humem, hufields, _, huregs⟩
   wram_simp at humem hufields
   have u1 : u.regs one = 1 := (huregs one (by decide)).trans (by wram_simp; exact h1)
@@ -119,7 +117,7 @@ theorem exec_loadFrame {w : ℕ} (x : Data registers) (h1 : x.regs one = 1)
   have uframe : u.regs frame = x.regs frames + 4 * x.regs level :=
     (huregs frame (by decide)).trans (by wram_simp; ring)
   have hf0 : x.regs frames + x.regs level * 4 = x.regs frames + 4 * x.regs level := by ring
-  wram_exec [u1, ulev, uspan, ulists, uvals]
+  wram_exec *
   intro hregs
   wram_simp [uframe, humem]
   exact ⟨by simpa [frameFields, hf0] using hufields 0,

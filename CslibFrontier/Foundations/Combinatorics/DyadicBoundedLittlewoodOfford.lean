@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.LacunaryLittlewoodOfford
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -274,14 +275,9 @@ theorem rank_le_add_card_two_mul_le_of_isDyadicBoundedOn {ι : Type*} {r : ℕ} 
     {a : ι → ℝ} (hd : IsDyadicBoundedOn r S a) {i : ι} (hp : 0 < |a i|) :
     #{j ∈ S | |a i| ≤ |a j|} ≤ r + #{j ∈ S | 2 * |a i| ≤ |a j|} := by
   classical
-  have hsub : S.filter (|a i| ≤ |a ·|) ⊆
-      S.filter (fun j => |a i| ≤ |a j| ∧ |a j| < 2 * |a i|) ∪ S.filter (2 * |a i| ≤ |a ·|) := by
-    intro j hj
-    have ⟨hjS, hle⟩ := mem_filter.mp hj
-    rcases lt_or_ge |a j| (2 * |a i|) with hlt | hge
-    · exact mem_union_left _ (mem_filter.mpr ⟨hjS, hle, hlt⟩)
-    · exact mem_union_right _ (mem_filter.mpr ⟨hjS, hge⟩)
-  exact ((card_le_card hsub).trans (card_union_le _ _)).trans (Nat.add_le_add_right (hd |a i| hp) _)
+  exact (card_filter_le_add S (p := fun j => |a i| ≤ |a j| ∧ |a j| < 2 * |a i|)
+    (q := (2 * |a i| ≤ |a ·|)) fun j _ hle => (lt_or_ge |a j| (2 * |a i|)).imp (⟨hle, ·⟩) id).trans
+    (Nat.add_le_add_right (hd |a i| hp) _)
 
 /-- Every `q`-lacunary positive-magnitude set (`q > 1`, `2 ≤ q ^ r`) is `r`-dyadic-bounded. -/
 theorem isDyadicBoundedOn_of_qLacunary {ι : Type*} {q : ℝ} (hq : 1 < q) {r : ℕ}

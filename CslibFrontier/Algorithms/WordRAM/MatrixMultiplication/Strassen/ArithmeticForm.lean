@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.StrideOmega
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Quadrant
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 
@@ -46,10 +47,8 @@ theorem exec_arithmeticForm {w q t₁ t₂ A : ℕ} (base dst : Fin 64) (sign : 
       ∀ i, 32 ≤ i.val → i ≠ Reg.temporary → y.regs i = x.regs i := by
   have hqfit : Fits (w + 2) (x.regs base + 4 * x.regs Reg.quarter + 4) := by
     rw [hq]; fits
-  have hquarter (t : ℕ) (ht : t < 4) : t * q + q ≤ 4 * q := by
-    simpa only [Nat.succ_mul] using Nat.mul_le_mul_right q (Nat.succ_le_of_lt ht)
-  have hq₁ := hquarter t₁ ht₁
-  have hq₂ := hquarter t₂ ht₂
+  have hq₁ : t₁ * q + q ≤ 4 * q := by stride_omega
+  have hq₂ : t₂ * q + q ≤ 4 * q := by stride_omega
   apply WP.exists_execWithin
   simp only [form, ite_eq_right hsign]
   wram_call (exec_quadrant base Reg.operandA x hbt ht₁ hqfit) with r ⟨hrmem, hra, hrr⟩
@@ -95,8 +94,8 @@ theorem exec_arithmeticForm {w q t₁ t₂ A : ℕ} (base dst : Fin 64) (sign : 
   refine ⟨by omega, fun j hj => by simpa only [hzo, decide_eq_true_eq] using values j hj,
     fun a ha => (frame a (by simpa only [hzo] using ha)).trans (congrFun hzm a),
     fun i hi htemp => ?_⟩
-  have hyi : y.regs i = z.regs i := hframe i (fun j hj => by
-    have hv := congrArg Fin.val hj; change j.val = i.val at hv; omega)
+  have hyi : y.regs i = z.regs i :=
+    hframe i fun j hj => by have := congrArg Fin.val hj; dsimp [f] at this; omega
   have hit : i ≠ Reg.target := Fin.ne_of_val_ne (by change i.val ≠ 11; omega)
   have hil : i ≠ Reg.length := Fin.ne_of_val_ne (by change i.val ≠ 12; omega)
   exact hyi.trans (by

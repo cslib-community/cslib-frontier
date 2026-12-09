@@ -191,21 +191,37 @@ theorem ofMatrix_mem_MinCC_iff {m n : ℕ} (M : Fin m → Fin n → Bool) (k : �
 
 namespace MinCC
 
-/-- A single flat protocol-tree node: `(((isLeaf, flag), (leftIdx, rightIdx)), sendBits)`. -/
-private abbrev ProtoNode : Type := ((Bool × Bool) × (ℕ × ℕ)) × List Bool
+/-- A single flat protocol-tree node `(isLeaf, flag, leftIdx, rightIdx, sendBits)`. -/
+private structure ProtoNode where
+  /-- Whether this node is an output leaf. -/
+  isLeaf : Bool
+  /-- Output bit at a leaf, or speaker bit (`false` = Alice, `true` = Bob) at an internal node. -/
+  flag : Bool
+  /-- Index of the `false`-branch child node (unary). -/
+  leftIdx : ℕ
+  /-- Index of the `true`-branch child node (unary). -/
+  rightIdx : ℕ
+  /-- Party message bit-vector indexed by the active player's input. -/
+  sendBits : List Bool
 
-/-- Encoding of a flat protocol-tree node with unary child indices. -/
-private abbrev encProtoNode : ProtoNode ↪ List Bool :=
-  encProd (encProd (encProd encBool encBool) (encProd encUnary encUnary)) encBits
+/-- Private flattened right-nested `encProd` framing for `ProtoNode`: `isLeaf` (`encBool`),
+`flag` (`encBool`), unary child indices `leftIdx` and `rightIdx` (`encUnary`), and `sendBits`
+(`encBits`) in field order. Purely private witness encoding inside `MinCC.mem_NP`; does not affect
+the public `encMinCCInstance` encoding. -/
+private enc_structure encProtoNode : ProtoNode where
+  isLeaf : encBool, flag : encBool, leftIdx : encUnary, rightIdx : encUnary, sendBits : encBits
 
 /-- Encoding of a flat protocol-tree table. -/
 private abbrev encProtoTable : List ProtoNode ↪ List Bool := encList encProtoNode
 
-private def defaultNode : ProtoNode := (((true, false), (0, 0)), [])
+private def defaultNode : ProtoNode := ⟨true, false, 0, 0, []⟩
 
 private def protoNodeDecoder : Decoder encProtoNode :=
-  Decoder.pair (Decoder.pair (Decoder.pair Decoder.bool Decoder.bool)
-    (Decoder.pair Decoder.unary Decoder.unary)) Decoder.bits
+  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool
+    (Decoder.pair Decoder.unary (Decoder.pair Decoder.unary Decoder.bits)))).map
+    (fun ⟨isLeaf, flag, l, r, bits⟩ => ⟨isLeaf, flag, l, r, bits⟩)
+    (fun nd => (nd.isLeaf, nd.flag, nd.leftIdx, nd.rightIdx, nd.sendBits))
+    (fun _ => rfl) (fun _ => rfl)
 
 private def protoTableDecoder : Decoder encProtoTable :=
   Decoder.list protoNodeDecoder
@@ -214,10 +230,10 @@ private def protoTableDecoder : Decoder encProtoTable :=
 indices to `nodes.length`. -/
 private def stepNode (nodes : List ProtoNode) (i j cur : ℕ) : ℕ :=
   let nd := nodes.getD cur defaultNode
-  if nd.1.1.1 then cur
+  if nd.isLeaf then cur
   else
-    let bit := if nd.1.1.2 then nd.2.getD j false else nd.2.getD i false
-    let next := if bit then nd.1.2.2 else nd.1.2.1
+    let bit := if nd.flag then nd.sendBits.getD j false else nd.sendBits.getD i false
+    let next := if bit then nd.rightIdx else nd.leftIdx
     if next < nodes.length then next else nodes.length
 
 /-- Depth budget `min (⌈log₂ m⌉ + 1) k` computed in unary from the binary threshold `x.k`. -/
@@ -231,7 +247,7 @@ private theorem depthBudget_eq (x : MinCCInstance) :
 
 /-- Output of running `nodes` from index `0` for `fuel` steps on input `(i, j)`. -/
 private def evalProto (nodes : List ProtoNode) (fuel i j : ℕ) : Bool :=
-  (nodes.getD ((stepNode nodes i j)^[fuel] 0) defaultNode).1.1.2
+  (nodes.getD ((stepNode nodes i j)^[fuel] 0) defaultNode).flag
 
 /-- Polynomial-time check of a flat protocol table witness for `MinCC`. -/
 private def checkMinCC (p : MinCCInstance × List ProtoNode) : Bool :=
@@ -248,18 +264,18 @@ private def checkMinCC (p : MinCCInstance × List ProtoNode) : Bool :=
 /-- Unfold a flat protocol table for `fuel` steps into a canonical `Protocol`. -/
 private def toProtocol {m n : ℕ} (nodes : List ProtoNode) :
     ℕ → ℕ → Protocol (Fin m) (Fin n) Bool
-  | 0, cur => .output (nodes.getD cur defaultNode).1.1.2
+  | 0, cur => .output (nodes.getD cur defaultNode).flag
   | fuel + 1, cur =>
     let nd := nodes.getD cur defaultNode
-    if nd.1.1.1 then .output nd.1.1.2
+    if nd.isLeaf then .output nd.flag
     else
-      let l := if nd.1.2.1 < nodes.length then nd.1.2.1 else nodes.length
-      let r := if nd.1.2.2 < nodes.length then nd.1.2.2 else nodes.length
-      if nd.1.1.2 then
-        .bob (fun j => nd.2.getD j.val false)
+      let l := if nd.leftIdx < nodes.length then nd.leftIdx else nodes.length
+      let r := if nd.rightIdx < nodes.length then nd.rightIdx else nodes.length
+      if nd.flag then
+        .bob (fun j => nd.sendBits.getD j.val false)
           (toProtocol nodes fuel l) (toProtocol nodes fuel r)
       else
-        .alice (fun i => nd.2.getD i.val false)
+        .alice (fun i => nd.sendBits.getD i.val false)
           (toProtocol nodes fuel l) (toProtocol nodes fuel r)
 
 private theorem depth_toProtocol_le {m n : ℕ} (nodes : List ProtoNode) :
@@ -267,11 +283,11 @@ private theorem depth_toProtocol_le {m n : ℕ} (nodes : List ProtoNode) :
   | 0, _ => le_rfl
   | fuel + 1, cur => by
     dsimp only [toProtocol]
-    by_cases h1 : (nodes.getD cur defaultNode).1.1.1 = true
+    by_cases h1 : (nodes.getD cur defaultNode).isLeaf = true
     · simp only [h1, ite_true]
       exact Nat.zero_le _
     · simp only [h1]
-      by_cases h2 : (nodes.getD cur defaultNode).1.1.2 = true
+      by_cases h2 : (nodes.getD cur defaultNode).flag = true
       · simp only [h2, ite_true]
         exact Nat.succ_le_succ (Nat.max_le.2
           ⟨depth_toProtocol_le (m := m) (n := n) nodes fuel _,
@@ -282,7 +298,7 @@ private theorem depth_toProtocol_le {m n : ℕ} (nodes : List ProtoNode) :
            depth_toProtocol_le (m := m) (n := n) nodes fuel _⟩)
 
 private theorem stepNode_fix_of_leaf {nodes : List ProtoNode} {i j cur : ℕ}
-    (h : (nodes.getD cur defaultNode).1.1.1 = true) :
+    (h : (nodes.getD cur defaultNode).isLeaf = true) :
     ∀ k, (stepNode nodes i j)^[k] cur = cur
   | 0 => rfl
   | k + 1 => by
@@ -296,16 +312,16 @@ private theorem stepNode_fix_of_leaf {nodes : List ProtoNode} {i j cur : ℕ}
 private theorem run_toProtocol {m n : ℕ} (nodes : List ProtoNode) :
     ∀ fuel cur (i : Fin m) (j : Fin n),
       (toProtocol (m := m) (n := n) nodes fuel cur).run i j =
-        (nodes.getD ((stepNode nodes i.val j.val)^[fuel] cur) defaultNode).1.1.2
+        (nodes.getD ((stepNode nodes i.val j.val)^[fuel] cur) defaultNode).flag
   | 0, cur, _, _ => rfl
   | fuel + 1, cur, i, j => by
     dsimp only [toProtocol]
-    cases hleaf : (nodes.getD cur defaultNode).1.1.1
+    cases hleaf : (nodes.getD cur defaultNode).isLeaf
     · simp only [Bool.false_eq_true, ite_false]
       rw [Function.iterate_succ_apply]
-      cases hbob : (nodes.getD cur defaultNode).1.1.2
+      cases hbob : (nodes.getD cur defaultNode).flag
       · simp only [Bool.false_eq_true, ite_false, Protocol.run_alice]
-        cases hbit : (nodes.getD cur defaultNode).2.getD i.val false
+        cases hbit : (nodes.getD cur defaultNode).sendBits.getD i.val false
         · simp only [Bool.cond_false]
           rw [run_toProtocol nodes fuel _ i j]
           dsimp only [stepNode]
@@ -315,7 +331,7 @@ private theorem run_toProtocol {m n : ℕ} (nodes : List ProtoNode) :
           dsimp only [stepNode]
           simp only [hleaf, hbob, hbit, Bool.false_eq_true, ite_false, ite_true]
       · simp only [ite_true, Protocol.run_bob]
-        cases hbit : (nodes.getD cur defaultNode).2.getD j.val false
+        cases hbit : (nodes.getD cur defaultNode).sendBits.getD j.val false
         · simp only [Bool.cond_false]
           rw [run_toProtocol nodes fuel _ i j]
           dsimp only [stepNode]
@@ -346,15 +362,15 @@ private theorem sound_checkMinCC (x : MinCCInstance) (nodes : List ProtoNode)
 /-- Flatten a protocol into a pre-order table of `ProtoNode`s starting at index `off`. -/
 private def flattenProtocol {m n : ℕ} (off : ℕ) :
     Protocol (Fin m) (Fin n) Bool → List ProtoNode
-  | .output b => [(((true, b), (0, 0)), [])]
+  | .output b => [⟨true, b, 0, 0, []⟩]
   | .alice s p₀ p₁ =>
     let l₀ := flattenProtocol (off + 1) p₀
     let l₁ := flattenProtocol (off + 1 + l₀.length) p₁
-    (((false, false), (off + 1, off + 1 + l₀.length)), List.ofFn s) :: (l₀ ++ l₁)
+    ⟨false, false, off + 1, off + 1 + l₀.length, List.ofFn s⟩ :: (l₀ ++ l₁)
   | .bob s p₀ p₁ =>
     let l₀ := flattenProtocol (off + 1) p₀
     let l₁ := flattenProtocol (off + 1 + l₀.length) p₁
-    (((false, true), (off + 1, off + 1 + l₀.length)), List.ofFn s) :: (l₀ ++ l₁)
+    ⟨false, true, off + 1, off + 1 + l₀.length, List.ofFn s⟩ :: (l₀ ++ l₁)
 
 private theorem length_flattenProtocol_pos {m n : ℕ} (off : ℕ) (p : Protocol (Fin m) (Fin n) Bool) :
     1 ≤ (flattenProtocol off p).length := by
@@ -383,24 +399,24 @@ private theorem mem_flattenProtocol_branch_bounds {m n off : ℕ}
     {p₀ p₁ : Protocol (Fin m) (Fin n) Bool} {flag : Bool} {sendBits : List Bool}
     {nd : ProtoNode} (hsend : sendBits.length ≤ max m n)
     (h0 : ∀ nd ∈ flattenProtocol (off + 1) p₀,
-      nd.1.2.1 < off + 1 + (flattenProtocol (off + 1) p₀).length ∧
-      nd.1.2.2 < off + 1 + (flattenProtocol (off + 1) p₀).length ∧
-      nd.2.length ≤ max m n)
+      nd.leftIdx < off + 1 + (flattenProtocol (off + 1) p₀).length ∧
+      nd.rightIdx < off + 1 + (flattenProtocol (off + 1) p₀).length ∧
+      nd.sendBits.length ≤ max m n)
     (h1 : ∀ nd ∈ flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁,
-      nd.1.2.1 < off + 1 + (flattenProtocol (off + 1) p₀).length +
+      nd.leftIdx < off + 1 + (flattenProtocol (off + 1) p₀).length +
         (flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁).length ∧
-      nd.1.2.2 < off + 1 + (flattenProtocol (off + 1) p₀).length +
+      nd.rightIdx < off + 1 + (flattenProtocol (off + 1) p₀).length +
         (flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁).length ∧
-      nd.2.length ≤ max m n)
-    (hnd : nd ∈ (((false, flag),
-        (off + 1, off + 1 + (flattenProtocol (off + 1) p₀).length)), sendBits) ::
+      nd.sendBits.length ≤ max m n)
+    (hnd : nd ∈ ⟨false, flag, off + 1,
+        off + 1 + (flattenProtocol (off + 1) p₀).length, sendBits⟩ ::
       (flattenProtocol (off + 1) p₀ ++
         flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁)) :
-    nd.1.2.1 < off + (1 + ((flattenProtocol (off + 1) p₀).length +
+    nd.leftIdx < off + (1 + ((flattenProtocol (off + 1) p₀).length +
       (flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁).length)) ∧
-    nd.1.2.2 < off + (1 + ((flattenProtocol (off + 1) p₀).length +
+    nd.rightIdx < off + (1 + ((flattenProtocol (off + 1) p₀).length +
       (flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁).length)) ∧
-    nd.2.length ≤ max m n := by
+    nd.sendBits.length ≤ max m n := by
   have hpos₀ := length_flattenProtocol_pos (off + 1) p₀
   have hpos₁ := length_flattenProtocol_pos (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁
   simp only [List.mem_cons, List.mem_append] at hnd
@@ -415,11 +431,11 @@ private theorem mem_flattenProtocol_branch_bounds {m n off : ℕ}
 private theorem mem_flattenProtocol_bounds {m n : ℕ} :
     ∀ (off : ℕ) (p : Protocol (Fin m) (Fin n) Bool) (nd : ProtoNode),
       nd ∈ flattenProtocol off p →
-      nd.1.2.1 < off + (flattenProtocol off p).length ∧
-      nd.1.2.2 < off + (flattenProtocol off p).length ∧
-      nd.2.length ≤ max m n
+      nd.leftIdx < off + (flattenProtocol off p).length ∧
+      nd.rightIdx < off + (flattenProtocol off p).length ∧
+      nd.sendBits.length ≤ max m n
   | off, .output b, nd, hnd => by
-    have hnd' : nd = (((true, b), (0, 0)), []) := by simpa [flattenProtocol] using hnd
+    have hnd' : nd = ⟨true, b, 0, 0, []⟩ := by simpa [flattenProtocol] using hnd
     rw [hnd']
     simp [flattenProtocol]
   | off, .alice s p₀ p₁, nd, hnd => by
@@ -443,24 +459,24 @@ private theorem eval_flattenProtocol_branch {m n off fuel : ℕ}
     (ih₀ : ∀ (pre' suf' : List ProtoNode), pre'.length = off + 1 →
       ((pre' ++ flattenProtocol (off + 1) p₀ ++ suf').getD
         ((stepNode (pre' ++ flattenProtocol (off + 1) p₀ ++ suf') i.val j.val)^[fuel] (off + 1))
-        defaultNode).1.1.2 = p₀.run i j)
+        defaultNode).flag = p₀.run i j)
     (ih₁ : ∀ (pre' suf' : List ProtoNode),
       pre'.length = off + 1 + (flattenProtocol (off + 1) p₀).length →
       ((pre' ++ flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁ ++ suf').getD
         ((stepNode
           (pre' ++ flattenProtocol (off + 1 + (flattenProtocol (off + 1) p₀).length) p₁ ++ suf')
           i.val j.val)^[fuel] (off + 1 + (flattenProtocol (off + 1) p₀).length))
-        defaultNode).1.1.2 = p₁.run i j) :
+        defaultNode).flag = p₁.run i j) :
     let l₀ := flattenProtocol (off + 1) p₀
     let l₁ := flattenProtocol (off + 1 + l₀.length) p₁
-    let headNd : ProtoNode := (((false, flag), (off + 1, off + 1 + l₀.length)), sendBits)
+    let headNd : ProtoNode := ⟨false, flag, off + 1, off + 1 + l₀.length, sendBits⟩
     let nodes := pre ++ (headNd :: (l₀ ++ l₁)) ++ suf
-    (nodes.getD ((stepNode nodes i.val j.val)^[fuel + 1] off) defaultNode).1.1.2 =
+    (nodes.getD ((stepNode nodes i.val j.val)^[fuel + 1] off) defaultNode).flag =
       cond bit (p₁.run i j) (p₀.run i j) := by
   dsimp only
   set l₀ := flattenProtocol (off + 1) p₀
   set l₁ := flattenProtocol (off + 1 + l₀.length) p₁
-  set headNd : ProtoNode := (((false, flag), (off + 1, off + 1 + l₀.length)), sendBits)
+  set headNd : ProtoNode := ⟨false, flag, off + 1, off + 1 + l₀.length, sendBits⟩
   set nodes := pre ++ (headNd :: (l₀ ++ l₁)) ++ suf
   have hpos₀ : 1 ≤ l₀.length := length_flattenProtocol_pos (off + 1) p₀
   have hpos₁ : 1 ≤ l₁.length := length_flattenProtocol_pos (off + 1 + l₀.length) p₁
@@ -505,11 +521,11 @@ private theorem eval_flattenProtocol {m n : ℕ} :
       (fuel : ℕ) (i : Fin m) (j : Fin n),
       pre.length = off → p.depth ≤ fuel →
       let nodes := pre ++ flattenProtocol off p ++ suf
-      (nodes.getD ((stepNode nodes i.val j.val)^[fuel] off) defaultNode).1.1.2 = p.run i j
+      (nodes.getD ((stepNode nodes i.val j.val)^[fuel] off) defaultNode).flag = p.run i j
   | off, .output b, pre, suf, fuel, i, j, hpre, _ => by
     dsimp only
     set nodes := pre ++ flattenProtocol off (.output b) ++ suf
-    have hget : nodes.getD off defaultNode = (((true, b), (0, 0)), []) := by
+    have hget : nodes.getD off defaultNode = ⟨true, b, 0, 0, []⟩ := by
       have hlt : off < nodes.length := by simp [nodes, flattenProtocol, hpre]
       rw [List.getD_eq_getElem _ _ hlt]
       simp [nodes, flattenProtocol, hpre]
@@ -553,10 +569,44 @@ private theorem computableInPolyTime_depthBudget :
     bitsReverse.comp (encoding_comp (by fun_prop))
   exact bitsBoundedBinaryValueWithInput hbound hbits
 
+/-- Fixed parameter bundle `(nodes, row, col)` carried across the `stepNode` iteration. -/
+private structure StepPar where
+  /-- Flat protocol-tree node table. -/
+  nodes : List ProtoNode
+  /-- Alice's row index `i` (unary). -/
+  row : ℕ
+  /-- Bob's column index `j` (unary). -/
+  col : ℕ
+
+/-- Private right-nested `encProd` framing for `StepPar`: `nodes` (`encProtoTable`), unary `row`
+(`encUnary`), and unary `col` (`encUnary`) in field order. Purely private helper inside
+`computableInPolyTime_stepNode` and `computableInPolyTime_evalProto`; does not affect any public
+encoding. -/
+private enc_structure encStepPar : StepPar where
+  nodes : encProtoTable, row : encUnary, col : encUnary
+
+/-- Input bundle `(nodes, fuel, row, col)` for evaluating a flat protocol table (`evalProto`). -/
+private structure EvalProtoIn where
+  /-- Flat protocol-tree node table. -/
+  nodes : List ProtoNode
+  /-- Number of transition steps `fuel` (unary). -/
+  fuel : ℕ
+  /-- Alice's row index `i` (unary). -/
+  row : ℕ
+  /-- Bob's column index `j` (unary). -/
+  col : ℕ
+
+/-- Private flattened right-nested `encProd` framing for `EvalProtoIn`: `nodes` (`encProtoTable`),
+unary `fuel`, `row`, and `col` (`encUnary`) in field order. Purely private helper inside
+`computableInPolyTime_evalProto` and `computableInPolyTime_checkMinCC`; does not affect any public
+encoding. -/
+private enc_structure encEvalProtoIn : EvalProtoIn where
+  nodes : encProtoTable, fuel : encUnary, row : encUnary, col : encUnary
+
 private theorem computableInPolyTime_stepNode :
     ComputableInPolyTime
-      (fun p : ((List ProtoNode × (ℕ × ℕ)) × ℕ) => stepNode p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd encProtoTable (encProd encUnary encUnary)) encUnary) encUnary := by
+      (fun p : StepPar × ℕ => stepNode p.1.nodes p.1.row p.1.col p.2)
+      (encProd encStepPar encUnary) encUnary := by
   unfold stepNode defaultNode
   fun_prop
 
@@ -574,29 +624,27 @@ private theorem stepNode_iterate_le_length (nodes : List ProtoNode) (i j : ℕ) 
 
 private theorem computableInPolyTime_evalProto :
     ComputableInPolyTime
-      (fun p : ((List ProtoNode × ℕ) × (ℕ × ℕ)) => evalProto p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encProtoTable encUnary) (encProd encUnary encUnary)) encBool := by
+      (fun p : EvalProtoIn => evalProto p.nodes p.fuel p.row p.col)
+      encEvalProtoIn encBool := by
   have hiter : ComputableInPolyTime
-      (fun p : ((List ProtoNode × ℕ) × (ℕ × ℕ)) => (stepNode p.1.1 p.2.1 p.2.2)^[p.1.2] 0)
-      (encProd (encProd encProtoTable encUnary) (encProd encUnary encUnary)) encUnary := by
+      (fun p : EvalProtoIn => (stepNode p.nodes p.row p.col)^[p.fuel] 0)
+      encEvalProtoIn encUnary := by
     refine iterateWith
-      (par := fun p : ((List ProtoNode × ℕ) × (ℕ × ℕ)) => (p.1.1, p.2))
-      (count := fun p => p.1.2)
+      (par := fun p : EvalProtoIn => (⟨p.nodes, p.row, p.col⟩ : StepPar))
+      (count := fun p => p.fuel)
       (init := fun _ => 0)
-      (step := fun par cur => stepNode par.1 par.2.1 par.2.2 cur)
+      (step := fun par cur => stepNode par.nodes par.row par.col cur)
       (by fun_prop) (by fun_prop) (const 0) computableInPolyTime_stepNode
-      (bound := fun p => p.1.1.length)
+      (bound := fun p => p.nodes.length)
       (PolyBounded.of_forall_le 1 1 fun p => by
-        have h1 : p.1.1.length ≤ (encProtoTable p.1.1).length :=
-          length_le_length_encList encProtoNode p.1.1
-        have h2 := length_le_encProd_left encProtoTable encUnary p.1
-        have h3 := length_le_encProd_left (encProd encProtoTable encUnary)
-          (encProd encUnary encUnary) p
+        have h1 : p.nodes.length ≤ (encProtoTable p.nodes).length :=
+          length_le_length_encList encProtoNode p.nodes
+        have h2 := encEvalProtoIn_nodes_length_le p
         simp only [one_mul, pow_one]
         omega)
       fun p k _ => by
         simpa [encUnary_apply, List.length_replicate] using
-          stepNode_iterate_le_length p.1.1 p.2.1 p.2.2 k
+          stepNode_iterate_le_length p.nodes p.row p.col k
   unfold evalProto defaultNode
   fun_prop
 
@@ -613,11 +661,11 @@ private theorem computableInPolyTime_checkMinCC :
       (fun q : ((MinCCInstance × List ProtoNode) × ℕ) × ℕ =>
         evalProto q.1.1.2 (depthBudget q.1.1.1) q.1.2 q.2)
       (encProd (encProd (encProd encMinCCInstance encProtoTable) encUnary) encUnary) encBool :=
-    computableInPolyTime_evalProto.comp
+    computableInPolyTime_evalProto.comp'
       (g := fun q : ((MinCCInstance × List ProtoNode) × ℕ) × ℕ =>
-        ((q.1.1.2, depthBudget q.1.1.1), (q.1.2, q.2)))
-      (((fst _ _).fst'.snd'.prod (hbudget.comp (fst _ _).fst')).prod
-        ((fst _ _).snd'.prod (snd _ _)))
+        ⟨q.1.1.2, depthBudget q.1.1.1, q.1.2, q.2⟩)
+      (encEvalProtoIn_mk_polyTime (fst _ _).fst'.snd' (hbudget.comp (fst _ _).fst')
+        (fst _ _).snd' (snd _ _))
   have hentry : ComputableInPolyTime
       (fun q : ((MinCCInstance × List ProtoNode) × ℕ) × ℕ =>
         (q.1.1.1.rows.getD q.1.2 []).getD q.2 false)
@@ -652,10 +700,8 @@ private theorem computableInPolyTime_checkMinCC :
 /-! ### Quadratic length bound on flattened protocol witnesses -/
 
 private theorem length_encProtoNode_le (nd : ProtoNode) :
-    (encProtoNode nd).length ≤ 16 * nd.1.2.1 + 8 * nd.1.2.2 + 2 * nd.2.length + 50 := by
-  simp only [encProtoNode, length_encProd, encUnary_apply, encBits_apply, encBool_apply,
-    List.length_replicate, List.length_cons, List.length_nil]
-  omega
+    (encProtoNode nd).length ≤ 16 * nd.leftIdx + 8 * nd.rightIdx + 2 * nd.sendBits.length + 50 := by
+  enc_len [encProtoNode_apply, encProtoNodeFields]
 
 private theorem numRows_le_enc (x : MinCCInstance) :
     x.numRows ≤ (encMinCCInstance x).length := by
@@ -724,8 +770,8 @@ theorem mem_NP : MinCC ∈ NP encMinCCInstance := by
     have hnode_bound : ∀ nd ∈ nodes, (encProtoNode nd).length ≤ 194 * L + 242 := by
       intro nd hnd
       have hbounds := mem_flattenProtocol_bounds 0 p nd hnd
-      change nd.1.2.1 < 0 + nodes.length ∧ nd.1.2.2 < 0 + nodes.length ∧
-        nd.2.length ≤ max x.numRows x.numCols at hbounds
+      change nd.leftIdx < 0 + nodes.length ∧ nd.rightIdx < 0 + nodes.length ∧
+        nd.sendBits.length ≤ max x.numRows x.numCols at hbounds
       obtain ⟨ha, hb, hc⟩ := hbounds
       have hlen := length_encProtoNode_le nd
       have hmax : max x.numRows x.numCols ≤ L := max_le hmL hnL

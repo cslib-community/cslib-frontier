@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Snapshot registers, scan orders, histories, and linearizability
@@ -96,10 +97,8 @@ def ScanOrder.fin (n : ℕ) : ScanOrder (Fin n) where
   complete := List.mem_finRange
 
 theorem ScanOrder.length_eq_card {P : Type*} [Fintype P] (ord : ScanOrder P) :
-    ord.elems.length = Fintype.card P := by
-  classical
-  rw [← List.toFinset_card_of_nodup ord.nodup,
-    eq_univ_iff_forall.mpr fun j => List.mem_toFinset.mpr (ord.complete j), card_univ]
+    ord.elems.length = Fintype.card P :=
+  ord.nodup.length_eq_card_of_forall_mem ord.complete
 
 /-! ### Client operations, history records, and canonical snapshot linearizability -/
 

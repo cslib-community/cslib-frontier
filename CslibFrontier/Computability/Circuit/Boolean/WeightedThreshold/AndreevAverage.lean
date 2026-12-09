@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevWindowed
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -424,12 +425,9 @@ theorem card_andreevSubcubeEval_eq_le_card_eval_andreevWindowedCircuit_add (b m 
     #{w : BitString (2 ^ b + b * m) | andreevSubcubeEval b m r w = andreev b m w} ≤
       #{w : BitString (2 ^ b + b * m) |
         (andreevWindowedCircuit b m r B).eval interpretation w o = andreev b m w} +
-      #{w : BitString (2 ^ b + b * m) | ¬ andreevInWindow b m r B w} := by
-  refine (card_le_card ?_).trans (card_union_le _ _)
-  intro w hw; simp only [mem_filter, mem_univ, true_and, mem_union] at hw ⊢
-  by_cases hin : andreevInWindow b m r B w
-  · exact Or.inl ((eval_andreevWindowedCircuit_eq_subcubeEval_of_inWindow hin o).trans hw)
-  · exact Or.inr hin
+      #{w : BitString (2 ^ b + b * m) | ¬ andreevInWindow b m r B w} :=
+  card_filter_le_add univ fun w _ hw => (em (andreevInWindow b m r B w)).imp
+    (fun hin => (eval_andreevWindowedCircuit_eq_subcubeEval_of_inWindow hin o).trans hw) id
 
 /-- **Average-case `(1 / 2 + ε)`-correlation depth-two threshold circuit upper bound (`r < b`)**:
 for `r < b`, `0 ≤ t`, and `3 * t + 1 / 2 ≤ B`, `andreevWindowedCircuit b m r B` has

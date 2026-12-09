@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
@@ -115,18 +116,12 @@ theorem card_image_eval_le_leafCount [DecidableEq β] (t : DecisionTree ι β)
     obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hy
     exact Finset.mem_singleton_self _
   | node i left right ihl ihr =>
-    have hsub : S.image (node i left right).eval ⊆
-        (S.filter fun x => x i = false).image left.eval ∪
-          (S.filter fun x => x i = true).image right.eval := by
-      intro y hy
-      obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-      cases hxi : x i
-      · exact Finset.mem_union_left _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-      · exact Finset.mem_union_right _
-          (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
-    exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-      (Nat.add_le_add (ihl _) (ihr _)))
+    refine (Finset.card_le_card_add_card fun y hy => ?_).trans
+      (Nat.add_le_add (ihl (S.filter fun x => x i = false)) (ihr (S.filter fun x => x i = true)))
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
+    cases hxi : x i
+    · exact Or.inl (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
+    · exact Or.inr (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hxi⟩, by simp [hxi]⟩)
 
 /-- **Counting lower bound for recovery**: if a decision tree agrees on a finite set `S` of inputs
 with a function `F` that is injective on `S`, then `S` has at most `2 ^ depth` elements. -/

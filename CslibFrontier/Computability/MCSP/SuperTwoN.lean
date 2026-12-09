@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -343,9 +344,7 @@ private theorem card_det_zero_pair {m : ℕ} (u1 u2 : BitString m)
       ((cd.1 ⬝ᵥ u1 && cd.2 ⬝ᵥ u2) ^^ (cd.1 ⬝ᵥ u2 && cd.2 ⬝ᵥ u1)) = false).card =
       5 * 2 ^ (2 * m) := by
     rw [hSplit, show 8 * ∑ c : BitString m, (fiber c).card =
-        4 * ∑ c : BitString m, 2 * (fiber c).card by
-      rw [Finset.mul_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun c _ => by ring]
+        4 * ∑ c : BitString m, 2 * (fiber c).card by sum_ring]
     simp_rw [hFibCard, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, BitString.card,
       smul_eq_mul, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
     rw [show 2 ^ (2 * m) = 2 ^ m * 2 ^ m by rw [two_mul, pow_add]]
@@ -734,8 +733,7 @@ private theorem exists_quad_probe_avg {n m s : ℕ} (e : Fin n ↪ BitString m)
     rw [Finset.card_image_of_injective (I r) e.injective] at hCard
     calc (∑ q, 4 * if q ∈ constQuad ((I r).image e) target then (I r).card - 1 else 0)
         = 4 * ((I r).card - 1) * (constQuad ((I r).image e) target).card := by
-          rw [← Finset.mul_sum, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
-            Finset.univ_inter, Finset.sum_const, smul_eq_mul]; ring
+          sum_ring [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter]
       _ ≤ 2 ^ (3 * m + 1) := hCard
   have hUnivCard :
       (Finset.univ : Finset ((BitString m × Bool) × (BitString m × BitString m))).card =
