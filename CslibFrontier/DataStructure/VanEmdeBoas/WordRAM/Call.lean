@@ -441,7 +441,6 @@ theorem minimum_dispatch_spec {d w base : ℕ} {tree : Tree d} {s : Data 32}
       z.mem = s.mem := by
   have h5_le := five_le_span d
   have hheader := hr.header
-  apply WP.exists_execWithin
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have h0 : s.mem base = 0 := hheader.1
     wram_exec * [program, setup, minimumPhase]

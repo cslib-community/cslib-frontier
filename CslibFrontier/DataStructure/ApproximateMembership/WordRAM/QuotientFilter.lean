@@ -524,7 +524,6 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
   have hop_lt : opTag o < 4 := by cases o <;> simp [opTag]
   have hfit_u : Fits w u.val := h1 ▸ hx_bdd.1 (qfReg 1)
   set s₀ : Memory.State := ⟨x.mem, base + space w w₀ n k⟩
-  refine WP.exists_execWithin ?_
   wram_exec * [opCode]
   refine WP.bounded (hx_bdd.set hfit_u) ?_
   wram_call (ReducedKWise.evalCode_execWithin hw₀_pos (by omega) hU hb_lt.le hc_lt
