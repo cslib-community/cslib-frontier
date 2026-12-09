@@ -138,7 +138,7 @@ theorem beginUnperm_then_finish_native :
   intro s₀ s₁ s₂
   obtain ⟨hi0, hps0⟩ := inv_emptyMem
   have hbeg := pageBeginUnpermBoundedProg_framedTriple (L := testPgL) (s := s₀)
-    wellFormed_emptyMem valid_testPgL inFrontier_testPgL hps0
+    wellFormed_emptyMem valid_testPgL inFrontier_testPgL hi0.valid.pageSize_pos
   obtain ⟨_, hwf1, hfr1, hu1, _⟩ := hbeg.post
   have hs₁ : (Memory.spec testPgL.w).clientState s₀ (pageBeginUnpermBoundedProg testPgL) = s₁ :=
     rfl

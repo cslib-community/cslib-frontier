@@ -73,8 +73,6 @@ downstream modules tracked by `#3167` and `#5356`.
 
 * `PageUnpermState.effCleanPage_involutive`, `PageUnpermState.InvWithSlack.toPhys_lt`,
   `PageUnpermState.InvWithSlack.toPhys_inj`: involution and bijection bounds for `toPhys`.
-* `PageUnpermState.beginUnperm_def`, `PageUnpermState.unpermStep_def`: equation lemmas exposing the
-  branch behavior of `beginUnperm` and `unpermStep` without exposing their definitional bodies.
 * `PageUnpermState.beginUnperm_spec`, `PageUnpermState.unpermStep_spec`,
   `PageUnpermState.runUnpermSteps_restores_valid`: exact invariant, virtual-array, and
   bounded-swap (`≤ 1` per step) preservation across entry and single steps (composable via

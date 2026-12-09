@@ -7,8 +7,8 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaTickProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaTickProg
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -55,7 +55,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 private theorem fits_of_lt_tail {L : PageArenaLayout} (hv : L.Valid L.w) {k : ℕ}
     (hk : k < 16 * L.pgB) : Fits L.w k :=
@@ -64,17 +63,12 @@ private theorem fits_of_lt_tail {L : PageArenaLayout} (hv : L.Valid L.w) {k : �
 private def pageWriteCleanProg (hb ph cvp coff : ℕ) : Memory.Prog Unit :=
   pageWriteScalarTripleProg ((hb + 0, (hb + 1, hb + 12)), (ph, (cvp, coff)))
 
-private theorem decodePageJob_eq_idle_iff (a b c : ℕ) :
-    decodePageJob a b c = .idle ↔ a = 0 ∨ 4 ≤ a := by
-  unfold decodePageJob
-  split_ifs <;> simp_all
-  omega
-
 private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (ph cvp coff : ℕ) :
     let m' := Function.update (Function.update (Function.update mem
       (L.hdrBase + 0) ph) (L.hdrBase + 1) cvp) (L.hdrBase + 12) coff
     extractPageUnperm L m' = ⟨extractPagePair L mem, ph, cvp, coff⟩ := by
+  dsimp only
   let m' := Function.update (Function.update (Function.update mem
     (L.hdrBase + 0) ph) (L.hdrBase + 1) cvp) (L.hdrBase + 12) coff
   have hw := hvL.hwEq ▸ hvL.hw_pos
@@ -86,49 +80,17 @@ private theorem extractPageUnperm_writeClean {L : PageArenaLayout} (hvL : L.Vali
     have h0 := hno 0 (by decide)
     dsimp only [m']
     update_simp
-  have hst : extractPagePair L m' = extractPagePair L mem := by
-    have hne : ∀ k, 2 ≤ k → k ≤ 11 → m' (L.hdrBase + k) = mem (L.hdrBase + k) := fun k hk1 hk2 => by
-      have h12 : L.hdrBase + k ≠ L.hdrBase + 12 := by omega
-      have h1 : L.hdrBase + k ≠ L.hdrBase + 1 := by omega
-      have h0 : L.hdrBase + k ≠ L.hdrBase + 0 := by omega
-      dsimp only [m']
-      update_simp
-    have hdir : ∀ {idx}, idx < 4 * L.maxPages →
-        readPacked (L.metaBase + L.offDir) L.ptrB L.w m' idx =
-          readPacked (L.metaBase + L.offDir) L.ptrB L.w mem idx :=
-      fun h => readPacked_congr hw (hout hvL.hdisjHdrDir) h
-    have htail : ∀ {idx}, idx < 16 * L.pgB →
-        readPacked (L.metaBase + L.offTail) L.ptrB L.w m' idx =
-          readPacked (L.metaBase + L.offTail) L.ptrB L.w mem idx :=
-      fun h => readPacked_congr hw (hout hvL.hdisjHdrTail) h
-    unfold extractPagePair
-    congr 1
-    · exact hne 2 (by decide) (by decide)
-    all_goals first
-      | (ext side
-         cases side <;> exact hne _ (by decide) (by decide))
-      | (unfold decodePageJob
-         rw [hne 9 (by decide) (by decide), hne 10 (by decide) (by decide),
-           hne 11 (by decide) (by decide)])
-      | (ext _ _
-         split_ifs <;> first | exact hdir (by cases ‹Bool› <;> dsimp only <;> omega) | rfl)
-      | (ext _
-         split_ifs <;> first
-           | exact congrArg (fun v => decide (v ≠ 0)) (hdir (by omega)) | rfl)
-      | (ext _
-         split_ifs <;> first | exact hdir (by omega) | rfl)
-      | (ext _ _
-         split_ifs <;> first | exact htail (by cases ‹Bool› <;> dsimp only <;> omega) | rfl)
-      | (ext _
-         split_ifs <;> first
-           | exact congrArg (fun v => decide (v % 2 = 1)) (htail (by omega)) | rfl)
-      | (ext _
-         split_ifs <;> first | exact congrArg (· / 2) (htail (by omega)) | rfl)
+  rw [extractPageUnperm_of_clean hw (fun k hk1 hk2 => by
+        have h12 : L.hdrBase + k ≠ L.hdrBase + 12 := by omega
+        have h1 : L.hdrBase + k ≠ L.hdrBase + 1 := by omega
+        have h0 : L.hdrBase + k ≠ L.hdrBase + 0 := by omega
+        dsimp only [m']
+        update_simp)
+      (hout hvL.hdisjHdrDir) (hout hvL.hdisjHdrTail)]
   have h1_12 : L.hdrBase + 1 ≠ L.hdrBase + 12 := by omega
   have h0_12 : L.hdrBase + 0 ≠ L.hdrBase + 12 := by omega
   have h0_1 : L.hdrBase + 0 ≠ L.hdrBase + 1 := by omega
-  dsimp only [extractPageUnperm]
-  rw [hst]
+  dsimp only [extractPageUnperm, m']
   update_simp
 
 private theorem pageWriteCleanProg_framedTriple {L : PageArenaLayout} {ph cvp coff : ℕ}
@@ -213,7 +175,7 @@ theorem realizesBounded_pageBeginUnperm :
 
 theorem pageBeginUnpermBoundedProg_framedTriple {L : PageArenaLayout} {s : Memory.State}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w)
-    (hfr : L.inFrontier s.frontier) (hps : (extractPagePair L s.mem).pageSize = L.pgB) :
+    (hfr : L.inFrontier s.frontier) (hps : 0 < (extractPagePair L s.mem).pageSize) :
     let u := extractPageUnperm L s.mem
     Memory.FramedTriple L.w s (pageBeginUnpermBoundedProg L) 10 L.hdrSet
       fun r t => r = () ∧ Memory.WellFormed L.w t ∧ t.frontier = s.frontier ∧
@@ -231,11 +193,9 @@ theorem pageBeginUnpermBoundedProg_framedTriple {L : PageArenaLayout} {s : Memor
       u.st.virtLen false = 0 := by
     unfold PagePairState.virtLen
     change _ ↔ s.mem (L.hdrBase + 3) * u.st.pageSize + s.mem (L.hdrBase + 5) = 0
-    have hps' : u.st.pageSize = L.pgB := hps
-    rw [hps']
     refine ⟨fun ⟨h1, h2⟩ => by simp [h1, h2], fun hsum => ?_⟩
-    have h1 := (Nat.mul_eq_zero.mp (by omega : s.mem (L.hdrBase + 3) * L.pgB = 0)).resolve_right
-      hvL.pgB_pos.ne'
+    have h1 := (Nat.mul_eq_zero.mp
+      (by omega : s.mem (L.hdrBase + 3) * u.st.pageSize = 0)).resolve_right hps.ne'
     exact ⟨h1, by simpa [h1] using hsum⟩
   unfold pageBeginUnpermBoundedProg
   rw [PageUnpermState.beginUnperm_def]
@@ -252,22 +212,20 @@ theorem pageBeginUnpermBoundedProg_framedTriple {L : PageArenaLayout} {s : Memor
       (S := L.hdrSet) Set.Subset.rfl).wellFormed hwf
     rw [ite_eq_left hc']
     eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    · framed_triple_step
-      framed_triple_step
-      framed_triple_step
-      framed_triple_step
+    · iterate 4 framed_triple_step
       conv =>
         arg 3
         simp only [ite_eq_left hc]
-      refine hwc.weaken Set.Subset.rfl fun r t ⟨⟨hr, hft, hut⟩, hwft⟩ hm =>
-        ⟨hr, hwft, hft, ?_, fun d hd => arenaPairAt_of_modifies_disjoint (hvL.hwEq ▸ hvL.hw_pos)
-          hfr hvL.hdisjHdrItem hm hd⟩
-      rw [hut]
-      by_cases hid : u.st.job = .idle
-      · rw [ite_eq_left (hj_iff.mpr hid), ite_eq_left hid]
-        rfl
-      · rw [ite_eq_right (mt hj_iff.mp hid), ite_eq_right hid]
-        rfl
+      refine hwc.weaken Set.Subset.rfl
+        fun r t ⟨⟨hr, hft, hut⟩, hwft⟩ hm => ⟨hr, hwft, hft, by
+            rw [hut]
+            by_cases hid : u.st.job = .idle
+            · rw [ite_eq_left (hj_iff.mpr hid), ite_eq_left hid]
+              rfl
+            · rw [ite_eq_right (mt hj_iff.mp hid), ite_eq_right hid]
+              rfl,
+          fun d hd => arenaPairAt_of_modifies_disjoint (hvL.hwEq ▸ hvL.hw_pos)
+            hfr hvL.hdisjHdrItem hm hd⟩
     · decide
   · have hc' : ¬(u.cleanPhase = 0 ∧ u.st.virtLen false = 0) := fun ⟨h1, h2⟩ =>
       hc ⟨h1, hvl0.mpr h2⟩
@@ -385,61 +343,36 @@ private theorem pageUnpermPhase1Prog_framed {L : PageArenaLayout} {s : Memory.St
           have := hfrt1 ▸ hhdr
           omega)
         (hwc.weaken (fun _ ha => Or.inl (Or.inl (Or.inl ha)))
-          fun r t₂ ⟨⟨hr2, hft2, hut2⟩, hwft2⟩ hm =>
-            ⟨hr2, hwft2, hft2.trans hfrt1, ?_, fun d hd => ?_⟩)
-      · have hfp1 : t₁.mem (L.hdrBase + 4) = u.st.tick.1.fullPages true :=
-          congrArg (fun x => x.st.fullPages true) hut1
-        have ht1_st : extractPagePair L t₁.mem = u.st.tick.1 := congrArg PageUnpermState.st hut1
-        rw [hut2, ht1_st, hfp1]
-      · rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm
-          (hm.mono fun _ ha => Or.inl (Or.inl ha)) hd, har1 d hd]
+          fun r t₂ ⟨⟨hr2, hft2, hut2⟩, hwft2⟩ hm => ⟨hr2, hwft2, hft2.trans hfrt1, by
+              have hfp1 : t₁.mem (L.hdrBase + 4) = u.st.tick.1.fullPages true :=
+                congrArg (fun x => x.st.fullPages true) hut1
+              have ht1_st : extractPagePair L t₁.mem = u.st.tick.1 :=
+                congrArg PageUnpermState.st hut1
+              rw [hut2, ht1_st, hfp1],
+            fun d hd => by
+              rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm
+                (hm.mono fun _ ha => Or.inl (Or.inl ha)) hd, har1 d hd]⟩)
   · decide
 
-private def pageUnpermPhase2Prog : PageArenaLayout × (ℕ × ℕ) → Memory.Prog Unit
-  | (L, (cvp, coff)) => do
-    let q1 ← Memory.read (L.hdrBase + 4)
-    if coff = 0 then
-      if q1 ≤ cvp then
-        pageWriteCleanProg L.hdrBase 3 0 0
-      else if cvp < L.maxPages ∧ cvp < L.nCap / L.pgB then do
-        let pCur ← pageReadPageOfProg (L, (1, cvp))
-        if pCur = cvp then
-          pageWriteCleanProg L.hdrBase 2 (cvp + 1) 0
-        else if pCur < L.maxPages ∧ pCur < L.nCap / L.pgB then do
-          pageSwapPhysProg (L, (pCur * L.pgB, cvp * L.pgB))
-          pageWriteCleanProg L.hdrBase 2 cvp 1
-        else
-          pure ()
-      else
-        pure ()
-    else if coff < L.pgB then
-      if cvp < L.maxPages ∧ cvp < L.nCap / L.pgB then do
-        let pCur ← pageReadPageOfProg (L, (1, cvp))
-        if pCur < L.maxPages ∧ pCur < L.nCap / L.pgB then do
-          pageSwapPhysProg (L, (pCur * L.pgB + coff, cvp * L.pgB + coff))
-          pageWriteCleanProg L.hdrBase 2 cvp (coff + 1)
-        else
-          pure ()
-      else
-        pure ()
+private def pageUnpermPhase2WorkProg : PageArenaLayout × (ℕ × ℕ × ℕ) → Memory.Prog Unit
+  | (L, (cvp, coff, pCur)) =>
+    if pCur < L.maxPages ∧ pCur < L.nCap / L.pgB then
+      if coff < L.pgB then do
+        pageSwapPhysProg (L, (pCur * L.pgB + coff, cvp * L.pgB + coff))
+        pageWriteCleanProg L.hdrBase 2 cvp (coff + 1)
+      else do
+        pageSwapPhysPagesDirProg (L, (pCur, cvp))
+        pageMaybeStartJobProg L
+        let jk' ← Memory.read (L.hdrBase + 9)
+        let q1' ← Memory.read (L.hdrBase + 4)
+        pageWriteCleanProg L.hdrBase (if jk' = 0 ∨ 4 ≤ jk' then 2 else 1) (min (cvp + 1) q1') 0
     else
-      if cvp < L.maxPages ∧ cvp < L.nCap / L.pgB then do
-        let pCur ← pageReadPageOfProg (L, (1, cvp))
-        if pCur < L.maxPages ∧ pCur < L.nCap / L.pgB then do
-          pageSwapPhysPagesDirProg (L, (pCur, cvp))
-          pageMaybeStartJobProg L
-          let jk' ← Memory.read (L.hdrBase + 9)
-          let q1' ← Memory.read (L.hdrBase + 4)
-          pageWriteCleanProg L.hdrBase (if jk' = 0 ∨ 4 ≤ jk' then 2 else 1) (min (cvp + 1) q1') 0
-        else
-          pure ()
-      else
-        pure ()
+      pure ()
 
-private theorem rwConfined_pageUnpermPhase2Prog {L : PageArenaLayout} {cvp coff : ℕ}
+private theorem rwConfined_pageUnpermPhase2WorkProg {L : PageArenaLayout} {cvp coff pCur : ℕ}
     {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
     (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
-    Memory.RWConfined R W s (pageUnpermPhase2Prog (L, (cvp, coff))) := by
+    Memory.RWConfined R W s (pageUnpermPhase2WorkProg (L, (cvp, coff, pCur))) := by
   have hmR : L.metaSet ⊆ R := fun a ha => hR (Or.inl ha)
   have hdR : L.dirSet ⊆ R := fun a ha => hmR (Or.inl (Or.inr ha))
   have hdW : L.dirSet ⊆ W := fun a ha => hW (Or.inl (Or.inl (Or.inr ha)))
@@ -451,57 +384,41 @@ private theorem rwConfined_pageUnpermPhase2Prog {L : PageArenaLayout} {cvp coff 
   let hcW {v₁ v₂ v₃ : ℕ} {st : Memory.State} :=
     rwConfined_pageWriteScalarTripleProg (v₁ := v₁) (v₂ := v₂) (v₃ := v₃) (R := R) (W := W)
       (s := st) (hhW 0 (by decide)) (hhW 1 (by decide)) (hhW 12 (by decide))
-  unfold pageUnpermPhase2Prog
-  refine Memory.RWConfined.read_bind (hhR 4 (by decide)) ?_
-  refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.ite (fun _ => hcW)
-    (fun _ => Memory.RWConfined.ite (fun _ => Memory.RWConfined.bind_same
-      ((rwConfined_pageReadPageOfProg hw hdR).mono Set.Subset.rfl (Set.empty_subset _)) ?_)
-      (fun _ => Memory.RWConfined.pure _))) (fun _ => Memory.RWConfined.ite (fun _ =>
-    Memory.RWConfined.ite (fun _ => Memory.RWConfined.bind_same
-      ((rwConfined_pageReadPageOfProg hw hdR).mono Set.Subset.rfl (Set.empty_subset _)) ?_)
-      (fun _ => Memory.RWConfined.pure _)) (fun _ => Memory.RWConfined.ite (fun _ =>
-    Memory.RWConfined.bind_same ((rwConfined_pageReadPageOfProg hw hdR).mono Set.Subset.rfl
-      (Set.empty_subset _)) ?_) (fun _ => Memory.RWConfined.pure _)))
-  · rw [clientState_pageReadPageOfProg]
-    exact Memory.RWConfined.ite (fun _ => hcW) (fun _ => Memory.RWConfined.ite (fun _ =>
-      Memory.RWConfined.bind_same (rwConfined_pageSwapPhysProg hw hiR hiW) hcW)
-      (fun _ => Memory.RWConfined.pure _))
-  · rw [clientState_pageReadPageOfProg]
-    exact Memory.RWConfined.ite (fun _ =>
-      Memory.RWConfined.bind_same (rwConfined_pageSwapPhysProg hw hiR hiW) hcW)
-      (fun _ => Memory.RWConfined.pure _)
-  · rw [clientState_pageReadPageOfProg]
-    refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.bind_same
-      (rwConfined_pageSwapPhysPagesDirProg hw hdR hdW) (Memory.RWConfined.bind_same
-        (rwConfined_pageMaybeStartJobProg hw (fun _ ha => hmR (Or.inl ha))
-          fun _ ha => hW (Or.inl (Or.inl (Or.inl ha))))
-        (Memory.RWConfined.read_bind (hhR 9 (by decide))
-          (Memory.RWConfined.read_bind (hhR 4 (by decide)) hcW))))
-      (fun _ => Memory.RWConfined.pure _)
+  unfold pageUnpermPhase2WorkProg
+  exact Memory.RWConfined.ite
+    (fun _ => Memory.RWConfined.ite
+      (fun _ => Memory.RWConfined.bind_same (rwConfined_pageSwapPhysProg hw hiR hiW) hcW)
+      (fun _ => Memory.RWConfined.bind_same (rwConfined_pageSwapPhysPagesDirProg hw hdR hdW)
+        (Memory.RWConfined.bind_same
+          (rwConfined_pageMaybeStartJobProg hw (fun _ ha => hmR (Or.inl ha))
+            fun _ ha => hW (Or.inl (Or.inl (Or.inl ha))))
+          (Memory.RWConfined.read_bind (hhR 9 (by decide))
+            (Memory.RWConfined.read_bind (hhR 4 (by decide)) hcW)))))
+    (fun _ => Memory.RWConfined.pure _)
 
-private theorem realizesBounded_pageUnpermPhase2 :
-    RealizesBounded .exact pageUnpermPhase2Prog
-      (WordEncoding.encode (α := PageArenaLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
-      (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hrpo := realizesBounded_pageReadPageOf
+private theorem realizesBounded_pageUnpermPhase2Work :
+    RealizesBounded .exact pageUnpermPhase2WorkProg
+      (WordEncoding.encode (α := PageArenaLayout × (ℕ × ℕ × ℕ)))
+      (WordEncoding.encode (α := Unit))
+      (fun w (L, cvp, _, _) s =>
+        L.Valid w ∧ L.inFrontier s.frontier ∧ cvp < L.maxPages ∧ cvp < L.nCap / L.pgB)
+      (fun _ _ => 0) := by
   have hsp := realizesBounded_pageSwapPhys
   have hspd := realizesBounded_pageSwapPhysPagesDir
   have hms := realizesBounded_pageMaybeStartJob
   have hwc := realizesBounded_pageWriteScalarTriple
   realize
   all_goals (
-    rcases d with ⟨L, cvp, coff⟩
-    obtain ⟨hv, hfr⟩ := h
+    rcases d with ⟨L, cvp, coff, pCur⟩
+    obtain ⟨hv, hfr, hcvp_mp, hcvp_div⟩ := h
     have ⟨hw, hpg_w, _, hpg32⟩ := hv.tailBounds
     have ⟨_, hmp_w, _, _⟩ := hv.dirBounds
     have hpg_pos : 0 < L.pgB := hv.pgB_pos
     have h1_w : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
     have h2_w : 2 < 2 ^ w := by omega
-    have h3_w : 3 < 2 ^ w := by omega
     have hfr_w := hmem.frontier_fits
     have hhdr := hfr.1
     dsimp only [Fits] at *
-    try rw [clientState_pageReadPageOfProg] at *
     try repeat rw [(rwConfined_pageMaybeStartJobProg (L := L) (hv.hwEq ▸ hw)
       Set.Subset.rfl Set.Subset.rfl).frontier_eq (w := 0)] at *
     try repeat rw [(rwConfined_pageSwapPhysPagesDirProg (L := L) (hv.hwEq ▸ hw)
@@ -514,22 +431,78 @@ private theorem realizesBounded_pageUnpermPhase2 :
     have : L.nCap / L.pgB ≤ L.nCap := Nat.div_le_self _ _
     have := hv.hnCapFit
     omega)
-  all_goals try (
-    have : cvp < L.maxPages := by assumption
-    omega)
   all_goals try omega
   all_goals try (
     have hmul : (cvp + 1) * L.pgB ≤ L.nCap := by stride_omega
     rw [Nat.add_one_mul] at hmul
     have := hv.hnCapFit
     omega)
+  have hmul : (pCur + 1) * L.pgB ≤ L.nCap := by stride_omega
+  rw [Nat.add_one_mul] at hmul
+  have := hv.hnCapFit
+  omega
+
+private def pageUnpermPhase2Prog : PageArenaLayout × (ℕ × ℕ) → Memory.Prog Unit
+  | (L, (cvp, coff)) => do
+    let q1 ← Memory.read (L.hdrBase + 4)
+    if coff = 0 ∧ q1 ≤ cvp then
+      pageWriteCleanProg L.hdrBase 3 0 0
+    else if cvp < L.maxPages ∧ cvp < L.nCap / L.pgB then do
+      let pCur ← pageReadPageOfProg (L, (1, cvp))
+      if coff = 0 ∧ pCur = cvp then
+        pageWriteCleanProg L.hdrBase 2 (cvp + 1) 0
+      else
+        pageUnpermPhase2WorkProg (L, (cvp, coff, pCur))
+    else
+      pure ()
+
+private theorem rwConfined_pageUnpermPhase2Prog {L : PageArenaLayout} {cvp coff : ℕ}
+    {R W : Set ℕ} {s : Memory.State} (hw : 0 < L.w)
+    (hR : L.ownedSet ⊆ R) (hW : L.ownedSet ⊆ W) :
+    Memory.RWConfined R W s (pageUnpermPhase2Prog (L, (cvp, coff))) := by
+  have hmR : L.metaSet ⊆ R := fun a ha => hR (Or.inl ha)
+  have hdR : L.dirSet ⊆ R := fun a ha => hmR (Or.inl (Or.inr ha))
+  have hhR := fun k hk => hdr_mem_of_meta_sub hmR (k := k) hk
+  have hhW : ∀ k < 14, L.hdrBase + k ∈ W := fun k hk =>
+    hW (Or.inl (Or.inl (Or.inl ⟨Nat.le_add_right _ _, by omega⟩)))
+  let hcW {v₁ v₂ v₃ : ℕ} {st : Memory.State} :=
+    rwConfined_pageWriteScalarTripleProg (v₁ := v₁) (v₂ := v₂) (v₃ := v₃) (R := R) (W := W)
+      (s := st) (hhW 0 (by decide)) (hhW 1 (by decide)) (hhW 12 (by decide))
+  unfold pageUnpermPhase2Prog
+  refine Memory.RWConfined.read_bind (hhR 4 (by decide)) (Memory.RWConfined.ite (fun _ => hcW)
+    fun _ => Memory.RWConfined.ite (fun _ => Memory.RWConfined.bind_same
+      ((rwConfined_pageReadPageOfProg hw hdR).mono Set.Subset.rfl (Set.empty_subset _)) ?_)
+      fun _ => Memory.RWConfined.pure _)
+  rw [clientState_pageReadPageOfProg]
+  exact Memory.RWConfined.ite (fun _ => hcW) fun _ =>
+    rwConfined_pageUnpermPhase2WorkProg hw hR hW
+
+private theorem realizesBounded_pageUnpermPhase2 :
+    RealizesBounded .exact pageUnpermPhase2Prog
+      (WordEncoding.encode (α := PageArenaLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
+      (fun w (L, _) s => L.Valid w ∧ L.inFrontier s.frontier) (fun _ _ => 0) := by
+  have hrpo := realizesBounded_pageReadPageOf
+  have hwc := realizesBounded_pageWriteScalarTriple
+  have hwk := realizesBounded_pageUnpermPhase2Work
+  realize
   all_goals (
-    have hlt : (Memory.spec 0).clientResult s (pageReadPageOfProg (L, 1, cvp)) < L.nCap / L.pgB :=
-      by assumption
-    have hmul :
-        ((Memory.spec 0).clientResult s (pageReadPageOfProg (L, 1, cvp)) + 1) * L.pgB ≤ L.nCap := by
-      stride_omega
-    rw [Nat.add_one_mul] at hmul
+    rcases d with ⟨L, cvp, coff⟩
+    obtain ⟨hv, hfr⟩ := h
+    have ⟨hw, _, _, _⟩ := hv.tailBounds
+    have ⟨_, hmp_w, _, _⟩ := hv.dirBounds
+    have hpg_pos : 0 < L.pgB := hv.pgB_pos
+    have h1_w : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
+    have h2_w : 2 < 2 ^ w := by omega
+    have h3_w : 3 < 2 ^ w := by omega
+    have hfr_w := hmem.frontier_fits
+    have hhdr := hfr.1
+    dsimp only [Fits] at *
+    try rw [clientState_pageReadPageOfProg] at *
+    try exact hv
+    try exact hfr
+    try assumption)
+  all_goals (
+    have : L.nCap / L.pgB ≤ L.nCap := Nat.div_le_self _ _
     have := hv.hnCapFit
     omega)
 
@@ -603,99 +576,55 @@ private theorem pageUnpermPhase2Zero_framed {L : PageArenaLayout} {s : Memory.St
     (hco : (extractPageUnperm L s.mem).cleanOff = 0) :
     let u := extractPageUnperm L s.mem
     let res := u.unpermStep
-    Memory.FramedTriple L.w s (pageUnpermPhase2Prog (L, (u.cleanVp, 0))) 54 L.ownedSet
+    Memory.FramedTriple L.w s (pageUnpermPhase2Prog (L, (u.cleanVp, 0))) 57 L.ownedSet
       fun r t => r = () ∧ Memory.WellFormed L.w t ∧ t.frontier = s.frontier ∧
         extractPageUnperm L t.mem = res.1 ∧
         ∀ d < L.nCap, arenaPairAt L t.mem d = applySwaps res.2 (arenaPairAt L s.mem) d := by
   dsimp only
   set u := extractPageUnperm L s.mem
   have hhdr : L.hdrBase + 14 ≤ s.frontier := hfr.1
-  have hw := hvL.hwEq ▸ hvL.hw_pos
   have h0_w : Fits L.w 0 := Nat.two_pow_pos _
   have h1_w : Fits L.w 1 := Nat.one_lt_two_pow hvL.hw_pos.ne'
   have hB := hvL.pgB_pos
   have h2_w : Fits L.w 2 := fits_of_lt_tail hvL (by omega)
   have h3_w : Fits L.w 3 := fits_of_lt_tail hvL (by omega)
+  have hps' : u.st.pageSize = L.pgB := hps
+  have hq1 : s.mem (L.hdrBase + 4) = u.st.fullPages true := rfl
   unfold pageUnpermPhase2Prog
   rw [PageUnpermState.unpermStep_def]
   dsimp only
   rw [ite_eq_right (by omega : u.cleanPhase ≠ 1), ite_eq_left hp2, ite_eq_left hco]
-  refine Memory.FramedTriple.read_bind (c := 53) (by omega) ?_
-  have hq1 : s.mem (L.hdrBase + 4) = u.st.fullPages true := rfl
-  rw [hq1]
   by_cases hdone : u.st.fullPages true ≤ u.cleanVp
-  · rw [ite_eq_left hdone, ite_eq_left hdone]
-    exact pageWriteClean_owned_framed (by decide) hwf hvL hfr h3_w h0_w h0_w
+  · rw [ite_eq_left hdone]
+    have hwc := pageWriteClean_owned_framed (c := 3) le_rfl hwf hvL hfr h3_w h0_w h0_w
+    framed_triple [hq1, hdone, true_and]
   · obtain ⟨hcvp_lt, hpcur_lt, hp1_lt, hp2_lt, hcvp_div, hpcur_div⟩ :=
       pageUnpermPhase2_slotBounds hvL hi.valid hps hti (Nat.lt_of_not_ge hdone) hB
-    rw [ite_eq_right hdone, ite_eq_right hdone, ite_eq_left (And.intro hcvp_lt hcvp_div)]
-    refine ((pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt).call_eq
-      (c₂ := 45) (Set.empty_subset _) ?_).mono (by decide : 2 + 45 ≤ 53) fun _ _ h => h
+    have hnc : ¬((0 : ℕ) = 0 ∧ s.mem (L.hdrBase + 4) ≤ u.cleanVp) := fun h => hdone h.2
+    have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt
+    rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
+    refine (Memory.FramedTriple.read_bind (c := 56) (by omega) ?_).mono (by decide) fun _ _ h => h
+    rw [ite_eq_right hdone, ite_eq_right hnc, ite_eq_left ⟨hcvp_lt, hcvp_div⟩]
+    refine (hrpo.call (c₂ := 54) (Set.empty_subset _) fun _ t₀ ⟨hpcur, ht0⟩ _ => ?_).mono
+      (by decide) fun _ _ h => h
+    subst t₀
+    rw [hpcur]
     by_cases hpeq : u.st.pageOf true u.cleanVp = u.cleanVp
     · have hpeq' : (extractPagePair L s.mem).pageOf true u.cleanVp = u.cleanVp := hpeq
-      rw [ite_eq_left hpeq', ite_eq_left hpeq]
+      rw [ite_eq_left (⟨rfl, hpeq'⟩ : (0 : ℕ) = 0 ∧ _), ite_eq_left hpeq]
       have hcvp1 : Fits L.w (u.cleanVp + 1) := hvL.hwEq ▸ lt_of_le_of_lt
         (by omega : u.cleanVp + 1 ≤ 4 * L.maxPages) hvL.dirBounds.2.1
-      exact pageWriteClean_owned_framed (by decide) hwf hvL hfr h2_w hcvp1 h0_w
-    · have hpeq' : (extractPagePair L s.mem).pageOf true u.cleanVp ≠ u.cleanVp := hpeq
+      exact pageWriteClean_owned_framed (c := 54) (by decide) hwf hvL hfr h2_w hcvp1 h0_w
+    · have hnc2 : ¬((0 : ℕ) = 0 ∧ (extractPagePair L s.mem).pageOf true u.cleanVp = u.cleanVp) :=
+        fun h => hpeq h.2
       have hcvp_w : Fits L.w u.cleanVp := hvL.hwEq ▸ lt_of_lt_of_le
         (hcvp_lt.trans_le (by omega)) hvL.dirBounds.2.1
-      rw [ite_eq_right hpeq', ite_eq_right hpeq, ite_eq_left ⟨hpcur_lt, hpcur_div⟩]
-      refine (pageUnpermPhase2_swap_clean_framed hwf hvL hfr hp1_lt hp2_lt hcvp_w h1_w).mono
-        (by decide : 27 ≤ 45) fun _ _ ⟨hr, hwf', hfr', hu', ha'⟩ =>
-        ⟨hr, hwf', hfr', hu', fun d hd => by
-          rw [ha' d hd, show u.st.pageSize = L.pgB from hps]
-          rfl⟩
-
-private theorem pageUnpermPhase2_nonzero_framed {L : PageArenaLayout} {s : Memory.State}
-    {c : ℕ} {Q : Unit → Memory.State → Prop}
-    (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
-    (hco_pos : (extractPageUnperm L s.mem).cleanOff ≠ 0)
-    (hcvp : (extractPageUnperm L s.mem).cleanVp < L.maxPages ∧
-      (extractPageUnperm L s.mem).cleanVp < L.nCap / L.pgB)
-    (hpcur :
-      (extractPagePair L s.mem).pageOf true (extractPageUnperm L s.mem).cleanVp < L.maxPages ∧
-      (extractPagePair L s.mem).pageOf true (extractPageUnperm L s.mem).cleanVp < L.nCap / L.pgB)
-    (hc : c + 3 ≤ 57)
-    (hk : Memory.FramedTriple L.w s
-      (let pCur := (extractPagePair L s.mem).pageOf true (extractPageUnperm L s.mem).cleanVp
-      if (extractPageUnperm L s.mem).cleanOff < L.pgB then
-        (do
-          pageSwapPhysProg (L, (pCur * L.pgB + (extractPageUnperm L s.mem).cleanOff,
-            (extractPageUnperm L s.mem).cleanVp * L.pgB + (extractPageUnperm L s.mem).cleanOff))
-          pageWriteCleanProg L.hdrBase 2 (extractPageUnperm L s.mem).cleanVp
-            ((extractPageUnperm L s.mem).cleanOff + 1))
-      else
-        (do
-          pageSwapPhysPagesDirProg (L, (pCur, (extractPageUnperm L s.mem).cleanVp))
-          pageMaybeStartJobProg L
-          let jk' ← Memory.read (L.hdrBase + 9)
-          let q1' ← Memory.read (L.hdrBase + 4)
-          pageWriteCleanProg L.hdrBase (if jk' = 0 ∨ 4 ≤ jk' then 2 else 1)
-            (min ((extractPageUnperm L s.mem).cleanVp + 1) q1') 0))
-      c L.ownedSet Q) :
-    Memory.FramedTriple L.w s
-      (pageUnpermPhase2Prog (L, ((extractPageUnperm L s.mem).cleanVp,
-        (extractPageUnperm L s.mem).cleanOff)))
-      57 L.ownedSet Q := by
-  have hhdr : L.hdrBase + 14 ≤ s.frontier := hfr.1
-  have hrpo := pageReadPageOfProg_framedTriple hvL hfr true
-    (vp := (extractPageUnperm L s.mem).cleanVp) hcvp.1
-  rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
-  unfold pageUnpermPhase2Prog
-  dsimp only
-  refine (Memory.FramedTriple.read_bind (c := 2 + c) (by omega) ?_).mono
-    (by omega) fun _ _ h => h
-  rw [ite_eq_right hco_pos]
-  by_cases hlt : (extractPageUnperm L s.mem).cleanOff < L.pgB
-  · rw [ite_eq_left hlt, ite_eq_left hcvp]
-    refine hrpo.call_eq (c₂ := c) (Set.empty_subset _) ?_
-    rw [ite_eq_left hpcur]
-    rwa [ite_eq_left hlt] at hk
-  · rw [ite_eq_right hlt, ite_eq_left hcvp]
-    refine hrpo.call_eq (c₂ := c) (Set.empty_subset _) ?_
-    rw [ite_eq_left hpcur]
-    rwa [ite_eq_right hlt] at hk
+      rw [ite_eq_right hnc2, ite_eq_right hpeq, hps']
+      unfold pageUnpermPhase2WorkProg
+      dsimp only
+      rw [ite_eq_left ⟨hpcur_lt, hpcur_div⟩, ite_eq_left hB, Nat.add_zero]
+      exact (pageUnpermPhase2_swap_clean_framed hwf hvL hfr hp1_lt hp2_lt hcvp_w h1_w).mono
+        (by decide) fun _ _ h => h
 
 private theorem pageUnpermPhase2Mid_framed {L : PageArenaLayout} {s : Memory.State} {slack : ℕ}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
@@ -713,25 +642,33 @@ private theorem pageUnpermPhase2Mid_framed {L : PageArenaLayout} {s : Memory.Sta
         ∀ d < L.nCap, arenaPairAt L t.mem d = applySwaps res.2 (arenaPairAt L s.mem) d := by
   dsimp only
   set u := extractPageUnperm L s.mem
-  have hB := hvL.pgB_pos
+  have hhdr : L.hdrBase + 14 ≤ s.frontier := hfr.1
   have hvp_lt := (hi.phase2_pos hp2 (Nat.pos_of_ne_zero hco_pos)).1
   obtain ⟨hcvp_lt, hpcur_lt, hp1_lt, hp2_lt, hcvp_div, hpcur_div⟩ :=
     pageUnpermPhase2_slotBounds hvL hi.valid hps hti hvp_lt hco_lt
   have hcvp_w : Fits L.w u.cleanVp := hvL.hwEq ▸ lt_of_lt_of_le
     (hcvp_lt.trans_le (by omega)) hvL.dirBounds.2.1
   have hcoff_w : Fits L.w (u.cleanOff + 1) := fits_of_lt_tail hvL (by omega)
+  have hps' : u.st.pageSize = L.pgB := hps
   have hco_lt' : u.cleanOff < u.st.pageSize := hps ▸ hco_lt
+  have hnc1 : ¬(u.cleanOff = 0 ∧ s.mem (L.hdrBase + 4) ≤ u.cleanVp) := fun h => hco_pos h.1
+  have hnc2 : ¬(u.cleanOff = 0 ∧ (extractPagePair L s.mem).pageOf true u.cleanVp = u.cleanVp) :=
+    fun h => hco_pos h.1
+  have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt
+  rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
+  unfold pageUnpermPhase2Prog pageUnpermPhase2WorkProg
   rw [PageUnpermState.unpermStep_def]
   dsimp only
   rw [ite_eq_right (by omega : u.cleanPhase ≠ 1), ite_eq_left hp2, ite_eq_right hco_pos,
-    ite_eq_left hco_lt']
-  refine pageUnpermPhase2_nonzero_framed hvL hfr hco_pos ⟨hcvp_lt, hcvp_div⟩ ⟨hpcur_lt, hpcur_div⟩
-    (by decide : 27 + 3 ≤ 57) ?_
-  rw [ite_eq_left hco_lt]
-  refine (pageUnpermPhase2_swap_clean_framed hwf hvL hfr hp1_lt hp2_lt hcvp_w hcoff_w).mono
-    le_rfl fun _ _ ⟨hr, hwf', hfr', hu', ha'⟩ => ⟨hr, hwf', hfr', hu', fun d hd => by
-      rw [ha' d hd, show u.st.pageSize = L.pgB from hps]
-      rfl⟩
+    ite_eq_left hco_lt', hps']
+  refine (Memory.FramedTriple.read_bind (c := 56) (by omega) ?_).mono (by decide) fun _ _ h => h
+  rw [ite_eq_right hnc1, ite_eq_left ⟨hcvp_lt, hcvp_div⟩]
+  refine (hrpo.call (c₂ := 54) (Set.empty_subset _) fun _ t₀ ⟨hpcur, ht0⟩ _ => ?_).mono
+    (by decide) fun _ _ h => h
+  subst ht0
+  rw [hpcur, ite_eq_right hnc2, ite_eq_left ⟨hpcur_lt, hpcur_div⟩, ite_eq_left hco_lt]
+  exact (pageUnpermPhase2_swap_clean_framed hwf hvL hfr hp1_lt hp2_lt hcvp_w hcoff_w).mono
+    (by decide) fun _ _ h => h
 
 private theorem pageUnpermPhase2End_sync_framed {L : PageArenaLayout} {s : Memory.State}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
@@ -761,24 +698,13 @@ private theorem pageUnpermPhase2End_sync_framed {L : PageArenaLayout} {s : Memor
   refine ((pageMaybeStartJobProg_framedTriple hwf hvL hfr htc' hps' hmp').call (c₂ := 5)
     (fun _ ha => Or.inl (Or.inl ha)) fun _ t₂ ⟨_, hwft2, hfrt2, hut2⟩ _ => ?_).mono (by decide)
     fun _ _ h => h
+  have hhdr2 : L.hdrBase + 14 ≤ t₂.frontier := (hfrt2 ▸ hfr).1
   have hmin_w : Fits L.w (min (cvp + 1) (t₂.mem (L.hdrBase + 4))) :=
     hvL.hwEq ▸ lt_of_le_of_lt (min_le_left _ _)
       (lt_trans (by omega : cvp + 1 < 4 * L.maxPages) hvL.dirBounds.2.1)
   have hph2_w : Fits L.w
       (if t₂.mem (L.hdrBase + 9) = 0 ∨ 4 ≤ t₂.mem (L.hdrBase + 9) then 2 else 1) :=
     by split_ifs <;> assumption
-  have hwc := (pageWriteCleanProg_framedTriple hvL (hfrt2 ▸ hfr) hph2_w hmin_w h0_w
-    (S := L.hdrSet) Set.Subset.rfl).wellFormed hwft2
-  refine (Memory.FramedTriple.read_bind (c := 4) (by
-      have := (hfrt2 ▸ hfr).1
-      omega)
-    (Memory.FramedTriple.read_bind (c := 3) (by
-        have := (hfrt2 ▸ hfr).1
-        omega)
-      ((hwc.frame_mono (fun _ ha => Or.inl (Or.inl ha))).mono le_rfl
-        fun _ t₃ ⟨⟨hr3, hft3, hut3⟩, hwft3⟩ => ⟨hr3, hwft3, hft3.trans hfrt2, ?_⟩))).mono
-    (by decide : 1 + (1 + 3) ≤ 5) fun _ _ h => h
-  have hst : (extractPageUnperm L s.mem).st = st₀ := hu
   have hst2 : extractPagePair L t₂.mem = st₀.maybeStartJob :=
     (congrArg PageUnpermState.st hut2).trans (congrArg PagePairState.maybeStartJob hu)
   have ht2_q1 : t₂.mem (L.hdrBase + 4) = st₀.maybeStartJob.fullPages true := by
@@ -789,10 +715,16 @@ private theorem pageUnpermPhase2End_sync_framed {L : PageArenaLayout} {s : Memor
     have h2 : decodePageJob (t₂.mem (L.hdrBase + 9)) (t₂.mem (L.hdrBase + 10))
         (t₂.mem (L.hdrBase + 11)) = st₀.maybeStartJob.job := hst2 ▸ rfl
     exact h2 ▸ (decodePageJob_eq_idle_iff _ _ _).symm
-  rw [hut3, hst2, ht2_q1]
-  by_cases hid : st₀.maybeStartJob.job = .idle
-  · rw [ite_eq_left (hj_iff.mpr hid), ite_eq_left hid]
-  · rw [ite_eq_right (mt hj_iff.mp hid), ite_eq_right hid]
+  have hwc := (pageWriteCleanProg_framedTriple hvL (hfrt2 ▸ hfr) hph2_w hmin_w h0_w
+    (S := L.hdrSet) Set.Subset.rfl).wellFormed hwft2
+  refine Memory.FramedTriple.read_bind (c := 4) (by omega)
+    (Memory.FramedTriple.read_bind (c := 3) (by omega)
+      ((hwc.frame_mono (fun _ ha => Or.inl (Or.inl ha))).mono le_rfl
+        fun _ t₃ ⟨⟨hr3, hft3, hut3⟩, hwft3⟩ => ⟨hr3, hwft3, hft3.trans hfrt2, by
+          rw [hut3, hst2, ht2_q1]
+          by_cases hid : st₀.maybeStartJob.job = .idle
+          · rw [ite_eq_left (hj_iff.mpr hid), ite_eq_left hid]
+          · rw [ite_eq_right (mt hj_iff.mp hid), ite_eq_right hid]⟩))
 
 private theorem pageUnpermPhase2End_framed {L : PageArenaLayout} {s : Memory.State} {slack : ℕ}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
@@ -810,6 +742,7 @@ private theorem pageUnpermPhase2End_framed {L : PageArenaLayout} {s : Memory.Sta
         ∀ d < L.nCap, arenaPairAt L t.mem d = applySwaps res.2 (arenaPairAt L s.mem) d := by
   dsimp only
   set u := extractPageUnperm L s.mem
+  have hhdr : L.hdrBase + 14 ≤ s.frontier := hfr.1
   have hw := hvL.hwEq ▸ hvL.hw_pos
   have hB := hvL.pgB_pos
   have hvp_lt := (hi.phase2_pos hp2 (Nat.pos_of_ne_zero hco_pos)).1
@@ -838,23 +771,32 @@ private theorem pageUnpermPhase2End_framed {L : PageArenaLayout} {s : Memory.Sta
       u.st.totalPages := rfl
     omega
   have hco_ge' : ¬u.cleanOff < u.st.pageSize := hps ▸ hco_ge
+  have hnc1 : ¬(u.cleanOff = 0 ∧ s.mem (L.hdrBase + 4) ≤ u.cleanVp) := fun h => hco_pos h.1
+  have hnc2 : ¬(u.cleanOff = 0 ∧ (extractPagePair L s.mem).pageOf true u.cleanVp = u.cleanVp) :=
+    fun h => hco_pos h.1
+  have hrpo := pageReadPageOfProg_framedTriple hvL hfr true (vp := u.cleanVp) hcvp_lt
+  rw [show (if true = true then 1 else 0) = 1 from rfl] at hrpo
+  unfold pageUnpermPhase2Prog pageUnpermPhase2WorkProg
   rw [PageUnpermState.unpermStep_def]
   dsimp only
   rw [ite_eq_right (by omega : u.cleanPhase ≠ 1), ite_eq_left hp2, ite_eq_right hco_pos,
     ite_eq_right hco_ge']
-  refine pageUnpermPhase2_nonzero_framed hvL hfr hco_pos ⟨hcvp_lt, hcvp_div⟩ ⟨hpcur_lt, hpcur_div⟩
-    (by decide : 54 + 3 ≤ 57) ?_
-  rw [ite_eq_right hco_ge]
-  refine ((pageSwapPhysPagesDirProg_framedTriple hwf hvL hfr hpcur_lt hcvp_lt hov1 hov2).call
+  refine (Memory.FramedTriple.read_bind (c := 56) (by omega) ?_).mono (by decide) fun _ _ h => h
+  rw [ite_eq_right hnc1, ite_eq_left ⟨hcvp_lt, hcvp_div⟩]
+  refine (hrpo.call (c₂ := 54) (Set.empty_subset _) fun _ t₀ ⟨hpcur, ht0⟩ _ => ?_).mono
+    (by decide) fun _ _ h => h
+  subst ht0
+  rw [hpcur, ite_eq_right hnc2, ite_eq_left ⟨hpcur_lt, hpcur_div⟩, ite_eq_right hco_ge]
+  exact ((pageSwapPhysPagesDirProg_framedTriple hwf hvL hfr hpcur_lt hcvp_lt hov1 hov2).call
     (c₂ := 20) (fun _ ha => Or.inl (Or.inl (Or.inr ha)))
-    fun _ t₁ ⟨_, hwft1, hfrt1, hut1⟩ hm1 => ?_).mono (by decide : 32 + 20 ≤ 54) fun _ _ h => h
-  refine (pageUnpermPhase2End_sync_framed hwft1 hvL (hfrt1 ▸ hfr) _ u.cleanVp hcvp_lt htc
-    hps hmp (congrArg PageUnpermState.st hut1)).weaken (fun _ ha => Or.inl ha)
-    fun _ t₃ ⟨hr3, hwft3, hft3, hut3⟩ hm3 => ⟨hr3, hwft3, hft3.trans hfrt1, hut3, fun d hd => by
-      rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm hm3 hd,
-        arenaPairAt_of_modifies_disjoint hw hfr hvL.disjoint_item_meta.symm
-          (hm1.mono fun _ ha => Or.inl (Or.inr ha)) hd]
-      rfl⟩
+    fun _ t₁ ⟨_, hwft1, hfrt1, hut1⟩ hm1 => (pageUnpermPhase2End_sync_framed hwft1 hvL (hfrt1 ▸ hfr)
+      _ u.cleanVp hcvp_lt htc hps hmp (congrArg PageUnpermState.st hut1)).weaken
+      (fun _ ha => Or.inl ha) fun _ t₃ ⟨hr3, hwft3, hft3, hut3⟩ hm3 =>
+        ⟨hr3, hwft3, hft3.trans hfrt1, hut3, fun d hd => by
+          rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm hm3 hd,
+            arenaPairAt_of_modifies_disjoint hw hfr hvL.disjoint_item_meta.symm
+              (hm1.mono fun _ ha => Or.inl (Or.inr ha)) hd]
+          rfl⟩).mono (by decide) fun _ _ h => h
 
 private theorem pageUnpermPhase2Prog_framed {L : PageArenaLayout} {s : Memory.State} {slack : ℕ}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
@@ -871,11 +813,9 @@ private theorem pageUnpermPhase2Prog_framed {L : PageArenaLayout} {s : Memory.St
   by_cases hco : (extractPageUnperm L s.mem).cleanOff = 0
   · dsimp only
     rw [hco]
-    exact (pageUnpermPhase2Zero_framed hwf hvL hfr hi hps hti hp2 hco).mono (by decide)
-      fun _ _ h => h
+    exact pageUnpermPhase2Zero_framed hwf hvL hfr hi hps hti hp2 hco
   · by_cases hlt : (extractPageUnperm L s.mem).cleanOff < L.pgB
-    · exact (pageUnpermPhase2Mid_framed hwf hvL hfr hi hps hti hp2 hco hlt).mono (by decide)
-        fun _ _ h => h
+    · exact pageUnpermPhase2Mid_framed hwf hvL hfr hi hps hti hp2 hco hlt
     · exact pageUnpermPhase2End_framed hwf hvL hfr hi hps hti hp2 hco hlt
 
 private def pageUnpermPhase3Prog : PageArenaLayout × ℕ → Memory.Prog Unit
@@ -1015,11 +955,13 @@ private theorem pageUnpermPhase3Prog_swap_framed {L : PageArenaLayout} {s : Memo
     have hps' : u.st.pageSize = L.pgB := hps
     rw [hps', ht0, Nat.add_zero] at hti_eq
     omega
-  refine ((pageTailPhysBoundedProg_framedTriple hvL hfr hi.valid hps hti true hlt).call_eq
-    (c₂ := 47) (Set.empty_subset _) ?_).mono (by decide : 7 + 47 ≤ 54) fun _ _ h => h
-  rw [show s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4) = u.st.totalPages from rfl,
-    ite_eq_left ⟨hp1_hi.trans_le hti, hp2_hi.trans_le hti⟩]
+  have htp := pageTailPhysBoundedProg_framedTriple hvL hfr hi.valid hps hti true hlt
   have hps' : u.st.pageSize = L.pgB := hps
+  refine (htp.call (c₂ := 47) (Set.empty_subset _) fun _ t₀ ⟨hp1, ht0⟩ _ => ?_).mono
+    (by decide) fun _ _ h => h
+  subst t₀
+  rw [show s.mem (L.hdrBase + 3) + s.mem (L.hdrBase + 4) = u.st.totalPages from rfl, hp1,
+    ite_eq_left ⟨hp1_hi.trans_le hti, hp2_hi.trans_le hti⟩]
   refine ((pageSwapTailSlotsProg_framedTriple hwf hvL hfr hps
     (hp1_hi.trans_le hti) (hp2_hi.trans_le hti)
     (hps' ▸ (hi.valid.tail_owner _ (denseOfCirc_ge _ _ _) hp1_hi).1)
@@ -1027,29 +969,30 @@ private theorem pageUnpermPhase3Prog_swap_framed {L : PageArenaLayout} {s : Memo
       rw [hps']
       exact Nat.le_add_right _ _) hp2_hi).1)).call (c₂ := 3)
     (fun _ ha => ha.elim (fun h => Or.inl (Or.inr h)) Or.inr)
-    fun _ t₁ ⟨_, hwft1, hfrt1, hut1, har1⟩ _ => ?_).mono (by decide : 44 + 3 ≤ 47)
-    fun _ _ h => h
-  have hcvp1 : Fits L.w (u.cleanVp + 1) := fits_of_lt_tail hvL (by
-    have := hps ▸ hi.valid.tailCount_lt true
-    omega)
-  have hp2_eq : u.st.totalPages * L.pgB + u.cleanVp =
-      u.st.fullPages true * u.st.pageSize + u.cleanVp := by
-    change (u.st.fullPages false + u.st.fullPages true) * L.pgB + u.cleanVp = _
-    rw [hf0, Nat.zero_add]
-    exact congrArg (fun ps => u.st.fullPages true * ps + u.cleanVp) hps'.symm
-  have hwc := (pageWriteCleanProg_framedTriple hvL (hfrt1 ▸ hfr)
-    (fits_of_lt_tail hvL (k := 3) (by
-      have := hvL.pgB_pos
-      omega))
-    hcvp1 (Nat.two_pow_pos _) (S := L.hdrSet) Set.Subset.rfl).wellFormed hwft1
-  refine hwc.weaken (fun _ ha => Or.inl (Or.inl (Or.inl ha)))
-    fun r t₂ ⟨⟨hr2, hft2, hut2⟩, hwft2⟩ hm => ⟨hr2, hwft2, hft2.trans hfrt1, by
-      have ht1_st : extractPagePair L t₁.mem =
-          (u.st.swapTailSlots (u.st.tailPhys true u.cleanVp)
-            (u.st.totalPages * L.pgB + u.cleanVp)).1 := congrArg PageUnpermState.st hut1
-      rw [hut2, ht1_st, hp2_eq], fun d hd => by
-      rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm
-        (hm.mono fun _ ha => Or.inl (Or.inl ha)) hd, har1 d hd, hp2_eq]⟩
+    fun _ t₁ ⟨_, hwft1, hfrt1, hut1, har1⟩ _ => by
+      have hcvp1 : Fits L.w (u.cleanVp + 1) := fits_of_lt_tail hvL (by
+        have := hps ▸ hi.valid.tailCount_lt true
+        omega)
+      have hp2_eq : u.st.totalPages * L.pgB + u.cleanVp =
+          u.st.fullPages true * u.st.pageSize + u.cleanVp := by
+        change (u.st.fullPages false + u.st.fullPages true) * L.pgB + u.cleanVp = _
+        rw [hf0, Nat.zero_add]
+        exact congrArg (fun ps => u.st.fullPages true * ps + u.cleanVp) hps'.symm
+      have hwc := (pageWriteCleanProg_framedTriple hvL (hfrt1 ▸ hfr)
+        (fits_of_lt_tail hvL (k := 3) (by
+          have := hvL.pgB_pos
+          omega))
+        hcvp1 (Nat.two_pow_pos _) (S := L.hdrSet) Set.Subset.rfl).wellFormed hwft1
+      exact hwc.weaken
+        (fun _ ha => Or.inl (Or.inl (Or.inl ha)))
+        fun r t₂ ⟨⟨hr2, hft2, hut2⟩, hwft2⟩ hm => ⟨hr2, hwft2, hft2.trans hfrt1, by
+            have ht1_st : extractPagePair L t₁.mem =
+                (u.st.swapTailSlots (u.st.tailPhys true u.cleanVp)
+                  (u.st.totalPages * L.pgB + u.cleanVp)).1 := congrArg PageUnpermState.st hut1
+            rw [hut2, ht1_st, hp2_eq],
+          fun d hd => by
+            rw [arenaPairAt_of_modifies_disjoint hw (hfrt1 ▸ hfr) hvL.disjoint_item_meta.symm
+              (hm.mono fun _ ha => Or.inl (Or.inl ha)) hd, har1 d hd, hp2_eq]⟩)
 
 private theorem pageUnpermPhase3Prog_framed {L : PageArenaLayout} {s : Memory.State} {slack : ℕ}
     (hwf : Memory.WellFormed L.w s) (hvL : L.Valid L.w) (hfr : L.inFrontier s.frontier)
@@ -1151,42 +1094,30 @@ theorem pageUnpermStepBoundedProg_framedTriple {L : PageArenaLayout} {s : Memory
   have hcvp0 : s.mem (L.hdrBase + 1) = u.cleanVp := rfl
   have hco0 : s.mem (L.hdrBase + 12) = u.cleanOff := rfl
   unfold pageUnpermStepBoundedProg
+  refine Memory.FramedTriple.mono ?_ (by decide : 1 + (1 + (1 + 85)) ≤ 100) fun _ _ => id
+  iterate 3 framed_triple_step
   by_cases hp1 : u.cleanPhase = 1
-  · have hp := pageUnpermPhase1Prog_framed hwf hvL hfr hi hps hti hp1
-    eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    · framed_triple_step
-      framed_triple_step
-      framed_triple_step
-      conv =>
-        arg 3
-        simp only [hph0, hcvp0, ite_eq_left hp1]
-      exact hp
-    · decide
+  · conv =>
+      arg 3
+      simp only [hph0, hcvp0, ite_eq_left hp1]
+    exact pageUnpermPhase1Prog_framed hwf hvL hfr hi hps hti hp1
   · by_cases hp2 : u.cleanPhase = 2
-    · have hp := pageUnpermPhase2Prog_framed hwf hvL hfr hi hps hti hp2
-      eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-      · framed_triple_step
-        framed_triple_step
-        framed_triple_step
+    · conv =>
+        arg 3
+        simp only [hph0, hcvp0, hco0, ite_eq_right hp1, ite_eq_left hp2]
+      exact (pageUnpermPhase2Prog_framed hwf hvL hfr hi hps hti hp2).mono
+        (by decide) fun _ _ h => h
+    · by_cases hp3 : u.cleanPhase = 3
+      · conv =>
+          arg 3
+          simp only [hph0, hcvp0, ite_eq_right hp1, ite_eq_right hp2, ite_eq_left hp3]
+        exact (pageUnpermPhase3Prog_framed hwf hvL hfr hi hps hti hp3).mono
+          (by decide) fun _ _ h => h
+      · rw [PageUnpermState.unpermStep_def, ite_eq_right hp1, ite_eq_right hp2, ite_eq_right hp3]
         conv =>
           arg 3
-          simp only [hph0, hcvp0, hco0, ite_eq_right hp1, ite_eq_left hp2]
-        exact hp
-      · decide
-    · by_cases hp3 : u.cleanPhase = 3
-      · have hp := pageUnpermPhase3Prog_framed hwf hvL hfr hi hps hti hp3
-        eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-        · framed_triple_step
-          framed_triple_step
-          framed_triple_step
-          conv =>
-            arg 3
-            simp only [hph0, hcvp0, ite_eq_right hp1, ite_eq_right hp2, ite_eq_left hp3]
-          exact hp
-        · decide
-      · rw [PageUnpermState.unpermStep_def, ite_eq_right hp1, ite_eq_right hp2, ite_eq_right hp3]
-        framed_walk [hph0, ite_eq_right hp1, ite_eq_right hp2, ite_eq_right hp3]
-        exact ⟨rfl, hwf, rfl, rfl, fun _ _ => rfl⟩
+          simp only [hph0, ite_eq_right hp1, ite_eq_right hp2, ite_eq_right hp3]
+        exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl, rfl, fun _ _ => rfl⟩
 
 private def pageUnpermIterStepProg : PageArenaLayout × ℕ → Memory.Prog ℕ
   | (L, _) => do
