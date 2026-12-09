@@ -185,7 +185,7 @@ theorem wp_linkAs {g : Cell → ℕ} {u x : Fin n}
   · simp only [linkAs, Record.wp_write_bind, Record.wp_read_bind, Record.wp_write,
       Function.update_apply, reduceCtorEq, ite_false, hd, h0, ite_true, Cell.ok]
     split_ands
-    all_goals try first | omega | exact hfit.of_le (by omega)
+    all_goals try first | omega | wram_omega
     refine hQ _ _ (by omega) (Or.inl ⟨h0, ?_⟩)
     simp only [view_update_par, view_update_left, view_update_right, view_update_child,
       view_update_deg]
@@ -193,12 +193,12 @@ theorem wp_linkAs {g : Cell → ℕ} {u x : Fin n}
     have hc' : g (.child u) = c.val + 1 := hc
     simp only [linkAs, Record.wp_write_bind, Record.wp_read_bind,
       Function.update_apply, reduceCtorEq, ite_false, hd, h0, hc', Nat.add_sub_cancel, Cell.ok]
-    refine ⟨⟨hxn, hfit.of_le (by omega)⟩, hun, hun, ?_⟩
+    refine ⟨⟨hxn, by wram_omega⟩, hun, hun, ?_⟩
     rw [Record.wp_bind]
     refine wp_spliceAfter (by simpa using hr) hfit ?_
     simp only [Record.wp_write, Cell.ok]
     split_ands
-    all_goals try first | omega | exact hfit.of_le (by omega)
+    all_goals try first | omega | wram_omega
     refine hQ _ _ (by omega) (Or.inr ⟨c, r, h0, hc, hr, ?_⟩)
     simp only [view_update_par, view_update_left, view_update_right, view_update_deg]
 
@@ -248,7 +248,7 @@ theorem wp_scatter {sz : ℕ} {z : Fin n} (hfit : Fits w n) :
     rcases h.table.lookup (d := T.deg) (by omega) with ⟨h0, hnone⟩ | ⟨i, hi, hdi, hci, hlen, hno⟩
     · have h0' : g (.cons T.deg) = 0 := h0
       simp only [h0', ite_true, Record.wp_write_bind, Record.wp_pure, Cell.ok, view_update_cons]
-      exact ⟨⟨by omega, hfit.of_le T.root.isLt⟩, T :: slots, h.place hnone, by simp⟩
+      exact ⟨⟨by omega, by wram_omega [T.root.isLt]⟩, T :: slots, h.place hnone, by simp⟩
     · have hci' : g (.cons T.deg) = slots[i].root.val + 1 := hci
       simp only [hci', Nat.add_one_ne_zero, ite_false, Record.wp_write_bind, Nat.add_sub_cancel,
         Cell.ok]
@@ -318,7 +318,7 @@ theorem wp_scatterList {sz : ℕ} {z : Fin n} (hfit : Fits w n) (prep : Bool) {f
         simp only [view_update_par, view_update_mark, view_update_numMarked]
         rfl
       refine ⟨hxn, ⟨hxn, fits_zero w⟩, hxn, ⟨hxn, fits_zero w⟩, trivial,
-        ⟨trivial, hfit.of_le ((Nat.sub_le _ _).trans hnm_le)⟩, ?_⟩
+        ⟨trivial, by wram_omega [show g .numMarked ≤ n from hnm_le]⟩, ?_⟩
       refine Record.wp_mono (fun _ _ _ ⟨sl, hc, ht⟩ => ⟨sl, hc, by
         simp only [ite_true] at ht; omega⟩) (cont _ 6 (by simp) (by rw [hv₁]; exact h₁)
         (by rw [hv₁]; exact hT₁) fun hc => hc.pre (by rw [hv₁]; exact hsc₁) (.refl _))
@@ -351,7 +351,7 @@ theorem wp_gather {sz : ℕ} (hfit : Fits w n) :
       refine ⟨⟨hdn, fits_zero w⟩, ?_⟩
       rw [Record.wp_bind]
       obtain ⟨hroot, hnr, hnext⟩ := h.take hi hdi hdn hno (view_update_cons g 0 d)
-      refine wp_addRoot hroot hfit (hfit.of_le hnr) fun g₂ t₂ ht₂ hadd => ?_
+      refine wp_addRoot hroot hfit (by wram_omega) fun g₂ t₂ ht₂ hadd => ?_
       obtain ⟨h₂, hback⟩ := hnext hadd
       exact Record.wp_mono (fun _ _ _ ⟨gs', hG, hl, ht⟩ => ⟨gs', hback hG, by
         simp only [List.length_cons] at hl; omega, by omega⟩)
@@ -381,11 +381,10 @@ theorem wp_extractMin {K : ℕ} {g : Cell → ℕ} (hI : Inv n K g) (hfit : Fits
   simp only [extractMin, Record.wp_read_bind, Record.wp_write_bind, hm', Nat.add_one_ne_zero,
     ite_false, Nat.add_sub_cancel, Function.update_apply, reduceCtorEq, Cell.ok, true_and,
     hdeg, hnr]
-  refine ⟨hmn, ⟨hmn, fits_zero w⟩, hfit.of_le ((Nat.sub_le _ _).trans hszn), hmn, hmn, hmn, ?_⟩
+  refine ⟨hmn, ⟨hmn, fits_zero w⟩, by wram_omega [show g .sz ≤ n from hszn], hmn, hmn, hmn, ?_⟩
   rw [Record.wp_bind]
   have hv₁ : view n (Function.update (Function.update g (.inHeap m) 0) .sz (g .sz - 1)) =
-      detachState (view n g) m := by
-    simp only [view_update_inHeap, view_update_sz]; rfl
+      detachState (view n g) m := by simp only [view_update_inHeap, view_update_sz]; rfl
   refine Record.wp_mono ?_ (wp_scatterList hfit true (Nat.lt_succ_self n) cs.length
     (hv₁ ▸ hD.scatterChildren) rfl fun y hy =>
       (congrArg (· - 1) (hD.child y hy)).trans (Nat.add_sub_cancel _ _))

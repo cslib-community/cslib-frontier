@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFreePair
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
@@ -356,10 +357,7 @@ theorem isComputationalUHF_of_extendable_prefixFreePRF
     (haligned : ∀ n word, valid n word = true → 0 < width n ∧ width n ∣ word.length)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block))
+    (hExtend : PRF.IsBlockExtendableOn width valid family)
     (hout : Negligible (fun n => ((2 : ℝ≥0) ^ outLen n)⁻¹)) :
     IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
       (fun _ d (key : BitString d) => family (List.ofFn key)) := by
@@ -378,7 +376,8 @@ theorem isComputationalUHF_of_extendable_prefixFreePRF
       isPrefixFreeOn_prefixFreeCollisionReduction haligned⟩
   negligible using fun n =>
     succProbability_collisionGame_le_prefixFreeCollisionReduction (outLen := outLen)
-      family guessPair n hDomain hExtend
+      family guessPair n hDomain
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 /-- Take at most `count` guesses, keep the first occurrence of each valid word, and extend each
 with the same fresh block. An exhausted block search produces no queries. This prepares the batch
@@ -775,10 +774,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hProbe : ∀ᶠ n in Filter.atTop, oracleValid n (List.replicate (width n) false) = true)
-    (hExtend : ∀ {n key left right block}, key.length = n →
-      valid n left = true → valid n right = true → block.length = width n →
-      family key left = family key right →
-      family key (left ++ block) = family key (right ++ block))
+    (hExtend : PRF.IsBlockExtendableOn width valid family)
     (hAlphabet : Negligible (fun n => ((2 : ℝ≥0) ^ width n)⁻¹))
     (hOutput : Negligible (fun n => ((2 : ℝ≥0) ^ outLen n)⁻¹)) :
     IsMultiQueryUHF encUnary encBits pure (fun _ d => valid d)
@@ -806,6 +802,7 @@ theorem isMultiQueryUHF_of_extendable_prefixFreePRF
         (by simpa using hProbeN)
   simpa only [Pi.add_apply, prfRealGameOn, prfIdealGameOn, prefixFreeBatchReduction, hCapEq] using
     succProbability_multiQueryGame_le_prefixFreeBatchReduction (outLen := outLen)
-      family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain hExtend
+      family guessBatch n (maxBlocks n) (hBudget n) (hBlocks n) hRoomN hDomain
+        (fun {key left right block} hk => hk ▸ @hExtend key left right block)
 
 end Cslib.Crypto.UHF

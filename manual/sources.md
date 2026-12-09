@@ -4680,6 +4680,7 @@ Shuichi Hirahara, Rahul Ilango and Bruno Loff.
 "Communication Complexity is NP-hard."
 Preprint, arXiv:2507.10426 and ECCC TR25-094, 2025 (bibliography key `HiraharaIlangoLoff2025`). https://arxiv.org/abs/2507.10426 . Bibliographic metadata and abstract checked via arXiv/ECCC search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
 Cited in [OnePartitionBound.lean](../CslibFrontier/Computability/Communication/OnePartitionBound.lean) for the zero-padding `+1` bound on deterministic communication complexity versus 1-partition number (`Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol`, `ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le_sub_one`), `blockDiagId`, and `zeroPad`.
+The arXiv v1 PDF text was later read for [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/MinCC/Hardness.lean), which proves its main result (`MinCC_npComplete`), stated in Sections 1 and 7.
 
 <a id="hirschberg75"></a>
 ## hirschberg75

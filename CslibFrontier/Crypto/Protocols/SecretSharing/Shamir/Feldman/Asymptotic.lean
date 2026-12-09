@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Feldman VSS: uniform strict-PPT view simulator and asymptotic DL reduction
@@ -407,15 +408,9 @@ private theorem realWordViewDist_eq_map_simWordViewOf (d : F.Desc) {t : ℕ} {xs
   let τ : (Fin t → ZMod (F.order d)) ≃ (Fin t → ZMod (F.order d)) :=
     Equiv.addLeft fun i => s *
       (((normVanishingCoeffsNat (F.order d) t xs).getD ((i : ℕ) + 1) 0 : ℕ) : ZMod (F.order d))
-  calc realWordViewDist F d t xs s
-      = ((PMF.uniformOfFintype (Fin t → ZMod (F.order d))).map τ).map
-          (realWordView F d t xs s) := by
-        rw [realWordViewDist, PMF.uniformOfFintype_map_equiv τ]
-    _ = _ := by
-        rw [PMF.map_comp]
-        congr 1
-        funext k
-        exact realWordView_shift_eq_simWordViewOf F d hlen hxs s k
+  rw [realWordViewDist]
+  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv τ]
+  exact PMF.map_map_eq_map _ (realWordView_shift_eq_simWordViewOf F d hlen hxs s)
 
 /-- **Faithfulness of the word-level view.** For Shamir parameters over `ZMod q` and any listing
 `l` of coalition members, the real word-level view is exactly the encoding of the typed Feldman
