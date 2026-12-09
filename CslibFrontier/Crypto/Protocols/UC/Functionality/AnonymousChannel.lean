@@ -640,24 +640,6 @@ private theorem computable_anonSnapshot :
       anonBackPort.reply :=
   (ComputableInPolyTime.sumInl _ encUnit).of_enc_eq fun _ => rfl
 
-@[local fun_prop]
-private theorem computable_nextDeliveredReq (n : ℕ) :
-    ComputableInPolyTime (AnonState.nextDeliveredReq (n := n))
-      (encAnonState n) (encSilentOption (encProd encNat encBits)) := by
-  realize_ppt [AnonState.nextDeliveredReq]
-
-@[local fun_prop]
-private theorem computable_pendingReqs (n : ℕ) :
-    ComputableInPolyTime (AnonState.pendingReqs (n := n))
-      (encAnonState n) (encList (encProd encNat encBits)) := by
-  realize_ppt [AnonState.pendingReqs]
-
-@[local fun_prop]
-private theorem computable_pendingReplies (n : ℕ) :
-    ComputableInPolyTime (AnonState.pendingReplies (n := n))
-      (encAnonState n) (encList (encProd encNat encBits)) := by
-  realize_ppt [AnonState.pendingReplies]
-
 /-- Private input record for `computable_fanon_sendReply` (`state`, `handle`, `payload`),
 agreeing bit-for-bit with `encProd (encAnonState n) (encProd encNat encBits)`. -/
 private structure SendReplyIn (n : ℕ) where
@@ -674,6 +656,14 @@ private enc_structure encSendReplyIn (n : ℕ) : SendReplyIn n where
   state : (encAnonState n),
   handle : encNat,
   payload : encBits
+
+attribute [local fun_prop] encSendReplyIn_mk_polyTime
+
+@[local fun_prop]
+private theorem computable_nextDeliveredReq (n : ℕ) :
+    ComputableInPolyTime (AnonState.nextDeliveredReq (n := n))
+      (encAnonState n) (encSilentOption (encProd encNat encBits)) := by
+  realize_ppt [AnonState.nextDeliveredReq]
 
 /-- Private party-input call record `(party, input, state)` for `computable_fanon_issuer`,
 `computable_fanon_client`, and `fanon_isPPT`. -/
@@ -692,6 +682,8 @@ private enc_structure encAnonPartyCall (n : ℕ) : AnonPartyCall n where
   party : (encFinEnum (Fin (n + 1))),
   input : anonInputPort.query,
   state : (encAnonState n)
+
+attribute [local fun_prop] encAnonPartyCall_mk_polyTime
 
 private theorem computable_fanon_sendReply (n : ℕ) {repDom : ℕ → List Bool → Bool}
     (hrep : ComputableInPolyTime (fun p : ℕ × List Bool => repDom p.1 p.2)
@@ -731,24 +723,18 @@ private theorem computable_fanon_issuer (n : ℕ) {reqDom repDom : ℕ → List 
   have _ : ComputableInPolyTime anonInputEquiv anonInputPort.query
       (encSum encBits (encSum encNat (encSum encUnit (encProd encNat encBits)))) :=
     .of_eq fun _ => rfl
-  have _ : ComputableInPolyTime
-      (fun p : AnonState n × (ℕ × List Bool) =>
-        fanonOnInput (fun _ _ => false) repDom 0 (.sendReply p.2.1 p.2.2) p.1)
-      (encProd (encAnonState n) (encProd encNat encBits))
+  let sendR (q : SendReplyIn n) :=
+    fanonOnInput (fun _ _ => false) repDom 0 (.sendReply q.handle q.payload) q.state
+  have _ : ComputableInPolyTime sendR (encSendReplyIn n)
       (encProd (anonPartyPort n).reply (encAnonState n)) :=
-    (computable_fanon_sendReply n hrep).comp
-      (show ComputableInPolyTime
-          (fun p : AnonState n × (ℕ × List Bool) => (⟨p.1, p.2.1, p.2.2⟩ : SendReplyIn n))
-          (encProd (encAnonState n) (encProd encNat encBits)) (encSendReplyIn n) from
-        .of_eq fun _ => rfl)
+    computable_fanon_sendReply n hrep
   refine (by realize_ppt : ComputableInPolyTime
       (fun p : AnonPartyCall n =>
         Sum.elim (fun _ : List Bool => (none, p.state))
           (Sum.elim (fun _ : ℕ => (none, p.state))
             (Sum.elim (fun _ : Unit =>
               (p.state.nextDeliveredReq.map fun q => AnonOutput.req q.1 q.2, p.state))
-              (fun hr : ℕ × List Bool =>
-                fanonOnInput (fun _ _ => false) repDom 0 (.sendReply hr.1 hr.2) p.state)))
+              (fun hr : ℕ × List Bool => sendR ⟨p.state, hr.1, hr.2⟩)))
           (anonInputEquiv p.input))
       (encAnonPartyCall n)
       (encProd (anonPartyPort n).reply (encAnonState n))).of_enc_eq
@@ -844,7 +830,7 @@ private theorem computable_fanonOnBackdoor (n : ℕ) :
       (encProd (encAnonState n) encNat) (encProd anonBackPort.reply (encAnonState n)) :=
     computable_fanon_deliver n (fun e => e.reply.isSome && !e.replyDelivered)
       (fun e => { e with replyDelivered := true }) (by realize_ppt) (by realize_ppt)
-  refine (by realize_ppt : ComputableInPolyTime
+  refine (by realize_ppt [AnonState.pendingReqs, AnonState.pendingReplies] : ComputableInPolyTime
       (fun p : AnonBackQ × AnonState n =>
         Sum.elim (fun _ : Unit => (AnonBackR.snapshot p.2.pendingReqs p.2.pendingReplies, p.2))
           (Sum.elim (fun h : ℕ => fanonOnBackdoor (.deliverReq h) p.2)
@@ -865,53 +851,28 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
   have hstepIn : ComputableInPolyTime
       (fun p : AnonPartyCall n => fanonOnInput reqDom repDom p.party p.input p.state)
       (encAnonPartyCall n)
-      (encProd (anonPartyPort n).reply (encAnonState n)) := by
-    let encQ := encAnonPartyCall n
-    let encR := encProd (anonPartyPort n).reply (encAnonState n)
-    have hbranch {f g : AnonPartyCall n → Option AnonOutput × AnonState n}
-        (_ : ComputableInPolyTime f encQ encR) (_ : ComputableInPolyTime g encQ encR) :
-        ComputableInPolyTime (fun p => if p.party = 0 then f p else g p) encQ encR := by
-      realize_ppt
-    refine (hbranch (computable_fanon_issuer n (reqDom := reqDom) hrep)
-      (computable_fanon_client n hreq)).of_enc_eq fun ⟨i, x, _⟩ => by
-      by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte, fanonOnInput] <;> rfl
-  have hwordIn : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let q := (anonPartyPort n).queryDecoder.decode p.1
-        let r := fanonOnInput reqDom repDom q.1 q.2 ((anonStateDecoder n).decode p.2)
-        ((anonPartyPort n).reply r.1, encAnonState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    have hq := (anonPartyPort n).queryDecoder.computableInPolyTime
-    have hdec := (anonStateDecoder n).computableInPolyTime
-    have hpack : ComputableInPolyTime
-        (fun p : List Bool × List Bool =>
-          let q := (anonPartyPort n).queryDecoder.decode p.1
-          (⟨q.1, q.2, (anonStateDecoder n).decode p.2⟩ : AnonPartyCall n))
-        (encProd encBits encBits) (encAnonPartyCall n) := by
-      realize_ppt
-    exact (hstepIn.comp hpack).of_enc_eq fun _ => rfl
-  have hwordBack : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := fanonOnBackdoor (anonBackPort.queryDecoder.decode p.1)
-          ((anonStateDecoder n).decode p.2)
-        (anonBackPort.reply r.1, encAnonState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_fanonOnBackdoor n).comp ((anonBackPort.queryDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.fst _ _)).prod ((anonStateDecoder n).computableInPolyTime.comp
-        (ComputableInPolyTime.snd _ _)))).of_enc_eq fun _ => rfl
+      (encProd (anonPartyPort n).reply (encAnonState n)) :=
+    (ComputableInPolyTime.ite
+      (by realize_ppt : ComputableInPolyTime (fun p : AnonPartyCall n => decide (p.party = 0))
+        (encAnonPartyCall n) encBool)
+      (computable_fanon_issuer n (reqDom := reqDom) hrep)
+      (computable_fanon_client n hreq)).of_enc_eq
+      fun ⟨i, x, _⟩ => by by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte, fanonOnInput] <;> rfl
   refine ⟨{
     stateCodec := anonStateCodec n
-    init := (by realize_ppt : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin (n + 1)) => ({ secParam := p.1 } : AnonState n))
-      (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encAnonState n)).encoding_comp.isPPTOn
-      |>.congr fun _ => by
-        simp only [fanon, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]; rfl
-    onInput := hwordIn.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fanon, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
-    onBackdoor := hwordBack.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fanon, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
+    init := by realize_ppt [fanon, anonStateCodec]
+    onInput := by
+      have _ : ComputableInPolyTime
+          (fun p : (Fin (n + 1) × AnonInput) × AnonState n =>
+            fanonOnInput reqDom repDom p.1.1 p.1.2 p.2)
+          (encProd (anonPartyPort n).query (encAnonState n))
+          (encProd (anonPartyPort n).reply (encAnonState n)) :=
+        hstepIn.comp (g := fun p : (Fin (n + 1) × AnonInput) × AnonState n =>
+          (⟨p.1.1, p.1.2, p.2⟩ : AnonPartyCall n)) (by realize_ppt)
+      realize_ppt [IdealFunctionality.wordStep, fanon, anonStateCodec, StateT.run]
+    onBackdoor := by
+      have _ := computable_fanonOnBackdoor n
+      realize_ppt [IdealFunctionality.wordStep, fanon, anonStateCodec, StateT.run]
     normalize := (anonStateDecoder n).computableInPolyTime.encoding_comp
     growth := fun req => 4 * req.length + 4 * n + 20
     growth_poly := PolyBounded.of_forall_le (4 * n + 24) 1 fun w => by

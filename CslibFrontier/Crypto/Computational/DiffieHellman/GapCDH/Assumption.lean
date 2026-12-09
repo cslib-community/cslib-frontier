@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The asymptotic Gap-CDH assumption on decodable prime-order group families
@@ -127,14 +126,13 @@ with limit `1`). -/
 theorem isOraclePPTOn_queryDDHWord {α : Type} {input : α ↪ List Bool} {u v : α → List Bool}
     (hu : ComputableInPolyTime u input encBits) (hv : ComputableInPolyTime v input encBits) :
     IsOraclePPTOn input encBool (fun a => queryDDHWord (u a) (v a)) := by
-  have hreq := (encDDHOracleQuery_mk_polyTime hu hv).encoding_comp
-  have htake : IsOraclePPTOn input encBits (fun a =>
-      List.take 1 <$>
+  have htake : IsOraclePPTOn input encBool (fun a =>
+      Decoder.bool.decode <$> (List.take 1 <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encDDHOracleQuery ⟨u a, v a⟩)) :=
-    IsOraclePPTOn.query_take () hreq (ComputableInPolyTime.const 1)
-  refine (IsOraclePPTOn.map htake Decoder.bool.computableInPolyTime).congr
-    fun a State oracle s => ?_
+          ((), encDDHOracleQuery ⟨u a, v a⟩))) := by
+    have _ := Decoder.bool.computableInPolyTime
+    realize_ppt
+  refine htake.congr fun a State oracle s => ?_
   have hhead : ∀ w : List Bool, Decoder.bool.decode (List.take 1 w) = Decoder.bool.decode w := by
     intro w; cases w <;> rfl
   simp only [queryDDHWord, Functor.map_map, hhead]
@@ -231,15 +229,8 @@ theorem GapCDH.wordCDH {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF
   let lifted : F.GapCDHAdversary := fun x =>
     ProbOracleComp.sample
       (adversary x.secParam (x.groupParameters, x.leftPublic, x.rightPublic))
-  have hprep : ComputableInPolyTime
-      (fun x : GapCDHInput F.toPrimeOrderGroupFamily =>
-        (x.secParam, x.groupParameters, x.leftPublic, x.rightPublic))
-      (encGapCDHInput F.toPrimeOrderGroupFamily) F.toPrimeOrderGroupFamily.encWordCDHInput :=
-    (ComputableInPolyTime.id' (encIn := encGapCDHInput F.toPrimeOrderGroupFamily)).of_enc_eq
-      fun x => (encGapCDHInput_apply F.toPrimeOrderGroupFamily x).symm
-  have hlifted : IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits lifted :=
-    hA.isOraclePPTOn.preprocess hprep
-  refine (h lifted hlifted).congr fun n => ?_
+  dsimp only [PrimeOrderGroupFamily.encWordCDHInput] at hA
+  refine (h lifted (by realize_ppt [lifted])).congr fun n => ?_
   simp only [gapCDHWordGame, PrimeOrderGroupFamily.cdhWordGame, lifted, ProbOracleComp.run_sample]
 
 /-- **`GapCDH` implies `CDH`**. -/

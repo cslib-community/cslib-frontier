@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -181,18 +179,14 @@ theorem decode_encode (d : Desc) (x : Carrier d) : decode d (encode d x) = some 
 theorem computableInPolyTime_isElem :
     ComputableInPolyTime isElem (encProd encDesc encBits) encBool := by
   have hval : ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ × ℕ) encDesc
-      (encProd encNat (encProd encNat encNat)) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hmod : ComputableInPolyTime (fun d : Desc => d.modulus) encDesc encNat :=
-    hval.fst'.of_enc_eq fun _ => rfl
-  have hord : ComputableInPolyTime (fun d : Desc => d.order) encDesc encNat :=
-    hval.snd'.fst'.of_enc_eq fun _ => rfl
-  have hpowEq : ComputableInPolyTime
-      (fun p : Desc × List Bool => decide (ofBits p.2 ^ p.1.order % p.1.modulus = 1))
-      (encProd encDesc encBits) encBool :=
-    (ComputableInPolyTime.binary_powMod (by polytime) (by polytime) (by polytime)
-      fun p => p.1.property.prime_modulus.pos).decide_eq' (.const 1)
-  polytime [isElem]
+      (encProd encNat (encProd encNat encNat)) := .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (encNat : ℕ → List Bool) encNat encBits := .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime
+      (fun p : Desc × List Bool => ofBits p.2 ^ p.1.order % p.1.modulus)
+      (encProd encDesc encBits) encNat :=
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt [Desc.order])
+      (by realize_ppt [Desc.modulus]) fun p => p.1.property.prime_modulus.pos
+  realize_ppt [isElem, Desc.modulus]
 
 end SchnorrGroup
 

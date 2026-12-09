@@ -366,14 +366,9 @@ private theorem fae_preserve_onBackdoor (validMsg : ℕ → List Bool → Bool)
 theorem fae_isPPT (validMsg : ℕ → List Bool → Bool)
     (hvalid : ComputableInPolyTime (fun p => validMsg p.1 p.2) (encProd encUnary encBits) encBool) :
     (fae validMsg).IsPPT aePartyPort aeBackPort := by
-  have hinit : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin 2) =>
-        encAEState { secParam := p.1, anyCorrupt := decide p.2.Nonempty })
-      (encProd encUnary (encFinite (Finset (Fin 2)))) encBits := by
-    realize_ppt
   refine ⟨{
     stateCodec := aeStateCodec
-    init := hinit.isPPTOn.congr fun _ => by simp only [fae, aeStateCodec, map_pure]; rfl
+    init := by realize_ppt [fae, aeStateCodec]
     onInput := (fae_onInput_poly validMsg hvalid).isPPTOn.congr fun ⟨_, _⟩ => by
       simp only [IdealFunctionality.wordStep, fae, StateT.run, map_pure]; rfl
     onBackdoor := (fae_onBackdoor_poly validMsg hvalid).isPPTOn.congr fun ⟨_, _⟩ => by
@@ -546,29 +541,19 @@ private theorem aeProtocol_preserve (E : SymmetricCipher) (p : PPTParam 2)
 /-- The real AE protocol `aeProtocol E` is strict-PPT for any `SymmetricCipher`. -/
 theorem aeProtocol_isPPT (E : SymmetricCipher) :
     (aeProtocol E).IsPPT aePartyPort aeNetPort := by
-  have hInit : IsPPTOn (encPPTParam 2) encBits
-      (fun p : PPTParam 2 =>
-        realAEStateCodec.enc <$> (aeProtocol E p.secParam p.corrupted).init) :=
-    ((E.isPPTOn_keyGen_comp (by
-      realize_ppt : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam)
-        (encPPTParam 2) encUnary)).map
-      (by realize_ppt : ComputableInPolyTime
-        (fun k : List Bool => encRealAEState { key := k }) encBits encBits)).congr fun _ => by
-      simp only [aeProtocol, realAEStateCodec, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind]; rfl
-  have hTag : ComputableInPolyTime (fun x : ProtoCall => x.request.1)
-      encProtoCall (encFinite (Unit ⊕ Unit)) := by realize_ppt
   let branch : (Unit ⊕ Unit) → ProtoCall →
       WordOracleComp WordInterface.empty.Channel (List Bool × List Bool)
     | .inl (), x => ProbOracleComp.sample (pure (aeProtoPartyStep E x))
     | .inr (), x => ProbOracleComp.sample (aeProtoNetStep E x)
-  have hHandle := IsOraclePPTOn.finite_cases (branch := branch) hTag fun ch => by
+  have hHandle := IsOraclePPTOn.finite_cases (branch := branch)
+    (by realize_ppt : ComputableInPolyTime (fun x : ProtoCall => x.request.1)
+      encProtoCall (encFinite (Unit ⊕ Unit))) fun ch => by
     rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
     · exact (aeProtocol_party_poly E).isPPTOn.isOraclePPTOn
     · exact (aeProtocol_net_ppt E).isOraclePPTOn
   refine ⟨{
     codec := fun _ _ => realAEStateCodec
-    init := hInit
+    init := by realize_ppt [aeProtocol, realAEStateCodec]
     handle := (hHandle.preprocess
       (prepare := fun x : PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
         ⟨x.1, x.2.1, x.2.2⟩)

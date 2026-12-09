@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Hybrid
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.SampledReductionLaw
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
@@ -19,7 +18,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Finite.List
 
@@ -98,8 +97,8 @@ theorem isOraclePPT_cascadeChildDistinguisher
   isOraclePPTOn_cascadeChildChallengeProgram hEval
     ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
       (input := encProd encUnary encBits)
-      (prepare := fun p : ℕ × List Bool => (p, depth p.1)) (by polytime))
-    (by polytime) (by polytime) (by polytime) (by polytime)
+      (prepare := fun p : ℕ × List Bool => (p, depth p.1)) (by realize_ppt))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
@@ -116,8 +115,8 @@ private theorem isOraclePPT_cascadeChildDistinguisherAt
   isOraclePPTOn_cascadeChildChallengeWithIndex hEval
     ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
       (input := encProd encUnary encBits)
-      (prepare := fun p : ℕ × List Bool => (p, depth)) (by polytime))
-    (by polytime) (by polytime) (.const count) (.const channel)
+      (prepare := fun p : ℕ × List Bool => (p, depth)) (by realize_ppt))
+    (by realize_ppt) (by realize_ppt) (.const count) (.const channel)
 
 private theorem eval_cascadeReduction_games (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (reduction : OracleDistinguisher) (n : ℕ)
@@ -270,15 +269,12 @@ theorem isOraclePPT_cascadeDistinguisher
       (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeDistinguisher valid inLen hops count family adversary) := by
-  have hrouter := isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA
-  have hchild := isOraclePPTOn_cascadeChildChallengeProgram hEval hrouter
+  have _ := isOraclePPTOn_cascadeChildChallengeProgram hEval
+    (isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA)
     (width := fun p => inLen p.1.1) (n := fun p => p.1.1) (count := fun p => count p.1.1)
     (indexBits := fun p => Nat.log 2 (count p.1.1) + 1)
-    (by polytime) (by polytime) (by polytime) (by polytime)
-  exact ((isPPTOn_sampleDyadicIndex (bound := fun p : ℕ × List Bool => hops p.1)
-    (by polytime)).isOraclePPTOn (Operation := Unit)).bind_with
-    (IsOraclePPTOn.ite (by polytime) hchild
-      ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [cascadeDistinguisher]
 
 /-- The uniform reduction has exact loss equal to the product of its two fair-bit sampling
 ranges. Every rejected index contributes the same result on both sides. -/

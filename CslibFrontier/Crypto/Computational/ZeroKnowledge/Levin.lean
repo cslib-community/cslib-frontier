@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Zero knowledge for NP relations through Levin reductions
@@ -89,13 +86,10 @@ theorem _root_.Cslib.Complexity.NPRelation.computableInPolyTime_decide_isWitness
     (R : NPRelation enc) :
     ComputableInPolyTime (fun p : α × List Bool => decide (R.IsWitness p.1 p.2))
       (encProd enc encBits) encBool := by
-  have hV := R.computableInPolyTime_verifier
-  have henc := ComputableInPolyTime.encoding_comp (ComputableInPolyTime.fst enc encBits)
-  have heq (p : α × List Bool) : decide (R.IsWitness p.1 p.2) =
-      (decide (p.2.length = R.certLength.eval (enc p.1).length) && R.verifier p) := by
-    simp only [NPRelation.isWitness_iff, Bool.decide_and, Bool.decide_eq_true]
-  simp only [heq]
-  fun_prop
+  have _ := R.computableInPolyTime_verifier
+  have _ := ComputableInPolyTime.encoding_comp (ComputableInPolyTime.fst enc encBits)
+  simp only [NPRelation.isWitness_iff, Bool.decide_and, Bool.decide_eq_true]
+  realize_ppt
 
 /-- Through the instance map of a Levin reduction `r` of `R` to the NP relation of 3SAT, an
 instance is in the language of `R` exactly when its image is in `ThreeSAT`. -/

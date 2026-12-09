@@ -22,8 +22,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -262,12 +261,6 @@ theorem isQueryBounded_ccaToStrongPRPAdversary (bit : Bool) (adversary : CCAAdve
 theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
     (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ccaToStrongPRPAdversary bit adversary) := by
-  let EIn := encProd (encProd encUnary encBits)
-    (encProd (encProd encBool encBits) (encList encBits))
-  have hhandler : IsOraclePPTOn EIn (encProd encBits (encList encBits))
-      (fun pair : (ℕ × List Bool) × ((Bool × List Bool) × List (List Bool)) =>
-        ccaToStrongPRPHandler pair.1.1 bit pair.2.1 pair.2.2) := by
-    ppt [ccaToStrongPRPHandler]
   have hrun : IsOraclePPTOn (encProd encUnary encBits) (encProd encBool (encList encBits))
       (fun caller : ℕ × List Bool =>
         (OracleComp.interpret
@@ -279,8 +272,8 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
       (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
       (initial := fun _ => ([] : List (List Bool)))
       (resources := fun caller _ => 8 * caller.1 + 8)
-      (by fun_prop) hhandler (ComputableInPolyTime.const [])
-      (fun _ _ => True) (fun _ => trivial) (by fun_prop)
+      (by realize_ppt) (by realize_ppt [ccaToStrongPRPHandler]) (ComputableInPolyTime.const [])
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     intro caller request queried _ result hresult
     unfold ccaToStrongPRPHandler at hresult
     cases hreq : request.1

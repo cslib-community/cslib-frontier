@@ -15,9 +15,8 @@ import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # One-way functions from pseudorandom generators
@@ -84,8 +83,7 @@ theorem isPPT_test {generator : List Bool → List Bool} {adversary : Inverter}
     (hgenerator : ComputableInPolyTime generator encBits encBits)
     (hadversary : IsPPT encBits adversary) :
     IsPPT encBool (test generator adversary) := by
-  unfold test
-  ppt
+  realize_ppt [test]
 
 /-- On generated words the test is exactly the inversion game. -/
 theorem inversionGame_eq_prgRealGame (generator : List Bool → List Bool) (adversary : Inverter)
@@ -191,9 +189,9 @@ theorem PseudorandomGenerator.oneWay_of_injective {generator : List Bool → Lis
 of stretch, amplify it to stretch `n ↦ 2 n + 1`, and apply `PseudorandomGenerator.oneWay`. -/
 theorem PseudorandomGenerator.exists_oneWay {generator : List Bool → List Bool} {ℓ : ℕ → ℕ}
     (hgenerator : PseudorandomGenerator generator ℓ) : ∃ f : List Bool → List Bool, OneWay f := by
-  have h1 := hgenerator.truncate (fun n => n + 1) (by polytime) hgenerator.stretch
+  have h1 := hgenerator.truncate (fun n => n + 1) (by realize_ppt) hgenerator.stretch
     fun n => Nat.lt_succ_self n
-  have h2 := h1.amplify (fun n => 2 * n + 1) (by polytime) fun n => by omega
+  have h2 := h1.amplify (fun n => 2 * n + 1) (by realize_ppt) fun n => by omega
   exact ⟨_, h2.oneWay fun n => by omega⟩
 
 /-- **One-way functions exist if and only if pseudorandom generators exist** [HILL1999]. The

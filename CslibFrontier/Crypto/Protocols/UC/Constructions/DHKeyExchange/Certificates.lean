@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -206,11 +205,8 @@ private theorem polyBounded_dhSimGrowth {F : DecodablePrimeOrderGroupFamily}
 private theorem dhSim_init_isPPTOn (F : DecodablePrimeOrderGroupFamily) :
     IsPPTOn (encPPTParam 2) encBits fun p =>
       dhSimWordCodec.enc <$> (dhSim F p.secParam p.corrupted).init := by
-  have hinit : ComputableInPolyTime
-      (fun p : PPTParam 2 => encDhSimState { exps := none, auth := { secParam := p.secParam } })
-      (encPPTParam 2) encBits := by realize_ppt
-  exact hinit.isPPTOn.congr fun p => by
-    simp only [dhSim, dhSimWordCodec_enc, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  simp only [dhSim, dhSimWordCodec_enc]
+  realize_ppt
 
 private theorem dhSim_preserve (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (p : PPTParam 2) (request : Unit × List Bool)
@@ -250,7 +246,7 @@ private noncomputable def dhSimCertificate (F : DecodablePrimeOrderGroupFamily)
     simp only [Function.comp_apply, dhSimWordCodec_enc, dhSimWordCodec_decode]; rfl
   growth := dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length)
   growth_poly := polyBounded_dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length)
-    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
+    (by realize_ppt)
   preserve := dhSim_preserve F descDecoder
 
 /-- `dhSim F` is uniform strict PPT over `dhIdealNetPort F descDecoder` and
@@ -313,8 +309,7 @@ theorem dhAdversaryAdmissible_dummy (F : DecodablePrimeOrderGroupFamily)
     obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary 2 (dhRealNetPort F descDecoder)
     exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
   sends :=
-    ⟨fun _ req => req.length,
-      ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits),
+    ⟨fun _ req => req.length, by realize_ppt,
       fun _ _ req _ =>
         OracleComp.QueriesSatisfy.bind
           (OracleComp.QueriesSatisfy.query (sendPred_decode_dhRealNetPort F descDecoder req))

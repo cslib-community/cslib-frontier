@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compi
 -- `import all`: reads the private view-word layout `gmwViewWord` and encoders `encOTSubCoins`,
 -- `encOTOracleAnswers` and `encPairsMsgReceived` that the word-level runners emit.
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Tactic.EncLen
@@ -167,14 +166,6 @@ private theorem computableInPolyTime_xorBitAtCode {α : Type} {enc : α ↪ List
   realize_ppt [xorBitAtCode]
 
 @[local fun_prop]
-private theorem computableInPolyTime_zeroBitStringCode {α : Type} {enc : α ↪ List Bool}
-    {w coins : α → ℕ}
-    (hw : ComputableInPolyTime w enc encNat)
-    (hcoins : ComputableInPolyTime coins enc encUnary) :
-    ComputableInPolyTime (fun a => zeroBitStringCode (w a) (coins a)) enc encCode := by
-  realize_ppt [zeroBitStringCode]
-
-@[local fun_prop]
 private theorem computableInPolyTime_xorBitStringsCode {α : Type} {enc : α ↪ List Bool}
     {coins : α → ℕ}
     (hcoins : ComputableInPolyTime coins enc encUnary) :
@@ -187,7 +178,7 @@ private theorem computableInPolyTime_sumBlocksCode {α : Type} {enc : α ↪ Lis
     (hcoins : ComputableInPolyTime coins enc encUnary) :
     ComputableInPolyTime (fun a => sumBlocksCode m (coins a)) enc encCode := by
   induction m with
-  | zero => realize_ppt [sumBlocksCode]
+  | zero => realize_ppt [sumBlocksCode, zeroBitStringCode]
   | succ m ih =>
     have hrange₁ : ComputableInPolyTime (fun a => List.range (m * coins a)) enc (encList encNat) :=
       (by realize_ppt : ComputableInPolyTime _ enc (encList encUnary)).reencodeList unary_to_binary
@@ -367,11 +358,6 @@ private noncomputable def realPairCall (m : ℕ) (p : OrderedPair m) (x : Fin m 
           ((), encodeOT14Query
             (fun s => twoPartyMulQuery s (x (pairEmbedding p s), twoPartyMulCoins c₀ s)))
 
-private theorem isOraclePPTOn_realPairCall (m : ℕ) (p : OrderedPair m) :
-    IsOraclePPTOn (encFinite (Fin m → Bool × Bool)) (encProd encBool encBool)
-      (realPairCall m p) := by
-  realize_ppt [realPairCall]
-
 /-- Sequential execution of `realPairCall m p x` along `L : List (OrderedPair m)`. -/
 private noncomputable def realPairsCalls (m : ℕ) (x : Fin m → Bool × Bool) :
     List (OrderedPair m) → WordOracleComp Unit (OrderedPair m → Bool × Bool)
@@ -385,9 +371,7 @@ private theorem isOraclePPTOn_realPairsCalls (m : ℕ) (L : List (OrderedPair m)
       (fun x => realPairsCalls m x L) := by
   induction L with
   | nil => realize_ppt [realPairsCalls]
-  | cons p L ih =>
-    have := isOraclePPTOn_realPairCall m p
-    realize_ppt [realPairsCalls]
+  | cons p L ih => realize_ppt [realPairsCalls, realPairCall]
 
 private theorem length_flatten_ite_singleton_le {α : Type} (L : List α)
     (P : α → Prop) [DecidablePred P] (f : α → Bool) :
@@ -437,14 +421,6 @@ private def appendStep2Acc (m : ℕ) (acc delta : Step2Acc m) : Step2Acc m :=
   (fun i => acc.1 i ++ delta.1 i,
    fun i => acc.2.1 i ++ delta.2.1 i,
    fun i => acc.2.2 i ++ delta.2.2 i)
-
-@[local fun_prop]
-private theorem computableInPolyTime_appendStep2Acc {α : Type} {input : α ↪ List Bool}
-    (m : ℕ) {acc delta : α → Step2Acc m}
-    (hacc : ComputableInPolyTime acc input (encStep2Acc m))
-    (hdelta : ComputableInPolyTime delta input (encStep2Acc m)) :
-    ComputableInPolyTime (fun a => appendStep2Acc m (acc a) (delta a)) input (encStep2Acc m) := by
-  realize_ppt [encStep2Acc, appendStep2Acc]
 
 private theorem length_encStep2Acc_appendStep2Acc_le (m : ℕ) (acc delta : Step2Acc m)
     (hw : ∀ i, (delta.1 i).length ≤ 1)
@@ -585,7 +561,7 @@ private theorem isOraclePPTOn_realGateStep (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encProd Boolean.encGate (encStep2Acc m)) (encStep2Acc m)
       (fun p => realGateStep m p.1 p.2) := by
   have _ := isOraclePPTOn_realGateCore m
-  realize_ppt [realGateStep]
+  realize_ppt [realGateStep, encStep2Acc, appendStep2Acc]
 
 private theorem realGateStep_growth (m : ℕ) [NeZero m]
     (gate : Boolean.Op × List ℕ) (acc next : Step2Acc m)
@@ -617,7 +593,7 @@ private theorem isPPTOn_simGateStep (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encProd Boolean.encGate (encStep2Acc m)) (encStep2Acc m)
       (fun p => simGateStep m I p.1 p.2) := by
   have _ := isPPTOn_simGateCore m I
-  realize_ppt [simGateStep]
+  realize_ppt [simGateStep, encStep2Acc, appendStep2Acc]
 
 private theorem simGateStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (gate : Boolean.Op × List ℕ) (acc next : Step2Acc m)
@@ -657,14 +633,6 @@ private def appendStep3Acc (m : ℕ) (acc delta : Step3Acc m) : Step3Acc m :=
    fun i => acc.2.1 i ++ delta.2.1 i,
    fun i => acc.2.2.1 i ++ delta.2.2.1 i,
    fun i => acc.2.2.2 i ++ delta.2.2.2 i)
-
-@[local fun_prop]
-private theorem computableInPolyTime_appendStep3Acc {α : Type} {input : α ↪ List Bool}
-    (m : ℕ) {acc delta : α → Step3Acc m}
-    (hacc : ComputableInPolyTime acc input (encStep3Acc m))
-    (hdelta : ComputableInPolyTime delta input (encStep3Acc m)) :
-    ComputableInPolyTime (fun a => appendStep3Acc m (acc a) (delta a)) input (encStep3Acc m) := by
-  realize_ppt [encStep3Acc, appendStep3Acc]
 
 private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step3Acc m)
     (hc : ∀ i, (delta.1 i).length ≤ (orderedPairs m).length)
@@ -768,7 +736,7 @@ private theorem isOraclePPTOn_realOutStep (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encProd (encFinite (OutItem m)) (encStep3Acc m)) (encStep3Acc m)
       (fun p => realOutStep m p.1 p.2) := by
   have := isOraclePPTOn_realOutCore m
-  realize_ppt [realOutStep]
+  realize_ppt [realOutStep, encStep3Acc, appendStep3Acc]
 
 private theorem realOutStep_growth (m : ℕ) [NeZero m]
     (item : OutItem m) (acc next : Step3Acc m)
@@ -792,7 +760,7 @@ private theorem isPPTOn_simOutStep (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     IsPPTOn (encProd (encFinite (OutItem m)) (encStep3Acc m)) (encStep3Acc m)
       (fun p => simOutStep m I p.1 p.2) := by
   have := isPPTOn_simOutCore m I
-  realize_ppt [simOutStep]
+  realize_ppt [simOutStep, encStep3Acc, appendStep3Acc]
 
 private theorem simOutStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (item : OutItem m) (acc next : Step3Acc m)

@@ -166,20 +166,6 @@ private theorem computable_replyGetVer :
       ComputableInPolyTime.id')).comp computable_replySum).of_enc_eq fun o => by
     rcases o with _ | (_ | _ | _) <;> rfl
 
-private theorem computable_signQuery :
-    ComputableInPolyTime (fun msg : List Bool => ((0 : Fin 2), SigInput.sign msg))
-      encBits sigPartyPort.query := by
-  change ComputableInPolyTime _ encBits (encProd (encFinEnum (Fin 2)) encSigInput)
-  realize_ppt
-
-private theorem computable_verifyQuery :
-    ComputableInPolyTime
-      (fun t : List Bool × List Bool × List Bool =>
-        ((1 : Fin 2), SigInput.verify t.1 t.2.1 t.2.2))
-      (encProd encBits (encProd encBits encBits)) sigPartyPort.query := by
-  change ComputableInPolyTime _ _ (encProd (encFinEnum (Fin 2)) encSigInput)
-  realize_ppt
-
 private theorem lowerWith_run_interpret {ι α σ : Type} {E : ι → Type}
     (I : WordInterface E) (limit : ℕ)
     (h : Unit × List Bool → σ → ProbOracleComp E (List Bool × σ))
@@ -222,9 +208,9 @@ private theorem isOraclePPTOn_envSignWord :
       (encProd encBits (encList encBits))
       (fun x : (EnvParam × List Bool) × (Unit × List Bool) × List (List Bool) =>
         envSignWord x.1.1.replyBound x.2.1 x.2.2) := by
-  have _ := computable_signQuery
   have _ := computable_replyGetSig
-  realize_ppt [envSignWord, encHandlerCall]
+  realize_ppt [envSignWord, envPartyCall, encHandlerCall, sigPartyPort, WordPort.party, sigIOPort,
+    WordPort.ofDecoder]
 
 private theorem isOraclePPTOn_envRun {forger : Forger}
     (hforger : IsOraclePPT (encProd encBits encBits) forger) :
@@ -257,9 +243,8 @@ private theorem isOraclePPTOn_envPost :
     IsOraclePPTOn
       (encProd (encProd encEnvParam encBits) (encProd (encProd encBits encBits) (encList encBits)))
       encBool envPost := by
-  have _ := computable_verifyQuery
   have _ := computable_replyGetVer
-  realize_ppt [envPost]
+  realize_ppt [envPost, envPartyCall, sigPartyPort, WordPort.party, sigIOPort, WordPort.ofDecoder]
 
 private def envBody (forger : Forger) (a : EnvParam × List Bool) :
     WordOracleComp (Unit ⊕ Unit) Bool :=

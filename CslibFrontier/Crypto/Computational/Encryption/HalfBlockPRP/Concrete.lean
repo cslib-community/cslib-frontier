@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -209,44 +209,23 @@ uniform strict oracle-PPT adversary (`IsOraclePPT encBool`). -/
 theorem isOraclePPT_halfBlockRepeatNonceAdv {q : ℕ → ℕ}
     (hq : ComputableInPolyTime q encUnary encUnary) :
     IsOraclePPT encBool (halfBlockRepeatNonceAdv q) := by
-  have hcount : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => q p.1.1 - 1)
-      (encProd (encProd encUnary encBits) encBits) encUnary := by
-    fun_prop
-  have hstep : IsOraclePPTOn (encProd (encProd (encProd encUnary encBits) encBits) encBool) encBool
-      (fun pair => do
-        let c ← List.take (2 * pair.1.1.1) <$>
-          ProbOracleComp.query (false, repeatNoncePair pair.1.1.1 true)
-        return pair.2 || (c == pair.1.2)) := by
-    dsimp only [repeatNoncePair]
-    ppt
-  have hloop : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
+  have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun pair => repeatNonceLoop pair.1.1 pair.2 (q pair.1.1 - 1) false) := by
     simpa only [repeatNonceLoop] using
-      IsOraclePPTOn.iterateWith_of_bounded_growth hcount (by fun_prop) hstep
+      IsOraclePPTOn.iterateWith_of_bounded_growth (by realize_ppt) (by realize_ppt)
+        (by realize_ppt [repeatNoncePair])
         (growth := fun _ => 2) (PolyBounded.const 2) fun _ state next _ => by
           simp only [encBool]
           cases next <;> cases state <;> decide
-  have hmain : IsOraclePPTOn (encProd encUnary encBits) encBool
-      (fun inp : ℕ × List Bool => halfBlockRepeatNonceAdv q inp.1 inp.2) := by
-    have hfirst : IsOraclePPTOn (encProd encUnary encBits) encBits
-        (fun inp : ℕ × List Bool => List.take (2 * inp.1) <$>
-          ProbOracleComp.query (false, repeatNoncePair inp.1 false)) := by
-      dsimp only [repeatNoncePair]
-      ppt
-    have hcond : IsOraclePPTOn (encProd encUnary encBits) encBool
-        (fun inp : ℕ × List Bool =>
-          if decide (0 < q inp.1) = true then
-            (List.take (2 * inp.1) <$>
-              ProbOracleComp.query (false, repeatNoncePair inp.1 false)) >>= fun c0 =>
-              repeatNonceLoop inp.1 c0 (q inp.1 - 1) false
-          else pure false) :=
-      IsOraclePPTOn.cond (by fun_prop) (hfirst.bind_with hloop) (by ppt)
-    refine hcond.congr fun inp => ?_
-    unfold halfBlockRepeatNonceAdv
-    cases q inp.1 with
-    | zero => simp
-    | succ m => simp
-  exact hmain.isOraclePPT
+  refine ((by realize_ppt [repeatNoncePair] :
+      IsOraclePPTOn (encProd encUnary encBits) encBool (fun inp : ℕ × List Bool =>
+        if decide (0 < q inp.1) = true then do
+          let c0 ← List.take (2 * inp.1) <$>
+            ProbOracleComp.query (false, repeatNoncePair inp.1 false)
+          repeatNonceLoop inp.1 c0 (q inp.1 - 1) false
+        else pure false)).congr fun inp => ?_).isOraclePPT
+  unfold halfBlockRepeatNonceAdv
+  cases q inp.1 <;> simp
 
 private theorem repeatNoncePair_components (n : ℕ) (diffSecond : Bool) :
     undelimit (repeatNoncePair n diffSecond) = List.replicate n false ∧

@@ -10,12 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.DCF
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString
@@ -744,16 +739,14 @@ private theorem polyTime_padSlice {W : γ → List Bool} {Off N : γ → ℕ}
     (hOff : ComputableInPolyTime Off input encUnary)
     (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun x => padSlice (W x) (Off x) (N x)) input encBits := by
-  simp only [padSlice]
-  fun_prop
+  realize_ppt [padSlice]
 
 private theorem polyTime_xorPad {N : γ → ℕ} {U V : γ → List Bool}
     (hN : ComputableInPolyTime N input encUnary)
     (hU : ComputableInPolyTime U input encBits)
     (hV : ComputableInPolyTime V input encBits) :
     ComputableInPolyTime (fun x => xorPad (N x) (U x) (V x)) input encBits := by
-  simp only [xorPad]
-  fun_prop
+  realize_ppt [xorPad]
 
 private theorem polyTime_wordToZModPow2 (m : ℕ) {W : γ → List Bool}
     (hW : ComputableInPolyTime W input encBits) :
@@ -810,14 +803,12 @@ private theorem polyTime_dcfStepWord (m : ℕ) (dir : Bool) {N : γ → ℕ} {W 
 private theorem polyTime_dcfCWWordEncode (m : ℕ) {C : γ → DCFCWWord m}
     (hC : ComputableInPolyTime C input (encDCFCWWord m)) :
     ComputableInPolyTime (fun x => dcfCWWordEncode (C x)) input encBits := by
-  simp only [dcfCWWordEncode]
-  realize_ppt
+  realize_ppt [dcfCWWordEncode]
 
 private theorem polyTime_dcfCWWordDecode (m : ℕ) {N : γ → ℕ} {C : γ → List Bool}
     (hN : ComputableInPolyTime N input encUnary) (hC : ComputableInPolyTime C input encBits) :
     ComputableInPolyTime (fun x => dcfCWWordDecode (N x) m (C x)) input (encDCFCWWord m) := by
-  simp only [dcfCWWordDecode]
-  realize_ppt
+  realize_ppt [dcfCWWordDecode]
 
 attribute [local fun_prop] polyTime_dcfLevelCWWord polyTime_dcfNextAccWord polyTime_dcfStepWord
   polyTime_dcfCWWordEncode polyTime_dcfCWWordDecode
@@ -859,15 +850,9 @@ private theorem isPPTOn_dcfHopTail {G : List Bool → List Bool}
       ComputableInPolyTime W input encBits →
       IsPPTOn input encBits
         (fun x => dcfHopTail G (N x) m b β_lt β_eq j d α (S x) (V x) (W x))
-  | 0, 0, _, _, _, _, _, _, _, hN, hS, hV, _ => by
-    simp only [dcfHopTail]
-    realize_ppt
-  | _ + 1, 0, _, _, _, _, _, _, _, hN, hS, hV, _ => by
-    simp only [dcfHopTail]
-    realize_ppt
-  | 0, d + 1, _, _, _, _, _, _, _, hN, hS, hV, hW => by
-    simp only [dcfHopTail]
-    realize_ppt
+  | 0, 0, _, _, _, _, _, _, _, hN, hS, hV, _ => by realize_ppt [dcfHopTail]
+  | _ + 1, 0, _, _, _, _, _, _, _, hN, hS, hV, _ => by realize_ppt [dcfHopTail]
+  | 0, d + 1, _, _, _, _, _, _, _, hN, hS, hV, hW => by realize_ppt [dcfHopTail]
   | j + 1, d + 1, α, _, input, N, S, _, W, hN, hS, _, hW => by
     simp only [dcfHopTail]
     have hrec := isPPTOn_dcfHopTail hG m b β_lt β_eq j d (Fin.tail α)
@@ -880,18 +865,14 @@ private theorem isPPTOn_dcfHopTail {G : List Bool → List Bool}
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     realize_ppt
 
+attribute [local fun_prop] isPPTOn_dcfHopTail
+
 /-- Every DCF hop reduction is uniform strict PPT whenever `G` is polynomial time. -/
 theorem isPPT_dcfHopReduction {G : List Bool → List Bool}
     (hG : ComputableInPolyTime G encBits encBits) (m : ℕ) (β_lt β_eq : ZMod (2 ^ m))
     (d : ℕ) (α : BitString d) (b : Bool) (j : ℕ) :
     IsPPT encBits (dcfHopReduction G m β_lt β_eq d α b j) := by
-  have htail := isPPTOn_dcfHopTail hG m b β_lt β_eq j d α
-    (input := encProd (encProd encUnary encBits) encBits)
-    (N := fun ((lam, _), _) => lam) (S := fun (_, s) => (s, b))
-    (V := fun _ => (0 : ZMod (2 ^ m))) (W := fun ((_, w), _) => w)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  unfold IsPPT dcfHopReduction
-  realize_ppt
+  realize_ppt [dcfHopReduction]
 
 end DCFPolyTime
 
@@ -1005,24 +986,7 @@ private noncomputable def sampleRealDCFKeyWord (G : List Bool → List Bool) (m 
   let s' ← BitString.sampleList lam
   pure (s ++ party :: dcfTailWordB G lam m party β_lt β_eq d α (s, party) s' 0)
 
-private theorem isPPTOn_sampleRealDCFKeyWord {G : List Bool → List Bool}
-    (hG : ComputableInPolyTime G encBits encBits) (m d : ℕ) (α : BitString d)
-    (β_lt β_eq : ZMod (2 ^ m)) (party : Bool) :
-    IsPPTOn (encProd encUnary encBits) encBits
-      (fun (lam, _) => sampleRealDCFKeyWord G m d α β_lt β_eq party lam) := by
-  have htail := polyTime_dcfTailWordB hG m party β_lt β_eq d α
-    (input := encProd (encProd (encProd encUnary encBits) encBits) encBits)
-    (N := fun (((lam, _), _), _) => lam) (S := fun ((_, s), _) => (s, party))
-    (So := fun (_, s') => s') (V := fun _ => (0 : ZMod (2 ^ m)))
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  simp only [sampleRealDCFKeyWord]
-  realize_ppt
-
-private theorem isPPTOn_uniformDCFKeyWord (d m : ℕ) (party : Bool) :
-    IsPPTOn (encProd encUnary encBits) encBits
-      (fun (lam, _) => uniformDCFKeyWord d m lam party) := by
-  simp only [uniformDCFKeyWord]
-  realize_ppt
+attribute [local fun_prop] polyTime_dcfTailWordB
 
 /-- Fixed-`(d, m)` intermediate step toward BGI16/BCG+21 DIF privacy (not the full
 polynomial-domain/adaptive theorem; `#5293` tracks polynomial-growth `d(lam)` / `m(lam)` and
@@ -1049,16 +1013,13 @@ theorem dif_singleKey_indistinguishable {G : List Bool → List Bool} {m : ℕ}
     let wLo ← sampleRealDCFKeyWord G m d a β' 0 party lam
     pure (wHi ++ wLo)
   have hpostLo : IsPPT encBits postLo := by
-    have hReal := isPPTOn_sampleRealDCFKeyWord hG.polyTime m d a β' 0 party
-    simp only [postLo]
-    realize_ppt
+    have _ := hG.polyTime
+    realize_ppt [postLo, sampleRealDCFKeyWord]
   let postHi : ℕ → List Bool → ProbComp (List Bool) := fun lam wLo => do
     let wHi ← uniformDCFKeyWord d m lam party
     pure (wHi ++ wLo)
   have hpostHi : IsPPT encBits postHi := by
-    have hUnif := isPPTOn_uniformDCFKeyWord d m party
-    simp only [postHi]
-    realize_ppt
+    realize_ppt [postHi, uniformDCFKeyWord]
   have h1 := (dcf_singleKey_indistinguishable hG d party b β' β').bind hpostLo
   have h2 := (dcf_singleKey_indistinguishable hG d party a β' 0).bind hpostHi
   have hmid (lam : ℕ) :

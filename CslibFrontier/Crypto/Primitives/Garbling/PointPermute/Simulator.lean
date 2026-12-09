@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -373,7 +373,7 @@ theorem simLabel_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k v : γ → �
     (hcoins : ComputableInPolyTime coins encIn encBits)
     (hv : ComputableInPolyTime v encIn encUnary) :
     ComputableInPolyTime (fun x => simLabel (k x) (coins x) (v x)) encIn encBits := by
-  fun_prop [simLabel]
+  realize_ppt [simLabel]
 
 attribute [local fun_prop] simLabel_polyTime
 
@@ -428,26 +428,6 @@ private theorem simViewWord_polyTime :
       simViewWord family p.query.secParam p.query.output p.query.topo.val p.coins)
       encSimViewInput encPrvView := by
   simp only [simViewWord_eq_data]
-  have hgate : ComputableInPolyTime
-      (fun p : SimViewInput × ℕ => p.1.query.topo.val.gateList.getD p.2 (0, 0))
-      (encProd encSimViewInput encUnary) (encProd encNat encNat) :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) _
-  have hrowStruct : ComputableInPolyTime
-      (fun p : SimRowInput =>
-        simRowData (family := family) p.view.query.secParam p.view.query.topo.val.n
-          p.view.query.topo.val.gateList.length p.view.coins p.wireA p.wireB p.gateIdx p.rowIdx)
-      encSimRowInput encBits := by
-    polytime [simRowData]
-  have hrow : ComputableInPolyTime
-      (fun (v, (g, (a, (b, i)))) =>
-        simRowData (family := family) v.query.secParam v.query.topo.val.n
-          v.query.topo.val.gateList.length v.coins a b g i)
-      (encProd encSimViewInput
-        (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits :=
-    hrowStruct.comp (.of_eq
-      (f := fun (v, (g, (a, (b, i)))) => SimRowInput.mk v g a b i)
-      fun (v, (g, (a, (b, i)))) => by
-        simp only [encSimRowInput_apply, encSimRowInputFields, encProd_apply])
   have hbody := bodyWith_polyTime
     (encIn := encSimViewInput)
     (n := fun p : SimViewInput => p.query.topo.val.n)
@@ -457,8 +437,9 @@ private theorem simViewWord_polyTime :
     (B := fun p g => (p.query.topo.val.gateList.getD g (0, 0)).2)
     (row := fun p g a b i => simRowData (family := family) p.query.secParam
       p.query.topo.val.n p.query.topo.val.gateList.length p.coins a b g i)
-    (by fun_prop) (by fun_prop) (by fun_prop) hgate.fst' hgate.snd' hrow
-  polytime
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [simRowData])
+  realize_ppt
 
 include hf in
 private theorem isPPTOn_simWord_struct :
@@ -468,10 +449,9 @@ private theorem isPPTOn_simWord_struct :
       (fun p : SimQuery × List Bool =>
         simViewWord family p.1.secParam p.1.output p.1.topo.val p.2)
       (encProd encSimQuery encBits) encPrvView :=
-    (simViewWord_polyTime hf).comp (.of_eq
-      (f := fun p : SimQuery × List Bool => SimViewInput.mk p.1 p.2)
-      fun ⟨_, _⟩ => by simp only [encSimViewInput_apply, encSimViewInputFields])
-  ppt [simWord, simCoinLen]
+    (simViewWord_polyTime hf).comp
+      (g := fun p : SimQuery × List Bool => SimViewInput.mk p.1 p.2) (by realize_ppt)
+  realize_ppt [simWord, simCoinLen]
 
 include hf in
 /-- **The simulator is PPT.** For every family computed in polynomial time, the simulator runs in
@@ -480,10 +460,8 @@ topology. -/
 theorem isPPTOn_simWord :
     IsPPTOn (encProd encUnary (encProd encBits encValidTopo)) encPrvView
       (fun (k, y, t) => simWord family k y t) :=
-  ((isPPTOn_simWord_struct hf).preprocess (.of_eq
-    (f := fun (k, y, t) => SimQuery.mk k y t)
-    fun (_, _, _) => by simp only [encSimQuery_apply, encSimQueryFields, encProd_apply])).congr
-    fun (_, _, _) => rfl
+  ((isPPTOn_simWord_struct hf).preprocess
+    (prepare := fun (k, y, t) => SimQuery.mk k y t) (by realize_ppt)).congr fun (_, _, _) => rfl
 
 end Efficiency
 

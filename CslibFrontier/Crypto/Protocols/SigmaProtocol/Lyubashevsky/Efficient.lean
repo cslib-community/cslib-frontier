@@ -317,21 +317,6 @@ def intMatrixDecoder : Decoder (encList (encList encIntBin)) :=
 def responseListDecoder : Decoder (encSilentOption (encList encIntBin)) :=
   Decoder.option intListDecoder
 
-@[local fun_prop]
-private theorem computableInPolyTime_decodeIntList :
-    ComputableInPolyTime intListDecoder.decode encBits (encList encIntBin) :=
-  intListDecoder.computableInPolyTime
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeIntMatrix :
-    ComputableInPolyTime intMatrixDecoder.decode encBits (encList (encList encIntBin)) :=
-  intMatrixDecoder.computableInPolyTime
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeResponseList :
-    ComputableInPolyTime responseListDecoder.decode encBits (encSilentOption (encList encIntBin)) :=
-  responseListDecoder.computableInPolyTime
-
 /-- Reduce an integer `a` to its canonical `ZMod q` representative `ZMod.cast (a : ZMod q)`, for any
 `q : ℕ` (including `q = 0`). -/
 def zmodReduce (q : ℕ) (a : ℤ) : ℤ :=
@@ -555,20 +540,11 @@ theorem computableInPolyTime_lyubashevskySimulatePostprocess :
     ComputableInPolyTime lyubashevskySimulatePostprocess
       (encProd (encSimulatorWordInput encLyubashevskyParams) (encList encIntBin))
       encCommitResponseOrAbort := by
-  have _ : ComputableInPolyTime
-      (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        encList encIntBin (lyubashevskySimCommitList inp.1.1.n inp.1.1.m inp.1.1.k inp.1.1.q
-          (intMatrixDecoder.decode (undelimit inp.1.2.1))
-          (intMatrixDecoder.decode (dropDelimited inp.1.2.1)) inp.2 inp.1.2.2))
-      (encProd (encSimulatorWordInput encLyubashevskyParams) (encList encIntBin)) encBits :=
-    (by realize_ppt [encSimulatorWordInput, lyubashevskySimCommitList] : ComputableInPolyTime
-      (fun inp : (LyubashevskyParams × List Bool × List Bool) × List ℤ =>
-        lyubashevskySimCommitList inp.1.1.n inp.1.1.m inp.1.1.k inp.1.1.q
-          (intMatrixDecoder.decode (undelimit inp.1.2.1))
-          (intMatrixDecoder.decode (dropDelimited inp.1.2.1)) inp.2 inp.1.2.2)
-      (encProd (encSimulatorWordInput encLyubashevskyParams) (encList encIntBin))
-      (encList encIntBin)).encoding_comp
-  realize_ppt [lyubashevskySimulatePostprocess, encSimulatorWordInput]
+  have _ : ComputableInPolyTime (encList encIntBin) (encList encIntBin) encBits :=
+    .of_eq fun _ => rfl
+  have _ : ComputableInPolyTime (encSilentOption (encList encIntBin))
+      (encSilentOption (encList encIntBin)) encBits := .of_eq fun _ => rfl
+  realize_ppt [lyubashevskySimulatePostprocess, lyubashevskySimCommitList, encSimulatorWordInput]
 
 /-- Coin-realized deterministic simulator for Lyubashevsky's identification protocol: map
 `m * width` fair coin bits to `z ∈ [-γ, γ]^m` via `sampleIntBoxListCoins` and apply
@@ -597,13 +573,13 @@ noncomputable def lyubashevskySimulateWord
   (fun z => lyubashevskySimulatePostprocess (inp, z)) <$>
     sampleIntBoxList p.γ p.m p.width
 
+attribute [local fun_prop] isPPTOn_sampleIntBoxList
+
 /-- `lyubashevskySimulateWord` is uniformly strict PPT. -/
 theorem isPPTOn_lyubashevskySimulateWord :
     IsPPTOn (encSimulatorWordInput encLyubashevskyParams)
-      encCommitResponseOrAbort lyubashevskySimulateWord :=
-  (isPPTOn_sampleIntBoxList (by realize_ppt [encSimulatorWordInput])
-    (by realize_ppt [encSimulatorWordInput]) (by realize_ppt [encSimulatorWordInput])).map_with
-    computableInPolyTime_lyubashevskySimulatePostprocess
+      encCommitResponseOrAbort lyubashevskySimulateWord := by
+  realize_ppt [lyubashevskySimulateWord, encSimulatorWordInput]
 
 /-- `lyubashevskySimulateWord` has the same evaluation law as running `lyubashevskySimulateCoins`
 on `m * width` uniform fair coin bits. -/

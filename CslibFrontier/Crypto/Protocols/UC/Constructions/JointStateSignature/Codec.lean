@@ -322,13 +322,11 @@ the shared copy of `fsig` is polynomial time in the state word. -/
 theorem computable_unanswered_isSome (i : Fin 2) :
     ComputableInPolyTime (fun e : SigState => (e.unanswered i).isSome) jucSigSimCodec.enc
       encBool := by
-  have h0 : ComputableInPolyTime (fun e : SigState => e.pendingSign.isSome) encSigState
-      encBool := by fun_prop
-  have h1 : ComputableInPolyTime (fun e : SigState => e.pendingVerify.isSome) encSigState
-      encBool := by fun_prop
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-  · exact h0.of_enc_eq fun e => by simp [SigSlots.unanswered]
-  · exact h1.of_enc_eq fun e => by simp [SigSlots.unanswered]
+  · exact (by fun_prop : ComputableInPolyTime (fun e : SigState => e.pendingSign.isSome)
+      encSigState encBool).of_enc_eq fun e => by simp [SigSlots.unanswered]
+  · exact (by fun_prop : ComputableInPolyTime (fun e : SigState => e.pendingVerify.isSome)
+      encSigState encBool).of_enc_eq fun e => by simp [SigSlots.unanswered]
 
 /-- Library infrastructure (no cited result): the key that the simulator `jucSigSim m` delivers
 to the copy of a session on `JucNetQ.key`, read from the shared copy of `fsig` after the request
@@ -341,10 +339,8 @@ theorem computable_jucSimKey (C : Finset (Fin 2)) :
   by_cases h : (0 : Fin 2) ∈ C
   · exact (ComputableInPolyTime.const (encIn := encSigState) (encOut := encSilentOption encBits)
       none).of_enc_eq fun e => by simp [sigRoutedCall, h, sigKeyOf]
-  · have hvk : ComputableInPolyTime (fun e : SigState => e.vk) encSigState
-        (encSilentOption encBits) := by
-      fun_prop
-    exact hvk.of_enc_eq fun e => by
+  · exact (by fun_prop : ComputableInPolyTime (fun e : SigState => e.vk) encSigState
+      (encSilentOption encBits)).of_enc_eq fun e => by
       simp only [sigRoutedCall, h, ↓reduceIte, fsigOnInput_zero, SigSlots.onSigner]
       cases e.vk <;> rfl
 

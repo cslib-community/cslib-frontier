@@ -49,21 +49,7 @@ private noncomputable def signBound (S : WordSignatureScheme) (κ l : ℕ) : ℕ
   let b := exists_sign_bound S
   b.choose * (2 * keyBound S κ + l + 2) ^ b.choose_spec.choose
 
-@[local fun_prop]
-private theorem computable_keyBound_comp (S : WordSignatureScheme) {α : Type}
-    {encIn : α ↪ List Bool} {f : α → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
-    ComputableInPolyTime (fun a => keyBound S (f a)) encIn encUnary :=
-  (computable_keyBound S).comp hf
-
-attribute [local fun_prop] computable_signRequest computable_verifyRequest
-
-@[local fun_prop]
-private theorem computable_signBound (S : WordSignatureScheme) {α : Type}
-    {encIn : α ↪ List Bool} {fκ fl : α → ℕ}
-    (hκ : ComputableInPolyTime fκ encIn encUnary)
-    (hl : ComputableInPolyTime fl encIn encUnary) :
-    ComputableInPolyTime (fun a => signBound S (fκ a) (fl a)) encIn encUnary := by
-  realize_ppt [signBound]
+attribute [local fun_prop] computable_keyBound computable_signRequest computable_verifyRequest
 
 private theorem sign_le_signBound (S : WordSignatureScheme) {κ : ℕ} {sk msg sig : List Bool}
     (hsk : sk.length ≤ keyBound S κ) (hsig : sig ∈ (S.sign sk msg).eval.support) :
@@ -134,10 +120,9 @@ private noncomputable def jucK (m : ℕ) [NeZero m] : PPTParam 2 → ℕ :=
   (jucSigSim_activation_le m).choose
 
 @[local fun_prop]
-private theorem computable_jucK (m : ℕ) [NeZero m] {α : Type} {encIn : α ↪ List Bool}
-    {fp : α → PPTParam 2} (hp : ComputableInPolyTime fp encIn (encPPTParam 2)) :
-    ComputableInPolyTime (fun a => jucK m (fp a)) encIn encUnary :=
-  (jucSigSim_activation_le m).choose_spec.1.comp hp
+private theorem computable_jucK (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (jucK m) (encPPTParam 2) encUnary :=
+  (jucSigSim_activation_le m).choose_spec.1
 
 private theorem jucK_step (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRoutedQ m) (e : SigState)
     (y : JucRoutedR × SigState)
@@ -158,33 +143,10 @@ private noncomputable def sigPot (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (κ : ℕ) (C : Finset (Fin 2)) (cs : ℕ) : ℕ :=
   if cs = 0 then 0 else 4 * jucK0 m κ C * (signBound S κ (cs - 1) + 16)
 
-@[local fun_prop]
-private theorem computable_sigPot (m : ℕ) [NeZero m] (S : WordSignatureScheme)
-    {α : Type} {encIn : α ↪ List Bool}
-    {fκ : α → ℕ} {fC : α → Finset (Fin 2)} {fcs : α → ℕ}
-    (hκ : ComputableInPolyTime fκ encIn encUnary)
-    (hC : ComputableInPolyTime fC encIn (encFinite (Finset (Fin 2))))
-    (hcs : ComputableInPolyTime fcs encIn encUnary) :
-    ComputableInPolyTime (fun a => sigPot m S (fκ a) (fC a) (fcs a)) encIn encUnary := by
-  realize_ppt [sigPot, jucK0]
-
 private noncomputable def plainPackWord (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (κ : ℕ) (C : Finset (Fin 2)) (jcW keysW : List Bool) (cs : ℕ) : List Bool :=
   encProd encBits encBits
     (encProd encBits encBits (jcW, keysW), encProd encUnary encUnary (cs, sigPot m S κ C cs))
-
-@[local fun_prop]
-private theorem computable_plainPackWord (m : ℕ) [NeZero m] (S : WordSignatureScheme)
-    {α : Type} {encIn : α ↪ List Bool}
-    {fκ : α → ℕ} {fC : α → Finset (Fin 2)} {fjc fk : α → List Bool} {fcs : α → ℕ}
-    (hκ : ComputableInPolyTime fκ encIn encUnary)
-    (hC : ComputableInPolyTime fC encIn (encFinite (Finset (Fin 2))))
-    (hjc : ComputableInPolyTime fjc encIn encBits)
-    (hk : ComputableInPolyTime fk encIn encBits)
-    (hcs : ComputableInPolyTime fcs encIn encUnary) :
-    ComputableInPolyTime
-      (fun a => plainPackWord m S (fκ a) (fC a) (fjc a) (fk a) (fcs a)) encIn encBits := by
-  realize_ppt [plainPackWord]
 
 private noncomputable def plainSimEnc (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (κ : ℕ) (C : Finset (Fin 2)) (st : JucPlainSimState) : List Bool :=
@@ -274,28 +236,6 @@ private noncomputable def plainStepAdd (m : ℕ) [NeZero m] (S : WordSignatureSc
       (keyBound S p.secParam + signBound S p.secParam L + 32) +
     2 * L + 16
 
-@[local fun_prop]
-private theorem computable_plainArgKeys {α : Type} {encIn : α ↪ List Bool} {fx : α → PlainArg}
-    (hx : ComputableInPolyTime fx encIn encPlainArg) :
-    ComputableInPolyTime (fun a => plainArgKeys (fx a)) encIn (encProd encBits encBits) :=
-  (show ComputableInPolyTime plainArgKeys encPlainArg (encProd encBits encBits) by
-    realize_ppt [plainArgKeys]).comp hx
-
-@[local fun_prop]
-private theorem computable_plainArgLen {α : Type} {encIn : α ↪ List Bool} {fx : α → PlainArg}
-    (hx : ComputableInPolyTime fx encIn encPlainArg) :
-    ComputableInPolyTime (fun a => plainArgLen (fx a)) encIn encUnary :=
-  (show ComputableInPolyTime plainArgLen encPlainArg encUnary by
-    realize_ppt [plainArgLen]).comp hx
-
-@[local fun_prop]
-private theorem computable_plainStepAdd (m : ℕ) [NeZero m] (S : WordSignatureScheme)
-    {α : Type} {encIn : α ↪ List Bool} {fp : α → PPTParam 2} {fql : α → ℕ}
-    (hp : ComputableInPolyTime fp encIn (encPPTParam 2))
-    (hql : ComputableInPolyTime fql encIn encUnary) :
-    ComputableInPolyTime (fun a => plainStepAdd m S (fp a) (fql a)) encIn encUnary := by
-  realize_ppt [plainStepAdd, jucK0]
-
 private noncomputable def jcStep (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRoutedQ m)
     (s : List Bool) : WordOracleComp Unit (JucRoutedR × List Bool) :=
   (fun y => (y.1, ((jucSigSimCertificate m).codec p.secParam p.corrupted).enc y.2)) <$>
@@ -341,51 +281,35 @@ private theorem isOraclePPTOn_jcStep (m : ℕ) [NeZero m] {α : Type} {encIn : �
                     (fs a)))) hqdec)))
 
 @[local fun_prop]
-private theorem computable_subReply (m : ℕ) [NeZero m] {α : Type} {encIn : α ↪ List Bool}
-    {fr : α → JucRoutedR} (hr : ComputableInPolyTime fr encIn (jucRealNetPort m).reply) :
-    ComputableInPolyTime (fun a => subReply (fr a)) encIn sigIdealNetPort.reply := by
-  have h : ComputableInPolyTime (fun r : JucRoutedR => subReply r)
-      (jucRealNetPort m).reply sigIdealNetPort.reply :=
-    (show ComputableInPolyTime
-        (fun r : JucRoutedR =>
-          Sum.elim (fun _ => (.inl none : RoutedNetR SigOutput SigBackR))
-            (Sum.elim (fun _ => .inl none) id) r)
-        (jucRealNetPort m).reply sigIdealNetPort.reply by
-      unfold jucRealNetPort WordPort.sum
-      realize_ppt).of_enc_eq fun r => by rcases r with _ | (_ | _) <;> rfl
-  exact h.comp hr
+private theorem computable_subReply (m : ℕ) [NeZero m] :
+    ComputableInPolyTime subReply (jucRealNetPort m).reply sigIdealNetPort.reply :=
+  (show ComputableInPolyTime
+      (fun r : JucRoutedR =>
+        Sum.elim (fun _ => (.inl none : RoutedNetR SigOutput SigBackR))
+          (Sum.elim (fun _ => .inl none) id) r)
+      (jucRealNetPort m).reply sigIdealNetPort.reply by
+    unfold jucRealNetPort WordPort.sum
+    realize_ppt).of_enc_eq fun r => by rcases r with _ | (_ | _) <;> rfl
 
 @[local fun_prop]
-private theorem computable_optSignLen {α : Type} {encIn : α ↪ List Bool}
-    {fo : α → Option (List Bool)} (ho : ComputableInPolyTime fo encIn (encOption encBits)) :
-    ComputableInPolyTime (fun a => optSignLen (fo a)) encIn encUnary := by
-  realize_ppt [optSignLen]
-
-@[local fun_prop]
-private theorem computable_liftBack (m : ℕ) [NeZero m] {β : Type} {e : β ↪ List Bool}
-    {f : β → SigBackQ} (hf : ComputableInPolyTime f e encSigBackQ) :
-    ComputableInPolyTime (fun a => (.inr (.inr (.inr (f a))) : JucRoutedQ m))
-      e (jucRealNetPort m).query := by
+private theorem computable_liftBack (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (fun f : SigBackQ => (.inr (.inr (.inr f)) : JucRoutedQ m))
+      encSigBackQ (jucRealNetPort m).query := by
   unfold jucRealNetPort sigIdealNetPort WordPort.sum
   realize_ppt
 
 @[local fun_prop]
-private theorem computable_plainFwdR (m : ℕ) [NeZero m] {α : Type} {encIn : α ↪ List Bool}
-    {fr : α → JucRoutedR} (hr : ComputableInPolyTime fr encIn (jucRealNetPort m).reply) :
-    ComputableInPolyTime (fun a => plainFwdR (fr a)) encIn (jucSigPlainNetPort m).reply :=
-  (show ComputableInPolyTime plainFwdR (jucRealNetPort m).reply (jucSigPlainNetPort m).reply by
-    unfold jucRealNetPort jucSigPlainNetPort Computational.outerNetPort WordPort.sum
-    realize_ppt [plainFwdR]).comp hr
+private theorem computable_plainFwdR (m : ℕ) [NeZero m] :
+    ComputableInPolyTime plainFwdR (jucRealNetPort m).reply (jucSigPlainNetPort m).reply := by
+  unfold jucRealNetPort jucSigPlainNetPort Computational.outerNetPort WordPort.sum
+  realize_ppt [plainFwdR]
 
 @[local fun_prop]
-private theorem computable_plainFwdQ (m : ℕ) [NeZero m] {α : Type} {encIn : α ↪ List Bool}
-    {fq : α → JucPlainRoutedQ m}
-    (hq : ComputableInPolyTime fq encIn (jucSigPlainNetPort m).query) :
-    ComputableInPolyTime (fun a => plainFwdQ (fq a)) encIn (jucRealNetPort m).query :=
-  (show ComputableInPolyTime (plainFwdQ (m := m))
-      (jucSigPlainNetPort m).query (jucRealNetPort m).query by
-    unfold jucRealNetPort jucSigPlainNetPort Computational.outerNetPort WordPort.sum
-    realize_ppt [plainFwdQ]).comp hq
+private theorem computable_plainFwdQ (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (plainFwdQ (m := m))
+      (jucSigPlainNetPort m).query (jucRealNetPort m).query := by
+  unfold jucRealNetPort jucSigPlainNetPort Computational.outerNetPort WordPort.sum
+  realize_ppt [plainFwdQ]
 
 private theorem wordHandle_plainDummySim_tick (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (tk : SigNetQ) (x : PlainArg) :
@@ -429,7 +353,7 @@ private theorem isOraclePPTOn_plain_fwd (m : ℕ) [NeZero m] (S : WordSignatureS
       pure ((jucSigPlainNetPort m).reply (plainFwdR b.1),
         plainPackWord m S x.param.secParam x.param.corrupted c.2
           (encProd encBits encBits (plainArgKeys x)) cs')) := by
-    realize_ppt
+    realize_ppt [plainPackWord, sigPot, jucK0, signBound, plainArgKeys, plainArgLen, optSignLen]
   exact hprog.congr fun x _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
     dsimp only [jcStep, ProbOracleComp.lowerWith]
@@ -455,7 +379,7 @@ private theorem isOraclePPTOn_plain_tickKeyGen (m : ℕ) [NeZero m] (S : WordSig
       pure ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ()))),
         plainPackWord m S x.param.secParam x.param.corrupted a.2
           (encProd encBits encBits (plainArgKeys x)) (plainArgLen x))) := by
-    realize_ppt
+    realize_ppt [plainPackWord, sigPot, jucK0, signBound, plainArgKeys, plainArgLen]
   exact hprog.congr fun x _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
     rw [wordHandle_plainDummySim_tick]
@@ -484,7 +408,7 @@ private theorem isOraclePPTOn_plain_tickSign (m : ℕ) [NeZero m] (S : WordSigna
       else
         pure ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ()))),
           plainPackWord m S x.param.secParam x.param.corrupted a.2 keysW (plainArgLen x))) := by
-    realize_ppt
+    realize_ppt [plainPackWord, sigPot, jucK0, signBound, plainArgKeys, plainArgLen]
   exact hprog.congr fun x _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
     rw [wordHandle_plainDummySim_tick]
@@ -531,7 +455,7 @@ private theorem isOraclePPTOn_plain_tickVerify (m : ℕ) [NeZero m] (S : WordSig
       else
         pure ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ()))),
           plainPackWord m S x.param.secParam x.param.corrupted a.2 keysW (plainArgLen x))) := by
-    realize_ppt
+    realize_ppt [plainPackWord, sigPot, jucK0, signBound, plainArgKeys, plainArgLen]
   exact hprog.congr fun x _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
     rw [wordHandle_plainDummySim_tick]
@@ -883,7 +807,7 @@ private theorem isPPTOn_plainSim_init (m : ℕ) [NeZero m] (S : WordSignatureSch
         (jucSigSim m p.secParam p.corrupted).init
       let k ← S.keyGen p.secParam
       pure (plainPackWord m S p.secParam p.corrupted jcW (encProd encBits encBits k) 0)) := by
-    realize_ppt
+    realize_ppt [plainPackWord, sigPot, jucK0, signBound]
   exact hprog.congr fun p => by
     simp only [jucSigPlainDummySim, jucSigSim, plainSimCodec,
       ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.map_bind,
@@ -967,7 +891,7 @@ private theorem computable_plainSim_normalize (m : ℕ) [NeZero m] (S : WordSign
       (encProd (encPPTParam 2) encBits) encBits := by
   have hnorm := (jucSigSimCertificate m).normalize
   dsimp only [plainSimCodec, plainSimEnc, plainSimDec, Function.Embedding.coeFn_mk]
-  realize_ppt
+  realize_ppt [plainPackWord, sigPot, jucK0, signBound]
 
 private theorem polyBounded_plainSim_growth (m : ℕ) [NeZero m] (S : WordSignatureScheme) :
     PolyBounded (fun x : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits x).length)
@@ -979,7 +903,7 @@ private theorem polyBounded_plainSim_growth (m : ℕ) [NeZero m] (S : WordSignat
         ((jucSigPlainNetPort m).query
           ((jucSigPlainNetPort m).queryDecoder.decode x.2)).length)
       (encProd (encPPTParam 2) encBits) encUnary := by
-    realize_ppt
+    realize_ppt [plainStepAdd, jucK0, signBound]
   simpa only [encUnary_apply, List.length_replicate, Function.comp_def] using
     h.polyBounded_length
 
@@ -1035,7 +959,7 @@ theorem JucPlainInternal.isPPT_compSim_plainDummySim (m : ℕ) [NeZero m] (S : W
     plainStepAdd m S p (budget p w) + 12 * jucK m p
   have hKeff : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => Keff x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
-    realize_ppt [Keff]
+    realize_ppt [Keff, plainStepAdd, jucK0, signBound]
   refine a.isPPT_comp_of_steady_budget (jucSigPlainDummySimCert m S) hsteady budget Keff hbudget
     hKeff (fun p req s => hsends p req.2 s) fun p w q s y hql hy => ?_
   have ⟨h1, h2⟩ := plainDummySim_step_le m S p q s y hy

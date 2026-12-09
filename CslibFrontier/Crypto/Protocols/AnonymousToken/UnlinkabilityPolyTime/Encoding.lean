@@ -27,11 +27,6 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 -- `import all`: reads private `Unlinkability` definitions (`PauseResult`, `runPause`,
 -- `resumeAfterCom`, `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -1040,12 +1035,7 @@ theorem computableInPolyTime_spendAdmissible {γ : Type} {encG : γ ↪ List Boo
     (hd : ComputableInPolyTime d encG encNat) :
     ComputableInPolyTime (fun g => spendAdmissible (bound g) (bal g) (ref g) (d g)) encG
       encBool := by
-  have h1 : ComputableInPolyTime (fun g =>
-      decide (d g < bound g) &&
-        (decide (d g ≤ bal g + ref g) && decide (bal g + ref g - d g < bound g))) encG encBool := by
-    fun_prop
-  exact h1.of_enc_eq fun g => by
-    simp only [spendAdmissible, Bool.decide_and]
+  realize_ppt [spendAdmissible]
 
 /-- Prefix-truncated `ProofQuery` word oracle query returning decoded `Option Proof`. -/
 noncomputable def queryProofWord (proofBound : ℕ → ℕ → ℕ) (n : ℕ) (ck : List Bool)

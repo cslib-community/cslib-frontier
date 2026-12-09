@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 public import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Efficient bounded signing with aborts
@@ -114,8 +112,7 @@ def lyubashevskySignPostprocess (hash : List Bool × List Bool → List Bool)
 theorem computableInPolyTime_lyubashevskySignCommitment :
     ComputableInPolyTime lyubashevskySignCommitment
       encLyubashevskySignWithRandomness encBits := by
-  unfold lyubashevskySignCommitment encLyubashevskySignWithRandomness
-  fun_prop
+  realize_ppt [lyubashevskySignCommitment, encLyubashevskySignWithRandomness]
 
 /-- Polynomial-time computation of the native response. -/
 @[fun_prop]
@@ -123,8 +120,7 @@ theorem computableInPolyTime_lyubashevskySignResponse :
     ComputableInPolyTime lyubashevskySignResponse
       (encProd encLyubashevskySignWithRandomness encBits)
       (encList encIntBin) := by
-  unfold lyubashevskySignResponse encLyubashevskySignWithRandomness
-  fun_prop
+  realize_ppt [lyubashevskySignResponse, encLyubashevskySignWithRandomness]
 
 /-- The actual signing postprocessing is polynomial-time for a polynomial-time hash. -/
 @[fun_prop]
@@ -133,8 +129,7 @@ theorem computableInPolyTime_lyubashevskySignPostprocess
     (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     ComputableInPolyTime (lyubashevskySignPostprocess hash)
       encLyubashevskySignWithRandomness encCommitResponseOrAbort := by
-  unfold lyubashevskySignPostprocess encLyubashevskySignWithRandomness
-  fun_prop
+  realize_ppt [lyubashevskySignPostprocess, encLyubashevskySignWithRandomness]
 
 /-- One native signing attempt, with `m * width` independent fair bits. -/
 noncomputable def lyubashevskySignAttemptNative (hash : List Bool × List Bool → List Bool)
@@ -142,15 +137,15 @@ noncomputable def lyubashevskySignAttemptNative (hash : List Bool × List Bool �
   (fun r => lyubashevskySignPostprocess hash (input, r)) <$>
     sampleIntBoxList input.params.γ input.params.m input.params.width
 
+attribute [local fun_prop] isPPTOn_sampleIntBoxList
+
 /-- Uniform strict-PPT efficiency of the signing attempt, including its failure result. -/
 theorem isPPTOn_lyubashevskySignAttemptNative
     {hash : List Bool × List Bool → List Bool}
     (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     IsPPTOn encLyubashevskySignInput encCommitResponseOrAbort
       (lyubashevskySignAttemptNative hash) := by
-  refine (isPPTOn_sampleIntBoxList ?_ ?_ ?_).map_with
-    (computableInPolyTime_lyubashevskySignPostprocess hhash)
-  all_goals fun_prop
+  realize_ppt [lyubashevskySignAttemptNative]
 
 /-- Canonical native input for a typed secret and public matrix. The public `T = A S` matrix
 is not needed by signing. -/
@@ -273,9 +268,8 @@ theorem isPPTOn_lyubashevskySignBoundedNative
     (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
     IsPPTOn (encProd encLyubashevskySignInput encUnary)
       encCommitResponseOrAbort (lyubashevskySignBoundedNative hash) := by
-  have hattempt := (isPPTOn_lyubashevskySignAttemptNative hhash).preprocess
-    (ComputableInPolyTime.fst encLyubashevskySignInput encUnary)
-  exact (hattempt.replicate (ComputableInPolyTime.snd _ _)).map (by polytime)
+  have _ := isPPTOn_lyubashevskySignAttemptNative hhash
+  realize_ppt [lyubashevskySignBoundedNative]
 
 /-- `K` native attempts differ from the exact bounded signing law by at most `K` times the
 one-attempt box-sampling error. No signature or abort outcome is conditioned away. -/

@@ -12,14 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Adaptive
@@ -1037,8 +1031,7 @@ private theorem isOraclePPTOn_interleavedInnerRound {Msg : Type} [Inhabited Msg]
       (fun p : (ℕ × List Bool) × InterleavedLoopState =>
         interleavedInnerRound valid encrypt decBound adversary roundBit p.1.1 p.1.2 p.2) := by
   have := hA.step
-  dsimp only [interleavedInnerRound]
-  cases roundBit <;> fun_prop
+  cases roundBit <;> realize_ppt [interleavedInnerRound]
 
 /-- `interleavedOpenRoundStep` is uniformly strict oracle PPT on `((n, pk), st)`. -/
 private theorem isOraclePPTOn_interleavedOpenRoundStep {Msg : Type} [Inhabited Msg]
@@ -1243,10 +1236,9 @@ private theorem isOraclePPTOn_iterate_interleavedOpenRoundStep {Msg : Type} [Inh
       (polyBounded_interleavedLoopGrowth cs ds ce de cd dd)
       (fun q st => length_interleavedOpenRoundStep_le valid roundBit q st
         (hlenStep q.key.secParam q.key.pk st.state st.lastReply) hlenEnc hlenDec)
-  exact hiter.preprocess (ComputableInPolyTime.of_eq
-    (encIn := encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState))
-    (f := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState =>
-      (⟨q.1, ⟨q.2.1.1, q.2.1.2⟩, q.2.2⟩ : InterleavedLoopInput)) fun _ => rfl)
+  exact hiter.preprocess
+    (prepare := fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState =>
+      (⟨q.1, ⟨q.2.1.1, q.2.1.2⟩, q.2.2⟩ : InterleavedLoopInput)) (by realize_ppt)
 
 /-- Phase 1 (`choose`) of `interleavedToSingleAt` is uniformly strict oracle PPT in
 `((n, pk), split)`. -/
@@ -1350,8 +1342,6 @@ theorem isPPT_interleavedToSingle {Msg : Type} [Inhabited Msg]
     (hA : adversary.IsPPT encMsg) :
     (interleavedToSingle valid encrypt decBound Q adversary).IsPPT encMsg where
   choose := by
-    have hdy : IsPPTOn encUnary encUnary ProbComp.sampleDyadicIndex :=
-      isPPTOn_sampleDyadicIndex .id'
     have := isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA
     realize_ppt [interleavedToSingle]
   guess := by

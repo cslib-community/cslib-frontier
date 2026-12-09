@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native generation of a corrected-suffix scan
@@ -192,18 +190,12 @@ parameters, with its complete encoded intermediate circuits charged by the loop 
     ComputableInPolyTime
       (fun a => (collisionScanCircuit (bits a) (offset a) (count a)
         (List.finRange (count a))).code) enc encCode := by
-  have hlist : ComputableInPolyTime (fun a => (List.range (count a)).reverse)
-      enc (encList encNat) := listReverseWithInput <| by
-    simpa only [Function.comp_def, List.map_id_fun', id_eq] using
-      unary_to_binary.map.comp (range.comp hc)
-  have hinit : ComputableInPolyTime
-      (fun a => (([] : List (Op × List ℕ)), List.range (bits a + count a * bits a)))
-      enc encCode :=
-    (const []).prod ((range.comp (by polytime)).reencodeList unary_to_binary)
-  have h := foldlWith (step := collisionScanFoldStep) (hb.prod (ho.prod hc)) hlist hinit
+  have h := foldlWith (encB := encCode) (step := collisionScanFoldStep) (hb.prod (ho.prod hc))
+    (listReverseWithInput ((range.comp hc).reencodeList unary_to_binary))
+    ((const []).prod ((range.comp (by realize_ppt)).reencodeList unary_to_binary))
     computableInPolyTime_collisionScanFoldStep (polyBounded_collisionScanCodeBound hb hc)
     fun a i hi => length_collisionScanFold_le (bits a) (offset a) (count a) i hi
   simpa only [← collisionScanCode_eq_code, collisionScanFoldStep, List.foldl_reverse,
-    collisionScanCode] using h
+    collisionScanCode, Function.comp_def] using h
 
 end Cslib.Crypto.HQC

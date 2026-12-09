@@ -13,7 +13,7 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pseudouniform Functions and Equivalence with Pseudorandom Generators
@@ -92,8 +92,7 @@ noncomputable def padDistinguisher (adversary : Distinguisher) (spare : ℕ) :
 theorem isPPT_padDistinguisher {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (spare : ℕ) :
     IsPPT encBool (padDistinguisher adversary spare) := by
-  unfold padDistinguisher
-  ppt
+  realize_ppt [padDistinguisher]
 
 private theorem eval_distinguishing_padDistinguisher (g : List Bool → List Bool)
     (adversary : Distinguisher) (k spare : ℕ) (hspare : spare ≤ 1) :
@@ -171,13 +170,9 @@ theorem prg_of_pseudouniform_oneWay {g : List Bool → List Bool}
         (fun h => (congrArg (f · _) h).trans_le (le_add_of_nonneg_right zero_le))
         (fun h => (congrArg (f · _) h).trans_le (le_add_of_nonneg_left zero_le))
   have hpoly : ComputableInPolyTime (GoldreichLevin.generator g) encBits encBits := by
-    unfold GoldreichLevin.generator
-    have h1 := GoldreichLevin.polyTime_paddedFunction hPU.polyTime
-    have h2 := GoldreichLevin.polyTime_paddedPredicate
-    have h3 : ComputableInPolyTime (fun seed => [GoldreichLevin.paddedPredicate seed])
-        encBits encBits :=
-      ComputableInPolyTime.bitsCons h2 (ComputableInPolyTime.const [])
-    exact ComputableInPolyTime.bitsAppend h1 h3
+    have _ := GoldreichLevin.polyTime_paddedFunction hPU.polyTime
+    have _ := GoldreichLevin.polyTime_paddedPredicate
+    realize_ppt [GoldreichLevin.generator]
   have hlen : ∀ seed, (GoldreichLevin.generator g seed).length = seed.length + 1 := by
     intro seed
     simp [GoldreichLevin.generator, GoldreichLevin.paddedFunction_length hPU.length_eq]
@@ -199,8 +194,7 @@ theorem truncPRG_length {g : List Bool → List Bool} {length : ℕ → ℕ}
 theorem polyTime_truncPRG {g : List Bool → List Bool}
     (hg : ComputableInPolyTime g encBits encBits) :
     ComputableInPolyTime (truncPRG g) encBits encBits := by
-  unfold truncPRG
-  exact hg.bitsTakeWithInput ComputableInPolyTime.length_bits
+  realize_ppt [truncPRG]
 
 /-- Distinguisher lifting a `truncPRG` test to the full generator by reading only the first `n`
 bits of the challenge word. -/
@@ -212,8 +206,7 @@ def truncPrefixDistinguisher (adversary : Distinguisher) : Distinguisher :=
 theorem isPPT_truncPrefixDistinguisher {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) :
     IsPPT encBool (truncPrefixDistinguisher adversary) := by
-  unfold truncPrefixDistinguisher
-  ppt
+  realize_ppt [truncPrefixDistinguisher]
 
 /-- A distinguisher that reads only the first `k ≤ length n` bits of its word plays the ideal game
 on a uniform `k`-bit word. -/
@@ -278,16 +271,14 @@ private noncomputable def truncDistinguisher2 (g : List Bool → List Bool)
 private theorem isPPT_truncDistinguisher1 {g : List Bool → List Bool} {A : Inverter}
     (hg : ComputableInPolyTime g encBits encBits) (hA : IsPPT encBits A) :
     IsPPT encBool (truncDistinguisher1 g A) := by
-  have htr : ComputableInPolyTime (truncPRG g) encBits encBits := polyTime_truncPRG hg
-  unfold truncDistinguisher1
-  ppt
+  have _ := polyTime_truncPRG hg
+  realize_ppt [truncDistinguisher1]
 
 @[program_certificate]
 private theorem isPPT_truncDistinguisher2 {g : List Bool → List Bool} {A : Inverter}
     (hg : ComputableInPolyTime g encBits encBits) (hA : IsPPT encBits A) :
     IsPPT encBool (truncDistinguisher2 g A) := by
-  unfold truncDistinguisher2
-  ppt
+  realize_ppt [truncDistinguisher2]
 
 /-- `uniformList n` gives each word of length `n` probability `2⁻ⁿ` and every other word `0`. -/
 private theorem uniformList_apply (n : ℕ) (word : List Bool) :

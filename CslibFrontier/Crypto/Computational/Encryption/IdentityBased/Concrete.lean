@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete decryption-error games, query preservation, and certified attacks for IBE
@@ -175,11 +176,7 @@ theorem isPPT_idRevealPrivateAdv {Msg : Type} (encMsg : Msg ↪ List Bool)
     (hpred : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => pred x.1 x.2.1 x.2.2)
       encGuessInput encBool) :
     (idRevealPrivateAdv id₀ id₁ m₀ m₁ pred).IsPPT encMsg where
-  choose := by
-    have hchoose : ComputableInPolyTime
-        (fun x : ℕ × List Bool => (((id₀ x.1, m₀ x.1), (id₁ x.1, m₁ x.1)), x.2))
-        (encProd encUnary encBits) (encIBEPairChoice encMsg) := by fun_prop
-    exact hchoose.isOraclePPTOn
+  choose := by realize_ppt [idRevealPrivateAdv]
   guess := hpred.isOraclePPTOn
 
 /-- When `pred n mpk ct` separates ciphertexts of `(id₀ n, m₀ n)` from `(id₁ n, m₁ n)` on setup's
@@ -262,15 +259,8 @@ theorem isPPT_plaintextRevealSelectiveAdv {Msg : Type} (encMsg : Msg ↪ List Bo
     (hpred : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => pred x.1 x.2.1 x.2.2)
       encGuessInput encBool) :
     (plaintextRevealSelectiveAdv targetId m₀ m₁ pred).IsPPT encMsg where
-  target := by
-    have htarget : ComputableInPolyTime (fun n : ℕ => (targetId n, ([] : List Bool)))
-        encUnary (encProd encBits encBits) := by fun_prop
-    exact htarget.isPPTOn
-  choose := by
-    have hchoose : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => ((m₀ x.1, m₁ x.1), x.2.2))
-        (encProd encUnary (encProd encBits encBits)) (encChoiceOut encMsg) := by fun_prop
-    exact hchoose.isOraclePPTOn
+  target := by realize_ppt [plaintextRevealSelectiveAdv]
+  choose := by realize_ppt [plaintextRevealSelectiveAdv]
   guess := hpred.isOraclePPTOn
 
 /-- When `pred n mpk ct` separates ciphertexts of `m₀ n` from `m₁ n` under `targetId n`,
@@ -367,16 +357,7 @@ theorem isPPT_keyQuerySemanticAdv {Msg : Type} (encMsg : Msg ↪ List Bool)
     (hpred : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => pred x.1 x.2.1 x.2.2)
       encGuessInput encBool) :
     (keyQuerySemanticAdv targetId queryId m₀ m₁ keyLen pred).IsPPT encMsg where
-  choose := by
-    have hq := IsOraclePPTOn.query_take (Operation := Unit) (input := encProd encUnary encBits) ()
-      (hqueryId.comp (by fun_prop : ComputableInPolyTime
-        (fun x : ℕ × List Bool => x.1) (encProd encUnary encBits) encUnary))
-      (hkeyLen.comp (by fun_prop : ComputableInPolyTime
-        (fun x : ℕ × List Bool => x.1) (encProd encUnary encBits) encUnary))
-    have hpost : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × List Bool => ((targetId p.1.1, m₀ p.1.1, m₁ p.1.1), p.2))
-        (encProd (encProd encUnary encBits) encBits) (encIBEChoice encMsg) := by fun_prop
-    exact (hq.bind_with hpost.isOraclePPTOn).isOraclePPT
+  choose := by realize_ppt [keyQuerySemanticAdv]
   guess := hpred.isOraclePPTOn
 
 /-- Helper evaluating a single `ibeKeyOracle` mapped-and-bound query from the empty log. -/

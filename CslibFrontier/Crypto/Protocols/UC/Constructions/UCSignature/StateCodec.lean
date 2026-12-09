@@ -125,46 +125,11 @@ private theorem computable_lookupVerify
     (hpk : ComputableInPolyTime pk encIn encBits) (hmsg : ComputableInPolyTime msg encIn encBits)
     (hsig : ComputableInPolyTime sig encIn encBits) :
     ComputableInPolyTime (fun a => lookupVerify (tbl a) (pk a) (msg a) (sig a)) encIn
-      (encSilentOption encBool) := by
-  have hfind := ComputableInPolyTime.findWith
-    (test := fun x : (List Bool × List Bool × List Bool) ×
-      (Bool × List Bool × List Bool × List Bool) =>
-        x.2.2.1 == x.1.1 && x.2.2.2.1 == x.1.2.1 && x.2.2.2.2 == x.1.2.2)
-    (encP := encSigVerifyTriple) (par := fun a => (pk a, msg a, sig a))
-    (by realize_ppt) (by realize_ppt) ht
-  exact (by realize_ppt : ComputableInPolyTime
+      (encSilentOption encBool) :=
+  (by realize_ppt : ComputableInPolyTime
     (fun a => ((tbl a).find? fun e =>
       e.2.1 == pk a && e.2.2.1 == msg a && e.2.2.2 == sig a).map Prod.fst)
     encIn (encSilentOption encBool)).of_enc_eq fun a => by rw [lookupVerify_eq]
-
-@[local fun_prop]
-private theorem computable_hasSignedMsg {pairs : α → List (List Bool × List Bool)}
-    {msg : α → List Bool}
-    (hp : ComputableInPolyTime pairs encIn (encList (encProd encBits encBits)))
-    (hm : ComputableInPolyTime msg encIn encBits) :
-    ComputableInPolyTime (fun a => hasSignedMsg (pairs a) (msg a)) encIn encBool :=
-  ComputableInPolyTime.anyWith
-    (test := fun x : List Bool × (List Bool × List Bool) => x.2.2 == x.1) (by fun_prop) hm hp
-
-@[local fun_prop]
-private theorem computable_hasSignedPair {pairs : α → List (List Bool × List Bool)}
-    {msg sig : α → List Bool}
-    (hp : ComputableInPolyTime pairs encIn (encList (encProd encBits encBits)))
-    (hm : ComputableInPolyTime msg encIn encBits) (hs : ComputableInPolyTime sig encIn encBits) :
-    ComputableInPolyTime (fun a => hasSignedPair (pairs a) (msg a) (sig a)) encIn encBool :=
-  ComputableInPolyTime.anyWith
-    (test := fun x : (List Bool × List Bool) × (List Bool × List Bool) =>
-      x.2.1 == x.1.2 && x.2.2 == x.1.1) (by fun_prop) (hm.prod hs) hp
-
-@[local fun_prop]
-private theorem computable_hasAcceptedPk
-    {tbl : α → List (Bool × List Bool × List Bool × List Bool)} {pk : α → List Bool}
-    (ht : ComputableInPolyTime tbl encIn (encList (encProd encBool encSigVerifyTriple)))
-    (hpk : ComputableInPolyTime pk encIn encBits) :
-    ComputableInPolyTime (fun a => hasAcceptedPk (tbl a) (pk a)) encIn encBool :=
-  ComputableInPolyTime.anyWith
-    (test := fun x : List Bool × (Bool × List Bool × List Bool × List Bool) =>
-      x.2.1 && x.2.2.1 == x.1) (by fun_prop) hpk ht
 
 private def acceptsSigB (s : SigState) (msg sig : List Bool) : Bool :=
   s.vk.isSome && (lookupVerify s.verifyTable (s.vk.getD []) msg sig).getD true
@@ -227,7 +192,7 @@ theorem computable_sigState_verdict {s : α → SigState} {pk msg sig : α → L
     ComputableInPolyTime (fun a => (s a).verdict (pk a) (msg a) (sig a) (ok a)) encIn
       (encProd encBool (encList (encProd encBool encSigVerifyTriple))) :=
   ComputableInPolyTime.of_enc_eq (f := fun a => verdictB (s a) (pk a) (msg a) (sig a) (ok a))
-    (by realize_ppt [verdictB, keyIs]) fun a => by rw [verdict_eq]
+    (by realize_ppt [verdictB, keyIs, hasSignedPair, hasSignedMsg]) fun a => by rw [verdict_eq]
 
 /-! ### Transitions of `fsig` in polynomial time -/
 
@@ -315,7 +280,7 @@ theorem computable_fsigOnBackdoor :
         cases x <;> simp [encSigBackQ_elim, encSigBackQ_toSum,
           fsigOnBackdoor_deliverSign_step, fsigOnBackdoor_deliverVerify_step]
     simp only [fsigOnBackdoor, SigState.acceptsKey, ← Option.not_isSome]
-    realize_ppt
+    realize_ppt [hasAcceptedPk]
   exact hswap.comp (g := fun p : SigBackQ × SigState => (p.2, p.1))
     (by realize_ppt [sigBackPort, WordPort.ofDecoder])
 

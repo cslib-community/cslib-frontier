@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Cslib.Crypto.Primitives.PRG.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Linear congruential generator distinguisher and seed search
@@ -157,7 +156,7 @@ theorem computableInPolyTime_test {α : Type} {enc : α ↪ List Bool} {P : α �
     {r s' : α → ℕ} (hP : ComputableInPolyTime P enc encLinearCongruential)
     (hr : ComputableInPolyTime r enc encNat) (hs' : ComputableInPolyTime s' enc encNat) :
     ComputableInPolyTime (fun x => (P x).test (r x) (s' x)) enc encBool := by
-  polytime [test, prev]
+  realize_ppt [test, prev]
 
 /-- The generator `G_lcg : S_q → R × S_q` of [BonehShoup2023], p. 70:
 `s ↦ (⌊s / w⌋, a * s + b mod q)`, where `R` has the `⌊(q - 1) / w⌋ + 1` elements
@@ -271,13 +270,11 @@ theorem computableInPolyTime_seedSearch {α : Type} {enc : α ↪ List Bool}
     (h₁ : ComputableInPolyTime r₁ enc encNat) (h₂ : ComputableInPolyTime r₂ enc encNat)
     (h₃ : ComputableInPolyTime r₃ enc encNat) :
     ComputableInPolyTime (fun x => (P x).seedSearch (r₁ x) (r₂ x) (r₃ x)) enc encNat := by
-  unfold seedSearch next
-  have _ : ComputableInPolyTime (fun p : α × ℕ => decide (r₁ p.1 * (P p.1).w + p.2 < (P p.1).q))
-      (encProd enc encUnary) encBool :=
-    ComputableInPolyTime.binary_lt' (by polytime) (by polytime)
-  refine ComputableInPolyTime.binary_add' (by polytime)
-    (ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.findGreatest (by polytime) (by polytime)))
+  have _ : ComputableInPolyTime (fun x => Nat.findGreatest (fun e => r₁ x * (P x).w + e < (P x).q ∧
+      (P x).next (r₁ x * (P x).w + e) / (P x).w = r₂ x ∧
+      (P x).next ((P x).next (r₁ x * (P x).w + e)) / (P x).w = r₃ x) ((P x).w - 1)) enc encUnary :=
+    ComputableInPolyTime.findGreatest (by realize_ppt) (by realize_ppt [next])
+  realize_ppt [seedSearch]
 
 /-- The parameters of `Math.random` in the Java 8 Development Kit as stated by
 [BonehShoup2023], pp. 70–71: `q = 2 ^ 48`, `a = 0x5DEECE66D`, `b = 0x0B` and `w = 2 ^ 22`. -/

@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shamir's trick: a common root from coprime exponents
@@ -193,6 +192,8 @@ theorem commonRoot_coprime {n e f w y : ℕ} (hn : 0 < n) (hef : Nat.Coprime e f
   · exact (Nat.coprime_pow_left_iff (Nat.pos_of_ne_zero hf) _ _).mp
       ((commonRoot_pow_modEq_left hn hef hw h).gcd_eq.trans hw)
 
+attribute [local fun_prop] computableInPolyTime_powMod ComputableInPolyTime.binary_modInv'
+
 /-- `commonRoot` is computable in polynomial time whenever `n`, `e`, `f`, `w` and `y` are
 computable in polynomial time as natural numbers on `encNat`. There is no condition on the
 inputs: the modular exponentiations use `powMod`, which returns `1` at the modulus `0`. -/
@@ -201,11 +202,6 @@ theorem computableInPolyTime_commonRoot {α : Type} {enc : α ↪ List Bool} {n 
     (hf : ComputableInPolyTime f enc encNat) (hw : ComputableInPolyTime w enc encNat)
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun a => commonRoot (n a) (e a) (f a) (w a) (y a)) enc encNat := by
-  have hs := ComputableInPolyTime.binary_modInv' he hf
-  have := computableInPolyTime_powMod hn hy hs
-  have := computableInPolyTime_powMod hn (ComputableInPolyTime.binary_modInv' hw hn)
-    (by polytime : ComputableInPolyTime (fun a => (e a * BinaryGcd.modInv (e a) (f a) - 1) / f a)
-      enc encNat)
-  polytime [commonRoot]
+  realize_ppt [commonRoot]
 
 end Cslib.Crypto

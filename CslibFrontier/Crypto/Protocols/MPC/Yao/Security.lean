@@ -544,12 +544,10 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
       rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
-    let E := encProd encUnary (encProd (encReductionState (G := G) encFn)
-      (encSilentOption encPrvView))
-    have hwords : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView =>
-        guessWords p.1 p.2.1 p.2.2) E (encGuessInputFields (encoding G encFn)) := by
-      realize_ppt [guessWords, Params.evaluatorLen]
-    refine (hW.preprocess hwords).congr fun ⟨k, st, V⟩ => ?_
+    refine (hW.preprocess
+      (prepare := fun p : ℕ × ReductionState G × Option PrvView => guessWords p.1 p.2.1 p.2.2)
+      (by realize_ppt [guessWords, Params.evaluatorLen])).congr
+      fun ⟨k, st, V⟩ => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨k, st.params, st.envState, _, _⟩).symm)
     refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ rfl)))
@@ -588,14 +586,12 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
             (fun y : GuessInput (family G) {1} => oneSidedOutputs (y.outputs 1) i)
             (encGuessInput E₂) (E₁.output.enc i))
           (.const []) (fun _ => hy₁) i).encoding_comp
-    have hprep : ComputableInPolyTime
+    refine (hW.preprocess (by realize_ppt : ComputableInPolyTime
         (fun y : GuessInput (family G) {1} =>
           (y.secParam, (y.desc : Params G), y.state,
             E₂.view.encCoalition y.secParam y.desc {1} y.views,
             E₁.output.encAll y.secParam y.desc (oneSidedOutputs (y.outputs 1))))
-        (encGuessInput E₂) (encGuessInputFields (P := oneSidedFamily G) E₁) := by
-      realize_ppt
-    refine (hW.preprocess hprep).congr fun y => ?_
+        (encGuessInput E₂) (encGuessInputFields (P := oneSidedFamily G) E₁))).congr fun y => ?_
     refine congrArg ProbComp.eval
       (Eq.trans (congrArg W ?_) (hWeq ⟨y.secParam, y.desc, y.state, _, _⟩).symm)
     refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ rfl)))

@@ -214,8 +214,8 @@ raw (WordPort.sum sub subNet))` (`liftSubNet`). -/
       | (change (WordPort.sum sub subNet).replyDecoder.decode
             ((WordPort.sum sub subNet).reply (.inl none)) = .inl none; exact hnone)
       | rfl
-  wordMap_poly := by polytime
-  replyMap_poly := by polytime
+  wordMap_poly := by realize_ppt
+  replyMap_poly := by realize_ppt
 
 /-- Library infrastructure (no cited result): adapting a lowered strict oracle-PPT program through
 a `WordInterface.PortMap` preserves `IsOraclePPTOn`, provided every translated `r a`-truncated
@@ -238,12 +238,11 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
   have hhandler : IsOraclePPTOn
       (encProd input (encProd (encFinite iJ.Channel) encBits)) encBits
       (fun pair => handler pair.1 pair.2) := by
-    have hch : ComputableInPolyTime m.channelMap
-        (encFinite iJ.Channel) (encFinite iK.Channel) := ComputableInPolyTime.of_finite _
-    have := m.wordMap_poly
-    have := m.replyMap_poly
-    unfold handler
-    realize_ppt
+    have _ : ComputableInPolyTime m.channelMap
+        (encFinite iJ.Channel) (encFinite iK.Channel) := .of_finite _
+    have _ := m.wordMap_poly
+    have _ := m.replyMap_poly
+    realize_ppt [handler]
   refine (hprogram.isOraclePPTOn_simulate (operationEncoding := encFinite iJ.Channel)
       (handler := handler) (prepare := id) ComputableInPolyTime.id' hhandler).of_eq fun a => ?_
   rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
@@ -401,7 +400,7 @@ private theorem CertifiedStep.byChannel
   ppt := IsOraclePPTOn.finite_cases (Operation := iK.Channel) (Tag := chOut)
     (tagEncoding := encFinite chOut) (tag := fun x : HandlerCall n chOut => x.2.1.1)
     (branch := fun ch (x : HandlerCall n chOut) => step x.1 ch x.2.1.2 x.2.2)
-    (by unfold encHandlerCall; realize_ppt)
+    (by realize_ppt [encHandlerCall])
     fun ch => (h ch).ppt
   preserve p ch := (h ch).preserve p ch
 
@@ -414,7 +413,7 @@ private theorem CertifiedStep.cond
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if b p w then stepT p ch w state else stepF p ch w state) where
-  ppt := IsOraclePPTOn.cond (by unfold encHandlerCall; realize_ppt) hT.ppt hF.ppt
+  ppt := IsOraclePPTOn.cond (by realize_ppt [encHandlerCall]) hT.ppt hF.ppt
   preserve p ch w s result hresult := by
     by_cases hbw : b p w = true
     · simp only [hbw, ↓reduceIte] at hresult; exact hT.preserve p ch w s result hresult
@@ -426,7 +425,7 @@ private theorem CertifiedStep.condHead
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
     CertifiedStep cert iK g
       (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
-  CertifiedStep.cond (fun _ w => w.headD false) (by polytime) hT hF
+  CertifiedStep.cond (fun _ w => w.headD false) (by realize_ppt) hT hF
 
 private theorem CertifiedStep.mapReply
     (f : List Bool → List Bool) (hf : ComputableInPolyTime f encBits encBits)
@@ -448,7 +447,7 @@ private theorem CertifiedStep.tagReply
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
         step p ch w state) :=
-  h.mapReply (fun u => b :: u) (by polytime)
+  h.mapReply (fun u => b :: u) (by realize_ppt)
 
 private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     (replyWord : List Bool) :
@@ -457,9 +456,8 @@ private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : Wo
         (cert.codec p.secParam p.corrupted).enc
           ((cert.codec p.secParam p.corrupted).decode state))) where
   ppt := by
-    have := cert.normalize
-    unfold encHandlerCall
-    realize_ppt
+    have _ := cert.normalize
+    realize_ppt [encHandlerCall]
   preserve p _ _ s result hresult := by
     rw [(cert.codec p.secParam p.corrupted).decode_enc] at hresult
     rw [OracleComp.eq_of_mem_supportWith_pure hresult]
@@ -473,7 +471,7 @@ private theorem CertifiedStep.pass (cert : PPTCertificate M iJ iE)
       (fun p _ w state => wordHandle M iJ iE cert.codec p (cE, reqMap w) state) where
   ppt := cert.handle.preprocess
     (prepare := fun x : HandlerCall n chOut => (x.1, (cE, reqMap x.2.1.2), x.2.2))
-    (by unfold encHandlerCall; realize_ppt)
+    (by realize_ppt [encHandlerCall])
   preserve p _ w s result hresult :=
     (cert.preserve p (cE, reqMap w) s result hresult).trans (Nat.add_le_add_left (hgrow p w) _)
 
@@ -514,7 +512,7 @@ private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
         (fun x : HandlerCall n chOut => (paramShift x.1, (cE, reqMap x.2.1.2), x.2.2))
         (encHandlerCall (encPPTParam n) (encFinite chOut) encBits)
         (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) := by
-      unfold encHandlerCall; realize_ppt
+      realize_ppt [encHandlerCall]
     have hprog : IsOraclePPTOn (Operation := iJ.Channel)
         (encHandlerCall (encPPTParam n) (encFinite chOut) encBits)
         (encProd encBits encBits)
@@ -524,7 +522,7 @@ private theorem CertifiedStep.adapt (cert : PPTCertificate M iJ iE)
           (hwh (paramShift x.1).secParam x.1.secParam (paramShift x.1).corrupted x.1.corrupted
             (hsec x.1) (hcor x.1) (paramShift x.1).replyBound cE (reqMap x.2.1.2) x.2.2)
     refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog
-      (by unfold encHandlerCall; realize_ppt) fun x c w => hfit x.1 c w).congr fun x _ _ _ => ?_
+      (by realize_ppt [encHandlerCall]) fun x c w => hfit x.1 c w).congr fun x _ _ _ => ?_
     simp only [prog, WordInterface.PortMap.adapt, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_map]
   preserve p _ w s result hresult := by
@@ -561,13 +559,11 @@ private theorem CertifiedStep.forward (cert : PPTCertificate M iJ iE) (iK : Word
           (iK.reply (iK.decodeQuery cK (reqMap w)) <$>
             ProbOracleComp.lowerWith iK p.replyBound
               (ProbOracleComp.query (spec := K) (iK.decodeQuery cK (reqMap w))))) where
-  ppt :=
-    (iK.isOraclePPTOn_lowerWith_decodeQuery (by unfold encHandlerCall; realize_ppt)
-      (by unfold encHandlerCall; realize_ppt) (by unfold encHandlerCall; realize_ppt)).map_with
-      (f := fun (x : HandlerCall n chOut) r =>
-        (r, (cert.codec x.1.secParam x.1.corrupted).enc
-          ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2)))
-      (by have := cert.normalize; unfold encHandlerCall; realize_ppt)
+  ppt := by
+    have _ := cert.normalize
+    exact (iK.isOraclePPTOn_lowerWith_decodeQuery (by realize_ppt [encHandlerCall])
+      (by realize_ppt [encHandlerCall]) (by realize_ppt [encHandlerCall])).map_with
+      (by realize_ppt [encHandlerCall])
   preserve p _ w s result hresult := by
     rw [(cert.codec p.secParam p.corrupted).decode_enc] at hresult
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
@@ -874,9 +870,7 @@ private def passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
 private theorem computable_passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (passQueryWord party raw) encBits encBits := by
-  have := raw.queryDecoder.computableInPolyTime
-  have := party.queryDecoder.computableInPolyTime
-  polytime [passQueryWord]
+  realize_ppt [passQueryWord]
 
 private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -889,9 +883,7 @@ private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
 private theorem computable_outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (outerReplyWord party raw) encBits encBits := by
-  have := raw.replyDecoder.computableInPolyTime
-  have := party.replyDecoder.computableInPolyTime
-  polytime [outerReplyWord]
+  realize_ppt [outerReplyWord]
 
 private theorem outerReplyWord_eq {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -977,7 +969,7 @@ private theorem certifiedStep_hybridSim
   let paramShift : PPTParam n → PPTParam n :=
     fun p => ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
   have hshift : ComputableInPolyTime paramShift (encPPTParam n) (encPPTParam n) := by
-    dsimp only [paramShift]; fun_prop
+    realize_ppt [paramShift]
   let passStep :=
     (CertifiedStep.forward cert (WordInterface.net net₂) (chOut := Unit)
       (g := fun p w => cert.growth (paramShift p) w.tail.tail) ()
@@ -986,10 +978,10 @@ private theorem certifiedStep_hybridSim
   let subStep :=
     ((CertifiedStep.adapt cert pm paramShift hshift (fun _ => rfl) (fun _ => rfl)
         (fun p => subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound)
-        (chOut := Unit) () (fun w => w.tail.tail) (by polytime)
+        (chOut := Unit) () (fun w => w.tail.tail) (by realize_ppt)
         (fun _ _ => le_rfl)).tagReply true).tagReply true
   refine (CertifiedStep.condHead
-    (CertifiedStep.cond (fun _ w => w.tail.headD false) (by polytime)
+    (CertifiedStep.cond (fun _ w => w.tail.headD false) (by realize_ppt)
       subStep passStep)
     passStep).congr fun p _ w state => ?_
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩

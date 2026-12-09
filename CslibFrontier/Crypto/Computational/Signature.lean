@@ -188,14 +188,6 @@ theorem exists_sign_length_bound_of_length_eq (S : SignatureScheme) :
   exact ⟨fun n => bound n n, by fun_prop, fun n keys hkeys msg hmsg sig hsig => by
     simpa only [hmsg] using hbound n keys hkeys msg sig hsig⟩
 
-private theorem computableInPolyTime_eufPost (S : SignatureScheme) :
-    ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool)) =>
-        (pair.2.1.1.length == pair.1.1) && !pair.2.2.contains pair.2.1.1 &&
-          S.verify pair.1.2.1 pair.2.1.1 pair.2.1.2)
-      (encProd encKeyPairInput encForgeryLog) encBool := by
-  realize_ppt
-
 /-! ### Full adaptive chosen-message security (`EUFCMA`) -/
 
 /-- Stateful signing/tagging oracle on the message space `adm`: it signs an admissible requested
@@ -324,10 +316,9 @@ forger. -/
 @[program_certificate]
 theorem isPPTOn_eufCmaGame (S : SignatureScheme) {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (S.eufCmaGame adversary) :=
-  S.keyGen_ppt.bind_with
-    ((S.isPPTOn_run_signingOracle hadversary).bind_with
-      (computableInPolyTime_eufPost S).isPPTOn)
+    IsPPTOn encUnary encBool (S.eufCmaGame adversary) := by
+  have _ := S.isPPTOn_run_signingOracle hadversary
+  realize_ppt [eufCmaGame]
 
 /-- The EUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
@@ -453,10 +444,9 @@ forger. -/
 @[program_certificate]
 theorem isPPTOn_eufOneTimeGame (S : SignatureScheme) {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
-    IsPPTOn encUnary encBool (S.eufOneTimeGame adversary) :=
-  S.keyGen_ppt.bind_with
-    ((S.isPPTOn_run_oneTimeSigningOracle hadversary).bind_with
-      (computableInPolyTime_eufPost S).isPPTOn)
+    IsPPTOn encUnary encBool (S.eufOneTimeGame adversary) := by
+  have _ := S.isPPTOn_run_oneTimeSigningOracle hadversary
+  realize_ppt [eufOneTimeGame]
 
 /-- The one-time EUF-CMA experiment is uniformly strict PPT, independently of unused auxiliary
 input. -/
@@ -637,12 +627,7 @@ theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
           (adversary caller.1 caller.2)).run false) :=
     hadversary.run_interpret_preprocess_open_of_finite (operationEncoding := encFinEnum Unit)
       (handler := oneTimeFilterHandler adm bound) (prepare := id) (initial := fun _ => false)
-      (by realize_ppt)
-      (IsOraclePPTOn.cond (by realize_ppt) (by realize_ppt)
-        (IsOraclePPTOn.cond (by realize_ppt)
-          ((IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)).map (by realize_ppt))
-          (by realize_ppt)))
-      (by realize_ppt)
+      (by realize_ppt) (by realize_ppt [oneTimeFilterHandler]) (by realize_ppt)
   exact (hrun.map (by realize_ppt)).isOraclePPT
 
 /-- Running an adaptive program filtered through `oneTimeFilterHandler adm` against

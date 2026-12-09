@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Certificates for UC Sigma Zero-Knowledge
@@ -189,20 +189,16 @@ private theorem sigmaZKSimCertificate_handle (cfg : SigmaZKParams W X T E Z)
         (WordInterface.net realP) (fun _ _ => wc) x.1 x.2.1 x.2.2) := by
   let realP := sigmaZKRealNetPort decX decW decT decE decZ
   let wc := simStateWordCodec padK ds decX decT decE decZ
-  have _ := realP.queryDecoder.computableInPolyTime
   have _ := computable_decodeToRaw padK ds decX decT decE decZ
   have _ := computable_rawToPadded (encX := encX) (encT := encT) (encE := encE) (encZ := encZ)
     padK ds
   exact (((isOraclePPTOn_sigmaZKSim_step decX decW decT decE decZ cfg
       (computable_verify h.verify) h.sampleChallenge (isPPTOn_simComp h.sim)).preprocess
-      (input := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
       (prepare := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
         ⟨x.1, realP.queryDecoder.decode x.2.1.2, wc.decode x.2.2⟩)
-      (by open scoped SigmaZKInternal in polytime [wc, encHandlerCall])).map
-    (f := fun y : SigmaZKRealR X T E Z × SigmaZKSimState X T E Z =>
-      (realP.reply y.1, wc.enc y.2))
-    ((ComputableInPolyTime.fst _ _).encoding_comp.prod
-      (by polytime [wc]))).congr fun _ _ _ _ => rfl
+      (by open scoped SigmaZKInternal in realize_ppt [wc, encHandlerCall])).map
+    (f := fun y => (realP.reply y.1, wc.enc y.2))
+    (by realize_ppt [wc, simStateWordCodec])).congr fun _ _ _ _ => rfl
 
 private theorem sigmaZKSimCertificate_preserve (cfg : SigmaZKParams W X T E Z)
     [DecidableEq X] [DecidableEq T] [DecidableEq Z] (simComp : ℕ → X → E → ProbComp (T × Z))
@@ -272,7 +268,7 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
     growth_poly := by
       have hg := computable_simBounds_growth B (enc := encProd (encPPTParam 2) encBits)
         (fp := Prod.fst) (fmw := fun x : PPTParam 2 × List Bool => cq * (x.2.length + 1) ^ dq)
-        (by polytime) (by polytime)
+        (by realize_ppt) (by realize_ppt)
       simpa only [encUnary_apply, List.length_replicate] using hg.polyBounded_length
     preserve := sigmaZKSimCertificate_preserve cfg simComp decX decW decT decE decZ B cq dq
       hqb.choose_spec.choose_spec }

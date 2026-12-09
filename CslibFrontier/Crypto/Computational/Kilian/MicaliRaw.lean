@@ -13,10 +13,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.PCP.Completeness
@@ -1062,28 +1059,7 @@ private theorem isOraclePPTOn_merkleWordLoop :
     (PolyBounded.of_forall_le 14 1 fun _ => by rw [Nat.pow_one]; omega)
     merkleWordLoop_bound).1
 
-private theorem isOraclePPTOn_merkleWordCand :
-    IsOraclePPTOn merkleWordEnc encBits
-      (fun w => do
-        let stp ← OracleComp.iterate w.2.2.2.length (merkleWordStep w.1.1)
-          (w.2.2.2, w.2.2.1, w.2.1)
-        List.take w.1.1 <$> ProbOracleComp.query
-          (spec := fun _ : MicaliWordOp × List Bool => List Bool)
-          (MicaliWordOp.merkle, stp.2.1)) := by
-  have hloop := isOraclePPTOn_merkleWordLoop
-  realize_ppt
-
-private def merkleWordPost
-    (w : (ℕ × ℕ × List Bool) × (ℕ × List Bool × List (List Bool))) (cand : List Bool) : Bool :=
-  w.2.2.2.length == w.1.2.1 &&
-    decide (Nat.clog 2 (w.2.1 + 1) ≤ w.1.2.1) &&
-    w.2.2.2.all (fun s => s.length == w.1.2.2.length) &&
-    cand == w.1.2.2
-
-private theorem computableInPolyTime_merkleWordPost :
-    ComputableInPolyTime (fun p => merkleWordPost p.1 p.2)
-      (encProd merkleWordEnc encBits) encBool := by
-  realize_ppt [merkleWordPost]
+attribute [local fun_prop] isOraclePPTOn_merkleWordLoop
 
 private theorem isOraclePPTOn_merkleVerifyWord :
     IsOraclePPTOn merkleWordEnc encBool
@@ -1091,8 +1067,8 @@ private theorem isOraclePPTOn_merkleVerifyWord :
         merkleVerifyWord w.1.1 w.1.2.1 w.1.2.2 w.2.1 w.2.2.1 w.2.2.2) := by
   have hdec (i d : ℕ) : decide (i < 2 ^ d) = decide (Nat.clog 2 (i + 1) ≤ d) :=
     decide_eq_decide.mpr (by rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, Nat.succ_le_iff])
-  simpa only [merkleVerifyWord, merkleWordPost, bind_assoc, map_eq_pure_bind, pure_bind, hdec] using
-    isOraclePPTOn_merkleWordCand.map_with computableInPolyTime_merkleWordPost
+  simp only [merkleVerifyWord, hdec]
+  realize_ppt
 
 private theorem isOraclePPTOn_kilianCheckWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
@@ -1107,38 +1083,32 @@ private theorem isOraclePPTOn_kilianCheckWord
     (encProd encBits (encProd encBits (encList encKilianOpening)))
   have htable := PCPVerifier.isPolyTime_queryTable hV hcoins
   have hdepth := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
-  have hzip := ComputableInPolyTime.zip encNat encKilianOpening
   have hlist : ComputableInPolyTime
       (fun p : (ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool)) =>
         (V.queries (p.1.2, p.2.2.1)).zip p.2.2.2)
-      E_c (encList (encProd encNat encKilianOpening)) :=
-    hzip.comp ((hV.queries.comp (by fun_prop)).prod (by fun_prop))
+      E_c (encList (encProd encNat encKilianOpening)) := by
+    realize_ppt
   have hitem : IsOraclePPTOn (encProd E_c (encProd encNat encKilianOpening)) encBool
       (Function.uncurry fun p it =>
         merkleVerifyWord p.1.1 (kilianDepth V p.1.2) p.2.1
-          (kilianPosition V p.1.2 it.1) [it.2.leaf] it.2.path) :=
-    isOraclePPTOn_merkleVerifyWord.preprocess
-      (prepare := fun p : ((ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool))) ×
-          (ℕ × MerkleOpening Bool) =>
-        ((p.1.1.1, kilianDepth V p.1.1.2, p.1.2.1),
-          (kilianPosition V p.1.1.2 p.2.1, [p.2.2.leaf], p.2.2.path)))
-      (((by fun_prop : ComputableInPolyTime _ _ encUnary).prod
-        ((hdepth.comp (by fun_prop)).prod (by fun_prop))).prod
-        ((ComputableInPolyTime.idxOfWithInput (htable.comp (by fun_prop)) (by fun_prop)).prod
-          ((ComputableInPolyTime.bitsCons (encKilianOpening_leaf_polyTime (by fun_prop))
-            (ComputableInPolyTime.const [])).prod
-            (encKilianOpening_path_polyTime (by fun_prop)))))
+          (kilianPosition V p.1.2 it.1) [it.2.leaf] it.2.path) := by
+    have hmv := isOraclePPTOn_merkleVerifyWord
+    have hpos : ComputableInPolyTime (fun q : α × ℕ => kilianPosition V q.1 q.2)
+        (encProd enc encNat) encUnary :=
+      ComputableInPolyTime.idxOfWithInput
+        (htable.comp (ComputableInPolyTime.fst enc encNat))
+        (ComputableInPolyTime.snd enc encNat)
+    realize_ppt [Function.uncurry]
   have hmap := IsOraclePPTOn.mapM_with_of_bounded_output (output := encBool) (0, Inhabited.default)
     hlist hitem (ComputableInPolyTime.const 1) (fun _ _ b _ => by simp [encBool_apply])
-  let checkPost : ((ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool))) →
-      List Bool → Bool := fun p checks =>
-    p.2.2.2.length == (V.queries (p.1.2, p.2.2.1)).length &&
-      checks.all id &&
-      V.verdict ((p.1.2, p.2.2.1), p.2.2.2.map MerkleOpening.leaf)
-  have hpost : ComputableInPolyTime (fun q => checkPost q.1 q.2)
-      (encProd E_c (encList encBool)) encBool := by
-    realize_ppt [checkPost]
-  simpa only [kilianCheckWord, checkPost, map_eq_pure_bind] using hmap.map_with hpost
+  have h : IsOraclePPTOn E_c encBool (fun p => do
+      let checks ← ((V.queries (p.1.2, p.2.2.1)).zip p.2.2.2).mapM fun it =>
+        merkleVerifyWord p.1.1 (kilianDepth V p.1.2) p.2.1
+          (kilianPosition V p.1.2 it.1) [it.2.leaf] it.2.path
+      pure (p.2.2.2.length == (V.queries (p.1.2, p.2.2.1)).length &&
+        checks.all id && V.verdict ((p.1.2, p.2.2.1), p.2.2.2.map MerkleOpening.leaf))) := by
+    realize_ppt
+  simpa only [kilianCheckWord, map_eq_pure_bind] using h
 
 private theorem isOraclePPTOn_kilianVerifyWord
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}
@@ -1151,26 +1121,22 @@ private theorem isOraclePPTOn_kilianVerifyWord
         kilianVerifyWord V p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2) := by
   let E_v := encProd (encProd encUnary enc)
     (encProd encBits (encProd (encList encBits) encKilianResponse))
-  have hzip := ComputableInPolyTime.zip encBits (encList encKilianOpening)
   have hlist : ComputableInPolyTime
       (fun p : (ℕ × α) × (List Bool × List (List Bool) × KilianResponse) => p.2.2.1.zip p.2.2.2)
-      E_v (encList (encProd encBits (encList encKilianOpening))) :=
-    hzip.comp (by fun_prop)
+      E_v (encList (encProd encBits (encList encKilianOpening))) := by
+    realize_ppt
   have hitem : IsOraclePPTOn (encProd E_v (encProd encBits (encList encKilianOpening))) encBool
-      (Function.uncurry fun p it => kilianCheckWord V p.1.1 p.1.2 p.2.1 it.1 it.2) :=
-    (isOraclePPTOn_kilianCheckWord hV hcoins).preprocess
-      (prepare := fun p : ((ℕ × α) × (List Bool × List (List Bool) × KilianResponse)) ×
-          (List Bool × List (MerkleOpening Bool)) =>
-        ((p.1.1.1, p.1.1.2), (p.1.2.1, p.2.1, p.2.2))) (by fun_prop)
+      (Function.uncurry fun p it => kilianCheckWord V p.1.1 p.1.2 p.2.1 it.1 it.2) := by
+    have hchk := isOraclePPTOn_kilianCheckWord hV hcoins
+    realize_ppt [Function.uncurry]
   have hmap := IsOraclePPTOn.mapM_with_of_bounded_output (output := encBool) ([], [])
     hlist hitem (ComputableInPolyTime.const 1) (fun _ _ b _ => by simp [encBool_apply])
-  let verPost : ((ℕ × α) × (List Bool × List (List Bool) × KilianResponse)) →
-      List Bool → Bool := fun p checks =>
-    p.2.2.2.length == p.2.2.1.length && checks.all id
-  have hpost : ComputableInPolyTime (fun q => verPost q.1 q.2)
-      (encProd E_v (encList encBool)) encBool := by
-    realize_ppt [verPost]
-  simpa only [kilianVerifyWord, verPost, map_eq_pure_bind] using hmap.map_with hpost
+  have h : IsOraclePPTOn E_v encBool (fun p => do
+      let checks ← (p.2.2.1.zip p.2.2.2).mapM fun it =>
+        kilianCheckWord V p.1.1 p.1.2 p.2.1 it.1 it.2
+      pure (p.2.2.2.length == p.2.2.1.length && checks.all id)) := by
+    realize_ppt
+  simpa only [kilianVerifyWord, map_eq_pure_bind] using h
 
 private theorem computableInPolyTime_kilianStructValid
     {V : PCPVerifier α} (hV : V.PolyTime enc) {c : ℕ}

@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Computational.TreeSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import Mathlib.Data.Nat.Pairing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
@@ -619,18 +618,11 @@ at most `1`, on a message of length at most `L`. -/
 @[expose] def sigBound (cs ds cB dB K L : ℕ) : ℕ :=
   cs * (2 * (2 * K + L + 4) + cB * (2 * K + L + 5) ^ dB + 2) ^ ds
 
+@[local fun_prop]
 theorem computableInPolyTime_sigBound (cs ds cB dB : ℕ) :
     ComputableInPolyTime (fun p : ℕ × ℕ => sigBound cs ds cB dB p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  unfold sigBound
-  fun_prop
-
-@[local fun_prop]
-private theorem sigBound_funProp {α : Type} {enc : α ↪ List Bool} {K L : α → ℕ}
-    (cs ds cB dB : ℕ) (hK : ComputableInPolyTime K enc encUnary)
-    (hL : ComputableInPolyTime L enc encUnary) :
-    ComputableInPolyTime (fun a => sigBound cs ds cB dB (K a) (L a)) enc encUnary :=
-  ((computableInPolyTime_sigBound cs ds cB dB).comp' (hK.prod hL)).of_enc_eq fun _ => rfl
+  realize_ppt [sigBound]
 
 /-- A reply to a coin request has at most the requested length. -/
 theorem length_le_of_mem_support_coinRequest {x : List Bool} {L : ℕ} {coins : List Bool}
@@ -738,9 +730,9 @@ private theorem isOraclePPTOn_chain :
   let K := loopKeyBound ck dk cb db
   let B (a : ChainLoopIn) := sigBound cs ds cB dB (K a) (K a)
   have hK : ComputableInPolyTime K encChainLoopIn encUnary := by
-    unfold K loopKeyBound; fun_prop
+    realize_ppt [K, loopKeyBound]
   have hB : ComputableInPolyTime B encChainLoopIn encUnary :=
-    sigBound_funProp cs ds cB dB hK hK
+    (computableInPolyTime_sigBound cs ds cB dB).comp (hK.prod hK)
   have hsize : ComputableInPolyTime
       (fun a : ChainLoopIn => 2 * depth a.target.parameter + 1 + (2 * (2 * K a + 1 + K a) + 1 +
         depth a.target.parameter * (2 * (2 * K a + 1 + B a) + 1))) encChainLoopIn encUnary := by
@@ -768,22 +760,21 @@ include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_certifyO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encCertState
       (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
-  have hchain := (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1
-  have hchainPair := hchain.preprocess
-    (input := encProd (encProd encUnary encBits) (encProd encBits encBits))
-    (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
-      (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainLoopIn))
-    (by fun_prop)
-  exact (isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with hchainPair
+  have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd encBits encBits)) encCertState
+      (fun p => OracleComp.iterate (depth p.1.1 - 1)
+        (certifyStepO S T p.1.1 p.1.2) ⟨[], p.2, []⟩) :=
+    (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1.preprocess
+      (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) => ⟨⟨p.1.1, p.1.2⟩, p.2⟩)
+      (by realize_ppt)
+  realize_ppt [certifyO]
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_signO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => signO S T depth p.1 p.2) := by
-  have hcert := isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
-  unfold signO
-  refine IsOraclePPTOn.ite (by fun_prop) ?_ ((ComputableInPolyTime.const []).isOraclePPTOn)
-  simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
+  have _ := isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
+  simp only [signO, List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
+    ← List.getD_eq_getElem?_getD]
   realize_ppt [encodeSignature]
 
 include hkg hkb hsg hsb hdepth in

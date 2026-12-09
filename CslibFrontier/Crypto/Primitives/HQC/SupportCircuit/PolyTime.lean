@@ -165,16 +165,6 @@ attribute [local fun_prop, local program_certificate]
   computableInPolyTime_wordConstCode
 
 @[local fun_prop]
-private theorem computableInPolyTime_supportLiteralCode {α : Type} {enc : α ↪ List Bool}
-    {inputCount wire : α → ℕ} {expected : α → Bool}
-    (hinput : ComputableInPolyTime inputCount enc encNat)
-    (hwire : ComputableInPolyTime wire enc encNat)
-    (hexpected : ComputableInPolyTime expected enc encBool) :
-    ComputableInPolyTime
-      (fun a => supportLiteralCode (inputCount a) (wire a) (expected a)) enc encCode := by
-  polytime [supportLiteralCode]
-
-@[local fun_prop]
 private theorem computableInPolyTime_constGateCode {α : Type} {enc : α ↪ List Bool}
     {inputCount : α → ℕ} (b : Bool)
     (hinput : ComputableInPolyTime inputCount enc encNat) :
@@ -182,27 +172,6 @@ private theorem computableInPolyTime_constGateCode {α : Type} {enc : α ↪ Lis
       (fun a => (Circuit.oneGate (σ := signature) (n := inputCount a)
         (.const b) Fin.elim0).code) enc encCode :=
   (const [(Op.const b, [])]).prod (hinput.cons' (const []))
-
-@[local fun_prop]
-private theorem computableInPolyTime_supportWordCode {α : Type} {enc : α ↪ List Bool}
-    {bits count : α → ℕ} {value word : α → ℕ}
-    (hbits : ComputableInPolyTime bits enc encUnary)
-    (hcount : ComputableInPolyTime count enc encUnary)
-    (hvalue : ComputableInPolyTime value enc encNat)
-    (hword : ComputableInPolyTime word enc encNat) :
-    ComputableInPolyTime
-      (fun a => supportWordCode (bits a) (count a) (value a) (word a)) enc encCode := by
-  polytime [supportWordCode]
-
-@[local fun_prop]
-private theorem computableInPolyTime_supportValueCode {α : Type} {enc : α ↪ List Bool}
-    {bits count : α → ℕ} {value : α → ℕ}
-    (hbits : ComputableInPolyTime bits enc encUnary)
-    (hcount : ComputableInPolyTime count enc encUnary)
-    (hvalue : ComputableInPolyTime value enc encNat) :
-    ComputableInPolyTime
-      (fun a => supportValueCode (bits a) (count a) (value a)) enc encCode := by
-  polytime [supportValueCode]
 
 /-- Native uniform generation of the complete support-membership indicator from unary
 dimensions. -/
@@ -216,7 +185,7 @@ dimensions. -/
   simp only [← supportIndicatorCode_eq_code]
   change ComputableInPolyTime (fun a => appendCodes (count a * bits a)
     ((List.range (n a)).map fun i => supportValueCode (bits a) (count a) i)) enc encCode
-  polytime
+  polytime [supportValueCode, supportWordCode, supportLiteralCode]
 
 /-- Native uniform generation of the complete candidate circuit from unary parameters.
 The separate gate bound is `size_candidateCircuit_le`. -/

@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Deterministic public-key encryption is not semantically secure
@@ -201,12 +200,8 @@ theorem isPPT_detAdversary {encMsg : Msg ↪ List Bool}
     (hm₀ : ComputableInPolyTime m₀ encUnary encMsg)
     (hm₁ : ComputableInPolyTime m₁ encUnary encMsg) :
     (detAdversary encrypt m₀ m₁).IsPPT encMsg where
-  choose := by
-    unfold detAdversary
-    ppt
-  guess := by
-    unfold detAdversary
-    ppt
+  choose := by realize_ppt [detAdversary]
+  guess := by realize_ppt [detAdversary]
 
 /-- At security parameter `n`, the two-stage form of `detAdversary encrypt m₀ m₁` is the typed
 `PKE.detAdversary` of `(keyGen n, encrypt n, decrypt)` with messages `m₀ n` and `m₁ n`. -/

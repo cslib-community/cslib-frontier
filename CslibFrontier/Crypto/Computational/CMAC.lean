@@ -13,13 +13,11 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposi
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.PadBlocks
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.List.ModifyLast
 
@@ -117,7 +115,7 @@ theorem cmacRpfWord_eq_flatMap {n : ℕ} (k₁ k₂ : BitString n) (msg : List B
 theorem computableInPolyTime_cmacRpfWord :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => cmacRpfWord p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits := by
-  polytime [cmacRpfWord, BitString.pad10star]
+  realize_ppt [cmacRpfWord, BitString.pad10star]
 
 /-- Concatenated `n`-bit masks sampled by `BitString.sampleList (n + n)` agree with uniform
 `(BitString n × BitString n)`. -/
@@ -191,13 +189,12 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.cmacIndependentMasks_word_indis
         (fun n => BitString.sampleList (n + n)) (boundedBitWordValid id ℓ) cmacRpfWord
         (cbcMacFamily F) A n))
       (fun A n => ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n))
-      (IsOraclePPT (Operation := Unit) encBool) := by
-  refine randomizedPrecomposition_indistinguishable (encode := cmacRpfWord) (outLen := id)
-    (isPPTOn_sampleList.preprocess (by fun_prop)) ?_ computableInPolyTime_cmacRpfWord
-    (by fun_prop) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
+      (IsOraclePPT (Operation := Unit) encBool) :=
+  randomizedPrecomposition_indistinguishable (encode := cmacRpfWord) (outLen := id)
+    (by realize_ppt) (by realize_ppt [boundedBitWordValid]) computableInPolyTime_cmacRpfWord
+    (by realize_ppt) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
     (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
     negligible_inv_two_pow
-    (hF.prefixFreePRF_cbcMac (hℓ.unary_add' (ComputableInPolyTime.const 1)))
-  polytime [boundedBitWordValid]
+    (hF.prefixFreePRF_cbcMac (by realize_ppt))
 
 end Cslib.Crypto.PRF

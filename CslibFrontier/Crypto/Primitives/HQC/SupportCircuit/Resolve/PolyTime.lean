@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native generation of the descending support resolver
@@ -111,9 +109,9 @@ encoding. -/
       (fun a => supportScanStepCode (bits a) (offset a) (count a) (suffix a))
       enc encCode := by
   have _ := (range.comp hb).reencodeList unary_to_binary
-  have _ := (range.comp (by polytime : ComputableInPolyTime (fun a => (count a + 1) * bits a)
+  have _ := (range.comp (by realize_ppt : ComputableInPolyTime (fun a => (count a + 1) * bits a)
     enc encUnary)).reencodeList unary_to_binary
-  have _ := (range.comp (by polytime : ComputableInPolyTime (fun a => bits a + count a * bits a)
+  have _ := (range.comp (by realize_ppt : ComputableInPolyTime (fun a => bits a + count a * bits a)
     enc encUnary)).reencodeList unary_to_binary
   have hscan := computableInPolyTime_collisionScanCircuit hb ho hc
   simp only [← collisionScanCode_eq_code] at hscan
@@ -202,17 +200,13 @@ parameters, with every intermediate circuit encoding charged by the loop bound. 
     (hc : ComputableInPolyTime count enc encUnary) :
     ComputableInPolyTime
       (fun a => (supportScanCircuit (bits a) (offset a) (count a)).code) enc encCode := by
-  let parEnc := encProd encUnary (encProd encUnary encUnary)
-  have hpar := hb.prod (ho.prod hc)
-  have hlist : ComputableInPolyTime (fun a => List.range (count a)) enc (encList encNat) :=
-    (range.comp hc).reencodeList unary_to_binary
-  have h := foldlWith (encIn := enc) (encP := parEnc) (encA := encNat)
-    (encB := encCode) (encL := encList encNat) (step := supportScanFoldStep) hpar hlist
-    (const (encOut := encCode) (([], []) : Code))
-    (by simpa only [parEnc] using computableInPolyTime_supportScanFoldStep)
+  have h := foldlWith (encIn := enc) (encP := encProd encUnary (encProd encUnary encUnary))
+    (encA := encNat) (encB := encCode) (encL := encList encNat) (step := supportScanFoldStep)
+    (by realize_ppt) ((range.comp hc).reencodeList unary_to_binary)
+    (by realize_ppt) computableInPolyTime_supportScanFoldStep
     (polyBounded_supportScanCodeBound hb hc) fun a i hi =>
       length_supportScanFold_le (bits a) (offset a) (count a) i hi
   unfold supportScanFoldStep at h
-  simpa only [← supportScanCode_eq_code, supportScanCode] using h
+  simpa only [← supportScanCode_eq_code, supportScanCode, Function.comp_def] using h
 
 end Cslib.Crypto.HQC

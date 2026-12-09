@@ -201,6 +201,8 @@ private theorem computable_dhMultiRealNetPort_reply (F : DecodablePrimeOrderGrou
   rw [← h]
   exact ComputableInPolyTime.id'.encoding_comp
 
+attribute [local fun_prop] computable_assocGet computable_assocSet
+
 private theorem computable_assocGet_sid {SID V : Type} [DecidableEq SID]
     (encSID : SID ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : List (SID × V) × SID => assocGet p.1 p.2)
@@ -294,8 +296,6 @@ private theorem dhMultiSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFam
         optMultiQueryBackdoor F descDecoder sidDecoder a.1 a.2.1 a.2.2) :=
     isOraclePPTOn_optMultiQueryBackdoor F descDecoder sidDecoder
       (by fun_prop) (by fun_prop) (by fun_prop)
-  have := computable_assocGet_sid encSID encDhSimState
-  have := computable_assocSet_sid encSID encDhSimState
   have := computable_routedNetSID sidDecoder
   have := computable_routedNetToSingle sidDecoder
   have hstDec : ComputableInPolyTime (dhMultiSimWordCodec sidDecoder).decode
@@ -308,8 +308,6 @@ private theorem dhMultiSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFam
     rw [DFunLike.ext _ _ (keMultiBackdoorPort_reply F descDecoder sidDecoder)]
     exact encKeGroupStatus_desc_polyTime F .id'
   have := computable_dhSimActiveCond_multi F descDecoder sidDecoder
-  have hsecNat : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   have hqReal : ComputableInPolyTime (fun w => netR.queryDecoder.decode w) encBits
       (encSum (keGroupMultiPartyPort F descDecoder sidDecoder).query
         (encSum encUnit (duplexMultiNetPort sidDecoder).query)) := by
@@ -319,13 +317,11 @@ private theorem dhMultiSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFam
     encSum (encSilentOption (encSum F.encDesc encBits))
       (encSum (encSilentOption F.encDesc) duplexNetPort.reply)
   let simMid := encProd netRMid (encAssocList encSID encDhSimState)
+  have _ := computable_dhMultiRealNetPort_reply F descDecoder sidDecoder
   have hmapSim : ComputableInPolyTime
       (fun result : DhMultiRealR F × List (SID × DhSimState) =>
         (netR.reply result.1, encDhMultiSimState encSID result.2))
-      simMid (encProd encBits encBits) :=
-    ((computable_dhMultiRealNetPort_reply F descDecoder sidDecoder).comp
-      (ComputableInPolyTime.fst netRMid (encAssocList encSID encDhSimState))).prod
-      ((ComputableInPolyTime.snd netRMid (encAssocList encSID encDhSimState)).encoding_comp)
+      simMid (encProd encBits encBits) := by realize_ppt [simMid]
   refine IsOraclePPTOn.congr (program := fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
     (fun result : DhMultiRealR F × List (SID × DhSimState) =>
       (netR.reply result.1, (dhMultiSimWordCodec sidDecoder).enc result.2)) <$>
@@ -362,12 +358,12 @@ private noncomputable def dhMultiSimK (F : DecodablePrimeOrderGroupFamily)
 private theorem computable_dhMultiSimK (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (B : DhSimBounds F descDecoder) :
     ComputableInPolyTime (dhMultiSimK F descDecoder B) (encPPTParam 2) encUnary := by
-  have _ : ComputableInPolyTime (fun p : PPTParam 2 => B.descCap p.replyBound)
-      (encPPTParam 2) encUnary := by realize_ppt [DhSimBounds.descCap]
-  have _ : ComputableInPolyTime (fun p : PPTParam 2 => B.orderCap p.replyBound)
-      (encPPTParam 2) encUnary := by realize_ppt [DhSimBounds.orderCap]
-  have _ : ComputableInPolyTime (fun p : PPTParam 2 => B.shareCap p.replyBound)
-      (encPPTParam 2) encUnary := by realize_ppt [DhSimBounds.shareCap]
+  have _ : ComputableInPolyTime B.descCap encUnary encUnary := by
+    realize_ppt [DhSimBounds.descCap]
+  have _ : ComputableInPolyTime B.orderCap encUnary encUnary := by
+    realize_ppt [DhSimBounds.orderCap]
+  have _ : ComputableInPolyTime B.shareCap encUnary encUnary := by
+    realize_ppt [DhSimBounds.shareCap]
   realize_ppt [dhMultiSimK, dhMultiSimSess0Len, dhMultiSimDelta0]
 
 private theorem length_encDhSimState_init_le (p : PPTParam 2) :
@@ -862,18 +858,12 @@ private theorem polyBounded_dhMultiSimGrowth (F : DecodablePrimeOrderGroupFamily
     PolyBounded
       (fun pair : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits pair).length)
       (fun pair => dhMultiSimGrowth F descDecoder sidDecoder B pair.1 pair.2) := by
-  let netR := dhMultiRealNetPort F descDecoder sidDecoder
-  let e := encProd (encPPTParam 2) encBits
-  have hK := (computable_dhMultiSimK F descDecoder B).comp
-    (ComputableInPolyTime.fst (encPPTParam 2) encBits)
-  have hq : ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool => netR.query (netR.queryDecoder.decode x.2)) e encBits :=
-    netR.queryDecoder.computableInPolyTime.encoding_comp.comp
-      (ComputableInPolyTime.snd (encPPTParam 2) encBits)
+  have _ := computable_dhMultiSimK F descDecoder B
+  have _ := (dhMultiRealNetPort F descDecoder sidDecoder).queryDecoder.computableInPolyTime
   have hfull : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool => dhMultiSimGrowth F descDecoder sidDecoder B x.1 x.2)
-      e encUnary := by
-    unfold dhMultiSimGrowth; fun_prop
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    realize_ppt [dhMultiSimGrowth]
   simpa only [encUnary_apply, List.length_replicate] using hfull.polyBounded_length
 
 private noncomputable def dhMultiSimCertificate (F : DecodablePrimeOrderGroupFamily)
@@ -1047,11 +1037,11 @@ private theorem computable_SSP.allocSlotVal {SID Γ : Type} [DecidableEq SID]
   dsimp only [SSP.allocSlot, Option.elim]
   cases (seen x).idxOf? (sid x) <;> dsimp only <;> split_ifs <;> rfl
 
+@[local fun_prop]
 private theorem computable_dhDefaultTriple (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (dhDefaultTriple F) F.encDesc encDhTriple := by
-  have hg := F.computableInPolyTime_encode_generator .id'
-  unfold dhDefaultTriple
-  fun_prop
+  have _ := F.computableInPolyTime_encode_generator .id'
+  realize_ppt [dhDefaultTriple]
 
 private theorem computable_dhChallengeGetTriple (F : DecodablePrimeOrderGroupFamily)
     (_descDecoder : Decoder F.encDesc) {Γ : Type} {encIn : Γ ↪ List Bool}
@@ -1060,16 +1050,12 @@ private theorem computable_dhChallengeGetTriple (F : DecodablePrimeOrderGroupFam
     (hidx : ComputableInPolyTime idx encIn encUnary) :
     ComputableInPolyTime (fun x => (tr x).triples.getD (idx x) (dhDefaultTriple F (tr x).desc))
       encIn encDhTriple := by
-  have hlist : ComputableInPolyTime (fun x => (tr x).triples) encIn (encList encDhTriple) :=
+  have _ : ComputableInPolyTime (fun x => (tr x).triples) encIn (encList encDhTriple) :=
     ((Decoder.list dhTripleDecoder).computableInPolyTime.comp
       (encDhMultiTriples_triples_polyTime F htr)).of_enc_eq fun x => by
       simp only [Function.comp_apply, Decoder.decode_enc]
-  have hopt : ComputableInPolyTime (fun x => (tr x).triples[idx x]?) encIn
-      (encSilentOption encDhTriple) :=
-    ComputableInPolyTime.getElem? (encA := encDhTriple) hlist hidx
-  exact (hopt.optionGetDWithInput
-    ((computable_dhDefaultTriple F).comp (encDhMultiTriples_desc_polyTime F htr))).of_enc_eq
-    fun x => congrArg encDhTriple List.getD_eq_getElem?_getD.symm
+  simp only [List.getD_eq_getElem?_getD]
+  realize_ppt
 
 private def dhChallengeAllocTriple (F : DecodablePrimeOrderGroupFamily) {SID : Type}
     [DecidableEq SID] (m : ℕ) (seen : List SID) (sid : SID) (tr : DhMultiTriples F) :
@@ -1172,13 +1158,13 @@ private theorem computable_dhChallengeAllocTriple_triples (F : DecodablePrimeOrd
 private theorem computable_dhMultiTriples_desc (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     ComputableInPolyTime DhMultiTriples.desc (dhMultiTriplesPort F descDecoder).reply
-      F.encDesc := by
-  change ComputableInPolyTime DhMultiTriples.desc (encDhMultiTriples F) F.encDesc; fun_prop
+      F.encDesc :=
+  encDhMultiTriples_desc_polyTime F .id'
 
 private theorem computable_dhTriple_share :
     ComputableInPolyTime (fun p : DhTriple × Fin 2 => p.1.share p.2)
       (encProd encDhTriple (encFinEnum (Fin 2))) encBits := by
-  unfold DhTriple.share; realize_ppt
+  realize_ppt [DhTriple.share]
 
 private theorem computable_dhMultiChState_decode {SID : Type}
     {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID) :
@@ -1241,13 +1227,11 @@ private theorem dhMultiChallenge_party_isOraclePPTOn (F : DecodablePrimeOrderGro
       (fun k : List Bool => (some (Sum.inr k) : Option (F.Desc ⊕ List Bool)))
       encBits (encSilentOption (encSum F.encDesc encBits)) :=
     (ComputableInPolyTime.optionSome _).comp (ComputableInPolyTime.sumInr F.encDesc encBits)
-  have := computable_assocGet_sid encSID encDhFlags
-  have := computable_assocSet_sid encSID encDhFlags
-  have := computable_dhFlags_started
   have := computable_dhFlags_setStarted
   have := computable_dhFlags_released
   have := computable_fin2_peer
-  have := computable_dhTriple_share
+  have := computable_assocGet_sid encSID encDhFlags
+  have := computable_assocSet_sid encSID encDhFlags
   have := computable_dhMultiChState_decode sidDecoder
   have hqParty : ComputableInPolyTime party.queryDecoder.decode encBits
       (encProd (encFinEnum (Fin 2))
@@ -1257,8 +1241,6 @@ private theorem dhMultiChallenge_party_isOraclePPTOn (F : DecodablePrimeOrderGro
       by simp only [party, WordPort.party, keGroupMultiInputPort_query]]
     exact party.queryDecoder.computableInPolyTime
   have := isOraclePPTOn_dhMultiTriples_call F descDecoder
-  have htrDec : ComputableInPolyTime triplesP.replyDecoder.decode encBits
-      (encDhMultiTriples F) := triplesP.replyDecoder.computableInPolyTime
   have hisP : ComputableInPolyTime (fun i : KeGroupInput => decide (i = .params))
       (keGroupInputPort F descDecoder).query encBool := ComputableInPolyTime.of_finite _
   dsimp only [dhMultiChallengeNormRun, netSpec]
@@ -1293,29 +1275,29 @@ private theorem dhMultiChallenge_net_isOraclePPTOn (F : DecodablePrimeOrderGroup
     (ComputableInPolyTime.optionSome F.encDesc).comp htrDesc
   have hsomeBackShare : ComputableInPolyTime
       (fun w : List Bool => (some w : Option (List Bool))) encBits duplexBackdoorPort.reply := by
-    rw [DFunLike.ext _ _ duplexBackdoorPort_reply]; exact ComputableInPolyTime.optionSome encBits
+    rw [DFunLike.ext _ _ duplexBackdoorPort_reply]
+    exact ComputableInPolyTime.optionSome encBits
   have := computable_dhFlags_started
   have := computable_dhFlags_setReleased
   have := computable_assocGet_sid encSID encDhFlags
   have := computable_assocSet_sid encSID encDhFlags
   have := computable_dhTriple_share
   have := computable_dhMultiChState_decode sidDecoder
-  have hbackQ : (duplexMultiBackdoorPort sidDecoder).query =
-      encSubSessionBackdoor SID DuplexBackdoor encSID duplexBackdoorPort.query :=
-    duplexMultiBackdoorPort_query sidDecoder
+  have hbackQ := duplexMultiBackdoorPort_query sidDecoder
   have hbackSsid : ComputableInPolyTime (fun b : SubSessionBackdoor SID DuplexBackdoor => b.ssid)
-      (duplexMultiBackdoorPort sidDecoder).query encSID := by rw [hbackQ]; fun_prop
+      (duplexMultiBackdoorPort sidDecoder).query encSID := by
+    rw [hbackQ]
+    fun_prop
   have hbackQuery : ComputableInPolyTime
       (fun b : SubSessionBackdoor SID DuplexBackdoor => b.query)
       (duplexMultiBackdoorPort sidDecoder).query duplexBackdoorPort.query := by
-    rw [hbackQ]; fun_prop
+    rw [hbackQ]
+    fun_prop
   have hqNet : ComputableInPolyTime netR.queryDecoder.decode encBits
       (encSum party.query (encSum encUnit (duplexMultiNetPort sidDecoder).query)) := by
     rw [← dhMultiRealNetPort_query_eq F descDecoder sidDecoder]
     exact netR.queryDecoder.computableInPolyTime
   have := isOraclePPTOn_dhMultiTriples_call F descDecoder
-  have htrDec : ComputableInPolyTime triplesP.replyDecoder.decode encBits
-      (encDhMultiTriples F) := triplesP.replyDecoder.computableInPolyTime
   have hisLeak : ComputableInPolyTime duplexBackdoorIsLeak duplexBackdoorPort.query encBool :=
     ComputableInPolyTime.of_finite _
   have hbqParty : ComputableInPolyTime duplexBackdoorParty
@@ -1431,7 +1413,7 @@ private theorem dhMultiChallenge_handle_isOraclePPTOn (F : DecodablePrimeOrderGr
   let netR := dhMultiRealNetPort F descDecoder sidDecoder
   let triplesP := dhMultiTriplesPort F descDecoder
   let wc := WordCodec.ofDecoder (dhMultiChStateDecoder sidDecoder)
-  have hpartyInl : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun o : Option (F.Desc ⊕ List Bool) => party.reply o)
       (encSilentOption (encSum F.encDesc encBits)) encBits := by
     rw [keGroupMultiPartyPort_reply_eq]; exact ComputableInPolyTime.id'.encoding_comp
@@ -1441,26 +1423,18 @@ private theorem dhMultiChallenge_handle_isOraclePPTOn (F : DecodablePrimeOrderGr
   have hchSum : ComputableInPolyTime
       (fun x : PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool => x.2.1.1)
       (encHandlerCall (encPPTParam 2) (encFinite (Unit ⊕ Unit)) encBits)
-      (encSum encUnit encUnit) := by
-    have hfst : ComputableInPolyTime
-        (fun x : PPTParam 2 × ((Unit ⊕ Unit) × List Bool) × List Bool => x.2.1.1)
-        (encHandlerCall (encPPTParam 2) (encFinite (Unit ⊕ Unit)) encBits)
-        (encFinite (Unit ⊕ Unit)) := by unfold encHandlerCall; fun_prop
-    exact (ComputableInPolyTime.of_finite (fun c : Unit ⊕ Unit => c)).comp hfst
+      (encSum encUnit encUnit) :=
+    (ComputableInPolyTime.of_finite (fun c : Unit ⊕ Unit => c)).comp
+      (by realize_ppt [encHandlerCall])
   let chOutMid := encSum (encSilentOption (encSum F.encDesc encBits)) chNetMid
   let chMid := encProd chOutMid (encDhMultiChState encSID)
-  have hwcEnc : ComputableInPolyTime wc.enc (encDhMultiChState encSID) encBits := by
-    change ComputableInPolyTime (encDhMultiChState encSID) (encDhMultiChState encSID) encBits
-    exact ComputableInPolyTime.id'.encoding_comp
+  have _ := computable_dhMultiRealNetPort_reply F descDecoder sidDecoder
   have hmapCh : ComputableInPolyTime
       (fun result : (Option (F.Desc ⊕ List Bool) ⊕ DhMultiRealR F) ×
           (List SID × List (SID × DhFlags)) =>
         (Sum.elim party.reply netR.reply result.1, wc.enc result.2))
-      chMid (encProd encBits encBits) :=
-    ((ComputableInPolyTime.sumElim hpartyInl
-      (computable_dhMultiRealNetPort_reply F descDecoder sidDecoder)).comp
-      (ComputableInPolyTime.fst chOutMid _)).prod
-      (hwcEnc.comp (ComputableInPolyTime.snd chOutMid _))
+      chMid (encProd encBits encBits) := by
+    realize_ppt [chMid, chOutMid, wc, WordCodec.ofDecoder]
   change IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite (Unit ⊕ Unit)) encBits)
     (encProd encBits encBits) _
   refine IsOraclePPTOn.congr (program := fun x :
@@ -1499,40 +1473,21 @@ private theorem polyBounded_dhMultiChGrowth (F : DecodablePrimeOrderGroupFamily)
   let party := keGroupMultiPartyPort F descDecoder sidDecoder
   let netR := dhMultiRealNetPort F descDecoder sidDecoder
   let E := encProd (encPPTParam 2) encBits
-  have hreq : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.2) E encBits :=
-    ComputableInPolyTime.snd (encPPTParam 2) encBits
-  have hp : ComputableInPolyTime
-      (fun x : PPTParam 2 × List Bool => (party.queryDecoder.decode x.2).2) E
-      (encSubSessionInput SID KeGroupInput encSID (keGroupInputPort F descDecoder).query) := by
-    rw [← keGroupMultiInputPort_query F descDecoder sidDecoder]
-    exact (ComputableInPolyTime.snd (encFinEnum (Fin 2)) _).comp
-      (party.queryDecoder.computableInPolyTime.comp hreq)
-  have hs1 : ComputableInPolyTime (fun x : PPTParam 2 × List Bool =>
-      (encSID (party.queryDecoder.decode x.2).2.ssid).length) E encUnary :=
-    ComputableInPolyTime.length_bits.comp
-      ((encSubSessionInput_ssid_polyTime SID KeGroupInput encSID
-        (keGroupInputPort F descDecoder).query hp).encoding_comp)
-  have hraw : ComputableInPolyTime (fun q : DhMultiNetQ SID =>
-      match q with | .inl () => 0 | .inr a => (encSID (routedNetSID a)).length)
-      (dhMultiRawNetPort F descDecoder sidDecoder).query encUnary := by
-    rw [show (dhMultiRawNetPort F descDecoder sidDecoder).query =
-        encSum encUnit (duplexMultiNetPort sidDecoder).query from
-      DFunLike.ext _ _ (dhMultiRawNetPort_query F descDecoder sidDecoder)]
-    exact (ComputableInPolyTime.sumElim (.const 0)
-      (ComputableInPolyTime.length_bits.comp
-        (computable_routedNetSID sidDecoder).encoding_comp)).of_enc_eq fun q => by
-      rcases q with ⟨⟩ | a <;> rfl
-  have hs2 : ComputableInPolyTime (fun x : PPTParam 2 × List Bool =>
-      match netR.queryDecoder.decode x.2 with
-      | .inr (.inr a) => (encSID (routedNetSID a)).length | _ => 0) E encUnary :=
-    ((ComputableInPolyTime.sumElim (.const 0) hraw).comp
-      (netR.queryDecoder.computableInPolyTime.comp hreq)).of_enc_eq fun x => by
-      cases hdec : netR.queryDecoder.decode x.2 with
-      | inl _ => simp [hdec]
-      | inr q => cases q <;> simp [hdec]
+  have _ : ComputableInPolyTime party.queryDecoder.decode encBits
+      (encProd (encFinEnum (Fin 2))
+        (encSubSessionInput SID KeGroupInput encSID (keGroupInputPort F descDecoder).query)) := by
+    rw [show encProd (encFinEnum (Fin 2)) (encSubSessionInput SID KeGroupInput encSID
+        (keGroupInputPort F descDecoder).query) = party.query from
+      by simp only [party, WordPort.party, keGroupMultiInputPort_query]]
+    exact party.queryDecoder.computableInPolyTime
+  have _ := computable_routedNetSID sidDecoder
+  have _ : ComputableInPolyTime netR.queryDecoder.decode encBits
+      (encSum party.query (encSum encUnit (duplexMultiNetPort sidDecoder).query)) := by
+    rw [← dhMultiRealNetPort_query_eq F descDecoder sidDecoder]
+    exact netR.queryDecoder.computableInPolyTime
   have hfull : ComputableInPolyTime (fun x : PPTParam 2 × List Bool =>
       dhMultiChGrowth F descDecoder sidDecoder x.1 x.2) E encUnary := by
-    unfold dhMultiChGrowth; fun_prop
+    realize_ppt [dhMultiChGrowth]
   simpa only [encUnary_apply, List.length_replicate] using hfull.polyBounded_length
 
 private theorem dhMultiChallenge_state_step_le {SID : Type} [DecidableEq SID]
@@ -1689,10 +1644,7 @@ private theorem dhMultiTriples_reply_bounds (F : DecodablePrimeOrderGroupFamily)
   obtain ⟨c2, d2, h2⟩ := hdef.polyBounded_length.exists_le
   let cap (b : ℕ) := c1 * (b + 1) ^ d1 + c2 * (b + 1) ^ d2
   have hcap : ComputableInPolyTime (fun p : PPTParam 2 => cap p.replyBound)
-      (encPPTParam 2) encUnary := by
-    have hrb : ComputableInPolyTime (fun p : PPTParam 2 => p.replyBound) (encPPTParam 2)
-        encUnary := by fun_prop
-    unfold cap; fun_prop
+      (encPPTParam 2) encUnary := by realize_ppt [cap]
   refine ⟨cap, by simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded_length,
     fun b w j => ?_⟩
   let tw := List.take b w
@@ -1827,24 +1779,14 @@ private theorem computable_dhMultiTriples_of_input (F : DecodablePrimeOrderGroup
       (encList (encProd encBits (encList (encProd encBits encBits)))) :=
     decBlocks.computableInPolyTime.comp
       (F.toPrimeOrderGroupFamily.encMultiDDHInput_blocks_polyTime .id')
-  have hgen : ComputableInPolyTime
-      (fun x : F.toPrimeOrderGroupFamily.MultiDDHInput =>
-        (F.encode x.groupParameters (F.generator x.groupParameters),
-         F.encode x.groupParameters (F.generator x.groupParameters)))
-      F.toPrimeOrderGroupFamily.encMultiDDHInput (encProd encBits encBits) := by
-    have hg := F.computableInPolyTime_encode_generator
-      (F.toPrimeOrderGroupFamily.encMultiDDHInput_groupParameters_polyTime .id')
-    exact hg.prod hg
+  have _ := F.computableInPolyTime_encode_generator
+    (F.toPrimeOrderGroupFamily.encMultiDDHInput_groupParameters_polyTime .id')
   let step : (List Bool × List Bool) × (List Bool × List (List Bool × List Bool)) → DhTriple :=
     fun z => let p := z.2.2.head?.getD z.1; { share0 := z.2.1, share1 := p.1, key := p.2 }
-  have hstep : ComputableInPolyTime step
-      (encProd (encProd encBits encBits) (encProd encBits (encList (encProd encBits encBits))))
-      encDhTriple := by
-    let E := encProd (encProd encBits encBits) (encProd encBits (encList (encProd encBits encBits)))
-    have hp : ComputableInPolyTime (fun z : (List Bool × List Bool) × List Bool ×
-        List (List Bool × List Bool) => z.2.2.head?.getD z.1) E (encProd encBits encBits) := by
-      unfold E; fun_prop
-    unfold step
+  have _ : ComputableInPolyTime
+      (fun z : (List Bool × List Bool) × List (List Bool × List Bool) => z.2.head?.getD z.1)
+      (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
+      (encProd encBits encBits) := by
     fun_prop
   have hmap : ComputableInPolyTime
       (fun x : F.toPrimeOrderGroupFamily.MultiDDHInput =>
@@ -1852,8 +1794,8 @@ private theorem computable_dhMultiTriples_of_input (F : DecodablePrimeOrderGroup
           x.blocks)).map fun b => step
             ((F.encode x.groupParameters (F.generator x.groupParameters),
               F.encode x.groupParameters (F.generator x.groupParameters)), b))
-      F.toPrimeOrderGroupFamily.encMultiDDHInput (encList encDhTriple) :=
-    ComputableInPolyTime.mapWith hstep hgen hraw
+      F.toPrimeOrderGroupFamily.encMultiDDHInput (encList encDhTriple) := by
+    realize_ppt [step]
   have hmk := encDhMultiTriples_mk_polyTime F
     (F.toPrimeOrderGroupFamily.encMultiDDHInput_groupParameters_polyTime .id') hmap.encoding_comp
   refine hmk.of_enc_eq fun x => ?_

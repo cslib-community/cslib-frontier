@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.List.Append
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Length-strengthened Merkle–Damgård padding
@@ -169,22 +167,14 @@ theorem mdLengthBlocks_suffix_iff {n : ℕ} {m₁ m₂ : List Bool}
   rw [hk] at hrev
   exact List.reverse_inj.mp (by simpa using hrev)
 
+attribute [local fun_prop] Cslib.Complexity.binaryWord_polyTime
+
 /-- The length-strengthened block partition `mdLengthBlocks n msg` is computable in polynomial time
 from `(n, msg)` with `n` in unary and `msg` as a raw bit list. -/
 @[program_certificate]
 theorem computableInPolyTime_mdLengthBlocks :
     ComputableInPolyTime (fun p : ℕ × List Bool => mdLengthBlocks p.1 p.2)
       (encProd encUnary encBits) (encList encBits) := by
-  have hs : ComputableInPolyTime (fun p : ℕ × List Bool => mdLengthBlockCount p.1 p.2)
-      (encProd encUnary encBits) encUnary := by
-    unfold mdLengthBlockCount
-    fun_prop
-  have hpre : ComputableInPolyTime (fun p : ℕ × List Bool => p.2 ++
-      true :: List.replicate ((p.1 - (p.2.length + 1 + p.1 / 2) % p.1) % p.1) false)
-      (encProd encUnary encBits) encBits := by
-    fun_prop
-  exact .bitsRowsWithInput hs (.fst _ _) (hpre.bitsAppend
-    (Cslib.Complexity.binaryWord_polyTime (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp hs)))
+  realize_ppt [mdLengthBlocks, mdLengthPad, mdLengthBlockCount]
 
 end Cslib.Crypto

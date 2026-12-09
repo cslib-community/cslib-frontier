@@ -17,18 +17,10 @@ import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.E
 -- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
 -- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.PPT.Cases
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Tactic.RealizePPT
 
 
 /-!
@@ -295,10 +287,7 @@ private theorem isPPTOn_simChalStepAfterOpen (preRounds : ℕ → ℕ)
     IsPPTOn encWordSimChalCtx (encSilentOption encWordSimChalState)
       (simChalStepAfterOpen preRounds Com tag S bound sys adv) := by
   have := hadv.finalizeChallenge
-  have := sys.simulate_ppt
-  unfold simChalStepAfterOpen
-  dsimp only
-  fun_prop
+  realize_ppt [simChalStepAfterOpen]
 
 /-- One step body of `simChalLoopStepWord` on active challenge loop state `cs`. -/
 noncomputable def simChalLoopStepBody (preRounds : ℕ → ℕ)
@@ -317,26 +306,6 @@ noncomputable def simChalLoopStepBody (preRounds : ℕ → ℕ)
     let rPrime ← Com.openSample a.n
     simChalStepAfterOpen preRounds Com tag S bound sys adv ⟨a, cs, choice, nfPrime, rPrime⟩
 
-private theorem isPPTOn_simChalLoopStepBody (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimChalArgs encWordSimChalState) (encSilentOption encWordSimChalState)
-      (fun p => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hafter := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
-    sys adv hadv
-  have := hadv.chooseChallenge
-  have := Com.openSample_ppt
-  unfold simChalLoopStepBody
-  dsimp only
-  fun_prop
-
 /-- Iteration step of `runSimChalLoopWord` on `Option WordSimChalState`. -/
 noncomputable def simChalLoopStepWord (preRounds : ℕ → ℕ)
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -345,25 +314,6 @@ noncomputable def simChalLoopStepWord (preRounds : ℕ → ℕ)
     (a : WordSimChalArgs) : Option WordSimChalState → ProbComp (Option WordSimChalState)
   | none => return none
   | some cs => simChalLoopStepBody preRounds Com tag S bound sys nfGen adv a cs
-
-private theorem isPPTOn_simChalLoopStepWord (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimChalArgs (encSilentOption encWordSimChalState))
-      (encSilentOption encWordSimChalState)
-      (fun p => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hbody := isPPTOn_simChalLoopStepBody preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
-  unfold simChalLoopStepWord
-  option_match_to_elim
-  fun_prop
 
 /-- Standalone word-level simulator challenge loop matching `challengeLoopSim`. -/
 noncomputable def runSimChalLoopWord (preRounds : ℕ → ℕ)
@@ -547,12 +497,13 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
     match s? with
     | none => True
     | some cs => simChalWithin caps a idx cs
-  have hcount : ComputableInPolyTime (fun a : WordSimChalArgs => a.rem)
-      encWordSimChalArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordSimChalArgs => some a.init)
-      encWordSimChalArgs (encSilentOption encWordSimChalState) := by fun_prop
-  have hstep := isPPTOn_simChalLoopStepWord preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
+  have hstep : IsPPTOn (encProd encWordSimChalArgs (encSilentOption encWordSimChalState))
+      (encSilentOption encWordSimChalState)
+      (fun p => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
+    have := isPPTOn_simChalStepAfterOpen preRounds hpreRounds Com tag htag S bound hbound
+      sys adv hadv
+    have := hadv.chooseChallenge
+    realize_ppt [simChalLoopStepWord, simChalLoopStepBody]
   have hbase : ∀ a, inv a 0 (some a.init) :=
     fun a => (hcaps a).2.1
   have hpres : ∀ a idx st? (hi : idx < a.rem) (hs : inv a idx st?) next,
@@ -588,8 +539,7 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
         subst hrest
         trivial
   have hSizePoly : ComputableInPolyTime stateSize encWordSimChalArgs encUnary := by
-    dsimp only [stateSize, simChalStateSize, SimLoopBounds.noteSize, simNoteMax]
-    fun_prop
+    realize_ppt [stateSize, simChalStateSize, SimLoopBounds.noteSize, simNoteMax]
   have hSizeInv : ∀ a idx st?, idx ≤ a.rem → inv a idx st? →
       ((encSilentOption encWordSimChalState) st?).length ≤ stateSize a := by
     intro a idx st? hi hs
@@ -597,15 +547,14 @@ private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
     | none => enc_len [stateSize]
     | some cs =>
       exact Nat.add_le_add_right (simChalWithin_length hi hs) 1
-  have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimChalArgs)
-    (stateEncoding := encSilentOption encWordSimChalState) (step := fun a =>
-      simChalLoopStepWord preRounds Com tag S bound sys nfGen adv a)
-    hcount hinit hstep inv hbase hpres
+  have _ := (IsPPTOn.iterateWith_spec (input := encWordSimChalArgs)
+    (stateEncoding := encSilentOption encWordSimChalState) (count := WordSimChalArgs.rem)
+    (initial := fun a => some a.init)
+    (step := fun a => simChalLoopStepWord preRounds Com tag S bound sys nfGen adv a)
+    (by realize_ppt) (by realize_ppt) hstep inv hbase hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
-  apply hloop.bind_with
   have := hadv.guess
-  option_match_to_elim
-  fun_prop
+  realize_ppt [runSimChalLoopWord]
 
 private theorem simChalLoopStepWord_eq {preRounds : ℕ → ℕ}
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -823,10 +772,7 @@ private theorem isPPTOn_simPreStepAfterOpen
     IsPPTOn encWordSimPreCtx (encSilentOption encWordSimPreState)
       (simPreStepAfterOpen Com tag S bound sys adv) := by
   have := hadv.finalizePre
-  have := sys.simulate_ppt
-  unfold simPreStepAfterOpen
-  dsimp only
-  fun_prop
+  realize_ppt [simPreStepAfterOpen]
 
 /-- One step body of `simPreLoopStepWord` on active pre-challenge state `ps`. -/
 noncomputable def simPreLoopStepBody
@@ -844,24 +790,6 @@ noncomputable def simPreLoopStepBody
     let rPrime ← Com.openSample a.n
     simPreStepAfterOpen Com tag S bound sys adv ⟨a, ps, choice, nfPrime, rPrime⟩
 
-private theorem isPPTOn_simPreLoopStepBody
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimPreArgs encWordSimPreState) (encSilentOption encWordSimPreState)
-      (fun p => simPreLoopStepBody Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hafter := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
-  have := hadv.choosePre
-  have := Com.openSample_ppt
-  unfold simPreLoopStepBody
-  dsimp only
-  fun_prop
-
 /-- Iteration step of `runSimPreLoopWord` on `Option WordSimPreState`. -/
 noncomputable def simPreLoopStepWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -870,23 +798,6 @@ noncomputable def simPreLoopStepWord
     (a : WordSimPreArgs) : Option WordSimPreState → ProbComp (Option WordSimPreState)
   | none => return none
   | some ps => simPreLoopStepBody Com tag S bound sys nfGen adv a ps
-
-private theorem isPPTOn_simPreLoopStepWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encNat)) encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimPreArgs (encSilentOption encWordSimPreState))
-      (encSilentOption encWordSimPreState)
-      (fun p => simPreLoopStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hbody := isPPTOn_simPreLoopStepBody Com tag htag S bound hbound sys nfGen hnfGen adv hadv
-  unfold simPreLoopStepWord
-  option_match_to_elim
-  fun_prop
 
 /-- Standalone word-level simulator pre-challenge loop followed by `runSimChalLoopWord`. -/
 noncomputable def runSimPreLoopWord
@@ -1059,11 +970,12 @@ private theorem isPPTOn_runSimPreLoopWord
     match s? with
     | none => True
     | some ps => simPreWithin caps a idx ps
-  have hcount : ComputableInPolyTime (fun a : WordSimPreArgs => a.rem)
-      encWordSimPreArgs encUnary := by fun_prop
-  have hinit : ComputableInPolyTime (fun a : WordSimPreArgs => some a.init)
-      encWordSimPreArgs (encSilentOption encWordSimPreState) := by fun_prop
-  have hstep := isPPTOn_simPreLoopStepWord Com tag htag S bound hbound sys nfGen hnfGen adv hadv
+  have hstep : IsPPTOn (encProd encWordSimPreArgs (encSilentOption encWordSimPreState))
+      (encSilentOption encWordSimPreState)
+      (fun p => simPreLoopStepWord Com tag S bound sys nfGen adv p.1 p.2) := by
+    have := isPPTOn_simPreStepAfterOpen Com tag htag S bound hbound sys adv hadv
+    have := hadv.choosePre
+    realize_ppt [simPreLoopStepWord, simPreLoopStepBody]
   have hbase : ∀ a, inv a 0 (some a.init) :=
     fun a => (hcaps a).2.1
   have hpres : ∀ a idx st? (hi : idx < a.rem) (hs : inv a idx st?) next,
@@ -1097,8 +1009,7 @@ private theorem isPPTOn_runSimPreLoopWord
         subst hrest
         trivial
   have hSizePoly : ComputableInPolyTime stateSize encWordSimPreArgs encUnary := by
-    dsimp only [stateSize, simPreStateSize, SimLoopBounds.noteSize, simNoteMax]
-    fun_prop
+    realize_ppt [stateSize, simPreStateSize, SimLoopBounds.noteSize, simNoteMax]
   have hSizeInv : ∀ a idx st?, idx ≤ a.rem → inv a idx st? →
       ((encSilentOption encWordSimPreState) st?).length ≤ stateSize a := by
     intro a idx st? hi hs
@@ -1106,17 +1017,15 @@ private theorem isPPTOn_runSimPreLoopWord
     | none => enc_len [stateSize]
     | some ps =>
       exact Nat.add_le_add_right (simPreWithin_length hi hs) 1
-  have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimPreArgs)
-    (stateEncoding := encSilentOption encWordSimPreState) (step := fun a =>
-      simPreLoopStepWord Com tag S bound sys nfGen adv a)
-    hcount hinit hstep inv hbase hpres
+  have _ := (IsPPTOn.iterateWith_spec (input := encWordSimPreArgs)
+    (stateEncoding := encSilentOption encWordSimPreState) (count := WordSimPreArgs.rem)
+    (initial := fun a => some a.init)
+    (step := fun a => simPreLoopStepWord Com tag S bound sys nfGen adv a)
+    (by realize_ppt) (by realize_ppt) hstep inv hbase hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
-  have hchal := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
+  have _ := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  apply hloop.bind_with
-  option_match_to_elim
-  dsimp only [WordSimPreArgs.challengeArgs]
-  fun_prop
+  realize_ppt [runSimPreLoopWord, WordSimPreArgs.challengeArgs]
 
 private theorem simPreLoopStepWord_eq
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -1436,17 +1345,16 @@ private theorem isPPTOn_resumeAfterComWord
     IsPPTOn (encProd encUnary (encProd encWordUnlinkHidingState encBits)) encBool
       (fun p => resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends
         adv p.1 p.2.1 p.2.2) := by
-  have hpreRun := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
+  have _ := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  have hchalRun := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
+  have _ := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  have h0After : IsPPTOn encWordResumeIssue0Ctx encBool
+  have _ := hadv.issue
+  have _ := hadv.finalizePre
+  have _ := hadv.finalizeChallenge
+  have _ : IsPPTOn encWordResumeIssue0Ctx encBool
       (resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv) := by
-    have := sys.simulate_ppt
-    have := hadv.issue
-    unfold resumeIssue0AfterOpen
-    dsimp only
-    fun_prop
+    realize_ppt [resumeIssue0AfterOpen]
   have h0 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue0) encBool fun q =>
       resumeIssue0Word Com tag S bound sys nfGen preRounds challengeSpends
         adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
@@ -1457,39 +1365,20 @@ private theorem isPPTOn_resumeAfterComWord
       let r1 ← Com.openSample q.1.secParam
       resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv
         ⟨q.1.secParam, q.1.hidingState, q.1.comStar, q.2.b, q.2.pk, q.2.ctx, q.2.t0, q.2.t1,
-          q.2.st, q.2.nf0, pi0, nf1, r1⟩) ?_ fun q => by
+          q.2.st, q.2.nf0, pi0, nf1, r1⟩) (by realize_ppt) fun q => by
       rcases q with ⟨⟨_, _, _⟩, _⟩
       simp only [resumeIssue0Word, resumeIssue0AfterOpen]
-    have := sys.simulate_ppt
-    have := Com.openSample_ppt
-    fun_prop
-  have h1 : IsPPTOn (encProd encResumeAfterComCtx encWordContIssue1) encBool fun q =>
-      resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
-    have := sys.simulate_ppt
-    have := hadv.issue
-    unfold resumeIssue1Word
-    dsimp only
-    fun_prop
-  have hpre : IsPPTOn (encProd encResumeAfterComCtx encWordContPre) encBool fun q =>
-      resumePreWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
-    have := sys.simulate_ppt
-    have := hadv.finalizePre
-    unfold resumePreWord
-    dsimp only
-    fun_prop
-  have hchal : IsPPTOn (encProd encResumeAfterComCtx encWordContChal) encBool fun q =>
-      resumeChalWord Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
-    have := sys.simulate_ppt
-    have := hadv.finalizeChallenge
-    unfold resumeChalWord
-    dsimp only
-    fun_prop
-  have helim := isPPTOn_wordSimContElimSnd (encC := encResumeAfterComCtx) (encG := encBool)
-    h0 h1 hpre hchal (onDone := fun q => pure q.2) (by fun_prop)
-  exact (helim.preprocess (by fun_prop : ComputableInPolyTime
+  have helim := isPPTOn_wordSimContElimSnd (encC := encResumeAfterComCtx) (encG := encBool) h0
+    (onIssue1 := fun q => resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends adv
+      q.1.secParam q.1.hidingState q.1.comStar q.2)
+    (onPre := fun q => resumePreWord Com tag S bound sys nfGen preRounds challengeSpends adv
+      q.1.secParam q.1.hidingState q.1.comStar q.2)
+    (onChal := fun q => resumeChalWord Com tag S bound sys nfGen preRounds challengeSpends adv
+      q.1.secParam q.1.hidingState q.1.comStar q.2)
+    (onDone := fun q => pure q.2)
+    (by realize_ppt [resumeIssue1Word]) (by realize_ppt [resumePreWord])
+    (by realize_ppt [resumeChalWord]) (by realize_ppt)
+  exact (helim.preprocess (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × WordUnlinkHidingState × List Bool =>
         (ResumeAfterComCtx.mk p.1 p.2.1 p.2.2, p.2.1.cont))
       (encProd encUnary (encProd encWordUnlinkHidingState encBits))

@@ -13,14 +13,10 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Yao's protocol over a garbling scheme in the ideal OT hybrid model
@@ -956,12 +952,9 @@ private theorem isPPT_sim_of_coins {P : ProtocolFamily 2} {I : Finset (Fin 2)}
           S x.secParam x.desc x.inputs x.outputs) =
         ProbComp.eval ((fun coins => reps (x, coins)) <$>
           BitString.sampleList (G.coins x.secParam (fnOf x.desc)))) :
-    S.IsPPT E := by
-  have hcount : ComputableInPolyTime
-      (fun x : SimInput P I => G.coins x.secParam (fnOf x.desc)) (encSimInput E) encUnary :=
-    hcoins.comp ((encSimInput_secParam_polyTime E .id').prod
-      (hfn.comp (encSimInput_desc_polyTime E .id')))
-  exact (IsPPTOn.of_seeded hcount (ComputableInPolyTime.dpi hreps)).congr fun x => (heq x).symm
+    S.IsPPT E :=
+  (IsPPTOn.of_seeded (by realize_ppt) (ComputableInPolyTime.dpi hreps)).congr
+    fun x => (heq x).symm
 
 /-- The simulator family `oneSidedGarblerSim` for a corrupted garbler is PPT for
 `oneSidedEncoding G encFn` when `G` computes its coin count in polynomial time. -/

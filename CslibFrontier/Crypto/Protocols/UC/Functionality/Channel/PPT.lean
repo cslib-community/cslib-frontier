@@ -130,10 +130,8 @@ theorem computable_authSlot_submit {dom : ℕ → List Bool → Bool}
 
 /-- `AuthSlot.release` is computable in polynomial time under `encAuthSlot`. -/
 theorem computable_authSlot_release :
-    ComputableInPolyTime AuthSlot.release encAuthSlot encAuthSlot :=
-  ((encAuthSlot_msg_polyTime .id').optionIsSome.ite'
-    (encAuthSlot_mk_polyTime (encAuthSlot_msg_polyTime .id') (.const true))
-    .id').of_enc_eq fun ⟨m, _⟩ => by cases m <;> rfl
+    ComputableInPolyTime AuthSlot.release encAuthSlot encAuthSlot := by
+  realize_ppt [AuthSlot.release]
 
 /-- `AuthSlot.read` is computable in polynomial time under `encAuthSlot`. -/
 theorem computable_authSlot_read :
@@ -197,35 +195,16 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
     (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
       (encProd encUnary encBits) encBool) :
     (fauth dom).IsPPT (WordPort.party authIn) authBack := by
-  have hdec := authStateDecoder.computableInPolyTime
-  have hinit : ComputableInPolyTime
-      (fun p : ℕ × Finset (Fin 2) => ({ secParam := p.1 } : AuthState))
-      (encProd encUnary (encFinite (Finset (Fin 2)))) encAuthState := by realize_ppt
-  have hin : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (fun r : Option (List Bool) × AuthState => (authPartyPort.reply r.1, encAuthState r.2))
-          (AuthState.input dom (authPartyPort.queryDecoder.decode p.1).1
-            (authPartyPort.queryDecoder.decode p.1).2 (authStateDecoder.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_authState_input hdom).comp
-      ((authPartyPort.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
-        (hdec.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
-  have hback : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (fun r : Option (List Bool) × AuthState => (authBack.reply r.1, encAuthState r.2))
-          (AuthState.backdoor (authBack.queryDecoder.decode p.1) (authStateDecoder.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (computable_authState_backdoor.comp
-      ((authBack.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
-        (hdec.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
   refine ⟨{
     stateCodec := WordCodec.ofDecoder authStateDecoder
-    init := isPPTOn_iff_encoded.mp hinit.isPPTOn
-    onInput := hin.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fauth, StateT.run, map_pure]; rfl
-    onBackdoor := hback.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fauth, StateT.run, map_pure]; rfl
-    normalize := hdec.encoding_comp
+    init := by realize_ppt [fauth, WordCodec.ofDecoder]
+    onInput := by
+      have _ := computable_authState_input hdom
+      realize_ppt [IdealFunctionality.wordStep, fauth, WordCodec.ofDecoder, StateT.run]
+    onBackdoor := by
+      have _ := computable_authState_backdoor
+      realize_ppt [IdealFunctionality.wordStep, fauth, WordCodec.ofDecoder, StateT.run]
+    normalize := authStateDecoder.computableInPolyTime.encoding_comp
     growth := fun req =>
       2 * ((authPartyPort.query (authPartyPort.queryDecoder.decode req)).length + 1)
     growth_poly := (PolyBounded.const 2).mul

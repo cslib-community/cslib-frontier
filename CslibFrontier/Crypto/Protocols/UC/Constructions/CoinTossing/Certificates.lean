@@ -11,9 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Simulator and Exact Computational UC Emulation for Coin Tossing
@@ -127,17 +125,14 @@ private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ L
       (ComputableInPolyTime.snd encUnary _)
       (fun b => (h2 b).preprocess (ComputableInPolyTime.fst encUnary _)))
   have hunif : IsOraclePPTOn (Operation := Unit) encUnary (encFinite (Fin 2))
-      (fun _ => ProbOracleComp.sample (ProbComp.unifFin 1)) := by
-    have hClosed : IsPPTOn encUnary (encFinite (Fin 2)) (fun _ => ProbComp.unifFin 1) :=
-      ((isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite
-        (fun b : Bool => if b then (1 : Fin 2) else 0))).congr fun _ => by
-        ext i; fin_cases i <;>
-          simp [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype]
-    exact hClosed.isOraclePPTOn
+      (fun _ => ProbOracleComp.sample (ProbComp.unifFin 1)) :=
+    ((by realize_ppt : IsPPTOn encUnary (encFinite (Fin 2)) fun _ =>
+      (fun b : Bool => if b then (1 : Fin 2) else 0) <$> ProbComp.uniform Bool).congr fun _ => by
+      ext i
+      fin_cases i <;>
+        simp [ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply, tsum_fintype]).isOraclePPTOn
   induction p with
-  | pure a =>
-    exact ((ComputableInPolyTime.const (encIn := encUnary) (encOut := out) a).isPPTOn.isOraclePPTOn
-      (Operation := Unit)).congr fun _ _ _ _ => rfl
+  | pure a => exact coinTossIdealNetPort.lowerWith_pure (by realize_ppt)
   | liftBind q cont ih =>
     obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
     cases q with
@@ -145,9 +140,8 @@ private theorem isOraclePPTOn_lowerWith_of_fairCoins {α : Type} {out : α ↪ L
       obtain rfl : n = 1 := hq
       exact (hbindFin hunif fun i => ih i (hcont i)).congr fun _ _ _ _ => rfl
     | inr req =>
-      have hqPPT := coinTossIdealNetPort.isOraclePPTOn_netCall
-        (ComputableInPolyTime.const (encIn := encUnary) req) ComputableInPolyTime.id'
-      exact (hbindFin hqPPT fun r => ih r (hcont r)).congr fun _ _ _ _ => rfl
+      exact (hbindFin (coinTossIdealNetPort.isOraclePPTOn_netCall (by realize_ppt) (by realize_ppt))
+        fun r => ih r (hcont r)).congr fun _ _ _ _ => rfl
 
 private theorem fairCoins_ite {α : Type} {c : Prop} [Decidable c]
     {a b : ProbOracleComp FcoinRoutedSpec α}

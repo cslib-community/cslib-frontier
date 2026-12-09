@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.RealizePPT
 public meta import Lean.Elab.Command
 
@@ -160,21 +157,16 @@ theorem WordPort.lowerWith_forwardParty {PQ PO BQ BR NQ NR α S : Type}
             match r with
             | .inl o => pure (.inl o, state x.1)
             | .inr _ => pure (.inl none, state x.1)) := by
-  have hq : ComputableInPolyTime (fun x : α × PQ => (.inl x.2 : PQ ⊕ BQ))
-      (encProd ea partyPort.query) (WordPort.sum partyPort backPort).query := by
-    unfold WordPort.sum
-    realize_ppt
-  have hOut : ComputableInPolyTime
-      (fun z : (α × PQ) × (Option PO ⊕ BR) =>
-        (Sum.elim Sum.inl (fun _ => (.inl none : Option PO ⊕ NR)) z.2, state z.1.1))
-      (encProd (encProd ea partyPort.query) (WordPort.sum partyPort backPort).reply)
-      (encProd (WordPort.sum partyPort netPort).reply es) := by
-    unfold WordPort.sum
-    realize_ppt
   exact (WordPort.sum partyPort backPort).lowerWith_bind
-    ((WordPort.sum partyPort backPort).isOraclePPTOn_netCall hq (by realize_ppt))
-    (((WordPort.sum partyPort backPort).lowerWith_pure
-      (lim := fun z => lim z.1.1) hOut).congr fun z _ _ _ => by cases z.2 <;> rfl)
+    ((WordPort.sum partyPort backPort).isOraclePPTOn_netCall (by realize_ppt [WordPort.sum])
+      (by realize_ppt))
+    (((WordPort.sum partyPort backPort).lowerWith_pure (lim := fun z => lim z.1.1)
+      (by realize_ppt [WordPort.sum] : ComputableInPolyTime
+        (fun z : (α × PQ) × (Option PO ⊕ BR) =>
+          (Sum.elim Sum.inl (fun _ => (.inl none : Option PO ⊕ NR)) z.2, state z.1.1))
+        (encProd (encProd ea partyPort.query) (WordPort.sum partyPort backPort).reply)
+        (encProd (WordPort.sum partyPort netPort).reply es))).congr fun z _ _ _ => by
+      cases z.2 <;> rfl)
 
 /-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
 @[expose] def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
@@ -201,9 +193,8 @@ theorem clampWord_clampWord (bound : ℕ) (w : List Bool) :
 @[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
     {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
-    (.const [])
+    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits := by
+  realize_ppt [clampWord]
 
 end Cslib.Crypto.Protocols.UC
 

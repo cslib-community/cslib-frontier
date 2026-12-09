@@ -15,9 +15,8 @@ import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Fintype.Pi
 
 /-!
@@ -217,12 +216,9 @@ theorem isPPT_messageRecoveryWordToDEMAdversary {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : ℕ → List Bool → ProbComp (List Bool)}
     (hA : IsPPTOn (encProd encUnary encBits) encBits (fun ⟨n, ct⟩ => A n ct)) :
-    AdversaryOf.IsPPT encBits (messageRecoveryWordToDEMAdversary msgLen A) := by
-  refine ⟨?_, ?_⟩
-  · dsimp only [messageRecoveryWordToDEMAdversary, messageRecoveryReduction]
-    ppt
-  · dsimp only [messageRecoveryWordToDEMAdversary, messageRecoveryReduction]
-    ppt
+    AdversaryOf.IsPPT encBits (messageRecoveryWordToDEMAdversary msgLen A) :=
+  ⟨by realize_ppt [messageRecoveryWordToDEMAdversary, messageRecoveryReduction],
+   by realize_ppt [messageRecoveryWordToDEMAdversary, messageRecoveryReduction]⟩
 
 /-- Exact word-level advantage equality of the proof of Theorem 2.7 ([BonehShoup2023], p. 19):
 `MRadv[A, E](n) = SSadv[B, E](n)` for `B := messageRecoveryWordToDEMAdversary msgLen A`, in Attack

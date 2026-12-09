@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.GUOAccumulator
 public import CslibFrontier.Crypto.Computational.StrongRSA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The accumulator from a group of unknown order: security under strong RSA
@@ -126,18 +126,14 @@ book does not name it; `guoToStrongRSA` is this library's name. -/
 def guoToStrongRSA (H : List Bool → ℕ) (A : GUOForger) : StrongRSAAdversary := fun n p =>
   (fun f => (guoForgeryRoot p.modulus f.member f.nonMember f.coeff, H f.element)) <$> A n p
 
+attribute [local fun_prop] computableInPolyTime_guoForgeryRoot
+
 /-- The reduction is PPT whenever the adversary is and `H` is computable in polynomial time from
 the bits of the element to a binary number. -/
 theorem isPPT_guoToStrongRSA {H : List Bool → ℕ} (hH : ComputableInPolyTime H encBits encNat)
     {A : GUOForger} (hA : A.IsPPT) : (guoToStrongRSA H A).IsPPT := by
-  have hout : ComputableInPolyTime
-      (fun q : (ℕ × GUOParams) × GUOForgery =>
-        (guoForgeryRoot q.1.2.modulus q.2.member q.2.nonMember q.2.coeff, H q.2.element))
-      (encProd (encProd encUnary encGUOParams) encGUOForgery) (encProd encNat encNat) :=
-    (computableInPolyTime_guoForgeryRoot (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop)).prod (hH.comp (by fun_prop))
-  exact IsPPTOn.map_with
-    (f := fun p f => (guoForgeryRoot p.2.modulus f.member f.nonMember f.coeff, H f.element)) hA hout
+  dsimp only [GUOForger.IsPPT] at hA
+  realize_ppt [StrongRSAAdversary.IsPPT, guoToStrongRSA]
 
 /-- **The reduction of the accumulator's security to strong RSA** ([BonehShoup2023], §10.9,
 p. 422), as a bound for every adversary: if `H` never takes the value `1`, the probability that
