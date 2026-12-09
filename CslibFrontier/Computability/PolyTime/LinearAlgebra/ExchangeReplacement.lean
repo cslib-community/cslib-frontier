@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -31,7 +32,6 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Matrix.Basic
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Polynomial-time construction of auxiliary exchange matrices and replacement rows
@@ -775,9 +775,8 @@ private theorem eqAuxDigits_auxLabelToDigits {Q r : ℕ} (u y : AuxLabel Q r) :
 
 /-- Degree of `mismatchAnnihilatorScaledInt u y` is at most `#(mismatchSet u y)`. -/
 theorem natDegree_mismatchAnnihilatorScaledInt_le {Q r : ℕ} (u y : AuxLabel Q r) :
-    (mismatchAnnihilatorScaledInt u y).natDegree ≤ #(mismatchSet u y) :=
-  (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans
-    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp)))
+    (mismatchAnnihilatorScaledInt u y).natDegree ≤ #(mismatchSet u y) := by
+  nat_degree [mismatchAnnihilatorScaledInt]
 
 /-- **Exact coefficient equality** between `auxReplacementRowCoeffs` and
 `auxReplacementRowScaledInt`. -/

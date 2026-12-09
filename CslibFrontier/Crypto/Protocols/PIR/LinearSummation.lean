@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.PIR.Cube
 import CslibFrontier.Foundations.Data.BitString.Single
 import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Lower bound for two-server linear-summation schemes
@@ -281,9 +281,7 @@ theorem isPrivate_evenTwoServer : (evenTwoServer h₀).IsPrivate := by
   have key (σ : Bool) (i : ι) : ProbComp.eval ((evenTwoServer h₀).serverQuery σ i) =
       (PMF.uniformOfFintype (ι → Bool)).map fun u => makeEven h₀ u + Pi.single h₀ σ := by
     rw [eval_serverQuery_evenTwoServer]
-    conv_lhs => rw [← PMF.uniformOfFintype_map_add_right (Pi.single i σ : ι → Bool), PMF.map_comp]
-    congr 1 with u : 1
-    change makeEven h₀ (u + Pi.single i σ) + Pi.single i σ = makeEven h₀ u + Pi.single h₀ σ
+    relabel_uniform ← (· + (Pi.single i σ : ι → Bool)) with u
     rw [makeEven_add_single]
     ext j
     rw [Pi.add_apply, Pi.add_apply, Pi.add_apply, add_right_comm, add_assoc (makeEven h₀ u j),

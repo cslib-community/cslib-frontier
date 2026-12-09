@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Siegel
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 
 /-!
@@ -174,10 +175,7 @@ theorem exists_irreducible_factor_pigeonhole {ι : Type*} [Fintype ι] [Decidabl
     obtain ⟨hzT, hQz_ne⟩ := mem_filter.1 hz
     obtain ⟨v, hv_rs, hv_agree⟩ := hclose z hzT
     obtain ⟨P, hP_deg, rfl⟩ := mem_reedSolomon.1 hv_rs
-    have hP_natDeg : P.natDegree ≤ d := by
-      by_cases hP0 : P = 0
-      · simp [hP0]
-      · have := (Polynomial.natDegree_lt_iff_degree_lt hP0).2 hP_deg; omega
+    have hP_natDeg : P.natDegree ≤ d := by nat_degree
     have hW_P : B_W ≤ ∑ i ∈ Finset.univ.filter (fun i => P.eval (α i) = (curveWord u i).eval z),
         W i := by
       simpa only [eval_curveWord, eq_comm] using hv_agree

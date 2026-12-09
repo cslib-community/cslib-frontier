@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.QueryBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.Sampling
@@ -759,21 +760,8 @@ private theorem pow_round_le (T : ℕ) :
     rw [div_le_one (by positivity)]
     linarith [(Nat.cast_nonneg T : (0 : ℝ) ≤ T)]
   rw [← ENNReal.ofReal_pow (by linarith)]
-  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 := by
-    calc (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1))
-        ≤ Real.exp (-(1 / (4 * ((T : ℝ) + 1)))) ^ (8 * (T + 1)) :=
-          pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
-      _ = Real.exp (-2) := by
-          rw [← Real.exp_natCast_mul]
-          congr 1
-          push_cast
-          field_simp
-          ring
-      _ ≤ 1 / 3 := by
-          rw [Real.exp_neg, one_div]
-          refine inv_anti₀ (by norm_num) ?_
-          have := Real.add_one_le_exp 2
-          linarith
+  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 :=
+    Real.pow_le_one_third (by linarith) le_rfl (by push_cast; field_simp; norm_num)
   calc ENNReal.ofReal ((1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)))
       ≤ ENNReal.ofReal (1 / 3) := ENNReal.ofReal_le_ofReal hreal
     _ = 1 / 3 := by

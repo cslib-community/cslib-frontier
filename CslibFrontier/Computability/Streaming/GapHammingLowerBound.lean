@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Streaming.GraphStream
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Hamming
@@ -780,16 +781,10 @@ private theorem jks_one_third_hoeffding_le {N r : ℕ} (h72 : 72 * (2 * r + 1) �
   have hexp_le : -2 * (N / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))) - Real.sqrt N) ^ 2 / N ≤ -8 := by
     rw [div_le_iff₀ hNR]
     linarith
-  have he8 : (81 : ℝ) ≤ Real.exp 8 := by
-    have he2 : (3 : ℝ) ≤ Real.exp 2 := by linarith [Real.add_one_le_exp (2 : ℝ)]
-    calc (81 : ℝ) = 3 ^ 4 := by norm_num
-      _ ≤ (Real.exp 2) ^ 4 := pow_le_pow_left₀ (by norm_num) he2 4
-      _ = Real.exp 8 := by
-          rw [← Real.exp_natCast_mul]
-          norm_num
   have hinv : Real.exp (-8) ≤ 1 / 81 := by
-    rw [Real.exp_neg, one_div]
-    exact inv_anti₀ (by norm_num) he8
+    rw [show (-8 : ℝ) = ((4 : ℕ) : ℝ) * (-2) by norm_num, Real.exp_natCast_mul]
+    exact (pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_two_le_one_third 4).trans_eq
+      (by norm_num)
   exact (Real.exp_le_exp.2 hexp_le).trans hinv
 
 /-- **Jayram–Kumar–Sivakumar `Ω(N)` one-way Gap-Hamming Distance bound at error `1 / 3`**
@@ -810,16 +805,10 @@ theorem oneWay_gapHamming_lower_bound_one_third {N b : ℕ}
   obtain ⟨hgap, hhoeff⟩ := jks_one_third_hoeffding_le (N := N) (r := r) h72ℓ
   have hbound := oneWay_gapHamming_lower_bound (r := r) (δ := 1 / 3) (τ := 1 / 81) (η := 1 / 14)
     hNpos (by norm_num) (by norm_num) hgap hhoeff μ hμ
-  have h2le : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have h7le : (7 : ℝ) ≤ Real.exp 3 := by
-    calc (7 : ℝ) ≤ 2 ^ 3 := by norm_num
-      _ ≤ (Real.exp 1) ^ 3 := pow_le_pow_left₀ (by norm_num) h2le 3
-      _ = Real.exp 3 := by
-          rw [← Real.exp_natCast_mul]
-          norm_num
-  have h2b : (2 : ℝ) ^ b ≤ Real.exp (b : ℝ) := by
-    calc (2 : ℝ) ^ b ≤ (Real.exp 1) ^ b := pow_le_pow_left₀ (by norm_num) h2le b
-      _ = Real.exp (b : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
+  have h7le : (7 : ℝ) ≤ Real.exp 3 :=
+    (by norm_num : (7 : ℝ) ≤ 2 ^ 3).trans
+      (by simpa only [Nat.cast_ofNat] using Real.two_pow_le_exp 3)
+  have h2b : (2 : ℝ) ^ b ≤ Real.exp (b : ℝ) := Real.two_pow_le_exp b
   have hℓcast : (ℓ : ℝ) = 2 * (r : ℝ) + 1 := by
     simp only [ℓ, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
   have hexp_all : Real.exp ((ℓ : ℝ) / 98) ≤ Real.exp ((b : ℝ) + 3) := by

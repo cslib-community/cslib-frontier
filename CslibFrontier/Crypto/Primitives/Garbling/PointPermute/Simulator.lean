@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.LabelWord
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -158,19 +157,8 @@ theorem uniformList_map_simCoins (k : ℕ) (τ : Circuit.Topology n m s)
     (BitString.uniformList (simCoinLen k n s)).map
         (fun coins => ((simWireLabels k coins : Wire n s → _), simFillerRows k τ coins)) =
       PMF.uniformOfFintype
-        ((Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool)) := by
-  let e := Equiv.ofBijective _ (simIndex_bijective τ hτ)
-  let E : (Wire n s ⊕ Row τ → BitString (k + 2)) ≃
-      (Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool) :=
-    (Equiv.sumArrowEquivProdArrow _ _ _).trans (Equiv.prodCongr
-      (Equiv.arrowCongr (.refl _) (labelEquiv k)) (Equiv.arrowCongr (.refl _) (labelEquiv k)))
-  have h : (fun coins => ((simWireLabels k coins : Wire n s → _), simFillerRows k τ coins)) =
-      (E : _ → _) ∘ fun coins i =>
-        BitString.ofList (k + 2) (BitString.listRow (k + 2) (e i) coins) := by
-    funext coins
-    rfl
-  rw [h, ← PMF.map_comp, simCoinLen, BitString.uniformList_map_listRow_equiv e (k + 2)]
-  exact PMF.uniformOfFintype_map_equiv E
+        ((Wire n s → BitString (k + 1) × Bool) × (Row τ → BitString (k + 1) × Bool)) :=
+  uniformList_map_labelOfWord_prod (Equiv.ofBijective _ (simIndex_bijective τ hτ)) k
 
 /-! ### The simulated view -/
 

@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Basic
@@ -1082,8 +1081,8 @@ private lemma flipAlgHom_injective : Function.Injective (flipAlgHom (ι := ι) (
   Function.LeftInverse.injective flipAlgHom_involutive
 
 private lemma totalDegree_flipAlgHom_le (p : MvPolynomial ι F) :
-    (flipAlgHom p).totalDegree ≤ p.totalDegree :=
-  totalDegree_aeval_le (fun i => (totalDegree_one_sub_X (R := F) i).le) p
+    (flipAlgHom p).totalDegree ≤ p.totalDegree := by
+  total_degree [flipAlgHom]
 
 private lemma flipAlgHom_boolAxiom (i : ι) :
     flipAlgHom (boolAxiom i : MvPolynomial ι F) = boolAxiom i := by
@@ -1308,9 +1307,8 @@ private lemma exists_mul_subsetSumPoly_eq_descPochhammer_sub [Fintype ι] (r : F
       rw [add_mul, mul_right_comm, hq, hsub]
       simp only [descPochhammer_succ_eval, map_mul, map_sub, map_natCast, S]
       ring
-    · have := totalDegree_subsetSumPoly_le (fun _ : ι => (1 : F)) r
-      rw [add_mul, mul_right_comm, ← C_eq_natCast]
-      total_degree
+    · rw [add_mul, mul_right_comm, ← C_eq_natCast]
+      total_degree [totalDegree_subsetSumPoly_le]
 
 /-- By the Combinatorial Nullstellensatz on `{0, 1} ^ ι`, for any `1 ≤ p`,
 `(∑ Xᵢ)_m - m! * ∑_{|T|=m} (∏_{i ∈ T} Xᵢ) ^ p` is a Boolean-axiom combination of degree at most
@@ -1441,8 +1439,8 @@ private theorem refutableInDegree_two_mul_add_four_of_lt_succ [Fintype ι]
       exact mul_nonneg hc.le (Nat.cast_nonneg _))
     (fun p hp => by
       obtain ⟨T, hT, rfl⟩ := List.mem_map.mp hp
-      have := (mem_powersetCard.mp (Finset.mem_toList.mp hT)).right
-      have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ j + 2 := by total_degree
+      have hTdeg : (∏ i ∈ T, (X i : MvPolynomial ι F)).totalDegree ≤ j + 2 := by
+        total_degree [(mem_powersetCard.mp (Finset.mem_toList.mp hT)).2]
       dsimp only; omega)
     ?_
   rw [Fintype.sum_option]
@@ -1669,8 +1667,8 @@ private lemma knapsackLinearMap_sq_mul_boxProd_nonneg [Fintype ι]
   have hn := two_mul_lt_card_of_bounds hr₁ hr₂
   by_cases hbudget : 2 * (s.totalDegree + S.card) ≤ Fintype.card ι
   · rw [← map_mul_box_prod_pow_two r S hS, ← mul_pow]
-    have : ∀ f ∈ S, f.totalDegree ≤ 1 := fun f hf => (totalDegree_eq_one_of_mem_boxIneqs (hS hf)).le
-    have : (s * ∏ f ∈ S, f).totalDegree ≤ s.totalDegree + S.card := by total_degree
+    have : (s * ∏ f ∈ S, f).totalDegree ≤ s.totalDegree + S.card := by
+      total_degree [fun f (hf : f ∈ S) => (totalDegree_eq_one_of_mem_boxIneqs (hS hf)).le]
     exact knapsackLinearMap_sq_nonneg hr₁ hr₂ _ (by lia)
   · have hs : s.totalDegree = 0 := by lia
     rw [MvPolynomial.totalDegree_eq_zero_iff_eq_C.mp hs, ← map_pow, C_mul', map_smul,

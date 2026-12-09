@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -636,13 +637,9 @@ private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
       rw [hz_kv.card_dom_eq]; exact hz_kv.2.1
     have hgood_prob :
         (1 : ℝ≥0∞) / 2 ≤ (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G := by
-      refine (ENNReal.add_le_add_iff_right (by norm_num : (1 : ℝ≥0∞) / 2 ≠ ⊤)).mp ?_
-      calc (1 : ℝ≥0∞) / 2 + (1 : ℝ≥0∞) / 2
-        _ = (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G +
-              (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure Gᶜ :=
-            (ENNReal.add_halves 1).trans (toOuterMeasure_add_compl_ennreal _ G).symm
-        _ ≤ (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G + (1 : ℝ≥0∞) / 2 :=
-            add_le_add le_rfl (hreh (Dictionary.dom s) hcard_le)
+      have h := Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ G
+        (hreh (Dictionary.dom s) hcard_le)
+      rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at h
     rw [← hlaw_att, PMF.toOuterMeasure_map_apply] at hgood_prob
     refine le_trans hgood_prob (PMF.toOuterMeasure_mono μ_att ?_)
     rintro y ⟨hyG, hy⟩

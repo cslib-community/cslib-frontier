@@ -347,8 +347,7 @@ theorem bwdDiff_iterate_eq_zero_of_natDegree_lt {p : ℝ[X]} {d : ℕ} (hp : p.n
     intro f
     funext y
     simp [_root_.fwdDiff, sub_eq_add_neg, add_comm]
-  have hdeg : (p.comp (-X)).natDegree < d := by
-    rwa [natDegree_comp, natDegree_neg, natDegree_X, mul_one]
+  have hdeg : (p.comp (-X)).natDegree < d := by nat_degree
   apply Polynomial.funext
   intro x
   have hflip := congrFun (hsemi.iterate_right d p.eval) (-x)

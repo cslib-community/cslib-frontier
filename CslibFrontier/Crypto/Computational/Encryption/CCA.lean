@@ -12,15 +12,8 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -254,12 +247,6 @@ public section
 namespace Cslib.Crypto.Encryption
 
 open Probability Turing.MultiTapeTM
-
-attribute [local fun_prop]
-  ComputableInPolyTime.cons'
-  ComputableInPolyTime.listAppend'
-  ComputableInPolyTime.unary_lt'
-  ComputableInPolyTime.bool_and'
 
 private theorem mul_pow_le_of_le {a k b c d : ℕ} (h : a ≤ k * b) :
     c * a ^ d ≤ c * k ^ d * b ^ d := by
@@ -530,18 +517,14 @@ private theorem isPPTOn_run_cca2Phase2Oracle_of_guess {Challenge Out : Type}
             (fun request s => if blocked request.2 challenge then pure ([], s)
               else pure (encSilentOption encOut (decrypt n sk request.2), s)))
           (guess n state challenge)).run ()) := by
-  let EIn := encHandlerCall (encProd encUnary (encProd encBits (encProd encBits encChallenge)))
-    (encFinEnum Unit) (encFinEnum Unit)
-  have : ComputableInPolyTime (fun p => blocked p.2.1.2 p.1.2.2.2) EIn encBool :=
-    hblocked.comp (show ComputableInPolyTime (fun p => (p.2.1.2, p.1.2.2.2)) EIn _ by fun_prop)
   exact hguess.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool × List Bool × Challenge =>
       (caller.1, caller.2.2.1, caller.2.2.2))
     (initial := fun _ => ())
     (resources := fun caller req =>
       (encSilentOption encOut (decrypt caller.1 caller.2.1 req)).length)
-    (by fun_prop) (by fun_prop) (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-    (fun _ _ _ _ _ hresult => by
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (fun _ _ => True) (fun _ => trivial)
+    (by realize_ppt) (fun _ _ _ _ _ hresult => by
       split_ifs at hresult <;> supp_cases hresult <;>
         exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
 
@@ -655,12 +638,10 @@ theorem CCA2AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List Bool}
   choose := by
     have := hadversary.choose.on
     apply IsOraclePPTOn.isOraclePPT
-    dsimp only [CCA2AdversaryOf.restrict, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
-    fun_prop
+    realize_ppt [CCA2AdversaryOf.restrict, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state]
   guess := by
     have := hadversary.guess
-    dsimp only [CCA2AdversaryOf.restrict]
-    fun_prop
+    realize_ppt [CCA2AdversaryOf.restrict]
 
 /-- Unrestricted 1CCA security implies 1CCA security under every polynomial-time admissibility
 predicate. -/

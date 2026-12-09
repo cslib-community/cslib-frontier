@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Ideal $\text{OT}_1^4$, 2-Party Shared Multiplication, and Pairwise $m$-Party Reduction
@@ -1008,10 +1009,7 @@ private theorem uniform_bind_tildeR {m : ℕ} [NeZero m] {α : Type} (ℓ : Fin 
       (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool)).map (fun u =>
         F (r₁ + deltaErase ℓ u)) := by
     intro r₁
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_add_right ((Finset.univ.erase ℓ).restrict (realOut x r₁)),
-        PMF.map_comp]
-    rfl
+    relabel_uniform (· + (Finset.univ.erase ℓ).restrict (realOut x r₁))
   simp_rw [hshift1]
   pmf_hoist (PMF.uniformOfFintype ((i : Finset.univ.erase ℓ) → Bool))
   have hshift2 : ∀ u : (i : Finset.univ.erase ℓ) → Bool,
@@ -1019,9 +1017,7 @@ private theorem uniform_bind_tildeR {m : ℕ} [NeZero m] {α : Type} (ℓ : Fin 
         PMF.pure (F (r₁ + deltaErase ℓ u))) =
       (PMF.uniformOfFintype (OrderedPair m → Bool)).map F := by
     intro u
-    conv_rhs =>
-      rw [← PMF.uniformOfFintype_map_add_right (deltaErase ℓ u), PMF.map_comp]
-    rfl
+    relabel_uniform (· + deltaErase ℓ u)
   simp_rw [hshift2]
   pmf_swap
 
@@ -1060,11 +1056,9 @@ theorem perfectSemiHonestPrivate_multiPartyMul (m : ℕ) [NeZero m] :
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
   have hsum : ∑ i : Fin m, y i = (∑ i : Fin m, (x i).1) * (∑ i : Fin m, (x i).2) :=
     ProbComp.sum_sampleAdditiveShares _ hy
-  conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_add_right (sigmaShift I x), PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype (OrderedPair m → Bool))) (funext fun r => ?_)
+  relabel_uniform (· + sigmaShift I x) with r
   dsimp [F, Function.comp]
-  refine Prod.ext (funext fun i => ?_) ?_
+  refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) ?_)
   · dsimp only
     rw [matrixOfCoins_tildeR_add_sigmaShift I x y r i.property]
   · exact (realOut_tildeR (pivotParty I) x y (r + sigmaShift I x) hsum).symm

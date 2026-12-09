@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.HalfSplit
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
@@ -558,9 +559,8 @@ def feistel1CPAAttack (l₀ r₀ : G) :
 omit [AddGroup G] [Fintype G] in
 /-- `feistel1CPAAttack` makes at most 1 oracle query. -/
 theorem isQueryBounded_feistel1CPAAttack (l₀ r₀ : G) :
-    OracleComp.IsQueryBounded (feistel1CPAAttack l₀ r₀) 1 := by
-  refine ((OracleComp.IsCostBounded.query (l₀, r₀)).bind fun vw =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    OracleComp.IsQueryBounded (feistel1CPAAttack l₀ r₀) 1 :=
+  (OracleComp.IsCostBounded.query (l₀, r₀)).bind_pure
 
 omit [Fintype G] in
 /-- **Every 1-round Feistel network `feistelRoundEquiv f` is accepted with probability `1` by
@@ -637,10 +637,9 @@ def feistel2CPAAttack (l₀ l₁ r₀ : G) :
 omit [Fintype G] in
 /-- `feistel2CPAAttack` makes at most 2 oracle queries. -/
 theorem isQueryBounded_feistel2CPAAttack (l₀ l₁ r₀ : G) :
-    OracleComp.IsQueryBounded (feistel2CPAAttack l₀ l₁ r₀) 2 := by
-  refine ((OracleComp.IsCostBounded.query (l₀, r₀)).bind fun vw₀ =>
-    ((OracleComp.IsCostBounded.query (l₁, r₀)).bind fun vw₁ =>
-      OracleComp.IsCostBounded.pure _ 0)).mono (by omega)
+    OracleComp.IsQueryBounded (feistel2CPAAttack l₀ l₁ r₀) 2 :=
+  (OracleComp.IsCostBounded.query (l₀, r₀)).bind fun _ =>
+    (OracleComp.IsCostBounded.query (l₁, r₀)).bind_pure
 
 omit [Fintype G] in
 /-- **Every 2-round Feistel network `feistelNetwork [f₁, f₂]` is accepted with probability `1` by
@@ -705,9 +704,8 @@ omit [AddGroup G] [Fintype G] in
 /-- `feistel3RepeatedKeyCPAAttack` makes at most 2 oracle queries. -/
 theorem isQueryBounded_feistel3RepeatedKeyCPAAttack (x : G) :
     OracleComp.IsQueryBounded (feistel3RepeatedKeyCPAAttack x) 2 := by
-  refine ((OracleComp.IsCostBounded.query (x, x)).bind fun vw =>
-    ((OracleComp.IsCostBounded.query (vw.2, vw.1)).bind fun lr =>
-      OracleComp.IsCostBounded.pure _ 0)).mono (by omega)
+  refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) (x, x)).bind (m := 1) fun vw => ?_
+  exact (OracleComp.IsCostBounded.query (vw.2, vw.1)).bind_pure
 
 omit [Fintype G] in
 /-- **Over any group of exponent two (`∀ a : G, -a = a`), every repeated-key 3-round Feistel

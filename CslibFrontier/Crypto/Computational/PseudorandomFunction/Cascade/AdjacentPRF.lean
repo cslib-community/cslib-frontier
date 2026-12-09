@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRout
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
@@ -222,11 +223,10 @@ theorem advantage_cascadePrefixHybridGame_succ_eq
       (2 ^ indexBits n : ℕ) * Game.advantage
         (ProbComp.eval (prfRealGame inLen family reduction n))
         (ProbComp.eval (prfIdealGame inLen id reduction n)) := by
-  dsimp only
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
-    succProbability_cascadePrefixHybridGame_succ_eq valid inLen depth count indexBits family
-      adversary n hwidth halign hlength hpf hbudget hcapacity, abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_natCast] using
+      succProbability_cascadePrefixHybridGame_succ_eq valid inLen depth count indexBits family
+        adversary n hwidth halign hlength hpf hbudget hcapacity
 
 /-- Sample a depth with fair bits, then run the sampled child challenge at that depth.
 An unused depth or child index rejects. -/
@@ -343,10 +343,8 @@ theorem advantage_cascade_eq_dyadic
     at hsigned
   rw [← hrealMix, ← hidealMix, eval_cascadePrefixHybridGame_zero,
     eval_cascadePrefixHybridGame_eq_ideal family adversary hcut] at hsigned
-  change _ = (↑(dyadicSize (hops n) * dyadicSize (count n)) : NNReal) * _
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage, hsigned,
-    ← Nat.cast_mul, abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq
+    (by simpa only [NNReal.coe_mul, NNReal.coe_natCast, Nat.cast_mul] using hsigned)
 
 /-- Boneh–Shoup's prefix-free cascade security, [BonehShoup2023], v0.6, Theorem 6.4
 (printed p. 229), on a polynomial-time decidable domain of aligned words with a unary

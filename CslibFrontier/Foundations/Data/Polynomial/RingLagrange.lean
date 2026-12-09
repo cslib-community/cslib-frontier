@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Lagrange interpolation over a commutative ring
@@ -92,17 +93,14 @@ theorem eval_ringBasis_of_ne (hij : i ≠ j) (hj : j ∈ s) : (ringBasis s v i).
 
 theorem natDegree_ringBasis_le (s : Finset ι) (v : ι → R) (i : ι) :
     (ringBasis s v i).natDegree ≤ #(s.erase i) := by
-  refine (natDegree_prod_le _ _).trans
-    ((sum_le_sum fun j _ => ?_).trans_eq (card_eq_sum_ones _).symm)
-  exact (natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _)
+  unfold ringBasis
+  nat_degree
 
 /-- The basis polynomial at a node has degree less than the number of nodes. -/
 theorem degree_ringBasis_lt (hi : i ∈ s) : (ringBasis s v i).degree < #s := by
-  refine (degree_le_natDegree).trans_lt ?_
-  have h := natDegree_ringBasis_le s v i
-  rw [card_erase_of_mem hi] at h
-  have hs : 0 < #s := card_pos.mpr ⟨i, hi⟩
-  exact_mod_cast (show (ringBasis s v i).natDegree < #s by omega)
+  have := natDegree_ringBasis_le s v i
+  nat_degree
+  exact card_erase_lt_of_mem hi
 
 /-- The interpolant has degree less than the number of nodes. -/
 theorem degree_ringInterpolate_lt (r : ι → R) : (ringInterpolate s v r).degree < #s := by

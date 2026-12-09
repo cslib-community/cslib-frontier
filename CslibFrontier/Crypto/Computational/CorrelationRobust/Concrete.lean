@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.CorrelationRobust
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.Operations
@@ -85,25 +86,16 @@ private theorem idealGame_bruteForceAdversary_true_le {m : ℕ} {K L : Type} [Fi
   obtain ⟨s, hs⟩ := (Finset.mem_filter.mp hu).2
   exact Finset.mem_image.mpr ⟨s, Finset.mem_univ _, hs⟩
 
-/-- A real game that always accepts and an ideal game accepting with probability at most `c` have
-advantage at least `1 - c`. -/
-private theorem sub_le_advantage_of_real_eq_pure_true {real ideal : Game} {c : ℝ≥0}
-    (hreal : real = PMF.pure true) (hideal : ideal true ≤ (c : ℝ≥0∞)) :
-    1 - c ≤ Game.advantage real ideal := by
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
-  exact tsub_le_tsub_left
-    (by simpa [Game.succProbability] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hideal) 1
-
 /-- **Universal information-theoretic correlation-robustness lower bound**: every hash `H` has
 advantage at least `1 - |K| / |L| ^ m` against `bruteForceAdversary H`. -/
 theorem sub_le_advantage_bruteForceAdversary {m : ℕ} {K L : Type} [Fintype K] [Nonempty K]
     [Add K] [Fintype L] [Nonempty L] [DecidableEq L] (H : Fin m → K → L) :
     1 - (Fintype.card K : ℝ≥0) / (Fintype.card L : ℝ≥0) ^ m ≤
-      advantage H (bruteForceAdversary H) := by
-  refine sub_le_advantage_of_real_eq_pure_true (realGame_bruteForceAdversary H) ?_
-  rw [ENNReal.coe_div (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)),
-    ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_natCast]
-  exact idealGame_bruteForceAdversary_true_le H
+      advantage H (bruteForceAdversary H) :=
+  Game.tsub_le_advantage_of_le (by simp [realGame_bruteForceAdversary H, Game.succProbability]) <|
+    Game.succProbability_le_iff_apply_true_le.mpr <| by
+      simpa only [ENNReal.coe_div (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)),
+        ENNReal.coe_natCast, ENNReal.coe_pow] using idealGame_bruteForceAdversary_true_le H
 
 /-! ### PPT realization at exponential batch size (`m k = 2 ^ k`) -/
 
@@ -262,18 +254,17 @@ theorem sub_le_advantage_shiftCoherentDistinguisher {hash : List Bool → Bool} 
     simp only [shiftCoherentDistinguisher, ProbComp.eval_pure]
     cases b
     · have hl : (List.ofFn fun j => atLevel hash k (m k) j (t j + s)) =
-          List.ofFn fun j => atLevel hash k (m k) j (t j) := by
-        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-        simp [atLevel, hb]
+          List.ofFn fun j => atLevel hash k (m k) j (t j) :=
+        List.ext_getElem (by simp) fun i h₁ _ => by simp [atLevel, hb]
       simp [hl]
     · have hr : (List.ofFn fun j => atLevel hash k (m k) j (t j + s)) =
-          (List.ofFn fun j => atLevel hash k (m k) j (t j)).map Bool.not := by
-        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-        simp [atLevel, hb]
+          (List.ofFn fun j => atLevel hash k (m k) j (t j)).map Bool.not :=
+        List.ext_getElem (by simp) fun i h₁ _ => by simp [atLevel, hb]
       simp [hr]
-  refine sub_le_advantage_of_real_eq_pure_true hreal ?_
-  rw [ENNReal.coe_div (by positivity), ENNReal.coe_ofNat, ENNReal.coe_pow, ENNReal.coe_ofNat]
-  exact idealGame_shiftCoherentDistinguisher_le hash m k
+  exact Game.tsub_le_advantage_of_le (by simp [hreal, Game.succProbability]) <|
+    Game.succProbability_le_iff_apply_true_le.mpr <| by
+      simpa [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)] using
+        idealGame_shiftCoherentDistinguisher_le hash m k
 
 /-- Any hash whose outputs transform coherently under additive input shifts at infinitely many
 levels fails `CorrelationRobust`: at batch size `2` the advantage of `shiftCoherentDistinguisher`

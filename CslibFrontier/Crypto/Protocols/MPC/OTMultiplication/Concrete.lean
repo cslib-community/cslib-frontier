@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Security and Attacks for OT-Based Multiplication and Beaver Triples
@@ -420,13 +421,11 @@ private theorem eval_beaverEqDistinguisher_uniform (q : ℕ) [NeZero q] :
       tripleFromOTMulOutUniformGame q Finset.univ (beaverEqDistinguisher q) 0 =
         (PMF.uniformOfFintype (ZMod q)).map (fun d => decide (d = 0)) := by
     rw [tripleFromOTMulOutUniformGame,
-      ← PMF.uniformOfFintype_map_equiv (beaverEqSplitEquiv q).symm, PMF.bind_map]
-    simp only [Function.comp_def, hconst, ProbComp.eval_pure]
-    change (PMF.uniformOfFintype ((ZMod q × ZMod q × ZMod q × ZMod q × ZMod q) × ZMod q)).map
-        ((fun d : ZMod q => decide (d = 0)) ∘ Prod.snd) = _
-    rw [← PMF.map_comp, ← PMF.uniformOfFintype_prod]
-    simp only [pmf_norm]
-    exact PMF.bind_const _ _
+      ← PMF.bind_const (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q × ZMod q × ZMod q))
+        ((PMF.uniformOfFintype (ZMod q)).map (fun d => decide (d = 0)))]
+    relabel_uniform (beaverEqSplitEquiv q) with x
+    simpa only [Equiv.symm_apply_apply, Function.comp_apply, ProbComp.eval_pure] using
+      congrArg ProbComp.eval (hconst (beaverEqSplitEquiv q x))
   rw [Game.succProbability, hmap]
   simp [PMF.uniformOfFintype_apply, ZMod.card, ENNReal.toNNReal_inv,
     Cslib.Probability.PMF.map_decide_eq_apply_true (PMF.uniformOfFintype (ZMod q)) 0]

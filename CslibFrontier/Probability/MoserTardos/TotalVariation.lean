@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MoserTardos.Coupling
 import CslibFrontier.Foundations.Probability.InfinitePi
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -181,12 +182,10 @@ private theorem dist_le_measure_ne (μ : Measure Ω) [IsProbabilityMeasure μ] (
   have hω : ∀ s, ω.toOuterMeasure s = μ (F ⁻¹' s) := fun s => by
     rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ (Set.to_countable s).measurableSet,
       Measure.toPMF_toMeasure, Measure.map_apply hF (Set.to_countable s).measurableSet]
-  have h1 : ω.map Prod.fst = p := PMF.ext fun b => by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, hω, hp]
-    rfl
-  have h2 : ω.map Prod.snd = q := PMF.ext fun b => by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply, hω, hq]
-    rfl
+  have h1 : ω.map Prod.fst = p := PMF.ext fun b =>
+    (PMF.map_apply_eq_toOuterMeasure ω Prod.fst b).trans ((hω _).trans (hp b).symm)
+  have h2 : ω.map Prod.snd = q := PMF.ext fun b =>
+    (PMF.map_apply_eq_toOuterMeasure ω Prod.snd b).trans ((hω _).trans (hq b).symm)
   rw [← h1, ← h2]
   refine (PMF.dist_map_map_le ω Prod.fst Prod.snd).trans_eq ?_
   rw [hω]

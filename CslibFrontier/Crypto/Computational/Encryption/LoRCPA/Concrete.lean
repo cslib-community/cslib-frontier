@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -230,15 +230,7 @@ counterexample (`pk = []`, `sk = []`). -/
 theorem isPPTOn_leakyBitEncrypt (k : ℕ) :
     IsPPTOn (encKeyedInput encBool) encBits
       (fun p : ℕ × List Bool × Bool => leakyBitEncrypt k p.1 p.2.1 p.2.2) := by
-  have hsample : IsPPTOn (encKeyedInput encBool) encBits
-      (fun _ : ℕ × List Bool × Bool => BitString.sampleList k) :=
-    Cslib.Probability.isPPTOn_sampleList.preprocess (ComputableInPolyTime.const k)
-  have hcb : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × List Bool =>
-        if p.2 == List.replicate k false then [p.1.2.2] else [])
-      (encProd (encKeyedInput encBool) encBits) encBits := by
-    polytime
-  simpa only [leakyBitEncrypt, bind_pure_comp, Function.comp_def] using hsample.map_with hcb
+  realize_ppt [leakyBitEncrypt]
 
 private theorem eval_leakyBitEncrypt_eq_finFun (k : ℕ) (n : ℕ) (pk : List Bool) (b out : Bool)
     (next : List Bool → PMF Bool) :
@@ -319,15 +311,9 @@ outputs `true` iff `[true]` appears in the ciphertext transcript. -/
 
 /-- Uniform strict PPT certificate for `lorAnyLeakAdversary`. -/
 theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdversary where
-  start := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
-  query := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
-  guess := by
-    dsimp only [lorAnyLeakAdversary]
-    ppt
+  start := by realize_ppt [lorAnyLeakAdversary]
+  query := by realize_ppt [lorAnyLeakAdversary]
+  guess := by realize_ppt [lorAnyLeakAdversary]
   state_growth := ⟨fun _ => 0, .const 0, fun _ _ _ _ h => by
     supp_cases h [lorAnyLeakAdversary]
     simp⟩

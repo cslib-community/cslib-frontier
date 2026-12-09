@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.NoP
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.Probability.LogisticCentering
 public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -504,13 +505,9 @@ private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
   have hM : biasRange d = 100 * m := rfl
   -- `e^{-M/8} ≤ (2d)^{-3}`.
   have hexp : Real.exp (-biasRange d / 8) ≤ 1 / (8 * (d : ℝ) ^ 3) := by
-    have h1 : Real.exp (-biasRange d / 8) ≤ Real.exp (-(3 * m)) :=
-      Real.exp_le_exp.mpr (by rw [hM]; linarith)
-    have h2 : Real.exp (-(3 * m)) = 1 / (8 * (d : ℝ) ^ 3) := by
-      rw [Real.exp_neg, show 3 * m = m * 3 by ring, Real.exp_mul, Real.exp_log (by positivity)]
-      rw [show ((2 * (d : ℝ)) ^ (3 : ℝ)) = (2 * d) ^ (3 : ℕ) by norm_cast]
-      field_simp; ring
-    linarith
+    refine (Real.exp_le_exp.mpr (show -biasRange d / 8 ≤ -((3 : ℕ) * Real.log (2 * d)) by
+      rw [hM]; cast_linarith)).trans_eq ?_
+    rw [Real.exp_neg_natCast_mul_log 3 (by positivity : (0 : ℝ) < 2 * d)]; ring
   have hM1 : 1 ≤ biasRange d ^ 2 := by rw [hM]; nlinarith
   have h1 : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤ 108 / (d : ℝ) ^ 3 := by
     have h1a : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤
@@ -564,12 +561,9 @@ private theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
     linarith
   -- `d e^{-M} ≤ 1/2`.
   have hexp : (d : ℝ) * Real.exp (-biasRange d) ≤ 1 / 2 := by
-    have h1 : Real.exp (-biasRange d) ≤ Real.exp (-Real.log (2 * d)) :=
-      Real.exp_le_exp.mpr (by rw [hM]; linarith)
-    rw [Real.exp_neg (Real.log (2 * (d : ℝ))), Real.exp_log (by positivity)] at h1
-    calc (d : ℝ) * Real.exp (-biasRange d) ≤ (d : ℝ) * (2 * (d : ℝ))⁻¹ :=
-          mul_le_mul_of_nonneg_left h1 hdpos.le
-      _ = 1 / 2 := by field_simp
+    rw [show -biasRange d = -(1 * biasRange d) by ring]
+    exact Real.mul_exp_neg_le_of_log le_rfl hdpos one_pos (by norm_num)
+      (by rw [div_one, show (d : ℝ) / (1 / 2) = 2 * d by ring, hM]; linarith)
   have hJ' : (J : ℝ) ≤ 1.45 * Real.log d + 1 := by
     have : Real.log d / Real.log 2 ≤ 1.45 * Real.log d := by
       rw [div_le_iff₀ (by linarith)]; nlinarith

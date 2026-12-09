@@ -23,6 +23,7 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Product
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -714,15 +715,8 @@ theorem abs_expect_sub_le_mul_dist {α : Type*} [Fintype α] (μ ν : PMF α) (h
   have hsub :
       (∑ x : α, (μ x).toReal * h x) - ∑ x : α, (ν x).toReal * h x =
         (∑ x : α, (μ x).toReal * (h x - B / 2)) - ∑ x : α, (ν x).toReal * (h x - B / 2) := by
-    have hsumμ : ∑ x : α, (μ x).toReal = 1 := Cslib.Probability.PMF.sum_toReal μ
-    have hsumν : ∑ x : α, (ν x).toReal = 1 := Cslib.Probability.PMF.sum_toReal ν
-    have h1 : ∑ x : α, (μ x).toReal * (h x - B / 2) =
-        (∑ x : α, (μ x).toReal * h x) - B / 2 := by
-      simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hsumμ, one_mul]
-    have h2 : ∑ x : α, (ν x).toReal * (h x - B / 2) =
-        (∑ x : α, (ν x).toReal * h x) - B / 2 := by
-      simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hsumν, one_mul]
-    linarith
+    simp only [mul_sub, Finset.sum_sub_distrib, Cslib.Probability.PMF.sum_toReal_mul_const,
+      sub_sub_sub_cancel_right]
   have hbound : ∀ x : α, |h x - B / 2| ≤ B / 2 := fun x ↦
     abs_le.2 ⟨by linarith [h0 x], by linarith [hB x]⟩
   have hstep := Cslib.Probability.PMF.abs_sum_mul_sub_le μ ν (fun x ↦ h x - B / 2) hbound
