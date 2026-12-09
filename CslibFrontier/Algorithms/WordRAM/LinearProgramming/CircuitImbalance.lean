@@ -2034,14 +2034,10 @@ private theorem exec_bareissColBody_none {w : ℕ}
   · intro i hi j hj
     have hoff := tbl_offset_lt hi hj
     rw [hst_eq]
-    update_simp
-    rw [hy2_mem]
-    exact hy_tbl i hi j hj
+    update_simp using (congrFun hy2_mem _).trans (hy_tbl i hi j hj)
   · intro r hr
     rw [hst_eq]
-    update_simp
-    rw [hy2_mem]
-    exact hy_used r hr
+    update_simp using (congrFun hy2_mem _).trans (hy_used r hr)
   · intro c hc
     wram_simp [Data.write_mem, hst_eq, hy2_mem]
     rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | rfl

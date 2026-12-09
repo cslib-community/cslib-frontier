@@ -1096,9 +1096,8 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
         · rw [List.getElem_append_left hil]
           update_simp using hmem_p i hil
         · obtain rfl : i = (pfx k).length := by simp at hi; omega
-          rw [List.getElem_append_right le_rfl]
+          simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_cons_zero]
           update_simp
-          simp [vk]
     · intro v₃ m₃ _ ⟨hmlow, _, hmem_p⟩
       wram_exec *
       have hinit_inv : RTFInv (defaultAdj inst.n) (initRTF inst) :=

@@ -389,7 +389,8 @@ theorem prefixCode_exec {w : ℕ} (p : List ℕ) (hw : Fits w (2 * p.length + 1)
       have hpat₁ : Block.HoldsList 1 p
           (Function.update (Data.init p : Data 15).mem (p.length + 1) p.length) := by
         ram_keep hpat_init
-      refine ⟨by omega, ⟨by rw [hy_mem_fr (p.length + 1) (Or.inl (by omega))]; update_simp,
+      refine ⟨by omega,
+        ⟨(hy_mem_fr (p.length + 1) (Or.inl (by omega))).trans (by update_simp),
           by simpa only [Nat.add_assoc] using hy_pi⟩,
         hw.of_le (by omega), by ram_keep hpat₁ using hy_mem_fr⟩
     · ram_keep hpat_init

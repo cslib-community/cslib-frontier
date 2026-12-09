@@ -241,15 +241,11 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     rw [hg0] at hx₄hp hext₄ hx₄opt
     rw [hg1] at hx₄opt
     set y := x₄.set (mGetCurPtr rOrd) (x₄.regs (mGetZeroReg rOrd))
-    have h0ne7 : (0 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
-    have h1ne7 : (1 : Fin (11 + rOrd)) ≠ mGetCurPtr rOrd := by fin_get
     have hy_keep : ∀ j : Fin (11 + rOrd), j ≠ mGetCurPtr rOrd → y.regs j = x₄.regs j :=
       fun j hj => by simp [y, Function.update_of_ne hj]
     refine ⟨y, hx₃.seq (hx₄.seq Exec.copy), by simp [y, hx₄hp, h0x₃],
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7, h0x₃, hx₃m]
-        using hext₄,
-      by simpa only [y, Data.set_regs, Data.set_mem, Function.update_of_ne h0ne7,
-        Function.update_of_ne h1ne7] using hx₄opt,
+      by update_simp [y, mGetCurPtr] using h0x₃ ▸ hx₃m ▸ hext₄,
+      by update_simp [y, mGetCurPtr] using hx₄opt,
       by simp [y, hg7, hg4, (hx₄r 4 (by fin_get) (by fin_get) (by fin_get)).trans
         ((hx₃r 4 (by fin_get) (by fin_get)).trans hzero)],
       fun j hj => ?_⟩
@@ -396,10 +392,7 @@ private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B
     simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.add_zero,
       Matrix.cons_val_zero] at h0
     have hx₁k0 : ValRep BRep (x₁.regs 0) x₁.mem k k₀ (x₁.regs 8) := by
-      simp only [x₁, Data.set_regs, Data.set_mem,
-        Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetNodeK rOrd),
-        ← hg8, Function.update_self, hg7, h0]
-      exact hk0Rep
+      update_simp [x₁, mGetNodeK] using hg7 ▸ h0 ▸ hk0Rep
     have hx₁keep : ∀ j : Fin (11 + rOrd), j ≠ 8 → x₁.regs j = x.regs j := fun j hj => by
       simp [x₁, Function.update_of_ne (by rwa [hg8] : j ≠ mGetNodeK rOrd)]
     obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ :=

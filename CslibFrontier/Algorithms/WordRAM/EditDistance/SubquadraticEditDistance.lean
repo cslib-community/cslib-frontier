@@ -2200,18 +2200,13 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
       (blockTransition (t := t) (decodeSym σ hσ uC) (decodeSym σ hσ vC)
         (decodeDiff hInC) (decodeDiff vInC)).hOut c := fun c => by
     have := c.isLt
-    update_simp
-    exact hbuf₃ c
+    update_simp using hbuf₃ c
   wram_call (exec_packBufHCode hσ hw _ (blockTransition_hOut_le_two _ _ _ _) (by struct_frame hslay)
-      (by
-        wram_simp [Data.write_mem]
-        exact hs4_buf)) framed with v₅ m₅ ⟨hm₅, hhOut₅⟩
+      (by update_simp using hs4_buf)) framed with v₅ m₅ ⟨hm₅, hhOut₅⟩
   wram_exec * [hslay.baseTH, hslay.one, hidx_eq, hhOut₅]
-  refine ⟨by wram_simp, fun a ha => ?_, fun j hj => ?_⟩
-  · wram_simp [Data.write_mem, hm₅]
-    update_simp
-    rw [hout₃ a (by omega), hout₂ a (by omega)]
-    exact hsin a ha
+  refine ⟨by wram_simp, fun a ha => by
+      update_simp [hm₅] using (hout₃ a (by omega)).trans ((hout₂ a (by omega)).trans (hsin a ha)),
+    fun j hj => ?_⟩
   · wram_simp [Data.write_mem, hm₅]
     by_cases hji : j = idx
     · subst hji
@@ -2372,14 +2367,13 @@ private theorem exec_packBlocksCode {σ m n w B N baseAddr : ℕ}
       exact WP.of_execWithin hez ⟨le_rfl, h7, h1, by wram_simp [h2], h3, h4, h5, h6⟩
     · intro _ _ _ ⟨hl2, hs2_mem, hs2_idx, _, _, hs2_out⟩
       wram_exec * [hbase _ hl2, hl2.one, hs2_idx, hs2_out]
-      refine ⟨by wram_simp, by struct_frame hl2, fun a ha => ?_, fun idx' hidx' => ?_⟩
-      · wram_simp [Data.write_mem, hs2_mem]
+      refine ⟨by wram_simp, by struct_frame hl2,
+        fun a ha => by update_simp using (congrFun hs2_mem a).trans (hslow a ha),
+        fun idx' hidx' => ?_⟩
+      by_cases heq : idx' = idx
+      · subst heq
         update_simp
-        exact hslow a ha
-      · wram_simp [Data.write_mem, hs2_mem]
-        by_cases heq : idx' = idx
-        · subst heq; update_simp
-        · update_simp; exact hsblk idx' (by omega)
+      · update_simp using (congrFun hs2_mem _).trans (hsblk idx' (by omega))
   · intro _ _ _ ⟨hylay, hylow, hyblk⟩
     exact ⟨by wram_simp; dsimp only [t]; omega, hylay, hylow, hyblk⟩
 
@@ -2515,14 +2509,11 @@ private theorem exec_initHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
     wram_simp at hq_eq hslow hsh
     have : q + 1 ≤ colBlocks (blockSize σ m n) n := hq
     wram_exec * [initHBody, hlay.baseH, hlay.one, hq_eq]
-    refine ⟨by wram_simp, fun a ha => ?_, fun q' hq' => ?_⟩
-    · wram_simp [Data.write_mem]
+    refine ⟨by wram_simp, fun a ha => by update_simp using hslow a ha, fun q' hq' => ?_⟩
+    by_cases hqq : q' = q
+    · subst hqq
       update_simp
-      exact hslow a ha
-    · wram_simp [Data.write_mem]
-      by_cases hqq : q' = q
-      · subst hqq; update_simp
-      · update_simp; exact hsh q' (by omega)
+    · update_simp using hsh q' (by omega)
   · intro _ _ _ ⟨hylow, hyh⟩
     have hQ : colBlocks (blockSize σ m n) n ≤ n := colBlocks_le ht_pos
     refine ⟨?_, by struct_frame hlay, hylow, hyh⟩

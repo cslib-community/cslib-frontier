@@ -815,7 +815,7 @@ private def parseArgs (args : Array Term) :
   `step_mem : ∀ x, (stepData x).mem = ...`), and supplies arithmetic hints `h₁` to `StrideOmega`.
 * `update_simp [...] at h₁ h₂ ⊢` rewrites in the named hypotheses and/or the goal.
 * `update_simp [...] using e` simplifies both the goal and `e`'s type and closes the goal with
-  `e`. -/
+  `e`, exposing any explicit `?_` holes in `e` as subgoals. -/
 syntax (name := updateSimp)
   "update_simp" (" [" term,* "]")? (ppSpace Lean.Parser.Tactic.location)? (" using " term)? : tactic
 
@@ -831,37 +831,51 @@ private def mkConfig (args : Option (Syntax.TSepArray `term ",")) : TacticM Conf
 elab_rules : tactic
   | `(tactic| update_simp $[[$_args,*]]? $_loc:location using $_e) =>
     throwError "update_simp: `at` and `using` cannot be combined"
-  | `(tactic| update_simp $[[$args,*]]? using $e) => do
+  | `(tactic| update_simp $[[$args,*]]? using $e) => focus do
     let cfg ← mkConfig args
     let g ← getMainGoal
     g.withContext do
       let target ← instantiateMVars (← g.getType)
       let r ← simpProp cfg target
       let g' ← if r.expr != target then applySimpResultToTarget g target r else pure g
+      replaceMainGoal [g']
       g'.withContext do
         let target' ← instantiateMVars (← g'.getType)
+        let mvarCounterSaved := (← getMCtx).mvarCounter
+        let runElab (expected? : Option Expr) : TacticM Expr := do
+          let savedMsgs ← Core.getMessageLog
+          Core.resetMessageLog
+          let v ← try
+            let v ← withoutRecover <| Term.withoutErrToSorry <|
+              match expected? with | none => elabTerm e none | some ty => elabTermEnsuringType e ty
+            withoutRecover <| Term.synthesizeSyntheticMVarsNoPostponing
+            instantiateMVars v
+          catch ex => Core.setMessageLog savedMsgs; throw ex
+          let newMsgs ← Core.getMessageLog
+          Core.setMessageLog savedMsgs
+          if newMsgs.hasErrors then
+            throwError ((newMsgs.toList.find? (·.severity == .error)).map (·.data)
+              |>.getD m!"update_simp using: failed to elaborate term")
+          Core.setMessageLog (savedMsgs ++ newMsgs)
+          return v
         let saved ← saveState
-        let eVal ← try
-          let v ← Term.withoutErrToSorry <| elabTerm e none
-          Term.synthesizeSyntheticMVarsUsingDefault
-          pure v
-        catch _ =>
-          saved.restore
-          let v ← elabTermEnsuringType e target'
-          Term.synthesizeSyntheticMVarsUsingDefault
-          pure v
+        let eVal ← try runElab none catch _ => saved.restore; runElab (some target')
         let eTy ← instantiateMVars (← inferType eVal)
         let rE ← simpProp cfg eTy
-        let eVal' ← match rE.proof? with
-          | some h => mkEqMP h eVal
-          | none => pure eVal
+        let eVal' ← match rE.proof? with | some h => mkEqMP h eVal | none => pure eVal
         let eTy' ← instantiateMVars (← inferType eVal')
-        if ← isDefEq eTy' target' then
-          g'.assign eVal'
-          replaceMainGoal []
-        else
+        unless (← isDefEq eTy' target') do
           throwError "update_simp using: term has simplified type{indentExpr eTy'}\n\
             expected{indentExpr target'}"
+        let eVal' ← instantiateMVars eVal'
+        let fresh ← (← filterOldMVars (← getMVars eVal') mvarCounterSaved).toList.filterM fun m =>
+          return !(← m.isAssigned) && !(← Term.isLetRecAuxMVar m)
+        if ← fresh.anyM fun m => return (← m.getKind).isNatural then
+          throwError "update_simp using: term has unassigned placeholder(s)"
+        tagUntaggedGoals (← g'.getTag) `update_simp fresh
+        unless (← g'.checkedAssign eVal') do
+          throwTacticEx `update_simp g' m!"attempting to close the goal using{indentExpr eVal'}"
+        replaceMainGoal fresh
   | `(tactic| update_simp $[[$args,*]]? $(loc)?) => do
     let cfg ← mkConfig args
     let loc := expandOptLocation (Lean.mkNullNode (loc.toArray.map (·.raw)))

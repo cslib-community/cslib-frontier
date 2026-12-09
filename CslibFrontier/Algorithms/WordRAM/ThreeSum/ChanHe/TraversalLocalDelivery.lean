@@ -134,8 +134,7 @@ theorem localDeliveryState_heavy_base (x : Data 128) (j : Fin 3) :
 theorem localDeliveryState_preserves (x : Data 128) (i : Fin 128)
     (hh : i ≠ heap) (ht : i ≠ temporary)
     (hi : i.val < 88 ∨ 96 ≤ i.val) : (localDeliveryState x).regs i = x.regs i := by
-  dsimp only [localDeliveryState]
-  update_simp [packed, endpoint, heavyLength, heavyBase]
+  update_simp [localDeliveryState, packed, endpoint, heavyLength, heavyBase]
 
 /-- Every arithmetic result fits below the actual allocation endpoint. -/
 theorem deliverLocal_exec {w : ℕ} (x : Data 128)

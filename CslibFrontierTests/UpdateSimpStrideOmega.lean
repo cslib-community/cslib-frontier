@@ -348,6 +348,30 @@ example (c : Code .standard 4) (x : Data 4) (v : Fin 4 → ℕ) (m : ℕ → ℕ
     ((Data.havoc c x v m).write (a + 1) 9).mem a = 5 ∧ P ((Data.havoc c x v m).set 0 7).mem := by
   refine ⟨by update_simp using hm, by update_simp using hP⟩
 
+-- `let`-wrapped structure projection push (`reduceProj?` `.letE` branch)
+private def letWrappedData (x : Data 4) : Data 4 :=
+  let a := x.set 0 10; a.set 1 20
+
+-- `let`-wrapped projection push and `update_simp using` elaboration (`⟨...⟩`, `.inl`, `at`+`using`,
+-- `try` / `fail_if_success` recovery, explicit `?_` subgoals, and `_` rejection)
+example (x : Data 4) (i : Fin 4) (_ : 2 ≤ i.val) (a : ℕ) (h1 : x.mem a = 5) (h2 : x.regs 0 = 7)
+    (ha : a < 5) (hp : ∀ k, k < 5 → x.mem k = 5) (hbad : a = 99) :
+    (letWrappedData x).regs i = x.regs i ∧
+      ((x.write (a + 1) 9).mem a = 5 ∧ (x.set 1 3).regs 0 = 7) ∧
+      ((x.write (a + 1) 9).mem a = 5 ∨ False) ∧
+      (x.write (a + 1) 9).mem a = 5 ∧ (x.write (a + 1) 9).mem a = 5 := by
+  refine ⟨by update_simp [letWrappedData], ?_, ?_, ?_, ?_⟩
+  · fail_if_success update_simp at h1 using h1
+    try update_simp using ⟨hbad, hbad⟩
+    update_simp using ⟨h1, h2⟩
+  · fail_if_success update_simp using .inl hbad
+    update_simp using .inl h1
+  · fail_if_success update_simp using hp a _
+    update_simp using hp a ?_
+    exact ha
+  · update_simp using ?_
+    exact h1
+
 -- Outer metavariable safety: `tryDecide?` and `tryFinValNe?` never assign outer mvars
 example (r : ℕ) (f2 : Fin 2 → ℕ) (f : Fin (r + 5) → ℕ) (b : Fin r) (v : ℕ) :
     ∃ x : ℕ, Function.update f2 0 v 1 = f2 1 ∧

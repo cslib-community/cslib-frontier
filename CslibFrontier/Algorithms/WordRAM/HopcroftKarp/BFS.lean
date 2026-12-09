@@ -149,10 +149,9 @@ private theorem exec_markMLCode {w bOff : ℕ} {inst : SparseInstance}
     cases hmv : vget mate rv with
     | none =>
       wram_exec * [encodeOptFin, hb₁.hrm, hb₁.hzero, hb₁.hone]
-      refine ⟨by wram_simp [hidx], fun u => by
-          simpa only [htk, List.foldl_append, List.foldl_cons, List.foldl_nil, hkMarkStep, hmv]
-            using (by update_simp using hm u : _),
-        by update_simp using hf⟩
+      refine ⟨by wram_simp [hidx], fun u => ?_, by update_simp using hf⟩
+      simpa only [Data.set_mem, Data.havoc_mem, htk, List.foldl_append, List.foldl_cons,
+        List.foldl_nil, hkMarkStep, hmv] using hm u
     | some w₀ =>
       have hwlt := w₀.isLt
       wram_exec * [encodeOptFin, hb₁.hrm, hwlt, hb₁.hbML, hb₁.hone]
