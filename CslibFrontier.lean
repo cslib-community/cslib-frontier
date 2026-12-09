@@ -1501,6 +1501,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandTables
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
+public import CslibFrontier.Tactic.RealLog
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Invariant
 public import CslibFrontier.Computability.BlumComplexity.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
