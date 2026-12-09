@@ -20,11 +20,10 @@ Exercises the public surface of
    `vamosV6Access`, together with boundary membership checks matching the five circuit non-bases
    of `V_8` (e.g., `{2, 3, 6}` is authorized in `V_1` while `{0, 1, 6}` is unauthorized, and
    `{0, 1, 3}` is authorized in `V_6` while `{0, 1, 4, 5}` is unauthorized).
-2. Non-Shannon bounds on almost-entropic realizations (`19 / 17` on `V_6`, `9 / 8` on `V_1`,
-   uniform `19 / 17` across all ports `vamosPortAccess σ`) and Seymour non-ideality separating
-   `vamosRankVec` (polymatroidally ideal) from `AlmostEntropicCone 8`.
+2. Seymour non-ideality separating `vamosRankVec` (polymatroidally ideal) from
+   `AlmostEntropicCone 8` across both ports.
 3. Concrete `AccessScheme` share-alphabet lower bounds for 1-bit uniform secrets (`ZMod 2`) on
-   `vamosV6Access` and `vamosV1Access`.
+   `vamosV6Access` (via `AccessScheme.vamosPortAccess_exists_large_share`) and `vamosV1Access`.
 -/
 
 set_option linter.privateModule false
@@ -63,14 +62,6 @@ example :
     fun halm => hnot1 vamosRankVec halm h1,
     hnot1, fun _ halm => vamosPortAccess_not_ideal_almostEntropic (Equiv.swap 2 7) halm⟩
 
-/-- Every port `vamosPortAccess σ` of `V_8` satisfies `19 / 17 ≤ shareRatio`, and `vamosV1Access`
-satisfies the sharper `9 / 8 ≤ shareRatio` bound. -/
-example (σ : Equiv.Perm (Fin 8)) {h : Finset (Fin 8) → ℝ} (halm : h ∈ AlmostEntropicCone 8)
-    (hss : IsSecretSharingPolymatroid (vamosPortAccess σ) h) :
-    (19 : ℝ) / 17 ≤ shareRatio (by decide : 0 < 7) h ∧
-      infoRate (by decide : 0 < 7) h ≤ 17 / 19 :=
-  vamosPortAccess_shareRatio_ge σ halm hss
-
 /-- Concrete `AccessScheme` alphabet lower bound on `V_6` for a uniform 1-bit secret (`ZMod 2`):
 some participant must have `Real.logb 2 (Fintype.card (Share i)) ≥ 19 / 17`. -/
 example {Key : Type} {Share : Fin 7 → Type} [∀ i, Fintype (Share i)]
@@ -82,7 +73,7 @@ example {Key : Type} {Share : Fin 7 → Type} [∀ i, Fintype (Share i)]
     rw [entropy_uniform]
     norm_num [ZMod.card]
   obtain ⟨i, hi⟩ :=
-    scheme.vamosV6_exists_large_share hacc hP (by linarith : 0 < entropy _)
+    scheme.vamosPortAccess_exists_large_share (Equiv.swap 2 7) hacc hP (by linarith : 0 < entropy _)
   refine ⟨i, ?_⟩
   simpa [hS] using hi
 
