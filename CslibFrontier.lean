@@ -7193,7 +7193,6 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeE
 public import CslibFrontier.Computability.Complexity.ExplicitRamsey.FranklWilson
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingAgreement
-public import CslibFrontier.MachineLearning.OnlineLearning.BernsteinOnlineToBatch
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateDerivative
 public import CslibFrontier.Foundations.Data.Nat.PairIdx
 public import CslibFrontier.Crypto.Computational.DictionarySearch
