@@ -118,10 +118,9 @@ variable {N d : ℕ} {s₀ s₁ : Fin N → Fin d → ℝ} {a σsq : ℝ}
 be the signal `s_b j` plus Gaussian noise with covariance matrix `K j` in trace `j`, independent
 across traces, where `K j - σsq I` is positive semidefinite and `0 < σsq` (the noise may be
 correlated between the samples of a trace). If the signals differ by at most `a` per trace in
-Euclidean norm, every measurable test has advantage at most `√(N a² / (4 σsq))`. -/
+Euclidean norm, every test has advantage at most `√(N a² / (4 σsq))`. -/
 theorem abs_measureReal_pi_multivariateGaussian_sub_le (hσ : 0 < σsq)
-    (hK : ∀ j, (K j - σsq • 1).PosSemidef) (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2)
-    (hA : MeasurableSet A) :
+    (hK : ∀ j, (K j - σsq • 1).PosSemidef) (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ a ^ 2) :
     |(Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) (K j)).map ofLp).real A -
         (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ j)) (K j)).map ofLp).real A| ≤
       √(N * a ^ 2 / (4 * σsq)) := by
@@ -135,6 +134,6 @@ theorem abs_measureReal_pi_multivariateGaussian_sub_le (hσ : 0 < σsq)
     simp_rw [map_ofLp_multivariateGaussian_eq_pi_conv _ v (hK' _)]
     exact pi_conv _ _
   rw [hlaw, hlaw]
-  exact abs_measureReal_pi_gaussianReal_conv_sub_le ρ hσ hv.ge hs hA
+  exact abs_measureReal_pi_gaussianReal_conv_sub_le ρ hσ hv.ge hs
 
 end Cslib.Probability

@@ -25,7 +25,7 @@ namespace Cslib.Probability.CovarianceFloorTest
 /-- Two correlated samples per trace with covariance `[[2, 1], [1, 2]]` and floor `σ² = 1`:
 `25` traces whose means differ by at most `1/10` per trace give advantage at most `1/4`. -/
 example {s₀ s₁ : Fin 25 → Fin 2 → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s₁ j k) ^ 2 ≤ (1 / 10) ^ 2)
-    {A : Set (Fin 25 → Fin 2 → ℝ)} (hA : MeasurableSet A) :
+    {A : Set (Fin 25 → Fin 2 → ℝ)} :
     |(Measure.pi fun j => (multivariateGaussian (toLp 2 (s₀ j)) !![2, 1; 1, 2]).map ofLp).real A -
         (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ j)) !![2, 1; 1, 2]).map ofLp).real
           A| ≤
@@ -37,7 +37,7 @@ example {s₀ s₁ : Fin 25 → Fin 2 → ℝ} (hs : ∀ j, ∑ k, (s₀ j k - s
       fin_cases i <;> fin_cases j <;> norm_num [vecMulVec]
     rw [h]
     exact posSemidef_vecMulVec_self_star _
-  refine (abs_measureReal_pi_multivariateGaussian_sub_le one_pos (fun _ => hK) hs hA).trans_eq ?_
+  refine (abs_measureReal_pi_multivariateGaussian_sub_le one_pos (fun _ => hK) hs).trans_eq ?_
   rw [show ((25 : ℕ) : ℝ) * (1 / 10) ^ 2 / (4 * 1) = (1 / 4) ^ 2 by norm_num]
   exact Real.sqrt_sq (by norm_num)
 
