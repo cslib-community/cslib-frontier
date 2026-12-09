@@ -12,13 +12,11 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSri
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.TypeStar
-import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # Godsil Path Trees, Heilmann–Lieb Real-Rootedness, and Strict Bipartite Ramanujan `2`-Lifts
@@ -83,30 +81,6 @@ namespace Cslib.InterlacingFamilies
 
 open Finset Matrix Polynomial
 open scoped BigOperators
-
-private theorem image_map_mem_matchingsFinset_gsr {V₁ V₂ : Type*} [Fintype V₁] [DecidableEq V₁]
-    [Fintype V₂] [DecidableEq V₂] {G₁ : SimpleGraph V₁} {G₂ : SimpleGraph V₂}
-    [DecidableRel G₁.Adj] [DecidableRel G₂.Adj]
-    (f : V₁ → V₂) (hf_inj : Function.Injective f)
-    (hf_adj : ∀ {a b}, G₁.Adj a b → G₂.Adj (f a) (f b))
-    {M : Finset (Sym2 V₁)} (hM : M ∈ Cslib.Ramanujan.matchingsFinset G₁) :
-    M.image (Sym2.map f) ∈ Cslib.Ramanujan.matchingsFinset G₂ := by
-  obtain ⟨hsub, hdisj⟩ := (Cslib.Ramanujan.mem_matchingsFinset G₁).mp hM
-  refine (Cslib.Ramanujan.mem_matchingsFinset G₂).mpr ⟨?_, ?_⟩
-  · intro e he
-    obtain ⟨e', he', rfl⟩ := Finset.mem_image.mp he
-    have hadj := SimpleGraph.mem_edgeFinset.mp (hsub he')
-    rw [← Sym2.mk_fst_out_snd_out e'] at hadj ⊢
-    exact SimpleGraph.mem_edgeFinset.mpr (hf_adj hadj)
-  · intro e₁ he₁ e₂ he₂ hne w ⟨hw1, hw2⟩
-    obtain ⟨e₁', he₁', rfl⟩ := Finset.mem_image.mp he₁
-    obtain ⟨e₂', he₂', rfl⟩ := Finset.mem_image.mp he₂
-    obtain ⟨w₁, hw₁, rfl⟩ := Sym2.mem_map.mp hw1
-    obtain ⟨w₂, hw₂, hw2eq⟩ := Sym2.mem_map.mp hw2
-    have hw12 : w₁ = w₂ := hf_inj hw2eq.symm
-    subst hw12
-    exact hdisj _ he₁' _ he₂' (fun h => hne (congrArg (Sym2.map f) h)) w₁ ⟨hw₁, hw₂⟩
-
 
 /-! ### Section 1: Computable Godsil Path Tree `T_u(G)` -/
 
@@ -890,10 +864,10 @@ private theorem matchingPoly_eq_prod_fibers {V ι : Type*} [Fintype V] [Decidabl
         ?_ ?_ ?_ ?_).symm
       · rintro ⟨M₁, M₂⟩ hP
         have h1 := (Cslib.Ramanujan.mem_matchingsFinset G_all).mp
-          (image_map_mem_matchingsFinset_gsr emb_a emb_a.injective (G₂ := G_all)
+          (Cslib.Ramanujan.image_map_mem_matchingsFinset emb_a emb_a.injective (G₂ := G_all)
             (fun h => h) (mem_product.mp hP).left)
         have h2 := (Cslib.Ramanujan.mem_matchingsFinset G_all).mp
-          (image_map_mem_matchingsFinset_gsr emb_s emb_s.injective (G₂ := G_all)
+          (Cslib.Ramanujan.image_map_mem_matchingsFinset emb_s emb_s.injective (G₂ := G_all)
             (fun h => h) (mem_product.mp hP).right)
         refine (Cslib.Ramanujan.mem_matchingsFinset G_all).mpr
           ⟨Finset.union_subset h1.left h2.left, ?_⟩
@@ -2022,72 +1996,8 @@ private theorem interlaces_X_sub_C_mul_sub_sum :
               dsimp only [pts]
               rw [ite_eq_right hj0, ite_eq_right hj_lt, hjeq, Nat.sub_self, pow_zero, one_mul]
               exact hU_pos_ev
-        have hex_xi : ∀ j : Fin (m + 1),
-            ∃ ξ ∈ Set.Ioo (pts j.castSucc) (pts j.succ), P.eval ξ = 0 := by
-          intro j
-          have hlt := hpts_strict (Fin.castSucc_lt_succ (i := j))
-          have hs1 := hpts_sign j.castSucc
-          have hs2 := hpts_sign j.succ
-          rw [show m + 1 - j.castSucc.val = (m + 1 - j.succ.val) + 1 by
-            simp [Fin.val_castSucc, Fin.val_succ]; omega, pow_succ, mul_assoc] at hs1
-          have hmul_neg : P.eval (pts j.castSucc) * P.eval (pts j.succ) < 0 := by
-            have hmul := mul_pos hs1 hs2
-            have hsq : (-1 : ℝ) ^ (m + 1 - j.succ.val) * (-1 : ℝ) ^ (m + 1 - j.succ.val) = 1 := by
-              rw [← mul_pow]; norm_num
-            have hid : ((-1 : ℝ) ^ (m + 1 - j.succ.val) * (-1 * P.eval (pts j.castSucc))) *
-                ((-1 : ℝ) ^ (m + 1 - j.succ.val) * P.eval (pts j.succ)) =
-                -(P.eval (pts j.castSucc) * P.eval (pts j.succ)) := by
-              calc _ = ((-1 : ℝ) ^ (m + 1 - j.succ.val) * (-1 : ℝ) ^ (m + 1 - j.succ.val)) *
-                    (-(P.eval (pts j.castSucc) * P.eval (pts j.succ))) := by ring
-                _ = _ := by rw [hsq, one_mul]
-            rw [hid] at hmul; linarith
-          have hcont : ContinuousOn (fun x => P.eval x) (Set.Icc (pts j.castSucc) (pts j.succ)) :=
-            P.continuous.continuousOn
-          rcases lt_trichotomy (P.eval (pts j.castSucc)) 0 with hn | hz | hp
-          · exact intermediate_value_Ioo hlt.le hcont ⟨hn, by nlinarith⟩
-          · rw [hz, zero_mul] at hmul_neg; linarith
-          · exact intermediate_value_Ioo' hlt.le hcont ⟨by nlinarith, hp⟩
-        choose ξ hξ_ioo hξ_zero using hex_xi
-        have hξ_strict : StrictMono ξ := fun i j hij =>
-          (hξ_ioo i).right.trans
-            (lt_of_le_of_lt (hpts_strict.monotone (Fin.mk_le_mk.mpr (Nat.succ_le_of_lt hij)))
-              (hξ_ioo j).left)
-        have hP_roots : P.roots = Multiset.ofList (List.ofFn ξ) := by
-          have hnd : (List.ofFn ξ).Nodup := List.nodup_ofFn.mpr hξ_strict.injective
-          have hsub : Multiset.ofList (List.ofFn ξ) ≤ P.roots := by
-            rw [Multiset.le_iff_count]
-            intro x
-            by_cases hx : x ∈ List.ofFn ξ
-            · rw [Multiset.count_eq_one_of_mem (Multiset.coe_nodup.mpr hnd)
-                (Multiset.mem_coe.mpr hx)]
-              obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx
-              exact Multiset.one_le_count_iff_mem.mpr
-                ((Polynomial.mem_roots hP_mon.ne_zero).mpr (hξ_zero j))
-            · rw [Multiset.count_eq_zero.mpr (by simpa using hx)]; exact Nat.zero_le _
-          have hc_le : P.roots.card ≤ m + 1 := (Polynomial.card_roots' P).trans_eq hP_deg
-          exact (Multiset.eq_of_le_of_card_le hsub (by simpa [List.length_ofFn] using hc_le)).symm
-        have hP_rr : IsRealRooted P :=
-          ⟨hP_mon, by rw [hP_roots, Multiset.coe_card, List.length_ofFn, hP_deg]⟩
-        have hP_ord : orderedRoots P = List.ofFn ξ := by
-          have hperm : (orderedRoots P).Perm (List.ofFn ξ) := by
-            rw [← Multiset.coe_eq_coe, orderedRoots, Multiset.sort_eq, hP_roots]
-          have hpair_xi : (List.ofFn ξ).Pairwise (· ≤ ·) :=
-            List.pairwise_iff_getElem.mpr fun i j hi hj hij => by
-              simp only [List.getElem_ofFn]; exact hξ_strict.monotone (Fin.mk_le_mk.mpr hij.le)
-          exact hperm.eq_of_pairwise (fun _ _ _ _ => le_antisymm)
-            (Multiset.pairwise_sort _ _) hpair_xi
-        have hP_get : ∀ j : Fin (m + 1), orderedRoot P j.val = ξ j := fun j => by
-          rw [orderedRoot, hP_ord, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-          simp [j.isLt]
-        refine ⟨hQ, hP_rr, by omega, fun k hk => ?_⟩
-        have hk' : k < m := hQ_deg ▸ hk
-        have h1 := hP_get ⟨k, by omega⟩
-        have h2 := hP_get ⟨k + 1, by omega⟩
-        have hi1 := (hξ_ioo ⟨k, by omega⟩).right
-        have hi2 := (hξ_ioo ⟨k + 1, by omega⟩).left
-        simp only [pts, Fin.val_succ, Fin.val_castSucc, Nat.succ_ne_zero, ite_false,
-          show k + 1 < m + 1 by omega, ite_true, Nat.add_sub_cancel] at hi1 hi2
-        exact ⟨by linarith, by linarith⟩
+        exact (isRealRooted_and_interlaces_of_sign_alternation hP_mon hP_deg hQ (by omega)
+          hpts_strict (fun k hk => by simp [pts, show k < m by omega]) hpts_sign).2
 
 private theorem matchingPoly_isRealRooted_and_interlaces_ind :
     ∀ (n : ℕ) {W : Type*} [Fintype W] [DecidableEq W]
@@ -2471,101 +2381,22 @@ theorem exists_signing_charpoly_roots_lt {V : Type*} [Fintype V] [DecidableEq V]
       (∑ v : V, (if c v then (1 : ℝ) else -1) * f v = 0) →
       |f ⬝ᵥ (G.adjMatrix ℝ *ᵥ f)| ≤ γ * (f ⬝ᵥ f)
 
-private theorem eval_charpoly_eq_det_scalar_sub_gsr {V : Type*} [Fintype V] [DecidableEq V]
-    (A : Matrix V V ℝ) (μ : ℝ) :
-    A.charpoly.eval μ = (Matrix.scalar V μ - A).det := by
-  rw [Matrix.charpoly, Matrix.charmatrix]
-  change Polynomial.evalRingHom μ _ = _
-  rw [RingHom.map_det]
-  congr 1; apply Matrix.ext; intro u v
-  simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.sub_apply, Matrix.scalar_apply,
-    Matrix.diagonal_apply, map_sub]
-  by_cases huv : u = v <;> simp [huv]
-
-private theorem eigenvalue_mem_charpoly_roots_gsr {V : Type*} [Fintype V] [DecidableEq V]
-    {A : Matrix V V ℝ} (hA : A.IsHermitian) (i : V) :
-    hA.eigenvalues i ∈ A.charpoly.roots := by
-  let b := hA.eigenvectorBasis
-  rw [Polynomial.mem_roots A.charpoly_monic.ne_zero]
-  have heig : A *ᵥ (b i).ofLp = (hA.eigenvalues i) • (b i).ofLp := hA.mulVec_eigenvectorBasis i
-  have hker : (Matrix.scalar V (hA.eigenvalues i) - A) *ᵥ (b i).ofLp = 0 := by
-    ext v
-    simp [Matrix.sub_mulVec, Matrix.scalar_apply, heig]
-  have hv_ne : (b i).ofLp ≠ 0 := by
-    intro h0
-    have hn : ‖b i‖ = 1 := b.orthonormal.1 i
-    have hb0 : b i = 0 := by ext v; exact congrFun h0 v
-    rw [hb0, norm_zero] at hn
-    exact zero_ne_one hn
-  have hdet : (Matrix.scalar V (hA.eigenvalues i) - A).det = 0 :=
-    Matrix.exists_mulVec_eq_zero_iff.mp ⟨(b i).ofLp, hv_ne, hker⟩
-  exact (eval_charpoly_eq_det_scalar_sub_gsr A (hA.eigenvalues i)).trans hdet
-
-private theorem abs_dotProduct_mulVec_le_of_eigenvalues_gsr {V : Type*} [Fintype V] [DecidableEq V]
-    {A : Matrix V V ℝ} (hA : A.IsHermitian) {B : ℝ}
-    (hval_le : ∀ i : V, |hA.eigenvalues i| ≤ B) (f : V → ℝ) :
-    |f ⬝ᵥ (A *ᵥ f)| ≤ B * (f ⬝ᵥ f) := by
-  let b := hA.eigenvectorBasis
-  let x : EuclideanSpace ℝ V := WithLp.toLp 2 f
-  let coeff : V → ℝ := fun i => @inner ℝ _ _ (b i) x
-  have hx_eq : x = ∑ i : V, coeff i • b i := (b.sum_repr' x).symm
-  have hf_eq : f = ∑ i : V, coeff i • (b i).ofLp := by
-    ext v
-    have := congrArg (fun y : EuclideanSpace ℝ V => y.ofLp v) hx_eq
-    simpa [x] using this
-  have horth : ∀ i j : V, (b i).ofLp ⬝ᵥ (b j).ofLp = if i = j then 1 else 0 := by
-    intro i j
-    have h1 : @inner ℝ _ _ (b i) (b j) = (b i).ofLp ⬝ᵥ (b j).ofLp := by
-      simp [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
-    rw [← h1]
-    by_cases hij : i = j
-    · subst hij
-      simp only [↓reduceIte]
-      rw [real_inner_self_eq_norm_sq, b.orthonormal.1 i, one_pow]
-    · simp only [hij, ↓reduceIte]
-      exact b.orthonormal.2 hij
-  have hnorm_eq : f ⬝ᵥ f = ∑ i : V, (coeff i) ^ 2 := by
-    conv_lhs => rw [hf_eq]
-    simp only [sum_dotProduct, dotProduct_sum, smul_dotProduct, dotProduct_smul,
-      smul_eq_mul, horth]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp [sq]
-  have hquad_eq : f ⬝ᵥ (A *ᵥ f) = ∑ i : V, hA.eigenvalues i * (coeff i) ^ 2 := by
-    have hAb : ∀ i : V, A *ᵥ (b i).ofLp = hA.eigenvalues i • (b i).ofLp :=
-      fun i => hA.mulVec_eigenvectorBasis i
-    conv_lhs => rw [hf_eq]
-    rw [Matrix.mulVec_sum]
-    simp only [Matrix.mulVec_smul, sum_dotProduct, dotProduct_sum, smul_dotProduct, dotProduct_smul,
-      smul_eq_mul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simp_rw [hAb, dotProduct_smul, smul_eq_mul, horth]
-    simp [sq, mul_comm, mul_left_comm]
-  rw [hquad_eq, hnorm_eq, Finset.mul_sum]
-  calc |∑ i : V, hA.eigenvalues i * coeff i ^ 2|
-      ≤ ∑ i : V, |hA.eigenvalues i * coeff i ^ 2| :=
-        Finset.abs_sum_le_sum_abs (fun i => hA.eigenvalues i * coeff i ^ 2) Finset.univ
-    _ = ∑ i : V, |hA.eigenvalues i| * coeff i ^ 2 := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [abs_mul, abs_of_nonneg (sq_nonneg (coeff i))]
-    _ ≤ ∑ i : V, B * coeff i ^ 2 :=
-      Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hval_le i) (sq_nonneg _)
-
-private theorem exists_strict_quad_bound_of_charpoly_roots_lt_gsr {V : Type*} [Fintype V]
-    [DecidableEq V] [Nonempty V] {A : Matrix V V ℝ} (hA : A.IsSymm) {B : ℝ}
+private theorem exists_strict_quad_bound_of_charpoly_roots_lt {V : Type*} [Fintype V]
+    [DecidableEq V] {A : Matrix V V ℝ} (hA : A.IsSymm) {B : ℝ} (hB : 0 < B)
     (hroots : ∀ r ∈ A.charpoly.roots, |r| < B) :
     ∃ γ : ℝ, 0 ≤ γ ∧ γ < B ∧ ∀ f : V → ℝ, |f ⬝ᵥ (A *ᵥ f)| ≤ γ * (f ⬝ᵥ f) := by
-  have hH : A.IsHermitian := by
-    simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using hA.eq
-  let γ : ℝ := Finset.univ.sup' Finset.univ_nonempty fun i : V => |hH.eigenvalues i|
-  obtain ⟨v₀⟩ := ‹Nonempty V›
-  have hγ_nn : 0 ≤ γ :=
-    (abs_nonneg (hH.eigenvalues v₀)).trans
-      (Finset.le_sup' (fun i : V => |hH.eigenvalues i|) (Finset.mem_univ v₀))
-  have hγ_lt : γ < B :=
-    (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun i _ =>
-      hroots (hH.eigenvalues i) (eigenvalue_mem_charpoly_roots_gsr hH i)
-  exact ⟨γ, hγ_nn, hγ_lt, abs_dotProduct_mulVec_le_of_eigenvalues_gsr hH
-    fun i => Finset.le_sup' (fun j : V => |hH.eigenvalues j|) (Finset.mem_univ i)⟩
+  classical
+  let S := A.charpoly.roots.toFinset
+  by_cases hS : S.Nonempty
+  · have ⟨r₀, hr₀⟩ := hS
+    refine ⟨S.sup' hS (fun r => |r|),
+      (abs_nonneg r₀).trans (Finset.le_sup' (fun r => |r|) hr₀),
+      (Finset.sup'_lt_iff hS).mpr fun r hr => hroots r (Multiset.mem_toFinset.mp hr),
+      Cslib.Ramanujan.abs_dotProduct_mulVec_le_of_charpoly_roots hA fun r hr =>
+        Finset.le_sup' (fun r => |r|) (Multiset.mem_toFinset.mpr hr)⟩
+  · refine ⟨0, le_rfl, hB,
+      Cslib.Ramanujan.abs_dotProduct_mulVec_le_of_charpoly_roots hA fun r hr =>
+        absurd ⟨r, Multiset.mem_toFinset.mpr hr⟩ hS⟩
 
 section StrictRamanujanLifts
 
@@ -2579,16 +2410,19 @@ private theorem isRamanujanBipartite_of_strict {V : Type*} [Fintype V]
 
 /-- `twoLift` preserves `IsStrictRamanujanBipartite` (`2 ≤ d`). -/
 private theorem isStrictRamanujanBipartite_twoLift {V : Type*} [Fintype V]
-    [Nonempty V] (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ} (hd2 : 2 ≤ d)
+    (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ} (hd2 : 2 ≤ d)
     (hR : IsStrictRamanujanBipartite G d) :
     ∃ s : Sym2 V → Bool, ∀ [DecidableRel (Cslib.Ramanujan.twoLift G s).Adj],
       IsStrictRamanujanBipartite (Cslib.Ramanujan.twoLift G s) d := by
   classical
   obtain ⟨hreg, c, γ_G, hγG_nn, hγG_lt, hquad⟩ := hR
   obtain ⟨s, _, hs_bip⟩ := exists_signing_charpoly_roots_lt G hd2 (fun v => (hreg v).le)
+  have hBpos : (0 : ℝ) < 2 * Real.sqrt ((d : ℝ) - 1) := by
+    have hd1 : (0 : ℝ) < (d : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast (show 1 < d by omega))
+    positivity
   obtain ⟨γ_s, _, hγs_lt, hAs_bound⟩ :=
-    exists_strict_quad_bound_of_charpoly_roots_lt_gsr
-      (Cslib.Ramanujan.signedAdjMatrix_isSymm G s) (hs_bip ⟨c⟩)
+    exists_strict_quad_bound_of_charpoly_roots_lt
+      (Cslib.Ramanujan.signedAdjMatrix_isSymm G s) hBpos (hs_bip ⟨c⟩)
   refine ⟨s, fun {_} => ?_⟩
   let γ' : ℝ := max γ_G γ_s
   have hquad' : ∀ f : V → ℝ, (∑ v : V, f v = 0) →

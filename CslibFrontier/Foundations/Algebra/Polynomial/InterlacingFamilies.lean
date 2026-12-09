@@ -760,7 +760,10 @@ private theorem eval_sign_pos_sum_at_interlacer_root {ι : Type*} [Fintype ι] {
   rw [heval_sum]
   exact Finset.sum_pos' (fun i _ => hterm_ge i) ⟨iw, Finset.mem_univ iw, hterm_pos⟩
 
-private theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomial ℝ} {n : ℕ}
+/-- If a monic degree-`n` polynomial `P` alternates strictly in sign across `n + 1` strictly
+increasing points whose interior `n - 1` points are the ordered roots of a real-rooted polynomial
+`q` of degree `n - 1`, then `P` is real-rooted and `q` interlaces `P`. -/
+theorem isRealRooted_and_interlaces_of_sign_alternation {P q : Polynomial ℝ} {n : ℕ}
     (hP_monic : P.Monic) (hP_deg : P.natDegree = n)
     (hq_real : IsRealRooted q) (hq_deg : q.natDegree + 1 = n)
     {pts : Fin (n + 1) → ℝ} (hpts_strict : StrictMono pts)

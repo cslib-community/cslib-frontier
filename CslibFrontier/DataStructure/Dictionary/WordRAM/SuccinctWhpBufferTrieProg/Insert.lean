@@ -239,19 +239,7 @@ theorem bufInsertGenProg_spec {c U V w n_max base ep rKey b loc : ℕ}
     bufInsertRtProg_spec (mkBufRt_valid henv hep) (mkBufRt_memRep_iff.mp hrep) hv hna_cap hia_cap
       hb_g hloc_g (rKey := rKey)
   unfold bufInsertGenProg
-  have hrw_gen : Memory.RWConfined (mkBufRt c U V w n_max base ep).ownedSet
-      (mkBufRt c U V w n_max base ep).ownedSet s
-      (mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= fun rt =>
-        bufInsertRtProg ((rt, rKey), (b, loc))) :=
-    bufBindMkRt_rwConfined henv hrw
-  obtain ⟨hst_g, -, hmc_g, hvp_g⟩ :=
-    bufBindMkRt_spec (rtProg := fun rt => bufInsertRtProg ((rt, rKey), (b, loc)))
-      henv hep rfl rfl hmc hvp
-  refine ⟨hst_g ▸ hfr, hmc_g, hvp_g, ?_, ?_⟩
-  · rw [hst_g]
-    exact mkBufRt_memRep_iff.mpr hrep'
-  · exact bufEpFrame_of_rwConfined henv.2.1 hep hrw_gen Set.Subset.rfl
-      (hst_g ▸ htail)
+  exact bufBindMkRt_mut_spec henv hep Set.Subset.rfl hfr hmc hvp hrep' hrw htail
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

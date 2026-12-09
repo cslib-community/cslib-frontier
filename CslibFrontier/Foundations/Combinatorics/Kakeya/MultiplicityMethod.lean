@@ -1321,55 +1321,67 @@ private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype
   have hstrict := hd_line (α.sum (fun _ k => k)) hα
   omega
 
-private theorem kakeya_deg_ge_contradiction {F : Type*} [Field F] [Fintype F] {n d ℓ : ℕ}
-    (hn : 1 ≤ n) (hd_lt_lq : d < ℓ * Fintype.card F) {P : MvPolynomial (Fin n) F}
-    (hP_ne : P ≠ 0) (hP_deg : P.totalDegree ≤ d) (hℓD : ℓ ≤ P.totalDegree)
-    (hline_zero : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < ℓ →
-      ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, (mvHasseDeriv α P).restrictAffineLine a v = 0) :
+/-- **Homogeneous-component vanishing contradiction**: a nonzero polynomial `P` of total degree
+`< r * |F|` in `n ≥ 1` variables cannot have every Hasse derivative of order `< r` (and `≤ deg P`)
+of its top homogeneous component vanish on `Fⁿ \ {0}`. -/
+theorem false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero
+    {F : Type*} [Field F] [Fintype F] {n r : ℕ}
+    (hn : 1 ≤ n) {P : MvPolynomial (Fin n) F} (hP_ne : P ≠ 0)
+    (hP_deg : P.totalDegree < r * Fintype.card F)
+    (hvan : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < r → α.sum (fun _ k => k) ≤ P.totalDegree →
+      ∀ v : Fin n → F, v ≠ 0 →
+        (mvHasseDeriv α (MvPolynomial.homogeneousComponent P.totalDegree P)).eval v = 0) :
     False := by
   classical
   set q := Fintype.card F
   have hq : 2 ≤ q := Fintype.one_lt_card
   set D := P.totalDegree
   set PD := MvPolynomial.homogeneousComponent D P
+  have hPD_hom : PD.IsHomogeneous D := MvPolynomial.homogeneousComponent_isHomogeneous D P
   have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
-  have hPD_deg : PD.totalDegree ≤ D :=
-    (MvPolynomial.homogeneousComponent_isHomogeneous D P).totalDegree_le
-  have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v ℓ := by
-    intro v α hα
-    by_cases hv : v = 0
-    · subst hv
-      have hhom_deg : (mvHasseDeriv α PD).IsHomogeneous (D - α.sum (fun _ k => k)) := by
-        rw [← homogeneousComponent_mvHasseDeriv α P (hα.le.trans hℓD)]
-        exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
-      rw [MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
-      by_contra hne
-      have h0deg := hhom_deg hne
-      rw [Finsupp.weight_apply] at h0deg
-      simp only [Finsupp.sum_zero_index] at h0deg
-      omega
-    · obtain ⟨a, ha⟩ := hline_zero α hα v hv
-      have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
-        (totalDegree_mvHasseDeriv_le α P)
-      rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P (hα.le.trans hℓD)]
-        at hcoeff
-      exact hcoeff.symm
-  have hsum_ge : ℓ * q ^ n ≤
-      ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult PD v := by
-    calc
-      ℓ * q ^ n = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), ℓ := by
-        rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
-            vanishingMult PD v :=
-        Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v ℓ).mpr (hPD_van v)
-  have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
-  rw [Finset.card_univ] at hsz
-  have hle_pow : ℓ * q ^ n ≤ d * q ^ (n - 1) :=
-    hsum_ge.trans (hsz.trans (Nat.mul_le_mul_right _ (hPD_deg.trans hP_deg)))
-  have hqn : q ^ n = q * q ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
-  rw [hqn, ← mul_assoc] at hle_pow
-  have hle_final : ℓ * q ≤ d := Nat.le_of_mul_le_mul_right hle_pow (pow_pos (by omega) _)
-  omega
+  by_cases hD : D < r
+  · obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr hPD_ne
+    have hα_deg : α.sum (fun _ k => k) = D := by
+      have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hα_mem)
+      rw [Finsupp.weight_apply] at hw
+      simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
+    have hv₀ : (fun _ : Fin n => (1 : F)) ≠ 0 := fun h0 =>
+      one_ne_zero (congrFun h0 ⟨0, by omega⟩)
+    have h0 := hvan α (hα_deg ▸ hD) hα_deg.le (fun _ => 1) hv₀
+    rw [mvHasseDeriv_homogeneous_eq_C hPD_hom hα_deg, MvPolynomial.eval_C] at h0
+    exact MvPolynomial.mem_support_iff.mp hα_mem h0
+  · have hrD : r ≤ D := Nat.le_of_not_lt hD
+    have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v r := by
+      intro v α hα
+      by_cases hv : v = 0
+      · subst hv
+        have hhom_deg : (mvHasseDeriv α PD).IsHomogeneous (D - α.sum (fun _ k => k)) := by
+          rw [← homogeneousComponent_mvHasseDeriv α P (hα.le.trans hrD)]
+          exact MvPolynomial.homogeneousComponent_isHomogeneous _ _
+        rw [MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
+        by_contra hne
+        have h0deg := hhom_deg hne
+        rw [Finsupp.weight_apply] at h0deg
+        simp only [Finsupp.sum_zero_index] at h0deg
+        omega
+      · exact hvan α hα (hα.le.trans hrD) v hv
+    have hsum_ge : r * q ^ n ≤
+        ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), vanishingMult PD v := by
+      calc
+        r * q ^ n = ∑ _v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)), r := by
+          rw [Finset.sum_const, Fintype.card_piFinset_const, Finset.card_univ, smul_eq_mul,
+            mul_comm]
+        _ ≤ ∑ v ∈ Fintype.piFinset (fun _ : Fin n => (Finset.univ : Finset F)),
+              vanishingMult PD v :=
+          Finset.sum_le_sum fun v _ => (le_vanishingMult_iff hPD_ne v r).mpr (hPD_van v)
+    have hsz := sum_vanishingMult_piFinset_le hn hPD_ne (Finset.univ : Finset F)
+    rw [Finset.card_univ] at hsz
+    have hle_pow : r * q ^ n ≤ D * q ^ (n - 1) :=
+      hsum_ge.trans (hsz.trans (Nat.mul_le_mul_right _ hPD_hom.totalDegree_le))
+    have hqn : q ^ n = q * q ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
+    rw [hqn, ← mul_assoc] at hle_pow
+    have hle_final : r * q ≤ D := Nat.le_of_mul_le_mul_right hle_pow (pow_pos (by omega) _)
+    omega
 
 /-- Exact finite-multiplicity Kakeya bound (recovering [Dvir2009] at `m = ℓ = 1` and feeding the
 sharp bound of [DvirKoppartySarafSudan2013] as `m, ℓ → ∞`). -/
@@ -1407,31 +1419,13 @@ theorem card_kakeya_mul_choose_ge {F : Type*} [Field F] [Fintype F] {n m ℓ : �
   by_contra hlt
   push Not at hlt
   obtain ⟨P, hP_ne, hP_deg, hP_van⟩ := exists_ne_zero_forall_vanishesToOrder hn K hlt
-  have hline_zero : ∀ α : Fin n →₀ ℕ, α.sum (fun _ k => k) < ℓ →
-      ∀ v : Fin n → F, v ≠ 0 → ∃ a : Fin n → F, (mvHasseDeriv α P).restrictAffineLine a v = 0 :=
-    fun _ hα _ hv => kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
-  by_cases hD : P.totalDegree < ℓ
-  · set PD := MvPolynomial.homogeneousComponent P.totalDegree P
-    have hPD_hom : PD.IsHomogeneous P.totalDegree :=
-      MvPolynomial.homogeneousComponent_isHomogeneous P.totalDegree P
-    obtain ⟨α, hα_mem⟩ := MvPolynomial.support_nonempty.mpr
-      (homogeneousComponent_totalDegree_ne_zero hP_ne)
-    have hα_deg : α.sum (fun _ k => k) = P.totalDegree := by
-      have hw := hPD_hom (MvPolynomial.mem_support_iff.mp hα_mem)
-      rw [Finsupp.weight_apply] at hw
-      simpa only [Pi.one_apply, smul_eq_mul, mul_one] using hw
-    have hv₀ : (fun _ : Fin n => (1 : F)) ≠ 0 := fun h0 =>
-      one_ne_zero (congrFun h0 ⟨0, by omega⟩)
-    obtain ⟨a, ha⟩ := hline_zero α (hα_deg ▸ hD) (fun _ => 1) hv₀
-    have hcoeff0 := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a
-      (fun _ => 1) ((totalDegree_mvHasseDeriv_le α P).trans (by rw [hα_deg, tsub_self]))
-    have hhom0 : MvPolynomial.homogeneousComponent 0 (mvHasseDeriv α P) = mvHasseDeriv α PD := by
-      have h := homogeneousComponent_mvHasseDeriv α P hα_deg.le
-      rwa [hα_deg, tsub_self] at h
-    rw [ha, Polynomial.coeff_zero, hhom0, mvHasseDeriv_homogeneous_eq_C hPD_hom hα_deg,
-      MvPolynomial.eval_C] at hcoeff0
-    exact MvPolynomial.mem_support_iff.mp hα_mem hcoeff0.symm
-  · exact kakeya_deg_ge_contradiction hn hd_lt_lq hP_ne hP_deg (Nat.le_of_not_lt hD) hline_zero
+  refine false_of_eval_mvHasseDeriv_homogeneousComponent_eq_zero hn hP_ne
+    (hP_deg.trans_lt hd_lt_lq) fun α hα hαD v hv => ?_
+  obtain ⟨a, ha⟩ := kakeya_restrictAffineLine_eq_zero hK hP_deg hP_van hd_line hα hv
+  have hcoeff := coeff_restrictAffineLine_eq_eval_homogeneousComponent (mvHasseDeriv α P) a v
+    (totalDegree_mvHasseDeriv_le α P)
+  rw [ha, Polynomial.coeff_zero, homogeneousComponent_mvHasseDeriv α P hαD] at hcoeff
+  exact hcoeff.symm
 
 private theorem choose_add_mul_factorial_eq_prod (A n : ℕ) :
     Nat.choose (A + n) n * n.factorial = ∏ j ∈ Finset.range n, (A + 1 + j) := by
@@ -1441,14 +1435,16 @@ private theorem choose_add_mul_factorial_eq_prod (A n : ℕ) :
   have hj' := Finset.mem_range.mp hj
   omega
 
-private theorem pow_le_choose_add_mul_factorial (A n : ℕ) :
-    A ^ n ≤ Nat.choose (A + n) n * n.factorial := by
+/-- Lower bound `(A + 1) ^ n ≤ Nat.choose (A + n) n * n.factorial`. -/
+theorem succ_pow_le_choose_add_mul_factorial (A n : ℕ) :
+    (A + 1) ^ n ≤ Nat.choose (A + n) n * n.factorial := by
   rw [choose_add_mul_factorial_eq_prod]
   calc
-    A ^ n = ∏ _j ∈ Finset.range n, A := by rw [Finset.prod_const, Finset.card_range]
+    (A + 1) ^ n = ∏ _j ∈ Finset.range n, (A + 1) := by rw [Finset.prod_const, Finset.card_range]
     _ ≤ ∏ j ∈ Finset.range n, (A + 1 + j) := Finset.prod_le_prod fun j _ => by omega
 
-private theorem choose_add_mul_factorial_le_pow (A n : ℕ) :
+/-- Upper bound `Nat.choose (A + n) n * n.factorial ≤ (A + n) ^ n`. -/
+theorem choose_add_mul_factorial_le_pow (A n : ℕ) :
     Nat.choose (A + n) n * n.factorial ≤ (A + n) ^ n := by
   rw [choose_add_mul_factorial_eq_prod]
   calc
@@ -1465,7 +1461,8 @@ private theorem pow_le_card_mul_pow_of_choose_le {K d m n : ℕ} (hm : 1 ≤ m)
     (mul_assoc K _ _).symm ▸ Nat.mul_le_mul_right n.factorial h
   have hrew : m + n - 1 = (m - 1) + n := by omega
   calc
-    d ^ n ≤ Nat.choose (d + n) n * n.factorial := pow_le_choose_add_mul_factorial d n
+    d ^ n ≤ (d + 1) ^ n := Nat.pow_le_pow_left (Nat.le_succ d) n
+    _ ≤ Nat.choose (d + n) n * n.factorial := succ_pow_le_choose_add_mul_factorial d n
     _ ≤ K * (Nat.choose (m + n - 1) n * n.factorial) := hmul
     _ ≤ K * (m - 1 + n) ^ n := by
       rw [hrew]
@@ -1497,14 +1494,10 @@ private theorem card_kakeya_ge_dkss_step {F : Type*} [Field F] [Fintype F] {n : 
       K.card * (Nat.choose (mk + n - 1) n * n.factorial) :=
     (mul_assoc K.card _ _).symm ▸ Nat.mul_le_mul_right n.factorial hbound
   have hlhs_tight : (k * q ^ 2) ^ n ≤ Nat.choose (k * q ^ 2 - 1 + n) n * n.factorial := by
-    rw [choose_add_mul_factorial_eq_prod]
-    calc
-      (k * q ^ 2) ^ n = ∏ _j ∈ Finset.range n, (k * q ^ 2) := by
-        rw [Finset.prod_const, Finset.card_range]
-      _ ≤ ∏ j ∈ Finset.range n, (k * q ^ 2 - 1 + 1 + j) :=
-        Finset.prod_le_prod fun j _ => by
-          have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
-          omega
+    have hk1 : 1 ≤ k * q ^ 2 := by nlinarith
+    have heq : k * q ^ 2 - 1 + 1 = k * q ^ 2 := Nat.sub_add_cancel hk1
+    rw [← heq]
+    exact succ_pow_le_choose_add_mul_factorial (k * q ^ 2 - 1) n
   have hmk_pos : 1 ≤ mk := Nat.mul_pos hk (by omega)
   have hrhs_pow : Nat.choose (mk + n - 1) n * n.factorial ≤ (mk + n - 1) ^ n := by
     rw [show mk + n - 1 = (mk - 1) + n by omega]
