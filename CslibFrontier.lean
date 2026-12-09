@@ -3816,6 +3816,7 @@ public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXOR
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.SignedZeroSum
+public import CslibFrontier.Computability.Circuit.Comparator.BasicAndFusion
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 public import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
@@ -10948,6 +10949,7 @@ public import CslibFrontier.DataStructure.SearchTree.Traversal
 public import CslibFrontier.Computability.BlumComplexity.Hierarchy
 public import CslibFrontier.Probability.PMF.Coin.Complement
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
+public import CslibFrontier.Computability.Circuit.SpanProgram.LinearFusionAndComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputPrefix
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
