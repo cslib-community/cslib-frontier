@@ -15,6 +15,7 @@ public import Mathlib.Data.Finsupp.Antidiagonal
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
@@ -757,15 +758,8 @@ theorem vanishingMult_le_rootMultiplicity_aeval {σ R : Type*} [CommRing R]
 degree. -/
 theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
     (p : Polynomial R) (S : Finset R) :
-    ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree := by
-  classical
-  simp only [← Polynomial.count_roots]
-  calc
-    ∑ t ∈ S, p.roots.count t ≤ ∑ t ∈ S ∪ p.roots.toFinset, p.roots.count t :=
-      Finset.sum_le_sum_of_subset Finset.subset_union_left
-    _ = p.roots.card := Multiset.sum_count_eq_card fun t ht =>
-      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ht)
-    _ ≤ p.natDegree := Polynomial.card_roots' p
+    ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree :=
+  Polynomial.sum_rootMultiplicity_le_natDegree p S
 
 end VanishingMult
 
@@ -2337,15 +2331,10 @@ theorem card_badSeeds_affineCurveMerger_le {K F : Type*} [CommRing K] [Fintype K
       _ ≤ ∑ c ∈ (Finset.univ : Finset (Fin k → K)).erase 0,
             (Finset.univ.filter (fun y : F => (polyOf c).eval y = 0)).card :=
         Finset.card_biUnion_le
-      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) := by
-        refine Finset.sum_le_sum fun c hc => ?_
-        have hpc_ne := hpoly_ne c (Finset.mem_erase.mp hc).left
-        have hsub_roots : Finset.univ.filter (fun y : F => (polyOf c).eval y = 0) ⊆
-            (polyOf c).roots.toFinset := fun y hy => by
-          rw [Multiset.mem_toFinset, Polynomial.mem_roots hpc_ne]
-          exact (Finset.mem_filter.mp hy).right
-        exact ((Finset.card_le_card hsub_roots).trans (Multiset.toFinset_card_le _)).trans
-          ((Polynomial.card_roots' _).trans (hpoly_deg c))
+      _ ≤ ∑ _c ∈ (Finset.univ : Finset (Fin k → K)).erase 0, (r - 1) :=
+        Finset.sum_le_sum fun c hc =>
+          (Polynomial.card_filter_eval_eq_zero_le
+            (hpoly_ne c (Finset.mem_erase.mp hc).left) _).trans (hpoly_deg c)
       _ = (r - 1) * (Fintype.card K ^ k - 1) := by
         rw [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
           Finset.card_univ, Fintype.card_fun, Fintype.card_fin, mul_comm]

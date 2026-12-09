@@ -1897,6 +1897,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
 public import CslibFrontier.Probability.StatisticalDistance.HeterogeneousProduct
+public import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Sheppard
 public import CslibFrontier.DataStructure.CountMin.WordRAM.CellProbe
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PP
