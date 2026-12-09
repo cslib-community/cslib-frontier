@@ -30,9 +30,8 @@ dividing address `base` cached in `rBase`:
 For standalone programs starting from `State.init input`, `initBase` sets `base = input.length + 1`
 in `6` instructions without scanning the input, so sublinear-time bounds are preserved up to the
 uniform constant factor `dilation = 14`. Clearing `r0` and `r1` after each compiled step makes the
-state embedding `emb` a deterministic injection `Data r → Data 3`. Randomized structured and flat
-simulation lemmas (preserving oracle trees, `ExecCodeDistBounded`, and flat expected time) live in
-the stacked companion module `CslibFrontier.Computability.WordRAM.RegisterReduceRand`.
+state embedding `emb` a deterministic injection `Data r → Data 3`. This module provides the shared
+layout, structured and flat compilers, and deterministic simulation theorems.
 
 Structured bounds (`compileCode_execBoundedExact`, `compileCode_execBounded`, and
 `reduceCode_execBounded`) carry the explicit target access bound `targetBound base slots L` (which
@@ -481,8 +480,7 @@ variable {B : Basis} {r : ℕ} (φ : exactAdditive.Simulates B)
   .branch (.lt r0 rBase) .skip
     (.seq (.op (.const r1 slots)) (.op (addOp φ r0 r0 r1)))
 
-/-- Extract the two source registers compared by a condition (also consumed by the resizable
-reduction in `Cslib.WordRAM.Resizable.RegisterReduce`). -/
+/-- Extract the two source registers compared by a condition. -/
 @[expose] def condRegs : Cond r → Fin r × Fin r
   | .eq i j | .lt i j => (i, j)
 
@@ -504,8 +502,7 @@ theorem condOp_holds (base off slots door : ℕ) (t : Cond r) (x : Data r) :
     (condOp t).Holds (embCond base off slots door t x) ↔ t.Holds x := by
   cases t <;> rfl
 
-/-- Load up to two ALU source registers into physical scratch registers `r0` and `r1` (exposed for
-unfolding in `Cslib.WordRAM.Resizable.RegisterReduce`). -/
+/-- Load up to two ALU source registers into physical scratch registers `r0` and `r1`. -/
 @[expose] def loadAluArgs (off : ℕ) : (k : ℕ) → (Fin k → Fin r) → Code B 3
   | 0, _ => .skip
   | 1, args => loadReg φ off (args 0) r0
@@ -513,8 +510,7 @@ unfolding in `Cslib.WordRAM.Resizable.RegisterReduce`). -/
   | _ + 3, _ => .skip
 
 /-- Compile an ALU instruction of arity at most `2` into `Code B 3`. When `subWidth` is `true`
-and `B.ReadsWidth f`, subtract `1` from the result to emulate width `w` at width `w + 1` (exposed
-for unfolding in `Cslib.WordRAM.Resizable.RegisterReduce`). -/
+and `B.ReadsWidth f`, subtract `1` from the result to emulate width `w` at width `w + 1`. -/
 @[expose] def compileAlu (subWidth : Bool) (off : ℕ) (f : B.Op) (d : Fin r)
     (args : Fin (B.Arity f) → Fin r) : Code B 3 :=
   let evalOp : Code B 3 := .op (.alu f r0 fun i => if i.val = 0 then r0 else r1)
@@ -651,8 +647,8 @@ private theorem not_readsWidth_loadAluArgs (off : ℕ) :
   | 1, _ => not_readsWidth_loadReg φ _ _ _
   | 2, _ => fun h => h.elim (not_readsWidth_loadReg φ _ _ _) (not_readsWidth_loadReg φ _ _ _)
 
-private theorem not_readsWidth_compileOp (off slots : ℕ) {o : Op B r} (ho : ¬o.ReadsWidth) :
-    ¬(compileOp φ false off slots o).ReadsWidth := by
+private theorem not_readsWidth_compileOp {subWidth : Bool} (off slots : ℕ) {o : Op B r}
+    (ho : ¬o.ReadsWidth) : ¬(compileOp φ subWidth off slots o).ReadsWidth := by
   cases o with
   | const => rintro (h | h | h | h) <;> first | exact h | exact not_readsWidth_storeReg φ _ _ _ _ h
   | copy => rintro (h | h | h | h) <;> first | exact h | exact not_readsWidth_loadReg φ _ _ _ h
@@ -664,13 +660,16 @@ private theorem not_readsWidth_compileOp (off slots : ℕ) {o : Op B r} (ho : ¬
     rintro (h | (h | h | h) | h | h | h | h) <;>
       first | exact h | exact not_readsWidth_loadReg φ _ _ _ h
             | exact addOp_not_readsWidth φ _ _ _ h
-  | alu =>
-    rintro (h | h | h | h | h) <;>
-      first | exact h | exact ho h | exact not_readsWidth_loadAluArgs φ _ _ _ h
-            | exact not_readsWidth_storeReg φ _ _ _ _ h
+  | alu f _ _ =>
+    have hf : (subWidth && decide (B.ReadsWidth f)) = false := by
+      simp [show ¬B.ReadsWidth f from ho]
+    simp only [compileOp, compileAlu, clearScratch, hf, Bool.false_eq_true, ↓reduceIte,
+      Code.ReadsWidth, not_or]
+    exact ⟨not_readsWidth_loadAluArgs φ _ _ _, ho, not_readsWidth_storeReg φ _ _ _ _, id, id⟩
 
-theorem compileCode_not_readsWidth (off slots : ℕ) {c : Code B r} (hc : ¬c.ReadsWidth) :
-    ¬(compileCode φ false off slots c).ReadsWidth := by
+/-- `compileCode` introduces no width-reading instructions when `c` reads no width. -/
+theorem compileCode_not_readsWidth {subWidth : Bool} (off slots : ℕ) {c : Code B r}
+    (hc : ¬c.ReadsWidth) : ¬(compileCode φ subWidth off slots c).ReadsWidth := by
   induction c with
   | skip => exact id
   | op => exact not_readsWidth_compileOp φ off slots hc
@@ -1136,15 +1135,20 @@ theorem reduceCode_executes (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth :
   exact ⟨n' + 1, by omega, he.toExec.executes r0⟩
 
 /-- No-headroom standalone corollary for structured code under contiguous `S`-word memory
-(`S * w ≤ 2 ^ w`), `2 ≤ w`, and `2 * r < 2 ^ w` (certifies source headroom, time, and output;
-pair `FitsLayout.of_bitSpace` with `reduceCode_execBounded` for target frontier `S + r`). -/
+(`S * w ≤ 2 ^ w`) and `2 * r < 2 ^ w` (`2 ≤ w` follows from `out : Fin r` and `hrw`; certifies
+source headroom, time, and output; pair `FitsLayout.of_bitSpace` with `reduceCode_execBounded` for
+target frontier `S + r`). -/
 theorem reduceCode_executes_of_bitSpace (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {w S n : ℕ} {input : List ℕ} (hin : input.length + 1 ≤ S)
-    (hSw : S * w ≤ 2 ^ w) (hw2 : 2 ≤ w) (hrw : 2 * r < 2 ^ w)
+    (hSw : S * w ≤ 2 ^ w) (hrw : 2 * r < 2 ^ w)
     {c : Code B r} {y : Data r} (out : Fin r) (h : ExecBoundedExact w S c (.init input) y n) :
     ∃ n' ≤ dilation * n + initBaseSteps + 4,
-      Executes w (reduceCode φ false c out) (.init input) (y.regs out) n' :=
-  reduceCode_executes φ hArity (subWidth := false) (fun hc => by cases hc)
+      Executes w (reduceCode φ false c out) (.init input) (y.regs out) n' := by
+  have hw2 : 2 ≤ w := by
+    have := out.isLt
+    match w, hrw with
+    | 0, _ | 1, _ | _ + 2, _ => omega
+  exact reduceCode_executes φ hArity (subWidth := false) (fun hc => by cases hc)
     (FitsLayout.of_bitSpace (Nat.zero_add r).le hin hSw hw2 hrw) out h
 
 /-- No-headroom standalone corollary for structured code at word width `w + 1`, assuming
@@ -1159,8 +1163,7 @@ theorem reduceCode_executes_succ_width (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (FitsLayout.of_succWidth (Nat.zero_add r).le hfit.1 hrw) out
     (ExecBoundedExact.of_exec_bounded (Data.Bounded.init hfit) h)
 
-
-/-! ## §7. Direct per-instruction flat `Program` compiler -/
+/-! ## §6. Direct per-instruction flat `Program` compiler -/
 
 private def instrLen (subWidth : Bool) (off slots : ℕ) : Instr B r → ℕ
   | .op o => (compileOp φ subWidth off slots o).size
@@ -1265,16 +1268,15 @@ theorem reduceProgram_contains (subWidth : Bool) (p : Program B r) :
   simpa [Code.length_assemble, size_initBase] using hself.append_right
 
 /-- Startup segment of `reduceProgram` enters `initBaseSteps` with embedded initial state. -/
-theorem reduceProgram_init_runs {subWidth : Bool} {w L : ℕ} {input : List ℕ}
-    (hlay : FitsLayout r (targetWidth subWidth w) (input.length + 1) 0 r L) (p : Program B r) :
-    Runs (targetWidth subWidth w) (reduceProgram φ subWidth p) (.init input)
+theorem reduceProgram_init_runs (subWidth : Bool) {w' : ℕ} {input : List ℕ}
+    (hfit : Fits w' (input.length + 1)) (p : Program B r) :
+    Runs w' (reduceProgram φ subWidth p) (.init input)
       ⟨initBaseSteps, emb (r := r) (input.length + 1) 0 r 0 (.init input)⟩ initBaseSteps := by
   have hself : (reduceProgram φ subWidth p).Contains 0
       ((initBase φ).assemble 0 ++ compileProgramAt φ subWidth 0 r initBaseSteps p) :=
     Program.Contains.self _
   simpa [State.init, size_initBase] using
-    (initBase_execBoundedExact φ input r (hlay.base_add_fits.of_le (Nat.le_add_right _ _))
-      (L' := targetBound (input.length + 1) r L)).toExec.runs hself.append_left
+    (initBase_execBoundedExact φ input r hfit (L' := 0)).toExec.runs hself.append_left
 
 private theorem contains_emitInstr (subWidth : Bool) (off slots basePC : ℕ) (p : Program B r)
     {prog : Program B 3}
@@ -1314,7 +1316,7 @@ private theorem contains_emitInstr (subWidth : Bool) (off slots basePC : ℕ) (p
       rw [length_emitInstr, ← programOffset_succ φ subWidth off slots basePC p hi] at hright
       exact ih (i + 1) (by simpa [List.tail_drop] using congrArg List.tail hdrop) hright hltj hj
 
-/-- Specialized slice witness for a compiled `.halt` instruction (keeps `emitInstr` private). -/
+/-- Slice witness for a compiled `.halt` instruction inside `compileProgramAt`. -/
 theorem contains_emitHalt (subWidth : Bool) (off slots basePC : ℕ) (p : Program B r)
     {prog : Program B 3}
     (hprog : prog.Contains basePC (compileProgramAt φ subWidth off slots basePC p))
@@ -1323,8 +1325,7 @@ theorem contains_emitHalt (subWidth : Bool) (off slots basePC : ℕ) (p : Progra
     prog.Contains pc ((loadReg φ off i r0).assemble pc ++ [.halt r0]) :=
   contains_emitInstr φ subWidth off slots basePC p hprog hk
 
-/-- Specialized slice and offset witness for a compiled `.rand` instruction (keeps `emitInstr` and
-`instrLen` private). -/
+/-- Slice and offset witness for a compiled `.rand` instruction inside `compileProgramAt`. -/
 theorem contains_emitRand (subWidth : Bool) (off slots basePC : ℕ) (p : Program B r)
     {prog : Program B 3}
     (hprog : prog.Contains basePC (compileProgramAt φ subWidth off slots basePC p))
@@ -1459,7 +1460,8 @@ theorem reduceProgram_executes (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidt
   obtain ⟨t, m, hrun, hhalt, rfl⟩ := he
   simp only [Nat.add_sub_cancel] at hb
   have hprog := reduceProgram_contains φ subWidth p
-  have hinit := reduceProgram_init_runs φ hlay p
+  have hinit := reduceProgram_init_runs φ subWidth
+    (hlay.base_add_fits.of_le (Nat.le_add_right _ _)) p
   obtain ⟨n1, hn1, hbody⟩ := compileProgramAt_runs φ hArity hw hlay (door := 0) hprog hrun hb
   rcases hpc : p[t.pc]? with _ | instr
   · simp [step, hpc] at hhalt
@@ -1484,15 +1486,29 @@ theorem reduceProgram_executes (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidt
     simp [step, htail.head, embWith]
 
 /-- No-headroom standalone flat-program corollary under contiguous `S`-word memory
-(`S * w ≤ 2 ^ w`), `2 ≤ w`, and `2 * r < 2 ^ w` (certifies source headroom, time, and output). -/
+(`S * w ≤ 2 ^ w`) and `2 * r < 2 ^ w` (`2 ≤ w` follows from the halting register index in `he` and
+`hrw`; certifies source headroom, time, and output). -/
 theorem reduceProgram_executes_of_bitSpace (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {w S v n : ℕ} {input : List ℕ} (hin : input.length + 1 ≤ S)
-    (hSw : S * w ≤ 2 ^ w) (hw2 : 2 ≤ w) (hrw : 2 * r < 2 ^ w)
+    (hSw : S * w ≤ 2 ^ w) (hrw : 2 * r < 2 ^ w)
     {p : Program B r} (he : Executes w p (.init input) v n)
     (hb : RunsAccessBounded w S p (.init input) (n - 1)) :
     ∃ n' ≤ dilation * n + initBaseSteps,
-      Executes w (reduceProgram φ false p) (.init input) v n' :=
-  reduceProgram_executes φ hArity (subWidth := false) (fun hc => by cases hc)
+      Executes w (reduceProgram φ false p) (.init input) v n' := by
+  have hw2 : 2 ≤ w := by
+    obtain ⟨t, _, _, hhalt, _⟩ := he
+    rcases hpc : p[t.pc]? with _ | instr
+    · simp [step, hpc] at hhalt
+    cases instr with
+    | op o =>
+      simp only [step, hpc] at hhalt
+      cases ho : o.eval w t.data <;> simp [ho] at hhalt
+    | jump | branch | rand => simp [step, hpc] at hhalt
+    | halt i =>
+      have := i.isLt
+      match w, hrw with
+      | 0, _ | 1, _ | _ + 2, _ => omega
+  exact reduceProgram_executes φ hArity (subWidth := false) (fun hc => by cases hc)
     (FitsLayout.of_bitSpace (Nat.zero_add r).le hin hSw hw2 hrw) he hb
 
 /-- No-headroom standalone flat-program corollary at word width `w + 1`, assuming
@@ -1509,7 +1525,6 @@ theorem reduceProgram_executes_succ_width (hArity : ∀ f : B.Op, B.Arity f ≤ 
   cases o with
   | const | copy | alu => trivial
   | load _ addr | store addr _ => exact hub.1 addr
-
 
 end Compile
 

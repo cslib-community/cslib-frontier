@@ -75,7 +75,7 @@ theorem sixRegSumCode_reduced :
   exact ⟨by
       simpa [hy] using reduceCode_executes_of_bitSpace exactAdditiveSimStandard
         (hArity := arity_le_two_standard) (w := 8) (S := 6)
-        (by decide) (by decide) (by decide) (by decide) 5 hex,
+        (by decide) (by decide) (by decide) 5 hex,
     embWith 3 0 6 0 (y.regs 5) 0 y, by simpa [embWith] using hy, by
       simpa [targetWidth, targetBound_eq_add_of_le (by decide : 3 ≤ 6)] using
         reduceCode_execBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
