@@ -91,9 +91,9 @@ open Finset
 over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes identically
 (for finite-dimensional `U, V, W`, each term is the exact subspace codimension). -/
 @[expose] noncomputable def trilinearSliceRank {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) : ℕ :=
   sInf {r : ℕ | ∃ (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W),
     (Module.finrank F U - Module.finrank F U') +
@@ -104,9 +104,9 @@ over subspaces `U' ≤ U`, `V' ≤ V`, `W' ≤ W` on whose product `T` vanishes 
 /-- Mode-1 analytic rank `-Real.logb |F| ((∑ u : U, |F| ^ (-rank (T u))) / |U|)` of a trilinear
 form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F`. -/
 @[expose] noncomputable def trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) : ℝ :=
   -Real.logb (Fintype.card F)
     ((∑ u : U, (Fintype.card F : ℝ) ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ))) /
@@ -114,9 +114,9 @@ form `T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F` over a finite field `F`. -/
 
 /-- Upper-bound witness criterion for `trilinearSliceRank`. -/
 theorem trilinearSliceRank_le {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     {T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F} {r : ℕ}
     (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W)
     (hcod : (Module.finrank F U - Module.finrank F U') +
@@ -128,9 +128,9 @@ theorem trilinearSliceRank_le {F U V W : Type*} [Field F]
 
 /-- Every trilinear form admits vanishing subspaces witnessing `trilinearSliceRank T`. -/
 theorem exists_submodules_trilinearSliceRank {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     ∃ (U' : Submodule F U) (V' : Submodule F V) (W' : Submodule F W),
       (Module.finrank F U - Module.finrank F U') +
@@ -153,9 +153,9 @@ theorem exists_submodules_trilinearSliceRank {F U V W : Type*} [Field F]
 /-- The zero trilinear form has slice rank `0`. -/
 @[simp]
 theorem trilinearSliceRank_zero {F U V W : Type*} [Field F]
-    [AddCommGroup U] [Module F U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W] :
+    [AddCommGroup U] [Module F U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W] :
     trilinearSliceRank (0 : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) = 0 := by
   refine Nat.eq_zero_of_le_zero (trilinearSliceRank_le ⊤ ⊤ ⊤ ?_ ?_)
   · simp only [finrank_top, Nat.sub_self, add_zero, le_refl]
@@ -200,9 +200,9 @@ private theorem analyticAvg_le_one {F U V W : Type*} [Field F] [Fintype F]
 
 /-- Exponential identity `|F| ^ (-trilinearAnalyticRank T) = |U|⁻¹ * ∑ u, |F| ^ (-rank (T u))`. -/
 theorem rpow_neg_trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     (Fintype.card F : ℝ) ^ (-trilinearAnalyticRank T) =
       (∑ u : U, (Fintype.card F : ℝ) ^ (-(Module.finrank F (LinearMap.range (T u)) : ℤ))) /
@@ -214,9 +214,9 @@ theorem rpow_neg_trilinearAnalyticRank {F U V W : Type*} [Field F] [Fintype F]
 
 /-- Mode-1 analytic rank is nonnegative. -/
 theorem trilinearAnalyticRank_nonneg {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W]
+    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W]
     (T : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) :
     0 ≤ trilinearAnalyticRank T := by
   unfold trilinearAnalyticRank
@@ -226,9 +226,9 @@ theorem trilinearAnalyticRank_nonneg {F U V W : Type*} [Field F] [Fintype F]
 /-- The zero trilinear form has analytic rank `0`. -/
 @[simp]
 theorem trilinearAnalyticRank_zero {F U V W : Type*} [Field F] [Fintype F]
-    [AddCommGroup U] [Module F U] [Fintype U]
-    [AddCommGroup V] [Module F V]
-    [AddCommGroup W] [Module F W] :
+    [AddCommGroup U] [Module F U] [Fintype U] [FiniteDimensional F U]
+    [AddCommGroup V] [Module F V] [FiniteDimensional F V]
+    [AddCommGroup W] [Module F W] [FiniteDimensional F W] :
     trilinearAnalyticRank (0 : U →ₗ[F] V →ₗ[F] W →ₗ[F] F) = 0 := by
   unfold trilinearAnalyticRank
   have hU : (Fintype.card U : ℝ) ≠ 0 := by

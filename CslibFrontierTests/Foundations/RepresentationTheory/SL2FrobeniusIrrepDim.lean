@@ -58,7 +58,8 @@ theorem sl2_f3_min_irrep_dims :
     sl2MinEvenNontrivialIrrepDim Qbar (ZMod 3) = 1 := by
   have h := frobenius_sl2_zmod_min_irrep_dims Qbar 3 (by decide)
   simpa only [show (3 - 1) / 2 = 1 by decide, show (3 + 1) / 2 = 2 by decide,
-    show 3 % 4 = 3 by decide, show (3 % 4 = 1) = False by decide, ↓reduceIte] using h
+    show 3 % 4 = 3 by decide, show (3 % 4 = 1) = False by decide, ↓reduceIte,
+    Nat.cast_one, Nat.cast_ofNat] using h
 
 /-- `SL₂(𝔽₅)` (`5 ≡ 1 (mod 4)`): `D_nt = 2`, `D_faith = 2 ≠ 3`, `D_even = 3` (`PSL₂(𝔽₅) ≅ A₅`). -/
 theorem sl2_f5_min_irrep_dims :
@@ -67,13 +68,14 @@ theorem sl2_f5_min_irrep_dims :
     sl2MinEvenNontrivialIrrepDim Qbar (ZMod 5) = 3 := by
   have h := frobenius_sl2_zmod_min_irrep_dims Qbar 5 (by decide)
   simpa only [show (5 - 1) / 2 = 2 by decide, show (5 + 1) / 2 = 3 by decide,
-    show (5 % 4 = 3) = False by decide, show 5 % 4 = 1 by decide, ↓reduceIte] using h
+    show (5 % 4 = 3) = False by decide, show 5 % 4 = 1 by decide, ↓reduceIte,
+    Nat.cast_ofNat] using h
 
 /-- Sharp boundary separation at `p = 5`: `D_faith(SL₂(𝔽₅)) = 2 ≠ (5 + 1) / 2 = 3`. -/
 theorem sl2_f5_faithful_ne_half_add_one :
-    sl2MinFaithfulIrrepDim Qbar (ZMod 5) ≠ (5 + 1) / 2 := by
+    sl2MinFaithfulIrrepDim Qbar (ZMod 5) ≠ (((5 + 1) / 2 : ℕ) : ℕ∞) := by
   rw [sl2_f5_min_irrep_dims.2.1]
-  decide
+  norm_num
 
 /-- `SL₂(𝔽₇)` (`7 ≡ 3 (mod 4)`): `D_nt = 3`, `D_faith = 4`, `D_even = 3`. -/
 theorem sl2_f7_min_irrep_dims :
@@ -82,7 +84,8 @@ theorem sl2_f7_min_irrep_dims :
     sl2MinEvenNontrivialIrrepDim Qbar (ZMod 7) = 3 := by
   have h := frobenius_sl2_zmod_min_irrep_dims Qbar 7 (by decide)
   simpa only [show (7 - 1) / 2 = 3 by decide, show (7 + 1) / 2 = 4 by decide,
-    show 7 % 4 = 3 by decide, show (7 % 4 = 1) = False by decide, ↓reduceIte] using h
+    show 7 % 4 = 3 by decide, show (7 % 4 = 1) = False by decide, ↓reduceIte,
+    Nat.cast_ofNat] using h
 
 /-- `SL₂(𝔽₁₁)` (`11 ≡ 3 (mod 4)`): `D_nt = 5`, `D_faith = 6`, `D_even = 5`. -/
 theorem sl2_f11_min_irrep_dims :
@@ -91,7 +94,8 @@ theorem sl2_f11_min_irrep_dims :
     sl2MinEvenNontrivialIrrepDim Qbar (ZMod 11) = 5 := by
   have h := frobenius_sl2_zmod_min_irrep_dims Qbar 11 (by decide)
   simpa only [show (11 - 1) / 2 = 5 by decide, show (11 + 1) / 2 = 6 by decide,
-    show 11 % 4 = 3 by decide, show (11 % 4 = 1) = False by decide, ↓reduceIte] using h
+    show 11 % 4 = 3 by decide, show (11 % 4 = 1) = False by decide, ↓reduceIte,
+    Nat.cast_ofNat] using h
 
 /-- `SL₂(𝔽₁₃)` (`13 ≡ 1 (mod 4)`): `D_nt = 6`, `D_faith = 6`, `D_even = 7`. -/
 theorem sl2_f13_min_irrep_dims :
@@ -100,7 +104,8 @@ theorem sl2_f13_min_irrep_dims :
     sl2MinEvenNontrivialIrrepDim Qbar (ZMod 13) = 7 := by
   have h := frobenius_sl2_zmod_min_irrep_dims Qbar 13 (by decide)
   simpa only [show (13 - 1) / 2 = 6 by decide, show (13 + 1) / 2 = 7 by decide,
-    show (13 % 4 = 3) = False by decide, show 13 % 4 = 1 by decide, ↓reduceIte] using h
+    show (13 % 4 = 3) = False by decide, show 13 % 4 = 1 by decide, ↓reduceIte,
+    Nat.cast_ofNat] using h
 
 /-- Non-prime prime-power witness `SL₂(𝔽₉)` (`9 = 3² ≡ 1 (mod 4)`): `D_nt = 4`, `D_faith = 4`,
 and `D_even = 5` (matching `PSL₂(𝔽₉) ≅ A₆`). -/
@@ -119,13 +124,13 @@ theorem sl2_f9_min_irrep_dims :
     norm_num
   refine ⟨?_, ?_, ?_⟩
   · have h := sl2MinNontrivialIrrepDim_eq Qbar (GaloisField 3 2) hF two_ne_zero h3K
-    simpa only [hcard, show (9 - 1) / 2 = 4 by decide] using h
+    simpa only [hcard, show (9 - 1) / 2 = 4 by decide, Nat.cast_ofNat] using h
   · have h := sl2MinFaithfulIrrepDim_eq Qbar (GaloisField 3 2) hF two_ne_zero h3K
     simpa only [hcard, show (9 % 4 = 3) = False by decide, ↓reduceIte,
-      show (9 - 1) / 2 = 4 by decide] using h
+      show (9 - 1) / 2 = 4 by decide, Nat.cast_ofNat] using h
   · have h := sl2MinEvenNontrivialIrrepDim_eq Qbar (GaloisField 3 2) hF two_ne_zero h3K
     simpa only [hcard, show 9 % 4 = 1 by decide, ↓reduceIte,
-      show (9 + 1) / 2 = 5 by decide] using h
+      show (9 + 1) / 2 = 5 by decide, Nat.cast_ofNat] using h
 
 /-! ### 2. Cross-Characteristic Witness (`char K = 3 ∣ 7 - 1`, `char K ∉ {2, 7}`) -/
 
@@ -151,12 +156,13 @@ theorem sl2_f7_cross_char3_min_irrep_dims :
   have hcard : Fintype.card (ZMod 7) = 7 := ZMod.card 7
   refine ⟨?_, ?_, ?_⟩
   · have h := sl2MinNontrivialIrrepDim_eq F3bar (ZMod 7) hF h2K h7K
-    simpa only [hcard, show (7 - 1) / 2 = 3 by decide] using h
+    simpa only [hcard, show (7 - 1) / 2 = 3 by decide, Nat.cast_ofNat] using h
   · have h := sl2MinFaithfulIrrepDim_eq F3bar (ZMod 7) hF h2K h7K
-    simpa only [hcard, show 7 % 4 = 3 by decide, ↓reduceIte, show (7 + 1) / 2 = 4 by decide] using h
+    simpa only [hcard, show 7 % 4 = 3 by decide, ↓reduceIte, show (7 + 1) / 2 = 4 by decide,
+      Nat.cast_ofNat] using h
   · have h := sl2MinEvenNontrivialIrrepDim_eq F3bar (ZMod 7) hF h2K h7K
     simpa only [hcard, show (7 % 4 = 1) = False by decide, ↓reduceIte,
-      show (7 - 1) / 2 = 3 by decide] using h
+      show (7 - 1) / 2 = 3 by decide, Nat.cast_ofNat] using h
 
 /-! ### 3. Universal Faithfulness Criterion & Non-Vacuity of Explicit Weil Witnesses -/
 

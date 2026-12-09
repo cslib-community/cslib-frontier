@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.FieldTheory.IsAlgClosed.Basic
@@ -2266,24 +2267,26 @@ end WeilRepresentation
 
 section MinIrrepDimensions
 
-/-- Minimal dimension `d` of a nontrivial irreducible `K`-representation of `SL₂(F)`. -/
+/-- Minimal dimension `d` (in `ℕ∞`, `⊤` if none exists) of a nontrivial irreducible
+`K`-representation of `SL₂(F)`. -/
 @[expose] noncomputable def sl2MinNontrivialIrrepDim (K : Type u) [Field K]
-    (F : Type v) [Field F] : ℕ :=
-  sInf {d : ℕ | ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
-    ρ.IsIrreducible ∧ ∃ g, ρ g ≠ 1}
+    (F : Type v) [Field F] : ℕ∞ :=
+  ⨅ (d : ℕ) (_ : ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
+    ρ.IsIrreducible ∧ ∃ g, ρ g ≠ 1), (d : ℕ∞)
 
-/-- Minimal dimension `d` of a faithful irreducible `K`-representation of `SL₂(F)`. -/
+/-- Minimal dimension `d` (in `ℕ∞`, `⊤` if none exists) of a faithful irreducible
+`K`-representation of `SL₂(F)`. -/
 @[expose] noncomputable def sl2MinFaithfulIrrepDim (K : Type u) [Field K]
-    (F : Type v) [Field F] : ℕ :=
-  sInf {d : ℕ | ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
-    ρ.IsIrreducible ∧ Function.Injective ρ}
+    (F : Type v) [Field F] : ℕ∞ :=
+  ⨅ (d : ℕ) (_ : ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
+    ρ.IsIrreducible ∧ Function.Injective ρ), (d : ℕ∞)
 
-/-- Minimal dimension `d` of a nontrivial even (`ρ (-1) = 1`, factoring through `PSL₂(F)`)
-irreducible `K`-representation of `SL₂(F)`. -/
+/-- Minimal dimension `d` (in `ℕ∞`, `⊤` if none exists) of a nontrivial even (`ρ (-1) = 1`,
+factoring through `PSL₂(F)`) irreducible `K`-representation of `SL₂(F)`. -/
 @[expose] noncomputable def sl2MinEvenNontrivialIrrepDim (K : Type u) [Field K]
-    (F : Type v) [Field F] : ℕ :=
-  sInf {d : ℕ | ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
-    ρ.IsIrreducible ∧ (∃ g, ρ g ≠ 1) ∧ ρ (-1) = 1}
+    (F : Type v) [Field F] : ℕ∞ :=
+  ⨅ (d : ℕ) (_ : ∃ ρ : Representation K (Matrix.SpecialLinearGroup (Fin 2) F) (Fin d → K),
+    ρ.IsIrreducible ∧ (∃ g, ρ g ≠ 1) ∧ ρ (-1) = 1), (d : ℕ∞)
 
 private lemma neg_one_smul_ne_one_of_pos {K : Type u} [Field K] (h2K : (2 : K) ≠ 0)
     {d : ℕ} (hd : 0 < d) :
@@ -2304,13 +2307,11 @@ characteristic and every algebraically closed field `K` with `(2 : K) ≠ 0` and
 theorem sl2MinNontrivialIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
     (F : Type v) [Field F] [Fintype F]
     (hF : ringChar F ≠ 2) (h2K : (2 : K) ≠ 0) (hcharK : (ringChar F : K) ≠ 0) :
-    sl2MinNontrivialIrrepDim K F = (Fintype.card F - 1) / 2 := by
+    sl2MinNontrivialIrrepDim K F = (((Fintype.card F - 1) / 2 : ℕ) : ℕ∞) := by
   apply le_antisymm
   · obtain ⟨ρ, hirred, hnt, _⟩ := exists_sl2_irred_half_sub_one F hF K h2K hcharK
-    exact Nat.sInf_le ⟨ρ, hirred, hnt⟩
-  · obtain ⟨ρ, hirred, hnt, _⟩ := exists_sl2_irred_half_sub_one F hF K h2K hcharK
-    refine le_csInf ⟨(Fintype.card F - 1) / 2, ρ, hirred, hnt⟩ ?_
-    rintro d ⟨σ, _, hσ_nt⟩
+    exact iInf₂_le ((Fintype.card F - 1) / 2) ⟨ρ, hirred, hnt⟩
+  · refine le_iInf₂ fun d ⟨σ, _, hσ_nt⟩ => Nat.cast_le.mpr ?_
     simpa only [Module.finrank_pi, Fintype.card_fin] using
       sl2_nontrivial_finrank_ge hF hcharK σ hσ_nt
 
@@ -2322,8 +2323,8 @@ theorem sl2MinFaithfulIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
     (F : Type v) [Field F] [Fintype F]
     (hF : ringChar F ≠ 2) (h2K : (2 : K) ≠ 0) (hcharK : (ringChar F : K) ≠ 0) :
     sl2MinFaithfulIrrepDim K F =
-      if Fintype.card F % 4 = 3 then (Fintype.card F + 1) / 2
-      else (Fintype.card F - 1) / 2 := by
+      ((if Fintype.card F % 4 = 3 then (Fintype.card F + 1) / 2
+      else (Fintype.card F - 1) / 2 : ℕ) : ℕ∞) := by
   have hge3 : 3 ≤ Fintype.card F := card_ge_three_of_ringChar_ne_two F hF
   by_cases h3 : Fintype.card F % 4 = 3
   · simp only [h3, ↓reduceIte]
@@ -2334,9 +2335,8 @@ theorem sl2MinFaithfulIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
       exact neg_one_smul_ne_one_of_pos h2K (by omega)
     have hinj : Function.Injective ρ := (sl2_injective_iff_neg_one_ne_one hF ρ).mpr hne
     apply le_antisymm
-    · exact Nat.sInf_le ⟨ρ, hirred, hinj⟩
-    · refine le_csInf ⟨(Fintype.card F + 1) / 2, ρ, hirred, hinj⟩ ?_
-      rintro d ⟨σ, _, hσ_inj⟩
+    · exact iInf₂_le ((Fintype.card F + 1) / 2) ⟨ρ, hirred, hinj⟩
+    · refine le_iInf₂ fun d ⟨σ, _, hσ_inj⟩ => Nat.cast_le.mpr ?_
       have hσ_neg : σ (-1) ≠ 1 := (sl2_injective_iff_neg_one_ne_one hF σ).mp hσ_inj
       simpa only [Module.finrank_pi, Fintype.card_fin] using
         sl2_odd_central_finrank_ge_half_add_one h3 hcharK σ hσ_neg
@@ -2348,9 +2348,8 @@ theorem sl2MinFaithfulIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
       exact neg_one_smul_ne_one_of_pos h2K (by omega)
     have hinj : Function.Injective ρ := (sl2_injective_iff_neg_one_ne_one hF ρ).mpr hne
     apply le_antisymm
-    · exact Nat.sInf_le ⟨ρ, hirred, hinj⟩
-    · refine le_csInf ⟨(Fintype.card F - 1) / 2, ρ, hirred, hinj⟩ ?_
-      rintro d ⟨σ, _, hσ_inj⟩
+    · exact iInf₂_le ((Fintype.card F - 1) / 2) ⟨ρ, hirred, hinj⟩
+    · refine le_iInf₂ fun d ⟨σ, _, hσ_inj⟩ => Nat.cast_le.mpr ?_
       have hσ_neg : σ (-1) ≠ 1 := (sl2_injective_iff_neg_one_ne_one hF σ).mp hσ_inj
       simpa only [Module.finrank_pi, Fintype.card_fin] using
         sl2_nontrivial_finrank_ge hF hcharK σ ⟨-1, hσ_neg⟩
@@ -2363,8 +2362,8 @@ theorem sl2MinEvenNontrivialIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
     (F : Type v) [Field F] [Fintype F]
     (hF : ringChar F ≠ 2) (h2K : (2 : K) ≠ 0) (hcharK : (ringChar F : K) ≠ 0) :
     sl2MinEvenNontrivialIrrepDim K F =
-      if Fintype.card F % 4 = 1 then (Fintype.card F + 1) / 2
-      else (Fintype.card F - 1) / 2 := by
+      ((if Fintype.card F % 4 = 1 then (Fintype.card F + 1) / 2
+      else (Fintype.card F - 1) / 2 : ℕ) : ℕ∞) := by
   have hodd : Fintype.card F % 2 = 1 := FiniteField.odd_card_of_char_ne_two hF
   by_cases h1 : Fintype.card F % 4 = 1
   · simp only [h1, ↓reduceIte]
@@ -2372,9 +2371,8 @@ theorem sl2MinEvenNontrivialIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
     obtain ⟨ρ, hirred, hnt, hneg⟩ := exists_sl2_irred_half_add_one F hF K h2K hcharK
     simp only [hne3, ↓reduceIte, one_smul] at hneg
     apply le_antisymm
-    · exact Nat.sInf_le ⟨ρ, hirred, hnt, hneg⟩
-    · refine le_csInf ⟨(Fintype.card F + 1) / 2, ρ, hirred, hnt, hneg⟩ ?_
-      rintro d ⟨σ, _, hσ_nt, hσ_ev⟩
+    · exact iInf₂_le ((Fintype.card F + 1) / 2) ⟨ρ, hirred, hnt, hneg⟩
+    · refine le_iInf₂ fun d ⟨σ, _, hσ_nt, hσ_ev⟩ => Nat.cast_le.mpr ?_
       simpa only [Module.finrank_pi, Fintype.card_fin] using
         sl2_even_central_nontrivial_finrank_ge_half_add_one h1 h2K hcharK σ hσ_nt hσ_ev
   · simp only [h1, ↓reduceIte]
@@ -2382,9 +2380,8 @@ theorem sl2MinEvenNontrivialIrrepDim_eq (K : Type u) [Field K] [IsAlgClosed K]
     obtain ⟨ρ, hirred, hnt, hneg⟩ := exists_sl2_irred_half_sub_one F hF K h2K hcharK
     simp only [h3, ↓reduceIte, one_smul] at hneg
     apply le_antisymm
-    · exact Nat.sInf_le ⟨ρ, hirred, hnt, hneg⟩
-    · refine le_csInf ⟨(Fintype.card F - 1) / 2, ρ, hirred, hnt, hneg⟩ ?_
-      rintro d ⟨σ, _, hσ_nt, _⟩
+    · exact iInf₂_le ((Fintype.card F - 1) / 2) ⟨ρ, hirred, hnt, hneg⟩
+    · refine le_iInf₂ fun d ⟨σ, _, hσ_nt, _⟩ => Nat.cast_le.mpr ?_
       simpa only [Module.finrank_pi, Fintype.card_fin] using
         sl2_nontrivial_finrank_ge hF hcharK σ hσ_nt
 
@@ -2397,9 +2394,11 @@ Form):** for every odd prime `p` and every algebraically closed characteristic-z
   `(p - 1) / 2` if `p % 4 = 3`. -/
 theorem frobenius_sl2_zmod_min_irrep_dims (K : Type u) [Field K] [IsAlgClosed K] [CharZero K]
     (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) :
-    sl2MinNontrivialIrrepDim K (ZMod p) = (p - 1) / 2 ∧
-    sl2MinFaithfulIrrepDim K (ZMod p) = (if p % 4 = 3 then (p + 1) / 2 else (p - 1) / 2) ∧
-    sl2MinEvenNontrivialIrrepDim K (ZMod p) = (if p % 4 = 1 then (p + 1) / 2 else (p - 1) / 2) := by
+    sl2MinNontrivialIrrepDim K (ZMod p) = (((p - 1) / 2 : ℕ) : ℕ∞) ∧
+    sl2MinFaithfulIrrepDim K (ZMod p) =
+      ((if p % 4 = 3 then (p + 1) / 2 else (p - 1) / 2 : ℕ) : ℕ∞) ∧
+    sl2MinEvenNontrivialIrrepDim K (ZMod p) =
+      ((if p % 4 = 1 then (p + 1) / 2 else (p - 1) / 2 : ℕ) : ℕ∞) := by
   have hrc : ringChar (ZMod p) = p := ZMod.ringChar_zmod_n p
   have hF : ringChar (ZMod p) ≠ 2 := by rw [hrc]; exact hp
   have h2K : (2 : K) ≠ 0 := two_ne_zero
