@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -85,19 +86,12 @@ theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
   obtain ⟨L, hL⟩ := eventually_atTop.mp (hpoly.eventually_lt_two_pow.and (eventually_ge_atTop 1))
   filter_upwards [eventually_ge_atTop (100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 + L)] with
     m hm Cm hCd hCs f hf hCc
-  set j := Nat.findGreatest (fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1) m with hj
-  have hPL : 100 * (((p - 1) * L) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by omega
-  have hLj : L ≤ j := Nat.le_findGreatest (by omega) hPL
-  have hjm : 100 * (((p - 1) * j) ^ (d + 1) + 1) ^ 2 ≤ m + 1 := by
-    rw [hj]
-    exact Nat.findGreatest_spec (P := fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-      (show L ≤ m by omega) hPL
+  obtain ⟨j, hLj, -, hjm, hjmax⟩ := Nat.exists_greatest_between
+    (P := fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1) (show L ≤ m by omega) (by omega)
   have hQ : m + 1 ≤ 100 * (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 + 1 := by
     rcases Nat.lt_or_ge j m with hlt | hge
-    · have := Nat.findGreatest_is_greatest (P :=
-      fun ℓ => 100 * (((p - 1) * ℓ) ^ (d + 1) + 1) ^ 2 ≤ m + 1)
-        (n := m) (k := j + 1) (by rw [← hj]; omega) (by omega)
-      simp only [not_le] at this; omega
+    · have := hjmax (j + 1) (Nat.lt_succ_self j) hlt
+      omega
     · have h1 : j + 1 ≤ (p - 1) * (j + 1) := Nat.le_mul_of_pos_left _ (by omega)
       have h2 : (p - 1) * (j + 1) ≤ ((p - 1) * (j + 1)) ^ (d + 1) := Nat.le_self_pow (by omega) _
       have h3 : ((p - 1) * (j + 1)) ^ (d + 1) + 1 ≤ (((p - 1) * (j + 1)) ^ (d + 1) + 1) ^ 2 :=

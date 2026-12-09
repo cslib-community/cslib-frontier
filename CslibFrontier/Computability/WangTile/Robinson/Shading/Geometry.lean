@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Basic
-import Mathlib.Data.Nat.Find
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Outward-facing light boundaries of Robinson boards
@@ -771,27 +771,6 @@ private theorem selected_before_eq_of_positive_rejected
           (fun pos lo hi => zeroOfPair pos (zero pos lo hi).1 (zero pos lo hi).2)
           boundaryWeight (positiveBefore scan scanEq)
 
-private theorem exists_first_after
-    {P : Nat → Prop} {start finish : Nat}
-    (hstart : start < finish) (hfinish : P finish) :
-    ∃ first, start < first ∧ first ≤ finish ∧ P first ∧
-      ∀ value, start < value → value < first → ¬ P value := by
-  classical
-  have witness : ∃ value, start < value ∧ P value := ⟨finish, hstart, hfinish⟩
-  exact ⟨Nat.find witness, (Nat.find_spec witness).1, Nat.find_min' witness ⟨hstart, hfinish⟩,
-    (Nat.find_spec witness).2, fun _ lo hi hp => Nat.find_min witness hi ⟨lo, hp⟩⟩
-
-private theorem exists_last_before
-    {P : Nat → Prop} {first finish : Nat}
-    (hfirst : first < finish) (hfirstP : P first) :
-    ∃ last, first ≤ last ∧ last < finish ∧ P last ∧
-      ∀ value, last < value → value < finish → ¬ P value := by
-  classical
-  have bound : first ≤ finish - 1 := by omega
-  have greatestBound := Nat.findGreatest_le (P := P) (finish - 1)
-  exact ⟨Nat.findGreatest P (finish - 1), Nat.le_findGreatest bound hfirstP, by omega,
-    Nat.findGreatest_spec bound hfirstP, fun _ lo _ => Nat.findGreatest_is_greatest lo (by omega)⟩
-
 /-- Given any selected point in an open interval, expose the current point or
 the nearest selected point on one side.  The two callbacks provide the
 domain-specific orientation of those nearest points. -/
@@ -825,7 +804,7 @@ private theorem boundary_of_exists_selected
   have coordinateClear : selected coordinate = none := not_ne_iff.mp atCoordinate
   rcases witness with ⟨boundary, boundaryLower, boundaryUpper, boundarySelected⟩
   rcases lt_trichotomy coordinate boundary with afterCoordinate | equal | beforeCoordinate
-  · rcases exists_first_after (P := fun value => selected value ≠ none)
+  · rcases Nat.exists_least_between (P := fun value => selected value ≠ none)
         afterCoordinate boundarySelected with
       ⟨first, coordinateFirst, firstBoundary, firstSelected, between⟩
     have clear : ∀ value, coordinate < value → value < first → selected value = none :=
@@ -835,14 +814,14 @@ private theorem boundary_of_exists_selected
       orientAfter first coordinateFirst firstUpper firstSelected clear, clear⟩)
   · subst boundary
     exact (boundarySelected coordinateClear).elim
-  · rcases exists_last_before (P := fun value => selected value ≠ none)
-        beforeCoordinate boundarySelected with
+  · rcases Nat.exists_greatest_between (P := fun value => selected value ≠ none)
+        (Nat.le_sub_one_of_lt beforeCoordinate) boundarySelected with
       ⟨last, boundaryLast, lastCoordinate, lastSelected, between⟩
     have clear : ∀ value, last < value → value < coordinate → selected value = none :=
-      fun value hlo hhi => not_ne_iff.mp (between value hlo hhi)
+      fun value hlo hhi => not_ne_iff.mp (between value hlo (Nat.le_sub_one_of_lt hhi))
     have lastLower : lower < last := by omega
-    exact Or.inr (Or.inr ⟨last, lastLower, lastCoordinate,
-      orientBefore last lastLower lastCoordinate lastSelected clear coordinateClear, clear⟩)
+    exact Or.inr (Or.inr ⟨last, lastLower, by omega,
+      orientBefore last lastLower (by omega) lastSelected clear coordinateClear, clear⟩)
 
 /-- Combine nearest-boundary search with the common unit-height argument.
 The caller supplies one axis's selected directions, local weights, potential,

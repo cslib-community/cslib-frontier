@@ -17,6 +17,7 @@ public import Mathlib.Data.List.MinMax
 public import Mathlib.Dynamics.PeriodicPts.Defs
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import CslibFrontier.Foundations.Data.List.ArgMin
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -433,14 +434,12 @@ theorem expandParent_spec (hfa : ∀ y ∈ C, a y (f y) = true) (hfC : ∀ y ∈
   -- every vertex of `C` reaches `q x0`
   have hR1 : ∀ y ∈ C, ∃ n, p^[n] y = q x0 := by
     intro y hy
-    have hex : ∃ n, f^[n] y = xs := hreach y hy xs hxsC
-    classical
+    obtain ⟨n, hny, hnmin⟩ := Nat.exists_least (hreach y hy xs hxsC)
     have hiC : ∀ i, f^[i] y ∈ C := fun i => Set.MapsTo.iterate (s := (C : Set V)) hfC i hy
-    refine ⟨Nat.find hex + 1, ?_⟩
+    refine ⟨n + 1, ?_⟩
     rw [Function.iterate_succ_apply', iterate_eq_of_agree (S := {z | z ∈ C ∧ z ≠ xs})
       (fun z hz => by rw [hpC z hz.1, ite_eq_right hz.2]) _
-      (fun i hi => ⟨hiC i, Nat.find_min hex hi⟩), Nat.find_spec hex, hpC xs hxsC,
-      ite_eq_left rfl]
+      (fun i hi => ⟨hiC i, hnmin i hi⟩), hny, hpC xs hxsC, ite_eq_left rfl]
   -- vertices outside `C` that reach `r` under `q` reach it under `p`
   have hR2 (n : ℕ) : ∀ u ∉ C, q^[n] u = r → ∃ m, p^[m] u = r := by
     induction n using Nat.twoStepInduction with
@@ -512,16 +511,16 @@ theorem exists_contract_le [IsOrderedAddMonoid β]
       parentCost (contractCost a c f C x0) r q ≤ parentCost c r t := by
   classical
   have hCr : ∀ y ∈ C, y ≠ r := fun y hy h => hrC (h ▸ hy)
-  have hexk : ∃ k, ∃ y ∈ C, t^[k] y = r := (ht.reach x0).imp fun _ hn => ⟨x0, hx0, hn⟩
-  obtain ⟨x, hxC, hxk⟩ := Nat.find_spec hexk
-  have hmin : ∀ j < Nat.find hexk, ∀ y ∈ C, t^[j] y ≠ r := fun j hj y hy h =>
-    Nat.find_min hexk hj ⟨y, hy, h⟩
+  obtain ⟨k, ⟨x, hxC, hxk⟩, hmin'⟩ :=
+    Nat.exists_least (P := fun k => ∃ x ∈ C, t^[k] x = r)
+      ((ht.reach x0).imp fun _ hn => ⟨x0, hx0, hn⟩)
+  have hmin : ∀ j < k, ∀ y ∈ C, t^[j] y ≠ r := fun j hj y hy h => hmin' j hj ⟨y, hy, h⟩
   -- below the least distance from `C` to `r`, `t`-paths to `r` avoid `C`
-  have havoid : ∀ w j, j < Nat.find hexk → t^[j] w = r → ∀ i ≤ j, t^[i] w ∉ C := by
+  have havoid : ∀ w j, j < k → t^[j] w = r → ∀ i ≤ j, t^[i] w ∉ C := by
     intro w j hj hw i hi hiC
     apply hmin (j - i) (by omega) _ hiC
     rw [← Function.iterate_add_apply, Nat.sub_add_cancel hi, hw]
-  obtain ⟨k', hk'⟩ := Nat.exists_eq_add_one_of_ne_zero (n := Nat.find hexk) fun h =>
+  obtain ⟨k', hk'⟩ := Nat.exists_eq_add_one_of_ne_zero (n := k) fun h =>
     hCr x hxC (by rwa [h] at hxk)
   have htx : t^[k'] (t x) = r := by rwa [hk'] at hxk
   have htxC : t x ∉ C := havoid (t x) k' (by omega) htx 0 (Nat.zero_le _)
@@ -531,7 +530,7 @@ theorem exists_contract_le [IsOrderedAddMonoid β]
   have hqO : ∀ v ∉ C, q v = if t v ∈ C then x0 else t v := fun v hv => by simp [q, hv]
   have hq_r : q r = r := by rw [hqO r hrC, ht.root, ite_eq_right hrC]
   -- reachability from the exit vertex
-  have hQ (j : ℕ) : j < Nat.find hexk → ∀ w, t^[j] w = r → ∃ n, q^[n] w = r := by
+  have hQ (j : ℕ) : j < k → ∀ w, t^[j] w = r → ∃ n, q^[n] w = r := by
     induction j with
     | zero => exact fun _ _ hw => ⟨0, hw⟩
     | succ j ih =>

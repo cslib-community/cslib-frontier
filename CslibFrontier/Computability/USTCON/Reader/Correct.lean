@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.USTCON.Reader.Defs
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Correctness of the read machine for undirected connectivity
@@ -198,13 +199,10 @@ property `P` are fixed, then the run first meets `P` at some step `k`, where it 
 private theorem exists_iterate_eq_forall_not {α : Type*} (f : α → α) (P : α → Prop)
     (hfix : ∀ a, P a → f a = a) {a b : α} {N : ℕ} (hN : f^[N] a = b) (hb : P b) :
     ∃ k, f^[k] a = b ∧ ∀ i < k, ¬P (f^[i] a) := by
-  classical
-  have hex : ∃ k, P (f^[k] a) := ⟨N, hN ▸ hb⟩
-  refine ⟨Nat.find hex, ?_, fun i hi ↦ Nat.find_min hex hi⟩
-  have hk := Nat.find_spec hex
-  have hle : Nat.find hex ≤ N := Nat.find_min' hex (hN ▸ hb)
-  have hN' : N = (N - Nat.find hex) + Nat.find hex := by omega
-  rw [← hN, hN', Function.iterate_add_apply, Function.iterate_fixed (hfix _ hk)]
+  obtain ⟨k, hle, hk, hmin⟩ := Nat.exists_least_le (P := fun k => P (f^[k] a)) (hN ▸ hb)
+  refine ⟨k, ?_, hmin⟩
+  rw [← hN, show N = (N - k) + k by omega, Function.iterate_add_apply,
+    Function.iterate_fixed (hfix _ hk)]
 
 /-- The evaluation stays put when no frame is left. -/
 private theorem reingoldEvalStep_of_frames_eq_nil {V : Type*} (base' : V × Label → V × Label)

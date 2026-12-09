@@ -11,14 +11,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Impagliazzo's hard-core lemma
@@ -239,12 +234,10 @@ theorem exists_hardCoreMeasure_of_strictMajority_closed {T : ℕ}
     have h2 := mul_lt_mul_of_pos_right h1 (by positivity : (0 : ℝ) < 2 * rate)
     rw [add_mul, one_div_mul_cancel (by positivity : (2 * rate) ≠ 0)] at h2
     nlinarith
-  classical
   obtain ⟨j₁, hj₁T, hj₁⟩ := hex
-  let j := Nat.find (⟨j₁, hj₁⟩ : ∃ j, ¬dense j)
-  have hjT : j < T := (Nat.find_min' _ hj₁).trans_lt hj₁T
-  have hjsparse : ¬dense j := Nat.find_spec (⟨j₁, hj₁⟩ : ∃ j, ¬dense j)
-  have hdense (l : ℕ) (hl : l < j) : dense l := not_not.1 (Nat.find_min _ hl)
+  obtain ⟨j, hjj₁, hjsparse, hjmin⟩ := Nat.exists_least_le (P := fun j => ¬dense j) hj₁
+  have hjT : j < T := hjj₁.trans_lt hj₁T
+  have hdense (l : ℕ) (hl : l < j) : dense l := not_not.1 (hjmin l hl)
   have hjpos_imp : δ ≤ 1 → 0 < j := fun hδ1 => Nat.pos_of_ne_zero fun hj0 => hjsparse <| by
     have hsum : ∑ x : BitString n, weight rate (margin f next j x) = 2 ^ n := by
       rw [hj0]; simp [margin, weight_of_nonpos hrate.le le_rfl]

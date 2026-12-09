@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.Data.ZMod.Multiples
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.Lifts
 import Mathlib.Data.Nat.Factorization.Basic
-import Mathlib.Data.Nat.Prime.Pow
 
 /-!
 # Root counts of polynomials over `ZMod n`
@@ -90,23 +89,19 @@ theorem card_filter_eval_eq_zero_le {n : ℕ} [NeZero n] {f : (ZMod n)[X]} (hf :
     simp [coeff_map, (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).2 (h i)]
   obtain ⟨p, e, hp, hpe, hnot⟩ := exists_prime_pow_dvd_not_dvd (NeZero.ne n) hi
   have : Fact p.Prime := ⟨hp⟩
-  -- The largest power `p ^ (k - 1)` with `C (p ^ (k - 1)) ∣ F` has `k ≤ e`.
-  have hex : ∃ k, ¬C ((p : ℤ) ^ k) ∣ F :=
-    ⟨e, fun h => hnot ((C_dvd_iff_dvd_coeff _ _).1 h i)⟩
-  set k := Nat.find hex with hk
-  have hk0 : k ≠ 0 := ((Nat.find_pos hex).2 (by simp)).ne'
-  have hke : k ≤ e := Nat.find_min' hex fun h => hnot ((C_dvd_iff_dvd_coeff _ _).1 h i)
-  have hdvd : C ((p : ℤ) ^ (k - 1)) ∣ F := by
-    simpa using Nat.find_min hex (show k - 1 < Nat.find hex by omega)
+  -- The largest power `p ^ m` with `C (p ^ m) ∣ F` has `m < e`.
+  obtain ⟨m, -, hme, hdvd, hndvd⟩ :=
+    Nat.exists_and_not_succ (P := fun k => C ((p : ℤ) ^ k) ∣ F) (Nat.zero_le e) (by simp)
+      fun h => hnot ((C_dvd_iff_dvd_coeff _ _).1 h i)
   obtain ⟨G, hG⟩ := hdvd
-  have hpow0 : (p : ℤ) ^ (k - 1) ≠ 0 := pow_ne_zero _ (by exact_mod_cast hp.ne_zero)
+  have hpow0 : (p : ℤ) ^ m ≠ 0 := pow_ne_zero _ (by exact_mod_cast hp.ne_zero)
   have hGmap : G.map (Int.castRingHom (ZMod p)) ≠ 0 := fun h0 => by
     have hpG : C (p : ℤ) ∣ G := (C_dvd_iff_dvd_coeff _ _).2 fun j =>
       (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).1
         (by simpa [coeff_map] using congrArg (·.coeff j) h0)
-    apply Nat.find_spec hex
-    rw [← hk, hG, show k = (k - 1) + 1 by omega, pow_succ, C_mul]
-    exact mul_dvd_mul_left _ hpG
+    exact hndvd (by
+      rw [hG, pow_succ, C_mul]
+      exact mul_dvd_mul_left _ hpG)
   have hGdeg : (G.map (Int.castRingHom (ZMod p))).natDegree ≤ f.natDegree := by
     rw [← hFnat, hG, natDegree_C_mul hpow0]
     exact natDegree_map_le
@@ -122,9 +117,9 @@ theorem card_filter_eval_eq_zero_le {n : ℕ} [NeZero n] {f : (ZMod n)[X]} (hf :
       simp only [eval_intCast_map, eq_intCast] at h
       simpa only [Int.cast_natCast, ZMod.natCast_zmod_val, hx,
         ZMod.intCast_zmod_eq_zero_iff_dvd] using h
-    have h1 : (p : ℤ) ^ (k - 1) * p ∣ (p : ℤ) ^ (k - 1) * G.eval (x.val : ℤ) := by
-      rw [← pow_succ, ← eval_C (a := (p : ℤ) ^ (k - 1)) (x := (x.val : ℤ)), ← eval_mul, ← hG]
-      refine dvd_trans (pow_dvd_pow (p : ℤ) (show k - 1 + 1 ≤ e by omega)) (dvd_trans ?_ hx')
+    have h1 : (p : ℤ) ^ m * p ∣ (p : ℤ) ^ m * G.eval (x.val : ℤ) := by
+      rw [← pow_succ, ← eval_C (a := (p : ℤ) ^ m) (x := (x.val : ℤ)), ← eval_mul, ← hG]
+      refine dvd_trans (pow_dvd_pow (p : ℤ) hme) (dvd_trans ?_ hx')
       exact_mod_cast hpe
     exact (mul_dvd_mul_iff_left hpow0).1 h1
   set g := ZMod.castHom hpn (ZMod p)

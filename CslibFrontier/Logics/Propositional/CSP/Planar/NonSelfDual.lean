@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.RelationMinor
 import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 import CslibFrontier.Logics.Propositional.CSP.Affine
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Algebra.BigOperators.Fin
@@ -46,14 +47,11 @@ private theorem exists_minimal_failure {R : Set (Fin m → Bool)} {k : ℕ}
     {f : (Fin k → Bool) → Bool} (h : ¬IsPolymorphism f R) :
     ∃ (n : ℕ) (S : Set (Fin n → Bool)), Nonempty (Trace R S) ∧ ¬IsPolymorphism f S ∧
       ∀ (l : ℕ) (T : Set (Fin l → Bool)), Nonempty (Trace S T) → l < n → IsPolymorphism f T := by
-  classical
-  let P (n : ℕ) := ∃ S : Set (Fin n → Bool), Nonempty (Trace R S) ∧ ¬IsPolymorphism f S
-  have hex : ∃ n, P n := ⟨m, R, ⟨.refl⟩, h⟩
-  obtain ⟨S, ⟨trace⟩, hS⟩ := Nat.find_spec hex
-  refine ⟨Nat.find hex, S, ⟨trace⟩, hS, ?_⟩
-  intro l T ⟨tail⟩ hlt
-  by_contra hT
-  exact (Nat.find_min hex hlt) ⟨T, ⟨trace.trans tail⟩, hT⟩
+  obtain ⟨n, ⟨S, ⟨trace⟩, hS⟩, hmin⟩ :=
+    Nat.exists_least (P := fun n => ∃ S : Set (Fin n → Bool), Nonempty (Trace R S) ∧
+      ¬IsPolymorphism f S) ⟨m, R, ⟨.refl⟩, h⟩
+  exact ⟨n, S, ⟨trace⟩, hS, fun l T ⟨tail⟩ hlt =>
+    not_not.mp fun hT => hmin l hlt ⟨T, ⟨trace.trans tail⟩, hT⟩⟩
 
 /-- Translation commutation lets a minimum failure be normalized to a missing zero tuple.
 Every smaller minor, including every projection and cofactor, preserves the operation. -/

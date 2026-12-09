@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.NumberTheory.DyadicCircle
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Recovering a sign by the first flagged doubling
@@ -117,28 +114,20 @@ theorem exists_first_doubling_magnitude {q a : ℚ} {K : ℕ}
     (hstart : |q| < a) (hend : a ≤ |(2 : ℚ) ^ K * q|) :
     ∃ k ≤ K, a ≤ |(2 : ℚ) ^ k * q| ∧
       ∀ j ≤ k, |(2 : ℚ) ^ j * q| < 2 * a := by
-  induction K with
-  | zero =>
-    norm_num at hend
-    linarith
-  | succ K ih =>
-    by_cases hK : a ≤ |(2 : ℚ) ^ K * q|
-    · obtain ⟨k, hk, ha, hlt⟩ := ih hK
-      exact ⟨k, by omega, ha, hlt⟩
-    · refine ⟨K + 1, le_rfl, hend, fun j hj => ?_⟩
-      have hq0 := abs_nonneg q
-      have hlt : (2 : ℚ) ^ K * |q| < a := by
-        simpa [abs_mul, abs_of_pos (by positivity : (0 : ℚ) < 2 ^ K)] using not_le.mp hK
-      rcases Nat.lt_or_eq_of_le hj with hj' | rfl
-      · calc |(2 : ℚ) ^ j * q| = (2 : ℚ) ^ j * |q| := by
-              rw [abs_mul, abs_of_pos (by positivity)]
-          _ ≤ (2 : ℚ) ^ K * |q| :=
-              mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) hq0
-          _ < 2 * a := by linarith
-      · calc |(2 : ℚ) ^ (K + 1) * q| = 2 * ((2 : ℚ) ^ K * |q|) := by
-              rw [pow_succ', mul_assoc, abs_mul, abs_of_pos two_pos, abs_mul,
-                abs_of_pos (by positivity : (0 : ℚ) < 2 ^ K)]
-          _ < 2 * a := mul_lt_mul_of_pos_left hlt two_pos
+  obtain ⟨k, hkK, ha, hmin⟩ := Nat.exists_least_le (P := fun k => a ≤ |(2 : ℚ) ^ k * q|) hend
+  have ha0 : 0 < a := lt_of_le_of_lt (abs_nonneg q) hstart
+  refine ⟨k, hkK, ha, fun j hj => ?_⟩
+  rcases Nat.lt_or_eq_of_le hj with hj' | rfl
+  · linarith [not_le.mp (hmin j hj')]
+  · cases j with
+    | zero =>
+      simp at ha
+      linarith
+    | succ m =>
+      have hm : |(2 : ℚ) ^ m * q| < a := not_le.mp (hmin m (Nat.lt_succ_self m))
+      have hmul : |(2 : ℚ) ^ (m + 1) * q| = 2 * |(2 : ℚ) ^ m * q| := by
+        rw [pow_succ', mul_assoc, abs_mul, abs_of_pos two_pos]
+      linarith
 
 /-- Mathematical correctness of first-flag sign recovery. Approximation, magnitude,
 precision, flag margin and cutoff conditions are independent explicit inputs. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Constants
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Transfer
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Tower
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Fintype.Order
 
 /-!
@@ -92,16 +93,14 @@ theorem exists_towers {A₀ : Type*} [CommSemiring A₀] {h : ℕ} [NeZero h] (h
       Nat.card (SLTower.SL2 h) * 2 ^ SLTower.ee h, ⌈√(h : ℝ) + √FL.contraction * FL.scale⌉₊, 2,
       g 0, 2 ^ (h ^ 2 - 1), C₀ + 1], a ≤ c := ⟨_, fun a ha => List.le_sum_of_mem ha⟩
   refine ⟨c, fun R _ f y hy => ?_⟩
-  have hex : ∃ n, y ≤ g n := ⟨y, Nat.lt_two_pow_self.le.trans (hg2 y)⟩
-  set n := Nat.find hex
-  have hn1 : y ≤ g n := Nat.find_spec hex
+  obtain ⟨n, hn1, hmin⟩ :=
+    Nat.exists_least (P := (y ≤ g ·)) ⟨y, Nat.lt_two_pow_self.le.trans (hg2 y)⟩
   have hn2 : g n ≤ c * y := by
-    rcases Nat.eq_zero_or_pos n with h0 | h0
-    · rw [h0]
-      exact (hc _ (by simp)).trans (Nat.le_mul_of_pos_right _ hy)
-    · obtain ⟨k, hk⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-      have h4 : ¬ y ≤ g k := Nat.find_min hex (show k < n by omega)
-      rw [hk, hg0, mul_comm c y]
+    cases n with
+    | zero => exact (hc _ (by simp)).trans (Nat.le_mul_of_pos_right _ hy)
+    | succ k =>
+      have h4 : ¬ y ≤ g k := hmin k (Nat.lt_succ_self k)
+      rw [hg0, mul_comm c y]
       exact Nat.mul_le_mul (by omega) (hc _ (by simp))
   have hnJ : n ≤ SLTower.JJ h n := by
     unfold SLTower.JJ

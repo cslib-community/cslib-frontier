@@ -13,8 +13,8 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.Nodup
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -722,22 +722,6 @@ private theorem toRelay_reaches_all {F : Finset P} {adv : ℕ → P → P → Li
           (r₁ := r + 1) (r₂ := t + 1) (by omega) hx)
       omega
 
-/-- Any value extracted by a non-dealer process `p` by round `k` entered `extracted` for the first
-time at some step `r < k`. -/
-private theorem exists_first_extracted (F : Finset P)
-    (adv : ℕ → P → P → List (SignedChain P V)) (input : V) {p : P} (hp : p ≠ dealer) :
-    ∀ {k : ℕ} {v : V}, v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k p).extracted →
-      ∃ r < k, v ∉ ((dolevStrong P V dealer v₀ t).state F adv input r p).extracted ∧
-        v ∈ ((dolevStrong P V dealer v₀ t).state F adv input (r + 1) p).extracted
-  | 0, _, hv => by
-    rw [dolevStrong_state_zero] at hv
-    simp [hp] at hv
-  | k + 1, v, hv => by
-    by_cases hvk : v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k p).extracted
-    · obtain ⟨r, hrk, hnot, hin⟩ := exists_first_extracted F adv input hp hvk
-      exact ⟨r, by omega, hnot, hin⟩
-    · exact ⟨k, Nat.lt_succ_self k, hvk, hv⟩
-
 /-- Mutual propagation: when `F.card ≤ t` and `p ≠ dealer` is correct, any value extracted by `p`
 after round `t + 1` either is also extracted by every correct `q` or `q` has `extracted` of length
 `2`. -/
@@ -749,7 +733,9 @@ private theorem extracted_propagates {F : Finset P} (hF : F.card ≤ t)
     {q : P} (hqF : q ∉ F) :
     v ∈ ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted ∨
       ((dolevStrong P V dealer v₀ t).state F adv input (t + 1) q).extracted.length = 2 := by
-  obtain ⟨r, hrt1, hnot_r, hin_r1⟩ := exists_first_extracted dealer v₀ t F adv input hpd hv
+  obtain ⟨r, -, hrt1, hnot_r, hin_r1⟩ := Nat.exists_not_and_succ
+    (P := fun k => v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k p).extracted)
+    (Nat.zero_le _) (by simp [dolevStrong_state_zero, hpd]) hv
   have hr : r ≤ t := by omega
   rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] at hin_r1
   obtain ⟨src, c₀, hc₀, rfl, hd, hp0, hnd, hlen, hrel⟩ :=
@@ -813,9 +799,10 @@ private theorem validity_dolevStrong_at_succ {F : Finset P} (hd : dealer ∉ F)
     by_cases hid : i = dealer
     · subst i
       rwa [(state_dealer_extracted dealer v₀ t F adv input (t + 1)).1, List.mem_singleton] at hv
-    obtain ⟨r, hrt1, hnot_r, hin_r1⟩ := exists_first_extracted dealer v₀ t F adv input hid hv
-    have hr : r ≤ t := by omega
-    rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input hr] at hin_r1
+    obtain ⟨r, -, hrt1, hnot_r, hin_r1⟩ := Nat.exists_not_and_succ
+      (P := fun k => v ∈ ((dolevStrong P V dealer v₀ t).state F adv input k i).extracted)
+      (Nat.zero_le _) (by simp [dolevStrong_state_zero, hid]) hv
+    rw [dolevStrong_state_succ_of_le dealer v₀ t F adv input (Nat.lt_succ_iff.mp hrt1)] at hin_r1
     obtain ⟨src, c₀, hc₀, rfl, hd_last, -, -, -, -⟩ :=
       mem_round_extracted dealer t hin_r1 hnot_r
     obtain ⟨r', -, dst', c', hc', hval, -⟩ :=

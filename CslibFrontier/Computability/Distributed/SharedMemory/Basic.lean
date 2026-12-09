@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Logic.Function.Basic
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # Wait-free shared-memory consensus and the critical-configuration engine
@@ -591,14 +591,10 @@ theorem exists_bivalent_init [Fintype P] (π : Protocol P objs S Bool)
     obtain ⟨b, hb⟩ := π.exists_canDecide p₀ (hcons.waitFree (inpK k))
     cases b
     exacts [Or.inl ⟨hb, fun ht => hnone _ ⟨hb, ht⟩⟩, Or.inr ⟨hb, fun hf => hnone _ ⟨hf, hb⟩⟩]
-  have hex_switch : ∃ k < n, π.IsUnivalent (π.initConfig (inpK k)) false ∧
-      π.IsUnivalent (π.initConfig (inpK (k + 1))) true := by
-    by_contra! hno_sw
-    have hall (k : ℕ) : k ≤ n → π.IsUnivalent (π.initConfig (inpK k)) false :=
-      Nat.rec (fun _ => hu0) (fun k ih hk =>
-        (huniv (k + 1)).resolve_right (hno_sw k hk (ih (by omega)))) k
-    exact (hall n le_rfl).2 huN.1
-  obtain ⟨k, hk, huf, hut⟩ := hex_switch
+  obtain ⟨k, -, hk, huf, hnf⟩ := Nat.exists_and_not_succ
+    (P := fun k => π.IsUnivalent (π.initConfig (inpK k)) false)
+    (Nat.zero_le n) hu0 fun h => h.2 huN.1
+  have hut : π.IsUnivalent (π.initConfig (inpK (k + 1))) true := (huniv (k + 1)).resolve_left hnf
   let q : P := e.symm ⟨k, hk⟩
   obtain ⟨p, hpq⟩ := Fintype.exists_ne_of_one_lt_card (by omega : 1 < Fintype.card P) q
   have hval_ne : (e p).val ≠ k := fun heq => hpq (e.injective (Fin.ext (by simp [q, heq])))

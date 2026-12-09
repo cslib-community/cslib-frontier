@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimina
 public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
 /-!
 # LexBFS recognizes chordal graphs
@@ -69,24 +70,21 @@ private theorem IsLexBFSOrder.exists_first (h : IsLexBFSOrder G σ) {i j k : ℕ
     (hik : G.Adj (σ[i]'(by omega)) σ[k]) (hij' : ¬G.Adj (σ[i]'(by omega)) (σ[j]'(by omega))) :
     ∃ l, ∃ hli : l < i, G.Adj σ[l] (σ[j]'(by omega)) ∧ ¬G.Adj σ[l] σ[k] ∧
       ∀ m (hml : m < l), (G.Adj σ[m] (σ[j]'(by omega)) ↔ G.Adj σ[m] σ[k]) := by
-  classical
-  have hex : ∃ m, ∃ hm : m < i, ¬(G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔
-      G.Adj (σ[m]'(by omega)) σ[k]) := by
-    obtain ⟨l, hli, hl₁, hl₂⟩ := h i j k hk hij hjk hik hij'
-    exact ⟨l, hli, fun hiff => hl₂ (hiff.mp hl₁)⟩
-  obtain ⟨hlt, hdiff⟩ := Nat.find_spec hex
-  have hmin (m : ℕ) (hm : m < Nat.find hex) : ∀ hm' : m < i,
-      (G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔ G.Adj (σ[m]'(by omega)) σ[k]) := by
-    intro hm'
-    by_contra hcon
-    exact Nat.find_min hex hm ⟨hm', hcon⟩
-  by_cases hck : G.Adj (σ[Nat.find hex]'(by omega)) σ[k]
+  obtain ⟨l₀, hli₀, hl₁₀, hl₂₀⟩ := h i j k hk hij hjk hik hij'
+  obtain ⟨l, ⟨hlt, hdiff⟩, hmin'⟩ := Nat.exists_least
+    (P := fun m => ∃ hm : m < i, ¬(G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔
+      G.Adj (σ[m]'(by omega)) σ[k]))
+    ⟨l₀, hli₀, fun hiff => hl₂₀ (hiff.mp hl₁₀)⟩
+  have hmin (m : ℕ) (hm : m < l) (hm' : m < i) :
+      G.Adj (σ[m]'(by omega)) (σ[j]'(by omega)) ↔ G.Adj (σ[m]'(by omega)) σ[k] :=
+    by_contra fun hcon => hmin' m hm ⟨hm', hcon⟩
+  by_cases hck : G.Adj (σ[l]'(by omega)) σ[k]
   · exfalso
-    have hcj : ¬G.Adj (σ[Nat.find hex]'(by omega)) (σ[j]'(by omega)) := fun hcj =>
+    have hcj : ¬G.Adj (σ[l]'(by omega)) (σ[j]'(by omega)) := fun hcj =>
       hdiff ⟨fun _ => hck, fun _ => hcj⟩
-    obtain ⟨l, hl, hl₁, hl₂⟩ := h (Nat.find hex) j k hk (by omega) hjk hck hcj
-    exact hl₂ ((hmin l hl (by omega)).mp hl₁)
-  · refine ⟨Nat.find hex, hlt, ?_, hck, fun m hm => hmin m hm (by omega)⟩
+    obtain ⟨m, hm, hm₁, hm₂⟩ := h l j k hk (by omega) hjk hck hcj
+    exact hm₂ ((hmin m hm (by omega)).mp hm₁)
+  · refine ⟨l, hlt, ?_, hck, fun m hm => hmin m hm (by omega)⟩
     by_contra hcj
     exact hdiff ⟨fun h' => absurd h' hcj, fun h' => absurd h' hck⟩
 
