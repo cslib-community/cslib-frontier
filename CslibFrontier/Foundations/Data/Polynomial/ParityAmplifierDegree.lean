@@ -101,9 +101,7 @@ theorem eval_sumCoeffsBelow_prod_parityFactor [CommRing R] (I : Finset κ) (ℓ 
 /-- For `y : R[X]` and `p : ℤ[X]`, `(evalInt y p).natDegree ≤ p.natDegree * y.natDegree`. -/
 theorem natDegree_evalInt_le [CommRing R] (y : R[X]) (p : ℤ[X]) :
     (evalInt y p).natDegree ≤ p.natDegree * y.natDegree := by
-  rw [evalInt, eval₂_eq_sum_range]
-  simp_rw [eq_intCast]
-  nat_degree
+  nat_degree [evalInt, eval₂_eq_sum_range, eq_intCast]
   exact Nat.mul_le_mul_right _ (Nat.lt_succ_iff.mp (mem_range.mp ‹_›))
 
 /-- `evalInt y (parityBaseDigit ℓ j)` has `natDegree ≤ y.natDegree`. -/
@@ -118,8 +116,7 @@ theorem natDegree_evalInt_parityBaseDigit_le [CommRing R] (ℓ j : ℕ) (y : R[X
 /-- `evalInt y hPoly` has `natDegree ≤ 2 * y.natDegree`. -/
 theorem natDegree_evalInt_hPoly_le [CommRing R] (y : R[X]) :
     (evalInt y hPoly).natDegree ≤ 2 * y.natDegree := by
-  rw [evalInt_hPoly]
-  nat_degree
+  nat_degree [evalInt_hPoly]
 
 /-- The `j`-th coefficient of `parityFactor ℓ y` has `natDegree ≤ (1 + 2 * j) * y.natDegree`. -/
 theorem natDegree_coeff_parityFactor_le [CommRing R] (ℓ : ℕ) (y : R[X]) (j : ℕ) :
@@ -166,8 +163,7 @@ theorem natDegree_sumCoeffsBelow_prod_parityFactor_le [CommRing R] (I : Finset �
     (L : κ → R[X]) {d : ℕ} (hL : ∀ i ∈ I, (L i).natDegree ≤ d) :
     ((∏ i ∈ I, parityFactor ℓ (L i)).sumCoeffsBelow ℓ).natDegree ≤
       d * (#I + 2 * (ℓ - 1)) := by
-  rw [sumCoeffsBelow]
-  nat_degree
+  nat_degree [sumCoeffsBelow]
   exact natDegree_coeff_prod_parityFactor_le_of_lt I ℓ L hL (mem_range.mp ‹_›)
 
 end Polynomial

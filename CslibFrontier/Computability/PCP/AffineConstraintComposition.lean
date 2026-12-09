@@ -79,8 +79,7 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
   · have hw (i : Fin (k + 1)) : (argument i).natDegree ≤ weight i := by
       refine Fin.lastCases ?_ (fun j => ?_) i
       · simpa only [argument, weight, Fin.snoc_last] using (Polynomial.natDegree_X_le (R := F))
-      · simp only [argument, weight, Fin.snoc_castSucc]
-        nat_degree
+      · nat_degree [argument, weight, Fin.snoc_castSucc]
     simpa only [weight, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
       Finset.sum_mul, Nat.mul_one] using natDegree_aeval_le_sum_degreeOf_mul hw constraint
   · rw [eval_polynomial_aeval, affineConstraintEval]

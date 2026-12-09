@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Event
@@ -1606,14 +1607,10 @@ private lemma blockProb_forall_not_termSatBy_le {V : Type*} [Fintype V] [Decidab
       blockProb_and_of_disjoint hdisj (fun _ _ h => not_congr (termSatBy_congr_blocks h))
         hdep_rest]
     have hnot : blockProb (fun ω => ¬ SBI.termSatisfiedBy (blockRestrict ω) t) =
-        1 - blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) := by
-      have h := Probability.PMF.toOuterMeasure_toReal_add_compl
+        1 - blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) :=
+      Probability.PMF.toOuterMeasure_toReal_compl
         (Probability.PMF.uniformOfFintype (V → BlockSample k))
         {ω | SBI.termSatisfiedBy (blockRestrict ω) t}
-      unfold blockProb
-      change ((Probability.PMF.uniformOfFintype (V → BlockSample k)).toOuterMeasure
-        {ω | SBI.termSatisfiedBy (blockRestrict ω) t}ᶜ).toReal = _
-      linarith
     have hts := htspec t List.mem_cons_self
     have hsat_ge : (1 / (2 * (k + 1) : ℝ)) ^ j ≤
         blockProb (fun ω => SBI.termSatisfiedBy (blockRestrict ω) t) := by

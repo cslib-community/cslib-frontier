@@ -12,9 +12,9 @@ public import Cslib.Crypto.Protocols.SecretSharing.Defs
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Proactive Shamir Secret Sharing and Mobile-Adversary Privacy
@@ -328,13 +328,10 @@ theorem uniformOfFintype_map_refreshShare (params : Params F Party)
     (PMF.uniformOfFintype (Randomness params)).map
         (fun r_ref => refreshShare params (share params r₀ a) r_ref) =
       (Shamir.scheme params).shareDist a := by
-  have hfun :
-      (fun r_ref => refreshShare params (share params r₀ a) r_ref) =
-        (fun r => share params r a) ∘ (r₀ + ·) := by
-    ext r_ref
-    exact congrFun (refreshShare_share params r₀ r_ref a) _
-  rw [hfun, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_add_left r₀]
-  rfl
+  dsimp only [SecretSharing.Scheme.shareDist, Shamir.scheme, Shamir.schemeWith,
+    Shamir.uniformTailSampler]
+  relabel_uniform (fun r_ref => r₀ + r_ref) with r_ref
+  exact refreshShare_share params r₀ r_ref a
 
 /-- Refreshing fixed shares via multiparty additive refresh with a single honest party `h`
 sampling uniform randomness produces a fresh sample from `(Shamir.scheme params).shareDist a`. -/
@@ -366,8 +363,7 @@ private theorem uniformOfFintype_bind_add_pair (params : Params F Party) :
     ((PMF.uniformOfFintype (Randomness params)).bind fun r₀ =>
       (PMF.uniformOfFintype (Randomness params)).map fun r_ref => (r₀, r₀ + r_ref)) =
       PMF.uniformOfFintype (Randomness params × Randomness params) := by
-  rw [Cslib.Probability.PMF.uniformOfFintype_bind_map (fun r₀ r_ref => (r₀, r₀ + r_ref))]
-  exact PMF.uniformOfFintype_map_equiv (addPairEquiv (Randomness params))
+  relabel_uniform (addPairEquiv (Randomness params))
 
 /-- **Single-Epoch Markov Independence:** for a uniform initial sharing `share params r₀ a` and an
 independent uniform zero-share refresh `r_ref`, the joint distribution of pre-refresh and
@@ -549,21 +545,15 @@ theorem eval_mobilePartyAdversaryView_eq_mobileAdversaryView
     (h : Fin E → Party) (advZero : Fin E → Party → Randomness params) (a : F) :
     ProbComp.eval (mobilePartyAdversaryView params E I h advZero a) =
       ProbComp.eval (mobileAdversaryView params E I a) := by
-  let equiv : (Fin E → Randomness params) ≃ (Fin E → Randomness params) :=
-    Equiv.piCongrRight fun e => Equiv.addRight (∑ j ∈ Finset.univ.erase (h e), advZero e j)
   simp only [mobilePartyAdversaryView, mobileAdversaryView,
     ProbComp.eval_freeMBind, ProbComp.eval_freeMMap, ProbComp.eval_uniform]
   congr 1 with r₀ : 1
-  rw [show
-      (fun r_honest (e : Fin (E + 1)) (i : I e) =>
-        epochShares params a r₀
-          (fun e' => ∑ j : Party, Function.update (advZero e') (h e') (r_honest e') j) e i) =
-        (fun δ (e : Fin (E + 1)) (i : I e) => epochShares params a r₀ δ e i) ∘ equiv by
-      ext r_honest e i
-      congr 1
-      funext e'
-      simp [equiv, Finset.sum_update_of_mem (Finset.mem_univ _)],
-    ← PMF.map_comp, PMF.uniformOfFintype_map_equiv equiv]
+  relabel_uniform (Equiv.piCongrRight fun e =>
+    Equiv.addRight (∑ j ∈ Finset.univ.erase (h e), advZero e j)) with r_honest
+  funext e i
+  congr 1
+  funext e'
+  simp [Finset.sum_update_of_mem (Finset.mem_univ _)]
 
 /-- The multiparty mobile-adversary view distribution is uniform on `∀ e : Fin (E + 1), I e → F`.
 -/

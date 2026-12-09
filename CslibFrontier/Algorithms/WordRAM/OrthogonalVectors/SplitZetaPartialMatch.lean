@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Algorithms.WordRAM.Yates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
@@ -29,6 +30,7 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.Linarith
@@ -1268,7 +1270,7 @@ private word_enc_structure encOVScatterEnv : OVScatterEnv where
 
 private instance : WordEncoding OVScatterEnv := ⟨2, encOVScatterEnv⟩
 
-private def ovScatterStep (x : OVScatterEnv × ℕ) : Memory.Prog ℕ := do
+private def ovScatterBody (x : OVScatterEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let i := Prod.snd x
   let _ ← Memory.read 0
@@ -1276,9 +1278,8 @@ private def ovScatterStep (x : OVScatterEnv × ℕ) : Memory.Prog ℕ := do
   let cell := env.baseF + mask
   let cur ← Memory.read cell
   Memory.write cell (cur + 1)
-  pure (i + 1)
 
-private abbrev OVScatterStepSafe (w : ℕ) (x : OVScatterEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev OVScatterBodySafe (w : ℕ) (x : OVScatterEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let i := Prod.snd x
   let rArgs : RadixArgs := ⟨2, env.d, 4 + i * env.d⟩
@@ -1286,19 +1287,18 @@ private abbrev OVScatterStepSafe (w : ℕ) (x : OVScatterEnv × ℕ) (s : Memory
   let s₁ := (Memory.spec 0).clientState s (radixEncodeProg rArgs)
   let cell := env.baseF + mask
   Fits w 2 ∧ Fits w (4 + i * env.d) ∧ RadixEncodeSafe w rArgs s ∧
-    Fits w cell ∧ Fits w (s₁.mem cell + 1) ∧ Fits w (i + 1)
+    Fits w cell ∧ Fits w (s₁.mem cell + 1)
 
-private theorem ovScatterStep_realizes :
-    Realizes .exact ovScatterStep (appendWords encOVScatterEnv wordWords) wordWords
-      OVScatterStepSafe (fun _ _ => 0) := by
-  unfold ovScatterStep
+private theorem ovScatterBody_realizes :
+    Realizes .exact ovScatterBody WordEncoding.encode WordEncoding.encode
+      OVScatterBodySafe (fun _ _ => 0) := by
+  unfold ovScatterBody
   realize [radixEncodeProg_realizes]
   · exact h.1
   · exact h.2.1
   · exact h.2.2.1
   · exact h.2.2.2.1
-  · exact h.2.2.2.2.1
-  · exact h.2.2.2.2.2
+  · exact h.2.2.2.2
 
 private structure OVQueryEnv where
   d : ℕ
@@ -1312,7 +1312,7 @@ private word_enc_structure encOVQueryEnv : OVQueryEnv where
 
 private instance : WordEncoding OVQueryEnv := ⟨5, encOVQueryEnv⟩
 
-private def ovQueryStep (x : OVQueryEnv × ℕ) : Memory.Prog ℕ := do
+private def ovQueryBody (x : OVQueryEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let j := Prod.snd x
   let _ ← Memory.read 0
@@ -1320,9 +1320,8 @@ private def ovQueryStep (x : OVQueryEnv × ℕ) : Memory.Prog ℕ := do
   let compB := (env.twoPowD - 1) - maskB
   let ans ← Memory.read (env.baseF + compB)
   Memory.write (env.outBase + 1 + j) ans
-  pure (j + 1)
 
-private abbrev OVQueryStepSafe (w : ℕ) (x : OVQueryEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev OVQueryBodySafe (w : ℕ) (x : OVQueryEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let j := Prod.snd x
   let rArgs : RadixArgs := ⟨2, env.d, env.qBase + j * env.d⟩
@@ -1330,12 +1329,12 @@ private abbrev OVQueryStepSafe (w : ℕ) (x : OVQueryEnv × ℕ) (s : Memory.Sta
   let compB := (env.twoPowD - 1) - maskB
   Fits w 2 ∧ Fits w (env.qBase + j * env.d) ∧ RadixEncodeSafe w rArgs s ∧
     1 ≤ env.twoPowD ∧ maskB ≤ env.twoPowD - 1 ∧
-    Fits w (env.baseF + compB) ∧ Fits w (env.outBase + 1 + j) ∧ Fits w (j + 1)
+    Fits w (env.baseF + compB) ∧ Fits w (env.outBase + 1 + j)
 
-private theorem ovQueryStep_realizes :
-    Realizes .exact ovQueryStep (appendWords encOVQueryEnv wordWords) wordWords
-      OVQueryStepSafe (fun _ _ => 0) := by
-  unfold ovQueryStep
+private theorem ovQueryBody_realizes :
+    Realizes .exact ovQueryBody WordEncoding.encode WordEncoding.encode
+      OVQueryBodySafe (fun _ _ => 0) := by
+  unfold ovQueryBody
   realize [radixEncodeProg_realizes]
   · exact h.1
   · exact h.2.1
@@ -1343,8 +1342,7 @@ private theorem ovQueryStep_realizes :
   · exact h.2.2.2.1
   · exact h.2.2.2.2.1
   · exact h.2.2.2.2.2.1
-  · exact h.2.2.2.2.2.2.1
-  · exact h.2.2.2.2.2.2.2
+  · exact h.2.2.2.2.2.2
 
 private structure OVHeader where
   d : ℕ
@@ -1359,14 +1357,14 @@ private instance : WordEncoding OVHeader := ⟨3, encOVHeader⟩
 private def ovZetaProg (hdr : OVHeader) : Memory.Prog ℕ := do
   let twoPowD ← Yates.pow2Prog hdr.d
   let baseF ← Memory.alloc twoPowD
-  let _ ← iterate ovScatterStep ⟨hdr.d, baseF⟩ hdr.nA 0
+  forRangeProg ovScatterBody ⟨hdr.d, baseF⟩ hdr.nA
   let half ← pure (twoPowD / 2)
   let _ ← Yates.natZetaAtProg ⟨baseF, hdr.d, half⟩
   let outLen ← pure (hdr.nB + 1)
   let outBase ← Memory.allocDirty outLen
   Memory.write outBase hdr.nB
   let qBase ← pure (4 + hdr.nA * hdr.d)
-  let _ ← iterate ovQueryStep ⟨hdr.d, qBase, twoPowD, baseF, outBase⟩ hdr.nB 0
+  forRangeProg ovQueryBody ⟨hdr.d, qBase, twoPowD, baseF, outBase⟩ hdr.nB
   pure outBase
 
 private abbrev OVZetaSafe (w : ℕ) (hdr : OVHeader) (s : Memory.State) : Prop :=
@@ -1374,33 +1372,35 @@ private abbrev OVZetaSafe (w : ℕ) (hdr : OVHeader) (s : Memory.State) : Prop :
   let s₁ := (Memory.spec 0).clientState s (Yates.pow2Prog hdr.d)
   let baseF := s₁.frontier
   let s₂ : Memory.State := ⟨clear s₁.mem baseF twoPowD, baseF + twoPowD⟩
-  let s₃ := (Memory.spec 0).clientState s₂ (iterate ovScatterStep ⟨hdr.d, baseF⟩ hdr.nA 0)
+  let s₃ := (Memory.spec 0).clientState s₂ (forRangeProg ovScatterBody ⟨hdr.d, baseF⟩ hdr.nA)
   let s₄ := (Memory.spec 0).clientState s₃ (Yates.natZetaAtProg ⟨baseF, hdr.d, twoPowD / 2⟩)
   let outBase := s₄.frontier
   let s₅ : Memory.State := ⟨s₄.mem, outBase + (hdr.nB + 1)⟩
   let s₆ : Memory.State := ⟨Function.update s₅.mem outBase hdr.nB, s₅.frontier⟩
   Fits w 4 ∧ Yates.Pow2ProgSafe w hdr.d s ∧
-    iterationSafe ovScatterStep OVScatterStepSafe w ⟨hdr.d, baseF⟩ hdr.nA 0 s₂ ∧
+    forRangeSafe ovScatterBody OVScatterBodySafe w ⟨hdr.d, baseF⟩ hdr.nA s₂ ∧
     Yates.NatZetaAtSafe w ⟨baseF, hdr.d, twoPowD / 2⟩ s₃ ∧
     Fits w (hdr.nB + 1) ∧ Fits w (4 + hdr.nA * hdr.d) ∧
-    iterationSafe ovQueryStep OVQueryStepSafe w
-      ⟨hdr.d, 4 + hdr.nA * hdr.d, twoPowD, baseF, outBase⟩ hdr.nB 0 s₆
+    forRangeSafe ovQueryBody OVQueryBodySafe w
+      ⟨hdr.d, 4 + hdr.nA * hdr.d, twoPowD, baseF, outBase⟩ hdr.nB s₆
 
 private theorem ovZetaProg_realizes :
     Realizes .exact ovZetaProg encOVHeader wordWords OVZetaSafe (fun hdr _ => 2 * hdr.d) := by
   unfold ovZetaProg
-  realize [Yates.pow2Prog_realizes, ovScatterStep_realizes, Yates.natZetaAtProg_realizes,
-    ovQueryStep_realizes]
+  realize [Yates.pow2Prog_realizes,
+    realizes_forRangeProg ovScatterBody_realizes (fun _ _ => by prog_cost [ovScatterBody]),
+    Yates.natZetaAtProg_realizes,
+    realizes_forRangeProg ovQueryBody_realizes (fun _ _ => by prog_cost [ovQueryBody])]
   all_goals
     first
     | exact h.1.of_le (by omega)
     | exact h.2.1
-    | exact iterationSafe_imp h.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
+    | exact h.2.2.1
     | exact by omega
     | exact h.2.2.2.1
     | exact h.2.2.2.2.1
     | exact h.2.2.2.2.2.1
-    | exact iterationSafe_imp h.2.2.2.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
+    | exact h.2.2.2.2.2.2
 
 private theorem geom_sum_two_pow (d : ℕ) :
     packRadix 2 d (fun _ => 1) = 2 ^ d - 1 := by
@@ -1432,20 +1432,19 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     (hmemA : ∀ i (hi : i < A.length), ∀ k < d,
       s₂.mem (4 + i * d + k) = (A[i].getD k false).toNat)
     (hfit_env : Fits w (baseF + 2 ^ d) ∧ Fits w (A.length + 2)) :
-    iterationSafe ovScatterStep OVScatterStepSafe w ⟨d, baseF⟩ A.length 0 s₂ ∧
-      Memory.FramedTriple w s₂ (iterate ovScatterStep ⟨d, baseF⟩ A.length 0)
+    forRangeSafe ovScatterBody OVScatterBodySafe w ⟨d, baseF⟩ A.length s₂ ∧
+      Memory.FramedTriple w s₂ (forRangeProg ovScatterBody ⟨d, baseF⟩ A.length)
         ((d + 3) * A.length) (Set.Ico baseF (baseF + 2 ^ d)) fun _ t =>
           t.frontier = s₂.frontier ∧
           ∀ k : Fin (2 ^ d), t.mem (baseF + k.val) = ovFreq A d k := by
   have hpow2_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  refine Memory.FramedTriple.iterate (w := w)
-    (fun i cur t => cur = i ∧ t.frontier = s₂.frontier ∧
+  refine forRangeProg_framed
+    (fun i t => t.frontier = s₂.frontier ∧
       ∀ k : Fin (2 ^ d), t.mem (baseF + k.val) = ovFreq (A.take i) d k)
-    ⟨rfl, rfl, fun k => by simp [ovFreq, hs₂_zero k.val k.isLt]⟩
-    (fun i hi cur t ⟨hcur, ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
-    fun _ t ⟨_, ht_fr, harr⟩ _ =>
+    ⟨rfl, fun k => by simp [ovFreq, hs₂_zero k.val k.isLt]⟩
+    (fun i hi t ⟨ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
+    fun t ⟨ht_fr, harr⟩ _ =>
       ⟨ht_fr, fun k => by rw [harr k, List.take_of_length_le le_rfl]⟩
-  subst cur
   have hvec_mem : ∀ k < d, t.mem (4 + i * d + k) = (A[i].getD k false).toNat := by
     intro k hk
     have hlt_base : 4 + i * d + k < baseF := by stride_omega
@@ -1467,12 +1466,12 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
   have hcur_le : t.mem (baseF + mask) ≤ i := by
     rw [ht_arr ⟨mask, hmask_lt⟩]
     exact List.countP_le_length.trans (by simp [hi.le])
-  have hs_step : OVScatterStepSafe w (⟨d, baseF⟩, i) t := by
-    dsimp only [OVScatterStepSafe]
+  have hs_step : OVScatterBodySafe w (⟨d, baseF⟩, i) t := by
+    dsimp only [OVScatterBodySafe]
     rw [hr_post.1, hr_post.2]
     dsimp only at hmask_eq ⊢
     rw [hmask_eq]
-    exact ⟨by fits, hfit_env.1.of_le (by stride_omega), hr_safe, by fits, by fits, by fits⟩
+    exact ⟨by fits, hfit_env.1.of_le (by stride_omega), hr_safe, by fits, by fits⟩
   refine ⟨hs_step, ?_⟩
   have hfr0_pos : 0 < t.frontier := by omega
   have hr_ft' : Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + i * d⟩) d ∅
@@ -1480,9 +1479,9 @@ private theorem ovScatter_spec (A : List (List Bool)) (d baseF : ℕ) {w : ℕ} 
     simpa only [hmask_eq] using hr_ft
   have hcell_lt : baseF + mask < t.frontier := by omega
   have hfit_inc : Fits w (t.mem (baseF + mask) + 1) := by fits
-  unfold ovScatterStep
+  unfold ovScatterBody
   framed_triple
-  refine ⟨rfl, ht_fr, fun k => ?_⟩
+  refine ⟨ht_fr, fun k => ?_⟩
   dsimp only [ovFreq]
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.countP_append,
     List.countP_singleton]
@@ -1561,22 +1560,21 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
           maskSet (OV.dim p) k.val))
     (hfit_env : Fits w (outBase + (p.snd.length + 1)) ∧ Fits w p.fst.length) :
     let d := OV.dim p
-    iterationSafe ovQueryStep OVQueryStepSafe w
-      ⟨d, 4 + p.fst.length * d, 2 ^ d, baseF, outBase⟩ p.snd.length 0 s₆ ∧
+    forRangeSafe ovQueryBody OVQueryBodySafe w
+      ⟨d, 4 + p.fst.length * d, 2 ^ d, baseF, outBase⟩ p.snd.length s₆ ∧
       Memory.FramedTriple w s₆
-        (iterate ovQueryStep ⟨d, 4 + p.fst.length * d, 2 ^ d, baseF, outBase⟩ p.snd.length 0)
+        (forRangeProg ovQueryBody ⟨d, 4 + p.fst.length * d, 2 ^ d, baseF, outBase⟩ p.snd.length)
         ((d + 3) * p.snd.length) (Set.Ico (outBase + 1) (outBase + 1 + p.snd.length)) fun _ t =>
           t.mem outBase = p.snd.length ∧
           ∀ j, j < p.snd.length → t.mem (outBase + 1 + j) = (sharpOV p).getD j 0 := by
   intro d
   have hpow2_pos : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  refine Memory.FramedTriple.iterate (w := w)
-    (fun j cur t => cur = j ∧ t.frontier = s₆.frontier ∧ t.mem outBase = p.snd.length ∧
+  refine forRangeProg_framed
+    (fun j t => t.frontier = s₆.frontier ∧ t.mem outBase = p.snd.length ∧
       ∀ r, r < j → t.mem (outBase + 1 + r) = (sharpOV p).getD r 0)
-    ⟨rfl, rfl, hs₆_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
-    (fun j hj cur t ⟨hcur, ht_fr, ht_out0, ht_prev⟩ ⟨_, hframe⟩ => ?_)
-    fun _ t ⟨_, _, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
-  subst cur
+    ⟨rfl, hs₆_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
+    (fun j hj t ⟨ht_fr, ht_out0, ht_prev⟩ ⟨_, hframe⟩ => ?_)
+    fun t ⟨_, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
   have hmul_split : (p.fst.length + p.snd.length) * d = p.fst.length * d + p.snd.length * d :=
     Nat.add_mul _ _ _
   have hj_end : (j + 1) * d ≤ p.snd.length * d := Nat.mul_le_mul_right d hj
@@ -1612,16 +1610,16 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
     exact hs₆_freq ⟨compB, hcomp_lt⟩
   have horth_eq := maskSet_subset_comp_countP_eq p hj
   have hcnt_le : t.mem (baseF + compB) ≤ p.fst.length := hfreq_val ▸ List.countP_le_length
-  have hs_q : OVQueryStepSafe w
+  have hs_q : OVQueryBodySafe w
       (⟨d, 4 + p.fst.length * d, 2 ^ d, baseF, outBase⟩, j) t := by
-    dsimp only [OVQueryStepSafe]
+    dsimp only [OVQueryBodySafe]
     rw [hr_post.1]
     dsimp only at hmask_eq ⊢
     rw [hmask_eq]
     exact ⟨hfit_env.1.of_le (by dsimp only [d] at *; omega),
       hfit_env.1.of_le (by dsimp only [d] at *; nlinarith), hr_safe, hpow2_pos, by omega,
       hfit_env.1.of_le (by dsimp only [d] at *; omega),
-      hfit_env.1.of_le (by omega), hfit_env.1.of_le (by omega)⟩
+      hfit_env.1.of_le (by omega)⟩
   refine ⟨hs_q, ?_⟩
   have hfr0_pos : 0 < t.frontier := by omega
   have hr_ft' : Memory.FramedTriple w t (radixEncodeProg ⟨2, d, 4 + p.fst.length * d + j * d⟩) d ∅
@@ -1630,9 +1628,9 @@ private theorem ovQuery_spec (p : List (List Bool) × List (List Bool)) (baseF o
   have hread_fr : baseF + compB < t.frontier := by dsimp only [d] at *; omega
   have hwrite_fr : outBase + 1 + j < t.frontier := by omega
   have hfit_ans : Fits w (t.mem (baseF + compB)) := hfit_env.2.of_le hcnt_le
-  unfold ovQueryStep
+  unfold ovQueryBody
   framed_triple
-  refine ⟨rfl, ht_fr, ?_, fun r hr => ?_⟩
+  refine ⟨ht_fr, ?_, fun r hr => ?_⟩
   · dsimp only
     rw [Function.update_of_ne (by omega), ht_out0]
   · dsimp only
@@ -2268,7 +2266,7 @@ private word_enc_structure encPMScatterEnv : PMScatterEnv where
 
 private instance : WordEncoding PMScatterEnv := ⟨6, encPMScatterEnv⟩
 
-private def pmScatterStep (x : PMScatterEnv × ℕ) : Memory.Prog ℕ := do
+private def pmScatterBody (x : PMScatterEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let i := Prod.snd x
   let _ ← Memory.read 0
@@ -2279,9 +2277,8 @@ private def pmScatterStep (x : PMScatterEnv × ℕ) : Memory.Prog ℕ := do
   let cell ← pure (env.baseG + (ternX * env.pow2D2 + binX))
   let cur ← Memory.read cell
   Memory.write cell (cur + 1)
-  pure (i + 1)
 
-private abbrev PMScatterStepSafe (w : ℕ) (x : PMScatterEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev PMScatterBodySafe (w : ℕ) (x : PMScatterEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let i := Prod.snd x
   let vecBase := env.dataBase + i * env.d
@@ -2294,12 +2291,12 @@ private abbrev PMScatterStepSafe (w : ℕ) (x : PMScatterEnv × ℕ) (s : Memory
   let s₂ := (Memory.spec 0).clientState s₁ (radixEncodeProg rArgs2)
   let cell := env.baseG + (ternX * env.pow2D2 + binX)
   Fits w 3 ∧ Fits w rightBase ∧ RadixEncodeSafe w rArgs1 s ∧ RadixEncodeSafe w rArgs2 s₁ ∧
-    Fits w cell ∧ Fits w (s₂.mem cell + 1) ∧ Fits w (i + 1)
+    Fits w cell ∧ Fits w (s₂.mem cell + 1)
 
-private theorem pmScatterStep_realizes :
-    Realizes .exact pmScatterStep (appendWords encPMScatterEnv wordWords) wordWords
-      PMScatterStepSafe (fun _ _ => 0) := by
-  unfold pmScatterStep
+private theorem pmScatterBody_realizes :
+    Realizes .exact pmScatterBody WordEncoding.encode WordEncoding.encode
+      PMScatterBodySafe (fun _ _ => 0) := by
+  unfold pmScatterBody
   realize [radixEncodeProg_realizes]
   all_goals
     first
@@ -2310,8 +2307,7 @@ private theorem pmScatterStep_realizes :
     | exact h.2.2.1
     | exact h.2.2.2.1
     | exact h.2.2.2.2.1
-    | exact h.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2
+    | exact h.2.2.2.2.2
 
 private structure BaseStepEnv where
   baseF : ℕ
@@ -2331,7 +2327,7 @@ private word_enc_structure encBaseHalfEnv : BaseHalfEnv where
 
 private instance : WordEncoding BaseHalfEnv := ⟨2, encBaseHalfEnv⟩
 
-private def pmTernPassStep (x : BaseStepEnv × ℕ) : Memory.Prog ℕ := do
+private def pmTernPassBody (x : BaseStepEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let p := Prod.snd x
   let a0 ← pure (env.baseF + ternIdx0 env.step p)
@@ -2340,74 +2336,71 @@ private def pmTernPassStep (x : BaseStepEnv × ℕ) : Memory.Prog ℕ := do
   let v0 ← Memory.read a0
   let v1 ← Memory.read a1
   Memory.write a2 (v0 + v1)
-  pure (p + 1)
 
-private abbrev PMTernPassStepSafe (w : ℕ) (x : BaseStepEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev PMTernPassBodySafe (w : ℕ) (x : BaseStepEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let p := Prod.snd x
   let a0 := env.baseF + ternIdx0 env.step p
   let a1 := a0 + env.step
   let a2 := a1 + env.step
-  env.step ≠ 0 ∧ Fits w (3 * env.step) ∧ Fits w a2 ∧
-    Fits w (s.mem a0 + s.mem a1) ∧ Fits w (p + 1)
+  env.step ≠ 0 ∧ Fits w (3 * env.step) ∧ Fits w a2 ∧ Fits w (s.mem a0 + s.mem a1)
 
-private theorem pmTernPassStep_realizes :
-    Realizes .exact pmTernPassStep (appendWords encBaseStepEnv wordWords) wordWords
-      PMTernPassStepSafe (fun _ _ => 0) := by
-  unfold pmTernPassStep ternIdx0
+private theorem pmTernPassBody_realizes :
+    Realizes .exact pmTernPassBody WordEncoding.encode WordEncoding.encode
+      PMTernPassBodySafe (fun _ _ => 0) := by
+  unfold pmTernPassBody ternIdx0
   realize
   all_goals
-    unfold PMTernPassStepSafe ternIdx0 at h
+    unfold PMTernPassBodySafe ternIdx0 at h
     first
     | exact h.1
     | exact h.2.1
     | exact h.2.2.1
     | exact h.2.2.1.of_le (Nat.le_add_right _ _)
     | exact h.2.2.1.of_le (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _))
-    | exact h.2.2.2.1
-    | exact h.2.2.2.2
+    | exact h.2.2.2
 
 private def pmTernOuterStep (x : BaseHalfEnv × ℕ) : Memory.Prog ℕ := do
   let env := Prod.fst x
   let step := Prod.snd x
   let _ ← Memory.read 0
-  let _ ← iterate pmTernPassStep ⟨env.baseF, step⟩ env.half 0
+  forRangeProg pmTernPassBody ⟨env.baseF, step⟩ env.half
   pure (3 * step)
 
 private abbrev PMTernOuterStepSafe (w : ℕ) (x : BaseHalfEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let step := Prod.snd x
-  Fits w 3 ∧ iterationSafe pmTernPassStep PMTernPassStepSafe w ⟨env.baseF, step⟩ env.half 0 s ∧
+  Fits w 3 ∧ forRangeSafe pmTernPassBody PMTernPassBodySafe w ⟨env.baseF, step⟩ env.half s ∧
     Fits w (3 * step)
 
 private theorem pmTernOuterStep_realizes :
     Realizes .exact pmTernOuterStep (appendWords encBaseHalfEnv wordWords) wordWords
       PMTernOuterStepSafe (fun _ _ => 0) := by
   unfold pmTernOuterStep
-  realize [pmTernPassStep_realizes]
-  · exact iterationSafe_imp h.2.1 (fun _ => rfl) (fun _ _ hs => hs)
+  realize [realizes_forRangeProg pmTernPassBody_realizes
+    (fun _ _ => by prog_cost [pmTernPassBody])]
+  · exact h.2.1
   · exact h.2.2
 
-private def addPowStep (x : BaseStepEnv × ℕ) : Memory.Prog ℕ := do
+private def addPowBody (x : BaseStepEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let m := Prod.snd x
   let addr ← pure (env.baseF + m)
   let v ← Memory.read addr
   Memory.write addr (v + env.step)
-  pure (m + 1)
 
-private abbrev AddPowStepSafe (w : ℕ) (x : BaseStepEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev AddPowBodySafe (w : ℕ) (x : BaseStepEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let m := Prod.snd x
   let addr := env.baseF + m
-  Fits w addr ∧ Fits w (s.mem addr + env.step) ∧ Fits w (m + 1)
+  Fits w addr ∧ Fits w (s.mem addr + env.step)
 
-private theorem addPowStep_realizes :
-    Realizes .exact addPowStep (appendWords encBaseStepEnv wordWords) wordWords
-      AddPowStepSafe (fun _ _ => 0) := by
-  unfold addPowStep
+private theorem addPowBody_realizes :
+    Realizes .exact addPowBody WordEncoding.encode WordEncoding.encode
+      AddPowBodySafe (fun _ _ => 0) := by
+  unfold addPowBody
   realize
-  all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
+  all_goals first | exact h.1 | exact h.2
 
 private structure DupPowEnv where
   bufBase : ℕ
@@ -2419,30 +2412,27 @@ private word_enc_structure encDupPowEnv : DupPowEnv where
 
 private instance : WordEncoding DupPowEnv := ⟨3, encDupPowEnv⟩
 
-private def dupPowStep (x : DupPowEnv × ℕ) : Memory.Prog ℕ := do
+private def dupPowBody (x : DupPowEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let m := Prod.snd x
   let v ← Memory.read (env.bufBase + m)
   Memory.write (env.bufBase + env.curLen + m) (v + env.pow2)
-  pure (m + 1)
 
-private abbrev DupPowStepSafe (w : ℕ) (x : DupPowEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev DupPowBodySafe (w : ℕ) (x : DupPowEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let m := Prod.snd x
-  Fits w (env.bufBase + env.curLen + m) ∧
-    Fits w (s.mem (env.bufBase + m) + env.pow2) ∧ Fits w (m + 1)
+  Fits w (env.bufBase + env.curLen + m) ∧ Fits w (s.mem (env.bufBase + m) + env.pow2)
 
-private theorem dupPowStep_realizes :
-    Realizes .exact dupPowStep (appendWords encDupPowEnv wordWords) wordWords
-      DupPowStepSafe (fun _ _ => 0) := by
-  unfold dupPowStep
+private theorem dupPowBody_realizes :
+    Realizes .exact dupPowBody WordEncoding.encode WordEncoding.encode
+      DupPowBodySafe (fun _ _ => 0) := by
+  unfold dupPowBody
   realize
   all_goals
     first
     | exact h.1
     | exact h.1.of_le (by omega)
-    | exact h.2.1
-    | exact h.2.2
+    | exact h.2
 
 private structure ExpandEnv where
   qRightBase : ℕ
@@ -2472,10 +2462,10 @@ private def expandStep (x : ExpandEnv × ExpandState) : Memory.Prog ExpandState 
   if sym = 0 then
     pure ⟨nextIdx, st.len, nextPow⟩
   else if sym = 1 then
-    let _ ← iterate addPowStep ⟨env.bufBase, st.pow2⟩ st.len 0
+    forRangeProg addPowBody ⟨env.bufBase, st.pow2⟩ st.len
     pure ⟨nextIdx, st.len, nextPow⟩
   else
-    let _ ← iterate dupPowStep ⟨env.bufBase, st.len, st.pow2⟩ st.len 0
+    forRangeProg dupPowBody ⟨env.bufBase, st.len, st.pow2⟩ st.len
     let nextLen ← pure (st.len + st.len)
     pure ⟨nextIdx, nextLen, nextPow⟩
 
@@ -2487,16 +2477,17 @@ private abbrev ExpandStepSafe (w : ℕ) (x : ExpandEnv × ExpandState) (s : Memo
     Fits w (st.pow2 + st.pow2) ∧
     (if sym = 0 then True
      else if sym = 1 then
-       iterationSafe addPowStep AddPowStepSafe w ⟨env.bufBase, st.pow2⟩ st.len 0 s
+       forRangeSafe addPowBody AddPowBodySafe w ⟨env.bufBase, st.pow2⟩ st.len s
      else
-       iterationSafe dupPowStep DupPowStepSafe w ⟨env.bufBase, st.len, st.pow2⟩ st.len 0 s ∧
+       forRangeSafe dupPowBody DupPowBodySafe w ⟨env.bufBase, st.len, st.pow2⟩ st.len s ∧
          Fits w (st.len + st.len))
 
 private theorem expandStep_realizes :
     Realizes .exact expandStep (appendWords encExpandEnv encExpandState) encExpandState
       ExpandStepSafe (fun _ _ => 0) := by
   unfold expandStep
-  realize [addPowStep_realizes, dupPowStep_realizes]
+  realize [realizes_forRangeProg addPowBody_realizes (fun _ _ => by prog_cost [addPowBody]),
+    realizes_forRangeProg dupPowBody_realizes (fun _ _ => by prog_cost [dupPowBody])]
   all_goals
     obtain ⟨h1, h2, h3, h4, h5⟩ := h
     first
@@ -2504,11 +2495,7 @@ private theorem expandStep_realizes :
     | exact h2
     | exact h3
     | exact h4
-    | (split_ifs at h5;
-        first
-        | exact iterationSafe_imp h5 (fun _ => rfl) (fun _ _ hs => hs)
-        | exact iterationSafe_imp h5.1 (fun _ => rfl) (fun _ _ hs => hs)
-        | exact h5.2)
+    | (split_ifs at h5; first | exact h5 | exact h5.1 | exact h5.2)
 
 private structure SumBufEnv where
   bufBase : ℕ
@@ -2565,7 +2552,7 @@ private word_enc_structure encPMQueryEnv : PMQueryEnv where
 
 private instance : WordEncoding PMQueryEnv := ⟨8, encPMQueryEnv⟩
 
-private def pmQueryStep (x : PMQueryEnv × ℕ) : Memory.Prog ℕ := do
+private def pmQueryBody (x : PMQueryEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let j := Prod.snd x
   let _ ← Memory.read 0
@@ -2577,9 +2564,8 @@ private def pmQueryStep (x : PMQueryEnv × ℕ) : Memory.Prog ℕ := do
   let expSt ← iterate expandStep ⟨qRightBase, env.bufBase⟩ env.d2 ⟨0, 1, 1⟩
   let sumSt ← iterate sumBufStep ⟨env.bufBase, rowBase⟩ expSt.len ⟨0, 0⟩
   Memory.write (env.outBase + 1 + j) sumSt.acc
-  pure (j + 1)
 
-private abbrev PMQueryStepSafe (w : ℕ) (x : PMQueryEnv × ℕ) (s : Memory.State) : Prop :=
+private abbrev PMQueryBodySafe (w : ℕ) (x : PMQueryEnv × ℕ) (s : Memory.State) : Prop :=
   let env := Prod.fst x
   let j := Prod.snd x
   let qVecBase := env.qDataBase + j * env.d
@@ -2595,12 +2581,12 @@ private abbrev PMQueryStepSafe (w : ℕ) (x : PMQueryEnv × ℕ) (s : Memory.Sta
   Fits w 3 ∧ Fits w qRightBase ∧ RadixEncodeSafe w rArgs s ∧ Fits w rowBase ∧
     iterationSafe expandStep ExpandStepSafe w ⟨qRightBase, env.bufBase⟩ env.d2 ⟨0, 1, 1⟩ s₂ ∧
     iterationSafe sumBufStep SumBufStepSafe w ⟨env.bufBase, rowBase⟩ expSt.len ⟨0, 0⟩ s₃ ∧
-    Fits w (env.outBase + 1 + j) ∧ Fits w (j + 1)
+    Fits w (env.outBase + 1 + j)
 
-private theorem pmQueryStep_realizes :
-    Realizes .exact pmQueryStep (appendWords encPMQueryEnv wordWords) wordWords
-      PMQueryStepSafe (fun _ _ => 0) := by
-  unfold pmQueryStep
+private theorem pmQueryBody_realizes :
+    Realizes .exact pmQueryBody WordEncoding.encode WordEncoding.encode
+      PMQueryBodySafe (fun _ _ => 0) := by
+  unfold pmQueryBody
   realize [radixEncodeProg_realizes, expandStep_realizes, sumBufStep_realizes]
   all_goals
     first
@@ -2612,8 +2598,7 @@ private theorem pmQueryStep_realizes :
     | exact h.2.2.2.1
     | exact iterationSafe_imp h.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact iterationSafe_imp h.2.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact h.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2
+    | exact h.2.2.2.2.2.2
 
 private structure SplitCoreArgs where
   d : ℕ
@@ -2637,13 +2622,13 @@ private def splitZetaCoreProg (a : SplitCoreArgs) : Memory.Prog ℕ := do
   let bufBase ← Memory.allocDirty pow2D2
   let outLen ← pure (a.q + 1)
   let outBase ← Memory.allocDirty outLen
-  let _ ← iterate pmScatterStep ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n 0
+  forRangeProg pmScatterBody ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n
   let third ← pure (tableSize / 3)
   let _ ← iterate pmTernOuterStep ⟨baseG, third⟩ d1 pow2D2
   Memory.write outBase a.q
   let qDataBase ← pure (a.dataBase + a.n * a.d)
-  let _ ← iterate pmQueryStep
-    ⟨a.d, d1, d2, qDataBase, pow2D2, baseG, bufBase, outBase⟩ a.q 0
+  forRangeProg pmQueryBody
+    ⟨a.d, d1, d2, qDataBase, pow2D2, baseG, bufBase, outBase⟩ a.q
   pure outBase
 
 private abbrev SplitCoreSafe (w : ℕ) (a : SplitCoreArgs) (s : Memory.State) : Prop :=
@@ -2661,26 +2646,28 @@ private abbrev SplitCoreSafe (w : ℕ) (a : SplitCoreArgs) (s : Memory.State) : 
   let outBase := s₄.frontier
   let s₅ : Memory.State := ⟨s₄.mem, outBase + (a.q + 1)⟩
   let s₆ := (Memory.spec 0).clientState s₅
-    (iterate pmScatterStep ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n 0)
+    (forRangeProg pmScatterBody ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n)
   let third := tableSize / 3
   let s₇ := (Memory.spec 0).clientState s₆ (iterate pmTernOuterStep ⟨baseG, third⟩ d1 pow2D2)
   let s₈ : Memory.State := ⟨Function.update s₇.mem outBase a.q, s₇.frontier⟩
   let qDataBase := a.dataBase + a.n * a.d
   Fits w 3 ∧ PowProgSafe w (3, d1) s ∧ Yates.Pow2ProgSafe w d2 s₁ ∧
     Fits w tableSize ∧ Fits w (a.q + 1) ∧
-    iterationSafe pmScatterStep PMScatterStepSafe w
-      ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n 0 s₅ ∧
+    forRangeSafe pmScatterBody PMScatterBodySafe w
+      ⟨a.d, d1, d2, a.dataBase, pow2D2, baseG⟩ a.n s₅ ∧
     iterationSafe pmTernOuterStep PMTernOuterStepSafe w ⟨baseG, third⟩ d1 pow2D2 s₆ ∧
     Fits w qDataBase ∧
-    iterationSafe pmQueryStep PMQueryStepSafe w
-      ⟨a.d, d1, d2, qDataBase, pow2D2, baseG, bufBase, outBase⟩ a.q 0 s₈
+    forRangeSafe pmQueryBody PMQueryBodySafe w
+      ⟨a.d, d1, d2, qDataBase, pow2D2, baseG, bufBase, outBase⟩ a.q s₈
 
 private theorem splitZetaCoreProg_realizes :
     Realizes .exact splitZetaCoreProg encSplitCoreArgs wordWords
       SplitCoreSafe (fun a _ => a.d) := by
   unfold splitZetaCoreProg
-  realize [powProg_realizes, Yates.pow2Prog_realizes, pmScatterStep_realizes,
-    pmTernOuterStep_realizes, pmQueryStep_realizes]
+  realize [powProg_realizes, Yates.pow2Prog_realizes,
+    realizes_forRangeProg pmScatterBody_realizes (fun _ _ => by prog_cost [pmScatterBody]),
+    pmTernOuterStep_realizes,
+    realizes_forRangeProg pmQueryBody_realizes (fun _ _ => by prog_cost [pmQueryBody])]
   all_goals
     first
     | exact min_le_right _ _
@@ -2690,10 +2677,10 @@ private theorem splitZetaCoreProg_realizes :
     | exact h.2.2.1
     | exact h.2.2.2.1
     | exact h.2.2.2.2.1
-    | exact iterationSafe_imp h.2.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
+    | exact h.2.2.2.2.2.1
     | exact iterationSafe_imp h.2.2.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact h.2.2.2.2.2.2.2.1
-    | exact iterationSafe_imp h.2.2.2.2.2.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
+    | exact h.2.2.2.2.2.2.2.2
 
 /-! #### 5. Modular `FramedTriple` specifications for `splitZetaCoreProg` -/
 
@@ -2745,10 +2732,10 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
       s₅.mem (dataBase + i * d + k) = (db[i].getD k false).toNat)
     (hfit_env : Fits w 3 ∧ Fits w (baseG + 3 ^ d1 * 2 ^ d2) ∧ Fits w (db.length + 2)) :
     let tableSize := 3 ^ d1 * 2 ^ d2
-    iterationSafe pmScatterStep PMScatterStepSafe w
-      ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ db.length 0 s₅ ∧
+    forRangeSafe pmScatterBody PMScatterBodySafe w
+      ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ db.length s₅ ∧
       Memory.FramedTriple w s₅
-        (iterate pmScatterStep ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ db.length 0)
+        (forRangeProg pmScatterBody ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ db.length)
         ((d + 3) * db.length) (Set.Ico baseG (baseG + tableSize)) fun _ t =>
           t.frontier = s₅.frontier ∧
           ∀ idx < tableSize, t.mem (baseG + idx) =
@@ -2756,15 +2743,14 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
   intro tableSize
   have hp3_pos : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
   have hp2_pos : 1 ≤ 2 ^ d2 := Nat.one_le_two_pow
-  refine Memory.FramedTriple.iterate (w := w) (c := d + 3)
-    (fun i cur t => cur = i ∧ t.frontier = s₅.frontier ∧
+  refine forRangeProg_framed (c := d + 3)
+    (fun i t => t.frontier = s₅.frontier ∧
       ∀ idx < tableSize, t.mem (baseG + idx) =
         (db.take i).countP fun x => decide (MatchesSplitPass d1 d2 0 idx x))
-    ⟨rfl, rfl, fun idx hidx => by simp [hzero idx hidx]⟩
-    (fun i hi cur t ⟨hcur, ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
-    fun _ t ⟨_, ht_fr, harr⟩ _ =>
+    ⟨rfl, fun idx hidx => by simp [hzero idx hidx]⟩
+    (fun i hi t ⟨ht_fr, ht_arr⟩ ⟨_, hframe⟩ => ?_)
+    fun t ⟨ht_fr, harr⟩ _ =>
       ⟨ht_fr, fun idx hidx => by rw [harr idx hidx, List.take_of_length_le le_rfl]⟩
-  subst cur
   let vecBase := dataBase + i * d
   have hvec_end : vecBase + d ≤ baseG := by
     have : (i + 1) * d ≤ db.length * d := Nat.mul_le_mul_right d hi
@@ -2803,15 +2789,15 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
   have hcur_le : t.mem (baseG + idxX) ≤ i := by
     rw [ht_arr idxX hidx_lt]
     exact List.countP_le_length.trans (by simp [hi.le])
-  have hs_step : PMScatterStepSafe w (⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩, i) t := by
-    dsimp only [PMScatterStepSafe]
+  have hs_step : PMScatterBodySafe w (⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩, i) t := by
+    dsimp only [PMScatterBodySafe]
     rw [hr1_res, hr1_st, hr2_res, hr2_st]
-    exact ⟨hfit_env.1, by fits, hr1_safe, hr2_safe, by fits, by fits, by fits⟩
+    exact ⟨hfit_env.1, by fits, hr1_safe, hr2_safe, by fits, by fits⟩
   refine ⟨hs_step, ?_⟩
-  unfold pmScatterStep
+  unfold pmScatterBody
   simp only [pure_bind]
   framed_walk
-  refine ⟨rfl, ht_fr, fun idx hidx => ?_⟩
+  refine ⟨ht_fr, fun idx hidx => ?_⟩
   dsimp only
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.countP_append,
     List.countP_singleton]
@@ -2923,23 +2909,23 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
     (hfit_env : Fits w (baseG + 3 ^ d1 * 2 ^ d2) ∧ Fits w db.length) :
     let step := 3 ^ pass * 2 ^ d2
     let third := (3 ^ d1 * 2 ^ d2) / 3
-    iterationSafe pmTernPassStep PMTernPassStepSafe w ⟨baseG, step⟩ third 0 t ∧
-      Memory.FramedTriple w t (iterate pmTernPassStep ⟨baseG, step⟩ third 0)
+    forRangeSafe pmTernPassBody PMTernPassBodySafe w ⟨baseG, step⟩ third t ∧
+      Memory.FramedTriple w t (forRangeProg pmTernPassBody ⟨baseG, step⟩ third)
         (3 * third) (Set.Ico baseG (baseG + 3 ^ d1 * 2 ^ d2)) fun _ t' =>
           t'.frontier = t.frontier ∧
           ∀ idx < 3 ^ d1 * 2 ^ d2, t'.mem (baseG + idx) =
             db.countP fun x => decide (MatchesSplitPass d1 d2 (pass + 1) idx x) := by
   intro step third
   have hstep_pos : 0 < step := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.two_pow_pos d2)
-  refine Memory.FramedTriple.iterate (w := w)
-    (fun p cur u => cur = p ∧ u.frontier = t.frontier ∧
+  refine forRangeProg_framed
+    (fun p u => u.frontier = t.frontier ∧
       ∀ idx < 3 ^ d1 * 2 ^ d2, u.mem (baseG + idx) =
         if ∃ r < p, ternIdx2 step r = idx then
           db.countP fun x => decide (MatchesSplitPass d1 d2 (pass + 1) idx x)
         else db.countP fun x => decide (MatchesSplitPass d1 d2 pass idx x))
-    ⟨rfl, rfl, fun idx hidx => by simpa using ht_arr idx hidx⟩
-    (fun p hp cur u ⟨hcur, hu_fr, hu_arr⟩ _ => ?_)
-    fun _ t' ⟨_, ht'_fr, harr'⟩ _ =>
+    ⟨rfl, fun idx hidx => by simpa using ht_arr idx hidx⟩
+    (fun p hp u ⟨hu_fr, hu_arr⟩ _ => ?_)
+    fun t' ⟨ht'_fr, harr'⟩ _ =>
       ⟨ht'_fr, fun idx hidx => by
         rw [harr' idx hidx]
         simp only [third, step, exists_ternIdx2_iff hpass hidx]
@@ -2959,7 +2945,6 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
               have hlt3 : ((idx / 2 ^ d2) / 3 ^ k) % 3 < 3 := Nat.mod_lt _ (by decide)
               omega
             · exact h k (by omega) hk2⟩
-  subst cur
   have hi2_lt : ternIdx2 step p < 3 ^ d1 * 2 ^ d2 := ternIdx2_lt_table hpass hp
   have hi1_lt : ternIdx1 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
   have hi0_lt : ternIdx0 step p < 3 ^ d1 * 2 ^ d2 := by wram_omega
@@ -3001,12 +2986,11 @@ private theorem pmTernPass_spec (db : List (List Bool)) (d1 d2 baseG pass : ℕ)
   have hfit_sum : Fits w (u.mem (baseG + ternIdx0 step p) +
       u.mem (baseG + ternIdx0 step p + step)) := ha1_eq.symm ▸ hfit_env.2.of_le hsum_le
   refine ⟨⟨Nat.ne_of_gt hstep_pos, hfit_env.1.of_le (by dsimp only; omega),
-    hfit_env.1.of_le (by dsimp only; omega), hfit_sum,
-    hfit_env.1.of_le (by dsimp only [third] at hp ⊢; omega)⟩, ?_⟩
-  unfold pmTernPassStep
+    hfit_env.1.of_le (by dsimp only; omega), hfit_sum⟩, ?_⟩
+  unfold pmTernPassBody
   simp only [pure_bind]
   framed_triple
-  refine ⟨rfl, hu_fr, fun idx hidx => ?_⟩
+  refine ⟨hu_fr, fun idx hidx => ?_⟩
   dsimp only
   rw [ha2_eq, ha1_eq]
   by_cases hidx_eq : idx = ternIdx2 step p
@@ -3054,35 +3038,31 @@ private theorem addPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
     {w : ℕ} (t : Memory.State) (ht_fr : bufBase + 2 ^ d2 ≤ t.frontier)
     (hbuf : ∀ m (hm : m < prev.length), t.mem (bufBase + m) = prev[m])
     (hfit_buf : Fits w (bufBase + 2 ^ d2)) :
-    iterationSafe addPowStep AddPowStepSafe w ⟨bufBase, pow2⟩ prev.length 0 t ∧
-      Memory.FramedTriple w t (iterate addPowStep ⟨bufBase, pow2⟩ prev.length 0)
+    forRangeSafe addPowBody AddPowBodySafe w ⟨bufBase, pow2⟩ prev.length t ∧
+      Memory.FramedTriple w t (forRangeProg addPowBody ⟨bufBase, pow2⟩ prev.length)
         (2 * prev.length) (Set.Ico bufBase (bufBase + 2 ^ d2)) fun _ t' =>
           t'.frontier = t.frontier ∧
           ∀ m (hm : m < prev.length), t'.mem (bufBase + m) = prev[m] + pow2 := by
   have hpow2_le : 2 ^ (r + 1) ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr
-  refine Memory.FramedTriple.iterate (w := w)
-    (fun k cur u => cur = k ∧ u.frontier = t.frontier ∧
+  have hr_le : 2 ^ r ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr.le
+  refine forRangeProg_framed
+    (fun k u => u.frontier = t.frontier ∧
       ∀ m (hm : m < prev.length), u.mem (bufBase + m) = if m < k then prev[m] + pow2 else prev[m])
-    ⟨rfl, rfl, fun m hm => by simp [hbuf m hm]⟩
-    (fun k hk cur u ⟨hcur, hu_fr, hu_buf⟩ _ => ?_)
-    fun _ t' ⟨_, ht'_fr, hbuf'⟩ _ =>
+    ⟨rfl, fun m hm => by simp [hbuf m hm]⟩
+    (fun k hk u ⟨hu_fr, hu_buf⟩ _ => ?_)
+    fun t' ⟨ht'_fr, hbuf'⟩ _ =>
       ⟨ht'_fr, fun m hm => by simpa [hm] using hbuf' m hm⟩
-  subst cur
   have huk : u.mem (bufBase + k) = prev[k] := by simpa using hu_buf k hk
   have hv_lt : prev[k] < 2 ^ r := hprev_lt prev[k] (List.getElem_mem hk)
   have hsum_lt : u.mem (bufBase + k) + pow2 < 2 ^ d2 := by
     rw [huk, hpow]; rw [pow_succ'] at hpow2_le; omega
-  have haddr_lt : bufBase + k < u.frontier := by
-    have : 2 ^ r ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr.le
-    omega
-  refine ⟨⟨by dsimp only; fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le],
-    by dsimp only; fits,
-    by fits [Nat.pow_le_pow_right (by decide : 1 ≤ 2) hr.le]⟩, ?_⟩
+  have haddr_lt : bufBase + k < u.frontier := by omega
+  refine ⟨⟨by dsimp only; fits, by dsimp only; fits⟩, ?_⟩
   have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := by fits
-  unfold addPowStep
+  unfold addPowBody
   simp only [pure_bind]
   framed_triple
-  refine ⟨rfl, hu_fr, fun m hm => ?_⟩
+  refine ⟨hu_fr, fun m hm => ?_⟩
   dsimp only
   by_cases hmk : m = k
   · subst hmk
@@ -3098,22 +3078,22 @@ private theorem dupPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
     {w : ℕ} (t : Memory.State) (ht_fr : bufBase + 2 ^ d2 ≤ t.frontier)
     (hbuf : ∀ m (hm : m < prev.length), t.mem (bufBase + m) = prev[m])
     (hfit_buf : Fits w (bufBase + 2 ^ d2)) :
-    iterationSafe dupPowStep DupPowStepSafe w ⟨bufBase, prev.length, pow2⟩ prev.length 0 t ∧
-      Memory.FramedTriple w t (iterate dupPowStep ⟨bufBase, prev.length, pow2⟩ prev.length 0)
+    forRangeSafe dupPowBody DupPowBodySafe w ⟨bufBase, prev.length, pow2⟩ prev.length t ∧
+      Memory.FramedTriple w t (forRangeProg dupPowBody ⟨bufBase, prev.length, pow2⟩ prev.length)
         (2 * prev.length) (Set.Ico bufBase (bufBase + 2 ^ d2)) fun _ t' =>
           t'.frontier = t.frontier ∧
           ∀ m (hm : m < (prev ++ prev.map (· + pow2)).length),
             t'.mem (bufBase + m) = (prev ++ prev.map (· + pow2))[m] := by
   have hpow2_le : 2 ^ (r + 1) ≤ 2 ^ d2 := Nat.pow_le_pow_right (by decide) hr
   have h2len_le : 2 * prev.length ≤ 2 ^ d2 := by rw [pow_succ'] at hpow2_le; omega
-  refine Memory.FramedTriple.iterate (w := w)
-    (fun k cur u => cur = k ∧ u.frontier = t.frontier ∧
+  refine forRangeProg_framed
+    (fun k u => u.frontier = t.frontier ∧
       (∀ m (hm : m < prev.length), u.mem (bufBase + m) = prev[m]) ∧
       (∀ m, m < k → (hm : m < prev.length) →
         u.mem (bufBase + prev.length + m) = prev[m] + pow2))
-    ⟨rfl, rfl, hbuf, fun _ hm _ => absurd hm (Nat.not_lt_zero _)⟩
-    (fun k hk cur u ⟨hcur, hu_fr, hu_lo, hu_hi⟩ _ => ?_)
-    fun _ t' ⟨hcur, ht'_fr, hlo, hhi⟩ _ =>
+    ⟨rfl, hbuf, fun _ hm _ => absurd hm (Nat.not_lt_zero _)⟩
+    (fun k hk u ⟨hu_fr, hu_lo, hu_hi⟩ _ => ?_)
+    fun t' ⟨ht'_fr, hlo, hhi⟩ _ =>
       ⟨ht'_fr, fun m hm => by
         rcases lt_or_ge m prev.length with hlt | hge
         · rw [List.getElem_append_left hlt]
@@ -3123,8 +3103,7 @@ private theorem dupPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
           rw [List.getElem_append_right hge, List.getElem_map]
           have hadd : bufBase + m = bufBase + prev.length + (m - prev.length) := by omega
           rw [hadd]
-          exact hhi (m - prev.length) (hcur ▸ hm') hm'⟩
-  subst cur
+          exact hhi (m - prev.length) hm' hm'⟩
   have huk : u.mem (bufBase + k) = prev[k] := hu_lo k hk
   have hv_lt : prev[k] < 2 ^ r := hprev_lt prev[k] (List.getElem_mem hk)
   have hsum_lt : u.mem (bufBase + k) + pow2 < 2 ^ d2 := by
@@ -3132,10 +3111,10 @@ private theorem dupPow_spec (prev : List ℕ) (bufBase pow2 : ℕ) (r d2 : ℕ) 
   have hr_fr : bufBase + k < u.frontier := by omega
   have hw_fr : bufBase + prev.length + k < u.frontier := by omega
   have hfit_wr : Fits w (u.mem (bufBase + k) + pow2) := by fits
-  refine ⟨⟨by dsimp only; fits, hfit_wr, by dsimp only; fits⟩, ?_⟩
-  unfold dupPowStep
+  refine ⟨⟨by dsimp only; fits, hfit_wr⟩, ?_⟩
+  unfold dupPowBody
   framed_triple
-  refine ⟨rfl, hu_fr, fun m hm => ?_, fun m hlt_k hm => ?_⟩
+  refine ⟨hu_fr, fun m hm => ?_, fun m hlt_k hm => ?_⟩
   · dsimp only
     rw [Function.update_of_ne (by omega)]
     exact hu_lo m hm
@@ -3439,13 +3418,13 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
     let d := pmEffectiveDim I
     let d2 := d - d1
     let qDataBase := dataBase + I.db.length * d
-    PMQueryStepSafe w (⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩, j) t ∧
+    PMQueryBodySafe w (⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩, j) t ∧
       Memory.FramedTriple w t
-        (pmQueryStep (⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩, j))
+        (pmQueryBody (⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩, j))
         (4 * (d + 2 ^ d2 + 1))
         (Set.Ico bufBase (bufBase + 2 ^ d2) ∪
           Set.Ico (outBase + 1) (outBase + 1 + I.queries.length))
-        fun cur' t' => cur' = j + 1 ∧ t'.frontier = t.frontier ∧
+        fun () t' => t'.frontier = t.frontier ∧
           t'.mem outBase = I.queries.length ∧
           ∀ r < j + 1, t'.mem (outBase + 1 + r) = (sharpPartialMatch I).getD r 0 := by
   intro d d2 qDataBase
@@ -3498,14 +3477,14 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
   have hlen_le_pow : expSt.len ≤ 2 ^ d2 := hexp_len ▸ length_matchPrefix_le symRight d2
   have hcnt_le : sumSt.acc ≤ I.db.length := hsum_acc ▸ List.countP_le_length
   refine ⟨by
-    dsimp only [PMQueryStepSafe]
+    dsimp only [PMQueryBodySafe]
     rw [hr_res, hr_st, hexp_res, hexp_st]
-    exact ⟨hfit_3, by fits, hr_safe, by fits, hexp_safe, hsum_safe', by fits, by fits⟩, ?_⟩
-  unfold pmQueryStep
+    exact ⟨hfit_3, by fits, hr_safe, by fits, hexp_safe, hsum_safe', by fits⟩, ?_⟩
+  unfold pmQueryBody
   simp only [pure_bind]
   dsimp only [d, d2] at *
   framed_walk
-  refine ⟨rfl, hfr3, ?_, fun r hr => ?_⟩
+  refine ⟨hfr3, ?_, fun r hr => ?_⟩
   · dsimp only
     rw [Function.update_of_ne (by omega),
       hexp_mod.2 outBase (by region_omega) (by region_omega)]
@@ -3535,11 +3514,11 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
     let d := pmEffectiveDim I
     let d2 := d - d1
     let qDataBase := dataBase + I.db.length * d
-    iterationSafe pmQueryStep PMQueryStepSafe w
-      ⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩ I.queries.length 0 s₈ ∧
+    forRangeSafe pmQueryBody PMQueryBodySafe w
+      ⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩ I.queries.length s₈ ∧
       Memory.FramedTriple w s₈
-        (iterate pmQueryStep ⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩
-          I.queries.length 0)
+        (forRangeProg pmQueryBody ⟨d, d1, d2, qDataBase, 2 ^ d2, baseG, bufBase, outBase⟩
+          I.queries.length)
         ((4 * (d + 2 ^ d2 + 1)) * I.queries.length)
         (Set.Ico bufBase (bufBase + 2 ^ d2) ∪
           Set.Ico (outBase + 1) (outBase + 1 + I.queries.length))
@@ -3548,12 +3527,11 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
           ∀ j < I.queries.length, t.mem (outBase + 1 + j) = (sharpPartialMatch I).getD j 0 := by
   intro d d2 qDataBase
   have hp2_pos : 1 ≤ 2 ^ d2 := Nat.one_le_two_pow
-  refine Memory.FramedTriple.iterate (w := w) (c := 4 * (d + 2 ^ d2 + 1))
-    (fun j cur t => cur = j ∧ t.frontier = s₈.frontier ∧ t.mem outBase = I.queries.length ∧
+  refine forRangeProg_framed (c := 4 * (d + 2 ^ d2 + 1))
+    (fun j t => t.frontier = s₈.frontier ∧ t.mem outBase = I.queries.length ∧
       ∀ r < j, t.mem (outBase + 1 + r) = (sharpPartialMatch I).getD r 0)
-    ⟨rfl, rfl, hs₈_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
-    (fun j hj cur t ⟨hcur, ht_fr, ht_out0, ht_prev⟩ ⟨_, hframe⟩ => by
-      subst cur
+    ⟨rfl, hs₈_out0, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩
+    (fun j hj t ⟨ht_fr, ht_out0, ht_prev⟩ ⟨_, hframe⟩ => by
       have hmul_split : (I.db.length + I.queries.length) * d =
           I.db.length * d + I.queries.length * d := Nat.add_mul _ _ _
       have hq_mem : ∀ k < d,
@@ -3571,8 +3549,8 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
           exact hs₈_G idx hidx
       obtain ⟨hs, hft⟩ := pmQueryStep_spec I d1 dataBase baseG bufBase outBase j hd1_le hj t
         hbuf_eq hout_eq (ht_fr.trans hs₈_fr) ht_out0 ht_prev hq_lt_G hq_mem hG_mem hfit_env
-      exact ⟨hs, hft.mono le_rfl fun _ _ h => ⟨h.1, h.2.1.trans ht_fr, h.2.2⟩⟩)
-    fun _ t ⟨_, _, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
+      exact ⟨hs, hft.mono le_rfl fun _ _ h => ⟨h.1.trans ht_fr, h.2⟩⟩)
+    fun t ⟨_, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
 
 private theorem splitZetaCore_budget_le (n q d d1 : ℕ) :
     let d2 := d - d1
@@ -3614,12 +3592,12 @@ private theorem pmScatter_ternYates_spec (I : PartialMatchInstance) (d1 dataBase
     let d := pmEffectiveDim I
     let d2 := d - d1
     let tableSize := 3 ^ d1 * 2 ^ d2
-    let pSc := iterate pmScatterStep ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length 0
+    let pSc := forRangeProg pmScatterBody ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length
     let s₆ := (Memory.spec 0).clientState s₅ pSc
     let pYt := iterate pmTernOuterStep ⟨baseG, tableSize / 3⟩ d1 (2 ^ d2)
     let s₇ := (Memory.spec 0).clientState s₆ pYt
-    iterationSafe pmScatterStep PMScatterStepSafe w
-        ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length 0 s₅ ∧
+    forRangeSafe pmScatterBody PMScatterBodySafe w
+        ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length s₅ ∧
       iterationSafe pmTernOuterStep PMTernOuterStepSafe w
         ⟨baseG, tableSize / 3⟩ d1 (2 ^ d2) s₆ ∧
       Memory.FramedTriple w s₅ pSc ((d + 3) * I.db.length)
@@ -3735,7 +3713,7 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
     pmScatter_ternYates_spec I d1 dataBase baseG s₀ s₅ (min_le_right _ _) rfl
       (by wram_omega) hbaseG hmem_db hfit_3 hfit_allocG hfit_n2
   let s₆ := (Memory.spec 0).clientState s₅
-    (iterate pmScatterStep ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length 0)
+    (forRangeProg pmScatterBody ⟨d, d1, d2, dataBase, 2 ^ d2, baseG⟩ I.db.length)
   let s₇ := (Memory.spec 0).clientState s₆
     (iterate pmTernOuterStep ⟨baseG, tableSize / 3⟩ d1 (2 ^ d2))
   let s₈ : Memory.State := ⟨Function.update s₇.mem outBase I.queries.length, s₇.frontier⟩

@@ -580,8 +580,6 @@ theorem copyWordsLoop_exec {w : ℕ} (len src dst : ℕ) {x : Data 19}
     exact ⟨x, Exec.loop_exit hc, fun _ _ => rfl, fun _ hj => by omega, fun _ _ => rfl⟩
   | succ len ih =>
     have hc : (Cond.lt (4 : Fin 19) 5).Holds x := by simp [Cond.Holds, hdst, hend]
-    have hfit_src1 : Fits w (src + 1) := by fits
-    have hfit_dst1 : Fits w (dst + 1) := by fits
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hc ?_)
     wram_exec [copyWordsBody, hsrc, hdst, hone]
     wram_call (ih (src + 1) (dst + 1)

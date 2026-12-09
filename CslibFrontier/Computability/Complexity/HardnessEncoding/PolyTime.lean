@@ -344,8 +344,6 @@ theorem computableInPolyTime_padLength :
     ComputableInPolyTime padLength (encProd encBits encUnary) encUnary := by
   unfold padLength
   simp only [Nat.min_def]
-  have : ComputableInPolyTime (fun x : List Bool × ℕ => Nat.log 2 x.2)
-      (encProd encBits encUnary) encUnary := binary_log_two.comp (unary_to_binary.comp (snd _ _))
   polytime
 
 /-- **The encoding program from an explicit list of accepted points is polynomial-time** when
@@ -405,8 +403,7 @@ theorem computableInPolyTime_paddedProgram (M : ℕ) {gL : List Bool → Bool} {
   have hpts : ComputableInPolyTime
       (fun x => (BitString.enumList (M * blockLength M (padLength x))).filter
         fun z => gL (z.take (M * blockLength M (padLength x))))
-      (encProd encBits encUnary) (encList encBits) :=
-    filterWithInput hEn htest
+      (encProd encBits encUnary) (encList encBits) := by polytime
   have hpow4 : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
       (fun x => 2 ^ (4 * blockLength M (padLength x) + 1)) := by
     growth_poly

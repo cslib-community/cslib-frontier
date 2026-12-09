@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
@@ -1153,17 +1154,13 @@ private theorem acceptProb_sub_three_halves_le_advantage_corruptOTReceiverEnv {M
     (scheme.acceptProb κ false : ℝ) + scheme.acceptProb κ true - 3 / 2 ≤
       advantage scheme.toProtocol (fot Bool).toProtocol (dummyAdversary 2 _ _) S {1}
         (corruptOTReceiverEnv scheme) κ z := by
-  have hreal_lb := acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z
-  have hideal_ub := NNReal.coe_le_coe.mpr
-    (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
-  rw [show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num] at hideal_ub
-  rw [advantage, Game.coe_advantage]
-  have habs := le_abs_self
-    ((Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) {1}
-        (corruptOTReceiverEnv scheme) κ z).eval : ℝ) -
-      Game.succProbability (exec (fot Bool).toProtocol S {1}
-        (corruptOTReceiverEnv scheme) κ z).eval)
-  linarith
+  have hideal_ub : (Game.succProbability (exec (fot Bool).toProtocol S {1}
+      (corruptOTReceiverEnv scheme) κ z).eval : ℝ) ≤ 1 / 2 := by
+    simpa using NNReal.coe_le_coe.mpr
+      (succProbability_exec_fot_corruptOTReceiverEnv_le_half scheme S κ z)
+  rw [advantage]
+  linarith [Game.sub_le_coe_advantage_of_le
+    (acceptProb_add_sub_one_le_exec_real_corruptOTReceiverEnv scheme κ z) hideal_ub]
 
 /-- **Concrete Impossibility of One-Message Plain-Model OT:** if `scheme.recv` has polynomial call
 budget `pR` and at security parameter `κ` the error bound `ε` satisfies

@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -591,12 +592,7 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
       · simp [hJ_coeff]
       · simp only [bound_nsmul, bound_contra, nsmul_eq_mul, mul_one, m]; omega
     rw [hJeq] at hmem₂
-    have hclog_le : Nat.clog 2 b ≤ Nat.log 2 (I.maxWeight + 1) + 1 := by
-      have : Nat.clog 2 b ≤ Nat.log 2 b + 1 := by
-        rw [Nat.clog_le_iff_le_pow (by decide)]
-        exact (Nat.lt_pow_succ_log_self (by decide) b).le
-      have hmono : Nat.log 2 b ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
-      omega
+    have hclog_le : Nat.clog 2 b ≤ Nat.log 2 (I.maxWeight + 1) + 1 := by nat_log
     have hlog_m : Nat.log 2 m ≤ Nat.log 2 (I.maxWeight + 1) := Nat.log_mono_right (by omega)
     exact ⟨ls₂, (hext₁.trans hext₂).mono (by omega) le_rfl Finset.Subset.rfl, hmem₂⟩
 
@@ -946,14 +942,9 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
         (Int.natCast_dvd.1 (hdvd v₀))).trans ((I.natAbs_coeff_le_maxWeight v₀).trans hW)
     set k := Nat.clog 2 c
     have hk1 : 1 ≤ k := Nat.clog_pos (by decide) (by omega)
-    have hlo : 2 ^ (k - 1) < c :=
-      (Nat.lt_clog_iff_pow_lt (b := 2) (by decide) (x := c) (y := k - 1)).1 (by omega)
+    have hlo : 2 ^ (k - 1) < c := by nat_log
     have hhi : c ≤ 2 ^ k := Nat.le_pow_clog (by decide) c
-    have hk_le : k ≤ Nat.log 2 (W + 1) + 1 := by
-      have h1 : k ≤ Nat.log 2 c + 1 := (Nat.clog_le_iff_le_pow (by decide)).2
-        (Nat.lt_pow_succ_log_self (by decide) c).le
-      have h2 := Nat.log_mono_right (b := 2) (show c ≤ W + 1 by omega)
-      omega
+    have hk_le : k ≤ Nat.log 2 (W + 1) + 1 := by nat_log
     set r := 2 ^ k - c
     by_cases hr0 : r = 0
     · have hceq : c = 2 ^ k := by omega
@@ -1171,30 +1162,6 @@ theorem RefutableInSizeAndWeight.toDivTwo [Fintype V] {s W : ℕ}
   refine ⟨ls', hp', hmem' _ hcontra, ?_, hW'.trans hM_mono⟩
   exact hlen'.trans (Nat.mul_le_mul hlen hK_mono)
 
-private theorem log_mul_le (a b : ℕ) : Nat.log 2 (a * b) ≤ Nat.log 2 a + Nat.log 2 b + 1 := by
-  rcases Nat.eq_zero_or_pos a with rfl | ha
-  · simp
-  rcases Nat.eq_zero_or_pos b with rfl | hb
-  · simp
-  have h1 : a < 2 ^ (Nat.log 2 a + 1) := Nat.lt_pow_succ_log_self (by decide) a
-  have h2 : b < 2 ^ (Nat.log 2 b + 1) := Nat.lt_pow_succ_log_self (by decide) b
-  have hmul : a * b < 2 ^ (Nat.log 2 a + Nat.log 2 b + 2) := by
-    have : 2 ^ (Nat.log 2 a + 1) * 2 ^ (Nat.log 2 b + 1) = 2 ^ (Nat.log 2 a + Nat.log 2 b + 2) := by
-      rw [← pow_add]; congr 1; omega
-    rw [← this]
-    exact Nat.mul_lt_mul'' h1 h2
-  have hlt := Nat.log_lt_of_lt_pow (Nat.mul_pos ha hb).ne' hmul
-  omega
-
-private theorem log_add_one_le (a : ℕ) : Nat.log 2 (a + 1) ≤ Nat.log 2 a + 1 := by
-  have h1 : a < 2 ^ (Nat.log 2 a + 1) := Nat.lt_pow_succ_log_self (by decide) a
-  have h2 : a + 1 < 2 ^ (Nat.log 2 a + 2) := by
-    have : 2 ^ (Nat.log 2 a + 2) = 2 * 2 ^ (Nat.log 2 a + 1) := by
-      rw [pow_succ, mul_comm]
-    have hpos : 1 ≤ 2 ^ (Nat.log 2 a + 1) := Nat.one_le_pow _ _ (by decide)
-    omega
-  exact Nat.lt_succ_iff.1 (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero a) h2)
-
 /-- **Buss–Clote polynomial bit-size simulation (`CP ≤_p CP₂`)** [Buss and Clote][BussClote1996]:
 every cutting planes derivation of total binary bit-size at most `B` translates to a `CP₂`
 derivation of the same line with total binary bit-size at most `3840 * (B + 1) ^ 5`. -/
@@ -1207,13 +1174,9 @@ theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSi
   have hlen_B : ls.length ≤ B := (length_le_bitSize ls).trans hB
   have hn_B : n ≤ B := (maxSupport_le_bitSize ls).trans hB
   have hlogW_B : Nat.log 2 W ≤ B := (log_maxWeight_le_bitSize ls).trans hB
-  have hlogW1 : Nat.log 2 (W + 1) ≤ B + 1 := (log_add_one_le W).trans (by omega)
-  have hlogn1 : Nat.log 2 (n + 1) ≤ B + 1 :=
-    (Nat.log_le_self 2 (n + 1)).trans (by omega)
-  have hlognW : Nat.log 2 ((n + 1) * W + 1) ≤ 2 * B + 4 := by
-    have h1 := log_add_one_le ((n + 1) * W)
-    have h2 := log_mul_le (n + 1) W
-    omega
+  have hlogW1 : Nat.log 2 (W + 1) ≤ B + 1 := by nat_log
+  have hlogn1 : Nat.log 2 (n + 1) ≤ B + 1 := by nat_log
+  have hlognW : Nat.log 2 ((n + 1) * W + 1) ≤ 2 * B + 4 := by nat_log
   have hK_le : CuttingPlanesDiv2.divStepBound n W ≤ 60 * (B + 1) ^ 2 := by
     simp only [CuttingPlanesDiv2.divStepBound]
     have h1 : 2 * n * (Nat.log 2 (W + 1) + 2) ≤ 2 * B * (B + 3) :=
@@ -1224,14 +1187,8 @@ theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSi
     nlinarith
   have hlogM : Nat.log 2 (CuttingPlanesDiv2.divWeightBound n W) ≤ 4 * B + 8 := by
     simp only [CuttingPlanesDiv2.divWeightBound]
-    have hbound : 2 * (n + 1) * W ^ 2 + W + 1 ≤ 4 * (n + 1) * ((W + 1) * (W + 1)) := by nlinarith
-    have h1 : Nat.log 2 (2 * (n + 1) * W ^ 2 + W + 1) ≤
-        Nat.log 2 (4 * (n + 1) * ((W + 1) * (W + 1))) := Nat.log_mono_right hbound
-    have h2 := log_mul_le (4 * (n + 1)) ((W + 1) * (W + 1))
-    have h3 := log_mul_le 4 (n + 1)
-    have h4 := log_mul_le (W + 1) (W + 1)
-    have hlog4 : Nat.log 2 4 = 2 := by decide
-    omega
+    have hbound : 2 * (n + 1) * W ^ 2 + W + 1 ≤ 4 * (n + 1) * (W + 1) ^ 2 := by nlinarith
+    nat_log
   have hbs : bitSize ls' ≤ 3840 * (B + 1) ^ 5 := by
     have h1 := bitSize_le_of_bounds (ls := ls') hn' hW'
     have h2 : ls'.length ≤ 60 * (B + 1) ^ 3 := by

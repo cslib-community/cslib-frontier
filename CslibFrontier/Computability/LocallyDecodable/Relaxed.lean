@@ -12,6 +12,7 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
 
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
@@ -256,13 +257,8 @@ theorem evalNonadaptiveRelaxedDecoder_eq_map (D : NonadaptiveRelaxedLocalDecoder
 /-- Error probability `Pr[σ ≠ a]` equals `1 - Pr[σ = a]` for any `PMF Γ`. -/
 private theorem toOuterMeasure_ne_toReal_eq_one_sub (p : PMF Γ) (a : Γ) :
     (p.toOuterMeasure {σ | σ ≠ a}).toReal = 1 - (p a).toReal := by
-  have hcomp := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p {σ | σ = a}
-  have heq : p.toOuterMeasure {σ | σ = a} = p a := by
-    have hset : ({σ : Γ | σ = a} : Set Γ) = {a} := rfl
-    rw [hset, PMF.toOuterMeasure_apply_singleton]
-  have hcompl : ({σ : Γ | σ = a} : Set Γ)ᶜ = {σ | σ ≠ a} := rfl
-  rw [heq, hcompl] at hcomp
-  linarith
+  simpa only [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] using
+    Cslib.Probability.PMF.toOuterMeasure_toReal_compl p {a}
 
 /-- Nonadaptive `(q, δ, s)` local decoding predicate for a code `C : (Fin k → Γ) → (Fin n → Γ)`
 and target function `target : (Fin k → Γ) → (Fin m → Γ)` (message projection for LDCs, `C` for
@@ -548,10 +544,7 @@ private theorem sum_queryProb_le (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (
   classical
   have hterm (j : Fin n) :
       queryProb D i j = (((D i).map fun r ↦ decide (j ∈ r.querySet)) true).toReal := by
-    rw [queryProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 2
-    ext r
-    simp
+    rw [queryProb, Cslib.Probability.PMF.map_decide_apply_true]
   simp_rw [hterm]
   refine Cslib.Probability.PMF.sum_toReal_indicator_le (D i)
     (fun r j ↦ decide (j ∈ r.querySet)) q fun r _ ↦ ?_

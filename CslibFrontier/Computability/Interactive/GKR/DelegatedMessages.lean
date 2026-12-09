@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 public import CslibFrontier.Computability.Complexity.Classes.IP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -99,13 +99,8 @@ theorem isOraclePPTOn_withMessages {V : LineEquation I → WordOracleComp Unit B
       (fun p : LineEquation I × (Unit × List Bool) => queryMsg encI p.1 (limit p.1) p.2) := by
     realize_ppt [queryMsg, requestWord, eqEnc]
   have hbody : IsOraclePPTOn eqEnc encBool
-      (fun q => ProbOracleComp.simulate (queryMsg encI q (limit q)) (V q)) := by
-    simpa only [eqEnc, id_eq, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret] using
-      hV.interpret_preprocess_open' (operationEncoding := encFinEnum Unit) (prepare := id)
-        (resources := fun q _ => limit q) .id' hsend (hl.comp (.fst _ _)) (by
-          intro a req answer h
-          obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
-          exact List.length_take_le _ _)
+      (fun q => ProbOracleComp.simulate (queryMsg encI q (limit q)) (V q)) :=
+    hV.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := id) .id' hsend
   realize_ppt [withMessages, requestWord]
 
 /-- Framing preserves soundness, including for a prover which changes its state when asked

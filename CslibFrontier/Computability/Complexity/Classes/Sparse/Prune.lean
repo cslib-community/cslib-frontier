@@ -13,13 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Pruning a level along a Hausdorff decomposition
@@ -522,12 +519,10 @@ theorem computableInPolyTime_searchRight {Q : γ → α → List κ} {s : γ →
   have htest : ComputableInPolyTime (fun p : γ × ((α × α) × ℕ) =>
       hasNewQuery (Q p.1) (s p.1) ((l p.1).take (p.2.2 + 1)) p.2.1.2)
       (encProd encIn (encProd (encProd encA encA) encUnary)) encBool :=
-    computableInPolyTime_hasNewQuery
-      (encIn := encProd encIn (encProd (encProd encA encA) encUnary)) (encA := encA)
-      (Q := fun p : γ × ((α × α) × ℕ) => Q p.1) (s := fun p => s p.1)
-      (pre := fun p => (l p.1).take (p.2.2 + 1)) (z := fun p => p.2.1.2)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  fun_prop [searchRight]
+    computableInPolyTime_hasNewQuery (encA := encA)
+      (Q := fun p : γ × ((α × α) × ℕ) => Q p.1) (by polytime) (by polytime) (by polytime)
+      (by polytime)
+  polytime [searchRight]
 
 omit [DecidableEq κ] in
 /-- The queries at a position are polynomial-time. -/
@@ -573,28 +568,26 @@ theorem computableInPolyTime_prunePositions {Q : γ → ℕ → α → List κ} 
   induction n generalizing d with
   | zero => exact const _
   | succ n ih =>
+    have _ := hQ (2 * d)
     have hright : ComputableInPolyTime
         (fun p : γ × List ℕ => p.2.flatMap (searchRightFrom (Q p.1 (2 * d)) (s p.1) (N p.1)))
         (encProd encIn (encList encUnary)) (encList encUnary) :=
-      flatMapWithInput (snd _ _) (computableInPolyTime_searchRightFrom
-        (encIn := encProd (encProd encIn (encList encUnary)) encUnary)
-        (Q := fun q => Q q.1.1 (2 * d)) (s := fun q => s q.1.1) (N := fun q => N q.1.1)
-        (l := fun q => q.2)
-        ((hQ (2 * d)).comp ((((fst _ _).comp (fst _ _)).comp (fst _ encA)).prod (snd _ encA)))
-        (by fun_prop) (by fun_prop) (snd _ _))
+      flatMapWithInput (by polytime) (computableInPolyTime_searchRightFrom
+        (Q := fun q : (γ × List ℕ) × ℕ => Q q.1.1 (2 * d))
+        (by polytime) (by polytime) (by polytime) (by polytime))
+    have _ := hQ (2 * d + 1)
     have hleft : ComputableInPolyTime
         (fun p : γ × List ℕ => (p.2.flatMap (searchRightFrom (Q p.1 (2 * d)) (s p.1)
           (N p.1))).flatMap (searchLeftFrom (Q p.1 (2 * d + 1)) (s p.1) (N p.1)))
         (encProd encIn (encList encUnary)) (encList encUnary) :=
       flatMapWithInput hright (computableInPolyTime_searchLeftFrom
-        (encIn := encProd (encProd encIn (encList encUnary)) encUnary)
-        (Q := fun q => Q q.1.1 (2 * d + 1)) (s := fun q => s q.1.1) (N := fun q => N q.1.1)
-        (r := fun q => q.2)
-        ((hQ (2 * d + 1)).comp ((((fst _ _).comp (fst _ _)).comp (fst _ encA)).prod
-          (snd _ encA))) (by fun_prop) (by fun_prop) (snd _ _))
-    have hrec := (ih (d + 1)).comp ((fst encIn (encList encUnary)).prod hleft)
-    simp only [prunePositions]
-    fun_prop
+        (Q := fun q : (γ × List ℕ) × ℕ => Q q.1.1 (2 * d + 1))
+        (by polytime) (by polytime) (by polytime) (by polytime))
+    have _ := (ih (d + 1)).comp (by polytime : ComputableInPolyTime
+        (fun p : γ × List ℕ => (p.1, (p.2.flatMap (searchRightFrom (Q p.1 (2 * d)) (s p.1)
+          (N p.1))).flatMap (searchLeftFrom (Q p.1 (2 * d + 1)) (s p.1) (N p.1))))
+        (encProd encIn (encList encUnary)) (encProd encIn (encList encUnary)))
+    polytime [prunePositions]
 
 /-- **`PRUNE` with a fixed number `D` of depths is polynomial-time**, for polynomial-time
 queries, bound and level. -/
@@ -607,11 +600,9 @@ theorem computableInPolyTime_prune {Q : γ → ℕ → α → List κ} {s : γ �
     ComputableInPolyTime (fun x => prune (Q x) (s x) D (N x)) encIn (encList encA) := by
   have hpos : ComputableInPolyTime (fun x => prunePositions (Q x) (s x) (N x) D 0 [0]) encIn
       (encList encUnary) :=
-    (computableInPolyTime_prunePositions hQ hs hN D 0).comp (id'.prod (const _))
-  have hfilter := filterWithInput (list := fun x => (N x).zip (List.range (N x).length))
-    (test := fun x p => decide (p.2 ∈ prunePositions (Q x) (s x) (N x) D 0 [0])) (by fun_prop)
-    (decide_mem (hpos.comp (fst _ _)) ((snd encA encUnary).comp (snd _ _)))
-  fun_prop [prune]
+    (computableInPolyTime_prunePositions hQ hs hN D 0).comp (g := fun x => (x, [0])) (by polytime)
+  exact (map (fst encA encUnary)).comp (filterWithInput (encA := encProd encA encUnary)
+    (by polytime) (decide_mem (hpos.comp (by polytime)) (by polytime)))
 
 end PolyTime
 

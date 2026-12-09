@@ -305,8 +305,6 @@ private theorem exec_c3Eqn {w b N E n p e : ℕ} {pr : ZeroPair} {P : PackedStat
       C3Post ⟨b, N, E, n⟩ (pPartnersShareChildStep N pr P (.inr e)) P.pairs.length mem₀ y := by
   subst hmem
   obtain ⟨hNw, hfb, hsb, hnx⟩ := c3BiasBounds pr.fstBias pr.sndBias hw
-  have haddrR' : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := by
-    simpa only [Layout.pairAddr, Nat.add_zero] using haddrR
   refine WP.exists_execWithin ?_
   wram_exec * [c3Eqn, pairCode, encodeBias_shiftRight_one, encodeBias_and_one, xor_bias_toNat]
   wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩)) [haddrR, hI, hP, hnx]

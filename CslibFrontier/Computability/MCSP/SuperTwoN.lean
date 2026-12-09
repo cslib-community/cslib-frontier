@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -238,23 +239,10 @@ private theorem card_evalBasis_fiber {m : ℕ} (V : Submodule Bool (BitString m)
     have hy : y ∈ Finset.univ.filter (fun y => y ∈ LinearMap.range (evalBasis V)) := by
       rw [hUniv]; exact Finset.mem_univ y
     exact (Finset.mem_filter.mp hy).2
-  obtain ⟨c0, hc0⟩ := hSurj t
-  have hKerCard : (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-      2 ^ (m - Module.finrank Bool V) := by
-    rw [show (Finset.univ.filter fun k : BitString m => k ∈ LinearMap.ker (evalBasis V)).card =
-        Fintype.card (LinearMap.ker (evalBasis V)) from (Fintype.card_subtype _).symm,
-      ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
-    congr 1; omega
-  rw [← hKerCard]
-  refine Finset.card_bij (fun c _ => c + c0) ?_ ?_ ?_
-  · intro c hc
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    rw [LinearMap.mem_ker, map_add, (Finset.mem_filter.mp hc).2, hc0, BitString.add_self]
-  · intro c1 _ c2 _ hEq
-    exact add_right_cancel hEq
-  · intro k hk
-    refine ⟨k + c0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, BitString.add_cancel_right k c0⟩
-    rw [map_add, LinearMap.mem_ker.mp (Finset.mem_filter.mp hk).2, zero_add, hc0]
+  rw [LinearMap.card_filter_eq_card_ker (evalBasis V) (hSurj t),
+    ← Nat.card_eq_fintype_card, Cslib.BitString.natCard_submodule_bool, ker_evalBasis]
+  congr 1
+  omega
 
 open scoped Classical in
 private theorem card_constAffines_false {m : ℕ} (U : Finset (BitString m)) (x0 : BitString m)

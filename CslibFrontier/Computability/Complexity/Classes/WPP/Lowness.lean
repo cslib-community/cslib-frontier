@@ -15,9 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Oracle lowness of SPP, LWPP, and WPP
@@ -381,10 +379,7 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
   let bound : ℕ → ℕ := fun n => τ n + 1
   have hbound : ComputableInPolyTime bound encUnary encUnary := by dsimp [bound]; fun_prop
   let D : ℕ → ℤ := fun n => ((List.range (bound n)).map f).prod
-  have hD : ComputableInPolyTime D encUnary encIntBin :=
-    ComputableInPolyTime.intBin_prod.comp
-      ((ComputableInPolyTime.map hf).comp
-        (ComputableInPolyTime.range.comp hbound))
+  have hD : ComputableInPolyTime D encUnary encIntBin := by polytime [D]
   have hDn (n : ℕ) : D n ≠ 0 := List.prod_ne_zero (by simp [hfn])
   let S : ℕ → ℤ := fun n => D n ^ τ n
   -- elaborated without the expected type, which would unfold `S`
@@ -393,15 +388,7 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
   have hSn (n : ℕ) : S n ≠ 0 := pow_ne_zero (τ n) (hDn n)
   let K : α × List Bool → ℤ := fun x =>
     (((List.range (bound (enc x.1).length)).filter (fun i => decide (i ≠ x.2.length))).map f).prod
-  have hlist : ComputableInPolyTime
-      (fun x : α × List Bool => List.range (bound (enc x.1).length))
-      (encProd enc encBits) (encList encUnary) :=
-    ((ComputableInPolyTime.range.comp hbound).comp (.encoding_length enc)).comp
-      (.fst enc encBits)
-  have hK : ComputableInPolyTime K (encProd enc encBits) encIntBin :=
-    ComputableInPolyTime.intBin_prod.comp
-      ((ComputableInPolyTime.map hf).comp
-        (ComputableInPolyTime.filterWithInput hlist (by fun_prop)))
+  have hK : ComputableInPolyTime K (encProd enc encBits) encIntBin := by polytime [K]
   let H : α × List Bool → ℤ := fun x => g x.2 * K x
   have hH : H ∈ GapP (encProd enc encBits) :=
     GapP.mul_mem (GapP.comp_mem hg (by fun_prop)) (mem_GapP_of_polyTime hK)
@@ -413,8 +400,7 @@ private theorem exists_mul_mem_GapP_of_sharpPWithOracle_of_mem_LWPP (hA : A ∈ 
   have hF : F ∈ GapP (encProd enc encBits) :=
     GapP.weightedReplay_mem machine
       (by fun_prop : ComputableInPolyTime (encProd enc encBits) (encProd enc encBits) encBits)
-      (hT.comp (.fst enc encBits))
-      (mem_GapP_of_polyTime ((hD.comp (.encoding_length enc)).comp (.fst enc encBits)))
+      (by polytime) (mem_GapP_of_polyTime (by polytime))
       (GapP.comp_mem hH (by fun_prop))
   refine ⟨S, hS, hSn, ?_⟩
   convert GapP.sum_bits_mem hF hr using 1

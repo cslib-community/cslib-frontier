@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PP
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A PP decision as one bit of a counting function
@@ -60,9 +58,7 @@ theorem exists_SharpP_testBit_of_mem_PP {α : Type} {enc : α ↪ List Bool} {A 
   let count := fun a => acceptCount V a (p.eval (enc a).length)
   have hcount : count ∈ SharpP enc := ⟨p, V, hV, fun _ => rfl⟩
   have hshift : (fun a => 2 ^ p.eval (enc a).length - 1) ∈ SharpP enc :=
-    mem_SharpP_of_polyTime (((ComputableInPolyTime.binary_two_pow.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun a => p.eval (enc a).length) enc encUnary)).binary_sub' (.const 1)))
+    mem_SharpP_of_polyTime (by polytime)
   refine ⟨count + count + (fun a => 2 ^ p.eval (enc a).length - 1),
     SharpP.add_mem (SharpP.add_mem hcount hcount) hshift, p + 1, fun a => ?_⟩
   rw [h a]

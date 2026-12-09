@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
@@ -1284,10 +1284,8 @@ private theorem eval_innerGuessInverter {k imgLen_k : ℕ}
   have hmatrix : uniformList (h2Rows d γ_core k * k) =
       (PMF.uniformOfFintype (Fin (h2Rows d γ_core k) → BitString k)).map
         (fun rows => List.ofFn ((blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm rows)) := by
-    rw [uniformList,
-      ← PMF.uniformOfFintype_map_equiv (blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm,
-      PMF.map_comp]
-    rfl
+    rw [uniformList]
+    relabel_uniform (blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm
   have hfunction : (fun bits : BitString k => g (List.ofFn bits)) =
       (List.ofFn : BitString imgLen_k → List Bool) ∘ f := funext hf
   have hdecode (predictor : List Bool → Bool) :
@@ -1866,10 +1864,10 @@ private theorem bind_fiberHybridAcceptDist_eq {k imgLen_k : ℕ}
                   z_tail) coins) ^^ pol := by
   have (x₀ : BitString k) : Nonempty {x : BitString k // f x = f x₀} := ⟨⟨x₀, rfl⟩⟩
   conv_rhs => rw [← bind_regularityBucket_fiber_eq f r hS]
-  simp only [fiberHybridAcceptDist, pmf_norm,
-    ← PMF.uniformOfFintype_map_equiv (blocksEquiv (m := h2Rows d γ_core k) (k := k))]
+  simp only [fiberHybridAcceptDist, pmf_norm]
   congr 1; funext x₀
-  pmf_swap with x pad h1 z_tail coins h2
+  pmf_swap with x pad h1 z_tail coins
+  relabel_uniform ← (blocksEquiv (m := h2Rows d γ_core k) (k := k)) with h2
   rw [x.property, Equiv.symm_apply_apply]
   rfl
 

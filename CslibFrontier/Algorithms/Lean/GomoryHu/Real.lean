@@ -54,7 +54,6 @@ end Cslib.WeightedCut
 namespace Cslib.Algorithms.Lean.GomoryHu
 
 open Cslib.WeightedCut
-open SimpleGraph (edgeSide mem_edgeSide_of_mem_darts)
 
 variable {V : Type*} [Fintype V] [DecidableEq V] {K : Type*} [Field K]
   [LinearOrder K] [IsStrictOrderedRing K]
@@ -77,18 +76,9 @@ theorem IsGomoryHuTree.isLeast_minRealCutBetween {W : V → V → K} {T : Simple
     (hT : IsGomoryHuTree (cutWeight W) T) {s t : V} (hst : s ≠ t) {p : T.Walk s t}
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minRealCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
-      (minRealCutBetween W s t) := by
-  have hside : ∀ d : T.Dart, cutWeight W (edgeSide T d.fst d.snd) =
-      minRealCutBetween W d.fst d.snd :=
-    fun d => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp
-      (hT.isMinCutBetween_edgeSide d.adj)).2.2
-  constructor
-  · obtain ⟨d, hd, hmin⟩ := hT.exists_isMinCutBetween_of_isPath hst hp
-    exact ⟨d, hd,
-      (hside d).symm.trans ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp hmin).2.2⟩
-  · rintro _ ⟨d, hd, rfl⟩
-    obtain ⟨hs, ht⟩ := mem_edgeSide_of_mem_darts hT.isTree.isAcyclic hp hd
-    exact (minRealCutBetween_le_cutWeight W hs ht).trans_eq (hside d)
+      (minRealCutBetween W s t) :=
+  hT.isLeast_of_isMinCutBetween
+    (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2) hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
 `λ(s, t)` over pairs of distinct vertices ([GomoryHu1961]). -/
@@ -96,23 +86,10 @@ theorem card_image_minRealCutBetween_le {W : V → V → K} (hWs : ∀ u v, W u 
     (hWn : ∀ u v, 0 ≤ W u v) :
     ((Finset.univ.offDiag : Finset (V × V)).image fun p => minRealCutBetween W p.1 p.2).card ≤
       Fintype.card V - 1 := by
-  classical
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight_of_symm hWs hWn
-  let g : Sym2 V → K := Sym2.lift ⟨fun a b => minRealCutBetween W a b,
-    fun a b => minRealCutBetween_comm hWs a b⟩
-  have hsub : ((Finset.univ.offDiag : Finset (V × V)).image fun p => minRealCutBetween W p.1 p.2) ⊆
-      T.edgeFinset.image g := by
-    intro k hk
-    obtain ⟨⟨s, t⟩, hst, rfl⟩ := Finset.mem_image.mp hk
-    obtain ⟨p, hp⟩ := (hT.isTree.connected.preconnected s t).exists_isPath
-    obtain ⟨⟨d, hd, hdeq⟩, -⟩ := hT.isLeast_minRealCutBetween (Finset.mem_offDiag.mp hst).2.2 hp
-    exact Finset.mem_image.mpr ⟨d.edge, SimpleGraph.mem_edgeFinset.mpr d.edge_mem, hdeq⟩
-  have hcard := hT.isTree.card_edgeFinset
-  calc _ ≤ (T.edgeFinset.image g).card := Finset.card_le_card hsub
-    _ ≤ T.edgeFinset.card := Finset.card_image_le
-    _ = Fintype.card V - 1 := by
-      omega
+  exact hT.card_image_le (fun h => ((isMinCutBetween_cutWeight_iff_minRealCutBetween W).mp h).2.2)
+    (minRealCutBetween_comm hWs)
 
 end Cslib.Algorithms.Lean.GomoryHu

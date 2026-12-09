@@ -151,16 +151,14 @@ has `natDegree ≤ d`. -/
 theorem natDegree_parityBaseDigitCleared_le [CommRing R] (ℓ j : ℕ) (Δ A_i : Polynomial R)
     {d : ℕ} (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (parityBaseDigitCleared ℓ j Δ A_i).natDegree ≤ d := by
-  dsimp only [parityBaseDigitCleared]
-  nat_degree
+  nat_degree [parityBaseDigitCleared]
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, `hPolyCleared Δ A_i` has
 `natDegree ≤ 2 * d`. -/
 theorem natDegree_hPolyCleared_le [CommRing R] (Δ A_i : Polynomial R) {d : ℕ}
     (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (hPolyCleared Δ A_i).natDegree ≤ 2 * d := by
-  dsimp only [hPolyCleared]
-  nat_degree
+  nat_degree [hPolyCleared]
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, the `s`-th coefficient of
 `parityFactorCleared ℓ Δ A_i` has `natDegree ≤ d * (1 + 2 * s)`. -/
@@ -189,10 +187,9 @@ theorem natDegree_coeff_prod_parityFactorCleared_le [CommRing R] (I : Finset κ)
     rintro (_ | s) <;> simp [Polynomial.coeff_one]
   | insert a I ha ih =>
     intro s
-    rw [prod_insert ha, card_insert_of_notMem ha, Polynomial.coeff_mul]
     have _ := natDegree_coeff_parityFactorCleared_le ℓ Δ (A_i a) hΔ (hA a (mem_insert_self a I))
     have _ := ih (fun i hi => hA i (mem_insert_of_mem hi))
-    nat_degree
+    nat_degree [prod_insert ha, card_insert_of_notMem ha, Polynomial.coeff_mul]
     have := Finset.mem_antidiagonal.mp ‹_›
     nlinarith
 

@@ -16,10 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
@@ -340,23 +336,7 @@ private theorem wrongBit_polyTime : ComputableInPolyTime
     (fun y : (SCfg × List ℕ) × (ℕ × List Bool) =>
       decide (((delimit (eState y.1) ++ [true]).drop y.2.1).take 1 ≠ y.2.2))
     (encProd eState (encProd encUnary encBits)) encBool := by
-  have hw : ComputableInPolyTime (fun y : (SCfg × List ℕ) × (ℕ × List Bool) => eState y.1)
-      (encProd eState (encProd encUnary encBits)) encBits :=
-    (ComputableInPolyTime.fst eState (encProd encUnary encBits)).of_enc_eq fun _ => rfl
-  have hj : ComputableInPolyTime (fun y : (SCfg × List ℕ) × (ℕ × List Bool) => y.2.1)
-      (encProd eState (encProd encUnary encBits)) encUnary :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-  have hc : ComputableInPolyTime (fun y : (SCfg × List ℕ) × (ℕ × List Bool) => y.2.2)
-      (encProd eState (encProd encUnary encBits)) encBits :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
-  have hframed : ComputableInPolyTime
-      (fun y : (SCfg × List ℕ) × (ℕ × List Bool) => delimit (eState y.1) ++ [true])
-      (encProd eState (encProd encUnary encBits)) encBits := by fun_prop
-  have hbit : ComputableInPolyTime
-      (fun y : (SCfg × List ℕ) × (ℕ × List Bool) =>
-        ((delimit (eState y.1) ++ [true]).drop y.2.1).take 1)
-      (encProd eState (encProd encUnary encBits)) encBits := by fun_prop
-  fun_prop
+  polytime
 
 /-- The `k`th power of a doubled length, within a power of the length plus one. -/
 private lemma pow_double_le {m k K : ℕ} (hk : k ≤ K) : (2 * m + 2) ^ k ≤ 2 ^ k * (m + 1) ^ K := by

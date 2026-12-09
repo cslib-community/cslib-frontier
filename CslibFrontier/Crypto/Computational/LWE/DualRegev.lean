@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Dual-Regev public-key encryption and preimage-sampleable trapdoors
@@ -239,13 +240,11 @@ theorem dist_keyGen_uniform_le (n m w : ℕ) :
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (PMF.uniformOfFintype (Matrix (Fin 1) (Fin m) Bool)).bind fun r =>
           cont A (r.map (fun bit => (bit.toNat : ZMod (2 ^ w))) * A) := by
-    rw [← PMF.uniformOfFintype_map_equiv (rowEquiv m Bool)]
     simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, LWE.eval_sampleMatrix,
       ProbComp.eval_replicateFin, ProbComp.eval_uniform, PMF.pi_uniformOfFintype, PMF.map_bind,
-      PMF.pure_map, PMF.bind_map]
+      PMF.pure_map]
     congr 1 with A : 1
-    simp only [Function.comp_def]
-    congr 1 with b : 1
+    relabel_uniform (rowEquiv m Bool) with b
     refine congrArg PMF.pure (PublicKey.ext rfl ?_)
     funext j
     simp only [publicKeyOf, castVector, Matrix.mul_apply, Matrix.vecMul, dotProduct,
@@ -254,9 +253,7 @@ theorem dist_keyGen_uniform_le (n m w : ℕ) :
   have hR : PMF.uniformOfFintype (PublicKey n m w) =
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
         (PMF.uniformOfFintype (Matrix (Fin 1) (Fin n) (ZMod (2 ^ w)))).bind (cont A) := by
-    rw [← PMF.uniformOfFintype_map_equiv pkEquiv, ← PMF.uniformOfFintype_prod]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    rfl
+    relabel_uniform pkEquiv
   rw [hL, hR]
   simpa [pow_mul] using
     BitString.SubsetSum.dist_bind_mul_le (q := 2 ^ w) (m := m) (d := n) (Rows := Fin 1) cont

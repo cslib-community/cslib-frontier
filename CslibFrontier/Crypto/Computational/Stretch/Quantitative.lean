@@ -11,16 +11,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
 /-!
 # Quantitative certificates for polynomial PRG stretch
@@ -147,17 +141,8 @@ theorem polyTime_iterate {α : Type} {input : α ↪ List Bool}
   obtain ⟨c, d, hlength⟩ := hgenerator.polyBounded_length.exists_le
   have hpoly : PolyBounded (fun a => (input a).length)
       (fun a => c * (2 * (input a).length + seedBits a + 2) ^ d) := by growth_poly
-  have hfst := ComputableInPolyTime.fst input encBits
-  have hsnd := ComputableInPolyTime.snd input encBits
-  have hsb := hseedBits.comp hfst
-  have hstep : ComputableInPolyTime
-      (fun p : α × List Bool => step (generator p.1) (seedBits p.1) p.2)
-      (encProd input encBits) encBits :=
-    ComputableInPolyTime.bitsAppend
-      (hgenerator.comp (hfst.prod (ComputableInPolyTime.bitsTakeWithInput hsnd hsb)))
-      (ComputableInPolyTime.bitsDropWithInput hsnd hsb)
   refine (ComputableInPolyTime.iterateWithInput_of_bounded_growth
-    hcount hword hstep ⟨hpoly, fun a state => ?_⟩)
+    hcount hword (by realize_ppt [step]) ⟨hpoly, fun a state => ?_⟩)
   have h := hlength (a, state.take (seedBits a))
   simp only [length_encProd, encBits_apply, List.length_take] at h
   have hbound : (generator a (state.take (seedBits a))).length ≤
@@ -172,8 +157,7 @@ theorem polyTime_stretch {generator : List Bool → List Bool} {count : ℕ → 
     (hgenerator : ComputableInPolyTime generator encBits encBits)
     (hcount : ComputableInPolyTime count encUnary encUnary) :
     ComputableInPolyTime (stretch generator count) encBits encBits :=
-  have hlen : ComputableInPolyTime List.length encBits encUnary := (.length encBool)
-  polyTime_iterate (hgenerator.comp (.snd _ _)) hlen (hcount.comp hlen) .id'
+  polyTime_iterate (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-! ### Quantitative cumulative-time and workspace certificates -/
 

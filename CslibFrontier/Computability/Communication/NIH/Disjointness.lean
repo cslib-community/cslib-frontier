@@ -16,6 +16,7 @@ import CslibFrontier.Probability.MutualInformation.DirectSum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
@@ -764,21 +765,14 @@ private lemma coord_err_le {t n : ℕ}
   change ((π.bind outOf) (!target)).toReal ≤ ε
   rw [hswap, ENNReal.toReal_sum (fun _ _ =>
     ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (toOuterMeasure_ne_top _ _))]
-  calc ∑ x, ((PMF.pi ν x) * π.toOuterMeasure {p | p.run view x ≠ target}).toReal
-      = ∑ x, (PMF.pi ν x).toReal * (π.toOuterMeasure {p | p.run view x ≠ target}).toReal :=
-        Finset.sum_congr rfl fun x _ => ENNReal.toReal_mul
-    _ ≤ ∑ x, (PMF.pi ν x).toReal * ε := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        by_cases hx : x ∈ (PMF.pi ν).support
-        · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          obtain ⟨hdom, hval⟩ := htarg x hx
-          have hs := (ViewProtocol.PublicCoin.solves_iff.mp hsolves) x hdom
-          have hset : {p : ViewProtocol (fun _ : Fin t => BitString n) Bool |
-              p.run view x ≠ target} = {p | ¬target = p.run view x} := by ext p; simp [eq_comm]
-          rw [hset]
-          simpa only [ViewProtocol.PublicCoin.errorProb_eq, PMF.errorProb, hval] using hs
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hx]
-    _ = ε := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+  simp_rw [ENNReal.toReal_mul]
+  refine sum_toReal_mul_le_of_support (PMF.pi ν) fun x hx => ?_
+  obtain ⟨hdom, hval⟩ := htarg x hx
+  have hs := (ViewProtocol.PublicCoin.solves_iff.mp hsolves) x hdom
+  have hset : {p : ViewProtocol (fun _ : Fin t => BitString n) Bool |
+      p.run view x ≠ target} = {p | ¬target = p.run view x} := by ext p; simp [eq_comm]
+  rw [hset]
+  simpa only [ViewProtocol.PublicCoin.errorProb_eq, PMF.errorProb, hval] using hs
 
 private lemma coord_jensenShannon_eq {t n : ℕ} (j : Fin n) (dRest : Fin n → Fin t) (a : Fin t)
     (p : ViewProtocol (fun _ : Fin t => BitString n) Bool) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Matrix.Mul
@@ -82,23 +83,6 @@ private lemma eq_of_digitVec_eq {x y : ℕ} (hx : x < q) (hy : y < q)
       simpa [digitVec, ZMod.natCast_eq_natCast_iff'] using congrFun h i)
   simpa using this
 
-/-- A nonzero vector over `ZMod p` is orthogonal to at most a `1 / p` fraction of all vectors:
-translating along a coordinate where it does not vanish separates the residues. -/
-private lemma mul_card_dotProduct_eq_zero_le {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {v : ι → ZMod p} (hv : v ≠ 0) :
-    p * #{a : ι → ZMod p | a ⬝ᵥ v = 0} ≤ Fintype.card (ι → ZMod p) := by
-  obtain ⟨i, hi⟩ := Function.ne_iff.1 hv
-  rw [← card_univ]
-  refine le_of_eq_of_le (b := #((univ : Finset (ZMod p)) ×ˢ
-    ({a | a ⬝ᵥ v = 0} : Finset (ι → ZMod p)))) (by rw [card_product, card_univ, ZMod.card]) ?_
-  refine card_le_card_of_injOn (fun t => t.2 + Pi.single i t.1) (fun _ _ => mem_univ _) ?_
-  rintro ⟨c, a⟩ hca ⟨c', a'⟩ hca' h
-  simp only [mem_coe, mem_product, mem_univ, mem_filter, true_and] at hca hca'
-  have hc := congrArg (· ⬝ᵥ v) h
-  simp only [add_dotProduct, single_dotProduct, hca, hca', zero_add] at hc
-  obtain rfl := mul_right_cancel₀ hi hc
-  simpa using h
-
 /-- Some linear hash map is injective on a set of numbers below `q` that has fewer than `p`
 ordered pairs of distinct elements. -/
 theorem exists_injOn_linearHash {S : Finset ℕ} (hS : S ⊆ range q) (hp : #S.offDiag < p) :
@@ -121,8 +105,11 @@ theorem exists_injOn_linearHash {S : Finset ℕ} (hS : S ⊆ range q) (hp : #S.o
       _ ≤ ∑ _xy ∈ S.offDiag, #(univ : Finset (Fin (Nat.log p q + 1) → ZMod p)) :=
           sum_le_sum fun xy hxy => by
             obtain ⟨hx, hy, hne⟩ := mem_offDiag.1 hxy
-            exact mul_card_dotProduct_eq_zero_le <| sub_ne_zero.2 fun h =>
+            have hne' : digitVec p q xy.1 - digitVec p q xy.2 ≠ 0 := sub_ne_zero.2 fun h =>
               hne (eq_of_digitVec_eq (mem_range.1 (hS hx)) (mem_range.1 (hS hy)) h)
+            have h := Finset.card_filter_dotProduct_eq_mul_card hne' 0
+            rw [ZMod.card, mul_comm] at h
+            simpa only [card_univ, Fintype.card_fun, ZMod.card] using h.le
       _ = _ := by rw [sum_const, smul_eq_mul]
   exact hp.not_ge (Nat.le_of_mul_le_mul_right hle (card_pos.2 univ_nonempty))
 

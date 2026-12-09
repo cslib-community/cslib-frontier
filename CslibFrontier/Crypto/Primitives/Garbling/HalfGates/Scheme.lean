@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.List.Flatten
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
 # Half-gates garbling as a garbling scheme
@@ -606,6 +607,41 @@ private theorem evalGate_take (k : ℕ) (f : XorAndCircuit)
       List.length_singleton, List.length_nil]
     exact Prod.ext rfl (by omega)
 
+/-- Shared gate-fold evaluation lemma for offset-tracking garbled circuit evaluators (used by both
+`HalfGates` and `FreeXOR`). -/
+theorem drop_foldl_evalGate_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire n s}
+    (step : List (List Bool) × ℕ → ℕ → List (List Bool) × ℕ)
+    (blocks : List (List Bool)) (X : Fin n → BitString (k + 1) × Bool)
+    (A : Wire n s → BitString (k + 1) × Bool)
+    (hinit : ∀ i : Fin n, A (.input i) = X i)
+    (hout : ∀ o : Fin m, (outputs o).toNat = n + s - m + o.val)
+    (hstep : ∀ g : Fin s,
+      step ((List.ofFn fun v : Fin (n + s) =>
+          labelBits (A (Wire.ofNat v v.isLt))).take (n + g.val),
+        (blocks.take g.val).flatten.length) g.val =
+      ((List.ofFn fun v : Fin (n + s) =>
+          labelBits (A (Wire.ofNat v v.isLt))).take (n + g.val + 1),
+        (blocks.take (g.val + 1)).flatten.length)) :
+    (List.drop (n + s - m)
+      (((List.range s).foldl step
+        (BitString.listRows n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten, 0)).1)).flatten
+      = (List.ofFn fun o => labelBits (A (outputs o))).flatten := by
+  have hrow := PointPermute.listRows_flatten_labelBits_eq_take X A hinit
+  let inv : ℕ → List (List Bool) × ℕ := fun g =>
+    ((List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).take (n + g),
+      (blocks.take g).flatten.length)
+  have hfold : (List.range s).foldl step (inv 0) = inv s := by
+    have h := List.foldl_take_invariant (List.range s) step (inv 0) (fun g acc => acc = inv g) rfl
+      (fun g hg _ h => by subst h; simpa [inv, Nat.add_assoc] using hstep ⟨g, by simpa using hg⟩)
+      s (by simp)
+    rwa [List.take_of_length_le (by simp)] at h
+  rw [show (BitString.listRows n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten, 0) = inv 0
+      by simp [inv, hrow],
+    hfold]
+  dsimp only [inv]
+  rw [List.take_of_length_le (by simp)]
+  exact congrArg List.flatten (PointPermute.drop_ofFn_labelBits_eq_outputs hout A)
+
 /-- **`Ev` follows a fixed point of an evaluation round.** If the labelling `A` of the wires of
 `toCircuit f` is left unchanged by one round of the typed evaluation of `table` on the input labels
 `X`, then `Ev` on the garbled function of `table` and the words of `X` returns the labels `A` of the
@@ -618,34 +654,11 @@ theorem evalWord_encodeFn (k : ℕ) (f : XorAndCircuit)
     evalWord hash (encodeFn k (toCircuit f) table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  have hinit := PointPermute.listRows_flatten_labelBits_eq_take X A fun i => by
-    simpa only [evalStep] using (hA (.input i)).symm
-  let w := PointPermute.wireWidth f.circuit.n (toCircuit f).size
-  let blocks := List.ofFn fun g => encodeGate k w (toCircuit f) table g
-  have hfold (g : ℕ) (hg : g ≤ (toCircuit f).size) :
-      (List.range g).foldl (evalGate hash k w blocks.flatten)
-        (BitString.listRows f.circuit.n (k + 2)
-          (List.ofFn fun i => labelBits (X i)).flatten, 0) =
-      ((List.ofFn fun v : Fin (f.circuit.n + (toCircuit f).size) =>
-          labelBits (A (Wire.ofNat v v.isLt))).take (f.circuit.n + g),
-        (blocks.take g).flatten.length) := by
-    induction g with
-    | zero => simp [hinit]
-    | succ g ih =>
-      rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
-      exact evalGate_take hash k f table X A hA ⟨g, by omega⟩
   simp only [evalWord, encodeFn, PointPermute.fnDecoder.decode_enc]
-  rw [hfold _ le_rfl, List.take_of_length_le (by simp)]
-  have hm : f.circuit.m ≤ f.circuit.q := f.isValid.m_le_q
-  have hq := size_toCircuit f
-  congr 1
-  apply List.ext_getElem (by simp; omega)
-  intro o h₁ h₂
-  simp only [List.length_ofFn] at h₂
-  have hout : (Wire.ofNat (f.circuit.n + (toCircuit f).size - f.circuit.m + o) (by omega) :
-      Wire f.circuit.n (toCircuit f).size) = (toCircuit f).outputs ⟨o, h₂⟩ :=
-    Wire.toNat_injective (by rw [Wire.toNat_ofNat, toNat_outputs_toCircuit, hq])
-  simp only [List.getElem_drop, List.getElem_ofFn, hout]
+  exact drop_foldl_evalGate_eq_outputs _ _ X A
+    (fun i => by simpa only [evalStep] using (hA (.input i)).symm)
+    (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit])
+    (evalGate_take hash k f table X A hA)
 
 /-! ### Correctness -/
 

@@ -12,12 +12,12 @@ public import CslibFrontier.Computability.Circuit.Program
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Foundations.Data.Fin.NeZero
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-Party SPDZ Online Arithmetic Circuit Evaluation, `MACCheck` Soundness, and Privacy
@@ -766,18 +766,13 @@ distribution of `Beaver.beaverTripleFunctionality q m`. -/
 theorem map_toTripleShares_sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
     (ProbComp.eval (sampleAuthTriple q m alpha)).map AuthTriple.toTripleShares =
       ProbComp.eval (Beaver.beaverTripleFunctionality q m (fun _ => ())) := by
-  let e : ((Fin m → ZMod q) × (Fin m → ZMod q)) ≃ (Fin m → ZMod q × ZMod q) :=
-    { toFun := fun (a, b) i => (a i, b i)
-      invFun := fun ab => (fun i => (ab i).fst, fun i => (ab i).snd)
-      left_inv := fun (_, _) => rfl
-      right_inv := fun _ => rfl }
   have hts : ∀ tr : AuthTriple q m, tr.toTripleShares =
       fun i => ⟨tr.a.valShares i, tr.b.valShares i, tr.c.valShares i⟩ := fun _ => rfl
-  rw [Beaver.eval_beaverTripleFunctionality_eq_bind_sharedMul,
-    ← PMF.uniformOfFintype_map_equiv e, PMF.bind_map, ← PMF.uniformOfFintype_prod]
+  rw [Beaver.eval_beaverTripleFunctionality_eq_bind_sharedMul]
   simp only [sampleAuthTriple, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform,
     PMF.map_bind, hts, PMF.bind_const]
-  rfl
+  relabel_uniform
+    (Equiv.arrowProdEquivProdArrow (Fin m) (fun _ => ZMod q) (fun _ => ZMod q)).symm
 
 private noncomputable def sampleProgramTriples (q m : ℕ) [NeZero q]
     {inCount size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size) (alpha : ZMod q) :
@@ -1184,12 +1179,8 @@ private def simTripleUniformEquiv {q m : ℕ} (I : Finset (Fin m)) :
 
 private theorem eval_sampleSimTriple {q m : ℕ} [NeZero q] (I : Finset (Fin m)) :
     ProbComp.eval (sampleSimTriple q m I) = PMF.uniformOfFintype (CorruptAuthTriple I q) := by
-  have hbp {α β : Type} (p : PMF α) (f : α → β) :
-      p.bind (fun a => PMF.pure (f a)) = p.map f := rfl
   simp only [sampleSimTriple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  simp_rw [hbp, PMF.uniformOfFintype_bind_map]
-  change (PMF.uniformOfFintype _).map (simTripleUniformEquiv I) = _
-  exact PMF.uniformOfFintype_map_equiv (simTripleUniformEquiv I)
+  relabel_uniform (simTripleUniformEquiv I)
 
 private theorem bind4_sampleAdditiveShares_restrict {q m : ℕ} [NeZero q] [NeZero m]
     {α : Type} (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
@@ -1248,8 +1239,6 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
         (PMF.uniformOfFintype ((j : (Iᶜ : Finset (Fin m))) → ZMod q × ZMod q)).map
           (fun msgsC => (trI, msgsC))) := by
   classical
-  have hbp {α β : Type} (p : PMF α) (f : α → β) :
-      p.bind (fun a => PMF.pure (f a)) = p.map f := rfl
   rw [eval_sampleSimTriple, PMF.uniformOfFintype_prod]
   simp only [sampleAuthTriple, AuthTriple.restrict, ProbComp.eval_uniform, pmf_norm]
   have hrest (aVal bVal : Fin m → ZMod q) :=
@@ -1260,9 +1249,7 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
         aMacI, bMacI, cMacI⟩ : CorruptAuthTriple I q),
         fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val)))
   simp only [hrest]
-  simp_rw [hbp, PMF.uniformOfFintype_bind_map]
-  change (PMF.uniformOfFintype _).map (realTripleAndComplEquiv I w₀ w₁) = _
-  exact PMF.uniformOfFintype_map_equiv (realTripleAndComplEquiv I w₀ w₁)
+  relabel_uniform (realTripleAndComplEquiv I w₀ w₁)
 
 private def progMulGateNoMulEquiv {q inCount size : ℕ}
     (p : Program (arithSignature (ZMod q)) inCount size)

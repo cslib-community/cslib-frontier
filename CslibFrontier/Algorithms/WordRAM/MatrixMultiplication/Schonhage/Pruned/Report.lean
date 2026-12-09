@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Memory
 public import CslibFrontier.Computability.WordRAM.Heap
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Returning queried values in the actual input order
@@ -56,44 +55,33 @@ theorem exec_report {w N capacity : ℕ} (x : Data registers) (codes : ℕ → �
     (∀ i < j, y.mem (x.regs output + i) = x.mem (x.regs values + codes i)) ∧
     (∀ i < N, y.mem (x.regs queries + i) = codes i) ∧
     (∀ q < capacity, y.mem (x.regs values + q) = x.mem (x.regs values + q)) ∧
-    Modifies (Block.mk (x.regs output) N).footprint x.mem y.mem ∧
-    (∀ i, ¬ReportLocal i → y.regs i = x.regs i)
-  have hstep (y : Data registers) (hy : P (y.regs index) y) (hk : y.regs index < N) :
-      ∃ z, ExecWithin w reportStep y z 7 ∧ P (y.regs index + 1) z ∧
-        z.regs index = y.regs index + 1 := by
-    obtain ⟨hdone, hread, hvalue, hframe, hfrozen⟩ := hy
-    have hq := hfrozen queries (by decide)
-    have hv := hfrozen values (by decide)
-    have ho := hfrozen output (by decide)
-    have hread' : y.mem (x.regs queries + y.regs index) = codes (y.regs index) :=
-      hread (y.regs index) hk
-    have hcode_lt := hcodes (y.regs index) hk
-    have hval' : y.mem (x.regs values + codes (y.regs index)) =
-        x.mem (x.regs values + codes (y.regs index)) :=
-      hvalue (codes (y.regs index)) hcode_lt
-    have hawaySrc (i : ℕ) (hi : i < N) : x.regs queries + i ≠ x.regs output + y.regs index := by
+    Modifies (Block.mk (x.regs output) N).footprint x.mem y.mem
+  wram_exec [report]
+  wram_loop_count P limit N cost 7 [hN]
+  · exact ⟨hinput, Modifies.refl _ _⟩
+  · intro k hk v m hidx ⟨hdone, hread, hvalue, hframe⟩
+    have hread' : m (x.regs queries + k) = codes k := hread k hk
+    have hcode_lt := hcodes k hk
+    have hval' : m (x.regs values + codes k) = x.mem (x.regs values + codes k) :=
+      hvalue (codes k) hcode_lt
+    have hawaySrc (i : ℕ) (hi : i < N) : x.regs queries + i ≠ x.regs output + k := by
       rcases hsrc with h | h <;> omega
-    have hawayVal (q : ℕ) (hq' : q < capacity) :
-        x.regs values + q ≠ x.regs output + y.regs index := by
+    have hawayVal (q : ℕ) (hq' : q < capacity) : x.regs values + q ≠ x.regs output + k := by
       rcases hvals with h | h <;> omega
-    wram_exec * [reportStep, hread', hval']
-    refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, by wram_simp⟩
-    · intro i hi
-      by_cases he : i = y.regs index
+    wram_exec * [reportStep, h1, hidx, hread', hval']
+    refine ⟨by wram_simp [hidx], fun i hi => ?_, fun i hi => ?_, fun q hq' => ?_, fun a ha => ?_⟩
+    · by_cases he : i = k
       · subst he
         wram_simp
       · wram_simp
         exact hdone i (by omega)
-    · intro i hi
-      have hne := hawaySrc i hi
+    · have hne := hawaySrc i hi
       wram_simp [hne]
       exact hread i hi
-    · intro q hq'
-      have hne := hawayVal q hq'
+    · have hne := hawayVal q hq'
       wram_simp [hne]
       exact hvalue q hq'
-    · intro a ha
-      have hnot : a ≠ x.regs output + y.regs index := by
+    · have hnot : a ≠ x.regs output + k := by
         intro he
         apply ha
         rw [Block.mem_footprint]
@@ -101,18 +89,11 @@ theorem exec_report {w N capacity : ℕ} (x : Data registers) (codes : ℕ → �
         omega
       wram_simp [hnot]
       exact hframe a ha
-    · intro i hi
-      simp only [ReportLocal, not_or] at hi
-      rcases hi with ⟨h1', h2', h3', h4'⟩
-      wram_simp
-      exact hfrozen i (by simp [ReportLocal, h1', h2', h3', h4'])
-  wram_exec [report]
-  wram_call (ExecWithin.loop_count P
-    (fun _ ⟨_, _, _, _, hf⟩ => (hf queryCount (by decide)).trans hN)
-    hstep (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp; simp, hinput, fun _ _ => rfl, Modifies.refl _ _, fun i hi => by
-      simp only [ReportLocal, not_or] at hi; rcases hi with ⟨h1', _, _, _⟩; wram_simp⟩)
-    with y ⟨⟨hdone, _, _, hframe, hfrozen⟩, hidx⟩
-  exact ⟨by wram_simp; omega, hidx, hdone, hframe, hfrozen⟩
+  · rintro v m hidx ⟨hdone, -, -, hframe⟩
+    refine ⟨by omega, hidx, hdone, hframe, fun i hi => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by decide +kernel +revert)]
+    simp only [ReportLocal, not_or] at hi
+    rcases hi with ⟨h1', _, _, _⟩
+    wram_simp [h1']
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PrunedQuery

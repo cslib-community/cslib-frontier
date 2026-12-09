@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Complexity.Classes.P.Slices
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -729,9 +730,32 @@ private theorem muxIterSlice_ofList (w : List Bool) :
     rw [hx, iterate_muxIterListStep_ofFn hmpos k]; rfl
   · simp only [muxIterSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+/-- Parameters for the bounded arity recurrence in `muxIterLang_mem_P`: block size `m`, table
+length `2 ^ m`, and input-length cap. -/
+private structure MuxArityPar where
+  blockSize : ℕ
+  tableSize : ℕ
+  cap : ℕ
+
+private enc_structure encMuxArityPar : MuxArityPar where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  cap : encUnary
+
+/-- Input to one `muxIterListStep`: block size `m`, table length `2 ^ m`, and current bit list. -/
+private structure MuxStepIn where
+  blockSize : ℕ
+  tableSize : ℕ
+  bits : List Bool
+
+private enc_structure encMuxStepIn : MuxStepIn where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  bits : encBits
+
 private theorem iterate_arStep_eq_muxIterArity (w : List Bool) (hn : 16 ≤ w.length) :
-    ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
-      ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
+    ((fun (p : MuxArityPar) (acc : ℕ) => min p.cap (p.tableSize + acc * p.blockSize))
+      ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[
         muxIterDepthParam w.length] 1 =
       muxIterArity (muxIterBlockSize w.length) (muxIterDepthParam w.length) := by
   have hb := muxIterArity_le_input hn
@@ -753,8 +777,8 @@ private theorem iterate_arStep_eq_muxIterArity (w : List Bool) (hn : 16 ≤ w.le
     rw [← hd] at hle_k
     omega
   have hind : ∀ j ≤ muxIterDepthParam w.length,
-      ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
-        ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[j] 1 =
+      ((fun (p : MuxArityPar) (acc : ℕ) => min p.cap (p.tableSize + acc * p.blockSize))
+        ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[j] 1 =
         muxIterArity (muxIterBlockSize w.length) j := by
     intro j hj
     induction j with
@@ -773,6 +797,28 @@ private theorem polyTime_two_pow_log_div (d : ℕ) :
     ComputableInPolyTime (fun w : List Bool => 2 ^ (Nat.log 2 w.length / d)) encBits encUnary :=
   polyTime_two_pow_of_le_log (polyTime_log_div d) fun _ => Nat.div_le_self _ _
 
+private theorem computableInPolyTime_muxIterListStep :
+    ComputableInPolyTime (fun p : MuxStepIn => muxIterListStep p.blockSize p.tableSize p.bits)
+      encMuxStepIn encBits := by
+  have hrows : ComputableInPolyTime
+      (fun p : MuxStepIn =>
+        BitString.listRows ((p.bits.drop p.tableSize).length / p.blockSize) p.blockSize
+          (p.bits.drop p.tableSize))
+      encMuxStepIn (encList encBits) :=
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
+  have hlookup : ComputableInPolyTime
+      (fun q : MuxStepIn × List Bool =>
+        ((q.1.bits.take q.1.tableSize)[boundedBinaryValue (q.1.bits.take q.1.tableSize).length
+          q.2]?).getD false)
+      (encProd encMuxStepIn encBits) encBool := by
+    have hidx : ComputableInPolyTime
+        (fun q : MuxStepIn × List Bool =>
+          boundedBinaryValue (q.1.bits.take q.1.tableSize).length q.2)
+        (encProd encMuxStepIn encBits) encUnary :=
+      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+    polytime
+  exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
+
 /-- **Machine-checked polynomial-time uniformity (`muxIterLang ∈ P encBits`)**: `muxIterLang` is
 decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
@@ -786,17 +832,17 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
     polyTime_two_pow_log_div 2
   have hcap : ComputableInPolyTime (fun w : List Bool => w.length + 1) encBits encUnary := by
     polytime
-  let arStep (p : (ℕ × ℕ) × ℕ) (acc : ℕ) : ℕ := min p.2 (p.1.2 + acc * p.1.1)
+  let arStep (p : MuxArityPar) (acc : ℕ) : ℕ := min p.cap (p.tableSize + acc * p.blockSize)
   have hpar : ComputableInPolyTime
       (fun w : List Bool => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
       encBits (encProd encUnary encUnary) := by
     polytime
-  have harStep : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => arStep q.1 q.2)
-      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnary := by
+  have harStep : ComputableInPolyTime (fun q : MuxArityPar × ℕ => arStep q.1 q.2)
+      (encProd encMuxArityPar encUnary) encUnary := by
     polytime [arStep]
   have harCap : ComputableInPolyTime
       (fun w : List Bool =>
-        (arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
+        (arStep ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length, w.length + 1⟩)^[
           muxIterDepthParam w.length] 1)
       encBits encUnary :=
     ComputableInPolyTime.iterateWith (step := arStep) (by polytime)
@@ -807,32 +853,19 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
         cases i with
         | zero => simp only [Function.iterate_zero, id_eq]; omega
         | succ _ => rw [Function.iterate_succ_apply']; exact Nat.min_le_left _ _
-  let encStepIn : (ℕ × ℕ) × List Bool ↪ List Bool :=
-    encProd (encProd encUnary encUnary) encBits
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => muxIterListStep p.1.1 p.1.2 p.2)
-      encStepIn encBits := by
-    have hrows : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × List Bool =>
-          BitString.listRows ((p.2.drop p.1.2).length / p.1.1) p.1.1 (p.2.drop p.1.2))
-        encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
-    have hlookup : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
-          ((q.1.2.take q.1.1.2)[boundedBinaryValue (q.1.2.take q.1.1.2).length q.2]?).getD false)
-        (encProd encStepIn encBits) encBool := by
-      have hidx : ComputableInPolyTime
-          (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
-            boundedBinaryValue (q.1.2.take q.1.1.2).length q.2)
-          (encProd encStepIn encBits) encUnary :=
-        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+      (encProd (encProd encUnary encUnary) encBits) encBits := by
+    have hmk : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × List Bool => MuxStepIn.mk p.1.1 p.1.2 p.2)
+        (encProd (encProd encUnary encUnary) encBits) encMuxStepIn := by
       polytime
-    exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
+    exact computableInPolyTime_muxIterListStep.comp hmk
   exact ofSlices_mem_P_of_iteratedHead muxIterSlice 16 (encProd encUnary encUnary) encBits
     (fun w => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
     (fun w => muxIterDepthParam w.length)
-    (fun w => w.take ((arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length),
-      w.length + 1))^[muxIterDepthParam w.length] 1))
+    (fun w => w.take ((arStep ⟨muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length,
+      w.length + 1⟩)^[muxIterDepthParam w.length] 1))
     (fun p => muxIterListStep p.1 p.2) id hpar hk
     (by polytime) hstep (by polytime)
     (fun w => w.length)
@@ -2335,6 +2368,50 @@ private theorem iterXorKrwSlice_ofList (w : List Bool) :
     rw [hT, hx, iterate_xorKrwListStep_ofFn hmpos k]
   · simp only [iterXorKrwSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+/-- Input to one `xorKrwListStep`: block size `m`, table length `2 ^ m`, remaining truth tables,
+and current data bits. -/
+private structure XorKrwStepIn where
+  blockSize : ℕ
+  tableSize : ℕ
+  tables : List Bool
+  data : List Bool
+
+private enc_structure encXorKrwStepIn : XorKrwStepIn where
+  blockSize : encUnary,
+  tableSize : encUnary,
+  tables : encBits,
+  data : encBits
+
+private theorem computableInPolyTime_xorKrwListStep :
+    ComputableInPolyTime
+      (fun p : XorKrwStepIn => xorKrwListStep p.blockSize p.tableSize (p.tables, p.data))
+      encXorKrwStepIn (encProd encBits encBits) := by
+  have hrowsP : ComputableInPolyTime
+      (fun p : XorKrwStepIn =>
+        BitString.listRows ((p.data.drop (p.data.length / 2)).length / p.blockSize) p.blockSize
+          (p.data.drop (p.data.length / 2)))
+      encXorKrwStepIn (encList encBits) :=
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
+  have hlookup : ComputableInPolyTime
+      (fun q : XorKrwStepIn × List Bool =>
+        ((q.1.tables.take (q.1.tableSize * q.1.blockSize)).drop
+          (boundedBinaryValue q.1.tableSize q.2 * q.1.blockSize)).take q.1.blockSize)
+      (encProd encXorKrwStepIn encBits) encBits := by
+    have hidxQ : ComputableInPolyTime
+        (fun q : XorKrwStepIn × List Bool => boundedBinaryValue q.1.tableSize q.2)
+        (encProd encXorKrwStepIn encBits) encUnary :=
+      ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+    polytime
+  have hflat : ComputableInPolyTime
+      (fun p : XorKrwStepIn =>
+        (BitString.listRows ((p.data.drop (p.data.length / 2)).length / p.blockSize) p.blockSize
+          (p.data.drop (p.data.length / 2))).flatMap fun row =>
+            ((p.tables.take (p.tableSize * p.blockSize)).drop
+              (boundedBinaryValue p.tableSize row * p.blockSize)).take p.blockSize)
+      encXorKrwStepIn encBits :=
+    ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup
+  polytime [xorKrwListStep]
+
 /-- **Machine-checked polynomial-time uniformity (`iterXorKrwLang ∈ P encBits`)**:
 `iterXorKrwLang` is decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits := by
@@ -2362,36 +2439,14 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
       (fun w : List Bool => (xorKrwBlockSize w.length, 2 ^ xorKrwBlockSize w.length))
       encBits (encProd encUnary encUnary) := by
     polytime
-  let encStepIn : (ℕ × ℕ) × (List Bool × List Bool) ↪ List Bool :=
-    encProd (encProd encUnary encUnary) encState
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (List Bool × List Bool) => xorKrwListStep p.1.1 p.1.2 p.2)
-      encStepIn encState := by
-    have hrowsP : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-          BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
-            (p.2.2.drop (p.2.2.length / 2)))
-        encStepIn (encList encBits) :=
-      ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
-    have hlookup : ComputableInPolyTime
-        (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-          ((q.1.2.1.take (q.1.1.2 * q.1.1.1)).drop
-            (boundedBinaryValue q.1.1.2 q.2 * q.1.1.1)).take q.1.1.1)
-        (encProd encStepIn encBits) encBits := by
-      have hidxQ : ComputableInPolyTime
-          (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-            boundedBinaryValue q.1.1.2 q.2)
-          (encProd encStepIn encBits) encUnary :=
-        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+      (encProd (encProd encUnary encUnary) encState) encState := by
+    have hmk : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × (List Bool × List Bool) => XorKrwStepIn.mk p.1.1 p.1.2 p.2.1 p.2.2)
+        (encProd (encProd encUnary encUnary) encState) encXorKrwStepIn := by
       polytime
-    have hflat : ComputableInPolyTime
-        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-          (BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
-            (p.2.2.drop (p.2.2.length / 2))).flatMap fun row =>
-              ((p.2.1.take (p.1.2 * p.1.1)).drop (boundedBinaryValue p.1.2 row * p.1.1)).take p.1.1)
-        encStepIn encBits :=
-      ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup
-    polytime [xorKrwListStep]
+    exact computableInPolyTime_xorKrwListStep.comp hmk
   have hbound : ComputableInPolyTime (fun w : List Bool => 4 * w.length + 4) encBits encUnary := by
     polytime
   exact ofSlices_mem_P_of_iteratedHead iterXorKrwSlice 4096 (encProd encUnary encUnary) encState

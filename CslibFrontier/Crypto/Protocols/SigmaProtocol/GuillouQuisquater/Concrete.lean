@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Crypto.Game.Linear
 
 /-!
 # Concrete soundness, HVZK, and sharpness bounds for Guillou–Quisquater Sigma protocols
@@ -242,11 +242,10 @@ theorem inv_card_le_succProbability_gqGuessProver (y : G) (c₀ : C) (n : ℕ) :
     (Fintype.card C : ℝ≥0)⁻¹ ≤
       Game.succProbability
         ((guillouQuisquater G e ι).soundGame y (gqGuessProver G e ι y c₀) n) := by
-  have hle : PMF.uniformOfFintype C c₀ ≤
-      ((guillouQuisquater G e ι).soundGame y (gqGuessProver G e ι y c₀) n) true := by
-    rw [gqGuessProver, soundGame_gqOneResponseProver, PMF.map, PMF.bind_apply]
-    refine le_trans (by simp [inv_mul_cancel]) (le_tsum _ c₀)
-  ennreal_to_nnreal [Game.succProbability, PMF.uniformOfFintype_apply] using hle
+  rw [Game.le_succProbability_iff_le_apply_true, gqGuessProver, soundGame_gqOneResponseProver,
+    PMF.map, PMF.bind_apply, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_natCast]
+  exact le_trans (by simp [PMF.uniformOfFintype_apply, inv_mul_cancel]) (le_tsum _ c₀)
 
 /-- Constant cheating prover `(1, fun _ => pure (1, ()))` for the collapsed-challenge case: when
 `∀ c, ι c = 0`, it wins `(guillouQuisquater G e ι).soundGame` with probability `1` for every

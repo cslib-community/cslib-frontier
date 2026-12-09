@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Preparing the parity diagonal's two unary clocks
@@ -46,11 +47,7 @@ public theorem computableInO_parityBudgets {g overhead : ℕ → ℕ} (hg : Time
   have he : ComputableInO (fun x : List Bool => (undelimit x).length)
       encBits encNat List.length List.length :=
     (ComputableInO.lengthNat.comp ComputableInO.undelimit).mono 2 heBound heBound
-  have hscale : ComputableInPolyTime scale (encProd encNat encNat) encNat := by
-    have hover : ComputableInPolyTime (fun p : ℕ × ℕ => overhead p.1)
-        (encProd encNat encNat) encNat := ho.comp (ComputableInPolyTime.fst encNat encNat)
-    unfold scale
-    fun_prop
+  have hscale : ComputableInPolyTime scale (encProd encNat encNat) encNat := by polytime [scale]
   have hcert : ComputableInPolyTime (fun p : ℕ × ℕ => scale p / (p.1 + 1))
       (encProd encNat encNat) encNat := by fun_prop
   let source := he.prod hg.computableInO
@@ -77,16 +74,8 @@ public theorem exists_paritySimulationOverhead {bound : ℕ → ℕ} (hb : Polyn
   obtain ⟨c, p, hb⟩ := polynomiallyBounded_iff_le.mp hb
   obtain ⟨_, e, _, k, hdecode⟩ := exists_computableInDegree_decodeDesc
   let overhead (n : ℕ) := c * (k * (n + 1) ^ e + 1) ^ p
-  have pow : ComputableInPolyTime (fun n => (n + 1) ^ e) encNat encNat :=
-    ComputableInPolyTime.binary_pow' (by fun_prop) (ComputableInPolyTime.const e)
-  have size : ComputableInPolyTime (fun n => k * (n + 1) ^ e + 1) encNat encNat :=
-    ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const k) pow)
-      (ComputableInPolyTime.const 1)
-  have efficient : ComputableInPolyTime overhead encNat encNat :=
-    ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const c)
-      (ComputableInPolyTime.binary_pow' size (ComputableInPolyTime.const p))
-  refine ⟨overhead, efficient, ?_⟩
+  refine ⟨overhead, ComputableInPolyTime.binary_mul' (.const c)
+    (ComputableInPolyTime.binary_pow' (by polytime) (.const p)), ?_⟩
   intro envelope budget fuel hpos
   have hd : descLen (decodeDesc (undelimit envelope)) ≤ k * (envelope.length + 1) ^ e := by
     refine (hdecode (undelimit envelope)).trans ?_

@@ -19,8 +19,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -506,34 +508,19 @@ theorem saltedPSDistinguisher_queryBound {Salt : Type} [DecidableEq M] [Decidabl
       (M × (Salt × Option Preimage)))
     {q_S q_H : ℕ} (hforger : ProbForgerCallBounded forger q_S q_H) (pk : PK) :
     (saltedPSDistinguisher sys Salt forger pk).IsQueryBounded q_S := by
-  have hbody :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-          (saltedPSHandler (M := M) (Salt := Salt) (Target := Target) (Preimage := Preimage)))
-        (forger pk)).run ([], [])).IsQueryBounded q_S := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_) (hforger pk).1 ([], [])
-    rcases q with m | hq <;> simp only [ROMSignature.signingCost, StateT.run, saltedPSHandler]
-    · exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Salt)).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query ()).bind fun _ => .pure _ 0
+  dsimp only [saltedPSDistinguisher]
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_) (hforger pk).1
+    ([], [])).bind_zero_right fun ⟨⟨mStar, rStar, sigStar⟩, cache, signed⟩ => ?_
+  · rcases q with m | hq <;> simp only [ROMSignature.signingCost, StateT.run, saltedPSHandler]
+    · exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query ()).bind_pure
     · cases st.1.lookup hq with
       | some _ => exact .pure _ 0
-      | none =>
-        exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform Target)).bind fun _ =>
-          .pure _ 0
-  dsimp only [saltedPSDistinguisher]
-  rw [← Nat.add_zero q_S]
-  refine hbody.bind fun ⟨⟨mStar, rStar, sigStar⟩, cache, signed⟩ => ?_
-  cases cache.lookup (mStar, rStar) with
-  | some y =>
-    simpa only [pure_bind] using
-      (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) fun _ => 1)
-        (sys.check pk y sigStar && !signed.contains mStar) 0)
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+      | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+  · dsimp only
+    cases cache.lookup (mStar, rStar) with
+    | some y => exact (OracleComp.IsCostBounded.pure y 0).bind_pure
+    | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful handler of `saltedInverter`: signing simulates `(y, x) ← sampleSimPair pk` and
 overwrites the cache without advancing `hCount`; the `jStar`-th fresh direct hash query embeds
@@ -1187,35 +1174,18 @@ theorem detPSDistinguisher_queryBound [DecidableEq M] [DecidableEq Target]
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage))
     {q_S q_H : ℕ} (hforger : ProbForgerCallBounded forger q_S q_H) (pk : PK) :
     (detPSDistinguisher sys forger pk).IsQueryBounded (q_S + q_H) := by
-  have hmain :
-      ProbOracleComp.IsQueryBounded
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-            (detPSHandler (M := M) (Target := Target) (Preimage := Preimage)))
-          (forger pk)).run ([], []))
-        (q_S + q_H) := by
-    refine ProbOracleComp.IsCostBounded.run_interpret (fun q ⟨cache, signed⟩ => ?_)
-      (hforger.isQueryBounded pk) ([], [])
-    rcases q with m | m <;> dsimp only [detPSHandler, StateT.run] <;>
-      cases cache.lookup m with
-      | some _ => exact .pure _ 1
-      | none =>
-        simpa only [add_zero] using
-          (ProbOracleComp.IsQueryBounded.query ()).bind fun _ => .pure _ 0
   dsimp only [detPSDistinguisher]
-  rw [← Nat.add_zero (q_S + q_H)]
-  refine hmain.bind fun ⟨⟨mStar, sigStar⟩, cache, signed⟩ => ?_
-  cases cache.lookup mStar with
-  | some yx =>
-    simpa only [pure_bind] using
-      (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) fun _ => 1)
-        (sys.check pk yx.1 sigStar && !signed.contains mStar) 0)
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+  refine (ProbOracleComp.IsCostBounded.run_interpret (fun q st => ?_)
+    (hforger.isQueryBounded pk) ([], [])).bind_zero_right
+    fun ⟨⟨mStar, sigStar⟩, cache, signed⟩ => ?_
+  · rcases q with m | m <;> dsimp only [detPSHandler, StateT.run] <;>
+      cases st.1.lookup m with
+      | some _ => exact .pure _ 1
+      | none => exact (ProbOracleComp.IsQueryBounded.query ()).bind_pure
+  · dsimp only
+    cases cache.lookup mStar with
+    | some yx => exact (OracleComp.IsCostBounded.pure yx.1 0).bind_pure
+    | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful handler for `detPSOneDistinguisher`: embeds a pre-drawn target `yStar` at the
 `jStar`-th fresh direct hash query (storing `none` as its preimage slot so a later `Sign` on that
@@ -1277,25 +1247,12 @@ theorem detPSOneDistinguisher_queryBound [DecidableEq M] [DecidableEq Target]
       (ROMSignature.ForgerSpec M M (Option Preimage) Target) (M × Option Preimage)) (pk : PK) :
     (detPSOneDistinguisher sys q_H forger pk).IsQueryBounded 1 := by
   dsimp only [detPSOneDistinguisher]
-  refine ((ProbOracleComp.IsQueryBounded.query
-    (spec := fun _ : Unit => Target × Option Preimage) ()).bind (m := 0) fun yxStar => ?_).mono
-    (by omega)
-  refine ((ProbOracleComp.IsQueryBounded.sample
-    (spec := fun _ : Unit => Target × Option Preimage)
-    (ProbComp.uniform (Fin (q_H + 1)))).bind (m := 0) fun jStar => ?_).mono (by omega)
-  refine ((ProbOracleComp.IsQueryBounded.sample
-    (spec := fun _ : Unit => Target × Option Preimage)
-    (((forger pk).runState
-      (detPSOneSimHandler sys pk jStar.val yxStar.1)).run ([], [], 0))).bind (m := 0)
-    fun ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩ => ?_).mono (by omega)
-  dsimp only
+  refine ProbOracleComp.isCostBounded_query_bind fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_sample_bind fun ⟨⟨mStar, _⟩, cache, _, _⟩ => ?_
   cases cache.lookup mStar with
-  | some _ => exact OracleComp.IsCostBounded.pure _ 0
-  | none =>
-    simpa only [add_zero] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Unit => Target × Option Preimage) (ProbComp.uniform Target)).bind
-        fun _ => OracleComp.IsCostBounded.pure _ 0
+  | some _ => exact .pure _ 0
+  | none => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
 
 /-- Stateful inverter handler for deterministic unsalted hash-and-sign: embeds the challenge
 target `yStar` at the `jStar`-th fresh direct hash query (returning `none` if `Sign` is later
@@ -2827,80 +2784,47 @@ theorem romTargetForger_callBounded
     ProbForgerCallBounded (romTargetForger com scheme A) q_R (q_H + q_R * vQ) := by
   intro pk
   refine ⟨?_, ?_⟩
-  · have hbody :
-        IsCostBounded
-          (Sum.elim (fun _ => 0)
-            (ROMSignature.signingCost (M := Commitment × ℕ) (Query := Query)))
-          ((interpret
-            (sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (romTargetForgerHandler com scheme pk))
-            (A pk)).run [])
-          q_R := by
-      refine ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) (hA pk).1 []
-      rcases q with (ir | sr) | x <;>
-        simp only [StateT.run, romTargetForgerHandler, romRequestCost]
-      · split_ifs
-        · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
+  · refine (ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) (hA pk).1
+      []).bind_zero_right fun ⟨_, accepted⟩ => by
+      dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+    rcases q with (ir | sr) | x <;>
+      simp only [StateT.run, romTargetForgerHandler, romRequestCost]
+    · split_ifs
+      · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+      · exact .pure _ 1
+    · split_ifs
+      · refine (isCostBounded_interpret_verify_signingCost _).bind_zero_left fun ok => ?_
+        split_ifs
+        · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
         · exact .pure _ 1
-      · split_ifs
-        · refine ((isCostBounded_interpret_verify_signingCost _).bind (m := 1) fun ok => ?_).mono
-            (by omega)
-          split_ifs
-          · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-          · exact .pure _ 1
-        · exact .pure _ 1
-      · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-    refine (hbody.bind (m := 0) fun ⟨_, accepted⟩ => ?_).mono (by omega)
-    dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
-  · have hscale :
-        IsCostBounded (fun q => Sum.elim (fun _ => 0) romRequestCost q * vQ)
-          (A pk) (q_R * vQ) := by
-      have h := (hA pk).1
-      generalize hprog : A pk = prog at h ⊢
-      clear hprog hA A
-      induction prog generalizing q_R with
-      | pure a => exact .pure a (q_R * vQ)
-      | liftBind q k ih =>
-        obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-        refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.mul_le_mul_right vQ hle, fun a => ?_⟩
-        rw [← Nat.sub_mul]; exact ih a (hk a)
-    have hcomb :
+      · exact .pure _ 1
+    · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+  · have hcomb :
         IsCostBounded
           (Sum.elim (fun _ => 0) (fun q => romDirectHashCost q + romRequestCost q * vQ))
           (A pk) (q_H + q_R * vQ) :=
-      ((hA pk).2.add hscale).of_le fun q => by cases q <;> simp
-    have hbody :
-        IsCostBounded
-          (Sum.elim (fun _ => 0)
-            (ROMSignature.hashCost (M := Commitment × ℕ) (Query := Query)))
-          ((interpret
-            (sumHandler
-              (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
-              (romTargetForgerHandler com scheme pk))
-            (A pk)).run [])
-          (q_H + q_R * vQ) := by
-      refine ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) hcomb []
-      rcases q with (ir | sr) | x <;>
-        simp only [StateT.run, romTargetForgerHandler, romDirectHashCost, romRequestCost,
-          zero_add, one_mul, zero_mul, add_zero]
-      · split_ifs
-        · exact ((ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0).mono
-            (by simp [ROMSignature.hashCost])
-        · exact .pure _ vQ
-      · split_ifs
-        · have hvb := isCostBounded_interpret_verify_hashCost
-            (Commitment := Commitment) (Sig := Sig) _
-            (hver pk (AnonymousToken.Credit.target com Prod.mk sr.inputNote sr.oldOpening)
-              sr.signature)
-          refine (hvb.bind (m := 0) fun ok => ?_).mono (by omega)
-          split_ifs
-          · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-          · exact .pure _ 0
-        · exact .pure _ vQ
-      · exact (ProbOracleComp.isCostBounded_query _ _).bind fun _ => .pure _ 0
-    refine (hbody.bind (m := 0) fun ⟨_, accepted⟩ => ?_).mono (by omega)
-    dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+      ((hA pk).2.add ((hA pk).1.mul_of_le (c := vQ) fun _ => le_rfl)).of_le fun q => by
+        cases q <;> simp
+    refine (ProbOracleComp.IsCostBounded.run_interpret (fun q accepted => ?_) hcomb
+      []).bind_zero_right fun ⟨_, accepted⟩ => by
+      dsimp only; cases AnonymousToken.Conservation.findNoteForgery accepted <;> exact .pure _ 0
+    rcases q with (ir | sr) | x <;>
+      simp only [StateT.run, romTargetForgerHandler, romDirectHashCost, romRequestCost,
+        zero_add, one_mul, zero_mul, add_zero]
+    · split_ifs
+      · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure.mono
+          (by simp [ROMSignature.hashCost])
+      · exact .pure _ vQ
+    · split_ifs
+      · refine (isCostBounded_interpret_verify_hashCost
+          (Commitment := Commitment) (Sig := Sig) _
+          (hver pk (AnonymousToken.Credit.target com Prod.mk sr.inputNote sr.oldOpening)
+            sr.signature)).bind_zero_right fun ok => ?_
+        split_ifs
+        · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
+        · exact .pure _ 0
+      · exact .pure _ vQ
+    · exact (ProbOracleComp.isCostBounded_query _ _).bind_pure
 
 /-- Extract a commitment-binding collision over `(nullifier, context, credit)` from an accepted
 VOLE-ACT transcript `accepted` when the first uncertified spend shares its `(c, x)` target with an

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Counting
+public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Counting -- shake: keep
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.CurveGap
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.UniformBound
@@ -35,12 +35,6 @@ open Cslib.Probability
 section SmoothEscapeBounds
 
 variable {F : Type} [Field F]
-
-/-- Equivalence between `Fin (params.arity i * params.domainSize (i.val + 1))` and
-`Fin (params.domainSize i.val)` for a smooth folding round `i : Fin params.m`. -/
-private abbrev FRISmoothParams.fiberDomainEquiv (params : FRISmoothParams F) (i : Fin params.m) :
-    Fin (params.arity i * params.domainSize (i.val + 1)) ≃ Fin (params.domainSize i.val) :=
-  finCongr (params.domainSize_eq_arity_mul_succ i).symm
 
 omit [Field F] in
 private theorem prefQueryIdxs_append_self {m d q : ℕ}

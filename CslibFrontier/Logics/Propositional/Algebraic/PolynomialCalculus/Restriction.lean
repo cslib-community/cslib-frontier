@@ -178,7 +178,6 @@ private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
       rw [map_add, Finsupp.degree_single]
     have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 := by
       total_degree
-    have h3 : m.degree ≤ p.totalDegree := le_totalDegree hm
     total_degree
 
 private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x ∈ F)
@@ -637,9 +636,7 @@ theorem refutableInDegree_of_forall_not_isBoolSolution_max {σ K : Type*} [Finty
     rcases List.mem_append.1 hf with hf | hf
     · exact (hF f hf).trans (le_max_left _ _)
     · obtain ⟨i, rfl⟩ := mem_boolAxioms.1 hf
-      have hi : 0 < Fintype.card σ := Fintype.card_pos_iff.2 ⟨i⟩
-      exact (totalDegree_boolAxiom_le i).trans
-        ((Nat.succ_le_succ hi).trans (le_max_right _ _))
+      total_degree [boolAxiom, Fintype.card_pos_iff.2 ⟨i⟩]
   obtain ⟨ms, hms, h1m, hdm⟩ := hls.exists_degree_le_of_card_support_lt
     (b := Fintype.card σ + 1) h1
     (fun _ _ m _ => Nat.lt_succ_of_le (Finset.card_le_univ m.support))

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -1774,9 +1775,7 @@ private theorem vsbr_homog_components {σ : Signature.{u}} {K : Type u} [CommSem
       g ≤ (d + 1) * Gcomp ∧
       ∀ k ≤ d, HasDepthPoly B.I B.cost p ((c.polynomial 0).homogeneousComponent k) Dcomp := by
   intro S W R Gcomp Dcomp
-  have hd_le_pow : d ≤ 2 ^ R := by
-    have hlt : d + 1 < 2 ^ R := Nat.lt_pow_succ_log_self (by omega : 1 < 2) (d + 1)
-    omega
+  have hd_le_pow : d ≤ 2 ^ R := by nat_log
   have hcomp_each : ∀ k ≤ d,
       ∃ (g : ℕ) (p : Program σ n g), g ≤ Gcomp ∧
         HasDepthPoly B.I B.cost p ((c.polynomial 0).homogeneousComponent k) Dcomp := by
@@ -1899,25 +1898,11 @@ private theorem exists_clog_le_of_polynomiallyBounded {M : ℕ → ℕ}
     ∃ A B : ℕ, ∀ n, Nat.clog 2 (M n) ≤ (B + 1) * Nat.log 2 (n + 2) + (A + B + 3) := by
   obtain ⟨A, B, hAB⟩ := polynomiallyBounded_iff_le.mp hM
   refine ⟨A, B, fun n => ?_⟩
-  have h1 : M n ≤ 2 ^ ((B + 1) * Nat.log 2 (n + 2) + (A + B + 3)) := by
-    have hpow1 : A ≤ 2 ^ A := Nat.le_of_lt Nat.lt_two_pow_self
-    have hpow2 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) := by
-      have := Nat.lt_pow_succ_log_self (by omega : 1 < 2) (n + 2)
-      omega
-    calc M n ≤ A * (n + 1) ^ B := hAB n
-      _ ≤ 2 ^ A * (2 ^ (Nat.log 2 (n + 2) + 1)) ^ B :=
-          Nat.mul_le_mul hpow1 (Nat.pow_le_pow_left hpow2 B)
-      _ = 2 ^ (A + B * (Nat.log 2 (n + 2) + 1)) := by
-          rw [← pow_mul, ← pow_add]
-          congr 1
-          ring
-      _ ≤ 2 ^ ((B + 1) * Nat.log 2 (n + 2) + (A + B + 3)) := by
-          apply Nat.pow_le_pow_right (by omega)
-          have : B * (Nat.log 2 (n + 2) + 1) = B * Nat.log 2 (n + 2) + B := by ring
-          have : (B + 1) * Nat.log 2 (n + 2) =
-              B * Nat.log 2 (n + 2) + Nat.log 2 (n + 2) := by ring
-          omega
-  exact (Nat.clog_mono_right 2 h1).trans (by rw [Nat.clog_pow 2 _ (by omega)])
+  have h1 := hAB n
+  have hpow2 : n + 1 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) := by nat_log
+  have : B * (Nat.log 2 (n + 2) + 1) = B * Nat.log 2 (n + 2) + B := by ring
+  have : (B + 1) * Nat.log 2 (n + 2) = B * Nat.log 2 (n + 2) + Nat.log 2 (n + 2) := by ring
+  nat_log
 
 /-- Helper: `(2 * (log(d + 1) + 1) + 2) * (clog(M n) + 3) ≤ C * log^2(n + 2) + C` when
 `d n + 1 ≤ M n` and `M` is polynomially bounded. -/
@@ -1930,8 +1915,9 @@ private theorem exists_logSqDepth_bound {d M : ℕ → ℕ} (hM : PolynomiallyBo
   let K1 := 2 * (B + 1) + 1
   let K2 := 2 * (A + B + 6) + 4
   refine ⟨(K1 + K2) ^ 2, fun n => ?_⟩
-  have hlog1 : Nat.log 2 (d n + 1) ≤ Nat.clog 2 (M n) :=
-    (Nat.log_le_clog 2 _).trans (Nat.clog_mono_right 2 (hdM n))
+  have hlog1 : Nat.log 2 (d n + 1) ≤ Nat.clog 2 (M n) := by
+    have := hdM n
+    nat_log
   have hL := hlog_le n
   have hF1 : 2 * (Nat.log 2 (d n + 1) + 1) + 2 ≤ K1 * Nat.log 2 (n + 2) + K2 := by
     dsimp only [K1, K2]
@@ -1939,8 +1925,7 @@ private theorem exists_logSqDepth_bound {d M : ℕ → ℕ} (hM : PolynomiallyBo
   have hF2 : Nat.clog 2 (M n) + 3 ≤ K1 * Nat.log 2 (n + 2) + K2 := by
     dsimp only [K1, K2]
     nlinarith
-  have hlog_ge1 : 1 ≤ Nat.log 2 (n + 2) :=
-    (Nat.le_log_iff_pow_le (by omega) (by omega)).mpr (by omega : 2 ^ 1 ≤ n + 2)
+  have hlog_ge1 : 1 ≤ Nat.log 2 (n + 2) := by nat_log
   have hle : K1 * Nat.log 2 (n + 2) + K2 ≤ (K1 + K2) * Nat.log 2 (n + 2) := by
     have : K2 ≤ K2 * Nat.log 2 (n + 2) := Nat.le_mul_of_pos_right K2 (by omega)
     nlinarith

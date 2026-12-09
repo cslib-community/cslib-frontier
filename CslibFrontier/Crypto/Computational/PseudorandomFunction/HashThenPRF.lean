@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
@@ -142,21 +143,11 @@ theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}
   have hrun : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p => ProbOracleComp.simulate
         (precomposeWordOracleQuery (valid p.1.1) (H p.1.1 p.2) (outLen p.1.1))
-        (A p.1.1 p.1.2)) := by
-    simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-    exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-      (prepare := Prod.fst) (resources := fun (p : (ℕ × List Bool) × List Bool) _ => outLen p.1.1)
-      hA.on (by realize_ppt)
+        (A p.1.1 p.1.2)) :=
+    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
+      (by realize_ppt)
       (IsOraclePPTOn.ite (by realize_ppt)
         (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
-      (by realize_ppt) (by
-        intro p request reply hreply
-        unfold precomposeWordOracleQuery at hreply
-        split_ifs at hreply
-        · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-          exact List.length_take_le _ raw
-        · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-          simp [hreply])
   realize_ppt [hashThenPRFWordReduction]
 
 /-- The word real game for (7.18) in [BonehShoup2023], v0.6, §7.3, printed pp. 262–264.

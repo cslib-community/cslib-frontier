@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
+import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
@@ -1482,20 +1483,6 @@ private theorem sum_tLen (k m : ℕ) (hm : m < 2 ^ k) :
     rw [hshift, ih (m / 2) (by rw [pow_succ] at hm; omega), pow_zero, pow_one]
     omega
 
-private theorem sum_div_two_pow_le (k m : ℕ) :
-    ∑ j ∈ Finset.range k, m / 2 ^ (j + 1) ≤ m := by
-  induction k generalizing m with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.sum_range_succ']
-    have hshift : ∑ j ∈ Finset.range k, m / 2 ^ (j + 1 + 1) =
-        ∑ j ∈ Finset.range k, (m / 2) / 2 ^ (j + 1) := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [pow_succ, Nat.mul_comm _ 2, ← Nat.div_div_eq_div_mul]
-    rw [hshift, pow_one]
-    have := ih (m / 2)
-    omega
-
 private def stage2Bit (w j : ℕ) (hj : j < Nat.clog 2 w) :
     Circuit signature ((w - 1) + aLen w (j + 1)) 1 :=
   let t := tLen w j
@@ -1838,7 +1825,12 @@ private theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
     rw [Finset.sum_add_distrib, ← Finset.mul_sum]
     simp only [tLen]
     rw [sum_tLen k (w - 1) (by omega)]
-    have := sum_div_two_pow_le k (w - 1)
+    have hdiv : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) ≤ w - 1 := by
+      have hshift : ∑ j ∈ Finset.range k, (w - 1) / 2 ^ (j + 1) =
+          ∑ j ∈ Finset.range k, ((w - 1) / 2) / 2 ^ j :=
+        Finset.sum_congr rfl fun j _ => by rw [pow_succ', ← Nat.div_div_eq_div_mul]
+      rw [hshift]
+      exact (Nat.sum_div_two_pow_le ((w - 1) / 2) k).trans (by omega)
     omega
   have hclogP : Nat.clog 2 (w - 1) ≤ k := Nat.clog_mono_right 2 (Nat.sub_le w 1)
   have hcost (f : Op → ℕ) : (binaryWeightInverter w).program.cost f =

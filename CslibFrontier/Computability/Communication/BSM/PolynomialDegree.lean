@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
@@ -20,7 +21,6 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.Powerset
@@ -175,7 +175,6 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
         MvPolynomial.C coeffS
   have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := fun side a r => by
     total_degree
-    split_ifs <;> total_degree
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool) (r : Fin q),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
@@ -501,24 +500,13 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     (fun n : ℕ => (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ)) =Θ[Filter.atTop]
       (fun n : ℕ => (n : ℝ) / Real.logb 2 (n : ℝ)) := by
   have hC1 : 0 < C - 1 := by linarith
-  have hlim_exp : Filter.Tendsto (fun n : ℕ => (2 : ℝ) ^ n / (n : ℝ) ^ C)
-      Filter.atTop Filter.atTop := by
-    have h1 := (tendsto_exp_mul_div_rpow_atTop C (Real.log 2)
-      (Real.log_pos (by norm_num))).comp tendsto_natCast_atTop_atTop
-    refine h1.congr' (Filter.eventually_atTop.mpr ⟨1, fun n _ => ?_⟩)
-    simp only [Function.comp_apply]
-    congr 1
-    rw [← Real.rpow_natCast (2 : ℝ) n, Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hlim_nC1 : Filter.Tendsto (fun n : ℕ => (n : ℝ) ^ (C - 1))
-      Filter.atTop Filter.atTop :=
-    (tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop
   have hev_small : ∀ᶠ n : ℕ in Filter.atTop, (n : ℝ) ^ C < (2 : ℝ) ^ n := by
-    filter_upwards [Filter.eventually_ge_atTop 1, Filter.tendsto_atTop.mp hlim_exp 2] with n hn h2
-    have hpos : 0 < (n : ℝ) ^ C := Real.rpow_pos_of_pos (by exact_mod_cast hn) C
-    have := (le_div_iff₀ hpos).mp h2
-    linarith
+    filter_upwards [Filter.eventually_ge_atTop 1, tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_le_rpow_rpow 2 C one_lt_two one_pos one_pos)] with n hn h2
+    rw [one_mul, Real.rpow_one, Real.rpow_natCast] at h2
+    linarith [Real.rpow_pos_of_pos (by exact_mod_cast hn : (0 : ℝ) < n) C]
   have hev_big : ∀ᶠ n : ℕ in Filter.atTop, (4 : ℝ) ≤ (n : ℝ) ^ (C - 1) :=
-    Filter.tendsto_atTop.mp hlim_nC1 4
+    ((tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 4
   have hev_all : ∀ᶠ n : ℕ in Filter.atTop,
       2 ≤ n ∧ n < ⌊(n : ℝ) ^ C⌋₊ ∧ ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n ∧
       (1 / (2 * C)) * ((n : ℝ) / Real.logb 2 (n : ℝ)) ≤

@@ -16,6 +16,7 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.NewtonIdentities
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
 import CslibFrontier.Foundations.Combinatorics.PartitionCount.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
@@ -228,13 +229,7 @@ theorem esymm_eq_sum_partition (ι : Type*) [Fintype ι] (K : Type*) [Field K] [
               if consPart (Nat.succ_pos j.val) (by have := j.isLt; omega) ν = μ then
                 C ((-1 : K) ^ j.val * newtonCoeff K ν) * psumPart ι K μ
               else 0 := by
-          calc _ = ∑ j : Fin (k + 1), ∑ μ : Nat.Partition (k + 1),
-                  ∑ ν : Nat.Partition (k - j.val),
-                  if consPart (Nat.succ_pos j.val) (by have := j.isLt; omega) ν = μ then
-                    C ((-1 : K) ^ j.val * newtonCoeff K ν) * psumPart ι K μ
-                  else 0 :=
-                Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-            _ = _ := Finset.sum_comm
+          sum_ring
         rw [hswap]
         refine Finset.sum_congr rfl fun μ _ => ?_
         rw [map_sum, Finset.sum_mul]
@@ -400,15 +395,7 @@ private theorem polynomial_spFormulaToAffine {K : Type*} [CommRing K] {N : ℕ}
             C (∑ j : Fin m, c j * (spFormulaToAffine (args j) (hargs j)).1 v) * X v) =
           ∑ j : Fin m,
             C (c j) * ∑ v : Fin N, C ((spFormulaToAffine (args j) (hargs j)).1 v) * X v := by
-        calc _ = ∑ v : Fin N, ∑ j : Fin m,
-                C (c j) * (C ((spFormulaToAffine (args j) (hargs j)).1 v) * X v) := by
-              refine Finset.sum_congr rfl fun v _ => ?_
-              rw [map_sum, Finset.sum_mul]
-              refine Finset.sum_congr rfl fun j _ => ?_
-              rw [map_mul, mul_assoc]
-          _ = ∑ j : Fin m, ∑ v : Fin N,
-                C (c j) * (C ((spFormulaToAffine (args j) (hargs j)).1 v) * X v) := Finset.sum_comm
-          _ = _ := Finset.sum_congr rfl fun j _ => by rw [← Finset.mul_sum]
+        sum_ring [map_sum, map_mul]
       rw [hlin, map_sum, ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun j _ => ?_
       rw [map_mul, ← mul_add, ih j (hargs j)]
@@ -617,14 +604,10 @@ private theorem polynomial_termRename {K σ : Type*} [CommRing K] [Fintype σ] [
   simp only [smul_eq_C_mul, map_add, map_sum, map_mul, MvPolynomial.rename_C, MvPolynomial.rename_X]
   congr 1
   calc ∑ u : σ, (∑ i : Fin N, C (if e i = u then T.term.coefficients j i else 0)) * X u
-      = ∑ u : σ, ∑ i : Fin N, if e i = u then C (T.term.coefficients j i) * X u else 0 := by
-        refine Finset.sum_congr rfl fun u _ => ?_
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun i _ => by split_ifs <;> simp
-    _ = ∑ i : Fin N, ∑ u : σ, if e i = u then C (T.term.coefficients j i) * X u else 0 :=
-        Finset.sum_comm
-    _ = ∑ i : Fin N, C (T.term.coefficients j i) * X (e i) := by
-        refine Finset.sum_congr rfl fun i _ => by simp
+      = ∑ i : Fin N, ∑ u : σ, if e i = u then C (T.term.coefficients j i) * X u else 0 := by
+        sum_ring [apply_ite C, map_zero, ite_mul, zero_mul]
+    _ = ∑ i : Fin N, C (T.term.coefficients j i) * X (e i) :=
+        Finset.sum_congr rfl fun i _ => by simp
 
 /-- Rename variables of a `DepthThreeCircuit` along `e : Fin N → σ`, preserving `topFanIn` and
 every term's `fanIn`. -/

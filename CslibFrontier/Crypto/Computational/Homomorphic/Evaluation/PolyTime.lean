@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time encrypted evaluation of ordinary circuits
@@ -60,11 +59,9 @@ theorem isPPTOn_evaluateCircuit (D : DecryptionCircuits E secretWidth ciphertext
     IsPPTOn input (encList encBits)
       (fun a => evaluateCircuit D (n a) (publicKeys a) (encryptedKeys a) (inputs a)
         (inputCount a) (code a)) := by
-  have hcompiled := Boolean.Layered.computableInPolyTime_compile hcount hcode
-  apply (isPPTOn_evaluateLayers D hencrypt hevaluate hD hn hpks heks hinputs
-    hcompiled.fst').map_with
-  apply ComputableInPolyTime.mapWithInput
-    (hcompiled.snd'.comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.listGetD_binary [] (by fun_prop) (by fun_prop)
+  have _ : ComputableInPolyTime (fun p : List (List Bool) × ℕ => p.1.getD p.2 [])
+      (encProd (encList encBits) encNat) encBits :=
+    ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)
+  realize_ppt [evaluateCircuit]
 
 end Cslib.Crypto.Homomorphic.Scheme

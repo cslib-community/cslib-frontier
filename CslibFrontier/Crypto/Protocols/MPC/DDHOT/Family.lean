@@ -11,12 +11,11 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Fair-coin DDH oblivious transfer as a protocol family, and its reduction to DDH
@@ -223,9 +222,7 @@ theorem isPPTOn_sampleExpBits {γ : Type} {encIn : γ ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn encBits (fun a => F.sampleExpBits (n a) (d a)) := by
-  have hord := F.computableInPolyTime_order.comp hd
-  exact isPPTOn_sampleList.preprocess
-    (hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord))
+  realize_ppt [sampleExpBits]
 
 attribute [local program_certificate] PrimeOrderGroupFamily.isPPTOn_sampleExpBits
 
@@ -573,8 +570,7 @@ theorem ddhOTReceiverViewWordsOf_polyTime {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime
       (fun c => F.ddhOTReceiverViewWordsOf (x c) (m₀ c) (m₁ c) (σ c) (bBits c) (rBits c) (sBits c))
       enc encDDHOTReceiverViewWords := by
-  dsimp only [ddhOTReceiverViewWordsOf]
-  fun_prop
+  realize_ppt [ddhOTReceiverViewWordsOf]
 
 /-- `ddhOTReceiverViewWordsOf` on encoded group elements equals `ddhOTReceiverViewWords` of the
 view constructed by `ddhOTReductionWithCoinsOf`. -/
@@ -626,13 +622,12 @@ theorem ddhOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime
       (fun c => F.ddhOTReceiverGuessWords (x c) (m₀ c) (m₁ c) (σ c)
         (state c) (bBits c) (rBits c) (sBits c))
-      enc (encGuessInputFields F.ddhOTEncoding) :=
-  let hview := F.ddhOTReceiverViewWordsOf_polyTime hx hm₀ hm₁ hσ hb hr hs
-  (F.encDDHInput_secParam_polyTime hx).prod
-    ((F.encDDHInput_groupParameters_polyTime hx).prod (hst.prod
-      ((ComputableInPolyTime.pi fun _ => hview.encoding_comp).encoding_comp.prod
-        (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
-          (fun _ => hσ.ite' hm₁ hm₀) i).encoding_comp)))
+      enc (encGuessInputFields F.ddhOTEncoding) := by
+  have _ : ComputableInPolyTime (fun c => ddhOTOutputWords (m₀ c) (m₁ c) (σ c)) enc encBits :=
+    (ComputableInPolyTime.pi fun i => by
+      refine Fin.cases ?_ (fun _ => ?_) i <;>
+        simp only [Fin.cases_zero, Fin.cases_succ] <;> realize_ppt).encoding_comp
+  realize_ppt [ddhOTReceiverGuessWords, encGuessInputFields]
 
 /-- `ddhOTReceiverGuessWords` on encoded inputs agrees with the flat field tuple of the
 `GuessInput` passed by `ddhOTReductionWithCoinsOf`. -/
@@ -682,7 +677,7 @@ theorem isPPT_ddhOTReceiverToDDHDistinguisher
       let rBits ← F.sampleExpBits x.secParam x.groupParameters
       let sBits ← F.sampleExpBits x.secParam x.groupParameters
       W (F.ddhOTReceiverGuessWords x (cw.1 0).1 (cw.1 0).2 (cw.1 1) cw.2 bBits rBits sBits)) := by
-    ppt
+    realize_ppt
   refine hprogram.congr fun x => ?_
   simp only [ddhOTReceiverToDDHDistinguisher, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun bBits =>

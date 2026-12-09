@@ -290,8 +290,8 @@ private theorem pr02MergeNextProg_spec {w n_orig n' nConglom fcBase hlBase mcBas
       fun j hj => hholds1.endpoints_lt j (by omega), ?_⟩
     rw [h_dd, h_s2, hdd_n, ← hdd_len]
     exact ⟨by omega, by fits, hholds2.endpoints_lt⟩
-  unfold pr02MergeNextProg
-  framed_walk
+  dsimp only [pr02MergeNextProg]
+  framed_triple
   have hinv_next : MSFLiftInv es accIds esNext := by
     have hFC_sub : F_C.Subperm (rounds.flatMap PartitionRoundWitness.compGlobal) := by
       rw [List.flatMap_def]
@@ -488,8 +488,8 @@ private theorem pr02LoopAfterBoruvka_spec {w n_orig n₀ r0 tableFrontier n_prev
   refine ⟨⟨h16, hsafe_p, h_part ▸ h_s2 ▸
     ⟨hfit_s3, hsafe_ev, h_fcl ▸ h_s4 ▸ ⟨hsafe_hr, h_hl ▸ h_s5 ▸ hsafe_mg⟩⟩⟩, ?_⟩
   unfold pr02LoopAfterBoruvka
-  refine Memory.FramedTriple.drop_fresh ?_
-  framed_walk
+  apply Memory.FramedTriple.drop_fresh
+  framed_triple
   dsimp only
   exact ⟨rfl, rfl, hnxt_8n_prev, hnxt_2m_prev, hnxt_2m, by omega, by omega, hnxt_end,
     hwf₆, optDepthMN_halves_potential hnxt_2m_prev hnxt_8n_prev, esNext, hnext_len,
@@ -649,18 +649,19 @@ theorem pr02LoopBodyProg_spec {w n_orig n₀ r0 tableFrontier nCur : ℕ}
       by omega, acc1, esNext, hnext_len, hnext_holds, hnext_simp, hacc1_len.trans hnxt_sel.symm,
       fun j hj => (hmem₂ _ (by omega)).trans (hacc1_mem j hj), hinv_next⟩
   · -- The graph is small or dense: the loop stops after the Borůvka stages.
-    have hT : Memory.FramedTriple w s prog (234 * esCur.length + 108 * nCur + 102)
+    have hT : Memory.FramedTriple w s prog
+        (20000 * esCur.length + 5000 * nCur + 30 * optDepthMN esCur.length nCur + 110)
         (Set.Ico (env.selBuf + accIds.length) (env.selBuf + es.length)) fun r t =>
         r = ⟨0, b3.numVertices, b3.numEdges, b3.edgeBase, b3.selOff⟩ ∧ t = s₁ := by
       dsimp only [prog, pr02LoopBodyProg]
-      framed_triple [ite_eq_right hcont]
+      framed_triple [hcont]
     have hcost := memoryCost_eq_totalCost w prog s ▸ hT.cost_le
     refine ⟨⟨h16, by fits, hsafe_b3, hfit_mul, fun hc => absurd hc hcont⟩,
-      hT.mono (by omega) fun r t ⟨hr, ht⟩ => ?_⟩
+      hT.mono le_rfl fun r t ⟨hr, ht⟩ => ?_⟩
     subst r t
     simp only [Nat.zero_ne_one, ↓reduceIte, add_zero]
     refine ⟨hs1_ge, by omega, Or.inl trivial, fun _ => by omega, fun h => by simp at h, by omega,
-      hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, by omega, acc1, es', hes'_len, hholds_es', hsimp_es',
+      hm'_le_m, heb'_fr, hwf₁, hmod_tf_s1, hcost, acc1, es', hes'_len, hholds_es', hsimp_es',
       hacc1_len, hacc1_mem, hinv1⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

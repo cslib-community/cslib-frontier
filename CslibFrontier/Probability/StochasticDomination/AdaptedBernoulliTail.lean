@@ -79,12 +79,7 @@ theorem bernoulli_seqCount_lower_tail {α : Type*} [Finite α]
         ∏ _t ∈ Finset.range N, (1 + p * (Real.exp (-lam) - 1)) ≤
           Real.exp (μ * (Real.exp (-lam) - 1)) := by
       rw [Finset.prod_const, Finset.card_range]
-      calc (1 + p * (Real.exp (-lam) - 1)) ^ N
-          ≤ (Real.exp (p * (Real.exp (-lam) - 1))) ^ N :=
-            pow_le_pow_left₀ hbase_nn
-              (by linarith [Real.add_one_le_exp (p * (Real.exp (-lam) - 1))]) N
-        _ = Real.exp (μ * (Real.exp (-lam) - 1)) := by
-            rw [← Real.exp_natCast_mul]; dsimp only [μ]; ring_nf
+      exact (Real.one_add_pow_le_exp hbase_nn N).trans_eq (by dsimp only [μ]; ring_nf)
     have hts := _root_.Cslib.Probability.seqProcess_exp_seqCount_le step E (fun _ => p) N (-lam)
       (fun _ _ => hbase_nn)
       (fun t ht h hh => mul_le_mul_of_nonpos_right (hcond t ht h hh) hexp_lt)

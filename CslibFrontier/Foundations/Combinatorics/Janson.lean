@@ -16,6 +16,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Combinatorics.SetFamily.HarrisKleitman
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
@@ -533,10 +534,7 @@ theorem card_filter_avoidsPatterns_mul_two_pow_le_of_spread (hr : 0 < r)
         (by exact_mod_cast Nat.one_le_two_pow)
       rw [one_div_pow, one_div] at *
       push_cast at this
-      refine this.trans ?_
-      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp 1]
-      rw [Real.exp_neg, one_div]
-      exact inv_anti₀ (by norm_num) h2
+      exact this.trans Real.exp_neg_one_lt_half.le
     simp only [K, pow_mul]
     exact pow_le_pow_left₀ (by
       have : (1 / 2 : ℝ) ^ (N + 1) ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)

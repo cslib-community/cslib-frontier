@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.LookupStep
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.LookupDigits
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native cube-digit lookup scan
@@ -42,10 +41,6 @@ structure LookupParameters (L C : ℕ) (x : Data registers) : Prop where
   /-- Constant radix and star digit. -/
   ten : x.regs Reg.ten = 10
 
-private theorem lookupLoop_preserves (i : Fin registers) :
-    ¬LookupLocal i → (Code.loop (.lt Reg.level Reg.levels) lookupDigit).Preserves i := by
-  decide +revert
-
 /-- The native loop computes every final lookup scalar from the actual cube words. -/
 theorem exec_lookupLoop {w L m t C : ℕ} (x : Data registers) (π : Cube L)
     (hπ : IsBox m t π) (hx : LookupParameters L C x)
@@ -65,41 +60,37 @@ theorem exec_lookupLoop {w L m t C : ℕ} (x : Data registers) (π : Cube L)
       (∀ i, ¬LookupLocal i → y.regs i = x.regs i) := by
   let raw := rawCubeDigit π
   let P (j : ℕ) (y : Data registers) : Prop :=
-    LookupParameters L C y ∧ y.mem = x.mem ∧
-      y.regs Reg.power = 10 ^ j ∧
-      y.regs Reg.completion = lookupCompletion raw (j) ∧
-      y.regs Reg.stars = Nat.count (fun i => raw i = 10) (j) ∧
-      y.regs Reg.population = Nat.count (fun i => raw i = 9 ∨ raw i = 10) (j) ∧
-      y.regs Reg.fixedSeen = (if Nat.count (fun i => raw i = 9) (j) = 0
-        then 0 else 1) ∧ y.regs Reg.invalid = 0
-  have hi : P (x.regs Reg.level) x := by
-    refine ⟨hx, rfl, ?_, ?_, ?_, ?_, ?_, hinvalid⟩
-    all_goals simp [hlevel, hpow, hcode, hstars, hpop, hseen, lookupCompletion]
-  have hb (y : Data registers) (hy : P (y.regs Reg.level) y) (hk : y.regs Reg.level < L) :
-      ∃ z, ExecWithin w lookupDigit y z 16 ∧ P (y.regs Reg.level + 1) z ∧
-        z.regs Reg.level = y.regs Reg.level + 1 := by
-    obtain ⟨hp, hm, hpower, hc, hs, hf, hv, hinv⟩ := hy
-    obtain ⟨z, hz, hzm, hzl, hzp, hzc, hzs, hzf, hzv, hzi, hframe⟩ :=
-      exec_lookupDigit y hk (rawCubeDigit_le_ten π _) (Nat.count_le _)
-        (Nat.count_le _) (lookupCompletion_lt fun i _ => rawCubeDigit_le_ten π i)
-        (by split <;> omega)
-        (fun hstar => ite_eq_left (Nat.count_of_forall_not fun i hi hh =>
-          rawCubeDigit_no_fixed_before_star hπ hk hstar ⟨i, hi, hh⟩))
-        hp.cube ((congrFun hm _).trans (hread _ hk)) rfl hs hf hc hv hinv
-        hpower hp.nil hp.one hp.nine hp.ten hfit
-    refine ⟨z, hz, ⟨by regs_frame, hzm.trans hm, hzp, ?_, ?_, ?_, ?_, hzi⟩, hzl⟩
-    · simpa only [lookupCompletion] using hzc
-    · simpa only [Nat.count_succ] using hzs
-    · simpa only [Nat.count_succ] using hzf
-    · rw [hzv, Nat.count_succ]
-      by_cases hd : raw (y.regs Reg.level) = 9 <;> simp [raw, hd]
-  obtain ⟨y, hy, ⟨hp, hm, hpower, hc, hs, hf, _, hinv⟩, hdone⟩ :=
-    ExecWithin.loop_count P (fun _ hy => hy.1.levels) hb (by simp [hlevel]) hi
-  refine ⟨y, ?_, hm, hp, hdone, hpower, ?_, ?_, ?_, hinv,
-    fun i hi => hy.regs_eq (lookupLoop_preserves i hi)⟩
-  · simpa only [hlevel, Nat.sub_zero, Nat.mul_comm] using hy
-  · simpa only [raw, lookupCompletion_rawCubeDigit] using hc
-  · simpa only [raw, count_rawCubeDigit_stars] using hs
-  · simpa only [raw, count_rawCubeDigit_population] using hf
+    y.mem = x.mem ∧ y.regs Reg.power = 10 ^ j ∧
+      y.regs Reg.completion = lookupCompletion raw j ∧
+      y.regs Reg.stars = Nat.count (fun i => raw i = 10) j ∧
+      y.regs Reg.population = Nat.count (fun i => raw i = 9 ∨ raw i = 10) j ∧
+      y.regs Reg.fixedSeen = (if Nat.count (fun i => raw i = 9) j = 0 then 0 else 1) ∧
+      y.regs Reg.invalid = 0
+  wram_loop_count P limit L cost 16 [hlevel, hx.levels]
+  · refine ⟨by simp [hpow], by simp [hcode, lookupCompletion], by simp [hstars],
+      by simp [hpop], by simp [hseen], hinvalid⟩
+  · intro k hk v m' hkl ⟨hm, hpower, hc, hs, hf, hv, hinv⟩
+    wram_call (exec_lookupDigit (v := if Nat.count (fun i => raw i = 9) k = 0 then 0 else 1)
+      _ hk (rawCubeDigit_le_ten π _) (Nat.count_le _)
+      (Nat.count_le _) (lookupCompletion_lt fun i _ => rawCubeDigit_le_ten π i)
+      (by split <;> omega)
+      (fun hstar => ite_eq_left (Nat.count_of_forall_not fun i hi hh =>
+        rawCubeDigit_no_fixed_before_star hπ hk hstar ⟨i, hi, hh⟩))
+      _ _ _ _ _ _ _ _ _ _ _ _ _ hfit)
+      [hx.cube, hm, hread _ hk, hkl, hs, hf, hc, hv, hinv, hpower, hx.nil, hx.one, hx.nine, hx.ten]
+      with z ⟨hzm, hzl, hzp, hzc, hzs, hzf, hzv, hzi, -⟩
+    refine ⟨le_rfl, hzl, hzm.trans (by wram_simp [hm]), hzp,
+      by simpa only [lookupCompletion] using hzc, by simpa only [Nat.count_succ] using hzs,
+      by simpa only [Nat.count_succ] using hzf, ?_, hzi⟩
+    rw [hzv, Nat.count_succ]
+    by_cases hd : raw k = 9 <;> simp [raw, hd]
+  · rintro v m' hdone ⟨hm, hpower, hc, hs, hf, -, hinv⟩
+    refine ⟨by omega, hm, ⟨by wram_simp [hx.levels], by wram_simp [hx.cube],
+      by wram_simp [hx.nil], by wram_simp [hx.one], by wram_simp [hx.nine],
+      by wram_simp [hx.ten]⟩, hdone, hpower,
+      by simpa only [raw, lookupCompletion_rawCubeDigit] using hc,
+      by simpa only [raw, count_rawCubeDigit_stars] using hs,
+      by simpa only [raw, count_rawCubeDigit_population] using hf, hinv,
+      fun i hi => Data.havoc_regs_of_preserves (by decide +kernel +revert) _ _ _⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

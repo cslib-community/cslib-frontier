@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.DPLL.SearchTree
 public import CslibFrontier.Computability.WordRAM.OutputLowerBound
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The DPLL solver on the word RAM writing its search tree
@@ -180,10 +181,10 @@ theorem MemAt.update_ge {φ : CNF ℕ} {N T : ℕ} {mem : ℕ → ℕ} {t : Trai
     {a : ℕ} (ha : T + 4 * N ≤ a) (v : ℕ) : MemAt φ N T (Function.update mem a v) t := by
   have hlen := h.ok.length_le fun v hv => mem_vars_lt h hv
   have hT := h.hT
-  refine ⟨h.clauses.frame fun b _ hb => Function.update_of_ne (by omega) _ _, h.hT, h.vars,
+  refine ⟨h.clauses.frame fun b _ hb => by update_simp, h.hT, h.vars,
     h.lits.update_ge (by omega) v, h.trail.frame fun b _ hb => ?_, h.ok⟩
   rw [length_trailWords] at hb
-  exact Function.update_of_ne (by omega) _ _
+  update_simp
 
 /-! ### Reading the tree back -/
 
@@ -359,13 +360,11 @@ theorem logConflict_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   have hmem' := hmem.update_ge (a := T + 4 * N + 2 + log.length) (by omega)
     (clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t))))
   have hlog' := hlog.append_one (clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t))))
-  have hout : logOut φ (Trail.lits t) = [clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t)))] := by
-    simp only [logOut, hc]
   refine WP.exists_execWithin ?_
   wram_exec * [logConflict]
   wram_call (findLoop_spec (w := w) (Trail.lits t) φ _ N ..) framed [*] with v m ⟨rfl, hptr⟩
   wram_exec * [hptr]
-  wram_simp [*]
+  wram_simp [*, logOut, hc]
   exact ⟨hmem', by simp; omega, hlog'⟩
 
 /-- **Logging a branching**: the cell of the literal on top of the trail. -/
@@ -392,6 +391,7 @@ theorem logBranch_spec (φ : CNF ℕ) (N T : ℕ) (l : Literal ℕ) (t : Trail) 
 search for the falsified clause, and the log. -/
 def stepTimeLog (φ : CNF ℕ) (N : ℕ) (t : Trail) : ℕ :=
   stepTime φ N t + 23 * (φ.flatMap encodeClause).length + 16
+attribute [local wram_arith] stepTimeLog stepTime
 
 /-- **One logged step of the search**: the state and the log of the next trail, or the output of
 the answer and the log at `T + 4 N`. -/
@@ -406,11 +406,9 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   obtain ⟨hlg, hlog⟩ := id hl
   have hT := hmem.hT
   have hfit' : Fits w (T + 5 * N + 2) := by fits
-  refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit'
-    (by unfold stepTimeLog stepTime; omega) ?_ ?_ ?_
+  refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit' (by wram_omega) ?_ ?_ ?_
   · intro x' hstat hs' hmem' hregs'
     have hl' : LogAt N T x' log := ⟨(hregs' lg (by decide)).trans hlg, hmem' ▸ hlog⟩
-    have hz' : x'.regs zero = 0 := hs'.1
     refine WP.exists_execWithin (WP.seq ?_)
     wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁
       ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩
@@ -428,23 +426,22 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       obtain ⟨hh₂, hz₂⟩ := outputList_eq_iff.1 hl₂
       have hz₂' : m₂ (T + 4 * N + 1) = 0 := (holdsList_cons_iff.1 hz₂).1
       wram_exec * [fixHeader, hgo₂, hlg₁, hlen', e₁]
-      refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*], ?_⟩
+      refine ⟨by wram_omega, by wram_simp [*], ?_⟩
       rw [outputList_eq_iff]
       wram_simp [*]
       refine ⟨by simp [answerLog, hlen'], ?_⟩
       rw [answerLog, holdsList_cons_iff]
-      exact ⟨by rw [Function.update_of_ne (by omega)]; exact hz₂',
-        hlog₂.frame fun a ha _ => Function.update_of_ne (by omega) _ _⟩
+      refine ⟨?_, hlog₂.frame fun a ha _ => by update_simp⟩
+      update_simp
+      exact hz₂'
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
       wram_exec * [hgo₂]
-      refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*]⟩
+      refine ⟨by wram_omega, by wram_simp [*]⟩
   · intro hstat
     unfold stepTimeLog stepTime
     rw [Trail.step_of_status_eq_sat hstat]
     exact ⟨by simp only; omega, fun _ h => h⟩
   · intro x' hstat hs' hmem' hregs' hv hun hcode
-    have hout : logOut φ (Trail.lits t) = [T + litCode (nextLiteral φ (Trail.lits t))] := by
-      simp [logOut, hstat, ← hT]
     have hlg' : x'.regs lg = T + 4 * N + 2 + log.length := (hregs' lg (by decide)).trans hlg
     refine WP.exists_execWithin (WP.seq ?_)
     wram_call (push_spec (w := w) φ N T _ t _ hs' hcode hv hun hfit')
@@ -456,8 +453,8 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
         (⟨nextLiteral φ (Trail.lits t), false⟩ :: t) := by wram_simp [*]
     wram_call (logBranch_spec (w := w) φ N T _ t log _ hs₂' hl₂ hfit) framed
       with v₃ m₃ ⟨hs₃, hl₃⟩
-    rw [Trail.step_of_status_eq_branch hstat, hout]
-    exact ⟨by unfold stepTimeLog stepTime; omega, hs₃, hl₃⟩
+    rw [Trail.step_of_status_eq_branch hstat]
+    exact ⟨by wram_omega, hs₃, by simpa [logOut, hstat, ← hT] using hl₃⟩
 
 /-- **The logged main loop runs the search**: from the state of the trail `t` and the log `log`,
 if the run of `k` steps from `t` ends with the answer `a`, the loop writes at `T + 4 N` the output
@@ -580,8 +577,8 @@ theorem programLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c
     ∃ n ≤ 2 ^ (depth φ + 1) * (60 * (encode N φ).length + 78) + 10 * N + 15,
       ExecutesList w programLog (State.init (encode N φ)) (refutationWords N φ) n := by
   obtain ⟨y, ⟨n, hn, he⟩, hyo, hyl⟩ := solverLog_spec N φ hN hfit
-  have hlen := length_refutationWords_le N φ
-  exact ⟨n + 1, by omega, hyl ▸ he.executesList out (by rw [hyl, hyo]; fits)⟩
+  exact ⟨n + 1, by omega,
+    hyl ▸ he.executesList out (by rw [hyl, hyo]; fits [length_refutationWords_le N φ])⟩
 
 /-- **The variant takes an instruction per leaf of the search tree**: on an unsatisfiable
 formula, every halting run of the program on `encode N φ` takes at least as many instructions as

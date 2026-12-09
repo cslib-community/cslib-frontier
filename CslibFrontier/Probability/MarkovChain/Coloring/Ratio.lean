@@ -12,6 +12,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpOneSubInvPow
 import Mathlib.Analysis.SpecialFunctions.Exp
 
@@ -128,12 +129,11 @@ theorem mul_card_frozenColorings_le_card_erase (hq : G.maxDegree < q) {b : V →
         exact_mod_cast G.sub_maxDegree_le_card_allowedColors x w
       have hle : ((uniformOfFinset (G.allowedColors x w) hA) (b v)).toReal ≤
           1 / ((q - G.maxDegree : ℕ) : ℝ) := by
-        rw [uniformOfFinset_apply]
+        rw [uniformOfFinset_apply_toReal]
         split_ifs
-        · rw [ENNReal.toReal_inv, ENNReal.toReal_natCast, ← one_div]
+        · rw [← one_div]
           exact one_div_le_one_div_of_le (by linarith) hcard
-        · rw [ENNReal.toReal_zero]
-          positivity
+        · positivity
       linarith only [hmass, hle]
   -- the neighbors of `v` in `U`
   set F := U.filter fun u => G.Adj v u with hF_def
@@ -157,8 +157,7 @@ theorem mul_card_frozenColorings_le_card_erase (hq : G.maxDegree < q) {b : V →
     have hA : (G.allowedColors x v).Nonempty := ⟨b v, hbv⟩
     rw [recolor_of_nonempty G hA, PMF.toOuterMeasure_map_apply,
       show (Function.update x v) ⁻¹' {y | y v = b v} = {b v} by ext c; simp,
-      PMF.toOuterMeasure_apply_singleton, uniformOfFinset_apply, ite_eq_left hbv,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast]
+      PMF.toOuterMeasure_apply_singleton, uniformOfFinset_apply_toReal, ite_eq_left hbv]
     exact inv_anti₀ (Nat.cast_pos.2 hA.card_pos)
       (by exact_mod_cast (Finset.card_le_univ _).trans_eq (Fintype.card_fin q))
   rw [← le_div_iff₀ (Nat.cast_pos.2 hne.card_pos),

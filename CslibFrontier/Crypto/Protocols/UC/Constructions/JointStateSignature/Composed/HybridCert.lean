@@ -139,14 +139,12 @@ private theorem computable_decOptFin (m : ℕ) [NeZero m] :
 @[local fun_prop]
 private theorem computable_decJucSide (m : ℕ) [NeZero m] :
     ComputableInPolyTime (decJucSide m) encBits (encJucSide m) := by
-  have hslots := sigSlotsDecoder.computableInPolyTime
   realize_ppt [decJucSide]
 
 @[local fun_prop]
 private theorem computable_jucStateCodec_decode (m : ℕ) [NeZero m] {γ : Type}
     {encIn : γ ↪ List Bool} {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => (jucStateCodec m).decode (w a)) encIn (encJucState m) := by
-  have hopt := (Decoder.option Decoder.bits).computableInPolyTime
   realize_ppt [jucStateCodec]
 
 @[local fun_prop]
@@ -227,11 +225,10 @@ private theorem computable_sigSlots_onVerifier_comp {γ : Type} {encIn : γ ↪ 
 private theorem computable_sigKeyOf {γ : Type} {encIn : γ ↪ List Bool}
     {r : γ → Option SigOutput} (hr : ComputableInPolyTime r encIn sigPartyPort.reply) :
     ComputableInPolyTime (fun a => sigKeyOf (r a)) encIn (encOption encBits) := by
-  have h : ComputableInPolyTime
-      (fun a => (r a).elim none encSigOutput_key_payload?) encIn (encOption encBits) := by
-    have hp := encSigOutput_key_payload?_polyTime
-    realize_ppt
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
+  have _ := encSigOutput_key_payload?_polyTime
+  exact (by realize_ppt : ComputableInPolyTime
+    (fun a => (r a).elim none encSigOutput_key_payload?) encIn (encOption encBits)).of_enc_eq
+    fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
 
 @[local fun_prop]
 private theorem computable_sigSlots_deliver :
@@ -285,9 +282,7 @@ private theorem computable_jucState_onParty (m : ℕ) [NeZero m] (i : Fin 2) {γ
     (hreq : ComputableInPolyTime req encIn (jucIOPort m).query) :
     ComputableInPolyTime (fun a => (s a).onParty (r a) i (req a))
       encIn (encProd sigPartyPort.reply (encJucState m)) := by
-  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-  · realize_ppt [JucState.onParty, SigSlots.onInput]
-  · realize_ppt [JucState.onParty, SigSlots.onInput]
+  fin_cases i <;> realize_ppt [JucState.onParty, SigSlots.onInput]
 
 @[local fun_prop]
 private theorem computable_jucState_fetchKey (m : ℕ) (j : Fin m) {γ : Type}

@@ -12,10 +12,9 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform.AffineLine
-import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -167,18 +166,7 @@ theorem eval_icGen_view_eq {q : ℕ} [Fact (Nat.Prime q)] (s : ZMod q) :
   simp only [icGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.map_bind, PMF.pure_map]
   pmf_swap with b
-  have hb : b.val ≠ 0 := b.ne_zero
-  calc ((PMF.uniformOfFintype (ZMod q)).bind fun y =>
-          PMF.pure (⟨b.val, s + y * b.val⟩ : CheckVec q))
-      = (PMF.uniformOfFintype (ZMod q)).map (fun y => (⟨b.val, s + y * b.val⟩ : CheckVec q)) :=
-          rfl
-    _ = ((PMF.uniformOfFintype (ZMod q)).map (fun y => s + b.val • y)).map
-          (fun c => (⟨b.val, c⟩ : CheckVec q)) := by
-          rw [PMF.map_comp]
-          refine congrArg _ (funext fun y => ?_)
-          simp [smul_eq_mul, mul_comm]
-    _ = (PMF.uniformOfFintype (ZMod q)).map (fun c => (⟨b.val, c⟩ : CheckVec q)) := by
-          rw [Cslib.Probability.PMF.map_add_smul_uniformOfFintype s hb]
+  relabel_uniform ((Equiv.mulRight₀ b.val b.ne_zero).trans (Equiv.addLeft s))
 
 /-- **Exact Receiver Privacy / Zero-Knowledge (single vector)**: for any two secrets
 `s₁, s₂ : ZMod q`, `R`'s marginal view in `icGen` is identically distributed. -/
@@ -290,11 +278,8 @@ theorem icBatchGen_receiverView_indep {q k : ℕ} [Fact (Nat.Prime q)] (s₁ s�
     simp only [icBatchGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
     pmf_swap with b
-    let e : (Fin k → ZMod q) ≃ (Fin k → ZMod q) :=
-      Equiv.piCongrRight fun j =>
-        (Equiv.mulRight₀ (b j).val (b j).ne_zero).trans (Equiv.addLeft s)
-    conv_rhs => rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-    rfl
+    relabel_uniform (Equiv.piCongrRight fun j =>
+      (Equiv.mulRight₀ (b j).val (b j).ne_zero).trans (Equiv.addLeft s))
   rw [hview s₁, hview s₂]
 
 /-- Adaptive `k`-fold forging game against `adv` over uniform unit keys
@@ -414,15 +399,13 @@ theorem eval_dealerCheckTranscript_eq {q : ℕ} [NeZero q] (sig : Signature q)
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod q))
   pmf_swap with d
-  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_sub_right (d * sig.val)]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun s₁ => ?_)
-  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_sub_right (d * sig.mask)]
-  refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun y₁ => ?_)
-  have hid : (s₁ - d * sig.val) + (y₁ - d * sig.mask) * check.key =
-      s₁ + y₁ * check.key - d * check.tag := by
+  relabel_uniform (· + d * sig.val) with s₀
+  relabel_uniform (· + d * sig.mask) with y₀
+  have hid : s₀ + y₀ * check.key =
+      (s₀ + d * sig.val) + (y₀ + d * sig.mask) * check.key - d * check.tag := by
     have hp : sig.val + sig.mask * check.key = check.tag := hprim
     linear_combination -d * hp
-  simp only [sub_add_cancel, hid]
+  simp only [hid]
 
 /-- **Exact dishonest-dealer detection**: if `¬ check.Verify sig`
 (`sig.val + sig.mask * check.key ≠ check.tag`), then for ANY auxiliary choices `(aux, auxTag)`

@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -322,9 +322,8 @@ private theorem eval_run_sigLedger (S : WordSignatureScheme) (κ : ℕ) (C : Fin
       Machine.closeEval (((sigLedger S κ C).handle q).run ((pk, sk), ω)) := fun q ω =>
     (PMF.map_comp _ _ _).trans
       ((Machine.closeEval_sample _).trans (ProbComp.eval_map _ _)).symm
-  exact (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state (idealStep S pk sk)
-    (fun q s => Machine.closeEval (((sigLedger S κ C).handle q).run s))
-    (fun ω : Joint => ((pk, sk), ω)) step P _).symm).trans (PMF.map_comp _ _ _)
+  exact (ProbOracleComp.runWith_map_fst_of_represent _ _
+    (fun ω : Joint => ((pk, sk), ω)) step P _).symm
 
 /-- A run against `sigResource` is the joint run with its replies. -/
 private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : Bool)
@@ -348,9 +347,8 @@ private theorem eval_run_sigResource (S : WordSignatureScheme) (κ : ℕ) (c : B
           Bool.false_eq_true]
     · simp only [realStep, sigJoint, ProbComp.eval_pure, PMF.pure_map]
       rfl
-  exact (congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state (realStep S pk sk)
-    (fun q s => Machine.closeEval (((sigResource S κ).handle q).run s))
-    (fun ω : Joint => ((pk, sk), ω.reg)) step P (jointInit c)).symm).trans (PMF.map_comp _ _ _)
+  exact (ProbOracleComp.runWith_map_fst_of_represent _ _
+    (fun ω : Joint => ((pk, sk), ω.reg)) step P (jointInit c)).symm
 
 /-! ### The functionality with the simulator -/
 
@@ -637,9 +635,8 @@ theorem eval_exec_sigProtocol_of_mem (S : WordSignatureScheme) {AdvQ AdvR : Type
     rintro ⟨⟨aR, aI⟩, ω'⟩ hx
     rcases (sigJoint_inv S hk true q ω hω _ hx).2 with h | ⟨⟨⟩, -⟩
     exact congrArg (fun a => PMF.pure (a, ω')) h
-  exact ((congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-    (realStep S pk sk) (idealStep S pk sk) id (JInv S pk true) preserve step _ (jointInit true)
-    (jInv_jointInit S pk true)).symm).trans (PMF.map_comp _ _ _)).symm
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (JInv S pk true)
+    preserve step _ (jointInit true) (jInv_jointInit S pk true)
 
 /-! ### Honest signer -/
 

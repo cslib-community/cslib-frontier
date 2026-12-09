@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
@@ -307,29 +307,22 @@ theorem maskedCurveDist_eq_simCurveDist [Fintype F] {dR : ℕ} {P S : Polynomial
     (hcomp : (P.comp S).degree < (dR + 1 : ℕ)) :
     maskedCurveDist dR P S = simCurveDist dR (P.eval (S.eval 0)) := by
   let c : Fin dR → F := fun k => (P.comp S).coeff (k.val + 1)
-  have hshift :
-      (fun r : Fin dR → F =>
-        maskedCurve P (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r) S) =
-      (fun u : Fin dR → F =>
-        Shamir.Polynomial.sharingPolynomial (P.eval (S.eval 0))
-          (Shamir.Polynomial.tailPolynomial dR u)) ∘
-        Equiv.addRight c := by
-    funext r
-    have hdecomp :=
-      Shamir.Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hcomp)
-    rw [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_comp] at hdecomp
-    simp only [Function.comp_apply, Equiv.coe_addRight, Shamir.Polynomial.tailPolynomial_add,
-      Shamir.Polynomial.sharingPolynomial, maskedCurve]
-    calc Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + P.comp S
-        = Polynomial.X * Shamir.Polynomial.tailPolynomial dR r +
-            (Polynomial.C (P.eval (S.eval 0)) +
-              Polynomial.X * Shamir.Polynomial.tailPolynomial dR c) :=
-          congrArg (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + ·) hdecomp.symm
-      _ = Polynomial.C (P.eval (S.eval 0)) +
-            Polynomial.X * (Shamir.Polynomial.tailPolynomial dR r +
-              Shamir.Polynomial.tailPolynomial dR c) := by
-            rw [mul_add, add_left_comm]
-  rw [maskedCurveDist, simCurveDist, hshift, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+  rw [maskedCurveDist, simCurveDist]
+  relabel_uniform (fun r => r + c) with r
+  have hdecomp :=
+    Shamir.Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hcomp)
+  rw [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_comp] at hdecomp
+  simp only [Shamir.Polynomial.tailPolynomial_add, Shamir.Polynomial.sharingPolynomial,
+    maskedCurve]
+  calc Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + P.comp S
+      = Polynomial.X * Shamir.Polynomial.tailPolynomial dR r +
+          (Polynomial.C (P.eval (S.eval 0)) +
+            Polynomial.X * Shamir.Polynomial.tailPolynomial dR c) :=
+        congrArg (Polynomial.X * Shamir.Polynomial.tailPolynomial dR r + ·) hdecomp.symm
+    _ = Polynomial.C (P.eval (S.eval 0)) +
+          Polynomial.X * (Shamir.Polynomial.tailPolynomial dR r +
+            Shamir.Polynomial.tailPolynomial dR c) := by
+          rw [mul_add, add_left_comm]
 
 /-- **Exact evaluation-view sender privacy (simulation):** whenever `(P.comp S).degree < dR + 1`,
 the receiver's `n`-point evaluation transcript equals `simViewDist dR pts (P.eval (S.eval 0))`. -/

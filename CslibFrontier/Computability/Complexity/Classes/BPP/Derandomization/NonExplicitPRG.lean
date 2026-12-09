@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Counting
 import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
@@ -274,10 +275,7 @@ private theorem exists_forall_complexity_le_abs_sub_lt {ℓ m : ℕ} (hm : 60 �
     omega
   have hexp : (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) < 1 := by
     have h2 : (2 : ℝ) ^ (L + 1) ≤ exp (L + 1) := by
-      calc (2 : ℝ) ^ (L + 1) ≤ exp 1 ^ (L + 1) := by
-            gcongr
-            exact (by norm_num : (2 : ℝ) ≤ 1 + 1).trans (add_one_le_exp 1)
-        _ = exp (L + 1) := by rw [← exp_natCast_mul, mul_one]; push_cast; ring_nf
+      simpa only [Nat.cast_add, Nat.cast_one] using Real.two_pow_le_exp (L + 1)
     calc (2 : ℝ) ^ L * (2 * exp (-(2 ^ ℓ / 50))) = 2 ^ (L + 1) * exp (-(2 ^ ℓ / 50)) := by
           ring
       _ ≤ exp (L + 1) * exp (-(2 ^ ℓ / 50)) := by gcongr

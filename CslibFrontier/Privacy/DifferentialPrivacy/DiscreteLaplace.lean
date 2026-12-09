@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 
@@ -121,10 +122,8 @@ theorem twoSidedGeometric_apply (h0 : 0 ≤ α) (h1 : α < 1) (z : ℤ) :
 theorem twoSidedGeometric_map_neg (h0 : 0 ≤ α) (h1 : α < 1) :
     (twoSidedGeometric α h0 h1).map Neg.neg = twoSidedGeometric α h0 h1 := by
   ext z
-  rw [PMF.map_apply, tsum_eq_single (-z)]
-  · simp [twoSidedGeometric_apply]
-  · intro w hw
-    exact ite_eq_right (by omega)
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := -z) (neg_neg z) fun _ _ h => by omega]
+  simp [twoSidedGeometric_apply]
 
 private theorem hasSum_ite_le_mul_pow (h0 : 0 ≤ α) (h1 : α < 1) (C : ℝ) (m : ℕ) :
     HasSum (fun n : ℕ => if m ≤ n then C * α ^ n else 0) (C * α ^ m * (1 - α)⁻¹) := by
@@ -207,11 +206,8 @@ noncomputable def addNoise (q : D → ℤ) (noise : PMF ℤ) (x : D) : PMF ℤ :
 
 /-- The noisy answer is `r` exactly when the noise is `r - q x`. -/
 theorem addNoise_apply (q : D → ℤ) (noise : PMF ℤ) (x : D) (r : ℤ) :
-    addNoise q noise x r = noise (r - q x) := by
-  rw [addNoise, PMF.map_apply, tsum_eq_single (r - q x)]
-  · simp
-  · intro w hw
-    exact ite_eq_right (by omega)
+    addNoise q noise x r = noise (r - q x) :=
+  Probability.PMF.map_apply_eq_of_unique noise (by omega) fun _ _ h => by omega
 
 /-- The error of the noisy answer has the law of the noise. -/
 theorem addNoise_toOuterMeasure_le_natAbs_sub (q : D → ℤ) (noise : PMF ℤ) (x : D) (m : ℕ) :

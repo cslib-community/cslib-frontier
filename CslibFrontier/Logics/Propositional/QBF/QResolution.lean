@@ -493,7 +493,7 @@ theorem PCNF.eval_toQBF_eq_false_of_winningStrategy {Φ : PCNF V} (hnd : Φ.pref
       Φ.matrix.eval (PCNF.evalPrefStrategy Φ.pref S α (fun _ => false)) = false) :
     Φ.toQBF.eval (fun _ => false) = false :=
   (prefixQBF_eval_eq_false_iff_exists_winningStrategy Φ.pref hnd (QBF.ofCNF Φ.matrix)
-    (fun _ => false)).2 ⟨S, fun α => by rw [QBF.eval_ofCNF]; exact hwin α⟩
+    (fun _ => false)).2 ⟨S, fun α => by simpa only [QBF.eval_ofCNF] using hwin α⟩
 
 private def prefDual (pref : List (Bool × List V)) : List (Bool × List V) :=
   pref.map fun p => (!p.1, p.2)
@@ -509,60 +509,25 @@ private theorem eval_prefixQBF_prefDual (pref : List (Bool × List V)) (ψ : QBF
   | nil => simp [prefDual, PCNF.prefixQBF]
   | cons p rest ih =>
     rcases p with ⟨q, vs⟩
+    apply Bool.eq_iff_iff.2
     cases q
-    · have lhs_eq : PCNF.prefixQBF (prefDual ((false, vs) :: rest)) (.not ψ) =
-          QBF.exs vs (PCNF.prefixQBF (prefDual rest) (.not ψ)) := rfl
-      have rhs_eq : PCNF.prefixQBF ((false, vs) :: rest) ψ =
-          QBF.alls vs (PCNF.prefixQBF rest ψ) := rfl
-      rw [lhs_eq, rhs_eq]
-      cases h : (QBF.exs vs (PCNF.prefixQBF (prefDual rest) (.not ψ))).eval σ
-      · symm
-        rw [Bool.not_eq_false']
-        refine (QBF.eval_alls_iff_word vs (PCNF.prefixQBF rest ψ) σ).2 fun w hwlen => ?_
-        have hbody : (PCNF.prefixQBF (prefDual rest) (.not ψ)).eval (QBF.updates σ vs w) =
-            false := by
-          by_contra ht
-          have htrue := (QBF.eval_exs_iff_word vs _ σ).2 ⟨w, hwlen, Bool.eq_true_of_not_eq_false ht⟩
-          rw [htrue] at h
-          exact Bool.noConfusion h
-        rw [ih] at hbody
-        simpa using hbody
-      · symm
-        rw [Bool.not_eq_true']
-        obtain ⟨w, hwlen, hbody⟩ := (QBF.eval_exs_iff_word vs _ σ).1 h
-        by_contra ht
-        have hall := (QBF.eval_alls_iff_word vs (PCNF.prefixQBF rest ψ) σ).1
-          (Bool.eq_true_of_not_eq_false ht) w hwlen
-        rw [ih, hall] at hbody
-        exact Bool.noConfusion hbody
-    · have lhs_eq : PCNF.prefixQBF (prefDual ((true, vs) :: rest)) (.not ψ) =
-          QBF.alls vs (PCNF.prefixQBF (prefDual rest) (.not ψ)) := rfl
-      have rhs_eq : PCNF.prefixQBF ((true, vs) :: rest) ψ =
-          QBF.exs vs (PCNF.prefixQBF rest ψ) := rfl
-      rw [lhs_eq, rhs_eq]
-      cases h : (QBF.alls vs (PCNF.prefixQBF (prefDual rest) (.not ψ))).eval σ
-      · symm
-        rw [Bool.not_eq_false']
-        refine (QBF.eval_exs_iff_word vs (PCNF.prefixQBF rest ψ) σ).2 ?_
-        by_contra hnot
-        push Not at hnot
-        have hall : (QBF.alls vs (PCNF.prefixQBF (prefDual rest) (.not ψ))).eval σ = true := by
-          refine (QBF.eval_alls_iff_word vs _ σ).2 fun w hwlen => ?_
-          rw [ih]
-          have hfalse : (PCNF.prefixQBF rest ψ).eval (QBF.updates σ vs w) = false :=
-            Bool.eq_false_iff.2 (hnot w hwlen)
-          rw [hfalse]
-          rfl
-        rw [hall] at h
-        exact Bool.noConfusion h
-      · symm
-        rw [Bool.not_eq_true']
-        by_contra ht
-        obtain ⟨w, hwlen, hw⟩ :=
-          (QBF.eval_exs_iff_word vs (PCNF.prefixQBF rest ψ) σ).1 (Bool.eq_true_of_not_eq_false ht)
-        have hbody := (QBF.eval_alls_iff_word vs _ σ).1 h w hwlen
-        rw [ih, hw] at hbody
-        exact Bool.noConfusion hbody
+    · change (QBF.exs vs (PCNF.prefixQBF (prefDual rest) (.not ψ))).eval σ = true ↔
+          (!(QBF.alls vs (PCNF.prefixQBF rest ψ)).eval σ) = true
+      simp only [QBF.eval_exs_iff_word, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
+        QBF.eval_alls_iff_word, ih, not_forall, exists_prop]
+    · change (QBF.alls vs (PCNF.prefixQBF (prefDual rest) (.not ψ))).eval σ = true ↔
+          (!(QBF.exs vs (PCNF.prefixQBF rest ψ)).eval σ) = true
+      simp only [QBF.eval_alls_iff_word, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
+        QBF.eval_exs_iff_word, ih, not_exists, not_and]
+
+private theorem updates_map_apply_of_mem {vs : List V} (hnd : vs.Nodup) (σ α : V → Bool)
+    {v : V} (hv : v ∈ vs) :
+    QBF.updates σ vs (vs.map α) v = α v := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hv
+  have hm := congrArg (fun l => l[i]?) (QBF.map_updates hnd (σ := σ) (List.length_map α))
+  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hi] at hm
+  simp only [Option.map_some, Option.some.injEq] at hm
+  exact hm
 
 private theorem evalPrefStrategy_prefDual_eq_of_nonEx :
     ∀ (rest : List (Bool × List V)) (_ : (PCNF.prefVarsList rest).Nodup)
@@ -576,46 +541,26 @@ private theorem evalPrefStrategy_prefDual_eq_of_nonEx :
   | (q, vs) :: rest, hnd, E, β₁, β₂, σ₁, σ₂, w, hne, hσ, hβ => by
     obtain ⟨hvs_nd, hrest_nd, hdisj⟩ := nodup_prefVarsList_cons hnd
     simp only [PCNF.prefVarsList, List.map_cons, List.flatten_cons, List.mem_append, not_or] at hσ
-    have hne_rest : ∀ ke, PCNF.quantOf? rest w ≠ some (true, ke) := by
-      intro ke hk
+    have hne_rest : ∀ ke, PCNF.quantOf? rest w ≠ some (true, ke) := fun ke hk => by
       by_cases hwvs : w ∈ vs
-      · have hnot : w ∉ PCNF.prefVarsList rest := hdisj w hwvs
-        have hnone : PCNF.quantOf? rest w = none := by
-          by_contra hsome
-          have hs : (PCNF.quantOf? rest w).isSome := Option.isSome_iff_ne_none.2 hsome
-          exact hnot (PCNF.mem_prefVarsList_iff_quantOf?.2 hs)
-        rw [hnone] at hk
-        cases hk
+      · exact hdisj w hwvs (PCNF.mem_prefVarsList_iff_quantOf?.2 (hk ▸ rfl))
       · exact (hne (ke + 1)) (by simp [PCNF.quantOf?, hwvs, hk])
     cases q
-    · have step_eq : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E β₁ σ₁ w =
-          PCNF.evalPrefStrategy (prefDual rest) E β₁ (QBF.updates σ₁ vs (vs.map β₁)) w := rfl
-      have step_eq2 : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E β₂ σ₂ w =
-          PCNF.evalPrefStrategy (prefDual rest) E β₂ (QBF.updates σ₂ vs (vs.map β₂)) w := rfl
-      rw [step_eq, step_eq2]
+    · change PCNF.evalPrefStrategy (prefDual rest) E β₁ (QBF.updates σ₁ vs (vs.map β₁)) w =
+        PCNF.evalPrefStrategy (prefDual rest) E β₂ (QBF.updates σ₂ vs (vs.map β₂)) w
       by_cases hwvs : w ∈ vs
-      · have hw_not : w ∉ PCNF.prefVarsList (prefDual rest) := by
-          rw [prefVarsList_prefDual]; exact hdisj w hwvs
-        rw [evalPrefStrategy_of_notMem hw_not, evalPrefStrategy_of_notMem hw_not]
-        obtain ⟨i, hi, hix⟩ := List.getElem_of_mem hwvs
-        have hm1 := congrArg (fun l => l[i]?)
-          (QBF.map_updates hvs_nd (σ := σ₁) (List.length_map β₁))
-        have hm2 := congrArg (fun l => l[i]?)
-          (QBF.map_updates hvs_nd (σ := σ₂) (List.length_map β₂))
-        rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hi, hix] at hm1 hm2
-        simp only [Option.map_some, Option.some.injEq] at hm1 hm2
-        rw [hm1, hm2, hβ]
+      · have hw_not : w ∉ PCNF.prefVarsList (prefDual rest) :=
+          (prefVarsList_prefDual rest).symm ▸ hdisj w hwvs
+        rw [evalPrefStrategy_of_notMem hw_not, evalPrefStrategy_of_notMem hw_not,
+          updates_map_apply_of_mem hvs_nd σ₁ β₁ hwvs, updates_map_apply_of_mem hvs_nd σ₂ β₂ hwvs,
+          hβ]
       · refine evalPrefStrategy_prefDual_eq_of_nonEx rest hrest_nd E β₁ β₂ _ _ w hne_rest
           (fun hnot => ?_) hβ
         rw [QBF.updates_of_notMem hwvs, QBF.updates_of_notMem hwvs]
         exact hσ ⟨hwvs, hnot⟩
-    · have step_eq : PCNF.evalPrefStrategy (prefDual ((true, vs) :: rest)) E β₁ σ₁ w =
-          PCNF.evalPrefStrategy (prefDual rest) E β₁
-            (QBF.updates σ₁ vs (vs.map fun u => E u σ₁)) w := rfl
-      have step_eq2 : PCNF.evalPrefStrategy (prefDual ((true, vs) :: rest)) E β₂ σ₂ w =
-          PCNF.evalPrefStrategy (prefDual rest) E β₂
-            (QBF.updates σ₂ vs (vs.map fun u => E u σ₂)) w := rfl
-      rw [step_eq, step_eq2]
+    · change PCNF.evalPrefStrategy (prefDual rest) E β₁
+          (QBF.updates σ₁ vs (vs.map fun u => E u σ₁)) w =
+        PCNF.evalPrefStrategy (prefDual rest) E β₂ (QBF.updates σ₂ vs (vs.map fun u => E u σ₂)) w
       refine evalPrefStrategy_prefDual_eq_of_nonEx rest hrest_nd E β₁ β₂ _ _ w hne_rest
         (fun hnot => ?_) hβ
       have hwvs : w ∉ vs := fun h => hne 0 (by simp [PCNF.quantOf?, h])
@@ -638,21 +583,13 @@ private theorem evalPrefStrategy_prefDual_update_agree :
     · have hq' : q = false ∧ 0 = k := by simpa [PCNF.quantOf?, huvs] using hq
       rcases hq' with ⟨rfl, hk0⟩
       subst hk0
-      have hu_not : u ∉ PCNF.prefVarsList (prefDual rest) := by
-        rw [prefVarsList_prefDual]; exact hdisj u huvs
+      have hu_not : u ∉ PCNF.prefVarsList (prefDual rest) :=
+        (prefVarsList_prefDual rest).symm ▸ hdisj u huvs
       constructor
-      · have step_eq : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E
-            (Function.update β u b₀) σ u =
-            PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-              (QBF.updates σ vs (vs.map (Function.update β u b₀))) u := rfl
-        rw [step_eq, evalPrefStrategy_of_notMem hu_not]
-        obtain ⟨i, hi, hix⟩ := List.getElem_of_mem huvs
-        have hm := congrArg (fun l => l[i]?)
-          (QBF.map_updates hvs_nd (σ := σ) (List.length_map (Function.update β u b₀)))
-        rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hi, hix] at hm
-        simp only [Option.map_some, Option.some.injEq] at hm
-        rw [hm]
-        simp
+      · change PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
+          (QBF.updates σ vs (vs.map (Function.update β u b₀))) u = b₀
+        rw [evalPrefStrategy_of_notMem hu_not,
+          updates_map_apply_of_mem hvs_nd σ (Function.update β u b₀) huvs, Function.update_self]
       · intro w hwu hwlt
         refine evalPrefStrategy_prefDual_eq_of_nonEx ((false, vs) :: rest) hnd E
           (Function.update β u b₀) β σ σ w ?_ (fun _ => rfl) (Function.update_of_ne hwu b₀ β)
@@ -664,59 +601,32 @@ private theorem evalPrefStrategy_prefDual_update_agree :
       have hk0 : q' = false ∧ k' + 1 = k := by
         simpa [Prod.mk.injEq] using hpair
       rcases hk0 with ⟨rfl, rfl⟩
-      have ih := evalPrefStrategy_prefDual_update_agree rest hrest_nd E β
-        (match q with
+      let σ' : V → Bool := match q with
         | false => QBF.updates σ vs (vs.map β)
-        | true => QBF.updates σ vs (vs.map fun e => E e σ))
-        u b₀ k' hqrest
+        | true => QBF.updates σ vs (vs.map fun e => E e σ)
+      have ih := evalPrefStrategy_prefDual_update_agree rest hrest_nd E β σ' u b₀ k' hqrest
       have hmap_upd : vs.map (Function.update β u b₀) = vs.map β :=
-        List.map_congr_left fun x hx => Function.update_of_ne (by rintro rfl; exact huvs hx) b₀ β
-      cases q
-      · have step_eq1 : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E
-            (Function.update β u b₀) σ u =
-            PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-              (QBF.updates σ vs (vs.map β)) u := by
-          change PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-            (QBF.updates σ vs (vs.map (Function.update β u b₀))) u = _
-          rw [hmap_upd]
-        refine ⟨step_eq1.trans ih.1, fun w hwu hwlt => ?_⟩
-        have step_w1 : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E
-            (Function.update β u b₀) σ w =
-            PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-              (QBF.updates σ vs (vs.map β)) w := by
-          change PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
+        List.map_congr_left fun x hx => Function.update_of_ne (fun h : x = u => huvs (h ▸ hx)) b₀ β
+      have hstep1 : ∀ w, PCNF.evalPrefStrategy (prefDual ((q, vs) :: rest)) E
+          (Function.update β u b₀) σ w =
+          PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀) σ' w := fun w => by
+        cases q
+        · change PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
             (QBF.updates σ vs (vs.map (Function.update β u b₀))) w = _
           rw [hmap_upd]
-        have step_w2 : PCNF.evalPrefStrategy (prefDual ((false, vs) :: rest)) E β σ w =
-            PCNF.evalPrefStrategy (prefDual rest) E β (QBF.updates σ vs (vs.map β)) w := rfl
-        rw [step_w1, step_w2]
-        by_cases hwvs : w ∈ vs
-        · have hwnot : w ∉ PCNF.prefVarsList (prefDual rest) := by
-            rw [prefVarsList_prefDual]; exact hdisj w hwvs
-          rw [evalPrefStrategy_of_notMem hwnot, evalPrefStrategy_of_notMem hwnot]
-        · refine ih.2 w hwu fun ke hke => ?_
-          have hk' : ke + 1 < k' + 1 := hwlt (ke + 1) (by simp [PCNF.quantOf?, hwvs, hke])
-          omega
-      · have step_eq1 : PCNF.evalPrefStrategy (prefDual ((true, vs) :: rest)) E
-            (Function.update β u b₀) σ u =
-            PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-              (QBF.updates σ vs (vs.map fun e => E e σ)) u := rfl
-        refine ⟨step_eq1.trans ih.1, fun w hwu hwlt => ?_⟩
-        have step_w1 : PCNF.evalPrefStrategy (prefDual ((true, vs) :: rest)) E
-            (Function.update β u b₀) σ w =
-            PCNF.evalPrefStrategy (prefDual rest) E (Function.update β u b₀)
-              (QBF.updates σ vs (vs.map fun e => E e σ)) w := rfl
-        have step_w2 : PCNF.evalPrefStrategy (prefDual ((true, vs) :: rest)) E β σ w =
-            PCNF.evalPrefStrategy (prefDual rest) E β
-              (QBF.updates σ vs (vs.map fun e => E e σ)) w := rfl
-        rw [step_w1, step_w2]
-        by_cases hwvs : w ∈ vs
-        · have hwnot : w ∉ PCNF.prefVarsList (prefDual rest) := by
-            rw [prefVarsList_prefDual]; exact hdisj w hwvs
-          rw [evalPrefStrategy_of_notMem hwnot, evalPrefStrategy_of_notMem hwnot]
-        · refine ih.2 w hwu fun ke hke => ?_
-          have hk' : ke + 1 < k' + 1 := hwlt (ke + 1) (by simp [PCNF.quantOf?, hwvs, hke])
-          omega
+        · rfl
+      have hstep2 : ∀ w, PCNF.evalPrefStrategy (prefDual ((q, vs) :: rest)) E β σ w =
+          PCNF.evalPrefStrategy (prefDual rest) E β σ' w := fun w => by
+        cases q <;> rfl
+      refine ⟨(hstep1 u).trans ih.1, fun w hwu hwlt => ?_⟩
+      rw [hstep1 w, hstep2 w]
+      by_cases hwvs : w ∈ vs
+      · have hwnot : w ∉ PCNF.prefVarsList (prefDual rest) :=
+          (prefVarsList_prefDual rest).symm ▸ hdisj w hwvs
+        rw [evalPrefStrategy_of_notMem hwnot, evalPrefStrategy_of_notMem hwnot]
+      · refine ih.2 w hwu fun ke hke => ?_
+        have hk' : ke + 1 < k' + 1 := hwlt (ke + 1) (by simp [PCNF.quantOf?, hwvs, hke])
+        omega
 
 private theorem PCNF.exists_quantOf?_of_isAll {Φ : PCNF V} {u : V} (hu : Φ.isAll u = true) :
     ∃ ku, PCNF.quantOf? Φ.pref u = some (false, ku) := by
@@ -747,7 +657,9 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
       c.eval (PCNF.evalPrefStrategy (prefDual Φ.pref) E β (fun _ => false)) = true := by
     intro ls' hpf'
     induction hpf' with
-    | nil => intro c hc; simp at hc
+    | nil =>
+      intro c hc
+      simp at hc
     | axiom_ _ hcm _ ih =>
       intro c hc
       rcases List.mem_cons.1 hc with rfl | hc'
@@ -774,11 +686,9 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
           u b₀ ku hqu
         have hct_ih := ih _ hcin (Function.update β u b₀)
         rw [Clause.eval] at hct_ih
-        obtain ⟨l, hl, hleval⟩ := List.any_eq_true.1 hct_ih
-        by_cases hlu : l.1 = u
-        · rcases l with ⟨v, pol⟩
-          dsimp only at hlu
-          subst hlu
+        obtain ⟨⟨v, pol⟩, hl, hleval⟩ := List.any_eq_true.1 hct_ih
+        by_cases hlu : v = u
+        · subst hlu
           rw [Literal.eval, hagr.1] at hleval
           cases pol
           · cases hmem : decide ((v, true) ∈ c)
@@ -789,17 +699,16 @@ theorem PCNF.IsProof.soundness {allowUniv : Bool} {Φ : PCNF V} {ls : List (Clau
               rw [hnt] at htaut
               exact Bool.noConfusion htaut
           · simp [b₀, hl] at hleval
-        · have hmem_filt : l ∈ c_filt := List.mem_filter.2 ⟨hl, decide_eq_true hlu⟩
-          have hweq := hagr.2 l.1 hlu fun ke hqle => by
-            simpa [PCNF.level, hqu, hqle] using hred l hl (by simp [PCNF.isEx, hqle])
+        · have hmem_filt : (v, pol) ∈ c_filt := List.mem_filter.2 ⟨hl, decide_eq_true hlu⟩
+          have hweq := hagr.2 v hlu fun ke hqle => by
+            simpa [PCNF.level, hqu, hqle] using hred (v, pol) hl (by simp [PCNF.isEx, hqle])
           have hfl : Literal.eval
-              (PCNF.evalPrefStrategy (prefDual Φ.pref) E β (fun _ => false)) l = false :=
-            Bool.eq_false_iff.2 (List.any_eq_false.1 hf l hmem_filt)
-          cases pol : l.2 <;> simp only [Literal.eval, hweq] at hleval hfl <;>
+              (PCNF.evalPrefStrategy (prefDual Φ.pref) E β (fun _ => false)) (v, pol) = false :=
+            Bool.eq_false_iff.2 (List.any_eq_false.1 hf (v, pol) hmem_filt)
+          cases pol <;> simp only [Literal.eval, hweq] at hleval hfl <;>
             rw [hleval] at hfl <;> cases hfl
       · exact ih _ hc'
-  have he := hclause hpf [] hnil (fun _ => false)
-  simp [Clause.eval] at he
+  exact Bool.noConfusion (hclause hpf [] hnil (fun _ => false))
 
 /-- Every well-formed `PCNF` refutable in `QU-Resolution` admits a causal universal winning
 strategy falsifying `Φ.matrix`. -/
@@ -835,32 +744,14 @@ private theorem eval_prefixQBF_eq_of_body {pref : List (Bool × List V)} {ψ₁ 
       rw [QBF.updates_of_notMem hvnot.1]
       exact hσv
     cases q
-    · have lhs_eq : PCNF.prefixQBF ((false, vs) :: rest) ψ₁ =
-          QBF.alls vs (PCNF.prefixQBF rest ψ₁) := rfl
-      have rhs_eq : PCNF.prefixQBF ((false, vs) :: rest) ψ₂ =
-          QBF.alls vs (PCNF.prefixQBF rest ψ₂) := rfl
-      rw [lhs_eq, rhs_eq]
-      apply Bool.eq_iff_iff.2
-      rw [QBF.eval_alls_iff_word, QBF.eval_alls_iff_word]
-      constructor
-      · intro h w hw
-        rw [← ih' w]
-        exact h w hw
-      · intro h w hw
-        rw [ih' w]
-        exact h w hw
-    · have lhs_eq : PCNF.prefixQBF ((true, vs) :: rest) ψ₁ =
-          QBF.exs vs (PCNF.prefixQBF rest ψ₁) := rfl
-      have rhs_eq : PCNF.prefixQBF ((true, vs) :: rest) ψ₂ =
-          QBF.exs vs (PCNF.prefixQBF rest ψ₂) := rfl
-      rw [lhs_eq, rhs_eq]
-      apply Bool.eq_iff_iff.2
-      rw [QBF.eval_exs_iff_word, QBF.eval_exs_iff_word]
-      constructor
-      · rintro ⟨w, hw, ht⟩
-        exact ⟨w, hw, by rw [← ih' w]; exact ht⟩
-      · rintro ⟨w, hw, ht⟩
-        exact ⟨w, hw, by rw [ih' w]; exact ht⟩
+    · apply Bool.eq_iff_iff.2
+      change (QBF.alls vs (PCNF.prefixQBF rest ψ₁)).eval σ = true ↔
+        (QBF.alls vs (PCNF.prefixQBF rest ψ₂)).eval σ = true
+      simp only [QBF.eval_alls_iff_word, ih']
+    · apply Bool.eq_iff_iff.2
+      change (QBF.exs vs (PCNF.prefixQBF rest ψ₁)).eval σ = true ↔
+        (QBF.exs vs (PCNF.prefixQBF rest ψ₂)).eval σ = true
+      simp only [QBF.eval_exs_iff_word, ih']
 
 private theorem isProof_lift_cons_nil {allowUniv : Bool} {q : Bool} {rest : List (Bool × List V)}
     {mat : CNF V} {ls : List (Clause V)}
@@ -870,11 +761,13 @@ private theorem isProof_lift_cons_nil {allowUniv : Bool} {q : Bool} {rest : List
       (PCNF.quantOf? rest w).map fun p => (p.1, p.2 + 1) := fun w => by simp [PCNF.quantOf?]
   have hisEx_iff : ∀ w : V,
       (PCNF.mk ((q, []) :: rest) mat).isEx w = (PCNF.mk rest mat).isEx w := fun w => by
-    dsimp only [PCNF.isEx]; rw [hqnil]
+    dsimp only [PCNF.isEx]
+    rw [hqnil]
     rcases PCNF.quantOf? rest w with _ | ⟨b, _⟩ <;> [rfl; cases b <;> rfl]
   have hisAll_iff : ∀ w : V,
       (PCNF.mk ((q, []) :: rest) mat).isAll w = (PCNF.mk rest mat).isAll w := fun w => by
-    dsimp only [PCNF.isAll]; rw [hqnil]
+    dsimp only [PCNF.isAll]
+    rw [hqnil]
     rcases PCNF.quantOf? rest w with _ | ⟨b, _⟩ <;> [rfl; cases b <;> rfl]
   have hlevel_some : ∀ (w : V) (b : Bool) (k : ℕ), PCNF.quantOf? rest w = some (b, k) →
       (PCNF.mk ((q, []) :: rest) mat).level w = (PCNF.mk rest mat).level w + 1 := by
@@ -887,29 +780,19 @@ private theorem isProof_lift_cons_nil {allowUniv : Bool} {q : Bool} {rest : List
   | axiom_ _ hc hnt ih => exact .axiom_ ih hc hnt
   | resolvent v _ h₁ h₂ hv hv₁ hv₂ hnt ih =>
     have hv' : (PCNF.mk ((q, []) :: rest) mat).isEx v = true ∨
-        (allowUniv = true ∧ (PCNF.mk ((q, []) :: rest) mat).isAll v = true) := by
-      rcases hv with hex | ⟨rfl, hall⟩
-      · left; exact (hisEx_iff v).trans hex
-      · right; exact ⟨rfl, (hisAll_iff v).trans hall⟩
+        (allowUniv = true ∧ (PCNF.mk ((q, []) :: rest) mat).isAll v = true) :=
+      hv.imp ((hisEx_iff v).trans ·) fun ⟨rfl, hall⟩ => ⟨rfl, (hisAll_iff v).trans hall⟩
     exact .resolvent v ih h₁ h₂ hv' hv₁ hv₂ hnt
   | univRed u _ hc hu hred ih =>
     have hu' : (PCNF.mk ((q, []) :: rest) mat).isAll u = true := (hisAll_iff u).trans hu
     refine .univRed u ih hc hu' fun l hl hex => ?_
     have hex' : (PCNF.mk rest mat).isEx l.1 = true := (hisEx_iff l.1).symm.trans hex
-    have hisEx' : ∀ w : V,
-        (PCNF.mk rest mat).isEx w = (PCNF.mk ((q, []) :: rest) mat).isEx w :=
-      fun w => (hisEx_iff w).symm
     have hlv := hred l hl hex'
     rcases hql : PCNF.quantOf? rest l.1 with _ | ⟨bl, kl⟩
-    · change (match PCNF.quantOf? rest l.1 with | some (true, _) => true | _ => false) =
-        true at hex'
-      rw [hql] at hex'; simp at hex'
-    · rcases hqu : PCNF.quantOf? rest u with _ | ⟨bu, ku⟩
-      · change (match PCNF.quantOf? rest u with | some (false, _) => true | _ => false) =
-          true at hu
-        rw [hqu] at hu; simp at hu
-      · rw [hlevel_some l.1 bl kl hql, hlevel_some u bu ku hqu]
-        omega
+    · simp [PCNF.isEx, hql] at hex'
+    · obtain ⟨ku, hqu⟩ := (PCNF.mk rest mat).exists_quantOf?_of_isAll hu
+      rw [hlevel_some l.1 bl kl hql, hlevel_some u false ku hqu]
+      omega
 
 private theorem isTautClause_eq_false_of_subset_insert {c c' : Clause V} {v : V} {b : Bool}
     (hnt : CNF.isTautClause c = false) (hvb : (v, b) ∉ c')
@@ -917,8 +800,9 @@ private theorem isTautClause_eq_false_of_subset_insert {c c' : Clause V} {v : V}
   refine Bool.eq_false_iff.2 fun htd => ?_
   obtain ⟨l, hl, hneg⟩ := by
     simpa only [CNF.isTautClause, List.any_eq_true, decide_eq_true_eq] using htd
-  have hl_c : l ∈ c := (hsup l hl).resolve_right fun h =>
-    hvb (by subst h; simpa [Std.Sat.Literal.negate] using hneg)
+  have hl_c : l ∈ c := (hsup l hl).resolve_right fun h => by
+    subst h
+    exact hvb (by simpa [Std.Sat.Literal.negate] using hneg)
   have hneg_c : Std.Sat.Literal.negate l ∈ c := (hsup _ hneg).resolve_right fun h => by
     rcases l with ⟨lv, lb⟩
     simp only [Std.Sat.Literal.negate, Prod.mk.injEq] at h
@@ -943,6 +827,15 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
     fun {_} hp {_} hc {_} hl => Finset.ne_of_mem_erase
       (CNF.vars_restrict_subset (φ := mat) (v := v) (b := b)
         (List.mem_toFinset.2 (hp.fst_mem_vars hc hl)))
+  have hcons {d d' : Clause V} {ls_cur ls' : List (Clause V)}
+      (hlifting : ∀ c ∈ ls_cur, ∃ c' ∈ ls', (∀ l ∈ c, l ∈ c') ∧ (∀ l ∈ c', l ∈ c ∨ l = (v, !b)))
+      (hsub : ∀ l ∈ d, l ∈ d') (hsup : ∀ l ∈ d', l ∈ d ∨ l = (v, !b)) :
+      ∀ c ∈ d :: ls_cur, ∃ c' ∈ d' :: ls', (∀ l ∈ c, l ∈ c') ∧ (∀ l ∈ c', l ∈ c ∨ l = (v, !b)) :=
+    fun c hc => (List.mem_cons.1 hc).elim
+      (fun h => h ▸ ⟨d', List.mem_cons_self, hsub, hsup⟩)
+      fun hc' =>
+        let ⟨e, he, h1, h2⟩ := hlifting c hc'
+        ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩
   induction h with
   | nil => exact ⟨[], .nil, by simp⟩
   | axiom_ _ hc hnt ih =>
@@ -952,9 +845,8 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
     have hsup : ∀ l ∈ d, l ∈ d.filter (fun x => decide (x ≠ (v, !b))) ∨ l = (v, !b) := fun l hl =>
       if heq : l = (v, !b) then Or.inr heq else Or.inl (List.mem_filter.2 ⟨hl, decide_eq_true heq⟩)
     have hnt_d := isTautClause_eq_false_of_subset_insert hnt (of_decide_eq_true hvb_dec) hsup
-    refine ⟨d :: ls', .axiom_ hpf' hd_mem hnt_d, fun c' hc' => (List.mem_cons.1 hc').elim
-      (fun h => h ▸ ⟨d, List.mem_cons_self, fun _ hl => (List.mem_filter.1 hl).1, hsup⟩)
-      fun hc'' => let ⟨e, he, h1, h2⟩ := hlifting c' hc''; ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩⟩
+    exact ⟨d :: ls', .axiom_ hpf' hd_mem hnt_d,
+      hcons hlifting (fun _ hl => (List.mem_filter.1 hl).1) hsup⟩
   | @resolvent _ c₁ c₂ w h_prev h₁ h₂ hw hv₁ hv₂ hnt_res ih =>
     obtain ⟨ls', hpf', hlifting⟩ := ih
     obtain ⟨c₁', hc₁', h1_sub, h1_sup⟩ := hlifting _ h₁
@@ -962,9 +854,7 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
     have hq_w : PCNF.quantOf? Φ.pref w = PCNF.quantOf? Φ_b.pref w :=
       (PCNF.quantOf?_cons_peel (hnot_v_of_vars h_prev h₁ hv₁)).symm
     have hw_ex : Φ.isEx w = true := by
-      rcases hw with hex | ⟨habs, _⟩
-      · simpa [PCNF.isEx, hq_w] using hex
-      · exact Bool.noConfusion habs
+      simpa [PCNF.isEx, hq_w] using hw.resolve_right (by simp)
     have hvb_not : ∀ {c c' : Clause V}, c ∈ _ → (∀ l ∈ c', l ∈ c ∨ l = (v, !b)) → (v, b) ∉ c' :=
       fun hc hsup hm => (hsup _ hm).elim (fun hcm => hnot_v_of_vars h_prev hc hcm rfl)
         (fun heq => by cases b <;> simp at heq)
@@ -981,16 +871,15 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
       (Clause.mem_resolvent.1 hm).elim (fun ⟨h, _⟩ => hvb_not h₁ h1_sup h)
         (fun ⟨h, _⟩ => hvb_not h₂ h2_sup h)
     have hnt_res' := isTautClause_eq_false_of_subset_insert hnt_res hvb_res hres_sup
-    refine ⟨c₁'.resolvent c₂' w :: ls', .resolvent w hpf' hc₁' hc₂' (Or.inl hw_ex)
-      (h1_sub _ hv₁) (h2_sub _ hv₂) hnt_res', fun c' hc' => (List.mem_cons.1 hc').elim
-      (fun h => h ▸ ⟨c₁'.resolvent c₂' w, List.mem_cons_self, hres_sub, hres_sup⟩)
-      fun hc'' => let ⟨e, he, h1, h2⟩ := hlifting c' hc''; ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩⟩
+    exact ⟨c₁'.resolvent c₂' w :: ls', .resolvent w hpf' hc₁' hc₂' (Or.inl hw_ex)
+      (h1_sub _ hv₁) (h2_sub _ hv₂) hnt_res', hcons hlifting hres_sub hres_sup⟩
   | univRed u h_prev hc hu hred ih =>
     obtain ⟨ls', hpf', hlifting⟩ := ih
     obtain ⟨c', hc', hsub, hsup⟩ := hlifting _ hc
     obtain ⟨ku, hqu_b⟩ := Φ_b.exists_quantOf?_of_isAll hu
     have hu_not_v : u ≠ v := fun heq => (List.nodup_cons.1 hnd).1
-      (heq ▸ PCNF.mem_prefVarsList_iff_quantOf?.2 (by rw [hqu_b]; rfl))
+      (heq ▸ PCNF.mem_prefVarsList_iff_quantOf?.2
+        (by simpa [Φ_b] using congrArg Option.isSome hqu_b))
     have hq_u : PCNF.quantOf? Φ.pref u = PCNF.quantOf? Φ_b.pref u :=
       (PCNF.quantOf?_cons_peel hu_not_v).symm
     have hred' : ∀ l ∈ c', Φ.isEx l.1 = true → Φ.level l.1 < Φ.level u := fun l hl hex_l => by
@@ -999,29 +888,23 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
           (PCNF.quantOf?_cons_peel (hnot_v_of_vars h_prev hc hlc)).symm
         simpa [PCNF.level, hq_l, hq_u] using hred l hlc (by simpa [PCNF.isEx, hq_l] using hex_l)
       · cases hq_val : q
-        · have hf : Φ.isEx v = false := by simp [Φ, hq_val, PCNF.isEx, PCNF.quantOf?]
-          rw [hf] at hex_l
-          exact Bool.noConfusion hex_l
+        · simp [Φ, hq_val, PCNF.isEx, PCNF.quantOf?] at hex_l
         · have hu_not_vs : u ∉ vs := fun huvs => by
-            rw [PCNF.not_isAll_of_isEx (by simp [hq_val, PCNF.isEx, PCNF.quantOf?, huvs])] at hu
-            exact Bool.noConfusion hu
-          have hku_pos : 0 < ku := by
-            simp only [Φ_b, PCNF.quantOf?, hu_not_vs, ↓reduceIte, Option.map_eq_some_iff] at hqu_b
-            rcases hqu_b with ⟨⟨_, k_rest⟩, _, hpair⟩
-            have hk_eq := congrArg Prod.snd hpair
-            dsimp at hk_eq
-            omega
-          have hv_lv : Φ.level v = 0 := by simp [Φ, hq_val, PCNF.level, PCNF.quantOf?]
+            simp [hq_val, PCNF.isAll, PCNF.quantOf?, huvs] at hu
           have hu_lv : Φ.level u = ku := by simp [PCNF.level, hq_u, hqu_b]
-          exact hv_lv.symm ▸ hu_lv.symm ▸ hku_pos
+          have hv_lv : Φ.level v = 0 := by simp [Φ, hq_val, PCNF.level, PCNF.quantOf?]
+          simp only [Φ_b, PCNF.quantOf?, hu_not_vs, ↓reduceIte, Option.map_eq_some_iff] at hqu_b
+          rcases hqu_b with ⟨⟨_, k_rest⟩, _, hpair⟩
+          have hk_eq : k_rest + 1 = ku := congrArg Prod.snd hpair
+          dsimp only
+          omega
     have hu_all : Φ.isAll u = true := by simpa [PCNF.isAll, hq_u] using hu
-    refine ⟨c'.filter (fun l => decide (l.1 ≠ u)) :: ls', .univRed u hpf' hc' hu_all hred',
-      fun d hd => (List.mem_cons.1 hd).elim
-        (fun h => h ▸ ⟨c'.filter fun l => decide (l.1 ≠ u), List.mem_cons_self,
-          fun l hl => let ⟨h1, h2⟩ := List.mem_filter.1 hl; List.mem_filter.2 ⟨hsub l h1, h2⟩,
-          fun l hl => let ⟨h1, h2⟩ := List.mem_filter.1 hl
-            (hsup l h1).imp_left fun hlc => List.mem_filter.2 ⟨hlc, h2⟩⟩)
-        fun hd' => let ⟨e, he, h1, h2⟩ := hlifting d hd'; ⟨e, List.mem_cons_of_mem _ he, h1, h2⟩⟩
+    exact ⟨c'.filter (fun l => decide (l.1 ≠ u)) :: ls', .univRed u hpf' hc' hu_all hred',
+      hcons hlifting
+        (fun l hl => List.mem_filter.2 ⟨hsub l (List.mem_filter.1 hl).1, (List.mem_filter.1 hl).2⟩)
+        fun l hl =>
+          let ⟨h1, h2⟩ := List.mem_filter.1 hl
+          (hsup l h1).imp_left fun hlc => List.mem_filter.2 ⟨hlc, h2⟩⟩
 
 private theorem PCNF.wellFormed_restrict_head {q : Bool} {v : V} {vs : List V}
     {rest : List (Bool × List V)} {mat : CNF V}
@@ -1144,7 +1027,7 @@ theorem PCNF.completeness_qRes {Φ : PCNF V} (hwf : Φ.WellFormed)
           exact ⟨[] :: (ls0 ++ ls1), hres_nil ▸ .resolvent v (hpf0.append hpf1)
             (List.mem_append_left _ hc0) (List.mem_append_right _ hc1)
             (Or.inl (by simp [PCNF.isEx, PCNF.quantOf?])) (honly0 l0 hl0 ▸ hl0)
-            (honly1 l1 hl1 ▸ hl1) (by rw [hres_nil]; simp [CNF.isTautClause]), List.mem_cons_self⟩
+            (honly1 l1 hl1 ▸ hl1) (by simp [hres_nil, CNF.isTautClause]), List.mem_cons_self⟩
 
 /-- A well-formed `PCNF` evaluates to `false` if and only if it is refutable in `Q-Resolution`
 (and equivalently in `QU-Resolution`). -/
@@ -1202,7 +1085,7 @@ private theorem univRed_rule_ne_val {c : Clause V} {z : V} {τ : V → Bool}
     have hpol : pol = τ lv := by cases pol <;> simp [Literal.eval] at hl_true ⊢ <;> simp [hl_true]
     exact hpol ▸ hl_prem
   cases htz : τ lv
-  · rw [htz] at hzmem; simp [hzmem]
+  · simp [htz ▸ hzmem]
   · rw [htz] at hzmem
     have hnf : (lv, false) ∉ c := fun hf => by
       have ht : CNF.isTautClause c = true := by
@@ -1595,15 +1478,6 @@ private theorem prefixBitSum_univ {n : ℕ} (f : Fin n → Bool) :
     simp
   rw [huniv]
 
-private theorem updates_map_apply_of_mem {V : Type*} [DecidableEq V] {vs : List V}
-    (hnd : vs.Nodup) (σ α : V → Bool) {v : V} (hv : v ∈ vs) :
-    QBF.updates σ vs (vs.map α) v = α v := by
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hv
-  have hm := congrArg (fun l => l[i]?) (QBF.map_updates hnd (σ := σ) (List.length_map α))
-  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hi] at hm
-  simp only [Option.map_some, Option.some.injEq] at hm
-  exact hm
-
 private theorem xorChain_clauses_eval_true {V : Type*} {n : ℕ} (τ : V → Bool)
     (t : Fin (n + 1) → V) (u : Fin n → V) (z : V) (f : Fin n → Bool)
     (ht : ∀ k : Fin (n + 1), τ (t k) = ∑ i ∈ Finset.univ.filter (fun i : Fin n => i.val < k.val),
@@ -1619,12 +1493,15 @@ private theorem xorChain_clauses_eval_true {V : Type*} {n : ℕ} (τ : V → Boo
       Clause.eval τ c = true) ∧
     Clause.eval τ [(t (Fin.last n), true), (z, true)] = true ∧
     Clause.eval τ [(t (Fin.last n), false), (z, false)] = true := by
+  have hlast : τ (t (Fin.last n)) = ∑ i : Fin n, f i := by
+    rw [ht (Fin.last n), Fin.val_last]
+    exact prefixBitSum_univ f
   refine ⟨?_, ?_, ?_, ?_⟩
   · have ht0 : τ (t 0) = false := by
-      rw [ht 0]
-      have hem : (Finset.univ.filter fun i : Fin n => i.val < ((0 : Fin (n + 1)) : ℕ)) = ∅ := by
-        ext i; simp
-      rw [hem]; rfl
+      have hem : (Finset.univ.filter fun i : Fin n => i.val < ((0 : Fin (n + 1)) : ℕ)) = ∅ :=
+        Finset.filter_eq_empty_iff.2 fun i _ => Nat.not_lt_zero i.val
+      rw [ht 0, hem]
+      rfl
     simp [Clause.eval, Literal.eval, ht0]
   · intro i c hc
     have hstep : τ (t i.succ) = (τ (t i.castSucc) ^^ τ (u i)) := by
@@ -1637,13 +1514,9 @@ private theorem xorChain_clauses_eval_true {V : Type*} {n : ℕ} (τ : V → Boo
     · exact h2
     · exact h3
     · exact h4
-  · have hlast : τ (t (Fin.last n)) = ∑ i : Fin n, f i := by
-      rw [ht (Fin.last n), Fin.val_last]; exact prefixBitSum_univ f
-    simp only [Clause.eval, Literal.eval, List.any_cons, List.any_nil, Bool.or_false, hlast, hz]
+  · simp only [Clause.eval, Literal.eval, List.any_cons, List.any_nil, Bool.or_false, hlast, hz]
     cases ∑ i : Fin n, f i <;> rfl
-  · have hlast : τ (t (Fin.last n)) = ∑ i : Fin n, f i := by
-      rw [ht (Fin.last n), Fin.val_last]; exact prefixBitSum_univ f
-    simp only [Clause.eval, Literal.eval, List.any_cons, List.any_nil, Bool.or_false, hlast, hz]
+  · simp only [Clause.eval, Literal.eval, List.any_cons, List.any_nil, Bool.or_false, hlast, hz]
     cases ∑ i : Fin n, f i <;> rfl
 
 private theorem qParityMatrix_eval_canonical (n : ℕ) (x : Fin n → Bool) :
@@ -1815,7 +1688,7 @@ private theorem card_filter_eq_zero_coord {n : ℕ} (i : Fin n) :
       left_inv := fun ⟨ρ, hρ⟩ => by
         ext j
         by_cases h : j = i
-        · subst h; simp [hρ]
+        · simp [h, hρ]
         · simp [h]
       right_inv := fun g => by
         ext ⟨j, hj⟩
@@ -1908,7 +1781,9 @@ private theorem card_goodFree_bound {n : ℕ} (hn : 8 ≤ n) :
           = 4 * (3 * ((n - r) * badFree.card)) := by ring
         _ ≤ 4 * (3 * ∑ ρ : Fin n → Fin 3, (rhoFixed ρ).card) := by
           exact Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left 3 hsum_bad)
-        _ = 8 * n * 3 ^ n := by rw [h3s]; ring
+        _ = 8 * n * 3 ^ n := by
+          rw [h3s]
+          ring
     have h9le12 : 9 * n ≤ 12 * (n - r) := by omega
     exact (Nat.mul_le_mul_right badFree.card h9le12).trans h12
   have h9bad : 9 * badFree.card ≤ 8 * 3 ^ n := by
@@ -1923,8 +1798,7 @@ private theorem card_goodFree_bound {n : ℕ} (hn : 8 ≤ n) :
     Nat.mul_sub_left_distrib 9 _ _
   rw [hmul9] at h9bad
   have h9le : 9 * goodFree.card ≤ 9 * 3 ^ n := Nat.mul_le_mul_left 9 hgood_le
-  have hgoal : 3 ^ n ≤ 9 * goodFree.card := by omega
-  exact hgoal
+  exact (by omega : 3 ^ n ≤ 9 * goodFree.card)
 
 private theorem card_fin3_ne (a : Fin 3) : Fintype.card {v : Fin 3 // v ≠ a} = 2 := by
   fin_cases a <;> decide
@@ -2031,29 +1905,27 @@ private theorem clauseDL_ne_parity_of_rho {n : ℕ} (ρ : Fin n → Fin 3)
       by_contra fun hnf => by
         have hfalse := Bool.eq_false_of_not_eq_true hnf
         rcases hprops rule List.mem_cons_self with hlt_v | hkill
-        · have hsdiff : (rhoFree ρ \ clauseXVars rule.1).Nonempty := by
-            by_contra hem
-            rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hem
-            have := Finset.card_le_card hem
-            omega
-          obtain ⟨j, hj⟩ := hsdiff
+        · obtain ⟨j, hj⟩ : (rhoFree ρ \ clauseXVars rule.1).Nonempty :=
+            Finset.nonempty_of_ne_empty fun hem => by
+              have := Finset.card_le_card (Finset.sdiff_eq_empty_iff_subset.1 hem)
+              omega
           obtain ⟨hj_free, hj_not_in⟩ := Finset.mem_sdiff.1 hj
           let x' : Fin n → Bool := Function.update x j (!x j)
           have heval_x' :
               rule.1.eval (fun v => match v with | .x i => x' i | _ => false) = false :=
             Bool.eq_false_iff.2 fun htrue => by
-              obtain ⟨l, hl_mem, hl_eval⟩ := List.any_eq_true.1 htrue
-              obtain ⟨i, hi⟩ := hxvars rule List.mem_cons_self l hl_mem
+              obtain ⟨⟨lv, lb⟩, hl_mem, hl_eval⟩ := List.any_eq_true.1 htrue
+              obtain ⟨i, hi⟩ := hxvars rule List.mem_cons_self (lv, lb) hl_mem
+              dsimp only at hi
+              subst hi
               have hij : i ≠ j := fun h => hj_not_in (by
                 subst h
                 simp only [clauseXVars, List.mem_toFinset, List.mem_filterMap]
-                exact ⟨l, hl_mem, by simp [hi]⟩)
-              have hl_eq : Literal.eval (fun v => match v with | .x i => x' i | _ => false) l =
-                  Literal.eval (fun v => match v with | .x i => x i | _ => false) l := by
-                rcases l with ⟨lv, lb⟩; dsimp only at hi; subst hi; simp [Literal.eval, x', hij]
+                exact ⟨(.x i, lb), hl_mem, rfl⟩)
               have hrule_t :
                   rule.1.eval (fun v => match v with | .x i => x i | _ => false) = true :=
-                List.any_eq_true.2 ⟨l, hl_mem, hl_eq ▸ hl_eval⟩
+                List.any_eq_true.2
+                  ⟨(.x i, lb), hl_mem, by simpa [Literal.eval, x', hij] using hl_eval⟩
               rw [hrule_t] at hfalse
               exact Bool.noConfusion hfalse
           have h0 := heq x hx
@@ -2105,7 +1977,7 @@ theorem qParity_quRes_lowerBound (n s : ℕ) (h : (qParityPCNF n).RefutableInSiz
       | .z => !(Cslib.parity n x)
       | .t k => Cslib.parityOn (Finset.univ.filter fun i : Fin n => i.val < k.val) x
     have hne := hdl_eval (fun v => match v with | .x i => x i | _ => false) τ
-      (fun v hv => by rcases List.mem_ofFn.1 hv with ⟨i, rfl⟩; rfl)
+      (fun _ hv => (List.mem_ofFn.1 hv).elim fun _ h => h ▸ rfl)
       (qParityMatrix_eval_canonical n x)
     change evalClauseDL dl (fun v => match v with | .x i => x i | _ => false) ≠
       !(Cslib.parity n x) at hne
@@ -2147,11 +2019,11 @@ theorem qParity_quRes_lowerBound (n s : ℕ) (h : (qParityPCNF n).RefutableInSiz
       rw [show r = 2 * k from rfl, pow_mul, show (2 ^ 2 : ℕ) = 4 from rfl, ← Nat.mul_assoc,
         ← Nat.mul_pow]
     have hpow9 : 9 ^ k * 3 ^ (n - r) = 3 ^ n := by
-      rw [show 9 ^ k = 3 ^ r from by rw [show r = 2 * k from rfl, pow_mul]; rfl, ← pow_add,
-        Nat.add_sub_of_le hr_le]
+      rw [show 9 ^ k = 3 ^ r from (pow_mul 3 2 k).symm, ← pow_add, Nat.add_sub_of_le hr_le]
     calc 9 * (badUnion dl.rules).card
         ≤ (9 * dl.rules.length) * (2 ^ r * 3 ^ (n - r)) := by
-          rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left 9 (hbad_card dl.rules)
+          rw [Nat.mul_assoc]
+          exact Nat.mul_le_mul_left 9 (hbad_card dl.rules)
       _ ≤ (9 * s) * (2 ^ r * 3 ^ (n - r)) :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 9 (hdl_len.trans hlen))
       _ < 2 ^ k * (2 ^ r * 3 ^ (n - r)) := Nat.mul_lt_mul_of_pos_right hlt' (by positivity)
@@ -2159,13 +2031,11 @@ theorem qParity_quRes_lowerBound (n s : ℕ) (h : (qParityPCNF n).RefutableInSiz
       _ ≤ 9 ^ k * 3 ^ (n - r) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide) k)
       _ = 3 ^ n := hpow9
       _ ≤ 9 * goodFree.card := card_goodFree_bound hn
-  have hsdiff_ne : (goodFree \ badUnion dl.rules).Nonempty := by
-    by_contra hem
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hem
-    have := Finset.card_le_card hem
-    have := Nat.lt_of_mul_lt_mul_left h9bad
-    omega
-  obtain ⟨ρ, hρ⟩ := hsdiff_ne
+  obtain ⟨ρ, hρ⟩ : (goodFree \ badUnion dl.rules).Nonempty :=
+    Finset.nonempty_of_ne_empty fun hem => by
+      have := Finset.card_le_card (Finset.sdiff_eq_empty_iff_subset.1 hem)
+      have := Nat.lt_of_mul_lt_mul_left h9bad
+      omega
   obtain ⟨hρ_good, hρ_not_bad⟩ := Finset.mem_sdiff.1 hρ
   simp only [goodFree, badUnion, Finset.mem_filter, Finset.mem_univ, true_and, not_exists,
     not_and] at hρ_good hρ_not_bad
@@ -2394,24 +2264,19 @@ theorem qDotProductPCNF_eval_false (n : ℕ) :
     rcases hv1 with ⟨i, rfl⟩
     rcases hv2 with ⟨j, hj⟩
     cases hj
-  have hσ₁_x : ∀ i : Fin n, σ₁ (.x i) = α (.x i) := fun i =>
-    updates_map_apply_of_mem hxs_nd (fun _ => false) α (by simp [xs, List.mem_ofFn])
-  have hσ₁_y : ∀ i : Fin n, σ₁ (.y i) = α (.y i) := fun i =>
-    updates_map_apply_of_mem hxs_nd (fun _ => false) α (by simp [xs, List.mem_ofFn])
-  have hx_eq : ∀ i : Fin n, τ (.x i) = α (.x i) := fun i => by
-    have hnot_ts : QDotVar.x i ∉ ts := by simp [ts, List.mem_ofFn]
-    have hnot_z : QDotVar.x i ∉ [.z] := by simp
+  have hσ₁_xy : ∀ v ∈ xs, σ₁ v = α v := fun v hv =>
+    updates_map_apply_of_mem hxs_nd (fun _ => false) α hv
+  have hτ_xy : ∀ v ∈ xs, τ v = α v := fun v hv => by
+    have hnot_ts : v ∉ ts := by
+      simp only [xs, ts, List.mem_append, List.mem_ofFn] at hv ⊢
+      rcases hv with ⟨i, rfl⟩ | ⟨i, rfl⟩ <;> simp
+    have hnot_z : v ∉ [.z] := by
+      simp only [xs, List.mem_append, List.mem_ofFn] at hv
+      rcases hv with ⟨i, rfl⟩ | ⟨i, rfl⟩ <;> simp
     rw [hτ_def, QBF.updates_of_notMem hnot_ts]
     dsimp only [σ₂]
     rw [QBF.updates_of_notMem hnot_z]
-    exact hσ₁_x i
-  have hy_eq : ∀ i : Fin n, τ (.y i) = α (.y i) := fun i => by
-    have hnot_ts : QDotVar.y i ∉ ts := by simp [ts, List.mem_ofFn]
-    have hnot_z : QDotVar.y i ∉ [.z] := by simp
-    rw [hτ_def, QBF.updates_of_notMem hnot_ts]
-    dsimp only [σ₂]
-    rw [QBF.updates_of_notMem hnot_z]
-    exact hσ₁_y i
+    exact hσ₁_xy v hv
   have hz_eq : τ .z = ((fun i => τ (.x i)) ⬝ᵥ (fun i => τ (.y i))) := by
     have hz_not_ts : QDotVar.z ∉ ts := by simp [ts, List.mem_ofFn]
     rw [hτ_def, QBF.updates_of_notMem hz_not_ts, ← hτ_def]
@@ -2419,10 +2284,12 @@ theorem qDotProductPCNF_eval_false (n : ℕ) :
       updates_map_apply_of_mem (List.nodup_singleton _) σ₁ (fun u => S u σ₁) List.mem_cons_self
     rw [hz_σ₂]
     simp only [S, ↓reduceIte]
-    have hfx : (fun i => σ₁ (.x i)) = fun i => τ (.x i) := by
-      funext i; rw [hσ₁_x i, ← hx_eq i]
-    have hfy : (fun i => σ₁ (.y i)) = fun i => τ (.y i) := by
-      funext i; rw [hσ₁_y i, ← hy_eq i]
+    have hfx : (fun i => σ₁ (.x i)) = fun i => τ (.x i) := funext fun i =>
+      (hσ₁_xy _ (by simp [xs, List.mem_ofFn])).trans
+        (hτ_xy _ (by simp [xs, List.mem_ofFn])).symm
+    have hfy : (fun i => σ₁ (.y i)) = fun i => τ (.y i) := funext fun i =>
+      (hσ₁_xy _ (by simp [xs, List.mem_ofFn])).trans
+        (hτ_xy _ (by simp [xs, List.mem_ofFn])).symm
     rw [hfx, hfy]
   have ⟨_, hne⟩ := qDotProductMatrix_eval_eq_true_iff_last n τ hmat
   rw [hz_eq] at hne
@@ -2597,24 +2464,9 @@ private theorem kbkfBlocks_nodup {n : ℕ} {l : List (Fin n)} (hl : l.Nodup) :
         .d a :: .e a :: .x a :: PCNF.prefVarsList (kbkfBlocks rest) := rfl
     rw [hsub]
     refine List.nodup_cons.2 ⟨?_, List.nodup_cons.2 ⟨?_, List.nodup_cons.2 ⟨?_, ih hl.2⟩⟩⟩
-    · simp only [List.mem_cons, mem_kbkfBlocks_prefVars]
-      rintro (h | h | ⟨i, hi, h | h | h⟩)
-      · cases h
-      · cases h
-      · cases h; exact hl.1 hi
-      · cases h
-      · cases h
-    · simp only [List.mem_cons, mem_kbkfBlocks_prefVars]
-      rintro (h | ⟨i, hi, h | h | h⟩)
-      · cases h
-      · cases h
-      · cases h; exact hl.1 hi
-      · cases h
-    · simp only [mem_kbkfBlocks_prefVars]
-      rintro ⟨i, hi, h | h | h⟩
-      · cases h
-      · cases h
-      · cases h; exact hl.1 hi
+    · simp [List.mem_cons, mem_kbkfBlocks_prefVars, hl.1]
+    · simp [List.mem_cons, mem_kbkfBlocks_prefVars, hl.1]
+    · simp [mem_kbkfBlocks_prefVars, hl.1]
 
 /-- Every `KBKF_n` formula is well-formed. -/
 theorem kbkfPCNF_wellFormed (n : ℕ) : (kbkfPCNF n).WellFormed := by
@@ -2698,7 +2550,8 @@ private theorem kbkf_quantOf?_dex {n : ℕ} (i : Fin n) :
       kbkfBlocks l1 ++ [(true, [.d i, .e i]), (false, [.x i])] ++ kbkfBlocks l2 := by
     have hfr : List.finRange n = l1 ++ i :: l2 := by
       have hdrop : (List.finRange n).drop i.val = i :: l2 := by
-        rw [List.drop_eq_getElem_cons (by simp), List.getElem_finRange]; simp [l2]
+        rw [List.drop_eq_getElem_cons (by simp), List.getElem_finRange]
+        simp [l2]
       rw [← hdrop]
       exact (List.take_append_drop i.val (List.finRange n)).symm
     rw [kbkfBlocks, hfr]
@@ -3095,8 +2948,8 @@ private theorem kbkf_deriveDescend {n : ℕ} (hn : 0 < n) (st0 : KBKFProofState 
     obtain ⟨st1, hlen1, ud1, ue1, hud1_mem, hue1_mem, hud1, hue1⟩ := ih (Nat.le_of_succ_le hd)
     let k := n - 1 - (d + 1)
     have hk : k < n - 1 := by omega
-    have hi1 : (⟨k + 1, by omega⟩ : Fin n) = ⟨n - 1 - d, by omega⟩ := by
-      ext; dsimp [k]; omega
+    have hi1 : (⟨k + 1, by omega⟩ : Fin n) = ⟨n - 1 - d, by omega⟩ :=
+      Fin.ext (show k + 1 = n - 1 - d by omega)
     rw [← hi1] at hud1 hue1
     obtain ⟨st2, hlen2, hsub2, ud0, hud0_mem, hud0⟩ :=
       kbkf_deriveStepPair hn st1 hk hud1_mem hue1_mem hud1 hue1 true
@@ -3128,7 +2981,8 @@ theorem kbkf_quRes_upperBound (n : ℕ) (hn : 1 ≤ n) :
   obtain ⟨st4, hlen4, ud0, ue0, hud0_mem, hue0_mem, hud0, hue0⟩ :=
     kbkf_deriveDescend hn0 st3 (hsub3 _ hudLast_mem) hueLast_mem hudLast' hueLast'
       (n - 1) le_rfl
-  have hzero : (⟨n - 1 - (n - 1), by omega⟩ : Fin n) = ⟨0, hn0⟩ := by ext; dsimp; omega
+  have hzero : (⟨n - 1 - (n - 1), by omega⟩ : Fin n) = ⟨0, hn0⟩ :=
+    Fin.ext (show n - 1 - (n - 1) = 0 by omega)
   rw [hzero] at hud0 hue0
   let r0 := kbkfRoot n
   have hr0_mem : r0 ∈ (kbkfPCNF n).matrix := (kbkf_mem_matrix_pos_iff hn0).2 (Or.inl rfl)
@@ -3158,7 +3012,9 @@ theorem kbkf_quRes_upperBound (n : ℕ) (hn : 1 ≤ n) :
     hpf6.resolvent (.e ⟨0, hn0⟩)
       (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hue0_mem)) List.mem_cons_self
       (Or.inl (kbkf_isEx_de false ⟨0, hn0⟩)) hue0.1 he0_in_r1
-      (by change CNF.isTautClause r2 = false; rw [hr2_nil]; simp [CNF.isTautClause])
+      (by
+        change CNF.isTautClause r2 = false
+        simp [hr2_nil, CNF.isTautClause])
   refine ⟨r2 :: r1 :: r0 :: st4.ls, hpf7, ?_, ?_⟩
   · rw [hr2_nil]
     exact List.mem_cons_self
@@ -3178,72 +3034,74 @@ theorem kbkfPCNF_eval_false (n : ℕ) : (kbkfPCNF n).toQBF.eval (fun _ => false)
       simp only [kbkfMatrix, Nat.not_lt_zero, ↓reduceDIte]
     simp [kbkfPCNF, hmat0, CNF.eval, Clause.eval]
 
+private theorem kbkf_exists_x_of_isAll {n : ℕ} {u : KBKFVar n}
+    (hu : (kbkfPCNF n).isAll u = true) : ∃ k : Fin n, u = .x k := by
+  cases u with
+  | d i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).1] at hu
+  | e i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).2.1] at hu
+  | x i => exact ⟨i, rfl⟩
+  | f j => simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f j] at hu
+
 private theorem kbkf_invA {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))}
     (hpf : (kbkfPCNF n).IsProof false ls) :
     ∀ {c : Clause (KBKFVar n)}, c ∈ ls → ∀ (m : Fin n),
       (.f m, true) ∈ c → c = kbkfFClause true m ∨ c = kbkfFClause false m := by
   induction hpf with
-  | nil => intro _ hc; simp at hc
+  | nil =>
+    intro _ hc
+    simp at hc
   | axiom_ _ hc_mat _ ih =>
     intro c hc m hm
     rcases List.mem_cons.1 hc with rfl | hc'
     · rcases (kbkf_mem_matrix_pos_iff hn).1 hc_mat with rfl | ⟨pol, i, rfl⟩ | ⟨pol, rfl⟩ |
         ⟨pol, j, rfl⟩
       · simp [kbkfRoot, hn] at hm
-      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, or_false] at hm
-        rcases hm with h | h | h | h
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_f pol _ _).symm
-        · exact absurd h (by simp)
-        · exact absurd h (by simp)
-        · exact absurd h (by simp)
-      · simp only [kbkfBottom, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-          List.mem_map] at hm
-        rcases hm with (h | h) | ⟨j, _, h⟩
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_f pol _ _).symm
-        · exact absurd h (by simp)
+      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, Prod.mk.injEq, and_true,
+          Bool.true_eq_false, and_false, or_false] at hm
+        rcases hm with h | ⟨h, _⟩
+        · exact absurd h (kbkfDE_ne_f pol _ _).symm
         · cases h
-      · simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false] at hm
-        rcases hm with h | h
-        · cases KBKFVar.f.inj (Prod.mk.inj h).1
+      · simp only [kbkfBottom, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+          List.mem_map, Prod.mk.injEq, and_true] at hm
+        rcases hm with (h | ⟨h, _⟩) | ⟨_, _, _, h⟩
+        · exact absurd h (kbkfDE_ne_f pol _ _).symm
+        · cases h
+        · exact Bool.noConfusion h
+      · simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq,
+          and_true] at hm
+        rcases hm with h | ⟨h, _⟩
+        · cases KBKFVar.f.inj h
           cases pol <;> simp
-        · exact absurd h (by simp)
+        · cases h
     · exact ih hc' m hm
   | resolvent v _ h₁ h₂ hv hv₁ hv₂ _ ih =>
     intro c hc m hm
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hex : (kbkfPCNF n).isEx v = true := by
-        rcases hv with h | ⟨h, -⟩
-        · exact h
-        · simp at h
+    · have hex : (kbkfPCNF n).isEx v = true := hv.resolve_right (by simp)
       rcases Clause.mem_resolvent.1 hm with ⟨hm1, hne1⟩ | ⟨hm2, _⟩
       · rcases ih h₁ m hm1 with hF | hF <;> rw [hF] at hv₁ <;>
-          simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false] at hv₁
-        · rcases hv₁ with h | h
-          · cases Prod.mk.inj h |>.1; exact absurd rfl hne1
-          · cases Prod.mk.inj h |>.1; simp [kbkf_isEx_x] at hex
-        · rcases hv₁ with h | h
-          · cases Prod.mk.inj h |>.1; exact absurd rfl hne1
+          simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hv₁
+        · rcases hv₁ with ⟨rfl, _⟩ | ⟨rfl, _⟩
+          · exact absurd rfl hne1
+          · simp [kbkf_isEx_x] at hex
+        · rcases hv₁ with ⟨rfl, _⟩ | ⟨_, h⟩
+          · exact absurd rfl hne1
           · cases h
       · rcases ih h₂ m hm2 with hF | hF <;> rw [hF] at hv₂ <;>
-          simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false] at hv₂
-        · rcases hv₂ with h | h <;> cases h
-        · rcases hv₂ with h | h
+          simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hv₂
+        · rcases hv₂ with ⟨_, h⟩ | ⟨_, h⟩ <;> cases h
+        · rcases hv₂ with ⟨_, h⟩ | ⟨rfl, _⟩
           · cases h
-          · cases Prod.mk.inj h |>.1; simp [kbkf_isEx_x] at hex
+          · simp [kbkf_isEx_x] at hex
     · exact ih hc' m hm
   | univRed u _ hc_in hu hred ih =>
     intro c hc m hm
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hm' := (List.mem_filter.1 hm).1
-      rcases ih hc_in m hm' with hF | hF <;>
-      · have hlev := hred (KBKFVar.f m, true) (by rw [hF]; simp [kbkfFClause]) (kbkf_isEx_f m)
-        cases u with
-        | d i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).1] at hu
-        | e i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).2.1] at hu
-        | x i =>
-          simp only [kbkf_level_f, kbkf_level_x] at hlev
-          omega
-        | f j => simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f j] at hu
+    · obtain ⟨i, rfl⟩ := kbkf_exists_x_of_isAll hu
+      rcases ih hc_in m (List.mem_filter.1 hm).1 with hF | hF <;>
+      · have hlev := hred (KBKFVar.f m, true) (by simp [hF, kbkfFClause]) (kbkf_isEx_f m)
+        simp only [kbkf_level_f, kbkf_level_x] at hlev
+        omega
     · exact ih hc' m hm
 
 private def kbkfExIdx {n : ℕ} : KBKFVar n → Option ℕ
@@ -3272,7 +3130,9 @@ private theorem kbkf_uniquePosEx {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKF
       (∀ v₁ v₂ a b, kbkfExIdx v₁ = some a → kbkfExIdx v₂ = some b →
         (v₁, true) ∈ c → (v₂, false) ∈ c → a < b) := by
   induction hpf with
-  | nil => intro _ hc; simp at hc
+  | nil =>
+    intro _ hc
+    simp at hc
   | axiom_ _ hc_mat _ ih =>
     intro c hc
     rcases List.mem_cons.1 hc with rfl | hc'
@@ -3289,16 +3149,14 @@ private theorem kbkf_uniquePosEx {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKF
           · simp [kbkfExIdx] at hv
         refine ⟨fun v₁ v₂ hv₁ hv₂ h₁ h₂ => (hpos v₁ hv₁ h₁).trans (hpos v₂ hv₂ h₂).symm,
           fun v₁ v₂ a b ha hb h₁ h₂ => ?_⟩
-        have hv1 := hpos v₁ (by rw [ha]; rfl) h₁
-        rw [hv1, kbkfExIdx_de] at ha
+        rw [hpos v₁ (ha ▸ rfl) h₁, kbkfExIdx_de] at ha
         simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq,
           Bool.false_eq_true, and_false, false_or, and_true] at h₂
-        rcases h₂ with ⟨rfl, _⟩ | rfl | rfl
+        rcases h₂ with ⟨rfl, _⟩ | h₂
         · simp [kbkfExIdx] at hb
-        · simp only [kbkfExIdx, Option.some.injEq] at ha hb
-          omega
-        · simp only [kbkfExIdx, Option.some.injEq] at ha hb
-          omega
+        · rcases h₂ with rfl | rfl <;>
+          · simp only [kbkfExIdx, Option.some.injEq] at ha hb
+            omega
       · have hpos : ∀ v, (kbkfExIdx v).isSome → (v, true) ∈ kbkfBottom pol hn →
             v = kbkfDE pol ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩ := fun v hv hm => by
           simp only [kbkfBottom, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -3309,8 +3167,7 @@ private theorem kbkf_uniquePosEx {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKF
           · exact Bool.noConfusion h
         refine ⟨fun v₁ v₂ hv₁ hv₂ h₁ h₂ => (hpos v₁ hv₁ h₁).trans (hpos v₂ hv₂ h₂).symm,
           fun v₁ v₂ a b ha hb h₁ h₂ => ?_⟩
-        have hv1 := hpos v₁ (by rw [ha]; rfl) h₁
-        rw [hv1, kbkfExIdx_de] at ha
+        rw [hpos v₁ (ha ▸ rfl) h₁, kbkfExIdx_de] at ha
         simp only [kbkfBottom, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
           List.mem_map, Prod.mk.injEq, Bool.false_eq_true, and_false, false_or, and_true] at h₂
         rcases h₂ with ⟨rfl, _⟩ | ⟨j, _, rfl⟩
@@ -3336,8 +3193,8 @@ private theorem kbkf_uniquePosEx {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKF
     rcases List.mem_cons.1 hc with rfl | hc'
     · obtain ⟨ih1u, ih1lt⟩ := ih h₁
       obtain ⟨ih2u, ih2lt⟩ := ih h₂
-      have hpex : (kbkfPCNF n).isEx p = true := hp.elim id fun ⟨h, _⟩ => by simp at h
-      have hpsome : (kbkfExIdx p).isSome := (kbkfExIdx_eq_some_iff_isEx p).2 hpex
+      have hpsome : (kbkfExIdx p).isSome :=
+        (kbkfExIdx_eq_some_iff_isEx p).2 (hp.resolve_right (by simp))
       obtain ⟨rp, hrp⟩ := Option.isSome_iff_exists.1 hpsome
       refine ⟨fun v₁ v₂ hv₁' hv₂' hm₁ hm₂ => ?_, fun v₁ v₂ a b ha hb hm₁ hm₂ => ?_⟩
       · rcases Clause.mem_resolvent.1 hm₁ with ⟨hw1, hne1⟩ | ⟨hm₁', _⟩
@@ -3346,7 +3203,7 @@ private theorem kbkf_uniquePosEx {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKF
           · exact absurd (ih1u v₂ p hv₂' hpsome hw2 hv₁) (fun h => hne2 (by simp [h]))
           · exact ih2u v₁ v₂ hv₁' hv₂' hm₁' hm₂'
       · rcases Clause.mem_resolvent.1 hm₁ with ⟨hw1, hne1⟩ | ⟨hm₁', _⟩
-        · exact absurd (ih1u v₁ p (by rw [ha]; rfl) hpsome hw1 hv₁) (fun h => hne1 (by simp [h]))
+        · exact absurd (ih1u v₁ p (ha ▸ rfl) hpsome hw1 hv₁) (fun h => hne1 (by simp [h]))
         · have h_lt_p : a < rp := ih2lt v₁ p a rp ha hrp hm₁' hv₂
           rcases Clause.mem_resolvent.1 hm₂ with ⟨hm₂1, _⟩ | ⟨hm₂2, _⟩
           · exact lt_trans h_lt_p (ih1lt p v₂ rp b hrp hb hv₁ hm₂1)
@@ -3369,77 +3226,74 @@ private theorem kbkf_hasX_of_posDE {n : ℕ} (hn : 0 < n) {ls : List (Clause (KB
       (∃ w b rw, (w, b) ∈ c ∧ kbkfExIdx w = some rw ∧ i.val < rw) →
       (.x i, pol) ∈ c := by
   induction hpf with
-  | nil => intro _ hc; simp at hc
+  | nil =>
+    intro _ hc
+    simp at hc
   | axiom_ _ hc_mat _ ih =>
     intro c hc pol i hde hex
     rcases List.mem_cons.1 hc with rfl | hc'
     · rcases (kbkf_mem_matrix_pos_iff hn).1 hc_mat with rfl | ⟨pol', k, rfl⟩ | ⟨pol', rfl⟩ |
         ⟨pol', j, rfl⟩
       · simp [kbkfRoot, hn] at hde
-      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, or_false] at hde
-        rcases hde with h | h | h | h
-        · obtain ⟨rfl, hk⟩ := kbkfDE_eq_iff.1 (Prod.mk.inj h).1
+      · simp only [kbkfTrans, List.mem_cons, List.not_mem_nil, Prod.mk.injEq, and_true,
+          Bool.true_eq_false, and_false, or_false] at hde
+        rcases hde with h | ⟨h, _⟩
+        · obtain ⟨rfl, hk⟩ := kbkfDE_eq_iff.1 h
           rw [hk]
           simp [kbkfTrans]
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_x pol _ _)
-        · exact Bool.noConfusion (Prod.mk.inj h).2
-        · exact Bool.noConfusion (Prod.mk.inj h).2
+        · exact absurd h (kbkfDE_ne_x pol _ _)
       · simp only [kbkfBottom, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-          List.mem_map] at hde
-        rcases hde with (h | h) | ⟨j, _, h⟩
-        · obtain ⟨rfl, hlast⟩ := kbkfDE_eq_iff.1 (Prod.mk.inj h).1
+          List.mem_map, Prod.mk.injEq, and_true] at hde
+        rcases hde with (h | ⟨h, _⟩) | ⟨_, _, _, h⟩
+        · obtain ⟨rfl, hlast⟩ := kbkfDE_eq_iff.1 h
           rw [hlast]
           simp [kbkfBottom]
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_x pol _ _)
-        · exact Bool.noConfusion (Prod.mk.inj h).2
-      · simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false] at hde
-        rcases hde with h | h
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_f pol _ _)
-        · exact absurd (Prod.mk.inj h).1 (kbkfDE_ne_x pol _ _)
+        · exact absurd h (kbkfDE_ne_x pol _ _)
+        · exact Bool.noConfusion h
+      · simp only [kbkfFClause, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq,
+          and_true] at hde
+        rcases hde with h | ⟨h, _⟩
+        · exact absurd h (kbkfDE_ne_f pol _ _)
+        · exact absurd h (kbkfDE_ne_x pol _ _)
     · exact ih hc' pol i hde hex
   | resolvent p h0 h₁ h₂ hp hv₁ hv₂ _ ih =>
     intro c hc pol i hde hex
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hpex : (kbkfPCNF n).isEx p = true := by
-        rcases hp with h | ⟨h, -⟩
-        · exact h
-        · simp at h
-      have hpsome : (kbkfExIdx p).isSome := (kbkfExIdx_eq_some_iff_isEx p).2 hpex
+    · have hpsome : (kbkfExIdx p).isSome :=
+        (kbkfExIdx_eq_some_iff_isEx p).2 (hp.resolve_right (by simp))
       obtain ⟨rp, hrp⟩ := Option.isSome_iff_exists.1 hpsome
       have hde_val : kbkfExIdx (kbkfDE pol i) = some i.val := kbkfExIdx_de pol i
-      have hde_some : (kbkfExIdx (kbkfDE pol i)).isSome := by simp [hde_val]
       rcases Clause.mem_resolvent.1 hde with ⟨hde1, hne1⟩ | ⟨hde2, _⟩
-      · have heq := (kbkf_uniquePosEx hn h0 h₁).1 _ p hde_some hpsome hde1 hv₁
-        rw [heq] at hne1
-        exact absurd rfl hne1
-      · have hlt : i.val < rp := (kbkf_uniquePosEx hn h0 h₂).2 _ p i.val rp hde_val hrp hde2 hv₂
-        have hx2 : (KBKFVar.x i, pol) ∈ _ := ih h₂ pol i hde2 ⟨p, false, rp, hv₂, hrp, hlt⟩
-        have hne : (KBKFVar.x i, pol) ≠ (p, false) := by
-          intro h
-          cases Prod.mk.inj h |>.1
-          simp [kbkfExIdx] at hrp
-        exact Clause.mem_resolvent.2 (Or.inr ⟨hx2, hne⟩)
+      · exact absurd ((kbkf_uniquePosEx hn h0 h₁).1 _ p (by simp [hde_val]) hpsome hde1 hv₁)
+          (fun h => hne1 (by simp [h]))
+      · have hlt := (kbkf_uniquePosEx hn h0 h₂).2 _ p i.val rp hde_val hrp hde2 hv₂
+        refine Clause.mem_resolvent.2 (Or.inr ⟨ih h₂ pol i hde2 ⟨p, false, rp, hv₂, hrp, hlt⟩,
+          fun h => ?_⟩)
+        cases (Prod.mk.inj h).1
+        simp [kbkfExIdx] at hrp
     · exact ih hc' pol i hde hex
   | univRed u _ hc_in hu hred ih =>
     intro c hc pol i hde hex
     rcases List.mem_cons.1 hc with rfl | hc'
     · obtain ⟨w, b, rw, hw_mem, hrw, hlt⟩ := hex
-      have hde' := (List.mem_filter.1 hde).1
-      have hw' := (List.mem_filter.1 hw_mem).1
-      have hx' : (KBKFVar.x i, pol) ∈ _ := ih hc_in pol i hde' ⟨w, b, rw, hw', hrw, hlt⟩
-      refine List.mem_filter.2 ⟨hx', decide_eq_true ?_⟩
-      intro hux
-      dsimp at hux
+      refine List.mem_filter.2 ⟨ih hc_in pol i (List.mem_filter.1 hde).1
+        ⟨w, b, rw, (List.mem_filter.1 hw_mem).1, hrw, hlt⟩, decide_eq_true fun hux => ?_⟩
+      change KBKFVar.x i = u at hux
       subst hux
-      have hwex : (kbkfPCNF n).isEx w = true :=
-        (kbkfExIdx_eq_some_iff_isEx w).1 (Option.isSome_iff_exists.2 ⟨rw, hrw⟩)
-      have hlev := hred (w, b) hw' hwex
+      have hlev := hred (w, b) (List.mem_filter.1 hw_mem).1
+        ((kbkfExIdx_eq_some_iff_isEx w).1 (Option.isSome_iff_exists.2 ⟨rw, hrw⟩))
       rw [kbkf_level_x] at hlev
       cases w with
-      | d j => have := Option.some.inj hrw; rw [kbkf_level_d] at hlev; omega
-      | e j => have := Option.some.inj hrw; rw [kbkf_level_e] at hlev; omega
+      | d j =>
+        simp only [kbkfExIdx, Option.some.injEq, kbkf_level_d] at hrw hlev
+        omega
+      | e j =>
+        simp only [kbkfExIdx, Option.some.injEq, kbkf_level_e] at hrw hlev
+        omega
       | x j => simp [kbkfExIdx] at hrw
-      | f j => have := Option.some.inj hrw; rw [kbkf_level_f] at hlev; omega
+      | f j =>
+        simp only [kbkfExIdx, Option.some.injEq, kbkf_level_f] at hrw hlev
+        omega
     · exact ih hc' pol i hde hex
 
 private theorem kbkf_absurd_taut {V : Type*} [DecidableEq V] {c : Clause V}
@@ -3456,9 +3310,9 @@ private def KBKFInvBCond {n : ℕ} (hn : 0 < n) (c : Clause (KBKFVar n)) : Prop 
   ∃ m : Fin n, (.f m, false) ∈ c
 
 private def KBKFInvBOut {n : ℕ} (j : Fin (n - 1)) (c : Clause (KBKFVar n)) : Prop :=
-  (.f ⟨j.val, by have := j.isLt; omega⟩, false) ∈ c ∨
-  (.x ⟨j.val, by have := j.isLt; omega⟩, true) ∈ c ∨
-  (.x ⟨j.val, by have := j.isLt; omega⟩, false) ∈ c
+  (.f ⟨j.val, by omega⟩, false) ∈ c ∨
+  (.x ⟨j.val, by omega⟩, true) ∈ c ∨
+  (.x ⟨j.val, by omega⟩, false) ∈ c
 
 private theorem kbkf_invB_axiom {n : ℕ} (hn : 0 < n) {c : Clause (KBKFVar n)}
     (hc : c ∈ (kbkfPCNF n).matrix) (hcond : KBKFInvBCond hn c) (j : Fin (n - 1)) :
@@ -3491,91 +3345,90 @@ private theorem kbkf_invB {n : ℕ} (hn : 0 < n) {ls : List (Clause (KBKFVar n))
     ∀ {c : Clause (KBKFVar n)}, c ∈ ls → KBKFInvBCond hn c →
       (∀ m : Fin n, (.f m, true) ∉ c) → ∀ j : Fin (n - 1), KBKFInvBOut j c := by
   let last : Fin n := ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩
+  have impOut {j : Fin (n - 1)} {c₁ c₂ : Clause (KBKFVar n)} (h : KBKFInvBOut j c₁)
+      (hf : ∀ {l}, l ∈ c₁ → (l.1 = .f ⟨j.val, by omega⟩ ∨ l.1 = .x ⟨j.val, by omega⟩) → l ∈ c₂) :
+      KBKFInvBOut j c₂ :=
+    h.imp (fun hm => hf hm (Or.inl rfl))
+      (Or.imp (fun hm => hf hm (Or.inr rfl)) (fun hm => hf hm (Or.inr rfl)))
   induction hpf with
-  | nil => intro _ hc; simp at hc
+  | nil => exact fun hc => by simp at hc
   | axiom_ _ hc_mat _ ih =>
-    intro c hc hcond hnoF j
-    rcases List.mem_cons.1 hc with rfl | hc'
-    · exact kbkf_invB_axiom hn hc_mat hcond j
-    · exact ih hc' hcond hnoF j
+    exact fun hc hcond hnoF j => (List.mem_cons.1 hc).elim
+      (fun h => h ▸ kbkf_invB_axiom hn hc_mat (h ▸ hcond) j) (fun hc' => ih hc' hcond hnoF j)
   | @resolvent ls' c₁ c₂ p h0 h₁ h₂ hp hv₁ hv₂ _ ih =>
     intro c hc hcond hnoF j
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hpex : (kbkfPCNF n).isEx p = true := hp.elim id fun ⟨h, _⟩ => by simp at h
-      have hpsome : (kbkfExIdx p).isSome := (kbkfExIdx_eq_some_iff_isEx p).2 hpex
+    · have hpsome : (kbkfExIdx p).isSome :=
+        (kbkfExIdx_eq_some_iff_isEx p).2 (hp.resolve_right (by simp))
       have hlift_de (hnotf : ∀ m : Fin n, p ≠ .f m) (hnotx : ∀ i : Fin n, p ≠ .x i) :
           KBKFInvBOut j (c₁.resolvent c₂ p) := by
         have lift {c' : Clause (KBKFVar n)} (hc' : c' ∈ ls')
             (hkeep : ∀ l ∈ c', l.1 ≠ p → l ∈ c₁.resolvent c₂ p) (hcond' : KBKFInvBCond hn c') :=
-          (ih hc' hcond' (fun m hm => hnoF m (hkeep _ hm (hnotf m).symm)) j).imp
-            (fun hf => hkeep _ hf (hnotf _).symm)
-            (Or.imp (fun hxt => hkeep _ hxt (hnotx _).symm) (fun hxf => hkeep _ hxf (hnotx _).symm))
-        have hk1 : ∀ l ∈ c₁, l.1 ≠ p → l ∈ c₁.resolvent c₂ p :=
-          fun _ hl hne => Clause.mem_resolvent.2 (Or.inl ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)
+          impOut (ih hc' hcond' (fun m hm => hnoF m (hkeep _ hm (hnotf m).symm)) j)
+            fun hm hv => hkeep _ hm (hv.elim (· ▸ (hnotf _).symm) (· ▸ (hnotx _).symm))
         have hk2 : ∀ l ∈ c₂, l.1 ≠ p → l ∈ c₁.resolvent c₂ p :=
           fun _ hl hne => Clause.mem_resolvent.2 (Or.inr ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)
+        have hde1 {v : KBKFVar n} (hv : (kbkfExIdx v).isSome) (h1 : (v, true) ∈ c₁)
+            (hne1 : (v, true) ≠ (p, true)) : False :=
+          absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 v p hv hpsome h1 hv₁)) hne1
         rcases hcond with h | h | ⟨m, h⟩
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, hne1⟩ | ⟨h2, _⟩
-          · exact absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 (.d last) p
-              (by simp [kbkfExIdx]) hpsome h1 hv₁)) hne1
-          · exact lift h₂ hk2 (Or.inl h2)
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, hne1⟩ | ⟨h2, _⟩
-          · exact absurd (congrArg (·, true) ((kbkf_uniquePosEx hn h0 h₁).1 (.e last) p
-              (by simp [kbkfExIdx]) hpsome h1 hv₁)) hne1
-          · exact lift h₂ hk2 (Or.inr (Or.inl h2))
-        · rcases Clause.mem_resolvent.1 h with ⟨h1, _⟩ | ⟨h2, _⟩
-          · exact lift h₁ hk1 (Or.inr (Or.inr ⟨m, h1⟩))
-          · exact lift h₂ hk2 (Or.inr (Or.inr ⟨m, h2⟩))
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, hne1⟩ => (hde1 (by simp [kbkfExIdx]) h1 hne1).elim)
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inl h2)
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, hne1⟩ => (hde1 (by simp [kbkfExIdx]) h1 hne1).elim)
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inr (Or.inl h2))
+        · exact (Clause.mem_resolvent.1 h).elim
+            (fun ⟨h1, _⟩ => lift h₁ (fun _ hl hne => Clause.mem_resolvent.2
+              (Or.inl ⟨hl, fun h => hne (Prod.mk.inj h).1⟩)) (Or.inr (Or.inr ⟨m, h1⟩)))
+            fun ⟨h2, _⟩ => lift h₂ hk2 (Or.inr (Or.inr ⟨m, h2⟩))
       cases p with
       | f m₀ =>
         have hc1F := kbkf_invA hn h0 h₁ m₀ hv₁
-        by_cases hjm : (⟨j.val, by have := j.isLt; omega⟩ : Fin n) = m₀
+        by_cases hjm : (⟨j.val, by omega⟩ : Fin n) = m₀
         · rcases hc1F with hF | hF
           · exact Or.inr (Or.inl (Clause.mem_resolvent.2
-              (Or.inl ⟨by rw [hF, hjm]; simp [kbkfFClause], by simp⟩)))
+              (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩)))
           · exact Or.inr (Or.inr (Clause.mem_resolvent.2
-              (Or.inl ⟨by rw [hF, hjm]; simp [kbkfFClause], by simp⟩)))
-        · have hnot1 : ∀ {l : Literal (KBKFVar n)},
-              (l = (.d last, true) ∨ l = (.e last, true) ∨ ∃ m, l = (.f m, false)) → l ∉ c₁ := by
-            rintro l hl hm
-            rcases hc1F with hF | hF <;> rw [hF] at hm <;>
-              rcases hl with rfl | rfl | ⟨m, rfl⟩ <;> simp [kbkfFClause] at hm
-          have hcond2 : KBKFInvBCond hn c₂ :=
-            hcond.imp (fun h => (Clause.mem_resolvent.1 h).elim
-                (fun ⟨h1, _⟩ => absurd h1 (hnot1 (Or.inl rfl))) And.left)
-              (Or.imp (fun h => (Clause.mem_resolvent.1 h).elim
-                  (fun ⟨h1, _⟩ => absurd h1 (hnot1 (Or.inr (Or.inl rfl)))) And.left)
-                fun ⟨m, h⟩ => ⟨m, (Clause.mem_resolvent.1 h).elim
-                  (fun ⟨h1, _⟩ => absurd h1 (hnot1 (Or.inr (Or.inr ⟨m, rfl⟩)))) And.left⟩)
-          exact (ih h₂ hcond2
-            (fun m hm => hnoF m (Clause.mem_resolvent.2 (Or.inr ⟨hm, by simp⟩))) j).imp
-            (fun hf => Clause.mem_resolvent.2 (Or.inr ⟨hf, by simp [hjm]⟩))
-            (Or.imp (fun hxt => Clause.mem_resolvent.2 (Or.inr ⟨hxt, by simp⟩))
-              (fun hxf => Clause.mem_resolvent.2 (Or.inr ⟨hxf, by simp⟩)))
-      | x r => simp [kbkf_isEx_x] at hpex
+              (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩)))
+        · have hmem2 {l : Literal (KBKFVar n)} (h1 : l ≠ (.f m₀, true)) (h2 : l.1 ≠ .x m₀)
+              (hm : l ∈ c₁.resolvent c₂ (.f m₀)) : l ∈ c₂ :=
+            (Clause.mem_resolvent.1 hm).elim (fun ⟨hm1, _⟩ => by
+              rcases hc1F with hF | hF <;> simp only [hF, kbkfFClause, List.mem_cons,
+                List.not_mem_nil, or_false] at hm1 <;>
+                rcases hm1 with rfl | rfl <;> first | exact absurd rfl h1 | exact absurd rfl h2)
+              And.left
+          exact impOut (ih h₂
+            (hcond.imp (hmem2 (by simp) (by simp))
+              (Or.imp (hmem2 (by simp) (by simp)) fun ⟨m, h⟩ => ⟨m, hmem2 (by simp) (by simp) h⟩))
+            (fun m hm => hnoF m (Clause.mem_resolvent.2 (Or.inr ⟨hm, by simp⟩))) j)
+            fun {l} hm hv => Clause.mem_resolvent.2 (Or.inr ⟨hm, fun heq => by
+              have hv' : l.1 = .f m₀ := congrArg Prod.fst heq
+              rcases hv with h | h <;> simp [h, hjm] at hv'⟩)
+      | x r => simp [kbkfExIdx] at hpsome
       | d r | e r => exact hlift_de (by simp) (by simp)
     · exact ih hc' hcond hnoF j
   | univRed u _ hc_in hu hred ih =>
     intro c hc hcond hnoF j
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hne_u : u ≠ KBKFVar.x ⟨j.val, by have := j.isLt; omega⟩ := fun hu_eq => by
-        rw [hu_eq] at hred
-        have hj_lt := j.isLt
-        rcases hcond with h | h | ⟨m, h⟩
-        · have hlev := hred (.d last, true) (List.mem_filter.1 h).1 (kbkf_isEx_d last)
-          simp only [kbkf_level_d, kbkf_level_x, last] at hlev; omega
-        · have hlev := hred (.e last, true) (List.mem_filter.1 h).1 (kbkf_isEx_e last)
-          simp only [kbkf_level_e, kbkf_level_x, last] at hlev; omega
-        · have hlev := hred (.f m, false) (List.mem_filter.1 h).1 (kbkf_isEx_f m)
-          simp only [kbkf_level_f, kbkf_level_x] at hlev; omega
-      have hnot_f : ∀ m : Fin n, KBKFVar.f m ≠ u := fun m h => by
-        rw [← h] at hu; simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f m] at hu
-      exact (ih hc_in (hcond.imp (fun h => (List.mem_filter.1 h).1)
-          (Or.imp (fun h => (List.mem_filter.1 h).1) fun ⟨m, h⟩ => ⟨m, (List.mem_filter.1 h).1⟩))
-          (fun m hm => hnoF m (List.mem_filter.2 ⟨hm, decide_eq_true (hnot_f m)⟩)) j).imp
-        (fun hf => List.mem_filter.2 ⟨hf, decide_eq_true (hnot_f _)⟩)
-        (Or.imp (fun hxt => List.mem_filter.2 ⟨hxt, decide_eq_true hne_u.symm⟩)
-          (fun hxf => List.mem_filter.2 ⟨hxf, decide_eq_true hne_u.symm⟩))
+    · obtain ⟨k, rfl⟩ := kbkf_exists_x_of_isAll hu
+      have hne_k : k ≠ ⟨j.val, by omega⟩ := fun hk => by
+        subst hk
+        rcases hcond with h | h | ⟨m, h⟩ <;>
+          (have hlev := hred _ (List.mem_filter.1 h).1
+             (by first | exact kbkf_isEx_d last | exact kbkf_isEx_e last | exact kbkf_isEx_f m)
+           first
+             | rw [kbkf_level_d, kbkf_level_x] at hlev
+             | rw [kbkf_level_e, kbkf_level_x] at hlev
+             | rw [kbkf_level_f, kbkf_level_x] at hlev
+           dsimp only at hlev
+           omega)
+      exact impOut (ih hc_in
+          (hcond.imp (fun h => (List.mem_filter.1 h).1)
+            (Or.imp (fun h => (List.mem_filter.1 h).1) fun ⟨m, h⟩ => ⟨m, (List.mem_filter.1 h).1⟩))
+          (fun m hm => hnoF m (List.mem_filter.2 ⟨hm, by simp⟩)) j)
+        fun hm hv => List.mem_filter.2 ⟨hm, decide_eq_true
+          (hv.elim (fun h => by simp [h]) (fun h => by simp [h, hne_k.symm]))⟩
     · exact ih hc' hcond hnoF j
 
 private def kbkfGoodDE {n : ℕ} (w : Fin (n - 1) → Bool) (i : Fin (n - 1)) : KBKFVar n :=
@@ -3620,12 +3473,7 @@ private theorem kbkfFrontierTail_univRed {n : ℕ} {hn : 0 < n} {w : Fin (n - 1)
       (kbkfPCNF n).level l.1 < (kbkfPCNF n).level u)
     (htail : kbkfFrontierTail hn w start c) :
     kbkfFrontierTail hn w start (c.filter fun l => decide (l.1 ≠ u)) := by
-  obtain ⟨k, rfl⟩ : ∃ k : Fin n, u = .x k := by
-    cases u with
-    | d i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).1] at hu
-    | e i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).2.1] at hu
-    | x i => exact ⟨i, rfl⟩
-    | f j => simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f j] at hu
+  obtain ⟨k, rfl⟩ := kbkf_exists_x_of_isAll hu
   rcases htail with ⟨i, hsi, hgi, hseg⟩ | ⟨hd, he, hseg⟩ | ⟨pol, hde, hx, ⟨m, hm⟩, hseg⟩
   · have hlev := hred (kbkfGoodDE w i, false) hgi (kbkf_isEx_de (w i) ⟨i.val, by omega⟩)
     simp only [kbkfGoodDE, kbkf_level_de, kbkf_level_x] at hlev
@@ -3804,10 +3652,8 @@ private theorem kbkf_frontier_resolvent_f {n : ℕ} (hn : 0 < n)
         intro j
         by_cases hjm : (⟨j.val, by omega⟩ : Fin n) = m₀
         · rcases hc1F with hF | hF
-          · left; refine Clause.mem_resolvent.2 (Or.inl ⟨?_, by simp⟩)
-            rw [hF, hjm]; simp [kbkfFClause]
-          · right; refine Clause.mem_resolvent.2 (Or.inl ⟨?_, by simp⟩)
-            rw [hF, hjm]; simp [kbkfFClause]
+          · exact Or.inl (Clause.mem_resolvent.2 (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩))
+          · exact Or.inr (Clause.mem_resolvent.2 (Or.inl ⟨by simp [hF, hjm, kbkfFClause], by simp⟩))
         · rcases hinv2 j with hf | hxt | hxf
           · exact absurd hf (hexOther ⟨j.val, by omega⟩ hjm)
           · exact Or.inl (Clause.mem_resolvent.2 (Or.inr ⟨hxt, by simp⟩))
@@ -3851,10 +3697,9 @@ private theorem kbkf_frontier_resolvent_step {n : ℕ} (hn : 0 < n)
       kbkfHasBadLT w start (c₁.resolvent c₂ p) := by
   let last : Fin n := ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩
   let c := c₁.resolvent c₂ p
-  have keepX2 : ∀ {j : Fin (n - 1)} {b : Bool}, (.x ⟨j.val, by omega⟩, b) ∈ c₂ →
-      (.x ⟨j.val, by omega⟩, b) ∈ c := by
-    intro j b hj
-    refine Clause.mem_resolvent.2 (Or.inr ⟨hj, fun h => ?_⟩)
+  have keepX2 : ∀ {k : Fin n} {b : Bool}, (.x k, b) ∈ c₂ → (.x k, b) ∈ c := by
+    intro k b hk
+    refine Clause.mem_resolvent.2 (Or.inr ⟨hk, fun h => ?_⟩)
     cases (Prod.mk.inj h).1
     simp [kbkf_isEx_x] at hpex
   have keepX1 : ∀ {j : Fin (n - 1)} {b : Bool}, (.x ⟨j.val, by omega⟩, b) ∈ c₁ →
@@ -3898,8 +3743,7 @@ private theorem kbkf_frontier_resolvent_step {n : ℕ} (hn : 0 < n)
           (Or.inr (Or.inr ⟨pol', hde', hx', ⟨m', hm'⟩, hseg'⟩))
       · exact Or.inl (Or.inr (Or.inr ⟨pol',
           Clause.mem_resolvent.2 (Or.inr ⟨hde', fun h => hpde (Prod.mk.inj h).1.symm⟩),
-          Clause.mem_resolvent.2 (Or.inr ⟨hx', fun h => by
-            cases (Prod.mk.inj h).1; simp [kbkf_isEx_x] at hpex⟩),
+          keepX2 hx',
           ⟨m', Clause.mem_resolvent.2 (Or.inr ⟨hm', fun h => hpfm (Prod.mk.inj h).1.symm⟩)⟩,
           fun j haj hjn => keepX2 (hseg' j haj hjn)⟩))
 
@@ -4006,8 +3850,14 @@ private theorem kbkf_rInv_aux {n : ℕ} (hn2 : 2 ≤ n) (w : Fin (n - 1) → Boo
       kbkfFrontierTail (Nat.lt_of_lt_of_le zero_lt_two hn2) w 0 c := by
   have hn : 0 < n := Nat.lt_of_lt_of_le zero_lt_two hn2
   let last : Fin n := ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩
+  have hno_tail : ∀ {a : Clause (KBKFVar n)} {ls' : List (Clause (KBKFVar n))},
+      (¬ ∃ c ∈ a :: ls', ∀ j : Fin (n - 1), (.x ⟨j.val, by omega⟩, w j) ∈ c) →
+      ¬ ∃ c ∈ ls', ∀ j : Fin (n - 1), (.x ⟨j.val, by omega⟩, w j) ∈ c :=
+    fun h ⟨x, hx, hall⟩ => h ⟨x, List.mem_cons_of_mem _ hx, hall⟩
   induction hpf with
-  | nil => intro _ hc; simp at hc
+  | nil =>
+    intro _ hc
+    simp at hc
   | axiom_ _ hc_mat _ ih =>
     intro c hc hnopos
     rcases List.mem_cons.1 hc with rfl | hc'
@@ -4016,48 +3866,39 @@ private theorem kbkf_rInv_aux {n : ℕ} (hn2 : 2 ≤ n) (w : Fin (n - 1) → Boo
       · let i0 : Fin (n - 1) := ⟨0, by omega⟩
         have hmem0 : (kbkfGoodDE w i0, false) ∈ kbkfRoot n := by
           cases hw0 : w i0 <;> simp [kbkfGoodDE, kbkfDE, hw0, kbkfRoot, hn, i0]
-        exact Or.inl ⟨i0, le_rfl, hmem0, fun j _ hj0 => by dsimp [i0] at hj0; omega⟩
+        exact Or.inl ⟨i0, le_rfl, hmem0, fun _ _ hj0 => absurd hj0 (Nat.not_lt_zero _)⟩
       · exact absurd (hnopos (kbkfDE pol ⟨i.val, by omega⟩)
           (by simp [kbkfExIdx_de]) (by simp [kbkfTrans])) False.elim
       · exact absurd (hnopos (kbkfDE pol last)
           (by simp [kbkfExIdx_de]) (by simp [kbkfBottom, last])) False.elim
       · exact absurd (hnopos (.f j) (by simp [kbkfExIdx]) (by simp [kbkfFClause])) False.elim
-    · exact ih (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) c hc' hnopos
+    · exact ih (hno_tail hno) c hc' hnopos
   | resolvent p h0 h₁ h₂ hp hv₁ hv₂ hnt ih =>
     intro c hc hnopos
     rcases List.mem_cons.1 hc with rfl | hc'
-    · have hpex : (kbkfPCNF n).isEx p = true := by
-        rcases hp with h | ⟨h, -⟩
-        · exact h
-        · simp at h
+    · have hpex : (kbkfPCNF n).isEx p = true := hp.resolve_right (by simp)
       have hpf_cur : (kbkfPCNF n).IsProof false (_ :: _) :=
         h0.resolvent p h₁ h₂ hp hv₁ hv₂ hnt
       have hres := kbkf_frontier_resolvent_step hn hpf_cur hno (List.mem_cons_of_mem _ h₁)
         (List.mem_cons_of_mem _ h₂) hpex hv₁ hv₂ hnt List.mem_cons_self
-        (ih (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) _ h₂ fun v hv hv2 =>
+        (ih (hno_tail hno) _ h₂ fun v hv hv2 =>
           hnopos v hv (Clause.mem_resolvent.2 (Or.inr ⟨hv2, by simp⟩))) fun i _ hpi => by
             subst hpi
-            exact kbkf_strongGood_aux hn2 w (n - 1) i (Nat.sub_le _ _) h0
-              (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) _ h₁ hv₁
+            exact kbkf_strongGood_aux hn2 w (n - 1) i (Nat.sub_le _ _) h0 (hno_tail hno) _ h₁ hv₁
       rcases hres with htail | ⟨j, hj0, _⟩
       · exact htail
       · exact absurd hj0 (Nat.not_lt_zero _)
-    · exact ih (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) c hc' hnopos
+    · exact ih (hno_tail hno) c hc' hnopos
   | univRed u _ hc_in hu hred ih =>
     intro c hc hnopos
     rcases List.mem_cons.1 hc with rfl | hc'
-    · refine kbkfFrontierTail_univRed hu hred (ih (fun ⟨x, hx, hall⟩ =>
-          hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) _ hc_in fun v hv hvc => ?_)
-      refine hnopos v hv (List.mem_filter.2 ⟨hvc, decide_eq_true ?_⟩)
-      intro hvu
-      change v = u at hvu
-      rw [← hvu] at hu
-      cases v with
-      | d i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).1] at hu
-      | e i => simp [PCNF.isAll, kbkfPCNF, (kbkf_quantOf?_dex i).2.1] at hu
-      | x i => simp [kbkfExIdx] at hv
-      | f j => simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f j] at hu
-    · exact ih (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) c hc' hnopos
+    · obtain ⟨k, rfl⟩ := kbkf_exists_x_of_isAll hu
+      refine kbkfFrontierTail_univRed hu hred (ih (hno_tail hno) _ hc_in fun v hv hvc => ?_)
+      refine hnopos v hv (List.mem_filter.2 ⟨hvc, decide_eq_true fun hvu => ?_⟩)
+      change v = .x k at hvu
+      subst hvu
+      simp [kbkfExIdx] at hv
+    · exact ih (hno_tail hno) c hc' hnopos
 
 /-- Every `Q-Resolution` refutation of `KBKF_n` has size at least `2 ^ (n - 1)`. -/
 theorem kbkf_qRes_lowerBound (n s : ℕ)
@@ -4095,7 +3936,7 @@ theorem kbkf_qRes_lowerBound (n s : ℕ)
   · have hpow : 2 ^ (n - 1) = 1 := by
       have : n - 1 = 0 := by omega
       rw [this, pow_zero]
-    have hpos : 0 < ls.length := List.length_pos_of_ne_nil (by intro h0; subst h0; simp at hnil)
+    have hpos : 0 < ls.length := List.length_pos_of_mem hnil
     rw [hpow]
     exact (Nat.succ_le_of_lt hpos).trans hlen
 
