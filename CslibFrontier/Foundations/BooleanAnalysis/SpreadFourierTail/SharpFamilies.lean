@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Peeling
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -16,10 +17,11 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Sharp Spread Families, Matching Floors, and `PR-1` / `PR-2` Certified Witnesses
+# Sharp Spread Families, Matching Floors, and Certified Witnesses
 
 Constructs explicit `SpreadFamily` instances witnessing tightness of the bounds in
-`CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail` and certifying the concrete
+`CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail` and
+`CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Peeling`, certifying concrete
 numerical separations across `q = 1/2`, `q ≪ 1/2`, and `q > 1/2`:
 
 1. **Complete bipartite family `K_{r,r}` (`bipartiteFamily`):**
@@ -34,17 +36,19 @@ numerical separations across `q = 1/2`, `q ≪ 1/2`, and `q > 1/2`:
    probability between `1[normalizedEval ≥ 1]` and `1[fourierLow ≥ 1]` equals
    `matchingDisagreeCountN M / 4 ^ M`, certifying `11 / 64` (`M = 4`), `3001 / 16384` (`M = 8`),
    `3141419 / 16777216` (`M = 12`), and `203307177 / 1073741824` (`M = 16`).
-3. **`PR-1` direct 2-line Bonami–Beckner vs. peeling & sub-`C_0` thresholds
-   (`directBBSum_k66_and_sub_c0_witnesses`):**
-   `m = 1` (`1 / 36`) and `m = 2` (`peelOp = 505 / 46656 < 1 / 16 = directBBSum^2`), plus strict
-   `< 2^{-k}` thresholds at `C = (5, 16 / 5, 12 / 5, 2)` for `w = 4, m = 2`.
-4. **`PR-2` biased `L² → L^{2m}` non-deflation & monotone `q = 9/10` sharpness:**
-   Proves `f_spread = (1 / r) ∑ ξ_i^{(q)}` and `f_dict = (1 / √r) ξ_1^{(q)}` share identical
-   `L²` norm `u_q / r` under `productBerPMF` while `𝔼[f_dict^{2m}]` strictly exceeds
+3. **Direct 2-line Bonami–Beckner vs. peeling & width-4 `< 2^{-k}` witnesses
+   (`directBBSum_k66_witnesses`):**
+   Certifies `K_{6,6}` at `m = 1` (`1 / 36`) and `m = 2` (`peelOp = 505 / 46656` vs.
+   `directBBSum^2 = 1 / 16`), plus width-4 `< 2^{-k}` thresholds at `C = (5, 16 / 5, 12 / 5, 2)`
+   for `m = 2`.
+4. **Biased `L² → L^{2m}` non-deflation & monotone `q = 9/10` sharpness:**
+   Proves `f_spread = (1 / r) ∑ ξ_i^{(q)}` and `f_dict = (1 / √r) ξ_0^{(q)}` share identical
+   squared `L²` norm `u_q / r` under `productBerPMF` while `𝔼[f_dict^{2m}]` strictly exceeds
    `peelOp 1 1 (u_q / r) (u_q / r) (2m) 0 0` by `> 4x` (`q = 1/10, r = 100, m = 4`) and `> 19x`
-   (`q = 1/20, r = 200, m = 3`) (`biased_l2_separation_witnesses`), and certifies the `q = 9/10`
-   monotone dictator refutation `73 / 729 > 28 / 729` vs. `≤ 4 / 27`
-   (`monotone_dictator_q_nine_tenths`).
+   (`q = 1/20, r = 200, m = 3`) (`biased_l2_separation_witnesses`) — identical squared `L²` norm
+   does not control `2m`-th moments because the dictator singleton `(1 / √r) ξ_0` violates the
+   width-1 `1 / r` spread cap. Also certifies the `q = 9/10` monotone dictator gap
+   `73 / 729 > 28 / 729` vs. `≤ 4 / 27` (`monotone_dictator_q_nine_tenths`).
 
 ## Main definitions
 
@@ -62,9 +66,9 @@ numerical separations across `q = 1/2`, `q ≪ 1/2`, and `q > 1/2`:
   `Cslib.BitString.disjointMatching_disagree_expect`,
   `Cslib.BitString.disjointMatching_exact_floors`: exact `(2^w - 1 - w) / w` ratio and exact
   matching disagreement floors (`203307177 / 1073741824` at `M = 16`).
-* `Cslib.BitString.directBBSum_k66_and_sub_c0_witnesses`,
+* `Cslib.BitString.directBBSum_k66_witnesses`,
   `Cslib.BitString.monotone_dictator_q_nine_tenths`,
-  `Cslib.BitString.biased_l2_separation_witnesses`: certified `PR-1` and `PR-2` witnesses.
+  `Cslib.BitString.biased_l2_separation_witnesses`: certified moment and threshold witnesses.
 
 ## References
 
@@ -83,6 +87,54 @@ open scoped BigOperators
 
 /-! ### 1. Complete bipartite `2`-uniform `r`-spread family `K_{r,r}` -/
 
+/-- Pair inclusion characterizes equality for bipartite edges `{inl a, inr b}`. -/
+private theorem bipartiteEdge_subset_iff {r : ℕ} (p q : Fin r × Fin r) :
+    ({Sum.inl q.1, Sum.inr q.2} : Finset (Fin r ⊕ Fin r)) ⊆ {Sum.inl p.1, Sum.inr p.2} ↔
+      q = p := by
+  constructor
+  · intro hsub
+    have ha : Sum.inl q.1 ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
+      hsub (mem_insert_self _ _)
+    have hb : Sum.inr q.2 ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
+      hsub (mem_insert_of_mem (mem_singleton_self _))
+    simp only [mem_insert, mem_singleton, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
+      or_false, false_or] at ha hb
+    exact Prod.ext ha hb
+  · rintro rfl; exact Subset.rfl
+
+/-- Edge constructors `{inl p.1, inr p.2}` are injective on `Fin r × Fin r`. -/
+private theorem bipartiteEdge_injective (r : ℕ) :
+    Function.Injective (fun p : Fin r × Fin r =>
+      ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r))) := fun p1 p2 heq =>
+  (bipartiteEdge_subset_iff p2 p1).1 (subset_of_eq heq)
+
+/-- Exact singleton-incidence count in `K_{r,r}` (`# = r` uniformly over left and right parts). -/
+private theorem card_bipartite_singleton_filter (r : ℕ) (v : Fin r ⊕ Fin r) :
+    #(univ.filter fun p : Fin r × Fin r =>
+      ({v} : Finset (Fin r ⊕ Fin r)) ⊆ {Sum.inl p.1, Sum.inr p.2}) = r := by
+  let fiber : Fin r → Fin r × Fin r := match v with
+    | Sum.inl a => fun b => (a, b)
+    | Sum.inr b => fun a => (a, b)
+  refine (card_nbij fiber ?_ ?_ ?_).symm.trans (by rw [card_univ, Fintype.card_fin])
+  · intro x _
+    refine mem_coe.2 (mem_filter.2 ⟨mem_univ _, singleton_subset_iff.2 ?_⟩)
+    cases v with
+    | inl a => exact mem_insert_self _ _
+    | inr b => exact mem_insert_of_mem (mem_singleton_self _)
+  · intro x1 _ x2 _ heq
+    cases v with
+    | inl _ => exact (Prod.mk.inj heq).2
+    | inr _ => exact (Prod.mk.inj heq).1
+  · intro p hp
+    have hv := singleton_subset_iff.1 (mem_filter.1 (mem_coe.1 hp)).2
+    cases v with
+    | inl a =>
+      simp only [mem_insert, mem_singleton, Sum.inl.injEq, reduceCtorEq, or_false] at hv
+      exact ⟨p.2, mem_coe.2 (mem_univ _), by dsimp only [fiber]; exact Prod.ext hv rfl⟩
+    | inr b =>
+      simp only [mem_insert, mem_singleton, reduceCtorEq, Sum.inr.injEq, false_or] at hv
+      exact ⟨p.1, mem_coe.2 (mem_univ _), by dsimp only [fiber]; exact Prod.ext rfl hv⟩
+
 /-- Incidence-count bound for subsets of `Fin r ⊕ Fin r` inside bipartite edges `{inl a, inr b}`. -/
 theorem card_bipartite_filter_le (r : ℕ) (T : Finset (Fin r ⊕ Fin r)) :
     (#(univ.filter fun p : Fin r × Fin r => T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) ≤
@@ -95,26 +147,8 @@ theorem card_bipartite_filter_le (r : ℕ) (T : Finset (Fin r ⊕ Fin r)) :
     rw [hF, card_univ, Fintype.card_prod, Fintype.card_fin]; push_cast; ring_nf; exact le_rfl
   · by_cases h1 : #T = 1
     · obtain ⟨v, rfl⟩ := card_eq_one.1 h1
-      rw [card_singleton, ite_eq_left (by omega), mul_one, pow_one]
-      have hcard : #F ≤ r := by
-        cases v with
-        | inl a =>
-          have hsub : F ⊆ univ.image (fun b : Fin r => (a, b)) := fun p hp => by
-            have hmem : Sum.inl a ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
-              singleton_subset_iff.1 (mem_filter.1 hp).2
-            simp only [mem_insert, mem_singleton, Sum.inl.injEq, reduceCtorEq, or_false] at hmem
-            exact mem_image.2 ⟨p.2, mem_univ _, Prod.ext hmem rfl⟩
-          exact (card_le_card hsub).trans (card_image_le.trans (by simp only [card_univ,
-            Fintype.card_fin, le_rfl]))
-        | inr b =>
-          have hsub : F ⊆ univ.image (fun a : Fin r => (a, b)) := fun p hp => by
-            have hmem : Sum.inr b ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
-              singleton_subset_iff.1 (mem_filter.1 hp).2
-            simp only [mem_insert, mem_singleton, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-            exact mem_image.2 ⟨p.1, mem_univ _, Prod.ext rfl hmem⟩
-          exact (card_le_card hsub).trans (card_image_le.trans (by simp only [card_univ,
-            Fintype.card_fin, le_rfl]))
-      exact_mod_cast hcard
+      rw [card_singleton, ite_eq_left (by omega), mul_one, pow_one,
+        card_bipartite_singleton_filter]
     · by_cases h2 : #T = 2
       · rw [h2, ite_eq_left (by omega), mul_one, Nat.sub_self, pow_zero]
         have hcard : #F ≤ 1 := card_le_one.2 fun p1 hp1 p2 hp2 => by
@@ -122,15 +156,7 @@ theorem card_bipartite_filter_le (r : ℕ) (T : Finset (Fin r ⊕ Fin r)) :
             (mem_filter.1 hp1).2 (by rw [card_pair Sum.inl_ne_inr, h2])
           have hs2 : T = {Sum.inl p2.1, Sum.inr p2.2} := eq_of_subset_of_card_le
             (mem_filter.1 hp2).2 (by rw [card_pair Sum.inl_ne_inr, h2])
-          have h12 : ({Sum.inl p1.1, Sum.inr p1.2} : Finset (Fin r ⊕ Fin r)) =
-              {Sum.inl p2.1, Sum.inr p2.2} := hs1.symm.trans hs2
-          have ha : Sum.inl p1.1 ∈ ({Sum.inl p2.1, Sum.inr p2.2} : Finset (Fin r ⊕ Fin r)) :=
-            h12 ▸ mem_insert_self _ _
-          have hb : Sum.inr p1.2 ∈ ({Sum.inl p2.1, Sum.inr p2.2} : Finset (Fin r ⊕ Fin r)) :=
-            h12 ▸ mem_insert_of_mem (mem_singleton_self _)
-          simp only [mem_insert, mem_singleton, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
-            or_false, false_or] at ha hb
-          exact Prod.ext ha hb
+          exact bipartiteEdge_injective r (hs1.symm.trans hs2)
         exact_mod_cast hcard
       · have hgt : 2 < #T := by omega
         rw [ite_eq_right (by omega), mul_zero]
@@ -139,8 +165,61 @@ theorem card_bipartite_filter_le (r : ℕ) (T : Finset (Fin r ⊕ Fin r)) :
           omega
         rw [hempty, card_empty, Nat.cast_zero]
 
+/-- Reindexing filter cardinality from `Fin (r * r)` to `Fin r × Fin r`. -/
+theorem card_finMul_filter_eq_prod (r : ℕ) (S : Finset (Fin r ⊕ Fin r)) :
+    #(univ.filter (fun i : Fin (r * r) =>
+      S ⊆ ({Sum.inl (finProdFinEquiv.symm i).1,
+        Sum.inr (finProdFinEquiv.symm i).2} : Finset _))) =
+      #(univ.filter fun p : Fin r × Fin r => S ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) := by
+  refine card_nbij (fun i => finProdFinEquiv.symm i) ?_ ?_ ?_
+  · intro i hi; simp only [mem_coe, mem_filter, mem_univ, true_and] at hi ⊢; exact hi
+  · intro i1 _ i2 _ heq; exact finProdFinEquiv.symm.injective heq
+  · intro p hp
+    refine ⟨finProdFinEquiv p, ?_, finProdFinEquiv.symm_apply_apply p⟩
+    simp only [mem_coe, mem_filter, mem_univ, true_and, finProdFinEquiv.symm_apply_apply] at hp ⊢
+    exact hp
+
+/-- Spread step inequality for `K_{r,r}` bipartite edge incidence weighted by `1 / r^2`. -/
+theorem bipartiteFilter_div_sq_le {r : ℕ} (hr : 1 ≤ r) (T : Finset (Fin r ⊕ Fin r)) :
+    (#(univ.filter fun p : Fin r × Fin r =>
+      T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) * (1 / ((r : ℝ) * r)) ≤
+      (r : ℝ)⁻¹ ^ #T := by
+  have hr_pos : (0 : ℝ) < r := by exact_mod_cast (show 0 < r by omega)
+  have hle := mul_le_mul_of_nonneg_right (card_bipartite_filter_le r T)
+    (show 0 ≤ (1 : ℝ) / ((r : ℝ) * r) by positivity)
+  refine hle.trans ?_
+  by_cases hT : #T ≤ 2
+  · rw [ite_eq_left hT, mul_one]
+    have hpow : (r : ℝ) ^ (2 - #T) * (r : ℝ) ^ #T = (r : ℝ) * (r : ℝ) := by
+      rw [← pow_add, Nat.sub_add_cancel hT, sq]
+    rw [inv_pow]
+    field_simp [hr_pos.ne']
+    rw [hpow, sq]
+  · rw [ite_eq_right hT, mul_zero, zero_mul]
+    positivity
+
+/-- Spread proof for `bipartiteFamily`. -/
+private theorem bipartiteFamily_spread {r : ℕ} (hr : 1 ≤ r) (T : Finset (Fin r ⊕ Fin r)) :
+    ∑ _ ∈ univ.filter (fun i : Fin (r * r) =>
+        T ⊆ ({Sum.inl (finProdFinEquiv.symm i).1,
+          Sum.inr (finProdFinEquiv.symm i).2} : Finset _) ∪ ∅),
+      |(1 : ℝ) / ((r : ℝ) * r)| ≤ (r : ℝ)⁻¹ ^ #T := by
+  have hr_pos : (0 : ℝ) < r := by exact_mod_cast (show 0 < r by omega)
+  have hsum : ∑ _ ∈ univ.filter (fun i : Fin (r * r) =>
+      T ⊆ ({Sum.inl (finProdFinEquiv.symm i).1,
+        Sum.inr (finProdFinEquiv.symm i).2} : Finset _) ∪ ∅),
+      |(1 : ℝ) / ((r : ℝ) * r)| =
+      (#(univ.filter fun p : Fin r × Fin r =>
+        T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) *
+        (1 / ((r : ℝ) * r)) := by
+    simp only [union_empty, sum_const, nsmul_eq_mul,
+      abs_of_pos (show (0 : ℝ) < 1 / (r * r) by positivity)]
+    rw [card_finMul_filter_eq_prod]
+  rw [hsum]
+  exact bipartiteFilter_div_sq_le hr T
+
 /-- Complete bipartite `2`-uniform `r`-spread family `K_{r,r}` on `Fin r ⊕ Fin r`. -/
-@[expose] def bipartiteFamily (r : ℕ) (hr : 1 ≤ r) :
+def bipartiteFamily (r : ℕ) (hr : 1 ≤ r) :
     SpreadFamily (Fin r ⊕ Fin r) (r * r) 2 r where
   clauses := fun idx =>
     let p := finProdFinEquiv.symm idx
@@ -148,46 +227,14 @@ theorem card_bipartite_filter_le (r : ℕ) (T : Finset (Fin r ⊕ Fin r)) :
       neg := ∅
       disjoint := disjoint_empty_right _
       coeff := 1 / ((r : ℝ) * r) }
-  width_le := fun idx => by
-    simp only [SignedConjunction.supp, union_empty]
-    exact card_le_two
+  width_le := fun _ => by simp only [SignedConjunction.supp, union_empty]; exact card_le_two
   r_pos := by exact_mod_cast (show 0 < r by omega)
-  spread := fun T => by
-    have hr_pos : (0 : ℝ) < r := by exact_mod_cast (show 0 < r by omega)
-    have hsum : ∑ i ∈ univ.filter (fun i : Fin (r * r) =>
-        T ⊆ ({Sum.inl (finProdFinEquiv.symm i).1, Sum.inr (finProdFinEquiv.symm i).2} : Finset _)),
-        |(1 : ℝ) / ((r : ℝ) * r)| =
-        (#(univ.filter fun p : Fin r × Fin r => T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) *
-          (1 / ((r : ℝ) * r)) := by
-      rw [sum_const, nsmul_eq_mul, abs_of_pos (by positivity)]
-      congr 1
-      have hcard : #(univ.filter (fun i : Fin (r * r) =>
-          T ⊆ ({Sum.inl (finProdFinEquiv.symm i).1,
-            Sum.inr (finProdFinEquiv.symm i).2} : Finset _))) =
-          #(univ.filter fun p : Fin r × Fin r => T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) := by
-        refine card_nbij (fun i => finProdFinEquiv.symm i) ?_ ?_ ?_
-        · intro i hi; simp only [mem_coe, mem_filter, mem_univ, true_and] at hi ⊢; exact hi
-        · intro i1 _ i2 _ heq; exact finProdFinEquiv.symm.injective heq
-        · intro p hp
-          refine ⟨finProdFinEquiv p, ?_, finProdFinEquiv.symm_apply_apply p⟩
-          simp only [mem_coe, mem_filter, mem_univ, true_and,
-            finProdFinEquiv.symm_apply_apply] at hp ⊢
-          exact hp
-      exact_mod_cast hcard
-    simp only [SignedConjunction.supp, union_empty]
-    rw [hsum]
-    have hle := mul_le_mul_of_nonneg_right (card_bipartite_filter_le r T)
-      (show 0 ≤ (1 : ℝ) / ((r : ℝ) * r) by positivity)
-    refine hle.trans ?_
-    by_cases hT : #T ≤ 2
-    · rw [ite_eq_left hT, mul_one]
-      have hpow : (r : ℝ) ^ (2 - #T) * (r : ℝ) ^ #T = (r : ℝ) * (r : ℝ) := by
-        rw [← pow_add, Nat.sub_add_cancel hT, sq]
-      rw [inv_pow]
-      field_simp [hr_pos.ne']
-      rw [hpow, sq]
-    · rw [ite_eq_right hT, mul_zero, zero_mul]
-      positivity
+  spread := bipartiteFamily_spread hr
+
+/-- All clauses of `bipartiteFamily` have empty negative support. -/
+theorem bipartiteFamily_neg_eq_empty (r : ℕ) (hr : 1 ≤ r) (i : Fin (r * r)) :
+    ((bipartiteFamily r hr).clauses i).neg = ∅ := by
+  simp only [bipartiteFamily]
 
 /-- Exact Fourier coefficient of `bipartiteFamily r hr` on any subset `S` with `#S ≥ k`. -/
 private theorem fourierCoeff_bipartiteFamily {r k : ℕ} (hr : 1 ≤ r) (S : Finset (Fin r ⊕ Fin r)) :
@@ -200,59 +247,21 @@ private theorem fourierCoeff_bipartiteFamily {r k : ℕ} (hr : 1 ≤ r) (S : Fin
   rw [fourierCoeff_fourierTail_half]
   split_ifs
   · simp only [bipartiteFamily, SignedConjunction.supp, union_empty, inter_empty, card_empty,
-      pow_zero, mul_one, sum_const, nsmul_eq_mul]
-    have hcard : #(univ.filter (fun i : Fin (r * r) =>
-        S ⊆ ({Sum.inl (finProdFinEquiv.symm i).1,
-          Sum.inr (finProdFinEquiv.symm i).2} : Finset _))) =
-        #(univ.filter fun p : Fin r × Fin r => S ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) := by
-      refine card_nbij (fun i => finProdFinEquiv.symm i) ?_ ?_ ?_
-      · intro i hi; simp only [mem_coe, mem_filter, mem_univ, true_and] at hi ⊢; exact hi
-      · intro i1 _ i2 _ heq; exact finProdFinEquiv.symm.injective heq
-      · intro p hp
-        refine ⟨finProdFinEquiv p, ?_, finProdFinEquiv.symm_apply_apply p⟩
-        simp only [mem_coe, mem_filter, mem_univ, true_and,
-          finProdFinEquiv.symm_apply_apply] at hp ⊢
-        exact hp
-    rw [hcard]; ring
+      pow_zero, mul_one, sum_const, nsmul_eq_mul, card_finMul_filter_eq_prod]
+    ring
   · rfl
 
-/-- Zero-slack `K_{r,r}` level-1 weight: `levelOneWeight (bipartiteFamily r hr) = 2 / r`. -/
+/-- Zero-slack `K_{r,r}` level-1 weight:
+`levelWeight 1 (fourierTail (bipartiteFamily r hr) (1 / 2) 1) = 2 / r`. -/
 theorem bipartiteFamily_levelOneWeight {r : ℕ} (hr : 1 ≤ r) :
-    levelOneWeight (bipartiteFamily r hr) = 2 / (r : ℝ) := by
+    levelWeight 1 (fourierTail (bipartiteFamily r hr) (1 / 2) 1) = 2 / (r : ℝ) := by
   have hr_pos : (0 : ℝ) < r := by exact_mod_cast (show 0 < r by omega)
-  unfold levelOneWeight
+  rw [levelWeight_one]
   have hterm : ∀ v : Fin r ⊕ Fin r,
       fourierCoeff (fourierTail (bipartiteFamily r hr) (1 / 2) 1) {v} ^ 2 = (1 / (r : ℝ)) ^ 2 := by
     intro v
-    rw [fourierCoeff_bipartiteFamily hr {v}, ite_eq_left (by simp only [card_singleton, le_rfl])]
-    have hcard : #(univ.filter fun p : Fin r × Fin r =>
-        ({v} : Finset _) ⊆ {Sum.inl p.1, Sum.inr p.2}) = r := by
-      cases v with
-      | inl a =>
-        refine (card_nbij (fun p : Fin r × Fin r => p.2) ?_ ?_ ?_).trans (by
-          rw [card_univ, Fintype.card_fin])
-        · intro _ _; exact mem_coe.2 (mem_univ _)
-        · intro p1 hp1 p2 hp2 heq
-          have h1 := singleton_subset_iff.1 (mem_filter.1 (mem_coe.1 hp1)).2
-          have h2 := singleton_subset_iff.1 (mem_filter.1 (mem_coe.1 hp2)).2
-          simp only [mem_insert, mem_singleton, Sum.inl.injEq, reduceCtorEq, or_false] at h1 h2
-          exact Prod.ext (h1.symm.trans h2) heq
-        · intro b _
-          exact ⟨(a, b), mem_coe.2 (mem_filter.2 ⟨mem_univ _,
-            singleton_subset_iff.2 (mem_insert_self _ _)⟩), rfl⟩
-      | inr b =>
-        refine (card_nbij (fun p : Fin r × Fin r => p.1) ?_ ?_ ?_).trans (by
-          rw [card_univ, Fintype.card_fin])
-        · intro _ _; exact mem_coe.2 (mem_univ _)
-        · intro p1 hp1 p2 hp2 heq
-          have h1 := singleton_subset_iff.1 (mem_filter.1 (mem_coe.1 hp1)).2
-          have h2 := singleton_subset_iff.1 (mem_filter.1 (mem_coe.1 hp2)).2
-          simp only [mem_insert, mem_singleton, reduceCtorEq, Sum.inr.injEq, false_or] at h1 h2
-          exact Prod.ext heq (h1.symm.trans h2)
-        · intro a _
-          exact ⟨(a, b), mem_coe.2 (mem_filter.2 ⟨mem_univ _,
-            singleton_subset_iff.2 (mem_insert_of_mem (mem_singleton_self _))⟩), rfl⟩
-    rw [hcard, card_singleton]
+    rw [fourierCoeff_bipartiteFamily hr {v}, ite_eq_left (by simp only [card_singleton, le_rfl]),
+      card_bipartite_singleton_filter, card_singleton]
     field_simp [hr_pos.ne']
   simp_rw [hterm]
   rw [sum_const, card_univ, Fintype.card_sum, Fintype.card_fin, nsmul_eq_mul]
@@ -289,30 +298,12 @@ theorem bipartiteFamily_tail_sq_expect {r : ℕ} (hr : 1 ≤ r) :
     have hfilt : (univ.filter fun p : Fin r × Fin r =>
         ({Sum.inl p0.1, Sum.inr p0.2} : Finset (Fin r ⊕ Fin r)) ⊆
           ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r))) = {p0} := by
-      ext p; simp only [mem_filter, mem_univ, true_and, mem_singleton]
-      constructor
-      · intro hsub
-        have ha : Sum.inl p0.1 ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
-          hsub (mem_insert_self _ _)
-        have hb : Sum.inr p0.2 ∈ ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r)) :=
-          hsub (mem_insert_of_mem (mem_singleton_self _))
-        simp only [mem_insert, mem_singleton, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
-          or_false, false_or] at ha hb
-        exact Prod.ext ha.symm hb.symm
-      · rintro rfl; exact Subset.rfl
+      ext p
+      simp only [mem_filter, mem_univ, true_and, mem_singleton, bipartiteEdge_subset_iff, eq_comm]
     rw [hfilt, card_singleton]; ring
-  rw [sum_congr rfl hval, sum_const, nsmul_eq_mul]
-  have hinj : Function.Injective (fun p : Fin r × Fin r =>
-      ({Sum.inl p.1, Sum.inr p.2} : Finset (Fin r ⊕ Fin r))) := fun p1 p2 heq => by
-    dsimp only at heq
-    have ha : Sum.inl p1.1 ∈ ({Sum.inl p2.1, Sum.inr p2.2} : Finset (Fin r ⊕ Fin r)) :=
-      heq ▸ mem_insert_self _ _
-    have hb : Sum.inr p1.2 ∈ ({Sum.inl p2.1, Sum.inr p2.2} : Finset (Fin r ⊕ Fin r)) :=
-      heq ▸ mem_insert_of_mem (mem_singleton_self _)
-    simp only [mem_insert, mem_singleton, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq,
-      or_false, false_or] at ha hb
-    exact Prod.ext ha hb
-  rw [card_image_of_injective _ hinj, card_univ, Fintype.card_prod, Fintype.card_fin]
+  rw [sum_congr rfl hval, sum_const, nsmul_eq_mul,
+    card_image_of_injective _ (bipartiteEdge_injective r), card_univ, Fintype.card_prod,
+    Fintype.card_fin]
   push_cast; field_simp [hr_pos.ne']
 
 /-! ### 2. Disjoint-petal matching family and exact `M = 16` floor `203307177 / 1073741824` -/
@@ -333,8 +324,8 @@ private theorem subset_petalSet_unique {M w : ℕ} {S : Finset (Fin M × Fin w)}
   exact (Prod.mk.inj (heq1.trans heq2.symm)).1
 
 /-- Disjoint-petal `w`-uniform matching family of `M` clauses on `Fin M × Fin w` with spread `r`
-satisfying `1 ≤ r` and `r ^ w ≤ M`. -/
-@[expose] def disjointPetalFamily (M w : ℕ) {r : ℝ} (hM : 1 ≤ M) (hr1 : 1 ≤ r)
+satisfying `1 ≤ r` and `r ^ w ≤ M` (`1 ≤ M` follows from `1 ≤ r` and `r ^ w ≤ M`). -/
+@[expose] def disjointPetalFamily (M w : ℕ) {r : ℝ} (hr1 : 1 ≤ r)
     (hrw : r ^ w ≤ (M : ℝ)) : SpreadFamily (Fin M × Fin w) M w r where
   clauses := fun i =>
     { pos := petalSet i
@@ -344,6 +335,7 @@ satisfying `1 ≤ r` and `r ^ w ≤ M`. -/
   width_le := fun i => by simp only [SignedConjunction.supp, union_empty, card_petalSet, le_rfl]
   r_pos := by linarith
   spread := fun T => by
+    have hM1 : 1 ≤ M := Nat.one_le_cast.1 ((one_le_pow₀ hr1).trans hrw)
     have hM_pos : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
     simp only [SignedConjunction.supp, union_empty, abs_of_pos (show (0 : ℝ) < 1 / M by positivity),
       sum_const, nsmul_eq_mul]
@@ -357,10 +349,8 @@ satisfying `1 ≤ r` and `r ^ w ≤ M`. -/
       · have hcard : #(univ.filter fun i : Fin M => T ⊆ petalSet i) ≤ 1 :=
           card_le_one.2 fun i1 hi1 i2 hi2 =>
             subset_petalSet_unique hne (mem_filter.1 hi1).2 (mem_filter.1 hi2).2
-        have h1 : (#(univ.filter fun i : Fin M => T ⊆ petalSet i) : ℝ) * (1 / M) ≤ 1 / M := by
-          have hc : (#(univ.filter fun i : Fin M => T ⊆ petalSet i) : ℝ) ≤ 1 := by
-            exact_mod_cast hcard
-          nlinarith [show (0 : ℝ) < 1 / M by positivity]
+        have h1 : (#(univ.filter fun i : Fin M => T ⊆ petalSet i) : ℝ) * (1 / M) ≤ 1 / M :=
+          mul_le_of_le_one_left (by positivity) (Nat.cast_le_one.2 hcard)
         refine h1.trans ?_
         have hpow : r ^ #T ≤ (M : ℝ) := (pow_le_pow_right₀ hr1 hTw).trans hrw
         rw [inv_pow, one_div]
@@ -372,15 +362,13 @@ satisfying `1 ≤ r` and `r ^ w ≤ M`. -/
         rw [hempty, card_empty, Nat.cast_zero, zero_mul]
         exact pow_nonneg (inv_nonneg.2 (by linarith)) #T
 
-/-- Number of subsets of size `≥ 2` in a `w`-element petal equals `2^w - 1 - w`. -/
-private theorem card_petal_ge_two_cast {M w : ℕ} (i : Fin M) :
-    (#((petalSet (w := w) i).powerset.filter (2 ≤ #·)) : ℝ) = (2 : ℝ) ^ w - 1 - w := by
-  have htot : #((petalSet (w := w) i).powerset) = 2 ^ w := by rw [card_powerset, card_petalSet]
-  have hsplit1 : #((petalSet (w := w) i).powerset.filter (2 ≤ #·)) +
-      #((petalSet (w := w) i).powerset.filter (¬ 2 ≤ #·)) = 2 ^ w := by
-    rw [← htot]; exact card_filter_add_card_filter_not _
-  have heq : (petalSet (w := w) i).powerset.filter (¬ 2 ≤ #·) =
-      {∅} ∪ (petalSet (w := w) i).powersetCard 1 := by
+/-- Number of subsets of size `≥ 2` in an arbitrary finite set `s` equals `2 ^ #s - 1 - #s`. -/
+private theorem card_powerset_ge_two_cast {α : Type*} (s : Finset α) :
+    (#(s.powerset.filter (2 ≤ #·)) : ℝ) = (2 : ℝ) ^ #s - 1 - #s := by
+  classical
+  have hsplit1 : #(s.powerset.filter (2 ≤ #·)) + #(s.powerset.filter (¬ 2 ≤ #·)) = 2 ^ #s := by
+    rw [← card_powerset s]; exact card_filter_add_card_filter_not _
+  have heq : s.powerset.filter (¬ 2 ≤ #·) = {∅} ∪ s.powersetCard 1 := by
     ext S; simp only [mem_filter, mem_powerset, not_le, mem_union, mem_singleton, mem_powersetCard]
     constructor
     · rintro ⟨hS, hlt⟩
@@ -390,26 +378,25 @@ private theorem card_petal_ge_two_cast {M w : ℕ} (i : Fin M) :
     · rintro (rfl | ⟨hS, h1⟩)
       · exact ⟨empty_subset _, by simp only [card_empty]; omega⟩
       · exact ⟨hS, by omega⟩
-  have hlt2 : #((petalSet (w := w) i).powerset.filter (¬ 2 ≤ #·)) = 1 + w := by
+  have hlt2 : #(s.powerset.filter (¬ 2 ≤ #·)) = 1 + #s := by
     rw [heq, card_union_of_disjoint (by
       rw [disjoint_singleton_left, mem_powersetCard]; intro h
       simp only [card_empty, zero_ne_one] at h; exact h.2),
-      card_singleton, card_powersetCard, card_petalSet, Nat.choose_one_right]
-  have hcast : (#((petalSet (w := w) i).powerset.filter (2 ≤ #·)) : ℝ) + (1 + (w : ℝ)) =
-      (2 : ℝ) ^ w := by
-    have hnat : #((petalSet (w := w) i).powerset.filter (2 ≤ #·)) + (1 + w) = 2 ^ w := by omega
+      card_singleton, card_powersetCard, Nat.choose_one_right]
+  have hcast : (#(s.powerset.filter (2 ≤ #·)) : ℝ) + (1 + (#s : ℝ)) = (2 : ℝ) ^ #s := by
+    have hnat : #(s.powerset.filter (2 ≤ #·)) + (1 + #s) = 2 ^ #s := by omega
     exact_mod_cast hnat
   linarith
 
 /-- Squared Fourier coefficient of `disjointPetalFamily` on a nonempty subset of a single petal. -/
-private theorem fourierCoeff_disjointPetal_sq {M w k : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1 : 1 ≤ r)
+private theorem fourierCoeff_disjointPetal_sq {M w k : ℕ} {r : ℝ} (hr1 : 1 ≤ r)
     (hrw : r ^ w ≤ (M : ℝ)) (i : Fin M) (S : Finset (Fin M × Fin w)) (hSi : S ⊆ petalSet i)
     (hk : k ≤ #S) (hne : S.Nonempty) :
-    fourierCoeff (fourierTail (disjointPetalFamily M w hM hr1 hrw) (1 / 2) k) S ^ 2 =
+    fourierCoeff (fourierTail (disjointPetalFamily M w hr1 hrw) (1 / 2) k) S ^ 2 =
       (1 / (M : ℝ)) ^ 2 := by
   rw [fourierCoeff_fourierTail_half, ite_eq_left hk]
   have hf : univ.filter (fun j : Fin M =>
-      S ⊆ ((disjointPetalFamily M w hM hr1 hrw).clauses j).supp) = {i} := by
+      S ⊆ ((disjointPetalFamily M w hr1 hrw).clauses j).supp) = {i} := by
     ext j; simp only [mem_filter, mem_univ, true_and, mem_singleton, disjointPetalFamily,
       SignedConjunction.supp, union_empty]
     exact ⟨fun h => subset_petalSet_unique hne h hSi, fun h => h ▸ hSi⟩
@@ -418,20 +405,22 @@ private theorem fourierCoeff_disjointPetal_sq {M w k : ℕ} {r : ℝ} (hM : 1 �
   rw [← pow_mul, mul_comm #S 2, pow_mul, neg_one_sq, one_pow, mul_one]
 
 /-- Exact Fourier weight ratio `W_{≥ 2} / W_1 = (2^w - 1 - w) / w` for `disjointPetalFamily`. -/
-theorem disjointPetalFamily_tail_to_linear_ratio {M w : ℕ} {r : ℝ} (hM : 1 ≤ M) (hw : 1 ≤ w)
+theorem disjointPetalFamily_tail_to_linear_ratio {M w : ℕ} {r : ℝ} (hw : 1 ≤ w)
     (hr1 : 1 ≤ r) (hrw : r ^ w ≤ (M : ℝ)) :
-    let F := disjointPetalFamily M w hM hr1 hrw
-    levelOneWeight F = (w : ℝ) / M ∧
+    let F := disjointPetalFamily M w hr1 hrw
+    levelWeight 1 (fourierTail F (1 / 2) 1) = (w : ℝ) / M ∧
     𝔼 x, fourierTail F (1 / 2) 2 x ^ 2 = ((2 : ℝ) ^ w - 1 - w) / M ∧
-    (𝔼 x, fourierTail F (1 / 2) 2 x ^ 2) / levelOneWeight F = ((2 : ℝ) ^ w - 1 - w) / w := by
+    (𝔼 x, fourierTail F (1 / 2) 2 x ^ 2) /
+      levelWeight 1 (fourierTail F (1 / 2) 1) = ((2 : ℝ) ^ w - 1 - w) / w := by
   intro F
+  have hM : 1 ≤ M := Nat.one_le_cast.1 ((one_le_pow₀ hr1).trans hrw)
   have hM_pos : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
   have hw_pos : (0 : ℝ) < w := by exact_mod_cast (show 0 < w by omega)
-  have hW1 : levelOneWeight F = (w : ℝ) / M := by
-    unfold levelOneWeight
+  have hW1 : levelWeight 1 (fourierTail F (1 / 2) 1) = (w : ℝ) / M := by
+    rw [levelWeight_one]
     have hpt : ∀ p : Fin M × Fin w,
         fourierCoeff (fourierTail F (1 / 2) 1) {p} ^ 2 = (1 / (M : ℝ)) ^ 2 := fun ⟨i, j⟩ =>
-      fourierCoeff_disjointPetal_sq hM hr1 hrw i {(i, j)}
+      fourierCoeff_disjointPetal_sq hr1 hrw i {(i, j)}
         (singleton_subset_iff.2 (mem_image.2 ⟨j, mem_univ _, rfl⟩))
         (by simp only [card_singleton, le_rfl]) (singleton_nonempty _)
     simp_rw [hpt]
@@ -461,23 +450,33 @@ theorem disjointPetalFamily_tail_to_linear_ratio {M w : ℕ} {r : ℝ} (hM : 1 �
         ∑ S ∈ (petalSet (w := w) i).powerset.filter (2 ≤ #·),
           fourierCoeff (fourierTail F (1 / 2) 2) S ^ 2 =
         ((2 : ℝ) ^ w - 1 - w) * (1 / (M : ℝ)) ^ 2 := fun i => by
-      rw [sum_congr rfl fun S hS => fourierCoeff_disjointPetal_sq hM hr1 hrw i S
+      rw [sum_congr rfl fun S hS => fourierCoeff_disjointPetal_sq hr1 hrw i S
         (mem_powerset.1 (mem_filter.1 hS).1) (mem_filter.1 hS).2
         (card_pos.1 (by have := (mem_filter.1 hS).2; omega)),
-        sum_const, nsmul_eq_mul, card_petal_ge_two_cast i]
+        sum_const, nsmul_eq_mul, card_powerset_ge_two_cast (petalSet (w := w) i), card_petalSet]
     simp_rw [hpetal_sum]
     rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
     field_simp [hM_pos.ne']
   exact ⟨hW1, hW2, by rw [hW1, hW2]; field_simp [hM_pos.ne', hw_pos.ne']⟩
 
+/-- Casting `((List.range n).map f).sum` to `ℝ` equals `∑ i ∈ range n, (f i : ℝ)`. -/
+private theorem list_sum_range_cast (n : ℕ) (f : ℕ → ℕ) :
+    (((List.range n).map f).sum : ℝ) = ∑ i ∈ range n, (f i : ℝ) := by
+  induction n with
+  | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, Nat.cast_zero, range_zero,
+      sum_empty]
+  | succ n ih =>
+      rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
+        List.sum_singleton, Nat.cast_add, ih, sum_range_succ]
+
 /-- Exact `ℕ`-computable numerator of the `w = 2` disjoint-matching linearization disagreement
 probability over `4 ^ M` uniform inputs. -/
 @[expose] def matchingDisagreeCountN (M : ℕ) : ℕ :=
-  sumRangeN (M + 1) fun a =>
-    sumRangeN (M + 1 - a) fun b =>
+  ((List.range (M + 1)).map fun a =>
+    ((List.range (M + 1 - a)).map fun b =>
       if (decide (M ≤ 4 * b) != decide (a ≤ b)) then
         M.choose a * (M - a).choose b * 2 ^ (M - a - b)
-      else 0
+      else 0).sum).sum
 
 /-- Pairs where both bits are `false` on `Fin M × Fin 2 → Bool`. -/
 private def zeroPairs {M : ℕ} (x : Fin M × Fin 2 → Bool) : Finset (Fin M) :=
@@ -554,7 +553,9 @@ private theorem card_inputs_with_pair_sets {M : ℕ} (A B : Finset (Fin M)) (hAB
           · simp only [hiA, hiB, ↓reduceDIte, Bool.true_eq_false, and_self]
           · simp only [hiA, hiB, ↓reduceDIte, ↓reduceIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff,
               Bool.not_eq_false', iff_false]
-            rintro ⟨h0, h1⟩; rw [h0] at h1; exact Bool.false_ne_true h1
+            rintro ⟨h0, h1⟩
+            rw [h0] at h1
+            exact Bool.false_ne_true h1
       · ext i; simp only [twoPairs, mem_filter, mem_univ, true_and, invFun]
         by_cases hiB : i ∈ B
         · have hiA : i ∉ A := Finset.disjoint_right.1 hAB hiB
@@ -563,7 +564,9 @@ private theorem card_inputs_with_pair_sets {M : ℕ} (A B : Finset (Fin M)) (hAB
           · simp only [hiA, ↓reduceDIte, Bool.false_eq_true, and_self, hiB]
           · simp only [hiA, hiB, ↓reduceDIte, ↓reduceIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff,
               Bool.not_eq_true', iff_false]
-            rintro ⟨h0, h1⟩; rw [h0] at h1; exact Bool.false_ne_true h1.symm
+            rintro ⟨h0, h1⟩
+            rw [h0] at h1
+            exact Bool.false_ne_true h1.symm
       · funext ⟨i, hi⟩
         have h1 : i ∉ A := fun h => hi (mem_union_left B h)
         have h2 : i ∉ B := fun h => hi (mem_union_right A h)
@@ -655,12 +658,13 @@ private theorem petalSet_two_and_lt2 {M : ℕ} (i : Fin M) :
     · exact ⟨1, rfl, rfl⟩
 
 /-- Exact values of `normalizedEval` and `fourierLow` on `disjointPetalFamily M 2`. -/
-private theorem disjointMatching_eval_and_low {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1 : 1 ≤ r)
+private theorem disjointMatching_eval_and_low {M : ℕ} {r : ℝ} (hr1 : 1 ≤ r)
     (hr2 : r ^ 2 ≤ (M : ℝ)) (x : Fin M × Fin 2 → Bool) :
-    let F := disjointPetalFamily M 2 hM hr1 hr2
+    let F := disjointPetalFamily M 2 hr1 hr2
     normalizedEval F (1 / 2) x = 4 * (#(twoPairs x) : ℝ) / M ∧
     fourierLow F (1 / 2) 2 x = 1 + (2 * (#(twoPairs x) : ℝ) - 2 * (#(zeroPairs x) : ℝ)) / M := by
   intro F
+  have hM : 1 ≤ M := Nat.one_le_cast.1 ((one_le_pow₀ hr1).trans hr2)
   have hM_pos : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
   have hpair_ne : ∀ i : Fin M, (i, (0 : Fin 2)) ≠ (i, 1) := fun i h =>
     (by decide : (0 : Fin 2) ≠ 1) (Prod.mk.inj h).2
@@ -699,18 +703,20 @@ private theorem disjointMatching_eval_and_low {M : ℕ} {r : ℝ} (hM : 1 ≤ M)
     field_simp [hM_pos.ne']; ring
 
 /-- Pointwise disagreement indicator for `disjointPetalFamily M 2`. -/
-private theorem disjointMatching_disagree_pt {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1 : 1 ≤ r)
+private theorem disjointMatching_disagree_pt {M : ℕ} {r : ℝ} (hr1 : 1 ≤ r)
     (hr2 : r ^ 2 ≤ (M : ℝ)) (x : Fin M × Fin 2 → Bool) :
-    let F := disjointPetalFamily M 2 hM hr1 hr2
+    let F := disjointPetalFamily M 2 hr1 hr2
     |(if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then (1 : ℝ) else 0) -
       (if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0)| =
       if decide (M ≤ 4 * #(twoPairs x)) != decide (#(zeroPairs x) ≤ #(twoPairs x))
       then 1 else 0 := by
   intro F
+  have hM : 1 ≤ M := Nat.one_le_cast.1 ((one_le_pow₀ hr1).trans hr2)
   have hM_pos : (0 : ℝ) < M := by exact_mod_cast (show 0 < M by omega)
-  rcases disjointMatching_eval_and_low hM hr1 hr2 x with ⟨he, hl⟩
+  rcases disjointMatching_eval_and_low hr1 hr2 x with ⟨he, hl⟩
   have h1 : (1 : ℝ) ≤ normalizedEval F (1 / 2) x ↔ M ≤ 4 * #(twoPairs x) := by
-    rw [he, le_div_iff₀ hM_pos, one_mul]; exact_mod_cast Iff.rfl
+    rw [he, le_div_iff₀ hM_pos, one_mul]
+    exact_mod_cast Iff.rfl
   have h2 : (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x ↔ #(zeroPairs x) ≤ #(twoPairs x) := by
     rw [hl]
     have hdiv : (0 : ℝ) ≤ (2 * (#(twoPairs x) : ℝ) - 2 * (#(zeroPairs x) : ℝ)) / M ↔
@@ -720,19 +726,26 @@ private theorem disjointMatching_disagree_pt {M : ℕ} {r : ℝ} (hM : 1 ≤ M) 
       · intro h; exact Or.inl ⟨by linarith, hM_pos.le⟩
     constructor
     · intro h; exact_mod_cast hdiv.1 (by linarith)
-    · intro h; have hc : (#(zeroPairs x) : ℝ) ≤ (#(twoPairs x) : ℝ) := by exact_mod_cast h
+    · intro h
+      have hc : (#(zeroPairs x) : ℝ) ≤ (#(twoPairs x) : ℝ) := by exact_mod_cast h
       linarith [hdiv.2 hc]
-  by_cases hc1 : M ≤ 4 * #(twoPairs x) <;> by_cases hc2 : #(zeroPairs x) ≤ #(twoPairs x)
-  · rw [ite_eq_left (h1.2 hc1), ite_eq_left (h2.2 hc2)]; simp [hc1, hc2]
-  · rw [ite_eq_left (h1.2 hc1), ite_eq_right (mt h2.1 hc2)]; simp [hc1, hc2]
-  · rw [ite_eq_right (mt h1.1 hc1), ite_eq_left (h2.2 hc2)]; simp [hc1, hc2]
-  · rw [ite_eq_right (mt h1.1 hc1), ite_eq_right (mt h2.1 hc2)]; simp [hc1, hc2]
+  by_cases hc1 : M ≤ 4 * #(twoPairs x)
+  · by_cases hc2 : #(zeroPairs x) ≤ #(twoPairs x)
+    · rw [ite_eq_left (h1.2 hc1), ite_eq_left (h2.2 hc2)]
+      simp [hc1, hc2]
+    · rw [ite_eq_left (h1.2 hc1), ite_eq_right (mt h2.1 hc2)]
+      simp [hc1, hc2]
+  · by_cases hc2 : #(zeroPairs x) ≤ #(twoPairs x)
+    · rw [ite_eq_right (mt h1.1 hc1), ite_eq_left (h2.2 hc2)]
+      simp [hc1, hc2]
+    · rw [ite_eq_right (mt h1.1 hc1), ite_eq_right (mt h2.1 hc2)]
+      simp [hc1, hc2]
 
 /-- Exact `w = 2` disjoint-matching disagreement probability between `1[normalizedEval ≥ 1]`
 and `1[fourierLow ≥ 1]`: `𝔼 x, |g x - f x| = matchingDisagreeCountN M / 4 ^ M`. -/
-theorem disjointMatching_disagree_expect {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1 : 1 ≤ r)
+theorem disjointMatching_disagree_expect {M : ℕ} {r : ℝ} (hr1 : 1 ≤ r)
     (hr2 : r ^ 2 ≤ (M : ℝ)) :
-    let F := disjointPetalFamily M 2 hM hr1 hr2
+    let F := disjointPetalFamily M 2 hr1 hr2
     𝔼 x, |(if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then (1 : ℝ) else 0) -
           (if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0)| =
       (matchingDisagreeCountN M : ℝ) / 4 ^ M := by
@@ -740,11 +753,13 @@ theorem disjointMatching_disagree_expect {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1
   simp_rw [show ∀ x, |(if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then (1 : ℝ) else 0) -
       (if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0)| =
       if decide (M ≤ 4 * #(twoPairs x)) != decide (#(zeroPairs x) ≤ #(twoPairs x))
-      then 1 else 0 from disjointMatching_disagree_pt hM hr1 hr2]
+      then 1 else 0 from disjointMatching_disagree_pt hr1 hr2]
   rw [expect_eq_sum_div_card, card_univ, Fintype.card_fun, Fintype.card_prod, Fintype.card_fin,
     Fintype.card_fin, Fintype.card_bool]
   have hpow4 : ((2 ^ (M * 2) : ℕ) : ℝ) = (4 : ℝ) ^ M := by
-    push_cast; rw [mul_comm, pow_mul]; norm_num
+    push_cast
+    rw [mul_comm, pow_mul]
+    norm_num
   rw [hpow4]
   congr 1
   let box : Finset (ℕ × ℕ) :=
@@ -759,9 +774,9 @@ theorem disjointMatching_disagree_expect {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1
       mem_image.2 ⟨#(twoPairs x), mem_range.2 (by omega), rfl⟩⟩
   rw [← sum_fiberwise_of_maps_to hmaps, sum_biUnion]
   · unfold matchingDisagreeCountN
-    rw [sumRangeN_cast]
+    rw [list_sum_range_cast]
     refine sum_congr rfl fun a _ => ?_
-    rw [sumRangeN_cast, sum_image (fun _ _ _ _ h => (Prod.mk.inj h).2)]
+    rw [list_sum_range_cast, sum_image (fun _ _ _ _ h => (Prod.mk.inj h).2)]
     refine sum_congr rfl fun b _ => ?_
     have hEq : ∑ x ∈ univ.filter (fun x : Fin M × Fin 2 → Bool =>
         (#(zeroPairs x), #(twoPairs x)) = (a, b)),
@@ -781,9 +796,14 @@ theorem disjointMatching_disagree_expect {M : ℕ} {r : ℝ} (hM : 1 ≤ M) (hr1
         sum_congr (by ext x; simp only [mem_filter, mem_univ, true_and, Prod.mk.injEq])
           fun x hx => by
             rcases (mem_filter.1 hx).2 with ⟨ha, hb⟩; rw [ha, hb]
-      rw [hcongr, sum_const, nsmul_eq_mul]; split_ifs <;> ring
+      rw [hcongr, sum_const, nsmul_eq_mul]
+      by_cases hcond : (decide (M ≤ 4 * b) != decide (a ≤ b)) = true
+      · simp [hcond]
+      · simp [hcond]
     rw [hEq, card_inputs_with_pair_counts a b]
-    split_ifs <;> push_cast <;> rfl
+    by_cases hcond : (decide (M ≤ 4 * b) != decide (a ≤ b)) = true
+    · simp only [hcond, ↓reduceIte]
+    · simp only [hcond, Bool.false_eq_true, ↓reduceIte, Nat.cast_zero]
   · intro a1 _ a2 _ hne
     dsimp only [Function.onFun]
     rw [Finset.disjoint_left]; intro p hp1 hp2
@@ -804,9 +824,9 @@ theorem disjointMatching_exact_floors :
   have h16 : matchingDisagreeCountN 16 = 813228708 := by decide
   rw [h4, h8, h12, h16]; norm_num
 
-/-! ### 3. Certified `PR-1` and `PR-2` witnesses -/
+/-! ### 3. Certified biased and spectral witnesses -/
 
-/-- **`PR-2` Monotone `q = 9/10` Dictator Sharpness:** `biasedXiMoment (9/10) 4 = 73/729` strictly
+/-- **Monotone `q = 9/10` Dictator Sharpness:** `biasedXiMoment (9/10) 4 = 73/729` strictly
 exceeds the naive `u_q`-only bound `28/729 = peelOp 1 1 (1/9) (1/9) 4 0 0` while remaining bounded
 above by the variable-exact operator `peelOp 1 1 (1/9) 1 4 0 0 = 4/27`. -/
 theorem monotone_dictator_q_nine_tenths :
@@ -825,11 +845,13 @@ theorem monotone_dictator_q_nine_tenths :
     rw [hn_exact] at hc; norm_num at hc; exact hc.symm
   rw [hr_naive, hr_exact]; norm_num [biasedXiMoment]
 
-/-- **`PR-2` Information-Theoretic `L² → L^{2m}` Separation at `q ≪ 1/2`:**
+/-- **Squared `L²` vs. `L^{2m}` Separation at `q ≪ 1/2`:**
 `f_spread(x) = (1 / r) ∑_{i : Fin r} ξ_i^{(q)}` and `f_dict(x) = (1 / √r) ξ_0^{(q)}` have
-identical `L²` norm `(1 - q) / q / r` under `productBerPMF`, while `𝔼[f_dict^{2m}]` equals
-`r⁻¹ ^ m * biasedXiMoment q (2 * m)`, exceeding `peelOp 1 1 (u_q / r) (u_q / r) (2m) 0 0` by
-`> 4x` at `(q = 1/10, r = 100, m = 4)` and `> 19x` at `(q = 1/20, r = 200, m = 3)`. -/
+identical squared `L²` norm `(1 - q) / q / r = u_q / r` under `productBerPMF`, yet identical
+squared `L²` norm does not control `2m`-th moments because `f_dict` exceeds the width-1 `1 / r`
+spread cap; indeed `𝔼[f_dict^{2m}] = r⁻¹ ^ m * biasedXiMoment q (2 * m)` exceeds
+`peelOp 1 1 (u_q / r) (u_q / r) (2m) 0 0` by `> 4x` at `(q = 1/10, r = 100, m = 4)` and `> 19x` at
+`(q = 1/20, r = 200, m = 3)`. -/
 theorem biased_l2_separation_witnesses :
     (∀ (r : ℕ) (hr : 1 ≤ r) (q : ℝ) (hq0 : 0 < q) (hq1 : q < 1),
       let P := productBerPMF (ι := Fin r) hq0.le hq1.le
@@ -895,10 +917,11 @@ theorem biased_l2_separation_witnesses :
     have hc := peelOpN_div_eq_peelOp 1 1 19 19 200 (by norm_num) 6 0 0
     rw [hn] at hc; norm_num at hc; rw [← hc]; norm_num [biasedXiMoment]
 
-/-- **`PR-1` Direct 2-Line BB vs. Peeling & Sub-`C_0` Thresholds:** exact `K_{6,6}` values at
-`m = 1` (`1 / 36`) and `m = 2` (`peelOp = 505 / 46656 < 1 / 16 = directBBSum^2`), plus strict
-`< 2^{-k}` thresholds at `C = (5, 16 / 5, 12 / 5, 2) < (6, 4, 3, 5 / 2)` for `w = 4, m = 2`. -/
-theorem directBBSum_k66_and_sub_c0_witnesses :
+/-- **Exact `K_{6,6}` and Width-4 `< 2^{-k}` Witnesses:** certifies `m = 1` tail variance `1 / 36`
+(`directBBSum 2 2 1 6 = peelOp 2 2 (1/6) (1/6) 2 0 0 = 1/36`), `m = 2` peeling value
+`peelOp 2 2 (1/6) (1/6) 4 0 0 = 505 / 46656` vs. `directBBSum 2 2 2 6 ^ 2 = 1 / 16`, and
+width-4 `< 2^{-k}` thresholds at `C = (5, 16 / 5, 12 / 5, 2)` for `m = 2`. -/
+theorem directBBSum_k66_witnesses :
     directBBSum 2 2 1 6 = 1 / 36 ∧
     peelOp 2 2 (1 / 6) (1 / 6) 2 0 0 = 1 / 36 ∧
     peelOp 2 2 (1 / 6) (1 / 6) 4 0 0 = 505 / 46656 ∧

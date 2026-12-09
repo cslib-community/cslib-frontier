@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.SharpFamilies
+import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -17,12 +18,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Universal Nonnegative-Penalty Linearization Floor and Sub-`n` Bivariate Sandwich Separation
 
-Proves the universal `EP-3` nonnegative-penalty linearization floor and separates Fourier-tail
+Proves the universal nonnegative-penalty linearization floor and separates Fourier-tail
 linearization from genuine sub-`n` `IsGapSandwiched` polynomial degree:
 
 1. **Universal Nonnegative-Penalty Linearization Floor (`nonneg_penalty_linearization_floor`):**
-   For any `{0, 1}`-valued functions `f, g : (ι → Bool) → ℝ` and any sandwich `L = L₀ - R`,
-   `U = U₀ + R` with `R ≥ 0`, `L₀ ≤ f ≤ U₀`, and `L ≤ g ≤ U`, the expected gap satisfies
+   For any real functions `f, g : (ι → Bool) → ℝ` and any sandwich `L = L₀ - R`, `U = U₀ + R`
+   with `R ≥ 0`, `L₀ ≤ f ≤ U₀`, and `L ≤ g ≤ U`, the expected gap satisfies
    `𝔼 x, |g x - f x| ≤ 𝔼 x, ((U₀ x + R x) - (L₀ x - R x))`.
 2. **`M = 16` Disjoint-Petal Matching Floor (`disjointMatching_sixteen_linearization_floor`):**
    Every nonnegative-penalty linearization around `1[fourierLow ≥ 1]` for `disjointPetalFamily 16 2`
@@ -31,15 +32,16 @@ linearization from genuine sub-`n` `IsGapSandwiched` polynomial degree:
    An `r`-support-spread `2`-uniform signed family on `Fin r ⊕ Fin r` (`4 * r^2` clauses of weight
    `± 1 / (4 * r^2)`) whose `q = 1/2` normalized evaluation is
    `(1 / r^2) * (∑ a, (-1)^{x(inl a)}) * (∑ b, (-1)^{x(inr b)})`
-   (`signedParityBipartite_normalizedEval`), while both `fourierLow ... 2` and `levelOneWeight`
-   vanish identically (`signedParityBipartite_fourierLow_zero`,
+   (`signedParityBipartite_normalizedEval`), while both `fourierLow ... 2` and
+   `levelWeight 1 (fourierTail ... 1)` vanish identically (`signedParityBipartite_fourierLow_zero`,
    `signedParityBipartite_levelOneWeight_zero`).
-4. **`PR-3` Sub-`n` Bivariate Degree-4 Separation on Signed Parity `K_{3,3}` (`n = 6`):**
+4. **Sub-`n` Bivariate Degree-4 Separation on Signed Parity `K_{3,3}` (`n = 6`):**
    Every nonnegative-penalty linearization around `1[θ ≤ fourierLow ... 2]` (for any threshold `θ`)
    incurs expected gap at least `1 / 2` (`signedParityK33_linearization_floor_half`), yet
    `1[0 ≤ normalizedEval (signedParityBipartiteFamily 3 _) (1 / 2)]` admits an explicit genuinely
-   sub-`n` bivariate degree-4 sandwich `IsGapSandwiched 4 (1 / 4)` strictly beating `1 / 2`
-   (`signedParityK33_isGapSandwiched_deg4`, `signedParityK33_linearization_vs_sandwich_separation`).
+   sub-`n` bivariate degree-4 sandwich `IsGapSandwiched 4 (1 / 4)` derived from the exact
+   3-bit majority Fourier expansion (`signedParityK33_isGapSandwiched_deg4`), strictly beating
+   `1 / 2`.
 
 ## Main definitions
 
@@ -57,9 +59,8 @@ linearization from genuine sub-`n` `IsGapSandwiched` polynomial degree:
   `Cslib.BitString.signedParityBipartite_levelOneWeight_zero`: exact evaluation and vanishing
   linear part (`W_1 = 0`) for signed parity `K_{r,r}`.
 * `Cslib.BitString.signedParityK33_linearization_floor_half`,
-  `Cslib.BitString.signedParityK33_isGapSandwiched_deg4`,
-  `Cslib.BitString.signedParityK33_linearization_vs_sandwich_separation`: `1 / 2` linearization
-  floor vs. sub-`n` bivariate degree-4 `IsGapSandwiched 4 (1 / 4)` on signed parity `K_{3,3}`.
+  `Cslib.BitString.signedParityK33_isGapSandwiched_deg4`: `1 / 2` linearization floor vs.
+  sub-`n` bivariate degree-4 `IsGapSandwiched 4 (1 / 4)` on signed parity `K_{3,3}`.
 
 ## References
 
@@ -77,12 +78,11 @@ open scoped BigOperators
 
 /-! ### 1. Universal nonnegative-penalty linearization floor -/
 
-/-- **Universal Nonnegative-Penalty Linearization Floor (`EP-3`):** for any `{0, 1}`-valued `f, g`
-and any sandwich `L = L₀ - R`, `U = U₀ + R` with `R ≥ 0`, `L₀ ≤ f ≤ U₀`, and `L ≤ g ≤ U`,
-the expected sandwich gap is at least `𝔼 x, |g x - f x|`. -/
+/-- **Universal Nonnegative-Penalty Linearization Floor:** for any functions `f, g` and any
+sandwich `L = L₀ - R`, `U = U₀ + R` with `R ≥ 0`, `L₀ ≤ f ≤ U₀`, and `L ≤ g ≤ U`, the expected
+sandwich gap is at least `𝔼 x, |g x - f x|`. -/
 theorem nonneg_penalty_linearization_floor {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f g L₀ U₀ R : (ι → Bool) → ℝ)
-    (hf : ∀ x, f x = 0 ∨ f x = 1) (hg : ∀ x, g x = 0 ∨ g x = 1)
     (hR : ∀ x, 0 ≤ R x)
     (h0 : ∀ x, L₀ x ≤ f x ∧ f x ≤ U₀ x)
     (h1 : ∀ x, L₀ x - R x ≤ g x ∧ g x ≤ U₀ x + R x) :
@@ -91,41 +91,35 @@ theorem nonneg_penalty_linearization_floor {ι : Type*} [Fintype ι] [DecidableE
   rcases h0 x with ⟨hL0, hU0⟩
   rcases h1 x with ⟨hL1, hU1⟩
   have hRx := hR x
-  rcases hf x with hfx | hfx <;> rcases hg x with hgx | hgx <;>
-    simp only [hfx, hgx, sub_self, sub_zero, zero_sub, abs_zero, abs_one, abs_neg] <;>
-    linarith
+  exact abs_sub_le_iff.2 ⟨by linarith, by linarith⟩
 
 /-- Exact `203307177 / 1073741824` nonnegative-penalty linearization floor for the `M = 16`
 disjoint `2`-AND matching (`n = 32`, `r = 4`). -/
 theorem disjointMatching_sixteen_linearization_floor (L₀ U₀ R : (Fin 16 × Fin 2 → Bool) → ℝ)
     (hR : ∀ x, 0 ≤ R x)
     (h0 : ∀ x,
-      let F := disjointPetalFamily 16 2 (by omega) (r := 4) (by norm_num) (by norm_num)
+      let F := disjointPetalFamily 16 2 (r := 4) (by norm_num) (by norm_num)
       L₀ x ≤ (if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0) ∧
       (if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0) ≤ U₀ x)
     (h1 : ∀ x,
-      let F := disjointPetalFamily 16 2 (by omega) (r := 4) (by norm_num) (by norm_num)
+      let F := disjointPetalFamily 16 2 (r := 4) (by norm_num) (by norm_num)
       L₀ x - R x ≤ (if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then 1 else 0) ∧
       (if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then 1 else 0) ≤ U₀ x + R x) :
     (203307177 / 1073741824 : ℝ) ≤ 𝔼 x, ((U₀ x + R x) - (L₀ x - R x)) := by
-  let F := disjointPetalFamily 16 2 (by omega) (r := 4) (by norm_num) (by norm_num)
-  have hdis := disjointMatching_disagree_expect (M := 16) (r := 4) (by omega) (by norm_num)
-    (by norm_num)
+  let F := disjointPetalFamily 16 2 (r := 4) (by norm_num) (by norm_num)
+  have hdis := disjointMatching_disagree_expect (M := 16) (r := 4) (by norm_num) (by norm_num)
   have hfl := disjointMatching_exact_floors.2.2.2
   have hbound := nonneg_penalty_linearization_floor
     (fun x => if (1 : ℝ) ≤ fourierLow F (1 / 2) 2 x then 1 else 0)
     (fun x => if (1 : ℝ) ≤ normalizedEval F (1 / 2) x then 1 else 0)
-    L₀ U₀ R
-    (fun x => by split_ifs <;> simp only [or_true, true_or])
-    (fun x => by split_ifs <;> simp only [or_true, true_or])
-    hR h0 h1
+    L₀ U₀ R hR h0 h1
   rw [hdis, hfl] at hbound
   exact hbound
 
 /-! ### 2. Signed parity `K_{r,r}` family with zero linear part (`W_1 = 0`) -/
 
 /-- One of the 4 signed conjunctions representing the signed parity edge `(inl a, inr b)`. -/
-@[expose] def signedParityClause (r : ℕ) (s : Fin 4) (a b : Fin r) :
+private def signedParityClause (r : ℕ) (s : Fin 4) (a b : Fin r) :
     SignedConjunction (Fin r ⊕ Fin r) :=
   match s.val with
   | 0 => { pos := {Sum.inl a, Sum.inr b}, neg := ∅, disjoint := disjoint_empty_right _,
@@ -152,9 +146,55 @@ private theorem abs_signedParityClause_coeff (r : ℕ) (s : Fin 4) (a b : Fin r)
     simp only [signedParityClause, abs_neg, abs_of_nonneg (show (0 : ℝ) ≤ 1 / (4 * r * r) by
       positivity)]
 
+/-- Spread proof for `signedParityBipartiteFamily`. -/
+private theorem signedParityBipartiteFamily_spread {r : ℕ} (hr : 1 ≤ r)
+    (T : Finset (Fin r ⊕ Fin r)) :
+    ∑ i ∈ univ.filter (fun i : Fin (4 * (r * r)) =>
+        T ⊆ (signedParityClause r (finProdFinEquiv.symm i).1
+          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).1
+          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2).supp),
+      |(signedParityClause r (finProdFinEquiv.symm i).1
+        (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).1
+        (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2).coeff| ≤ (r : ℝ)⁻¹ ^ #T := by
+  have hcard : #(univ.filter (fun i : Fin (4 * (r * r)) =>
+      T ⊆ ({Sum.inl (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).1,
+        Sum.inr (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2} : Finset _))) =
+      4 * #(univ.filter fun p : Fin r × Fin r =>
+        T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) := by
+    let e := (finProdFinEquiv (m := 4) (n := r * r)).symm
+    have h1 : #(univ.filter (fun i : Fin (4 * (r * r)) =>
+        T ⊆ ({Sum.inl (finProdFinEquiv.symm (e i).2).1,
+          Sum.inr (finProdFinEquiv.symm (e i).2).2} : Finset _))) =
+        #((univ : Finset (Fin 4)) ×ˢ univ.filter (fun j : Fin (r * r) =>
+          T ⊆ ({Sum.inl (finProdFinEquiv.symm j).1,
+            Sum.inr (finProdFinEquiv.symm j).2} : Finset _))) := by
+      refine card_nbij e ?_ (fun _ _ _ _ h => e.injective h) ?_
+      · intro i hi
+        simp only [mem_coe, mem_filter, mem_univ, true_and, mem_product] at hi ⊢
+        exact hi
+      · intro q hq
+        refine ⟨e.symm q, ?_, e.apply_symm_apply q⟩
+        simp only [mem_coe, mem_product, mem_univ, true_and, mem_filter,
+          e.apply_symm_apply] at hq ⊢
+        exact hq
+    rw [← card_finMul_filter_eq_prod r T]
+    change #((univ.filter fun i : Fin (4 * (r * r)) =>
+      T ⊆ ({Sum.inl (finProdFinEquiv.symm (e i).2).1,
+        Sum.inr (finProdFinEquiv.symm (e i).2).2} : Finset _))) = _
+    rw [h1, card_product, card_univ, Fintype.card_fin]
+  simp_rw [signedParityClause_supp, abs_signedParityClause_coeff]
+  rw [sum_const, nsmul_eq_mul, hcard]
+  have hcast : ((4 * #(univ.filter fun p : Fin r × Fin r =>
+      T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℕ) : ℝ) * (1 / (4 * (r : ℝ) * r)) =
+      (#(univ.filter fun p : Fin r × Fin r =>
+        T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) * (1 / ((r : ℝ) * r)) := by
+    push_cast; ring
+  rw [hcast]
+  exact bipartiteFilter_div_sq_le hr T
+
 /-- Signed parity `K_{r,r}` as an `r`-support-spread `2`-uniform `SpreadFamily` on `Fin r ⊕ Fin r`
 with `4 * r^2` clauses of weight `± 1 / (4 * r^2)`. -/
-@[expose] def signedParityBipartiteFamily (r : ℕ) (hr : 1 ≤ r) :
+def signedParityBipartiteFamily (r : ℕ) (hr : 1 ≤ r) :
     SpreadFamily (Fin r ⊕ Fin r) (4 * (r * r)) 2 r where
   clauses := fun idx =>
     let q := finProdFinEquiv.symm idx
@@ -163,59 +203,7 @@ with `4 * r^2` clauses of weight `± 1 / (4 * r^2)`. -/
   width_le := fun idx => by
     dsimp only; rw [signedParityClause_supp]; exact card_le_two
   r_pos := by exact_mod_cast (show 0 < r by omega)
-  spread := fun T => by
-    have hr_pos : (0 : ℝ) < r := by exact_mod_cast (show 0 < r by omega)
-    let e : Fin (4 * (r * r)) ≃ Fin 4 × (Fin r × Fin r) :=
-      finProdFinEquiv.symm.trans (Equiv.prodCongr (Equiv.refl _) finProdFinEquiv.symm)
-    have hsum : ∑ i ∈ univ.filter (fun i : Fin (4 * (r * r)) =>
-        T ⊆ (signedParityClause r (finProdFinEquiv.symm i).1
-          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).1
-          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2).supp),
-        |(signedParityClause r (finProdFinEquiv.symm i).1
-          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).1
-          (finProdFinEquiv.symm (finProdFinEquiv.symm i).2).2).coeff| =
-        4 * (#(univ.filter fun p : Fin r × Fin r =>
-          T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) *
-          (1 / (4 * (r : ℝ) * r)) := by
-      simp_rw [signedParityClause_supp, abs_signedParityClause_coeff]
-      rw [sum_const, nsmul_eq_mul]
-      have hcard : #(univ.filter fun i : Fin (4 * (r * r)) =>
-          T ⊆ ({Sum.inl (e i).2.1, Sum.inr (e i).2.2} : Finset _)) =
-          4 * #(univ.filter fun p : Fin r × Fin r =>
-            T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) := by
-        have h1 : #(univ.filter fun i : Fin (4 * (r * r)) =>
-            T ⊆ ({Sum.inl (e i).2.1, Sum.inr (e i).2.2} : Finset _)) =
-            #((univ : Finset (Fin 4)) ×ˢ
-              (univ.filter fun p : Fin r × Fin r =>
-                T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _))) := by
-          refine card_nbij e ?_ (fun _ _ _ _ h => e.injective h) ?_
-          · intro i hi
-            simp only [mem_coe, mem_filter, mem_univ, true_and, mem_product] at hi ⊢
-            exact hi
-          · intro q hq
-            refine ⟨e.symm q, ?_, e.apply_symm_apply q⟩
-            simp only [mem_coe, mem_product, mem_univ, true_and, mem_filter,
-              e.apply_symm_apply] at hq ⊢
-            exact hq
-        rw [h1, card_product, card_univ, Fintype.card_fin]
-      have hcast : (#(univ.filter fun i : Fin (4 * (r * r)) =>
-          T ⊆ ({Sum.inl (e i).2.1, Sum.inr (e i).2.2} : Finset _)) : ℝ) =
-          4 * (#(univ.filter fun p : Fin r × Fin r =>
-            T ⊆ ({Sum.inl p.1, Sum.inr p.2} : Finset _)) : ℝ) := by
-        exact_mod_cast hcard
-      have he2 : ∀ i : Fin (4 * (r * r)),
-          (e i).2 = finProdFinEquiv.symm (finProdFinEquiv.symm i).2 := fun _ => rfl
-      simpa only [he2] using congrArg (· * (1 / (4 * (r : ℝ) * r))) hcast
-    dsimp only; rw [hsum]
-    have hle := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (card_bipartite_filter_le r T)
-      (by norm_num : (0 : ℝ) ≤ 4)) (show (0 : ℝ) ≤ 1 / (4 * r * r) by positivity)
-    refine hle.trans ?_
-    by_cases hT : #T ≤ 2
-    · rw [ite_eq_left hT, mul_one, inv_pow]
-      have hpow : (r : ℝ) ^ (2 - #T) * (r : ℝ) ^ #T = (r : ℝ) ^ 2 := by
-        rw [← pow_add, Nat.sub_add_cancel hT]
-      field_simp [hr_pos.ne']; rw [hpow]
-    · rw [ite_eq_right hT, mul_zero, mul_zero, zero_mul]; positivity
+  spread := signedParityBipartiteFamily_spread hr
 
 /-- Reindexing a sum over `Fin (4 * (r * r))` as `∑ p : Fin r × Fin r, ∑ s : Fin 4`. -/
 private theorem sum_signedParity_reindex {r : ℕ} (f : Fin 4 → Fin r → Fin r → ℝ) :
@@ -318,10 +306,11 @@ theorem signedParityBipartite_fourierLow_zero {r : ℕ} (hr : 1 ≤ r) (x : Fin 
   simp only [inter_empty, inter_self, h11, h22, h12, h21, card_empty, card_singleton]
   ring
 
-/-- The degree-1 Fourier weight `W_1` of signed parity `K_{r,r}` at `q = 1/2` is identically `0`. -/
+/-- The degree-1 Fourier weight `levelWeight 1 (fourierTail ... 1)` of signed parity `K_{r,r}` at
+`q = 1/2` is identically `0`. -/
 theorem signedParityBipartite_levelOneWeight_zero {r : ℕ} (hr : 1 ≤ r) :
-    levelOneWeight (signedParityBipartiteFamily r hr) = 0 := by
-  unfold levelOneWeight
+    levelWeight 1 (fourierTail (signedParityBipartiteFamily r hr) (1 / 2) 1) = 0 := by
+  rw [levelWeight_one]
   refine sum_eq_zero fun v _ => ?_
   have hfc : fourierCoeff (fourierTail (signedParityBipartiteFamily r hr) (1 / 2) 1) {v} = 0 := by
     rw [fourierCoeff_fourierTail_half, ite_eq_left (by simp only [card_singleton, le_rfl])]
@@ -382,75 +371,128 @@ private def k33Sa : (K33Idx → Bool) → ℝ :=
 private def k33Sb : (K33Idx → Bool) → ℝ :=
   chi ℝ {Sum.inr 0} + chi ℝ {Sum.inr 1} + chi ℝ {Sum.inr 2}
 
-private def k33S2a : (K33Idx → Bool) → ℝ :=
-  chi ℝ {Sum.inl 0, Sum.inl 1} + chi ℝ {Sum.inl 0, Sum.inl 2} + chi ℝ {Sum.inl 1, Sum.inl 2}
-
-private def k33S2b : (K33Idx → Bool) → ℝ :=
-  chi ℝ {Sum.inr 0, Sum.inr 1} + chi ℝ {Sum.inr 0, Sum.inr 2} + chi ℝ {Sum.inr 1, Sum.inr 2}
-
 private def k33S3a : (K33Idx → Bool) → ℝ := chi ℝ {Sum.inl 0, Sum.inl 1, Sum.inl 2}
 private def k33S3b : (K33Idx → Bool) → ℝ := chi ℝ {Sum.inr 0, Sum.inr 1, Sum.inr 2}
 
-private def k33L : (K33Idx → Bool) → ℝ :=
-  (fun _ => 3 / 8) + (1 / 24 : ℝ) • (k33S2a + k33S2b) + (1 / 9 : ℝ) • (k33Sa * k33Sb) -
-    (1 / 72 : ℝ) • (k33S2a * k33S2b) - (1 / 12 : ℝ) • (k33S3a * k33Sb + k33Sa * k33S3b)
+private def k33P4 : (K33Idx → Bool) → ℝ :=
+  (fun _ => 1 / 2) + (1 / 8 : ℝ) • ((k33Sa - k33S3a) * k33Sb) - (1 / 8 : ℝ) • (k33Sa * k33S3b)
 
-private def k33U : (K33Idx → Bool) → ℝ :=
-  (fun _ => 5 / 8) - (1 / 24 : ℝ) • (k33S2a + k33S2b) + (1 / 9 : ℝ) • (k33Sa * k33Sb) +
-    (1 / 72 : ℝ) • (k33S2a * k33S2b) - (1 / 12 : ℝ) • (k33S3a * k33Sb + k33Sa * k33S3b)
+private def k33L : (K33Idx → Bool) → ℝ := k33P4 - fun _ => 1 / 8
+private def k33U : (K33Idx → Bool) → ℝ := k33P4 + fun _ => 1 / 8
 
-private theorem k33_poly_bracket (a1 a2 a3 b1 b2 b3 : ℝ)
-    (ha : (a1 = 3 ∧ a2 = 3 ∧ a3 = 1) ∨ (a1 = 1 ∧ a2 = -1 ∧ a3 = -1) ∨
-          (a1 = -1 ∧ a2 = -1 ∧ a3 = 1) ∨ (a1 = -3 ∧ a2 = 3 ∧ a3 = -1))
-    (hb : (b1 = 3 ∧ b2 = 3 ∧ b3 = 1) ∨ (b1 = 1 ∧ b2 = -1 ∧ b3 = -1) ∨
-          (b1 = -1 ∧ b2 = -1 ∧ b3 = 1) ∨ (b1 = -3 ∧ b2 = 3 ∧ b3 = -1)) :
-    3 / 8 + 1 / 24 * (a2 + b2) + 1 / 9 * (a1 * b1) - 1 / 72 * (a2 * b2) -
-      1 / 12 * (a3 * b1 + a1 * b3) ≤ (if 0 ≤ a1 * b1 then 1 else 0) ∧
-    (if 0 ≤ a1 * b1 then 1 else 0) ≤
-      5 / 8 - 1 / 24 * (a2 + b2) + 1 / 9 * (a1 * b1) + 1 / 72 * (a2 * b2) -
-      1 / 12 * (a3 * b1 + a1 * b3) := by
-  rcases ha with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
-  rcases hb with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
-  norm_num
+private theorem sum_signVal_three (y : Fin 3 → Bool) :
+    ∑ a : Fin 3, signVal (y a) = 3 - 2 * (weight y : ℝ) := by
+  have hw : weight y + #{a : Fin 3 | y a = false} = 3 := by
+    simpa only [weight, Bool.not_eq_true, card_univ, Fintype.card_fin] using
+      card_filter_add_card_filter_not (s := (univ : Finset (Fin 3))) (fun a => y a = true)
+  have hsplit := sum_filter_add_sum_filter_not (univ : Finset (Fin 3))
+    (fun a => y a = true) (fun a => signVal (y a))
+  have ht : ∑ a ∈ univ with y a = true, signVal (y a) = -(weight y : ℝ) := by
+    rw [sum_congr rfl fun a ha => by rw [(mem_filter.1 ha).2, signVal_true],
+      sum_const, nsmul_eq_mul, mul_neg_one, weight]
+  have hf : ∑ a ∈ univ with y a ≠ true, signVal (y a) = (#{a : Fin 3 | y a = false} : ℝ) := by
+    have heq : (univ.filter fun a : Fin 3 => y a ≠ true) = univ.filter (fun a => y a = false) := by
+      ext a; simp only [mem_filter, Bool.not_eq_true]
+    rw [heq, sum_congr rfl fun a ha => by rw [(mem_filter.1 ha).2, signVal_false],
+      sum_const, nsmul_eq_mul, mul_one]
+  have hnat : (weight y : ℝ) + (#{a : Fin 3 | y a = false} : ℝ) = 3 := by
+    have hc := congrArg (Nat.cast (R := ℝ)) hw
+    simpa only [Nat.cast_add, Nat.cast_ofNat] using hc
+  rw [← hsplit, ht, hf, eq_sub_of_add_eq' hnat]; ring
 
-private theorem k33_triple_values (b0 b1 b2 : Bool) :
-    let z0 : ℝ := (-1) ^ b0.toNat; let z1 : ℝ := (-1) ^ b1.toNat; let z2 : ℝ := (-1) ^ b2.toNat
-    (z0 + z1 + z2 = 3 ∧ z0 * z1 + z0 * z2 + z1 * z2 = 3 ∧ z0 * z1 * z2 = 1) ∨
-    (z0 + z1 + z2 = 1 ∧ z0 * z1 + z0 * z2 + z1 * z2 = -1 ∧ z0 * z1 * z2 = -1) ∨
-    (z0 + z1 + z2 = -1 ∧ z0 * z1 + z0 * z2 + z1 * z2 = -1 ∧ z0 * z1 * z2 = 1) ∨
-    (z0 + z1 + z2 = -3 ∧ z0 * z1 + z0 * z2 + z1 * z2 = 3 ∧ z0 * z1 * z2 = -1) := by
-  cases b0 <;> cases b1 <;> cases b2 <;> norm_num
-
-private theorem k33_chi_pair {a b : K33Idx} (hab : a ≠ b) (x : K33Idx → Bool) :
-    chi ℝ ({a, b} : Finset K33Idx) x = (-1 : ℝ) ^ (x a).toNat * (-1 : ℝ) ^ (x b).toNat := by
-  rw [chi, prod_pair hab]
-
-private theorem k33_chi_triple {a b c : K33Idx} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
-    (x : K33Idx → Bool) :
-    chi ℝ ({a, b, c} : Finset K33Idx) x =
-      (-1 : ℝ) ^ (x a).toNat * (-1 : ℝ) ^ (x b).toNat * (-1 : ℝ) ^ (x c).toNat := by
-  have hmem : a ∉ ({b, c} : Finset K33Idx) := by
-    simp only [mem_insert, mem_singleton, not_or]; exact ⟨hab, hac⟩
-  rw [chi, prod_insert hmem, prod_pair hbc, mul_assoc]
-
-private theorem k33_expect_chi_pair_zero (a b : K33Idx) :
-    𝔼 x, chi ℝ ({a, b} : Finset K33Idx) x = 0 := by
-  rw [expect_chi, ite_eq_right (insert_nonempty a {b}).ne_empty]
-
-private theorem k33_expect_chi_inl_inr_zero (a b c d : Fin 3) :
-    𝔼 x, chi ℝ ({Sum.inl a, Sum.inl b} : Finset K33Idx) x *
-      chi ℝ ({Sum.inr c, Sum.inr d} : Finset K33Idx) x = 0 := by
-  rw [expect_chi_mul_chi, ite_eq_right]
+private theorem sum_signVal_three_ne_zero (y : Fin 3 → Bool) :
+    ∑ a : Fin 3, signVal (y a) ≠ 0 := by
+  rw [sum_signVal_three]
   intro h
-  have hmem : Sum.inl a ∈ ({Sum.inr c, Sum.inr d} : Finset K33Idx) := h ▸ mem_insert_self _ _
-  simp only [mem_insert, mem_singleton, reduceCtorEq, or_self] at hmem
+  have hnat : 2 * weight y = 3 := by
+    have : (2 : ℝ) * weight y = 3 := sub_eq_zero.1 h |>.symm
+    exact_mod_cast this
+  omega
+
+private theorem signVal_majority_three_eq_ite (y : Fin 3 → Bool) :
+    signVal (majority 3 y) = if 0 ≤ ∑ a : Fin 3, signVal (y a) then 1 else -1 := by
+  have hsum := sum_signVal_three y
+  have hmaj : majority 3 y = true ↔ 2 ≤ weight y := by
+    rw [majority_eq_true_iff]
+  by_cases hm : majority 3 y = true
+  · have hw2 : 2 ≤ weight y := hmaj.1 hm
+    have hwR : (3 : ℝ) < 2 * (weight y : ℝ) := by
+      exact_mod_cast show 3 < 2 * weight y by omega
+    rw [hm, signVal_true, ite_eq_right (not_le.2 (hsum ▸ sub_neg.2 hwR))]
+  · have hw1 : weight y < 2 := Nat.lt_of_not_le (mt hmaj.2 hm)
+    have hwR : 2 * (weight y : ℝ) ≤ 3 := by
+      exact_mod_cast show 2 * weight y ≤ 3 by omega
+    have hm' : majority 3 y = false := Bool.eq_false_iff.2 hm
+    rw [hm', signVal_false, ite_eq_left (hsum ▸ sub_nonneg.2 hwR)]
+
+private theorem signVal_majority_three_fourier (y : Fin 3 → Bool) :
+    signVal (majority 3 y) =
+      (1 / 2 : ℝ) * (chi ℝ {0} y + chi ℝ {1} y + chi ℝ {2} y) -
+        (1 / 2 : ℝ) * chi ℝ {0, 1, 2} y := by
+  rw [← sum_fourierCoeff_mul_chi (fun z => signVal (majority 3 z)) y]
+  have hodd : (univ : Finset (Finset (Fin 3))).filter (fun S => Odd #S) =
+      {{0}, {1}, {2}, {0, 1, 2}} := by
+    ext S
+    simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
+    constructor
+    · intro hS
+      have hle : #S ≤ 3 := S.card_le_univ.trans_eq (Fintype.card_fin 3)
+      rcases (show #S = 1 ∨ #S = 3 by
+        rcases hS with ⟨m, hm⟩; omega) with h1 | h3
+      · obtain ⟨i, rfl⟩ := card_eq_one.1 h1
+        fin_cases i
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inr (Or.inr (Or.inl rfl))
+      · right; right; right
+        have hU : S = univ := (card_eq_iff_eq_univ (s := S)).1
+          (h3.trans (Fintype.card_fin 3).symm)
+        rw [hU]
+        ext i; fin_cases i <;> simp
+    · rintro (rfl | rfl | rfl | rfl)
+      · rw [card_singleton]; exact odd_one
+      · rw [card_singleton]; exact odd_one
+      · rw [card_singleton]; exact odd_one
+      · rw [show ({0, 1, 2} : Finset (Fin 3)) = univ by ext i; fin_cases i <;> simp,
+          card_univ, Fintype.card_fin]
+        exact ⟨1, rfl⟩
+  have hfilt : ∑ S : Finset (Fin 3),
+      fourierCoeff (fun z => signVal (majority 3 z)) S * chi ℝ S y =
+      ∑ S ∈ (univ : Finset (Finset (Fin 3))).filter (fun S => Odd #S),
+        fourierCoeff (fun z => signVal (majority 3 z)) S * chi ℝ S y := by
+    refine (sum_subset (filter_subset _ _) fun S _ hS => ?_).symm
+    simp only [mem_filter, mem_univ, true_and, Nat.not_odd_iff_even] at hS
+    rw [fourierCoeff_signVal_majority_of_even 1 hS, zero_mul]
+  rw [hfilt, hodd]
+  have hn0 : ({0} : Finset (Fin 3)) ∉ ({{1}, {2}, {0, 1, 2}} : Finset (Finset (Fin 3))) := by
+    simp only [mem_insert, mem_singleton, Finset.ext_iff, not_or]
+    exact ⟨fun h => by have := h 1; simp at this,
+      fun h => by have := h 2; simp at this,
+      fun h => by have := h 1; simp at this⟩
+  have hn1 : ({1} : Finset (Fin 3)) ∉ ({{2}, {0, 1, 2}} : Finset (Finset (Fin 3))) := by
+    simp only [mem_insert, mem_singleton, Finset.ext_iff, not_or]
+    exact ⟨fun h => by have := h 2; simp at this,
+      fun h => by have := h 0; simp at this⟩
+  have hn2 :
+      ({2} : Finset (Fin 3)) ∉ ({({0, 1, 2} : Finset (Fin 3))} : Finset (Finset (Fin 3))) := by
+    simp only [mem_singleton, Finset.ext_iff]
+    exact fun h => by have := h 0; simp at this
+  rw [sum_insert hn0, sum_insert hn1, sum_insert hn2, sum_singleton]
+  have c1 : ∀ i : Fin 3,
+      fourierCoeff (fun z => signVal (majority 3 z)) ({i} : Finset (Fin 3)) = 1 / 2 := fun i => by
+    rw [fourierCoeff_signVal_majority_of_card_eq 1 0 (card_singleton i)]; norm_num
+  have c3 : fourierCoeff (fun z => signVal (majority 3 z)) ({0, 1, 2} : Finset (Fin 3)) =
+      -(1 / 2) := by
+    rw [fourierCoeff_signVal_majority_of_card_eq 1 1 (by
+      rw [show ({0, 1, 2} : Finset (Fin 3)) = univ by ext i; fin_cases i <;> simp,
+        card_univ, Fintype.card_fin])]
+    norm_num
+  rw [c1 0, c1 1, c1 2, c3]; ring
 
 private theorem k33_deg4 :
     k33L ∈ lowDegree ℝ K33Idx 4 ∧ k33U ∈ lowDegree ℝ K33Idx 4 := by
   have hchi1 : ∀ a : K33Idx, chi ℝ {a} ∈ lowDegree ℝ K33Idx 1 := fun a =>
     lowDegree_mono (by simp only [card_singleton, le_rfl]) (chi_mem_lowDegree {a})
-  have hchi2 : ∀ a b : K33Idx, chi ℝ {a, b} ∈ lowDegree ℝ K33Idx 2 := fun a b =>
-    lowDegree_mono card_le_two (chi_mem_lowDegree {a, b})
   have hchi3 : ∀ a b c : K33Idx, chi ℝ {a, b, c} ∈ lowDegree ℝ K33Idx 3 :=
     fun a b c => lowDegree_mono (by
       calc #{a, b, c} ≤ #{b, c} + 1 := card_insert_le a {b, c}
@@ -459,24 +501,16 @@ private theorem k33_deg4 :
     Submodule.add_mem _ (Submodule.add_mem _ (hchi1 _) (hchi1 _)) (hchi1 _)
   have hsb : k33Sb ∈ lowDegree ℝ K33Idx 1 :=
     Submodule.add_mem _ (Submodule.add_mem _ (hchi1 _) (hchi1 _)) (hchi1 _)
-  have hs2a : k33S2a ∈ lowDegree ℝ K33Idx 2 :=
-    Submodule.add_mem _ (Submodule.add_mem _ (hchi2 _ _) (hchi2 _ _)) (hchi2 _ _)
-  have hs2b : k33S2b ∈ lowDegree ℝ K33Idx 2 :=
-    Submodule.add_mem _ (Submodule.add_mem _ (hchi2 _ _) (hchi2 _ _)) (hchi2 _ _)
-  have h2_mem : (1 / 24 : ℝ) • (k33S2a + k33S2b) ∈ lowDegree ℝ K33Idx 4 :=
-    Submodule.smul_mem _ _ (lowDegree_mono (by omega) (Submodule.add_mem _ hs2a hs2b))
-  have h3_mem : (1 / 9 : ℝ) • (k33Sa * k33Sb) ∈ lowDegree ℝ K33Idx 4 :=
-    Submodule.smul_mem _ _ (lowDegree_mono (by omega) (mul_mem_lowDegree hsa hsb))
-  have h4_mem : (1 / 72 : ℝ) • (k33S2a * k33S2b) ∈ lowDegree ℝ K33Idx 4 :=
-    Submodule.smul_mem _ _ (lowDegree_mono (by omega) (mul_mem_lowDegree hs2a hs2b))
-  have h5_mem : (1 / 12 : ℝ) • (k33S3a * k33Sb + k33Sa * k33S3b) ∈ lowDegree ℝ K33Idx 4 :=
-    Submodule.smul_mem _ _ (Submodule.add_mem _
-      (lowDegree_mono (by omega) (mul_mem_lowDegree (hchi3 _ _ _) hsb))
-      (lowDegree_mono (by omega) (mul_mem_lowDegree hsa (hchi3 _ _ _))))
-  exact ⟨Submodule.sub_mem _ (Submodule.sub_mem _ (Submodule.add_mem _
-      (Submodule.add_mem _ (const_mem_lowDegree 4 _) h2_mem) h3_mem) h4_mem) h5_mem,
-    Submodule.sub_mem _ (Submodule.add_mem _ (Submodule.add_mem _
-      (Submodule.sub_mem _ (const_mem_lowDegree 4 _) h2_mem) h3_mem) h4_mem) h5_mem⟩
+  have hsab : (1 / 8 : ℝ) • ((k33Sa - k33S3a) * k33Sb) ∈ lowDegree ℝ K33Idx 4 :=
+    Submodule.smul_mem _ _ (lowDegree_mono (by omega) (mul_mem_lowDegree
+      (Submodule.sub_mem _ (lowDegree_mono (by omega) hsa) (hchi3 _ _ _)) hsb))
+  have hsb3 : (1 / 8 : ℝ) • (k33Sa * k33S3b) ∈ lowDegree ℝ K33Idx 4 :=
+    Submodule.smul_mem _ _ (lowDegree_mono (by omega) (mul_mem_lowDegree hsa (hchi3 _ _ _)))
+  have hp4 : k33P4 ∈ lowDegree ℝ K33Idx 4 := by
+    rw [k33P4]
+    exact Submodule.sub_mem _ (Submodule.add_mem _ (const_mem_lowDegree 4 _) hsab) hsb3
+  exact ⟨by rw [k33L]; exact Submodule.sub_mem _ hp4 (const_mem_lowDegree 4 _),
+    by rw [k33U]; exact Submodule.add_mem _ hp4 (const_mem_lowDegree 4 _)⟩
 
 private theorem k33_eval_eq (x : K33Idx → Bool) :
     normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x =
@@ -485,71 +519,79 @@ private theorem k33_eval_eq (x : K33Idx → Bool) :
   simp only [k33Sa, k33Sb, Pi.add_apply, chi, prod_singleton]
   norm_num; ring
 
+private theorem k33_sa_eq_sum_signVal (x : K33Idx → Bool) :
+    k33Sa x = ∑ a : Fin 3, signVal (x (Sum.inl a)) ∧
+    k33Sb x = ∑ b : Fin 3, signVal (x (Sum.inr b)) := by
+  constructor
+  · simp only [k33Sa, Pi.add_apply, chi, prod_singleton, Fin.sum_univ_three, signVal_eq_neg_one_pow]
+  · simp only [k33Sb, Pi.add_apply, chi, prod_singleton, Fin.sum_univ_three, signVal_eq_neg_one_pow]
+
 private theorem k33_bracket (x : K33Idx → Bool) :
     k33L x ≤ (if 0 ≤ k33Sa x * k33Sb x then 1 else 0) ∧
     (if 0 ≤ k33Sa x * k33Sb x then 1 else 0) ≤ k33U x := by
-  have ha := k33_triple_values (x (Sum.inl 0)) (x (Sum.inl 1)) (x (Sum.inl 2))
-  have hb := k33_triple_values (x (Sum.inr 0)) (x (Sum.inr 1)) (x (Sum.inr 2))
-  have hEqA : k33Sa x = (-1) ^ (x (Sum.inl 0)).toNat + (-1) ^ (x (Sum.inl 1)).toNat +
-      (-1) ^ (x (Sum.inl 2)).toNat ∧
-      k33S2a x = (-1) ^ (x (Sum.inl 0)).toNat * (-1) ^ (x (Sum.inl 1)).toNat +
-        (-1) ^ (x (Sum.inl 0)).toNat * (-1) ^ (x (Sum.inl 2)).toNat +
-        (-1) ^ (x (Sum.inl 1)).toNat * (-1) ^ (x (Sum.inl 2)).toNat ∧
-      k33S3a x = (-1) ^ (x (Sum.inl 0)).toNat * (-1) ^ (x (Sum.inl 1)).toNat *
-        (-1) ^ (x (Sum.inl 2)).toNat :=
-    ⟨by simp only [k33Sa, Pi.add_apply, chi, prod_singleton],
-     by simp only [k33S2a, Pi.add_apply,
-          k33_chi_pair (by decide : (Sum.inl 0 : K33Idx) ≠ Sum.inl 1),
-          k33_chi_pair (by decide : (Sum.inl 0 : K33Idx) ≠ Sum.inl 2),
-          k33_chi_pair (by decide : (Sum.inl 1 : K33Idx) ≠ Sum.inl 2)],
-     k33_chi_triple (by decide) (by decide) (by decide) x⟩
-  have hEqB : k33Sb x = (-1) ^ (x (Sum.inr 0)).toNat + (-1) ^ (x (Sum.inr 1)).toNat +
-      (-1) ^ (x (Sum.inr 2)).toNat ∧
-      k33S2b x = (-1) ^ (x (Sum.inr 0)).toNat * (-1) ^ (x (Sum.inr 1)).toNat +
-        (-1) ^ (x (Sum.inr 0)).toNat * (-1) ^ (x (Sum.inr 2)).toNat +
-        (-1) ^ (x (Sum.inr 1)).toNat * (-1) ^ (x (Sum.inr 2)).toNat ∧
-      k33S3b x = (-1) ^ (x (Sum.inr 0)).toNat * (-1) ^ (x (Sum.inr 1)).toNat *
-        (-1) ^ (x (Sum.inr 2)).toNat :=
-    ⟨by simp only [k33Sb, Pi.add_apply, chi, prod_singleton],
-     by simp only [k33S2b, Pi.add_apply,
-          k33_chi_pair (by decide : (Sum.inr 0 : K33Idx) ≠ Sum.inr 1),
-          k33_chi_pair (by decide : (Sum.inr 0 : K33Idx) ≠ Sum.inr 2),
-          k33_chi_pair (by decide : (Sum.inr 1 : K33Idx) ≠ Sum.inr 2)],
-     k33_chi_triple (by decide) (by decide) (by decide) x⟩
-  dsimp only at ha hb
-  rw [← hEqA.1, ← hEqA.2.1, ← hEqA.2.2] at ha
-  rw [← hEqB.1, ← hEqB.2.1, ← hEqB.2.2] at hb
-  simpa only [k33L, k33U, Pi.add_apply, Pi.sub_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul]
-    using k33_poly_bracket (k33Sa x) (k33S2a x) (k33S3a x) (k33Sb x) (k33S2b x) (k33S3b x) ha hb
+  let yA : Fin 3 → Bool := fun a => x (Sum.inl a)
+  let yB : Fin 3 → Bool := fun b => x (Sum.inr b)
+  let mA : ℝ := signVal (majority 3 yA)
+  let mB : ℝ := signVal (majority 3 yB)
+  have hSA : k33Sa x = ∑ a, signVal (yA a) := (k33_sa_eq_sum_signVal x).1
+  have hSB : k33Sb x = ∑ b, signVal (yB b) := (k33_sa_eq_sum_signVal x).2
+  have hneA : k33Sa x ≠ 0 := hSA ▸ sum_signVal_three_ne_zero yA
+  have hneB : k33Sb x ≠ 0 := hSB ▸ sum_signVal_three_ne_zero yB
+  have hmA_def : mA = if 0 ≤ k33Sa x then 1 else -1 := by
+    dsimp only [mA]; rw [signVal_majority_three_eq_ite, ← hSA]
+  have hmB_def : mB = if 0 ≤ k33Sb x then 1 else -1 := by
+    dsimp only [mB]; rw [signVal_majority_three_eq_ite, ← hSB]
+  have hind : (if 0 ≤ k33Sa x * k33Sb x then (1 : ℝ) else 0) = (1 + mA * mB) / 2 := by
+    rw [hmA_def, hmB_def]
+    by_cases hA : 0 ≤ k33Sa x <;> by_cases hB : 0 ≤ k33Sb x
+    · rw [ite_eq_left hA, ite_eq_left hB, ite_eq_left (mul_nonneg hA hB)]; norm_num
+    · have hB' : k33Sb x < 0 := lt_of_not_ge hB
+      have hA' : 0 < k33Sa x := lt_of_le_of_ne hA hneA.symm
+      rw [ite_eq_left hA, ite_eq_right hB, ite_eq_right (not_le.2 (mul_neg_of_pos_of_neg hA' hB'))]
+      norm_num
+    · have hA' : k33Sa x < 0 := lt_of_not_ge hA
+      have hB' : 0 < k33Sb x := lt_of_le_of_ne hB hneB.symm
+      rw [ite_eq_right hA, ite_eq_left hB, ite_eq_right (not_le.2 (mul_neg_of_neg_of_pos hA' hB'))]
+      norm_num
+    · have hA' : k33Sa x < 0 := lt_of_not_ge hA
+      have hB' : k33Sb x < 0 := lt_of_not_ge hB
+      rw [ite_eq_right hA, ite_eq_right hB, ite_eq_left (mul_pos_of_neg_of_neg hA' hB').le]
+      norm_num
+  have hS3a : chi ℝ ({0, 1, 2} : Finset (Fin 3)) yA = k33S3a x := by
+    simp only [k33S3a, chi, prod_insert (by decide : (0 : Fin 3) ∉ ({1, 2} : Finset (Fin 3))),
+      prod_pair (by decide : (1 : Fin 3) ≠ 2),
+      prod_insert (by decide : (Sum.inl 0 : K33Idx) ∉ ({Sum.inl 1, Sum.inl 2} : Finset K33Idx)),
+      prod_pair (by decide : (Sum.inl 1 : K33Idx) ≠ Sum.inl 2)]
+    rfl
+  have hS3b : chi ℝ ({0, 1, 2} : Finset (Fin 3)) yB = k33S3b x := by
+    simp only [k33S3b, chi, prod_insert (by decide : (0 : Fin 3) ∉ ({1, 2} : Finset (Fin 3))),
+      prod_pair (by decide : (1 : Fin 3) ≠ 2),
+      prod_insert (by decide : (Sum.inr 0 : K33Idx) ∉ ({Sum.inr 1, Sum.inr 2} : Finset K33Idx)),
+      prod_pair (by decide : (Sum.inr 1 : K33Idx) ≠ Sum.inr 2)]
+    rfl
+  have hmA_f : mA = (1 / 2 : ℝ) * k33Sa x - (1 / 2 : ℝ) * k33S3a x := by
+    have hfA := signVal_majority_three_fourier yA
+    rw [hS3a] at hfA
+    simpa only [k33Sa, Pi.add_apply, chi, prod_singleton] using hfA
+  have hmB_f : mB = (1 / 2 : ℝ) * k33Sb x - (1 / 2 : ℝ) * k33S3b x := by
+    have hfB := signVal_majority_three_fourier yB
+    rw [hS3b] at hfB
+    simpa only [k33Sb, Pi.add_apply, chi, prod_singleton] using hfB
+  have hsplit : (1 + mA * mB) / 2 = k33P4 x + (1 / 8 : ℝ) * (k33S3a x * k33S3b x) := by
+    rw [hmA_f, hmB_f]
+    simp only [k33P4, Pi.add_apply, Pi.sub_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul]
+    ring
+  have habs : |k33S3a x * k33S3b x| = 1 := by
+    rw [abs_mul, k33S3a, k33S3b, abs_chi, abs_chi, one_mul]
+  rcases abs_le.1 habs.le with ⟨hlo, hhi⟩
+  rw [hind, hsplit]
+  simp only [k33L, k33U, Pi.sub_apply, Pi.add_apply]
+  exact ⟨by linarith, by linarith⟩
 
 private theorem k33_gap : 𝔼 x, (k33U x - k33L x) ≤ 1 / 4 := by
-  have hdiff : ∀ x, k33U x - k33L x =
-      1 / 4 - (1 / 12) * (k33S2a x + k33S2b x) + (1 / 36) * (k33S2a x * k33S2b x) := fun x => by
-    simp only [k33U, k33L, Pi.add_apply, Pi.sub_apply, Pi.mul_apply, Pi.smul_apply, smul_eq_mul]
-    ring
-  simp_rw [hdiff]
-  rw [expect_add_distrib, expect_sub_distrib, expect_const univ_nonempty, ← mul_expect,
-    ← mul_expect]
-  have hs2a_zero : 𝔼 x, k33S2a x = 0 := by
-    simp only [k33S2a, Pi.add_apply, expect_add_distrib, k33_expect_chi_pair_zero]; norm_num
-  have hs2b_zero : 𝔼 x, k33S2b x = 0 := by
-    simp only [k33S2b, Pi.add_apply, expect_add_distrib, k33_expect_chi_pair_zero]; norm_num
-  have hprod_zero : 𝔼 x, k33S2a x * k33S2b x = 0 := by
-    have hexp : ∀ x, k33S2a x * k33S2b x =
-        chi ℝ ({Sum.inl 0, Sum.inl 1} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 1} x +
-        chi ℝ ({Sum.inl 0, Sum.inl 1} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 2} x +
-        chi ℝ ({Sum.inl 0, Sum.inl 1} : Finset K33Idx) x * chi ℝ {Sum.inr 1, Sum.inr 2} x +
-        chi ℝ ({Sum.inl 0, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 1} x +
-        chi ℝ ({Sum.inl 0, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 2} x +
-        chi ℝ ({Sum.inl 0, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 1, Sum.inr 2} x +
-        chi ℝ ({Sum.inl 1, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 1} x +
-        chi ℝ ({Sum.inl 1, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 0, Sum.inr 2} x +
-        chi ℝ ({Sum.inl 1, Sum.inl 2} : Finset K33Idx) x * chi ℝ {Sum.inr 1, Sum.inr 2} x := by
-      intro x; simp only [k33S2a, k33S2b, Pi.add_apply]; ring
-    simp_rw [hexp]
-    simp only [expect_add_distrib, k33_expect_chi_inl_inr_zero]
-    norm_num
-  rw [expect_add_distrib, hs2a_zero, hs2b_zero, hprod_zero]; norm_num
+  have hdiff : ∀ x, k33U x - k33L x = (1 / 4 : ℝ) := fun x => by
+    simp only [k33U, k33L, Pi.add_apply, Pi.sub_apply]; ring
+  simp_rw [hdiff, expect_const univ_nonempty]; exact le_rfl
 
 /-- On signed parity `K_{3,3}`, `1[0 ≤ normalizedEval]` disagrees with both constant `0` and
 constant `1` on exact probability `1 / 2`. -/
@@ -573,14 +615,8 @@ theorem signedParityK33_const_disagree_half (c : ℝ) (hc : c = 0 ∨ c = 1) :
       |(if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) (flipR x)
           then (1 : ℝ) else 0) - c| = 1 := fun x => by
     have hne : k33Sa x * k33Sb x ≠ 0 := by
-      have ha := k33_triple_values (x (Sum.inl 0)) (x (Sum.inl 1)) (x (Sum.inl 2))
-      have hb := k33_triple_values (x (Sum.inr 0)) (x (Sum.inr 1)) (x (Sum.inr 2))
-      have h1 : k33Sa x ≠ 0 := by
-        simp only [k33Sa, Pi.add_apply, chi, prod_singleton]
-        rcases ha with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ <;> linarith
-      have h2 : k33Sb x ≠ 0 := by
-        simp only [k33Sb, Pi.add_apply, chi, prod_singleton]
-        rcases hb with ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ | ⟨h, _⟩ <;> linarith
+      have h1 : k33Sa x ≠ 0 := (k33_sa_eq_sum_signVal x).1 ▸ sum_signVal_three_ne_zero _
+      have h2 : k33Sb x ≠ 0 := (k33_sa_eq_sum_signVal x).2 ▸ sum_signVal_three_ne_zero _
       exact mul_ne_zero h1 h2
     rw [k33_eval_eq x, k33_eval_eq (flipR x), (hneg x).1, (hneg x).2]
     rcases hc with rfl | rfl <;> by_cases hpos : 0 ≤ k33Sa x * k33Sb x
@@ -624,17 +660,15 @@ theorem signedParityK33_linearization_floor_half (θ : ℝ) (L₀ U₀ R : (Fin 
   have hfl := nonneg_penalty_linearization_floor f
     (fun x => if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x
       then 1 else 0)
-    L₀ U₀ R
-    (fun x => by dsimp only [f]; split_ifs <;> simp only [or_true, true_or])
-    (fun x => by split_ifs <;> simp only [or_true, true_or])
-    hR h0 h1
+    L₀ U₀ R hR h0 h1
   have hdis := signedParityK33_const_disagree_half c
     (by dsimp only [c]; split_ifs <;> simp only [or_true, true_or])
   simpa only [hf_eq, hdis] using hfl
 
-/-- **`PR-3` Certified Witness (Signed Parity `K_{3,3}`, `n = 6`):** genuinely sub-`n` bivariate
-degree-4 sandwich `IsGapSandwiched 4 (1 / 4)` for `1[0 ≤ normalizedEval]`, strictly beating the
-`1 / 2` nonnegative-penalty linearization floor. -/
+/-- **Certified Bivariate Sub-`n` Witness (Signed Parity `K_{3,3}`, `n = 6`):** genuinely sub-`n`
+bivariate degree-4 sandwich `IsGapSandwiched 4 (1 / 4)` for `1[0 ≤ normalizedEval]`, derived via
+the exact 3-bit majority Fourier expansion and strictly beating the `1 / 2` nonnegative-penalty
+linearization floor. -/
 theorem signedParityK33_isGapSandwiched_deg4 :
     IsGapSandwiched 4 (1 / 4) (fun x : Fin 3 ⊕ Fin 3 → Bool =>
       if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x
@@ -649,31 +683,5 @@ theorem signedParityK33_isGapSandwiched_deg4 :
     simp only [hiff]
   rw [hfun]
   exact ⟨k33L, k33_deg4.1, k33U, k33_deg4.2, k33_bracket, k33_gap⟩
-
-/-- Combined `PR-3` linearization-vs-sandwich separation on signed parity `K_{3,3}` (`n = 6`):
-`W_1 = 0`, `fourierLow ... 2 = 0`, universal `≥ 1 / 2` linearization floor, and sub-`n`
-degree-4 `IsGapSandwiched 4 (1 / 4)` (`1 / 4 < 1 / 2`). -/
-theorem signedParityK33_linearization_vs_sandwich_separation :
-    levelOneWeight (signedParityBipartiteFamily 3 (by omega)) = 0 ∧
-    (∀ x, fourierLow (signedParityBipartiteFamily 3 (by omega)) (1 / 2) 2 x = 0) ∧
-    (∀ (θ : ℝ) (L₀ U₀ R : (Fin 3 ⊕ Fin 3 → Bool) → ℝ),
-      (∀ x, 0 ≤ R x) →
-      (∀ x, L₀ x ≤ (if θ ≤ fourierLow (signedParityBipartiteFamily 3 (by omega)) (1 / 2) 2 x
-          then 1 else 0) ∧
-        (if θ ≤ fourierLow (signedParityBipartiteFamily 3 (by omega)) (1 / 2) 2 x
-          then 1 else 0) ≤ U₀ x) →
-      (∀ x, L₀ x - R x ≤
-          (if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x
-            then 1 else 0) ∧
-        (if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x
-          then 1 else 0) ≤ U₀ x + R x) →
-      (1 / 2 : ℝ) ≤ 𝔼 x, ((U₀ x + R x) - (L₀ x - R x))) ∧
-    IsGapSandwiched 4 (1 / 4) (fun x : Fin 3 ⊕ Fin 3 → Bool =>
-      if (0 : ℝ) ≤ normalizedEval (signedParityBipartiteFamily 3 (by omega)) (1 / 2) x
-      then 1 else 0) :=
-  ⟨signedParityBipartite_levelOneWeight_zero (by omega),
-   signedParityBipartite_fourierLow_zero (by omega),
-   signedParityK33_linearization_floor_half,
-   signedParityK33_isGapSandwiched_deg4⟩
 
 end Cslib.BitString

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
-public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
-public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Peeling
+public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
+public import CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Defs
 public import CslibFrontier.Probability.Fooling.Sandwiching
+import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -19,57 +20,48 @@ import Mathlib.Tactic.Ring
 /-!
 # Support-Spread `k`-Jump Fourier-Tail Moments, 2-Line Bonami–Beckner, and `IsGapSandwiched`
 
-Unconditionally combines the biased `(ℓ, p)`-peeling moment bounds from
-`CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Peeling` with a direct 2-line
-Bonami–Beckner hypercontractivity bound [Bonami1970] [ODonnell2014] at `q = 1/2`, universal
-level-1 weight and `τ`-regularity bounds, and additive-degree `IsGapSandwiched` linearization
-for thresholds of `r`-support-spread width-`≤ w` signed conjunction families:
+Combines the biased support-spread framework from
+`CslibFrontier.Foundations.BooleanAnalysis.SpreadFourierTail.Defs` with Bonami–Beckner
+hypercontractivity [Bonami1970, Chap. III, Théorème 3, pp. 376–380] and weighted `L²` spectral
+bounds [O'Donnell2014, §9.5, Theorem 9.21, p. 262] at `q = 1/2`, deriving universal level-1
+weight and `τ`-regularity bounds and conditional additive-degree `IsGapSandwiched` transfer as
+consequences:
 
 1. **Direct 2-line Bonami–Beckner at `q = 1/2` (`expect_fourierTail_half_pow_le_directBBSum`):**
-   Applying `BitString.lpNorm_noiseOp_le_lpNorm_two` once to
-   `noiseOp √(2m - 1) (fourierTail F (1 / 2) k)` (via `BitString.noiseOp_noiseOp` and
-   `BitString.expect_sq_eq_sum_fourierCoeff_sq`) together with the `L^∞ · L¹` spectral bound
-   `fourierTail_half_level_l2` yields
+   Applying hypercontractivity (`BitString.lpNorm_noiseOp_le_lpNorm_two`) once to
+   `noiseOp √(2m - 1) (fourierTail F (1 / 2) k)` together with the weighted `L²` spectral bound
+   `fourierTail_half_level_l2` yields as a consequence
    `𝔼 x, fourierTail F (1 / 2) k x ^ (2 * m) ≤ directBBSum w k m r ^ m`,
    where `directBBSum w k m r = ∑ s ∈ Icc k w, C(w, s) * ((2m - 1) / r) ^ s`.
-   At `w = k = 2`, this collapses to `((2m - 1) / r) ^ (2m)` for every `r > 0` and `m ≥ 1`
-   (`expect_fourierTail_half_pow_le_two_two`).
 2. **Universal level-1 weight and `τ`-regularity bounds:**
-   For every `r`-support-spread width-`≤ w` family at `q = 1/2`, the degree-1 Fourier weight
-   `levelOneWeight F` satisfies `levelOneWeight F ≤ w / r` (`levelOneWeight_le_div_r`) and,
-   whenever every linear coefficient is bounded by `τ * √(levelOneWeight F)`,
-   `levelOneWeight F ≤ τ ^ 2 * w ^ 2` (`levelOneWeight_le_of_regular`).
-3. **Additive-degree `IsGapSandwiched` linearization (`isGapSandwiched_linearized`,
+   As consequences of the level-1 Fourier coefficient bounds at `q = 1/2`, the degree-1 weight
+   `levelWeight 1 (fourierTail F (1 / 2) 1)` satisfies
+   `levelWeight 1 (fourierTail F (1 / 2) 1) ≤ w / r` (`levelOneWeight_le_div_r`) and, whenever
+   every linear coefficient is bounded by `τ * √(levelWeight 1 (fourierTail F (1 / 2) 1))`,
+   `levelWeight 1 (fourierTail F (1 / 2) 1) ≤ τ ^ 2 * w ^ 2` (`levelOneWeight_le_of_regular`).
+3. **Conditional `IsGapSandwiched` transfer (`isGapSandwiched_linearized`,
    `isGapSandwiched_normalizedEval_linearized`):**
-   Given degree-`d` sandwiches `L₀, U₀` bracketing the `±γ`-shifted low-degree part
-   `fourierLow F (1 / 2) k`, subtracting/adding `(fourierTail F (1 / 2) k / γ) ^ (2 * m)` yields
+   Directly transfers any degree-`d` sandwiches `L₀, U₀` bracketing the `±γ`-shifted low-degree
+   part `fourierLow F (1 / 2) k` to
    `IsGapSandwiched (max d (2 * m * w)) (δ + 2 * directBBSum w k m r ^ m / γ ^ (2 * m))` for the
    full threshold `fun x => if θ ≤ normalizedEval F (1 / 2) x then 1 else 0`.
-4. **Unified unconditional frontier theorem (`spread_fourier_tail_moments_and_sandwich`):**
-   Bundles all biased peeling bounds (`q ≤ 1/2`, `q > 1/2`, monotone `q > 1/2`, anti-monotone
-   `q < 1/2`), direct 2-line Bonami–Beckner at `q = 1/2`, and additive-degree `IsGapSandwiched`
-   linearization with zero unproven hypotheses.
 
 ## Main definitions
 
 * `Cslib.BitString.directBBSum`: direct Bonami–Beckner spectral sum
   `∑ s ∈ Icc k w, C(w, s) * ((2m - 1) / r) ^ s`.
-* `Cslib.BitString.levelOneWeight`: degree-1 Fourier weight `W_1` at `q = 1/2`.
 
 ## Main results
 
 * `Cslib.BitString.fourierCoeff_fourierTail_half`, `Cslib.BitString.fourierTail_half_level_l2`:
   exact `q = 1/2` Fourier coefficients and weighted level-`L²` spectral bound.
-* `Cslib.BitString.expect_fourierTail_half_pow_le_directBBSum`,
-  `Cslib.BitString.expect_fourierTail_half_pow_le_two_two`: direct 2-line Bonami–Beckner `2m`-th
-  moment bound at `q = 1/2` and its exact `w = k = 2` form.
+* `Cslib.BitString.expect_fourierTail_half_pow_le_directBBSum`: direct 2-line Bonami–Beckner
+  `2m`-th moment bound at `q = 1/2`.
 * `Cslib.BitString.levelOneWeight_le_div_r`, `Cslib.BitString.levelOneWeight_le_of_regular`:
   universal `W_1 ≤ min(w / r, τ^2 * w^2)` bounds at `q = 1/2`.
 * `Cslib.BitString.isGapSandwiched_linearized`,
-  `Cslib.BitString.isGapSandwiched_normalizedEval_linearized`: additive-degree `IsGapSandwiched`
-  linearization.
-* `Cslib.BitString.spread_fourier_tail_moments_and_sandwich`: unified unconditional theorem
-  covering all `q ∈ (0, 1)` peeling regimes, direct 2-line BB, and `IsGapSandwiched`.
+  `Cslib.BitString.isGapSandwiched_normalizedEval_linearized`: conditional additive-degree
+  `IsGapSandwiched` transfer to degree `max d (2 * m * w)`.
 
 ## References
 
@@ -161,6 +153,34 @@ private theorem abs_fourierCoeff_fourierTail_half_le [Fintype ι] {k : ℕ}
     simp only [abs_mul, abs_pow, abs_neg, abs_one, one_pow, mul_one, le_rfl]
   · simp only [abs_zero, le_rfl]
 
+/-- Level-`s` incident clause-weight sum bounded by `w.choose s` via double counting and
+`l1_le_one`. -/
+private theorem sum_filter_subset_abs_coeff_le [Fintype ι] (F : SpreadFamily ι M w r) (s : ℕ) :
+    ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
+        ∑ i ∈ univ.filter (fun i => S ⊆ (F.clauses i).supp), |(F.clauses i).coeff| ≤
+      (w.choose s : ℝ) := by
+  calc ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
+        ∑ i ∈ univ.filter (fun i => S ⊆ (F.clauses i).supp), |(F.clauses i).coeff|
+      = ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
+          ∑ i, (if S ⊆ (F.clauses i).supp then |(F.clauses i).coeff| else 0) :=
+          sum_congr rfl fun S _ => by rw [← sum_filter]
+    _ = ∑ i, ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
+          (if S ⊆ (F.clauses i).supp then |(F.clauses i).coeff| else 0) := sum_comm
+    _ = ∑ i, ∑ _ ∈ (F.clauses i).supp.powersetCard s, |(F.clauses i).coeff| := by
+        refine sum_congr rfl fun i _ => ?_
+        rw [← sum_filter]
+        refine sum_congr ?_ fun _ _ => rfl
+        ext S; simp only [mem_filter, mem_univ, true_and, mem_powersetCard, and_comm]
+    _ = ∑ i, |(F.clauses i).coeff| * (#((F.clauses i).supp.powersetCard s) : ℝ) :=
+        sum_congr rfl fun i _ => by rw [sum_const, nsmul_eq_mul, mul_comm]
+    _ ≤ ∑ i, |(F.clauses i).coeff| * (w.choose s : ℝ) := by
+        refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)
+        rw [card_powersetCard]
+        exact_mod_cast Nat.choose_le_choose s (F.width_le i)
+    _ = (w.choose s : ℝ) * ∑ i, |(F.clauses i).coeff| := by rw [← sum_mul, mul_comm]
+    _ ≤ (w.choose s : ℝ) * 1 := mul_le_mul_of_nonneg_left F.l1_le_one (Nat.cast_nonneg _)
+    _ = (w.choose s : ℝ) := mul_one _
+
 /-- Level-`s` `L²` Fourier weight bound at `q = 1/2`: `∑_{#S = s} f̂(S)^2 ≤ C(w, s) * r⁻¹^s`. -/
 theorem fourierTail_half_level_sq_le [Fintype ι] {k s : ℕ} (F : SpreadFamily ι M w r)
     (hks : k ≤ s) :
@@ -168,21 +188,6 @@ theorem fourierTail_half_level_sq_le [Fintype ι] {k s : ℕ} (F : SpreadFamily 
         fourierCoeff (fourierTail F (1 / 2) k) S ^ 2 ≤
       (w.choose s : ℝ) * r⁻¹ ^ s := by
   have hr0 : 0 ≤ r⁻¹ ^ s := pow_nonneg (inv_nonneg.2 F.r_pos.le) s
-  have hswap :
-      ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
-        ∑ i ∈ univ.filter (fun i => S ⊆ (F.clauses i).supp), |(F.clauses i).coeff| =
-      ∑ i, |(F.clauses i).coeff| * (#((F.clauses i).supp.powersetCard s) : ℝ) := by
-    calc _ = ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
-          ∑ i, (if S ⊆ (F.clauses i).supp then |(F.clauses i).coeff| else 0) :=
-          sum_congr rfl fun S _ => by rw [← sum_filter]
-      _ = ∑ i, ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
-            (if S ⊆ (F.clauses i).supp then |(F.clauses i).coeff| else 0) := sum_comm
-      _ = ∑ i, ∑ _ ∈ (F.clauses i).supp.powersetCard s, |(F.clauses i).coeff| := by
-          refine sum_congr rfl fun i _ => ?_
-          rw [← sum_filter]
-          refine sum_congr ?_ fun _ _ => rfl
-          ext S; simp only [mem_filter, mem_univ, true_and, mem_powersetCard, and_comm]
-      _ = _ := sum_congr rfl fun i _ => by rw [sum_const, nsmul_eq_mul, mul_comm]
   calc ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
         fourierCoeff (fourierTail F (1 / 2) k) S ^ 2
       ≤ ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
@@ -194,27 +199,20 @@ theorem fourierTail_half_level_sq_le [Fintype ι] {k s : ℕ} (F : SpreadFamily 
           (abs_fourierCoeff_fourierTail_half_le F S).trans_eq (ite_eq_left (hScard.symm ▸ hks))
         rw [← sq_abs, sq]
         exact mul_le_mul (h1.trans (hScard ▸ F.spread S)) h1 (abs_nonneg _) hr0
-    _ = r⁻¹ ^ s * ∑ i, |(F.clauses i).coeff| * (#((F.clauses i).supp.powersetCard s) : ℝ) := by
-        rw [← mul_sum, hswap]
-    _ ≤ r⁻¹ ^ s * ((w.choose s : ℝ) * 1) := by
-        refine mul_le_mul_of_nonneg_left ?_ hr0
-        calc ∑ i, |(F.clauses i).coeff| * (#((F.clauses i).supp.powersetCard s) : ℝ)
-            ≤ ∑ i, |(F.clauses i).coeff| * (w.choose s : ℝ) := by
-              refine sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)
-              rw [card_powersetCard]
-              exact_mod_cast Nat.choose_le_choose s (F.width_le i)
-          _ = (w.choose s : ℝ) * ∑ i, |(F.clauses i).coeff| := by rw [← sum_mul, mul_comm]
-          _ ≤ (w.choose s : ℝ) * 1 := mul_le_mul_of_nonneg_left F.l1_le_one (Nat.cast_nonneg _)
-    _ = (w.choose s : ℝ) * r⁻¹ ^ s := by ring
+    _ = r⁻¹ ^ s * ∑ S ∈ univ.filter (fun S : Finset ι => #S = s),
+          ∑ i ∈ univ.filter (fun i => S ⊆ (F.clauses i).supp), |(F.clauses i).coeff| :=
+        (mul_sum _ _ _).symm
+    _ ≤ r⁻¹ ^ s * (w.choose s : ℝ) :=
+        mul_le_mul_of_nonneg_left (sum_filter_subset_abs_coeff_le F s) hr0
+    _ = (w.choose s : ℝ) * r⁻¹ ^ s := mul_comm _ _
 
-/-- Weighted `L²` spectral bound for `fourierTail F (1 / 2) k`:
-`∑ S, (2m - 1)^#S * fourierCoeff^2 ≤ directBBSum w k m r`. -/
+/-- Weighted `L²` spectral bound for `fourierTail F (1 / 2) k` [O'Donnell2014, §9.5, Theorem 9.21,
+p. 262]: `∑ S, (2m - 1)^#S * fourierCoeff^2 ≤ directBBSum w k m r`. -/
 theorem fourierTail_half_level_l2 [Fintype ι] {k m : ℕ} (F : SpreadFamily ι M w r) (hm : 1 ≤ m) :
     ∑ S, ((2 * m : ℝ) - 1) ^ #S * fourierCoeff (fourierTail F (1 / 2) k) S ^ 2 ≤
       directBBSum w k m r := by
-  have hm1 : (0 : ℝ) ≤ 2 * m - 1 := by
-    have : (1 : ℝ) ≤ m := by exact_mod_cast hm
-    linarith
+  have hm1 : (0 : ℝ) ≤ 2 * m - 1 :=
+    sub_nonneg.2 (by exact_mod_cast show (1 : ℕ) ≤ 2 * m by omega)
   have hzero : ∀ S : Finset ι, #S ∉ Icc k w → fourierCoeff (fourierTail F (1 / 2) k) S = 0 := by
     intro S hnot
     simp only [mem_Icc, not_and_or, not_le] at hnot
@@ -244,8 +242,10 @@ theorem fourierTail_half_level_l2 [Fintype ι] {k m : ℕ} (F : SpreadFamily ι 
     (pow_nonneg hm1 s)).trans_eq ?_
   rw [div_eq_mul_inv, mul_pow]; ring
 
-/-- **Direct 2-line Bonami–Beckner moment bound at `q = 1/2`** [Bonami1970]:
-`𝔼 x, fourierTail F (1 / 2) k x ^ (2 * m) ≤ directBBSum w k m r ^ m`. -/
+/-- **Direct 2-line Bonami–Beckner moment bound at `q = 1/2`** (consequence of
+hypercontractivity [Bonami1970, Chap. III, Théorème 3, pp. 376–380] and
+`fourierTail_half_level_l2`): `𝔼 x, fourierTail F (1 / 2) k x ^ (2 * m) ≤ directBBSum w k m r ^ m`.
+-/
 theorem expect_fourierTail_half_pow_le_directBBSum [Fintype ι] {k m : ℕ}
     (F : SpreadFamily ι M w r) (hm : 1 ≤ m) :
     𝔼 x, fourierTail F (1 / 2) k x ^ (2 * m) ≤ directBBSum w k m r ^ m := by
@@ -266,96 +266,70 @@ theorem expect_fourierTail_half_pow_le_directBBSum [Fintype ι] {k m : ℕ}
           Real.sq_sqrt (by linarith)]
         push_cast; rfl).trans_le (fourierTail_half_level_l2 F hm)) m))
 
-/-- Exact `w = k = 2` Bonami–Beckner corollary: for all `r > 0` and `m ≥ 1`,
-`𝔼 x, fourierTail F (1 / 2) 2 x ^ (2 * m) ≤ ((2m - 1) / r) ^ (2m)`. -/
-theorem expect_fourierTail_half_pow_le_two_two [Fintype ι] {m : ℕ}
-    (F : SpreadFamily ι M 2 r) (hm : 1 ≤ m) :
-    𝔼 x, fourierTail F (1 / 2) 2 x ^ (2 * m) ≤ ((2 * m - 1 : ℝ) / r) ^ (2 * m) := by
-  have h := expect_fourierTail_half_pow_le_directBBSum (k := 2) F hm
-  rw [directBBSum_two_two, ← pow_mul] at h
-  exact h
-
 /-! ### Universal `q = 1/2` level-1 weight and `τ`-regularity bounds -/
-
-/-- Degree-1 Fourier weight `W_1 = ∑_v f̂({v})^2` of `fourierTail F (1 / 2) 1`. -/
-@[expose] def levelOneWeight [Fintype ι] (F : SpreadFamily ι M w r) : ℝ :=
-  ∑ v : ι, fourierCoeff (fourierTail F (1 / 2) 1) {v} ^ 2
 
 /-- Universal `L¹` bound on degree-1 Fourier coefficients at `q = 1/2`: `∑_v |f̂({v})| ≤ w`. -/
 theorem sum_abs_levelOneCoeff_le [Fintype ι] (F : SpreadFamily ι M w r) :
     ∑ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| ≤ (w : ℝ) := by
-  have hswap :
-      ∑ v : ι, ∑ i ∈ univ.filter (fun i => ({v} : Finset ι) ⊆ (F.clauses i).supp),
-          |(F.clauses i).coeff| =
-      ∑ i, |(F.clauses i).coeff| * (#(F.clauses i).supp : ℝ) := by
-    calc _ = ∑ v : ι, ∑ i, (if v ∈ (F.clauses i).supp then |(F.clauses i).coeff| else 0) :=
-            sum_congr rfl fun v _ => by
-              rw [← sum_filter]; exact sum_congr (by ext i; simp only [mem_filter, mem_univ,
-                true_and, singleton_subset_iff]) fun _ _ => rfl
-      _ = ∑ i, ∑ v : ι, (if v ∈ (F.clauses i).supp then |(F.clauses i).coeff| else 0) := sum_comm
-      _ = ∑ i, ∑ _ ∈ (F.clauses i).supp, |(F.clauses i).coeff| :=
-            sum_congr rfl fun i _ => by
-              rw [← sum_filter]; exact sum_congr (by ext v; simp only [mem_filter, mem_univ,
-                true_and]) fun _ _ => rfl
-      _ = _ := sum_congr rfl fun i _ => by rw [sum_const, nsmul_eq_mul, mul_comm]
+  have hsingle : univ.filter (fun S : Finset ι => #S = 1) =
+      univ.map ⟨fun i => {i}, singleton_injective⟩ := by
+    ext S
+    simp only [mem_filter, mem_univ, true_and, mem_map, Function.Embedding.coeFn_mk, card_eq_one]
+    exact ⟨fun ⟨i, hi⟩ => ⟨i, hi.symm⟩, fun ⟨i, hi⟩ => ⟨i, hi.symm⟩⟩
   calc ∑ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}|
       ≤ ∑ v : ι, ∑ i ∈ univ.filter (fun i => ({v} : Finset ι) ⊆ (F.clauses i).supp),
           |(F.clauses i).coeff| := sum_le_sum fun v _ =>
         (abs_fourierCoeff_fourierTail_half_le F {v}).trans_eq
           (ite_eq_left (by simp only [card_singleton, le_rfl]))
-    _ = ∑ i, |(F.clauses i).coeff| * (#(F.clauses i).supp : ℝ) := hswap
-    _ ≤ ∑ i, |(F.clauses i).coeff| * (w : ℝ) := sum_le_sum fun i _ =>
-        mul_le_mul_of_nonneg_left (Nat.cast_le.2 (F.width_le i)) (abs_nonneg _)
-    _ = (w : ℝ) * ∑ i, |(F.clauses i).coeff| := by rw [← sum_mul, mul_comm]
-    _ ≤ (w : ℝ) * 1 := mul_le_mul_of_nonneg_left F.l1_le_one (Nat.cast_nonneg _)
-    _ = (w : ℝ) := mul_one _
+    _ = ∑ S ∈ univ.filter (fun S : Finset ι => #S = 1),
+          ∑ i ∈ univ.filter (fun i => S ⊆ (F.clauses i).supp), |(F.clauses i).coeff| := by
+        rw [hsingle, sum_map]; rfl
+    _ ≤ (w.choose 1 : ℝ) := sum_filter_subset_abs_coeff_le F 1
+    _ = (w : ℝ) := by rw [Nat.choose_one_right]
 
-/-- Universal level-1 weight upper bound `W_1 ≤ w / r` at `q = 1/2`. -/
+/-- Universal level-1 weight upper bound `levelWeight 1 (fourierTail F (1 / 2) 1) ≤ w / r`
+at `q = 1/2` (consequence of `fourierTail_half_level_sq_le`). -/
 theorem levelOneWeight_le_div_r [Fintype ι] (F : SpreadFamily ι M w r) :
-    levelOneWeight F ≤ (w : ℝ) / r := by
-  have hr0 : 0 ≤ r⁻¹ := inv_nonneg.2 F.r_pos.le
-  calc levelOneWeight F
-      ≤ ∑ v : ι, r⁻¹ * |fourierCoeff (fourierTail F (1 / 2) 1) {v}| := by
-        refine sum_le_sum fun v _ => ?_
-        have hv : |fourierCoeff (fourierTail F (1 / 2) 1) {v}| ≤ r⁻¹ := by
-          have h1 := (abs_fourierCoeff_fourierTail_half_le (k := 1) F {v}).trans_eq
-            (ite_eq_left (by simp only [card_singleton, le_rfl]))
-          exact h1.trans (by simpa only [card_singleton, pow_one] using F.spread {v})
-        rw [← sq_abs, sq]
-        exact mul_le_mul_of_nonneg_right hv (abs_nonneg _)
-    _ = r⁻¹ * ∑ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| := (mul_sum _ _ _).symm
-    _ ≤ r⁻¹ * (w : ℝ) := mul_le_mul_of_nonneg_left (sum_abs_levelOneCoeff_le F) hr0
-    _ = (w : ℝ) / r := by rw [div_eq_mul_inv, mul_comm]
+    levelWeight 1 (fourierTail F (1 / 2) 1) ≤ (w : ℝ) / r := by
+  have h := fourierTail_half_level_sq_le (k := 1) (s := 1) F le_rfl
+  rw [Nat.choose_one_right, pow_one, ← div_eq_mul_inv] at h
+  exact h
 
-/-- Universal `τ`-regularity bound on `W_1`: if `|f̂({v})| ≤ τ * √W_1` for every `v`,
-then `W_1 ≤ τ ^ 2 * w ^ 2`. -/
+/-- Universal `τ`-regularity bound on `levelWeight 1`: if `|f̂({v})| ≤ τ * √W_1` for every `v`,
+then `levelWeight 1 (fourierTail F (1 / 2) 1) ≤ τ ^ 2 * w ^ 2`. -/
 theorem levelOneWeight_le_of_regular [Fintype ι] (F : SpreadFamily ι M w r) {τ : ℝ} (hτ : 0 ≤ τ)
-    (hreg : ∀ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| ≤ τ * √(levelOneWeight F)) :
-    levelOneWeight F ≤ τ ^ 2 * (w : ℝ) ^ 2 := by
-  have hW0 : 0 ≤ levelOneWeight F := sum_nonneg fun _ _ => sq_nonneg _
-  have hmul : levelOneWeight F ≤ τ * √(levelOneWeight F) * (w : ℝ) := by
-    calc levelOneWeight F
-        ≤ ∑ v : ι, (τ * √(levelOneWeight F)) * |fourierCoeff (fourierTail F (1 / 2) 1) {v}| := by
+    (hreg : ∀ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| ≤
+      τ * √(levelWeight 1 (fourierTail F (1 / 2) 1))) :
+    levelWeight 1 (fourierTail F (1 / 2) 1) ≤ τ ^ 2 * (w : ℝ) ^ 2 := by
+  have hW0 : 0 ≤ levelWeight 1 (fourierTail F (1 / 2) 1) := sum_nonneg fun _ _ => sq_nonneg _
+  have hmul : levelWeight 1 (fourierTail F (1 / 2) 1) ≤
+      τ * √(levelWeight 1 (fourierTail F (1 / 2) 1)) * (w : ℝ) := by
+    calc levelWeight 1 (fourierTail F (1 / 2) 1)
+        = ∑ v : ι, fourierCoeff (fourierTail F (1 / 2) 1) {v} ^ 2 := levelWeight_one _
+      _ ≤ ∑ v : ι, (τ * √(levelWeight 1 (fourierTail F (1 / 2) 1))) *
+            |fourierCoeff (fourierTail F (1 / 2) 1) {v}| := by
           refine sum_le_sum fun v _ => ?_
           rw [← sq_abs, sq]
           exact mul_le_mul_of_nonneg_right (hreg v) (abs_nonneg _)
-      _ = (τ * √(levelOneWeight F)) * ∑ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| :=
-          (mul_sum _ _ _).symm
-      _ ≤ (τ * √(levelOneWeight F)) * (w : ℝ) :=
+      _ = (τ * √(levelWeight 1 (fourierTail F (1 / 2) 1))) *
+            ∑ v : ι, |fourierCoeff (fourierTail F (1 / 2) 1) {v}| := (mul_sum _ _ _).symm
+      _ ≤ (τ * √(levelWeight 1 (fourierTail F (1 / 2) 1))) * (w : ℝ) :=
           mul_le_mul_of_nonneg_left (sum_abs_levelOneCoeff_le F)
             (mul_nonneg hτ (Real.sqrt_nonneg _))
   rcases hW0.eq_or_lt with h0 | hpos
   · rw [← h0]; positivity
-  · have hsq_pos : 0 < √(levelOneWeight F) := Real.sqrt_pos.2 hpos
-    have hsqrt : √(levelOneWeight F) ≤ τ * (w : ℝ) := by
-      have h1 : √(levelOneWeight F) * √(levelOneWeight F) ≤ (τ * (w : ℝ)) * √(levelOneWeight F) :=
-        by rw [Real.mul_self_sqrt hW0]; linarith
+  · have hsq_pos : 0 < √(levelWeight 1 (fourierTail F (1 / 2) 1)) := Real.sqrt_pos.2 hpos
+    have hsqrt : √(levelWeight 1 (fourierTail F (1 / 2) 1)) ≤ τ * (w : ℝ) := by
+      have h1 : √(levelWeight 1 (fourierTail F (1 / 2) 1)) *
+          √(levelWeight 1 (fourierTail F (1 / 2) 1)) ≤
+          (τ * (w : ℝ)) * √(levelWeight 1 (fourierTail F (1 / 2) 1)) := by
+        rw [Real.mul_self_sqrt hW0]; linarith
       exact le_of_mul_le_mul_right h1 hsq_pos
     have hsq := pow_le_pow_left₀ (Real.sqrt_nonneg _) hsqrt 2
     rw [Real.sq_sqrt hW0, mul_pow] at hsq
     exact hsq
 
-/-! ### Additive-degree `IsGapSandwiched` linearization and unified frontier theorem -/
+/-! ### Conditional additive-degree `IsGapSandwiched` transfer -/
 
 /-- `fourierTail F (1 / 2) k` has polynomial degree at most `w`. -/
 theorem fourierTail_half_mem_lowDegree {k : ℕ} (F : SpreadFamily ι M w r) :
@@ -433,8 +407,8 @@ theorem isGapSandwiched_linearized [Fintype ι] {k m d : ℕ} {θ γ δ : ℝ}
   exact add_le_add hgap₀ (div_le_div_of_nonneg_right
     (mul_le_mul_of_nonneg_left hbb zero_le_two) (by positivity))
 
-/-- Additive-degree `IsGapSandwiched` for the exact normalized threshold `normalizedEval F (1/2)`
-by linearizing around `fourierLow F (1 / 2) k`. -/
+/-- Conditional additive-degree `IsGapSandwiched` transfer for the exact normalized threshold
+`normalizedEval F (1/2)` around `fourierLow F (1 / 2) k` into degree `max d (2 * m * w)`. -/
 theorem isGapSandwiched_normalizedEval_linearized [Fintype ι] {k m d : ℕ} {θ γ δ : ℝ}
     (F : SpreadFamily ι M w r) (hm : 1 ≤ m) (hγ : 0 < γ)
     (L₀ U₀ : (ι → Bool) → ℝ)
@@ -451,38 +425,5 @@ theorem isGapSandwiched_normalizedEval_linearized [Fintype ι] {k m d : ℕ} {θ
   rw [hfun]
   exact isGapSandwiched_linearized F hm hγ (fourierLow F (1 / 2) k) L₀ U₀
     hL₀_deg hU₀_deg hL₀_le hU₀_ge hgap₀
-
-/-- **Canonical Unconditional Frontier Theorem:**
-Unifies all four biased `(2 * m * w)`-wise independent `k`-jump peeling regimes (`q ≤ 1/2`,
-`1/2 < q`, monotone `u_q^{|U|}` at `1/2 < q`, anti-monotone `(q / (1 - q))^{|U|}` at `q < 1/2`),
-direct 2-line Bonami–Beckner hypercontractivity at `q = 1/2`, and additive-degree
-`IsGapSandwiched` linearization for `normalizedEval F (1 / 2)`, with zero unproven hypotheses. -/
-theorem spread_fourier_tail_moments_and_sandwich [Fintype ι] {k m d : ℕ} {q θ γ δ : ℝ}
-    (F : SpreadFamily ι M w r) (hm : 1 ≤ m) (hq0 : 0 < q) (hq1 : q < 1) (hγ : 0 < γ)
-    (D : PMF (ι → Bool)) (hD : TWiseBer q (2 * m * w) D)
-    (L₀ U₀ : (ι → Bool) → ℝ)
-    (hL₀_deg : L₀ ∈ lowDegree ℝ ι d) (hU₀_deg : U₀ ∈ lowDegree ℝ ι d)
-    (hL₀_le : ∀ x, L₀ x ≤ if θ + γ ≤ fourierLow F (1 / 2) k x then 1 else 0)
-    (hU₀_ge : ∀ x, (if θ - γ ≤ fourierLow F (1 / 2) k x then 1 else 0) ≤ U₀ x)
-    (hgap₀ : 𝔼 x, (U₀ x - L₀ x) ≤ δ) :
-    (q ≤ 1 / 2 → ∑ x, (D x).toReal * fourierTail F q k x ^ (2 * m) ≤
-      peelOp w k ((1 - q) / q / r) ((1 - q) / q / r) (2 * m) 0 0) ∧
-    (1 / 2 < q → ∑ x, (D x).toReal * fourierTail F q k x ^ (2 * m) ≤
-      peelOp w k (q / (1 - q) / r) (q / (1 - q) / r) (2 * m) 0 0) ∧
-    (1 / 2 < q → (∀ i, (F.clauses i).neg = ∅) →
-      ∑ x, (D x).toReal * fourierTail F q k x ^ (2 * m) ≤
-        peelOp w k ((1 - q) / q / r) (1 / r) (2 * m) 0 0) ∧
-    (q < 1 / 2 → (∀ i, (F.clauses i).pos = ∅) →
-      ∑ x, (D x).toReal * fourierTail F q k x ^ (2 * m) ≤
-        peelOp w k (q / (1 - q) / r) (1 / r) (2 * m) 0 0) ∧
-    (𝔼 x, fourierTail F (1 / 2) k x ^ (2 * m) ≤ directBBSum w k m r ^ m) ∧
-    IsGapSandwiched (max d (2 * m * w)) (δ + 2 * directBBSum w k m r ^ m / γ ^ (2 * m))
-      (fun x => if θ ≤ normalizedEval F (1 / 2) x then 1 else 0) :=
-  ⟨fun hq => expect_fourierTail_pow_le_of_le_half F hq0 hq D hD,
-   fun hq => expect_fourierTail_pow_le_of_gt_half F hq hq1 D hD,
-   fun hq hmon => expect_fourierTail_pow_le_monotone_gt_half F hq hq1 hmon D hD,
-   fun hq hanti => expect_fourierTail_pow_le_antimonotone_lt_half F hq0 hq hanti D hD,
-   expect_fourierTail_half_pow_le_directBBSum F hm,
-   isGapSandwiched_normalizedEval_linearized F hm hγ L₀ U₀ hL₀_deg hU₀_deg hL₀_le hU₀_ge hgap₀⟩
 
 end Cslib.BitString
