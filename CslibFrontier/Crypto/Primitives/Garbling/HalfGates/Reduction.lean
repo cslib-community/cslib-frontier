@@ -75,7 +75,7 @@ public section
 
 namespace Cslib.Crypto.Garbling.HalfGates
 
-open Cslib.Circuits Probability
+open Cslib.Circuits Probability GateGadget
 
 /-! ### The reduction -/
 

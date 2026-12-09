@@ -824,6 +824,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.Lean.Assignment.Basic
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase1Setup
 public import CslibFrontier.Computability.Communication.Lifting.DensityCompiler
+public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Scheme
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Crypto.Computational.MillerRabin
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
@@ -8161,7 +8162,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.ExpectedTime
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
-public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Propagate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StackLoop
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
@@ -9436,6 +9436,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.MIP.AxisSoundness
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpLoop
+public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Ring
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationHardness
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
