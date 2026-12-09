@@ -49,13 +49,23 @@ As an illustration beyond first-order logic, graph connectivity is definable in 
 * `Cslib.Logic.FO.RealizeInfinitary`: satisfaction of an `L^k_{∞ω}` formula at all `k`-tuples.
 * `Cslib.Logic.FO.infinitaryProb`: probability that a random structure satisfies an `L^k_{∞ω}`
   formula.
+* `Cslib.Logic.FO.AlmostSurePebbleEquiv`: for every fixed `k : ℕ`, a random structure from `μ n`
+  is `k`-pebble equivalent to a reference structure `M₀` with probability tending to `1`.
 * `Cslib.Logic.FO.graph.SatisfiesInfinitary`: satisfaction of an `L^k_{∞ω}` graph formula by a
   simple graph.
 
 ## Main results
 
+* `Cslib.Logic.FO.AlmostSurePebbleEquiv.tendsto_structProb_one_iff`,
+  `Cslib.Logic.FO.AlmostSurePebbleEquiv.tendsto_structProb_zero_iff`,
+  `Cslib.Logic.FO.AlmostSurePebbleEquiv.structProb_zero_one_law`: asymptotic transfer and `0-1` law
+  for any `k`-pebble-invariant property, with `L^k_{∞ω}` specializations `tendsto_one_iff`,
+  `tendsto_zero_iff`, and `zero_one_law`, and constructor `of_finset`.
 * `Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt`: `< k`-extension axioms
   make `PartialIsoOn Language.graph` a `k`-pebble back-and-forth invariant on simple graphs.
+* `Cslib.Logic.FO.graph.almostSurePebbleEquiv_binomialRandomStructure`,
+  `Cslib.Logic.FO.graph.almostSurePebbleEquiv_randomGraphStructure`: `G(Fin n, p)` (`0 < p < 1`)
+  and `G(n, 1/2)` are almost surely pebble-equivalent to `SimpleGraph.radoGraph`.
 * `Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law`,
   `Cslib.Logic.FO.graph.randomGraph_infinitary_zero_one_law`: the Kolaitis–Vardi `0-1` law for
   `G(Fin n, p)` (`0 < p < 1`) and `G(n, 1/2)`.
@@ -66,6 +76,10 @@ As an illustration beyond first-order logic, graph connectivity is definable in 
   probability tending to `1`.
 * `Cslib.Logic.FO.Relational.isPebbleBackAndForth_of_hasExtension_lt`: `< k`-extension axioms make
   `PartialIsoOn L` a `k`-pebble back-and-forth invariant over any language.
+* `Cslib.Logic.FO.Relational.almostSurePebbleEquiv_bernoulliStructure`,
+  `Cslib.Logic.FO.Relational.almostSurePebbleEquiv_uniformStructure`: `bernoulliStructure p`
+  (`0 < p R < 1`) and `uniformStructure` are almost surely pebble-equivalent to every model of
+  `extensionTheory L`.
 * `Cslib.Logic.FO.Relational.bernoulliStructure_infinitary_zero_one_law`,
   `Cslib.Logic.FO.Relational.uniformStructure_infinitary_zero_one_law`: the Kolaitis–Vardi `0-1`
   law for `bernoulliStructure p n` (`0 < p R < 1`) and `uniformStructure n`.
@@ -86,7 +100,7 @@ open scoped SimpleGraph
 
 namespace Cslib.Logic.FO
 
-universe w u v
+universe w u v w₀
 
 section GeneralTransfer
 
@@ -136,15 +150,156 @@ theorem infinitaryProb_not {α : Type*} [Nonempty α] (μ : PMF (L.Structure α)
     funext fun S => propext (@realizeInfinitary_not L α S _ k φ hφ)
   rw [infinitaryProb_def, infinitaryProb_def, heq, structProb_not]
 
+private theorem realizeInfinitary_iff_of_pebbleWinsForever {M N : Type*} [L.Structure M]
+    [L.Structure N] {k : ℕ} {a : Fin k → M} {b : Fin k → N}
+    (h : PebbleWinsForever L ∅ a b)
+    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
+    RealizeInfinitary (M := M) φ ↔ RealizeInfinitary (M := N) φ := by
+  rw [realizeInfinitary_iff_realize hφ a, realizeInfinitary_iff_realize hφ b]
+  exact h.realize_infinitaryGenFormula_iff (by rw [hφ])
+
 /-- A `k`-pebble back-and-forth invariant relating `(∅, a, b)` transfers every closed `L^k_{∞ω}`
 formula between `M` and `N`. -/
 theorem realizeInfinitary_iff_of_isPebbleBackAndForth {M N : Type*} [L.Structure M]
     [L.Structure N] {k : ℕ} {Inv : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop}
     (hInv : IsPebbleBackAndForth L Inv) {a : Fin k → M} {b : Fin k → N} (hab : Inv ∅ a b)
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
-    RealizeInfinitary (M := M) φ ↔ RealizeInfinitary (M := N) φ := by
-  rw [realizeInfinitary_iff_realize hφ a, realizeInfinitary_iff_realize hφ b]
-  exact hInv.realize_infinitaryGenFormula_iff hab (by rw [hφ])
+    RealizeInfinitary (M := M) φ ↔ RealizeInfinitary (M := N) φ :=
+  realizeInfinitary_iff_of_pebbleWinsForever (hInv.genPebbleWinsForever hab) hφ
+
+private theorem tendsto_structProb_one_of_eventually_imp
+    {μ : ∀ n, PMF (L.Structure (Fin n))} {E P : ∀ n, L.Structure (Fin n) → Prop}
+    (hE : Tendsto (fun n => structProb (μ n) (E n)) atTop (nhds 1))
+    (himp : ∀ᶠ n in atTop, ∀ S, E n S → P n S) :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 1) :=
+  tendsto_of_tendsto_of_tendsto_of_le_of_le' hE tendsto_const_nhds
+    (himp.mono fun _ hn => structProb_mono hn)
+    (Eventually.of_forall fun _ => structProb_le_one _ _)
+
+private theorem tendsto_structProb_zero_iff_not_one
+    {μ : ∀ n, PMF (L.Structure (Fin n))} {P : ∀ n, L.Structure (Fin n) → Prop} :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 0) ↔
+      Tendsto (fun n => structProb (μ n) fun S => ¬P n S) atTop (nhds 1) := by
+  constructor <;> intro h
+  · simpa only [structProb_not, sub_zero] using h.const_sub 1
+  · simpa only [structProb_not, sub_sub_cancel, sub_self] using h.const_sub 1
+
+private theorem tendsto_structProb_one_iff_of_event
+    {μ : ∀ n, PMF (L.Structure (Fin n))} {E P : ∀ n, L.Structure (Fin n) → Prop} {Q : Prop}
+    (hE : Tendsto (fun n => structProb (μ n) (E n)) atTop (nhds 1))
+    (hP : ∀ᶠ n in atTop, ∀ S, E n S → (P n S ↔ Q)) :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 1) ↔ Q := by
+  refine ⟨fun h1 => ?_, fun hQ =>
+    tendsto_structProb_one_of_eventually_imp hE (hP.mono fun _ hn S hS => (hn S hS).2 hQ)⟩
+  by_contra hQ
+  have hnot : Tendsto (fun n => structProb (μ n) fun S => ¬P n S) atTop (nhds 1) :=
+    tendsto_structProb_one_of_eventually_imp hE
+      (hP.mono fun _ hn S hS hp => hQ ((hn S hS).1 hp))
+  exact zero_ne_one (tendsto_nhds_unique (tendsto_structProb_zero_iff_not_one.2 hnot) h1)
+
+/-- A sequence of random `L`-structures `μ n` on `Fin n` is almost surely pebble-equivalent to a
+reference structure `M₀` if, for every fixed pebble count `k : ℕ`, the probability that Duplicator
+wins the infinite `k`-pebble game between `S ~ μ n` and `M₀` from the empty position tends to `1`
+as `n → ∞` (the transfer mechanism of [KolaitisVardi1992] and [Libkin2004, Chapter 12]).
+
+The quantifier order is `∀ k, lim_{n → ∞} Pr[…] = 1`, not `lim_{n → ∞} Pr[∀ k, …] = 1`: the latter
+is false whenever `M₀` is infinite, because with `k = n + 1` pebbles Spoiler distinguishes any
+structure on `Fin n` from `M₀`. Because the predicate is stated directly via `PebbleWinsForever`,
+it depends only on the language and model universes `{u, v, w₀}`, not on the disjunction index
+universe `w` of `InfinitaryFormula`. -/
+def AlmostSurePebbleEquiv (μ : ∀ n, PMF (L.Structure (Fin n)))
+    (M₀ : Type w₀) [L.Structure M₀] : Prop :=
+  ∀ k : ℕ, Tendsto (fun n => structProb (μ n) fun S =>
+    ∃ (a : Fin k → Fin n) (b : Fin k → M₀), @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b)
+    atTop (nhds 1)
+
+/-- Unfolds `AlmostSurePebbleEquiv` into its per-`k` asymptotic winning-probability condition. -/
+theorem almostSurePebbleEquiv_iff {μ : ∀ n, PMF (L.Structure (Fin n))}
+    {M₀ : Type w₀} [L.Structure M₀] :
+    AlmostSurePebbleEquiv μ M₀ ↔
+      ∀ k : ℕ, Tendsto (fun n => structProb (μ n) fun S =>
+        ∃ (a : Fin k → Fin n) (b : Fin k → M₀), @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b)
+        atTop (nhds 1) :=
+  Iff.rfl
+
+namespace AlmostSurePebbleEquiv
+
+variable {μ : ∀ n, PMF (L.Structure (Fin n))} {M₀ : Type w₀} [L.Structure M₀]
+
+/-- Builds `AlmostSurePebbleEquiv` from a family of finite sets of first-order sentences `T₀ k`
+whose members each hold with probability tending to `1`, whenever every nonempty finite model of
+`T₀ k` admits an infinite `k`-pebble win against `M₀` from the empty position. -/
+theorem of_finset (T₀ : ℕ → Finset L.Sentence)
+    (hT₀ : ∀ k, ∀ ψ ∈ T₀ k, Tendsto (fun n => sentenceProb (μ n) ψ) atTop (nhds 1))
+    (hwin : ∀ k n (_ : Nonempty (Fin n)) (S : L.Structure (Fin n)),
+      (∀ ψ ∈ T₀ k, @Sentence.Realize L (Fin n) S ψ) →
+        ∃ (a : Fin k → Fin n) (b : Fin k → M₀), @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b) :
+    AlmostSurePebbleEquiv μ M₀ := fun k =>
+  tendsto_structProb_one_of_eventually_imp (tendsto_structProb_forall_finset μ (T₀ k) (hT₀ k)) <|
+    (eventually_ge_atTop 1).mono fun n hn S hS => hwin k n ⟨⟨0, hn⟩⟩ S hS
+
+/-- If `P n S` agrees with a fixed proposition `Q` whenever Duplicator wins the infinite `k`-pebble
+game between `S` and `M₀` from `∅`, then `P n` holds with probability tending to `1` iff `Q`. -/
+theorem tendsto_structProb_one_iff (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {P : ∀ n, L.Structure (Fin n) → Prop} {Q : Prop}
+    (hP : ∀ n (S : L.Structure (Fin n)) (a : Fin k → Fin n) (b : Fin k → M₀),
+      @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b → (P n S ↔ Q)) :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 1) ↔ Q :=
+  tendsto_structProb_one_iff_of_event (h k) <|
+    Eventually.of_forall fun n S ⟨a, b, hw⟩ => hP n S a b hw
+
+/-- If `P n S` agrees with a fixed proposition `Q` whenever Duplicator wins the infinite `k`-pebble
+game between `S` and `M₀` from `∅`, then `P n` holds with probability tending to `0` iff `¬Q`. -/
+theorem tendsto_structProb_zero_iff (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {P : ∀ n, L.Structure (Fin n) → Prop} {Q : Prop}
+    (hP : ∀ n (S : L.Structure (Fin n)) (a : Fin k → Fin n) (b : Fin k → M₀),
+      @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b → (P n S ↔ Q)) :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 0) ↔ ¬Q :=
+  tendsto_structProb_zero_iff_not_one.trans <|
+    h.tendsto_structProb_one_iff fun n S a b hw => not_congr (hP n S a b hw)
+
+/-- Any property `P n` determined up to equivalence by the infinite `k`-pebble game against `M₀`
+has asymptotic probability `0` or `1` under `μ n`. -/
+theorem structProb_zero_one_law (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {P : ∀ n, L.Structure (Fin n) → Prop} {Q : Prop}
+    (hP : ∀ n (S : L.Structure (Fin n)) (a : Fin k → Fin n) (b : Fin k → M₀),
+      @PebbleWinsForever L (Fin n) M₀ S _ k ∅ a b → (P n S ↔ Q)) :
+    Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 0) ∨
+      Tendsto (fun n => structProb (μ n) (P n)) atTop (nhds 1) := by
+  by_cases hQ : Q
+  · exact Or.inr ((h.tendsto_structProb_one_iff hP).2 hQ)
+  · exact Or.inl ((h.tendsto_structProb_zero_iff hP).2 hQ)
+
+/-- A closed `L^k_{∞ω}` formula holds under `μ n` with probability tending to `1` iff it holds in
+`M₀`. -/
+theorem tendsto_one_iff (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
+    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 1) ↔
+      RealizeInfinitary (M := M₀) φ :=
+  h.tendsto_structProb_one_iff fun _ S _ _ hw =>
+    let _ := S
+    realizeInfinitary_iff_of_pebbleWinsForever hw hφ
+
+/-- A closed `L^k_{∞ω}` formula holds under `μ n` with probability tending to `0` iff it fails in
+`M₀`. -/
+theorem tendsto_zero_iff (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
+    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 0) ↔
+      ¬RealizeInfinitary (M := M₀) φ :=
+  h.tendsto_structProb_zero_iff fun _ S _ _ hw =>
+    let _ := S
+    realizeInfinitary_iff_of_pebbleWinsForever hw hφ
+
+/-- Every closed `L^k_{∞ω}` formula has asymptotic probability `0` or `1` under `μ n`. -/
+theorem zero_one_law (h : AlmostSurePebbleEquiv μ M₀) {k : ℕ}
+    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
+    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 0) ∨
+      Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 1) :=
+  h.structProb_zero_one_law fun _ S _ _ hw =>
+    let _ := S
+    realizeInfinitary_iff_of_pebbleWinsForever hw hφ
+
+end AlmostSurePebbleEquiv
 
 /-- **Measure-independent infinitary transfer (probability `1`).** If a finite set `T₀` of
 first-order sentences holds with probability tending to `1` under `μ n`, and every nonempty finite
@@ -161,47 +316,18 @@ theorem tendsto_infinitaryProb_one_of_finset (μ : ∀ n, PMF (L.Structure (Fin 
           @IsPebbleBackAndForth L (Fin n) M₀ S _ k Inv ∧ Inv ∅ a b)
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅)
     (hM₀ : RealizeInfinitary (M := M₀) φ) :
-    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 1) := by
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
-    (tendsto_structProb_forall_finset μ T₀ hT₀) tendsto_const_nhds ?_
-    (Eventually.of_forall fun n => structProb_le_one _ _)
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  have hne : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  refine structProb_mono fun S hS => ?_
-  let _ := S
-  obtain ⟨Inv, a, b, hInv, hab⟩ := hbf n hne S hS
-  exact (realizeInfinitary_iff_of_isPebbleBackAndForth hInv hab hφ).2 hM₀
-
-/-- **Measure-independent infinitary transfer (probability `0`).** Under the same hypotheses with
-`M₀` nonempty, every closed `L^k_{∞ω}` formula false in `M₀` holds under `μ n` with probability
-tending to `0`. -/
-theorem tendsto_infinitaryProb_zero_of_finset (μ : ∀ n, PMF (L.Structure (Fin n)))
-    (T₀ : Finset L.Sentence)
-    (hT₀ : ∀ ψ ∈ T₀, Tendsto (fun n => sentenceProb (μ n) ψ) atTop (nhds 1))
-    {M₀ : Type*} [L.Structure M₀] [Nonempty M₀] {k : ℕ}
-    (hbf : ∀ n (_ : Nonempty (Fin n)) (S : L.Structure (Fin n)),
-      (∀ ψ ∈ T₀, @Sentence.Realize L (Fin n) S ψ) →
-        ∃ (Inv : Set (Fin k) → (Fin k → Fin n) → (Fin k → M₀) → Prop)
-          (a : Fin k → Fin n) (b : Fin k → M₀),
-          @IsPebbleBackAndForth L (Fin n) M₀ S _ k Inv ∧ Inv ∅ a b)
-    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅)
-    (hM₀ : ¬RealizeInfinitary (M := M₀) φ) :
-    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 0) := by
-  have hnot_fv : φ.not.freeVars = ∅ := by
-    simp only [FiniteVariable.InfinitaryGenFormula.freeVars_not, hφ]
-  have hsub := (tendsto_infinitaryProb_one_of_finset μ T₀ hT₀ hbf hnot_fv
-    ((realizeInfinitary_not hφ).2 hM₀)).const_sub 1
-  rw [sub_self] at hsub
-  refine hsub.congr' ?_
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  rw [infinitaryProb_not (μ n) hφ, sub_sub_cancel]
+    Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 1) :=
+  tendsto_structProb_one_of_eventually_imp (tendsto_structProb_forall_finset μ T₀ hT₀) <|
+    (eventually_ge_atTop 1).mono fun n hn S hS => by
+      let _ := S
+      obtain ⟨Inv, a, b, hInv, hab⟩ := hbf n ⟨⟨0, hn⟩⟩ S hS
+      exact (realizeInfinitary_iff_of_isPebbleBackAndForth hInv hab hφ).2 hM₀
 
 /-- **Measure-independent `0-1` law for `L^k_{∞ω}`.** -/
 theorem infinitary_zero_one_law_of_finset (μ : ∀ n, PMF (L.Structure (Fin n)))
     (T₀ : Finset L.Sentence)
     (hT₀ : ∀ ψ ∈ T₀, Tendsto (fun n => sentenceProb (μ n) ψ) atTop (nhds 1))
-    {M₀ : Type*} [L.Structure M₀] [Nonempty M₀] {k : ℕ}
+    {M₀ : Type*} [L.Structure M₀] {k : ℕ}
     (hbf : ∀ n (_ : Nonempty (Fin n)) (S : L.Structure (Fin n)),
       (∀ ψ ∈ T₀, @Sentence.Realize L (Fin n) S ψ) →
         ∃ (Inv : Set (Fin k) → (Fin k → Fin n) → (Fin k → M₀) → Prop)
@@ -210,9 +336,19 @@ theorem infinitary_zero_one_law_of_finset (μ : ∀ n, PMF (L.Structure (Fin n))
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 0) ∨
       Tendsto (fun n => infinitaryProb (μ n) φ) atTop (nhds 1) := by
+  have hE := tendsto_structProb_forall_finset μ T₀ hT₀
+  have hP : ∀ᶠ n in atTop, ∀ S : L.Structure (Fin n),
+      (∀ ψ ∈ T₀, @Sentence.Realize L (Fin n) S ψ) →
+        (@RealizeInfinitary L (Fin n) S k φ ↔ RealizeInfinitary (M := M₀) φ) :=
+    (eventually_ge_atTop 1).mono fun n hn S hS => by
+      let _ := S
+      obtain ⟨Inv, a, b, hInv, hab⟩ := hbf n ⟨⟨0, hn⟩⟩ S hS
+      exact realizeInfinitary_iff_of_isPebbleBackAndForth hInv hab hφ
   by_cases hM₀ : RealizeInfinitary (M := M₀) φ
-  · exact Or.inr (tendsto_infinitaryProb_one_of_finset μ T₀ hT₀ hbf hφ hM₀)
-  · exact Or.inl (tendsto_infinitaryProb_zero_of_finset μ T₀ hT₀ hbf hφ hM₀)
+  · exact Or.inr ((tendsto_structProb_one_iff_of_event hE hP).2 hM₀)
+  · exact Or.inl <| tendsto_structProb_zero_iff_not_one.2 <|
+      (tendsto_structProb_one_iff_of_event hE
+        (hP.mono fun _ hn S hS => not_congr (hn S hS))).2 hM₀
 
 /-- Under a `0-1` law for `L^k_{∞ω}`, a property whose probability tends neither to `0` nor to `1`
 agrees on all large structures with no closed `L^k_{∞ω}` formula. -/
@@ -291,12 +427,6 @@ theorem satisfiesInfinitary_not {V : Type*} [Nonempty V] (G : SimpleGraph V) {k 
     SatisfiesInfinitary G φ.not ↔ ¬SatisfiesInfinitary G φ := by
   let _ := G.structure
   exact realizeInfinitary_not hφ
-
-theorem randomGraphProb_satisfiesInfinitary_eq (n : ℕ) {k : ℕ}
-    (φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k) :
-    randomGraphProb n (fun G => SatisfiesInfinitary G φ) =
-      infinitaryProb (randomGraphStructure n) φ :=
-  randomGraphProb_structure_eq n fun S => @RealizeInfinitary Language.graph (Fin n) S k φ
 
 /-- **Forth step for `< k` pebbles on simple graphs.** If `H` satisfies all `< k`-extension axioms,
 any partial isomorphism of placed pebbles from `G` to `H` extends across any single-pebble move on
@@ -401,43 +531,36 @@ private theorem tendsto_binomialRandom_real_forall_extensionAxiom_lt {p : I}
   ext G
   exact satisfies_graphExtensionSentence_iff G k
 
-/-- If a closed `L^k_{∞ω}` formula `φ` holds in the Rado graph, then it holds in `G(Fin n, p)` with
-probability tending to `1` for every constant `0 < p < 1`. -/
-theorem tendsto_binomialRandom_real_infinitary_one_of_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
-    (hp1 : (p : ℝ) < 1) {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅)
-    (hrado : SatisfiesInfinitary SimpleGraph.radoGraph φ) :
-    Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) := by
+/-- For every constant `0 < p < 1`, the binomial random graph distribution
+`binomialRandomStructure p` is almost surely pebble-equivalent to the Rado graph. -/
+theorem almostSurePebbleEquiv_binomialRandomStructure {p : I} (hp0 : 0 < (p : ℝ))
+    (hp1 : (p : ℝ) < 1) :
+    @AlmostSurePebbleEquiv Language.graph (binomialRandomStructure p) ℕ
+      SimpleGraph.radoGraph.structure := by
+  intro k
+  simp only [← binomialRandom_real_structure_eq]
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le'
     (tendsto_binomialRandom_real_forall_extensionAxiom_lt hp0 hp1 k) tendsto_const_nhds ?_
     (Eventually.of_forall fun _ => (measureReal_mono (Set.subset_univ _)).trans_eq probReal_univ)
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
   refine measureReal_mono fun G hG => ?_
-  exact (satisfiesInfinitary_iff_radoGraph_of_extensionAxiom_lt G hG hφ).2 hrado
+  let _ := G.structure
+  let _ := SimpleGraph.radoGraph.structure
+  have hInv := isPebbleBackAndForth_of_satisfies_extensionAxiom_lt G SimpleGraph.radoGraph hG
+    fun m _ s => satisfies_extensionAxiom_radoGraph m s
+  exact ⟨fun _ => ⟨0, hn⟩, fun _ => 0, hInv.genPebbleWinsForever (partialIsoOn_empty _ _)⟩
 
-/-- If a closed `L^k_{∞ω}` formula `φ` fails in the Rado graph, then it holds in `G(Fin n, p)` with
-probability tending to `0` for every constant `0 < p < 1`. -/
-theorem tendsto_binomialRandom_real_infinitary_zero_of_not_radoGraph {p : I} (hp0 : 0 < (p : ℝ))
-    (hp1 : (p : ℝ) < 1) {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅)
-    (hrado : ¬SatisfiesInfinitary SimpleGraph.radoGraph φ) :
-    Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 0) := by
-  have hnot_fv : φ.not.freeVars = ∅ := by
-    simp only [FiniteVariable.InfinitaryGenFormula.freeVars_not, hφ]
-  have hnot_rado : SatisfiesInfinitary SimpleGraph.radoGraph φ.not :=
-    (satisfiesInfinitary_not SimpleGraph.radoGraph hφ).2 hrado
-  have h1 := tendsto_binomialRandom_real_infinitary_one_of_radoGraph hp0 hp1 hnot_fv hnot_rado
-  have hsub := h1.const_sub 1
-  simp only [sub_self] at hsub
-  refine hsub.congr' ?_
-  filter_upwards [eventually_ge_atTop 1] with n hn
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hset : {G : SimpleGraph (Fin n) | SatisfiesInfinitary G φ.not} =
-      {G : SimpleGraph (Fin n) | SatisfiesInfinitary G φ}ᶜ :=
-    Set.ext fun G => by
-      simp only [Set.mem_ofPred_eq, Set.mem_compl_iff, satisfiesInfinitary_not G hφ]
-  rw [hset, probReal_compl_eq_one_sub (Set.toFinite _).measurableSet, sub_sub_cancel]
+/-- The uniform random graph distribution `randomGraphStructure` is almost surely pebble-equivalent
+to the Rado graph. -/
+theorem almostSurePebbleEquiv_randomGraphStructure :
+    @AlmostSurePebbleEquiv Language.graph randomGraphStructure ℕ
+      SimpleGraph.radoGraph.structure := by
+  intro k
+  simp only [← randomGraphProb_structure_eq]
+  let p : I := ⟨1 / 2, by norm_num, by norm_num⟩
+  have hp : (p : ℝ) = 1 / 2 := rfl
+  simpa only [← binomialRandom_real_structure_eq, binomialRandom_real_eq_randomGraphProb hp] using
+    almostSurePebbleEquiv_binomialRandomStructure (p := p) (by norm_num [p]) (by norm_num [p]) k
 
 /-- **The Kolaitis–Vardi `0-1` law for `G(Fin n, p)`** ([KolaitisVardi1992]). For every constant
 `0 < p < 1` and every closed `L^k_{∞ω}` formula `φ` in the language of graphs, the probability that
@@ -447,9 +570,9 @@ theorem binomialRandom_infinitary_zero_one_law {p : I} (hp0 : 0 < (p : ℝ)) (hp
     (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 0) ∨
       Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) := by
-  by_cases hrado : SatisfiesInfinitary SimpleGraph.radoGraph φ
-  · exact Or.inr (tendsto_binomialRandom_real_infinitary_one_of_radoGraph hp0 hp1 hφ hrado)
-  · exact Or.inl (tendsto_binomialRandom_real_infinitary_zero_of_not_radoGraph hp0 hp1 hφ hrado)
+  let _ := SimpleGraph.radoGraph.structure
+  simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
+    (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).zero_one_law hφ
 
 /-- **Characterization of the almost-sure `L^k_{∞ω}` theory of `G(Fin n, p)`**
 ([KolaitisVardi1992]). For constant `0 < p < 1`, a closed `L^k_{∞ω}` formula holds in `G(Fin n, p)`
@@ -459,10 +582,9 @@ theorem tendsto_binomialRandom_real_infinitary_one_iff_radoGraph {p : I} (hp0 : 
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) ↔
       SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  refine ⟨fun h1 => ?_, tendsto_binomialRandom_real_infinitary_one_of_radoGraph hp0 hp1 hφ⟩
-  by_contra hnot
-  exact zero_ne_one (tendsto_nhds_unique
-    (tendsto_binomialRandom_real_infinitary_zero_of_not_radoGraph hp0 hp1 hφ hnot) h1)
+  let _ := SimpleGraph.radoGraph.structure
+  simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
+    (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_one_iff hφ
 
 /-- For constant `0 < p < 1`, a closed `L^k_{∞ω}` formula holds in `G(Fin n, p)` with probability
 tending to `0` if and only if it fails in the Rado graph. -/
@@ -471,14 +593,9 @@ theorem tendsto_binomialRandom_real_infinitary_zero_iff_radoGraph {p : I} (hp0 :
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 0) ↔
       ¬SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  refine ⟨fun h0 hrado => ?_,
-    tendsto_binomialRandom_real_infinitary_zero_of_not_radoGraph hp0 hp1 hφ⟩
-  exact zero_ne_one (tendsto_nhds_unique h0
-    (tendsto_binomialRandom_real_infinitary_one_of_radoGraph hp0 hp1 hφ hrado))
-
-private noncomputable def halfProb : I := ⟨1 / 2, by norm_num, by norm_num⟩
-
-private theorem coe_halfProb : (halfProb : ℝ) = 1 / 2 := rfl
+  let _ := SimpleGraph.radoGraph.structure
+  simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq] using
+    (almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_zero_iff hφ
 
 /-- **The Kolaitis–Vardi `0-1` law for the uniform random graph `G(n, 1/2)`**
 ([KolaitisVardi1992]). -/
@@ -486,31 +603,9 @@ theorem randomGraph_infinitary_zero_one_law {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 0) ∨
       Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 1) := by
-  have h0 : 0 < (halfProb : ℝ) := by rw [coe_halfProb]; norm_num
-  have h1 : (halfProb : ℝ) < 1 := by rw [coe_halfProb]; norm_num
-  simpa only [binomialRandom_real_eq_randomGraphProb coe_halfProb] using
-    binomialRandom_infinitary_zero_one_law h0 h1 hφ
-
-/-- A closed `L^k_{∞ω}` formula holds almost surely in `G(n, 1/2)` iff it holds in the Rado
-graph. -/
-theorem tendsto_randomGraphProb_infinitary_one_iff_radoGraph {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
-    Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 1) ↔
-      SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  have h0 : 0 < (halfProb : ℝ) := by rw [coe_halfProb]; norm_num
-  have h1 : (halfProb : ℝ) < 1 := by rw [coe_halfProb]; norm_num
-  simpa only [binomialRandom_real_eq_randomGraphProb coe_halfProb] using
-    tendsto_binomialRandom_real_infinitary_one_iff_radoGraph h0 h1 hφ
-
-/-- A closed `L^k_{∞ω}` formula holds almost never in `G(n, 1/2)` iff it fails in the Rado graph. -/
-theorem tendsto_randomGraphProb_infinitary_zero_iff_radoGraph {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
-    Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 0) ↔
-      ¬SatisfiesInfinitary SimpleGraph.radoGraph φ := by
-  have h0 : 0 < (halfProb : ℝ) := by rw [coe_halfProb]; norm_num
-  have h1 : (halfProb : ℝ) < 1 := by rw [coe_halfProb]; norm_num
-  simpa only [binomialRandom_real_eq_randomGraphProb coe_halfProb] using
-    tendsto_binomialRandom_real_infinitary_zero_iff_radoGraph h0 h1 hφ
+  let _ := SimpleGraph.radoGraph.structure
+  simpa only [SatisfiesInfinitary, infinitaryProb_def, ← randomGraphProb_structure_eq] using
+    almostSurePebbleEquiv_randomGraphStructure.zero_one_law hφ
 
 /-- **Independence of `p` for `L^k_{∞ω}`.** For constant `0 < p < 1`, a closed `L^k_{∞ω}` formula
 holds almost surely in `G(Fin n, p)` if and only if it holds almost surely in `G(n, 1/2)`. -/
@@ -519,8 +614,11 @@ theorem tendsto_binomialRandom_real_infinitary_one_iff_tendsto_randomGraphProb {
     {φ : FiniteVariable.InfinitaryFormula.{w, 0, 0} Language.graph k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => G(Fin n, p).real {G | SatisfiesInfinitary G φ}) atTop (nhds 1) ↔
       Tendsto (fun n => randomGraphProb n fun G => SatisfiesInfinitary G φ) atTop (nhds 1) := by
-  rw [tendsto_binomialRandom_real_infinitary_one_iff_radoGraph hp0 hp1 hφ,
-    tendsto_randomGraphProb_infinitary_one_iff_radoGraph hφ]
+  let _ := SimpleGraph.radoGraph.structure
+  simpa only [SatisfiesInfinitary, infinitaryProb_def, ← binomialRandom_real_structure_eq,
+    ← randomGraphProb_structure_eq] using
+    ((almostSurePebbleEquiv_binomialRandomStructure hp0 hp1).tendsto_one_iff hφ).trans
+      (almostSurePebbleEquiv_randomGraphStructure.tendsto_one_iff hφ).symm
 
 /-- For constant `0 < p < 1`, a graph property whose probability in `G(Fin n, p)` tends neither to
 `0` nor to `1` agrees on all sufficiently large graphs with no closed `L^k_{∞ω}` formula. -/
@@ -567,7 +665,7 @@ theorem tendsto_binomialRandom_real_connected {p : I} (hp0 : 0 < (p : ℝ)) (hp1
     rw [satisfiesInfinitary_iff_realize SimpleGraph.radoGraph hφ (fun _ => 0)]
     exact (FiniteVariable.realize_connectedInfinitary_iff_connected
       SimpleGraph.radoGraph (fun _ => 0)).2 radoGraph_connected
-  have h1 := tendsto_binomialRandom_real_infinitary_one_of_radoGraph hp0 hp1 hφ hrado
+  have h1 := (tendsto_binomialRandom_real_infinitary_one_iff_radoGraph hp0 hp1 hφ).2 hrado
   refine h1.congr' ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
   congr 1
@@ -674,41 +772,36 @@ private theorem mem_relationalExtensionFinset {k : ℕ} {ψ : L.Sentence} :
   classical
   simp only [relationalExtensionFinset, Finset.mem_image, Finset.mem_univ, true_and, Sigma.exists]
 
-omit [L.IsRelational] in
-private theorem backAndForth_of_relationalExtensionFinset {M₀ : Type*} [L.Structure M₀]
-    [M₀ ⊨ extensionTheory L] {k : ℕ} (n : ℕ) (_hne : Nonempty (Fin n))
-    (S : L.Structure (Fin n))
-    (hS : ∀ ψ ∈ relationalExtensionFinset (L := L) k, @Sentence.Realize L (Fin n) S ψ) :
-    ∃ (Inv : Set (Fin k) → (Fin k → Fin n) → (Fin k → M₀) → Prop)
-      (a : Fin k → Fin n) (b : Fin k → M₀),
-      @IsPebbleBackAndForth L (Fin n) M₀ S _ k Inv ∧ Inv ∅ a b := by
-  let _ := S
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  have hS_ext : ∀ m < k, ∀ p : NewAtom L m → Bool, HasExtension (Fin n) p := by
-    intro m hm p
-    exact (realize_extensionAxiom p).1
-      (hS (extensionAxiom m p) (mem_relationalExtensionFinset.2 ⟨⟨m, hm⟩, p, rfl⟩))
-  have hM₀_ext : ∀ m < k, ∀ p : NewAtom L m → Bool, HasExtension M₀ p :=
-    fun m _ p => (model_extensionTheory_iff.1 ‹M₀ ⊨ extensionTheory L›) m p
-  let a : Fin k → Fin n := fun _ => Classical.arbitrary (Fin n)
-  let b : Fin k → M₀ := fun _ => Classical.arbitrary M₀
-  exact ⟨PartialIsoOn L, a, b, isPebbleBackAndForth_of_hasExtension_lt hS_ext hM₀_ext,
-    partialIsoOn_empty a b⟩
+/-- For constant per-symbol probabilities `0 < p R < 1` over a finite relational vocabulary without
+nullary relation symbols, `bernoulliStructure p` is almost surely pebble-equivalent to every model
+`M₀` of `extensionTheory L`. -/
+theorem almostSurePebbleEquiv_bernoulliStructure {M₀ : Type w₀} [L.Structure M₀]
+    [M₀ ⊨ extensionTheory L] {p : (Σ l, L.Relations l) → I}
+    (hp : ∀ R, 0 < (p R : ℝ) ∧ (p R : ℝ) < 1) :
+    AlmostSurePebbleEquiv (bernoulliStructure p) M₀ :=
+  AlmostSurePebbleEquiv.of_finset (relationalExtensionFinset (L := L))
+    (fun _ _ hψ => by
+      obtain ⟨m, q, rfl⟩ := mem_relationalExtensionFinset.1 hψ
+      exact tendsto_sentenceProb_bernoulliStructure_extensionAxiom hp m.val q)
+    (fun k n _ S hS => by
+      let _ := S
+      have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
+      have hS_ext : ∀ m < k, ∀ q : NewAtom L m → Bool, HasExtension (Fin n) q :=
+        fun m hm q => (realize_extensionAxiom q).1
+          (hS (extensionAxiom m q) (mem_relationalExtensionFinset.2 ⟨⟨m, hm⟩, q, rfl⟩))
+      have hM₀_ext : ∀ m < k, ∀ q : NewAtom L m → Bool, HasExtension M₀ q :=
+        fun m _ q => (model_extensionTheory_iff.1 ‹M₀ ⊨ extensionTheory L›) m q
+      exact ⟨fun _ => Classical.arbitrary (Fin n), fun _ => Classical.arbitrary M₀,
+        (isPebbleBackAndForth_of_hasExtension_lt hS_ext hM₀_ext).genPebbleWinsForever
+          (partialIsoOn_empty _ _)⟩)
 
-omit [IsEmpty (L.Relations 0)] in
-private theorem tendsto_relationalExtensionFinset_uniform {k : ℕ}
-    {ψ : L.Sentence} (hψ : ψ ∈ relationalExtensionFinset (L := L) k) :
-    Tendsto (fun n => sentenceProb (uniformStructure n) ψ) atTop (nhds 1) := by
-  obtain ⟨m, q, rfl⟩ := mem_relationalExtensionFinset.1 hψ
-  exact tendsto_sentenceProb_extensionAxiom m.val q
-
-omit [IsEmpty (L.Relations 0)] in
-private theorem tendsto_relationalExtensionFinset_bernoulli
-    {p : (Σ l, L.Relations l) → I} (hp : ∀ R, 0 < (p R : ℝ) ∧ (p R : ℝ) < 1) {k : ℕ}
-    {ψ : L.Sentence} (hψ : ψ ∈ relationalExtensionFinset (L := L) k) :
-    Tendsto (fun n => sentenceProb (bernoulliStructure p n) ψ) atTop (nhds 1) := by
-  obtain ⟨m, q, rfl⟩ := mem_relationalExtensionFinset.1 hψ
-  exact tendsto_sentenceProb_bernoulliStructure_extensionAxiom hp m.val q
+/-- Over a finite relational vocabulary without nullary relation symbols, `uniformStructure` is
+almost surely pebble-equivalent to every model `M₀` of `extensionTheory L`. -/
+theorem almostSurePebbleEquiv_uniformStructure {M₀ : Type w₀} [L.Structure M₀]
+    [M₀ ⊨ extensionTheory L] :
+    AlmostSurePebbleEquiv (uniformStructure (L := L)) M₀ :=
+  funext (bernoulliStructure_const_half (L := L)) ▸
+    almostSurePebbleEquiv_bernoulliStructure fun _ => by norm_num
 
 /-- **The Kolaitis–Vardi `0-1` law for `uniformStructure n`** over a finite relational vocabulary
 without nullary relation symbols ([KolaitisVardi1992]). For every closed `L^k_{∞ω}` formula `φ`,
@@ -719,11 +812,7 @@ theorem uniformStructure_infinitary_zero_one_law {k : ℕ}
     Tendsto (fun n => infinitaryProb (uniformStructure n) φ) atTop (nhds 0) ∨
       Tendsto (fun n => infinitaryProb (uniformStructure n) φ) atTop (nhds 1) := by
   obtain ⟨M₀⟩ := isSatisfiable_extensionTheory (L := L)
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  exact infinitary_zero_one_law_of_finset uniformStructure
-    (relationalExtensionFinset (L := L) k)
-    (fun _ hψ => tendsto_relationalExtensionFinset_uniform hψ)
-    (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ
+  exact (almostSurePebbleEquiv_uniformStructure (M₀ := M₀)).zero_one_law hφ
 
 /-- **The Kolaitis–Vardi `0-1` law for `bernoulliStructure p n`** over a finite relational
 vocabulary without nullary relation symbols ([KolaitisVardi1992]). For constant probabilities
@@ -735,11 +824,7 @@ theorem bernoulliStructure_infinitary_zero_one_law {p : (Σ l, L.Relations l) �
     Tendsto (fun n => infinitaryProb (bernoulliStructure p n) φ) atTop (nhds 0) ∨
       Tendsto (fun n => infinitaryProb (bernoulliStructure p n) φ) atTop (nhds 1) := by
   obtain ⟨M₀⟩ := isSatisfiable_extensionTheory (L := L)
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  exact infinitary_zero_one_law_of_finset (bernoulliStructure p)
-    (relationalExtensionFinset (L := L) k)
-    (fun _ hψ => tendsto_relationalExtensionFinset_bernoulli hp hψ)
-    (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ
+  exact (almostSurePebbleEquiv_bernoulliStructure (M₀ := M₀) hp).zero_one_law hφ
 
 /-- A closed `L^k_{∞ω}` formula holds almost surely in `bernoulliStructure p n` (`0 < p R < 1`) iff
 it holds in any model `M₀` of `extensionTheory L`. -/
@@ -748,37 +833,8 @@ theorem tendsto_infinitaryProb_bernoulliStructure_one_iff_model {M₀ : Type*} [
     (hp : ∀ R, 0 < (p R : ℝ) ∧ (p R : ℝ) < 1) {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => infinitaryProb (bernoulliStructure p n) φ) atTop (nhds 1) ↔
-      RealizeInfinitary (M := M₀) φ := by
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  refine ⟨fun h1 => ?_, fun hM₀ => tendsto_infinitaryProb_one_of_finset (bernoulliStructure p)
-    (relationalExtensionFinset (L := L) k)
-    (fun _ hψ => tendsto_relationalExtensionFinset_bernoulli hp hψ)
-    (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hM₀⟩
-  by_contra hnot
-  exact zero_ne_one (tendsto_nhds_unique
-    (tendsto_infinitaryProb_zero_of_finset (bernoulliStructure p)
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_bernoulli hp hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hnot) h1)
-
-/-- A closed `L^k_{∞ω}` formula holds almost surely in `uniformStructure n` iff it holds in any
-model `M₀` of `extensionTheory L`. -/
-theorem tendsto_infinitaryProb_uniformStructure_one_iff_model {M₀ : Type*} [L.Structure M₀]
-    [M₀ ⊨ extensionTheory L] {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
-    Tendsto (fun n => infinitaryProb (uniformStructure n) φ) atTop (nhds 1) ↔
-      RealizeInfinitary (M := M₀) φ := by
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  refine ⟨fun h1 => ?_, fun hM₀ => tendsto_infinitaryProb_one_of_finset uniformStructure
-    (relationalExtensionFinset (L := L) k)
-    (fun _ hψ => tendsto_relationalExtensionFinset_uniform hψ)
-    (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hM₀⟩
-  by_contra hnot
-  exact zero_ne_one (tendsto_nhds_unique
-    (tendsto_infinitaryProb_zero_of_finset uniformStructure
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_uniform hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hnot) h1)
+      RealizeInfinitary (M := M₀) φ :=
+  (almostSurePebbleEquiv_bernoulliStructure hp).tendsto_one_iff hφ
 
 /-- A closed `L^k_{∞ω}` formula holds almost never in `bernoulliStructure p n` (`0 < p R < 1`) iff
 it fails in any model `M₀` of `extensionTheory L`. -/
@@ -787,37 +843,8 @@ theorem tendsto_infinitaryProb_bernoulliStructure_zero_iff_model {M₀ : Type*} 
     (hp : ∀ R, 0 < (p R : ℝ) ∧ (p R : ℝ) < 1) {k : ℕ}
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
     Tendsto (fun n => infinitaryProb (bernoulliStructure p n) φ) atTop (nhds 0) ↔
-      ¬RealizeInfinitary (M := M₀) φ := by
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  refine ⟨fun h0 hM₀ => ?_,
-    fun hnot => tendsto_infinitaryProb_zero_of_finset (bernoulliStructure p)
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_bernoulli hp hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hnot⟩
-  exact zero_ne_one (tendsto_nhds_unique h0
-    (tendsto_infinitaryProb_one_of_finset (bernoulliStructure p)
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_bernoulli hp hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hM₀))
-
-/-- A closed `L^k_{∞ω}` formula holds almost never in `uniformStructure n` iff it fails in any
-model `M₀` of `extensionTheory L`. -/
-theorem tendsto_infinitaryProb_uniformStructure_zero_iff_model {M₀ : Type*} [L.Structure M₀]
-    [M₀ ⊨ extensionTheory L] {k : ℕ}
-    {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
-    Tendsto (fun n => infinitaryProb (uniformStructure n) φ) atTop (nhds 0) ↔
-      ¬RealizeInfinitary (M := M₀) φ := by
-  have : Infinite M₀ := infinite_of_model_extensionTheory (L := L)
-  refine ⟨fun h0 hM₀ => ?_,
-    fun hnot => tendsto_infinitaryProb_zero_of_finset uniformStructure
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_uniform hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hnot⟩
-  exact zero_ne_one (tendsto_nhds_unique h0
-    (tendsto_infinitaryProb_one_of_finset uniformStructure
-      (relationalExtensionFinset (L := L) k)
-      (fun _ hψ => tendsto_relationalExtensionFinset_uniform hψ)
-      (backAndForth_of_relationalExtensionFinset (M₀ := M₀)) hφ hM₀))
+      ¬RealizeInfinitary (M := M₀) φ :=
+  (almostSurePebbleEquiv_bernoulliStructure hp).tendsto_zero_iff hφ
 
 /-- **Independence of `p` for relational `L^k_{∞ω}`.** For constant probabilities `0 < p R < 1`,
 a closed `L^k_{∞ω}` formula holds almost surely in `bernoulliStructure p n` iff it holds almost
@@ -828,8 +855,8 @@ theorem tendsto_infinitaryProb_bernoulliStructure_one_iff_uniformStructure
     Tendsto (fun n => infinitaryProb (bernoulliStructure p n) φ) atTop (nhds 1) ↔
       Tendsto (fun n => infinitaryProb (uniformStructure n) φ) atTop (nhds 1) := by
   obtain ⟨M₀⟩ := isSatisfiable_extensionTheory (L := L)
-  rw [tendsto_infinitaryProb_bernoulliStructure_one_iff_model (M₀ := M₀) hp hφ,
-    tendsto_infinitaryProb_uniformStructure_one_iff_model (M₀ := M₀) hφ]
+  exact ((almostSurePebbleEquiv_bernoulliStructure (M₀ := M₀) hp).tendsto_one_iff hφ).trans
+    (almostSurePebbleEquiv_uniformStructure.tendsto_one_iff hφ).symm
 
 /-- **Parity of the number of elements is not definable in `L^k_{∞ω}`** over any finite relational
 vocabulary without nullary relation symbols: no closed `L^k_{∞ω}` formula agrees with `Even n` on
