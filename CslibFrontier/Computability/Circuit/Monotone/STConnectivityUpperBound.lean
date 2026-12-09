@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.STConnectivity
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Monotone.STConnectivity
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Unfolding
 import Mathlib.Combinatorics.SimpleGraph.Metric
 import Mathlib.Data.Nat.Choose.Bounds
@@ -133,10 +134,7 @@ private theorem exists_computes_of_squaring {σ : Signature} {I : Interpretation
   · rw [Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_iterate, Circuit.eval_wiring,
       single_apply, Bool.eq_iff_iff, Function.comp_apply, hiter,
       edist_le_iff_reachable (Nat.le_pow_clog one_lt_two N), stConnectivity_eq_true]
-  · refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, Nat.zero_add]
-    exact (Circuit.depth_comp_le _ _).trans
-      (Nat.add_le_add_right (Circuit.depth_iterate_le _ _) _)
+  · circuit_bound
   · simp only [Circuit.size_comp, Circuit.size_wiring, Circuit.size_iterate, Nat.add_zero]
 
 /-! ### Fan-in two -/
@@ -288,10 +286,8 @@ theorem exists_unbounded_computes_stConnectivity (s t : Fin N) :
       C.Computes Unbounded.interpretation (single (stConnectivity s t)) ∧
         C.depth ≤ 2 * Nat.clog 2 N + 1 ∧
         C.size ≤ N ^ 2 + Nat.clog 2 N * (N ^ 2 * (N + 1)) := by
-  have hstep : (unboundedStepCircuit N).depth ≤ 2 :=
-    Circuit.depth_pi_le _ fun _ =>
-      (Circuit.depth_comp_le _ _).trans <| Nat.add_le_add (Circuit.depth_oneGate _ _).le
-        (Circuit.depth_pi_le _ fun _ => (Circuit.depth_oneGate _ _).le)
+  have hstep : (unboundedStepCircuit N).depth ≤ 2 := by
+    circuit_bound [unboundedStepCircuit]
   have hsize : (unboundedStepCircuit N).size = N ^ 2 * (N + 1) := by
     simp [unboundedStepCircuit, Circuit.size_pi, Circuit.size_comp, Unbounded.Op.arity, sq]
   obtain ⟨C, hC, hCd, hCs⟩ := exists_computes_of_squaring
