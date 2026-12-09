@@ -27,7 +27,7 @@ density.
 
 **Shifts of a unimodal density.** If `f ≤ M` is quasi-concave (unimodal), the laws of `s₀ + X`
 and `s₁ + X`, with `X` of density `f`, differ by at most `M |s₀ - s₁|` on every event
-(`Cslib.Probability.abs_measureReal_withDensity_sub_le`). Total variation adds up over
+(`Cslib.Probability.abs_measureReal_withDensity_comp_sub_le`). Total variation adds up over
 independent coordinates (`Cslib.Probability.abs_measureReal_pi_sub_le`), so `N` traces whose
 signals differ by at most `a` in `ℓ¹` per trace have advantage at most `N a M`: linear in `N`,
 unlike the `√N` of the Gaussian bound. Noise uniform on an interval of length `1 / M` shows the
@@ -61,7 +61,7 @@ multivariate log-concave density is not bounded by its largest value alone.
 
 ## Main results
 
-* `Cslib.Probability.abs_measureReal_withDensity_sub_le`: shifting a unimodal density `f ≤ M`.
+* `Cslib.Probability.abs_measureReal_withDensity_comp_sub_le`: shifting a unimodal density `f ≤ M`.
 * `Cslib.Probability.abs_measureReal_pi_sub_le`: total variation is subadditive over products.
 * `Cslib.Probability.IsLogConcave`, `Cslib.Probability.IsLogConcave.quasiconcaveOn`.
 * `Cslib.Probability.measureReal_lt_abs_sub_le`: log-concave tails at the rate `f x₀`.
@@ -166,7 +166,7 @@ private theorem withDensity_le_withDensity_sub_add {f : ℝ → ℝ≥0}
 /-- **Shifting a unimodal density.** If the density `f ≤ M` is quasi-concave (unimodal), the
 laws of `s₀ + X` and `s₁ + X`, with `X` of density `f`, differ by at most `M |s₀ - s₁|` on every
 event. Noise uniform on an interval of length `1 / M` attains the bound. -/
-theorem abs_measureReal_withDensity_sub_le {f : ℝ → ℝ≥0} (hf : QuasiconcaveOn ℝ univ f)
+theorem abs_measureReal_withDensity_comp_sub_le {f : ℝ → ℝ≥0} (hf : QuasiconcaveOn ℝ univ f)
     {M : ℝ≥0} (hM : ∀ x, f x ≤ M) (h1 : ∫⁻ x, (f x : ℝ≥0∞) = 1) (s₀ s₁ : ℝ) {A : Set ℝ}
     (hA : MeasurableSet A) :
     |(volume.withDensity fun x => (f (x - s₀) : ℝ≥0∞)).real A -
@@ -395,8 +395,7 @@ fall in an event of probability at most `p` with probability at most `(1 + (r - 
 for every `r ≥ 1`. Markov's inequality for `r ^ (count)`, whose mean is `(1 + (r - 1) ρ(E))^m`. -/
 theorem measureReal_le_card_le {Ω : Type*} [MeasurableSpace Ω] (ρ : Measure Ω)
     [IsProbabilityMeasure ρ] {E : Set Ω} [DecidablePred (· ∈ E)] (hE : MeasurableSet E)
-    (m k : ℕ) {p r : ℝ}
-    (hp : ρ.real E ≤ p) (hr : 1 ≤ r) :
+    (m k : ℕ) {p r : ℝ} (hp : ρ.real E ≤ p) (hr : 1 ≤ r) :
     (Measure.pi fun _ : Fin m => ρ).real {x | k ≤ #{i | x i ∈ E}} ≤
       (1 + (r - 1) * p) ^ m / r ^ k := by
   set φ : Ω → ℝ := fun y => 1 + E.indicator (fun _ => r - 1) y
@@ -531,7 +530,7 @@ theorem abs_measureReal_spreadAccept_prod_sub_le {m k N d n : ℕ} {f : ℝ → 
       (by simp [mul_assoc])
     refine (abs_measureReal_pi_sub_le _ _ (ε := fun l => M * |s₀ j l - s₁ j l|)
       (fun l A'' hA'' => ?_) hA').trans ?_
-    · have := abs_measureReal_withDensity_sub_le (hf' j l) (hf'M j l) (h1' j l) (s₀ j l)
+    · have := abs_measureReal_withDensity_comp_sub_le (hf' j l) (hf'M j l) (h1' j l) (s₀ j l)
         (s₁ j l) hA''
       rwa [Real.coe_toNNReal _ hM] at this
     · rw [← Finset.mul_sum, mul_comm]; exact mul_le_mul_of_nonneg_right (hs j) hM

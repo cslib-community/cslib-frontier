@@ -26,6 +26,8 @@ completeness figure is computed, not proved here).
 -/
 
 open MeasureTheory Set
+
+set_option linter.privateModule false
 open scoped ENNReal NNReal
 
 namespace Cslib.Probability.LogConcaveFloorTest
