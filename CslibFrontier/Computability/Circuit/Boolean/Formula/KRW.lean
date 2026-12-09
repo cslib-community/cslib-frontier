@@ -29,6 +29,7 @@ import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # Iterated block composition, multiplicative Khrapchenko bounds, and the KRW separation bridge
@@ -1420,14 +1421,10 @@ private theorem computableInPolyTime_krwListStep :
   have hcurP : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.snd)
       encStepIn encBits := by
     polytime
-  have hcntP : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => p.snd.length / p.fst.fst)
-      encStepIn encUnary := by
-    polytime
   have hrows : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => listRows (p.snd.length / p.fst.fst) p.fst.fst p.snd)
       encStepIn (encList encBits) :=
-    ComputableInPolyTime.bitsRowsWithInput hcntP hmP hcurP
+    ComputableInPolyTime.bitsCompleteRowsWithInput hmP hcurP
   have hlookup : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
         (q.fst.fst.snd[boundedBinaryValue q.fst.fst.snd.length q.snd]?).getD false)

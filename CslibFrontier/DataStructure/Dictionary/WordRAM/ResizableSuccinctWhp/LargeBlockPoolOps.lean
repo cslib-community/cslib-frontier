@@ -398,7 +398,9 @@ theorem empty_balanced {M K maxSlabs : ℕ} (hM : 1 ≤ M) (hK : 64 ≤ K) :
   low_swap := fun h => by simp [empty] at h
   debt_le := by simp [topDebt, empty, bFull]
 
-private theorem CoreValid.prom_q_lt_of_bktCount_le {bp : BlockPoolState} (hv : bp.CoreValid)
+/-- Under `CoreValid`, if `bktCount b ≤ maxSlabs * K` and `b` has either a large tail or
+ready-for-promotion active block, `q b < maxSlabs`. -/
+theorem CoreValid.prom_q_lt_of_bktCount_le {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hle : bp.bktCount b ≤ bp.maxSlabs * bp.K)
     (h_or : 5 * bp.K ≤ bp.r b ∨ bp.actCode b = bp.K) :
     bp.q b < bp.maxSlabs := by

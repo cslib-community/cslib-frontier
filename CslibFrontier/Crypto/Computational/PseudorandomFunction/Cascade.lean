@@ -15,8 +15,8 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # The Boneh–Shoup cascade on words
@@ -107,9 +107,7 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
   have hKey := ComputableInPolyTime.fst encBits encBits
   have hMsg := ComputableInPolyTime.snd encBits encBits
   have hWidth := hIn.comp (ComputableInPolyTime.length_bits.comp hKey)
-  have hBlocks := ComputableInPolyTime.bitsRowsWithInput
-    (ComputableInPolyTime.unary_div' (ComputableInPolyTime.length_bits.comp hMsg) hWidth)
-    hWidth hMsg
+  have hBlocks := ComputableInPolyTime.bitsCompleteRowsWithInput hWidth hMsg
   unfold cascadeFamily
   refine ComputableInPolyTime.foldl' hBlocks hKey hEval
     (B := fun p : List Bool × List Bool => (encProd encBits encBits p).length)

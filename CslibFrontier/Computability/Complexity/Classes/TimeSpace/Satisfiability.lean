@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.NumberTheory.Real.GoldenRatio
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.GoldenRatio
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
@@ -21,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -47,12 +51,25 @@ nondeterministic problem as a virtual input: the variables are moved up by a pow
 every clause has a code of the same length, and a bit of the code is computed from the instance and
 its position.
 
+A second argument goes up to the golden ratio: for every `c < φ` there is `d > 0` with
+`SAT ∉ TISP(n ^ c, n ^ d)`. This is a step towards [Arora and Barak, Remark 5.14][AroraBarak07],
+which states it for both models of access, with a `d` that tends to `1` as `c` tends to `1` from
+above; here the machines are multitape machines and `d` is only some positive number. The induction
+is Fortnow and van Melkebeek's [van Melkebeek, Lemma 4.1][VanMelkebeek2007]
+(`Cslib.Complexity.exists_TISP_succ_pow_subset_NTIME_succ_pow`). Here the machine for satisfiability
+runs on the virtual formula both for the speedup and as a deterministic run, which puts a problem of
+padded nondeterministic time into a time–space class that the induction simulates in less
+nondeterministic time.
+
 ## Main results
 
 * `Cslib.Complexity.SAT_notMem_TISP`, `Cslib.Complexity.ThreeSAT_notMem_TISP`.
 * `Cslib.Complexity.SAT_notMem_TISP_rpow`: real exponents.
 * `Cslib.Complexity.notMem_TISP_of_mem_iff_satisfiable`: the same for every set of formulas that
   agrees with satisfiability on formulas of width three.
+* `Cslib.Complexity.exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio` and
+  `Cslib.Complexity.exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt`: the bounds up to the golden
+  ratio, a step.
 
 ## References
 
@@ -61,6 +78,7 @@ its position.
 * [R. J. Lipton, A. Viglas, *On the complexity of SAT*][LiptonViglas1999]
 * [D. van Melkebeek, *A Survey of Lower Bounds for Satisfiability and Related Problems*]
   [VanMelkebeek2007]
+* [R. Williams, *Inductive Time-Space Lower Bounds for SAT and Related Problems*][Williams2006]
 -/
 
 namespace Cslib.Complexity
@@ -690,17 +708,53 @@ private theorem relabelled_formula_facts {Ψ : CNF ℕ} {c κ T : ℕ} (hT : T <
     exact length_encClause_relabel (hthree d' hd') fun l hl =>
       (hvar d' hd' l hl).trans hbound
 
-/-- **The speedup for padded nondeterministic time from a fast machine for satisfiability.** `L` is
-any set of formulas that agrees with satisfiability on formulas of width three. -/
-private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
+/-- The time and the space of the machine on the virtual formula, whose length is at most
+`N (n + 1) ^ e` up to a polylogarithm, are bounded by powers of the instance's length. -/
+private theorem exists_time_space_bounds {t s : ℕ → ℕ} {p q r Ct Cs c' K e m N : ℕ}
+    {len : List Bool → ℕ} (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p)
+    (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) (hq : 0 < q) (hK : 0 < K) (he0 : 0 < e)
+    (he : e = 2 * (q * K) * m)
+    (hN : ∀ x : List Bool, len x + 1 ≤ N * ((x.length + 1) ^ e * (x.length.size + 1) ^ 4)) :
+    ∃ Kt Ks : ℕ,
+      (∀ x : List Bool, c' * (t (len x) + 1) ≤
+        c' * (Kt + 1) * (x.length + 1) ^ (2 * (m * (p * K + 1)))) ∧
+      ∀ x : List Bool, c' * (s (len x) + 1) ≤
+        c' * (Ks + 1) * (x.length + 1) ^ (2 * m * (r * K + 1)) := by
+  obtain ⟨Kt, hKt⟩ := exists_le_pow_of_polylog ht hq hK he0
+    (u := 2 * (m * (p * K + 1))) (by rw [he]; ring) N 4
+  obtain ⟨Ks, hKs⟩ := exists_le_pow_of_polylog hs hq hK he0
+    (u := 2 * m * (r * K + 1)) (by rw [he]; ring) N 4
+  exact ⟨Kt, Ks, fun x => mul_succ_le_of_le (hKt _ _ (hN x)),
+    fun x => mul_succ_le_of_le (hKs _ _ (hN x))⟩
+
+/-- A length that is at most `N (n + 1) ^ e` up to a polylogarithm is at most a multiple of the next
+power. -/
+private theorem exists_length_le_pow_succ {N e : ℕ} {len : List Bool → ℕ}
+    (hN : ∀ x : List Bool, len x + 1 ≤ N * ((x.length + 1) ^ e * (x.length.size + 1) ^ 4)) :
+    ∃ C, ∀ x : List Bool, len x ≤ C * (x.length + 1) ^ (e + 1) := by
+  obtain ⟨C₄, hC₄⟩ := exists_polylog_pow_le e 4 1
+  refine ⟨N * C₄, fun x => ?_⟩
+  have h1 := hC₄ x.length
+  rw [pow_one, Nat.mul_one] at h1
+  rw [Nat.mul_assoc]
+  exact (Nat.le_succ _).trans ((hN x).trans (Nat.mul_le_mul_left _ h1))
+
+/-- **The speedup and the simulation of padded nondeterministic time from a fast machine for
+satisfiability.** `L` is any set of formulas that agrees with satisfiability on formulas of width
+three. The machine for `L` runs on the formula of a nondeterministic problem as a virtual input,
+which gives both the speedup, in `Σ₂`-time, and the deterministic run in time and space. -/
+private theorem exists_simulations_of_mem {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {t s : ℕ → ℕ}
     {p q r Ct Cs : ℕ} (hq : 0 < q) (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p)
     (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) (h : L ∈ TISP encCNF t s) {K : ℕ} (hK : 0 < K) :
     ∃ D, ∀ m, 0 < m → NTIME encBits (fun n => (n + 1) ^ (2 * (q * K) * m)) ⊆
       SigmaTwoTIME encBits
-        fun n => (n + 1) ^ (m * (p * K + 1) + 2 * m * (r * K + 1) + D) := by
+          (fun n => (n + 1) ^ (m * (p * K + 1) + 2 * m * (r * K + 1) + D)) ∩
+        TISP encBits (fun n => (n + 1) ^ (2 * (m * (p * K + 1)) + 2 * m * (r * K + 1) + D))
+          fun n => (n + 1) ^ (2 * m * (r * K + 1) + D) := by
   obtain ⟨d₀, e₀, hread⟩ := polyTime_read.exists_degree
-  refine ⟨d₀ + 1, fun m hm A hA => ?_⟩
+  obtain ⟨c₁, hrunDet⟩ := mem_TISP_succ_pow_of_virtualRun
+  refine ⟨d₀ + 1 + c₁, fun m hm A hA => ?_⟩
   set e := 2 * (q * K) * m with he
   have he0 : 0 < e := Nat.mul_pos (Nat.mul_pos Nat.two_pos (Nat.mul_pos hq hK)) hm
   obtain ⟨K₀, c, clauseBits, pos, clause, hbits, hpos, hclause, hφ⟩ :=
@@ -742,27 +796,23 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
     have hmem : x ∈ A ↔ Φ x ∈ L := by
       rw [(hform x).1, hL _ fun d hd => ((hform x).2.1 d hd).le]
     exact hmem.trans (indicator_eq_iff.mp rfl (Φ x))
-  obtain ⟨Kt, hKt⟩ := exists_le_pow_of_polylog ht hq hK he0
-    (u := 2 * (m * (p * K + 1))) (by rw [he]; ring) N 4
-  obtain ⟨Ks, hKs⟩ := exists_le_pow_of_polylog hs hq hK he0
-    (u := 2 * m * (r * K + 1)) (by rw [he]; ring) N 4
-  have hT (x : List Bool) : c' * (t (encCNF (Φ x)).length + 1) ≤
-      c' * (Kt + 1) * (x.length + 1) ^ (2 * (m * (p * K + 1))) :=
-    mul_succ_le_of_le (hKt _ _ (hN x))
-  have hS (x : List Bool) : c' * (s (encCNF (Φ x)).length + 1) ≤
-      c' * (Ks + 1) * (x.length + 1) ^ (2 * m * (r * K + 1)) :=
-    mul_succ_le_of_le (hKs _ _ (hN x))
+  obtain ⟨Kt, Ks, hT, hS⟩ := exists_time_space_bounds (c' := c') (m := m)
+    (len := fun x => (encCNF (Φ x)).length) ht hs hq hK he0 he hN
   -- the formula's length is polynomial in the instance's
-  obtain ⟨C₄, hC₄⟩ := exists_polylog_pow_le e 4 1
-  have hpoly (x : List Bool) : (encCNF (Φ x)).length ≤ N * C₄ * (x.length + 1) ^ (e + 1) := by
-    have h1 := hC₄ x.length
-    rw [pow_one, Nat.mul_one] at h1
-    rw [Nat.mul_assoc]
-    exact (Nat.le_succ _).trans ((hN x).trans (Nat.mul_le_mul_left _ h1))
+  obtain ⟨C₄, hpoly⟩ := exists_length_le_pow_succ hN
+  have hcost' (x : List Bool) (j : ℕ) (hjx : j ≤ (encCNF (Φ x)).length + 1) :
+      TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ (d₀ + 1 + c₁) :=
+    (hcost x j hjx).trans (Nat.mul_le_mul_left _
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)))
+  have hMΦ (x : List Bool) : M.ComputesInTimeAndSpace (encCNF (Φ x)) [indicator L (Φ x)]
+      (c' * (t (encCNF (Φ x)).length + 1)) (c' * (s (encCNF (Φ x)).length + 1)) := by
+    simpa only [encBool_apply] using hM (Φ x)
+  have hsym (x : List Bool) (j : ℕ) (_ : j ≤ (encCNF (Φ x)).length + 1) :=
+    symbolAt_locate (hform x).2.2.1 j
   rw [hAeq]
-  exact mem_SigmaTwoTIME_succ_pow_of_virtualRun (M := M) (ι := fun x => encCNF (Φ x))
-    (fun x => by simpa only [encBool_apply] using hM (Φ x)) hlook
-    (fun x j _ => symbolAt_locate (hform x).2.2.1 j) (Nat.succ_pos d₀) hcost hpoly hT hS
+  exact ⟨mem_SigmaTwoTIME_succ_pow_of_virtualRun (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook
+      hsym (by omega) hcost' hpoly hT hS,
+    hrunDet (M := M) (ι := fun x => encCNF (Φ x)) hMΦ hlook hsym (by omega) hcost' hpoly hT hS⟩
 
 /-! ### The lower bounds -/
 
@@ -800,12 +850,12 @@ public theorem notMem_TISP_of_mem_iff_satisfiable {L : Set (CNF ℕ)}
     nlinarith
   have hqu' : q * K ≤ u * K + 1 := (Nat.mul_le_mul_right K hqu).trans (Nat.le_succ _)
   have hdet := NTIME_linear_subset_DTIME_of_mem hL hq hqu htu (TISP_subset_DTIME h) hK0
-  obtain ⟨D, hspeed⟩ := exists_speedup_of_mem hL hq ht hs h hK0
+  obtain ⟨D, hsimul⟩ := exists_simulations_of_mem hL hq ht hs h hK0
   exact NTIME_id_not_subset_DTIME_of_speedup (u := u * K + 1) (q := q * K) (C := 1)
     (fun n => by
       rw [Nat.one_mul]
       exact (Nat.le_nthRoot_iff (Nat.mul_pos hq hK0).ne').1 le_rfl)
-    hqu' hgap' hspeed hdet
+    hqu' hgap' (fun m hm => (Set.subset_inter_iff.1 (hsimul m hm)).1) hdet
 
 /-- **Time–space lower bound for `SAT`** ([Arora and Barak, Theorem 5.13][AroraBarak07], for all
 rational exponents with `p + 2 * r < 2 * q` and `p * (p + 2 * r) < 2 * q ^ 2`): `SAT` is not decided
@@ -836,5 +886,156 @@ public theorem SAT_notMem_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 
   obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
     exists_nat_bounds_of_rpow hβ hlin hquad
   exact fun h => SAT_notMem_TISP ht hs hq hlin' hquad' (hsub _ h)
+
+/-! ### Up to the golden ratio -/
+
+/-- The arithmetic of the last step of the argument up to the golden ratio: with the simulation
+exponents `x` and `y`, the padding `M = 3 * J + 2 * x` and the padded degree `m`, a counter that is
+long enough, and a simulation of deterministic time `N * x` and space `N` of nondeterministic time
+below the padded degree. -/
+private theorem golden_arith {p q x y J D N m : ℕ} (hx : 0 < x)
+    (hxy : y * (p * J + 1) < x * (q * J)) (hm : y * (D + x) + D * x + x + 1 ≤ m)
+    (hNx : N * x ≤ 2 * m * (p * (3 * J + 2 * x) + 3) + D + x)
+    (hNx' : 2 * m * (p * (3 * J + 2 * x) + 3) + D < N * x) (hJ : 2 ≤ J) (hp : 1 ≤ p) :
+    4 * m + D ≤ N ∧ N * y < 2 * (q * (3 * J + 2 * x)) * m := by
+  set M := 3 * J + 2 * x with hM
+  have hδ : p * y + 1 ≤ q * x := by
+    by_contra hcon
+    have h1 : q * x ≤ p * y := by omega
+    have h2 : x * (q * J) ≤ y * (p * J) := by nlinarith
+    nlinarith
+  have hδM : p * M * y + 3 * y + 3 + 2 * x ≤ q * M * x := by
+    have h1 : (y * (p * J) + y + 1) ≤ x * (q * J) := by nlinarith
+    have h2 := Nat.mul_le_mul_left (2 * x) hδ
+    nlinarith
+  constructor
+  · -- the counter is long enough
+    have hpM : 2 * x + 6 ≤ p * M := by nlinarith
+    have h1 : x * (4 * m + D) ≤ N * x := by nlinarith
+    exact Nat.le_of_mul_le_mul_right (by linarith) hx
+  · -- the time of the simulation is shorter
+    have h1 : N * y * x < 2 * (q * M) * m * x := by
+      have h2 : N * x * y ≤ (2 * m * (p * M + 3) + D + x) * y := Nat.mul_le_mul_right y hNx
+      nlinarith
+    exact Nat.lt_of_mul_lt_mul_right h1
+
+/-- A step towards [Arora and Barak, Remark 5.14][AroraBarak07], not that remark, which also covers
+machines with random access and has a space exponent that tends to `1`. **The bound up to the golden
+ratio for sets of formulas.** Let `L` agree with satisfiability on formulas of width three, and let
+`p ^ 2 < p * q + q ^ 2`, that is, `p / q` below the golden ratio (this forces `q > 0`). There is
+`Q > 0` such that `L` is not decided by a deterministic multitape machine in time `O(n ^ (p / q))`
+and work space `O(n ^ (1 / Q))`, where `n` is the length of the code of the formula. This applies to
+`SAT` and to `3SAT`. For `SAT` on a sequential input tape this is not a frontier bound:
+[Williams][Williams2006] (§1.5, footnote 1) reports `T · S = Ω(n ^ 2 / polylog n)` for it on
+multitape machines, by Santhanam's reduction from palindromes; that is neither proved here nor
+checked for `encCNF`. -/
+public theorem exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt {L : Set (CNF ℕ)}
+    (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {p q : ℕ}
+    (hgap : p ^ 2 < p * q + q ^ 2) :
+    ∃ Q : ℕ, 0 < Q ∧ ∀ {t s : ℕ → ℕ} {Ct Cs : ℕ}, (∀ n, t n ^ q ≤ Ct * (n + 1) ^ p) →
+      (∀ n, s n ^ Q ≤ Cs * (n + 1)) → L ∉ TISP encCNF t s := by
+  have hq : 0 < q := Nat.pos_of_ne_zero fun h => by simp [h] at hgap
+  -- an exponent `p / q` below one is covered by the exponent one
+  wlog hqp : q ≤ p generalizing p
+  · have hpq : p ≤ q := (Nat.lt_of_not_le hqp).le
+    obtain ⟨Q, hQ, h⟩ := this (p := q) (by nlinarith only [Nat.mul_pos hq hq]) le_rfl
+    refine ⟨Q, hQ, fun {_ _ Ct _} ht hs => h (Ct := Ct) (fun n => ?_) hs⟩
+    exact (ht n).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) hpq))
+  have hp : 1 ≤ p := hq.trans_le hqp
+  -- scale the exponents, so that one more in the numerator keeps the gap
+  set J := 2 * p + 2 with hJ
+  have hJ0 : 0 < J := Nat.succ_pos _
+  have hqJ : 0 < q * J := Nat.mul_pos hq hJ0
+  have hgapJ : (p * J + 1) ^ 2 < (p * J + 1) * (q * J) + (q * J) ^ 2 := by
+    have h1 := Nat.mul_le_mul_right (J ^ 2) (show p ^ 2 + 1 ≤ p * q + q ^ 2 by omega)
+    have h2 : J ^ 2 = 2 * p * J + 2 * J := by rw [hJ]; ring
+    nlinarith [Nat.zero_le (q * J)]
+  obtain ⟨x, y, hx, hy, hxy, hsim⟩ := exists_TISP_succ_pow_subset_NTIME_succ_pow hgapJ
+  set M := 3 * J + 2 * x with hM
+  have hM0 : 0 < M := by omega
+  refine ⟨q * M, Nat.mul_pos hq hM0, ?_⟩
+  intro t s Ct Cs ht hs h
+  -- the simulation at the scaled exponents
+  have hdet := NTIME_linear_subset_DTIME_of_mem hL hq hqp ht (TISP_subset_DTIME h) hJ0
+  have hsimN := hsim (C := 1) (fun m => by
+    rw [Nat.one_mul]
+    exact (Nat.le_nthRoot_iff hqJ.ne').1 le_rfl) hdet
+  -- the formulas of padded nondeterministic time, simulated deterministically
+  obtain ⟨D, hsimul⟩ := exists_simulations_of_mem (p := p * M) (q := q * M) (r := 1)
+    (Ct := Ct ^ M) (Cs := Cs) hL (Nat.mul_pos hq hM0)
+    (fun n => by
+      rw [pow_mul, pow_mul, ← mul_pow]
+      exact Nat.pow_le_pow_left (ht n) M)
+    (fun n => by rw [pow_one]; exact hs n) h (K := 1) Nat.one_pos
+  set m := y * (D + x) + D * x + x + 1 with hm
+  set N := (2 * m * (p * M + 3) + D) / x + 1 with hN
+  have hmod := Nat.div_add_mod (2 * m * (p * M + 3) + D) x
+  have hlt := Nat.mod_lt (2 * m * (p * M + 3) + D) hx
+  have hNe : N * x = x * ((2 * m * (p * M + 3) + D) / x) + x := by
+    rw [hN, Nat.add_mul, Nat.one_mul, Nat.mul_comm]
+  have hNx : N * x ≤ 2 * m * (p * M + 3) + D + x := by omega
+  have hNx' : 2 * m * (p * M + 3) + D < N * x := by omega
+  obtain ⟨hcount, hNy⟩ := golden_arith hx hxy le_rfl hNx hNx' (by omega) hp
+  have hN0 : 0 < N := Nat.succ_pos _
+  have hm0 : 0 < m := Nat.succ_pos _
+  -- a problem of nondeterministic time `(n + 1) ^ (2 q M m)` that is not in time `(n + 1) ^ (N y)`
+  have hNy' : N * y < 2 * (q * M * 1) * m := by rwa [Nat.mul_one]
+  obtain ⟨A, hA, hA'⟩ :=
+    Set.exists_of_ssubset (NTIME_succ_pow_ssubset_NTIME_succ_pow (Nat.mul_pos hN0 hy) hNy')
+  have hA2 : A ∈ TISP encBits (fun n => (n + 1) ^ (N * x)) fun n => (n + 1) ^ N := by
+    refine TISP_mono (fun n => ?_) (fun n => ?_) ((Set.subset_inter_iff.1 (hsimul m hm0)).2 hA)
+    · refine Nat.pow_le_pow_right (Nat.succ_pos n) ?_
+      have : 2 * (m * (p * M * 1 + 1)) + 2 * m * (1 * 1 + 1) + D =
+          2 * m * (p * M + 3) + D := by ring
+      omega
+    · refine Nat.pow_le_pow_right (Nat.succ_pos n) ?_
+      have : 2 * m * (1 * 1 + 1) = 4 * m := by ring
+      omega
+  exact hA' (hsimN N encBits hA2)
+
+/-- Rational exponents for a real exponent below the golden ratio: there are `p` and `q > 0` with
+`p ^ 2 < p * q + q ^ 2` and `c ≤ p / q`. -/
+private theorem exists_nat_exponents_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
+    ∃ p q : ℕ, 0 < q ∧ p ^ 2 < p * q + q ^ 2 ∧ c ≤ (p : ℝ) / q := by
+  obtain ⟨p, q, hq, hlo, hhi⟩ :=
+    exists_nat_div_nat_btwn (le_max_left 0 c) (max_lt Real.goldenRatio_pos hc)
+  have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr hq
+  refine ⟨p, q, hq, ?_, (le_max_right 0 c).trans hlo.le⟩
+  -- `x ^ 2 < x + 1` for `0 ≤ x < φ`
+  set x : ℝ := p / q with hx
+  have hx0 : 0 ≤ x := by positivity
+  have hx2 : x ^ 2 < x + 1 := by
+    have h1 := mul_pos (sub_pos.2 hhi) (show 0 < x - 1 + Real.goldenRatio by
+      linarith [Real.one_lt_goldenRatio])
+    nlinarith [Real.goldenRatio_sq]
+  have hpx : (p : ℝ) = x * q := by rw [hx]; field_simp
+  have h2 : (p : ℝ) ^ 2 < p * q + q ^ 2 := by
+    rw [hpx]
+    nlinarith [mul_pos (pow_pos hq0 2) (sub_pos.2 hx2)]
+  exact_mod_cast h2
+
+/-- A step towards [Arora and Barak, Remark 5.14][AroraBarak07]: its first assertion for the
+multitape machines here, **for every real `c < φ` there is `d > 0` such that `SAT` is not decided by
+a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`**. The remark states
+this for machines with random access to their tapes too, and adds that `d` approaches `1` from below
+as `c` approaches `1` from above; neither is proved here. On a sequential input tape the bound is
+not a frontier bound: [Williams][Williams2006] (§1.5, footnote 1) reports
+`T · S = Ω(n ^ 2 / polylog n)` for `SAT` on multitape machines, by Santhanam's reduction from
+palindromes; that is neither proved here nor checked for `encCNF`. -/
+public theorem exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
+    ∃ d : ℝ, 0 < d ∧
+      SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
+  obtain ⟨p, q, hq, hgap, hcp⟩ := exists_nat_exponents_of_lt_goldenRatio hc
+  obtain ⟨Q, hQ, hmain⟩ := exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt (L := SAT)
+    (fun _ _ => mem_SAT) hgap
+  refine ⟨1 / Q, by positivity, hmain (Ct := 1) (Cs := 1) (fun n => ?_) fun n => ?_⟩
+  · rw [Nat.one_mul]
+    rcases le_total c 0 with h | h
+    · exact ((Nat.pow_le_pow_left (floor_rpow_le_one_of_nonpos h n) q).trans_eq (one_pow q)).trans
+        (Nat.one_le_pow _ _ (Nat.succ_pos n))
+    · exact floor_rpow_pow_le_succ_pow h ((le_div_iff₀ (Nat.cast_pos.mpr hq)).mp hcp) n
+  · rw [Nat.one_mul]
+    simpa only [pow_one] using floor_rpow_pow_le_succ_pow (α := 1 / (Q : ℝ)) (p := 1) (q := Q)
+      (by positivity) (by rw [Nat.cast_one, one_div_mul_cancel (Nat.cast_ne_zero.mpr hQ.ne')]) n
 
 end Cslib.Complexity
