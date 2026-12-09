@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
@@ -603,57 +602,43 @@ private theorem fillLocStateInnerLoop_spec {c U V w n_max base b cnt : ℕ}
     t.frontier = s.frontier
   have h0 : inv 0 () s :=
     ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ _ _ => rfl, fun _ _ => rfl, rfl⟩
-  have hstep : ∀ l < totalLoc, ∀ a t, inv l a t →
-      ValidProg w (base + largeSpaceWhp c U V w n_max) t
-        (fillLocStateInnerBodyProg (((rt, (b, cnt)), l), a)) ∧
-      inv (l + 1) ((Memory.spec 0).clientResult t
-          (fillLocStateInnerBodyProg (((rt, (b, cnt)), l), a)))
-        ((Memory.spec 0).clientState t
-          (fillLocStateInnerBodyProg (((rt, (b, cnt)), l), a))) := by
-    rintro l hl_lt ⟨⟩ t ⟨hprev, hoth, hout, hfr⟩
-    have hidx := mul_add_lt_mul_bound hb hl_lt
-    set vVal := if l < cnt then 1 else 0
-    have hv_pow : vVal < 2 ^ 2 := by dsimp only [vVal]; split_ifs <;> decide
-    obtain ⟨hwl_st, _, hwl_vp⟩ := writeLocStateGenProg_spec (b := b) (loc := l) (val := vVal)
-      henv hb hl_lt (s := t)
-    set m1 := writePacked (base + offLocState c U V w n_max) 2 w t.mem (b * totalLoc + l) vVal
-    have hwl_step : StepSpec w (base + largeSpaceWhp c U V w n_max) t
-        (writeLocStateGenProg
-          ((((base, offLocState c U V w n_max), (totalLoc, w)), (b, l)), vVal))
-        { mem := m1, frontier := t.frontier } () := ⟨hwl_st, rfl, hwl_vp⟩
-    have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
-        (fillLocStateInnerBodyProg (((rt, (b, cnt)), l), ()))
-        { mem := m1, frontier := t.frontier } () := by
-      unfold fillLocStateInnerBodyProg
-      dsimp only [rt, mkHealRt, hlBase, hlW, hlTotalLoc, hlOffLs]
-      simp only [pure_bind]
-      refine (StepSpec.read hbase_lt).bind ?_
-      by_cases hlc : l < cnt <;> (
-        simp only [hlc, ↓reduceIte]
-        dsimp only [vVal] at hwl_step
-        simp only [hlc, ↓reduceIte] at hwl_step
-        exact hwl_step)
-    refine ⟨hs1.valid, ?_⟩
-    rw [hs1.state_eq]
-    refine ⟨fun loc hloc => ?_, fun b' hb' hne loc hloc => ?_, fun a ha => ?_, hfr⟩
-    · dsimp only [m1]
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hloc with hlt | rfl
-      · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev loc hlt
-      · exact readPacked_writePacked_self _ _ _ _ _ hv_pow
-    · rw [← hoth b' hb' hne loc hloc]
-      have hne_idx : b' * totalLoc + loc ≠ b * totalLoc + l := by stride_omega
-      exact readPacked_writePacked_of_ne hw _ hne_idx _
-    · rw [← hout a ha]
-      dsimp only [M, totalLoc] at hidx hls_end
-      exact writePacked_outside hw _ hidx _ (by omega)
-  obtain ⟨hprev', hoth', hout', hfr'⟩ :=
-    forRangeFoldProg_inv inv h0 fun l hl a t hi => (hstep l hl a t hi).2
-  exact ⟨hfr', fun hvm => validHistory_forRangeFoldProg
-      (fun l a t => ValidMem w (base + largeSpaceWhp c U V w n_max) t ∧ inv l a t) ⟨hvm, h0⟩
-      fun l hl a t ⟨hvm_t, hi⟩ =>
-        let ⟨hvp, hi'⟩ := hstep l hl a t hi
-        ⟨hvp hvm_t, validMem_clientState hvm_t hvp, hi'⟩,
-    hprev', hoth', hout'⟩
+  obtain ⟨-, hvp, hprev', hoth', hout', hfr'⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True) (F := base + largeSpaceWhp c U V w n_max)
+    (body := fillLocStateInnerBodyProg) (env := (rt, (b, cnt))) (n := totalLoc) (init := ())
+    (s := s) inv h0 fun l hl_lt a t hi => by
+      rcases a with ⟨⟩
+      rcases hi with ⟨hprev, hoth, hout, hfr⟩
+      have hidx := mul_add_lt_mul_bound hb hl_lt
+      set vVal := if l < cnt then 1 else 0
+      obtain ⟨hwl_st, _, hwl_vp⟩ := writeLocStateGenProg_spec (b := b) (loc := l) (val := vVal)
+        henv hb hl_lt (s := t)
+      set m1 := writePacked (base + offLocState c U V w n_max) 2 w t.mem (b * totalLoc + l) vVal
+      have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
+          (fillLocStateInnerBodyProg (((rt, (b, cnt)), l), ()))
+          { mem := m1, frontier := t.frontier } () := by
+        unfold fillLocStateInnerBodyProg
+        dsimp only [rt, mkHealRt, hlBase, hlW, hlTotalLoc, hlOffLs]
+        simp only [pure_bind]
+        refine (StepSpec.read hbase_lt).bind ?_
+        by_cases hlc : l < cnt <;> (
+          simp only [hlc, ↓reduceIte]
+          dsimp only [m1, vVal] at hwl_st hwl_vp ⊢
+          simp only [hlc, ↓reduceIte] at hwl_st hwl_vp ⊢
+          exact ⟨hwl_st, rfl, hwl_vp⟩)
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq]
+      refine ⟨fun loc hloc => ?_, fun b' hb' hne loc hloc => ?_, fun a ha => ?_, hfr⟩
+      · dsimp only [m1]
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hloc with hlt | rfl
+        · rw [readPacked_writePacked_of_ne hw _ (by omega)]
+          exact hprev loc hlt
+        · exact readPacked_writePacked_self _ _ _ _ _ (by grind)
+      · rw [← hoth b' hb' hne loc hloc]
+        exact readPacked_writePacked_of_ne hw _ (by stride_omega) _
+      · rw [← hout a ha]
+        dsimp only [M, totalLoc] at hidx hls_end
+        exact writePacked_outside hw _ hidx _ (by omega)
+  exact ⟨hfr', hvp, hprev', hoth', hout'⟩
 
 /-- Single bucket step of `fillLocStateOuterLoopProg`. -/
 @[irreducible] def fillLocStateOuterStepProg : HealRt × ℕ → Memory.Prog ℕ

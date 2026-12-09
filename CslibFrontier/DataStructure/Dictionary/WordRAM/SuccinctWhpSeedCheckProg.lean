@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -76,49 +75,6 @@ attribute [local wram_arith] offBktMeta offLocState offPermAct offValWhp offQuot
 
 private theorem offQuot_le_offBktMeta (c U V w n_max : ℕ) :
     offQuotWhp c w n_max ≤ offBktMeta c U V w n_max := by wram_omega
-
-private theorem validProg_forRangeFold_of_inv {Env Acc : Type}
-    {body : (Env × ℕ) × Acc → Memory.Prog Acc}
-    {safe : ℕ → (Env × ℕ) × Acc → Memory.State → Prop}
-    {w F n : ℕ} {env : Env} {init : Acc} {s : Memory.State}
-    (inv : ℕ → Acc → Memory.State → Prop) (h₀ : inv 0 init s)
-    (hstep : ∀ k < n, ∀ a t, inv k a t →
-      safe w ((env, k), a) t ∧
-      ValidProg w F t (body ((env, k), a)) ∧
-      inv (k + 1) ((Memory.spec 0).clientResult t (body ((env, k), a)))
-        ((Memory.spec 0).clientState t (body ((env, k), a)))) :
-    forRangeFoldSafe body safe w env n init s ∧
-    ValidProg w F s (forRangeFoldProg body env n init) ∧
-    inv n ((Memory.spec 0).clientResult s (forRangeFoldProg body env n init))
-      ((Memory.spec 0).clientState s (forRangeFoldProg body env n init)) := by
-  refine ⟨forRangeFoldSafe_of_inv inv h₀ fun k hk a t hi =>
-      let ⟨hs, _, hi'⟩ := hstep k hk a t hi; ⟨hs, hi'⟩,
-    fun hvm => validHistory_forRangeFoldProg (fun k a t => ValidMem w F t ∧ inv k a t) ⟨hvm, h₀⟩
-      fun k hk a t ⟨hvm_t, hi⟩ =>
-        let ⟨_, hvp, hi'⟩ := hstep k hk a t hi
-        ⟨hvp hvm_t, validMem_clientState hvm_t hvp, hi'⟩,
-    forRangeFoldProg_inv inv h₀ fun k hk a t hi => (hstep k hk a t hi).2.2⟩
-
-private theorem validProg_forRangeFold_readOnly {Env Acc : Type}
-    {body : (Env × ℕ) × Acc → Memory.Prog Acc}
-    {safe : ℕ → (Env × ℕ) × Acc → Memory.State → Prop}
-    {w F n : ℕ} {env : Env} {s : Memory.State} (f : ℕ → Acc)
-    (hstep : ∀ k < n,
-      safe w ((env, k), f k) s ∧
-      ValidProg w F s (body ((env, k), f k)) ∧
-      (Memory.spec 0).clientState s (body ((env, k), f k)) = s ∧
-      (Memory.spec 0).clientResult s (body ((env, k), f k)) = f (k + 1)) :
-    forRangeFoldSafe body safe w env n (f 0) s ∧
-    ValidProg w F s (forRangeFoldProg body env n (f 0)) ∧
-    (Memory.spec 0).clientState s (forRangeFoldProg body env n (f 0)) = s ∧
-    (Memory.spec 0).clientResult s (forRangeFoldProg body env n (f 0)) = f n := by
-  obtain ⟨hs, hvp, hr, hst⟩ := validProg_forRangeFold_of_inv (body := body) (safe := safe)
-    (w := w) (F := F) (n := n) (env := env) (init := f 0) (s := s)
-    (fun k a t => a = f k ∧ t = s) ⟨rfl, rfl⟩ fun k hk _ _ ⟨ha, ht⟩ => by
-      subst ha; subst ht
-      obtain ⟨hs, hvp, hst, hr⟩ := hstep k hk
-      exact ⟨hs, hvp, hr, hst⟩
-  exact ⟨hs, hvp, hst, hr⟩
 
 /-! ## Section 2: `initFastGenProg` (`emptyFastState n_max` Initializer) -/
 
@@ -501,17 +457,17 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     (base := base) henv.2.2.2.1 s
   -- The run: two loops fill the bucket-metadata and pool-free-stack tables of the zeroed body,
   -- then the header words are written.
+  set p1 := forRangeFoldProg initOmRoleBodyProg rt (numBucketsWhp n_max) ()
+  set p2 := forRangeFoldProg initFreeStackBodyProg rt (poolSizeWhp n_max) ()
   obtain ⟨hf1, hmc1, hvp1, hbm1, hout1⟩ :=
     initOmRoleLoop_spec henv s fun idx (hidx : idx < 16 * numBucketsWhp n_max) =>
       readPacked_eq_zero_of_zero_range hw hidx fun a ha1 ha2 => hz_body a (by omega) (by omega)
-  set s1 := (Memory.spec 0).clientState s
-    (forRangeFoldProg initOmRoleBodyProg rt (numBucketsWhp n_max) ())
+  set s1 := (Memory.spec 0).clientState s p1
   obtain ⟨hf2, hmc2, hvp2, hps2, hout2⟩ :=
     initFreeStackLoop_spec henv s1 fun idx (hidx : idx < poolSizeWhp n_max) =>
       readPacked_eq_zero_of_zero_range hw hidx fun a ha1 ha2 =>
         (hout1 a (Or.inr (by omega))).trans (hz_body a (by omega) (by omega))
-  set s2 := (Memory.spec 0).clientState s1
-    (forRangeFoldProg initFreeStackBodyProg rt (poolSizeWhp n_max) ())
+  set s2 := (Memory.spec 0).clientState s1 p2
   obtain ⟨hmc3, m, h3, hhdr, hkeep⟩ := initFastHdrsProg_step
     (F := base + largeSpaceWhp c U V w n_max) (base := base) (ps := poolSizeWhp n_max) (by omega)
     (WhpLargeEnv.three_le_w henv) (henv.fits_of_le_n_max (Nat.sub_le _ _)) s2 fun off hoff =>
@@ -523,10 +479,8 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
         (4 * poolSizeWhp n_max + 5))) := by
     unfold initFastGenProg
     exact (CostBoundedStep.of hmk).bind <|
-      (⟨rfl, rfl, hmc1.le, hvp1⟩ : CostBoundedStep _ _ s
-        (forRangeFoldProg initOmRoleBodyProg rt (numBucketsWhp n_max) ()) s1 _ _).bind <|
-      (⟨rfl, rfl, hmc2.le, hvp2⟩ : CostBoundedStep _ _ s1
-        (forRangeFoldProg initFreeStackBodyProg rt (poolSizeWhp n_max) ()) s2 _ _).bind h3
+      (⟨rfl, rfl, hmc1.le, hvp1⟩ : CostBoundedStep _ _ s p1 s1 _ _).bind <|
+      (⟨rfl, rfl, hmc2.le, hvp2⟩ : CostBoundedStep _ _ s1 p2 s2 _ _).bind h3
   -- Outside the header block and the two filled tables, the memory is the initial one.
   have hm : ∀ a, (a < base ∨ base + 32 ≤ a) →
       (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
@@ -579,7 +533,7 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
     all_goals rw [hbm _ (by omega)]; split_ifs <;> omega
   · unfold initFastGenProg
     simp only [memoryCost_bind', hmk.1, hmk.2.1, hmk.2.2.1]
-    dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢
+    dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, p1, p2, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢
     rw [hmc1, hmc2, hmc3, initFastCostWhp]
     omega
 

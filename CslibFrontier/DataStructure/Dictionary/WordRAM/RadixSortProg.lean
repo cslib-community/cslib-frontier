@@ -21,7 +21,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.ValidProg
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
 

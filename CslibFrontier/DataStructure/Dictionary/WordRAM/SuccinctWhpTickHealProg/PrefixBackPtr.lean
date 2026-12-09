@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
@@ -385,52 +384,43 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
     t.frontier = s.frontier
   have h0 : inv 0 () s :=
     ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ _ _ => rfl, fun _ _ => rfl, rfl⟩
-  have hstep : ∀ k < cb, ∀ a t, inv k a t →
-      ValidProg w (base + largeSpaceWhp c U V w n_max) t
-        (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), a)) ∧
-      inv (k + 1) ((Memory.spec 0).clientResult t
-          (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), a)))
-        ((Memory.spec 0).clientState t
-          (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), a))) := by
-    rintro k hk ⟨⟩ t ⟨hprev, hoth, hout, hfr⟩
-    have hidx := mul_add_lt_mul_bound hb hk
-    set vVal := if k < remBack then bp_b + k else 0
-    have hv_pow : vVal < 2 ^ globalPtrBits n_max := by
-      dsimp only [vVal]; split_ifs <;> exact lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-    set m1 := writePacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
-      (b * cb + k) vVal
-    have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
-        (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), ()))
-        { mem := m1, frontier := t.frontier } () := by
-      unfold fillBackPtrInnerBodyProg
-      dsimp only [rt, mkHealRt, hlBase, hlW, hlNMax, hlCB, hlGBits, hlOffBp]
-      simp only [pure_bind]
-      by_cases hkr : k < remBack
-      · simp only [hkr, show bp_b ≤ n_max by omega, show k ≤ n_max - bp_b by omega, ↓reduceIte]
-        simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
-      · simp only [hkr, ↓reduceIte]
-        simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
-    refine ⟨hs1.valid, ?_⟩
-    rw [hs1.state_eq]
-    refine ⟨fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
-    · dsimp only [m1]
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
-      · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev j hlt
-      · exact readPacked_writePacked_self _ _ _ _ _ hv_pow
-    · rw [← hoth b' hb' hne j hj]
-      have hne_idx : b' * cb + j ≠ b * cb + k := by stride_omega
-      exact readPacked_writePacked_of_ne hw _ hne_idx _
-    · rw [← hout a ha]
-      dsimp only [M, cb] at hidx hbp_end
-      exact writePacked_outside hw _ hidx _ (by omega)
-  obtain ⟨hprev, hoth, hout, hfr⟩ :=
-    forRangeFoldProg_inv inv h0 fun k hk a t hi => (hstep k hk a t hi).2
-  exact ⟨hfr, fun hvm => validHistory_forRangeFoldProg
-      (fun k a t => ValidMem w (base + largeSpaceWhp c U V w n_max) t ∧ inv k a t) ⟨hvm, h0⟩
-      fun k hk a t ⟨hvm_t, hi⟩ =>
-        let ⟨hvp, hi'⟩ := hstep k hk a t hi
-        ⟨hvp hvm_t, validMem_clientState hvm_t hvp, hi'⟩,
-    hprev, hoth, hout⟩
+  obtain ⟨-, hvp, hprev, hoth, hout, hfr⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True) (F := base + largeSpaceWhp c U V w n_max)
+    (body := fillBackPtrInnerBodyProg) (env := (rt, (b, (remBack, bp_b)))) (n := cb) (init := ())
+    (s := s) inv h0 fun k hk a t hi => by
+      rcases a with ⟨⟩
+      rcases hi with ⟨hprev, hoth, hout, hfr⟩
+      have hidx := mul_add_lt_mul_bound hb hk
+      set vVal := if k < remBack then bp_b + k else 0
+      have hv_pow : vVal < 2 ^ globalPtrBits n_max := by
+        dsimp only [vVal]; split_ifs <;> exact lt_two_pow_globalPtrBits_of_le_n_max (by omega)
+      set m1 := writePacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w t.mem
+        (b * cb + k) vVal
+      have hs1 : StepSpec w (base + largeSpaceWhp c U V w n_max) t
+          (fillBackPtrInnerBodyProg (((rt, (b, (remBack, bp_b))), k), ()))
+          { mem := m1, frontier := t.frontier } () := by
+        unfold fillBackPtrInnerBodyProg
+        dsimp only [rt, mkHealRt, hlBase, hlW, hlNMax, hlCB, hlGBits, hlOffBp]
+        simp only [pure_bind]
+        by_cases hkr : k < remBack
+        · simp only [hkr, show bp_b ≤ n_max by omega, show k ≤ n_max - bp_b by omega, ↓reduceIte]
+          simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
+        · simp only [hkr, ↓reduceIte]
+          simpa only [m1, vVal, hkr, ↓reduceIte] using StepSpec.writePackedGen hw hgk hidx hbp_b_seg
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq]
+      refine ⟨fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
+      · dsimp only [m1]
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
+        · rw [readPacked_writePacked_of_ne hw _ (by omega)]; exact hprev j hlt
+        · exact readPacked_writePacked_self _ _ _ _ _ hv_pow
+      · rw [← hoth b' hb' hne j hj]
+        have hne_idx : b' * cb + j ≠ b * cb + k := by stride_omega
+        exact readPacked_writePacked_of_ne hw _ hne_idx _
+      · rw [← hout a ha]
+        dsimp only [M, cb] at hidx hbp_end
+        exact writePacked_outside hw _ hidx _ (by omega)
+  exact ⟨hfr, hvp, hprev, hoth, hout⟩
 
 /-- Single bucket step of `fillBackPtrOuterLoopProg`. -/
 @[irreducible] def fillBackPtrOuterStepProg : HealRt × ℕ → Memory.Prog ℕ

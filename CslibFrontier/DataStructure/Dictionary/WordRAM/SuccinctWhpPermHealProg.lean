@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -1280,22 +1279,6 @@ theorem realizes_permuteByTarget :
       ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, hk⟩, trivial⟩
   )
 
-private theorem validProg_forRangeFold_inv {Env Acc : Type}
-    {body : (Env × ℕ) × Acc → Memory.Prog Acc} {w F n : ℕ} {env : Env} {init : Acc}
-    {s : Memory.State} (inv : ℕ → Acc → Memory.State → Prop) (h₀ : inv 0 init s)
-    (hstep : ∀ k < n, ∀ a t, inv k a t →
-      ValidProg w F t (body ((env, k), a)) ∧
-      inv (k + 1) ((Memory.spec 0).clientResult t (body ((env, k), a)))
-        ((Memory.spec 0).clientState t (body ((env, k), a)))) :
-    ValidProg w F s (forRangeFoldProg body env n init) ∧
-    inv n ((Memory.spec 0).clientResult s (forRangeFoldProg body env n init))
-      ((Memory.spec 0).clientState s (forRangeFoldProg body env n init)) :=
-  ⟨fun hvm => validHistory_forRangeFoldProg (fun k a t => ValidMem w F t ∧ inv k a t) ⟨hvm, h₀⟩
-    fun k hk a t ⟨hvm_t, hi⟩ =>
-      let ⟨hvp, hi'⟩ := hstep k hk a t hi
-      ⟨hvp hvm_t, validMem_clientState hvm_t hvp, hi'⟩,
-   forRangeFoldProg_inv inv h₀ fun k hk a t hi => (hstep k hk a t hi).2⟩
-
 section PermuteSpec
 
 private theorem perm_seg_disjoint (c U V w n_max : ℕ) :
@@ -1396,7 +1379,8 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
   have hpa_b := seg_add_le (base := base) (WhpLargeEnv.seg_end_le c U V w n_max).2.2.1
   have hbit_lt : ∀ b : Bool, (if b then 1 else 0) < 2 ^ (12 * logLogFactor n_max + 4) := by
     intro b; cases b <;> simp
-  obtain ⟨hvp, hact, hqr, hvr, hout, hfr⟩ := validProg_forRangeFold_inv (w := w)
+  obtain ⟨-, hvp, hact, hqr, hvr, hout, hfr⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True)
     (F := base + largeSpaceWhp c U V w n_max) (body := permInitActBodyProg)
     (env := (mkPermRt c U V w n_max base, mode)) (n := n_max) (init := ()) (s := s₀)
     (fun k _ t =>
@@ -1427,7 +1411,7 @@ private theorem permInitActLoop_spec {c U V w n_max base mode : ℕ}
         exact CostBoundedStep.writePackedGen hw hpa_w hk hpa_b
       rw [hstep.clientState_eq]
       dsimp only
-      refine ⟨hstep.validProg, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_,
+      refine ⟨trivial, hstep.validProg, fun i hi => ?_, fun i hi => ?_, fun i hi => ?_,
         fun a ha => ?_, hfr⟩
       · rcases eq_or_ne i k with rfl | hne
         · exact readPacked_writePacked_self _ _ _ _ _ (hbit_lt _)
@@ -1572,7 +1556,8 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
   have hq_b := seg_add_le (base := base) hseg.1
   have hv_b := seg_add_le (base := base) hseg.2.1
   have hpa_b := seg_add_le (base := base) hseg.2.2.1
-  obtain ⟨hvp, htm', hinv', hfr'⟩ := validProg_forRangeFold_inv (w := w)
+  obtain ⟨-, hvp, htm', hinv', hfr'⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True)
     (F := base + largeSpaceWhp c U V w n_max) (body := permOuterBodyProg) (env := (prt, mode))
     (n := n_max) (init := ()) (s := s₁)
     (fun k _ t =>
@@ -1638,7 +1623,7 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
           change permuteOuterStep n_max dest k₀ cur = _
           rw [hcur]; simp [permuteOuterStep, ha]
         rw [hstep.clientState_eq, hstep_cur]
-        exact ⟨hstep.validProg, htm_in, hinv_in, hf_in.trans hfr⟩
+        exact ⟨trivial, hstep.validProg, htm_in, hinv_in, hf_in.trans hfr⟩
       · have haf : act k₀ = false := Bool.eq_false_iff.mpr ha
         have hpa0 : readPacked (base + offPermAct c U V w n_max) (12 * logLogFactor n_max + 4) w
             s.mem k₀ = 0 := by simpa [haf] using hpa_k
@@ -1655,7 +1640,7 @@ private theorem permOuterLoop_spec {c U V w n_max base mode : ℕ}
           change permuteOuterStep n_max dest k₀ cur = _
           rw [hcur]; simp [permuteOuterStep, haf]
         rw [hstep.clientState_eq, hstep_cur]
-        exact ⟨hstep.validProg, htm, hinv, hfr⟩
+        exact ⟨trivial, hstep.validProg, htm, hinv, hfr⟩
   exact ⟨htm', hinv', hfr', hvp⟩
 
 /-- Exact memory specification of `permuteByTargetProg`: rearranges `offQuotWhp` and `offValWhp`
@@ -1858,7 +1843,8 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hfb_end : offFbStart c U V w n_max +
       packedWords (M + 1) (globalPtrBits n_max) w = offBackPtr c U V w n_max := rfl
-  obtain ⟨hvp, -, hfb', hout', hfr⟩ := validProg_forRangeFold_inv (w := w)
+  obtain ⟨-, hvp, -, hfb', hout', hfr⟩ := validProg_forRangeFold_of_inv (w := w)
+    (safe := fun _ _ _ => True)
     (F := base + largeSpaceWhp c U V w n_max) (body := fbPrefixBodyProg) (env := prt) (n := M)
     (init := fb 0) (s := s)
     (fun k acc t => acc = fb k ∧
@@ -1900,7 +1886,7 @@ private theorem fbPrefixLoop_spec {c U V w n_max base : ℕ} {bktCount : ℕ →
           exact hwr
       rw [hstep.clientState_eq, hstep.clientResult_eq]
       dsimp only
-      refine ⟨hstep.validProg, rfl, fun x hx => ?_, fun a ha => ?_, hfr⟩
+      refine ⟨trivial, hstep.validProg, rfl, fun x hx => ?_, fun a ha => ?_, hfr⟩
       · rcases eq_or_ne x (b₀ + 1) with rfl | hne
         · exact readPacked_writePacked_self _ _ _ _ _ (lt_two_pow_globalPtrBits_of_le_n_max hfb1_le)
         · exact (readPacked_writePacked_of_ne hw t.mem hne _).trans (hfb x (by omega))

@@ -16,7 +16,6 @@ import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
-import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
@@ -126,11 +125,6 @@ attribute [local wram_arith] ghWorkspace parBase wtBase scrBase distBase ghScrat
 
 /-! ### Programs -/
 
-/-- Step combiner for the maximum scan: keep the larger of the running maximum and the word. -/
-private def maxCombine (d : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
-  let ((_, a), v) := d
-  pure (if a ≤ v then v else a)
-
 /-- One step of the re-hanging scan (`d = ((((n, s), t), z), ())`): re-hang `z` below `s` when
 `z ∉ {s, t}`, the parent of `z` is `t`, and `z` was reached by the final search of the
 Edmonds–Karp run, that is, lies on the `s`-side of the computed cut. -/
@@ -177,7 +171,7 @@ private def ghMain (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let n := d.1
   let r := d.2
   let _ ← Memory.alloc (ghScratch n)
-  let m ← arrayFoldProg maxCombine () 3 (n * n) 0
+  let m ← arrayMaxProg 3 (n * n)
   fillConstProg (parBase n) r n
   fillConstProg (wtBase n) 0 n
   forRangeFoldProg ghStep (n, r, m) n ()
@@ -220,42 +214,18 @@ private theorem ghStep_realizes :
   · exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial
       fun _ hz _ _ _ => ⟨⟨hw, hs, hz⟩, trivial⟩
 
-/-- The maximum scan over `len` words from `base` returns an upper bound of those words, and it
-is below every common bound `B` of them. -/
-private theorem maxScan_spec {base len B : ℕ} {st : Memory.State}
-    (hB : ∀ i < len, st.mem (base + i) ≤ B) :
-    let m := (Memory.spec 0).clientResult st (arrayFoldProg maxCombine () base len 0)
-    m ≤ B ∧ ∀ i < len, st.mem (base + i) ≤ m := by
-  have hfold : (Memory.spec 0).clientResult st (arrayFoldProg maxCombine () base len 0) =
-      (List.ofFn fun i : Fin len => st.mem (base + i.val)).foldl max 0 := by
-    rw [show maxCombine = fun ((_, a), v) => pure (max a v) from
-      funext fun ((_, a), v) => by simp [maxCombine, Nat.max_def]]
-    exact arrayFoldProg_pure_result (f := fun _ => max) () base len 0 st
-  refine ⟨hfold ▸ List.foldl_max_le (Nat.zero_le B) fun x hx => ?_, fun i hi => ?_⟩
-  · rcases List.mem_ofFn.mp hx with ⟨j, rfl⟩; exact hB j.val j.isLt
-  · exact hfold ▸ List.mem_le_foldl_max (List.mem_ofFn.mpr ⟨⟨i, hi⟩, rfl⟩)
-
 private theorem ghMain_realizes :
     Realizes .exact ghMain (WordEncoding.encode (α := ℕ × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w d s => s.frontier = 3 + d.1 * d.1 ∧ Fits w (ghWorkspace d.1) ∧
         ∃ B, (∀ i < d.1 * d.1, s.mem (3 + i) ≤ B) ∧ Fits w (ekBound d.1 B))
       (fun _ _ => 0) := by
-  have hComb : Realizes .exact maxCombine WordEncoding.encode WordEncoding.encode
-      (fun _ _ _ => True) (fun _ _ => 0) := by
-    unfold maxCombine
-    realize
-  have hScan : Realizes .exact (fun (((e, base), len), init) =>
-      arrayFoldProg maxCombine e base len init) WordEncoding.encode WordEncoding.encode
-      (fun w (((_, base), len), _) _ => Fits w (base + len)) (fun _ _ => 0) :=
-    realizes_arrayFoldProg hComb fun _ _ _ _ _ _ _ hfit =>
-      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨trivial, rfl, trivial⟩⟩
   have hGh := realizes_forRangeFoldProg ghStep_realizes fun _ _ => by
     unfold ghStep
     rw [memoryCost_bind', memoryCost_read]
     exact Nat.le_add_right 1 _
   unfold ghMain
-  realize [hScan, realizes_fillConstProg_of_fits, hGh]
+  realize [realizes_arrayMaxProg, realizes_fillConstProg_of_fits, hGh]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
     try wram_omega
@@ -263,7 +233,7 @@ private theorem ghMain_realizes :
         clear s.mem s.frontier (ghScratch d.1) (3 + i) ≤ B := fun i hi => by
       rw [clear_of_not_owns fun h => absurd h.1 (by change ¬s.frontier ≤ 3 + i; omega)]
       exact hB i hi
-    have hM := (maxScan_spec (st := ⟨clear s.mem s.frontier (ghScratch d.1),
+    have hM := (arrayMaxProg_spec (s := ⟨clear s.mem s.frontier (ghScratch d.1),
       s.frontier + ghScratch d.1⟩) hclr).1
     exact forRangeFoldSafe_of_inv (fun _ _ _ => True) trivial
       fun _ hz _ _ _ => ⟨⟨hw, hwB.of_le (by unfold ekBound; gcongr), hz⟩, trivial⟩
@@ -680,13 +650,12 @@ private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
   have hal : ∀ i < n * n, s1.mem (3 + i) ≤ B :=
     fun i hi => (Memory.mem_step_of_lt_frontier st (.alloc (ghScratch n))
       (by rw [hfr]; omega) (by simp)).trans_le (hB i hi)
-  have hM := (maxScan_spec hal).1
+  have hM := (arrayMaxProg_spec hal).1
   have hmx : (Memory.spec w).ValidHistory s1
-      ((Memory.spec w).clientHistory s1 (arrayFoldProg maxCombine () 3 (n * n) 0)) :=
-    (arrayFoldProg_pure_framed (f := fun (_ : Unit) a v => if a ≤ v then v else a)
-      (base := 3) (len := n * n) (init := 0) (by wram_omega [hs1.2])).validHistory
+      ((Memory.spec w).clientHistory s1 (arrayMaxProg 3 (n * n))) :=
+    (arrayMaxProg_framed (base := 3) (len := n * n) (by wram_omega [hs1.2])).validHistory
   refine validHistory_bind_step hmx ?_
-  rw [arrayFoldProg_state (fun _ _ => rfl)]
+  rw [arrayMaxProg_state]
   have hf1 := validHistory_fillConstProg (base := parBase n) (val := r) (count := n) hs1.1
     (by wram_omega [hs1.2]) hr
   refine validHistory_bind_step hf1 ?_
@@ -695,7 +664,7 @@ private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
     (by wram_omega [hs3.2]) (fits_zero w)
   refine validHistory_bind_step hf2 ?_
   have hs4 := MonotoneMemInv.pres hs3 hf2
-  set M := (Memory.spec 0).clientResult s1 (arrayFoldProg maxCombine () 3 (n * n) 0)
+  set M := (Memory.spec 0).clientResult s1 (arrayMaxProg 3 (n * n))
   have hwM : Fits w (ekBound n M) := hwB.of_le (by unfold ekBound; gcongr)
   refine validHistory_bind_step
     (validHistory_forRangeFoldProg (fun _ _ u => MemReady w n u) hs4 fun k hk _ u hu =>
@@ -743,7 +712,7 @@ private theorem memoryCost_ghStep_le (n r B k : ℕ) (s : Memory.State) :
 
 private theorem ghCost_arith (n : ℕ) :
     2 * n + (n * n + 2 * n) + 1 +
-        ((0 + 1) * (n * n) + (n + (n + ((20 * (n + 1) ^ 5 + 3 * n + 9) * n + 0)))) ≤
+        (n * n + (n + (n + ((20 * (n + 1) ^ 5 + 3 * n + 9) * n + 0)))) ≤
       38 * (n + 1) ^ 6 := by
   have h6 : (n + 1) ^ 6 = (n + 1) ^ 5 * (n + 1) := pow_succ _ _
   have h5 : (n + 1) ^ 2 ≤ (n + 1) ^ 5 := Nat.pow_le_pow_right (Nat.succ_pos n) (by norm_num)
@@ -755,8 +724,7 @@ private theorem memoryCost_ghMain_le (n r : ℕ) (s : Memory.State) :
   unfold ghMain
   dsimp only
   refine le_trans (memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t => ?_) (ghCost_arith n)
-  refine memoryCost_bind_le (memoryCost_arrayFoldProg_le (c := 0) (step := maxCombine)
-    (fun _ _ => le_rfl) () 3 (n * n) 0 t) fun m t => ?_
+  refine memoryCost_bind_le (memoryCost_arrayMaxProg_le 3 (n * n) t) fun m t => ?_
   refine memoryCost_bind_le (memoryCost_fillConstProg_le (parBase n) r n t) fun _ t => ?_
   refine memoryCost_bind_le (memoryCost_fillConstProg_le (wtBase n) 0 n t) fun _ t => ?_
   exact memoryCost_bind_le
@@ -795,12 +763,11 @@ private theorem gusfieldAt_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : F
     fun a ha => Memory.mem_step_of_lt_frontier s₀ (.alloc _) (by rw [hfr0]; exact ha) (by simp)
   rw [StateTransitionSpec.clientState_bind]
   generalize (Memory.spec 0).clientState s₀ (Memory.alloc (ghScratch n)) = s_al at hal ⊢
-  rw [StateTransitionSpec.clientState_bind, arrayFoldProg_state (fun _ _ => rfl)]
+  rw [StateTransitionSpec.clientState_bind, arrayMaxProg_state]
   have hent' : ∀ i < n * n, s_al.mem (3 + i) ≤ B := fun i hi =>
     (hal _ (by omega)).trans_le (hent i hi)
-  obtain ⟨-, hMall⟩ := maxScan_spec hent'
-  generalize (Memory.spec 0).clientResult s_al (arrayFoldProg maxCombine () 3 (n * n) 0) = M
-    at hMall ⊢
+  obtain ⟨-, hMall⟩ := arrayMaxProg_spec hent'
+  generalize (Memory.spec 0).clientResult s_al (arrayMaxProg 3 (n * n)) = M at hMall ⊢
   have hWM : ∀ u v : Fin n, W u v ≤ M := fun u v => by
     have hlt : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]
     have h := hMall _ hlt
