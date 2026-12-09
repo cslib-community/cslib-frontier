@@ -19,11 +19,12 @@ This module provides a parameterized indexed `for`-loop combinator `forRangeProg
 running `body (env, k)` for `k = 0, 1, …, n - 1` on the `Memory.Prog` monad, together with its
 opaque step-safety domain `forRangeSafe`, a paired `Memory.FramedTriple` induction rule
 (`forRangeProg_framed`) that establishes both `forRangeSafe` and the loop's framed triple in a
-single pass without counter-equality boilerplate, and uniform `Realizes .exact` (`work = 0`)
-realization certificates (`realizes_forRangeProg` and `realizes_forRangeProg_stateless`).
+single pass without counter-equality boilerplate, and uniform `Realizes .exact` and
+`RealizesBounded .exact` (`work = 0`) realization certificates (`realizes_forRangeProg`,
+`realizes_forRangeProg_stateless`, and `realizesBounded_forRangeProg`).
 
 All constructions and specifications are original Word-RAM realization infrastructure over
-`Memory.Prog`, `Memory.FramedTriple`, and `Realizes`.
+`Memory.Prog`, `Memory.FramedTriple`, `Realizes`, and `RealizesBounded`.
 
 ## Main definitions
 
@@ -41,6 +42,9 @@ All constructions and specifications are original Word-RAM realization infrastru
   certificate for `forRangeProg` over `forRangeSafe`.
 * `Cslib.WordRAM.Realization.realizes_forRangeProg_stateless`: one-step `Realizes .exact`
   corollary when the body's safety predicate is independent of mutable memory state.
+* `Cslib.WordRAM.Realization.realizesBounded_forRangeProg`: uniform frontier-bounded
+  `RealizesBounded .exact` (`work = 0`, `¬ReadsWidth`) certificate for `forRangeProg` over
+  `forRangeSafe`.
 -/
 
 public section
@@ -64,7 +68,7 @@ def forRangeProg {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
 
 /-- Step-by-step word-width safety domain for `forRangeProg body env n`: each reached step `k < n`
 satisfies `bodySafe w (env, k)`. Counter increments `k + 1 ≤ n` are guaranteed to fit from the
-word-encoded input bound `n` inside `realizes_forRangeProg`. -/
+word-encoded input bound `n` inside `realizes_forRangeProg` and `realizesBounded_forRangeProg`. -/
 def forRangeSafe {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
     (bodySafe : ℕ → Env × ℕ → Memory.State → Prop)
     (w : ℕ) (env : Env) (n : ℕ) (s : Memory.State) : Prop :=
@@ -114,37 +118,89 @@ theorem forRangeProg_framed_triple {Env : Type} {body : Env × ℕ → Memory.Pr
   (forRangeProg_framed (bodySafe := fun _ _ _ => True) inv h₀
     (fun k hk t hi hm => ⟨trivial, hstep k hk t hi hm⟩) hpost).2
 
-private theorem realizes_forRangeStep {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ))
-    {body : Env × ℕ → Memory.Prog Unit}
-    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
-    (hbody : Realizes .exact body (appendWords eE wordWords) (WordEncoding.encode (α := Unit))
-      bodySafe (fun _ _ => 0)) :
-    Realizes .exact (forRangeStep body) (appendWords eE wordWords) wordWords
-      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) (fun _ _ => 0) := by
+private theorem realizesBounded_forRangeAdv {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ)) :
+    RealizesBounded .exact (fun (((_, idx), _) : (Env × ℕ) × Unit) => pure (idx + 1))
+      (appendWords (appendWords eE wordWords) (WordEncoding.encode (α := Unit))) wordWords
+      (fun w ((_, idx), _) _ => Fits w (idx + 1)) (fun _ _ => 0) := by
   let eIn := appendWords eE wordWords
   let eUnit : Unit ↪ (Fin 0 → ℕ) := WordEncoding.encode
   let eAfter := appendWords eIn eUnit
   let ixCur : Fin ((kE + 1) + 0) := Fin.castAdd 0 (Fin.natAdd kE 0)
-  have hAdv : Realizes .exact (fun ((_, idx), _) => pure (idx + 1)) eAfter wordWords
-      (fun w ((_, idx), _) _ => Fits w (idx + 1)) (fun _ _ => 0) := by
-    refine (Realizes.pure₀ (B := .exact) eAfter wordWords (fun ((_, idx), _) => idx + 1)
-      (fun _ v => v ixCur + 1) (P := fun _ => True) (bound := fun v => v ixCur + 1)
-      (need := fun w v => Fits w (v ixCur + 1))
-      (fun _ _ => by
-        dsimp only [ixCur, eAfter, eIn, wordWords]
-        rw [appendWords_castAdd, appendWords_natAdd]
-        rfl)
-      (fun _ => .add (.proj ixCur fun _ _ => Nat.le_succ _)
-        (.const 1 fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
-      (fun _ _ _ _ hfit => hfit)).consequence_valid ?_
-    rintro w ⟨⟨e, idx⟩, ⟨⟩⟩ _ _ _ _ hfit
-    refine ⟨trivial, ?_⟩
-    dsimp only [ixCur, eAfter, eIn, wordWords]
-    rw [appendWords_castAdd, appendWords_natAdd]
-    exact hfit
-  refine (hbody.bind₀ hAdv).consequence_valid ?_
-  rintro w ⟨e, idx⟩ _ _ _ _ ⟨hsafe, hfit⟩
-  exact ⟨hsafe, hfit⟩
+  refine (RealizesBounded.pure₀ (B := .exact) eAfter wordWords (fun ((_, idx), _) => idx + 1)
+    (fun _ v => v ixCur + 1) (P := fun _ => True) (bound := fun v => v ixCur + 1)
+    (need := fun w v => Fits w (v ixCur + 1))
+    (fun _ _ => by
+      dsimp only [ixCur, eAfter, eIn, wordWords]
+      rw [appendWords_castAdd, appendWords_natAdd]
+      rfl)
+    (fun _ => .add (.proj ixCur fun _ _ => Nat.le_succ _)
+      (.const 1 fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
+    (fun _ _ _ _ hfit => hfit)).consequence_valid ?_
+  rintro w ⟨⟨e, idx⟩, ⟨⟩⟩ _ _ _ _ hfit
+  refine ⟨trivial, ?_⟩
+  dsimp only [ixCur, eAfter, eIn, wordWords]
+  rw [appendWords_castAdd, appendWords_natAdd]
+  exact hfit
+
+private theorem realizesBounded_forRangeZero {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ)) :
+    RealizesBounded .exact (fun _ : Env × ℕ => pure (0 : ℕ)) (appendWords eE wordWords) wordWords
+      (fun _ _ _ => True) (fun _ _ => 0) :=
+  (RealizesBounded.pure₀ (B := .exact) (appendWords eE wordWords) wordWords (fun _ => 0)
+    (fun _ _ => 0) (P := fun _ => True) (bound := fun _ => 0) (need := fun _ _ => True)
+    (fun _ _ => rfl) (fun _ => .const 0 fun _ _ => le_rfl)
+    (fun w _ _ _ _ => fits_zero w)).consequence_valid fun _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
+
+private theorem realizesBounded_forRangeUnit {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ)) :
+    RealizesBounded .exact (fun _ : ((Env × ℕ) × ℕ) × ℕ => pure ())
+      (appendWords (appendWords (appendWords eE wordWords) wordWords) wordWords)
+      (WordEncoding.encode (α := Unit)) (fun _ _ _ => True) (fun _ _ => 0) :=
+  (RealizesBounded.pure₀ (B := .exact) _ (WordEncoding.encode (α := Unit)) (fun _ => ())
+    (fun i => i.elim0) (P := fun _ => True) (bound := fun _ => 0) (need := fun _ _ => True)
+    (fun _ i => i.elim0) (fun i => i.elim0)
+    (fun w _ _ _ _ => fits_zero w)).consequence_valid fun _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
+
+private def forRangeLoopIx (kE : ℕ) : Fin ((kE + 1) + 1) → Fin ((kE + 1) + 1) :=
+  Fin.addCases
+    (Fin.addCases (fun j => Fin.castAdd 1 (Fin.castAdd 1 j)) (Fin.natAdd (kE + 1)))
+    (fun j => Fin.castAdd 1 (Fin.natAdd kE j))
+
+private theorem forRangeLoopIx_eq {Env : Type} {kE : ℕ} (eE : Env ↪ (Fin kE → ℕ))
+    (x : (Env × ℕ) × ℕ) (i : Fin ((kE + 1) + 1)) :
+    appendWords (appendWords eE wordWords) wordWords ((x.1.1, x.2), x.1.2) i =
+      appendWords (appendWords eE wordWords) wordWords x (forRangeLoopIx kE i) :=
+  Fin.addCases
+    (Fin.addCases
+      (fun j => by simp [appendWords, forRangeLoopIx])
+      (fun j => by simp [appendWords, forRangeLoopIx]))
+    (fun j => by simp [appendWords, forRangeLoopIx]) i
+
+private theorem memoryCost_forRangeStep_pos {Env : Type} {body : Env × ℕ → Memory.Prog Unit}
+    (hquery : ∀ x t, 1 ≤ memoryCost (body x) t) (x : Env × ℕ) (s : Memory.State) :
+    1 ≤ memoryCost (forRangeStep body x) s := by
+  rw [forRangeStep, memoryCost_bind', memoryCost_pure, Nat.add_zero]
+  exact hquery x s
+
+private theorem clientResult_forRangeStep {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
+    (env : Env) (idx : ℕ) (t : Memory.State) :
+    (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
+  rw [forRangeStep, StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
+
+private theorem forRangeStep_iterationSafe {Env : Type} [WordEncoding Env]
+    {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    {w n : ℕ} {env : Env} {s : Memory.State}
+    (hwords : ∀ i, Fits w (WordEncoding.encode (env, n) i))
+    (hsafe : forRangeSafe body bodySafe w env n s) :
+    iterationSafe (forRangeStep body)
+      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) w env n 0 s := by
+  have hfit : Fits w n := by
+    simpa [WordEncoding.encode, appendWords_natAdd, wordWords] using
+      hwords (Fin.natAdd (WordEncoding.width Env) 0)
+  refine iterationSafe_of_stepInv _ _ w _
+    (fun rem idx t => idx + rem = n ∧ iterationSafe (forRangeStep body) bodySafe w env rem idx t)
+    (fun rem idx t ⟨hsum, hbs, hnext⟩ =>
+      ⟨⟨hbs, by fits⟩, (clientResult_forRangeStep body env idx t) ▸ by omega, hnext⟩)
+    ⟨Nat.zero_add n, hsafe⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `forRangeProg body` over its
 `forRangeSafe` domain. -/
@@ -155,51 +211,20 @@ theorem realizes_forRangeProg {Env : Type} [WordEncoding Env]
     (hquery : ∀ x t, 1 ≤ memoryCost (body x) t) :
     Realizes .exact (fun (env, n) => forRangeProg body env n)
       WordEncoding.encode WordEncoding.encode
-      (fun w (env, n) s => forRangeSafe body bodySafe w env n s) (fun _ _ => 0) := by
+      (fun w (env, n) s => forRangeSafe body bodySafe w env n s) (fun _ _ => 0) :=
   let eE := WordEncoding.encode (α := Env)
-  let eIn := appendWords eE wordWords
-  let eWithZero := appendWords eIn wordWords
-  have hZero : Realizes .exact (fun _ : Env × ℕ => pure (0 : ℕ)) eIn wordWords
-      (fun _ _ _ => True) (fun _ _ => 0) :=
-    (Realizes.pure₀ (B := .exact) eIn wordWords (fun _ => 0) (fun _ _ => 0) (P := fun _ => True)
-      (bound := fun _ => 0) (need := fun _ _ => True) (fun _ _ => rfl)
-      (fun _ => .const 0 fun _ _ => le_rfl) (fun w _ _ _ _ => fits_zero w)).consequence_valid
-      fun _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
-  let eUnit : Unit ↪ (Fin 0 → ℕ) := WordEncoding.encode
-  have hUnit : Realizes .exact (fun _ : ((Env × ℕ) × ℕ) × ℕ => pure ())
-      (appendWords eWithZero wordWords) eUnit
-      (fun _ _ _ => True) (fun _ _ => 0) :=
-    (Realizes.pure₀ (B := .exact) (appendWords eWithZero wordWords) eUnit (fun _ => ())
-      (fun i => i.elim0) (P := fun _ => True) (bound := fun _ => 0) (need := fun _ _ => True)
-      (fun _ i => i.elim0) (fun i => i.elim0)
-      (fun w _ _ _ _ => fits_zero w)).consequence_valid
-      fun _ _ _ _ _ _ _ => ⟨trivial, trivial⟩
-  have hloop := Realizes.iterate₀ eE wordWords (realizes_forRangeStep eE hbody) fun x s => by
-    rw [forRangeStep, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    exact hquery x s
-  let ixLoop : Fin ((WordEncoding.width Env + 1) + 1) → Fin ((WordEncoding.width Env + 1) + 1) :=
-    Fin.addCases
-      (Fin.addCases (fun j => Fin.castAdd 1 (Fin.castAdd 1 j))
-        (Fin.natAdd (WordEncoding.width Env + 1)))
-      (fun j => Fin.castAdd 1 (Fin.natAdd (WordEncoding.width Env) j))
-  have hLoop := hloop.reindex (fun ((e, n), a) => ((e, a), n)) eWithZero ixLoop fun _ =>
-    Fin.addCases
-      (Fin.addCases (fun j => by simp [appendWords, ixLoop, eWithZero, eIn])
-        (fun j => by simp [appendWords, ixLoop, eWithZero]))
-      (fun j => by simp [appendWords, ixLoop, eWithZero, eIn])
-  have hComb := (hZero.bind₀ (hLoop.bind₀ hUnit)).congr fun _ => rfl
-  refine hComb.consequence_valid fun w (env, n) s hwords _ _ hsafe => ⟨trivial, ?_, trivial⟩
-  have hfit : Fits w n := by
-    simpa [WordEncoding.encode, eIn, appendWords_natAdd, wordWords] using
-      hwords (Fin.natAdd (WordEncoding.width Env) 0)
-  refine iterationSafe_of_stepInv _ _ w _
-    (fun rem idx t => idx + rem = n ∧ iterationSafe (forRangeStep body) bodySafe w env rem idx t)
-    (fun rem idx t ⟨hsum, hst⟩ => ?_) ⟨Nat.zero_add n, hsafe⟩
-  obtain ⟨hbs, hnext⟩ := hst
-  have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
-    dsimp only [forRangeStep]
-    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-  exact ⟨⟨hbs, by fits⟩, by rw [hres]; omega, hnext⟩
+  let hstep : Realizes .exact (forRangeStep body) (appendWords eE wordWords) wordWords
+      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) (fun _ _ => 0) :=
+    (hbody.bind₀ (realizesBounded_forRangeAdv eE).toRealizes).consequence_valid
+      fun _ _ _ _ _ _ h => h
+  let hLoop := (Realizes.iterate₀ eE wordWords hstep (memoryCost_forRangeStep_pos hquery)).reindex
+    (fun ((e, n), a) => ((e, a), n)) (appendWords (appendWords eE wordWords) wordWords)
+    (forRangeLoopIx (WordEncoding.width Env)) (forRangeLoopIx_eq eE)
+  let hComb := ((realizesBounded_forRangeZero eE).toRealizes.bind₀
+    (hLoop.bind₀ (realizesBounded_forRangeUnit eE).toRealizes)).congr
+    (p' := fun (env, n) => forRangeProg body env n) fun _ => rfl
+  hComb.consequence_valid fun _ (_, _) _ hwords _ _ hsafe =>
+    ⟨trivial, forRangeStep_iterationSafe hwords hsafe, trivial⟩
 
 /-- Stateless specialization of `realizes_forRangeProg`: when `bodySafe` holds for all indices
 `k < n` independently of mutable memory state, `forRangeSafe` is discharged once and for all. -/
@@ -213,13 +238,36 @@ theorem realizes_forRangeProg_stateless {Env : Type} [WordEncoding Env]
       ∀ k < n, ∀ t, bodySafe w (env, k) t) :
     Realizes .exact (fun (env, n) => forRangeProg body env n)
       WordEncoding.encode WordEncoding.encode pre (fun _ _ => 0) :=
-  (realizes_forRangeProg hbody hquery).consequence_valid fun w (env, n) s _ hwf _ hpre => by
-    refine iterationSafe_of_stepInv _ _ w _ (fun rem idx _ => idx + rem = n) ?_ (Nat.zero_add n)
-    intro rem idx t hsum
-    have hres : (Memory.spec 0).clientResult t (forRangeStep body (env, idx)) = idx + 1 := by
-      dsimp only [forRangeStep]
-      rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_pure]
-    rw [hres]
-    exact ⟨hsafe w env n s hwf hpre idx (by omega) t, by omega⟩
+  (realizes_forRangeProg hbody hquery).consequence_valid fun w (env, n) s _ hwf _ hpre =>
+    iterationSafe_of_stepInv _ _ w _ (fun rem idx _ => idx + rem = n)
+      (fun rem idx t hsum =>
+        ⟨hsafe w env n s hwf hpre idx (by omega) t,
+          (clientResult_forRangeStep body env idx t) ▸ by omega⟩)
+      (Nat.zero_add n)
+
+/-- Uniform frontier-bounded `RealizesBounded .exact` (`work = 0`, `¬ReadsWidth`) certificate for
+`forRangeProg body` over its `forRangeSafe` domain. -/
+theorem realizesBounded_forRangeProg {Env : Type} [WordEncoding Env]
+    {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    (hbody : RealizesBounded .exact body WordEncoding.encode WordEncoding.encode bodySafe
+      (fun _ _ => 0))
+    (hquery : ∀ x t, 1 ≤ memoryCost (body x) t) :
+    RealizesBounded .exact (fun (env, n) => forRangeProg body env n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (env, n) s => forRangeSafe body bodySafe w env n s) (fun _ _ => 0) :=
+  let eE := WordEncoding.encode (α := Env)
+  let hstep : RealizesBounded .exact (forRangeStep body) (appendWords eE wordWords) wordWords
+      (fun w (e, idx) t => bodySafe w (e, idx) t ∧ Fits w (idx + 1)) (fun _ _ => 0) :=
+    (hbody.bind₀ (realizesBounded_forRangeAdv eE)).consequence_valid fun _ _ _ _ _ _ h => h
+  let hLoop := (RealizesBounded.iterate₀ eE wordWords hstep
+    (memoryCost_forRangeStep_pos hquery)).reindex (fun ((e, n), a) => ((e, a), n))
+    (appendWords (appendWords eE wordWords) wordWords) (forRangeLoopIx (WordEncoding.width Env))
+    (forRangeLoopIx_eq eE)
+  let hComb := ((realizesBounded_forRangeZero eE).bind₀
+    (hLoop.bind₀ (realizesBounded_forRangeUnit eE))).congr
+    (p' := fun (env, n) => forRangeProg body env n) fun _ => rfl
+  hComb.consequence_valid fun _ (_, _) _ hwords _ _ hsafe =>
+    ⟨trivial, forRangeStep_iterationSafe hwords hsafe, trivial⟩
 
 end Cslib.WordRAM.Realization

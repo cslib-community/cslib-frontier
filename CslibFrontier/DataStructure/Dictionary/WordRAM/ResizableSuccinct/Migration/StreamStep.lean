@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
@@ -94,68 +95,62 @@ attribute [local wram_arith] epochHashSpace epochQBits epochHashB qBits ReducedK
 
 /-! ## Section 1: Overlapping-Safe Rightward and Leftward Block Copy (`Memory.Prog`) -/
 
-private def copyRightStepProg : (ℕ × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+private def copyRightBody : (ℕ × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
   | ((srcBase, (dstBase, len)), k) => do
     let idx ← pure (len - 1 - k)
     let val ← Memory.read (srcBase + idx)
     Memory.write (dstBase + idx) val
-    pure (k + 1)
 
-private def CopyRightStepPre (w : ℕ) : (ℕ × (ℕ × ℕ)) × ℕ → Memory.State → Prop
+private def CopyRightBodyPre (w : ℕ) : (ℕ × (ℕ × ℕ)) × ℕ → Memory.State → Prop
   | ((srcBase, (dstBase, len)), k), s =>
     srcBase ≤ dstBase ∧ k < len ∧ dstBase + len ≤ s.frontier ∧ Fits w 1
 
-private theorem realizesBounded_copyRightStep :
-    RealizesBounded .exact copyRightStepProg
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
-      CopyRightStepPre (fun _ _ => 0) := by
+private theorem realizesBounded_copyRightBody :
+    RealizesBounded .exact copyRightBody
+      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := Unit))
+      CopyRightBodyPre (fun _ _ => 0) := by
   realize
   all_goals (
     rcases d with ⟨⟨srcBase, ⟨dstBase, len⟩⟩, k⟩
     obtain ⟨hle, hk, hfr, hfit1⟩ := h
-    dsimp only at *
-    have hfit_fr : Fits w s.frontier := hmem.frontier_fits)
-  all_goals (
-    first
-    | omega
-    | (refine hfit_fr.of_le ?_; omega))
+    dsimp only at *)
+  all_goals first | omega | fits [hmem.frontier_fits]
 
 private theorem copyRightLoop_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
     (hle : srcBase ≤ dstBase) (hfr : dstBase + len ≤ s₀.frontier) (hfit1 : Fits w 1) :
-    iterationSafe copyRightStepProg CopyRightStepPre w (srcBase, (dstBase, len)) len 0 s₀ ∧
-    FramedTriple w s₀ (iterate copyRightStepProg (srcBase, (dstBase, len)) len 0)
+    forRangeSafe copyRightBody CopyRightBodyPre w (srcBase, (dstBase, len)) len s₀ ∧
+    FramedTriple w s₀ (forRangeProg copyRightBody (srcBase, (dstBase, len)) len)
       (2 * len) (Set.Ico dstBase (dstBase + len))
-      fun _ s' => s'.frontier = s₀.frontier ∧
+      fun () s' => s'.frontier = s₀.frontier ∧
         ∀ j < len, s'.mem (dstBase + j) = s₀.mem (srcBase + j) := by
-  refine FramedTriple.iterate
-    (fun k acc s => acc = k ∧ s.frontier = s₀.frontier ∧
+  refine forRangeProg_framed
+    (fun k s => s.frontier = s₀.frontier ∧
       (∀ j, len - k ≤ j → j < len → s.mem (dstBase + j) = s₀.mem (srcBase + j)) ∧
       (∀ a < dstBase + (len - k), s.mem a = s₀.mem a))
-    ⟨rfl, rfl, fun _ h1 h2 => absurd h2 (by omega), fun _ _ => rfl⟩
-    (fun k hk acc s ⟨hacc, hfr_s, hhi, hlo⟩ _ => by
-      subst acc
+    ⟨rfl, fun _ h1 h2 => absurd h2 (by omega), fun _ _ => rfl⟩
+    (fun k hk s ⟨hfr_s, hhi, hlo⟩ _ => by
       set idx := len - 1 - k
       have hsrc_eq : s.mem (srcBase + idx) = s₀.mem (srcBase + idx) := hlo _ (by omega)
       have hval_fit : Fits w (s.mem (srcBase + idx)) := hsrc_eq ▸ hwf (srcBase + idx) (by omega)
       refine ⟨⟨hle, hk, by omega, hfit1⟩, ?_⟩
-      dsimp only [copyRightStepProg]
+      dsimp only [copyRightBody]
       framed_triple
-      refine ⟨rfl, hfr_s, fun j h1 h2 => ?_, fun a ha => ?_⟩
+      refine ⟨hfr_s, fun j h1 h2 => ?_, fun a ha => ?_⟩
       · dsimp only
         rcases eq_or_ne j idx with rfl | hne
         · simpa [idx] using hsrc_eq
-        · rw [Function.update_of_ne (by omega)]; exact hhi j (by omega) h2
+        · rw [Function.update_of_ne (by omega)]
+          exact hhi j (by omega) h2
       · dsimp only
-        rw [Function.update_of_ne (by omega)]; exact hlo a (by omega))
-    (fun _ _ ⟨_, hfr', hcopied, _⟩ _ => ⟨hfr', fun j hj => hcopied j (by omega) hj⟩)
+        rw [Function.update_of_ne (by omega)]
+        exact hlo a (by omega))
+    fun _ ⟨hfr', hcopied, _⟩ _ => ⟨hfr', fun j hj => hcopied j (by omega) hj⟩
 
 /-- Copy `len` words rightward from `[srcBase, +len)` to `[dstBase, +len)` (`srcBase ≤ dstBase`)
 in reverse order (`¬ReadsWidth`). -/
 def copyRightwardProg : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((srcBase, dstBase), len) => do
-    let _ ← iterate copyRightStepProg (srcBase, (dstBase, len)) len 0
-    pure ()
+  | ((srcBase, dstBase), len) => forRangeProg copyRightBody (srcBase, (dstBase, len)) len
 
 /-- Entry precondition for `copyRightwardProg`. -/
 @[expose] def CopyRightwardPre (w : ℕ) : (ℕ × ℕ) × ℕ → Memory.State → Prop
@@ -166,11 +161,12 @@ theorem realizesBounded_copyRightward :
     RealizesBounded .exact copyRightwardProg
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
       CopyRightwardPre (fun _ _ => 0) := by
-  realize [realizesBounded_copyRightStep]
+  have hloop := realizesBounded_forRangeProg realizesBounded_copyRightBody fun _ _ =>
+    one_le_memoryCost_bind_right fun _ _ => one_le_memoryCost_liftBind _ _ _
+  realize [hloop]
   rcases d with ⟨⟨srcBase, dstBase⟩, len⟩
   obtain ⟨hle, hfr, hfit1⟩ := h
-  exact iterationSafe_imp (copyRightLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
-    (fun _ => rfl) (fun _ _ hs => hs)
+  exact (copyRightLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
 
 theorem copyRightwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
@@ -185,74 +181,63 @@ theorem copyRightwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.Stat
     (∀ j < len, s'.mem (dstBase + j) = s₀.mem (srcBase + j)) ∧
     (∀ a, ¬(dstBase ≤ a ∧ a < dstBase + len) → s'.mem a = s₀.mem a) := by
   intro d prog s'
-  have hloop := (copyRightLoop_spec hwf hle hfr hfit1).2
-  obtain ⟨hv, hc, hfr', hmod, hcp⟩ := FramedTriple.realization_of_frontier_eq (w := w)
-    (show FramedTriple w s₀ prog (2 * len) (Set.Ico dstBase (dstBase + len))
-        fun _ t => t.frontier = s₀.frontier ∧
-          ∀ j < len, t.mem (dstBase + j) = s₀.mem (srcBase + j) by
-      simpa only [prog, d, copyRightwardProg, add_zero] using
-        hloop.call Set.Subset.rfl fun _ _ h _ =>
-          FramedTriple.pure (a := ()) (c := 0) (Q := fun _ t => t.frontier = s₀.frontier ∧
-            ∀ j < len, t.mem (dstBase + j) = s₀.mem (srcBase + j)) h)
+  obtain ⟨hv, hc, hfr', hmod, hcp⟩ :=
+    FramedTriple.realization_of_frontier_eq (w := w) (copyRightLoop_spec hwf hle hfr hfit1).2
   exact ⟨⟨hle, hfr, hfit1⟩, hv, hc, hfr', hcp, fun a ha => by_contra fun hne => ha (hmod a hne)⟩
 
-private def copyLeftStepProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
+private def copyLeftBody : (ℕ × ℕ) × ℕ → Memory.Prog Unit
   | ((srcBase, dstBase), k) => do
     let val ← Memory.read (srcBase + k)
     Memory.write (dstBase + k) val
-    pure (k + 1)
 
-private def CopyLeftStepPre (w : ℕ) : (ℕ × ℕ) × ℕ → Memory.State → Prop
-  | ((srcBase, dstBase), k), s =>
-    dstBase ≤ srcBase ∧ srcBase + k < s.frontier ∧ Fits w 1
+private def CopyLeftBodyPre (_ : ℕ) : (ℕ × ℕ) × ℕ → Memory.State → Prop
+  | ((srcBase, dstBase), k), s => dstBase ≤ srcBase ∧ srcBase + k < s.frontier
 
-private theorem realizesBounded_copyLeftStep :
-    RealizesBounded .exact copyLeftStepProg
-      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := ℕ))
-      CopyLeftStepPre (fun _ _ => 0) := by
+private theorem realizesBounded_copyLeftBody :
+    RealizesBounded .exact copyLeftBody
+      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
+      CopyLeftBodyPre (fun _ _ => 0) := by
   realize
   all_goals (
     rcases d with ⟨⟨srcBase, dstBase⟩, k⟩
-    obtain ⟨hle, hlt, hfit1⟩ := h
-    dsimp only at *
-    have hfit_fr : Fits w s.frontier := hmem.frontier_fits)
-  all_goals (refine hfit_fr.of_le ?_; omega)
+    obtain ⟨hle, hlt⟩ := h
+    dsimp only at *)
+  all_goals fits [hmem.frontier_fits]
 
 private theorem copyLeftLoop_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
-    (hle : dstBase ≤ srcBase) (hfr : srcBase + len ≤ s₀.frontier) (hfit1 : Fits w 1) :
-    iterationSafe copyLeftStepProg CopyLeftStepPre w (srcBase, dstBase) len 0 s₀ ∧
-    FramedTriple w s₀ (iterate copyLeftStepProg (srcBase, dstBase) len 0)
+    (hle : dstBase ≤ srcBase) (hfr : srcBase + len ≤ s₀.frontier) :
+    forRangeSafe copyLeftBody CopyLeftBodyPre w (srcBase, dstBase) len s₀ ∧
+    FramedTriple w s₀ (forRangeProg copyLeftBody (srcBase, dstBase) len)
       (2 * len) (Set.Ico dstBase (dstBase + len))
-      fun _ s' => s'.frontier = s₀.frontier ∧
+      fun () s' => s'.frontier = s₀.frontier ∧
         ∀ j < len, s'.mem (dstBase + j) = s₀.mem (srcBase + j) := by
-  refine FramedTriple.iterate
-    (fun k acc s => acc = k ∧ s.frontier = s₀.frontier ∧
+  refine forRangeProg_framed
+    (fun k s => s.frontier = s₀.frontier ∧
       (∀ j < k, s.mem (dstBase + j) = s₀.mem (srcBase + j)) ∧
       (∀ a, dstBase + k ≤ a → s.mem a = s₀.mem a))
-    ⟨rfl, rfl, fun _ hj => (Nat.not_lt_zero _ hj).elim, fun _ _ => rfl⟩
-    (fun k hk acc s ⟨hacc, hfr_s, hlo, hhi⟩ _ => by
-      subst acc
+    ⟨rfl, fun _ hj => (Nat.not_lt_zero _ hj).elim, fun _ _ => rfl⟩
+    (fun k hk s ⟨hfr_s, hlo, hhi⟩ _ => by
       have hsrc_eq : s.mem (srcBase + k) = s₀.mem (srcBase + k) := hhi _ (by omega)
       have hval_fit : Fits w (s.mem (srcBase + k)) := hsrc_eq ▸ hwf (srcBase + k) (by omega)
-      refine ⟨⟨hle, by omega, hfit1⟩, ?_⟩
-      dsimp only [copyLeftStepProg]
+      refine ⟨⟨hle, by omega⟩, ?_⟩
+      dsimp only [copyLeftBody]
       framed_triple
-      refine ⟨rfl, hfr_s, fun j hj => ?_, fun a ha => ?_⟩
+      refine ⟨hfr_s, fun j hj => ?_, fun a ha => ?_⟩
       · dsimp only
         rcases eq_or_ne j k with rfl | hne
         · simpa using hsrc_eq
-        · rw [Function.update_of_ne (by omega)]; exact hlo j (by omega)
+        · rw [Function.update_of_ne (by omega)]
+          exact hlo j (by omega)
       · dsimp only
-        rw [Function.update_of_ne (by omega)]; exact hhi a (by omega))
-    (fun _ _ ⟨_, hfr', hcopied, _⟩ _ => ⟨hfr', hcopied⟩)
+        rw [Function.update_of_ne (by omega)]
+        exact hhi a (by omega))
+    fun _ ⟨hfr', hcopied, _⟩ _ => ⟨hfr', hcopied⟩
 
 /-- Copy `len` words leftward from `[srcBase, +len)` to `[dstBase, +len)` (`dstBase ≤ srcBase`)
 in forward order (`¬ReadsWidth`). -/
 def copyLeftwardProg : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | ((srcBase, dstBase), len) => do
-    let _ ← iterate copyLeftStepProg (srcBase, dstBase) len 0
-    pure ()
+  | ((srcBase, dstBase), len) => forRangeProg copyLeftBody (srcBase, dstBase) len
 
 /-- Entry precondition for `copyLeftwardProg`. -/
 @[expose] def CopyLeftwardPre (w : ℕ) : (ℕ × ℕ) × ℕ → Memory.State → Prop
@@ -262,12 +247,10 @@ def copyLeftwardProg : (ℕ × ℕ) × ℕ → Memory.Prog Unit
 theorem realizesBounded_copyLeftward :
     RealizesBounded .exact copyLeftwardProg
       (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
-      CopyLeftwardPre (fun _ _ => 0) := by
-  realize [realizesBounded_copyLeftStep]
-  rcases d with ⟨⟨srcBase, dstBase⟩, len⟩
-  obtain ⟨hle, hfr, hfit1⟩ := h
-  exact iterationSafe_imp (copyLeftLoop_spec (fun a _ => hmem.mem_fits a) hle hfr hfit1).1
-    (fun _ => rfl) (fun _ _ hs => hs)
+      CopyLeftwardPre (fun _ _ => 0) :=
+  (realizesBounded_forRangeProg realizesBounded_copyLeftBody fun _ _ =>
+    one_le_memoryCost_liftBind _ _ _).consequence_valid fun _ _ _ _ hmem _ ⟨hle, hfr, _⟩ =>
+    (copyLeftLoop_spec (fun a _ => hmem.mem_fits a) hle hfr).1
 
 theorem copyLeftwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State}
     (hwf : ∀ a < s₀.frontier, Fits w (s₀.mem a))
@@ -282,15 +265,8 @@ theorem copyLeftwardProg_spec {w srcBase dstBase len : ℕ} {s₀ : Memory.State
     (∀ j < len, s'.mem (dstBase + j) = s₀.mem (srcBase + j)) ∧
     (∀ a, ¬(dstBase ≤ a ∧ a < dstBase + len) → s'.mem a = s₀.mem a) := by
   intro d prog s'
-  have hloop := (copyLeftLoop_spec hwf hle hfr hfit1).2
-  obtain ⟨hv, hc, hfr', hmod, hcp⟩ := FramedTriple.realization_of_frontier_eq (w := w)
-    (show FramedTriple w s₀ prog (2 * len) (Set.Ico dstBase (dstBase + len))
-        fun _ t => t.frontier = s₀.frontier ∧
-          ∀ j < len, t.mem (dstBase + j) = s₀.mem (srcBase + j) by
-      simpa only [prog, d, copyLeftwardProg, add_zero] using
-        hloop.call Set.Subset.rfl fun _ _ h _ =>
-          FramedTriple.pure (a := ()) (c := 0) (Q := fun _ t => t.frontier = s₀.frontier ∧
-            ∀ j < len, t.mem (dstBase + j) = s₀.mem (srcBase + j)) h)
+  obtain ⟨hv, hc, hfr', hmod, hcp⟩ :=
+    FramedTriple.realization_of_frontier_eq (w := w) (copyLeftLoop_spec hwf hle hfr).2
   exact ⟨⟨hle, hfr, hfit1⟩, hv, hc, hfr', hcp, fun a ha => by_contra fun hne => ha (hmod a hne)⟩
 
 /-! ## Section 2: New-Epoch Four-Russians Table and Zeroed Metadata Initializer -/

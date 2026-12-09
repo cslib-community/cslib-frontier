@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
@@ -645,25 +646,20 @@ private theorem realizesBounded_initHdr :
     have hf : d.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
   all_goals fits
 
-private def initBktBody : BlockPoolLayout × ℕ → Memory.Prog ℕ
+private def initBktBody : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, b) => do
     wrBktMetaProg (L, (L.bktStride * b + 0, 0))
     wrBktMetaProg (L, (L.bktStride * b + 1, 0))
     wrBktMetaProg (L, (L.bktStride * b + 2, 0))
     wrBktMetaProg (L, (L.bktStride * b + 3, 0))
-    pure (b + 1)
 
 private theorem initBktBody_query (x : BlockPoolLayout × ℕ) (s : Memory.State) :
-    1 ≤ memoryCost (initBktBody x) s := by
-  rcases x with ⟨L, b⟩
-  unfold initBktBody
-  rw [memoryCost_bind']
-  exact Nat.le_trans (by decide) (Nat.le_trans (memoryCost_wrBktMetaProg L _ 0 s)
-    (Nat.le_add_right _ _))
+    1 ≤ memoryCost (initBktBody x) s :=
+  one_le_memoryCost_bind_left (Nat.le_trans (by decide) (memoryCost_wrBktMetaProg x.1 _ 0 s))
 
 private theorem realizesBounded_initBktBody :
     RealizesBounded .exact initBktBody (WordEncoding.encode (α := BlockPoolLayout × ℕ))
-      (WordEncoding.encode (α := ℕ))
+      (WordEncoding.encode (α := Unit))
       (fun w (L, b) s => L.Valid w ∧ L.inFrontier s.frontier ∧ b < L.M) (fun _ _ => 0) := by
   have hbm := realizesBounded_wrBktMeta
   realize
@@ -688,8 +684,8 @@ private theorem initBktBody_framedTriple {w k : ℕ} {L : BlockPoolLayout} {s₁
     (hwt : Memory.WellFormed w t) (hk : k < L.M)
     (hdone : ∀ b' < k, ∀ j < 4, L.rdBktMeta t.mem (L.bktStride * b' + j) = 0)
     (ho : L.BktMetaOtherFrame s₁.mem t.mem) :
-    Memory.FramedTriple w t (initBktBody (L, k)) 16 L.bktMetaReg fun b' t' =>
-      b' = k + 1 ∧ t'.frontier = s₁.frontier ∧ Memory.WellFormed w t' ∧
+    Memory.FramedTriple w t (initBktBody (L, k)) 16 L.bktMetaReg fun () t' =>
+      t'.frontier = s₁.frontier ∧ Memory.WellFormed w t' ∧
       (∀ b'' < k + 1, ∀ j < 4, L.rdBktMeta t'.mem (L.bktStride * b'' + j) = 0) ∧
       L.BktMetaOtherFrame s₁.mem t'.mem := by
   have p0 := Nat.two_pow_pos L.ptrBits
@@ -704,7 +700,7 @@ private theorem initBktBody_framedTriple {w k : ℕ} {L : BlockPoolLayout} {s₁
     (ft_wrBktMeta hval hwu3 (fu3 ▸ fu2 ▸ fu1 ▸ hfr_t) (ilt 3 (by omega)) p0).exists_eq
   unfold initBktBody
   framed_triple
-  refine ⟨rfl, fu4.trans (fu3.trans (fu2.trans (fu1.trans f_t))), hwu4,
+  refine ⟨fu4.trans (fu3.trans (fu2.trans (fu1.trans f_t))), hwu4,
     fun b' hb' j hj => ?_, ?_⟩
   · rcases Nat.lt_succ_iff_lt_or_eq.mp hb' with hlt | rfl
     · have hi : ∀ m < 4, L.bktStride * b' + j ≠ L.bktStride * k + m := fun m hm heq => by
@@ -730,35 +726,28 @@ private theorem initBktBody_framedTriple {w k : ℕ} {L : BlockPoolLayout} {s₁
 
 private theorem initBktLoop_spec {w : ℕ} {L : BlockPoolLayout} {s₁ : Memory.State}
     (hval : L.Valid w) (hw1 : Memory.WellFormed w s₁) (hfr1 : L.inFrontier s₁.frontier) :
-    Realization.iterationSafe initBktBody
-        (fun w' (L, b) s => L.Valid w' ∧ L.inFrontier s.frontier ∧ b < L.M) w L L.M 0 s₁ ∧
-      Memory.FramedTriple w s₁ (Realization.iterate initBktBody L L.M 0) (16 * L.M)
-        L.bktMetaReg fun _ t =>
+    Realization.forRangeSafe initBktBody
+        (fun w' (L, b) s => L.Valid w' ∧ L.inFrontier s.frontier ∧ b < L.M) w L L.M s₁ ∧
+      Memory.FramedTriple w s₁ (Realization.forRangeProg initBktBody L L.M) (16 * L.M)
+        L.bktMetaReg fun () t =>
         t.frontier = s₁.frontier ∧ Memory.WellFormed w t ∧
         (∀ b < L.M, ∀ j < 4, L.rdBktMeta t.mem (L.bktStride * b + j) = 0) ∧
-        L.BktMetaOtherFrame s₁.mem t.mem := by
-  refine Memory.FramedTriple.iterate (S := L.bktMetaReg) (c := 16)
-    (safe := fun w' (L, b) s => L.Valid w' ∧ L.inFrontier s.frontier ∧ b < L.M)
-    (d := L) (n := L.M) (a₀ := 0)
-    (Q := fun _ t => t.frontier = s₁.frontier ∧ Memory.WellFormed w t ∧
-      (∀ b < L.M, ∀ j < 4, L.rdBktMeta t.mem (L.bktStride * b + j) = 0) ∧
-      L.BktMetaOtherFrame s₁.mem t.mem)
-    (fun k b t => b = k ∧ t.frontier = s₁.frontier ∧ Memory.WellFormed w t ∧
+        L.BktMetaOtherFrame s₁.mem t.mem :=
+  Realization.forRangeProg_framed
+    (fun k t => t.frontier = s₁.frontier ∧ Memory.WellFormed w t ∧
       (∀ b' < k, ∀ j < 4, L.rdBktMeta t.mem (L.bktStride * b' + j) = 0) ∧
       L.BktMetaOtherFrame s₁.mem t.mem)
-    ⟨rfl, rfl, hw1, fun _ h => absurd h (Nat.not_lt_zero _),
+    ⟨rfl, hw1, fun _ h => absurd h (Nat.not_lt_zero _),
       BlockPoolLayout.BktMetaOtherFrame.refl L s₁.mem⟩
-    (fun k hk b t ⟨hb, f_t, hwt, hdone, ho⟩ _ => by
-      subst b
-      exact ⟨⟨hval, f_t ▸ hfr1, hk⟩,
-        initBktBody_framedTriple hval f_t (f_t ▸ hfr1) hwt hk hdone ho⟩)
-    (fun _ t ⟨_, ft, hwt, hdone, ho⟩ _ => ⟨ft, hwt, hdone, ho⟩)
+    (fun _ hk _ ⟨f_t, hwt, hdone, ho⟩ _ =>
+      ⟨⟨hval, f_t ▸ hfr1, hk⟩, initBktBody_framedTriple hval f_t (f_t ▸ hfr1) hwt hk hdone ho⟩)
+    fun _ h _ => h
 
 /-- Initialize metadata for `BlockPoolState.empty L.M L.K L.maxSlabs` in `20 + 16 * L.M` memory
 operations while preserving `BktMetaOtherFrame`. -/
 def initMetaProg (L : BlockPoolLayout) : Memory.Prog Unit := do
   initHdrProg L
-  let _ ← Realization.iterate initBktBody L L.M 0
+  Realization.forRangeProg initBktBody L L.M
   wrBlkArrProg (L, (0, 0))
   wrBlkArrProg (L, (2, 0))
   wrTailRingIdxProg (L, (6 * L.M * L.K + 1, 0))
@@ -872,8 +861,7 @@ theorem realizesBounded_initMeta :
       (WordEncoding.encode (α := BlockPoolLayout)) (WordEncoding.encode (α := Unit))
       InitMetaPre (fun _ _ => 0) := by
   have hhd := realizesBounded_initHdr
-  have hit := RealizesBounded.iterate₀ (WordEncoding.encode (α := BlockPoolLayout))
-    (WordEncoding.encode (α := ℕ)) realizesBounded_initBktBody initBktBody_query
+  have hit := Realization.realizesBounded_forRangeProg realizesBounded_initBktBody initBktBody_query
   have hbk := realizesBounded_wrBlkArr
   have htr := realizesBounded_wrTailRingIdx
   realize
@@ -891,7 +879,7 @@ theorem realizesBounded_initMeta :
       (initBktLoop_spec hval hhd_r.2.2.2.2.2.1 hfr1).2
     have hfr2 : d.inFrontier ((Memory.spec 0).clientState
         ((Memory.spec 0).clientState s (initHdrProg d))
-        (Realization.iterate initBktBody d d.M 0)).frontier :=
+        (Realization.forRangeProg initBktBody d d.M)).frontier :=
       hlp_r.2.2.2.1 ▸ hfr1
   all_goals first
     | exact hval | exact hfr | exact h0

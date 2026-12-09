@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 
@@ -62,7 +63,7 @@ specialized representations elsewhere in `CslibFrontier` include:
 
 * `Cslib.WordRAM.FourRussians.TableRep.congr`: heap-frame congruence on `S.region L`.
 * `Cslib.WordRAM.FourRussians.Tabulatable.ofStep`: compiles any certified prefix-reading
-  row-step program into a `Tabulatable` builder using `iterate` and `S.writeProg`.
+  row-step program into a `Tabulatable` builder using `forRangeProg` and `S.writeProg`.
 -/
 
 namespace Cslib.WordRAM.FourRussians
@@ -235,12 +236,11 @@ private structure StepContract (S : StorageBackend) {Cfg : Type} {kCfg : ℕ}
 
 private abbrev stepWriteBody (S : StorageBackend) {Cfg : Type}
     (stepProg : (Cfg × TableLayout) × ℕ → Memory.Prog ℕ) :
-    (Cfg × TableLayout) × ℕ → Memory.Prog ℕ :=
+    (Cfg × TableLayout) × ℕ → Memory.Prog Unit :=
   fun x =>
     Prod.casesOn x.1 fun _ L => do
       let v ← stepProg x
       S.writeProg ((L, x.2), v)
-      pure (x.2 + 1)
 
 private theorem stepWriteBody_framed {S : StorageBackend} {Cfg : Type} {kCfg : ℕ}
     {cfgEnc : Cfg ↪ (Fin kCfg → ℕ)} {numEntries entryBits stepCost : Cfg → ℕ}
@@ -250,8 +250,8 @@ private theorem stepWriteBody_framed {S : StorageBackend} {Cfg : Type} {kCfg : �
     (hwf : Memory.WellFormed L.wordWidth s) (hv : valid cfg L s.frontier)
     (hi : i < numEntries cfg) (hpref : ∀ j < i, S.read L s.mem j = spec cfg j) :
     Memory.FramedTriple L.wordWidth s (stepWriteBody S c.stepProg ((cfg, L), i))
-      (stepCost cfg + S.writeCost) (S.region L) fun r t =>
-      r = i + 1 ∧ t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
+      (stepCost cfg + S.writeCost) (S.region L) fun () t =>
+      t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
       ∀ j < i + 1, S.read L t.mem j = spec cfg j := by
   obtain ⟨hok, hnum, hbits⟩ := c.valid_ok hv
   obtain ⟨v, t₁, -, -, hst, -, hfr₁, hwf₁, hv_eq, hpref₁⟩ :=
@@ -261,7 +261,7 @@ private theorem stepWriteBody_framed {S : StorageBackend} {Cfg : Type} {kCfg : �
     (S.triple_write (hfr₁.symm ▸ hok) (hnum ▸ hi) hv_lt hwf₁).exists_eq
   unfold stepWriteBody
   framed_triple
-  refine ⟨rfl, hfr₂.trans hfr₁, hwf₂, fun j hj => ?_⟩
+  refine ⟨hfr₂.trans hfr₁, hwf₂, fun j hj => ?_⟩
   rw [hmem₂]
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with rfl | hj_lt
   · exact (S.read_write_self (m := t₁.mem) hok.1 hok.2.1 (hnum ▸ hi) hv_lt).trans hv_eq
@@ -274,36 +274,38 @@ private theorem stepWriteLoop_framed {S : StorageBackend} {Cfg : Type} {kCfg : �
     (c : StepContract S cfgEnc numEntries entryBits stepCost spec valid)
     {cfg : Cfg} {L : TableLayout} {s : Memory.State}
     (hwf : Memory.WellFormed L.wordWidth s) (hv : valid cfg L s.frontier) :
-    iterationSafe (stepWriteBody S c.stepProg)
-      (Tabulatable.StepSafe S numEntries spec valid) L.wordWidth (cfg, L) (numEntries cfg) 0
-      s ∧
+    forRangeSafe (stepWriteBody S c.stepProg)
+      (Tabulatable.StepSafe S numEntries spec valid) L.wordWidth (cfg, L) (numEntries cfg) s ∧
     Memory.FramedTriple L.wordWidth s
-      (iterate (stepWriteBody S c.stepProg) (cfg, L) (numEntries cfg) 0)
-      (numEntries cfg * (stepCost cfg + S.writeCost)) (S.region L) fun r t =>
-      r = numEntries cfg ∧ t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
+      (forRangeProg (stepWriteBody S c.stepProg) (cfg, L) (numEntries cfg))
+      (numEntries cfg * (stepCost cfg + S.writeCost)) (S.region L) fun () t =>
+      t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
       TableRep S L (spec cfg) t.mem := by
-  have hlp := iterate_framedTriple_of_step (stepWriteBody S c.stepProg)
-    (Tabulatable.StepSafe S numEntries spec valid)
-    L.wordWidth (cfg, L) (stepCost cfg + S.writeCost) (numEntries cfg)
-    (fun k r t => r = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
+  have hlp := forRangeProg_framed (body := stepWriteBody S c.stepProg)
+    (bodySafe := Tabulatable.StepSafe S numEntries spec valid)
+    (w := L.wordWidth) (c := stepCost cfg + S.writeCost) (S := S.region L)
+    (env := (cfg, L)) (n := numEntries cfg) (s := s)
+    (Q := fun t => t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
+      TableRep S L (spec cfg) t.mem)
+    (fun k t => t.frontier = s.frontier ∧ Memory.WellFormed L.wordWidth t ∧
       ∀ j < k, S.read L t.mem j = spec cfg j)
-    (S.region L)
-    (fun k hk r t ⟨hr, hfr, hwft, hpref⟩ => by
-      subst hr
+    ⟨rfl, hwf, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
+    (fun k hk t ⟨hfr, hwft, hpref⟩ _ => by
       have hv_t : valid cfg L t.frontier := hfr.symm ▸ hv
-      refine ⟨fun _ => ⟨rfl, hv_t, hk, hpref⟩, ?_⟩
+      refine ⟨⟨rfl, hv_t, hk, hpref⟩, ?_⟩
       exact (stepWriteBody_framed c hwft hv_t hk hpref).mono
-        le_rfl fun r' t' ⟨hr', hfr', hwf', hpref'⟩ => ⟨hr', hfr'.trans hfr, hwf', hpref'⟩)
-    0 s ⟨rfl, rfl, hwf, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
-  have hnum := (c.valid_ok hv).2.1
-  refine ⟨hlp.1, hlp.2.mono (by rw [Nat.mul_comm]) fun r t ⟨hr, hfr, hwft, hmem⟩ =>
-    ⟨hr, hfr, hwft, fun j hj => hmem j (hnum ▸ hj)⟩⟩
+        le_rfl fun () t' ⟨hfr', hwf', hpref'⟩ => ⟨hfr'.trans hfr, hwf', hpref'⟩)
+    fun t ⟨hfr, hwft, hmem⟩ _ => ⟨hfr, hwft, fun j hj => hmem j ((c.valid_ok hv).2.1 ▸ hj)⟩
+  exact ⟨hlp.1, hlp.2.mono (by rw [Nat.mul_comm]) fun _ _ h => h⟩
 
 private theorem stepWriteBody_realizes {S : StorageBackend} {Cfg : Type} {kCfg : ℕ}
     {cfgEnc : Cfg ↪ (Fin kCfg → ℕ)} {numEntries entryBits stepCost : Cfg → ℕ}
     {spec : Cfg → ℕ → ℕ} {valid : Cfg → TableLayout → ℕ → Prop}
     (c : StepContract S cfgEnc numEntries entryBits stepCost spec valid) :
-    Tabulatable.StepRealizes S cfgEnc numEntries spec valid (stepWriteBody S c.stepProg) := by
+    RealizesBounded .exact (stepWriteBody S c.stepProg)
+      (appendWords (appendWords cfgEnc tableLayoutWords) (WordEncoding.encode (α := ℕ)))
+      (WordEncoding.encode (α := Unit))
+      (Tabulatable.StepSafe S numEntries spec valid) (fun _ _ => 0) := by
   let eN := WordEncoding.encode (α := ℕ)
   let envW := appendWords (appendWords (appendWords cfgEnc tableLayoutWords) eN) eN
   let ixW : Fin ((4 + WordEncoding.width ℕ) + WordEncoding.width ℕ) →
@@ -316,62 +318,35 @@ private theorem stepWriteBody_realizes {S : StorageBackend} {Cfg : Type} {kCfg :
       (fun j => by simp [ixW, envW, appendWords_castAdd, appendWords_natAdd])
       (fun j => by simp [ixW, envW, eN, appendWords_castAdd, appendWords_natAdd]))
       (fun j => by simp [ixW, envW, eN, appendWords_natAdd])
-  let ixI : Fin ((((kCfg + 4) + WordEncoding.width ℕ) + WordEncoding.width ℕ) +
-      WordEncoding.width Unit) := Fin.castAdd _ (Fin.castAdd _ (Fin.natAdd (kCfg + 4) 0))
-  have hP0 := RealizesBounded.pure₀ (B := .exact)
-    (appendWords envW (WordEncoding.encode (α := Unit))) eN
-    (fun ((((_, _), i), _), (_ : Unit)) => i + 1) (fun _ v => v ixI + 1) (P := fun _ => True)
-    (bound := fun v => v ixI + 1) (need := fun w v => Fits w (v ixI + 1))
-    (fun _ _ => by simp [eN, WordEncoding.encode, ixI, envW, appendWords_castAdd,
-      appendWords_natAdd])
-    (fun _ => .add (.proj ixI fun _ _ => Nat.le_succ _) (.const 1 fun _ _ => Nat.le_add_left _ _)
-      fun _ _ => le_rfl) fun _ _ _ _ h => h
-  refine (c.realizes_step.bind₀ (hW.bind₀ hP0)).consequence_valid ?_
-  intro w ⟨⟨cfg, L⟩, i⟩ s hwords hwf _ ⟨rfl, hv, hi, hpref⟩
+  refine (c.realizes_step.bind₀ hW).consequence_valid ?_
+  intro w ⟨⟨cfg, L⟩, i⟩ s _ hwf _ ⟨rfl, hv, hi, hpref⟩
   obtain ⟨hok, hnum, hbits⟩ := c.valid_ok hv
   obtain ⟨hfr₁, _, hres₁, _⟩ :=
     (framedTriple_iff_realization.mp (c.triple_step hwf hv hi hpref)).2.2.2
-  have hw1 := hwords (Fin.castAdd (WordEncoding.width ℕ) (Fin.natAdd kCfg 1))
-  rw [appendWords_castAdd, appendWords_natAdd] at hw1
-  refine ⟨⟨rfl, hv, hi, hpref⟩,
-    ⟨rfl, hfr₁.symm ▸ hok, hnum ▸ hi, hres₁ ▸ hbits ▸ c.spec_lt hv hi⟩, trivial, ?_⟩
-  simpa [Fits, ixI, envW, appendWords_castAdd, appendWords_natAdd, eN, WordEncoding.encode,
-    tableLayoutWords_coord_1] using (hnum ▸ hi : i + 1 ≤ L.numEntries).trans_lt hw1
+  exact ⟨⟨rfl, hv, hi, hpref⟩,
+    ⟨rfl, hfr₁.symm ▸ hok, hnum ▸ hi, hres₁ ▸ hbits ▸ c.spec_lt hv hi⟩⟩
 
 private theorem ofStep_realizes_init {S : StorageBackend} {Cfg : Type} {kCfg : ℕ}
     {cfgEnc : Cfg ↪ (Fin kCfg → ℕ)} {numEntries entryBits stepCost : Cfg → ℕ}
     {spec : Cfg → ℕ → ℕ} {valid : Cfg → TableLayout → ℕ → Prop}
     (c : StepContract S cfgEnc numEntries entryBits stepCost spec valid) :
-    RealizesBounded .exact (fun p : Cfg × TableLayout => do
-        let _ ← iterate (stepWriteBody S c.stepProg) p p.2.numEntries 0
-        pure ())
+    RealizesBounded .exact
+      (fun p : Cfg × TableLayout => forRangeProg (stepWriteBody S c.stepProg) p p.2.numEntries)
       (appendWords cfgEnc tableLayoutWords) (WordEncoding.encode (α := Unit))
       (fun w (cfg, L) s => L.wordWidth = w ∧ valid cfg L s.frontier) (fun _ _ => 0) := by
-  let eN := WordEncoding.encode (α := ℕ)
-  let env := appendWords cfgEnc tableLayoutWords
-  have hloop := RealizesBounded.iterate₀ env eN (stepWriteBody_realizes c)
-    fun ⟨⟨cfg, L⟩, i⟩ s => by
-      dsimp only [stepWriteBody]
-      exact one_le_memoryCost_bind_right fun _ t =>
-        one_le_memoryCost_bind_left (c.one_le_writeMem ((L, i), _) t)
-  have hStage0 := RealizesBounded.pure₀ (B := .exact) env eN (fun _ : Cfg × TableLayout => 0)
-    (fun _ _ => 0) (P := fun _ => True) (bound := fun _ => 0) (need := fun w _ => Fits w 0)
-    (fun _ _ => rfl) (fun _ => .const 0 fun _ _ => le_rfl) fun _ _ _ _ h => h
-  let ixL : Fin (((kCfg + 4) + WordEncoding.width ℕ) + 1) →
-      Fin ((kCfg + 4) + WordEncoding.width ℕ) :=
-    Fin.addCases (fun j => j) (fun _ => Fin.castAdd _ (Fin.natAdd kCfg 1))
-  have hLoop := hloop.reindex (fun (d : (Cfg × TableLayout) × ℕ) => (d, d.1.2.numEntries))
-    (appendWords env eN) ixL fun d => Fin.addCases
-      (fun j => by simp [ixL, appendWords, Fin.appendEquiv]) fun j => by
-        change appendWords (appendWords env eN) eN (d, d.1.2.numEntries) _ = _
-        simp [ixL, appendWords_natAdd, appendWords_castAdd, eN, WordEncoding.encode, env,
-          tableLayoutWords_coord_1]
-  have hDone := RealizesBounded.pure₀_sup (B := .exact) (appendWords (appendWords env eN) eN)
-    (WordEncoding.encode (α := Unit)) (fun _ : ((Cfg × TableLayout) × ℕ) × ℕ => ())
-    (fun j => j.elim0) (fun _ j => j.elim0) fun j => j.elim0
-  refine (hStage0.bind₀ (hLoop.bind₀ hDone)).consequence_valid ?_
-  intro w ⟨cfg, L⟩ s _ hwf _ ⟨rfl, hv⟩
-  refine ⟨⟨trivial, fits_zero L.wordWidth⟩, ?_, trivial⟩
+  let instCfg : WordEncoding Cfg := ⟨kCfg, cfgEnc⟩
+  let instLay : WordEncoding TableLayout := ⟨4, tableLayoutWords⟩
+  have hloop := realizesBounded_forRangeProg (Env := Cfg × TableLayout) (stepWriteBody_realizes c)
+    fun ⟨⟨_, L⟩, i⟩ s => one_le_memoryCost_bind_right fun _ t => c.one_le_writeMem ((L, i), _) t
+  let ixL : Fin ((kCfg + 4) + 1) → Fin (kCfg + 4) :=
+    Fin.addCases id (fun _ => Fin.natAdd kCfg 1)
+  have hLoop := hloop.reindex (fun p : Cfg × TableLayout => (p, p.2.numEntries))
+    (appendWords cfgEnc tableLayoutWords) ixL fun _ => Fin.addCases
+      (fun j => by simp [ixL, WordEncoding.encode, WordEncoding.width, appendWords, instCfg,
+        instLay])
+      (fun j => by simp [ixL, WordEncoding.encode, WordEncoding.width, appendWords, instCfg,
+        instLay, tableLayoutWords_coord_1])
+  refine hLoop.consequence_valid fun w ⟨cfg, L⟩ s _ hwf _ ⟨rfl, hv⟩ => ?_
   rw [(c.valid_ok hv).2.1]
   exact (stepWriteLoop_framed c hwf hv).1
 
@@ -401,16 +376,10 @@ def Tabulatable.ofStep (S : StorageBackend) {Cfg : Type} {kCfg : ℕ}
     ⟨valid_ok, spec_lt, stepProg, one_le_writeMem, realizes_step, triple_step⟩
   { valid_ok := valid_ok
     spec_lt := spec_lt
-    initProg := fun p => do
-      let _ ← iterate (stepWriteBody S stepProg) p p.2.numEntries 0
-      pure ()
+    initProg := fun p => forRangeProg (stepWriteBody S stepProg) p p.2.numEntries
     realizes_init := ofStep_realizes_init c
     triple_init := fun {cfg L s} hwf hv => by
-      have hnum := (valid_ok hv).2.1
-      obtain ⟨_, t, -, -, hl, -, -, hfr, hwft, hrep⟩ := (stepWriteLoop_framed c hwf hv).2.exists_eq
-      rw [← hnum] at hl
-      framed_triple
-      simp [hnum] }
+      simpa only [(valid_ok hv).2.1] using (stepWriteLoop_framed c hwf hv).2 }
 
 end
 
