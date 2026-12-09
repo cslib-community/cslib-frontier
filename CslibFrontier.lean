@@ -429,6 +429,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSu
 public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbits
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Choose
+public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRamanujan
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Crypto.Protocols.PIR.Interactive
@@ -6469,6 +6470,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Prefix
 public import CslibFrontier.Computability.Circuit.Encoding.MapOp
 public import CslibFrontier.Computability.Complexity.Classes.WPP
+public import CslibFrontier.Foundations.Geometry.MetricCones.SchoenbergExponentsAndHypermetricStaircase
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Core
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
@@ -11696,6 +11698,7 @@ public import CslibFrontier.GameTheory.Polymatrix.CorrelationSharpness
 public import CslibFrontier.Foundations.BooleanAnalysis.Hadamard
 public import CslibFrontier.Crypto.Computational.MAC.Counter
 public import CslibFrontier.Computability.Interactive.StatementMap
+public import CslibFrontier.Computability.BranchingProgram.AffinePlaneAndBCHReadK
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.PolyTime
 public import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
 public import CslibFrontier.Foundations.Combinatorics.Expander.HittingProduct
