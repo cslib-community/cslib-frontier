@@ -957,6 +957,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtoc
 public import CslibFrontier.Crypto.Computational.SchnorrGuessing
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
 public import CslibFrontier.Logics.Propositional.CNF.Compact.Relabel
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.ArthurMerlin
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointPower
 public import CslibFrontier.Computability.Complexity.Classes.Promise.SelfReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
