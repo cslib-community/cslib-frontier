@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Sigma.OneHot
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.MonomialExtension
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Sum
 

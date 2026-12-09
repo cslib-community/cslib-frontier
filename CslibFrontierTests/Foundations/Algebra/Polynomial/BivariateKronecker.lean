@@ -6,7 +6,7 @@ Authors: lean-canny contributors, Erik Demaine
 
 module
 
-import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
+import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 
 open Polynomial
 

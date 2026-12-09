@@ -9,7 +9,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQ
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure

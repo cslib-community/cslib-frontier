@@ -28,15 +28,14 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEv
 import CslibFrontier.Computability.Complexity.RealAlgebraic.RelativeWordCriterion
 import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
-import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DegreePieceSeparation
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchCutoff
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateCriticalLimit
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalMinimumValue
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeFiberSeparation
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.RelativeValueSection
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Order.Filter.AtTopBot.Ring
 import Mathlib.Tactic.NormNum

@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
+public import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJacobianAndBMS
 
 /-!
-# Tests for `CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful`
+# Tests for `CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJacobianAndBMS`
 
 Concrete instances exercising exact and bounded BMS faithfulness transfer (including an infinite
 index type).

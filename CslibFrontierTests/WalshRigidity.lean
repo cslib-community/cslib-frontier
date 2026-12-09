@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Shengye Tao
 module
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigidity
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshCounts
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 
 /-! Application tests with a nontrivial rank cutoff and different total and row budgets. -/
 

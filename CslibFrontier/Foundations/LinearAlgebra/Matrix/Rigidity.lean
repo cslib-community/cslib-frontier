@@ -1,14 +1,21 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Shengye Tao. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Shengye Tao
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+public import Mathlib.Data.Fintype.Powerset
+public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Diagonal
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -52,9 +59,15 @@ rank down to `r`, so `A.rigidity r ≤ (|m| - r) (|n| - r)` (`Matrix.rigidity_le
 * `Matrix.rank_sub_diffCount_le_rank`, `Matrix.rank_sub_le_rigidity`: each change lowers the rank
   by at most one, so every matrix needs at least `rank A - r` changes.
 * `Matrix.rigidity_one`: the identity matrix of size `n` has rigidity `n - r`.
+* `Cslib.card_off_band_row`, `Cslib.card_off_band_pair`: exact finite tail counts for Boolean
+  support overlaps off an interpolation band.
+* `Cslib.exists_low_rank_eq_walsh_on_band`: low-rank matrix agreeing with Walsh–Hadamard signs
+  on `t` consecutive overlap sizes ([AlmanWilliams2017], Lemmas 3.1–3.2).
 
 ## References
 
+* [J. Alman and R. Williams, *Probabilistic Rank and Matrix Rigidity*,
+  Lemmas 3.1–3.2][AlmanWilliams2017]
 * [S. V. Lokam, *Complexity Lower Bounds using Linear Algebra*][Lokam2009], Definition 2.1 and
   §2.1, p. 11
 * [L. G. Valiant, *Graph-theoretic arguments in low-level complexity*][Valiant1977]
@@ -301,3 +314,128 @@ theorem rigidity_one (r : ℕ) : (1 : Matrix n n K).rigidity r = Fintype.card n 
 end One
 
 end Matrix
+
+namespace Cslib
+
+section WalshBand
+
+open Finset
+
+/-- Group a weight-dependent sum over all subsets by size. -/
+private theorem sum_by_size {α : Type*} (x : Finset α) (f : ℕ → ℕ) :
+    ∑ s ∈ x.powerset, f s.card = ∑ j ∈ range (x.card + 1), x.card.choose j * f j := by
+  rw [sum_powerset]
+  simp [sum_powersetCard]
+
+/-- Split a Boolean column into its supports inside and outside a fixed row. -/
+private theorem sum_split {n : ℕ} (x : Finset (Fin n)) (f : ℕ → ℕ → ℕ) :
+    ∑ y : Finset (Fin n), f (x ∩ y).card y.card =
+      ∑ s ∈ x.powerset, ∑ q ∈ xᶜ.powerset, f s.card (s.card + q.card) := by
+  classical
+  rw [← sum_product']
+  refine sum_nbij' (fun y => (x ∩ y, xᶜ ∩ y)) (fun p => p.1 ∪ p.2) ?_ (by simp) ?_ ?_ ?_
+  · simp
+  · intro y _
+    ext i; by_cases h : i ∈ x <;> simp [h]
+  · rintro ⟨s, q⟩ h
+    obtain ⟨hs, hq⟩ : s ⊆ x ∧ q ⊆ xᶜ := by simpa using h
+    exact Prod.ext (ext fun i => by simp only [mem_inter, mem_union]; grind [mem_compl])
+      (ext fun i => by simp only [mem_inter, mem_union]; grind [mem_compl])
+  · intro y _
+    have hd : Disjoint (x ∩ y) (xᶜ ∩ y) :=
+      disjoint_compl_right.mono inter_subset_left inter_subset_left
+    have hu : (x ∩ y) ∪ (xᶜ ∩ y) = y := by ext i; by_cases h : i ∈ x <;> simp [h]
+    rw [← card_union_of_disjoint hd, hu]
+
+/-- Count central-weight columns whose overlap with a given row misses the interpolation band. -/
+theorem card_off_band_row (n lo hi k t : ℕ) (x : Finset (Fin n)) :
+    (univ.filter fun y : Finset (Fin n) => lo ≤ y.card ∧ y.card ≤ hi ∧
+      ((x ∩ y).card < k ∨ k + t ≤ (x ∩ y).card)).card =
+    let a := x.card
+    ∑ j ∈ Finset.range (a + 1), ∑ b ∈ Finset.range (n - a + 1),
+      if lo ≤ j + b ∧ j + b ≤ hi ∧ (j < k ∨ k + t ≤ j)
+      then a.choose j * (n - a).choose b else 0 := by
+  classical
+  let f (j w : ℕ) := if lo ≤ w ∧ w ≤ hi ∧ (j < k ∨ k + t ≤ j) then 1 else 0
+  calc
+    _ = ∑ y : Finset (Fin n), f (x ∩ y).card y.card := by simp [f]
+    _ = _ := sum_split x f
+    _ = _ := by
+      rw [sum_by_size x (fun j => ∑ q ∈ xᶜ.powerset, f j (j + q.card))]
+      apply sum_congr rfl
+      intro j _
+      rw [sum_by_size xᶜ (fun b => f j (j + b)), card_compl, Fintype.card_fin, mul_sum]
+      apply sum_congr rfl
+      intro b _
+      simp [f, mul_ite]
+
+/-- Count ordered off-band pairs whose row and column both have central weight. -/
+theorem card_off_band_pair (n lo hi k t : ℕ) :
+    (univ.filter fun p : Finset (Fin n) × Finset (Fin n) =>
+      lo ≤ p.1.card ∧ p.1.card ≤ hi ∧ lo ≤ p.2.card ∧ p.2.card ≤ hi ∧
+      ((p.1 ∩ p.2).card < k ∨ k + t ≤ (p.1 ∩ p.2).card)).card =
+    ∑ a ∈ range (n + 1), if lo ≤ a ∧ a ≤ hi then
+      n.choose a * (∑ j ∈ range (a + 1), ∑ b ∈ range (n - a + 1),
+        if lo ≤ j + b ∧ j + b ≤ hi ∧ (j < k ∨ k + t ≤ j)
+        then a.choose j * (n - a).choose b else 0)
+    else 0 := by
+  classical
+  let row (a : ℕ) := ∑ j ∈ Finset.range (a + 1), ∑ b ∈ Finset.range (n - a + 1),
+      if lo ≤ j + b ∧ j + b ≤ hi ∧ (j < k ∨ k + t ≤ j)
+      then a.choose j * (n - a).choose b else 0
+  let weight (a : ℕ) := if lo ≤ a ∧ a ≤ hi then row a else 0
+  calc
+    _ = ∑ x : Finset (Fin n), ∑ y : Finset (Fin n),
+        (if lo ≤ x.card ∧ x.card ≤ hi ∧ lo ≤ y.card ∧ y.card ≤ hi ∧
+          ((x ∩ y).card < k ∨ k + t ≤ (x ∩ y).card) then 1 else 0) := by
+      rw [← sum_product']
+      simp
+    _ = ∑ x : Finset (Fin n), weight x.card := by
+      apply sum_congr rfl
+      intro x _
+      by_cases h : lo ≤ x.card ∧ x.card ≤ hi
+      · simpa [weight, h, h.1, h.2, row, ← sum_filter] using card_off_band_row n lo hi k t x
+      · simp only [weight, ← and_assoc, h, false_and, ↓reduceIte, sum_const_zero]
+    _ = _ := by
+      have h := sum_by_size (univ : Finset (Fin n)) weight
+      simpa [weight, row, mul_ite] using h
+
+/-- The j-subsets contributing a given coefficient are precisely the j-subsets of z. -/
+private theorem sum_subset_coeff {K : Type*} [Field K] {n : ℕ}
+    (z : Finset (Fin n)) (j : ℕ) (c : K) :
+    (∑ s : {s : Finset (Fin n) // s.card = j}, if s.val ⊆ z then c else 0) =
+      c * (z.card.choose j : K) := by
+  rw [← sum_subtype (univ.powersetCard j) (fun _ => mem_powersetCard_univ)
+    (fun s => if s ⊆ z then c else 0), ← Finset.sum_filter]
+  have h : ((univ : Finset (Fin n)).powersetCard j).filter (· ⊆ z) = z.powersetCard j := by
+    ext s; simp [and_comm]
+  simp [h, nsmul_eq_mul, mul_comm]
+
+/-- Finite interpolation step toward [Alman and Williams, Lemma 3.1][AlmanWilliams2017].
+Over every field, the Walsh–Hadamard signs on `t` consecutive overlap sizes agree with
+a matrix of rank at most the number of squarefree monomials of degree below `t`. -/
+theorem exists_low_rank_eq_walsh_on_band (K : Type*) [Field K] (n k t : ℕ) :
+    ∃ A : Matrix (Finset (Fin n)) (Finset (Fin n)) K,
+      A.rank ≤ ∑ j : Fin t, n.choose j ∧ ∀ x y, k ≤ (x ∩ y).card →
+        (x ∩ y).card < k + t → A x y = (-1 : K) ^ (x ∩ y).card := by
+  classical
+  obtain ⟨a, ha⟩ := exists_choose_interpolant k t (fun w => (-1 : ℤ) ^ w)
+  let I := (j : Fin t) × {s : Finset (Fin n) // s.card = j.val}
+  let L : Matrix (Finset (Fin n)) I K := fun x ⟨j, s⟩ => if s.val ⊆ x then (a j : K) else 0
+  let R : Matrix I (Finset (Fin n)) K := fun ⟨_, s⟩ y => if s.val ⊆ y then 1 else 0
+  refine ⟨L * R, ?_, ?_⟩
+  · apply (Matrix.rank_mul_le_left L R).trans
+    apply L.rank_le_card_width.trans
+    simp [I, Fintype.card_sigma]
+  · intro x y lo hi
+    rw [Matrix.mul_apply, Fintype.sum_sigma]
+    have product (j : Fin t) (s : {s : Finset (Fin n) // s.card = j.val}) :
+        L x ⟨j, s⟩ * R ⟨j, s⟩ y = if s.val ⊆ x ∩ y then (a j : K) else 0 := by
+      by_cases hx : s.val ⊆ x <;> by_cases hy : s.val ⊆ y <;>
+        simp [L, R, hx, hy, subset_inter_iff]
+    simp_rw [product, sum_subset_coeff]
+    exact_mod_cast congrArg (Int.cast : ℤ → K) (ha (x ∩ y).card lo hi)
+
+end WalshBand
+
+end Cslib

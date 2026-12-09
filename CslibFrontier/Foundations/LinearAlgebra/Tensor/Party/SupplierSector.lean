@@ -7,13 +7,18 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Multilinear
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Basic
+public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.ExteriorAlgebra.Basis
+public import Mathlib.LinearAlgebra.Multilinear.Basic
 public import Mathlib.LinearAlgebra.Pi
 public import Mathlib.Order.Antisymmetrization
 
 /-!
-# Exterior sectors for a list of supplier spaces
+# Coordinate tensors of multilinear forms and exterior sectors for supplier spaces
+
+Evaluating a multilinear form on lists of local vectors gives a party tensor (`multilinearTensor`),
+and expanding in local bases restricts the coordinate tensor (`multilinearTensor_le_basis`).
 
 Map each fixed-degree exterior power into a common exterior algebra, multiply in supplier
 order, project to degree `finrank K E`, and apply a volume form. This degree is the top degree
@@ -27,6 +32,8 @@ allows linear maps and inclusions of their images to represent the same sector
 
 ## Main results
 
+* `Cslib.PartyTensor.multilinearTensor_le_basis`: evaluating on local lists restricts the basis
+  coordinate tensor.
 * `Cslib.PartyTensor.exteriorSectorTensor_comp_le`: precomposing the supplier maps restricts the
   sector tensor.
 * `Cslib.PartyTensor.exteriorSectorTensor_equiv_range`: factoring through the ranges gives
@@ -45,6 +52,32 @@ public section
 open Module
 
 namespace Cslib.PartyTensor
+
+section Multilinear
+
+variable {K : Type*} [CommSemiring K]
+
+/-- The coordinate tensor of a multilinear form on lists of local input vectors. -/
+@[expose] def multilinearTensor {ι : Type} {X : ι → Type*} [∀ i, AddCommMonoid (X i)]
+    [∀ i, Module K (X i)] {α : ι → Type} [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)]
+    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) : PartyTensor K ι where
+  Index := α
+  entry x := F fun i => a i (x i)
+
+/-- Evaluating a multilinear form on local lists restricts its tensor in local bases. -/
+theorem multilinearTensor_le_basis {ι : Type} [Fintype ι] [DecidableEq ι] {X : ι → Type*}
+    [∀ i, AddCommMonoid (X i)] [∀ i, Module K (X i)] {α β : ι → Type}
+    [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)] [∀ i, Fintype (β i)] [∀ i, DecidableEq (β i)]
+    (F : MultilinearMap (RingHom.id K) X K) (a : ∀ i, α i → X i) (b : ∀ i, Basis (β i) K (X i)) :
+    multilinearTensor F a ≤ multilinearTensor F (fun i => b i) := by
+  refine ⟨fun i u v => (b i).repr (a i u) v, fun x => ?_⟩
+  change F (fun i => a i (x i)) = ∑ z : ∀ i, β i,
+    (∏ i, (b i).repr (a i (x i)) (z i)) * F (fun i => b i (z i))
+  calc
+    _ = F (fun i => ∑ j, (b i).repr (a i (x i)) j • b i j) := by simp only [Basis.sum_repr]
+    _ = _ := by rw [F.map_sum]; simp only [F.map_smul_univ, RingHom.id_apply, smul_eq_mul]
+
+end Multilinear
 
 variable {K : Type*} [Field K]
 

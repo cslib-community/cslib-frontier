@@ -5,9 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests of CslibFrontier.Foundations.RingTheory.LaurentSeries.Basic)
+-- upstream: local-only (tests of CslibFrontier.Foundations.RingTheory.LaurentSeries)
 
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries.Basic
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries
 import Mathlib.Data.ZMod.Basic
 
 /-! # Unit tests for `Cslib.RingTheory.LaurentSeries` -/

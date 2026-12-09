@@ -7,27 +7,125 @@ module
 -- upstream: candidate (Mathlib, critical equations in pure-power quotients)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.ParameterExclusion
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalParameterExclusion
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueCoeffNorm
+public import Mathlib.Analysis.Complex.Basic
+public import Mathlib.FieldTheory.Separable
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.SeparatedCriticalValues
+import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantSpecialization
+import Mathlib.Analysis.Complex.Polynomial.Basic
+import Mathlib.RingTheory.RootsOfUnity.Complex
 
 /-!
-# Integer specialization of critical values
+# Separability, parameter exclusion, and integer specialization of critical values
+
+At parameter zero, tuples of roots of unity give distinct values of the separated potential,
+proving separability over `ℂ` (`parametricValuePolynomial_at_zero_separable`). Consequently
+the symbolic derivative resultant is nonzero
+(`parametricValuePolynomial_resultant_derivative_ne_zero`), so an explicit power-of-two parameter
+yields a separable real polynomial avoiding the value cutoff
+(`parametricValuePolynomial_at_parameterExclusion`).
 
 Specializing the symbolic critical-value polynomial gives the actual integer quotient
 characteristic polynomial. Its coefficient norm at a power of two is bounded in terms of
 the input coefficient-norm exponent and the exponent of that power. At the parameter chosen
-from the symbolic norm bound, its real image is separable and avoids the value cutoff.
+from the symbolic norm bound, its real image is separable and avoids the value cutoff
+(`valuePolynomial_at_integerParameterExclusion`).
 
-Adapted from `BoundedCriticalFeasibility` and `IntegerCriticalSpecialization` in lean-canny
-at `970f28a5ecefc1327402ade16c068aa4b1b2c183`. This uses the arbitrary-ring specialization
-identity for the actual quotient and the coefficient-dependent parameter-degree estimate.
+Adapted from `InitialCriticalSeparable`, `ParametricCriticalSpecialization`,
+`ParametricCriticalDiscriminant`, `LargeSpecializationBounds`, `BoundedCriticalFeasibility`,
+and `IntegerCriticalSpecialization` in lean-canny at `970f28a5ecefc1327402ade16c068aa4b1b2c183`.
+This uses the arbitrary-ring specialization identity for the actual quotient and the
+coefficient-dependent parameter-degree estimate.
 -/
 
 public section
 
 namespace MvPolynomial.CriticalSystem
+
+section InitialSeparability
+
+open PurePower
+
+/-- The symbolic critical-value characteristic polynomial specializes at zero to a
+separable complex polynomial. -/
+theorem parametricValuePolynomial_at_zero_separable {n ell : ℕ} (hell : 1 ≤ ell)
+    (F : MvPolynomial (Fin n) ℤ) (hF : F.totalDegree ≤ ell) :
+    ((parametricValuePolynomial hell F hF).map
+      (Polynomial.eval₂RingHom (Int.castRingHom ℂ) 0)).Separable := by
+  classical
+  rw [parametricValuePolynomial_map_eval₂]
+  let a (i : Fin n) : ℂ := separatedCenters ell i
+  let G := F.map (Int.castRingHom ℂ)
+  have hG : G.totalDegree ≤ ell := (totalDegree_map_le _ F).trans hF
+  let r := criticalLower ell a 0 G
+  let q := valuePolynomial hell a 0 G hG
+  change q.Separable
+  let ζ := Complex.exp (2 * Real.pi * Complex.I / ell)
+  have hζ : IsPrimitiveRoot ζ ell := Complex.isPrimitiveRoot_exp ell (by omega)
+  let z (b : NormalIndex n ell) (i : Fin n) := ζ ^ (b i).val
+  let x (b : NormalIndex n ell) (i : Fin n) := a i * z b i
+  let v (b : NormalIndex n ell) := eval (x b) (potentialPolynomial ell a)
+  have hz (b : NormalIndex n ell) (i : Fin n) : z b i ^ ell = 1 := by
+    rw [show z b i = ζ ^ (b i).val from rfl, pow_right_comm, hζ.pow_eq_one, one_pow]
+  have hv : Function.Injective v := by
+    intro b c hbc
+    have heq := eq_of_eval_potentialPolynomial_eq_of_pow_eq_one hell (hz b) (hz c) hbc
+    exact funext fun i => Fin.ext (hζ.pow_inj (b i).isLt (c i).isLt (congrFun heq i))
+  have hroot (b : NormalIndex n ell) : q.IsRoot (v b) := by
+    simpa [q, valuePolynomial, v, deformedPolynomial, aeval_eq_eval] using
+      isRoot_charpoly_multiplicationMatrix_of_aeval_eq hell r
+        (criticalLower_degree ell hell a 0 G hG) (deformedPolynomial ell a 0 G) (x b) fun i => by
+          simp [r, criticalLower, x, mul_pow, hz]
+  have hq : q ≠ 0 := (valuePolynomial_monic hell a 0 G hG).ne_zero
+  have hle : q.natDegree ≤ q.roots.toFinset.card := by
+    simpa [q, valuePolynomial_natDegree, NormalIndex, Finset.card_image_of_injective _ hv] using
+      Finset.card_le_card (s := Finset.univ.image v) fun _ hx => by
+        obtain ⟨b, -, rfl⟩ := Finset.mem_image.mp hx
+        exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hq).mpr (hroot b))
+  apply (Polynomial.nodup_roots_iff_of_splits hq (IsAlgClosed.splits q)).mp
+  exact Multiset.toFinset_card_eq_card_iff_nodup.mp
+    (le_antisymm (Multiset.toFinset_card_le q.roots) ((Polynomial.card_roots' q).trans hle))
+
+end InitialSeparability
+
+/-- The symbolic derivative resultant is nonzero because the specialization at zero is
+separable over the complex numbers. -/
+theorem parametricValuePolynomial_resultant_derivative_ne_zero {n ell : ℕ} (hell : 1 ≤ ell)
+    (F : MvPolynomial (Fin n) ℤ) (hF : F.totalDegree ≤ ell) :
+    let q := parametricValuePolynomial hell F hF
+    q.resultant q.derivative ≠ 0 := by
+  intro q
+  let φ := Polynomial.eval₂RingHom (Int.castRingHom ℂ) 0
+  have hm : q.Monic := parametricValuePolynomial_monic hell F hF
+  have hn := (hm.separable_map_iff_resultant_derivative_ne_zero φ).mp
+    (parametricValuePolynomial_at_zero_separable hell F hF)
+  intro h
+  exact hn (by rw [h, map_zero])
+
+/-- From a logarithmic norm bound, choose a parameter at which the actual critical-value
+polynomial specializes to a separable polynomial with no root at the chosen value cutoff. -/
+theorem parametricValuePolynomial_at_parameterExclusion {n ell H : ℕ} (hell : 1 ≤ ell)
+    (F : MvPolynomial (Fin n) ℤ) (hF : F.totalDegree ≤ ell)
+    (hH : (parametricValuePolynomial hell F hF).bivariateCoeffNorm1 ≤ 2 ^ H) :
+    let q := parametricValuePolynomial hell F hF
+    let a : ℤ := 2 ^ (H + 1)
+    let u : ℝ := 2 ^ Polynomial.parameterExclusionExponent (ell ^ n) H
+    let q' := q.map (Polynomial.eval₂RingHom (Int.castRingHom ℝ) u)
+    q'.Separable ∧ q'.eval (a : ℝ) ≠ 0 := by
+  intro q a u q'
+  let φ := Polynomial.eval₂RingHom (Int.castRingHom ℝ) u
+  have hm : q.Monic := parametricValuePolynomial_monic hell F hF
+  have hd : q.natDegree ≤ ell ^ n := (parametricValuePolynomial_natDegree hell F hF).le
+  have ⟨hvalue, hres⟩ := Polynomial.eval₂_ne_zero_at_parameterExclusion hm.ne_zero
+    (parametricValuePolynomial_resultant_derivative_ne_zero hell F hF) hd hH
+  refine ⟨(hm.separable_map_iff_resultant_derivative_ne_zero φ).mpr hres, ?_⟩
+  have ha : φ (Polynomial.C a) = (a : ℝ) := Polynomial.eval₂_C _ _
+  change (q.map φ).eval (a : ℝ) ≠ 0
+  rw [← ha, Polynomial.eval_map, Polynomial.eval₂_at_apply]
+  exact hvalue
 
 /-- The power-of-two parameter exponent derived from arity, pure-power degree, and an input
 coefficient-norm bound of `2 ^ b`. -/

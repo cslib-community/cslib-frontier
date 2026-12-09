@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.CubePoints
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.UnitExponent
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixMultiplication
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Fan
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 import Mathlib.Analysis.Normed.Affine.AddTorsor

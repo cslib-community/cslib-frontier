@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.OfFn
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteExponential
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
-import CslibFrontier.Foundations.RingTheory.Derivation.Determinant
+import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 import Mathlib.Algebra.Polynomial.Derivation
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Tactic.Ring

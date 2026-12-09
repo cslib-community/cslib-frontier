@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshBand
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshCounts
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # Finite non-rigidity of Sylvester–Hadamard matrices

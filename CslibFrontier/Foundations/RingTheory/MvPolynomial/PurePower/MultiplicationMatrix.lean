@@ -8,32 +8,38 @@ module
 -- upstream: candidate (Mathlib, pure-power polynomial quotients and multiplication matrices)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Trace
+public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residue
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
+public import Mathlib.RingTheory.Trace.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.LinearAlgebra.MultiplicationCharacter
+import CslibFrontier.Foundations.RingTheory.Trace.Reproducing
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Charpoly.ToMatrix
 
 /-!
-# Multiplication matrices in the normal-monomial basis
+# Jacobians, traces, and multiplication matrices in pure-power quotients
 
-`multiplicationMatrix` represents multiplication in the actual pure-power quotient, using its
-proved normal-monomial basis indexed by `Fin n → Fin ell`. Its entries commute with
-coefficient maps (`multiplicationMatrix_map`). Its power traces are finite residues
-against the Jacobian polynomial (`multiplicationMatrix_trace_pow`). Applying any coefficient
-homomorphism to the matrix gives the corresponding specialized residue formula
-(`multiplicationMatrix_map_trace_pow`), without constructing a specialized basis or requiring
-injectivity or simple roots. The coefficient rings are arbitrary commutative rings.
-Evaluating the relations at a common zero yields a characteristic root by Cayley–Hamilton.
-Conversely, every simple characteristic root over a field is attained at a common zero
-over that same field.
+`jacobian ell r` is the determinant of the derivatives of the actual relations `X i ^ ell - r i`;
+it commutes with coefficient specialization (`jacobian_map`). Using the proved normal-monomial
+basis and normalized polynomial reproducing kernel from `Residue`, `trace_eq_residue` computes
+the trace of multiplication by `v` in `QuotientAlgebra (d + 1) r` as the finite residue of `v`
+times `jacobian (d + 1) r`.
+
+`multiplicationMatrix` represents multiplication in the pure-power quotient in the proved
+normal-monomial basis indexed by `Fin n → Fin ell`. Its entries commute with coefficient maps
+(`multiplicationMatrix_map`), and its power traces are finite residues against the Jacobian
+(`multiplicationMatrix_trace_pow`, `multiplicationMatrix_map_trace_pow`), without constructing a
+specialized basis or requiring injectivity or simple roots. The coefficient rings are arbitrary
+commutative rings. Evaluating the relations at a common zero yields a characteristic root by
+Cayley–Hamilton; conversely, every simple characteristic root over a field is attained at a
+common zero over that same field.
 
 The matrix is a mathematical specification; it is not expanded machine input. This module
-asserts no complexity bound. The construction and identities are adapted from
-[normal-basis multiplication matrices](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/QuotientMultiplicationMatrix.lean)
-and
-[trace specialization](https://github.com/edemaine/lean-canny/blob/970f28a5ecefc1327402ade16c068aa4b1b2c183/LeanCanny/CountingHierarchy/QuotientTraceSpecialization.lean)
-in lean-canny. The characteristic-root argument is adapted from `QuotientEvaluation` at
-the same revision.
+asserts no complexity bound. Adapted from `PurePowerTrace`, `QuotientMultiplicationMatrix`,
+`QuotientTraceSpecialization`, and `QuotientEvaluation` in lean-canny at
+`970f28a5ecefc1327402ade16c068aa4b1b2c183`.
 -/
 
 public section
@@ -41,6 +47,93 @@ public section
 namespace MvPolynomial.PurePower
 
 variable {S T : Type*} [CommRing S] [CommRing T] {n ell : ℕ}
+
+/-- The Jacobian determinant of the relations `X i ^ ell - r i`. -/
+@[expose] noncomputable def jacobian (ell : ℕ)
+    (r : Fin n → MvPolynomial (Fin n) S) : MvPolynomial (Fin n) S :=
+  Matrix.det (Matrix.of (fun i j => pderiv j (X i ^ ell - r i)))
+
+/-- Differentiating and taking the Jacobian determinant commute with coefficient maps. -/
+theorem jacobian_map (φ : S →+* T) (ell : ℕ) (r : Fin n → MvPolynomial (Fin n) S) :
+    (jacobian ell r).map φ = jacobian ell (fun i => (r i).map φ) := by
+  unfold jacobian
+  rw [(MvPolynomial.map φ).map_det]
+  congr 1
+  apply Matrix.ext
+  intro i j
+  change (pderiv j (X i ^ ell - r i)).map φ = _
+  rw [← pderiv_map]
+  simp only [map_sub, map_pow, map_X, Matrix.of_apply]
+
+/-- Lower relations of degree at most `d` give a Jacobian of degree at most `n * d`. -/
+theorem totalDegree_jacobian_le (d : ℕ) (r : Fin n → MvPolynomial (Fin n) S)
+    (hr : ∀ i, (r i).totalDegree ≤ d) :
+    (jacobian (d + 1) r).totalDegree ≤ n * d := by
+  classical
+  have hentry (i j : Fin n) : (pderiv j (X i ^ (d + 1) - r i)).totalDegree ≤ d :=
+    (totalDegree_pderiv_le _ j).trans (Nat.sub_le_of_le_add (by total_degree))
+  total_degree [jacobian, Matrix.det_apply, Matrix.of_apply]
+
+section Trace
+
+open Module
+open scoped BigOperators
+
+/-- In a pure-power quotient, multiplication trace is the finite residue against the Jacobian.
+The degree hypotheses ensure a finite normal-monomial basis; simple roots are not required. -/
+theorem trace_eq_residue (d : ℕ) (hd : 1 ≤ d)
+    (r : Fin n → MvPolynomial (Fin n) S) (hr : ∀ i, (r i).totalDegree ≤ d)
+    (v : MvPolynomial (Fin n) S) :
+    Algebra.trace S (QuotientAlgebra (d + 1) r) (projection (d + 1) r v) =
+      residue (d + 1) r (v * jacobian (d + 1) r) := by
+  let A := QuotientAlgebra (d + 1) r
+  let φ : S →+* A := algebraMap S A
+  let π := projection (d + 1) r
+  let x : Fin n → A := fun i => π (X i)
+  let r' : Fin n → MvPolynomial (Fin n) A := fun i => (r i).map φ
+  have hell : 1 ≤ d + 1 := by omega
+  have hrS (i : Fin n) : (r i).totalDegree < d + 1 := (hr i).trans_lt (Nat.lt_succ_self d)
+  have hrA (i : Fin n) : (r' i).totalDegree ≤ d := (totalDegree_map_le φ (r i)).trans (hr i)
+  have heval (q : MvPolynomial (Fin n) S) : eval x (q.map φ) = π q := by
+    rw [eval_map]
+    exact congrArg (fun f : MvPolynomial (Fin n) S →ₐ[S] A => f q) (aeval_unique π).symm
+  obtain ⟨K, hk, hdiag⟩ := purePower_reproducing_kernel x d hd r' hrA
+    fun i => (heval _).trans (projection_X_pow (d + 1) r i).symm
+  let L := quotientFunctional hell r hrS
+  let m : (Fin n →₀ ℕ) → A := fun e => π (monomial e 1)
+  let c : (Fin n →₀ ℕ) → A := fun e => K.coeff e
+  have hrep (z : A) : ∑ e ∈ K.support, L (m e * z) • c e = z := by
+    obtain ⟨q, rfl⟩ := Ideal.Quotient.mk_surjective z
+    change (∑ e ∈ K.support, L (m e * π q) • c e) = π q
+    have hsum := (residue_kernel_expansion φ hell r hrS K q).symm.trans (hk (q.map φ))
+    rw [heval] at hsum
+    refine (Finset.sum_congr rfl fun e _ => ?_).trans hsum
+    change quotientFunctional hell r hrS
+      (projection (d + 1) r (monomial e 1) * projection (d + 1) r q) • K.coeff e = _
+    rw [← map_mul, quotientFunctional_projection]
+    exact (Algebra.smul_def (residue (d + 1) r (monomial e 1 * q)) (K.coeff e)).trans (mul_comm _ _)
+  have hJac : Matrix.det (Matrix.of (fun i j => eval x (pderiv j (X i ^ (d + 1) - r' i)))) =
+      π (jacobian (d + 1) r) := calc
+    _ = eval x (jacobian (d + 1) r') :=
+      ((eval x).map_det (Matrix.of fun i j => pderiv j (X i ^ (d + 1) - r' i))).symm
+    _ = _ := by rw [← jacobian_map φ (d + 1) r, heval]
+  have heuler : (∑ e ∈ K.support, c e * m e) = π (jacobian (d + 1) r) := by
+    calc
+      _ = eval x K := by
+        conv_rhs => rw [K.as_sum]
+        rw [map_sum]
+        refine Finset.sum_congr rfl fun e _ => ?_
+        simp [c, m, ← heval, eval_monomial]
+      _ = _ := hdiag.trans hJac
+  let b : Basis (NormalIndex n (d + 1)) S A := normalBasis hell r hrS
+  let : Module.Free S A := Module.Free.of_basis b
+  let : Module.Finite S A := Module.Finite.of_basis b
+  calc
+    _ = L (π v * ∑ e ∈ K.support, c e * m e) :=
+      Algebra.trace_eq_of_reproducing L K.support c m hrep (π v)
+    _ = _ := by rw [heuler, ← map_mul, quotientFunctional_projection]
+
+end Trace
 
 open Classical in
 /-- Multiplication in the proved normal-monomial basis, as an algebra homomorphism. -/

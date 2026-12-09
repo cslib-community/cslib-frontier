@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger, Shengye Tao
 
 module
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshBand
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 import Mathlib.Algebra.Field.ZMod
 
 /-! Checked instances for Walsh sign agreement and rank on a band of overlaps. -/

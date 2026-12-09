@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledDegreePiece
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.RelativeValueSection
+public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValueParameterDegree
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 
 /-!
