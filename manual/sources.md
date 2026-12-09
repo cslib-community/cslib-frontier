@@ -1025,7 +1025,7 @@ The manual attributes to this paper only the package calculus: packages composed
 
 Robert Beals, Harry Buhrman, Richard Cleve, Michele Mosca, and Ronald de Wolf.
 "Quantum Lower Bounds by Polynomials."
-*Journal of the ACM* 48(4), 778–797, 2001 (bibliography key `BealsBuhrmanCleveMoscaDeWolf2001`). https://doi.org/10.1145/502090.502097 ; preprint arXiv:quant-ph/9802049 https://arxiv.org/pdf/quant-ph/9802049.pdf . Checked firsthand on 2026-12-07 UTC against `arXiv:quant-ph/9802049` (SHA-256 `afec116657493976b70df7dcb8b174c8c0be55a9337d9e035afd5f1fc4d9cd4c`): Section 3 Lemma 3.2 (p. 3), Section 4.1–4.2 Theorems 4.3 and 4.8 and partial functions (pp. 5–7), and Section 5 Corollary 5.5 (p. 8) for polynomial-degree lower bounds and symmetrization on promise domains.
+*Journal of the ACM* 48(4), 778–797, 2001 (bibliography key `BealsBuhrmanCleveMoscaDeWolf2001`). https://doi.org/10.1145/502090.502097 ; preprint arXiv:quant-ph/9802049 https://arxiv.org/pdf/quant-ph/9802049.pdf . Checked firsthand on 2026-12-07 UTC against `arXiv:quant-ph/9802049` (SHA-256 `afec116657493976b70df7dcb8b174c8c0be55a9337d9e035afd5f1fc4d9cd4c`): Section 3 Lemma 3.2 (p. 3) for Minsky–Papert symmetrization used in promise-domain degree lower bounds (unlike BBCMW's bounded partial-function approximate degree, `Promise.lean` leaves approximating polynomials unconstrained off the promise domain, and neither quantum lower bounds nor Corollary 5.5 are formalized there).
 Cited in [Promise.lean](../CslibFrontier/Computability/QueryComplexity/Randomized/Promise.lean).
 
 <a id="bealsnishinotanaka1998"></a>

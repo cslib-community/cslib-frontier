@@ -40,10 +40,13 @@ models:
   `Cslib.QueryComplexity.randomizedComplexityOn_eq_iSup_distributionalComplexityOn`, plus direct
   averaging lower bounds `Cslib.QueryComplexity.lt_randomizedComplexityOn_of_simplex` and
   `Cslib.QueryComplexity.lt_randomizedComplexityOn_of_distributional`.
-* **Promise degree and Minsky–Papert symmetrization**:
-  `Cslib.QueryComplexity.approxDegreeOn` and `Cslib.QueryComplexity.degreeOn`, with the general
-  root-counting symmetrization lower bound `Cslib.QueryComplexity.le_approxDegreeOn_of_layer_alt`
-  via `Cslib.BitString.exists_natDegree_le_eval_eq_layerAverage` [MinskyPapert1969,
+* **Unconstrained off-promise degree and Minsky–Papert symmetrization**:
+  `Cslib.QueryComplexity.approxDegreeOn` and `Cslib.QueryComplexity.degreeOn` minimize degree over
+  multilinear polynomials constrained only on `x ∈ P` (with no off-promise boundedness constraint
+  `-ε ≤ p x ≤ 1 + ε` on `x ∉ P`, unlike the bounded partial-function approximate degree of
+  [BealsBuhrmanCleveMoscaDeWolf2001]), with the root-counting symmetrization lower bound
+  `Cslib.QueryComplexity.le_approxDegreeOn_of_layer_alt` via
+  `Cslib.BitString.exists_natDegree_le_eval_eq_layerAverage` [MinskyPapert1969,
   NisanSzegedy1994, BealsBuhrmanCleveMoscaDeWolf2001].
 
 ## References
@@ -462,15 +465,20 @@ section DegreeOn
 
 variable {n : ℕ} {ε δ : ℝ≥0} {P Q : Set (BitString n)} {f g : BooleanFunction n}
 
-/-- The **approximate degree on a promise domain `P`**: the least degree of a multilinear real
-polynomial approximating `bitVal ℝ ∘ f` within `ε` on every `x ∈ P`. -/
+/-- The **unconstrained off-promise approximate degree on a promise domain `P`**: the least degree
+of a multilinear real polynomial approximating `bitVal ℝ ∘ f` within `ε` on every `x ∈ P`, with
+no boundedness constraint imposed on `p x` for off-promise inputs `x ∉ P` (unlike the standard
+bounded partial-function approximate degree requiring `-ε ≤ p x ≤ 1 + ε` outside `P`; for example,
+on `P = {x | BitString.weight x ≤ 1}`, `∑ i, BitString.bitVal ℝ (x i)` gives unconstrained degree
+`1` for `OR`). -/
 noncomputable def approxDegreeOn {n : ℕ} (ε : ℝ≥0) (P : Set (BitString n))
     (f : BooleanFunction n) : ℕ :=
   sInf {D | ∃ p ∈ BitString.lowDegree ℝ (Fin n) D,
     ∀ x ∈ P, |p x - BitString.bitVal ℝ (f x)| ≤ ε}
 
-/-- The **exact real degree on a promise domain `P`**: the least degree of a multilinear real
-polynomial agreeing with `bitVal ℝ ∘ f` on every `x ∈ P`. -/
+/-- The **unconstrained off-promise exact real degree on a promise domain `P`**: the least degree
+of a multilinear real polynomial agreeing with `bitVal ℝ ∘ f` on every `x ∈ P`, with no
+boundedness constraint imposed on `p x` for off-promise inputs `x ∉ P`. -/
 noncomputable def degreeOn {n : ℕ} (P : Set (BitString n)) (f : BooleanFunction n) : ℕ :=
   sInf {D | ∃ p ∈ BitString.lowDegree ℝ (Fin n) D,
     ∀ x ∈ P, p x = BitString.bitVal ℝ (f x)}

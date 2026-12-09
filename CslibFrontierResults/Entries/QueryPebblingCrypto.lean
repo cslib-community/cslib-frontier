@@ -170,14 +170,14 @@ register_result "gpw-abblss-pointer-function-certificate-separation" where
     (O(m log m)), yielding ∀ α > 1/2, ∃ m, C(pointerFn m) < D(pointerFn m)^α."
 
 register_result "promise-query-polynomial-degree-bounds" where
-  title := "Polynomial degree lower bounds for promise query complexity and Deutsch–Jozsa"
+  title := "Unconstrained off-promise polynomial degree bounds and symmetrization on promise \
+    domains"
   topic := "query complexity"
   sources := [
     { paper := BealsBuhrmanCleveMoscaDeWolf2001,
-      theorem := "Lemma 3.2, Theorem 4.3, Theorem 4.8, and Corollary 5.5 (promise-domain \
-        polynomial method)",
-      locator := "arXiv:quant-ph/9802049, Section 3 Lemma 3.2 (p. 3), Section 4.1–4.2 (pp. 5–7), \
-        and Section 5 Corollary 5.5 (p. 8)" }
+      theorem := "Section 3, Lemma 3.2 (Minsky–Papert symmetrization background for \
+        layer-alternation degree lower bounds)",
+      locator := "arXiv:quant-ph/9802049, Section 3 Lemma 3.2 (p. 3)" }
   ]
   theorems := [
     Cslib.DecisionTree.degreeOn_le_complexityOn,
@@ -186,13 +186,15 @@ register_result "promise-query-polynomial-degree-bounds" where
     Cslib.QueryComplexity.two_le_degreeOn_deutschJozsa
   ]
   review := .recorded
-  scope := "Formalizes promise-domain exact and approximate polynomial degree, proves \
-    degreeOn P f ≤ complexityOn P f and approxDegreeOn ε P f ≤ complexityOn P f for deterministic \
-    promise decision trees, establishes the Hamming-layer alternation lower bound via \
-    Minsky–Papert symmetrization, and derives 2 ≤ degreeOn for the Deutsch–Jozsa promise. \
-    Historical references NisanSzegedy1994 and DeutschJozsa1992 are paywalled and not locally \
-    consulted; classical polynomial-degree and symmetrization bounds are verified against \
-    BealsBuhrmanCleveMoscaDeWolf2001 (arXiv:quant-ph/9802049)."
+  scope := "Formalizes unconstrained off-promise promise-domain exact and approximate polynomial \
+    degree (constraining p on x ∈ P with no boundedness requirement for x ∉ P, unlike BBCMW's \
+    bounded partial-function approximate degree), proves degreeOn P f ≤ complexityOn P f and \
+    approxDegreeOn ε P f ≤ complexityOn P f for deterministic promise decision trees, proves \
+    the Hamming-layer alternation lower bound via Minsky–Papert symmetrization (with \
+    BealsBuhrmanCleveMoscaDeWolf2001 Section 3 Lemma 3.2 as symmetrization background), and \
+    derives 2 ≤ degreeOn for the Deutsch–Jozsa promise. Historical references NisanSzegedy1994 \
+    and DeutschJozsa1992 are paywalled and not locally consulted; no quantum query bound \
+    (Theorems 4.3, 4.8) or decision-tree upper bound (Corollary 5.5) is formalized here."
 
 register_result "cbdh-hardness-reductions" where
   title := "Computational Bilinear Diffie–Hellman reductions to DBDH, Co-CDH, CDH, and DLog"
