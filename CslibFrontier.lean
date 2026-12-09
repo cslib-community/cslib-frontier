@@ -11945,6 +11945,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.Dijkstra.Invariant
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Recognition
 public import CslibFrontier.Crypto.Computational.MLDSA.ChallengeRowProgramming
+public import CslibFrontier.Foundations.Combinatorics.Expander.GodsilAndStrictRamanujan
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Space
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.GateInterpolationSpace
