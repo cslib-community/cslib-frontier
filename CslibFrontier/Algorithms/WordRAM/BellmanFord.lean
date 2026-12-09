@@ -19,6 +19,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
@@ -638,8 +639,7 @@ private theorem distRep_update {G : Instance} {d : Fin G.n → WithTop ℤ} {mem
   by_cases hxv : x = v
   · subst hxv
     simp
-  · rw [Function.update_of_ne (fun heq => hxv (Fin.ext (by omega))), Function.update_of_ne hxv]
-    exact hd x
+  · update_simp using hd x
 
 /-- `setupCode` establishes `CtxInv G` in `11` instructions without modifying memory. -/
 private theorem setupCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
@@ -671,8 +671,7 @@ private theorem initCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
     by_cases hik : i = k
     · subst hik
       exact Function.update_self _ _ _
-    · rw [Function.update_of_ne (by omega)]
-      exact hym i (by omega)
+    · update_simp using hym i (by omega)
   · intro v m _ ⟨hyc, hym⟩
     have hsrc_lt := G.source.isLt
     wram_exec *

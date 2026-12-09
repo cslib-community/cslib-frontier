@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Probability.WeightedSecondMoment
 public import Mathlib.MeasureTheory.Constructions.Pi
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
@@ -65,10 +66,7 @@ omit [Finite F] in
 theorem dot2_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (u : ℝ × ℝ)
     (ω : W → BlockSample) (e : F) :
     dot2 u (edgeVec2 Q q R ω e) = edgeScore Q q R (fun B => dot2 u (ω B).1) e := by
-  dsimp [dot2, edgeVec2, edgeScore]
-  simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, Finset.mul_sum,
-    ← Finset.sum_add_distrib]
-  exact Finset.sum_congr rfl fun B _ => by ring
+  sum_ring [dot2, edgeVec2, edgeScore, PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
 
 omit [Finite F] in
 private theorem edgeVec2_rotSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)

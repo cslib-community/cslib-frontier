@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -298,14 +299,8 @@ theorem exists_small_threshold {N : ℕ} (c : Fin N → ℕ) (t : ℕ) :
         | last => simp [toReal, R]
         | cast i => simp [toReal, R]
       rw [this, snoc_dotProduct_snoc]
-      simp only [dotProduct, val, Int.cast_natCast]
-      push_cast
-      have hsum : ∑ i, (sgn x : ℝ) * ((x i).toNat : ℝ) * (2 * (c i : ℝ)) =
-          (sgn x : ℝ) * (2 * ∑ i, (c i : ℝ) * ((x i).toNat : ℝ)) := by
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun i _ => by ring
-      rw [hsum]
-      ring
+      sum_ring [dotProduct, val, Int.cast_natCast, Int.cast_add, Int.cast_sub, Int.cast_mul,
+        Int.cast_ofNat, Int.cast_one, Nat.cast_sum, Nat.cast_mul]
     rw [hdot]
     simp only [sgn]
     split_ifs with h

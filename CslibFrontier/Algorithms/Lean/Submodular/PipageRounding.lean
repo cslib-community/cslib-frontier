@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.Matroid.Rank.ENat
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -227,13 +228,9 @@ theorem multilinearExt_update (f : Finset ι → β) (x : ι → β) (i : ι) (t
     multilinearExt f (Function.update x i t) =
       t * multilinearExt f (Function.update x i 1) +
         (1 - t) * multilinearExt f (Function.update x i 0) := by
-  unfold multilinearExt
-  have hpt : ∑ S : Finset ι, f S * subsetWeight (Function.update x i t) S =
-      ∑ S : Finset ι, (f S * (t * subsetWeight (Function.update x i 1) S) +
-        f S * ((1 - t) * subsetWeight (Function.update x i 0) S)) :=
-    Finset.sum_congr rfl fun S _ => by rw [subsetWeight_update, mul_add]
-  rw [hpt, Finset.sum_add_distrib, Finset.mul_sum, Finset.mul_sum]
-  congr 1 <;> refine Finset.sum_congr rfl fun S _ => by ring
+  rw [multilinearExt,
+    Finset.sum_congr rfl fun S _ => congrArg (f S * ·) (subsetWeight_update x i t S)]
+  sum_ring [multilinearExt]
 
 /-- Exact first-order update formula:
 `F(x_{i ← t}) = F(x) + (t - x i) * multilinearPartial f x i`. -/
@@ -365,9 +362,8 @@ theorem multilinearExt_update_zero (f : Finset ι → β) (x : ι → β) (i : �
 theorem multilinearPartial_eq_sum (f : Finset ι → β) (x : ι → β) (i : ι) :
     multilinearPartial f x i =
       ∑ S : Finset ι, (f (insert i S) - f (S.erase i)) * subsetWeight x S := by
-  rw [multilinearPartial, multilinearExt_update_one, multilinearExt_update_zero,
-    multilinearExt, multilinearExt, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun S _ => by ring
+  rw [multilinearPartial, multilinearExt_update_one, multilinearExt_update_zero]
+  sum_ring [multilinearExt]
 
 /-- Mixed second partial derivative expectation formula for `i ≠ j`. -/
 theorem multilinearSecondPartial_eq_sum (f : Finset ι → β) (x : ι → β) {i j : ι} (hij : i ≠ j) :
@@ -482,15 +478,8 @@ theorem sub_multilinearExt_le_sum_partial {f : Finset ι → β} (hf : IsSubmodu
     (hmono : Monotone f) {x : ι → β} (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1) (O : Finset ι) :
     f O - multilinearExt f x ≤ ∑ i ∈ O, multilinearPartial f x i := by
   have h1 : f O - multilinearExt f x = ∑ S : Finset ι, (f O - f S) * subsetWeight x S := by
-    calc f O - multilinearExt f x
-        = f O * (∑ S : Finset ι, subsetWeight x S) -
-            ∑ S : Finset ι, f S * subsetWeight x S := by
-          rw [sum_subsetWeight, mul_one, multilinearExt]
-      _ = ∑ S : Finset ι, f O * subsetWeight x S - ∑ S : Finset ι, f S * subsetWeight x S := by
-          rw [Finset.mul_sum]
-      _ = ∑ S : Finset ι, (f O - f S) * subsetWeight x S := by
-          rw [← Finset.sum_sub_distrib]
-          refine Finset.sum_congr rfl fun S _ => by ring
+    conv_lhs => rw [← mul_one (f O), ← sum_subsetWeight x]
+    sum_ring [multilinearExt]
   rw [h1]
   calc ∑ S : Finset ι, (f O - f S) * subsetWeight x S
       ≤ ∑ S : Finset ι, (∑ i ∈ O, marginalGain f S i) * subsetWeight x S :=

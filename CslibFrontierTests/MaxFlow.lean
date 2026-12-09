@@ -35,6 +35,10 @@ Kernel-checked examples and non-vacuity witnesses (without `native_decide`) exer
    `exists_bipartiteMatching_program`, `exists_perfectMatching_program`, and
    `exists_minSeparator_program` instantiated at explicit word widths on non-trivial and boundary
    inputs.
+6. **Capacitated bipartite subgraphs (`exists_capacitated_subgraph_iff`):** non-uniform
+   `capL`/`capR` positive witness, empty-side and zero-capacity witnesses over infinite `R = ℕ`,
+   and a non-trivial negative Hall witness where all singletons and full-set capacity pass while a
+   2-vertex subset fails.
 -/
 
 public section
@@ -506,5 +510,57 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
   exact ⟨R, C, pc, hC, prog, y, steps, hruns, hhalt, by simpa using htime⟩
 
 end WordRAMTests
+
+/-! ### 6. Capacitated bipartite subgraph witnesses (`exists_capacitated_subgraph_iff`) -/
+
+-- Positive witness with non-uniform left capacities and right demands exercising both directions.
+example :
+    let G : Finset (Fin 3 × Fin 3) := {(0, 0), (0, 1), (1, 1), (2, 1), (2, 2)}
+    let capL : Fin 3 → ℕ := fun u => if u = 1 then 1 else 2
+    let capR : Fin 3 → ℕ := fun v => if v = 1 then 2 else 1
+    (∀ U : Finset (Fin 3), ∑ v ∈ U, capR v ≤
+      ∑ u : Fin 3, min (capL u) (U.filter fun v => (u, v) ∈ G).card) ∧
+    (∃ M : Finset (Fin 3 × Fin 3), M ⊆ G ∧
+      (∀ u : Fin 3, (M.filter fun p => p.1 = u).card ≤ capL u) ∧
+      (∀ v : Fin 3, (M.filter fun p => p.2 = v).card = capR v)) :=
+  ⟨(exists_capacitated_subgraph_iff _ _ _).mp ⟨{(0, 0), (0, 1), (1, 1), (2, 2)}, by decide⟩,
+    (exists_capacitated_subgraph_iff _ _ _).mpr (by decide)⟩
+
+-- Empty-side and zero-capacity boundary witnesses over infinite `R = ℕ` (no `[Finite R]`).
+example : ∃ M : Finset (Fin 0 × ℕ), M ⊆ ∅ ∧
+    (∀ u : Fin 0, (M.filter fun p => p.1 = u).card ≤ Fin.elim0 u) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = 0) :=
+  (exists_capacitated_subgraph_iff (∅ : Finset (Fin 0 × ℕ)) Fin.elim0 (fun _ => 0)).mpr (by simp)
+
+example : ¬ ∃ M : Finset (Fin 0 × ℕ), M ⊆ ∅ ∧
+    (∀ u : Fin 0, (M.filter fun p => p.1 = u).card ≤ Fin.elim0 u) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = if v = 0 then 1 else 0) := by
+  rw [exists_capacitated_subgraph_iff]
+  intro h
+  have h0 := h {0}
+  simp at h0
+
+example : ∃ M : Finset (Fin 2 × ℕ), M ⊆ {(0, 7), (1, 42)} ∧
+    (∀ u : Fin 2, (M.filter fun p => p.1 = u).card ≤ 0) ∧
+    (∀ v : ℕ, (M.filter fun p => p.2 = v).card = 0) :=
+  (exists_capacitated_subgraph_iff ({(0, 7), (1, 42)} : Finset (Fin 2 × ℕ))
+    (fun _ => 0) (fun _ => 0)).mpr (by simp)
+
+-- Non-trivial negative Hall witness: all singletons and `Finset.univ` pass, but `{0, 1}` fails.
+example :
+    let G : Finset (Fin 4 × Fin 3) := {(0, 0), (0, 1), (1, 0), (1, 1), (2, 2), (3, 2)}
+    let capL : Fin 4 → ℕ := fun u => if u = 2 then 2 else 1
+    let capR : Fin 3 → ℕ := fun v => if v = 1 then 2 else 1
+    (∀ v : Fin 3, capR v ≤ ∑ u : Fin 4, min (capL u) (({v} : Finset (Fin 3)).filter
+      fun w => (u, w) ∈ G).card) ∧
+    (∑ v : Fin 3, capR v ≤ ∑ u : Fin 4, min (capL u) ((Finset.univ : Finset (Fin 3)).filter
+      fun w => (u, w) ∈ G).card) ∧
+    ¬ ∃ M : Finset (Fin 4 × Fin 3), M ⊆ G ∧
+      (∀ u : Fin 4, (M.filter fun p => p.1 = u).card ≤ capL u) ∧
+      (∀ v : Fin 3, (M.filter fun p => p.2 = v).card = capR v) := by
+  refine ⟨by decide, by decide, ?_⟩
+  rw [exists_capacitated_subgraph_iff]
+  intro h
+  exact absurd (h ({0, 1} : Finset (Fin 3))) (by decide)
 
 end CslibFrontierTests.MaxFlow

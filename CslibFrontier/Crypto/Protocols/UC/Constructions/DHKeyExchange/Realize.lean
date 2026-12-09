@@ -117,7 +117,7 @@ private def dhTupleDecoder (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : Decoder (encDhTuple F) :=
   (Decoder.pair descDecoder
     (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits))).map
-    (fun p => { desc := p.1, share0 := p.2.1, share1 := p.2.2.1, key := p.2.2.2 })
+    (fun (desc, share0, share1, key) => { desc, share0, share1, key })
     (fun t => (t.desc, t.share0, t.share1, t.key))
     (fun _ => rfl) (fun _ => rfl)
 
@@ -128,15 +128,38 @@ private def dhTupleWire (F : DecodablePrimeOrderGroupFamily) (descDecoder : Deco
     WordInterface (DhTuplePort F) :=
   WordInterface.net (dhTuplePort F descDecoder)
 
-private enc_structure encDhFlags : DhFlags where
-  started0 : encBool, started1 : encBool, released0 : encBool, released1 : encBool
+/-- Bit-for-bit right-nested encoding and total decoder for `DhFlags`: `started0`, `started1`,
+`released0`, then `released1` (four `encBool` bits). -/
+private dec_structure encDhFlags dhFlagsDecoder : DhFlags where
+  started0 : Decoder.bool, started1 : Decoder.bool,
+  released0 : Decoder.bool, released1 : Decoder.bool
 
-private def dhFlagsDecoder : Decoder encDhFlags :=
-  (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool
-    (Decoder.pair Decoder.bool Decoder.bool))).map
-    (fun p => { started0 := p.1, started1 := p.2.1, released0 := p.2.2.1, released1 := p.2.2.2 })
-    (fun f => (f.started0, f.started1, f.released0, f.released1))
-    (fun _ => rfl) (fun _ => rfl)
+/-- Private input bundle for one `dhTupleChallenge` handler step: PPT parameters, channel,
+request word, and encoded flag state. -/
+private structure DhCall where
+  /-- Uniform strict-PPT execution parameters (`encPPTParam 2`). -/
+  param : PPTParam 2
+  /-- Protocol wire channel (`Unit ⊕ Unit`, `encFinite (Unit ⊕ Unit)`). -/
+  channel : Unit ⊕ Unit
+  /-- Incoming request word (`encBits`). -/
+  req : List Bool
+  /-- Current encoded flag state word (`encBits`). -/
+  state : List Bool
+
+noncomputable section
+
+/-- Purely private flat right-nested encoding of `DhCall`: framed `encPPTParam 2` `param`, framed
+`encFinite (Unit ⊕ Unit)` `channel`, framed `encBits` `req`, then `encBits` `state`. -/
+private enc_structure encDhCall : DhCall where
+  param : (encPPTParam 2),
+  channel : (encFinite (Unit ⊕ Unit)),
+  req : encBits,
+  state : encBits
+
+end
+
+attribute [local fun_prop] encDhCall_param_polyTime encDhCall_channel_polyTime
+  encDhCall_req_polyTime encDhCall_state_polyTime encDhCall_mk_polyTime
 
 private instance instFiniteDhFlags : Finite DhFlags :=
   Finite.of_injective
@@ -162,8 +185,6 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
   let party := keGroupPartyPort F descDecoder
   let raw := dhRawNetPort F descDecoder
   let iE := WordInterface.protocol party raw
-  let X := PPTParam 2 × (iE.Channel × List Bool) × List Bool
-  let eX := encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits
   let lower {R : Type} (reply : R → List Bool) (prog : ProbOracleComp (DhTuplePort F) (R × DhFlags))
       (bound : ℕ) :=
     (fun r => (reply r.1, encDhFlags r.2)) <$>
@@ -239,25 +260,29 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
             (fun b => onRaw (.inr (.inr b)) fl p.1))).of_eq fun ⟨_, q⟩ => by
       rcases q with ⟨⟩ | _ | _ <;>
         simp [onRaw, lower, dhTupleChallenge, ProbOracleComp.lowerWith_pure]
-  let branches : iE.Channel × DhFlags → X → WordOracleComp Unit _
-    | (.inl (), fl), x => onParty (party.queryDecoder.decode x.2.1.2) fl x.1.replyBound
-    | (.inr (), fl), x => onRaw (raw.queryDecoder.decode x.2.1.2) fl x.1.replyBound
-  have hhandle : IsOraclePPTOn eX (encProd encBits encBits)
-      (fun x => branches (x.2.1.1, dhFlagsDecoder.decode x.2.2) x) :=
+  let branches : iE.Channel × DhFlags → DhCall → WordOracleComp Unit _
+    | (.inl (), fl), x => onParty (party.queryDecoder.decode x.req) fl x.param.replyBound
+    | (.inr (), fl), x => onRaw (raw.queryDecoder.decode x.req) fl x.param.replyBound
+  have hhandle : IsOraclePPTOn encDhCall (encProd encBits encBits)
+      (fun x => branches (x.channel, dhFlagsDecoder.decode x.state) x) :=
     IsOraclePPTOn.finite_cases (tagEncoding := encProd (encFinite iE.Channel) encDhFlags)
-      (tag := fun x : X => (x.2.1.1, dhFlagsDecoder.decode x.2.2))
-      (branch := branches) (by realize_ppt [eX, encHandlerCall]) fun ⟨ch, fl⟩ => by
+      (tag := fun x : DhCall => (x.channel, dhFlagsDecoder.decode x.state))
+      (branch := branches) (by realize_ppt) fun ⟨ch, fl⟩ => by
       rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
       · dsimp only [branches]
         have _ := hpartyCall fl
-        realize_ppt [eX, encHandlerCall]
+        realize_ppt
       · dsimp only [branches]
         have _ := hrawCall fl
-        realize_ppt [eX, encHandlerCall]
+        realize_ppt
   refine ⟨{
     codec := fun _ _ => WordCodec.ofDecoder dhFlagsDecoder
     init := by realize_ppt [HybridFunctionality.toMachine, dhTupleChallenge]
-    handle := ?_
+    handle := (hhandle.preprocess
+      (input := encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
+      (prepare := fun ⟨p, ⟨ch, req⟩, sw⟩ => (⟨p, ch, req, sw⟩ : DhCall))
+      (by realize_ppt [encHandlerCall])).of_eq fun ⟨p, ⟨ch, req⟩, sw⟩ => by
+        rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> rfl
     normalize := WordCodec.computable_normalize_ofDecoder dhFlagsDecoder
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -268,8 +293,6 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
       have hs := length_encDhFlags s
       change (encDhFlags y.2).length ≤ (encDhFlags s).length + 0
       omega }⟩
-  refine hhandle.of_eq fun ⟨p, ⟨ch, req⟩, sw⟩ => ?_
-  rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> rfl
 
 private theorem mem_support_dhTuple_bind {F : DecodablePrimeOrderGroupFamily}
     {descDecoder : Decoder F.encDesc} {α : Type} (replyBound : ℕ)

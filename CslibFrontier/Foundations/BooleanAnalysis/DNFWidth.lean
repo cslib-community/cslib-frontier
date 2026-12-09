@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.DNF.ModelCount
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Approximating small formulas by narrow ones
@@ -120,17 +121,13 @@ theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
       (#{x : ι → Bool | t.eval x = true} : ℝ) ≤ ε / φ.length * 2 ^ Fintype.card ι := by
     simp only [B, List.mem_toFinset, List.mem_filter, decide_eq_true_eq, not_le] at ht
     have hs : (0 : ℝ) < φ.length := mod_cast List.length_pos_of_mem ht.1
-    have hlt : (φ.length : ℝ) / ε < 2 ^ (t.width : ℝ) :=
-      (Real.logb_lt_iff_lt_rpow one_lt_two (by positivity)).1 ht.2
-    rw [Real.rpow_natCast] at hlt
-    calc (#{x : ι → Bool | t.eval x = true} : ℝ)
-        ≤ 2 ^ (Fintype.card ι - t.width) := by exact_mod_cast Term.card_filter_eval_le t
-      _ = (2 ^ t.width)⁻¹ * 2 ^ Fintype.card ι := by
-        rw [pow_sub₀ _ two_ne_zero (show t.width ≤ Fintype.card ι from card_le_univ _), mul_comm]
-      _ ≤ ε / φ.length * 2 ^ Fintype.card ι := by
-        gcongr
-        rw [inv_le_comm₀ (by positivity) (by positivity), inv_div]
-        exact hlt.le
+    have hlt : Real.log (φ.length / ε) / Real.log 2 < t.width := by
+      simpa only [L, Real.logb] using ht.2
+    have hcard : (#{x : ι → Bool | t.eval x = true} : ℝ) ≤ 2 ^ (Fintype.card ι - t.width) := by
+      exact_mod_cast Term.card_filter_eval_le t
+    have hsub : ((Fintype.card ι - t.width : ℕ) : ℝ) + t.width = Fintype.card ι := by
+      exact_mod_cast Nat.sub_add_cancel (card_le_univ _)
+    exact hcard.trans (by real_log [hlt])
   have hB : (#B : ℝ) ≤ φ.length := by
     exact_mod_cast (List.toFinset_card_le _).trans (List.length_filter_le _ _)
   rw [div_le_iff₀ (by positivity)]

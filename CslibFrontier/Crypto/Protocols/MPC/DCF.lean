@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Foundations.Data.BitString.ZModPow2
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
@@ -534,14 +535,6 @@ theorem wordToZModPow2_append (m : ℕ) {l : List Bool} (hl : m ≤ l.length) (r
     wordToZModPow2 m (l ++ r) = wordToZModPow2 m l := by
   simp only [wordToZModPow2, ofList_append_of_le hl r]
 
-private def bitStringEquivZModPow2 (m : ℕ) : BitString m ≃ ZMod (2 ^ m) where
-  toFun s := ((equivFin m s).val : ZMod (2 ^ m))
-  invFun x := (equivFin m).symm ⟨x.val, ZMod.val_lt x⟩
-  left_inv s := by
-    simp only [ZMod.val_natCast_of_lt (equivFin m s).isLt, Fin.eta, Equiv.symm_apply_apply]
-  right_inv x := by
-    simp only [Equiv.apply_symm_apply, ZMod.natCast_zmod_val]
-
 /-- Decoding a uniform `lam`-bit word with `m ≤ lam` yields a uniform `ZMod (2 ^ m)` element. -/
 theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
     (uniformList lam).map (wordToZModPow2 m) = PMF.uniformOfFintype (ZMod (2 ^ m)) := by
@@ -559,8 +552,8 @@ theorem uniformList_map_wordToZModPow2 {lam m : ℕ} (h : m ≤ lam) :
   rw [PMF.bind_congr_on_support _ _ _ hdrop]
   change (uniformList m).map (wordToZModPow2 m) = _
   rw [uniformList, PMF.map_comp]
-  relabel_uniform (bitStringEquivZModPow2 m) with s
-  simp [wordToZModPow2, ofList_ofFn, bitStringEquivZModPow2]
+  relabel_uniform (equivZModPow2 m) with s
+  simp [wordToZModPow2, ofList_ofFn, equivZModPow2]
 
 /-- Encoding a uniform `ZMod (2 ^ m)` element via `lowBits m` yields a uniform `m`-bit word. -/
 theorem uniformOfFintype_map_lowBits (m : ℕ) :

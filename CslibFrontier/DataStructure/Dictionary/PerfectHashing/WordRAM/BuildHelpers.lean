@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
@@ -152,14 +153,6 @@ private theorem take_succ_filter_eq {α : Type*} (L : List α) (p : α → Bool)
       (L.take i).filter p ++ if p L[i] then [L[i]] else [] := by
   rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.filter_append]
   cases hp : p L[i] <;> simp [hp]
-
-private theorem nodup_length_filter_eq_card {α : Type*} [DecidableEq α] {L : List α}
-    (hnd : L.Nodup) (p : α → Bool) :
-    (L.filter p).length = (L.toFinset.filter (fun x => p x = true)).card := by
-  rw [← List.toFinset_card_of_nodup (hnd.filter p)]
-  congr 1
-  ext x
-  simp
 
 /-! ### Embedded 5-instruction multiply-shift hash (`mulShiftBuild`) -/
 
@@ -533,9 +526,7 @@ theorem countAndCheckCode_execWithin {w w₀ M₀ inBase workBase : ℕ}
         ∑ j ∈ Finset.range (2 ^ M₀),
           (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j).card ^ 2 := by
       refine Finset.sum_congr rfl fun j _ => congrArg (· ^ 2) ?_
-      dsimp only [cnt]
-      rw [nodup_length_filter_eq_card hnd]
-      simp only [decide_eq_true_eq]
+      exact (hnd.filter _).length_eq_card_of_mem_iff fun x => by simp
     exact ⟨by omega, fun j hj => hymem ▸ hucnt j hj, fun a ha => hymem ▸ huframe a ha,
       hsum ▸ hyok, hybit⟩
   exact ⟨y, hy.mono ht, fun r h1' h2' h3' h4' h5' h6' h7' =>

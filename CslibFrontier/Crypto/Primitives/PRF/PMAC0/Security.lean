@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerBound
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.InnerSwitch
 import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterGames
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 
 /-!
 # Uniform PMAC0 word security
@@ -59,14 +58,12 @@ private theorem advantage_prfGames_eq_on_pmac0Residues (p width digestWidth : �
       (ProbComp.eval (prfRealGameOn (fun k => pmac0ResidueWordValid (p k) (width k)) inner B n))
       (ProbComp.eval (prfIdealGameOn (fun k => pmac0ResidueWordValid (p k) (width k))
         digestWidth B n)) := by
-  congr 1
-  · simp only [prfRealGame, prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
-    refine congrArg (PMF.bind _) (funext fun key => ?_)
-    refine ProbOracleComp.QueriesSatisfy.eval_run_congr hB fun q ⟨hlen, hres⟩ => ?_
-    simp [prfOracle, prfOracleOn, pmac0ResidueWordValid, hlen, hres]
-  · rw [← eval_prfIdealGameOn_length_eq]
-    apply eval_prfIdealGameOn_congr
-    exact hB.mono fun q ⟨hlen, hres⟩ => by simp [pmac0ResidueWordValid, hlen, hres]
+  let residue k := pmac0ResidueWordValid (p k) (width k)
+  have hAgree : (B n []).QueriesSatisfy (fun q => (q.2.length == width n) = residue n q.2) :=
+    hB.mono fun q ⟨hlen, hres⟩ => by simp [residue, pmac0ResidueWordValid, hlen, hres]
+  rw [← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq,
+    eval_prfRealGameOn_congr (valid' := residue) hAgree,
+    eval_prfIdealGameOn_congr (valid' := residue) hAgree]
 
 /-- A pointwise word-game bound toward (6.28) of [BonehShoup2023], v0.6, §6.11.
 The inner and outer PRF advantages are measured on the explicit reductions. The encoded

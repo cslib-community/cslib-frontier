@@ -12,12 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.Traverse
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -1129,15 +1124,8 @@ theorem MultiCCA2AdversaryOf.IsPPT.restrict {Msg : Type} {encMsg : Msg ↪ List 
     {adversary : MultiCCA2AdversaryOf Msg}
     (hadversary : MultiCCA2AdversaryOf.IsPPT encMsg adversary) :
     MultiCCA2AdversaryOf.IsPPT encMsg (adversary.restrict valid) where
-  choose := by
-    have := hadversary.choose.on
-    apply IsOraclePPTOn.isOraclePPT
-    dsimp only [MultiCCA2AdversaryOf.restrict]
-    fun_prop
-  guess := by
-    have := hadversary.guess
-    dsimp only [MultiCCA2AdversaryOf.restrict]
-    fun_prop
+  choose := by realize_ppt [MultiCCA2AdversaryOf.restrict]
+  guess := by realize_ppt [MultiCCA2AdversaryOf.restrict]
 
 /-- Unrestricted batch-challenge multi-challenge CCA security implies batch-challenge
 multi-challenge CCA security under every polynomial-time admissibility predicate. -/
@@ -1187,15 +1175,8 @@ abbrev CCA2Adversary.toMulti (adversary : CCA2Adversary) : MultiCCA2Adversary :=
 theorem CCA2AdversaryOf.isPPT_toMulti {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     (adversary.toMulti).IsPPT encMsg where
-  choose := by
-    have := hA.choose.on
-    apply IsOraclePPTOn.isOraclePPT
-    dsimp only [CCA2AdversaryOf.toMulti]
-    fun_prop
-  guess := by
-    have := hA.guess
-    dsimp only [CCA2AdversaryOf.toMulti]
-    fun_prop
+  choose := by realize_ppt [CCA2AdversaryOf.toMulti]
+  guess := by realize_ppt [CCA2AdversaryOf.toMulti]
 
 /-- Embedding a strict oracle PPT bit `CCA2Adversary` yields a strict oracle PPT
 `MultiCCA2Adversary`. -/
