@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.SliceGap
 import CslibFrontier.Foundations.Combinatorics.Expander.PairShearTranslation
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The spectral gap of the product walk over channels and free bits
@@ -140,10 +141,7 @@ theorem expect_sq_le_torusMove [NeZero M] (hH : 2 ≤ H) (f : (Fin H → ZMod M)
         i (σ i) k p) - F p) ^ 2 ≤ 512 * ∑ _i : Fin H, ∑ _k : Fin 4, D := by
         gcongr with i _ k _
         exact hpair i k
-    _ = 2048 * H * D := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        push_cast
-        ring
+    _ = 2048 * H * D := by sum_ring [Fintype.card_fin]
 
 
 /-! ### Channels and free bits -/
@@ -165,8 +163,7 @@ theorem card_componentMove_index :
     Fintype.card ((Σ _ : Fin J, {p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H) ⊕
       ({p : Fin H × Fin H // p.1 ≠ p.2} ⊕ Fin H)) = (J + 1) * H ^ 2 := by
   rw [Fintype.card_sum, Fintype.card_sigma, card_affineGenerator_index]
-  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-  ring
+  sum_ring [card_univ, Fintype.card_fin]
 
 variable {P L : Fin J → ℕ} [∀ j, Fact (P j).Prime] [∀ j, NeZero (L j)] [NeZero M]
 

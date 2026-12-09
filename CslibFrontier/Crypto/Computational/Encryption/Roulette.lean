@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -271,34 +270,6 @@ phase 2 recovers `r` from `state.length % 37`, runs `A n ct`, and evaluates `rou
     let bet ← A n ct
     pure (rouletteWin ⟨state.length % 37, Nat.mod_lt _ (by decide)⟩ bet)
 
-private theorem isPPT_rouletteToDEMAdversary_choose {encIndex : Fin 37 ↪ List Bool}
-    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
-    (A : ℕ → List Bool → ProbComp RouletteBet) :
-    Probability.IsPPT (encChoiceOut encIndex)
-      (rouletteToDEMAdversary width A).choose := by
-  have _ : IsPPTOn (encProd encUnary encBits) encNat fun p : ℕ × List Bool =>
-      ProbComp.sampleModNat (width p.1) 37 :=
-    isPPTOn_sampleModNat (by realize_ppt) (.const 37)
-  have hfin : ComputableInPolyTime
-      (fun x : ℕ => (⟨x % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37)) encNat encIndex :=
-    ((ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encIndex).comp
-      (ComputableInPolyTime.binary_to_unary_bounded (by realize_ppt) (.const 36)
-        (fun x => by omega))).of_enc_eq fun x => congrArg encIndex (Fin.ext (Nat.mod_mod x 37).symm)
-  have _ := (ComputableInPolyTime.of_finite (encOut := encChoiceOut encIndex)
-    fun r : Fin 37 => ((r, (0 : Fin 37)), encUnary r.val)).comp hfin
-  exact IsPPTOn.isPPT (by
-    simp only [rouletteToDEMAdversary, rouletteReduction, bind_assoc, pure_bind]
-    realize_ppt)
-
-private theorem isPPT_rouletteToDEMAdversary_guess (width : ℕ → ℕ)
-    {encBet : RouletteBet ↪ List Bool}
-    {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
-    IsPPTOn encGuessInput encBool
-      (fun p => (rouletteToDEMAdversary width A).guess p.1 p.2.1 p.2.2) := by
-  let encFin37 : Fin 37 ↪ List Bool := encFinite (Fin 37)
-  have _ := ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encFin37
-  realize_ppt [rouletteToDEMAdversary]
-
 /-- Whenever `width` is polynomial-time computable in unary and `A` is uniform strict PPT,
 `rouletteToDEMAdversary width A` is a uniform strict PPT `AdversaryOf (Fin 37)`. -/
 theorem isPPT_rouletteToDEMAdversary {encIndex : Fin 37 ↪ List Bool}
@@ -306,8 +277,23 @@ theorem isPPT_rouletteToDEMAdversary {encIndex : Fin 37 ↪ List Bool}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
     AdversaryOf.IsPPT encIndex (rouletteToDEMAdversary width A) where
-  choose := isPPT_rouletteToDEMAdversary_choose hwidth A
-  guess := isPPT_rouletteToDEMAdversary_guess width hA
+  choose := by
+    have _ : IsPPTOn (encProd encUnary encBits) encNat fun p : ℕ × List Bool =>
+        ProbComp.sampleModNat (width p.1) 37 :=
+      isPPTOn_sampleModNat (by realize_ppt) (.const 37)
+    have hfin : ComputableInPolyTime
+        (fun x : ℕ => (⟨x % 37, Nat.mod_lt _ (by decide)⟩ : Fin 37)) encNat encIndex :=
+      ((ComputableInPolyTime.unary_finMod (by decide : 0 < 37) encIndex).comp
+        (ComputableInPolyTime.binary_to_unary_bounded (by realize_ppt) (.const 36)
+          (fun x => by omega))).of_enc_eq fun x =>
+        congrArg encIndex (Fin.ext (Nat.mod_mod x 37).symm)
+    have _ := (ComputableInPolyTime.of_finite (encOut := encChoiceOut encIndex)
+      fun r : Fin 37 => ((r, (0 : Fin 37)), encUnary r.val)).comp hfin
+    simp only [rouletteToDEMAdversary, rouletteReduction, bind_assoc, pure_bind]
+    realize_ppt
+  guess := by
+    have _ := ComputableInPolyTime.unary_finMod (by decide : 0 < 37) (encFinite (Fin 37))
+    realize_ppt [rouletteToDEMAdversary]
 
 private noncomputable def rouletteModGame (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
