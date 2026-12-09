@@ -18,9 +18,8 @@ import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
@@ -158,9 +157,9 @@ private theorem weightLayer_deficit {n r : ℕ} (hr : r ≤ n)
   have hne : (weightLayer n r).Nonempty := weightLayer_nonempty hr
   refine ⟨hne, ((uniformDeficit_le_iff hne).mpr ?_).trans (le_add_of_nonneg_left (by norm_num))⟩
   simp only [Fintype.card_fin]
-  rw [Real.rpow_sub (by norm_num), Real.rpow_natCast,
-    Real.rpow_logb (by norm_num) (by norm_num) (by positivity), div_le_iff₀ (by positivity)]
-  exact_mod_cast (mul_comm (2 * (n + 1)) _ ▸ hcard)
+  have hcard_pos : (0 : ℝ) < (weightLayer n r).card := by exact_mod_cast hne.card_pos
+  have hcard' : (2 : ℝ) ^ n ≤ 2 * ((n : ℝ) + 1) * (weightLayer n r).card := by exact_mod_cast hcard
+  real_log [Real.logb, hcard']
 
 /-- Both middle Hamming layers are nonempty and have deficit at most `strictMajorityDeficitBound n`
 for `2 ≤ n`. -/
@@ -196,11 +195,8 @@ private theorem coordinateDensity_of_neighbor {n : ℕ} (X : Finset (Fin n → B
     Nat.one_le_cast.mpr (card_pos.mpr ⟨_, mem_filter.mpr ⟨mem_univ _, he ▸ hx⟩⟩)
   rw [coordinateDensity, Fintype.card_subtype]
   change (2 : ℝ) ^ (-(128 : ℝ)) ≤ (coordinateFiber X P x).card / (2 : ℝ) ^ weight P
-  rw [le_div_iff₀ (by positivity)]
-  have hpw := pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hsmall
-  calc _ ≤ (2 : ℝ) ^ (-(128 : ℝ)) * (2 : ℝ) ^ (128 : ℕ) := by gcongr
-    _ = 1 := by rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num)]; norm_num
-    _ ≤ _ := hc
+  have hsmall' : (weight P : ℝ) ≤ 128 := by exact_mod_cast hsmall
+  real_log [hc, hsmall']
 
 /-- Generalized single-bit-neighbor density limit at rate `c / n` (`0 < c ≤ n`): if every bit of
 `s` flips `x` into `X` and `(1 - c / n) ^ weight s + c / 128 ≤ 1 / 4`, then `x` is a

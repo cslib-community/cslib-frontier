@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Foundations.Probability.IndependentSumNorm
 
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -89,15 +90,10 @@ private theorem gaussianWeight_le_gaussianWeight_two_mul (s : ℝ) (x : E) :
     exact div_le_div_of_nonneg_left (by positivity) (sq_pos_of_ne_zero hs)
       (by rw [mul_pow]; linarith [sq_nonneg s])
 
-private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (hs : 0 < s) (x : E) :
+private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (_hs : 0 < s) (x : E) :
     Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x =
       gaussianWeight (2 * s) x := by
-  unfold gaussianWeight
-  rw [← Real.exp_add]
-  congr 1
-  have hs0 : s ≠ 0 := hs.ne'
-  field_simp
-  ring
+  real_log [gaussianWeight]
 
 private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
     ‖x‖ * gaussianWeight s x ≤ s * gaussianWeight (2 * s) x := by

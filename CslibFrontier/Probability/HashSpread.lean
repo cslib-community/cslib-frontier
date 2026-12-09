@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.EntropyConcentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.RandomColoring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # A hash that spreads every conditional law
@@ -166,14 +167,8 @@ theorem exists_hash_pi {U L : Type} [Finite U] [Fintype L] (J : _root_.PMF (U ×
     have hq : ((Fintype.card (Fin k → Bool) : ℕ) : ℝ) = 2 ^ k := by simp
     have hθq : 8 * θ * ((Fintype.card (Fin k → Bool) : ℕ) : ℝ) ^ 2 ≤
         8 * (2 : ℝ) ^ (-(r * H / 4)) := by
-      rw [hq, hθ]
-      have h2k : ((2 : ℝ) ^ k) ^ 2 = (2 : ℝ) ^ (2 * (k : ℝ)) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-        push_cast; ring_nf
-      rw [h2k, mul_assoc, ← Real.rpow_add (by norm_num)]
-      gcongr
-      · norm_num
-      · linarith
+      rw [hq]
+      real_log [θ, H, hk]
     linarith
   · have h := hcol s hs a
     simpa using h
