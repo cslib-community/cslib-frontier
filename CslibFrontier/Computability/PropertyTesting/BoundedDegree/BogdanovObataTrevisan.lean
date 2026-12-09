@@ -1226,34 +1226,20 @@ private lemma exists_good_config_perm {n : ℕ} (hn : 2 ^ 41 ≤ n) :
 
 /-- Each vertex in the configuration-model hypergraph `configRawH π` has degree at most `12` in
 any injective sub-family of hyperedges. -/
-private lemma card_config_degree_le {n m : ℕ} (hn : 0 < n) (π : Equiv.Perm (Fin (12 * n)))
+private lemma card_config_degree_le {n m : ℕ} (_hn : 0 < n) (π : Equiv.Perm (Fin (12 * n)))
     (emb : Fin m → Fin (4 * n)) (hemb_inj : Function.Injective emb) (j : Fin n) :
     #{i : Fin m | j ∈ configRawH π (emb i)} ≤ 12 := by
   classical
-  let slots_j : Finset (Fin (12 * n)) := univ.filter fun u => u.val / 12 = j.val
-  have hslots_card : #slots_j = 12 := by
-    have heq : slots_j = (univ : Finset (Fin 12)).image fun r =>
-        ⟨12 * j.val + r.val, by omega⟩ := by
-      ext u
-      simp only [slots_j, mem_filter, mem_univ, true_and, mem_image, Fin.ext_iff]
-      refine ⟨fun hu => ⟨⟨u.val % 12, Nat.mod_lt _ (by decide)⟩, ?_⟩, fun ⟨r, hr⟩ => by omega⟩
-      change 12 * j.val + u.val % 12 = u.val
-      omega
-    rw [heq, card_image_of_injective _ fun r₁ r₂ h => Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp only at this
-      omega), card_univ, Fintype.card_fin]
   have hhit : ∀ i ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)),
-      ∃ u ∈ slots_j, (π.symm u).val / 3 = (emb i).val := by
+      ∃ u ∈ configBucket (n := n) j, (π.symm u).val / 3 = (emb i).val := by
     intro i hi
     obtain ⟨t, _, ht⟩ := mem_image.1 (mem_filter.1 hi).2
-    refine ⟨π ⟨3 * (emb i).val + t.val, by omega⟩,
-      mem_filter.2 ⟨mem_univ _, congrArg Fin.val ht⟩, ?_⟩
+    refine ⟨π (configSlot (emb i) t), mem_filter.2 ⟨mem_univ _, ht⟩, ?_⟩
     rw [Equiv.symm_apply_apply]
-    dsimp only
+    simp only [configSlot]
     omega
   choose u hu using hhit
-  rw [← hslots_card]
+  rw [← card_configBucket (n := n) j]
   refine Finset.card_le_card_of_injOn
     (fun i => if h : i ∈ univ.filter (fun i : Fin m => j ∈ configRawH π (emb i)) then u i h
       else ⟨0, by omega⟩) ?_ ?_

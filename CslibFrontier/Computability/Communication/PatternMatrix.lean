@@ -1112,6 +1112,218 @@ theorem exists_discrepancy_patternFun_le_of_signed_dual {n k d : ℕ} (hk : 1 �
   exact abs_sum_rect_patternMatrix_le_of_pure_high_degree hk
     (fun S hS => horth S (Nat.lt_succ_iff.mp hS)) hl1 A B
 
+private theorem sqrt_four_pow (d : ℕ) : √(((4 : ℕ) : ℝ) ^ d) = (2 : ℝ) ^ d := by
+  rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 d, pow_mul,
+    Real.sqrt_sq (by positivity)]
+
+/-- If `∑ z, w z * g z > 0` for every function `g` strictly agreeing in sign with `f`, then `w`
+weakly agrees in sign with `f` pointwise. -/
+private theorem signed_dual_coord_nonneg {N : ℕ} {f : (Fin N → Bool) → Bool}
+    {w : (Fin N → Bool) → ℝ}
+    (hpos : ∀ g : (Fin N → Bool) → ℝ, (∀ z, 0 < signVal (f z) * g z) → 0 < ∑ z, w z * g z) :
+    ∀ z, 0 ≤ signVal (f z) * w z := by
+  classical
+  intro z
+  by_contra hlt
+  push Not at hlt
+  let sgn : (Fin N → Bool) → ℝ := fun x => signVal (f x)
+  set S := ∑ x, w x * sgn x
+  have hS_pos : 0 < S := hpos sgn fun x => by simp [sgn, signVal_mul_self]
+  set ε : ℝ := -(signVal (f z) * w z) / (2 * S)
+  have hε_pos : 0 < ε := div_pos (by linarith) (by linarith)
+  let u : (Fin N → Bool) → ℝ := fun x =>
+    signVal (f z) * (Pi.single z (1 : ℝ) : (Fin N → Bool) → ℝ) x + ε * sgn x
+  have hu_pos : 0 < ∑ x, w x * u x := hpos u fun x => by
+    by_cases hxz : x = z
+    · subst hxz
+      simp only [u, Pi.single_eq_same, mul_one, sgn]
+      rw [mul_add, ← mul_assoc, signVal_mul_self, mul_comm (signVal (f x)) ε, mul_assoc,
+        signVal_mul_self, mul_one]
+      linarith
+    · simp only [u, Pi.single_eq_of_ne hxz, mul_zero, zero_add, sgn]
+      rw [mul_left_comm, signVal_mul_self, mul_one]
+      exact hε_pos
+  have hsum : ∑ x, w x * u x = signVal (f z) * w z + ε * S := by
+    simp_rw [u, mul_add]
+    rw [Finset.sum_add_distrib]
+    congr 1
+    · rw [Finset.sum_eq_single z]
+      · simp [mul_comm]
+      · intro x _ hx
+        simp [Pi.single_eq_of_ne hx]
+      · intro hz
+        exact (hz (mem_univ z)).elim
+    · rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun x _ => by ring
+  have hmul : ε * S = -(signVal (f z) * w z) / 2 := by
+    have hS_ne : S ≠ 0 := hS_pos.ne'
+    simp only [ε]
+    field_simp
+  linarith
+
+/-- Hahn–Banach PTF dual: if `¬ IsPTF d f`, then there exists an `ℓ¹`-normalized function `ψ`
+orthogonal to all degree-`≤ d` characters that agrees in sign with `signVal ∘ f` everywhere
+(`0 ≤ signVal (f z) * ψ z`). -/
+private theorem exists_signed_ptf_dual_of_not_isPTF {N d : ℕ} {f : (Fin N → Bool) → Bool}
+    (hnot : ¬ IsPTF d f) :
+    ∃ ψ : (Fin N → Bool) → ℝ,
+      (∀ S : Finset (Fin N), #S ≤ d → fourierCoeff ψ S = 0) ∧
+      (∑ z, |ψ z| = 1) ∧
+      (∀ z, 0 ≤ signVal (f z) * ψ z) := by
+  classical
+  let E := (Fin N → Bool) → ℝ
+  let W : Set E := (lowDegree ℝ (Fin N) d : Set E)
+  let U : Set E := { g : E | ∀ z, 0 < signVal (f z) * g z }
+  have hU_conv : Convex ℝ U := fun u hu v hv α β hα hβ _ z => by
+    have hrew : signVal (f z) * ((α • u + β • v) z) =
+        α * (signVal (f z) * u z) + β * (signVal (f z) * v z) := by
+      change signVal (f z) * (α * u z + β * v z) = _
+      ring
+    rw [hrew]
+    rcases eq_or_lt_of_le hα with rfl | hα'
+    · rw [zero_mul, zero_add]
+      have hβ' : β = 1 := by linarith
+      rw [hβ', one_mul]
+      exact hv z
+    · exact add_pos_of_pos_of_nonneg (mul_pos hα' (hu z)) (mul_nonneg hβ (hv z).le)
+  have hU_open : IsOpen U := by
+    have heq : U = Set.pi Set.univ fun z : Fin N → Bool =>
+        if f z then Set.Iio (0 : ℝ) else Set.Ioi (0 : ℝ) := by
+      ext g
+      change (∀ z, 0 < signVal (f z) * g z) ↔
+        ∀ z ∈ Set.univ, g z ∈ if f z then Set.Iio (0 : ℝ) else Set.Ioi (0 : ℝ)
+      simp only [Set.mem_univ, forall_true_left]
+      refine forall_congr' fun z => ?_
+      cases hz : f z
+      · simp [signVal_false]
+      · simp [signVal_true]
+    rw [heq]
+    refine isOpen_set_pi Set.finite_univ fun z _ => ?_
+    split_ifs
+    · exact isOpen_Iio
+    · exact isOpen_Ioi
+  have hdisj : Disjoint U W := Set.disjoint_left.mpr fun p hpU hpW =>
+    hnot (isPTF_iff.mpr ⟨p, mem_lowDegree_iff_fourierCoeff_eq_zero.mp hpW, hpU⟩)
+  obtain ⟨L, c, hU_lt, hW_ge⟩ :=
+    geometric_hahn_banach_open hU_conv hU_open (lowDegree ℝ (Fin N) d).convex hdisj
+  have hc_nonpos : c ≤ 0 := by simpa using hW_ge 0 (lowDegree ℝ (Fin N) d).zero_mem
+  have hL_W : ∀ p ∈ lowDegree ℝ (Fin N) d, L p = 0 := fun p hp => by
+    by_contra hne
+    have hge := hW_ge (((-(|c| + 1)) / L p) • p)
+      ((lowDegree ℝ (Fin N) d).smul_mem _ hp)
+    rw [map_smul, smul_eq_mul, div_mul_cancel₀ _ hne] at hge
+    linarith [neg_abs_le c]
+  let w : E := fun z => -L (Pi.single z 1)
+  have hL_eq (g : E) : -L g = ∑ z, w z * g z := by
+    have hg : g = ∑ z, g z • Pi.single z (1 : ℝ) := by
+      funext x; simp [Finset.sum_apply, Pi.single_apply]
+    conv_lhs => rw [hg]
+    rw [map_sum, ← Finset.sum_neg_distrib]
+    exact Finset.sum_congr rfl fun z _ => by simp only [w, map_smul, smul_eq_mul]; ring
+  have hpos_g : ∀ g : E, (∀ z, 0 < signVal (f z) * g z) → 0 < ∑ z, w z * g z := fun g hg => by
+    rw [← hL_eq g]
+    linarith [hU_lt g hg]
+  have hw_sign : ∀ z, 0 ≤ signVal (f z) * w z := signed_dual_coord_nonneg hpos_g
+  have hnorm_eq : ∑ z, |w z| = ∑ z, w z * signVal (f z) :=
+    Finset.sum_congr rfl fun z _ => by rw [← signVal_mul_eq_abs hw_sign z, mul_comm]
+  set Z := ∑ z, |w z|
+  have hZ_pos : 0 < Z := by
+    rw [hnorm_eq]
+    exact hpos_g (fun z => signVal (f z)) fun z => by simp [signVal_mul_self]
+  refine ⟨fun z => w z / Z, ?_, ?_, ?_⟩
+  · intro S hS
+    have hLchi : -L (chi ℝ S) = 0 := by
+      rw [hL_W _ (lowDegree_mono hS (chi_mem_lowDegree S)), neg_zero]
+    rw [hL_eq] at hLchi
+    rw [fourierCoeff, Fintype.expect_eq_sum_div_card]
+    have hsum0 : ∑ z, (w z / Z) * chi ℝ S z = (∑ z, w z * chi ℝ S z) / Z := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun z _ => by ring
+    rw [hsum0, hLchi, zero_div, zero_div]
+  · have : ∑ z, |w z / Z| = (∑ z, |w z|) / Z := by
+      rw [Finset.sum_div]
+      exact Finset.sum_congr rfl fun z _ => by rw [abs_div, abs_of_pos hZ_pos]
+    rw [this, div_self hZ_pos.ne']
+  · intro z
+    rw [← mul_div_assoc]
+    exact div_nonneg (hw_sign z) hZ_pos.le
+
+/-- **Exponential pattern-matrix discrepancy bound from threshold degree**
+[Sherstov2011PatternMatrix]: if `¬ IsPTF d f`, then there exists a distribution `ν` on the
+`(N, k)`-pattern matrix (`1 ≤ k`) under which `patternFun N k f` has discrepancy at most
+`1 / √(k ^ (d + 1))`. -/
+theorem exists_discrepancy_patternFun_le_of_not_isPTF {N k d : ℕ} (hk : 1 ≤ k)
+    {f : (Fin N → Bool) → Bool} (hnot : ¬ IsPTF d f) :
+    ∃ ν : PMF ((Fin N → Fin k → Bool) × ((Fin N → Fin k) × (Fin N → Bool))),
+      discrepancy ν (patternFun N k f) ≤ 1 / √((k : ℝ) ^ (d + 1)) := by
+  obtain ⟨ψ, horth, hl1, hsign⟩ := exists_signed_ptf_dual_of_not_isPTF hnot
+  exact exists_discrepancy_patternFun_le_of_signed_dual hk horth hl1 hsign
+
+/-- Specializes `exists_discrepancy_patternFun_le_of_signed_dual` to `k = 4`, simplifying
+`√(4 ^ (d + 1))` to `2 ^ (d + 1)`. -/
+theorem exists_discrepancy_patternFun_four_le_of_signed_dual {n d : ℕ}
+    {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ}
+    (horth : ∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0)
+    (hl1 : ∑ z, |ψ z| = 1) (hsign : ∀ z, 0 ≤ signVal (f z) * ψ z) :
+    ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
+      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1) := by
+  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_signed_dual (k := 4) (by omega)
+    horth hl1 hsign
+  rw [sqrt_four_pow] at hν
+  exact ⟨ν, hν⟩
+
+/-- Specializes `exists_discrepancy_patternFun_le_of_not_isPTF` to `k = 4`, simplifying
+`√(4 ^ (d + 1))` to `2 ^ (d + 1)`. -/
+theorem exists_discrepancy_patternFun_four_le_of_not_isPTF {n d : ℕ}
+    {f : (Fin n → Bool) → Bool} (hnot : ¬ IsPTF d f) :
+    ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
+      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1) := by
+  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_not_isPTF (k := 4) (by omega) hnot
+  rw [sqrt_four_pow] at hν
+  exact ⟨ν, hν⟩
+
+/-- **`PP^{cc}` public-coin communication bound from `k = 4` discrepancy `≤ 1 / 2 ^ (d + 1)`**. -/
+theorem PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four {n d c : ℕ} {γ : ℝ}
+    {f : (Fin n → Bool) → Bool}
+    (hdisc : ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
+      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1))
+    {μ : PublicCoin (Fin n → Fin 4 → Bool) ((Fin n → Fin 4) × (Fin n → Bool)) Bool}
+    (hsol : μ.Solves (1 / 2 - γ) (fun x y b => patternFun n 4 f x y = b) Set.univ Set.univ)
+    (hc : μ.depth ≤ c) :
+    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c := by
+  obtain ⟨ν, hν⟩ := hdisc
+  have hbd := hsol.two_mul_le_two_pow_mul_discrepancy hc ν
+  have hle : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (d + 1)) :=
+    hbd.trans (mul_le_mul_of_nonneg_left hν (by positivity))
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
+  rwa [mul_one_div, le_div_iff₀ hpos] at hle
+
+/-- **Bounded-error (`1 / 3`) public-coin communication lower bound `≥ d` from `k = 4` discrepancy
+`≤ 1 / 2 ^ (d + 1)`**. -/
+theorem PublicCoin.ecomplexityFun_patternFun_four_ge_of_discrepancy {n d : ℕ}
+    {f : (Fin n → Bool) → Bool}
+    (hdisc : ∃ ν : PMF ((Fin n → Fin 4 → Bool) × ((Fin n → Fin 4) × (Fin n → Bool))),
+      discrepancy ν (patternFun n 4 f) ≤ 1 / (2 : ℝ) ^ (d + 1)) :
+    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) (patternFun n 4 f) := by
+  rw [PublicCoin.ecomplexityFun, PublicCoin.le_ecomplexity_iff]
+  intro μ hsol
+  by_cases hfin : μ.depth = ⊤
+  · simp [hfin]
+  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
+    rw [← hc, Nat.cast_le]
+    have hsol' : μ.Solves (1 / 2 - 1 / 6)
+        (fun x y b => patternFun n 4 f x y = b) Set.univ Set.univ :=
+      hsol.mono (by norm_num) subset_rfl subset_rfl
+    have hbound := PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four hdisc hsol' (by rw [hc])
+    have hnat : 2 ^ (d + 1) < 2 ^ (c + 2) := by
+      have hreal : (2 : ℝ) ^ (d + 1) ≤ 3 * (2 : ℝ) ^ c := by linarith
+      have h3 : 2 ^ (d + 1) ≤ 3 * 2 ^ c := by exact_mod_cast hreal
+      calc 2 ^ (d + 1) ≤ 3 * 2 ^ c := h3
+        _ < 4 * 2 ^ c := by have : 0 < 2 ^ c := Nat.two_pow_pos c; omega
+        _ = 2 ^ (c + 2) := by rw [pow_add]; ring
+    have hlt := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hnat
+    omega
+
 /-- **Sherstov's pattern-matrix lifting theorem (dual-polynomial form, public-coin)**
 [Sherstov, Theorem 1.1 and Section 5][Sherstov2011PatternMatrix]: if `f : (Fin n → Bool) → Bool`
 admits a dual polynomial `ψ` orthogonal to degree `≤ d` with advantage `γ`, then every public-coin
@@ -1254,10 +1466,6 @@ theorem uppComplexityFun_patternFun_ge_of_smooth_dual {n k d : ℕ} (hk : 1 ≤ 
     (PrivateCoin.clog_signRank_le_uppComplexityFun (patternFun n k f))
 
 /-! ### Explicit separations: Minsky–Papert tribes (`AC⁰`) and parity -/
-
-private theorem sqrt_four_pow (d : ℕ) : √(((4 : ℕ) : ℝ) ^ d) = (2 : ℝ) ^ d := by
-  rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 d, pow_mul,
-    Real.sqrt_sq (by positivity)]
 
 private theorem patternFun_four_publicCoin_lower_bound_of_dual {n d s : ℕ} (hd : 1 ≤ d)
     {γ ε : ℝ} {f : (Fin n → Bool) → Bool} {ψ : (Fin n → Bool) → ℝ}

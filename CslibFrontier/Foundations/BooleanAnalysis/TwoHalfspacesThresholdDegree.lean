@@ -109,7 +109,7 @@ pattern-matrix discrepancy and communication-complexity corollaries.
 
 5. **Pattern-matrix discrepancy and randomized communication lower bounds**
    [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]:
-   * `Cslib.BitString.exists_discrepancy_patternFun_le_of_not_isPTF`: any Boolean function with
+   * `Cslib.Communication.exists_discrepancy_patternFun_le_of_not_isPTF`: any Boolean function with
      `¬ IsPTF d f` lifts to a distribution `ν` on the `(N, k)`-pattern matrix with
      `discrepancy ν (patternFun N k f) ≤ 1 / √(k ^ (d + 1))`.
    * `Cslib.BitString.exists_discrepancy_patternFun_twoHalfspacesFin_le`,
@@ -453,12 +453,18 @@ theorem isPTF_and_ltfEval_min {ι : Type*} [Fintype ι] [DecidableEq ι]
 margin bound `W_margin = 2 ^ M` is a PTF of degree at most `2 * k * s * (M + 1)` whenever
 `3 * k ≤ 3 ^ (2 * s)`. -/
 theorem isPTF_all_ltfEval {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {k : ℕ} (hk : 1 ≤ k) (a : Fin k → ι → ℤ) (θ : Fin k → ℤ) (M s : ℕ)
+    {k : ℕ} (a : Fin k → ι → ℤ) (θ : Fin k → ℤ) (M s : ℕ)
     (hs : 3 * k ≤ 3 ^ (2 * s))
     (hM : ∀ r : Fin k, ∀ x : ι → Bool,
       |2 * (∑ i : ι, a r i * (x i).toNat - θ r) + 1| ≤ 2 ^ M) :
     IsPTF (2 * k * s * (M + 1))
       (fun x => decide (∀ r : Fin k, ltfEval (fun i => (a r i : ℝ)) (θ r : ℝ) x = true)) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · refine isPTF_iff.mpr ⟨-(1 : (ι → Bool) → ℝ), fun S hS =>
+      mem_lowDegree_iff_fourierCoeff_eq_zero.mp
+        (Submodule.neg_mem _ (one_mem_lowDegree (R := ℝ) (ι := ι) 0)) S (by simpa using hS),
+      fun x => ?_⟩
+    simp [signVal_true]
   choose A B hA_deg hB_deg hA_nn hB_nn htrue hfalse using
     fun r : Fin k => exists_dyadic_ltf_pair (a r) (θ r) M s (hM r)
   let Q : (ι → Bool) → ℝ := (1 / 2 : ℝ) • (∏ r : Fin k, (A r + B r)) - ∏ r : Fin k, A r
@@ -1468,47 +1474,38 @@ theorem isPTF_and_majority (n : ℕ) :
   let a₁ : Fin n ⊕ Fin n → ℤ := Sum.elim (fun _ => 1) (fun _ => 0)
   let a₂ : Fin n ⊕ Fin n → ℤ := Sum.elim (fun _ => 0) (fun _ => 1)
   let θ : ℤ := ((n + 1) / 2 : ℕ)
-  have heq_l (z : Fin n ⊕ Fin n → Bool) :
-      ltfEval (fun i => (a₁ i : ℝ)) (θ : ℝ) z = majority n (z ∘ Sum.inl) := by
-    simp only [ltfEval, majority, threshold, weight_eq_sum_toNat, Fintype.sum_sum_type, a₁, θ]
-    simp only [Sum.elim_inl, Sum.elim_inr, Int.cast_one, Int.cast_zero, one_mul, zero_mul,
-      Finset.sum_const_zero, add_zero, Int.cast_natCast, Function.comp_apply]
+  have heq (a : Fin n ⊕ Fin n → ℤ) (proj : (Fin n ⊕ Fin n → Bool) → (Fin n → Bool))
+      (ha : ∀ z, ∑ i, a i * (z i).toNat = (weight (proj z) : ℤ)) (z : Fin n ⊕ Fin n → Bool) :
+      ltfEval (fun i => (a i : ℝ)) (θ : ℝ) z = majority n (proj z) := by
+    simp only [ltfEval, majority, threshold, θ]
+    have hcast : ∑ i, (a i : ℝ) * ((z i).toNat : ℝ) = ((weight (proj z) : ℕ) : ℝ) := by
+      exact_mod_cast ha z
+    rw [hcast]
     exact decide_eq_decide.mpr (by exact_mod_cast Iff.rfl)
-  have heq_r (z : Fin n ⊕ Fin n → Bool) :
-      ltfEval (fun i => (a₂ i : ℝ)) (θ : ℝ) z = majority n (z ∘ Sum.inr) := by
-    simp only [ltfEval, majority, threshold, weight_eq_sum_toNat, Fintype.sum_sum_type, a₂, θ]
-    simp only [Sum.elim_inl, Sum.elim_inr, Int.cast_one, Int.cast_zero, one_mul, zero_mul,
-      Finset.sum_const_zero, zero_add, Int.cast_natCast, Function.comp_apply]
-    exact decide_eq_decide.mpr (by exact_mod_cast Iff.rfl)
+  have hsum₁ (z : Fin n ⊕ Fin n → Bool) :
+      ∑ i, a₁ i * (z i).toNat = (weight (z ∘ Sum.inl) : ℤ) := by
+    simp [a₁, Fintype.sum_sum_type, weight_eq_sum_toNat]
+  have hsum₂ (z : Fin n ⊕ Fin n → Bool) :
+      ∑ i, a₂ i * (z i).toNat = (weight (z ∘ Sum.inr) : ℤ) := by
+    simp [a₂, Fintype.sum_sum_type, weight_eq_sum_toNat]
   have hfun : (fun z : Fin n ⊕ Fin n → Bool =>
       majority n (z ∘ Sum.inl) && majority n (z ∘ Sum.inr)) =
       fun z => ltfEval (fun i => (a₁ i : ℝ)) (θ : ℝ) z &&
                ltfEval (fun i => (a₂ i : ℝ)) (θ : ℝ) z := by
-    funext z; rw [heq_l, heq_r]
+    funext z; rw [heq a₁ (· ∘ Sum.inl) hsum₁ z, heq a₂ (· ∘ Sum.inr) hsum₂ z]
   rw [hfun]
   have hclog : (2 * n + 1 : ℤ) ≤ 2 ^ Nat.clog 2 (2 * n + 1) := by
     exact_mod_cast Nat.le_pow_clog (by omega : 1 < 2) (2 * n + 1)
-  have hM₁ : ∀ z : Fin n ⊕ Fin n → Bool,
-      |2 * (∑ i, a₁ i * (z i).toNat - θ) + 1| ≤ 2 ^ Nat.clog 2 (2 * n + 1) := by
-    intro z
-    have hsum : ∑ i, a₁ i * (z i).toNat = (weight (z ∘ Sum.inl) : ℤ) := by
-      simp [a₁, Fintype.sum_sum_type, weight_eq_sum_toNat]
-    have hw_le : weight (z ∘ Sum.inl) ≤ n := by
+  have hbound (a : Fin n ⊕ Fin n → ℤ) (proj : (Fin n ⊕ Fin n → Bool) → (Fin n → Bool))
+      (ha : ∀ z, ∑ i, a i * (z i).toNat = (weight (proj z) : ℤ)) (z : Fin n ⊕ Fin n → Bool) :
+      |2 * (∑ i, a i * (z i).toNat - θ) + 1| ≤ 2 ^ Nat.clog 2 (2 * n + 1) := by
+    have hw_le : weight (proj z) ≤ n := by
       simpa [weight, Fintype.card_fin] using
-        Finset.card_le_univ (univ.filter fun i => (z ∘ Sum.inl) i = true)
-    rw [hsum, abs_le]
+        Finset.card_le_univ (univ.filter fun i => proj z i = true)
+    rw [ha z, abs_le]
     constructor <;> omega
-  have hM₂ : ∀ z : Fin n ⊕ Fin n → Bool,
-      |2 * (∑ i, a₂ i * (z i).toNat - θ) + 1| ≤ 2 ^ Nat.clog 2 (2 * n + 1) := by
-    intro z
-    have hsum : ∑ i, a₂ i * (z i).toNat = (weight (z ∘ Sum.inr) : ℤ) := by
-      simp [a₂, Fintype.sum_sum_type, weight_eq_sum_toNat]
-    have hw_le : weight (z ∘ Sum.inr) ≤ n := by
-      simpa [weight, Fintype.card_fin] using
-        Finset.card_le_univ (univ.filter fun i => (z ∘ Sum.inr) i = true)
-    rw [hsum, abs_le]
-    constructor <;> omega
-  exact isPTF_and_ltfEval a₁ a₂ θ θ (Nat.clog 2 (2 * n + 1)) hM₁ hM₂
+  exact isPTF_and_ltfEval a₁ a₂ θ θ (Nat.clog 2 (2 * n + 1))
+    (hbound a₁ (· ∘ Sum.inl) hsum₁) (hbound a₂ (· ∘ Sum.inr) hsum₂)
 
 /-- Clear a positive denominator from `|p / q - v| < ε`. -/
 private theorem abs_sub_mul_lt_of_abs_div_sub_lt {p q v ε : ℝ} (hq : 0 < q)
@@ -2518,140 +2515,6 @@ theorem exists_two_ltfEval_threshold_degree_bounds {N W d : ℕ}
 
 /-! ### Part 5: Pattern-matrix discrepancy and randomized communication lower bounds -/
 
-/-- If `∑ z, w z * g z > 0` for every function `g` strictly agreeing in sign with `f`, then `w`
-weakly agrees in sign with `f` pointwise. -/
-private theorem signed_dual_coord_nonneg {N : ℕ} {f : (Fin N → Bool) → Bool}
-    {w : (Fin N → Bool) → ℝ}
-    (hpos : ∀ g : (Fin N → Bool) → ℝ, (∀ z, 0 < signVal (f z) * g z) → 0 < ∑ z, w z * g z) :
-    ∀ z, 0 ≤ signVal (f z) * w z := by
-  classical
-  intro z
-  by_contra hlt
-  push Not at hlt
-  let sgn : (Fin N → Bool) → ℝ := fun x => signVal (f x)
-  set S := ∑ x, w x * sgn x
-  have hS_pos : 0 < S := hpos sgn fun x => by simp [sgn, signVal_mul_self]
-  set ε : ℝ := -(signVal (f z) * w z) / (2 * S)
-  have hε_pos : 0 < ε := div_pos (by linarith) (by linarith)
-  let u : (Fin N → Bool) → ℝ := fun x =>
-    signVal (f z) * (Pi.single z (1 : ℝ) : (Fin N → Bool) → ℝ) x + ε * sgn x
-  have hu_pos : 0 < ∑ x, w x * u x := hpos u fun x => by
-    by_cases hxz : x = z
-    · subst hxz
-      simp only [u, Pi.single_eq_same, mul_one, sgn]
-      rw [mul_add, ← mul_assoc, signVal_mul_self, mul_comm (signVal (f x)) ε, mul_assoc,
-        signVal_mul_self, mul_one]
-      linarith
-    · simp only [u, Pi.single_eq_of_ne hxz, mul_zero, zero_add, sgn]
-      rw [mul_left_comm, signVal_mul_self, mul_one]
-      exact hε_pos
-  have hsum : ∑ x, w x * u x = signVal (f z) * w z + ε * S := by
-    simp_rw [u, mul_add]
-    rw [Finset.sum_add_distrib]
-    congr 1
-    · rw [Finset.sum_eq_single z]
-      · simp [mul_comm]
-      · intro x _ hx
-        simp [Pi.single_eq_of_ne hx]
-      · intro hz
-        exact (hz (mem_univ z)).elim
-    · rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by ring
-  have hmul : ε * S = -(signVal (f z) * w z) / 2 := by
-    have hS_ne : S ≠ 0 := hS_pos.ne'
-    simp only [ε]
-    field_simp
-  linarith
-
-/-- Hahn–Banach PTF dual: if `¬ IsPTF d f`, then there exists an `ℓ¹`-normalized function `ψ`
-orthogonal to all degree-`≤ d` characters that agrees in sign with `signVal ∘ f` everywhere
-(`0 ≤ signVal (f z) * ψ z`). -/
-private theorem exists_signed_ptf_dual_of_not_isPTF {N d : ℕ} {f : (Fin N → Bool) → Bool}
-    (hnot : ¬ IsPTF d f) :
-    ∃ ψ : (Fin N → Bool) → ℝ,
-      (∀ S : Finset (Fin N), #S ≤ d → fourierCoeff ψ S = 0) ∧
-      (∑ z, |ψ z| = 1) ∧
-      (∀ z, 0 ≤ signVal (f z) * ψ z) := by
-  classical
-  let E := (Fin N → Bool) → ℝ
-  let W : Set E := (lowDegree ℝ (Fin N) d : Set E)
-  let U : Set E := { g : E | ∀ z, 0 < signVal (f z) * g z }
-  have hU_conv : Convex ℝ U := fun u hu v hv α β hα hβ hαβ z => by
-    have hrew : signVal (f z) * ((α • u + β • v) z) =
-        α * (signVal (f z) * u z) + β * (signVal (f z) * v z) := by
-      change signVal (f z) * (α * u z + β * v z) = _
-      ring
-    rw [hrew]
-    exact convex_pos_comb hα hβ hαβ (hu z) (hv z)
-  have hU_open : IsOpen U := by
-    have heq : U = Set.pi Set.univ fun z : Fin N → Bool =>
-        if f z then Set.Iio (0 : ℝ) else Set.Ioi (0 : ℝ) := by
-      ext g
-      change (∀ z, 0 < signVal (f z) * g z) ↔
-        ∀ z ∈ Set.univ, g z ∈ if f z then Set.Iio (0 : ℝ) else Set.Ioi (0 : ℝ)
-      simp only [Set.mem_univ, forall_true_left]
-      refine forall_congr' fun z => ?_
-      cases hz : f z
-      · simp [signVal_false]
-      · simp [signVal_true]
-    rw [heq]
-    refine isOpen_set_pi Set.finite_univ fun z _ => ?_
-    split_ifs
-    · exact isOpen_Iio
-    · exact isOpen_Ioi
-  have hdisj : Disjoint U W := Set.disjoint_left.mpr fun p hpU hpW =>
-    hnot (isPTF_iff.mpr ⟨p, mem_lowDegree_iff_fourierCoeff_eq_zero.mp hpW, hpU⟩)
-  obtain ⟨L, c, hU_lt, hW_ge⟩ :=
-    geometric_hahn_banach_open hU_conv hU_open (lowDegree ℝ (Fin N) d).convex hdisj
-  obtain ⟨hL_W, hc_nonpos⟩ :=
-    linearFunctional_eq_zero_of_ge_on_submodule (lowDegree ℝ (Fin N) d) L.toLinearMap hW_ge
-  let w : E := fun z => -L (Pi.single z 1)
-  have hL_eq (g : E) : -L g = ∑ z, w z * g z := by
-    have hg : g = ∑ z, g z • Pi.single z (1 : ℝ) := by
-      funext x; simp [Finset.sum_apply, Pi.single_apply]
-    conv_lhs => rw [hg]
-    rw [map_sum, ← Finset.sum_neg_distrib]
-    exact Finset.sum_congr rfl fun z _ => by simp only [w, map_smul, smul_eq_mul]; ring
-  have hpos_g : ∀ g : E, (∀ z, 0 < signVal (f z) * g z) → 0 < ∑ z, w z * g z := fun g hg => by
-    rw [← hL_eq g]
-    linarith [hU_lt g hg]
-  have hw_sign : ∀ z, 0 ≤ signVal (f z) * w z := signed_dual_coord_nonneg hpos_g
-  have hnorm_eq : ∑ z, |w z| = ∑ z, w z * signVal (f z) :=
-    Finset.sum_congr rfl fun z _ => by rw [← signVal_mul_eq_abs hw_sign z, mul_comm]
-  set Z := ∑ z, |w z|
-  have hZ_pos : 0 < Z := by
-    rw [hnorm_eq]
-    exact hpos_g (fun z => signVal (f z)) fun z => by simp [signVal_mul_self]
-  refine ⟨fun z => w z / Z, ?_, ?_, ?_⟩
-  · intro S hS
-    have hLchi : -L (chi ℝ S) = 0 := by
-      rw [show L (chi ℝ S) = L.toLinearMap (chi ℝ S) from rfl,
-        hL_W _ (lowDegree_mono hS (chi_mem_lowDegree S)), neg_zero]
-    rw [hL_eq] at hLchi
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card]
-    have hsum0 : ∑ z, (w z / Z) * chi ℝ S z = (∑ z, w z * chi ℝ S z) / Z := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun z _ => by ring
-    rw [hsum0, hLchi, zero_div, zero_div]
-  · have : ∑ z, |w z / Z| = (∑ z, |w z|) / Z := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun z _ => by rw [abs_div, abs_of_pos hZ_pos]
-    rw [this, div_self hZ_pos.ne']
-  · intro z
-    rw [← mul_div_assoc]
-    exact div_nonneg (hw_sign z) hZ_pos.le
-
-/-- **Exponential pattern-matrix discrepancy bound from threshold degree**
-[Sherstov2011PatternMatrix]: if `¬ IsPTF d f`, then there exists a distribution `ν` on the
-`(N, k)`-pattern matrix (`1 ≤ k`) under which `patternFun N k f` has discrepancy at most
-`1 / √(k ^ (d + 1))`. -/
-theorem exists_discrepancy_patternFun_le_of_not_isPTF {N k d : ℕ} (hk : 1 ≤ k)
-    {f : (Fin N → Bool) → Bool} (hnot : ¬ IsPTF d f) :
-    ∃ ν : PMF ((Fin N → Fin k → Bool) × ((Fin N → Fin k) × (Fin N → Bool))),
-      discrepancy ν (patternFun N k f) ≤ 1 / √((k : ℝ) ^ (d + 1)) := by
-  obtain ⟨ψ, horth, hl1, hsign⟩ := exists_signed_ptf_dual_of_not_isPTF hnot
-  exact exists_discrepancy_patternFun_le_of_signed_dual hk horth hl1 hsign
-
 /-- **Exponential discrepancy lower bound for the pattern-matrix lift of two halfspaces**
 [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]: whenever `20 * d < L` and
 `2 * (L + 1) * (d + 1) ≤ N`, the `(N, 4)`-pattern matrix of `twoHalfspacesFin N L d` has
@@ -2659,14 +2522,8 @@ discrepancy at most `1 / 2 ^ (d + 1)` (`2 ^ (-Ω(√N))` at `L = 20 * d + 1`). -
 theorem exists_discrepancy_patternFun_twoHalfspacesFin_le {N L d : ℕ}
     (hL : 20 * d < L) (hN : 2 * (L + 1) * (d + 1) ≤ N) :
     ∃ ν : PMF ((Fin N → Fin 4 → Bool) × ((Fin N → Fin 4) × (Fin N → Bool))),
-      discrepancy ν (patternFun N 4 (twoHalfspacesFin N L d)) ≤ 1 / (2 : ℝ) ^ (d + 1) := by
-  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_not_isPTF (k := 4) (by omega)
-    (not_isPTF_twoHalfspacesFin hL hN)
-  have hsqrt : √(((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
-    rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 (d + 1),
-      pow_mul, Real.sqrt_sq (by positivity)]
-  rw [hsqrt] at hν
-  exact ⟨ν, hν⟩
+      discrepancy ν (patternFun N 4 (twoHalfspacesFin N L d)) ≤ 1 / (2 : ℝ) ^ (d + 1) :=
+  exists_discrepancy_patternFun_four_le_of_not_isPTF (not_isPTF_twoHalfspacesFin hL hN)
 
 /-- **Weakly unbounded-error (`PP`) public-coin communication lower bound for the pattern-matrix
 lift of two halfspaces** [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]: every public-coin
@@ -2678,40 +2535,18 @@ theorem publicCoin_solves_patternFun_twoHalfspacesFin_bound {N L d c : ℕ} {γ 
     (hsol : μ.Solves (1 / 2 - γ)
       (fun x y b => patternFun N 4 (twoHalfspacesFin N L d) x y = b) Set.univ Set.univ)
     (hdepth : μ.depth ≤ c) :
-    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c := by
-  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_twoHalfspacesFin_le hL hN
-  have hdisc := hsol.two_mul_le_two_pow_mul_discrepancy hdepth ν
-  have hle : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (d + 1)) :=
-    hdisc.trans (mul_le_mul_of_nonneg_left hν (by positivity))
-  have hmul := mul_le_mul_of_nonneg_right hle (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (d + 1))
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
-  rw [mul_assoc ((2 : ℝ) ^ c), one_div_mul_cancel hpos.ne', mul_one] at hmul
-  linarith
+    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c :=
+  PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four
+    (exists_discrepancy_patternFun_twoHalfspacesFin_le hL hN) hsol hdepth
 
 /-- **Bounded-error public-coin communication lower bound for the pattern-matrix lift of two
 halfspaces** [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]: `d` bits are required with
 error `1 / 3` (`Ω(√N)` at `L = 20 * d + 1`, `N = 2 * (20 * d + 2) * (d + 1)`). -/
 theorem publicCoin_ecomplexityFun_patternFun_twoHalfspacesFin_ge {N L d : ℕ}
     (hL : 20 * d < L) (hN : 2 * (L + 1) * (d + 1) ≤ N) :
-    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) (patternFun N 4 (twoHalfspacesFin N L d)) := by
-  rw [PublicCoin.ecomplexityFun, PublicCoin.le_ecomplexity_iff]
-  intro μ hsol
-  by_cases hfin : μ.depth = ⊤
-  · simp [hfin]
-  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
-    rw [← hc, Nat.cast_le]
-    have hsol' : μ.Solves (1 / 2 - 1 / 6)
-        (fun x y b => patternFun N 4 (twoHalfspacesFin N L d) x y = b) Set.univ Set.univ :=
-      hsol.mono (by norm_num) subset_rfl subset_rfl
-    have hbound := publicCoin_solves_patternFun_twoHalfspacesFin_bound hL hN hsol' (by rw [hc])
-    have hnat : 2 ^ (d + 1) < 2 ^ (c + 2) := by
-      have hreal : (2 : ℝ) ^ (d + 1) ≤ 3 * (2 : ℝ) ^ c := by linarith
-      have h3 : 2 ^ (d + 1) ≤ 3 * 2 ^ c := by exact_mod_cast hreal
-      calc 2 ^ (d + 1) ≤ 3 * 2 ^ c := h3
-        _ < 4 * 2 ^ c := by have : 0 < 2 ^ c := Nat.two_pow_pos c; omega
-        _ = 2 ^ (c + 2) := by rw [pow_add]; ring
-    have hlt := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hnat
-    omega
+    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) (patternFun N 4 (twoHalfspacesFin N L d)) :=
+  PublicCoin.ecomplexityFun_patternFun_four_ge_of_discrepancy
+    (exists_discrepancy_patternFun_twoHalfspacesFin_le hL hN)
 
 /-- **Bounded-error private-coin communication lower bound for the pattern-matrix lift of two
 halfspaces** [Sherstov2011PatternMatrix], [Sherstov2013Halfspaces]. -/

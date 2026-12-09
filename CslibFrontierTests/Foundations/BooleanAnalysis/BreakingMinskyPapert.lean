@@ -94,7 +94,8 @@ example :
       simp only [Φ, mul_div_assoc', signVal_mul_self]
       norm_num
   refine ⟨hΦ, isDualPoly_one_of_isThresholdDual hΦ, ?_⟩
-  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_thresholdDual (k := 4) (by decide) hΦ
+  obtain ⟨ν, hν⟩ := Cslib.Communication.exists_discrepancy_patternFun_le_of_signed_dual (k := 4)
+    (by decide) hΦ.1 hΦ.2.1 hΦ.2.2
   have hsqrt : √(((4 : ℕ) : ℝ) ^ (1 + 1)) = 4 := by
     rw [show ((4 : ℕ) : ℝ) ^ (1 + 1) = (4 : ℝ) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   rw [hsqrt] at hν
@@ -147,17 +148,17 @@ example :
 example :
     (¬ ∀ n : ℕ, IsPTF ⌊(100 : ℝ) * (n : ℝ) ^ ((1 : ℝ) / 3)⌋₊ (bmpLang.slice n)) ∧
     (¬ ∀ n : ℕ, IsPTF ⌊(10 : ℝ) * (n : ℝ) ^ ((3 : ℝ) / 8)⌋₊ (bmpLang.slice n)) := by
-  refine ⟨not_forall_isPTF_bmpLang_one_third (C := 100) (by norm_num) ⟨0, fun n _ =>
+  refine ⟨not_forall_isPTF_bmpLang_one_third (C := 100) ⟨0, fun n _ =>
       Nat.floor_le (by positivity)⟩,
-    not_forall_isPTF_bmpLang_of_lt_two_fifths (α := 3 / 8) (C := 10) (by norm_num) (by norm_num)
+    not_forall_isPTF_bmpLang_of_lt_two_fifths (α := 3 / 8) (C := 10) (by norm_num)
       ⟨0, fun n _ => Nat.floor_le (by positivity)⟩⟩
 
 /-- Concrete pattern-matrix discrepancy and randomized communication lower bounds for `bmpFunc`. -/
 example :
     (∃ ν, discrepancy ν (patternFun (bmpInputLen 1) 4 (bmpFunc 1)) ≤ 1 / 4) ∧
-    ((8 : ℕ) : ℕ∞) ≤
+    ((9 : ℕ) : ℕ∞) ≤
       PublicCoin.ecomplexityFun (1 / 3) (patternFun (bmpInputLen 3) 4 (bmpFunc 3)) ∧
-    ((8 : ℕ) : ℕ∞) ≤
+    ((9 : ℕ) : ℕ∞) ≤
       PrivateCoin.ecomplexityFun (1 / 3) (patternFun (bmpInputLen 3) 4 (bmpFunc 3)) :=
   ⟨by
       obtain ⟨ν, hν⟩ := exists_discrepancy_le_bmpPattern (r := 1) le_rfl

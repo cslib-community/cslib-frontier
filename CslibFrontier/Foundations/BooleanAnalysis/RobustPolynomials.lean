@@ -72,8 +72,7 @@ eliminating the logarithmic overhead of naive bit-by-bit error reduction.
    - Error reduction (`QueryComplexity.approxDegree_pow_half_le`):
      `approxDegree (2 ^ (-k)) f ≤ (36 * k + 1) * approxDegree (1 / 3) f`.
    - **Log-free composition (`QueryComplexity.approxDegree_comp_le`,
-     `QueryComplexity.approxDegree_comp_pow_half_le`,
-     `QueryComplexity.approxDegree_comp_pow_half_le_degree`):**
+     `QueryComplexity.approxDegree_comp_pow_half_le`):**
      `approxDegree (1 / 3) (f ∘ g) ≤ O(approxDegree (1 / 3) f · approxDegree (1 / 3) g)`.
    - **Optimal `O(√(m · n))` approximate degree for `AND_m ∘ OR_n` and canonical
      `Cslib.BitString.tribes w s`** (`QueryComplexity.approxDegree_andOfOr_le_sqrt`,
@@ -83,26 +82,15 @@ eliminating the logarithmic overhead of naive bit-by-bit error reduction.
 The full journal text of [Sherstov2013] was not directly consulted for theorem-level locators;
 the statements below are presented as self-contained formalizations in this library's exact models.
 
-## Main definitions
-
-* `Cslib.BitString.multilinearSignPoly`: multilinear `±1`-coordinate extension of a low-degree
-  function on the Boolean cube.
-* `Cslib.BitString.majPoly`, `Cslib.BitString.majSignPoly`: degree-`2 m + 1` univariate majority
-  and sign-approximating polynomials.
-
 ## Main results
 
-* `Cslib.BitString.abs_eval_le_eval_T_of_abs_eval_le_one`,
-  `Cslib.BitString.abs_coeff_le_of_abs_eval_le_on_box`: Chebyshev extremal growth and multivariate
-  box-to-coefficient bound.
 * `Cslib.BitString.exists_robust_mvPolynomial_sign`,
   `Cslib.BitString.exists_robust_mvPolynomial`,
   `Cslib.BitString.exists_robust_mvPolynomial_eps`: Sherstov's `O(d + log(1/ε))` noise-robust
   polynomial theorem [Sherstov2013].
 * `Cslib.QueryComplexity.approxDegree_pow_half_le`: error reduction for `approxDegree`.
 * `Cslib.QueryComplexity.approxDegree_comp_le`,
-  `Cslib.QueryComplexity.approxDegree_comp_pow_half_le`,
-  `Cslib.QueryComplexity.approxDegree_comp_pow_half_le_degree`: log-free approximate-degree
+  `Cslib.QueryComplexity.approxDegree_comp_pow_half_le`: log-free approximate-degree
   composition [Sherstov2013].
 * `Cslib.QueryComplexity.approxDegree_andOfOr_le_sqrt`,
   `Cslib.QueryComplexity.approxDegree_tribes_le_sqrt`: optimal `O(√(m · n))` approximate degree
@@ -157,7 +145,7 @@ private theorem eval_T_half_add_inv (d : ℕ) {c : ℝ} (hc : c ≠ 0) :
     ring
 
 /-- Explicit bound `T_d(5 / 4) ≤ 2 ^ d` for every `d : ℕ`. -/
-theorem eval_T_five_fourths_le (d : ℕ) :
+private theorem eval_T_five_fourths_le (d : ℕ) :
     (Polynomial.Chebyshev.T ℝ d).eval (5 / 4 : ℝ) ≤ (2 : ℝ) ^ d := by
   have h54 : (5 / 4 : ℝ) = ((2 : ℝ) + (2 : ℝ)⁻¹) / 2 := by norm_num
   rw [h54, eval_T_half_add_inv d (by norm_num)]
@@ -214,7 +202,7 @@ private theorem exists_strictMono_roots_of_sign_alternation {d : ℕ} {r : ℝ[X
 
 /-- **Chebyshev extremal growth inequality**: if `h : ℝ[X]` has degree at most `d` and satisfies
 `|h(t)| ≤ 1` on `[-1, 1]`, then `|h(x)| ≤ T_d(x)` for every `x ≥ 1`. -/
-theorem abs_eval_le_eval_T_of_abs_eval_le_one {d : ℕ} {h : ℝ[X]} (hdeg : h.natDegree ≤ d)
+private theorem abs_eval_le_eval_T_of_abs_eval_le_one {d : ℕ} {h : ℝ[X]} (hdeg : h.natDegree ≤ d)
     (hbd : ∀ t ∈ Set.Icc (-1 : ℝ) 1, |h.eval t| ≤ 1) {x : ℝ} (hx : 1 ≤ x) :
     |h.eval x| ≤ (Polynomial.Chebyshev.T ℝ d).eval x := by
   have hT_ge : 1 ≤ (Polynomial.Chebyshev.T ℝ d).eval x :=
@@ -998,7 +986,7 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
 degree at most `d` and satisfies `|F(t)| ≤ M` on the box `∏ [-R_j, R_j]` (`R_j > 0`, `M ≥ 0`), then
 for every exponent `a : Fin L →₀ ℕ` with `∑ a_j ≤ d`,
 `|coeff a F| * ∏ R_j ^ (a j) ≤ M * 2 ^ (L + d) * 6 ^ d`. -/
-theorem abs_coeff_le_of_abs_eval_le_on_box {L d : ℕ} (F : MvPolynomial (Fin L) ℝ)
+private theorem abs_coeff_le_of_abs_eval_le_on_box {L d : ℕ} (F : MvPolynomial (Fin L) ℝ)
     (hdeg : F.totalDegree ≤ d) {R : Fin L → ℝ} (hR : ∀ j, 0 < R j) {M : ℝ} (hM : 0 ≤ M)
     (hbd : ∀ t : Fin L → ℝ, (∀ j, |t j| ≤ R j) → |MvPolynomial.eval t F| ≤ M)
     (a : Fin L →₀ ℕ) :
@@ -1064,25 +1052,12 @@ theorem abs_coeff_le_of_abs_eval_le_on_box {L d : ℕ} (F : MvPolynomial (Fin L)
 
 /-- The canonical multilinear polynomial in `±1` coordinates extending `p : BitString n → ℝ`
 up to degree `d`. -/
-@[expose] noncomputable def multilinearSignPoly {n : ℕ} (d : ℕ) (p : BitString n → ℝ) :
+private noncomputable def multilinearSignPoly {n : ℕ} (d : ℕ) (p : BitString n → ℝ) :
     MvPolynomial (Fin n) ℝ :=
   ∑ S ∈ (Finset.univ : Finset (Finset (Fin n))).filter (fun S => #S ≤ d),
     MvPolynomial.C (fourierCoeff p S) * ∏ i ∈ S, MvPolynomial.X i
 
-theorem totalDegree_multilinearSignPoly_le {n : ℕ} (d : ℕ) (p : BitString n → ℝ) :
-    (multilinearSignPoly d p).totalDegree ≤ d := by
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun S hS => ?_)
-  have h1 : (MvPolynomial.C (fourierCoeff p S) * ∏ i ∈ S, MvPolynomial.X i).totalDegree ≤
-      (∏ i ∈ S, (MvPolynomial.X i : MvPolynomial (Fin n) ℝ)).totalDegree :=
-    (MvPolynomial.totalDegree_mul _ _).trans (by simp)
-  have h2 : (∏ i ∈ S, (MvPolynomial.X i : MvPolynomial (Fin n) ℝ)).totalDegree ≤ #S := by
-    refine (MvPolynomial.totalDegree_finsetProd S _).trans ?_
-    calc ∑ i ∈ S, (MvPolynomial.X i : MvPolynomial (Fin n) ℝ).totalDegree
-        ≤ ∑ _i ∈ S, 1 := sum_le_sum fun i _ => (MvPolynomial.totalDegree_X i).le
-      _ = #S := by simp
-  exact h1.trans (h2.trans (mem_filter.mp hS).2)
-
-theorem eval_signVal_multilinearSignPoly {n d : ℕ} {p : BitString n → ℝ}
+private theorem eval_signVal_multilinearSignPoly {n d : ℕ} {p : BitString n → ℝ}
     (hp : p ∈ lowDegree ℝ (Fin n) d) (x : BitString n) :
     MvPolynomial.eval (fun i => signVal (x i)) (multilinearSignPoly d p) = p x := by
   have hexp := sum_fourierCoeff_mul_chi p x
@@ -1219,7 +1194,7 @@ private theorem abs_eval_multilinearSignPoly_le_of_corners {n d : ℕ} (p : BitS
 
 /-- Boundedness on the unit cube `[-1, 1]^n`: if `|p x| ≤ 1` on `{0, 1}^n`, then
 `|multilinearSignPoly d p (y)| ≤ 1` for all `y ∈ [-1, 1]^n`. -/
-theorem abs_eval_multilinearSignPoly_le_one {n d : ℕ} {p : BitString n → ℝ}
+private theorem abs_eval_multilinearSignPoly_le_one {n d : ℕ} {p : BitString n → ℝ}
     (hp : p ∈ lowDegree ℝ (Fin n) d) (hbd : ∀ x : BitString n, |p x| ≤ 1)
     {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1) :
     |MvPolynomial.eval y (multilinearSignPoly d p)| ≤ 1 :=
@@ -1232,7 +1207,7 @@ theorem abs_eval_multilinearSignPoly_le_one {n d : ℕ} {p : BitString n → ℝ
 
 /-- Expanded-box growth bound: if `p ∈ lowDegree ℝ (Fin n) d` and `|p x| ≤ 1` on `{0, 1}^n`, then
 `|multilinearSignPoly d p (y)| ≤ 2 ^ d` for every `y ∈ [-5/4, 5/4]^n`. -/
-theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitString n → ℝ}
+private theorem abs_eval_multilinearSignPoly_le_two_pow {n d : ℕ} {p : BitString n → ℝ}
     (hp : p ∈ lowDegree ℝ (Fin n) d) (hbd : ∀ x : BitString n, |p x| ≤ 1)
     {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 5 / 4) :
     |MvPolynomial.eval y (multilinearSignPoly d p)| ≤ (2 : ℝ) ^ d := by
@@ -1312,13 +1287,18 @@ private theorem eval_one_sub_eval_zero_fin1 {d : ℕ} (g : MvPolynomial (Fin 1) 
     (fun _ _ => rfl)
 
 /-- Small-noise perturbation bound: if `p ∈ lowDegree ℝ (Fin n) d` is bounded by `1` on `{0, 1}^n`,
-`0 < α ≤ 1 / 8`, and `|y_i - signVal (x i)| ≤ α` for all `i`, then
+`0 ≤ α ≤ 1 / 8`, and `|y_i - signVal (x i)| ≤ α` for all `i`, then
 `|multilinearSignPoly d p (y) - p x| ≤ 16 * 24 ^ d * α`. -/
-theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n → ℝ}
+private theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n → ℝ}
     (hp : p ∈ lowDegree ℝ (Fin n) d) (hbd : ∀ x : BitString n, |p x| ≤ 1)
-    {x : BitString n} {y : Fin n → ℝ} {α : ℝ} (hα0 : 0 < α) (hα1 : α ≤ 1 / 8)
+    {x : BitString n} {y : Fin n → ℝ} {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1 / 8)
     (hy : ∀ i, |y i - signVal (x i)| ≤ α) :
     |MvPolynomial.eval y (multilinearSignPoly d p) - p x| ≤ 16 * (24 : ℝ) ^ d * α := by
+  rcases eq_or_lt_of_le hα0 with rfl | hα_pos
+  · have hy_eq : y = fun i => signVal (x i) := funext fun i =>
+      sub_eq_zero.mp (abs_eq_zero.mp (le_antisymm (hy i) (abs_nonneg _)))
+    rw [hy_eq, eval_signVal_multilinearSignPoly hp x, sub_self, abs_zero]
+    norm_num
   let g : MvPolynomial (Fin 1) ℝ :=
     MvPolynomial.aeval (fun i : Fin n =>
       MvPolynomial.C (signVal (x i)) + MvPolynomial.C (y i - signVal (x i)) * MvPolynomial.X 0)
@@ -1355,9 +1335,9 @@ theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n → ℝ
         ≤ 1 + |y i - signVal (x i)| * |t 0| :=
           (abs_add_le _ _).trans_eq (by rw [abs_signVal, abs_mul])
       _ ≤ 1 + α * (1 / (4 * α)) :=
-          add_le_add_right (mul_le_mul (hy i) (ht 0) (abs_nonneg _) hα0.le) 1
+          add_le_add_right (mul_le_mul (hy i) (ht 0) (abs_nonneg _) hα_pos.le) 1
       _ = 5 / 4 := by
-          field_simp [hα0.ne']
+          field_simp [hα_pos.ne']
           ring
   have hg1 : MvPolynomial.eval (fun _ : Fin 1 => (1 : ℝ)) g =
       MvPolynomial.eval y (multilinearSignPoly d p) := by
@@ -1411,10 +1391,10 @@ theorem abs_eval_multilinearSignPoly_sub_le {n d : ℕ} {p : BitString n → ℝ
 
 /-- The odd univariate sign-approximating polynomial `S_m(z) = 2 B_m((1 + z) / 2) - 1`
 of degree at most `2 m + 1`. -/
-@[expose] noncomputable def majSignPoly (m : ℕ) : ℝ[X] :=
+private noncomputable def majSignPoly (m : ℕ) : ℝ[X] :=
   C 2 * (majPoly m).comp (C (1 / 2 : ℝ) * (1 + X)) - 1
 
-theorem natDegree_majSignPoly_le (m : ℕ) : (majSignPoly m).natDegree ≤ 2 * m + 1 := by
+private theorem natDegree_majSignPoly_le (m : ℕ) : (majSignPoly m).natDegree ≤ 2 * m + 1 := by
   refine (Polynomial.natDegree_sub_le _ _).trans (max_le ?_ (by simp))
   refine (Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_comp_le.trans ?_)
   have hlin : (C (1 / 2 : ℝ) * (1 + X)).natDegree ≤ 1 :=
@@ -1422,7 +1402,7 @@ theorem natDegree_majSignPoly_le (m : ℕ) : (majSignPoly m).natDegree ≤ 2 * m
       ((Polynomial.natDegree_add_le _ _).trans (max_le (by simp) Polynomial.natDegree_X_le))
   nlinarith [natDegree_majPoly_le m]
 
-theorem abs_eval_majSignPoly_le_one (m : ℕ) {z : ℝ} (hz : |z| ≤ 1) :
+private theorem abs_eval_majSignPoly_le_one (m : ℕ) {z : ℝ} (hz : |z| ≤ 1) :
     |(majSignPoly m).eval z| ≤ 1 := by
   have h1 : (majSignPoly m).eval z = 2 * (majPoly m).eval ((1 + z) / 2) - 1 := by
     simp only [majSignPoly, eval_sub, eval_mul, eval_C, eval_comp, eval_add, eval_one, eval_X]
@@ -1436,7 +1416,7 @@ theorem abs_eval_majSignPoly_le_one (m : ℕ) {z : ℝ} (hz : |z| ≤ 1) :
 /-- Exponential sign-approximation guarantee for `majSignPoly m`:
 if `s ∈ {-1, 1}`, `|z| ≤ 1`, and `c ≤ s * z` (`0 ≤ c`), then
 `|(majSignPoly m).eval z - s| ≤ (1 - c ^ 2) ^ m`. -/
-theorem abs_eval_majSignPoly_sub_sign_le (m : ℕ) {s z c : ℝ}
+private theorem abs_eval_majSignPoly_sub_sign_le (m : ℕ) {s z c : ℝ}
     (hs : s = 1 ∨ s = -1) (hz : |z| ≤ 1) (hc : 0 ≤ c) (hcz : c ≤ s * z) :
     |(majSignPoly m).eval z - s| ≤ (1 - c ^ 2) ^ m := by
   have h1 : (majSignPoly m).eval z = 2 * (majPoly m).eval ((1 + z) / 2) - 1 := by
@@ -2258,6 +2238,32 @@ theorem approxDegree_pow_half_le {n : ℕ} (f : BooleanFunction n) (k : ℕ) :
   obtain ⟨p, hp_deg, _, hp_err⟩ := exists_mem_lowDegree_zero_one_pow_half f k
   exact approxDegree_le_of_mem_lowDegree hp_deg hp_err
 
+private theorem approxDegree_comp_of_robust {m n D d_g : ℕ} (ε : ℝ≥0) (ε_in ε_out : ℝ)
+    {f : BooleanFunction m} (g : Fin m → BooleanFunction n)
+    (hg : ∀ j, approxDegree (1 / 3) (g j) ≤ d_g)
+    (pf : BitString m → ℝ) (P : MvPolynomial (Fin m) ℝ) (hP_deg : P.totalDegree ≤ D)
+    (hP_err : ∀ u : BitString m, ∀ e : Fin m → ℝ, (∀ j, |e j| ≤ 1 / 3) →
+      |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - pf u| ≤ ε_in)
+    (hpf_err : ∀ u : BitString m, |pf u - bitVal ℝ (f u)| ≤ ε_out)
+    (hsum : ε_in + ε_out ≤ (ε : ℝ)) :
+    approxDegree ε (fun x : BitString n => f fun j => g j x) ≤ D * d_g := by
+  have hq_ex (j : Fin m) : ∃ q ∈ lowDegree ℝ (Fin n) d_g,
+      ∀ x : BitString n, |q x - bitVal ℝ (g j x)| ≤ 1 / 3 := by
+    obtain ⟨q, hq_deg, hq_err⟩ := exists_mem_lowDegree_approxDegree (ε := 1 / 3) (f := g j)
+    exact ⟨q, lowDegree_mono (hg j) hq_deg, fun x => by simpa using hq_err x⟩
+  choose q hq_deg hq_err using hq_ex
+  refine approxDegree_le_of_mem_lowDegree (eval_mvPoly_mem_lowDegree P hP_deg q hq_deg) fun x => ?_
+  let u : BitString m := fun j => g j x
+  let e : Fin m → ℝ := fun j => q j x - bitVal ℝ (g j x)
+  have hq_eq : (fun j => q j x) = fun j => bitVal ℝ (u j) + e j := by
+    funext j; dsimp only [u, e]; ring
+  rw [hq_eq]
+  calc |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - bitVal ℝ (f u)|
+      ≤ |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - pf u| +
+          |pf u - bitVal ℝ (f u)| := abs_sub_le _ _ _
+    _ ≤ ε_in + ε_out := add_le_add (hP_err u e fun j => hq_err j x) (hpf_err u)
+    _ ≤ ε := hsum
+
 /-- **Sherstov's Log-Free Approximate-Degree Composition Theorem (`1 / 3` error)** [Sherstov2013]:
 for any outer function `f : BooleanFunction m` and inner functions `g : Fin m → BooleanFunction n`
 with `∀ j, approxDegree (1 / 3) (g j) ≤ d_g`,
@@ -2267,39 +2273,12 @@ theorem approxDegree_comp_le {m n d_g : ℕ} (f : BooleanFunction m)
     (g : Fin m → BooleanFunction n) (hg : ∀ j, approxDegree (1 / 3) (g j) ≤ d_g) :
     approxDegree (1 / 3) (fun x : BitString n => f fun j => g j x) ≤
       289 * (9 * (109 * approxDegree (1 / 3) f) + 30) * d_g := by
-  -- Boost `f` once to error `1 / 8` (`k = 3`, values in `[0, 1]`, degree `≤ 109 * adeg_{1/3}(f)`).
   obtain ⟨pf, hpf_deg, hpf_01, hpf_err⟩ := exists_mem_lowDegree_zero_one_pow_half f 3
   have hpf_bd (u : BitString m) : |pf u| ≤ 1 := by
     rw [abs_of_nonneg (hpf_01 u).1]; exact (hpf_01 u).2
-  -- Robustify `pf` to noise error `1 / 8` (`k = 3`, total degree `≤ 289 * (9 * d_f' + 30)`).
   obtain ⟨P, hP_deg, hP_err⟩ := exists_robust_mvPolynomial hpf_deg hpf_bd 3
-  -- Pick degree-`≤ d_g` `1 / 3`-approximators `q_j` for each inner `g_j`.
-  have hq_ex (j : Fin m) : ∃ q ∈ lowDegree ℝ (Fin n) d_g,
-      ∀ x : BitString n, |q x - bitVal ℝ (g j x)| ≤ 1 / 3 := by
-    obtain ⟨q, hq_deg, hq_err⟩ := exists_mem_lowDegree_approxDegree (ε := 1 / 3) (f := g j)
-    exact ⟨q, lowDegree_mono (hg j) hq_deg, fun x => by simpa using hq_err x⟩
-  choose q hq_deg hq_err using hq_ex
-  have hcomp_deg :
-      (fun x : BitString n => MvPolynomial.eval (fun j => q j x) P) ∈
-        lowDegree ℝ (Fin n) (289 * (9 * (109 * approxDegree (1 / 3) f) + 30) * d_g) :=
-    eval_mvPoly_mem_lowDegree P (by simpa using hP_deg) q hq_deg
-  refine approxDegree_le_of_mem_lowDegree hcomp_deg fun x => ?_
-  let u : BitString m := fun j => g j x
-  let e : Fin m → ℝ := fun j => q j x - bitVal ℝ (g j x)
-  have hq_eq : (fun j => q j x) = fun j => bitVal ℝ (u j) + e j := by
-    funext j; dsimp only [u, e]; ring
-  rw [hq_eq]
-  have h1 := hP_err u e (fun j => hq_err j x)
-  have h2 := hpf_err u
-  have htri : |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - bitVal ℝ (f u)| ≤
-      |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - pf u| +
-      |pf u - bitVal ℝ (f u)| := by
-    have hrew : MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - bitVal ℝ (f u) =
-        (MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - pf u) +
-        (pf u - bitVal ℝ (f u)) := by ring
-    rw [hrew]; exact abs_add_le _ _
-  have hnum : ((1 / 2 : ℝ) ^ 3) + ((1 / 2 : ℝ) ^ 3) ≤ ((1 / 3 : ℝ≥0) : ℝ) := by norm_num
-  exact htri.trans (by linarith)
+  exact approxDegree_comp_of_robust (1 / 3) ((1 / 2 : ℝ) ^ 3) ((1 / 2 : ℝ) ^ 3)
+    g hg pf P (by simpa using hP_deg) hP_err hpf_err (by norm_num)
 
 /-- **Arbitrary-error `2 ^ (-k)` log-free composition theorem** [Sherstov2013]:
 `approxDegree (2 ^ (-k)) (f ∘ g) ≤`
@@ -2310,7 +2289,6 @@ theorem approxDegree_comp_pow_half_le {m n d_g : ℕ} (f : BooleanFunction m)
       289 * (9 * approxDegree ⟨(1 / 2 : ℝ) ^ (k + 1), by positivity⟩ f + 2 * k + 28) * d_g := by
   obtain ⟨pf, hpf_deg, hpf_err⟩ :=
     exists_mem_lowDegree_approxDegree (ε := ⟨(1 / 2 : ℝ) ^ (k + 1), by positivity⟩) (f := f)
-  -- Scale `pf / 2` so `|pf u / 2| ≤ 1` on `{0, 1}^m`, and robustify to `2 ^ (-(k + 2))`.
   have hpf2_deg : ((1 / 2 : ℝ) • pf) ∈
       lowDegree ℝ (Fin m) (approxDegree ⟨(1 / 2 : ℝ) ^ (k + 1), by positivity⟩ f) :=
     Submodule.smul_mem _ _ hpf_deg
@@ -2330,66 +2308,21 @@ theorem approxDegree_comp_pow_half_le {m n d_g : ℕ} (f : BooleanFunction m)
     refine (MvPolynomial.totalDegree_mul _ _).trans ?_
     simp only [MvPolynomial.totalDegree_C, zero_add]
     exact hP_deg.trans (by omega)
-  have hq_ex (j : Fin m) : ∃ q ∈ lowDegree ℝ (Fin n) d_g,
-      ∀ x : BitString n, |q x - bitVal ℝ (g j x)| ≤ 1 / 3 := by
-    obtain ⟨q, hq_deg, hq_err⟩ := exists_mem_lowDegree_approxDegree (ε := 1 / 3) (f := g j)
-    exact ⟨q, lowDegree_mono (hg j) hq_deg, fun x => by simpa using hq_err x⟩
-  choose q hq_deg hq_err using hq_ex
-  refine approxDegree_le_of_mem_lowDegree
-    (eval_mvPoly_mem_lowDegree P2 hP2_deg q hq_deg) fun x => ?_
-  let u : BitString m := fun j => g j x
-  let e : Fin m → ℝ := fun j => q j x - bitVal ℝ (g j x)
-  have hq_eq : (fun j => q j x) = fun j => bitVal ℝ (u j) + e j := by
-    funext j; dsimp only [u, e]; ring
-  rw [hq_eq]
-  have h1 : |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - pf u| ≤
-      (1 / 2 : ℝ) ^ (k + 1) := by
-    have hrew : MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - pf u =
+  refine approxDegree_comp_of_robust ⟨(1 / 2 : ℝ) ^ k, by positivity⟩
+    ((1 / 2 : ℝ) ^ (k + 1)) ((1 / 2 : ℝ) ^ (k + 1))
+    g hg pf P2 hP2_deg (fun u e he => ?_) hpf_err ?_
+  · have hrew : MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - pf u =
         2 * (MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - ((1 / 2 : ℝ) • pf) u) := by
       simp only [P2, map_mul, MvPolynomial.eval_C, Pi.smul_apply, smul_eq_mul]; ring
     rw [hrew, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-    have h2 := hP_err u e (fun j => hq_err j x)
-    have hpow : 2 * (1 / 2 : ℝ) ^ (k + 2) = (1 / 2 : ℝ) ^ (k + 1) := by
-      rw [pow_succ']; ring
-    linarith
-  have h2 : |pf u - bitVal ℝ (f u)| ≤ (1 / 2 : ℝ) ^ (k + 1) := hpf_err u
-  have htri : |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - bitVal ℝ (f u)| ≤
-      |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - pf u| +
-      |pf u - bitVal ℝ (f u)| := by
-    have hrew : MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - bitVal ℝ (f u) =
-        (MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - pf u) +
-        (pf u - bitVal ℝ (f u)) := by ring
-    rw [hrew]; exact abs_add_le _ _
-  have hsum : (1 / 2 : ℝ) ^ (k + 1) + (1 / 2 : ℝ) ^ (k + 1) = (1 / 2 : ℝ) ^ k := by
-    rw [pow_succ']; ring
-  change |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P2 - bitVal ℝ (f u)| ≤ (1 / 2 : ℝ) ^ k
-  linarith
-
-/-- Exact-outer log-free composition: for exact degree `degree f` and inner `1/3`-approximate
-degree `≤ d_g`, `approxDegree (2 ^ (-k)) (f ∘ g) ≤ 289 * (9 * degree f + 2 * k + 24) * d_g`. -/
-theorem approxDegree_comp_pow_half_le_degree {m n d_g : ℕ} (f : BooleanFunction m)
-    (g : Fin m → BooleanFunction n) (hg : ∀ j, approxDegree (1 / 3) (g j) ≤ d_g) (k : ℕ) :
-    approxDegree ⟨(1 / 2 : ℝ) ^ k, by positivity⟩ (fun x : BitString n => f fun j => g j x) ≤
-      289 * (9 * degree f + 2 * k + 24) * d_g := by
-  have hpf_deg : (fun u => bitVal ℝ (f u)) ∈ lowDegree ℝ (Fin m) (degree f) :=
-    degree_le_iff_mem_lowDegree.mp le_rfl
-  have hpf_bd (u : BitString m) : |bitVal ℝ (f u)| ≤ 1 := by cases f u <;> norm_num [bitVal]
-  obtain ⟨P, hP_deg, hP_err⟩ := exists_robust_mvPolynomial hpf_deg hpf_bd k
-  have hq_ex (j : Fin m) : ∃ q ∈ lowDegree ℝ (Fin n) d_g,
-      ∀ x : BitString n, |q x - bitVal ℝ (g j x)| ≤ 1 / 3 := by
-    obtain ⟨q, hq_deg, hq_err⟩ := exists_mem_lowDegree_approxDegree (ε := 1 / 3) (f := g j)
-    exact ⟨q, lowDegree_mono (hg j) hq_deg, fun x => by simpa using hq_err x⟩
-  choose q hq_deg hq_err using hq_ex
-  refine approxDegree_le_of_mem_lowDegree (eval_mvPoly_mem_lowDegree P hP_deg q hq_deg) fun x => ?_
-  let u : BitString m := fun j => g j x
-  let e : Fin m → ℝ := fun j => q j x - bitVal ℝ (g j x)
-  have hq_eq : (fun j => q j x) = fun j => bitVal ℝ (u j) + e j := by
-    funext j; dsimp only [u, e]; ring
-  rw [hq_eq]
-  exact hP_err u e (fun j => hq_err j x)
+    calc 2 * |MvPolynomial.eval (fun j => bitVal ℝ (u j) + e j) P - ((1 / 2 : ℝ) • pf) u|
+        ≤ 2 * (1 / 2 : ℝ) ^ (k + 2) := mul_le_mul_of_nonneg_left (hP_err u e he) (by norm_num)
+      _ = (1 / 2 : ℝ) ^ (k + 1) := by rw [pow_succ']; ring
+  · change (1 / 2 : ℝ) ^ (k + 1) + (1 / 2 : ℝ) ^ (k + 1) ≤ (1 / 2 : ℝ) ^ k
+    rw [pow_succ']; linarith
 
 /-- Negating every input bit preserves `approxDegree`. -/
-theorem approxDegree_comp_not {n : ℕ} (ε : ℝ≥0) (f : BooleanFunction n) :
+private theorem approxDegree_comp_not {n : ℕ} (ε : ℝ≥0) (f : BooleanFunction n) :
     approxDegree ε (fun x => f fun i => !x i) = approxDegree ε f := by
   have key (g : BooleanFunction n) :
       approxDegree ε (fun x => g fun i => !x i) ≤ approxDegree ε g := by
@@ -2399,7 +2332,7 @@ theorem approxDegree_comp_not {n : ℕ} (ε : ℝ≥0) (f : BooleanFunction n) :
   simpa only [Bool.not_not] using key (fun x => f fun i => !x i)
 
 /-- Reindexing inputs via a function `φ : Fin n → Fin N` does not increase `approxDegree`. -/
-theorem approxDegree_comp_reindex {n N : ℕ} (ε : ℝ≥0) (f : BooleanFunction n)
+private theorem approxDegree_comp_reindex {n N : ℕ} (ε : ℝ≥0) (f : BooleanFunction n)
     (φ : Fin n → Fin N) :
     approxDegree ε (fun x : BitString N => f fun i => x (φ i)) ≤ approxDegree ε f := by
   obtain ⟨p, hp, hpf⟩ := exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
@@ -2422,7 +2355,7 @@ theorem approxDegree_comp_reindex {n N : ℕ} (ε : ℝ≥0) (f : BooleanFunctio
   exact approxDegree_le_of_mem_lowDegree hp_comp fun x => hpf fun i => x (φ i)
 
 /-- Conjunction `AND_m = threshold m m` has approximate degree `≤ ⌊√(2 m)⌋ + 1`. -/
-theorem approxDegree_threshold_self_le_sqrt (m : ℕ) :
+private theorem approxDegree_threshold_self_le_sqrt (m : ℕ) :
     approxDegree (1 / 3) (threshold m m) ≤ Nat.sqrt (2 * m) + 1 := by
   have hdemorgan : threshold m m = fun x => !(threshold m 1 fun i => !x i) := by
     funext x

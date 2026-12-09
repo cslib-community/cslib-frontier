@@ -83,7 +83,7 @@ example :
   · simp only [ltfEval, Fin.sum_univ_three, Bool.toNat_false, Nat.cast_zero, mul_zero,
       Int.cast_one]
     norm_num
-  · refine isPTF_all_ltfEval (by decide : 1 ≤ 3) ![w1, w2, w3] ![1, 1, 1] 3 1 (by decide) ?_
+  · refine isPTF_all_ltfEval ![w1, w2, w3] ![1, 1, 1] 3 1 (by decide) ?_
     intro r x
     fin_cases r
     · exact hm1 x

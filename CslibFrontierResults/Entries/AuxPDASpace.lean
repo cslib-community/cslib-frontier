@@ -26,9 +26,7 @@ register_result "cook-auxpda-logspace-eq-p" where
   corollaries := [
     Cslib.Complexity.DetAuxPDASpace_subset_AuxPDASpace,
     Cslib.Complexity.LogCFL_subset_AuxPDASpace_log,
-    Cslib.Complexity.mem_AL_of_auxPDA_recognizesInSpace,
-    Cslib.Complexity.AuxPDASpace_log_subset_P,
-    Cslib.Complexity.P_subset_DetAuxPDASpace_log
+    Cslib.Complexity.mem_AL_of_auxPDA_recognizesInSpace
   ]
   review := .recorded
   scope := "Arbitrary instance encodings enc : α ↪ List Bool on Turing.AuxPDA and multi-tape \

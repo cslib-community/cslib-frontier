@@ -125,7 +125,7 @@ theorem length_encLCSFin6_eq (inst : LCSInstance (Fin 6)) :
   rw [encLCSFin6_apply, encLCSFin6Fields, length_encProd, length_encProd, length_encNat_eq_size]
   ring
 
-theorem length_encList_fin6_le (s : List (Fin 6)) :
+private theorem length_encList_fin6_le (s : List (Fin 6)) :
     (encList (encFinEnum (Fin 6)) s).length ≤ 11 * s.length := by
   induction s with
   | nil => simp
@@ -1210,26 +1210,19 @@ private theorem computableInO_ovXW :
       (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
   have hxmid : ComputableInO (fun p => streamXMidWord (OV.dim p) true p.1) encOV encBits
       (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-    (computableInO_streamXMid.comp (computableInO_ovDim.prod computableInO_ovFst)).mono 10
-      (fun p => by
-        have hle := fst_snd_dim_le_M p
-        have henc := (length_encList_ov_le p).1
-        have hd1 : listMax List.length p.1 ≤ OV.dim p :=
-          listMax_le fun v hv => le_listMax (List.mem_append_left p.2 hv)
-        have hm : p.1.length * (OV.dim p + listMax List.length p.1 + 1) ≤
-            2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
-        dsimp only
-        omega)
-      (fun p => by
-        have hle := fst_snd_dim_le_M p
-        have henc := (length_encList_ov_le p).1
-        have hd1 : listMax List.length p.1 ≤ OV.dim p :=
-          listMax_le fun v hv => le_listMax (List.mem_append_left p.2 hv)
-        have hm : p.1.length * (OV.dim p + listMax List.length p.1 + 1) ≤
-            2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
-        dsimp only
-        omega)
+      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
+    refine (computableInO_streamXMid.comp (computableInO_ovDim.prod computableInO_ovFst)).mono 10
+      ?_ ?_
+    all_goals
+      intro p
+      have hle := fst_snd_dim_le_M p
+      have henc := (length_encList_ov_le p).1
+      have hd1 : listMax List.length p.1 ≤ OV.dim p :=
+        listMax_le fun v hv => le_listMax (List.mem_append_left p.2 hv)
+      have hm : p.1.length * (OV.dim p + listMax List.length p.1 + 1) ≤
+          2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
+      dsimp only
+      omega
   exact ((computableInO_padW.bitsAppend' hxmid).bitsAppend' computableInO_padW).mono 3
     (fun _ => by omega) (fun _ => by omega)
 
@@ -1239,26 +1232,19 @@ private theorem computableInO_ovYW :
       (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
   have hybody : ComputableInO (fun p => p.2.flatMap (bodyBWord (OV.dim p))) encOV encBits
       (fun p => (p.1.length + p.2.length) * (OV.dim p + 1))
-      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) :=
-    (computableInO_streamYBody.comp (computableInO_ovDim.prod computableInO_ovSnd)).mono 10
-      (fun p => by
-        have hle := fst_snd_dim_le_M p
-        have henc := (length_encList_ov_le p).2
-        have hd2 : listMax List.length p.2 ≤ OV.dim p :=
-          listMax_le fun v hv => le_listMax (List.mem_append_right p.1 hv)
-        have hm : p.2.length * (OV.dim p + listMax List.length p.2 + 1) ≤
-            2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
-        dsimp only
-        omega)
-      (fun p => by
-        have hle := fst_snd_dim_le_M p
-        have henc := (length_encList_ov_le p).2
-        have hd2 : listMax List.length p.2 ≤ OV.dim p :=
-          listMax_le fun v hv => le_listMax (List.mem_append_right p.1 hv)
-        have hm : p.2.length * (OV.dim p + listMax List.length p.2 + 1) ≤
-            2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
-        dsimp only
-        omega)
+      (fun p => (p.1.length + p.2.length) * (OV.dim p + 1)) := by
+    refine (computableInO_streamYBody.comp (computableInO_ovDim.prod computableInO_ovSnd)).mono 10
+      ?_ ?_
+    all_goals
+      intro p
+      have hle := fst_snd_dim_le_M p
+      have henc := (length_encList_ov_le p).2
+      have hd2 : listMax List.length p.2 ≤ OV.dim p :=
+        listMax_le fun v hv => le_listMax (List.mem_append_right p.1 hv)
+      have hm : p.2.length * (OV.dim p + listMax List.length p.2 + 1) ≤
+          2 * ((p.1.length + p.2.length) * (OV.dim p + 1)) := by nlinarith
+      dsimp only
+      omega
   exact (((computableInO_dumW.bitsAppend' hybody).bitsAppend'
     computableInO_dumW).bitsAppend' (computableInO_repSymOV 4 14 9)).mono 4
     (fun _ => by omega) (fun _ => by omega)

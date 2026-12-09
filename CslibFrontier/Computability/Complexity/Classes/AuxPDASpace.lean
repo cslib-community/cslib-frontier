@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.AlternatingQueryMachine.Compiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -82,8 +83,6 @@ machines (stack uncharged, no explicit time bound beyond halting) and `Cslib.Com
   unbounded-time `AuxPDASpace(log₂ n)`.
 * `Cslib.Complexity.mem_AL_of_auxPDA_recognizesInSpace`: every logspace `AuxPDA` recognizer
   (halting not required) lies in `AL`.
-* `Cslib.Complexity.AuxPDASpace_log_subset_P`: **`AuxPDASpace(log₂ n) ⊆ P`**.
-* `Cslib.Complexity.P_subset_DetAuxPDASpace_log`: **`P ⊆ DetAuxPDASpace(log₂ n)`**.
 * `Cslib.Complexity.DetAuxPDASpace_log_eq_P`: **`DetAuxPDASpace(log₂ n) = P`** [Cook1971].
 * `Cslib.Complexity.AuxPDASpace_log_eq_P`: **`AuxPDASpace(log₂ n) = P`** [Cook1971].
 * `Cslib.Complexity.DetAuxPDASpace_log_eq_AuxPDASpace_log`:
@@ -1100,27 +1099,37 @@ private theorem acceptsFrom_cookMachine_dispatch_iff {w : List Bool} :
       (cookMachine M c).AcceptsFrom w
         ⟨w.length, r, u.val, v.val, 0, 0, 0, .dispatch, false⟩ ↔
         RealizableInRounds stay pp r u v := by
-  intro S M' s stay pp r
+  intro S M' s stay pp
   have hgetD (q : ℕ) : w[q]?.getD false = w.getD q false := (List.getD_eq_getElem?_getD ..).symm
-  induction r with
-  | zero =>
-    intro u v
+  have hdisp_base (r' : ℕ) (u v : Fin S)
+      (hbase : u.val = v.val ∨ staySurfBool M' w.length s u.val v.val
+        (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
+          w.length s u.val) false) = true) :
+      (cookMachine M c).AcceptsFrom w ⟨w.length, r', u.val, v.val, 0, 0, 0, .dispatch, false⟩ := by
     rw [AlternatingQueryMachine.acceptsFrom_iff]
     simp only [cookMachine_halted, cookMachine_universal, cookHalted, cookUniversal,
       Bool.false_eq_true, ↓reduceIte, NondeterministicQueryMachine.step,
       NondeterministicQueryMachine.read, cookMachine_query, cookMachine_next, cookQuery, cookNext,
       hgetD]
+    have hbase' : u.val = v.val ∨
+        staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) u.val v.val
+          (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
+            w.length (c * (Nat.log2 w.length + 1)) u.val) false) = true := hbase
+    simp only [hbase', ↓reduceIte, exists_const, acceptsFrom_cookMachine_done]
+  intro r
+  induction r with
+  | zero =>
+    intro u v
     by_cases hbase : u.val = v.val ∨ staySurfBool M' w.length s u.val v.val
         (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
           w.length s u.val) false) = true
-    · have hbase' : u.val = v.val ∨
-          staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) u.val v.val
-            (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
-              w.length (c * (Nat.log2 w.length + 1)) u.val) false) = true := hbase
-      simp only [hbase', ↓reduceIte, exists_const, acceptsFrom_cookMachine_done, true_iff,
-        RealizableInRounds, stay]
-      exact hbase.imp Fin.ext id
-    · have hbase' : ¬(u.val = v.val ∨
+    · exact ⟨fun _ => hbase.imp Fin.ext id, fun _ => hdisp_base 0 u v hbase⟩
+    · rw [AlternatingQueryMachine.acceptsFrom_iff]
+      simp only [cookMachine_halted, cookMachine_universal, cookHalted, cookUniversal,
+        Bool.false_eq_true, ↓reduceIte, NondeterministicQueryMachine.step,
+        NondeterministicQueryMachine.read, cookMachine_query, cookMachine_next, cookQuery, cookNext,
+        hgetD]
+      have hbase' : ¬(u.val = v.val ∨
           staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) u.val v.val
             (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
               w.length (c * (Nat.log2 w.length + 1)) u.val) false) = true) := hbase
@@ -1131,21 +1140,17 @@ private theorem acceptsFrom_cookMachine_dispatch_iff {w : List Bool} :
       · exact hbase (Or.inr hs)
   | succ r ih =>
     intro u v
-    rw [AlternatingQueryMachine.acceptsFrom_iff]
-    simp only [cookMachine_halted, cookMachine_universal, cookHalted, cookUniversal,
-      Bool.false_eq_true, ↓reduceIte, NondeterministicQueryMachine.step,
-      NondeterministicQueryMachine.read, cookMachine_query, cookMachine_next, cookQuery, cookNext,
-      hgetD]
     by_cases hbase : u.val = v.val ∨ staySurfBool M' w.length s u.val v.val
         (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
           w.length s u.val) false) = true
-    · have hbase' : u.val = v.val ∨
-          staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) u.val v.val
-            (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
-              w.length (c * (Nat.log2 w.length + 1)) u.val) false) = true := hbase
-      simp only [hbase', ↓reduceIte, exists_const, acceptsFrom_cookMachine_done, true_iff]
-      exact realizableInRounds_zero_le (r + 1) (hbase.imp Fin.ext id)
-    · have hbase' : ¬(u.val = v.val ∨
+    · exact ⟨fun _ => realizableInRounds_zero_le (r + 1) (hbase.imp Fin.ext id),
+        fun _ => hdisp_base (r + 1) u v hbase⟩
+    · rw [AlternatingQueryMachine.acceptsFrom_iff]
+      simp only [cookMachine_halted, cookMachine_universal, cookHalted, cookUniversal,
+        Bool.false_eq_true, ↓reduceIte, NondeterministicQueryMachine.step,
+        NondeterministicQueryMachine.read, cookMachine_query, cookMachine_next, cookQuery, cookNext,
+        hgetD]
+      have hbase' : ¬(u.val = v.val ∨
           staySurfBool M.withEmptyStackHalt w.length (c * (Nat.log2 w.length + 1)) u.val v.val
             (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
               w.length (c * (Nat.log2 w.length + 1)) u.val) false) = true) := hbase
@@ -1458,7 +1463,7 @@ theorem mem_AL_of_auxPDA_recognizesInSpace {k : ℕ} {StackSym State : Type}
 
 /-- **`AuxPDASpace(log₂ n) ⊆ P`** [Cook1971]: unbounded-time logarithmic-space auxiliary pushdown
 automata accept only languages in deterministic polynomial time. -/
-theorem AuxPDASpace_log_subset_P : AuxPDASpace enc Nat.log2 ⊆ P enc := by
+private theorem AuxPDASpace_log_subset_P : AuxPDASpace enc Nat.log2 ⊆ P enc := by
   rintro A ⟨k, StackSym, State, hst, hfin, M, c₁, c₂, hrec, -⟩
   have hrec' : M.RecognizesInSpace enc A fun a => (c₁ + c₂) * (Nat.log2 (enc a).length + 1) :=
     fun a => ⟨(hrec a).1.mono (by nlinarith), (hrec a).2⟩
@@ -2188,668 +2193,7 @@ private theorem detPdaRoutines_exists_haltingPath {α σ : Type}
 private noncomputable def encDetPdaOp : DetPdaOp ↪ List Bool :=
   encFinite DetPdaOp
 
-/-- Single pass-step tape transformation for `exists_detPdaRoutines`. -/
-private theorem detPdaPass_transforms {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : DetPushdownQueryMachine σ} {m kE kN kPE kPN kC : ℕ}
-    {SE SN SPE SPN SC : Type}
-    {tmE : MultiTapeTM kE Bool SE} {tmN : MultiTapeTM kN Bool SN}
-    {tmPE : MultiTapeTM kPE Bool SPE} {tmPN : MultiTapeTM kPN Bool SPN}
-    {tmC : MultiTapeTM kC Bool SC}
-    {V N W C : Fin (m + 4)} (hVN : V ≠ N) (hVW : V ≠ W) (hNW : N ≠ W) (hVC : V ≠ C)
-    {eE : Fin (kE + 2) ↪ Fin (m + 4)} {eN : Fin (kN + 3) ↪ Fin (m + 4)}
-    {ePE : Fin (kPE + 2) ↪ Fin (m + 4)} {ePN : Fin (kPN + 3) ↪ Fin (m + 4)}
-    {eC : Fin (kC + 3) ↪ Fin (m + 4)}
-    {tE sE tN sN : PassState σ × Bool → ℕ} {tPE sPE tPN sPN tC sC : PassState σ → ℕ}
-    {L U G Sa : ℕ} {top : Option (Option Bool)} {a : α} {s : σ} {fl : List Bool}
-    (hL1 : 1 ≤ L) (hsmall : 100 * (L + 1) + m ≤ U)
-    (hG : 1000 * (m + 5) * U ≤ G * Sa)
-    (hE₀ : ∀ p : PassState σ × Bool,
-      ((tmE.inputFromWord true).extendTapes eE).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (encProd (encPass encS) encBool p))
-        (fun _ ws ws' e => ws' = ws ∧ e = []) (tE p) (sE p))
-    (hN₀ : ∀ p : PassState σ × Bool,
-      ((tmN.onWords true).extendTapes eN).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (encProd (encPass encS) encBool p))
-        (fun _ ws ws' e =>
-          ws' = Function.update ws N (delimit (encPass encS (passNext (M.toQM none) p))) ∧
-            e = []) (tN p) (sN p))
-    (hPE₀ : ∀ p : PassState σ,
-      ((tmPE.inputFromWord true).extendTapes ePE).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e => ws' = ws ∧ e = []) (tPE p) (sPE p))
-    (hPN₀ : ∀ p : PassState σ,
-      ((tmPN.onWords true).extendTapes ePN).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e =>
-          ws' = Function.update ws N (delimit (encPass encS (passEnd (M.toQM top) p))) ∧ e = [])
-        (tPN p) (sPN p))
-    (hC₀ : ∀ p : PassState σ,
-      ((tmC.onWords true).extendTapes eC).TransformsTapes
-        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encPass encS p)))
-        (fun _ ws ws' e => ws' = Function.update ws C (detFlagWord (M.pdaOp p.1)) ∧ e = [])
-        (tC p) (sC p))
-    (hlive : M.halted s = false) (hfl : fl.length ≤ 3)
-    (hq : ∀ j ≤ (enc a).length,
-      (encPass encS (streamState ((s, 0, none) : PassState σ)
-        (passNext (M.toQM none)) (enc a) j)).length ≤ L)
-    (hq' : (encPass encS ((M.next (s, (enc a)[M.query s]?, top), 0, none) :
-        PassState σ)).length ≤ L)
-    (hsE_le : ∀ j (hj : j < (enc a).length),
-      sE (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a) j,
-        (enc a)[j]) ≤ 3 * U + 4 * L + 2 * (m + 4) + 12)
-    (hsN_le : ∀ j (hj : j < (enc a).length),
-      sN (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a) j,
-        (enc a)[j]) ≤ 10 * U + 12 * L + 5 * (m + 4) + 28)
-    (hsPE_le : sPE (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a)
-        (enc a).length) ≤ 10 * U + 4 * L + 3 * (m + 4) + 12)
-    (hsPN_le : sPN (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a)
-        (enc a).length) ≤ 30 * U + 4 * (m + 4) + 20)
-    (hsC_le : sC ((M.next (s, (enc a)[M.query s]?, top), 0, none) : PassState σ) ≤
-        30 * U + 4 * (m + 4) + 20) :
-    ∃ t, TransformsTapes
-      (passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-        ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-        ((tmPE.inputFromWord true).extendTapes ePE) ((tmPN.onWords true).extendTapes ePN)
-        ((tmC.onWords true).extendTapes eC) V N W C hVN hVW hNW)
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes V C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ ws' e =>
-        let s' := M.next (s, (enc a)[M.query s]?, top)
-        ws' = passTapes V C (delimit (encPass encS ((s', 0, none) : PassState σ)))
-          (detFlagWord (M.pdaOp s')) ∧ e = [])
-      t (G * Sa) := by
-  let q (j : ℕ) := streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a) j
-  let s' := M.next (s, (enc a)[M.query s]?, top)
-  let q' : PassState σ := (s', 0, none)
-  have hend : passEnd (M.toQM top) (q (enc a).length) = q' := by
-    have hst := QueryMachine.Simulation.streamState_passNext_length (M.toQM none) (enc a) s
-    dsimp only [q]; rw [hst]
-    simp [passEnd, QueryMachine.read, DetPushdownQueryMachine.toQM, hlive, s', q']
-  have hqn := hq (enc a).length le_rfl
-  obtain ⟨T, hT_eq⟩ : ∃ T, T = ∑ j ∈ Finset.range (enc a).length,
-      (tE (q j, (enc a).getD j false) + tN (q j, (enc a).getD j false)) := ⟨_, rfl⟩
-  have hT (j : ℕ) (hj : j < (enc a).length) :
-      tE (q j, (enc a)[j]) + tN (q j, (enc a)[j]) ≤ T := by
-    rw [hT_eq, ← List.getD_eq_getElem _ false hj]
-    exact Finset.single_le_sum
-      (f := fun j => tE (q j, (enc a).getD j false) + tN (q j, (enc a).getD j false))
-      (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hj)
-  clear hT_eq
-  have hloop := transformsTapesAt_streamLoop_encoded
-    (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-    (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
-    (fun bit rest => by simp [InputReader.read]) hVN hVW hNW
-    ((s, 0, none) : PassState σ) (enc a) (passNext (M.toQM none))
-    (fun _ => ([] : List Bool)) hE₀ hN₀
-    (roundCost := fun _ => T + 4 * U)
-    (sMax := 13 * U + 16 * L + 7 * (m + 4) + 40) (lMax := L)
-    (fun j hj => by
-      have ht := hT j hj; have h₀ := hq j hj.le; have h₁ := hq (j + 1) hj
-      dsimp only [q] at ht h₀ h₁
-      simp only [encBool_apply, List.length_singleton]
-      linarith only [ht, h₀, h₁, hsmall])
-    (fun j hj => by linarith only [hsE_le j hj, hsN_le j hj])
-    hq (fun _ _ => by simp only [encBool_apply, List.length_singleton]; exact hL1)
-  simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, List.flatMap_singleton'] at hloop
-  have hloop' := hloop.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl
-    (Nat.add_le_add_right
-      (Nat.mul_le_mul_left (2 * (m + 4)) (by linarith only [hsmall] : _ ≤ 100 * U)) _)
-  have hEe := (hPE₀ (q (enc a).length)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl hsPE_le
-  have hNe := (hPN₀ (q (enc a).length)).imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa only [hend] using h) le_rfl hsPN_le
-  have hCm := (hC₀ q').imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl hsC_le
-  have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
-    (delimit (encPass encS ((s, 0, none) : PassState σ)))
-    (delimit (encPass encS (q (enc a).length))) [] []
-    (delimit (encPass encS q')) fl (detFlagWord (M.pdaOp s'))
-    (by simpa only [streamEmit_const_nil] using hloop') hEe hNe hCm
-  refine ⟨_, h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h)
-    le_rfl (le_trans ?_ hG)⟩
-  have hMU : 2 * (m + 4) * (100 * U) + 200 * U ≤ 1000 * (m + 5) * U := by
-    have heq : 2 * (m + 4) * (100 * U) + 200 * U = (200 * m + 1000) * U := by ring
-    exact heq ▸ Nat.mul_le_mul_right _ (by omega)
-  have h0 := hq 0 (Nat.zero_le _)
-  have hfl' := detFlagWord_length_le (M.pdaOp s')
-  simp only [length_delimit]
-  linarith only [hMU, hsmall, h0, hqn, hq', hfl, hfl']
-
-/-- Compiled un-embedded subroutines for `exists_detPdaRoutines`. -/
-private structure DetPdaRawTMs {α σ : Type} (M : DetPushdownQueryMachine σ) (start : α → σ)
-    (enc : α ↪ List Bool) (encS : σ ↪ List Bool) (S : α → ℕ) where
-  kI : ℕ
-  SI : Type
-  finiteI : Finite SI
-  tmI : MultiTapeTM kI Bool SI
-  cI : ℕ
-  cfr : ℕ
-  cI' : ℕ
-  TI : α → ℕ
-  htmI : tmI.ComputesFunTidilyInTimeAndSpace enc (encDelimited (encPass encS))
-    (id ∘ fun a => ((start a, 0, none) : PassState σ))
-    (fun a => cI * (TI a + 1) + cfr * ((encPass encS (start a, 0, none)).length + 1) +
-      cI' * ((encPass encS (start a, 0, none)).length + 1))
-    (fun a => cI * (S a + 1) + cfr * ((encPass encS (start a, 0, none)).length + 1) +
-      cI' * ((encPass encS (start a, 0, none)).length + 1))
-  kE : ℕ
-  SE : Type
-  finiteE : Finite SE
-  tmE : MultiTapeTM kE Bool SE
-  cE : ℕ
-  htmE : tmE.ComputesFunTidilyInTimeAndSpace (encProd (encPass encS) encBool) encBits
-    (Function.const (PassState σ × Bool) []) (fun _ => 2 * cE + 2) (fun _ => 0)
-  kN : ℕ
-  SN : Type
-  finiteN : Finite SN
-  tmN : MultiTapeTM kN Bool SN
-  cN : ℕ
-  cN' : ℕ
-  TN : PassState σ × Bool → ℕ
-  htmN : tmN.ComputesFunTidilyInTimeAndSpace (encProd (encPass encS) encBool)
-    (encDelimited (encPass encS)) (id ∘ passNext (M.toQM none))
-    (fun a => cN * (TN a + 1) + cfr * ((encPass encS (passNext (M.toQM none) a)).length + 1) +
-      cN' * ((encPass encS (passNext (M.toQM none) a)).length + 1))
-    (fun a => cN * ((encProd (encPass encS) encBool a).length + 1) +
-      cfr * ((encPass encS (passNext (M.toQM none) a)).length + 1) +
-      cN' * ((encPass encS (passNext (M.toQM none) a)).length + 1))
-  kF : ℕ
-  SF : Type
-  finiteF : Finite SF
-  tmF : MultiTapeTM kF Bool SF
-  cuf : ℕ
-  cF : ℕ
-  cF' : ℕ
-  TF : PassState σ → ℕ
-  htmF : tmF.ComputesFunTidilyInTimeAndSpace (encDelimited (encPass encS)) encBits
-    (passFinish (M.toQM none) ∘ id)
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) + cF * (TF (id a) + 1) +
-      cF' * ((encPass encS (id a)).length + 1))
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) +
-      cF * ((encPass encS (id a)).length + 1) + cF' * ((encPass encS (id a)).length + 1))
-  kPE : ℕ
-  SPE : Type
-  finitePE : Finite SPE
-  tmPE : MultiTapeTM kPE Bool SPE
-  cPE : ℕ
-  cPE' : ℕ
-  htmPE : tmPE.ComputesFunTidilyInTimeAndSpace (encDelimited (encPass encS)) encBits
-    (Function.const (PassState σ) [] ∘ id)
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) + (2 * cPE + 2) +
-      cPE' * ((encPass encS (id a)).length + 1))
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) + 0 +
-      cPE' * ((encPass encS (id a)).length + 1))
-  kPN : Option (Option Bool) → ℕ
-  SPN : Option (Option Bool) → Type
-  finitePN : ∀ t, Finite (SPN t)
-  tmPN : ∀ t, MultiTapeTM (kPN t) Bool (SPN t)
-  cPN : Option (Option Bool) → ℕ
-  cPN₁ : Option (Option Bool) → ℕ
-  cPN' : Option (Option Bool) → ℕ
-  TPN : Option (Option Bool) → PassState σ → ℕ
-  htmPN : ∀ t, (tmPN t).ComputesFunTidilyInTimeAndSpace (encDelimited (encPass encS))
-    (encDelimited (encPass encS)) (id ∘ passEnd (M.toQM t) ∘ id)
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) + cPN t * (TPN t (id a) + 1) +
-      cPN₁ t * ((encPass encS (id a)).length + 1) +
-      cfr * ((encPass encS ((passEnd (M.toQM t) ∘ id) a)).length + 1) +
-      cPN' t * ((encPass encS ((passEnd (M.toQM t) ∘ id) a)).length + 1))
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) +
-      cPN t * ((encPass encS (id a)).length + 1) + cPN₁ t * ((encPass encS (id a)).length + 1) +
-      cfr * ((encPass encS ((passEnd (M.toQM t) ∘ id) a)).length + 1) +
-      cPN' t * ((encPass encS ((passEnd (M.toQM t) ∘ id) a)).length + 1))
-  kC : ℕ
-  SC : Type
-  finiteC : Finite SC
-  tmC : MultiTapeTM kC Bool SC
-  cC : ℕ
-  cC' : ℕ
-  TC : PassState σ → ℕ
-  htmC : tmC.ComputesFunTidilyInTimeAndSpace (encDelimited (encPass encS)) encBits
-    ((fun a : PassState σ => detFlagWord (M.pdaOp a.1)) ∘ id)
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) + cC * (TC (id a) + 1) +
-      cC' * ((encPass encS (id a)).length + 1))
-    (fun a => cuf * ((encDelimited (encPass encS) a).length + 1) +
-      cC * ((encPass encS (id a)).length + 1) + cC' * ((encPass encS (id a)).length + 1))
-
-private theorem compile_detPdaRawTMs {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    (M : DetPushdownQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ∀ top : Option (Option Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top))
-        (encProd encS (encSilentOption encBool)) encS
-        fun p => (encProd encS (encSilentOption encBool) p).length)
-    (hpdaOp : ComputableInSpace M.pdaOp encS encDetPdaOp fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
-    (start : α → σ) (S : α → ℕ) (hstart : ComputableInSpace start enc encS S) :
-    Nonempty (DetPdaRawTMs M start enc encS S) := by
-  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length :=
-    (budget_finite (encC := encBool) (fun a : DetPdaOp => decide (a = .halt)) hpdaOp).of_enc_eq
-      fun _ => rfl
-  have hflag : ComputableInSpace (fun p : PassState σ => detFlagWord (M.pdaOp p.1))
-      (encPass encS) encBits fun p => (encPass encS p).length :=
-    budget_finite (encC := encBits) detFlagWord (budget_comp_linear hpdaOp (.fst _ _))
-  have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
-      (encPass encS) S :=
-    (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
-  obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
-  obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
-  obtain ⟨cPE, hPE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
-  obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space
-    (QueryMachine.Simulation.passNext_inSpace (M' := M.toQM none) hquery)
-  choose TPN cPN hPN _ using fun t : Option (Option Bool) =>
-    Internal.NormalForm.space
-      (QueryMachine.Simulation.passEnd_inSpace (M' := M.toQM t) (hnext t) hhalted)
-  obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space hflag
-  obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space
-    (QueryMachine.Simulation.passFinish_inSpace (M' := M.toQM none)
-      (haccept.of_enc_eq fun _ => rfl))
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_delimit (f := id)
-    (encIn := encPass encS) (encMid := encDelimited (encPass encS)) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
-    (encIn := encDelimited (encPass encS)) (encMid := encPass encS) fun s => by simp
-  obtain ⟨cI', hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hI
-  obtain ⟨cN', hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hN
-  obtain ⟨cF', hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hF huf
-  obtain ⟨cPE', hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear
-    (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hPE) huf
-  choose cPN₁ hPN₁ using fun t => ComputableTidilyInTimeAndSpace.comp_linear (hPN t) huf
-  choose cPN' hPN' using fun t => ComputableTidilyInTimeAndSpace.comp_linear hfr (hPN₁ t)
-  obtain ⟨cC', hC'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hC huf
-  obtain ⟨kI, SI, hfinI, tmI, htmI⟩ := hI'
-  obtain ⟨kE, SE, hfinE, tmE, htmE⟩ := (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hE)
-  obtain ⟨kN, SN, hfinN, tmN, htmN⟩ := hN'
-  obtain ⟨kF, SF, hfinF, tmF, htmF⟩ := hF'
-  obtain ⟨kPE, SPE, hfinPE, tmPE, htmPE⟩ := hPE'
-  choose kPN SPN hfinPN tmPN htmPN using hPN'
-  obtain ⟨kC, SC, hfinC, tmC, htmC⟩ := hC'
-  exact ⟨{
-    kI, SI, finiteI := hfinI, tmI, cI, cfr, cI', TI, htmI
-    kE, SE, finiteE := hfinE, tmE, cE, htmE
-    kN, SN, finiteN := hfinN, tmN, cN, cN', TN, htmN
-    kF, SF, finiteF := hfinF, tmF, cuf, cF, cF', TF, htmF
-    kPE, SPE, finitePE := hfinPE, tmPE, cPE, cPE', htmPE
-    kPN, SPN, finitePN := hfinPN, tmPN, cPN, cPN₁, cPN', TPN, htmPN
-    kC, SC, finiteC := hfinC, tmC, cC, cC', TC, htmC }⟩
-
-/-- Tape-embedded subroutines with unified space parameters `D, L, U, G`. -/
-private structure DetPdaEmbeddedTMs {α σ : Type} (M : DetPushdownQueryMachine σ) (start : α → σ)
-    (enc : α ↪ List Bool) (encS : σ ↪ List Bool) (S : α → ℕ) where
-  raw : DetPdaRawTMs M start enc encS S
-  cS : ℕ
-  m : ℕ
-  V : Fin (m + 4)
-  N : Fin (m + 4)
-  W : Fin (m + 4)
-  C : Fin (m + 4)
-  hVN : V ≠ N
-  hVW : V ≠ W
-  hNW : N ≠ W
-  hVC : V ≠ C
-  eI : Fin (raw.kI + 1) ↪ Fin (m + 4)
-  eE : Fin (raw.kE + 2) ↪ Fin (m + 4)
-  eN : Fin (raw.kN + 3) ↪ Fin (m + 4)
-  eF : Fin (raw.kF + 2) ↪ Fin (m + 4)
-  ePE : Fin (raw.kPE + 2) ↪ Fin (m + 4)
-  ePN : ∀ t, Fin (raw.kPN t + 3) ↪ Fin (m + 4)
-  eC : Fin (raw.kC + 3) ↪ Fin (m + 4)
-  heI : eI (Fin.last raw.kI) = V
-  heE : eE (Fin.natAdd raw.kE (0 : Fin 2)) = V
-  heN : eN (Fin.natAdd (raw.kN + 1) (0 : Fin 2)) = V
-  heN' : eN ((Fin.last raw.kN).castAdd 2) = N
-  heF : eF (Fin.natAdd raw.kF (0 : Fin 2)) = V
-  hePE : ePE (Fin.natAdd raw.kPE (0 : Fin 2)) = V
-  hePN : ∀ t, ePN t (Fin.natAdd (raw.kPN t + 1) (0 : Fin 2)) = V
-  hePN' : ∀ t, ePN t ((Fin.last (raw.kPN t)).castAdd 2) = N
-  heC : eC (Fin.natAdd (raw.kC + 1) (0 : Fin 2)) = V
-  heC' : eC ((Fin.last raw.kC).castAdd 2) = C
-  D : ℕ
-  G : ℕ
-  hD_cfr : raw.cfr ≤ D
-  hD_cuf : raw.cuf ≤ D
-  hD_cI : raw.cI ≤ D
-  hD_cE : raw.cE ≤ D
-  hD_cPE : raw.cPE ≤ D
-  hD_cN : raw.cN ≤ D
-  hD_cF : raw.cF ≤ D
-  hD_cC : raw.cC ≤ D
-  hD_cI' : raw.cI' ≤ D
-  hD_cN' : raw.cN' ≤ D
-  hD_cF' : raw.cF' ≤ D
-  hD_cPE' : raw.cPE' ≤ D
-  hD_cPN : ∀ t, raw.cPN t ≤ D
-  hD_cPN₁ : ∀ t, raw.cPN₁ t ≤ D
-  hD_cPN' : ∀ t, raw.cPN' t ≤ D
-  hD_cC' : raw.cC' ≤ D
-  hD_m : m + 100 ≤ D
-  hkI_m : raw.kI ≤ m
-  hkE_m : raw.kE ≤ m
-  hkN_m : raw.kN ≤ m
-  hkF_m : raw.kF ≤ m
-  hkPE_m : raw.kPE ≤ m
-  hkC_m : raw.kC ≤ m
-  hkPN_m : ∀ t, raw.kPN t ≤ m
-  hG_eq : G = 1000 * (m + 5) * D * (2 * cS + 8)
-  hS : ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ cS * S a
-
-private def DetPdaEmbeddedTMs.L {α σ : Type} {M : DetPushdownQueryMachine σ} {start : α → σ}
-    {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (a : α) : ℕ :=
-  (2 * E.cS + 7) * S a
-
-private def DetPdaEmbeddedTMs.U {α σ : Type} {M : DetPushdownQueryMachine σ} {start : α → σ}
-    {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (a : α) : ℕ :=
-  E.D * (E.L a + 1)
-
-private theorem embed_detPdaRawTMs {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    {M : DetPushdownQueryMachine σ} {start : α → σ} {S : α → ℕ}
-    (raw : DetPdaRawTMs M start enc encS S)
-    (hsize : ∃ c, ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ c * S a) :
-    Nonempty (DetPdaEmbeddedTMs M start enc encS S) := by
-  classical
-  obtain ⟨cS, hS⟩ := hsize
-  let kPNMax := Finset.univ.sup fun t : Option (Option Bool) => raw.kPN t
-  let m := raw.kI + raw.kE + raw.kN + raw.kF + raw.kPE + kPNMax + raw.kC + 8
-  let V : Fin (m + 4) := ⟨m, by omega⟩
-  let N : Fin (m + 4) := ⟨m + 1, by omega⟩
-  let W : Fin (m + 4) := ⟨m + 2, by omega⟩
-  let C : Fin (m + 4) := ⟨m + 3, by omega⟩
-  have ⟨hVN, hVW, hNW, hVC⟩ : V ≠ N ∧ V ≠ W ∧ N ≠ W ∧ V ≠ C := by simp [V, N, W, C, Fin.ext_iff]
-  obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.last raw.kI) V
-  obtain ⟨eE, heE⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd raw.kE (0 : Fin 2)) V
-  obtain ⟨eN, heN, heN'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (raw.kN + 1) (0 : Fin 2)) (o := (Fin.last raw.kN).castAdd 2)
-    (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eF, heF⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd raw.kF (0 : Fin 2)) V
-  obtain ⟨ePE, hePE⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd raw.kPE (0 : Fin 2)) V
-  choose ePN hePN hePN' using fun t : Option (Option Bool) =>
-    Fin.exists_embedding_eq₂ (K := m + 4)
-      (by have : raw.kPN t ≤ kPNMax := Finset.le_sup (Finset.mem_univ t); omega)
-      (i := Fin.natAdd (raw.kPN t + 1) (0 : Fin 2)) (o := (Fin.last (raw.kPN t)).castAdd 2)
-      (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eC, heC, heC'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (raw.kC + 1) (0 : Fin 2)) (o := (Fin.last raw.kC).castAdd 2)
-    (by simp [Fin.ext_iff]) hVC
-  let cPNMax := Finset.univ.sup fun t : Option (Option Bool) =>
-    raw.cPN t + raw.cPN₁ t + raw.cPN' t
-  let D := raw.cfr + raw.cuf + raw.cI + raw.cE + raw.cPE + raw.cN + raw.cF + raw.cC +
-    raw.cI' + raw.cN' + raw.cF' + raw.cPE' + cPNMax + raw.cC' + m + 100
-  have hcPN_le (t : Option (Option Bool)) : raw.cPN t + raw.cPN₁ t + raw.cPN' t ≤ cPNMax :=
-    Finset.le_sup (f := fun t : Option (Option Bool) => raw.cPN t + raw.cPN₁ t + raw.cPN' t)
-      (Finset.mem_univ t)
-  exact ⟨{
-    raw, cS, m, V, N, W, C, hVN, hVW, hNW, hVC, eI, eE, eN, eF, ePE, ePN, eC
-    heI, heE, heN, heN', heF, hePE, hePN, hePN', heC, heC', D
-    G := 1000 * (m + 5) * D * (2 * cS + 8)
-    hD_cfr := by dsimp only [D]; omega
-    hD_cuf := by dsimp only [D]; omega
-    hD_cI := by dsimp only [D]; omega
-    hD_cE := by dsimp only [D]; omega
-    hD_cPE := by dsimp only [D]; omega
-    hD_cN := by dsimp only [D]; omega
-    hD_cF := by dsimp only [D]; omega
-    hD_cC := by dsimp only [D]; omega
-    hD_cI' := by dsimp only [D]; omega
-    hD_cN' := by dsimp only [D]; omega
-    hD_cF' := by dsimp only [D]; omega
-    hD_cPE' := by dsimp only [D]; omega
-    hD_cPN := fun t => by have := hcPN_le t; dsimp only [D]; omega
-    hD_cPN₁ := fun t => by have := hcPN_le t; dsimp only [D]; omega
-    hD_cPN' := fun t => by have := hcPN_le t; dsimp only [D]; omega
-    hD_cC' := by dsimp only [D]; omega
-    hD_m := by dsimp only [D]; omega
-    hkI_m := by dsimp only [m]; omega
-    hkE_m := by dsimp only [m]; omega
-    hkN_m := by dsimp only [m]; omega
-    hkF_m := by dsimp only [m]; omega
-    hkPE_m := by dsimp only [m]; omega
-    hkC_m := by dsimp only [m]; omega
-    hkPN_m := fun t => by
-      have : raw.kPN t ≤ kPNMax := Finset.le_sup (Finset.mem_univ t)
-      dsimp only [m]
-      omega
-    hG_eq := rfl
-    hS }⟩
-
-private theorem DetPdaEmbeddedTMs.hmulU {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (a : α) {c x : ℕ} (hc : c ≤ E.D) (hx : x ≤ E.L a) :
-    c * (x + 1) ≤ E.U a :=
-  Nat.mul_le_mul hc (Nat.add_le_add_right hx 1)
-
-private theorem DetPdaEmbeddedTMs.hmulU2 {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (a : α) {c x : ℕ} (hc : c ≤ E.D) (hx : x ≤ E.L a) :
-    c * (2 * x + 1 + 1) ≤ 2 * E.U a := by
-  calc c * (2 * x + 1 + 1) ≤ E.D * (2 * (E.L a + 1)) := Nat.mul_le_mul hc (by omega)
-    _ = 2 * E.U a := by dsimp only [U]; ring
-
-private theorem DetPdaEmbeddedTMs.hsmallU {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) {a : α} (hS1 : 1 ≤ S a) :
-    100 * (E.L a + 1) + E.m ≤ E.U a := by
-  have h1 : 1 ≤ E.L a := Nat.mul_pos (by omega) hS1
-  calc 100 * (E.L a + 1) + E.m ≤ (E.m + 100) * (E.L a + 1) := by nlinarith
-    _ ≤ E.D * (E.L a + 1) := Nat.mul_le_mul_right _ E.hD_m
-
-private theorem DetPdaEmbeddedTMs.hG {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) {a : α} (hS1 : 1 ≤ S a) {r : ℕ}
-    (hr : r ≤ 1000 * (E.m + 5)) : r * E.U a ≤ E.G * S a := by
-  have hLin : E.L a + 1 ≤ (2 * E.cS + 8) * S a := by dsimp only [L]; linarith
-  rw [E.hG_eq]
-  dsimp only [U]
-  calc r * (E.D * (E.L a + 1)) ≤ 1000 * (E.m + 5) * (E.D * ((2 * E.cS + 8) * S a)) := by gcongr
-    _ = 1000 * (E.m + 5) * E.D * (2 * E.cS + 8) * S a := by ring
-
-private theorem DetPdaEmbeddedTMs.hscan {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (a : α) (s : σ) (st : List (Option Bool)) (hr : M.Reachable (enc a) (start a) s st)
-    (j : ℕ) (hj : j ≤ (enc a).length) :
-    (encPass encS (streamState ((s, 0, none) : PassState σ)
-      (passNext (M.toQM none)) (enc a) j)).length ≤ E.L a := by
-  rw [QueryMachine.Simulation.streamState_passNext _ _ _ hj]
-  have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  have hst_len := E.hS a s st hr
-  have hcnt := (length_encNat_le_log2 hj).trans (hlog a)
-  refine (QueryMachine.Simulation.length_encPass_le encS _).trans ?_
-  dsimp only [L]
-  nlinarith
-
-private theorem DetPdaEmbeddedTMs.initial_spec {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (a : α) :
-    ∃ t, TransformsTapes
-      ((E.raw.tmI.outputToWord.extendTapes E.eI).seq ((E.raw.tmC.onWords true).extendTapes E.eC))
-      (fun inp ws => inp = enc a ∧ ws = fun _ => [])
-      (fun _ _ ws' e =>
-        ws' = passTapes E.V E.C (delimit (encPass encS ((start a, 0, none) : PassState σ)))
-          (detFlagWord (M.pdaOp (start a))) ∧ e = [])
-      t (E.G * S a) := by
-  have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  have hlen := E.hscan hlog a (start a) [] (M.reachable_init _ _) 0 (Nat.zero_le _)
-  simp only [streamState_zero] at hlen
-  have hI₀ := (E.raw.htmI a).outputToWord_onTape E.heI
-  have hC₀ := (E.raw.htmC ((start a, 0, none) : PassState σ)).onWords_extendTapes true E.heC E.heC'
-  have hcont := hC₀.imp
-    (Q' := fun _ _ ws' e => ws' = passTapes E.V E.C
-      (delimit (encPass encS ((start a, 0, none) : PassState σ)))
-      (detFlagWord (M.pdaOp (start a))) ∧ e = [])
-    (fun _ _ h => h) (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨by rw [hw', hw]; rfl, he⟩) le_rfl le_rfl
-  refine ⟨_, (hI₀.seq_eq hcont).imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa [passTapes] using h) le_rfl
-    (le_trans ?_ (E.hG hS1 (r := 50) (by omega)))⟩
-  have hfl := detFlagWord_length_le (M.pdaOp (start a))
-  have hcI_le : E.raw.cI * (S a + 1) ≤ E.U a :=
-    E.hmulU a E.hD_cI (Nat.le_mul_of_pos_left _ (by omega))
-  have h1 := E.hmulU a E.hD_cI' hlen
-  have h2 := E.hmulU a E.hD_cfr hlen
-  have h3 := E.hmulU a E.hD_cC' hlen
-  have h4 := E.hmulU a E.hD_cuf hlen
-  have h5 := E.hmulU a E.hD_cC hlen
-  have h6 := E.hmulU2 a E.hD_cC' hlen
-  have h7 := E.hmulU2 a E.hD_cuf hlen
-  have hsmall := E.hsmallU hS1
-  have hsub1 : E.m + 4 - (E.raw.kI + 1) ≤ E.m + 4 := Nat.sub_le _ _
-  have hsub2 : E.m + 4 - (E.raw.kC + 1 + 2) ≤ E.m + 4 := Nat.sub_le _ _
-  simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, encBits_apply]
-  linarith only [hlen, hfl, hcI_le, h1, h2, h3, h4, h5, h6, h7, hsmall, hsub1, hsub2,
-    E.hkI_m, E.hkC_m]
-
-private theorem DetPdaEmbeddedTMs.pass_spec {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (a : α) (s : σ) (st : List (Option Bool)) (hr : M.Reachable (enc a) (start a) s st)
-    (hlive : M.halted s = false) (fl : List Bool) (hfl : fl.length ≤ 3) :
-    ∃ t, TransformsTapes
-      (passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-        ((E.raw.tmE.inputFromWord true).extendTapes E.eE)
-        ((E.raw.tmN.onWords true).extendTapes E.eN)
-        ((E.raw.tmPE.inputFromWord true).extendTapes E.ePE)
-        (((E.raw.tmPN st.head?).onWords true).extendTapes (E.ePN st.head?))
-        ((E.raw.tmC.onWords true).extendTapes E.eC) E.V E.N E.W E.C E.hVN E.hVW E.hNW)
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes E.V E.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ ws' e =>
-        let s' := M.next (s, (enc a)[M.query s]?, st.head?)
-        ws' = passTapes E.V E.C (delimit (encPass encS ((s', 0, none) : PassState σ)))
-          (detFlagWord (M.pdaOp s')) ∧ e = [])
-      t (E.G * S a) := by
-  have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  let s' := M.next (s, (enc a)[M.query s]?, st.head?)
-  have hstep_eq : M.step (enc a) s st = (s', detPdaApply (M.pdaOp s') st) := by
-    simp only [DetPushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
-  have hr' : M.Reachable (enc a) (start a) s' (detPdaApply (M.pdaOp s') st) := by
-    simpa [hstep_eq] using M.reachable_step hr
-  have hq := E.hscan hlog a s st hr
-  have hqn := hq (enc a).length le_rfl
-  have hq' : (encPass encS ((s', 0, none) : PassState σ)).length ≤ E.L a := by
-    simpa only [streamState_zero] using E.hscan hlog a s' _ hr' 0 (Nat.zero_le _)
-  have hsmall := E.hsmallU hS1
-  have hend : passEnd (M.toQM st.head?)
-      (streamState ((s, 0, none) : PassState σ) (passNext (M.toQM none)) (enc a)
-        (enc a).length) = (s', 0, none) := by
-    rw [QueryMachine.Simulation.streamState_passNext_length]
-    simp [passEnd, QueryMachine.read, DetPushdownQueryMachine.toQM, hlive, s']
-  refine detPdaPass_transforms E.hVN E.hVW E.hNW E.hVC (Nat.mul_pos (by omega) hS1) hsmall
-    (E.hG hS1 le_rfl) (fun p => (E.raw.htmE p).inputFromWord_extendTapes true E.heE)
-    (fun p => (E.raw.htmN p).onWords_extendTapes true E.heN E.heN')
-    (fun p => (E.raw.htmPE p).inputFromWord_extendTapes true E.hePE)
-    (fun p => (E.raw.htmPN st.head? p).onWords_extendTapes true
-      (E.hePN st.head?) (E.hePN' st.head?))
-    (fun p => (E.raw.htmC p).onWords_extendTapes true E.heC E.heC')
-    hlive hfl hq hq' ?_ ?_ ?_ ?_ ?_
-  · intro j hj
-    have h₀ := hq j hj.le
-    have hsub : E.m + 4 - (E.raw.kE + 2) ≤ E.m + 4 := Nat.sub_le _ _
-    rw [length_encProd]
-    simp only [encBool_apply, List.length_singleton]
-    dsimp only [DetPdaEmbeddedTMs.L] at h₀ hsmall
-    linarith only [h₀, hsmall, hsub, E.hkE_m]
-  · intro j hj
-    have h₀ := hq j hj.le
-    have h₁ := hq (j + 1) hj
-    have hu1 := E.hmulU a E.hD_cN' h₁
-    have hu2 := E.hmulU a E.hD_cfr h₁
-    have hu3 : E.raw.cN * (2 * (encPass encS (streamState ((s, 0, none) : PassState σ)
-        (passNext (M.toQM none)) (enc a) j)).length + 1 + 1 + 1) ≤ 4 * E.U a := by
-      calc _ ≤ E.D * (4 * (E.L a + 1)) := Nat.mul_le_mul E.hD_cN (by linarith only [h₀])
-        _ = 4 * E.U a := by dsimp only [U]; ring
-    have hsub : E.m + 4 - (E.raw.kN + 1 + 2) ≤ E.m + 4 := Nat.sub_le _ _
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-      ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj]
-    rw [length_encProd]
-    simp only [encBool_apply, List.length_singleton]
-    dsimp only [DetPdaEmbeddedTMs.L] at h₀ h₁ hsmall
-    linarith only [h₀, h₁, hu1, hu2, hu3, hsmall, hsub, E.hkN_m]
-  · have hu1 := E.hmulU a E.hD_cPE' hqn
-    have hu2 := E.hmulU a E.hD_cuf hqn
-    have hu3 := E.hmulU2 a E.hD_cPE' hqn
-    have hu4 := E.hmulU2 a E.hD_cuf hqn
-    have hsub : E.m + 4 - (E.raw.kPE + 2) ≤ E.m + 4 := Nat.sub_le _ _
-    simp only [id_eq, encDelimited_apply, length_delimit]
-    dsimp only [DetPdaEmbeddedTMs.L] at hqn hsmall
-    linarith only [hqn, hu1, hu2, hu3, hu4, hsmall, hsub, E.hkPE_m]
-  · have hu1 := E.hmulU a (E.hD_cPN' st.head?) hq'
-    have hu2 := E.hmulU a E.hD_cfr hq'
-    have hu3 := E.hmulU a (E.hD_cPN₁ st.head?) hqn
-    have hu4 := E.hmulU a E.hD_cuf hqn
-    have hu5 := E.hmulU a (E.hD_cPN st.head?) hqn
-    have hu6 := E.hmulU2 a (E.hD_cPN₁ st.head?) hqn
-    have hu7 := E.hmulU2 a E.hD_cuf hqn
-    have hsub : E.m + 4 - (E.raw.kPN st.head? + 1 + 2) ≤ E.m + 4 := Nat.sub_le _ _
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hend]
-    linarith only [hqn, hq', hu1, hu2, hu3, hu4, hu5, hu6, hu7, hsmall, hsub, E.hkPN_m st.head?]
-  · have hfl' := detFlagWord_length_le (M.pdaOp s')
-    have hu1 := E.hmulU a E.hD_cC' hq'
-    have hu2 := E.hmulU a E.hD_cuf hq'
-    have hu3 := E.hmulU a E.hD_cC hq'
-    have hu4 := E.hmulU2 a E.hD_cC' hq'
-    have hu5 := E.hmulU2 a E.hD_cuf hq'
-    have hsub : E.m + 4 - (E.raw.kC + 1 + 2) ≤ E.m + 4 := Nat.sub_le _ _
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, encBits_apply]
-    linarith only [hq', hfl', hu1, hu2, hu3, hu4, hu5, hsmall, hsub, E.hkC_m]
-
-private theorem DetPdaEmbeddedTMs.final_spec {α σ : Type} {M : DetPushdownQueryMachine σ}
-    {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
-    (E : DetPdaEmbeddedTMs M start enc encS S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (a : α) (s : σ) (st : List (Option Bool)) (hr : M.Reachable (enc a) (start a) s st)
-    (fl : List Bool) (hfl : fl.length ≤ 3) :
-    ∃ t, TransformsTapes
-      (((clearWork Bool).extendTapes (tapeEmb E.C)).seq
-        ((E.raw.tmF.inputFromWord true).extendTapes E.eF))
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes E.V E.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ _ e => e = [M.accept s]) t (E.G * S a) := by
-  have hS1 : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
-  have hlen := E.hscan hlog a s st hr 0 (Nat.zero_le _)
-  simp only [streamState_zero] at hlen
-  have hclr : TransformsTapes ((clearWork Bool).extendTapes (tapeEmb E.C))
-      (fun inp ws => inp = enc a ∧
-        ws = passTapes E.V E.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl)
-      (fun _ _ ws' e => ws' = Function.update (fun _ => []) E.V
-        (delimit (encPass encS ((s, 0, none) : PassState σ))) ∧ e = [])
-      (3 * (fl.length + 1)) (fl.length + 2 + (E.m + 3)) := by
-    have hc := (transformsTapes_clearWork (Symbol := Bool) fl).extendTapes (tapeEmb E.C)
-    refine hc.imp
-      (fun _ ws ⟨_, hws⟩ => by
-        rw [hws]
-        change passTapes E.V E.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl E.C = fl
-        simp [passTapes])
-      (fun _ ws ws' em ⟨_, hws⟩ ⟨⟨h0, hem⟩, hrest⟩ => ⟨funext fun i => ?_, hem⟩) le_rfl le_rfl
-    by_cases hi : i = E.C
-    · subst hi
-      have h0' : ws' E.C = [] := congrFun h0 0
-      rw [h0', Function.update_of_ne E.hVC.symm]
-    · have hnot : i ∉ Set.range (tapeEmb E.C) := fun ⟨j, hj⟩ => hi (by fin_cases j; exact hj.symm)
-      rw [hrest i hnot, hws]
-      simp [passTapes, hi]
-  have hF₀ := (E.raw.htmF ((s, 0, none) : PassState σ)).inputFromWord_extendTapes true E.heF
-  have hF' := hF₀.imp
-    (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) E.V
-      (delimit (encPass encS ((s, 0, none) : PassState σ))) ∧ e = [M.accept s])
-    (fun _ _ h => h)
-    (fun _ _ _ _ hws ⟨hws', hem⟩ =>
-      ⟨hws'.trans hws, by simpa [passFinish, DetPushdownQueryMachine.toQM] using hem⟩)
-    le_rfl le_rfl
-  refine ⟨_, (hclr.seq_eq hF').imp (fun _ _ h => h)
-    (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h.2) le_rfl
-    (le_trans ?_ (E.hG hS1 (r := 50) (by omega)))⟩
-  have hu1 := E.hmulU a E.hD_cF' hlen
-  have hu2 := E.hmulU a E.hD_cuf hlen
-  have hu3 := E.hmulU a E.hD_cF hlen
-  have hu4 := E.hmulU2 a E.hD_cF' hlen
-  have hu5 := E.hmulU2 a E.hD_cuf hlen
-  have hsmall := E.hsmallU hS1
-  have hsub : E.m + 4 - (E.raw.kF + 2) ≤ E.m + 4 := Nat.sub_le _ _
-  simp only [id_eq, encDelimited_apply, length_delimit]
-  linarith only [hlen, hfl, hu1, hu2, hu3, hu4, hu5, hsmall, hsub, E.hkF_m]
-
+/-- Compile a deterministic pushdown query machine via `PushdownPassCompiler`. -/
 private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : DetPushdownQueryMachine σ)
     (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
@@ -2863,41 +2207,57 @@ private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {e
     (hstart : ComputableInSpace start enc encS S)
     (hsize : ∃ c, ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ c * S a) :
     Nonempty (DetPdaRoutines M start enc S) := by
-  obtain ⟨raw⟩ := compile_detPdaRawTMs M hquery hnext hpdaOp haccept start S hstart
-  obtain ⟨E⟩ := embed_detPdaRawTMs raw hsize
-  let : Finite E.raw.SI := E.raw.finiteI
-  let : Finite E.raw.SE := E.raw.finiteE
-  let : Finite E.raw.SN := E.raw.finiteN
-  let : Finite E.raw.SF := E.raw.finiteF
-  let : Finite E.raw.SPE := E.raw.finitePE
-  let : ∀ t, Finite (E.raw.SPN t) := E.raw.finitePN
-  let : Finite E.raw.SC := E.raw.finiteC
+  obtain ⟨cS, hS⟩ := hsize
+  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length :=
+    (budget_finite (encC := encBool) (fun a : DetPdaOp => decide (a = .halt)) hpdaOp).of_enc_eq
+      fun _ => rfl
+  have hflag : ComputableInSpace (fun p : PassState σ => detFlagWord (M.pdaOp p.1))
+      (encPass encS) encBits fun p => (encPass encS p).length :=
+    budget_finite (encC := encBits) detFlagWord (budget_comp_linear hpdaOp (.fst _ _))
+  let spec : Turing.QueryMachine.PassMachineSpec (Option (Option Bool)) enc encS start S := {
+    qm₀ := M.toQM none
+    qm := M.toQM
+    nextState := fun a s top => M.next (s, (enc a)[M.query s]?, top)
+    flagWord := fun s => detFlagWord (M.pdaOp s)
+    acc := M.accept
+    flagBound := 3
+    hflagBound := by decide
+    hflag_len := fun s => detFlagWord_length_le (M.pdaOp s)
+    hqm₀_finish := fun _ => rfl
+    hend := fun a s top hlive => by
+      have hlive' : M.halted s = false := by simpa [DetPushdownQueryMachine.toQM] using hlive
+      rw [QueryMachine.Simulation.streamState_passNext_length]
+      simp [QueryMachine.Simulation.passEnd, QueryMachine.read, DetPushdownQueryMachine.toQM,
+        hlive']
+    hpassNext := QueryMachine.Simulation.passNext_inSpace (M' := M.toQM none) hquery
+    hpassEnd := fun top =>
+      QueryMachine.Simulation.passEnd_inSpace (M' := M.toQM top) (hnext top) hhalted
+    hflag
+    hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := M.toQM none)
+      (haccept.of_enc_eq fun _ => rfl)
+    hstart }
+  obtain ⟨C⟩ := Turing.QueryMachine.compile_pushdownPassTMs spec hlog cS
+  let : Finite C.SI := C.finiteI
+  let : ∀ t, Finite (C.SP t) := C.finiteP
+  let : Finite C.SF := C.finiteF
   exact ⟨{
-    k := E.m + 4
-    SI := _
-    SP := fun t => _
-    SF := _
+    k := C.k, SI := C.SI, SP := C.SP, SF := C.SF
     finiteI := inferInstance
-    finiteP := fun t => by set_option synthInstance.maxSize 1024 in infer_instance
+    finiteP := fun _ => inferInstance
     finiteF := inferInstance
-    I := (E.raw.tmI.outputToWord.extendTapes E.eI).seq ((E.raw.tmC.onWords true).extendTapes E.eC)
-    P := fun t => passTM
-      (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-      ((E.raw.tmE.inputFromWord true).extendTapes E.eE)
-      ((E.raw.tmN.onWords true).extendTapes E.eN)
-      ((E.raw.tmPE.inputFromWord true).extendTapes E.ePE)
-      (((E.raw.tmPN t).onWords true).extendTapes (E.ePN t))
-      ((E.raw.tmC.onWords true).extendTapes E.eC) E.V E.N E.W E.C E.hVN E.hVW E.hNW
-    F := ((clearWork Bool).extendTapes (tapeEmb E.C)).seq
-      ((E.raw.tmF.inputFromWord true).extendTapes E.eF)
-    C := E.C
+    I := C.I, P := C.P, F := C.F, C := C.C
     boundary := fun s fl =>
-      passTapes E.V E.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
+      passTapes C.V C.C (delimit (encPass encS ((s, 0, none) : PassState σ))) fl
     boundary_flag := fun _ _ => by simp [passTapes]
-    c := E.G
-    initial_spec := E.initial_spec hlog
-    pass_spec := E.pass_spec hlog
-    final_spec := E.final_spec hlog }⟩
+    c := C.c
+    initial_spec := fun a => C.initial_spec a (hS a (start a) [] (M.reachable_init _ _))
+    pass_spec := fun a s st hr hlive fl hfl =>
+      let s' := M.next (s, (enc a)[M.query s]?, st.head?)
+      have hstep : M.step (enc a) s st = (s', detPdaApply (M.pdaOp s') st) := by
+        simp only [DetPushdownQueryMachine.step, hlive, Bool.false_eq_true, ↓reduceIte, s']
+      C.pass_spec a s st.head? (hS a s st hr)
+        (hS a s' _ (by simpa [hstep] using M.reachable_step hr)) hlive fl hfl
+    final_spec := fun a s st hr fl hfl => C.final_spec a s (hS a s st hr) fl hfl }⟩
 
 private theorem exists_detAuxPDA_decidesInSpace {α σ : Type} {enc : α ↪ List Bool}
     {encS : σ ↪ List Bool} (M : DetPushdownQueryMachine σ)
@@ -3728,6 +3088,22 @@ private def dfsPopBranch (top : Option (Option Bool)) (st : DfsState) : DfsState
     | none => { st with op := .halt }
   | _ => st
 
+private theorem dfsModeBudget (m : DfsMode) :
+    ComputableInSpace (fun _ : DfsState × Option Bool => m)
+      (encProd encDfsState (encSilentOption encBool)) (encFinite DfsMode)
+      (fun p => (encProd encDfsState (encSilentOption encBool) p).length) :=
+  budget_const (encIn := encProd encDfsState (encSilentOption encBool))
+    (encB := encFinite DfsMode)
+    (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) m
+
+private theorem dfsOpBudget (o : DetPdaOp) :
+    ComputableInSpace (fun _ : DfsState × Option Bool => o)
+      (encProd encDfsState (encSilentOption encBool)) (encFinite DetPdaOp)
+      (fun p => (encProd encDfsState (encSilentOption encBool) p).length) :=
+  budget_const (encIn := encProd encDfsState (encSilentOption encBool))
+    (encB := encFinite DetPdaOp)
+    (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) o
+
 private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
     ComputableInSpace (fun p : DfsState × Option Bool => dfsPopBranch top p.1)
       (encProd encDfsState (encSilentOption encBool)) encDfsState
@@ -3744,15 +3120,7 @@ private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
   have ht1 := encDfsState_tag1_budget hst
   have hret := encDfsState_ret_budget hst
   have hmode := encDfsState_mode_budget hst
-  let cMode (m : DfsMode) :=
-    budget_const (encIn := encProd encDfsState (encSilentOption encBool))
-      (encB := encFinite DfsMode)
-      (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) m
-  let cOp (o : DetPdaOp) :=
-    budget_const (encIn := encProd encDfsState (encSilentOption encBool))
-      (encB := encFinite DetPdaOp)
-      (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) o
-  have hhalt := encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret hmode (cOp .halt)
+  have hhalt := encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret hmode (dfsOpBudget .halt)
   have hbr_ret : ComputableInSpace
       (fun p : DfsState × Option Bool => match top with
         | some (some t1) => { p.1 with tag1 := t1, mode := .popTag0, op := .pop }
@@ -3763,7 +3131,7 @@ private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
     · exact hhalt
     · exact hhalt
     · exact encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 (budget_const t1) hret
-        (cMode .popTag0) (cOp .pop)
+        (dfsModeBudget .popTag0) (dfsOpBudget .pop)
   have hbr_t0 : ComputableInSpace
       (fun p : DfsState × Option Bool => match top with
         | some (some t0) => { p.1 with tag0 := t0, mode := .popV, op := .pop }
@@ -3774,7 +3142,7 @@ private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
     · exact hhalt
     · exact hhalt
     · exact encDfsState_mk_budget hn hT hw hv ho hsw hsv (budget_const t0) ht1 hret
-        (cMode .popV) (cOp .pop)
+        (dfsModeBudget .popV) (dfsOpBudget .pop)
   have hbr_pv : ComputableInSpace
       (fun p : DfsState × Option Bool => match top with
         | some (some pv) => { p.1 with savedV := pv, savedW := 0, mode := .popBits, op := .pop }
@@ -3785,7 +3153,7 @@ private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
     · exact hhalt
     · exact hhalt
     · exact encDfsState_mk_budget hn hT hw hv ho (budget_const 0) (budget_const pv) ht0 ht1 hret
-        (cMode .popBits) (cOp .pop)
+        (dfsModeBudget .popBits) (dfsOpBudget .pop)
   have hbr_bits : ComputableInSpace
       (fun p : DfsState × Option Bool => match top with
         | some (some b) =>
@@ -3805,10 +3173,10 @@ private theorem dfsPopBranch_inSpace (top : Option (Option Bool)) :
     · exact hhalt
     · exact encDfsState_mk_budget hn hT hsw hsv
         (budget_const (encB := encSilentOption encBool) none)
-        (budget_const 0) hsv ht0 ht1 hret (cMode .afterPop) (cOp .pop)
+        (budget_const 0) hsv ht0 ht1 hret (dfsModeBudget .afterPop) (dfsOpBudget .pop)
     · exact encDfsState_mk_budget hn hT hw hv ho
         (budget_natAdd (budget_natMul (budget_const 2) hsw) (budget_const b.toNat))
-        hsv ht0 ht1 hret (cMode .popBits) (cOp .pop)
+        hsv ht0 ht1 hret (dfsModeBudget .popBits) (dfsOpBudget .pop)
   have isM (q : DfsMode) :=
     budget_finite (encC := encBool) (fun m : DfsMode => decide (m = q)) hmode
   refine (budget_ite (isM .retMode) hbr_ret
@@ -3842,14 +3210,6 @@ private theorem dfsNext_inSpace (top : Option (Option Bool)) :
   have hnxt1 := budget_comp_linear (dfsLocalNext_inSpace (tm := tm))
     (budget_prod hls (budget_prod hbIn (budget_const true)))
   have huniv := budget_comp_linear (dfsLocalUniversal_inSpace (tm := tm)) hls
-  let cMode (m : DfsMode) :=
-    budget_const (encIn := encProd encDfsState (encSilentOption encBool))
-      (encB := encFinite DfsMode)
-      (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) m
-  let cOp (o : DetPdaOp) :=
-    budget_const (encIn := encProd encDfsState (encSilentOption encBool))
-      (encB := encFinite DetPdaOp)
-      (Bs := fun p => (encProd encDfsState (encSilentOption encBool) p).length) o
   have pushOp (f : DfsState × Option Bool → Bool)
       (hf : ComputableInSpace f (encProd encDfsState (encSilentOption encBool)) encBool
         fun p => (encProd encDfsState (encSilentOption encBool) p).length) :=
@@ -3857,25 +3217,29 @@ private theorem dfsNext_inSpace (top : Option (Option Bool)) :
       (fun b : Bool => if b then DetPdaOp.pushTrue else .pushFalse) hf
   have hbr_descend := budget_ite (budget_optionIsSome ho)
     (encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 (budget_optionGetD false ho)
-      (cMode .retMode) (cOp .stay))
+      (dfsModeBudget .retMode) (dfsOpBudget .stay))
     (encDfsState_mk_budget hn hT (encLocalClaim_wire_budget (fst' hnxt0))
       (encLocalClaim_value_budget (fst' hnxt0)) (snd' hnxt0) hw hv (budget_const false)
-      (budget_const false) hret (cMode .pushBits) (cOp .pushDelim))
+      (budget_const false) hret (dfsModeBudget .pushBits) (dfsOpBudget .pushDelim))
   have hbr_pushBits := budget_ite (budget_natIsZero hsw)
-    (encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret (cMode .pushTag0) (pushOp _ hsv))
+    (encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret
+      (dfsModeBudget .pushTag0) (pushOp _ hsv))
     (encDfsState_mk_budget hn hT hw hv ho (budget_natDiv hsw (budget_const 2)) hsv ht0 ht1 hret
-      (cMode .pushBits)
+      (dfsModeBudget .pushBits)
       (pushOp _ (budget_natEq (budget_natMod hsw (budget_const 2)) (budget_const 1))))
   have hbr_pushTag0 :=
-    encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret (cMode .pushTag1) (pushOp _ ht0)
+    encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret
+      (dfsModeBudget .pushTag1) (pushOp _ ht0)
   have hbr_pushTag1 :=
-    encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret (cMode .descend) (pushOp _ ht1)
+    encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hret
+      (dfsModeBudget .descend) (pushOp _ ht1)
   have hcombRet := budget_ite huniv (budget_boolAnd ht0 hret) (budget_boolOr ht0 hret)
   have hbr_afterPop := budget_ite ht1
-    (encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hcombRet (cMode .retMode) (cOp .stay))
+    (encDfsState_mk_budget hn hT hw hv ho hsw hsv ht0 ht1 hcombRet
+      (dfsModeBudget .retMode) (dfsOpBudget .stay))
     (encDfsState_mk_budget hn hT (encLocalClaim_wire_budget (fst' hnxt1))
       (encLocalClaim_value_budget (fst' hnxt1)) (snd' hnxt1) hw hv hret (budget_const true) hret
-      (cMode .pushBits) (cOp .pushDelim))
+      (dfsModeBudget .pushBits) (dfsOpBudget .pushDelim))
   have isM (q : DfsMode) :=
     budget_finite (encC := encBool) (fun m : DfsMode => decide (m = q)) hmode
   have hcomb :=
@@ -4016,7 +3380,7 @@ private theorem exists_encDfsState_length_le {k : ℕ} {State : Type} [Fintype S
 
 /-- **`P ⊆ DetAuxPDASpace(log₂ n)`** [Cook1971]: every polynomial-time language is decided by a
 halting deterministic auxiliary pushdown automaton in `O(log n)` work space. -/
-theorem P_subset_DetAuxPDASpace_log : P enc ⊆ DetAuxPDASpace enc Nat.log2 := by
+private theorem P_subset_DetAuxPDASpace_log : P enc ⊆ DetAuxPDASpace enc Nat.log2 := by
   intro A hA
   obtain ⟨e, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   classical

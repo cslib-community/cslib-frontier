@@ -70,7 +70,8 @@ register_result "sherstov-robust-polynomials-tribes-approx-degree" where
     and BitString.tribes. Paper-level citation only; awaits independent statement-to-source check."
 
 register_result "sherstov-two-halfspaces-threshold-degree" where
-  title := "Tight Θ(min(√n, log W)) threshold degree of intersections of two halfspaces"
+  title := "Two-halfspace threshold degree: BRS upper bound, MAJ ∧ MAJ Θ(log n), and \
+    explicit Ω(min(√n, log W)) lower bound"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := Sherstov2013Halfspaces, theorem := unverified, locator := unverified }
@@ -91,9 +92,11 @@ register_result "sherstov-two-halfspaces-threshold-degree" where
   ]
   review := .recorded
   scope := "Integer-weight linear threshold functions ltfEval on Fin N → Bool. Formalizes the \
-    Beigel–Reingold–Spielman / Newman rational-approximation upper bounds, Sherstov's one-way \
-    disjunctive rational-approximation necessity lemma for disjoint conjunctions, tight Θ(log n) \
-    threshold degree for MAJ_n ∧ MAJ_n, explicit Θ(√N) / Θ(min(√N, log W)) threshold-degree \
-    bounds for two-halfspace intersections, and pattern-matrix discrepancy and randomized \
-    communication lower bounds. Non-constructive Ω(n) upgrades remain open. Paper-level citation \
-    only; awaits independent statement-to-source check."
+    universal Beigel–Reingold–Spielman / Newman O(min(N, log W_margin)) upper bound, Sherstov's \
+    one-way disjunctive rational-approximation necessity lemma for disjoint conjunctions, tight \
+    Θ(log n) threshold degree for MAJ_n ∧ MAJ_n, an existential Ω(min(√N, log W)) lower bound \
+    witnessed by the explicit twoHalfspacesFin family (whose own threshold degree is tight \
+    Θ(√N) / Θ(min(√N, log W)), while general two-halfspace intersections can reach Θ(N)), and \
+    pattern-matrix discrepancy and randomized communication lower bounds. Non-constructive Ω(n) \
+    upgrades remain open. Paper-level citation only; awaits independent statement-to-source \
+    check."

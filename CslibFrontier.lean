@@ -1887,6 +1887,7 @@ public import CslibFrontier.Computability.LocallyDecodable.Smoothing
 public import CslibFrontier.Computability.Catalytic.AbelianShiftSocleCrux
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Guarded
 public import CslibFrontier.DataStructure.KServer.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.DifferenceAttachment
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy

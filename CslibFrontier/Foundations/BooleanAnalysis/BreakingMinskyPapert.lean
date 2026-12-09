@@ -83,9 +83,6 @@ combining Sherstov's dual-pair hardness amplification from one-sided approximate
      `Ω(n ^ (1 / 3))` barrier [MinskyPapert1969]), no `O(n ^ α)`-degree PTF family computes
      `bmpLang` (`not_forall_isPTF_bmpLang_of_lt_two_fifths`, `not_forall_isPTF_bmpLang_one_third`).
 4. **Pattern-matrix discrepancy, `PP^{cc}`, and randomized communication lifting**:
-   * Every zero-error threshold dual `Φ` of pure high degree `> d` yields an explicit distribution
-     `ν` under which `discrepancy ν (patternFun n k F) ≤ 1 / √(k ^ (d + 1))`
-     (`exists_discrepancy_patternFun_le_of_thresholdDual`).
    * Lifting `bmpFunc r` gives discrepancy `≤ 2 ^ (-(r ^ 2 + 1))` =
      `2 ^ (-Ω((N / log N) ^ (2 / 5)))`, exponential `PP^{cc}` lower bounds, and
      `Ω((N / log N) ^ (2 / 5))` bounded-error public- and private-coin randomized communication
@@ -123,8 +120,7 @@ combining Sherstov's dual-pair hardness amplification from one-sided approximate
 * `Cslib.BitString.not_isPTF_bmpFunc`, `Cslib.BitString.not_forall_isPTF_bmpLang_of_lt_two_fifths`,
   `Cslib.BitString.not_forall_isPTF_bmpLang_one_third`: `Ω((n / log n) ^ (2 / 5))` threshold-degree
   lower bound shattering Minsky–Papert's `Ω(n ^ (1 / 3))` barrier.
-* `Cslib.BitString.exists_discrepancy_patternFun_le_of_thresholdDual`,
-  `Cslib.BitString.exists_discrepancy_le_bmpPattern`,
+* `Cslib.BitString.exists_discrepancy_le_bmpPattern`,
   `Cslib.BitString.two_mul_pow_le_of_solves_bmpPattern`,
   `Cslib.BitString.publicCoin_ecomplexity_bmpPattern_ge`,
   `Cslib.BitString.privateCoin_ecomplexity_bmpPattern_ge`: pattern-matrix discrepancy
@@ -887,14 +883,6 @@ theorem exists_thresholdDual_norComp {m n d₀ d₁ : ℕ} (hm : 1 ≤ m) (hd₀
       exact abs_nonneg _
     · rw [hnor_true hFx, abs_neg]
       exact le_abs_self _
-
-/-- Threshold-degree lower bound for `norComp m f` from a `(d₀, d₁)`-dual pair of `f`. -/
-theorem not_isPTF_norComp_of_isDualPair {m n d₀ d₁ : ℕ} (hm : 1 ≤ m) (hd₀ : 1 ≤ d₀)
-    (hd₁ : 1 ≤ d₁) {f : BooleanFunction n} {ψ₀ ψ₁ : BitString n → ℝ}
-    (hdp : IsDualPair d₀ d₁ f ψ₀ ψ₁) :
-    ¬ IsPTF (min (m * d₀) d₁ - 1) (norComp m f) := by
-  obtain ⟨Φ, hΦ⟩ := exists_thresholdDual_norComp hm hd₀ hd₁ hdp
-  exact not_isPTF_of_isThresholdDual hΦ
 
 /-- **Sherstov's log-free hardness amplification from one-sided approximate degree to threshold
 degree** [Sherstov2018Breaking]: if `f` has no one-sided `1 / 3`-approximating polynomial of degree
@@ -2068,20 +2056,25 @@ private theorem bmpInputLen_two_pow_le {q m : ℕ}
 [Sherstov2018Breaking]: for every exponent `α < 2 / 5` and constant `C > 0`,
 no polynomial threshold function family of degree `D n ≤ C * n ^ α` (for all large `n`) computes
 the depth-3 `AC⁰` language `bmpLang ∈ AC0Depth 3`. -/
-theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5) (hC : 0 < C)
+theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5)
     {D : ℕ → ℕ} (hD : ∃ N : ℕ, ∀ n ≥ N, (D n : ℝ) ≤ C * (n : ℝ) ^ α) :
     ¬ ∀ n, IsPTF (D n) (bmpLang.slice n) := by
+  set C' : ℝ := max C 1
+  have hC : 0 < C' := by positivity
   obtain ⟨N, hN⟩ := hD
+  have hN' : ∀ n ≥ N, (D n : ℝ) ≤ C' * (n : ℝ) ^ α := fun n hn =>
+    (hN n hn).trans
+      (mul_le_mul_of_nonneg_right (le_max_left C 1) (Real.rpow_nonneg (Nat.cast_nonneg _) _))
   by_cases hα0 : α ≤ 0
-  · set r : ℕ := max (max N 1) (Nat.ceil C + 1)
+  · set r : ℕ := max (max N 1) (Nat.ceil C' + 1)
     have hr : 1 ≤ r := le_trans (le_max_right N 1) (le_max_left _ _)
     have hrN : N ≤ r := le_trans (le_max_left N 1) (le_max_left _ _)
     have hn_ge_r : r ≤ bmpInputLen r := le_bmpInputLen hr
-    have hDr := hN (bmpInputLen r) (hrN.trans hn_ge_r)
+    have hDr := hN' (bmpInputLen r) (hrN.trans hn_ge_r)
     have hrpow_le : ((bmpInputLen r : ℕ) : ℝ) ^ α ≤ 1 :=
       Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast (hr.trans hn_ge_r)) hα0
-    have hC_le : C ≤ (r : ℝ) :=
-      (Nat.le_ceil C).trans (by exact_mod_cast (by omega : Nat.ceil C ≤ r))
+    have hC_le : C' ≤ (r : ℝ) :=
+      (Nat.le_ceil C').trans (by exact_mod_cast (by omega : Nat.ceil C' ≤ r))
     have hr_le_sq : (r : ℝ) ≤ ((r ^ 2 : ℕ) : ℝ) := by
       exact_mod_cast (Nat.le_self_pow (by norm_num) r)
     exact not_forall_isPTF_bmpLang ⟨r, hr, by
@@ -2100,10 +2093,10 @@ theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5
     set t : ℕ := max t₀ 1
     have ht_ge : 1 ≤ (t : ℝ) * γ :=
       ((div_lt_iff₀ hγ_pos).1 (lt_of_lt_of_le ht₀ (by exact_mod_cast le_max_left _ _))).le
-    set m : ℕ := max (max (1280 * (6 * q + 14)) 1) (max N (t * (Nat.ceil C + 1)))
+    set m : ℕ := max (max (1280 * (6 * q + 14)) 1) (max N (t * (Nat.ceil C' + 1)))
     have hmA : 1280 * (6 * q + 14) ≤ m := le_trans (le_max_left _ _) (le_max_left _ _)
     have hmN : N ≤ m := le_trans (le_max_left _ _) (le_max_right _ _)
-    have hmC : t * (Nat.ceil C + 1) ≤ m := le_trans (le_max_right _ _) (le_max_right _ _)
+    have hmC : t * (Nat.ceil C' + 1) ≤ m := le_trans (le_max_right _ _) (le_max_right _ _)
     set u : ℕ := 2 * m
     set r : ℕ := 2 ^ (q * u)
     have hr : 1 ≤ r := Nat.one_le_pow (q * u) 2 (by norm_num)
@@ -2111,18 +2104,18 @@ theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5
     have hn_ge_N : N ≤ bmpInputLen r := by
       have hmu : m ≤ q * u := by dsimp [u]; nlinarith
       exact hmN.trans ((hmu.trans Nat.lt_two_pow_self.le).trans (le_bmpInputLen hr))
-    have hC_le_pow : C ≤ (2 : ℝ) ^ (γ * (u : ℝ)) := by
-      have h1 : (t : ℝ) * ((Nat.ceil C + 1 : ℕ) : ℝ) ≤ (u : ℝ) := by
+    have hC_le_pow : C' ≤ (2 : ℝ) ^ (γ * (u : ℝ)) := by
+      have h1 : (t : ℝ) * ((Nat.ceil C' + 1 : ℕ) : ℝ) ≤ (u : ℝ) := by
         exact_mod_cast (hmC.trans (by omega : m ≤ u))
-      have h2 : ((Nat.ceil C + 1 : ℕ) : ℝ) ≤ ((Nat.ceil C + 1 : ℕ) : ℝ) * ((t : ℝ) * γ) := by
+      have h2 : ((Nat.ceil C' + 1 : ℕ) : ℝ) ≤ ((Nat.ceil C' + 1 : ℕ) : ℝ) * ((t : ℝ) * γ) := by
         simpa only [mul_one] using mul_le_mul_of_nonneg_left ht_ge (Nat.cast_nonneg _)
-      have h3 : (t : ℝ) * ((Nat.ceil C + 1 : ℕ) : ℝ) * γ ≤ (u : ℝ) * γ :=
+      have h3 : (t : ℝ) * ((Nat.ceil C' + 1 : ℕ) : ℝ) * γ ≤ (u : ℝ) * γ :=
         mul_le_mul_of_nonneg_right h1 hγ_pos.le
-      have h2R : ((Nat.ceil C + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (Nat.ceil C + 1) := by
-        exact_mod_cast (Nat.lt_two_pow_self (n := Nat.ceil C + 1)).le
+      have h2R : ((Nat.ceil C' + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (Nat.ceil C' + 1) := by
+        exact_mod_cast (Nat.lt_two_pow_self (n := Nat.ceil C' + 1)).le
       rw [Nat.cast_add, Nat.cast_one] at h2R
-      calc C ≤ (2 : ℝ) ^ (Nat.ceil C + 1) := by linarith [Nat.le_ceil C]
-        _ = (2 : ℝ) ^ ((Nat.ceil C + 1 : ℕ) : ℝ) := (Real.rpow_natCast 2 _).symm
+      calc C' ≤ (2 : ℝ) ^ (Nat.ceil C' + 1) := by linarith [Nat.le_ceil C']
+        _ = (2 : ℝ) ^ ((Nat.ceil C' + 1 : ℕ) : ℝ) := (Real.rpow_natCast 2 _).symm
         _ ≤ (2 : ℝ) ^ (γ * (u : ℝ)) := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
     have hlenR : ((bmpInputLen r : ℕ) : ℝ) ≤ (2 : ℝ) ^ (((5 * q + 1) * u : ℕ) : ℝ) := by
       rw [Real.rpow_natCast]
@@ -2142,7 +2135,7 @@ theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5
       ring
     have hDr_le : (D (bmpInputLen r) : ℝ) ≤ ((r ^ 2 : ℕ) : ℝ) := by
       calc (D (bmpInputLen r) : ℝ)
-          ≤ C * ((bmpInputLen r : ℕ) : ℝ) ^ α := hN (bmpInputLen r) hn_ge_N
+          ≤ C' * ((bmpInputLen r : ℕ) : ℝ) ^ α := hN' (bmpInputLen r) hn_ge_N
         _ ≤ (2 : ℝ) ^ (γ * (u : ℝ)) * (2 : ℝ) ^ ((((5 * q + 1) * u : ℕ) : ℝ) * α) :=
             mul_le_mul hC_le_pow hrpow (Real.rpow_nonneg (Nat.cast_nonneg _) _) (by positivity)
         _ = (2 : ℝ) ^ (γ * (u : ℝ) + (((5 * q + 1) * u : ℕ) : ℝ) * α) :=
@@ -2158,24 +2151,12 @@ theorem not_forall_isPTF_bmpLang_of_lt_two_fifths {α C : ℝ} (hα : α < 2 / 5
 /-- **Shattering the Minsky–Papert `Ω(n ^ (1 / 3))` barrier for constant-depth circuits**
 [Sherstov2018Breaking]: no degree-`O(n ^ (1 / 3))` polynomial threshold
 function family computes the depth-3 `AC⁰` language `bmpLang ∈ AC0Depth 3`. -/
-theorem not_forall_isPTF_bmpLang_one_third {C : ℝ} (hC : 0 < C) {D : ℕ → ℕ}
+theorem not_forall_isPTF_bmpLang_one_third {C : ℝ} {D : ℕ → ℕ}
     (hD : ∃ N : ℕ, ∀ n ≥ N, (D n : ℝ) ≤ C * (n : ℝ) ^ ((1 : ℝ) / 3)) :
     ¬ ∀ n, IsPTF (D n) (bmpLang.slice n) :=
-  not_forall_isPTF_bmpLang_of_lt_two_fifths (by norm_num) hC hD
+  not_forall_isPTF_bmpLang_of_lt_two_fifths (by norm_num) hD
 
 /-! ### Part 4: Pattern-matrix discrepancy, `PP^{cc}`, and randomized communication lifting -/
-
-/-- **Threshold-dual pattern-matrix discrepancy lifting**
-[Sherstov2018Breaking], [Sherstov2011PatternMatrix]: if `Φ` is a zero-error
-threshold dual of degree `d` for `f : BooleanFunction n`, then under the `ℓ¹`-normalized pattern
-distribution `ν = absPMF (patternMatrix n k Φ)` (`k ≥ 1`), the communication problem
-`patternFun n k f` has discrepancy at most `1 / √(k ^ (d + 1))`. -/
-theorem exists_discrepancy_patternFun_le_of_thresholdDual {n k d : ℕ} (hk : 1 ≤ k)
-    {f : BooleanFunction n} {Φ : BitString n → ℝ} (hΦ : IsThresholdDual d f Φ) :
-    ∃ ν : PMF ((Fin n → Fin k → Bool) × ((Fin n → Fin k) × (Fin n → Bool))),
-      Cslib.Communication.discrepancy ν (Cslib.Communication.patternFun n k f) ≤
-        1 / √((k : ℝ) ^ (d + 1)) :=
-  Cslib.Communication.exists_discrepancy_patternFun_le_of_signed_dual hk hΦ.1 hΦ.2.1 hΦ.2.2
 
 /-- **Exponentially small `2 ^ (-Ω((N / log N) ^ (2 / 5)))` discrepancy for `bmpFunc r`**
 [Sherstov2018Breaking]: for every `r ≥ 1`, there exists a hard
@@ -2188,12 +2169,8 @@ theorem exists_discrepancy_le_bmpPattern {r : ℕ} (hr : 1 ≤ r) :
         (Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r)) ≤
         1 / (2 : ℝ) ^ (r ^ 2 + 1) := by
   obtain ⟨Φ, hΦ⟩ := exists_thresholdDual_bmpFunc hr
-  obtain ⟨ν, hν⟩ := exists_discrepancy_patternFun_le_of_thresholdDual (k := 4) (by norm_num) hΦ
-  have hsqrt : √(((4 : ℕ) : ℝ) ^ (r ^ 2 + 1)) = (2 : ℝ) ^ (r ^ 2 + 1) := by
-    rw [Nat.cast_ofNat, show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul, mul_comm 2 _,
-      pow_mul, Real.sqrt_sq (by positivity)]
-  rw [hsqrt] at hν
-  exact ⟨ν, hν⟩
+  exact Cslib.Communication.exists_discrepancy_patternFun_four_le_of_signed_dual
+    hΦ.1 hΦ.2.1 hΦ.2.2
 
 /-- **Weakly unbounded-error (`PP^{cc}`) lower bound for `bmpFunc r`**
 [Sherstov2018Breaking]: any public-coin randomized protocol of depth `c`
@@ -2206,48 +2183,24 @@ theorem two_mul_pow_le_of_solves_bmpPattern {r c : ℕ} (hr : 1 ≤ r) {γ : ℝ
       (fun x y b => Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r) x y = b)
       Set.univ Set.univ)
     (hc : μ.depth ≤ c) :
-    2 * γ * (2 : ℝ) ^ (r ^ 2 + 1) ≤ (2 : ℝ) ^ c := by
-  obtain ⟨ν, hν⟩ := exists_discrepancy_le_bmpPattern hr
-  have hdisc := hμ.two_mul_le_two_pow_mul_discrepancy hc ν
-  have hbound : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (r ^ 2 + 1)) :=
-    hdisc.trans (mul_le_mul_of_nonneg_left hν (by positivity))
-  rw [mul_one_div, le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ (r ^ 2 + 1))] at hbound
-  exact hbound
+    2 * γ * (2 : ℝ) ^ (r ^ 2 + 1) ≤ (2 : ℝ) ^ c :=
+  Cslib.Communication.PublicCoin.two_mul_pow_le_of_discrepancy_patternFun_four
+    (exists_discrepancy_le_bmpPattern hr) hμ hc
 
 /-- **Public-coin bounded-error randomized communication complexity `Ω((N / log N) ^ (2 / 5))` for
 `bmpFunc r`** [Sherstov2018Breaking] (surpassing
 `PatternMatrix.patternFun_tribes_publicCoin_lower_bound`'s `Ω(N ^ (1 / 3))` bound). -/
 theorem publicCoin_ecomplexity_bmpPattern_ge {r : ℕ} (hr : 1 ≤ r) :
-    ((r ^ 2 - 1 : ℕ) : ℕ∞) ≤
+    ((r ^ 2 : ℕ) : ℕ∞) ≤
       Cslib.Communication.PublicCoin.ecomplexityFun (1 / 3)
-        (Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r)) := by
-  rw [Cslib.Communication.PublicCoin.ecomplexityFun,
-    Cslib.Communication.PublicCoin.le_ecomplexity_iff]
-  intro μ hsol
-  by_cases hfin : μ.depth = ⊤
-  · simp [hfin]
-  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
-    rw [← hc, Nat.cast_le]
-    have hsol' : μ.Solves (1 / 2 - 1 / 6)
-        (fun x y b => Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r) x y = b)
-        Set.univ Set.univ := by
-      simpa only [show (1 / 2 - 1 / 6 : ℝ) = 1 / 3 by norm_num] using hsol
-    have hlb := two_mul_pow_le_of_solves_bmpPattern hr hsol' (by rw [hc])
-    have hr2 : 1 ≤ r ^ 2 := Nat.one_le_pow 2 r hr
-    have hpow : (2 : ℝ) ^ (r ^ 2 - 1) ≤ (2 : ℝ) ^ c := by
-      have hsplit : (2 : ℝ) ^ (r ^ 2 + 1) = 4 * (2 : ℝ) ^ (r ^ 2 - 1) := by
-        rw [show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_add]
-        congr 1; omega
-      rw [hsplit] at hlb
-      have hpos : (0 : ℝ) ≤ (2 : ℝ) ^ (r ^ 2 - 1) := by positivity
-      linarith
-    have hnat : 2 ^ (r ^ 2 - 1) ≤ 2 ^ c := by exact_mod_cast hpow
-    exact (Nat.pow_le_pow_iff_right (by omega : 1 < 2)).mp hnat
+        (Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r)) :=
+  Cslib.Communication.PublicCoin.ecomplexityFun_patternFun_four_ge_of_discrepancy
+    (exists_discrepancy_le_bmpPattern hr)
 
 /-- **Private-coin bounded-error randomized communication complexity `Ω((N / log N) ^ (2 / 5))`
 for `bmpFunc r`** [Sherstov2018Breaking]. -/
 theorem privateCoin_ecomplexity_bmpPattern_ge {r : ℕ} (hr : 1 ≤ r) :
-    ((r ^ 2 - 1 : ℕ) : ℕ∞) ≤
+    ((r ^ 2 : ℕ) : ℕ∞) ≤
       Cslib.Communication.PrivateCoin.ecomplexityFun (1 / 3)
         (Cslib.Communication.patternFun (bmpInputLen r) 4 (bmpFunc r)) :=
   (publicCoin_ecomplexity_bmpPattern_ge hr).trans
