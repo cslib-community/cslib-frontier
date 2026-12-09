@@ -6856,46 +6856,51 @@ theorem hamPathIP_semanticReadOne_nbp_vs_readK_nbp (m : ℕ) :
       else shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩)
     have hext_shift : ∀ u : Fin (2 * m'), extFn (shift u) = shift (μ' u) := fun u => by
       have hlt := u.isLt
-      have hs0 : (shift u).val ≠ 0 := by dsimp only [shift]; omega
-      have hs1 : (shift u).val ≠ 1 := by dsimp only [shift]; omega
-      have hs2 : (shift u).val ≠ 2 * m - 2 := by dsimp only [shift]; omega
-      have hs3 : (shift u).val ≠ 2 * m - 1 := by dsimp only [shift]; omega
+      have hval : (shift u).val = u.val + 2 := rfl
+      have hs0 : (shift u).val ≠ 0 := by omega
+      have hs1 : (shift u).val ≠ 1 := by omega
+      have hs2 : (shift u).val ≠ 2 * m - 2 := by omega
+      have hs3 : (shift u).val ≠ 2 * m - 1 := by omega
       simp only [extFn, hs0, hs1, hs2, hs3, ↓reduceDIte]
-      have hsub : (⟨(shift u).val - 2, by dsimp only [shift]; omega⟩ : Fin (2 * m')) = u :=
-        Fin.ext (by dsimp only [shift]; omega)
+      have hsub : (⟨(shift u).val - 2, by omega⟩ : Fin (2 * m')) = u :=
+        Fin.ext (Nat.add_sub_cancel u.val 2)
       rw [hsub]
     have hext_invol : Function.Involutive extFn := fun u => by
-      have hne01 : 2 * m - 2 ≠ 0 ∧ 2 * m - 2 ≠ 1 ∧ 2 * m - 1 ≠ 0 ∧ 2 * m - 1 ≠ 1 ∧
+      have hu := u.isLt
+      obtain ⟨hne20, hne21, hne10, hne11, hne12⟩ :
+          2 * m - 2 ≠ 0 ∧ 2 * m - 2 ≠ 1 ∧ 2 * m - 1 ≠ 0 ∧ 2 * m - 1 ≠ 1 ∧
           2 * m - 1 ≠ 2 * m - 2 := by omega
       by_cases h0 : u.val = 0
-      · have h1 : extFn u = ⟨1, by omega⟩ := by simp [extFn, h0]
-        rw [h1]; apply Fin.ext; simp [extFn, h0]
+      · apply Fin.ext
+        simp [extFn, h0]
       · by_cases h1 : u.val = 1
-        · have h2 : extFn u = ⟨0, by omega⟩ := by simp [extFn, h1]
-          rw [h2]; apply Fin.ext; simp [extFn, h1]
+        · apply Fin.ext
+          simp [extFn, h1]
         · by_cases h2 : u.val = 2 * m - 2
-          · have h3 : extFn u = ⟨2 * m - 1, by omega⟩ := by
-              simp [extFn, h2, hne01.1, hne01.2.1]
-            rw [h3]; apply Fin.ext; simp [extFn, hne01.2.2.1, hne01.2.2.2.1, hne01.2.2.2.2, h2]
+          · apply Fin.ext
+            simp [extFn, h2, hne20, hne21, hne10, hne11, hne12]
           · by_cases h3 : u.val = 2 * m - 1
-            · have h4 : extFn u = ⟨2 * m - 2, by omega⟩ := by
-                simp [extFn, h3, hne01.2.2.1, hne01.2.2.2.1, hne01.2.2.2.2]
-              rw [h4]; apply Fin.ext; simp [extFn, hne01.1, hne01.2.1, h3]
-            · have h4 : extFn u = shift (μ' ⟨u.val - 2, by have := u.isLt; omega⟩) := by
+            · apply Fin.ext
+              simp [extFn, h3, hne20, hne21, hne10, hne11, hne12]
+            · have h4 : extFn u = shift (μ' ⟨u.val - 2, by omega⟩) := by
                 simp [extFn, h0, h1, h2, h3]
               rw [h4, hext_shift, (hμ'_prop _).left]
-              exact Fin.ext (by dsimp only [shift]; omega)
+              exact Fin.ext (by
+                change u.val - 2 + 2 = u.val
+                omega)
     have hext_ne : ∀ u, extFn u ≠ u := fun u h => by
-      dsimp only [extFn] at h
-      split_ifs at h with h0 h1 h2 h3
-      · have := congrArg Fin.val h; dsimp only at this; omega
-      · have := congrArg Fin.val h; dsimp only at this; omega
-      · have := congrArg Fin.val h; dsimp only at this; omega
-      · have := congrArg Fin.val h; dsimp only at this; omega
-      · have hv := congrArg Fin.val h
-        dsimp only [shift] at hv
-        exact (hμ'_prop ⟨u.val - 2, by have := u.isLt; omega⟩).right
-          (Fin.ext (by dsimp only; omega))
+      have hu := u.isLt
+      have hv := congrArg Fin.val h
+      simp only [extFn, apply_dite Fin.val] at hv
+      split_ifs at hv with h0 h1 h2 h3
+      · omega
+      · omega
+      · omega
+      · omega
+      · dsimp only [shift] at hv
+        exact (hμ'_prop ⟨u.val - 2, by omega⟩).right (Fin.ext (by
+          change (μ' ⟨u.val - 2, by omega⟩).val = u.val - 2
+          omega))
     let μP : PerfMatch m := ⟨hext_invol.toPerm extFn, fun u => ⟨hext_invol u, hext_ne u⟩⟩
     have hμ01 : μP.val ⟨0, by omega⟩ = ⟨1, by omega⟩ := by
       change extFn ⟨0, by omega⟩ = ⟨1, by omega⟩

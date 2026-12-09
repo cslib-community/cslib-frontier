@@ -30,7 +30,6 @@ import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finset.SDiff
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Perm
-import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Sum
@@ -336,9 +335,7 @@ private theorem exists_perm_swap_bridge {n k : ℕ} (hk0 : 0 < k) (hkn : k < n)
   · rw [← hpre₀]
     ext a
     simp only [permPrefix, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨i, hi, rfl⟩
-      refine ⟨τ₁ i, ?_, by simp only [σ, Equiv.Perm.mul_apply, hτ₂_fix i hi]⟩
+    have hτ₁_lt : ∀ i : Fin n, i.val < k → (τ₁ i).val < k := fun i hi => by
       by_cases h1 : i = i₀
       · subst h1
         simpa only [τ₁, Equiv.swap_apply_left, i₁] using Nat.sub_lt hk0 Nat.zero_lt_one
@@ -346,17 +343,13 @@ private theorem exists_perm_swap_bridge {n k : ℕ} (hk0 : 0 < k) (hkn : k < n)
         · subst h2
           simpa only [τ₁, Equiv.swap_apply_right] using hi₀_lt
         · rwa [Equiv.swap_apply_of_ne_of_ne h1 h2]
+    constructor
     · rintro ⟨i, hi, rfl⟩
-      have hτ₁i_lt : (τ₁ i).val < k := by
-        by_cases h1 : i = i₀
-        · subst h1
-          simpa only [τ₁, Equiv.swap_apply_left, i₁] using Nat.sub_lt hk0 Nat.zero_lt_one
-        · by_cases h2 : i = i₁
-          · subst h2
-            simpa only [τ₁, Equiv.swap_apply_right] using hi₀_lt
-          · rwa [Equiv.swap_apply_of_ne_of_ne h1 h2]
-      exact ⟨τ₁ i, hτ₁i_lt, by
-        simp only [σ, Equiv.Perm.mul_apply, hτ₂_fix (τ₁ i) hτ₁i_lt, τ₁, Equiv.swap_apply_self]⟩
+      exact ⟨τ₁ i, hτ₁_lt i hi, by simp only [σ, Equiv.Perm.mul_apply, hτ₂_fix i hi]⟩
+    · rintro ⟨i, hi, rfl⟩
+      exact ⟨τ₁ i, hτ₁_lt i hi, by
+        simp only [σ, Equiv.Perm.mul_apply, hτ₂_fix (τ₁ i) (hτ₁_lt i hi), τ₁,
+          Equiv.swap_apply_self]⟩
 
 private theorem lym_powersetCard_sum {n k : ℕ} (hk : k ≤ n) :
     ∑ A ∈ (Finset.univ : Finset (Fin n)).powersetCard k,
