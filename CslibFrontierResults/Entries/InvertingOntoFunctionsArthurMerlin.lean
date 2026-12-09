@@ -21,7 +21,10 @@ register_result "ffnr-q-prime-arthur-merlin" where
     Cslib.Complexity.PropositionQ'.AM_inter_coAM_eq_BPP,
     Cslib.Complexity.PropositionQ'.NP_inter_coAM_eq_RP
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12833 (issuecomment-7535395928) against the \
+    6 Nov 1995 preliminary version."
   scope := "Theorem 12 (a) and (b) of the 6 Nov 1995 version of the paper, for Q′ relative to an \
     oracle in P (which includes the unrelativized statement) and languages of words. The source's \
-    proof assumes Q; only the first bit is used here, as the statement requires."
+    proof (Appendix C, p. 15) invokes Q to obtain a whole computation, but only its first bit is \
+    used, so the proof here assumes only Q′, as the statement requires."
