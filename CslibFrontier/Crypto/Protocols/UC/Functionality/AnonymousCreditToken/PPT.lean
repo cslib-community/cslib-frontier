@@ -259,44 +259,105 @@ abbrev actPartyPort (n : ℕ) : WordPort (Fin (n + 1) × ACTInput) (Option (ACTO
 
 /-! ### Private state encoding and additive state-growth bounds -/
 
+/-- Payload of `ACTIssuePhase.pending`: context bitstring and requested credit amount. -/
+private structure ACTIssuePending where
+  /-- Context bitstring supplied with the issue request. -/
+  ctx : List Bool
+  /-- Requested credit amount (binary `encNat`). -/
+  amount : ℕ
+
+/-- Bit-for-bit encoding of `ACTIssuePending` matching `encProd encBits encNat`: framed `ctx`
+bitstring followed by binary `amount`. -/
+private enc_structure encACTIssuePending : ACTIssuePending where
+  ctx : encBits,
+  amount : encNat
+
+/-- Payload of `ACTIssuePhase.decided`: issuer acceptance decision, context, and credit amount. -/
+private structure ACTIssueDecided where
+  /-- Whether the issuer accepted the issue request. -/
+  accepted : Bool
+  /-- Context bitstring supplied with the issue request. -/
+  ctx : List Bool
+  /-- Requested credit amount (binary `encNat`). -/
+  amount : ℕ
+
+/-- Bit-for-bit encoding of `ACTIssueDecided` matching `encProd encBool (encProd encBits encNat)`:
+`accepted` flag, framed `ctx` bitstring, then binary `amount`. -/
+private enc_structure encACTIssueDecided : ACTIssueDecided where
+  accepted : encBool,
+  ctx : encBits,
+  amount : encNat
+
+/-- Payload of `ACTSpendPhase.pending`: target note ID, spend context, and debit amount. -/
+private structure ACTSpendPending where
+  /-- Note identifier being spent (binary `encNat`). -/
+  noteId : ℕ
+  /-- Spend context bitstring. -/
+  ctx : List Bool
+  /-- Requested debit amount (binary `encNat`). -/
+  debit : ℕ
+
+/-- Bit-for-bit encoding of `ACTSpendPending` matching `encProd encNat (encProd encBits encNat)`:
+binary `noteId`, framed `ctx` bitstring, then binary `debit`. -/
+private enc_structure encACTSpendPending : ACTSpendPending where
+  noteId : encNat,
+  ctx : encBits,
+  debit : encNat
+
+/-- Payload of `ACTSpendPhase.decided`: optional refund amount, note ID, context, and debit. -/
+private structure ACTSpendDecided where
+  /-- Optional issuer-approved refund amount (`none` rejects the spend). -/
+  refund : Option ℕ
+  /-- Note identifier being spent (binary `encNat`). -/
+  noteId : ℕ
+  /-- Spend context bitstring. -/
+  ctx : List Bool
+  /-- Requested debit amount (binary `encNat`). -/
+  debit : ℕ
+
+/-- Bit-for-bit encoding of `ACTSpendDecided` matching `encProd (encSilentOption encNat) (encProd
+encNat (encProd encBits encNat))`: `refund`, binary `noteId`, framed `ctx`, then binary `debit`. -/
+private enc_structure encACTSpendDecided : ACTSpendDecided where
+  refund : (encSilentOption encNat),
+  noteId : encNat,
+  ctx : encBits,
+  debit : encNat
+
 private abbrev ACTIssuePhaseSum : Type :=
-  (List Bool × ℕ) ⊕ (Bool × List Bool × ℕ) ⊕ Option ℕ
+  ACTIssuePending ⊕ ACTIssueDecided ⊕ Option ℕ
 
 private abbrev ACTSpendPhaseSum : Type :=
-  (ℕ × List Bool × ℕ) ⊕ (Option ℕ × ℕ × List Bool × ℕ) ⊕ Option ACTSpendResult
+  ACTSpendPending ⊕ ACTSpendDecided ⊕ Option ACTSpendResult
 
 private def issuePhaseEquiv : ACTIssuePhase ≃ ACTIssuePhaseSum where
   toFun
-    | .pending c a => .inl (c, a)
-    | .decided acc c a => .inr (.inl (acc, c, a))
+    | .pending c a => .inl ⟨c, a⟩
+    | .decided acc c a => .inr (.inl ⟨acc, c, a⟩)
     | .finalized nid? => .inr (.inr nid?)
   invFun
-    | .inl (c, a) => .pending c a
-    | .inr (.inl (acc, c, a)) => .decided acc c a
+    | .inl p => .pending p.ctx p.amount
+    | .inr (.inl d) => .decided d.accepted d.ctx d.amount
     | .inr (.inr nid?) => .finalized nid?
   left_inv x := by cases x <;> rfl
   right_inv x := by rcases x with ⟨_, _⟩ | ⟨_, _, _⟩ | _ <;> rfl
 
 private def spendPhaseEquiv : ACTSpendPhase ≃ ACTSpendPhaseSum where
   toFun
-    | .pending nid c d => .inl (nid, c, d)
-    | .decided r? nid c d => .inr (.inl (r?, nid, c, d))
+    | .pending nid c d => .inl ⟨nid, c, d⟩
+    | .decided r? nid c d => .inr (.inl ⟨r?, nid, c, d⟩)
     | .finalized res? => .inr (.inr res?)
   invFun
-    | .inl (nid, c, d) => .pending nid c d
-    | .inr (.inl (r?, nid, c, d)) => .decided r? nid c d
+    | .inl p => .pending p.noteId p.ctx p.debit
+    | .inr (.inl d) => .decided d.refund d.noteId d.ctx d.debit
     | .inr (.inr res?) => .finalized res?
   left_inv x := by cases x <;> rfl
   right_inv x := by rcases x with ⟨_, _, _⟩ | ⟨_, _, _, _⟩ | _ <;> rfl
 
 private abbrev encIssuePhaseSum :=
-  encSum (encProd encBits encNat)
-    (encSum (encProd encBool (encProd encBits encNat)) (encSilentOption encNat))
+  encSum encACTIssuePending (encSum encACTIssueDecided (encSilentOption encNat))
 
 private abbrev encSpendPhaseSum :=
-  encSum (encProd encNat (encProd encBits encNat))
-    (encSum (encProd (encSilentOption encNat) (encProd encNat (encProd encBits encNat)))
-      (encSilentOption encACTSpendResult))
+  encSum encACTSpendPending (encSum encACTSpendDecided (encSilentOption encACTSpendResult))
 
 private def encIssuePhase : ACTIssuePhase ↪ List Bool :=
   issuePhaseEquiv.toEmbedding.trans encIssuePhaseSum
@@ -328,17 +389,31 @@ private theorem encSpendPhase_finalized (res? : Option ACTSpendResult) :
       true :: true :: encSilentOption encACTSpendResult res? := rfl
 
 private def issuePhaseDecoder : Decoder encIssuePhase :=
-  let dBN := Decoder.pair Decoder.bits Decoder.nat
-  (Decoder.sum dBN (Decoder.sum (Decoder.pair Decoder.bool dBN)
-    (Decoder.option Decoder.nat))).mapEquiv issuePhaseEquiv
+  let dPending : Decoder encACTIssuePending :=
+    (Decoder.pair Decoder.bits Decoder.nat).map
+      (fun (c, a) => ⟨c, a⟩) (fun p => (p.ctx, p.amount)) (fun _ => rfl) (fun _ => rfl)
+  let dDecided : Decoder encACTIssueDecided :=
+    (Decoder.pair Decoder.bool (Decoder.pair Decoder.bits Decoder.nat)).map
+      (fun (acc, c, a) => ⟨acc, c, a⟩) (fun d => (d.accepted, d.ctx, d.amount))
+      (fun _ => rfl) (fun _ => rfl)
+  (Decoder.sum dPending (Decoder.sum dDecided (Decoder.option Decoder.nat))).mapEquiv
+    issuePhaseEquiv
 
 private def spendPhaseDecoder : Decoder encSpendPhase :=
-  let dNBN := Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.nat)
+  let dPending : Decoder encACTSpendPending :=
+    (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.nat)).map
+      (fun (nid, c, d) => ⟨nid, c, d⟩) (fun p => (p.noteId, p.ctx, p.debit))
+      (fun _ => rfl) (fun _ => rfl)
+  let dDecided : Decoder encACTSpendDecided :=
+    (Decoder.pair (Decoder.option Decoder.nat)
+      (Decoder.pair Decoder.nat (Decoder.pair Decoder.bits Decoder.nat))).map
+      (fun (r?, nid, c, d) => ⟨r?, nid, c, d⟩) (fun d => (d.refund, d.noteId, d.ctx, d.debit))
+      (fun _ => rfl) (fun _ => rfl)
   let decSpendRes : Decoder encACTSpendResult :=
     (Decoder.pair Decoder.nat Decoder.nat).map
       (fun ⟨nid, rf⟩ => ⟨nid, rf⟩) (fun r => (r.noteId, r.refund)) (fun _ => rfl) (fun _ => rfl)
-  (Decoder.sum dNBN (Decoder.sum (Decoder.pair (Decoder.option Decoder.nat) dNBN)
-    (Decoder.option decSpendRes))).mapEquiv spendPhaseEquiv
+  (Decoder.sum dPending (Decoder.sum dDecided (Decoder.option decSpendRes))).mapEquiv
+    spendPhaseEquiv
 
 private enc_structure encACTIssueEntry (n : ℕ) : ACTIssueEntry n where
   phase : encIssuePhase,
@@ -437,7 +512,7 @@ private def spendEntryDecoder (n : ℕ) : Decoder (encACTSpendEntry n) :=
 private def actNoteDecoder (n : ℕ) : Decoder (encACTNote n) :=
   (Decoder.pair Decoder.nat (Decoder.pair (Decoder.option (WordPort.finDecoder (n + 1)))
     (Decoder.pair Decoder.nat (Decoder.pair Decoder.nat Decoder.bits)))).map
-    (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩)
+    (fun (id, owner, credit, refund, ctx) => ⟨id, owner, credit, refund, ctx⟩)
     (fun e => (e.id, e.owner, e.credit, e.refund, e.ctx))
     (fun _ => rfl) (fun _ => rfl)
 
@@ -449,7 +524,8 @@ private def actStateDecoder (n : ℕ) : Decoder (encACTState n) :=
           (Decoder.pair (Decoder.list (issueEntryDecoder n))
             (Decoder.pair (Decoder.list (spendEntryDecoder n))
               (Decoder.list (actNoteDecoder n)))))))).map
-    (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1, t.2.2.2.2.2.2⟩)
+    (fun (secParam, corrupt, totalGranted, totalSpent, issueReqs, spendReqs, notes) =>
+      ⟨secParam, corrupt, totalGranted, totalSpent, issueReqs, spendReqs, notes⟩)
     (fun s => (s.secParam, s.corrupt, s.totalGranted, s.totalSpent,
       s.issueReqs, s.spendReqs, s.notes))
     (fun _ => rfl) (fun _ => rfl)
@@ -853,7 +929,7 @@ private theorem computable_issuePhase_pending {γ : Type} {encIn : γ ↪ List B
     {c : γ → List Bool} {a : γ → ℕ}
     (hc : ComputableInPolyTime c encIn encBits) (ha : ComputableInPolyTime a encIn encNat) :
     ComputableInPolyTime (fun x => ACTIssuePhase.pending (c x) (a x)) encIn encIssuePhase :=
-  (show ComputableInPolyTime (fun x => (Sum.inl (c x, a x) : ACTIssuePhaseSum))
+  (show ComputableInPolyTime (fun x => (Sum.inl ⟨c x, a x⟩ : ACTIssuePhaseSum))
     encIn encIssuePhaseSum by realize_ppt).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -862,7 +938,7 @@ private theorem computable_issuePhase_decided {γ : Type} {encIn : γ ↪ List B
     (hacc : ComputableInPolyTime acc encIn encBool)
     (hc : ComputableInPolyTime c encIn encBits) (ha : ComputableInPolyTime a encIn encNat) :
     ComputableInPolyTime (fun x => ACTIssuePhase.decided (acc x) (c x) (a x)) encIn encIssuePhase :=
-  (show ComputableInPolyTime (fun x => (Sum.inr (Sum.inl (acc x, c x, a x)) : ACTIssuePhaseSum))
+  (show ComputableInPolyTime (fun x => (Sum.inr (Sum.inl ⟨acc x, c x, a x⟩) : ACTIssuePhaseSum))
     encIn encIssuePhaseSum by realize_ppt).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -878,7 +954,7 @@ private theorem computable_spendPhase_pending {γ : Type} {encIn : γ ↪ List B
     (hnid : ComputableInPolyTime nid encIn encNat)
     (hc : ComputableInPolyTime c encIn encBits) (hd : ComputableInPolyTime d encIn encNat) :
     ComputableInPolyTime (fun x => ACTSpendPhase.pending (nid x) (c x) (d x)) encIn encSpendPhase :=
-  (show ComputableInPolyTime (fun x => (Sum.inl (nid x, c x, d x) : ACTSpendPhaseSum))
+  (show ComputableInPolyTime (fun x => (Sum.inl ⟨nid x, c x, d x⟩ : ACTSpendPhaseSum))
     encIn encSpendPhaseSum by realize_ppt).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -890,7 +966,7 @@ private theorem computable_spendPhase_decided {γ : Type} {encIn : γ ↪ List B
     ComputableInPolyTime (fun x => ACTSpendPhase.decided (r? x) (nid x) (c x) (d x))
       encIn encSpendPhase :=
   (show ComputableInPolyTime (fun x =>
-      (Sum.inr (Sum.inl (r? x, nid x, c x, d x)) : ACTSpendPhaseSum))
+      (Sum.inr (Sum.inl ⟨r? x, nid x, c x, d x⟩) : ACTSpendPhaseSum))
     encIn encSpendPhaseSum by realize_ppt).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -1051,8 +1127,9 @@ private theorem computable_actOpenIssueViews (n : ℕ) :
   refine (computable_filterMap
     (list := fun s : ACTState n => s.issueReqs.zipIdx)
     (f := fun _ (p : ACTIssueEntry n × ℕ) =>
-      (Sum.elim (fun q => some ⟨p.2, p.1.client, q.1, q.2, none⟩)
-        (Sum.elim (fun q => some ⟨p.2, p.1.client, q.2.1, q.2.2, some q.1⟩) (fun _ => none))
+      (Sum.elim (fun q => some ⟨p.2, p.1.client, q.ctx, q.amount, none⟩)
+        (Sum.elim (fun q => some ⟨p.2, p.1.client, q.ctx, q.amount, some q.accepted⟩)
+          (fun _ => none))
         (issuePhaseEquiv p.1.phase) : Option (ACTIssueView n)))
     (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
   congr 1
@@ -1066,8 +1143,8 @@ private theorem computable_actOpenSpendViews (n : ℕ) :
   refine (computable_filterMap
     (list := fun s : ACTState n => s.spendReqs.zipIdx)
     (f := fun _ (p : ACTSpendEntry n × ℕ) =>
-      (Sum.elim (fun q => some ⟨p.2, q.2.1, q.2.2, none⟩)
-        (Sum.elim (fun q => some ⟨p.2, q.2.2.1, q.2.2.2, some q.1⟩) (fun _ => none))
+      (Sum.elim (fun q => some ⟨p.2, q.ctx, q.debit, none⟩)
+        (Sum.elim (fun q => some ⟨p.2, q.ctx, q.debit, some q.refund⟩) (fun _ => none))
         (spendPhaseEquiv p.1.phase) : Option ACTSpendView))
     (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
   congr 1
@@ -1081,7 +1158,7 @@ private theorem computable_actNextPendingIssue (n : ℕ) :
   refine (computable_findSome? (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.issueReqs.zipIdx)
     (f := fun _ (p : ACTIssueEntry n × ℕ) =>
-      Sum.elim (fun q => some (ACTOutput.pendingIssue p.2 p.1.client q.1 q.2))
+      Sum.elim (fun q => some (ACTOutput.pendingIssue p.2 p.1.client q.ctx q.amount))
         (Sum.elim (fun _ => none) (fun _ => none)) (issuePhaseEquiv p.1.phase))
     (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
   congr 1
@@ -1095,7 +1172,7 @@ private theorem computable_actNextPendingSpend (n : ℕ) :
   refine (computable_findSome? (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.spendReqs.zipIdx)
     (f := fun _ (p : ACTSpendEntry n × ℕ) =>
-      Sum.elim (fun q => some (ACTOutput.pendingSpend (n := n) p.2 q.2.1 q.2.2))
+      Sum.elim (fun q => some (ACTOutput.pendingSpend (n := n) p.2 q.ctx q.debit))
         (Sum.elim (fun _ => none) (fun _ => none)) (spendPhaseEquiv p.1.phase))
     (by realize_ppt) (by realize_ppt)).of_enc_eq fun s => ?_
   congr 1
@@ -1116,21 +1193,53 @@ private enc_structure encACTPartyState (n : ℕ) : ACTPartyState n where
   party : (encFinEnum (Fin (n + 1))),
   state : (encACTState n)
 
+/-- Input record for the `issueDecide` branch of `factOnInput`. -/
+private structure ACTIssueDecideIn (n : ℕ) where
+  /-- Calling party and current state. -/
+  partyState : ACTPartyState n
+  /-- Issue request index (binary `encNat`). -/
+  reqId : ℕ
+  /-- Issuer's accept/reject decision. -/
+  accepted : Bool
+
+/-- Bit-for-bit encoding of `ACTIssueDecideIn n` matching `encProd (encACTPartyState n) (encProd
+encNat encBool)`: `partyState`, binary `reqId`, then `accepted`. -/
+private enc_structure encACTIssueDecideIn (n : ℕ) : ACTIssueDecideIn n where
+  partyState : (encACTPartyState n),
+  reqId : encNat,
+  accepted : encBool
+
+/-- Input record for the `spendRefund` branch of `factOnInput`. -/
+private structure ACTSpendRefundIn (n : ℕ) where
+  /-- Calling party and current state. -/
+  partyState : ACTPartyState n
+  /-- Spend request index (binary `encNat`). -/
+  reqId : ℕ
+  /-- Optional refund amount (`none` rejects the spend). -/
+  refund : Option ℕ
+
+/-- Bit-for-bit encoding of `ACTSpendRefundIn n` matching `encProd (encACTPartyState n) (encProd
+encNat (encSilentOption encNat))`: `partyState`, binary `reqId`, then `refund`. -/
+private enc_structure encACTSpendRefundIn (n : ℕ) : ACTSpendRefundIn n where
+  partyState : (encACTPartyState n),
+  reqId : encNat,
+  refund : (encSilentOption encNat)
+
 private theorem computable_act_issueReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime (fun q : ACTPartyState n × (List Bool × ℕ) =>
-        factOnInput maxCredit ctxBound q.1.party (.issueReq q.2.1 q.2.2) q.1.state)
-      (encProd (encACTPartyState n) (encProd encBits encNat))
+    ComputableInPolyTime (fun q : ACTPartyState n × ACTIssuePending =>
+        factOnInput maxCredit ctxBound q.1.party (.issueReq q.2.ctx q.2.amount) q.1.state)
+      (encProd (encACTPartyState n) encACTIssuePending)
       (encProd (actPartyPort n).reply (encACTState n)) := by
   realize_ppt [factOnInput]
 
 private theorem computable_act_spendReq (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat)
     (hctx : ComputableInPolyTime ctxBound encUnary encUnary) :
-    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × List Bool × ℕ) =>
-        factOnInput maxCredit ctxBound q.1.party (.spendReq q.2.1 q.2.2.1 q.2.2.2) q.1.state)
-      (encProd (encACTPartyState n) (encProd encNat (encProd encBits encNat)))
+    ComputableInPolyTime (fun q : ACTPartyState n × ACTSpendPending =>
+        factOnInput maxCredit ctxBound q.1.party (.spendReq q.2.noteId q.2.ctx q.2.debit) q.1.state)
+      (encProd (encACTPartyState n) encACTSpendPending)
       (encProd (actPartyPort n).reply (encACTState n)) := by
   realize_ppt [factOnInput]
 
@@ -1179,57 +1288,65 @@ private theorem computable_act_pollSpend (n : ℕ) {maxCredit ctxBound : ℕ →
     split_ifs <;> rfl
 
 private theorem computable_act_issueDecide (n : ℕ) {maxCredit ctxBound : ℕ → ℕ} :
-    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Bool) =>
-        factOnInput maxCredit ctxBound q.1.party (.issueDecide q.2.1 q.2.2) q.1.state)
-      (encProd (encACTPartyState n) (encProd encNat encBool))
+    ComputableInPolyTime (fun q : ACTIssueDecideIn n =>
+        factOnInput maxCredit ctxBound q.partyState.party (.issueDecide q.reqId q.accepted)
+          q.partyState.state)
+      (encACTIssueDecideIn n)
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Bool) =>
+  refine (show ComputableInPolyTime (fun q : ACTIssueDecideIn n =>
       ((none : Option (ACTOutput n)),
-        if q.1.party = 0 then
-          (q.1.state.issueReqs[q.2.1]?).elim q.1.state fun e =>
+        if q.partyState.party = 0 then
+          (q.partyState.state.issueReqs[q.reqId]?).elim q.partyState.state fun e =>
             Sum.elim (fun p =>
-                { q.1.state with issueReqs :=
-                    q.1.state.issueReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2, e.client⟩ })
-              (Sum.elim (fun _ => q.1.state) (fun _ => q.1.state)) (issuePhaseEquiv e.phase)
-        else q.1.state))
-      (encProd (encACTPartyState n) (encProd encNat encBool))
+                { q.partyState.state with
+                  issueReqs := q.partyState.state.issueReqs.set q.reqId
+                    ⟨.decided q.accepted p.ctx p.amount, e.client⟩ })
+              (Sum.elim (fun _ => q.partyState.state) (fun _ => q.partyState.state))
+              (issuePhaseEquiv e.phase)
+        else q.partyState.state))
+      (encACTIssueDecideIn n)
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.party = 0
+  by_cases hi : q.partyState.party = 0
   · simp only [hi, ↓reduceIte]
-    rcases q.1.state.issueReqs[q.2.1]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+    rcases q.partyState.state.issueReqs[q.reqId]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
   · simp [hi]
 
 private theorem computable_act_spendRefund (n : ℕ) {maxCredit ctxBound : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
-    ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Option ℕ) =>
-        factOnInput maxCredit ctxBound q.1.party (.spendRefund q.2.1 q.2.2) q.1.state)
-      (encProd (encACTPartyState n) (encProd encNat (encSilentOption encNat)))
+    ComputableInPolyTime (fun q : ACTSpendRefundIn n =>
+        factOnInput maxCredit ctxBound q.partyState.party (.spendRefund q.reqId q.refund)
+          q.partyState.state)
+      (encACTSpendRefundIn n)
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  refine (show ComputableInPolyTime (fun q : ACTPartyState n × (ℕ × Option ℕ) =>
+  refine (show ComputableInPolyTime (fun q : ACTSpendRefundIn n =>
       ((none : Option (ACTOutput n)),
-        if q.1.party = 0 then
-          if q.2.2.elim true fun r => decide (r < maxCredit q.1.state.secParam) then
-            (q.1.state.spendReqs[q.2.1]?).elim q.1.state fun e =>
+        if q.partyState.party = 0 then
+          if q.refund.elim true fun r => decide (r < maxCredit q.partyState.state.secParam) then
+            (q.partyState.state.spendReqs[q.reqId]?).elim q.partyState.state fun e =>
               Sum.elim (fun p =>
-                  { q.1.state with spendReqs :=
-                      q.1.state.spendReqs.set q.2.1 ⟨.decided q.2.2 p.1 p.2.1 p.2.2, e.client⟩ })
-                (Sum.elim (fun _ => q.1.state) (fun _ => q.1.state)) (spendPhaseEquiv e.phase)
-          else q.1.state
-        else q.1.state))
-      (encProd (encACTPartyState n) (encProd encNat (encSilentOption encNat)))
+                  { q.partyState.state with
+                    spendReqs := q.partyState.state.spendReqs.set q.reqId
+                      ⟨.decided q.refund p.noteId p.ctx p.debit, e.client⟩ })
+                (Sum.elim (fun _ => q.partyState.state) (fun _ => q.partyState.state))
+                (spendPhaseEquiv e.phase)
+          else q.partyState.state
+        else q.partyState.state))
+      (encACTSpendRefundIn n)
       (encProd (actPartyPort n).reply (encACTState n)) by realize_ppt).of_enc_eq fun q => ?_
   dsimp only [factOnInput]
-  by_cases hi : q.1.party = 0
+  by_cases hi : q.partyState.party = 0
   · simp only [hi, ↓reduceIte]
-    cases hr : q.2.2 with
+    cases hr : q.refund with
     | none =>
       simp only [Option.elim_none, ↓reduceIte]
-      rcases q.1.state.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+      rcases q.partyState.state.spendReqs[q.reqId]? with
+        _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
     | some r =>
-      by_cases hc : r < maxCredit q.1.state.secParam
+      by_cases hc : r < maxCredit q.partyState.state.secParam
       · simp only [hc, decide_true, Option.elim_some, ↓reduceIte]
-        rcases q.1.state.spendReqs[q.2.1]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+        rcases q.partyState.state.spendReqs[q.reqId]? with
+          _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
       · simp [hc]
   · simp [hi]
 
@@ -1240,12 +1357,35 @@ private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → �
         factOnInput maxCredit ctxBound p.1.1 p.1.2 p.2)
       (encProd (actPartyPort n).query (encACTState n))
       (encProd (actPartyPort n).reply (encACTState n)) := by
-  have h1 := computable_act_issueReq n hmax hctx
+  have h1 : ComputableInPolyTime (fun (ps, (c, a)) =>
+        factOnInput maxCredit ctxBound ps.party (.issueReq c a) ps.state)
+      (encProd (encACTPartyState n) (encProd encBits encNat))
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+    (computable_act_issueReq n hmax hctx).comp
+      (ComputableInPolyTime.of_eq (f := fun (ps, (c, a)) => (ps, ⟨c, a⟩)) fun (_, (_, _)) => rfl)
   have h2 := computable_act_pollIssue n (maxCredit := maxCredit) (ctxBound := ctxBound)
-  have h3 := computable_act_spendReq n hmax hctx
+  have h3 : ComputableInPolyTime (fun (ps, (nid, c, d)) =>
+        factOnInput maxCredit ctxBound ps.party (.spendReq nid c d) ps.state)
+      (encProd (encACTPartyState n) (encProd encNat (encProd encBits encNat)))
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+    (computable_act_spendReq n hmax hctx).comp
+      (ComputableInPolyTime.of_eq (f := fun (ps, (nid, c, d)) => (ps, ⟨nid, c, d⟩))
+        fun (_, (_, _, _)) => rfl)
   have h4 := computable_act_pollSpend n (maxCredit := maxCredit) (ctxBound := ctxBound)
-  have h6 := computable_act_issueDecide n (maxCredit := maxCredit) (ctxBound := ctxBound)
-  have h8 := computable_act_spendRefund n (ctxBound := ctxBound) hmax
+  have h6 : ComputableInPolyTime (fun (ps, (rid, acc)) =>
+        factOnInput maxCredit ctxBound ps.party (.issueDecide rid acc) ps.state)
+      (encProd (encACTPartyState n) (encProd encNat encBool))
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+    (computable_act_issueDecide n (maxCredit := maxCredit) (ctxBound := ctxBound)).comp
+      (ComputableInPolyTime.of_eq (f := fun (ps, (rid, acc)) => ⟨ps, rid, acc⟩)
+        fun (_, (_, _)) => rfl)
+  have h8 : ComputableInPolyTime (fun (ps, (rid, rf)) =>
+        factOnInput maxCredit ctxBound ps.party (.spendRefund rid rf) ps.state)
+      (encProd (encACTPartyState n) (encProd encNat (encSilentOption encNat)))
+      (encProd (actPartyPort n).reply (encACTState n)) :=
+    (computable_act_spendRefund n (ctxBound := ctxBound) hmax).comp
+      (ComputableInPolyTime.of_eq (f := fun (ps, (rid, rf)) => ⟨ps, rid, rf⟩)
+        fun (_, (_, _)) => rfl)
   have hEq : ComputableInPolyTime (fun p : ACTPartyState n × ACTInput => actInputEquiv p.2)
       (encProd (encACTPartyState n) (actInputPort n).query) encACTInSum :=
     (ComputableInPolyTime.snd (encACTPartyState n) (actInputPort n).query).of_enc_eq fun _ => rfl
@@ -1254,55 +1394,109 @@ private theorem computable_factOnInput (n : ℕ) {maxCredit ctxBound : ℕ → �
       (encProd (encACTPartyState n) (actInputPort n).query)
       (encProd (actPartyPort n).reply (encACTState n)) := by
     refine (show ComputableInPolyTime (fun p : ACTPartyState n × ACTInput =>
-        Sum.elim (fun q => factOnInput maxCredit ctxBound p.1.party (.issueReq q.1 q.2) p.1.state)
+        Sum.elim (fun (c, a) => factOnInput maxCredit ctxBound p.1.party (.issueReq c a) p.1.state)
           (Sum.elim (fun r => factOnInput maxCredit ctxBound p.1.party (.pollIssue r) p.1.state)
-          (Sum.elim (fun q =>
-            factOnInput maxCredit ctxBound p.1.party (.spendReq q.1 q.2.1 q.2.2) p.1.state)
+          (Sum.elim (fun (nid, c, d) =>
+            factOnInput maxCredit ctxBound p.1.party (.spendReq nid c d) p.1.state)
           (Sum.elim (fun s => factOnInput maxCredit ctxBound p.1.party (.pollSpend s) p.1.state)
           (Sum.elim (fun _ =>
             if p.1.party = 0 then (p.1.state.nextPendingIssue, p.1.state) else (none, p.1.state))
-          (Sum.elim (fun q =>
-            factOnInput maxCredit ctxBound p.1.party (.issueDecide q.1 q.2) p.1.state)
+          (Sum.elim (fun (rid, acc) =>
+            factOnInput maxCredit ctxBound p.1.party (.issueDecide rid acc) p.1.state)
           (Sum.elim (fun _ =>
             if p.1.party = 0 then (p.1.state.nextPendingSpend, p.1.state) else (none, p.1.state))
-            (fun q =>
-              factOnInput maxCredit ctxBound p.1.party (.spendRefund q.1 q.2) p.1.state)))))))
+            (fun (rid, rf) =>
+              factOnInput maxCredit ctxBound p.1.party (.spendRefund rid rf) p.1.state)))))))
           (actInputEquiv p.2))
         (encProd (encACTPartyState n) (actInputPort n).query)
         (encProd (actPartyPort n).reply (encACTState n)) by
       unfold encACTInSum at hEq; realize_ppt).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
-  exact hstep.comp (g := fun p : (Fin (n + 1) × ACTInput) × ACTState n =>
-    (ACTPartyState.mk p.1.1 p.2, p.1.2)) (by realize_ppt)
+  exact hstep.comp
+    (show ComputableInPolyTime
+        (fun ((party, inp), state) => (ACTPartyState.mk party state, inp))
+        (encProd (actPartyPort n).query (encACTState n))
+        (encProd (encACTPartyState n) (actInputPort n).query) by realize_ppt)
+
+/-- Input record for `ACTState.settleIssue`. -/
+private structure ACTSettleIssueIn (n : ℕ) where
+  /-- Current functionality state. -/
+  state : ACTState n
+  /-- Issue request index being settled (binary `encNat`). -/
+  reqId : ℕ
+  /-- Client party who submitted the issue request. -/
+  client : Fin (n + 1)
+  /-- Decided issue payload (`accepted`, `ctx`, `amount`). -/
+  decided : ACTIssueDecided
+
+/-- Purely private flat right-nested encoding of `ACTSettleIssueIn n`: `state`, binary `reqId`,
+`client` index, then `decided`. -/
+private enc_structure encACTSettleIssueIn (n : ℕ) : ACTSettleIssueIn n where
+  state : (encACTState n),
+  reqId : encNat,
+  client : (encFinEnum (Fin (n + 1))),
+  decided : encACTIssueDecided
+
+/-- Input record for `ACTState.settleSpend`. -/
+private structure ACTSettleSpendIn (n : ℕ) where
+  /-- Current functionality state. -/
+  state : ACTState n
+  /-- Spend request index being settled (binary `encNat`). -/
+  reqId : ℕ
+  /-- Client party who submitted the spend request. -/
+  client : Fin (n + 1)
+  /-- Decided spend payload (`refund`, `noteId`, `ctx`, `debit`). -/
+  decided : ACTSpendDecided
+
+/-- Purely private flat right-nested encoding of `ACTSettleSpendIn n`: `state`, binary `reqId`,
+`client` index, then `decided`. -/
+private enc_structure encACTSettleSpendIn (n : ℕ) : ACTSettleSpendIn n where
+  state : (encACTState n),
+  reqId : encNat,
+  client : (encFinEnum (Fin (n + 1))),
+  decided : encACTSpendDecided
 
 @[local fun_prop]
-private theorem computable_act_settleIssue (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
+private theorem computable_act_settleIssue {γ : Type} {encIn : γ ↪ List Bool} (n : ℕ)
+    {maxCredit : ℕ → ℕ} (hmax : ComputableInPolyTime maxCredit encUnary encNat)
+    {s : γ → ACTState n} {rid : γ → ℕ} {cl : γ → Fin (n + 1)} {d : γ → ACTIssueDecided}
+    (hs : ComputableInPolyTime s encIn (encACTState n))
+    (hrid : ComputableInPolyTime rid encIn encNat)
+    (hcl : ComputableInPolyTime cl encIn (encFinEnum (Fin (n + 1))))
+    (hd : ComputableInPolyTime d encIn encACTIssueDecided) :
     ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Bool × List Bool × ℕ) =>
-        p.1.1.1.settleIssue maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
-        (encProd encBool (encProd encBits encNat)))
-      (encACTState n) := by
-  realize_ppt [ACTState.settleIssue]
+      (fun x => (s x).settleIssue maxCredit (rid x) (cl x) (d x).accepted (d x).ctx (d x).amount)
+      encIn (encACTState n) :=
+  (show ComputableInPolyTime
+      (fun p : ACTSettleIssueIn n =>
+        p.state.settleIssue maxCredit p.reqId p.client p.decided.accepted p.decided.ctx
+          p.decided.amount)
+      (encACTSettleIssueIn n) (encACTState n) by realize_ppt [ACTState.settleIssue]).comp
+    (encACTSettleIssueIn_mk_polyTime n hs hrid hcl hd)
 
 @[local fun_prop]
-private theorem computable_act_settleSpend (n : ℕ) {maxCredit : ℕ → ℕ}
-    (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
+private theorem computable_act_settleSpend {γ : Type} {encIn : γ ↪ List Bool} (n : ℕ)
+    {maxCredit : ℕ → ℕ} (hmax : ComputableInPolyTime maxCredit encUnary encNat)
+    {s : γ → ACTState n} {sid : γ → ℕ} {cl : γ → Fin (n + 1)} {d : γ → ACTSpendDecided}
+    (hs : ComputableInPolyTime s encIn (encACTState n))
+    (hsid : ComputableInPolyTime sid encIn encNat)
+    (hcl : ComputableInPolyTime cl encIn (encFinEnum (Fin (n + 1))))
+    (hd : ComputableInPolyTime d encIn encACTSpendDecided) :
     ComputableInPolyTime
-      (fun p : ((ACTState n × ℕ) × Fin (n + 1)) × (Option ℕ × ℕ × List Bool × ℕ) =>
-        p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd (encProd (encProd (encACTState n) encNat) (encFinEnum (Fin (n + 1))))
-        (encProd (encSilentOption encNat) (encProd encNat (encProd encBits encNat))))
-      (encACTState n) := by
-  realize_ppt [ACTState.settleSpend]
+      (fun x => (s x).settleSpend maxCredit (sid x) (cl x) (d x).refund (d x).noteId (d x).ctx
+        (d x).debit)
+      encIn (encACTState n) :=
+  (show ComputableInPolyTime
+      (fun p : ACTSettleSpendIn n =>
+        p.state.settleSpend maxCredit p.reqId p.client p.decided.refund p.decided.noteId
+          p.decided.ctx p.decided.debit)
+      (encACTSettleSpendIn n) (encACTState n) by realize_ppt [ACTState.settleSpend]).comp
+    (encACTSettleSpendIn_mk_polyTime n hs hsid hcl hd)
 
 private theorem computable_factOnBackdoor (n : ℕ) {maxCredit : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxCredit encUnary encNat) :
     ComputableInPolyTime (fun p : ACTBackQ × ACTState n => factOnBackdoor maxCredit p.1 p.2)
       (encProd (actBackPort n).query (encACTState n))
       (encProd (actBackPort n).reply (encACTState n)) := by
-  have hSI := computable_act_settleIssue n hmax
-  have hSS := computable_act_settleSpend n hmax
   have hEq : ComputableInPolyTime (fun p : ACTBackQ × ACTState n => actBackQEquiv p.1)
       (encProd (actBackPort n).query (encACTState n)) (encSum encUnit (encSum encNat encNat)) :=
     (ComputableInPolyTime.fst (actBackPort n).query (encACTState n)).of_enc_eq fun _ => rfl
@@ -1311,11 +1505,13 @@ private theorem computable_factOnBackdoor (n : ℕ) {maxCredit : ℕ → ℕ}
         (Sum.elim
           (fun rid => (.ack, (p.2.issueReqs[rid]?).elim p.2 fun e =>
             Sum.elim (fun _ => p.2)
-              (Sum.elim (fun d => p.2.settleIssue maxCredit rid e.client d.1 d.2.1 d.2.2)
+              (Sum.elim (fun d =>
+                p.2.settleIssue maxCredit rid e.client d.accepted d.ctx d.amount)
                 (fun _ => p.2)) (issuePhaseEquiv e.phase)))
           (fun sid => (.ack, (p.2.spendReqs[sid]?).elim p.2 fun e =>
             Sum.elim (fun _ => p.2)
-              (Sum.elim (fun d => p.2.settleSpend maxCredit sid e.client d.1 d.2.1 d.2.2.1 d.2.2.2)
+              (Sum.elim (fun d =>
+                p.2.settleSpend maxCredit sid e.client d.refund d.noteId d.ctx d.debit)
                 (fun _ => p.2)) (spendPhaseEquiv e.phase))))
         (actBackQEquiv p.1))
       (encProd (actBackPort n).query (encACTState n))

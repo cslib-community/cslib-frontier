@@ -7,19 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings match the former
--- nested-pair tuple encodings bit-for-bit.
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings
+-- `encAllIdxState`, `encSearchPay`, `encSearchState`, `encBiasHdr`, `encBiasQ`, `encLocalHdr`,
+-- `encLocalQ`, and `encNMBInput` (on private structures `AllIdxState`, `SearchPay`, `SearchState`,
+-- `BiasHdr`, `BiasQ`, `LocalHdr`, `LocalQ`, and `NMBInput`) match the former nested-pair tuple
+-- encodings bit-for-bit.
 import all CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch
 
 /-!
 # Encoding-preservation tests for `Computability.PolyTime.BitString.InitialTestsSearch`
 
-Checked equalities confirming that `encSearchPay`, `encSearchState`, `encBiasHdr`, `encBiasQ`,
-`encLocalHdr`, and `encLocalQ` produce the exact same bitstrings as the former nested-pair tuple
-encodings.
+Checked equalities confirming that `encAllIdxState` (`AllIdxState`), `encSearchPay` (`SearchPay`),
+`encSearchState` (`SearchState`), `encBiasHdr` (`BiasHdr`), `encBiasQ` (`BiasQ`), `encLocalHdr`
+(`LocalHdr`), `encLocalQ` (`LocalQ`), and `encNMBInput` (`NMBInput`) produce the exact same
+bitstrings as the former nested-pair tuple encodings.
 -/
 
 open Cslib.Complexity.InitialTestsSearch Turing.MultiTapeTM
+
+example {γ : Type} (encCtx : γ ↪ List Bool) (ctx : γ) (ok : Bool) :
+    encAllIdxState encCtx ⟨ctx, ok⟩ = encProd encCtx encBool (ctx, ok) :=
+  rfl
 
 example (found : Bool) (best : List (List Bool)) :
     encSearchPay ⟨found, best⟩ = encProd encBool (encList encBits) (found, best) :=
@@ -49,4 +57,8 @@ example (c d minDist : ℕ) :
 example (c d minDist : ℕ) (matrix : List (List Bool)) :
     encLocalQ ⟨⟨c, d, minDist⟩, matrix⟩ =
       encProd encLocalCodeParams (encList encBits) ((c, d, minDist), matrix) :=
+  rfl
+
+example (n m B : ℕ) :
+    encNMBInput ⟨n, m, B⟩ = encProd encUnary (encProd encUnary encUnary) (n, m, B) :=
   rfl
