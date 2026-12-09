@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
 
 /-!
