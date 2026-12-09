@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorPop
-public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalRoot
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
