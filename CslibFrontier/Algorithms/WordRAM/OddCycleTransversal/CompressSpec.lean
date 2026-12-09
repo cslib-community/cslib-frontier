@@ -172,30 +172,30 @@ private theorem cutCapacity_le_sdiff_of_sol {n m : ℕ} {G : SimpleGraph (Fin n)
     x.val = 0 ∨
       (∃ v : Fin n, x = inIdx v ∧ (v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v)) ∨
       (∃ v : Fin n, x = outIdx v ∧ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v)
+  have hval_in (v : Fin n) : (inIdx v).val = v.val + 2 := rfl
+  have hval_out (v : Fin n) : (outIdx v).val = v.val + n + 2 := rfl
   have hK_in (v : Fin n) : inIdx v ∈ K ↔ v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inl ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, hup⟩ | ⟨u, hu, _⟩
-    · dsimp only [inIdx] at h0
-      omega
+    · wram_omega [hval_in v]
     · exact inIdx_injective n hu ▸ hup
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
+    · wram_omega [congrArg Fin.val hu, hval_in v, hval_out u]
   have hK_out (v : Fin n) : outIdx v ∈ K ↔ v ∉ Wset ∧ v ∉ T ∧ cT v = c₀ v := by
     simp only [K, Finset.mem_filter, Finset.mem_univ, true_and]
     refine ⟨fun h => ?_, fun h => Or.inr (Or.inr ⟨v, rfl, h⟩)⟩
     rcases h with h0 | ⟨u, hu, _⟩ | ⟨u, hu, hup⟩
-    · dsimp only [outIdx] at h0
-      omega
-    · exact absurd (congrArg Fin.val hu) (by dsimp only [inIdx, outIdx]; omega)
-    · exact (Fin.ext (by have := congrArg Fin.val hu; dsimp only [outIdx] at this; omega) :
-        v = u) ▸ hup
+    · wram_omega [hval_out v]
+    · wram_omega [congrArg Fin.val hu, hval_out v, hval_in u]
+    · exact (Fin.ext (by wram_omega [congrArg Fin.val hu, hval_out v, hval_out u]) : v = u) ▸ hup
   have hK_cut : N.IsCut K := by
     refine ⟨by simp [K, N, splitNet], fun h1K => ?_⟩
     obtain ⟨_, h1_or⟩ := Finset.mem_filter.mp h1K
-    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩ <;>
-      first
-      | (dsimp only [N, splitNet] at h; omega)
-      | (have := congrArg Fin.val hv; dsimp only [N, splitNet, inIdx, outIdx] at this; omega)
+    have ht : N.t.val = 1 := rfl
+    rcases h1_or with h | ⟨v, hv, _⟩ | ⟨v, hv, _⟩
+    · omega
+    · wram_omega [congrArg Fin.val hv, hval_in v]
+    · wram_omega [congrArg Fin.val hv, hval_out v]
   refine (hmin.2 K hK_cut).trans (cutCapacity_le_card_of_inOut fun x hx y hy hne => ?_)
   have hyK : y ∉ K := (Finset.mem_sdiff.mp hy).2
   rcases splitNet_cap_ne_zero hne with

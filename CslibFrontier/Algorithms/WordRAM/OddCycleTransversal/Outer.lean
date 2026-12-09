@@ -157,14 +157,13 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
 theorem inputFits_encodeInput {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     {k w : ℕ} (hw : Fits w (octWorkspace n)) (hk : Fits w k) :
     InputFits w (encodeInput G k) := by
-  refine ⟨by fits [(show (encodeInput G k).length ≤ octWorkspace n by
-    wram_omega [length_encodeInput G k])], fun u hu => ?_⟩
+  unfold octWorkspace at hw
+  refine ⟨by fits [length_encodeInput G k], fun u hu => ?_⟩
   simp only [encodeInput, List.mem_cons, encodeAdjMatrix, List.mem_ofFn] at hu
   rcases hu with rfl | rfl | ⟨_, rfl⟩
-  · fits [show u ≤ octWorkspace u by wram_omega]
+  · fits
   · exact hk
-  · split_ifs
-    exacts [by fits [show 1 ≤ octWorkspace n by wram_omega], fits_zero w]
+  · split_ifs <;> fits
 
 /-- Single-pass framed specification for `octProg ()`: certifies `Memory.spec w` history
 admissibility, the `680 * 3 ^ k * (n + 1) ^ 5` memory-cost bound, decision equivalence, and output

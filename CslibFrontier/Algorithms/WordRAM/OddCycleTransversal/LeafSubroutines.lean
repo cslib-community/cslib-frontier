@@ -564,9 +564,6 @@ private theorem termInnerStep_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [De
       exact (or_iff_left fun h => hno ⟨h.1, h.2.1, h.2.2⟩).symm)⟩
   have hmul : s.mem (wListBase n + j) * n < n * n :=
     Nat.mul_lt_mul_of_pos_right uFin.isLt (by omega)
-  have hi_mat : st'.mem (3 + s.mem (wListBase n + j) * n + vFin.val) =
-      if G.Adj uFin vFin then 1 else 0 :=
-    (hi_low _ (by dsimp only [keepBase]; nlinarith [uFin.isLt, vFin.isLt])).trans (hG uFin vFin)
   unfold termInnerStep
   dsimp only [TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv]
   iterate 2 framed_triple_step
@@ -575,19 +572,17 @@ private theorem termInnerStep_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [De
       s.mem (wListBase n + j) < m ∧ vFin.val < m ∧ 0 < s.mem (digitBase n + j)
   · rw [ite_eq_left hicond]
     framed_triple_step
-    rw [hi_mat]
+    rw [hi_low _ (by wram_omega), show s.mem _ = _ from hG uFin vFin]
     by_cases hadj : G.Adj uFin vFin
     · have hp_adj : (prefixGraph G m).Adj uFin vFin := ⟨hadj, hicond.2.2.1, hicond.2.2.2.1⟩
       rw [ite_eq_left hadj, ite_eq_left rfl,
         ← apply_ite (fun a => Memory.write a 1 >>= fun _ => pure (j + 1))]
       generalize hb₀ : (guessCol n s uFin == (s.mem (colBase n + vFin.val) == 1)) = b₀
       have hcol_iff : s.mem (digitBase n + j) - 1 = s.mem (colBase n + vFin.val) ↔ b₀ = true := by
-        rw [← hb₀]
-        unfold guessCol
-        rw [hg_eq jFin]
         have hdu_le : s.mem (digitBase n + j) ≤ 2 := hg_eq jFin ▸ hg_le uFin
-        have hcv_le := hcol01 vFin
-        have hdpos := hicond.2.2.2.2
+        have := hcol01 vFin
+        have := hicond.2.2.2.2
+        rw [← hb₀, guessCol, hg_eq jFin]
         rcases (by omega : s.mem (digitBase n + j) = 1 ∨ s.mem (digitBase n + j) = 2) with
             hd | hd <;>
           rcases (by omega : s.mem (colBase n + vFin.val) = 0 ∨ s.mem (colBase n + vFin.val) = 1)
@@ -595,22 +590,18 @@ private theorem termInnerStep_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [De
       have hdst : (if s.mem (digitBase n + j) - 1 = s.mem (colBase n + vFin.val) then
           flipBase n + vFin.val else keepBase n + vFin.val) = termBase n b₀ + vFin.val := by
         cases b₀ <;> simp only [termBase, hcol_iff, Bool.false_eq_true, ↓reduceIte]
-      have hmem_dst : termBase n b₀ + vFin.val ∈
-          ({keepBase n + vFin.val, flipBase n + vFin.val} : Set ℕ) := by
-        cases b₀ <;> simp [termBase]
-      have hlt_dst : termBase n b₀ + vFin.val < st'.frontier :=
-        (termBase_add_lt b₀ vFin).trans_le hfr'
+      have := termBase_add_lt b₀ vFin
       rw [hdst]
       framed_triple
-      refine ⟨rfl, fun b => ?_⟩
-      by_cases hb : b = b₀
-      · subst hb
-        update_simp
-        exact ⟨le_rfl, ⟨fun _ => ⟨jFin, Nat.lt_succ_self j, hicond.2.2.2.2, hp_adj, hb₀⟩,
-          fun _ => rfl⟩⟩
-      · have hne := termBase_add_ne hb vFin
-        update_simp
-        exact hstay b fun h => hb (hb₀.symm.trans h.2.2).symm
+      · cases b₀ <;> simp [termBase]
+      · refine ⟨rfl, fun b => ?_⟩
+        by_cases hb : b = b₀
+        · subst hb
+          exact ⟨by simp, ⟨fun _ => ⟨jFin, Nat.lt_succ_self j, hicond.2.2.2.2, hp_adj, hb₀⟩,
+            fun _ => by simp⟩⟩
+        · have := termBase_add_ne hb vFin
+          update_simp
+          exact hstay b fun h => hb (hb₀.symm.trans h.2.2).symm
     · framed_triple [hadj]
       exact ⟨rfl, fun b => hstay b fun h => hadj h.2.1.1⟩
   · framed_triple [hicond]
