@@ -401,9 +401,9 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   have hq0 : 0 < q := Nat.card_pos
   by_cases hu : K' n ≤ q ^ (Compiler.network c' I fun _ => Acc).readᶜ.ncard
   · have hlog : Real.logb q ((q * K' n ^ 2 : ℕ) : ℝ) ≤ (1 - 1 / 2) * n := by
-      have hKpos : (0 : ℝ) < K' n := by exact_mod_cast (by omega : 0 < K' n)
       push_cast
-      real_log [Real.logb, hsmalln]
+      rwa [Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
+        Real.logb_self_eq_one (by linarith)]
     linarith [agreement_le_of_unread I Acc c' hS hb (by omega) hu,
       div_pow_le_exp hq2 (by positivity) (by norm_num) hlog, hexp_mono _ (min_le_right _ _)]
   · push Not at hu

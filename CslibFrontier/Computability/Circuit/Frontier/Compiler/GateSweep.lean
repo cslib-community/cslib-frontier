@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Un
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp

@@ -337,8 +337,8 @@ private theorem exp_lt_card_relatedPureLowerMachine {k : ℕ} (hk : 2 ≤ k) :
     rw [show k = 2 + (k - 2) by omega, pow_add, pow_add, ← mul_assoc]
     gcongr <;> norm_num
   have hexpk : Real.exp (k : ℝ) < (2.72 : ℝ) ^ k := by
-    have hk_pos : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
-    real_log [hexp1]
+    rw [show (k : ℝ) = (k : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
+    exact pow_lt_pow_left₀ hexp1 (Real.exp_pos 1).le (by omega)
   cast_linarith [Nat.four_pow_le_two_mul_two_pow_mul_factorial (by omega : 1 ≤ k),
     tierCount_zero_le_card k]
 

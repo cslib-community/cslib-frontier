@@ -260,9 +260,9 @@ theorem pow_mul_log_isBigO (h : DivideConquerLower T a b n₀ T₀ fun n => c * 
       _ = b ^ (2 * k + 1) := by rw [← pow_add]; congr 1; omega
       _ ≤ b ^ (3 * k) := Nat.pow_le_pow_right (by omega) (by omega)
   have hlog_le : Real.log n ≤ 3 * Real.log b * k := by
-    have hn_pos : (0 : ℝ) < n := by exact_mod_cast hnpos
-    have hb_pos : (0 : ℝ) < b := by exact_mod_cast (by omega : 0 < b)
-    real_log [show (n : ℝ) ≤ (b : ℝ) ^ (3 * k) by exact_mod_cast hn_le_b3k]
+    calc Real.log n ≤ Real.log ((b : ℝ) ^ (3 * k)) :=
+          Real.log_le_log (by exact_mod_cast hnpos) (by exact_mod_cast hn_le_b3k)
+      _ = 3 * Real.log b * k := by rw [Real.log_pow]; push_cast; ring
   have hnbk_le : n₀ * b ^ k ≤ n :=
     (Nat.mul_le_mul_left n₀ (Nat.pow_log_le_self b
       ((Nat.mul_pos hn₀ (by omega)).trans_le hdiv_ge).ne')).trans (Nat.mul_div_le n n₀)

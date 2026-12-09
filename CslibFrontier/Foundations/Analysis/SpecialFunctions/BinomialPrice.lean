@@ -67,8 +67,8 @@ theorem binomialPrice_bounds {r : ℝ} (hr : 0 < r) (t : ℝ) {n : ℕ} (hn : 0 
   have htotal : ∑ p ∈ S, w p = (1 + Real.exp (t / r)) ^ n := by
     simp [S, w, add_comm 1 (Real.exp _), add_pow, mul_comm]
   have hlogsum : r * Real.log (∑ p ∈ S, w p) = (n : ℝ) * Real.transportCost r t := by
-    rw [htotal, Real.transportCost, Real.softplus]
-    real_log
+    rw [htotal, Real.log_pow, Real.transportCost, Real.softplus]
+    ring
   have hn' : (0 : ℝ) < n := by exact_mod_cast hn
   obtain ⟨k, hk, hmax⟩ := S.exists_max_image w hS
   have he : S.sup' hS v = v k := by

@@ -1158,8 +1158,8 @@ private theorem rounds_succ_exp_le {rounds ν μA : α → ℕ} {K₀ K₁ M : �
           Nat.mul_le_mul_left K₀ (Nat.pow_le_pow_right two_pos (hν a))
       _ = K₀ * 2 ^ K₁ * 2 ^ (μA a / M) := by rw [pow_add]; ring
   have h₂ : ((2 ^ (μA a / M) : ℕ) : ℝ) ≤ 2 ^ ((1 / M : ℝ) * μA a) := by
-    have : ((μA a / M : ℕ) : ℝ) ≤ (μA a : ℝ) / M := Nat.cast_div_le
-    real_log
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, one_div_mul_eq_div]
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) Nat.cast_div_le
   have h₃ : (1 : ℝ) ≤ 2 ^ ((1 / M : ℝ) * μA a) := Real.one_le_rpow (by norm_num) (by positivity)
   have h₄ : (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * 2 ^ ((1 / M : ℝ) * μA a) :=
     (show (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * ((2 ^ (μA a / M) : ℕ) : ℝ) from mod_cast h₁).trans

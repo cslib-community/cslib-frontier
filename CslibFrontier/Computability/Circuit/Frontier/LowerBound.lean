@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 

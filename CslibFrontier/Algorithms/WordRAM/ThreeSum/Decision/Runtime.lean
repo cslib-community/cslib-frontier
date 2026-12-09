@@ -162,14 +162,13 @@ theorem preprocessing_eventually_le_rpow (κ : ℕ) {a : ℝ} (ha : 3 / 2 < a) :
   have hm := mul_le_mul_of_nonneg_left hlog (show (0 : ℝ) ≤ (n : ℝ) * t by positivity)
   have hsmall : (ChanHe.Preprocessing.cost κ n : ℝ) ≤ (n : ℝ) * t * (n : ℝ) ^ ε := by
     cast_nlinarith only [hp', hm]
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-  have ht0 : (0 : ℝ) < t := by exact_mod_cast ht1
-  have htr : (n : ℝ) * (t : ℝ) * (n : ℝ) ^ ε ≤ (n : ℝ) ^ a := by
-    generalize (t : ℝ) = tr at ht ht0 ⊢
-    clear hsmall hm hp' hp hsqrt hnt ht1 hlog t
-    clear hlog K
-    real_log [ε, ht]
-  exact hsmall.trans htr
+  calc
+    _ ≤ (n : ℝ) * (n : ℝ) ^ (1 / 2 + ε : ℝ) * (n : ℝ) ^ ε := hsmall.trans (by gcongr)
+    _ = (n : ℝ) ^ (1 + (1 / 2 + ε) + ε : ℝ) := by
+      rw [Real.rpow_add (by positivity) (1 + (1 / 2 + ε) : ℝ) ε,
+        Real.rpow_add (by positivity) (1 : ℝ) (1 / 2 + ε : ℝ), Real.rpow_one]
+    _ ≤ _ := Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n))
+      (by dsimp only [ε]; linarith)
 
 /-- A uniform ET saving δ gives the actual charged ordinary host every exponent above 2-δ/2. -/
 theorem exists_cost_bound {r : ℕ} (c : Host.Callee r) {δ a : ℝ}

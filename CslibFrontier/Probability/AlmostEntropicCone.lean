@@ -957,9 +957,9 @@ private theorem tendsto_rD_div_scale :
     rw [show 2 * pSeq k - pSeq k ^ 2 = pSeq k * (2 * (1 - pSeq k / 2)) by ring]
     real_log
   have hlog_sq : Real.log (1 - (2 * pSeq k - pSeq k ^ 2)) = 2 * Real.log (1 - pSeq k) := by
-    have : 0 < 1 - pSeq k := by linarith [pSeq_lt_one k]
-    rw [show 1 - (2 * pSeq k - pSeq k ^ 2) = (1 - pSeq k) ^ 2 by ring]
-    real_log
+    have hfac : 1 - (2 * pSeq k - pSeq k ^ 2) = (1 - pSeq k) ^ 2 := by ring
+    rw [hfac, Real.log_pow]
+    norm_num
   have hneg : -Real.log (pSeq k) = Real.log (1 / pSeq k) := by rw [one_div, Real.log_inv]
   rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub,
     Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]

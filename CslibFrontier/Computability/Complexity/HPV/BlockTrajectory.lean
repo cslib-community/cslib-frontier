@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -951,7 +950,9 @@ theorem hybridSavitchHPVEnvelope_div_logb_lt_hpv_and_savitch {t : ℝ} (ht : 16 
         hδ_pos
       linarith
     have hexp := Real.add_one_le_exp (δ * Real.log 2)
-    rw [show (2 : ℝ) ^ u = 4 * Real.exp (δ * Real.log 2) by rw [hu_eq]; real_log]
+    rw [show (2 : ℝ) ^ u = 4 * Real.exp (δ * Real.log 2) by
+      rw [hu_eq]
+      real_log]
     linarith
   have hlog_lt : Real.logb 2 (2 + u) < u := by real_log [Real.logb, h2pow]
   refine ⟨?_, by

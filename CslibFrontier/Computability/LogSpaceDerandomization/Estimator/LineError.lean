@@ -375,22 +375,22 @@ theorem Pays.sub_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays 
   have hone (j : ℕ) (hj : Admits M h j) (hjz : (M : ℝ) - j ≤ z + 1) :
       (2 : ℝ) ^ (max (h : ℝ) 0) * E j ≤ 2 * δ * 2 ^ z := by
     have hp := hE j hj
+    have hb := binNormCost_pos 4 (h : ℝ)
     have hcost : (2 : ℝ) ^ (max (h : ℝ) 0) =
         (2 : ℝ) ^ (3 * |(h : ℝ)| / 4) * binNormCost 4 (h : ℝ) := by
-      rw [binNormCost]
+      rw [binNormCost, ← Real.rpow_add (by norm_num)]
+      congr 1
       split_ifs with h0
-      · rw [max_eq_left h0, abs_of_nonneg h0]
-        real_log
-      · rw [max_eq_right (not_le.1 h0).le, abs_of_neg (not_le.1 h0)]
-        real_log
+      · rw [max_eq_left h0, abs_of_nonneg h0]; ring
+      · rw [max_eq_right (not_le.1 h0).le, abs_of_neg (not_le.1 h0)]; ring
     rw [hcost, mul_assoc]
     calc _ ≤ (2 : ℝ) ^ (3 * |(h : ℝ)| / 4) *
           (δ * (2 : ℝ) ^ (((M : ℝ) - j) / 16 - |(h : ℝ)| / 4)) :=
           mul_le_mul_of_nonneg_left hp (by positivity)
       _ = δ * (2 : ℝ) ^ (((M : ℝ) - j) / 16 + |(h : ℝ)| / 2) := by
-          rcases hδ.eq_or_lt with rfl | hδp
-          · simp
-          · real_log
+          rw [mul_left_comm, ← Real.rpow_add (by norm_num)]
+          congr 2
+          ring
       _ ≤ δ * (2 : ℝ) ^ (1 + (z : ℝ)) := by
           refine mul_le_mul_of_nonneg_left
             (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_) hδ

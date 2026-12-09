@@ -96,12 +96,10 @@ private theorem Params.good_of_ceil (p : Params) (hn : 2 ^ 20 ≤ p.n)
   obtain ⟨hka, hna, ha16⟩ := big le_rfl hA
   have hα0 : 0 < p.α := (inv_pos.2 hw0).trans_le hα
   have hα1 : p.α < 1 := (div_lt_one (by positivity)).2 (by linarith)
-  have hαu : p.α ≤ Real.exp (2 / p.a - Real.log w) := by
-    have h1 : 1 + 2 / (p.a : ℝ) ≤ Real.exp (2 / p.a) := by
-      linarith [Real.add_one_le_exp (2 / (p.a : ℝ))]
-    have h2 : p.α ≤ w⁻¹ * (1 + 2 / p.a) := hα' (by linarith)
-    clear big hv hu hρ1 hρ0 hk hk1 hn0 hm0 hka hna ha16 hA hα hα' hα1 hv0 hw hw2 hs hs' ha hb hn
-    real_log [h2, h1]
+  have hαu : p.α ≤ Real.exp (2 / p.a - Real.log w) :=
+    calc p.α ≤ w⁻¹ * (1 + 2 / p.a) := hα' (by linarith)
+      _ ≤ w⁻¹ * Real.exp (2 / p.a) := by gcongr; linarith [Real.add_one_le_exp (2 / (p.a : ℝ))]
+      _ = Real.exp (2 / p.a - Real.log w) := by rw [Real.exp_sub, Real.exp_log hw0]; ring
   -- the rounding of `b`
   have hαx : p.α ≤ p.α ^ p.ρ := by simpa using Real.rpow_le_rpow_of_exponent_ge hα0 hα1.le hρ1
   obtain ⟨hB, hβ, hβ'⟩ := ceil_ratio (Real.rpow_pos_of_pos hα0 _) (Real.rpow_lt_one hα0.le hα1 hρ0)

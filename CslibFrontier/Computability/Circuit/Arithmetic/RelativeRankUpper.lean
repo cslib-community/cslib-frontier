@@ -500,10 +500,10 @@ theorem IsSetMultilinear.relRank_polynomial_le {k : ℕ} {w : Fin d → ℤ}
       have hk' : 10 * τ ^ 2 ≤ k := by cast_linarith [hcard U, hk]
       refine (relRank_prod_le_two_rpow _ _ Finset.univ T _ hdisj hGp ((k : ℝ) / (20 * τ ^ 2))
         fun j _ => relRank_le_two_rpow_of_card_le hblk hw (htype j) (by positivity) hk' _).trans ?_
+      have he : 1 - u / v * 2 = 1 / v := by field_simp; linarith [hvu]
       have hMv : M / τ ^ 2 = M ^ (1 / v) := by
-        dsimp only [τ]
-        rw [hvu] at hv0 ⊢
-        real_log
+        rw [hτ, ← Real.rpow_ofNat, ← Real.rpow_mul hM0.le,
+          ← Real.rpow_one_sub' hM0.le (he ▸ (div_pos one_pos hv0).ne'), he]
       have hexp : -(M * (k / (20 * τ ^ 2))) = -(k * M ^ (1 / v) / 20) := by rw [← hMv]; ring
       rw [← hU, ← hM, hexp]
       exact le_mul_of_one_le_left (by positivity) (hnode _)

@@ -668,10 +668,9 @@ theorem convexOn_cesTransformedDemand [Nonempty G] {α w : G → ℝ} {ρ_i : �
         (div_pos (hβ_pos g) (Real.rpow_pos_of_pos (hσ2_pos g) _))
         (div_pos (hinc_eq.symm ▸ hinc_pos) hD_pos))) (hβ_pos g)
     have hD_eq_sum : D = ∑ k : G, β k * (σ k) ^ q := sum_congr rfl fun k _ => by
-      have := hα k
-      have := hσ k
-      dsimp only [β, q]
-      real_log
+      dsimp only [β]
+      rw [← Real.rpow_natCast (σ k) 2, ← Real.rpow_mul (hσ k).le,
+        show (2 : ℕ) * (-ρ_i / (1 - ρ_i)) = q by dsimp only [q]; push_cast; ring]
     have hv_eq : v σ = D ^ (1 / q) := by
       dsimp only [v]; rw [cesUtility_of_pos_exp hq_pos, ← hD_eq_sum]
     have hv_pos : 0 < v σ := by rw [hv_eq]; exact Real.rpow_pos_of_pos hD_pos _
@@ -955,8 +954,8 @@ private theorem gjerstadMarket_excessDemand_zero {ρ a p : ℝ}
   have hden1 : 0 < 1 + b * t ^ γ := by positivity
   have hden2 : 0 < b + t ^ γ := by positivity
   have hp_pow : p / p ^ (1 / (1 - ρ)) = p ^ γ := by
-    dsimp only [γ]
-    real_log
+    calc p / p ^ (1 / (1 - ρ)) = p ^ (1 - 1 / (1 - ρ)) := by rw [Real.rpow_sub hp0, Real.rpow_one]
+      _ = p ^ γ := by congr 1; dsimp only [γ]; field_simp [h1ρ.ne']; ring
   -- Shared 2-good CES demand formula for good `0` with weights `![w, 1]` and budget `m`.
   have hdem (w m c : ℝ) (hc_eq : w ^ (1 / (1 - ρ)) = c) (hc_pos : 0 < c) :
       cesDemand ![w, 1] ρ ![p, 1 - p] m 0 = c * (m / p) / (c + t ^ γ) := by
@@ -972,11 +971,9 @@ private theorem gjerstadMarket_excessDemand_zero {ρ a p : ℝ}
     rw [← mul_div_assoc, hnum, hD]
     field_simp [(Real.rpow_pos_of_pos hp0 γ).ne', (add_pos hc_pos htγ_pos).ne']
   have ha_pow1 : (a ^ ρ) ^ (1 / (1 - ρ)) = b⁻¹ := by
-    dsimp only [b, γ]
-    real_log
+    dsimp only [b, γ]; rw [← Real.rpow_mul ha.le, ← Real.rpow_neg ha.le]; congr 1; ring
   have ha_pow2 : (a ^ (-ρ)) ^ (1 / (1 - ρ)) = b := by
-    dsimp only [b, γ]
-    real_log
+    dsimp only [b, γ]; rw [← Real.rpow_mul ha.le]; congr 1; ring
   have hZ : (gjerstadMarket ρ a hρ1 hρ0 ha).excessDemandFn ![p, 1 - p] 0 =
       1 / (1 + b * t ^ γ) + b * t / (b + t ^ γ) - 1 := by
     simp only [CESExchangeMarket.excessDemandFn_eq, ExchangeMarket.totalSupply_eq_sum,

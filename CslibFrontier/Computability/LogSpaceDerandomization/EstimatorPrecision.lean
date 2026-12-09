@@ -139,8 +139,8 @@ theorem source_cost_mul_accuracy {s r : ℝ} (hr : 0 < r) :
 moment exponent strictly above two. -/
 theorem source_cost_mul_accuracy_le_one {s r : ℝ} (hs : 2 < s) (hr : 1 ≤ r) :
     r ^ (1 / s) * r ^ (-(1 / 2 : ℝ)) ≤ 1 := by
-  have := scaleMargin_pos hs
-  real_log [scaleMargin]
+  rw [source_cost_mul_accuracy (lt_of_lt_of_le zero_lt_one hr)]
+  exact Real.rpow_le_one_of_one_le_of_nonpos hr (neg_nonpos.mpr (scaleMargin_pos hs).le)
 
 /-- The scale cost, source cost and actual child accuracy split into the parent accuracy, the
 budget/rank payment and two explicit geometric margins. This identity uses no independence or

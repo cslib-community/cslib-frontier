@@ -292,9 +292,9 @@ theorem hasDerivAt_lmsrCost_update [Nonempty Ω] [DecidableEq Ω] {b : ℝ} (hb 
 /-- Fundamental LMSR log-price identity: `q ω - C(q) = b * log (lmsrPrice b q ω)`. -/
 theorem sub_lmsrCost_eq_mul_log_lmsrPrice [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q : Ω → ℝ) (ω : Ω) :
     q ω - lmsrCost b q = b * Real.log (lmsrPrice b q ω) := by
-  have := sum_exp_pos b q
-  rw [lmsrPrice_apply, lmsrCost_apply]
-  real_log
+  rw [lmsrPrice_apply, Real.log_div (Real.exp_pos _).ne' (sum_exp_pos b q).ne', Real.log_exp,
+    lmsrCost_apply]
+  field_simp [hb.ne']
 
 /-- Mathematical identity (original to this formalization): the Bregman divergence
 `bregmanDivergence (lmsrCost b) (lmsrPrice b) q₂ q₁` equals `b` times the KL divergence (expected
@@ -592,8 +592,8 @@ private theorem sum_exp_lmsrCondUpdate [DecidableEq Ω] {b : ℝ} (hb : 0 < b) (
   have hexp_c : Real.exp (c / b) =
       (∑ ω ∈ ψ, Real.exp ((q ω + if ω ∈ φ then δ else 0) / b)) /
         ∑ ω ∈ ψ, Real.exp (q ω / b) := by
-    simp only [c, lmsrCondCost_apply]
-    real_log
+    simp only [c, lmsrCondCost_apply, ← mul_sub, mul_div_cancel_left₀ _ hb.ne',
+      Real.exp_sub, Real.exp_log hpos1, Real.exp_log hpos0]
   rw [← Finset.sum_filter_add_sum_filter_not univ (fun ω : Ω => ω ∈ ψ),
     ← Finset.sum_filter_add_sum_filter_not univ (fun ω : Ω => ω ∈ ψ)]
   have hfilt : univ.filter (fun ω : Ω => ω ∈ ψ) = ψ := by ext ω; simp

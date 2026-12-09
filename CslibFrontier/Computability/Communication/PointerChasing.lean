@@ -417,7 +417,7 @@ private theorem le_unfixedDensity_univ_empty_of_le {n : ℕ} [Nonempty (Fin n)] 
     (2 : ℝ) ^ (x - (n : ℝ) / 4 + ((∅ : Finset (Fin n)).card : ℝ)) ≤
       unfixedDensity (Finset.univ : Finset (Fin n → Fin n)) ∅ := by
   rw [unfixedDensity_univ_empty, Finset.card_empty, Nat.cast_zero, add_zero]
-  real_log
+  exact (two_rpow_le_of_le (by linarith)).trans_eq (Real.rpow_zero 2)
 
 /-- First-speaker message fixing + fixed-set cleanup step in Viola's round elimination: fix a
 popular leaf `(d, q)` of `msg` on `B₀ ⊆ B`, then fix all non-alive unfixed coordinates of `B₀` to
@@ -444,9 +444,9 @@ private theorem exists_alice_round_step {n k : ℕ} [Nonempty (Fin n)]
     have hexp : (2 : ℝ) ^ d * (2 : ℝ) ^ ((q.secondNeed : ℝ) - (n : ℝ) / 4 + F_B.card) ≤
         (2 : ℝ) ^ ((msg.maxDepthAdd AlternatingProtocol.secondNeed : ℝ) -
           (n : ℝ) / 4 + F_B.card) := by
-      have : (d : ℝ) + q.secondNeed ≤ msg.maxDepthAdd AlternatingProtocol.secondNeed := by
-        exact_mod_cast hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed
-      real_log
+      rw [← Real.rpow_natCast (2 : ℝ) d, ← Real.rpow_add two_pos]
+      exact two_rpow_le_of_le
+        (by cast_linarith [hleaf.add_le_maxDepthAdd AlternatingProtocol.secondNeed])
     exact le_of_mul_le_mul_left (hexp.trans (hdensB.trans hB_le)) (by positivity)
   have hB₀_ne : B₀.Nonempty :=
     nonempty_of_unfixedDensity_pos (lt_of_lt_of_le (Real.rpow_pos_of_pos two_pos _) hB₀_dens)
