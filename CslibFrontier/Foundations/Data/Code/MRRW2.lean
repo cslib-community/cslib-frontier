@@ -33,6 +33,7 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Polynomial
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The second McEliece–Rodemich–Rumsey–Welch (MRRW2) bound
@@ -595,8 +596,7 @@ theorem sum_hahnWeight_mul_hahnQNorm_ne {n w k ℓ : ℕ} (hk : k ≤ w) (hℓ :
           (hahnQNorm n w ℓ).eval (i : ℝ) =
         johnsonEigenval n w k * ∑ i ∈ range (w + 1),
           hahnWeight n w i * (hahnQNorm n w k).eval (i : ℝ) * (hahnQNorm n w ℓ).eval (i : ℝ) := by
-    rw [mul_sum]
-    refine sum_congr rfl fun i _ => by simp only [eval_mul, eval_C]; ring
+    sum_ring [eval_mul, eval_C]
   rw [hl, hr] at hsym
   have hdiff : johnsonEigenval n w ℓ - johnsonEigenval n w k ≠ 0 := by
     have hfac : johnsonEigenval n w ℓ - johnsonEigenval n w k =
@@ -1963,14 +1963,9 @@ theorem cw_delsarte_lp_bound {n w m : ℕ} (hm : m ≤ w) (hw : 2 * w ≤ n)
             = ∑ A ∈ S, ∑ B ∈ S, ∑ k ∈ range (m + 1),
                 c k * (hahnQNorm n w k).eval ((w - #(A ∩ B) : ℕ) : ℝ) :=
               sum_congr rfl fun A hA => sum_congr rfl fun B hB => hpt A hA B hB
-          _ = ∑ A ∈ S, ∑ k ∈ range (m + 1), ∑ B ∈ S,
-                c k * (hahnQNorm n w k).eval ((w - #(A ∩ B) : ℕ) : ℝ) :=
-              sum_congr rfl fun A _ => sum_comm
-          _ = ∑ k ∈ range (m + 1), ∑ A ∈ S, ∑ B ∈ S,
-                c k * (hahnQNorm n w k).eval ((w - #(A ∩ B) : ℕ) : ℝ) := sum_comm
           _ = ∑ k ∈ range (m + 1), c k *
-                ∑ A ∈ S, ∑ B ∈ S, (hahnQNorm n w k).eval ((w - #(A ∩ B) : ℕ) : ℝ) :=
-              sum_congr rfl fun k _ => by simp_rw [← mul_sum]
+                ∑ A ∈ S, ∑ B ∈ S, (hahnQNorm n w k).eval ((w - #(A ∩ B) : ℕ) : ℝ) := by
+              sum_ring
       rw [hexp, sum_range_succ']
       have hk0 : ∑ A ∈ S, ∑ B ∈ S, (hahnQNorm n w 0).eval ((w - #(A ∩ B) : ℕ) : ℝ) =
           (S.card : ℝ) ^ 2 := by
@@ -2074,54 +2069,26 @@ private theorem hahnMat_combo_schur_psd {n w : ℕ} (hw : 2 * w ≤ n)
             ∑ C : JVertex n w, ∑ D : JVertex n w,
               (u A * hahnMat n w k A C * hahnMat n w ℓ A D) *
                 (u B * hahnMat n w k B C * hahnMat n w ℓ B D) := fun A B => by
-      have hCD :
-          (∑ C : JVertex n w, hahnMat n w k A C * hahnMat n w k B C) *
-            (∑ D : JVertex n w, hahnMat n w ℓ A D * hahnMat n w ℓ B D) =
-            ∑ C : JVertex n w, ∑ D : JVertex n w,
-              (hahnMat n w k A C * hahnMat n w k B C) *
-                (hahnMat n w ℓ A D * hahnMat n w ℓ B D) := by
-        rw [sum_mul]
-        refine sum_congr rfl fun C _ => by rw [mul_sum]
-      calc u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B
-          = (u A * u B) * (hahnMat n w k A B * hahnMat n w ℓ A B) := by ring
-        _ = (u A * u B) * ((n.choose w : ℝ)⁻¹ ^ 2 *
-              ((∑ C : JVertex n w, hahnMat n w k A C * hahnMat n w k B C) *
-                (∑ D : JVertex n w, hahnMat n w ℓ A D * hahnMat n w ℓ B D))) := by
-              conv_lhs => rw [hgram k hkw A B, hgram ℓ hℓw A B]
-              ring
-        _ = ((n.choose w : ℝ)⁻¹ ^ 2) *
-              ∑ C : JVertex n w, ∑ D : JVertex n w,
-                (u A * u B) * ((hahnMat n w k A C * hahnMat n w k B C) *
-                  (hahnMat n w ℓ A D * hahnMat n w ℓ B D)) := by
-              rw [hCD, mul_sum]
-              simp_rw [mul_sum]
-              refine sum_congr rfl fun C _ => sum_congr rfl fun D _ => by ring
-        _ = _ := by
-              refine congrArg _ (sum_congr rfl fun C _ => sum_congr rfl fun D _ => by ring)
-    let G4 (A B C D : JVertex n w) : ℝ :=
-      (u A * hahnMat n w k A C * hahnMat n w ℓ A D) *
-        (u B * hahnMat n w k B C * hahnMat n w ℓ B D)
+      sum_ring [hgram k hkw A B, hgram ℓ hℓw A B]
     have hsum_eq :
         ∑ A : JVertex n w, ∑ B : JVertex n w,
             u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B =
           ((n.choose w : ℝ))⁻¹ ^ 2 *
             ∑ C : JVertex n w, ∑ D : JVertex n w,
               (∑ A : JVertex n w, u A * hahnMat n w k A C * hahnMat n w ℓ A D) ^ 2 := by
-      simp_rw [hpair, ← mul_sum]
-      congr 1
-      calc ∑ A : JVertex n w, ∑ B : JVertex n w, ∑ C : JVertex n w, ∑ D : JVertex n w,
-              G4 A B C D
-          = ∑ A : JVertex n w, ∑ C : JVertex n w, ∑ B : JVertex n w, ∑ D : JVertex n w,
-              G4 A B C D := sum_congr rfl fun A _ => sum_comm
-        _ = ∑ C : JVertex n w, ∑ A : JVertex n w, ∑ B : JVertex n w, ∑ D : JVertex n w,
-              G4 A B C D := sum_comm
-        _ = ∑ C : JVertex n w, ∑ A : JVertex n w, ∑ D : JVertex n w, ∑ B : JVertex n w,
-              G4 A B C D := sum_congr rfl fun C _ => sum_congr rfl fun A _ => sum_comm
-        _ = ∑ C : JVertex n w, ∑ D : JVertex n w, ∑ A : JVertex n w, ∑ B : JVertex n w,
-              G4 A B C D := sum_congr rfl fun C _ => sum_comm
-        _ = _ := by
-              refine sum_congr rfl fun C _ => sum_congr rfl fun D _ => ?_
-              simp_rw [G4, ← mul_sum, ← sum_mul, pow_two]
+      calc ∑ A : JVertex n w, ∑ B : JVertex n w,
+              u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B
+          = ((n.choose w : ℝ))⁻¹ ^ 2 * ∑ A : JVertex n w, ∑ C : JVertex n w,
+              ∑ B : JVertex n w, ∑ D : JVertex n w,
+                (u A * hahnMat n w k A C * hahnMat n w ℓ A D) *
+                  (u B * hahnMat n w k B C * hahnMat n w ℓ B D) := by
+            sum_ring [hpair]
+        _ = ((n.choose w : ℝ))⁻¹ ^ 2 * ∑ C : JVertex n w, ∑ D : JVertex n w,
+              (∑ A : JVertex n w, u A * hahnMat n w k A C * hahnMat n w ℓ A D) ^ 2 := by
+            congr 1
+            rw [sum_comm]
+            refine sum_congr rfl fun C _ => ?_
+            sum_ring
     rw [hsum_eq]
     exact mul_nonneg (sq_nonneg _) (sum_nonneg fun C _ => sum_nonneg fun D _ => sq_nonneg _)
   have hexp :
@@ -2132,43 +2099,7 @@ private theorem hahnMat_combo_schur_psd {n w : ℕ} (hw : 2 * w ≤ n)
           (a k * b ℓ) *
             ∑ A : JVertex n w, ∑ B : JVertex n w,
               u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B := by
-    have hpt : ∀ A B : JVertex n w,
-        u A * (∑ k ∈ range (w + 1), a k * hahnMat n w k A B) *
-            (∑ ℓ ∈ range (w + 1), b ℓ * hahnMat n w ℓ A B) * u B =
-          ∑ k ∈ range (w + 1), ∑ ℓ ∈ range (w + 1),
-            (a k * b ℓ) * (u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B) := fun A B => by
-      have hkℓ :
-          (∑ k ∈ range (w + 1), a k * hahnMat n w k A B) *
-            (∑ ℓ ∈ range (w + 1), b ℓ * hahnMat n w ℓ A B) =
-            ∑ k ∈ range (w + 1), ∑ ℓ ∈ range (w + 1),
-              (a k * hahnMat n w k A B) * (b ℓ * hahnMat n w ℓ A B) := by
-        rw [sum_mul]
-        refine sum_congr rfl fun k _ => by rw [mul_sum]
-      calc u A * (∑ k ∈ range (w + 1), a k * hahnMat n w k A B) *
-              (∑ ℓ ∈ range (w + 1), b ℓ * hahnMat n w ℓ A B) * u B
-          = (u A * u B) * ((∑ k ∈ range (w + 1), a k * hahnMat n w k A B) *
-              (∑ ℓ ∈ range (w + 1), b ℓ * hahnMat n w ℓ A B)) := by ring
-        _ = ∑ k ∈ range (w + 1), ∑ ℓ ∈ range (w + 1),
-              (a k * b ℓ) * (u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B) := by
-              rw [hkℓ, mul_sum]
-              simp_rw [mul_sum]
-              refine sum_congr rfl fun k _ => sum_congr rfl fun ℓ _ => by ring
-    simp_rw [hpt]
-    let H4 (A B : JVertex n w) (k ℓ : ℕ) : ℝ :=
-      (a k * b ℓ) * (u A * hahnMat n w k A B * hahnMat n w ℓ A B * u B)
-    calc ∑ A : JVertex n w, ∑ B : JVertex n w, ∑ k ∈ range (w + 1), ∑ ℓ ∈ range (w + 1),
-            H4 A B k ℓ
-        = ∑ A : JVertex n w, ∑ k ∈ range (w + 1), ∑ B : JVertex n w, ∑ ℓ ∈ range (w + 1),
-            H4 A B k ℓ := sum_congr rfl fun A _ => sum_comm
-      _ = ∑ k ∈ range (w + 1), ∑ A : JVertex n w, ∑ B : JVertex n w, ∑ ℓ ∈ range (w + 1),
-            H4 A B k ℓ := sum_comm
-      _ = ∑ k ∈ range (w + 1), ∑ A : JVertex n w, ∑ ℓ ∈ range (w + 1), ∑ B : JVertex n w,
-            H4 A B k ℓ := sum_congr rfl fun k _ => sum_congr rfl fun A _ => sum_comm
-      _ = ∑ k ∈ range (w + 1), ∑ ℓ ∈ range (w + 1), ∑ A : JVertex n w, ∑ B : JVertex n w,
-            H4 A B k ℓ := sum_congr rfl fun k _ => sum_comm
-      _ = _ := by
-            refine sum_congr rfl fun k _ => sum_congr rfl fun ℓ _ => ?_
-            simp_rw [H4, ← mul_sum]
+    sum_ring
   rw [hexp]
   exact sum_nonneg fun k hk => sum_nonneg fun ℓ hℓ =>
     mul_nonneg (mul_nonneg (ha k hk) (hb ℓ hℓ)) (hterm_psd k hk ℓ hℓ)
@@ -2227,12 +2158,8 @@ theorem cw_delsarte_lp_bound_prod {n w : ℕ} (hw : 2 * w ≤ n)
               ∑ A : JVertex n w, ∑ B : JVertex n w,
                 u A * (∑ k ∈ range (w + 1), (g k / hahnMult n k) * hahnMat n w k A B) *
                   (∑ ℓ ∈ range (w + 1), (r ℓ / hahnMult n ℓ) * hahnMat n w ℓ A B) * u B := by
-            simp only [dotProduct, Matrix.mulVec]
-            refine sum_congr rfl fun A _ => ?_
-            rw [mul_sum]
-            refine sum_congr rfl fun B _ => ?_
-            simp only [M, M_G, M_Q, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
-            ring
+            sum_ring [dotProduct, Matrix.mulVec, M, M_G, M_Q, Matrix.sum_apply, Matrix.smul_apply,
+              smul_eq_mul]
           rw [hdot]
           refine hahnMat_combo_schur_psd hw ?_ ?_ u
           · exact fun k hk =>
@@ -2301,12 +2228,10 @@ theorem cw_delsarte_lp_bound_prod {n w : ℕ} (hw : 2 * w ≤ n)
         have hMv_ones : dotProduct v (M.mulVec ones) = (S.card : ℝ) * (N * c0) := by
           simp only [dotProduct, Matrix.mulVec, ones, mul_one, hM_col, ← sum_mul, hv_sum]
         have hones_Mv : dotProduct ones (M.mulVec v) = (S.card : ℝ) * (N * c0) := by
-          simp only [dotProduct, Matrix.mulVec, ones, one_mul]
-          rw [sum_comm]
-          have hstep : ∀ B : JVertex n w, (∑ A : JVertex n w, M A B * v B) = (N * c0) * v B :=
-            fun B => by rw [← sum_mul, hM_row B]
-          simp_rw [hstep, ← mul_sum, hv_sum]
-          ring
+          trans ∑ B : JVertex n w, (∑ A : JVertex n w, M A B) * v B
+          · sum_ring [dotProduct, Matrix.mulVec, ones]
+          · simp_rw [hM_row, ← mul_sum, hv_sum]
+            ring
         have hones_Mones : dotProduct ones (M.mulVec ones) = N * (N * c0) := by
           simp only [dotProduct, Matrix.mulVec, ones, one_mul, mul_one, hM_col, sum_const,
             card_univ, nsmul_eq_mul, hcardJ]
@@ -2323,12 +2248,7 @@ theorem cw_delsarte_lp_bound_prod {n w : ℕ} (hw : 2 * w ≤ n)
         have hvMv_eq : dotProduct v (M.mulVec v) =
             ∑ A ∈ S, ∑ B ∈ S, (G * Q).eval ((w - #(A ∩ B) : ℕ) : ℝ) := by
           rw [cw_delsarte_indicator_sum S hSw (fun d => (G * Q).eval (d : ℝ))]
-          simp only [dotProduct, Matrix.mulVec, v]
-          refine sum_congr rfl fun A _ => ?_
-          rw [mul_sum]
-          refine sum_congr rfl fun B _ => ?_
-          rw [hM_eval]
-          ring
+          sum_ring [dotProduct, Matrix.mulVec, v, hM_eval]
         linarith [hM_psd u, hlin_u, hvMv_eq]
 
 /-- Product-form Delsarte LP bound for binary constant-weight codes of weight `w`. -/

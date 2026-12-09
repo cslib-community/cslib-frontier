@@ -198,7 +198,7 @@ theorem checkedBinOp_polyTime (f : BinOp) :
 theorem checkedWidth_polyTime :
     ComputableInPolyTime (Basis.standard.genericModel.checkedOp .width)
       encWidthOperands (encSilentOption encNat) :=
-  checkFits_polyTime (unary_to_binary.comp (fst encUnary (encPi encNat (Index := Fin 0))))
+  checkFits_polyTime (by polytime)
 
 /-- Every operation in `Basis.standard` has a polynomial-time checked implementation. -/
 @[fun_prop, program_certificate]
@@ -247,12 +247,11 @@ theorem Basis.Hom.checkedOp_polyTime {B B' : Basis} (φ : B.Hom B')
     (op : B.Op) :
     ComputableInPolyTime (B.genericModel.checkedOp op)
       encWidthOperands (encSilentOption encNat) := by
-  have hargs : ComputableInPolyTime
-      (fun (p : ℕ × (Fin (B.Arity op) → ℕ)) (a : Fin (B'.Arity (φ.map op))) =>
-        p.2 (Fin.cast (φ.arity_map op) a)) encWidthOperands (encPi encNat) :=
-    pi fun a => (pi_apply encNat (Fin.cast (φ.arity_map op) a)).comp (snd encUnary (encPi encNat))
-  exact ((hop (φ.map op)).comp ((fst encUnary (encPi encNat)).prod hargs)).of_enc_eq fun ⟨_, _⟩ =>
-    by simp only [Function.comp_apply, Model.checkedOp, Basis.genericModel, φ.interp_map]
+  have _ := hop (φ.map op)
+  exact (by polytime : ComputableInPolyTime (fun p : ℕ × (Fin (B.Arity op) → ℕ) =>
+    B'.genericModel.checkedOp (φ.map op) (p.1, fun a => p.2 (Fin.cast (φ.arity_map op) a)))
+    encWidthOperands (encSilentOption encNat)).of_enc_eq fun ⟨_, _⟩ => by
+      simp only [Model.checkedOp, Basis.genericModel, φ.interp_map]
 
 /-- Restricting a basis preserves polynomial-time checked-operation certificates definitionally. -/
 theorem Basis.restrict_checkedOp_polyTime (B : Basis) (P : B.Op → Prop)
