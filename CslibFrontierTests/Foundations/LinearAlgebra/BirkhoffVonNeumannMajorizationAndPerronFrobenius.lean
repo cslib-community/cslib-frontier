@@ -309,7 +309,7 @@ private theorem test_realClosed_and_perron_frobenius_all :
           C *ᵥ v = perronFrobeniusRoot (by decide : 1 ≤ 2) C • v) ∧
         QuadraticAlgebra.norm (algebraMap R (QuadraticAlgebra R (-1) 0) 2) ≤
           perronFrobeniusRoot (by decide : 1 ≤ 2) C ^ 2 := by
-  rcases exists_isRealClosed_algExt ℚ with ⟨R, instF, instL, hSOR, hRC, ι, hord⟩
+  rcases exists_isRealClosed_algExt ℚ with ⟨R, instF, instL, hSOR, hRC, ι, hord, _halg⟩
   let _ : Field R := instF
   let _ : LinearOrder R := instL
   let _ : IsStrictOrderedRing R := hSOR

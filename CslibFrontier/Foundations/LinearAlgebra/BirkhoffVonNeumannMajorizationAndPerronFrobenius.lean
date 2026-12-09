@@ -16,10 +16,10 @@ public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.Data.Matrix.PEquiv
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
+import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Hall.Basic
-import Mathlib.FieldTheory.Galois.Basic
-import Mathlib.GroupTheory.Sylow
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Tactic.TypeStar
 
@@ -3495,378 +3495,15 @@ theorem fiedler_ptak_mMatrix_principal_det_pos {F : Type u} [Field F] [LinearOrd
 
 /-! ### 4. Euler–Lagrange splitting, polynomial IVT, and Artin–Schreier real closures -/
 
-private theorem isRealClosed_exists_nonneg_sqrt {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] {x : R} (hx : 0 ≤ x) :
-    ∃ y : R, 0 ≤ y ∧ y ^ 2 = x := by
-  rcases IsRealClosed.nonneg_iff_isSquare.mp hx with ⟨r, hr⟩
-  rcases le_total 0 r with hpos | hneg
-  · exact ⟨r, hpos, by rw [sq, ← hr]⟩
-  · exact ⟨-r, neg_nonneg.mpr hneg, by rw [neg_sq, sq, ← hr]⟩
-
-private theorem quadraticNegOne_exists_sq_of_isRealClosed {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R] (z : QuadraticAlgebra R (-1) 0) :
-    ∃ w : QuadraticAlgebra R (-1) 0, w ^ 2 = z := by
-  have hnorm_nn : 0 ≤ z.re ^ 2 + z.im ^ 2 := add_nonneg (sq_nonneg z.re) (sq_nonneg z.im)
-  rcases isRealClosed_exists_nonneg_sqrt hnorm_nn with ⟨r, hr0, hr2⟩
-  have hra_nn : 0 ≤ (r + z.re) / 2 := by
-    have h1 : 0 ≤ r + z.re := by nlinarith [sq_nonneg z.im]
-    linarith
-  have hrm_nn : 0 ≤ (r - z.re) / 2 := by
-    have h1 : 0 ≤ r - z.re := by nlinarith [sq_nonneg z.im]
-    linarith
-  rcases isRealClosed_exists_nonneg_sqrt hra_nn with ⟨u, hu0, hu2⟩
-  rcases isRealClosed_exists_nonneg_sqrt hrm_nn with ⟨v, hv0, hv2⟩
-  have huv_re : u ^ 2 - v ^ 2 = z.re := by linarith
-  have huv_im2 : (2 * u * v) ^ 2 = z.im ^ 2 := by
-    have h1 : (2 * u * v) ^ 2 = 4 * u ^ 2 * v ^ 2 := by ring
-    rw [h1, hu2, hv2]
-    nlinarith [hr2]
-  have huv_nn : 0 ≤ 2 * u * v := by nlinarith
-  rcases le_total 0 z.im with hbp | hbn
-  · have huv_eq : 2 * u * v = z.im := by nlinarith
-    refine ⟨⟨u, v⟩, ?_⟩
-    rw [sq]
-    ext
-    · simp only [QuadraticAlgebra.re_mul]; linarith
-    · simp only [QuadraticAlgebra.im_mul]; linarith
-  · have huv_eq : -(2 * u * v) = z.im := by nlinarith
-    refine ⟨⟨u, -v⟩, ?_⟩
-    rw [sq]
-    ext
-    · simp only [QuadraticAlgebra.re_mul]; linarith
-    · simp only [QuadraticAlgebra.im_mul]; linarith
-
-private theorem quadraticNegOne_no_deg_two_irreducible {R : Type u} [Field R] [LinearOrder R]
-    [IsStrictOrderedRing R] [IsRealClosed R]
-    (p : Polynomial (QuadraticAlgebra R (-1) 0)) (hdeg : p.natDegree = 2) :
-    ¬ Irreducible p := by
-  intro hirr
-  let C := QuadraticAlgebra R (-1) 0
-  have h2ne : (2 : C) ≠ 0 := by
-    intro h2
-    have hre : (2 : R) = 0 := by
-      have h := congrArg QuadraticAlgebra.re h2
-      simpa only [QuadraticAlgebra.re_ofNat, QuadraticAlgebra.re_zero] using h
-    linarith
-  let a : C := p.coeff 2
-  have ha : a ≠ 0 := by
-    have hlc : p.leadingCoeff ≠ 0 := Polynomial.leadingCoeff_ne_zero.mpr hirr.ne_zero
-    rwa [Polynomial.leadingCoeff, hdeg] at hlc
-  let b : C := p.coeff 1
-  let c : C := p.coeff 0
-  have hp_eq : p = Polynomial.C a * Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X +
-      Polynomial.C c := by
-    rw [Polynomial.as_sum_range_C_mul_X_pow p, hdeg]
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, pow_zero, mul_one,
-      pow_one, a, b, c]
-    ring
-  rcases quadraticNegOne_exists_sq_of_isRealClosed (b ^ 2 - 4 * a * c) with ⟨δ, hδ⟩
-  let r : C := (-b + δ) / (2 * a)
-  have hroot : p.eval r = 0 := by
-    rw [hp_eq]
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
-      Polynomial.eval_X, r]
-    have h2a : 2 * a ≠ 0 := mul_ne_zero h2ne ha
-    have hclear : (2 * a) ^ 2 * (a * ((-b + δ) / (2 * a)) ^ 2 + b * ((-b + δ) / (2 * a)) + c) =
-        a * (δ ^ 2 - (b ^ 2 - 4 * a * c)) := by
-      have h1 : (2 * a) ^ 2 * (a * ((-b + δ) / (2 * a)) ^ 2) = a * (-b + δ) ^ 2 := by
-        rw [div_pow, ← mul_assoc, mul_comm ((2 * a) ^ 2) a, mul_assoc,
-          mul_div_cancel₀ _ (pow_ne_zero 2 h2a)]
-      have h2 : (2 * a) ^ 2 * (b * ((-b + δ) / (2 * a))) = 2 * a * b * (-b + δ) := by
-        have hsq : (2 * a) ^ 2 = (2 * a) * (2 * a) := sq (2 * a)
-        rw [hsq]
-        have hcancel : (2 * a) * ((-b + δ) / (2 * a)) = -b + δ := mul_div_cancel₀ _ h2a
-        calc (2 * a) * (2 * a) * (b * ((-b + δ) / (2 * a)))
-            = 2 * a * b * ((2 * a) * ((-b + δ) / (2 * a))) := by ring
-          _ = 2 * a * b * (-b + δ) := by rw [hcancel]
-      rw [mul_add, mul_add, h1, h2]
-      ring
-    rw [hδ, sub_self, mul_zero] at hclear
-    exact (mul_eq_zero.mp hclear).resolve_left (pow_ne_zero 2 h2a)
-  have hdvd : Polynomial.X - Polynomial.C r ∣ p := Polynomial.dvd_iff_isRoot.mpr hroot
-  rcases hdvd with ⟨q, hq⟩
-  rcases hirr.isUnit_or_isUnit hq with hu | hu
-  · have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-    rw [Polynomial.natDegree_X_sub_C] at hdeg0
-    exact one_ne_zero hdeg0
-  · have hdeg0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-    have hqne : q ≠ 0 := hu.ne_zero
-    have hdeg_sum : p.natDegree = (Polynomial.X - Polynomial.C r).natDegree + q.natDegree := by
-      rw [hq, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hqne]
-    rw [hdeg, Polynomial.natDegree_X_sub_C, hdeg0, add_zero] at hdeg_sum
-    omega
-
-private theorem isRealClosed_irreducible_splits_quadraticNegOne {R : Type u} [Field R]
-    [LinearOrder R] [IsStrictOrderedRing R] [IsRealClosed R]
-    (q : Polynomial R) (hq : Irreducible q) :
-    (q.map (algebraMap R (QuadraticAlgebra R (-1) 0))).Splits := by
-  let C := QuadraticAlgebra R (-1) 0
-  let p2 : Polynomial R := Polynomial.X ^ 2 + 1
-  have hp2_deg : p2.natDegree = 2 := by
-    have h1 : (Polynomial.X ^ 2 : Polynomial R).natDegree = 2 := Polynomial.natDegree_X_pow 2
-    rw [Polynomial.natDegree_add_eq_left_of_natDegree_lt]
-    · exact h1
-    · rw [Polynomial.natDegree_one, h1]; decide
-  have hp2_noroot : ∀ x : R, p2.eval x ≠ 0 := fun x hx => by
-    simp only [p2, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-      at hx
-    nlinarith [sq_nonneg x]
-  have hp2_irr : Irreducible p2 := by
-    have hmon : p2.Monic := by
-      have h1 : (Polynomial.X ^ 2 : Polynomial R).Monic := Polynomial.monic_X_pow 2
-      have h2 : (1 : Polynomial R).degree < (Polynomial.X ^ 2 : Polynomial R).degree := by
-        rw [Polynomial.degree_one, Polynomial.degree_X_pow]
-        decide
-      exact h1.add_of_left h2
-    refine ⟨fun hu => ?_, fun a b hab => ?_⟩
-    · have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-      omega
-    · have ha0 : a ≠ 0 := left_ne_zero_of_mul (hab ▸ hmon.ne_zero)
-      have hb0 : b ≠ 0 := right_ne_zero_of_mul (hab ▸ hmon.ne_zero)
-      have hsum : a.natDegree + b.natDegree = 2 := by
-        rw [← Polynomial.natDegree_mul ha0 hb0, ← hab, hp2_deg]
-      by_cases had : a.natDegree = 0
-      · exact Or.inl (Polynomial.isUnit_iff_degree_eq_zero.mpr
-          (Polynomial.degree_eq_natDegree ha0 ▸ by rw [had]; rfl))
-      · by_cases hbd : b.natDegree = 0
-        · exact Or.inr (Polynomial.isUnit_iff_degree_eq_zero.mpr
-            (Polynomial.degree_eq_natDegree hb0 ▸ by rw [hbd]; rfl))
-        · have had1 : a.natDegree = 1 := by omega
-          have hlin : a = Polynomial.C (a.coeff 1) * Polynomial.X + Polynomial.C (a.coeff 0) :=
-            Polynomial.eq_X_add_C_of_natDegree_le_one had1.le
-          have ha1 : a.coeff 1 ≠ 0 := by
-            have hlc := Polynomial.leadingCoeff_ne_zero.mpr ha0
-            rwa [Polynomial.leadingCoeff, had1] at hlc
-          let r : R := -(a.coeff 0) / a.coeff 1
-          have har : a.eval r = 0 := by
-            rw [hlin]
-            simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-              Polynomial.eval_X, r]
-            rw [mul_div_cancel₀ _ ha1, neg_add_cancel]
-          have hp2r : p2.eval r = 0 := by
-            rw [hab, Polynomial.eval_mul, har, zero_mul]
-          exact False.elim (hp2_noroot r hp2r)
-  by_cases hassoc : Associated q p2
-  · rcases hassoc with ⟨u, hu⟩
-    have hp2_splits : (p2.map (algebraMap R C)).Splits := by
-      have hfac : p2.map (algebraMap R C) =
-          (Polynomial.X - Polynomial.C QuadraticAlgebra.omega) *
-            (Polynomial.X + Polynomial.C QuadraticAlgebra.omega) := by
-        have h1 : (QuadraticAlgebra.omega : C) * QuadraticAlgebra.omega = -1 := by
-          rw [QuadraticAlgebra.omega_mul_omega_eq_add]
-          simp only [neg_smul, one_smul, zero_smul, add_zero]
-        have h2 : p2.map (algebraMap R C) = Polynomial.X ^ 2 + 1 := by
-          simp only [p2, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X,
-            Polynomial.map_one]
-        rw [h2]
-        have hmul : (Polynomial.X - Polynomial.C (QuadraticAlgebra.omega : C)) *
-            (Polynomial.X + Polynomial.C (QuadraticAlgebra.omega : C)) =
-            Polynomial.X ^ 2 - Polynomial.C ((QuadraticAlgebra.omega : C) *
-              QuadraticAlgebra.omega) := by
-          rw [Polynomial.C_mul]
-          ring
-        rw [hmul, h1, map_neg, map_one, sub_neg_eq_add]
-      rw [hfac]
-      exact (Polynomial.Splits.X_sub_C _).mul
-        (by simpa only [sub_neg_eq_add, map_neg] using
-          Polynomial.Splits.X_sub_C (-QuadraticAlgebra.omega : C))
-    have hq_eq : q = p2 * (u⁻¹ : (Polynomial R)ˣ) := by
-      rw [← hu, mul_assoc, Units.mul_inv, mul_one]
-    rw [hq_eq, Polynomial.map_mul]
-    have hu_deg : ((u⁻¹ : (Polynomial R)ˣ) : Polynomial R).natDegree = 0 :=
-      Polynomial.natDegree_eq_zero_of_isUnit (u⁻¹).isUnit
-    have hu_map : (((u⁻¹ : (Polynomial R)ˣ) : Polynomial R).map (algebraMap R C)).Splits :=
-      Polynomial.Splits.of_natDegree_le_one
-        (le_trans Polynomial.natDegree_map_le (by omega))
-    exact hp2_splits.mul hu_map
-  · have hcop : IsCoprime q p2 :=
-      hq.coprime_iff_not_dvd.mpr fun hdvd => by
-        rcases hdvd with ⟨s, hs⟩
-        rcases hp2_irr.isUnit_or_isUnit hs with hqu | hsu
-        · exact hq.not_isUnit hqu
-        · exact hassoc ⟨hsu.unit, hs.symm⟩
-    have hsep : (q * p2).Separable := hq.separable.mul hp2_irr.separable hcop
-    let K := (q * p2).SplittingField
-    have hgal : IsGalois R K := IsGalois.of_separable_splitting_field hsep
-    have hfinK : FiniteDimensional R K := Polynomial.IsSplittingField.finiteDimensional K (q * p2)
-    have _ : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-    let P : Sylow 2 (K ≃ₐ[R] K) := Classical.arbitrary _
-    let E : IntermediateField R K := IntermediateField.fixedField P.toSubgroup
-    have hoddE : Odd (Module.finrank R E) := by
-      have hmul := Module.finrank_mul_finrank R E K
-      have hcardK : Nat.card (K ≃ₐ[R] K) = Module.finrank R K := IsGalois.card_aut_eq_finrank R K
-      have hcardP : Module.finrank E K = Nat.card P.toSubgroup :=
-        IntermediateField.finrank_fixedField_eq_card P.toSubgroup
-      have hlag := Subgroup.card_mul_index P.toSubgroup
-      rw [hcardK, ← hmul, hcardP, mul_comm (Nat.card P.toSubgroup)] at hlag
-      have hPpos : 0 < Nat.card P.toSubgroup := Nat.card_pos
-      have hidx : Module.finrank R E = P.toSubgroup.index :=
-        Nat.eq_of_mul_eq_mul_right hPpos hlag.symm
-      rw [hidx]
-      exact Nat.odd_iff.mpr (Nat.mod_two_ne_zero.mp fun h0 =>
-        P.not_dvd_index (Nat.dvd_of_mod_eq_zero h0))
-    have hfinE : FiniteDimensional R E := Module.Finite.left R E K
-    rcases Field.exists_primitive_element R E with ⟨α, hα⟩
-    have hdeg_α : (minpoly R α).natDegree = Module.finrank R E := by
-      have h1 : Module.finrank R (IntermediateField.adjoin R {α}) = (minpoly R α).natDegree :=
-        IntermediateField.adjoin.finrank (Algebra.IsIntegral.isIntegral α)
-      rw [hα] at h1
-      have htop : Module.finrank R (⊤ : IntermediateField R E) = Module.finrank R E :=
-        LinearEquiv.finrank_eq IntermediateField.topEquiv.toLinearEquiv
-      rw [htop] at h1
-      exact h1.symm
-    rcases IsRealClosed.exists_isRoot_of_odd_natDegree (hdeg_α.symm ▸ hoddE) with ⟨r, hr⟩
-    have hmin_irr : Irreducible (minpoly R α) :=
-      minpoly.irreducible (Algebra.IsIntegral.isIntegral α)
-    have hdeg1 : (minpoly R α).natDegree = 1 := by
-      rcases Polynomial.dvd_iff_isRoot.mpr hr with ⟨s, hs⟩
-      rcases hmin_irr.isUnit_or_isUnit hs with hu | hu
-      · exact False.elim (one_ne_zero
-          (Polynomial.natDegree_X_sub_C r ▸ Polynomial.natDegree_eq_zero_of_isUnit hu))
-      · have hs0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-        rw [hs, Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero r) hu.ne_zero,
-          Polynomial.natDegree_X_sub_C, hs0, add_zero]
-    have hfinE1 : Module.finrank R E = 1 := hdeg_α ▸ hdeg1
-    have hcard_eq : Nat.card P.toSubgroup = Nat.card (K ≃ₐ[R] K) := by
-      have hmul := Module.finrank_mul_finrank R E K
-      rw [hfinE1, one_mul, IntermediateField.finrank_fixedField_eq_card,
-        ← IsGalois.card_aut_eq_finrank R K] at hmul
-      exact hmul
-    have h2grp : IsPGroup 2 (K ≃ₐ[R] K) := by
-      rcases (IsPGroup.iff_card (p := 2) (G := P.toSubgroup)).mp P.isPGroup with ⟨m, hm⟩
-      rw [hcard_eq] at hm
-      exact IsPGroup.of_card hm
-    have hqp2_K_splits : ((q * p2).map (algebraMap R K)).Splits :=
-      Polynomial.SplittingField.splits (q * p2)
-    have hqp2_K_ne : (q * p2).map (algebraMap R K) ≠ 0 :=
-      Polynomial.map_ne_zero (mul_ne_zero hq.ne_zero hp2_irr.ne_zero)
-    have hp2_K_splits : (p2.map (algebraMap R K)).Splits :=
-      hqp2_K_splits.of_dvd hqp2_K_ne (by rw [Polynomial.map_mul]; exact dvd_mul_left _ _)
-    have hp2_K_deg : (p2.map (algebraMap R K)).degree ≠ 0 := by
-      have hnd : (p2.map (algebraMap R K)).natDegree = 2 := by
-        rw [Polynomial.natDegree_map_eq_of_injective (algebraMap R K).injective, hp2_deg]
-      rw [Polynomial.degree_eq_natDegree (Polynomial.map_ne_zero hp2_irr.ne_zero), hnd]
-      decide
-    rcases hp2_K_splits.exists_eval_eq_zero hp2_K_deg with ⟨iK, hiK⟩
-    have hiK_sq : iK * iK = (-1 : R) • (1 : K) + (0 : R) • iK := by
-      simp only [p2, Polynomial.map_add, Polynomial.map_pow, Polynomial.map_X, Polynomial.map_one,
-        Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one] at hiK
-      simp only [neg_smul, one_smul, zero_smul, add_zero]
-      rw [← sq]
-      exact eq_neg_of_add_eq_zero_left hiK
-    let φ : C →ₐ[R] K := QuadraticAlgebra.lift ⟨iK, hiK_sq⟩
-    let E₀ : IntermediateField R K := φ.fieldRange
-    let H : Subgroup (K ≃ₐ[R] K) := E₀.fixingSubgroup
-    have hH2 : IsPGroup 2 H := h2grp.to_subgroup H
-    rcases (IsPGroup.iff_card (p := 2) (G := H)).mp hH2 with ⟨m, hm⟩
-    have hm0 : m = 0 := by
-      by_contra hm_ne
-      have hm1 : 1 ≤ m := Nat.pos_of_ne_zero hm_ne
-      have hdvd : 2 ^ (m - 1) ∣ Nat.card H := by
-        rw [hm]
-        exact pow_dvd_pow 2 (Nat.sub_le m 1)
-      rcases Sylow.exists_subgroup_card_pow_prime (G := H) 2 hdvd with ⟨H'sub, hH'card⟩
-      let H' : Subgroup (K ≃ₐ[R] K) := H'sub.map H.subtype
-      have hH'_le : H' ≤ H := Subgroup.map_subtype_le H'sub
-      have hH'_card : Nat.card H' = 2 ^ (m - 1) := by
-        rw [← hH'card]
-        exact Nat.card_congr
-          (H'sub.equivMapOfInjective H.subtype H.subtype_injective).toEquiv.symm
-      let E' : IntermediateField R K := IntermediateField.fixedField H'
-      have hE₀_eq : IntermediateField.fixedField H = E₀ :=
-        IsGalois.intermediateFieldEquivSubgroup.left_inv E₀
-      have hE₀_le : E₀ ≤ E' := by
-        rw [← hE₀_eq]
-        exact (IsGalois.intermediateFieldEquivSubgroup (F := R) (E := K)).symm.monotone
-          (OrderDual.toDual_le_toDual.mpr hH'_le)
-      have hfin_E₀ : Module.finrank E₀ K = 2 ^ m := by
-        rw [← hE₀_eq, IntermediateField.finrank_fixedField_eq_card, hm]
-      have hfin_E' : Module.finrank E' K = 2 ^ (m - 1) := by
-        rw [IntermediateField.finrank_fixedField_eq_card, hH'_card]
-      let _ : Algebra E₀ E' := (IntermediateField.inclusion hE₀_le).toAlgebra
-      have _ : IsScalarTower E₀ E' K :=
-        IsScalarTower.of_algebraMap_eq fun _ => rfl
-      have hfin_step : Module.finrank E₀ E' = 2 := by
-        have htower := Module.finrank_mul_finrank E₀ E' K
-        rw [hfin_E₀, hfin_E'] at htower
-        have hpow : 2 ^ m = 2 * 2 ^ (m - 1) := by
-          conv_lhs => rw [← Nat.sub_add_cancel hm1, pow_succ']
-        rw [hpow] at htower
-        exact Nat.eq_of_mul_eq_mul_right (by positivity) htower
-      have hfin_E₀E' : FiniteDimensional E₀ E' :=
-        Module.finite_of_finrank_pos (by omega)
-      rcases Field.exists_primitive_element E₀ E' with ⟨β, hβ⟩
-      have hdeg_β : (minpoly E₀ β).natDegree = 2 := by
-        have h1 : Module.finrank E₀ (IntermediateField.adjoin E₀ {β}) = (minpoly E₀ β).natDegree :=
-          IntermediateField.adjoin.finrank (Algebra.IsIntegral.isIntegral β)
-        rw [hβ] at h1
-        have htop : Module.finrank E₀ (⊤ : IntermediateField E₀ E') = Module.finrank E₀ E' :=
-          IntermediateField.finrank_top'
-        rw [htop, hfin_step] at h1
-        exact h1.symm
-      let eC : C ≃ₐ[R] E₀ := AlgEquiv.ofInjectiveField φ
-      let pC : Polynomial C := (minpoly E₀ β).map eC.symm.toRingEquiv.toRingHom
-      have hpC_deg : pC.natDegree = 2 := by
-        rw [Polynomial.natDegree_map_eq_of_injective eC.symm.injective, hdeg_β]
-      have hpC_irr : Irreducible pC := by
-        have hmin_irr := minpoly.irreducible (Algebra.IsIntegral.isIntegral (R := E₀) β)
-        exact (MulEquiv.irreducible_iff
-          (Polynomial.mapEquiv eC.symm.toRingEquiv).toMulEquiv).mpr hmin_irr
-      exact quadraticNegOne_no_deg_two_irreducible pC hpC_deg hpC_irr
-    have hfin_E₀1 : Module.finrank E₀ K = 1 := by
-      have hE₀_eq : IntermediateField.fixedField H = E₀ :=
-        IsGalois.intermediateFieldEquivSubgroup.left_inv E₀
-      rw [← hE₀_eq, IntermediateField.finrank_fixedField_eq_card, hm, hm0, pow_zero]
-    have hE₀_top : E₀ = ⊤ := by
-      have h1 := Module.finrank_mul_finrank R E₀ K
-      rw [hfin_E₀1, mul_one] at h1
-      exact IntermediateField.eq_of_le_of_finrank_eq le_top (by
-        rw [h1, IntermediateField.finrank_top'])
-    have hφ_surj : Function.Surjective φ := fun y => by
-      have hy : y ∈ E₀ := hE₀_top ▸ IntermediateField.mem_top
-      exact hy
-    let eCK : C ≃ₐ[R] K := AlgEquiv.ofBijective φ ⟨φ.injective, hφ_surj⟩
-    have hq_K_splits : (q.map (algebraMap R K)).Splits :=
-      hqp2_K_splits.of_dvd hqp2_K_ne (by rw [Polynomial.map_mul]; exact dvd_mul_right _ _)
-    have hcomp : (q.map (algebraMap R C)) =
-        (q.map (algebraMap R K)).map eCK.symm.toRingHom := by
-      rw [Polynomial.map_map]
-      congr 1
-      apply RingHom.ext
-      intro x
-      exact (eCK.symm.commutes x).symm
-    rw [hcomp]
-    exact hq_K_splits.map eCK.symm.toRingHom
-
 /-- **Euler–Lagrange Algebraic Closure of `R(√(-1))`:** over every real-closed ordered field `R`
 (`IsRealClosed R`), every polynomial `f : Polynomial R` splits completely over
 `QuadraticAlgebra R (-1) 0`. -/
 theorem isRealClosed_quadraticNegOne_splits {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [IsRealClosed R] (f : Polynomial R) :
-    (f.map (algebraMap R (QuadraticAlgebra R (-1) 0))).Splits := by
-  induction hn : f.natDegree using Nat.strong_induction_on generalizing f with
-  | ind d ih =>
-    by_cases h0 : f = 0
-    · subst h0
-      simp only [Polynomial.map_zero, Polynomial.Splits.zero]
-    · by_cases hd : d = 0
-      · exact Polynomial.Splits.of_natDegree_le_one
-          (le_trans Polynomial.natDegree_map_le (by omega))
-      · have hpos : 0 < f.natDegree := by omega
-        rcases Polynomial.exists_irreducible_of_natDegree_pos hpos with ⟨q, hqirr, hqdvd⟩
-        rcases hqdvd with ⟨r, rfl⟩
-        have hr0 : r ≠ 0 := right_ne_zero_of_mul h0
-        have hqpos : 0 < q.natDegree := by
-          by_contra h0q
-          have hqdeg0 : q.natDegree = 0 := by omega
-          exact hqirr.not_isUnit (Polynomial.isUnit_iff_degree_eq_zero.mpr
-            (Polynomial.degree_eq_natDegree hqirr.ne_zero ▸ by rw [hqdeg0]; rfl))
-        have hrlt : r.natDegree < d := by
-          have hsum := Polynomial.natDegree_mul hqirr.ne_zero hr0
-          omega
-        rw [Polynomial.map_mul]
-        exact (isRealClosed_irreducible_splits_quadraticNegOne q hqirr).mul
-          (ih r.natDegree hrlt r rfl)
+    (f.map (algebraMap R (QuadraticAlgebra R (-1) 0))).Splits :=
+  letI : IsAlgClosed (QuadraticAlgebra R (-1) 0) :=
+    Cslib.Algebra.BrauerAndCentralSimple.quadraticAlgebra_neg_one_isAlgClosed
+  IsAlgClosed.splits _
 
 private theorem isRealClosed_poly_ivt {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [IsRealClosed R] :
@@ -4086,14 +3723,16 @@ private theorem exists_linearOrder_of_cone {K : Type u} [Field K] (P : Set K)
     h0_iff⟩
 
 /-- **Artin–Schreier Real Closure Existence (`0 Real`, `0 Complex`):** every linearly ordered field
-`F` embeds order-preservingly into a real-closed ordered field `R` satisfying Mathlib's
-`IsRealClosed R`. -/
+`F` embeds order-preservingly into an algebraic real-closed ordered extension `R` satisfying
+Mathlib's `IsRealClosed R`. -/
 theorem exists_isRealClosed_algExt (F : Type u) [Field F] [LinearOrder F] [IsStrictOrderedRing F] :
     ∃ (R : Type u) (instF : Field R) (instL : LinearOrder R),
       letI : Field R := instF
       letI : LinearOrder R := instL
       ∃ (_ : IsStrictOrderedRing R) (_ : IsRealClosed R),
-        ∃ ι : F →+* R, ∀ x y : F, x ≤ y ↔ ι x ≤ ι y := by
+        ∃ ι : F →+* R,
+          (∀ x y : F, x ≤ y ↔ ι x ≤ ι y) ∧
+          (∀ r : R, ∃ p : Polynomial F, p ≠ 0 ∧ p.eval₂ ι r = 0) := by
   let Ω := AlgebraicClosure F
   let IsCone (K : IntermediateField F Ω) (P : Set Ω) : Prop :=
     P ⊆ (K : Set Ω) ∧ (∀ x ∈ K, x ^ 2 ∈ P) ∧
@@ -4426,10 +4065,19 @@ theorem exists_isRealClosed_algExt (F : Type u) [Field F] [LinearOrder F] [IsStr
   have hmono : ∀ {a b : F}, a ≤ b → algebraMap F Rmax a ≤ algebraMap F Rmax b := fun {a b} h => by
     rw [← sub_nonneg, ← map_sub]
     exact (hcone_iff _).mpr (hP₀_le ⟨b - a, sub_nonneg.mpr h, rfl⟩)
-  refine ⟨Rmax, inferInstance, instL, hSOR, hRC, algebraMap F Rmax, fun x y =>
-    ⟨fun h => hmono h, fun h => by
+  have halg : ∀ r : Rmax, ∃ p : Polynomial F, p ≠ 0 ∧ p.eval₂ (algebraMap F Rmax) r = 0 := by
+    intro r
+    obtain ⟨p, hp0, hpe⟩ := Algebra.IsAlgebraic.isAlgebraic (R := F) r.val
+    refine ⟨p, hp0, (algebraMap Rmax Ω).injective ?_⟩
+    rw [map_zero, Polynomial.hom_eval₂, ← IsScalarTower.algebraMap_eq F Rmax Ω]
+    change Polynomial.eval₂ (algebraMap F Ω) r.val p = 0
+    rw [← Polynomial.aeval_def]
+    exact hpe
+  refine ⟨Rmax, inferInstance, instL, hSOR, hRC, algebraMap F Rmax,
+    (fun x y => ⟨fun h => hmono h, fun h => by
       by_contra! hyx
-      exact hyx.ne' ((algebraMap F Rmax).injective (le_antisymm h (hmono hyx.le)))⟩⟩
+      exact hyx.ne' ((algebraMap F Rmax).injective (le_antisymm h (hmono hyx.le)))⟩),
+    halg⟩
 
 /-! ### 5. Zero-topology algebraic Perron–Frobenius theory over real-closed ordered fields -/
 
