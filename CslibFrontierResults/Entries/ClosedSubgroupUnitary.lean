@@ -1,0 +1,63 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.ClosedSubgroup.LieAlgebra
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.ClosedSubgroup
+
+/-!
+# Collected results: Lie algebra closure and Cartan's closed-subgroup theorem in U(n)
+-/
+
+register_result "unitary-closed-subgroup-lie-algebra" where
+  title := "The Lie algebra of a closed subgroup of U(n) is a real Lie subalgebra of u(n)"
+  topic := "matrix analysis"
+  sources := [
+    { paper := Hall2000,
+      theorem := "Proposition 3.15 and Theorem 3.16",
+      locator := "arXiv:math-ph/0005032v1, Chapter 3, Section 6, printed p. 40" }
+  ]
+  theorems := [
+    Cslib.Matrix.ClosedSubgroup.conj_mem_lieAlgebra,
+    Cslib.Matrix.ClosedSubgroup.commutator_mem_lieAlgebra
+  ]
+  corollaries := [
+    Cslib.Matrix.ClosedSubgroup.lieAlgebra_le_skewHermitian,
+    Cslib.Matrix.ClosedSubgroup.exp_mem_unitaryGroup_of_skewHermitian
+  ]
+  review := .recorded
+  scope := "For any closed subgroup G of the finite-dimensional unitary group U(n) = \
+    Matrix.unitaryGroup n ℂ, defines lieAlgebra G hG as a real submodule of skew-Hermitian \
+    matrices (using Matrix.tendsto_lieTrotter for additive closure) and proves adjoint \
+    invariance (conj_mem_lieAlgebra) and Lie-bracket closure (commutator_mem_lieAlgebra). \
+    Also corresponds to Hall (2015, paywalled) and von Neumann (1929, paywalled), specialized \
+    here from general matrix Lie groups in GL(n, ℂ) to closed subgroups of U(n)."
+
+register_result "cartan-closed-subgroup-unitary" where
+  title := "Cartan–von Neumann closed-subgroup theorem for closed subgroups of U(n)"
+  topic := "matrix analysis"
+  sources := [
+    { paper := Hall2000,
+      theorem := "Theorem 3.23",
+      locator := "arXiv:math-ph/0005032v1, Chapter 3, Section 7, printed pp. 44-45" }
+  ]
+  theorems := [
+    Cslib.Matrix.ClosedSubgroup.exp_lieAlgebra_mem_nhds_one,
+    Cslib.Matrix.ClosedSubgroup.identityComponent_isOpen,
+    Cslib.Matrix.ClosedSubgroup.finite_quotient_identityComponent
+  ]
+  corollaries := [
+    Cslib.Matrix.ClosedSubgroup.exists_nhds_unitary_eq_exp_mul_exp,
+    Cslib.Matrix.ClosedSubgroup.identityComponent_isClosed
+  ]
+  review := .recorded
+  scope := "For any closed subgroup G of U(n), proves that the exponential image of its Lie \
+    algebra contains a neighborhood of 1 in G (exp_lieAlgebra_mem_nhds_one), that the \
+    connected identity component G₀ is open and closed in G (identityComponent_isOpen), and \
+    that G / G₀ is finite (finite_quotient_identityComponent) by compactness of U(n). Also \
+    corresponds to Hall (2015) and von Neumann (1929) (both paywalled), specialized to closed \
+    subgroups of U(n) rather than general closed subgroups of GL(n, ℂ) or abstract Lie groups."
