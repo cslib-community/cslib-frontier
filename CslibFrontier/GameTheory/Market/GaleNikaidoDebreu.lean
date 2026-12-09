@@ -16,8 +16,8 @@ public import Mathlib.Topology.Instances.Real.Lemmas
 public import Mathlib.Topology.Semicontinuity.Hemicontinuity
 import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import Mathlib.Analysis.Normed.Module.Convex
-import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Topology.MetricSpace.Bounded
 import Mathlib.Topology.MetricSpace.Pseudo.Pi
 
@@ -81,9 +81,8 @@ theorem priceSimplex_eq_range_stdSimplex (G : Type*) [Fintype G] :
 
 /-- `priceSimplex G` is compact (and hence closed via `IsCompact.isClosed`), inherited from
 Mathlib's `Convexity.StdSimplex.compactSpace`. -/
-theorem isCompact_priceSimplex (G : Type*) [Fintype G] : IsCompact (priceSimplex G) := by
-  rw [priceSimplex_eq_range_stdSimplex]
-  exact isCompact_range (Convexity.StdSimplex.isEmbedding_toFun_comp_weights ℝ G).continuous
+theorem isCompact_priceSimplex (G : Type*) [Fintype G] : IsCompact (priceSimplex G) :=
+  isCompact_nonneg_sum_eq_one
 
 private lemma nonempty_priceSimplex {G : Type*} [Fintype G] [Nonempty G] :
     (priceSimplex G).Nonempty :=

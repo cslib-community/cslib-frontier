@@ -27,7 +27,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 /-- Shift a natural digit by a natural radius, returning an ordinary sign-magnitude integer.
 This is the existing `Int.subNatNat` function, not a second integer representation. -/
 theorem intBin_subNatNat : ComputableInPolyTime (fun p : ℕ × ℕ => Int.subNatNat p.1 p.2)
-    (encPair encNat encNat) encIntBin := by
+    (encProd encNat encNat) encIntBin := by
   have hr := binary_sub.comp ((snd encNat encNat).prod (fst encNat encNat))
   have hm := binary_add.comp (binary_sub.prod hr)
   have hbits : ComputableInPolyTime Nat.bits encNat encBits := of_eq fun _ => rfl
@@ -46,21 +46,21 @@ theorem intBin_subNatNat : ComputableInPolyTime (fun p : ℕ × ℕ => Int.subNa
 The certificate is total, including bases zero and one. -/
 theorem radix_digit :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => Cslib.Radix.digit p.1.1 p.1.2 p.2)
-      (encPair (encPair encNat encNat) encUnary) encNat := by
-  have hp := fst (encPair encNat encNat) encUnary
+      (encProd (encProd encNat encNat) encUnary) encNat := by
+  have hp := fst (encProd encNat encNat) encUnary
   have hb := (fst encNat encNat).comp hp
   have hx := (snd encNat encNat).comp hp
-  have hi := snd (encPair encNat encNat) encUnary
+  have hi := snd (encProd encNat encNat) encUnary
   have hstep := binary_div.comp ((snd encNat encNat).prod (fst encNat encNat))
   have hit := iterateWith (par := fun p : (ℕ × ℕ) × ℕ => p.1.1) (count := fun p => p.2)
     (init := fun p => p.1.2) (step := fun B acc => acc / B) hb hi hx hstep
-    (bound := fun p => (encPair (encPair encNat encNat) encUnary p).length) .self (by
+    (bound := fun p => (encProd (encProd encNat encNat) encUnary p).length) .self (by
       intro p i _
       rw [Nat.iterate_div]
       have hq : (encNat (p.1.2 / p.1.1 ^ i)).length ≤ (encNat p.1.2).length := by
         simpa [Nat.size_eq_bits_len] using Nat.size_le_size (Nat.div_le_self p.1.2 (p.1.1 ^ i))
-      exact hq.trans ((length_le_encPair_right encNat encNat p.1).trans
-        (length_le_encPair_left (encPair encNat encNat) encUnary p)))
+      exact hq.trans ((length_le_encProd_right encNat encNat p.1).trans
+        (length_le_encProd_left (encProd encNat encNat) encUnary p)))
   have h := binary_mod.comp (hit.prod hb)
   convert h using 1
   funext p

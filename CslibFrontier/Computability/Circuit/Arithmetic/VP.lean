@@ -15,6 +15,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # p-families, p-projections and Valiant's class VP
@@ -219,10 +220,8 @@ theorem IsProjection.trans {P : MvPolynomial υ K} {Q : MvPolynomial σ K} {R : 
 /-- Projections do not raise the total degree. -/
 theorem totalDegree_projection_le (ρ : τ → σ ⊕ K) (P : MvPolynomial τ K) :
     (projection ρ P).totalDegree ≤ P.totalDegree :=
-  totalDegree_aeval_le (fun i => by
-    rcases ρ i with k | a
-    · exact (totalDegree_monomial_le _ _).trans (by simp)
-    · simp) P
+  totalDegree_aeval_le
+    (fun i => by rcases ρ i with k | a <;> dsimp only [Sum.elim] <;> total_degree) P
 
 end Projection
 

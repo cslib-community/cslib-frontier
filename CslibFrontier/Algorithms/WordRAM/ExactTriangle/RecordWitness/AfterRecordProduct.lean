@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Consume
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Physical record composition with candidate verification
@@ -165,11 +166,9 @@ theorem exec_after_record_product {w U m n g p i : ℕ} (values : ℕ → ℤ)
       s.mem (5 + n * n + (a * n + b)) = Signed.encode (BC a b) ∧
       s.mem (5 + n * n + n * n + (a * n + b)) = Signed.encode (AC a b) := by
     intro a ha b hb
-    have hn := Nat.mul_le_mul_right n (Nat.succ_le_of_lt ha)
-    rw [Nat.succ_mul] at hn
-    simpa only [sm _ (by omega : 5 + (a * n + b) < heap),
-      sm _ (by omega : 5 + n * n + (a * n + b) < heap),
-      sm _ (by omega : 5 + n * n + n * n + (a * n + b) < heap)] using hmem a ha b hb
+    simpa only [sm _ (by stride_omega : 5 + (a * n + b) < heap),
+      sm _ (by stride_omega : 5 + n * n + (a * n + b) < heap),
+      sm _ (by stride_omega : 5 + n * n + n * n + (a * n + b) < heap)] using hmem a ha b hb
   obtain ⟨y, S, he, ym, ys, hS, yf, yiff, yw, frame⟩ := exec_consume AB BC AC
     (fun j => x.mem (q + 2 * j)) (fun j => x.mem (q + 2 * j + 1)) s v
     ((sm 1 (by omega)).trans hheaderD)

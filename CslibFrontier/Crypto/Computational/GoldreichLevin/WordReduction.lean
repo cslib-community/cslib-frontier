@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -82,19 +82,7 @@ noncomputable def parityPredictionGame (f : List Bool → List Bool) (adversary 
 theorem isPPTOn_parityPredictionGame {f : List Bool → List Bool} {adversary : Distinguisher}
     (hf : ComputableInPolyTime f encBits encBits) (ha : IsPPT encBool adversary) :
     IsPPTOn encUnary encBool (parityPredictionGame f adversary) := by
-  unfold parityPredictionGame
-  apply (ComputableInPolyTime.sampleList
-    (ComputableInPolyTime.id' (encIn := encUnary))).bind_with
-  apply (ComputableInPolyTime.sampleList
-    (ComputableInPolyTime.fst encUnary encBits)).bind_with
-  simpa only [bind_pure_comp, Function.comp_def] using (ha.preprocess
-    (ComputableInPolyTime.fst encUnary encBits |>.comp
-      (ComputableInPolyTime.fst (encProd encUnary encBits) encBits))
-    (by fun_prop : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => f q.1.2 ++ q.2)
-      (encProd (encProd encUnary encBits) encBits) encBits)).map_with
-    (by fun_prop : ComputableInPolyTime
-      (fun q : ((ℕ × List Bool) × List Bool) × Bool => q.2 == listDot q.1.1.2 q.1.2)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBool) encBool)
+  realize_ppt [parityPredictionGame]
 
 /-- Sample one sign, one predictor seed and independent masks, then decode and check candidates. -/
 noncomputable def wordInverter (f : List Bool → List Bool)
@@ -114,34 +102,8 @@ theorem isPPT_wordInverter {f : List Bool → List Bool}
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBool)
     (c d degree : ℕ) : IsPPT encBits (wordInverter f evaluate c d degree) := by
-  have hdecode : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × Bool) × List Bool) × List Bool =>
-        wordDecode f
-          (fun query => evaluate (p.1.1.1.1, p.1.1.1.2 ++ query) p.1.2 ^^ p.1.1.2)
-          degree p.1.1.1.1 p.1.1.1.2 p.2)
-      (encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits)
-      encBits := by
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd (encProd (encProd (encProd encUnary encBits) encBool)
-        encBits) encBits) encBits)
-    have hn := hp.fst'.fst'.fst'.fst'.fst'
-    have himage := hp.fst'.fst'.fst'.fst'.snd'
-    have hcoins := hp.fst'.fst'.snd'
-    have hflip := hp.fst'.fst'.fst'.snd'
-    have hprepare := (hn.prod
-      (ComputableInPolyTime.bitsAppend himage hp.snd')).prod hcoins
-    have hpredict := ComputableInPolyTime.bool_xor.comp
-      ((hevaluate.comp hprepare).prod hflip)
-    have hinput := ComputableInPolyTime.id'
-      (encIn := encProd (encProd (encProd (encProd encUnary encBits) encBool) encBits) encBits)
-    exact polyTime_wordDecode degree hf hpredict
-      hinput.fst'.fst'.fst'.fst' hinput.fst'.fst'.fst'.snd' hinput.snd'
-  unfold wordInverter
-  apply IsPPTOn.isPPT
-  apply (isPPTOn_uniform_bool (encProd encUnary encBits)).bind_with
-  refine (ComputableInPolyTime.sampleList (by unfold coinBudget; fun_prop)).bind_with ?_
-  simpa only [bind_pure_comp] using
-    (ComputableInPolyTime.sampleList (by fun_prop)).map_with hdecode
+  have := isPPTOn_uniform_bool (encProd encUnary encBits)
+  realize_ppt [wordInverter, coinBudget]
 
 /-- At every image length, the program realizes exactly the finite seeded inverter. -/
 theorem wordInverter_eval (f : List Bool → List Bool)
@@ -188,10 +150,8 @@ theorem eval_parityPredictionGame (f : List Bool → List Bool) (adversary : Dis
   simp only [pmf_norm, parityPredictionGame, BitString.eval_sampleList, uniformList, listDot_ofFn,
     parityPredictionExperiment]
   congr 1 with x : 1
-  simp_rw [← fixedPredictor_distribution adversary evaluate c d hrealize,
-    PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  rfl
+  simp_rw [← fixedPredictor_distribution adversary evaluate c d hrealize]
+  pmf_swap
 
 /-- The standard any-preimage game agrees with the finite inversion experiment. -/
 theorem eval_wordInversionGame (f : List Bool → List Bool)

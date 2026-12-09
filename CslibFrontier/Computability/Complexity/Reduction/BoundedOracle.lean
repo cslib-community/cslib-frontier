@@ -8,18 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.FineGrained.DisjointInstances
-public import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
+import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
@@ -32,7 +31,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Foundations.Data.List.Blocks
 
@@ -88,8 +87,15 @@ proving:
   and answer length accounting.
 * `Cslib.Complexity.BoundedOracleReduction`: language oracle reduction with explicit query and
   answer length accounting.
+* `Cslib.Complexity.PWithWordOracle`, `Cslib.Complexity.NPWithWordOracle`: polynomial time and
+  nondeterministic polynomial time with replies that are words.
 
 ## Main results
+
+* `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_wordOracle`,
+  `Cslib.Complexity.PWithWordOracle_subset_PWithOracle`,
+  `Cslib.Complexity.NPWithWordOracle_subset_NPWithOracle`: a word oracle computable in polynomial
+  time relative to an oracle language can be replaced by that language.
 
 * `Turing.MultiTapePTM.computableInPolyTime_run_word`,
   `Turing.MultiTapePTM.exists_computableInO_run_word`: multi-bit clocked oracle machine simulation
@@ -710,16 +716,11 @@ private theorem comp_isOraclePPTOn {oracle₁ oracle₂ : List Bool → List Boo
         (by dsimp only [EIn]; fun_prop)).map_with
         (f := fun ⟨a, _⟩ reply => reply.take (R₁.alenCap a)) htake_pt
   simpa only [_root_.id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
-    R₁.isOraclePPTOn.interpret_preprocess_open'
+    R₁.isOraclePPTOn.interpret_preprocess_open
       (operationEncoding := encFinEnum Unit)
       (handler := fun a q => OracleComp.interpret ProbOracleComp.query
         (List.take (R₁.alenCap a) <$> R₂.program q.2))
-      (prepare := _root_.id) (resources := fun a _ => R₁.alenCap a)
-      .id' hhandler (R₁.computableInPolyTime_alenCap.comp (.fst encA encBits))
-      fun _ _ _ hreply => by
-        rw [OracleComp.interpret_map] at hreply
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ _
+      (prepare := _root_.id) .id' hhandler
 
 private theorem comp_respects_bound {oracle₁ oracle₂ : List Bool → List Bool} {f : α → β}
     (R₁ : BoundedOracleProgram encA encB oracle₁ f)
@@ -768,7 +769,7 @@ private theorem comp_respects_bound {oracle₁ oracle₂ : List Bool → List Bo
 /-- **Composition of `BoundedOracleProgram`s with explicit query and answer length accounting.**
 Substitutes `R₂ : BoundedOracleProgram encBits encBits oracle₂ oracle₁` for each query of
 `R₁ : BoundedOracleProgram encA encB oracle₁ f`, truncating replies to `R₁.alenCap a` so open
-machine realization (`IsOraclePPTOn.interpret_preprocess_open'`) holds against every stateful
+machine realization (`IsOraclePPTOn.interpret_preprocess_open`) holds against every stateful
 external oracle while `OracleCallBound.comp` records the composed `(qcount, qlen, totalQlen, alen)`
 budget (with `alen` additionally capped by the polynomial machine reply bound). -/
 @[expose]
@@ -905,6 +906,100 @@ theorem computableInPolySpace {oracle : List Bool → List Bool} {f : α → β}
   exact ComputableInPolySpace.of_inSpace hSPoly ⟨_, c, htm, hout⟩
 
 end BoundedOracleProgram
+
+/-! ### Word oracles computable relative to an oracle language -/
+
+/-- **Replacing a word oracle by an oracle language.** Let the function `V` on words be computable
+in polynomial time relative to the oracle language `A`. Then what a strict oracle-PPT program
+computes with its requests answered by `V` is computable in polynomial time relative to `A`: each
+request is answered by running the program for `V` against `A`. The replies of `V` may be long
+words; `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_mem_PWithOracle` is the case of
+one-bit replies for Boolean outputs. -/
+theorem ComputableInPolyTimeWithOracle.of_wordOracle {α β : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    {program : α → WordQueryComp Unit β}
+    (hprogram : IsOraclePPTOn input output
+      fun a => OracleComp.interpret ProbOracleComp.query (program a)) :
+    ComputableInPolyTimeWithOracle A
+      (fun a => OracleComp.interpret (m := Id) (fun q => V q.2) (program a)) input output := by
+  obtain ⟨cV, dV, hlength⟩ := hV.polyBounded_length.exists_le
+  obtain ⟨inner, hinner, hinner_eq⟩ := hV
+  obtain ⟨c, d, hqueries⟩ := IsOraclePPTOn.query_bounds hprogram
+  let cap : Polynomial ℕ :=
+    Polynomial.C cV * (Polynomial.C c * (Polynomial.X + 1) ^ d + 1) ^ dV
+  let outer : BoundedOracleProgram input output V
+      (fun a => OracleComp.interpret (m := Id) (fun q => V q.2) (program a)) :=
+    { program
+      bound := fun a =>
+        let requests := OracleComp.queriesWith (fun q => V q.2) (program a)
+        ⟨requests.length, (requests.map fun q => q.2.length).sum,
+          (requests.map fun q => q.2.length).sum, cap.eval (input a).length⟩
+      alenCap := fun a => cap.eval (input a).length
+      isOraclePPTOn := hprogram
+      computableInPolyTime_alenCap :=
+        (ComputableInPolyTime.unary_eval cap).comp (ComputableInPolyTime.encoding_length input)
+      eval_eq := fun _ => rfl
+      respects_bound := fun a => ⟨le_rfl, fun _ hq => List.le_sum_of_mem (List.mem_map_of_mem hq),
+        le_rfl, fun q hq => by
+          have hshort : q.2.length ≤ c * ((input a).length + 1) ^ d :=
+            forall_queriesWith_of_probQueriesSatisfy (fun q => V q.2) (program a)
+              (hqueries a).2 q hq
+          simp only [cap, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
+            Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
+          exact (hlength q.2).trans (Nat.mul_le_mul_left cV
+            (Nat.pow_le_pow_left (Nat.add_le_add_right hshort 1) dV))⟩
+      alen_le_alenCap := fun _ => le_rfl }
+  let answer : BoundedOracleProgram encBits encBits (fun w => languageOracle A ((), w)) V :=
+    { program := inner
+      bound := fun w =>
+        let requests := OracleComp.queriesWith (languageOracle A) (inner w)
+        ⟨requests.length, (requests.map fun q => q.2.length).sum,
+          (requests.map fun q => q.2.length).sum, 1⟩
+      alenCap := fun _ => 1
+      isOraclePPTOn := hinner
+      computableInPolyTime_alenCap := .const 1
+      eval_eq := hinner_eq
+      respects_bound := fun _ => ⟨le_rfl, fun _ hq => List.le_sum_of_mem (List.mem_map_of_mem hq),
+        le_rfl, fun _ _ => le_rfl⟩
+      alen_le_alenCap := fun _ => le_rfl }
+  exact ⟨(outer.comp answer).program, (outer.comp answer).isOraclePPTOn,
+    (outer.comp answer).eval_eq⟩
+
+/-- The problems decidable in polynomial time when each request is answered by the word that the
+function `V` assigns to the requested word: `Cslib.Complexity.PWithOracle` with replies that are
+words rather than single bits. -/
+@[expose]
+def PWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ program : α → WordQueryComp Unit Bool,
+    IsOraclePPTOn enc encBool (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
+      ∀ a, a ∈ L ↔ OracleComp.interpret (m := Id) (fun q => V q.2) (program a) = true}
+
+/-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
+nothing beyond polynomial time relative to `A`. -/
+theorem PWithWordOracle_subset_PWithOracle {α : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    (enc : α ↪ List Bool) : PWithWordOracle V enc ⊆ PWithOracle A enc := by
+  rintro L ⟨program, hprogram, hL⟩
+  exact ⟨_, .of_wordOracle hV hprogram, hL⟩
+
+/-- The problems with verifiers decidable in polynomial time when each request is answered by the
+word that the function `V` assigns to the requested word, and polynomially long certificates:
+`Cslib.Complexity.NPWithOracle` with replies that are words rather than single bits. -/
+@[expose]
+def NPWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ (p : Polynomial ℕ) (v : α × List Bool → Bool),
+    {x | v x = true} ∈ PWithWordOracle V (encProd enc encBits) ∧ IsVerifier enc p v L}
+
+/-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
+nothing beyond nondeterministic polynomial time relative to `A`. -/
+theorem NPWithWordOracle_subset_NPWithOracle {α : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    (enc : α ↪ List Bool) : NPWithWordOracle V enc ⊆ NPWithOracle A enc := by
+  rintro L ⟨p, v, hv, hL⟩
+  obtain ⟨f, hf, h⟩ := PWithWordOracle_subset_PWithOracle hV _ hv
+  have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (h x).symm
+  exact ⟨p, v, e ▸ hf, hL⟩
 
 /-! ### `BoundedOracleReduction`: language oracle reductions with explicit call profiles -/
 
@@ -1089,6 +1184,66 @@ private theorem decide_mem_image_eq_of_decoder {β : Type} {encB : β ↪ List B
     simpa only [hcan] using encB.injective.mem_set_image (s := B) (a := D.decode w)
   · simp [hcan, show w ∉ encB '' B from fun ⟨b, _, h⟩ => hcan (h ▸ congrArg encB (D.decode_enc b))]
 
+private theorem toDecodedWordProgram_isOraclePPTOn {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) :
+    IsOraclePPTOn encBits encBits
+      (fun w => OracleComp.interpret ProbOracleComp.query
+        (if decide (encB (D.decode w) = w) then
+          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false])) := by
+  let isCan (w : List Bool) : Bool := decide (encB (D.decode w) = w)
+  let yesProg (w : List Bool) : WordQueryComp Unit (List Bool) :=
+    (fun b => [b]) <$> R₂.program (D.decode w)
+  have hsingleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
+    ComputableInPolyTime.id'.of_enc_eq fun b => (encBool_apply b).symm
+  have hyes_ppt : IsOraclePPTOn encBits encBits
+      (fun w => OracleComp.interpret ProbOracleComp.query (yesProg w)) := by
+    simpa only [yesProg, OracleComp.interpret_map] using
+      (R₂.isOraclePPTOn.preprocess D.computableInPolyTime).map hsingleton
+  have hno_ppt : IsOraclePPTOn encBits encBits
+      (fun _ : List Bool =>
+        OracleComp.interpret (spec := fun _ : Unit × List Bool => List Bool)
+          ProbOracleComp.query (pure [false])) := by
+    simpa only [OracleComp.interpret_pure] using
+      (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) [false]).isOraclePPTOn
+  exact (IsOraclePPTOn.cond (computableInPolyTime_isCan D) hyes_ppt hno_ppt).congr
+    fun w _ _ _ => by by_cases hc : isCan w = true <;> simp [isCan, yesProg, hc]
+
+private theorem toDecodedWordProgram_eval_eq {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) (w : List Bool) :
+    OracleComp.interpret (m := Id) (fun q => encodedDecisionOracle encC C q.2)
+        (if decide (encB (D.decode w) = w) then
+          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
+      encodedDecisionOracle encB B w := by
+  classical
+  have hdec := decide_mem_image_eq_of_decoder D (B := B)
+    (g := fun b => OracleComp.interpret (m := Id) (languageOracle (encC '' C)) (R₂.program b))
+    R₂.decides w
+  change OracleComp.interpret (m := Id) (languageOracle (encC '' C))
+      (if decide (encB (D.decode w) = w) then
+        (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
+    [decide (w ∈ encB '' B)]
+  rw [hdec]
+  split_ifs
+  · simp only [OracleComp.interpret_map]
+    rfl
+  · rfl
+
+private theorem toDecodedWordProgram_respects_bound {B : Set β} {C : Set γ}
+    (D : Decoder encB) (R₂ : BoundedOracleReduction encB encC B C) (w : List Bool) :
+    (if decide (encB (D.decode w) = w) then
+      { R₂.bound (D.decode w) with alen := 1 } else OracleCallBound.zero).Respects
+      (encodedDecisionOracle encC C)
+      (if decide (encB (D.decode w) = w) then
+        (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) := by
+  by_cases hc : decide (encB (D.decode w) = w) = true
+  · simp only [hc, ↓reduceIte]
+    have ⟨hqc, hql, htql, _⟩ := (OracleCallBound.respects_map (encodedDecisionOracle encC C)
+      (fun b => [b]) (R₂.program (D.decode w)) (R₂.bound (D.decode w))).mpr
+      (R₂.respects_bound (D.decode w))
+    exact ⟨hqc, hql, htql, fun _ _ => by simp only [length_encodedDecisionOracle, le_refl]⟩
+  · simp only [Bool.eq_false_iff.mpr hc, Bool.false_eq_true, ↓reduceIte]
+    exact OracleCallBound.respects_pure _ _ _
+
 /-- Lift a typed `BoundedOracleReduction encB encC B C` to a word-level `BoundedOracleProgram`
 answering `encodedDecisionOracle encB B` via a total polynomial-time `D : Decoder encB`:
 non-canonical words (`encB (D.decode w) ≠ w`) are rejected in `0` queries, while canonical
@@ -1103,47 +1258,10 @@ noncomputable def toDecodedWordProgram {B : Set β} {C : Set γ}
   bound w := if decide (encB (D.decode w) = w) then
     { R₂.bound (D.decode w) with alen := 1 } else OracleCallBound.zero
   alenCap _ := 1
-  isOraclePPTOn := by
-    let isCan (w : List Bool) : Bool := decide (encB (D.decode w) = w)
-    let yesProg (w : List Bool) : WordQueryComp Unit (List Bool) :=
-      (fun b => [b]) <$> R₂.program (D.decode w)
-    have hsingleton : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
-      ComputableInPolyTime.id'.of_enc_eq fun b => (encBool_apply b).symm
-    have hyes_ppt : IsOraclePPTOn encBits encBits
-        (fun w => OracleComp.interpret ProbOracleComp.query (yesProg w)) := by
-      simpa only [yesProg, OracleComp.interpret_map] using
-        (R₂.isOraclePPTOn.preprocess D.computableInPolyTime).map hsingleton
-    have hno_ppt : IsOraclePPTOn encBits encBits
-        (fun _ : List Bool =>
-          OracleComp.interpret (spec := fun _ : Unit × List Bool => List Bool)
-            ProbOracleComp.query (pure [false])) := by
-      simpa only [OracleComp.interpret_pure] using
-        (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) [false]).isOraclePPTOn
-    exact (IsOraclePPTOn.cond (computableInPolyTime_isCan D) hyes_ppt hno_ppt).congr
-      fun w _ _ _ => by by_cases hc : isCan w = true <;> simp [isCan, yesProg, hc]
+  isOraclePPTOn := by exact toDecodedWordProgram_isOraclePPTOn D R₂
   computableInPolyTime_alenCap := .const 1
-  eval_eq w := by
-    classical
-    have hdec := decide_mem_image_eq_of_decoder D (B := B)
-      (g := fun b => OracleComp.interpret (m := Id) (languageOracle (encC '' C)) (R₂.program b))
-      R₂.decides w
-    change OracleComp.interpret (m := Id) (languageOracle (encC '' C))
-        (if decide (encB (D.decode w) = w) then
-          (fun b => [b]) <$> R₂.program (D.decode w) else pure [false]) =
-      [decide (w ∈ encB '' B)]
-    rw [hdec]
-    split_ifs
-    · simp only [OracleComp.interpret_map]; rfl
-    · rfl
-  respects_bound w := by
-    by_cases hc : decide (encB (D.decode w) = w) = true
-    · simp only [hc, ↓reduceIte]
-      have ⟨hqc, hql, htql, _⟩ := (OracleCallBound.respects_map (encodedDecisionOracle encC C)
-        (fun b => [b]) (R₂.program (D.decode w)) (R₂.bound (D.decode w))).mpr
-        (R₂.respects_bound (D.decode w))
-      exact ⟨hqc, hql, htql, fun _ _ => by simp only [length_encodedDecisionOracle, le_refl]⟩
-    · simp only [Bool.eq_false_iff.mpr hc, Bool.false_eq_true, ↓reduceIte]
-      exact OracleCallBound.respects_pure _ _ _
+  eval_eq w := by exact toDecodedWordProgram_eval_eq D R₂ w
+  respects_bound w := by exact toDecodedWordProgram_respects_bound D R₂ w
   alen_le_alenCap w := by split_ifs <;> simp [OracleCallBound.zero]
 
 /-- **Transitivity (`transDecoded`) across any typed intermediate language `(B, encB)` equipped

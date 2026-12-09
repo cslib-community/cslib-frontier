@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BranchingProgramDeterminant
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Specialization matrices, branching programs and projections of the determinant
@@ -77,17 +78,6 @@ universe u
 
 variable {K : Type u} [CommRing K] {m : ℕ} {σ : Type*}
 
-/-- Applying a projection `ρ` to `(genericMatrix K m).det` gives the determinant of the specialized
-matrix. -/
-private theorem projection_det_genericMatrix (ρ : Fin (m * m) → σ ⊕ K) :
-    projection ρ (genericMatrix K m).det =
-      (Matrix.of fun i j : Fin m =>
-        Sum.elim X (fun a => C a) (ρ (finProdFinEquiv (i, j)))).det := by
-  rw [AlgHom.map_det]
-  exact congrArg Matrix.det (Matrix.ext fun i j => by
-    simp only [AlgHom.mapMatrix_apply, genericMatrix, Matrix.map_apply, Matrix.of_apply,
-      projection_X])
-
 namespace IsSubstMatrix
 
 /-- The determinant of a square specialization matrix indexed by `α` is a projection of the
@@ -95,15 +85,10 @@ namespace IsSubstMatrix
 theorem isProjection_det {α : Type*} [Fintype α] [DecidableEq α]
     {M : Matrix α α (MvPolynomial σ K)} (hM : IsSubstMatrix M) :
     IsProjection M.det (genericMatrix K (Fintype.card α)).det := by
-  choose ρ hρ using hM
-  let e := (Fintype.equivFin α).symm
-  refine ⟨fun idx =>
-    let pq := finProdFinEquiv.symm idx
-    ρ (e pq.1) (e pq.2), ?_⟩
-  rw [projection_det_genericMatrix, ← Matrix.det_submatrix_equiv_self e M]
-  exact congrArg Matrix.det (Matrix.ext fun i j => by
-    simpa only [Matrix.of_apply, Matrix.submatrix_apply, Equiv.symm_apply_apply] using
-      hρ (e i) (e j))
+  obtain ⟨ρ, hρ⟩ := hM.exists_projection_map_genericMatrix
+  exact ⟨ρ, by
+    rw [AlgHom.map_det, ← Matrix.det_submatrix_equiv_self (Fintype.equivFin α).symm M, ← hρ]
+    rfl⟩
 
 end IsSubstMatrix
 
@@ -111,14 +96,12 @@ end IsSubstMatrix
 determinant of an `m × m` specialization matrix. -/
 theorem isProjection_det_iff_exists_isSubstMatrix {P : MvPolynomial σ K} {m : ℕ} :
     IsProjection P (genericMatrix K m).det ↔
-      ∃ M : Matrix (Fin m) (Fin m) (MvPolynomial σ K), IsSubstMatrix M ∧ M.det = P := by
-  refine ⟨fun ⟨ρ, hρ⟩ =>
-    ⟨Matrix.of fun i j => Sum.elim X (fun a => C a) (ρ (finProdFinEquiv (i, j))),
-      fun i j => ⟨ρ (finProdFinEquiv (i, j)), rfl⟩,
-      (projection_det_genericMatrix ρ).symm.trans hρ⟩, ?_⟩
-  rintro ⟨_, hM, rfl⟩
-  have h := hM.isProjection_det
-  rwa [Fintype.card_fin] at h
+      ∃ M : Matrix (Fin m) (Fin m) (MvPolynomial σ K), IsSubstMatrix M ∧ M.det = P :=
+  ⟨fun ⟨ρ, hρ⟩ => ⟨_, .map_projection_genericMatrix ρ, by rw [← hρ, AlgHom.map_det]; rfl⟩,
+    fun ⟨_, hM, hP⟩ => by
+      subst hP
+      have h := hM.isProjection_det
+      rwa [Fintype.card_fin] at h⟩
 
 /-- **Multiplicative closure of determinant projections**: if `P` is a projection of the `m × m`
 generic determinant and `Q` is a projection of the `k × k` generic determinant, then `P * Q` is a
@@ -150,6 +133,15 @@ def IsSubstABP (k : ℕ) (P : MvPolynomial σ K) : Prop :=
     (q : Fin (k + 2) → MvPolynomial σ K),
     IsSubstMatrix N ∧ (∀ i j, j ≤ i → N i j = 0) ∧
       q = Pi.single 0 1 + q ᵥ* N ∧ q (Fin.last (k + 1)) = P
+
+/-- Unfolding characterization of `IsSubstABP`. -/
+theorem isSubstABP_iff {k : ℕ} {P : MvPolynomial σ K} :
+    IsSubstABP k P ↔
+      ∃ (N : Matrix (Fin (k + 2)) (Fin (k + 2)) (MvPolynomial σ K))
+        (q : Fin (k + 2) → MvPolynomial σ K),
+        IsSubstMatrix N ∧ (∀ i j, j ≤ i → N i j = 0) ∧
+          q = Pi.single 0 1 + q ᵥ* N ∧ q (Fin.last (k + 1)) = P := by
+  rfl
 
 namespace IsSubstABP
 
@@ -213,12 +205,9 @@ private theorem abpCombine_eq_zero_of_le {R : Type*} [Zero R] {k₁ k₂ : ℕ}
     Fin.val_cast] at hji
   rcases x with a | b <;> rcases y with a' | b'
   · exact hN₁ a a' (by simpa using hji)
-  · simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
-      Fin.val_natAdd] at hji
-    omega
+  · fin_index [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
   · rfl
-  · exact hN₂ b.succ b'.succ (Fin.le_iff_val_le_val.mpr (by
-      simp only [finSumFinEquiv_apply_right, Fin.val_natAdd, Fin.val_succ] at hji ⊢; omega))
+  · exact hN₂ b.succ b'.succ (by fin_index [finSumFinEquiv_apply_right])
 
 private theorem pathSum_abpCombine {R : Type*} [CommRing R] {k₁ k₂ : ℕ}
     {N₁ : Matrix (Fin (k₁ + 2)) (Fin (k₁ + 2)) R}

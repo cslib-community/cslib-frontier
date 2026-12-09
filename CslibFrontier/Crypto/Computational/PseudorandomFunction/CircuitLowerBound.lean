@@ -10,23 +10,20 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CriticalPath
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Circuit.InnerSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Probability.PMF.Finiteness
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Unconditional `2n - 2` `B₂`-circuit size lower bound for pseudorandom functions
@@ -91,20 +88,26 @@ output bit of a word-valued PRF and then to circuits computing all its output bi
 ## Main results
 
 * `Cslib.Crypto.isOraclePPT_firstBitDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_firstBitDistinguisher`,
   `Cslib.Crypto.booleanPRFRealGame_prfFirstBitEnsemble_eq`,
   `Cslib.Crypto.booleanPRFIdealGame_eq_prfIdealGame`,
   `Cslib.Crypto.PseudorandomFunction.booleanPRF`: a word-valued `PseudorandomFunction` induces a
   `BooleanPRF` on its first output bit.
 * `Cslib.Crypto.isOraclePPT_isolatedVarDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_isolatedVarDistinguisher`,
   `Cslib.Crypto.succProbability_isolatedVarDistinguisher_of_hasIsolatedVar`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_isolatedVarDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_isolatedVarDistinguisher`: Lemma 7.3.
 * `Cslib.Crypto.isOraclePPT_criticalPathDistinguisher`,
+  `Cslib.Crypto.isQueryBounded_criticalPathDistinguisher`,
   `Cslib.Crypto.succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath`,
   `Cslib.Crypto.succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le`,
   `Cslib.Crypto.negligible_booleanPRFIdealGame_criticalPathDistinguisher`: Lemma 7.2.
-* `Cslib.Crypto.BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`:
-  the eventual worst-case gate lower bound of [FanLiYang2022, Theorem 7.5].
+* `Cslib.Crypto.prob_complexity_lt_two_mul_sub_two_le_advantage_ideal`,
+  `Cslib.Crypto.exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one`,
+  `Cslib.Crypto.BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity`:
+  the finite-`n` decomposition and eventual worst-case gate lower bound of
+  [FanLiYang2022, Theorem 7.5].
 * `Cslib.Crypto.BooleanPRF.negligible_complexity_lt_two_mul_sub_two`: the probability of sampling
   a function below this bound is negligible.
 * `Cslib.Crypto.PseudorandomFunction.negligible_complexity_restriction_lt_two_mul_sub_two`,
@@ -190,12 +193,19 @@ private theorem interpret_firstBitDistinguisher (oracle : Unit × List Bool → 
 theorem isOraclePPT_firstBitDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (firstBitDistinguisher adversary) :=
-  (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (handler := fun _ => firstBitQuery) (prepare := id) (resources := fun _ _ => 1)
-    ComputableInPolyTime.id' (by ppt [firstBitQuery]) (ComputableInPolyTime.const 1)
-    fun _ _ _ hreply => by
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-      exact List.length_take_le _ _).isOraclePPT
+  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    (handler := fun _ => firstBitQuery) (prepare := id)
+    ComputableInPolyTime.id' (by realize_ppt [firstBitQuery])).isOraclePPT
+
+/-- Truncating every oracle reply to `1` bit preserves external query budgets. -/
+theorem isQueryBounded_firstBitDistinguisher {adversary : OracleDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hadversary : (adversary n aux).IsQueryBounded q) :
+    (firstBitDistinguisher adversary n aux).IsQueryBounded q := by
+  refine hadversary.interpret fun q => ?_
+  rcases q with k | _
+  · exact ProbOracleComp.IsQueryBounded.sample _
+  · simpa only [OracleComp.sumHandler, firstBitQuery, ProbOracleComp.IsQueryBounded,
+      OracleComp.isCostBounded_map_iff, Sum.elim_inr] using ProbOracleComp.IsQueryBounded.query _
 
 private theorem evalBooleanOracle_eq_run_firstBit (adversary : OracleDistinguisher) {n : ℕ}
     {f : BooleanFunction n} (oracle : List Bool → List Bool)
@@ -360,9 +370,8 @@ private theorem ofList_spliceOne_injective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) 
     Function.Injective fun p : Fin n × Bool =>
       BitString.ofList n (spliceOne n x.val p.1.val p.2) := by
   rintro ⟨t₁, b₁⟩ ⟨t₂, b₂⟩ h
-  have hlist := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (length_spliceOne (by omega) _ _ _),
-    BitString.ofFn_ofList (length_spliceOne (by omega) _ _ _)] at hlist
+  have hlist := BitString.ofList_injOn n (length_spliceOne (by omega) x.val t₁.val b₁)
+    (length_spliceOne (by omega) x.val t₂.val b₂) h
   dsimp only [spliceOne] at hlist
   have hxle : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 1) t).length := by
     intro t
@@ -411,9 +420,8 @@ private theorem ofList_spliceTwo_injective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n
     Function.Injective fun p : Fin n × Bool × Bool =>
       BitString.ofList n (spliceTwo n x.val y.val p.1.val p.2.1 p.2.2) := by
   rintro ⟨t₁, bx₁, by₁⟩ ⟨t₂, bx₂, by₂⟩ h
-  have hlist := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (length_spliceTwo (by omega) _ _ _ _ _),
-    BitString.ofFn_ofList (length_spliceTwo (by omega) _ _ _ _ _)] at hlist
+  have hlist := BitString.ofList_injOn n (length_spliceTwo (by omega) x.val y.val t₁.val bx₁ by₁)
+    (length_spliceTwo (by omega) x.val y.val t₂.val bx₂ by₂) h
   have hlowLen : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 2) t).length := fun t => by
     simp only [BitString.length_lowBits]; have : x.val < y.val := hxy; omega
   have hmidLen : ∀ t b, y.val ≤ (insertBitAt (BitString.lowBits (n - 2) t) x.val b).length :=
@@ -424,52 +432,16 @@ private theorem ofList_spliceTwo_injective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n
   exact Prod.ext (Fin.ext (BitString.lowBits_injective_of_lt
     (t₁.isLt.trans_le hpow) (t₂.isLt.trans_le hpow) hlow)) rfl
 
-/-! ### Polynomial-time certificates and uniform finite-probability helpers -/
-
-private theorem bitsLowUnary {α : Type} {input : α ↪ List Bool} {width value : α → ℕ}
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hvalue : ComputableInPolyTime value input encUnary) :
-    ComputableInPolyTime (fun a => BitString.lowBits (width a) (value a)) input encBits :=
-  ComputableInPolyTime.bitsLow hwidth (ComputableInPolyTime.unary_to_binary.comp' hvalue)
-
-private theorem insertBitAt_poly {α : Type} {input : α ↪ List Bool}
-    {w : α → List Bool} {i : α → ℕ} {b : α → Bool}
-    (hw : ComputableInPolyTime w input encBits)
-    (hi : ComputableInPolyTime i input encUnary)
-    (hb : ComputableInPolyTime b input encBool) :
-    ComputableInPolyTime (fun a => insertBitAt (w a) (i a) (b a)) input encBits :=
-  ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsTakeWithInput hw hi)
-    (ComputableInPolyTime.bitsCons hb
-      (ComputableInPolyTime.bitsDropWithInput hw hi))
-
-private theorem spliceOne_poly {α : Type} {input : α ↪ List Bool}
-    {n x t : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encUnary)
-    (ht : ComputableInPolyTime t input encUnary) (b : Bool) :
-    ComputableInPolyTime (fun a => spliceOne (n a) (x a) (t a) b) input encBits :=
-  insertBitAt_poly (bitsLowUnary (hn.unary_sub' (.const 1)) ht) hx (.const b)
-
-private theorem spliceTwo_poly {α : Type} {input : α ↪ List Bool}
-    {n x y t : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encUnary)
-    (hy : ComputableInPolyTime y input encUnary)
-    (ht : ComputableInPolyTime t input encUnary) (bx by_ : Bool) :
-    ComputableInPolyTime (fun a => spliceTwo (n a) (x a) (y a) (t a) bx by_) input encBits :=
-  insertBitAt_poly
-    (insertBitAt_poly (bitsLowUnary (hn.unary_sub' (.const 2)) ht) hx (.const bx))
-    hy (.const by_)
+/-! ### Uniform finite-probability helpers -/
 
 private theorem uniformOfFintype_exists_le {α ι : Type*} [Fintype α] [Nonempty α] [Fintype ι]
     (P : ι → α → Bool) [DecidablePred fun a => ∃ i, P i a = true] :
     ((PMF.uniformOfFintype α).map (fun a => decide (∃ i, P i a = true)) true).toNNReal ≤
       ∑ i : ι, ((PMF.uniformOfFintype α).map (fun a => P i a) true).toNNReal := by
-  have h := ENNReal.toNNReal_mono (by finiteness)
-    (PMF.map_true_le_sum (PMF.uniformOfFintype α) Finset.univ
-      (E := fun a => decide (∃ i, P i a = true)) (F := P) fun a _ ha => by
-        obtain ⟨i, hi⟩ := of_decide_eq_true ha
-        exact ⟨i, Finset.mem_univ i, hi⟩)
-  rwa [ENNReal.toNNReal_sum fun i _ => PMF.apply_ne_top _ _] at h
+  ennreal_to_nnreal using PMF.map_true_le_sum (PMF.uniformOfFintype α) Finset.univ
+    (E := fun a => decide (∃ i, P i a = true)) (F := P) fun a _ ha => by
+      obtain ⟨i, hi⟩ := of_decide_eq_true ha
+      exact ⟨i, Finset.mem_univ i, hi⟩
 
 private theorem uniformOfFintype_hom_forall_fin_eq {α β : Type*} [AddGroup α] [Fintype α]
     [AddGroup β] [Fintype β] {n : ℕ} (hom : α →+ Fin n → β)
@@ -525,45 +497,33 @@ def isolatedVarDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_isoQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => isoQueries p.1)
-      (encProd encUnary encBits) (encList encBits) := by
-  let E0 := encProd encUnary encBits
-  let E1 := encProd E0 encUnary
-  let hn0 := ComputableInPolyTime.fst encUnary encBits
-  let hn1 := (ComputableInPolyTime.fst E0 encUnary).fst'
-  let hp2 := ComputableInPolyTime.fst E1 encUnary
-  exact ComputableInPolyTime.flatMapWithInput hn0.unary_range'
-    (ComputableInPolyTime.flatMapWithInput hn1.unary_range'
-      ((spliceOne_poly hp2.fst'.fst' hp2.snd' (ComputableInPolyTime.snd E1 encUnary) false).cons'
-        ((spliceOne_poly hp2.fst'.fst' hp2.snd' (ComputableInPolyTime.snd E1 encUnary) true).cons'
-          (.const []))))
-
-private theorem computableInPolyTime_rowEq2 :
-    ComputableInPolyTime (fun p : List Bool × ℕ => rowEq2 p.1 p.2)
-      (encProd encBits encUnary) encBool :=
-  let hrow := ComputableInPolyTime.bitsRowWithInput (.const 2)
-    (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
-  (ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).beq
-    (ComputableInPolyTime.bitsGetDWithInput hrow (.const 1) false)
+      (encProd encUnary encBits) (encList encBits) :=
+  ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+    (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+      (by realize_ppt [spliceOne, insertBitAt]))
 
 private theorem computableInPolyTime_checkIsoAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkIsoAnswers p.1.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBool := by
-  let E0 := encProd (encProd encUnary encBits) encBits
-  let hp1 := ComputableInPolyTime.fst E0 encUnary
-  let hn1 := hp1.fst'.fst'
-  exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
-    (ComputableInPolyTime.allWithEncoding computableInPolyTime_rowEq2
-      (ComputableInPolyTime.bitsRowWithInput
-        ((ComputableInPolyTime.const 2).unary_mul' hn1)
-        (ComputableInPolyTime.snd E0 encUnary) hp1.snd')
-      hn1.unary_range')
+  realize_ppt [checkIsoAnswers, rowEq2]
 
 /-- `isolatedVarDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_isolatedVarDistinguisher : IsOraclePPT encBool isolatedVarDistinguisher := by
-  have hq := computableInPolyTime_isoQueries
-  have hc := computableInPolyTime_checkIsoAnswers
-  ppt [isolatedVarDistinguisher]
+  have _ := computableInPolyTime_isoQueries
+  have _ := computableInPolyTime_checkIsoAnswers
+  realize_ppt [isolatedVarDistinguisher]
+
+private theorem length_isoQueries (n : ℕ) : (isoQueries n).length = 2 * n ^ 2 := by
+  simp only [isoQueries, List.length_flatMap, List.map_const', List.length_range,
+    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
+  ring
+
+/-- `isolatedVarDistinguisher` makes at most `2 * n ^ 2` external oracle queries on every run. -/
+theorem isQueryBounded_isolatedVarDistinguisher (n : ℕ) (aux : List Bool) :
+    (isolatedVarDistinguisher n aux).IsQueryBounded (2 * n ^ 2) := by
+  simpa only [isolatedVarDistinguisher, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff, length_isoQueries] using
+    KabanetsCai.isQueryBounded_queryTable (isoQueries n)
 
 private theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle isolatedVarDistinguisher n f =
@@ -755,72 +715,34 @@ def criticalPathDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_critQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => critQueries p.1)
-      (encProd encUnary encBits) (encList encBits) := by
-  let E0 := encProd encUnary encBits
-  let E1 := encProd E0 encUnary
-  let E2 := encProd E1 encUnary
-  let hp3 := ComputableInPolyTime.fst E2 encUnary
-  have hs (bx by_ : Bool) := spliceTwo_poly hp3.fst'.fst'.fst' hp3.fst'.snd' hp3.snd'
-    (ComputableInPolyTime.snd E2 encUnary) bx by_
-  exact ComputableInPolyTime.flatMapWithInput
-    (ComputableInPolyTime.fst encUnary encBits).unary_range'
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.fst E0 encUnary).fst'.unary_range'
-      (ComputableInPolyTime.flatMapWithInput
-        (ComputableInPolyTime.fst E1 encUnary).fst'.fst'.unary_range'
-        ((hs false false).cons' ((hs true false).cons'
-          ((hs false true).cons' ((hs true true).cons' (ComputableInPolyTime.const [])))))))
-
-private theorem computableInPolyTime_rowQuadTest (f : QuadBool → Bool) :
-    ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        f ((BitString.listRow 4 p.2 p.1).getD 0 false,
-           (BitString.listRow 4 p.2 p.1).getD 1 false,
-           (BitString.listRow 4 p.2 p.1).getD 2 false,
-           (BitString.listRow 4 p.2 p.1).getD 3 false))
-      (encProd encBits encUnary) encBool := by
-  have hrow := ComputableInPolyTime.bitsRowWithInput (.const 4)
-    (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
-  have h := (ComputableInPolyTime.of_finite
-    (encIn := encProd encBool (encProd encBool (encProd encBool encBool)))
-    (encOut := encBool) f).comp'
-    ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).prod
-      ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 1) false).prod
-        ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 2) false).prod
-          (ComputableInPolyTime.bitsGetDWithInput hrow (.const 3) false))))
-  exact h
+      (encProd encUnary encBits) (encList encBits) :=
+  ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+    (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+      (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+        (by realize_ppt [spliceTwo, insertBitAt])))
 
 private theorem computableInPolyTime_checkCritAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkCritAnswers p.1.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBool := by
-  let E0 := encProd (encProd encUnary encBits) encBits
-  let E1 := encProd E0 encUnary
-  let hp2 := ComputableInPolyTime.fst E1 encUnary
-  let hn2 := hp2.fst'.fst'.fst'
-  let hy2 := ComputableInPolyTime.snd E1 encUnary
-  have h4n2 := (ComputableInPolyTime.const 4).unary_mul' hn2
-  have hrxy2 := ComputableInPolyTime.bitsRowWithInput h4n2 hy2
-    (ComputableInPolyTime.bitsRowWithInput (hn2.unary_mul' h4n2) hp2.snd' hp2.fst'.snd')
-  have hbody := (ComputableInPolyTime.of_finite
-    (encIn := encProd encBool (encProd encBool encBool))
-    (encOut := encBool)
-    (fun b : Bool × Bool × Bool => b.1 && (b.2.1 || b.2.2))).comp'
-    ((hp2.snd'.unary_lt' hy2).prod
-      ((ComputableInPolyTime.allWithEncoding
-          (computableInPolyTime_rowQuadTest fun q => !isAnd4 q.1 q.2.1 q.2.2.1 q.2.2.2)
-          hrxy2 hn2.unary_range').prod
-        (ComputableInPolyTime.allWithEncoding
-          (computableInPolyTime_rowQuadTest fun q => !isXor4 q.1 q.2.1 q.2.2.1 q.2.2.2)
-          hrxy2 hn2.unary_range')))
-  exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
-    (ComputableInPolyTime.anyWithInput
-      (ComputableInPolyTime.fst E0 encUnary).fst'.fst'.unary_range' hbody)
+  realize_ppt [checkCritAnswers, rowNotAnd4, rowNotXor4, isAnd4, isXor4]
 
 /-- `criticalPathDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_criticalPathDistinguisher : IsOraclePPT encBool criticalPathDistinguisher := by
-  have hq := computableInPolyTime_critQueries
-  have hc := computableInPolyTime_checkCritAnswers
-  ppt [criticalPathDistinguisher]
+  have _ := computableInPolyTime_critQueries
+  have _ := computableInPolyTime_checkCritAnswers
+  realize_ppt [criticalPathDistinguisher]
+
+private theorem length_critQueries (n : ℕ) : (critQueries n).length = 4 * n ^ 3 := by
+  simp only [critQueries, List.length_flatMap, List.map_const', List.length_range,
+    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
+  ring
+
+/-- `criticalPathDistinguisher` makes at most `4 * n ^ 3` external oracle queries on every run. -/
+theorem isQueryBounded_criticalPathDistinguisher (n : ℕ) (aux : List Bool) :
+    (criticalPathDistinguisher n aux).IsQueryBounded (4 * n ^ 3) := by
+  simpa only [criticalPathDistinguisher, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff, length_critQueries] using
+    KabanetsCai.isQueryBounded_queryTable (critQueries n)
 
 private theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFunction n) :
     evalBooleanOracle criticalPathDistinguisher n f =
@@ -1009,21 +931,11 @@ theorem negligible_booleanPRFIdealGame_criticalPathDistinguisher :
 
 /-! ### Theorem 7.5: `2n - 2` `B₂`-circuit lower bound for PRFs -/
 
-private theorem succProbability_le_advantage_add (g₁ g₂ : Game) :
-    Game.succProbability g₁ ≤ Game.advantage g₁ g₂ + Game.succProbability g₂ := by
-  simpa only [Game.advantage_pure_false] using Game.advantage_triangle g₁ g₂ (PMF.pure false)
-
-private theorem evalBooleanOracle_true_eq_one {d : OracleDistinguisher} {n : ℕ}
-    {f : BooleanFunction n} (h : Game.succProbability (evalBooleanOracle d n f) = 1) :
-    evalBooleanOracle d n f true = 1 := by
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_one] using congrArg (fun x : ℝ≥0 => (x : ℝ≥0∞)) h
-
 private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n)
     {f : BooleanFunction n}
     (hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2) :
-    1 ≤ evalBooleanOracle isolatedVarDistinguisher n f true +
-      evalBooleanOracle criticalPathDistinguisher n f true := by
+    1 ≤ Game.succProbability (evalBooleanOracle isolatedVarDistinguisher n f) +
+      Game.succProbability (evalBooleanOracle criticalPathDistinguisher n f) := by
   obtain ⟨C₀, hC₀comp, hC₀size⟩ :=
     exists_computes_size_eq_complexity (I := fullInterpretation (k := 2)) (f := single f)
   obtain ⟨C, hCnoDead, hCsize, hCeval, -⟩ := C₀.exists_noDeadGates
@@ -1032,19 +944,56 @@ private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n
     exact fun z => (congrFun (hCeval fullInterpretation z) 0).trans
       (Circuit.computes_single_iff.mp hC₀comp z)
   by_cases hiso : C.HasIsolatedVar
-  · rw [evalBooleanOracle_true_eq_one
-      (succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega : 1 ≤ n)
-        hCcomp hiso)]
+  · rw [succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega : 1 ≤ n) hCcomp hiso]
     exact le_self_add
   · have hnotDisj :
         ¬ Pairwise fun x y =>
           Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset := fun hdisj => by
       have := C.two_mul_sub_two_mul_le_size C.fanInAtMost_fullSignature hCnoDead hiso hdisj
       omega
-    rw [evalBooleanOracle_true_eq_one
-      (succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
-        hn hCcomp hCnoDead hnotDisj)]
+    rw [succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
+      hn hCcomp hCnoDead hnotDisj]
     exact le_add_self
+
+/-- Finite-`n` advantage decomposition of the `2 * n - 2` `B₂`-circuit failure probability
+(`2 ≤ n`), before substituting explicit random-function bounds for `isolatedVarDistinguisher`
+and `criticalPathDistinguisher`. -/
+theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
+    (D : ∀ n, PMF (BooleanFunction n)) {n : ℕ} (hn : 2 ≤ n) :
+    ((PMF.map
+          (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+          (D n))
+        true).toNNReal ≤
+      Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
+          (booleanPRFIdealGame isolatedVarDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
+          (booleanPRFIdealGame criticalPathDistinguisher n) +
+        (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
+          Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n)) := by
+  refine (Game.succProbability_bind_le_add_on_support (D n)
+    (g₁ := evalBooleanOracle isolatedVarDistinguisher n)
+    (g₂ := evalBooleanOracle criticalPathDistinguisher n) fun f _ => ?_).trans ?_
+  · by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
+    · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability, PMF.pure_apply_self,
+        ENNReal.toNNReal_one] using lt_two_mul_sub_two_distinguishers_ge_one hn hlt
+    · simp only [Function.comp_apply, hlt, decide_false, Game.succProbability, PMF.pure_apply,
+        Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
+  have h1 := Game.succProbability_le_add_of_advantage_le
+    (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
+    (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl
+  have h2 := Game.succProbability_le_add_of_advantage_le
+    (g₀ := booleanPRFRealGame D criticalPathDistinguisher n)
+    (g₁ := booleanPRFIdealGame criticalPathDistinguisher n) le_rfl
+  calc
+    Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
+        Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) ≤
+      (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
+          (booleanPRFIdealGame isolatedVarDistinguisher n)) +
+      (Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n) +
+        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
+          (booleanPRFIdealGame criticalPathDistinguisher n)) := add_le_add h1 h2
+    _ = _ := by rw [add_add_add_comm, add_comm]
 
 /-- Distributional strengthening of [FanLiYang2022, Theorem 7.5]. For every Boolean PRF
 ensemble, the probability of sampling a function with `B₂`-circuit complexity strictly below
@@ -1055,38 +1004,30 @@ theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (Boo
       ((D n).map (fun f =>
         decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
         true).toNNReal) := by
-  have hbound : Negligible (fun n =>
-      (Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
-          (booleanPRFIdealGame isolatedVarDistinguisher n) +
-        Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n)) +
-      (Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
-          (booleanPRFIdealGame criticalPathDistinguisher n) +
-        Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n))) :=
-    ((hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher).add
-      negligible_booleanPRFIdealGame_isolatedVarDistinguisher).add
-      ((hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher).add
-        negligible_booleanPRFIdealGame_criticalPathDistinguisher)
-  refine negligible_of_eventually_le hbound ?_
-  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
-  refine le_trans ?_ (add_le_add
-    (succProbability_le_advantage_add (booleanPRFRealGame D isolatedVarDistinguisher n)
-      (booleanPRFIdealGame isolatedVarDistinguisher n))
-    (succProbability_le_advantage_add (booleanPRFRealGame D criticalPathDistinguisher n)
-      (booleanPRFIdealGame criticalPathDistinguisher n)))
-  have htsum :
-      ((D n).map (fun f =>
-        decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) true ≤
-      booleanPRFRealGame D isolatedVarDistinguisher n true +
-        booleanPRFRealGame D criticalPathDistinguisher n true := by
-    refine PMF.bind_apply_le_add_on_support (D n) true fun f _ => ?_
-    by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
-    · simpa only [Function.comp_apply, hlt, decide_true, PMF.pure_apply_self] using
-        lt_two_mul_sub_two_distinguishers_ge_one hn hlt
-    · simp only [Function.comp_apply, hlt, decide_false, PMF.pure_apply, Bool.true_eq_false,
-        ↓reduceIte, zero_le]
-  simpa only [Game.succProbability,
-    ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using
-    ENNReal.toNNReal_mono (by finiteness) htsum
+  have _ := hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher
+  have _ := hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher
+  have _ := negligible_booleanPRFIdealGame_isolatedVarDistinguisher
+  have _ := negligible_booleanPRFIdealGame_criticalPathDistinguisher
+  negligible eventually (Filter.eventually_ge_atTop 2).mono fun _ hn =>
+    prob_complexity_lt_two_mul_sub_two_le_advantage_ideal D hn
+
+/-- If the probability that `D n` draws a function of `B₂`-complexity strictly below `2 * n - 2` is
+strictly less than `1`, then `(D n).support` contains a function needing at least `2 * n - 2`
+gates. -/
+theorem exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one
+    {D : ∀ n, PMF (BooleanFunction n)} {n : ℕ}
+    (hlt : ((PMF.map
+      (fun f => decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
+      (D n)) true).toNNReal < 1) :
+    ∃ f ∈ (D n).support,
+      2 * n - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) := by
+  by_contra! hall
+  have hmap : ((D n).map (fun f =>
+      decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
+      PMF.pure true :=
+    Probability.PMF.map_eq_pure_iff.mpr fun f hf => decide_eq_true (hall f hf)
+  rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one] at hlt
+  exact lt_irrefl 1 hlt
 
 /-- The worst-case lower bound of [FanLiYang2022, §7.1, Theorem 7.5, p. 41]. For every
 `BooleanPRF D` and all sufficiently large `n`, a function in the support of `D n` needs at least
@@ -1101,16 +1042,9 @@ theorem BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity
   have hev := hnegl.eventually_le_inv_polynomial (p := fun _ => 2)
     (PolynomiallyBounded.const 2) (fun _ => by omega)
   filter_upwards [hev] with n hn
-  by_contra hall
-  push Not at hall
-  have hmap : ((D n).map (fun f =>
-      decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
-      PMF.pure true := by
-    rw [← _root_.PMF.bind_pure_comp, ← PMF.bind_const (D n) (PMF.pure true)]
-    refine PMF.bind_congr_on_support _ _ _ fun f hf => ?_
-    simp only [Function.comp_apply, hall f hf, decide_true]
-  rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one] at hn
-  norm_num at hn
+  refine exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one ?_
+  rw [← NNReal.coe_lt_coe]
+  exact hn.trans_lt (by norm_num)
 
 /-- For a uniform key of a word-valued PRF, the probability that its first output bit is
 computable with fewer than `2 * n - 2` gates is negligible. -/

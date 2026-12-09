@@ -8,13 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time association-list lookup
+# Polynomial-time list lookup and binary-indexed update
 
-Provides `Turing.MultiTapeTM.ComputableInPolyTime.listLookup`, certifying `List.lookup` on a
-computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+Provides:
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and `.listLookup_with`: `List.lookup` on a
+  computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary`, `.listGetElem?_binary_with`,
+  `.listSet_binary`, and `.listSet_binary_with`: clamped binary-indexed optional lookup (`l[i]?`)
+  and update (`l.set i x`) on framed lists.
+* `Turing.MultiTapeTM.length_encList_set_eq`: exact encoded-length balance when replacing a valid
+  entry of a framed list.
 -/
 
 public section
@@ -27,7 +38,7 @@ computable whenever equality of keys is decided via an injective encoding `encK`
 theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) (encV : V ↪ List Bool) :
     ComputableInPolyTime (fun p : K × List (K × V) => p.2.lookup p.1)
-      (encPair encK (encList (encPair encK encV))) (encOption encV) := by
+      (encProd encK (encList (encProd encK encV))) (encSilentOption encV) := by
   have heq : (fun p : K × List (K × V) => p.2.lookup p.1) =
       fun p : K × List (K × V) => (p.2.find? fun e => e.1 == p.1).map Prod.snd := by
     funext ⟨k, l⟩
@@ -42,7 +53,7 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
         simp [List.lookup, List.find?, hb1, hb2, ih]
   rw [heq]
   have hbeq : ComputableInPolyTime (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1)
-      (encPair (encPair encK (encList (encPair encK encV))) (encPair encK encV)) encBool := by
+      (encProd (encProd encK (encList (encProd encK encV))) (encProd encK encV)) encBool := by
     have hfun : (fun p : (K × List (K × V)) × (K × V) => p.2.1 == p.1.1) =
         fun p => decide (encK p.2.1 = encK p.1.1) := by
       funext p
@@ -51,7 +62,95 @@ theorem listLookup {K V : Type} [BEq K] [LawfulBEq K]
     exact decide_eq' (encoding_comp ((fst _ _).comp (snd _ _)))
       (encoding_comp ((fst _ _).comp (fst _ _)))
   have hfind := findWithInput (test := fun x e => e.1 == x.1)
-    (snd encK (encList (encPair encK encV))) hbeq
+    (snd encK (encList (encProd encK encV))) hbeq
   fun_prop
 
+/-- Polynomial-time association-list lookup for computed keys and framed lists, registered as a
+`@[program_certificate]` so `polytime` and `ppt` certify lazy-cache handlers directly. -/
+@[program_certificate hlist]
+theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
+    {encIn : γ ↪ List Bool} {encK : K ↪ List Bool} {encV : V ↪ List Bool}
+    {key : γ → K} {list : γ → List (K × V)}
+    (hlist : ComputableInPolyTime list encIn (encList (encProd encK encV)))
+    (hkey : ComputableInPolyTime key encIn encK) :
+    ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encSilentOption encV) :=
+  (listLookup encK encV).comp (hkey.prod hlist)
+
+/-- Optional lookup at a binary-encoded index in a framed list, clamping the index to the list
+length before invoking unary lookup so out-of-bounds indices return `none` in polynomial time. -/
+theorem listGetElem?_binary {α : Type} (encA : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : List α × ℕ => p.1[p.2]?)
+      (encProd (encList encA) encNat) (encSilentOption encA) := by
+  have hlist : ComputableInPolyTime (fun p : List α × ℕ => p.1)
+      (encProd (encList encA) encNat) (encList encA) := fst _ _
+  have hcap : ComputableInPolyTime (fun p : List α × ℕ => min p.1.length p.2)
+      (encProd (encList encA) encNat) encUnary :=
+    binary_min_unary' ((length_list encA).comp hlist) (snd _ _)
+  refine (getElem? (encA := encA) hlist hcap).of_enc_eq fun p => ?_
+  by_cases h : p.2 < p.1.length
+  · simp [Nat.min_eq_right h.le]
+  · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.getElem?_eq_none (Nat.le_of_not_lt h)]
+
+/-- Polynomial-time binary-indexed optional list lookup for computed lists and indices, registered
+as a `@[program_certificate]` so `polytime` and `ppt` certify binary-handle reads directly. -/
+@[program_certificate hlist]
+theorem listGetElem?_binary_with {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
+    {list : γ → List α} {idx : γ → ℕ}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hidx : ComputableInPolyTime idx encIn encNat) :
+    ComputableInPolyTime (fun x => (list x)[idx x]?) encIn (encSilentOption encA) :=
+  (listGetElem?_binary encA).comp (hlist.prod hidx)
+
+/-- Replacing the element at a binary-encoded index in a framed list, clamping the index to the
+list length before invoking unary update so out-of-bounds indices leave the list unchanged in
+polynomial time. -/
+theorem listSet_binary {α : Type} (encA : α ↪ List Bool) :
+    ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1.set p.1.2 p.2)
+      (encProd (encProd (encList encA) encNat) encA) (encList encA) := by
+  let encP := encProd (encProd (encList encA) encNat) encA
+  have hlist : ComputableInPolyTime (fun p : (List α × ℕ) × α => p.1.1) encP (encList encA) := by
+    fun_prop
+  have hcap : ComputableInPolyTime (fun p : (List α × ℕ) × α => min p.1.1.length p.1.2)
+      encP encUnary := binary_min_unary' ((length_list encA).comp hlist) (by fun_prop)
+  refine (listSetWithInput encA hlist hcap (snd _ _)).of_enc_eq fun p => ?_
+  by_cases h : p.1.2 < p.1.1.length
+  · simp [Nat.min_eq_right h.le]
+  · simp [Nat.min_eq_left (Nat.le_of_not_lt h), List.set_eq_of_length_le (Nat.le_of_not_lt h),
+      List.set_eq_of_length_le le_rfl]
+
+/-- Polynomial-time binary-indexed list update for computed lists, indices, and values, registered
+as a `@[program_certificate]` so `polytime` and `ppt` certify binary-handle updates directly. -/
+@[program_certificate hlist]
+theorem listSet_binary_with {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
+    {list : γ → List α} {idx : γ → ℕ} {val : γ → α}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hidx : ComputableInPolyTime idx encIn encNat)
+    (hval : ComputableInPolyTime val encIn encA) :
+    ComputableInPolyTime (fun x => (list x).set (idx x) (val x)) encIn (encList encA) :=
+  (listSet_binary encA).comp ((hlist.prod hidx).prod hval)
+
 end Turing.MultiTapeTM.ComputableInPolyTime
+
+namespace Turing.MultiTapeTM
+
+/-- Exact encoded-length balance when replacing a valid entry `l[h]? = some e` of a framed list
+with `x`. -/
+theorem length_encList_set_eq {α : Type} (enc : α ↪ List Bool) (l : List α) (h : ℕ)
+    (e x : α) (he : l[h]? = some e) :
+    (encList enc (l.set h x)).length + 2 * (enc e).length =
+      (encList enc l).length + 2 * (enc x).length := by
+  induction l generalizing h with
+  | nil => simp at he
+  | cons a _ ih =>
+    cases h with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at he
+      subst he
+      simp only [List.set_cons_zero, length_encList, List.map_cons, List.sum_cons]
+      omega
+    | succ h =>
+      have hrec := ih h he
+      simp only [List.set_cons_succ, length_encList, List.map_cons, List.sum_cons] at hrec ⊢
+      omega
+
+end Turing.MultiTapeTM

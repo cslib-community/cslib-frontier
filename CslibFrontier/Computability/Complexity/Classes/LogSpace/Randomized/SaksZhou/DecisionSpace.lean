@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The Saks–Zhou logarithmic-space simulation
@@ -56,17 +57,16 @@ private abbrev seedBudget (p : ℕ × List Bool) :=
 
 private theorem log_seed_le (p : ℕ × List Bool) :
     Nat.log2 (encSeedWord p).length ≤ seedBudget p :=
-  (log2_length_encPair_le encNat encBits p).trans (by
+  (log2_length_encProd_le encNat encBits p).trans (by
     have := log2_le_saksZhouSpace p.2.length
-    simp only [seedBudget, encBits_apply]
-    omega)
+    enc_len [seedBudget])
 
 private abbrev columnBudget (q : ℕ × (ℕ × List Bool)) :=
   2 * (encNat q.1).length + seedBudget q.2 + 2
 
 private theorem log_column_le (q : ℕ × (ℕ × List Bool)) :
     Nat.log2 (encProd encNat encSeedWord q).length ≤ columnBudget q :=
-  (log2_length_encPair_le encNat encSeedWord q).trans (by
+  (log2_length_encProd_le encNat encSeedWord q).trans (by
     have := log_seed_le q.2
     simp only [columnBudget]
     omega)
@@ -104,8 +104,7 @@ theorem saksZhouSeedAccepts_inSpace :
       (.of_le fun _ => Nat.le_add_right _ _))
       |>.mono_le fun p => by
         have := log2_le_saksZhouSpace p.2.length
-        simp only [seedBudget, encBits_apply]
-        omega
+        enc_len [seedBudget]
   have hj : ComputableInSpace (fun q : ℕ × (ℕ × List Bool) => q.1)
       (encProd encNat encSeedWord) encNat columnBudget :=
     ((ComputableInLogSpace.fst encNat encSeedWord).inSpace_context
@@ -148,8 +147,7 @@ theorem saksZhouMajority_inSpace :
   ((saksZhouSeedCount_inSpace clk).majorityWith
     (saksZhouSeedAccepts_inSpace M c clk)).weaken (.of_le_linear 2 0 fun w => by
       have := log2_le_saksZhouSpace w.length
-      simp only [encBits_apply]
-      omega)
+      enc_len)
 
 end Turing.MultiTapePTM.ConfigurationGraph
 

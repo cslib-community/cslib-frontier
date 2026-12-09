@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
 public import CslibFrontier.Computability.Complexity.Problems.TQBF.QuantifierFree
 public import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting the satisfying assignments of a Boolean formula
@@ -90,7 +89,7 @@ theorem length_freeVarList_le_length_tokens (φ : QBF ℕ) :
 /-- Each free variable takes at least three bits of the encoding. -/
 theorem three_mul_length_distinctFreeVars_le (φ : QBF ℕ) :
     3 * φ.distinctFreeVars.length ≤ (Cslib.Complexity.encQBF φ).length := by
-  exact (Nat.mul_le_mul_left 3 ((List.eraseDupsBy_sublist _).length_le.trans
+  exact (Nat.mul_le_mul_left 3 (List.eraseDupsBy_sublist.length_le.trans
     (length_freeVarList_le_length_tokens φ))).trans (Cslib.Complexity.three_mul_length_tokens_le φ)
 
 end Cslib.Logic.PL.QBF
@@ -178,13 +177,11 @@ theorem computableInPolyTime_length_distinctFreeVars :
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encQBF encBits) encBool := by
-  have hT : ComputableInPolyTime (fun x : QBF ℕ × List Bool =>
-      trueVars x.1.distinctFreeVars x.2) (encProd encQBF encBits) (encList encNat) :=
-    ComputableInPolyTime.filterWithInput (by fun_prop)
-      (ComputableInPolyTime.bitsGetDWithInput (by fun_prop)
-        (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop)) false)
+  have _ : ComputableInPolyTime (fun x : QBF ℕ × List Bool => trueVars x.1.distinctFreeVars x.2)
+      (encProd encQBF encBits) (encList encNat) := by polytime [trueVars]
   unfold verifier
-  exact computableInPolyTime_evalTokens.comp ((ComputableInPolyTime.fst _ _).prod hT)
+  exact computableInPolyTime_evalTokens.comp
+    (g := fun x : QBF ℕ × List Bool => (x.1, trueVars x.1.distinctFreeVars x.2)) (by polytime)
 
 end SharpFormula
 

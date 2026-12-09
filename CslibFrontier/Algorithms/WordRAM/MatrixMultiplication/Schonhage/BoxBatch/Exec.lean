@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
 /-!
 # Correctness and charged execution of a native sparse-query batch
@@ -78,70 +78,68 @@ theorem exec_queryProgram {w L m t AA BB D V K A B Q O : ℕ}
       BoxQuery.Readback m t D V AA BB a b y.mem ∧
       (∀ p, ¬((V + K ≤ p ∧ p < V + K + 5 * BoxQuery.stackCapacity L) ∨
         (O ≤ p ∧ p < O + qs.length)) → y.mem p = x.mem p) := by
-  induction qs generalizing x Q O with
-  | nil =>
-    exact ⟨x, ExecWithin.loop_exit (by simp [Cond.Holds, hnext, hstop]), hx,
-      by simpa using hnext, hstop, by simpa using hout, fun i => Fin.elim0 i, hread,
-      fun _ _ => rfl⟩
-  | cons η qs ih =>
-    have hfQ : Fits (w + 2) (Q + 1) :=
-      hfit.of_le (by unfold addressBound; simp only [List.length_cons]; omega)
-    have hfO : Fits (w + 2) (O + 1) := hfit.of_le (by unfold addressBound; omega)
-    have hload : x.mem Q = (PrunedQuery.queryIndex η).val := by simpa using hcodes ⟨0, by simp⟩
-    obtain ⟨z, hbdy, zx, zn, zs, zo, zmO, zframe, zr⟩ :
-        ∃ z, ExecWithin (w + 2) body x z (BoxQuery.queryTime m t η + 4) ∧
-          Arguments L t AA BB D V K z ∧ z.regs Reg.next = Q + 1 ∧
-          z.regs Reg.stop = (Q + 1) + qs.length ∧ z.regs Reg.output = O + 1 ∧
-          z.mem O = Signed.encode (BoxQuery.queryValue m t η a b) ∧
-          (∀ p, ¬((V + K ≤ p ∧ p < V + K + 5 * BoxQuery.stackCapacity L) ∨ p = O) →
-            z.mem p = x.mem p) ∧
-          BoxQuery.Readback m t D V AA BB a b z.mem := by
-      unfold body loadQuery finishQuery
-      wram_exec * [hload]
-      wram_call (BoxQuery.exec_queryProgram _ η (hη η (by simp)) a b ha hb
-        (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp)
-        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-        hK hAA hBB hDir (by simpa only [Data.set_mem] using hread)
-        (hfit.of_le (by unfold addressBound; omega)) hmag)
-        with v ⟨vp, _, va, vr, vf⟩
-      have vn : v.regs Reg.next = Q :=
-        (‹ExecWithin _ _ _ v _›.regs_eq query_preserves.1).trans (by regs_frame)
-      have vo : v.regs Reg.output = O :=
-        (‹ExecWithin _ _ _ v _›.regs_eq query_preserves.2.2).trans (by regs_frame)
-      have vs : v.regs Reg.stop = Q + (η :: qs).length :=
-        (‹ExecWithin _ _ _ v _›.regs_eq query_preserves.2.1).trans (by regs_frame)
-      wram_exec [vn, vo, va, vp.one]
-      refine ⟨by regs_frame, by wram_simp, ?_, by wram_simp, by wram_simp, ?_, ?_⟩
-      · wram_simp [vs]; simp only [List.length_cons]; omega
-      · exact fun p hp => by wram_simp; exact vf p (by omega)
-      · exact vr.transport hAA hBB hDir (by rw [hK]) fun p hp => by wram_simp
-    have zcodes (i : Fin qs.length) : z.mem (Q + 1 + i.val) =
-        (PrunedQuery.queryIndex (qs.get i)).val := by
-      rw [zframe _ (by have := i.isLt; simp only [List.length_cons] at hQ; omega)]
-      simpa only [List.length_cons, List.get_eq_getElem, List.getElem_cons_succ,
-        Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using
-        hcodes ⟨i.val + 1, by simpa only [List.length_cons, Nat.add_lt_add_iff_right] using i.isLt⟩
-    have zfit : Fits (w + 2) (addressBound L t AA BB D V K (Q + 1) (O + 1) qs.length) :=
-      hfit.of_le (by unfold addressBound; simp only [List.length_cons]; omega)
-    obtain ⟨y, hy, yx, yn, ys, yo, yanswers, yr, yf⟩ := ih z zx zn zs zo
-      (fun η h => hη η (by simp [h])) zcodes (by simp only [List.length_cons] at hQ; omega)
-      (by omega) zr zfit
-    refine ⟨y, ?_, yx, ?_, ?_, ?_, ?_, yr, ?_⟩
-    · have he := ExecWithin.loop_iter
-        (show (Cond.lt Reg.next Reg.stop).Holds x from by
-          simp only [Cond.Holds, hnext, hstop, List.length_cons]; omega) hbdy hy
-      exact he.mono (by simp only [queryTime, List.map_cons, List.sum_cons]; omega)
-    · simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using yn
-    · simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using ys
-    · simpa only [List.length_cons, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using yo
-    · intro i
-      refine Fin.cases ?_ (fun j => ?_) i
-      · change y.mem (O + 0) = Signed.encode (BoxQuery.queryValue m t η a b)
-        rw [Nat.add_zero, yf O (by omega), zmO]
-      · simpa only [List.get_eq_getElem, Fin.val_succ, List.getElem_cons_succ,
-          Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using yanswers j
-    · intro p hp
-      rw [yf p (by simp only [List.length_cons] at hp ⊢; omega),
-        zframe p (by simp only [List.length_cons] at hp ⊢; omega)]
+  unfold addressBound at hfit
+  unfold queryProgram
+  wram_fold (fun rest z => ∃ pref, pref ++ rest = qs ∧
+      Arguments L t AA BB D V K z ∧ z.regs Reg.next = Q + pref.length ∧
+      z.regs Reg.stop = Q + qs.length ∧ z.regs Reg.output = O + pref.length ∧
+      (∀ i : Fin pref.length, z.mem (O + i.val) =
+        Signed.encode (BoxQuery.queryValue m t (pref.get i) a b)) ∧
+      BoxQuery.Readback m t D V AA BB a b z.mem ∧
+      (∀ p, ¬((V + K ≤ p ∧ p < V + K + 5 * BoxQuery.stackCapacity L) ∨
+        (O ≤ p ∧ p < O + pref.length)) → z.mem p = x.mem p))
+    over qs cost (fun η => BoxQuery.queryTime m t η + 4)
+  case init =>
+    exact ⟨[], rfl, hx, by simpa using hnext, hstop, by simpa using hout,
+      fun i => Fin.elim0 i, hread, fun _ _ => rfl⟩
+  case exit =>
+    rintro v mem ⟨pref, hsp, -, hn, hs, -⟩
+    simp only [List.append_nil] at hsp
+    subst hsp
+    omega
+  case step =>
+    rintro η rest v mem ⟨pref, hsp, zx, zn, zs, zo, zans, zr, zframe⟩
+    have hlen : pref.length + (rest.length + 1) = qs.length := by
+      simpa using congrArg List.length hsp
+    refine ⟨by omega, ?_⟩
+    have hload : mem (Q + pref.length) = (PrunedQuery.queryIndex η).val := by
+      rw [zframe _ (by omega)]
+      have hidx : qs[pref.length]'(by omega) = η := by
+        simp [← hsp]
+      simpa [hidx] using hcodes ⟨pref.length, by omega⟩
+    unfold body loadQuery finishQuery
+    wram_exec * [zn, hload]
+    wram_call (BoxQuery.exec_queryProgram _ η (hη η (by rw [← hsp]; simp)) a b ha hb ..)
+      [hK, hAA, hBB, hDir, zr, hmag] with u ⟨up, _, ua, ur, uf⟩
+    simp only [Data.set_mem, Data.havoc_mem] at uf
+    have vn : u.regs Reg.next = Q + pref.length :=
+      (‹ExecWithin _ _ _ u _›.regs_eq query_preserves.1).trans (by wram_simp [zn])
+    have vo : u.regs Reg.output = O + pref.length :=
+      (‹ExecWithin _ _ _ u _›.regs_eq query_preserves.2.2).trans (by wram_simp [zo])
+    have vs : u.regs Reg.stop = Q + qs.length :=
+      (‹ExecWithin _ _ _ u _›.regs_eq query_preserves.2.1).trans (by wram_simp [zs])
+    wram_exec * [vn, vo, ua, up.one]
+    refine ⟨pref ++ [η], by simpa using hsp, by regs_frame,
+      by wram_simp [vn, List.length_append, List.length_singleton, Nat.add_assoc],
+      by wram_simp [vs],
+      by wram_simp [vo, List.length_append, List.length_singleton, Nat.add_assoc], fun i => ?_,
+      ur.transport hAA hBB hDir (by rw [hK]) fun p hp => by wram_simp, fun p hp => ?_⟩
+    · by_cases hi : i.val < pref.length
+      · have hne : O + i.val ≠ O + pref.length := by omega
+        wram_simp [hne, uf (O + i.val) (by omega)]
+        simpa [List.get_eq_getElem, List.getElem_append_left hi] using zans ⟨i.val, hi⟩
+      · have hilt : i.val < pref.length + 1 := by simpa using i.isLt
+        have hieq : i.val = pref.length := by omega
+        wram_simp [hieq]
+        simp [List.get_eq_getElem, hieq]
+    · simp only [List.length_append, List.length_singleton] at hp
+      wram_simp
+      exact (uf p (by omega)).trans (zframe p (by omega))
+  case post =>
+    rintro v mem ⟨pref, hsp, yx, yn, ys, yo, yans, yr, yf⟩
+    simp only [List.append_nil] at hsp
+    subst hsp
+    exact ⟨by simp only [queryTime, Nat.add_assoc, Nat.reduceAdd]; omega,
+      yx, yn, ys, yo, yans, yr, yf⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch

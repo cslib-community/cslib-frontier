@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.UHF.Finite
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 
@@ -38,9 +39,12 @@ Its ideal collision bound multiplies `1 / |Y|` by the number of unordered pairs.
 * `Cslib.Crypto.UHF.eval_realExperiment_xorHashCollisionReduction`: a keyed-table run gives
   the collision game's output distribution.
 * `Cslib.Crypto.UHF.eval_collisionExperiment_xorHash_le_prfAdvantage`: the finite bound of
-  the hybrid step. The uniform strict PPT reduction and asymptotic theorem are tracked in #5790.
+  the hybrid step (the strict PPT word wrapper, law equality, and asymptotic theorem live in
+  `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 * `Cslib.Crypto.UHF.eval_multiQueryExperiment_xorHash_le_prfAdvantage`: the finite multi-query
-  bound, with `Q.choose 2` in the ideal-table term.
+  bound, with `Q.choose 2` in the ideal-table term (its strict PPT word wrapper, law equality, and
+  concrete Exercise 7.28 bound live in
+  `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`).
 
 ## References
 
@@ -91,11 +95,10 @@ The same oracle answers the queries for both messages. -/
 theorem isQueryBounded_xorHashCollisionReduction [DecidableEq X] [DecidableEq Y]
     (A : ProbComp (CollisionGuess {xs : List X // xs.length ≤ ℓ})) :
     (xorHashCollisionReduction (Y := Y) A).IsQueryBounded (2 * ℓ) := by
-  rw [xorHashCollisionReduction]
-  exact ((ProbOracleComp.IsQueryBounded.sample A).bind fun guess =>
+  rw [xorHashCollisionReduction, two_mul]
+  exact ProbOracleComp.isCostBounded_sample_bind fun guess =>
     (isQueryBounded_xorHashQueries guess.first).bind fun _ =>
-      (isQueryBounded_xorHashQueries guess.second).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      (isQueryBounded_xorHashQueries guess.second).bind_pure
 
 /-- Running the wrapper against the keyed function has the same law as the single-pair
 collision game for the hash induced by that keyed function. -/
@@ -122,13 +125,12 @@ messages with equal digests. Limiting the input list enforces the query budget o
 theorem isQueryBounded_xorHashMultiQueryReduction [DecidableEq X] [DecidableEq Y] (Q : ℕ)
     (A : ProbComp (List {xs : List X // xs.length ≤ ℓ})) :
     (xorHashMultiQueryReduction (Y := Y) Q A).IsQueryBounded (Q * ℓ) := by
-  rw [xorHashMultiQueryReduction, ← Nat.zero_add (Q * ℓ)]
-  refine (ProbOracleComp.IsQueryBounded.sample A).bind fun ms => ?_
+  rw [xorHashMultiQueryReduction]
+  refine ProbOracleComp.isCostBounded_sample_bind fun ms => ?_
   have htraverse := OracleComp.IsCostBounded.mapM (inputs := ms.take Q) fun m _ =>
     (OracleComp.isCostBounded_map_iff (m, ·) (xorHashQueries (Y := Y) m) ℓ).mpr
       (isQueryBounded_xorHashQueries m)
-  refine (htraverse.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-  simpa only [Nat.add_zero] using Nat.mul_le_mul_right ℓ (List.length_take_le Q ms)
+  exact htraverse.bind_pure.mono (Nat.mul_le_mul_right ℓ (List.length_take_le Q ms))
 
 private theorem run_xorHashMultiQueryReduction [DecidableEq X] [DecidableEq Y]
     (f : X × Fin ℓ → Y) (Q : ℕ) (A : ProbComp (List {xs : List X // xs.length ≤ ℓ})) :
@@ -162,7 +164,8 @@ variable {X Y K : Type} {ℓ : ℕ} [Fintype K] [Nonempty K] [Fintype X] [Decida
 
 /-- A finite-game step toward Theorem 7.6 ([BonehShoup2023], v0.6, §7.2.3, (7.12)).
 The explicit wrapper bounds collision success by its PRF advantage plus `1 / |Y|`.
-Its external queries are bounded by `2 * ℓ`. The uniform strict PPT result remains open. -/
+Its external queries are bounded by `2 * ℓ`. For the strict PPT word version and asymptotic
+theorem, see `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
 theorem eval_collisionExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ → Y)
     (A : ProbComp (CollisionGuess {xs : List X // xs.length ≤ ℓ})) :
     ProbComp.eval (collisionExperiment (fun k => xorHash (F k)) A) true ≤
@@ -181,7 +184,8 @@ theorem eval_collisionExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ
 
 /-- A finite-game step toward Exercise 7.28 ([BonehShoup2023], v0.6, p. 285). The explicit
 wrapper uses at most `Q * ℓ` queries. Its ideal-table loss is `Q.choose 2 / |Y|` because a
-collision uses one unordered pair. The asymptotic efficiency certificate remains open. -/
+collision uses one unordered pair. For the strict PPT word version and concrete Exercise 7.28 bound,
+see `CslibFrontier/Crypto/Primitives/UHF/XorHash/Reduction.lean`. -/
 theorem eval_multiQueryExperiment_xorHash_le_prfAdvantage (F : K → X × Fin ℓ → Y)
     (A : ProbComp (List {xs : List X // xs.length ≤ ℓ})) {Q : ℕ}
     (hQ : ∀ ms ∈ (ProbComp.eval A).support, ms.length ≤ Q) :

@@ -8,19 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Certificates
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Probabilistic.Fold
-import CslibFrontier.Computability.Probabilistic.Finite
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-Time Completeness of $\text{OT}_1^4$ for Semi-Honest Multi-Party Computation
@@ -149,25 +137,18 @@ theorem exists_perfectSemiHonestPrivate_ot14_of_polyTime {α : Type} {enc : α �
           (fun a => encGMWPartyView m (coins a) (n a) (k a) (C a))
           (fun a => gmwOT14RandomizedSim m (coins a) (n a) (k a) (C a) I)) := by
   obtain ⟨C, hC_code, hC_eval⟩ := Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily
-    (.unary_add' (.unary_mul' (.const m) hn) hcoins) (.unary_mul' (.const m) hk) hF
+    (by realize_ppt : ComputableInPolyTime (fun a => m * n a + coins a) enc encUnary)
+    (by realize_ppt : ComputableInPolyTime (fun a => m * k a) enc encUnary) hF
   refine ⟨C, hC_code, hC_eval, fun a => ?_,
     familyIsOraclePPT_gmwOT14RandomizedProtocol m hcoins hn hk hC_code,
     fun I _ => familyIsPPT_gmwOT14RandomizedSim m hcoins hn hk hC_code I⟩
-  have hfunc :
-      randomizedFunctionality (coins a) (fun r x i =>
-        Cslib.BitString.block
-          ((C a).eval Boolean.interpretation
-            (Fin.append
-              ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := n a)).symm x) r)) i) =
-      wordRandomizedFunctionality m coins n k F a := by
-    unfold wordRandomizedFunctionality
-    congr 1
-    funext r x i j
-    rw [Cslib.BitString.block, hC_eval a _ (finProdFinEquiv (i, j)), finProdFinEquiv_apply_val]
-    dsimp only [encodeCoinsAndInputs]
-    congr 1
-    ring
-  rw [← hfunc]
-  exact perfectSemiHonestPrivateProper_gmwOT14Randomized m (coins a) (n a) (k a) (C a)
+  convert perfectSemiHonestPrivateProper_gmwOT14Randomized m (coins a) (n a) (k a) (C a)
+  unfold wordRandomizedFunctionality
+  congr 1
+  funext r x i j
+  rw [Cslib.BitString.block, hC_eval a _ (finProdFinEquiv (i, j)), finProdFinEquiv_apply_val]
+  dsimp only [encodeCoinsAndInputs]
+  congr 1
+  ring
 
 end Cslib.Crypto.Protocols.MPC

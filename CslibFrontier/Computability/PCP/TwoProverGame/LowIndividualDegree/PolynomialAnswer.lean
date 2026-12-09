@@ -118,14 +118,13 @@ noncomputable def PolynomialFunction.ofPolynomial {d : ℕ} (p : Polynomial F)
 /-- Read the values of a line answer in the supplied affine parameterization.
 Malformed answers are decoded to the zero polynomial. -/
 noncomputable def decodeAffinePolynomial {m : ℕ} (d : ℕ) (u v : Point F m)
-    (a : Answer F m) : PolynomialFunction F d := by
-  classical
+    (a : Answer F m) : PolynomialFunction F d :=
+  open scoped Classical in
   let z : PolynomialFunction F d := .ofPolynomial 0 (by simp)
-  cases a with
-  | inl _ => exact z
-  | inr a =>
-    obtain ⟨L, f⟩ := a
-    exact if hL : linePoints u v = L then
+  match a with
+  | .inl _ => z
+  | .inr ⟨L, f⟩ =>
+    if hL : linePoints u v = L then
       if hf : LineHasDegree f d then
         let h := polynomial_of_affine_answer u v L f hL hf
         .ofPolynomial (Classical.choose h) (Classical.choose_spec h).1

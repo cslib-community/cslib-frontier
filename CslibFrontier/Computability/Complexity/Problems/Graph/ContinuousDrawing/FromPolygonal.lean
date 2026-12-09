@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 public import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
+import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 
 /-!
 # Continuous drawings from polygonal drawings
@@ -95,12 +96,13 @@ theorem IsEmbedding.toContinuousDrawing {P : PolygonalDrawing G} (h : P.IsEmbedd
       (hxe.symm.trans (he.trans hye))
     exact hi b hb
 
-/-- A polygonal embedding can be cut so that the contact at each dart lies on the
-original outgoing segment, at a strictly positive fraction of its germ.
+/-- A polygonal embedding admits arbitrarily small vertex disks whose contact at each
+dart lies on the original outgoing segment, at a strictly positive fraction of its germ.
 Replacing these end portions by radial segments preserves the whole drawing support. -/
 theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.IsEmbedding)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) :
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {ε : ℝ} (hε : 0 < ε) :
     ∃ cuts : P.toContinuousDrawing.DiskCuts,
+      (∀ v ∈ G.vertices, cuts.radius v < ε) ∧
       (∀ d : G.Dart, ∃ u ∈ Ioo (0 : ℝ) 1,
         cuts.contact d = P.vertex d.vertex + u • P.germ d) ∧
       cuts.support = P.support := by
@@ -115,8 +117,13 @@ theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.
     refine ⟨inv_pos.mpr (mul_pos (by norm_num) (hp e)), ?_⟩
     rw [← one_div]
     exact one_div_le_one_div_of_le (by norm_num) (by linarith [hn e])
-  obtain ⟨cuts, hsmall, _⟩ := h.toContinuousDrawing.exists_diskCuts_within hG window hwindow
-    (fun _ => ∅) (fun _ => isClosed_empty) (fun _ _ => notMem_empty _)
+  let U (v : ℕ) := Metric.ball (P.vertex v) ε
+  obtain ⟨cuts, hsmall, havoid⟩ := h.toContinuousDrawing.exists_diskCuts_within hG window hwindow
+    (fun v => (U v)ᶜ) (fun _ => Metric.isOpen_ball.isClosed_compl)
+    (fun _ _ => notMem_compl_iff.mpr (Metric.mem_ball_self hε))
+  have hradius (v : ℕ) (hv : v ∈ G.vertices) : cuts.radius v < ε :=
+    Metric.radius_lt_of_closedBall_subset_ball hε.le (fun _ hx =>
+      notMem_compl_iff.mp (Set.disjoint_left.mp (havoid v hv) hx))
   have hscale (e : Fin G.edges.length) : n e * window e < 1 := by
     dsimp only [window]
     rw [← div_eq_mul_inv, div_lt_one (mul_pos (by norm_num) (hp e))]
@@ -155,7 +162,7 @@ theorem IsEmbedding.exists_diskCuts_along_germs {P : PolygonalDrawing G} (h : P.
       cases b <;> simp [Route.endTime, endCut]
     rw [htime] at he
     exact he
-  refine ⟨cuts, fun d => ⟨n d.1 * endCut d,
+  refine ⟨cuts, hradius, fun d => ⟨n d.1 * endCut d,
     ⟨mul_pos (hp _) (hcut d).1,
       (mul_lt_mul_of_pos_left (hcut d).2 (hp _)).trans (hscale _)⟩, hcontact d⟩, ?_⟩
   -- The radial segment is the image of the closed time segment cut off at this end.

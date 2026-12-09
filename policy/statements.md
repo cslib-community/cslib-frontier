@@ -19,6 +19,25 @@ construction or transcribed algorithm has subtle model boundaries—such as self
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
 and malformed oracle queries—include a concrete checked witness in the tests exercising that
 boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
+checked witness showing it admits a non-trivial program or adversary appropriate to the declared
+model across parameters (not only a zero- or constant-time dummy), in a test only if the library
+has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+empty-input query-only class), make that witness read its input across parameters. For a soundness,
+knowledge or security game parameterized by a statement, commitment or cheating predicate, check
+that the underlying relation admits both valid and invalid instances (so the cheating event is
+satisfiable rather than ruled out by surjectivity or an unsatisfiable predicate; #11154). For a
+quantitative lower bound, separation, or error/probability hypothesis, evaluate the claimed bound
+or hypothesis threshold at concrete admitted parameters in the intended regime and verify it is
+non-trivial—not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality (for
+example, `ε < 1` for a probabilistic error or union-bound hypothesis `S * ε`, so a constant
+predictor does not falsify the premise unconditionally, while allowing inherited parameter
+thresholds when the combined hypotheses hold in the intended regime; #11732, #12127). When a
+predicate gates its obligation on an internal condition beyond its declared promise domain, test a
+boundary outside that guard alongside a failing instance so unconstrained branches do not slip
+through (#12128); when its defining condition holds automatically on degenerate parameters (such
+as rank-`≤ 1` quantum projectors or singleton codes), test a non-degenerate instance alongside a
+failing one so trivial degeneracies do not slip through (#12136).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
@@ -62,9 +81,10 @@ its presentation claims, so this is the part of a change that review exists to c
    under "Limitations", in the PR body, at the end of a docstring or in an inventory scope note
    does not meet this rule.
 3. **No vacuous headlines.** A headline—or a step landed under rule 2—whose hypotheses cannot hold
-   together, or whose conclusion follows trivially (an extractor that ignores the transcript), is a
-   misformalization even when it is documented. When a hypothesis might be unsatisfiable, check a
-   satisfying instance.
+   together, or whose conclusion follows trivially (an extractor that ignores the transcript, or a
+   soundness game whose cheating predicate is unsatisfiable—for instance because a commitment map
+   is surjective), is a misformalization even when it is documented. When a hypothesis or game
+   predicate might be unsatisfiable, check a satisfying instance.
 4. **The faithful statement supersedes its stand-ins.** A change that proves the faithful
    statement deletes or demotes every stand-in it supersedes, together with their docstrings,
    maintained manual text, `ROADMAP.md` lines and inventory entries. Search for them by
@@ -84,8 +104,9 @@ author:
 
 - **Word-RAM** (`Computability/WordRAM/`, `RAMTIME`): instruction counts at a stated word width
   and basis. This is the default for algorithm running times. Dijkstra
-  (`Algorithms/Lean/Dijkstra/`) and Karger (`Algorithms/Lean/Karger/Memory*`) are worked examples;
-  [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
+  (`Algorithms/Lean/Dijkstra/Native/`, exported in `Algorithms/WordRAM/Dijkstra/`) and Karger
+  (`Algorithms/WordRAM/KargerMinCut.lean`, `Algorithms/WordRAM/KargerStein.lean`) are worked
+  examples; [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
 - **Multi-tape Turing machines** (`ComputableInO`, `ComputableInPolyTime`): polynomial-time and
   complexity-class claims, and bounds the source states on Turing machines.
 
@@ -128,7 +149,10 @@ Registration requires the independent check of the statement against the source,
 working in a separate context, who may be an agent of the authoring fleet
 ([Review cycle](review.md#review-cycle)). A new theorem that
 presents a cited result therefore lands with its entry, with the check made on its pull request,
-or lands as a step and is registered by a later change once the check has been made.
+or lands as a step and is registered by a later change once the check has been made. A reviewed
+entry (`review` above `.recorded`) must verify `theorem` and `locator` for every item in `sources`,
+placing paywalled or unverified historical credit and unverified-pagination caveats in `scope` or
+`reviewNote` instead (enforced by `scripts/results_registry.py`).
 The check opens the definitions that the statement names (its games, schemes, predicates and
 assumptions) and records in its comment:
 
@@ -189,8 +213,7 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
 1. **Name repeated compound encodings.** A *compound encoding* is a term of type
    `α ↪ List Bool` in which one of the generic combinators `encProd`, `encList`, `encOption`,
    `encSum`, `encSigma`, `encDelimited`, `encPi` or `encDPi` is applied to another application of
-   one of them, such as `encProd encS (encOption encBool)`. (`encPair` is a former name of
-   `encProd`; do not use it in new code.) When the same compound encoding, up
+   one of them, such as `encProd encS (encOption encBool)`. When the same compound encoding, up
    to the names of local variables, occurs in the types of three or more public declarations of a
    module, give it a named `abbrev` and write the name in those statements. Occurrences inside
    larger terms count, including bounds that restate an input encoding, such as
@@ -328,7 +351,7 @@ and documented. After a build, `scripts/check_security_premises.py` points a rev
 about a constructed object (printed as an advisory report in a pull request's changed modules
 without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
 baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
-the full report on pushes to `main` ([details](../CONTRIBUTING.md#library-quality-standard)). A
+the full report for `main` once a day ([details](../CONTRIBUTING.md#library-quality-standard)). A
 flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
 that the item is known, not a clearance, and the number of entries is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the

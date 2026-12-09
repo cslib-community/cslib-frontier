@@ -48,7 +48,7 @@ example {α β Input : Type} (left : α ↪ List Bool) (right : β ↪ List Bool
 example : ComputableInPolyTime
     (fun s : ℕ ⊕ (ℕ × Bool) => (s.getLeft?, s.getRight?))
     (encSum encNat (encProd encUnary encBool))
-    (encProd (encOption encNat) (encOption (encProd encUnary encBool))) := by
+    (encProd (encSilentOption encNat) (encSilentOption (encProd encUnary encBool))) := by
   fun_prop
 
 example : ComputableInPolyTime
@@ -68,5 +68,14 @@ example (f : ℕ → ℕ) (_hf : ComputableInPolyTime f encUnary encNat) : True 
   fail_if_success
     exact (by fun_prop : ComputableInPolyTime (Sum.elim f id) (encSum encNat encNat) encNat)
   trivial
+
+-- Nested `Sum.elim` with local branch certificates and conditionals closes under `polytime`.
+example (h : ℕ × Bool → ℕ) (hh : ComputableInPolyTime h (encProd encUnary encBool) encUnary) :
+    ComputableInPolyTime
+      (fun p : ℕ × (ℕ ⊕ (Bool ⊕ ℕ)) =>
+        p.2.elim (fun n => if n == 0 then p.1 else n)
+          (fun rest => rest.elim (fun b => h (p.1, b)) (fun m => p.1 + m)))
+      (encProd encUnary (encSum encUnary (encSum encBool encUnary))) encUnary := by
+  polytime
 
 end CslibFrontierTests.PolyTimeSum

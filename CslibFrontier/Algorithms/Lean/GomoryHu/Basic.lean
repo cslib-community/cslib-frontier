@@ -46,6 +46,10 @@ minimum `s`–`t` cut. Existence of Gomory–Hu trees for symmetric submodular f
   submodular function.
 * `Cslib.Algorithms.Lean.GomoryHu.IsGomoryHuTree.exists_isMinCutBetween_of_isPath`: some edge of
   the `s`–`t` path of a Gomory–Hu tree has a side that is a minimum `s`–`t` cut.
+* `Cslib.Algorithms.Lean.GomoryHu.IsGomoryHuTree.isLeast_of_isMinCutBetween`,
+  `Cslib.Algorithms.Lean.GomoryHu.IsGomoryHuTree.card_image_le`: flow-equivalence and the
+  `|V| - 1` bound on distinct minimum-cut values for any value function agreeing with `f` on minimum
+  cuts.
 
 ## References
 
@@ -185,5 +189,47 @@ theorem IsGomoryHuTree.exists_isMinCutBetween_of_isPath [Fintype V] [LinearOrder
   obtain ⟨hs, ht⟩ := mem_edgeSide_of_mem_darts hT.isTree.isAcyclic hp hd
   exact ⟨d, hd, hs, ht, fun Y hsY htY =>
     ((hT.isMinCutBetween_edgeSide d.adj).le h1 h2).trans (hX.le hsY htY)⟩
+
+/-- **Flow-equivalence of a Gomory–Hu tree** ([GomoryHu1961]): if `val s t` equals `f X` on every
+minimum `s`–`t` cut `X`, then for distinct `s` and `t`, `val s t` is the least value `val u v` over
+darts `(u, v)` on the `s`–`t` path of any Gomory–Hu tree `T`. -/
+theorem IsGomoryHuTree.isLeast_of_isMinCutBetween [Fintype V] [LinearOrder β]
+    {f : Finset V → β} {val : V → V → β} {T : SimpleGraph V} (hT : IsGomoryHuTree f T)
+    (hval : ∀ {s t : V} {X : Finset V}, IsMinCutBetween f s t X → f X = val s t)
+    {s t : V} (hst : s ≠ t) {p : T.Walk s t} (hp : p.IsPath) :
+    IsLeast ((fun d : T.Dart => val d.fst d.snd) '' {d | d ∈ p.darts}) (val s t) := by
+  have hside : ∀ d : T.Dart, f (edgeSide T d.fst d.snd) = val d.fst d.snd :=
+    fun d => hval (hT.isMinCutBetween_edgeSide d.adj)
+  constructor
+  · obtain ⟨d, hd, hmin⟩ := hT.exists_isMinCutBetween_of_isPath hst hp
+    exact ⟨d, hd, (hside d).symm.trans (hval hmin)⟩
+  · rintro _ ⟨d, hd, rfl⟩
+    obtain ⟨hs, ht⟩ := mem_edgeSide_of_mem_darts hT.isTree.isAcyclic hp hd
+    obtain ⟨X, hX⟩ := exists_isMinCutBetween f hst
+    exact ((hval hX).symm.trans_le (hX.le hs ht)).trans_eq (hside d)
+
+/-- If `val : V → V → β` is symmetric and agrees with `f` on minimum cuts, then any Gomory–Hu tree
+of `f` bounds the number of distinct values of `val` on pairs of distinct elements by `|V| - 1`
+([GomoryHu1961]). -/
+theorem IsGomoryHuTree.card_image_le [Fintype V] [LinearOrder β]
+    {f : Finset V → β} {val : V → V → β} {T : SimpleGraph V} (hT : IsGomoryHuTree f T)
+    (hval : ∀ {s t : V} {X : Finset V}, IsMinCutBetween f s t X → f X = val s t)
+    (hcomm : ∀ a b, val a b = val b a) :
+    ((Finset.univ.offDiag : Finset (V × V)).image fun p => val p.1 p.2).card ≤
+      Fintype.card V - 1 := by
+  classical
+  let g : Sym2 V → β := Sym2.lift ⟨val, hcomm⟩
+  have hsub : ((Finset.univ.offDiag : Finset (V × V)).image fun p => val p.1 p.2) ⊆
+      T.edgeFinset.image g := by
+    intro k hk
+    obtain ⟨⟨s, t⟩, hst, rfl⟩ := Finset.mem_image.mp hk
+    obtain ⟨p, hp⟩ := (hT.isTree.connected.preconnected s t).exists_isPath
+    obtain ⟨⟨d, hd, hdeq⟩, -⟩ :=
+      hT.isLeast_of_isMinCutBetween hval (Finset.mem_offDiag.mp hst).2.2 hp
+    exact Finset.mem_image.mpr ⟨d.edge, SimpleGraph.mem_edgeFinset.mpr d.edge_mem, hdeq⟩
+  have hcard := hT.isTree.card_edgeFinset
+  calc _ ≤ (T.edgeFinset.image g).card := Finset.card_le_card hsub
+    _ ≤ T.edgeFinset.card := Finset.card_image_le
+    _ = Fintype.card V - 1 := by omega
 
 end Cslib.Algorithms.Lean.GomoryHu

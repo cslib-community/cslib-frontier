@@ -9,19 +9,16 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Computability.Complexity.Problems.Graph
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistency
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.DropRight
 
 /-!
@@ -166,44 +163,41 @@ private theorem mem_viewsFrom_iff (a : α) (word : List Bool × List Bool) :
     · rw [hwidth List.length_ofFn, List.length_ofFn]
     · exact Bool.and_eq_true_iff.mpr ⟨hu.accepts, (V.consistent_assigned_iff u u).mpr hu.consistent⟩
 
-/-- The edge-list realization has exactly the vertices and edges of the mathematical FGLSS
-graph, up to relabeling. -/
-noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList a).induced := by
-  let vertices := V.viewsFrom a (BitString.enumList (V.coins a))
-    (2 ^ V.queryWidth a (BitString.enumList (V.coins a)))
-  have hl (u : {v : V.View a // V.IsFGLSSVertex a v}) : V.viewWords u.val ∈ vertices :=
-    (V.mem_viewsFrom_iff a _).mpr ⟨u.val, u.property, rfl⟩
-  let f (u : {v : V.View a // V.IsFGLSSVertex a v}) :
-      {n // n ∈ (V.fglssEdgeList a).vertices} :=
-    ⟨label (V.viewWords u.val), List.mem_map_of_mem (hl u)⟩
-  have he : Function.Bijective f := by
-    constructor
-    · intro u v h
-      exact Subtype.ext (V.viewWords_injective a (label_injective (congrArg Subtype.val h)))
-    · intro ⟨n, hn⟩
-      obtain ⟨word, hw, rfl⟩ := List.mem_map.mp (show n ∈ vertices.map label from hn)
-      obtain ⟨u, hu, rfl⟩ := (V.mem_viewsFrom_iff a _).mp hw
-      exact ⟨⟨u, hu⟩, rfl⟩
-  refine ⟨Equiv.ofBijective f he, ?_⟩
-  intro u v
-  change (V.fglssEdgeList a).induced.Adj (f u) (f v) ↔ (V.fglssGraph a).Adj u v
-  rw [fglssGraph_adj, Graph.induced_adj, Graph.toSimpleGraph_adj]
-  change ((f u).val ≠ (f v).val ∧
-    (((f u).val, (f v).val) ∈ (V.graphFrom a vertices).edges ∨
-      ((f v).val, (f u).val) ∈ (V.graphFrom a vertices).edges)) ↔ ¬u.val.Consistent v.val
+private def fglssVertexMap (a : α) (u : {v : V.View a // V.IsFGLSSVertex a v}) :
+    {n // n ∈ (V.fglssEdgeList a).vertices} :=
+  ⟨label (V.viewWords u.val),
+    List.mem_map_of_mem ((V.mem_viewsFrom_iff a _).mpr ⟨u.val, u.property, rfl⟩)⟩
+
+private theorem fglssVertexMap_adj_iff (a : α)
+    (u v : {v : V.View a // V.IsFGLSSVertex a v}) :
+    (V.fglssEdgeList a).induced.Adj (V.fglssVertexMap a u) (V.fglssVertexMap a v) ↔
+      (V.fglssGraph a).Adj u v := by
+  have hl (x : {v : V.View a // V.IsFGLSSVertex a v}) :=
+    (V.mem_viewsFrom_iff a _).mpr ⟨x.val, x.property, rfl⟩
   have edge (x y : {v : V.View a // V.IsFGLSSVertex a v}) :
-      ((f x).val, (f y).val) ∈ (V.graphFrom a vertices).edges ↔ ¬x.val.Consistent y.val := by
-    change (label (V.viewWords x.val), label (V.viewWords y.val)) ∈ _ ↔ _
-    simp only [graphFrom, List.mem_flatMap, List.mem_filter, List.mem_map, Prod.mk.injEq,
-      label_injective.eq_iff, exists_eq_right_right, hl, true_and]
+      ((V.fglssVertexMap a x).val, (V.fglssVertexMap a y).val) ∈ (V.fglssEdgeList a).edges ↔
+        ¬x.val.Consistent y.val := by
+    simp only [fglssVertexMap, fglssEdgeList, graphFrom, List.mem_flatMap, List.mem_filter,
+      List.mem_map, Prod.mk.injEq, label_injective.eq_iff, exists_eq_right_right, hl, true_and]
     rw [Bool.not_eq_true']
     exact Bool.eq_false_iff.trans (not_congr (V.consistent_assigned_iff x.val y.val))
-  rw [edge u v, edge v u]
+  rw [fglssGraph_adj, Graph.induced_adj, Graph.toSimpleGraph_adj, edge u v, edge v u]
   refine ⟨fun h => h.2.elim id fun h' h => h' h.symm, fun h => ⟨?_, Or.inl h⟩⟩
   intro heq
-  have huv := he.1 (Subtype.ext heq)
+  have huv : u = v := Subtype.ext (V.viewWords_injective a (label_injective heq))
   subst v
   exact h u.property.consistent
+
+/-- The edge-list realization has exactly the vertices and edges of the mathematical FGLSS
+graph, up to relabeling. -/
+noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList a).induced :=
+  let he : Function.Bijective (V.fglssVertexMap a) :=
+    ⟨fun _ _ h => Subtype.ext (V.viewWords_injective a (label_injective (congrArg Subtype.val h))),
+     fun ⟨n, hn⟩ => by
+       obtain ⟨word, hw, rfl⟩ := List.mem_map.mp hn
+       obtain ⟨u, hu, rfl⟩ := (V.mem_viewsFrom_iff a _).mp hw
+       exact ⟨⟨u, hu⟩, rfl⟩⟩
+  ⟨Equiv.ofBijective (V.fglssVertexMap a) he, fglssVertexMap_adj_iff (V := V) a _ _⟩
 
 private theorem nativePostprocess {β γ : Type} {encIn : α ↪ List Bool}
     {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool} {size T S : α → ℕ}
@@ -235,47 +229,43 @@ private theorem polyEnumFromBudget :
 private theorem polyQueryWidth (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : α × List (List Bool) => V.queryWidth p.1 p.2)
       (encProd enc encWords) encUnary :=
-  (unary_foldl_max 0).comp <|
-    ComputableInPolyTime.mapWith ((length_list encNat).comp hV.queries)
-      (fst enc encWords) (snd enc encWords)
+  (unary_foldl_max 0).comp (by polytime)
 
 private theorem polyGraphFrom (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : (α × List (List Bool)) × ℕ =>
       V.graphFrom p.1.1 (V.viewsFrom p.1.1 p.1.2 p.2))
       (encProd (encProd enc encWords) encUnary) encGraph := by
   have hlabel : ComputableInPolyTime label encView encNat :=
-    ComputableInPolyTime.bitsToNat.comp
-      (bitsAppend (of_eq fun _ => rfl) (const [true]))
+    ComputableInPolyTime.bitsToNat.comp (bitsAppend (of_eq fun _ => rfl) (const [true]))
   have hassigned : ComputableInPolyTime (fun p : α × (List Bool × List Bool) =>
       V.assigned p.1 p.2) (encProd enc encView) (encList (encProd encNat encBool)) := by
-    unfold assigned
-    have h := id' (encIn := encProd enc encView)
-    exact (zip encNat encBool).comp ((hV.queries.comp (h.fst'.prod h.snd'.fst')).prod
-      ((bits_encList_polyTime encBool).1.comp h.snd'.snd'))
+    have := (bits_encList_polyTime encBool).1
+    polytime [assigned]
   have hkeep : ComputableInPolyTime (fun p : α × (List Bool × List Bool) => V.keep p.1 p.2)
       (encProd enc encView) encBool := by
-    have h := id' (encIn := encProd enc encView)
-    exact bool_and' (hV.verdict.comp ((h.fst'.prod h.snd'.fst').prod h.snd'.snd'))
-      (SAT.computableInPolyTime_consistentLits.comp (hassigned.prod hassigned))
+    have := SAT.computableInPolyTime_consistentLits
+    polytime [keep]
   have hrow : ComputableInPolyTime (fun p : (α × ℕ) × List Bool =>
       V.viewsForRandom p.1.1 p.1.2 p.2)
       (encProd (encProd enc encUnary) encBits) (encList encView) := by
-    unfold viewsForRandom
-    have h := id' (encIn := encProd (encProd enc encUnary) encBits)
-    have hw := (length_list encNat).comp (hV.queries.comp (h.fst'.fst'.prod h.snd'))
-    have hlog := ComputableInPolyTime.unary_log_two.comp h.fst'.snd'
-    have henum := bitsEnumList_of_polyBounded (unary_min' hw hlog) (by growth_poly)
-    have hmap := ComputableInPolyTime.mapWith
-      (ComputableInPolyTime.id' (encIn := encView)) h.snd' henum
-    exact ComputableInPolyTime.filterWith hkeep h.fst'.fst' hmap
-  have h := id' (encIn := encProd (encProd enc encWords) encUnary)
-  have hviews := ComputableInPolyTime.flatMapWith hrow
-    (h.fst'.fst'.prod h.snd') h.fst'.snd'
+    have henum : ComputableInPolyTime
+        (fun p : (α × ℕ) × List Bool =>
+          BitString.enumList (min (V.queries (p.1.1, p.2)).length (Nat.log 2 p.1.2)))
+        (encProd (encProd enc encUnary) encBits) (encList encBits) :=
+      bitsEnumList_of_polyBounded (by polytime) (by growth_poly)
+    polytime [viewsForRandom]
+  have hviews : ComputableInPolyTime (fun p : (α × List (List Bool)) × ℕ =>
+      V.viewsFrom p.1.1 p.1.2 p.2)
+      (encProd (encProd enc encWords) encUnary) (encList encView) := by
+    unfold viewsFrom
+    refine flatMapWithInput (by polytime) ?_
+    exact hrow.comp (by polytime : ComputableInPolyTime
+      (fun q : ((α × List (List Bool)) × ℕ) × List Bool => ((q.1.1.1, q.1.2), q.2)) _ _)
   have hgraph : ComputableInPolyTime (fun p : α × List (List Bool × List Bool) =>
       V.graphFrom p.1 p.2) (encProd enc (encList encView)) encGraph := by
     unfold graphFrom
     fun_prop
-  exact hgraph.comp (h.fst'.fst'.prod hviews)
+  polytime
 
 /-- A native multi-tape machine constructs the explicit FGLSS graph. Its time and charged space
 are polynomial in `2 ^ (r + q) * (n + 1)`, where `n` is the encoded instance length, `r` is the
@@ -293,9 +283,7 @@ theorem computableInO_fglssEdgeList (hV : V.PolyTime enc) (q : ℕ → ℕ)
     (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _)).trans
       (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
   obtain ⟨Tc, Sc, hTc, hSc, hc⟩ := hV.coins.exists_computableInO
-  have hcoins : PolyBounded size V.coins := hr.mono fun _ => Nat.lt_two_pow_self.le
-  obtain ⟨Tp, Sp, hTp, hSp, hp⟩ := nativeTwoPow (ComputableInO.natToUnary.comp hc)
-    ((hTc.comp hi).add hcoins) ((hSc.comp hi).add hcoins) hr
+  obtain ⟨Tp, Sp, hTp, hSp, hp⟩ := nativeTwoPow hc (hTc.comp hi) (hSc.comp hi) hr
   obtain ⟨Tr, Sr, hTr, hSr, hrand⟩ := nativePostprocess hp hTp hSp polyEnumFromBudget
   have hrand' := hrand.of_enc_eq (encC := encWords) (g := fun a => BitString.enumList (V.coins a))
     fun a => by simp [Nat.log_pow (by decide : 1 < 2)]

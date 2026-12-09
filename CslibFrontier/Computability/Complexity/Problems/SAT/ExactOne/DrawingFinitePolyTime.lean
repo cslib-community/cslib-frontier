@@ -14,7 +14,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Fintype.Pi
 
@@ -101,21 +100,10 @@ private theorem clauseProfile_eq_tag (c : Clause ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_clauseProfile :
     ComputableInPolyTime clauseProfile encClause (encFinite ClauseProfile) := by
-  let tagEncoding := encProd (encFinite (Fin 4)) (encProd encBool (encProd encBool encBool))
-  have hget (i : ℕ) : ComputableInPolyTime
-      (fun c : Clause ℕ => (c.getD i (0, true)).2) encClause encBool := by
-    have hg := (ComputableInPolyTime.listGetD
-      (encA := encProd encNat encBool) (encL := encClause) (0, true)).comp
-      ((ComputableInPolyTime.id' (encIn := encClause)).prod
-        (ComputableInPolyTime.const i))
-    exact (ComputableInPolyTime.snd encNat encBool).comp hg
-  have htag : ComputableInPolyTime clauseTag encClause tagEncoding :=
-    computableInPolyTime_boundedClauseLength.prod ((hget 0).prod ((hget 1).prod (hget 2)))
-  have hfinite : ComputableInPolyTime profileOfTag tagEncoding (encFinite ClauseProfile) :=
-    .of_finite _
-  have he : clauseProfile = profileOfTag ∘ clauseTag := funext clauseProfile_eq_tag
-  rw [he]
-  exact hfinite.comp htag
+  rw [show clauseProfile = profileOfTag ∘ clauseTag from funext clauseProfile_eq_tag]
+  exact (ComputableInPolyTime.of_finite (encIn := encProd (encFinite (Fin 4))
+    (encProd encBool (encProd encBool encBool))) profileOfTag).comp
+    (by fun_prop [clauseTag, encClause])
 
 /-- A cardinal-vector classifier uses only three binary-coordinate equality tests. -/
 @[fun_prop]
@@ -235,12 +223,8 @@ theorem computableInPolyTime_profileRoleTable :
 theorem computableInPolyTime_profileRole :
     ComputableInPolyTime (fun p : ClauseProfile × ℕ => profileRole p.1 p.2)
       (encProd (encFinite ClauseProfile) encUnary) (encFinite (Option (Fin 3))) := by
-  have ht := computableInPolyTime_profileRoleTable.comp
-    (ComputableInPolyTime.fst (encFinite ClauseProfile) encUnary)
-  have hg := (ComputableInPolyTime.listGetD
-    (encA := encFinite (Option (Fin 3))) (encL := encList (encFinite (Option (Fin 3))))
-    (some 0)).comp (ht.prod (ComputableInPolyTime.snd (encFinite ClauseProfile) encUnary))
-  simpa only [Function.comp_def, profileRole_eq_getD] using hg
+  simp only [profileRole_eq_getD]
+  fun_prop
 
 /-- Native computation of the selected collar follows from the three native source exits.
 The dynamic geometric computation is supplied by the caller, independently of finite dispatch.
@@ -252,14 +236,10 @@ theorem computableInPolyTime_clausePorts_of_literalSide
     ComputableInPolyTime
       (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => clausePorts p.1.1 p.1.2 p.2)
       (encProd encInput encUnary) (encFinite PortAssignment) := by
-  have hc : ComputableInPolyTime
-      (fun p : (CNF ℕ × Graph.OrthogonalDrawing) × ℕ => p.1.1.getD p.2 [])
-      (encProd encInput encUnary) encClause := by
-    unfold encInput encCNF encClause
-    fun_prop
-  simpa only [Function.comp_def, clausePorts, boundedClauseLength_eq] using
-    computableInPolyTime_choosePorts.comp <|
-      (computableInPolyTime_boundedClauseLength.comp hc).prod
-        ((hside 0).prod ((hside 1).prod (hside 2)))
+  have := hside 0
+  have := hside 1
+  have := hside 2
+  simp only [clausePorts, ← boundedClauseLength_eq]
+  fun_prop [encInput, encCNF, encClause]
 
 end Cslib.Complexity.SAT.ExactOne.DrawingFinitePolyTime

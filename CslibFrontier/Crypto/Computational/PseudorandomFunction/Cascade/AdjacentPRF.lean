@@ -10,15 +10,16 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Hybrid
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.SampledReductionLaw
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Finite.List
 
@@ -93,12 +94,12 @@ theorem isOraclePPT_cascadeChildDistinguisher
       (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisher valid inLen depth count indexBits family
-      adversary) := by
-  let hn := ComputableInPolyTime.fst encUnary encBits
-  have hrouter := (isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
-    (ComputableInPolyTime.id'.prod (hdepth.comp hn))
-  exact isOraclePPTOn_cascadeChildChallengeProgram hEval hrouter
-    (hIn.comp hn) hn (hcount.comp hn) (hbits.comp hn)
+      adversary) :=
+  isOraclePPTOn_cascadeChildChallengeProgram hEval
+    ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
+      (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => (p, depth p.1)) (by polytime))
+    (by polytime) (by polytime) (by polytime) (by polytime)
 
 private theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
@@ -111,12 +112,12 @@ private theorem isOraclePPT_cascadeChildDistinguisherAt
       (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisherAt valid inLen depth count channel family
-      adversary) := by
-  let hn := ComputableInPolyTime.fst encUnary encBits
-  have hrouter := (isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
-    (ComputableInPolyTime.id'.prod (.const depth))
-  exact isOraclePPTOn_cascadeChildChallengeWithIndex hEval hrouter
-    (hIn.comp hn) hn (.const count) (.const channel)
+      adversary) :=
+  isOraclePPTOn_cascadeChildChallengeWithIndex hEval
+    ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
+      (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => (p, depth)) (by polytime))
+    (by polytime) (by polytime) (.const count) (.const channel)
 
 private theorem eval_cascadeReduction_games (inLen : ℕ → ℕ)
     (family : List Bool → List Bool → List Bool) (reduction : OracleDistinguisher) (n : ℕ)
@@ -222,11 +223,10 @@ theorem advantage_cascadePrefixHybridGame_succ_eq
       (2 ^ indexBits n : ℕ) * Game.advantage
         (ProbComp.eval (prfRealGame inLen family reduction n))
         (ProbComp.eval (prfIdealGame inLen id reduction n)) := by
-  dsimp only
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
-    succProbability_cascadePrefixHybridGame_succ_eq valid inLen depth count indexBits family
-      adversary n hwidth halign hlength hpf hbudget hcapacity, abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq <| by
+    simpa only [NNReal.coe_natCast] using
+      succProbability_cascadePrefixHybridGame_succ_eq valid inLen depth count indexBits family
+        adversary n hwidth halign hlength hpf hbudget hcapacity
 
 /-- Sample a depth with fair bits, then run the sampled child challenge at that depth.
 An unused depth or child index rejects. -/
@@ -270,18 +270,14 @@ theorem isOraclePPT_cascadeDistinguisher
       (encProd encBits encBits) encBits)
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeDistinguisher valid inLen hops count family adversary) := by
-  let input := encProd encUnary encBits
-  let hn := ComputableInPolyTime.fst encUnary encBits
-  let hn' := hn.comp (ComputableInPolyTime.fst input encUnary)
-  let hdepth := ComputableInPolyTime.snd input encUnary
-  let hq := hcount.comp hn'
-  let hbits := ComputableInPolyTime.unary_succ.comp
-    (ComputableInPolyTime.unary_log_two.comp hq)
   have hrouter := isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA
   have hchild := isOraclePPTOn_cascadeChildChallengeProgram hEval hrouter
-    (hIn.comp hn') hn' hq hbits
-  exact ((isPPTOn_sampleDyadicIndex (hhops.comp hn)).isOraclePPTOn (Operation := Unit)).bind_with
-    (IsOraclePPTOn.ite (hdepth.unary_lt' (hhops.comp hn')) hchild
+    (width := fun p => inLen p.1.1) (n := fun p => p.1.1) (count := fun p => count p.1.1)
+    (indexBits := fun p => Nat.log 2 (count p.1.1) + 1)
+    (by polytime) (by polytime) (by polytime) (by polytime)
+  exact ((isPPTOn_sampleDyadicIndex (bound := fun p : ℕ × List Bool => hops p.1)
+    (by polytime)).isOraclePPTOn (Operation := Unit)).bind_with
+    (IsOraclePPTOn.ite (by polytime) hchild
       ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
 
 /-- The uniform reduction has exact loss equal to the product of its two fair-bit sampling
@@ -347,10 +343,8 @@ theorem advantage_cascade_eq_dyadic
     at hsigned
   rw [← hrealMix, ← hidealMix, eval_cascadePrefixHybridGame_zero,
     eval_cascadePrefixHybridGame_eq_ideal family adversary hcut] at hsigned
-  change _ = (↑(dyadicSize (hops n) * dyadicSize (count n)) : NNReal) * _
-  apply NNReal.eq
-  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage, hsigned,
-    ← Nat.cast_mul, abs_mul, Nat.abs_cast]
+  exact Game.advantage_eq_mul_of_sub_eq
+    (by simpa only [NNReal.coe_mul, NNReal.coe_natCast, Nat.cast_mul] using hsigned)
 
 /-- Boneh–Shoup's prefix-free cascade security, [BonehShoup2023], v0.6, Theorem 6.4
 (printed p. 229), on a polynomial-time decidable domain of aligned words with a unary
@@ -376,14 +370,11 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
   let reduction := cascadeDistinguisher valid inLen hops count family adversary
   have hppt := isOraclePPT_cascadeDistinguisher hvalid hIn hhops hcount
     hF.length_eq hF.polyTime hA.1
-  have hloss : PolynomiallyBounded (fun n => dyadicSize (hops n) * dyadicSize (count n)) :=
-    ((ComputableInPolyTime.unary_dyadicSize.comp hhops).unary_mul'
-      (ComputableInPolyTime.unary_dyadicSize.comp hcount)).polynomiallyBounded
-  refine negligible_of_eventually_le ((hF.secure reduction hppt).polynomiallyBounded_mul hloss) ?_
-  filter_upwards [hwidth] with n hn
-  have hq : (adversary n []).IsQueryBounded (count n) := by
-    simpa only [List.length_nil, Nat.add_zero] using (hbudget n []).1
-  exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le
+  have _ := hF.secure reduction hppt
+  negligible eventually (hwidth.mono fun n hn => by
+    have hq : (adversary n []).IsQueryBounded (count n) := by
+      simpa only [List.length_nil, Nat.add_zero] using (hbudget n []).1
+    exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le)
 
 /-- Pointwise concrete bound of [BonehShoup2023], v0.6, Theorem 6.4, equation (6.15)
 (printed p. 229). A prefix-free client with at most `count` queries on aligned words

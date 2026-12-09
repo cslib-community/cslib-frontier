@@ -24,7 +24,7 @@ ordinary imports:
 * checked `rfl` word-layout equalities for `encWordOptPair`, `encTrapdoorInput`,
   `encVerifyQueryInput`, and `encVerifyCheckInput`;
 * checked decoding round-trips and domain-separation boundaries for `decodePreimageWord`,
-  `decodeSaltedSig`, `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
+  `parseSaltedQuery?`, `decodeWordPSReply`, `decodeWordPSReplyList`,
   `parseWordTag?`, and `parseSaltedTagQuery?`, plus malformed non-codeword rejection;
 * a concrete PPT `WordTrapdoorPreimageSystem` (`idWordTrapdoorSys`) proving unconditionally that
   `WordPreimageSimulatable idWordTrapdoorSys` holds (`advantage = 0`) while
@@ -50,7 +50,7 @@ open scoped NNReal
 /-! ### 1. Word-layout equalities and checked domain-separated decoders -/
 
 example (p : List Bool × Option (List Bool)) :
-    encWordOptPair p = encProd encBits (encOption encBits) p :=
+    encWordOptPair p = encProd encBits (encSilentOption encBits) p :=
   rfl
 
 example (p : ℕ × List Bool × List Bool) :
@@ -77,12 +77,8 @@ example (sys : WordTrapdoorPreimageSystem) (saltLen : ℕ → ℕ) (n : ℕ) :
   rfl
 
 example (xOpt : Option (List Bool)) :
-    decodePreimageWord (encOption encBits xOpt) = xOpt := by
+    decodePreimageWord (encSilentOption encBits xOpt) = xOpt := by
   cases xOpt <;> rfl
-
-example (sLen : ℕ) (r : BitString sLen) (xOpt : Option (List Bool)) :
-    decodeSaltedSig sLen (encWordOptPair (encBitString sLen r, xOpt)) = (r, xOpt) :=
-  decodeSaltedSig_encProd sLen r xOpt
 
 example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
     parseSaltedQuery? sLen (encProd encBits encBits (m, encBitString sLen r)) = some (m, r) :=
@@ -94,13 +90,13 @@ example :
   simp [parseSaltedQuery?, encProd, isValidWordPair, undelimit, dropDelimited, delimit]
 
 example (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
-    decodeWordPSReply tLen (encProd encBits (encOption encBits) (encBitString tLen y, xOpt)) =
+    decodeWordPSReply tLen (encProd encBits (encSilentOption encBits) (encBitString tLen y, xOpt)) =
       (y, xOpt) :=
   decodeWordPSReply_encProd tLen y xOpt
 
 example (x : List Bool) :
     decodeWordPSReplyList 2
-        (encProd encBits (encOption encBits) ([true, false], some x)) =
+        (encProd encBits (encSilentOption encBits) ([true, false], some x)) =
       ([true, false], some x) :=
   decodeWordPSReplyList_encProd (p := ([true, false], some x)) rfl
 
@@ -166,7 +162,7 @@ private noncomputable def idWordTrapdoorSys : WordTrapdoorPreimageSystem where
   invert_ppt := by
     have hsnd : ComputableInPolyTime
         (fun p : ℕ × List Bool × List Bool => some p.2.2)
-        encTrapdoorInput (encOption encBits) := by
+        encTrapdoorInput (encSilentOption encBits) := by
       fun_prop
     exact hsnd.isPPTOn
   samplePreimage_ppt := by
@@ -209,7 +205,7 @@ private def idWordInverter : WordPreimageInverter :=
 
 private theorem isPPT_idWordInverter : idWordInverter.IsPPT := by
   have hsnd : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => some p.2.2)
-      (encProd encUnary (encProd encBits encBits)) (encOption encBits) := by
+      (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
     fun_prop
   exact hsnd.isPPTOn
 
@@ -295,13 +291,13 @@ private theorem not_wordPreimageSimulatable_noneSys :
     have hy_nil : y = [] :=
       List.eq_nil_of_length_eq_zero (BitString.length_of_mem_support_uniformList hy)
     subst hy_nil
-    simp [encProd, encOption, delimit]
+    simp [encProd, encSilentOption, delimit]
   have hsim : ∀ n, ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n) =
       PMF.pure true := by
     intro n
     simp [wordPsGameSim, noneWordTrapdoorSys, simSomeDistinguisher,
       WordTrapdoorPreimageSystem.wordSampleSimPair, ProbComp.eval_pure, ProbOracleComp.run_query,
-      encProd, encOption, delimit]
+      encProd, encSilentOption, delimit]
   have hadv : ∀ n, Game.advantage
       (ProbComp.eval (wordPsGameReal noneWordTrapdoorSys simSomeDistinguisher n))
       (ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n)) = 1 := by

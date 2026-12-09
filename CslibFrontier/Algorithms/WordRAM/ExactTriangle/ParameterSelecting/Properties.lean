@@ -70,9 +70,9 @@ theorem program_fixed : (program.program Reg.result).length ≤ 434000 ∧
   have hslow : ThreeSum.Host.Slow.program.size ≤ 128 := by decide +kernel
   have htotal : program.size = save.size +
       (parameters.size + ((slow.size + fast.size + 2) + restore.size)) := by
-    dsimp only [program, Code.size]
+    dsimp only [program, Code.size, Program.Code.size]
   have hfast : fast.size = 8 + (selectPrime.size + (1 + CallableFixedPrime.program.size)) := by
-    dsimp only [fast, solve, selectArguments, Code.size]
+    dsimp only [fast, solve, selectArguments, Code.size, Program.Code.size]
   have hsmall : slow.size = 6 + (ThreeSum.Host.Slow.program.size + 1) := by
     change 6 + ((ThreeSum.Host.Slow.program.rename slowBank).size + 1) = _
     rw [Code.size_rename]

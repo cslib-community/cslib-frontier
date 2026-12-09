@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Computability.GenericRAM.Native.BooleanSearch
 public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Foundations.Data.BitString.Sign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Integer measurements of Boolean words
@@ -117,34 +115,14 @@ theorem evalBoolMatrix_getD_eq_sum {M : List (List ℤ)} {r d : ℕ}
 theorem evalBoolRow_polyTime :
     ComputableInPolyTime (fun p : List ℤ × List Bool => evalBoolRow p.1 p.2)
       (encProd (encList encIntBin) encBits) encIntBin := by
-  let ei := encProd (encList encIntBin) encBits
-  have hr := ComputableInPolyTime.fst (encList encIntBin) encBits
-  have hy := ComputableInPolyTime.snd (encList encIntBin) encBits
-  have hp := ComputableInPolyTime.fst ei encUnary
-  have hj := ComputableInPolyTime.snd ei encUnary
-  have hb := (hy.comp hp).bitsGetDWithInput hj false
-  have hv := (hr.comp hp).listGetDWithInput hj 0
-  have hm := ComputableInPolyTime.mapWithInput
-    (f := fun p j => if p.2.getD j false then p.1.getD j 0 else (0 : ℤ))
-    (ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list encIntBin).comp hr))
-    (hb.ite hv (ComputableInPolyTime.const 0))
-  exact ComputableInPolyTime.intBin_sum.comp hm
+  polytime [evalBoolRow]
 
 /-- Evaluate a runtime matrix on a runtime Boolean word with polynomial native costs. -/
 theorem evalBoolMatrix_polyTime :
     ComputableInPolyTime (fun p : List (List ℤ) × List Bool => evalBoolMatrix p.1 p.2)
       (encProd encIntTable encBits) (encList encIntBin) := by
-  let ei := encProd (encList (encList encIntBin)) encBits
-  have hM := ComputableInPolyTime.fst (encList (encList encIntBin)) encBits
-  have hy := ComputableInPolyTime.snd (encList (encList encIntBin)) encBits
-  have hrow : ComputableInPolyTime
-      (fun p : (List (List ℤ) × List Bool) × List ℤ => evalBoolRow p.2 p.1.2)
-      (encProd ei (encList encIntBin)) encIntBin :=
-    evalBoolRow_polyTime.comp
-      (g := fun p : (List (List ℤ) × List Bool) × List ℤ => (p.2, p.1.2))
-      ((ComputableInPolyTime.snd ei (encList encIntBin)).prod
-        (hy.comp (ComputableInPolyTime.fst ei (encList encIntBin))))
-  exact ComputableInPolyTime.mapWithInput (f := fun p row => evalBoolRow row p.2) hM hrow
+  have := evalBoolRow_polyTime
+  polytime [evalBoolMatrix, encIntTable]
 
 variable {C : Type}
 
@@ -167,7 +145,7 @@ theorem search_some (matOf : C → List (List ℤ)) (targetOf : C → List ℤ)
 
 /-- The raw-bit optional representative has at most the declared width plus its option tag. -/
 theorem length_search_le (matOf : C → List (List ℤ)) (targetOf : C → List ℤ) (p : C × ℕ) :
-    (encOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
+    (encSilentOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
   cases h : search matOf targetOf p with
   | none => simp
   | some y =>
@@ -190,9 +168,8 @@ theorem test_polyTime {encC : C ↪ List Bool}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
     ComputableInPolyTime (test matOf targetOf) (encProd encC encBits) encBool := by
-  have hc := ComputableInPolyTime.fst encC encBits
-  have hy := ComputableInPolyTime.snd encC encBits
-  exact (evalBoolMatrix_polyTime.comp ((hM.comp hc).prod hy)).decide_eq' (ht.comp hc)
+  have := evalBoolMatrix_polyTime
+  polytime [test]
 
 /-- Empty-fiber completeness stated on the ordinary finite Boolean cube. -/
 theorem search_eq_none_iff_cube (matOf : C → List (List ℤ)) (targetOf : C → List ℤ)
@@ -209,26 +186,17 @@ private theorem listTest_polyTime {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC (encList (encList encIntBin)))
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    ComputableInPolyTime (test matOf targetOf) (encProd encC (encList encBool)) encBool := by
-  have hi : ComputableInPolyTime (id : C × List Bool → C × List Bool)
-      (encProd encC (encList encBool)) (encProd encC encBits) :=
-    (ComputableInPolyTime.fst encC (encList encBool)).prod
-      (ComputableInPolyTime.listToBits.comp
-        (ComputableInPolyTime.snd encC (encList encBool)))
-  exact (test_polyTime hM ht).comp hi
+    ComputableInPolyTime (test matOf targetOf) (encProd encC (encList encBool)) encBool :=
+  (test_polyTime hM ht).comp ((ComputableInPolyTime.fst encC (encList encBool)).prod
+    (ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.snd encC (encList encBool))))
 
 private theorem optionBits_polyTime :
     ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption encBits) := by
-  have hi : ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption (encList encBool)) := .id'
-  have h := hi.optionMapWithInput
-    (f := fun _ y => y)
-    (ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.snd (encOption (encList encBool)) (encList encBool)))
-  convert h using 1
-  funext value
-  cases value <;> rfl
+      (encSilentOption (encList encBool)) (encSilentOption encBits) := by
+  have h : ComputableInPolyTime (fun v : Option (List Bool) => v.map id)
+      (encSilentOption (encList encBool)) (encSilentOption encBits) := by
+    polytime
+  exact h.of_enc_eq fun v => by cases v <;> rfl
 
 /-- The fixed native representative search has traversal-proportional time and polynomial
 charged workspace in the full runtime context/width encoding, including both codec boundaries. -/
@@ -239,7 +207,7 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
     ∃ overhead workspace : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encC encUnary p).length) workspace ∧
-      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encOption encBits)
+      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace := by
   obtain ⟨P, Q, hP, hQ, hs⟩ := GenericRAM.BooleanSearch.exists_computableInO
     (NativeCertificate.ofPolyTime (listTest_polyTime hM ht))
@@ -247,7 +215,7 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
   let codec := NativeCertificate.ofPolyTime optionBits_polyTime
   have hc := NativeCertificate.ofPolyTime_isPolynomial optionBits_polyTime
   have hlen : PolyBounded (fun p : C × ℕ => (encProd encC encUnary p).length)
-      (fun p => (encOption (encList encBool) (search matOf targetOf p)).length) := by
+      (fun p => (encSilentOption (encList encBool) (search matOf targetOf p)).length) := by
     unfold search GenericRAM.BooleanSearch.run
     growth_poly [fun p => GenericRAM.BooleanSearch.length_prefix_result_le
       (test matOf targetOf) p (2 ^ p.2)]
@@ -269,11 +237,11 @@ noncomputable def searchCertificate {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    NativeCertificate (search matOf targetOf) (encProd encC encUnary) (encOption encBits) :=
+    NativeCertificate (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits) :=
   let h := exists_computableInO_search hM ht
   { time := fun p => (2 ^ p.2 + 1) * h.choose p
     space := h.choose_spec.choose
-    computes := h.choose_spec.choose_spec.2.2 }
+    computes := let ⟨_, _, hcomp⟩ := h.choose_spec.choose_spec; hcomp }
 
 /-- The exported certificate's actual charged workspace is polynomial in the full input. -/
 theorem polyBounded_searchCertificate_space {encC : C ↪ List Bool}

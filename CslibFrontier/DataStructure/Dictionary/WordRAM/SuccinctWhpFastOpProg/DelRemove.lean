@@ -152,10 +152,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
   set cp := mkWhpCoreParams c U V w n_max
   obtain ⟨hb0, hb1, _, _, hr_lt, hne_lo, hne_lr, hne_or, ⟨hlic_le, lm, hv_l⟩, hom_fn, hreb_fn⟩ :=
     validFastState_delete_bounds hv hb
-  have hfp_lt : fpOfSalt c U n_max θ.2 (fs.bktSalt b) u < 2 ^ fpBitsWhp n_max := by
-    unfold fpOfSalt
-    split_ifs with hs
-    exacts [fpHash_lt c U n_max θ.2 ⟨_, hs⟩ u, Nat.two_pow_pos _]
+  have hfp_lt := fpOfSalt_lt θ.2 (fs.bktSalt b) u
   set st_del := fs.locState b loc_del
   set rKey_u := fpReducedKey c U n_max θ.2 u
   set fp_live_u := fpOfSalt c U n_max θ.2 (fs.bktSalt b) u
@@ -195,7 +192,7 @@ private theorem delRemCoreGenProg_fastStep {c U V w n_max base b loc_del : ℕ}
       (2 * cTabWhp c + 573) := by
     unfold delRemCoreGenProg
     exact .mono (.bind ⟨rfl, rfl, hmc1, hvp1⟩ <|
-      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩) (by omega)
+      .bind ⟨rfl, rfl, hmc2, hvp2⟩ ⟨rfl, rfl, hmc3, hvp3⟩)
   dsimp only
   rw [hcore.clientState_eq]
   refine ⟨hfp_lt, hcore, (hst1.trans hst2).trans hst3, hv.curEp_or, hr_lt, fun hrbt => ?_⟩

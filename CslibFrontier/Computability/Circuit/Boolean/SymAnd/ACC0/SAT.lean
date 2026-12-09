@@ -14,23 +14,18 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
-import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -63,7 +58,7 @@ Following [Williams2014], Section 4.2:
 3. **Multi-tape Yates evaluation (`symAndSAT`)**: evaluate the satisfied-AND counts across all
    `2 ^ (n - k)` inputs in time `O((2 ^ (n - k) + |enc x| ^ c) * (n + 1) ^ c)` via
    `SymAnd.computableInO_countList` ([Williams2014], Lemma 4.2), then stream-evaluate the symmetric
-   output gate `p.eval` over the count list via `streamFold_pair_list` with per-element cost
+   output gate `p.eval` over the count list via `ComputableInO.streamAnyWith` with per-element cost
    polynomial in `|enc p| + x.gates.length.size` (which is polynomial in `n`, avoiding any
    quasipolynomial blowup multiplying `2 ^ (n - k)`).
 
@@ -478,39 +473,14 @@ private theorem orExpandCodeFromRaw_eq (ℓ : ℕ) (c : Σ n, Circuit Unbounded.
 
 section OrExpandPolyTime
 
+open ComputableInPolyTime in
 private theorem computableInPolyTime_orExpandWire :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => orExpandWire q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encNat)
       encNat := by
-  let encP := encProd (encProd encUnary encUnary) (encProd encUnary encUnary)
-  let encQ := encProd encP encNat
-  have hp := ComputableInPolyTime.fst encP encNat
-  have hn' := hp.fst'.fst'
-  have hn := hp.fst'.snd'
-  have hs := hp.snd'.fst'
-  have ha := hp.snd'.snd'
-  have hw := ComputableInPolyTime.snd encP encNat
-  have hn'B := ComputableInPolyTime.unary_to_binary.comp hn'
-  have hnB := ComputableInPolyTime.unary_to_binary.comp hn
-  have hlt1 := ComputableInPolyTime.binary_lt' hw hn'B
-  have hlt2 := ComputableInPolyTime.binary_lt' hw hnB
-  have hdiffU := binary_min_unary_left' (ComputableInPolyTime.binary_sub' hw hn'B) hn
-  have hbit := ComputableInPolyTime.unary_testBit' ha hdiffU
-  have hconst := ComputableInPolyTime.ite hbit
-    (ComputableInPolyTime.binary_add' hn'B (ComputableInPolyTime.const 1)) hn'B
-  have hbaseU : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => q.1.1.1 + (2 + q.1.2.2 * q.1.2.1))
-      encQ encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (hn'.prod (ComputableInPolyTime.unary_add.comp
-        ((ComputableInPolyTime.const 2).prod (ComputableInPolyTime.unary_mul.comp (ha.prod hs)))))
-  have hshifted := ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.unary_to_binary.comp hbaseU)
-    (ComputableInPolyTime.binary_sub' hw hnB)
-  exact (ComputableInPolyTime.ite hlt1 hw (ComputableInPolyTime.ite hlt2 hconst hshifted)).of_enc_eq
-    fun q => congrArg encNat
-      (by unfold orExpandWire; simp only [Function.comp_apply, decide_eq_true_eq])
+  have _ := @binary_min_unary_left'
+  polytime [orExpandWire]
 
 private abbrev RawCirc := ℕ × (List (Unbounded.ExtOp × List ℕ) × List ℕ)
 
@@ -520,135 +490,18 @@ private abbrev encRawCirc : RawCirc ↪ List Bool :=
 private theorem computableInPolyTime_orExpandCodeFromRaw :
     ComputableInPolyTime orExpandCodeFromRaw
       (encProd encRawCirc (encProd encUnary encUnary)) encRawCirc := by
-  let encP := encProd encRawCirc (encProd encUnary encUnary)
-  let encG := Circuit.encGate Unbounded.encExtOp
-  have hc := ComputableInPolyTime.fst encRawCirc (encProd encUnary encUnary)
-  have hk := (ComputableInPolyTime.snd encRawCirc (encProd encUnary encUnary)).fst'
-  have hN := (ComputableInPolyTime.snd encRawCirc (encProd encUnary encUnary)).snd'
-  have hn := hc.fst'
-  have hgatesRaw := hc.snd'.fst'
-  have houtsRaw := hc.snd'.snd'
-  have hs : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.2.1.length) encP encUnary :=
-    (ComputableInPolyTime.length_list encG).comp hgatesRaw
-  have hout0 : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.2.2.getD 0 0) encP encNat :=
-    ComputableInPolyTime.listGetDWithInput houtsRaw (ComputableInPolyTime.const 0) 0
-  have hn' : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.1 - p.2.1) encP encUnary :=
-    ComputableInPolyTime.unary_sub.comp (hn.prod hk)
-  have hrangeN := ComputableInPolyTime.range.comp hN
-  have hbodyRow : ComputableInPolyTime
-      (fun q : (RawCirc × (ℕ × ℕ)) × ℕ =>
-        q.1.1.2.1.map fun g =>
-          (g.1, g.2.map (orExpandWire (q.1.1.1 - q.1.2.1) q.1.1.1 q.1.1.2.1.length q.2)))
-      (encProd encP encUnary) (encList encG) := by
-    let encQ := encProd encP encUnary
-    have hq1 := ComputableInPolyTime.fst encP encUnary
-    have ha := ComputableInPolyTime.snd encP encUnary
-    have hgateMap : ComputableInPolyTime
-        (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-          (r.2.1, r.2.2.map
-            (orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2)))
-        (encProd encQ encG) encG := by
-      let encR := encProd encQ encG
-      have hr1 := ComputableInPolyTime.fst encQ encG
-      have hr2 := ComputableInPolyTime.snd encQ encG
-      have hop := hr2.fst'
-      have hws : ComputableInPolyTime
-          (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-            r.2.2.map
-              (orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2))
-          encR (encList encNat) := by
-        have hpar : ComputableInPolyTime
-            (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-              ((r.1.1.1.1 - r.1.1.2.1, r.1.1.1.1), (r.1.1.1.2.1.length, r.1.2)))
-            encR (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) :=
-          ((hn'.comp (hq1.comp hr1)).prod (hn.comp (hq1.comp hr1))).prod
-            ((hs.comp (hq1.comp hr1)).prod (ha.comp hr1))
-        exact ComputableInPolyTime.mapWithInput
-          (f := fun (r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ)) (wire : ℕ) =>
-            orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2 wire)
-          hr2.snd'
-          ((computableInPolyTime_orExpandWire.comp
-            ((hpar.comp (ComputableInPolyTime.fst encR encNat)).prod
-              (ComputableInPolyTime.snd encR encNat))).of_enc_eq fun _ =>
-            congrArg encNat (by simp only [Function.comp_apply]))
-      exact hop.prod hws
-    exact ComputableInPolyTime.mapWithInput (hgatesRaw.comp hq1) hgateMap
-  have hbody : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        (List.range p.2.2).flatMap fun a =>
-          p.1.2.1.map fun g =>
-            (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))
-      encP (encList encG) :=
-    ComputableInPolyTime.flatMapWithInput
-      (f := fun (p : RawCirc × (ℕ × ℕ)) (a : ℕ) =>
-        p.1.2.1.map fun g =>
-          (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))
-      hrangeN hbodyRow
-  have horWires : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        (List.range p.2.2).map fun a =>
-          orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))
-      encP (encList encNat) := by
-    let encQ := encProd encP encUnary
-    have hq1 := ComputableInPolyTime.fst encP encUnary
-    have ha := ComputableInPolyTime.snd encP encUnary
-    have hpar := ((hn'.comp hq1).prod (hn.comp hq1)).prod ((hs.comp hq1).prod ha)
-    exact ComputableInPolyTime.mapWithInput
-      (f := fun (p : RawCirc × (ℕ × ℕ)) (a : ℕ) =>
-        orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))
-      hrangeN
-      ((computableInPolyTime_orExpandWire.comp (hpar.prod (hout0.comp hq1))).of_enc_eq fun _ =>
-        congrArg encNat (by simp only [Function.comp_apply]))
-  have hconstGates : ComputableInPolyTime
-      (fun _ : RawCirc × (ℕ × ℕ) =>
-        ([(.ac (.or 0), []), (.ac (.and 0), [])] : List (Unbounded.ExtOp × List ℕ)))
-      encP (encList encG) :=
-    ComputableInPolyTime.const _
-  have hlastGate : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        [(.ac (.or p.2.2), (List.range p.2.2).map fun a =>
-          orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))])
-      encP (encList encG) :=
-    (ComputableInPolyTime.cons encG).comp
-      (((Unbounded.computableInPolyTime_extOr.comp hN).prod horWires).prod
-        (ComputableInPolyTime.const ([] : List (Unbounded.ExtOp × List ℕ))))
-  have hgates : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        ([(.ac (.or 0), []), (.ac (.and 0), [])] ++
-          ((List.range p.2.2).flatMap fun a =>
-            p.1.2.1.map fun g =>
-              (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))) ++
-          [(.ac (.or p.2.2), (List.range p.2.2).map fun a =>
-            orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))])
-      encP (encList encG) :=
-    (ComputableInPolyTime.listAppend encG).comp
-      (((ComputableInPolyTime.listAppend encG).comp (hconstGates.prod hbody)).prod hlastGate)
-  have houtFinal : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        [p.1.1 - p.2.1 + (2 + p.2.2 * p.1.2.1.length)])
-      encP (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.unary_add.comp
-          (hn'.prod (ComputableInPolyTime.unary_add.comp
-            ((ComputableInPolyTime.const 2).prod
-              (ComputableInPolyTime.unary_mul.comp (hN.prod hs))))))).prod
-        (ComputableInPolyTime.const ([] : List ℕ)))
-  exact (hn'.prod (hgates.prod houtFinal)).of_enc_eq fun p =>
-    congrArg encRawCirc (by unfold orExpandCodeFromRaw; rfl)
+  have := computableInPolyTime_orExpandWire
+  have := Unbounded.computableInPolyTime_extOr
+  realize_ppt [orExpandCodeFromRaw]
 
 private theorem computableInPolyTime_orExpandCode :
     ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × (ℕ × ℕ) =>
         orExpandCodeFromRaw ((p.1.1, p.1.2.code), p.2))
       (encProd (Unbounded.encExtCircuit 1) (encProd encUnary encUnary)) encRawCirc := by
-  let encC := Unbounded.encExtCircuit 1
-  have hc := ComputableInPolyTime.fst encC (encProd encUnary encUnary)
-  have hkn := ComputableInPolyTime.snd encC (encProd encUnary encUnary)
-  have har := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).comp hc
-  exact (computableInPolyTime_orExpandCodeFromRaw.comp (har.prod hkn)).of_enc_eq fun p =>
-    congrArg encRawCirc (by simp only [Function.comp_apply])
+  have := computableInPolyTime_orExpandCodeFromRaw
+  have := Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1
+  realize_ppt
 
 end OrExpandPolyTime
 
@@ -663,11 +516,10 @@ theorem computableInO_orExpand :
   let encC := Unbounded.encExtCircuit 1
   let encIn := encProd encC encUnary
   have hkP : ComputableInPolyTime
-      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary :=
-    ComputableInPolyTime.unary_min' (ComputableInPolyTime.snd encC encUnary)
-      ((Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-        Unbounded.encExtOp 1).fst'.comp
-        (ComputableInPolyTime.fst encC encUnary))
+      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary := by
+    have _ := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).fst'
+    polytime
   have hkBinP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encNat :=
     ComputableInPolyTime.unary_to_binary.comp hkP
@@ -701,9 +553,7 @@ theorem computableInO_orExpand :
     have hD4 : 4 ≤ D := by dsimp only [D]; omega
     have hk_le : k ≤ 2 ^ k := Nat.lt_two_pow_self.le
     have hlen_in : (encIn p).length + 1 ≤ 3 * B := by
-      dsimp only [encIn, encC]
-      rw [length_encProd, encUnary_apply, List.length_replicate]
-      dsimp only [E, B]; omega
+      enc_len [encIn, encC, E, B]
     have hpow_le : ∀ e ≤ D, ((encIn p).length + 1) ^ e ≤ 3 ^ D * B ^ D := fun e he => by
       calc ((encIn p).length + 1) ^ e ≤ (3 * B) ^ e := Nat.pow_le_pow_left hlen_in e
         _ ≤ (3 * B) ^ D := Nat.pow_le_pow_right (by omega) he
@@ -717,9 +567,7 @@ theorem computableInO_orExpand :
         _ ≤ 4 * B ^ 3 := by ring_nf; omega
     have harg_len : (encProd (Unbounded.encExtCircuit 1) (encProd encUnary encUnary)
         (p.1, (k, 2 ^ k))).length + 1 ≤ 8 * B := by
-      rw [length_encProd, length_encProd, encUnary_apply, encUnary_apply,
-        List.length_replicate, List.length_replicate]
-      dsimp only [E, B]; omega
+      enc_len [E, B]
     have harg_pow : ((encProd (Unbounded.encExtCircuit 1) (encProd encUnary encUnary)
         (p.1, (k, 2 ^ k))).length + 1) ^ dr ≤ 8 ^ dr * B ^ dr := by
       calc _ ≤ (8 * B) ^ dr := Nat.pow_le_pow_left harg_len dr
@@ -786,137 +634,6 @@ theorem symAndSAT_eq_true_iff (q : SymAndInstance × SymOutParam) :
       (BitString.equivFin q.1.n).symm_apply_apply v
     simpa only [SymAnd.eval, SymAndInstance.toSymAnd, hv'] using hv
 
-private def maxNatLen (l : List ℕ) : ℕ :=
-  l.foldl (fun acc z => max acc (encNat z).length) 0
-
-private theorem mem_le_maxNatLen {l : List ℕ} {z : ℕ} (hz : z ∈ l) :
-    (encNat z).length ≤ maxNatLen l := by
-  simpa only [maxNatLen, List.foldl_map] using
-    (List.mem_le_foldl_max (a := 0) (List.mem_map_of_mem (f := fun w => (encNat w).length) hz))
-
-private theorem maxNatLen_le {l : List ℕ} {B : ℕ} (h : ∀ z ∈ l, (encNat z).length ≤ B) :
-    maxNatLen l ≤ B := by
-  simpa only [maxNatLen, List.foldl_map] using
-    List.foldl_max_le (Nat.zero_le B) (List.forall_mem_map.mpr h)
-
-private def streamAnyEval (r : SymOutParam × List ℕ) : List Bool :=
-  r.2.flatMap fun z => if r.1.eval z then [true] else []
-
-private theorem encList_streamAnyEval (r : SymOutParam × List ℕ) :
-    encList encBool (streamAnyEval r) =
-      streamEmit (fun p : SymOutParam × ℕ => p.1)
-        (fun p => encList encBool (if p.1.eval p.2 then [true] else [])) r.1 r.2 := by
-  rcases r with ⟨p, l⟩
-  induction l with
-  | nil => rfl
-  | cons z zs ih =>
-    simp only [streamAnyEval, List.flatMap_cons, encList_append, streamEmit] at ih ⊢
-    rw [ih]
-
-private theorem length_encList_streamAnyEval_le (r : SymOutParam × List ℕ) :
-    (encList encBool (streamAnyEval r)).length ≤ 3 * r.2.length := by
-  rcases r with ⟨p, l⟩
-  induction l with
-  | nil => simp [streamAnyEval, encList_nil]
-  | cons z zs ih =>
-    simp only [streamAnyEval, List.flatMap_cons, encList_append, List.length_append,
-      List.length_cons] at ih ⊢
-    cases p.eval z
-    · simp only [Bool.false_eq_true, ↓reduceIte, encList_nil, List.length_nil, zero_add]
-      omega
-    · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil, length_delimit,
-        encBool_apply, List.length_singleton]
-      omega
-
-private theorem foldl_const_true (bs : List Bool) (b : Bool) :
-    bs.foldl (fun _ _ => true) b = (b || !bs.isEmpty) := by
-  induction bs generalizing b with
-  | nil => simp
-  | cons a rest ih => simp [ih]
-
-private theorem encList_isEmpty_eq (l : List Bool) :
-    (encList encBool l).isEmpty = l.isEmpty := by
-  cases l with
-  | nil => rfl
-  | cons a rest =>
-    rw [encList_cons]
-    simp only [List.isEmpty_append, List.isEmpty_cons, Bool.and_eq_false_iff]
-    left
-    exact List.isEmpty_eq_false_iff.2 (delimit_ne_nil _)
-
-private theorem streamAnyEval_isEmpty (r : SymOutParam × List ℕ) :
-    (streamAnyEval r).isEmpty = !r.2.any r.1.eval := by
-  rcases r with ⟨p, l⟩
-  induction l with
-  | nil => rfl
-  | cons z zs ih =>
-    simp only [streamAnyEval, List.flatMap_cons, List.isEmpty_append, List.any_cons] at ih ⊢
-    cases p.eval z
-    · simp [ih]
-    · simp
-
-private theorem foldl_encList_streamAnyEval (r : SymOutParam × List ℕ) :
-    (encList encBool (streamAnyEval r)).foldl (fun _ _ => true) false = r.2.any r.1.eval := by
-  rw [foldl_const_true, Bool.false_or, encList_isEmpty_eq, streamAnyEval_isEmpty, Bool.not_not]
-
-private theorem computableInO_anyEval :
-    ∃ d, ComputableInO (fun r : SymOutParam × List ℕ => r.2.any r.1.eval)
-      (encProd encSymOutParam (encList encNat)) encBool
-      (fun r => (encProd encSymOutParam (encList encNat) r).length +
-        (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d + 1)
-      (fun r => (encProd encSymOutParam (encList encNat) r).length +
-        (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d + 1) := by
-  have hnext : ComputableInPolyTime (fun p : SymOutParam × ℕ => p.1)
-      (encProd encSymOutParam encNat) encSymOutParam :=
-    ComputableInPolyTime.fst encSymOutParam encNat
-  have hemit : ComputableInPolyTime
-      (fun p : SymOutParam × ℕ => if p.1.eval p.2 then ([true] : List Bool) else [])
-      (encProd encSymOutParam encNat) (encList encBool) :=
-    ComputableInPolyTime.ite SymOutParam.computableInPolyTime_eval
-      (ComputableInPolyTime.const [true]) (ComputableInPolyTime.const [])
-  have hstate_const : ∀ (p : SymOutParam) (l : List ℕ) (j : ℕ),
-      streamState p (fun q : SymOutParam × ℕ => q.1) l j = p := fun _ l j =>
-    List.foldl_fixed (l.take j)
-  obtain ⟨c, d, hsf⟩ := ComputableInTimeAndSpace.streamFold_pair_list
-    (encA := encNat) (encS := encSymOutParam) (encB := encBool)
-    (encIn := encProd encSymOutParam (encList encNat))
-    (init := Prod.fst) (elems := Prod.snd) (fun _ => rfl)
-    hnext hemit (g := streamAnyEval) encList_streamAnyEval
-    (lMax := fun r => (encSymOutParam r.1).length + maxNatLen r.2)
-    (fun r j _ => by rw [hstate_const]; exact Nat.le_add_right _ _)
-    (fun r j hj => (mem_le_maxNatLen (List.getElem_mem hj)).trans (Nat.le_add_left _ _))
-  have hr : ∀ r : SymOutParam × List ℕ, r.2.length ≤
-      (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d := fun r =>
-    (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _)))
-  have hsfO : ComputableInO streamAnyEval (encProd encSymOutParam (encList encNat))
-      (encList encBool)
-      (fun r => (encProd encSymOutParam (encList encNat) r).length +
-        (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d + 1)
-      (fun r => (encProd encSymOutParam (encList encNat) r).length +
-        (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d + 1) := by
-    refine ComputableInO.of_bounds hsf (c + 4) (fun r => ?_) (fun r => ?_) (fun r => ?_)
-    · exact Nat.mul_le_mul (by omega) (by omega)
-    · have h1 : ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d ≤
-          (r.2.length + 1) * ((encSymOutParam r.1).length + maxNatLen r.2 + 1) ^ d :=
-        Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-      exact Nat.mul_le_mul (by omega) (by omega)
-    · nlinarith only [length_encList_streamAnyEval_le r, hr r]
-  have hbitsO : ComputableInO (fun r => encList encBool (streamAnyEval r))
-      (encProd encSymOutParam (encList encNat)) encBits _ _ :=
-    hsfO.of_enc_eq fun _ => rfl
-  have hfoldO : ComputableInO (fun bs : List Bool => bs.foldl (fun _ _ => true) false)
-      encBits encBool List.length (fun _ => 0) :=
-    ComputableInO.foldl_bits_finite encBool (fun _ _ => true) false
-  have hcomp : ComputableInO (fun r : SymOutParam × List ℕ => r.2.any r.1.eval)
-      (encProd encSymOutParam (encList encNat)) encBool _ _ :=
-    (hfoldO.comp hbitsO).of_enc_eq fun r =>
-      congrArg encBool (by simp only [Function.comp_apply, foldl_encList_streamAnyEval])
-  refine ⟨d, hcomp.mono 5 (fun r => ?_) (fun r => ?_)⟩
-  all_goals
-    have := length_encList_streamAnyEval_le r
-    have := hr r
-    omega
-
 /-- **Multi-tape TM complexity of `symAndSAT`** ([Williams2014], Lemma 4.2 + streaming evaluation):
 checking whether a compiled `(SymAndInstance, SymOutParam)` pair is satisfiable runs in time and
 space `O((2 ^ x.n + (|enc x| + 1) ^ c) * (x.n + |enc p| + x.gates.length.size + 1) ^ c)`.
@@ -929,7 +646,7 @@ theorem computableInO_symAndSAT :
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ c) *
         (q.1.n + (encSymOutParam q.2).length + q.1.gates.length.size + 1) ^ c) := by
   obtain ⟨c₁, hcnt⟩ := computableInO_countList
-  obtain ⟨d₂, hany⟩ := computableInO_anyEval
+  obtain ⟨d₂, hany⟩ := ComputableInO.streamAnyWith SymOutParam.computableInPolyTime_eval
   have hstage1 : ComputableInO
       (fun q : SymAndInstance × SymOutParam => (q.2, q.1.countList))
       (encProd encSymAndInstance encSymOutParam) (encProd encSymOutParam (encList encNat)) _ _ :=
@@ -951,15 +668,13 @@ theorem computableInO_symAndSAT :
       rw [encNat_apply]
       simpa only [← Nat.size_eq_bits_len] using
         Nat.size_le_size (q.1.countList_le_gates_length hz)
-    have hmaxLen : maxNatLen q.1.countList ≤ q.1.gates.length.size := maxNatLen_le hz
+    have hmaxLen : listMax (fun z => (encNat z).length) q.1.countList ≤ q.1.gates.length.size :=
+      listMax_le hz
     have hlistLen : (encList encNat q.1.countList).length ≤
         2 ^ q.1.n * (2 * q.1.gates.length.size + 1) := by
       simpa only [SymAndInstance.length_countList] using length_encList_le encNat _ hz
-    have hpairLen : (encProd encSymOutParam (encList encNat) (q.2, q.1.countList)).length ≤
-        2 * (encSymOutParam q.2).length + 2 ^ q.1.n * (2 * q.1.gates.length.size + 1) + 1 := by
-      rw [length_encProd]; dsimp only; omega
     have hpairIn : (encProd encSymAndInstance encSymOutParam q).length ≤ 2 * E + P := by
-      rw [length_encProd]; dsimp only [E, P]; omega
+      enc_len [E, P]
     have hP_c : P ≤ P ^ c := Nat.le_self_pow (by dsimp only [c]; omega) P
     have hE_c : E ≤ E ^ c := Nat.le_self_pow (by dsimp only [c]; omega) E
     have hPc1 : (q.1.n + 1) ^ c₁ ≤ P ^ c :=
@@ -968,35 +683,35 @@ theorem computableInO_symAndSAT :
     have hEc1 : E ^ c₁ ≤ E ^ c := Nat.pow_le_pow_right hE1 (by dsimp only [c]; omega)
     have hcnt_le : (2 ^ q.1.n + E ^ c₁) * (q.1.n + 1) ^ c₁ ≤ T :=
       Nat.mul_le_mul (Nat.add_le_add_left hEc1 _) hPc1
-    have hP_d2 : ((encSymOutParam q.2).length + maxNatLen q.1.countList + 1) ^ d₂ ≤ P ^ c :=
+    have hP_d2 : ((encSymOutParam q.2).length +
+        listMax (fun z => (encNat z).length) q.1.countList + 1) ^ d₂ ≤ P ^ c :=
       (Nat.pow_le_pow_left (by dsimp only [P]; omega) d₂).trans
         (Nat.pow_le_pow_right hP1 (by dsimp only [c]; omega))
     have hstream_le : (q.1.countList.length + 1) *
-        ((encSymOutParam q.2).length + maxNatLen q.1.countList + 1) ^ d₂ ≤ 2 * T := by
+        ((encSymOutParam q.2).length +
+          listMax (fun z => (encNat z).length) q.1.countList + 1) ^ d₂ ≤ 2 * T := by
       rw [SymAndInstance.length_countList]
-      calc (2 ^ q.1.n + 1) * ((encSymOutParam q.2).length + maxNatLen q.1.countList + 1) ^ d₂
+      calc (2 ^ q.1.n + 1) * _
           ≤ (2 * 2 ^ q.1.n) * P ^ c := Nat.mul_le_mul (by omega) hP_d2
         _ = 2 * (2 ^ q.1.n * P ^ c) := by ring
         _ ≤ 2 * T := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
-    have hpair_T : (encProd encSymOutParam (encList encNat) (q.2, q.1.countList)).length ≤
-        5 * T := by
+    have hlist_T : (encList encNat q.1.countList).length ≤ 2 * T := by
       have h1 : 2 ^ q.1.n * (2 * q.1.gates.length.size + 1) ≤ 2 * (2 ^ q.1.n * P) := by
         have : 2 * q.1.gates.length.size + 1 ≤ 2 * P := by dsimp only [P]; omega
         calc 2 ^ q.1.n * (2 * q.1.gates.length.size + 1)
             ≤ 2 ^ q.1.n * (2 * P) := Nat.mul_le_mul_left _ this
           _ = 2 * (2 ^ q.1.n * P) := by ring
-      have h2 : 2 ^ q.1.n * P ≤ T :=
-        Nat.mul_le_mul (Nat.le_add_right _ _) hP_c
-      have h3 : (encSymOutParam q.2).length ≤ T :=
-        ((by dsimp only [P]; omega : (encSymOutParam q.2).length ≤ P).trans hP_c).trans
-          (Nat.le_mul_of_pos_left _ (by omega))
+      have h2 : 2 ^ q.1.n * P ≤ T := Nat.mul_le_mul (Nat.le_add_right _ _) hP_c
       omega
+    have hP_d2_T : ((encSymOutParam q.2).length +
+        listMax (fun z => (encNat z).length) q.1.countList + 1) ^ d₂ ≤ 2 * T :=
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hstream_le
     have hin_T : (encProd encSymAndInstance encSymOutParam q).length ≤ 3 * T := by
       have h1 : E ≤ T := (hE_c.trans (Nat.le_add_left _ _)).trans
         (Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hP1))
       have h2 : P ≤ T := hP_c.trans (Nat.le_mul_of_pos_left _ (by omega))
       omega
-    dsimp only [T] at hT1 hcnt_le hstream_le hpair_T hin_T ⊢
+    dsimp only [T] at hT1 hcnt_le hstream_le hlist_T hP_d2_T hin_T ⊢
     omega
 
 /-! ### 3. Elementary real-analysis dominance helpers -/
@@ -1062,7 +777,7 @@ private theorem pow_le_mul_two_rpow_half_rpow (p D : ℕ) (hp : 0 < p) :
     linarith
   | succ k =>
     set r : ℝ := ((k + 1 : ℕ) : ℝ)
-    have hr1 : 1 ≤ r := by dsimp only [r]; exact_mod_cast Nat.succ_le_succ (Nat.zero_le k)
+    have hr1 : 1 ≤ r := by dsimp only [r]; cast_linarith
     have hr0 : 0 ≤ r := by linarith
     set x : ℝ := c * r ^ ((p : ℝ)⁻¹)
     have hx : 0 ≤ x := mul_nonneg hc.le (Real.rpow_nonneg hr0 _)
@@ -1157,7 +872,7 @@ private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
   have hpow : (2 : ℝ) ^ ((c.1 : ℝ) ^ ((q : ℝ)⁻¹)) ≤
       ((2 ^ (Nat.nthRoot q c.1 + 1) : ℕ) : ℝ) := by
     rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (by push_cast; linarith)
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) (by cast_linarith)
   exact_mod_cast hsize.trans hpow
 
 section GuardPolyTime
@@ -1165,30 +880,16 @@ section GuardPolyTime
 private theorem computableInPolyTime_acc0GuardRaw (d q : ℕ) :
     ComputableInPolyTime (acc0GuardRaw d q)
       (encProd (encProd encUnary encUnary) encUnary) encBool := by
-  let encP := encProd (encProd encUnary encUnary) encUnary
-  have hdep := (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).fst'
-  have hlen := (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).snd'
-  have hn := ComputableInPolyTime.snd (encProd encUnary encUnary) encUnary
-  have hdepth := ComputableInPolyTime.unary_le' hdep (ComputableInPolyTime.const d)
-  have hsub := ComputableInPolyTime.unary_sub.comp (hlen.prod (ComputableInPolyTime.const 1))
-  have hsz := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hsub)
-  have hroot := ComputableInPolyTime.binary_nthRoot' (ComputableInPolyTime.const q)
-    (ComputableInPolyTime.unary_to_binary.comp hn)
-  have hroot1 := ComputableInPolyTime.binary_add' hroot (ComputableInPolyTime.const 1)
-  have hsz_le := ComputableInPolyTime.binary_le'
-    (ComputableInPolyTime.unary_to_binary.comp hsz) hroot1
-  exact (ComputableInPolyTime.bool_and' hdepth hsz_le).of_enc_eq fun p =>
-    congrArg encBool (by unfold acc0GuardRaw; simp only [Function.comp_apply])
+  realize_ppt [acc0GuardRaw]
 
 private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
     ComputableInPolyTime (acc0Guard d q) (Unbounded.encExtCircuit 1) encBool := by
-  let encC := Unbounded.encExtCircuit 1
-  have hdep := computableInPolyTime_extCircuit_depth
-  have hlen := ComputableInPolyTime.encoding_length encC
-  have hn := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+  have := computableInPolyTime_acc0GuardRaw d q
+  have := computableInPolyTime_extCircuit_depth
+  have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
+  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1).fst'
-  exact ((computableInPolyTime_acc0GuardRaw d q).comp ((hdep.prod hlen).prod hn)).of_enc_eq fun c =>
-    congrArg encBool (by unfold acc0Guard; simp only [Function.comp_apply, encC])
+  realize_ppt [acc0Guard]
 
 private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
     ComputableInPolyTime
@@ -1245,14 +946,11 @@ bit-length. -/
 private theorem length_encSymOutParam_le (p : SymOutParam) {B : ℕ}
     (hB : ∀ M ∈ p.mods, M.size ≤ B) :
     (encSymOutParam p).length ≤ 2 * p.thresh.size + p.mods.length * (2 * B + 1) + 1 := by
-  rw [encSymOutParam_apply, length_encProd]
-  dsimp only
-  have hth : (encNat p.thresh).length = p.thresh.size := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
+  have hth : (encNat p.thresh).length = p.thresh.size := Nat.size_eq_bits_len p.thresh
   have hmods := length_encList_le encNat p.mods (b := B) fun M hM => by
     rw [encNat_apply]
     simpa only [← Nat.size_eq_bits_len] using hB M hM
-  omega
+  enc_len [encSymOutParam_apply]
 
 /-- Polynomial bound on the per-element streaming parameter
 `q.1.n + |enc q.2| + q.1.gates.length.size + 1` of the compiled `SYM ∘ AND` circuit. -/
@@ -1511,8 +1209,7 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
       have hpos : (0 : ℝ) < (p_root : ℝ)⁻¹ * (K : ℝ) := by positivity
       have hle : (p_root : ℝ)⁻¹ * (K : ℝ) ≤ 1 / 2 := by
         rw [inv_mul_eq_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-        have hcast : (2 : ℝ) * (K : ℝ) ≤ (p_root : ℝ) := by exact_mod_cast h2K_le
-        linarith
+        cast_linarith
       exact nat_rpow_le_rpow_add_one n hpos hle
     have hroot_half : (n : ℝ) ^ ((p_root : ℝ)⁻¹) ≤ (n : ℝ) ^ (1 / 2 : ℝ) + 1 := by
       have hp_inv : (p_root : ℝ)⁻¹ ≤ 1 / 2 := by
@@ -1706,7 +1403,7 @@ private theorem acc0_guarded_real_bound (d : ℕ) {m : ℕ} (hm : 0 < m)
         (compileSymAndFixed (d + 2) m (orExpand (Nat.nthRoot p_root c.1) c)).1).length ≤
       (encProd encSymAndInstance encSymOutParam
         (compileSymAndFixed (d + 2) m (orExpand (Nat.nthRoot p_root c.1) c))).length := by
-    rw [length_encProd]; omega
+    enc_len
   have hexp_c := hexpLen c
   have hcomp_c := hcompLen c
   dsimp only at hexp_c hcomp_c ⊢
@@ -1797,9 +1494,7 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     have hge : (1 : ℝ) ≤ (E : ℝ) + 1 := by linarith [Nat.cast_nonneg (α := ℝ) E]
     have h1 : (E : ℝ) + 1 ≤ ((E : ℝ) + 1) ^ (dg + 1) := le_self_pow₀ hge (Nat.succ_ne_zero dg)
     have h2 : ((E : ℝ) + 1) ^ dg ≤ ((E : ℝ) + 1) ^ (dg + 1) := pow_le_pow_right₀ hge dg.le_succ
-    have hM2' : (2 : ℝ) ≤ (M : ℝ) := by exact_mod_cast hM2
-    push_cast
-    nlinarith only [h1, h2, hM2', hge]
+    cast_nlinarith [h1, h2, hge]
 
 private abbrev acc0RootP (d m : ℕ) : ℕ := 2 * (5 ^ ((d + 2) * (m + 2)) + 1) + 2
 private abbrev acc0RootQ (d m : ℕ) : ℕ := 4 * (5 ^ ((d + 2) * (m + 2)) + 1) + 4

@@ -61,24 +61,24 @@ variable {V D W E : Type} {vertex : V ↪ List Bool} {label : D ↪ List Bool}
 /-- A tensor rotation makes two certified calls and rearranges their complete encoded results. -/
 @[fun_prop]
 theorem rotationMap_tensor {G : RotationMap V D} {H : RotationMap W E}
-    (hG : ComputableInPolyTime G.rot (encPair vertex label) (encPair vertex label))
+    (hG : ComputableInPolyTime G.rot (encProd vertex label) (encProd vertex label))
     (hH : ComputableInPolyTime H.rot
-      (encPair otherVertex otherLabel) (encPair otherVertex otherLabel)) :
+      (encProd otherVertex otherLabel) (encProd otherVertex otherLabel)) :
     ComputableInPolyTime (G.tensor H).rot
-      (encPair (encPair vertex otherVertex) (encPair label otherLabel))
-      (encPair (encPair vertex otherVertex) (encPair label otherLabel)) := by
+      (encProd (encProd vertex otherVertex) (encProd label otherLabel))
+      (encProd (encProd vertex otherVertex) (encProd label otherLabel)) := by
   unfold RotationMap.tensor RotationMap.tensorRot Function.uncurry
   fun_prop
 
 /-- A zig-zag rotation makes two small-graph calls and one large-graph call, retaining labels. -/
 @[fun_prop]
 theorem rotationMap_zigzag {G : RotationMap V D} {H : RotationMap D E}
-    (hG : ComputableInPolyTime G.rot (encPair vertex label) (encPair vertex label))
+    (hG : ComputableInPolyTime G.rot (encProd vertex label) (encProd vertex label))
     (hH : ComputableInPolyTime H.rot
-      (encPair label otherLabel) (encPair label otherLabel)) :
+      (encProd label otherLabel) (encProd label otherLabel)) :
     ComputableInPolyTime (G.zigzag H).rot
-      (encPair (encPair vertex label) (encPair otherLabel otherLabel))
-      (encPair (encPair vertex label) (encPair otherLabel otherLabel)) := by
+      (encProd (encProd vertex label) (encProd otherLabel otherLabel))
+      (encProd (encProd vertex label) (encProd otherLabel otherLabel)) := by
   unfold RotationMap.zigzag RotationMap.zigzagRot Function.uncurry
   fun_prop
 
@@ -86,11 +86,11 @@ theorem rotationMap_zigzag {G : RotationMap V D} {H : RotationMap D E}
 @[fun_prop]
 theorem rotationMap_affinePlane {K : Type} [Field K] {encode : K ↪ List Bool}
     (hmul : ComputableInPolyTime (fun p : K × K => p.1 * p.2)
-      (encPair encode encode) encode)
+      (encProd encode encode) encode)
     (hsub : ComputableInPolyTime (fun p : K × K => p.1 - p.2)
-      (encPair encode encode) encode) :
+      (encProd encode encode) encode) :
     ComputableInPolyTime (RotationMap.affinePlane K).rot
-      (encPair (encPair encode encode) encode) (encPair (encPair encode encode) encode) := by
+      (encProd (encProd encode encode) encode) (encProd (encProd encode encode) encode) := by
   unfold RotationMap.affinePlane RotationMap.affinePlaneRot Function.uncurry
   fun_prop
 
@@ -100,13 +100,13 @@ unused-slot fallback, with all complete vertex and label encodings. -/
 theorem rotationMap_contract {I : Type} {slot : I ↪ List Bool}
     {encode : V → W × I} {decode : W × I → Option V}
     {rotate : V × D → V × D}
-    (hencode : ComputableInPolyTime encode vertex (encPair otherVertex slot))
+    (hencode : ComputableInPolyTime encode vertex (encProd otherVertex slot))
     (hdecode : ComputableInPolyTime decode
-      (encPair otherVertex slot) (encOption vertex))
-    (hrotate : ComputableInPolyTime rotate (encPair vertex label) (encPair vertex label)) :
+      (encProd otherVertex slot) (encSilentOption vertex))
+    (hrotate : ComputableInPolyTime rotate (encProd vertex label) (encProd vertex label)) :
     ComputableInPolyTime (RotationMap.contractRot encode decode rotate)
-      (encPair otherVertex (encPair slot label))
-      (encPair otherVertex (encPair slot label)) := by
+      (encProd otherVertex (encProd slot label))
+      (encProd otherVertex (encProd slot label)) := by
   unfold RotationMap.contractRot RotationMap.contractDart Function.uncurry
   fun_prop
 
@@ -114,11 +114,11 @@ theorem rotationMap_contract {I : Type} {slot : I ↪ List Bool}
 @[fun_prop]
 theorem rotationMap_reindex {forward : V → W} {backward : W → V}
     {rotate : V × D → V × D}
-    (hrotate : ComputableInPolyTime rotate (encPair vertex label) (encPair vertex label))
+    (hrotate : ComputableInPolyTime rotate (encProd vertex label) (encProd vertex label))
     (hforward : ComputableInPolyTime forward vertex otherVertex)
     (hbackward : ComputableInPolyTime backward otherVertex vertex) :
     ComputableInPolyTime (RotationMap.reindexRot forward backward rotate)
-      (encPair otherVertex label) (encPair otherVertex label) := by
+      (encProd otherVertex label) (encProd otherVertex label) := by
   unfold RotationMap.reindexRot
   fun_prop
 

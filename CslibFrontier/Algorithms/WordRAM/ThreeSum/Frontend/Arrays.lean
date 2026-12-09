@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Program
-import CslibFrontier.Computability.WordRAM.MemoryView
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 
 /-!
 # Native frontend array and descriptor execution
@@ -62,14 +61,8 @@ def ScanParametersPreserved (x y : Data 48) : Prop :=
 theorem ScanReady.transfer {w : ℕ} {rs : List (ℕ × ℕ)} {x y : Data 48}
     (h : ScanReady w rs x) (he : ScanParametersPreserved x y) : ScanReady w rs y := by
   obtain ⟨hm, hr⟩ := he
-  have eq (j : Fin 48) (hlt : j.val < 27 := by decide)
-      (hj : j ≠ beta ∧ j ≠ beta' ∧ j ≠ digit ∧ j ≠ mode := by decide) :
-      y.regs j = x.regs j := hr j hlt hj.1 hj.2.1 hj.2.2.1 hj.2.2.2
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := h
-  simp only [← eq len, ← eq zero, ← eq one, ← eq two, ← eq three, ← eq four, ← eq five,
-    ← eq Scan.keys, ← eq Scan.counts, ← eq magnitude, ← eq dst, ← hm]
-    at h1 h2 h3 h4 h6 h8 h10 h11 h12 h13 h14
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
+  struct_frame h
+  all_goals rwa [hm, hr _ (by decide) (by decide) (by decide) (by decide) (by decide)]
 
 /-- Invoke the proved native scan from its actual arithmetic/layout context. -/
 theorem ScanReady.exec {w : ℕ} {rs : List (ℕ × ℕ)} {x : Data 48}
@@ -91,7 +84,7 @@ private theorem exec_singleton {w : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
     ∃ y, ExecWithin w singleton x y 2 ∧
       Block.HoldsList (x.regs dst) [0] y.mem ∧ y.regs out = 1 ∧
       Modifies (Block.mk (x.regs dst) (rs.length + 1)).footprint x.mem y.mem := by
-  wram_exec [singleton, h.constants.1, h.constants.2.1]
+  wram_exec * [singleton, h.constants.1, h.constants.2.1]
   wram_simp
   refine ⟨fun i => by simp [Block.read], fun a ha => ?_⟩
   apply Function.update_of_ne (fun he => ha ?_)
@@ -115,13 +108,12 @@ theorem pick_exec {w U Λ j : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
     fun a ha => hf a fun hmem => ha (by
       simp only [Block.mem_footprint, Block.Owns] at hmem ⊢; omega)
   have hsmall := h.small
-  refine WP.exists_execWithin ?_
   unfold pick split splitSetup extra
   by_cases hsplit : j / 3 < 2 * Λ ^ 2
   · have hΛpos : 0 < Λ := by nlinarith
     have hmod_le : j / 3 / 2 % Λ ≤ j := (Nat.mod_le _ _).trans (by omega)
     have hdiv_le : j / 3 / 2 / Λ ≤ j := (Nat.div_le_self _ _).trans (by omega)
-    wram_exec [h2, ht, hslot, hΛ, hs, hsplit]
+    wram_exec * [h2, hsplit]
     wram_call (ScanReady.exec (h.transfer (y := _)
       ⟨rfl, fun i _ hb hb' hv hm => by wram_simp [hb, hb', hv, hm]⟩))
       with y ⟨hm, ho, hf, _⟩
@@ -150,7 +142,7 @@ theorem pick_exec {w U Λ j : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
         WP w singleton x (post p) := by
       wram_call (exec_singleton x rs h) with y ⟨hm, ho, hf⟩
       exact ⟨hp _ (by omega), he ▸ hm, by simpa only [he, List.length_singleton] using ho, hf⟩
-    wram_exec [hz, h1, h3, h4, h5, ht, hslot, hs, hsplit]
+    wram_exec * [hz, h1, h3, h4, h5, hsplit]
     · apply runExtra 3 <;> [omega; simp [Math.array, Math.mode, Math.select_extra, *]]
     · apply runSingle <;> [omega; simp [Math.array, Math.mode, *]]
     · apply runExtra 5 <;> [omega; simp [Math.array, Math.mode, Math.select_extra, *]]
@@ -177,21 +169,15 @@ theorem body_exec {w U Λ j : ℕ} (x : Data 48) (rs : List (ℕ × ℕ))
   have h1 : x.regs one = 1 := by simpa +decide using hready.constants.2.1
   have h3 : x.regs three = 3 := by simpa +decide using hready.constants.2.2.2.1
   have hj3_le : j % 3 ≤ j + 1 := (Nat.mod_le _ _).trans (by omega)
-  refine WP.exists_execWithin ?_
   unfold body writeDescriptor
-  wram_exec [h3, hj]
+  wram_exec * [h3]
   have hr : ScanReady w rs (((x.set triple (j / 3)).set slot (j % 3)).set dst (x.regs heap)) := by
-    refine hready.transfer ⟨rfl, fun i hil _ _ _ _ => ?_⟩
-    have hit : i ≠ triple := fun h => by subst i; norm_num [triple] at hil
-    have his : i ≠ slot := fun h => by subst i; norm_num [slot] at hil
-    by_cases hid : i = dst
-    · subst i; wram_simp
-    · wram_simp [hid, hit, his]
+    struct_frame hready
   wram_call (pick_exec (U := U) (Λ := Λ) (j := j) _ rs hr ..) framed [hU, hΛ, hs]
     with v m ⟨hmem, hout, hf⟩
-  wram_exec [h1, hj, hout]
+  wram_exec * [h1]
   have haddr : j + j + x.regs descriptors = x.regs descriptors + 2 * j := by omega
-  wram_simp [haddr]
+  wram_simp [haddr, hout]
   refine ⟨by ram_keep hmem, fun b hb hb0 hb1 => ?_⟩
   wram_simp [hb0, hb1]
   exact hf b fun hfp => by simp only [Block.mem_footprint, Block.Owns] at hfp; omega

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.FindCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # First matching binary candidate in native space
@@ -38,7 +39,7 @@ private structure SearchState (C : Type) where
 variable {C : Type}
 
 private enc_structure encSearchState (encC : C ↪ List Bool) : SearchState C where
-  context : encC, cursor : encNat, remaining : encNat, answer : (encOption encNat)
+  context : encC, cursor : encNat, remaining : encNat, answer : (encSilentOption encNat)
 
 private def searchDone (s : SearchState C) : Bool := s.answer.isSome || decide (s.remaining = 0)
 
@@ -61,8 +62,8 @@ private theorem searchStep_of_done (test : C × ℕ → Bool) {s : SearchState C
   simp only [searchStep, h, ↓reduceIte]
 
 private theorem searchStep_inSpace {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encPair encC encNat) encBool
-      (fun p => (encPair encC encNat p).length)) :
+    (ht : ComputableInSpace test (encProd encC encNat) encBool
+      (fun p => (encProd encC encNat p).length)) :
     ComputableInSpace (searchStep test) (encSearchState encC) (encSearchState encC)
       (fun s => (encSearchState encC s).length) := by
   have hid := budget_id (BigOLe.refl fun s => (encSearchState encC s).length)
@@ -118,56 +119,73 @@ private theorem iterate_searchStep_bounds (test : C × ℕ → Bool)
       · simp only [searchStep, hdone, htest]
         exact ⟨hc, Nat.succ_le_succ hi, hremain, ha.trans (Nat.le_succ _)⟩
 
+/-- Input bundle `(context, start, count)` for scanning a contiguous range of candidate codes. -/
+private structure FindCodeIn (C : Type) where
+  /-- Read-only search context passed to the candidate predicate. -/
+  context : C
+  /-- First candidate code to test. -/
+  start : ℕ
+  /-- Number of consecutive candidate codes to inspect. -/
+  count : ℕ
+
+/-- Private right-nested `encProd` framing for `FindCodeIn`: `context` (`encC`), binary `start`
+(`encNat`), and binary `count` (`encNat`) in field order, matching
+`encProd encC (encProd encNat encNat)` bit-for-bit. -/
+private enc_structure encFindCodeIn (C : Type) (encC : C ↪ List Bool) : FindCodeIn C where
+  context : encC, start : encNat, count : encNat
+
 /-- Search for the first passing binary candidate, stopping on that match or exhaustion.
 The cursor and answer are bounded by the end of the range, and the remaining count only
 decreases. -/
 theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encPair encC encNat) encBool
-      (fun p => (encPair encC encNat p).length)) :
+    (ht : ComputableInSpace test (encProd encC encNat) encBool
+      (fun p => (encProd encC encNat p).length)) :
     ComputableInSpace
       (fun p : C × (ℕ × ℕ) => Cslib.findCode (fun m => test (p.1, m)) p.2.1 p.2.2)
-      (encPair encC (encPair encNat encNat)) (encOption encNat)
-      (fun p => (encPair encC (encPair encNat encNat) p).length) := by
-  let encIn := encPair encC (encPair encNat encNat)
-  have hctx := fst encC (encPair encNat encNat)
-  have hpair := snd encC (encPair encNat encNat)
-  have hinit := encSearchState_mk_budget encC hctx hpair.fst' hpair.snd'
-    (budget_const (encB := encOption encNat) none)
+      (encProd encC (encProd encNat encNat)) (encSilentOption encNat)
+      (fun p => (encProd encC (encProd encNat encNat) p).length) := by
+  let encIn := encFindCodeIn C encC
+  have hid := budget_id (BigOLe.refl fun p => (encIn p).length)
+  have hctx := encFindCodeIn_context_budget C encC hid
+  have hstart := encFindCodeIn_start_budget C encC hid
+  have hcount := encFindCodeIn_count_budget C encC hid
+  have hinit := encSearchState_mk_budget encC hctx hstart hcount
+    (budget_const (encB := encSilentOption encNat) none)
   let step := searchStep test
-  let initial (p : C × (ℕ × ℕ)) : SearchState C := ⟨p.1, p.2.1, p.2.2, none⟩
-  have hfinish (p : C × (ℕ × ℕ)) :
-      searchDone (step^[p.2.2] (initial p)) = true ∧
-        (step^[p.2.2] (initial p)).answer = Cslib.findCode (fun m => test (p.1, m)) p.2.1 p.2.2 :=
-    iterate_searchStep_finish test p.1 p.2.1 p.2.2
-  have hex (p : C × (ℕ × ℕ)) : ∃ j, searchDone (step^[j] (initial p)) = true :=
-    ⟨p.2.2, (hfinish p).1⟩
-  let stop (p : C × (ℕ × ℕ)) := Nat.find (hex p)
-  have hstop (p : C × (ℕ × ℕ)) : stop p ≤ p.2.2 :=
+  let initial (p : FindCodeIn C) : SearchState C := ⟨p.context, p.start, p.count, none⟩
+  have hfinish (p : FindCodeIn C) :
+      searchDone (step^[p.count] (initial p)) = true ∧
+        (step^[p.count] (initial p)).answer =
+          Cslib.findCode (fun m => test (p.context, m)) p.start p.count :=
+    iterate_searchStep_finish test p.context p.start p.count
+  have hex (p : FindCodeIn C) : ∃ j, searchDone (step^[j] (initial p)) = true :=
+    ⟨p.count, (hfinish p).1⟩
+  let stop (p : FindCodeIn C) := Nat.find (hex p)
+  have hstop (p : FindCodeIn C) : stop p ≤ p.count :=
     Nat.find_min' (hex p) (hfinish p).1
-  let B (p : C × (ℕ × ℕ)) := 8 * ((encIn p).length + 1)
-  have hstate (p : C × (ℕ × ℕ)) (k : ℕ) (hk : k ≤ stop p) :
+  let B (p : FindCodeIn C) := 8 * ((encIn p).length + 1)
+  have hstate (p : FindCodeIn C) (k : ℕ) (hk : k ≤ stop p) :
       (encSearchState encC (step^[k] (initial p))).length ≤ B p := by
     let s := step^[k] (initial p)
-    obtain ⟨hc, hi, hr, ha⟩ : s.context = p.1 ∧ s.cursor ≤ p.2.1 + k ∧ s.remaining ≤ p.2.2 ∧
-        s.answer.getD 0 ≤ p.2.1 + k := iterate_searchStep_bounds test p.1 p.2.1 p.2.2 k
-    have hmono (i : ℕ) (hi : i ≤ p.2.1 + k) :
-        (encNat i).length ≤ (encNat p.2.1).length + (encNat p.2.2).length + 1 :=
+    obtain ⟨hc, hi, hr, ha⟩ : s.context = p.context ∧ s.cursor ≤ p.start + k ∧
+        s.remaining ≤ p.count ∧ s.answer.getD 0 ≤ p.start + k :=
+      iterate_searchStep_bounds test p.context p.start p.count k
+    have hmono (i : ℕ) (hi : i ≤ p.start + k) :
+        (encNat i).length ≤ (encNat p.start).length + (encNat p.count).length + 1 :=
       (length_encNat_mono (hi.trans (Nat.add_le_add_left (hk.trans (hstop p)) _))).trans
         (length_encNat_add_le_add _ _)
     have hcursor := hmono s.cursor hi
     have hremaining := length_encNat_mono hr
-    have hanswer : (encOption encNat s.answer).length ≤
-        (encNat p.2.1).length + (encNat p.2.2).length + 2 := by
+    have hanswer : (encSilentOption encNat s.answer).length ≤
+        (encNat p.start).length + (encNat p.count).length + 2 := by
       cases h : s.answer with
       | none => simp
       | some v =>
         have hv := hmono v (by simpa only [h, Option.getD_some] using ha)
-        simp only [encOption_some, List.length_cons]
-        omega
-    change (encPair encC (encPair encNat (encPair encNat (encOption encNat)))
+        enc_len
+    change (encProd encC (encProd encNat (encProd encNat (encSilentOption encNat)))
       (s.context, s.cursor, s.remaining, s.answer)).length ≤ _
-    simp only [B, encIn, length_encPair, hc]
-    omega
+    enc_len [B, encIn, encFindCodeIn_apply, encFindCodeInFields, hc]
   have hrun := iterateUntil hinit (searchStep_inSpace ht) (searchDone_inSpace encC)
     (n := stop) (Q := fun p => 2 * B p) (B := B)
     (fun p => Nat.find_spec (hex p))
@@ -177,13 +195,19 @@ theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
       exact Nat.add_le_add (hstate p k hk) (hstate p k hk)) hstate
   have hl : (fun p => (encIn p).length + 2 * B p + B p) ≼ fun p => (encIn p).length :=
     .of_le_linear 25 24 fun p => by dsimp only [B]; omega
-  refine (encSearchState_answer_budget encC (hrun.weaken hl)).of_enc_eq fun p => ?_
-  -- Holding a completed state is only used to compare the first stop with the full range.
-  have hfixed : step (step^[stop p] (initial p)) = step^[stop p] (initial p) :=
-    searchStep_of_done test (Nat.find_spec (hex p))
-  have heq : step^[p.2.2] (initial p) = step^[stop p] (initial p) := by
-    conv_lhs => rw [← Nat.sub_add_cancel (hstop p)]
-    rw [Function.iterate_add_apply, Function.iterate_fixed hfixed]
-  rw [← heq, (hfinish p).2]
+  have hstruct : ComputableInSpace
+      (fun p : FindCodeIn C => Cslib.findCode (fun m => test (p.context, m)) p.start p.count)
+      encIn (encSilentOption encNat) (fun p => (encIn p).length) := by
+    refine (encSearchState_answer_budget encC (hrun.weaken hl)).of_enc_eq fun p => ?_
+    -- Holding a completed state is only used to compare the first stop with the full range.
+    have hfixed : step (step^[stop p] (initial p)) = step^[stop p] (initial p) :=
+      searchStep_of_done test (Nat.find_spec (hex p))
+    have heq : step^[p.count] (initial p) = step^[stop p] (initial p) := by
+      conv_lhs => rw [← Nat.sub_add_cancel (hstop p)]
+      rw [Function.iterate_add_apply, Function.iterate_fixed hfixed]
+    rw [← heq, (hfinish p).2]
+  exact hstruct.of_encIn_eq (encIn' := encProd encC (encProd encNat encNat))
+    (fun p : C × (ℕ × ℕ) => (⟨p.1, p.2.1, p.2.2⟩ : FindCodeIn C))
+    fun _ => rfl
 
 end Turing.MultiTapeTM.ComputableInSpace

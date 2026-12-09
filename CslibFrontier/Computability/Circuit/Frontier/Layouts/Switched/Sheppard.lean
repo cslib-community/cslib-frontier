@@ -90,12 +90,6 @@ theorem stdGaussian_unit_inner_ne_zero_ae {u : E} (hu : ⟪u, u⟫ = 1) :
     ∀ᵐ x ∂stdGaussian E, ⟪u, x⟫ ≠ 0 :=
   stdGaussian_inner_ne_zero_ae fun h => by simp [h] at hu
 
-/-- Under `stdGaussian E`, a unit vector projects to `gaussianReal 0 1`. -/
-theorem stdGaussian_map_inner_unit {u : E} (hu : ‖u‖ = 1) :
-    (stdGaussian E).map (fun x => ⟪u, x⟫) = gaussianReal 0 1 := by
-  have hn : ‖u‖₊ = 1 := NNReal.eq hu
-  simp [stdGaussian_map_inner, hn]
-
 /-- The covariance of two linear projections under `stdGaussian E` equals their inner product. -/
 theorem cov_inner_stdGaussian (u v : E) :
     cov[fun x => ⟪u, x⟫, fun x => ⟪v, x⟫; stdGaussian E] = ⟪u, v⟫ := by

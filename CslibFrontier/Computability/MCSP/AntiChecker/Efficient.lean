@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
@@ -152,11 +153,9 @@ theorem eventually_mul_floor_div_add_le_floor {β : ℝ} (hβ : 0 < β) :
   have hX0 : 0 < X := by positivity
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
   refine Nat.le_floor ?_
-  have hs : (⌊X / (10 * n)⌋₊ : ℝ) ≤ X / (10 * n) := Nat.floor_le (by positivity)
   have hns : (n : ℝ) * ⌊X / (10 * n)⌋₊ ≤ X / 10 :=
-    calc (n : ℝ) * ⌊X / (10 * n)⌋₊ ≤ n * (X / (10 * n)) := by gcongr
-      _ = X / 10 := by field_simp
-  push_cast; nlinarith
+    (mul_le_mul_of_nonneg_left (Nat.floor_le (by positivity)) hn0.le).trans_eq (by field_simp)
+  cast_nlinarith
 
 /-- **The efficient anti-checker** [Oliveira, Pich and Santhanam, Lemma 4.1]
 [OliveiraPichSanthanam2019] (OPS ToC 2021 Lemma 4.1; ECCC TR18-158 Lemma 17). If
@@ -191,17 +190,15 @@ theorem exists_antiChecker_circuit_of_NP_subset_PPoly (hNP : NP encBits ⊆ PPol
     rw [show 10 * β * n = β * n * (10 : ℕ) by push_cast; ring,
       Real.rpow_mul_natCast (by norm_num : (0 : ℝ) ≤ 2), hXβ]
   have hX0 : 0 < X := pow_pos (zero_lt_one.trans ha) n
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have hcX : 10 + (c : ℝ) * 2 ^ c < X := by simpa using hconst
-  have hX10le : (10 : ℝ) ≤ X := by
-    linarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) c) (pow_nonneg zero_le_two c)]
-  have hn1X : (n : ℝ) + 1 ≤ X := by nlinarith
+  have hX10le : (10 : ℝ) ≤ X := by cast_nlinarith [pow_nonneg (zero_le_two (α := ℝ)) c]
+  have hn1X : (n : ℝ) + 1 ≤ X := by cast_nlinarith
   -- The parameters.
   set s := ⌊(2 : ℝ) ^ (β * n) / (10 * n)⌋₊
   set t := ⌊(2 : ℝ) ^ (10 * β * n)⌋₊
   have hs : (s : ℝ) ≤ X / (10 * n) := hXβ ▸ Nat.floor_le (by positivity)
-  have hsX : (s : ℝ) ≤ X := hs.trans (div_le_self hX0.le (by nlinarith))
-  have hm : ((n + s + 1 : ℕ) : ℝ) ≤ 2 * X := by push_cast; linarith
+  have hsX : (s : ℝ) ≤ X := hs.trans (div_le_self hX0.le (by cast_nlinarith))
+  have hm : ((n + s + 1 : ℕ) : ℝ) ≤ 2 * X := by cast_linarith
   -- Enough rounds.
   have hRt : antiCheckerRounds n s ≤ t := by
     rw [Nat.le_floor_iff (by rw [hX10]; positivity), hX10]

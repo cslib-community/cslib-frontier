@@ -14,12 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Private coins versus public coins: `IP[k] ⊆ AM[k + 2]`
@@ -158,10 +155,8 @@ theorem three_mul_value_le_one (B Z : ℕ) (V : List Bool → Bool) (g : GameSha
 
 theorem computableInPolyTime_threshold {γ : Type} {encIn : γ ↪ List Bool} (c : ℕ) {B : γ → ℕ}
     (hB : ComputableInPolyTime B encIn encUnary) :
-    ComputableInPolyTime (fun x => threshold c (B x)) encIn encUnary :=
-  ComputableInPolyTime.unary_add' hB ((ComputableInPolyTime.unary_clog_const 2).comp
-    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const (6 * c))
-      (ComputableInPolyTime.unary_add' hB (ComputableInPolyTime.const 1))))
+    ComputableInPolyTime (fun x => threshold c (B x)) encIn encUnary := by
+  polytime [threshold]
 
 /-! ### Revealing the coins -/
 
@@ -204,12 +199,11 @@ theorem computableInPolyTime_revealPayoff {γ : Type} {enc : α ↪ List Bool}
       (fun x => revealPayoff (fun c j p => msg (a x, c, j, p)) (fun c t => dec (a x, c, t))
         (g x) (L x) (w x))
       encIn encBool := by
-  have hc := ComputableInPolyTime.bitsDropWithInput hw hL
-  have ht := ComputableInPolyTime.bitsTakeWithInput hw hL
+  have hc : ComputableInPolyTime (fun x => (w x).drop (L x)) encIn encBits := by polytime
+  have ht : ComputableInPolyTime (fun x => (w x).take (L x)) encIn encBits := by polytime
   have hag := IPGame.computableInPolyTime_agrees ha hc hg
     (ComputableInPolyTime.const 0) (ComputableInPolyTime.const []) ht hmsg
-  have hd := hdec.comp (ha.prod (hc.prod ht))
-  exact (ComputableInPolyTime.bool_and' hag hd).of_enc_eq fun _ => rfl
+  polytime [revealPayoff]
 
 /-! ### The public-coin verifier -/
 
@@ -245,17 +239,14 @@ theorem computableInPolyTime_amVerifier {enc : α ↪ List Bool}
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
     ComputableInPolyTime (amVerifier enc G ρ B Z T msg dec) (encProd enc encBits) encBool := by
   have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length) (encProd enc encBits)
-      encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  have hB := (ComputableInPolyTime.unary_eval B).comp hn
+      encUnary := by polytime
   have hG := (computableInPolyTime_evalShape G).comp hn
-  have hG' := (computableInPolyTime_evalShape (G ++ [(.verifier, ρ)])).comp hn
+  have hG' := (computableInPolyTime_evalShape (G ++ [(GamePlayer.verifier, ρ)])).comp hn
   have hL := computableInPolyTime_transcriptLength hG
-  exact computableInPolyTime_check hB ((ComputableInPolyTime.unary_eval Z).comp hn)
-    (computableInPolyTime_threshold _ hB) hG'
-    (fun hq => computableInPolyTime_revealPayoff (.fst _ _) hG hL hmsg hdec hq)
-    (ComputableInPolyTime.unary_sub' ((ComputableInPolyTime.unary_eval ρ).comp hn)
-      ((ComputableInPolyTime.unary_eval T).comp hn)) (ComputableInPolyTime.const [])
-    (ComputableInPolyTime.snd _ _)
+  exact computableInPolyTime_check (by polytime) (by polytime)
+    (computableInPolyTime_threshold _ (by polytime)) hG'
+    (fun hq => computableInPolyTime_revealPayoff (by polytime) hG hL hmsg hdec hq)
+    (by polytime) (by polytime) (by polytime)
 
 end Emulation
 
@@ -290,17 +281,14 @@ theorem two_pow_sub_le {N r ρ : ℕ} (h : 2 ^ r * 2 ^ ρ ≤ 3 ^ r * N) :
 /-- `D r ^ d 2 ^ r ≤ 3 ^ r` for all large `r`. -/
 private theorem eventually_mul_pow_mul_two_pow_le (D d : ℕ) :
     ∀ᶠ r : ℕ in atTop, D * r ^ d * 2 ^ r ≤ 3 ^ r := by
-  filter_upwards [Nat.eventually_mul_pow_le_pow_div D d 2 one_lt_two two_pos] with r hr
-  have h89 : (2 ^ (r + r / 2)) ^ 2 ≤ (3 ^ r) ^ 2 := calc
-    (2 ^ (r + r / 2)) ^ 2 ≤ 2 ^ (3 * r) := by
-      rw [← pow_mul]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    _ = 8 ^ r := by rw [pow_mul]; norm_num
-    _ ≤ 9 ^ r := Nat.pow_le_pow_left (by norm_num) r
-    _ = (3 ^ r) ^ 2 := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
-  calc D * r ^ d * 2 ^ r ≤ 2 ^ (r / 2) * 2 ^ r := Nat.mul_le_mul_right _ hr
-    _ = 2 ^ (r + r / 2) := by rw [← pow_add, Nat.add_comm]
-    _ ≤ 3 ^ r := (Nat.pow_le_pow_iff_left two_ne_zero).1 h89
+  filter_upwards [eventually_mul_add_one_pow_lt_pow (D : ℝ) d (by norm_num : (1 : ℝ) < 3 / 2)]
+    with r hr
+  have h1 : (D : ℝ) * (r : ℝ) ^ d ≤ (3 / 2 : ℝ) ^ r :=
+    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (Nat.cast_nonneg r) (by linarith) d)
+      (Nat.cast_nonneg D)).trans hr.le
+  have h2 := mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℝ) ≤ 2 ^ r)
+  rw [div_pow, div_mul_cancel₀ _ (by positivity)] at h2
+  exact_mod_cast h2
 
 /-- **Private coins versus public coins** [Goldwasser and Sipser][GoldwasserSipser1986],
 [Arora and Barak, Theorem 8.8][AroraBarak07]: a problem with a polynomial-time private-coin game

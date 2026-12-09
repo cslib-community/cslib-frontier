@@ -70,9 +70,9 @@ theorem ComputableInTimeAndSpace.getLast?_toList_bits :
 /-- Exact time and zero workspace for this word operation. -/
 @[fun_prop]
 theorem ComputableInTimeAndSpace.getLast?_bits :
-    ComputableInTimeAndSpace (List.getLast? (α := Bool)) encBits (encOption encBool)
+    ComputableInTimeAndSpace (List.getLast? (α := Bool)) encBits (encSilentOption encBool)
       (fun l => 4 * l.length + 8) (fun _ => 0) :=
-  (lastBitT (encOption encBool) fun q => by cases q <;> simp).computableInTimeAndSpace
-    fun l => (run_lastBitT (encOption encBool) _ l).symm
+  (lastBitT (encSilentOption encBool) fun q => by cases q <;> simp).computableInTimeAndSpace
+    fun l => (run_lastBitT (encSilentOption encBool) _ l).symm
 
 end Turing.MultiTapeTM

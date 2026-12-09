@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordere
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 import CslibFrontier.Logics.SecondOrder.Encoding
+import CslibFrontier.Tactic.LogSpace
 
 /-!
 # The logarithmic-time hierarchy
@@ -202,10 +203,7 @@ private theorem bitEncode_mem_queryLanguage_iff (φ : (language (wordLanguage Bo
 
 private theorem computableInLogSpace_bitEncode {α : Type} (enc : α ↪ List Bool) :
     ComputableInLogSpace (fun a => bitEncode (enc a)) enc encStructure := by
-  have hw : ComputableInLogSpace (fun a => enc a) enc encBits := .of_eq fun _ => rfl
-  have hlen : ComputableInLogSpace (fun a => (enc a).length) enc encUnary :=
-    ComputableInLogSpace.bitsLength.comp hw
-  exact ComputableInLogSpace.pair hlen (ComputableInLogSpace.listSingleton.comp hw)
+  logspace [bitEncode]
 
 /-- A problem that agrees, on inputs encoded by words of length at least two, with the preimage
 of a problem in `L` under a logspace map is in `L`, provided the target has a member and a
@@ -216,17 +214,11 @@ private theorem mem_L_of_forall_two_le {α : Type} {enc : α ↪ List Bool} {A :
     (hno : no ∉ T) (hA : ∀ a, 2 ≤ (enc a).length → (a ∈ A ↔ f a ∈ T)) : A ∈ L enc := by
   classical
   let c : List Bool → EncodedStructure := fun w => if ∃ a ∈ A, enc a = w then yes else no
-  have hw : ComputableInLogSpace (fun a => enc a) enc encBits := .of_eq fun _ => rfl
-  have hlen : ComputableInLogSpace (fun a => (enc a).length) enc encUnary :=
-    ComputableInLogSpace.bitsLength.comp hw
   refine LogSpaceReducible.mem_L ⟨fun a => if decide ((enc a).length ≤ 1) then
       (if (enc a).isEmpty then c [] else if (enc a).headD false then c [true] else c [false])
     else f a, ?_, fun a => ?_⟩ hT
-  · exact ComputableInLogSpace.ite (ComputableInLogSpace.unaryLeConst 1 hlen)
-      (ComputableInLogSpace.ite (ComputableInLogSpace.of_isEmpty fun _ => rfl)
-        (ComputableInLogSpace.const _) (ComputableInLogSpace.ite
-          ((ComputableInLogSpace.bitsHeadD false).comp hw) (ComputableInLogSpace.const _)
-          (ComputableInLogSpace.const _))) hf
+  · have : ComputableInLogSpace (fun a => (enc a).isEmpty) enc encBool := .of_isEmpty fun _ => rfl
+    logspace
   · by_cases hshort : (enc a).length ≤ 1
     · have hc : (if (enc a).isEmpty then c [] else if (enc a).headD false then c [true]
           else c [false]) = c (enc a) := by

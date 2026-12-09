@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Binary seed scheduler for subdivided STCON
@@ -87,7 +85,7 @@ structure SeedSchedulerFrame where
 
 /-- Encode the retained scheduler state using a binary cursor and constant-size answer. -/
 enc_structure encSeedSchedulerFrame : SeedSchedulerFrame where
-  request : encSeedScanRequest, cursor : encNat, answer : (encOption encBool)
+  request : encSeedScanRequest, cursor : encNat, answer : (encSilentOption encBool)
 
 /-- Build the retained frame for a scanner call from the binary counters. -/
 @[expose] def seedSchedulerFrame (setup : SeedSearchSetup) (seed : ℕ) (phase : Option (ℕ × Bool))
@@ -117,21 +115,17 @@ theorem seedSchedulerFrame_indexed_request (s : SeedSearchSetup) (seed position 
 /-- Preparing a request uses linear native workspace in its encoded arguments. -/
 theorem seedScanRequest_inSpace :
     ComputableInSpace seedScanRequest
-      (encProd encSeedSearchSetup (encProd encNat (encOption encNat))) encSeedScanRequest
-      (fun p => (encProd encSeedSearchSetup (encProd encNat (encOption encNat)) p).length) := by
-  let e := encProd encNat (encOption encNat)
-  have hs := fst encSeedSearchSetup e
-  have ht := snd encSeedSearchSetup e
-  have hi := budget_comp_linear (fst encNat (encOption encNat)) ht
-  have hp := budget_comp_linear (snd encNat (encOption encNat)) ht
-  have hsrc := optionElimSnd
-    (encSeedSearchSetup_sourceID_budget
-      (budget_id (.refl _) :
-        ComputableInSpace id encSeedSearchSetup encSeedSearchSetup
-          (fun s => (encSeedSearchSetup s).length)))
-    originalSourceID_inSpace
-  exact (encSeedScanRequest_mk_budget hs hi (budget_comp_linear hsrc (budget_prod hs hp))).of_enc_eq
-    (fun (_ : SeedSearchSetup × ℕ × Option ℕ) => rfl)
+      (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encSeedScanRequest
+      (fun p =>
+        (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length) := by
+  have := originalSourceID_inSpace
+  have : ComputableInSpace (fun p : SeedSearchSetup × ℕ × Option ℕ =>
+      p.2.2.elim p.1.sourceID p.1.originalSourceID)
+      (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encNat
+      (fun p =>
+        (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length) := by
+    space
+  space [seedScanRequest]
 
 /-- The designated frame for a candidate strictly below the exclusive seed limit. -/
 def seedSchedulerCandidate (s : SeedSearchSetup) (seed : ℕ) : Option SeedSchedulerFrame :=
@@ -156,31 +150,18 @@ theorem seedSchedulerCandidate_budget {α : Type} {enc : α ↪ List Bool} {S : 
     (hsetup : ComputableInSpace setup enc encSeedSearchSetup S)
     (hseed : ComputableInSpace seed enc encNat S) :
     ComputableInSpace (fun a => seedSchedulerCandidate (setup a) (seed a))
-      enc (encOption encSeedSchedulerFrame) S := by
-  have hsearch := encSeedSearchParameters_search_budget
-    (encSeedSearchSetup_parameters_budget hsetup)
-  have hlimit := encSeedSearchSize_seedLimit_budget hsearch
-  have hsource := encSeedSearchSetup_sourceID_budget hsetup
-  have hrequest := encSeedScanRequest_mk_budget hsetup hseed hsource
-  have hframe := encSeedSchedulerFrame_mk_budget hrequest
-    (budget_const (encB := encNat) 0)
-    (budget_const (encB := encOption encBool) none)
-  exact budget_iteProp (budget_natLt hseed hlimit) (budget_optionSome hframe)
-    (budget_const (encB := encOption encSeedSchedulerFrame) none)
+      enc (encSilentOption encSeedSchedulerFrame) S := by
+  space [seedSchedulerCandidate, seedSchedulerFrame]
 
 /-- Testing whether a frame needs a scan uses the budget of the frame producer. -/
 theorem SeedSchedulerFrame.needsScan_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {frame : α → SeedSchedulerFrame}
     (hframe : ComputableInSpace frame enc encSeedSchedulerFrame S) :
     ComputableInSpace (fun a => (frame a).needsScan) enc encBool S := by
-  have hrequest := encSeedSchedulerFrame_request_budget hframe
-  have hsource := encSeedScanRequest_sourceID_budget hrequest
-  have hdesignated := encSeedSearchSetup_sourceID_budget (encSeedScanRequest_setup_budget hrequest)
-  have hanswer := encSeedSchedulerFrame_answer_budget hframe
-  exact (budget_boolOr (budget_boolNot (budget_optionIsSome hanswer))
-    (budget_boolNot (budget_natEq hsource hdesignated))).of_enc_eq fun a => by
-      simp only [SeedSchedulerFrame.needsScan, bne, beq_eq_decide]
-      cases (frame a).answer <;> simp
+  refine (by space : ComputableInSpace (fun a =>
+      (frame a).answer.isNone || !decide ((frame a).request.sourceID =
+        (frame a).request.setup.sourceID)) enc encBool S).of_enc_eq fun a => by
+    simp [SeedSchedulerFrame.needsScan, bne, beq_eq_decide]
 
 private def seedSchedulerRoot (f : SeedSchedulerFrame) (position : ℕ) (answer : Bool) :
     SeedSchedulerFrame ⊕ Option Bool :=
@@ -190,29 +171,19 @@ private def seedSchedulerRoot (f : SeedSchedulerFrame) (position : ℕ) (answer 
       (s.originalSourceID position))
   else .inr (some answer)
 
+@[local fun_prop]
 private theorem seedSchedulerRoot_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {frame : α → SeedSchedulerFrame} {position : α → ℕ} {answer : α → Bool}
     (hframe : ComputableInSpace frame enc encSeedSchedulerFrame S)
     (hposition : ComputableInSpace position enc encNat S)
     (hanswer : ComputableInSpace answer enc encBool S) :
     ComputableInSpace (fun a => seedSchedulerRoot (frame a) (position a) (answer a))
-      enc (encSum encSeedSchedulerFrame (encOption encBool)) S := by
-  have hrequest := encSeedSchedulerFrame_request_budget hframe
-  have hsetup := encSeedScanRequest_setup_budget hrequest
-  have hseed := encSeedScanRequest_seed_budget hrequest
-  have hsearch := encSeedSearchParameters_search_budget
-    (encSeedSearchSetup_parameters_budget hsetup)
-  have hcount := encSubdivisionSize_originalCount_budget
-    (encSeedSearchSize_subdivision_budget hsearch)
-  have hsource := budget_comp_linear originalSourceID_inSpace (budget_prod hsetup hposition)
-  have hnext := encSeedSchedulerFrame_mk_budget
-    (encSeedScanRequest_mk_budget hsetup hseed hsource) hposition (budget_optionSome hanswer)
-  have hcontinue := budget_comp_linear
-    (of_inO (ComputableInO.inl encSeedSchedulerFrame (encOption encBool))) hnext
-  have hfinish := budget_comp_linear
-    (of_inO (ComputableInO.inr encSeedSchedulerFrame (encOption encBool)))
-    (budget_optionSome hanswer)
-  exact budget_iteProp (budget_natLt hposition hcount) hcontinue hfinish
+      enc (encSum encSeedSchedulerFrame (encSilentOption encBool)) S := by
+  have := budget_comp_linear originalSourceID_inSpace
+    (by space : ComputableInSpace (fun a => ((frame a).request.setup, position a)) enc
+      (encProd encSeedSearchSetup encNat) S)
+  dsimp only [seedSchedulerRoot, seedSchedulerFrame, Option.map_some, Option.getD_some]
+  space
 
 /-- Process one indexed skip or one completed scan. The outer `none` rejects the branch.
 A terminal `.inr none` means seed exhaustion. A terminal answer belongs to the current seed,
@@ -240,7 +211,9 @@ where
 /-- Encode a scheduler step as an optional continuation frame or optional terminal answer.
 The outer option records branch failure and the sum tag distinguishes continuing from terminal. -/
 abbrev encSeedSchedulerStepResult :=
-  encOption (encSum encSeedSchedulerFrame (encOption encBool))
+  encSilentOption (encSum encSeedSchedulerFrame (encSilentOption encBool))
+
+attribute [local fun_prop] seedSchedulerCandidate_budget SeedSchedulerFrame.needsScan_budget
 
 /-- With no verdict, skip an indexed designated root or reject a requested scan.
 This step uses space linear in the encoded input frame. -/
@@ -248,72 +221,28 @@ theorem seedSchedulerStep_noReply_inSpace :
     ComputableInSpace (fun frame => seedSchedulerStep frame none)
       encSeedSchedulerFrame encSeedSchedulerStepResult
       (fun f => (encSeedSchedulerFrame f).length) := by
-  let E := encProd encSeedSchedulerFrame encBool
-  have hframe := fst encSeedSchedulerFrame encBool
-  have hcursor := budget_natSucc (encSeedSchedulerFrame_cursor_budget hframe)
-  have hroot := seedSchedulerRoot_budget hframe hcursor (snd encSeedSchedulerFrame encBool)
-  have hsome : ComputableInSpace
-      (fun p : SeedSchedulerFrame × Bool =>
-        if p.1.needsScan then none else some (seedSchedulerRoot p.1 (p.1.cursor + 1) p.2))
-      E encSeedSchedulerStepResult (fun p => (E p).length) :=
-    budget_ite (SeedSchedulerFrame.needsScan_budget hframe)
-      (budget_const none) (budget_optionSome hroot)
-  have hnone :=
-    budget_const (Bs := fun a => (encSeedSchedulerFrame a).length) (encIn := encSeedSchedulerFrame)
-      (encB := encSeedSchedulerStepResult)
-    none
-  have hid := budget_id (enc := encSeedSchedulerFrame) (.refl _)
-  have hinput := budget_prod hid (encSeedSchedulerFrame_answer_budget hid)
-  exact (budget_comp_linear (optionElimSnd hnone hsome) hinput).of_enc_eq fun f => by
-    cases ha : f.answer with
-    | none => simp [seedSchedulerStep, ha]
-    | some answer => cases hs : f.needsScan <;> simp [seedSchedulerStep, ha, hs]
+  space [seedSchedulerStep]
 
 private theorem seedSchedulerStep_bad_inSpace :
     let E := encProd encSeedSchedulerFrame encNat
     ComputableInSpace (fun p => seedSchedulerStep p.1 (some (.bad p.2)))
       E encSeedSchedulerStepResult (fun p => (E p).length) := by
-  have hframe := fst encSeedSchedulerFrame encNat
-  have hrequest := encSeedSchedulerFrame_request_budget hframe
-  have hsetup := encSeedScanRequest_setup_budget hrequest
-  have hseed := budget_natSucc (encSeedScanRequest_seed_budget hrequest)
-  have hcand := seedSchedulerCandidate_budget hsetup hseed
-  have htag := of_inO (ComputableInO.inl encSeedSchedulerFrame (encOption encBool))
-  have hnext := budget_comp_linear (optionElim (.inr none) htag) hcand
-  have hskip := budget_comp_linear seedSchedulerStep_noReply_inSpace hframe
-  exact (budget_ite (SeedSchedulerFrame.needsScan_budget hframe)
-    (budget_optionSome hnext) hskip).of_enc_eq fun p => by
-      cases ha : p.1.answer with
-      | none => simp [seedSchedulerStep, seedSchedulerStep.nextSeed,
-          SeedSchedulerFrame.needsScan, ha]
-      | some answer =>
-        cases hs : p.1.needsScan <;> simp [seedSchedulerStep, seedSchedulerStep.nextSeed, ha, hs]
+  have : ComputableInSpace seedSchedulerStep.nextSeed encSeedSchedulerFrame
+      (encSum encSeedSchedulerFrame (encSilentOption encBool))
+      (fun f => (encSeedSchedulerFrame f).length) := by
+    space [seedSchedulerStep.nextSeed]
+  space [seedSchedulerStep]
 
 private theorem seedSchedulerStep_decided_inSpace :
     let E := encProd encSeedSchedulerFrame encBool
     ComputableInSpace (fun p => seedSchedulerStep p.1 (some (.decided p.2)))
       E encSeedSchedulerStepResult (fun p => (E p).length) := by
-  let E := encProd encSeedSchedulerFrame encBool
-  have hframe := fst encSeedSchedulerFrame encBool
-  have hfirst := seedSchedulerRoot_budget hframe (budget_const 0)
-    (snd encSeedSchedulerFrame encBool)
-  have hretained := fst E encBool
-  have hindexedFrame := budget_comp_linear hframe hretained
-  have hcursor := budget_natSucc (encSeedSchedulerFrame_cursor_budget hindexedFrame)
-  have hnext := seedSchedulerRoot_budget hindexedFrame hcursor (snd E encBool)
-  have hid := budget_id (enc := E) (.refl _)
-  have hinput := budget_prod hid (encSeedSchedulerFrame_answer_budget hframe)
-  exact (budget_comp_linear
-    (optionElimSnd (budget_optionSome hfirst) (budget_optionSome hnext)) hinput).of_enc_eq
-    fun p => by
-      cases ha : p.1.answer with
-      | none => simp [seedSchedulerStep, ha]
-      | some answer => cases hs : p.1.needsScan <;> simp [seedSchedulerStep, ha, hs]
+  space [seedSchedulerStep]
 
 /-- Process an optional source verdict in workspace linear in the paired frame and reply. -/
 theorem seedSchedulerStep_inSpace :
     let E := encProd encSeedSchedulerFrame
-      (encOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
+      (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
     ComputableInSpace (fun p => seedSchedulerStep p.1 p.2)
       E encSeedSchedulerStepResult (fun p => (E p).length) :=
   (_root_.Turing.DoubleCounting.SourceRoundLoop.verdictElimSnd_inSpace
@@ -693,8 +622,7 @@ theorem length_seedSchedulerCall_le {σ : Type} (enc : σ ↪ List Bool) (s : Se
   have hf : (encSeedSchedulerFrame f).length ≤ 12 * (encSeedSearchSetup s).length + 9 :=
     length_encSeedSchedulerFrame_le s i.val f.cursor u.val f.answer hi.le hc hu.le
   change (encProd encSeedSchedulerFrame enc (f, state)).length ≤ _
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- A scanner charged at a common cost per call yields the product clock, including on
 branches that fail before exhausting the candidate seeds. -/
@@ -737,8 +665,7 @@ theorem configurationSeedScheduler_clock_polyBounded {k : ℕ} {State : Type} [F
       let size := (configurationSeedSearchSetup ntm c input).parameters.search
       size.seedLimit * ((1 + size.subdivision.originalCount) * cost input)) := by
   obtain ⟨hseed, hsource, _⟩ := configurationSeedSearchParameters_polyBounded ntm c
-  refine (hseed.mul (((PolyBounded.const 1).add hsource).mul hcost)).mono fun input => ?_
-  dsimp only
-  rw [(configurationSeedSearchSetup_endpoints ntm c input).1]
+  simp_rw [fun input => (configurationSeedSearchSetup_endpoints ntm c input).1]
+  growth_poly
 
 end Cslib.Complexity.STCON

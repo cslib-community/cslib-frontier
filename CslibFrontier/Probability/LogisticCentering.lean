@@ -15,6 +15,7 @@ import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Centering logistic indicators with a random bias
@@ -217,12 +218,9 @@ theorem abs_card_lt_midpointGrid_sub_le {n : ℕ} {M a : ℝ} (hM : 0 < M) (ha :
       have : a + M < (2 * (ℓ : ℝ) + 1) * M / n := by rw [lt_div_iff₀ hn']; linarith
       linarith
   set b : ℤ := ⌊β⌋ with hb
-  have hb1 : -1 ≤ b := by
-    rw [hb, Int.le_floor]; push_cast; linarith
-  have hbn : b + 1 ≤ n := by
-    have : (b : ℝ) ≤ β := Int.floor_le β
-    have h : (b : ℝ) < n := by linarith
-    exact_mod_cast (Int.add_one_le_iff.mpr (by exact_mod_cast h))
+  have hb1 : -1 ≤ b := Int.le_floor.mpr (by cast_linarith)
+  have hbn : b + 1 ≤ n :=
+    Int.add_one_le_iff.mpr (Int.cast_lt.mp (by cast_linarith [Int.floor_le β] : (b : ℝ) < n))
   set N0 : ℕ := (b + 1).toNat with hN0
   have hN0z : (N0 : ℤ) = b + 1 := Int.toNat_of_nonneg (by omega)
   have hN0n : N0 ≤ n := by omega
@@ -242,13 +240,12 @@ theorem abs_card_lt_midpointGrid_sub_le {n : ℕ} {M a : ℝ} (hM : 0 < M) (ha :
       · rintro ⟨h1, h2⟩; exact ⟨⟨x, h2⟩, h1, rfl⟩
     rw [this, Nat.card_Ico]
   rw [hcard, Nat.cast_sub hN0n]
-  have hN0r : (N0 : ℝ) = b + 1 := by exact_mod_cast hN0z
   have hfl1 : (b : ℝ) ≤ β := Int.floor_le β
   have hfl2 : β < b + 1 := Int.lt_floor_add_one β
   have heq : (n : ℝ) * (M - a) / (2 * M) = n - (β + 1 / 2) := by
     rw [hβ]; field_simp; ring
-  rw [heq, hN0r, abs_le]
-  constructor <;> linarith
+  rw [heq, abs_le]
+  constructor <;> cast_linarith
 
 /-- The grid-averaged centered indicator is within `1/n` of the line `y / (2M)` for
 `|t|, |y| ≤ M/2`. -/

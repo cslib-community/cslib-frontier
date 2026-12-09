@@ -11,7 +11,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Certificates
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unconditional bounded-fan-in frontier lower bounds via signal hypergraphs
@@ -90,10 +92,10 @@ private noncomputable def kappa (c : ℝ) : ℝ := max 1 ((4 + 1 / Real.log 2) /
 private theorem supplyRate_pos_and_inv {r K₀ : ℕ} {a b : ℚ} (hcert : HyperDualCert r K₀ a b) :
     0 < supplyRate r a b ∧ 1 / supplyRate r a b = (hyperCoeff r a b : ℝ) ∧
       0 < (((r + 1 : ℕ) : ℝ) * a + b) ∧ 0 < 1 - max (b : ℝ) (-a) := by
-  have hr2 : (2 : ℝ) ≤ r := Nat.ofNat_le_cast.mpr hcert.hr
   have hc_s : 0 < (((r + 1 : ℕ) : ℝ) * a + b) := by exact_mod_cast hcert.hdenom
   have hc_n : max (b : ℝ) (-a) < 1 := by exact_mod_cast hcert.hnum
-  refine ⟨div_pos hc_s (mul_pos (by linarith) (sub_pos.mpr hc_n)), ?_, hc_s, sub_pos.mpr hc_n⟩
+  refine ⟨div_pos hc_s (mul_pos (by cast_linarith [hcert.hr]) (sub_pos.mpr hc_n)), ?_, hc_s,
+    sub_pos.mpr hc_n⟩
   unfold supplyRate hyperCoeff
   rw [one_div_div]
   push_cast; ring
@@ -256,9 +258,7 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
     ((n : ℝ) - Real.logb q (S n).ncard) / (1 - c_n) + errTerm r a b (Real.logb q (K n))
   have he : e =o[atTop] fun n => (n : ℝ) :=
     (((isLittleO_sub_logb_ncard hSK.isLittleO_deficit).const_mul_left (1 / (1 - c_n))).congr_left
-      fun n => by ring).add (isLittleO_errTerm r a b
-        ((hSK.isLittleO_log.const_mul_left (1 / Real.log q)).congr_left fun n => by
-          simp only [Real.logb]; ring))
+      fun n => by ring).add (isLittleO_errTerm r a b (hSK.isLittleO_log.logb q))
   obtain ⟨η₀, hη₀, H⟩ :=
     eventually_lt_of_demand hA (zero_le_one.trans (le_max_left _ _) : 0 ≤ kappa c_n) hε
   refine ⟨η₀ * (1 - c_n), mul_pos hη₀ h1c_n, fun C => ?_⟩
@@ -278,8 +278,7 @@ private theorem eventually_lt_of_hyperSupply {U : Type u} [Finite U] [Nontrivial
     refine le_of_mul_le_mul_left ?_ h1c_n
     have hW := mul_div_cancel₀ ((w : ℝ) - c_n * n) h1c_n.ne'
     have hX' := mul_div_cancel₀ ((n : ℝ) - Real.logb q (S n).ncard) h1c_n.ne'
-    push_cast at hdemand
-    linarith [logb_le_kappa_mul_log h1c_n hq2 (Nat.cast_nonneg (α := ℝ) v)]
+    cast_linarith [hdemand, logb_le_kappa_mul_log h1c_n hq2 (Nat.cast_nonneg (α := ℝ) v)]
   have hres := hn _ v _ (add_nonneg (mul_nonneg (by linarith) g.cast_nonneg) n.cast_nonneg)
     v.cast_nonneg (le_kappa_mul (by linarith) g.cast_nonneg n.cast_nonneg (by exact_mod_cast hvg))
     hdem hsupply
@@ -471,9 +470,9 @@ private theorem agreement_le_of_unread_lt_step {U : Type u} [Finite U] [Nontrivi
     rw [Real.logb_mul (by positivity) (by positivity),
       Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_pow,
       Real.logb_self_eq_one hq1]
-    push_cast
     have hW := mul_div_cancel₀ ((w : ℝ) - c_n * n) h1c_n.ne'
-    linarith [mul_lt_mul_of_pos_left hmargin h1c_n, mul_le_mul_of_nonneg_right hγ_le n.cast_nonneg,
+    cast_linarith [mul_lt_mul_of_pos_left hmargin h1c_n,
+      mul_le_mul_of_nonneg_right hγ_le n.cast_nonneg,
       logb_le_kappa_mul_log h1c_n hq2 (Nat.cast_nonneg (α := ℝ) V)]
   have hl2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   have hexp := div_pow_le_exp hq2 (by positivity) (div_nonneg hγ.le hl2.le) hlogR
@@ -514,11 +513,9 @@ theorem eventually_agreement_le_multiarySize_of_cert {r K₀ : ℕ} {a b : ℚ}
   have hlogbK : (fun n => Real.logb q (K' n)) =o[atTop] fun n => (n : ℝ) :=
     isLittleO_logb_max_two hK q
   set e : ℕ → ℝ := fun n => errTerm r a b (Real.logb q (K' n))
-  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n := by
-    filter_upwards [((isLittleO_const_id_atTop 1).natCast_atTop.add
-      (hlogbK.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
-    simp only [Real.norm_eq_abs, Nat.abs_cast] at hn
-    linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
+  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
+    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogbK.const_mul_left 2)).eventually_le_mul
+      (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H (C / (1 - c_n)) e (isLittleO_errTerm r a b hlogbK), hbias, hsmall] with
     n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨lay, hlay⟩ := hC c hfan
@@ -537,8 +534,7 @@ theorem eventually_agreement_le_multiarySize_of_cert {r K₀ : ℕ} {a b : ℚ}
       push_cast
       rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
         Real.logb_self_eq_one hq1]
-      push_cast
-      linarith [mul_le_mul_of_nonneg_right (min_le_right ((1 - c_n) * A * ε / 2) (1 / 2))
+      cast_linarith [mul_le_mul_of_nonneg_right (min_le_right ((1 - c_n) * A * ε / 2) (1 / 2))
         n.cast_nonneg]
     have hexp := div_pow_le_exp hq2 (by positivity) hμ.le hlogR
     exact (agreement_le_of_forall_bias hbound Acc).trans (by linarith)

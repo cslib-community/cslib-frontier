@@ -12,12 +12,13 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Simplex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -103,23 +104,14 @@ open Finset
 
 section WeightedChernoff
 
-/-- Convert a mixed strategy `q : M → ℝ` into a `PMF M`. -/
-private noncomputable def mixedStrategyToPMF {M : Type*} [Fintype M] {q : M → ℝ}
-    (hq : IsMixedStrategy q) : PMF M :=
-  PMF.ofFintype (fun j => ENNReal.ofReal (q j)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun j _ => hq.nonneg j), hq.sum_eq_one, ENNReal.ofReal_one])
+open Cslib.Probability.PMF
 
-private theorem mixedStrategyToPMF_toReal {M : Type*} [Fintype M] {q : M → ℝ}
-    (hq : IsMixedStrategy q) (j : M) :
-    (mixedStrategyToPMF hq j).toReal = q j := by
-  simp only [mixedStrategyToPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hq.nonneg j)]
-
-private theorem pi_mixedStrategyToPMF_toReal {ι M : Type*} [Fintype ι] [Fintype M]
+private theorem pi_toReal_eq_productWeight {ι M : Type*} [Fintype ι] [Fintype M]
     {p : ι → M → ℝ} (hp : ∀ i, IsMixedStrategy (p i)) (A : ι → M) :
-    (Cslib.Probability.PMF.pi (fun i => mixedStrategyToPMF (hp i)) A).toReal =
+    (Cslib.Probability.PMF.pi (fun i => ofRealWeights (isMixedStrategy_iff.mp (hp i))) A).toReal =
       productWeight p A := by
   rw [Cslib.Probability.PMF.pi_apply, productWeight_def, ENNReal.toReal_prod]
-  exact prod_congr rfl fun i _ => mixedStrategyToPMF_toReal (hp i) (A i)
+  simp only [ofRealWeights_toReal]
 
 variable {ι M : Type*} [Fintype ι] [DecidableEq ι] [Fintype M] [DecidableEq M]
 
@@ -136,17 +128,14 @@ theorem prob_subset_load_ge_le_exp (G : LoadBalancingGame ι M) {p : ι → M �
     (∑ A : ι → M,
         if t ≤ ∑ i ∈ S with A i = j, G.weight i / G.speed j then productWeight p A else 0) ≤
       Real.exp ((t - μ - t * Real.log (t / μ)) / z) := by
-  let pmf : ι → PMF M := fun i => mixedStrategyToPMF (hp i)
+  let pmf : ι → PMF M := fun i => ofRealWeights (isMixedStrategy_iff.mp (hp i))
   let score : ι → M → ℝ := fun i a =>
     if i ∈ S ∧ a = j then (G.weight i / G.speed j) / z else 0
   have hscore : ∀ i a, a ∈ (pmf i).support → score i a ∈ Set.Icc 0 1 := fun i a ha => by
     simp only [score]
     split_ifs with h
     · obtain ⟨hiS, rfl⟩ := h
-      have hpij_pos : 0 < p i a := by
-        by_contra hle
-        exact (PMF.mem_support_iff (pmf i) a).mp ha
-          (by simp [pmf, mixedStrategyToPMF, ENNReal.ofReal_eq_zero, not_lt.mp hle])
+      have hpij_pos := (mem_support_ofRealWeights_iff (isMixedStrategy_iff.mp (hp i)) a).1 ha
       exact ⟨div_nonneg (div_nonneg (G.weight_nonneg i) (G.speed_pos a).le) hz.le,
         (div_le_one hz).mpr (hcap i hiS hpij_pos)⟩
     · exact ⟨le_rfl, zero_le_one⟩
@@ -162,7 +151,7 @@ theorem prob_subset_load_ge_le_exp (G : LoadBalancingGame ι M) {p : ι → M �
     rw [sum_div, hsub1]
     refine sum_congr rfl fun i _ => ?_
     rw [sum_eq_single j (fun a _ ha => by simp [score, ha]) (by simp)]
-    by_cases hi : i ∈ S <;> simp [score, pmf, hi, mixedStrategyToPMF_toReal, mul_div_assoc]
+    by_cases hi : i ∈ S <;> simp [score, pmf, hi, ofRealWeights_toReal, mul_div_assoc]
   have hδ : 0 ≤ t / μ - 1 := sub_nonneg.mpr ((one_le_div hμ_pos).mpr ht)
   have hchernoff :=
     Cslib.Probability.PMF.pi_sum_ge_one_add_mul_le_exp_log pmf score hscore hmean' hδ
@@ -189,7 +178,7 @@ theorem prob_subset_load_ge_le_exp (G : LoadBalancingGame ι M) {p : ι → M �
     refine sum_congr rfl fun i _ => ?_
     by_cases hi : i ∈ S <;> by_cases hA : A i = j <;> simp [score, hi, hA]
   simp only [Set.mem_ofPred_eq, hsum_score, div_le_div_iff_of_pos_right hz]
-  rw [pi_mixedStrategyToPMF_toReal hp A]
+  rw [pi_toReal_eq_productWeight hp A]
 
 /-- Power form of `prob_subset_load_ge_le_exp`: if the Chernoff exponent
 `(t * log (t / μ) - t + μ) / z` is at least `k * log m` for some `m > 0`, then the tail is at most
@@ -228,8 +217,7 @@ private theorem le_layer_cake_sum {x u : ℝ} (hu : 0 < u) {S : ℕ}
             hu.le).trans hge]
         simp
       rw [hall]
-      push_cast at hx ⊢
-      linarith
+      cast_linarith
     · rw [sum_range_succ, ite_eq_right hge, add_zero]
       exact ih (le_of_not_ge hge)
 
@@ -445,7 +433,7 @@ theorem IsIdentical.expectedMakespan_le_log_div_log_log
         G.optMakespan := by
   set m : ℕ := Fintype.card M
   have hm3 : (3 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
   have hlogm_gt1 : 1 < Real.log (m : ℝ) := Real.one_lt_log_of_three_le hm3
   have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
   rcases G.optMakespan_nonneg.eq_or_lt with hopt0 | hopt_pos
@@ -501,9 +489,8 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
     (hw : ∀ i, G.weight i ≤ G.optMakespan / Real.log (Fintype.card M)) :
     G.expectedMakespan p ≤ 7 * G.optMakespan := by
   set m : ℕ := Fintype.card M
-  have hm2 : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by linarith
-  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by linarith)
+  have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hlogm_pos : 0 < Real.log (m : ℝ) := Real.log_pos (by cast_linarith only [hm])
   rcases G.optMakespan_nonneg.eq_or_lt with hopt0 | hopt_pos
   · rw [G.expectedMakespan_eq_zero_of_optMakespan_eq_zero hopt0.symm p, ← hopt0, mul_zero]
   · have hlog3_gt1 : 1 < Real.log 3 := Real.one_lt_log_of_three_le le_rfl
@@ -517,8 +504,7 @@ theorem IsIdentical.expectedMakespan_le_seven_mul_optMakespan_of_weight_le
         show (6 * G.optMakespan * Real.log 3 - 6 * G.optMakespan + 2 * G.optMakespan) /
             (G.optMakespan / Real.log (m : ℝ)) = (6 * Real.log 3 - 4) * Real.log (m : ℝ) by
           field_simp; ring]
-      push_cast
-      nlinarith
+      cast_nlinarith
     exact G.prob_subset_load_ge_le_one_div_pow hp.1 j univ 2
       (z := G.optMakespan / Real.log (m : ℝ)) (μ := 2 * G.optMakespan) (t := 6 * G.optMakespan)
       (div_pos hopt_pos hlogm_pos) (by linarith) (by linarith)

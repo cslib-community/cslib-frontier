@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.GGM.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -83,6 +84,14 @@ example {yes no : List Bool → ProbComp Bool}
     (hyes : IsPPTOn encBits encBool yes) (hno : IsPPTOn encBits encBool no) :
     IsPPTOn encBits encBool (fun word => if word = [] then yes word else no word.reverse) := by
   fun_prop
+
+-- A sum can have an empty left payload and an inhabited right payload.
+example (encEmpty : Empty ↪ List Bool) :
+    IsPPTOn (encProd encBits (encSum encEmpty encBool)) encBool
+      (fun p => p.2.elim (fun x => pure (isEmptyElim x : Bool)) (fun b => pure b)) :=
+  IsPPTOn.sumElimSnd (inlFn := fun p : List Bool × Empty => pure (isEmptyElim p.2 : Bool))
+    (inrFn := fun p : List Bool × Bool => pure p.2)
+    (ComputableInPolyTime.of_finite _).isPPTOn (by fun_prop)
 
 end CslibFrontierTests.PPTComposition
 

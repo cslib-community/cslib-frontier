@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.AddCircle
-import Mathlib.Tactic.Linarith
 
 /-!
 # Cycle metric graphs and shortest cycles
@@ -40,6 +40,8 @@ arc-length parameterization `circleMap` of any cycle into `MetricGraph W`, prove
 * `SimpleGraph.MetricGraph.circleMap_dist_eq_circleDist`,
   `SimpleGraph.MetricGraph.circleMap_dist_eq_of_le`: `circleMap` of a shortest cycle preserves
   `circleDist L` globally and `|s - t|` on arcs of length `≤ L / 2`.
+* `SimpleGraph.MetricGraph.edgePoint_mem_range_circleMap`: every point on an edge of a cycle `c`
+  lies in `Set.range (circleMap hc)`.
 * `SimpleGraph.MetricGraph.circleMap_surjective_of_cycleGraph`: every cycle in a graph isomorphic
   to `cycleGraph (n + 3)` parameterizes all of `MetricGraph W`.
 * `SimpleGraph.MetricGraph.circleMap_local_dichotomy`: every parameter `s` lies either strictly
@@ -484,13 +486,12 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
   let d : ℝ := Int.fract ((t - s) / L) * L
   obtain ⟨hd0, hdL⟩ : 0 ≤ d ∧ d < L := fract_mul_mem_Ico hL _
-  have hk_nn : 0 ≤ (⌊(t - s) / L⌋ : ℝ) := by
-    exact_mod_cast Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)
   have ht_shift : t - s = d + (⌊(t - s) / L⌋ : ℝ) * L := eq_fract_mul_add_floor_mul hL _
   have hs_shift := eq_fract_mul_add_floor_mul hL s
   let r := Int.fract (s / L) * L
   obtain ⟨hr0, hrl⟩ : 0 ≤ r ∧ r < L := fract_mul_mem_Ico hL _
-  refine le_trans ?_ (show d ≤ t - s by nlinarith)
+  refine le_trans ?_ (show d ≤ t - s by
+    cast_nlinarith [Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)])
   rw [show t = (s + d) + (⌊(t - s) / L⌋ : ℝ) * L by linarith,
     circleMap_add_int_mul hc _ ⌊(t - s) / L⌋]
   have hsm : circleMap hc s = walkPoint c r := rfl
@@ -506,7 +507,7 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
       exact (dist_walkPoint_le c r L).trans_eq (by
         rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hrl.le)])
     have htm : circleMap hc (s + d) = walkPoint c (r + d - L) := by
-      rw [show s + d = (r + d - L) + ((⌊s / L⌋ + 1 : ℤ) : ℝ) * L by push_cast; linarith,
+      rw [show s + d = (r + d - L) + ((⌊s / L⌋ + 1 : ℤ) : ℝ) * L by cast_linarith,
         circleMap_add_int_mul hc _ (⌊s / L⌋ + 1),
         circleMap_eq_walkPoint hc (by linarith) (by linarith)]
     have h2 : Dist.dist (vertex v₀) (walkPoint c (r + d - L)) ≤ r + d - L := by
@@ -1132,12 +1133,24 @@ private lemma circleMap_rotate_eq [DecidableEq V] {v₀ v : V} {c : W.graph.Walk
   · have hsub0 : 0 ≤ r - walkLength W.weight c₂ := by linarith
     have hsubL : r - walkLength W.weight c₂ ≤ walkLength W.weight c₁ := by linarith
     rw [show walkLength W.weight c₁ + r = (r - walkLength W.weight c₂) + (1 : ℤ) * L by
-        push_cast; linarith,
+        cast_linarith,
       circleMap_add_int_mul hc _ 1, circleMap_eq_walkPoint hc hsub0 (by linarith)]
     conv_lhs => arg 1; rw [← hc_eq]
     rw [walkPoint_append_of_le c₁ c₂ hsubL, show c_v = c₂.append c₁ from rfl]
     conv_rhs => arg 2; rw [show r = walkLength W.weight c₂ + (r - walkLength W.weight c₂) by ring]
     rw [walkPoint_append_of_ge c₂ c₁ hsub0]
+
+/-- Every point on an edge of a cycle `c` lies in the range of `circleMap hc`. -/
+theorem edgePoint_mem_range_circleMap {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : c.IsCycle)
+    {d : W.graph.Dart} (hd : d.edge ∈ c.edges) (t : unitInterval) :
+    edgePoint d t ∈ Set.range (circleMap hc) := by
+  rw [Walk.edges, List.mem_map] at hd
+  obtain ⟨d', hd'_mem, hd'_edge⟩ := hd
+  obtain ⟨q₁, q₂, hadj, hd'_eq, hc_eq⟩ := mem_darts_iff_exists_append.mp hd'_mem
+  have hpt := circleMap_append_cons_mul hc q₁ q₂ hadj hd'_eq hc_eq
+  rcases (dart_edge_eq_iff d' d).mp hd'_edge with rfl | hsymm
+  · exact ⟨_, hpt t⟩
+  · exact ⟨_, (hpt (unitInterval.symm t)).trans (by rw [hsymm, edgePoint_symm])⟩
 
 theorem circleMap_surjective_of_cycleGraph {n : ℕ}
     (e : W.graph ≃g cycleGraph (n + 3)) {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc : c.IsCycle) :
@@ -1149,15 +1162,8 @@ theorem circleMap_surjective_of_cycleGraph {n : ℕ}
   | vertex v =>
     refine ⟨cycCoord c v, ?_⟩
     rw [← add_zero (cycCoord c v), circleMap_rotate_eq hc (hsup v), circleMap_zero]
-  | edgePoint d t ht0 ht1 =>
-    have hed : d.edge ∈ c.edges := hedges d.adj
-    rw [Walk.edges, List.mem_map] at hed
-    obtain ⟨d', hd'_mem, hd'_edge⟩ := hed
-    obtain ⟨q₁, q₂, hadj, hd'_eq, hc_eq⟩ := mem_darts_iff_exists_append.mp hd'_mem
-    have hpt := circleMap_append_cons_mul hc q₁ q₂ hadj hd'_eq hc_eq
-    rcases (dart_edge_eq_iff d' d).mp hd'_edge with rfl | hsymm
-    · exact ⟨_, hpt t⟩
-    · exact ⟨_, (hpt (unitInterval.symm t)).trans (by rw [hsymm, edgePoint_symm])⟩
+  | edgePoint d t _ _ =>
+    exact edgePoint_mem_range_circleMap hc (hedges d.adj) t
 
 private lemma circleMap_local_vertex [DecidableEq V] {v₀ : V} {c : W.graph.Walk v₀ v₀}
     (hc : c.IsCycle) {s : ℝ} (v : V) (hv : v ∈ c.support) (k : ℤ)

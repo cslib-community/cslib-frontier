@@ -15,10 +15,10 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Projective
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Foundations.Data.BitString.Neg
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
 # Point-and-permute garbling as a garbling scheme
@@ -364,7 +364,7 @@ theorem gb_eq_encodeGarbled (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
 /-! ### Encoding, evaluation and decoding on words -/
 
 /-- A list of `c` words of width `L`, flattened, has `c * L` bits. -/
-private theorem length_flatten_ofFn {c L : ℕ} (word : Fin c → List Bool)
+theorem length_flatten_ofFn {c L : ℕ} (word : Fin c → List Bool)
     (hword : ∀ j, (word j).length = L) : (List.ofFn word).flatten.length = c * L := by
   simp [List.length_flatten, List.sum_ofFn, hword]
 
@@ -477,12 +477,36 @@ private theorem gate_parts {w : ℕ} {a b rows : List Bool} (ha : a.length = w)
   rw [two_mul, ← List.drop_drop, List.append_assoc, List.drop_left, ← hb, List.drop_left]
 
 /-- An entry of a prefix of the labels of a labelling. -/
-private theorem getD_take_labels {k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {j i : ℕ}
+theorem getD_take_labels {k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {j i : ℕ}
     (hij : i < j) (hj : j ≤ n + s) :
     ((List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).take j).getD i [] =
       labelBits (A (Wire.ofNat i (by omega))) := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hij, List.getElem?_ofFn]
   simp [show i < n + s by omega]
+
+/-- Decoding the reversed `w`-bit little-endian digits of `a` with saturating cap `bound` recovers
+`a` whenever `a ≤ bound` and `a < 2 ^ w`. -/
+theorem boundedBinaryValue_reverse_lowBits {bound w a : ℕ} (hbound : a ≤ bound) (hw : a < 2 ^ w) :
+    BitString.boundedBinaryValue bound (BitString.lowBits w a).reverse = a := by
+  rw [BitString.boundedBinaryValue_eq, ← BitString.binaryWord_reverse_eq_lowBits hw,
+    List.reverse_reverse, BitString.binaryValue_binaryWord, Nat.min_eq_right hbound]
+
+/-- Splitting the flattened input-label word into `n` rows of length `k + 2` recovers the input
+prefix of the full wire-label table whenever `A` agrees with `X` on input wires. -/
+theorem listRows_flatten_labelBits_eq_take {k n s : ℕ}
+    (X : Fin n → BitString (k + 1) × Bool) (A : Wire n s → BitString (k + 1) × Bool)
+    (hX : ∀ i, A (.input i) = X i) :
+    BitString.listRows n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten =
+      (List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).take n := by
+  apply List.ext_getElem (by simp)
+  intro i h₁ h₂
+  simp only [BitString.length_listRows] at h₁
+  have hin : (Wire.ofNat i (by omega) : Wire n s) = .input ⟨i, h₁⟩ :=
+    Wire.toNat_injective (by simp)
+  simp only [BitString.listRows, List.getElem_map, List.getElem_range, List.getElem_take,
+    List.getElem_ofFn, hin, hX]
+  exact BitString.listRow_flatten_ofFn (fun i => labelBits (X i))
+    (fun _ => length_labelBits _) ⟨i, h₁⟩
 
 open ConventionalCircuit in
 /-- One gate of `Ev` on the labels of the earlier wires of a fixed point of an evaluation round
@@ -537,15 +561,9 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
   have hsize : (f.val.n + (toCircuit f).size) < 2 ^ wireWidth f.val.n (toCircuit f).size :=
     Nat.lt_size_self _
   have hgs := g.isLt
-  have hval (a : ℕ) (ha : a ≤ f.val.n + g) (hw : a < 2 ^ wireWidth f.val.n (toCircuit f).size) :
-      BitString.boundedBinaryValue
-        ((List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-          labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g)).length
-        (BitString.lowBits (wireWidth f.val.n (toCircuit f).size) a).reverse = a := by
-    rw [BitString.boundedBinaryValue_eq, ← ofBits_reverse, List.reverse_reverse,
-      ofBits_lowBits hw, List.length_take, List.length_ofFn]
-    omega
-  rw [hp₁, hp₂, hp₃, hval _ (by omega) (by omega), hval _ (by omega) (by omega),
+  rw [hp₁, hp₂, hp₃, List.length_take, List.length_ofFn,
+    boundedBinaryValue_reverse_lowBits (by omega) (by omega),
+    boundedBinaryValue_reverse_lowBits (by omega) (by omega),
     getD_take_labels A (by omega) (by omega), getD_take_labels A (by omega) (by omega)]
   simp only [getD_labelBits, take_labelBits]
   set wa : Wire f.val.n (toCircuit f).size := Wire.ofNat (f.val.A g' - 1) (by omega)
@@ -580,6 +598,25 @@ private theorem evalGate_take (k : ℕ) (f : ValidCircuit)
     Wire.toNat_injective (by simp)
   simp [show f.val.n + g < f.val.n + (toCircuit f).size by omega, hgate]
 
+/-- Dropping the non-output prefix of a full wire-label table leaves the output wire labels. -/
+theorem drop_ofFn_labelBits_eq_outputs {k n s m : ℕ} {outputs : Fin m → Wire n s}
+    (hout : ∀ o : Fin m, (outputs o).toNat = n + s - m + o.val)
+    (A : Wire n s → BitString (k + 1) × Bool) :
+    (List.ofFn fun v : Fin (n + s) => labelBits (A (Wire.ofNat v v.isLt))).drop (n + s - m) =
+      List.ofFn fun o => labelBits (A (outputs o)) := by
+  have hm : m ≤ n + s := by
+    rcases Nat.eq_zero_or_pos m with rfl | hpos
+    · exact Nat.zero_le _
+    · have hlt := (outputs ⟨m - 1, by omega⟩).toNat_lt
+      have heq : (outputs ⟨m - 1, by omega⟩).toNat = n + s - m + (m - 1) := hout ⟨m - 1, by omega⟩
+      omega
+  apply List.ext_getElem (by simp; omega)
+  intro o h₁ h₂
+  simp only [List.length_ofFn] at h₂
+  have hw : (Wire.ofNat (n + s - m + o) (by omega) : Wire n s) = outputs ⟨o, h₂⟩ :=
+    Wire.toNat_injective (by rw [Wire.toNat_ofNat, hout])
+  simp only [List.getElem_drop, List.getElem_ofFn, hw]
+
 open ConventionalCircuit in
 /-- **`Ev` follows a fixed point of an evaluation round.** If the labelling `A` of the wires of
 `toCircuit f` is left unchanged by one round of the typed evaluation of `table` on the input
@@ -594,46 +631,32 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
     evalWord family (encodeFn k (toCircuit f).topology table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  have hinit : BitString.listRows f.val.n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten =
-      (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-        labelBits (A (Wire.ofNat v v.isLt))).take f.val.n := by
-    apply List.ext_getElem (by simp)
-    intro i h₁ h₂
-    simp only [BitString.length_listRows] at h₁
-    have hin : (Wire.ofNat i (by omega) : Wire f.val.n (toCircuit f).size) = .input ⟨i, h₁⟩ :=
-      Wire.toNat_injective (by simp)
-    simp only [BitString.listRows, List.getElem_map, List.getElem_range, List.getElem_take,
-      List.getElem_ofFn, hin, ← hA (.input ⟨i, h₁⟩), Garbling.evalStep]
-    exact BitString.listRow_flatten_ofFn (fun i => labelBits (X i)) (fun _ => length_labelBits _)
-      ⟨i, h₁⟩
-  have hfold : ∀ g ≤ (toCircuit f).size,
-      (List.range g).foldl (evalGate family k (wireWidth f.val.n (toCircuit f).size)
-          (encodeBody k (toCircuit f).topology table))
-        (BitString.listRows f.val.n (k + 2) (List.ofFn fun i => labelBits (X i)).flatten) =
-      (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-        labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g) := by
-    intro g hg
-    induction g with
-    | zero => exact hinit
-    | succ g ih =>
-      rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
-      exact evalGate_take family k f table X A hA ⟨g, by omega⟩
+  have hinit := listRows_flatten_labelBits_eq_take X A fun i => by
+    simpa only [Garbling.evalStep] using (hA (.input i)).symm
+  let inv : ℕ → List (List Bool) := fun g =>
+    (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
+      labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g)
+  have hfold : (List.range (toCircuit f).size).foldl
+      (evalGate family k (wireWidth f.val.n (toCircuit f).size)
+        (encodeBody k (toCircuit f).topology table)) (inv 0) = inv (toCircuit f).size := by
+    have h := List.foldl_take_invariant (List.range (toCircuit f).size)
+      (evalGate family k (wireWidth f.val.n (toCircuit f).size)
+        (encodeBody k (toCircuit f).topology table)) (inv 0)
+      (fun g acc => acc = inv g) rfl
+      (fun g hg _ h => by
+        subst h
+        simpa [inv, Nat.add_assoc] using
+          evalGate_take family k f table X A hA ⟨g, by simpa using hg⟩)
+      (toCircuit f).size (by simp)
+    rwa [List.take_of_length_le (by simp)] at h
   simp only [evalWord, encodeFn, fnDecoder.decode_enc]
-  rw [hfold _ le_rfl, List.take_of_length_le (by simp)]
-  congr 1
-  apply List.ext_getElem (by
-    have := f.property.m_le_q
-    have := size_toCircuit f
-    simp only [topo] at *
-    simp
-    omega)
-  intro o h₁ h₂
-  simp only [List.length_ofFn] at h₂
-  have hout : (Wire.ofNat (f.val.n + (toCircuit f).size - f.val.m + o) (by
-      have := f.property.m_le_q; simp only [topo] at this; rw [size_toCircuit]; omega) :
-        Wire f.val.n (toCircuit f).size) = (toCircuit f).outputs ⟨o, h₂⟩ :=
-    Wire.toNat_injective (by rw [Wire.toNat_ofNat, toNat_outputs_toCircuit, size_toCircuit])
-  simp only [List.getElem_drop, List.getElem_ofFn, hout]
+  rw [hinit, show List.take f.val.n (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
+      labelBits (A (Wire.ofNat v v.isLt))) = inv 0 by simp [inv],
+    hfold]
+  dsimp only [inv]
+  rw [List.take_of_length_le (by simp)]
+  exact congrArg List.flatten (drop_ofFn_labelBits_eq_outputs
+    (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit]) A)
 
 /-! ### Validity -/
 

@@ -10,9 +10,9 @@ module
 public import CslibFrontier.GameTheory.NetworkFormation.LocalConnection
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -327,21 +327,11 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
   · -- Neither `u` nor `v` is `r`; adding `(u, v)` reduces `u`'s distance only to `v` (from `2` to
     -- `1`), saving `1 ≤ α` so `u` cannot strictly improve.
     have hur : u ≠ r := fun h => hnadj (h ▸ starGraph_adj_center_iff.mpr huv)
-    have hvr : v ≠ r := fun h => hnadj (h ▸ starGraph_center_adj' huv.symm)
     let G' := addEdge (starGraph r) u v
     have hc' : G'.Connected := hc.mono (le_addEdge _ _ _)
-    have hpos : 0 < playerCost α (starGraph r) u := by
-      rw [playerCost_def]
-      have h1 : (1 : ℝ) ≤ ∑ w : V, ((starGraph r).dist u w : ℝ) :=
-        calc (1 : ℝ) = ((starGraph r).dist u r : ℝ) := by
-              rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm), Nat.cast_one]
-          _ ≤ ∑ w : V, ((starGraph r).dist u w : ℝ) :=
-              single_le_sum (fun _ _ => Nat.cast_nonneg _) (mem_univ r)
-      have : 0 ≤ α * (((starGraph r).neighborSet u).ncard : ℝ) := by positivity
-      linarith
     rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
       playerECost_eq_ofReal_of_connected hα₀ hc u,
-      ENNReal.ofReal_lt_ofReal_iff hpos] at hlt
+      ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)] at hlt
     exfalso
     have hdeg : (G'.neighborSet u).ncard = ((starGraph r).neighborSet u).ncard + 1 :=
       ncard_neighborSet_addEdge huv hnadj
@@ -353,19 +343,10 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
         · rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm)]
           exact hc'.pos_dist_of_ne hur
         · have hnot : ¬ G'.Adj u w := by
-            rw [addEdge_adj, starGraph_adj, Sym2.eq_iff]
-            rintro (⟨_, rfl | rfl⟩ | ⟨_, ⟨_, rfl⟩ | ⟨rfl, rfl⟩⟩)
-            · exact hur rfl
-            · exact hwr rfl
-            · exact hwv rfl
-            · exact huv rfl
-          have h2 : (starGraph r).dist u w ≤ 2 := by
-            have htri := hc.dist_triangle (u := u) (v := r) (w := w)
-            rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm),
-              dist_eq_one_iff_adj.mpr (starGraph_adj_center_iff.mpr hwr.symm)] at htri
-            omega
-          have hge2 := hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot
-          omega
+            change w ∉ (addEdge (starGraph r) u v).neighborSet u
+            simp [neighborSet_addEdge_of_ne huv, hwv, starGraph_adj, hur, hwr]
+          exact (isUniversal_starGraph_self.dist_le_two u w).trans
+            (hc'.one_lt_dist_of_ne_of_not_adj hwu.symm hnot)
     have hsum_le : (∑ w : V, ((starGraph r).dist u w : ℝ)) ≤
         (∑ w : V, (G'.dist u w : ℝ)) + 1 := by
       classical
@@ -373,15 +354,8 @@ theorem isPairwiseStable_starGraph {α : ℝ} (hα : 1 ≤ α) (r : V) :
       have hrest : ∑ w ∈ univ.erase v, ((starGraph r).dist u w : ℝ) ≤
           ∑ w ∈ univ.erase v, (G'.dist u w : ℝ) :=
         sum_le_sum fun w hw => Nat.cast_le.mpr (hdist_ge w (ne_of_mem_erase hw))
-      have huv2 : (starGraph r).dist u v ≤ 2 := by
-        have htri := hc.dist_triangle (u := u) (v := r) (w := v)
-        rw [dist_eq_one_iff_adj.mpr (starGraph_center_adj' hur.symm),
-          dist_eq_one_iff_adj.mpr (starGraph_adj_center_iff.mpr hvr.symm)] at htri
-        omega
       have huv1 : G'.dist u v = 1 := dist_eq_one_iff_adj.mpr (adj_addEdge huv)
-      have hcast : ((starGraph r).dist u v : ℝ) ≤ (G'.dist u v : ℝ) + 1 := by
-        rw [huv1]; exact_mod_cast (show (starGraph r).dist u v ≤ 1 + 1 by omega)
-      linarith
+      cast_linarith [huv1, (isUniversal_starGraph_self (r := r)).dist_le_two u v]
     rw [playerCost_def, playerCost_def, hdeg, Nat.cast_add, Nat.cast_one] at hlt
     linarith
 
@@ -414,9 +388,7 @@ theorem isPairwiseStable_top {α : ℝ} (hα₀ : 0 ≤ α) (hα : α ≤ 1) :
       have hv1 : (⊤ : SimpleGraph V).dist u v = 1 := dist_eq_one_iff_adj.mpr hadj
       have hv2 : 2 ≤ G'.dist u v :=
         (hr' v).one_lt_dist_of_ne_of_not_adj hadj.ne (by simp [G', deleteEdges_adj])
-      have hvR : (((⊤ : SimpleGraph V).dist u v : ℝ)) + 1 ≤ (G'.dist u v : ℝ) := by
-        rw [hv1]; exact_mod_cast hv2
-      linarith
+      cast_linarith
     nlinarith
 
 /-- **Bilateral price of stability is `1` for all `α ≥ 0`** ([TardosWexler2007], Section 19.5.1,
@@ -582,9 +554,7 @@ theorem IsPairwiseStable.socialCost_le_three_mul_diam_mul {α : ℝ} (hα₀ : 0
     simp only [hdeg_split, sum_add_distrib, Nat.cast_add, mul_add]
     have hbrR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
         2 * α * (Fintype.card V - 1 : ℕ) := by
-      have hcast : ((∑ u : V, #{ v ∈ G.neighborFinset u | G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
-          2 * ((Fintype.card V - 1 : ℕ) : ℝ) := by exact_mod_cast hbr_sum
-      nlinarith
+      cast_nlinarith
     have hnbR : α * ((∑ u : V, #{ v ∈ G.neighborFinset u | ¬ G.IsBridge s(u, v) } : ℕ) : ℝ) ≤
         (2 * G.diam : ℝ) * (Fintype.card V : ℝ) * (Fintype.card V - 1 : ℕ) := by
       rw [Nat.cast_sum, mul_sum]
@@ -645,12 +615,7 @@ private theorem sum_dist_sub_addEdge_ge {G : SimpleGraph V} (hc : G.Connected)
       ∑ w : V, (addEdge G x y).dist x w = ∑ w : V, G.dist x w := by
     rw [← sum_add_distrib]
     exact sum_congr rfl fun w _ => Nat.sub_add_cancel ((hc x w).dist_anti hle)
-  have hsubR : (((G.dist x y / 2) * (G.dist x y - G.dist x y / 2) : ℕ) : ℝ) ≤
-      ((∑ w : V, (G.dist x w - (addEdge G x y).dist x w) : ℕ) : ℝ) := by exact_mod_cast hnat
-  have hsumR : ((∑ w : V, (G.dist x w - (addEdge G x y).dist x w) : ℕ) : ℝ) +
-      ∑ w : V, ((addEdge G x y).dist x w : ℝ) = ∑ w : V, (G.dist x w : ℝ) := by
-    exact_mod_cast hsum_eq
-  linarith
+  cast_linarith
 
 /-- **Bilateral Theorem 19.5 (sharp diameter bound `√(4α + 1)`)** ([TardosWexler2007],
 Exercise 19.8, p. 513): every connected pairwise stable network (`α ≥ 0`) has diameter at most
@@ -684,7 +649,7 @@ theorem IsPairwiseStable.diam_le_sqrt_four_mul_add_one {α : ℝ} (hα₀ : 0 �
   have heu : playerECost α G' u < playerECost α G u := by
     rw [playerECost_eq_ofReal_of_connected hα₀ hc' u,
       playerECost_eq_ofReal_of_connected hα₀ hc u]
-    exact (ENNReal.ofReal_lt_ofReal_iff (by linarith [playerCost_nonneg hα₀ G' u])).mpr hcost_u
+    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg (playerCost_nonneg hα₀ G' u)).mpr hcost_u
   have hev := hs.2 huv hnadj heu
   rw [playerECost_eq_ofReal_of_connected hα₀ hc v,
     playerECost_eq_ofReal_of_connected hα₀ hc' v] at hev
@@ -710,8 +675,7 @@ theorem IsPairwiseStable.socialECost_le_six_mul_sqrt_add_three_mul {α : ℝ} (h
   have h3d : (((3 * G.diam : ℕ) : ℝ≥0∞)) ≤ ENNReal.ofReal (6 * Real.sqrt α + 3) := by
     rw [← ENNReal.ofReal_natCast]
     refine ENNReal.ofReal_le_ofReal ?_
-    push_cast
-    linarith [hs.diam_le_two_mul_sqrt_add_one hα₀ hc]
+    cast_linarith [hs.diam_le_two_mul_sqrt_add_one hα₀ hc]
   exact (hs.socialECost_le_three_mul_diam_mul hα₀ hc G').trans (by gcongr)
 
 end BilateralPoAUpper
@@ -1027,7 +991,7 @@ private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (
             intro e he
             have hmem' := q_tail.edges_subset_edgeSet he
             induction e using Sym2.ind with
-            | h a b =>
+            | mk a b =>
               rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
               · exact hG
               · exact absurd (hsym ▸ he) hnot_tail
@@ -1054,7 +1018,7 @@ private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (
           intro e he
           have hmem' := q.edges_subset_edgeSet he
           induction e using Sym2.ind with
-          | h a b =>
+          | mk a b =>
             rcases addEdge_adj.mp ((mem_edgeSet _).mp hmem') with hG | ⟨_, hsym⟩
             · exact hG
             · exact absurd (hsym ▸ he) hmem
@@ -1091,13 +1055,10 @@ private theorem spider_addEdge_playerCost_lt {m L : ℕ} {α : ℝ} (hα : 2 * (
                 | some q => simp only [spiderFormula]; exact q.2.isLt
               have h2 : G.dist none (some (i, s)) ≤ L := by
                 rw [dist_spiderGraph]; simp only [spiderFormula]; exact s.isLt
-              have hcast : (G.dist y (some (i, s)) : ℝ) ≤ 2 * (L : ℝ) := by
-                exact_mod_cast (show G.dist y (some (i, s)) ≤ 2 * L by omega)
-              linarith [Nat.cast_nonneg (α := ℝ) (G'.dist y (some (i, s)))]
+              cast_linarith only [show G.dist y (some (i, s)) ≤ 2 * L by omega]
           _ = (legI.card : ℝ) * (2 * (L : ℝ)) := by rw [sum_const, nsmul_eq_mul]
           _ ≤ (L : ℝ) * (2 * (L : ℝ)) := by
-              have : (legI.card : ℝ) ≤ (L : ℝ) := by exact_mod_cast hleg_card
-              nlinarith [Nat.cast_nonneg (α := ℝ) L]
+              cast_nlinarith only [hleg_card]
           _ = 2 * (L : ℝ) ^ 2 := by ring
       linarith
     have hdeg_y : (G'.neighborSet y).ncard = (G.neighborSet y).ncard + 1 := by
@@ -1151,8 +1112,7 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
   have hL_gt_3C : 3 * C < (L : ℝ) := by
     have hK_gt : C < (K : ℝ) := lt_of_le_of_lt (le_max_left _ _) hK
     have h3K : (3 * K + 1 : ℕ) ≤ L := le_max_right _ _
-    have hcast : (3 * (K : ℝ) + 1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast h3K
-    linarith
+    cast_linarith only [hK_gt, h3K]
   have hα_pos : 0 < α := by dsimp only [α]; positivity
   have hα_gt : 2 * (L : ℝ) ^ 2 < α := by dsimp only [α]; nlinarith
   have hcard : Fintype.card (Option (Fin m × Fin L)) = 9 * L ^ 4 + 1 := by
@@ -1161,16 +1121,15 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
   have hα_lt_sqrt : α < Real.sqrt (Fintype.card (Option (Fin m × Fin L))) := by
     rw [← Real.sqrt_sq hα_pos.le]
     refine Real.sqrt_lt_sqrt (sq_nonneg α) ?_
-    rw [hcard]; push_cast; dsimp only [α]; nlinarith
+    rw [hcard]; dsimp only [α]; cast_nlinarith
   -- Upper bound optimal (star) social cost: `≤ 216 L⁸`.
   have hopt_ub : socialCost α (starGraph (none : Option (Fin m × Fin L))) ≤ 216 * (L : ℝ) ^ 8 := by
     rw [socialCost_eq_networkCost, networkCost_starGraph, hcard, Nat.add_sub_cancel]
-    push_cast
     dsimp only [α]
     have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast (by omega : 1 ≤ L)
     have hL6 : (L : ℝ) ^ 6 ≤ (L : ℝ) ^ 8 :=
       pow_le_pow_right₀ hL1 (by norm_num : 6 ≤ 8)
-    nlinarith
+    cast_nlinarith
   -- Lower bound spider social cost: `≥ 72 L⁹` from inter-leg distances.
   have hspider_lb : 72 * (L : ℝ) ^ 9 ≤ socialCost α (spiderGraph m L) := by
     have hsum_leg : (L : ℝ) ^ 3 ≤

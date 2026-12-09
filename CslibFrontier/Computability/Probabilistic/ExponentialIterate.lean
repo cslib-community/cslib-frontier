@@ -14,11 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Probability.PMF.Bool
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Binary-counter exponential iteration on fair-coin multitape machines
@@ -31,7 +28,7 @@ reusing polynomial workspace across restarts.
 When the iteration count `count : α → ℕ` is computable in polynomial time in **binary** (`encNat`),
 `(encNat (count a)).length` is polynomial in `(input a).length` even when `count a` itself is
 exponential. Pairing a binary countdown counter with a polynomially bounded state and running clean
-phases inside `Turing.MultiTapePTM.repeatUntilBlank` produces one finite-control `MultiTapePTM`
+phases inside `Turing.MultiTapeMachine.repeatUntilBlank` produces one finite-control `MultiTapePTM`
 whose runs:
 
 * halt on every branch within `C * ((count a + 1) * ((input a).length + 1) ^ E)` steps,
@@ -122,17 +119,12 @@ theorem IsPPTOn.exists_multiTapePTM_repeatAnyBool_binary {α : Type} {input : α
             final.tapes.state = none) ∧
           ProbComp.eval (machine.runClosed T (input a)) = μ.map encBool ∧
           machine.toNTM.RunsInSpace (input a) S := by
-  have hstep : IsPPTOn (encProd input encBool) encBool
-      (fun pair : α × Bool => repeatAnyStep (trialProg pair.1) pair.2) :=
-    IsPPTOn.cond (ComputableInPolyTime.snd input encBool)
-      (ComputableInPolyTime.const true).isPPTOn
-      (htrial.preprocess (ComputableInPolyTime.fst input encBool))
   obtain ⟨⟨K, Control, hfin, machine, C, E, hM⟩, -⟩ :=
     IsPPTOn.exists_multiTapePTM_iterateWith_binary
       (initial := fun _ : α => false)
       (count := trials)
       (step := fun a b => repeatAnyStep (trialProg a) b)
-      hcount (.const false) hstep
+      hcount (.const false) (by realize_ppt [repeatAnyStep])
       (fun _ _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
       (size := fun _ => 1) (.const 1)
       (fun _ _ b _ _ => by cases b <;> exact le_rfl)

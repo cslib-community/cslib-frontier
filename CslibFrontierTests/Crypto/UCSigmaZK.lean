@@ -147,9 +147,6 @@ private theorem schnorr7ProdCommit_realized :
     ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map, Function.comp_def,
     LinearMap.toSpanSingleton_apply]
 
-private theorem isQueryBounded_uniform_zmod7 : (ProbComp.uniform (ZMod 7)).IsQueryBounded 1 := by
-  simpa [ProbComp.uniform, OracleComp.isCostBounded_map_iff] using ProbComp.isQueryBounded_unifFin _
-
 private theorem isQueryBounded_replicate_one {α : Type} {p : ProbComp α}
     (hp : p.IsQueryBounded 1) : ∀ k, (OracleComp.replicate k p).IsQueryBounded k
   | 0 => by simpa [OracleComp.replicate_zero] using OracleComp.IsCostBounded.pure [] 0
@@ -161,13 +158,13 @@ private theorem isQueryBounded_replicate_one {α : Type} {p : ProbComp α}
 private theorem schnorr7ProdCommit_bounded (w : ZMod 7) (x : ZMod 7 × ZMod 7) :
     (schnorr7ProdCommit w x).IsQueryBounded 1 := by
   simpa [schnorr7ProdCommit] using
-    isQueryBounded_uniform_zmod7.bind fun r =>
+    (ProbComp.isQueryBounded_uniform (ZMod 7)).bind fun r =>
       OracleComp.IsCostBounded.pure (r • schnorr7ProdGen, r) 0
 
 private theorem schnorr7ProdSim_bounded (x : ZMod 7 × ZMod 7) (e : ZMod 7) :
     (schnorr7ProdSim x e).IsQueryBounded 1 := by
   simpa [schnorr7ProdSim] using
-    isQueryBounded_uniform_zmod7.bind fun z =>
+    (ProbComp.isQueryBounded_uniform (ZMod 7)).bind fun z =>
       OracleComp.IsCostBounded.pure (z • schnorr7ProdGen - e • x, z) 0
 
 private theorem schnorr7ProdSim_eval (x : ZMod 7 × ZMod 7) (e : ZMod 7) :
@@ -241,7 +238,7 @@ theorem realizes_compose_schnorr7Prod_repeated {NQ NR : Type}
           Polynomial.eval_add] using h)
       (fun κ => by
         simpa [listRepetitionParams, Polynomial.eval_add] using
-          isQueryBounded_replicate_one isQueryBounded_uniform_zmod7 (κ + 1)))
+          isQueryBounded_replicate_one (ProbComp.isQueryBounded_uniform (ZMod 7)) (κ + 1)))
     hπ realizes_schnorr7Prod_repeated
 
 /-- Honest-run completeness instantiation for single-round `schnorr7Prod` on `((3, 0), 3)`. -/

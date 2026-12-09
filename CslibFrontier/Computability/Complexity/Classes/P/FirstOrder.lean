@@ -228,8 +228,8 @@ theorem LFPDefinable.encodedLanguage_mem_P {L : Language} [L.IsRelational]
   refine ⟨modelChecker v φ.val, computableInPolyTime_modelChecker v φ.val, fun a => ?_⟩
   simp only [Query.encodedLanguage, Set.mem_ofPred_eq, modelChecker, Bool.and_eq_true,
     Vocabulary.checkShape_eq_true_iff, decide_eq_true_eq]
-  have hrels : @relations [] a.1 [] = @Operator.RelEnv.empty (Fin a.1) := by
-    funext k r
+  have hrels : relations [] a.1 [] = ScopedEnv.empty := by
+    ext k r
     exact nomatch r
   have hempty : (fun x : Empty => (Empty.elim x : Fin a.1).val) = Empty.elim :=
     Subsingleton.elim _ _

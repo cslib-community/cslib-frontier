@@ -16,9 +16,11 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -252,79 +254,43 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
   have hy_tendsto : Tendsto y atTop atTop :=
     (tendsto_rpow_atTop (by positivity)).comp tendsto_natCast_atTop_atTop
   let s : ℕ → ℕ := fun n => ⌊(n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / 17⌋₊
-  have hs_tendsto : Tendsto s atTop atTop := by
-    have h1 : Tendsto (fun n : ℕ => (n : ℝ) ^ ((1 : ℝ) / (k : ℝ))) atTop atTop :=
-      (tendsto_rpow_atTop (by positivity)).comp tendsto_natCast_atTop_atTop
-    exact tendsto_nat_floor_atTop.comp (h1.atTop_div_const (by norm_num))
-  have hratio : Tendsto (fun n : ℕ =>
-      ((n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / 17 - 1) / y n) atTop atTop := by
-    have hdiff_pos : (0 : ℝ) < (1 : ℝ) / (k : ℝ) - (1 : ℝ) / (4 * (k + 1 : ℝ)) := by
-      have hk0 : (0 : ℝ) < (k : ℝ) := by positivity
-      have hk1 : (0 : ℝ) < 4 * ((k : ℝ) + 1) := by positivity
-      rw [sub_pos, div_lt_div_iff₀ hk1 hk0]
-      linarith
-    have hpow_top : Tendsto (fun n : ℕ =>
-        (n : ℝ) ^ ((1 : ℝ) / (k : ℝ) - (1 : ℝ) / (4 * (k + 1 : ℝ)))) atTop atTop :=
-      (tendsto_rpow_atTop hdiff_pos).comp tendsto_natCast_atTop_atTop
-    have hdiv_top : Tendsto (fun n : ℕ =>
-        (n : ℝ) ^ ((1 : ℝ) / (k : ℝ) - (1 : ℝ) / (4 * (k + 1 : ℝ))) / 17 - 1)
-        atTop atTop :=
-      (hpow_top.atTop_div_const (by norm_num)).atTop_add tendsto_const_nhds
-    refine tendsto_atTop_mono' atTop ?_ hdiv_top
-    filter_upwards [eventually_ge_atTop (1 : ℕ)] with n hn1
-    have hN1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn1
-    have hNpos : (0 : ℝ) < (n : ℝ) := by linarith
-    have hden_ge1 : (1 : ℝ) ≤ y n := Real.one_le_rpow hN1 (by positivity)
-    have hsplit : (n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / y n =
-        (n : ℝ) ^ ((1 : ℝ) / (k : ℝ) - (1 : ℝ) / (4 * (k + 1 : ℝ))) :=
-      (Real.rpow_sub hNpos _ _).symm
-    rw [sub_div, div_right_comm, hsplit]
-    have hinv_le : (1 : ℝ) / y n ≤ 1 := div_le_one_of_le₀ hden_ge1 (by linarith)
-    linarith
-  have hev_s : ∀ᶠ n : ℕ in atTop, 2 ≤ s n := hs_tendsto.eventually (eventually_ge_atTop 2)
+  have hs_tendsto : Tendsto s atTop atTop :=
+    tendsto_nat_floor_atTop.comp
+      (((tendsto_rpow_atTop (by positivity)).comp tendsto_natCast_atTop_atTop).atTop_div_const
+        (by norm_num))
   have hev_dom : ∀ᶠ n : ℕ in atTop, 6 * y n ≤ (s n : ℝ) := by
-    filter_upwards [hratio.eventually (eventually_ge_atTop 6),
-      eventually_ge_atTop (1 : ℕ)] with n hn hn1
-    have hNpos : (0 : ℝ) < y n := Real.rpow_pos_of_pos (by exact_mod_cast hn1) _
-    have h1 := (le_div_iff₀ hNpos).mp hn
-    have hfl : (n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / 17 - 1 < (s n : ℝ) := by
-      have := Nat.lt_floor_add_one ((n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / 17)
+    have hlt_exp : (1 : ℝ) / (4 * (k + 1 : ℝ)) < (1 : ℝ) / (k : ℝ) := by
+      rw [div_lt_div_iff₀ (by positivity) (by positivity)]
       linarith
+    filter_upwards [Cslib.eventually_mul_rpow_le_rpow hlt_exp 119,
+      eventually_ge_atTop (1 : ℕ)] with n hdom hn1
+    have h1 : (1 : ℝ) ≤ y n := Real.one_le_rpow (by exact_mod_cast hn1) (by positivity)
+    have hfl := Nat.lt_floor_add_one ((n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) / 17)
+    dsimp only [y, s] at h1 ⊢
     linarith
   have hev_n : ∀ᶠ n : ℕ in atTop, (n : ℝ) + 1 ≤ Real.exp (y n) := by
-    filter_upwards [hy_tendsto.eventually (eventually_ge_atTop (2 * ((m + 1).factorial : ℝ))),
-      eventually_ge_atTop (1 : ℕ)] with n hy hn1
-    have hy_nn : (0 : ℝ) ≤ y n := by positivity
+    filter_upwards [hy_tendsto.eventually
+        ((Real.isLittleO_pow_exp_atTop (n := m)).bound (by norm_num : (0 : ℝ) < 1 / 2)),
+      eventually_ge_atTop (1 : ℕ)] with n hexp hn1
     have hym : (y n) ^ m = (n : ℝ) := by
       dsimp only [y]
       rw [hm_cast]
       exact Real.rpow_inv_natCast_pow (Nat.cast_nonneg n) (by positivity)
-    have hfac : (y n) ^ (m + 1) / ((m + 1).factorial : ℝ) ≤ Real.exp (y n) :=
-      Real.pow_div_factorial_le_exp (y n) hy_nn (m + 1)
-    have hfac_pos : (0 : ℝ) < ((m + 1).factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos _)
-    have h2n : 2 * (n : ℝ) ≤ (y n) ^ (m + 1) / ((m + 1).factorial : ℝ) := by
-      rw [le_div_iff₀ hfac_pos, pow_succ, hym]
-      nlinarith [Nat.cast_nonneg (α := ℝ) n]
-    have hn1R : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn1
-    linarith
-  have hev_M : ∀ᶠ n : ℕ in atTop, ((M + 1 : ℕ) : ℝ) ≤ y n :=
-    hy_tendsto.eventually (eventually_ge_atTop ((M + 1 : ℕ) : ℝ))
-  obtain ⟨n₀, hn₀⟩ := Filter.eventually_atTop.mp ((hev_s.and hev_dom).and (hev_n.and hev_M))
+    rw [Real.norm_of_nonneg (pow_nonneg (by positivity) _),
+      Real.norm_of_nonneg (Real.exp_pos _).le, hym] at hexp
+    cast_linarith
+  obtain ⟨n₀, hn₀⟩ := Filter.eventually_atTop.mp
+    (((hs_tendsto.eventually (eventually_ge_atTop 2)).and hev_dom).and
+      (hev_n.and (hy_tendsto.eventually (eventually_ge_atTop ((M + 1 : ℕ) : ℝ)))))
   let α : ℕ → ℝ := fun n =>
     if n < n₀ then -1 else 1 / 2 - (2 : ℝ) ^ (-(s n : ℝ) / 2)
   refine ⟨α, ?_, ?_⟩
   · have hpow_zero : Tendsto (fun n : ℕ => (2 : ℝ) ^ (-(s n : ℝ) / 2)) atTop (𝓝 0) := by
-      have hneg : Tendsto (fun n : ℕ => -(s n : ℝ) / 2) atTop atBot := by
-        have hcast : Tendsto (fun n : ℕ => (s n : ℝ)) atTop atTop :=
-          tendsto_natCast_atTop_atTop.comp hs_tendsto
-        exact (tendsto_neg_atTop_atBot.comp hcast).atBot_div_const (by norm_num)
-      have hexp : Tendsto (fun z : ℝ => (2 : ℝ) ^ z) atBot (𝓝 0) := by
-        have hlog : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-        have hmul : Tendsto (fun z : ℝ => Real.log 2 * z) atBot atBot :=
-          Tendsto.const_mul_atBot hlog tendsto_id
-        refine (Real.tendsto_exp_atBot.comp hmul).congr fun z => ?_
-        simp only [Function.comp_apply, Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-      exact hexp.comp hneg
+      have hpos : Tendsto (fun n : ℕ => (2 : ℝ) ^ ((s n : ℝ) / 2)) atTop atTop :=
+        (tendsto_rpow_atTop_of_base_gt_one 2 one_lt_two).comp
+          ((tendsto_natCast_atTop_atTop.comp hs_tendsto).atTop_div_const two_pos)
+      refine (tendsto_inv_atTop_zero.comp hpos).congr fun n => ?_
+      simp only [Function.comp_apply, ← Real.rpow_neg two_pos.le, neg_div]
     have hsub : Tendsto (fun n : ℕ => (1 / 2 : ℝ) - (2 : ℝ) ^ (-(s n : ℝ) / 2))
         atTop (𝓝 (1 / 2)) := by
       simpa using tendsto_const_nhds.sub hpow_zero
@@ -347,13 +313,13 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
         have h17 : ((17 * s n : ℕ) : ℝ) ≤ (n : ℝ) ^ ((1 : ℝ) / (k : ℝ)) := by
           rw [Nat.cast_mul, Nat.cast_ofNat]; linarith
         have hpow_r : (((17 * s n : ℕ) : ℝ) ^ k) ≤ (n : ℝ) := by
-          calc
-            (((17 * s n : ℕ) : ℝ) ^ k)
-                ≤ ((n : ℝ) ^ ((1 : ℝ) / (k : ℝ))) ^ k :=
-                  pow_le_pow_left₀ (Nat.cast_nonneg _) h17 k
-            _ = (n : ℝ) := by
-                  rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _),
-                    one_div_mul_cancel hk0, Real.rpow_one]
+          have hk_pos : (0 : ℝ) < k := by cast_linarith
+          have h17p : (0 : ℝ) < ((17 * s n : ℕ) : ℝ) := by cast_linarith
+          have hn0 : (0 : ℝ) < (n : ℝ) := by
+            rcases Nat.eq_zero_or_pos n with rfl | hn
+            · rw [Nat.cast_zero, Real.zero_rpow (by positivity)] at h17; linarith
+            · exact Nat.cast_pos.2 hn
+          real_log [h17]
         exact_mod_cast hpow_r
       have hcond : s n * (16 * s n + 1) ^ (k - 1) ≤ n / 17 := by
         rw [Nat.le_div_iff_mul_le (by omega)]
@@ -397,30 +363,15 @@ private theorem exists_parity_circuit_error_lower_bound_of_mul_add (k : ℕ) (hk
           field_simp [h2N_pos.ne']
         rw [hlhs] at hmul
         linarith
-      have hexp_le : Real.exp (y n) ≤ (2 : ℝ) ^ (2 * y n) := by
-        have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by
-          have := Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2)
-          linarith
-        have hy_nn : (0 : ℝ) ≤ y n := by positivity
-        rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-        exact Real.exp_le_exp.mpr (by nlinarith)
+      have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by
+        linarith [Real.one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2)]
       have hM_two : ((M + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (M + 1) := by
         exact_mod_cast (Nat.lt_two_pow_self (n := M + 1)).le
-      have hsize_s : (C.size : ℝ) ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) := by
-        calc
-          (C.size : ℝ)
-              ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n) := by push_cast; linarith
-          _ ≤ (2 : ℝ) ^ (M + 1) * (2 : ℝ) ^ (2 * y n) :=
-                mul_le_mul hM_two hexp_le (Real.exp_pos _).le (by positivity)
-          _ = (2 : ℝ) ^ (((M + 1 : ℕ) : ℝ) + 2 * y n) := by
-                rw [← Real.rpow_natCast (2 : ℝ) (M + 1),
-                  ← Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
-          _ ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) :=
-                Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+      have hsize_s : (C.size : ℝ) ≤ (2 : ℝ) ^ ((s n : ℝ) / 2) :=
+        (by cast_linarith : (C.size : ℝ) ≤ ((M + 1 : ℕ) : ℝ) * Real.exp (y n)).trans
+          (by real_log [hM_two, hM_le, hlog2, show (0 : ℝ) ≤ y n by positivity])
       have hpow_half : (2 : ℝ) ^ ((s n : ℝ) / 2) / (2 : ℝ) ^ s n =
-          (2 : ℝ) ^ (-(s n : ℝ) / 2) := by
-        rw [← Real.rpow_natCast (2 : ℝ) (s n), ← Real.rpow_sub (by norm_num : (0 : ℝ) < 2)]
-        congr 1; ring
+          (2 : ℝ) ^ (-(s n : ℝ) / 2) := by real_log
       have hsize_div : (C.size : ℝ) / (2 : ℝ) ^ (s n + 1) < (2 : ℝ) ^ (-(s n : ℝ) / 2) := by
         have hpos_r : (0 : ℝ) < (2 : ℝ) ^ (-(s n : ℝ) / 2) := by positivity
         calc
@@ -459,8 +410,7 @@ theorem cai_parity_circuit_error_lower_bound (k : ℕ) (hk : 2 ≤ k) :
             C.eval Unbounded.interpretation x 0 ≠ parity n x} : ℝ) := by
   obtain ⟨α, hα, hbound⟩ := exists_parity_circuit_error_lower_bound_of_mul_add k hk 1
   refine ⟨α, hα, fun n C hd hsz => hbound n C hd ?_⟩
-  push_cast
-  linarith [Nat.cast_nonneg (α := ℝ) n]
+  cast_linarith
 
 /-- **Cai's asymptotic parity error lower bound for alternating formulas** ([Cai1989], §2
 pp. 69–72 and Theorem 2.1, derived here via Håstad's switching-lemma correlation estimate
@@ -490,10 +440,7 @@ theorem cai_parity_altFormula_error_lower_bound (k : ℕ) (hk : 2 ≤ k) :
   obtain ⟨C, hev, hdw, hsz⟩ := exists_circuit_of_altFormula_leafSize (by omega) hd op f
   have hcsz : (C.size : ℝ) ≤
       (k : ℝ) * Real.exp ((n : ℝ) ^ ((1 : ℝ) / (4 * (k + 1 : ℝ)))) + n + 1 := by
-    have hszR : (C.size : ℝ) ≤
-        (k : ℝ) * ((AltFormula.toFormula op f).leafSize : ℝ) + n + 1 := by
-      exact_mod_cast hsz
-    nlinarith [Nat.cast_nonneg (α := ℝ) k]
+    cast_nlinarith
   have heq : #{x : BitString n | C.eval Unbounded.interpretation x 0 ≠ parity n x} =
       #{x : BitString n | AltFormula.eval op f x ≠ parity n x} := by
     congr 1

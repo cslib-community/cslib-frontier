@@ -14,12 +14,14 @@ public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Topology.Instances.Real.Lemmas
 import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Topology.Algebra.Order.Field
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.MetricSpace.HausdorffDistance
 import Mathlib.Topology.MetricSpace.Pseudo.Pi
@@ -97,18 +99,8 @@ private theorem exists_strictSep_of_not_balanced {A : Type*} [Fintype A] [Decida
   · rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     have : (Fintype.card A : ℝ) * δ = (∑ i, y' i) / 2 := by dsimp only [δ]; field_simp [hcardA.ne']
     linarith
-  · have hScard : (1 : ℝ) ≤ S.card := by exact_mod_cast Finset.one_le_card.2 (hne S hS)
-    rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-    nlinarith [hy'_le S hS]
-
-private theorem isCompact_simplex {A : Type*} [Fintype A] :
-    IsCompact {q : A → ℝ | (∀ i, 0 ≤ q i) ∧ ∑ i, q i = 1} :=
-  (isCompact_Icc (a := (0 : A → ℝ)) (b := (1 : A → ℝ))).of_isClosed_subset
-    (isClosed_Ici.inter
-      (isClosed_eq (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
-    fun q hq => ⟨hq.1, fun i => by
-      calc q i ≤ ∑ j, q j := Finset.single_le_sum (fun j _ => hq.1 j) (Finset.mem_univ i)
-        _ = 1 := hq.2⟩
+  · rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
+    cast_nlinarith [hy'_le S hS, Finset.one_le_card.2 (hne S hS)]
 
 end Helpers
 
@@ -144,7 +136,7 @@ theorem exists_balanced_inter_of_kkmCover {A : Type*} [Fintype A] [DecidableEq A
     Finset.mem_filter.2 ⟨Finset.mem_univ _, hSne,
       by_contra fun hxS => (Set.mem_iInter.1 hz ⟨S, hSne, hxS⟩) hzS⟩
   have hΔ_cov : Δ ⊆ ⋃ x : Δ, U x.val := fun x hx => Set.mem_iUnion.2 ⟨⟨x, hx⟩, hmem_U x⟩
-  obtain ⟨t, ht⟩ := isCompact_simplex.elim_finite_subcover (fun x : Δ => U x.val)
+  obtain ⟨t, ht⟩ := isCompact_nonneg_sum_eq_one.elim_finite_subcover (fun x : Δ => U x.val)
     (fun x => hU_open x.val) hΔ_cov
   have hsep (x : Δ) : ∃ v : A → ℝ, 0 < ∑ i, v i ∧ ∀ S ∈ active x.val, ∑ i ∈ S, v i < 0 :=
     exists_strictSep_of_not_balanced (active x.val) (fun S hS => (Finset.mem_filter.1 hS).2.1)
@@ -232,16 +224,14 @@ theorem exists_balanced_inter_of_kkmCover {A : Type*} [Fintype A] [DecidableEq A
   have hμ_pos : 0 < μ := by
     have hsum_le : ∑ i, dir z i ≤ Fintype.card A * μ := by
       simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hdir_le i
-    nlinarith only [hsum_le, hdir_pos z hzΔ, (Nat.cast_pos (α := ℝ)).2 (Fintype.card_pos (α := A))]
+    cast_nlinarith [hsum_le, hdir_pos z hzΔ, Fintype.card_pos (α := A)]
   have hcomp : ∑ j, (μ - dir z j) * z j = 0 := by
     simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum, hzΔ.2, mul_one, μ, sub_self]
   have hdir_eq_of_pos (i : A) (hi : 0 < z i) : dir z i = μ :=
     (sub_eq_zero.1 <| (mul_eq_zero.1 <| (Finset.sum_eq_zero_iff_of_nonneg fun j _ =>
       mul_nonneg (sub_nonneg.2 (hdir_le j)) (hzΔ.1 j)).1 hcomp i
       (Finset.mem_univ i)).resolve_right hi.ne').symm
-  obtain ⟨i₀, hi₀⟩ : ∃ i₀, 0 < z i₀ := by
-    by_contra! h0
-    linarith [hzΔ.2, Finset.sum_nonpos fun i (_ : i ∈ Finset.univ) => h0 i]
+  obtain ⟨i₀, -, hi₀⟩ := Finset.exists_pos_of_sum_pos (f := z) (by linarith [hzΔ.2])
   let T : Finset A := Finset.univ.filter fun i => 0 < z i
   obtain ⟨S, hST, hSne, hzS⟩ := hcover T ⟨i₀, Finset.mem_filter.2 ⟨Finset.mem_univ _, hi₀⟩⟩ z
     hzΔ.1 hzΔ.2 fun i hi => le_antisymm (by simpa [T] using hi) (hzΔ.1 i)

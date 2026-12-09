@@ -66,23 +66,24 @@ def code (w : ℕ) : Code .standard registers := .seq readHeader (.seq initial (
 
 private theorem size_sketchQuery (strict : Bool) : (sketchQuery strict).size = 119 := by
   have hcomp : compress.size = 102 := by
-    simp only [compress, Code.size, Code.size_rename, size_moves, CompressProgram.size_code]; rfl
+    simp only [compress, Program.Code.size, Code.size_rename, size_moves,
+      CompressProgram.size_code]; rfl
   cases strict <;> simp [sketchQuery, rank, Code.size, size_moves, hcomp] <;> rfl
 
 /-- One width-independent code-size bound includes both branches of every conditional. -/
 theorem size_code (w : ℕ) : (code w).size ≤ 201000 := by
   have hread : readHeader.size = 55 := by
-    simp only [readHeader, Code.size, Code.size_rename]; rfl
+    simp only [readHeader, Program.Code.size, Code.size_rename]; rfl
   have hnb : neighbors.size = 28 := by
-    simp only [neighbors, Code.size, Code.size_rename, size_moves]; rfl
+    simp only [neighbors, Program.Code.size, Code.size_rename, size_moves]; rfl
   have hinit : initial.size = 152 := by
-    simp only [initial, saveNeighbor, Code.size, size_sketchQuery, hnb]
+    simp only [initial, saveNeighbor, Program.Code.size, size_sketchQuery, hnb]
   have hbnd : boundaries.size = 13 := by
-    simp only [boundaries, Code.size, Code.size_rename, size_moves]; rfl
+    simp only [boundaries, Program.Code.size, Code.size_rename, size_moves]; rfl
   have hbq : boundaryQuery.size = 244 := by
-    simp only [boundaryQuery, secondQuery, Code.size, size_sketchQuery]
+    simp only [boundaryQuery, secondQuery, Program.Code.size, size_sketchQuery]
   have hm := MSB.Program.size_scalarCode w
-  simp only [code, finish, correction, highest, Code.size, Code.size_rename,
+  simp only [code, finish, correction, highest, Program.Code.size, Code.size_rename,
     hread, hinit, hbnd, hbq]
   omega
 

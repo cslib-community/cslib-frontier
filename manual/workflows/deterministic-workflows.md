@@ -179,7 +179,7 @@ For a fold with a captured parameter and a known bound on reachable states, use
 `ComputableInPolyTime.foldlWith` from
 [`PolyTime/Fold.lean`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Fold.lean).
 Certify the step jointly on `(parameter, accumulator, element)` with encoding
-`encPair (encPair encP encB) encA`; separate certificates for each fixed parameter do not
+`encProd (encProd encP encB) encA`; separate certificates for each fixed parameter do not
 supply this uniform callback. Then bound the encoded accumulator after every consumed prefix.
 The size bound may depend on the original input and need only be polynomially bounded, not
 computable. In

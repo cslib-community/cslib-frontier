@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
+import CslibFrontier.Foundations.Data.Fintype.Sum
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
 
@@ -181,7 +182,7 @@ include hD in
 theorem numPackets_nativeParentPacking_mul_le (hK : 64 ^ a ≤ D.numEdges) {Δ : ℕ}
     (hdeg : ∀ v ∈ D.vertices, v.1.length ≤ Δ) (hM : 2 * Δ * (64 ^ (2 * a)) ^ 2 ≤ D.numEdges)
     (hL : 2 ^ a * 64 ^ (2 * a) ≤ D.numEdges) :
-    (nativeParentPacking r a D).2.1 * 2 ^ a ≤ 3 * D.numEdges := by
+    packingNumPackets (nativeParentPacking r a D) * 2 ^ a ≤ 3 * D.numEdges := by
   have hdeg' (v : ℕ) : (D.vertices.getD v defaultVertex).1.length ≤ Δ := by grind
   have h := PacketPacking.numPackets_packing_mul_le (rowOfP hD) (colOfP hD) a 64
     (fun v => (card_rowOfP_le hD v).trans (hdeg' _))
@@ -200,13 +201,6 @@ theorem card_packet_le {E R C : Type*} [Fintype E] {rowOf : E → R} {colOf : E 
           simp only [coe_filter, Set.mem_ofPred_eq, mem_univ, true_and] at he he'
           exact Q.injective (Prod.ext (he.trans he'.symm) h)
     _ = 2 ^ a := by rw [card_univ, Fintype.card_fin]
-
-/-- Counting the elements of a sum type with a property. -/
-private theorem card_filter_sum {A B : Type*} [Fintype A] [Fintype B] (p : A ⊕ B → Prop)
-    [DecidablePred p] :
-    #{x | p x} = #{a | p (.inl a)} + #{b | p (.inr b)} := by
-  rw [← Fintype.card_subtype, Fintype.card_congr Equiv.subtypeSum, Fintype.card_sum,
-    Fintype.card_subtype, Fintype.card_subtype]
 
 include hD in
 /-- **The degree bound passes to the native child**: if the parent has maximum degree at most `Δ`
@@ -239,7 +233,7 @@ theorem length_le_of_mem_vertices_nativeChild (hK : 64 ^ a ≤ D.numEdges) (hia 
             (parentPacking hD a).packet g (E.symm j) = .inr q) from rfl, length_members,
         ← Fintype.card_subtype, ← Fintype.card_subtype]
       exact Fintype.card_congr (E.symm.subtypeEquiv fun _ => Iff.rfl)
-    rw [hcount, card_filter_sum]
+    rw [hcount, Sum.card_filter_univ]
     simp only [childTgt, Sum.elim_inl, Sum.elim_inr, Sum.inr.injEq]
     have h1 : ∀ (P : Fin D.numEdges → Prop) [DecidablePred P],
         #{e : {e // P e} | (parentPacking hD a).packet e.val = q} ≤ 2 ^ a := fun P _ =>

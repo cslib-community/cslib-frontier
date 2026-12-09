@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 public import CslibFrontier.Computability.QueryComplexity.Threshold
-public import Mathlib.RingTheory.Polynomial.Chebyshev
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 
 /-!
@@ -31,7 +32,6 @@ The disjunction `OR_n` of `n` bits has approximate degree `Θ(√n)` [NisanSzege
 
 ## Main results
 
-* `Polynomial.Chebyshev.one_add_sq_mul_le_eval_T`: `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`.
 * `Cslib.QueryComplexity.card_le_six_mul_approxDegree_threshold_one_right_sq`:
   `n ≤ 6 adeg(OR_n)²`.
 * `Cslib.QueryComplexity.approxDegree_threshold_one_right_le`: `adeg(OR_n) ≤ d` whenever
@@ -46,32 +46,6 @@ The disjunction `OR_n` of `n` bits has approximate degree `Θ(√n)` [NisanSzege
 -/
 
 public section
-
-namespace Polynomial.Chebyshev
-
-/-- **Growth of Chebyshev polynomials beyond `1`**: `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`. -/
-theorem one_add_sq_mul_le_eval_T (n : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
-    1 + n ^ 2 * μ ≤ (T ℝ n).eval (1 + μ) := by
-  set a : ℕ → ℝ := fun k => (T ℝ k).eval (1 + μ)
-  have hrec (k : ℕ) : a (k + 2) = 2 * (1 + μ) * a (k + 1) - a k := by
-    simp only [a, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, T_add_two, eval_sub, eval_mul,
-      eval_ofNat, eval_X]
-  -- the increments grow: `a (k + 1) - a k ≥ (2k + 1) μ`
-  suffices h : ∀ k : ℕ, 1 + k ^ 2 * μ ≤ a k ∧ (2 * k + 1) * μ ≤ a (k + 1) - a k from (h n).1
-  intro k
-  induction k with
-  | zero => simp [a]
-  | succ k ih =>
-    obtain ⟨h₁, h₂⟩ := ih
-    have h₃ : 1 + ((k + 1 : ℕ) : ℝ) ^ 2 * μ ≤ a (k + 1) := by push_cast; nlinarith
-    refine ⟨h₃, ?_⟩
-    have ha1 : 1 ≤ a (k + 1) := (le_add_of_nonneg_right (by positivity)).trans h₃
-    have ha : μ ≤ μ * a (k + 1) := by nlinarith
-    rw [hrec]
-    push_cast at h₃ ⊢
-    nlinarith
-
-end Polynomial.Chebyshev
 
 namespace Cslib.QueryComplexity
 
@@ -112,14 +86,8 @@ theorem approxDegree_threshold_one_right_le {d : ℕ} (hd : 2 * n ≤ d ^ 2 + 1)
   have hτ0 : 0 < τ := by linarith
   set Q : ℝ[X] := 1 - C τ⁻¹ * (Chebyshev.T ℝ d).comp L
   have hQdeg : Q.natDegree ≤ d := by
-    have hLdeg : L.natDegree ≤ 1 :=
-      natDegree_sub_le_of_le ((natDegree_C _).le.trans zero_le_one)
-        ((natDegree_C_mul_le _ _).trans natDegree_X_le)
-    have hTL : ((Chebyshev.T ℝ d).comp L).natDegree ≤ d := by
-      refine natDegree_comp_le.trans ?_
-      rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
-      nlinarith
-    exact (natDegree_sub_le _ _).trans (max_le (by simp) ((natDegree_C_mul_le _ _).trans hTL))
+    have _ : (Chebyshev.T ℝ d).natDegree = d := by rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
+    nat_degree
   refine approxDegree_le_of_mem_lowDegree (p := fun x => Q.eval (weight x : ℝ))
     (lowDegree_mono hQdeg (eval_weight_mem_lowDegree Q)) fun x => ?_
   have hQ (t : ℝ) : Q.eval t = 1 - τ⁻¹ * (Chebyshev.T ℝ d).eval (L.eval t) := by

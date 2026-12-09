@@ -15,14 +15,16 @@ public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.Resilience
 public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -181,10 +183,7 @@ theorem sum_uniform_dist_strongExtractor {Input Seed Output : Type*}
   have hcomm :
       (PX.bind fun x => (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) =
       (PMF.uniformOfFintype Seed).bind fun s => (PX.map fun x => ext x s).map (s, ·) := by
-    simp only [PMF.map, Function.comp_def]
-    rw [PMF.bind_comm]
-    refine congrArg ((PMF.uniformOfFintype Seed).bind ·) (funext fun s => ?_)
-    simp only [PMF.bind_bind, PMF.pure_bind]
+    pmf_swap
   rw [hcomm, ← uniformOfFintype_prod, dist_bind_pair]
 
 /-- **Markov bad-seed bound for strong extractors**: if `ext` is a strong `(k, ε)`-extractor and
@@ -298,40 +297,12 @@ returns the inner product of block `α` with the seed `y`. -/
 @[expose] def blockDotCB (D ℓ : ℕ) (b : BitString (D * ℓ)) (y : BitString ℓ) (α : Fin D) : Bool :=
   BitString.block b α ⬝ᵥ y
 
-/-- Deterministic pairing `(f x, x)` recovers `P` on the second coordinate. -/
-private theorem map_snd_pair {α β : Type*} (P : PMF α) (f : α → β) :
-    (P.map fun x => (f x, x)).map Prod.snd = P := by
-  rw [PMF.map_comp]
-  exact PMF.map_id P
-
 /-- Conditioning `P` on `f x` and mixing back recovers `P`. -/
 theorem bind_conditionalSnd_of_map {α β : Type*} (P : PMF α) (f : α → β) :
     ((P.map fun x => (f x, x)).map Prod.fst).bind
       (conditionalSnd (P.map fun x => (f x, x))) = P := by
   have h := congrArg (PMF.map Prod.snd) (bind_conditionalSnd (P.map fun x => (f x, x)))
-  rw [map_snd_pair, PMF.map_bind] at h
-  have hsimp : ∀ a : β,
-      ((conditionalSnd (P.map fun x => (f x, x)) a).map (a, ·)).map Prod.snd =
-      conditionalSnd (P.map fun x => (f x, x)) a := fun a => by
-    rw [PMF.map_comp]
-    exact PMF.map_id _
-  simpa only [hsimp] using h
-
-/-- Every element in the support of `P` conditioned on `f x = ℓ` satisfies `f x = ℓ` and lies in
-`P.support`. -/
-theorem mem_support_and_eq_of_conditionalSnd_map {α β : Type*} (P : PMF α) (f : α → β) {ℓ : β}
-    (hℓ : ℓ ∈ ((P.map fun x => (f x, x)).map Prod.fst).support)
-    {x : α} (hx : x ∈ (conditionalSnd (P.map fun x => (f x, x)) ℓ).support) :
-    x ∈ P.support ∧ f x = ℓ := by
-  have hpair : (ℓ, x) ∈ (P.map fun a => (f a, a)).support :=
-    (mem_support_conditionalSnd_iff _ ℓ hℓ x).mp hx
-  rw [PMF.mem_support_map_iff] at hpair
-  obtain ⟨x', hx', heq⟩ := hpair
-  have h1 := congrArg Prod.fst heq
-  have h2 := congrArg Prod.snd heq
-  dsimp only at h1 h2
-  rw [← h2]
-  exact ⟨hx', h1⟩
+  rwa [map_map_eq_self _ fun _ => rfl, map_snd_bind_pair] at h
 
 /-- Chor–Goldreich distance bound for a conditioned fiber with fixed tampered outputs. -/
 theorem dist_dotProduct_fiber_le {n ℓ r : ℕ} {kSrc kSeed : ℝ}
@@ -348,18 +319,12 @@ theorem dist_dotProduct_fiber_le {n ℓ r : ℕ} {kSrc kSeed : ℝ}
   have hL :
       (B.bind fun b => J.map fun ⟨y, y'⟩ => (proj b ⬝ᵥ y, fun j => tamper j ⬝ᵥ y' j)) =
       (J.bind fun ⟨y, y'⟩ => (B.map proj).map fun x => ((y, y'), x ⬝ᵥ y)).map post := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, post]
-    exact PMF.bind_comm B J _
+    pmf_swap
   have hR :
       ((PMF.uniformOfFintype Bool).bind fun u =>
         B.bind fun _ => J.map fun ⟨_, y'⟩ => (u, fun j => tamper j ⬝ᵥ y' j)) =
       (J.bind fun yy => (PMF.uniformOfFintype Bool).map fun u => (yy, u)).map post := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, post]
-    have hconst (u : Bool) :
-        (B.bind fun _ => J.bind fun ⟨_, y'⟩ => PMF.pure (u, fun j => tamper j ⬝ᵥ y' j)) =
-        J.bind fun ⟨_, y'⟩ => PMF.pure (u, fun j => tamper j ⬝ᵥ y' j) := PMF.bind_const B _
-    simp_rw [hconst]
-    exact PMF.bind_comm (PMF.uniformOfFintype Bool) J _
+    pmf_swap
   rw [hL, hR]
   refine (dist_map_le _ _ post).trans ?_
   have hpair :
@@ -399,7 +364,7 @@ theorem isLinearWeakSeedCB_blockDot {D ℓ : ℕ} (hD : 1 ≤ D) (t : ℕ) {kSrc
   let leak : BitString (D * ℓ) → Other := fun b j => BitString.block b j.val
   let JB : PMF (Other × BitString (D * ℓ)) := B.map fun b => (leak b, b)
   let μ : PMF Other := JB.map Prod.fst
-  have hJB_snd : JB.map Prod.snd = B := map_snd_pair B leak
+  have hJB_snd : JB.map Prod.snd = B := map_map_eq_self B fun _ => rfl
   have hrec : μ.bind (fun rest => conditionalSnd JB rest) = B := bind_conditionalSnd_of_map B leak
   have hcard_other : Fintype.card Other = 2 ^ ((D - 1) * ℓ) := by
     simp only [Other, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
@@ -425,10 +390,8 @@ theorem isLinearWeakSeedCB_blockDot {D ℓ : ℕ} (hD : 1 ≤ D) (t : ℕ) {kSrc
         B.bind fun b => J.map fun yy => (u, fun j => blockDotCB D ℓ b (yy.2 j) (α' j))) =
       μ.bind Q := by
     conv_lhs => rw [← hrec]
-    rw [PMF.bind_comm]
-    simp only [Q, PMF.bind_bind]
-    refine congrArg (μ.bind ·) (funext fun rest => ?_)
-    rw [PMF.bind_comm]
+    dsimp only [Q]
+    pmf_swap
   rw [hLHS, hRHS]
   let G : Set Other := {rest | δ / Fintype.card Other ≤ (μ rest).toReal}
   have hGcompl : Gᶜ = {rest | (μ rest).toReal < δ / Fintype.card Other} := by
@@ -438,7 +401,7 @@ theorem isLinearWeakSeedCB_blockDot {D ℓ : ℕ} (hD : 1 ≤ D) (t : ℕ) {kSrc
     (hGcompl ▸ toOuterMeasure_badLeak_le μ hδ.le) fun rest hrest hsupp => ?_
   -- Conditioned on `rest`, all blocks other than `α` are fixed to `rest`.
   have hfix : ∀ b ∈ (conditionalSnd JB rest).support, leak b = rest := fun b hb =>
-    (mem_support_and_eq_of_conditionalSnd_map B leak hsupp hb).2
+    eq_of_mem_support_conditionalSnd_map B leak (by rwa [← map_fst_map_prodMk]) hb
   have hinj : Set.InjOn (fun b => BitString.block b α) (conditionalSnd JB rest).support := by
     intro b₁ hb₁ b₂ hb₂ hαeq
     apply BitString.blocksEquiv.injective
@@ -537,8 +500,8 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     have hQbind (P_A : PMF (BitString n)) :
         Q P_A = P_A.bind fun a => (PMF.uniformOfFintype Bool).bind fun u =>
           B.map fun b => (u, fun j => sumsetTable LExt LCB (a + b) (s' j)) := by
-      simp only [Q, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      rw [PMF.bind_comm]
+      dsimp only [Q]
+      pmf_swap
     rw [hQbind A', hQbind A]
     exact (dist_bind_le A' A _).trans (dist_comm A' A ▸ hAA')
   -- Step 2: Bound `dist (P A') (Q A') ≤ δA + δB + εCB` by conditioning first on `B`'s linear
@@ -566,15 +529,11 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     have hPA' : P A' = μB.bind PB := by
       dsimp only [P, PB, μB, JB]
       conv_lhs => rw [← bind_conditionalSnd_of_map B leakB]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      exact PMF.bind_comm A' _ _
+      pmf_swap
     have hQA' : Q A' = μB.bind QB := by
       dsimp only [Q, QB, μB, JB]
       conv_lhs => rw [← bind_conditionalSnd_of_map B leakB]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      refine (congrArg ((PMF.uniformOfFintype Bool).bind ·)
-        (funext fun _ => PMF.bind_comm A' _ _)).trans ?_
-      exact PMF.bind_comm (PMF.uniformOfFintype Bool) _ _
+      pmf_swap
     rw [hPA', hQA', show δA + δB + εCB = δB + (δA + εCB) by ring]
     let GB : Set LeakB := {ℓ | δB / Fintype.card LeakB ≤ (μB ℓ).toReal}
     have hGBc : GBᶜ = {ℓ | (μB ℓ).toReal < δB / Fintype.card LeakB} := by
@@ -585,11 +544,11 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     let Bℓ := conditionalSnd JB ℓ
     have hBℓ_min : kSrc ≤ minEntropy Bℓ := by
       have hchain := minEntropy_map_conditionalSnd_ge_of_apply_ge JB id (k := (k₂ : ℝ)) hδB
-        (by rw [map_snd_pair B leakB, PMF.map_id]; exact hB) hℓ
+        (by rw [map_map_eq_self B fun _ => rfl, PMF.map_id]; exact hB) hℓ
       rw [PMF.map_id] at hchain
       linarith
     have hBℓ_fix : ∀ b ∈ Bℓ.support, LExt b s₀ = ℓ.1 ∧ ∀ j, LExt b (s' j) = ℓ.2 j := fun b hb => by
-      have h := (mem_support_and_eq_of_conditionalSnd_map B leakB hsuppB hb).2
+      have h := eq_of_mem_support_conditionalSnd_map B leakB (by rwa [← map_fst_map_prodMk]) hb
       exact ⟨congrArg Prod.fst h, fun j => congrFun (congrArg Prod.snd h) j⟩
     -- Step 2b: Condition `A'` on `A'`'s linear correlation-breaker outputs.
     let LeakA := Bool × (Fin r → Bool)
@@ -619,8 +578,7 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
     have hQB_eq : QB ℓ = μA.bind QA := by
       dsimp only [QB, QA, Bℓ, μA, JA]
       conv_lhs => rw [← bind_conditionalSnd_of_map A' leakA]
-      simp only [PMF.map_bind, PMF.bind_bind]
-      exact PMF.bind_comm (PMF.uniformOfFintype Bool) _ _
+      pmf_swap
     rw [hPB_eq, hQB_eq]
     let GA : Set LeakA := {w | δA / Fintype.card LeakA ≤ (μA w).toReal}
     have hGAc : GAᶜ = {w | (μA w).toReal < δA / Fintype.card LeakA} := by
@@ -629,12 +587,12 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
       (hGAc ▸ toOuterMeasure_badLeak_le μA hδA.le) fun w hw hsuppA => ?_
     let Aw := conditionalSnd JA w
     have hAw_fix : ∀ a ∈ Aw.support, leakA a = w := fun a ha =>
-      (mem_support_and_eq_of_conditionalSnd_map A' leakA hsuppA ha).2
+      eq_of_mem_support_conditionalSnd_map A' leakA (by rwa [← map_fst_map_prodMk]) ha
     let Jw : PMF (BitString m × (Fin r → BitString m)) := Aw.map seedOf
     have hJw_min : kSeed ≤ minEntropy (Jw.map Prod.fst) := by
       have hmarg : (JA.map Prod.snd).map (Prod.fst ∘ seedOf) =
           (A'.map fun a => LExt a s₀).map (· + ℓ.1) := by
-        rw [map_snd_pair A' leakA, PMF.map_comp]
+        rw [map_map_eq_self A' fun _ => rfl, PMF.map_comp]
         rfl
       have hmin_shift : (m : ℝ) + Real.logb 2 (1 - γ) ≤
           minEntropy ((JA.map Prod.snd).map (Prod.fst ∘ seedOf)) := by
@@ -673,12 +631,11 @@ theorem dist_sumsetTable_coord_le {n m t : ℕ} {Seed : Type*} [Fintype Seed] [N
           Bℓ.bind fun b => Jw.map fun yy => (u, fun j => LCB b (yy.2 j) (s' j))).map addW := by
       simp only [QA, Jw, Aw, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       -- Adding `w.1` to the uniform bit `u` preserves uniformity.
-      rw [← uniformOfFintype_bind_equiv (Equiv.addLeft w.1)]
-      refine congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun u => ?_)
+      relabel_uniform ← (fun u : Bool => w.1 + u) with u
       rw [PMF.bind_comm (conditionalSnd JA w) Bℓ]
       refine PMF.bind_congr_on_support Bℓ _ _ fun b hb => ?_
       refine PMF.bind_congr_on_support (conditionalSnd JA w) _ _ fun a ha => ?_
-      refine congrArg PMF.pure (Prod.ext (by simp [addW, Equiv.addLeft]) (funext fun j => ?_))
+      refine congrArg PMF.pure (Prod.ext (by simp [addW]) (funext fun j => ?_))
       exact congrFun (congrArg Prod.snd (htab a b ha hb)) j
     rw [hPA_eq, hQA_eq]
     exact (dist_map_le _ _ addW).trans (hCB.2 r hr s₀ s' hs' Bℓ Jw hBℓ_min hJw_min)

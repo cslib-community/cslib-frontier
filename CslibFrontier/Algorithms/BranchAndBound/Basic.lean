@@ -10,10 +10,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Polytope
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Radon
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Normed.Operator.BoundedLinearMaps
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -376,22 +377,20 @@ private lemma coordStair_spec {n : ℕ} (i : Fin n) (z₀ : ℤ) (k : ℕ) :
         intro x ⟨hxC', hxle⟩ _
         dsimp only [Set.mem_ofPred_eq] at hxle
         rw [castIntVec_intUnitVec_dot] at hxle
-        have hxle' : x i ≤ ((z₀ - 1 : ℤ) : ℝ) := by push_cast at hxle ⊢; linarith
+        have hxle' : x i ≤ ((z₀ - 1 : ℤ) : ℝ) := by cast_linarith only [hxle]
         have hres := hleft x hxC' hxle'
-        push_cast at hres ⊢
-        linarith
+        cast_linarith only [hres]
       · right
         refine ⟨z, fun x ⟨hxC', hxle⟩ _ => ?_⟩
         dsimp only [Set.mem_ofPred_eq] at hxle
         rw [castIntVec_intUnitVec_dot] at hxle
-        have hxle' : x i ≤ ((z₀ - 1 : ℤ) : ℝ) := by push_cast at hxle ⊢; linarith
+        have hxle' : x i ≤ ((z₀ - 1 : ℤ) : ℝ) := by cast_linarith only [hxle]
         exact hz x hxC' hxle'
     · right
       refine ⟨z₀, fun x ⟨_, hxge⟩ hxle => ?_⟩
       dsimp only [Set.mem_ofPred_eq] at hxge
       rw [castIntVec_intUnitVec_dot] at hxge
-      push_cast at hxge
-      linarith
+      cast_linarith only [hxge, hxle]
 
 private def coordGridTree {n : ℕ} (i : Fin n) (B : ℕ) : BBTree n :=
   branch (intUnitVec i) (B : ℤ) (coordStair i (B : ℤ) (2 * B + 1)) leaf
@@ -411,8 +410,7 @@ private lemma coordGridTree_spec {n : ℕ} (i : Fin n) (B : ℕ) :
       dsimp only [Set.mem_ofPred_eq] at hxB
       rw [castIntVec_intUnitVec_dot] at hxB
       have hres := hlow x hxC' (by simpa using hxB)
-      push_cast at hres
-      linarith
+      cast_linarith only [hres]
     · right; right
       refine ⟨z, fun x ⟨hxC', hxB⟩ => ?_⟩
       dsimp only [Set.mem_ofPred_eq] at hxB
@@ -815,18 +813,7 @@ theorem eval_comp {n m k : ℕ} (g : IntegralAffineMap m k) (f : IntegralAffineM
   ext i
   simp only [comp, eval, realMat, realShift, Pi.add_apply, Matrix.mulVec, dotProduct,
     Matrix.mul_apply, Int.cast_sum, Int.cast_mul, Int.cast_add]
-  have h1 :
-      ∑ j : Fin n, (∑ r : Fin m, (g.mat i r : ℝ) * (f.mat r j : ℝ)) * x j =
-        ∑ r : Fin m, (g.mat i r : ℝ) * ∑ j : Fin n, (f.mat r j : ℝ) * x j := by
-    simp_rw [Finset.sum_mul, Finset.mul_sum, mul_assoc]
-    exact Finset.sum_comm
-  have h2 :
-      ∑ r : Fin m, (g.mat i r : ℝ) * ((∑ j : Fin n, (f.mat r j : ℝ) * x j) + (f.shift r : ℝ)) =
-        (∑ r : Fin m, (g.mat i r : ℝ) * ∑ j : Fin n, (f.mat r j : ℝ) * x j) +
-          ∑ r : Fin m, (g.mat i r : ℝ) * (f.shift r : ℝ) := by
-    simp_rw [mul_add, Finset.sum_add_distrib]
-  rw [h1, h2]
-  ring
+  sum_ring [mul_add]
 
 end IntegralAffineMap
 
@@ -851,18 +838,7 @@ private lemma cast_dot_pullback {n m : ℕ} (f : IntegralAffineMap n m)
   simp only [castIntVec, IntegralAffineMap.eval, IntegralAffineMap.realMat,
     IntegralAffineMap.realShift, dotProduct, Matrix.mulVec, Matrix.transpose_apply,
     Pi.add_apply, Int.cast_sum, Int.cast_mul]
-  have h1 :
-      ∑ j : Fin n, (∑ i : Fin m, (f.mat i j : ℝ) * (a i : ℝ)) * x j =
-        ∑ i : Fin m, (a i : ℝ) * ∑ j : Fin n, (f.mat i j : ℝ) * x j := by
-    simp_rw [Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-  have h2 :
-      ∑ i : Fin m, (a i : ℝ) * ((∑ j : Fin n, (f.mat i j : ℝ) * x j) + (f.shift i : ℝ)) =
-        (∑ i : Fin m, (a i : ℝ) * ∑ j : Fin n, (f.mat i j : ℝ) * x j) +
-          ∑ i : Fin m, (a i : ℝ) * (f.shift i : ℝ) := by
-    simp_rw [mul_add, Finset.sum_add_distrib]
-  rw [h1, h2]
+  sum_ring [mul_add]
 
 theorem pullback_constraintSets {n m : ℕ} (f : IntegralAffineMap n m) (t : BBTree m) :
     ∀ C ∈ (t.pullback f).leafConstraintSets,
@@ -885,8 +861,7 @@ theorem pullback_constraintSets {n m : ℕ} (f : IntegralAffineMap n m) (t : BBT
       have hxle' : castIntVec (f.mat.transpose.mulVec a) ⬝ᵥ x ≤ ((b - a ⬝ᵥ f.shift : ℤ) : ℝ) :=
         hxle
       rw [← cast_dot_pullback f a x]
-      push_cast at hxle'
-      linarith
+      cast_linarith only [hxle']
     · obtain ⟨C', hC', hmap⟩ := ihr C₁ hC₁
       refine ⟨C' ∩ {y | (b : ℝ) + 1 ≤ castIntVec a ⬝ᵥ y},
         List.mem_append_right _ (List.mem_map.2 ⟨C', hC', rfl⟩), fun x ⟨hx₁, hxge⟩ => ?_⟩
@@ -895,8 +870,7 @@ theorem pullback_constraintSets {n m : ℕ} (f : IntegralAffineMap n m) (t : BBT
       have hxge' : ((b - a ⬝ᵥ f.shift : ℤ) : ℝ) + 1 ≤
           castIntVec (f.mat.transpose.mulVec a) ⬝ᵥ x := hxge
       rw [← cast_dot_pullback f a x]
-      push_cast at hxge'
-      linarith
+      cast_linarith only [hxge']
 
 end BBTree
 
@@ -1147,15 +1121,9 @@ theorem helly_infeas_leaf_lower_bound {n : ℕ}
   have hts : t.size = 2 * t.numLeaves - 1 := t.size_eq_two_mul_numLeaves_sub_one
   have hnl : 0 < t.numLeaves := t.numLeaves_pos
   have hn_r : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.2 hn_pos
-  have h1 : (2 * D.card : ℝ) ≤ (n : ℝ) * (2 * t.numLeaves : ℝ) := by
-    exact_mod_cast (show 2 * D.card ≤ n * (2 * t.numLeaves) by linarith)
   have h2 : (2 * D.card : ℝ) / (n : ℝ) ≤ 2 * (t.numLeaves : ℝ) := by
     rw [div_le_iff₀ hn_r]
-    linarith
-  have h3 : (t.size : ℝ) = 2 * (t.numLeaves : ℝ) - 1 := by
-    have : t.size + 1 = 2 * t.numLeaves := by omega
-    have : (t.size : ℝ) + 1 = 2 * (t.numLeaves : ℝ) := by exact_mod_cast this
-    linarith
-  linarith
+    cast_linarith only [show 2 * D.card ≤ n * (2 * t.numLeaves) by linarith]
+  cast_linarith only [h2, show t.size + 1 = 2 * t.numLeaves by omega]
 
 end Cslib.Algorithms.BranchAndBound

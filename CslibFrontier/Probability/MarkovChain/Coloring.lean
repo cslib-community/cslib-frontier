@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ProperColoring
 public import CslibFrontier.Probability.MarkovChain.PathCoupling
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -339,10 +341,7 @@ theorem exists_coupling_glauberColoringOn (hq : G.maxDegree < q) {U : Finset V}
     have hupd (c : Fin q × Fin q) :
         (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ) =
           (1 - if x w ≠ y w then 1 else 0) + 1 * if c.1 ≠ c.2 then 1 else 0 := by
-      have h' : ((hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℕ) : ℝ) +
-          ((if x w ≠ y w then 1 else 0 : ℕ) : ℝ) = 1 + ((if c.1 ≠ c.2 then 1 else 0 : ℕ) : ℝ) :=
-        mod_cast (hxy ▸ hammingDist_update_update x y w c.1 c.2)
-      push_cast at h'; linarith
+      cast_linarith only [hxy ▸ hammingDist_update_update x y w c.1 c.2]
     simp only [hupd]
     rw [sum_affine (γ w) _ 1, one_mul]
     have hev : ∑ c, ((γ w) c).toReal * (if c.1 ≠ c.2 then (1 : ℝ) else 0) =
@@ -516,17 +515,13 @@ theorem dist_glauberColoringOn_frozen_le_of_le (hq : 2 * G.maxDegree < q) {U : F
       _ = c * (((q - G.maxDegree : ℕ) : ℝ) / ((q - 2 * G.maxDegree : ℕ) : ℝ) * n *
             (Real.log n - Real.log δ)) := by rw [hc_def, inv_div]
       _ ≤ c * t := mul_le_mul_of_nonneg_left ht hc.le
-  calc (1 - c / U.card) ^ t * U.card
-      ≤ Real.exp (-(c / U.card)) ^ t * U.card := by
-        gcongr; linarith [Real.add_one_le_exp (-(c / U.card))]
-    _ = Real.exp (-(c * t / U.card)) * U.card := by rw [← Real.exp_natCast_mul]; ring_nf
-    _ ≤ Real.exp (-(c * t / n)) * n :=
-        mul_le_mul
-          (Real.exp_le_exp.2 (neg_le_neg (div_le_div_of_nonneg_left (by positivity) hk hkn)))
-          hkn hk.le (Real.exp_pos _).le
-    _ ≤ Real.exp (-(Real.log n - Real.log δ)) * n :=
-        mul_le_mul_of_nonneg_right
-          (Real.exp_le_exp.2 (neg_le_neg ((le_div_iff₀ hn0).2 (by linarith)))) hn0.le
-    _ = δ := by rw [neg_sub, Real.exp_sub, Real.exp_log hδ, Real.exp_log hn0]; field_simp
+  have hlog : Real.log (n / δ) ≤ t * (c / U.card) := by
+    rw [Real.log_div hn0.ne' hδ.ne', ← mul_div_assoc, mul_comm (t : ℝ) c]
+    exact ((le_div_iff₀ hn0).2 (by linarith)).trans
+      (div_le_div_of_nonneg_left (by positivity) hk hkn)
+  have hpow : (1 - c / U.card) ^ t ≤ δ / n :=
+    (Real.one_sub_pow_le_exp (by linarith) hlog).trans (Real.exp_neg_le_div_of_log hn0 hδ le_rfl)
+  calc (1 - c / U.card) ^ t * U.card ≤ (δ / n) * n := mul_le_mul hpow hkn hk.le (by positivity)
+    _ = δ := div_mul_cancel₀ δ hn0.ne'
 
 end Cslib.Probability.MarkovChain

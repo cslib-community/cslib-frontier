@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpaceGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -77,15 +77,12 @@ theorem DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible {s : ℕ → ℕ}
   set E : α → ℕ := fun a => c * s (n a) + (c₁ + c₂) + s (n a)
   set T : α → ℕ := fun a => 2 ^ E a
   obtain ⟨_, hsO⟩ := hs.computableInO
-  have hsn : ComputableInSpace (fun a => s (n a)) enc encNat S :=
+  have hsn : ComputableInSpace (fun a => s (enc a).length) enc encNat S :=
     ((of_inO hsO).of_encIn_eq (fun a => enc a) fun _ => rfl).mono_le fun _ => Nat.le_succ _
-  have hE : ComputableInSpace E enc encNat S :=
-    budget_natAdd (budget_natAdd (budget_natMul (budget_const c) hsn) (budget_const (c₁ + c₂))) hsn
+  have hE : ComputableInSpace E enc encNat S := by space [E]
   have hT : ComputableInSpace T enc encNat S :=
-    budget_natPow_variable (budget_const 2) hE ⟨3 * (c + c₁ + c₂ + 2), fun a => by
-      have h2 : (encNat 2).length = 2 := rfl
-      have hEl : (encNat (E a)).length ≤ E a := length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-      simp only [h2, E, S] at hEl ⊢
+    budget_natPow_constBase 2 hE ⟨c + c₁ + c₂ + 2, fun a => by
+      simp only [E, S]
       nlinarith⟩
   have hnT (a : α) : (enc a).length < 2 * T a := by
     refine Nat.lt_log2_self.trans_le ?_

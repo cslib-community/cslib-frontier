@@ -39,9 +39,9 @@ variable {F A : Type*} {m : ℕ} [Field F] [Fintype F] [DecidableEq F]
 /-- Acceptance for fixed questions and independent axis and diagonal cutoffs. -/
 @[expose] noncomputable def acceptScoreAtDegrees
     (S : CommutingStrategy (Question F m) (Question F m) (Answer F m) (Answer F m) A)
-    (d D : ℕ) (x y : Question F m) : ℝ := by
-  classical
-  exact ∑ a, ∑ b, if acceptsWithDiagonalCap d D x y a b then S.prob x y a b else 0
+    (d D : ℕ) (x y : Question F m) : ℝ :=
+  open scoped Classical in
+  ∑ a, ∑ b, if acceptsWithDiagonalCap d D x y a b then S.prob x y a b else 0
 
 /-- The probability of acceptance for a fixed pair of verifier questions. -/
 @[expose] noncomputable def acceptScore
@@ -59,7 +59,7 @@ theorem acceptScore_eq_sum
   rfl
 
 variable [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A]
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
 
 theorem acceptScoreAtDegrees_le_one
     (S : CommutingStrategy (Question F m) (Question F m) (Answer F m) (Answer F m) A)
@@ -169,7 +169,7 @@ theorem diagonalScoreAtDegrees_eq_expect (n d D : ℕ)
     lineScoreAtDegrees]
 
 omit [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A] in
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 private theorem acceptScoreAtDegrees_congr_cutoff
     (S : CommutingStrategy (Question F m) (Question F m) (Answer F m) (Answer F m) A)
     (d D E : ℕ) (x y : Question F m)

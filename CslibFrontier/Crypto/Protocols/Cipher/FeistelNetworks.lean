@@ -12,12 +12,13 @@ public import CslibFrontier.Foundations.Data.BitString.HalfSplit
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorial.Cast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -558,9 +559,8 @@ def feistel1CPAAttack (l₀ r₀ : G) :
 omit [AddGroup G] [Fintype G] in
 /-- `feistel1CPAAttack` makes at most 1 oracle query. -/
 theorem isQueryBounded_feistel1CPAAttack (l₀ r₀ : G) :
-    OracleComp.IsQueryBounded (feistel1CPAAttack l₀ r₀) 1 := by
-  refine ((OracleComp.IsCostBounded.query (l₀, r₀)).bind fun vw =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    OracleComp.IsQueryBounded (feistel1CPAAttack l₀ r₀) 1 :=
+  (OracleComp.IsCostBounded.query (l₀, r₀)).bind_pure
 
 omit [Fintype G] in
 /-- **Every 1-round Feistel network `feistelRoundEquiv f` is accepted with probability `1` by
@@ -637,10 +637,9 @@ def feistel2CPAAttack (l₀ l₁ r₀ : G) :
 omit [Fintype G] in
 /-- `feistel2CPAAttack` makes at most 2 oracle queries. -/
 theorem isQueryBounded_feistel2CPAAttack (l₀ l₁ r₀ : G) :
-    OracleComp.IsQueryBounded (feistel2CPAAttack l₀ l₁ r₀) 2 := by
-  refine ((OracleComp.IsCostBounded.query (l₀, r₀)).bind fun vw₀ =>
-    ((OracleComp.IsCostBounded.query (l₁, r₀)).bind fun vw₁ =>
-      OracleComp.IsCostBounded.pure _ 0)).mono (by omega)
+    OracleComp.IsQueryBounded (feistel2CPAAttack l₀ l₁ r₀) 2 :=
+  (OracleComp.IsCostBounded.query (l₀, r₀)).bind fun _ =>
+    (OracleComp.IsCostBounded.query (l₁, r₀)).bind_pure
 
 omit [Fintype G] in
 /-- **Every 2-round Feistel network `feistelNetwork [f₁, f₂]` is accepted with probability `1` by
@@ -655,8 +654,7 @@ theorem eval_feistel2_feistel2CPAAttack (f₁ f₂ : G → G) (l₀ l₁ r₀ : 
 
 private lemma card_sq_sub_one_ne_zero {H : Type} [Fintype H] (hH : 2 ≤ Fintype.card H) :
     (Fintype.card H : ℝ) ^ 2 - 1 ≠ 0 := by
-  have hN : (2 : ℝ) ≤ Fintype.card H := by exact_mod_cast hH
-  nlinarith
+  cast_nlinarith
 
 /-- Against `idealPermGame`, when `l₀ ≠ l₁` and `2 ≤ Fintype.card G`, `feistel2CPAAttack l₀ l₁ r₀`
 accepts with probability at most `|G| / (|G| ^ 2 - 1)` (original bound). -/
@@ -706,9 +704,8 @@ omit [AddGroup G] [Fintype G] in
 /-- `feistel3RepeatedKeyCPAAttack` makes at most 2 oracle queries. -/
 theorem isQueryBounded_feistel3RepeatedKeyCPAAttack (x : G) :
     OracleComp.IsQueryBounded (feistel3RepeatedKeyCPAAttack x) 2 := by
-  refine ((OracleComp.IsCostBounded.query (x, x)).bind fun vw =>
-    ((OracleComp.IsCostBounded.query (vw.2, vw.1)).bind fun lr =>
-      OracleComp.IsCostBounded.pure _ 0)).mono (by omega)
+  refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) (x, x)).bind (m := 1) fun vw => ?_
+  exact (OracleComp.IsCostBounded.query (vw.2, vw.1)).bind_pure
 
 omit [Fintype G] in
 /-- **Over any group of exponent two (`∀ a : G, -a = a`), every repeated-key 3-round Feistel
@@ -809,11 +806,10 @@ theorem idealStrongGame_feistel3CCAAttack_true_le_inv_card_sub_one [Nonempty G]
             (by simpa [neg_sub] using congrArg Neg.neg (eq_sub_of_add_eq hπ.symm)) rfl⟩⟩⟩
         simp only [S, Finset.mem_product, Finset.mem_erase, Finset.mem_univ, and_true]
         exact ⟨hcy, fun h : c = x => hq (π x) (by rw [← hπc, h])⟩).trans_eq ?_
-  have hN : (2 : ℝ) ≤ Fintype.card G := by exact_mod_cast hG
   have hN0 : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hN1 : (Fintype.card G : ℝ) - 1 ≠ 0 := by linarith
+  have hN1 : (Fintype.card G : ℝ) - 1 ≠ 0 := by cast_linarith
   have hM1 := card_sq_sub_one_ne_zero hG
-  have hM2r : (Fintype.card G : ℝ) ^ 2 - 2 ≠ 0 := by nlinarith
+  have hM2r : (Fintype.card G : ℝ) ^ 2 - 2 ≠ 0 := by cast_nlinarith
   rw [Finset.card_univ, Nat.cast_descFactorial_two ℝ _,
     cast_descFactorial_three (by rw [Fintype.card_prod]; nlinarith)]
   simp only [S, Finset.card_product, Finset.card_univ, Nat.cast_mul, card_erase_erase hxy,

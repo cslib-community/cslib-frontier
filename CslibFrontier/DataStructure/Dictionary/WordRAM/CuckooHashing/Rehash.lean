@@ -14,7 +14,9 @@ import CslibFrontier.Computability.WordRAM.Randomized.UniformLoopExit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -333,10 +335,9 @@ private theorem replayLoopInner_execWithin {w base c_exp n_max U : ℕ}
     have hbody : 29 + (evictRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl
         ⟨ks[idx], idx⟩ * evictIterSteps c_exp n_max U + 10 + 13) + 2 ≤
         replayIterSteps c_exp n_max U := by
-      have := Nat.mul_le_mul_right (evictIterSteps c_exp n_max U)
-        (evictRounds_le (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩)
       dsimp only [replayIterSteps]
-      omega
+      stride_omega
+        [evictRounds_le (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩]
     simp only [pureReplayFrom, hlt, ↓reduceDIte]
     cases hev_eq :
         pureEvict (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩ with
@@ -410,8 +411,7 @@ private theorem replayLoopCode_execWithin {w base c_exp n_max U : ℕ}
     with y ⟨hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩
   rw [pureReplayFrom_eq_pureReplay] at hy_res
   refine ⟨?_, hy_0, hy_hdr, hy_hash, hy_res, by mem_frame⟩
-  have := Nat.mul_le_mul_right (replayIterSteps c_exp n_max U) hlen_le
-  omega
+  stride_omega
 
 /-! ### Las Vegas full-table rehashing (`rehashLoopCode`, `rehashLoopCode_execCodeDist`) -/
 
@@ -637,13 +637,9 @@ private theorem rehashAttemptCode_execCodeDist {w base c_exp n_max U V : ℕ}
       rw [hz_kv.card_dom_eq]; exact hz_kv.2.1
     have hgood_prob :
         (1 : ℝ≥0∞) / 2 ≤ (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G := by
-      refine (ENNReal.add_le_add_iff_right (by norm_num : (1 : ℝ≥0∞) / 2 ≠ ⊤)).mp ?_
-      calc (1 : ℝ≥0∞) / 2 + (1 : ℝ≥0∞) / 2
-        _ = (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G +
-              (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure Gᶜ :=
-            (ENNReal.add_halves 1).trans (toOuterMeasure_add_compl_ennreal _ G).symm
-        _ ≤ (seedLaw c_exp n_max U (tableBits n_max)).toOuterMeasure G + (1 : ℝ≥0∞) / 2 :=
-            add_le_add le_rfl (hreh (Dictionary.dom s) hcard_le)
+      have h := Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ G
+        (hreh (Dictionary.dom s) hcard_le)
+      rwa [ENNReal.sub_eq_of_eq_add (by simp) (ENNReal.add_halves 1).symm] at h
     rw [← hlaw_att, PMF.toOuterMeasure_map_apply] at hgood_prob
     refine le_trans hgood_prob (PMF.toOuterMeasure_mono μ_att ?_)
     rintro y ⟨hyG, hy⟩
@@ -967,18 +963,17 @@ def insertWorstSteps (c_exp n_max U : ℕ) : ℕ :=
 seed `θ`, dictionary state `s`, and key `u`. -/
 @[expose]
 noncomputable def insertSeedSteps (c_exp n_max U : ℕ) (ks : List (Fin U))
-    (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) : ℝ≥0∞ := by
-  classical
-  exact
-    if u ∈ Dictionary.dom s then
-      (insertBaseSteps c_exp n_max U : ℝ≥0∞)
-    else if θ ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) ∨
-        θ ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks then
-      (insertBaseSteps c_exp n_max U +
-        cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
-          evictIterSteps c_exp n_max U : ℕ)
-    else
-      (insertWorstSteps c_exp n_max U : ℝ≥0∞)
+    (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) : ℝ≥0∞ :=
+  open Classical in
+  if u ∈ Dictionary.dom s then
+    (insertBaseSteps c_exp n_max U : ℝ≥0∞)
+  else if θ ∈ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) (ks ++ [u]) ∨
+      θ ∉ survivingSeeds evalHash1 evalHash2 (maxEvictions n_max) ks then
+    (insertBaseSteps c_exp n_max U +
+      cuckooWalkRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) (Dictionary.dom s) u *
+        evictIterSteps c_exp n_max U : ℕ)
+  else
+    (insertWorstSteps c_exp n_max U : ℝ≥0∞)
 
 theorem insertSeedSteps_le_insertWorstSteps (c_exp n_max U : ℕ) (ks : List (Fin U))
     (θ : Seed c_exp n_max U (tableBits n_max)) (s : Dictionary.State U) (u : Fin U) :

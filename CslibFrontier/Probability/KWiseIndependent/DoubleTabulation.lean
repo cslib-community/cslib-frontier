@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.BitString.Sum
 import CslibFrontier.Foundations.Data.Nat.SummationByParts
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
@@ -165,6 +166,28 @@ theorem IsKUnique.comp_injective {α' α β : Type*} {d k : ℕ} {f : α → Fin
 @[expose] def simpleTabEval {β : Type*} {d M : ℕ}
     (r : Fin d → β → Fin (2 ^ M)) (y : Fin d → β) : Fin (2 ^ M) :=
   BitString.equivFin M (∑ j : Fin d, (BitString.equivFin M).symm (r j (y j)))
+
+/-- Prefix XOR of the first `m ≤ n` `k`-bit entries of `f : Fin n → Fin (2 ^ k)`. -/
+@[expose] def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) :
+    Fin (2 ^ k) :=
+  BitString.equivFin k (∑ i : Fin m, (BitString.equivFin k).symm (f (Fin.castLE hm i)))
+
+/-- A `0`-length prefix XOR evaluates to `0`. -/
+theorem val_finXorPrefix_zero {k n : ℕ} (f : Fin n → Fin (2 ^ k)) :
+    (finXorPrefix f 0 (Nat.zero_le n)).val = 0 := by
+  dsimp only [finXorPrefix]
+  rw [Finset.univ_eq_empty, Finset.sum_empty]
+  exact BitString.val_equivFin_false k
+
+/-- Recurrence splitting a `(m + 1)`-element prefix XOR into the `m`-element prefix XORed with
+entry `m`. -/
+theorem val_finXorPrefix_succ {k n : ℕ} (f : Fin n → Fin (2 ^ k)) {m : ℕ}
+    (hm : m + 1 ≤ n) :
+    (finXorPrefix f (m + 1) hm).val =
+      (finXorPrefix f m (Nat.le_of_succ_le hm)).val ^^^ (f ⟨m, hm⟩).val := by
+  dsimp only [finXorPrefix]
+  rw [Fin.sum_univ_castSucc, BitString.val_equivFin_add, Equiv.apply_symm_apply]
+  rfl
 
 /-- General peeling surjectivity over an additive commutative group: if every non-empty subset
 `S ⊆ T` has an element `x₀ ∈ S` and a variable `u₀ ∈ supp x₀` absent from `supp x` for all
@@ -645,10 +668,7 @@ private theorem gamma_succ_sub_le {c d b : ℕ} (T₁ : DoubleTabTopSeed c d b)
         ⟨(mem_gammaSet.mp (Finset.mem_sdiff.mp hp₁D).1).1, p₂.1,
           (mem_gammaSet.mp (Finset.mem_sdiff.mp hp₂D).1).1, Ne.symm hne, hsub,
           (hj ▸ htab₂).symm.trans htab₁⟩)
-  have hsplit := Finset.card_filter_add_card_filter_not (s := D) (p := fun p => α_r ∈ posSet p.1)
-  rw [gamma, gamma, ← Finset.card_sdiff_of_subset (gammaSet_mono T₁ X (Nat.le_succ r)), ← hP]
-  change #D ≤ _
-  omega
+  finset_card [gamma, gammaSet_mono T₁ X (Nat.le_succ r)]
 
 /-- If every prefix `1 ≤ ℓ ≤ ℓ*` has `< q * ℓ` derivable outputs, summation by parts yields
 `∑_{i < ℓ*} ϕ_i * n_i < q * ∑_{i < ℓ*} n_i` ([Thorup2013], Section 3, Eqs. (9)–(11),

@@ -2,13 +2,15 @@
 
 Primary source: Jonathan Katz and Yehuda Lindell, *Introduction to Modern Cryptography*, 3rd edition, CRC Press, 2020 (ISBN `9780815354369`; bibliography key `KatzLindell2020`).
 
+Jonathan Katz contributed the original index in [PR #9675](https://github.com/cslib-community/cslib-frontier/pull/9675).
+
 Snapshot verified against `origin/main` commit `0828a006e35f418d8cfa6cc93224c438e10be800` (`CslibFrontier/`, `CslibFrontierResults/`, and pinned upstream CSLib). Source inspection only; no Lean build was run.
 
 ## Scope and source attribution
 
 - **Verified against primary TOC (`toc-preface-3rd.pdf`):** Chapter titles, section structure, and chapter page ranges across Chapters 1–15 and Appendices A–B were checked directly against the authors' 3rd-edition Table of Contents and Preface at [cs.umd.edu/~jkatz/imc/toc-preface-3rd.pdf](https://www.cs.umd.edu/~jkatz/imc/toc-preface-3rd.pdf).
 - **Copied from existing repository `KatzLindell2020` citations (not independently checked against the closed-access full text):** Numbered item identifiers, titles, and item-level page locators in the tables below are compiled from existing `KatzLindell2020` citations in `CslibFrontier/` and `CslibFrontierResults/`. Because `toc-preface-3rd.pdf` does not contain numbered theorem statements, those item numbers and statements are **not** independently verified against the 3rd-edition body text.
-- **Not a book-wide coverage scorecard:** This file indexes **94 numbered items** already cited in `cslib-frontier` (plus section-level cross-references to results covered under [Boneh–Shoup (2023)](boneh-shoup-2023.md) or original papers). Because items without existing Lean citations are omitted by construction, it is intentionally **not** registered in `tools/viz/audits.py` (`BOOKS`) and reports no book-wide coverage percentage.
+- **Citation index:** The original index listed **94 numbered items** already cited in `cslib-frontier`, with section-level cross-references to [Boneh–Shoup (2023)](boneh-shoup-2023.md) or original papers. The [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell) makes the numbered items searchable. A book-wide coverage percentage would require an inventory that also includes items without Lean citations.
 
 ## Chapter 1: Introduction
 
@@ -127,7 +129,7 @@ Printed pp. 305–364 (TOC).
 | Def. 9.45, Factoring assumption | Definition | §9.2.3 | **Covered.** `Cslib.Crypto.ModulusFactoringHard` in [Factoring.lean](../CslibFrontier/Crypto/Computational/Factoring.lean) and `Cslib.Crypto.FactoringHard` in [RabinFactoring.lean](../CslibFrontier/Crypto/Computational/RabinFactoring.lean). |
 | Thm. 9.49, Computing `φ(N)` is polynomial-time equivalent to factoring `N` | Theorem | §9.2.5 | **Covered.** `Cslib.Crypto.totientHard_iff_modulusFactoringHard` in [RSAAttacks.lean](../CslibFrontier/Crypto/Computational/RSAAttacks.lean). |
 | Thm. 9.50, Computing RSA private exponent `d` is as hard as factoring `N` | Theorem | §9.2.5 | **Partial.** Forward reductions `RSAOneWay → RSAKeyRecoveryHard → TotientHard ↔ ModulusFactoringHard` and deterministic `(N, e, d)`-factoring lemmas are proved in [RSAAttacks.lean](../CslibFrontier/Crypto/Computational/RSAAttacks.lean); the probabilistic `ModulusFactoringHard → RSAKeyRecoveryHard` reduction is not formalized. |
-| Thm. 9.72, Hasse's bound for elliptic curves over `𝔽_p` | Theorem | — | **Covered.** `Cslib.Foundations.EllipticCurve.hasse_bound_zmod` in [Hasse.lean](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/Hasse.lean). |
+| Thm. 9.72, Hasse's bound for elliptic curves over `𝔽_p` | Theorem | §9.3.4, p. 351 | **Covered.** `WeierstrassCurve.hasse_bound_zmod` in [Hasse.lean](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/Hasse.lean). |
 | Const. 9.78, Discrete-logarithm collision-resistant hash function | Definition | §9.4.2, p. 358 | **Covered.** `Cslib.Crypto.groupHash` in [GroupHash.lean](../CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean). |
 | Thm. 9.79, `groupHash` is collision-resistant under discrete log | Theorem | §9.4.2, pp. 358–359 | **Covered.** `Cslib.Crypto.DiscreteLog.collisionResistantForOn_groupHash` and `Cslib.Crypto.succProbability_collisionGameFor_groupHash_le_discreteLogGame` in [GroupHash.lean](../CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean). |
 | Const. 9.81, Multi-generator discrete-logarithm vector hash | Definition | — | **Partial.** Algebraic core `Cslib.Crypto.multiGeneratorHash` and extraction lemma in [GroupHash.lean](../CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean). |

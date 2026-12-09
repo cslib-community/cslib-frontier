@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -61,18 +63,14 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 `(j / K + 1) * K = j + 1`. -/
 private theorem div_succ_of_sub_mod_eq_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K = 0) :
     (j + 1) / K = j / K + 1 ∧ (j / K + 1) * K = j + 1 := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.add_one_mul, Nat.mul_comm _ K]; omega
+  have hj_eq : j + 1 = (j / K + 1) * K := by rw [Nat.mul_comm _ K]; stride_omega
   exact ⟨by rw [hj_eq, Nat.mul_div_cancel _ hK], hj_eq.symm⟩
 
 /-- Arithmetic helper: when `(K - 1) - j % K ≠ 0` (`0 < K`), `(j + 1) / K = j / K`. -/
 private theorem div_succ_of_sub_mod_ne_zero {j K : ℕ} (hK : 0 < K) (hoff : (K - 1) - j % K ≠ 0) :
     (j + 1) / K = j / K := by
-  have hmod := Nat.mod_lt j hK
-  have hdiv := Nat.div_add_mod j K
-  rw [show j + 1 = (j % K + 1) + K * (j / K) by omega,
-    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  rw [show j + 1 = (j % K + 1) + K * (j / K) by stride_omega,
+    Nat.add_mul_div_left _ _ hK, Nat.div_eq_of_lt (by stride_omega), Nat.zero_add]
 
 /-- Dictionary parameters `x.1.1` in a parameter-free step input `((dp, arg), state)`. -/
 abbrev ovfGenParams {α β : Type} (x : (DictParams × α) × β) : DictParams := x.1.1
@@ -148,10 +146,7 @@ theorem resolveOvfStepGenProg_mk (U V w n_max h_space : ℕ)
 theorem memoryCost_resolveOvfStepGenProg_pos
     (d : (DictParams × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (resolveOvfStepGenProg d) s := by
-  unfold resolveOvfStepGenProg readGMGenProg readPackedGenProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, memoryCost_readPackedProg]
-  omega
+  prog_cost [resolveOvfStepGenProg, readGMGenProg, readPackedGenProg, memoryCost_readPackedProg]
 
 theorem clientState_resolveOvfStepProg (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -166,13 +161,9 @@ theorem clientState_resolveOvfStepProg (U V w n_max h_space : ℕ)
 theorem memoryCost_resolveOvfStepProg_le (U V w n_max h_space : ℕ)
     (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (resolveOvfStepProg U V w n_max h_space d) s ≤ 4 := by
-  simp only [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
-    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind, ←
-    PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg]
-  split_ifs <;>
-    simp only [memoryCost_bind, memoryCost_readGMProg, memoryCost_pure] <;>
-    omega
+  prog_cost [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
+    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk,
+    clientState_readGMProg, memoryCost_readGMProg]
 
 /-- Precondition for `resolveOvfStepProg` (`d = ((base, b), (j, p_cur))`). -/
 @[expose] def ResolveOvfStepPre (U V w₀ n_max h_space w : ℕ)
@@ -312,11 +303,7 @@ theorem realizes_resolveOvfStepGen :
     have hp_lt : d2.2 < gmAt d1.1 U V w₀ n_max h_space s.mem 0 := by
       rw [h.2.2.2.2.1 hc, hslab.nslabs_eq]
       exact hslab.ptr_lt d1.2 h.2.1 _ ((Nat.div_lt_iff_lt_mul hK).2 hc)
-    have h1 := Nat.mul_le_mul_right (slabSize n_max) hp_lt
-    rw [Nat.add_one_mul] at h1
-    have := Nat.mod_lt d2.1 hK
-    have := h.2.2.2.1.multi_total_le hb_pos
-    exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
+    exact fits_of_le_max_n_one h.1 hw hnU hU (by stride_omega [h.2.2.2.1.multi_total_le hb_pos])
   · have hbc := bCount_le_n_max h.2.2.2.1 d1.2; have := h.2.2.1
     exact fits_of_le_max_n_one h.1 hw hnU hU (by omega)
   · rw [clientResult_readGMProg s hq_lt] at hc
@@ -432,12 +419,9 @@ theorem ovfStepGenProg_mk (U V w n_max h_space : ℕ)
 theorem memoryCost_ovfStepGenProg_pos
     (x : (DictParams × ((ℕ × ℕ) × ℕ)) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     1 ≤ memoryCost (ovfStepGenProg x) s := by
-  unfold ovfStepGenProg
-  simp only [← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind]
   have := memoryCost_resolveOvfStepGenProg_pos
     ((ovfGenParams x, ovfStepGenLoc x), ovfAccCursor x.2) s
-  omega
+  prog_cost [ovfStepGenProg]
 
 theorem clientState_ovfStepProg (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
@@ -451,12 +435,10 @@ theorem clientState_ovfStepProg (U V w n_max h_space : ℕ)
 theorem memoryCost_ovfStepProg_le (U V w n_max h_space : ℕ)
     (x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) :
     memoryCost (ovfStepProg U V w n_max h_space x) s ≤ 6 := by
-  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
-    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind,
-    ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_resolveOvfStepProg, memoryCost_bind]
   have := memoryCost_resolveOvfStepProg_le U V w n_max h_space (x.1.1, ovfAccCursor x.2) s
-  split_ifs <;> · change memoryCost (resolveOvfStepProg _ _ _ _ _ _) s + (2 + 0) ≤ 6; omega
+  prog_cost [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
+    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk,
+    clientState_resolveOvfStepProg, memoryCost_readQuotProg]
 
 /-- Precondition for `ovfStepProg`. -/
 @[expose] def OvfStepPre (U V w₀ n_max h_space w : ℕ)
@@ -757,13 +739,8 @@ theorem clientState_initOvfSearchProg (U V w n_max h_space : ℕ)
 theorem memoryCost_initOvfSearchProg_le (U V w n_max h_space : ℕ)
     (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (initOvfSearchProg U V w n_max h_space d) s ≤ 8 := by
-  simp only [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
-    succinct_param_simps, readGMGenProg_mk, pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-  rw [memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg,
-    memoryCost_bind, clientState_readGMProg, memoryCost_readGMProg]
-  split_ifs <;>
-    simp only [memoryCost_bind, memoryCost_readGMProg, memoryCost_pure] <;>
-    omega
+  prog_cost [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
+    succinct_param_simps, readGMGenProg_mk, clientState_readGMProg, memoryCost_readGMProg]
 
 theorem dirSlabsPerBucket_pos_of_pos {n_max : ℕ} (hb : 0 < bucketBits n_max) :
     0 < dirSlabsPerBucket n_max := by

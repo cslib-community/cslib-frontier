@@ -189,7 +189,7 @@ theorem LeOn.append {Γ Δ : List ℕ} {M : Type z} {mark : Marking Γ} {ρ σ :
     (h : LeOn mark ρ σ) (δ : RelEnv Δ M) :
     LeOn (mark.outer Δ) (δ.append ρ) (δ.append σ) := by
   intro k r xs
-  simp only [RelEnv.append, Marking.outer]
+  simp only [ScopedEnv.append, Marking.outer]
   cases r.split Δ with
   | inl r => exact ⟨id, fun _ => id⟩
   | inr r => exact h r xs

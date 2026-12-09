@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Rectangle
 public import CslibFrontier.Computability.Communication.MultiPartition
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.Fintype.Sum
@@ -588,12 +589,6 @@ private theorem scopeFinset_product {v l r : N} (hg : P.gate v = .product l r) [
   ext i
   simp only [Finset.mem_union, P.mem_scopeFinset, P.scope_product v l r hg, mem_union]
 
-private theorem isBalanced_iff [DecidableEq ι] {X : Finset ι} :
-    IsBalanced X ↔ Fintype.card ι ≤ 3 * X.card ∧ 3 * X.card ≤ 2 * Fintype.card ι := by
-  have := X.card_le_univ
-  simp only [IsBalanced, Finset.card_compl]
-  omega
-
 private theorem isBalancedRectangle_occurs_of_isBalanced [DecidableEq ι] {v : N}
     (hbal : IsBalanced (P.scopeFinset v)) : IsBalancedRectangle {z | P.Occurs z v} := by
   refine isBalancedRectangle_of_piecewise_mem hbal fun z₁ hz₁ z₂ hz₂ => ?_
@@ -883,8 +878,7 @@ theorem exists_isCover_card [DecidableEq ι] [Fintype N] (P : DecomposableDAG ι
       rcases hu with rfl | rfl
       · exact Finset.mem_union_left _ (P.mem_scopeFinset.mpr hiu)
       · exact Finset.mem_union_right _ (P.mem_scopeFinset.mpr hiu)
-    have hcard := (Finset.card_le_card hscope).trans (Finset.card_union_le _ _)
-    omega
+    finset_card
   -- Construct one balanced rectangle per node.
   have hnode : ∃ R : N → Set (ι → U), (∀ v, IsBalancedRectangle (R v)) ∧ ⋃ v, R v = P.accepted := by
     by_cases hroot : 3 * (P.scopeFinset P.root).card < n

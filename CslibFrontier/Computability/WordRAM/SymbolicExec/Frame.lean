@@ -94,7 +94,7 @@ meta def regKey (r i : Expr) : MetaM Expr := do
 /-- The frame `J.regs_eq he` of an execution hypothesis `he : J …`, such as `ExecWithin w c x y T`,
 when the lemma `J.regs_eq` exists: `∀ i, c.Preserves i → y.regs i = x.regs i`. -/
 private meta def execFrame? (he ty : Expr) (J : Name) : MetaM (Option Frame) := do
-  let lemmaName := J ++ `regs_eq
+  let lemmaName := if J == ``Cslib.Program.Exec then ``Exec.regs_eq else J ++ `regs_eq
   unless (← getEnv).contains lemmaName do return none
   withNewMCtxDepth do
     let c ← mkConstWithFreshMVarLevels lemmaName
@@ -261,37 +261,42 @@ meta def proveBankInjective? (f : Expr) : MetaM (Option Expr) :=
   if let some (some hf) ← WP.Exec.decideClosed? hp then return some hf
   return none
 
-/-- Prove `c.Preserves i` structurally across `.seq`, `.branch`, `.loop`, `.op`, `.rand`, and
-`.rename` without requiring `c` to be closed (so e.g. `storeHeaderPart2 k` with a free `k : ℕ`
-works when `k` only appears inside constant operands). -/
+/-- Prove `c.Preserves i` structurally across shared programs and register renamings, even when
+`c` contains free variables in its constant operands. -/
 private meta partial def provePreserves? (c i : Expr) (fuel : ℕ := 64) :
     MetaM (Option Expr) := withAtLeastTransparency .default do
   if fuel == 0 then return none
   let c ← whnfD c
   match c.getAppFn.constName? with
-  | some ``Code.seq =>
+  | some ``Cslib.Program.Code.skip => return some (mkConst ``True.intro)
+  | some ``Cslib.Program.Code.seq =>
     let args := c.getAppArgs
     unless args.size == 4 do return none
     let some h1 ← provePreserves? args[2]! i (fuel - 1) | return none
     let some h2 ← provePreserves? args[3]! i (fuel - 1) | return none
     mkAppM ``And.intro #[h1, h2]
-  | some ``Code.branch =>
+  | some ``Cslib.Program.Code.branch =>
     let args := c.getAppArgs
     unless args.size == 5 do return none
     let some h1 ← provePreserves? args[3]! i (fuel - 1) | return none
     let some h2 ← provePreserves? args[4]! i (fuel - 1) | return none
     mkAppM ``And.intro #[h1, h2]
-  | some ``Code.loop =>
+  | some ``Cslib.Program.Code.loop | some ``Cslib.Program.Code.loopUntil =>
     let args := c.getAppArgs
     unless args.size == 4 do return none
     provePreserves? args[3]! i (fuel - 1)
-  | some ``Code.op =>
-    let args := c.getAppArgs
-    unless args.size == 3 do return none
-    let B := args[0]!
-    let r := args[1]!
-    let o := args[2]!
-    let dest ← whnfD (mkApp3 (mkConst ``Op.dest) B r o)
+  | some ``Cslib.Program.Code.op =>
+    let_expr Fin r := ← whnfR (← inferType i) | return none
+    let primitive ← whnfR (c.getArg! 2)
+    if primitive.isAppOfArity ``Sum.inr 3 then
+      let draw := primitive.getArg! 2
+      let dst ← mkAppM ``Prod.fst #[draw]
+      let some dv ← WP.Exec.regValue? r dst | return none
+      let some iv ← WP.Exec.regValue? r i | return none
+      if dv == iv then return none
+      return some (← mkDecideProof (mkNot (← mkEq dst i)))
+    let some o ← WP.Exec.dataOp? primitive | return none
+    let dest ← whnfD (← mkAppM ``Op.dest #[o])
     match_expr dest with
     | Option.none _ =>
       let pf ← mkAppM ``Ne.symm #[← mkAppM ``Option.some_ne_none #[i]]
@@ -312,15 +317,6 @@ private meta partial def provePreserves? (c i : Expr) (fuel : ℕ := 64) :
       if ← isDefEq (← inferType pf) p then return some (← mkExpectedTypeHint pf p)
       return none
     | _ => return none
-  | some ``Code.rand =>
-    let args := c.getAppArgs
-    unless args.size == 4 do return none
-    let r := args[1]!
-    let dst := args[2]!
-    let some dv ← WP.Exec.regValue? r dst | return none
-    let some iv ← WP.Exec.regValue? r i | return none
-    if dv == iv then return none
-    return some (← mkDecideProof (mkNot (← mkEq dst i)))
   | some ``Code.rename =>
     let args := c.getAppArgs
     unless args.size == 5 do return none

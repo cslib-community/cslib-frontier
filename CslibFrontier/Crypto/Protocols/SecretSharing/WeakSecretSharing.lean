@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -51,18 +53,18 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
    (`matchesCoeffs_iff_matchesPolyOn`) for executable boundary tests.
 
 3. **Conditional reconstruction, weak binding, and Shamir-share privacy (`wss_valid`,
-   `wss_weak_binding_of_consistentCore`, `wss_weak_binding_can_output_some_and_none`,
+   `wss_weak_binding`, `wss_weak_binding_can_output_some_and_none`,
    `wss_sharingView_eq`):**
    - **Conditional validity (`wss_valid`):** for an honest Shamir sharing `(s, r)` with
      `disputed ⊆ corrupt`, `acceptsSharing` holds and `wssReconstruct` outputs `some s` whenever
      `corrupt.card ≤ t`, `w` matches honest shares outside `corrupt`, honest peers do not accuse
      each other (`hquiet`), and honest peers accuse any corrupt party whose broadcast disagrees with
      its Shamir share (`hcatch`).
-   - **Conditional weak binding (`wss_weak_binding_of_consistentCore`):** assuming
-     `acceptsSharing params disputed` and `HasConsistentCore params corrupt v disputed` (including
-     for an arbitrary corrupt-dealer vector `v`), `wssReconstruct` returns *either*
-     `some (committedSecret params corrupt v disputed)` *or* `none` for every broadcast `w` agreeing
-     with `v` on `honestCore` (`hw`) and every accusation matrix quiet on `honestCore` (`hquiet`).
+   - **Conditional weak binding (`wss_weak_binding`):** assuming
+     `acceptsSharing params disputed` (including for an arbitrary corrupt-dealer vector `v`),
+     `wssReconstruct` returns *either* `some (committedSecret params corrupt v disputed)` *or*
+     `none` for every broadcast `w` agreeing with `v` on `honestCore` (`hw`) and every accusation
+     matrix quiet on `honestCore` (`hquiet`).
    - **Both `some s` and `none` are reachable (`wss_weak_binding_can_output_some_and_none`):** for
      `1 ≤ t` and `3 * t < n`, an explicit corrupt-dealer vector `v` passing `acceptsSharing` and
      `HasConsistentCore` (with one party `d ∈ disputed` receiving `share + 1`) yields `some s` under
@@ -97,13 +99,13 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
   information-checking (IC) vectors with tunable failure probability, and **remains open** (not
   formalized here). This module formalizes only the deterministic `n > 3t` conditional
   reconstruction layer for Shamir shares under a supplied dispute set `disputed`, supplied common
-  broadcast `w`, supplied accusation matrix `accuse`, and assumed hypotheses (`HasConsistentCore`,
-  `hw`, `hquiet`, `hcatch`). Rabin–Ben-Or (STOC 1989) is cited below solely as background
+  broadcast `w`, supplied accusation matrix `accuse`, and assumed hypotheses (`hw`, `hquiet`,
+  `hcatch`). Rabin–Ben-Or (STOC 1989) is cited below solely as background
   motivation (no local PDF was inspected, so no theorem or page locators are claimed).
 * **Supplied dispute/accusation interface (no interactive verification transcript):** Neither a
   sharing-phase verification subprotocol nor an interactive reconstruction transcript is modeled
   here; bivariate polynomial sharing and IC-vector checking are left out of scope (either mechanism
-  would need to be composed separately to discharge `HasConsistentCore`, `hquiet`, and `hcatch`).
+  would need to be composed separately to discharge `disputed`, `hquiet`, and `hcatch`).
   Likewise, `wss_sharingView_eq` covers only `corrupt`'s raw Shamir shares paired with a
   deterministic function `corruptDispute : (corrupt → F) → Finset Party`, omitting any interactive
   verification messages.
@@ -148,9 +150,8 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
   characterization of `reconstructFiltered` and equivalence with decidable `matchesCoeffs`.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_valid`: conditional honest-dealer validity for
   `3 * t < n` under `corrupt.card ≤ t`, `disputed ⊆ corrupt`, and supplied `hw`/`hquiet`/`hcatch`.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding_of_consistentCore`: conditional weak
-  binding (`some (committedSecret ...)` or `none`) assuming `acceptsSharing`, `HasConsistentCore`,
-  `hw`, and `hquiet`.
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding`: conditional weak binding
+  (`some (committedSecret ...)` or `none`) assuming `acceptsSharing`, `hw`, and `hquiet`.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding_can_output_some_and_none`: under the
   dispute/accusation interface, an accepted corrupt-dealer vector can yield either `some s` or
   `none` depending on the accusation matrix.
@@ -210,15 +211,8 @@ theorem card_honestCore_ge [DecidableEq Party] (params : Params F Party)
     (hn : 3 * params.threshold < Fintype.card Party) {corrupt disputed : Finset Party}
     (hc : corrupt.card ≤ params.threshold) (hd : acceptsSharing params disputed) :
     params.threshold + 1 ≤ (honestCore corrupt disputed).card := by
-  have h1 : (Finset.univ \ corrupt).card ≥ Fintype.card Party - corrupt.card := by
-    rw [← Finset.card_univ]
-    exact Finset.le_card_sdiff corrupt Finset.univ
-  have h2 : ((Finset.univ \ corrupt) \ disputed).card ≥
-      (Finset.univ \ corrupt).card - disputed.card :=
-    Finset.le_card_sdiff disputed (Finset.univ \ corrupt)
-  have hd' : disputed.card ≤ params.threshold := hd
-  dsimp only [honestCore]
-  omega
+  dsimp only [honestCore, acceptsSharing] at *
+  finset_card
 
 /-- A polynomial `p` of degree strictly below `params.threshold + 1` matches `v` on `S`. -/
 @[expose] def MatchesPolyOn (params : Params F Party) (S : Finset Party) (v : Party → F)
@@ -273,23 +267,8 @@ private theorem reconstruct_eq_eval_zero_of_matchesPolyOn (params : Params F Par
     reconstruct params S (fun i : S => v i.val) = p.eval 0 := by
   have hpoly : Polynomial.sharingPolynomial (p.eval 0)
       (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) = p := by
-    ext m
-    cases m with
-    | zero =>
-      rw [Polynomial.coeff_zero_sharingPolynomial, _root_.Polynomial.coeff_zero_eq_eval_zero]
-    | succ k =>
-      simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
-        _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul]
-      by_cases hk : k < params.threshold
-      · exact Polynomial.tailPolynomial_coeff params.threshold
-          (fun j : Fin params.threshold => p.coeff (j.val + 1)) ⟨k, hk⟩
-      · have hdeg : p.natDegree < k + 1 := by
-          have := natDegree_le_of_degree_lt_succ hp.left
-          omega
-        rw [_root_.Polynomial.coeff_eq_zero_of_natDegree_lt hdeg]
-        exact _root_.Polynomial.coeff_eq_zero_of_degree_lt
-          ((Polynomial.tailPolynomial_degree_lt params.threshold _).trans_le
-            (WithBot.coe_le_coe.mpr (Nat.not_lt.mp hk)))
+    rw [← _root_.Polynomial.coeff_zero_eq_eval_zero]
+    exact Polynomial.sharingPolynomial_tailPolynomial_coeff hp.left
   have hfun : (fun i : S => v i.val) =
       fun i : S => share params (fun k => p.coeff (k.val + 1)) (p.eval 0) i.val := by
     funext i
@@ -314,7 +293,7 @@ theorem committedSecret_eq_eval_zero [DecidableEq Party] (params : Params F Part
   reconstruct_eq_eval_zero_of_matchesPolyOn params hcard hp
 
 /-- An honest Shamir sharing `(s, r)` matches its sharing polynomial on every subset `S`. -/
-private theorem matchesPolyOn_share (params : Params F Party) (S : Finset Party)
+theorem matchesPolyOn_share (params : Params F Party) (S : Finset Party)
     (r : Randomness params) (s : F) :
     MatchesPolyOn params S (share params r s)
       (Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)) := by
@@ -373,12 +352,8 @@ theorem notMem_acceptedParties_of_honest_accuse (params : Params F Party)
   have hsub : Finset.univ \ corrupt ⊆ Finset.univ.filter fun j => accuse j i = true := by
     intro j hj
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ j, hacc j (Finset.mem_sdiff.mp hj).right⟩
-  have hcard1 : Fintype.card Party - corrupt.card ≤ (Finset.univ \ corrupt).card := by
-    rw [← Finset.card_univ]
-    exact Finset.le_card_sdiff corrupt Finset.univ
-  have hcard2 : (Finset.univ \ corrupt).card ≤ accuserCount accuse i := Finset.card_le_card hsub
-  have hle : accuserCount accuse i ≤ params.threshold := hmem.right
-  omega
+  have hle : (Finset.univ.filter fun j => accuse j i = true).card ≤ params.threshold := hmem.right
+  finset_card
 
 /-- Degree-checked reconstruction on an accepted set `acc`: returns `some s` when `acc` has size at
 least `2 * params.threshold + 1` and `w` agrees on all of `acc` with a single degree-`≤ t`
@@ -459,14 +434,7 @@ theorem matchesCoeffs_iff_matchesPolyOn (params : Params F Party) (acc : Finset 
     let p : _root_.Polynomial F :=
       ∑ k : Fin (params.threshold + 1), _root_.Polynomial.C (coeffs k) * _root_.Polynomial.X ^ k.val
     refine ⟨p, ⟨?_, ?_⟩, ?_⟩
-    · refine (_root_.Polynomial.degree_sum_le _ _).trans_lt ?_
-      refine (Finset.sup_lt_iff (WithBot.bot_lt_coe (params.threshold + 1 : ℕ))).mpr ?_
-      intro k _
-      refine (_root_.Polynomial.degree_mul_le _ _).trans_lt ?_
-      refine (add_le_add _root_.Polynomial.degree_C_le
-        (le_of_eq (_root_.Polynomial.degree_X_pow k.val))).trans_lt ?_
-      rw [zero_add]
-      exact WithBot.coe_lt_coe.mpr k.isLt
+    · nat_degree
     · intro i hi
       simp only [p, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,
         _root_.Polynomial.eval_C, _root_.Polynomial.eval_pow, _root_.Polynomial.eval_X]
@@ -504,12 +472,7 @@ theorem wss_valid (params : Params F Party)
   have hHsub : Finset.univ \ corrupt ⊆ acceptedParties params accuse :=
     subset_acceptedParties_of_honest_quiet params hc fun j hj i hi =>
       hquiet j hj i (Finset.mem_sdiff.mp hi).right
-  have hHcard : 2 * params.threshold + 1 ≤ (Finset.univ \ corrupt).card := by
-    have hdiff : Fintype.card Party - corrupt.card ≤ (Finset.univ \ corrupt).card := by
-      rw [← Finset.card_univ]
-      exact Finset.le_card_sdiff corrupt Finset.univ
-    omega
-  refine ⟨hHcard.trans (Finset.card_le_card hHsub),
+  refine ⟨by finset_card,
     Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r), ⟨?_, ?_⟩, ?_⟩
   · exact (matchesPolyOn_share params Finset.univ r s).left
   · intro i hi
@@ -522,16 +485,15 @@ theorem wss_valid (params : Params F Party)
     · exact (hw i hiC).symm
   · simp [Polynomial.sharingPolynomial_eval]
 
-/-- **Conditional weak binding from a consistent honest core** (`3 * t < n`): assuming
-`acceptsSharing params disputed` and `HasConsistentCore params corrupt v disputed` (including for
-an arbitrary corrupt-dealer share vector `v`), `wssReconstruct` returns either
-`some (committedSecret ...)` or `none` for every supplied common broadcast `w` agreeing with `v` on
-`honestCore` (`hw`) and every accusation matrix `accuse` quiet on `honestCore` (`hquiet`). -/
-theorem wss_weak_binding_of_consistentCore [DecidableEq Party] (params : Params F Party)
+/-- **Conditional weak binding on the honest core** (`3 * t < n`): assuming
+`acceptsSharing params disputed` (including for an arbitrary corrupt-dealer share vector `v`),
+`wssReconstruct` returns either `some (committedSecret ...)` or `none` for every supplied common
+broadcast `w` agreeing with `v` on `honestCore` (`hw`) and every accusation matrix `accuse` quiet on
+`honestCore` (`hquiet`). -/
+theorem wss_weak_binding [DecidableEq Party] (params : Params F Party)
     (hn : 3 * params.threshold < Fintype.card Party) {corrupt disputed : Finset Party}
     (hc : corrupt.card ≤ params.threshold) (hd : acceptsSharing params disputed)
-    {v : Party → F} (hcore : HasConsistentCore params corrupt v disputed)
-    {w : Party → F} (hw : ∀ i ∈ honestCore corrupt disputed, w i = v i)
+    {v : Party → F} {w : Party → F} (hw : ∀ i ∈ honestCore corrupt disputed, w i = v i)
     {accuse : Party → Party → Bool}
     (hquiet : ∀ j ∉ corrupt, ∀ i ∈ honestCore corrupt disputed, accuse j i = false) :
     wssReconstruct params accuse w = some (committedSecret params corrupt v disputed) ∨
@@ -543,15 +505,13 @@ theorem wss_weak_binding_of_consistentCore [DecidableEq Party] (params : Params 
     congr 1
     rcases (reconstructFiltered_eq_some_iff params (acceptedParties params accuse) w s).mp hrec
       with ⟨_, q, hq, rfl⟩
-    rcases hcore with ⟨p, hp⟩
     have hcoreSub : honestCore corrupt disputed ⊆ acceptedParties params accuse :=
       subset_acceptedParties_of_honest_quiet params hc hquiet
     have hcoreCard : params.threshold + 1 ≤ (honestCore corrupt disputed).card :=
       card_honestCore_ge params hn hc hd
     have hqCore : MatchesPolyOn params (honestCore corrupt disputed) v q :=
       ⟨hq.left, fun i hi => (hq.right i (hcoreSub hi)).trans (hw i hi)⟩
-    have hpq : q = p := eq_of_matchesPolyOn params hcoreCard hqCore hp
-    rw [hpq, committedSecret_eq_eval_zero params hcoreCard hp]
+    exact (committedSecret_eq_eval_zero params hcoreCard hqCore).symm
 
 /-- **Both `some s` and `none` are reachable under this dispute/accusation interface**: for
 `1 ≤ t`, `3 * t < n`, any `corrupt` with `corrupt.card ≤ t`, and any party `d : Party` (in
@@ -611,8 +571,7 @@ theorem wss_weak_binding_can_output_some_and_none [DecidableEq Party] (params : 
           exact ⟨fun _ => hid, fun _ => Nat.zero_le _⟩
       rw [haccEq]
       refine ⟨?_, p, ⟨hpCore.left, fun i hi => ?_⟩, ?_⟩
-      · rw [Finset.card_erase_of_mem (Finset.mem_univ d), Finset.card_univ]
-        omega
+      · finset_card
       · have hne : i ≠ d := (Finset.mem_erase.mp hi).left
         simp only [hne, ↓reduceIte]
         rfl
@@ -639,7 +598,7 @@ variable {F Party : Type*} [Field F] [Fintype Party] [DecidableEq F]
 /-- **Unfiltered Berlekamp–Welch weak binding** (`3 * t < n`): without an accusation filter,
 `Cslib.Code.berlekampWelch` at radius `t` returns either `some (p.eval 0)` or `none` whenever `w`
 agrees with a degree-`≤ t` polynomial `p` on at least `2 * t + 1` parties `G`. (Compare with
-`wss_weak_binding_of_consistentCore`, where the accusation filter lowers the required consistent
+`wss_weak_binding`, where the accusation filter lowers the required consistent
 core to `t + 1`.) -/
 theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
     {G : Finset Party} (hG : 2 * params.threshold + 1 ≤ G.card) {w : Party → F}
@@ -658,16 +617,10 @@ theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
     have hdist : hammingDist (fun i => q.eval (params.point i)) w ≤ params.threshold :=
       hammingDist_le_of_berlekampWelch_eq_some hbw
     let agree : Finset Party := G.filter fun i => q.eval (params.point i) = w i
-    let disagree : Finset Party := G.filter fun i => q.eval (params.point i) ≠ w i
+    let disagree : Finset Party := G.filter fun i => ¬ (q.eval (params.point i) = w i)
     have hdisSub : disagree ⊆ Finset.univ.filter fun i => q.eval (params.point i) ≠ w i :=
       fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ i, (Finset.mem_filter.mp hi).right⟩
-    have hdisCard : disagree.card ≤ params.threshold := by
-      refine (Finset.card_le_card hdisSub).trans ?_
-      simpa only [hammingDist] using hdist
-    have hpart : agree.card + disagree.card = G.card :=
-      Finset.card_filter_add_card_filter_not (s := G)
-        (fun i => q.eval (params.point i) = w i)
-    have hagreeCard : params.threshold + 1 ≤ agree.card := by omega
+    have hagreeCard : params.threshold + 1 ≤ agree.card := by finset_card [hammingDist]
     have hpA : MatchesPolyOn params agree w p :=
       ⟨hp.left, fun i hi => hp.right i (Finset.mem_filter.mp hi).left⟩
     have hqA : MatchesPolyOn params agree w q :=
@@ -765,17 +718,9 @@ theorem core_ambiguous_at_three_mul_threshold [DecidableEq Party] (params : Para
       (∀ i : honestCore corrupt disputed, share params r₂ s₂ i.val = σ i) ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₁ s₁ i.val) = s₁ ∧
       reconstruct params (Finset.univ \ disputed) (fun i => share params r₂ s₂ i.val) = s₂ := by
-  have hsubD : disputed ⊆ Finset.univ \ corrupt := by
-    intro x hx
-    exact Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, Finset.disjoint_right.mp hdisj hx⟩
   have hcoreCard : (honestCore corrupt disputed).card = params.threshold := by
-    rw [honestCore, Finset.card_sdiff, Finset.inter_eq_left.mpr hsubD,
-      Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ corrupt), Finset.card_univ]
-    omega
-  have hauth : authorized params (Finset.univ \ disputed) := by
-    rw [authorized, Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ disputed),
-      Finset.card_univ]
-    omega
+    finset_card [honestCore]
+  have hauth : authorized params (Finset.univ \ disputed) := by finset_card [authorized]
   refine ⟨hcoreCard,
     interpCoeffs params (honestCore corrupt disputed) (le_of_eq hcoreCard) s₁ σ,
     interpCoeffs params (honestCore corrupt disputed) (le_of_eq hcoreCard) s₂ σ,

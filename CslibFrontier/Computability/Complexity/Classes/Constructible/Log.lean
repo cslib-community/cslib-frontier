@@ -11,15 +11,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Factor
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Logarithmic inflation of constructible clocks
@@ -77,14 +73,11 @@ theorem TimeConstructible.mul_comp_of_computableInPolyTime {f g : ℕ → ℕ}
 /-- Multiplying a time-constructible clock by one plus its binary length preserves
 time constructibility, including at the zero value of the clock. -/
 theorem TimeConstructible.mul_size_succ {f : ℕ → ℕ} (hf : TimeConstructible f) :
-    TimeConstructible fun n => f n * (Nat.size (f n) + 1) := by
-  have hsize : ComputableInPolyTime Nat.size encNat encNat := by
-    have h := ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.encoding_length encNat)
-    simpa only [Function.comp_def, encNat_apply, Nat.size_eq_bits_len] using h
-  exact hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.size m + 1)
-    (ComputableInPolyTime.binary_add.comp (hsize.prod (ComputableInPolyTime.const 1)))
+    TimeConstructible fun n => f n * (Nat.size (f n) + 1) :=
+  hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.size m + 1) (by polytime)
     fun _ => Nat.succ_pos _
+
+attribute [local fun_prop] ComputableInPolyTime.binary_sqrt'
 
 /-- Multiplying a time-constructible clock `f ≥ 2` by the fourth root `⌊√⌊√⌊log₂ f⌋⌋⌋` of its
 logarithm preserves time constructibility. -/
@@ -92,8 +85,7 @@ theorem TimeConstructible.mul_sqrt_sqrt_log_two {f : ℕ → ℕ} (hf : TimeCons
     (hf₂ : ∀ n, 2 ≤ f n) :
     TimeConstructible fun n => f n * Nat.sqrt (Nat.sqrt (Nat.log 2 (f n))) :=
   hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.sqrt (Nat.sqrt (Nat.log 2 m)))
-    (ComputableInPolyTime.binary_sqrt.comp (ComputableInPolyTime.binary_sqrt.comp
-      (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.binary_log_two)))
+    (by polytime)
     fun n => Nat.one_le_sqrt_sqrt_log_two (hf₂ n)
 
 end Cslib.Complexity

@@ -61,9 +61,9 @@ abbrev FirstMatchState (Key : Type u) := Key × Bool
 /-- A completed table scan emits the first match, unless a prior prefix had already matched. -/
 theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
     ∀ (found : Bool) (table : List (Key × Value)),
-      streamEmit firstMatchNext (fun input => encOption encValue (firstMatchEmit input))
+      streamEmit firstMatchNext (fun input => encSilentOption encValue (firstMatchEmit input))
           (query, found) table =
-        if found then [] else encOption encValue (firstMatch (table, query)) := by
+        if found then [] else encSilentOption encValue (firstMatch (table, query)) := by
   intro found table
   induction table generalizing found with
   | nil => cases found <;> rfl
@@ -71,7 +71,7 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
       cases found
       · by_cases heq : entry.1 = query
         · simpa [streamEmit, firstMatchEmit, firstMatchNext, firstMatch, heq] using
-            congrArg (List.append (encOption encValue (some entry.2))) (ih true)
+            congrArg (List.append (encSilentOption encValue (some entry.2))) (ih true)
         · simpa [streamEmit, firstMatchEmit, firstMatchNext, firstMatch, heq] using ih false
       · simpa [streamEmit, firstMatchEmit, firstMatchNext] using ih true
 
@@ -79,10 +79,10 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
 @[expose] def firstMatchNextCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) :
     NativeCompiler firstMatchNext
-      (encPair (encPair encKey encBool) (encPair encKey encValue))
-      (encPair encKey encBool) := by
-  let encState := encPair encKey encBool
-  let encEntry := encPair encKey encValue
+      (encProd (encProd encKey encBool) (encProd encKey encValue))
+      (encProd encKey encBool) :=
+  let encState := encProd encKey encBool
+  let encEntry := encProd encKey encValue
   let state := first encState encEntry
   let entry := second encState encEntry
   let query := (first encKey encBool).comp state
@@ -91,19 +91,19 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
   let keys := entryKey.pair query
   let equal := (wordEqBool encKey).comp keys
   let foundTest := boolToTest.comp found
-  let keepTrue := const (encPair encState encEntry) encBool true
+  let keepTrue := const (encProd encState encEntry) encBool true
   let foundOrEqual := ite foundTest keepTrue equal
-  exact (query.pair foundOrEqual).ofOutputEq fun input => by
+  (query.pair foundOrEqual).ofOutputEq fun input => by
     simp [firstMatchNext]
 
 /-- Retained emission callback for first-match scanning. -/
 @[expose] def firstMatchEmitCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) :
     NativeCompiler firstMatchEmit
-      (encPair (encPair encKey encBool) (encPair encKey encValue))
-      (encOption encValue) := by
-  let encState := encPair encKey encBool
-  let encEntry := encPair encKey encValue
+      (encProd (encProd encKey encBool) (encProd encKey encValue))
+      (encSilentOption encValue) :=
+  let encState := encProd encKey encBool
+  let encEntry := encProd encKey encValue
   let state := first encState encEntry
   let entry := second encState encEntry
   let query := (first encKey encBool).comp state
@@ -114,16 +114,16 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
   let equalTest := (wordEqTest encKey).comp keys
   let foundTest := boolToTest.comp found
   let emitValue := (optionSome encValue).comp value
-  let emitNone := const (encPair encState encEntry) (encOption encValue) none
-  exact (ite foundTest emitNone (ite equalTest emitValue emitNone)).ofOutputEq fun input => by
+  let emitNone := const (encProd encState encEntry) (encSilentOption encValue) none
+  (ite foundTest emitNone (ite equalTest emitValue emitNone)).ofOutputEq fun input => by
     simp [firstMatchEmit]
 
 /-- Finalization emits no additional match. -/
 @[expose] def firstMatchFinishCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) :
     NativeCompiler (Function.const (FirstMatchState Key) (none : Option Value))
-      (encPair encKey encBool) (encOption encValue) :=
-  const (encPair encKey encBool) (encOption encValue) none
+      (encProd encKey encBool) (encSilentOption encValue) :=
+  const (encProd encKey encBool) (encSilentOption encValue) none
 
 /-- Explicit peak lifted-callback workspace over the actual scan rounds. -/
 @[expose] def firstMatchSMax (encKey : Key ↪ List Bool)
@@ -145,11 +145,11 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
   max
     ((Finset.range (input.2.length + 1)).sup fun j =>
       if hj : j ≤ input.2.length then
-        ((encPair encKey encBool) (streamState input.1 firstMatchNext input.2 j)).length
+        ((encProd encKey encBool) (streamState input.1 firstMatchNext input.2 j)).length
       else 0)
     ((Finset.range input.2.length).sup fun j =>
       if hj : j < input.2.length then
-        ((encPair encKey encValue) input.2[j]).length
+        ((encProd encKey encValue) input.2[j]).length
       else 0)
 
 /-- The retained stream before input marshalling. -/
@@ -158,43 +158,43 @@ theorem streamEmit_firstMatch (encValue : Value ↪ List Bool) (query : Key) :
     NativeCompiler
       (fun ((query, found), table) =>
         if found then none else firstMatch (table, query))
-      (encPair (encPair encKey encBool) (encList (encPair encKey encValue)))
-      (encOption encValue) := by
+      (encProd (encProd encKey encBool) (encList (encProd encKey encValue)))
+      (encSilentOption encValue) :=
   let nextCompiler := firstMatchNextCompiler encKey encValue
   let emitCompiler := firstMatchEmitCompiler encKey encValue
   let finishCompiler := firstMatchFinishCompiler encKey encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := firstMatchSMax encKey encValue) (lMax := firstMatchLMax encKey encValue)
-  · rintro ⟨⟨query, found⟩, table⟩
-    rw [streamEmit_firstMatch encValue query found table]
-    cases found <;> simp
-  · intro input j hj
-    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
-  · intro input j hj
-    exact le_max_of_le_left <|
-      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
-  · intro input j hj
-    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun input => by
+      rcases input with ⟨⟨query, found⟩, table⟩
+      rw [streamEmit_firstMatch encValue query found table]
+      cases found <;> simp)
+    (firstMatchSMax encKey encValue) (firstMatchLMax encKey encValue)
+    (fun input j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun input j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun input j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from `(table, key)` to the stream's `((key, false), table)` layout. -/
 @[expose] def firstMatchMarshalCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) :
     NativeCompiler
       (fun input : List (Key × Value) × Key => ((input.2, false), input.1))
-      (encPair (encList (encPair encKey encValue)) encKey)
-      (encPair (encPair encKey encBool) (encList (encPair encKey encValue))) := by
-  let encEntry := encPair encKey encValue
-  let encInput := encPair (encList encEntry) encKey
+      (encProd (encList (encProd encKey encValue)) encKey)
+      (encProd (encProd encKey encBool) (encList (encProd encKey encValue))) :=
+  let encEntry := encProd encKey encValue
+  let encInput := encProd (encList encEntry) encKey
   let table := first (encList encEntry) encKey
   let key := second (encList encEntry) encKey
   let isNew := const encInput encBool false
-  exact (key.pair isNew).pair table
+  (key.pair isNew).pair table
 
 /-- Retained first-match lookup, including the charged table/key marshalling pass. -/
 @[expose] def firstMatchCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) :
     NativeCompiler firstMatch
-      (encPair (encList (encPair encKey encValue)) encKey) (encOption encValue) :=
+      (encProd (encList (encProd encKey encValue)) encKey) (encSilentOption encValue) :=
   ((firstMatchStreamCompiler encKey encValue).comp
     (firstMatchMarshalCompiler encKey encValue)).ofOutputEq fun input => by
       simp [firstMatch]
@@ -206,7 +206,7 @@ theorem time_firstMatchCompiler (encKey : Key ↪ List Bool) (encValue : Value �
     (firstMatchCompiler encKey encValue).time input =
       (firstMatchMarshalCompiler encKey encValue).time input +
         (firstMatchStreamCompiler encKey encValue).time ((input.2, false), input.1) +
-        4 * ((encPair (encPair encKey encBool) (encList (encPair encKey encValue)))
+        4 * ((encProd (encProd encKey encBool) (encList (encProd encKey encValue)))
           ((input.2, false), input.1)).length + 9 :=
   rfl
 
@@ -214,9 +214,9 @@ theorem time_firstMatchCompiler (encKey : Key ↪ List Bool) (encValue : Value �
 an earlier entry matched. -/
 theorem tableBits_le_time_firstMatchStreamCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) (input : FirstMatchState Key × List (Key × Value)) :
-    (encList (encPair encKey encValue) input.2).length ≤
+    (encList (encProd encKey encValue) input.2).length ≤
       (firstMatchStreamCompiler encKey encValue).time input := by
-  change (encList (encPair encKey encValue) input.2).length ≤
+  change (encList (encProd encKey encValue) input.2).length ≤
     streamFoldPairTime (firstMatchNextCompiler encKey encValue)
       (firstMatchEmitCompiler encKey encValue) (firstMatchFinishCompiler encKey encValue) input
   simp only [streamFoldPairTime]
@@ -226,10 +226,10 @@ theorem tableBits_le_time_firstMatchStreamCompiler (encKey : Key ↪ List Bool)
 the charged marshalling pass. -/
 theorem tableBits_le_time_firstMatchCompiler (encKey : Key ↪ List Bool)
     (encValue : Value ↪ List Bool) (input : List (Key × Value) × Key) :
-    (encList (encPair encKey encValue) input.1).length ≤
+    (encList (encProd encKey encValue) input.1).length ≤
       (firstMatchCompiler encKey encValue).time input := by
   rw [time_firstMatchCompiler]
-  have h : (encList (encPair encKey encValue) input.1).length ≤
+  have h : (encList (encProd encKey encValue) input.1).length ≤
       (firstMatchStreamCompiler encKey encValue).time ((input.2, false), input.1) := by
     simpa only using tableBits_le_time_firstMatchStreamCompiler encKey encValue
       ((input.2, false), input.1)

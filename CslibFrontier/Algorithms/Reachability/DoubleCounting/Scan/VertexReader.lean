@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # A query-machine reader for one fixed-width vertex ID
@@ -87,7 +89,7 @@ enc_structure encState : State where
   next := fun (s, bit) => advance s bit
   emit _ := []
   halted := isHalted
-  finish s := encOption encNat (result s)
+  finish s := encSilentOption encNat (result s)
 
 /-- Every live state contains precisely the numeric value of the prefix already read. -/
 private theorem run_prefix (N : ℕ) (w : List Bool) (t : ℕ) (ht : t ≤ N.size) :
@@ -155,9 +157,7 @@ theorem length_run_le (N : ℕ) (w : List Bool) (t : ℕ) :
   have hcursor := length_encNat_le_log2 (Nat.min_le_right t N.size)
   have hwsize := length_encNat_le_log2 (le_refl N.size)
   have hnsize : (encNat N).length = N.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
-    List.length_singleton, hnsize] at hvalue ⊢
-  omega
+  enc_len [encState_apply, encStateFields, hnsize] at hvalue ⊢
 
 /-- Exact agreement with the existing codec on the consumed prefix. -/
 theorem result_eq_decodeFinWord (N : ℕ) (w : List Bool) :
@@ -174,27 +174,18 @@ theorem result_eq_decodeFinWord (N : ℕ) (w : List Bool) :
 /-- Initialize the vertex reader from a binary dimension computed within the input budget. -/
 theorem init_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
     {dimension : α → ℕ} (hdim : ComputableInSpace dimension encIn encNat budget) :
-    ComputableInSpace (fun a => (machine (dimension a)).init) encIn encState budget :=
-  encState_mk_budget hdim (budget_comp_linear natSize hdim)
-    (budget_const 0)
-    (budget_const 0)
-    (budget_const false)
+    ComputableInSpace (fun a => (machine (dimension a)).init) encIn encState budget := by
+  space [machine]
 
 /-- The actual input query is a native binary-register projection. -/
 theorem query_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).query encState encNat (fun s => (encState s).length) :=
-  encState_cursor_budget (of_inO (ComputableInO.of_eq fun _ => rfl))
+    ComputableInSpace (machine N).query encState encNat (fun s => (encState s).length) := by
+  space [machine]
 
 /-- The halt comparison uses the retained width, with no dimension-dependent constant. -/
 theorem isHalted_inSpace :
     ComputableInSpace isHalted encState encBool (fun s => (encState s).length) := by
-  have hid := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  exact (budget_finite (encC := encBool) Bool.not
-    (budget_natLt (encState_cursor_budget hid) (encState_width_budget hid))).of_enc_eq
-      fun s => by
-        by_cases h : s.cursor < s.width
-        · simp [isHalted, h, show ¬s.width ≤ s.cursor by omega]
-        · simp [isHalted, h, show s.width ≤ s.cursor by omega]
+  space [isHalted]
 
 /-- The machine's halt predicate uses the reader-state comparison. -/
 theorem halted_inSpace (N : ℕ) :
@@ -206,20 +197,7 @@ theorem advance_inSpace :
     ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
       (QueryMachine.encStateRead encState) encState
       (fun p => (QueryMachine.encStateRead encState p).length) := by
-  have hs := fst encState (encOption encBool)
-  have hb := snd encState (encOption encBool)
-  have hc := encState_cursor_budget hs
-  have hv := encState_value_budget hs
-  have hf := encState_truncated_budget hs
-  have hsome := budget_optionIsSome hb
-  have hval := budget_ite hsome
-    (budget_natAdd (budget_natAdd hv hv)
-      (budget_finite (encC := encNat) Bool.toNat (budget_optionGetD false hb))) hv
-  have hflag := budget_finite (encC := encBool)
-    (fun ((f, present) : Bool × Bool) => f || !present) (budget_prod hf hsome)
-  exact (encState_mk_budget (encState_limit_budget hs) (encState_width_budget hs)
-    (budget_natSucc hc) hval hflag).of_enc_eq
-    fun p => by simp [advance, two_mul]
+  space [advance]
 
 /-- The machine's next state uses the certified reader update. -/
 theorem next_inSpace (N : ℕ) :
@@ -229,13 +207,8 @@ theorem next_inSpace (N : ℕ) :
 
 /-- The rank check and optional binary result are native scalar operations. -/
 theorem result_inSpace :
-    ComputableInSpace result encState (encOption encNat) (fun s => (encState s).length) := by
-  have hid := of_inO (ComputableInO.of_eq (encIn := encState) (encMid := encState) fun _ => rfl)
-  have hv := encState_value_budget hid
-  have hok := budget_finite (encC := encBool)
-    (fun ((failed, lt) : Bool × Bool) => !failed && lt)
-    (budget_prod (encState_truncated_budget hid) (budget_natLt hv (encState_limit_budget hid)))
-  exact budget_ite hok (budget_optionSome hv) (budget_const none)
+    ComputableInSpace result encState (encSilentOption encNat) (fun s => (encState s).length) := by
+  space [result]
 
 /-- No intermediate output is materialized. -/
 theorem emit_inSpace (N : ℕ) :
@@ -249,7 +222,7 @@ theorem finish_inSpace (N : ℕ) :
 
 /-- Only the final optional rank is emitted. -/
 theorem output_eq (N : ℕ) (w : List Bool) (t : ℕ) :
-    (machine N).output w t = encOption encNat (result ((machine N).run w t)) :=
+    (machine N).output w t = encSilentOption encNat (result ((machine N).run w t)) :=
   (machine N).output_eq_finish_of_emit_nil w (fun _ => rfl) t
 
 /-- For each fixed dimension, the existing query-machine simulation certifies actual native
@@ -258,7 +231,7 @@ theorem native_decoder (N : ℕ) :
     ∃ time c, ComputableInTimeAndSpace
       (fun w : List Bool =>
         (Cslib.BitString.decodeFinWord (N := N) (w.take N.size)).map Fin.val)
-      encBits (encOption encNat) time
+      encBits (encSilentOption encNat) time
       (fun w => c * (N.size + Nat.log2 w.length + 1)) := by
   apply (machine N).computableInSpace (query_inSpace N) (next_inSpace N)
     (emit_inSpace N) (halted_inSpace N) (finish_inSpace N) (fun _ => N.size)
@@ -267,12 +240,10 @@ theorem native_decoder (N : ℕ) :
   · intro w
     simp [output_eq, result_eq_decodeFinWord]
   · intro w
-    simp only [encBits_apply]
-    omega
+    enc_len
   · refine ⟨13, fun w t _ => ?_⟩
-    simp only [encBits_apply]
     have h := length_run_le N w t
     have hw := Nat.log2_le_self N.size
-    omega
+    enc_len
 
 end Turing.DoubleCounting.VertexReader

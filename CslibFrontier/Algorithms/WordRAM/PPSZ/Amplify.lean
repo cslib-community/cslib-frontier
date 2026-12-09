@@ -203,11 +203,9 @@ theorem ampSetup_exec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
         (ampSetupData s a b c φ) := by
   have hL : 5 ≤ (s :: a :: b :: c :: encode φ).length := by simp [encode]
   have hn0 : (encode φ).getD 0 0 = n := rfl
-  have : Fits w ((a * n + b - 1) / b) :=
-    hw.of_le ((Nat.div_le_self _ _).trans (by omega))
   refine ⟨WP.execWithin (by
       unfold ampSetup ampSetupData ppszExp
-      wram_exec [Data.init_regs, Data.init_mem_zero, Data.init_mem_succ, List.getD_cons_zero,
+      wram_exec * [Data.init_regs, Data.init_mem_zero, Data.init_mem_succ, List.getD_cons_zero,
         List.getD_cons_succ, hn0]
       rfl),
     ⟨by wram_simp [ampSetupData, Data.init_regs], ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun i => ?_,
@@ -264,19 +262,19 @@ theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
   set e := ppszExp a b n with he
   have hlen := PPZ.length_countDigits_le e c
   -- the setup
-  obtain ⟨h₀, hfr₀⟩ := ampSetup_exec s a b c φ (hw.of_le (by omega))
+  obtain ⟨h₀, hfr₀⟩ := ampSetup_exec (w := w) s a b c φ (by fits)
   have hDb : (ampSetupData s a b c φ).regs bBase = L + 1 + 2 * n + 1 + 2 * s := by
     simp +decide [ampSetupData, hL]; omega
   have hDe : (ampSetupData s a b c φ).regs eReg = e := by simp +decide [ampSetupData, he]
   have hDc : (ampSetupData s a b c φ).regs cReg = c := by simp +decide [ampSetupData]
   have hDo : (ampSetupData s a b c φ).regs out = 0 := by simp +decide [ampSetupData]
   -- the counter
-  obtain ⟨y₁, hy₁, hl₁, hh₁, hm₁⟩ := countSetup_spec (ampSetupData s a b c φ) hfr₀.zero_eq
-    hfr₀.one_eq hDb hDe hDc (hw.of_le (by simp only [ppszCounterLen, ← he]; omega))
+  obtain ⟨y₁, hy₁, hl₁, hh₁, hm₁⟩ := countSetup_spec (w := w) (ampSetupData s a b c φ) hfr₀.zero_eq
+    hfr₀.one_eq hDb hDe hDc (by simp only [ppszCounterLen, ← he] at hw ⊢; fits)
   have hfr₁ : RoundFrame φ 6 (L + 1) y₁.mem y₁ :=
     hfr₀.of_exec_mem_lt (by decide) hy₁ fun x hx => hm₁ x (by omega)
   have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 32) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec [hfr₁.one_eq]; rfl)
+    WP.execWithin (by wram_exec * [hfr₁.one_eq]; rfl)
   have hpar : HoldsList (L + 1 + 2 * n) (s :: List.replicate (2 * s) 0) y₁.mem := by
     rintro ⟨i, hi⟩
     simp only [List.length_cons, List.length_replicate] at hi
@@ -303,11 +301,11 @@ theorem ampProgram_spec (s a b c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
       flag_eq := by simp
       out_eq := by simp +decide [ho₁] }
   -- the rounds
-  have hloop := ampLoopWith_law (roundCore_isRoundCore (φ := φ) (C := 6) (Tb := L + 1) (s := s)
-    (hw.of_le (by omega))) (hw.of_le (by omega)) (by omega) (ppszRounds a b n c)
+  have hloop := ampLoopWith_law (w := w) (roundCore_isRoundCore (w := w) (φ := φ) (C := 6)
+    (Tb := L + 1) (s := s) (by fits)) (by fits) (by omega) (ppszRounds a b n c)
     (ppszDigits a b n c) (y₁.set flag 1) hstate (ofDigits_ppszDigits a b n c)
-    (hw.of_le (by simp only [List.length_cons, List.length_replicate, ppszDigits, ← he,
-      ppszCounterLen] at hlen ⊢; omega))
+    (by simp only [List.length_cons, List.length_replicate, ppszDigits, ← he,
+      ppszCounterLen] at hlen hw ⊢; fits)
   have hall := ExecRandLaw.seq_det h₀ (ExecRandLaw.seq_det hy₁ (ExecRandLaw.seq_det hfl hloop))
   have hcount := List.count_le_length (a := 0) (l := ppszDigits a b n c)
   obtain ⟨hhalt, hcalls, hpost, hlaw⟩ := hall.program out (T' := ampTime s a b c n L)

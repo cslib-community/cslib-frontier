@@ -111,7 +111,7 @@ variable {L : Language.{u, v}} [L.IsRelational]
 /-- Interpret a stack of relation tables at the arities of a scoped context. -/
 @[expose] def relations (Γ : List ℕ) (n : ℕ) (tables : List (List Bool)) :
     Operator.RelEnv Γ (Fin n) :=
-  fun {k} r => tableRelation n k (tables.getD (relIndex r) [])
+  ⟨fun {k} r => tableRelation n k (tables.getD (relIndex r) [])⟩
 
 /-- An empty table denotes the empty relation, including nullary relations. -/
 @[simp] theorem tableRelation_nil (n k : ℕ) : tableRelation n k [] = ∅ := by
@@ -120,12 +120,13 @@ variable {L : Language.{u, v}} [L.IsRelational]
 
 /-- Extending the table stack agrees with the typed relation binder. -/
 theorem relations_cons (Γ : List ℕ) (n k : ℕ) (table : List Bool) (tables : List (List Bool)) :
-    @relations (k :: Γ) n (table :: tables) =
-      @Operator.RelEnv.cons Γ (Fin n) k (tableRelation n k table) (@relations Γ n tables) := by
-  funext l r
+    relations (k :: Γ) n (table :: tables) =
+      (ScopedEnv.cons (tableRelation n k table) (relations Γ n tables) :
+        Operator.RelEnv (k :: Γ) (Fin n)) := by
+  ext l r
   cases r with
   | here => rfl
-  | there r => simp [relations, relIndex, Operator.RelEnv.cons]
+  | there r => simp [relations, relIndex]
 
 /-- A tabulation always has exactly one bit per tuple, including for arity zero. -/
 @[simp] theorem length_tableOf (n k : ℕ) (f : (Fin k → ℕ) → Bool) :
@@ -154,7 +155,7 @@ theorem valuesIndex_val {n k : ℕ} (xs : Fin k → Fin n) :
     rw [Fin.val_succ, pow_succ]
     ring
 
-private theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
+theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
     Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ)) = fun x => Fin.val (Sum.elim σ xs x) := by
   funext x; cases x <;> rfl
 
@@ -163,7 +164,7 @@ private theorem fin_snoc_val {n k : ℕ} (xs : Fin k → Fin n) (x : Fin n) :
       fun j => Fin.val (Fin.snoc (α := fun _ => Fin n) xs x j) := by
   funext i; exact Fin.lastCases (by simp) (fun j => by simp) i
 
-private theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
+theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
     (Option.elim · (x : ℕ) fun y => (σ y : ℕ)) = fun y => Fin.val (Option.elim y x σ) := by
   funext y; cases y <;> rfl
 
@@ -175,7 +176,7 @@ variable (v : Vocabulary L) {a : EncodedStructure}
     (v.table a ⟨k, r⟩).getD (tupleIndex xs) false = true ↔ Language.Structure.RelMap r xs)
 
 /-- Ordered term evaluation agrees with native Mathlib realization. -/
-private theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
+theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
     termValue a.1 (fun x => (σ x : ℕ)) t = Fin.val (t.realize σ) := by
   cases t with
   | var x => rfl

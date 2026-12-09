@@ -2,7 +2,7 @@
 """Add a pull request to the merge queue at exactly the approved head.
 
 Usage: python3 scripts/queue_pr.py PR SHA [--wait MINUTES] [--hold-hubs | --allow-hub]
-                                   [--reviewer ID] [--repo OWNER/NAME]
+                                   [--reviewer ID] [--jump] [--repo OWNER/NAME]
 
 This is the queueing half of approve-and-queue (AGENTS.md, "Approve and queue"). It refuses
 unless the pull request is open, not a draft, based on `main`, has head SHA, and merges cleanly
@@ -27,11 +27,16 @@ and rereads it on the mutation side just before enqueueing. A changed body, comm
 review or inline thread stops the enqueue so the reviewer can reread and rerun. Check events and
 reactions are not discussion changes.
 
+It refuses while a pull request named on a `Depends-on: #N` line of the PR description has not
+merged into the same base, or when such a line is not a list of `#N` numbers
+(`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"). The description is read
+for this with the review records, just before enqueueing, after any wait and queue replay.
+
 On every run, just before enqueueing, it reads the PR's comments and submitted reviews for review
 records, each a whole line outside fenced code blocks:
 - `HOLD owner=ID until=YYYY-MM-DDTHH:MMZ reason=TEXT`, in force until `until` passes or its owner
   posts a later `HOLD-RELEASED by=ID reason=TEXT` (for `owner=maintainer`, `by=maintainer` or
-  `by=SamuelSchlesinger`);
+  `by=SamuelSchlesinger`, posted from the maintainer's own GitHub account);
 - `CLAIM review head=SHA by=ID until=YYYY-MM-DDTHH:MMZ`, a review lease of at most 45 minutes after
   it is posted, which the same reviewer's verdict at SHA or a later
   `CLAIM-RELEASED head=SHA by=ID reason=TEXT` ends;
@@ -43,6 +48,13 @@ same reviewer or containing an unfenced `Supersedes: <reviewer-id> — <reason>`
 separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES**` has no
 ` by <id>`).
 `--reviewer ID` exempts your own claim.
+A record or verdict counts only when the GitHub account that posted it has write access to the
+repository (one permission lookup for each non-bot account in the discussion; GitHub Bot accounts
+with `type == "Bot"` are marked without write access directly, and any lookup that cannot be read,
+a 404 included, stops the run). An id in a record is a label that anyone can type, so other
+accounts' lines hold, release, claim, approve and block nothing; they are printed as an advisory.
+While the only `**APPROVE**` at the head is one of them, it refuses, since whoever is queueing
+may be relying on it.
 When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
 `Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
@@ -51,6 +63,14 @@ without these lines. The `Proofs:` answers along that way must also name every p
 `proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
 Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
+
+It also refuses while the merge queue is frozen for another landing: an open pull request or
+issue labelled `queue-freeze` with a `FREEZE` line in force (`scripts/queue_freeze.py`), unless
+this PR holds that freeze or a `FREEZE-ADMIT` line there names it. The freeze is read before the
+queue prefix is replayed and again just before enqueueing. `--jump` enqueues at the front of the
+queue, and only for the PR that holds a freeze. Nothing is ahead of such an entry, so the prefix
+replay and hub pacing are skipped; every entry it passes is rebuilt on top of it, and one that
+then conflicts or fails leaves the queue for its author to repair.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
@@ -82,6 +102,11 @@ from urllib.parse import quote
 
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import gh_records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "cslib-community/cslib-frontier"
@@ -163,6 +188,7 @@ mutation($id: ID!, $sha: GitObjectID!) {
     mergeQueueEntry { position state }
   }
 }"""
+ENQUEUE_JUMP = ENQUEUE.replace("expectedHeadOid: $sha", "expectedHeadOid: $sha, jump: true")
 
 
 class GhError(Exception):
@@ -491,8 +517,17 @@ CLAIM_RELEASE_LINE = re.compile(r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) re
 VERDICT_LINE = re.compile(r"\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})`?"
                           r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = datetime.timedelta(minutes=45)  # the longest lease a claim line can hold
-# `owner=maintainer` names Samuel, whose GitHub login may release it as well; so may `maintainer`.
-MAINTAINER_IDS = frozenset({"maintainer", "SamuelSchlesinger"})
+RECORD_LINES = (("HOLD", HOLD_LINE), ("HOLD-RELEASED", RELEASE_LINE), ("CLAIM", CLAIM_LINE),
+                ("CLAIM-RELEASED", CLAIM_RELEASE_LINE))
+# `owner=maintainer` names Samuel, and so does his GitHub login. Either word releases his hold, but
+# only in a post from his own account: any account can type the word.
+MAINTAINER_LOGIN = "SamuelSchlesinger"
+MAINTAINER_IDS = frozenset({"maintainer", MAINTAINER_LOGIN})
+# GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
+# `triage` as `read`), and those that can push.
+PERMISSIONS = frozenset({"admin", "write", "read", "none"})
+WRITE_PERMISSIONS = frozenset({"admin", "write"})
+IGNORED_SHOWN = 10  # how many ignored records the advisory prints, newest last
 LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
 SUPERSEDES_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
@@ -500,10 +535,13 @@ SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
 
 
 class ReviewPost(NamedTuple):
-    """A PR comment or submitted review: where it is, when it was posted and its text."""
+    """A PR comment or submitted review: where it is, when it was posted, its text, and who
+    posted it."""
     url: str
     posted: str  # GitHub's `YYYY-MM-DDTHH:MM:SSZ`; equal-width strings sort chronologically
     body: str
+    author: str  # the posting account's GitHub login; empty when GitHub names no account
+    writer: bool  # whether that account has write access; only then do its records count
 
 
 def gh_rest_items(endpoint: str) -> list:
@@ -531,9 +569,40 @@ def gh_rest_items(endpoint: str) -> list:
     return [item for page in pages for item in page]
 
 
+def has_write_access(owner: str, name: str, login: str) -> bool:
+    """Whether GitHub reports that the account `login` can push to the repository.
+
+    GitHub answers only a caller that has write access itself, which queueing needs anyway. Any
+    failure is an error, a 404 included: GitHub answers 404 to a token that may not read the
+    permission as well as for a name it does not know, and reading either as "no" would silently
+    drop that account's holds and requests for changes. (The posts of a deleted account belong
+    to `ghost`, which GitHub answers for like any other account.)
+    """
+    result = subprocess.run(
+        ["gh", "api", f"repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission"],
+        capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GhError(f"cannot read the repository permission of `{login}`: "
+                      f"{result.stderr.strip() or result.stdout.strip()}")
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as error:
+        raise GhError("GitHub returned invalid JSON") from error
+    permission = data.get("permission") if isinstance(data, dict) else None
+    if permission not in PERMISSIONS:
+        raise GhError(f"GitHub returned no repository permission for `{login}`")
+    return permission in WRITE_PERMISSIONS
+
+
 def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
-    """The PR's comments and submitted reviews, oldest first, read over REST."""
-    posts = []
+    """The PR's comments and submitted reviews, oldest first, read over REST.
+
+    Each is marked with whether its account has write access, looked up once per non-bot account.
+    GitHub Bot accounts (`user["type"] == "Bot"`) are marked without write access directly, since
+    bots are not repository collaborators and some (such as `Copilot`) answer 404 on the permission
+    endpoint.
+    """
+    found = []
     for kind, endpoint, time_key in (
             ("comment", f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
              "created_at"),
@@ -548,9 +617,16 @@ def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
             if not isinstance(posted, str) or not re.fullmatch(
                     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", posted) or not isinstance(body, str):
                 raise GhError(f"GitHub returned a {kind} without its time or text")
-            posts.append(ReviewPost(str(item.get("html_url") or f"{kind} {item.get('id')}"),
-                                    posted, body))
-    return sorted(posts, key=lambda post: post.posted)
+            user = item.get("user")
+            login = user.get("login") if isinstance(user, dict) else None
+            is_bot = isinstance(user, dict) and user.get("type") == "Bot"
+            found.append((str(item.get("html_url") or f"{kind} {item.get('id')}"), posted, body,
+                          login if isinstance(login, str) else "", is_bot))
+    writers = {login: has_write_access(owner, name, login)
+               for login in sorted({login for *_, login, is_bot in found if login and not is_bot})}
+    return sorted((ReviewPost(url, posted, body, login,
+                              False if is_bot else writers.get(login, False))
+                   for url, posted, body, login, is_bot in found), key=lambda post: post.posted)
 
 
 def utc_now() -> datetime.datetime:
@@ -573,22 +649,30 @@ def _record_line(line: str) -> str:
 
 
 def _unfenced_lines(body: str) -> list[str]:
-    """The lines of `body` outside fenced code blocks, where examples of records are quoted."""
-    lines, fence = [], None
-    for raw in body.splitlines():
-        stripped = raw.strip()
-        if fence is not None:
-            if stripped.startswith(fence):
-                fence = None
-        elif stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
-        else:
-            lines.append(raw)
-    return lines
+    """The lines of `body` outside CommonMark fenced code blocks, where examples of records are
+    quoted (`gh_records.unfenced_lines`)."""
+    return [line for _, line in gh_records.unfenced_lines(body)]
 
 
-def _releases(owner: str, by: str) -> bool:
-    return by == owner or (owner in MAINTAINER_IDS and by in MAINTAINER_IDS)
+def _record(raw: str) -> tuple[str, re.Match[str]] | None:
+    """The record that the whole line `raw` of a post is, as `(kind, match)`."""
+    line = _record_line(raw)
+    for kind, pattern in RECORD_LINES:
+        if match := pattern.fullmatch(line):
+            return kind, match
+    return None
+
+
+def _releases(owner: str, by: str, author: str) -> bool:
+    """Whether `HOLD-RELEASED by=<by>`, posted from the account `author`, releases the hold of
+    `owner`."""
+    if owner in MAINTAINER_IDS:
+        return by in MAINTAINER_IDS and author.lower() == MAINTAINER_LOGIN.lower()
+    return by == owner
+
+
+def _excerpt(line: str) -> str:
+    return line if len(line) <= 100 else line[:97] + "..."
 
 
 def _verdict(post: ReviewPost) -> tuple[str, str, str | None] | None:
@@ -604,7 +688,7 @@ def _has_reason(text: str) -> bool:
     return any(ch.isalnum() for ch in text)
 
 
-def _supersedes(body: str, req_by: str | None) -> bool:
+def supersedes(body: str, req_by: str | None) -> bool:
     """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
     token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
              if req_by is not None else None)
@@ -637,16 +721,30 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     by ` by <id>` on its line or, for ending a claim, anywhere in its post. Free-text holds cannot
     be parsed: posts since the newest approval at `sha` (else since `since`) whose other lines
     mention a hold are listed as advisories.
+
+    Records and verdicts count only in posts from accounts with write access (`ReviewPost.writer`);
+    `ignored_records` lists the others. The maintainer's hold is released only from the
+    maintainer's own account. Refuses when the only `**APPROVE**` at `sha` is one that does not
+    count.
     """
     def at_head(prefix: str) -> bool:
         return sha.startswith(prefix)
 
     verdicts = [(index, post, verdict) for index, post in enumerate(posts)
-                if (verdict := _verdict(post)) is not None and at_head(verdict[1])]
+                if post.writer and (verdict := _verdict(post)) is not None
+                and at_head(verdict[1])]
     approvals = [(index, post, verdict[2]) for index, post, verdict in verdicts
                  if verdict[0] == "APPROVE"]
     newest_approval = approvals[-1][0] if approvals else None
     refusals: list[str] = []
+    uncounted = [post for post in posts
+                 if not post.writer and (verdict := _verdict(post)) is not None
+                 and verdict[0] == "APPROVE" and at_head(verdict[1])]
+    if uncounted and not approvals:
+        refusals.append(
+            f"the only **APPROVE** at {sha[:12]} is from `{uncounted[-1].author or 'no account'}`, "
+            f"an account without write access ({uncounted[-1].url}); an approval counts only "
+            "from an account with write access")
     for _, post, (kind, _, req_by) in verdicts:
         if kind != "REQUEST_CHANGES":
             continue
@@ -656,7 +754,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             refusals.append(f"a **REQUEST_CHANGES** at {sha[:12]} ({post.url}) is not followed by "
                             "a later **APPROVE** at that head")
         elif not any((req_by is not None and app_by == req_by)
-                     or _supersedes(app_post.body, req_by)
+                     or supersedes(app_post.body, req_by)
                      for app_post, app_by in later):
             if req_by is not None:
                 refusals.append(
@@ -669,36 +767,43 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
-    releases: list[tuple[tuple[int, int], str]] = []
+    releases: list[tuple[tuple[int, int], str, str]] = []
     claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
     claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
     for index, post in enumerate(posts):
         free_text = []
         for number, raw in enumerate(_unfenced_lines(post.body)):
-            line = _record_line(raw)
-            if hold := HOLD_LINE.fullmatch(line):
-                holds.append(((index, number), hold[1], hold[2], hold[3].strip(), post))
-            elif release := RELEASE_LINE.fullmatch(line):
-                releases.append(((index, number), release[1]))
-            elif claim := CLAIM_LINE.fullmatch(line):
-                if claim[1] == sha:
-                    claims.append(((index, number), claim[2], claim[3], post))
-            elif claim_release := CLAIM_RELEASE_LINE.fullmatch(line):
-                if claim_release[1] == sha:
-                    claim_releases.append(((index, number), claim_release[2]))
-            elif LEGACY_HOLD.search(raw):
-                free_text.append(raw.strip())
+            record = _record(raw)
+            if record is None:
+                if LEGACY_HOLD.search(raw):
+                    free_text.append(raw.strip())
+                continue
+            kind, match = record
+            if not post.writer:
+                continue
+            if kind == "HOLD":
+                holds.append(((index, number), match[1], match[2], match[3].strip(), post))
+            elif kind == "HOLD-RELEASED":
+                releases.append(((index, number), match[1], post.author))
+            elif match[1] == sha:
+                if kind == "CLAIM":
+                    claims.append(((index, number), match[2], match[3], post))
+                else:
+                    claim_releases.append(((index, number), match[2]))
         start = posts[newest_approval].posted if newest_approval is not None else since
         if free_text and post.posted >= start:
-            excerpt = free_text[0] if len(free_text[0]) <= 100 else free_text[0][:97] + "..."
-            advisories.append(f"{post.url}: {excerpt}")
+            advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
 
     for position, owner, until, reason, post in holds:
-        released = any(_releases(owner, by) and later > position for later, by in releases)
+        released = any(_releases(owner, by, author) and later > position
+                       for later, by, author in releases)
         if not released and _record_time(until) > now:
+            where = (f", posted from the `{MAINTAINER_LOGIN}` account"
+                     if owner in MAINTAINER_IDS else "")
             refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
-                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`")
+                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
+                            f"{where}")
 
     for position, by, until, post in claims:
         if by == reviewer:
@@ -722,6 +827,23 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     return refusals, advisories
 
 
+def ignored_records(posts: list[ReviewPost]) -> list[str]:
+    """The verdicts and record lines in posts from accounts without write access, oldest first.
+
+    `review_record_check` and `read_record` count none of them, so `main` prints them for the
+    reader to judge."""
+    ignored = []
+    for post in posts:
+        if post.writer:
+            continue
+        lines = [raw.strip() for raw in _unfenced_lines(post.body) if _record(raw) is not None]
+        if _verdict(post) is not None:
+            lines.insert(0, next(line.strip() for line in post.body.splitlines() if line.strip()))
+        ignored += [f"{post.url} (`{post.author or 'no account'}`): {_excerpt(line)}"
+                    for line in lines]
+    return ignored
+
+
 # The review record (policy/review.md): labelled lines of a verdict on a library change.
 RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Removals")
 RECORD_REQUIRED_SINCE = "2026-12-07T00:00:00Z"  # compares as a string with `ReviewPost.posted`
@@ -730,19 +852,38 @@ RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
 SCOPE_VALUE = re.compile(r"whole|(delta from|restack of) `?([0-9a-f]{7,40})`?")
+RECORD_SECTION_BREAK = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")
+LIST_ITEM_INDENT = re.compile(r"([ \t]*)(?:[-*+][ \t]+|\d+\.[ \t]+)")
 
 
 def _record_fields(body: str) -> dict[str, str]:
-    """The text after each record label in `body`, up to the next label; the first of each wins."""
+    """The text after each record label in `body`, up to the next label or section boundary
+    (blank line, heading, horizontal rule, record control line, or sibling list item); the first
+    of each label wins."""
     fields: dict[str, str] = {}
     current = None
+    bullet_indent: int | None = None
     for line in _unfenced_lines(body):
         if match := RECORD_LABEL_LINE.match(line):
             current = match[1] if match[1] not in fields else None
             if current is not None:
                 fields[current] = match[2].strip()
+                item = LIST_ITEM_INDENT.match(line)
+                bullet_indent = len(item[1].expandtabs(4)) if item else None
+            else:
+                bullet_indent = None
         elif current is not None and current != "Scope":
-            fields[current] = f"{fields[current]} {line.strip()}".strip()
+            if (not line.strip() or RECORD_SECTION_BREAK.match(line)
+                    or _record(line) is not None or SUPERSEDES_LINE.match(line)):
+                current = None
+                bullet_indent = None
+            elif (bullet_indent is not None
+                  and (item := LIST_ITEM_INDENT.match(line)) is not None
+                  and len(item[1].expandtabs(4)) <= bullet_indent):
+                current = None
+                bullet_indent = None
+            else:
+                fields[current] = f"{fields[current]} {line.strip()}".strip()
     return fields
 
 
@@ -756,8 +897,10 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str
     chain of verdicts from an approval of `sha` to a complete whole verdict, newest approval first.
 
     The answers are `None` if a chain ends in a verdict that need not name the long proofs. Only the
-    verdicts of a chain contribute to its answers, not others at the same heads."""
-    verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
+    verdicts of a chain contribute to its answers, not others at the same heads. Only verdicts from
+    accounts with write access (`ReviewPost.writer`) are read."""
+    verdicts = [(post, verdict) for post in posts
+                if post.writer and (verdict := _verdict(post)) is not None]
 
     def follow(head: str, seen: frozenset[str],
                approval: bool) -> tuple[str, list[list[ReviewPost] | None]]:
@@ -892,6 +1035,24 @@ query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
     } }
   }
 }"""
+
+
+def dependency_refusal(owner: str, name: str, number: int) -> str | None:
+    """Why the PR's `Depends-on:` lines keep it out of the queue, or `None`
+    (`scripts/queue_depends.py`, imported here because that module imports this one)."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import queue_depends
+    # When this file runs under another module name, `queue_depends` raises the `GhError` of the
+    # `queue_pr` it imported, which `main` would not catch.
+    imported_gh_error = getattr(getattr(queue_depends, "queue_pr", None), "GhError", GhError)
+    try:
+        return queue_depends.refusal(owner, name, number, graphql=gh_graphql)
+    except GhError:
+        raise
+    except imported_gh_error as error:
+        raise GhError(str(error)) from error
 
 
 def _oid(value: str) -> str:
@@ -1206,6 +1367,25 @@ def check_queue_prefix(
             "then rerun.")
 
 
+def freeze_check(owner: str, name: str, number: int) -> tuple[str | None, bool]:
+    """`(refusal, holds)`: why a queue freeze keeps `number` out, if one does, and whether
+    `number` itself holds a freeze in force (`scripts/queue_freeze.py`). Leases are judged at
+    the time the freeze records have been read, not at an earlier one."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import queue_freeze
+    # Run as a script or loaded under another name, this module is not the `queue_pr` that
+    # `queue_freeze` imports, and neither is its `GhError`.
+    try:
+        freezes = queue_freeze.active_freezes(owner, name)
+    except GhError:
+        raise
+    except queue_freeze.GhError as error:
+        raise GhError(str(error)) from error
+    return queue_freeze.refusal(freezes, number), queue_freeze.holds(freezes, number)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("pr", type=int, help="pull request number")
@@ -1221,6 +1401,9 @@ def main(argv: list[str] | None = None) -> int:
     hubs.add_argument("--allow-hub", action="store_true",
                       help=f"enqueue a hub PR even when more than {HUB_PACING_DEPTH} entries are "
                            "ahead (default: refuse when it adds >= 500 modules to their rebuilds)")
+    parser.add_argument("--jump", action="store_true",
+                        help="enqueue at the front of the queue; only for the PR that holds a "
+                             "queue freeze (scripts/queue_freeze.py)")
     parser.add_argument("--repo", default=REPO, help=f"OWNER/NAME (default {REPO})")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
@@ -1255,6 +1438,9 @@ def main(argv: list[str] | None = None) -> int:
             entry = pr["mergeQueueEntry"]
             print(f"#{args.pr} is already queued at {args.sha[:12]} "
                   f"(position {entry['position']}, {entry['state'].lower()}).")
+            if args.jump and entry["position"] != 1:
+                print("--jump does not move an entry that is already queued; remove it from the "
+                      "queue and rerun to enqueue it at the front.")
             return 0
         if status != "ready":
             verb = "not queued yet" if status == "pending" else "not queued"
@@ -1266,12 +1452,20 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
 
+        frozen, holds_freeze = freeze_check(owner, name, args.pr)
+        if frozen is None and args.jump and not holds_freeze:
+            frozen = ("`--jump` is only for the pull request that holds a queue freeze "
+                      "(scripts/queue_freeze.py); queue it without `--jump`")
+        if frozen is not None:
+            print(f"#{args.pr} not queued: {frozen}.")
+            return 1
         notices: list[str] = []
-        conflict = check_queue_prefix(owner, name, args.pr, args.sha,
-                                      before_replay=snapshot_before_replay,
-                                      hold_hubs=args.hold_hubs,
-                                      on_hub_notice=notices.append,
-                                      allow_hub=args.allow_hub)
+        # With `--jump` nothing is ahead of the new entry, so there is no prefix to replay and
+        # no hub pacing: the entries it passes are rebuilt behind it, and GitHub removes any that
+        # no longer merge or build (policy/review.md, "Queue freeze").
+        conflict = None if args.jump else check_queue_prefix(
+            owner, name, args.pr, args.sha, before_replay=snapshot_before_replay,
+            hold_hubs=args.hold_hubs, on_hub_notice=notices.append, allow_hub=args.allow_hub)
         if conflict is not None:
             print(f"#{args.pr} not queued: {conflict}")
             return 1
@@ -1291,16 +1485,35 @@ def main(argv: list[str] | None = None) -> int:
                     refusals.append(missing)
             elif missing is not None and changes_library(owner, name, args.pr):
                 refusals.append(missing)
+        # Read here, at the last gate before the mutation, so that a line added to the
+        # description at any earlier point of this run is seen.
+        if (waiting := dependency_refusal(owner, name, args.pr)) is not None:
+            refusals.append(waiting)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
                   "that is not a HOLD line; check that none is still in force:")
             for advisory in advisories:
                 print(f"  {advisory}")
+        if ignored := ignored_records(posts):
+            print("Advisory: review records count only from accounts with write access "
+                  "(policy/review.md#verdicts-claims-and-holds); these were ignored:")
+            for line in ignored[-IGNORED_SHOWN:]:
+                print(f"  {line}")
+            if len(ignored) > IGNORED_SHOWN:
+                print(f"  ... and {len(ignored) - IGNORED_SHOWN} earlier")
+        # Read again: a freeze can start, end, lapse or change hands while the prefix is replayed
+        # and the review records are read. This is the last read before the mutation.
+        frozen, holds_freeze = freeze_check(owner, name, args.pr)
+        if frozen is not None:
+            refusals.append(frozen)
+        if args.jump and not holds_freeze:
+            refusals.append("this pull request no longer holds a queue freeze, which `--jump` "
+                            "requires")
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1
-        entry = (gh_graphql(ENQUEUE, id=pr["id"], sha=args.sha).get("enqueuePullRequest")
-                 or {}).get("mergeQueueEntry")
+        entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
+                            sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
     except GhError as error:
         print(f"queue_pr: {error}", file=sys.stderr)
         return 2

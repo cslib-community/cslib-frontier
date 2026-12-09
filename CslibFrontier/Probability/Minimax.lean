@@ -1,14 +1,13 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Matthew Doty. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Matthew Doty, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Matthew Doty
+Authors: Samuel Schlesinger, Matthew Doty, Karn Seth
 -/
 
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
-public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Probability.PMF.Simplex
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ENat.Lattice
 import CslibFrontier.Probability.Minimax.Value
@@ -58,7 +57,9 @@ functions (`PMF`), whose supports may be infinite. On a finite type the two corr
 ## Main results
 
 * `Convexity.StdSimplex.exists_mem_support_le_sum_mul`,
-  `Cslib.Probability.PMF.exists_mem_support_le_tsum_mul`: some outcome is at most the mean.
+  `Cslib.Probability.PMF.exists_mem_support_le_tsum_mul`,
+  `Cslib.Probability.PMF.exists_mem_support_two_bounds`: some outcome is at most the mean, and
+  simultaneous two-budget Markov coin fixing.
 * `Cslib.Probability.PMF.exists_mem_support_sum_mul_le`: some possible outcome is at least the
   mean of a real-valued function on a finite type.
 * `Cslib.Probability.PMF.exists_mem_support_tsum_mul_le_tsum_mul`,
@@ -326,6 +327,50 @@ theorem exists_mem_support_le_tsum_mul (μ : PMF α) (g : α → ℝ≥0∞) :
   rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul] at this
   exact lt_irrefl _ this
 
+/-- **Simultaneous two-budget coin fixing (Markov over `μ`):** any `ℝ≥0∞`-valued observables
+`f₁, f₂` with `E_μ[f₁] ≤ B₁` and `E_μ[f₂] ≤ B₂` (`B₁, B₂ < ⊤`) are jointly bounded at some single
+`a ∈ μ.support` by `f₁ a ≤ 2 * B₁` and `f₂ a ≤ 2 * B₂`. -/
+theorem exists_mem_support_two_bounds (μ : PMF α)
+    (f₁ f₂ : α → ℝ≥0∞) {B₁ B₂ : ℝ≥0∞} (hB₁ : B₁ ≠ ⊤) (hB₂ : B₂ ≠ ⊤)
+    (h₁ : ∑' a, μ a * f₁ a ≤ B₁) (h₂ : ∑' a, μ a * f₂ a ≤ B₂) :
+    ∃ a ∈ μ.support, f₁ a ≤ 2 * B₁ ∧ f₂ a ≤ 2 * B₂ := by
+  have hzero_case : ∀ {f g : α → ℝ≥0∞} {B : ℝ≥0∞},
+      ∑' a, μ a * f a ≤ 0 → ∑' a, μ a * g a ≤ B →
+      ∃ a ∈ μ.support, f a ≤ 2 * 0 ∧ g a ≤ 2 * B := by
+    intro f g B hf hg
+    have hzero : ∀ a, μ a * f a = 0 := tsum_eq_zero_iff.mp (nonpos_iff_eq_zero.mp hf)
+    obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
+    have hfa : f a = 0 :=
+      (mul_eq_zero.mp (hzero a)).resolve_left ((PMF.mem_support_iff μ a).mp ha)
+    refine ⟨a, ha, by rw [hfa, mul_zero], (hga.trans hg).trans ?_⟩
+    calc B = 1 * B := (one_mul B).symm
+      _ ≤ 2 * B := mul_le_mul_left one_le_two B
+  by_cases hz₁ : B₁ = 0
+  · subst hz₁; exact hzero_case h₁ h₂
+  by_cases hz₂ : B₂ = 0
+  · subst hz₂
+    obtain ⟨a, ha, h2, h1⟩ := hzero_case h₂ h₁
+    exact ⟨a, ha, h1, h2⟩
+  let g : α → ℝ≥0∞ := fun a => B₂ * f₁ a + B₁ * f₂ a
+  have hg : ∑' a, μ a * g a ≤ 2 * (B₁ * B₂) := by
+    calc ∑' a, μ a * (B₂ * f₁ a + B₁ * f₂ a)
+        = ∑' a, (B₂ * (μ a * f₁ a) + B₁ * (μ a * f₂ a)) := tsum_congr fun a => by ring
+      _ = B₂ * (∑' a, μ a * f₁ a) + B₁ * (∑' a, μ a * f₂ a) := by
+          rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left]
+      _ ≤ B₂ * B₁ + B₁ * B₂ := add_le_add (mul_le_mul_right h₁ _) (mul_le_mul_right h₂ _)
+      _ = 2 * (B₁ * B₂) := by ring
+  obtain ⟨a, ha, hga⟩ := exists_mem_support_le_tsum_mul μ g
+  have hga' : B₂ * f₁ a + B₁ * f₂ a ≤ 2 * (B₁ * B₂) := hga.trans hg
+  refine ⟨a, ha, ?_, ?_⟩
+  · refine (ENNReal.mul_le_mul_iff_right hz₂ hB₂).mp ?_
+    calc B₂ * f₁ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_self_add
+      _ ≤ 2 * (B₁ * B₂) := hga'
+      _ = B₂ * (2 * B₁) := by ring
+  · refine (ENNReal.mul_le_mul_iff_right hz₁ hB₁).mp ?_
+    calc B₁ * f₂ a ≤ B₂ * f₁ a + B₁ * f₂ a := le_add_self
+      _ ≤ 2 * (B₁ * B₂) := hga'
+      _ = B₁ * (2 * B₂) := by ring
+
 /-- **The averaging argument**, the easy direction of Yao's principle: for any strategy
 distribution `μ`, input distribution `ν`, and `[0, ∞]`-valued loss `loss`, some strategy in the
 support of `μ` has `ν`-expected loss at most the `ν`-expectation of the `μ`-expected loss. The
@@ -378,32 +423,6 @@ section Minimax
 
 variable {I J : Type*} [Fintype I] [Fintype J]
 
-/-- The finitely supported distribution whose probabilities are the weights of a point of the
-standard simplex on an arbitrary type `I`. -/
-noncomputable def ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) : PMF I :=
-  PMF.ofFinset (fun i => ENNReal.ofReal (p.weights i)) p.weights.support
-    (by
-      rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => p.weights_nonneg i]
-      exact (congrArg ENNReal.ofReal p.total).trans ENNReal.ofReal_one)
-    (fun i hi => by rw [Finsupp.notMem_support_iff.mp hi, ENNReal.ofReal_zero])
-
-@[simp] theorem ofStdSimplex_apply {I : Type*} (p : StdSimplex ℝ I) (i : I) :
-    ofStdSimplex p i = ENNReal.ofReal (p.weights i) :=
-  rfl
-
-/-- The probability of `i` under `ofStdSimplex p` is the weight of `i` in `p`. -/
-theorem toReal_ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) (i : I) :
-    (ofStdSimplex p i).toReal = p.weights i :=
-  ENNReal.toReal_ofReal (p.weights_nonneg i)
-
-/-- Every distribution obtained from `StdSimplex` has finite support. -/
-theorem finite_support_ofStdSimplex {I : Type*} (p : StdSimplex ℝ I) :
-    (ofStdSimplex p).support.Finite :=
-  p.weights.support.finite_toSet.subset fun i hi => by
-    contrapose hi
-    rw [PMF.mem_support_iff, not_not, ofStdSimplex_apply,
-      Finsupp.notMem_support_iff.mp hi, ENNReal.ofReal_zero]
-
 /-- The real-valued outer measure of `{i | P i}` under `ofStdSimplex p` equals
 `p.errorProb (fun i => ¬P i)`. -/
 theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ I) (P : I → Prop) :
@@ -417,22 +436,6 @@ theorem toOuterMeasure_toReal_ofStdSimplex_setOf {I : Type*} (p : StdSimplex ℝ
     StdSimplex.errorProb_eq_sum, Finsupp.sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : P i <;> simp [hi, p.weights_nonneg i]
-
-/-- The point of the standard simplex whose weights are the probabilities of a distribution on a
-finite type. -/
-noncomputable def toStdSimplex (μ : PMF I) : StdSimplex ℝ I :=
-  .ofFintype (fun i => (μ i).toReal) (fun _ => ENNReal.toReal_nonneg) (sum_toReal μ)
-
-/-- The weight of `i` in `toStdSimplex μ` is the probability of `i`, as a real number. -/
-@[simp] theorem weights_toStdSimplex (μ : PMF I) (i : I) :
-    (toStdSimplex μ).weights i = (μ i).toReal :=
-  rfl
-
-/-- Passing from a distribution to the simplex and back returns the distribution. -/
-@[simp] theorem ofStdSimplex_toStdSimplex (μ : PMF I) : ofStdSimplex (toStdSimplex μ) = μ :=
-  PMF.ext fun i => by
-    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top μ i), ← weights_toStdSimplex]
-    rfl
 
 /-- **Some possible outcome is at least the mean** of a real-valued function on a finite type:
 the averaging argument that fixes a choice at least as good as a random one. This is

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
-import CslibFrontier.Probability.MutualInformation
+import CslibFrontier.Probability.Conditioning.Observation
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Marginalizing classical–quantum states

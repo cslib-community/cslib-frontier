@@ -86,6 +86,13 @@ example (w : ℕ) (x y z : Data 4) (n : ℕ) (hx : x.regs a = n) (he : ExecWithi
     (he' : Exec w bump y z 1) : z.regs a = n := by
   regs_frame
 
+/-- The generic execution relation exposes the same frame through an until-loop and a draw. -/
+example (w k t : ℕ) (x y : Data 4)
+    (he : Cslib.Program.Exec (instructionSet w .standard 4)
+      (.seq .skip (.loopUntil (.eq a a) (ram[b ← #k; c ← rand b]))) x y t) :
+    y.regs a = x.regs a := by
+  regs_frame
+
 /-- The last execution is no frame of `b`, which its code writes: it is tried and rejected, and
 the frame of the whole run gives the value. -/
 theorem rejected_execution (w : ℕ) (x y z : Data 4) (n : ℕ) (hx : x.regs b = n)

@@ -19,26 +19,82 @@ Archive, Report 2003/239, Section 3). Party `0 : Fin 2` is the signer and party 
 verifier. The functionality does not depend on a signature scheme: public keys, signatures and
 the verdicts of fresh verifications are supplied by the simulator through the backdoor.
 
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fsig (deterministic, scheme-independent)                            |
+| Parties: 0 (signer), 1 (verifier). Static C captured once: signerCorrupt := (0 in C).   |
+| State:   slots (keyGenPending, pendingSign, sigOut, pendingVerify, verifyOut),          |
+|          vk : Option (List Bool) := none, signedPairs : List (sig, msg) := [],          |
+|          verifyTable : List (ok, pk, msg, sig) := [].                                   |
++-----------------------------------------------------------------------------------------+
+| Party 0 (signer) -- SigSlots.onSigner:                                                  |
+|   keyGen:   if vk = none and !keyGenPending, set keyGenPending := true; return none.    |
+|   pollKey:  return vk.map .key.  (Non-consuming poll.)                                  |
+|   sign m:   if vk is some _ and pendingSign = none,                                     |
+|               set pendingSign := some m, sigOut := none; return none.                   |
+|   pollSign: return sigOut.map .signature.  (Non-consuming until next accepted sign.)    |
+| Party 1 (verifier) -- SigSlots.onVerifier:                                              |
+|   verify pk m s: if pendingVerify = none,                                               |
+|                   set pendingVerify := some (pk, m, s), verifyOut := none; return none. |
+|   pollVerify:    return verifyOut.map .verified.  (Non-consuming until next verify.)    |
+|   (Cross-role party inputs are no-ops returning none.)                                  |
++-----------------------------------------------------------------------------------------+
+| Backdoor -- fsigOnBackdoor:                                                             |
+|   pollKeyGen / pollSign / pollVerify: return pending slot contents.                     |
+|   deliverKeyGen pk: if keyGenPending and acceptsKey pk                                  |
+|       (vk = none and (signerCorrupt or no prior true entry for pk in verifyTable)),     |
+|       set keyGenPending := false, vk := some pk.  Return ack.                           |
+|   deliverSign sig:  if pendingSign = some m and acceptsSig m sig                        |
+|       (vk = some pk and lookupVerify verifyTable pk m sig != some false),               |
+|       clear pendingSign, set sigOut := some sig, prepend (sig, m) to signedPairs.       |
+|       Return ack.                                                                       |
+|   deliverVerify ok: if pendingVerify = some (pk, m, sig), clear pendingVerify,          |
+|       compute (b, tbl') := SigState.verdict pk m sig ok in 4-rule order:                |
+|         1. Completeness:   vk = some pk and (sig, m) in signedPairs        => true      |
+|         2. Unforgeability: vk = some pk, !signerCorrupt, m never signed    => false     |
+|                            (and prepend (false, pk, m, sig) to verifyTable)             |
+|         3. Consistency:    lookupVerify verifyTable pk m sig = some b0     => b0        |
+|         4. Simulator:      otherwise use ok and record (ok, pk, m, sig).                |
+|       Set verifyOut := some b, verifyTable := tbl'.  Return ack.                        |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
+
 In the source, the functionality hands control to the adversary within one activation. Messages
 are pulled in this library's execution model, so every operation is a three-step exchange, as for
-`fcom` in `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`: the party submits a
-request (`SigInput.keyGen`, `SigInput.sign`, `SigInput.verify`), the simulator polls and answers
-it on the backdoor (`SigBackQ`), and the party polls for the result. A request submitted while an
-earlier request of the same kind is unanswered is ignored.
+`fcom` in `CslibFrontier/Crypto/Protocols/UC/Functionality/Commitment.lean`:
 
-The verdict of a verification request `(pk, msg, sig)` follows the four rules of the source, in
-this order (`SigState.verdict`):
+* *Three-step pull exchanges and single pending slots.* Each party submits a request
+  (`SigInput.keyGen`, `SigInput.sign`, `SigInput.verify`), the simulator polls and answers it on
+  the backdoor (`SigBackQ`), and the party polls for the result (`pollKey`, `pollSign`,
+  `pollVerify`). A request submitted while an earlier request of the same kind is unanswered is
+  ignored silently. Result slots (`sigOut`, `verifyOut`) are non-consuming on poll and cleared
+  only when the next request of that kind is accepted; `pollKey` always returns `vk.map .key` for
+  the signer (and `none` for the verifier).
+* *Four-rule verdict order (`SigState.verdict`).* Verification checks (1) completeness,
+  (2) unforgeability, (3) consistency with `verifyTable`, and (4) simulator choice `ok`, in that
+  exact order.
+* *Pull-model consistency guards.* Two guards, departing from Canetti (2004, ePrint 2003/239,
+  Section 3), keep those four rules consistent across arbitrary pull interleavings: a signature is
+  not delivered if `(pk, msg, sig)` was rejected before (`SigState.acceptsSig`), and with an
+  honest signer a key `pk` is not registered if a verification under `pk` was accepted before
+  (`SigState.acceptsKey`). Together they preserve `SigState.Inv` and verdict immutability
+  (`SigState.Inv.settled_onBackdoor`).
+* *Static corruption and liveness.* `fsig` captures only `signerCorrupt := decide (0 ∈ C)` at
+  `init`; whether a real protocol leaks its secret key when `0 ∈ C` is a property of that
+  protocol. Delivery is adversary-scheduled (no built-in liveness).
 
-1. *completeness*: if `pk` is the registered key and `(msg, sig)` was signed, accept;
-2. *unforgeability*: if `pk` is the registered key, the signer is honest and `msg` was never
-   signed, reject;
-3. *consistency*: if the request was answered before, repeat that answer;
-4. otherwise the simulator decides.
+## How to audit this file
 
-Two guards, departing from Canetti (2004, ePrint 2003/239, Section 3), keep these rules consistent
-with one another across the pull-based exchange: a signature is not delivered if the same triple
-was rejected before (`SigState.acceptsSig`), and with an honest signer a key is not registered if
-a verification under it was accepted before (`SigState.acceptsKey`).
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Any theorem targeting or
+consuming `fsig` depends on `SigState`, `SigState.acceptsKey`, `SigState.acceptsSig`,
+`SigState.verdict`, `SigSlots.onInput`, `fsigOnInput`, `fsigOnBackdoor`, and `fsig` below,
+together with the realizing theorem's `Profile` and corruption behavior.
 
 ## Main definitions
 
@@ -555,6 +611,25 @@ theorem fsigOnBackdoor_signerCorrupt (q : SigBackQ) (s : SigState) :
     rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, h⟩ | ⟨pk, msg, sig, -, h⟩ <;>
       exact (congrArg SigState.signerCorrupt h).trans rfl
   | _ => rfl
+
+/-- Library infrastructure (no cited result): a backdoor query to `fsig` leaves `vk` unchanged
+unless it registers a key, clearing `keyGenPending` from a state with `vk = none`. -/
+theorem fsigOnBackdoor_vk_eq_or (q : SigBackQ) (s : SigState) :
+    (fsigOnBackdoor q s).2.vk = s.vk ∨
+      (s.keyGenPending = true ∧ s.vk = none ∧ (fsigOnBackdoor q s).2.keyGenPending = false) := by
+  cases q with
+  | deliverKeyGen pk =>
+    rcases fsigOnBackdoor_deliverKeyGen pk s with h | ⟨hkg, ha, h⟩
+    · exact Or.inl (congrArg SigState.vk h)
+    · exact Or.inr ⟨hkg, SigState.vk_none_of_acceptsKey ha,
+        congrArg (fun x : SigState => x.keyGenPending) h⟩
+  | deliverSign sig =>
+    rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | deliverVerify ok =>
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;>
+      exact Or.inl ((congrArg SigState.vk h).trans rfl)
+  | _ => exact Or.inl rfl
 
 /-- Library infrastructure (no cited result): backdoor queries preserve the invariant. The guard
 `SigState.acceptsKey` keeps recorded acceptances away from a newly registered key,

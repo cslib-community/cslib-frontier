@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
@@ -110,16 +111,12 @@ structure EvalScopeArgs where
   /-- Field `scopeLen` of `EvalScopeArgs`. -/
   scopeLen : ℕ
 
-/-- Product equivalence encoding `EvalScopeArgs` as words. -/
-@[expose] def EvalScopeArgs.equiv :
-    EvalScopeArgs ≃ ((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := (((((((s.dom, s.x), s.a), s.outPtr), s.outLen), s.idx), s.scopePtr), s.scopeLen)
-  invFun := fun (((((((dom, x), a), outPtr), outLen), idx), scopePtr), scopeLen) =>
-    ⟨dom, x, a, outPtr, outLen, idx, scopePtr, scopeLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful eight-word encoding of `EvalScopeArgs`. -/
+word_enc_structure encEvalScopeArgs : EvalScopeArgs where
+  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
+  idx : wordWords, scopePtr : wordWords, scopeLen : wordWords
 
-instance : WordEncoding EvalScopeArgs := .ofEquiv EvalScopeArgs.equiv
+instance : WordEncoding EvalScopeArgs := ⟨8, encEvalScopeArgs⟩
 
 /-- Read-only environment record forwarded into Horner scope-index iteration. -/
 structure EvalScopeEnv where
@@ -136,27 +133,22 @@ structure EvalScopeEnv where
   /-- Field `idx` of `EvalScopeEnv`. -/
   idx : ℕ
 
-/-- Product equivalence encoding `EvalScopeEnv` as words. -/
-@[expose] def EvalScopeEnv.equiv : EvalScopeEnv ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun e := (((((e.dom, e.x), e.a), e.outPtr), e.outLen), e.idx)
-  invFun := fun (((((dom, x), a), outPtr), outLen), idx) => ⟨dom, x, a, outPtr, outLen, idx⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `EvalScopeEnv`. -/
+word_enc_structure encEvalScopeEnv : EvalScopeEnv where
+  dom : wordWords, x : wordWords, a : wordWords, outPtr : wordWords, outLen : wordWords,
+  idx : wordWords
 
-instance : WordEncoding EvalScopeEnv := .ofEquiv EvalScopeEnv.equiv
+instance : WordEncoding EvalScopeEnv := ⟨6, encEvalScopeEnv⟩
 
 private structure EvalScopeState where
   cur : ℕ
   acc : ℕ
   pow : ℕ
 
-private def EvalScopeState.equiv : EvalScopeState ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.cur, s.acc), s.pow)
-  invFun := fun ((cur, acc), pow) => ⟨cur, acc, pow⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encEvalScopeState : EvalScopeState where
+  cur : wordWords, acc : wordWords, pow : wordWords
 
-private instance : WordEncoding EvalScopeState := .ofEquiv EvalScopeState.equiv
+private instance : WordEncoding EvalScopeState := ⟨3, encEvalScopeState⟩
 
 private def evalScopeStep (p : EvalScopeEnv × EvalScopeState) : Memory.Prog EvalScopeState :=
   Memory.read p.2.cur >>= fun v =>
@@ -204,15 +196,9 @@ theorem evalScopeIdx_cost (args : EvalScopeArgs) (s : Memory.State) :
   rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
   refine memoryCost_iterate_le_of evalScopeStep (args.outLen + 1) _ (fun st t => ?_)
     args.scopeLen ⟨args.scopePtr, 0, 1⟩ s
-  unfold evalScopeStep
-  dsimp only
-  rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, memoryCost_bind']
-  split_ifs
-  · rw [memoryCost_pure, memoryCost_pure]; omega
-  · rw [lookupAssign_state, memoryCost_pure]
-    have hlk := lookupAssign_cost ⟨args.dom, t.mem st.cur, args.outPtr, args.outLen, args.idx⟩ t
-    dsimp only at hlk
-    omega
+  have hlk := lookupAssign_cost ⟨args.dom, t.mem st.cur, args.outPtr, args.outLen, args.idx⟩ t
+  dsimp only at hlk
+  prog_cost [evalScopeStep]
 
 theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     (hout : args.outPtr + args.outLen ≤ s.frontier)
@@ -234,19 +220,11 @@ theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     have hstep : (Memory.spec w).ValidHistory s
         ((Memory.spec w).clientHistory s (evalScopeStep (env, ⟨cur, acc, pow⟩))) := by
       unfold evalScopeStep
-      refine validHistory_read_bind hlt (validHistory_bind_step ?_ (validHistory_pure w _ _))
-      split_ifs
-      exacts [validHistory_pure w s _, lookupAssign_valid _ hout]
-    have hcur_next : ((Memory.spec 0).clientResult s
-        (evalScopeStep (env, ⟨cur, acc, pow⟩))).cur = cur + 1 := by
-      rw [evalScopeStep_result]
-    change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (evalScopeStep (env, ⟨cur, acc, pow⟩) >>= iterate evalScopeStep env len))
-    refine validHistory_bind_step hstep ?_
-    rw [evalScopeStep_state]
-    let r := (Memory.spec 0).clientResult s (evalScopeStep (env, ⟨cur, acc, pow⟩))
-    exact ih r.cur (by rw [hcur_next]; omega) r.acc r.pow
+      valid_prog
+      exact lookupAssign_valid _ hout
+    rw [iterate]
+    valid_prog [hstep] with [evalScopeStep_state, evalScopeStep_result]
+    exact ih _ (by dsimp only; omega) _ _
 
 theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
     {s : Memory.State}
@@ -298,7 +276,7 @@ theorem evalScopeIdx_realizes :
   unfold evalScopeIdx
   realize [lookupAssign_realizes]
   · exact h.2.2.1
-  · refine iterationSafe_of_stepInv _ _ w d
+  · refine iterationSafe_of_stepInv _ _ w _
       (fun j st _ => st.cur + j = d.scopePtr + d.scopeLen ∧ st.acc < st.pow ∧
         st.pow * d.dom ^ j = d.dom ^ d.scopeLen)
       (fun j st t ⟨hcur, hacc, hpow⟩ => ?_)

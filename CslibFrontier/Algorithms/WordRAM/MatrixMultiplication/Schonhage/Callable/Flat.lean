@@ -87,7 +87,11 @@ theorem runs {W m N : ℕ} (caller : List ℕ)
 theorem setup_size : setup.size ≤ 1024 := by
   change (.seq readSize (MemoryWindow.dynamicSetup (r := 160) powerBank 128) :
     Code .standard 163).size ≤ 1024
-  rw [Code.size, show readSize.size = 9 from rfl, MemoryWindow.size_dynamicSetup]; omega
+  have hr : readSize.size = 9 := rfl
+  have hd := MemoryWindow.size_dynamicSetup (r := 160) powerBank 128
+  simp only [Code.size] at hr hd
+  simp only [Code.size, Cslib.Program.Code.size, hr, hd]
+  omega
 
 /-- The setup normalization sequence never inspects the physical word width. -/
 theorem setup_not_readsWidth : ¬setup.ReadsWidth :=
@@ -98,9 +102,10 @@ theorem program_length_le : (entryProgram.program Reg.result).length ≤ 131072 
   have hp := QueriedProduct.program_length_le true
   have hc := MemoryWindow.size_compile (QueriedProduct.program true)
   have hs := setup_size
-  simp only [Code.length_program, entryProgram, program, Code.size,
+  simp only [Code.length_program, entryProgram, program, Cslib.Program.Code.size,
     show restoreInput.size = 13 by decide +kernel,
     show returnOutput.size = 13 by decide +kernel] at hp ⊢
+  simp only [Code.size] at hp hc hs ⊢
   omega
 
 /-- The width-independent code computes its own virtual modulus without reading physical width. -/

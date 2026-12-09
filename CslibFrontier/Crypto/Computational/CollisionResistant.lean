@@ -13,12 +13,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Crypto.Game.Order
 
 /-!
@@ -378,16 +375,7 @@ theorem computableInPolyTime_isCollision
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         isCollision H valid p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool := by
-  have hp1 := ComputableInPolyTime.fst encUnary (encProd encBits (encProd encBits encBits))
-  have hp2 := ComputableInPolyTime.snd encUnary (encProd encBits (encProd encBits encBits))
-  have hk := (ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp hp2
-  have hm := (ComputableInPolyTime.snd encBits (encProd encBits encBits)).comp hp2
-  have hv₁ := hvalid.comp (hp1.prod ((ComputableInPolyTime.fst encBits encBits).comp hm))
-  have hv₂ := hvalid.comp (hp1.prod ((ComputableInPolyTime.snd encBits encBits).comp hm))
-  have hH₁ := hH.comp (hk.prod ((ComputableInPolyTime.fst encBits encBits).comp hm))
-  have hH₂ := hH.comp (hk.prod ((ComputableInPolyTime.snd encBits encBits).comp hm))
-  unfold isCollision
-  fun_prop
+  realize_ppt [isCollision]
 
 /-- The keyed collision-finding experiment: sample a uniform `n`-bit key `k`, run `adversary n k`
 to obtain a candidate pair `(m₁, m₂)`, and accept when `isCollision H valid n k m₁ m₂` holds. -/
@@ -417,10 +405,7 @@ theorem isPPTOn_collisionGame {H : List Bool → List Bool → List Bool}
       (encProd encUnary encBits) encBool)
     (ha : IsPPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (collisionGame H valid adversary) := by
-  have hHt := hH
-  have hvt := hvalid
-  unfold collisionGame
-  ppt
+  realize_ppt [collisionGame]
 
 /-- The collision experiment is uniformly strict PPT, independently of unused auxiliary input. -/
 @[program_certificate]
@@ -516,9 +501,7 @@ theorem CollisionResistantOn.of_extract
     (fun adversary n k => do
       let pair ← adversary n k
       return extract n k pair.1 pair.2)
-    (fun _ hadversary => hadversary.bind_with
-      (hextract.comp ((ComputableInPolyTime.fst _ _).fst'.prod
-        ((ComputableInPolyTime.fst _ _).snd'.prod (ComputableInPolyTime.snd _ _)))).isPPTOn)
+    (fun _ hadversary => by realize_ppt)
     fun adversary _ => himp.mono fun n hn => by
       simpa only [collisionGameFor_sampleList_eq] using
         succProbability_collisionGame_le_of_extract extract adversary n hn
@@ -584,8 +567,7 @@ theorem computableInPolyTime_validCompressionInput :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => validCompressionInput p.1 p.2)
       (encProd encUnary encBits) encBool := by
-  unfold validCompressionInput
-  polytime
+  realize_ppt [validCompressionInput]
 
 /-- A keyed `2n → n` collision-resistant compression family: computable in deterministic
 polynomial time, mapping `2n`-bit inputs under an `n`-bit key to `n`-bit outputs, and

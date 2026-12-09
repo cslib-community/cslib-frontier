@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Prepare
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Exec
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Original
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
+import CslibFrontier.Computability.WordRAM.Sequence
 
 /-!
 # Initialized producer, actual product and original-weight witness recovery
@@ -115,9 +117,7 @@ theorem exec_input {w m n g p A : ℕ} (values : List ℤ)
       (RecordProduct.preparationTime n (D m) g p values +
         RecordProduct.timeBound (m := m) qs + 5 * Nat.sqrt (D m) + 8 * Q +
         (42 * min (pieceSize (D m) g) (n - idx.piece * pieceSize (D m) g) + 28) * S + 52) := by
-    obtain ⟨t, ht, hpref⟩ := hz
-    cases hpref with
-    | seq hp hs => exact (hp.within.seq (hs.within.seq he)).mono (by dsimp only [qs, q, Q]; omega)
+    exact (ExecWithin.seq_assoc.mp (hz.seq he)).mono (by dsimp only [qs, q, Q]; omega)
   obtain ⟨-, -, -, hfirst, -,
       (hcoords : ∀ i < Q, a.mem (q + 2 * i) < n ∧ a.mem (q + 2 * i + 1) < n), -⟩ :=
     record_view V (.init (PreparationInput.input n (D m) g p values)) a hout hD hDn hg

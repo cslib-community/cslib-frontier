@@ -12,8 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 
@@ -117,7 +116,7 @@ abbrev OneHotView (L : Type) (n : ℕ) : Type := (Fin (n + 1) → L) × (Fin n �
 /-- The reduction's evaluation, against oracle `O`: the ciphertexts of the gadget whose evaluator
 holds the labels `A`, and the evaluator's one-hot labels. Step `t` asks `O` once, at the label at
 the hot position, the tweak of that position and the new input bit. -/
-def oracleSteps (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) :
+@[expose] def oracleSteps (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) :
     (n : ℕ) → (Fin (n + 1) → Bool) → (Fin (n + 1) → L) →
       ProbOracleComp (fun _ : CCR.Query L T => L) ((Fin n → L) × ((Fin (n + 1) → Bool) → L))
   | 0, _, A => pure (Fin.elim0, fun _ => A 0)
@@ -161,8 +160,7 @@ private theorem isQueryBounded_oracleSteps (H : L → T → L)
   | succ n ih =>
     exact (ih (Fin.init x) (Fin.init A)).bind fun prev =>
       (ProbOracleComp.IsQueryBounded.query (spec := fun _ : CCR.Query L T => L)
-        ⟨prev.2 (Fin.init x), tw n (Fin.init x), x (Fin.last (n + 1))⟩).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+        ⟨prev.2 (Fin.init x), tw n (Fin.init x), x (Fin.last (n + 1))⟩).bind_pure
 
 /-- When different steps use different tweaks, the reduction's evaluation makes at most one query
 with each tweak. -/
@@ -178,24 +176,20 @@ private theorem isCostBounded_oracleSteps_tweak [DecidableEq T] (H : L → T →
   induction n with
   | zero => exact OracleComp.IsCostBounded.pure _ _
   | succ n ih =>
-    refine OracleComp.IsCostBounded.mono
-      (n := (if ∃ s < n, ∃ j, tw s j = τ then 1 else 0) +
-        ((if tw n (Fin.init x) = τ then 1 else 0) + 0)) ?_ ?_
-    · exact (ih (fun t t' j j' ht ht' => htw t t' j j' (by omega) (by omega))
-        (Fin.init x) (Fin.init A)).bind fun prev =>
-        (ProbOracleComp.isCostBounded_query (spec := fun _ : CCR.Query L T => L)
-          (fun q : CCR.Query L T => if q.tweak = τ then 1 else 0)
-          ⟨prev.2 (Fin.init x), tw n (Fin.init x), x (Fin.last (n + 1))⟩).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
-    · by_cases h1 : ∃ s < n, ∃ j, tw s j = τ
-      · have ⟨s, hs, j, hst⟩ := h1
-        have h2 : tw n (Fin.init x) ≠ τ := fun h2 =>
-          absurd (htw s n j _ (by omega) (by omega) (hst.trans h2.symm)) (by omega)
-        rw [ite_eq_left h1, ite_eq_right h2, ite_eq_left ⟨s, by omega, j, hst⟩]
-      · by_cases h2 : tw n (Fin.init x) = τ
-        · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left ⟨n, by omega, _, h2⟩]
-        · rw [ite_eq_right h1, ite_eq_right h2]
-          omega
+    refine ((ih (fun t t' j j' ht ht' => htw t t' j j' (by omega) (by omega))
+        (Fin.init x) (Fin.init A)).bind (m := if tw n (Fin.init x) = τ then 1 else 0) fun prev =>
+      (ProbOracleComp.isCostBounded_query (spec := fun _ : CCR.Query L T => L)
+        (fun q : CCR.Query L T => if q.tweak = τ then 1 else 0)
+        ⟨prev.2 (Fin.init x), tw n (Fin.init x), x (Fin.last (n + 1))⟩).bind_pure).mono ?_
+    by_cases h1 : ∃ s < n, ∃ j, tw s j = τ
+    · have ⟨s, hs, j, hst⟩ := h1
+      have h2 : tw n (Fin.init x) ≠ τ := fun h2 =>
+        absurd (htw s n j _ (by omega) (by omega) (hst.trans h2.symm)) (by omega)
+      rw [ite_eq_left h1, ite_eq_right h2, ite_eq_left ⟨s, by omega, j, hst⟩]
+    · by_cases h2 : tw n (Fin.init x) = τ
+      · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_left ⟨n, by omega, _, h2⟩]
+      · rw [ite_eq_right h1, ite_eq_right h2]
+        omega
 
 /-- Against the keyed oracle with offset `Δ`, on the labels of the bits of `x` with zero-labels
 `X`, the reduction's evaluation gives the garbled ciphertexts and the one-hot labels. -/
@@ -239,7 +233,7 @@ private theorem runSteps_oracle [Module (ZMod 2) L] (H : L → T → L)
 variable [Fintype L]
 
 /-- The simulator: uniform input labels and uniform ciphertexts. It sees only `n`. -/
-noncomputable def simulate (n : ℕ) : ProbComp (OneHotView L n) := do
+@[expose] noncomputable def simulate (n : ℕ) : ProbComp (OneHotView L n) := do
   let A ← ProbComp.uniform (Fin (n + 1) → L)
   let ct ← ProbComp.uniform (Fin n → L)
   return (A, ct)
@@ -262,7 +256,8 @@ on the labels of the bits of `x` and the ciphertexts. -/
 
 /-- The circular correlation robustness adversary: sample the input labels uniformly, compute the
 ciphertexts with one oracle query per step, and run `D` on the labels and ciphertexts. -/
-noncomputable def reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ)
+@[expose] noncomputable def reduction (H : L → T → L)
+    (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ)
     (x : Fin (n + 1) → Bool) (D : OneHotView L n → ProbComp Bool) :
     ProbOracleComp (fun _ : CCR.Query L T => L) Bool := do
   let A ← ProbOracleComp.sample (ProbComp.uniform (Fin (n + 1) → L))
@@ -272,11 +267,9 @@ noncomputable def reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1)
 /-- The reduction makes one oracle query per doubling step. -/
 theorem isQueryBounded_reduction (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T)
     (n : ℕ) (x : Fin (n + 1) → Bool) (D : OneHotView L n → ProbComp Bool) :
-    (reduction H tw n x D).IsQueryBounded n := by
-  simpa only [reduction, Nat.zero_add, Nat.add_zero] using
-    (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L)
-      (ProbComp.uniform (Fin (n + 1) → L))).bind fun A =>
-      (isQueryBounded_oracleSteps H tw n x A).bind fun steps =>
+    (reduction H tw n x D).IsQueryBounded n :=
+  ProbOracleComp.isCostBounded_sample_bind fun A =>
+    (isQueryBounded_oracleSteps H tw n x A).bind_zero_right fun steps =>
       ProbOracleComp.IsQueryBounded.sample (spec := fun _ : CCR.Query L T => L) (D (A, steps.1))
 
 /-- When different steps use different tweaks, the reduction makes at most one query with each
@@ -288,11 +281,9 @@ theorem isTweakUnique_reduction [DecidableEq T] (H : L → T → L)
     CCR.IsTweakUnique (reduction H tw n x D) := by
   classical
   intro τ
-  refine ((ProbOracleComp.isCostBounded_sample _
-    (ProbComp.uniform (Fin (n + 1) → L))).bind fun A =>
-    (isCostBounded_oracleSteps_tweak H tw n htw x A τ).bind fun steps =>
-    ProbOracleComp.isCostBounded_sample _ (D (A, steps.1))).mono ?_
-  split_ifs <;> omega
+  exact ProbOracleComp.isCostBounded_sample_bind fun A =>
+    ((isCostBounded_oracleSteps_tweak H tw n htw x A τ).bind_zero_right fun steps =>
+      ProbOracleComp.isCostBounded_sample _ (D (A, steps.1))).mono (by split_ifs <;> omega)
 
 /-- Against a fixed function the reduction runs `D` on uniform labels and the ciphertexts of
 `runSteps`. -/
@@ -315,8 +306,7 @@ theorem realGame_reduction [Module (ZMod 2) L] [Fintype Key] [Nonempty Key] (H :
     eval_run_reduction]
   congr 1 with k : 1
   -- The input labels are the zero-labels shifted by the offsets of the bits of `x`.
-  symm
-  relabel_uniform (Equiv.addRight fun t => bitOffset (δ k) (x t)) with X
+  relabel_uniform ← (Equiv.addRight fun t => bitOffset (δ k) (x t)) with X
   simp only [Equiv.coe_addRight, Pi.add_def, CCR.keyed, runSteps_oracle]
 
 /-- Against the fresh uniform oracle, the ciphertexts produced by `oracleSteps` are uniform on

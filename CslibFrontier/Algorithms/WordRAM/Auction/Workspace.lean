@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Assignment.Auction
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.Computability.WordRAM.ListArray
 
 /-!
 # Shared workspace layout and memory invariants for Word-RAM auction
@@ -94,8 +95,7 @@ structure AuctionMem (ws : AuctionWS) (C : Fin ws.n × Fin ws.n → ℕ)
   /-- `price[j]` stores `(st.price j).toNat`. -/
   hPrice : ∀ j : Fin ws.n, s.mem (ws.bPrice + j.val) = (st.price j).toNat
   /-- `stack[0..st.free.length)` stores `st.free` in reverse (`top` at `st.free.length - 1`). -/
-  hStack : ∀ k (hk : k < st.free.length),
-    s.mem (ws.bStack + k) = (st.free[st.free.length - 1 - k]'(by omega)).val
+  hStack : Cslib.WordRAM.Block.HoldsList ws.bStack (st.free.reverse.map Fin.val) s.mem
 
 /-- Disjointness and frontier validity of `ws : AuctionWS`. -/
 structure ValidWS (ws : AuctionWS) (s : Memory.State) : Prop where

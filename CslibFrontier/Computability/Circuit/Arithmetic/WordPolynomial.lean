@@ -12,7 +12,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Word polynomials and iterated matrix multiplication
@@ -102,23 +104,9 @@ section Strings
 
 /-- A number below `2 ^ a` and a multiple of `2 ^ a` determine their sum. -/
 private theorem add_two_pow_mul_inj {a x x' y y' : ℕ} (hx : x < 2 ^ a) (hx' : x' < 2 ^ a)
-    (h : x + 2 ^ a * y = x' + 2 ^ a * y') : x = x' ∧ y = y' := by
-  have hp : 0 < 2 ^ a := Nat.two_pow_pos a
-  have h1 := congrArg (· % 2 ^ a) h
-  have h2 := congrArg (· / 2 ^ a) h
-  simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hx'] at h1
-  simp only [Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hx, Nat.div_eq_of_lt hx',
-    zero_add] at h2
-  exact ⟨h1, h2⟩
-
-/-- Appending a string of length `k` to a string of length `a` gives a string of length
-`a + k`. -/
-private theorem add_two_pow_mul_lt {a k x y : ℕ} (hx : x < 2 ^ a) (hy : y < 2 ^ k) :
-    x + 2 ^ a * y < 2 ^ (a + k) := by
-  rw [pow_add]
-  calc x + 2 ^ a * y < 2 ^ a + 2 ^ a * y := by omega
-    _ = 2 ^ a * (y + 1) := by ring
-    _ ≤ 2 ^ a * 2 ^ k := Nat.mul_le_mul_left _ hy
+    (h : x + 2 ^ a * y = x' + 2 ^ a * y') : x = x' ∧ y = y' :=
+  ⟨by rw [← Nat.add_mul_mod_of_lt y hx, h, Nat.add_mul_mod_of_lt y' hx'],
+   by rw [← Nat.add_mul_div_left_of_lt y hx, h, Nat.add_mul_div_left_of_lt y' hx']⟩
 
 /-- The comparison of two bit strings. A bit string of length `a` is encoded as a number below
 `2 ^ a`, its first bit least significant: the concatenation of `A` (length `a`) and `B` is
@@ -232,7 +220,7 @@ private theorem prefixRest_append {A a B b β k : ℕ} (hA : A < 2 ^ a) (hB : B 
     · have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β =
           if s % 2 ^ k = β then some (s / 2 ^ k) else none := by
         rw [wordStep, ite_eq_right hneg, he, hk', ite_eq_left hkb]
-      rw [prefixRest_of_le (add_two_pow_mul_lt hA hβ) hB (by omega), pow_add, Nat.mod_mul,
+      rw [prefixRest_of_le (Nat.add_two_pow_mul_lt hA hβ) hB (by omega), pow_add, Nat.mod_mul,
         ← Nat.div_div_eq_div_mul]
       have key : B % 2 ^ a + 2 ^ a * (B / 2 ^ a % 2 ^ k) = A + 2 ^ a * β ↔
           B % 2 ^ a = A ∧ B / 2 ^ a % 2 ^ k = β :=
@@ -268,7 +256,7 @@ private theorem prefixRest_append_right {A a B b β k : ℕ} (hA : A < 2 ^ a) (h
     (hβ : β < 2 ^ k) :
     prefixRest A a (B + 2 ^ b * β) (b + k) =
       (prefixRest A a B b).bind fun s => wordStep ((a : ℤ) - b) s (-(k : ℤ)) β := by
-  rw [prefixRest_comm hA (add_two_pow_mul_lt hB hβ), prefixRest_append hB hA hβ,
+  rw [prefixRest_comm hA (Nat.add_two_pow_mul_lt hB hβ), prefixRest_append hB hA hβ,
     prefixRest_comm hB hA]
   congr 1 with s : 1
   rw [← wordStep_neg, neg_sub]
@@ -320,7 +308,7 @@ private theorem wordStringVal_lt (hD : ∀ j, D j < 2 ^ (W j).natAbs) (i : ℕ) 
   | succ i ih =>
     rw [wordStringVal_succ, wordStringLen_succ]
     split_ifs
-    · exact add_two_pow_mul_lt ih (hD i)
+    · exact Nat.add_two_pow_mul_lt ih (hD i)
     · simpa using ih
 
 /-- The signed excess of the positive string over the negative string is the prefix sum. -/
@@ -674,13 +662,6 @@ private theorem relMatrix_wordPoly_apply (τ : ℕ)
     sideDigits_wordMerge_neg]
   rfl
 
-/-- A matrix containing an identity submatrix has rank at least its size. -/
-private theorem card_le_rank_of_submatrix_eq_one {α β γ F : Type*} [Field F] [Finite β]
-    [Fintype γ] [DecidableEq γ] (M : Matrix α β F) (f : γ → α) (g : γ → β)
-    (h : M.submatrix f g = 1) : Fintype.card γ ≤ M.rank := by
-  rw [← Matrix.rank_one (R := F) (n := γ), ← h]
-  exact Matrix.rank_submatrix_le _ _ _
-
 private theorem sum_eq_wordStringLen_sub : (∑ i, w i) =
     (wordStringLen (0 ≤ ·) (wordSeq w) d : ℤ) - wordStringLen (· < 0) (wordSeq w) d := by
   rw [wordStringLen_sub, wordPrefixSum, ← Fin.sum_univ_eq_sum_range]
@@ -708,14 +689,14 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
         ∃ r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w),
           choiceValue (0 ≤ ·) r = choiceValue (· < 0) c + 2 ^ b * τ := by
       have hlt : choiceValue (w := w) (· < 0) c + 2 ^ b * τ < 2 ^ (b + (a - b)) :=
-        add_two_pow_mul_lt (choiceValue_lt _ c) hτ'
+        Nat.add_two_pow_mul_lt (choiceValue_lt _ c) hτ'
       rw [Nat.add_sub_cancel' hba] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hrow
-    refine card_le_rank_of_submatrix_eq_one _ g id ?_
+    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ g id (d := 1) (fun _ => one_ne_zero) ?_
     ext c c'
     rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_left (choiceValue_lt _ c) hba, Matrix.one_apply]
+      prefixRest_add_left (choiceValue_lt _ c) hba, Matrix.diagonal_apply, Pi.one_apply]
     by_cases h : c = c'
     · simp [h]
     · simp [h, (choiceValue_injective _).ne h]
@@ -725,14 +706,14 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
         ∃ c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w),
           choiceValue (· < 0) c = choiceValue (0 ≤ ·) r + 2 ^ a * τ := by
       have hlt : choiceValue (w := w) (0 ≤ ·) r + 2 ^ a * τ < 2 ^ (a + (b - a)) :=
-        add_two_pow_mul_lt (choiceValue_lt _ r) hτ'
+        Nat.add_two_pow_mul_lt (choiceValue_lt _ r) hτ'
       rw [Nat.add_sub_cancel' hab.le] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hcol
-    refine card_le_rank_of_submatrix_eq_one _ id g ?_
+    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ id g (d := 1) (fun _ => one_ne_zero) ?_
     ext r r'
     rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_right (choiceValue_lt _ r') hab, Matrix.one_apply]
+      prefixRest_add_right (choiceValue_lt _ r') hab, Matrix.diagonal_apply, Pi.one_apply]
     by_cases h : r = r'
     · simp [h]
     · simp [h, (choiceValue_injective _).ne (Ne.symm h)]
@@ -833,16 +814,15 @@ has an edge labelled `β` from state `a` at layer `i` to state `wordTarget τ i 
 and `0` when it has no such edge. -/
 noncomputable def wordSubst (w : Fin d → ℤ) (τ n : ℕ) (K : Type*) [Zero K] :
     Fin d × Fin n × Fin n → WordVar w ⊕ K :=
-  fun v => if h : ∃ β : Fin (2 ^ (w v.1).natAbs),
-      wordStep (wordPrefixSum (wordSeq w) v.1) v.2.1 (w v.1) β = some (wordTarget τ v.1 v.2.2)
-    then Sum.inl ⟨v.1, h.choose⟩ else Sum.inr 0
+  fun (i, a, c) => if h : ∃ β : Fin (2 ^ (w i).natAbs),
+      wordStep (wordPrefixSum (wordSeq w) i) a (w i) β = some (wordTarget τ i c)
+    then Sum.inl ⟨i, h.choose⟩ else Sum.inr 0
 
 /-- The substitution of Lemma 8 respects the blocks: a variable of block `i` of `IMM_{n,d}`
 becomes a variable of block `i` of `X(w)`. -/
 theorem wordSubst_eq_inl {τ n : ℕ} {i : Fin d} {a c : Fin n} {v : WordVar w}
     (h : wordSubst w τ n K (i, a, c) = Sum.inl v) : v.1 = i := by
   rw [wordSubst] at h
-  dsimp only at h
   split_ifs at h
   obtain rfl := Sum.inl.inj h
   rfl
@@ -851,7 +831,6 @@ theorem wordSubst_eq_inl {τ n : ℕ} {i : Fin d} {a c : Fin n} {v : WordVar w}
 theorem wordSubst_eq_inr {τ n : ℕ} {i : Fin d} {a c : Fin n} {k : K}
     (h : wordSubst w τ n K (i, a, c) = Sum.inr k) : k = 0 := by
   rw [wordSubst] at h
-  dsimp only at h
   split_ifs at h
   exact (Sum.inr.inj h).symm
 
@@ -863,7 +842,6 @@ private theorem elim_wordSubst (τ : ℕ) {n : ℕ} (i : Fin d) (a c : Fin n) :
         if wordStep (wordPrefixSum (wordSeq w) i) a (w i) β = some (wordTarget τ i c) then
           (X ⟨i, β⟩ : MvPolynomial (WordVar w) K) else 0 := by
   rw [wordSubst]
-  dsimp only
   split_ifs with h
   · rw [Sum.elim_inl, Finset.sum_eq_single h.choose, ite_eq_left h.choose_spec]
     · intro β _ hβ

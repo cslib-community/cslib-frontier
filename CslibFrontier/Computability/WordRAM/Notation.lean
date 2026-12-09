@@ -28,7 +28,8 @@ for instance local abbreviations of elements of `Fin r`. The statements are:
 * `d ← rand s`: sample uniformly from `[0, regs s]` into register `d`;
 * `if i = j then [ … ] else [ … ]`, `if i < j then [ … ] else [ … ]`: a conditional;
 * `while i = j do [ … ]`, `while i < j do [ … ]`: a loop;
-* `⟪c⟫`: the structured program `c`, for instance a subroutine.
+* `⟪c⟫`: the structured program `c`, for instance a subroutine. Use `⟪.skip⟫` for an empty
+  alternative or `⟪.loopUntil (.eq i j) body⟫` to run `body` while the registers differ.
 
 The notation unfolds to the constructors of `Cslib.WordRAM.Code`, so it adds nothing to the
 semantics. The binary operations and `width%` are instructions of the standard basis
@@ -353,7 +354,11 @@ scoped elab_rules : command
 open Lean Elab Tactic in
 scoped elab_rules : tactic
   | `(tactic| ram_eval_core $name:str $n:num $set:ident [$args,*]) => do
-    let simpCall ← `(tactic| ram_eval_simp $set [$args,*])
+    -- Expose the generic evaluator before simplification, so a change of representation alone
+    -- does not count as progress on a program whose definition the caller left folded.
+    let simpCall ← `(tactic| (
+      dsimp only [Cslib.WordRAM.Code.eval, Cslib.WordRAM.instructionSet]
+      ram_eval_simp $set [$args,*]))
     try
       evalTactic (← `(tactic|
         first
@@ -384,7 +389,11 @@ scoped syntax (name := ramEvalSimpSetFor) "ram_eval_simp_set_for " ident " [" id
 
 scoped macro_rules
   | `(command| ram_eval_simp_set_for $set:ident [$basis,*]) => `(command|
-      ram_eval_simp_set $set [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.evalLoop,
+      ram_eval_simp_set $set [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.op,
+        Cslib.WordRAM.Code.rand, Cslib.WordRAM.Code.seq, Cslib.WordRAM.Code.branch,
+        Cslib.WordRAM.Code.loop, Cslib.WordRAM.Code.loopUntil, Cslib.WordRAM.Code.skip,
+        Cslib.Program.Code.eval, Cslib.Program.Code.evalLoop, Cslib.WordRAM.instructionSet,
+        decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not,
         Cslib.WordRAM.Op.eval_const, Cslib.WordRAM.Op.eval_copy, Cslib.WordRAM.Op.eval_alu,
         Cslib.WordRAM.Op.eval_load, Cslib.WordRAM.Op.eval_store, $basis,*,
         Cslib.WordRAM.Data.put, Cslib.WordRAM.fits_zero,

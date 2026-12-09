@@ -109,42 +109,44 @@ set variables. -/
 variable {m n : ℕ}
 
 /-- Negation. -/
-def not (φ : Formula α m n) : Formula α m n := imp φ falsum
+@[expose] def not (φ : Formula α m n) : Formula α m n := imp φ falsum
 
 /-- Truth. -/
-def top : Formula α m n := imp falsum falsum
+@[expose] def top : Formula α m n := imp falsum falsum
 
 /-- Conjunction. -/
-def and (φ ψ : Formula α m n) : Formula α m n := not (imp φ (not ψ))
+@[expose] def and (φ ψ : Formula α m n) : Formula α m n := not (imp φ (not ψ))
 
 /-- Disjunction. -/
-def or (φ ψ : Formula α m n) : Formula α m n := imp (not φ) ψ
+@[expose] def or (φ ψ : Formula α m n) : Formula α m n := imp (not φ) ψ
 
 /-- Universal quantification over positions. -/
-def all (φ : Formula α (m + 1) n) : Formula α m n := not (ex (not φ))
+@[expose] def all (φ : Formula α (m + 1) n) : Formula α m n := not (ex (not φ))
 
 /-- Universal quantification over sets of positions. -/
-def allSet (φ : Formula α m (n + 1)) : Formula α m n := not (exSet (not φ))
+@[expose] def allSet (φ : Formula α m (n + 1)) : Formula α m n := not (exSet (not φ))
 
 /-- Equality of positions, defined from the order. -/
-def eq (x y : Fin m) : Formula α m n := and (not (lt x y)) (not (lt y x))
+@[expose] def eq (x y : Fin m) : Formula α m n := and (not (lt x y)) (not (lt y x))
 
 /-- The conjunction of the formulas `φ i` for `i ∈ s`. -/
-noncomputable def iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) : Formula α m n :=
+@[expose] noncomputable def iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
+    Formula α m n :=
   (s.toList.map φ).foldr and top
 
 /-- The disjunction of the formulas `φ i` for `i ∈ s`. -/
-noncomputable def iSup {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) : Formula α m n :=
+@[expose] noncomputable def iSup {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
+    Formula α m n :=
   (s.toList.map φ).foldr or falsum
 
 /-- `x` is the first position: no position is below it. -/
-def first (x : Fin m) : Formula α m n := all (not (lt (Fin.last m) x.castSucc))
+@[expose] def first (x : Fin m) : Formula α m n := all (not (lt (Fin.last m) x.castSucc))
 
 /-- `x` is the last position: no position is above it. -/
-def last (x : Fin m) : Formula α m n := all (not (lt x.castSucc (Fin.last m)))
+@[expose] def last (x : Fin m) : Formula α m n := all (not (lt x.castSucc (Fin.last m)))
 
 /-- `y` is the successor of `x`: `x < y` and no position lies strictly between them. -/
-def succ (x y : Fin m) : Formula α m n :=
+@[expose] def succ (x y : Fin m) : Formula α m n :=
   and (lt x y) (all (not (and (lt x.castSucc (Fin.last m)) (lt (Fin.last m) y.castSucc))))
 
 /-- The first-order fragment: formulas without set quantifiers. -/

@@ -106,8 +106,8 @@ noncomputable def withRO (n : ℕ) {α : Type} (program : WordOracleComp RO α) 
 
 /-- The oracles of the adversary in a word ROM IND-CCA game with decapsulation program `decaps`:
 `G` and `H` are the game's random oracles, and decapsulation runs `decaps` against them, encoding
-its answer with `encOption encBits`. Decapsulation of the challenge ciphertext `cStar` is refused
-with the empty word. -/
+its answer with `encSilentOption encBits`. Decapsulation of the challenge ciphertext `cStar` is
+refused with the empty word. -/
 noncomputable def ccaWordOracle (n : ℕ)
     (decaps : List Bool → WordOracleComp RO (Option (List Bool))) (cStar : List Bool)
     (request : CCAOp × List Bool) :
@@ -117,7 +117,7 @@ noncomputable def ccaWordOracle (n : ℕ)
   | (.H, w) => P.roWordOracle keyLen n (.H, w)
   | (.decaps, c) =>
     if c = cStar then pure []
-    else encOption encBits <$> P.withRO keyLen n (decaps c)
+    else encSilentOption encBits <$> P.withRO keyLen n (decaps c)
 
 /-- **The word ROM IND-CCA experiment** of an FO KEM over `P` with key generation `keyGen` and
 decapsulation `decaps n pk dk`, at parameter `n` with challenge bit `b`

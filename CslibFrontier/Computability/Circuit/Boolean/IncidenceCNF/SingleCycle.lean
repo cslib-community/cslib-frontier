@@ -12,10 +12,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycleSplit
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The single-cycle predicate
@@ -260,44 +261,25 @@ private theorem eventually_overhead_lt {c δ γ : ℝ} (hc : 0 < c) (hγ : 0 < �
   have hδ : 0 < δ := by linarith
   set K := c ^ δ with hK
   have hK0 : 0 < K := rpow_pos_of_pos hc δ
-  have hl2 : 0 < log 2 := log_pos one_lt_two
-  -- `x ^ (2 γ) ≤ K / 3 · x ^ δ`
-  have h1 : ∀ᶠ m : ℕ in atTop, (m : ℝ) ^ (2 * γ) ≤ K / 3 * (m : ℝ) ^ δ := by
-    filter_upwards [eventually_mul_rpow_le_rpow hγδ (3 / K)] with m hm
-    calc (m : ℝ) ^ (2 * γ) = K / 3 * (3 / K * (m : ℝ) ^ (2 * γ)) := by field_simp
-      _ ≤ K / 3 * (m : ℝ) ^ δ := by gcongr
-  -- `log (5 (x + 1)²) ≤ log 20 + 2 log x ≤ K / 3 · log 2 · x ^ δ`
-  have h2 : ∀ᶠ x : ℝ in atTop, log (5 * (x + 1) ^ 2) ≤ K / 3 * log 2 * x ^ δ := by
-    have hε : 0 < K / 3 * log 2 / 4 := by positivity
-    filter_upwards [(isLittleO_log_rpow_atTop hδ).bound hε,
-      (tendsto_rpow_atTop hδ).eventually (eventually_ge_atTop (log 20 / (K / 3 * log 2 / 2))),
-      eventually_ge_atTop 1] with x hlog hbig hx1
-    have hx0 : 0 < x := by linarith
-    have hpow : 0 < x ^ δ := rpow_pos_of_pos hx0 δ
-    have h20 : log (5 * (x + 1) ^ 2) ≤ log 20 + 2 * log x := by
-      rw [show log 20 + 2 * log x = log (20 * x ^ 2) by
-        rw [log_mul (by norm_num) (by positivity), log_pow]; push_cast; ring]
-      exact log_le_log (by positivity) (by nlinarith)
-    rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (log_nonneg hx1),
-      abs_of_pos hpow] at hlog
-    have : log 20 ≤ K / 3 * log 2 / 2 * x ^ δ := by
-      rw [div_le_iff₀ (by positivity)] at hbig
-      linarith
-    nlinarith
-  filter_upwards [h1, tendsto_natCast_atTop_atTop.eventually h2, eventually_ge_atTop 1]
-    with m h1 h2 hm1
+  filter_upwards [eventually_mul_rpow_le_rpow hγδ (2 / K),
+    tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_le_rpow_rpow 21 2 one_lt_two (half_pos hK0) hδ),
+    eventually_ge_atTop 1] with m hm hpoly hm1
   set x : ℝ := (m : ℝ)
-  have hx0 : 0 < x := Nat.cast_pos.2 hm1
-  have hpos : 0 < 5 * (x + 1) ^ 2 := by positivity
-  rw [show 5 * (x + 1) ^ 2 = (2 : ℝ) ^ (logb 2 (5 * (x + 1) ^ 2)) from
-    (rpow_logb (by norm_num) (by norm_num) hpos).symm, ← rpow_add (by norm_num)]
-  refine rpow_lt_rpow_of_exponent_lt (by norm_num) ?_
-  rw [mul_rpow hc.le hx0.le, ← hK]
-  have hlogb : logb 2 (5 * (x + 1) ^ 2) ≤ K / 3 * x ^ δ := by
-    rw [logb, div_le_iff₀ hl2]
-    linarith
-  have : 0 < K / 3 * x ^ δ := by positivity
-  linarith
+  have hx0 : 0 < x := by cast_linarith
+  have h1 : x ^ (2 * γ) ≤ K / 2 * x ^ δ := by
+    rw [div_mul_eq_mul_div, div_le_iff₀ hK0] at hm; linarith
+  have h5 : 5 * (x + 1) ^ 2 < (2 : ℝ) ^ (K / 2 * x ^ δ) := by
+    rw [rpow_two] at hpoly
+    have : 5 * (x + 1) ^ 2 < 21 * x ^ 2 := by cast_nlinarith [sq_nonneg x]
+    exact this.trans_le hpoly
+  calc 5 * (x + 1) ^ 2 * (2 : ℝ) ^ (x ^ (2 * γ))
+      < (2 : ℝ) ^ (K / 2 * x ^ δ) * (2 : ℝ) ^ (x ^ (2 * γ)) :=
+        mul_lt_mul_of_pos_right h5 (rpow_pos_of_pos two_pos _)
+    _ = (2 : ℝ) ^ (K / 2 * x ^ δ + x ^ (2 * γ)) := (rpow_add two_pos _ _).symm
+    _ ≤ (2 : ℝ) ^ ((c * x) ^ δ) := by
+        refine rpow_le_rpow_of_exponent_le one_le_two ?_
+        rw [mul_rpow hc.le hx0.le, ← hK]; linarith
 
 /-- The Hamiltonian cycle sum of the empty matrix is `1`: the empty permutation is one cycle
 through all of the empty type. -/
@@ -435,9 +417,7 @@ theorem rpow_le_size_cycleFn_of_verifierProjection_of_smlBound {F : Type*} [Fiel
   have hx0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
   have hcx : 1 / (3 * (A₀ : ℝ)) * m ≤ ((n + n.choose 2 : ℕ) : ℝ) := by
     rw [div_mul_eq_mul_div, one_mul, div_le_iff₀ (by positivity)]
-    have : (m : ℝ) ≤ ((3 * A₀ * (n + n.choose 2) : ℕ) : ℝ) := by exact_mod_cast hN3.le
-    push_cast at this ⊢
-    linarith
+    cast_linarith [hN3.le]
   have hmm : ((m * m : ℕ) : ℝ) ^ γ = (m : ℝ) ^ (2 * γ) := by
     rw [Nat.cast_mul, Real.mul_rpow hx0 hx0, ← Real.rpow_add' hx0 (by linarith), two_mul]
   rw [hmm]

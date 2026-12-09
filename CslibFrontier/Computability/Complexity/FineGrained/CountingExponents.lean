@@ -15,18 +15,18 @@ import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.CountingTreeBound
 import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `#k-SAT` exponents, `#ETH`, and `#SETH`
@@ -253,25 +253,18 @@ theorem count_eq_modelCount (φ : CNF ℕ) : count φ = φ.modelCount := by
       simp [vs, bitsAssignment, BitVec.testBit_toNat, BitVec.getLsbD_ofBoolListLE,
         List.getD_eq_getElem?_getD, CNF.mem_distinctVars.mpr hv]
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_init : ComputableInPolyTime init encCNF encState := by
-  fun_prop [init]
+  polytime [init]
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_rounds : ComputableInPolyTime rounds encCNF encNat := by
-  fun_prop [rounds]
+  polytime [rounds]
 
-open ComputableInPolyTime in
 private theorem computableInPolyTime_step : ComputableInPolyTime step encState encState := by
   have heval : ComputableInPolyTime
-      (fun s : State => s.formula.eval (bitsAssignment s.varsList s.index))
-      encState encBool := by
-    have hpair : ComputableInPolyTime
-        (fun s : State => ((s.formula, s.varsList), s.index))
-        encState (encProd (encProd encCNF (encList encNat)) encNat) := by fun_prop
-    exact computableInPolyTime_eval_bitsAssignment.comp hpair
-  unfold step
-  fun_prop
+      (fun s : State => s.formula.eval (bitsAssignment s.varsList s.index)) encState encBool :=
+    computableInPolyTime_eval_bitsAssignment.comp (encIn := encState)
+      (g := fun s : State => ((s.formula, s.varsList), s.index)) (by polytime)
+  polytime [step]
 
 end BruteForceCount
 
@@ -310,26 +303,18 @@ theorem SharpSAT_computableInExpTime_one :
   have hcountO := (ha.inO.comp hit).of_enc_eq (g := SharpSAT) fun φ =>
     congrArg encNat (count_eq_modelCount φ).symm
   have hB_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) stateBound := by
-    have hn_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) CNF.numVars :=
-      PolyBounded.self.mono fun φ => φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
+    have hn (φ : CNF ℕ) : φ.numVars ≤ (encCNF φ).length :=
+      φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
     dsimp only [stateBound]
-    exact (((PolyBounded.const (2 * ci)).mul
-      ((PolyBounded.self.add (.const 1)).pow di_len)).add
-      ((PolyBounded.const 4).mul hn_poly)).add (.const 16)
+    growth_poly [hn]
   have hP_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (stateBound φ + 1) ^ da) :=
-    (((PolyBounded.self.add (.const 1)).pow dn).add
-      ((PolyBounded.self.add (.const 1)).pow di)).add ((hB_poly.add (.const 1)).pow da)
+        (stateBound φ + 1) ^ da) := by
+    growth_poly
   have hQ_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
       (fun φ => R φ + stateBound φ + ((encNat (rounds φ)).length + 1) ^ 2) := by
-    have hr_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
-        (fun φ => (encNat (rounds φ)).length) :=
-      PolyBounded.of_forall_le 2 1 fun φ => by
-        rw [rounds, φ.length_distinctVars, length_encNat_two_pow, pow_one]
-        have := φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
-        omega
-    exact (((hB_poly.add (.const 1)).pow ds).add hB_poly).add ((hr_poly.add (.const 1)).pow 2)
+    dsimp only [R]
+    growth_poly [computableInPolyTime_rounds]
   obtain ⟨c, e, hbound⟩ := exists_le_mul_two_pow_of_polyBounded hQ_poly hP_poly
     (μ := CNF.numVars) (T := fun φ => (((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
       (rounds φ + 1) * (R φ + stateBound φ + ((encNat (rounds φ)).length + 1) ^ 2)) +
@@ -525,11 +510,9 @@ theorem DecidableInSubexpTime.KSAT_length_of_ThreeSAT_length (k : ℕ)
     · simp only [List.all_eq_true, decide_eq_true_eq] at hw
       have hlen_eq : (toThreeSAT φ).length = (φ.map fun c => max 1 (c.length - 2)).sum := by
         rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF]
-      have hsum_le : (φ.map fun c => max 1 (c.length - 2)).sum ≤ φ.length * max 1 k := by
-        refine (List.sum_le_length_nsmul _ (max 1 k) fun n hn => ?_).trans (by simp)
-        obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hn
-        have := hw c hc
-        omega
+      have hsum_le : (φ.map fun c => max 1 (c.length - 2)).sum ≤ φ.length * max 1 k :=
+        List.sum_map_le_length_mul fun c hc =>
+          max_le_max_left 1 ((Nat.sub_le c.length 2).trans (hw c hc))
       rw [hlen_eq, Nat.mul_comm]
       omega
     · simp only [List.length_singleton]
@@ -586,11 +569,8 @@ theorem ComputableInExpTime.SharpKSAT_length_of_numVars {k : ℕ} {δ : ℝ} (h�
   obtain ⟨e', hite⟩ := h.ite_polyTime_of_le (computableInPolyTime_all_length_le k)
     (ComputableInPolyTime.const 0) (y := fun φ => k * δ * φ.length)
     (fun φ => mul_nonneg (mul_nonneg (Nat.cast_nonneg k) hδ) (Nat.cast_nonneg _)) fun φ hφ => by
-      have hn : (φ.numVars : ℝ) ≤ k * φ.length := by
-        exact_mod_cast CNF.numVars_le_mul_length
-          (by simpa only [List.all_eq_true, decide_eq_true_eq] using hφ)
-      change δ * φ.numVars ≤ k * δ * φ.length
-      nlinarith
+      cast_nlinarith [CNF.numVars_le_mul_length
+        (by simpa only [List.all_eq_true, decide_eq_true_eq] using hφ)]
   exact ⟨e', by simpa only [ite_all_length_le_SharpKSAT le_rfl] using hite⟩
 
 /-- Subexponential `#k-SAT` counting in `numVars` gives subexponential counting in `length`. -/
@@ -641,8 +621,7 @@ theorem exists_computableInExpTime_SharpKSAT_numVars_of_length (k : ℕ) {ε : �
     have h1 := one_le_two_rpow_mul_pow (L := (encCNF φ).length) (e := E)
       (by positivity : 0 ≤ (1 / (B : ℝ) + occBound K M * δ) * φ.numVars)
     have hC₀ := le_mul_of_one_le_right (Nat.cast_nonneg C₀ : (0 : ℝ) ≤ C₀) h1
-    push_cast
-    linarith
+    cast_linarith
   exact hrate.mono (by linarith)
 
 /-- Subexponential `#k-SAT` counting in clause count `length` gives subexponential counting in

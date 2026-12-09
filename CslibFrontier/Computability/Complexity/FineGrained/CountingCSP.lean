@@ -14,10 +14,8 @@ public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeM
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoint
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
 public import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exact subexponential counting and decision for bounded-arity Boolean `#CSP`
@@ -100,18 +98,6 @@ theorem computableInPolyTime_numVars [DecidableEq V] (encRel : Rel ↪ List Bool
   exact (CNF.computableInPolyTime_numVars encV).comp
     (computableInPolyTime_varCNF encRel encV)
 
-/-- Dense variable relabeling `CSP.denseRelabel` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_denseRelabel [DecidableEq V] (encRel : Rel ↪ List Bool)
-    (encV : V ↪ List Bool) :
-    ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encNat) := by
-  have hunary : ComputableInPolyTime (CSP.denseRelabel (Rel := Rel) (V := V))
-      (encCSP encRel encV) (encCSP encRel encUnary) := by
-    unfold CSP.denseRelabel CSP.relabel Constraint.relabel
-    fun_prop
-  exact (computableInPolyTime_unary_to_binary encRel).comp hunary
-
 /-- The executable arity and variable-range guard `CSP.validDeclaredCSP k` is computable in
 polynomial time. -/
 @[fun_prop]
@@ -119,14 +105,9 @@ theorem computableInPolyTime_validDeclaredCSP (encRel : Rel ↪ List Bool) (k : 
     ComputableInPolyTime
       (fun x : DeclaredCSP Rel => validDeclaredCSP k x.numVars x.formula)
       (encDeclaredCSP encRel) encBool := by
-  have hN : ComputableInPolyTime (fun x : DeclaredCSP Rel => x.numVars)
-      (encDeclaredCSP encRel) encNat := unary_to_binary.comp (by fun_prop)
-  have hvars : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel => x.formula.vars.all fun v => decide (v < x.numVars))
-      (encDeclaredCSP encRel) encBool :=
-    allWithInput ((computableInPolyTime_vars encRel encNat).comp (by fun_prop)) (by fun_prop)
-  unfold validDeclaredCSP
-  fun_prop
+  have _ : ComputableInPolyTime (fun x : DeclaredCSP Rel => x.numVars)
+      (encDeclaredCSP encRel) encNat := unary_to_binary.comp (by polytime)
+  polytime [validDeclaredCSP]
 
 /-- Every variable occurring in `F.denseRelabel` is strictly less than `F.numVars`. -/
 theorem mem_vars_denseRelabel_lt_numVars [DecidableEq V] (F : CSP Rel V)

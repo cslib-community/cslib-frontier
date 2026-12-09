@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.SumBounds
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -65,19 +67,7 @@ private theorem sweep_step_inSpace :
     ComputableInSpace (fun q : (Sweep × SweepState) × ℕ => q.1.1.step q.1.2 q.2)
       (encProd (encProd encSweep encSweepState) encNat) encSweepState
       fun q => (encProd (encProd encSweep encSweepState) encNat q).length := by
-  have hw := (fst (encProd encSweep encSweepState) encNat).fst'
-  have hs := (fst (encProd encSweep encSweepState) encNat).snd'
-  have hr := snd (encProd encSweep encSweepState) encNat
-  have hb := budget_natSucc (encSweep_digitTop_budget hw)
-  have hM := budget_natSucc (encSweep_top_budget hw)
-  have hd := budget_natMod (encSweepState_rest_budget hs) hb
-  exact encSweepState_mk_budget
-    (budget_snoc (encSweepState_reg_budget hs)
-      (budget_natMod (budget_natAdd hr (budget_natMul (encSweep_mask_budget hw) hd)) hM))
-    (budget_natMod (budget_natAdd (encSweepState_acc_budget hs)
-      (budget_natMul (budget_natAdd (budget_natMul (encSweep_norm_budget hw) hd)
-        (budget_natMul (encSweep_dot_budget hw) hr)) hd)) hM)
-    (budget_natDiv (encSweepState_rest_budget hs) hb)
+  space [Sweep.step]
 
 private theorem sweep_foldl_bounds (w : Sweep) (l : List ℕ) (s : SweepState) :
     (l.foldl w.step s).rest ≤ s.rest ∧
@@ -93,9 +83,7 @@ private theorem sweep_foldl_bounds (w : Sweep) (l : List ℕ) (s : SweepState) :
     refine ⟨h₁.trans (Nat.div_le_self _ _), h₂.trans ?_, h₃.trans ?_⟩
     · exact max_le ((hmod _).trans (le_max_right _ _)) (le_max_right _ _)
     · have hn := length_encNat_mono (hmod (r + w.mask * (s.rest % (w.digitTop + 1))))
-      simp only [Sweep.step, encList_append, List.length_append, encList_cons, encList_nil,
-        List.length_cons, length_delimit, List.length_nil, Nat.succ_mul]
-      omega
+      enc_len [Sweep.step, encList_append, Nat.succ_mul]
 
 private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → ℕ} {w : α → Sweep}
     {reg : α → List ℕ} {acc v : α → ℕ} (hw : ComputableInSpace w enc encSweep Bs)
@@ -105,7 +93,6 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
     ComputableInSpace (fun x => (w x).run (reg x) (acc x) (v x)) enc encSweepState Bs := by
   have hlist := budget_comp_linear (listTake encNat)
     (budget_prod hreg (encSweep_len_budget hw))
-  have hinit := encSweepState_mk_budget (budget_const (encB := encList encNat) []) hacc hv
   let B (x : α) : ℕ := 2 * (2 * ((w x).len * ((encNat (w x).top).length + 1))) +
     4 * ((encNat (acc x)).length + (encNat (w x).top).length) + 4 * (encNat (v x)).length + 20
   have hstate (x : α) (i : ℕ) (hi : i ≤ ((reg x).take (w x).len).length) :
@@ -123,16 +110,15 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
     simp only [encSweepState_apply, encSweepStateFields, length_encProd, B]
     simp only [encList_nil, List.length_nil, zero_add] at h₃
     nlinarith
-  have h := foldlWith hw hlist hinit sweep_step_inSpace
+  have h := foldlWith (init := fun x => ⟨[], acc x, v x⟩) (Si := Bs) hw hlist (by space)
+    sweep_step_inSpace (B := B)
     (Q := fun x => 4 * (encSweep (w x)).length + 2 * B x + (encList encNat (reg x)).length + 4)
-    (B := B)
     (fun x i hi => by
       have h₁ := hstate x i hi.le
       have h₂ := length_le_encList_of_mem encNat (List.getElem_mem hi)
       have h₃ := length_encList_take_le encNat (reg x) (w x).len
       dsimp only at h₂ ⊢
-      simp only [length_encProd]
-      omega)
+      enc_len)
     (fun x i hi => hstate x i hi)
   have hB : B ≼ Bs := by
     obtain ⟨c₁, h₁⟩ := hb
@@ -180,18 +166,7 @@ private theorem budget_sqDistSweep {top digitTop len : α → ℕ} {neg : Fin 64
     (hl : ComputableInSpace len enc encNat Bs) :
     ComputableInSpace (fun x => sqDistSweep (top x) (digitTop x) (len x) (neg (p x)) (q (p x)))
       enc encSweep Bs := by
-  have hc (c : Fin 64 → Bool) : ComputableInSpace (fun x => c (p x)) enc encBool Bs :=
-    budget_finite c hp
-  have hn (k : ℕ) : ComputableInSpace (fun _ : α => k) enc encNat Bs := budget_const k
-  have h2 := budget_natMul ht (hn 2)
-  refine (encSweep_mk_budget ht hd hl
-    (budget_ite (hc fun p => decide ((q p).val = 0)) (hn 1)
-      (budget_ite (hc fun p => decide ((q p).val = 2)) ht (hn 0)))
-    (budget_ite (hc fun p => decide ((q p).val < 2)) (budget_ite (hc neg) ht (hn 1)) (hn 0))
-    (budget_ite (hc fun p => decide ((q p).val = 1)) (budget_ite (hc neg) (hn 2) h2)
-      (budget_ite (hc fun p => decide ((q p).val = 3)) (budget_ite (hc neg) h2 (hn 2))
-        (hn 0)))).of_enc_eq fun x => ?_
-  simp only [sqDistSweep, decide_eq_true_eq]
+  space [sqDistSweep]
 
 private theorem budget_keyStep {l : α → ZMod 2}
     (hp : ComputableInSpace p enc (encFinite (Fin 64)) Bs)
@@ -199,21 +174,20 @@ private theorem budget_keyStep {l : α → ZMod 2}
     (hl : ComputableInSpace l enc (encFinite (ZMod 2)) Bs) :
     ComputableInSpace (fun x => VertexMemory.keyStep (p x) (m x, l x)) enc
       (encProd encVertexMemory (encFinite (ZMod 2))) Bs := by
-  have hc (c : Fin 64 → Bool) : ComputableInSpace (fun x => c (p x)) enc encBool Bs :=
-    budget_finite c hp
-  have hz := encVertexMemory_acc₂_budget hm
-  have ht := encVertexMemory_table_budget hm
-  have he := budget_getD ht hz
-  have hset := budget_set ht hz (budget_natSub (budget_const 1) he)
-  have hodd := budget_natMod he (budget_const (encB := encNat) 2)
+  have := budget_finite (encC := encBool)
+    (fun p : Fin 64 => decide ((vertexPhase p).key.val % 2 = 0)) hp
   have hl' := budget_finite (encC := encFinite (ZMod 2))
     (fun r : ZMod 2 × Bool => r.1 + if r.2 then 0 else 1)
-    (budget_prod hl (budget_natIsZero hodd))
-  have hm' := encVertexMemory_mk_budget (encVertexMemory_reg₁_budget hm)
-    (encVertexMemory_acc₁_budget hm) (encVertexMemory_reg₂_budget hm) hz hset
-  refine (budget_ite (hc fun p => decide (p.val % 16 = 0))
-    (budget_ite (hc fun p => decide ((vertexPhase p).key.val % 2 = 0)) (budget_prod hm' hl)
-      (budget_prod hm hl')) (budget_prod hm hl)).of_enc_eq fun x => ?_
+    (by space : ComputableInSpace (fun x =>
+      (l x, decide ((m x).table.getD (m x).acc₂ 0 % 2 = 0))) enc (encProd (encFinite (ZMod 2))
+      encBool) Bs)
+  refine (by space : ComputableInSpace (fun x =>
+      if (p x).val % 16 = 0 then
+        if decide ((vertexPhase (p x)).key.val % 2 = 0) then
+          ({ m x with table := (m x).table.set (m x).acc₂ (1 - (m x).table.getD (m x).acc₂ 0) },
+            l x)
+        else (m x, l x + if decide ((m x).table.getD (m x).acc₂ 0 % 2 = 0) then 0 else 1)
+      else (m x, l x)) enc (encProd encVertexMemory (encFinite (ZMod 2))) Bs).of_enc_eq fun x => ?_
   have hcast (k : ℕ) : (if decide (k % 2 = 0) = true then (0 : ZMod 2) else 1) = k := by
     rw [← ZMod.natCast_mod k 2]
     rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h]
@@ -225,19 +199,14 @@ private theorem budget_innerStep (hp : ComputableInSpace p enc (encFinite (Fin 6
     (hm : ComputableInSpace m enc encVertexMemory Bs)
     (hsize : (fun x => (w x).size) ≼ Bs) :
     ComputableInSpace (fun x => (m x).innerStep (w x) (p x)) enc encVertexMemory Bs := by
-  have hsweep := budget_sweep
+  have := budget_sweep
     (budget_sqDistSweep (neg := fun p => decide ((vertexPhase p).key.val % 2 = 1))
       (q := fun p => (vertexPhase p).inner) hp (encVertexWidths_top₂_budget hw)
       (encVertexWidths_digitTop₂_budget hw) (encVertexWidths_len₂_budget hw))
     (encVertexMemory_reg₂_budget hm) (encVertexMemory_acc₂_budget hm)
     (encVertexMemory_acc₁_budget hm)
-    (BigOLe.trans (.of_le fun x => by
-      simp only [sqDistSweep, VertexWidths.size]; omega) hsize)
-  refine (budget_ite (budget_finite (encC := encBool) (fun p : Fin 64 => decide (p.val % 4 = 0)) hp)
-    (encVertexMemory_mk_budget (encVertexMemory_reg₁_budget hm) (encVertexMemory_acc₁_budget hm)
-      (encSweepState_reg_budget hsweep) (encSweepState_acc_budget hsweep)
-      (encVertexMemory_table_budget hm)) hm).of_enc_eq fun x => ?_
-  simp only [VertexMemory.innerStep, VertexMemory.inner, decide_eq_true_eq]
+    (BigOLe.trans (.of_le fun x => by simp only [sqDistSweep, VertexWidths.size]; omega) hsize)
+  space [VertexMemory.innerStep, VertexMemory.inner]
 
 private theorem budget_outerStep {v : α → ℕ} (hp : ComputableInSpace p enc (encFinite (Fin 64)) Bs)
     (hv : ComputableInSpace v enc encNat Bs)
@@ -247,16 +216,13 @@ private theorem budget_outerStep {v : α → ℕ} (hp : ComputableInSpace p enc 
     ComputableInSpace (fun x => (m x).outer (w x)
       (decide ((vertexPhase (p x)).inner.val % 2 = 1)) (vertexPhase (p x)).outer (v x)) enc
       encVertexMemory Bs := by
-  have hsweep := budget_sweep
+  have := budget_sweep
     (budget_sqDistSweep (neg := fun p => decide ((vertexPhase p).inner.val % 2 = 1))
       (q := fun p => (vertexPhase p).outer) hp (encVertexWidths_top₁_budget hw)
       (encVertexWidths_digitTop₁_budget hw) (encVertexWidths_len₁_budget hw))
     (encVertexMemory_reg₁_budget hm) (encVertexMemory_acc₁_budget hm) hv
-    (BigOLe.trans (.of_le fun x => by
-      simp only [sqDistSweep, VertexWidths.size]; omega) hsize)
-  exact encVertexMemory_mk_budget (encSweepState_reg_budget hsweep)
-    (encSweepState_acc_budget hsweep) (encVertexMemory_reg₂_budget hm)
-    (encVertexMemory_acc₂_budget hm) (encVertexMemory_table_budget hm)
+    (BigOLe.trans (.of_le fun x => by simp only [sqDistSweep, VertexWidths.size]; omega) hsize)
+  space [VertexMemory.outer]
 
 private theorem budget_step {v : α → ℕ} {l : α → ZMod 2}
     (hp : ComputableInSpace p enc (encFinite (Fin 64)) Bs)
@@ -277,9 +243,8 @@ end Step
 private theorem length_encList_residues_le {k ℓ : ℕ} (R : Fin ℓ → ZMod (2 ^ k)) :
     (encList encNat (residues R)).length ≤ ℓ * (2 * k + 1) := by
   rw [length_encList]
-  refine (List.sum_le_length_nsmul _ (2 * k + 1) fun x hx => ?_).trans (by simp [residues])
-  simp only [residues, List.mem_map, List.mem_ofFn] at hx
-  obtain ⟨_, ⟨i, rfl⟩, rfl⟩ := hx
+  refine (List.sum_map_le_length_mul (c := 2 * k + 1) fun x hx => ?_).trans_eq (by simp [residues])
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
   have := Nat.size_le.2 (ZMod.val_lt (R i))
   rw [length_encNat_eq_size]
   omega
@@ -294,9 +259,9 @@ private theorem length_encVertexMemory_le {B n : ℕ} (T : VertexCatState B n) :
   have h₅ : (encList encNat (VertexMemory.ofState (B := B) (n := n) (T₁, T₂, W)).table).length ≤
       2 ^ innerAccBits B n * 3 := by
     rw [length_encList]
-    refine (List.sum_le_length_nsmul _ 3 fun x hx => ?_).trans (by simp [VertexMemory.ofState])
-    simp only [VertexMemory.ofState, List.mem_map, List.mem_ofFn] at hx
-    obtain ⟨_, ⟨i, rfl⟩, rfl⟩ := hx
+    refine (List.sum_map_le_length_mul (c := 3) fun x hx => ?_).trans_eq
+      (by simp [VertexMemory.ofState])
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
     have := Nat.size_le.2 ((ZMod.val_lt (W (i : ℕ))).trans_eq (pow_one 2).symm)
     rw [length_encNat_eq_size]
     omega
@@ -352,47 +317,43 @@ private theorem vertexWidths_inSpace (hB : ComputableInSpace B encA encNat S)
     (hn : ComputableInSpace n encA encNat S)
     (hS : (fun a => vertexCatBits (B a) (n a)) ≼ S) :
     ComputableInSpace (fun a => vertexWidths (B a) (n a)) encA encVertexWidths S := by
-  have hc (k : ℕ) : ComputableInSpace (fun _ : α => k) encA encNat S := budget_const k
   have hlog {f : α → ℕ} (hf : ComputableInSpace f encA encNat S) :
       ComputableInSpace (fun a => Nat.log 2 (f a)) encA encNat S :=
     (budget_natPred (budget_comp_linear natSize hf)).of_enc_eq fun a => by
       rcases eq_or_ne (f a) 0 with h | h
       · simp [h]
       · rw [Nat.size_eq_log_two_add_one h, Nat.add_sub_cancel]
-  have hceil {f g : α → ℕ} (hf : ComputableInSpace f encA encNat S)
-      (hg : ComputableInSpace g encA encNat S) :
-      ComputableInSpace (fun a => f a ⌈/⌉ g a) encA encNat S :=
-    (budget_natDiv (budget_natPred (budget_natAdd hf hg)) hg).of_enc_eq fun a => rfl
   have hmax {f : α → ℕ} (hf : ComputableInSpace f encA encNat S) :
       ComputableInSpace (fun a => max 1 (f a)) encA encNat S :=
-    (budget_ite (budget_natIsZero hf) (hc 1) hf).of_enc_eq fun a => by
-      by_cases h : f a = 0
-      · simp [h]
-      · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte]
-        congr 1
-        omega
-  have hsum {d q f : α → ℕ} (hq : ComputableInSpace q encA encNat S)
-      (hd : ComputableInSpace d encA encNat S) :
-      ComputableInSpace (fun a => 2 * q a + Nat.log 2 (d a) + 1) encA encNat S :=
-    budget_natSucc (budget_natAdd (budget_natMul (hc 2) hq) (hlog hd))
+    (by space : ComputableInSpace (fun a => if f a = 0 then 1 else f a) encA encNat S).of_enc_eq
+      fun a => congrArg encNat (by split_ifs <;> omega)
   have hq₁ : ComputableInSpace (fun a => outerChunkBits (B a)) encA encNat S := hmax (hlog hB)
-  have hd₁ : ComputableInSpace (fun a => outerDigits (B a) (n a)) encA encNat S := hceil hn hq₁
-  have hk₁ : ComputableInSpace (fun a => outerAccBits (B a) (n a)) encA encNat S :=
-    hsum (f := B) hq₁ hd₁
+  have hd₁ : ComputableInSpace (fun a => outerDigits (B a) (n a)) encA encNat S :=
+    (by space : ComputableInSpace (fun a => (n a + outerChunkBits (B a) - 1) / outerChunkBits (B a))
+      encA encNat S).of_enc_eq fun _ => rfl
+  have := hlog hd₁
+  have hk₁ : ComputableInSpace (fun a => outerAccBits (B a) (n a)) encA encNat S := by
+    space [outerAccBits]
   have hq₂ : ComputableInSpace (fun a => innerChunkBits (B a)) encA encNat S :=
-    hmax (budget_natDiv hq₁ (hc 2))
-  have hd₂ : ComputableInSpace (fun a => innerDigits (B a) (n a)) encA encNat S := hceil hk₁ hq₂
-  have hk₂ : ComputableInSpace (fun a => innerAccBits (B a) (n a)) encA encNat S :=
-    hsum (f := B) hq₂ hd₂
+    hmax (by space : ComputableInSpace (fun a => outerChunkBits (B a) / 2) encA encNat S)
+  have hd₂ : ComputableInSpace (fun a => innerDigits (B a) (n a)) encA encNat S :=
+    (by space : ComputableInSpace (fun a =>
+      (outerAccBits (B a) (n a) + innerChunkBits (B a) - 1) / innerChunkBits (B a))
+      encA encNat S).of_enc_eq fun _ => rfl
+  have := hlog hd₂
+  have hk₂ : ComputableInSpace (fun a => innerAccBits (B a) (n a)) encA encNat S := by
+    space [innerAccBits]
   have htop {f : α → ℕ} (hf : ComputableInSpace f encA encNat S)
       (hle : ∀ a, f a ≤ vertexCatBits (B a) (n a)) :
       ComputableInSpace (fun a => 2 ^ f a - 1) encA encNat S :=
     budget_natPred (budget_twoPow hf (BigOLe.trans (.of_le hle) hS))
   have hle₁ (a : α) := (le_vertexCatBits (B a) (n a)).1
   have hle₂ (a : α) := (le_vertexCatBits (B a) (n a)).2.1
-  exact encVertexWidths_mk_budget (htop hk₁ hle₁)
-    (htop hq₁ fun a => le_trans (by simp only [outerAccBits]; omega) (hle₁ a)) hd₁
-    (htop hk₂ hle₂) (htop hq₂ fun a => le_trans (by simp only [innerAccBits]; omega) (hle₂ a)) hd₂
+  have := htop hk₁ hle₁
+  have := htop hq₁ fun a => le_trans (by simp only [outerAccBits]; omega) (hle₁ a)
+  have := htop hk₂ hle₂
+  have := htop hq₂ fun a => le_trans (by simp only [innerAccBits]; omega) (hle₂ a)
+  space [vertexWidths]
 
 /-- The memory of zeros is computable within the space of the widths and of the memory. -/
 private theorem zeroMemory_inSpace (hB : ComputableInSpace B encA encNat S)
@@ -409,22 +370,20 @@ private theorem zeroMemory_inSpace (hB : ComputableInSpace B encA encNat S)
       induction k with
       | zero => rfl
       | succ k ih => rw [Function.iterate_succ_apply', ih, List.replicate_succ]
-    have hid : ComputableInSpace (fun l : List ℕ => l) (encList encNat) (encList encNat)
-        fun l => (encList encNat l).length := budget_id (.refl _)
     exact (budget_iterate (B := f) hf (budget_const (encB := encList encNat) [])
-      (budget_cons (budget_const 0) hid)
+      (by space : ComputableInSpace (fun l : List ℕ => 0 :: l) (encList encNat) (encList encNat) _)
       (fun a k hk => by rw [hiter]; simpa [length_encList] using hk)
       (BigOLe.trans (.of_le hle) hS)).of_enc_eq fun a => by rw [hiter]
-  have hz : ComputableInSpace (fun _ : α => 0) encA encNat S := budget_const 0
-  have htable := hrep (f := fun a => 2 ^ innerAccBits (B a) (n a))
-    ((budget_natSucc (encVertexWidths_top₂_budget hw)).of_enc_eq fun a => by
-      simp [vertexWidths, Nat.sub_add_cancel Nat.one_le_two_pow])
+  have := hrep (f := fun a => 2 ^ innerAccBits (B a) (n a))
+    ((by space : ComputableInSpace (fun a => (vertexWidths (B a) (n a)).top₂ + 1) encA encNat S
+      ).of_enc_eq fun a => by simp [vertexWidths, Nat.sub_add_cancel Nat.one_le_two_pow])
     fun a => (le_vertexCatBits (B a) (n a)).2.2.2.2.1
-  exact (encVertexMemory_mk_budget
-    (hrep (encVertexWidths_len₁_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.1) hz
-    (hrep (encVertexWidths_len₂_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.2.1) hz
-    htable).of_enc_eq fun a => by
-      simp [VertexMemory.ofState, vertexWidths, residues, ← List.ofFn_const]
+  have := hrep (encVertexWidths_len₁_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.1
+  have := hrep (encVertexWidths_len₂_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.2.1
+  exact (by space : ComputableInSpace (fun a => (⟨List.replicate (vertexWidths (B a) (n a)).len₁ 0,
+    0, List.replicate (vertexWidths (B a) (n a)).len₂ 0, 0,
+    List.replicate (2 ^ innerAccBits (B a) (n a)) 0⟩ : VertexMemory)) encA encVertexMemory S
+  ).of_enc_eq fun a => by simp [VertexMemory.ofState, vertexWidths, residues, ← List.ofFn_const]
 
 end Input
 
@@ -459,7 +418,7 @@ theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ �
     {Valid : α → κ → Prop} {k₀ : α → κ}
     (hn : ComputableInSpace n encA encNat S) (hnS : ∀ a, n a ≤ S a)
     (hk₀ : ComputableInSpace k₀ encA encK S)
-    (hleaf : ComputableInSpace leaf (encProd encK encA) (encOption encNat)
+    (hleaf : ComputableInSpace leaf (encProd encK encA) (encSilentOption encNat)
       fun q => (encK q.1).length + S q.2)
     (henter : ComputableInSpace enter (encProd (ExcursionRecursion.encEndpoint encK) encA) encK
       fun q => (ExcursionRecursion.encEndpoint encK q.1).length + S q.2)
@@ -523,7 +482,7 @@ theorem nestedVertexEq_inSpace {value : α → κ → ℕ} {height : α → κ �
       have hw' := budget_ofInput hw hctx hS'
       suffices hsize : (fun q : ((Fin 64 × ℕ) × VertexMemory × ZMod 2) × α =>
           (vertexWidths (n q.2) (n q.2)).size) ≼ Bs from
-        budget_step hreg.fst'.fst' hreg.fst'.snd' hw' hreg.snd'.fst' hreg.snd'.snd' hsize
+        budget_step (by space) (by space) hw' (by space) (by space) hsize
       obtain ⟨c₁, h₁⟩ := hw'.length_le
       refine ⟨c₁ + 2 * c, fun q => ?_⟩
       have h₂ := h₁ q

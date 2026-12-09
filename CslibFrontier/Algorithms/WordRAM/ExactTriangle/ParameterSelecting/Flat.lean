@@ -36,8 +36,9 @@ theorem entryProgram_fixed : (entryProgram.program Reg.result).length ≤ 434015
       ⟨entryHeader_fixed.2, program_not_readsWidth⟩) _⟩
   have h := program_fixed.1
   simp only [Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton, entryProgram, Code.size] at h ⊢
-  rw [entryHeader_fixed.1]
+    List.length_singleton, entryProgram, Program.Code.size] at h ⊢
+  have hheader := entryHeader_fixed.1
+  simp only [Code.size] at h hheader
   omega
 
 /-- Actual initialized execution at every admitted width, including zero vertices and the

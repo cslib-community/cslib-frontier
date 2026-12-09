@@ -560,6 +560,18 @@ theorem protocol_complete (x : (Fin (C.width 0) → Bool) → F) :
     (C.protocol x).Complete World.plain (fun D _ => D = C.output x) Accept 0 :=
   add_zero (0 : ℝ≥0∞) ▸ (C.outputStep_complete x).append (C.descend_complete x C.depth)
 
+omit [DecidableEq F] in
+/-- Sum of the algebraic soundness errors of the output check and all layer reductions. -/
+theorem outputError_add_sum_descendError :
+    (C.width C.depth : ℝ≥0∞) / Fintype.card F +
+      PerChallenge.sum _ (C.descendError (F := F) C.depth) =
+        ((C.width C.depth + ∑ i ∈ Finset.range C.depth, 5 * C.width i : ℕ) : ℝ≥0∞) /
+          Fintype.card F := by
+  rw [C.sum_descendError]
+  simp only [sumcheckVars, Nat.cast_add, Nat.cast_sum, Nat.cast_mul, Nat.cast_ofNat,
+    div_eq_mul_inv, add_mul, Finset.sum_mul]
+  exact congrArg (_ + ·) (Finset.sum_congr rfl fun _ _ => by ring)
+
 /-- **Soundness of GKR** [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015],
 [Thaler, §4.6][Thaler2022]: any prover convinces the verifier of a wrong output with probability
 at most `(width depth + ∑_{i < depth} 5 · width i) / |F|`. -/
@@ -567,12 +579,10 @@ theorem protocol_sound (x : (Fin (C.width 0) → Bool) → F) :
     (C.protocol x).verifier.Sound (oP := OracleSpec.empty) World.plain {C.output x} Set.univ
       ((C.width C.depth + ∑ i ∈ Finset.range C.depth, 5 * C.width i : ℕ) / Fintype.card F) := by
   have h := ((C.outputStep_rbrSound x).append (C.descend_rbrSound x C.depth)).sound
-  rw [PerChallenge.sum_append, sum_descendError] at h
+  rw [PerChallenge.sum_append] at h
   convert h using 1
   · rfl
-  · simp only [PerChallenge.sum, add_zero, sumcheckVars, Nat.cast_add, Nat.cast_sum, Nat.cast_mul,
-      Nat.cast_ofNat, div_eq_mul_inv, add_mul, Finset.sum_mul]
-    exact congrArg (_ + ·) (Finset.sum_congr rfl fun _ _ => by ring)
+  · simp only [PerChallenge.sum, add_zero, C.outputError_add_sum_descendError]
 
 end LayeredCircuit
 

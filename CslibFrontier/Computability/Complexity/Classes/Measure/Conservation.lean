@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 
 /-!
@@ -158,13 +159,9 @@ theorem le_diagStep {d : List Bool → ℝ} (hd : IsMartingale d)
   unfold diagStep
   by_cases hlt : dhat (w.length + 2, w ++ [true]) < dhat (w.length + 2, w ++ [false])
   · rw [decide_eq_true hlt]
-    have : (dhat (w.length + 2, w ++ [true]) : ℝ) < dhat (w.length + 2, w ++ [false]) := by
-      exact_mod_cast hlt
-    linarith
+    cast_linarith
   · rw [decide_eq_false hlt]
-    have : (dhat (w.length + 2, w ++ [false]) : ℝ) ≤ dhat (w.length + 2, w ++ [true]) := by
-      exact_mod_cast Nat.le_of_not_lt hlt
-    linarith
+    cast_linarith [Nat.le_of_not_lt hlt]
 
 /-- **A martingale stays below `d z + 1` along the diagonal sequence against its approximation.**
 -/

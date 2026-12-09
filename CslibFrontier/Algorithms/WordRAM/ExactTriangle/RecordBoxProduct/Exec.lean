@@ -31,14 +31,16 @@ open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
 
 /-- Conservative per-record instruction upper bound, expressed in terms of
 `CallableBoxProduct.timeBound` and linear staging terms. -/
-@[expose] def timeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
+@[expose, local wram_arith] def timeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
   CallableBoxProduct.timeBound m (m / 9) qs + 8 * m + 14 * (n * D m) + 14 * qs.length + 87
 
 /-- Per-record gather allowance covering scalar preparation (`prepare`), four pointer deliveries,
 `PointerBoxProduct.program`, and copying the returned physical pointer; bounded above by
 `timeBound`. -/
-@[expose] def gatherTimeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
+@[expose, local wram_arith] def gatherTimeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
   PointerBoxProduct.timeBound m (m / 9) qs + 8 * m + 69
+
+attribute [local wram_arith] PointerBoxProduct.gatherTime QueriedProduct.inputEnd
 
 /-- Exact ledger relating `timeBound` plus `PointerBoxProduct.gatherTime` and three pointer-delivery
 steps to `gatherTimeBound` plus the `RecordProduct.prepare` array-copy term and the translated
@@ -47,17 +49,13 @@ theorem gatherTimeBound_ledger {m n : ℕ} (qs : List (Fin n × Fin n)) :
     timeBound (m := m) qs + PointerBoxProduct.gatherTime (n * D m) qs.length + 3 =
       gatherTimeBound (m := m) qs + (14 * (n * D m) + 14 * qs.length + 21) +
         3 * (7 * QueriedProduct.inputEnd m n qs.length + 10) := by
-  have h := PointerBoxProduct.timeBound_ledger m (m / 9) qs
-  unfold timeBound gatherTimeBound
-  omega
+  wram_omega [PointerBoxProduct.timeBound_ledger m (m / 9) qs]
 
 /-- `gatherTimeBound` is at most the conservative `timeBound` envelope. This compares proved upper
 bounds, and does not measure the difference of execution times. -/
 theorem gatherTimeBound_le_timeBound {m n : ℕ} (qs : List (Fin n × Fin n)) :
     gatherTimeBound (m := m) qs ≤ timeBound (m := m) qs := by
-  have h := gatherTimeBound_ledger (m := m) qs
-  unfold PointerBoxProduct.gatherTime QueriedProduct.inputEnd at h
-  omega
+  wram_omega [gatherTimeBound_ledger (m := m) qs]
 
 /-- Actual record-to-product execution, with only original input/readback premises and no
 solver/run/time oracle. The final initialized client derives these premises from the producer. -/
@@ -95,22 +93,19 @@ theorem exec {W b m n i out rho piece s t q : ℕ}
   obtain ⟨y, hy, yr, yv, yf, yg⟩ := exec_invoke X Y qs a ab as aright aq ahead athreshold
     hsb htb hqb
     (fun j hj => (hread _ (by omega)).trans <| (hleft j hj).trans
-      (word _ (by omega) (by unfold QueriedProduct.inputEnd; omega)))
+      (word _ (by omega) (by wram_omega)))
     (fun j hj => (hread _ (by omega)).trans <| (hright j hj).trans
-      (word _ (by omega) (by unfold QueriedProduct.inputEnd; omega)))
+      (word _ (by omega) (by wram_omega)))
     (fun j hj => (hread _ (by omega)).trans <| (hqueries j hj).trans
-      (word _ (by omega) (by unfold QueriedProduct.inputEnd; omega)))
+      (word _ (by omega) (by wram_omega)))
     hX hY (Nat.div_le_self _ _) hN hfit
-  have hI : 5 ≤ QueriedProduct.inputEnd m n qs.length := by
-    unfold QueriedProduct.inputEnd; omega
+  have hI : 5 ≤ QueriedProduct.inputEnd m n qs.length := by wram_omega
   have hIwindow : QueriedProduct.inputEnd m n qs.length + 1 <
-      CallableProduct.windowSize n qs.length := by
-    unfold QueriedProduct.inputEnd
-    omega
+      CallableProduct.windowSize n qs.length := by wram_omega
   refine ⟨y, (ha.seq hy).mono ?_, yr, yv, fun j hj => (yf j hj).trans (af j (by omega)),
     fun j hj => ?_⟩
   · exact (show 8 * m + 64 + (PointerBoxProduct.timeBound m (m / 9) qs + 5) ≤
-        gatherTimeBound (m := m) qs by unfold gatherTimeBound; omega).trans
+        gatherTimeBound (m := m) qs by wram_omega).trans
       (gatherTimeBound_le_timeBound qs)
   · have hne : j ≠ Reg.result := by intro h; subst j; simp [Reg.result] at hj
     exact (yg j (by omega) hne).trans (ar j hj)

@@ -14,17 +14,17 @@ public import Mathlib.Data.List.Basic
 # Erasing duplicates by a comparison
 
 `List.eraseDupsBy r l` keeps, in order, each entry of `l` that `r` relates to no entry kept
-before it. This file supplies the lemmas that core Lean lacks: the result is a sublist of `l`
-(`List.eraseDupsBy_sublist`), no kept entry is related to an earlier one
-(`List.pairwise_eraseDupsBy`), and every entry of `l` is related to some kept entry or is one
-(`List.exists_mem_eraseDupsBy`). The function is also a left fold that appends an entry
-when no kept entry is related to it (`List.eraseDupsBy_eq_foldl`), which lets fold rules
+before it. Batteries proves that the result is a sublist of `l` (`List.eraseDupsBy_sublist`).
+This file supplies the lemmas that core Lean and Batteries lack: no kept entry is related to an
+earlier one (`List.pairwise_eraseDupsBy`), and every entry of `l` is related to some kept entry
+or is one (`List.exists_mem_eraseDupsBy`). The function is also a left fold that appends an
+entry when no kept entry is related to it (`List.eraseDupsBy_eq_foldl`), which lets fold rules
 certify it.
 
 ## Main results
 
 * `List.eraseDupsBy_eq_foldl`: `eraseDupsBy` as a left fold.
-* `List.eraseDupsBy_sublist`, `List.pairwise_eraseDupsBy`, `List.exists_mem_eraseDupsBy`.
+* `List.pairwise_eraseDupsBy`, `List.exists_mem_eraseDupsBy`.
 * `List.nodup_map_eraseDupsBy`: erasing duplicates by equal labels keeps distinct labels.
 * `List.nodup_eraseDupsBy_eq`, `List.mem_eraseDupsBy_eq`: erasing duplicates by equality keeps
   one copy of each entry.
@@ -50,16 +50,6 @@ theorem eraseDupsBy_eq_foldl (l : List α) :
     l.eraseDupsBy r = l.foldl (fun kept a => if kept.any (r a) then kept else kept ++ [a]) [] :=
   eraseDupsBy_loop_eq_foldl l []
 
-/-- `eraseDupsBy` keeps a sublist. -/
-theorem eraseDupsBy_sublist : ∀ l : List α, (l.eraseDupsBy r).Sublist l
-  | [] => by simp
-  | a :: as => by
-    have : (as.filter fun b => r b a = false).length < as.length + 1 :=
-      Nat.lt_add_one_of_le (length_filter_le _ as)
-    rw [eraseDupsBy_cons]
-    exact ((eraseDupsBy_sublist _).trans (filter_sublist ..)).cons_cons a
-termination_by l => l.length
-
 /-- No entry kept by `eraseDupsBy` is related to an earlier kept entry. -/
 theorem pairwise_eraseDupsBy : ∀ l : List α,
     (l.eraseDupsBy r).Pairwise fun a b => r b a = false
@@ -69,7 +59,7 @@ theorem pairwise_eraseDupsBy : ∀ l : List α,
       Nat.lt_add_one_of_le (length_filter_le _ as)
     rw [eraseDupsBy_cons]
     refine pairwise_cons.2 ⟨fun b hb => ?_, pairwise_eraseDupsBy _⟩
-    simpa using (mem_filter.1 ((eraseDupsBy_sublist _).subset hb)).2
+    simpa using (mem_filter.1 (eraseDupsBy_sublist.subset hb)).2
 termination_by l => l.length
 
 /-- Every entry of `l` is kept by `eraseDupsBy`, or related to a kept entry. -/
@@ -105,7 +95,7 @@ theorem nodup_eraseDupsBy_eq (l : List α) : (l.eraseDupsBy fun a b => decide (a
 /-- Erasing duplicates by equality keeps every entry. -/
 theorem mem_eraseDupsBy_eq {l : List α} {a : α} :
     a ∈ l.eraseDupsBy (fun a b => decide (a = b)) ↔ a ∈ l := by
-  refine ⟨fun h => (eraseDupsBy_sublist l).subset h, fun h => ?_⟩
+  refine ⟨fun h => eraseDupsBy_sublist.subset h, fun h => ?_⟩
   obtain ⟨b, hb, rfl | hab⟩ := exists_mem_eraseDupsBy (r := fun a b => decide (a = b)) h
   · exact hb
   · rwa [of_decide_eq_true hab]

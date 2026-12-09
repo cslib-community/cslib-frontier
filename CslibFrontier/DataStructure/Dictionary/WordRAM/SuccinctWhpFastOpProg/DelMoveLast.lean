@@ -14,6 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelM
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveLiveOm
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveReb
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Fast Deletion Substep 2 (`fastDeleteMoveLastGenProg`)
@@ -49,6 +50,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- `WhpCoreParams`-only write phase of `fastDeleteMoveLastGenProg` once `info` has been read. -/
 @[irreducible] private def delMoveApplyCoreGenProg :
@@ -145,10 +148,6 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     dsimp [st_last, fs1, fastDeleteRemove]; omega
   have hrk_u_lt : fpReducedKey c U n_max θ.2 u < 2 ^ (cTabWhp c * bCharWhp n_max) :=
     fpReducedKey_lt c U n_max θ.2 u
-  have hfp_lt (salt : ℕ) : fpOfSalt c U n_max θ.2 salt u < 2 ^ fpBitsWhp n_max := by
-    unfold fpOfSalt
-    split_ifs with hs
-    exacts [fpHash_lt c U n_max θ.2 ⟨_, hs⟩ u, Nat.two_pow_pos _]
   refine ⟨hll_tl,
     fun k hk => (hv.backPtr_valid b hb k (by omega)).1,
     fun i _ => (hv.qv_global i).1,
@@ -176,7 +175,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
       fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_lr, ite_update_apply_of_ne hne_lo, ite_update_apply_self]
     split_ifs
-    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (hfp_lt _)⟩, ⟨lm, hv_l⟩]
+    exacts [⟨_, hv_l.delete_spec hv.hth hlic_le (fpOfSalt_lt θ.2 _ u)⟩, ⟨lm, hv_l⟩]
   · -- `overmarsSlice` in `fs1`
     obtain ⟨hins_om, om, hv_om⟩ := hom_fn ha1
     refine ⟨hins_om, ?_⟩
@@ -186,7 +185,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
       fastDeleteRebuildSlice]
     rw [ite_update_apply_of_ne hne_or, ite_update_apply_self, ite_update_apply_of_ne hne_lo.symm]
     split_ifs
-    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (hfp_lt _)⟩, ⟨om, hv_om⟩]
+    exacts [⟨_, hv_om.delete_spec hv.hth hins_om.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨om, hv_om⟩]
   · -- `rebSlice` in `fs1`
     obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn hrbt
     refine ⟨(of_decide_eq_true hrbt).2.2.2.1, hins_r, ?_⟩
@@ -196,7 +195,7 @@ private theorem fs1_moveLast_invs {c U V n_max b loc_del loc_last : ℕ}
     rw [ite_update_apply_self, ite_update_apply_of_ne hne_or.symm,
       ite_update_apply_of_ne hne_lr.symm]
     split_ifs
-    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (hfp_lt _)⟩, ⟨rm, hv_r⟩]
+    exacts [⟨_, hv_r.delete_spec hv.hth hins_r.le (fpOfSalt_lt θ.2 _ u)⟩, ⟨rm, hv_r⟩]
 
 private theorem reb_valid_after_moveSlices {c n_max b loc_del loc_last fp : ℕ}
     {fs1 : FastState} (buf' : ℕ → BufTrie) {P : Prop}
@@ -445,21 +444,17 @@ theorem fastDeleteMoveLastGenProg_fastStep {c U V w n_max base b loc_del loc_las
   obtain ⟨hmc_c, hvp_c, hstep_c⟩ :=
     delCopySlotGenProg_fastStep henv hb hlt hll_tl (by exact hbp1) (by exact hq1 _ hps_lt1)
       (by exact hv1_lt) hst_lt hstep_r.2.1 hstep_r.2.2.1 (s := sr)
-  unfold fastDeleteMoveLastGenProg
+  unfold fastDeleteMoveLastGenProg delMoveApplyCoreGenProg
   dsimp only
   rw [hwp1]
   refine ⟨?_, ?_, ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hri_st, hri_res,
-      delMoveApplyCoreGenProg]
-    dsimp only [sb, slo, sr, cp, fs1, fs1b, st_last, rKey_last, fp_live_last, fp_cand_last,
-      rebAct, rebActiveB] at hri_mc hmc_b hmc_lo hmc_r hmc_c ⊢
-    omega
-  · refine validProg_bind hri_vp ?_
-    rw [hri_st, hri_res]
-    unfold delMoveApplyCoreGenProg
-    exact validProg_bind hvp_b (validProg_bind hvp_lo (validProg_bind hvp_r hvp_c))
+  · dsimp only [sb, slo, sr, cp, fs1, fs1b, st_last, rKey_last, fp_live_last, fp_cand_last,
+      rebAct, rebActiveB] at hri_mc hmc_b hmc_lo hmc_r hmc_c
+    prog_cost [hri_st, hri_res, cp, fs1, fs1b, st_last, rKey_last, fp_live_last, fp_cand_last,
+      rebAct, rebActiveB]
+  · valid_prog [hri_vp, hvp_b, hvp_lo, hvp_r, hvp_c] with [hri_st, hri_res]
   · rw [clientState_bind, hri_st, hri_res]
-    unfold delMoveApplyCoreGenProg fastDeleteMoveLast
+    unfold fastDeleteMoveLast
     dsimp only
     rw [clientState_bind, clientState_bind, clientState_bind]
     exact ((hstep_b.trans hstep_lo).trans hstep_r).trans hstep_c

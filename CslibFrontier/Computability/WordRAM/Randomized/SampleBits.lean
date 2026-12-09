@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.UpdateSimp
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
@@ -160,15 +161,14 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
     generalize hj : x.regs cnt = j at hd hbits ⊢
     have hjn : j < n := by omega
     have hc : (Cond.lt cnt nReg).Holds x := by simp [Cond.holds_lt, hn, hj]; omega
-    have : Fits w (base + j) := hw_end.of_le (by omega)
-    have : Fits w (j + 1) := hw_end.of_le (by omega)
     let Y (b : ℕ) : Data r :=
       (((x.set val b).set addr (base + j)).write (base + j) b).set cnt (j + 1)
     have hrest : ∀ b : Fin (x.regs one + 1),
         ExecWithin w (ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one])
           (x.set val b.val) (Y b.val) 3 := fun b =>
       WP.execWithin (c := ram[addr ← baseReg + cnt; *addr ← val; cnt ← cnt + one]) (by
-        wram_exec [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v, hbReg, hj, ho]; rfl)
+        wram_exec * [hb_v, hc_v, hv_a, hc_a, hone_a, hone_v]
+        rfl)
     have hbody := ExecRandLaw.rand_seq (w := w) (f := fun y => bitsAt y.mem base n)
       (P := fun y => ∃ b ≤ 1, y = Y b) (y := fun b => Y b.val)
       (by rw [ho]; exact hw1) hrest
@@ -184,9 +184,7 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
       subst hy
       have hYc : (Y b).regs cnt = j + 1 := by simp [Y, Data.set_regs]
       have hYreg : ∀ i : Fin r, i ≠ cnt → i ≠ val → i ≠ addr → (Y b).regs i = x.regs i :=
-        fun i hic hiv hia => by
-          simp [Y, Data.set_regs, Data.write_regs, Function.update_of_ne hic,
-            Function.update_of_ne hiv, Function.update_of_ne hia]
+        fun i hic hiv hia => by update_simp [Y]
       have h := sampleBitsLoop_law hnd hw1 hw_end d (Y b)
         ((hYreg one hone_c hone_v hone_a).trans ho)
         ((hYreg baseReg hb_c hb_v hb_a).trans hbReg)
@@ -200,9 +198,7 @@ private theorem sampleBitsLoop_law {w base n : ℕ}
       rw [hYc] at h
       exact h.mono (fun z ⟨hzb, hzm, hzr⟩ =>
         ⟨hzb,
-         fun a ha => (hzm a ha).trans (by
-           have hne : a ≠ base + j := by omega
-           simp [Y, Data.set_mem, Data.write_mem, Function.update_of_ne hne]),
+         fun a ha => (hzm a ha).trans (by update_simp [Y]),
          fun i hic hiv hia => (hzr i hic hiv hia).trans (hYreg i hic hiv hia)⟩) le_rfl le_rfl)
     refine (hlaw.congr_law ?_).mono (fun _ h => h) (by omega) (by omega)
     rw [ho, PMF.bind_map]
@@ -273,11 +269,11 @@ theorem sampleBits_law {w base n : ℕ}
 /-- Syntactic check that every `rand` instruction in `c` reads register `s`. -/
 @[expose]
 def Code.usesRandSrc (s : Fin r) : Code B r → Bool
-  | .op _ => true
+  | .skip | .op _ => true
   | .rand _ src => src == s
   | .seq c₁ c₂ => c₁.usesRandSrc s && c₂.usesRandSrc s
   | .branch _ pos neg => pos.usesRandSrc s && neg.usesRandSrc s
-  | .loop _ body => body.usesRandSrc s
+  | .loop _ body | .loopUntil _ body => body.usesRandSrc s
 
 @[simp]
 theorem usesRandSrc_sampleBits {zero one baseReg nReg cnt val addr s : Fin r} :
@@ -291,7 +287,7 @@ theorem ExecRand.queriesSatisfy_eq_of_usesRandSrc {w u : ℕ} {s : Fin r} {c : C
     (hs : x.regs s = u) (hp : c.Preserves s) (hu : c.usesRandSrc s = true) :
     Cslib.OracleComp.QueriesSatisfy (· = u) m := by
   induction h with
-  | @op _ x' y' _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
+  | skip | op _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
   | @rand dst src x' _ =>
     obtain rfl := beq_iff_eq.mp hu
     simpa only [Cslib.OracleComp.QueriesSatisfy, ProbComp.unifFin, Nat.add_zero] using
@@ -309,8 +305,8 @@ theorem ExecRand.queriesSatisfy_eq_of_usesRandSrc {w u : ℕ} {s : Fin r} {c : C
     exact (Cslib.OracleComp.isCostBounded_map_iff _ _ 0).mpr (ih hs hp.1 (Bool.and_elim_left hu))
   | branch_neg _ _ ih =>
     exact (Cslib.OracleComp.isCostBounded_map_iff _ _ 0).mpr (ih hs hp.2 (Bool.and_elim_right hu))
-  | loop_exit _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
-  | @loop_iter _ _ _ _ _ _ hb _ ihb ihl =>
+  | loop_exit _ | loopUntil_exit _ => exact Cslib.OracleComp.QueriesSatisfy.pure _
+  | @loop_iter _ _ _ _ _ _ hb _ ihb ihl | @loopUntil_iter _ _ _ _ _ _ hb _ ihb ihl =>
     simpa only [Cslib.OracleComp.QueriesSatisfy, Nat.add_zero] using
       Cslib.OracleComp.IsCostBounded.bind_on_support (ihb hs hp hu) fun z hz =>
         Cslib.OracleComp.IsCostBounded.bind_on_support

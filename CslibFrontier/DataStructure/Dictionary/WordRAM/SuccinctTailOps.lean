@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
@@ -100,16 +101,13 @@ def gmRemoveTail (n_max : ℕ) (gm : ℕ → ℕ) (b : ℕ) : ℕ → ℕ :=
 /-- Quotient and remainder of a flat two-dimensional index `b * c + r` when `r < c`. -/
 theorem mul_add_div_mod_of_lt {b c r : ℕ} (hr : r < c) :
     (b * c + r) / c = b ∧ (b * c + r) % c = r :=
-  ⟨by rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hr, Nat.add_zero],
-    by rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hr]⟩
+  ⟨by stride_omega, by stride_omega⟩
 
 theorem flat_descriptor_inj {n_max b₁ r₁ b₂ r₂ : ℕ}
     (hr₁ : r₁ < tailCapPerBucket n_max) (hr₂ : r₂ < tailCapPerBucket n_max)
     (heq : b₁ * tailCapPerBucket n_max + r₁ = b₂ * tailCapPerBucket n_max + r₂) :
-    b₁ = b₂ ∧ r₁ = r₂ := by
-  have h1 := mul_add_div_mod_of_lt (b := b₁) hr₁
-  have h2 := mul_add_div_mod_of_lt (b := b₂) hr₂
-  exact ⟨by rw [← h1.1, heq, h2.1], by rw [← h1.2, heq, h2.2]⟩
+    b₁ = b₂ ∧ r₁ = r₂ :=
+  ⟨by stride_omega, by stride_omega⟩
 
 /-- The four-cell `GlobalMeta` write shared by `gmAppendTail` and `gmRemoveTail`: point descriptor
 `d` at physical tail `t`, record `d` as the owner of `t`, set bucket `b`'s tail count to `r` and the
@@ -512,10 +510,8 @@ theorem ntails_lt_maxTailItems_of_r_lt {n_max : ℕ} {gm : ℕ → ℕ} {b : ℕ
     refine Finset.mem_erase.mpr ⟨fun heq => (htail.owner_valid t ht).2.1.ne ?_,
       Finset.mem_range.mpr (htail.owner_lt_maxTailItems ht)⟩
     rw [heq, (mul_add_div_mod_of_lt hr_lt).1, (mul_add_div_mod_of_lt hr_lt).2]
-  have hcard := Finset.card_le_card hsub
-  rw [Finset.card_image_of_injOn hinj, Finset.card_range,
-    Finset.card_erase_of_mem (Finset.mem_range.mpr hd_new_lt), Finset.card_range] at hcard
-  omega
+  finset_card [Finset.card_image_of_injOn hinj, Finset.card_range (gm 1),
+    Finset.card_range (maxTailItems n_max), (Finset.mem_range.mpr hd_new_lt : d_new ∈ _)]
 
 /-- Parameter-free `Memory.Prog` operation appending one tail item to bucket `b = dictReadIdx d`
 at `base = dictReadBase d`. -/
@@ -649,7 +645,7 @@ def AppendTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.
 
 /-- Bounds for the reads and writes of `appendTailItemProg`, stated on the results of its reads;
 shared by `realizes_appendTailItemGen` and `validProg_appendTailItem`. -/
-private theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 1) ∧
@@ -866,7 +862,7 @@ def RemoveLastTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Mem
 
 /-- Bounds for the reads and writes of `removeLastTailItemProg`, stated on the results of its
 reads; shared by `realizes_removeLastTailItemGen` and `validProg_removeLastTailItem`. -/
-private theorem removeLastTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ}
+theorem removeLastTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ}
     {s : Memory.State}
     (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))

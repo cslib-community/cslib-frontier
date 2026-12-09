@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Computability.Communication.Amplification
 import CslibFrontier.Foundations.Combinatorics.PowersetTail
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -387,18 +388,8 @@ private theorem sum_sum_ite_mul_ite (A B : Finset (Finset U)) (p : Partition U �
     ∑ x ∈ A, ∑ y ∈ B, (∑ T ∈ parts U m,
         (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0)) / D =
       (∑ T ∈ parts U m, (#{x ∈ A | p T x} : ℝ) * #{y ∈ B | q T y}) / D := by
-  simp only [← sum_div]
-  congr 1
-  calc ∑ x ∈ A, ∑ y ∈ B, ∑ T ∈ parts U m,
-        (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0)
-      = ∑ x ∈ A, ∑ T ∈ parts U m, ∑ y ∈ B,
-          (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0) :=
-        sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ T ∈ parts U m, ∑ x ∈ A, ∑ y ∈ B,
-          (if p T x then (1 : ℝ) else 0) * (if q T y then 1 else 0) := sum_comm
-    _ = _ := by
-        refine sum_congr rfl fun T _ => ?_
-        rw [← sum_mul_sum, sum_boole, sum_boole]
+  simp only [← sum_boole]
+  sum_ring
 
 /-- The weight of the disjoint pairs in a rectangle. -/
 private theorem sum_sum_ite_hardWeight (A B : Finset (Finset U)) :
@@ -526,10 +517,10 @@ section LowerBounds
 
 variable [Fintype U] {m : ℕ}
 
-/-- The arithmetic behind the lower bound: `(32 / 27) ^ 5 ≥ 2`, so
-`13 * 32 ^ r ≤ 576 * 2 ^ c * 27 ^ r` forces `r / 5 < c + 6`. -/
-private theorem le_of_mul_pow_le {r c : ℕ} (h : 13 * 32 ^ r ≤ 576 * 2 ^ c * 27 ^ r) :
-    r ≤ 5 * c + 29 := by
+/-- Since `(32 / 27) ^ 5 ≥ 2`, an inequality `a * 32 ^ r ≤ b * 2 ^ c * 27 ^ r` with
+`b < a * 2 ^ d` forces `r ≤ 5 * (c + d) - 1`. -/
+theorem Disjointness.le_of_mul_pow_le {a b d r c : ℕ} (hb : b < a * 2 ^ d)
+    (h : a * 32 ^ r ≤ b * 2 ^ c * 27 ^ r) : r ≤ 5 * (c + d) - 1 := by
   set q := r / 5
   set t := r % 5
   have hr : r = 5 * q + t := (Nat.div_add_mod r 5).symm
@@ -537,17 +528,19 @@ private theorem le_of_mul_pow_le {r c : ℕ} (h : 13 * 32 ^ r ≤ 576 * 2 ^ c * 
     rw [pow_mul, pow_mul, ← mul_pow]
     exact Nat.pow_le_pow_left (by norm_num) q
   have h2 : 27 ^ t ≤ 32 ^ t := Nat.pow_le_pow_left (by norm_num) t
-  have h3 : 13 * 2 ^ q * 27 ^ r ≤ 576 * 2 ^ c * 27 ^ r :=
-    calc 13 * 2 ^ q * 27 ^ r = 13 * (2 ^ q * 27 ^ (5 * q)) * 27 ^ t := by rw [hr, pow_add]; ring
-      _ ≤ 13 * 32 ^ (5 * q) * 32 ^ t := by gcongr
-      _ = 13 * 32 ^ r := by rw [hr, pow_add]; ring
-      _ ≤ 576 * 2 ^ c * 27 ^ r := h
-  have h4 : 13 * 2 ^ q ≤ 576 * 2 ^ c := Nat.le_of_mul_le_mul_right h3 (by positivity)
-  have h5 : q < c + 6 := by
+  have h3 : a * 2 ^ q * 27 ^ r ≤ b * 2 ^ c * 27 ^ r :=
+    calc a * 2 ^ q * 27 ^ r = a * (2 ^ q * 27 ^ (5 * q)) * 27 ^ t := by rw [hr, pow_add]; ring
+      _ ≤ a * 32 ^ (5 * q) * 32 ^ t := by gcongr
+      _ = a * 32 ^ r := by rw [hr, pow_add]; ring
+      _ ≤ b * 2 ^ c * 27 ^ r := h
+  have h4 : a * 2 ^ q ≤ b * 2 ^ c := Nat.le_of_mul_le_mul_right h3 (by positivity)
+  have h5 : q < c + d := by
     by_contra hq
-    have h6 : 2 ^ c * 2 ^ 6 ≤ 2 ^ q :=
-      (pow_add 2 c 6).symm.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    have : 0 < 2 ^ c := by positivity
+    have h6 : 2 ^ c * 2 ^ d ≤ 2 ^ q :=
+      (pow_add 2 c d).symm.trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    have h7 : b * 2 ^ c < a * 2 ^ d * 2 ^ c := Nat.mul_lt_mul_of_pos_right hb (by positivity)
+    have h8 : a * (2 ^ c * 2 ^ d) ≤ a * 2 ^ q := Nat.mul_le_mul_left a h6
+    have h9 : a * 2 ^ d * 2 ^ c = a * (2 ^ c * 2 ^ d) := by ring
     omega
   omega
 
@@ -571,11 +564,12 @@ theorem PublicCoin.div_le_mul_ecomplexityFun_disjoint_add (hU : Fintype.card U =
       have h13 : (13 : ℝ) / 1152 ≤ 2 ^ c * ((27 / 32) ^ r / 2) := by linarith
       rw [div_pow, ← mul_div_assoc, ← mul_div_assoc, div_div, le_div_iff₀ (by positivity)] at h13
       linarith
-    exact_mod_cast le_of_mul_pow_le (by exact_mod_cast hreal)
+    exact_mod_cast (Disjointness.le_of_mul_pow_le (a := 13) (b := 576) (d := 6) (by decide)
+      (by exact_mod_cast hreal)).trans (by omega)
 
 /-- Disjointness of subsets of `Fin k` is disjointness of their indicators as bit strings of
 length `n`, along an embedding of `Fin k` into `Fin n`. -/
-private theorem disjointness_indicator {k n : ℕ} (e : Fin k ↪ Fin n) (x y : Finset (Fin k)) :
+theorem disjointness_indicator {k n : ℕ} (e : Fin k ↪ Fin n) (x y : Finset (Fin k)) :
     disjointness (fun i => decide (i ∈ x.map e)) (fun i => decide (i ∈ y.map e)) =
       decide (Disjoint x y) := by
   unfold disjointness

@@ -83,8 +83,6 @@ example : SharpKSAT 3 phiFour = 0 ∧ SharpKSAT 4 phiFour = 15 := by
     decide
   rw [SharpKSAT_of_width (by decide), hmc]
 
-example : SharpKSAT 3 = SharpThreeSAT := SharpKSAT_three
-
 /-! ### 2. `DeclaredCNF` and `SharpDeclaredKSAT` concrete tests -/
 
 -- Declaring `4` variables for `phiTwo` (`2` occurring variables `{0, 1} ⊆ range 4`)
@@ -198,9 +196,59 @@ example (k : ℕ) {s : ℝ} (hs0 : 0 ≤ s) (hs1 : s < 1) :
     satExponent_le_sharpSatExponent k,
     sharpSatExponent_le_one k⟩
 
-example (P : GapKSATSpec) :
+example (P : GapKSATSpec) (D : ℕ) :
+    0 ≤ sparseRGapSatExponent P D ∧
+    sparseRGapSatExponent P D ≤ sparseGapSatExponent P D ∧
+    sparseGapSatExponent P D ≤ gapSatExponent P ∧
     0 ≤ rGapSatExponent P ∧ rGapSatExponent P ≤ gapSatExponent P ∧ gapSatExponent P ≤ 1 :=
-  ⟨rGapSatExponent_nonneg P, rGapSatExponent_le_gapSatExponent P, gapSatExponent_le_one P⟩
+  ⟨rateExponent_nonneg _, sparseRGapSatExponent_le_sparseGapSatExponent P D,
+    sparseGapSatExponent_le_gapSatExponent P D,
+    rGapSatExponent_nonneg P, rGapSatExponent_le_gapSatExponent P, gapSatExponent_le_one P⟩
+
+-- Sparse simple Gap 3-SAT boundary checks: `phiTwo` is duplicate-free with `2 ≤ 1 * 2` clauses,
+-- violates density `D = 0`, and `phiTwoOfThree` (duplicate `[(0, true)]`) is excluded for all `D`.
+example : phiTwo ∈ (GapThreeSATSparse (1 / 2) 1).yes := by
+  have hsat : phiTwo.Satisfiable :=
+    ⟨fun _ => true, by decide⟩
+  have hyes : phiTwo ∈ (GapThreeSAT (1 / 2)).yes := by
+    change phiTwo ∈ (GapKSAT (GapKSATSpec.perfectThree (1 / 2) (by norm_num) (by norm_num))).yes
+    rw [yes_GapKSAT_perfect]
+    exact ⟨by decide, hsat⟩
+  exact (PromiseProblem.yes_restrict _ _).symm ▸ ⟨hyes, by decide, by decide⟩
+
+example : phiTwo ∉ (GapThreeSATSparse (1 / 2) 0).yes := by
+  intro h
+  have hmem : phiTwo.Nodup ∧ phiTwo.length ≤ 0 * phiTwo.numVars :=
+    (PromiseProblem.yes_restrict _ _ ▸ h).2
+  exact absurd hmem.2 (by decide)
+
+example (D : ℕ) :
+    phiTwoOfThree ∉ (GapThreeSATSparse (3 / 4) D).yes ∧
+      phiTwoOfThree ∉ (GapThreeSATSparse (3 / 4) D).no :=
+  ⟨fun h => absurd (PromiseProblem.yes_restrict _ _ ▸ h).2.1 (by decide),
+    fun h => absurd (PromiseProblem.no_restrict _ _ ▸ h).2.1 (by decide)⟩
+
+-- Non-vacuity of `.no`: `[[(0, true)], [(0, false)]]` is a duplicate-free 3-CNF with 1 variable,
+-- 2 clauses (`≤ 2 * 1`), and `unsatVal = 1 / 2`.
+example : ([[(0, true)], [(0, false)]] : CNF ℕ) ∈ (GapThreeSATSparse (1 / 2) 2).no := by
+  have hno : ([[(0, true)], [(0, false)]] : CNF ℕ) ∈ (GapThreeSAT (1 / 2)).no := by
+    change _ ∈ (GapKSAT (GapKSATSpec.perfectThree (1 / 2) (by norm_num) (by norm_num))).no
+    rw [mem_no_GapKSAT]
+    refine ⟨by decide, ?_⟩
+    have hunsat : ∀ σ : ℕ → Bool,
+        1 ≤ CNF.countUnsat σ ([[(0, true)], [(0, false)]] : CNF ℕ) := by
+      intro σ
+      cases hσ : σ 0 <;> simp [CNF.countUnsat, Clause.eval, Literal.eval, hσ]
+    rw [CNF.unsatVal]
+    simp only [GapKSATSpec.perfectThree, GapKSATSpec.perfect, List.length_cons, List.length_nil,
+      Nat.reduceAdd, Nat.cast_ofNat]
+    refine le_csInf ⟨_, fun _ => false, rfl⟩ ?_
+    rintro _ ⟨σ, rfl⟩
+    dsimp only
+    have h1 : (1 : ℝ) ≤ (CNF.countUnsat σ ([[(0, true)], [(0, false)]] : CNF ℕ) : ℝ) := by
+      exact_mod_cast hunsat σ
+    linarith
+  exact (PromiseProblem.no_restrict _ _).symm ▸ ⟨hno, by decide, by decide⟩
 
 -- Threshold invariance of `rSatExponent`, `rpSatExponent`, `rGapSatExponent`, and `rGapETH`.
 example (k : ℕ) (P : GapKSATSpec) :

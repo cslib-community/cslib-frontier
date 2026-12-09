@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import gc
 import io
 import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -309,10 +311,68 @@ class BibParserTests(unittest.TestCase):
                 r"{\v{S}}palek, \v s, \c{c}, \H{o}, V\'{\i}ctor, Fra\"{\i}sse, {$\delta + \rho$}",
                 "Spalek, s, c, o, Victor, Fraisse, delta + rho",
             ),
+            (
+                r"\href{https://x.org}{Title}",
+                "Title",
+            ),
+            (
+                r"See \href{https://x.org/a{b}c}{The {Busy Beaver} Frontier} and \emph{\href{https://y.org}{Notes}}",
+                "See The Busy Beaver Frontier and Notes",
+            ),
+            (
+                r"\href{https://x.org}{\emph{Nested} \href{https://y.org}{Link}} and \href{https://z.org}{\{0, 1\}}",
+                "Nested Link and {0, 1}",
+            ),
         )
         for raw, expected in cases:
             with self.subTest(raw=raw):
                 self.assertEqual(cbs.clean_latex(raw), expected)
+
+        # Linear-time safety on adversarial unclosed `\href{` sequences.
+        t0 = time.monotonic()
+        cbs.clean_latex(r"\href{" * 500)
+        self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_legacy_multiletter_arxiv_and_wrapped_urls(self) -> None:
+        bib = r"""
+@article{StatMech2001,
+  author        = {Doe, Jane},
+  title         = {Spin Glasses},
+  year          = {2001},
+  eprint        = {cond-mat.stat-mech/0102034},
+  archivePrefix = {arXiv}
+}
+
+@misc{WrappedArxiv2024,
+  author = {Smith, Alex},
+  title  = {Wrapped ArXiv URL},
+  year   = {2024},
+  url    = {\url{https://arxiv.org/abs/2401.12345v2}}
+}
+
+@article{WrappedDoi2024,
+  author = {Smith, Alex},
+  title  = {Wrapped DOI URL},
+  year   = {2024},
+  url    = {\url{https://doi.org/10.1145/1234\_5678}}
+}
+"""
+        entries, errors = cbs.parse_bibtex(bib)
+        self.assertEqual(errors, [])
+        by_key = {e.key: e for e in entries}
+        self.assertEqual(by_key["StatMech2001"].arxiv, "cond-mat.stat-mech/0102034")
+        self.assertEqual(by_key["WrappedArxiv2024"].arxiv, "2401.12345")
+        self.assertEqual(by_key["WrappedArxiv2024"].arxiv_version, "v2")
+        self.assertEqual(by_key["WrappedDoi2024"].doi, "10.1145/1234_5678")
+
+        for legacy in ("cond-mat.stat-mech/0102034", "cond-mat.mes-hall/0501234",
+                       "physics.comp-ph/0601001", "cs.CC/0102034"):
+            with self.subTest(legacy=legacy):
+                self.assertIsNotNone(cbs.ARXIV_ID_RE.fullmatch(legacy))
+        # Linear-time safety on adversarial hyphenated inputs.
+        t0 = time.monotonic()
+        self.assertIsNone(cbs.ARXIV_ID_RE.fullmatch("a-" * 150 + "a!"))
+        self.assertLess(time.monotonic() - t0, 0.5)
 
     def test_split_people_preserves_braced_corporate_authors(self) -> None:
         self.assertEqual(
@@ -429,7 +489,11 @@ class EndToEndAndCliTests(unittest.TestCase):
         res.write_text(
             'register_result "busy-beaver" where\n'
             '  title := "Busy Beaver"\n'
-            '  sources := [{ paper := Aaronson2020, theorem := "Prop 1", locator := "p. 2" }]\n',
+            '  sources := [{ paper := Aaronson2020, theorem := "Prop 1", locator := "p. 2" }]\n'
+            '  -- paper := CookMertz2024\n'
+            '  /- paper := Pass2026 -/\n'
+            '  scope := "-- fake paper := Hopcroft2006 and register_result \\"ghost\\" paper := Suri2007"\n'
+            '-- register_result "commented-out" where sources := [{ paper := Sangiorgi2011 }]\n',
             encoding="utf-8",
         )
 
@@ -453,6 +517,9 @@ class EndToEndAndCliTests(unittest.TestCase):
             entries = {e["key"]: e for e in exported["entries"]}
             self.assertEqual(entries["Aaronson2020"]["citing_modules"], ["CslibFrontier/Sample.lean"])
             self.assertEqual(entries["Aaronson2020"]["citing_results"], ["busy-beaver"])
+            # Comments and string literals in CslibFrontierResults/ must not count as citations.
+            for fake_key in ("CookMertz2024", "Pass2026", "Hopcroft2006", "Suri2007", "Sangiorgi2011"):
+                self.assertEqual(entries[fake_key]["citing_results"], [], fake_key)
             self.assertEqual(entries["Aaronson2020"]["source_notes"][0]["source_id"], "aaronson20")
             self.assertEqual(entries["Hopcroft2006"]["citing_module_count"], 1)
             self.assertEqual(entries["Suri2007"]["citing_module_count"], 0)
@@ -493,6 +560,44 @@ class EndToEndAndCliTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("`brandnew26` does not match any entry", err.getvalue())
 
+    @staticmethod
+    def _min_cpu_ms(fn, payload: str, repeats: int = 5) -> float:
+        fn(payload)
+        best = float("inf")
+        for _ in range(repeats):
+            gc.collect()
+            t0 = time.process_time()
+            fn(payload)
+            dt = (time.process_time() - t0) * 1000.0
+            if dt < best:
+                best = dt
+        return best
+
+    def test_clean_latex_and_edition_suffix_edge_cases(self) -> None:
+        self.assertEqual(cbs.clean_latex("  foo   ,   (  bar  )   !  =  a  !=  b  ..  c  .  "), "foo, (bar)! = a != b .. c.")
+        self.assertEqual(cbs.clean_latex("(   )   [   ]"), "() []")
+        self.assertEqual(cbs.clean_latex("a\u00a0,\u00a0( b )"), "a, (b)")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms   (2nd ed.)  "), "Algorithms")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms,  Revised Edition "), "Algorithms")
+        self.assertEqual(cbs.EDITION_SUFFIX_RE.sub("", "Algorithms (2nd ed.) revisited"), "Algorithms (2nd ed.) revisited")
+        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=True), "algorithms")
+        self.assertEqual(cbs.normalize_title("Algorithms (3rd Edition)", strip_edition=False), "algorithms 3rd edition")
+
+    def test_clean_latex_and_edition_suffix_linear_scaling_adversarial(self) -> None:
+        cases = (
+            ("clean_latex_spaces", cbs.clean_latex, lambda n: " " * n + "x"),
+            ("clean_latex_open_paren", cbs.clean_latex, lambda n: "(" + " " * n + "x"),
+            ("normalize_title_no_strip", lambda s: cbs.normalize_title(s, strip_edition=False), lambda n: " " * n + "x"),
+            ("edition_suffix_spaces", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: " " * n + "x"),
+            ("edition_suffix_commas", lambda s: cbs.EDITION_SUFFIX_RE.sub("", s), lambda n: ", " * (n // 2) + "x"),
+        )
+        for label, fn, gen in cases:
+            with self.subTest(case=label):
+                t16 = self._min_cpu_ms(fn, gen(16384))
+                t64 = self._min_cpu_ms(fn, gen(65536))
+                self.assertLess(t64, 200.0, f"{label}: 64K took {t64:.2f}ms")
+                self.assertLess(t64 / max(t16, 0.5), 9.0, f"{label}: t16={t16:.2f}ms, t64={t64:.2f}ms")
+
 
 class CommittedBibliographyTests(unittest.TestCase):
     def test_committed_bibliography_and_sources_pass_check(self) -> None:
@@ -509,6 +614,23 @@ class CommittedBibliographyTests(unittest.TestCase):
         self.assertIn("· log log n", by_key["CookMertz2024"].title)
         self.assertIn("omega <= 9/4", by_key["Pass2026"].title)
         self.assertIn("{0, 1}-Functions", by_key["HausslerLittlestoneWarmuth1994"].title)
+
+    def test_committed_bibliography_parses_cleanly_in_viz_repo_meta(self) -> None:
+        viz_dir = cbs.ROOT / "tools" / "viz"
+        sys.path.insert(0, str(viz_dir))
+        try:
+            import repo_meta as rm  # noqa: E402
+        finally:
+            if sys.path and sys.path[0] == str(viz_dir):
+                sys.path.pop(0)
+        live_bib = rm.parse_bib(cbs.ROOT)
+        self.assertGreater(len(live_bib), 100)
+        for key, entry in live_bib.items():
+            for fld in ("authors", "title", "venue", "note"):
+                val = entry.get(fld, "")
+                self.assertNotIn("\\", val, f"uncleaned TeX command in {key}.{fld}: {val!r}")
+                for bad in ("łog", "ømega", "łdots", "łambda", "Standards & Technology"):
+                    self.assertNotIn(bad, val, f"corrupted TeX in {key}.{fld}: {val!r}")
 
 
 if __name__ == "__main__":

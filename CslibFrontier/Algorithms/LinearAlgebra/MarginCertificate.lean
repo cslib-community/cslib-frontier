@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+import CslibFrontier.Tactic.LinarithCast
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.IntermediateValue
@@ -136,16 +137,6 @@ private theorem ofReal_mul_mem_phaseSector {t K : ℝ} (hK : 0 < K) {w : ℂ}
 
 /-! ### Polynomials of the phase -/
 
-/-- The value at `ω` of `P (ω²)`, from the coefficient list `spreadSq P`. -/
-private theorem aeval_spreadSq (P : List ℚ) (ω : ℝ) :
-    aeval ω (ofCoeffList (spreadSq P)) = aeval (ω ^ 2) (ofCoeffList P) := by
-  induction P with
-  | nil => simp [spreadSq]
-  | cons a l ih =>
-    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih, map_zero,
-      zero_add]
-    ring
-
 namespace RatLTI
 
 variable {n m p : ℕ} (G : RatLTI n m p)
@@ -220,13 +211,6 @@ of `Q`, and `P₁ ≥ 0`, `P₂ ≥ 0` (`sectorPolys`) on `[B.lo, B.hi]`. -/
   G.resolventOk && decide (0 ≤ B.lo) && rootFreeOn G.gainDen (B.lo * B.lo) B.sqHi &&
     nonnegOn (G.sectorPolys i j t).1 B.lo B.hi && nonnegOn (G.sectorPolys i j t).2 B.lo B.hi
 
-/-- The band of `ω ≥ 0` in a `FreqBand`, as the set that `nonnegOn` sees. -/
-private theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
-    ω ∈ bandSet B.lo B.hi := by
-  obtain ⟨h1, h2⟩ := hω
-  rw [abs_of_nonneg h0] at h1 h2
-  exact ⟨h1, h2⟩
-
 /-- **Soundness of the phase-sector check**: at every `ω ≥ 0` of the band, `i ω I - A` is
 invertible and `-H (i ω) i j` lies in `phaseSector t`. -/
 theorem neg_mem_phaseSector_of_phaseSectorOn {i : Fin p} {j : Fin m} {B : FreqBand} {t : ℚ}
@@ -237,8 +221,8 @@ theorem neg_mem_phaseSector_of_phaseSectorOn {i : Fin p} {j : Fin m} {B : FreqBa
   obtain ⟨⟨⟨⟨hc, hlo⟩, hQ⟩, hP₁⟩, hP₂⟩ := h
   obtain ⟨hq, hU⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
   refine ⟨hU, (G.neg_mem_phaseSector_iff hc i j t hq.ne').2 ⟨?_, ?_⟩⟩
-  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₁ (mem_bandSet h0 hω)
-  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₂ (mem_bandSet h0 hω)
+  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₁ (FreqBand.mem_bandSet h0 hω)
+  · rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP₂ (FreqBand.mem_bandSet h0 hω)
 
 /-- **Phase-sector verdict**: `phaseSectorOn`, or a rational `ω ≥ 0` of the band that passes
 `pointOk` and at which `P₁ < 0` or `P₂ < 0`, searched among `witnessCandidates` for `P₁` and
@@ -281,7 +265,7 @@ theorem phaseSectorVerdict_holds (i : Fin p) (j : Fin m) (B : FreqBand) (t : ℚ
 
 /-- A nonzero value at `x ≠ 0` of the polynomial with the leading zero coefficients of `cs`
 removed is a nonzero value of `cs`. -/
-private theorem aeval_ne_zero_of_dropWhile {cs : List ℚ} {x : ℝ} (hx : x ≠ 0)
+theorem aeval_ne_zero_of_dropWhile {cs : List ℚ} {x : ℝ} (hx : x ≠ 0)
     (h : aeval x (ofCoeffList (cs.dropWhile (· == 0))) ≠ 0) : aeval x (ofCoeffList cs) ≠ 0 := by
   induction cs with
   | nil => simp at h
@@ -307,7 +291,7 @@ private theorem lt_sq_norm_of_crossoverIn {i : Fin p} {j : Fin m} {ω₁ ω₂ �
     (γ₁sq : ℝ) < ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 := by
   simp only [crossoverIn, Bool.and_eq_true] at h
   obtain ⟨⟨⟨hc, hQ⟩, hP⟩, -⟩ := h
-  have hω2 : ω ^ 2 < ((ω₁ * ω₁ : ℚ) : ℝ) := by push_cast; nlinarith
+  have hω2 : ω ^ 2 < ((ω₁ * ω₁ : ℚ) : ℝ) := by cast_nlinarith only [h0, h1]
   have hQ0 : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
     refine aeval_ne_zero_of_dropWhile (by positivity) ?_
     rw [← eval_map_algebraMap]
@@ -329,11 +313,10 @@ private theorem sq_norm_lt_of_crossoverIn {i : Fin p} {j : Fin m} {ω₁ ω₂ �
     ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 < γ₂sq := by
   simp only [crossoverIn, gainLe, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, ⟨⟨⟨hc, hlo⟩, hQ⟩, hP⟩⟩ := h
-  have hlo' : (0 : ℝ) ≤ ω₂ := by exact_mod_cast hlo
   have hω : (⟨ω₂, none⟩ : FreqBand).Mem ω :=
-    ⟨by rw [abs_of_pos (by linarith)]; exact h2.le, fun b hb => by simp at hb⟩
+    ⟨by rw [abs_of_pos (by cast_linarith only [hlo, h2])]; exact h2.le, fun b hb => by simp at hb⟩
   obtain ⟨hq, hU⟩ := G.gainDen_pos_of_rootFreeOn hc hlo hQ hω
-  have hP' := eval_pos_of_nonnegOn hP (x := ω ^ 2) (by push_cast; nlinarith)
+  have hP' := eval_pos_of_nonnegOn hP (x := ω ^ 2) (by cast_nlinarith only [hlo, h2])
     (by simp [FreqBand.sqHi])
   rw [eval_map_algebraMap] at hP'
   simp only [CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_smul, map_sub, map_mul, aeval_C,
@@ -412,14 +395,13 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
   have hc : G.resolventOk = true := by
     simp only [pointOk, Bool.and_eq_true] at hpa
     exact hpa.1.1
-  have ha0' : (0 : ℝ) < a := by exact_mod_cast ha0
   have hab' : (a : ℝ) ≤ b := by exact_mod_cast hab.le
   -- `Q (ω²) ≠ 0` on `[a, b]`
   have hQne : ∀ ω ∈ Icc (a : ℝ) b, aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
     rintro ω ⟨h1, h2⟩
     rw [← eval_map_algebraMap]
-    exact eval_ne_zero_of_rootFreeOn hQ ⟨by push_cast; nlinarith, fun b' hb' => by
-      rw [Option.mem_def, Option.some.injEq] at hb'; subst hb'; push_cast; nlinarith⟩
+    exact eval_ne_zero_of_rootFreeOn hQ ⟨by cast_nlinarith only [ha0, h1], fun b' hb' => by
+      rw [Option.mem_def, Option.some.injEq] at hb'; subst hb'; cast_nlinarith only [ha0, h1, h2]⟩
   set f : ℝ → ℝ := fun ω =>
     aeval (ω ^ 2) (ofCoeffList (G.gainNum i j)) / aeval (ω ^ 2) (ofCoeffList G.gainDen)
   have hf : ∀ ω ∈ Icc (a : ℝ) b, ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 = f ω :=
@@ -432,8 +414,6 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
     rw [uIcc_of_le hab']
     refine ContinuousOn.div ?_ ?_ hQne <;>
       exact ((Polynomial.continuous_aeval _).comp (continuous_pow 2)).continuousOn
-  have hsign' : ((G.sqGainAt i j a : ℝ) - 1) * ((G.sqGainAt i j b : ℝ) - 1) ≤ 0 := by
-    exact_mod_cast hsign
   have h1 : (1 : ℝ) ∈ uIcc (f a) (f b) := by
     rw [hfa, hfb, mem_uIcc]
     by_contra hn
@@ -442,10 +422,10 @@ theorem exists_crossover_of_phaseMarginRefuted {i : Fin p} {j : Fin m} {a b t : 
     rcases le_or_gt (G.sqGainAt i j a : ℝ) 1 with hx | hx
     · have hy := hn₁ hx
       have hx' := hn₂ hy.le
-      nlinarith
+      cast_nlinarith only [hsign, hx, hy, hx']
     · rcases le_or_gt (G.sqGainAt i j b : ℝ) 1 with hy | hy
       · linarith [hn₂ hy]
-      · nlinarith
+      · cast_nlinarith only [hsign, hx, hy]
   obtain ⟨ω, hω, hfω⟩ := intermediate_value_uIcc hcont h1
   rw [uIcc_of_le hab'] at hω
   have hnorm : ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ = 1 := by

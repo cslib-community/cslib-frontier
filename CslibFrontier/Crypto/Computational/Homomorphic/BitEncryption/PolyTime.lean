@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
 public import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -54,8 +53,7 @@ theorem isPPTOn_encryptBitsHybrid
     (hcut : ComputableInPolyTime cut input encUnary) :
     IsPPTOn input (encList encBits)
       (fun a => E.encryptBitsHybrid (n a) (pk a) (bits a) (cut a)) := by
-  apply isPPTOn_encryptBits hencrypt hn hpk
-  fun_prop
+  ppt [encryptBitsHybrid]
 
 /-- Copy the full supplied ciphertext between independently encrypted zero and original words. -/
 @[fun_prop]
@@ -67,11 +65,6 @@ theorem isPPTOn_spliceEncryptedBit
     (hchallenge : ComputableInPolyTime challenge input encBits) :
     IsPPTOn input (encList encBits)
       (fun a => E.spliceEncryptedBit (n a) (pk a) (before a) (after a) (challenge a)) := by
-  have hfront := isPPTOn_encryptBits hencrypt hn hpk
-    (show ComputableInPolyTime
-      (fun a => List.replicate (before a) false) input encBits by fun_prop)
-  have hback := isPPTOn_encryptBits hencrypt hn hpk hafter
-  unfold spliceEncryptedBit
-  ppt
+  ppt [spliceEncryptedBit]
 
 end Cslib.Crypto.Homomorphic.Scheme

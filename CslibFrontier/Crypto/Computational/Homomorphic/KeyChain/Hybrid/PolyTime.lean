@@ -60,19 +60,7 @@ theorem isPPTOn_encryptZeroKeyLinks
     (hn : ComputableInPolyTime n input encUnary)
     (hkeys : ComputableInPolyTime keys input encKeyChainKeys) :
     IsPPTOn input encKeyChainLinks (fun a => E.encryptZeroKeyLinks (n a) (keys a)) := by
-  -- Pair each input with every adjacent key pair.
-  have hpairs : ComputableInPolyTime
-      (fun a => ((keys a).zip (keys a).tail).map fun b => (a, b))
-      input (encList (encProd input
-        (encProd (encProd encBits encBits) (encProd encBits encBits)))) := by
-    fun_prop
-  have hstep : IsPPTOn
-      (encProd input (encProd (encProd encBits encBits) (encProd encBits encBits)))
-      (encList encBits)
-      (fun p => E.encryptBits (n p.1) p.2.2.1 (List.replicate p.2.1.2.length false)) := by
-    apply isPPTOn_encryptBits hencrypt <;> fun_prop
-  refine (hstep.mapM.preprocess hpairs).congr fun a => ?_
-  simp only [encryptZeroKeyLinks, List.mapM_map, Function.comp_def]
+  ppt [encryptZeroKeyLinks]
 
 /-- Sample the actual real-prefix/zero-suffix hybrid for every unary boundary, including
 boundaries beyond the supplied list. -/
@@ -82,12 +70,7 @@ theorem isPPTOn_encryptKeyLinksHybrid
     (hcut : ComputableInPolyTime cut input encUnary)
     (hkeys : ComputableInPolyTime keys input encKeyChainKeys) :
     IsPPTOn input encKeyChainLinks (fun a => E.encryptKeyLinksHybrid (n a) (cut a) (keys a)) := by
-  have hfront := isPPTOn_encryptKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => (keys a).take (cut a + 1)) input encKeyChainKeys)
-  have hback := isPPTOn_encryptZeroKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => (keys a).drop (cut a)) input encKeyChainKeys)
-  unfold encryptKeyLinksHybrid
-  ppt
+  ppt [encryptKeyLinksHybrid]
 
 include hkeyGen in
 /-- Generate independent keys and hybrid links, charging the full public artifact. -/
@@ -98,15 +81,7 @@ theorem isPPTOn_publicKeyChainHybrid
     (hcut : ComputableInPolyTime cut input encUnary) :
     IsPPTOn input (encProd (encList encBits) encKeyChainLinks)
       (fun a => E.publicKeyChainHybrid (n a) (depth a) (cut a)) := by
-  apply (isPPTOn_generateKeys hkeyGen hn hdepth).bind_with
-  have hlinks := isPPTOn_encryptKeyLinksHybrid hencrypt
-    (hn.comp (ComputableInPolyTime.fst _ _)) (hcut.comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.snd _ _)
-  have hpub : ComputableInPolyTime
-      (fun p : α × List (List Bool × List Bool) => p.2.map Prod.fst)
-      (encProd input encKeyChainKeys) (encList encBits) := by fun_prop
-  simpa only [bind_pure_comp, Function.comp_def] using hlinks.map_with
-    ((hpub.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
+  ppt [publicKeyChainHybrid]
 
 /-- Refine one link's plaintext while sampling the real prefix and zero suffix. -/
 @[fun_prop]
@@ -122,15 +97,7 @@ theorem isPPTOn_encryptKeyLinkHybrid
     IsPPTOn input encKeyChainLinks
       (fun a => E.encryptKeyLinkHybrid (n a) (before a) (predecessor a) (next a)
         (after a) (cut a)) := by
-  have hfront := isPPTOn_encryptKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => before a ++ [predecessor a]) input _)
-  have hmiddle := isPPTOn_encryptBitsHybrid hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => (next a).1) input encBits)
-    (by fun_prop : ComputableInPolyTime (fun a => (predecessor a).2) input encBits) hcut
-  have hback := isPPTOn_encryptZeroKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => next a :: after a) input encKeyChainKeys)
-  unfold encryptKeyLinkHybrid
-  ppt
+  ppt [encryptKeyLinkHybrid]
 
 /-- Insert the full challenge ciphertext into the actual boundary-link simulation. -/
 @[fun_prop]
@@ -147,15 +114,6 @@ theorem isPPTOn_spliceEncryptedKeyLink
     IsPPTOn input encKeyChainLinks
       (fun a => E.spliceEncryptedKeyLink (n a) (before a) (predecessor a) (next a)
         (after a) (cut a) (challenge a)) := by
-  have hfront := isPPTOn_encryptKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => before a ++ [predecessor a]) input _)
-  have hmiddle := isPPTOn_spliceEncryptedBit hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => (next a).1) input encBits) hcut
-    (by fun_prop : ComputableInPolyTime (fun a => (predecessor a).2.drop (cut a + 1)) input encBits)
-    hchallenge
-  have hback := isPPTOn_encryptZeroKeyLinks hencrypt hn
-    (by fun_prop : ComputableInPolyTime (fun a => next a :: after a) input encKeyChainKeys)
-  unfold spliceEncryptedKeyLink
-  ppt
+  ppt [spliceEncryptedKeyLink]
 
 end Cslib.Crypto.Homomorphic.Scheme

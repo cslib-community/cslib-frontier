@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Randomized polynomial-time many-one reductions with two-sided error
@@ -86,12 +87,11 @@ theorem bpReducible_iff :
     have hp : (Polynomial.C c * (Polynomial.X + 1) ^ d).eval (encA a).length =
         c * ((encA a).length + 1) ^ d := by simp
     rw [hp, ← @Nat.cast_le ℝ]
-    push_cast
     have h := hprob a
     rw [hlaw a _ le_rfl, BitString.toOuterMeasure_map_uniformList_toReal,
       le_div_iff₀ (by positivity)] at h
     simp only [Set.mem_ofPred_eq] at h
-    linarith
+    cast_linarith
   · rintro ⟨p, f, hf, hcard⟩
     refine ⟨fun a => (fun w => f (a, w)) <$> BitString.sampleList (p.eval (encA a).length),
       IsPPTOn.of_seeded
@@ -100,8 +100,6 @@ theorem bpReducible_iff :
     simp only [ProbComp.eval_map, BitString.eval_sampleList,
       BitString.toOuterMeasure_map_uniformList_toReal, Set.mem_ofPred_eq]
     rw [le_div_iff₀ (by positivity)]
-    have h3 := (Nat.cast_le (α := ℝ)).mpr (hcard a)
-    push_cast at h3
-    linarith
+    cast_linarith [hcard a]
 
 end Cslib.Complexity

@@ -11,11 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Ideal Common Reference String Functionality `F_crs`
@@ -24,7 +21,27 @@ This module defines the single-session local ideal Common Reference String funct
 for `n` parties in the static-corruption UC framework
 (`CslibFrontier.Crypto.Protocols.UC.Execution`, #8377).
 
-## Modelling notes and differences from Canetti–Fischlin
+## Functionality box (textbook style)
+
+```text
++-----------------------------------------------------------------------------------------+
+| Ideal Functionality fcrs (n : N, sample : N -> ProbComp CRS)                            |
+| Parties: i : Fin n. Static C routed externally by corruptRouter C.                      |
+| Locality: LOCAL single-session setup. As a fixed subroutine in UC.compose, fcrs samples |
+|   at init and its backdoor only reads; an ideal-world simulator for an outer            |
+|   functionality may simulate its own (e.g., trapdoor) CRS internally.                   |
+| Init:    Draw crs <- sample kappa once; state := crs (immutable thereafter).            |
++-----------------------------------------------------------------------------------------+
+| Party i -- ():                                                                          |
+|   Return some crs without changing state.  (Synchronous, non-consuming read.)           |
+| Backdoor -- ():                                                                         |
+|   Return crs without changing state.  (Pullable public backdoor; no adversary delay.)   |
++-----------------------------------------------------------------------------------------+
+```
+
+*The Lean definitions below are authoritative; the box above is a reading aid.*
+
+## Model-specific mechanics (pull vs. textbook push)
 
 * **Eager local setup and implicit session**: Canetti–Fischlin ([CanettiFischlin2001]) models an
   ideal CRS functionality that samples on the first `(value, sid)` request from a registered party
@@ -32,11 +49,15 @@ for `n` parties in the static-corruption UC framework
   session (no explicit `sid`) and eagerly draws `crs ← sample κ` once in `init`, storing `crs`
   directly as its immutable state `State := CRS`. Every party input `(i, ())` returns `some crs`
   without changing state, and every adversary backdoor query `()` returns `crs` without changing
-  state (a pullable public backdoor). The external `corruptRouter` gates which party routes are
-  accessible for a static corruption set `C`. Eager sampling keeps `State` free of a
-  security-parameter copy, uses zero coins per post-initialization activation, and enforces
-  cross-party consistency. This is a *local* setup functionality (a simulator for a higher-level
-  protocol may generate the CRS itself); global or reusable CRS setup is out of scope.
+  state (a synchronous pullable public backdoor with no adversarial delay or blocking). The
+  external `corruptRouter` gates which party routes are accessible for a static corruption set `C`.
+  Eager sampling keeps `State` free of a security-parameter copy, uses zero coins per
+  post-initialization activation, and enforces cross-party consistency. This is a *local* setup
+  functionality: as a fixed real-world subroutine under `UC.compose`, `fcrs` samples once in
+  `init` and its backdoor only reads `crs` (no overwrite or trapdoor hook), whereas an
+  ideal-world simulator realizing a higher-level functionality simulates the hybrid protocol
+  internally and may generate a trapdoor CRS of its own. Global or reusable CRS setup is out of
+  scope (contrast `GlobalSetup`).
 * **Sampler-conditional certificates**: `fcrs_isBounded`, `fcrs_polyBounded`, and `fcrs_isPPT`
   certify `fcrs` conditionally on the corresponding bound or uniform strict-PPT certificate for
   `sample`.
@@ -44,6 +65,13 @@ for `n` parties in the static-corruption UC framework
   arbitrarily long, so global `Machine.IsReplyBounded` does not hold in general. Instead,
   `fcrs_repliesFitOn` certifies `RepliesFitOn` with cap `B + 2` along every reachable run whenever
   every supported output of `sample κ` has encoded length at most `B`.
+
+## How to audit this file
+
+See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. Any theorem using `fcrs`
+depends on `fcrs` below (plus `crsPartyPort` and `crsBackPort` for word-level theorems) and on the
+distribution and efficiency of the caller-supplied `sample` (note that reusing a local `fcrs`
+across sessions leaves this model).
 
 ## Main definitions
 
@@ -129,26 +157,16 @@ theorem fcrs_isPPT {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool} (
     {sample : ℕ → ProbComp CRS} (hsample : IsPPTOn encUnary enc sample) :
     (fcrs n sample).IsPPT (crsPartyPort n dec) (crsBackPort dec) := by
   let codec : WordCodec CRS := { enc := enc, decode := dec.decode, decode_enc := dec.decode_enc }
-  have hnorm : ComputableInPolyTime (fun w : List Bool => enc (dec.decode w)) encBits encBits :=
-    dec.computableInPolyTime.of_enc_eq fun _ => rfl
-  have hsnd : ComputableInPolyTime (fun p : List Bool × List Bool => enc (dec.decode p.2))
-      (encProd encBits encBits) encBits :=
-    hnorm.comp (ComputableInPolyTime.snd encBits encBits)
-  have honInput : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        ((crsPartyPort n dec).reply (some (dec.decode p.2)), enc (dec.decode p.2)))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.of_enc_eq (encD := encBits)
-      ((ComputableInPolyTime.optionSome encBits).comp hsnd) (fun _ => rfl)).prod hsnd
+  have _ := dec.computableInPolyTime
   refine ⟨{
     stateCodec := codec
-    init := isPPTOn_iff_encoded.mp
-      (hsample.preprocess (ComputableInPolyTime.fst encUnary (encFinite (Finset (Fin n)))))
-    onInput := honInput.isPPTOn.congr fun p => by
-      simp only [IdealFunctionality.wordStep, fcrs, codec, StateT.run, map_pure]; rfl
-    onBackdoor := (hsnd.prod hsnd).isPPTOn.congr fun p => by
-      simp only [IdealFunctionality.wordStep, fcrs, codec, StateT.run, map_pure]; rfl
-    normalize := hnorm
+    init := by realize_ppt [fcrs, codec]
+    onInput := by
+      realize_ppt [IdealFunctionality.wordStep, fcrs, codec, crsPartyPort, WordPort.party,
+        crsIOPort, StateT.run]
+    onBackdoor := by
+      realize_ppt [IdealFunctionality.wordStep, fcrs, codec, crsBackPort, crsIOPort, StateT.run]
+    normalize := by realize_ppt [codec]
     growth := fun _ => 0
     growth_poly := ⟨fun _ => 0, polynomiallyBounded_iff_le.mpr ⟨0, 0, fun _ => Nat.zero_le _⟩,
       fun _ => Nat.le_refl 0⟩
@@ -189,21 +207,21 @@ private theorem fcrs_handle_step {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS �
       exact ofPure hx (Nat.zero_le _)
     · rw [corruptRouter_handle_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
-      change (encOption enc (some crs)).length ≤ (enc crs).length + 2
-      simp only [encOption_some, List.length_cons]; omega
+      change (encSilentOption enc (some crs)).length ≤ (enc crs).length + 2
+      enc_len
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hx
       refine ofPure hx ?_
-      change (encSum (encOption enc) enc (Sum.inl (some crs))).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encOption_some, List.length_cons]; omega
+      change (encSum (encSilentOption enc) enc (Sum.inl (some crs))).length ≤ (enc crs).length + 2
+      enc_len
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
-      change (encSum (encOption enc) enc (Sum.inl none)).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encOption_none, List.length_cons, List.length_nil]; omega
+      change (encSum (encSilentOption enc) enc (Sum.inl none)).length ≤ (enc crs).length + 2
+      enc_len
   · rw [corruptRouter_handle_inr_inr] at hx
     refine ofPure hx ?_
-    change (encSum (encOption enc) enc (Sum.inr crs)).length ≤ (enc crs).length + 2
-    simp only [encSum_inr, List.length_cons]; omega
+    change (encSum (encSilentOption enc) enc (Sum.inr crs)).length ≤ (enc crs).length + 2
+    enc_len
 
 private theorem fcrs_repliesFitOn_of_le {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool}
     (dec : Decoder enc) (sample : ℕ → ProbComp CRS) (κ : ℕ) (C : Finset (Fin n))

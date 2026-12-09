@@ -14,10 +14,11 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-oracle evaluation of XOR-hash
@@ -35,10 +36,13 @@ This is an evaluation step toward Theorem 7.6 (#5790).
 
 ## Main results
 
+* `Cslib.Crypto.UHF.computableInPolyTime_xorHashTaggedWord`: the tag encoder is polynomial time.
 * `Cslib.Crypto.UHF.isOraclePPTOn_xorHashWordQueries`: the uniform evaluation certificate.
 * `Cslib.Crypto.UHF.run_xorHashWordQueries`: agreement with the finite XOR hash.
+* `Cslib.Crypto.UHF.run_xorHashWordQueries_take_reply`: equality after truncating replies.
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordQueries`: the evaluator uses at most one call per
   retained block.
+* `Cslib.Crypto.UHF.queriesSatisfy_xorHashWordQueries`: only the retained tagged pairs are sent.
 * `Cslib.Crypto.UHF.length_le_of_mem_support_xorHashWordQueries`: the digest width bounds every
   supported result, including for arbitrary oracle replies.
 -/
@@ -53,6 +57,17 @@ open Cslib.Probability Turing.MultiTapeTM
 For valid positions `i < ℓ`, the prefix occupies exactly `ℓ` bits. -/
 @[expose] def xorHashTaggedWord (ℓ : ℕ) (block : List Bool) (i : ℕ) : List Bool :=
   (List.replicate i true ++ List.replicate (ℓ - i) false) ++ block
+
+/-- A computed block can be tagged in polynomial time when its cap and position
+are computed in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_xorHashTaggedWord {α : Type} {input : α ↪ List Bool}
+    {ℓ i : α → ℕ} {block : α → List Bool}
+    (hℓ : ComputableInPolyTime ℓ input encUnary)
+    (hblock : ComputableInPolyTime block input encBits)
+    (hi : ComputableInPolyTime i input encUnary) :
+    ComputableInPolyTime (fun a => xorHashTaggedWord (ℓ a) (block a) (i a)) input encBits := by
+  realize_ppt [xorHashTaggedWord]
 
 /-- Evaluate XOR-hash on at most the first `ℓ` blocks. The accumulator is initially
 `width` zero bits. A short reply reduces the accumulator's width, so malformed replies
@@ -72,6 +87,50 @@ theorem isQueryBounded_xorHashWordQueries (ℓ width : ℕ) (blocks : List (List
       (ProbOracleComp.IsQueryBounded.query ((), req))) _ _).mono ?_
   simpa only [List.length_map, List.length_zipIdx, Nat.mul_one] using List.length_take_le ℓ blocks
 
+/-- A property of the retained block and position pairs holds for every digest query,
+independently of the oracle's replies. -/
+theorem queriesSatisfy_xorHashWordQueries {ℓ width : ℕ} {blocks : List (List Bool)}
+    {valid : List Bool → Prop}
+    (hvalid : ∀ pair ∈ (blocks.take ℓ).zipIdx, valid (xorHashTaggedWord ℓ pair.1 pair.2)) :
+    (xorHashWordQueries ℓ width blocks).QueriesSatisfy (fun q => valid q.2) := by
+  let requests := (blocks.take ℓ).zipIdx.map fun (block, i) => xorHashTaggedWord ℓ block i
+  have hrequests : ∀ q ∈ requests, valid q := by
+    intro q hq
+    obtain ⟨⟨block, i⟩, hi, rfl⟩ := List.mem_map.mp hq
+    exact hvalid (block, i) hi
+  let step (acc q : List Bool) : WordOracleComp Unit (List Bool) :=
+    (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
+      ProbOracleComp.query ((), q)
+  change (requests.foldlM step (List.replicate width false)).QueriesSatisfy _
+  have hstep (acc : List Bool) (q : {q // q ∈ requests}) :
+      (step acc q.val).QueriesSatisfy (fun q => valid q.2) :=
+    (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (q := ((), q.val)) (hrequests q.val q.property))
+  have hfold := OracleComp.IsCostBounded.foldlM hstep (List.replicate width false) requests.attach
+  rw [← List.attach_map_subtype_val requests, List.foldlM_map]
+  simpa only [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, Nat.mul_zero] using hfold
+
+/-- Truncating deterministic oracle replies to the digest width preserves the evaluator's run. -/
+theorem run_xorHashWordQueries_take_reply (ℓ width : ℕ) (blocks : List (List Bool))
+    (table : List Bool → List Bool) :
+    (xorHashWordQueries ℓ width blocks).run (fun q => pure ((table q.2).take width)) =
+      (xorHashWordQueries ℓ width blocks).run (fun q => pure (table q.2)) := by
+  let step (acc request : List Bool) : WordOracleComp Unit (List Bool) :=
+    (fun reply => List.zipWith Bool.xor acc (reply.take acc.length)) <$>
+      ProbOracleComp.query ((), request)
+  have hfold (requests : List (List Bool)) (acc : List Bool) (hacc : acc.length ≤ width) :
+      (requests.foldlM step acc).run (fun q => pure ((table q.2).take width)) =
+        (requests.foldlM step acc).run (fun q => pure (table q.2)) := by
+    induction requests generalizing acc with
+    | nil => rfl
+    | cons request requests ih =>
+      simp only [List.foldlM_cons, step, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+        ProbOracleComp.run_query, map_pure, pure_bind, List.take_take, Nat.min_eq_left hacc]
+      apply ih
+      rw [List.length_zipWith]
+      exact (Nat.min_le_left _ _).trans hacc
+  exact hfold _ _ (by simp)
+
 /-- The accumulator can only shrink, so even a malformed oracle cannot expand the digest. -/
 theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
     {blocks : List (List Bool)} {out : List Bool}
@@ -85,12 +144,10 @@ theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
       out.length ≤ acc.length := by
     induction requests generalizing acc with
     | nil =>
-      obtain rfl : out = acc := by simpa [OracleComp.supportWith_pure] using h
+      supp_cases h [List.foldlM_nil]
       exact le_rfl
     | cons req rest ih =>
-      rw [List.foldlM_cons] at h
-      obtain ⟨_, hnext, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp h
-      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      supp_cases h [List.foldlM_cons, step] with ⟨_, ⟨_, _, rfl⟩, hrest⟩
       exact (ih _ hrest).trans (by simp [List.length_zipWith])
   simpa only [List.length_replicate] using hfold _ _ hout
 
@@ -99,52 +156,50 @@ by the framed list of blocks. The certificate covers arbitrary oracle reply leng
 theorem isOraclePPTOn_xorHashWordQueries :
     IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  let input := encProd (encProd encUnary encUnary) (encList encBits)
-  have hrequests : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List Bool) =>
-        (p.2.take p.1.1).zipIdx.map fun (block, i) => xorHashTaggedWord p.1.1 block i)
-      input (encList encBits) := by
-    refine ComputableInPolyTime.mapWithInput
-      ((ComputableInPolyTime.zipIdx encBits).comp (by fun_prop)) ?_
-    unfold xorHashTaggedWord
-    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
-      ((ComputableInPolyTime.bitsReplicate true).comp (by fun_prop))
-      ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop))) (by fun_prop)
   have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
           ProbOracleComp.query ((), p.2)) := by
-    simpa only [Functor.map_map, Function.comp_def] using
-      (IsOraclePPTOn.query_take () (request := Prod.snd)
-        (limit := fun p : List Bool × List Bool => p.1.length)
-        (input := encProd encBits encBits) (by fun_prop) (by fun_prop)).map_with
-        (f := fun (p : List Bool × List Bool) reply => List.zipWith Bool.xor p.1 reply)
-        (ComputableInPolyTime.bitsZipWithInput Bool.xor (by fun_prop) (by fun_prop))
-  refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests
-    ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop)) hstep (growth := 0)
-    fun acc _ _ hnext => ?_
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+    simpa only [Functor.map_map, Function.comp_def] using (by realize_ppt :
+      IsOraclePPTOn (encProd encBits encBits) encBits fun p : List Bool × List Bool =>
+        (fun reply => List.zipWith Bool.xor p.1 reply) <$>
+          (List.take p.1.length <$> ProbOracleComp.query ((), p.2)))
+  refine IsOraclePPTOn.foldlM_of_bounded_growth [] (by realize_ppt) (by realize_ppt) hstep
+    (growth := 0) fun acc _ _ hnext => ?_
+  supp_cases hnext with ⟨reply, -, rfl⟩
   simpa only [encBits_apply, List.length_zipWith, Nat.add_zero] using
     Nat.min_le_left acc.length (reply.take acc.length).length
+
+/-- A position at most the cap uses a prefix of exactly the cap's length. -/
+private theorem length_xorHashPositionPrefix {ℓ i : ℕ} (hi : i ≤ ℓ) :
+    (List.replicate i true ++ List.replicate (ℓ - i) false).length = ℓ := by
+  simp only [List.length_append, List.length_replicate, Nat.add_sub_of_le hi]
 
 /-- Every valid tag occupies exactly `ℓ` bits, so fixed-width blocks give fixed-width requests. -/
 theorem length_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
     (xorHashTaggedWord ℓ block i).length = ℓ + block.length := by
-  simp only [xorHashTaggedWord, List.length_append, List.length_replicate]
-  omega
+  rw [xorHashTaggedWord, List.length_append, length_xorHashPositionPrefix hi]
+
+/-- Dropping the position prefix of an encoded request recovers the block. -/
+theorem drop_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    (xorHashTaggedWord ℓ block i).drop ℓ = block := by
+  rw [xorHashTaggedWord, List.drop_left' (length_xorHashPositionPrefix hi)]
+
+/-- Counting true bits in the position prefix of an encoded request recovers the index. -/
+theorem count_take_xorHashTaggedWord {ℓ i : ℕ} (hi : i ≤ ℓ) (block : List Bool) :
+    ((xorHashTaggedWord ℓ block i).take ℓ).count true = i := by
+  rw [xorHashTaggedWord, List.take_left' (length_xorHashPositionPrefix hi)]
+  simp [List.count_replicate]
 
 /-- A tagged request determines both the block and its valid position. -/
 theorem xorHashTaggedWord_injective (ℓ : ℕ) :
     Function.Injective (fun p : List Bool × Fin ℓ => xorHashTaggedWord ℓ p.1 p.2.val) := by
   rintro ⟨block, i⟩ ⟨block', j⟩ h
-  have hpre (k : Fin ℓ) :
-      (List.replicate k.val true ++ List.replicate (ℓ - k.val) false).length = ℓ := by
-    simp only [List.length_append, List.length_replicate]; omega
-  have hblock := congrArg (List.drop ℓ) h
-  simp only [xorHashTaggedWord, List.drop_left' (hpre _)] at hblock
-  have htag := congrArg (fun word => (word.take ℓ).count true) h
-  simp only [xorHashTaggedWord, List.take_left' (hpre _), List.count_append] at htag
-  exact Prod.ext hblock (Fin.ext (by simpa [List.count_replicate] using htag))
+  refine Prod.ext ?_ (Fin.ext ?_)
+  · simpa only [drop_xorHashTaggedWord i.isLt.le, drop_xorHashTaggedWord j.isLt.le] using
+      congrArg (List.drop ℓ) h
+  · simpa only [count_take_xorHashTaggedWord i.isLt.le, count_take_xorHashTaggedWord j.isLt.le]
+      using congrArg (fun word => (word.take ℓ).count true) h
 
 private theorem run_wordFold {α : Type} {width : ℕ} (request : α → List Bool)
     (f : α → BitString width) (table : List Bool → List Bool) (xs : List α)

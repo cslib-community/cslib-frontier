@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Principles
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Data.List.GetD
 
@@ -103,16 +100,7 @@ variable {α β : Type}
 
 /-! ### Polynomial-time bit-string and binary-number primitives -/
 
-private theorem cond_pt {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {c : α → Bool} {yes no : α → β}
-    (hc : ComputableInPolyTime c encA encBool)
-    (hyes : ComputableInPolyTime yes encA encB)
-    (hno : ComputableInPolyTime no encA encB) :
-    ComputableInPolyTime (fun a => if c a then yes a else no a) encA encB :=
-  hc.ite hyes hno
-
-attribute [local fun_prop] ComputableInPolyTime.bool_and' ComputableInPolyTime.bool_or' cond_pt
-  binary_le'
+attribute [local fun_prop] length_bits
 
 @[fun_prop]
 theorem computableInPolyTime_zeroVertex_comp {encIn : α ↪ List Bool} {n : α → ℕ}
@@ -130,10 +118,8 @@ theorem computableInPolyTime_binaryValue_comp {encIn : α ↪ List Bool} {w : α
 theorem computableInPolyTime_binaryValue_le :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => decide (binaryValue p.1 ≤ binaryValue p.2))
-      (encProd encBits encBits) encBool :=
-  ComputableInPolyTime.binary_le.comp
-    ((ComputableInPolyTime.bitsBinaryValue.comp (.fst encBits encBits)).prod
-      (ComputableInPolyTime.bitsBinaryValue.comp (.snd encBits encBits)))
+      (encProd encBits encBits) encBool := by
+  polytime
 
 /-- A polynomial-time number-valued function `C` on a family of cubes `{0, 1} ^ (n a)` has a
 polynomial-time width: some `m`, computed in unary, bounds the binary length of `C (a, u)` for
@@ -144,12 +130,10 @@ theorem exists_length_bits_le {enc : α ↪ List Bool} {n : α → ℕ} {C : α 
     ∃ m : α → ℕ, ComputableInPolyTime m enc encUnary ∧
       ∀ a u, u.length = n a → (C (a, u)).bits.length ≤ m a := by
   obtain ⟨c, d, hbound⟩ := hC.polyBounded_length.exists_le
-  refine ⟨fun a => c * (2 * (enc a).length + n a + 2) ^ d, ?_, fun a u hu => ?_⟩
-  · exact unary_mul' (const c) ((unary_pow d).comp
-      (unary_add' (unary_add' (unary_mul' (const 2) (encoding_length enc)) hn) (const 2)))
-  · have hb := hbound (a, u)
-    simp only [encNat_apply, length_encProd, encBits_apply, hu] at hb
-    grind
+  refine ⟨fun a => c * (2 * (enc a).length + n a + 2) ^ d, by polytime, fun a u hu => ?_⟩
+  have hb := hbound (a, u)
+  simp only [encNat_apply, length_encProd, encBits_apply, hu] at hb
+  grind
 
 /-! ### `FNP` and `TFNP` membership of the family relations -/
 
@@ -232,11 +216,7 @@ theorem pigeonRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ} {F : α × L
         (decide (x.2.take (n x.1) ≠ x.2.drop (n x.1)) &&
           decide (F (x.1, x.2.take (n x.1)) = F (x.1, x.2.drop (n x.1))))),
     ?_, fun a w => ?_⟩
-  · have h2 : ComputableInPolyTime (fun x : α × List Bool => 2 * n x.1)
-        (encProd enc encBits) encUnary :=
-      unary_mul.comp ((const 2).prod (hn.comp (fst enc encBits)))
-    refine bool_and' (decide_eq' (length_bits.comp (snd enc encBits)) h2) ?_
-    fun_prop
+  · polytime
   · simp [pigeonRel]
 
 /-- A polynomial-time length-preserving pigeonhole family defines a `TFNP` relation. -/
@@ -572,25 +552,25 @@ abbrev encLeaf : (ℕ × CircuitCode × CircuitCode) ↪ List Bool :=
 `evalCircuitCode n cN u` does not have strictly smaller cost
 `binaryValue (evalCircuitOutputs cC ·)`. -/
 def LocalOpt : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  localOptRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => binaryValue (evalCircuitOutputs p.1.2.2 p.2))
+  localOptRel Prod.fst (fun p => let ⟨⟨n, cN, _⟩, u⟩ := p; evalCircuitCode n cN u)
+    (fun p => let ⟨⟨_, _, cC⟩, u⟩ := p; binaryValue (evalCircuitOutputs cC u))
 
 /-- **Circuit `Pigeon` (`PPP`)**: given `(n, cF)`, find a `2n`-bit string encoding a preimage of
 `0 ^ n` or a collision of `evalCircuitCode n cF`. -/
 def Pigeon : (ℕ × CircuitCode) → List Bool → Prop :=
-  pigeonRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2 p.2)
+  pigeonRel Prod.fst (fun p => let ⟨⟨n, cF⟩, u⟩ := p; evalCircuitCode n cF u)
 
 /-- **Circuit `EndOfLine` (`PPAD`)**: given `(n, cP, cS)`, find an `n`-bit end-of-line vertex of
 the directed graph presented by `evalCircuitCode n cP` and `evalCircuitCode n cS`. -/
 def EndOfLine : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  endOfLineRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  endOfLineRel Prod.fst (fun p => let ⟨⟨n, cP, _⟩, u⟩ := p; evalCircuitCode n cP u)
+    (fun p => let ⟨⟨n, _, cS⟩, u⟩ := p; evalCircuitCode n cS u)
 
 /-- **Circuit `Leaf` (`PPA`)**: given `(n, cN₁, cN₂)`, find an `n`-bit leaf vertex of the
 degree-`≤ 2` undirected graph presented by `evalCircuitCode n cN₁` and `evalCircuitCode n cN₂`. -/
 def Leaf : (ℕ × CircuitCode × CircuitCode) → List Bool → Prop :=
-  leafRel Prod.fst (fun p => evalCircuitCode p.1.1 p.1.2.1 p.2)
-    (fun p => evalCircuitCode p.1.1 p.1.2.2 p.2)
+  leafRel Prod.fst (fun p => let ⟨⟨n, cN₁, _⟩, u⟩ := p; evalCircuitCode n cN₁ u)
+    (fun p => let ⟨⟨n, _, cN₂⟩, u⟩ := p; evalCircuitCode n cN₂ u)
 
 theorem isTotalSearch_LocalOpt : IsTotalSearch LocalOpt :=
   isTotalSearch_localOptRel fun _ _ _ => length_evalCircuitCode _ _ _

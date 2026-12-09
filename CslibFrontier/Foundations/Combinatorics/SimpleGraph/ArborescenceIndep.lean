@@ -11,15 +11,11 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Branching
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -86,42 +82,11 @@ private theorem treePot_half : treePot (1 / 2) = 0 := by
   ring
 
 /-- Universal cubic upper bound `Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3` for all `t > -1`,
-proved from `g'(x) = x ^ 3 / (1 + x)` (`≤ 0` on `(-1, 0]` and `≥ 0` on `[0, ∞)`). -/
+derived from `Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three`. -/
 private theorem log_one_add_le_cubic {t : ℝ} (ht : -1 < t) :
-    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 := by
-  let g : ℝ → ℝ := fun x => x - x ^ 2 / 2 + x ^ 3 / 3 - Real.log (1 + x)
-  have hderiv : ∀ x : ℝ, -1 < x → HasDerivAt g (x ^ 3 / (1 + x)) x := by
-    intro x hx
-    have hpos : 0 < 1 + x := by linarith
-    have h1 : HasDerivAt (fun y : ℝ => y - y ^ 2 / 2 + y ^ 3 / 3) (1 - x + x ^ 2) x :=
-      (((hasDerivAt_id x).sub ((hasDerivAt_pow 2 x).div_const 2)).add
-        ((hasDerivAt_pow 3 x).div_const 3)).congr_deriv (by ring)
-    have h2 : HasDerivAt (fun y : ℝ => Real.log (1 + y)) (1 + x)⁻¹ x :=
-      (((hasDerivAt_const x (1 : ℝ)).add (hasDerivAt_id x)).log hpos.ne').congr_deriv (by simp)
-    exact (h1.sub h2).congr_deriv (by field_simp [hpos.ne']; ring)
-  have hg0 : g 0 = 0 := by simp [g]
-  suffices h0 : g 0 ≤ g t by
-    rw [hg0] at h0
-    dsimp only [g] at h0
-    linarith
-  rcases le_or_gt 0 t with hnonneg | hneg
-  · refine monotoneOn_of_hasDerivWithinAt_nonneg (f' := fun x : ℝ => x ^ 3 / (1 + x))
-      (convex_Ici 0)
-      (fun x hx => (hderiv x (by linarith [mem_Ici.mp hx])).continuousAt.continuousWithinAt)
-      (fun x hx => ?_) (fun x hx => ?_) (by simp) hnonneg hnonneg
-    · rw [interior_Ici] at hx
-      exact (hderiv x (by linarith [mem_Ioi.mp hx])).hasDerivWithinAt
-    · rw [interior_Ici, mem_Ioi] at hx
-      exact div_nonneg (by positivity) (by linarith)
-  · refine antitoneOn_of_hasDerivWithinAt_nonpos (f' := fun x : ℝ => x ^ 3 / (1 + x))
-      (convex_Icc t 0)
-      (fun x hx => (hderiv x (by linarith [hx.1])).continuousAt.continuousWithinAt)
-      (fun x hx => ?_) (fun x hx => ?_) ⟨le_rfl, hneg.le⟩ ⟨hneg.le, le_rfl⟩ hneg.le
-    · rw [interior_Icc] at hx
-      exact (hderiv x (by linarith [hx.1])).hasDerivWithinAt
-    · rw [interior_Icc] at hx
-      exact div_nonpos_of_nonpos_of_nonneg (by nlinarith [hx.2, sq_nonneg x])
-        (by linarith [hx.1])
+    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 :=
+  (Real.log_le_iff_le_exp (by linarith)).mpr
+    (Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three t)
 
 private theorem log_five_div_four_le : Real.log (5 / 4) ≤ 22324 / 100000 := by
   have hsplit : Real.log (5 / 4) = Real.log (1 + 1 / 8) + Real.log (1 + 1 / 9) := by
@@ -919,8 +884,7 @@ private theorem step_finset_le_two {s : Finset V} {p : V → ℝ}
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_singleton_self v₂))
     have hstep := step_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     rw [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne]
-    push_cast
-    linarith
+    cast_linarith
 
 /-- `Finset`-indexed root potential step for `s.card ≤ 3`. -/
 private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
@@ -947,8 +911,7 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
     have hstep := root_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     simp only [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
-    linarith
+    cast_linarith
   · obtain ⟨v₁, v₂, v₃, hne12, hne13, hne23, rfl⟩ := Finset.card_eq_three.mp h3
     obtain ⟨hp1_lo, hp1_hi⟩ := hp v₁ (Finset.mem_insert_self v₁ _)
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self v₂ _))
@@ -961,9 +924,8 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
       Finset.sum_insert hnot1, Finset.sum_pair hne23,
       Finset.card_insert_of_notMem hnot1, Finset.card_pair hne23,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
     rw [← mul_assoc]
-    linarith
+    cast_linarith
 
 /-- Propagates the subtree entropy bound from children `arcKids arc u` to `u` given a local
 potential step `hstep`. Shared between internal vertices and roots. -/
@@ -989,14 +951,8 @@ private theorem logb_subIndepCount_le_of_step [Fintype V] {arc : V → V → Pro
               treePot (subRootRatio arc v)) := Finset.sum_le_sum hchild
       _ = _ := by
         rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  have hcard_r : ((arcSubtree arc u).card : ℝ) =
-      1 + ∑ v ∈ arcKids arc u, ((arcSubtree arc v).card : ℝ) := by
-    exact_mod_cast card_arcSubtree_eq hrank hin u
-  have hedges_r : (subEdges arc u : ℝ) =
-      ((arcKids arc u).card : ℝ) + ∑ v ∈ arcKids arc u, (subEdges arc v : ℝ) := by
-    exact_mod_cast subEdges_eq hrank hin u
-  rw [logb_subIndepCount_eq hrank hin u, hcard_r, hedges_r]
-  linarith
+  rw [logb_subIndepCount_eq hrank hin u]
+  cast_linarith [card_arcSubtree_eq hrank hin u, subEdges_eq hrank hin u]
 
 /-- Bottom-up Tree-DP invariant: every internal vertex `u` satisfies `p(T_u) ∈ [1 / 2, 4 / 5]`
 and the quadratic-potential entropy bound. -/
@@ -1252,13 +1208,13 @@ theorem logb_indepSetCount_fromRel_le_capped [Finite V] {B : Digraph V} (hB : B.
     dsimp only [cap]
     rw [arborescenceCappedEdges, finsum_eq_sum_of_fintype, Nat.cast_sum]
     exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
-  have hR : ((arborescenceActiveRoots B).ncard : ℝ) ≤
-      ((Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card : ℝ) := by
+  have hR : (arborescenceActiveRoots B).ncard ≤
+      (Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card := by
     rw [← ncard_coe_finset]
-    exact_mod_cast ncard_le_ncard hroots_sub (toFinite _)
+    exact ncard_le_ncard hroots_sub (toFinite _)
   rw [Nat.card_eq_fintype_card]
   rw [hE] at hcore
-  linarith
+  cast_linarith
 
 /-- **Bounded-out-degree out-forest independent-set bound.** When internal vertices have out-degree
 at most `2` and roots have out-degree at most `3`,

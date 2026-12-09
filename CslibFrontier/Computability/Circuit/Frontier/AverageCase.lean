@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Demand
 public import CslibFrontier.Computability.Circuit.Frontier.Reduction
+import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -134,17 +136,14 @@ theorem correlation_mul_card_eq_sum [Fintype ι] [Fintype U] [DecidableEq ι] [N
     correlation S T * Fintype.card (ι → U) =
       ∑ x, if (x ∈ S ↔ x ∈ T) then (1 : ℝ) else -1 := by
   have hN : (0 : ℝ) < Fintype.card (ι → U) := mod_cast Fintype.card_pos
-  have hsplit : ((Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card : ℝ) +
-      (Finset.univ.filter fun x : ι → U => ¬(x ∈ S ↔ x ∈ T)).card = Fintype.card (ι → U) :=
-    mod_cast (Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
-      Finset.card_univ
   have hagree : agreement S T * Fintype.card (ι → U) =
       (Finset.univ.filter fun x : ι → U => x ∈ S ↔ x ∈ T).card := by
     rw [agreement, Nat.card_eq_fintype_card, div_mul_cancel₀ _ hN.ne', ncard_eq_toFinset_card',
       Set.toFinset_ofPred]
   rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, mul_one,
     mul_neg_one, correlation_eq_two_mul_agreement_sub_one, sub_mul, mul_assoc, hagree]
-  linarith
+  cast_linarith [(Finset.card_filter_add_card_filter_not (fun x : ι → U => x ∈ S ↔ x ∈ T)).trans
+    Finset.card_univ]
 
 end Correlation
 
@@ -163,10 +162,6 @@ theorem agreement_le {ι U : Type*} [Finite ι] [Finite U] [Nonempty U] {S T : S
   have hdisj : Disjoint (T ∩ S) (Tᶜ \ S) := disjoint_left.mpr fun x hx hx' => hx'.1 hx.1
   have hcard : ({x | x ∈ S ↔ x ∈ T}.ncard : ℝ) = (T ∩ S).ncard + (Tᶜ \ S).ncard := by
     rw [hagree, ncard_union_eq hdisj, Nat.cast_add]
-  have hT : ((T ∩ S).ncard : ℝ) + (T \ S).ncard = T.ncard := by
-    exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard T S
-  have hTc : ((Tᶜ ∩ S).ncard : ℝ) + (Tᶜ \ S).ncard = Tᶜ.ncard := by
-    exact_mod_cast ncard_inter_add_ncard_sdiff_eq_ncard Tᶜ S
   have htotal : (T.ncard : ℝ) + Tᶜ.ncard = Nat.card (ι → U) := by
     exact_mod_cast ncard_add_ncard_compl T
   have hs₁ : ((T ∩ S).ncard : ℝ) - (T \ S).ncard ≤ |signedCount S T| := le_abs_self _
@@ -175,7 +170,8 @@ theorem agreement_le {ι U : Type*} [Finite ι] [Finite U] [Nonempty U] {S T : S
   rw [agreement, div_le_iff₀ hN, hcard]
   have hRHS : ((1 + β) / 2 + (R₁ + R₂) / (2 * Nat.card (ι → U))) * Nat.card (ι → U) =
       (1 + β) / 2 * Nat.card (ι → U) + (R₁ + R₂) / 2 := by field_simp
-  linarith
+  cast_linarith [ncard_inter_add_ncard_sdiff_eq_ncard T S,
+    ncard_inter_add_ncard_sdiff_eq_ncard Tᶜ S]
 
 /-- A count whose base-`q` logarithm is at most `(1 - μ) n` is at most an
 `exp (-μ log 2 · n)` fraction of `q ^ n`, for `q ≥ 2`. -/
@@ -203,31 +199,21 @@ private theorem logb_residual {q K v : ℝ} (hq : 1 < q) (hK : 0 < K) (hv : 0 �
 /-- Raising a threshold to at least two keeps its logarithm sublinear. -/
 theorem isLittleO_logb_max_two {K : ℕ → ℕ}
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ)) (q : ℝ) :
-    (fun n => Real.logb q (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) := by
-  have hK' : (fun n => Real.log (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) := by
-    refine IsBigO.trans_isLittleO (g := fun n => ‖Real.log (K n)‖ + Real.log 2) ?_
-      (hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop)
-    refine IsBigO.of_bound' (Eventually.of_forall fun n => ?_)
-    have h2 : 0 ≤ Real.log 2 := Real.log_nonneg one_le_two
-    have hK2 : (2 : ℝ) ≤ (max (K n) 2 : ℕ) := by exact_mod_cast le_max_right (K n) 2
-    rw [Real.norm_of_nonneg (Real.log_nonneg (by linarith)),
-      Real.norm_of_nonneg (by positivity)]
-    rcases le_total (K n) 2 with h | h
-    · rw [max_eq_right h]
-      push_cast
-      linarith [norm_nonneg (Real.log (K n))]
-    · rw [max_eq_left h]
-      linarith [Real.le_norm_self (Real.log (K n))]
-  exact (hK'.const_mul_left (1 / Real.log q)).congr_left fun _ => by
-    simp only [Real.logb]
-    ring
+    (fun n => Real.logb q (max (K n) 2 : ℕ)) =o[atTop] fun n => (n : ℝ) :=
+  ((hK.norm_left.add (isLittleO_const_id_atTop _).natCast_atTop).of_eventually_le
+    (Eventually.of_forall fun n =>
+      Real.log_nonneg (by exact_mod_cast le_trans one_le_two (le_max_right (K n) 2)))
+    (Eventually.of_forall fun n => by
+      rcases le_total (K n) 2 with h | h
+      · rw [max_eq_right h]; cast_linarith [norm_nonneg (Real.log (K n))]
+      · rw [max_eq_left h]
+        linarith [Real.le_norm_self (Real.log (K n)), Real.log_nonneg one_le_two])).logb q
 
 /-- If `1 + 2 log_q K ≤ n / 2`, then half of `n` coordinates carry at least `K` assignments:
 `K ≤ q ^ ⌊n / 2⌋`. -/
 theorem le_pow_half_of_logb {q K n : ℕ} (hq : 1 < q) (hK : 0 < K)
     (h : 1 + 2 * Real.logb q K ≤ (1 - 1 / 2) * n) : K ≤ q ^ (n / 2) := by
-  have hn2 : (n : ℝ) ≤ 2 * (n / 2 : ℕ) + 1 := mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-  have hlogb : Real.logb q K ≤ (n / 2 : ℕ) := by linarith [Nat.cast_nonneg (α := ℝ) (n / 2)]
+  have hlogb : Real.logb q K ≤ (n / 2 : ℕ) := by cast_linarith [show n ≤ 2 * (n / 2) + 1 by omega]
   have hpow := (Real.logb_le_iff_le_rpow (by exact_mod_cast hq) (by exact_mod_cast hK)).mp hlogb
   rwa [Real.rpow_natCast, ← Nat.cast_pow, Nat.cast_le] at hpow
 
@@ -295,14 +281,9 @@ theorem agreement_le_of_layout {S : Set (Fin n → U)} {K : ℕ} {b : ℝ}
           · exact Nat.le_mul_of_pos_right _ (by omega)
           · exact hu.le.trans (Nat.le_mul_of_pos_right _ hq1)
       _ = K ^ 3 * (V + 1) * q ^ (w + 4) := by ring
-  have hresR : (((K - 1) ^ 2 * (V * q ^ (w + 3 + 1) +
-      q ^ (Compiler.network c I fun _ => Acc).readᶜ.ncard) : ℕ) : ℝ) ≤
-      ((K ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) := by exact_mod_cast hres
-  have hq : 0 < q := Nat.card_pos
-  have hN : (0 : ℝ) < (q : ℝ) ^ n := by positivity
-  have hhalf (R : ℝ) : (R + R) / (2 * (q : ℝ) ^ n) = R / (q : ℝ) ^ n := by field_simp; ring
-  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, hhalf] at h
-  linarith [div_le_div_of_nonneg_right hresR hN.le]
+  rw [Nat.card_fun, Nat.card_fin, Nat.cast_pow, ← two_mul, mul_div_mul_left _ _ two_ne_zero] at h
+  linarith [div_le_div_of_nonneg_right (Nat.cast_le (α := ℝ) |>.mpr hres)
+    (pow_nonneg (Nat.cast_nonneg q) n)]
 
 /-- **A narrow layout of a circuit, charging only multiary gates.** Suppose that connected,
 loopless multigraphs of maximum degree three have layouts of width at most `(A + η) β₁ + η |V| + C`.
@@ -411,11 +392,9 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
   set κ : ℝ := 4 * (1 + q + (q : ℝ) ^ q) + 4 + 1 / Real.log 2
   obtain ⟨η, hη, H⟩ := eventually_add_lt_of_le hA (by positivity : 0 ≤ κ) hε
   obtain ⟨C, hC⟩ := hlayout η hη
-  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n := by
-    filter_upwards [((isLittleO_const_id_atTop (1 : ℝ)).natCast_atTop.add
-      (hlogb.const_mul_left 2)).bound (by norm_num : (0 : ℝ) < 1 / 2)] with n hn
-    simp only [Real.norm_eq_abs, id, Nat.abs_cast] at hn
-    linarith [le_abs_self (1 + 2 * Real.logb q (K' n))]
+  have hsmall : ∀ᶠ n : ℕ in atTop, 1 + 2 * Real.logb q (K' n) ≤ (1 - 1 / 2) * n :=
+    ((isLittleO_const_id_atTop 1).natCast_atTop.add (hlogb.const_mul_left 2)).eventually_le_mul
+      (by norm_num : (0 : ℝ) < 1 - 1 / 2)
   filter_upwards [H C e he, hbias, hsmall] with n hn hbiasn hsmalln σ I Acc c hfan hsize
   obtain ⟨c', heval, hfan_c', hmult, hsize_c'⟩ := c.exists_eval_eq_multiarySize_size_le I
   have hfan' : c'.FanInAtMost 2 := hfan_c' 2 hfan
@@ -443,18 +422,14 @@ theorem multiaryAverageCaseBound_of_layoutBound {A : ℝ} (hA : 0 < A) (hlayout 
     set w := (Compiler.graph c').width π
     have hlogK : 0 ≤ Real.logb q (K' n) :=
       Real.logb_nonneg (by linarith) (by exact_mod_cast (show 1 ≤ K' n by omega))
-    have hmultR : (c'.multiarySize : ℝ) ≤ c.multiarySize := by exact_mod_cast hmult
     have hsupply : (w : ℝ) ≤ (A + η) * (c.multiarySize - n + e n) + η * V + C := by
       refine hπ.trans (add_le_add_three (mul_le_mul_of_nonneg_left ?_ (by linarith)) le_rfl le_rfl)
-      dsimp only [e]; linarith
+      dsimp only [e]; cast_linarith
     have hVκ : (V : ℝ) ≤ κ * (n + c.multiarySize + 1) := by
-      have hVR : (V : ℝ) ≤ 4 * (c.multiarySize + q + (c.multiarySize + n) * (q : ℝ) ^ q) + 3 :=
-        mod_cast (Compiler.card_vertex_le hfan').trans
-          (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (c'.innerSize_le_size.trans hsize_c')) 3)
       simp only [κ, one_div]
-      nlinarith [Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) c.multiarySize,
-        Nat.cast_nonneg (α := ℝ) q, pow_nonneg (Nat.cast_nonneg (α := ℝ) q) q,
-        inv_nonneg.mpr (Real.log_nonneg one_le_two)]
+      cast_nlinarith [(Compiler.card_vertex_le hfan').trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left 4 (c'.innerSize_le_size.trans hsize_c')) 3),
+        pow_nonneg (Nat.cast_nonneg (α := ℝ) q) q, inv_nonneg.mpr (Real.log_nonneg one_le_two)]
     have hmargin := hn c.multiarySize V w (Nat.cast_nonneg _) (Nat.cast_nonneg _) hVκ hsize hsupply
     have hlog : Real.logb q ((K' n ^ 3 * (V + 1) * q ^ (w + 4) : ℕ) : ℝ) ≤
         (1 - A * ε / 2) * n := by

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -316,23 +316,18 @@ theorem advantage_play_le (A : RandomizedROAdversary PK M R CT K)
       e + 2 * Pr[ow (A.run ω)]) :
     (Experiment.advantage (A.play game false) (A.play game true) : ℝ) ≤
       e + 2 * Pr[A.coins >>= fun ω => ow (A.run ω)] := by
-  set err : A.Coins → ℝ≥0∞ := fun ω => ENNReal.ofReal e + 2 * ProbComp.eval (ow (A.run ω)) true
-  have hclose : CloseTo (ProbComp.eval (A.play game false)) (ProbComp.eval (A.play game true))
-      (∑' ω, ProbComp.eval A.coins ω * err ω) := by
-    simp only [play, ProbComp.eval_bind]
-    refine CloseTo.bind_right_tsum _ fun ω _ => Game.closeTo_iff_coe_advantage_le.mpr ?_
+  have hstep : (Experiment.advantage (A.play game false) (A.play game true) : ℝ≥0∞) ≤
+      ENNReal.ofReal e + 2 * ProbComp.eval (A.coins >>= fun ω => ow (A.run ω)) true := by
+    simp only [play, Experiment.advantage, ProbComp.eval_bind, PMF.bind_apply]
+    refine Game.coe_advantage_bind_le_affine_tsum _ _ _ fun ω _ => ?_
     calc (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ≥0∞)
         = ENNReal.ofReal (Experiment.advantage (game (A.run ω) false)
             (game (A.run ω) true) : ℝ) := ENNReal.ofReal_coe_nnreal.symm
       _ ≤ ENNReal.ofReal (e + 2 * Pr[ow (A.run ω)]) := ENNReal.ofReal_le_ofReal (h ω)
-      _ = err ω := by
-        rw [ENNReal.ofReal_add he (by positivity), ENNReal.ofReal_mul (by norm_num),
-          ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ENNReal.ofReal_ofNat]
-  have hsum : ∑' ω, ProbComp.eval A.coins ω * err ω =
-      ENNReal.ofReal e + 2 * ProbComp.eval (A.coins >>= fun ω => ow (A.run ω)) true := by
-    simp only [err, mul_add, mul_left_comm _ (2 : ℝ≥0∞), tsum_add, ENNReal.tsum_mul_right,
-      ENNReal.tsum_mul_left, PMF.tsum_coe, one_mul, ProbComp.eval_bind, PMF.bind_apply]
-  ennreal_to_real using hsum ▸ Game.closeTo_iff_coe_advantage_le.mp hclose
+      _ = ENNReal.ofReal e + 2 * ProbComp.eval (ow (A.run ω)) true := by
+          rw [ENNReal.ofReal_add he (by positivity), ENNReal.ofReal_mul (by norm_num),
+            ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ENNReal.ofReal_ofNat]
+  ennreal_to_real using hstep
 
 end RandomizedROAdversary
 
@@ -651,6 +646,16 @@ theorem dispatch_eq_interpret_romProgram {n : Type → Type} [Monad n] [LawfulMo
   | decaps c => by_cases hc : c = cStar <;> simp [romProgram, hc]
 
 omit [DecidableEq M] in
+/-- Interpreting `decTM` against oracle calls runs it against the interpreted calls. -/
+private theorem interpret_decTM {ι : Type} {spec : OracleSpec ι} {n : Type → Type}
+    [Monad n] [LawfulMonad n] (oracle : (q : ι) → n (spec q))
+    (P : ExplicitCoinPKE PK SK M R CT) (G : M → OracleComp spec R) (pk : PK) (sk : SK) (c : CT) :
+    OracleComp.interpret oracle (decTM P G pk sk c) =
+      decTM P (fun m => OracleComp.interpret oracle (G m)) pk sk c := by
+  dsimp only [decTM]
+  cases P.dec sk c <;> simp
+
+omit [DecidableEq M] in
 /-- Interpreting `decapsNotBotM` against oracle calls runs it against the interpreted calls. -/
 theorem interpret_decapsNotBotM {ι : Type} {spec : OracleSpec ι} {n : Type → Type}
     [Monad n] [LawfulMonad n] (oracle : (q : ι) → n (spec q)) (S : Scheme PK SK M R CT K)
@@ -659,11 +664,8 @@ theorem interpret_decapsNotBotM {ι : Type} {spec : OracleSpec ι} {n : Type →
     OracleComp.interpret oracle (S.decapsNotBotM G H dk c) =
       S.decapsNotBotM (fun m => OracleComp.interpret oracle (G m))
         (fun x => OracleComp.interpret oracle (H x)) dk c := by
-  rw [decapsNotBotM_eq, decapsNotBotM_eq]
-  cases S.pke.dec dk.sk c
-  · rfl
-  · simp only [OracleComp.interpret_bind]
-    exact congrArg _ (funext fun _ => by split_ifs <;> rfl)
+  simp only [decapsNotBotM, OracleComp.interpret_bind, interpret_decTM]
+  exact bind_congr fun m' => by cases m' <;> rfl
 
 omit [DecidableEq M] in
 /-- Interpreting `decapsBotM` against oracle calls runs it against the interpreted calls. -/
@@ -674,11 +676,8 @@ theorem interpret_decapsBotM {ι : Type} {spec : OracleSpec ι} {n : Type → Ty
     OracleComp.interpret oracle (S.decapsBotM G H pk sk c) =
       S.decapsBotM (fun m => OracleComp.interpret oracle (G m))
         (fun x => OracleComp.interpret oracle (H x)) pk sk c := by
-  rw [decapsBotM_eq, decapsBotM_eq]
-  cases S.pke.dec sk c
-  · simp
-  · simp only [OracleComp.interpret_bind]
-    exact congrArg _ (funext fun _ => by split_ifs <;> simp)
+  simp only [decapsBotM, OracleComp.interpret_bind, interpret_decTM]
+  exact bind_congr fun m' => by cases m' <;> simp
 
 /-- The joined cache represented by the two list caches of an `ROCache`. -/
 private abbrev roTables (st : ROCache M R CT K) : RandomOracle.Cache (ROSpec M R CT K) :=
@@ -999,11 +998,9 @@ theorem succProbability_simFilterOwExperiment_le [Fintype M] [Nonempty M]
       (S.pke.cpaAdvantage (S.romFilterCpaReduction d A) : ℝ) +
         ((qG : ℝ) + qH) / Fintype.card M := by
   rw [← eval_cpaExperiment_romFilterCpaReduction_true (S := S) d A, ExplicitCoinPKE.cpaAdvantage,
-    Experiment.coe_advantage]
-  linarith [S.succProbability_romFilterCpaReduction_false_le d A hq hmsg,
-    neg_abs_le (Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true)
-        (S.romFilterCpaReduction d A) false] -
-      Pr[S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) true])]
+    Experiment.advantage, Game.advantage_comm]
+  exact sub_le_iff_le_add.mp (Game.sub_le_coe_advantage_of_le le_rfl
+    (S.succProbability_romFilterCpaReduction_false_le d A hq hmsg))
 
 /-- **Final FO IND-CCA assembly from per-coin game hops and one-wayness**: if for each coin value
 `ω`, `game (A.run ω) b` is within `e₁` of `mid (A.run ω) b` for both bits `b`, and the challenge

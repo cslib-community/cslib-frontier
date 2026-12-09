@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Peter Rindal
 -/
 
+-- module: exempt (inspect the transitive import environment with run_cmd)
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Protocols.UC.Computational
 import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 import CslibFrontier.Crypto.Protocols.UC.Composition

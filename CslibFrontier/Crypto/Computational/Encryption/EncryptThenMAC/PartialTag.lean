@@ -13,8 +13,9 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Partial-Tag Encrypt-then-MAC Counterexample
@@ -80,12 +81,6 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal
-
-private theorem length_flipHeadBit {xs : List Bool} (hne : xs ≠ []) :
-    (flipHeadBit xs).length = xs.length := by
-  cases xs with
-  | nil => exact (hne rfl).elim
-  | cons _ _ => rfl
 
 private theorem drop_flipHeadBit {n : ℕ} (hn : 1 ≤ n) (xs : List Bool) (hxs : n ≤ xs.length) :
     (flipHeadBit xs).drop n = xs.drop n := by
@@ -175,11 +170,9 @@ theorem isOraclePPT_partialTagCIAdversary {ctBound : ℕ → ℕ}
 
 /-- `partialTagCIAdversary` makes at most `1` encryption query. -/
 theorem isQueryBounded_partialTagCIAdversary (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 := by
-  unfold partialTagCIAdversary SymmetricCipher.maulCIAdversary
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
+    (partialTagCIAdversary ctBound n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query ((), List.replicate n false))).bind_pure
 
 private theorem malleate_prfCipherPartialTag_ciphertext
     (family : List Bool → List Bool → List Bool)
@@ -195,13 +188,9 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct) ≠ ct ∧
     ((prfCipherPartialTag family hpoly hlen M hmsgLen).decrypt n k
       (encProd encBits encBits (flipHeadBit (undelimit ct), dropDelimited ct))).isSome = true := by
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hk
-  obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-  simp only [prfCipherPartialTag, encryptThenMAC, partialTagMAC, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hct
-  obtain ⟨cFull, hcFull, tag, htag, rfl⟩ := hct
+  supp_cases hk [prfCipherPartialTag, encryptThenMAC, partialTagMAC] with ⟨ke, hke, km, hkm, rfl⟩
+  supp_cases hct [prfCipherPartialTag, encryptThenMAC, partialTagMAC,
+    undelimit_encProd_encBits, dropDelimited_encProd_encBits] with ⟨cFull, hcFull, tag, htag, rfl⟩
   have hcFullLen : cFull.length = 2 * n :=
     prfCipher_ciphertext_length family hpoly hlen n ke hke msg hmsg cFull hcFull
   have hcHalf : cFull.length / 2 = n := by rw [hcFullLen]; omega
@@ -218,7 +207,7 @@ private theorem malleate_prfCipherPartialTag_ciphertext
     rw [undelimit_encProd_encBits, undelimit_encProd_encBits] at hUndelimit
     exact flipHeadBit_ne_self cFull hUndelimit
   · have hLenFlip : (flipHeadBit cFull).length = 2 * n := by
-      rw [length_flipHeadBit (List.ne_nil_of_length_pos (by omega)), hcFullLen]
+      rw [length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega)), hcFullLen]
     simp [prfCipherPartialTag, encryptThenMAC, partialTagMAC, prfCipher, hLenFlip,
       drop_flipHeadBit hn cFull (by omega), hver]
 

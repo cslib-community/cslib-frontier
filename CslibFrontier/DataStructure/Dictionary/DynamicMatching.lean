@@ -14,10 +14,11 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.GroupTheory.Perm.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -68,7 +69,8 @@ and super-polynomial key universes are not formalized here.
 
 ## Main results
 
-* `card_balls_roundStep_lt`, `stateAt_balls_eq_empty`, `roundsOn_le_card`, `rounds_le_card`,
+* `roundMatchOpt_eq_some_iff`, `card_balls_roundStep_lt`, `stateAt_balls_eq_empty`,
+  `roundsOn_le_card`, `rounds_le_card`,
   `matchOptOn_isSome_iff`, `matchOptOn_injective`, `matchOpt_isSome_iff`, `matchOpt_injective`,
   `matching_apply`: termination within `A.card` rounds and canonical injection properties.
 * `expect_roundsOn_le`, `expect_rounds_le`: expected round bound
@@ -131,9 +133,8 @@ private theorem binItem_injective (U' n' : ℕ) : Function.Injective (binItem U'
 
 @[simp]
 private theorem ballItem_ne_binItem {U' n' : ℕ} (a : Fin U') (b : Fin n') :
-    ballItem n' a ≠ binItem U' b := fun h => by
-  have := congrArg Fin.val h; simp only [ballItem, binItem, Fin.val_castAdd, Fin.val_natAdd] at this
-  omega
+    ballItem n' a ≠ binItem U' b := by
+  fin_index [ballItem, binItem]
 
 /-- Test whether a combined item `z : Fin (U' + n')` is a bin `binItem U' b`. -/
 def asBin? {U' n' : ℕ} (z : Fin (U' + n')) : Option (Fin n') :=
@@ -151,9 +152,8 @@ private theorem asBin?_eq_some_iff {U' n' : ℕ} {z : Fin (U' + n')} {b : Fin n'
     asBin? z = some b ↔ z = binItem U' b :=
   ⟨fun h => by
     dsimp only [asBin?] at h; split_ifs at h with hle
-    exact Fin.ext (by
-      have hb := congrArg Fin.val (Option.some.inj h)
-      simp only [binItem, Fin.val_natAdd] at hb ⊢; omega),
+    have hb := Option.some.inj h
+    fin_index [binItem],
    fun h => h ▸ asBin?_binItem b⟩
 
 /-- Combined active item set `A ⊕ B` inside `Fin (U' + n')`. -/
@@ -459,6 +459,89 @@ theorem card_balls_roundStep_lt {U' n' : ℕ} (π : RoundPerm U' n')
   · have ha_in : a ∈ A.filter fun x => (roundMatchOpt π A B x).isSome :=
       mem_filter.mpr ⟨haA, by simp [roundMatchOpt, haA, heq]⟩
     exact card_lt_card (sdiff_ssubset (filter_subset _ A) ⟨a, ha_in⟩)
+
+private theorem clockwiseNextPos_eq_iff {M : ℕ} {P : Finset (Fin M)} {p₀ q : Fin M}
+    (hp₀ : p₀ ∈ P) :
+    clockwiseNextPos P p₀ = q ↔
+      q ∈ P ∧
+        ((p₀ < q ∧ ∀ y ∈ P, p₀ < y → q ≤ y) ∨
+          (∀ y ∈ P, y ≤ p₀) ∧ ∀ y ∈ P, q ≤ y) := by
+  have hP : P.Nonempty := ⟨p₀, hp₀⟩
+  constructor
+  · rintro rfl
+    refine ⟨clockwiseNextPos_mem hP p₀, ?_⟩
+    dsimp only [clockwiseNextPos]
+    split_ifs with hgt
+    · refine .inl ⟨(mem_filter.mp (min'_mem _ hgt)).2, ?_⟩
+      exact fun y hy hlt => min'_le _ y (mem_filter.mpr ⟨hy, hlt⟩)
+    · refine .inr ⟨fun y hy => le_of_not_gt fun hlt => hgt ⟨y, mem_filter.mpr ⟨hy, hlt⟩⟩, ?_⟩
+      exact fun y hy => min'_le P y hy
+  · rintro ⟨hq, ⟨hlt, hmin⟩ | ⟨hmax, hmin⟩⟩
+    · have hgt : (P.filter (p₀ < ·)).Nonempty := ⟨q, mem_filter.mpr ⟨hq, hlt⟩⟩
+      simp only [clockwiseNextPos, hgt, ↓reduceDIte]
+      exact le_antisymm (min'_le _ q (mem_filter.mpr ⟨hq, hlt⟩))
+        (hmin _ (mem_filter.mp (min'_mem _ hgt)).1 (mem_filter.mp (min'_mem _ hgt)).2)
+    · have hgt : ¬(P.filter (p₀ < ·)).Nonempty := fun ⟨y, hy⟩ =>
+        (mem_filter.mp hy).2.not_ge (hmax y (mem_filter.mp hy).1)
+      simp only [clockwiseNextPos, hgt, hP, ↓reduceDIte]
+      exact le_antisymm (min'_le P q hq) (hmin _ (min'_mem P hP))
+
+/-- Exact operational characterization of `roundMatchOpt π A B a = some b`: `a ∈ A`, `b ∈ B`,
+and under `π`, `Fin.natAdd U' b` is the clockwise-next active item in `A ⊕ B` after
+`Fin.castAdd n' a`. -/
+theorem roundMatchOpt_eq_some_iff {U' n' : ℕ} (π : RoundPerm U' n') (A : Finset (Fin U'))
+    (B : Finset (Fin n')) (a : Fin U') (b : Fin n') :
+    roundMatchOpt π A B a = some b ↔
+      a ∈ A ∧ b ∈ B ∧
+      ((π (Fin.castAdd n' a) < π (Fin.natAdd U' b) ∧
+          ∀ z : Fin (U' + n'),
+            ((∃ a' ∈ A, z = Fin.castAdd n' a') ∨ (∃ b' ∈ B, z = Fin.natAdd U' b')) →
+            π (Fin.castAdd n' a) < π z → π (Fin.natAdd U' b) ≤ π z) ∨
+        ((∀ z : Fin (U' + n'),
+            ((∃ a' ∈ A, z = Fin.castAdd n' a') ∨ (∃ b' ∈ B, z = Fin.natAdd U' b')) →
+            π z ≤ π (Fin.castAdd n' a)) ∧
+          ∀ z : Fin (U' + n'),
+            ((∃ a' ∈ A, z = Fin.castAdd n' a') ∨ (∃ b' ∈ B, z = Fin.natAdd U' b')) →
+            π (Fin.natAdd U' b) ≤ π z)) := by
+  by_cases ha : a ∈ A
+  · set P := (activeItems A B).map π.toEmbedding
+    have hp₀ : π (ballItem n' a) ∈ P := mem_map.mpr ⟨_, ballItem_mem_activeItems.mpr ha, rfl⟩
+    have hball : ballItem n' a = Fin.castAdd n' a := rfl
+    have hbin : binItem U' b = Fin.natAdd U' b := rfl
+    have hmemP (y : Fin (U' + n')) : π y ∈ P ↔
+        (∃ a' ∈ A, y = Fin.castAdd n' a') ∨ (∃ b' ∈ B, y = Fin.natAdd U' b') := by
+      simp only [P, mem_map, Equiv.coe_toEmbedding, EmbeddingLike.apply_eq_iff_eq,
+        exists_eq_right, mem_activeItems_iff]
+      rfl
+    have hrm : roundMatchOpt π A B a = some b ↔
+        clockwiseNextPos P (π (ballItem n' a)) = π (binItem U' b) := by
+      simp only [roundMatchOpt, ha, ↓reduceIte, asBin?_eq_some_iff, nextItem]
+      exact ⟨fun h => by simpa [P] using congrArg π h, fun h => π.symm_apply_eq.mpr h⟩
+    rw [hrm, clockwiseNextPos_eq_iff hp₀, hmemP (binItem U' b)]
+    have hbin_mem : ((∃ a' ∈ A, binItem U' b = Fin.castAdd n' a') ∨
+        (∃ b' ∈ B, binItem U' b = Fin.natAdd U' b')) ↔ b ∈ B := by
+      rw [← hmemP, mem_map]
+      simp only [Equiv.coe_toEmbedding, EmbeddingLike.apply_eq_iff_eq, exists_eq_right,
+        binItem_mem_activeItems]
+    rw [hbin_mem, hball, hbin]
+    simp only [P, mem_map, Equiv.coe_toEmbedding]
+    constructor
+    · rintro ⟨hbB, ⟨hlt, hmin⟩ | ⟨hmax, hmin⟩⟩
+      · refine ⟨ha, hbB, .inl ⟨hlt, fun z hz hltz => ?_⟩⟩
+        exact hmin (π z) ⟨z, mem_activeItems_iff.mpr hz, rfl⟩ hltz
+      · refine ⟨ha, hbB, .inr ⟨fun z hz => ?_, fun z hz => ?_⟩⟩
+        · exact hmax (π z) ⟨z, mem_activeItems_iff.mpr hz, rfl⟩
+        · exact hmin (π z) ⟨z, mem_activeItems_iff.mpr hz, rfl⟩
+    · rintro ⟨_, hbB, ⟨hlt, hmin⟩ | ⟨hmax, hmin⟩⟩
+      · refine ⟨hbB, .inl ⟨hlt, ?_⟩⟩
+        rintro _ ⟨z, hz, rfl⟩ hltz
+        exact hmin z (mem_activeItems_iff.mp hz) hltz
+      · refine ⟨hbB, .inr ⟨?_, ?_⟩⟩
+        · rintro _ ⟨z, hz, rfl⟩
+          exact hmax z (mem_activeItems_iff.mp hz)
+        · rintro _ ⟨z, hz, rfl⟩
+          exact hmin z (mem_activeItems_iff.mp hz)
+  · simp [roundMatchOpt, ha]
 
 /-! ### Multi-round execution, canonical injection, and round count -/
 
@@ -827,13 +910,10 @@ private theorem expect_card_balls_stateAt_le {U' n' : ℕ} {A : Finset (Fin U')}
     {B : Finset (Fin n')} (hle : A.card ≤ B.card) {k : ℕ} (hk : k ≤ U') :
     (∑ h : Scheme U' n', ((schemePMF U' n' h).toReal * ((stateAt h A B k).1.card : ℝ))) ≤
       (A.card : ℝ) / (2 : ℝ) ^ k := by
-  have hnat : (2 : ℝ) ^ k * ∑ h : Scheme U' n', ((stateAt h A B k).1.card : ℝ) ≤
-      (A.card : ℝ) * Fintype.card (Scheme U' n') := by
-    exact_mod_cast two_pow_mul_sum_card_stateAt_le (U' := U') hle hk
   simp_rw [schemePMF, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
     ENNReal.toReal_natCast, ← mul_sum]
   rw [inv_mul_le_iff₀ (by positivity), ← mul_div_assoc, le_div_iff₀ (by positivity)]
-  linarith
+  cast_linarith [two_pow_mul_sum_card_stateAt_le (U' := U') hle hk]
 
 /-- **Claim 3.3** ([LiLiangYuZhou2024, Section 3.1]): for any `A ⊆ Fin U'`
 and `B ⊆ Fin n'` with `A.card ≤ B.card`, the expected number of rounds `T = roundsOn h A B` under
@@ -890,12 +970,9 @@ theorem expect_rounds_le {U' n' : ℕ} {A : Finset (Fin U')} (hA : A.card ≤ n'
       3 * (Nat.clog 2 (max A.card 2) : ℝ) := by
   have h1 := expect_roundsOn_le (U' := U') (B := (Finset.univ : Finset (Fin n')))
     (by simpa using hA)
-  have hpos1 : (1 : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)
-  have hmonoR : (Nat.clog 2 A.card : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_mono_right 2 (le_max_left _ _)
   dsimp only [rounds]
-  linarith
+  cast_linarith [Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2),
+    Nat.clog_mono_right 2 (le_max_left A.card 2)]
 
 /-! ### Single-operation relocation bounds (`Claim 3.4` and `Lemma 3.2`) -/
 
@@ -1311,12 +1388,8 @@ theorem expect_le_of_le_add_mul_rounds {U' n' : ℕ} {A : Finset (Fin U')}
     exact_mod_cast hcost h
   have h1 := Cslib.Probability.PMF.sum_le_affine (schemePMF U' n') hpt
   have h2 := expect_rounds_le (U' := U') hA
-  have hclog1 : (1 : ℝ) ≤ Nat.clog 2 (max A.card 2) := by
-    exact_mod_cast Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)
   have hb := mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg (α := ℝ) b)
-  have ha := mul_le_mul_of_nonneg_left hclog1 (Nat.cast_nonneg (α := ℝ) a)
-  push_cast
-  linarith
+  cast_nlinarith [Nat.clog_pos Nat.one_lt_two (by omega : 1 < max A.card 2)]
 
 /-- **Lemma 3.2** ([LiLiangYuZhou2024, Section 3.1]) for ball insertion:
 expected relocation cost is `O(log (max |A| 2))`. -/

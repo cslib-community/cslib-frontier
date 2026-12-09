@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.GetD
 
 /-!
@@ -446,45 +447,29 @@ open MultiTapeTM ComputableInSpace
 /-- **Expressions are evaluated in linear space** in the binary registers. -/
 theorem Expr.eval_inSpace : ∀ e : Expr,
     ComputableInSpace (fun regs => e.eval regs) (encList encNat) encNat
-      fun regs => (encList encNat regs).length
-  | .const k => budget_const k
-  | .reg i => budget_getD (of_inO (.of_linear (.of_eq (f := id) fun _ => rfl))) (budget_const i)
-  | .add a b =>
-    have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-    budget_comp natAdd h (.add h.length_le (.const 1 _))
-  | .sub a b => budget_natSub (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-  | .bit a i =>
-    have h : ComputableInSpace
-        (fun regs => (a.eval regs).testBit (i.eval regs)) (encList encNat) encBool
-        (fun regs => (encList encNat regs).length) :=
-      budget_comp_lin (g := fun p : ℕ × ℕ => p.1.testBit p.2)
-        (f := fun regs => (a.eval regs, i.eval regs)) natTestBit (linear_mul 32)
-        (budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace i))
-    budget_finite Bool.toNat h
-  | .mul a b =>
-    have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-    budget_comp natMul h (.const_mul 32 (.add h.length_le (.const 1 _)))
-  | .div a b =>
-    have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-    budget_comp natDiv h (.const_mul 16 (.add h.length_le (.const 1 _)))
-  | .mod a b =>
-    have h := budget_prod (Expr.eval_inSpace a) (Expr.eval_inSpace b)
-    budget_comp natMod h (.const_mul 16 (.add h.length_le (.const 1 _)))
+      fun regs => (encList encNat regs).length := by
+  intro e
+  induction e with
+  | bit _ _ _ _ =>
+    exact budget_finite Bool.toNat (by space : ComputableInSpace
+      (fun regs => _) (encList encNat) encBool _)
+  | _ => space [Expr.eval]
 
 namespace Simulation
 
 /-! The parts of the simulation of a counter program by a query machine. -/
 
 /-- The encoding of configurations: the label and the registers, in binary. -/
-abbrev encConfig : Config ↪ List Bool := encPair encNat (encList encNat)
+abbrev encConfig : Config ↪ List Bool := encProd encNat (encList encNat)
 
 /-- The encoding of a configuration with the bit read. -/
-abbrev encConfigRead : Config × Option Bool ↪ List Bool := encPair encConfig (encOption encBool)
+abbrev encConfigRead : Config × Option Bool ↪ List Bool := encProd encConfig
+  (encSilentOption encBool)
 
 theorem evalConfig_inSpace (e : Expr) :
     ComputableInSpace (fun s : Config => e.eval s.2) encConfig encNat
       fun s => (encConfig s).length :=
-  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encPair]; omega)
+  budget_comp (e.eval_inSpace) (snd _ _) (.of_le fun s => by simp only [length_encProd]; omega)
 
 theorem fst_inSpace :
     ComputableInSpace (fun x : Config × Option Bool => x.1) encConfigRead encConfig
@@ -498,8 +483,7 @@ theorem regs_inSpace :
 theorem evalConfigRead_inSpace (e : Expr) :
     ComputableInSpace (fun x : Config × Option Bool => e.eval x.1.2) encConfigRead encNat
       fun x => (encConfigRead x).length :=
-  budget_comp (e.eval_inSpace) regs_inSpace
-    (.of_le fun x => by simp only [length_encPair]; omega)
+  budget_comp_linear e.eval_inSpace regs_inSpace
 
 theorem query_inSpace :
     ComputableInSpace P.query encConfig encNat fun s => (encConfig s).length :=
@@ -540,14 +524,11 @@ theorem exec_inSpace :
     exact budget_prod (budget_const next)
       (budget_set regs_inSpace (budget_const j) (evalConfigRead_inSpace e))
   | lt x y yes no =>
-    have hxy := budget_prod (evalConfigRead_inSpace x) (evalConfigRead_inSpace y)
-    refine (budget_prod (budget_ite (budget_comp natLt hxy (.add hxy.length_le (.const 1 _)))
-      (budget_const (encB := encNat) yes) (budget_const no))
-      regs_inSpace).of_enc_eq fun s => ?_
-    simp [Instr.exec]
-  | read e onTrue onFalse onEnd =>
-    exact budget_prod (budget_finite (readLabel onTrue onFalse onEnd) (snd _ _)) regs_inSpace
-  | emit b next => exact budget_prod (budget_const next) regs_inSpace
+    have := evalConfigRead_inSpace x
+    have := evalConfigRead_inSpace y
+    space [Instr.exec]
+  | read e onTrue onFalse onEnd => space [Instr.exec]
+  | emit b next => space [Instr.exec]
   | halt out => exact fst_inSpace
 
 end Simulation
@@ -622,7 +603,7 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.1 ≤ P.
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hx
     have := length_encNat_le_of_le_pow (hr r hr')
     nlinarith
-  simp only [length_encPair]
+  simp only [length_encProd]
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded

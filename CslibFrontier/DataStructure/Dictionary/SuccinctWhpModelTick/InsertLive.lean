@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.InsertBase
--- `import all`: reads private helpers from `Common` (`fpOfSalt_lt`, `BufMapRel.insert_skip`,
+-- `import all`: reads private helpers from `Common` (`BufMapRel.insert_skip`,
 -- `fastInsertFresh_locState`) and public `liveInsCount_le_eight`.
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
 

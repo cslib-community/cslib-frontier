@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residue
 public import Mathlib.RingTheory.Ideal.Span
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Tactic.Ring
 
 /-!
@@ -106,11 +107,8 @@ theorem residue_mul_X_pow {ell : ℕ} (hell : 1 ≤ ell)
     (v : MvPolynomial (Fin n) S) (i : Fin n) :
     residue ell r (v * X i ^ ell) = residue ell r (v * r i) := by
   let B := v.totalDegree + ell
-  have hx : (X i ^ ell : MvPolynomial (Fin n) S).totalDegree ≤ ell := by
-    rw [X_pow_eq_monomial]
-    simpa using MvPolynomial.totalDegree_monomial_le (Finsupp.single i ell) (1 : S)
   have hleft : (v * X i ^ ell).totalDegree ≤ B :=
-    (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add_left hx _)
+    totalDegree_mul_le le_rfl (totalDegree_X_pow_le i ell)
   have hright : (v * r i).totalDegree < B :=
     (MvPolynomial.totalDegree_mul _ _).trans_lt (Nat.add_lt_add_left (hr i) _)
   rw [residue_eq_truncated hell r hr _ hleft,

@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Relating two machines through a state kernel
@@ -50,15 +52,6 @@ namespace Machine
 
 variable {ιE : Type} {E : ιE → Type} {α : Type}
 
-/-- A coin activation returns a uniform sample and leaves the state unchanged. -/
-private theorem closeEval_handler_coin (M : Machine OracleSpec.empty E) (k : ℕ)
-    (s : M.State) :
-    closeEval ((M.handler (.inl k)).run s) =
-      (ProbComp.unifFin k).eval.bind fun a => PMF.pure (a, s) := by
-  change closeEval ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) = _
-  rw [StateT.run_lift, closeEval_bind, closeEval_sample]
-  rfl
-
 /-- The kernel equation and the preservation of the invariant for every activation of the
 handler of a machine, coin activations included. -/
 private theorem handler_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M₂.State → Prop)
@@ -74,16 +67,9 @@ private theorem handler_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M
       ∀ y ∈ (closeEval ((M₂.handler q).run s)).support, Inv y.2 := by
   rcases q with k | e
   · refine ⟨?_, fun y hy => ?_⟩
-    · refine (congrArg (PMF.bind (μ s))
-        (funext fun s₁ => closeEval_handler_coin M₁ k s₁)).trans ?_
-      rw [closeEval_handler_coin, PMF.bind_bind]
-      refine (PMF.bind_comm _ _ _).trans ?_
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
-      rw [PMF.pure_bind]
-      rfl
-    · rw [closeEval_handler_coin] at hy
-      obtain ⟨a, -, ha⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
-      rw [(PMF.mem_support_pure_iff _ _).mp ha]
+    · simp only [closeEval_handler_coin M₁, closeEval_handler_coin M₂, pmf_norm]
+      pmf_swap
+    · supp_cases hy [closeEval_handler_coin M₂]
       exact hs
   · exact ⟨step e s hs, keep e s hs⟩
 
@@ -119,14 +105,6 @@ theorem closeEval_runFrom_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv :
     refine Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
     exact (PMF.bind_map _ _ _).trans (ih y.1 y.2 (hkeep y hy))
 
-/-- The outcome distribution of a run: draw the initial state, run the program from it and
-forget the final state. -/
-private theorem eval_run_eq (M : Machine OracleSpec.empty E) (program : ProbOracleComp E α) :
-    (M.run program).eval =
-      M.init.eval.bind fun s => (closeEval (M.runFrom program s)).map Prod.fst := by
-  change closeEval (M.link program) = _
-  simp only [link, closeEval_bind, closeEval_sample, closeEval_map]
-
 /-- Two machines related by a kernel as in `Machine.closeEval_runFrom_kernel` give every
 program the same outcome distribution, provided the kernel carries the initial distribution
 of `M₂` to that of `M₁` (`init`) and every initial state of `M₂` satisfies the invariant
@@ -142,7 +120,7 @@ theorem eval_run_eq_of_kernel (M₁ M₂ : Machine OracleSpec.empty E) (Inv : M�
     (hinit : ∀ s ∈ M₂.init.eval.support, Inv s)
     (program : ProbOracleComp E α) :
     (M₁.run program).eval = (M₂.run program).eval := by
-  rw [eval_run_eq, eval_run_eq, init, PMF.bind_bind]
+  rw [eval_run_eq_bind_closeEval, eval_run_eq_bind_closeEval, init, PMF.bind_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
   have h := congrArg (PMF.map Prod.fst)
     (closeEval_runFrom_kernel M₁ M₂ Inv μ step keep program s (hinit s hs))

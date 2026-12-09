@@ -7,7 +7,6 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
@@ -46,8 +45,9 @@ open Cslib.WordRAM
 theorem program_fixed : (entryProgram.program Reg.best).length ≤ 32824 ∧
     ¬(entryProgram.program Reg.best).ReadsWidth := by
   have hs : entryProgram.size = CountPrime.entryProgram.size + 56 := by
-    simp only [entryProgram, header, Code.size, Code.size_rename, program_size,
+    simp only [entryProgram, header, Program.Code.size, Code.size_rename, program_size,
       CountPrime.entryProgram, CountPrime.input]
+    simp only [Code.size]
     omega
   constructor
   · have hbound := CountPrime.program_fixed.1
@@ -73,7 +73,6 @@ theorem exec_header {W n D : ℕ} (x : Data 160) (hn : x.mem 1 = n) (hD : x.mem 
     fun _ _ h => Fin.ext (congrArg (fun i : Fin 160 => i.val) h)
   refine WP.exists_execWithin ?_
   unfold header
-  refine WP.seq ?_
   wram_call (CountPrime.exec_header (x.comap counterRegisters) hn hD hw)
     renamed hinj with q ⟨⟨hm, hs, hd, ha, hb, hc, hf⟩, -⟩
   have qs : q.regs Reg.countSide = n := hs

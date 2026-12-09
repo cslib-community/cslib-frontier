@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The traveling salesman problem
@@ -161,20 +160,15 @@ theorem computableInPolyTime_tourLength :
     funext ⟨D, p⟩
     cases p <;> rw [tourLength_eq_sum] <;> rfl
   rw [heq]
-  have hsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
-  refine hsum.comp (mapWithInput (range.comp ((length_list encNat).comp (snd _ _))) ?_)
-  have hq : ComputableInPolyTime
-      (fun q : (List (List ℕ) × List ℕ) × ℕ => q.1.2 ++ [q.1.2.headD 0])
-      (encProd (encProd (encList (encList encNat)) (encList encNat)) encUnary)
-      (encList encNat) := by fun_prop
+  refine (by polytime : ComputableInPolyTime List.sum (encList encNat) encNat).comp
+    (mapWithInput (by polytime) ?_)
   have hrow : ComputableInPolyTime
       (fun q : (List (List ℕ) × List ℕ) × ℕ =>
         q.1.1.getD ((q.1.2 ++ [q.1.2.headD 0]).getD q.2 0) [])
       (encProd (encProd (encList (encList encNat)) (encList encNat)) encUnary)
       (encList encNat) :=
-    listGetD_binary [] (by fun_prop) ((listGetD 0).comp (hq.prod (snd _ _)))
-  exact listGetD_binary 0 hrow
-    ((listGetD 0).comp (hq.prod (unary_add.comp ((snd _ _).prod (const 1)))))
+    listGetD_binary [] (by polytime) (by polytime)
+  exact listGetD_binary 0 hrow (by polytime)
 
 /-- The verifier for `TSP`: decode a list of cities from the certificate (`Graph.decodeVertexList`
 applied to the cities `0, …, n - 1`) and check that it lists every city exactly once and that the
@@ -204,16 +198,10 @@ theorem isVerifier : IsVerifier encTSP (Polynomial.X ^ 2) verifier TSP := by
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encTSP encBits) encBool := by
   have hV : ComputableInPolyTime (fun x : TSPInstance => List.range x.dist.length) encTSP
-      (encList encNat) := by
-    exact (range.comp ((length_list (encList encNat)).comp
-      (by fun_prop : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)))))
-      |>.reencodeList unary_to_binary
-  have hD : ComputableInPolyTime (fun q : TSPInstance × List ℕ => q.1.dist)
-      (encProd encTSP (encList encNat)) (encList (encList encNat)) := by fun_prop
-  have hb : ComputableInPolyTime (fun q : TSPInstance × List ℕ => q.1.bound)
-      (encProd encTSP (encList encNat)) encNat := by fun_prop
-  have hlen := computableInPolyTime_tourLength.comp (hD.prod (snd _ (encList encNat)))
-  exact Graph.computableInPolyTime_verifyOrdering hV (binary_le' hlen hb)
+      (encList encNat) :=
+    (by polytime : ComputableInPolyTime (fun x : TSPInstance => List.range x.dist.length)
+      encTSP (encList encUnary)).reencodeList unary_to_binary
+  exact Graph.computableInPolyTime_verifyOrdering hV (by polytime)
 
 /-- `TSP` belongs to `NP`. -/
 theorem mem_NP : TSP ∈ NP encTSP :=
@@ -266,11 +254,6 @@ private theorem eq_one_of_sum_le {l : List ℕ} (h1 : ∀ a ∈ l, 1 ≤ a) (h :
   have ha1 := h1 a (by simp)
   simp only [List.sum_append, List.sum_cons, List.length_append, List.length_cons] at h
   omega
-
-private theorem getD_map_of_lt {l : List ℕ} {f : ℕ → ℕ} {j : ℕ} (hj : j < l.length) :
-    (l.map f).getD j 0 = f (l.getD j 0) := by
-  rw [List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
-    List.getD_eq_getElem _ _ hj]
 
 /-- **Correctness of the reduction to `TSP`.** A graph has a Hamiltonian cycle exactly when its
 distance matrix has a closed tour of length at most the number of cities. -/
@@ -331,8 +314,8 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
           enc_len [List.length_take, hplen]
         refine chain_iff.2 fun k hk => ?_
         rw [List.length_map, hplen] at hk
-        rw [← List.map_take, ← List.map_append, getD_map_of_lt (by omega),
-          getD_map_of_lt (by omega)]
+        rw [← List.map_take, ← List.map_append, List.getD_map_of_lt _ _ 0 0 (by omega),
+          List.getD_map_of_lt _ _ 0 0 (by omega)]
         exact (Graph.adjBool_eq_true_iff _ _ _).1 (hone k hk)
     · rintro ⟨q, hq, hcov, h3, hch⟩
       have hqlen := hlenV q hq hcov
@@ -353,8 +336,8 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
           rw [List.getD_eq_getElem _ _ hj']
           exact (List.mem_append.1 (List.getElem_mem hj')).elim (hqV _)
             fun h => hqV _ (List.mem_of_mem_take h)
-        rw [← List.map_take, ← List.map_append, getD_map_of_lt (by omega),
-          getD_map_of_lt (by omega)]
+        rw [← List.map_take, ← List.map_append, List.getD_map_of_lt _ _ 0 0 (by omega),
+          List.getD_map_of_lt _ _ 0 0 (by omega)]
         have h₁ := List.idxOf_lt_length_iff.2 (hmem k (by omega))
         have h₂ := List.idxOf_lt_length_iff.2 (hmem (k + 1) (by omega))
         rw [dist_map h₁ h₂, List.getElem_idxOf, List.getElem_idxOf,
@@ -364,16 +347,7 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
 and the distances and the budget are written in binary. -/
 @[fun_prop]
 theorem computableInPolyTime_toTSP : ComputableInPolyTime toTSP encGraph encTSP := by
-  have hV := Graph.computableInPolyTime_distinctVertices
-  have hn : ComputableInPolyTime (fun G : Graph => G.distinctVertices.length) encGraph
-      encUnary := (length_list _).comp hV
-  have hrow : ComputableInPolyTime
-      (fun p : Graph × ℕ => p.1.distinctVertices.map fun v => if p.1.adjBool p.2 v then 1 else 2)
-      (encProd encGraph encNat) (encList encNat) :=
-    mapWithInput (hV.comp (fst _ _))
-      (Graph.computableInPolyTime_adjBool.ite (const 1) (const 2))
-  exact (unary_lt' hn (const 3)).ite_decide (const _)
-    (encTSP_mk_polyTime (mapWithInput hV hrow) (unary_to_binary.comp hn))
+  polytime [toTSP]
 
 end HamCycle
 

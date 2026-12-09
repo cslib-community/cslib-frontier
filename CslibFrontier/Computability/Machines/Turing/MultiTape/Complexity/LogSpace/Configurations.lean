@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PolyClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
@@ -34,6 +33,7 @@ views are reachable (`Turing.MultiTapeNTM.length_le_of_nodup_reachable`), polyno
 
 * `Turing.MultiTapeNTM.coreCode`: the code of a view without its input.
 * `Turing.MultiTapeNTM.coreLengthBound`: the bound on the codes of reachable views.
+* `Turing.MultiTapeNTM.viewCountBound`: the number of binary words within the code length bound.
 * `Turing.MultiTapeNTM.logSpaceClockExponent`: the exponent of the polynomial clock under a
   logarithmic space bound.
 
@@ -43,7 +43,7 @@ views are reachable (`Turing.MultiTapeNTM.length_le_of_nodup_reachable`), polyno
 * `Turing.MultiTapeNTM.coreCode_injective`: the code identifies views with the same input.
 * `Turing.MultiTapeNTM.length_coreCode_le`: reachable views have short codes.
 * `Turing.MultiTapeNTM.length_le_of_nodup_reachable`: few distinct views are reachable.
-* `Turing.MultiTapeNTM.two_pow_coreLengthBound_log_le`: under a logarithmic space bound,
+* `Turing.MultiTapeNTM.viewCountBound_log_le_polyClock`: under a logarithmic space bound,
   at most `Turing.polyClock (logSpaceClockExponent k State c) n`.
 
 ## References
@@ -81,7 +81,7 @@ theorem spaceUsed_workTapes_le (hs : ntm.RunsInSpace input s) {finite : FiniteCf
 /-- The encoding of a view without its input: the input head position in binary, the control,
 the work tapes and the output. -/
 noncomputable def encCore : ℕ × Option State × (Fin k → BiTape Bool) × List Bool ↪ List Bool :=
-  encPair encNat (encPair (encFinite (Option State)) (encPair (encPi (encBiTape encBool)) encBits))
+  encProd encNat (encProd (encFinite (Option State)) (encProd (encPi (encBiTape encBool)) encBits))
 
 /-- **The code of a view without its input**: its input head position in binary, its control, its
 work tapes relative to their heads and its output. -/
@@ -124,47 +124,48 @@ theorem length_coreCode_le (hs : ntm.RunsInSpace input s) {finite : FiniteCfg k 
       have hlen : finite.input.length = input.length := congrArg List.length hrep.input
       omega)
   have hout : finite.output.length ≤ 1 := hrep.output ▸ length_outputClass_le _
-  simp only [coreCode, encCore, coreLengthBound, length_encPair, encBits_apply]
+  simp only [coreCode, encCore, coreLengthBound, length_encProd, encBits_apply]
   nlinarith
 
-/-- **Few distinct views are reachable**: under a space bound `s`, a list of distinct views
-reachable from the initial view has at most `2 ^ (2 * coreLengthBound k State n s + 1)` entries,
-since padding their codes to one length identifies no two of them. -/
+/-- The number of binary words of length at most `coreLengthBound k State n s`. For a finite-state
+machine on a fixed input of length `n`, distinct views reachable within space `s` have distinct
+codes among these words. -/
+noncomputable def viewCountBound (k : ℕ) (State : Type) (n s : ℕ) : ℕ :=
+  2 ^ (coreLengthBound k State n s + 1) - 1
+
+/-- A list of distinct views reachable on one input has at most one entry per short code. -/
 theorem length_le_of_nodup_reachable (hs : ntm.RunsInSpace input s)
     {views : List (FiniteCfg k Bool State)} (hnodup : views.Nodup)
     (hreach : ∀ finite ∈ views,
       Relation.ReflTransGen ntm.ViewStep (ntm.initView input) finite) :
-    views.length ≤ 2 ^ (2 * coreLengthBound k State input.length s + 1) := by
-  set L := coreLengthBound k State input.length s
-  have hinput (finite) (hf : finite ∈ views) : finite.input = input := by
-    obtain ⟨p, hrep⟩ := exists_computationPath_of_viewStep (hreach finite hf)
+    views.length ≤ viewCountBound k State input.length s := by
+  classical
+  have hinput {v} (hv : v ∈ views.toFinset) : v.input = input := by
+    obtain ⟨_, hrep⟩ := exists_computationPath_of_viewStep (hreach v (List.mem_toFinset.mp hv))
     exact hrep.input
-  have hcodes : (views.map fun finite => Cslib.BitString.padWord L (coreCode finite)).Nodup :=
-    (List.nodup_map_iff_inj_on hnodup).mpr fun f hf g hg hfg =>
-      coreCode_injective ((hinput f hf).trans (hinput g hg).symm)
-        (Cslib.BitString.word_eq_of_padWord_eq hfg)
-  have hsub : (views.map fun finite => Cslib.BitString.padWord L (coreCode finite)) ⊆
-      Cslib.BitString.enumList (2 * L + 1) := by
-    intro word hword
-    obtain ⟨finite, hf, rfl⟩ := List.mem_map.mp hword
-    exact Cslib.BitString.mem_enumList.mpr
-      (Cslib.BitString.length_padWord (length_coreCode_le hs (hreach finite hf)))
-  simpa using hcodes.length_le_of_subset hsub
+  rw [← List.toFinset_card_of_nodup hnodup, viewCountBound, ← Cslib.BitString.card_shortWords]
+  apply Finset.card_le_card_of_injOn coreCode
+  · intro v hv
+    exact Cslib.BitString.mem_shortWords.mpr
+      (length_coreCode_le hs (hreach v (List.mem_toFinset.mp hv)))
+  · intro v hv w hw h
+    exact coreCode_injective ((hinput hv).trans (hinput hw).symm) h
 
 /-- The exponent of the polynomial clock under the space bound `c * (log₂ n + 1)`, for machines
-with `k` work tapes and states `State` (`Turing.MultiTapeNTM.two_pow_coreLengthBound_log_le`). -/
+with `k` work tapes and states `State` (`Turing.MultiTapeNTM.viewCountBound_log_le_polyClock`). -/
 noncomputable def logSpaceClockExponent (k : ℕ) (State : Type) (c : ℕ) : ℕ :=
-  2 * (8 + 2 * Nat.card (Option State) + 200 * k) * (c + 1)
+  (8 + 2 * Nat.card (Option State) + 200 * k) * (c + 1)
 
 omit [Finite State] in
 /-- **Logarithmic space has polynomially many views**: under the space bound `c * (log₂ n + 1)`,
-the bound `2 ^ (2 * coreLengthBound k State n s + 1)` of
+the bound `viewCountBound k State n s` of
 `Turing.MultiTapeNTM.length_le_of_nodup_reachable` is at most the polynomial clock
 `Turing.polyClock (logSpaceClockExponent k State c) n`. -/
-theorem two_pow_coreLengthBound_log_le (k : ℕ) (State : Type) (c n : ℕ) :
-    2 ^ (2 * coreLengthBound k State n (c * (Nat.log2 n + 1)) + 1) ≤
+theorem viewCountBound_log_le_polyClock (k : ℕ) (State : Type) (c n : ℕ) :
+    viewCountBound k State n (c * (Nat.log2 n + 1)) ≤
       polyClock (logSpaceClockExponent k State c) n := by
-  have h : 2 * coreLengthBound k State n (c * (Nat.log2 n + 1)) + 1 =
+  refine (Nat.sub_le _ 1).trans ?_
+  have h : coreLengthBound k State n (c * (Nat.log2 n + 1)) + 1 =
       (Nat.log2 n + 1) * logSpaceClockExponent k State c + 1 := by
     simp only [coreLengthBound, logSpaceClockExponent]
     ring

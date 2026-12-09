@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -296,6 +296,26 @@ theorem runWith_overwriteProgramWordHandler {α : Type}
 
 /-! ### Strict-PPT certificates -/
 
+/-- Call bundle `(caller, op, word, state)` for the programmable random-oracle handler. -/
+private structure ProgramCall (Caller Log : Type) where
+  /-- Caller-supplied context input. -/
+  caller : Caller
+  /-- Operation tag selecting query, program, or log-inspection mode. -/
+  op : ProgrammingOp
+  /-- Input bitstring payload for the operation. -/
+  word : List Bool
+  /-- Current programmable random-oracle state. -/
+  state : ProgrammingState Log
+
+/-- Private right-nested `encProd` framing for `ProgramCall`: `caller` (`input`), unary-rank
+`op` (`encProgrammingOp`), `word` (`encBits`), and `state` (`encProgrammingState Log encLog`)
+in field order. Purely private flattened helper replacing the mixed-nesting `encHandlerCall`
+tuple inside `isPPTOn_programWordHandlerWith`; does not affect any public encoding. -/
+private enc_structure encProgramCall (Caller : Type) (Log : Type) (input : Caller ↪ List Bool)
+    (encLog : Log ↪ List Bool) : ProgramCall Caller Log where
+  caller : input, op : encProgrammingOp, word : encBits,
+  state : (encProgrammingState Log encLog)
+
 private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
     {encLog : Log ↪ List Bool} {dist : Caller → ProbComp (List Bool)}
     {active : Caller → List Bool → Bool}
@@ -317,87 +337,43 @@ private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
       (encProd (encProd (encProd (encProd input encBits) encBits) encBits) encLog)
       (encProd encBits encLog))
     (hactiveCache : Probability.IsPPTOn
-      (encProd (encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)) encBits)
+      (encProd (encProgramCall Caller Log input encLog) encBits)
       (encProd encBits (encMemoCache encBits encBits))
-      (fun p => activeCache p.1.1 p.1.2.1.2 p.2 p.1.2.2.cache)) :
+      (fun p => activeCache p.1.caller p.1.word p.2 p.1.state.cache)) :
     Probability.IsPPTOn
       (encHandlerCall input encProgrammingOp (encProgrammingState Log encLog))
       (encProd encBits (encProgrammingState Log encLog))
       (fun p => programWordHandlerWith dist active inactive samplePre finish activeCache
         p.1 p.2.1 p.2.2) := by
-  let callEncoding :=
-    encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)
-  have hdistCall : Probability.IsPPTOn callEncoding encBits (fun p => dist p.1) :=
-    Probability.IsPPTOn.preprocess hdist (by fun_prop)
-  have hhash := Probability.IsPPTOn.map_with (Probability.IsPPTOn.memoize
-    (compute := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
-      fun _ => dist p.1)
-    (query := fun p => p.2.1.2) (cache := fun p => p.2.2.cache)
-    hdistCall (by fun_prop) (by fun_prop))
-    (f := fun p result =>
-      (result.1, (⟨result.2, p.2.2.log⟩ : ProgrammingState Log)))
-    (by fun_prop)
-  have hinactiveCall : Probability.IsPPTOn callEncoding
-      (encProd encBits (encProgrammingState Log encLog)) (fun p =>
-        (fun result =>
-          (result.1, (⟨p.2.2.cache, result.2⟩ : ProgrammingState Log))) <$>
-            inactive p.1 p.2.1.2 p.2.2.log) :=
-    Probability.IsPPTOn.map_with (Probability.IsPPTOn.preprocess hinactive
-      (prepare := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
-        ((p.1, p.2.1.2), p.2.2.log)) (by fun_prop))
-      (f := fun p result =>
-        (result.1, (⟨p.2.2.cache, result.2⟩ : ProgrammingState Log))) (by fun_prop)
-  have hpre : Probability.IsPPTOn callEncoding encBits (fun p =>
-      samplePre p.1 p.2.1.2) :=
-    Probability.IsPPTOn.preprocess hsamplePre
-      (prepare := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
-        (p.1, p.2.1.2)) (by fun_prop)
-  have hactiveCall : Probability.IsPPTOn callEncoding
-      (encProd encBits (encProgrammingState Log encLog)) (fun p => do
-        let coins ← samplePre p.1 p.2.1.2
-        let (digest, cache') ← activeCache p.1 p.2.1.2 coins p.2.2.cache
-        let (reply, log') := finish p.1 p.2.1.2 coins digest p.2.2.log
-        return (reply, ⟨cache', log'⟩)) := by
-    apply Probability.IsPPTOn.bind_with hpre
-    have hdone : ComputableInPolyTime
-        (fun pair :
-          ((Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool) ×
-            (List Bool × List (List Bool × List Bool)) =>
-          let done := finish pair.1.1.1 pair.1.1.2.1.2 pair.1.2 pair.2.1
-            pair.1.1.2.2.log
-          (done.1, (⟨pair.2.2, done.2⟩ : ProgrammingState Log)))
-        (encProd (encProd callEncoding encBits)
-          (encProd encBits (encMemoCache encBits encBits)))
-        (encProd encBits (encProgrammingState Log encLog)) := by
-      let sourceEncoding := encProd (encProd callEncoding encBits)
-        (encProd encBits (encMemoCache encBits encBits))
-      have hfinishSource := hfinish.comp (show ComputableInPolyTime
-          (fun pair : ((Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool) ×
-              (List Bool × List (List Bool × List Bool)) =>
-            ((((pair.1.1.1, pair.1.1.2.1.2), pair.1.2), pair.2.1), pair.1.1.2.2.log))
-          sourceEncoding _ by dsimp only [sourceEncoding]; fun_prop)
-      have hcache : ComputableInPolyTime (fun pair => pair.2.2) sourceEncoding
-          (encMemoCache encBits encBits) := by dsimp only [sourceEncoding]; fun_prop
-      exact hfinishSource.fst'.prod
-        (encProgrammingState_mk_polyTime Log encLog hcache hfinishSource.snd')
-    simpa only [bind_pure_comp] using Probability.IsPPTOn.map_with hactiveCache
-      (f := fun p result =>
-        let done := finish p.1.1 p.1.2.1.2 p.2 result.1 p.1.2.2.log
-        (done.1, (⟨result.2, done.2⟩ : ProgrammingState Log)))
-      hdone
-  have hactiveOnCall := hactive.comp (show ComputableInPolyTime
-      (fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log => (p.1, p.2.1.2))
-      callEncoding (encProd input encBits) by fun_prop)
-  have hprogram := Probability.IsPPTOn.cond hactiveOnCall hactiveCall hinactiveCall
-  have hop : ComputableInPolyTime (fun p :
-      Caller × (ProgrammingOp × List Bool) × ProgrammingState Log => p.2.1.1)
-      callEncoding encProgrammingOp := by fun_prop
-  have hall := Probability.IsPPTOn.cond
-    (ComputableInPolyTime.beq hop (ComputableInPolyTime.const ProgrammingOp.program))
-    hprogram hhash
-  refine hall.congr fun p => ?_
-  obtain ⟨caller, ⟨op, request⟩, state⟩ := p
-  cases op <;> simp [programWordHandlerWith]
+  let callEncoding := encProgramCall Caller Log input encLog
+  have _ : Probability.IsPPTOn callEncoding (encProd encBits (encMemoCache encBits encBits))
+      (fun c => memoize (fun _ => dist c.caller) c.word c.state.cache) :=
+    Probability.IsPPTOn.memoize
+      (compute := fun c : ProgramCall Caller Log => fun _ => dist c.caller)
+      (query := fun c => c.word) (cache := fun c => c.state.cache)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hall : Probability.IsPPTOn callEncoding (encProd encBits (encProgrammingState Log encLog))
+      (fun c => if c.op == ProgrammingOp.program then
+        if active c.caller c.word then do
+          let coins ← samplePre c.caller c.word
+          let (digest, cache') ← activeCache c.caller c.word coins c.state.cache
+          let (reply, log') := finish c.caller c.word coins digest c.state.log
+          return (reply, ⟨cache', log'⟩)
+        else
+          (fun result => (result.1, (⟨c.state.cache, result.2⟩ : ProgrammingState Log))) <$>
+            inactive c.caller c.word c.state.log
+      else
+        (fun result => (result.1, (⟨result.2, c.state.log⟩ : ProgrammingState Log))) <$>
+          memoize (fun _ => dist c.caller) c.word c.state.cache) := by
+    realize_ppt
+  have hstruct : Probability.IsPPTOn callEncoding (encProd encBits (encProgrammingState Log encLog))
+      (fun c => programWordHandlerWith dist active inactive samplePre finish activeCache
+        c.caller (c.op, c.word) c.state) :=
+    hall.congr fun ⟨caller, op, word, state⟩ => by cases op <;> simp [programWordHandlerWith]
+  exact hstruct.preprocess
+    (prepare := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
+      (⟨p.1, p.2.1.1, p.2.1.2, p.2.2⟩ : ProgramCall Caller Log))
+    (by realize_ppt [encHandlerCall])
 
 /-- The lazy programmable word handler is strict PPT when each caller component is. The
 certificate charges the complete incoming and returned cache and log. -/
@@ -427,28 +403,15 @@ theorem isPPTOn_lazyProgramWordHandler (input : Caller ↪ List Bool) (encLog : 
       (encProd encBits (encProgrammingState Log encLog))
       (fun p => lazyProgramWordHandler dist active inactive samplePre point finish
         p.1 p.2.1 p.2.2) := by
-  let callEncoding :=
-    encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)
-  have hpointInput : ComputableInPolyTime
-      (fun p : (Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool =>
-        ((p.1.1, p.1.2.1.2), p.2))
-      (encProd callEncoding encBits) (encProd (encProd input encBits) encBits) := by
-    dsimp only [callEncoding]; fun_prop
-  have hmemoCoins : Probability.IsPPTOn (encProd callEncoding encBits)
-      (encProd encBits (encMemoCache encBits encBits)) (fun p =>
-        memoize (fun _ => dist p.1.1) (point p.1.1 p.1.2.1.2 p.2) p.1.2.2.cache) :=
-    Probability.IsPPTOn.memoize
-      (compute := fun p :
-          (Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool =>
-        fun _ => dist p.1.1)
-      (query := fun p => point p.1.1 p.1.2.1.2 p.2)
-      (cache := fun p => p.1.2.2.cache)
-      (Probability.IsPPTOn.preprocess hdist (by dsimp only [callEncoding]; fun_prop))
-      (hpoint.comp hpointInput) (by dsimp only [callEncoding]; fun_prop)
   exact isPPTOn_programWordHandlerWith
     (activeCache := fun caller req coins cache =>
       memoize (fun _ => dist caller) (point caller req coins) cache)
-    hdist hactive hinactive hsamplePre hfinish hmemoCoins
+    hdist hactive hinactive hsamplePre hfinish
+    (Probability.IsPPTOn.memoize
+      (compute := fun p : ProgramCall Caller Log × List Bool => fun _ => dist p.1.caller)
+      (query := fun p => point p.1.caller p.1.word p.2)
+      (cache := fun p => p.1.state.cache)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
 /-- The overwrite programmable word handler is strict PPT when each caller component is. The
 certificate charges the complete incoming and returned cache and log. -/
@@ -479,32 +442,10 @@ theorem isPPTOn_overwriteProgramWordHandler (input : Caller ↪ List Bool)
       (encProd encBits (encProgrammingState Log encLog))
       (fun p => overwriteProgramWordHandler dist active inactive samplePre point finish
         p.1 p.2.1 p.2.2) := by
-  let callEncoding :=
-    encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)
-  let sourceEncoding := encProd (encProd callEncoding encBits) encBits
-  have hdistCoins : Probability.IsPPTOn (encProd callEncoding encBits) encBits
-      (fun p => dist p.1.1) :=
-    Probability.IsPPTOn.preprocess hdist (by dsimp only [callEncoding]; fun_prop)
-  have hpair : ComputableInPolyTime
-      (fun pair :
-        ((Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool) × List Bool =>
-        (pair.2, (point pair.1.1.1 pair.1.1.2.1.2 pair.1.2, pair.2) :: pair.1.1.2.2.cache))
-      sourceEncoding (encProd encBits (encMemoCache encBits encBits)) := by
-    have hpt := hpoint.comp (show ComputableInPolyTime
-        (fun pair : ((Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool) ×
-            List Bool => ((pair.1.1.1, pair.1.1.2.1.2), pair.1.2))
-        sourceEncoding _ by dsimp only [sourceEncoding, callEncoding]; fun_prop)
-    have hdigest : ComputableInPolyTime (fun pair => pair.2) sourceEncoding encBits := by
-      dsimp only [sourceEncoding, callEncoding]; fun_prop
-    have hcache : ComputableInPolyTime (fun pair => pair.1.1.2.2.cache) sourceEncoding
-        (encMemoCache encBits encBits) := by dsimp only [sourceEncoding, callEncoding]; fun_prop
-    exact hdigest.prod (ComputableInPolyTime.cons' (hpt.prod hdigest) hcache)
-  have hoverwriteCoins := Probability.IsPPTOn.map_with hdistCoins
-    (f := fun p digest => (digest, (point p.1.1 p.1.2.1.2 p.2, digest) :: p.1.2.2.cache)) hpair
   exact isPPTOn_programWordHandlerWith
     (activeCache := fun caller req coins cache =>
       (fun digest => (digest, (point caller req coins, digest) :: cache)) <$> dist caller)
-    hdist hactive hinactive hsamplePre hfinish hoverwriteCoins
+    hdist hactive hinactive hsamplePre hfinish (by realize_ppt)
 
 /-! ### Per-call resource contract -/
 

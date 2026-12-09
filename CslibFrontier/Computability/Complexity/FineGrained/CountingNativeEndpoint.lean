@@ -12,20 +12,19 @@ import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
 import CslibFrontier.Computability.Complexity.FineGrained.CountingParameterBounds
 import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParametersPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 import CslibFrontier.Computability.Complexity.FineGrained.SparseCountingScale
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
 import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceExactness
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 
 /-!
@@ -98,14 +97,9 @@ private theorem two_le_thresholdBase (k : ℕ) (p : Context) : 2 ≤ thresholdBa
 
 private theorem computableInPolyTime_divisor_unary :
     ComputableInPolyTime divisor encContext encUnary := by
-  have hn : ComputableInPolyTime (fun p : Context => p.2) encContext encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)
-  have hs := ParameterCheck.computableInPolyTime_numGroups_unary.comp hn
-  have h : ComputableInPolyTime
-      (fun p : Context => 1 + (numGroups p.2 - 1)) encContext encUnary := by fun_prop
-  refine h.of_enc_eq fun p => congrArg encUnary ?_
-  change max 1 (numGroups p.2) = 1 + (numGroups p.2 - 1)
-  omega
+  have hs : ComputableInPolyTime (fun p : Context => numGroups p.2) encContext encUnary :=
+    ParameterCheck.computableInPolyTime_numGroups_unary.comp (by polytime)
+  polytime [divisor, BranchedSparseCNFCounter.leafSearchDivisor]
 
 private theorem computableInPolyTime_divisor :
     ComputableInPolyTime divisor encContext encNat :=
@@ -120,22 +114,13 @@ private theorem computableInPolyTime_thresholdCompare (k : ℕ) :
       (fun x : Context × ℕ × ℕ => decide (countingThreshold (thresholdBase k x.1) x.2.1 ≤ x.2.2))
       (encProd encContext (encProd encUnary encUnary)) encBool :=
   computableInPolyTime_countingThreshold_le_binary.comp
-    (((computableInPolyTime_thresholdBase k).comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
+    (((computableInPolyTime_thresholdBase k).comp (by polytime)).prod (by polytime))
 
 private theorem treeBound (k : ℕ) (p : Context) :
     CountingTreeBound (thresholdBase k p) (width k) (divisor p) (depthCoeff k p)
       ((by decide : 1 ≤ 2).trans (two_le_thresholdBase k p))
       ((by decide : 1 ≤ 2).trans (two_le_width k)) :=
   countingTreeBound_countingThresholdBase _ (one_le_divisor p)
-
-private theorem declaredSize_le_inputSize (x : Input) : x.1 ≤ inputSize x := by
-  enc_len [inputSize, encInput]
-
-private theorem polyBounded_depthCoeff (k : ℕ) :
-    PolyBounded inputSize (fun x => depthCoeff k ((), x.1)) :=
-  polyBounded_countingDepthCoeff_numGroups (two_le_width k)
-    (PolyBounded.self.mono declaredSize_le_inputSize)
 
 private theorem polyBounded_depthCoeff_full (k : ℕ) :
     PolyBounded (fun x : FullInput => (encFullInput x).length)
@@ -144,25 +129,7 @@ private theorem polyBounded_depthCoeff_full (k : ℕ) :
 
 private theorem computableInPolyTime_prepare :
     ComputableInPolyTime prepare encInput encFullInput := by
-  unfold prepare
-  fun_prop
-
-private theorem length_prepare (x : Input) :
-    (encFullInput (prepare x)).length = inputSize x + 1 := by
-  simp [encFullInput, prepare, inputSize, encUnit_apply]
-
-private theorem length_leaf_input (N : ℕ) (ψ : CNF ℕ) :
-    (encProd encContext encCNF (((), N), ψ)).length = 2 * N + 3 + (encCNF ψ).length := by
-  enc_len [encContext, encUnit_apply]
-
-private theorem divisor_eq_numGroups {p : Context} (h : 1 ≤ numGroups p.2) :
-    divisor p = numGroups p.2 := max_eq_right h
-
-private theorem finite_clamped_sizes : {N : ℕ | divisor ((), N) ≠ numGroups N}.Finite :=
-  (finite_numGroups_lt 1).subset fun N h => by
-    change numGroups N < 1
-    by_contra hn
-    exact h (divisor_eq_numGroups (p := ((), N)) (Nat.le_of_not_gt hn))
+  polytime [prepare]
 
 private theorem numVars_le_of_valid {k : ℕ} {x : Input}
     (hx : validDeclaredInput k x.1 x.2 = true) : x.2.numVars ≤ x.1 := by
@@ -215,10 +182,8 @@ private theorem exists_clamped_rounds_le_interpolationScale :
       exact Real.rpow_le_rpow_of_exponent_le one_le_two hexp
     have hrounds : ((2 ^ (v / max 1 (numGroups N) + 2) + 1 : ℕ) : ℝ) ≤
         5 * (2 : ℝ) ^ (16 * interpolationScale N) := by
-      push_cast
-      rw [pow_add]
-      norm_num
-      nlinarith
+      rw [Nat.pow_add]
+      cast_nlinarith
     have hC : (5 : ℝ) ≤ C := Nat.cast_le.mpr (Nat.le_add_left 5 _)
     exact hrounds.trans (mul_le_mul_of_nonneg_right hC (by positivity))
 
@@ -237,8 +202,7 @@ private def declareInput (φ : CNF ℕ) : Input := (φ.numVars, φ)
 
 private theorem computableInPolyTime_declareInput :
     ComputableInPolyTime declareInput encCNF encInput := by
-  unfold declareInput
-  fun_prop
+  polytime [declareInput]
 
 private theorem length_declareInput (φ : CNF ℕ) :
     (encInput (declareInput φ)).length + 1 ≤ 3 * ((encCNF φ).length + 1) := by
@@ -268,11 +232,10 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
   obtain ⟨d, _, hp⟩ := computableInPolyTime_declareInput.exists_degree
   have hcomp := hcount.comp hp.inO
   let P (φ : CNF ℕ) := ((encCNF φ).length + 1) ^ d + S (declareInput φ)
-  have hspace : PolyBounded (fun x => (encInput x).length) S :=
-    PolyBounded.of_forall_le a b hS
-  have hP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) P :=
-    ((PolyBounded.self.add (.const 1)).pow d).add
-      (hspace.comp computableInPolyTime_declareInput.polyBounded_length)
+  have hP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) P := by
+    have hspace : PolyBounded (fun x => (encInput x).length) S := PolyBounded.of_forall_le a b hS
+    dsimp only [P]
+    growth_poly [computableInPolyTime_declareInput]
   obtain ⟨p, q, hP⟩ := hP.exists_le
   let t (φ : CNF ℕ) := P φ + T (declareInput φ)
   let C := p + c * 3 ^ e + c
@@ -313,13 +276,10 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
       have hmul := mul_le_mul_of_nonneg_left
         (mul_le_mul_of_nonneg_left hpower (by positivity : 0 ≤ X)) (Nat.cast_nonneg c)
       nlinarith
-    have hc : (c : ℝ) ≤ C := by exact_mod_cast (show c ≤ C by dsimp [C]; omega)
-    have hcoeff : (p : ℝ) + c * 3 ^ e ≤ C := by
-      exact_mod_cast (show p + c * 3 ^ e ≤ C by dsimp [C]; omega)
-    have hfactor : 0 ≤ X * Y ^ (q + e) := by positivity
     change ((P φ + T (declareInput φ) : ℕ) : ℝ) ≤ C * (X * Y ^ (q + e)) + C
-    push_cast
-    nlinarith [mul_le_mul_of_nonneg_right hcoeff hfactor]
+    dsimp only [C]
+    cast_linarith [mul_nonneg (Nat.cast_nonneg c) (by positivity : 0 ≤ X * Y ^ (q + e)),
+      show (0 : ℝ) ≤ c * 3 ^ e by positivity]
 
 private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S : Input → ℕ}
     (hcount : ComputableInO count encInput encNat T S)
@@ -332,23 +292,6 @@ private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S
   obtain ⟨t, C, E, hc, ht⟩ := exists_common_dense_resources hcount hT hS
   exact DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale hc
     (fun _ hw hdense => dense_spec hspec hw hdense) ht
-
-/-- The complete accepted contract is still a premise here. These downstream consequences become
-unconditional only when the native construction supplies that contract for every fixed width. -/
-private theorem consequences_of_declared_contract
-    (h : ∀ k : ℕ, ∃ count : Input → ℕ, ∃ T S : Input → ℕ, ∃ A c e a b : ℕ,
-      ComputableInO count encInput encNat T S ∧
-      (∀ x, count x = if validDeclaredInput k x.1 x.2 then
-        x.2.modelCountOn (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        (((encInput x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * ((encInput x).length + 1) ^ b)) :
-    (∀ k, satExponent k = 0) ∧ ¬ETH ∧ ¬SETH := by
-  have hSAT (k : ℕ) : DecidableInSubexpTime (KSAT k) encCNF CNF.numVars := by
-    obtain ⟨count, T, S, A, c, e, a, b, hc, hspec, hT, hS⟩ := h k
-    exact KSAT_of_declared_contract hc hspec hT hS
-  exact ⟨fun k => satExponent_eq_zero_of_decidableInSubexpTime (hSAT k),
-    not_not_intro (hSAT 3), not_SETH_of_forall_decidableInSubexpTime hSAT⟩
 
 end Cslib.Complexity.CountingNativeEndpointConsequencesPrep
 
@@ -371,15 +314,10 @@ private def leafSize (k : ℕ) (x : FullInput) : ℕ :=
 
 private theorem polyBounded_leafSize (k : ℕ) :
     PolyBounded (fun x : FullInput => (encFullInput x).length) (leafSize k) := by
-  have hN : PolyBounded (fun x : FullInput => (encFullInput x).length) (fun x => x.2.1) :=
-    PolyBounded.self.mono fun x => by enc_len [encFullInput, encInput]
-  have hL : PolyBounded (fun x : FullInput => (encFullInput x).length)
-      (fun x => (encCNF x.2.2).length) :=
-    PolyBounded.self.mono fun x =>
-      (length_le_encProd_right encUnary encCNF x.2).trans
-        (length_le_encProd_right encUnit encInput x)
-  have hnode := nodeBound_polyBounded (width k) hL (polyBounded_depthCoeff_full k)
-  exact (((PolyBounded.const 2).mul hN).add (.const 3)).add hnode
+  have hnode := nodeBound_polyBounded (width k) (φ := fun x : FullInput => x.2.2)
+    (by growth_poly) (polyBounded_depthCoeff_full k)
+  unfold leafSize
+  growth_poly
 
 /-- Every active prefix, including the terminal prefix, meets the exact supplier clause cap. -/
 private theorem prefix_leaf_bounds (k : ℕ) (g : LeafInput → ℕ) (x : FullInput)
@@ -402,10 +340,8 @@ private theorem prefix_leaf_bounds (k : ℕ) (g : LeafInput → ℕ) (x : FullIn
   refine ⟨?_, ?_⟩
   · rw [leafOccBound_eq_occBound]
     exact hb.2.2.2.1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hn) 1)
-  · simp only [encLeafInput, encContext, length_encProd, encUnit_apply,
-      List.length_nil, encUnary_apply, List.length_replicate, leafSize]
-    have := hb.2.2.2.2
-    omega
+  · have := hb.2.2.2.2
+    enc_len [encLeafInput, encContext, encUnit_apply, leafSize]
 
 /-- The polynomial part of the declared search cost and the ceiled leaf envelope combine with
 one fixed all-input round estimate. Small declared sizes are already absorbed in that estimate. -/
@@ -423,14 +359,11 @@ private theorem declared_time_envelope (k d c e Cₜ dₜ Aₜ : ℕ) :
   let R (x : FullInput) := ⌈(U x : ℝ) * (2 : ℝ) ^ ((Aₜ : ℝ) * interpolationScale x.2.1)⌉₊
   let W (x : FullInput) := c * ((encFullInput x).length + 1) ^ e
   let P (x : Input) := (inputSize x + 1) ^ d + W (prepare x) + U (prepare x) + 1
-  have hW : PolyBounded (fun x : FullInput => (encFullInput x).length) W :=
-    (PolyBounded.const c).mul ((PolyBounded.self.add (.const 1)).pow e)
-  have hU : PolyBounded (fun x : FullInput => (encFullInput x).length) U :=
-    (PolyBounded.const Cₜ).mul (((polyBounded_leafSize k).add (.const 1)).pow dₜ)
-  have hP : PolyBounded inputSize P :=
-    ((((PolyBounded.self.add (.const 1)).pow d).add
-      (hW.comp computableInPolyTime_prepare.polyBounded_length)).add
-      (hU.comp computableInPolyTime_prepare.polyBounded_length)).add (.const 1)
+  have hP : PolyBounded inputSize P := by
+    have hleaf := polyBounded_leafSize k
+    dsimp only [P, W, U]
+    unfold inputSize
+    growth_poly [computableInPolyTime_prepare]
   obtain ⟨Cₚ, E, hP⟩ := hP.exists_le
   obtain ⟨Cq, _, hq⟩ := exists_clamped_rounds_le_interpolationScale
   refine ⟨(Cq + 1) * Cₚ, E, fun x => ?_⟩
@@ -460,22 +393,20 @@ private theorem declared_time_envelope (k d c e Cₜ dₜ Aₜ : ℕ) :
           ((inputSize x : ℝ) + 1) ^ E) + ((Cq + 1) * Cₚ : ℕ) := by
     rw [hjoin]
     dsimp only [p]
-    push_cast
-    nlinarith [show (0 : ℝ) ≤ (Cq + 1) * Cₚ by positivity]
+    cast_nlinarith
   have hpol : (((inputSize x + 1) ^ d + W (prepare x) : ℕ) : ℝ) ≤ p := by
-    apply le_trans _ hPr
-    exact_mod_cast (show (inputSize x + 1) ^ d + W (prepare x) ≤ P x by dsimp [P]; omega)
+    dsimp only [P] at hPr
+    cast_linarith
   by_cases hx : validDeclaredInput k x.1 x.2 = true
   · have hround : ((rounds (divisor ((), x.1)) x.2 + 1 : ℕ) : ℝ) ≤ Cq * Y := by
       simpa only [rounds, CNF.length_distinctVars, divisor, leafSearchDivisor, Y] using
         hq x.1 x.2.numVars (numVars_le_of_valid hx)
     have hinside : ((W (prepare x) + R (prepare x) : ℕ) : ℝ) ≤ p * X := by
       have hWU : ((W (prepare x) + U (prepare x) + 1 : ℕ) : ℝ) ≤ p := by
-        apply le_trans _ hPr
-        exact_mod_cast (show W (prepare x) + U (prepare x) + 1 ≤ P x by dsimp [P]; omega)
+        dsimp only [P] at hPr
+        cast_linarith [show (0 : ℝ) ≤ ((inputSize x : ℝ) + 1) ^ d by positivity]
       have hscale := mul_le_mul_of_nonneg_right hWU (by positivity : 0 ≤ X)
-      push_cast at hscale ⊢
-      nlinarith [mul_le_mul_of_nonneg_left hX (Nat.cast_nonneg (W (prepare x)))]
+      cast_nlinarith [hX]
     have hprod := mul_le_mul hround hinside (by positivity) (by positivity)
     rw [ite_eq_left hx]
     let q := rounds (divisor ((), x.1)) x.2 + 1
@@ -517,8 +448,8 @@ private theorem exists_declared_contract_of_leaf (k : ℕ) (g : LeafInput → �
     (2 : ℝ) ^ ((Aₜ : ℝ) * interpolationScale x.2.1)⌉₊
   obtain ⟨Cₛ, dₛ, hspace⟩ := hspace.exists_le
   let Q (x : FullInput) := Cₛ * (leafSize k x + 1) ^ dₛ
-  have hQ : PolyBounded (fun x : FullInput => (encFullInput x).length) Q :=
-    (PolyBounded.const Cₛ).mul (((polyBounded_leafSize k).add (.const 1)).pow dₛ)
+  have hQ : PolyBounded (fun x : FullInput => (encFullInput x).length) Q := by
+    growth_poly [polyBounded_leafSize k]
   obtain ⟨c, e, hsearch, hS⟩ := exists_computableInO_searchDeclaredWith
     (computableInPolyTime_divisor) (computableInPolyTime_thresholdCompare k)
     (fun p => (by decide : 1 ≤ 2).trans (two_le_thresholdBase k p))
@@ -590,19 +521,6 @@ private theorem exists_declared_contract (k N₀_branch : ℕ) {branchEval : Bra
     (branchedSparseCNFLeafCounter_le_two_pow_numVars k N₀_leaf N₀_top N₀_branch branchEval)
     (polyBounded_branchedSparseCNFLeafCertificate_space k N₀_leaf N₀_top N₀_branch
       cBranch hbound hs_br) Cₜ dₜ Aₜ (fun x hx => (ht x hx).2)
-
-/-- Reuse the existing dense-relabeling bridge; arbitrary raw variable labels are never assumed
-already dense. The same remaining concrete branch premises stay explicit and private. -/
-private theorem consequences_of_branch_contract (N₀_branch : ℕ)
-    {branchEval : BranchEvalInput → ℕ}
-    (cBranch : NativeCertificate branchEval encBranchEvalInput encNat)
-    (hbranch : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
-      branchEval (prepareBranchEvalInput (n', eqs')) = HeavyBranchFold.rootCount n' eqs')
-    (hs_br : PolyBounded (fun x => (encBranchEvalInput x).length) cBranch.space)
-    (hbr_time : BranchPolylogTimeBound N₀_branch cBranch) :
-    (∀ k, satExponent k = 0) ∧ ¬ETH ∧ ¬SETH :=
-  CountingNativeEndpointConsequencesPrep.consequences_of_declared_contract
-    (fun k => exists_declared_contract k N₀_branch cBranch hbranch hs_br hbr_time)
 
 end Cslib.Complexity.CountingNativeEndpointPrep
 

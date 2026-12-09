@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Common
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Stage 1 of `epochTick`
@@ -32,6 +33,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Enter Stage 2 on `dirtyBuckets 0` (`d = (cp, base)`). -/
 @[irreducible] private def stage1EnterStage2Prog :
@@ -134,14 +137,12 @@ private theorem stage1EnterStage2Prog_fastStep {c U V w n_max base : ℕ}
   unfold stage1EnterStage2Prog; simp only [pure_bind]
   rw [clientState_bind, hd_st, hd_res, clientState_bind, hr_st, hr_res]
   refine ⟨?_, ?_, hseq.2.2⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hd_st, hd_res, hd_mc, hr_st, hr_res, hr_mc]
-    have hmc := hseq.1
+  · have hmc := hseq.1
     simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind] at hmc
-    dsimp only [s1, cp, b0, rIdx0] at hmc ⊢; omega
-  · refine validProg_bind hd_vp ?_; rw [hd_st, hd_res]
-    refine validProg_bind hr_vp ?_; rw [hr_st, hr_res]
-    exact hseq.2.1
+    dsimp only [s1, cp, b0, rIdx0] at hmc ⊢
+    prog_cost [cp, b0, rIdx0, hd_st, hd_res, hd_mc, hr_st, hr_res, hr_mc]
+  · dsimp only [cp, b0, rIdx0, s1, s2, s3] at hrs_vp hw1 hw2 hzh_vp ⊢
+    valid_prog [hd_vp, hr_vp, hrs_vp, hw1.2.1, hw2.2.1, hzh_vp] with [hd_st, hd_res, hr_st, hr_res]
 
 /-- Finish Stage 1 (`dirtyCount = 0` → Stage 3, else → Stage 2 on `dirtyBuckets 0`). -/
 @[irreducible] private def stage1FinishGenProg :
@@ -215,17 +216,15 @@ private theorem stage1FinishGenProg_fastStep {c U V w n_max base : ℕ}
   by_cases hdc0 : fs.dirtyCount = 0
   · obtain ⟨ht3_mc, ht3_vp, ht3_step⟩ := tickToStage3Prog_fastStep henv hseed hrep (s := s)
     rw [ite_eq_left hdc0, clientState_bind, hdc_st, hdc_res, ite_eq_left hdc0]
-    refine ⟨?_, validProg_bind hdc_vp (by rwa [hdc_st, hdc_res, ite_eq_left hdc0]), ht3_step⟩
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hdc_st, hdc_res, hdc_mc, ite_eq_left hdc0]; omega
+    refine ⟨by prog_cost [hdc_st, hdc_res, hdc_mc, ite_eq_left hdc0],
+      validProg_bind hdc_vp (by rwa [hdc_st, hdc_res, ite_eq_left hdc0]), ht3_step⟩
   · obtain ⟨hb0, hr0⟩ := hpos_fn (Nat.pos_of_ne_zero hdc0)
     obtain ⟨he2_mc, he2_vp, he2_step⟩ :=
       stage1EnterStage2Prog_fastStep henv (Nat.pos_of_ne_zero hdc0) hb0 hr0 hseed hrep (s := s)
     rw [ite_eq_right hdc0, clientState_bind, hdc_st, hdc_res, ite_eq_right hdc0]
     refine ⟨?_, validProg_bind hdc_vp (by rwa [hdc_st, hdc_res, ite_eq_right hdc0]), he2_step⟩
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [hdc_st, hdc_res, hdc_mc, ite_eq_right hdc0]
-    dsimp only [cp] at he2_mc ⊢; omega
+    dsimp only [cp] at he2_mc ⊢
+    prog_cost [hdc_st, hdc_res, hdc_mc, ite_eq_right hdc0]
 
 /-- Stage 1 `some (b, _)` helper: queue bucket `b` if `rebQueued b = 0` (`d = ((cp, base), b)`). -/
 @[irreducible] private def stage1QueueBucketProg :
@@ -314,18 +313,14 @@ private theorem stage1QueueBucketProg_fastStep {c U V w n_max base b : ℕ}
       pushDirtyBucketGenProg_fastStep (fs := fs1) henv hdc_lt hb hw_step.2.1 hw_step.2.2.1 (s := s1)
     rw [clientState_bind, h9_st, h9_res, ite_eq_left hrq0, clientState_bind]
     refine ⟨?_, ?_, hw_step.trans hpd_step⟩
-    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-      rw [h9_st, h9_res, h9_mc, ite_eq_left hrq0]; simp only [memoryCost_bind]
-      dsimp only [s1, cp] at hw_mc hpd_mc ⊢; omega
-    · refine validProg_bind h9_vp ?_; rw [h9_st, h9_res, ite_eq_left hrq0]
-      exact validProg_bind hw_vp hpd_vp
+    · dsimp only [s1, cp] at hw_mc hpd_mc ⊢
+      prog_cost [cp, h9_st, h9_res, h9_mc, ite_eq_left hrq0]
+    · dsimp only [cp]; dsimp only [s1] at hpd_vp
+      valid_prog [h9_vp, hw_vp, hpd_vp] with [h9_st, h9_res, ite_eq_left hrq0]
   · rw [ite_eq_right hrq0, clientState_bind, h9_st, h9_res, ite_eq_right hrq0]
-    refine ⟨?_, ?_, FastStateStep.refl hseed hrep⟩
-    · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-      rw [h9_st, h9_res, h9_mc, ite_eq_right hrq0, memoryCost_pure]; omega
-    · refine validProg_bind h9_vp ?_
-      rw [h9_st, h9_res, ite_eq_right hrq0]
-      exact validProg_pure _
+    refine ⟨by prog_cost [cp, h9_st, h9_res, h9_mc, ite_eq_right hrq0],
+      by dsimp only [cp]; valid_prog [h9_vp] with [h9_st, h9_res, ite_eq_right hrq0],
+      FastStateStep.refl hseed hrep⟩
 
 /-- Execute Stage 1 of `epochTick` (`d = (cp, base)`). -/
 @[irreducible] def epochTickStage1GenProg :
@@ -504,11 +499,9 @@ private theorem stage1BumpAndFinish_fastStep {c U V w n_max base : ℕ}
       stage1FinishGenProg_fastStep (fs := fsW) henv hpos_fn hw.2.2.2.1 hw.2.2.2.2.1 (s := sW)
     exact seqUnitProg_fastStep (c₁ := 1) (c₂ := 21) hw ⟨hfn_mc, hfn_vp, hfn_step⟩
   · rw [ite_eq_right hdone, ite_eq_right hdone]
-    refine ⟨?_, validProg_bind hw.2.1 (validProg_pure _), ?_⟩
-    · simpa only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_pure,
-        Nat.add_zero] using hw.1.trans (by decide)
-    · rw [clientState_bind, clientState_pure_whp]
-      exact hw.2.2
+    refine ⟨by have := hw.1; prog_cost, validProg_bind hw.2.1 (validProg_pure _), ?_⟩
+    rw [clientState_bind, clientState_pure_whp]
+    exact hw.2.2
 
 /-- `FastStateStep` specification for `epochTickStage1GenProg`. -/
 theorem epochTickStage1GenProg_fastStep {c U V w n_max base : ℕ}
@@ -524,60 +517,33 @@ theorem epochTickStage1GenProg_fastStep {c U V w n_max base : ℕ}
     memoryCost prog s ≤ 52 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ (epochTickStage1 fs) s s' := by
-  have hth := henv.2.2.2.1
-  have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
-  set cp := mkWhpCoreParams c U V w n_max
-  obtain ⟨hold_or, hia_lt, _, hdc_lt_q, hpos_init, oldMap, hv_o, hrel_o⟩ :=
-    stage1_unpack_pre hth hc hpre hs1
-  have hr := stageCursorReads_spec henv hc.curEp_or hold_or hrep (s := s)
-  unfold epochTickStage1GenProg
-  simp only [pure_bind, epochTickStage1]
-  set oldTr := fs.buf fs.oldEp
-  by_cases hlt : fs.stageCursor < oldTr.itemAlloc
-  · rw [ite_eq_left hlt]
-    obtain ⟨hcs_st, hcs_res, hcs_mc, hcs_vp⟩ :=
-      bufCheckSlotGenProg_spec henv hold_or (hrep.buf_rep hold_or) hv_o
-        (id := fs.stageCursor) (s := s)
-    have hcur1_fit : Fits w (fs.stageCursor + 1) := henv.fits_of_le_n_max (by omega)
-    set kSlot : ℕ × (ℕ × ℕ) → Memory.Prog Unit := fun cs =>
-      let nextCur := fs.stageCursor + 1
-      let tail := writeHdrProg ((base, hdrStageCursor), nextCur) >>= fun _ =>
-        if oldTr.itemAlloc ≤ nextCur then stage1FinishGenProg (cp, base) else pure ()
-      if cs.1 = 1 then
-        stage1QueueBucketProg ((cp, base), slotCheckBucket cs) >>= fun _ => tail
-      else tail
-    cases hchk : bufCheckSlot oldTr fs.stageCursor with
-    | some p =>
-      rcases p with ⟨b₀, loc₀⟩
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
-      have hb₀ : b₀ < numBucketsWhp n_max := hrel_o k b₀ loc₀ hmk
-      obtain ⟨hqb_mc, hqb_vp, hqb_step⟩ :=
-        stage1QueueBucketProg_fastStep henv hb₀ hdc_lt_q hseed hrep (s := s)
-      have hbf := stage1BumpAndFinish_fastStep (fs := fs) henv hcur1_fit
-        (stage1_dirtyZero_bounds_after_queue hc hb₀ hpos_init rfl)
-        hqb_step.2.1 hqb_step.2.2.1
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (midCost := 12) (tailCost := 22)
-        hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_ hqb_mc hqb_vp hqb_step
-        hbf.1 hbf.2.1
-        (by simpa only [apply_ite fun f : FastState =>
-          { f with stageCursor := fs.stageCursor + 1 }] using hbf.2.2)
-        (by omega)
-      simp [kSlot, slotCheckBucket, cp, oldTr]
-    | none =>
-      rw [hchk] at hcs_res; dsimp only at hcs_res ⊢
-      have hbf := stage1BumpAndFinish_fastStep (fs := fs) (fsMid := fs) henv hcur1_fit hpos_init
-        hseed hrep (s := s)
-      refine stageSlotCheckSeq_fastStep (kSlot := kSlot) (fsMid := fs) (pMid := pure ())
-        (midCost := 0) (tailCost := 22) hr hlt rfl hcs_st hcs_res hcs_mc hcs_vp ?_
-        (by simp) (validProg_pure ()) (FastStateStep.refl hseed hrep)
-        hbf.1 hbf.2.1 hbf.2.2 (by omega)
-      simp [kSlot, cp, oldTr, zero_ne_one, pure_bind]
-  · rw [ite_eq_right hlt]
+  obtain ⟨_, hia_lt, _, hdc_lt_q, hpos_init, oldMap, hv_o, hrel_o⟩ :=
+    stage1_unpack_pre henv.2.2.2.1 hc hpre hs1
+  unfold epochTickStage1GenProg; simp only [pure_bind]
+  refine stageSlotCheckDispatch_fastStep henv hc.curEp_or hv_o hrep ?_ ?_ ?_
+  · intro ⟨b₀, loc₀⟩ hlt hchk
+    obtain ⟨_, k, _, _, hmk⟩ := hv_o.checkSlot_some hchk
+    have hb₀ : b₀ < numBucketsWhp n_max := hrel_o k b₀ loc₀ hmk
+    obtain ⟨hqb_mc, hqb_vp, hqb_step⟩ :=
+      stage1QueueBucketProg_fastStep henv hb₀ hdc_lt_q hseed hrep (s := s)
+    have hbf := stage1BumpAndFinish_fastStep (fs := fs) henv (henv.fits_of_le_n_max (by omega))
+      (stage1_dirtyZero_bounds_after_queue hc hb₀ hpos_init rfl)
+      hqb_step.2.1 hqb_step.2.2.1
+    rw [epochTickStage1, ite_eq_left hlt, hchk]
+    exact ⟨_, _, _, by simp [slotCheckBucket], hqb_vp, hqb_step, hbf.2.1,
+      by simpa only [apply_ite fun f : FastState =>
+        { f with stageCursor := fs.stageCursor + 1 }] using hbf.2.2,
+      by have := hbf.1; omega⟩
+  · intro hlt hchk
+    have hbf := stage1BumpAndFinish_fastStep (fs := fs) (fsMid := fs) henv
+      (henv.fits_of_le_n_max (by omega)) hpos_init hseed hrep (s := s)
+    rw [epochTickStage1, ite_eq_left hlt, hchk]
+    simpa [zero_ne_one] using ⟨by have := hbf.1; omega, hbf.2.1, hbf.2.2⟩
+  · intro hge
     obtain ⟨hfn_mc, hfn_vp, hfn_step⟩ :=
       stage1FinishGenProg_fastStep (fs := fs) henv hpos_init hseed hrep (s := s)
-    exact stageCursorPrefix_ge_fastStep (tailCost := 21)
-      hr hlt rfl hfn_mc hfn_vp hfn_step (by omega)
+    rw [epochTickStage1, ite_eq_right hge]
+    exact ⟨by omega, hfn_vp, hfn_step⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.EpochTickInternal
 

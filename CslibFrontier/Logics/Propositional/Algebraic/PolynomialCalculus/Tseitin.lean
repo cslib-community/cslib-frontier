@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.Finsupp.OddSupport
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Tactic.LinearCombination
@@ -210,9 +210,7 @@ private theorem toSign_X (i : E) : (toSign (X i) : MvPolynomial E K) = C 2⁻¹ 
 
 private theorem totalDegree_toSign_le (p : MvPolynomial E K) :
     (toSign p).totalDegree ≤ p.totalDegree := by
-  refine totalDegree_aeval_le (fun i => (totalDegree_mul _ _).trans ?_) p
-  rw [totalDegree_C, zero_add]
-  exact (totalDegree_sub _ _).trans (by rw [totalDegree_one, totalDegree_X]; omega)
+  total_degree [toSign]
 
 private theorem C_inv_two_mul_two (h2 : (2 : K) ≠ 0) :
     (C 2⁻¹ : MvPolynomial E K) * 2 = 1 := by
@@ -384,10 +382,6 @@ private noncomputable def invariant (K : Type*) [Field K] (ends : E → Sym2 V) 
   add_mem' {p q} hp hq T hT := by rw [map_add, map_add, hp T hT, hq T hT, add_zero]
   zero_mem' T _ := by rw [map_zero, map_zero]
   smul_mem' c p hp T hT := by rw [map_smul, map_smul, hp T hT, smul_zero]
-
-private theorem mem_invariant {d : ℕ} {p : MvPolynomial E K} :
-    p ∈ invariant K ends χ d ↔ ∀ T : Finset E, #T ≤ d → signFunctional ends χ T (toSign p) = 0 :=
-  Iff.rfl
 
 end Functional
 

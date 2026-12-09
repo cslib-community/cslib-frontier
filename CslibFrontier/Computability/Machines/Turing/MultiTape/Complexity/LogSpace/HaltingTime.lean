@@ -12,29 +12,27 @@ public import Cslib.Foundations.Relation.RelatesInSteps
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 
 /-!
-# Halting within the number of reachable views
+# Time bounds from reachable views
 
-A nondeterministic machine whose computation paths all halt, and whose computation prefixes all
-stay within space `s`, halts within as many steps as it has reachable views: at most
-`2 ^ (2 * coreLengthBound k State n s + 1)` on an input of length `n`
-(`Turing.MultiTapeNTM.runsInTime_of_runsInSpace`). Under a logarithmic space bound this is
-polynomial in `n`: halting within `Turing.polyClock d n = 2 * (2 * (n + 1)) ^ d` steps for an
-exponent `d` depending only on the machine and the space constant
-(`Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log`). So for logarithmic-space
-machines "every branch halts" already gives a polynomial clock.
+For a finite-state nondeterministic machine, any clock on an input of length `n` can be replaced
+by `viewCountBound k State n s` when every computation prefix uses at most `s` work cells
+(`Turing.MultiTapeNTM.runsInTime_of_runsInSpace`). A clock `t` means that every path of length
+at least `t` ends halted. A shorter path can end stuck. Under a logarithmic space bound, a single
+exponent `d` gives the polynomial clock `Turing.polyClock d n` for every input admitting a clock
+(`Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log`).
 
 The argument is the classical one [Sipser, Section 8.4][Sipser2013]: the views along a
 computation path form a walk of views (`Turing.MultiTapeNTM.ViewRep.step`); a running path longer
 than the number of reachable views repeats a running view, and repeating the cycle gives running
 walks of every length, which lift back to computation paths of the same length
-(`Turing.MultiTapeNTM.ViewRep`), contradicting that every path halts.
+(`Turing.MultiTapeNTM.ViewRep`), contradicting the original clock.
 
 ## Main results
 
-* `Turing.MultiTapeNTM.runsInTime_of_runsInSpace`: halting on every path within some time implies
-  halting within the number of reachable views.
-* `Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log`: under a logarithmic
-  space bound, halting on every path implies halting within a polynomial time bound.
+* `Turing.MultiTapeNTM.runsInTime_of_runsInSpace` bounds the clock by the number of possible
+  short codes.
+* `Turing.MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log` gives a uniform
+  polynomial clock under a logarithmic space bound.
 
 ## References
 
@@ -129,14 +127,11 @@ theorem exists_computationPath_of_relatesInSteps {n : ℕ} {finite : FiniteCfg k
 
 variable [Finite State]
 
-/-- **Halting within the number of reachable views.** If every computation path stays within
-space `s` and every computation path halts within some time `t`, then every computation path
-halts within `2 ^ (2 * coreLengthBound k State n s + 1)` steps, the bound on the number of
-reachable views. -/
+/-- If every computation prefix uses at most `s` work cells and the input admits a clock,
+then the number of possible short view codes is also a clock. -/
 theorem runsInTime_of_runsInSpace {s t : ℕ} (hs : ntm.RunsInSpace input s)
     (ht : ntm.RunsInTime input t) :
-    ntm.RunsInTime input (2 ^ (2 * coreLengthBound k State input.length s + 1)) := by
-  set B := 2 ^ (2 * coreLengthBound k State input.length s + 1)
+    ntm.RunsInTime input (viewCountBound k State input.length s) := by
   intro p hp
   by_contra hlast
   -- every configuration on the path is running: halted configurations stay put
@@ -183,15 +178,13 @@ theorem runsInTime_of_runsInSpace {s t : ℕ} (hs : ntm.RunsInSpace input s)
   have hstate := (hrep i (by omega)).state
   exact hrun ⟨i, by omega⟩ (hstate.symm.trans (hqrep.state.trans hhalt))
 
-/-- **Logarithmic space gives a polynomial clock.** For every space constant `c` there is an
-exponent `d` such that on every input of length `n`, if every computation path stays within space
-`c * (log₂ n + 1)` and every computation path halts within some time, then every computation path
-halts within `polyClock d n` steps. -/
+/-- For a fixed logarithmic space constant `c`, one polynomial clock works on every input
+that stays within the space bound and admits a clock. -/
 theorem exists_runsInTime_polynomial_of_runsInSpace_log (ntm : MultiTapeNTM k Bool State)
     (c : ℕ) : ∃ d, ∀ {input : List Bool} {t : ℕ},
       ntm.RunsInSpace input (c * (Nat.log2 input.length + 1)) → ntm.RunsInTime input t →
         ntm.RunsInTime input (polyClock d input.length) :=
   ⟨_, fun hs ht =>
-    (runsInTime_of_runsInSpace hs ht).mono (two_pow_coreLengthBound_log_le k State c _)⟩
+    (runsInTime_of_runsInSpace hs ht).mono (viewCountBound_log_le_polyClock k State c _)⟩
 
 end Turing.MultiTapeNTM

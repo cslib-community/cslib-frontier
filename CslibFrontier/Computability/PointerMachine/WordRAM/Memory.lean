@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PointerMachine.Basic
 public import CslibFrontier.Computability.WordRAM.Defs
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Pointer-machine heaps in word memory
@@ -121,21 +122,16 @@ theorem ptrField_lt_stride (f : Fin L.ptrFields) : f.val < stride L :=
 theorem dataField_lt_stride (f : Fin L.dataFields) : L.ptrFields + f.val < stride L :=
   lt_of_lt_of_le (Nat.add_lt_add_left f.isLt _) (le_max_right _ _)
 
+attribute [local wram_arith] cellAddr nodeAddr
+
 /-- A cell of an allocated node precedes the first free address. -/
 theorem cellAddr_lt {a n i : ℕ} (ha : a < n) (hi : i < stride L) :
-    cellAddr L a i < nodeAddr L n := by
-  have h := Nat.mul_le_mul_left (stride L) (Nat.add_one_le_iff.mpr ha)
-  simp only [Nat.mul_add, Nat.mul_one] at h
-  unfold cellAddr nodeAddr
-  omega
+    cellAddr L a i < nodeAddr L n := by stride_omega
 
 /-- Different nodes and offsets designate different cells. -/
 theorem cellAddr_injective {a b i j : ℕ} (hi : i < stride L) (hj : j < stride L)
-    (h : cellAddr L a i = cellAddr L b j) : a = b ∧ i = j := by
-  rcases lt_trichotomy a b with hab | rfl | hba
-  · exact absurd h (ne_of_lt ((cellAddr_lt hab hi).trans_le (Nat.le_add_right _ _)))
-  · exact ⟨rfl, Nat.add_left_cancel h⟩
-  · exact absurd h.symm (ne_of_lt ((cellAddr_lt hba hj).trans_le (Nat.le_add_right _ _)))
+    (h : cellAddr L a i = cellAddr L b j) : a = b ∧ i = j :=
+  ⟨by stride_omega, by stride_omega⟩
 
 private theorem cellAddr_eq_iff {a b i j : ℕ} (hi : i < stride L) (hj : j < stride L) :
     cellAddr L a i = cellAddr L b j ↔ a = b ∧ i = j :=

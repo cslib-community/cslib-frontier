@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-RAM-to-Cell-Probe Data-Structure Simulation Bridges and Lower-Bound Transfer
@@ -211,6 +212,59 @@ private theorem rep_potential_unpack_pack_zero
   exact ⟨C.rep_supported hpers hmem (L.unpack_bounded (fun _ _ => fits_zero w) _) hy,
     C.potential_supported hpers hmem hy⟩
 
+private theorem toCellProbeLayout_step_exec (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    {regCells wCell : ℕ} (L : RegLayout r_ds P.input base C.space w regCells wCell)
+    {s : D.State} {m : Mem (C.space + regCells) wCell} (o : D.Op)
+    (hr : L.ValidMem m ∧ C.rep s (L.unpack (fun _ => 0) m)) (hv : D.valid s o) :
+    let tree := simProgDetAuto L (P.code.program P.output) (C.encode o)
+      (fun _ regs => C.decode o regs) (default : D.Result o)
+    ∃ s' : D.State,
+      D.step s o s' (tree.run m).1 ∧
+      (L.ValidMem (tree.run m).2 ∧ C.rep s' (L.unpack (fun _ => 0) (tree.run m).2)) ∧
+      tree.probes m + C.potential (L.unpack (fun _ => 0) (tree.run m).2) ≤
+        C.charge s o + L.overhead + C.potential (L.unpack (fun _ => 0) m) := by
+  rcases hr with ⟨hm_val, hr_can⟩
+  let x_op := L.unpack (C.encode o) m
+  have harg_fit : ∀ i, P.input i = true → Fits w (C.encode o i) := C.arguments_fit o hv
+  have hx_bdd : x_op.Bounded w := L.unpack_bounded harg_fit m
+  have hpers_eq : ∀ i, P.input i = false → x_op.regs i = (L.unpack (fun _ => 0) m).regs i :=
+    fun i hi => L.unpack_regs_pers (C.encode o) (fun _ => 0) m i hi
+  have hmem_eq : ∀ a ∈ (Block.mk base C.space).footprint,
+      x_op.mem a = (L.unpack (fun _ => 0) m).mem a :=
+    fun a _ => (L.unpack_mem (C.encode o) m a).trans (L.unpack_mem (fun _ => 0) m a).symm
+  have hr_op : C.rep s x_op := C.rep_supported hpers_eq hmem_eq hx_bdd hr_can
+  have hpot_op : C.potential x_op = C.potential (L.unpack (fun _ => 0) m) :=
+    C.potential_supported hpers_eq hmem_eq hr_can
+  have hregs_prep :
+      x_op.regs = fun i =>
+        if P.input i then C.encode o i else (L.unpack (fun _ => 0) m).regs i := by
+    funext i
+    by_cases hi : P.input i = true
+    · simp only [hi, ↓reduceIte]
+      exact L.unpack_regs_input (C.encode o) m i hi
+    · have hif : P.input i = false := Bool.eq_false_iff.mpr hi
+      simp [hif, hpers_eq i hif]
+  have harg_match : C.argMatch o x_op.regs := by
+    rw [hregs_prep]
+    exact C.encode_matches o (L.unpack (fun _ => 0) m).regs
+  obtain ⟨y, s', a, n, he, hdstep, hdec, hr_y, _, hamort⟩ := C.step_exec o hr_op hv harg_match
+  have hhalt :
+      step w (P.code.program P.output) ⟨0 + P.code.size, y⟩ = .halt (y.regs P.output) :=
+    step_halt (by simp [Code.program])
+  obtain ⟨hrun_sim, hpr_sim⟩ :=
+    simProgDetAuto_spec L (P.code.program P.output) (C.encode o)
+      (fun _ regs => C.decode o regs) (default : D.Result o) hm_val harg_fit
+      (he.runs (pc := 0) (p := P.code.program P.output) (Program.Contains.self _).append_left)
+      hhalt
+  rw [hdec, Option.getD_some] at hrun_sim
+  obtain ⟨hr_pack, hpot_pack⟩ := C.rep_potential_unpack_pack_zero L hr_y
+  dsimp only
+  rw [hrun_sim]
+  refine ⟨s', hdstep, ⟨L.validMem_pack y, hr_pack⟩, ?_⟩
+  dsimp only
+  rw [hpot_pack, ← hpot_op]
+  omega
+
 /-- Unified deterministic `WordRAM.StateTransitionImpl` → `CellProbe.StateTransitionImpl` simulation
 over an arbitrary `RegLayout`: uses `rep_supported` and `potential_supported` with `zeroOutside` so
 no extra read-footprint hypothesis is needed on `C`. -/
@@ -222,67 +276,24 @@ noncomputable def toCellProbeLayout (C : WordRAM.StateTransitionImpl P D w base 
     Σ P_cp : Scheme D.Op D.Result (C.space + regCells) wCell,
       { C_cp : Cslib.DataStructure.CellProbe.StateTransitionImpl D P_cp s₀ //
         C_cp.initPotential = C.initPotential ∧
-          ∀ s o, C_cp.charge s o = C.charge s o + L.overhead } := by
+          ∀ s o, C_cp.charge s o = C.charge s o + L.overhead } :=
   let hex₀ := C.initFresh_zeroMem hd₀ hfr hpar
   let y₀ := Classical.choose hex₀
-  have hy₀_spec := Classical.choose_spec hex₀
+  let ⟨_, hy₀_rep, hy₀_pot⟩ := Classical.choose_spec hex₀
   let P_cp : Scheme D.Op D.Result (C.space + regCells) wCell :=
     { init := L.pack y₀
       step := fun o =>
         simProgDetAuto L (P.code.program P.output) (C.encode o)
           (fun _ regs => C.decode o regs) default }
-  refine ⟨P_cp, ⟨{
+  ⟨P_cp, ⟨{
     rep := fun s m => L.ValidMem m ∧ C.rep s (L.unpack (fun _ => 0) m)
     potential := fun m => C.potential (L.unpack (fun _ => 0) m)
     initPotential := C.initPotential
     charge := fun s o => C.charge s o + L.overhead
-    init_rep := ?_
-    init_potential := ?_
-    step_exec := ?_
+    init_rep := ⟨L.validMem_pack y₀, (C.rep_potential_unpack_pack_zero L hy₀_rep).1⟩
+    init_potential := (C.rep_potential_unpack_pack_zero L hy₀_rep).2.le.trans hy₀_pot
+    step_exec := fun o hr hv => C.toCellProbeLayout_step_exec L o hr hv
   }, ⟨rfl, fun _ _ => rfl⟩⟩⟩
-  · exact ⟨L.validMem_pack y₀, (C.rep_potential_unpack_pack_zero L hy₀_spec.2.1).1⟩
-  · exact (C.rep_potential_unpack_pack_zero L hy₀_spec.2.1).2.le.trans hy₀_spec.2.2
-  · intro s m o ⟨hm_val, hr_can⟩ hv
-    let x_op := L.unpack (C.encode o) m
-    have harg_fit : ∀ i, P.input i = true → Fits w (C.encode o i) := C.arguments_fit o hv
-    have hx_bdd : x_op.Bounded w := L.unpack_bounded harg_fit m
-    have hpers_eq : ∀ i, P.input i = false → x_op.regs i = (L.unpack (fun _ => 0) m).regs i :=
-      fun i hi => L.unpack_regs_pers (C.encode o) (fun _ => 0) m i hi
-    have hmem_eq : ∀ a ∈ (Block.mk base C.space).footprint,
-        x_op.mem a = (L.unpack (fun _ => 0) m).mem a :=
-      fun a _ => (L.unpack_mem (C.encode o) m a).trans (L.unpack_mem (fun _ => 0) m a).symm
-    have hr_op : C.rep s x_op := C.rep_supported hpers_eq hmem_eq hx_bdd hr_can
-    have hpot_op : C.potential x_op = C.potential (L.unpack (fun _ => 0) m) :=
-      C.potential_supported hpers_eq hmem_eq hr_can
-    have hregs_prep :
-        x_op.regs = fun i =>
-          if P.input i then C.encode o i else (L.unpack (fun _ => 0) m).regs i := by
-      funext i
-      by_cases hi : P.input i = true
-      · simp only [hi, ↓reduceIte]
-        exact L.unpack_regs_input (C.encode o) m i hi
-      · have hif : P.input i = false := Bool.eq_false_iff.mpr hi
-        simp [hif, hpers_eq i hif]
-    have harg_match : C.argMatch o x_op.regs := by
-      rw [hregs_prep]
-      exact C.encode_matches o (L.unpack (fun _ => 0) m).regs
-    obtain ⟨y, s', a, n, he, hdstep, hdec, hr_y, _, hamort⟩ := C.step_exec o hr_op hv harg_match
-    have hhalt : step w (P.code.program P.output) ⟨0 + P.code.size, y⟩ = .halt (y.regs P.output) :=
-      step_halt (by simp [Code.program])
-    obtain ⟨hrun_sim, hpr_sim⟩ :=
-      simProgDetAuto_spec L (P.code.program P.output) (C.encode o)
-        (fun _ regs => C.decode o regs) (default : D.Result o) hm_val harg_fit
-        (he.runs (pc := 0) (p := P.code.program P.output) (Program.Contains.self _).append_left)
-        hhalt
-    change (P_cp.step o).run m = _ at hrun_sim
-    change (P_cp.step o).probes m ≤ _ at hpr_sim
-    rw [hdec, Option.getD_some] at hrun_sim
-    obtain ⟨hr_pack, hpot_pack⟩ := C.rep_potential_unpack_pack_zero L hr_y
-    rw [hrun_sim]
-    refine ⟨s', hdstep, ⟨L.validMem_pack y, hr_pack⟩, ?_⟩
-    dsimp only
-    rw [hpot_pack, ← hpot_op]
-    omega
 
 /-- **Bridge 1 (Deterministic `WordRAM.StateTransitionImpl.toCellProbe`):**
 Any deterministic `WordRAM.StateTransitionImpl` using `C.space` words and `persistentRegCount P`
@@ -297,10 +308,11 @@ noncomputable def toCellProbe (C : WordRAM.StateTransitionImpl P D w base params
     Σ P_cp : Scheme D.Op D.Result (C.space + persistentRegCount P) w,
       { C_cp : Cslib.DataStructure.CellProbe.StateTransitionImpl D P_cp s₀ //
         C_cp.initPotential = C.initPotential ∧
-          ∀ s o, C_cp.charge s o = C.charge s o + 2 * persistentRegCount P } := by
-  let S := C.toCellProbeLayout (standardLayout P.input base C.space w) hd₀ hfr hpar
-  refine ⟨S.1, ⟨S.2.val, S.2.property.1, fun s o => (S.2.property.2 s o).trans ?_⟩⟩
-  rw [standardLayout_overhead, persistentRegCount_eq_persCount]
+          ∀ s o, C_cp.charge s o = C.charge s o + 2 * persistentRegCount P } :=
+  let ⟨P_cp, ⟨C_cp, hinit, hcharge⟩⟩ :=
+    C.toCellProbeLayout (standardLayout P.input base C.space w) hd₀ hfr hpar
+  ⟨P_cp, ⟨C_cp, hinit, fun s o =>
+    (hcharge s o).trans (by rw [standardLayout_overhead, persistentRegCount_eq_persCount])⟩⟩
 
 /-- Fresh-initializer cell-probe tree for `(C.toCellProbe hd₀ hfr hpar).1`: starting from zeroed
 cell memory `fun _ => 0`, simulates `P.initFresh` in at most `C.initTime + persistentRegCount P`
@@ -341,10 +353,75 @@ noncomputable def toCellProbeWide (C : WordRAM.StateTransitionImpl P D w base pa
       { C_cp : Cslib.DataStructure.CellProbe.StateTransitionImpl D P_cp s₀ //
         C_cp.initPotential = C.initPotential ∧
           ∀ s o, C_cp.charge s o =
-            C.charge s o + if persistentRegCount P = 0 then 0 else 2 } := by
-  let S := C.toCellProbeLayout (wideLayout P.input base C.space w) hd₀ hfr hpar
-  refine ⟨S.1, ⟨S.2.val, S.2.property.1, fun s o => (S.2.property.2 s o).trans ?_⟩⟩
-  rw [wideLayout_overhead, persistentRegCount_eq_persCount]
+            C.charge s o + if persistentRegCount P = 0 then 0 else 2 } :=
+  let ⟨P_cp, ⟨C_cp, hinit, hcharge⟩⟩ :=
+    C.toCellProbeLayout (wideLayout P.input base C.space w) hd₀ hfr hpar
+  ⟨P_cp, ⟨C_cp, hinit, fun s o =>
+    (hcharge s o).trans (by rw [wideLayout_overhead, persistentRegCount_eq_persCount])⟩⟩
+
+private theorem toCellProbeLayout_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    {regCells wCell : ℕ}
+    (L₁ : RegLayout r_ds P.input base C₁.space w regCells wCell)
+    (L₂ : RegLayout r_ds P.input base C₂.space w regCells wCell)
+    (hsp : C₁.space = C₂.space) (hL : HEq L₁ L₂)
+    (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbeLayout L₁ hd₀ hfr hpar).1 (C₂.toCellProbeLayout L₂ hd₀ hfr hpar).1 := by
+  let h₁ := C₁.initFresh_zeroMem hd₀ hfr hpar
+  let h₂ := C₂.initFresh_zeroMem hd₀ hfr hpar
+  obtain ⟨t₁, _, he₁⟩ := (Classical.choose_spec h₁).1
+  obtain ⟨t₂, _, he₂⟩ := (Classical.choose_spec h₂).1
+  have hy : Classical.choose h₁ = Classical.choose h₂ := (he₁.unique he₂).1
+  change HEq
+    (Scheme.mk (L₁.pack (Classical.choose h₁)) fun o =>
+      simProgDetAuto L₁ (P.code.program P.output) (C₁.encode o)
+        (fun _ regs => C₁.decode o regs) default)
+    (Scheme.mk (L₂.pack (Classical.choose h₂)) fun o =>
+      simProgDetAuto L₂ (P.code.program P.output) (C₂.encode o)
+        (fun _ regs => C₂.decode o regs) default)
+  rw [hy]
+  generalize C₁.space = s₁ at L₁ hsp hL ⊢
+  generalize C₂.space = s₂ at L₂ hsp hL ⊢
+  subst hsp
+  cases eq_of_heq hL
+  rw [henc, hdec]
+
+/-- Two `WordRAM.StateTransitionImpl` certificates over the same `SubroutineCode P` with identical
+`space`, `encode`, and `decode` (e.g., differing only in potential or charge) induce the exact same
+deterministic `toCellProbe` scheme. -/
+theorem toCellProbe_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hsp : C₁.space = C₂.space) (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbe hd₀ hfr hpar).1 (C₂.toCellProbe hd₀ hfr hpar).1 :=
+  toCellProbeLayout_fst_heq C₁ C₂ _ _ hsp (by rw [hsp]) henc hdec hd₀ hfr hpar
+
+/-- Two `WordRAM.StateTransitionImpl` certificates over the same `SubroutineCode P` with identical
+`space`, `encode`, and `decode` induce the exact same deterministic `toCellProbeWide` scheme. -/
+theorem toCellProbeWide_fst_heq
+    (C₁ C₂ : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hsp : C₁.space = C₂.space) (henc : C₁.encode = C₂.encode) (hdec : C₁.decode = C₂.decode)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j) :
+    HEq (C₁.toCellProbeWide hd₀ hfr hpar).1 (C₂.toCellProbeWide hd₀ hfr hpar).1 :=
+  toCellProbeLayout_fst_heq C₁ C₂ _ _ hsp (by rw [hsp]) henc hdec hd₀ hfr hpar
+
+/-- If a `WordRAM.StateTransitionImpl` has identically zero potential (a worst-case certificate),
+then its induced `toCellProbe` implementation also has identically zero potential. -/
+theorem toCellProbe_potential_eq_zero (C : WordRAM.StateTransitionImpl P D w base params s₀)
+    (hzero : ∀ x, C.potential x = 0)
+    {d₀ : Data r_ds} (hd₀ : d₀.Bounded w)
+    (hfr : d₀.regs P.frontierReg = base)
+    (hpar : ∀ j, d₀.regs (P.initParams j) = params j)
+    (m : Mem (C.space + persistentRegCount P) w) :
+    (C.toCellProbe hd₀ hfr hpar).2.val.potential m = 0 :=
+  hzero _
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
@@ -601,11 +678,8 @@ private theorem mem_support_runFrom_cons_fst {Op : Type*} {Result : Op → Type}
     ∃ z_full ∈ ((P_cp.step o).run m₀).support,
       ∃ tm_rem ∈ ((P_cp.runFrom z_full.1.2 ops_rem).map Prod.fst).support,
         tm = (⟨o, z_full.1.1⟩ :: tm_rem.1, tm_rem.2) := by
-  rw [P_cp.runFrom_cons_fst, PMF.mem_support_bind_iff] at htm
-  obtain ⟨_, hz₁, htm_rem⟩ := htm
-  obtain ⟨z_full, hz_full, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz₁
-  obtain ⟨tm_rem, htm_rem_mem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htm_rem
-  exact ⟨z_full, hz_full, tm_rem, htm_rem_mem, rfl⟩
+  supp_cases htm [P_cp.runFrom_cons_fst] with ⟨_, ⟨z_full, hz_full, rfl⟩, tm_rem, htm_rem_mem, rfl⟩
+  exact ⟨z_full, hz_full, tm_rem, (PMF.mem_support_map_iff _ _ _).mpr htm_rem_mem, rfl⟩
 
 private theorem mem_support_map_fst_runSeq_of_map {Op : Type*} {Result : Op → Type}
     {cells wCell : ℕ} {α : Type*}
@@ -615,12 +689,8 @@ private theorem mem_support_map_fst_runSeq_of_map {Op : Type*} {Result : Op → 
     (htr : tr ∈ ((P_cp.runSeq ops).map Prod.fst).support) :
     ∃ a ∈ ν₀.support, ∃ m_fin,
       (tr, m_fin) ∈ ((P_cp.runFrom (packOf a) ops).map Prod.fst).support := by
-  rw [Cslib.CellProbe.Randomized.Scheme.runSeq, hinit, PMF.map_bind,
-    PMF.mem_support_bind_iff] at htr
-  obtain ⟨_, hm₀, htr_from⟩ := htr
-  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm₀
-  rw [PMF.map_comp, PMF.mem_support_map_iff] at htr_from
-  obtain ⟨⟨⟨tr', m_fin⟩, pr⟩, htm, rfl⟩ := htr_from
+  supp_cases htr [Cslib.CellProbe.Randomized.Scheme.runSeq, hinit, PMF.map_bind,
+    PMF.map_comp] with ⟨_, ⟨a, ha, rfl⟩, ⟨⟨tr', m_fin⟩, pr⟩, htm, rfl⟩
   exact ⟨a, ha, m_fin, (PMF.mem_support_map_iff _ _ _).mpr ⟨((tr', m_fin), pr), htm, rfl⟩⟩
 
 private theorem tsum_expectedProbesFrom_cons_le {Op : Type*} {Result : Op → Type}
@@ -772,9 +842,8 @@ private theorem simFlatOps_induction {B : Basis} {r regCells wCell w base space 
   induction hex with
   | nil s ν =>
     refine ⟨fun p _ tm htm => ?_, by simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom]⟩
-    simp only [Cslib.CellProbe.Randomized.Scheme.runFrom, PMF.pure_map, PMF.support_pure,
-      Set.mem_singleton_iff] at htm
-    rw [htm, StateTransitionSpec.run_nil]
+    supp_cases htm [Cslib.CellProbe.Randomized.Scheme.runFrom]
+    rw [StateTransitionSpec.run_nil]
   | @cons s o ops_rem ν ν_final μ_step T_step T_rest hstep _ ih =>
     have hsum_fin : (∑' p, ν p * T_step p) ≠ ⊤ := ne_top_of_le_ne_top hT_fin le_self_add
     have hsupp₁ := bounded_zeroOutside_bind_map ν μ_step (fun _ q => (q.1, q.2.2)) Prod.snd
@@ -791,7 +860,7 @@ private theorem simFlatOps_induction {B : Basis} {r regCells wCell w base space 
     refine ⟨?_, ?_⟩
     · intro p hp tm htm
       obtain ⟨vy, hvy, tm_rem, htm_rem, rfl⟩ := (hstep_cp p hp).1 tm htm
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvy
+      supp_cases hvy with ⟨q, hq, rfl⟩
       simp [StateTransitionSpec.run_cons, ((hstep p hp).2.2 q.1 q.2.1 q.2.2 hq).2.1,
         hcorr_rem (q.1, q.2.2) (mem_support_bind_map hp hq) tm_rem htm_rem]
     · refine tsum_expectedProbesFrom_cons_le P_cp ν μ_step (fun _ q => (q.1, q.2.2))
@@ -1084,8 +1153,7 @@ theorem ExecStepsOfFn.toExecFlatProgramOps
       (μ_flat p).map Prod.snd by dsimp only [μ_flat]; rw [PMF.map_comp, PMF.map_comp]; rfl]
       at hpdist
     refine ⟨C.arguments_fit o hvo, hpdist, fun ℓ outVal y hq => ?_⟩
-    obtain ⟨q₀, hq₀, hq_eq⟩ := (PMF.mem_support_map_iff _ _ _).mp hq
-    obtain ⟨rfl, _, rfl⟩ := Prod.mk.inj hq_eq
+    supp_cases hq [μ_flat] with ⟨q₀, hq₀, rfl, _, rfl⟩
     obtain ⟨hdec, hrep, hmod⟩ := hq_all q₀ hq₀
     exact ⟨C.bounded hrep, hdec, hmod⟩
 
@@ -1452,7 +1520,7 @@ private theorem ObliviousSequenceImpl.initFresh_seqOutcome
   obtain ⟨ν₀, _, hinv₀, hsupp₀⟩ :=
     C.initFresh_exec (x := d₀') ⟨hd₀.1, fun _ => fits_zero w⟩ hfr hpar (fun _ _ => rfl)
   refine ⟨ν₀, hinv₀, fun t ht => ?_⟩
-  obtain ⟨z₀, hz₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+  supp_cases ht with ⟨z₀, hz₀, rfl⟩
   exact ⟨(hsupp₀ z₀ hz₀).1, fun a ha => (hsupp₀ z₀ hz₀).2.2 a ha⟩
 
 private theorem simExecStepsRand_induction {B : Basis} {r_ds k_init regCells wCell w base space : ℕ}
@@ -1566,7 +1634,7 @@ theorem ObliviousSequenceImpl.exists_cellProbe_of_execRand
       dsimp only [P_cp]
       rw [PMF.map_bind, PMF.bind_map]
       refine Cslib.Probability.PMF.bind_congr_on_support ν₀_seq _ _ fun t ht => ?_
-      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+      supp_cases ht [ν₀_seq]
       simp [SeqOutcome.ofLatentState, PMF.map_comp, Function.comp_def]
     exact hrun_eq ▸ hcontract
   · intro ops hv
@@ -1627,9 +1695,8 @@ private theorem simExecStepsLasVegas_induction
   induction hex with
   | nil ν =>
     refine ⟨fun t ht tm htm => ?_, by simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom]⟩
-    simp only [Cslib.CellProbe.Randomized.Scheme.runFrom, PMF.pure_map, PMF.support_pure,
-      Set.mem_singleton_iff] at htm
-    rw [htm, List.append_nil]
+    supp_cases htm [Cslib.CellProbe.Randomized.Scheme.runFrom]
+    rw [List.append_nil]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
   | @cons o ops_rem ν ν_final μ_step T_step T_rest hstep _ ih =>
     have hsum_fin : (∑' t, ν t * T_step t) ≠ ⊤ := ne_top_of_le_ne_top hT_fin le_self_add
@@ -1651,7 +1718,7 @@ private theorem simExecStepsLasVegas_induction
     refine ⟨?_, ?_⟩
     · intro t ht tm htm
       obtain ⟨vy, hvy, tm_rem, htm_rem, rfl⟩ := (hstep_cp t ht).1 tm htm
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvy
+      supp_cases hvy with ⟨q, hq, rfl⟩
       simpa only [SeqOutcome.appendStep, List.append_assoc, List.singleton_append,
         ((hstep t ht).2.2.2.2 q hq).2.1, Option.getD_some] using
         hcorr_rem (t.appendStep o q) (mem_support_bind_map ht hq) tm_rem htm_rem

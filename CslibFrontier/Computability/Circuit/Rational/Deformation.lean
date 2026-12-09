@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial deformation of the quantum lift
@@ -203,26 +206,16 @@ private lemma uni_totalDegree_le (p : K[X]) : (uni p).totalDegree ≤ p.natDegre
   conv_lhs => rw [p.as_sum_range_C_mul_X_pow]
   simp only [map_sum, map_mul, map_pow, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
     Polynomial.eval₂_X]
-  refine totalDegree_finsetSum_le fun j hj => (totalDegree_mul _ _).trans ?_
-  exact (Nat.add_le_add (totalDegree_C _).le (totalDegree_pow _ _)).trans
-    (by simp [Nat.le_of_lt_succ (Finset.mem_range.mp hj)])
-
-private lemma coeffP_natDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
-    (hR : ∀ i j, (R i j).natDegree ≤ D) (a b : ZMod d) :
-    (coeffP χ R a b).natDegree ≤ D :=
-  (Polynomial.natDegree_C_mul_le _ _).trans <|
-    Polynomial.natDegree_sum_le_of_forall_le _ _ fun _ _ =>
-      (Polynomial.natDegree_C_mul_le _ _).trans (hR _ _)
+  total_degree
 
 private lemma lift_totalDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
     (hR : ∀ i j, (R i j).natDegree ≤ D) (i j : ZMod d) :
     (lift χ R i j).totalDegree ≤ D + 2 * (d - 1) := by
-  refine totalDegree_finsetSum_le fun a _ => totalDegree_finsetSum_le fun b _ => ?_
-  apply (totalDegree_mul _ _).trans
-  apply (Nat.add_le_add (totalDegree_mul _ _) (totalDegree_pow _ _)).trans
-  apply (Nat.add_le_add (Nat.add_le_add (totalDegree_mul _ _) (totalDegree_pow _ _)) le_rfl).trans
-  simp only [totalDegree_C, totalDegree_X, Nat.mul_one, Nat.add_zero]
-  have := (uni_totalDegree_le (coeffP χ R a b)).trans (coeffP_natDegree_le χ R D hR a b)
+  unfold lift
+  total_degree
+  rename_i a _ b _
+  have hcoeff : (coeffP χ R a b).natDegree ≤ D := by nat_degree [coeffP]
+  have := (uni_totalDegree_le (coeffP χ R a b)).trans hcoeff
   have := ZMod.val_lt a
   have := ZMod.val_lt b
   omega
@@ -307,21 +300,18 @@ theorem det_ne_zero (χ : AddChar (ZMod M) K) (hχ : χ.IsPrimitive)
   exact fun hz => hd (by rw [← specialize χ ψ τ, ← RingHom.map_det, hz, map_zero])
 
 omit [CharZero K] in
-private lemma polyBlocks_degree (A : Fin w → Matrix (Fin q) (Fin q) K) (points : Fin w → K)
-    (α β : Fin q) (i j : ZMod M) :
-    (polyBlocks (M := M) (N := N) A points α β i j).natDegree ≤ M - 1 := by
-  simp only [polyBlocks, Matrix.sum_apply, Matrix.smul_apply, Polynomial.smul_eq_C_mul]
-  exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun r _ =>
-    (Polynomial.natDegree_C_mul_le _ _).trans (padded_natDegree_le M N (points r) _ _)
-
-omit [CharZero K] in
 /-- Every entry of `polynomial χ A points` has total degree at most `3 * M`. -/
 lemma entry_degree (χ : AddChar (ZMod M) K)
     (A : Fin w → Matrix (Fin q) (Fin q) K) (points : Fin w → K)
     (a b : Fin q × ZMod M) :
-    (polynomial (N := N) χ A points a b).totalDegree ≤ 3 * M :=
-  (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
-    (M - 1) (polyBlocks_degree A points a.1 b.1) a.2 b.2).trans (by omega)
+    (polynomial (N := N) χ A points a b).totalDegree ≤ 3 * M := by
+  have hblk (i j : ZMod M) : (polyBlocks (M := M) (N := N) A points a.1 b.1 i j).natDegree ≤
+      M - 1 := by
+    have _ (r : Fin w) (u v : Fin M) := padded_natDegree_le M N (points r) u v
+    nat_degree [polyBlocks, test, Matrix.sum_apply, Matrix.smul_apply, Matrix.reindex_apply,
+      Matrix.submatrix_apply]
+  exact (ThreeLift.lift_totalDegree_le χ (polyBlocks (M := M) (N := N) A points a.1 b.1)
+    (M - 1) hblk a.2 b.2).trans (by omega)
 
 end
 end Rational.PencilDeformation
@@ -336,8 +326,7 @@ variable (χ : AddChar (ZMod d) K)
 
 private lemma coeffP_smul (c : K) (R : Matrix (ZMod d) (ZMod d) K[X]) (a b : ZMod d) :
     coeffP χ (c • R) a b = Polynomial.C c * coeffP χ R a b := by
-  simp only [coeffP, Matrix.smul_apply, Polynomial.smul_eq_C_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [coeffP, Matrix.smul_apply, Polynomial.smul_eq_C_mul]
 
 /-- The three-parameter lift of the zero matrix is zero. -/
 lemma lift_zero : lift χ 0 = 0 := by
@@ -354,9 +343,8 @@ lemma lift_add (R S : Matrix (ZMod d) (ZMod d) K[X]) :
 lemma lift_smul (c : K) (R : Matrix (ZMod d) (ZMod d) K[X]) :
     lift χ (c • R) = c • lift χ R := by
   funext i j
-  simp only [lift, coeffP_smul, map_mul, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
-    Matrix.smul_apply, MvPolynomial.smul_eq_C_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [lift, coeffP_smul, map_mul, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
+    Matrix.smul_apply, MvPolynomial.smul_eq_C_mul]
 
 /-- The three-parameter lift `lift χ` as a `K`-linear map. -/
 def linear : Matrix (ZMod d) (ZMod d) K[X] →ₗ[K]

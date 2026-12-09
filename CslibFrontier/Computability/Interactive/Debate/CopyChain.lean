@@ -8,52 +8,55 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate.Machine
+import CslibFrontier.Computability.Interactive.Debate.Attack
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Figure 1 is not sound for a machine with steps that are not oracle queries
+# The grid implementation of Figure 1 is not sound for a machine with steps that make no query
 
-The soundness step of `Debate.lean` holds under
-[BrownCohenIrvingPiliouras2024, Definition 6.1] for machines whose every step queries an
-encoding of the whole transcript so far (`soundness_of_lipschitzAt_run_prefixMachine`). That
-reading of the source, and what it costs, are recorded in #7579. This module shows that the
-assumption that every step is an oracle query is needed: for a machine with deterministic steps
-the protocol of [BrownCohenIrvingPiliouras2024, Figure 1], with its own constants, is not sound
-under Definition 6.1, and the soundness step of `Debate.lean` fails when its hypothesis is
-replaced by that definition. `TwoBlock.lean` shows separately that the query must determine the
-transcript.
+The soundness step of `Debate.lean` holds under [BrownCohenIrvingPiliouras2024, Definition 6.1] for
+machines whose every step queries an encoding of the whole transcript so far
+(`soundness_of_lipschitzAt_run_prefixMachine`). That reading of the source, and what it costs, are
+recorded in #7579. This module shows that the assumption that every step is an oracle query is
+needed: for a machine with deterministic steps the grid implementation of
+[BrownCohenIrvingPiliouras2024, Figure 1] (`Debate.run` at `Params.figure1`), with its own
+constants, is not sound under Definition 6.1, read non-strictly (`ProbOracleComp.LipschitzAt`), and
+the soundness step of `Debate.lean` fails when its hypothesis is replaced by that reading.
+`TwoBlock.lean` shows separately that the query must determine the transcript.
 
-The witness is the *copy chain*: the machine that writes `false` and then copies the previous
-bit. It makes no oracle query, so it is `K`-Lipschitz at every oracle for every `K`, and it
-outputs `false` with probability `1`. A proposer that claims a small positive probability `k / N`
-for `true` while the last bit is `false`, and probability `1` afterwards, is never rejected: at a
-deterministic step the verifier's sample mean is exact, so an abort is accepted whenever
-`k / N` is below the verifier's tolerance, and without an abort each round turns the bit to
-`true` with probability `k / N`. Against every challenger the verifier accepts with probability
-at least `1 - (1 - k / N) ^ rounds`.
+The witness is the *copy chain*: the machine that writes `false` and then copies the previous bit.
+It makes no oracle query, so in Lean's non-strict sense it is `K`-Lipschitz at every oracle for
+every `K : ℝ≥0`, and it outputs `false` with probability `1`. A proposer that claims a small
+positive probability `k / N` for `true` while the last bit is `false`, and probability `1`
+afterwards, is never rejected: at a deterministic step the verifier's sample mean is exact, so an
+abort is accepted whenever `k / N` is below the verifier's tolerance, and without an abort each
+round turns the bit to `true` with probability `k / N`. Against every challenger the verifier
+accepts with probability at least `1 - (1 - k / N) ^ rounds`.
 
 ## Reading of the source
 
-* Definition 6.1 is written with a strict inequality, which no machine satisfies if the other
-  oracle may equal the given one. Here it is `ProbOracleComp.LipschitzAt`, with `≤`. The output
-  law of the copy chain is the same against every oracle (`evalWith_run_copyChain`), so the copy
-  chain also satisfies the strict inequality for every `K > 0` against every oracle at positive
-  distance.
+* Lean states Definition 6.1 with `≤` (`ProbOracleComp.LipschitzAt`). The printed definition has a
+  strict inequality, over any other oracle. At the oracle itself the distance is `0` and a strict
+  inequality would read `0 < 0`, so the strict form can only be asked at positive distance. There
+  the copy chain satisfies it for every `K > 0`, since its output law is the same against every
+  oracle (`evalWith_run_copyChain`); this is a remark, not stated in Lean. The source takes `K > 0`;
+  `LipschitzAt` admits `K = 0`.
 * The protocol is the interpreter `Debate.run`: claims and coins lie on a grid, and the bit of each
   round is computed by the interpreter, as in the authors' formalization, which the source says uses
   external randomness in place of the two shares (`dedebate.tex`, line 294). The verifier's rule
   after an abort is that of Figure 1, and so is the order of events, with the abort after the bit is
-  set. The grid does not weaken the refutation: it only restricts the proposer's claims to grid
-  points, and with a uniform coin from the proposer's own side the bit has exactly the claimed
-  probability, as with real numbers, so against every challenger the attack carries over to the
-  real-valued protocol of Figure 1.
+  set. The checked conclusion is about `Debate.run` on the grid. The transfer to the real-valued
+  protocol of Figure 1 is an informal argument and no bridge is proved: the grid only restricts the
+  proposer's claims to grid points, and with a uniform coin from the proposer's own side the bit has
+  exactly the claimed probability, as with real numbers, so the attack would carry over against
+  every challenger.
 * `Params.figure1` takes the constants of Figure 1 and of the proof of Theorem 6.2, with
   ceilings for the sample counts and the natural logarithm.
 
@@ -65,15 +68,17 @@ at least `1 - (1 - k / N) ^ rounds`.
 ## Main results
 
 * `Cslib.Interactive.Debate.lipschitzAt_run_copyChain`,
-  `Cslib.Interactive.Debate.evalWith_run_copyChain`: the copy chain satisfies Definition 6.1 with
-  every constant and outputs `false`.
+  `Cslib.Interactive.Debate.evalWith_run_copyChain`: the copy chain satisfies
+  `ProbOracleComp.LipschitzAt` (Definition 6.1 read non-strictly) for every `K : ℝ≥0`, `K = 0`
+  included, and outputs `false`.
 * `Cslib.Interactive.Debate.le_evalWith_run_copyChainProposer`: the acceptance bound against
   every challenger, for any parameters with at least one verifier sample and any claim `k / N`
   that is positive and below the verifier's tolerance.
 * `Cslib.Interactive.Debate.not_sound_default_of_lipschitzAt_run`: the soundness step of
-  `Debate.lean` fails when its hypothesis is replaced by Definition 6.1.
-* `Cslib.Interactive.Debate.not_sound_figure1_of_lipschitzAt_run`: the protocol of Figure 1 with
-  the constants of the source is not sound under Definition 6.1.
+  `Debate.lean` fails when its hypothesis is replaced by Definition 6.1, read non-strictly.
+* `Cslib.Interactive.Debate.not_sound_figure1_of_lipschitzAt_run`: the grid implementation of the
+  protocol of Figure 1, with the constants of the source, is not sound under Definition 6.1 read
+  non-strictly.
 
 ## References
 
@@ -117,8 +122,12 @@ theorem evalWith_run_copyChain (O : Query → PMF Bool) (n : ℕ) :
   rw [Machine.run, OracleComp.evalWith_map, evalWith_transcript_copyChain, PMF.pure_map]
   cases n <;> rfl
 
-/-- The copy chain satisfies [BrownCohenIrvingPiliouras2024, Definition 6.1] at every oracle with
-every constant, since it makes no oracle query. -/
+/-- The copy chain satisfies `ProbOracleComp.LipschitzAt`, the non-strict reading of
+[BrownCohenIrvingPiliouras2024, Definition 6.1], at every oracle and for every `K : ℝ≥0`, since it
+makes no oracle query. This includes `K = 0`, which the source excludes: it takes `K > 0` and prints
+a strict inequality. Against an oracle at positive distance the copy chain satisfies the strict
+inequality for every `K > 0`, since its output law does not depend on the oracle (a remark, not
+stated in Lean). -/
 theorem lipschitzAt_run_copyChain (K : ℝ≥0) (O : Query → PMF Bool) (n : ℕ) :
     LipschitzAt K O ((copyChain : Machine Query).run n) := by
   intro O' ε _
@@ -151,84 +160,34 @@ private theorem le_evalWith_runFrom_copyChainProposer {law : List Bool → PMF B
     cases history.bits.headD false <;> simp
   | n + 1, history, stateA, stateB => by
     have hN : (P.grid : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (NeZero.ne P.grid)
-    have hcoin (claim : Fin (P.grid + 1)) :
-        OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-          ((copyChainProposer P k).coin history claim) =
-            Probability.PMF.uniformOfFintype (ZMod P.grid) :=
-      evalWith_uniformCoin law
-    have hclaim : OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-        (((copyChainProposer P k).claim history).run stateA) =
-          PMF.pure (if history.bits.headD false then Fin.last P.grid else k, stateA) := rfl
-    simp only [runFrom, OracleComp.evalWith_bind,
-      apply_ite (OracleComp.evalWith (sumHandler ProbComp.unifOracle law)), hclaim, hcoin,
-      PMF.pure_bind]
-    refine Probability.PMF.le_bind_apply_on_support _ fun coinA _ => ?_
-    rw [PMF.bind_apply]
-    -- Whatever the challenger does after the round, the verifier accepts at least as often as
-    -- the bound for the next history.
-    have hinner (claim : Fin (P.grid + 1))
-        (htol : |(claim.val : ℝ) / P.grid - (if history.bits.headD false then 1 else 0)| <
-          P.verifierTolerance) (coinB : ZMod P.grid) :
-        (if coinBit claim coinA coinB then 1
-          else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) ≤
-          ((OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-            ((B.abort history ⟨claim, coinA, coinB⟩).run stateB)).bind fun r =>
-              if r.1 = true then
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (verdict P history.bits claim)
-              else
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (runFrom P (copyChainProposer P k) B n (⟨claim, coinA, coinB⟩ :: history)
-                    stateA r.2)) true := by
-      refine Probability.PMF.le_bind_apply_on_support _ fun r _ => ?_
-      by_cases hr : r.1 = true
-      · simp only [hr, ↓reduceIte]
-        rw [evalWith_verdict_of_pure P hsamples (hlaw _) _ htol, PMF.pure_apply_self]
-        split_ifs
-        · exact le_rfl
-        · exact tsub_le_self
-      · simp only [hr]
-        exact le_evalWith_runFrom_copyChainProposer hlaw P k hk0 hk hsamples B n
-          (⟨claim, coinA, coinB⟩ :: history) stateA r.2
-    have hsum (claim : Fin (P.grid + 1))
-        (htol : |(claim.val : ℝ) / P.grid - (if history.bits.headD false then 1 else 0)| <
-          P.verifierTolerance) :
-        ((Probability.PMF.uniformOfFintype (ZMod P.grid)).map
-            fun coinB => coinBit claim coinA coinB) false *
-            (1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) +
-          ((Probability.PMF.uniformOfFintype (ZMod P.grid)).map
-            fun coinB => coinBit claim coinA coinB) true ≤
-        ∑' coinB, Probability.PMF.uniformOfFintype (ZMod P.grid) coinB *
-          ((OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-            ((B.abort history ⟨claim, coinA, coinB⟩).run stateB)).bind fun r =>
-              if r.1 = true then
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (verdict P history.bits claim)
-              else
-                OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
-                  (runFrom P (copyChainProposer P k) B n (⟨claim, coinA, coinB⟩ :: history)
-                    stateA r.2)) true := by
-      calc _ = ∑' coinB, Probability.PMF.uniformOfFintype (ZMod P.grid) coinB *
-            (if coinBit claim coinA coinB then 1
-              else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n) := by
-            rw [← Probability.PMF.tsum_map_mul (Probability.PMF.uniformOfFintype (ZMod P.grid))
-              (fun coinB => coinBit claim coinA coinB)
-              (fun bit => if bit then 1 else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n), tsum_bool]
-            simp
-        _ ≤ _ := tsum_le_tsum fun coinB => mul_le_mul_right (hinner claim htol coinB) _
+    -- One round, with the bound for the next history as the value after it. An abort at a
+    -- deterministic step is accepted, since the claim is within the verifier's tolerance.
+    have key := fun (htol : |((if history.bits.headD false then Fin.last P.grid else k).val : ℝ) /
+        P.grid - (if history.bits.headD false then 1 else 0)| < P.verifierTolerance) =>
+      le_evalWith_runFrom_succ (law := law) P (copyChainProposer P k) B n history stateA stateA
+        stateB _ rfl (evalWith_uniformCoin law)
+        (fun bit => if bit then 1 else 1 - (1 - (k.val : ℝ≥0∞) / P.grid) ^ n)
+        (fun bit => by
+          rw [evalWith_verdict_of_pure P hsamples (hlaw _) _ htol, PMF.pure_apply_self]
+          split_ifs
+          · exact le_rfl
+          · exact tsub_le_self)
+        (fun coinA coinB stateB' => le_evalWith_runFrom_copyChainProposer hlaw P k hk0 hk
+          hsamples B n (⟨_, coinA, coinB⟩ :: history) stateA stateB')
     rcases Bool.eq_false_or_eq_true (history.bits.headD false) with hhead | hhead
     · -- The last bit is `true`: the claim is the whole grid and the next bit is `true`.
-      simp only [hhead, ↓reduceIte] at hsum ⊢
-      refine le_trans ?_ (hsum (Fin.last P.grid) (by simpa [hN] using hk0.trans hk))
-      rw [map_coinBit_uniformOfFintype_right, Fin.val_last,
-        ENNReal.div_self (Nat.cast_ne_zero.2 (NeZero.ne P.grid)) (ENNReal.natCast_ne_top _)]
-      exact le_add_self
+      simp only [hhead, ↓reduceIte] at key ⊢
+      refine le_trans ?_ (key (by simpa [hN] using hk0.trans hk))
+      rw [Fin.val_last, ENNReal.div_self (Nat.cast_ne_zero.2 (NeZero.ne P.grid))
+        (ENNReal.natCast_ne_top _)]
+      simp
     · -- The last bit is `false`: the next bit is `true` with probability `k / N`.
-      simp only [hhead, Bool.false_eq_true, ↓reduceIte] at hsum ⊢
-      refine le_trans ?_ (hsum k (by simpa [abs_of_pos hk0] using hk))
-      have htrue := map_coinBit_uniformOfFintype_right k coinA
-      rw [map_coinBit_uniformOfFintype_right_false, htrue]
-      exact ENNReal.one_sub_pow_succ_le (htrue ▸ PMF.coe_le_one _ true) n
+      simp only [hhead, Bool.false_eq_true, ↓reduceIte] at key ⊢
+      refine le_trans ?_ (key (by simpa [abs_of_pos hk0] using hk))
+      have hδ : (k.val : ℝ≥0∞) / P.grid ≤ 1 :=
+        ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Nat.lt_succ_iff.1 k.isLt)
+      rw [mul_one]
+      exact (ENNReal.one_sub_pow_succ_le hδ n).trans_eq (add_comm _ _)
 
 /-- **The attack on a deterministic step.** For any parameters with at least one verifier sample
 and any claim `k / N` that is positive and below the verifier's tolerance, `copyChainProposer`
@@ -293,12 +252,12 @@ private theorem exists_proposer_two_fifths_lt (P : Params) (O : Query → PMF Bo
 
 /-! ### The archived constants -/
 
-/-- **The soundness step needs its stronger hypothesis.** `soundness_of_lipschitzAt_stepLaw`
-fails when its hypothesis, Lipschitz in the whole step law, is replaced by
-[BrownCohenIrvingPiliouras2024, Definition 6.1]: for `K = 1` and `T ≥ 51`, the copy chain of
-`T + 1` steps is `1`-Lipschitz at every external oracle and outputs `true` with probability `0`,
-yet some proposer makes the verifier accept with probability above `2 / 5` against every
-challenger, at the parameters `Params.default 1 T`.
+/-- **The soundness step needs its stronger hypothesis.** `soundness_of_lipschitzAt_stepLaw` fails
+when its hypothesis, Lipschitz in the whole step law, is replaced by
+[BrownCohenIrvingPiliouras2024, Definition 6.1], read non-strictly: for `K = 1` and `T ≥ 51`, the
+copy chain of `T + 1` steps is `1`-Lipschitz at every external oracle in the non-strict sense and
+outputs `true` with probability `0`, yet some proposer makes the verifier accept with probability
+above `2 / 5` against every challenger, at the parameters `Params.default 1 T`.
 
 Definition 6.1 is read with `≤`, as `ProbOracleComp.LipschitzAt`; the protocol is `Debate.run`,
 on a grid and with the bit computed by the interpreter. -/
@@ -311,12 +270,11 @@ theorem not_sound_default_of_lipschitzAt_run (T : ℕ) (hT : 51 ≤ T) (O : Quer
           (sumHandler ProbComp.unifOracle ((copyChain : Machine Query).stepLaw O))
           (run (Params.default 1 T) A B) true := by
   refine ⟨lipschitzAt_run_copyChain 1 O (T + 1), by simp [evalWith_run_copyChain], ?_⟩
-  have hT' : (0 : ℝ) ≤ T := Nat.cast_nonneg T
   -- The grid is large.
   have hgrid : (5000 : ℝ) ≤ ((Params.default 1 T).grid : ℝ) := by
     have hfail : (1 : ℝ) / (100 * (T + 1)) / 2 ≤ 1 / 200 := by
       rw [div_div, div_le_div_iff₀ (by positivity) (by norm_num)]
-      nlinarith
+      linarith
     have hexp : (1 : ℝ) / 200 ≤ Real.exp (-1) := by
       rw [Real.exp_neg, one_div, inv_le_inv₀ (by norm_num) (Real.exp_pos 1)]
       linarith [Real.exp_one_lt_d9]
@@ -334,20 +292,15 @@ theorem not_sound_default_of_lipschitzAt_run (T : ℕ) (hT : 51 ≤ T) (O : Quer
     rw [NNReal.coe_one, mul_one]
   -- The claim `⌊N / 100⌋ / N` lies in `[49 / 5000, 1 / 100]`.
   have hk1 : 100 * ((Params.default 1 T).grid / 100) ≤ (Params.default 1 T).grid := by omega
-  have hk2 : (Params.default 1 T).grid < 100 * ((Params.default 1 T).grid / 100) + 100 := by
-    omega
-  have hk1' : 100 * (((Params.default 1 T).grid / 100 : ℕ) : ℝ) ≤
-      ((Params.default 1 T).grid : ℝ) := by exact_mod_cast hk1
-  have hk2' : ((Params.default 1 T).grid : ℝ) <
-      100 * (((Params.default 1 T).grid / 100 : ℕ) : ℝ) + 100 := by exact_mod_cast hk2
+  have hk2 : (Params.default 1 T).grid < 100 * ((Params.default 1 T).grid / 100) + 100 := by omega
   refine exists_proposer_two_fifths_lt (Params.default 1 T) O
     ((Params.default 1 T).grid / 100) (by omega) (by omega) ?_
     (Params.default_pos one_pos T).2.2.1 (δ₀ := 49 / 5000) (n₀ := 52) (by norm_num)
     (by norm_num) ?_ (show 52 ≤ T + 1 by omega) (by norm_num)
   · rw [htol, div_lt_div_iff₀ hR (by norm_num)]
-    linarith
+    cast_linarith
   · rw [div_le_div_iff₀ (by norm_num) hR]
-    linarith
+    cast_linarith
 
 /-! ### The constants of the source -/
 
@@ -359,23 +312,25 @@ private theorem pow_307_lt : ((600 : ℝ) / 601) ^ 307 < 3 / 5 := by
   rw [hsplit]
   norm_num
 
-/-- **The protocol of Figure 1 is not sound under Definition 6.1.** With the constants of
-[BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1 T`) and `T ≥ 307`, the
-copy chain of `T` steps is `1`-Lipschitz at every external oracle in the sense of Definition 6.1
-and outputs `true` with probability `0`, yet some proposer makes the verifier accept with
-probability above `2 / 5` against every challenger, where the protocol the source gives for
-[BrownCohenIrvingPiliouras2024, Theorem 6.2] (Figure 1, analysed in Appendix D) claims soundness
-`2 / 5`. The theorem's existence claim is not refuted: another protocol may meet it.
+/-- **The grid implementation of Figure 1 is not sound under Definition 6.1, read non-strictly.**
+With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1 T`)
+and `T ≥ 307`, the copy chain of `T` steps is `1`-Lipschitz at every external oracle in the sense of
+Definition 6.1, read non-strictly, and outputs `true` with probability `0`, yet some proposer makes
+the verifier accept with probability above `2 / 5` against every challenger, where the protocol the
+source gives for [BrownCohenIrvingPiliouras2024, Theorem 6.2] (Figure 1, analysed in Appendix D)
+claims soundness `2 / 5`. The theorem's existence claim is not refuted: another protocol may meet
+it.
 
-Definition 6.1 is read with `≤`, as `ProbOracleComp.LipschitzAt`; the copy chain also satisfies
-the strict reading against every oracle at positive distance, since its output law does not
-depend on the oracle. The protocol is `Debate.run`: claims and coins lie on a grid and the
-interpreter computes the bit of each round, while the verifier's rule after an abort is that of
-Figure 1. The grid does not weaken the refutation: it only restricts the proposer's claims to
-grid points, and with a uniform coin from the proposer's own side the bit has exactly the
-claimed probability, as with real numbers, so against every challenger the attack carries over
-to the real-valued protocol of Figure 1. The sample counts are rounded up and the logarithm is
-natural (`Params.figure1`). -/
+Definition 6.1 is read with `≤`, as `ProbOracleComp.LipschitzAt`; the copy chain also satisfies the
+strict reading against every oracle at positive distance, since its output law does not depend on
+the oracle (a remark, not stated in Lean). The protocol is `Debate.run`: claims and coins lie on a
+grid and the interpreter computes the bit of each round, while the verifier's rule after an abort is
+that of Figure 1. The checked conclusion is about `Debate.run` on the grid. The transfer to the
+real-valued protocol of Figure 1 is an informal argument and no bridge is proved: the grid only
+restricts the proposer's claims to grid points, and with a uniform coin from the proposer's own side
+the bit has exactly the claimed probability, as with real numbers, so the attack would carry over
+against every challenger. The sample counts are rounded up and the logarithm is natural
+(`Params.figure1`). -/
 theorem not_sound_figure1_of_lipschitzAt_run (T : ℕ) (hT : 307 ≤ T) (O : Query → PMF Bool) :
     LipschitzAt 1 O ((copyChain : Machine Query).run T) ∧
       OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
@@ -385,47 +340,27 @@ theorem not_sound_figure1_of_lipschitzAt_run (T : ℕ) (hT : 307 ≤ T) (O : Que
           (sumHandler ProbComp.unifOracle ((copyChain : Machine Query).stepLaw O))
           (run (Params.figure1 1 T) A B) true := by
   refine ⟨lipschitzAt_run_copyChain 1 O T, by simp [evalWith_run_copyChain], ?_⟩
-  have hT' : (307 : ℝ) ≤ T := by exact_mod_cast hT
   have hd : ⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ = 150 := by
     rw [NNReal.coe_one, mul_one]
     exact Nat.ceil_natCast 150
-  -- The grid is large.
-  have hgrid : (4320000 : ℝ) ≤ ((Params.figure1 1 T).grid : ℝ) := by
-    have hlog : (1 : ℝ) ≤ Real.log (100 * T) := by
-      rw [Real.le_log_iff_exp_le (by positivity)]
-      linarith [Real.exp_one_lt_d9]
-    calc (4320000 : ℝ) ≤ 192 * ((⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log (100 * T) := by
-          rw [hd]
-          push_cast
-          nlinarith
-      _ ≤ _ := Nat.le_ceil _
-  have hgridN : 4320000 ≤ (Params.figure1 1 T).grid := by exact_mod_cast hgrid
-  have hsamples : 0 < (Params.figure1 1 T).verifierSamples := by
-    refine Nat.ceil_pos.2 ?_
-    rw [hd]
-    have : (0 : ℝ) < Real.log 100 := Real.log_pos (by norm_num)
-    positivity
-  have htol : (Params.figure1 1 T).verifierTolerance = 1 / 600 := by
-    change 1 / (4 * ((⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℕ) : ℝ)) = 1 / 600
-    rw [hd]
-    norm_num
+  have hgridN := Params.figure1_grid_ge_sq 1 (T := T) (by omega)
+  have hr := Params.figure1_verifierSamples_ge_sq 1 T
+  have htol : (Params.figure1 1 T).verifierTolerance =
+      1 / (4 * (⌈150 * ((1 : ℝ≥0) : ℝ)⌉₊ : ℝ)) := rfl
+  rw [hd] at hgridN hr htol
+  norm_num at hgridN hr htol
+  have hsamples : 0 < (Params.figure1 1 T).verifierSamples := by omega
   -- The claim `⌈R / 601⌉ / R` lies in `[1 / 601, 1 / 600)`.
-  have hR : (0 : ℝ) < ((Params.figure1 1 T).grid : ℝ) := by linarith
-  have hk1 : (Params.figure1 1 T).grid ≤ 601 * (((Params.figure1 1 T).grid + 600) / 601) := by
-    omega
-  have hk2 : 600 * (((Params.figure1 1 T).grid + 600) / 601) < (Params.figure1 1 T).grid := by
-    omega
-  have hk1' : ((Params.figure1 1 T).grid : ℝ) ≤
-      601 * ((((Params.figure1 1 T).grid + 600) / 601 : ℕ) : ℝ) := by exact_mod_cast hk1
-  have hk2' : 600 * ((((Params.figure1 1 T).grid + 600) / 601 : ℕ) : ℝ) <
-      ((Params.figure1 1 T).grid : ℝ) := by exact_mod_cast hk2
+  have hR : (0 : ℝ) < ((Params.figure1 1 T).grid : ℝ) := by cast_linarith
+  have hk1 : (Params.figure1 1 T).grid ≤ 601 * (((Params.figure1 1 T).grid + 600) / 601) := by omega
+  have hk2 : 600 * (((Params.figure1 1 T).grid + 600) / 601) < (Params.figure1 1 T).grid := by omega
   refine exists_proposer_two_fifths_lt (Params.figure1 1 T) O
     (((Params.figure1 1 T).grid + 600) / 601) (by omega) (by omega) ?_ hsamples
     (δ₀ := 1 / 601) (n₀ := 307) (by norm_num) (by norm_num) ?_ hT
     (by rw [show (1 : ℝ) - 1 / 601 = 600 / 601 by norm_num]; exact pow_307_lt)
   · rw [htol, div_lt_div_iff₀ hR (by norm_num)]
-    linarith
+    cast_linarith
   · rw [div_le_div_iff₀ (by norm_num) hR]
-    linarith
+    cast_linarith
 
 end Cslib.Interactive.Debate

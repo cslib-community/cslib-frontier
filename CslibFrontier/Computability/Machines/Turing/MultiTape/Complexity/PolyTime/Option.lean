@@ -13,5 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 # Polynomial-time option operations
 
 The plain `ComputableInPolyTime.optionSome`, `.optionGetD`, `.optionGetDWithInput`,
-`.optionIsSome` and `.optionElimWithInput` rules construct, inspect and eliminate options.
+`.optionIsSome`, `.optionIsNone`, and `.optionElimWithInput` rules construct, inspect, and
+eliminate options.
 -/

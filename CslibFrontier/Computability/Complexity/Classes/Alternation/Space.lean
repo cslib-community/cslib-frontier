@@ -38,7 +38,7 @@ classes `ASPACE (n ^ k)` (`Cslib.Complexity.mem_APSPACE_iff_exists_mem_ASPACE`) 
 
 A space-bounded alternating machine is simulated deterministically by evaluating its configuration
 graph bottom-up (`Turing.MultiTapeATM.boundedAccepts`). Under space `s`, at most
-`2 ^ (2 * coreLengthBound k State n s + 1) = 2 ^ O(log n + s)` views are reachable, and marking
+`viewCountBound k State n s = 2 ^ O(log n + s)` views are reachable, and marking
 them decides acceptance. Acceptance (`Turing.MultiTapeATM.Accepts`) is the least fixed point of the
 labelling, acceptance within some finite number of moves, so an infinite branch never helps a
 configuration accept. The marking rounds compute exactly this least fixed point
@@ -161,7 +161,7 @@ theorem RecognizesInSpace.mem_P {c : ℕ}
     (polyBounded_log (fun a => (enc a).length) c)).comp (ComputableInPolyTime.id'.prod hN)
   refine ⟨_, hΨ, fun a => (h a).2.trans ?_⟩
   exact (boundedAccepts_iff (h a).1
-    (MultiTapeNTM.two_pow_coreLengthBound_log_le k State c _)).symm
+    (MultiTapeNTM.viewCountBound_log_le_polyClock k State c _)).symm
 
 /-- **Alternating polynomial-space recognizers are within exponential time**
 [Chandra, Kozen and Stockmeyer, Section 3][ChandraKozenStockmeyer1981]: a problem recognized by
@@ -171,7 +171,7 @@ theorem RecognizesInSpace.mem_EXP {s : α → ℕ} (hs : PolyBounded (fun a => (
     (h : atm.RecognizesInSpace enc A s) : A ∈ EXP enc := by
   -- the number of reachable views is at most `2 ^ L a`, with `L` a polynomial
   obtain ⟨c, d, hcd⟩ := (show PolyBounded (fun a => (enc a).length)
-    (fun a => 2 * MultiTapeNTM.coreLengthBound k State (enc a).length (s a) + 1) by
+    (fun a => MultiTapeNTM.coreLengthBound k State (enc a).length (s a) + 1) by
       growth_poly).exists_le
   set L : α → ℕ := fun a => c * ((enc a).length + 1) ^ d
   have hL : ComputableInPolyTime L enc encUnary := by
@@ -180,7 +180,8 @@ theorem RecognizesInSpace.mem_EXP {s : α → ℕ} (hs : PolyBounded (fun a => (
   have hA : A = {a | atm.boundedAccepts (enc a) (2 ^ L a) = true} := by
     ext a
     exact (h a).2.trans
-      (boundedAccepts_iff (h a).1 (Nat.pow_le_pow_right (by norm_num) (hcd a))).symm
+      (boundedAccepts_iff (h a).1 ((Nat.sub_le _ 1).trans
+        (Nat.pow_le_pow_right (by norm_num) (hcd a)))).symm
   rw [hA]
   exact setOf_mem_EXP_of_computableInPolyTime_pad
     (computableInPolyTime_boundedAccepts (fun a => (h a).1) hs) hL

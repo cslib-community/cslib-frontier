@@ -48,6 +48,8 @@ computed by dense `XORSAT` elimination, `evaluateAux`).
   `Cslib.Circuits.Boolean.AffineDisperser4n.candidates`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.findCounterexample`,
   `Cslib.Circuits.Boolean.AffineDisperser4n.refute`: the refuter.
+* `Cslib.Circuits.Boolean.AffineDisperser4n.refuteSearch`: the search of the refuter as an option;
+  `refute` returns the point it finds.
 -/
 
 @[expose] public section
@@ -447,14 +449,16 @@ def refuterRun {n} (S : State n) (fuel steps : ℕ) : State n × ℕ :=
 def refuterLoop {n} (S : State n) (fuel : ℕ) : State n :=
   (refuterRun S fuel 0).1
 
-/-- The refuter: run gate elimination from the initial state of `C`, then search the terminal state
-for an input on which `C` and `f` disagree. -/
+/-- The search of the refuter: run gate elimination from the initial state of `C`, then search the
+terminal state for an input on which `C` and `f` disagree; `none` when no candidate is a
+disagreement. -/
+def refuteSearch {n : ℕ} (C : Circuit (fullSignature 2 Bool) n 1) (f : BitString n → Bool)
+    (d : ℕ) : Option (BitString n) :=
+  findCounterexample C f d (refuterLoop (initialState C) (refuterMeasure (initialState C)))
+
+/-- The refuter: the input found by `refuteSearch`, or the all-`false` input when there is none. -/
 def refute {n d : ℕ} (C : Circuit (fullSignature 2 Bool) n 1)
     (f : BitString n → Bool) : BitString n :=
-  let S_init := initialState C
-  let S_final := refuterLoop S_init (refuterMeasure S_init)
-  match findCounterexample C f d S_final with
-  | some x => x
-  | none => fun _ => false
+  (refuteSearch C f d).getD fun _ => false
 
 end Cslib.Circuits.Boolean.AffineDisperser4n

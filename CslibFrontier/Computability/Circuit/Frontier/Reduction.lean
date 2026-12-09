@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Complexity
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -142,13 +143,9 @@ theorem logb_ncard_accepted_le [Nontrivial U] (hfree : RectangleFree N.accepted 
     mod_cast lt_of_lt_of_le (Nat.mul_pos Nat.card_pos (pow_pos hfree.pos 2)) hbig
   have hle : (N.accepted.ncard : ℝ) ≤ (K : ℝ) ^ 3 * (Nat.card V + 1) * (q : ℝ) ^ (w + d + m) :=
     mod_cast N.ncard_accepted_le_pow hfree hbig π hw hd hm
-  calc Real.logb q N.accepted.ncard
-      ≤ Real.logb q ((K : ℝ) ^ 3 * (Nat.card V + 1) * (q : ℝ) ^ (w + d + m)) :=
-        Real.logb_le_logb_of_le hq hpos hle
-    _ = w + d + m + 3 * Real.logb q K + Real.logb q (Nat.card V + 1) := by
-        rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
-          (by positivity), Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hq]
-        push_cast; ring
+  have hlog := Real.logb_le_logb_add_of_le_mul_pow hq hpos hle
+  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow] at hlog
+  cast_linarith
 
 end Network
 
@@ -184,8 +181,6 @@ private theorem cycleRank_le_of_read_bound {k s : ℕ} {C : Circuit σ k 1}
     ((Compiler.graph C).cycleRank : ℝ) ≤
       (r - 1) * s - n + Real.logb (Nat.card U) K + 1 := by
   have hq : (1 : ℝ) < Nat.card U := mod_cast Finite.one_lt_card
-  have hrank : ((Compiler.graph C).cycleRank + R.ncard : ℝ) ≤
-      (((r - 1) * s : ℕ) : ℝ) + 1 := mod_cast hrank
   have hcast : (((r - 1) * s : ℕ) : ℝ) = (r - 1) * s := by
     rcases Nat.eq_zero_or_pos r with rfl | hr
     · simp [hs0 rfl]
@@ -194,9 +189,8 @@ private theorem cycleRank_le_of_read_bound {k s : ℕ} {C : Circuit σ k 1}
     rw [Real.lt_logb_iff_rpow_lt hq (by exact_mod_cast Nat.zero_lt_of_lt hunread),
       Real.rpow_natCast]
     exact_mod_cast hunread
-  have hcompl : (Rᶜ.ncard : ℝ) + R.ncard = n := by
-    rw [← Nat.cast_add, add_comm, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
-  linarith
+  cast_linarith [(ncard_add_ncard_compl R).trans
+    (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])]
 
 /-- **The cycle rank from a set of read inputs, charging only multiary gates.** Let `C` have fan-in
 at most `r` and `s` multiary gates, and let `R ⊆ Fin n` satisfy `cycleRank + |R| ≤ (r - 1) s + 1`.

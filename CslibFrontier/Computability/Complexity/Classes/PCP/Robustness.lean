@@ -17,9 +17,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Basic
 
 /-!
@@ -35,10 +33,10 @@ real completeness threshold `c` ("accept with probability `≥ c`") and soundnes
    `PCPWith 1 s r q enc = PCP r q enc`.
    Independent `k`-fold repetition (`Cslib.Complexity.PCPVerifier.repeatAll`) multiplies the number
    of random bits and queries by `k` and raises the acceptance probability to the `k`-th power
-   (`Cslib.Complexity.PCPVerifier.acceptProb_repeatAll`). Because a verifier's binary coin count
-   `V.coins a` may exceed the length of a malformed random string `ρ` when `r` is superpolynomial,
-   `PCPVerifier.repeatRowWidth` caps the per-round row width by `ρ.length`; on every valid random
-   string of length `k * V.coins a` (`k ≥ 1`) this cap equals `V.coins a`.
+   (`Cslib.Complexity.PCPVerifier.acceptProb_repeatAll`). Because a malformed random string `ρ` may
+   be shorter than `V.coins a`, `PCPVerifier.repeatRowWidth` caps the per-round row width by
+   `ρ.length` so slices do not pad past `ρ.length`; on every valid random string of length
+   `k * V.coins a` (`k ≥ 1`) this cap equals `V.coins a`.
 2. **Imperfect completeness at logarithmic randomness and constant query complexity
    (`Cslib.Complexity.PCPWith_log_const`, Arora–Barak Ch. 18 Problem 2, corrected):**
    as printed in Arora and Barak ("completeness `c > 1 / 2` does not change `PCP(r, q)`" for all
@@ -352,43 +350,22 @@ variable {V}
 /-- `V.repeatAll k` is polynomial-time whenever `V` is. -/
 theorem polyTime_repeatAll (hV : V.PolyTime enc) (k : ℕ) :
     (V.repeatAll k).PolyTime enc := by
+  have _ := hV.coins
+  have _ := hV.queries
+  have _ := hV.verdict
   have hwidth : ComputableInPolyTime (fun p : α × List Bool => V.repeatRowWidth p.1 p.2)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.length_bits.comp
-      (ComputableInPolyTime.snd enc encBits)).binary_min_unary'
-      (hV.coins.comp (ComputableInPolyTime.fst enc encBits))
+      (encProd enc encBits) encUnary := by polytime [repeatRowWidth]
   have hqueries : ComputableInPolyTime (V.repeatQueries k)
-      (encProd enc encBits) (encList encNat) := by
-    have hp := ComputableInPolyTime.fst (encProd enc encBits) encUnary
-    unfold repeatQueries
-    exact ComputableInPolyTime.flatMapWithInput
-      (.const (encOut := encList encUnary) (List.range k))
-      (hV.queries.comp (hp.fst'.prod
-        (.bitsRowWithInput (hwidth.comp hp) (.snd _ _) hp.snd')))
-  refine { coins := ?_, queries := hqueries, verdict := ?_ }
-  · exact (ComputableInPolyTime.const k).binary_mul' hV.coins
-  · have hp := ComputableInPolyTime.fst (encProd (encProd enc encBits) encBits) encUnary
-    have hi := ComputableInPolyTime.snd (encProd (encProd enc encBits) encBits) encUnary
-    have ha := hp.fst'.fst'
-    have hρ := hp.fst'.snd'
-    have hans := hp.snd'
-    have hrow := ComputableInPolyTime.bitsRowWithInput (hwidth.comp hp.fst') hi hρ
-    have hx := ComputableInPolyTime.fst
-      (encProd (encProd (encProd enc encBits) encBits) encUnary) encNat
-    have hmap := ComputableInPolyTime.mapToBitsWithInput
-      (f := fun (x : ((α × List Bool) × List Bool) × ℕ) (addr : ℕ) =>
-        x.1.2.getD ((V.repeatQueries k x.1.1).idxOf addr) false)
-      (hV.queries.comp (ha.prod hrow))
-      ((ComputableInPolyTime.bitsGetD false).comp ((hans.comp hx).prod
-        ((ComputableInPolyTime.idxOf encNat).comp
-          (((hqueries.comp hp.fst').comp hx).prod (.snd _ _)))))
-    simpa only [repeatAll] using ComputableInPolyTime.allWithInput
-      (test := fun (p : (α × List Bool) × List Bool) (i : ℕ) =>
-        V.verdict ((p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2),
-          (V.queries (p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2)).map
-            fun addr => p.2.getD ((V.repeatQueries k p.1).idxOf addr) false))
-      (.const (encOut := encList encUnary) (List.range k))
-      (hV.verdict.comp ((ha.prod hrow).prod hmap))
+      (encProd enc encBits) (encList encNat) :=
+    ComputableInPolyTime.flatMapWithInput (.const (encOut := encList encUnary) (List.range k))
+      (by polytime)
+  refine { coins := by polytime [repeatAll], queries := hqueries, verdict := ?_ }
+  simpa only [repeatAll] using ComputableInPolyTime.allWithInput
+    (test := fun (p : (α × List Bool) × List Bool) (i : ℕ) =>
+      V.verdict ((p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2),
+        (V.queries (p.1.1, BitString.listRow (V.repeatRowWidth p.1.1 p.1.2) i p.1.2)).map
+          fun addr => p.2.getD ((V.repeatQueries k p.1).idxOf addr) false))
+    (.const (encOut := encList encUnary) (List.range k)) (by polytime)
 
 end PCPVerifier
 

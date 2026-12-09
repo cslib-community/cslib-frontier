@@ -101,13 +101,13 @@ open ComputableInSpace in
 example :
     let E := encProd encSeedSearchSetup encNat
     ComputableInSpace (fun p => (seedSchedulerCandidate p.1 p.2).map
-      SeedSchedulerFrame.needsScan) E (encOption encBool) (fun p => (E p).length) := by
+      SeedSchedulerFrame.needsScan) E (encSilentOption encBool) (fun p => (E p).length) := by
   intro E
   have hentry := seedSchedulerCandidate_budget (fst encSeedSearchSetup encNat)
     (snd encSeedSearchSetup encNat)
   have hguard := SeedSchedulerFrame.needsScan_budget
     (budget_id (enc := encSeedSchedulerFrame) (.refl _))
-  have hmap := optionElim (encE := encOption encBool) none (budget_optionSome hguard)
+  have hmap := optionElim (encE := encSilentOption encBool) none (budget_optionSome hguard)
   exact (budget_comp_linear hmap hentry).of_enc_eq fun p => by
     cases seedSchedulerCandidate p.1 p.2 <;> rfl
 
@@ -125,7 +125,7 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {frame : α → SeedSchedulerFrame} {reply : α → Option ControllerVerdict}
     (hframe : ComputableInSpace frame enc encSeedSchedulerFrame S)
     (hreply : ComputableInSpace reply enc
-      (encOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) S) :
+      (encSilentOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) S) :
     ComputableInSpace (fun a => seedSchedulerStep (frame a) (reply a))
       enc encSeedSchedulerStepResult S :=
   budget_comp_linear seedSchedulerStep_inSpace (budget_prod hframe hreply)
@@ -145,8 +145,8 @@ example (t : ℕ) :
     (fun _ _ _ _ _ _ => le_rfl) t
 
 example : ComputableInSpace seedScanRequest
-    (encProd encSeedSearchSetup (encProd encNat (encOption encNat))) encSeedScanRequest
-    (fun p => (encProd encSeedSearchSetup (encProd encNat (encOption encNat)) p).length) :=
+    (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encSeedScanRequest
+    (fun p => (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length) :=
   seedScanRequest_inSpace
 
 example (state : ℕ) :
@@ -183,7 +183,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 open Cslib.Code.JustesenFamily ComputableInSpace in
 /-- The scheduler's binary request can feed the context adapter under the existing budget. -/
 example :
-    let encArgs := encProd encSeedSearchSetup (encProd encNat (encOption encNat))
+    let encArgs := encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))
     let E := encProd encArgs encFieldContext
     ComputableInSpace (fun p => justesenSourceContextOfRequest (seedScanRequest p.1) p.2)
       E encJustesenSourceContext (fun p => (E p).length) := by
@@ -214,7 +214,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
 open Cslib.Code.JustesenFamily ComputableInSpace in
 /-- The scheduler's request and field can enter the concrete loop at the same budget. -/
 example :
-    let encArgs := encProd encSeedSearchSetup (encProd encNat (encOption encNat))
+    let encArgs := encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))
     let E := encProd encArgs encFieldContext
     ComputableInSpace (fun p => justesenSourceLoopEntryOfRequest (seedScanRequest p.1) p.2)
       E encJustesenSourceLoopState (fun p => (E p).length) := by
@@ -236,7 +236,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
       ComputableInSpace (fun a => M.next (state a, choice a)) enc encJustesenSourceLoopState S ∧
       ComputableInSpace (fun a => M.halted (state a)) enc encBool S ∧
       ComputableInSpace (fun a => SourceRoundLoop.reply (state a)) enc
-        (encOption SourceRoundLoop.encVerdict) S := by
+        (encSilentOption SourceRoundLoop.encVerdict) S := by
   obtain ⟨hq, hn, hh, hr⟩ := justesenSourceLoop_parts_inSpace ntm c context limit
   exact ⟨budget_comp_linear hq hstate, budget_comp_linear hn (budget_prod hstate hchoice),
     budget_comp_linear hh hstate, budget_comp_linear hr hstate⟩
@@ -266,12 +266,13 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
     let setup := configurationSeedSearchSetup ntm c w
     let endState := (justesenSeedScheduler ntm c).replay w bits
       (configurationJustesenSeedSchedulerEntry ntm c w)
-    endState.1 = field ∧
-      SeedSchedulerMachine.reply endState.2 =
+    endState.field = field ∧
+      SeedSchedulerMachine.reply endState.state =
         SeedSchedulerMachine.reply ((justesenSeedSchedulerFor ntm c setup field).run w bits) := by
   intro field setup endState
   have h := configurationJustesenSeedScheduler_replay ntm c w bits
-  exact ⟨congrArg Prod.fst h, congrArg (fun q => SeedSchedulerMachine.reply q.2) h⟩
+  exact ⟨congrArg JustesenSeedSchedulerState.field h,
+    congrArg (fun q => SeedSchedulerMachine.reply q.state) h⟩
 
 /-- The same clock bounds the fixed scheduler at every original-word entry. -/
 example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
@@ -348,7 +349,7 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
     (c : ℕ) (w : List Bool) (hspace : ntm.RunsInSpace w (c * (Nat.log2 w.length + 1))) :
     let M := justesenSeedScheduler ntm c
     let entry := configurationJustesenSeedSchedulerEntry ntm c w
-    let reply := fun trace => SeedSchedulerMachine.reply (M.replay w trace entry).2
+    let reply := fun trace => SeedSchedulerMachine.reply (M.replay w trace entry).state
     ∃ (answer : SeedSchedulerMachine.Answer) (bits : List Bool),
       (answer.reachable = true ↔ ntm.Accepts w) ∧
       M.FirstHalting w bits entry ∧ reply bits = some (some answer) ∧
@@ -392,5 +393,11 @@ example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool Stat
   refine ⟨R, L, d, fun w => ⟨(h w).1, (h w).2, R.accepts_iff w, fun hspace => ?_⟩⟩
   simpa only [configurationInstance_mem_iff ntm c hspace] using
     configurationJustesenSeedScheduler_acceptCount ntm c R w (h w).2
+
+-- `encJustesenSeedSchedulerState` agrees bit-for-bit with the former pair encoding.
+example (s : JustesenSeedSchedulerState) :
+    encJustesenSeedSchedulerState s =
+      encProd Cslib.Code.JustesenFamily.encFieldContext
+        (SeedSchedulerMachine.encState encJustesenSourceLoopState) (s.field, s.state) := rfl
 
 end CslibFrontierTests.STCONSeedScheduler

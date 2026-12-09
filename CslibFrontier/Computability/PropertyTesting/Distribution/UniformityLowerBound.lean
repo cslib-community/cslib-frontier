@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Basic
 public import CslibFrontier.Probability.Collision
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 /-!
@@ -182,11 +184,6 @@ theorem collisionProbability_paninskiMixture [NeZero m] {ε : ℝ} (hε : |ε| �
   exact congrArg (_ * ·) <| sum_comm.trans <| sum_congr rfl fun σ _ =>
     sum_comm.trans <| sum_congr rfl fun τ _ => by rw [Fintype.sum_pow]
 
-private theorem one_add_pow_le_exp {k : ℕ} {x : ℝ} (hx : -1 ≤ x) :
-    (1 + x) ^ k ≤ Real.exp (k * x) := by
-  rw [Real.exp_natCast_mul]
-  exact pow_le_pow_left₀ (by linarith) (by linarith [Real.add_one_le_exp x]) k
-
 /-- The second-moment bound for Paninski's mixture: `(2m)^k ‖Q‖₂² ≤ exp(k² ε⁴ / (2m))`. -/
 theorem collisionProbability_paninskiMixture_le [NeZero m] {ε : ℝ} (hε : |ε| ≤ 1) (k : ℕ) :
     (2 * m : ℝ) ^ k * collisionProbability (paninskiMixture m hε k) ≤
@@ -204,7 +201,7 @@ theorem collisionProbability_paninskiMixture_le [NeZero m] {ε : ℝ} (hε : |ε
         (show (-1 : ℝ) ≤ if σ i = τ i then 1 else -1 by split_ifs <;> norm_num)
     rw [sum_paninskiWeight_mul, ← mul_pow, mul_div_assoc',
       mul_div_cancel_left₀ _ (by positivity : (2 * m : ℝ) ≠ 0)]
-    refine (one_add_pow_le_exp ?_).trans_eq (congrArg Real.exp (by rw [hlam]; ring))
+    refine (Real.one_add_pow_le_exp ?_ k).trans_eq (congrArg Real.exp (by rw [hlam]; ring))
     have := mul_le_mul_of_nonneg_left hS (by positivity : (0 : ℝ) ≤ ε ^ 2 / m)
     rw [mul_neg, div_mul_cancel₀ _ hm.ne'] at this
     linarith
@@ -261,7 +258,6 @@ theorem two_mul_le_of_isTester_uniform_prod [NeZero m] {k : ℕ}
     {T : (Fin k → Fin m × Bool) → PMF Bool} {δ : ℝ}
     (hT : IsTester T {uniformOfFintype (Fin m × Bool)} δ) (hδ : δ ≤ 1 / 2) :
     (2 * m : ℝ) ≤ 52 * k ^ 2 * δ ^ 4 := by
-  have hm : (0 : ℝ) < m := Nat.cast_pos.mpr (NeZero.pos m)
   rcases le_or_gt δ 0 with hδ0 | hδ0
   · linarith [hT.accept _ (Set.mem_singleton _),
       hT.reject (uniformOfFintype (Fin m × Bool)) fun q hq => by
@@ -282,7 +278,7 @@ theorem two_mul_le_of_isTester_uniform_prod [NeZero m] {k : ℕ}
       rw [le_div_iff₀ (by linarith)] at h7
       linarith
     · linarith
-  rw [hx, le_div_iff₀ (by positivity)] at hx4
+  rw [hx, le_div_iff₀ (by cast_linarith [NeZero.pos m])] at hx4
   nlinarith
 
 end Paninski
@@ -304,8 +300,7 @@ theorem card_le_of_isTester_uniform [Nonempty α] (hα : Even (Fintype.card α))
   have h :=
     two_mul_le_of_isTester_uniform_prod (hT.comp_equiv_uniform (Fintype.equivOfCardEq hcard)) hδ
   rw [hm]
-  push_cast
-  linarith
+  cast_linarith
 
 /-- **Birthday lower bound**: distinguishing uniform from distributions at distance `1 / 2` (such as
 uniform distributions on half of the domain) requires `4 n ≤ 13 k²` samples. -/

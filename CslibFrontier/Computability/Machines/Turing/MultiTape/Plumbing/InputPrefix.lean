@@ -220,13 +220,14 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
   let r := region pre c.inputPos.val
   let a := tm.tr q c.inputSymbol c.workTapeSymbols
   let mid := (execute r ((config pre c).workTapeSymbols (Fin.last k)) a).apply (config pre c)
-  have hfirst : (machine tm).step (config pre c) = mid := firstStep tm pre c q hq
   have hmid : mid.state =
       some (.route r (decide (a.inputTape = if r = .stored then .pos else .neg)) a.state) := rfl
-  rw [hfirst, step_of_state hmid, step_of_state hq]
+  rw [firstStep tm pre c q hq, step_of_state hmid, step_of_state hq]
   simp only [machine, tr_ofTr]
-  change (route r _ a.state mid.inputSymbol (mid.workTapeSymbols (Fin.last k))).apply mid =
-    config pre (a.apply c)
+  let routing := route (k := k) r (decide (a.inputTape = if r = .stored then .pos else .neg))
+    a.state mid.inputSymbol (mid.workTapeSymbols (Fin.last k))
+  let next := config pre (a.apply c)
+  change routing.apply mid = next
   have hmidInput : mid.inputPos =
       moveInputPos (physicalPos pre input c.inputPos) (if r = .input then a.inputTape else 0) := rfl
   have hmidHead : mid.workTapePos (Fin.last k) =
@@ -238,84 +239,59 @@ theorem step_step_config (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
   have hmidRead : mid.workTapeSymbols (Fin.last k) =
       prefixTape pre (mid.workTapePos (Fin.last k)) := by
     simp [Cfg.workTapeSymbols, mid, execute, config, Action.apply]
+  have hbound := c.inputPos.isLt
+  simp only [List.length_append] at hbound
   have hright :
-      (r = .stored ∧
-        decide (a.inputTape = if r = .stored then .pos else .neg) = true ∧
+      (r = .stored ∧ decide (a.inputTape = if r = .stored then .pos else .neg) = true ∧
         (mid.workTapeSymbols (Fin.last k)).isNone = true) ↔
       c.inputPos.val = pre.length ∧ a.inputTape = .pos := by
     by_cases hp : c.inputPos.val ≤ pre.length
-    · have hpr : r = .stored := by simp [r, region, hp]
-      by_cases hd : a.inputTape = .pos
-      · rw [hmidRead, hmidHead]
-        have hd' : a.inputTape ≠ .neg := by rw [hd]; decide
-        have hguard : r = .stored ∧ (a.inputTape ≠ .neg ∨
-            (prefixTape pre (min c.inputPos.val (pre.length + 1) : ℕ)).isSome) :=
-          ⟨hpr, Or.inl hd'⟩
-        rw [ite_eq_left hguard]
-        simp only [hpr, hd, min_eq_left (hp.trans (Nat.le_succ _)), SignType.cast,
-          prefixTape_isNone, and_true, true_and, ite_true, decide_true]
+    · cases hdir : a.inputTape with
+      | pos =>
+        simp only [r, region, hp, hdir, ite_true, ne_eq, reduceCtorEq, not_false_eq_true,
+          true_or, and_self, decide_true, true_and, and_true, hmidRead, hmidHead,
+          min_eq_left (hp.trans (Nat.le_succ _)), SignType.cast, prefixTape_isNone]
         omega
-      · simp only [hpr, ite_true, hd, decide_false, Bool.false_eq_true, false_and,
-          and_false]
-    · simp [show r = .input by simp [r, region, hp], show c.inputPos.val ≠ pre.length by omega]
+      | zero | neg => simp [r, region, hp]
+    · simp [r, region, hp]; omega
   have hleft :
-      (r = .input ∧
-        decide (a.inputTape = if r = .stored then .pos else .neg) = true ∧
+      (r = .input ∧ decide (a.inputTape = if r = .stored then .pos else .neg) = true ∧
         mid.inputSymbol.isNone = true) ↔
       c.inputPos.val = pre.length + 1 ∧ a.inputTape = .neg := by
     by_cases hp : c.inputPos.val ≤ pre.length
-    · simp [show r = .stored by simp [r, region, hp],
-        show c.inputPos.val ≠ pre.length + 1 by omega]
-    · have hpr : r = .input := by simp [r, region, hp]
-      by_cases hd : a.inputTape = .neg
-      · have hne : physicalPos pre input c.inputPos ≠ 0 := by
-          intro h
-          have := congrArg Fin.val h
-          change c.inputPos.val - pre.length = 0 at this
-          omega
+    · simp [r, region, hp]; omega
+    · cases hdir : a.inputTape with
+      | neg =>
         rw [Cfg.inputSymbol_eq_inputAt, hmidInput]
-        simp only [hpr, reduceCtorEq, ite_false, ite_true, hd]
-        rw [moveInputPos_neg_of_ne_left _ hne]
-        simp only [inputAt, physicalPos, true_and, decide_true, and_true]
-        have hb := c.inputPos.isLt
-        simp only [List.length_append] at hb
-        by_cases hz : c.inputPos.val - pre.length - 1 = 0
+        simp only [r, region, hp, hdir, ite_false, ite_true, reduceCtorEq, decide_true, true_and,
+          and_true, inputAt, movePos, physicalPos]
+        split_ifs with hz
         · simp [show c.inputPos.val = pre.length + 1 by omega]
         · have hn : c.inputPos.val - pre.length - 1 - 1 < input.length := by omega
-          simp [hz, List.getElem?_eq_getElem hn, show c.inputPos.val ≠ pre.length + 1 by omega]
-      · simp only [hpr, reduceCtorEq, ite_false, hd, decide_false, Bool.false_eq_true,
-          false_and, and_false]
-  have hbound := c.inputPos.isLt
-  simp only [List.length_append] at hbound
-  refine Cfg.ext ?_ ?_ (funext fun i => ?_) (funext fun i => ?_) ?_
-  · simp only [Action.apply_state, route, config, Action.apply_inputPos]
-    simp only [hright, hleft]
-    apply congrArg (fun r => a.state.map (Control.run r))
-    simp only [r, region, movePos, List.length_append]
-    cases a.inputTape <;> simp only [reduceCtorEq, and_true, and_false, ite_false] <;>
-      split_ifs <;> first | rfl | exfalso; omega
-  · apply Fin.ext
-    simp only [Action.apply_inputPos, route, config, hmidInput, physicalPos]
-    simp only [hright]
-    by_cases hp : c.inputPos.val ≤ pre.length <;>
-      cases a.inputTape <;> by_cases hlast : c.inputPos.val = pre.length <;>
-      simp only [r, region, hp, hlast, le_refl, ite_true, ite_false, reduceCtorEq,
-        and_true, and_false, movePos, List.length_append] <;> omega
-  · refine Fin.lastCases ?_ (fun i => ?_) i
-    · simp [mid, execute, route, config, Action.apply]
-    · simp [mid, execute, route, config, Action.apply]
-  · refine Fin.lastCases ?_ (fun i => ?_) i
-    · simp only [Action.apply_workTapePos, route, config, Fin.lastCases_last, hmidHead,
-        prefixTape_isSome, Action.apply_inputPos]
-      simp only [hleft]
-      by_cases hp : c.inputPos.val ≤ pre.length <;>
-        cases a.inputTape <;>
-        simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, and_true, and_false,
-          true_and, false_and, ne_eq, not_false_eq_true, not_true_eq_false, true_or, false_or,
-          movePos, List.length_append, SignType.cast] <;>
-        (try split_ifs) <;> (try dsimp) <;> omega
-    · simp [mid, execute, route, config, Action.apply]
-  · simp [mid, execute, route, config, Action.apply]
+          simp [List.getElem?_eq_getElem hn, show c.inputPos.val ≠ pre.length + 1 by omega]
+      | zero | pos => simp [r, region, hp]
+  -- One case split determines the next region and the physical-input and stored-prefix heads.
+  have routedHeads :
+      (if c.inputPos.val = pre.length ∧ a.inputTape = .pos then Region.input
+        else if c.inputPos.val = pre.length + 1 ∧ a.inputTape = .neg then .stored else r) =
+        region pre (moveInputPos c.inputPos a.inputTape).val ∧
+      (routing.apply mid).inputPos.val = next.inputPos.val ∧
+      (routing.apply mid).workTapePos (Fin.last k) = next.workTapePos (Fin.last k) := by
+    simp only [routing, next, Action.apply_inputPos, Action.apply_workTapePos, route, config,
+      Fin.lastCases_last, hmidInput, hmidHead, physicalPos, prefixTape_isSome, hright, hleft]
+    by_cases hp : c.inputPos.val ≤ pre.length <;> cases a.inputTape <;>
+      simp only [r, region, hp, ite_true, ite_false, reduceCtorEq, and_true, and_false,
+        true_and, false_and, ne_eq, not_false_eq_true, not_true_eq_false, true_or, false_or,
+        movePos, List.length_append, SignType.cast] <;>
+      (try split_ifs) <;> repeat' constructor <;> lia
+  refine Cfg.ext ?_ (Fin.ext routedHeads.2.1) (funext fun i => ?_) (funext fun i => ?_) ?_
+  · simp only [routing, next, Action.apply_state, route, config, Action.apply_inputPos,
+      hright, hleft, ← routedHeads.1]
+  · refine Fin.lastCases ?_ (fun _ => ?_) i <;>
+      simp [routing, next, mid, execute, route, config, Action.apply]
+  · refine Fin.lastCases routedHeads.2.2 (fun _ => ?_) i
+    simp [routing, next, mid, execute, route, config, Action.apply]
+  · simp [routing, next, mid, execute, route, config, Action.apply]
 
 /-- At even times, the simulator agrees with the corresponding source configuration.
 Both runs remain stationary after their first halt. -/
@@ -378,40 +354,24 @@ theorem prefixHead_runFrom (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
         (config pre d).workTapePos (Fin.last k) ≤ (pre.length : ℤ) + 1 := by
     simp only [config, Fin.lastCases_last]
     omega
-  have hparity : t = 2 * (t / 2) ∨ t = 2 * (t / 2) + 1 := by omega
-  rcases hparity with heven | hodd
-  · rw [heven, runFrom_config]
+  rcases Nat.even_or_odd' t with ⟨m, rfl | rfl⟩
+  · rw [runFrom_config]
     exact hstable _
-  · rw [hodd, runFrom_succ, runFrom_config]
-    generalize tm.runFrom c (t / 2) = d
+  · rw [runFrom_succ, runFrom_config]
+    generalize tm.runFrom c m = d
     cases h : d.state with
     | none =>
       rw [step_of_halt ((config_halted_iff pre d).mpr h)]
       exact hstable _
     | some q =>
-      let a := tm.tr q d.inputSymbol d.workTapeSymbols
-      have hz : ((0 : SignType) : ℤ) = 0 := rfl
-      cases hr : region pre d.inputPos.val with
-      | stored =>
-        -- Routing onto the real input leaves the prefix head where the first step put it.
-        let mid := (machine tm).step (config pre d)
-        have hmid : mid.state = some (.route .stored (decide (a.inputTape = .pos)) a.state) := by
-          dsimp only [mid]
-          rw [firstStep tm pre d q h, hr]
-          simp only [Action.apply_state, execute, ite_true, a]
-        have hh := congrArg (fun c => c.workTapePos (Fin.last k)) (step_step_config tm pre d q h)
-        change ((machine tm).step mid).workTapePos (Fin.last k) = _ at hh
-        rw [step_of_state hmid, machine, tr_ofTr] at hh
-        simp only [Action.apply_workTapePos, route, Fin.lastCases_last, reduceCtorEq,
-          false_and, ite_false, hz, add_zero] at hh
-        change 0 ≤ mid.workTapePos (Fin.last k) ∧ mid.workTapePos (Fin.last k) ≤ _
-        rw [hh]
-        exact hstable _
-      | input =>
-        -- The first step moves only the physical input head.
-        rw [firstStep tm pre d q h, hr]
-        simpa only [Action.apply_workTapePos, execute, Fin.lastCases_last, reduceCtorEq,
-          false_and, ite_false, hz, add_zero] using hstable d
+      rw [firstStep tm pre d q h]
+      simp only [Action.apply_workTapePos, execute, config, Fin.lastCases_last,
+        Cfg.workTapeSymbols, prefixTape_isSome]
+      by_cases hp : d.inputPos.val ≤ pre.length <;>
+        cases (tm.tr q d.inputSymbol d.workTapeSymbols).inputTape <;>
+        simp only [region, hp, ite_true, ite_false, reduceCtorEq, ne_eq, not_false_eq_true,
+          not_true_eq_false, true_and, false_and, true_or, false_or, SignType.cast] <;>
+        (try split_ifs) <;> (try dsimp) <;> omega
 
 /-- Through (2t) simulator steps the original work tapes use the source workspace through
 (t) steps. The extra tape visits at most the length of the prefix plus its two blanks. -/
@@ -419,33 +379,19 @@ theorem space_runPath_le (tm : MultiTapeTM k Symbol Q) (pre : List Symbol)
     (c : Cfg k Symbol Q (pre ++ input)) (t : ℕ) :
     (MultiTapeNTM.RunPath.ofDeterministic (machine tm) (config pre c) (2 * t)).space ≤
       (MultiTapeNTM.RunPath.ofDeterministic tm c t).space + (pre.length + 2) := by
-  let source := MultiTapeNTM.RunPath.ofDeterministic tm c t
-  let sim := MultiTapeNTM.RunPath.ofDeterministic (machine tm) (config pre c) (2 * t)
-  have hcore (i : Fin k) : sim.spaceUsedByTape i.castSucc ≤ source.spaceUsedByTape i := by
-    apply sim.spaceUsedByTape_le_card
-    rintro _ ⟨j, rfl⟩
-    have hj : j.val < 2 * t + 1 := j.isLt
-    apply source.mem_visitedByTapeHead.mpr
-    have hparity : j.val = 2 * (j.val / 2) ∨ j.val = 2 * (j.val / 2) + 1 := by omega
-    rcases hparity with heven | hodd
-    · let m : Fin (source.length + 1) := ⟨j.val / 2, by change j.val / 2 < t + 1; omega⟩
-      refine ⟨source m, ⟨m, rfl⟩, ?_⟩
-      change (tm.runFrom c (j.val / 2)).workTapePos i =
-        ((machine tm).runFrom (config pre c) j.val).workTapePos i.castSucc
-      nth_rw 2 [heven]
-      rw [runFrom_config, config_workTapePos]
-    · let m : Fin (source.length + 1) := ⟨j.val / 2 + 1, by change _ < t + 1; omega⟩
-      refine ⟨source m, ⟨m, rfl⟩, ?_⟩
-      change (tm.runFrom c (j.val / 2 + 1)).workTapePos i =
-        ((machine tm).runFrom (config pre c) j.val).workTapePos i.castSucc
-      nth_rw 2 [hodd]
-      exact (workTapePos_runFrom_odd tm pre c (j.val / 2) i).symm
-  have hextra : sim.spaceUsedByTape (Fin.last k) ≤ pre.length + 2 := by
-    refine (sim.spaceUsedByTape_le_card (S := Finset.Icc 0 ((pre.length : ℤ) + 1)) ?_).trans
-      (by simp)
-    rintro _ ⟨j, rfl⟩
-    exact Finset.mem_Icc.mpr (prefixHead_runFrom tm pre c j.val)
-  change sim.space ≤ source.space + (pre.length + 2)
+  have hcore (i : Fin k) :
+      (MultiTapeNTM.RunPath.ofDeterministic (machine tm) (config pre c) (2 * t)).spaceUsedByTape
+        i.castSucc ≤
+      (MultiTapeNTM.RunPath.ofDeterministic tm c t).spaceUsedByTape i := by
+    refine spaceUsedByTape_le_card _ fun m hm =>
+      MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic.mpr ?_
+    rcases Nat.even_or_odd' m with ⟨q, rfl | rfl⟩
+    · exact ⟨q, by omega, by rw [runFrom_config, config_workTapePos]⟩
+    · exact ⟨q + 1, by omega, (workTapePos_runFrom_odd tm pre c q i).symm⟩
+  have hextra : (MultiTapeNTM.RunPath.ofDeterministic (machine tm) (config pre c)
+      (2 * t)).spaceUsedByTape (Fin.last k) ≤ pre.length + 2 :=
+    (spaceUsedByTape_le_card (S := Finset.Icc 0 ((pre.length : ℤ) + 1)) _ fun m _ =>
+      Finset.mem_Icc.mpr (prefixHead_runFrom tm pre c m)).trans (by simp)
   simp only [MultiTapeNTM.RunPath.space, Fin.sum_univ_castSucc]
   exact Nat.add_le_add (Finset.sum_le_sum fun i _ => hcore i) hextra
 

@@ -12,13 +12,13 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Several independent keys of a finite pseudorandom function
@@ -131,20 +131,14 @@ makes at most one query, and private samples make none. -/
 theorem isQueryBounded_multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D] [Fintype R]
     [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
     (hQ : A.IsQueryBounded Q) : (multiKeyReduction F j A).IsQueryBounded Q := by
-  simpa [multiKeyReduction] using (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : D => R)
-    (ProbComp.uniform (Fin t → Key))).bind fun keys => by
-      rw [OracleComp.isCostBounded_map_iff]
-      refine OracleComp.IsCostBounded.run_interpret (fun q cache => ?_) hQ []
-      rcases q with k | ⟨i, x⟩
-      · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
-          (ProbOracleComp.IsQueryBounded.sample (spec := fun _ : D => R) (ProbComp.unifFin k)).bind
-            fun a => OracleComp.IsCostBounded.pure (a, cache) 0
-      · simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, multiKeyHandler]
-        split_ifs
-        · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
-        · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
-        · exact OracleComp.IsCostBounded.pure _ 1
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
+  simp only [StateT.run, multiKeyHandler]
+  split_ifs
+  · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
+  · exact OracleComp.IsCostBounded.pure _ 1
 
 /-! ### Correctness of the hybrid reductions -/
 
@@ -197,21 +191,16 @@ private theorem interpret_multiKeyReduction (F : Key → D → R) (j : ℕ)
         ((OracleComp.interpret
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
             (semanticHandler F j keys ext)) A).run []).map Prod.fst := by
-  simp only [multiKeyReduction, interp_norm, ProbComp.eval_uniform,
-    Probability.PMF.monad_bind_eq_bind]
+  rw [← OracleComp.evalWith_eq_interpret]
+  simp only [multiKeyReduction, runWith_norm, ProbComp.eval_uniform]
   congr 1 with keys : 1
-  rw [← OracleComp.evalWith_eq_interpret,
-    OracleComp.map_run_interpret (OracleComp.isMonadHom_evalWith _), PMF.monad_map_eq_map]
-  congr 3 with q cache : 2
-  rcases q with k | ⟨i, x⟩
-  · simp [StateT.lift, ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
-      ProbComp.unifFin, ProbComp.eval, PMF.map, Function.comp_def]
-  · simp only [OracleComp.sumHandler, multiKeyHandler, semanticHandler]
-    split_ifs
-    · rw [ProbOracleComp.evalWith_sumHandler_unifOracle_sample]
-      exact (ProbComp.eval_memoize _ _ _).trans (by simp only [ProbComp.eval_uniform])
-    · simp [ProbOracleComp.evalWith_sumHandler_query]
-    · simp
+  congr 2; funext ⟨i, x⟩ cache
+  simp only [StateT.run, multiKeyHandler, semanticHandler]
+  split_ifs
+  · rw [ProbOracleComp.evalWith_sumHandler_unifOracle_sample, ProbComp.eval_memoize]
+    simp only [ProbComp.eval_uniform]
+  · simp only [runWith_norm, PMF.pure_map]
+  · simp only [runWith_norm]
 
 /-- The deterministic answers of the reduction when its random channels read eager tables. -/
 private def eagerOracle (F : Key → D → R) (j : ℕ) (keys : Fin t → Key) (ext : D → R)
@@ -277,7 +266,7 @@ private theorem eval_realExperiment_multiKeyReduction (F : Key → D → R) {j :
   rw [eval_realExperiment]
   simp only [interpret_multiKeyReduction, run_semanticHandler, hybrid]
   rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-  congr 1 with value : 1; congr 1 with keys : 1; congr 1 with tables : 1
+  pmf_swap with value keys tables
   congr 2 with ⟨i, x⟩ : 1
   simp only [eagerOracle, hybridOracle]
   split_ifs with hlt heq
@@ -292,11 +281,9 @@ private theorem eval_idealExperiment_multiKeyReduction (F : Key → D → R) {j 
   rw [eval_idealExperiment]
   simp only [interpret_multiKeyReduction, run_semanticHandler, hybrid]
   conv_rhs =>
-    arg 2
-    ext keys
+    enter [2, keys]
     rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1 with table : 1; congr 1 with keys : 1; congr 1 with tables : 1
+  pmf_swap with table keys tables
   congr 2 with ⟨i, x⟩ : 1
   simp only [eagerOracle, hybridOracle]
   split_ifs with h1 h2 h3 <;> try first | rfl | omega

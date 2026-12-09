@@ -69,7 +69,7 @@ theorem readBit_glue_of_forall_ne (e : ι ↪ Fin N) (z : ι → Bool) (x : Fin 
 /-- **Classical codes that neither write nor read the qubits `e` commute with writing bits on
 them.** -/
 theorem classicalRun_glue {gs : List GateCode} (e : ι ↪ Fin N)
-    (ht : ∀ g ∈ gs, ∀ i, (e i : ℕ) ≠ g.2.1) (hc : ∀ g ∈ gs, ∀ i, (e i : ℕ) ∉ g.2.2)
+    (ht : ∀ g ∈ gs, ∀ i, (e i : ℕ) ≠ target g) (hc : ∀ g ∈ gs, ∀ i, (e i : ℕ) ∉ controls g)
     (z : ι → Bool) (x : Fin N → Bool) :
     classicalRun gs (glue e z x) = glue e z (classicalRun gs x) := by
   induction gs generalizing x with
@@ -79,7 +79,7 @@ theorem classicalRun_glue {gs : List GateCode} (e : ι ↪ Fin N)
       ← ih (fun g' hg' => ht g' (List.mem_cons_of_mem _ hg'))
       (fun g' hg' => hc g' (List.mem_cons_of_mem _ hg'))]
     congr 1
-    have hall : g.2.2.all (readBit (glue e z x)) = g.2.2.all (readBit x) := by
+    have hall : (controls g).all (readBit (glue e z x)) = (controls g).all (readBit x) := by
       refine Bool.eq_iff_iff.mpr ?_
       simp only [List.all_eq_true]
       refine forall₂_congr fun c hc' => ?_
@@ -141,6 +141,23 @@ theorem embedState_eq_sum (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubit
     embedState e x ψ = ∑ z, ψ.ofLp z • ket (glue e z x) := by
   conv_lhs => rw [← sum_smul_ket ψ]
   simp only [map_sum, map_smul, embedState_ket]
+
+/-- Summing against an embedded state collapses the `N`-qubit sum to the `p`-qubit register via
+`glue e · x`. -/
+theorem sum_mul_embedState (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubits p)
+    (f : (Fin N → Bool) → ℂ) :
+    ∑ z : Fin N → Bool, f z * (embedState e x ψ).ofLp z =
+      ∑ z : Fin p → Bool, f (glue e z x) * ψ.ofLp z := by
+  calc ∑ z : Fin N → Bool, f z * (embedState e x ψ).ofLp z
+      = ∑ z : Fin N → Bool,
+          if AgreeOff e z x then f (glue e (z ∘ e) x) * ψ.ofLp (z ∘ e) else 0 := by
+        refine Finset.sum_congr rfl fun z _ => ?_
+        rw [embedState_apply]
+        split_ifs with hz
+        · rw [glue_comp_of_agreeOff hz]
+        · exact mul_zero _
+    _ = ∑ z : Fin p → Bool, f (glue e z x) * ψ.ofLp z :=
+        sum_agreeOff_comp e x fun z => f (glue e z x) * ψ.ofLp z
 
 /-- Running a circuit on selected qubits commutes with embedding its input state; the other
 qubits retain their fixed basis string. -/

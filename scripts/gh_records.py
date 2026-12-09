@@ -11,9 +11,9 @@ budget is below a floor, so that one report cannot spend what other fleets need.
 A pull request's or issue's timeline (`issues/N/timeline`) supplies, in one paginated listing, its
 comments, submitted reviews with their bodies and commits, pushes, base changes and merge-queue
 events. `posts` turns it into `Post` records, and the parsers below read the machine-readable lines
-that reviewers and coordinators write. Each line stands alone outside fenced code blocks in a PR
-body, comment or review body; matching is case-sensitive and tolerates leading whitespace and a
-leading `**`:
+that reviewers and coordinators write. Each line stands alone outside code blocks (fenced or
+4-space indented) in a PR body, comment or review body; matching is case-sensitive and tolerates up
+to 3 leading spaces and a leading `**`:
 
     HOLD owner=<id> until=<YYYY-MM-DDTHH:MMZ> reason=<free text to end of line>
     HOLD-RELEASED by=<id> reason=<text>
@@ -22,9 +22,16 @@ leading `**`:
     RELEASED by=<id> reason=<text>
     TAKEOVER by=<id>
 
+A verdict, hold, claim or their release counts only in a post from a GitHub account with write
+access to the repository: an id in a line is a label that anyone can type. `posts` marks each post
+with `GitHub.can_write`'s answer for its account (one REST call per non-bot account, which GitHub
+answers only for a caller with write access; GitHub Bot accounts with `type == "Bot"` are marked
+without write access directly), and `ignored_records` lists the lines that did not count.
+
 A hold is released by a later `HOLD-RELEASED` line from its owner (`maintainer` and the
-maintainer's login name each other), by a later one whose reason starts with `expired` once the
-hold's `until` has passed, or, for blocking purposes, when `until` passes. A PR release requires
+maintainer's login name each other, in a post from the maintainer's own account), by a later one
+whose reason starts with `expired` once the hold's `until` has passed, or, for blocking purposes,
+when `until` passes. A PR release requires
 the PR author's GitHub login; a later `TAKEOVER` closes it only when posted by a repository
 collaborator/member/owner (per GitHub's `author_association`) or by the returning PR author, while
 any other `TAKEOVER` line is kept as unverified text rather than clearing the release. A verdict is a review or
@@ -58,6 +65,20 @@ MIN_REMAINING = 500
 # `gh` reports both the primary and the secondary (abuse) limits with these words.
 RATE_LIMITED = re.compile(r"rate limit|HTTP 429|abuse detection", re.IGNORECASE)
 HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
+TRANSIENT_STATUSES = frozenset({502, 503, 504})
+TRANSIENT_ERROR = re.compile(
+    r"\bHTTP 50[234]\b|connection reset|unexpected EOF|TLS handshake timeout|"
+    r"i/o timeout|broken pipe",
+    re.IGNORECASE,
+)
+_HTTP_STATUS_LINE = re.compile(r"^HTTP/\d+(?:\.\d+)? (\d{3})(?:[ \t]+(.*?))?[ \t]*$")
+_RATELIMIT_REMAINING = re.compile(r"^x-ratelimit-remaining:\s*(\d+)", re.I | re.M)
+_LINK_HEADER = re.compile(r"^link:(.*)$", re.I | re.M)
+_NEXT_LINK = re.compile(r'<([^>]+)>;\s*rel="next"')
+# GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
+# `triage` as `read`), and those that can push.
+PERMISSIONS = frozenset({"admin", "write", "read", "none"})
+WRITE_PERMISSIONS = frozenset({"admin", "write"})
 
 
 class GitHubError(RuntimeError):
@@ -68,21 +89,63 @@ class GitHubError(RuntimeError):
         self.status = status
 
 
+def _allows_next_header_block(status_line: str) -> bool:
+    """Whether an HTTP response status line permits a subsequent response header block
+    (interim 1xx, redirect 3xx, or proxy CONNECT `200 Connection established`)."""
+    match = _HTTP_STATUS_LINE.match(status_line)
+    if not match:
+        return False
+    code = int(match.group(1))
+    if 100 <= code < 200 or 300 <= code < 400:
+        return True
+    reason = (match.group(2) or "").strip().lower()
+    return code == 200 and reason == "connection established"
+
+
+def _split_http_response(raw: str) -> tuple[str, str]:
+    """Split `gh api --include` output into `(final_headers, body)`, skipping any leading
+    interim (1xx), redirect (3xx), or proxy CONNECT (`200 Connection established`) header blocks."""
+    lines = raw.split("\n")
+    n = len(lines)
+    start = 0
+    while True:
+        end = start + 1
+        while end < n and lines[end].strip("\r"):
+            end += 1
+        next_start = end + 1
+        if (next_start < n
+                and _allows_next_header_block(lines[start].rstrip("\r"))
+                and _HTTP_STATUS_LINE.match(lines[next_start].rstrip("\r"))):
+            start = next_start
+            continue
+        headers = "\n".join(line.rstrip("\r") for line in lines[start + 1:end])
+        body = "\n".join(lines[next_start:])
+        return headers, body
+
+
 class GitHub:
-    """REST calls through `gh api`, one per page, with call counting and rate-limit backoff."""
+    """REST calls through `gh api`, one per page, with call counting and rate-limit/transient
+    retry backoff."""
 
     def __init__(self, repo: str = REPO, *, run: Callable = subprocess.run,
                  sleep: Callable[[float], None] = time.sleep, retries: int = 4,
-                 backoff: float = 45.0):
+                 backoff: float = 45.0, transient_retries: int = 2,
+                 transient_backoff: float = 1.0):
         self.repo = repo
         self.calls = 0
         self.remaining_seen: int | None = None
         self._run, self._sleep = run, sleep
-        self._retries, self._backoff = retries, backoff
+        self._retries, self._backoff = max(0, retries), backoff
+        self._transient_retries = max(0, transient_retries)
+        self._transient_backoff = transient_backoff
         self._lock = threading.Lock()
+        self._writers: dict[str, bool] = {}
 
-    def _gh(self, args: list[str], stdin: str | None = None) -> str:
-        for attempt in range(self._retries + 1):
+    def _gh(self, args: list[str], stdin: str | None = None,
+            *, retry_transient: bool = False) -> str:
+        rate_attempts = 0
+        transient_attempts = 0
+        while True:
             with self._lock:
                 self.calls += 1
             try:
@@ -90,24 +153,32 @@ class GitHub:
                                  text=True, timeout=120, input=stdin).stdout
             except subprocess.CalledProcessError as error:
                 stderr = (error.stderr or "").strip()
-                if attempt < self._retries and RATE_LIMITED.search(stderr):
+                if rate_attempts < self._retries and RATE_LIMITED.search(stderr):
+                    rate_attempts += 1
                     self._sleep(self._backoff)
                     continue
-                status = HTTP_STATUS.search(stderr)
-                raise GitHubError(f"gh api {' '.join(args)}: {stderr}",
-                                  int(status.group(1)) if status else None) from error
-        raise AssertionError("unreachable")
+                status_matches = HTTP_STATUS.findall(stderr)
+                status_code = int(status_matches[-1]) if status_matches else None
+                is_transient = retry_transient and (
+                    (status_code in TRANSIENT_STATUSES)
+                    or (status_code is None and bool(TRANSIENT_ERROR.search(stderr)))
+                )
+                if transient_attempts < self._transient_retries and is_transient:
+                    delay = self._transient_backoff * (2 ** transient_attempts)
+                    transient_attempts += 1
+                    self._sleep(delay)
+                    continue
+                raise GitHubError(f"gh api {' '.join(args)}: {stderr}", status_code) from error
 
     def _page(self, url: str) -> tuple[object, str | None]:
         """One GET with its headers: the decoded body and the next page's URL."""
-        lines = self._gh(["-H", ACCEPT, "--include", url]).split("\n")
-        end = next((i for i, line in enumerate(lines) if i and not line.strip("\r")), len(lines))
-        headers = "\n".join(line.rstrip("\r") for line in lines[1:end])
-        body = "\n".join(lines[end + 1:])
-        if left := re.search(r"^x-ratelimit-remaining:\s*(\d+)", headers, re.I | re.M):
+        headers, body = _split_http_response(
+            self._gh(["-H", ACCEPT, "--include", url], retry_transient=True)
+        )
+        if left := _RATELIMIT_REMAINING.search(headers):
             self.remaining_seen = int(left.group(1))
-        link = re.search(r"^link:(.*)$", headers, re.I | re.M)
-        after = re.search(r'<([^>]+)>;\s*rel="next"', link.group(1)) if link else None
+        link = _LINK_HEADER.search(headers)
+        after = _NEXT_LINK.search(link.group(1)) if link else None
         return (json.loads(body) if body.strip() else None), (after.group(1) if after else None)
 
     def get(self, endpoint: str):
@@ -128,14 +199,14 @@ class GitHub:
         args = ["-H", ACCEPT, "--method", method, endpoint]
         if body is not None:
             args += ["--input", "-"]
-        out = self._gh(args, None if body is None else json.dumps(body))
+        out = self._gh(args, None if body is None else json.dumps(body), retry_transient=False)
         return json.loads(out) if out.strip() else None
 
     def graphql(self, query: str, **variables: str) -> dict:
         args = ["graphql", "-f", f"query={query}"]
         for key, value in variables.items():
             args += ["-f", f"{key}={value}"]
-        return json.loads(self._gh(args))
+        return json.loads(self._gh(args, retry_transient=False))
 
     def remaining(self) -> tuple[int, datetime]:
         """REST calls left on the account and when the budget resets (not itself counted)."""
@@ -150,6 +221,28 @@ class GitHub:
             raise GitHubError(f"the account has {left} REST calls left until "
                               f"{fmt_time(reset)}, below the floor of {floor}; rerun later "
                               "or lower --min-remaining")
+
+    def can_write(self, login: str) -> bool:
+        """Whether the account `login` has write access to the repository; one GET per account.
+
+        GitHub answers only a caller that has write access itself. Any failure raises, a 404
+        included: GitHub answers 404 to a token that may not read the permission as well as for
+        a name it does not know, and reading either as "no" would silently drop that account's
+        holds and requests for changes. (The posts of a deleted account belong to `ghost`, which
+        GitHub answers for like any other account.)
+        """
+        key = login.lower()
+        with self._lock:
+            known = self._writers.get(key)
+        if known is not None:
+            return known
+        answer = self.get(f"repos/{self.repo}/collaborators/{quote(login, safe='')}/permission")
+        permission = answer.get("permission") if isinstance(answer, dict) else None
+        if permission not in PERMISSIONS:
+            raise GitHubError(f"GitHub returned no repository permission for `{login}`")
+        with self._lock:
+            self._writers[key] = permission in WRITE_PERMISSIONS
+        return permission in WRITE_PERMISSIONS
 
     def timeline(self, number: int) -> list[dict]:
         return self.get_all(f"repos/{self.repo}/issues/{number}/timeline?per_page=100")
@@ -211,22 +304,200 @@ def excerpt(line: str, limit: int = 160) -> str:
     return line if len(line) <= limit else line[:limit - 3] + "..."
 
 
-FENCE = re.compile(r"^(`{3,}|~{3,})")
+_LIST_MARKER = re.compile(r"([-*+]|[0-9]{1,9}[.)])([ \t]+|$)")
+_ATX_HEADING = re.compile(r"#{1,6}(?:[ \t]|$)")
+_SETEXT_UNDERLINE = re.compile(r"(?:=+|-+)[ \t]*$")
+
+
+def _visual_indent(line: str, pos: int = 0, start_col: int = 0) -> tuple[int, int]:
+    """`(visual_columns, next_pos)` after ASCII spaces and 4-column tabs starting at `pos`."""
+    col, length = start_col, len(line)
+    while pos < length:
+        ch = line[pos]
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            break
+        pos += 1
+    return col, pos
+
+
+def _parse_fence(line: str, pos: int) -> tuple[str, int, int] | None:
+    """`(char, length, after_pos)` when `line[pos:]` begins with at least three backticks or
+    tildes."""
+    length = len(line)
+    if pos >= length or line[pos] not in ("`", "~"):
+        return None
+    ch = line[pos]
+    end = pos
+    while end < length and line[end] == ch:
+        end += 1
+    run = end - pos
+    if run < 3:
+        return None
+    return ch, run, end
+
+
+def _thematic_break_suffix(line: str) -> tuple[int, int]:
+    """`(tb_start, third_from_end)` for the maximal trailing CommonMark thematic-break suffix of
+    `line`. A non-whitespace offset `pos` starts a thematic break `line[pos:]` iff
+    `tb_start <= pos <= third_from_end`."""
+    length = len(line)
+    index = length - 1
+    while index >= 0 and line[index] in (" ", "\t"):
+        index -= 1
+    if index < 0 or line[index] not in ("-", "*", "_"):
+        return length, -1
+    tb_ch = line[index]
+    count = 0
+    third = -1
+    start = index
+    while index >= 0:
+        ch = line[index]
+        if ch == tb_ch:
+            count += 1
+            if count == 3:
+                third = index
+            start = index
+        elif ch in (" ", "\t"):
+            start = index
+        else:
+            break
+        index -= 1
+    if count < 3:
+        return length, -1
+    return start, third
 
 
 def unfenced_lines(body: str) -> list[tuple[int, str]]:
-    """`(line_number, line)` pairs of `body` outside fenced code blocks."""
+    """`(line_number, line)` pairs of `body` outside CommonMark fenced (§4.5) and 4-space
+    indented (§4.4) code blocks (including blocks nested inside list items)."""
     out: list[tuple[int, str]] = []
-    fence: str | None = None
+    fence: tuple[str, int, int] | None = None
+    # Stack of active list items as `(content_col, marker_kind, is_empty)`.
+    list_stack: list[tuple[int, str, bool]] = []
+    in_paragraph = False
     for index, raw in enumerate(body.splitlines()):
-        stripped = raw.strip()
+        length = len(raw)
+        indent, pos = _visual_indent(raw)
         if fence is not None:
-            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
-                fence = None
-        elif match := FENCE.match(stripped):
-            fence = match.group(1)
-        else:
+            fence_ch, fence_len, base_col = fence
+            if pos == length:
+                continue
+            if indent >= base_col:
+                parsed = _parse_fence(raw, pos) if indent - base_col <= 3 else None
+                if (parsed is not None and parsed[0] == fence_ch
+                        and parsed[1] >= fence_len and _visual_indent(raw, parsed[2])[1] == length):
+                    fence = None
+                    in_paragraph = False
+                continue
+            # Dedented past the enclosing list item's content column: the list item (and its
+            # fenced block) ended, so reprocess this line outside the fence.
+            fence = None
+            in_paragraph = False
+
+        if pos == length:
+            in_paragraph = False
+            # CommonMark §5.2: an empty list item cannot begin with more than one blank line,
+            # so a blank line closes any trailing empty list items.
+            while list_stack and list_stack[-1][2]:
+                list_stack.pop()
             out.append((index, raw))
+            continue
+
+        popped_kind: str | None = None
+        while list_stack and list_stack[-1][0] > indent:
+            _, popped_kind, _ = list_stack.pop()
+
+        cur_col, cur_pos = indent, pos
+        tb_bounds: tuple[int, int] | None = None
+        opened_list = False
+        while True:
+            base_col = list_stack[-1][0] if list_stack else 0
+            if cur_col - base_col > 3:
+                break
+            match = _LIST_MARKER.match(raw, cur_pos)
+            if not match:
+                break
+            if tb_bounds is None:
+                tb_bounds = _thematic_break_suffix(raw)
+            if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
+                break
+            marker = match.group(1)
+            marker_kind = marker[-1]
+            marker_len = len(marker)
+            marker_end = cur_col + marker_len
+            ws_col, body_pos = _visual_indent(raw, cur_pos + marker_len, marker_end)
+            sibling = cur_pos == pos and popped_kind == marker_kind
+            if in_paragraph and not sibling:
+                # CommonMark §5.2: only a non-empty list item (and for ordered lists, starting
+                # with 1) may interrupt a paragraph.
+                if body_pos == length:
+                    break
+                if marker[0].isdigit() and int(marker[:-1]) != 1:
+                    break
+            opened_list = True
+            in_paragraph = False
+            if list_stack and list_stack[-1][2]:
+                c, k, _ = list_stack[-1]
+                list_stack[-1] = (c, k, False)
+            spaces = ws_col - marker_end
+            if body_pos == length:
+                list_stack.append((marker_end + 1, marker_kind, True))
+                cur_col, cur_pos = ws_col, body_pos
+                break
+            if spaces >= 5:
+                list_stack.append((marker_end + 1, marker_kind, False))
+                cur_col, cur_pos = ws_col, body_pos
+                break
+            list_stack.append((ws_col, marker_kind, False))
+            cur_col, cur_pos = ws_col, body_pos
+
+        if not opened_list and list_stack and list_stack[-1][2]:
+            c, k, _ = list_stack[-1]
+            list_stack[-1] = (c, k, False)
+
+        if cur_pos == length:
+            in_paragraph = False
+            out.append((index, raw))
+            continue
+
+        base_col = list_stack[-1][0] if list_stack else 0
+        if cur_col - base_col >= 4:
+            if not in_paragraph:
+                # CommonMark §4.4 indented code block (cannot interrupt a paragraph).
+                continue
+            out.append((index, raw))
+            continue
+
+        if in_paragraph and _SETEXT_UNDERLINE.match(raw, cur_pos):
+            in_paragraph = False
+            out.append((index, raw))
+            continue
+
+        parsed = _parse_fence(raw, cur_pos)
+        if parsed is not None and (parsed[0] == "~" or raw.find("`", parsed[2]) == -1):
+            fence = (parsed[0], parsed[1], base_col)
+            in_paragraph = False
+            continue
+
+        if raw[cur_pos] in ("-", "*", "_"):
+            if tb_bounds is None:
+                tb_bounds = _thematic_break_suffix(raw)
+            if tb_bounds[0] <= cur_pos <= tb_bounds[1]:
+                in_paragraph = False
+                out.append((index, raw))
+                continue
+
+        if _ATX_HEADING.match(raw, cur_pos):
+            in_paragraph = False
+            out.append((index, raw))
+            continue
+
+        in_paragraph = True
+        out.append((index, raw))
     return out
 
 
@@ -243,6 +514,7 @@ class Post:
     state: str = ""  # a review's state, lower case
     commit: str = ""  # a review's commit
     author_association: str = ""  # GitHub's author_association, upper case
+    writer: bool = False  # whether the author has write access; only then do its records count
 
     def lines(self) -> list[str]:
         return self.body.splitlines()
@@ -251,32 +523,60 @@ class Post:
         return unfenced_lines(self.body)
 
 
-def posts(item: dict, events: list[dict]) -> list[Post]:
-    """The body, comments and submitted reviews of a PR or issue, oldest first."""
-    found = [Post(parse_time(item["created_at"]), (item.get("user") or {}).get("login", ""),
-                  item.get("body") or "", item.get("html_url", ""), "body",
-                  author_association=(item.get("author_association") or "").upper())]
+def _post_author(user: object) -> tuple[str, bool]:
+    """`(login, is_bot)` from a GitHub user object; Bot accounts carry `type == "Bot"`."""
+    if not isinstance(user, dict):
+        return "", False
+    login = user.get("login")
+    return (login if isinstance(login, str) else ""), user.get("type") == "Bot"
+
+
+def posts(item: dict, events: list[dict],
+          can_write: Callable[[str], bool] | None = None) -> list[Post]:
+    """The body, comments and submitted reviews of a PR or issue, oldest first.
+
+    `can_write` says whether an account has write access (`GitHub.can_write`), and each post is
+    marked with its answer. GitHub Bot accounts (`user["type"] == "Bot"`) are marked without write
+    access directly without calling `can_write`, since bots are not repository collaborators and
+    some (such as `Copilot`) answer 404 on `/collaborators/{login}/permission`. Without `can_write`
+    no post is marked, so no verdict or record in them counts.
+    """
+    author, is_bot = _post_author(item.get("user"))
+    found: list[tuple[Post, bool]] = [(
+        Post(parse_time(item["created_at"]), author,
+             item.get("body") or "", item.get("html_url", ""), "body",
+             author_association=(item.get("author_association") or "").upper()),
+        is_bot,
+    )]
     for event in events:
         kind = event.get("event")
         assoc = (event.get("author_association") or "").upper()
         if kind == "commented":
-            found.append(Post(parse_time(event["created_at"]),
-                              (event.get("user") or event.get("actor") or {}).get("login", ""),
-                              event.get("body") or "", event.get("html_url", ""), "comment",
-                              author_association=assoc))
+            author, is_bot = _post_author(event.get("user") or event.get("actor"))
+            found.append((
+                Post(parse_time(event["created_at"]), author,
+                     event.get("body") or "", event.get("html_url", ""), "comment",
+                     author_association=assoc),
+                is_bot,
+            ))
         elif kind == "reviewed" and event.get("submitted_at") and event.get("state") != "pending":
-            found.append(Post(parse_time(event["submitted_at"]),
-                              (event.get("user") or {}).get("login", ""), event.get("body") or "",
-                              event.get("html_url", ""), "review", state=event.get("state", ""),
-                              commit=event.get("commit_id") or "", author_association=assoc))
-    found.sort(key=lambda post: post.when)
+            author, is_bot = _post_author(event.get("user"))
+            found.append((
+                Post(parse_time(event["submitted_at"]), author, event.get("body") or "",
+                     event.get("html_url", ""), "review", state=event.get("state", ""),
+                     commit=event.get("commit_id") or "", author_association=assoc),
+                is_bot,
+            ))
+    found.sort(key=lambda pair: pair[0].when)
     return [Post(p.when, p.author, p.body, p.url, p.kind, i, p.state, p.commit,
-                 p.author_association)
-            for i, p in enumerate(found)]
+                 p.author_association,
+                 bool(p.author) and not is_bot and can_write is not None and can_write(p.author))
+            for i, (p, is_bot) in enumerate(found)]
 
 
-# The line formats. `PREFIX` tolerates leading whitespace and a leading `**`.
-PREFIX = r"^[ \t]*(?:\*\*)?"
+# The line formats. `PREFIX` tolerates 0–3 leading ASCII spaces (CommonMark §4.4 treats 4+ spaces
+# or a leading tab as an indented code block) and a leading `**`.
+PREFIX = r"^ {0,3}(?:\*\*)?"
 STAMP = r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)"
 HOLD = re.compile(PREFIX + r"HOLD owner=(\S+) until=" + STAMP + r" reason=(.*)$")
 RELEASE = re.compile(PREFIX + r"HOLD-RELEASED by=(\S+) reason=(.*)$")
@@ -285,7 +585,7 @@ CLAIM = re.compile(PREFIX + r"CLAIM review head=([0-9a-f]{40}) by=(\S+) until=" 
 CLAIM_RELEASE = re.compile(PREFIX + r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)$")
 PR_RELEASE = re.compile(PREFIX + r"RELEASED by=(\S+) reason=(.*)$")
 TAKEOVER = re.compile(PREFIX + r"TAKEOVER by=(\S+?)(?:\*\*)?[ \t]*$")
-VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
+VERDICT = re.compile(r" {0,3}\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})(?![0-9a-f])`?"
                      r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = timedelta(minutes=45)
 
@@ -338,7 +638,9 @@ class Verdict:
 
 
 def verdict_of(post: Post) -> Verdict | None:
-    """The verdict a post records, if any."""
+    """The verdict a post records, if any; none when its account has no write access."""
+    if not post.writer:
+        return None
     first = next((line for line in post.lines() if line.strip()), "")
     match = VERDICT.match(first)
     if match and (post.kind != "review" or post.state != "dismissed"):
@@ -363,9 +665,16 @@ def current_approval(items: list[Post]) -> Verdict | None:
     return latest if latest and latest.decision == "APPROVE" else None
 
 
-def same_owner(owner: str, releaser: str, maintainer: str = MAINTAINER) -> bool:
+def releases(owner: str, by: str, account: str, maintainer: str = MAINTAINER) -> bool:
+    """Whether `HOLD-RELEASED by=<by>`, posted from `account`, comes from the owner of a hold
+    with `owner=<owner>`.
+
+    `maintainer` and the maintainer's login name each other, but only in a post from the
+    maintainer's own account: any account can type the word."""
     names = {"maintainer", maintainer}
-    return owner == releaser or (owner in names and releaser in names)
+    if owner in names:
+        return by in names and account.lower() == maintainer.lower()
+    return owner == by
 
 
 @dataclass
@@ -385,10 +694,14 @@ class Hold:
 
 
 def _scan_holds(items: list[Post],
-                maintainer: str = MAINTAINER) -> tuple[list[Hold], list[tuple[int, str]]]:
+                maintainer: str = MAINTAINER) -> tuple[list[Hold], list[tuple[int, str, str]]]:
+    """The formatted holds, and the `(seq, by, account)` of each `HOLD-RELEASED` line posted while
+    no formatted hold was open, read only in posts from accounts with write access."""
     found: list[Hold] = []
-    unmatched_releases: list[tuple[int, str]] = []
+    unmatched_releases: list[tuple[int, str, str]] = []
     for post in items:
+        if not post.writer:
+            continue
         for number, line in post.unfenced_lines():
             if match := HOLD.match(line):
                 until = _record_time(match.group(2))
@@ -402,20 +715,40 @@ def _scan_holds(items: list[Post],
                 for hold in found:
                     if hold.released_by:
                         continue
-                    if (same_owner(hold.owner, by, maintainer)
+                    if (releases(hold.owner, by, post.author, maintainer)
                             or (reason.startswith("expired") and hold.until <= post.when)):
                         hold.released_by = post
                         matched = True
                     else:
                         hold.other_releases.append(by)
                 if not matched and not had_open:
-                    unmatched_releases.append((post.seq, by))
+                    unmatched_releases.append((post.seq, by, post.author))
     return found, unmatched_releases
 
 
 def holds(items: list[Post], maintainer: str = MAINTAINER) -> list[Hold]:
-    """Every formatted hold outside fenced code blocks, with the release line that released it."""
+    """Every formatted hold outside fenced code blocks, with the release line that released it.
+
+    Holds and releases are read only in posts from accounts with write access."""
     return _scan_holds(items, maintainer)[0]
+
+
+def ignored_records(items: list[Post]) -> list[tuple[Post, str]]:
+    """The verdicts and record lines in posts from accounts without write access, oldest first.
+
+    None of them counts, so each is returned with its post for a person to read."""
+    found: list[tuple[Post, str]] = []
+    for post in items:
+        if post.writer:
+            continue
+        first = next((line for line in post.lines() if line.strip()), "")
+        if VERDICT.match(first):
+            found.append((post, excerpt(first)))
+        elif post.kind == "review" and post.state in ("approved", "changes_requested"):
+            found.append((post, f"a review that {post.state.replace('_', ' ')}"))
+        found += [(post, excerpt(line)) for _, line in post.unfenced_lines()
+                  if is_record_line(line)]
+    return found
 
 
 # GitHub `author_association` values that identify a repository maintainer or coordinator.
@@ -492,10 +825,13 @@ def claims(items: list[Post]) -> list[Claim]:
 
     A verdict or `CLAIM-RELEASED` line ends a claim when posted after it at the claimed head by the
     same reviewer (for a verdict, `by <id>` on its verdict line, or mentioning `<id>` when no other
-    reviewer id is on the verdict line).
+    reviewer id is on the verdict line). Claims and their releases are read only in posts from
+    accounts with write access.
     """
     latest: dict[tuple[str, str], Claim] = {}
     for post in items:
+        if not post.writer:
+            continue
         for _, line in post.unfenced_lines():
             if match := CLAIM.match(line):
                 until = _record_time(match.group(3))
@@ -507,14 +843,25 @@ def claims(items: list[Post]) -> list[Claim]:
                 claim = latest.get((by, head))
                 if claim is not None and claim.ended_by is None:
                     claim.ended_by = post
+    mentions: dict[str, re.Pattern[str]] = {}
     for verdict in verdicts(items):
+        unfenced_body: str | None = None
         for claim in latest.values():
             if (claim.ended_by is not None or verdict.post.seq <= claim.post.seq
                     or not sha_matches(verdict.sha, claim.head)):
                 continue
-            mention = re.compile(rf"(?<![\w.-]){re.escape(claim.by)}(?![\w.-])")
-            same = (verdict.reviewer == claim.by if (verdict.reviewer and not verdict.formal)
-                    else (verdict.reviewer == claim.by or bool(mention.search(verdict.post.body))))
+            if verdict.reviewer and not verdict.formal:
+                same = verdict.reviewer == claim.by
+            elif verdict.reviewer == claim.by:
+                same = True
+            else:
+                pattern = mentions.get(claim.by)
+                if pattern is None:
+                    pattern = re.compile(rf"(?<![\w.-]){re.escape(claim.by)}(?![\w.-])")
+                    mentions[claim.by] = pattern
+                if unfenced_body is None:
+                    unfenced_body = "\n".join(line for _, line in verdict.post.unfenced_lines())
+                same = bool(pattern.search(unfenced_body))
             if same:
                 claim.ended_by = verdict.post
     return sorted(latest.values(), key=lambda claim: claim.post.seq)
@@ -570,8 +917,9 @@ def free_text_holds(items: list[Post], since: Post | None,
             if is_record_line(line):
                 continue
             human = bool(HUMAN_REVIEW.search(line))
-            if any(seq > post.seq and (not human or same_owner("maintainer", by, maintainer))
-                   for seq, by in unmatched_releases):
+            if any(seq > post.seq
+                   and (not human or releases("maintainer", by, account, maintainer))
+                   for seq, by, account in unmatched_releases):
                 continue
             if (_strong(line) or (weak_ok and WEAK_HOLD.search(line))
                     or (talk_ok and QUEUE_TALK.search(line))):

@@ -19,9 +19,9 @@ such a bound band by band with the gain checks of
 `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`.
 
 A list of bands with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for `[lo₀, lo₁], [lo₁, lo₂], …,
-[lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`); every real `ω` lies in one of them
-(`Cslib.LinearAlgebra.exists_mem_coverBands`). The edges need not be increasing: a band whose
-upper edge lies below its lower edge is empty, and the covering argument does not need it.
+[lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`, from
+`CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`); every real `ω` lies in one of
+them (`Cslib.LinearAlgebra.exists_mem_coverBands`).
 
 * **Loop gain** (`Cslib.LinearAlgebra.loopGainCheck`). Each band carries upper bounds `g₁`, `g₂` on
   `|H₁|²` and `|H₂|²`, checked by `RatLTI.gainLe` on that band, and `σ² g₁ g₂ < 1`. Since the two
@@ -38,13 +38,11 @@ only: the Hurwitz property of the two state matrices is a separate certificate (
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.coverBands`
 * `Cslib.LinearAlgebra.LoopBand`, `Cslib.LinearAlgebra.loopGainCheck`
 * `Cslib.LinearAlgebra.GainBand`, `Cslib.LinearAlgebra.gainBelowOneCheck`
 
 ## Main results
 
-* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands cover the frequency axis.
 * `Cslib.LinearAlgebra.RatLTI.feedback_isHurwitz_of_loopGainCheck`: an accepted loop-gain
   certificate and Hurwitz state matrices give an internally stable loop.
 * `Cslib.LinearAlgebra.RatLTI.feedback_isHurwitz_of_gainBelowOneCheck`: an accepted certificate
@@ -57,41 +55,6 @@ public section
 open Complex
 
 namespace Cslib.LinearAlgebra
-
-/-! ### Covering the frequency axis -/
-
-section Cover
-
-variable {α : Type*} (lo : α → ℚ)
-
-/-- The bands of a list of band records with lower edges `lo a₀, …, lo a_k`:
-`[lo a₀, lo a₁], …, [lo a_{k-1}, lo a_k], [lo a_k, ∞)` in `|ω|`, each paired with its record. -/
-@[expose] def coverBands : List α → List (FreqBand × α)
-  | [] => []
-  | [a] => [(⟨lo a, none⟩, a)]
-  | a :: b :: rest => (⟨lo a, some (lo b)⟩, a) :: coverBands (b :: rest)
-
-variable {lo}
-
-private theorem exists_mem_coverBands_aux (ω : ℝ) :
-    ∀ (a : α) (l : List α), (lo a : ℝ) ≤ |ω| → ∃ x ∈ coverBands lo (a :: l), x.1.Mem ω
-  | a, [], h => ⟨(⟨lo a, none⟩, a), by simp [coverBands], h, by simp⟩
-  | a, b :: rest, h => by
-    by_cases hb : |ω| ≤ (lo b : ℝ)
-    · exact ⟨(⟨lo a, some (lo b)⟩, a), by simp [coverBands], h, by simpa using hb⟩
-    · obtain ⟨x, hx, hxω⟩ := exists_mem_coverBands_aux ω b rest (le_of_lt (not_le.1 hb))
-      exact ⟨x, by simp only [coverBands]; exact List.mem_cons_of_mem _ hx, hxω⟩
-
-/-- **The bands cover the frequency axis.** If the first lower edge is `0`, every real `ω` lies
-in one of the bands. -/
-theorem exists_mem_coverBands {l : List α} (h : (l.head?.map lo) = some 0) (ω : ℝ) :
-    ∃ x ∈ coverBands lo l, x.1.Mem ω := by
-  obtain _ | ⟨a, l⟩ := l
-  · simp at h
-  · simp only [List.head?_cons, Option.map_some, Option.some.injEq] at h
-    exact exists_mem_coverBands_aux ω a l (by rw [h]; simp)
-
-end Cover
 
 /-- A finite family of reals each below `1` has a common bound below `1`. -/
 private theorem exists_lt_one_forall_le {β : Type*} (f : β → ℝ) :
@@ -146,6 +109,17 @@ accepted by `RatLTI.gainLe` and is below `1`. -/
     (coverBands GainBand.lo bands).all fun ⟨B, b⟩ =>
       G.gainLe 0 0 B b.gainSq && decide (b.gainSq < 1)
 
+/-- **Loop gain from squared gain bounds.** If `‖z₁‖² ≤ g₁` and `‖z₂‖² ≤ g₂`, then
+`‖σ z₂ z₁‖² ≤ σ² g₁ g₂`, with the bound computed in `ℚ`. Applied to `z₁ = H₁(i ω)` and
+`z₂ = H₂(i ω)`, it bounds the loop gain of `LTISystem.feedback_isHurwitz_of_norm_loop_le`. -/
+theorem sq_norm_ratCast_mul_mul_le {z₁ z₂ : ℂ} {σ g₁ g₂ : ℚ} (h₁ : ‖z₁‖ ^ 2 ≤ g₁)
+    (h₂ : ‖z₂‖ ^ 2 ≤ g₂) : ‖((σ : ℝ) : ℂ) * (z₂ * z₁)‖ ^ 2 ≤ ((σ * σ * (g₁ * g₂) : ℚ) : ℝ) := by
+  rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  calc (σ : ℝ) ^ 2 * (‖z₂‖ ^ 2 * ‖z₁‖ ^ 2) ≤ (σ : ℝ) ^ 2 * ((g₂ : ℝ) * g₁) := by
+        gcongr
+        exact (sq_nonneg _).trans h₂
+    _ = ((σ * σ * (g₁ * g₂) : ℚ) : ℝ) := by push_cast; ring
+
 namespace RatLTI
 
 variable {n n₁ n₂ : ℕ}
@@ -166,16 +140,8 @@ theorem norm_loop_le_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n�
   refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => Real.le_sqrt_of_sq_le ?_⟩
   obtain ⟨⟨B, b⟩, hx, hω⟩ := exists_mem_coverBands h0 ω
   obtain ⟨⟨h₁, h₂⟩, -⟩ := hb _ hx
-  have e₁ := G₁.sq_norm_le_of_gainLe h₁ hω
-  have e₂ := G₂.sq_norm_le_of_gainLe h₂ hω
-  refine le_trans ?_ (hle _ hx)
-  rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
-  calc (σ : ℝ) ^ 2 * (‖G₂.toSystem.transferFunction (ω * I) 0 0‖ ^ 2 *
-        ‖G₁.toSystem.transferFunction (ω * I) 0 0‖ ^ 2) ≤
-        (σ : ℝ) ^ 2 * ((b.gain₂Sq : ℝ) * b.gain₁Sq) := by
-        gcongr
-        exact (sq_nonneg _).trans e₂
-    _ = ((σ * σ * (b.gain₁Sq * b.gain₂Sq) : ℚ) : ℝ) := by push_cast; ring
+  exact (sq_norm_ratCast_mul_mul_le (G₁.sq_norm_le_of_gainLe h₁ hω)
+    (G₂.sq_norm_le_of_gainLe h₂ hω)).trans (hle _ hx)
 
 /-- **Soundness of the check `|H| < 1`**: there is `ρ < 1` with `|H(iω)| ≤ ρ` for every real
 `ω`. -/

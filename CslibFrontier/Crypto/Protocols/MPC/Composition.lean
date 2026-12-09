@@ -860,6 +860,28 @@ theorem PerfectSemiHonestPrivate.compose {m : ℕ} {spec₁ spec₂ : MultiOracl
   rw [Protocol.realJoint_compose hSub I x, ← hP I x]
   simp [idealJoint, composeSim, PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
+/-- Proper-coalition composition: composing a proper-coalition perfectly private outer protocol `P`
+with all-coalition perfectly private subprotocols `Sub op` yields a proper-coalition perfectly
+private composed protocol `P.compose Sub` in `W₂`. -/
+theorem PerfectSemiHonestPrivateProper.compose {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+    {sc₁ : Schedule m spec₁} {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
+    {In Coins₁ Out : Fin m → Type}
+    {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
+    {P : Protocol m spec₁ sc₁ In Coins₁ Out}
+    {W₁ : MultiOracleWorld spec₁} {W₂ : MultiOracleWorld spec₂}
+    {f : Functionality m In Out}
+    {S₁ : (I : Finset (Fin m)) → CoalitionSimulator sc₁ In Coins₁ Out I}
+    {Sub : (op : spec₁.Op) →
+      Protocol (spec₁.arity op) spec₂ (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op)}
+    {S₂ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
+      CoalitionSimulator (sc₂ op) (spec₁.Query op) (Coins₂ op) (spec₁.Answer op) J}
+    (hP : PerfectSemiHonestPrivateProper P W₁ f S₁)
+    (hSub : ∀ op, PerfectSemiHonestPrivate (Sub op) W₂ (W₁ op) (S₂ op)) :
+    PerfectSemiHonestPrivateProper (P.compose Sub) W₂ f (fun I => composeSim P (S₁ I) S₂) := by
+  intro I hI x
+  rw [Protocol.realJoint_compose hSub I x, ← hP I hI x]
+  simp [idealJoint, composeSim, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+
 /-! ### Part 2: Randomized-to-Deterministic Wrapper (Proposition 7.3.4 & Eq. 7.48) -/
 
 /-- Randomized `m`-party functionality defined by sampling a uniform shared coin string
@@ -1247,6 +1269,15 @@ Eq. 7.48 and Theorem 7.5.12, p. 707; cf. Section 7.3.4, Theorem 7.3.11, p. 648):
     (mapInputSim (fun _ (xr : BitString n × BitString coins) => Fin.append xr.1 xr.2)
       (gmwOT14Sim m (n + coins) k (C.comp (xorPreludeCircuit m n coins))))
 
+/-- Randomized `m`-party Boolean circuit functionality computed by `C` on uniform `coins`-bit
+randomness. -/
+noncomputable abbrev randomizedCircuitFunctionality (m coins n k : ℕ)
+    (C : Cslib.Circuits.Circuit Boolean.signature (m * n + coins) (m * k)) :
+    Functionality m (fun _ => BitString n) (fun _ => BitString k) :=
+  randomizedFunctionality coins fun r x i =>
+    Cslib.BitString.block (C.eval Boolean.interpretation
+      (Fin.append ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := n)).symm x) r)) i
+
 /-- Theorem 7.5.12 (Goldreich Section 7.5.2.4, p. 707; generalizing Theorem 7.3.11, Section 7.3.4,
 p. 648): for any randomized `m`-party Boolean circuit `C : Circuit Boolean.signature (m * n + coins)
 (m * k)`, `gmwOT14RandomizedProtocol m coins n k C` perfectly and privately computes the randomized
@@ -1263,11 +1294,7 @@ efficiency is certified in M5). -/
 theorem perfectSemiHonestPrivateProper_gmwOT14Randomized (m coins n k : ℕ) [NeZero m]
     (C : Cslib.Circuits.Circuit Boolean.signature (m * n + coins) (m * k)) :
     PerfectSemiHonestPrivateProper (gmwOT14RandomizedProtocol m coins n k C) ot14World
-      (randomizedFunctionality coins (fun r x i =>
-        Cslib.BitString.block
-          (C.eval Boolean.interpretation
-            (Fin.append
-              ((Cslib.BitString.blocksEquiv (α := Bool) (m := m) (k := n)).symm x) r)) i))
+      (randomizedCircuitFunctionality m coins n k C)
       (gmwOT14RandomizedSim m coins n k C) := by
   apply perfectSemiHonestPrivate_randomizedWrapper
   convert (perfectSemiHonestPrivate_gmwOT14 m (n + coins) k

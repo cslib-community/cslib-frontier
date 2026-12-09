@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
@@ -17,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
 Decidability can be stated using any Boolean decider. Captured projections and conditionals
 compose the direct plain providers, retaining their encodings and independent resource bounds.
-A polynomial time bound on a machine also supplies a polynomial space bound via its real run.
 -/
 
 public section
@@ -66,7 +63,7 @@ determines the source encoding before automation searches for the conversion cer
 @[fun_prop]
 theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
     ComputableInPolyTime (fun p => (f p).1) encC output :=
   h.comp hf.fst'
@@ -76,7 +73,7 @@ encoding; the conversion certificate supplies the efficient change of representa
 @[fun_prop]
 theorem sndWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
-    (hf : ComputableInPolyTime f encC (encPair encA encB))
+    (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :
     ComputableInPolyTime (fun p => (f p).2) encC output :=
   h.comp hf.snd'

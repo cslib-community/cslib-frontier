@@ -14,7 +14,6 @@ public import CslibFrontier.Algorithms.WordRAM.CSP.BinaryCSP
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.WordRAM.Admission
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -22,8 +21,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -118,7 +116,7 @@ private theorem exec {w d b base : ℕ} (x : Data 8)
       (∀ j ≤ b, y.mem (base + j) = d ^ j) ∧
       (∀ a, ¬(base ≤ a ∧ a < base + (b + 1)) → y.mem a = x.mem a) := by
   refine WP.exists_execWithin ?_
-  wram_exec [program, hd_reg, hb_reg, hbase_reg]
+  wram_exec * [program]
   wram_fold (fun rest s => s.regs rJ + rest.length = b + 1 ∧ s.regs rVal = d ^ s.regs rJ ∧
       (∀ j < s.regs rJ, s.mem (base + j) = d ^ j) ∧
       ∀ a, ¬(base ≤ a ∧ a < base + s.regs rJ) → s.mem a = x.mem a)
@@ -133,7 +131,7 @@ private theorem exec {w d b base : ℕ} (x : Data 8)
       · simp
       · exact Nat.pow_le_pow_right hd0 (by omega)
     refine ⟨by omega, ?_⟩
-    wram_exec [body, hd_reg, hbase_reg, hval]
+    wram_exec * [body, hval]
     have hstep := prefix_write_step hpre hfr (z := Function.update m (base + v rJ) (d ^ v rJ)) rfl
     wram_simp [Data.write_mem]
     exact ⟨by omega, (pow_succ ..).symm, hstep.1, hstep.2⟩
@@ -249,85 +247,68 @@ private def program : Code .standard 32 := ram[
   rZero ← #0; rOne ← #1; rTwo ← #2; rArea ← rSide * rSide; rIdx ← #0;
   while rIdx < rArea do [ ⟪cellBody⟫ ] ]
 
-private theorem checkStep_preserves :
-    ∀ i : Fin 32, i.val < 21 → checkStep.Preserves i := by decide
+private abbrev varReg : Bool → Fin 32 | false => rX | true => rY
+private abbrev blkReg : Bool → Fin 32 | false => rBx | true => rBy
+private abbrev okReg : Bool → Fin 32 | false => rOkX | true => rOkY
 
-private theorem cellBody_preserves :
-    ∀ i : Fin 32, i.val < 18 → cellBody.Preserves i := by decide
-
-private theorem entry_of_regs {A : Args} {x y : Data 32} (hx : Entry A x)
-    (h : ∀ i : Fin 32, i.val < 14 → y.regs i = x.regs i) : Entry A y := by regs_frame
-
-private theorem exec_computeBlock {w : ℕ} (rVar rBlk : Fin 32)
-    (hVar : rVar = rX ∨ rVar = rY) (hBlk : rBlk = rBx ∨ rBlk = rBy)
-    (A : Args) (x : Data 32) (hx : Entry A x) (v : ℕ) (hv : x.regs rVar = v)
-    (hfit : Fits w 2) :
-    ∃ y, ExecWithin w (computeBlock rVar rBlk) x y 5 ∧
-      y.regs rBlk = blockOf A.n v ∧
-      (∀ i, i ≠ rBlk → y.regs i = x.regs i) ∧ y.mem = x.mem := by
+private theorem exec_computeBlock {w : ℕ} (second : Bool)
+    (A : Args) (x : Data 32) (hx : Entry A x) (v : ℕ)
+    (hv : x.regs (varReg second) = v) (hfit : Fits w 2) :
+    ∃ y, ExecWithin w (computeBlock (varReg second) (blkReg second)) x y 5 ∧
+      y.regs (blkReg second) = blockOf A.n v ∧ y.mem = x.mem := by
   refine WP.exists_execWithin ?_
   unfold computeBlock; simp only [blockOf]
-  rcases hVar with rfl | rfl <;> rcases hBlk with rfl | rfl <;>
+  cases second <;>
   · by_cases h1 : v < blockN1 A.n
-    · wram_exec [hv, hx.n1, h1]
-      exact ⟨by wram_simp [h1], fun i hi => by wram_simp [hi], rfl⟩
-    · by_cases h2 : v < blockN1 A.n + blockN2 A.n
-      · wram_exec [hv, hx.n1, hx.n12, h1, h2]
-        exact ⟨by wram_simp [h1, h2], fun i hi => by wram_simp [hi], rfl⟩
-      · wram_exec [hv, hx.n1, hx.n12, h1, h2]
-        exact ⟨by wram_simp [h1, h2], fun i hi => by wram_simp [hi], rfl⟩
+    · wram_exec * [hx.n1, h1]
+      exact ⟨by wram_simp [h1], rfl⟩
+    · by_cases h2 : v < blockN1 A.n + blockN2 A.n <;>
+      · wram_exec * [hx.n1, hx.n12, h1, h2]
+        exact ⟨by wram_simp [h1, h2], rfl⟩
 
-private theorem exec_decodeVar {w : ℕ} (rVar rBlk rOk : Fin 32)
-    (hVar : rVar = rX ∨ rVar = rY) (hBlk : rBlk = rBx ∨ rBlk = rBy)
-    (hOk : rOk = rOkX ∨ rOk = rOkY)
+private theorem exec_decodeVar {w : ℕ} (second : Bool)
     (A : Args) (x : Data 32) (hx : Entry A x) (hd : 0 < A.d)
     (v : ℕ) (hv_lt : v < A.n) (hrow : x.regs rRow < blockM A.n A.d)
     (hcol : x.regs rCol < blockM A.n A.d)
-    (hv : x.regs rVar = v) (hb : x.regs rBlk = blockOf A.n v)
+    (hv : x.regs (varReg second) = v) (hb : x.regs (blkReg second) = blockOf A.n v)
     (hpow : ∀ j ≤ blockB A.n, x.mem (A.powBase + j) = A.d ^ j)
     (hfit : Fits w (A.powBase + blockB A.n + blockM A.n A.d + A.d + 4)) :
-    ∃ y, ExecWithin w (decodeVar rVar rBlk rOk) x y 10 ∧
-      y.regs rOk = (if blockOf A.n v = A.rowBlock ∨ blockOf A.n v = A.colBlock then 1 else 0) ∧
+    ∃ y, ExecWithin w (decodeVar (varReg second) (blkReg second) (okReg second)) x y 10 ∧
+      y.regs (okReg second) =
+        (if blockOf A.n v = A.rowBlock ∨ blockOf A.n v = A.colBlock then 1 else 0) ∧
       ((blockOf A.n v = A.rowBlock ∨ blockOf A.n v = A.colBlock) →
-        y.regs rVar = ((if blockOf A.n v = A.rowBlock then x.regs rRow else x.regs rCol) /
-          A.d ^ (v - if blockOf A.n v = A.rowBlock then blockOff A.n A.rowBlock
-            else blockOff A.n A.colBlock)) % A.d) ∧
-      (∀ i, i ≠ rVar → i ≠ rOk → i ≠ rAddr → i ≠ rTmp → y.regs i = x.regs i) ∧
+        y.regs (varReg second) =
+          ((if blockOf A.n v = A.rowBlock then x.regs rRow else x.regs rCol) /
+            A.d ^ (v - if blockOf A.n v = A.rowBlock then blockOff A.n A.rowBlock
+              else blockOff A.n A.colBlock)) % A.d) ∧
       y.mem = x.mem := by
-  have hsub_le (blk : ℕ) (hblk : blockOf A.n v = blk) :
-      v - blockOff A.n blk ≤ blockB A.n := by
-    have := blockN1_le A.n; have := blockN2_le A.n; have := blockN3_le A.n
-    have := block_sum A.n
-    simp only [blockOf, blockOff] at *
-    split_ifs at * <;> omega
+  have hsub_le (blk : ℕ) (hblk : blockOf A.n v = blk) : v - blockOff A.n blk ≤ blockB A.n := by
+    have := blockN1_le A.n; have := blockN2_le A.n; have := blockN3_le A.n; have := block_sum A.n
+    simp only [blockOf, blockOff] at *; split_ifs at * <;> omega
   have hpow_pos (j : ℕ) : 0 < A.d ^ j := Nat.pos_of_ne_zero (pow_ne_zero j hd.ne')
   refine WP.exists_execWithin ?_
   unfold decodeVar
   by_cases hr : blockOf A.n v = A.rowBlock
   · have hle := hsub_le A.rowBlock hr
     have hpm := hpow (v - blockOff A.n A.rowBlock) hle
-    have hpd : 0 < A.d ^ (v - blockOff A.n A.rowBlock) := hpow_pos _
-    rcases hVar with rfl | rfl <;> rcases hBlk with rfl | rfl <;> rcases hOk with rfl | rfl
+    have hpd := (hpow_pos (v - blockOff A.n A.rowBlock)).ne'
+    cases second
     all_goals
-      wram_exec [hv, hb, hx.rowBlock, hx.rowOff, hx.powBase, hx.d, hr, hpm, hpd.ne']
-      exact ⟨by wram_simp [hr]; simp, fun _ => by wram_simp [hr],
-        fun i h1 h2 h3 h4 => by wram_simp [h1, h2, h3, h4], rfl⟩
+      wram_exec * [hx.rowBlock, hx.rowOff, hx.powBase, hx.d, hr, hpm, hpd]
+      exact ⟨by wram_simp [hr]; simp, fun _ => by wram_simp [hr], rfl⟩
   · by_cases hc : blockOf A.n v = A.colBlock
     · have hle := hsub_le A.colBlock hc
       have hpm := hpow (v - blockOff A.n A.colBlock) hle
-      have hpd : 0 < A.d ^ (v - blockOff A.n A.colBlock) := hpow_pos _
+      have hpd := (hpow_pos (v - blockOff A.n A.colBlock)).ne'
       have hne : A.colBlock ≠ A.rowBlock := hc ▸ hr
-      rcases hVar with rfl | rfl <;> rcases hBlk with rfl | rfl <;> rcases hOk with rfl | rfl
+      cases second
       all_goals
-        wram_exec [hv, hb, hx.rowBlock, hx.colBlock, hx.colOff, hx.powBase, hx.d, hr, hc, hpm,
-          hpd.ne']
-        exact ⟨by wram_simp [hc]; simp, fun _ => by wram_simp [hc, hne],
-          fun i h1 h2 h3 h4 => by wram_simp [h1, h2, h3, h4], rfl⟩
-    · rcases hVar with rfl | rfl <;> rcases hBlk with rfl | rfl <;> rcases hOk with rfl | rfl
+        wram_exec * [hx.rowBlock, hx.colBlock, hx.colOff, hx.powBase, hx.d, hr, hc, hpm, hpd]
+        exact ⟨by wram_simp [hc]; simp, fun _ => by wram_simp [hc, hne], rfl⟩
+    · cases second
       all_goals
-        wram_exec [hv, hb, hx.rowBlock, hx.colBlock, hr, hc]
-        exact ⟨by simp [hr, hc], fun h => by exfalso; rcases h with h | h <;> contradiction,
-          fun i h1 h2 h3 h4 => by wram_simp [h1, h2, h3, h4], rfl⟩
+        wram_exec * [hx.rowBlock, hx.colBlock, hr, hc]
+        exact ⟨by simp [hr, hc], fun h => by rcases h with h | h <;> contradiction, rfl⟩
 
 private theorem exec_checkStep {w : ℕ} (I : BinaryCSP) (A : Args) (x : Data 32)
     (hAn : A.n = I.n) (hAd : A.d = I.d) (hAm : A.m = I.m) (hd : 0 < I.d)
@@ -348,160 +329,94 @@ private theorem exec_checkStep {w : ℕ} (I : BinaryCSP) (A : Args) (x : Data 32
       y.mem = x.mem := by
   cases A with | mk An Ad Am Apow ArB AcB Adst =>
   dsimp only at hAn hAd hAm hpow hfit ⊢
-  subst hAn; subst hAd; subst hAm
+  subst hAn hAd hAm
   let A : Args := ⟨I.n, I.d, I.m, Apow, ArB, AcB, Adst⟩
   let ci : Fin I.m := ⟨x.regs rCi, hi⟩
-  have hfst_lt : 4 + x.regs rCi * (2 + I.d * I.d) < 4 + I.m * (2 + I.d * I.d) := by
-    have : x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d) ≤ I.m * (2 + I.d * I.d) := by
-      simpa [Nat.succ_mul] using Nat.mul_le_mul_right (2 + I.d * I.d) (Nat.succ_le_of_lt hi)
-    omega
-  have hsnd_lt : 4 + x.regs rCi * (2 + I.d * I.d) + 1 < 4 + I.m * (2 + I.d * I.d) := by
-    have : x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d) ≤ I.m * (2 + I.d * I.d) := by
-      simpa [Nat.succ_mul] using Nat.mul_le_mul_right (2 + I.d * I.d) (Nat.succ_le_of_lt hi)
-    omega
+  have hnext_le : x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d) ≤ I.m * (2 + I.d * I.d) := by
+    simpa [Nat.succ_mul] using Nat.mul_le_mul_right (2 + I.d * I.d) (Nat.succ_le_of_lt hi)
   have hmem_fst : x.mem (4 + x.regs rCi * (2 + I.d * I.d)) = (I.constraints ci).fst.val :=
-    (hin _ hfst_lt).trans (BinaryCSP.encode_mem_fst I ci)
+    (hin _ (by omega)).trans (BinaryCSP.encode_mem_fst I ci)
   have hmem_snd : x.mem (4 + x.regs rCi * (2 + I.d * I.d) + 1) = (I.constraints ci).snd.val :=
-    (hin _ hsnd_lt).trans (BinaryCSP.encode_mem_snd I ci)
-  refine WP.exists_execWithin ?_
-  unfold checkStep
-  wram_exec [hptr, hone, hmem_fst, hmem_snd]
-  wram_call (exec_computeBlock rX rBx (Or.inl rfl) (Or.inl rfl) A _ (by regs_frame)
-    (I.constraints ci).fst.val (by wram_simp) (hfit.of_le (by omega)))
-    with s1 ⟨hs1_bx, hs1_r, hs1_m⟩
-  wram_call (exec_computeBlock rY rBy (Or.inr rfl) (Or.inr rfl) A s1 (by regs_frame)
-    (I.constraints ci).snd.val (by regs_frame) (hfit.of_le (by omega)))
-    with s2 ⟨hs2_by, hs2_r, hs2_m⟩
-  have hs2_pow : ∀ j ≤ blockB I.n, s2.mem (A.powBase + j) = I.d ^ j := by
-    simpa only [hs2_m, hs1_m, Data.set_mem] using hpow
+    (hin _ (by omega)).trans (BinaryCSP.encode_mem_snd I ci)
   have hd_le : I.d ≤ I.m * (2 + I.d * I.d) :=
     le_trans (by nlinarith) (Nat.le_mul_of_pos_left _ (by omega : 0 < I.m))
-  have hs2_row : s2.regs rRow = x.regs rRow := by regs_frame
-  have hs2_col : s2.regs rCol = x.regs rCol := by regs_frame
-  have hdec1 := exec_decodeVar rX rBx rOkX (Or.inl rfl) (Or.inl rfl) (Or.inl rfl)
-    A s2 (by regs_frame) hd (I.constraints ci).fst.val (I.constraints ci).fst.isLt
-    (by rw [hs2_row]; exact hrow) (by rw [hs2_col]; exact hcol)
-    (by regs_frame) (by regs_frame) hs2_pow (hfit.of_le (by dsimp only [A]; omega))
-  wram_call hdec1 with s3 ⟨hs3_okx, hs3_vx, hs3_r, hs3_m⟩
-  have hs3_pow : ∀ j ≤ blockB I.n, s3.mem (A.powBase + j) = I.d ^ j := by
-    simpa only [hs3_m] using hs2_pow
-  have hs3_row : s3.regs rRow = x.regs rRow := by regs_frame
-  have hs3_col : s3.regs rCol = x.regs rCol := by regs_frame
-  have hdec2 := exec_decodeVar rY rBy rOkY (Or.inr rfl) (Or.inr rfl) (Or.inr rfl)
-    A s3 (by regs_frame) hd (I.constraints ci).snd.val (I.constraints ci).snd.isLt
-    (by rw [hs3_row]; exact hrow) (by rw [hs3_col]; exact hcol)
-    (by regs_frame) (by regs_frame) hs3_pow (hfit.of_le (by dsimp only [A]; omega))
-  wram_call hdec2 with s4 ⟨hs4_oky, hs4_vy, hs4_r, hs4_m⟩
-  have hs4_m0 : s4.mem = x.mem := by
-    simp only [hs4_m, hs3_m, hs2_m, hs1_m, Data.set_mem]
-  have hs4_zero : s4.regs rZero = 0 := by regs_frame
-  have hs4_one : s4.regs rOne = 1 := by regs_frame
-  have hs4_two : s4.regs rTwo = 2 := by regs_frame
-  have hs4_d : s4.regs rD = I.d := by regs_frame
-  have hs4_stride : s4.regs rStride = 2 + I.d * I.d := by regs_frame
-  have hs4_ci : s4.regs rCi = x.regs rCi := by regs_frame
-  have hs4_cptr : s4.regs rCPtr = 4 + x.regs rCi * (2 + I.d * I.d) := by regs_frame
-  have hs4_viol : s4.regs rViol = x.regs rViol := by regs_frame
-  have hs4_okx : s4.regs rOkX =
-      (if blockOf I.n (I.constraints ci).fst.val = A.rowBlock ∨
-          blockOf I.n (I.constraints ci).fst.val = A.colBlock then 1 else 0) := by regs_frame
-  have hs4_oky' : s4.regs rOkY =
-      (if blockOf I.n (I.constraints ci).snd.val = A.rowBlock ∨
-          blockOf I.n (I.constraints ci).snd.val = A.colBlock then 1 else 0) := hs4_oky
-  have hs4_row : s4.regs rRow = x.regs rRow := by regs_frame
-  have hs4_col : s4.regs rCol = x.regs rCol := by regs_frame
-  have hci_fit : Fits w (x.regs rCi + 1) := hfit.of_le (by
-    have : I.m ≤ I.m * (2 + I.d * I.d) := Nat.le_mul_of_pos_right _ (by omega)
-    omega)
-  have hcptr_fit : Fits w (4 + x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d)) := hfit.of_le (by
-    have : x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d) ≤ I.m * (2 + I.d * I.d) := by
-      simpa [Nat.succ_mul] using Nat.mul_le_mul_right (2 + I.d * I.d) (Nat.succ_le_of_lt hi)
-    omega)
-  by_cases hbx : blockOf I.n (I.constraints ci).fst.val = A.rowBlock ∨
-      blockOf I.n (I.constraints ci).fst.val = A.colBlock
-  · by_cases hby : blockOf I.n (I.constraints ci).snd.val = A.rowBlock ∨
-        blockOf I.n (I.constraints ci).snd.val = A.colBlock
-    · have hvx_eq : s4.regs rX =
-          ((if blockOf I.n (I.constraints ci).fst.val = A.rowBlock then x.regs rRow
-            else x.regs rCol) /
-            I.d ^ ((I.constraints ci).fst.val -
-              if blockOf I.n (I.constraints ci).fst.val = A.rowBlock then
-                blockOff I.n A.rowBlock else blockOff I.n A.colBlock)) % I.d := by
-        rw [hs4_r rX (by decide) (by decide) (by decide) (by decide), hs3_vx hbx]
-        simp only [show s2.regs rRow = x.regs rRow by regs_frame,
-          show s2.regs rCol = x.regs rCol by regs_frame]
-        rfl
-      have hvy_eq : s4.regs rY =
-          ((if blockOf I.n (I.constraints ci).snd.val = A.rowBlock then x.regs rRow
-            else x.regs rCol) /
-            I.d ^ ((I.constraints ci).snd.val -
-              if blockOf I.n (I.constraints ci).snd.val = A.rowBlock then
-                blockOff I.n A.rowBlock else blockOff I.n A.colBlock)) % I.d := by
-        rw [hs4_vy hby]
-        simp only [show s3.regs rRow = x.regs rRow by regs_frame,
-          show s3.regs rCol = x.regs rCol by regs_frame]
-        rfl
-      let u : Fin I.d := ⟨s4.regs rX, by rw [hvx_eq]; exact Nat.mod_lt _ hd⟩
-      let v : Fin I.d := ⟨s4.regs rY, by rw [hvy_eq]; exact Nat.mod_lt _ hd⟩
-      have hperm_lt : 4 + x.regs rCi * (2 + I.d * I.d) + (u.val * I.d + v.val + 2) <
-          4 + I.m * (2 + I.d * I.d) := by
-        have h1 : u.val * I.d + v.val + 2 < 2 + I.d * I.d := by
-          have : u.val * I.d + v.val < I.d * I.d := by
-            calc u.val * I.d + v.val < u.val * I.d + I.d := Nat.add_lt_add_left v.isLt _
-              _ = (u.val + 1) * I.d := by ring
-              _ ≤ I.d * I.d := Nat.mul_le_mul_right I.d u.isLt
-          omega
-        have h2 : x.regs rCi * (2 + I.d * I.d) + (2 + I.d * I.d) ≤ I.m * (2 + I.d * I.d) := by
-          simpa [Nat.succ_mul] using Nat.mul_le_mul_right (2 + I.d * I.d) (Nat.succ_le_of_lt hi)
-        omega
-      have hmem_perm :
-          s4.mem (4 + x.regs rCi * (2 + I.d * I.d) + (s4.regs rX * I.d + s4.regs rY + 2)) =
-          if (u, v) ∈ (I.constraints ci).permitted then 1 else 0 := by
-        rw [hs4_m0, hin _ hperm_lt, BinaryCSP.encode_mem_perm I ci u v]
-      have hok_iff : constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
-          (I.constraints ⟨x.regs rCi, hi⟩) ↔ (u, v) ∈ (I.constraints ci).permitted := by
-        simp only [constraintOk]
-        constructor
-        · intro h
-          obtain ⟨hx', hy', hm⟩ := h hbx hby
-          convert hm using 2 <;> apply Fin.ext
-          · exact hvx_eq
-          · exact hvy_eq
-        · intro hm _ _
-          refine ⟨by rw [← hvx_eq]; exact u.isLt, by rw [← hvy_eq]; exact v.isLt, ?_⟩
-          convert hm using 2 <;> apply Fin.ext
-          · exact hvx_eq.symm
-          · exact hvy_eq.symm
-      by_cases hperm : (u, v) ∈ (I.constraints ci).permitted
-      · wram_exec [hs4_okx, hs4_oky', hs4_one, hs4_two, hs4_zero, hs4_d, hs4_stride, hs4_ci,
-          hs4_cptr, hs4_viol, hbx, hby, hmem_perm, hperm, hci_fit, hcptr_fit]
-        refine ⟨by wram_simp, by wram_simp [Nat.succ_mul, Nat.add_assoc], ?_, hs4_m0⟩
-        wram_simp [hs4_viol, hok_iff.mpr hperm]
-        rcases hviol with hv0 | hv2
-        · simp [hv0]
-        · simp [hv2]
-      · wram_exec [hs4_okx, hs4_oky', hs4_one, hs4_two, hs4_zero, hs4_d, hs4_stride, hs4_ci,
-          hs4_cptr, hs4_viol, hbx, hby, hmem_perm, hperm, hci_fit, hcptr_fit]
-        refine ⟨by wram_simp, by wram_simp [Nat.succ_mul, Nat.add_assoc], ?_, hs4_m0⟩
-        wram_simp [hok_iff.not.mpr hperm]; simp
+  refine WP.exists_execWithin ?_
+  unfold checkStep
+  wram_exec *
+  wram_call (exec_computeBlock false A _ (by regs_frame) (I.constraints ci).fst.val ..) framed
+    with v1 m1 ⟨hs1_bx, hm1⟩
+  subst hm1
+  refine WP.seq ?_
+  wram_call (exec_computeBlock true A _ (by regs_frame) (I.constraints ci).snd.val ..) framed
+    with v2 m2 ⟨hs2_by, hm2⟩
+  subst hm2
+  refine WP.seq ?_
+  wram_call (exec_decodeVar false A _ (by regs_frame) hd (I.constraints ci).fst.val
+    (I.constraints ci).fst.isLt ..) framed [hs1_bx, hpow, A] with v3 m3 ⟨hs3_okx, hs3_vx, hm3⟩
+  subst hm3
+  refine WP.seq ?_
+  wram_call (exec_decodeVar true A _ (by regs_frame) hd (I.constraints ci).snd.val
+    (I.constraints ci).snd.isLt ..) framed [hs2_by, hpow, A] with v4 m4 ⟨hs4_oky, hs4_vy, hm4⟩
+  subst hm4
+  have hviol_keep : x.regs rViol = if x.regs rViol = 0 then 0 else 2 := by
+    rcases hviol with hv | hv <;> simp [hv]
+  refine WP.seq ?_
+  refine WP.of_spec_havoc (T := 15)
+    (P := fun z => z.regs rViol = (if x.regs rViol = 0 ∧
+        constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
+          (I.constraints ⟨x.regs rCi, hi⟩) then 0 else 2) ∧ z.mem = x.mem) ?_ ?_
+  · refine WP.exists_execWithin ?_
+    by_cases hbx : blockOf I.n (I.constraints ci).fst.val = ArB ∨
+        blockOf I.n (I.constraints ci).fst.val = AcB
+    · by_cases hby : blockOf I.n (I.constraints ci).snd.val = ArB ∨
+          blockOf I.n (I.constraints ci).snd.val = AcB
+      · have hvx_eq := hs3_vx hbx
+        have hvy_eq := hs4_vy hby
+        let u : Fin I.d := ⟨v3 rX, by rw [hvx_eq]; exact Nat.mod_lt _ hd⟩
+        let v : Fin I.d := ⟨v4 rY, by rw [hvy_eq]; exact Nat.mod_lt _ hd⟩
+        have huv_lt : v3 rX * I.d + v4 rY < I.d * I.d := by
+          calc u.val * I.d + v.val < u.val * I.d + I.d := Nat.add_lt_add_left v.isLt _
+            _ = (u.val + 1) * I.d := by ring
+            _ ≤ I.d * I.d := Nat.mul_le_mul_right I.d u.isLt
+        have hmem_perm :
+            x.mem (4 + x.regs rCi * (2 + I.d * I.d) + (v3 rX * I.d + v4 rY + 2)) =
+            if (u, v) ∈ (I.constraints ci).permitted then 1 else 0 :=
+          (hin _ (by omega)).trans (BinaryCSP.encode_mem_perm I ci u v)
+        have hok_iff : constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
+            (I.constraints ⟨x.regs rCi, hi⟩) ↔ (u, v) ∈ (I.constraints ci).permitted := by
+          simp only [constraintOk]
+          refine ⟨fun h => ?_, fun hm _ _ => ⟨by rw [← hvx_eq]; exact u.isLt,
+            by rw [← hvy_eq]; exact v.isLt, ?_⟩⟩
+          · obtain ⟨_, _, hm⟩ := h hbx hby
+            convert hm using 2 <;> apply Fin.ext <;> assumption
+          · convert hm using 2 <;> apply Fin.ext <;> symm <;> assumption
+        by_cases hperm : (u, v) ∈ (I.constraints ci).permitted
+        · wram_exec * [hs3_okx, hs4_oky, hone, htwo, hzero, hx.d, hptr, hbx, hby, hmem_perm, hperm]
+          exact ⟨by
+            wram_simp [hok_iff.mpr hperm]
+            exact hviol_keep, by wram_simp⟩
+        · wram_exec * [hs3_okx, hs4_oky, hone, htwo, hzero, hx.d, hptr, hbx, hby, hmem_perm, hperm]
+          exact ⟨by
+            wram_simp [hok_iff.not.mpr hperm]
+            simp, by wram_simp⟩
+      · have hok_true : constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
+            (I.constraints ⟨x.regs rCi, hi⟩) := fun _ hy => absurd hy hby
+        wram_exec * [hs3_okx, hs4_oky, hone, hbx, hby]
+        exact ⟨by
+          wram_simp [hok_true]
+          exact hviol_keep, by wram_simp⟩
     · have hok_true : constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
-          (I.constraints ⟨x.regs rCi, hi⟩) := fun _ hy => absurd hy hby
-      wram_exec [hs4_okx, hs4_oky', hs4_one, hs4_stride, hs4_ci, hs4_cptr, hs4_viol, hbx, hby,
-        hci_fit, hcptr_fit]
-      refine ⟨by wram_simp, by wram_simp [Nat.succ_mul, Nat.add_assoc], ?_, hs4_m0⟩
-      wram_simp [hs4_viol, hok_true]
-      rcases hviol with hv0 | hv2
-      · simp [hv0]
-      · simp [hv2]
-  · have hok_true : constraintOk I.n I.d ArB AcB (x.regs rRow) (x.regs rCol)
-        (I.constraints ⟨x.regs rCi, hi⟩) := fun hx _ => absurd hx hbx
-    wram_exec [hs4_okx, hs4_oky', hs4_one, hs4_stride, hs4_ci, hs4_cptr, hs4_viol, hbx,
-      hci_fit, hcptr_fit]
-    refine ⟨by wram_simp, by wram_simp [Nat.succ_mul, Nat.add_assoc], ?_, hs4_m0⟩
-    wram_simp [hs4_viol, hok_true]
-    rcases hviol with hv0 | hv2
-    · simp [hv0]
-    · simp [hv2]
+          (I.constraints ⟨x.regs rCi, hi⟩) := fun hx _ => absurd hx hbx
+      wram_exec * [hs3_okx, hone, hbx]
+      exact ⟨by
+        wram_simp [hok_true]
+        exact hviol_keep, by wram_simp⟩
+  · rintro v5 m5 ⟨hviol5, hm5⟩
+    wram_simp at hviol5 hm5
+    subst hm5
+    have : I.m ≤ I.m * (2 + I.d * I.d) := Nat.le_mul_of_pos_right _ (by omega)
+    wram_exec * [hptr, hx.stride, hone]
+    exact ⟨by wram_simp, by wram_simp; ring, by wram_simp [hviol5], by wram_simp⟩
 
 private theorem exec_cellBody {w q : ℕ} (I : BinaryCSP) (A : Args) (x : Data 32)
     (hAn : A.n = I.n) (hAd : A.d = I.d) (hAm : A.m = I.m) (hd : 0 < I.d)
@@ -517,79 +432,67 @@ private theorem exec_cellBody {w q : ℕ} (I : BinaryCSP) (A : Args) (x : Data 3
           (q / blockM I.n I.d) (q % blockM I.n I.d))) := by
   cases A with | mk An Ad Am Apow ArB AcB Adst =>
   dsimp only at hAn hAd hAm hpow hfit ⊢
-  subst hAn; subst hAd; subst hAm
+  subst hAn hAd hAm
   let A : Args := ⟨I.n, I.d, I.m, Apow, ArB, AcB, Adst⟩
   have hM_pos : 0 < blockM I.n I.d := Nat.pos_of_ne_zero (pow_ne_zero _ hd.ne')
   have hrow_lt : q / blockM I.n I.d < blockM I.n I.d := Nat.div_lt_of_lt_mul hlt
   have hcol_lt : q % blockM I.n I.d < blockM I.n I.d := Nat.mod_lt _ hM_pos
   refine WP.exists_execWithin ?_
   unfold cellBody
-  wram_exec [hq, hx.side, hx.rowLim, hx.colLim, hx.dst, hone, hM_pos.ne']
+  wram_exec * [hx.side, hx.rowLim, hx.colLim, hx.dst, hM_pos.ne']
   · rename_i hr
     let P (k : ℕ) (s : Data 32) : Prop :=
-      Entry A s ∧ s.regs rZero = 0 ∧ s.regs rOne = 1 ∧ s.regs rTwo = 2 ∧
-      s.regs rIdx = q ∧ s.regs rRow = q / blockM I.n I.d ∧ s.regs rCol = q % blockM I.n I.d ∧
       s.regs rCPtr = 4 + k * (2 + I.d * I.d) ∧
       s.regs rViol = (if ∀ (j : ℕ) (hj : j < k) (hm : j < I.m),
         constraintOk I.n I.d A.rowBlock A.colBlock (q / blockM I.n I.d) (q % blockM I.n I.d)
           (I.constraints ⟨j, hm⟩) then 0 else 2) ∧
       s.mem = x.mem
-    have hstep : ∀ s, P (s.regs rCi) s → s.regs rCi < I.m →
-        ∃ z, ExecWithin w checkStep s z 58 ∧ P (s.regs rCi + 1) z ∧
-          z.regs rCi = s.regs rCi + 1 := by
-      intro s ⟨hsE, hs0, hs1, hs2, hsI, hsR, hsC, hsP, hsV, hsM⟩ hlti
-      have hviol_or : s.regs rViol = 0 ∨ s.regs rViol = 2 := by
-        rw [hsV]; split_ifs <;> simp
-      obtain ⟨z, he, hzCi, hzPtr, hzViol, hzMem⟩ := exec_checkStep I A s rfl rfl rfl hd hsE
-        hs0 hs1 hs2 (by rw [hsR]; exact hrow_lt) (by rw [hsC]; exact hcol_lt) hlti hsP
-        hviol_or (by simpa only [hsM] using hin) (by simpa only [hsM] using hpow)
-        (hfit.of_le (by dsimp only [A]; omega))
-      have hpres (i : Fin 32) (hi' : i.val < 21) : z.regs i = s.regs i :=
-        he.regs_eq (checkStep_preserves i hi')
-      refine ⟨z, he, ⟨entry_of_regs hsE (fun i hi' => hpres i (by omega)),
-        (hpres rZero (by decide)).trans hs0, (hpres rOne (by decide)).trans hs1,
-        (hpres rTwo (by decide)).trans hs2, (hpres rIdx (by decide)).trans hsI,
-        (hpres rRow (by decide)).trans hsR, (hpres rCol (by decide)).trans hsC,
-        hzPtr, ?_, hzMem.trans hsM⟩, hzCi⟩
-      rw [hzViol, hsR, hsC, hsV]
-      have hiff : (∀ (j : ℕ) (_ : j < s.regs rCi + 1) (hm : j < I.m),
+    refine WP.loop_count (N := I.m) (T := 58) P (by decide) (by wram_simp [hx.m])
+      (by wram_simp; exact Nat.zero_le _)
+      ⟨by wram_simp; ring, by
+        wram_simp
+        exact (ite_eq_left (fun j hj => absurd hj (Nat.not_lt_zero j))).symm, rfl⟩ ?_ ?_
+    · intro k hlti v m hci ⟨hsP, hsV, hsM⟩
+      have hviol : v rViol = 0 ∨ v rViol = 2 := by
+        have hv := hsV
+        wram_simp at hv
+        split_ifs at hv <;> simp [hv]
+      wram_call (exec_checkStep I A _ rfl rfl rfl hd ..)
+        [A, hrow_lt, hcol_lt, hci, hlti, hsP, hviol, hsM, hin, hpow]
+        with z ⟨hzCi, hzPtr, hzViol, hzMem⟩
+      refine ⟨le_rfl, by rw [hzCi, hci], by rw [hzPtr, hci], ?_, hzMem.trans hsM⟩
+      rw [hzViol, hsV]
+      wram_simp [hci]
+      have hiff : (∀ (j : ℕ) (_ : j < k + 1) (hm : j < I.m),
           constraintOk I.n I.d A.rowBlock A.colBlock (q / blockM I.n I.d) (q % blockM I.n I.d)
             (I.constraints ⟨j, hm⟩)) ↔
-          (∀ (j : ℕ) (_ : j < s.regs rCi) (hm : j < I.m),
+          (∀ (j : ℕ) (_ : j < k) (hm : j < I.m),
             constraintOk I.n I.d A.rowBlock A.colBlock (q / blockM I.n I.d) (q % blockM I.n I.d)
               (I.constraints ⟨j, hm⟩)) ∧
           constraintOk I.n I.d A.rowBlock A.colBlock (q / blockM I.n I.d) (q % blockM I.n I.d)
-            (I.constraints ⟨s.regs rCi, hlti⟩) :=
+            (I.constraints ⟨k, hlti⟩) :=
         ⟨fun h => ⟨fun j hj hm => h j (by omega) hm, h _ (Nat.lt_succ_self _) hlti⟩,
          fun ⟨hp, hc⟩ j hj hm =>
            (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (fun h' => hp j h' hm) (fun h' => h' ▸ hc)⟩
       simp only [hiff]
-      by_cases hp : ∀ (j : ℕ) (_ : j < s.regs rCi) (hm : j < I.m),
+      by_cases hp : ∀ (j : ℕ) (_ : j < k) (hm : j < I.m),
           constraintOk I.n I.d A.rowBlock A.colBlock (q / blockM I.n I.d) (q % blockM I.n I.d)
             (I.constraints ⟨j, hm⟩) <;> simp [hp]
-    have h0 : P 0 (((((((x.set rRow (q / blockM I.n I.d)).set rCol (q % blockM I.n I.d)).set
-        rViol 0).set rCi 0).set rCPtr 4))) := by
-      refine ⟨by regs_frame, by wram_simp [hzero], by wram_simp [hone], by wram_simp [htwo],
-        by wram_simp [hq], by wram_simp, by wram_simp, by wram_simp; ring, ?_, rfl⟩
-      wram_simp
-      exact (ite_eq_left (fun j hj => absurd hj (Nat.not_lt_zero j))).symm
-    wram_call (ExecWithin.loop_count P (fun s hs => hs.1.m) hstep
-      (by wram_simp; exact Nat.zero_le _) (by wram_simp; exact h0))
-      with s ⟨⟨hsE, _, hs1, _, hsI, _, _, _, hsV, hsM⟩, hend⟩
-    wram_exec [hsE.dst, hsI, hs1, hsV]
-    refine ⟨by wram_simp; dsimp only [A]; omega, by wram_simp, ?_⟩
-    have hiff : (∀ i : Fin I.m, constraintOk I.n I.d ArB AcB
-        (q / blockM I.n I.d) (q % blockM I.n I.d) (I.constraints i)) ↔
-        (∀ (j : ℕ) (_ : j < I.m) (hm : j < I.m),
-          constraintOk I.n I.d ArB AcB (q / blockM I.n I.d)
-            (q % blockM I.n I.d) (I.constraints ⟨j, hm⟩)) :=
-      ⟨fun h j _ hm => h ⟨j, hm⟩, fun h i => h i.val i.isLt i.isLt⟩
-    dsimp only [A] at hsV hend ⊢
-    simp only [Data.set_mem, Data.write_mem, hsM, ← hiff, williamsWeight]
-    by_cases hall : ∀ i : Fin I.m, constraintOk I.n I.d ArB AcB
-        (q / blockM I.n I.d) (q % blockM I.n I.d) (I.constraints i)
-    · rw [ite_eq_left hall, ite_eq_left ⟨hr, hc, hall⟩]; rfl
-    · rw [ite_eq_right hall, ite_eq_right (fun h => hall h.2.2)]; rfl
+    · intro v m _ ⟨_, hsV, hsM⟩
+      wram_exec * [hx.dst, hq, hone, hsV]
+      refine ⟨by wram_simp, ?_⟩
+      have hiff : (∀ i : Fin I.m, constraintOk I.n I.d ArB AcB
+          (q / blockM I.n I.d) (q % blockM I.n I.d) (I.constraints i)) ↔
+          (∀ (j : ℕ) (_ : j < I.m) (hm : j < I.m),
+            constraintOk I.n I.d ArB AcB (q / blockM I.n I.d)
+              (q % blockM I.n I.d) (I.constraints ⟨j, hm⟩)) :=
+        ⟨fun h j _ hm => h ⟨j, hm⟩, fun h i => h i.val i.isLt i.isLt⟩
+      dsimp only [A] at hsV ⊢
+      simp only [Data.set_mem, Data.write_mem, hsM, ← hiff, williamsWeight]
+      by_cases hall : ∀ i : Fin I.m, constraintOk I.n I.d ArB AcB
+          (q / blockM I.n I.d) (q % blockM I.n I.d) (I.constraints i)
+      · rw [ite_eq_left hall, ite_eq_left ⟨hr, hc, hall⟩]; rfl
+      · rw [ite_eq_right hall, ite_eq_right (fun h => hall h.2.2)]; rfl
   · rename_i hr
     refine ⟨by wram_simp, ?_⟩
     rw [Data.set_mem, Data.write_mem, williamsWeight, ite_eq_right (fun h => hc h.2.1)]; rfl
@@ -612,42 +515,29 @@ private theorem exec {w : ℕ} (I : BinaryCSP) (A : Args) (x : Data 32)
       (∀ a, ¬(A.dst ≤ a ∧ a < A.dst + blockM I.n I.d * blockM I.n I.d) → y.mem a = x.mem a) := by
   cases A with | mk An Ad Am Apow ArB AcB Adst =>
   dsimp only at hAn hAd hAm hdisj_in hdisj_pow hpow hfit ⊢
-  subst hAn; subst hAd; subst hAm
+  subst hAn hAd hAm
   let A : Args := ⟨I.n, I.d, I.m, Apow, ArB, AcB, Adst⟩
   let area := blockM I.n I.d * blockM I.n I.d
   let P (k : ℕ) (s : Data 32) : Prop :=
-    Entry A s ∧ s.regs rZero = 0 ∧ s.regs rOne = 1 ∧ s.regs rTwo = 2 ∧ s.regs rArea = area ∧
     (∀ q < k, s.mem (A.dst + q) = encode (williamsWeight I A.rowBlock A.colBlock
       (q / blockM I.n I.d) (q % blockM I.n I.d))) ∧
     (∀ a, ¬(A.dst ≤ a ∧ a < A.dst + k) → s.mem a = x.mem a)
-  have hbody : ∀ s, P (s.regs rIdx) s → s.regs rIdx < area →
-      ∃ z, ExecWithin w cellBody s z (60 * I.m + 20) ∧ P (s.regs rIdx + 1) z ∧
-        z.regs rIdx = s.regs rIdx + 1 := by
-    intro s ⟨hsE, hs0, hs1, hs2, hsA, hsMem, hsOut⟩ hlt
-    have hsin : ∀ a < 4 + I.m * (2 + I.d * I.d),
-        s.mem a = (Data.init I.encode : Data 32).mem a := fun a ha =>
-      (hsOut a (by dsimp only [A]; omega)).trans (hin a ha)
-    have hspow : ∀ j ≤ blockB I.n, s.mem (A.powBase + j) = I.d ^ j := fun j hj =>
-      (hsOut (A.powBase + j) (by dsimp only [A]; omega)).trans (hpow j hj)
-    obtain ⟨z, he, hzI, hzM⟩ := exec_cellBody I A s rfl rfl rfl hd hsE rfl hlt hs0 hs1 hs2
-      hsin hspow hfit
-    have hpres (i : Fin 32) (hi' : i.val < 18) : z.regs i = s.regs i :=
-      he.regs_eq (cellBody_preserves i hi')
-    have hstep := prefix_write_step hsMem hsOut hzM
-    refine ⟨z, he, ⟨entry_of_regs hsE (fun i hi' => hpres i (by omega)),
-      (hpres rZero (by decide)).trans hs0, (hpres rOne (by decide)).trans hs1,
-      (hpres rTwo (by decide)).trans hs2, (hpres rArea (by decide)).trans hsA,
-      hstep.1, hstep.2⟩, hzI⟩
   refine WP.exists_execWithin ?_
   unfold program
-  wram_exec [hx.side]
-  have h0 : P 0 (((((x.set rZero 0).set rOne 1).set rTwo 2).set rArea area).set rIdx 0) :=
-    ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      fun _ h => by omega, fun _ _ => rfl⟩
-  wram_call (ExecWithin.loop_count P (fun s hs => hs.2.2.2.2.1) hbody
-    (by wram_simp; exact Nat.zero_le _) (by wram_simp; exact h0))
-    with y ⟨⟨_, _, _, _, _, hmem, hout⟩, _⟩
-  refine ⟨by wram_simp; dsimp only [area]; rw [Nat.mul_comm, Nat.add_assoc]; omega, hmem, hout⟩
+  wram_exec * [hx.side]
+  refine WP.loop_count (N := area) (T := 60 * I.m + 20) P (by decide) (by wram_simp; rfl)
+    (by wram_simp; exact Nat.zero_le _)
+    ⟨fun _ h => by wram_simp at h, fun _ _ => rfl⟩ ?_ ?_
+  · intro k hlt v m hk ⟨hsMem, hsOut⟩
+    have hsin := fun a ha => (hsOut a (by dsimp only [A]; omega)).trans (hin a ha)
+    have hspow := fun j hj => (hsOut (A.powBase + j) (by dsimp only [A]; omega)).trans (hpow j hj)
+    wram_call (exec_cellBody I A _ rfl rfl rfl hd ..) [hk, hlt, hsin, hspow, hfit]
+      with z ⟨hzI, hzM⟩
+    have hstep := prefix_write_step hsMem hsOut hzM
+    exact ⟨le_rfl, hzI, hstep.1, hstep.2⟩
+  · intro v m _ ⟨hmem, hout⟩
+    refine ⟨?_, hmem, hout⟩
+    wram_simp; dsimp only [area]; rw [Nat.mul_comm, Nat.add_assoc]; omega
 
 end FillMatrix
 
@@ -780,7 +670,7 @@ private theorem exec_prepare {w : ℕ} (I : BinaryCSP) (x : Data 160)
   have hB : (I.n + 2) / 3 = blockB I.n := rfl
   have hbase : I.m * (I.d * I.d + 2) + 4 = 4 + I.m * (2 + I.d * I.d) := by ring
   refine WP.exists_execWithin ?_
-  wram_exec [prepare, setupBlocks, h2, h3, h4, hn, hd, hm, hB, hbase]
+  wram_exec * [prepare, setupBlocks, hB, hbase]
   all_goals
     wram_call (PowTable.exec _ ..) canonical with sP ⟨hpow, hout⟩
     refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hpow, hout⟩ <;>
@@ -860,10 +750,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     have h := CountPrime.cost_le_subcubic M 4
     linarith
   have hpow1 : (1 : ℝ) ≤ ((M : ℝ) + 1) ^ (281 / 100 : ℝ) :=
-    Real.one_le_rpow (by linarith [Nat.cast_nonneg (α := ℝ) M]) (by norm_num)
-  have hM2_nn : (0 : ℝ) ≤ (M : ℝ) ^ 2 := sq_nonneg _
-  have hm_nn : (0 : ℝ) ≤ (I.m : ℝ) := Nat.cast_nonneg _
-  have hn_nn : (0 : ℝ) ≤ (I.n : ℝ) := Nat.cast_nonneg _
+    Real.one_le_rpow (by linarith) (by norm_num)
   have hwt : (williamsTime I : ℝ) =
       15 * ((I.n : ℝ) + 1) + 3 * ((60 * (I.m : ℝ) + 22) * ((M : ℝ) * (M : ℝ)) + 30) +
         (CountPrime.cost M 4 : ℝ) + 200 := by
@@ -871,8 +758,7 @@ theorem williamsTime_le (I : BinaryCSP) :
     push_cast
     rfl
   have hcp' : (CountPrime.cost M 4 : ℝ) ≤ 92600 * ((M : ℝ) + 1) ^ (281 / 100 : ℝ) := by
-    push_cast at hcp
-    linarith
+    cast_linarith
   have hmul : (180 * (I.m : ℝ) + 66) * (M : ℝ) ^ 2 ≤ 180 * ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 := by
     nlinarith
   nlinarith
@@ -889,9 +775,7 @@ theorem williamsTime_le_rpow (I : BinaryCSP) (hd : 1 ≤ I.d) :
   have hM_ge : (1 : ℝ) ≤ (M : ℝ) := by
     exact_mod_cast Nat.one_le_pow (blockB I.n) I.d (by omega)
   have hb_le : ((blockB I.n : ℕ) : ℝ) ≤ ((I.n : ℝ) + 2) / 3 := by
-    have hnat : 3 * blockB I.n ≤ I.n + 2 := by unfold blockB; omega
-    have hreal : (3 : ℝ) * (blockB I.n : ℝ) ≤ (I.n : ℝ) + 2 := by exact_mod_cast hnat
-    linarith
+    cast_linarith [show 3 * blockB I.n ≤ I.n + 2 by unfold blockB; omega]
   have hM_rpow : (M : ℝ) ^ (281 / 100 : ℝ) ≤
       (I.d : ℝ) ^ 2 * (I.d : ℝ) ^ ((281 / 300 : ℝ) * (I.n : ℝ)) := by
     calc (M : ℝ) ^ (281 / 100 : ℝ)
@@ -930,10 +814,8 @@ theorem williamsTime_le_rpow (I : BinaryCSP) (hd : 1 ≤ I.d) :
     one_le_mul_of_one_le_of_one_le (by nlinarith)
       (Real.one_le_rpow hdR (by positivity))
   set B := (I.d : ℝ) ^ 2 * (I.d : ℝ) ^ ((281 / 300 : ℝ) * (I.n : ℝ))
-  have hn_nn : (0 : ℝ) ≤ (I.n : ℝ) := Nat.cast_nonneg _
-  have hm_nn : (0 : ℝ) ≤ (I.m : ℝ) := Nat.cast_nonneg _
   have h1 := williamsTime_le I
-  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right hn_nn hbase_ge
+  have h2 : (I.n : ℝ) ≤ (I.n : ℝ) * B := le_mul_of_one_le_right (Nat.cast_nonneg _) hbase_ge
   have h3 : ((I.m : ℝ) + 1) * (M : ℝ) ^ 2 ≤ ((I.m : ℝ) + 1) * B :=
     mul_le_mul_of_nonneg_left hM2_le (by positivity)
   nlinarith
@@ -1057,11 +939,10 @@ private theorem exec_williamsCountCode (I : BinaryCSP) :
       fits_of_lt_clog_le (B := E) (by omega) (by omega)
     fits [hm]
   have haddr : Fits (wBase + 2)
-      (CountPrime.addressBudget M 4 (Nat.clog 2 M) scratch abBase bcBase acBase) :=
-    hfit_E.of_le (by omega)
+      (CountPrime.addressBudget M 4 (Nat.clog 2 M) scratch abBase bcBase acBase) := by fits
   refine WP.exists_execWithin ?_
   unfold WilliamsRAM.williamsCountCode
-  wram_exec [BinaryCSP.encode_mem_n I, BinaryCSP.encode_mem_d I, BinaryCSP.encode_mem_m I]
+  wram_exec * [BinaryCSP.encode_mem_n I, BinaryCSP.encode_mem_d I, BinaryCSP.encode_mem_m I]
   · have hcnt : I.solCount = 1 := by
       have hall : ∀ σ : Fin I.n → Fin I.d, I.IsSolution σ :=
         fun _ i => Fin.elim0 (hc ▸ (I.constraints i).fst)
@@ -1089,17 +970,17 @@ private theorem exec_williamsCountCode (I : BinaryCSP) :
       with v m ⟨hB, hN1, hN2, hN12, hN3, hStr, hPB, hpow, hout⟩
     have := blockN1_le I.n; have := blockN2_le I.n; have := blockN3_le I.n
     have hM : I.d ^ blockB I.n = blockM I.n I.d := rfl
-    wram_exec [hpow, hM, hB, hN1, hN2, hN3, hPB]
+    wram_exec * [hpow, hM, hB, hN1, hN2, hN3, hPB]
     wram_call (FillMatrix.exec I ⟨I.n, I.d, I.m, powBase, 0, 1, abBase⟩ _ rfl rfl rfl hd ..)
       canonical [hout, hpow, Data.init, powBase, stride] with sAB ⟨hAB, hAB_out⟩
-    wram_exec
+    wram_exec *
     wram_call (FillMatrix.exec I ⟨I.n, I.d, I.m, powBase, 1, 2, bcBase⟩ _ rfl rfl rfl hd ..)
       canonical [hAB_out, hout, hpow, Data.init, powBase, stride] with sBC ⟨hBC, hBC_out⟩
-    wram_exec
+    wram_exec *
     wram_call (FillMatrix.exec I ⟨I.n, I.d, I.m, powBase, 0, 2, acBase⟩ _ rfl rfl rfl hd ..)
       canonical [hBC_out, hAB_out, hout, hpow, Data.init, powBase, stride]
       with sAC ⟨hAC, hAC_out⟩
-    wram_exec
+    wram_exec *
     wram_call (CountPrime.exec (p := 4) (A := 1) _
       (fun q => williamsWeight I 0 1 (q / M) (q % M))
       (fun q => williamsWeight I 1 2 (q / M) (q % M))
@@ -1112,7 +993,7 @@ private theorem exec_williamsCountCode (I : BinaryCSP) :
       congr 1 <;> funext α β <;> dsimp only [M] <;>
         simp only [Nat.mul_comm α.val, Nat.mul_add_div hM_pos, Nat.div_eq_of_lt β.isLt,
           Nat.add_zero, Nat.mul_add_mod, Nat.mod_eq_of_lt β.isLt]
-    wram_exec [hsol]
+    wram_exec * [hsol]
     exact ⟨by dsimp only [williamsTime]; omega, by wram_simp, by wram_simp⟩
 
 /-- Complete charged execution of `williamsCountProgram` on `I.encode` at every word width
@@ -1145,19 +1026,15 @@ theorem exec_williamsProgram (I : BinaryCSP) {W : ℕ} (hW : williamsWidth I ≤
     williamsProgram.Answers W I.encode I.IsSatisfiable (williamsTime I) := by
   obtain ⟨y, he, hres, hz⟩ := exec_williamsCountCode I
   have hfit1 : Fits (williamsWidth I) 1 := by
-    unfold Fits
-    calc 1 < 2 ^ 1 := by decide
-      _ ≤ 2 ^ williamsWidth I := Nat.pow_le_pow_right (by decide) (by unfold williamsWidth; omega)
+    unfold williamsWidth; fits
   have hclamp : ∃ z, ExecWithin (williamsWidth I)
       (ram[ if WilliamsRAM.cZero < WilliamsRAM.cOut then
         [ WilliamsRAM.cOut ← #1 ] else [ WilliamsRAM.cOut ← #0 ] ] : Code .standard 160) y z 4 ∧
       z.regs WilliamsRAM.cOut ≤ 1 ∧ (z.regs WilliamsRAM.cOut = 1 ↔ I.IsSatisfiable) := by
     refine WP.exists_execWithin ?_
-    by_cases hpos : 0 < I.solCount
-    · wram_exec [hz, hres, hpos, hfit1]
-      exact ⟨by wram_simp, by wram_simp [I.isSatisfiable_iff_solCount_pos, hpos]⟩
-    · wram_exec [hz, hres, hpos]
-      exact ⟨by wram_simp, by wram_simp [I.isSatisfiable_iff_solCount_pos, hpos]⟩
+    wram_exec *
+    · exact ⟨by wram_simp, by wram_simp [I.isSatisfiable_iff_solCount_pos, hc]⟩
+    · exact ⟨by wram_simp, by wram_simp [I.isSatisfiable_iff_solCount_pos, hc]⟩
   obtain ⟨z, hc, hle1, hiff⟩ := hclamp
   have hall : ExecWithin (williamsWidth I) WilliamsRAM.williamsCode (.init I.encode) z
       (williamsTime I - 1) :=

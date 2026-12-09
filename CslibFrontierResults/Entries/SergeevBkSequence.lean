@@ -55,9 +55,9 @@ register_result "sergeev-explicit-bk-sequence-polytime" where
     Cslib.Complexity.computableInPolyTime_sergeevBkSequence
   ]
   scope := "Unconditional plain multi-tape Turing machine polynomial bit-time certificate \
-    ComputableInPolyTime (fun p : ℕ × ℕ => sergeevBkSequence p.1 p.2) (encPair encUnary encUnary) \
+    ComputableInPolyTime (fun p : ℕ × ℕ => sergeevBkSequence p.1 p.2) (encProd encUnary encUnary) \
     (encList encNat) (together with computableInPolyTime_dlogFiveModTwoPow on \
-    encPair encUnary encNat): given (n, k) in unary (input length Θ(n + k), matching the paper's \
+    encProd encUnary encNat): given (n, k) in unary (input length Θ(n + k), matching the paper's \
     (n + k)^O(1) runtime parameter), computes the framed list of binary-encoded elements of \
     sergeevBkSequence n k (matching footnote 1 on p. 1) in polynomial bit time via \
     trial-division enumeration of firstOddPrimes n (replacing the paper's sieve option) and \

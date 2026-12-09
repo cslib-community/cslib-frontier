@@ -189,8 +189,8 @@ abbrev DiagramDrawing {Γ : List Color → List Color → Type} (I : Diagram.Int
 
 /-- Empty boundary interfaces turn an open drawing into a drawing of the graph itself. -/
 @[expose] noncomputable def Open.close {G : ConstraintGraph V E}
-    {top bottom : Fin 0 → E} (D : Open G top bottom) : Closed G := by
-  classical
+    {top bottom : Fin 0 → E} (D : Open G top bottom) : Closed G :=
+  open scoped Classical in
   have hs (e) : ∃ v, HasPort G v e false ∧ D.source e = D.vertex v :=
     (D.source_spec e).resolve_left (fun ⟨i, _⟩ => i.elim0)
   have ht (e) : ∃ v, HasPort G v e true ∧ D.target e = D.vertex v :=
@@ -203,22 +203,20 @@ abbrev DiagramDrawing {Γ : List Color → List Color → Type} (I : Diagram.Int
   have hte (e) : D.target e = D.vertex (t e) := (ht e).choose_spec.2
   let P (e) : Path (D.vertex (s e)) (D.vertex (t e)) :=
     (D.path e).choose.cast (hse e) (hte e)
-  have hP (e p) : (P e).Contains p → D.trace e p := by
-    intro hp
-    exact (D.path e).choose_spec p ((Path.contains_cast_iff _ _ _ _).1 hp)
-  exact
-    { vertex := D.vertex
-      vertex_injective := D.vertex_injective
-      vertex_separation := D.vertex_separation
-      source := s
-      target := t
-      source_port := hsp
-      target_port := htp
-      edge_rows e := by rw [← hse e, ← hte e]; exact D.edge_rows e
-      path := P
-      source_eq := fun v e h => D.vertex_injective ((hse e).symm.trans (D.source_port v e h))
-      target_eq := fun v e h => D.vertex_injective ((hte e).symm.trans (D.target_port v e h))
-      vertex_meet := fun e v h => D.vertex_meet e v (hP e _ h)
-      meet := fun e f p h h₁ h₂ => D.meet e f p h (hP e p h₁) (hP f p h₂) }
+  have hP (e p) (hp : (P e).Contains p) : D.trace e p :=
+    (D.path e).choose_spec p ((Path.contains_cast_iff _ _ _ _).1 hp)
+  { vertex := D.vertex
+    vertex_injective := D.vertex_injective
+    vertex_separation := D.vertex_separation
+    source := s
+    target := t
+    source_port := hsp
+    target_port := htp
+    edge_rows e := by rw [← hse e, ← hte e]; exact D.edge_rows e
+    path := P
+    source_eq := fun v e h => D.vertex_injective ((hse e).symm.trans (D.source_port v e h))
+    target_eq := fun v e h => D.vertex_injective ((hte e).symm.trans (D.target_port v e h))
+    vertex_meet := fun e v h => D.vertex_meet e v (hP e _ h)
+    meet := fun e f p h h₁ h₂ => D.meet e f p h (hP e p h₁) (hP f p h₂) }
 
 end Cslib.Complexity.NCL.GridDrawing

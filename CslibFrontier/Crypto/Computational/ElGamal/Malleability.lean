@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -144,8 +144,8 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
       F.encode (d n) (m + F.generator (d n)) := by
   simp only [encodeElGamalPublicKey_eq_encode, encodeElGamalEncrypt_encode,
     elGamalMaulCiphertext_encode, elGamalDecryptDet, ofBits_encNat, undelimit_encProd_encBits,
-    dropDelimited_encProd_encBits, decodeElGamal_encode, elGamalDecrypt, elGamalEncrypt, smul_smul,
-    mul_comm (b : ZMod (F.order (d n)))]
+    dropDelimited_encProd_encBits, decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt,
+    elGamalEncrypt, ElGamal.encrypt, smul_smul, mul_comm (b : ZMod (F.order (d n)))]
   congr 1
   abel
 
@@ -153,13 +153,9 @@ theorem elGamalDecryptDet_elGamalMaulCiphertext (d : ℕ → F.Desc) (n a b : �
 theorem computableInPolyTime_elGamalMaulCiphertext :
     ComputableInPolyTime (fun p : F.Desc × List Bool => F.elGamalMaulCiphertext p.1 p.2)
       (encProd F.encDesc encBits) encBits := by
-  have hd := ComputableInPolyTime.fst F.encDesc encBits
-  have hct := ComputableInPolyTime.snd F.encDesc encBits
-  have hadd := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.dropDelimited.comp hct).prod
-      (F.computableInPolyTime_generator.comp hd)))
-  unfold elGamalMaulCiphertext
-  fun_prop
+  have _ := F.computableInPolyTime_add
+  have _ := F.computableInPolyTime_generator
+  realize_ppt [elGamalMaulCiphertext]
 
 /-- **The 1CCA malleability adversary against multiplicative ElGamal** ([BonehShoup2023],
 Exercise 12.1, p. 512): the generic `Encryption.maulAdversary` with messages `(msg₀ n, msg₁ n)`,
@@ -170,7 +166,7 @@ def elGamalMaulAdversary {Msg : Type} (encodeMsg : F.Desc → Msg → List Bool)
     (d : ℕ → F.Desc) (msg₀ msg₁ : ℕ → Msg) : CCA2AdversaryOf Msg :=
   maulAdversary (fun n _ => msg₀ n) (fun n _ => msg₁ n)
     (fun n _ ct => F.elGamalMaulCiphertext (d n) ct)
-    (fun n _ => encOption encBits
+    (fun n _ => encSilentOption encBits
       (some (F.add (d n, encodeMsg (d n) (msg₁ n), F.encode (d n) (F.generator (d n))))))
 
 /-- The target word of `elGamalMaulAdversary` is computable in polynomial time. -/
@@ -181,18 +177,12 @@ private theorem computableInPolyTime_elGamalMaulTarget {Msg : Type} {encMsg : Ms
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hmsg₁ : ComputableInPolyTime msg₁ encUnary encMsg) :
     ComputableInPolyTime
-      (fun p : ℕ × List Bool => encOption encBits (some (F.add (d p.1, encodeMsg (d p.1) (msg₁ p.1),
-        F.encode (d p.1) (F.generator (d p.1))))))
+      (fun p : ℕ × List Bool => encSilentOption encBits (some (F.add (d p.1,
+        encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))))
       (encProd encUnary encBits) encBits := by
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have hdn := hd.comp hn
-  have hw : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        F.add (d p.1, encodeMsg (d p.1) (msg₁ p.1), F.encode (d p.1) (F.generator (d p.1))))
-      (encProd encUnary encBits) encBits :=
-    F.computableInPolyTime_add.comp (hdn.prod ((hencMsg.comp (hdn.prod (hmsg₁.comp hn))).prod
-      (F.computableInPolyTime_generator.comp hdn)))
-  fun_prop
+  have _ := F.computableInPolyTime_add
+  have _ := F.computableInPolyTime_generator
+  realize_ppt
 
 /-- The transformation of `elGamalMaulAdversary` is computable in polynomial time. -/
 private theorem computableInPolyTime_elGamalMaul {d : ℕ → F.Desc}
@@ -200,13 +190,8 @@ private theorem computableInPolyTime_elGamalMaul {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => F.elGamalMaulCiphertext (d p.1) p.2.2)
       encGuessInput encBits := by
-  have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) encGuessInput
-      encUnary := by
-    fun_prop
-  have hct : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) encGuessInput
-      encBits := by
-    fun_prop
-  exact F.computableInPolyTime_elGamalMaulCiphertext.comp ((hd.comp hn).prod hct)
+  have _ := F.computableInPolyTime_elGamalMaulCiphertext
+  realize_ppt
 
 /-- `elGamalMaulAdversary` is strict oracle PPT whenever the group family, the message encoder
 and both message choices are computable in polynomial time. -/
@@ -246,8 +231,8 @@ private theorem elGamalMaul_conditions {Msg : Type} {encodeMsg : F.Desc → Msg 
       (F.elGamalEncryptProb encodeMsg d n keys.1 (if bit then msg₁ n else msg₀ n))).support) :
     F.elGamalDecryptOpt d n keys.2 (F.elGamalMaulCiphertext (d n) ct) ≠
         F.elGamalDecryptOpt d n keys.2 ct ∧
-      (encOption encBits (F.elGamalDecryptOpt d n keys.2 (F.elGamalMaulCiphertext (d n) ct)) =
-          encOption encBits (some (F.add (d n, encodeMsg (d n) (msg₁ n),
+      (encSilentOption encBits (F.elGamalDecryptOpt d n keys.2 (F.elGamalMaulCiphertext (d n) ct)) =
+          encSilentOption encBits (some (F.add (d n, encodeMsg (d n) (msg₁ n),
             F.encode (d n) (F.generator (d n))))) ↔ bit = true) := by
   obtain ⟨xb, hxb, hiff⟩ : ∃ xb, encodeMsg (d n) (if bit then msg₁ n else msg₀ n) =
       F.encode (d n) xb ∧ (xb = x₁ ↔ bit = true) := by
@@ -329,7 +314,7 @@ theorem not_indcca2On_elGamalEncryptProb {Msg : Type} {encMsg : Msg ↪ List Boo
       (F.elGamalDecryptOpt d) :=
   not_indcca2On_of_maulAdversary (msg₀ := fun n _ => msg₀ n) (msg₁ := fun n _ => msg₁ n)
     (maul := fun n _ ct => F.elGamalMaulCiphertext (d n) ct)
-    (target := fun n _ => encOption encBits
+    (target := fun n _ => encSilentOption encBits
       (some (F.add (d n, encodeMsg (d n) (msg₁ n), F.encode (d n) (F.generator (d n))))))
     (hmsg₀.comp (.fst encUnary encBits)) (hmsg₁.comp (.fst encUnary encBits))
     (F.computableInPolyTime_elGamalMaul hd)

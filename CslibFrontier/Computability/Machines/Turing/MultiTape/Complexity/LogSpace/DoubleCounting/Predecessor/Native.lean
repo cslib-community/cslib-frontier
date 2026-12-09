@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.Predecessor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native compilation of predecessor counting with supplied callees
@@ -31,7 +32,7 @@ namespace Turing.DoubleCounting.Predecessor
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
 
 /-- One option tag followed by the binary predecessor count on success. -/
-abbrev encCountResult : Option ℕ ↪ List Bool := encOption encNat
+abbrev encCountResult : Option ℕ ↪ List Bool := encSilentOption encNat
 
 /-- Emit the result at a caller halt; active callees never finish the composite. -/
 @[expose] def finishResult {τ : Type} : State ⊕ (State × τ) → List Bool
@@ -46,14 +47,11 @@ abbrev encCountResult : Option ℕ ↪ List Bool := encOption encNat
 /-- The final optional count costs space linear in the complete predecessor state. -/
 theorem finishResult_inSpace {τ : Type} (encT : τ ↪ List Bool) :
     ComputableInSpace (finishResult (τ := τ)) (encMachineState encT) encBits
-      (fun q => (encMachineState encT q).length) := by
-  have hid := of_inO (ComputableInDegree.id' (enc := encState)).inO_one
-  have hresult := budget_ite (encState_rejected_budget hid)
-    (budget_const (encB := encCountResult) none)
-    (budget_optionSome (encState_count_budget hid))
-  have hleft : ComputableInSpace (fun q => encCountResult (result q)) encState encBits
-      (fun q => (encState q).length) := hresult.of_enc_eq fun _ => rfl
-  exact (sumElim hleft (budget_const [])).of_enc_eq fun q => by cases q <;> rfl
+      (fun q => (encMachineState encT q).length) :=
+  (sumElim ((by space [result] : ComputableInSpace result encState encCountResult
+      (fun q => (encState q).length)).of_enc_eq (encC := encBits)
+      (g := fun q => encCountResult (result q)) fun _ => rfl)
+    (budget_const [])).of_enc_eq fun q => by cases q <;> rfl
 
 /-- The result word is produced at finish, with no step emissions. -/
 theorem computingMachine_emit_eq_nil {τ : Type} (ctx : Context) (N : QueryMachine τ)
@@ -135,7 +133,7 @@ theorem compute_of_callees {α τ : Type} {n : ℕ} (enc : α ↪ List Bool)
       (fun p => (QueryMachine.encStateRead encT p).length))
     (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
     (hs : ComputableInSpace start encState encT (fun q => (encState q).length))
-    (ha : ComputableInSpace answer encT (encOption encBool) (fun t => (encT t).length))
+    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length))
     (D S : α → ℕ)
     (ht : ∀ a p, p.context = ctx → Bounded p → halted p = false →
       ∃ T, (∀ i < T, N.halted (N.runFrom (enc a) (start p) i) = false) ∧

@@ -13,18 +13,17 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The Hash-and-Sign Paradigm from Collision-Resistant Hashing
@@ -63,12 +62,14 @@ pointwise into two cases:
 This yields the tight pointwise bound `succProbability_eufCmaGame_le` with loss factor `1` on both
 terms, and hence `SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`,
 `SignatureScheme.EUFCMA.wordEUFCMA_of_hashFamily`, and
-`SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard`.
+`SignatureScheme.EUFCMA.wordEUFCMA_merkleDamgard`; `isQueryBounded_baseForger` also records exact
+factor-`1` signing-query preservation for `baseForger`.
 
 In the negative direction, `HashAndSign.not_eufCMA_scheme_of_collision` shows that key-independent
 collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`,
-a one-query forger queries `m₀` and outputs its signature on `m₁`, winning `eufCmaGame` with
-probability `1` at every security parameter `n` regardless of the underlying `SignatureScheme` `S`.
+`WordSignatureScheme.fixedPairForger` queries `m₀` and outputs its signature on `m₁`, winning
+`eufCmaGame` with probability `1` at every security parameter `n` regardless of the underlying
+`SignatureScheme` `S`.
 
 ## Main definitions
 
@@ -78,8 +79,6 @@ probability `1` at every security parameter `n` regardless of the underlying `Si
 * `Cslib.Crypto.HashAndSign.collisionFinder`: collision-finding reduction from an `EUFCMA` forger.
 * `Cslib.Crypto.HashAndSign.baseForger`: underlying fixed-length signature reduction from an
   `EUFCMA` forger.
-* `Cslib.Crypto.HashAndSign.fixedCollisionForger`: one-query attacker exploiting a known hash
-  collision `H s m₀ = H s m₁`.
 
 ## Main results
 
@@ -92,6 +91,8 @@ probability `1` at every security parameter `n` regardless of the underlying `Si
   `CompressionFamily` via the one-bit-per-block Merkle–Damgård instance `merkleDamgard`.
 * `Cslib.Crypto.HashAndSign.not_eufCMA_scheme_of_collision`: key-independent collisions break the
   scheme.
+* `Cslib.Crypto.HashAndSign.isQueryBounded_baseForger`: exact factor-`1` signing-query
+  preservation for `baseForger`.
 
 ## References
 
@@ -153,9 +154,7 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
     ∃ keys₀ ∈ (ProbComp.eval (S.keyGen n)).support,
       ∃ s : List Bool, s.length = n ∧
         keys = (encProd encBits encBits (keys₀.1, s), encProd encBits encBits (keys₀.2, s)) := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨keys₀, hkeys₀, s, hs, rfl⟩
+  supp_cases hkeys [keyGen, BitString.eval_sampleList] with ⟨keys₀, hkeys₀, s, hs, rfl⟩
   exact ⟨keys₀, hkeys₀, s, BitString.length_of_mem_support_uniformList hs, rfl⟩
 
 /-- Correctness of Construction 13.3: for any length-preserving hash family (`|H s msg| = |s|`),
@@ -173,28 +172,16 @@ theorem verify_sign (hlen : ∀ s msg, (H s msg).length = s.length) (n : ℕ)
 
 @[program_certificate]
 theorem isPPTOn_keyGen : IsPPTOn encUnary (encProd encBits encBits) (keyGen S) := by
-  change IsPPTOn encUnary (encProd encBits encBits) (fun n => keyGen S n)
-  have hkg := S.keyGen_ppt
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary (encProd encBits encBits)) encBits)
-  have hout := (hp.fst'.snd'.fst'.prod hp.snd').encoding_comp.prod
-    (hp.fst'.snd'.snd'.prod hp.snd').encoding_comp
-  simpa only [keyGen, bind_pure_comp] using
-    hkg.bind_with (by
-      simpa only [bind_pure_comp] using
-        (ComputableInPolyTime.sampleList hn).map_with hout)
+  have := S.keyGen_ppt
+  realize_ppt [keyGen]
 
 @[program_certificate]
 theorem isPPTOn_sign
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
     IsPPTOn (encProd encBits encBits) encBits (fun ⟨sk, msg⟩ => sign S H sk msg) := by
-  have hsign := S.sign_ppt
-  have hHt := hH
-  have hdec := keyDecoder.computableInPolyTime
-  unfold sign
-  ppt
+  have := S.sign_ppt
+  realize_ppt [sign]
 
 @[fun_prop]
 theorem computableInPolyTime_verify
@@ -202,10 +189,8 @@ theorem computableInPolyTime_verify
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun ⟨pk, msg, sig⟩ => verify S H pk msg sig)
       (encProd encBits (encProd encBits encBits)) encBool := by
-  have hverify := S.verify_polyTime
-  have hdec := keyDecoder.computableInPolyTime
-  unfold verify
-  polytime
+  have := S.verify_polyTime
+  realize_ppt [verify]
 
 /-- **Construction 13.3** ([KatzLindell2020], Section 13.3, p. 468): the single-public-key
 hash-and-sign `WordSignatureScheme` built from a fixed-length `SignatureScheme` `S` and a
@@ -239,10 +224,7 @@ theorem computableInPolyTime_collisionOf
         collisionOf H p.1 p.2)
       (encProd encBits (encProd (encProd encBits encBits) (encList encBits)))
       (encProd encBits encBits) := by
-  change ComputableInPolyTime (fun p : List Bool × ((List Bool × List Bool) × List (List Bool)) =>
-      collisionOf H p.1 ((p.2.1.1, p.2.1.2), p.2.2)) _ _
-  simp only [collisionOf]
-  polytime
+  realize_ppt [collisionOf]
 
 /-- Whenever `m* ∉ queried` and `queried.find? (fun m => H s m == H s m*)` succeeds, `collisionOf`
 produces a genuine collision for `H` under key `s`. -/
@@ -285,35 +267,10 @@ theorem isPPT_collisionFinder
     {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H hH hlen adversary) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => collisionFinder S H hH hlen adversary p.1 p.2)
-  have hkeys : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p : ℕ × List Bool => S.keyGen p.1) :=
-    S.isPPTOn_keyGen_comp (ComputableInPolyTime.fst encUnary encBits)
-  let E1 := encProd (encProd encUnary encBits) (encProd encBits encBits)
-  have hfst := ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encBits encBits)
-  have hsnd := ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encBits encBits)
-  have henc : ComputableInPolyTime (encProd encBits encBits)
-      (encProd encBits encBits) encBits := .of_eq fun _ => rfl
-  have hprep : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (List Bool × List Bool) =>
-        (q.1.1, encProd encBits encBits (q.2.1, q.1.2), encProd encBits encBits (q.2.2, q.1.2)))
-      E1 encKeyPairInput :=
-    hfst.fst'.prod ((henc.comp (hsnd.fst'.prod hfst.snd')).prod
-      (henc.comp (hsnd.snd'.prod hfst.snd')))
-  have hrun₀ := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
-  have hrun := hrun₀.preprocess hprep
-  let EOut := encProd (encProd encBits encBits) (encList encBits)
-  have hrfst := ComputableInPolyTime.fst E1 EOut
-  have hrsnd := ComputableInPolyTime.snd E1 EOut
-  have hpost : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × (List Bool × List Bool)) ×
-          ((List Bool × List Bool) × List (List Bool)) =>
-        collisionOf H r.1.1.2 r.2)
-      (encProd E1 EOut) (encProd encBits encBits) :=
-    (computableInPolyTime_collisionOf H hH).comp (hrfst.fst'.snd'.prod hrsnd)
-  unfold collisionFinder
-  exact hkeys.bind_with (hrun.bind_with hpost.isPPTOn)
+  have := S.keyGen_ppt
+  have := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
+  have := computableInPolyTime_collisionOf H hH
+  realize_ppt [collisionFinder]
 
 /-- Stateless oracle handler that answers a `WordSignatureScheme` signing query `((), msg)` by
 querying the external fixed-length signing oracle on `((), H s msg)` and truncating the response to
@@ -346,22 +303,7 @@ private theorem isOraclePPTOn_hashSigningHandler
       (encProd encBits (encFinEnum Unit))
       (fun p : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit) =>
         hashSigningHandler H p.1.2 (bound p.1.1.1) p.2.1 p.2.2) := by
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  let EReq := encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)
-  let EIn := encProd ECaller EReq
-  have hc := ComputableInPolyTime.fst ECaller EReq
-  have hr := ComputableInPolyTime.snd ECaller EReq
-  have hq := IsOraclePPTOn.query_take (input := EIn) ()
-    (hH.comp' (hc.snd'.prod hr.fst'.snd')) (hboundPoly.comp' hc.fst'.fst')
-  have hpost : ComputableInPolyTime
-      (fun r : (((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit)) × List Bool =>
-        (r.2, ()))
-      (encProd EIn encBits) (encProd encBits (encFinEnum Unit)) :=
-    (ComputableInPolyTime.snd EIn encBits).prod (ComputableInPolyTime.const ())
-  unfold hashSigningHandler
-  simpa [bind_pure_comp] using hq.map_with
-    (f := fun (_ : ((ℕ × List Bool) × List Bool) × ((Unit × List Bool) × Unit)) sig => (sig, ()))
-    hpost
+  realize_ppt [hashSigningHandler]
 
 theorem isOraclePPT_baseForger
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -370,48 +312,48 @@ theorem isOraclePPT_baseForger
     {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encBits encBits) (baseForger H bound adversary) := by
-  change IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p : ℕ × List Bool => baseForger H bound adversary p.1 p.2)
-  have hs : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => ProbOracleComp.sample (BitString.sampleList p.1)) :=
-    (ComputableInPolyTime.sampleList (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn
-  let ECaller := encProd (encProd encUnary encBits) encBits
-  have hcfst := ComputableInPolyTime.fst (encProd encUnary encBits) encBits
-  have hcsnd := ComputableInPolyTime.snd (encProd encUnary encBits) encBits
-  have hprep : ComputableInPolyTime
-      (fun c : (ℕ × List Bool) × List Bool => (c.1.1, encProd encBits encBits (c.1.2, c.2)))
-      ECaller (encProd encUnary encBits) :=
-    hcfst.fst'.prod (hcfst.snd'.prod hcsnd).encoding_comp
-  have hres : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool => bound pair.1.1.1)
-      (encProd ECaller encBits) encUnary :=
-    ((ComputableInPolyTime.fst ECaller encBits).trans hcfst.fst').trans hboundPoly
-  have hrun := hadversary.run_interpret_preprocess_open
+  have hrun := hadversary.run_interpret_preprocess_open_of_finite
     (prepare := fun c : (ℕ × List Bool) × List Bool =>
       (c.1.1, encProd encBits encBits (c.1.2, c.2)))
     (handler := fun (c : (ℕ × List Bool) × List Bool) request state =>
       hashSigningHandler H c.2 (bound c.1.1) request state)
     (initial := fun _ => ())
-    (resources := fun c _ => bound c.1.1)
-    hprep (isOraclePPTOn_hashSigningHandler H hH hboundPoly) (.const ())
-    (fun _ _ => True) (fun _ => trivial) hres
-    (fun c request state _ result hresult => by
-      cases state
-      dsimp only [hashSigningHandler] at hresult
-      rw [bind_pure_comp] at hresult
-      obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
-      exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
-  let EOut := encProd (encProd encBits encBits) (encFinEnum Unit)
-  have hrfst := ComputableInPolyTime.fst ECaller EOut
-  have hrsnd := ComputableInPolyTime.snd ECaller EOut
-  have hfinal : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool) × List Bool) × ((List Bool × List Bool) × Unit) =>
-        (H r.1.2 r.2.1.1, r.2.1.2))
-      (encProd ECaller EOut) (encProd encBits encBits) :=
-    (hH.comp (hrfst.snd'.prod hrsnd.fst'.fst')).prod hrsnd.fst'.snd'
+    (by realize_ppt) (isOraclePPTOn_hashSigningHandler H hH hboundPoly) (.const ())
+  realize_ppt [baseForger]
+
+private theorem isQueryBounded_hashSigningHandler
+    (s : List Bool) (b : ℕ) (request : Unit × List Bool) (st : Unit) :
+    ((hashSigningHandler H s b request).run st).IsQueryBounded 1 := by
+  unfold hashSigningHandler
+  change ProbOracleComp.IsQueryBounded
+    (do
+      let sig ← List.take b <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), H s request.2)
+      return (sig, ())) 1
+  have hq : (List.take b <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+      ((), H s request.2)).IsQueryBounded 1 := by
+    simpa [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
+      ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), H s request.2)
+  simpa using hq.bind fun sig => OracleComp.IsCostBounded.pure (sig, ()) 0
+
+/-- **Exact factor-`1` query preservation of `baseForger`**: if `adversary n ⟨pk₀, s⟩` issues at
+most `q` signing queries for every `n`-bit hash key `s`, then `baseForger H bound adversary n pk₀`
+issues at most `q` signing queries to the base signature scheme. -/
+theorem isQueryBounded_baseForger
+    (bound : ℕ → ℕ) (adversary : Forger) {n q : ℕ} {pk₀ : List Bool}
+    (hQ : ∀ s : List Bool, s.length = n →
+      (adversary n (encProd encBits encBits (pk₀, s))).IsQueryBounded q) :
+    (baseForger H bound adversary n pk₀).IsQueryBounded q := by
   unfold baseForger
-  exact hs.bind_with (hrun.bind_with (hfinal.isOraclePPTOn (Operation := Unit)))
+  simpa only [Nat.zero_add] using
+    OracleComp.IsCostBounded.bind_on_support
+      (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)) fun s hsMem => by
+      rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hsMem
+      exact (ProbOracleComp.IsCostBounded.run_interpret
+        (fun req st => isQueryBounded_hashSigningHandler H s (bound n) req st)
+        (hQ s (BitString.length_of_mem_support_uniformList hsMem)) ()).bind fun out =>
+          OracleComp.IsCostBounded.pure (H s out.1.1, out.1.2) 0
 
 /-- When `bound` upper-bounds the bit-length of every signature in the support of
 `S.sign sk₀ (H s msg)` and `|H s msg| = n`, interpreting `hashSigningHandler` against
@@ -530,65 +472,32 @@ theorem succProbability_eufCmaGame_le
     simp only [WordSignatureScheme.eufCmaGame, scheme, keyGen, verify_encProd,
       BitString.eval_sampleList, pmf_norm]
     rfl
-  have key : ProbComp.eval ((scheme S H hH hlen).eufCmaGame adversary n) true ≤
-      ProbComp.eval (S.eufCmaGame (baseForger H bound adversary) n) true +
-        ProbComp.eval (collisionGame H (fun _ _ => true)
-          (collisionFinder S H hH hlen adversary) n) true := by
-    rw [hgame, hbase, hcol]
-    refine PMF.bind_apply_le_add_on_support _ true fun keys _ => ?_
-    refine PMF.bind_apply_le_add_on_support _ true fun s hs => ?_
-    have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
-    refine PMF.bind_apply_le_add_on_support _ true fun out _ => ?_
-    obtain ⟨⟨mStar, sig⟩, queried⟩ := out
-    dsimp only
-    cases hwin : (!queried.contains mStar && S.verify keys.1 (H s mStar) sig)
-    · simp
-    · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
-      cases hfind : (queried.find? fun m => H s m == H s mStar).isSome
-      · have hnotmem : (queried.map (H s)).contains (H s mStar) = false :=
-          Bool.eq_false_iff.mpr fun hmem => by
-            obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-            exact Bool.false_ne_true
-              (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hcoll⟩))
-        have hlen_d : ((H s mStar).length == n) = true := by
-          rw [hlen, hlen_s, beq_self_eq_true]
-        rw [hlen_d, hnotmem, hver]
-        exact le_add_right le_rfl
-      · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
-        exact le_add_left le_rfl
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) key).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
+  rw [hgame, hbase, hcol]
+  refine Game.succProbability_bind_le_add_on_support _ fun keys _ =>
+    Game.succProbability_bind_le_add_on_support _ fun s hs => ?_
+  have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
+  refine Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, sig⟩, queried⟩ _ => ?_
+  dsimp only
+  cases hwin : (!queried.contains mStar && S.verify keys.1 (H s mStar) sig)
+  · simp [Game.succProbability]
+  · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
+    cases hfind : (queried.find? fun m => H s m == H s mStar).isSome
+    · have hnotmem : (queried.map (H s)).contains (H s mStar) = false :=
+        Bool.eq_false_iff.mpr fun hmem => by
+          obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
+          exact Bool.false_ne_true
+            (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hcoll⟩))
+      have hlen_d : ((H s mStar).length == n) = true := by
+        rw [hlen, hlen_s, beq_self_eq_true]
+      simp only [hlen_d, hnotmem, hver, Bool.not_false, Bool.and_self]
+      exact le_add_right le_rfl
+    · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
+      exact le_add_left le_rfl
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 
-/-- One-query forger that queries `m₀`, truncates the reply to `bound n` bits, and outputs it as a
-forgery on `m₁`. Whenever `m₀ ≠ m₁` and `H s m₀ = H s m₁`, this attacker breaks
-`HashAndSign.scheme` with probability `1`. -/
-def fixedCollisionForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) : Forger := fun n _ => do
-  let sig ← List.take (bound n) <$> ProbOracleComp.query ((), m₀)
-  return (m₁, sig)
-
-theorem isOraclePPT_fixedCollisionForger {bound : ℕ → ℕ}
-    (hboundPoly : ComputableInPolyTime bound encUnary encUnary) (m₀ m₁ : List Bool) :
-    IsOraclePPT (encProd encBits encBits) (fixedCollisionForger bound m₀ m₁) := by
-  change IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p : ℕ × List Bool => fixedCollisionForger bound m₀ m₁ p.1 p.2)
-  let EIn := encProd encUnary encBits
-  have hbn := hboundPoly.comp' (ComputableInPolyTime.fst encUnary encBits)
-  have hmsg : ComputableInPolyTime (fun _ : ℕ × List Bool => m₀) EIn encBits :=
-    ComputableInPolyTime.const m₀
-  have hq := IsOraclePPTOn.query_take (input := EIn) () hmsg hbn
-  have hpost : ComputableInPolyTime
-      (fun r : (ℕ × List Bool) × List Bool => (m₁, r.2))
-      (encProd EIn encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.const m₁).prod (ComputableInPolyTime.snd EIn encBits)
-  unfold fixedCollisionForger
-  simpa [bind_pure_comp] using hq.map_with (f := fun (_ : ℕ × List Bool) sig => (m₁, sig)) hpost
-
 /-- If `m₀ ≠ m₁` collide under every hash key (`∀ s, H s m₀ = H s m₁`) and `bound n` upper-bounds
-the length of valid `S`-signatures, `fixedCollisionForger bound m₀ m₁` wins
+the length of valid `S`-signatures, `WordSignatureScheme.fixedPairForger bound m₀ m₁` wins
 `(scheme S H hH hlen).eufCmaGame` with probability `1` at every security parameter `n`. -/
 theorem succProbability_eufCmaGame_fixedCollisionForger
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -600,12 +509,14 @@ theorem succProbability_eufCmaGame_fixedCollisionForger
         ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
     {m₀ m₁ : List Bool} (hne : m₁ ≠ m₀) (hcoll : ∀ s, H s m₀ = H s m₁) (n : ℕ) :
     Game.succProbability
-      (ProbComp.eval ((scheme S H hH hlen).eufCmaGame (fixedCollisionForger bound m₀ m₁) n)) =
+      (ProbComp.eval
+        ((scheme S H hH hlen).eufCmaGame (WordSignatureScheme.fixedPairForger bound m₀ m₁) n)) =
         1 := by
   have heval :
-      ProbComp.eval ((scheme S H hH hlen).eufCmaGame (fixedCollisionForger bound m₀ m₁) n) =
+      ProbComp.eval
+        ((scheme S H hH hlen).eufCmaGame (WordSignatureScheme.fixedPairForger bound m₀ m₁) n) =
         PMF.pure true := by
-    simp only [WordSignatureScheme.eufCmaGame, fixedCollisionForger,
+    simp only [WordSignatureScheme.eufCmaGame, WordSignatureScheme.fixedPairForger,
       OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
       OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
     simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
@@ -634,7 +545,8 @@ theorem not_eufCMA_scheme_of_collision
   intro heuf
   obtain ⟨bound, hboundPoly, hbound_le⟩ := S.exists_sign_length_bound_of_length_eq
   exact not_negligible_const one_ne_zero
-    ((heuf.negligible _ (isOraclePPT_fixedCollisionForger hboundPoly m₀ m₁)).congr fun n =>
+    ((heuf.negligible _
+        (WordSignatureScheme.isOraclePPT_fixedPairForger hboundPoly m₀ m₁)).congr fun n =>
       succProbability_eufCmaGame_fixedCollisionForger S H hH hlen hbound_le hne hcoll n)
 
 end HashAndSign
@@ -661,8 +573,7 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     (isOraclePPT_baseForger H hH hboundPoly hadversary)
   have hcol := hcr.negligible (collisionFinder S H hH hlen adversary)
     (isPPT_collisionFinder S H hH hlen hadversary)
-  exact negligible_of_le (hbase.add hcol)
-    (succProbability_eufCmaGame_le S H hH hlen hbound_le adversary)
+  negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
 p. 468). -/

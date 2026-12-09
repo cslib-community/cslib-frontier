@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Consistent measurements are close
@@ -73,10 +74,7 @@ theorem agreement_map_map {β γ : Type*} [Fintype β] [Fintype γ] [DecidableEq
     (φ ((if f a = z then P.effect a else 0) * (if g b = z then Q.effect b else 0))).re
   change (∑ z, ∑ b, ∑ a, c z b a) = _
   calc
-    _ = ∑ b, ∑ a, ∑ z, c z b a := by
-      rw [sum_comm]
-      exact sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ a, ∑ b, ∑ z, c z b a := sum_comm
+    _ = ∑ a, ∑ b, ∑ z, c z b a := by sum_ring
     _ = _ := by
       refine sum_congr rfl fun a _ => sum_congr rfl fun b _ => ?_
       have hc (z : γ) : c z b a =
@@ -103,7 +101,6 @@ theorem sum_re_effect_mul_effect {β : Type*} [Fintype β]
     φ.map_one, Complex.one_re]
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 /-- The agreement of commuting measurements is at most their total joint mass. -/
 theorem agreement_le_one (φ : AlgState A) (P Q : Measurement α A)
@@ -128,8 +125,7 @@ theorem effect_mul_self_le (P : Measurement α A) (a : α) :
 
 variable [StarModule ℂ A] [SelfAdjointDecompose A]
 
-omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 private theorem norm_sub_effect_sq (φ : AlgState A) (P Q : Measurement α A)
     (a : α) (h : Commute (P.effect a) (Q.effect a)) :
     φ.norm (P.effect a - Q.effect a) ^ 2 =
@@ -150,7 +146,7 @@ private theorem norm_sub_effect_sq (φ : AlgState A) (P Q : Measurement α A)
   rw [AlgState.norm_sq, hexp, map_sub, map_add, Complex.sub_re, Complex.add_re, h2]
 
 omit [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A]
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
   [StarModule ℂ A] [SelfAdjointDecompose A] in
 private theorem sum_re_effect_add_sub (φ : AlgState A) (P Q : Measurement α A) :
     (∑ a, ((φ (P.effect a)).re + (φ (Q.effect a)).re -
@@ -158,8 +154,7 @@ private theorem sum_re_effect_add_sub (φ : AlgState A) (P Q : Measurement α A)
   change ∑ a, (P.prob φ a + Q.prob φ a - 2 * (φ (P.effect a * Q.effect a)).re) = _
   rw [sum_sub_distrib, sum_add_distrib, P.sum_prob φ, Q.sum_prob φ, ← mul_sum, agreement]; ring
 
-omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- For commuting projective measurements the squared distance is twice the disagreement. -/
 theorem sum_norm_sub_sq_eq_of_isProjective (φ : AlgState A) (P Q : Measurement α A)
     (h : ∀ a, Commute (P.effect a) (Q.effect a)) (hP : P.IsProjective) (hQ : Q.IsProjective) :
@@ -187,8 +182,7 @@ theorem sum_re_effect_sq_le_one (φ : AlgState A) (P : Measurement α A) :
       sum_le_sum fun a _ => φ.re_apply_mono (P.effect_mul_self_le a)
     _ = 1 := P.sum_prob φ
 
-omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- Agreement is bounded by the mean of the two squared-effect masses. -/
 theorem two_mul_agreement_le_sum_re_effect_sq (φ : AlgState A) (P Q : Measurement α A)
     (h : ∀ a, Commute (P.effect a) (Q.effect a)) :
@@ -200,8 +194,7 @@ theorem two_mul_agreement_le_sum_re_effect_sq (φ : AlgState A) (P Q : Measureme
   rw [norm_sub_effect_sq φ P Q a (h a)] at hn
   linarith only [hn]
 
-omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] in
+omit [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] in
 /-- Squared state distance between measurements satisfies a triangle bound with factor two. -/
 theorem sum_norm_sub_sq_triangle (φ : AlgState A) (P Q R : Measurement α A) :
     (∑ a, φ.norm (P.effect a - R.effect a) ^ 2) ≤

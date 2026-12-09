@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform native certificates for the depth-budgeted scheme
@@ -54,6 +53,12 @@ open Circuits Probability Turing.MultiTapeTM
 
 variable {α : Type} {input : α ↪ List Bool}
 
+@[local fun_prop]
+private theorem computableInPolyTime_publicKeyDecoder :
+    ComputableInPolyTime publicKeyDecoder.decode encBits
+      (encProd (encList encBits) (encList (encList encBits))) :=
+  publicKeyDecoder.computableInPolyTime
+
 /-- Serialize public projections and two secret endpoints, including the complete output words. -/
 @[fun_prop]
 theorem computableInPolyTime_keyPair {depth : α → ℕ}
@@ -63,13 +68,7 @@ theorem computableInPolyTime_keyPair {depth : α → ℕ}
     (hlinks : ComputableInPolyTime links input (encList (encList encBits))) :
     ComputableInPolyTime (fun a => keyPair (depth a) (keys a) (links a))
       input (encProd encBits encBits) := by
-  have hpublic := ((ComputableInPolyTime.fst encBits encBits).map.comp hkeys).prod hlinks
-  have hfirst := (ComputableInPolyTime.listGetD
-    (encA := encProd encBits encBits) ([], [])).comp
-      (hkeys.prod (ComputableInPolyTime.const 0))
-  have hlast := (ComputableInPolyTime.listGetD
-    (encA := encProd encBits encBits) ([], [])).comp (hkeys.prod hdepth)
-  exact hpublic.encoding_comp.prod (hfirst.snd'.prod hlast.snd').encoding_comp
+  realize_ppt [keyPair, encPublicKey, encSecretKey]
 
 variable {E : Scheme}
   (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
@@ -84,10 +83,7 @@ theorem isPPTOn_keyGen
     (hn : ComputableInPolyTime n input encUnary)
     (hbudget : ComputableInPolyTime budget input encUnary) :
     IsPPTOn input (encProd encBits encBits) (fun a => keyGen E (n a) (budget a)) := by
-  apply (Scheme.isPPTOn_generateKeyChain hkeyGen hencrypt hn
-    (show ComputableInPolyTime (fun a => 2 * budget a) input encUnary by
-      fun_prop)).map_with
-  apply computableInPolyTime_keyPair <;> fun_prop
+  realize_ppt [keyGen]
 
 include hencrypt in
 /-- Decode every public word, encrypt under its initial key, and add the fresh tag. -/
@@ -97,10 +93,7 @@ theorem isPPTOn_encrypt {bit : α → Bool}
     (hpk : ComputableInPolyTime pk input encBits)
     (hbit : ComputableInPolyTime bit input encBool) :
     IsPPTOn input encBits (fun a => encrypt E (n a) (pk a) (bit a)) := by
-  have hpublic := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hfirst := (ComputableInPolyTime.listGetD (encA := encBits) []).comp
-    (hpublic.fst'.prod (ComputableInPolyTime.const 0))
-  exact (hencrypt.preprocess (hn.prod (hfirst.prod hbit))).map (by fun_prop)
+  realize_ppt [encrypt]
 
 variable {secretWidth ciphertextWidth : ℕ → ℕ}
   (D : DecryptionCircuits E secretWidth ciphertextWidth)
@@ -117,11 +110,8 @@ theorem computableInPolyTime_decrypt
     (hc : ComputableInPolyTime ciphertext input encBits) :
     ComputableInPolyTime (fun a => decrypt D (n a) (sk a) (ciphertext a))
       input encBool := by
-  have hendpoints := secretKeyDecoder.computableInPolyTime.comp hsk
-  have hhead := (ComputableInPolyTime.headD (encA := encBool) false).comp hc
-  have hsecret := hhead.ite hendpoints.snd' hendpoints.fst'
-  exact Boolean.computableInPolyTime_evalCircuit (hD.comp hn)
-    (hsecret.bitsAppend (ComputableInPolyTime.bitsTail.comp hc))
+  have _ := secretKeyDecoder.computableInPolyTime
+  exact Boolean.computableInPolyTime_evalCircuit (hD.comp hn) (by realize_ppt [encSecretKey])
 
 variable (hevaluate : IsPPTOn
     (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
@@ -143,15 +133,9 @@ theorem isPPTOn_evaluateCircuit {inputCount : α → ℕ}
     IsPPTOn input (encList encBits)
       (fun a => evaluateCircuit D (n a) (budget a) (publicKeys a) (links a) (inputs a)
         (inputCount a) (code a)) := by
-  have hcompiled := Boolean.Layered.computableInPolyTime_compile hcount hcode
-  have hpadded := Boolean.Layered.computableInPolyTime_padTo hcount
-    (show ComputableInPolyTime (fun a => 2 * budget a) input encUnary by fun_prop)
-    hcompiled.fst'
-  apply (Scheme.isPPTOn_evaluateLayers D hencrypt hevaluate hD hn
-    hpks hlinks hinputs hpadded).map_with
-  apply ComputableInPolyTime.mapWithInput
-    (hcompiled.snd'.comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.listGetD_binary [] (by fun_prop) (by fun_prop)
+  exact (Scheme.isPPTOn_evaluateLayers D hencrypt hevaluate hD hn hpks hlinks hinputs
+    (by realize_ppt)).map_with (ComputableInPolyTime.mapWithInput (by realize_ppt)
+      (ComputableInPolyTime.listGetD_binary [] (by realize_ppt) (by realize_ppt)))
 
 include hencrypt hevaluate in
 /-- Hop evaluation is strict PPT uniformly in the security parameter, depth offset, step budget,
@@ -172,19 +156,9 @@ theorem isPPTOn_evaluateHop
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     IsPPTOn input encBits
       (fun a => evaluateHop D (n a) (offset a) (step a) (pk a) (c a) (inputs a)) := by
-  have hpublic := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hparts := (Boolean.computableInPolyTime_arity_code 1).comp hc
-  have hdrop : ComputableInPolyTime (fun a => 2 * offset a) input encUnary := by fun_prop
-  have htail : ComputableInPolyTime (List.tail (α := List Bool))
-      (encList encBits) (encList encBits) := by fun_prop
-  have hpks := (ComputableInPolyTime.dropUnary (encA := encBits) (encL := encList encBits)).comp
-    ((htail.comp hpublic.fst').prod hdrop)
-  have hlinks := (ComputableInPolyTime.dropUnary (encA := encList encBits)
-    (encL := encList (encList encBits))).comp (hpublic.snd'.prod hdrop)
-  apply (isPPTOn_evaluateCircuit hencrypt D hcircuits hevaluate hn hstep hpks hlinks
-    (ComputableInPolyTime.bitsTail.map.comp hinputs) hparts.fst' hparts.snd').map
-  exact ComputableInPolyTime.bitsCons (by fun_prop)
-    (ComputableInPolyTime.headD [])
+  have _ := (Boolean.computableInPolyTime_arity_code 1).fst'
+  have _ := (Boolean.computableInPolyTime_arity_code 1).snd'
+  realize_ppt [evaluateHop]
 
 include hencrypt hevaluate hD in
 /-- The actual scheme evaluator is strict PPT, including on malformed artifacts and on circuits
@@ -199,16 +173,9 @@ theorem isPPTOn_evaluate {c : α → Σ m, Circuit Boolean.signature m 1}
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     IsPPTOn input encBits
       (fun a => evaluate D (n a) (budget a) (pk a) (c a) (inputs a)) := by
-  have hpublic := publicKeyDecoder.computableInPolyTime.comp hpk
-  have hparts := (Boolean.computableInPolyTime_arity_code 1).comp hc
-  have htail : ComputableInPolyTime (List.tail (α := List Bool))
-      (encList encBits) (encList encBits) := by fun_prop
-  apply (isPPTOn_evaluateCircuit hencrypt D hD hevaluate hn hbudget
-    (htail.comp hpublic.fst')
-    hpublic.snd' (ComputableInPolyTime.bitsTail.map.comp hinputs)
-    hparts.fst' hparts.snd').map
-  exact ComputableInPolyTime.bitsCons (by fun_prop)
-    (ComputableInPolyTime.headD [])
+  have _ := (Boolean.computableInPolyTime_arity_code 1).fst'
+  have _ := (Boolean.computableInPolyTime_arity_code 1).snd'
+  realize_ppt [evaluate]
 
 include hD in
 /-- The circuit generator emits its input arity in unary. Its native runtime certificate

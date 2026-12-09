@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lex
 
 /-!
@@ -60,8 +61,7 @@ Arvind–Köbler–Mundhenk's bounded truth-table theorem
 
 ## Main results
 
-* `Cslib.Complexity.WitnessTree.replicate_false_le`,
-  `Cslib.Complexity.WitnessTree.append_replicate_false_le_iff`: lexicographic padding laws.
+* `Cslib.Complexity.WitnessTree.append_replicate_false_le_iff`: lexicographic padding law.
 * `Cslib.Complexity.WitnessTree.pad_mem_leftSet_iff_le`: left-set membership on a level is an
   initial segment ending at the largest valid prefix.
 * `Cslib.Complexity.WitnessTree.acceptsWith_iff_of_isLargest_mem_prune`: a pruning rule keeping the
@@ -100,18 +100,12 @@ namespace WitnessTree
 
 /-! ### Lexicographic padding -/
 
-/-- The all-`false` word is lexicographically least among words of its length. -/
-theorem replicate_false_le : ∀ {w : List Bool}, List.replicate w.length false ≤ w
-  | [] => le_rfl
-  | false :: _ => List.cons_le_cons_iff'.2 (.inr ⟨rfl, replicate_false_le⟩)
-  | true :: _ => List.cons_le_cons_iff'.2 (.inl rfl)
-
 /-- A word padded with `false` is lexicographically at most a word `v` of the same length exactly
 when it is at most the prefix of `v` of its own length. -/
 theorem append_replicate_false_le_iff :
     ∀ {y v : List Bool}, y.length ≤ v.length →
       (y ++ List.replicate (v.length - y.length) false ≤ v ↔ y ≤ v.take y.length)
-  | [], v, _ => by simpa using replicate_false_le (w := v)
+  | [], v, _ => by simpa using List.replicate_false_le (w := v)
   | _ :: _, [], h => by simp at h
   | b :: y, c :: v, h => by
     simp only [List.length_cons, Nat.add_sub_add_right, List.cons_append, List.take_succ_cons,
@@ -348,9 +342,7 @@ theorem computableInPolyTime_acceptsWith (T : WitnessTree enc A) {π : Type} {en
       enc (encList encBits) :=
     iterateWith (par := par) (count := T.len) (init := fun _ => [[]])
       (step := fun p nodes => prune p (expand nodes)) hpar T.len_polytime (const [[]]) hprune
-      (bound := fun x => (width x + 1) * (2 * T.len x + 1))
-      ((hwidth.add (.const 1)).mul (((PolyBounded.const 2).mul T.len_polytime.polyBounded).add
-        (.const 1)))
+      (bound := fun x => (width x + 1) * (2 * T.len x + 1)) (by growth_poly [T.len_polytime])
       fun x i hi => by
         obtain ⟨hilen, hicard⟩ := hstate x i
         refine (length_encList_le encBits _ (b := T.len x) fun u hu => ?_).trans

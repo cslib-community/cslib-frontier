@@ -10,10 +10,9 @@ public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GramBasis
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -71,49 +70,28 @@ theorem gramCoeff_eq_zero_of_natDegree_lt {n d : ℕ} (hn : 1 ≤ n) (hd : d < n
     (hp : p.natDegree < d) : gramCoeff n d p = 0 := by
   rcases d with _ | d
   · omega
-  · have hp_le : p.natDegree ≤ d := Nat.lt_succ_iff.1 hp
-    have hexp := eq_sum_gramCoeff hn (Nat.lt_of_succ_lt hd) hp_le
+  · have hexp := eq_sum_gramCoeff hn (Nat.lt_of_succ_lt hd) (Nat.lt_succ_iff.1 hp)
     rw [gramCoeff_def]
     conv_lhs => rw [hexp]
-    have hsum_add (s : Finset ℕ) (f : ℕ → ℝ[X]) (hf : ∀ e ∈ s, e < d + 1) :
-        gramInner n (∑ e ∈ s, f e) (gramPoly n (d + 1)) =
-          ∑ e ∈ s, gramInner n (f e) (gramPoly n (d + 1)) := by
-      induction s using Finset.induction_on with
-      | empty => simp [gramInner_zero_left]
-      | insert e s hes ihs =>
-        rw [Finset.sum_insert hes, Finset.sum_insert hes, gramInner_add_left,
-          ihs fun e' he' ↦ hf e' (Finset.mem_insert_of_mem he')]
-    rw [hsum_add _ _ fun e he ↦ Finset.mem_range.1 he]
+    rw [gramInner_sum_left]
     refine Finset.sum_eq_zero fun e he ↦ ?_
     have hed : e < d + 1 := Finset.mem_range.1 he
-    rw [gramInner_smul_left, gramInner_gramPoly hn (hed.trans hd) hd,
-      ite_eq_right_iff.2 (fun h ↦ absurd h hed.ne), mul_zero]
+    rw [gramInner_smul_left, gramInner_gramPoly hn (hed.trans hd) hd, ite_eq_right hed.ne, mul_zero]
 
 theorem gramInner_self_eq_sum_sq {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]}
     (hp : p.natDegree ≤ k) :
     gramInner n p p = ∑ d ∈ range (k + 1), (gramCoeff n d p) ^ 2 := by
-  have hexp := eq_sum_gramCoeff hn hk hp
-  have hsum_left (s : Finset ℕ) (f : ℕ → ℝ[X]) (q : ℝ[X]) :
-      gramInner n (∑ d ∈ s, f d) q = ∑ d ∈ s, gramInner n (f d) q := by
-    induction s using Finset.induction_on with
-    | empty => simp [gramInner_zero_left]
-    | insert d s hds ihs =>
-      rw [Finset.sum_insert hds, Finset.sum_insert hds, gramInner_add_left, ihs]
-  have hsum_right (s : Finset ℕ) (q : ℝ[X]) (f : ℕ → ℝ[X]) :
-      gramInner n q (∑ d ∈ s, f d) = ∑ d ∈ s, gramInner n q (f d) := by
-    rw [gramInner_symm, hsum_left]
-    refine Finset.sum_congr rfl fun d _ ↦ gramInner_symm n (f d) q
-  conv_lhs => rw [hexp]
-  rw [hsum_left]
+  conv_lhs => rw [eq_sum_gramCoeff hn hk hp]
+  rw [gramInner_sum_left]
   refine Finset.sum_congr rfl fun d hd ↦ ?_
   have hdn : d < n := (Finset.mem_range.1 hd).trans_le hk
-  rw [gramInner_smul_left, hsum_right, Finset.sum_eq_single d]
+  rw [gramInner_smul_left, gramInner_sum_right, Finset.sum_eq_single d]
   · rw [gramInner_symm, gramInner_smul_left, gramInner_symm,
-      gramInner_gramPoly hn hdn hdn, ite_eq_left_iff.2 (fun h ↦ absurd rfl h), mul_one, sq]
+      gramInner_gramPoly hn hdn hdn, ite_eq_left rfl, mul_one, sq]
   · intro e he hne
     have hen : e < n := (Finset.mem_range.1 he).trans_le hk
     rw [gramInner_symm, gramInner_smul_left, gramInner_symm,
-      gramInner_gramPoly hn hdn hen, ite_eq_right_iff.2 (fun h ↦ absurd h hne.symm)]
+      gramInner_gramPoly hn hdn hen, ite_eq_right hne.symm]
     simp
   · intro hmem
     exact absurd hd hmem
@@ -184,22 +162,16 @@ theorem exists_natDegree_lt_approx_X_pow_doutSet_gram {n k : ℕ} (hn : 1 ≤ n)
   have hn1_0 : (n + 1 : ℝ) ≠ 0 := by positivity
   let s : ℝ := (n + 1 : ℝ) / (n : ℝ)
   let p0 : ℝ[X] := C (s ^ k) * X ^ k
-  have hp0_deg : p0.natDegree ≤ k := (natDegree_C_mul_le _ _).trans (natDegree_X_pow_le k)
+  have hp0_deg : p0.natDegree ≤ k := by nat_degree
   have hexp := eq_sum_gramCoeff hn1 hk1 hp0_deg
   let q : ℝ[X] := ∑ d ∈ range k, C (gramCoeff (n + 1) d p0) * gramPoly (n + 1) d
   have hq_deg : q.natDegree < k := by
-    rcases k with _ | m
-    · omega
-    · have hle : q.natDegree ≤ m := by
-        refine natDegree_sum_le_of_forall_le _ _ fun d hd ↦ ?_
-        have hdm : d ≤ m := Nat.lt_succ_iff.1 (Finset.mem_range.1 hd)
-        exact (natDegree_C_mul_le _ _).trans
-          ((gramPoly_natDegree_and_leadingCoeff hn1 (by omega)).1.le.trans hdm)
-      omega
+    have _ (d : ℕ) (hd : d ∈ range k) :=
+      (gramPoly_natDegree_and_leadingCoeff hn1 (d := d)
+        (Nat.lt_trans (Finset.mem_range.1 hd) hk1)).1
+    nat_degree
   let p : ℝ[X] := q.comp (C s⁻¹ * X)
-  have hp_deg : p.natDegree < k := by
-    have hlin : (C s⁻¹ * X).natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
-    exact (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by simpa using hq_deg)
+  have hp_deg : p.natDegree < k := by nat_degree
   refine ⟨p, hp_deg, fun x hx ↦ ?_⟩
   rw [doutSet_eq_stretch hn, Finset.mem_image] at hx
   obtain ⟨y, hy, rfl⟩ := hx
@@ -296,6 +268,15 @@ theorem exists_natDegree_lt_approx_X_pow_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk 
     _ = 6 * Real.sqrt (n + 1 : ℝ) * (2 * (n + 1 : ℝ))⁻¹ ^ k *
           Real.sqrt (((n + k + 1).factorial : ℝ) / ((n - k + 1).factorial : ℝ)) := by ring
 
+private theorem natDegree_sub_C_mul_X_pow_lt {k : ℕ} (hk : 1 ≤ k) {P : ℝ[X]}
+    (hP : P.natDegree ≤ k) : (P - C (P.coeff k) * X ^ k).natDegree < k := by
+  have hle : (P - C (P.coeff k) * X ^ k).natDegree ≤ k := by nat_degree
+  have htop : (P - C (P.coeff k) * X ^ k).coeff k = 0 := by
+    simp only [coeff_sub, coeff_C_mul, coeff_X_pow_self, mul_one, sub_self]
+  refine (natDegree_le_iff_coeff_eq_zero (n := k - 1)).2 (fun N hN ↦
+    if h : N = k then h ▸ htop
+    else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))) |>.trans_lt (by omega)
+
 /-- Generalization of `exists_natDegree_lt_approx_X_pow_doutSet_gram` to an arbitrary
 polynomial `P` of degree `≤ k`. -/
 theorem exists_natDegree_lt_approx_poly_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k) (hkn : k < n)
@@ -307,24 +288,9 @@ theorem exists_natDegree_lt_approx_poly_doutSet {n k : ℕ} (hn : 1 ≤ n) (hk :
             Real.sqrt (((n + k + 1).factorial : ℝ) / ((n - k + 1).factorial : ℝ))) := by
   obtain ⟨q, hq_deg, hq_err⟩ := exists_natDegree_lt_approx_X_pow_doutSet_gram hn hk hkn
   let r : ℝ[X] := P - C (P.coeff k) * X ^ k
-  have hr_deg : r.natDegree < k := by
-    have hcm : (C (P.coeff k) * X ^ k).natDegree ≤ k :=
-      (natDegree_C_mul_le _ _).trans (natDegree_X_pow_le k)
-    have hle : r.natDegree ≤ k := (natDegree_sub_le_of_le hP hcm).trans_eq (max_self _)
-    have htop : r.coeff k = 0 := by
-      simp only [r, coeff_sub, coeff_C_mul, coeff_X_pow_self, mul_one, sub_self]
-    by_contra! hge
-    have hreq : r.natDegree = k := by omega
-    have hne : r.coeff k ≠ 0 := by
-      conv_lhs => arg 2; rw [← hreq]
-      exact leadingCoeff_ne_zero.2 (by intro h0; simp [h0] at hreq; omega)
-    exact hne htop
+  have hr_deg : r.natDegree < k := natDegree_sub_C_mul_X_pow_lt hk hP
   let p : ℝ[X] := r + C (P.coeff k) * q
-  have hp_deg : p.natDegree < k := by
-    have hcqm : (C (P.coeff k) * q).natDegree < k :=
-      (natDegree_C_mul_le _ _).trans_lt hq_deg
-    have hle : p.natDegree ≤ max r.natDegree (C (P.coeff k) * q).natDegree := natDegree_add_le _ _
-    exact hle.trans_lt (max_lt hr_deg hcqm)
+  have hp_deg : p.natDegree < k := by nat_degree
   refine ⟨p, hp_deg, fun x hx ↦ ?_⟩
   have hev : p.eval x - P.eval x = P.coeff k * (q.eval x - x ^ k) := by
     simp only [p, r, eval_add, eval_sub, eval_mul, eval_C, eval_pow, eval_X]
@@ -340,7 +306,7 @@ theorem exists_mem_dinSet_gramCoeff_le {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
     (hp : p.natDegree ≤ k) (hq : q.natDegree < k) :
     ∃ x ∈ dinSet n, |gramCoeff n k p| ≤ |p.eval x - q.eval x| := by
   let r : ℝ[X] := p - q
-  have hr_deg : r.natDegree ≤ k := (natDegree_sub_le_of_le hp hq.le).trans_eq (max_self _)
+  have hr_deg : r.natDegree ≤ k := by nat_degree
   have hgram : gramCoeff n k r = gramCoeff n k p := by
     rw [gramCoeff_sub_left, gramCoeff_eq_zero_of_natDegree_lt hn hkn hq, sub_zero]
   have hinner := gramInner_self_eq_sum_sq hn hkn hr_deg
@@ -378,39 +344,22 @@ theorem exists_mem_dinSet_gramCoeff_le {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
 private theorem natDegree_sub_comp_add_C_lt {k : ℕ} (hk : 1 ≤ k) {p : ℝ[X]}
     (hp : p.natDegree ≤ k) (a : ℝ) : (p - p.comp (X + C a)).natDegree < k := by
   by_cases hlt : p.natDegree < k
-  · have hc_deg : (p.comp (X + C a)).natDegree < k := by
-      have hlin : (X + C a).natDegree ≤ 1 :=
-        (natDegree_add_le _ _).trans (by simp [natDegree_X, natDegree_C])
-      exact (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by simpa using hlt)
-    exact (natDegree_sub_le _ _).trans_lt (max_lt hlt hc_deg)
+  · nat_degree
   · have hpeq : p.natDegree = k := by omega
-    have hlin_deg : (X + C a).natDegree = 1 := by
-      rw [← one_mul X]
-      exact natDegree_linear one_ne_zero
-    have hlin_lead : (X + C a).leadingCoeff = 1 := by
-      rw [← one_mul X]
-      exact leadingCoeff_linear one_ne_zero
+    have hlin_deg : (X + C a).natDegree = 1 := natDegree_X_add_C a
     have hc_deg : (p.comp (X + C a)).natDegree = k := by
       rw [natDegree_comp, hpeq, hlin_deg, mul_one]
     have hc_lead : (p.comp (X + C a)).leadingCoeff = p.leadingCoeff := by
-      rw [leadingCoeff_comp (by rw [hlin_deg]; exact one_ne_zero), hlin_lead, one_pow, mul_one]
-    have hle : (p - p.comp (X + C a)).natDegree ≤ k :=
-      (natDegree_sub_le_of_le hpeq.le hc_deg.le).trans_eq (max_self _)
+      rw [leadingCoeff_comp (by rw [hlin_deg]; exact one_ne_zero),
+        (monic_X_add_C a).leadingCoeff, one_pow, mul_one]
+    have hle : (p - p.comp (X + C a)).natDegree ≤ k := by nat_degree
     have htop : (p - p.comp (X + C a)).coeff k = 0 := by
-      rw [coeff_sub]
-      have h1 : p.coeff k = p.leadingCoeff := by
-        conv_lhs => rw [← hpeq]
-        exact coeff_natDegree
-      have h2 : (p.comp (X + C a)).coeff k = (p.comp (X + C a)).leadingCoeff := by
-        conv_lhs => rw [← hc_deg]
-        exact coeff_natDegree
-      rw [h1, h2, hc_lead, sub_self]
-    by_contra! hge
-    have hdeq : (p - p.comp (X + C a)).natDegree = k := by omega
-    have hne : (p - p.comp (X + C a)).coeff k ≠ 0 := by
-      conv_lhs => rw [← hdeq]
-      exact leadingCoeff_ne_zero.2 (by intro h0; simp [h0] at hdeq; omega)
-    exact hne htop
+      rw [coeff_sub, show p.coeff k = p.leadingCoeff by rw [leadingCoeff, hpeq],
+        show (p.comp (X + C a)).coeff k = (p.comp (X + C a)).leadingCoeff by
+          rw [leadingCoeff, hc_deg], hc_lead, sub_self]
+    refine (natDegree_le_iff_coeff_eq_zero (n := k - 1)).2 (fun N hN ↦
+      if h : N = k then h ▸ htop
+      else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))) |>.trans_lt (by omega)
 
 /-- Uniform approximation lower bounds on `dinSet n` transfer unchanged to `doutSet n`. -/
 theorem exists_mem_doutSet_of_dinSet {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k) {p : ℝ[X]}
@@ -420,13 +369,8 @@ theorem exists_mem_doutSet_of_dinSet {n k : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k) {
   intro q' hq'
   let a : ℝ := 1 / (n : ℝ)
   let q : ℝ[X] := q'.comp (X + C a) + (p - p.comp (X + C a))
-  have hlin_deg : (X + C a).natDegree ≤ 1 :=
-    (natDegree_add_le _ _).trans (by simp [natDegree_X, natDegree_C])
-  have hcomp_q : (q'.comp (X + C a)).natDegree < k :=
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin_deg)).trans_lt (by simpa using hq')
-  have hsub_deg : (p - p.comp (X + C a)).natDegree < k := natDegree_sub_comp_add_C_lt hk hp a
-  have hq_deg : q.natDegree < k :=
-    (natDegree_add_le _ _).trans_lt (max_lt hcomp_q hsub_deg)
+  have _ := natDegree_sub_comp_add_C_lt hk hp a
+  have hq_deg : q.natDegree < k := by nat_degree
   obtain ⟨t, ht, hε⟩ := hdin q hq_deg
   refine ⟨t + a, add_inv_mem_doutSet_of_mem_dinSet hn ht, ?_⟩
   have hev : p.eval (t + a) - q'.eval (t + a) = p.eval t - q.eval t := by
@@ -529,11 +473,8 @@ theorem exists_mem_doutSet_le_sub_poly {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
   let s : ℝ := (n + 1 : ℝ) / (n : ℝ)
   let P_in : ℝ[X] := P.comp (C s * X)
   let q_in : ℝ[X] := q.comp (C s * X)
-  have hlin : (C s * X).natDegree ≤ 1 := (natDegree_C_mul_le _ _).trans natDegree_X_le
-  have hP_in_deg : P_in.natDegree ≤ k :=
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans (by simpa using hP)
-  have hq_in_deg : q_in.natDegree < k :=
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by simpa using hq)
+  have hP_in_deg : P_in.natDegree ≤ k := by nat_degree
+  have hq_in_deg : q_in.natDegree < k := by nat_degree
   obtain ⟨y, hy, hy_err⟩ := exists_mem_dinSet_gramCoeff_le hn1 hk1 hP_in_deg hq_in_deg
   have hy_out : s * y ∈ doutSet n := by
     rw [doutSet_eq_stretch hn]
@@ -545,40 +486,11 @@ theorem exists_mem_doutSet_le_sub_poly {n k : ℕ} (hn : 1 ≤ n) (hkn : k < n) 
       P.coeff k * (s ^ k * gramCoeff (n + 1) k (X ^ k)) := by
     let rem : ℝ[X] := P_in - C (P.coeff k * s ^ k) * X ^ k
     have hrem_deg : rem.natDegree < k := by
-      have hk0 : k ≠ 0 := by omega
-      have hP_lt : (P - C (P.coeff k) * X ^ k).natDegree < k := by
-        have hcm0 : (C (P.coeff k) * X ^ k).natDegree ≤ k :=
-          (natDegree_C_mul_le _ _).trans (natDegree_X_pow_le k)
-        have hle0 : (P - C (P.coeff k) * X ^ k).natDegree ≤ k :=
-          (natDegree_sub_le_of_le hP hcm0).trans_eq (max_self _)
-        have ht0 : (P - C (P.coeff k) * X ^ k).coeff k = 0 := by
-          simp only [coeff_sub, coeff_C_mul, coeff_X_pow_self, mul_one, sub_self]
-        by_contra! hge
-        have hdeq : (P - C (P.coeff k) * X ^ k).natDegree = k := by omega
-        have hne : (P - C (P.coeff k) * X ^ k).coeff k ≠ 0 := by
-          have hl : (P - C (P.coeff k) * X ^ k).leadingCoeff ≠ 0 :=
-            leadingCoeff_ne_zero.2 fun h0 ↦ by rw [h0, natDegree_zero] at hdeq; omega
-          have hc : (P - C (P.coeff k) * X ^ k).coeff (P - C (P.coeff k) * X ^ k).natDegree =
-              (P - C (P.coeff k) * X ^ k).leadingCoeff := coeff_natDegree
-          rw [hdeq] at hc
-          rw [hc]
-          exact hl
-        exact hne ht0
-      have hcomp_add : P_in = (P - C (P.coeff k) * X ^ k).comp (C s * X) +
-          (C (P.coeff k) * X ^ k).comp (C s * X) := by
-        dsimp [P_in]
-        rw [sub_comp]
-        ring
-      have hcomp_mon : (C (P.coeff k) * X ^ k).comp (C s * X) =
-          C (P.coeff k * s ^ k) * X ^ k := by
-        simp only [mul_comp, C_comp, pow_comp, X_comp, mul_pow, ← C_pow]
-        rw [← mul_assoc, ← C_mul]
       have hrem_eq : rem = (P - C (P.coeff k) * X ^ k).comp (C s * X) := by
-        dsimp [rem]
-        rw [hcomp_add, hcomp_mon]
-        ring
-      rw [hrem_eq]
-      exact (natDegree_comp_le.trans (Nat.mul_le_mul_left _ hlin)).trans_lt (by simpa using hP_lt)
+        simp only [rem, P_in, sub_comp, mul_comp, C_comp, pow_comp, X_comp, mul_pow, ← C_pow,
+          ← mul_assoc, ← C_mul]
+      have _ := natDegree_sub_C_mul_X_pow_lt (by omega) hP
+      nat_degree [hrem_eq]
     have hP_in_eq : P_in = rem + C (P.coeff k * s ^ k) * X ^ k := by dsimp [rem]; ring
     rw [hP_in_eq, gramCoeff_add_left, gramCoeff_eq_zero_of_natDegree_lt hn1 hk1 hrem_deg,
       zero_add, gramCoeff_smul_left]

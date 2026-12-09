@@ -41,7 +41,7 @@ namespace Cslib.PartyTensor.SpectralPoint
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K] {I J A B : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J A B : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J] [Fintype A] [DecidableEq A] [Fintype B] [DecidableEq B] (F : SpectralPoint K I)
 
 /-- The unit exponent depends only on the set of parties that hold a leg. -/
@@ -58,7 +58,7 @@ end CommSemiring
 
 section Field
 
-variable {K : Type} [Field K] {I A : Type} [Fintype I] [DecidableEq I] [Fintype A] [DecidableEq A]
+variable {K : Type*} [Field K] {I A : Type} [Fintype I] [DecidableEq I] [Fintype A] [DecidableEq A]
   (F : SpectralPoint K I)
 
 /-- The value at the unit tensor of size `2` is `2` to the unit exponent. -/

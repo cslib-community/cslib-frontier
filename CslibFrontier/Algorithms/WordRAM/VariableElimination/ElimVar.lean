@@ -11,14 +11,15 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BuildEntries
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.OutScope
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Partition
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
 /-!
 # Single-Variable Elimination Step (`elimVarProg`)
 
-Composes `partitionLive`, `filterNe`, `buildOutScope`, `buildOutEntries`, `writeDesc`, and
-`copyWords` to implement one exact-basis step of `eliminateVar`.
+Composes `partitionLive`, `filterNe`, `buildOutScope`, `buildOutEntries`, and `writeDesc`
+to implement one exact-basis step of `eliminateVar`.
 
 ## Main definitions
 
@@ -49,15 +50,12 @@ structure ElimStepState where
   /-- Field `remLen` of `ElimStepState`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimStepState` as words. -/
-@[expose] def ElimStepState.equiv : ElimStepState ≃ (((ℕ × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((s.scalar, s.livePtr), s.liveLen), s.remPtr), s.remLen)
-  invFun := fun ((((scalar, livePtr), liveLen), remPtr), remLen) =>
-    ⟨scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful five-word encoding of `ElimStepState`. -/
+word_enc_structure encElimStepState : ElimStepState where
+  scalar : wordWords, livePtr : wordWords, liveLen : wordWords, remPtr : wordWords,
+  remLen : wordWords
 
-instance : WordEncoding ElimStepState := .ofEquiv ElimStepState.equiv
+instance : WordEncoding ElimStepState := ⟨5, encElimStepState⟩
 
 /-- Arguments for running one bucket-elimination step on variable `x`. -/
 structure ElimVarArgs where
@@ -76,16 +74,12 @@ structure ElimVarArgs where
   /-- Field `remLen` of `ElimVarArgs`. -/
   remLen : ℕ
 
-/-- Product equivalence encoding `ElimVarArgs` as words. -/
-@[expose] def ElimVarArgs.equiv :
-    ElimVarArgs ≃ (((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun s := ((((((s.dom, s.x), s.scalar), s.livePtr), s.liveLen), s.remPtr), s.remLen)
-  invFun := fun ((((((dom, x), scalar), livePtr), liveLen), remPtr), remLen) =>
-    ⟨dom, x, scalar, livePtr, liveLen, remPtr, remLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful seven-word encoding of `ElimVarArgs`. -/
+word_enc_structure encElimVarArgs : ElimVarArgs where
+  dom : wordWords, x : wordWords, scalar : wordWords, livePtr : wordWords, liveLen : wordWords,
+  remPtr : wordWords, remLen : wordWords
 
-instance : WordEncoding ElimVarArgs := .ofEquiv ElimVarArgs.equiv
+instance : WordEncoding ElimVarArgs := ⟨7, encElimVarArgs⟩
 
 /-- Memory invariant matching `ElimStepState` to a pure `ElimState ℕ ℕ`. -/
 @[expose] def HoldsElimState (st : ElimStepState) (es : ElimState ℕ ℕ) (s : Memory.State) : Prop :=
@@ -344,39 +338,34 @@ theorem elimVarProg_realizes :
       rw [hpl_bLen]; exact (List.length_filter_le _ _).trans hM
     obtain ⟨_, hbos_fr, hbos_pres, _, hbos_len, hbos_holds, _⟩ :=
       buildOutScope_spec (w := w) (args := ⟨d.x, part.bucketPtr, part.bucketLen⟩)
-        hwf₂ hpl_bH hpl_bLen.symm hb_SW le_rfl
-        (hfit_fr.of_le (by
+        hwf₂ hpl_bH hpl_bLen.symm hb_SW le_rfl (by
           dsimp only [stepMemDelta]
           rw [hpl_fr, hfn_fr]
-          have := Nat.mul_le_mul_right SW hb_le_M; omega))
+          fits [Nat.mul_le_mul_right SW hb_le_M])
     dsimp only [part, s₁] at hbos_fr hbos_len hbos_holds hb_le_M
+    dsimp only [stepMemDelta] at hfit_fr
   · exact h1
-  · exact hfit_fr.of_le (by have := hrem_h.1; rw [← hrem_len] at this; omega)
-  · exact hfit_fr.of_le (by have := hrem_h.1; rw [← hrem_len] at this; omega)
+  · fits [hrem_h.1]
+  · fits [hrem_h.1]
   · rw [memScan_state]
-    exact hfit_fr.of_le (by dsimp only [stepMemDelta]; omega)
+    fits
   · exact h1
   · rw [memScan_state, hfn_fr]
-    exact hfit_fr.of_le (by dsimp only [stepMemDelta]; omega)
+    fits
   · rw [memScan_state]
     exact ⟨es.live, hlive_len.symm, hlive_h.mono_frontier hfn_pres⟩
-  · refine hB.of_le (le_trans ?_ hcapB)
-    calc d.scalar * d.dom ≤ max 1 d.dom * max 1 es.scalar := by
-          rw [hsc_eq, Nat.mul_comm]
-          exact Nat.mul_le_mul (le_max_right 1 d.dom) (le_max_right 1 es.scalar)
-      _ ≤ (max 1 d.dom * max 1 es.scalar) * (es.live.map capFactor).prod :=
-          Nat.le_mul_of_pos_right _
-            (List.one_le_prod_of_one_le (l := es.live.map capFactor) (by simp [one_le_capFactor]))
-      _ = max 1 d.dom * stateCap es := by unfold stateCap; ring
+  · have := List.one_le_prod_of_one_le (l := es.live.map capFactor) (by simp [one_le_capFactor])
+    unfold stateCap at hcapB
+    rw [hsc_eq]
+    fits [le_max_right 1 d.dom, le_max_right 1 es.scalar]
   · exact h1
   · rw [memScan_state]
     have hK_le : (bucket.flatMap FactorTable.scope).length ≤ M * SW :=
       (List.length_flatMap_le hb_SW).trans
         (Nat.mul_le_mul_right SW ((List.length_filter_le _ _).trans hM))
-    refine ⟨bucket, hpl_bLen.symm, hpl_bH, hfit_fr.of_le ?_⟩
+    refine ⟨bucket, hpl_bLen.symm, hpl_bH, ?_⟩
     rw [hpl_fr, hfn_fr]
-    dsimp only [stepMemDelta]
-    omega
+    fits
   · rw [memScan_state]
     have hbd := hbos_holds.1
     rw [← hbos_len] at hbd
@@ -391,21 +380,16 @@ theorem elimVarProg_realizes :
         hc (hpl_bLen.trans (List.length_eq_zero_iff.mpr (List.isEmpty_iff.mp hb)))
     have hj_le : (bucketJointScope bucket).length ≤ W := by
       simpa [stepStats, hx, hbk_ne, bucket] using hW
-    have hpow_le := Nat.pow_le_pow_right (le_max_left 1 d.dom)
-      (hbos_len.trans_le ((List.length_filter_le _ _).trans hj_le))
-    refine hfit_fr.of_le ?_
-    have hbmul := Nat.mul_le_mul_right SW hb_le_M
     rw [hpl_fr, hfn_fr] at hbos_fr
-    dsimp only [stepMemDelta]
-    omega
+    fits [Nat.pow_le_pow_right (le_max_left 1 d.dom)
+        (hbos_len.trans_le ((List.length_filter_le _ _).trans hj_le)),
+      Nat.mul_le_mul_right SW hb_le_M]
   · rw [memScan_state]
     exact ⟨bucket, B, SW, hpl_bLen.symm, hpl_bH.mono_frontier hbos_pres, hb_SW, hpowSW,
       (Nat.mul_le_mul_left _ (bucket_prod_le_stateCap d.x es)).trans hcapB, hB⟩
   · rw [memScan_state, hpl_rBuf, hfn_fr]
-    exact hfit_fr.of_le (by dsimp only [stepMemDelta]; omega)
+    fits
   · rw [memScan_state, hpl_rLen]
-    have hr_le : (es.live.filter fun f => decide (d.x ∉ f.scope)).length ≤ M :=
-      (List.length_filter_le _ _).trans hM
-    exact hfit_fr.of_le (by dsimp only [stepMemDelta]; omega)
+    fits [(List.length_filter_le (fun f => decide (d.x ∉ f.scope)) es.live).trans hM]
 
 end Cslib.Algorithms.WordRAM.VariableElimination

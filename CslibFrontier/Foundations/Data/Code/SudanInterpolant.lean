@@ -12,9 +12,10 @@ public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.LinearAlgebra.Matrix.ToLin
 
@@ -89,6 +90,8 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
   `Cslib.Code.Sudan.natDegree_minDegPoly_le`,
   `Cslib.Code.Sudan.minDegPoly_eq_zero_of_forall_eq_zero`: existence, correctness, least `Y`-degree,
   and zero handling for generic linear-constraint elimination.
+* `Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt`: a nonzero bivariate
+  polynomial under two separate degree cutoffs vanishing on a given finite set of points.
 * `Cslib.Code.Sudan.exists_isInterpolant`: interpolants exist when there are more than `n`
   monomials.
 * `Cslib.Code.Sudan.IsInterpolant.eval_eq_zero`, `Cslib.Code.Sudan.IsInterpolant.X_sub_C_dvd`,
@@ -214,12 +217,8 @@ theorem WeightedDegreeLE.natDegree_eval_le {d E : ℕ} {S : F[X][Y]} {P : F[X]}
   rcases eq_or_ne (S.coeff b) 0 with h0 | h0
   · simp [h0]
   have := hS _ b (leadingCoeff_ne_zero.2 h0)
-  calc (S.coeff b * P ^ b).natDegree ≤ (S.coeff b).natDegree + b * P.natDegree :=
-        Polynomial.natDegree_mul_le.trans (Nat.add_le_add_left natDegree_pow_le _)
-    _ ≤ (S.coeff b).natDegree + d * b := by
-        rw [mul_comm d]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_left b hP) _
-    _ ≤ E := this
+  nat_degree
+  nlinarith
 
 /-! ### Bivariate polynomials from coefficients -/
 
@@ -314,6 +313,23 @@ theorem monomialMatrix_dotProduct (entry : κ → ℕ × ℕ → F) (M : Finset 
   simp only [coeffsOf, Finset.coe_mem, dite_true, Subtype.coe_eta]
   ring
 
+private theorem exists_bivariateOf_eq_zero (M : Finset (ℕ × ℕ))
+    (entry : κ → ℕ × ℕ → F) (hn : Fintype.card κ < #M) :
+    ∃ c : ℕ × ℕ → F, bivariateOf M c ≠ 0 ∧ ∀ k, ∑ m ∈ M, c m * entry k m = 0 := by
+  classical
+  let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
+  obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt A.mulVecLin
+    (by rwa [Fintype.card_coe])
+  obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
+  let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
+  refine ⟨c', fun h => hcol₀ ?_, fun k => ?_⟩
+  · have := coeff_coeff_bivariateOf M c' (col₀ : ℕ × ℕ).1 (col₀ : ℕ × ℕ).2
+    rw [h] at this
+    simpa [c', col₀.property] using this.symm
+  · rw [← sum_attach]
+    have hrow := congrFun hc k
+    simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
+
 /-- **Existence of a nonzero bounded-weighted-degree solution.** Whenever `|κ| < #(monomials d D)`
 and the homogeneous linear functionals `L : κ → F[X][Y] → F` act on `bivariateOf` via
 `entry : κ → ℕ × ℕ → F`, there exists a nonzero polynomial `Q` of `(1, d)`-weighted degree at most
@@ -322,24 +338,35 @@ theorem exists_weightedDegreeLE_eq_zero (entry : κ → ℕ × ℕ → F) (L : �
     (hL : ∀ M c k, L k (bivariateOf M c) = ∑ m ∈ M, c m * entry k m)
     {d D : ℕ} (hn : Fintype.card κ < #(monomials d D)) :
     ∃ Q : F[X][Y], Q ≠ 0 ∧ WeightedDegreeLE d D Q ∧ ∀ k, L k Q = 0 := by
+  obtain ⟨c, hc, hzero⟩ := exists_bivariateOf_eq_zero (monomials d D) entry hn
+  exact ⟨bivariateOf _ c, hc, weightedDegreeLE_bivariateOf Subset.rfl c,
+    fun k => (hL _ c k).trans (hzero k)⟩
+
+/-- Fewer than `a * b` point constraints admit a nonzero vanishing polynomial with `X` degree
+below `a` and `Y` degree below `b`. Use the rectangular set of `a * b` monomials. -/
+theorem _root_.Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt
+    (points : Finset (F × F)) {a b : ℕ} (hcard : points.card < a * b) :
+    ∃ E : F[X][Y], E ≠ 0 ∧ (∀ j, (E.coeff j).degree < a) ∧ E.degree < b ∧
+      ∀ z ∈ points, E.evalEval z.1 z.2 = 0 := by
   classical
-  let M := monomials d D
-  let A : Matrix κ M F := Matrix.of fun k col => entry k (col : ℕ × ℕ)
-  have hker : LinearMap.ker A.mulVecLin ≠ ⊥ :=
-    LinearMap.ker_ne_bot_of_finrank_lt (by
-      rwa [Module.finrank_fintype_fun_eq_card, Module.finrank_fintype_fun_eq_card,
-        Fintype.card_coe])
-  obtain ⟨c, hc, hc0⟩ := (Submodule.ne_bot_iff _).1 hker
-  obtain ⟨col₀, hcol₀⟩ := Function.ne_iff.1 hc0
-  let c' : ℕ × ℕ → F := fun m' => if h : m' ∈ M then c ⟨m', h⟩ else 0
-  refine ⟨bivariateOf M c', fun h => hcol₀ ?_, weightedDegreeLE_bivariateOf Subset.rfl c',
-    fun k => ?_⟩
-  · have := coeff_coeff_bivariateOf M c' (col₀ : ℕ × ℕ).1 (col₀ : ℕ × ℕ).2
-    rw [h] at this
-    simpa [c', col₀.property] using this.symm
-  · rw [hL, ← sum_attach]
-    have hrow := congrFun (LinearMap.mem_ker.1 hc) k
-    simpa [A, c', Matrix.mulVec, dotProduct, mul_comm] using hrow
+  let M := range a ×ˢ range b
+  obtain ⟨c, hc, hzero⟩ := exists_bivariateOf_eq_zero M
+    (fun z : points => fun m => z.val.1 ^ m.1 * z.val.2 ^ m.2)
+    (by simpa only [Fintype.card_coe, M, card_product, card_range] using hcard)
+  refine ⟨bivariateOf M c, hc, ?_, ?_, ?_⟩
+  · intro j
+    apply (degree_lt_iff_coeff_zero _ a).2
+    intro i hi
+    rw [coeff_coeff_bivariateOf, ite_eq_right]
+    exact fun hm => (mem_range.1 (mem_product.1 hm).1).not_ge hi
+  · apply (degree_lt_iff_coeff_zero _ b).2
+    intro j hj
+    ext i
+    rw [coeff_zero, coeff_coeff_bivariateOf, ite_eq_right]
+    exact fun hm => (mem_range.1 (mem_product.1 hm).2).not_ge hj
+  · intro z hz
+    rw [evalEval_bivariateOf]
+    simpa only [mul_assoc] using hzero ⟨z, hz⟩
 
 variable [DecidableEq F]
 
@@ -578,9 +605,8 @@ theorem IsInterpolant.eval_eq_zero (hα : Function.Injective α) (hQ : IsInterpo
   let agree : Finset ι := {i | P.eval (α i) = w i}
   refine eq_zero_of_degree_lt_of_eval_finset_eq_zero (agree.image α) ?_ fun x hx => ?_
   · rw [card_image_of_injective _ hα]
-    exact (degree_le_natDegree.trans
-      (Nat.cast_le.2 (hQ.weightedDegree_le.natDegree_eval_le hP))).trans_lt
-      (by exact_mod_cast hagree)
+    have _ := hQ.weightedDegree_le.natDegree_eval_le hP
+    nat_degree
   · obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
     rw [eval_eval_eq_evalEval, (mem_filter.1 hi).2, hQ.evalEval_eq_zero]
 

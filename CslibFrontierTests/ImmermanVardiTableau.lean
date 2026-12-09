@@ -4,7 +4,7 @@ import CslibFrontier.Tactic.FOOperator
 /-! Behavioral regression clients for native positive tableaux and uniform LFP synthesis. -/
 
 open FirstOrder Language Turing Turing.MultiTapeTM
-open Cslib.Logic.FO Cslib.Complexity.ImmermanVardi.Tableau
+open Cslib.Logic Cslib.Logic.FO Cslib.Complexity.ImmermanVardi.Tableau
 
 local instance {M : Type} : Language.empty.Structure M := Language.emptyStructure
 
@@ -50,7 +50,7 @@ local instance (i : LargeSize) : Fact (2 ≤ i.val) := ⟨by have := i.property;
 -- A single checked sentence works simultaneously in every sufficiently large domain.
 example (b : Bool) :
     ∃ φ : LFP.Formula (Ordered.language Language.empty) [] Empty,
-      ∀ i : LargeSize, φ.Realize (M := Fin i.val) Operator.RelEnv.empty
+      ∀ i : LargeSize, φ.Realize (M := Fin i.val) ScopedEnv.empty
         (fun e => nomatch e) ↔ b = true := by
   obtain ⟨φ, hφ⟩ := exists_acceptance_sentence (size := fun i : LargeSize => i.val)
     (answer b) (fun _ => []) emptyInputFormula
@@ -68,6 +68,6 @@ example (b : Bool) :
 -- Finite transition-table choices synthesize without enumerating a model's domain.
 example : Operator.PolarityDefinable (L := Language.empty) LFP.policy
     (Γ := []) (fun r => nomatch r) true (fun i : LargeSize => Fin i.val)
-    (fun _ => LFP.interpretation) (fun _ => Operator.RelEnv.empty)
+    (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
     (fun _ (v : Bool → _) => ∃ q : Fin 3, q = 1 ∧ v false = v true) := by
   fo_definable

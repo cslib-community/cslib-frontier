@@ -48,7 +48,7 @@ private theorem next_emitMove (u b : Bool) (input : List Bool) :
 /-- Every list of one move halts. -/
 private theorem runsInTime_emitMove (u : Bool) (input : List Bool) :
     (emitMove u).toPTM.toNTM.RunsInTime input 1 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine (emitMove u).toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact (next_emitMove u b input).1
 
@@ -119,7 +119,7 @@ private theorem next_writeEmit (b : Bool) (input : List Bool) :
 /-- The machine decides `Set.univ` within one step. -/
 private theorem decidesInTime_writeEmit :
     writeEmit.DecidesInTime encBits Set.univ fun _ => 1 := fun a => by
-  refine ⟨MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_, iff_of_true trivial
+  refine ⟨writeEmit.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_, iff_of_true trivial
     ⟨1, (writeEmit.acceptsWithin_succ_of_existential (q := ()) rfl rfl).mpr
       ⟨true, (next_writeEmit true a).1, (next_writeEmit true a).2⟩⟩⟩
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
@@ -228,10 +228,11 @@ example (s : List Bool → ℕ) (A : Set (List Bool)) :
     ¬(loopOrAccept true).DecidesInSpace encBits A s := by
   rintro ⟨-, h⟩
   obtain ⟨t, ht⟩ := h []
-  have := MultiTapeATM.runsInTime_iff_stepCoins.mp ht (List.replicate t false)
-    (List.length_replicate ..)
-  rw [state_stepCoins_false] at this
-  exact Option.some_ne_none _ this
+  have hhalt : ((loopOrAccept true).toPTM.stepCoins (List.replicate t false)
+      ((loopOrAccept true).toPTM.toNTM.initCfg (encBits []))).state = none :=
+    (loopOrAccept true).toPTM.halted_stepCoins ht (List.length_replicate ..).ge
+  rw [state_stepCoins_false] at hhalt
+  exact Option.some_ne_none _ hhalt
 
 /-- The recognizer theorems apply to machines with infinite branches. -/
 example : (∅ : Set (List Bool)) ∈ P encBits ∧ (Set.univ : Set (List Bool)) ∈ EXP encBits :=
@@ -243,7 +244,7 @@ example : (∅ : Set (List Bool)) ∈ P encBits ∧ (Set.univ : Set (List Bool))
 never marked. -/
 example (input : List Bool) :
     (loopOrAccept true).boundedAccepts input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) = false := by
+      (MultiTapeNTM.viewCountBound 0 Unit input.length 0) = false := by
   rw [← Bool.not_eq_true, MultiTapeATM.boundedAccepts_iff
     (MultiTapeNTM.runsInSpace_zero_tapes _ _ _) le_rfl]
   exact not_accepts_loop input
@@ -251,7 +252,7 @@ example (input : List Bool) :
 /-- Marking the views of the existential machine accepts. -/
 example (input : List Bool) :
     (loopOrAccept false).boundedAccepts input
-      (2 ^ (2 * MultiTapeNTM.coreLengthBound 0 Unit input.length 0 + 1)) = true :=
+      (MultiTapeNTM.viewCountBound 0 Unit input.length 0) = true :=
   (MultiTapeATM.boundedAccepts_iff (MultiTapeNTM.runsInSpace_zero_tapes _ _ _) le_rfl).mpr
     (accepts_loop input)
 

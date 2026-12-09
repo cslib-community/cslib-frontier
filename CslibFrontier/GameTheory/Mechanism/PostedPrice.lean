@@ -875,10 +875,7 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
   -- Almost-everywhere positivity and non-tie condition (`NullSingletonClass`).
   have hae_ne : ∀ (i : ι) (c : ℝ), ∀ᵐ v ∂Measure.pi μ, v i ≠ c := fun i c => by
     have := (hμ i).nullSingletonClass
-    have hz : ∀ᵐ z ∂(μ i), z ≠ c := by
-      rw [ae_iff]
-      simpa only [Classical.not_not, Set.ofPred_eq_eq_singleton] using measure_singleton c
-    exact (Measure.quasiMeasurePreserving_eval μ i).ae hz
+    exact (Measure.quasiMeasurePreserving_eval μ i).ae ((μ i).ae_ne c)
   have hae_pos_ne : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i ∧ v i ≠ p i := by
     filter_upwards [ae_nonneg hμ, ae_all_iff.mpr fun i => hae_ne i 0,
       ae_all_iff.mpr fun i => hae_ne i (p i)] with v hv0 hne0 hnep i
@@ -911,10 +908,10 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
       (Measurable.forall fun j => Measurable.imp measurable_const
         (measurableSet_lt (measurable_pi_apply j) measurable_const).mem).setOf
       measurable_const measurable_const
-  have hint_prior : ∀ i, Integrable (priorReject i) (Measure.pi μ) := fun i =>
-    Integrable.of_bound (hm_prior i).aestronglyMeasurable 1 (ae_of_all _ fun v => by
-      dsimp only [priorReject]
-      split_ifs <;> norm_num)
+  have priorReject_norm_le_one (i : ι) : ∀ᵐ v ∂Measure.pi μ, ‖priorReject i v‖ ≤ 1 :=
+    ae_of_all _ fun v => by dsimp only [priorReject]; split_ifs <;> norm_num
+  have hint_prior (i : ι) : Integrable (priorReject i) (Measure.pi μ) :=
+    Integrable.of_bound (hm_prior i).aestronglyMeasurable 1 (priorReject_norm_le_one i)
   have hint_alloc_sum : Integrable (fun v => ∑ i, (postedPrice p).allocation v i)
       (Measure.pi μ) :=
     integrable_finsetSum _ fun i _ =>
@@ -930,16 +927,8 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
   have hint_excess_pi : ∀ i, Integrable (fun v : ι → ℝ => excess i (v i)) (Measure.pi μ) :=
     fun i => integrable_comp_eval
       ((((hμ i).integrable_virtualValue).sub (integrable_const t)).sup (integrable_zero _ _ _))
-  have hint_prod : ∀ i, Integrable (fun v => priorReject i v * excess i (v i)) (Measure.pi μ) := by
-    intro i
-    refine Integrable.mono' (hint_excess_pi i)
-      ((hm_prior i).mul ((hm_excess i).comp (measurable_pi_apply i))).aestronglyMeasurable
-      (ae_of_all _ fun v => ?_)
-    have hex0 : 0 ≤ excess i (v i) := le_max_right _ _
-    have hpr_abs : |priorReject i v| ≤ 1 := by
-      dsimp only [priorReject]; split_ifs <;> norm_num
-    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hex0]
-    exact mul_le_of_le_one_left hex0 hpr_abs
+  have hint_prod (i : ι) : Integrable (fun v => priorReject i v * excess i (v i)) (Measure.pi μ) :=
+    (hint_excess_pi i).bdd_mul (hm_prior i).aestronglyMeasurable (priorReject_norm_le_one i)
   -- Factor each `∫ priorReject i v * excess i (v i)` by coordinate independence!
   have hfactor : ∀ i,
       ∫ v, priorReject i v * excess i (v i) ∂Measure.pi μ =
@@ -972,11 +961,9 @@ theorem integral_sum_payment_le_two_mul_virtualPostedPrices [LinearOrder ι]
             (integrable_finsetSum _ fun i _ => hint_excess_pi i),
             integral_const, probReal_univ, one_smul,
             integral_finsetSum _ fun i _ => hint_excess_pi i]
-      _ = t + ∑ i, ∫ z, excess i z ∂μ i := by
-          congr 1
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [integral_apply_eval_eq_integral_integral μ (Φ := fun _ z => excess i z)
-            (fun _ _ => rfl) (hint_excess_pi i), integral_const, probReal_univ, one_smul]
+      _ = t + ∑ i, ∫ z, excess i z ∂μ i :=
+          congrArg (t + ·) (Finset.sum_congr rfl fun i _ =>
+            integral_comp_eval (hm_excess i).aestronglyMeasurable)
   -- Combine lower and upper bounds at `t = E_opt / 2`!
   let R := ∫ v, allReject v ∂Measure.pi μ
   have hR0 : 0 ≤ R := integral_nonneg hall_nonneg

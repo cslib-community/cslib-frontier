@@ -75,7 +75,8 @@ example :
 two 3-bit wire numbers, its AND bit and two 4-bit ciphertexts, and the XOR gate's two wire numbers
 and its AND bit, with no ciphertext. -/
 example : garbled.fn.length = 31 + (3 + 3 + 1 + 4 + 4) + (3 + 3 + 1) := by
-  simp only [garbled, HalfGates.scheme, HalfGates.fnWord]
+  simp only [garbled, HalfGates.scheme, GateGadget.WordGadget.scheme,
+    GateGadget.WordGadget.fnWord]
   decide
 
 /-- Garbling, encoding, evaluating and decoding computes `x₀ ⊕ (x₀ ∧ x₁)` on every input. `Ev`
@@ -86,7 +87,8 @@ example : ∀ x₀ x₁ : Bool,
       ((HalfGates.scheme toyHash).evalGarbled garbled.fn
         ((HalfGates.scheme toyHash).encode garbled.encInfo [x₀, x₁])) =
       some [xor x₀ (x₀ && x₁)] := by
-  simp only [garbled, HalfGates.scheme, HalfGates.fnWord, HalfGates.evalWord,
+  simp only [garbled, HalfGates.scheme, GateGadget.WordGadget.scheme,
+    GateGadget.WordGadget.fnWord, GateGadget.WordGadget.evalWord,
     PointPermute.fnDecoder.decode_enc]
   decide
 
@@ -136,13 +138,15 @@ def simView : PrvView := HalfGates.simViewWord toyHash 2 [true] circuit simCoins
 
 /-- The simulated garbled function has the layout of the real one: 53 bits. -/
 example : simView.fn.length = garbled.fn.length := by
-  simp only [simView, HalfGates.simViewWord, garbled, HalfGates.scheme, HalfGates.fnWord]
+  simp only [simView, HalfGates.simViewWord, garbled, HalfGates.scheme,
+    GateGadget.WordGadget.scheme, GateGadget.WordGadget.fnWord]
   decide
 
 /-- The simulated view decodes to the output it was given, by computation. -/
 example : PointPermute.decodeWord simView.decInfo
     (HalfGates.evalWord toyHash simView.fn simView.input) = some [true] := by
-  simp only [simView, HalfGates.simViewWord, HalfGates.evalWord, PointPermute.fnDecoder.decode_enc]
+  simp only [simView, HalfGates.simViewWord, HalfGates.evalWord, GateGadget.WordGadget.evalWord,
+    PointPermute.fnDecoder.decode_enc]
   decide
 
 /-! ### The privacy reduction -/
@@ -160,14 +164,14 @@ open Turing.MultiTapeTM in
 /-- The adversary is uniform strict PPT: its choice is a constant, and its guess reads one bit of
 the encoded view. -/
 theorem adversary_isPPT : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit)
-    (encOption encPrvView) encBool encUnit adversary where
+    (encSilentOption encPrvView) encBool encUnit adversary where
   choose := (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
     (encOut := encProd (encQuery XorAndCircuit encXorAndCircuit) encUnit) (query, ())).isPPTOn
   guess := by
     have hview := (ComputableInPolyTime.optionGetD encPrvView).comp
-      ((ComputableInPolyTime.snd encUnary (encProd encUnit (encOption encPrvView))).snd'.prod
+      ((ComputableInPolyTime.snd encUnary (encProd encUnit (encSilentOption encPrvView))).snd'.prod
         (ComputableInPolyTime.const (encIn := encProd encUnary (encProd encUnit
-          (encOption encPrvView))) (encOut := encPrvView) ⟨[], [], []⟩))
+          (encSilentOption encPrvView))) (encOut := encPrvView) ⟨[], [], []⟩))
     exact (ComputableInPolyTime.bitsGetDWithInput (encPrvView_decInfo_polyTime hview)
       (ComputableInPolyTime.const 0) false).isPPTOn
 

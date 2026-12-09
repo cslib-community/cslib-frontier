@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import Mathlib.Data.List.GetD
 
 /-!
@@ -26,9 +27,11 @@ instance, the positions it queries, and its verdict on the instance, the random 
 bits read. It is nonadaptive, as in Arora and Barak: the positions depend on the instance and the
 random string, not on the bits read. A proof is a finite string, and a position past its end reads
 as `false`. The verifier is polynomial-time (`PCPVerifier.PolyTime`) when all three functions are
-computable in polynomial time, the numbers in binary. Time is measured in the length of the whole
-input of each function, which includes the random string; when `r` is bounded by a polynomial, as
-for all the usual classes, this is time polynomial in the length of the encoded instance.
+computable in polynomial time, with the number of random bits in unary and queried positions in
+binary. Encoding the coin count in unary enforces that a polynomial-time verifier can toss at most
+`poly(|enc a|)` coins even when `r` is superpolynomial, so `queries` and `verdict` (whose time is
+measured in the length of `(a, ρ)` and the bits read) always run in time polynomial in the length
+of the encoded instance.
 
 `PCP r q enc` follows Arora and Barak in allowing constant factors: a problem is in it when, for
 some constants `c` and `d`, a polynomial-time verifier uses at most `c * r n` random bits and at
@@ -93,15 +96,22 @@ def accepts (V : PCPVerifier α) (a : α) (π ρ : List Bool) : Bool :=
   V.verdict ((a, ρ), answers π (V.queries (a, ρ)))
 
 /-- A verifier is polynomial-time, with respect to the encoding `enc` of instances, when its
-number of random bits, its queries and its verdict are computable in polynomial time, the numbers
-in binary. -/
+number of random bits (in unary), its queried positions (in binary) and its verdict are computable
+in polynomial time. Measuring `coins` in unary ensures `V.coins a ≤ poly(|enc a|)`, so the combined
+input `(a, ρ)` to `queries` and `verdict` has length polynomial in `|enc a|`. -/
 structure PolyTime (enc : α ↪ List Bool) (V : PCPVerifier α) : Prop where
-  /-- The number of random bits is computable in polynomial time, in binary. -/
-  coins : ComputableInPolyTime V.coins enc encNat
+  /-- The number of random bits is computable in polynomial time, in unary. -/
+  coins : ComputableInPolyTime V.coins enc encUnary
   /-- The queried positions are computable in polynomial time, in binary. -/
   queries : ComputableInPolyTime V.queries (encProd enc encBits) (encList encNat)
   /-- The verdict is computable in polynomial time. -/
   verdict : ComputableInPolyTime V.verdict (encProd (encProd enc encBits) encBits) encBool
+
+/-- Every polynomial-time PCP verifier uses at most polynomially many random bits in the encoded
+instance length, regardless of the external randomness parameter `r`. -/
+theorem PolyTime.exists_coins_le_poly {enc : α ↪ List Bool} {V : PCPVerifier α}
+    (hV : V.PolyTime enc) : ∃ c d : ℕ, ∀ a, V.coins a ≤ c * ((enc a).length + 1) ^ d := by
+  simpa only [encUnary_apply, List.length_replicate] using hV.coins.polyBounded_length.exists_le
 
 end PCPVerifier
 

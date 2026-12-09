@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Data.List.OfFn
+public import Mathlib.Data.Finset.Sort
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -17,6 +18,8 @@ import Mathlib.Algebra.BigOperators.Fin
 Executable exclusive-or folding agrees with addition in the Boolean ring and with the existing
 finite-tuple `Cslib.parityOn`. The empty word has parity zero. These bridges let list-based
 programs reuse the finite-coordinate parity API without changing the mathematical relation.
+`foldl_xor_sort_eq_sum` does the same for an exclusive-or fold over the sorted elements of a
+finite set of names.
 -/
 
 public section
@@ -45,5 +48,12 @@ theorem wordParity_ofFn {n : ℕ} (x : Fin n → Bool) :
   | succ n ih =>
     rw [List.ofFn_succ, wordParity_cons, ih]
     simp only [parityOn_eq_sum, Fin.sum_univ_succ, Bool.add_eq_xor]
+
+/-- The exclusive or of `g` over the sorted elements of `T` is the sum of `g` over `T`. -/
+theorem foldl_xor_sort_eq_sum (g : ℕ → Bool) (T : Finset ℕ) :
+    (T.sort (· ≤ ·)).foldl (fun acc y => acc ^^ g y) false = ∑ y ∈ T, g y := by
+  change (T.sort (· ≤ ·)).foldl (fun acc y => acc + g y) 0 = ∑ y ∈ T, g y
+  rw [← List.foldl_map, ← List.sum_eq_foldl, ← List.sum_toFinset _ (Finset.sort_nodup _ _),
+    Finset.sort_toFinset]
 
 end Cslib.BitString

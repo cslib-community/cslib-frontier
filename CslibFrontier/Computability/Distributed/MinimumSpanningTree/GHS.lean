@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Cslib.Foundations.Semantics.LTS.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -478,12 +480,8 @@ inductive FragAction (V : Type*) where
 /-- Executable multi-step trace runner for `fragStep?`. -/
 @[expose] def runFragTrace? {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
     [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W) :
-    FragState V → List (FragAction V) → Option (FragState V)
-  | s, [] => some s
-  | s, a :: as =>
-    match fragStep? G w s a with
-    | none => none
-    | some s' => runFragTrace? G w s' as
+    FragState V → List (FragAction V) → Option (FragState V) :=
+  fun s as => as.foldlM (fragStep? G w) s
 
 /-- Labelled transition system of the event-driven fragment-phase GHS protocol. -/
 @[expose] def fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
@@ -500,25 +498,8 @@ instance deterministic_fragLTS {V W : Type*} [Fintype V] [DecidableEq V] (G : Si
 theorem runFragTrace?_eq_some_iff_mTr {V W : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W)
     (s : FragState V) (as : List (FragAction V)) (s' : FragState V) :
-    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' := by
-  induction as generalizing s with
-  | nil =>
-    simp only [runFragTrace?, Option.some.injEq, Cslib.LTS.MTr.nil_iff]
-  | cons a as ih =>
-    simp only [runFragTrace?, Cslib.LTS.MTr.cons_iff]
-    cases h : fragStep? G w s a with
-    | none =>
-      simp only [reduceCtorEq, false_iff]
-      rintro ⟨s₁, htr, _⟩
-      cases h.symm.trans htr
-    | some s₁ =>
-      rw [ih s₁]
-      constructor
-      · intro hmtr
-        exact ⟨s₁, h, hmtr⟩
-      · rintro ⟨s₂, htr, hmtr⟩
-        have heq : s₁ = s₂ := Option.some.inj (h.symm.trans htr)
-        exact heq ▸ hmtr
+    runFragTrace? G w s as = some s' ↔ (fragLTS G w).MTr s as s' :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr (fragStep? G w) s s' as
 
 /-- Reachability from `initFragState V` in `fragLTS G w`. -/
 @[expose] def FragReachable {V W : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V)
@@ -653,13 +634,9 @@ private theorem two_le_card_of_searching {V W : Type*} [Fintype V] [DecidableEq 
     {G : SimpleGraph V} [DecidableRel G.Adj] [LinearOrder W] {w : Sym2 V → W} {s : FragState V}
     (hinv : FragInv G w s) {F : Fragment V} (hF : F ∈ s.fragments) (hph : F.phase = .searching) :
     2 ≤ Fintype.card V := by
-  have hlev1 : 1 ≤ F.level := hinv.searching_level_pos F hF hph
-  have hp := hinv.two_pow_level_le F hF
-  have hc := Finset.card_le_univ F.verts
-  have h2l : 2 ≤ 2 ^ F.level := by
-    calc 2 = 2 ^ 1 := rfl
-      _ ≤ 2 ^ F.level := Nat.pow_le_pow_right (by decide) hlev1
-  omega
+  have h2l : 2 ≤ 2 ^ F.level :=
+    Nat.pow_le_pow_right (by decide : 1 ≤ 2) (hinv.searching_level_pos F hF hph)
+  finset_card [hinv.two_pow_level_le F hF]
 
 private theorem fragInv_init (V : Type*) {W : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] [LinearOrder W] (w : Sym2 V → W) :
@@ -790,10 +767,7 @@ private theorem combine_edge_facts {V W : Type*} [Fintype V] [DecidableEq V] {G 
     have hc₁ := hinv.frag_branch_card F₁ h₁
     have hc₂ := hinv.frag_branch_card F₂ h₂
     simp only [Finset.filter_insert, he_both, ↓reduceIte]
-    rw [Finset.card_insert_of_notMem fun hm => he_not_branch (Finset.mem_of_mem_filter e hm),
-      hsplit, Finset.card_union_of_disjoint hdisj_filt, hverts,
-      Finset.card_union_of_disjoint hdisj₁₂]
-    omega
+    finset_card
   · have hF_in : F ∈ s.fragments := Finset.mem_of_mem_erase (Finset.mem_of_mem_erase hF_rest)
     simp only [Finset.filter_insert, not_both_single F hF_in, Bool.false_eq_true, ↓reduceIte]
     exact hinv.frag_branch_card F hF_in
@@ -1173,12 +1147,8 @@ private theorem fragInv_step_completeSearch {V W : Type*} [Fintype V] [Decidable
     have hpF := hinv.two_pow_level_le F hF
     have hpFt' : 2 ^ F.level ≤ Ft.verts.card :=
       (Nat.pow_le_pow_right (by decide) hF_le_Ft).trans (hinv.two_pow_level_le Ft hFt)
-    have hsum_le : F.verts.card + Ft.verts.card ≤ Fintype.card V := by
-      rw [← Finset.card_union_of_disjoint hdisj_FFt]
-      exact Finset.card_le_univ _
-    have hpow_succ : 2 ^ (F.level + 1) ≤ Fintype.card V := by
-      rw [Nat.pow_succ]; omega
-    have hle_succ := Nat.le_log_of_pow_le (by decide) hpow_succ
+    have hle_succ := Nat.le_log_of_pow_le (by decide)
+      (show 2 ^ (F.level + 1) ≤ Fintype.card V by rw [Nat.pow_succ]; finset_card)
     omega
   refine fragInv_setFound hinv hF hFt hmoe hu₀ hv₀ hv₀_Ft he_eq hF_le_Ft fun _ => ?_
   -- `Test + Accept ≤ 2|F|`, `Report = |F|`, `Change-root + Connect ≤ |F|`, totaling `≤ 4|F|`.
@@ -1811,12 +1781,10 @@ private theorem stepMeasure_replace_phase {V W : Type*} [Fintype V] [DecidableEq
     let s' : FragState V := { s with fragments := insert F' (s.fragments.erase F), msgs := msgs' }
     stepMeasure G s' < stepMeasure G s ∧ s'.fragments.card = s.fragments.card := by
   obtain ⟨hnotMem, _⟩ := replace_phase_partition hinv hF hverts hlevel
-  have hcard_er := Finset.card_erase_add_one hF
-  have hcard_ins := Finset.card_insert_of_notMem hnotMem
   have hsum_er := Finset.sum_erase_add s.fragments (fun G₀ => phaseRank G₀.phase) hF
   have hsum_ins := Finset.sum_insert hnotMem (f := fun G₀ => phaseRank G₀.phase)
   dsimp only [stepMeasure]
-  omega
+  finset_card
 
 private theorem stepMeasure_combine {V W : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] [LinearOrder W] {w : Sym2 V → W}
@@ -1832,18 +1800,10 @@ private theorem stepMeasure_combine {V W : Type*} [Fintype V] [DecidableEq V]
         msgs := msgs' }
     stepMeasure G s' < stepMeasure G s ∧ s'.fragments.card + 1 = s.fragments.card := by
   obtain ⟨hnotMem, _⟩ := combine_partition hinv h₁ h₂ hverts
-  have h₂_er : F₂ ∈ s.fragments.erase F₁ := Finset.mem_erase.mpr ⟨hne.symm, h₂⟩
-  have hc1 := Finset.card_erase_add_one h₁
-  have hc2 := Finset.card_erase_add_one h₂_er
-  have hc3 := Finset.card_insert_of_notMem hnotMem
   have hsum_er2 := sum_erase2 h₁ h₂ hne (fun G₀ => phaseRank G₀.phase)
   have hsum_ins := Finset.sum_insert hnotMem (f := fun G₀ => phaseRank G₀.phase)
-  have hsdiff_le : (G.edgeFinset \ (insert e s.branchEdges ∪ s.rejectedEdges)).card ≤
-      (G.edgeFinset \ (s.branchEdges ∪ s.rejectedEdges)).card :=
-    Finset.card_le_card (Finset.sdiff_subset_sdiff (Finset.Subset.refl _)
-      (Finset.union_subset_union_left (Finset.subset_insert _ _)))
   dsimp only [stepMeasure]
-  omega
+  finset_card
 
 private theorem stepMeasure_lt_of_step {V W : Type*} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] [LinearOrder W] {w : Sym2 V → W}
@@ -1865,13 +1825,7 @@ private theorem stepMeasure_lt_of_step {V W : Type*} [Fintype V] [DecidableEq V]
   | rejectChord F e dual =>
     obtain ⟨⟨_, _, he_fin, _, hbasic⟩, rfl⟩ := of_ite_eq_some htr
     obtain ⟨he_not_br, he_not_rej⟩ := notMem_of_edgeState_eq_basic hbasic
-    have hcard_sd : (G.edgeFinset \ (s.branchEdges ∪ insert e s.rejectedEdges)).card + 1 =
-        (G.edgeFinset \ (s.branchEdges ∪ s.rejectedEdges)).card := by
-      rw [Finset.union_insert, Finset.sdiff_insert, Finset.card_erase_add_one
-        (Finset.mem_sdiff.mpr ⟨he_fin, Finset.notMem_union.mpr ⟨he_not_br, he_not_rej⟩⟩)]
-    refine ⟨?_, rfl⟩
-    dsimp only [stepMeasure]
-    omega
+    exact ⟨by dsimp only [stepMeasure]; finset_card, rfl⟩
   | completeSearch F e =>
     obtain ⟨hg, rfl⟩ := of_ite_eq_some htr
     have hrank : phaseRank (FragPhase.found e) < phaseRank F.phase := by

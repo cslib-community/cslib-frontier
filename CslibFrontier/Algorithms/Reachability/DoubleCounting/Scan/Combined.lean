@@ -12,10 +12,9 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Combined parameter and ID input
@@ -207,9 +206,7 @@ private theorem reader_length_le (p : Parameters) (bits : List Bool) :
       List.take_length (l := bits) ▸ feed_run p.dimension bits bits.length le_rfl]
     have := length_run_le p.dimension bits bits.length
     have : p.dimension.size ≤ (encParameters p).length := by
-      simp only [encParameters_apply, encParametersFields, length_encProd,
-        encNat_apply, ← Nat.size_eq_bits_len]
-      omega
+      enc_len [encParameters_apply, encParametersFields, encNat_apply, ← Nat.size_eq_bits_len]
     have := Nat.log2_le_self p.dimension.size
     omega
 
@@ -223,17 +220,13 @@ theorem prefix_length_le (x : Input) (j : ℕ) :
     change (encState (start x).reader).length ≤ _ at hr
     have hk := (length_encNat_le_self
       ((delimit (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
-    simp only [length_delimit] at hk
-    simp only [encContext_apply, encContextFields, length_encProd, length_delimit]
-    omega
+    enc_len [encContext_apply, encContextFields] at hk ⊢
   · have hr := reader_length_le x.parameters
       (x.choices.take (j - (delimit (encParameters x.parameters)).length))
     change (encState ((x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
       feed (start x).reader)).length ≤ _ at hr
-    simp only [encContext_apply, encContextFields, length_encProd]
     have hz : (encNat 0).length = 0 := rfl
-    rw [hz]
-    omega
+    enc_len [encContext_apply, encContextFields, hz] at hr ⊢
 
 private theorem parameters_inSpace : ComputableInSpace Input.parameters encInput encParameters
     (fun x => (encParameters x.parameters).length) :=
@@ -244,80 +237,65 @@ private theorem parameters_inSpace : ComputableInSpace Input.parameters encInput
 not charge or retain the choice suffix. -/
 theorem start_inSpace : ComputableInSpace start encInput encContext
     (fun x => (encParameters x.parameters).length) := by
-  have hp := parameters_inSpace
-  have hn := budget_comp_linear natSize (encParameters_dimension_budget hp)
-  have hw := budget_comp_linear natSize (encParameters_width_budget hp)
-  have hone : ComputableInSpace (fun _ : Input => 1) encInput encNat
-      (fun x => (encParameters x.parameters).length) :=
-    budget_const 1
-  have hlen := budget_natAdd (budget_natAdd (budget_natAdd hn hn) hone) hw
-  have hoff := budget_natAdd (budget_natAdd hlen hlen) hone
-  have hprep := budget_comp_linear prepare_inSpace hp
-  have hload := budget_optionGetD (encB := encState) rejected hprep
-  exact (encContext_mk_budget hoff hload).of_enc_eq fun x => by
+  have := parameters_inSpace
+  have := prepare_inSpace
+  refine (by space : ComputableInSpace (fun x : Input =>
+      Context.mk (2 * (2 * x.parameters.dimension.size + 1 + x.parameters.width.size) + 1)
+        ((prepare x.parameters).getD rejected))
+      encInput encContext fun x => (encParameters x.parameters).length).of_enc_eq fun x => by
     apply congrArg encContext
     simp only [start]
     congr 1
-    simp only [encParameters_apply, encParametersFields, length_encProd,
-      encNat_apply, ← Nat.size_eq_bits_len]
-    omega
+    enc_len [encParameters_apply, encParametersFields, encNat_apply, ← Nat.size_eq_bits_len]
 
 private theorem feed_inSpace : ComputableInSpace (fun p : State × Bool => feed p.1 p.2)
     (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
-  have hs := fst encState encBool
-  have hb := snd encState encBool
-  exact budget_ite (budget_comp_linear (halted_inSpace 0) hs) hs
-    (budget_comp_linear (next_inSpace 0) (budget_prod hs (budget_optionSome hb)))
+  have := halted_inSpace 0
+  have := next_inSpace 0
+  space [feed]
 
 /-- Native header skipping and bit delivery reuse the certified reader step. -/
 theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encContext
     (fun p => (encProd encContext encBool p).length) := by
-  have hc := fst encContext encBool
-  have hk := encContext_skip_budget hc
-  have hr := encContext_reader_budget hc
-  exact (encContext_mk_budget (budget_natPred hk)
-    (budget_ite (budget_natIsZero hk)
-      (budget_comp_linear feed_inSpace (budget_prod hr (snd encContext encBool))) hr)).of_enc_eq
-    fun (⟨k, _⟩, _) => by cases k <;> simp [step]
+  have := feed_inSpace
+  refine (by space : ComputableInSpace (fun p : Context × Bool =>
+      Context.mk (p.1.skip - 1) (if p.1.skip = 0 then feed p.1.reader p.2 else p.1.reader))
+      (encProd encContext encBool) encContext
+      fun p => (encProd encContext encBool p).length).of_enc_eq fun (⟨k, _⟩, _) => by
+    cases k <;> simp [step]
 
 /-- Native completion checks account for truncated IDs and retained reader context. -/
-theorem finish_inSpace : ComputableInSpace finish encContext (encOption encNat)
+theorem finish_inSpace : ComputableInSpace finish encContext (encSilentOption encNat)
     (fun s => (encContext s).length) := by
-  have hid := of_inO
-    (ComputableInO.of_eq (encIn := encContext) (encMid := encContext) fun _ => rfl)
-  have hr := encContext_reader_budget hid
-  exact (budget_ite (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-      (budget_prod (budget_natIsZero (encContext_skip_budget hid))
-        (budget_natEq (encState_cursor_budget hr) (encState_width_budget hr))))
-    (budget_comp_linear result_inSpace hr) (budget_const none)).of_enc_eq fun s => by
-      simp [finish, Bool.and_eq_true]
+  have := result_inSpace
+  space [finish]
 
 /-- One actual native machine performs prefix dispatch, parameter preparation and streaming
 ID decoding. Its workspace is uniform in runtime parameters and independent of suffix length.
 This deterministic supplied-word interface makes no nondeterministic occurrence claim. -/
-theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOption encNat) time
+theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encSilentOption encNat) time
     (fun x => c * ((encParameters x.parameters).length + 1)) := by
-  obtain ⟨TI, cI, hI, _⟩ := Internal.NormalForm.space start_inSpace
-  obtain ⟨TN, cN, hN, _⟩ := Internal.NormalForm.space step_inSpace
-  obtain ⟨TF, cF, hF, _⟩ := Internal.NormalForm.space finish_inSpace
+  obtain ⟨TI, cI, hI, _⟩ := start_inSpace.exists_inO
+  obtain ⟨TN, cN, hN, _⟩ := step_inSpace.exists_inO
+  obtain ⟨TF, cF, hF, _⟩ := finish_inSpace.exists_inO
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd encContext encBool) (encOut := encBits) ([] : List Bool)
   let B : Input → ℕ := fun x => 12 * ((encParameters x.parameters).length + 1)
   let R : Input → ℕ → ℕ := fun x j =>
     cN * (TN (streamState (start x) step (encInput x) j, (encInput x)[j]!) + 1) +
-      2 * cE + 2 * B x + 4
+      cE + 2 * B x + 2
   let reader : InputReader Bool Unit := ⟨(), fun _ b => (none, some b)⟩
-  obtain ⟨c, h⟩ := ComputableTidilyInTimeAndSpace.streamFold_sum
-    (encIn := encInput) (encOut := encOption encNat)
+  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.streamFold_sum
+    (encIn := encInput) (encOut := encSilentOption encNat)
     reader (fun b : Bool => [b]) (fun _ => List.cons_ne_nil _ _)
     (fun a rest => by simp [reader, InputReader.read])
     (fun x => encInput x) (fun x => by simp)
     (init := start) (next := step) (emit := fun _ => ([] : List Bool)) (finish := finish)
-    (g := run) hI hN hE.computableTidilyInTimeAndSpace hF
+    (g := run) hI hN hE hF
     (fun x => by
       simp only [encBits_apply, streamEmit_const_nil, List.nil_append,
         streamState, List.take_length, run])
-    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3) + cE) (lMax := B)
+    (roundCost := R) (sMax := fun x => cN * (2 * B x + 3)) (lMax := B)
     (fun x j hj => by
       have h0 := prefix_length_le x j
       have h1 := prefix_length_le x (j + 1)
@@ -331,15 +309,12 @@ theorem native_run : ∃ time c, ComputableInTimeAndSpace run encInput (encOptio
           (encProd encContext encBool
             (streamState (start x) step (encInput x) j, (encInput x)[j])).length + 1 ≤
             2 * B x + 3 by
-        simp only [length_encProd, encBool_apply, List.length_singleton, streamState]
-        dsimp only [B]
-        omega)
-      omega)
+        enc_len [streamState, B])
+      simpa only [Nat.add_zero] using hm)
     (fun x j _ => prefix_length_le x j)
-    (fun x _ _ => by simp only [encBool_apply, List.length_singleton]; dsimp [B]; omega)
-  refine ⟨_, c * (cI + 13 * cF + 27 * cN + cE + 13),
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h).mono
-      (fun _ => le_rfl) (fun x => ?_)⟩
+    (fun x _ _ => by enc_len [B])
+  refine ⟨_, c * (cI + 13 * cF + 27 * cN + 13),
+    h.mono (fun _ => le_rfl) (fun x => ?_)⟩
   have hlast := prefix_length_le x (encInput x).length
   rw [Nat.mul_assoc]
   apply Nat.mul_le_mul_left c

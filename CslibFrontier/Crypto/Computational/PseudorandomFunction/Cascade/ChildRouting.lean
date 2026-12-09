@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Adaptive routing for cascade child queries
@@ -94,19 +95,12 @@ theorem isQueryBounded_cascadeChildRouter (valid : List Bool → Bool) (inLen : 
     {program : WordOracleComp Unit Bool} {budget : ℕ}
     (h : program.IsQueryBounded budget) :
     (cascadeChildRouter valid inLen family n depth program).IsQueryBounded budget := by
-  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (OracleComp.IsCostBounded.run_interpret (fun q state => ?_) h _)
-  cases q with
-  | inl k =>
-    rw [OracleComp.sumHandler, StateT.run_lift, bind_pure_comp]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
-  | inr q =>
-    dsimp only [OracleComp.sumHandler, cascadeChildRoute]
-    split
-    · split
-      · exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
-      · exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono
-          (Nat.zero_le 1)
-    · exact .pure _ _
+  refine ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun q state => ?_) h _
+  dsimp only [cascadeChildRoute]
+  split
+  · split
+    · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+    · exact (ProbOracleComp.IsQueryBounded.sample _).bind_pure.mono (Nat.zero_le 1)
+  · exact .pure _ _
 
 end Cslib.Crypto

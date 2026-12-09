@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Justesen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Seed-independent size of Hoza's subdivision
@@ -65,30 +65,20 @@ theorem subdivisionSize_vertexCount (width horizon : ℕ) :
 
 /-- All three size parameters fit in linear workspace in the binary width and horizon. -/
 theorem subdivisionSize_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encPair encNat encNat)
-      encSubdivisionSize (fun p => (encPair encNat encNat p).length) := by
-  have hcount := budget_natMul (fst encNat encNat) (budget_natSucc (snd encNat encNat))
-  have hbase :=
-    budget_const (encIn := (encPair encNat encNat))
-      (Bs := (fun p => (encPair encNat encNat p).length)) (encB := encNat) 6
-  have hExp := budget_natAdd codeLength_inSpace (budget_comp_linear natSize (snd encNat encNat))
+    ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encProd encNat encNat)
+      encSubdivisionSize (fun p => (encProd encNat encNat p).length) := by
   have hbound : ComputableInSpace (fun p : ℕ × ℕ => generatedWeightBound p.1 p.2)
-      (encPair encNat encNat) encNat (fun p => (encPair encNat encNat p).length) := by
-    unfold generatedWeightBound
-    refine budget_natPow_variable hbase hExp
+      (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
+    have := codeLength_inSpace
+    refine budget_natPow_variable (budget_const 6) (by space)
       (.of_le_linear (4 * (268435456 + 1)) (4 * (268435456 + 1) + 4) fun p => ?_)
     let e := codeLength p.1 p.2 + p.2.size
     have hc := codeLength_le_encodedDimensions p
-    have hs : p.2.size ≤ (encPair encNat encNat p).length := by
-      simp only [length_encPair, length_encNat_eq_size]; omega
     have he : (encNat e).length ≤ e := by
       simpa only [length_encNat_eq_size, Nat.size_le] using Nat.lt_two_pow_self
     change (e + 1) * (encNat 6).length + (encNat e).length + 1 ≤ _
-    rw [show (encNat 6).length = 3 from rfl]
-    dsimp only [e] at *
-    omega
-  exact encSubdivisionSize_mk_budget hcount hbound
-    (budget_natMul hcount (budget_natSucc hbound))
+    enc_len [e, length_encNat_eq_size, show (encNat 6).length = 3 from rfl] at hc he ⊢
+  space [subdivisionSize]
 
 /-- Size parameters shared across the seed counter and the subdivision scans. -/
 structure SeedSearchSize where
@@ -117,8 +107,8 @@ theorem length_seedSearchSize_seedLimit (width horizon : ℕ) :
 /-- Initializing the sizes uses space linear in the encoded graph dimensions. The seed width
 can be represented in unary within this budget, and the exclusive limit is written in binary. -/
 theorem seedSearchSize_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => seedSearchSize p.1 p.2) (encPair encNat encNat)
-      encSeedSearchSize (fun p => (encPair encNat encNat p).length) := by
+    ComputableInSpace (fun p : ℕ × ℕ => seedSearchSize p.1 p.2) (encProd encNat encNat)
+      encSeedSearchSize (fun p => (encProd encNat encNat p).length) := by
   exact encSeedSearchSize_mk_budget subdivisionSize_inSpace codeLength_inSpace
     (budget_twoPow codeLength_inSpace (.of_le_linear 268435456 268435456 fun p => by
       have := codeLength_le_encodedDimensions p

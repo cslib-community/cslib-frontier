@@ -329,4 +329,68 @@ example {f : List Bool → List Bool} (hf : OneWay f) :
   obtain ⟨generator, hG⟩ := hf.exists_pseudorandomGenerator
   exact ⟨generator, hG.nextBitUnpredictable, hG.nextBitUnpredictableRandomIndex⟩
 
+/-! ### 6. Positive indistinguishability without strict stretch -/
+
+private def nonEmptyId (seed : List Bool) : List Bool :=
+  if seed.length < 1 then [false] else seed
+
+private theorem computableInPolyTime_nonEmptyId :
+    ComputableInPolyTime nonEmptyId encBits encBits := by
+  unfold nonEmptyId
+  have hcond : ComputableInPolyTime (fun seed : List Bool => decide (seed.length < 1))
+      encBits encBool :=
+    ComputableInPolyTime.unary_lt' ComputableInPolyTime.length_bits
+      (ComputableInPolyTime.const 1)
+  have hid : ComputableInPolyTime (fun seed : List Bool => seed) encBits encBits := by fun_prop
+  simpa only [decide_eq_true_eq] using
+    ComputableInPolyTime.ite hcond (ComputableInPolyTime.const [false]) hid
+
+private theorem length_nonEmptyId (seed : List Bool) :
+    (nonEmptyId seed).length = max seed.length 1 := by
+  unfold nonEmptyId
+  cases h : seed.length <;> simp [h]
+
+/-- `nonEmptyId` is non-stretching at `n ≥ 1`, yet
+`computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex` establishes
+computational indistinguishability from `NextBitUnpredictableRandomIndex`. -/
+example : ComputationallyIndistinguishable (generatorEnsemble nonEmptyId)
+    (fun n => BitString.uniformList (max n 1)) := by
+  refine computationallyIndistinguishable_of_nextBitUnpredictableRandomIndex
+    computableInPolyTime_nonEmptyId length_nonEmptyId (fun n => by omega) ?_
+  intro predictor _ d
+  refine tendsto_const_nhds.congr' ?_
+  filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+  have hmax : max n 1 = n := Nat.max_eq_left hn
+  have hpos : 0 < max n 1 := by omega
+  have heval : nextBitPredictionGame nonEmptyId (fun m => max m 1) predictor n =
+      PMF.uniformOfFintype Bool := by
+    simp only [nextBitPredictionGame, hpos, ↓reduceDIte, PMF.monad_bind_eq_bind]
+    have : Nonempty (Fin (max n 1)) := ⟨⟨0, hpos⟩⟩
+    rw [PMF.bind_comm (BitString.uniformList n) (PMF.uniformOfFintype (Fin (max n 1)))]
+    trans (PMF.uniformOfFintype (Fin (max n 1))).bind fun _ => PMF.uniformOfFintype Bool
+    · refine Probability.PMF.bind_congr_on_support _ _ _ fun i _ => ?_
+      have hcongr :
+          ((BitString.uniformList n).bind fun seed =>
+            (ProbComp.eval (predictor n ((nonEmptyId seed).take i.val))).bind fun guess =>
+              PMF.pure (decide (guess = (nonEmptyId seed).getD i.val false))) =
+          ((BitString.uniformList n).bind fun seed =>
+            (ProbComp.eval (predictor n (seed.take i.val))).map
+              fun guess => decide (guess = seed.getD i.val false)) := by
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
+        have hlen := BitString.length_of_mem_support_uniformList hseed
+        have hne : nonEmptyId seed = seed := by
+          simp [nonEmptyId, hlen, Nat.ne_of_gt hn]
+        simp only [hne]
+        rfl
+      exact hcongr.trans (uniformList_bind_take_getD_eq_uniform_bool (i.isLt.trans_eq hmax)
+        fun prefixWord => ProbComp.eval (predictor n prefixWord))
+    · simp
+  have hadv : Game.guessingAdvantage (nextBitPredictionGame nonEmptyId (fun m => max m 1)
+      predictor n) = 0 := by
+    rw [heval]
+    ext
+    rw [Game.coe_guessingAdvantage, Game.coe_succProbability]
+    norm_num [PMF.uniformOfFintype_apply]
+  simp [hadv]
+
 end CslibFrontierTests.Crypto.PseudorandomGeneratorNextBit

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
--- Unfolds `compQOffsetProg` and `packedOffsetProg` in `Accessors` for `validProg_compItemWordsGen`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted Item-Word Evaluation and Feistel Quotient Extraction
@@ -74,12 +75,8 @@ theorem compactedItemWords_eq_wOffQ_add {U V w N m : ℕ} (hw : 0 < w) :
   set W := wOffQ (quotientBits U N) (valBits V) w m
   set B := bOffQ (quotientBits U N) (valBits V) w m
   split_ifs with hB0
-  · have heq : W * w + B + w - 1 = (w - 1) + W * w := by omega
-    rw [heq, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt (by omega : w - 1 < w), Nat.zero_add]
-  · have hB_pos : 0 < B := Nat.pos_of_ne_zero hB0
-    have heq : W * w + B + w - 1 = (B - 1) + (W + 1) * w := by
-      rw [Nat.add_one_mul]; omega
-    rw [heq, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt (by omega : B - 1 < w), Nat.zero_add]
+  · stride_omega [Nat.mul_comm w ((W * w + B + w - 1) / w)]
+  · stride_omega [Nat.add_one_mul W w, Nat.mul_comm w ((W * w + B + w - 1) / w)]
 
 /-- Evaluate `compactedItemWords U V w N m` overflow-free in `Memory.Prog` (`¬ReadsWidth`). -/
 def compItemWordsGenProg : CompParams × ℕ → Memory.Prog ℕ
@@ -112,7 +109,7 @@ theorem clientState_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.Sta
   split_ifs <;> rfl
 
 @[simp] theorem runClient_state_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compItemWordsGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compItemWordsGenProg d)) = s :=
   clientState_compItemWordsGenProg d s
 
 @[simp] theorem memoryCost_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
@@ -142,15 +139,14 @@ theorem realizesBounded_compItemWordsGen :
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
     simp only [succinct_param_simps, clientResult_compQOffsetProg] at *)
-  all_goals try exact ⟨hw, rfl, hq, hv, hfit.of_le (by omega)⟩
-  all_goals exact hfit.of_le (by omega)
+  all_goals try exact ⟨hw, rfl, hq, hv, by fits⟩
+  all_goals fits
 
 theorem validProg_compItemWordsGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compItemWordsGenProg d) := by
-  rcases d with ⟨cp, m⟩
-  intro _; dsimp only [compItemWordsGenProg, compQOffsetProg, packedOffsetProg]
-  simp only [pure_bind]
-  split_ifs <;> trivial
+  intro _
+  dsimp only [compItemWordsGenProg]
+  valid_prog [validHistory_compQOffset]
 
 /-- Extract the Feistel key quotient `keyQuotient (bucketBits N) u = u >>> cpBucketBits cp`
 in `Memory.Prog` (`¬ReadsWidth`). -/
@@ -167,7 +163,7 @@ theorem clientState_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.S
   rcases d with ⟨cp, u⟩; rfl
 
 @[simp] theorem runClient_state_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compExtractQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compExtractQuotGenProg d)) = s :=
   clientState_compExtractQuotGenProg d s
 
 @[simp] theorem memoryCost_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :

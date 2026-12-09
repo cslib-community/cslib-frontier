@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Multilinear extensions of functions on the cube
@@ -30,11 +31,13 @@ Its total degree is at most the dimension.
 * `Cslib.BitString.eval_multilinearExtension`: the extension agrees with the function on the cube.
 * `Cslib.BitString.eval_multilinearExtension_eq_sum`: the extension at any point, in the indicator
   basis.
+* `Cslib.BitString.eval_multilinearExtension_fin_succ`: splitting off the first variable.
 * `Cslib.BitString.totalDegree_multilinearExtension_le`: its total degree is at most the
   dimension.
 * `Cslib.BitString.indicatorPoly_mem_restrictDegree`,
   `Cslib.BitString.multilinearExtension_mem_restrictDegree`: multilinear extensions have degree at
   most one in each variable.
+* `Cslib.BitString.map_multilinearExtension`: mapping the coefficient ring maps cube values.
 * `Cslib.BitString.rename_multilinearExtension`: renaming the coordinates along an equivalence
   gives the multilinear extension of the function read through the equivalence.
 
@@ -88,6 +91,19 @@ theorem eval_multilinearExtension_eq_sum [Fintype ι] [DecidableEq ι] (g : (ι 
     (z : ι → R) : eval z (multilinearExtension g) = ∑ a, g a * eval z (indicatorPoly a) := by
   simp [multilinearExtension]
 
+/-- **Splitting off the first variable**: the multilinear extension in `n + 1` variables is the
+combination, with weights `1 - y 0` and `y 0`, of the multilinear extensions of the two halves of
+the function. -/
+theorem eval_multilinearExtension_fin_succ {n : ℕ} (g : (Fin (n + 1) → Bool) → R)
+    (y : Fin (n + 1) → R) :
+    eval y (multilinearExtension g) =
+      (1 - y 0) * eval (Fin.tail y) (multilinearExtension fun z => g (Fin.cons false z)) +
+        y 0 * eval (Fin.tail y) (multilinearExtension fun z => g (Fin.cons true z)) := by
+  simp only [eval_multilinearExtension_eq_sum, eval_indicatorPoly_apply]
+  rw [← (Fin.consEquiv fun _ : Fin (n + 1) => Bool).sum_comp, Fintype.sum_prod_type,
+    Fintype.sum_bool, add_comm]
+  simp [Fin.prod_univ_succ, Finset.mul_sum, Fin.tail, mul_left_comm]
+
 /-- The multilinear extension agrees with the function on the cube. -/
 theorem eval_multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R)
     (x : ι → Bool) : eval (fun i => bitVal R (x i)) (multilinearExtension g) = g x := by
@@ -97,20 +113,12 @@ theorem eval_multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι → Boo
 /-- An indicator polynomial has total degree at most the dimension. -/
 theorem totalDegree_indicatorPoly_le [Fintype ι] (a : ι → Bool) :
     (indicatorPoly a : MvPolynomial ι R).totalDegree ≤ Fintype.card ι := by
-  have hX (i : ι) : (X i : MvPolynomial ι R).totalDegree ≤ 1 :=
-    (totalDegree_monomial_le _ _).trans (by simp)
-  refine (totalDegree_finsetProd _ _).trans <|
-    (Finset.sum_le_card_nsmul _ _ 1 fun i _ => ?_).trans (by simp)
-  split_ifs
-  · exact hX i
-  · exact (totalDegree_sub _ _).trans (max_le (by simp) (hX i))
+  total_degree [indicatorPoly]
 
 /-- The multilinear extension has total degree at most the dimension. -/
 theorem totalDegree_multilinearExtension_le [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :
     (multilinearExtension g).totalDegree ≤ Fintype.card ι := by
-  refine (totalDegree_finsetSum _ _).trans <| Finset.sup_le fun a _ => ?_
-  exact (totalDegree_mul _ _).trans <| by
-    simpa using totalDegree_indicatorPoly_le (R := R) a
+  total_degree [multilinearExtension, totalDegree_indicatorPoly_le]
 
 /-- An indicator polynomial has degree at most one in each variable. -/
 theorem indicatorPoly_mem_restrictDegree [Fintype ι] (a : ι → Bool) :
@@ -139,6 +147,13 @@ theorem multilinearExtension_mem_restrictDegree [Fintype ι] [DecidableEq ι]
   Submodule.sum_mem _ fun a _ => by
     rw [C_mul']
     exact Submodule.smul_mem _ _ (indicatorPoly_mem_restrictDegree a)
+
+/-- Mapping the coefficient ring maps the values of the function being extended. -/
+theorem map_multilinearExtension {S : Type*} [CommRing S] [Fintype ι] [DecidableEq ι]
+    (h : R →+* S) (g : (ι → Bool) → R) :
+    MvPolynomial.map h (multilinearExtension g) = multilinearExtension (h ∘ g) := by
+  simp only [multilinearExtension, indicatorPoly, map_sum, map_mul, map_C, map_prod,
+    apply_ite (MvPolynomial.map h), map_X, map_sub, map_one, Function.comp_apply]
 
 /-- Renaming the coordinates along an equivalence `e` turns the multilinear extension of `g` into
 the multilinear extension of `g` read through `e`. -/

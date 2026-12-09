@@ -427,6 +427,16 @@ example (w : ℕ) (x : Data 4) (ha : x.regs a = 1) (hb : x.regs b = 1) (hc : x.r
     (ExecWithin.loop_exit (by simp only [Cond.holds_lt, not_lt]; wram_simp [hd])) ?_
   wram_simp
 
+/-- The until guard fails once. The copy makes it true, and the bound pays for both tests. -/
+example (x : Data 4) (h : x.regs a ≠ x.regs b) :
+    ∃ y, ExecWithin (B := .standard) 8 (.loopUntil (.eq a b) (.op (.copy a b))) x y 4 ∧
+      y.regs a = x.regs b := by
+  refine WP.exists_execWithin (WP.loopUntil_iter h ?_)
+  wram_exec
+  apply WP.loopUntil_exit
+  · wram_simp [Cond.holds_eq]
+  · wram_simp
+
 /-- `WP.loop_exit`, `WP.Exact.loop_exit`, and silent `wram_omega` in `wram_exec` / `wram_simp`. -/
 private def helperCap (n : ℕ) : ℕ := n + 10
 attribute [local wram_arith] helperCap
@@ -443,6 +453,17 @@ example (x : Data 4) (ha : x.regs a = 0) (hd : x.regs d = 0) :
 example (x : Data 4) (ha : x.regs a = 0) (hd : x.regs d = 0) :
     WP.Exact 8 moveLoop x (fun y t => t = 2 ∧ y.regs a = 0) :=
   WP.Exact.loop_exit (by simp [Cond.holds_lt, ha, hd]) ⟨rfl, ha⟩
+
+/-! The shared syntax and the Word-RAM notation can occur in the same program. -/
+
+example (x : Data 4) :
+    Cslib.Program.WP (instructionSet 8 .standard 4) (.seq .skip (ram[ a ← #3 ])) x
+      (fun y t => t = 1 ∧ y.regs a = 3) := by
+  wram_exec
+  wram_simp
+
+example (x : Data 4) : ExecWithin 8 (.skip : Code .standard 4) x x 0 := by
+  wram_exec
 
 /-! ## Failures -/
 

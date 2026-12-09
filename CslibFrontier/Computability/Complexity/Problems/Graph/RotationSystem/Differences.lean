@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Dual
 public import CslibFrontier.Foundations.Data.BitString.Parity
-import Mathlib.Tactic.Abel
 
 /-!
 # Edge differences and parity on actual face orbits

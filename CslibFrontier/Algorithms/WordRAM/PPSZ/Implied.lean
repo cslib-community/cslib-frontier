@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.PPSZ.Clauses
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -165,8 +166,8 @@ theorem ImpFrame.set {y : Data 32} (h : ImpFrame w φ τ x b C Tb s Db y) {i : F
 
 /-- Values up to the end of the arrays fit a word. -/
 private theorem ImpFrame.fits_le {y : Data 32} (h : ImpFrame w φ τ x b C Tb s Db y) {v : ℕ}
-    (hv : v ≤ Db + 2 * s + 1) : Fits w v :=
-  h.fits.of_le hv
+    (hv : v ≤ Db + 2 * s + 1) : Fits w v := by
+  fits [h.fits]
 
 /-- Shared wrapper for stepping an odometer carry loop from index `0` and setting `cont` to
 `jR - sReg`: `1` when `nextSection` produces a successor (`jR = s + 1`) and `0` at exhaustion
@@ -186,13 +187,13 @@ private theorem odometer_step_spec {base hi k : ℕ} {loop : Code .standard 32} 
       (∀ a, a < base ∨ hi ≤ a → z.mem a = y.mem a) ∧
       (∀ u', nextSection L u = some u' → z.regs cont = 1 ∧ HoldsList base u' z.mem) ∧
       (nextSection L u = none → z.regs cont = 0) := by
-  wram_exec [hf.zero_eq]
+  wram_exec * [hf.zero_eq]
   wram_call hloop with z ⟨hzf, hzm, hzs, hzn⟩
   have hjz : z.regs jR ≤ s + 1 := by
     rcases hns : nextSection L u with _ | u'
     · rw [hzn hns]; omega
     · rw [(hzs u' hns).1]
-  wram_exec [hzf.fits_le, hzf.s_eq]
+  wram_exec * [hzf.fits_le, hzf.s_eq]
   exact ⟨hzf.set hcont _, fun a ha => hzm a ha,
     fun u' h => ⟨by wram_simp [(hzs u' h).1], (hzs u' h).2⟩,
     fun h => by wram_simp [hzn h]⟩
@@ -251,7 +252,7 @@ private theorem fillDLoop_spec {limR valR : Fin 32} (hlim_ne : limR ≠ jR ∧ l
     rw [hj] at hd ⊢
     have hc : (Cond.lt jR limR).Holds y := by simp [Cond.holds_lt, hlim, hj]; omega
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_exec [hf.fits_le, hf.dBase_eq, hf.one_eq, hj, hval, hfit_val]
+    wram_exec * [hf.fits_le, hf.dBase_eq, hf.one_eq]
     wram_call (fillDLoop_spec hlim_ne hval_ne hle_lim hfit_val d _ (by struct_frame hf) ..) framed
       [hlim_ne.1, hlim_ne.2, hlim, hval_ne.1, hval_ne.2, hval] with v m ⟨hzf, hzl, hzm⟩
     refine ⟨by omega, hzf, ?_, fun a ha => by mem_frame⟩
@@ -280,9 +281,9 @@ theorem initD_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
     ∃ z, ExecWithin w initD y z (5 * s + 3) ∧ ImpFrame w φ τ x b C Tb s Db z ∧
       HoldsList Db (List.replicate s C) z.mem ∧
       ∀ a, a < Db ∨ Db + s ≤ a → z.mem a = y.mem a := by
-  wram_exec [initD, initDLoop, initDBody, hf.zero_eq]
+  wram_exec * [initD, initDLoop, initDBody, hf.zero_eq]
   wram_call (fillDLoop_spec (s := s) (lim := s) (val := C) ⟨by decide, by decide⟩
-    ⟨by decide, by decide⟩ (by omega) (hf.fits_le (by have := hf.clauses_le; omega)) s _
+    ⟨by decide, by decide⟩ (by omega) (by have := hf.clauses_le; fits [hf.fits]) s _
     (by struct_frame hf) ..) framed [hf.s_eq, hf.cBeg_eq] with v m ⟨hzf, hzl, hzm⟩
   exact ⟨by omega, hzf, hzl, hzm⟩
 
@@ -318,7 +319,7 @@ private theorem incDLoop_spec : ∀ (u : List ℕ) (y : Data 32), ImpFrame w φ 
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
     unfold incDBody
     by_cases hend : a + 1 + len = C + (encodeClauses φ).length
-    · wram_exec [hf.fits_le, hf.dBase_eq, hj, hla, hlen, hf.one_eq, hf.cEnd_eq, hf.cBeg_eq]
+    · wram_exec * [hf.fits_le, hf.dBase_eq, hf.one_eq, hf.cEnd_eq, hf.cBeg_eq]
       wram_call (incDLoop_spec u _ (by struct_frame hf) _ (fun a' h => hA a' (by simp [h]))
         (by wram_simp; ram_keep hlu)) framed with v m ⟨hzf, hzm, hzs, hzn⟩
       refine ⟨by simp; omega, hzf, fun a' ha' => by mem_frame, ?_, ?_⟩
@@ -332,7 +333,7 @@ private theorem incDLoop_spec : ∀ (u : List ℕ) (y : Data 32), ImpFrame w φ 
         simp only [List.length_cons, List.replicate_succ, nextSection, hsucc, hend, ↓reduceIte,
           Option.map_eq_none_iff] at h
         exact hzn h
-    · wram_exec [hf.fits_le, hf.dBase_eq, hj, hla, hlen, hf.one_eq, hf.cEnd_eq, hf.s_eq]
+    · wram_exec * [hf.fits_le, hf.dBase_eq, hf.one_eq, hf.cEnd_eq, hf.s_eq]
       refine WP.loop_exit (by wram_simp [Cond.holds_lt, hf.s_eq]; omega) ?_
       refine ⟨by simp only [List.length_cons]; omega, by struct_frame hf,
         fun a' ha' => by mem_frame, ?_, ?_⟩
@@ -355,7 +356,7 @@ theorem incD_spec (t : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s
       (∀ t', nextSection (List.replicate s (clauseAddrs C φ)) t = some t' →
         z.regs contO = 1 ∧ HoldsList Db t' z.mem) ∧
       (nextSection (List.replicate s (clauseAddrs C φ)) t = none → z.regs contO = 0) := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   refine odometer_step_spec (by decide) hf ?_
   obtain ⟨z, hz, hzf, hzm, hzs, hzn⟩ := incDLoop_spec t (y.set jR 0) (hf.set (by decide) 0)
     (by simp [hlen]) hA (by simpa using hl)
@@ -414,9 +415,9 @@ theorem initE_spec (t : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb 
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       HoldsList (Db + s) (t.map (· + 1)) z.mem ∧
       z.regs sat = (t.all fun a => (clauseOf C φ a).length != 0).toNat := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   have hcl_le := hf.clauses_le
-  wram_exec [initE, initELoop, hf.one_eq, hf.zero_eq]
+  wram_exec * [initE, initELoop, hf.one_eq, hf.zero_eq]
   wram_fold (fun rest z => z.regs jR + rest.length = s ∧
       (∀ a ∈ rest, a ∈ clauseAddrs C φ) ∧
       HoldsList (Db + z.regs jR) rest z.mem ∧
@@ -446,8 +447,8 @@ theorem initE_spec (t : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb 
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
       exact hget
     refine ⟨by rw [hf.s_eq]; omega, ?_⟩
-    wram_exec [initEBody,
-      hf.fits_le, hf.dBase_eq, hla, hlen_a, hf.zero_eq, hf.one_eq, hf.eBase_eq, hg]
+    wram_exec * [initEBody, hf.fits_le, hf.dBase_eq, hla, hlen_a, hf.zero_eq, hf.one_eq,
+      hf.eBase_eq, hg]
     all_goals
       refine ⟨by wram_simp; omega, fun a' h => hAu a' (List.mem_cons_of_mem _ h),
         by wram_simp; simpa [Nat.add_assoc] using (by ram_keep hlu' : HoldsList _ u _),
@@ -513,7 +514,7 @@ private theorem incELoop_spec : ∀ (du eu : List ℕ) (y : Data 32), ImpFrame w
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
     unfold incEBody
     by_cases hend : e + 1 = a + 1 + len
-    · wram_exec [hf.fits_le, hf.eBase_eq, hf.dBase_eq, hj, hle₀, hla, hlen, hf.one_eq]
+    · wram_exec * [hf.fits_le, hf.eBase_eq, hf.dBase_eq, hf.one_eq]
       wram_call (incELoop_spec du eu₀ _ (by struct_frame hf) _ (fun a' h => hA a' (by simp [h]))
         (by wram_simp; ram_keep hlu)
         (by
@@ -530,7 +531,7 @@ private theorem incELoop_spec : ∀ (du eu : List ℕ) (y : Data 32), ImpFrame w
         simp only [List.map_cons, nextSection, hsucc, hend, ↓reduceIte,
           Option.map_eq_none_iff] at h
         exact hzn h
-    · wram_exec [hf.fits_le, hf.eBase_eq, hf.dBase_eq, hj, hle₀, hla, hlen, hf.one_eq, hf.s_eq]
+    · wram_exec * [hf.fits_le, hf.eBase_eq, hf.dBase_eq, hf.one_eq, hf.s_eq]
       refine WP.loop_exit (by wram_simp [Cond.holds_lt, hf.s_eq]; omega) ?_
       refine ⟨by simp only [List.length_cons]; omega, by struct_frame hf,
         fun a' ha' => by mem_frame, ?_, ?_⟩
@@ -552,7 +553,7 @@ theorem incE_spec (t e : List ℕ) (y : Data 32) (hf : ImpFrame w φ τ x b C Tb
       (∀ e', nextSection (t.map (litAddrs C φ)) e = some e' →
         z.regs contI = 1 ∧ HoldsList (Db + s) e' z.mem) ∧
       (nextSection (t.map (litAddrs C φ)) e = none → z.regs contI = 0) := by
-  obtain ⟨hlen, hA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨hlen, hA⟩ := List.mem_sections_replicate.mp ht
   refine odometer_step_spec (by decide) hf ?_
   obtain ⟨z, hz, hzf, hzm, hzs, hzn⟩ := incELoop_spec t e (y.set jR 0) (hf.set (by decide) 0)
     (by simp [hlen]) hA (by simpa using hl) (by simpa using hle) he
@@ -623,7 +624,7 @@ private theorem pairLoop_spec (cc : ℕ) (u : List ℕ) (f : Bool) (y : Data 32)
     rintro e rest v m ⟨rfl, hk, hl', g, hg, hgf⟩
     obtain ⟨hle, hlu⟩ := holdsList_cons_iff.mp hl'
     refine ⟨by rw [hf.s_eq]; omega, ?_⟩
-    wram_exec [pairBody, hf.fits_le, hf.eBase_eq, hle, hcc, hf.zero_eq, hf.one_eq, hg]
+    wram_exec * [pairBody, hf.fits_le, hf.eBase_eq, hle, hcc, hf.zero_eq, hf.one_eq, hg]
     · exact ⟨by wram_simp, by wram_simp; omega, by wram_simp; simpa [Nat.add_assoc] using hlu,
         false, by wram_simp; rfl, by rw [← hgf]; simp [hc]⟩
     · exact ⟨by wram_simp, by wram_simp; omega, by wram_simp; simpa [Nat.add_assoc] using hlu,
@@ -656,8 +657,8 @@ private theorem litTest_spec (El : List ℕ) (f : Bool) (y : Data 32)
   set g := f && litFine (fun v => y.mem (Tb + v)) x b.toNat c with hg
   have hhead : ∃ y₁, ExecWithin w litHead y y₁ 13 ∧ y₁.mem = y.mem ∧ y₁.regs sat = g.toNat ∧
       y₁.regs litR = c := by
-    wram_exec [litHead, hf.fits_le, hf.eBase_eq, hjj, hpE, ← hc_def, hf.one_eq, hf.x_eq, hf.b_eq,
-      hf.tBase_eq, hf.zero_eq, hs]
+    wram_exec * [litHead, hf.fits_le, hf.eBase_eq, ← hc_def, hf.one_eq, hf.x_eq, hf.b_eq,
+      hf.tBase_eq, hf.zero_eq]
     all_goals
       rename_i hvar_eq
       refine ⟨rfl, ?_, by wram_simp⟩
@@ -667,12 +668,12 @@ private theorem litTest_spec (El : List ℕ) (f : Bool) (y : Data 32)
       | simp only [hc, bne_self_eq_false, Bool.and_false, Bool.toNat_false]
       | simp only [bne_iff_ne.mpr hc, Bool.and_true]
   unfold litTest
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call hhead framed with v₁ m₁ ⟨rfl, hs₁, hl₁⟩
-  wram_exec [hf.fits_le, hl₁, hf.one_eq, hf.zero_eq]
+  wram_exec * [hf.fits_le, hl₁, hf.one_eq, hf.zero_eq]
   wram_call (pairLoop_spec (c ^^^ 1) El g _ (by struct_frame hf) ..) framed [hlen, hs₁]
     with v₂ m₂ ⟨rfl, hs₂⟩
-  wram_exec [hf.fits_le, hjj, hf.one_eq]
+  wram_exec * [hf.fits_le, hf.one_eq]
   exact ⟨by wram_simp, by wram_simp, by wram_simp [hs₂, hg, Bool.and_assoc]⟩
 
 end Compat
@@ -731,7 +732,7 @@ theorem goodTest_spec (El : List ℕ) (hlen : El.length = s) (y : Data 32)
     (hcodes : ∀ p ∈ El, y.mem p < 2 * n) :
     ∃ z, ExecWithin w goodTest y z (goodTime s) ∧ z.mem = y.mem ∧
       z.regs sat = (compatCodes (fun v => y.mem (Tb + v)) x b.toNat (El.map y.mem)).toNat := by
-  wram_exec [goodTest, hf.one_eq, hf.zero_eq]
+  wram_exec * [goodTest, hf.one_eq, hf.zero_eq]
   wram_call (goodLoop_spec El hlen El true _ (by struct_frame hf) ..) framed [List.drop_zero]
     with v m ⟨rfl, hzs⟩
   refine ⟨by simp only [goodTime, hlen]; omega, rfl, ?_⟩
@@ -880,7 +881,7 @@ theorem litOk_congr {t : List ℕ} (ht : t ∈ (List.replicate s (clauseAddrs C 
     (hle : C + (encodeClauses φ).length ≤ Db) (hTb : Tb + n ≤ Db) (hm : ∀ a < Db, m₂ a = m₁ a)
     {e : List ℕ} (he : e ∈ (t.map (litAddrs C φ)).sections) :
     litOk m₂ Tb x b e = litOk m₁ Tb x b e := by
-  obtain ⟨-, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨-, htA⟩ := List.mem_sections_replicate.mp ht
   have hlt : ∀ p ∈ e, p < Db := fun p hp => by
     obtain ⟨a, ha, hpa⟩ := mem_litAddrs_of_mem_sections he hp
     have := lt_of_mem_litAddrs (htA a ha) hpa
@@ -904,7 +905,7 @@ private theorem innerLoop_spec (t : List ℕ)
       ImpFrame w φ τ x b C Tb s Db z ∧
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       z.regs sat = ((e :: xs).any (litOk y.mem Tb x b)).toNat := by
-  obtain ⟨htlen, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨htlen, htA⟩ := List.mem_sections_replicate.mp ht
   have he' := hmem e (by simp)
   have hcond : (Cond.lt zero contI).Holds y := by simp [Cond.holds_lt, hf.zero_eq, hc]
   have hlen : e.length = s := by rw [List.mem_sections_length he', List.length_map, htlen]
@@ -913,12 +914,11 @@ private theorem innerLoop_spec (t : List ℕ)
     exact mem_litAddr_lt hf.clauses (htA a ha) hpa
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
   unfold innerBody
-  refine WP.seq ?_
   wram_call (goodTest_spec e hlen _ hf ..) framed with v₁ m₁ ⟨rfl, hz₁s⟩
   replace hz₁s : v₁ sat = (litOk y.mem Tb x b e).toNat := hz₁s
   rcases hok : litOk y.mem Tb x b e
   · -- not compatible: step the odometer
-    wram_exec [hz₁s, hok, hf.one_eq]
+    wram_exec * [hz₁s, hok, hf.one_eq]
     wram_call (incE_spec t e _ (by struct_frame hf) ht ..) framed
       with v₂ m₂ ⟨hz₂f, hz₂m, hz₂s, hz₂n⟩
     match hxs : xs with
@@ -941,7 +941,7 @@ private theorem innerLoop_spec (t : List ℕ)
         litOk_congr ht hf.clauses hf.clauses_le hf.stored_le (fun a ha => by mem_frame)
           (hmem e'' (List.mem_cons_of_mem _ h))
   · -- compatible: stop
-    wram_exec [hz₁s, hok, hf.one_eq, hf.zero_eq]
+    wram_exec * [hz₁s, hok, hf.one_eq, hf.zero_eq]
     refine WP.loop_exit (by wram_simp [Cond.holds_lt, hf.zero_eq]) ?_
     have hiter : innerIter s ≤ (xs.length + 1) * innerIter s :=
       Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
@@ -960,7 +960,7 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
       ImpFrame w φ τ x b C Tb s Db z ∧
       (∀ a, a < Db + s ∨ Db + 2 * s ≤ a → z.mem a = y.mem a) ∧
       z.regs sat = ((t.map (litAddrs C φ)).sections.any (litOk y.mem Tb x b)).toNat := by
-  obtain ⟨htlen, htA⟩ := mem_sections_replicate.mp ht
+  obtain ⟨htlen, htA⟩ := List.mem_sections_replicate.mp ht
   have hcount : (t.map (litAddrs C φ)).sections.length ≤ (encodeClauses φ).length ^ s := by
     have := length_sections_le (m := (encodeClauses φ).length) (L := t.map (litAddrs C φ))
       (by
@@ -969,13 +969,13 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
         exact length_litAddrs_le (htA a ha))
     simpa [htlen] using this
   unfold innerSearch
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (initE_spec t y hf ht hl) framed with v₁ m₁ ⟨hz₁f, hz₁m, hz₁e, hz₁s⟩
   rcases hall : t.all fun a => (clauseOf C φ a).length != 0
   · obtain ⟨a, ha, ha0⟩ : ∃ a ∈ t, (clauseOf C φ a).length = 0 := by simpa using hall
     have hnil : (t.map (litAddrs C φ)).sections = [] :=
       sections_eq_nil_of_nil_mem (List.mem_map.mpr ⟨a, ha, by simp [litAddrs, ha0]⟩)
-    wram_exec [hz₁s, hall, hf.one_eq]
+    wram_exec * [hz₁s, hall, hf.one_eq]
     exact ⟨by simp only [innerTime]; nlinarith, by struct_frame hz₁f,
       fun a ha => by mem_frame, by wram_simp [hnil]; rfl⟩
   · have hne : ∀ l ∈ t.map (litAddrs C φ), l ≠ [] := by
@@ -1000,7 +1000,7 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
       exact nextSection_sections fun l hl' => by
         obtain ⟨a, -, rfl⟩ := List.mem_map.mp hl'
         exact litAddrs_nodup C φ a
-    wram_exec [hz₁s, hall, hf.one_eq]
+    wram_exec * [hz₁s, hall, hf.one_eq]
     wram_call (innerLoop_spec t ht xs (t.map (· + 1)) _ (by struct_frame hz₁f)
       (by wram_simp; ram_keep hl using hz₁m) _ _ hen (by rw [← hxs]; exact fun _ h => h)) framed
       with v m ⟨hzf, hzm, hzs⟩
@@ -1009,9 +1009,8 @@ theorem innerSearch_spec (t : List ℕ) (ht : t ∈ (List.replicate s (clauseAdd
       simp only [List.length_cons] at this
       omega
     refine ⟨?_, hzf, fun a ha => by mem_frame, ?_⟩
-    · have := Nat.mul_le_mul_right (innerIter s) hlen'
-      simp only [innerTime]
-      omega
+    · simp only [innerTime]
+      stride_omega
     · rw [hzs, ← hxs]
       congr 1
       exact any_congr_of_mem fun e he =>
@@ -1066,11 +1065,10 @@ private theorem outerLoop_spec (xs : List (List ℕ)) (t : List ℕ) (y : Data 3
   have hcond : (Cond.lt zero contO).Holds y := by simp [Cond.holds_lt, hf.zero_eq, hc]
   refine WP.exists_execWithin (WP.loop_iter hcond ?_)
   unfold outerBody
-  refine WP.seq ?_
   wram_call (innerSearch_spec t ht _ hf hl) framed with v₁ m₁ ⟨hz₁f, hz₁m, hz₁s⟩
   replace hz₁s : v₁ sat = (clauseOk y.mem C Tb φ x b t).toNat := hz₁s
   rcases hok : clauseOk y.mem C Tb φ x b t
-  · wram_exec [hz₁s, hok, hf.zero_eq]
+  · wram_exec * [hz₁s, hok, hf.zero_eq]
     refine WP.loop_exit (by wram_simp [Cond.holds_lt, hf.zero_eq]) ?_
     have hiter :
         outerIter s (encodeClauses φ).length ≤
@@ -1078,8 +1076,8 @@ private theorem outerLoop_spec (xs : List (List ℕ)) (t : List ℕ) (y : Data 3
       Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
     exact ⟨by simp only [outerIter] at hiter ⊢; omega, by struct_frame hz₁f,
       fun a ha => by mem_frame, by wram_simp [hz₁s]; simp [hok]⟩
-  · wram_exec [hz₁s, hok, hf.zero_eq]
-    have htlen := (mem_sections_replicate.mp ht).1
+  · wram_exec * [hz₁s, hok, hf.zero_eq]
+    have htlen := (List.mem_sections_replicate.mp ht).1
     wram_call (incD_spec t _ hz₁f ht (by wram_simp; ram_keep hl using hz₁m)) framed
       with v₂ m₂ ⟨hz₂f, hz₂m, hz₂s, hz₂n⟩
     match hxs : xs with
@@ -1127,9 +1125,9 @@ theorem outerSearch_spec (hφ : φ ≠ []) (y : Data 32) (hf : ImpFrame w φ τ 
     exact nextSection_sections fun l hl => by
       rw [List.eq_of_mem_replicate hl]; exact clauseAddrs_nodup C φ
   unfold outerSearch
-  refine WP.exists_execWithin (WP.seq ?_)
+  refine WP.exists_execWithin ?_
   wram_call (initD_spec y hf) framed with v₁ m₁ ⟨hz₁f, hz₁l, hz₁m⟩
-  wram_exec [hf.one_eq]
+  wram_exec * [hf.one_eq]
   wram_call (outerLoop_spec xs (List.replicate s C) _ (by struct_frame hz₁f) _ _ hen
     (by rw [← hxs]; exact fun _ h => h)) framed with v m ⟨hzf, hzm, hzs⟩
   have hcount : xs.length + 1 ≤ (encodeClauses φ).length ^ s := by
@@ -1139,9 +1137,8 @@ theorem outerSearch_spec (hφ : φ ≠ []) (y : Data 32) (hf : ImpFrame w φ τ 
     rw [hxs] at this
     simpa using this
   refine ⟨?_, hzf, fun a ha => by mem_frame, ?_⟩
-  · have := Nat.mul_le_mul_right (outerIter s (encodeClauses φ).length) hcount
-    simp only [outerTime]
-    omega
+  · simp only [outerTime]
+    stride_omega
   · rw [hzs, ← hxs]
     congr 1
     refine all_congr_of_mem fun t ht => ?_
@@ -1183,15 +1180,15 @@ theorem impScan_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
   have hst_le := hf.stored_le
   have htest := addrTest_eq (s := s) (x := x) (b := b) hf.clauses hf.stored
   rw [← htest]
-  wram_exec -split [impScan, impLoad, hf.fits_le, hf.tBase_eq, hf.x_eq, hTx]
+  wram_exec * -split [impScan, impLoad, hf.fits_le, hf.tBase_eq, hf.x_eq]
   by_cases hτx : optCode (τ x) = b.toNat
-  · wram_exec [hf.b_eq, hf.zero_eq, hτx]
+  · wram_exec * [hf.b_eq, hf.zero_eq, hτx]
     exact ⟨by simp only [impScanTime, outerTime]; omega, by struct_frame hf,
       fun _ _ => rfl, by wram_simp; simp [addrTest, hTx, hτx]⟩
   · have hfirst : (y.mem (Tb + x) == b.toNat) = false := by simp [hTx, hτx]
     rcases φ with _ | ⟨c₀, φ'⟩
     · have hc0 : (encodeClauses ([] : CNF (Fin n))).length = 0 := rfl
-      wram_exec [hf.b_eq, hf.cBeg_eq, hf.cEnd_eq, hc0, hf.one_eq]
+      wram_exec * [hf.b_eq, hf.cBeg_eq, hf.cEnd_eq, hc0, hf.one_eq]
       refine ⟨by simp only [impScanTime, outerTime]; omega, by struct_frame hf,
         fun _ _ => rfl, ?_⟩
       have hnone : ((List.replicate s (clauseAddrs C ([] : CNF (Fin n)))).sections.any fun D =>
@@ -1206,7 +1203,7 @@ theorem impScan_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
       simp [addrTest, hfirst, hnone]
     · have hlt : C < C + (encodeClauses (c₀ :: φ')).length := by
         simp only [encodeClauses_cons, List.length_append, length_encodeClause]; omega
-      wram_exec [hf.b_eq, hf.cBeg_eq, hf.cEnd_eq]
+      wram_exec * [hf.b_eq, hf.cBeg_eq, hf.cEnd_eq]
       wram_call (outerSearch_spec (List.cons_ne_nil c₀ φ') _ (by struct_frame hf))
         with z ⟨hzf, hzm, hzs⟩
       refine ⟨by simp only [impScanTime, outerTime]; omega, hzf, hzm, ?_⟩
@@ -1216,7 +1213,7 @@ theorem impScan_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
       rw [Bool.eq_iff_iff]
       simp only [List.all_eq_true, Bool.not_eq_true', List.any_eq_false]
       refine forall₂_congr fun D hD => ?_
-      have hD' := (mem_sections_replicate.mp hD).2
+      have hD' := (List.mem_sections_replicate.mp hD).2
       have hmap : (D.map fun p => List.range' (p + 1) (y.mem p)) =
           D.map (litAddrs C (c₀ :: φ')) :=
         List.map_congr_left fun p hp => by
@@ -1298,7 +1295,7 @@ is unchanged, within `10 s + 4` instructions. -/
 private theorem zeroScratch_spec (y : Data 32) (hf : ImpFrame w φ τ x b C Tb s Db y) :
     ∃ z, ExecWithin w zeroScratch y z (10 * s + 4) ∧ ImpFrame w φ τ x b C Tb s Db z ∧
       (∀ i < 2 * s, z.mem (Db + i) = 0) ∧ ∀ a, a < Db ∨ Db + 2 * s ≤ a → z.mem a = y.mem a := by
-  wram_exec [zeroScratch, zeroLoop, zeroBody, hf.fits_le, hf.zero_eq, hf.s_eq]
+  wram_exec * [zeroScratch, zeroLoop, zeroBody, hf.fits_le, hf.zero_eq, hf.s_eq]
   wram_call (fillDLoop_spec (s := s) (lim := 2 * s) (val := 0) ⟨by decide, by decide⟩
     ⟨by decide, by decide⟩ le_rfl (fits_zero w) (2 * s) _ (by struct_frame hf) ..) framed
     [hf.zero_eq] with v m ⟨hzf, hzl, hzm⟩
@@ -1322,7 +1319,6 @@ theorem impliedCode_spec (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (x : Fi
       z.mem = y.mem ∧ z.regs res = optCode (implied φ s τ x) := by
   set Db := Tb + 2 * n + 1 with hDb
   have hs' : y.mem (Tb + n + n) = s := by rw [← hs]; congr 1; omega
-  have hfit_all (v : ℕ) (hv : v ≤ Tb + 2 * n + 2 * s + 2) : Fits w v := hw.of_le hv
   have finish {b₀ : Bool} {u : Data 32} {Q : Data 32 → ℕ → Prop}
       (huf : ImpFrame w φ τ x b₀ C Tb s Db u)
       (hum : ∀ a, a < Db ∨ Db + 2 * s ≤ a → u.mem a = y.mem a)
@@ -1336,26 +1332,26 @@ theorem impliedCode_spec (φ : CNF (Fin n)) (τ : Fin n → Option Bool) (x : Fi
         exact (hm0 i hi).trans (hzero i hi).symm
     exact hQ v
   rw [implied_eq_test]
-  wram_exec [impliedCode, impSetup, hfit_all, hTb, hn, hs', ho]
+  wram_exec * [impliedCode, impSetup, hs']
   wram_call (impScan_spec (φ := φ) (τ := τ) (x := x) (b := true) (C := C) (Tb := Tb) (s := s)
     (Db := Db) _ ..) framed with v₁ m₁ ⟨hz₁f, hz₁m, hz₁s⟩
   · rcases ht : impliedTest φ s τ x true
-    · wram_exec [hz₁s, ht, hz]
+    · wram_exec * [hz₁s, ht]
       wram_call (impScan_spec _ (hz₁f.setB false)) framed with v₂ m₂ ⟨hz₂f, hz₂m, hz₂s⟩
       rcases hf' : impliedTest φ s τ x false
-      · wram_exec [hz₂s, hf', hz, htwo]
+      · wram_exec * [hz₂s, hf']
         exact finish (by struct_frame hz₂f) (fun a ha => by mem_frame) fun v =>
           ⟨by simp only [impliedTime]; omega, by wram_simp, by wram_simp; simp [optCode]⟩
-      · wram_exec [hz₂s, hf', hz]
+      · wram_exec * [hz₂s, hf']
         exact finish (by struct_frame hz₂f) (fun a ha => by mem_frame) fun v =>
           ⟨by simp only [impliedTime]; omega, by wram_simp, by wram_simp; simp [optCode]⟩
-    · wram_exec [hz₁s, ht, hz, ho]
+    · wram_exec * [hz₁s, ht]
       exact finish (by struct_frame hz₁f) (fun a ha => by mem_frame) fun v =>
         ⟨by simp only [impliedTime]; omega, by wram_simp, by wram_simp; simp [optCode]⟩
   · -- the frame after the setup
     exact ⟨by regs_frame, by regs_frame, by regs_frame, by wram_simp; rfl, by regs_frame,
       by regs_frame, by regs_frame, by regs_frame, by wram_simp [hDb]; omega,
-      by wram_simp [hDb]; omega, hcl, hτ, by omega, by omega, by omega, hw.of_le (by omega)⟩
+      by wram_simp [hDb]; omega, hcl, hτ, by omega, by omega, by omega, by fits⟩
 
 end ImpliedCode
 

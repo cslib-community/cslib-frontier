@@ -120,9 +120,9 @@ theorem prefixBitT_run (tag : Bool) (input : List Bool) :
 
 /-- Retained constructor for the standard `some` tag. -/
 @[expose] def optionSome {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler some enc (encOption enc) :=
+    NativeCompiler some enc (encSilentOption enc) :=
   ofTransducer (prefixBitT true) Universal.eBit fun input => by
-    simp only [encOption_some, prefixBitT_run]
+    simp only [encSilentOption_some, prefixBitT_run]
 
 /-- Retained constructor for the standard left-sum tag. -/
 @[expose] def sumInl {Alpha Beta : Type*} (encLeft : Alpha ↪ List Bool)
@@ -271,23 +271,21 @@ theorem unaryListT_run (word : List Bool) :
 @[expose] def first {Alpha : Type u} {Beta : Type v}
     (encFirst : Alpha ↪ List Bool)
     (encSecond : Beta ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encFirst encSecond) encFirst := by
-  letI : Fintype FrameState := inferInstance
-  exact ofTransducer (readFrameT true) frameStateEncoding fun input => by
-    change (readFrameT true).run .marker (encPair encFirst encSecond input) = encFirst input.1
+    NativeCompiler Prod.fst (encProd encFirst encSecond) encFirst :=
+  ofTransducer (readFrameT true) frameStateEncoding fun input => by
+    change (readFrameT true).run .marker (encProd encFirst encSecond input) = encFirst input.1
     rw [readFrameT_run_true]
-    exact undelimit_encPair encFirst encSecond input.1 input.2
+    exact undelimit_encProd encFirst encSecond input.1 input.2
 
 /-- The second projection of the standard framed pair encoding, using the frame parser directly. -/
 @[expose] def second {Alpha : Type u} {Beta : Type v}
     (encFirst : Alpha ↪ List Bool)
     (encSecond : Beta ↪ List Bool) :
-    NativeCompiler Prod.snd (encPair encFirst encSecond) encSecond := by
-  letI : Fintype FrameState := inferInstance
-  exact ofTransducer (readFrameT false) frameStateEncoding fun input => by
-    change (readFrameT false).run .marker (encPair encFirst encSecond input) = encSecond input.2
+    NativeCompiler Prod.snd (encProd encFirst encSecond) encSecond :=
+  ofTransducer (readFrameT false) frameStateEncoding fun input => by
+    change (readFrameT false).run .marker (encProd encFirst encSecond input) = encSecond input.2
     rw [readFrameT_run_false]
-    exact dropDelimited_encPair encFirst encSecond input.1 input.2
+    exact dropDelimited_encProd encFirst encSecond input.1 input.2
 
 /-- Total unary decoder: every input symbol contributes one unary output symbol. -/
 @[expose] def unaryDecoder :
@@ -298,8 +296,8 @@ theorem unaryListT_run (word : List Bool) :
 
 /-- Read the standard option constructor tag with one-bit Boolean output. -/
 @[expose] def optionIsSomeBool {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler Option.isSome (encOption enc) encBool :=
-  (boolDecoder.ofInputEq (fun value => encOption enc value) fun _ => rfl).ofOutputEq
+    NativeCompiler Option.isSome (encSilentOption enc) encBool :=
+  (boolDecoder.ofInputEq (fun value => encSilentOption enc value) fun _ => rfl).ofOutputEq
     fun value => by cases value <;> rfl
 
 /-- Test whether a raw word is empty. The machine scans the whole input, emits the standard
@@ -329,7 +327,7 @@ theorem boolToTestT_run (input : Bool) :
 
 /-- Read the standard option constructor tag in the empty/nonempty branch encoding. -/
 @[expose] def optionIsSomeTest {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler Option.isSome (encOption enc) encTest :=
+    NativeCompiler Option.isSome (encSilentOption enc) encTest :=
   boolToTest.comp (optionIsSomeBool enc)
 
 /-- Test whether a unary natural is zero using the same retained empty-word transducer. -/
@@ -353,37 +351,32 @@ machine, not the private proof-local predecessor transducer from the degree calc
     cases input <;> simp [encUnary_apply, List.replicate_succ]
 
 /-- Total first-frame decoder, including the existing incomplete-frame behavior. -/
-@[expose] def undelimitDecoder : NativeCompiler undelimit encBits encBits := by
-  letI : Fintype FrameState := inferInstance
-  exact ofTransducer (readFrameT true) frameStateEncoding readFrameT_run_true
+@[expose] def undelimitDecoder : NativeCompiler undelimit encBits encBits :=
+  ofTransducer (readFrameT true) frameStateEncoding readFrameT_run_true
 
 /-- Remove the frame around a typed encoded value. This retains the same parser as
 `undelimitDecoder`, with no semantic decoding step. -/
 @[expose] def undelimitValue {Alpha : Type*} (enc : Alpha ↪ List Bool) :
-    NativeCompiler id (encDelimited enc) enc := by
-  letI : Fintype FrameState := inferInstance
-  exact ofTransducer (readFrameT true) frameStateEncoding fun input => by
+    NativeCompiler id (encDelimited enc) enc :=
+  ofTransducer (readFrameT true) frameStateEncoding fun input => by
     change (readFrameT true).run .marker (encDelimited enc input) = enc input
     rw [readFrameT_run_true]
     exact undelimit_delimit (enc input)
 
 /-- Total decoder for the word following the first frame. -/
-@[expose] def dropDelimitedDecoder : NativeCompiler dropDelimited encBits encBits := by
-  letI : Fintype FrameState := inferInstance
-  exact ofTransducer (readFrameT false) frameStateEncoding readFrameT_run_false
+@[expose] def dropDelimitedDecoder : NativeCompiler dropDelimited encBits encBits :=
+  ofTransducer (readFrameT false) frameStateEncoding readFrameT_run_false
 
 /-- Split a raw word into framed words, closing a final incomplete frame. -/
 @[expose] def framesDecoder :
-    NativeCompiler frames encBits (encList encBits) := by
-  letI : Fintype FramesState := inferInstance
-  exact ofTransducer framesT framesStateEncoding framesT_run
+    NativeCompiler frames encBits (encList encBits) :=
+  ofTransducer framesT framesStateEncoding framesT_run
 
 /-- Decode every framed word to its unary length. A final incomplete frame is closed exactly as
 by `frames`; no semantic list-map callback is hidden behind this compiler. -/
 @[expose] def unaryListDecoder :
-    NativeCompiler (fun word => (frames word).map List.length) encBits (encList encUnary) := by
-  letI : Fintype FramesState := inferInstance
-  exact ofTransducer unaryListT framesStateEncoding fun input => by
+    NativeCompiler (fun word => (frames word).map List.length) encBits (encList encUnary) :=
+  ofTransducer unaryListT framesStateEncoding fun input => by
     change unaryListT.run .between input = encList encUnary ((frames input).map List.length)
     exact unaryListT_run input
 
@@ -393,15 +386,11 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
     (enc : Alpha ↪ List Bool) :
     NativeCompiler
       (fun input : List Alpha × ℕ => if keep then input.1.take input.2 else input.1.drop input.2)
-      (encPair (encList enc) encUnary) (encList enc) := by
+      (encProd (encList enc) encUnary) (encList enc) :=
   let clearCount := (List.finRange 1).length
   let CompilerState :=
     ((Option TakeDropUnary.State ⊕ ClearListState clearCount) ⊕ RewindState)
-  letI : Fintype TakeDropUnary.State := inferInstance
-  letI : Fintype (ClearListState clearCount) := inferInstance
-  letI : Fintype CompilerState := inferInstance
-  exact {
-    tapeCount := 1 + 1
+  { tapeCount := 1 + 1
     State := CompilerState
     table := (TakeDropUnary.toMachine keep).tidy false true
     stateEncoding := sumStateEncoding
@@ -409,7 +398,7 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
         (clearListStateEncoding clearCount))
       rewindStateEncoding
     time := fun input =>
-      2 * (3 * (encPair (encList enc) encUnary input).length + 2) +
+      2 * (3 * (encProd (encList enc) encUnary input).length + 2) +
         3 * (input.2 + 2) + 2 * 1 + 4
     workspace := fun input =>
       2 * (input.2 + 2) + 2 * 1 * (3 * (input.2 + 2) + 2 * 1 + 3)
@@ -420,20 +409,19 @@ clock and workspace expose both the kernel bound and the exact normal-form overh
         MultiTapeMachine.ComputesInTimeAndSpace.computesTidily_tidy
           (machine := TakeDropUnary.toMachine keep) (m₀ := false) (m₁ := true)
           (by decide) h
-      simpa only [TakeDropUnary.toTM, encPair_apply, encUnary_apply,
-        TakeDropUnary.stream_encList] using htidy
-  }
+      simpa only [TakeDropUnary.toTM, encProd_apply, encUnary_apply,
+        TakeDropUnary.stream_encList] using htidy }
 
 /-- Retained linear-time prefix of an encoded list at a unary count. -/
 @[expose] def takeUnary {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.take input.2)
-      (encPair (encList enc) encUnary) (encList enc) :=
+      (encProd (encList enc) encUnary) (encList enc) :=
   takeDropUnary true enc
 
 /-- Retained linear-time suffix of an encoded list at a unary count. -/
 @[expose] def dropUnary {Alpha : Type*} (enc : Alpha ↪ List Bool) :
     NativeCompiler (fun input : List Alpha × ℕ => input.1.drop input.2)
-      (encPair (encList enc) encUnary) (encList enc) :=
+      (encProd (encList enc) encUnary) (encList enc) :=
   takeDropUnary false enc
 
 end Turing.MultiTapeTM.Internal.NativeCompiler

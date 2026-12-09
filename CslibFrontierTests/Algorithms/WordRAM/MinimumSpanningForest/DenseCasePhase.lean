@@ -568,15 +568,11 @@ private theorem ftPhaseProg_multigraph_overflow_spec :
     have hfix : ∀ a b : Fin 4,
         Relation.EqvGen (fun x y => ∃ f ∈ selEs.map IndexedEdge.toWeighted, x = f.u ∧ y = f.v)
           a b → (a = 3 ↔ b = 3) := fun a b hab => by
-      induction hab with
-      | refl _ => exact Iff.rfl
-      | symm _ _ _ ih => exact ih.symm
-      | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-      | rel _ _ hf =>
-        obtain ⟨f, hf_mem, rfl, rfl⟩ := hf
-        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hf_mem
-        obtain ⟨hu, hv⟩ := hnot3 e he
-        exact ⟨fun h => absurd h hu, fun h => absurd h hv⟩
+      refine (congrArg (Quot.lift (· = 3) fun _ _ hf => propext ?_) (Quot.eqvGen_sound hab)).to_iff
+      obtain ⟨f, hf_mem, rfl, rfl⟩ := hf
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hf_mem
+      obtain ⟨hu, hv⟩ := hnot3 e he
+      exact ⟨fun h => absurd h hu, fun h => absurd h hv⟩
     exact absurd ((hfix 0 3 htrue).mpr rfl) (by decide)
   have hcomp_ne : compFn 0 ≠ compFn 3 := fun heq => by
     have ht := (hcomp_rel 0 3).mp heq

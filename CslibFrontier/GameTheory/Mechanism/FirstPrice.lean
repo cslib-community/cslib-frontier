@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.Bayesian
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import Mathlib.Probability.ConditionalProbability
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -521,14 +522,10 @@ theorem equilibriumBid_bounds {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : 
     pow_pos (hasValueDensity_measureReal_Iic_pos hμ hvpos) _
   have hGmono : Monotone fun z : ℝ => μ.real (Iic z) ^ (n - 1) :=
     fun _ _ hab => pow_le_pow_left₀ measureReal_nonneg (measureReal_mono (Iic_subset_Iic.2 hab)) _
-  have hInt : IntervalIntegrable (fun z : ℝ => μ.real (Iic z) ^ (n - 1)) volume 0 v :=
-    hGmono.intervalIntegrable
   have hnonneg : 0 ≤ ∫ z in (0 : ℝ)..v, μ.real (Iic z) ^ (n - 1) :=
     intervalIntegral.integral_nonneg hv.1 fun _ _ => pow_nonneg measureReal_nonneg _
   have hle : ∫ z in (0 : ℝ)..v, μ.real (Iic z) ^ (n - 1) ≤ v * μ.real (Iic v) ^ (n - 1) := by
-    have := intervalIntegral.integral_mono_on hv.1 hInt intervalIntegrable_const fun z hz =>
-      hGmono hz.2
-    simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul] using this
+    simpa only [sub_zero] using ((hGmono.monotoneOn _).intervalIntegral_bounds hv.1).2
   unfold equilibriumBid
   exact ⟨sub_nonneg.2 ((div_le_iff₀ hGpos).2 hle), sub_le_self _ (div_nonneg hnonneg hGpos.le)⟩
 
@@ -549,17 +546,9 @@ private theorem equilibriumBid_pos {μ : Measure ℝ} [IsProbabilityMeasure μ] 
       (hasValueDensity_strictMonoOn_measureReal_Iic hμ hhalf_mem ⟨hv.1.le, hv.2⟩
         (by linarith [hv.1]))
       measureReal_nonneg (Nat.sub_ne_zero_of_lt hn)
-  have h1 : ∫ z in (0 : ℝ)..v / 2, μ.real (Iic z) ^ (n - 1) ≤
-      (v / 2) * μ.real (Iic (v / 2)) ^ (n - 1) := by
-    have := intervalIntegral.integral_mono_on (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)
-      (hGmono.intervalIntegrable (μ := volume)) intervalIntegrable_const fun z hz => hGmono hz.2
-    simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul] using this
-  have h2 : ∫ z in (v / 2 : ℝ)..v, μ.real (Iic z) ^ (n - 1) ≤
-      (v / 2) * μ.real (Iic v) ^ (n - 1) := by
-    have := intervalIntegral.integral_mono_on (by linarith [hv.1] : v / 2 ≤ v)
-      (hGmono.intervalIntegrable (μ := volume)) intervalIntegrable_const fun z hz => hGmono hz.2
-    simpa only [intervalIntegral.integral_const, smul_eq_mul, show v - v / 2 = v / 2 by ring]
-      using this
+  have h1 :=
+    ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)).2
+  have h2 := ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : v / 2 ≤ v)).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := v / 2) (c := v)
     (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))
@@ -592,19 +581,11 @@ theorem strictMonoOn_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ]
       (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))
     have h1 : 0 ≤ ∫ z in (0 : ℝ)..u / 2, μ.real (Iic z) ^ (n - 1) :=
       intervalIntegral.integral_nonneg (by linarith) fun _ _ => pow_nonneg measureReal_nonneg _
-    have h2 : (u / 2) * μ.real (Iic (u / 2)) ^ (n - 1) ≤
-        ∫ z in (u / 2 : ℝ)..u, μ.real (Iic z) ^ (n - 1) := by
-      have := intervalIntegral.integral_mono_on (by linarith : u / 2 ≤ u) intervalIntegrable_const
-        (hGmono.intervalIntegrable (μ := volume)) fun z hz => hGmono hz.1
-      simpa only [intervalIntegral.integral_const, smul_eq_mul, show u - u / 2 = u / 2 by ring]
-        using this
+    have h2 := ((hGmono.monotoneOn _).intervalIntegral_bounds (by linarith : u / 2 ≤ u)).1
     have hpos : 0 < (u / 2) * μ.real (Iic (u / 2)) ^ (n - 1) :=
       mul_pos (by linarith) (pow_pos (hasValueDensity_measureReal_Iic_pos hμ (by linarith)) _)
     linarith
-  have hIuv : ∫ z in u..v, μ.real (Iic z) ^ (n - 1) ≤ (v - u) * μ.real (Iic v) ^ (n - 1) := by
-    have := intervalIntegral.integral_mono_on huv.le (hGmono.intervalIntegrable (μ := volume))
-      intervalIntegrable_const fun z hz => hGmono hz.2
-    simpa only [intervalIntegral.integral_const, smul_eq_mul] using this
+  have hIuv := ((hGmono.monotoneOn _).intervalIntegral_bounds huv.le).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := u) (c := v)
     (hGmono.intervalIntegrable (μ := volume)) (hGmono.intervalIntegrable (μ := volume))

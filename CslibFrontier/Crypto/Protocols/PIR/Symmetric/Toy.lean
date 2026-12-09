@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Random-permutation toy SPIR scheme with client preprocessing
@@ -159,12 +161,9 @@ theorem toyScheme_isPerfectlyDataPrivate (n k : ℕ) : (toyScheme n k).IsPerfect
   intro D₀ D₁ Q hD
   simp only [Scheme.clientView, Scheme.clientViewAt, toyScheme, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1
-  funext π
-  relabel_uniform
-    (fun (r : Fin n → Bool) m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
+  pmf_hoist (PMF.uniformOfFintype (Equiv.Perm (Fin n)))
+  congr 1 with π : 1
+  relabel_uniform (fun r m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j
   have hq : ((fun m => xor (r m) (xor (D₀ (π.symm m)) (D₁ (π.symm m)))) ∘ (π ∘ Q)) =
       r ∘ (π ∘ Q) := funext fun j => by simp [Function.comp_apply, hDj j]
@@ -176,27 +175,13 @@ theorem toyScheme_isPerfectlyDataPrivate (n k : ℕ) : (toyScheme n k).IsPerfect
 
 /-! ### Server privacy on injective query tuples and repeated-query counterexample -/
 
-/-- Any two injective query tuples `Q₀, Q₁ : Fin k → Fin n` are related by a permutation
-`σ : Equiv.Perm (Fin n)` with `σ ∘ Q₀ = Q₁`. -/
-private theorem exists_perm_comp_eq {n k : ℕ} {Q₀ Q₁ : Fin k → Fin n}
-    (hQ₀ : Function.Injective Q₀) (hQ₁ : Function.Injective Q₁) :
-    ∃ σ : Equiv.Perm (Fin n), σ ∘ Q₀ = Q₁ := by
-  classical
-  let eRange : Set.range Q₀ ≃ Set.range Q₁ :=
-    (Equiv.ofInjective Q₀ hQ₀).symm.trans (Equiv.ofInjective Q₁ hQ₁)
-  refine ⟨(Equiv.Set.sumCompl _).symm.trans
-    ((Equiv.sumCongr eRange (Fintype.equivOfCardEq ?_)).trans (Equiv.Set.sumCompl _)),
-    funext fun j => ?_⟩
-  · rw [Fintype.card_compl_set, Fintype.card_compl_set, Fintype.card_congr eRange]
-  · have hmem : Q₀ j ∈ Set.range Q₀ := ⟨j, rfl⟩
-    simp [eRange, Equiv.Set.sumCompl_symm_apply_of_mem hmem]
-
 /-- `toyScheme n k` is perfectly private on the set of injective query tuples
 `{Q | Function.Injective Q}`. -/
 theorem toyScheme_isPerfectlyPrivateOn_injective (n k : ℕ) :
     (toyScheme n k).IsPerfectlyPrivateOn {Q | Function.Injective Q} := by
   intro D Q₀ hQ₀ Q₁ hQ₁
-  obtain ⟨σ, rfl⟩ := exists_perm_comp_eq hQ₀ hQ₁
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair Q₀ Q₁ hQ₀ hQ₁
+  obtain rfl : σ ∘ Q₀ = Q₁ := funext hσ
   simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   congr 1
@@ -230,10 +215,8 @@ theorem toyScheme_not_isPerfectlyPrivate {n k : ℕ} (hn : 2 ≤ n) (hk : 2 ≤ 
       (ProbComp.eval ((toyScheme n k).serverView (fun _ => false) Q)).map obs = PMF.pure b := by
     rw [Cslib.Probability.PMF.map_eq_pure_iff]
     intro v hv
-    simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hv
-    rcases hv with ⟨_, _, π, _, rfl⟩
+    supp_cases hv [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind] with
+      ⟨_, π, rfl⟩
     exact hb π
   have hj : j₁ ≠ j₀ := by fin_index [j₀, j₁]
   have hi : i₀ ≠ i₁ := by omega
@@ -306,10 +289,8 @@ theorem parallelToyScheme_isPerfectlyDataPrivate (n k : ℕ) :
   intro D₀ D₁ Q hD
   simp only [Scheme.clientView, Scheme.clientViewAt, parallelToyScheme, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  conv_rhs => rw [PMF.bind_comm]
-  congr 1
-  funext π
+  pmf_hoist (PMF.uniformOfFintype (Fin k → Equiv.Perm (Fin n)))
+  congr 1 with π : 1
   relabel_uniform (fun (r : Fin k → Fin n → Bool) j m =>
     xor (r j m) (xor (D₀ ((π j).symm m)) (D₁ ((π j).symm m)))) with r
   have hDj (j) : D₀ (Q j) = D₁ (Q j) := congrFun hD j

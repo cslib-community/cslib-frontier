@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.ExpectedTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Loops that stop at random rounds
 
-`Turing.MultiTapePTM.RunsWords.repeatUntilBlank` analyses `Turing.MultiTapePTM.repeatUntilBlank`
+`Turing.MultiTapePTM.RunsWords.repeatUntilBlank` analyses `Turing.MultiTapeMachine.repeatUntilBlank`
 for a number of rounds fixed in advance, with a worst-case clock. A Las Vegas loop instead
 repeats a randomized round until the round reports an answer, so the number of rounds is random
 and unbounded. This file provides the round-by-round tail bounds for such loops, and the
@@ -43,6 +42,7 @@ public section
 namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine MultiTapeTM
+open MultiTapeMachine.RepeatUntilBlank (runConfig)
 open scoped ENNReal
 
 variable {k : ℕ} {State : Type} {x : List Bool}
@@ -79,11 +79,8 @@ theorem RunsWords.eval_runClosedConfigFrom {body : MultiTapePTM k Bool State}
     PMF.map_comp, PMF.map_comp] at hlaw
   have hmk := congrArg (PMF.map fun pr : Cfg k Bool State x × Unit =>
     ({ tapes := pr.1, channels := Empty.elim } : Config k Bool State Empty x)) hlaw
-  rw [PMF.map_comp, PMF.map_comp] at hmk
-  refine Eq.trans ?_ hmk
-  conv_lhs => rw [← PMF.map_id (ProbComp.eval (body.runClosedConfigFrom t cfg))]
-  exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun c _ =>
-    Config.ext rfl (Subsingleton.elim _ _)
+  exact (PMF.map_map_eq_self _ fun _ => Config.ext rfl (Subsingleton.elim _ _)).symm.trans
+    (hmk.trans (PMF.map_map_eq_map _ fun _ => rfl))
 
 /-- A step that ignores its coin has a point-mass distribution. -/
 theorem eval_runClosedConfigFrom_one_of_step_eq {Symbol : Type} {input : List Symbol}
@@ -100,7 +97,7 @@ variable (i : Fin k) (body : MultiTapePTM k Bool State)
 /-- The blank test on an empty word halts in one step. -/
 theorem eval_runClosedConfigFrom_check_nil {ws : Fin k → List Bool} {out : List Bool}
     (hi : ws i = []) (t : ℕ) :
-    ProbComp.eval ((MultiTapePTM.repeatUntilBlank i body).runClosedConfigFrom (1 + t)
+    ProbComp.eval (runClosedConfigFrom (repeatUntilBlank i body) (1 + t)
       { tapes := wordsCfg x (some (.inr ())) ws out, channels := Empty.elim }) =
       PMF.pure { tapes := wordsCfg x none ws out, channels := Empty.elim } := by
   rw [eval_runClosedConfigFrom_add, eval_runClosedConfigFrom_one_of_step_eq _ _ _
@@ -110,9 +107,9 @@ theorem eval_runClosedConfigFrom_check_nil {ws : Fin k → List Bool} {out : Lis
 /-- The blank test on a non-empty word restarts the body in one step. -/
 theorem eval_runClosedConfigFrom_check_ne_nil {ws : Fin k → List Bool} {out : List Bool}
     (hi : ws i ≠ []) (t : ℕ) :
-    ProbComp.eval ((MultiTapePTM.repeatUntilBlank i body).runClosedConfigFrom (1 + t)
+    ProbComp.eval (runClosedConfigFrom (repeatUntilBlank i body) (1 + t)
       { tapes := wordsCfg x (some (.inr ())) ws out, channels := Empty.elim }) =
-      ProbComp.eval ((MultiTapePTM.repeatUntilBlank i body).runClosedConfigFrom t
+      ProbComp.eval (runClosedConfigFrom (repeatUntilBlank i body) t
         (runConfig
           { tapes := wordsCfg x (some body.initial) ws out, channels := Empty.elim })) := by
   rw [eval_runClosedConfigFrom_add, eval_runClosedConfigFrom_one_of_step_eq _ _ _
@@ -131,13 +128,13 @@ theorem RunsWords.toOuterMeasure_compl_repeatUntilBlank_le (i : Fin k)
     (h : body.RunsWords x ws₀ out₀ t (ProbOracleComp.sample p) ws₁ emit)
     {good : Set (Config k Bool (State ⊕ Unit) Empty x)} (hgood : ∀ c ∈ good, c.tapes.state = none)
     (rest : ℕ) :
-    (ProbComp.eval ((MultiTapePTM.repeatUntilBlank i body).runClosedConfigFrom (t + (1 + rest))
+    (ProbComp.eval (runClosedConfigFrom (MultiTapeMachine.repeatUntilBlank i body) (t + (1 + rest))
       (runConfig ⟨wordsCfg x (some body.initial) ws₀ out₀, Empty.elim⟩))).toOuterMeasure goodᶜ ≤
       ((ProbComp.eval p).bind fun a =>
-        ProbComp.eval ((MultiTapePTM.repeatUntilBlank i body).runClosedConfigFrom (1 + rest)
+        ProbComp.eval (runClosedConfigFrom (MultiTapeMachine.repeatUntilBlank i body) (1 + rest)
           { tapes := wordsCfg x (some (.inr ())) (ws₁ a) (out₀ ++ emit a),
             channels := Empty.elim })).toOuterMeasure goodᶜ := by
-  refine (toOuterMeasure_compl_add_le_bind (MultiTapePTM.repeatUntilBlank i body) runConfig
+  refine (toOuterMeasure_compl_add_le_bind (MultiTapeMachine.repeatUntilBlank i body) runConfig
     (fun c hc => eval_runClosedConfigFrom_one_of_step _ _ c fun bit =>
       step_withCoin_repeatUntilBlank_live i body bit c hc) hgood t (1 + rest) _).trans_eq ?_
   rw [h.eval_runClosedConfigFrom _ rfl, PMF.bind_map]

@@ -44,7 +44,7 @@ private theorem eval_run_const_eq_zkRealView (reply : List Bool)
   have hresp : (Prover.const (Operation := Unit) reply).respond =
       fun _ s => (PMF.pure reply).map (·, s) := by
     funext q s
-    simp [Prover.const]
+    simp [Prover.const, Prover.stateless]
   rw [ProbOracleComp.eval_run, zkRealView, Prover.run, hresp,
     ProbOracleComp.runWith_memoryless, PMF.map_comp,
     show (Prod.fst ∘ fun x : List Bool => (x, (Prover.const (Operation := Unit) reply).init)) = id

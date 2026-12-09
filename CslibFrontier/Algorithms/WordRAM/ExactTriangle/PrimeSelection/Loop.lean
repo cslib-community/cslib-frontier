@@ -7,13 +7,15 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
-import all CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Frame
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Step
 import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.WordRAM.Record
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Native selection loop composed with a finite counting call
@@ -24,11 +26,6 @@ stated execution law for the supplied finite counting code. The law also preserv
 predicate, allowing original matrices and a caller frame to persist across dirty workspace
 reuse. `PrimeSelection.Exec` discharges that law using the actual modular counter; this
 component rule alone does not assume a completed algorithm or complexity result.
-
-The invariant `BestBefore` of `PrimeSelection.Minimum` and the step rule
-`exec_candidate_bestBefore` of `PrimeSelection.Step` are private proof plumbing of the selector;
-this module reads both through `import all` of `PrimeSelection.Step`, which itself reads
-`PrimeSelection.Minimum` through `import all`.
 -/
 
 public section
@@ -76,12 +73,10 @@ theorem exec_of_count {w D T : ℕ} (counter : Code .standard 128) (score : ℕ 
       Nat.mul_self_le_mul_self (by omega)
     have hsquare : y.regs Reg.cursor * y.regs Reg.cursor ≤ (D + 2) * (D + 2) :=
       Nat.mul_self_le_mul_self (by omega)
-    have hfourFit : Fits w (4 * (y.regs Reg.cursor * y.regs Reg.cursor)) :=
-      hfit.of_le (by rw [Nat.mul_assoc]; omega)
-    have hnewFit : Fits w ((y.regs Reg.cursor + 1) * (y.regs Reg.cursor + 1)) :=
-      hfit.of_le (by rw [Nat.mul_assoc]; omega)
-    have htrialFit : Fits w (y.regs Reg.cursor + 2) :=
-      hfit.of_le (by have := Nat.le_mul_self (D + 2); rw [Nat.mul_assoc]; omega)
+    rw [Nat.mul_assoc] at hfit
+    have hfourFit : Fits w (4 * (y.regs Reg.cursor * y.regs Reg.cursor)) := by fits
+    have hnewFit : Fits w ((y.regs Reg.cursor + 1) * (y.regs Reg.cursor + 1)) := by fits
+    have htrialFit : Fits w (y.regs Reg.cursor + 2) := by fits [Nat.le_mul_self (D + 2)]
     refine WP.exists_execWithin_preserves
       (P := fun i => 131 ≤ i.val ∧ i.val ≤ 136)
       (fun i hi => (preserves_input counter i (Or.inl hi)).2) ?_
@@ -130,8 +125,7 @@ theorem exec_of_count {w D T : ℕ} (counter : Code .standard 128) (score : ℕ 
   refine ⟨?_, fun hpres => ⟨hfound, hwindow, hvalue,
     by simpa only [hvalue] using hminimum, hSource, fun i hi => hpres i hi⟩⟩
   wram_simp
-  have := Nat.mul_le_mul_right (T + 7 * Nat.sqrt D + 20) (Nat.sub_le (Nat.sqrt D + 1) 2)
   rw [show T + 7 * Nat.sqrt D + 18 + 2 = T + 7 * Nat.sqrt D + 20 by omega]
-  omega
+  stride_omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.PrimeSelection

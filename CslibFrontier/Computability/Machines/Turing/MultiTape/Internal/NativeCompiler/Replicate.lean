@@ -106,14 +106,14 @@ theorem unaryFrameExpand_seed (count : ℕ) :
 
 /-- Retained conversion from unary count to a standard framed list of true tokens. -/
 @[expose] def unaryTrueListCompiler :
-    NativeCompiler (fun count => List.replicate count true) encUnary (encList encBool) := by
+    NativeCompiler (fun count => List.replicate count true) encUnary (encList encBool) :=
   let seedCompiler : NativeCompiler unaryFrameSeed encUnary encBits :=
     ofTransducer unaryFrameSeedT unitStateEncoding fun count => by
       simpa only [encBits_apply] using unaryFrameSeedT_run count
   let expandCompiler : NativeCompiler unaryFrameExpand encBits encBits :=
     ofTransducer unaryFrameExpandT unitStateEncoding fun word => by
       simpa only [encBits_apply] using unaryFrameExpandT_run word
-  exact (expandCompiler.comp seedCompiler).ofOutputEq fun count => by
+  (expandCompiler.comp seedCompiler).ofOutputEq fun count => by
     simpa only [encBits_apply] using (unaryFrameExpand_seed count).symm
 
 universe u
@@ -122,12 +122,12 @@ variable {Value : Type u}
 
 /-- Stream next-state callback for replication: retain the value unchanged. -/
 @[expose] def replicateNextCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encValue encBool) encValue :=
+    NativeCompiler Prod.fst (encProd encValue encBool) encValue :=
   first encValue encBool
 
 /-- Stream emission callback for replication: emit one framed value. -/
 @[expose] def replicateEmitCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encValue encBool) (encDelimited encValue) :=
+    NativeCompiler Prod.fst (encProd encValue encBool) (encDelimited encValue) :=
   (framedValue encValue).comp (first encValue encBool)
 
 /-- Replication finalization emits no additional bits. -/
@@ -162,68 +162,35 @@ variable {Value : Type u}
 /-- The retained replication stream before unary-token marshalling. -/
 @[expose] def replicateStreamCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × List Bool => List.replicate input.2.length input.1)
-      (encPair encValue (encList encBool)) (encList encValue) := by
+      (encProd encValue (encList encBool)) (encList encValue) :=
   let nextCompiler := replicateNextCompiler encValue
   let emitCompiler := replicateEmitCompiler encValue
   let finishCompiler := replicateFinishCompiler encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
+  streamFoldPair nextCompiler emitCompiler finishCompiler
     (sMax := replicateSMax encValue) (lMax := replicateLMax encValue)
-  · rintro ⟨value, bits⟩
-    induction bits generalizing value with
-    | nil => rfl
-    | cons bit bits ih =>
-        simpa [List.replicate_succ, streamEmit, encDelimited_apply, encList_cons] using ih value
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 Prod.fst input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [replicateSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        (encValue (streamState input.1 Prod.fst input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    have hbound :
-        (encValue (streamState input.1 Prod.fst input.2 j)).length ≤
-          (Finset.range (input.2.length + 1)).sup fun j =>
-            if hj : j ≤ input.2.length then
-              (encValue (streamState input.1 Prod.fst input.2 j)).length else 0 := by
-      simpa only [hj, dite_true] using hsup
-    exact hbound.trans (Nat.le_max_left _ _)
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encBool input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    have hbound :
-        (encBool input.2[j]).length ≤
-          (Finset.range input.2.length).sup fun j =>
-            if hj : j < input.2.length then (encBool input.2[j]).length else 0 := by
-      simpa only [hj, dite_true] using hsup
-    exact hbound.trans (Nat.le_max_right _ _)
+    (fun ⟨value, bits⟩ => by
+      induction bits generalizing value with
+      | nil => rfl
+      | cons bit bits ih =>
+        simpa [List.replicate_succ, streamEmit, encDelimited_apply, encList_cons] using ih value)
+    (fun input j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun input j hj =>
+      le_max_of_le_left <|
+        Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun input j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from a unary count to the stream's standard framed-token list. -/
 @[expose] def replicateMarshalCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × ℕ => (input.1, List.replicate input.2 true))
-      (encPair encValue encUnary) (encPair encValue (encList encBool)) :=
+      (encProd encValue encUnary) (encProd encValue (encList encBool)) :=
   (first encValue encUnary).pair (unaryTrueListCompiler.comp (second encValue encUnary))
 
 /-- Retained unary-driven replication, including the charged unary-to-framed-list conversion. -/
 @[expose] def replicateUnaryCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × ℕ => List.replicate input.2 input.1)
-      (encPair encValue encUnary) (encList encValue) :=
+      (encProd encValue encUnary) (encList encValue) :=
   ((replicateStreamCompiler encValue).comp (replicateMarshalCompiler encValue)).ofOutputEq
     fun input => by simp
 

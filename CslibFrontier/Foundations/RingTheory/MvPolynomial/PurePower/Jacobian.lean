@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
+import CslibFrontier.Tactic.TotalDegree
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
@@ -55,13 +54,8 @@ theorem totalDegree_jacobian_le (d : ℕ) (r : Fin n → MvPolynomial (Fin n) S)
     (hr : ∀ i, (r i).totalDegree ≤ d) :
     (jacobian (d + 1) r).totalDegree ≤ n * d := by
   classical
-  unfold jacobian
-  refine (totalDegree_det_le _ d ?_).trans_eq (by rw [Fintype.card_fin])
-  intro i j
-  have hX : (X i ^ (d + 1) : MvPolynomial (Fin n) S).totalDegree ≤ d + 1 := by
-    exact (totalDegree_pow _ _).trans (by
-      simpa only [mul_one] using Nat.mul_le_mul_left (d + 1) (totalDegree_X_le (R := S) i))
-  have hf := (totalDegree_sub _ _).trans (max_le hX ((hr i).trans (Nat.le_succ d)))
-  exact (totalDegree_pderiv_le _ j).trans (by omega)
+  have hentry (i j : Fin n) : (pderiv j (X i ^ (d + 1) - r i)).totalDegree ≤ d :=
+    (totalDegree_pderiv_le _ j).trans (Nat.sub_le_of_le_add (by total_degree))
+  total_degree [jacobian, Matrix.det_apply, Matrix.of_apply]
 
 end MvPolynomial.PurePower

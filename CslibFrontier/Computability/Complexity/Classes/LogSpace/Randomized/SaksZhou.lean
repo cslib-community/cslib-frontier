@@ -309,7 +309,7 @@ theorem exists_saksZhouSeeds_of_mem_BPL (h : A ∈ BPL enc) :
   obtain ⟨hspace, t, ht, hmem, hnot⟩ := hM a
   let n := (enc a).length
   let N := vertexBound (k := k) (radix D n)
-  have hpoly := MultiTapeNTM.two_pow_coreLengthBound_log_le k State c n
+  have hpoly := MultiTapeNTM.viewCountBound_log_le_polyClock k State c n
   have hn : 2 * (n + 1) ≤ 2 ^ (Nat.log2 n + 2) := by
     rw [pow_succ]
     linarith [Nat.lt_log2_self (n := n)]

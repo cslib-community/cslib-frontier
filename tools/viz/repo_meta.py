@@ -14,12 +14,22 @@ from __future__ import annotations
 
 from collections import defaultdict
 from contextlib import closing
+from functools import partial
 import json
 from pathlib import Path
 import re
 import sqlite3
+import sys
+import unicodedata
 
 import history as h
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.append(_TOOLS_DIR)
+
+from _md_links import search_md_link as _search_md_link_base  # noqa: E402
+from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
 
 # --------------------------------------------------------------------------------------------
 # BibTeX parser (`references.bib`)
@@ -111,14 +121,29 @@ _BLACKBOARD_MAP = {
     "R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "F": "𝔽", "E": "𝔼", "P": "ℙ", "B": "𝔹",
 }
 _MATHBB_RE = re.compile(r"\\mathbb\s*\{([A-Z])\}")
+# A styling command's argument may itself hold brace groups, as in `\emph{J. R. B{\"u}chi}`; allow
+# two levels of them, since `clean_tex` would otherwise leave the bare command word behind.
+_BRACED_ARG = r"(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*"
 _STYLE_CMD_RE = re.compile(
     r"\\(?:emph|textit|textbf|textrm|textsc|texttt|textsf|textnormal|text|"
-    r"mathrm|mathsf|mathbf|mathit|mathtt|mathcal|mathbb|mathfrak|operatorname|mbox)\s*\{([^{}]*)\}"
+    r"mathrm|mathsf|mathbf|mathit|mathtt|mathcal|mathbb|mathfrak|operatorname|mbox)\s*\{("
+    + _BRACED_ARG + r")\}"
 )
+# Math accents (`\tilde{O}`, `\bar d`) become a combining mark on a single letter; a longer
+# argument is only unwrapped. The lookahead keeps `\dot` from matching `\dots`.
+_MATH_ACCENT_MARKS = {
+    "tilde": "\u0303", "widetilde": "\u0303", "bar": "\u0304", "overline": "\u0304",
+    "hat": "\u0302", "widehat": "\u0302", "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308",
+}
+_MATH_ACCENT_RE = re.compile(
+    r"\\(" + "|".join(_MATH_ACCENT_MARKS) + r")(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z]))"
+)
+_PMOD_RE = re.compile(r"\\pmod(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z0-9]))")
 _SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
 _SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
 _CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
 _BIB_ENTRY_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
+_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s,}<>\"')]+")
 _ARXIV_IN_TEXT_RE = re.compile(
     r"\barXiv:(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)\b", re.IGNORECASE
@@ -131,6 +156,13 @@ def _fmt_sub(m: re.Match) -> str:
     return txt.translate(_SUBSCRIPT_MAP) if all(c in "0123456789+-=()aehijklmnoprstuvx" for c in txt) else f"_{txt}"
 
 
+def _fmt_math_accent(m: re.Match) -> str:
+    arg = (m.group(2) if m.group(2) is not None else m.group(3)).strip()
+    if len(arg) != 1:
+        return "{" + arg + "}"
+    return unicodedata.normalize("NFC", arg + _MATH_ACCENT_MARKS[m.group(1)])
+
+
 def _fmt_sup(m: re.Match) -> str:
     txt = m.group(1).strip()
     return txt.translate(_SUPERSCRIPT_MAP) if all(c in "0123456789+-=()ni" for c in txt) else f"^{txt}"
@@ -140,8 +172,8 @@ def clean_tex(raw: str) -> str:
     """Convert BibTeX accents, formatting commands, and inline math into clean readable Unicode."""
     if not raw:
         return ""
-    s = re.sub(r"\\url\{([^}]*)\}", r"\1", raw)
-    s = re.sub(r"\\href\{[^}]*\}\{([^}]*)\}", r"\1", s)
+    s = re.sub(r"\\url\{([^{}]*)\}", r"\1", raw)
+    s = re.sub(r"\\href\{[^{}]*\}\{([^{}]*)\}", r"\1", s)
     # Protect literal URLs so `~`, `--`, `_`, and `#` inside links stay intact.
     urls: list[str] = []
 
@@ -164,6 +196,8 @@ def clean_tex(raw: str) -> str:
 
     s = _PUNCT_ACCENT_RE.sub(_rep_acc, s)
     s = _LETTER_ACCENT_RE.sub(_rep_acc, s)
+    s = _MATH_ACCENT_RE.sub(_fmt_math_accent, s)
+    s = _PMOD_RE.sub(lambda m: f"(mod {m.group(1) or m.group(2)})", s).replace(r"\bmod", r"\mod")
     s = _SUB_CMD_RE.sub(_fmt_sub, s)
     s = _SUP_CMD_RE.sub(_fmt_sup, s)
     s = _MATHBB_RE.sub(lambda m: _BLACKBOARD_MAP.get(m.group(1), m.group(1)), s)
@@ -240,20 +274,25 @@ def _split_bibtex_authors(raw: str) -> list[str]:
         elif ch == "}":
             depth = max(0, depth - 1)
             i += 1
-        elif (
-            depth == 0
-            and ch in " \t\r\n"
-            and i + 4 < n
-        ):
-            m = re.match(r"\s+and\s+", raw[i:], flags=re.IGNORECASE)
-            if m:
+        elif depth == 0 and ch in " \t\r\n":
+            j = i
+            while j < n and raw[j].isspace():
+                j += 1
+            if (
+                j + 3 < n
+                and raw[j : j + 3].lower() == "and"
+                and raw[j + 3].isspace()
+            ):
+                k = j + 3
+                while k < n and raw[k].isspace():
+                    k += 1
                 seg = raw[start:i].strip()
                 if seg:
                     parts.append(seg)
-                i += m.end()
+                i = k
                 start = i
                 continue
-            i += 1
+            i = j
         else:
             i += 1
     tail = raw[start:].strip()
@@ -301,7 +340,7 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
             i += 1
         if i >= n or body[i] == "}":
             break
-        m = re.match(r"([A-Za-z_][\w-]*)\s*=\s*", body[i:])
+        m = _BIB_FIELD_HEAD_RE.match(body, i)
         if not m:
             nl = body.find("\n", i)
             if nl < 0:
@@ -309,7 +348,7 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
             i = nl + 1
             continue
         fname = m.group(1).lower()
-        i += m.end()
+        i = m.end()
         if i >= n:
             break
         if body[i] == "{":
@@ -326,12 +365,19 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
         elif body[i] == '"':
             i += 1
             start = i
+            escaped = False
             while i < n:
-                if body[i] == '"' and body[i - 1] != "\\":
+                ch = body[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
                     break
                 i += 1
             val = body[start:i]
-            i += 1
+            if i < n:
+                i += 1
         else:
             start = i
             while i < n and body[i] not in ",}\r\n":
@@ -579,10 +625,31 @@ def _parse_bracket_body(block: str, field: str) -> str:
     return block[start:i]
 
 
+def _strip_block_comments(text: str) -> str:
+    """Strip non-nested `/- ... -/` spans in O(n) time without quadratic regex backtracking."""
+    if "/-" not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        start = text.find("/-", pos)
+        if start < 0:
+            out.append(text[pos:])
+            break
+        end = text.find("-/", start + 2)
+        if end < 0:
+            out.append(text[pos:])
+            break
+        out.append(text[pos:start])
+        pos = end + 2
+    return "".join(out)
+
+
 def _parse_ident_list(body: str) -> list[str]:
     # Strip line/block comments first, then split on commas/whitespace.
     cleaned = re.sub(r"--[^\n]*", "", body)
-    cleaned = re.sub(r"/-.*?-/", "", cleaned, flags=re.S)
+    cleaned = _strip_block_comments(cleaned)
     out = []
     for tok in re.split(r"[\s,]+", cleaned.strip()):
         tok = tok.strip().lstrip("`")
@@ -703,8 +770,17 @@ def scan_registry_sources(repo: Path) -> dict[str, dict]:
 # Cryptographic assumptions parser (`manual/programs-crypto-and-probability/assumptions.md`)
 
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
-_BRACKET_KEY_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*\d{2,4}[A-Za-z0-9_:-]*)\]")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_BRACKET_CAND_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*)\]")
+_TWO_DIGITS_RE = re.compile(r"\d{2}")
+
+
+def _find_bracket_keys(text: str) -> list[str]:
+    """Return citation keys `[Key2026]` in O(n) time without quantifier overlap."""
+    return [k for k in _BRACKET_CAND_RE.findall(text) if _TWO_DIGITS_RE.search(k)]
+
+
+_strip_md_links = partial(_strip_md_links_base, allow_ws=False)
+_search_md_link = partial(_search_md_link_base, allow_ws=False)
 
 
 def _md_cells(line: str) -> list[str]:
@@ -722,7 +798,7 @@ def _md_cells(line: str) -> list[str]:
 
 
 def _clean_md_inline(text: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", text)
+    s = _strip_md_links(text)
     s = s.replace("`", "").replace("**", "").replace("*", "")
     return re.sub(r"\s+", " ", s).strip()
 
@@ -770,13 +846,13 @@ def parse_assumptions(repo: Path) -> list[dict]:
             "locator not verified" not in src_raw.lower()
             and "status pending" not in status_raw
         )
-        bib_keys = list(dict.fromkeys(_BRACKET_KEY_RE.findall(src_raw)))
+        bib_keys = list(dict.fromkeys(_find_bracket_keys(src_raw)))
         nonvac_raw = cols[4]
         nonvac_file = ""
         nonvac_decl = ""
-        lm = _MD_LINK_RE.search(nonvac_raw)
+        lm = _search_md_link(nonvac_raw)
         if lm:
-            href = lm.group(2).split("#", 1)[0]
+            href = lm[1].split("#", 1)[0]
             while href.startswith("../"):
                 href = href[3:]
             if href.startswith("CslibFrontierTests/"):
@@ -1434,6 +1510,13 @@ def _extract_preceding_docstring(lines: list[str], decl_idx: int) -> str:
     return ""
 
 
+_SIG_KW_RE = re.compile(r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b")
+_SIG_NEXT_DECL_RE = re.compile(
+    r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
+    r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)"
+)
+
+
 def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100) -> str:
     """Extract the Lean declaration header starting at 0-based `decl_idx` up to its proof/body."""
     chunk = "\n".join(lines[decl_idx:min(len(lines), decl_idx + 45)])
@@ -1493,9 +1576,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
         elif ch == "⟩":
             angle = max(0, angle - 1)
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
-            if not saw_header_kw and re.match(
-                r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class)\b", chunk[i:]
-            ):
+            if not saw_header_kw and _SIG_KW_RE.match(chunk, i):
                 saw_header_kw = True
             elif saw_header_kw:
                 if chunk.startswith(":=", i) and (i == 0 or chunk[i - 1] in " \t\r\n)]}⟩"):
@@ -1510,11 +1591,7 @@ def _extract_signature_at(lines: list[str], decl_idx: int, max_chars: int = 1100
                     break
                 if ch == "\n" and i + 1 < n and chunk[i + 1] not in (" ", "\t", "\r", "\n", "|"):
                     # Blank line or unindented next declaration stops a signature without `:=`.
-                    if re.match(
-                        r"(?:/--|@\[|private\b|protected\b|public\b|noncomputable\b|"
-                        r"theorem\b|lemma\b|def\b|abbrev\b|end\b|namespace\b|section\b)",
-                        chunk[i + 1:],
-                    ):
+                    if _SIG_NEXT_DECL_RE.match(chunk, i + 1):
                         end = i
                         break
         i += 1

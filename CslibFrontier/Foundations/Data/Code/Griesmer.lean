@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
@@ -217,12 +218,6 @@ theorem finrank_residualLinear_add_one {ι F : Type*} [Fintype ι] [Field F] [Fi
 
 /-! ### The Griesmer bound -/
 
-private theorem ceilDiv_ceilDiv {d a b : ℕ} (ha : 0 < a) (hb : 0 < b) :
-    (d ⌈/⌉ a) ⌈/⌉ b = d ⌈/⌉ (a * b) := by
-  refine eq_of_forall_ge_iff fun c => ?_
-  rw [ceilDiv_le_iff_le_mul hb, ceilDiv_le_iff_le_mul ha,
-    ceilDiv_le_iff_le_mul (Nat.mul_pos ha hb), mul_assoc]
-
 private theorem sum_ceilDiv_pow_le_card_of_finrank {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] :
     ∀ (k : ℕ) {ι : Type*} [Fintype ι] (C : Submodule F (ι → F)),
@@ -265,7 +260,7 @@ private theorem sum_ceilDiv_pow_le_card_of_finrank {F : Type*} [Field F] [Fintyp
     have htower :
         ∑ i ∈ range k, d ⌈/⌉ Fintype.card F ^ (i + 1) =
           ∑ i ∈ range k, (d ⌈/⌉ Fintype.card F) ⌈/⌉ Fintype.card F ^ i :=
-      sum_congr rfl fun i _ => by rw [ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
+      sum_congr rfl fun i _ => by rw [Nat.ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
     have hcard_zero := card_zero_subtype_add_hammingNorm c
     rw [sum_range_succ', pow_zero, ceilDiv_one, htower]
     omega
@@ -407,31 +402,12 @@ every nonzero message `x : Fin k → F` encodes to a codeword of Hamming weight 
 theorem hammingNorm_simplexEncode {F : Type*} [Field F] [Fintype F] [DecidableEq F] {k : ℕ}
     {x : Fin k → F} (hx : x ≠ 0) :
     hammingNorm (simplexEncode F k x) = Fintype.card F ^ (k - 1) := by
-  obtain ⟨i₀, hi₀⟩ : ∃ i₀ : Fin k, x i₀ ≠ 0 := Function.ne_iff.1 hx
+  obtain ⟨i₀, _⟩ : ∃ i₀ : Fin k, x i₀ ≠ 0 := Function.ne_iff.1 hx
   have hk_pos : 1 ≤ k := Fin.pos i₀
-  have hfiber (b : F) :
-      #{w : Fin k → F | x ⬝ᵥ w = b} = #{w : Fin k → F | x ⬝ᵥ w = 0} := by
-    symm
-    let shift : Fin k → F := Pi.single i₀ ((x i₀)⁻¹ * b)
-    have hx_shift : x ⬝ᵥ shift = b := by
-      simp [shift, dotProduct_single, mul_inv_cancel_left₀ hi₀]
-    refine card_bij (fun w _ => w + shift) (fun w hw => ?_)
-      (fun w₁ _ w₂ _ h => add_right_cancel h) (fun w hw => ?_)
-    · simp only [mem_filter, mem_univ, true_and] at hw ⊢
-      rw [dotProduct_add, hw, zero_add, hx_shift]
-    · simp only [mem_filter, mem_univ, true_and] at hw
-      refine ⟨w - shift, mem_filter.2 ⟨mem_univ _, ?_⟩, sub_add_cancel w shift⟩
-      rw [dotProduct_sub, hw, hx_shift, sub_self]
-  have hq_pos : 0 < Fintype.card F := Fintype.card_pos
   have hpow : Fintype.card F ^ k = Fintype.card F ^ (k - 1) * Fintype.card F := by
     rw [← pow_succ, Nat.sub_add_cancel hk_pos]
   have hker_eq : #{w : Fin k → F | x ⬝ᵥ w = 0} = Fintype.card F ^ (k - 1) := by
-    have htot := card_eq_sum_card_fiberwise (s := (univ : Finset (Fin k → F)))
-      (t := (univ : Finset F)) (f := fun w => x ⬝ᵥ w) (fun _ _ => mem_univ _)
-    rw [card_univ, Fintype.card_fun, Fintype.card_fin,
-      sum_congr rfl (fun b _ => hfiber b), sum_const, card_univ, smul_eq_mul] at htot
-    refine Nat.mul_left_cancel hq_pos ?_
-    rw [← htot, mul_comm, hpow]
+    simpa only [dotProduct_comm x, Fintype.card_fin] using Finset.card_filter_dotProduct_eq hx 0
   have hnonzero_dot :
       #{w : Fin k → F | x ⬝ᵥ w ≠ 0} = Fintype.card F ^ (k - 1) * (Fintype.card F - 1) := by
     have hpart := card_filter_add_card_filter_not (s := (univ : Finset (Fin k → F)))

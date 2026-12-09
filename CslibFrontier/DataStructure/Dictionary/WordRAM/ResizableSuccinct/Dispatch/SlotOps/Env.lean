@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Ghost `DictEnvGen`, `CompEpochEnv`, `FixedCoupled` Bridges, and `CompGmFrame`
@@ -56,12 +57,10 @@ open Cslib.DataStructure.HashFamily.WordRAM
 private theorem packedWords_le_len_add_two {len k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) :
     packedWords len k w ≤ len + 2 := by
   unfold packedWords
-  have hle : len * k + w - 1 ≤ (w - 1) + len * w := by
-    have := Nat.mul_le_mul_left len hkw; omega
-  calc (len * k + w - 1) / w + 2
-      ≤ ((w - 1) + len * w) / w + 2 := Nat.add_le_add_right (Nat.div_le_div_right hle) 2
-    _ = (w - 1) / w + len + 2 := by rw [Nat.add_mul_div_right _ _ hw]
-    _ = len + 2 := by rw [Nat.div_eq_of_lt (by omega : w - 1 < w), Nat.zero_add]
+  have : len * k ≤ len * w := by stride_omega
+  have : len * k + w - 1 < (len + 1) * w := by stride_omega
+  have : (len * k + w - 1) / w < len + 1 := by stride_omega
+  omega
 
 /-- At ghost word width `ghostW w = w + 16`, `DictParamsWf U V (ghostW w) N` holds for all
 `N ≤ U < 2 ^ w` and `V ≤ 2 ^ w`. -/
@@ -104,8 +103,7 @@ theorem ghostDictEnvGen {U V w N : ℕ} (hw : 0 < w) (hnU : N ≤ U) (hU : U < 2
   have hpow16 : 2 ^ ghostW w = 2 ^ w * 65536 := by rw [ghostW, Nat.pow_add]
   change totalSpace U V wg N (hashSpace U wg N) < 2 ^ ghostW w
   rw [hpow16]
-  unfold totalSpace offGM offLM offVal offQuot
-  omega
+  stride_omega
 
 /-- Extract `TailDenseInv` from `FixedCoupled`. -/
 theorem FixedCoupled.tailDenseInv {metaBase itemBase U V w N : ℕ} {s_fix s : Memory.State}
@@ -148,6 +146,47 @@ theorem CompEpochEnv.of_mem_eq {U V w N metaBase itemBase m_items : ℕ} {s s' :
   ⟨henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, henv.meta_le_item,
     henv.item_le_frontier.trans hfr⟩
 
+/-- Tail-slot index and dense-map bounds when `slotOf N gm b j` lies in the tail region. -/
+theorem FixedCoupled.slotOf_tail_bounds {metaBase itemBase U V w N b j : ℕ}
+    {s_fix s : Memory.State}
+    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
+    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hb : b < numBuckets N) (hj : j < bCount N (compGmAt metaBase U w N s.mem) b)
+    (hb_pos : 0 < bucketBits N)
+    (hg_ge : ¬(slotOf N (compGmAt metaBase U w N s.mem) b j <
+      compGmAt metaBase U w N s.mem 0 * slabSize N)) :
+    let gm := compGmAt metaBase U w N s.mem
+    let td := compTDAt metaBase U w N s.mem
+    let g := slotOf N gm b j
+    N - 1 - g < maxTailItems N ∧
+    td (N - 1 - g) < maxTailItems N ∧
+    denseOfCirc (maxTailItems N) (gm 0 * slabSize N) (td (N - 1 - g)) ≤ N := by
+  dsimp only
+  set gm := compGmAt metaBase U w N s.mem
+  set g := slotOf N gm b j
+  have hSN := hslot.multi_total_le hb_pos
+  have htd := hcpl.tailDenseInv hb_pos
+  have htail := hslot.multi_tail hb_pos
+  have hM_le : gm 1 ≤ maxTailItems N := htail.ntails_eq.trans_le htail.ntails_le
+  have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
+  have hj_ge : ¬(j < gm (gmQIdx b) * slabSize N) := fun hj_slab => hg_ge <| by
+    have hs_lt : j / slabSize N < gm (gmQIdx b) := by stride_omega
+    have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 := by
+      rw [(hslot.multi_slab hb_pos).nslabs_eq]
+      exact (hslot.multi_slab hb_pos).ptr_lt b hb _ hs_lt
+    have := slabSize_pos N
+    change g < gm 0 * slabSize N
+    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_left hj_slab]
+    stride_omega
+  have ht_lt : gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) < gm 1 := by
+    rw [htail.ntails_eq]; exact htail.ptr_lt b hb _ (hslot.tailOffset_lt hb_pos hb hj hj_ge).1
+  have hg_eq : g = N - 1 - gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by
+    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_right hj_ge]
+  have ht_eq : N - 1 - g = gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by omega
+  rw [ht_eq]
+  exact ⟨lt_of_lt_of_le ht_lt hM_le, htd.td_lt _ ht_lt,
+    le_trans (le_of_lt (htd.dense_lt _ ht_lt)) hSN⟩
+
 /-- Establish `DenseOfPhysPre` at `g = slotOf N gm b j` for any `b < numBuckets N` and
 `j < bCount N gm b` under `FixedCoupled` and `CompEpochEnv`. -/
 theorem FixedCoupled.denseOfPhysPre_slotOf {metaBase itemBase U V w N m_items b j : ℕ}
@@ -157,37 +196,11 @@ theorem FixedCoupled.denseOfPhysPre_slotOf {metaBase itemBase U V w N m_items b 
     (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
     (hb : b < numBuckets N) (hj : j < bCount N (compGmAt metaBase U w N s.mem) b) :
     DenseOfPhysPre w ((mkCompParams U V w N, metaBase),
-      slotOf N (compGmAt metaBase U w N s.mem) b j) s := by
-  set gm := compGmAt metaBase U w N s.mem
-  set g := slotOf N gm b j
-  have hg_lt : g < N := (slotOf_lt_and_injective hslot).1 b hb j hj
-  refine ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
-    henv.meta_le_frontier, hg_lt, fun hb_pos => ?_⟩
-  have hSN := hslot.multi_total_le hb_pos
-  have htd := hcpl.tailDenseInv hb_pos
-  have htail := hslot.multi_tail hb_pos
-  have hM_le : gm 1 ≤ maxTailItems N := htail.ntails_eq.trans_le htail.ntails_le
-  refine ⟨le_trans (Nat.le_add_right _ _) hSN, fun hg_ge => ?_⟩
-  have hb_ne : bucketBits N ≠ 0 := hb_pos.ne'
-  have hj_ge : ¬(j < gm (gmQIdx b) * slabSize N) := fun hj_slab => hg_ge <| by
-    have hs_lt : j / slabSize N < gm (gmQIdx b) :=
-      Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-    have hp_lt : slabPtrOf N gm b (j / slabSize N) < gm 0 := by
-      rw [(hslot.multi_slab hb_pos).nslabs_eq]
-      exact (hslot.multi_slab hb_pos).ptr_lt b hb _ hs_lt
-    have hmod_lt : j % slabSize N < slabSize N := Nat.mod_lt j (slabSize_pos N)
-    change g < gm 0 * slabSize N
-    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_left hj_slab]
-    have h1 := Nat.mul_le_mul_right (slabSize N) hp_lt
-    rw [Nat.add_one_mul] at h1; omega
-  have ht_lt : gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) < gm 1 := by
-    rw [htail.ntails_eq]; exact htail.ptr_lt b hb _ (hslot.tailOffset_lt hb_pos hb hj hj_ge).1
-  have hg_eq : g = N - 1 - gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by
-    unfold g slotOf; rw [ite_eq_right hb_ne, ite_eq_right hj_ge]
-  have ht_eq : N - 1 - g = gm (gmTailPtrIdx N b (j - gm (gmQIdx b) * slabSize N)) := by omega
-  rw [ht_eq]
-  exact ⟨lt_of_lt_of_le ht_lt hM_le, htd.td_lt _ ht_lt,
-    le_trans (le_of_lt (htd.dense_lt _ ht_lt)) hSN⟩
+      slotOf N (compGmAt metaBase U w N s.mem) b j) s :=
+  ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
+    henv.meta_le_frontier, (slotOf_lt_and_injective hslot).1 b hb j hj, fun hb_pos =>
+      ⟨le_trans (Nat.le_add_right _ _) (hslot.multi_total_le hb_pos),
+       fun hg_ge => hcpl.slotOf_tail_bounds hslot hb hj hb_pos hg_ge⟩⟩
 
 /-- Lookup agreement at `d = denseOfPhys N gm td (slotOf N gm b j)` under `FixedCoupled`. -/
 theorem FixedCoupled.quot_val_at_slotOf {metaBase itemBase U V w N m_items b j : ℕ}

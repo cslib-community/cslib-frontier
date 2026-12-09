@@ -19,6 +19,8 @@ public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -29,7 +31,6 @@ import Mathlib.Analysis.Calculus.FDeriv.Basic
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
@@ -387,13 +388,8 @@ variable [Fintype ι]
 
 /-- The feasible allocation simplex `{d | G.IsFeasibleAllocation d}` is compact. -/
 theorem isCompact_isFeasibleAllocation {G : KellyGame ι} :
-    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} := by
-  refine (isCompact_univ_pi fun _ : ι => isCompact_Icc).of_isClosed_subset
-    (?_) (fun d hd i _ => ⟨hd.1 i, G.isFeasibleAllocation_le_capacity hd i⟩)
-  refine (?_ : IsClosed {d : ι → ℝ | ∀ i, 0 ≤ d i}).inter
-    (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const)
-  simpa only [Set.ofPred_forall] using
-    isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
+    IsCompact {d : ι → ℝ | G.IsFeasibleAllocation d} :=
+  isCompact_nonneg_sum_le G.capacity
 
 private theorem nonempty_feasibleAllocation {G : KellyGame ι} (hC : 0 ≤ G.capacity) :
     ({d : ι → ℝ | G.IsFeasibleAllocation d}).Nonempty :=
@@ -1263,10 +1259,9 @@ theorem kellyTightGame_spec {n : ℕ} (hn : 2 ≤ n) :
     (kellyTightGame n).welfare (Pi.single (M := fun _ => ℝ) (0 : Fin (n + 1)) 1) = 1 ∧
     (kellyTightGame n).welfare ((kellyTightGame n).allocation (kellyTightBid n)) =
       3 / 4 + 1 / (4 * (2 * (n : ℝ) - 1)) := by
-  have hn_real : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have h2n1_pos : (0 : ℝ) < 2 * (n : ℝ) - 1 := by linarith
-  have hslope_pos : 0 < (n : ℝ) / (2 * (n : ℝ) - 1) := div_pos (by linarith) h2n1_pos
-  have hslope_le : (n : ℝ) / (2 * (n : ℝ) - 1) ≤ 1 := (div_le_one h2n1_pos).mpr (by linarith)
+  have h2n1_pos : (0 : ℝ) < 2 * (n : ℝ) - 1 := by cast_linarith
+  have hslope_pos : 0 < (n : ℝ) / (2 * (n : ℝ) - 1) := div_pos (by cast_linarith) h2n1_pos
+  have hslope_le : (n : ℝ) / (2 * (n : ℝ) - 1) ≤ 1 := (div_le_one h2n1_pos).mpr (by cast_linarith)
   have hu_eq : ∀ i, (kellyTightGame n).utility i =
       fun t => (if i = 0 then 1 else (n : ℝ) / (2 * (n : ℝ) - 1)) * t := fun i =>
     funext fun _ => by
@@ -1364,13 +1359,12 @@ theorem exists_nash_welfare_lt_three_fourths_add {ε : ℝ} (hε : 0 < ε) :
   obtain ⟨N, hN⟩ := exists_nat_gt (1 / (8 * ε) + 1)
   set n := max N 2
   have hn2 : 2 ≤ n := le_max_right N 2
-  have hnN : (N : ℝ) ≤ (n : ℝ) := by exact_mod_cast le_max_left N 2
-  have hn_real : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn2
   obtain ⟨hU, hU0, hne, hopt, hopt_w, hne_w⟩ := kellyTightGame_spec hn2
   refine ⟨n, kellyTightGame n, kellyTightBid n, Pi.single (M := fun _ => ℝ) 0 1,
     by simp [kellyTightGame], hU, fun i => (hU0 i).ge, hne, hopt, by linarith, ?_⟩
-  rw [hopt_w, hne_w, mul_one, add_lt_add_iff_left, div_lt_iff₀ (by linarith)]
-  have h2 : 1 < ((n : ℝ) - 1) * (8 * ε) := (div_lt_iff₀ (by positivity)).mp (by linarith)
+  rw [hopt_w, hne_w, mul_one, add_lt_add_iff_left, div_lt_iff₀ (by cast_linarith only [hn2])]
+  have h2 : 1 < ((n : ℝ) - 1) * (8 * ε) :=
+    (div_lt_iff₀ (by positivity)).mp (by cast_linarith only [hN, show N ≤ n from le_max_left N 2])
   nlinarith
 
 /-- The `n`-user fixed-slope linear resource allocation game of [RoughgardenTardos2007],
@@ -1407,9 +1401,8 @@ theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
         ((twoToOneLinearGame n).allocation (twoToOneLinearBid n)) =
       (3 * (n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
   intro i₀
-  have hnr : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hden : (0 : ℝ) < 2 * (n : ℝ) - 1 := by linarith
-  have hnm1 : (0 : ℝ) < (n : ℝ) - 1 := by linarith
+  have hden : (0 : ℝ) < 2 * (n : ℝ) - 1 := by cast_linarith
+  have hnm1 : (0 : ℝ) < (n : ℝ) - 1 := by cast_linarith
   have hi0_iff (i : Fin n) : i.val = 0 ↔ i = i₀ := by
     simp [i₀, Fin.ext_iff]
   have hU : ∀ i : Fin n, IsAdmissibleUtility ((twoToOneLinearGame n).utility i) := fun i => by
@@ -1452,8 +1445,8 @@ theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
     have her : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, twoToOneLinearBid n j := fun i => by
       have hlt : twoToOneLinearBid n i < ∑ j : Fin n, twoToOneLinearBid n j := by
         rw [hB]; dsimp only [twoToOneLinearBid]; split_ifs
-        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
-        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; cast_nlinarith
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; cast_nlinarith
       linarith [Finset.add_sum_erase Finset.univ (twoToOneLinearBid n) (Finset.mem_univ i)]
     have hfoc : ∀ i,
         derivWithin ((twoToOneLinearGame n).utility i) (Ici 0)

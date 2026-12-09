@@ -18,17 +18,16 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
-# Rational reconstruction, height bounds, and Chinese-remainder recovery
+# Rational reconstruction and Chinese-remainder recovery
 
 Implements Wang's extended-Euclidean rational reconstruction `Rat.reconstruct` over `ℤ / Mℤ`,
-rational height bounds (`Rat.height`), uniqueness modulo `M` below the `2 * N * D < M` threshold,
+uniqueness modulo `M` below the `2 * N * D < M` threshold (including via `Rat.height`),
 completeness of Euclidean reconstruction under height/denominator bounds, and multi-modulus
 Chinese-remainder rational recovery (`Rat.reconstructPi`) across pairwise coprime moduli (such as
 finite-field primes `ZMod pᵢ`).
 
 ## Main definitions
 
-* `Rat.height`: multiplicative rational height `max q.num.natAbs q.den`.
 * `Rat.reconstruct`: extended-Euclidean rational reconstruction modulo `M` with numerator bound `N`
   and denominator bound `D`.
 * `Rat.reconstructPi`: Chinese-remainder rational reconstruction from residues modulo pairwise
@@ -38,7 +37,6 @@ finite-field primes `ZMod pᵢ`).
 
 * `Rat.eq_of_modEq_of_bounds`, `Rat.eq_of_modEq_of_height_mul_lt`: modular uniqueness of
   rationals with bounded numerator/denominator or bounded height product.
-* `Rat.height_add_le`, `Rat.height_mul_le`, `Rat.height_inv`: arithmetic height bounds.
 * `Rat.reconstruct_eq_some`: soundness (numerator, denominator, coprimality, and modular
   congruence invariants of every reconstructed rational).
 * `Rat.reconstruct_of_eq`: completeness (recovering `some q` whenever `2 * N * D < M` and
@@ -57,62 +55,12 @@ namespace Rat
 
 open Finset
 
-section HeightAndUniqueness
-
-/-- Multiplicative height `max |num| den` of a rational number `q`. -/
-@[expose] def height (q : ℚ) : ℕ :=
-  max q.num.natAbs q.den
-
-theorem height_def (q : ℚ) : q.height = max q.num.natAbs q.den :=
-  rfl
-
-theorem natAbs_num_le_height (q : ℚ) : q.num.natAbs ≤ height q :=
-  le_max_left _ _
-
-theorem den_le_height (q : ℚ) : q.den ≤ height q :=
-  le_max_right _ _
-
-theorem one_le_height (q : ℚ) : 1 ≤ height q :=
-  le_trans q.den_nz.bot_lt (den_le_height q)
-
-@[simp]
-theorem height_zero : height 0 = 1 := by
-  simp [height]
-
-@[simp]
-theorem height_one : height 1 = 1 := by
-  simp [height]
-
-@[simp]
-theorem height_neg (q : ℚ) : height (-q) = height q := by
-  simp [height]
+section Uniqueness
 
 private theorem mul_eq_mul_of_divInt_eq {r t : ℤ} {q : ℚ} (ht : t ≠ 0)
     (h : Rat.divInt r t = q) : q.num * t = r * (q.den : ℤ) := by
   rw [← Rat.num_divInt_den q, Rat.divInt_eq_divInt_iff ht (by exact_mod_cast q.den_nz)] at h
   exact h.symm
-
-theorem height_inv {q : ℚ} (hq : q ≠ 0) : height q⁻¹ = height q := by
-  rw [height, height, Rat.num_inv, Int.natAbs_mul,
-    Int.natAbs_sign_of_ne_zero (Rat.num_ne_zero.mpr hq), Int.natAbs_natCast, one_mul,
-    Rat.den_inv_of_ne_zero hq, max_comm]
-
-theorem height_divInt_le (a b : ℤ) (hb : b ≠ 0) :
-    height (Rat.divInt a b) ≤ max a.natAbs b.natAbs :=
-  max_le (le_trans (Rat.natAbs_num_divInt_le a b hb) (le_max_left _ _))
-    (le_trans (Rat.den_divInt_le a b hb) (le_max_right _ _))
-
-theorem height_mul_le (p q : ℚ) : height (p * q) ≤ height p * height q :=
-  max_le
-    ((natAbs_num_mul_le p q).trans
-      (Nat.mul_le_mul (natAbs_num_le_height p) (natAbs_num_le_height q)))
-    ((den_mul_le p q).trans (Nat.mul_le_mul (den_le_height p) (den_le_height q)))
-
-theorem height_add_le (p q : ℚ) : height (p + q) ≤ 2 * height p * height q := by
-  refine max_le ((natAbs_num_add_le p q).trans ?_) ((den_add_le p q).trans ?_) <;>
-    linarith [Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q),
-      Nat.mul_le_mul (natAbs_num_le_height q) (den_le_height p),
-      Nat.mul_le_mul (den_le_height p) (den_le_height q), Nat.zero_le (height p * height q)]
 
 /-- Two products that agree modulo `M`, each of absolute value at most `N * D`, are equal once
 `2 * N * D < M`. -/
@@ -144,7 +92,7 @@ theorem eq_of_modEq_of_height_mul_lt {M : ℕ} {p q : ℚ}
     (Nat.mul_le_mul (natAbs_num_le_height p) (den_le_height q))
     ((Nat.mul_le_mul (natAbs_num_le_height q) (den_le_height p)).trans_eq (mul_comm _ _))
 
-end HeightAndUniqueness
+end Uniqueness
 
 section WangReconstruction
 

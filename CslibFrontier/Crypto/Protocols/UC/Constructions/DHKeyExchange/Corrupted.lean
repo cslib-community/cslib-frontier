@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Handler reductions and exact simulation under corruption for UC Diffie–Hellman
@@ -102,14 +104,8 @@ private theorem duplexRouter_handle_inl {dom : ℕ → List Bool → Bool} {κ :
 private theorem duplexRouter_handle_inr (dom : ℕ → List Bool → Bool) (κ : ℕ) (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (d : DuplexState) :
     ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).handle (.inr a)).run d =
-      pure (DuplexState.routed dom C a d) := by
-  rcases a with ⟨i, x⟩ | b
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
-  · rw [corruptRouter_handle_inr_inr]; rfl
+      pure (DuplexState.routed dom C a d) :=
+  (fauthDuplex dom).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) a d
 
 private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (b : KeBackdoor)
@@ -134,23 +130,15 @@ private theorem runFrom_dhCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
         (liftNet (dhCallBackdoors F qs)) ke =
       pure ((), qs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke) := by
-  induction qs generalizing ke with
-  | nil => rfl
-  | cons b rest ih =>
-    change (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-      (liftNet (((fun _ => ()) <$>
-        queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr b)) >>=
-        fun _ => dhCallBackdoors F rest)) ke = _
-    have hstep :
-        (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-          (liftNet ((fun _ => ()) <$>
-            queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr b))) ke =
-          pure ((), (KeGroupState.backdoor F b ke).2) := by
-      dsimp only [liftNet]
-      erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
-        Machine.runFrom_query, fkeRouter_handle_backdoor]
-      rfl
-    exact (runFrom_liftNet_bind_of_pure _ _ hstep).trans (ih _)
+  have hstep : ∀ (q : KeGroupNetQ) (s : KeGroupState F),
+      ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).handle (.inr q)).run s =
+        pure (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F) q s) :=
+    (fkeGroup F gen).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
+  refine (runFrom_liftNet_queryNetAll (corruptRouter C ((fkeGroup F gen).toProtocol κ C))
+    (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F)) hstep
+    (qs.map Sum.inr) ke).trans ?_
+  erw [List.foldl_map]
+  rfl
 
 /-- One activation of `dhRealMachine` on an honest party's `params` query returns `some (.inl d)`
 without changing state. -/
@@ -191,13 +179,13 @@ theorem dhRealMachine_handle_key (F : DecodablePrimeOrderGroupFamily) (gen : ℕ
   unfold dhRealKeyStep
   dsimp only [liftParty]
   split_ifs
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, duplexRouter_handle_inl hi, pure_bind, OracleComp.interpret_bind,
-      OracleComp.interpret_query, Machine.runFrom_bind, Machine.runFrom_query,
-      duplexRouter_handle_inl hi, pure_bind]
+  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..),
+      OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
     rfl
-  · erw [OracleComp.interpret_bind, OracleComp.interpret_query, Machine.runFrom_bind,
-      Machine.runFrom_query, duplexRouter_handle_inl hi, pure_bind]
+  · erw [OracleComp.interpret_bind, OracleComp.interpret_query,
+      Machine.runFrom_query_bind_of_pure _ (duplexRouter_handle_inl hi ..)]
     rfl
 
 /-- An adversary-routed party input to `dhRealMachine` always returns `.inl none` without changing
@@ -286,10 +274,7 @@ theorem dhIdealMachine_handle_net_duplex (F : DecodablePrimeOrderGroupFamily)
       (liftNet (queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr .status) >>=
         fun _ => _)) ke)) = _
   erw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fke_status F gen κ C ke)]
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.liftRightProgram_sample,
-    Machine.runFrom_sample, bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample,
-    PMF.map_bind]
+  erw [Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun e => ?_)
   change PMF.map _ (Machine.closeEval
     ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
@@ -304,16 +289,9 @@ theorem mem_support_dhResolveExps {F : DecodablePrimeOrderGroupFamily} {κ : ℕ
     {ox : Option DhExps} {e : DhExps} (he : e ∈ (dhResolveExps F κ d ox).eval.support) :
     e.exp0 < F.order d ∧ e.exp1 < F.order d := by
   have hpos : 0 < F.order d := (F.prime_order d).pos
-  cases ox with
-  | some prev =>
-    simp only [dhResolveExps, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
-    subst he
-    exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
-  | none =>
-    simp only [dhResolveExps, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at he
-    rcases he with ⟨x0, -, x1, -, rfl⟩
-    exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
+  cases ox <;>
+    · supp_cases he [dhResolveExps]
+      exact ⟨Nat.mod_lt _ hpos, Nat.mod_lt _ hpos⟩
 
 /-- On already-reduced exponents, `dhResolveExps` returns them unchanged without sampling. -/
 theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
@@ -326,8 +304,7 @@ theorem dhResolveExps_some_eq {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d
 private theorem eq_of_mem_support_dhResolveExps_some {F : DecodablePrimeOrderGroupFamily} {κ : ℕ}
     {d : F.Desc} {prev e : DhExps} (hlt : prev.exp0 < F.order d ∧ prev.exp1 < F.order d)
     (he : e ∈ (dhResolveExps F κ d (some prev)).eval.support) : e = prev := by
-  rw [dhResolveExps_some_eq hlt.1 hlt.2, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
-  exact he
+  simpa only [dhResolveExps_some_eq hlt.1 hlt.2, supp_norm] using he
 
 /-- Monotonicity and write-once invariants of `DuplexState.routed` under the universal domain:
 `released → msg.isSome` is preserved, honest-slot messages never change, recorded messages persist,
@@ -482,8 +459,8 @@ theorem dhIdealMachine_keep_of_cases {F : DecodablePrimeOrderGroupFamily}
       {z : α × (DhSimState × KeGroupState F)},
       z ∈ (Machine.closeEval (pure (a, t) : ProbOracleComp OracleSpec.empty _)).support →
       P t.1 t.2 → P z.2.1 z.2.2 := fun hz ht => by
-    rw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hz
-    subst hz; exact ht
+    supp_cases hz [Machine.closeEval_pure]
+    exact ht
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟨⟩ | a⟩⟩
   · by_cases hi : i ∈ C
     · rw [execMachine_handle_inl_of_mem _ _ _ _ hi] at hy
@@ -496,8 +473,7 @@ theorem dhIdealMachine_keep_of_cases {F : DecodablePrimeOrderGroupFamily}
   · rw [dhIdealMachine_handle_net_params] at hy
     exact hpure hy hinv
   · rw [dhIdealMachine_handle_net_duplex] at hy
-    rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, he, hEq⟩
-    cases hEq
+    supp_cases hy with ⟨e, he, -, rfl, rfl⟩
     exact hdup a e he
 
 private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
@@ -525,10 +501,12 @@ private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
 
 /-! ### Exact simulation for nonempty corruption sets -/
 
-private theorem fin2_peer_ne (i : Fin 2) : 1 - i ≠ i := by
+/-- Peer index `1 - i` differs from `i` in `Fin 2`. -/
+theorem fin2_peer_ne (i : Fin 2) : 1 - i ≠ i := by
   fin_cases i <;> decide
 
-private theorem fin2_peer_mem {C : Finset (Fin 2)} (hC : C.Nonempty) {j : Fin 2} (hj : j ∉ C) :
+/-- Complement `1 - j` belongs to any nonempty subset `C : Finset (Fin 2)` missing `j`. -/
+theorem fin2_peer_mem {C : Finset (Fin 2)} (hC : C.Nonempty) {j : Fin 2} (hj : j ∉ C) :
     1 - j ∈ C := by
   rcases hC with ⟨k, hk⟩
   fin_cases k <;> fin_cases j <;> simp_all
@@ -927,10 +905,7 @@ private theorem eval_exec_dh_dummy_eq_of_nonempty (F : DecodablePrimeOrderGroupF
   · intro (s : DhSimState × KeGroupState F) hs
     change s ∈ ((fkeGroup F gen).init κ C >>= fun ke =>
       (dhSim F κ C).init >>= fun sim => pure (sim, ke)).eval.support at hs
-    simp only [fkeGroup, dhSim, hne, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hd⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hd
+    supp_cases hs [fkeGroup, dhSim, hne]
     exact {
       external := rfl
       emptyOfNone := fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩

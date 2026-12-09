@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.DeterministicCall
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Tactic.Space
 
 /-!
 # Workspace for deterministic calls in a binary-choice query machine
@@ -34,21 +34,13 @@ theorem withRejectingChoice_parts_inSpace {τ : Type} (M : QueryMachine τ)
     (hn : ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length)
     (hh : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
     let B := M.withRejectingChoice
-    let enc := encOption encS
-    let encNext := encPair enc encReadChoice
+    let enc := encSilentOption encS
+    let encNext := encProd enc encReadChoice
     ComputableInSpace B.query enc encNat (fun s => (enc s).length) ∧
     ComputableInSpace B.next encNext enc (fun p => (encNext p).length) ∧
     ComputableInSpace B.halted enc encBool (fun s => (enc s).length) := by
   intro B enc encNext
-  refine ⟨optionElim 0 hq, ?_, optionElim true hh⟩
-  let encAnswer := encOption encBool
-  have hstate := fst enc encReadChoice
-  have htail := snd enc encReadChoice
-  have hnext := budget_optionSome
-    (budget_comp_linear hn (budget_prod (snd encAnswer encS) (fst encAnswer encS)))
-  have hmap := optionElimSnd (budget_const (encIn := encAnswer) (encB := enc) none) hnext
-  have hcontinue := budget_comp_linear hmap (budget_prod (fst' htail) hstate)
-  exact (budget_ite (snd' htail) (budget_const none) hcontinue).of_enc_eq
-    fun ⟨state, _, choice⟩ => by cases state <;> cases choice <;> rfl
+  exact ⟨by space [B, withRejectingChoice], by space [B, withRejectingChoice, Option.map],
+    by space [B, withRejectingChoice]⟩
 
 end Turing.QueryMachine

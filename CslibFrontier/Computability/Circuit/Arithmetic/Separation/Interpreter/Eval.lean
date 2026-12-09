@@ -220,19 +220,15 @@ theorem simS_flatMap {t : Bt} {la : List (Run A)} {L : Run A → List (Run A)}
     (h : ∀ r s, (G r s).bill = r.bill ++ s.bill) : simS t (la.flatMap fun r => (L r).map (G r)) =
       (simS t la).flatMap fun q => (simS q.left (L q.run)).map fun p => ⟨G q.run p.run, p.left⟩ :=
           by
-  induction la with
-  | nil => rfl
-  | cons r la ih =>
-    rw [List.flatMap_cons, simS_append, ih]
-    simp only [simS, List.filterMap_cons, List.filterMap_map]
-    cases hd : Bt.decAll r.bill t with
-    | none =>
-      simpa [List.filterMap_eq_nil_iff] using fun s _ => by simp [h, Bt.decAll_append, hd]
-    | some t' =>
-      simp only [Option.map_some, List.flatMap_cons, List.map_filterMap]
-      congr 1
-      exact List.filterMap_congr rfl fun s _ => by
-        simp [Function.comp_def, h, Bt.decAll_append, hd]
+  simp only [simS, List.filterMap_flatMap, List.filterMap_map]
+  rw [List.filterMap_eq_flatMap_toList _ la, List.flatMap_assoc]
+  refine List.flatMap_congr fun r _ => ?_
+  cases hd : Bt.decAll r.bill t with
+  | none =>
+    simp [h, Bt.decAll_append, hd]
+  | some t' =>
+    simp only [Option.map_some, Option.toList_some, List.flatMap_singleton, List.map_filterMap]
+    exact List.filterMap_congr rfl fun s _ => by simp [Function.comp_def, h, Bt.decAll_append, hd]
 
 end Code
 

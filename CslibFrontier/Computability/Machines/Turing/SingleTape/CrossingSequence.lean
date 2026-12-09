@@ -100,7 +100,7 @@ variable (tm) in
   ⟨some tm.q₀, 0, (BiTape.mk₁ l).read⟩
 
 /-- A finite configuration agrees with an absolute one. -/
-def Agrees (c : tm.Cfg) (a : tm.AbsCfg) : Prop :=
+@[expose] def Agrees (c : tm.Cfg) (a : tm.AbsCfg) : Prop :=
   c.state = a.state ∧ c.BiTape.Represents a.cells a.pos
 
 theorem agrees_init (l : List Symbol) : Agrees (tm.initCfg l) (tm.absInit l) := by
@@ -489,56 +489,54 @@ private lemma AbsCfg.next_agree {A C : tm.AbsCfg} (hs : C.state = A.state) (hp :
   · simp only [next, hc, Function.update_self]
     exact ⟨trivial, trivial, trivial⟩
 
-/-- A step of the left run that stays left is mirrored by the splice. -/
-private lemma Splice.next_left {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
-    (hC : IsLeftOf k C.pos)
-    (hn : IsLeftOf k L.next.pos) : Splice k L.next R C.next := by
+/-- A step with the head on the left copies the left run's state, head move and tape update,
+leaving the right half of the tape alone. -/
+private lemma Splice.next_agree_left {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
+    (hC : IsLeftOf k C.pos) : C.next.state = L.next.state ∧ C.next.pos = L.next.pos ∧
+      ∀ p, C.next.cells p = if IsLeftOf k p then L.next.cells p else R.cells p := by
   obtain ⟨hs, hp⟩ := h.follow_left hC
   have hcell : C.cells C.pos = L.cells L.pos := by rw [h.cells, ite_eq_left hC, hp]
   obtain ⟨hs', hp', hc'⟩ := AbsCfg.next_agree hs hp hcell
-  refine ⟨fun p => ?_, by rw [hp'], ?_, fun _ => ⟨hs', hp'⟩, fun h' => (h' (hp' ▸ hn)).elim⟩
-  · by_cases hpc : p = C.pos
-    · subst hpc
-      rw [ite_eq_left hC, hc', hp]
-    · rw [AbsCfg.next_cells_of_ne _ hpc, h.cells]
-      split_ifs
-      · rw [AbsCfg.next_cells_of_ne _ (hp ▸ hpc)]
-      · rfl
-  · rw [hp']
-    exact ⟨fun _ => hn, fun _ => h.right_side.mpr hC⟩
+  refine ⟨hs', hp', fun p => ?_⟩
+  by_cases hpc : p = C.pos
+  · subst hpc
+    rw [ite_eq_left hC, hc', hp]
+  · rw [AbsCfg.next_cells_of_ne _ hpc, h.cells, AbsCfg.next_cells_of_ne _ (hp ▸ hpc)]
+
+/-- A step of the left run that stays left is mirrored by the splice. -/
+private lemma Splice.next_left {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
+    (hC : IsLeftOf k C.pos) (hn : IsLeftOf k L.next.pos) : Splice k L.next R C.next := by
+  obtain ⟨hs', hp', hcells⟩ := h.next_agree_left hC
+  exact ⟨hcells, by rw [hp'], iff_of_true (h.right_side.mpr hC) (hp' ▸ hn),
+    fun _ => ⟨hs', hp'⟩, fun h' => (h' (hp' ▸ hn)).elim⟩
 
 /-- A step crossing the boundary rightward goes from cell `k - 1` to cell `k`. -/
 private lemma AbsCfg.cross_right {k : ℤ} {a : tm.AbsCfg} (h1 : IsLeftOf k a.pos)
     (h2 : ¬ IsLeftOf k a.next.pos) : a.pos = k - 1 ∧ a.next.pos = k := by
   have h := a.next_pos_bounds
   unfold IsLeftOf at h1 h2
-  omega
+  lia
 
-/-- Hand-off to the right: when the left run crosses rightward, the splice continues with the
-right run advanced through its matching crossing. -/
+/-- Hand-off to the right: the splice takes the same crossing as the right run and follows it
+afterwards. -/
 private lemma Splice.next_cross_right {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
-    (hC : IsLeftOf k C.pos) (hn : ¬ IsLeftOf k L.next.pos) {j : ℕ} (h0 : R.crossings k j = [])
-    (hx : ¬(IsLeftOf k (R.run j).pos ↔ IsLeftOf k (R.run j).next.pos))
-    (hst : (R.run j).next.state = L.next.state) : Splice k L.next (R.run j).next C.next := by
-  obtain ⟨hs, hp⟩ := h.follow_left hC
-  have hcell : C.cells C.pos = L.cells L.pos := by rw [h.cells, ite_eq_left hC, hp]
-  obtain ⟨hs', hp', hc'⟩ := AbsCfg.next_agree hs hp hcell
-  have hL : IsLeftOf k L.pos := h.left_side.mpr hC
-  obtain ⟨-, hLk⟩ := AbsCfg.cross_right hL hn
-  obtain ⟨hRside, hRcells⟩ := AbsCfg.run_of_crossings_nil h0
-  have hR' : IsLeftOf k (R.run j).pos := hRside.mpr (h.right_side.mpr hC)
-  obtain ⟨hR'k, hR'nk⟩ := AbsCfg.cross_right hR' (fun h' => hx ⟨fun _ => h', fun _ => hR'⟩)
-  refine ⟨fun p => ?_, by rw [hp'], by rw [hR'nk, hp', hLk], fun h' => (hn (hp' ▸ h')).elim,
-    fun _ => ⟨hs'.trans hst.symm, hp'.trans (hLk.trans hR'nk.symm)⟩⟩
-  by_cases hpc : p = C.pos
-  · subst hpc
-    rw [ite_eq_left hC, hc', hp]
-  · rw [AbsCfg.next_cells_of_ne _ hpc, h.cells]
-    by_cases hpl : IsLeftOf k p
-    · rw [ite_eq_left hpl, ite_eq_left hpl, AbsCfg.next_cells_of_ne _ (hp ▸ hpc)]
-    · have hne : p ≠ (R.run j).pos := by grind
-      rw [ite_eq_right hpl, ite_eq_right hpl, AbsCfg.next_cells_of_ne _ hne,
-        hRcells p ⟨fun h' => (hpl h').elim, fun h' => (h' (h.right_side.mpr hC)).elim⟩]
+    (hC : IsLeftOf k C.pos) (hL' : ¬ IsLeftOf k L.next.pos) (hR' : ¬ IsLeftOf k R.next.pos)
+    (hst : R.next.state = L.next.state) : Splice k L.next R.next C.next ∧
+      C.pos = R.pos ∧ C.next.pos = R.next.pos ∧ C.next.state = R.next.state := by
+  obtain ⟨hs', hp', hcells⟩ := h.next_agree_left hC
+  have hR := h.right_side.mpr hC
+  obtain ⟨hCk, hCk'⟩ := AbsCfg.cross_right hC (hp' ▸ hL')
+  obtain ⟨hRk, hRk'⟩ := AbsCfg.cross_right hR hR'
+  have hpR := hCk.trans hRk.symm
+  have hpR' := hCk'.trans hRk'.symm
+  have hsR' := hs'.trans hst.symm
+  refine ⟨⟨fun p => ?_, by rw [hp'], by rw [hpR'], fun h' => (hL' (hp' ▸ h')).elim,
+    fun _ => ⟨hsR', hpR'⟩⟩, hpR, hpR', hsR'⟩
+  rw [hcells]
+  split_ifs with hp
+  · rfl
+  · have hne : p ≠ R.pos := fun he => hp (he ▸ hR)
+    rw [AbsCfg.next_cells_of_ne _ hne]
 
 private lemma AbsCfg.run_split (a : tm.AbsCfg) {j T : ℕ} (hj : j < T) :
     a.run T = (a.run j).next.run (T - j - 1) := by
@@ -552,14 +550,6 @@ private lemma AbsCfg.crossings_split (a : tm.AbsCfg) {j T : ℕ} (hj : j < T) (k
   rw [← crossings_add]
   congr 1
   omega
-
-/-- While the splice follows the left run, its next step agrees with the left run's. -/
-private lemma Splice.next_agree_left {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
-    (hC : IsLeftOf k C.pos) : C.next.state = L.next.state ∧ C.next.pos = L.next.pos := by
-  obtain ⟨hs, hp⟩ := h.follow_left hC
-  have hcell : C.cells C.pos = L.cells L.pos := by rw [h.cells, ite_eq_left hC, hp]
-  obtain ⟨hs', hp', -⟩ := AbsCfg.next_agree hs hp hcell
-  exact ⟨hs', hp'⟩
 
 /-- Advancing the parked right run through steps without crossings preserves the splice. -/
 private lemma Splice.run_right_of_nil {k : ℤ} {L R C : tm.AbsCfg} (h : Splice k L R C)
@@ -578,82 +568,17 @@ steps with equal crossing sequences at `k`, the splice halts within `T₁ + T₂
 final configuration is the splice of the two final ones. At every boundary `k' ≤ k` the splice
 has the crossing sequence of the left run, and at every boundary `k' ≥ k` that of the right
 run. -/
-private theorem Splice.run_halts {k : ℤ} :
-    ∀ (n : ℕ) {tm : SingleTapeTM Symbol} {L R C : tm.AbsCfg} {T₁ T₂ : ℕ},
-      T₁ + T₂ ≤ n → Splice k L R C →
-      (L.run T₁).state = none → (R.run T₂).state = none →
-      L.crossings k T₁ = R.crossings k T₂ →
-      ∃ T ≤ T₁ + T₂, (C.run T).state = none ∧
-        (∀ k' ≤ k, C.crossings k' T = L.crossings k' T₁) ∧
-        (∀ k', k ≤ k' → C.crossings k' T = R.crossings k' T₂) ∧
-        Splice k (L.run T₁) (R.run T₂) (C.run T) := by
-  intro n
-  induction n with
-  | zero =>
-    intro tm L R C T₁ T₂ hT h hL hR _
-    obtain ⟨rfl, rfl⟩ : T₁ = 0 ∧ T₂ = 0 := by omega
-    refine ⟨0, le_rfl, ?_, fun _ _ => rfl, fun _ _ => rfl, h⟩
-    by_cases hC : IsLeftOf k C.pos
-    · rw [AbsCfg.run_zero, (h.follow_left hC).1]; exact hL
-    · rw [AbsCfg.run_zero, (h.follow_right hC).1]; exact hR
-  | succ n ih =>
-    have step_left {tm : SingleTapeTM Symbol} {L R C : tm.AbsCfg} {T₁ T₂ : ℕ}
-        (hT : T₁ + T₂ ≤ n + 1) (h : Splice k L R C)
-        (hL : (L.run T₁).state = none) (hR : (R.run T₂).state = none)
-        (hx : L.crossings k T₁ = R.crossings k T₂) (hC : IsLeftOf k C.pos) :
-        ∃ T ≤ T₁ + T₂, (C.run T).state = none ∧
-          (∀ k' ≤ k, C.crossings k' T = L.crossings k' T₁) ∧
-          (∀ k', k ≤ k' → C.crossings k' T = R.crossings k' T₂) ∧
-          Splice k (L.run T₁) (R.run T₂) (C.run T) := by
-      obtain ⟨hsL, hpL⟩ := h.follow_left hC
-      have hRside : IsLeftOf k R.pos := h.right_side.mpr hC
-      by_cases hL0 : L.state = none
-      · have hnil : L.crossings k T₁ = [] := AbsCfg.crossings_of_none hL0 k T₁
-        have hR0 : R.crossings k T₂ = [] := hx ▸ hnil
-        refine ⟨0, Nat.zero_le _, by rw [AbsCfg.run_zero, hsL]; exact hL0,
-          fun k' _ => (AbsCfg.crossings_of_none hL0 k' T₁).symm,
-          fun k' hk' => (AbsCfg.crossings_eq_nil_of_left hk' hRside hR0).symm, ?_⟩
-        rw [AbsCfg.run_of_none hL0, AbsCfg.run_zero]
-        exact h.run_right_of_nil hC hR0
-      · obtain ⟨T₁, rfl⟩ : ∃ m, T₁ = m + 1 := by
-          rcases T₁ with _ | m
-          · exact (hL0 hL).elim
-          · exact ⟨m, rfl⟩
-        rw [AbsCfg.run_succ] at hL
-        have hLside : IsLeftOf k L.pos := h.left_side.mpr hC
-        obtain ⟨hsn, hpn⟩ := h.next_agree_left hC
-        by_cases hs : IsLeftOf k L.pos ↔ IsLeftOf k L.next.pos
-        · have hcr : L.crossings k (T₁ + 1) = L.next.crossings k T₁ := by
-            simp only [AbsCfg.crossings, hs, ite_true]
-          have hsp0 := h.next_left hC (hs.mp hLside)
-          obtain ⟨T, hT', hhalt, hcL, hcR, hsp⟩ := ih (by omega) hsp0 hL hR (hcr ▸ hx)
-          have hC' : IsLeftOf k C.next.pos := hsp0.left_side.mp (hs.mp hLside)
-          refine ⟨T + 1, by omega, by rw [AbsCfg.run_succ]; exact hhalt,
-            fun k' hk' => AbsCfg.crossings_succ_congr hpL hpn hsn (hcL k' hk'),
-            fun k' hk' => ?_, by rw [AbsCfg.run_succ, AbsCfg.run_succ]; exact hsp⟩
-          rw [AbsCfg.crossings_succ_of_left hk' hC hC']
-          exact hcR k' hk'
-        · have hcr : L.crossings k (T₁ + 1) = L.next.state :: L.next.crossings k T₁ := by
-            simp only [AbsCfg.crossings, hs, ite_false]
-          obtain ⟨j, hj, h0, hxj, hstj, hrest⟩ := AbsCfg.exists_first_crossing (hcr ▸ hx).symm
-          have hn : ¬ IsLeftOf k L.next.pos := fun h' => hs ⟨fun _ => h', fun _ => hLside⟩
-          have hsp1 := h.next_cross_right hC hn h0 hxj hstj
-          have hR' : IsLeftOf k (R.run j).pos := (AbsCfg.run_of_crossings_nil h0).1.mpr hRside
-          obtain ⟨hR'k, hR'nk⟩ :=
-            AbsCfg.cross_right hR' (fun h' => hxj ⟨fun _ => h', fun _ => hR'⟩)
-          obtain ⟨hLk1, hLk⟩ := AbsCfg.cross_right hLside hn
-          rw [AbsCfg.run_split R hj] at hR ⊢
-          obtain ⟨T, hT', hhalt, hcL, hcR, hsp⟩ := ih (by omega) hsp1 hL hR hrest.symm
-          refine ⟨T + 1, by omega, by rw [AbsCfg.run_succ]; exact hhalt,
-            fun k' hk' => AbsCfg.crossings_succ_congr hpL hpn hsn (hcL k' hk'),
-            fun k' hk' => ?_, by rw [AbsCfg.run_succ, AbsCfg.run_succ]; exact hsp⟩
-          rw [AbsCfg.crossings_split R hj, AbsCfg.crossings_eq_nil_of_left hk' hRside h0,
-            List.nil_append]
-          exact AbsCfg.crossings_succ_congr (hpL.trans (hLk1.trans hR'k.symm))
-            (hpn.trans (hLk.trans hR'nk.symm)) (hsn.trans hstj.symm) (hcR k' hk')
-    intro tm L R C T₁ T₂ hT h hL hR hx
-    by_cases hC : IsLeftOf k C.pos
-    · exact step_left hT h hL hR hx hC
+private theorem Splice.run_halts {k : ℤ} {tm : SingleTapeTM Symbol} {L R C : tm.AbsCfg} {T₁ T₂ : ℕ}
+    (h : Splice k L R C) (hL : (L.run T₁).state = none) (hR : (R.run T₂).state = none)
+    (hx : L.crossings k T₁ = R.crossings k T₂) :
+    ∃ T ≤ T₁ + T₂, (C.run T).state = none ∧
+      (∀ k' ≤ k, C.crossings k' T = L.crossings k' T₁) ∧
+      (∀ k', k ≤ k' → C.crossings k' T = R.crossings k' T₂) ∧
+      Splice k (L.run T₁) (R.run T₂) (C.run T) := by
+  generalize hn : T₁ + T₂ = n
+  induction n using Nat.strong_induction_on generalizing tm L R C T₁ T₂ with
+  | ind n ih =>
+    wlog hC : IsLeftOf k C.pos generalizing tm L R C T₁ T₂
     · have hC' : IsLeftOf k (C.reflect k).pos := (isLeftOf_reflect_self k C.pos).mpr hC
       have hL' : ((L.reflect k).run T₁).state = none := by rw [AbsCfg.run_reflect]; exact hL
       have hR' : ((R.reflect k).run T₂).state = none := by rw [AbsCfg.run_reflect]; exact hR
@@ -661,15 +586,70 @@ private theorem Splice.run_halts {k : ℤ} :
         rw [AbsCfg.crossings_reflect_self, AbsCfg.crossings_reflect_self]
         exact hx.symm
       obtain ⟨T, hT', hhalt, hcR, hcL, hsp⟩ :=
-        step_left (by omega) (splice_reflect_iff.mpr h) hR' hL' hx' hC'
-      refine ⟨T, by omega, by rwa [AbsCfg.run_reflect] at hhalt, fun k' hk' => ?_,
-        fun k' hk' => ?_, ?_⟩
-      · have hk'' := hcL (2 * k - k') (by omega)
+        this (L := R.reflect k) (R := L.reflect k) (C := C.reflect k)
+          (splice_reflect_iff.mpr h) hR' hL' hx' ((Nat.add_comm T₂ T₁).trans hn) hC'
+      refine ⟨T, by simpa only [Nat.add_comm] using hT', by rwa [AbsCfg.run_reflect] at hhalt,
+        fun k' hk' => ?_, fun k' hk' => ?_, ?_⟩
+      · have hk'' := hcL (2 * k - k')
+          (le_sub_iff_add_le.mpr (by simpa only [two_mul] using add_le_add_right hk' k))
         rwa [AbsCfg.crossings_reflect, AbsCfg.crossings_reflect] at hk''
-      · have hk'' := hcR (2 * k - k') (by omega)
+      · have hk'' := hcR (2 * k - k')
+          (sub_le_iff_le_add.mpr (by simpa only [two_mul] using add_le_add_right hk' k))
         rwa [AbsCfg.crossings_reflect, AbsCfg.crossings_reflect] at hk''
       · rw [AbsCfg.run_reflect, AbsCfg.run_reflect, AbsCfg.run_reflect] at hsp
         exact splice_reflect_iff.mp hsp
+    subst n
+    obtain ⟨hsL, hpL⟩ := h.follow_left hC
+    have hRside : IsLeftOf k R.pos := h.right_side.mpr hC
+    by_cases hL0 : L.state = none
+    · have hnil : L.crossings k T₁ = [] := AbsCfg.crossings_of_none hL0 k T₁
+      have hR0 : R.crossings k T₂ = [] := hx ▸ hnil
+      refine ⟨0, Nat.zero_le _, by rw [AbsCfg.run_zero, hsL]; exact hL0,
+        fun k' _ => (AbsCfg.crossings_of_none hL0 k' T₁).symm,
+        fun k' hk' => (AbsCfg.crossings_eq_nil_of_left hk' hRside hR0).symm, ?_⟩
+      rw [AbsCfg.run_of_none hL0, AbsCfg.run_zero]
+      exact h.run_right_of_nil hC hR0
+    · obtain ⟨T₁, rfl⟩ : ∃ m, T₁ = m + 1 := by
+        rcases T₁ with _ | m
+        · exact (hL0 hL).elim
+        · exact ⟨m, rfl⟩
+      rw [AbsCfg.run_succ] at hL
+      have hLside : IsLeftOf k L.pos := h.left_side.mpr hC
+      obtain ⟨hsn, hpn, -⟩ := h.next_agree_left hC
+      by_cases hs : IsLeftOf k L.pos ↔ IsLeftOf k L.next.pos
+      · have hcr : L.crossings k (T₁ + 1) = L.next.crossings k T₁ := by
+          simp only [AbsCfg.crossings, hs, ite_true]
+        have hsp0 := h.next_left hC (hs.mp hLside)
+        obtain ⟨T, hT', hhalt, hcL, hcR, hsp⟩ :=
+          ih _ (Nat.add_lt_add_right (Nat.lt_succ_self T₁) T₂) hsp0 hL hR (hcr ▸ hx) rfl
+        have hC' : IsLeftOf k C.next.pos := hsp0.left_side.mp (hs.mp hLside)
+        refine ⟨T + 1, by simpa only [Nat.succ_add] using Nat.succ_le_succ hT',
+          by rw [AbsCfg.run_succ]; exact hhalt,
+          fun k' hk' => AbsCfg.crossings_succ_congr hpL hpn hsn (hcL k' hk'),
+          fun k' hk' => ?_, by rw [AbsCfg.run_succ, AbsCfg.run_succ]; exact hsp⟩
+        rw [AbsCfg.crossings_succ_of_left hk' hC hC']
+        exact hcR k' hk'
+      · have hcr : L.crossings k (T₁ + 1) = L.next.state :: L.next.crossings k T₁ := by
+          simp only [AbsCfg.crossings, hs, ite_false]
+        obtain ⟨j, hj, h0, hxj, hstj, hrest⟩ := AbsCfg.exists_first_crossing (hcr ▸ hx).symm
+        have hn : ¬ IsLeftOf k L.next.pos := fun h' => hs (iff_of_true hLside h')
+        have hparked := h.run_right_of_nil hC h0
+        have hnR : ¬ IsLeftOf k (R.run j).next.pos :=
+          fun h' => hxj (iff_of_true (hparked.right_side.mpr hC) h')
+        obtain ⟨hsp1, hpR, hpR', hsR'⟩ := hparked.next_cross_right hC hn hnR hstj
+        rw [AbsCfg.run_split R hj] at hR ⊢
+        have hremaining : T₂ - j - 1 ≤ T₂ := (Nat.sub_le _ _).trans (Nat.sub_le _ _)
+        obtain ⟨T, hT', hhalt, hcL, hcR, hsp⟩ :=
+          ih _ (Nat.add_lt_add_of_lt_of_le (Nat.lt_succ_self T₁) hremaining)
+            hsp1 hL hR hrest.symm rfl
+        refine ⟨T + 1, ?_, by rw [AbsCfg.run_succ]; exact hhalt,
+          fun k' hk' => AbsCfg.crossings_succ_congr hpL hpn hsn (hcL k' hk'),
+          fun k' hk' => ?_, by rw [AbsCfg.run_succ, AbsCfg.run_succ]; exact hsp⟩
+        · simpa only [Nat.succ_add] using
+            Nat.succ_le_succ (hT'.trans (Nat.add_le_add_left hremaining T₁))
+        · rw [AbsCfg.crossings_split R hj, AbsCfg.crossings_eq_nil_of_left hk' hRside h0,
+            List.nil_append]
+          exact AbsCfg.crossings_succ_congr hpR hpR' hsR' (hcR k' hk')
 
 /-- Agreement is preserved along a run of the finite machine. -/
 lemma Agrees.relatesInSteps {c c' : tm.Cfg} {a : tm.AbsCfg} {m : ℕ} (h : Agrees c a)
@@ -818,7 +798,7 @@ theorem cut_and_paste_run {u₁ v₁ u₂ v₂ : List Symbol} {t₁ t₂ : ℕ} 
       (tm.absInit (u₂ ++ v₂))]
     congr 1
     omega
-  obtain ⟨T, hT, hC, hcL, hcR, hsp'⟩ := Splice.run_halts _ le_rfl hsp h₁ hR hx'
+  obtain ⟨T, hT, hC, hcL, hcR, hsp'⟩ := Splice.run_halts hsp h₁ hR hx'
   obtain ⟨e, he⟩ := Nat.exists_eq_add_of_le hT
   have hrun : (tm.absInit (u₁ ++ v₂)).run (t₁ + t₂) = (tm.absInit (u₁ ++ v₂)).run T := by
     rw [he, AbsCfg.run_add, AbsCfg.run_of_none hC]

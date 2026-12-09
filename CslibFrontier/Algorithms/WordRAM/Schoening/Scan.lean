@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.Schoening
 public import CslibFrontier.Computability.WordRAM.ListArray
@@ -129,10 +130,6 @@ theorem assignmentAt_eq {mem : ℕ → ℕ} {base : ℕ} {σ : Fin n → Bool} (
 
 /-- One minus the XOR of two bit words is the word of their equality test. -/
 theorem one_sub_toNat_xor (a b : Bool) : 1 - (a.toNat ^^^ b.toNat) = (a == b).toNat := by
-  cases a <;> cases b <;> rfl
-
-/-- The OR of two bit words is the word of their disjunction. -/
-theorem toNat_or (a b : Bool) : a.toNat ||| b.toNat = (a || b).toNat := by
   cases a <;> cases b <;> rfl
 
 /-- The XOR of two bit words is a bit. -/
@@ -267,15 +264,12 @@ theorem litLoop_spec (σ : Fin n → Bool) (ls : Clause (Fin n)) (x : Data 24)
   case step =>
     rintro l rest v m ⟨s, rfl, he, hl', hs', hrem⟩
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl')
-    have hlv : l.1.val < n := l.1.isLt
     have := Bool.toNat_le l.2
     have := toNat_xor_le_one (σ l.1) l.2
-    have := Bool.toNat_le (σ l.1 == l.2)
-    have := Bool.toNat_le (s || (σ l.1 == l.2))
     refine ⟨by omega, ?_⟩
-    wram_exec [litBody,
+    wram_exec * [litBody,
       hone, hlit, litCode_shiftRight, litCode_and_one, hσ l.1, hs', one_sub_toNat_xor,
-      toNat_or]
+      Bool.toNat_or_toNat]
     wram_simp
     exact ⟨s || (σ l.1 == l.2), by omega, hrest, rfl,
       by rw [← hrem, Clause.eval_cons, Literal.eval, Bool.or_assoc]⟩
@@ -307,20 +301,20 @@ theorem clauseLoop_spec (σ : Fin n → Bool) (ψ : CNF (Fin n)) (x : Data 24)
       rwa [show x.regs ptr + 1 + c.length = x.regs ptr + (c.length + 1) by omega]
     have hc : (Cond.lt ptr aBase).Holds x := by simp only [Cond.holds_lt]; omega
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_exec [clauseBody, clauseInit, hlen, hone, hzero]
+    wram_exec * [clauseBody, clauseInit, hlen, hone, hzero]
     wram_call (litLoop_spec (w := w) σ c _ ..) framed with v₂ m₂ ⟨rfl, hs₂, -⟩
     unfold clauseDone
     cases hce : c.eval σ with
     | false =>
       simp only [hce, Bool.toNat_false] at hs₂
-      wram_exec [hs₂, hzero, hone]
-      refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_lt])) ?_
+      wram_exec * [hs₂, hzero, hone]
+      refine WP.loop_exit (by wram_simp [Cond.holds_lt]) ?_
       wram_simp [ScanResult, firstUnsat_cons, hce]
       exact ⟨by simp only [encodeClauses_cons, List.length_append, length_encodeClause]; omega,
         hpc, by omega⟩
     | true =>
       simp only [hce, Bool.toNat_true] at hs₂
-      wram_exec [hs₂, hzero]
+      wram_exec * [hs₂, hzero]
       wram_call (ih _ ..) framed with v₃ m₃ ⟨rfl, hyr⟩
       rw [scanResult_cons_of_eval hce]
       exact ⟨by simp only [encodeClauses_cons, List.length_append, length_encodeClause]; omega,
@@ -337,8 +331,7 @@ theorem scan_spec (σ : Fin n → Bool) (φ : CNF (Fin n)) (x : Data 24)
     (hw : Fits w (x.regs aBase + 2 * n)) (hpos : 1 ≤ x.regs aBase + 2 * n) :
     ∃ y, ExecWithin w scan x y (12 * (encodeClauses φ).length + 4) ∧ y.mem = x.mem ∧
       ScanResult σ φ x.mem (x.regs aBase) (y.regs found) (y.regs cPtr) := by
-  refine WP.exists_execWithin ?_
-  wram_exec [scan, hzero]
+  wram_exec * [scan, hzero]
   wram_call (clauseLoop_spec (w := w) σ φ _ ..) framed with v m ⟨rfl, hyr⟩
   exact ⟨by omega, rfl, hyr⟩
 

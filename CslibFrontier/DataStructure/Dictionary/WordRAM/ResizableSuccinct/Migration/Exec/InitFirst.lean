@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.InitFirstSetup
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Resample
-import Mathlib.Tactic.Linarith
 
 /-!
 # Empty-to-Active First-Epoch Initialization (`initFirstEpochCode`)
@@ -137,29 +136,21 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
   have hnm_le_fr₁ : base + off₁ ≤ fr₁ := hfr₁_eq ▸ Nat.le_add_right _ _
   have hfit_off : Fits w (base + off₁) := hfit_peak.of_le hnm_le_fr₁
   obtain ⟨z₁, z₂, hex_c1, hex_im, hc_im, _, hz₂b, hz₂f_eq, hz₂_fr_reg, hz₂_mem_eq,
-      hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hkeep_set_2, hz₂_not_im⟩ :=
+      hrep_im, htot_im, hpot_im, ⟨s_fix₀, hinv₀, hcpl₀⟩, hf_2, hz₂_not_im⟩ :=
     exec_postResample_initMeta mBase (by simp)
       hw hU hN₁_pos hN₁U hhdr_set.fits_U hV hy_set_b hy_set_fr hnm_le_fr₁ hfit_off
       hr_base hr_fr hr_nhp hr_ncp hrs_fr hrs_seed hrs_mem hrs_reg
-  have hms₂ : memoryState mFr z₂.toData = ⟨z₂.mem, fr₁⟩ := Memory.State.ext rfl hz₂_fr_reg
   let d_si := (((mkHashParams w (qBits U N₁) (hashB N₁) (totalMicroBits N₁) 3,
     mkCompParams U V w N₁), (base, base + off₁)), (u.val, v))
-  have hin_si : z₂.regs ∘ srcStreamIns = WordEncoding.encode d_si := by
-    refine (regs_pairSrc
+  have hin_si : z₂.regs ∘ srcStreamIns = WordEncoding.encode d_si :=
+    (regs_pairSrc
       (regs_pairSrc
-        (regs_pairSrc
-          (regs_hp_eq fun i => (hkeep_set_2 (mNewHp i) (mNewHp_lt_160 i) ?_).trans (hr_nhp i))
-          (regs_cp_eq fun i => (hkeep_set_2 (mNewCp i) (mNewCp_lt_160 i) ?_).trans (hr_ncp i)))
-        (regs_pairSrc
-          (regs_reg1_eq mBase ((hkeep_set_2 mBase (mReg_lt_160 _) (by simp)).trans hr_base))
-          (regs_reg1_eq mItemBase ((hkeep_set_2 mItemBase (mReg_lt_160 _) (by simp)).trans
-            hr_ib))))
-      (regs_pairSrc
-        (regs_reg1_eq mArgU ((hkeep_set_2 mArgU (mReg_lt_160 _) (by simp)).trans
-          (habi_set.2.2.1.trans hr_u)))
-        (regs_reg1_eq mArgV ((hkeep_set_2 mArgV (mReg_lt_160 _) (by simp)).trans
-          (habi_set.2.2.2.trans hr_v))))).eq
-    all_goals clear * -; simp [Fin.ext_iff]; omega
+        (regs_pairSrc (regs_hp_eq fun i => (hf_2.newHp rfl i).trans (hr_nhp i))
+          (regs_cp_eq fun i => (hf_2.newCp rfl i).trans (hr_ncp i)))
+        (regs_pairSrc (regs_reg1_eq mBase ((hf_2 _ rfl).trans hr_base))
+          (regs_reg1_eq mItemBase ((hf_2 _ rfl).trans hr_ib))))
+      (regs_pairSrc (regs_reg1_eq mArgU ((hf_2 _ rfl).trans (habi_set.2.2.1.trans hr_u)))
+        (regs_reg1_eq mArgV ((hf_2 _ rfl).trans (habi_set.2.2.2.trans hr_v))))).eq
   have henv_si : CompEpochEnv U V w N₁ base (base + off₁) 1 ⟨z₂.mem, fr₁⟩ :=
     ⟨hw, hN₁_pos, hN₁U, hhdr_set.fits_U, hV, le_rfl,
       by change base + off₁ + iw₁ ≤ fr₁; rw [hfr₁_eq]⟩
@@ -167,31 +158,22 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
     streamInsertFreshGenProg_spec (s₀ := ⟨z₂.mem, fr₁⟩) u.isLt henv_si hfit_off
       hrep_im hinv₀ hcpl₀ (htot_im.symm ▸ hN₁_pos) (htot_im.symm ▸ le_rfl) hv_lt
       (by simp [Dictionary.empty])
-  obtain ⟨z, hex_si, hzb, hzf, hm_si, _, hframe_reg_si⟩ :=
-    execWitness wStreamIns factor_wStreamIns_le mFr srcStreamIns tmpStreamIns
+  obtain ⟨z, hex_si, hzb, hzf_eq, -, hz_mem_eq, hs_z_eq, -, hf_si⟩ :=
+    execWitness_mig wStreamIns factor_wStreamIns_le srcStreamIns ![] (fun i => Fin.elim0 i)
       tmpStreamIns_inj srcStreamIns_ne_tmp tmpStreamIns_ne_mFr srcStreamIns_ne_mFr
-      d_si hz₂b hz₂f_eq.le hin_si (hms₂ ▸ hpre_si)
-      (hms₂.symm ▸ hvp_si ⟨hms₂ ▸ wellFormed_memoryState hz₂b.1, Nat.zero_le _⟩)
-      (by rw [hms₂, hfr_si]; exact hz₂f_eq.symm.le)
-  rw [hms₂] at hm_si hex_si
-  have hzf_eq : z.frontier = fr₁ := hzf.trans hz₂f_eq
-  have hz_mem_eq : z.mem = ((Memory.spec 0).clientState ⟨z₂.mem, fr₁⟩
-      (streamInsertFreshGenProg d_si)).mem :=
-    congrArg Memory.State.mem hm_si
-  have hs_z_eq : ({ mem := z.mem, frontier := z.frontier } : Memory.State) =
-      (Memory.spec 0).clientState ⟨z₂.mem, fr₁⟩ (streamInsertFreshGenProg d_si) :=
-    Memory.State.ext hz_mem_eq (hzf_eq.trans hfr_si.symm)
+      d_si hz₂b le_rfl hz₂f_eq hz₂_fr_reg hin_si hpre_si
+      (hvp_si ⟨⟨hfit_peak, hz₂b.mem_fits⟩, Nat.zero_le _⟩) hfr_si
   have hlow_z : ∀ a < base + 63, z.mem a = y_set.mem a := fun a ha => by
     have heh : epochHdrWords = 225 := rfl
     have h0_lm : epochHdrWords ≤ offCompLM U w N₁ := Nat.le_add_right _ _
     have h225_off : 225 ≤ off₁ := le_offCompItems_225 U w N₁
     rw [hz_mem_eq,
-      hout_si a (fun h => by linarith only [ha, h.1])
-        (fun h => by linarith only [ha, h.1, heh, h0_lm])
-        (fun h => by linarith only [ha, h.1, h225_off])]
-    exact hz₂_not_im a (fun h => by linarith only [ha, h.1, heh])
+      hout_si a (fun h => ha.not_ge h.1) (fun h => by clear * - ha h heh h0_lm; omega)
+        (fun h => by clear * - ha h h225_off; omega)]
+    exact hz₂_not_im a (fun h => by clear * - ha h heh; omega)
   have hhdr_z : RootHeaderValid U V w N₁ 1 1 base z.mem :=
-    rootHeaderValid_congr hhdr_set fun a ha => hlow_z a (by linarith only [ha.2])
+    rootHeaderValid_congr hhdr_set fun a ha =>
+      hlow_z a (ha.2.trans_le (Nat.add_le_add_left (by decide) _))
   have hpar_z : EpochParamsStored U V w N₁ base z.mem :=
     epochParamsStored_congr hpar_set fun a ha => hlow_z a ha.2
   have hcard₁ : (Dictionary.dom (Function.update (Dictionary.empty U) u (some v))).card = 1 := by
@@ -205,10 +187,6 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
     hs_z_eq ▸ hcpl₁
   have htot_z : totalSlots N₁ (compGmAt base U w N₁ z.mem) = 1 :=
     (congrArg (totalSlots N₁) hcpl_z.gm_eq).trans (hinv₁.htot.trans hcard₁)
-  have habi_set_z : abiPreserved y_set z := abiPreserved_of_lt_five fun reg h5 hfr =>
-    (hframe_reg_si reg hfr (mkTmp_ne_reg _ (by omega) (fun a => Fin.elim0 a))).trans <|
-      hkeep_set_2 reg (by omega) (by simp [Fin.ext_iff] at hfr ⊢; omega)
-  have hf1 := one_le_migFactor
   have hpot_le : inEpochPotential U w N₁ base z ≤
       (98 * migFactor) * slotPotential N₁ (compGmAt base U w N₁ z.mem) :=
     Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 98 inEpochFactor_le_migFactor)
@@ -218,14 +196,20 @@ private theorem initFirstFinishCode_exec {U V w base : ℕ} (u : Fin U) (v : ℕ
     rw [hpot_im, Nat.mul_zero, Nat.zero_add] at hc_si
     have hmul := Nat.mul_le_mul_left migFactor (Nat.add_le_add_right hc_si 1)
     rw [← hz_mem_eq] at hmul
-    nlinarith only [hmul, hpot_le, hf1]
+    dsimp only [d_si]
+    clear * - hmul hpot_le
+    simp only [mul_add, mul_one, mul_assoc, Nat.mul_left_comm migFactor,
+      Nat.mul_comm migFactor 45360] at hmul hpot_le ⊢
+    omega
   refine ⟨z, _, hex_c1.seq_eq
-      ((hex_im.mono (Nat.mul_le_mul_left migFactor (by linarith only [hc_im, hN₁_le2] : _ ≤ 988))
+      ((hex_im.mono (Nat.mul_le_mul_left migFactor (by clear * - hc_im hN₁_le2; omega : _ ≤ 988))
         (fun _ h => h)).seq_eq hex_si),
     hzb, hzf_eq, ⟨hhdr_z, hpar_z, hz_mem_eq ▸ hrep_si, hcard₁, hvals₁, s_fix₁, hinv₁, htot_z,
-      hcpl_z⟩, abiPreserved_trans habi_set habi_set_z,
-    fun addr haddr => (hlow_z addr (by linarith only [haddr])).trans (hbelow_set addr haddr),
-    by linarith only [hsi_pot]⟩
+      hcpl_z⟩, abiPreserved_trans habi_set ((hf_2.trans hf_si).abi rfl),
+    fun addr haddr => (hlow_z addr (Nat.lt_add_right _ haddr)).trans (hbelow_set addr haddr),
+    by
+      dsimp only [fr₁, N₁] at hsi_pot ⊢; clear * - hsi_pot
+      rw [Nat.mul_comm migFactor 988]; omega⟩
 
 /-- **Distributional `0 → 1` Epoch Creation (`initFirstEpochCode_execRCodeDist`):**
 From the 8-word empty dictionary state (`n = 0`, `N = 0`) at `base`, `initFirstEpochCode` creates
@@ -286,6 +270,6 @@ theorem initFirstEpochCode_execRCodeDist {U V w base : ℕ} (u : Fin U) (v : ℕ
         exact ⟨z, stepsClean, hex_cl, ⟨hzb, hzf, hsp, habi.1.trans hbase, hbel⟩, hbd⟩)
   refine ⟨zOf, T_init, hex_full, hpost, hcost.trans ((Nat.cast_le (α := ℝ≥0∞)).mpr ?_)⟩
   unfold initFirstCharge
-  linarith only [hc_set, one_le_migFactor]
+  have := one_le_migFactor; omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

@@ -97,10 +97,16 @@ import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/security_premises_baseline.json"
 TOOL = "scripts/SecurityPremises.lean"
-# A change to the checker or its baseline covers every module, so that its own CI run shows
-# whether the whole library still matches.
-CHECKER_FILES = frozenset({TOOL, "scripts/check_security_premises.py",
-                           "scripts/security_premises_baseline.json"})
+# A change to the checker, its imported helpers, or its baseline covers every module, so that its
+# own CI run shows whether the whole library still matches.
+CHECKER_FILES = frozenset({
+    TOOL,
+    "scripts/check_security_premises.py",
+    "scripts/security_premises_baseline.json",
+    "scripts/check_encoding_readability.py",
+    "scripts/check_changed_files.py",
+    "scripts/lean_outputs.py",
+})
 UPDATE = "python3 scripts/check_security_premises.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
 CONCLUSION = "⊢"
@@ -129,10 +135,10 @@ def library_modules(root: Path) -> list[str]:
 def parse(output: str) -> tuple[dict[str, Hit], dict]:
     """The hits and the summary line of `scripts/SecurityPremises.lean`'s output."""
     hits, summary = {}, {}
-    for line in output.splitlines():
-        row = json.loads(line)
+    for row in lo.parse_json_lines(output):
         if "n" not in row:
-            summary = row
+            if "missing" in row or "theorems" in row or "modules" in row:
+                summary = row
             continue
         premises = {}
         for h in row["h"]:
@@ -151,6 +157,8 @@ def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
     if out.returncode:
         sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
     hits, summary = parse(out.stdout)
+    if not summary:
+        sys.exit(f"{TOOL} returned no summary row")
     if summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
                  f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
@@ -162,11 +170,12 @@ def load_baseline(path: Path) -> dict[str, dict]:
     ok = isinstance(data, dict) and all(
         isinstance(v, dict) and set(v) == {"module", "premises", "why"}
         and isinstance(v["module"], str) and isinstance(v["why"], str)
-        and isinstance(v["premises"], list) and all(isinstance(p, str) for p in v["premises"])
+        and isinstance(v["premises"], list) and bool(v["premises"])
+        and all(isinstance(p, str) and bool(p.strip()) for p in v["premises"])
         for v in data.values())
     if not ok:
         sys.exit(f"{path}: expected a JSON object from theorem names to "
-                 '{"module": path, "premises": [binders], "why": justification}')
+                 '{"module": path, "premises": [nonempty binders], "why": justification}')
     return data
 
 
@@ -211,18 +220,65 @@ def compare(hits: dict[str, Hit], baseline: dict[str, dict], paths: set[str] | N
         if not (scoped(entry["module"]) or (hit and scoped(hit.path))):
             continue
         gone = [b for b in entry["premises"] if not hit or b not in hit.premises]
-        if gone or (hit and hit.path != entry["module"]):
+        if not hit or not entry["premises"] or gone or hit.path != entry["module"]:
             stale.append((name, entry, gone))
         if not entry["why"].strip():
             unjustified.append(name)
     return Problems(new, stale, unjustified)
 
 
+def _freeze(value: object) -> object:
+    """Convert nested JSON-like dicts/lists/tuples into an equality-preserving hashable key."""
+    if isinstance(value, dict):
+        return (dict, tuple(sorted((k, _freeze(v)) for k, v in value.items())))
+    if isinstance(value, list):
+        return (list, tuple(_freeze(v) for v in value))
+    if isinstance(value, tuple):
+        return (tuple, tuple(_freeze(v) for v in value))
+    return value
+
+
+def _without_by_key(everywhere: list, here: list, key_fn, freeze_fn) -> list:
+    """Elements of `everywhere` not equal to any element of `here`, in O(N + M) time."""
+    if not here:
+        return list(everywhere)
+    buckets: dict[object, list] = {}
+    for item in here:
+        buckets.setdefault(key_fn(item), []).append(item)
+    frozen_sets: dict[object, set] = {}
+    out = []
+    for item in everywhere:
+        key = key_fn(item)
+        bucket = buckets.get(key)
+        if bucket is None:
+            out.append(item)
+        elif len(bucket) == 1:
+            if item != bucket[0]:
+                out.append(item)
+        else:
+            seen = frozen_sets.get(key)
+            if seen is None:
+                seen = {freeze_fn(x) for x in bucket}
+                frozen_sets[key] = seen
+            if freeze_fn(item) not in seen:
+                out.append(item)
+    return out
+
+
+def _hit_pair_key(pair: tuple[Hit, list[str]]) -> tuple:
+    hit, binders = pair
+    return (hit.name, hit.path, hit.line, tuple(sorted(hit.premises.items())), tuple(binders))
+
+
 def outside(everywhere: Problems, here: Problems) -> Problems:
     """The differences of `everywhere` that are not in `here`."""
-    return Problems([p for p in everywhere.new if p not in here.new],
-                    [p for p in everywhere.stale if p not in here.stale],
-                    [p for p in everywhere.unjustified if p not in here.unjustified])
+    here_unjustified = set(here.unjustified)
+    return Problems(
+        _without_by_key(everywhere.new, here.new, lambda p: p[0].name, _hit_pair_key),
+        _without_by_key(everywhere.stale, here.stale, lambda p: p[0],
+                        lambda p: (p[0], _freeze(p[1]), tuple(p[2]))),
+        [p for p in everywhere.unjustified if p not in here_unjustified],
+    )
 
 
 def checker_changed(root: Path, ref: str) -> bool:
@@ -267,7 +323,12 @@ def report(problems: Problems, advisory: bool = False) -> str:
             "Baseline entries that no longer match a flagged premise; remove or update them in "
             f"the same change (`{UPDATE}`):"]
         for name, entry, gone in problems.stale:
-            detail = f" (no longer flagged: {', '.join(gone)})" if gone else " (module moved)"
+            if gone:
+                detail = f" (no longer flagged: {', '.join(gone)})"
+            elif not entry["premises"]:
+                detail = " (no recorded premises)"
+            else:
+                detail = " (module moved)"
             out.append(f"  {entry['module']}: {name}{detail}")
     if problems.unjustified:
         out += ([""] if out else []) + ["Baseline entries without a justification (`why`):"]
@@ -317,7 +378,11 @@ def summary_data(hits: dict[str, Hit], baseline: dict[str, dict] | None = None,
                 "name": name,
                 "module": entry["module"],
                 "stale_premises": gone,
-                "reason": (f"no longer flagged: {', '.join(gone)}" if gone else "module moved"),
+                "reason": (
+                    f"no longer flagged: {', '.join(gone)}"
+                    if gone
+                    else ("no recorded premises" if not entry["premises"] else "module moved")
+                ),
             }
             for name, entry, gone in problems.stale
         ]

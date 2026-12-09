@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Oblivious-Sequence Word-RAM Implementation Certificates
@@ -69,12 +68,11 @@ the inline representation differs.
   `Cslib.DataStructure.WordRAM.Randomized.ExecSteps.arguments_fit`,
   `Cslib.DataStructure.WordRAM.Randomized.ExecSteps.mapSimulates`: preservation of `Data.Bounded w`,
   word-admissibility of encoded operation arguments, and basis simulation lifting for `ExecSteps`.
-* `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.prepare_bounded`,
-  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initFresh_exec`,
+* `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initFresh_exec`,
   `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initClear_exec`,
   `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected`,
-  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected_clear`: word-bounded
-  preparation, initialization, and end-to-end expected-time and distributional-contract theorems.
+  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected_clear`:
+  initialization, and end-to-end expected-time and distributional-contract theorems.
 -/
 
 public section
@@ -259,20 +257,12 @@ structure ObliviousSequenceImpl {B : Basis} {r_ds k_init : ℕ}
   /-- Distributional invariant on the initial coupled state distribution produced by `P.initSetup`.
   -/
   initInv : PMF (LatentState Latent r_ds) → Prop
-  /-- Predicate on a latent state and an operation under which `arguments_fit` bounds the encoded
-  arguments (`fun _ _ => True` when operation encoding is unconditionally word-bounded). No field
-  relates it to `S.ValidOpSeq`, and `steps_exec` does not use it. -/
-  validOp : Latent → S.Op → Prop := fun _ _ => True
   /-- Standalone register encoding for argument delivery. -/
   encode : S.Op → Fin r_ds → ℕ
   /-- Output decoder reading typed operation observations from final registers. -/
   decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)
   /-- Initial distributions satisfying `initInv` are supported on word-bounded states. -/
   bounded : ∀ {ν : PMF (LatentState Latent r_ds)}, initInv ν → ∀ t ∈ ν.support, t.data.Bounded w
-  /-- Standalone encoded arguments fit in `w`-bit words on operations satisfying `validOp` at some
-  latent state. -/
-  arguments_fit : ∀ {z : Latent} (o : S.Op),
-    validOp z o → ∀ i, P.input i = true → Fits w (encode o i)
   /-- Distinctness of registers used by `zeroFillCode` relative to `baseReg` and `frontierReg`. -/
   clear_nodup : [P.curReg, P.zeroReg, P.oneReg, P.baseReg, P.frontierReg].Nodup
   /-- Initialization parameter registers are not overwritten by `zeroFillCode`. -/
@@ -323,13 +313,6 @@ def prepare (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
     (o : S.Op) (x : Data r_ds) : Data r_ds :=
   P.prepare C.encode o x
 
-/-- Argument preparation preserves `Data.Bounded w` on operations satisfying `C.validOp`. -/
-theorem prepare_bounded (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
-    {z : C.Latent} {o : S.Op} {x : Data r_ds}
-    (hx : x.Bounded w) (hv : C.validOp z o) :
-    (C.prepare o x).Bounded w :=
-  P.prepare_bounded C.encode hx (C.arguments_fit o hv)
-
 /-- Total expected instruction bound for `P.initFresh` (`spanTime + setupTime`). -/
 @[expose] def initTime (C : ObliviousSequenceImpl.{u, v, z} P S w base params) : ℝ≥0∞ :=
   (C.spanTime : ℝ≥0∞) + C.setupTime
@@ -372,11 +355,9 @@ def mapSimulates (φ : B.Simulates B')
   initPotential := C.initPotential
   charge := C.charge
   initInv := C.initInv
-  validOp := C.validOp
   encode := C.encode
   decode := C.decode
   bounded := C.bounded
-  arguments_fit := C.arguments_fit
   clear_nodup := C.clear_nodup
   params_not_clear := C.params_not_clear
   incCur_eval h1 hfit := Op.eval_mapSimulates_of_some φ (C.incCur_eval h1 hfit)
@@ -572,11 +553,9 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
     let ν₁ : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result r_ds) :=
       ν.bind fun t => (μ_step t).map (t.appendStep o)
     have hproj₁ : ν₁.map C.projCoupled = (ν.map C.projCoupled).bind μ_rel := by
-      dsimp only [ν₁, μ_step]
-      rw [PMF.map_bind, PMF.bind_map]
-      refine congrArg (ν.bind ·) (funext fun t => ?_)
-      rw [PMF.map_comp, PMF.map_comp]
-      exact PMF.map_id (μ_rel (C.projCoupled t))
+      simp only [ν₁, μ_step, PMF.map_bind, PMF.bind_map]
+      exact congrArg (ν.bind ·) (funext fun _ =>
+        (congrArg _ (PMF.map_comp ..)).trans (PMF.map_map_eq_self _ fun _ => rfl))
     have hsupp₁ : ∀ u ∈ ν₁.support,
         u.latent.trace.ops = prefOps ++ [o] ∧
         u.latent.trace.labels = u.transcript ∧
@@ -617,6 +596,112 @@ private theorem steps_toObliviousSequenceImpl (C : StateTransitionImpl P D w bas
       refine add_le_add (Cslib.Probability.PMF.tsum_mul_le_of_support ν fun t ht => ?_) hC_rest
       exact Nat.cast_le.mpr (hcharge _ o (hsupp t ht).2.2.2.1.1)
 
+private noncomputable abbrev toObliviousSequenceImplInitInv
+    (C : StateTransitionImpl P D w base params s₀)
+    (ν₀ : PMF (LatentState (TraceLatent D C.Seed) r_ds)) : Prop :=
+  (∀ θ, ((ν₀.map fun t => (⟨t.latent.seed, t.latent.state, t.data⟩ :
+      CoupledState C.Seed D.State r_ds)).map CoupledState.seed) θ ≤
+    C.seedSlack * C.seedLaw θ) ∧
+  (C.singleState → ∃ s, ∀ t ∈ (ν₀.map fun t => (⟨t.latent.seed, t.latent.state, t.data⟩ :
+      CoupledState C.Seed D.State r_ds)).support, t.state = s) ∧
+  (∀ t ∈ ν₀.support,
+    t.latent.state = s₀ ∧
+    t.latent.trace = [] ∧
+    C.rep t.latent.seed s₀ t.data ∧
+    C.potential t.latent.seed t.data ≤ C.initPotential)
+
+private theorem toObliviousSequenceImpl_setup_exec
+    (C : StateTransitionImpl P D w base params s₀) {x₁ : Data r_ds}
+    (hx₁ : x₁.Bounded w) (hb : x₁.regs P.baseReg = base)
+    (hfr : x₁.regs P.frontierReg = base + C.space)
+    (hpar : ∀ j, x₁.regs (P.initParams j) = params j)
+    (hz : ∀ a ∈ (Block.mk base C.space).footprint, x₁.mem a = 0) :
+    ∃ ν₀ : PMF (LatentState (TraceLatent D C.Seed) r_ds),
+      ExecCodeDist w P.initSetup x₁ (ν₀.map LatentState.data) C.setupTime ∧
+      toObliviousSequenceImplInitInv C ν₀ ∧
+      ∀ t ∈ ν₀.support,
+        t.data.Bounded w ∧
+        t.data.regs P.frontierReg = base + C.space ∧
+        Modifies (Block.mk base C.space).footprint x₁.mem t.data.mem := by
+  obtain ⟨ν₀, he, hseed, hsupp⟩ := C.setup_exec hx₁ hb hfr hpar hz
+  let liftInit : C.Seed × Data r_ds → LatentState (TraceLatent D C.Seed) r_ds :=
+    fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩
+  refine ⟨ν₀.map liftInit, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
+  · exact he.congr_dist (by rw [PMF.map_comp]; rfl) le_rfl
+  · intro θ
+    rw [PMF.map_comp, PMF.map_comp]
+    exact hseed θ
+  · refine fun _ => ⟨s₀, fun t ht => ?_⟩
+    rw [PMF.map_comp] at ht
+    obtain ⟨p, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+    rfl
+  · intro t ht
+    obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+    obtain ⟨_, hrep, hpot, _⟩ := hsupp p hp
+    exact ⟨rfl, rfl, hrep, hpot⟩
+  · intro t ht
+    obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+    obtain ⟨hfr', hrep, _, hmod⟩ := hsupp p hp
+    exact ⟨C.bounded hrep, hfr', hmod⟩
+
+private theorem toObliviousSequenceImpl_steps_exec
+    (C : StateTransitionImpl P D w base params s₀)
+    (opCharge : D.Op → ℕ)
+    (hcharge : ∀ s o, D.valid s o → C.charge s o ≤ opCharge o)
+    (ops : List D.Op) (ν₀ : PMF (LatentState (TraceLatent D C.Seed) r_ds))
+    (hv : (D.toObliviousSequenceSpec s₀).ValidOpSeq ops)
+    (hinv : toObliviousSequenceImplInitInv C ν₀) :
+    ∃ (ν_final : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result r_ds)) (T_ops : ℝ≥0∞),
+      DataStructure.WordRAM.Randomized.ExecSteps P (D.toObliviousSequenceSpec s₀)
+        (TraceLatent D C.Seed) w base C.space C.encode C.decode ops
+        (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
+      (D.toObliviousSequenceSpec s₀).Contract ops (ν_final.map SeqOutcome.transcript) ∧
+      T_ops ≤ (C.initPotential : ℝ≥0∞) + ((ops.map opCharge).sum : ℝ≥0∞) := by
+  obtain ⟨hseed₀, hsingle₀, hsupp₀⟩ := hinv
+  let ν_seq : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result r_ds) :=
+    ν₀.map SeqOutcome.ofLatentState
+  let ν_rel : PMF (CoupledState C.Seed D.State r_ds) :=
+    ν₀.map fun t => ⟨t.latent.seed, t.latent.state, t.data⟩
+  have hproj_eq : ν_seq.map C.projCoupled = ν_rel := by
+    dsimp only [ν_seq]
+    rw [PMF.map_comp]
+    rfl
+  have hsupp_seq : ∀ t ∈ ν_seq.support,
+      t.latent.trace.ops = [] ∧
+      t.latent.trace.labels = t.transcript ∧
+      D.ValidTranscript s₀ t.latent.trace t.latent.state ∧
+      D.ValidOpSeq t.latent.state ops ∧
+      C.rep t.latent.seed t.latent.state t.data := by
+    intro t ht
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
+    obtain ⟨hs_u, htr_u, hrep_u, _⟩ := hsupp₀ u hu
+    dsimp only [SeqOutcome.ofLatentState]
+    rw [hs_u, htr_u]
+    exact ⟨rfl, rfl, .nil s₀, hv, hrep_u⟩
+  have hsupp_rel : ∀ t ∈ ν_rel.support,
+      D.ValidOpSeq t.state ops ∧ C.rep t.seed t.state t.data := by
+    intro t ht
+    rw [← hproj_eq, PMF.mem_support_map_iff] at ht
+    obtain ⟨u, hu, rfl⟩ := ht
+    exact (hsupp_seq u hu).2.2.2
+  obtain ⟨_, T_ops, C_ops, hex_rel, _, _, hamort⟩ :=
+    C.steps_expected_amortized ops ν_rel (fun t ht => (hsupp_rel t ht).1) hseed₀
+      (fun t ht => (hsupp_rel t ht).2) hsingle₀
+  obtain ⟨ν_final, hex, htr_final, hC_ops⟩ :=
+    C.steps_toObliviousSequenceImpl opCharge hcharge hex_rel [] ν_seq hproj_eq hsupp_seq
+  have hpot₀ :
+      (∑' t, ν_rel t * (C.potential t.seed t.data : ℝ≥0∞)) ≤ (C.initPotential : ℝ≥0∞) := by
+    rw [Cslib.Probability.PMF.tsum_map_mul]
+    exact Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun u hu =>
+      Nat.cast_le.mpr (hsupp₀ u hu).2.2.2
+  refine ⟨ν_final, T_ops, hex, ?_, ?_⟩
+  · intro out hout
+    obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hout
+    obtain ⟨hops_q, hlbl_q, htr_q⟩ := htr_final q hq
+    exact ⟨q.latent.trace, q.latent.state, hops_q.trans (List.nil_append _), hlbl_q, htr_q⟩
+  · rw [add_comm]
+    exact le_self_add.trans (hamort.trans (add_le_add hC_ops hpot₀))
+
 /-- Canonical embedding of any relational
 `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl` certificate into
 `ObliviousSequenceImpl` realizing `D.toObliviousSequenceSpec s₀`, given a state-independent
@@ -643,81 +728,20 @@ operation charge bound `opCharge : D.Op → ℕ` such that
       t.latent.trace = [] ∧
       C.rep t.latent.seed s₀ t.data ∧
       C.potential t.latent.seed t.data ≤ C.initPotential)
-  validOp z o := D.valid z.state o
   encode := C.encode
   decode := C.decode
-  bounded hinv t ht := C.bounded (hinv.2.2 t ht).2.2.1
-  arguments_fit o hv := C.arguments_fit o hv
+  bounded hinv t ht :=
+    let ⟨_, _, hsupp⟩ := hinv
+    let ⟨_, _, hrep, _⟩ := hsupp t ht
+    C.bounded hrep
   clear_nodup := C.clear_nodup
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval
   span_exec := C.span_exec
   setup_exec hx₁ hb hfr hpar hz := by
-    obtain ⟨ν₀, he, hseed, hsupp⟩ := C.setup_exec hx₁ hb hfr hpar hz
-    let liftInit : C.Seed × Data r_ds → LatentState (TraceLatent D C.Seed) r_ds :=
-      fun p => ⟨⟨p.1, s₀, []⟩, p.2⟩
-    refine ⟨ν₀.map liftInit, ?_, ⟨?_, ?_, ?_⟩, ?_⟩
-    · exact he.congr_dist (by rw [PMF.map_comp]; rfl) le_rfl
-    · intro θ
-      rw [PMF.map_comp, PMF.map_comp]
-      exact hseed θ
-    · refine fun _ => ⟨s₀, fun t ht => ?_⟩
-      obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-      obtain ⟨p, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp hu
-      rfl
-    · intro t ht
-      obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-      obtain ⟨_, hrep, hpot, _⟩ := hsupp p hp
-      exact ⟨rfl, rfl, hrep, hpot⟩
-    · intro t ht
-      obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-      obtain ⟨hfr', hrep, _, hmod⟩ := hsupp p hp
-      exact ⟨C.bounded hrep, hfr', hmod⟩
+    exact C.toObliviousSequenceImpl_setup_exec hx₁ hb hfr hpar hz
   steps_exec ops ν₀ hv hinv := by
-    obtain ⟨hseed₀, hsingle₀, hsupp₀⟩ := hinv
-    let ν_seq : PMF (SeqOutcome (TraceLatent D C.Seed) D.Result r_ds) :=
-      ν₀.map SeqOutcome.ofLatentState
-    let ν_rel : PMF (CoupledState C.Seed D.State r_ds) :=
-      ν₀.map fun t => ⟨t.latent.seed, t.latent.state, t.data⟩
-    have hproj_eq : ν_seq.map C.projCoupled = ν_rel := by
-      dsimp only [ν_seq]
-      rw [PMF.map_comp]
-      rfl
-    have hsupp_seq : ∀ t ∈ ν_seq.support,
-        t.latent.trace.ops = [] ∧
-        t.latent.trace.labels = t.transcript ∧
-        D.ValidTranscript s₀ t.latent.trace t.latent.state ∧
-        D.ValidOpSeq t.latent.state ops ∧
-        C.rep t.latent.seed t.latent.state t.data := by
-      intro t ht
-      obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff ..).mp ht
-      obtain ⟨hs_u, htr_u, hrep_u, _⟩ := hsupp₀ u hu
-      dsimp only [SeqOutcome.ofLatentState]
-      rw [hs_u, htr_u]
-      exact ⟨rfl, rfl, .nil s₀, hv, hrep_u⟩
-    have hsupp_rel : ∀ t ∈ ν_rel.support,
-        D.ValidOpSeq t.state ops ∧ C.rep t.seed t.state t.data := by
-      intro t ht
-      rw [← hproj_eq, PMF.mem_support_map_iff] at ht
-      obtain ⟨u, hu, rfl⟩ := ht
-      exact (hsupp_seq u hu).2.2.2
-    obtain ⟨_, T_ops, C_ops, hex_rel, _, _, hamort⟩ :=
-      C.steps_expected_amortized ops ν_rel (fun t ht => (hsupp_rel t ht).1) hseed₀
-        (fun t ht => (hsupp_rel t ht).2) hsingle₀
-    obtain ⟨ν_final, hex, htr_final, hC_ops⟩ :=
-      C.steps_toObliviousSequenceImpl opCharge hcharge hex_rel [] ν_seq hproj_eq hsupp_seq
-    have hpot₀ :
-        (∑' t, ν_rel t * (C.potential t.seed t.data : ℝ≥0∞)) ≤ (C.initPotential : ℝ≥0∞) := by
-      rw [Cslib.Probability.PMF.tsum_map_mul]
-      exact Cslib.Probability.PMF.tsum_mul_le_of_support ν₀ fun u hu =>
-        Nat.cast_le.mpr (hsupp₀ u hu).2.2.2
-    refine ⟨ν_final, T_ops, hex, ?_, ?_⟩
-    · intro out hout
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff ..).mp hout
-      obtain ⟨hops_q, hlbl_q, htr_q⟩ := htr_final q hq
-      exact ⟨q.latent.trace, q.latent.state, hops_q.trans (List.nil_append _), hlbl_q, htr_q⟩
-    · rw [add_comm]
-      exact le_self_add.trans (hamort.trans (add_le_add hC_ops hpot₀))
+    exact C.toObliviousSequenceImpl_steps_exec opCharge hcharge ops ν₀ hv hinv
 
 @[simp]
 theorem toObliviousSequenceImpl_space (C : StateTransitionImpl P D w base params s₀)

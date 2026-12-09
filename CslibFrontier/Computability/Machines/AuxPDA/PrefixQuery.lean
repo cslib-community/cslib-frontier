@@ -20,8 +20,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNorm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -86,7 +88,7 @@ theorem prefixQuery_runBranch {Q : Type} {m : ℕ} (tm : MultiTapeTM k Symbol Q)
   have hr : embedded.runFrom (embed layout start tapes heads) (2 * t) =
       embed layout final tapes heads := by
     dsimp only [embedded]
-    rw [← embedHom_apply body, runFrom_map, embedHom_apply,
+    rw [runFrom_embed,
       show body.runFrom start (2 * t) = final from InputPrefix.runFrom_config tm pre cfg t]
   have hhalt : (embedded.runFrom (embed layout start tapes heads) (2 * t)).Halted := by
     rw [hr]
@@ -145,7 +147,7 @@ The clock is polynomial in the physical input length and the visited work cells 
 theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     {encR : ρ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ρ × α → β} {S : ρ × α → ℕ} (live : ρ × α → Prop) (s : ℕ)
-    (h : ComputableInSpace f (encPair encR encA) encB S)
+    (h : ComputableInSpace f (encProd encR encA) encB S)
     (hctx : CoversContext encR encA S)
     (hbudget : ∀ p, live p → S p ≤ s * (Nat.log2 (encA p.2).length + 1)) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (C d W : ℕ),
@@ -198,9 +200,7 @@ theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     change (encR p.1).length + Nat.log2 w.length ≤ b * (S p + 1) at hp'
     exact (Nat.le_add_right _ _).trans (hp'.trans (by
       simpa only [B, Nat.mul_assoc] using Nat.mul_le_mul_left b hS))
-  have hpre : pre.length ≤ 2 * (B * L) + 1 := by
-    rw [length_delimit]
-    omega
+  have hpre : pre.length ≤ 2 * (B * L) + 1 := by enc_len [pre]
   have hL : L ≤ w.length + 1 := Nat.succ_le_succ (Nat.log2_le_self _)
   have hpacked : m + 1 ≤ (A + 1) * (w.length + 1) := by
     have hprefix := Nat.mul_le_mul_left (2 * B) hL
@@ -212,7 +212,7 @@ theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
     exact Nat.succ_le_succ (Nat.log_mono_right hlarge)
   have hrun : raw.ComputesInTimeAndSpace (pre ++ w) (encB (f p)) (time p) v := by
-    simpa only [encPair_apply] using hr p
+    simpa only [encProd_apply] using hr p
   have hclock : raw.RunsInTime (pre ++ w) (polyClock d m) :=
     hd (hrun.2.2.mono (hv.trans (Nat.mul_le_mul_left _ hlog))) hrun.2.1
   have hclean := (ComputesInTimeAndSpace.computesTidily_tidy (by decide : false ≠ true)
@@ -461,14 +461,13 @@ theorem runsBetween_frameWorkWord {input : List Bool} (pos : Fin (input.length +
     fin_cases i <;> simp [Function.update]
   rw [hout] at hrun
   have htime : 4 * word.length + 8 + (delimit word).length + 6 = 6 * word.length + 15 := by
-    rw [length_delimit]
-    omega
+    enc_len
   rw [htime] at hrun hspace
   apply RunsBetween.shift
   refine ⟨?_, ?_⟩
   · simpa only [frameWorkWord, wordsCfgAt, Cfg.withState, List.append_nil] using hrun
   · simp only [frameWorkWord, wordsCfgAt, Cfg.withState]
-    exact hspace.trans (by rw [length_delimit]; omega)
+    exact hspace.trans (by enc_len)
 
 /-- Select the framed parent and the destination holding the second word. -/
 private def pairWorkTapes : Fin 2 ↪ Fin 4 :=
@@ -489,7 +488,7 @@ theorem runsBetween_packWorkPair {input : List Bool} (pos : Fin (input.length + 
     let start := FreezeInput.atPos pos (tapesCfg [] ![[], first, [], second] origins origins out)
     let finalOrigins := Function.update origins 3 (origins 3 - (delimit first).length)
     let finish := FreezeInput.atPos pos
-      (tapesCfg [] ![[], first, [], encPair encBits encBits (first, second)] finalOrigins
+      (tapesCfg [] ![[], first, [], encProd encBits encBits (first, second)] finalOrigins
         finalOrigins out)
     let steps := 6 * first.length + 15 + ((delimit first).length + 1 + ((delimit first).length + 2))
     RunsBetween packWorkPair start finish steps (4 * (steps + 1)) := by
@@ -659,17 +658,11 @@ theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     dsimp only [init]
     rw [initCfg_eq_wordsCfg, InputPrefix.config_wordsCfg _ (delimit_ne_nil word)]
     simp only [tapeOfList_nil, Option.map_some]
-  have hview : viewCfg e laden = before := viewCfg_embed e before tapes heads
-  have hf : RunsBetween frameTM laden ready (6 * word.length + 15)
-      (6 * word.length + 20 + (m - 3)) := by
-    have h : RunsBetween frameWorkWord before after (6 * word.length + 15)
-        (6 * word.length + 20) := runsBetween_frameWorkWord 0 word ![1, origin, 0] []
-    rw [← hview] at h
-    have hr : embed e after laden.workTapes laden.workTapePos = ready := by
-      refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
-        simp only [laden, ready, embed] <;> cases partialInv e i <;> rfl
-    rw [← hr]
-    exact h.extendTapes e
+  have hframe := (runsBetween_frameWorkWord (input := input) 0 word ![1, origin, 0] []).1
+  have hf : frameTM.runFrom (laden.withState (some frameTM.q₀)) (6 * word.length + 15) =
+      ready.withState none :=
+    (runFrom_embed frameWorkWord e _ tapes heads _).trans
+      (congrArg (embed e · tapes heads) hframe)
   have ht : ∀ i, ready.workTapes (layout i) = init.workTapes i := by
     intro i
     induction i using Fin.lastCases with
@@ -704,10 +697,10 @@ theorem frameWorkWord_prefixQuery_runBranch {Q : Type}
     some ⟨out, stack⟩ at hrun
   rw [hentry] at hrun
   have hh : (frameTM.runFrom (laden.withState (some frameTM.q₀))
-      (6 * word.length + 15)).Halted := by rw [hf.1]; rfl
+      (6 * word.length + 15)).Halted := by rw [hf]; rfl
   obtain ⟨trace, ⟨htrace, hprep⟩, _⟩ := existsUnique_runBranch_ofDeterministic frameTM
     (⟨laden.withState (some frameTM.q₀), stack⟩ : AuxPDA.Cfg m Bool StackSym _ input) _ hh
-  rw [hf.1] at hprep
+  rw [hf] at hprep
   have hfull := Sequential.runBranch_append prep query hprep rfl hrun
   have hh' {First : Type} :
       (Sequential.right (First := First)
@@ -758,7 +751,7 @@ theorem packedPrefixQuery_actions_length_le_one {Q : Type} (tm : MultiTapeTM k B
 begins at cell one, the joined word is retained, and the untouched tapes keep their contents. -/
 def packedPrefixQueryReady (e : Fin 4 ↪ Fin m) (first second : List Bool)
     (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ) : Cfg m Bool Unit input :=
-  let word := encPair encBits encBits (first, second)
+  let word := encProd encBits encBits (first, second)
   let origin : ℤ := -((delimit first).length : ℤ)
   let packedData := FreezeInput.atPos (input := input) 0
     (tapesCfg [] ![[], first, [], word] ![1, 0, 0, origin] ![1, 0, 0, origin] [])
@@ -863,7 +856,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
     (first second : List Bool) (tapes : Fin m → ℤ → Option Bool) (heads : Fin m → ℤ)
     (hblank : ∀ i : Fin k, tapes (layout i.castSucc) = fun _ => none)
     (hhead : ∀ i : Fin k, heads (layout i.castSucc) = 0) (stack : List StackSym) :
-    let word := encPair encBits encBits (first, second)
+    let word := encProd encBits encBits (first, second)
     let startData := FreezeInput.atPos (input := input) 0
       (tapesCfg [] ![[], first, [], second] ![1, 0, 0, 0] ![1, 0, 0, 0] [])
     let ready := packedPrefixQueryReady (input := input) e first second tapes heads
@@ -891,7 +884,7 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
               (max (r + packSteps + (6 * word.length + 15)) q : ℕ) := by
   dsimp only
   intro indices out hquery hhalt
-  let word := encPair encBits encBits (first, second)
+  let word := encProd encBits encBits (first, second)
   let origin : ℤ := -((delimit first).length : ℤ)
   let startData := FreezeInput.atPos (input := input) 0
     (tapesCfg [] ![[], first, [], second] ![1, 0, 0, 0] ![1, 0, 0, 0] [])
@@ -917,13 +910,10 @@ theorem packedPrefixQuery_runBranch {Q : Type} (tm : MultiTapeTM k Bool Q)
     dsimp only at h
     rw [hp] at h
     exact h
-  have hview : viewCfg e entry = startData := viewCfg_embed e startData tapes heads
-  rw [← hview] at hpack
-  have hembed : embed e packedData entry.workTapes entry.workTapePos = packed := by
-    refine Cfg.ext rfl rfl ?_ ?_ rfl <;> funext i <;>
-      simp only [entry, packed, embed] <;> cases partialInv e i <;> rfl
-  have hrun := (hpack.extendTapes e).1
-  rw [hembed] at hrun
+  have hrun : packTM.runFrom (entry.withState (some packTM.q₀)) packSteps =
+      packed.withState none :=
+    (runFrom_embed packWorkPair e _ tapes heads _).trans
+      (congrArg (embed e · tapes heads) hpack.1)
   have hdone : (packTM.runFrom (entry.withState (some packTM.q₀)) packSteps).Halted := by
     rw [hrun]
     rfl

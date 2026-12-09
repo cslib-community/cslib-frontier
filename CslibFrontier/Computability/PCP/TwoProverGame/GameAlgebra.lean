@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame
 public import Mathlib.Algebra.Star.StarAlgHom
 public import CslibFrontier.Foundations.Algebra.Star.FreeSelfAdjoint
-import Mathlib.Algebra.Star.BigOperators
 public import Mathlib.Algebra.Star.RingQuot
+-- Needed to unfold Mathlib's unexposed `RingQuot.mkAlgHom` and `RingQuot.starRing` bodies.
 import all Mathlib.Algebra.RingQuot
 import all Mathlib.Algebra.Star.RingQuot
+import Mathlib.Algebra.Star.BigOperators
 
 /-!
 # The algebra of a synchronous game

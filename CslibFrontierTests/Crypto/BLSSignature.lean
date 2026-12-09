@@ -7,19 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # BLS signatures and pairing-assumption clients
@@ -28,10 +22,9 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing.BLS`,
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`, and
 `CslibFrontier.Crypto.Computational.Pairing.Assumptions`:
 
-1. **Decodable pairing fixture:** constructs `primeDecodableFields`
+1. **Decodable pairing fixture:** imports `primeDecodableFields`
    (`DecodablePrimeOrderGroupFamily`) and `primeDecodablePairing` (`DecodablePairingGroupFamily`)
-   over the additive groups `ZMod p` of prime order from
-   `CslibFrontierTests.Crypto.PrimeFieldGroups`.
+   from `CslibFrontierTests.Crypto.Pairing`.
 2. **Word/native BLS execution and encoding boundaries:** exercises `blsWordSign`, `blsWordVerify`,
    prefix-bounded hash reads, rejection of non-canonical bit encodings (`[true, false]`) and
    out-of-range residues (`Nat.bits 8` modulo `7`), `blsNativeROMScheme_unique_of_canonical`, and
@@ -57,85 +50,11 @@ namespace CslibFrontierTests.Crypto.BLSSignature
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.PrimeOrderGroupFixture
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
+  CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 open scoped ENNReal NNReal
 
-/-! ### Decodable pairing fixture over `primeFields` -/
-
-/-- Canonical decoder for `primeFields`: accepts `w` iff it equals the canonical binary encoding of
-its reduced residue modulo `p.1`. -/
-private def primeDecode (p : PrimeDesc) (w : List Bool) : Option (ZMod p.val) :=
-  if w == ((ofBits w % p.val).bits) then some (ofBits w : ZMod p.val) else none
-
-private theorem primeDecode_encode (p : PrimeDesc) (x : ZMod p.val) :
-    primeDecode p (primeFields.encode p x) = some x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  have hxlt : x.val < p.val := ZMod.val_lt x
-  simp only [primeDecode, ofBits_bits, Nat.mod_eq_of_lt hxlt, beq_self_eq_true,
-    ↓reduceIte, ZMod.natCast_zmod_val]
-
-private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool} {x : ZMod p.val}
-    (h : primeDecode p w = some x) : w = primeFields.encode p x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  simp only [primeDecode] at h
-  split at h
-  · rename_i heq
-    rw [Option.some.injEq] at h
-    have hw : w = (ofBits w % p.val).bits := beq_iff_eq.mp heq
-    have hval : x.val = ofBits w % p.val := by
-      rw [← h, ZMod.val_natCast]
-    simpa only [primeFields, hval] using hw
-  · cases h
-
-private theorem computableInPolyTime_primeIsElem :
-    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encProd encPrime encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encProd encPrime encBits) encPrime := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encProd encPrime encBits) encBits := by fun_prop
-  have hmodBits :
-      ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encProd encPrime encBits) encBits :=
-    ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
-      (computableInPolyTime_val.comp h1)).encoding_comp
-  refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-  dsimp only [primeDecode]
-  cases hbeq : p.2 == ((ofBits p.2 % p.1.val).bits) <;> simp
-
-/-- `primeFields` equipped with its canonical bit-string decoder and polynomial-time membership
-test. -/
-private abbrev primeDecodableFields : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := primeFields
-  decode := primeDecode
-  decode_encode := primeDecode_encode
-  encode_eq_of_decode_eq_some := primeEncode_eq_of_decode_eq_some
-  computableInPolyTime_isElem := computableInPolyTime_primeIsElem
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-/-- Symmetric decodable pairing family over `ZMod p` (`G₀ = G₁ = GT = ZMod p` with generator `1`
-and pairing `(u, v) ↦ u * v`). -/
-private abbrev primeDecodablePairing : DecodablePairingGroupFamily :=
-  DecodablePairingGroupFamily.ofDecodable primeDecodableFields primeFields.self primeFields.self
-    (fun d => LinearMap.mul (ZMod d.val) (ZMod d.val))
-    (fun _ => by simp [primeDecodableFields, primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, primeDecodableFields, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
-
 /-! ### Word/native BLS execution and non-canonical encoding boundaries -/
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 private def fixedReply (answer : List Bool) :
     Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
@@ -343,88 +262,19 @@ example
 
 /-- **Co-CDH fails for every fixed group and companion**, since `CoCDH` implies `DiscreteLog` and
 guessing `0` succeeds with constant probability `1 / q`. -/
-theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
+public theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
     ¬ F.CoCDH C fun _ => PMF.pure d := by
   intro hCoCDH
   have hneg := hCoCDH.discreteLog (guessZero F) (guessZero_isPPT F)
   simp only [succProbability_discreteLogGame_guessZero] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hneg
 
-/-- Accept when both the first challenge `u₀ ∈ G₀` and the target challenge `z ∈ GT` are the
-group identity `0`. -/
-private def dbdhIdentityTest (P : PairingGroupFamily) : P.DBDHDistinguisher :=
-  fun _ _ u₀ _ _ _ z => pure (decide (u₀ = 0) && decide (z = 0))
-
-private theorem dbdhIdentityTest_isPPT (P : PairingGroupFamily) :
-    (dbdhIdentityTest P).IsPPT := by
-  have hid : ComputableInPolyTime id P.encDBDHInput P.encDBDHInput :=
-    ComputableInPolyTime.id'
-  have hd : ComputableInPolyTime (fun x : P.DBDHInput => x.groupParameters)
-      P.encDBDHInput P.G₀.encDesc :=
-    P.encDBDHInput_groupParameters_polyTime hid
-  have hlz : ComputableInPolyTime (fun x : P.DBDHInput => P.G₀.encode x.groupParameters x.leftZero)
-      P.encDBDHInput encBits :=
-    P.encDBDHInput_leftZero_polyTime hid
-  have hct :
-      ComputableInPolyTime
-        (fun x : P.DBDHInput => P.GT.encode x.groupParameters x.candidateTarget)
-        P.encDBDHInput encBits :=
-    P.encDBDHInput_candidateTarget_polyTime hid
-  have hz₀ : ComputableInPolyTime (fun x : P.DBDHInput => P.G₀.encode x.groupParameters 0)
-      P.encDBDHInput encBits :=
-    PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-  have hzT : ComputableInPolyTime (fun x : P.DBDHInput => P.GT.encode x.groupParameters 0)
-      P.encDBDHInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.GT) (d := fun x : P.DBDHInput => x.groupParameters) hd
-  refine (hlz.beq hz₀ |>.bool_and' (hct.beq hzT)).isPPTOn.congr fun x => ?_
-  simp only [dbdhIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
-    (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
-
-private theorem succProbability_dbdhRealGame_dbdhIdentityTest (P : PairingGroupFamily)
-    (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRealGame (fun _ => PMF.pure d) (dbdhIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  simp only [dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment, dbdhIdentityTest,
-    ProbComp.eval_pure, smul_eq_zero, P.G₀.generator_ne_zero, P.GT.toFamily.generator_ne_zero,
-    or_false, ← Bool.decide_and]
-  have hcond : ∀ (α β γ : ZMod (P.G₀.order d)),
-      decide (α = 0 ∧ α * β * γ = 0) = decide (α = 0) := by
-    intro α β γ
-    exact decide_eq_decide.mpr (and_iff_left_of_imp fun ha => by simp [ha])
-  simp only [hcond, PMF.bind_const]
-  rw [Game.succProbability, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply,
-    ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-private theorem succProbability_dbdhRandomGame_dbdhIdentityTest (P : PairingGroupFamily)
-    (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRandomGame (fun _ => PMF.pure d) (dbdhIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ ^ 2 := by
-  simp only [dbdhRandomGame, Game.withSetup_pure, eval_dbdhRandomExperiment, dbdhIdentityTest,
-    ProbComp.eval_pure, smul_eq_zero, P.G₀.generator_ne_zero, P.GT.toFamily.generator_ne_zero,
-    or_false, PMF.bind_const]
-  rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv,
-    ← ENNReal.toNNReal_pow]
-  congr 1
-  simp [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and,
-    Finset.sum_ite_eq', sq]
-
-/-- **Decision BDH fails for every fixed pairing group**, since `dbdhIdentityTest` distinguishes
-real tuples from random tuples with constant advantage `1 / q - 1 / q²`. -/
-theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ¬ P.DecisionBDH fun _ => PMF.pure d := by
-  intro hDBDH
-  have hneg := hDBDH (dbdhIdentityTest P) (dbdhIdentityTest_isPPT P)
-  simp only [Game.advantage, succProbability_dbdhRealGame_dbdhIdentityTest,
-    succProbability_dbdhRandomGame_dbdhIdentityTest] at hneg
-  refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
-  intro heq
-  have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
-  have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by
-    simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast] using
-      congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
-  field_simp at hr
-  nlinarith
+/-- **Decision BDH fails for every fixed pairing group**, since `DecisionBDH.negligible_inv_order`
+makes `(P.G₀.order d)⁻¹` negligible whereas for a constant group it is positive. -/
+public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+    ¬ P.DecisionBDH fun _ => PMF.pure d :=
+  fun h => not_negligible_const
+    (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
+    h.negligible_inv_order
 
 end CslibFrontierTests.Crypto.BLSSignature

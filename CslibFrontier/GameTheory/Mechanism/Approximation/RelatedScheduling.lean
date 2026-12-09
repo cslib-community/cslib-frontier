@@ -13,6 +13,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Set
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.GameTheory.Mechanism.Myerson
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 import Mathlib.Tactic.FieldSimp
@@ -150,29 +151,20 @@ primary PDF): `pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x
     CostMechanism ι :=
   ⟨q, archerTardosPayment q⟩
 
+/-- Along one agent's own positive cost coordinate, negating work and payment turns a DSIC cost
+mechanism into a one-dimensional truthful pair on `(0, ∞)`. -/
+private theorem CostMechanism.IsDSIC.isTruthfulOn [DecidableEq ι] {M : CostMechanism ι}
+    (hM : M.IsDSIC) {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι) :
+    SingleParameter.IsTruthfulOn (fun x => -M.work (Function.update c i x) i)
+      (fun x => -M.payment (Function.update c i x) i) (Set.Ioi 0) := fun v hv w hw => by
+  have h := hM (Function.update c i w) (update_mem_posCosts hc i hw) i v hv
+  simp only [CostMechanism.utility, Function.update_idem] at h
+  linarith
+
 /-- **Archer–Tardos necessity**: every DSIC cost mechanism has an antitone work rule. -/
 theorem CostMechanism.IsDSIC.isAntitoneWork [DecidableEq ι] {M : CostMechanism ι}
-    (hM : M.IsDSIC) : IsAntitoneWork M.work := by
-  intro c hc i a ha b hb hab
-  rcases hab.lt_or_eq with hlt | rfl
-  · have h1 := hM (Function.update c i b) (update_mem_posCosts hc i hb) i a ha
-    have h2 := hM (Function.update c i a) (update_mem_posCosts hc i ha) i b hb
-    simp only [CostMechanism.utility, Function.update_idem] at h1 h2 ⊢; nlinarith
-  · exact le_rfl
-
-private theorem setIntegral_Ioc_bounds_of_antitoneOn {f : ℝ → ℝ}
-    (hf : AntitoneOn f (Set.Ioi 0)) {a b : ℝ} (ha : 0 < a) (hab : a ≤ b)
-    (hint : IntegrableOn f (Set.Ioc a b) volume) :
-    (b - a) * f b ≤ ∫ x in Set.Ioc a b, f x ∧ ∫ x in Set.Ioc a b, f x ≤ (b - a) * f a := by
-  have hmeas : volume (Set.Ioc a b) ≠ ⊤ := by simp [Real.volume_Ioc]
-  have hval (k : ℝ) : ∫ _x in Set.Ioc a b, k = (b - a) * k := by
-    rw [setIntegral_const, Measure.real, Real.volume_Ioc, ENNReal.toReal_ofReal (sub_nonneg.2 hab),
-      smul_eq_mul]
-  exact ⟨(hval (f b)).symm.trans_le
-      (setIntegral_mono_on (integrableOn_const (hs := hmeas)) hint measurableSet_Ioc
-        fun x hx => hf (ha.trans hx.1) (ha.trans_le hab) hx.2),
-    (setIntegral_mono_on hint (integrableOn_const (hs := hmeas)) measurableSet_Ioc
-      fun x hx => hf ha (ha.trans hx.1) hx.1.le).trans_eq (hval (f a))⟩
+    (hM : M.IsDSIC) : IsAntitoneWork M.work :=
+  fun _ hc i _ ha _ hb hab => neg_le_neg_iff.1 ((hM.isTruthfulOn hc i).monotoneOn ha hb hab)
 
 private theorem setIntegral_Ioi_split {f : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b)
     (hint : IntegrableOn f (Set.Ioi a) volume) :
@@ -188,18 +180,17 @@ theorem archerTardosMechanism_isDSIC [DecidableEq ι] {q : (ι → ℝ) → ι �
     (hq : IsAntitoneWork q) (hint : HasIntegrableTail q) :
     (archerTardosMechanism q).IsDSIC := by
   intro c hc i v hv
-  set f : ℝ → ℝ := fun x => q (Function.update c i x) i
-  suffices (c i - v) * f (c i) + ∫ x in Set.Ioi (c i), f x ≤ ∫ x in Set.Ioi v, f x by
-    simp only [CostMechanism.utility, archerTardosMechanism, archerTardosPayment,
-      Function.update_self, Function.update_idem, Function.update_eq_self, f] at this ⊢
-    linarith
-  rcases le_total v (c i) with hvc | hcv
-  · rw [setIntegral_Ioi_split hvc (hint c hc i v hv)]
-    linarith [(setIntegral_Ioc_bounds_of_antitoneOn (hq c hc i) hv hvc
-      ((hint c hc i v hv).mono_set Set.Ioc_subset_Ioi_self)).1]
-  · rw [setIntegral_Ioi_split hcv (hint c hc i (c i) (hc i))]
-    linarith [(setIntegral_Ioc_bounds_of_antitoneOn (hq c hc i) (hc i) hcv
-      ((hint c hc i (c i) (hc i)).mono_set Set.Ioc_subset_Ioi_self)).2]
+  have hT := SingleParameter.isTruthfulOn_of_utility_sub_utility_eq_integral
+    (X := fun x => -q (Function.update c i x) i)
+    (P := fun x => -archerTardosPayment q (Function.update c i x) i)
+    (hq c hc i).neg Set.ordConnected_Ioi fun a ha b _ hab => by
+      have hsplit := setIntegral_Ioi_split hab (hint c hc i a ha)
+      simp only [archerTardosPayment, Function.update_self, Function.update_idem,
+        intervalIntegral.integral_of_le hab, MeasureTheory.integral_neg]
+      linarith
+  have h := hT v hv (c i) (hc i)
+  simp only [CostMechanism.utility, archerTardosMechanism, Function.update_eq_self] at h ⊢
+  linarith
 
 /-- Truthful utility under Archer–Tardos payments equals the tail integral
 `∫ x in Ioi (c i), q (update c i x) i`. -/
@@ -230,31 +221,10 @@ theorem CostMechanism.IsDSIC.utility_sub_utility_eq_integral [DecidableEq ι] {M
     (hab : a ≤ b) :
     M.utility i a (Function.update c i a) - M.utility i b (Function.update c i b) =
       ∫ x in Set.Ioc a b, M.work (Function.update c i x) i := by
-  set f : ℝ → ℝ := fun x => M.work (Function.update c i x) i
-  set u : ℝ → ℝ := fun x => M.utility i x (Function.update c i x)
-  have hf_anti : AntitoneOn f (Set.Ioi 0) := hM.isAntitoneWork c hc i
-  have hf_int (x y : ℝ) (hax : a ≤ x) (hxy : x ≤ y) : IntegrableOn f (Set.Ioc x y) volume :=
-    (hf_anti.mono fun _ ht =>
-      ha.trans_le (hax.trans (Set.uIcc_of_le hxy ▸ ht).1)).intervalIntegrable.1
-  set φ : ℝ → ℝ := fun v => u v + ∫ x in Set.Ioc a v, f x
-  have hconst : φ b = φ a := by
-    refine Cslib.GameTheory.SingleParameter.eq_of_abs_sub_le_mul_sub (f := fun x => -f x) hab
-      fun z y haz hzy _ => ?_
-    have hz : 0 < z := ha.trans_le haz
-    have hy : 0 < y := hz.trans_le hzy
-    have h1 := hM (Function.update c i y) (update_mem_posCosts hc i hy) i z hz
-    have h2 := hM (Function.update c i z) (update_mem_posCosts hc i hz) i y hy
-    simp only [CostMechanism.utility, Function.update_idem] at h1 h2
-    have hsplit : ∫ x in Set.Ioc a y, f x =
-        (∫ x in Set.Ioc a z, f x) + ∫ x in Set.Ioc z y, f x := by
-      rw [← Set.Ioc_union_Ioc_eq_Ioc haz hzy,
-        setIntegral_union (Set.Ioc_disjoint_Ioc_of_le le_rfl) measurableSet_Ioc
-          (hf_int a z le_rfl haz) (hf_int z y haz hzy)]
-    obtain ⟨hI1, hI2⟩ := setIntegral_Ioc_bounds_of_antitoneOn hf_anti hz hzy (hf_int z y haz hzy)
-    simp only [φ, u, CostMechanism.utility]
-    rw [hsplit, abs_le]
-    exact ⟨by nlinarith, by nlinarith⟩
-  simp only [φ, Set.Ioc_self, Measure.restrict_empty, integral_zero_measure, add_zero] at hconst
+  have hU := (hM.isTruthfulOn hc i).utility_sub_utility_eq_integral hab
+    fun _ hx => ha.trans_le hx.1
+  simp only [intervalIntegral.integral_of_le hab, MeasureTheory.integral_neg,
+    CostMechanism.utility] at hU ⊢
   linarith
 
 private theorem tendsto_mul_zero_of_antitoneOn_integrableOn {f : ℝ → ℝ} {a : ℝ} (ha : 0 < a)
@@ -276,8 +246,10 @@ private theorem tendsto_mul_zero_of_antitoneOn_integrableOn {f : ℝ → ℝ} {a
   · filter_upwards [eventually_ge_atTop (2 * a)] with b hb
     have hb2 : 0 < b / 2 := by linarith
     have hab2 : a ≤ b / 2 := by linarith
-    have hIoc := (setIntegral_Ioc_bounds_of_antitoneOn hf hb2 (by linarith : b / 2 ≤ b)
-      (hint.mono_set (Set.Ioc_subset_Ioi_self.trans (Set.Ioi_subset_Ioi hab2)))).1
+    have hIoc :=
+      ((hf.mono (Set.ordConnected_Ioi.out hb2 (by linarith : (0 : ℝ) < b))).intervalIntegral_bounds
+        (by linarith : b / 2 ≤ b)).1
+    rw [intervalIntegral.integral_of_le (by linarith : b / 2 ≤ b)] at hIoc
     have hsub : ∫ x in Set.Ioc (b / 2) b, f x ≤ ∫ x in Set.Ioi (b / 2), f x :=
       setIntegral_mono_set (hint.mono_set (Set.Ioi_subset_Ioi hab2))
         (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => hnonneg x (hb2.trans hx))

@@ -15,6 +15,7 @@ public import Mathlib.Probability.ProbabilityMassFunction.Basic
 import CslibFrontier.Probability.Azuma
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -437,9 +438,7 @@ theorem sum_mul_exp_sub_mean_le_bennett [Fintype α] (q : PMF α) (g : α → �
       Finset.single_le_sum (fun y _ => abs_nonneg (g y)) (Finset.mem_univ x)⟩
     (by simpa only [tsum_fintype] using hupper)
     (by simpa only [tsum_fintype] using hvar) hs
-  rw [tsum_fintype] at h
-  simpa only [tsum_fintype, ENNReal.toReal_ofReal (Real.exp_pos _).le,
-    ENNReal.toReal_sum fun x _ => ENNReal.mul_ne_top (PMF.apply_ne_top q x) ENNReal.ofReal_ne_top,
-    ENNReal.toReal_mul] using ENNReal.toReal_mono ENNReal.ofReal_ne_top h
+  simp only [tsum_fintype] at h
+  ennreal_to_real using h
 
 end Cslib.Probability.PMF

@@ -14,11 +14,11 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
-public import CslibFrontier.Computability.Communication.TopDown.Adversary
+import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.Nat.LogRpow
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Data.Nat.Choose.Sum
@@ -63,7 +63,7 @@ namespace Cslib.Communication
 
 open BitString
 open Finset
-open Filter Asymptotics
+open Filter
 
 /-- A common deficit and density-limit bound for the two majority boundary layers.
 The logarithmic term bounds their entropy deficit; `128` bounds the mask size. -/
@@ -79,23 +79,16 @@ the exponent `1/(d-1)` in a `d`-round communication lower bound.
 
 private theorem strictMajorityDeficitBound_eventually_le {r c : ℝ} (hr : 0 < r) (hc : 0 < c) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n → strictMajorityDeficitBound n ≤ c * (n : ℝ) ^ r := by
-  have hlog := isLittleO_log_rpow_atTop hr
-  have hs := (Real.isLittleO_const_log_atTop (c := (130 : ℝ)).trans hlog).add
-    (hlog.const_mul_left (Real.log 2)⁻¹)
-  obtain ⟨N, hN⟩ := eventually_atTop.mp (tendsto_natCast_atTop_atTop.eventually (hs.def hc))
-  refine ⟨max N 1, fun n hn => ?_⟩
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (show 1 ≤ n by omega)
-  have hbound := hN n (by omega)
-  rw [Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg (by positivity),
-    abs_of_nonneg (by positivity)] at hbound
-  have hlogb : Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ 2 + (Real.log 2)⁻¹ * Real.log n := by
-    calc Real.logb 2 (2 * ((n : ℝ) + 1))
-        ≤ Real.logb 2 (4 * (n : ℝ)) :=
-          Real.logb_le_logb_of_le (by norm_num) (by positivity) (by linarith)
-      _ = Real.logb 2 ((2 : ℝ) ^ (2 : ℕ)) + Real.logb 2 n := by
-          rw [Real.logb_mul (by norm_num) (by linarith)]; norm_num
-      _ = 2 + (Real.log 2)⁻¹ * Real.log n := by
-          rw [Real.logb_two_pow, Real.logb, div_eq_mul_inv, mul_comm]; norm_num
+  refine eventually_atTop.mp ?_
+  filter_upwards [Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 1 130 1 (inv_pos.2 hc) hr]
+    with n hn
+  have hpow : 2 * ((n : ℝ) + 1) ≤ (2 : ℝ) ^ (Nat.log 2 (n + 1) + 2) := by
+    exact_mod_cast show 2 * (n + 1) ≤ 2 ^ (Nat.log 2 (n + 1) + 2) by
+      have := Nat.lt_pow_succ_log_self one_lt_two (n + 1); rw [pow_succ']; omega
+  have hlogb : Real.logb 2 (2 * ((n : ℝ) + 1)) ≤ (Nat.log 2 (n + 1) : ℝ) + 2 :=
+    (Real.logb_le_logb_of_le one_lt_two (by positivity) hpow).trans_eq
+      (by rw [Real.logb_two_pow]; push_cast; rfl)
+  simp only [pow_one, Nat.cast_ofNat, inv_mul_le_iff₀ hc] at hn
   rw [strictMajorityDeficitBound]; linarith
 
 private theorem finite_budget_with_deficit_of_cost {n d : ℕ} (hd : 0 < d) {m k : ℝ}
@@ -125,7 +118,8 @@ neighbor is at least half as large. This gives a logarithmic entropy
 deficit for both boundary layers, for even as well as odd input sizes.
 -/
 
-private theorem le_strictMajorityDeficitBound (n : ℕ) : 128 ≤ strictMajorityDeficitBound n := by
+/-- The strict-majority deficit bound is at least `128`. -/
+theorem le_strictMajorityDeficitBound (n : ℕ) : 128 ≤ strictMajorityDeficitBound n := by
   exact le_add_of_nonneg_right <| Real.logb_nonneg (by norm_num)
     (one_le_mul_of_one_le_of_one_le one_le_two (le_add_of_nonneg_left (Nat.cast_nonneg n)))
 
@@ -144,30 +138,39 @@ private theorem choose_half_le_two_mul_choose_half_succ {n : ℕ} (hn : 2 ≤ n)
     _ ≤ n.choose (n / 2 + 1) * (2 * (n - n / 2)) := Nat.mul_le_mul_left _ (by omega)
     _ = 2 * n.choose (n / 2 + 1) * (n - n / 2) := by ring
 
-private theorem weightLayer_deficit {n r : ℕ} (hr : r ≤ n)
-    (hcard : 2 ^ n ≤ (2 * (n + 1)) * n.choose r) :
-    (weightLayer n r).Nonempty ∧
-      uniformDeficit (weightLayer n r) ≤ strictMajorityDeficitBound n := by
-  have hne : (weightLayer n r).Nonempty := weightLayer_nonempty hr
-  refine ⟨hne, ((uniformDeficit_le_iff hne).mpr ?_).trans (le_add_of_nonneg_left (by norm_num))⟩
-  simp only [Fintype.card_fin, card_weightLayer]
-  rw [Real.rpow_sub (by norm_num), Real.rpow_natCast,
-    Real.rpow_logb (by norm_num) (by norm_num) (by positivity), div_le_iff₀ (by positivity)]
-  exact_mod_cast (mul_comm (2 * (n + 1)) _ ▸ hcard)
-
-private theorem majority_layers_deficit {n : ℕ} (hn : 2 ≤ n) :
-    ((weightLayer n (n / 2)).Nonempty ∧
-      uniformDeficit (weightLayer n (n / 2)) ≤ strictMajorityDeficitBound n) ∧
-    ((weightLayer n (n / 2 + 1)).Nonempty ∧
-      uniformDeficit (weightLayer n (n / 2 + 1)) ≤ strictMajorityDeficitBound n) := by
+/-- Both middle Hamming layers have cardinality at least `2 ^ n / (2 * (n + 1))` for `2 ≤ n`. -/
+theorem majority_layers_card_ge {n : ℕ} (hn : 2 ≤ n) :
+    2 ^ n ≤ 2 * (n + 1) * (weightLayer n (n / 2)).card ∧
+    2 ^ n ≤ 2 * (n + 1) * (weightLayer n (n / 2 + 1)).card := by
   have hmid := two_pow_le_succ_mul_choose_half n
-  refine ⟨weightLayer_deficit (by omega) (hmid.trans ?_),
-    weightLayer_deficit (by omega) (hmid.trans ?_)⟩
+  rw [card_weightLayer, card_weightLayer]
+  refine ⟨hmid.trans ?_, hmid.trans ?_⟩
   · rw [mul_assoc]; exact Nat.le_mul_of_pos_left _ (by decide)
   · calc (n + 1) * n.choose (n / 2)
         ≤ (n + 1) * (2 * n.choose (n / 2 + 1)) :=
           Nat.mul_le_mul_left _ (choose_half_le_two_mul_choose_half_succ hn)
       _ = 2 * (n + 1) * n.choose (n / 2 + 1) := by ring
+
+private theorem weightLayer_deficit {n r : ℕ} (hr : r ≤ n)
+    (hcard : 2 ^ n ≤ (2 * (n + 1)) * (weightLayer n r).card) :
+    (weightLayer n r).Nonempty ∧
+      uniformDeficit (weightLayer n r) ≤ strictMajorityDeficitBound n := by
+  have hne : (weightLayer n r).Nonempty := weightLayer_nonempty hr
+  refine ⟨hne, ((uniformDeficit_le_iff hne).mpr ?_).trans (le_add_of_nonneg_left (by norm_num))⟩
+  simp only [Fintype.card_fin]
+  rw [Real.rpow_sub (by norm_num), Real.rpow_natCast,
+    Real.rpow_logb (by norm_num) (by norm_num) (by positivity), div_le_iff₀ (by positivity)]
+  exact_mod_cast (mul_comm (2 * (n + 1)) _ ▸ hcard)
+
+/-- Both middle Hamming layers are nonempty and have deficit at most `strictMajorityDeficitBound n`
+for `2 ≤ n`. -/
+theorem majority_layers_deficit {n : ℕ} (hn : 2 ≤ n) :
+    ((weightLayer n (n / 2)).Nonempty ∧
+      uniformDeficit (weightLayer n (n / 2)) ≤ strictMajorityDeficitBound n) ∧
+    ((weightLayer n (n / 2 + 1)).Nonempty ∧
+      uniformDeficit (weightLayer n (n / 2 + 1)) ≤ strictMajorityDeficitBound n) := by
+  obtain ⟨h0, h1⟩ := majority_layers_card_ge hn
+  exact ⟨weightLayer_deficit (by omega) h0, weightLayer_deficit (by omega) h1⟩
 
 /-! ### Density limits from many single-bit neighbors
 
@@ -199,21 +202,19 @@ private theorem coordinateDensity_of_neighbor {n : ℕ} (X : Finset (Fin n → B
     _ = 1 := by rw [← Real.rpow_natCast, ← Real.rpow_add (by norm_num)]; norm_num
     _ ≤ _ := hc
 
-private theorem isDensityLimit_of_many_neighbors {n : ℕ} (hn : 16 ≤ n)
-    (X : Finset (Fin n → Bool)) (x s : Fin n → Bool) (hs : n ≤ 2 * weight s)
+/-- Generalized single-bit-neighbor density limit at rate `c / n` (`0 < c ≤ n`): if every bit of
+`s` flips `x` into `X` and `(1 - c / n) ^ weight s + c / 128 ≤ 1 / 4`, then `x` is a
+`(c / n, 128)`-density limit of `X`. -/
+theorem isDensityLimit_of_many_neighbors_rate {n : ℕ} {c : ℝ} (hc0 : 0 < c) (hcn : c ≤ n)
+    (X : Finset (Fin n → Bool)) (x s : Fin n → Bool)
+    (hnone : (1 - c / n) ^ weight s + c / 128 ≤ 1 / 4)
     (hneighbor : ∀ i, s i = true → Function.update x i (!x i) ∈ X) :
-    IsDensityLimit X (16 / n) 128 x := by
-  let p : ℝ := 16 / n
-  have hnpos : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
+    IsDensityLimit X (c / n) 128 x := by
+  let p : ℝ := c / n
+  have hnpos : (0 : ℝ) < n := lt_of_lt_of_le hc0 hcn
   have hp : 0 ≤ p := by dsimp [p]; positivity
-  have hp' : p ≤ 1 := (div_le_one hnpos).mpr (by exact_mod_cast hn)
-  have hmean : (n : ℝ) * p = 16 := by dsimp [p]; field_simp
-  have hhit : 8 ≤ (weight s : ℝ) * p := by
-    have := mul_le_mul_of_nonneg_right (by exact_mod_cast hs : (n : ℝ) ≤ 2 * weight s) hp
-    linarith
-  have hnone : (1 - p) ^ weight s ≤ 1 / 9 := (le_div_iff₀ (by norm_num)).mpr <|
-    (mul_le_mul_of_nonneg_left (by linarith) (pow_nonneg (sub_nonneg.mpr hp') _)).trans
-      (Real.one_sub_pow_mul_one_add_mul_le_one hp' (weight s))
+  have hp' : p ≤ 1 := (div_le_one hnpos).mpr hcn
+  have hmean : (n : ℝ) * p = c := by dsimp [p]; field_simp
   have hpoint (P : Fin n → Bool) :
       (if ∃ i, s i = true ∧ P i = true then (1 : ℝ) else 0) -
         (1 / 128) * (weight P : ℝ) ≤
@@ -233,6 +234,23 @@ private theorem isDensityLimit_of_many_neighbors {n : ℕ} (hn : 16 ≤ n)
     Fintype.card_fin, hmean] at hh
   dsimp only [IsDensityLimit, p] at hh ⊢
   linarith
+
+private theorem isDensityLimit_of_many_neighbors {n : ℕ} (hn : 16 ≤ n)
+    (X : Finset (Fin n → Bool)) (x s : Fin n → Bool) (hs : n ≤ 2 * weight s)
+    (hneighbor : ∀ i, s i = true → Function.update x i (!x i) ∈ X) :
+    IsDensityLimit X (16 / n) 128 x := by
+  have hnpos : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
+  have hcn : (16 : ℝ) ≤ n := by exact_mod_cast hn
+  have hp' : (16 : ℝ) / n ≤ 1 := (div_le_one hnpos).mpr hcn
+  have hhit : 8 ≤ (weight s : ℝ) * (16 / n) := by
+    have h1 := mul_le_mul_of_nonneg_right
+      (by exact_mod_cast hs : (n : ℝ) ≤ 2 * weight s) (by positivity : (0 : ℝ) ≤ 16 / n)
+    have hmean : (n : ℝ) * (16 / n) = 16 := by field_simp
+    linarith
+  have hnone : (1 - (16 : ℝ) / n) ^ weight s ≤ 1 / 9 := (le_div_iff₀ (by norm_num)).mpr <|
+    (mul_le_mul_of_nonneg_left (by linarith) (pow_nonneg (sub_nonneg.mpr hp') _)).trans
+      (Real.one_sub_pow_mul_one_add_mul_le_one hp' (weight s))
+  exact isDensityLimit_of_many_neighbors_rate (by norm_num) hcn X x s (by linarith) hneighbor
 
 private theorem majority_layers_limits {n : ℕ} (hn : 16 ≤ n) :
     (∀ x ∈ weightLayer n (n / 2),

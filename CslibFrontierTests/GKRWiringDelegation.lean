@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
 meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 meta import CslibFrontier.Computability.Interactive.GKR.Uniform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
 /-!
 # Checking GKR wiring claims away from the Boolean cube
@@ -67,6 +69,44 @@ example (v : ℕ) :
     (⟨(), 0, 7, [2], [3], [4], v, 0, 0⟩ : LineEquation Unit).Correct gates ↔
       (v : ZMod 7) = 0 := by
   simp [LineEquation.Correct, LayeredCircuit.combine, gates]
+
+-- The depth is the input length, so the last valid layer may be exponential in its
+-- encoded address length. The unary-index wiring query distinguishes layer zero from later layers.
+private def deep (n : ℕ) : LayeredCircuit where
+  depth := n
+  width _ := 0
+  gate i _ := if i = 0 then .add else .mul
+  left _ a := a
+  right _ a := a
+
+private def deepWiring (q : WiringQuery ℕ) : Bool :=
+  decide ((if q.layer = 0 then Gate.add else .mul) = q.gate)
+
+open ComputableInLogSpace in
+example : {q : LineEquation ℕ | q.Correct deep} ∈ PSPACE (encLineEquation ℕ encNat) ∧
+    (⟨2 ^ 64 + 1, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep ∧
+    ¬ (⟨2 ^ 64, 2 ^ 64, 7, [], [], [], 0, 0, 0⟩ : LineEquation ℕ).Correct deep := by
+  have hfields : ComputableInLogSpace
+      (fun q : WiringQuery ℕ => (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
+      (encWiringQuery ℕ encUnary encNat) (encWiringQueryFields ℕ encUnary encNat) :=
+    of_eq (encWiringQuery_apply ℕ encUnary encNat)
+  have hgate := fst' (snd' hfields)
+  have hlayer := fst' (snd' (snd' hfields))
+  have hlookup : ComputableInLogSpace deepWiring (encWiringQuery ℕ encUnary encNat) encBool := by
+    unfold deepWiring
+    simpa only [decide_eq_true_eq] using
+      equal (ComputableInLogSpace.ite (equal hlayer (const 0)) (const Gate.add) (const Gate.mul))
+        hgate
+  refine ⟨lineEquation_mem_PSPACE_of_unaryWiring ComputableInPolyTime.id'
+    (ComputableInPolyTime.const 0) hlookup ?_, ?_, ?_⟩
+  · intro n g i _ a b c
+    have hab : a = b := funext fun j => Fin.elim0 j
+    have hac : a = c := funext fun j => Fin.elim0 j
+    apply Bool.eq_iff_iff.mpr
+    simp only [deepWiring, LayeredCircuit.isWiring, decide_eq_true_eq]
+    exact ⟨fun hg => ⟨hg, hab, hac⟩, And.left⟩
+  · simp [LineEquation.Correct, deep, LayeredCircuit.combine]
+  · simp [LineEquation.Correct, deep]
 
 /-- info: 'Cslib.Interactive.GKR.exists_delegatedLineVerifier' depends on axioms:
 [propext, Classical.choice, Quot.sound] -/

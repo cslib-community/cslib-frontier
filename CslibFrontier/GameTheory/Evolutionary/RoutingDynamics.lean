@@ -12,6 +12,9 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.Topology.MetricSpace.Lipschitz
+import CslibFrontier.Foundations.Analysis.ODE.Autonomous
+import CslibFrontier.Foundations.Topology.FirstContact
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -193,13 +196,10 @@ theorem imitativeDrift_eq_replicatorDrift (lam : (P → ℝ) → ℝ) {x : P →
           x q * lam x * (G.pathLatency x p - G.pathLatency x q)) +
         ∑ q with G.pathLatency x p < G.pathLatency x q,
           x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) := by
-    rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-    have h1 : (∑ q with G.pathLatency x q < G.pathLatency x p,
-          -(x p * (x q * lam x * (G.pathLatency x p - G.pathLatency x q)))) =
+    rw [show -(x p * ∑ q with G.pathLatency x q < G.pathLatency x p,
+          x q * lam x * (G.pathLatency x p - G.pathLatency x q)) =
         ∑ q with G.pathLatency x q < G.pathLatency x p,
-          x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) :=
-      Finset.sum_congr rfl fun q _ => by ring
-    rw [h1]
+          x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p) by sum_ring]
     have hdisj : Disjoint
         (Finset.univ.filter fun q => G.pathLatency x q < G.pathLatency x p)
         (Finset.univ.filter fun q => G.pathLatency x p < G.pathLatency x q) :=
@@ -210,26 +210,14 @@ theorem imitativeDrift_eq_replicatorDrift (lam : (P → ℝ) → ℝ) {x : P →
     simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, not_or, not_lt] at hq
     rw [le_antisymm hq.2 hq.1, sub_self, mul_zero]
   rw [← hsplit]
-  calc ∑ q : P, x p * x q * lam x * (G.pathLatency x q - G.pathLatency x p)
-      = ∑ q : P, (lam x * x p * (x q * G.pathLatency x q) -
-          lam x * x p * G.pathLatency x p * x q) :=
-        Finset.sum_congr rfl fun q _ => by ring
-    _ = lam x * x p * (∑ q, x q * G.pathLatency x q) -
-          lam x * x p * G.pathLatency x p * (∑ q, x q) := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-    _ = lam x * x p * ((∑ q, x q * G.pathLatency x q) - G.pathLatency x p) := by
-        rw [hsum]; ring
+  conv_rhs => rw [← one_mul (G.pathLatency x p), ← hsum]
+  sum_ring
 
 /-- For any vector `x : P → ℝ`, the sum of replicator drifts equals
 `lam x * G.cost x * ((∑ p, x p) - 1)`. -/
 private theorem sum_replicatorDrift (lam : (P → ℝ) → ℝ) (x : P → ℝ) :
     ∑ p, G.replicatorDrift lam x p = lam x * G.cost x * ((∑ p, x p) - 1) := by
-  calc ∑ p, G.replicatorDrift lam x p
-      = ∑ p, (lam x * G.cost x * x p - lam x * (x p * G.pathLatency x p)) :=
-        Finset.sum_congr rfl fun p _ => by unfold replicatorDrift; ring
-    _ = lam x * G.cost x * (∑ p, x p) - lam x * G.cost x := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]; rfl
-    _ = lam x * G.cost x * ((∑ p, x p) - 1) := by ring
+  sum_ring [replicatorDrift, cost]
 
 /-- **Zero total drift** ([Suri2007], Exercise 29.6, first part, p. 736): whenever the path flows
 sum to `1`, the replicator drifts of Equation (29.2) sum to `0`. -/
@@ -398,49 +386,22 @@ theorem IsReplicatorTrajectory.isFeasible_relative (h1 : G.rate () = 1) {lStar :
     fun e => (hlat e).comp_continuousOn (by unfold edgeFlow; fun_prop)
   have hcost_cont : ContinuousOn (fun t => G.cost (x t)) (Ici 0) := by
     unfold cost pathLatency; fun_prop
-  have hpos_all : ∀ t ∈ Ici (0 : ℝ), lStar / 2 < G.cost (x t) := by
-    by_contra h
-    push Not at h
-    let S : Set ℝ := {t | 0 ≤ t ∧ G.cost (x t) ≤ lStar / 2}
-    have hSne : S.Nonempty := h
-    have hSbdd : BddBelow S := ⟨0, fun t ht => ht.1⟩
-    have hSclosed : IsClosed S := by
-      have h1' : IsClosed (Ici (0 : ℝ)) := isClosed_Ici
-      exact hcost_cont.preimage_isClosed_of_isClosed h1' isClosed_Iic
-    let T := sInf S
-    have hTmem : T ∈ S := hSclosed.csInf_mem hSne hSbdd
-    have hT0 : 0 ≤ T := hTmem.1
-    have hTle : G.cost (x T) ≤ lStar / 2 := hTmem.2
-    have hTpos : 0 < T := by
-      rcases hT0.eq_or_lt with h0T | hpos
-      · have h0cost : lStar ≤ G.cost (x 0) := hmin (x 0) h0
-        rw [← h0T] at hTle
-        linarith
-      · exact hpos
-    have hgt_Ico : ∀ s ∈ Ico (0 : ℝ) T, lStar / 2 < G.cost (x s) := by
-      intro s hs
-      by_contra hle
-      push Not at hle
-      exact (csInf_le hSbdd ⟨hs.1, hle⟩).not_gt hs.2
-    have hge_T : lStar / 2 ≤ G.cost (x T) := by
-      have hsub : Ico (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
-      have htend : Filter.Tendsto (fun s => G.cost (x s)) (𝓝[Ico 0 T] T) (𝓝 (G.cost (x T))) :=
-        (hcost_cont T hT0).mono hsub
-      have : (𝓝[Ico (0 : ℝ) T] T).NeBot := by
-        rw [← mem_closure_iff_nhdsWithin_neBot, closure_Ico hTpos.ne]
-        exact ⟨hT0, le_rfl⟩
-      exact ge_of_tendsto htend (Filter.eventually_of_mem self_mem_nhdsWithin fun s hs =>
-        (hgt_Ico s hs).le)
-    have hne_Icc : ∀ s ∈ Icc (0 : ℝ) T, G.cost (x s) ≠ 0 := fun s hs => by
-      rcases hs.2.lt_or_eq with hlt | rfl
-      · linarith [hgt_Ico s ⟨hs.1, hlt⟩]
-      · linarith
-    have hsubT : Icc (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
-    have hfeasT : G.IsFeasible (x T) :=
-      isFeasible_on_Icc h1 hT0 (fun s hs p => (hx s hs.1 p).mono hsubT) h0
-        ((hcost_cont.mono hsubT).inv₀ hne_Icc) (fun e => (hlat_cont e).mono hsubT)
-        T ⟨hT0, le_rfl⟩
-    linarith [hmin (x T) hfeasT]
+  -- Up to the first time the cost falls to `lStar / 2`, the trajectory stays feasible, so its
+  -- cost is at least `lStar`.
+  have hpos_all : ∀ t ∈ Ici (0 : ℝ), lStar / 2 < G.cost (x t) := fun t ht => by
+    have hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, -G.cost (x s) ≤ -(lStar / 2)) →
+        -G.cost (x T) < -(lStar / 2) := fun T hT0 hle => by
+      have hne_Icc : ∀ s ∈ Icc (0 : ℝ) T, G.cost (x s) ≠ 0 := fun s hs => by
+        linarith [hle s hs]
+      have hsubT : Icc (0 : ℝ) T ⊆ Ici 0 := fun _ hs => hs.1
+      have hfeasT : G.IsFeasible (x T) :=
+        isFeasible_on_Icc h1 hT0 (fun s hs p => (hx s hs.1 p).mono hsubT) h0
+          ((hcost_cont.mono hsubT).inv₀ hne_Icc) (fun e => (hlat_cont e).mono hsubT)
+          T ⟨hT0, le_rfl⟩
+      linarith [hmin (x T) hfeasT]
+    have h := ContinuousOn.lt_of_firstExit (f := fun t => -G.cost (x t)) hcost_cont.neg
+      (show -G.cost (x 0) ≤ -(lStar / 2) by linarith [hmin (x 0) h0]) hstep ht
+    linarith
   exact hx.isFeasible h1 h0 (hcost_cont.inv₀ fun t ht => by linarith [hpos_all t ht]) hlat
 
 end Invariance
@@ -491,21 +452,12 @@ omit [Fintype E] in
 private theorem cost_sq_sub_sum_mul_sq {x : P → ℝ} (hsum : ∑ p, x p = 1) :
     G.cost x ^ 2 - ∑ p, x p * G.pathLatency x p ^ 2 =
       -(∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2) := by
-  have hexp : ∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2 =
-      (∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * (∑ p, x p * G.pathLatency x p) +
-        G.cost x ^ 2 * (∑ p, x p) := by
-    calc ∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2
-        = ∑ p, (x p * G.pathLatency x p ^ 2 - 2 * G.cost x * (x p * G.pathLatency x p) +
-            G.cost x ^ 2 * x p) :=
-          Finset.sum_congr rfl fun p _ => by ring
-      _ = (∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * (∑ p, x p * G.pathLatency x p) +
-            G.cost x ^ 2 * (∑ p, x p) := by
-          simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  change _ = -(∑ p, x p * (G.pathLatency x p - G.cost x) ^ 2)
-  rw [hexp, hsum]
-  change G.cost x ^ 2 - ∑ p, x p * G.pathLatency x p ^ 2 =
-    -((∑ p, x p * G.pathLatency x p ^ 2) - 2 * G.cost x * G.cost x + G.cost x ^ 2 * 1)
-  ring
+  have hc : G.cost x = ∑ p, x p * G.pathLatency x p := rfl
+  rw [show G.cost x ^ 2 = 2 * G.cost x * (∑ p, x p * G.pathLatency x p) -
+      (∑ p, x p) * G.cost x ^ 2 by
+    rw [← hc, hsum, one_mul]
+    ring]
+  sum_ring
 
 /-- **Time derivative of the potential function** ([Suri2007], Equation 29.4, p. 727): along any
 feasible replicator trajectory with latencies continuous on `[0, 1]`,
@@ -542,15 +494,7 @@ theorem hasDerivWithinAt_potential (h1 : G.rate () = 1) {lam : (P → ℝ) → �
     (HasDerivWithinAt.fun_sum fun e _ => hterm e).const_add lStar
   convert hsum using 1
   rw [← G.sum_mul_sum_resources]
-  calc lam (x t) * (G.cost (x t) ^ 2 - ∑ p, x t p * G.pathLatency (x t) p ^ 2)
-      = lam (x t) * (G.cost (x t) * (∑ p, x t p * G.pathLatency (x t) p) -
-          ∑ p, x t p * G.pathLatency (x t) p ^ 2) := by rw [sq]; rfl
-    _ = ∑ p, (lam (x t) * G.cost (x t) * (x t p * G.pathLatency (x t) p) -
-          lam (x t) * (x t p * G.pathLatency (x t) p ^ 2)) := by
-        rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]; ring
-    _ = ∑ p, G.replicatorDrift lam (x t) p * ∑ e ∈ G.resources p,
-          G.latency e (G.edgeFlow (x t) e) :=
-        Finset.sum_congr rfl fun p _ => by unfold replicatorDrift pathLatency; ring
+  sum_ring [replicatorDrift, cost, pathLatency]
 
 /-- **Lyapunov monotonicity** ([Suri2007], Section 29.3.2, p. 726; Section 29.3.3, p. 727): along
 any feasible replicator trajectory with nonnegative rate `lam (x t) ≥ 0` and latencies continuous
@@ -617,60 +561,6 @@ private theorem lipschitzWith_mul_of_bdd {X : Type*} [PseudoMetricSpace X]
           · exact mul_le_mul (hBf x) h1 (abs_nonneg _) Bf.property
           · exact mul_le_mul (hBg y) h2 (abs_nonneg _) Bg.property
       _ = ↑(Bf * Kg + Bg * Kf) * dist x y := by push_cast; ring
-
-/-- Global ODE existence on `ℝ` for any bounded globally Lipschitz autonomous vector field on a
-Banach space, obtained by gluing Picard–Lindelöf solutions on `[-n-1, n+1]` via uniqueness. -/
-private theorem exists_global_ode_solution {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
-    [CompleteSpace X] {V : X → X} {L K : ℝ≥0}
-    (hL : ∀ x, ‖V x‖ ≤ L) (hK : LipschitzWith K V) (x₀ : X) :
-    ∃ x : ℝ → X, x 0 = x₀ ∧ ∀ t : ℝ, HasDerivAt x (V (x t)) t := by
-  have hex : ∀ n : ℕ, ∃ α : ℝ → X, α 0 = x₀ ∧
-      ∀ t ∈ Icc (-(n + 1 : ℝ)) (n + 1 : ℝ),
-        HasDerivWithinAt α (V (α t)) (Icc (-(n + 1 : ℝ)) (n + 1 : ℝ)) t := fun n => by
-    have h0mem : (0 : ℝ) ∈ Icc (-(n + 1 : ℝ)) (n + 1 : ℝ) :=
-      ⟨by linarith [Nat.cast_nonneg (α := ℝ) n], by positivity⟩
-    have hpl : IsPicardLindelof (fun _ => V) ⟨0, h0mem⟩ x₀ (L * (n + 1)) 0 L K :=
-      IsPicardLindelof.of_time_independent (fun x _ => hL x) hK.lipschitzOnWith <| by
-        simp only [sub_zero, zero_sub, neg_neg, max_self, NNReal.coe_mul, NNReal.coe_add,
-          NNReal.coe_natCast, NNReal.coe_one, NNReal.coe_zero, le_rfl]
-    exact hpl.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
-  choose α hα0 hαd using hex
-  have hα_deriv : ∀ n : ℕ, ∀ t ∈ Ioo (-(n + 1 : ℝ)) (n + 1 : ℝ),
-      HasDerivAt (α n) (V (α n t)) t := fun n t ht =>
-    (hαd n t (Ioo_subset_Icc_self ht)).hasDerivAt (Icc_mem_nhds ht.1 ht.2)
-  have hagree : ∀ m n : ℕ, m ≤ n →
-      EqOn (α m) (α n) (Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ)) := fun m n hmn => by
-    have h0m : (0 : ℝ) ∈ Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ) :=
-      ⟨by linarith [Nat.cast_nonneg (α := ℝ) m], by positivity⟩
-    have hsub : Ioo (-(m + 1 : ℝ)) (m + 1 : ℝ) ⊆ Ioo (-(n + 1 : ℝ)) (n + 1 : ℝ) := by
-      have hcast : (m : ℝ) ≤ n := Nat.cast_le.2 hmn
-      exact fun t ht => ⟨by linarith [ht.1], by linarith [ht.2]⟩
-    exact ODE_solution_unique_of_mem_Ioo (s := fun _ => univ)
-      (fun _ _ => hK.lipschitzOnWith) h0m
-      (fun t ht => ⟨hα_deriv m t ht, trivial⟩)
-      (fun t ht => ⟨hα_deriv n t (hsub ht), trivial⟩)
-      ((hα0 m).trans (hα0 n).symm)
-  let x : ℝ → X := fun t => α ⌊|t|⌋₊ t
-  refine ⟨x, ?_, fun t => ?_⟩
-  · change α ⌊|(0 : ℝ)|⌋₊ 0 = x₀
-    rw [abs_zero, Nat.floor_zero, hα0]
-  · let N := ⌊|t|⌋₊ + 1
-    have htN : t ∈ Ioo (-(N : ℝ)) (N : ℝ) := by
-      have hlt : |t| < (N : ℝ) := by
-        simpa only [N, Nat.cast_add, Nat.cast_one] using Nat.lt_floor_add_one |t|
-      exact abs_lt.1 hlt
-    have hev : x =ᶠ[𝓝 t] α N := by
-      refine Filter.eventually_of_mem (Ioo_mem_nhds htN.1 htN.2) fun s hs => ?_
-      have hsabs : |s| < (N : ℝ) := abs_lt.2 hs
-      have hfl_le : ⌊|s|⌋₊ ≤ N := Nat.floor_le_of_le hsabs.le
-      have hsmem : s ∈ Ioo (-(⌊|s|⌋₊ + 1 : ℝ)) (⌊|s|⌋₊ + 1 : ℝ) :=
-        abs_lt.1 (Nat.lt_floor_add_one |s|)
-      exact hagree ⌊|s|⌋₊ N hfl_le hsmem
-    have htN1 : t ∈ Ioo (-(N + 1 : ℝ)) (N + 1 : ℝ) :=
-      ⟨by linarith [htN.1], by linarith [htN.2]⟩
-    have hxt : x t = α N t := hev.eq_of_nhds
-    rw [hxt]
-    exact (hα_deriv N t htN1).congr_of_eventuallyEq hev
 
 /-- Clamping a real number to `[0, 1]`. -/
 private noncomputable def clamp01 (u : ℝ) : ℝ := (projIcc (0 : ℝ) 1 zero_le_one u : ℝ)
@@ -892,7 +782,7 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
     ∃ x : ℝ → P → ℝ, x 0 = x₀ ∧ G.IsReplicatorTrajectory (fun y => (G.cost y)⁻¹) x ∧
       ∀ t ≥ 0, G.IsFeasible (x t) := by
   obtain ⟨⟨L, hL⟩, ⟨K, hK⟩⟩ := clampedDrift_bounded_and_lipschitz G hlStar hnonneg hlip
-  obtain ⟨x, hx0, hxd⟩ := exists_global_ode_solution hL hK x₀
+  obtain ⟨x, hx0, hxd⟩ := exists_isIntegralCurve_of_norm_le_of_lipschitzWith hL hK x₀
   have hxd_coord : ∀ t : ℝ, ∀ p : P,
       HasDerivAt (fun s => x s p) (clampedDrift G lStar (x t) p) t :=
     fun t p => (hasDerivAt_pi.1 (hxd t)) p
@@ -954,17 +844,7 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
       convert hd using 1
       have hcl : ∀ p, clamp02 (x u p) = x u p :=
         fun p => clamp02_of_mem ⟨hnn u hu.1 p, hle2 u hu p⟩
-      calc clampedRate G lStar (x u) * clampedCost G (x u) * ((∑ p, x u p) - 1)
-          = clampedRate G lStar (x u) * clampedCost G (x u) * (∑ p, x u p) -
-              clampedRate G lStar (x u) * (∑ p, x u p * clampedPathLatency G (x u) p) := by
-            have hc : clampedCost G (x u) = ∑ p, x u p * clampedPathLatency G (x u) p :=
-              Finset.sum_congr rfl fun p _ => by rw [hcl p]
-            rw [← hc]; ring
-        _ = ∑ p, (clampedRate G lStar (x u) * clampedCost G (x u) * x u p -
-              clampedRate G lStar (x u) * (x u p * clampedPathLatency G (x u) p)) := by
-            rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-        _ = ∑ p, clampedDrift G lStar (x u) p := Finset.sum_congr rfl fun p _ => by
-            unfold clampedDrift; rw [hcl p]; ring
+      sum_ring [clampedCost, clampedDrift, hcl]
     have hcont_coeff : ContinuousOn (fun u => clampedRate G lStar (x u) * clampedCost G (x u))
         (Icc 0 T) := by
       have hlat_c : ∀ e, Continuous (fun w => G.latency e (clamp01 w)) := fun e => by
@@ -993,51 +873,26 @@ theorem exists_relativeReplicatorTrajectory {G : NonatomicCongestionGame Unit P 
     linarith
   -- Step 3: no coordinate ever reaches `3 / 2`, so every coordinate stays in `[0, 1]`.
   have hlt_three_halves : ∀ t ≥ 0, ∀ p : P, x t p < 3 / 2 := by
-    by_contra h
-    push Not at h
-    let S : Set ℝ := {s | 0 ≤ s ∧ ∃ p, 3 / 2 ≤ x s p}
-    have hSne : S.Nonempty := by
-      obtain ⟨t, ht, p, hp⟩ := h
-      exact ⟨t, ht, p, hp⟩
-    have hSbdd : BddBelow S := ⟨0, fun s hs => hs.1⟩
-    have hSclosed : IsClosed S := by
-      have hU : S = ⋃ p : P, {s | 0 ≤ s ∧ 3 / 2 ≤ x s p} := by
-        ext s; simp only [S, mem_iUnion, mem_ofPred_eq, exists_and_left]
-      rw [hU]
-      exact isClosed_iUnion_of_finite fun p =>
-        isClosed_Ici.inter (isClosed_le continuous_const (hx_coord_cont p))
-    let T := sInf S
-    have hTmem : T ∈ S := hSclosed.csInf_mem hSne hSbdd
-    have hT0 : 0 ≤ T := hTmem.1
-    obtain ⟨p₀, hp₀⟩ := hTmem.2
-    have hx₀_le1 : ∀ p, x 0 p ≤ 1 := fun p => by
-      rw [hx0]
-      obtain ⟨hnn0, hsum0⟩ := (isFeasible_unit_iff h1).1 hx₀
-      exact (Finset.single_le_sum (fun q _ => hnn0 q) (Finset.mem_univ p)).trans hsum0.le
-    have hTpos : 0 < T := lt_of_le_of_ne hT0 fun h0T => by
-      rw [← h0T] at hp₀
-      linarith [hx₀_le1 p₀]
-    have hle2 : ∀ s ∈ Icc (0 : ℝ) T, ∀ p, x s p ≤ 2 := fun s hs p => by
-      rcases hs.2.lt_or_eq with hlt | rfl
-      · have hlt' : x s p < 3 / 2 := by
-          by_contra hge
-          push Not at hge
-          exact (csInf_le hSbdd ⟨hs.1, p, hge⟩).not_gt hlt
+    obtain ⟨hnn0, hsum0⟩ := (isFeasible_unit_iff h1).1 hx₀
+    have hne : (Finset.univ : Finset P).Nonempty :=
+      Finset.nonempty_of_sum_ne_zero (f := x₀) (by rw [hsum0]; exact one_ne_zero)
+    -- The largest coordinate stays below `3 / 2`: while it is at most `3 / 2`, the coordinates
+    -- sum to `1`, so each is at most `1`.
+    let m : ℝ → ℝ := fun t => Finset.univ.sup' hne fun p => x t p
+    have hm : ContinuousOn m (Ici 0) :=
+      (Continuous.finset_sup'_apply hne fun p _ => hx_coord_cont p).continuousOn
+    have hle1 : ∀ T, 0 ≤ T → (∑ p, x T p = 1) → m T < 3 / 2 := fun T hT hsum =>
+      (Finset.sup'_lt_iff hne).2 fun p _ => by
+        have := (Finset.single_le_sum (fun q _ => hnn T hT q) (Finset.mem_univ p)).trans hsum.le
         linarith
-      · have : (𝓝[Ico (0 : ℝ) T] T).NeBot := by
-          rw [← mem_closure_iff_nhdsWithin_neBot, closure_Ico hTpos.ne]
-          exact ⟨hT0, le_rfl⟩
-        have hle32 : x T p ≤ 3 / 2 :=
-          le_of_tendsto ((hx_coord_cont p).continuousAt.tendsto.mono_left nhdsWithin_le_nhds)
-            (Filter.eventually_of_mem (self_mem_nhdsWithin (s := Ico (0 : ℝ) T)) fun u hu => by
-              by_contra hge
-              push Not at hge
-              exact (csInf_le hSbdd ⟨hu.1, p, hge.le⟩).not_gt hu.2)
-        linarith
-    have hsumT : ∑ p, x T p = 1 := hsum_on_Icc hT0 hle2 T ⟨hT0, le_rfl⟩
-    have hp₀_le1 : x T p₀ ≤ 1 :=
-      (Finset.single_le_sum (fun q _ => hnn T hT0 q) (Finset.mem_univ p₀)).trans hsumT.le
-    linarith
+    have hm0 : m 0 ≤ 3 / 2 := (hle1 0 le_rfl (by rw [hx0]; exact hsum0)).le
+    have hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, m s ≤ 3 / 2) → m T < 3 / 2 := fun T hT hle =>
+      hle1 T hT (hsum_on_Icc hT (fun s hs p =>
+        ((Finset.le_sup' (fun p => x s p) (Finset.mem_univ p)).trans (hle s hs)).trans
+          (by norm_num)) T ⟨hT, le_rfl⟩)
+    exact fun t ht p =>
+      (Finset.le_sup' (fun p => x t p) (Finset.mem_univ p)).trans_lt
+        (hm.lt_of_firstExit hm0 hstep ht)
   have hfeas : ∀ t ≥ 0, G.IsFeasible (x t) := fun t ht => by
     rw [isFeasible_unit_iff h1]
     exact ⟨hnn t ht,
@@ -1150,8 +1005,7 @@ private theorem variance_gt_of_not_isApproxEquilibrium (h1 : G.rate () = 1)
     rw [hzero_mean] at hadd
     have hneg : ∑ p ∈ Pεᶜ, x p * (G.cost x - G.pathLatency x p) =
         -(∑ p ∈ Pεᶜ, x p * (G.pathLatency x p - G.cost x)) := by
-      rw [← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun p _ => by ring
+      sum_ring
     linarith
   have hcs1 : Δ ^ 2 / a ≤ ∑ p ∈ Pε, x p * (G.pathLatency x p - G.cost x) ^ 2 := by
     rw [div_le_iff₀ ha_pos, mul_comm]

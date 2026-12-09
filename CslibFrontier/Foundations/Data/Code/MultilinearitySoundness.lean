@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Foundations.Data.Code.Multilinearity
 public import CslibFrontier.Foundations.Data.Hamming.Expansion
 import CslibFrontier.Foundations.Data.Fin.Counting
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -327,8 +327,7 @@ private theorem IsMultilinear.hammingDist_le_of_le_mul_approx {k : ℕ} {f g : (
         k * δ * (Fintype.card F : ℝ) ^ k) +
       2 * (k : ℝ) ^ 2 * (Fintype.card F : ℝ) ^ (k - 1) := by
   have h2 : ((2 * hammingDist f g : ℕ) : ℝ) ≤ ((Fintype.card F ^ k : ℕ) : ℝ) := by
-    push_cast
-    linarith only [h, mul_assoc (2 : ℝ) c ((Fintype.card F : ℝ) ^ k),
+    cast_linarith only [h, mul_assoc (2 : ℝ) c ((Fintype.card F : ℝ) ^ k),
       mul_le_of_le_one_left (by positivity : (0 : ℝ) ≤ (Fintype.card F : ℝ) ^ k) hc]
   exact hg.hammingDist_le_of_two_mul_le_approx hδ (by exact_mod_cast h2)
 
@@ -364,61 +363,27 @@ private theorem exists_isMultilinear_hammingDist_le_of_slices_approx (f : (Fin (
               #{y : Fin n → F | Fin.cons t₁ y ∈ corruptPoints f δ 0}) +
             (hammingDist (fun y => f (Fin.cons t₂ y)) g₂ +
               #{y : Fin n → F | Fin.cons t₂ y ∈ corruptPoints f δ 0})) := by
-  have hd : t₂ - t₁ ≠ 0 := sub_ne_zero.mpr h12.symm
-  let g := sliceInterpolant t₁ t₂ g₁ g₂
-  have hg0 := lineRestrict_sliceInterpolant_zero t₁ t₂ g₁ g₂
-  have hg : IsMultilinear g := isMultilinear_sliceInterpolant t₁ t₂ hg₁ hg₂
-  refine ⟨g, hg, ?_⟩
-  let bad (t : F) (h : (Fin n → F) → F) : Finset (Fin (n + 1) → F) :=
-    {x | f (Fin.cons t (Fin.tail x)) ≠ h (Fin.tail x) ∨
-      Fin.cons t (Fin.tail x) ∈ corruptPoints f δ 0}
-  have hsub : ({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) ⊆
-      (wrongPointsApprox f δ 0 ∪ corruptPoints f δ 0) ∪ (bad t₁ g₁ ∪ bad t₂ g₂) := by
-    intro x hx
-    simp only [bad, mem_filter, mem_univ, true_and, mem_union] at hx ⊢
-    by_contra! hc
-    obtain ⟨⟨hnotW, hnotC⟩, ⟨h1, hC1⟩, ⟨h2, hC2⟩⟩ := hc
-    have hcons (t : F) : update x 0 t = Fin.cons t (Fin.tail x) := by
-      rw [← Fin.update_cons_zero (x 0) (Fin.tail x) t, Fin.cons_self_tail]
-    have hl_aff : IsAffineFun (lineApprox f δ 0 x) := isAffineFun_lineApprox hnotW
-    have hxval : lineApprox f δ 0 x (x 0) = f x := by
+  refine ⟨sliceInterpolant t₁ t₂ g₁ g₂, isMultilinear_sliceInterpolant t₁ t₂ hg₁ hg₂, ?_⟩
+  let B (t : F) (h : (Fin n → F) → F) : Finset (Fin n → F) :=
+    ({y | f (Fin.cons t y) ≠ h y} : Finset _) ∪
+      ({y | Fin.cons t y ∈ corruptPoints f δ 0} : Finset _)
+  have hbound := hammingDist_sliceInterpolant_le f h12 g₁ g₂
+    (wrongPointsApprox f δ 0 ∪ corruptPoints f δ 0) (B t₁ g₁) (B t₂ g₂) fun x hW h1 h2 => by
+      simp only [B, mem_union, mem_filter, mem_univ, true_and, not_or, not_not] at hW h1 h2
+      obtain ⟨hnotW, hnotC⟩ := hW
+      have hcons (t : F) : update x 0 t = Fin.cons t (Fin.tail x) := by
+        rw [← Fin.update_cons_zero (x 0) (Fin.tail x) t, Fin.cons_self_tail]
+      have htval (t : F) (hnotCt : Fin.cons t (Fin.tail x) ∉ corruptPoints f δ 0) :
+          lineApprox f δ 0 x t = f (Fin.cons t (Fin.tail x)) := by
+        simp only [← hcons, corruptPoints, mem_filter, mem_univ, true_and,
+          mem_wrongPointsApprox_update, lineApprox_update, update_self, not_and, not_not] at hnotCt
+        simpa only [hcons] using (hnotCt hnotW).symm
+      refine ⟨lineApprox f δ 0 x, isAffineFun_lineApprox hnotW, ?_,
+        (htval t₁ h1.2).trans h1.1, (htval t₂ h2.2).trans h2.1⟩
       simp only [corruptPoints, mem_filter, mem_univ, true_and, not_and, not_not] at hnotC
       exact (hnotC hnotW).symm
-    have htval (t : F) (hnotCt : Fin.cons t (Fin.tail x) ∉ corruptPoints f δ 0) :
-        lineApprox f δ 0 x t = f (Fin.cons t (Fin.tail x)) := by
-      simp only [← hcons, corruptPoints, mem_filter, mem_univ, true_and,
-        mem_wrongPointsApprox_update, lineApprox_update, update_self, not_and, not_not] at hnotCt
-      simpa only [hcons] using (hnotCt hnotW).symm
-    have hline := hl_aff.eq_of_eq_of_eq (hg x 0) h12
-      (by rw [hg0]; simp only [htval t₁ hC1, h1, sub_self, zero_div, zero_mul, add_zero])
-      (by rw [hg0]; simp only [htval t₂ hC2, h2, div_self hd, one_mul, add_sub_cancel])
-    exact hx (hxval.symm.trans (by simpa using congrFun hline (x 0)))
-  have hcard (t : F) (h : (Fin n → F) → F) :
-      #(bad t h) ≤ Fintype.card F *
-        (hammingDist (fun y => f (Fin.cons t y)) h +
-          #{y : Fin n → F | Fin.cons t y ∈ corruptPoints f δ 0}) := by
-    have hsplit : bad t h = ({x | f (Fin.cons t (Fin.tail x)) ≠ h (Fin.tail x)} :
-          Finset (Fin (n + 1) → F)) ∪
-        ({x | Fin.cons t (Fin.tail x) ∈ corruptPoints f δ 0} : Finset (Fin (n + 1) → F)) :=
-      Finset.ext fun _ => by simp [bad]
-    rw [hsplit]
-    calc #(_ ∪ _) ≤ #{x : Fin (n + 1) → F | f (Fin.cons t (Fin.tail x)) ≠ h (Fin.tail x)} +
-          #{x : Fin (n + 1) → F | Fin.cons t (Fin.tail x) ∈ corruptPoints f δ 0} :=
-          card_union_le _ _
-      _ = Fintype.card F * hammingDist (fun y => f (Fin.cons t y)) h +
-            Fintype.card F * #{y : Fin n → F | Fin.cons t y ∈ corruptPoints f δ 0} := by
-          rw [Fin.card_filter_zero_tail (fun _ y => f (Fin.cons t y) ≠ h y),
-            Fin.card_filter_zero_tail (fun _ y => Fin.cons t y ∈ corruptPoints f δ 0),
-            sum_const, sum_const, card_univ, smul_eq_mul, smul_eq_mul, hammingDist]
-      _ = _ := by rw [← mul_add]
-  calc hammingDist f g = #({x | f x ≠ g x} : Finset (Fin (n + 1) → F)) := rfl
-    _ ≤ #(wrongPointsApprox f δ 0 ∪ corruptPoints f δ 0) + (#(bad t₁ g₁) + #(bad t₂ g₂)) :=
-        (card_le_card hsub).trans ((card_union_le _ _).trans
-          (Nat.add_le_add_left (card_union_le _ _) _))
-    _ ≤ #(wrongPointsApprox f δ 0) + #(corruptPoints f δ 0) + (#(bad t₁ g₁) + #(bad t₂ g₂)) :=
-        Nat.add_le_add_right (card_union_le _ _) _
-    _ ≤ _ := Nat.add_le_add_left
-        ((Nat.add_le_add (hcard t₁ g₁) (hcard t₂ g₂)).trans_eq (mul_add _ _ _).symm) _
+  exact hbound.trans (Nat.add_le_add (card_union_le _ _)
+    (Nat.mul_le_mul_left _ (Nat.add_le_add (card_union_le _ _) (card_union_le _ _))))
 
 open Classical in
 /-- Induction on the dimension for `δ`-approximate multilinearity testing, using thresholds
@@ -446,8 +411,7 @@ private theorem exists_isMultilinear_hammingDist_le_mul_approx {m : ℕ} (hm : 0
     intro hk f hf
     have hk' : (2 * (k : ℝ) + 1) * (ε₀ + k * δ) + 2 * (k : ℝ) ^ 2 / Fintype.card F ≤ γ := by
       refine le_trans ?_ hk
-      push_cast
-      gcongr <;> linarith only [Nat.cast_nonneg (α := ℝ) k]
+      gcongr <;> cast_linarith only []
     obtain ⟨θ, hθ⟩ : ∃ θ : ℝ, θ = (1 - 1 / (2 * (m : ℝ))) ^ k * ε₀ * (Fintype.card F : ℝ) ^ k :=
       ⟨_, rfl⟩
     rw [← hθ] at ih
@@ -506,7 +470,7 @@ private theorem exists_isMultilinear_hammingDist_le_mul_approx {m : ℕ} (hm : 0
       suffices ((#badW + #badC + 1 : ℕ) : ℝ) < Fintype.card F from mod_cast this
       have hsub : (1 - 1 / (2 * (m : ℝ))) * Fintype.card F =
           Fintype.card F - Fintype.card F / (2 * m) := by ring
-      push_cast; linarith only [hbadW_lt, hbadC_le, hgap, hsub]
+      cast_linarith only [hbadW_lt, hbadC_le, hgap, hsub]
     let good : Finset F := (badW ∪ badC)ᶜ
     have hcompl_le : #goodᶜ ≤ #badW + #badC := by
       simpa [good, compl_compl] using card_union_le badW badC
@@ -602,8 +566,7 @@ theorem exists_isMultilinear_hammingDist_lt_of_approx (f : (Fin n → F) → F) 
     have hle : (2 * (n : ℝ) + 1) * (3 * n * ε + n * δ) ≤ 3 * n * (3 * n * ε + n * δ) :=
       mul_le_mul_of_nonneg_right (by linarith only [hnr]) (by positivity)
     linarith only [hle, hεn, hδn, hqn]
-  have hnε : (n : ℝ) * ε ≤ 1 / 2 * (3 * n * ε) := by
-    linarith only [mul_nonneg (Nat.cast_nonneg (α := ℝ) n) hεpos.le]
+  have hnε : (n : ℝ) * ε ≤ 1 / 2 * (3 * n * ε) := by cast_nlinarith only [hεpos]
   obtain ⟨g, hg, hfg⟩ := exists_isMultilinear_hammingDist_le_mul_approx (F := F) hn hδ0 hδ hqr
     (by positivity) hγ1 n hγ2 f (by
       calc (∑ i, (#(wrongPointsApprox f δ i) : ℝ)) < n * ε * (Fintype.card F : ℝ) ^ n := hsum

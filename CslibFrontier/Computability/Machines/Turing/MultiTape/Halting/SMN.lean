@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The s-m-n theorem in polynomial time
@@ -56,7 +56,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- Transition tables, the `table` field of `eDesc`: the concatenation of the framed entries, each
 entry the framed `eKey` of its key followed by the `eAct` of its action. -/
-abbrev eTable : List (Key × Act) ↪ List Bool := encList (encPair eKey eAct)
+abbrev eTable : List (Key × Act) ↪ List Bool := encList (encProd eKey eAct)
 
 theorem computableInPolyTime_keyFields :
     ComputableInPolyTime (fun k : Key => (k.state, k.input, k.work)) eKey
@@ -138,26 +138,9 @@ theorem redirectEntry_hardwire (e : Key × Act) :
 
 theorem computableInPolyTime_writeEntries :
     ComputableInPolyTime (fun dp : Desc × List Bool => writeEntries dp.2 dp.1.tapes)
-      (encPair eDesc encBits) eTable := by
-  have hz : ComputableInPolyTime (fun dp : Desc × List Bool => dp.2.reverse.zipIdx)
-      (encPair eDesc encBits) (encList (encPair encBool encUnary)) :=
-    (ComputableInPolyTime.zipIdx encBool).comp
-      (bitsToList.comp (bitsReverse.comp (snd _ _)))
-  have hlen : ComputableInPolyTime (fun dp : Desc × List Bool => dp.2.length)
-      (encPair eDesc encBits) encUnary :=
-    length_bits.comp (snd _ _)
-  have h1 : ComputableInPolyTime (fun dp : Desc × List Bool =>
-      bitSyms.map (fun r => (⟨0, r, none :: List.replicate dp.1.tapes none⟩,
-        (⟨.zero, [(some (some marker), .pos)], none, some (2 * dp.2.length + 4)⟩ : Act))))
-      (encPair eDesc encBits) eTable := by
-    fun_prop
-  have h2 : ComputableInPolyTime (fun dp : Desc × List Bool =>
-      dp.2.reverse.zipIdx.flatMap fun bi => bitSyms.map fun r =>
-        (⟨2 * bi.2 + 6, r, none :: List.replicate dp.1.tapes none⟩,
-          (⟨.zero, [(some (some (eBit bi.1)), .pos)], none, some (2 * bi.2 + 4)⟩ : Act)))
-      (encPair eDesc encBits) eTable := by
-    fun_prop
-  exact listAppend' h1 h2
+      (encProd eDesc encBits) eTable := by
+  have := zipIdx encBool
+  polytime [writeEntries, eTable]
 
 theorem computableInPolyTime_redirect :
     ComputableInPolyTime (fun d : Desc => redirect (fun q => 2 * q + 1) none [] 0 id d.table)
@@ -172,27 +155,10 @@ open Redirect Hardwire in
 `Turing.MultiTapeTM.Universal.hardwire d p`, is computed from `d` and `p` in polynomial time. -/
 theorem computableInPolyTime_hardwire :
     ComputableInPolyTime (fun dp : Desc × List Bool => hardwire dp.1 dp.2)
-      (encPair eDesc encBits) eDesc := by
-  have hw := computableInPolyTime_writeEntries
-  have hcopy : ComputableInPolyTime (fun dp : Desc × List Bool => copyEntries dp.1.tapes)
-      (encPair eDesc encBits) eTable := by
-    unfold copyEntries
-    fun_prop
-  have hrew1 : ComputableInPolyTime (fun dp : Desc × List Bool =>
-      bitSyms.map (fun s =>
-        (⟨2, none, s :: List.replicate dp.1.tapes none⟩,
-          (⟨.zero, [(none, .neg)], none, some 2⟩ : Act))))
-      (encPair eDesc encBits) eTable := by
-    fun_prop
-  have hrew2 : ComputableInPolyTime (fun dp : Desc × List Bool =>
-      [(⟨2, none, some marker :: List.replicate dp.1.tapes none⟩,
-        (⟨.zero, [(none, .pos)], none, some (2 * dp.1.q₀ + 1)⟩ : Act))])
-      (encPair eDesc encBits) eTable := by
-    fun_prop
-  have hr := computableInPolyTime_redirect.comp (fst eDesc encBits)
-  simp only [Function.comp_def] at hr
-  unfold hardwire rewindEntries
-  exact eDesc_mk_polyTime (by fun_prop) (const 0)
-    (listAppend' (listAppend' (listAppend' hw hcopy) (listAppend' hrew1 hrew2)) hr)
+      (encProd eDesc encBits) eDesc := by
+  have := computableInPolyTime_writeEntries
+  have := computableInPolyTime_redirect
+  unfold hardwire
+  exact eDesc_mk_polyTime (by polytime) (const 0) (by polytime [copyEntries, rewindEntries])
 
 end Turing.MultiTapeTM.Universal

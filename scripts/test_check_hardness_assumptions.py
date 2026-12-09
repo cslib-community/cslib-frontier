@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -69,6 +70,51 @@ class ParseTests(unittest.TestCase):
 
     def test_bars_in_code_spans_do_not_split_cells(self) -> None:
         self.assertEqual(c.cells("| `a | b` | c |"), ["`a | b`", "c"])
+        self.assertEqual(c.cells("| ``a | b`` | c |"), ["``a | b``", "c"])
+        self.assertEqual(c.cells("| ``a `|` b`` | ```x | y``` |"), ["``a `|` b``", "```x | y```"])
+        # Unclosed multi-backtick run does not swallow cell separators.
+        self.assertEqual(c.cells("| ``unclosed | b | c |"), ["``unclosed", "b", "c"])
+        # Escaped pipes outside code spans do not split cells; escaped backslash + pipe does.
+        self.assertEqual(c.cells(r"| a \| b | c |"), [r"a \| b", "c"])
+        self.assertEqual(c.cells(r"| a \\| b | c |"), [r"a \\", "b", "c"])
+
+    def test_parse_inventory_ignores_fenced_tables_and_preserves_multi_backtick_cells(self) -> None:
+        header = "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |"
+        sep = "|---|---|---|---|---|"
+        text = "\n".join([
+            "# Inventory",
+            "",
+            "```markdown",
+            header,
+            sep,
+            "| `FencedBacktick` | standard | [BonehShoup2023] | — | — |",
+            "| malformed fenced row |",
+            "```",
+            "~~~",
+            header,
+            sep,
+            "| `FencedTilde` | novel | — | fenced | — |",
+            "~~~",
+            "````markdown",
+            "```",
+            header,
+            sep,
+            "| `NestedFence` | standard | [BonehShoup2023] | — | — |",
+            "````",
+            "",
+            header,
+            sep,
+            "| `DDH` | standard | [BonehShoup2023] Def 1 | Uses ``a | b`` and ``x `|` y``. | — |",
+            "```inline```",
+            "    ```",
+            header,
+            sep,
+            "| `AdvicePRG` | novel | — | Follows from PRG. | — |",
+        ])
+        rows, errors = c.parse_inventory(text)
+        self.assertEqual(errors, [])
+        self.assertEqual([(r.name, r.line) for r in rows], [(DDH, 23), (ADVICE, 28)])
+        self.assertEqual(rows[0].relation, "Uses ``a | b`` and ``x `|` y``.")
 
     def test_malformed_rows(self) -> None:
         header = "\n".join(INVENTORY.splitlines()[2:4])
@@ -90,10 +136,168 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c.cited_keys("[Gentry2009; BonehShoup2023, Definition 10.8]", KEYS),
                          ["Gentry2009", "BonehShoup2023"])
 
+    def test_cited_keys_masks_fences_escapes_and_markdown_links(self) -> None:
+        fenced_backtick = "```lean\ndef x := [BonehShoup2023]\n```\nReal [Gentry2009]."
+        self.assertEqual(c.cited_keys(fenced_backtick, KEYS), ["Gentry2009"])
+        fenced_tilde = "~~~\n[BonehShoup2023]\n~~~\n"
+        self.assertEqual(c.cited_keys(fenced_tilde, KEYS), [])
+        # Empty fenced code blocks, closing fences longer than the opening fence, and line-initial
+        # inline triple-backtick spans (CommonMark §4.5 forbids `` ` `` in backtick info strings)
+        # must NOT swallow subsequent citations.
+        self.assertEqual(c.cited_keys("```\n```\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
+        self.assertEqual(c.cited_keys("~~~\n~~~\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
+        self.assertEqual(
+            c.cited_keys("```\n[Gentry2009]\n````\nReal [BonehShoup2023].", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("````\n[Gentry2009]\n```\n[BonehShoup2023]\n````\nReal [Gentry2009].", KEYS),
+            ["Gentry2009"],
+        )
+        self.assertEqual(c.cited_keys("```foo```\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
+        self.assertEqual(c.cited_keys(r"escaped \[BonehShoup2023\]", KEYS), [])
+        # Non-sources.md Markdown links, nested balanced brackets, angle-bracket destinations with
+        # spaces, protocol-relative/root-absolute `sources.md` paths, and titles are not citations.
+        self.assertEqual(c.cited_keys("[BonehShoup2023](https://example.com/book)", KEYS), [])
+        self.assertEqual(c.cited_keys("[BonehShoup2023](CslibFrontier/Foo.lean)", KEYS), [])
+        self.assertEqual(
+            c.cited_keys("[notes](https://example.com/[BonehShoup2023])", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[notes](<https://example.com/a [BonehShoup2023]>)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[see [BonehShoup2023]](https://example.com)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[see `]` [BonehShoup2023]](https://example.com)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](https://en.wikipedia.org/wiki/Foo_(bar))", KEYS), [],
+        )
+        self.assertEqual(c.cited_keys("![BonehShoup2023](diagram.png)", KEYS), [])
+        self.assertEqual(c.cited_keys("![BonehShoup2023](../sources.md#bs23)", KEYS), [])
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](https://example.com/sources.md#bs23)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](//evil.com/sources.md#bs23)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](/sources.md#bs23)", KEYS), [],
+        )
+        # Linked relative `sources.md` citations in `assumptions.md` keep their `[Key]` label,
+        # while brackets inside targets or titles remain masked.
+        for target in ("../sources.md#bs23", "./sources.md#bs23", "sources.md#bs23",
+                       "manual/sources.md#bs23"):
+            with self.subTest(target=target):
+                self.assertEqual(
+                    c.cited_keys(f"[BonehShoup2023]({target}) Definition 10.8", KEYS),
+                    ["BonehShoup2023"],
+                )
+        self.assertEqual(
+            c.cited_keys("[notes](../sources.md#[BonehShoup2023])", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys('[notes](../sources.md#bs23 "[BonehShoup2023]")', KEYS), [],
+        )
+        # CommonMark §6.3: links cannot contain other links (inner link deactivates enclosing
+        # non-image `[` openers), whereas images may contain links and links may contain images.
+        self.assertEqual(
+            c.cited_keys("[a [b](https://a.com) [BonehShoup2023] ](https://b.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("[a [b](../sources.md#x) [BonehShoup2023] ](https://b.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("![a [b](https://a.com) [BonehShoup2023]](https://b.com)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[a ![img](x.png) [BonehShoup2023]](https://b.com)", KEYS), [],
+        )
+        # Unclosed `[` in an earlier paragraph must not swallow citations in later paragraphs.
+        self.assertEqual(
+            c.cited_keys("Unclosed [ in p1.\n\nReal [BonehShoup2023] and x](https://a.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+
+    def test_cited_keys_linear_time_on_backtick_and_bracket_stress(self) -> None:
+        # Guard against exponential/quadratic blowup on pathological backtick, bracket, or
+        # deeply nested link/image inputs.
+        for payload in (
+            "[" + "`" * 250 + "]",
+            "[" + "`a`" * 500 + "]",
+            "[" * 1000,
+            "[a](" * 500,
+            "[a](<" * 500,
+            "[" * 2000 + "](x)" * 2000,
+            "![" * 2000 + "](x)" * 2000,
+            "[" * 2000 + "]((" + ")](" * 2000,
+            "![" * 2000 + "[a](x)" * 2000,
+        ):
+            with self.subTest(prefix=payload[:12], length=len(payload)):
+                start = time.perf_counter()
+                self.assertEqual(c.cited_keys(payload, KEYS), [])
+                elapsed = time.perf_counter() - start
+                self.assertLess(elapsed, 0.1)
+
     def test_first_sentence(self) -> None:
         self.assertEqual(c.first_sentence("**The GMW theorem.** A step."), "**The GMW theorem.**")
         self.assertEqual(c.first_sentence("Uses `a.b`  here.\nNext."), "Uses `a.b` here.")
         self.assertEqual(c.first_sentence("No full stop"), "No full stop")
+        self.assertEqual(
+            c.first_sentence("Uses ``foo. bar`` as a step. Next sentence."),
+            "Uses ``foo. bar`` as a step.",
+        )
+        self.assertEqual(
+            c.first_sentence("Uses ```x! y? z.``` and ``a `b.` c`` here. Next."),
+            "Uses ```x! y? z.``` and ``a `b.` c`` here.",
+        )
+        self.assertEqual(c.first_sentence("Unclosed ``foo. Next."), "Unclosed ``foo.")
+
+    def test_read_ignores_lean_warning_lines_and_scan_fails_without_summary(self) -> None:
+        stdout = "\n".join([
+            "SecurityPremises.lean:1:0: warning: unused variable",
+            "{α : Type} (x : α)",
+            "{corrupt json",
+            "[1, 2, 3]",
+            json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 10, "doc": "DDH doc"}),
+            json.dumps({"t": "Cslib.Crypto.thm", "m": "CslibFrontier.Crypto.X", "l": 20,
+                        "doc": "Thm doc", "u": [DDH]}),
+            json.dumps({"theorems": 1, "modules": 1, "missing": []}),
+        ])
+        parsed = c.read(stdout)
+        self.assertEqual(parsed.assumptions, {DDH: ("CslibFrontier.Crypto.X", 10, "DDH doc")})
+        self.assertEqual(parsed.theorems,
+                         {"Cslib.Crypto.thm": ("CslibFrontier.Crypto.X", 20, "Thm doc", (DDH,))})
+        self.assertEqual(parsed.summary, {"theorems": 1, "modules": 1, "missing": []})
+
+        empty_proc = subprocess.CompletedProcess([], 0, stdout="warning: no json\n{bad\n", stderr="")
+        with mock.patch.object(c.subprocess, "run", return_value=empty_proc), \
+                mock.patch.object(c, "context_modules", return_value=[]), \
+                mock.patch.object(c.csp, "library_modules", return_value=[]):
+            with self.assertRaises(SystemExit) as raised:
+                c.scan(c.ROOT, c.ROOT, c.ROOT)
+        self.assertIn("no summary row", str(raised.exception.code))
+
+        # `registered_result_theorems(..., check_build=False)` also tolerates leading warnings
+        # and fails cleanly when stdout is valid non-dict JSON.
+        reg_stdout = ("ExportResults.lean:1:0: warning: note\n"
+                      + json.dumps({"schema_version": 1,
+                                    "results": [{"id": "x", "theorems": ["Cslib.Crypto.t"]}]}))
+        reg_proc = subprocess.CompletedProcess([], 0, stdout=reg_stdout, stderr="")
+        with mock.patch.object(c.subprocess, "run", return_value=reg_proc):
+            self.assertEqual(c.registered_result_theorems(c.ROOT, check_build=False),
+                             {"Cslib.Crypto.t"})
+        for bad_json in ("[1, 2, 3]\n", "null\n", '"just a string"\n'):
+            bad_proc = subprocess.CompletedProcess([], 0, stdout=bad_json, stderr="")
+            with self.subTest(bad_json=bad_json.strip()), \
+                    mock.patch.object(c.subprocess, "run", return_value=bad_proc), \
+                    self.assertRaises(SystemExit) as raised:
+                c.registered_result_theorems(c.ROOT, check_build=False)
+            self.assertIn("no valid registry JSON", str(raised.exception.code))
 
 
 class CheckTests(unittest.TestCase):
@@ -138,6 +342,97 @@ class CheckTests(unittest.TestCase):
                 .replace("| vocabulary | — |", "| vocabulary | [BonehShoup2023] Section 3 "
                          "(locator not verified) |"))
         self.assertEqual(set(run(text, reading({})).gaps["locators"]), {ADVICE, GENERIC})
+
+    def test_unverified_locator_variants_detected_without_false_hits(self) -> None:
+        for marker in (
+            "(locators not verified)",
+            "(locator not yet verified)",
+            "(locator unverified)",
+            "(locators unverified)",
+            "(locator: unverified)",
+            "(locator: not verified)",
+            "(unverified locator)",
+            "(unverified locators)",
+            "(status: unverified)",
+            "(status: not verified)",
+            "(still unverified)",
+            "(still not verified)",
+            "(unverified)",
+            "(Unverified)",
+            "(*unverified*)",
+            "(**not verified**)",
+            "(`unverified`)",
+            "(_not yet verified_)",
+            "[unverified]",
+            "(not verified)",
+            "(not yet verified)",
+            "(Locator   Not Verified)",
+            "; unverified",
+            ", not yet verified",
+            ". Unverified.",
+            "(previously unverified; locator not verified)",
+            '("Unverified locator protocol", p. 12) (locator not verified)',
+        ):
+            with self.subTest(marker=marker):
+                sep = "" if marker.startswith(".") else " "
+                text = INVENTORY.replace("Definition 10.8 |", f"Definition 10.8{sep}{marker} |")
+                rows, errs = c.parse_inventory(text)
+                self.assertEqual(errs, [])
+                r = reading({})
+                probs = c.check(rows, errs, r, KEYS, (), pathlib.Path("."))
+                self.assertIn(DDH, probs.gaps["locators"])
+                exported = c.json_report("report", rows, r, KEYS, probs,
+                                         {s: {} for s in c.SECTIONS})
+                by_name = {a["name"]: a for a in exported["assumptions"]}
+                self.assertFalse(by_name[DDH]["locator_verified"])
+        for verified in (
+            "Definition 10.8 (verified at primary source)",
+            "Definition 10.8 (reverified in v0.6)",
+            "Definition 10.8 (previously unverified; verified in #123)",
+            "Definition 10.8 (previously *unverified*; verified in #123)",
+            "Definition 10.8 (verified; not verified by automation)",
+            "Definition 10.8 (verified; still not verified by automation)",
+            "Definition 10.8 (verified, not unverified)",
+            'Definition 10.8 ("Unverified key registration")',
+            'Section 3 ("Unverified locator protocol", p. 12)',
+            "Definition 10.8 (no longer an unverified locator)",
+            "Definition 10.8 (was an unverified locator; verified in #123)",
+            "Definition 10.8 (was unverified locator; verified in #123)",
+            "Definition 10.8 (previously unverified locator; verified in #123)",
+            "Definition 10.8 (verified; not an unverified locator)",
+            "Definition 10.8 (semi-unverified)",
+            "Definition 10.8 (see `Foo.unverified`)",
+        ):
+            with self.subTest(verified=verified):
+                text = INVENTORY.replace("Definition 10.8 |", f"{verified} |")
+                rows, errs = c.parse_inventory(text)
+                self.assertEqual(errs, [])
+                probs = c.check(rows, errs, reading({}), KEYS, (), pathlib.Path("."))
+                self.assertEqual(probs.gaps["locators"], {})
+                exported = c.json_report("report", rows, reading({}), KEYS, probs,
+                                         {s: {} for s in c.SECTIONS})
+                by_name = {a["name"]: a for a in exported["assumptions"]}
+                self.assertTrue(by_name[DDH]["locator_verified"])
+
+    def test_multiple_novel_assumptions_on_one_theorem_are_aggregated(self) -> None:
+        extra = "Cslib.Crypto.ExtraNovel"
+        inv = INVENTORY.replace(
+            "| `AdvicePRG` | novel | — | Follows from a non-uniform PRG. | — |\n",
+            "| `AdvicePRG` | novel | — | Follows from a non-uniform PRG. | — |\n"
+            "| `ExtraNovel` | novel | — | Also novel. | — |\n",
+        )
+        r = reading(
+            {"Cslib.Crypto.combo_thm": ("**The Combo Theorem** [BonehShoup2023].", (ADVICE, extra))},
+            {extra: "An extra assumption that is novel to this library."},
+        )
+        probs = run(inv, r)
+        self.assertEqual(probs.errors, [])
+        gaps = probs.gaps["headlines"]
+        msg = gaps["Cslib.Crypto.combo_thm"]
+        self.assertIn("`AdvicePRG`", msg)
+        self.assertIn("`ExtraNovel`", msg)
+        self.assertIn("name does not mention `AdvicePRG`", msg)
+        self.assertIn("name does not mention `ExtraNovel`", msg)
 
     def test_premises_named_like_vocabulary_need_rows(self) -> None:
         keys = "Cslib.Crypto.KeysIndistinguishable"
@@ -190,30 +485,148 @@ class CheckTests(unittest.TestCase):
         manifest = {
             "schema_version": 1,
             "results": [
-                {"id": "elgamal", "theorems": ["Cslib.Crypto.elGamal"]},
-                {"id": "gmw", "theorems": ["Cslib.Crypto.AdvicePRG.gmw"]},
+                {"id": "elgamal", "theorems": ["Cslib.Crypto.elGamal"], "corollaries": []},
+                {
+                    "id": "gmw",
+                    "theorems": ["Cslib.Crypto.AdvicePRG.gmw"],
+                    "corollaries": ["Cslib.Crypto.AdvicePRG.cor"],
+                },
             ],
         }
         resolved = c.exported_result_theorems(manifest)
-        self.assertEqual(resolved, {"Cslib.Crypto.elGamal", "Cslib.Crypto.AdvicePRG.gmw"})
+        self.assertEqual(
+            resolved,
+            {"Cslib.Crypto.elGamal", "Cslib.Crypto.AdvicePRG.gmw", "Cslib.Crypto.AdvicePRG.cor"},
+        )
         r = reading({"Cslib.Crypto.AdvicePRG.gmw": ("", (ADVICE,)),
+                     "Cslib.Crypto.AdvicePRG.cor": ("", (ADVICE,)),
                      "Cslib.Crypto.elGamal": ("", (DDH,))})
         errors = run(INVENTORY, r, resolved).errors
-        self.assertEqual(len(errors), 1)
-        self.assertIn("results inventory lists `AdvicePRG.gmw`", errors[0])
-        with self.assertRaises(ValueError):
-            c.exported_result_theorems({"schema_version": 1, "results": "bad"})
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("results inventory lists `AdvicePRG.gmw`" in e for e in errors))
+        self.assertTrue(any("results inventory lists `AdvicePRG.cor`" in e for e in errors))
+        for bad in (
+            {"schema_version": 1, "results": "bad"},
+            {"schema_version": 1, "results": [{"id": "x", "theorems": ["A"], "corollaries": "bad"}]},
+            {"schema_version": 1, "results": [{"id": "x", "theorems": ["A"], "corollaries": [""]}]},
+            {"schema_version": 1, "results": [{"id": "x", "theorems": ["A"], "corollaries": [1]}]},
+        ):
+            with self.assertRaises(ValueError):
+                c.exported_result_theorems(bad)
 
     def test_nonvacuity_links(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp)
-            (base / "Test.lean").write_text("theorem not_ddh : True := trivial\n")
+            (base / "Test.lean").write_text(
+                "theorem not_ddh : True := trivial\n"
+                "theorem not_ddh' : True := trivial\n"
+                "theorem not_ddh! : True := trivial\n"
+                "theorem only_primed' : True := trivial\n"
+                "theorem double_primed'' : True := trivial\n",
+                encoding="utf-8",
+            )
             row = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean) `not_ddh`", 1)
             self.assertEqual(c.nonvacuity_errors(row, base), [])
+            # Line anchors (`#L...`) strip cleanly before file resolution.
+            row_anchor = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean#L2-L4) `not_ddh'`", 1)
+            self.assertEqual(c.nonvacuity_errors(row_anchor, base), [])
+            # Primed and `!`-suffixed Lean identifiers match exact identifier boundaries.
+            row_bang = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean#L3) `Ns.not_ddh!`", 1)
+            self.assertEqual(c.nonvacuity_errors(row_bang, base), [])
+            # Negative boundary checks: `only_primed` must NOT match `only_primed'`, and
+            # `double_primed'` must NOT match `double_primed''`.
+            row_unprimed = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean) `only_primed`", 1)
+            self.assertIn("not in the linked files", c.nonvacuity_errors(row_unprimed, base)[0])
+            row_one_prime = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean) `double_primed'`", 1)
+            self.assertIn("not in the linked files", c.nonvacuity_errors(row_one_prime, base)[0])
             row = c.Row(DDH, "standard", "", "", "[Test.lean](Test.lean) `not_cdh`", 1)
             self.assertIn("not in the linked files", c.nonvacuity_errors(row, base)[0])
             row = c.Row(DDH, "standard", "", "", "[Gone.lean](Gone.lean)", 1)
             self.assertIn("does not exist", c.nonvacuity_errors(row, base)[0])
+            row_bare_anchor = c.Row(DDH, "standard", "", "", "[Anchor](#L1)", 1)
+            self.assertIn("does not exist", c.nonvacuity_errors(row_bare_anchor, base)[0])
+
+            # Markdown link titles and angle-bracket destinations are parsed cleanly.
+            for ok_cell in (
+                '[Test.lean](Test.lean "DDH nonvacuity") `not_ddh`',
+                "[Test.lean](Test.lean#L2 'primed test') `not_ddh'`",
+                "[Test.lean](Test.lean (paren title)) `not_ddh`",
+                '[Test.lean](<Test.lean#L3> "angle path") `not_ddh!`',
+                r"\[ignored\](missing.lean) [Test.lean](Test.lean) `not_ddh`",
+            ):
+                with self.subTest(ok_cell=ok_cell):
+                    self.assertEqual(
+                        c.nonvacuity_errors(c.Row(DDH, "standard", "", "", ok_cell, 1), base),
+                        [],
+                    )
+            # Links inside backtick code spans and image links are not parsed as file links.
+            self.assertEqual(
+                c._extract_inline_links(
+                    "`[code](missing.lean)` ![img](pic.png) [Test.lean](Test.lean)"
+                ),
+                ["Test.lean"],
+            )
+            # CommonMark §2.4 / §6.3: backslash escapes only ASCII punctuation, never whitespace,
+            # so a trailing backslash before a space does not swallow a link title or validate an
+            # unbracketed space in a destination.
+            self.assertEqual(c._extract_inline_links(r'[t](foo.lean\ "title")'), ["foo.lean\\"])
+            self.assertEqual(c._extract_inline_links(r"[t](a\ b.lean)"), [])
+            self.assertEqual(c._extract_inline_links(r'[t](foo\(1\).lean "ok \"title\"")'),
+                             ["foo(1).lean"])
+            self.assertEqual(c._extract_inline_links(r"[t](<foo\>bar.lean>)"), ["foo>bar.lean"])
+            for missing_cell in (
+                '[t](missing.lean "title")',
+                "[t](missing.lean 'title')",
+                "[t](missing.lean (title))",
+                "[t](<missing.lean>)",
+                '[t](<missing.lean#L5> "title")',
+            ):
+                with self.subTest(missing_cell=missing_cell):
+                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", missing_cell, 1), base)
+                    self.assertEqual(len(errs), 1)
+                    self.assertIn("does not exist", errs[0])
+
+            # Absolute paths, URL schemes, `..` escapes, and out-of-root symlinks fail closed.
+            outside = tempfile.TemporaryDirectory()
+            self.addCleanup(outside.cleanup)
+            secret = pathlib.Path(outside.name) / "secret.lean"
+            secret.write_text("theorem not_ddh : True := trivial\n", encoding="utf-8")
+            rel_escape = os.path.relpath(secret, base)
+            symlink_escape = base / "LinkOut.lean"
+            symlink_escape.symlink_to(secret)
+            for bad_cell in (
+                "[etc](/etc/hosts)",
+                "[etc](</etc/hosts>)",
+                '[etc](/etc/hosts "title")',
+                f"[abs]({secret})",
+                "[passwd](../../etc/passwd)",
+                f"[escape]({rel_escape}) `not_ddh`",
+                "[symlink](LinkOut.lean) `not_ddh`",
+                "[fileurl](file:///etc/hosts)",
+                "[http](https://example.com/Test.lean)",
+                "[proto](//example.com/Test.lean)",
+            ):
+                with self.subTest(bad_cell=bad_cell):
+                    errs = c.nonvacuity_errors(c.Row(DDH, "standard", "", "", bad_cell, 1), base)
+                    self.assertTrue(errs, bad_cell)
+                    self.assertTrue(
+                        any("escapes repository root" in e or "relative path" in e for e in errs),
+                        errs,
+                    )
+
+            # Nested inventory inside an explicit `repo_root` allows in-repo `../` but blocks
+            # escaping `repo_root`.
+            nested = base / "manual/sub"
+            nested.mkdir(parents=True)
+            row_in_repo = c.Row(DDH, "standard", "", "", "[Test.lean](../../Test.lean) `not_ddh`", 1)
+            self.assertEqual(c.nonvacuity_errors(row_in_repo, nested, repo_root=base), [])
+            row_out_repo = c.Row(
+                DDH, "standard", "", "", f"[escape]({os.path.relpath(secret, nested)})", 1
+            )
+            self.assertIn(
+                "escapes repository root",
+                c.nonvacuity_errors(row_out_repo, nested, repo_root=base)[0],
+            )
 
 
 class BaselineTests(unittest.TestCase):
@@ -458,6 +871,175 @@ unsafe def main : IO Unit := do
             "fromVocabulary": {"Cslib.Crypto.Game.Indistinguishable"},
             "fromKeys": {"Cslib.Crypto.KeysIndistinguishable"}})
         self.assertEqual(self.reading.summary["theorems"], 4)
+
+
+class LocatorRatchetTests(unittest.TestCase):
+    """Pure-Python/git tests for `--check-locator-ratchet` (no Lean build outputs needed)."""
+
+    BASELINE_REL = "scripts/hardness_assumptions_baseline.json"
+    INVENTORY_REL = "manual/programs-crypto-and-probability/assumptions.md"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="locator-ratchet-test-")
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.base_baseline = {
+            "docstrings": {},
+            "locators": {
+                "Cslib.Crypto.LegacyA": "legacy gap A",
+                "Cslib.Crypto.LegacyB": "legacy gap B",
+            },
+            "headlines": {},
+        }
+        self.base_inventory = (
+            "# Inventory\n\n"
+            "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            "|---|---|---|---|---|\n"
+            "| `DDH` | standard | [BonehShoup2023] Definition 10.8 | — | — |\n"
+            "| `LegacyA` | standard | [Gentry2009] Sec. 1 (locator not verified) | — | — |\n"
+            "| `LegacyB` | standard | [Gentry2009] Sec. 2 (locator not verified) | — | — |\n"
+        )
+        self.write(self.BASELINE_REL, c.baseline_text(self.base_baseline))
+        self.write(self.INVENTORY_REL, self.base_inventory)
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.base_sha = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_ratchet(self) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("must not invoke Lean")), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--check-locator-ratchet", "--root", str(self.root), "--base", self.base_sha,
+            ])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_unchanged_passes(self) -> None:
+        code, out, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("passed", out)
+
+    def test_shrinking_legacy_locators_passes(self) -> None:
+        shrunk = {
+            "docstrings": {},
+            "locators": {"Cslib.Crypto.LegacyA": "legacy gap A"},
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(shrunk))
+        self.write(
+            self.INVENTORY_REL,
+            self.base_inventory.replace("Sec. 2 (locator not verified)", "Sec. 2.1"),
+        )
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_net_new_locators_baseline_entry_fails(self) -> None:
+        grown = {
+            "docstrings": {},
+            "locators": {
+                **self.base_baseline["locators"],
+                "Cslib.Crypto.NewHard": "unverified",
+            },
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(grown))
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn("NewHard", err)
+        self.assertIn("primary source", err)
+
+    def test_net_new_unverified_inventory_row_fails(self) -> None:
+        self.write(
+            self.INVENTORY_REL,
+            self.base_inventory
+            + "| `NewAssump` | standard | [BonehShoup2023] Thm 4 (Locator Not Verified) | — | — |\n",
+        )
+        code, _, err = self.run_ratchet()
+        self.assertEqual(code, 1)
+        self.assertIn("NewAssump", err)
+        self.assertIn("locator not verified", err)
+
+        # Marking a previously verified row as unverified (including plural/variant phrasing) is
+        # also blocked.
+        for variant in (
+            "(locator not verified)",
+            "(locators not verified)",
+            "(locator unverified)",
+            "(locator: unverified)",
+            "(locator: not verified)",
+            "(status: unverified)",
+            "(still unverified)",
+            "(*unverified*)",
+            "(**not verified**)",
+            "(`unverified`)",
+            "[unverified]",
+            "(unverified locator)",
+            "(unverified)",
+            "(not yet verified)",
+        ):
+            with self.subTest(variant=variant):
+                self.write(
+                    self.INVENTORY_REL,
+                    self.base_inventory.replace("Definition 10.8", f"Definition 10.8 {variant}"),
+                )
+                code2, _, err2 = self.run_ratchet()
+                self.assertEqual(code2, 1)
+                self.assertIn("DDH", err2)
+
+        # Verified-row provenance notes and quoted titles must NOT falsely trigger the ratchet.
+        for verified_note in (
+            "Definition 10.8 (previously unverified; verified in #123)",
+            "Definition 10.8 (verified; not verified by automation)",
+            "Definition 10.8 (verified, not unverified)",
+            'Definition 10.8 ("Unverified key registration")',
+            'Section 3 ("Unverified locator protocol", p. 12)',
+            "Definition 10.8 (no longer an unverified locator)",
+            "Definition 10.8 (was an unverified locator; verified in #123)",
+            "Definition 10.8 (was unverified locator; verified in #123)",
+        ):
+            with self.subTest(verified_note=verified_note):
+                self.write(
+                    self.INVENTORY_REL,
+                    self.base_inventory.replace("Definition 10.8", verified_note),
+                )
+                code3, _, err3 = self.run_ratchet()
+                self.assertEqual((code3, err3), (0, ""))
+
+    def test_non_locator_docstrings_entry_passes_ratchet(self) -> None:
+        updated = {
+            "docstrings": {"Cslib.Crypto.DDH": "upstream docstring"},
+            "locators": dict(self.base_baseline["locators"]),
+            "headlines": {},
+        }
+        self.write(self.BASELINE_REL, c.baseline_text(updated))
+        code, _, err = self.run_ratchet()
+        self.assertEqual((code, err), (0, ""))
+
+    def test_flag_conflicts(self) -> None:
+        for extra in (["--report"], ["--list"], ["--update-baseline"],
+                      ["--json", "-"], ["--summary-json"]):
+            with self.subTest(extra=extra):
+                with self.assertRaises(SystemExit) as raised:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        c.main(["--check-locator-ratchet", *extra])
+                self.assertEqual(raised.exception.code, 2)
+        with self.assertRaises(SystemExit) as raised:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                c.main(["--root", str(self.root), "--report"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("--root requires --check-locator-ratchet", err.getvalue())
 
 
 class CommittedFilesTests(unittest.TestCase):

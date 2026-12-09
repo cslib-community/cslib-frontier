@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 
@@ -172,8 +173,8 @@ theorem length_enc_recoverWord {I : FixedRotationInput} {v : ℕ} {word : List �
 /-- A raw block step grows storage by at most one bounded dart. Failure discards the block.
 The bound applies to every accumulator, including malformed or oversized blocks. -/
 theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (List ℕ)) :
-    (encOption (encList encNat) (advance I v state)).length ≤
-      (encOption (encList encNat) state).length + 4 * I.graph.edges.length + 1 := by
+    (encSilentOption (encList encNat) (advance I v state)).length ≤
+      (encSilentOption (encList encNat) state).length + 4 * I.graph.edges.length + 1 := by
   cases state with
   | none => simp [advance]
   | some block =>
@@ -186,9 +187,7 @@ theorem length_enc_advance (I : FixedRotationInput) (v : ℕ) (state : Option (L
         have hb : (encNat d).length ≤ 2 * I.graph.edges.length := by
           rw [encNat_apply, Nat.size_eq_bits_len]
           exact (Nat.size_le_self _).trans hlt.le
-        simp only [encOption_some, List.length_cons, length_encList, List.map_append,
-          List.sum_append, List.map_singleton, List.sum_singleton]
-        omega
+        enc_len [encList_append]
 
 /-- Prescribing an order keeps the original graph unchanged. -/
 @[simp] theorem graph_prescribe (I : FixedRotationInput) (v : ℕ) (word : List ℕ) :
@@ -203,12 +202,12 @@ this bound independent of validity and of the numerical value of the supplied ve
 theorem length_enc_prescribe_le (I : FixedRotationInput) (v : ℕ) (word : List ℕ) :
     (encFixedRotationInput (prescribe I v word)).length ≤ (encFixedRotationInput I).length +
       I.orders.length * (2 * ((encList encNat word).length + 1)) := by
-  let size (order : Option (List ℕ)) := 2 * (encOption (encList encNat) order).length + 1
+  let size (order : Option (List ℕ)) := 2 * (encSilentOption (encList encNat) order).length + 1
   have hs : ∀ entry ∈ I.orders.zipIdx,
       size (if entry.2 = v then some word else entry.1) ≤
         size entry.1 + 2 * ((encList encNat word).length + 1) := by
     intro entry _
-    split <;> simp only [size, encOption_some, List.length_cons] <;> omega
+    split <;> enc_len [size]
   have hbase : (I.orders.zipIdx.map fun entry => size entry.1).sum =
       (I.orders.map size).sum := by
     change (I.orders.zipIdx.map (size ∘ Prod.fst)).sum = _

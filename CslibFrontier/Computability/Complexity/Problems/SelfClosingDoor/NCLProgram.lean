@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
 import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
 import CslibFrontier.Computability.Complexity.Problems.NCL.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -493,134 +493,30 @@ open _root_.Turing.MultiTapeTM
 /-- A source paired with a vertex and its unary position, framing each first component. -/
 private abbrev encEmission := encProd encAndOrNCL (encProd (encVertex encNat) encUnary)
 
-@[fun_prop] private theorem check_polyTime {α : Type} {enc : α ↪ List Bool}
-    {v : α → ℕ} (hv : ComputableInPolyTime v enc encNat) :
-    ComputableInPolyTime (fun a => check (v a)) enc encNat := by
-  fun_prop [check]
-
-@[fun_prop] private theorem target_polyTime {α : Type} {enc : α ↪ List Bool}
-    {x : α → Input} {i : α → ℕ}
-    (hx : ComputableInPolyTime x enc encAndOrNCL)
-    (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun a => target (x a) (i a)) enc encNat := by
-  have hn : ComputableInPolyTime (fun a => (x a).graph.vertices.length) enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop [target]
-
-@[fun_prop] private theorem middle_polyTime {α : Type} {enc : α ↪ List Bool}
-    {x : α → Input} {v k p : α → ℕ}
-    (hx : ComputableInPolyTime x enc encAndOrNCL)
-    (hv : ComputableInPolyTime v enc encNat)
-    (hk : ComputableInPolyTime k enc encNat)
-    (hp : ComputableInPolyTime p enc encNat) :
-    ComputableInPolyTime (fun a => middle (x a) (v a) (k a) (p a)) enc encNat := by
-  have hn : ComputableInPolyTime (fun a => (x a).graph.vertices.length) enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hm : ComputableInPolyTime (fun a => (x a).initial.length) enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop [middle]
-
-@[fun_prop] private theorem test_polyTime {α : Type} {enc : α ↪ List Bool}
-    {a b r : α → ℕ} {v : α → Bool}
-    (ha : ComputableInPolyTime a enc encNat)
-    (hb : ComputableInPolyTime b enc encNat)
-    (hr : ComputableInPolyTime r enc encNat)
-    (hv : ComputableInPolyTime v enc encBool) :
-    ComputableInPolyTime (fun x => test (a x) (b x) (r x) (v x)) enc encInstruction := by
-  fun_prop [test]
-
-private theorem port_polyTime (i : ℕ) :
-    ComputableInPolyTime (fun v : Vertex ℕ => port v i)
-      (encVertex encNat) (encWeightedPort encNat) := by
-  fun_prop [port]
-
-private theorem localVertex_polyTime :
-    ComputableInPolyTime localVertex (encVertex encNat) (encVertex encNat) := by
-  have hm : ComputableInPolyTime
-      (fun q : WeightedPort ℕ × ℕ =>
-        (⟨⟨q.2, q.1.port.dir⟩, q.1.weight⟩ : WeightedPort ℕ))
-      (encProd (encWeightedPort encNat) encUnary) (encWeightedPort encNat) := by
-    have hi : ComputableInPolyTime (·.2) (encProd (encWeightedPort encNat) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-    fun_prop
-  have hp := (ComputableInPolyTime.map hm).comp (by fun_prop : ComputableInPolyTime
-    (fun v : Vertex ℕ => v.ports.zipIdx) (encVertex encNat)
-    (encList (encProd (encWeightedPort encNat) encUnary)))
-  fun_prop [localVertex]
-
 private theorem branchInstruction_polyTime (k p : ℕ) :
     ComputableInPolyTime
       (fun q : Input × (Vertex ℕ × ℕ) => branchInstruction q.1 q.2.2 k q.2.1 p)
       encEmission encInstruction := by
-  have hi : ComputableInPolyTime (fun q : Input × (Vertex ℕ × ℕ) => q.2.2)
-      encEmission encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hp := port_polyTime p
-  unfold branchInstruction
-  split_ifs <;> fun_prop
+  have : ComputableInPolyTime (fun v : Vertex ℕ => port v p)
+      (encVertex encNat) (encWeightedPort encNat) := by fun_prop [port]
+  unfold branchInstruction check middle test
+  split_ifs <;> polytime [encEmission]
 
 private theorem branch_polyTime (k : ℕ) :
     ComputableInPolyTime
       (fun q : Input × (Vertex ℕ × ℕ) => branch q.1 q.2.2 k q.2.1)
       encEmission (encList encInstruction) := by
-  have htest := Vertex.computableInPolyTime_checkSat
-    (localVertex_polyTime.comp (by fun_prop : ComputableInPolyTime
-      (fun q : Input × (Vertex ℕ × ℕ) => q.2.1) encEmission (encVertex encNat)))
-    (ComputableInPolyTime.const (pattern k))
   have hbody := ComputableInPolyTime.mapConst (List.range 3)
     (fun p _ => branchInstruction_polyTime k p)
-  fun_prop [branch]
-
-private theorem flips_polyTime :
-    ComputableInPolyTime flips encAndOrNCL (encList encInstruction) := by
-  unfold flips
-  refine ComputableInPolyTime.flatMapWithInput (by fun_prop) ?_
-  have hi : ComputableInPolyTime (·.2) (encProd encAndOrNCL encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop
-
-private theorem checks_polyTime :
-    ComputableInPolyTime checks encAndOrNCL (encList encInstruction) :=
-  ComputableInPolyTime.flatMapWithInput (by fun_prop)
-    (ComputableInPolyTime.flatMapConst (List.range 8) fun k _ => branch_polyTime k)
-
-private theorem targetTests_polyTime :
-    ComputableInPolyTime targetTests encAndOrNCL (encList encInstruction) := by
-  unfold targetTests
-  refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
-  have hi : ComputableInPolyTime (fun q : Input × (Bool × ℕ) => q.2.2)
-      (encProd encAndOrNCL (encProd encBool encUnary)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  fun_prop
-
-private theorem raw_polyTime : ComputableInPolyTime raw encAndOrNCL encProgram := by
-  have hf := flips_polyTime
-  have hc := checks_polyTime
-  have ht := targetTests_polyTime
-  have hn : ComputableInPolyTime (fun x : Input => x.graph.vertices.length)
-      encAndOrNCL encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hm : ComputableInPolyTime (fun x : Input => x.target.length)
-      encAndOrNCL encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hi : ComputableInPolyTime (fun x : Input => x.initial) encAndOrNCL encBits :=
-    ComputableInPolyTime.listToBits.comp (by fun_prop)
-  fun_prop [raw]
-
-private theorem guard_polyTime : ComputableInPolyTime guard encAndOrNCL encBool := by
-  have hs : ComputableInPolyTime (fun x : Input => x.initial.length)
-      encAndOrNCL encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have ht : ComputableInPolyTime (fun x : Input => x.target.length)
-      encAndOrNCL encNat := ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-  have hg : ComputableInPolyTime (·.graph) encAndOrNCL encAndOrGraph := by fun_prop
-  exact (((AndOrGraph.computableInPolyTime_checkValid.comp hg).bool_and'
-    (hs.decide_eq' (by fun_prop))).bool_and' (ht.decide_eq' (by fun_prop))).bool_and'
-    (AndOrGraph.computableInPolyTime_checkLegal hg
-      (ComputableInPolyTime.listToBits.comp (by fun_prop)))
+  polytime [branch, localVertex, encEmission]
 
 /-- The explicit guarded-register compiler is polynomial-time on the standard NCL encoding.
 All unbounded scans range over explicit lists; the eight local patterns are fixed. -/
 @[fun_prop] theorem computableInPolyTime_compile :
     ComputableInPolyTime compile encAndOrNCL encProgram := by
-  have hg := guard_polyTime
-  have hr := raw_polyTime
-  fun_prop [compile, reject]
+  have hchecks : ComputableInPolyTime checks encAndOrNCL (encList encInstruction) :=
+    ComputableInPolyTime.flatMapWithInput (by polytime)
+      (ComputableInPolyTime.flatMapConst (List.range 8) fun k _ => branch_polyTime k)
+  polytime [compile, guard, raw, reject, flips, targetTests, check, target, test]
 
 end Cslib.Complexity.SelfClosingDoor.RegisterProgram.NCLCompiler

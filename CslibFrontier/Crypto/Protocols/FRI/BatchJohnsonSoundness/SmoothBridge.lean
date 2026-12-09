@@ -58,16 +58,14 @@ open Finset Cslib.Code Cslib.OracleComp Cslib.Crypto.Protocols.BCS Cslib.Probabi
 
 section SmoothConditionalSummedBridge
 
-variable {F : Type} [Field F]
+variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (params : FRISmoothParams F)
 
 /-- **Conditional step (per-round smooth batched folding escape bound assuming
 `WeightedCurveEscapePerRound`)**: at folding round `i : Fin params.m` (`pref.length = i.val + 1`)
 from a prefix doomed at threshold `B`, the escape probability over a uniform `FRIBatchChal` is at
 most `ε_commit i`. -/
-theorem friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound [Fintype F]
-    [DecidableEq F] (params : FRISmoothParams F) (t : ℕ) {B : ℕ}
-    {ε_commit : Fin params.m → ℝ≥0∞}
-    (hesc : WeightedCurveEscapePerRound params B ε_commit)
+theorem friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound (t : ℕ) {B : ℕ}
+    {ε_commit : Fin params.m → ℝ≥0∞} (hesc : WeightedCurveEscapePerRound params B ε_commit)
     (stmt : FRIBatchStmt F params.d t)
     (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
     {i : Fin params.m} (hlen : pref.length = i.val + 1) (π : OracleTable params.d F)
@@ -83,32 +81,33 @@ theorem friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound [Fint
       friSmoothCommitRound_escape_le_of_weightedCurveEscapePerRound params hesc
         (stmt.eval head.2.batchCoeffs) (friBatchTailTranscript rest) (htail_len ▸ i.isLt) π hdoomed
 
-/-- Per-round escape budget vector for `(params.m + 2)`-round `friSmoothBatchIOP`: `ε_batch` in
-round `0`, `ε_commit i` in folding rounds `1, …, m`, and `((2 ^ d - e - 1) / 2 ^ d) ^ q` in the
-final query round `m + 1`. -/
-@[expose] noncomputable def friSmoothBatchRoundEscape (params : FRISmoothParams F)
-    (ε_batch : ℝ≥0∞) (e : ℕ) (ε_commit : Fin params.m → ℝ≥0∞) : Fin (params.m + 2) → ℝ≥0∞ :=
+omit [Fintype F] [DecidableEq F] in
+/-- Per-round escape budget vector for `(params.m + 2)`-round `friSmoothBatchIOP`. -/
+@[expose] noncomputable def friSmoothBatchRoundEscape (ε_batch : ℝ≥0∞) (e : ℕ)
+    (ε_commit : Fin params.m → ℝ≥0∞) : Fin (params.m + 2) → ℝ≥0∞ :=
   Fin.cases ε_batch (friSmoothRoundEscape params e ε_commit)
 
+omit [Fintype F] [DecidableEq F] in
 /-- Summed interactive smooth batched FRI soundness error
 `ε_batch + (∑ i : Fin m, ε_commit i) + ((2 ^ d - e - 1) / 2 ^ d) ^ q`. -/
-@[expose] noncomputable def friSmoothBatchSumError (params : FRISmoothParams F) (ε_batch : ℝ≥0∞)
-    (e : ℕ) (ε_commit : Fin params.m → ℝ≥0∞) : ℝ≥0∞ :=
+@[expose] noncomputable def friSmoothBatchSumError (ε_batch : ℝ≥0∞) (e : ℕ)
+    (ε_commit : Fin params.m → ℝ≥0∞) : ℝ≥0∞ :=
   ε_batch + friSmoothSumError params e ε_commit
 
+omit [Fintype F] [DecidableEq F] in
 /-- Exact sum of `friSmoothBatchRoundEscape` across all `m + 2` rounds of `friSmoothBatchIOP`. -/
-theorem sum_friSmoothBatchRoundEscape_eq (params : FRISmoothParams F) (ε_batch : ℝ≥0∞)
-    (e : ℕ) (ε_commit : Fin params.m → ℝ≥0∞) :
+theorem sum_friSmoothBatchRoundEscape_eq (ε_batch : ℝ≥0∞) (e : ℕ)
+    (ε_commit : Fin params.m → ℝ≥0∞) :
     (∑ j : Fin (params.m + 2), friSmoothBatchRoundEscape params ε_batch e ε_commit j) =
       friSmoothBatchSumError params ε_batch e ε_commit := by
   rw [Fin.sum_univ_succ, friSmoothBatchRoundEscape, Fin.cases_zero, friSmoothBatchSumError,
     ← sum_friSmoothRoundEscape_eq_friSmoothSumError]
   rfl
 
+omit [Fintype F] [DecidableEq F] in
 /-- Post-commit single-query acceptance predicate for an `(m + 1)`-round smooth batched commit
 prefix `pref` and final committed oracle `πFinal`. -/
-@[expose] def friSmoothBatchFinalPasses (params : FRISmoothParams F) (t : ℕ)
-    (stmt : FRIBatchStmt F params.d t)
+@[expose] def friSmoothBatchFinalPasses (t : ℕ) (stmt : FRIBatchStmt F params.d t)
     (pref : List (OracleTable params.d F × FRIBatchChal F params.d params.q t))
     (πFinal : OracleTable params.d F) (s : Fin (2 ^ params.d)) : Prop :=
   match pref with
@@ -116,13 +115,13 @@ prefix `pref` and final committed oracle `πFinal`. -/
   | (_, c₀) :: rest =>
     friSmoothFinalPasses params (stmt.eval c₀.batchCoeffs) (friBatchTailTranscript rest) πFinal s
 
+omit [DecidableEq F] in
 /-- Smooth batched FRI commit-phase game (interactive commit-phase setting of
 [BenSassonCarmonIshaiKoppartySaraf2020], Lemma 8.2 on printed pp. 38–39 and Section 8.2.1 on
 printed pp. 41–43): runs `m + 1` interactive commit rounds (round `0` batching plus `m` smooth
 folding rounds) and samples `πFinal ← P pref`, returning `true` iff strictly more than `B`
 starting positions in `Fin (2 ^ d)` pass `friSmoothBatchFinalPasses`. -/
-@[expose] noncomputable def friSmoothBatchCommitGame [Fintype F] (params : FRISmoothParams F)
-    (t B : ℕ) (stmt : FRIBatchStmt F params.d t)
+@[expose] noncomputable def friSmoothBatchCommitGame (t B : ℕ) (stmt : FRIBatchStmt F params.d t)
     (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) : PMF Bool :=
   (iopRunRounds P (params.m + 1) []).bind fun pref =>
     (P pref).map fun πFinal =>
@@ -132,11 +131,14 @@ starting positions in `Fin (2 ^ d)` pass `friSmoothBatchFinalPasses`. -/
         (B < (Finset.univ.filter fun s =>
           friSmoothBatchFinalPasses params t stmt pref πFinal s).card)
 
-private theorem friSmoothBatchPerRoundEscape_of_escape [Fintype F] [DecidableEq F]
-    (params : FRISmoothParams F) (t : ℕ) {e : ℕ} {ε_batch : ℝ≥0∞}
-    {ε_commit : Fin params.m → ℝ≥0∞}
-    (hbatch : SmoothBatchRound0Escape params t e ε_batch)
-    (hesc : WeightedCurveEscapePerRound params (2 ^ params.d - e - 1) ε_commit) :
+section EscapeUnionBounds
+
+variable (t : ℕ) {e : ℕ} {ε_batch : ℝ≥0∞} {ε_commit : Fin params.m → ℝ≥0∞}
+  (hbatch : SmoothBatchRound0Escape params t e ε_batch)
+  (hesc : WeightedCurveEscapePerRound params (2 ^ params.d - e - 1) ε_commit)
+include hbatch hesc
+
+private theorem friSmoothBatchPerRoundEscape_of_escape :
     ∀ stmt ∉ params.batchProximityLang t e,
       ∀ (j : Fin (params.m + 2)) pref π,
         pref.length = j.val →
@@ -160,15 +162,13 @@ private theorem friSmoothBatchPerRoundEscape_of_escape [Fintype F] [DecidableEq 
         friSmoothBatchQueryRound_escape_le params t (2 ^ params.d - e - 1) stmt pref
           (by simpa only [Fin.val_succ, hk_eq] using hlen) π hdoomed
 
+variable {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
+  (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t))
+include hfar
+
 /-- **Conditional step (smooth batched FRI commit-phase union bound assuming
 `SmoothBatchRound0Escape` and `WeightedCurveEscapePerRound`)**. -/
-theorem friSmoothBatchCommitGame_le_of_escape [Fintype F] [DecidableEq F]
-    (params : FRISmoothParams F) (t : ℕ) {e : ℕ} {ε_batch : ℝ≥0∞}
-    {ε_commit : Fin params.m → ℝ≥0∞}
-    (hbatch : SmoothBatchRound0Escape params t e ε_batch)
-    (hesc : WeightedCurveEscapePerRound params (2 ^ params.d - e - 1) ε_commit)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+theorem friSmoothBatchCommitGame_le_of_escape :
     friSmoothBatchCommitGame params t (2 ^ params.d - e - 1) stmt P true ≤
       ε_batch + ∑ i : Fin params.m, ε_commit i := by
   have hrbr := friSmoothBatchIOP_rbrSound params t e
@@ -190,13 +190,7 @@ theorem friSmoothBatchCommitGame_le_of_escape [Fintype F] [DecidableEq F]
 
 /-- **Conditional step (summed interactive soundness for `friSmoothBatchIOP` assuming
 `SmoothBatchRound0Escape` and `WeightedCurveEscapePerRound`)**. -/
-theorem friSmoothBatchIOP_interactiveGame_le_of_escape [Fintype F] [DecidableEq F]
-    (params : FRISmoothParams F) (t : ℕ) {e : ℕ} {ε_batch : ℝ≥0∞}
-    {ε_commit : Fin params.m → ℝ≥0∞}
-    (hbatch : SmoothBatchRound0Escape params t e ε_batch)
-    (hesc : WeightedCurveEscapePerRound params (2 ^ params.d - e - 1) ε_commit)
-    {stmt : FRIBatchStmt F params.d t} (hfar : stmt ∉ params.batchProximityLang t e)
-    (P : InteractiveIOPProver params.d F (FRIBatchChal F params.d params.q t)) :
+theorem friSmoothBatchIOP_interactiveGame_le_of_escape :
     iopInteractiveGame (friSmoothBatchIOP params t) stmt P true ≤
       friSmoothBatchSumError params ε_batch e ε_commit :=
   (iopInteractiveGame_le_sum (friSmoothBatchIOP_rbrSound params t e)
@@ -204,43 +198,32 @@ theorem friSmoothBatchIOP_interactiveGame_le_of_escape [Fintype F] [DecidableEq 
     (friSmoothBatchPerRoundEscape_of_escape params t hbatch hesc) hfar P).trans_eq
     (sum_friSmoothBatchRoundEscape_eq params ε_batch e ε_commit)
 
-end SmoothConditionalSummedBridge
+end EscapeUnionBounds
 
-section SmoothCommitErrors
-
-variable {F : Type} [Field F]
-
-/-- Closed-form telescoping commit-phase error `(2 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)` across
-round-`0` batching (`2 ^ d / |F|`) and all `m` smooth folding rounds
-(`(1 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)`) in the unique-decoding regime (`< 2 * 2 ^ d / |F|`
-independently of `m`, per-round arities `l⁽ⁱ⁾`, and `t`). -/
-@[expose] noncomputable def friSmoothBatchUniqueCommitError [Fintype F]
-    (params : FRISmoothParams F) : ℝ :=
+omit [DecidableEq F] in
+/-- Closed-form telescoping commit-phase error `(2 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)` in the
+unique-decoding regime. -/
+@[expose] noncomputable def friSmoothBatchUniqueCommitError : ℝ :=
   (2 - (1 : ℝ) / (2 : ℝ) ^ params.totalLog) * ((2 ^ params.d : ℝ) / (Fintype.card F : ℝ))
 
-
+omit [DecidableEq F] in
 /-- Closed-form telescoping Siegel commit-phase error upper bound across round-`0` batching and all
-`m` smooth folding rounds of `friSmoothBatchIOP` with multiplicity parameter `mJ`:
-`(2 - 1 / 2 ^ totalLog) * (1800 * (mJ + 1) ^ 6 * (2 ^ d) ^ 2 / ((dim 0 / 2 ^ d) * |F|))`
-(bounded independently of `m`, per-round arities `l⁽ⁱ⁾`, and `t`; an original explicit Siegel
-finite bound). -/
-@[expose] noncomputable def friSmoothBatchJohnsonCommitError [Fintype F]
-    (params : FRISmoothParams F) (mJ : ℕ) : ℝ :=
+`m` smooth folding rounds of `friSmoothBatchIOP` with multiplicity parameter `mJ` (original
+explicit Siegel finite bound). -/
+@[expose] noncomputable def friSmoothBatchJohnsonCommitError (mJ : ℕ) : ℝ :=
   (2 - (1 : ℝ) / (2 : ℝ) ^ params.totalLog) *
     (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
       (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ)))
 
+omit [DecidableEq F] in
 /-- Closed-form telescoping Siegel `η`-gap commit-phase error upper bound across round-`0` batching
-and all `m` smooth folding rounds of `friSmoothBatchIOP`:
-`(2 - 1 / 2 ^ totalLog) * (115200 * (2 ^ d) ^ 2 / ((dim 0 / 2 ^ d) * η ^ 6 * |F|))` (using `η`
-directly rather than `min(η, √ρ / 20)` in Eq. (1.3)). -/
-@[expose] noncomputable def friSmoothBatchJohnsonEtaCommitError [Fintype F]
-    (params : FRISmoothParams F) (η : ℝ) : ℝ :=
+and all `m` smooth folding rounds of `friSmoothBatchIOP` (using `η` directly rather than
+`min(η, √ρ / 20)` in Eq. (1.3)). -/
+@[expose] noncomputable def friSmoothBatchJohnsonEtaCommitError (η : ℝ) : ℝ :=
   (2 - (1 : ℝ) / (2 : ℝ) ^ params.totalLog) *
     (115200 * ((2 ^ params.d : ℝ) ^ 2) /
       (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ)))
 
-
-end SmoothCommitErrors
+end SmoothConditionalSummedBridge
 
 end Cslib.Crypto.Protocols.FRI

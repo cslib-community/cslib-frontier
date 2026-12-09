@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dilworth
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Minimum chain cover by Hopcroft–Karp
@@ -31,7 +32,7 @@ duality this certifies both as optimal (`card_le_card_antichain_of_isAntichain`,
 `card_antichain_le_of_isChain_fibre`), which is the algorithmic content of Dilworth's theorem.
 
 Machine-checked `O(n^{5/2})` word-RAM running-time bounds for minimum chain cover and maximum
-antichain live in `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`.
+antichain live in `CslibFrontier.Algorithms.WordRAM.ChainCover`.
 
 ## Main definitions
 
@@ -183,14 +184,11 @@ theorem chainLabels_eq_foldl_rowMate {M : Finset (Fin n × Fin n)}
       cases rm i <;> simp [List.mem_finRange]
   exact houter (List.finRange n) labels₀
 
-/-- One merge step on the label table is `mergeLabel` on the label function. -/
-private theorem vget_mergeChains (e : Fin n ≃ α) (labels : Vector (Fin n) n)
-    (p : Fin n × Fin n) :
-    (fun x => vget (mergeChains labels p) (e.symm x)) =
-      mergeLabel (fun x => vget labels (e.symm x)) (e p.1, e p.2) := by
-  funext x
-  simp only [mergeChains, mergeLabel, vget, Vector.getElem_ofFn, Equiv.symm_apply_apply]
-  rfl
+/-- Pointwise lookup of `mergeChains`: one merge step on the label table applies `mergeLabel` to
+the label function `vget labels`. -/
+theorem vget_mergeChains (labels : Vector (Fin n) n) (p : Fin n × Fin n) (k : Fin n) :
+    vget (mergeChains labels p) k = mergeLabel (vget labels) p k := by
+  simp only [mergeChains, mergeLabel, vget, Vector.getElem_ofFn]
 
 private theorem chainLabels_spec (e : Fin n ≃ α) (M : Finset (Fin n × Fin n))
     (ps : List (Fin n × Fin n)) (labels : Vector (Fin n) n) :
@@ -200,7 +198,10 @@ private theorem chainLabels_spec (e : Fin n ≃ α) (M : Finset (Fin n × Fin n)
   induction ps generalizing labels with
   | nil => rfl
   | cons p ps ih =>
-    by_cases hp : p ∈ M <;> simp [chainLabels, hp, ih, vget_mergeChains, Prod.map_def]
+    have hstep : (fun x => vget (mergeChains labels p) (e.symm x)) =
+        mergeLabel (fun x => vget labels (e.symm x)) (e p.1, e p.2) :=
+      funext fun x => by simp only [vget_mergeChains, mergeLabel, Equiv.symm_apply_apply]
+    by_cases hp : p ∈ M <;> simp [chainLabels, hp, ih, hstep, Prod.map_def]
 
 /-- Scanning all pairs of indices visits each element of `M` exactly once. -/
 private theorem nodup_filter_pairs (M : Finset (Fin n × Fin n)) :
@@ -211,13 +212,6 @@ private theorem mem_filter_pairs {M : Finset (Fin n × Fin n)} {p : Fin n × Fin
     p ∈ (List.finRange n ×ˢ List.finRange n).filter (· ∈ M) ↔ p ∈ M := by
   obtain ⟨i, j⟩ := p
   simp
-
-private theorem length_filter_pairs (M : Finset (Fin n × Fin n)) :
-    ((List.finRange n ×ˢ List.finRange n).filter (· ∈ M)).length = M.card := by
-  rw [← List.toFinset_card_of_nodup (nodup_filter_pairs M)]
-  congr 1
-  ext p
-  rw [List.mem_toFinset, mem_filter_pairs]
 
 private theorem minChainCover_eq [LT α] [DecidableLT α] (e : Fin n ≃ α) :
     minChainCover e =
@@ -270,7 +264,8 @@ theorem minChainCover_correct (e : Fin n ≃ α) :
   set lab := ChainCoverOutput.label e ⟨chainLabels M (List.finRange n ×ˢ List.finRange n)
       (Vector.ofFn id), C.uncovered, M⟩
   have hcardα : Fintype.card α = n := (Fintype.card_congr e.symm).trans (Fintype.card_fin n)
-  have hLlen : L.length = M.card := by rw [List.length_map, length_filter_pairs]
+  have hLlen : L.length = M.card := by
+    rw [List.length_map, (nodup_filter_pairs M).length_eq_card_of_mem_iff fun _ => mem_filter_pairs]
   have hrange : (Finset.univ.image lab) = Finset.univ.image (vget (chainLabels M
       (List.finRange n ×ˢ List.finRange n) (Vector.ofFn id))) := by
     ext c

@@ -17,6 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Query
 import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Fixing the coins of a verifier machine
@@ -135,10 +137,7 @@ private theorem run_interpret_finiteStep_sample
   | none =>
     simp only [interp_norm, Probability.PMF.monad_pure_eq_pure, PMF.bind_const]
   | some c =>
-    simp only [map_pure, pure_bind, bind_map_left, OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform,
-      Probability.PMF.monad_bind_eq_bind, PMF.bind_map]
-    rfl
+    simp only [map_pure, pure_bind, bind_map_left, ProbComp.eval_uniform, interp_norm, pmf_norm]
 
 /-- A clocked loop drawing fair coins averages the loops with fixed coins. -/
 private theorem run_interpret_iterate_eq_coins
@@ -156,10 +155,9 @@ private theorem run_interpret_iterate_eq_coins
   | succ n ih =>
     rw [OracleComp.iterate_succ_bind, OracleComp.interpret_bind, StateT.run_bind,
       Probability.PMF.monad_bind_eq_bind, run_interpret_finiteStep_sample,
-      BitString.uniformList_succ, PMF.bind_bind, PMF.bind_bind]
-    congr 1 with b : 1
+      BitString.uniformList_succ]
     simp only [ih, List.foldlM_cons, interp_norm, pmf_norm]
-    exact PMF.bind_comm _ _ _
+    pmf_swap
 
 /-- **The run averages the programs of fixed coins**, against every stateful prover, retaining its
 final state. -/
@@ -201,13 +199,11 @@ theorem acceptProb_eq_sum {V : WordOracleComp Operation Bool} {t : ℕ} {x : Lis
     rw [acceptProb, Prover.run_eq_runWith, ProbOracleComp.runWith_eq_run_interpret]
     congr 2 with z : 1
     obtain ⟨_ | _, _⟩ := z <;> rfl
-  rw [hl, h, PMF.map_bind, BitString.uniformList, PMF.bind_map, PMF.bind_apply, tsum_fintype,
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Function.comp_apply, coinProgram, acceptFrom, OracleComp.interpret_map, StateT.run_map,
-    _root_.PMF.monad_map_eq_map, PMF.map_comp, OracleComp.interpret_map, StateT.run_map,
-    _root_.PMF.monad_map_eq_map, PMF.map_comp, Nat.cast_pow, Nat.cast_ofNat]
+  rw [hl, h, PMF.map_bind, BitString.uniformList, PMF.bind_map, PMF.uniformOfFintype_bind_apply,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  refine congrArg _ (Finset.sum_congr rfl fun r _ => ?_)
+  simp only [Function.comp_apply, coinProgram, acceptFrom, OracleComp.interpret_map, StateT.run_map,
+    _root_.PMF.monad_map_eq_map, PMF.map_comp]
   rfl
 
 end CoinFixing

@@ -12,12 +12,11 @@ public import CslibFrontier.Computability.GenericRAM.Native.Combinators
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native Turing-machine certificates for explicit-stack recursion
@@ -83,7 +82,7 @@ variable (R : Scheme X A Y) {encX : X ↪ List Bool} {encA : A ↪ List Bool} {e
 pending node and the optional returned value. -/
 abbrev encState (encX : X ↪ List Bool) (encA : A ↪ List Bool) (encY : Y ↪ List Bool) :
     State X A Y ↪ List Bool :=
-  encProd (encList (encProd encX encA)) (encProd (encOption encX) (encOption encY))
+  encProd (encList (encProd encX encA)) (encProd (encSilentOption encX) (encSilentOption encY))
 
 /-- **The polynomial-time components** of a scheme: everything but the leaf step. -/
 structure PolyTime (encX : X ↪ List Bool) (encA : A ↪ List Bool) (encY : Y ↪ List Bool) :
@@ -94,7 +93,7 @@ structure PolyTime (encX : X ↪ List Bool) (encA : A ↪ List Bool) (encY : Y �
   start : ComputableInPolyTime R.start encX encA
   /-- Child generation. -/
   next : ComputableInPolyTime (fun p : X × A => R.next p.1 p.2) (encProd encX encA)
-    (encOption encX)
+    (encSilentOption encX)
   /-- Absorbing a child's value. -/
   absorb : ComputableInPolyTime (fun p : (X × A) × Y => R.absorb p.1.1 p.1.2 p.2)
     (encProd (encProd encX encA) encY) encA
@@ -127,64 +126,39 @@ variable {R}
 private theorem resume_polyTime (h : R.PolyTime encX encA encY) :
     ComputableInPolyTime (fun q : (X × A) × List (X × A) => R.resume q.1.1 q.1.2 q.2)
       (encProd (encProd encX encA) (encList (encProd encX encA))) (encState encX encA encY) := by
-  have hnext := h.next
-  have hfinish := h.finish
+  have _ := h.next
+  have _ := h.finish
   unfold resume
   option_match_to_elim
-  fun_prop
+  polytime
 
 /-- The leaf test on the register is polynomial-time. -/
 private theorem isLeafCall_polyTime (h : R.PolyTime encX encA encY) :
     ComputableInPolyTime (isLeafCall R) (encState encX encA encY) encBool := by
-  have hreg := (ComputableInPolyTime.fst (encOption encX) (encOption encY)).comp
-    (ComputableInPolyTime.snd (encList (encProd encX encA))
-      (encProd (encOption encX) (encOption encY)))
-  exact ComputableInPolyTime.optionElimWithInput (body := fun _ x => R.isLeaf x) hreg
-    (ComputableInPolyTime.const false)
-    (h.isLeaf.comp (ComputableInPolyTime.snd (encState encX encA encY) encX))
+  have _ := h.isLeaf
+  polytime [isLeafCall, encState]
 
 /-- Every step but the evaluation of a leaf is polynomial-time. -/
 private theorem polyStep_polyTime (h : R.PolyTime encX encA encY) :
     ComputableInPolyTime (polyStep R) (encState encX encA encY) (encState encX encA encY) := by
-  have hstack := ComputableInPolyTime.fst (encList (encProd encX encA))
-    (encProd (encOption encX) (encOption encY))
-  have hreg := ComputableInPolyTime.snd (encList (encProd encX encA))
-    (encProd (encOption encX) (encOption encY))
-  have hpend := (ComputableInPolyTime.fst (encOption encX) (encOption encY)).comp hreg
-  have hret := (ComputableInPolyTime.snd (encOption encX) (encOption encY)).comp hreg
-  -- A returned value is absorbed by the innermost open frame.
-  have hframe : ComputableInPolyTime
-      (fun q : (State X A Y × Y) × (X × A) =>
-        R.resume q.2.1 (R.absorb q.2.1 q.2.2 q.1.2) q.1.1.1.tail)
-      (encProd (encProd (encState encX encA encY) encY) (encProd encX encA))
-      (encState encX encA encY) := by
-    have hq := ComputableInPolyTime.fst (encProd (encState encX encA encY) encY)
-      (encProd encX encA)
-    have hf := ComputableInPolyTime.snd (encProd (encState encX encA encY) encY)
-      (encProd encX encA)
-    have hy := (ComputableInPolyTime.snd (encState encX encA encY) encY).comp hq
-    have hσ := (ComputableInPolyTime.fst (encState encX encA encY) encY).comp hq
-    exact (resume_polyTime h).comp
-      ((hf.fst'.prod (h.absorb.comp (hf.prod hy))).prod
-        ((ComputableInPolyTime.tail (encA := encProd encX encA)).comp (hstack.comp hσ)))
-  have hreturn := ComputableInPolyTime.optionElimWithInput
-    (value := fun p : State X A Y × Y => p.1.1.head?) (fallback := fun p => p.1)
-    (body := fun p f => R.resume f.1 (R.absorb f.1 f.2 p.2) p.1.1.tail)
-    ((ComputableInPolyTime.head? (encProd encX encA) (encL := encList (encProd encX encA))).comp
-      (hstack.comp (ComputableInPolyTime.fst (encState encX encA encY) encY)))
-    (ComputableInPolyTime.fst (encState encX encA encY) encY) hframe
-  have hnoCall := ComputableInPolyTime.optionElimWithInput
-    (value := fun σ : State X A Y => σ.2.2) (fallback := fun σ => σ)
-    (body := fun σ y => σ.1.head?.elim σ fun f => R.resume f.1 (R.absorb f.1 f.2 y) σ.1.tail)
-    hret ComputableInPolyTime.id' hreturn
-  have hcall := (resume_polyTime h).comp
-    (((ComputableInPolyTime.snd (encState encX encA encY) encX).prod
-      (h.start.comp (ComputableInPolyTime.snd (encState encX encA encY) encX))).prod
-      (hstack.comp (ComputableInPolyTime.fst (encState encX encA encY) encX)))
-  exact ComputableInPolyTime.optionElimWithInput (value := fun σ : State X A Y => σ.2.1)
-    (fallback := fun σ => σ.2.2.elim σ fun y =>
-      σ.1.head?.elim σ fun f => R.resume f.1 (R.absorb f.1 f.2 y) σ.1.tail)
-    (body := fun σ x => R.resume x (R.start x) σ.1) hpend hnoCall hcall
+  have hres := resume_polyTime h
+  have _ := h.start
+  have _ := h.absorb
+  unfold encState at hres
+  have hreturn : ComputableInPolyTime
+      (fun p : State X A Y × Y =>
+        p.1.1.head?.elim p.1 fun f => R.resume f.1 (R.absorb f.1 f.2 p.2) p.1.1.tail)
+      (encProd (encState encX encA encY) encY) (encState encX encA encY) :=
+    ComputableInPolyTime.optionElimWithInput (encB := encProd encX encA)
+      (by polytime [encState]) (by polytime [encState]) (by polytime [encState])
+  have hnoCall : ComputableInPolyTime
+      (fun σ : State X A Y =>
+        σ.2.2.elim σ fun y => σ.1.head?.elim σ fun f => R.resume f.1 (R.absorb f.1 f.2 y) σ.1.tail)
+      (encState encX encA encY) (encState encX encA encY) :=
+    ComputableInPolyTime.optionElimWithInput (encB := encY)
+      (by polytime [encState]) (by polytime [encState]) hreturn
+  exact ComputableInPolyTime.optionElimWithInput (encB := encX)
+    (by polytime [encState]) hnoCall (by polytime [encState])
 
 end Native
 
@@ -194,13 +168,13 @@ variable {R : Scheme X A Y} {encX : X ↪ List Bool} {encA : A ↪ List Bool} {e
 
 private theorem stack_polyTime :
     ComputableInPolyTime (fun σ : State X A Y => σ.1) (encState encX encA encY)
-      (encList (encProd encX encA)) :=
-  ComputableInPolyTime.fst _ _
+      (encList (encProd encX encA)) := by
+  polytime [encState]
 
 private theorem pending_polyTime :
     ComputableInPolyTime (fun σ : State X A Y => σ.2.1) (encState encX encA encY)
-      (encOption encX) :=
-  (ComputableInPolyTime.fst (encOption encX) (encOption encY)).comp (ComputableInPolyTime.snd _ _)
+      (encSilentOption encX) := by
+  polytime [encState]
 
 variable (R) in
 /-- **The leaf step**: the leaf certificate on the pending node, keeping the stack. -/
@@ -263,7 +237,8 @@ variable (R) in
 /-- The leaf cost of a state: the leaf certificate's bound at a pending leaf, and zero
 otherwise. -/
 def leafCost (cost : X → ℕ) (σ : State X A Y) : ℕ :=
-  σ.2.1.elim 0 fun x => if R.isLeaf x then cost x else 0
+  let (_, pending, _) := σ
+  pending.elim 0 fun x => if R.isLeaf x then cost x else 0
 
 private theorem length_pending_le {σ : State X A Y} {x : X} (hx : σ.2.1 = some x) :
     (encX x).length ≤ (encState encX encA encY σ).length := by
@@ -313,7 +288,7 @@ noncomputable def certificate (h : R.PolyTime encX encA encY)
     (leaf : NativeCertificate R.leaf encX encY) {I : Type} {encIn : I ↪ List Bool}
     {fuel : I → ℕ} {root : I → X} (cn : NativeCertificate fuel encIn encNat)
     (croot : NativeCertificate root encIn encX) :
-    NativeCertificate (R.run fuel root) encIn (encOption encY) :=
+    NativeCertificate (R.run fuel root) encIn (encSilentOption encY) :=
   NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.iterate cn
     ((NativeCertificate.const ([] : List (X × A))).prod
       ((NativeCertificate.some croot).prod (NativeCertificate.const (none : Option Y))))
@@ -329,17 +304,13 @@ theorem length_encState_le {Inv : Invariant X A Y} {H F : ℕ} {σ : State X A Y
   obtain ⟨hlen, hfr, hreg⟩ := hσ
   have hstack : (encList (encProd encX encA) σ.1).length ≤ H * (2 * F + 1) := by
     rw [length_encList]
-    calc (σ.1.map fun f => 2 * (encProd encX encA f).length + 1).sum
-        ≤ (σ.1.map fun f => 2 * (encProd encX encA f).length + 1).length • (2 * F + 1) :=
-          List.sum_le_length_nsmul _ _ fun n hn => by
-            obtain ⟨⟨x, a⟩, hf, rfl⟩ := List.mem_map.mp hn
-            have := hframe x a (hfr _ hf)
-            omega
-      _ ≤ H * (2 * F + 1) := by simpa [smul_eq_mul] using Nat.mul_le_mul_right (2 * F + 1) hlen
+    exact (List.sum_map_le_length_mul (c := 2 * F + 1) fun ⟨x, a⟩ hf => by
+      have := hframe x a (hfr _ hf)
+      omega).trans (Nat.mul_le_mul_right (2 * F + 1) hlen)
   rcases σ with ⟨st, r, v⟩
   rcases hreg with ⟨x, hr, hx⟩ | ⟨y, hr, hy⟩ <;> simp only [Prod.mk.injEq] at hr <;>
     obtain ⟨rfl, rfl⟩ := hr <;>
-    simp only [length_encProd, encOption_some, encOption_none, List.length_cons,
+    simp only [length_encProd, encSilentOption_some, encSilentOption_none, List.length_cons,
       List.length_nil] at hstack ⊢
   · nlinarith [hnode x hx]
   · nlinarith [hvalue y hy]
@@ -414,7 +385,8 @@ theorem certificate_le (h : R.PolyTime encX encA encY)
   have hmaxS := NativeCertificate.maxRoundSpace_le (stepCertificate h leaf) (fuel a)
     ([], some (root a), none) (Q := K₀ * (5 * z + 1) ^ K₀ + SL) fun j _ => (hround j).2
   have hmaxL := NativeCertificate.maxStateLength_le
-    (encProd (encList (encProd encX encA)) (encProd (encOption encX) (encOption encY))) R.step
+    (encProd (encList (encProd encX encA)) (encProd (encSilentOption encX) (encSilentOption encY)))
+      R.step
     (fuel a) ([], some (root a), none) (B := 5 * z) fun j _ => hlen j
   simp only [certificate, NativeCertificate.snd_time, NativeCertificate.snd_space,
     NativeCertificate.iterate_time, NativeCertificate.iterate_space,

@@ -42,7 +42,7 @@ fixed-point unfolding is not a global simplification rule.
 
 public section
 
-open Cslib.Logic.FO.Operator
+open Cslib.Logic Cslib.Logic.FO.Operator
 open Lean Parser.Tactic
 
 attribute [aesop safe apply (rule_sets := [FODefinable])]
@@ -76,4 +76,4 @@ macro_rules
     `(tactic| solve
       | decide
       | simp [Formula.wellFormed, Formula.checkPolarity, Formula.disj, Formula.all,
-          Marking.inner, Marking.outer, RelVar.split, $args,*])
+          Marking.inner, Marking.outer, ScopedVar.split, $args,*])

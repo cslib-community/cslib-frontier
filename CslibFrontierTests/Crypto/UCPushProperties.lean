@@ -27,6 +27,10 @@ Concrete witnesses exercising `Cslib.Crypto.Protocols.UC.Push`:
   zero-fuel separation at `fuel = 0` (which holds for every push system). The positive under-fueled
   boundary of the bridge (`fuel = 5` halts, `fuel = 4` returns `none` at `bZ = 1`, `tA = 1`) is
   checked in `CslibFrontierTests/Crypto/UCPushBridgeFuel.lean`.
+* **Port-separation negative witness**: verifies that `ucPushSystem`'s control function rejects
+  direct environment-to-protocol `.backdoor` writes (and returns control to `initial` with
+  `.resume`), and that even if `control` is bypassed, delivering a `.netQuery` envelope from
+  sender `0` directly to node `2` yields `(.yield, sP)` without mutating protocol state.
 -/
 
 set_option linter.privateModule false
@@ -409,5 +413,36 @@ theorem ucBridge_properties (κ : ℕ) (z : List Bool) :
     have hnone := congrArg (fun p : PMF (Option Bool) => p none) heq
     rw [hfuel0, PMF.pure_apply, PMF.map_apply] at hnone
     simp at hnone
+
+/-! ### Port-Separation Regression Tests (`ucPushSystem`) -/
+
+private theorem ucPushSystem_enforces_port_separation (κ : ℕ)
+    (l : List (Envelope 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool)))
+    (ts : TokenState 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool)) (ht : ts.target = 0)
+    (rq : RoutedNetQ 2 Bool Bool) (i : Fin 2) (x : Bool)
+    (sP : ((ucPushSystem testProto testAdv {1} testEnv).node κ 2).State) :
+    let S := ucPushSystem testProto testAdv {1} testEnv
+    let eBackdoor : Envelope 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool) :=
+      ⟨0, 2, .backdoor, .netQuery rq⟩
+    let eInput : Envelope 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool) :=
+      ⟨0, 2, .input, .netQuery rq⟩
+    let eAdvParty : Envelope 3 (UCMsg 2 Bool Bool Bool Bool Bool Bool) :=
+      ⟨1, 2, .backdoor, .partyQuery i x⟩
+    S.control l eBackdoor = false ∧
+      ts.next S (.write 2 .backdoor (.netQuery rq)) =
+        { ts with target := S.initial, delivery := .resume } ∧
+      ((S.node κ 2).handle (.deliver eBackdoor)).run sP = pure (.yield, sP) ∧
+      ((S.node κ 2).handle (.deliver eInput)).run sP = pure (.yield, sP) ∧
+      ((S.node κ 2).handle (.deliver eAdvParty)).run sP = pure (.yield, sP) := by
+  dsimp only
+  have hctl : ∀ log, (ucPushSystem testProto testAdv {1} testEnv).control log
+      ⟨0, 2, .backdoor, .netQuery rq⟩ = false := fun _ => by simp [ucPushControl]
+  refine ⟨hctl l, TokenState.next_write_of_control_eq_false _ _ _ _ _ (by rw [ht]; exact hctl _),
+    ucPushSystem_node_2_handle_deliver_netQuery_of_ne
+      testProto testAdv {1} testEnv κ 0 2 .backdoor rq (Or.inl (by decide)) sP,
+    ucPushSystem_node_2_handle_deliver_netQuery_of_ne
+      testProto testAdv {1} testEnv κ 0 2 .input rq (Or.inl (by decide)) sP,
+    ucPushSystem_node_2_handle_deliver_partyQuery_of_ne
+      testProto testAdv {1} testEnv κ 1 2 .backdoor i x (Or.inl (by decide)) sP⟩
 
 end CslibFrontierTests.Crypto.UCPushProperties

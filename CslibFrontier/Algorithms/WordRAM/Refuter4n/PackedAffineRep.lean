@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Packed affine representations and the steps that use them
@@ -60,6 +61,10 @@ is below `N`, so the extra columns are zero and the answer is the same
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.pAuxArgs_eq`, `Rep.pPaired_eq`: auxiliary arguments and
   pairing.
 * `Cslib.Algorithms.WordRAM.Refuter4n.Rep.applyStep_swapAuxIn`: the packed `.swapAuxIn` step.
+
+Supporting lemmas, not results: `maskOf_eq_zero_iff` (the mask of a set is zero exactly when the
+set is empty) and `maskOf_or_rhs` (the mask of a set with a constant bit at `N` is the packed dense
+row of the equation).
 -/
 
 public section
@@ -80,7 +85,7 @@ variable {n : ℕ}
 
 /-- The packed dense row of `∑ T = c`, for a set `T` of names below `N`, is the mask of `T` with
 `c` at bit `N`. -/
-private theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
+theorem maskOf_or_rhs {N : ℕ} {T : Finset ℕ} (hT : ∀ j ∈ T, j < N) (c : Bool) :
     maskOf T ||| (if c then 2 ^ N else 0) = rowWord (toDenseRow N T c) := by
   apply Nat.eq_of_testBit_eq
   intro i
@@ -264,10 +269,8 @@ theorem pFindAffineRep_eq (h : Rep N E P S) (hB : Bounded N S) (hwf : S.WellForm
   simp only [pFindAffineRep, findAffineRep, hev]
   refine Prod.ext rfl ?_
   dsimp only
-  rw [maskOf, ← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
-  congr 1
-  ext y
-  simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
+  refine (List.nodup_range.filter _).sum_map_eq_sum_of_mem_iff fun y => ?_
+  simp only [List.mem_filter, List.mem_range, Finset.mem_filter, h.params,
     testBit_maskOf, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨fun ⟨_, hy, hne⟩ => ⟨hy, hne⟩, fun ⟨hy, hne⟩ => ⟨hp y hy, hy, hne⟩⟩
 
@@ -390,7 +393,8 @@ of `T` other than `b`, if there is one. -/
       | none => P
   | none => P
 
-private theorem maskOf_eq_zero_iff (s : Finset ℕ) : maskOf s = 0 ↔ s = ∅ := by
+/-- The mask of a set is zero exactly when the set is empty. -/
+theorem maskOf_eq_zero_iff (s : Finset ℕ) : maskOf s = 0 ↔ s = ∅ := by
   rw [maskOf, Finset.sum_eq_zero_iff, ← Finset.not_nonempty_iff_eq_empty]
   exact ⟨fun H ⟨i, hi⟩ => pow_ne_zero i two_ne_zero (H i hi),
     fun H i hi => absurd ⟨i, hi⟩ H⟩
@@ -420,11 +424,9 @@ theorem pAuxArgs_eq (h : Rep N E P S) (g : Gate) : pAuxArgs P (rowOf g) = auxArg
 /-- The packed pairing test is `State.Paired`. -/
 theorem pPaired_eq (h : Rep N E P S) (y : ℕ) : pPaired P y = decide (S.Paired y) := by
   obtain ⟨l, -, hS, hP⟩ := h.pairs
-  have hdiv : ∀ (a : ℕ) (b : Bool), (2 * a + b.toNat) / 2 = a := fun a b => by
-    cases b <;> simp [Nat.mul_add_div two_pos]
   rw [pPaired, hP, List.any_map, Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_eq]
-  simp only [Function.comp_apply, pairAvoids, pairCode, hdiv, bne, Bool.not_and, Bool.not_not,
-    Bool.or_eq_true, beq_iff_eq]
+  simp only [Function.comp_apply, pairAvoids, pairCode, ← Nat.bit_val, Nat.bit_div_two, bne,
+    Bool.not_and, Bool.not_not, Bool.or_eq_true, beq_iff_eq]
   refine ⟨fun ⟨pr, hpr, hc⟩ => ⟨pr, hS ▸ List.mem_toFinset.2 hpr, hc⟩,
     fun ⟨pr, hpr, hc⟩ => ⟨pr, List.mem_toFinset.1 (hS ▸ hpr), hc⟩⟩
 

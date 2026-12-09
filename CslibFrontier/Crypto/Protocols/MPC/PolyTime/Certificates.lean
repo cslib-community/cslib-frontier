@@ -16,19 +16,8 @@ public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Probabilistic.Fold
-import CslibFrontier.Computability.Probabilistic.Finite
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Uniform Efficiency Certificates for the $\text{OT}_1^4$-Hybrid GMW Protocol
@@ -376,46 +365,10 @@ private theorem runSharedMulSteps_append_of_pure {m : ℕ} {State Mid Out : Fin 
   rw [runSharedMulSteps_append]
   simp only [h₂, bind_pure_comp, map_pure]
 
-private theorem encOTSubCoins_coordSchedule_join_gather {m : ℕ} (r i : Fin m)
-    (c₁ : Schedule.SubCoins (spec₁ := sharedMulSpec 2)
-      (fun _ : Unit => Fin.cases Bool (fun _ => Unit))
-      (Schedule.compose (fun _ => multiPartyMulSchedule m)
-        [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]) i) :
-    encOTSubCoins
-      (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.coordSchedule m r)) i
-      (joinOTSubCoins [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]
-        (GMWCircuit.gatherSchedule m r (List.finRange m)) i c₁
-        (unitOTGatherSubCoins r i (List.finRange m))) =
-    encOTSubCoins (Schedule.compose (fun _ => multiPartyMulSchedule m)
-      [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]) i c₁ :=
-  (encOTSubCoins_joinOTSubCoins [_] _ i c₁ _).trans (by simp)
-
-private theorem encOTOracleAnswers_coordSchedule_join_gather {m : ℕ} (r i : Fin m)
-    (ans : Fin m → Bool)
-    (r₁ : (otMulCompose
-      [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]).Received i) :
-    encOTOracleAnswers
-      (Schedule.compose (fun _ => multiPartyMulSchedule m) (GMWCircuit.coordSchedule m r)) i
-      (joinOTMulCompose [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]
-        (GMWCircuit.gatherSchedule m r (List.finRange m)) i r₁
-        (deliverOTGather r ans (List.finRange m) i)) =
-    encOTOracleAnswers (Schedule.compose (fun _ => multiPartyMulSchedule m)
-      [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]) i r₁ :=
-  (encOTOracleAnswers_joinOTMulCompose [_] _ i r₁ _).trans (by simp)
-
-private theorem encOutCoordsMsgReceived_coordSchedule_join_gather {m k : ℕ}
-    (coord : Fin m × Fin k) (L : List (Fin m × Fin k)) (ans : Fin m → Bool) (i : Fin m)
-    (r₁ : (otMulCompose
-      [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]).Received i)
-    (r_rest : (otMulCompose (GMWCircuit.outCoordsSchedule m L)).Received i) :
-    encOutCoordsMsgReceived i (coord :: L)
-      (joinOTMulCompose (GMWCircuit.coordSchedule m coord.1) (GMWCircuit.outCoordsSchedule m L) i
-        (joinOTMulCompose [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))]
-          (GMWCircuit.gatherSchedule m coord.1 (List.finRange m)) i r₁
-          (deliverOTGather coord.1 ans (List.finRange m) i))
-        r_rest) =
-    (if i = coord.1 then List.ofFn ans else []) ++ encOutCoordsMsgReceived i L r_rest := by
-  simp
+private theorem coordSchedule_eq_append {m : ℕ} (r : Fin m) :
+    GMWCircuit.coordSchedule m r =
+      [.oracle (spec := sharedMulSpec m) () (Function.Embedding.refl (Fin m))] ++
+        GMWCircuit.gatherSchedule m r (List.finRange m) := rfl
 
 private theorem bind_runSharedMulSteps_singleCoordSteps {m k : ℕ} [NeZero m] {β : Type}
     (coord : Fin m × Fin k) (L : List (Fin m × Fin k))
@@ -462,12 +415,10 @@ private theorem bind_runSharedMulSteps_singleCoordSteps {m k : ℕ} [NeZero m] {
     bind_map_left]
   conv_lhs =>
     arg 2; ext res
-    simp only [GMWCircuit.sumGatherBits_deliverGather]
-    rw [funext fun i => encOTSubCoins_coordSchedule_join_gather coord.1 i (res.1 i),
-      funext fun i => encOTOracleAnswers_coordSchedule_join_gather coord.1 i
-        (fun s => (res.2.2 s).2.1) (res.2.1 i),
-      funext fun i => funext fun r_rest => encOutCoordsMsgReceived_coordSchedule_join_gather
-        coord L (fun s => (res.2.2 s).2.1) i (res.2.1 i) r_rest]
+    simp only [GMWCircuit.sumGatherBits_deliverGather, encOutCoordsMsgReceived_join,
+      encGatherOTReceived_deliverOTGather_finRange]
+    simp only [coordSchedule_eq_append, encOTSubCoins_joinOTSubCoins, encOTSubCoins_gatherSchedule,
+      encOTOracleAnswers_joinOTMulCompose, encOTOracleAnswers_gatherSchedule, List.append_nil]
   have h := congrArg (· >>= id) (runSharedMulSteps_oracle_done
     (Out := fun _ => ((Fin m → BitString k) × BitString k) × Bool × Bool)
     (fun out c a =>
@@ -733,10 +684,9 @@ private theorem bind_simSharedMulSteps_singleCoordSteps {m k : ℕ} [NeZero m] {
     bind_map_left]
   conv_lhs =>
     arg 2; ext res
-    rw [funext fun i => encOTSubCoins_coordSchedule_join_gather coord.1 i.val (res i).1,
-      funext fun i => encOTOracleAnswers_coordSchedule_join_gather coord.1 i.val ans (res i).2,
-      funext fun i => funext fun r_rest =>
-        encOutCoordsMsgReceived_coordSchedule_join_gather coord L ans i.val (res i).2 r_rest]
+    simp only [encOutCoordsMsgReceived_join, encGatherOTReceived_deliverOTGather_finRange]
+    simp only [coordSchedule_eq_append, encOTSubCoins_joinOTSubCoins, encOTSubCoins_gatherSchedule,
+      encOTOracleAnswers_joinOTMulCompose, encOTOracleAnswers_gatherSchedule, List.append_nil]
   have h := congrArg (· >>= id) (simSharedMulSteps_oracle_done I
     (fun p =>
       cont (fun i => (p i).1) (fun i => (p i).2)
@@ -883,11 +833,8 @@ private theorem eval_sampleList_eq_map_uniform_blocks (N d : ℕ) :
             List.ofFn ((Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm c)) <$>
           ProbComp.uniform (Fin N → Fin d → Bool)) := by
   rw [Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList,
-    ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.uniformOfFintype_map_equiv
-      (Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm,
-    PMF.map_comp]
-  rfl
+    ProbComp.eval_map, ProbComp.eval_uniform]
+  relabel_uniform (Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm
 
 private theorem eval_sampleTwoPiBits_of_first {m N : ℕ} {α : Type}
     (w1 : Fin m → ℕ) (d : ProbComp α) (toBits : α → Fin m → List Bool)
@@ -910,8 +857,8 @@ private theorem eval_sampleTwoPiBits_of_first {m N : ℕ} {α : Type}
               ((Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := m - 1)).symm (c₁ i))) := by
     rw [ProbComp.eval_pi_congr (fun _ => eval_sampleList_eq_map_uniform_blocks N (m - 1)),
       ProbComp.eval_pi_map]
-  simp [sampleTwoPiBits, ProbComp.eval_bind, ProbComp.eval_map, hr, hc,
-    PMF.bind_map, PMF.map_comp, Function.comp_def]
+  simp only [sampleTwoPiBits, hr, hc, pmf_norm]
+  rfl
 
 private theorem eval_sampleTwoPiBits_real (m coins N : ℕ) :
     ProbComp.eval (sampleTwoPiBits m (fun _ => coins) (fun _ => N * (m - 1))) =
@@ -1316,11 +1263,10 @@ private theorem eval_simSharedMulSteps_gmwCircuitSim {m coins n k : ℕ} [NeZero
     (eval_simSharedMulSteps_progSteps I (Cslib.BitString.blocksEquiv.symm xr) D.program st hst_sum)
   simp only [pmf_norm, hst_in, simOutStepProj_projStep2Acc,
     packSimOutputFromCoalition, dite_eq_ite] at hprog
-  simp only [pmf_norm, bind_pure_comp]
+  simp only [pmf_norm, bind_pure_comp, I.restrict_def] at hprog ⊢
   refine Eq.trans ?_ hprog
-  refine congrArg (PMF.bind _) (funext fun r_prog => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun sub₁ => ?_)
+  pmf_swap with r_prog
+  pmf_swap with sub₁
   have hout := congrArg
     (PMF.map (packSimOutputFromCoalition I x_bits r_bits c1_bits in_shares))
     (eval_simSharedMulSteps_outputSteps_proj I D

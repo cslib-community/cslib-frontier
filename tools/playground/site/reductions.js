@@ -4,7 +4,7 @@
 //
 // Karp Reduction & Witness Mapper + Multi-Tape TM Bit Encoding Inspector.
 // Mirrors CslibFrontier/Computability/Complexity/Problems/{ThreeSAT,IndependentSet,Clique,
-// VertexCover,Graph}.lean and Turing.MultiTapeTM.{encBool,encNat,frame,encPair,encList}.
+// VertexCover,Graph}.lean and Turing.MultiTapeTM.{encBool,encNat,frame,encProd,encList}.
 "use strict";
 
 (function (root) {
@@ -21,7 +21,7 @@
   // ---- Exact Multi-Tape TM Bit Encodings (Turing.MultiTapeTM) --------------------------------
   // encBool b = [b]; encNat n = n.bits (LSB-first, encNat 0 = []);
   // frame w = [true, w_0, true, w_1, ..., false] (length 2|w| + 1);
-  // encPair e1 e2 (a, b) = frame (e1 a) ++ e2 b;
+  // encProd e1 e2 (a, b) = frame (e1 a) ++ e2 b;
   // encList e xs = xs.flatMap (frame ∘ e).
   const encBool = (b) => [Boolean(b)];
 
@@ -690,20 +690,20 @@
           <div class="card" style="margin-top:16px">
             <div class="card-head">
               <h3>Bit-Level Multi-Tape TM Encoding Inspector (<code>Turing.MultiTapeTM</code>)</h3>
-              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "", "encPair")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "", "encList")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
+              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "", "encProd")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "", "encList")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
             </div>
             <p class="small"><code>encNat n</code> writes <code>n</code> in LSB-first binary (<code>encNat 0 = []</code>); <code>frame w</code> prefixes every bit with <code>1</code> and appends terminator <code>0</code> (length <code>2|w| + 1</code>); <code>enc_structure</code> frames every field except the last. Because <code>|V| ≤ |encCNF φ|</code> and <code>|E| ≤ |V|(|V| − 1)</code>, output size satisfies the polynomial bound <code>O(|encCNF φ|² log |encCNF φ|)</code> (here <code>${enc.cnfLen}</code> bits → <code>${enc.cliqueLen}</code> bits).</p>
             <div class="table-scroll"><table class="compact">
               <thead><tr><th>Instance</th><th>Formalized encoding</th><th class="r">Exact bits</th><th>Prefix on tape</th></tr></thead>
               <tbody>
-                <tr><td><code>φ : CNF ℕ</code></td><td><code>encCNF = encList (encList (encPair encNat encBool))</code></td><td class="r num"><b>${enc.cnfLen}</b></td><td class="mono small">${esc(cnfPreview)}</td></tr>
+                <tr><td><code>φ : CNF ℕ</code></td><td><code>encCNF = encList (encList (encProd encNat encBool))</code></td><td class="r num"><b>${enc.cnfLen}</b></td><td class="mono small">${esc(cnfPreview)}</td></tr>
                 <tr><td><code>toIndependentSet φ</code></td><td><code>encIndependentSetInstance</code> (framed <code>encGraph</code> ++ <code>encNat k</code>)</td><td class="r num"><b>${enc.indepLen}</b></td><td class="small muted">${red.n} vertices, ${red.indepInst.graph.edges.length} directed conflict pairs, k = ${red.k}</td></tr>
                 <tr><td><code>independentSetToClique …</code></td><td><code>encCliqueInstance</code> (framed <code>encGraph</code> ++ <code>encNat k</code>)</td><td class="r num"><b>${enc.cliqueLen}</b></td><td class="small muted">${red.n} vertices, ${red.cliqueInst.graph.edges.length} directed compatibility pairs, k = ${red.k}</td></tr>
                 <tr><td><code>toVertexCover …</code></td><td><code>encVertexCoverInstance</code> (framed <code>encGraph</code> ++ <code>encNat (|V|−k)</code>)</td><td class="r num"><b>${enc.vcLen}</b></td><td class="small muted">same conflict graph <code>G_IS</code>, target = ${red.vcTarget} (encoded as <code>[${bitsToString(encNat(red.vcTarget))}]</code>)</td></tr>
               </tbody>
             </table></div>
             <div class="controls" style="margin-top:12px;margin-bottom:6px">
-              <span class="small"><b>Atom framing probe</b> (guide example <code>encPair encNat encBool (n, b)</code>):</span>
+              <span class="small"><b>Atom framing probe</b> (guide example <code>encProd encNat encBool (n, b)</code>):</span>
               <label class="small">n = <input id="red-insp-n" class="num-input mono" type="number" min="0" max="1023" value="${state.inspNat}"></label>
               <button class="chip mono" type="button" id="red-insp-b">b = ${state.inspBool ? "true" : "false"}</button>
               <span class="small muted mono">${esc(pairDemo.lengthFormula)}</span>

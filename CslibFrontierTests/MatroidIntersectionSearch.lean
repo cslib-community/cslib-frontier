@@ -6,7 +6,8 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Search
+import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TracebackPath
+import CslibFrontier.Algorithms.Lean.MaxFlow.LevelGraph
 
 /-!
 # Dense exchange-graph search
@@ -42,5 +43,22 @@ example : let T := { table with arcs₁ := [] }
 /-- One vertex accepted by both tests gives a path of two virtual edges. -/
 example : let T : ExchTables (Fin 1) := ⟨[0], [0], [], []⟩
     (searchNetwork T).cap 0 2 = 1 ∧ (searchNetwork T).cap 2 1 = 1 := by decide
+
+private def tied : ExchTables (Fin 2) := ⟨[0, 1], [0, 1], [], []⟩
+
+private def predMem (a : ℕ) : ℕ := if a = 8 then 77 else if a = 9 then 3 else 0
+
+/-- Either candidate is a one-vertex shortest walk. The physical predecessor of the sink at
+address nine is the second candidate, and the pure search chooses the first. The source
+predecessor at address eight holds an arbitrary word. -/
+example : ∃ p, Cslib.Reachability.IsShortestSrcTgtWalk (List.finRange 2) tied.arc tied.src
+    tied.tgt p ∧ exchSearch (List.finRange 2) tied ≠ .inl p := by
+  obtain ⟨p, hp, -, hc⟩ := exists_shortestWalk_of_predecessors tied predMem 8
+    (by rw [← Network.Flow.bfsDist_eq_resDist]; decide)
+    (by simp only [← Network.Flow.bfsDist_eq_resDist]; decide)
+  refine ⟨p, hp, fun he => ?_⟩
+  have hp₀ : exchSearch (List.finRange 2) tied = .inl [0] := by decide
+  obtain rfl : p = [0] := Sum.inl.inj (he.symm.trans hp₀)
+  exact (by decide : ¬[1, 2, 0].IsChain (fun a b => predMem (8 + a) = b)) hc
 
 end CslibFrontierTests.MatroidIntersectionSearch

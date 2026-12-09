@@ -32,10 +32,9 @@ exhibited reduction machines in explicit hardness games.
 
 The simulator and the reductions are parameters, not existentials. Budgets do not measure
 computation, so an existential reduction could break its game by exhaustive search, and an
-existential simulator could do the same inside a reduction applied to it. A reduction named in the
-statement can be inspected: a distinguisher it builds costs the environment's calls, each
-multiplied by the reduction's per-activation cost (`QEnvironmentOn.linkWith_polyBounded`), under
-any later cost model.
+existential simulator could do the same inside a reduction applied to it. The linked distinguisher has an explicit call bound
+(`QEnvironmentOn.linkWith_polyBounded`). Its running time also depends on the implementations
+of the environment and reduction.
 
 An asymptotic layer, which would discharge the `QGame.adv` terms against quantum polynomial-time
 distinguishers, is future work. It needs a cost model on device operations, such as a gate set.
@@ -266,12 +265,10 @@ linked with `red A j` against `Gs j`. The lending types are finite, as in `QEmul
 The simulator and the reductions are parameters, not existentials. Budgets count calls, and one
 arbitrary unitary is one call, so they do not measure computation. A reduction chosen by `∃` could
 therefore break its game by exhaustive search, which would make the notion vacuous, and a simulator
-chosen by `∃` could do the same inside a reduction applied to it (as in `QEmulatesUpTo.trans`). A
-reduction named in the statement is meaningful by inspection: a distinguisher it builds costs the
-environment's calls, each multiplied by the reduction's own cost
-(`QEnvironmentOn.linkWith_polyBounded`), under any later cost model. An asymptotic layer, which
-would discharge the `QGame.adv` terms against quantum polynomial-time distinguishers, is future
-work; it needs a cost model on device operations, such as a gate set.
+chosen by `∃` could do the same inside a reduction applied to it (as in `QEmulatesUpTo.trans`). The linked
+distinguisher satisfies the call bound of `QEnvironmentOn.linkWith_polyBounded`. Discharging the
+game advantages against quantum polynomial-time distinguishers also requires a computational cost
+model for the implementations.
 
 *Source.* None: there is no source for this definition in `references.bib`. It is the concrete
 security pattern of game-based proofs, a bound by the advantages of explicit reductions in explicit

@@ -42,20 +42,6 @@ namespace Cslib.Probability.IsKWiseIndependentHash
 open Finset Fintype
 open scoped BigOperators
 
-private theorem expect_eq_expect_fiber {Seed X Y : Type*} [Fintype Seed] [Fintype Y]
-    [DecidableEq Y] [Nonempty Y] {h : Seed → X → Y} {k : ℕ}
-    (hh : IsKWiseIndependentHash (k + 1) h) (x : X) (f : Seed → ℝ) :
-    (𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val := by
-  classical
-  have := hh.nonempty
-  simp only [Fintype.expect_eq_sum_div_card]
-  rw [← (Equiv.sigmaFiberEquiv (fun s => h s x)).sum_comp f, Fintype.sum_sigma,
-    Finset.sum_div]
-  conv_rhs => rw [Finset.sum_div]
-  refine sum_congr rfl fun a _ => ?_
-  simp only [Equiv.sigmaFiberEquiv_apply, div_div]
-  rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
-
 private theorem dens_no_smaller {Seed I : Type*} [Fintype Seed] [Fintype I] {q : ℕ}
     {h : Seed → I → Fin q} (hh : IsKWiseIndependentHash 4 h) (a : Fin q)
     (hμ : 1 ≤ (Fintype.card I : ℝ) * ((a.val : ℝ) / q)) :

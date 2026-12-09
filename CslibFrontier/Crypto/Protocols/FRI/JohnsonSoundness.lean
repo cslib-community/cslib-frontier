@@ -17,12 +17,12 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
-# Unconditional Unique-Decoding and Johnson-Bound Smooth & Binary FRI, IOP, and BCS-FRI Soundness
+# Unconditional Unique-Decoding and Johnson-Bound Smooth FRI, IOP, and BCS-FRI Soundness
 
 This module discharges the per-round and uniform degree-`(l⁽ⁱ⁾ - 1)` curve proximity-gap hypotheses
 of `CslibFrontier.Crypto.Protocols.FRI.Soundness` unconditionally for the single-word
 (`OracleTable d F`) smooth `2 ^ stepLog i`-to-1 FRI IOP `Cslib.Crypto.Protocols.FRI.friSmoothIOP`
-(and its binary 2-to-1 specialization `Cslib.Crypto.Protocols.FRI.friIOP`) in both the
+(including binary 2-to-1 schedules via `FRISmoothParams.binary`) in both the
 unique-decoding regime and the Johnson-bound regime, combining
 `Cslib.Code.exists_correlatedAgreement_curve_unique`
 ([BenSassonCarmonIshaiKoppartySaraf2020, Theorems 1.5 and 6.1]) and
@@ -45,54 +45,47 @@ random-oracle soundness provider
   FRI establishing correlated agreement of the initial functions; BCS random-oracle soundness bounds
   are separate compositions.
 * Folding in `friSmoothIOP` supports an arbitrary smooth schedule `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2` per
-  round (specializing to binary `l⁽ⁱ⁾ = 2` via `FRIParams.toSmooth`). Across the `m` folding rounds,
-  the curve degree `l⁽ⁱ⁾ - 1` multiplies the target domain size `domainSize (i + 1)`, so
+  round (specializing to binary `l⁽ⁱ⁾ = 2` via `FRISmoothParams.binary`). Across the `m` folding
+  rounds, the curve degree `l⁽ⁱ⁾ - 1` multiplies the target domain size `domainSize (i + 1)`, so
   `∑ i, (l⁽ⁱ⁾ - 1) * domainSize (i + 1) = 2 ^ d - 2 ^ (d - totalLog)` telescopes exactly
   (`FRISmoothParams.sum_arity_sub_one_mul_domainSize`), keeping both the unique-decoding commit
   error `(1 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)` and the Siegel-interpolation Johnson commit error
   `friSmoothJohnsonCommitError` independent of `m` and the per-round arities `l⁽ⁱ⁾` (mirroring the
   telescoping on printed p. 43 of [BenSassonCarmonIshaiKoppartySaraf2020]).
 * In the Johnson regime, `friSmoothJohnsonRoundBound`, `friSmoothJohnsonCommitBound`,
-  `friSmoothJohnsonEtaCommitBound`, `friSmoothJohnsonCommitError`, and their binary counterparts use
+  `friSmoothJohnsonEtaCommitBound`, and `friSmoothJohnsonCommitError` use
   this library's original explicit Siegel-interpolation constants for all `mJ ≥ 1`
   (`1800 * (mJ + 1) ^ 6 * …` and `115200 * … / η ^ 6` using `η` directly rather than
   `min(η, √ρ / 20)` in eq. 1.3), which are not uniformly smaller at small `mJ` than the constants
   displayed in JACM Lemma 8.2 / Theorem 8.3. Exact correspondence with JACM Theorem 8.3's displayed
   error expression remains open on `#5968`.
-* All binary `FRIParams` soundness theorems are proved as short corollaries of the smooth theorems
-  via `FRIParams.toSmooth` with zero duplicated proofs.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.FRI.friSmoothUniqueCommitError` &
-  `Cslib.Crypto.Protocols.FRI.friUniqueCommitError`: closed-form telescoping unique-decoding
-  commit-phase error `(1 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)` (and binary `(1 - 1 / 2 ^ m)`).
+* `Cslib.Crypto.Protocols.FRI.friSmoothUniqueCommitError`: closed-form telescoping unique-decoding
+  commit-phase error `(1 - 1 / 2 ^ totalLog) * (2 ^ d / |F|)`.
 * `Cslib.Crypto.Protocols.FRI.friSmoothJohnsonRoundBound`,
   `Cslib.Crypto.Protocols.FRI.friSmoothJohnsonCommitBound`,
   `Cslib.Crypto.Protocols.FRI.friSmoothJohnsonEtaCommitBound`, &
   `Cslib.Crypto.Protocols.FRI.friSmoothJohnsonCommitError`: smooth per-round, uniform round-0,
-  uniform `η`-gap, and closed-form telescoping Siegel-interpolation Johnson commit budgets/errors
-  (with binary counterparts `friJohnsonRoundBound`, `friJohnsonCommitBound`,
-  `friJohnsonEtaCommitBound`, `friJohnsonCommitError`).
+  uniform `η`-gap, and closed-form telescoping Siegel-interpolation Johnson commit budgets/errors.
 
 ## Main results
 
-### Smooth & binary unique-decoding regime (`2 * e + params.dim 0 ≤ 2 ^ params.d`)
+### Unique-decoding regime (`2 * e + params.dim 0 ≤ 2 ^ params.d`)
 * `Cslib.Crypto.Protocols.FRI.weightedCurveGapPerRound_of_unique` &
-  `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_unique` (binary:
-  `weightedLineGapPerRound_of_unique`, `weightedLineGapBound_of_unique`).
+  `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_unique`.
 * `Cslib.Crypto.Protocols.FRI.friSmoothCommitGame_le_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothIOP_interactiveGame_le_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothIOP_rbrSound_of_unique`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_unique`, &
-  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique` (and binary counterparts).
+  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_unique`.
 
-### Smooth & binary Johnson-bound regime (`δ ≤ 1 - √ρ - √ρ / (2 * mJ)` and discrete bounds)
+### Johnson-bound regime (`δ ≤ 1 - √ρ - √ρ / (2 * mJ)` and discrete bounds)
 * `Cslib.Crypto.Protocols.FRI.weightedCurveGapPerRound_of_johnson_discrete`,
   `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_johnson_discrete`,
   `Cslib.Crypto.Protocols.FRI.friSmoothCommitGame_le_of_johnson_discrete`, &
-  `Cslib.Crypto.Protocols.FRI.friSmoothIOP_interactiveGame_le_of_johnson_discrete` (and binary
-  counterparts).
+  `Cslib.Crypto.Protocols.FRI.friSmoothIOP_interactiveGame_le_of_johnson_discrete`.
 * `Cslib.Crypto.Protocols.FRI.weightedCurveGapPerRound_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.weightedCurveGapBound_of_johnson_eta`,
@@ -100,7 +93,7 @@ random-oracle soundness provider
   `Cslib.Crypto.Protocols.FRI.friSmoothIOP_interactiveGame_le_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friSmoothIOP_rbrSound_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_johnson`, &
-  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson` (and binary counterparts).
+  `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson`.
 
 ## References
 
@@ -158,20 +151,6 @@ private theorem sum_fin_arity_sub_one_succ {α : Type*} {a : ℕ} (ha : 1 ≤ a)
     (∑ r : Fin ((a - 1) + 1), z ^ r.val • u (finCongr (Nat.sub_add_cancel ha) r)) =
       ∑ r : Fin a, z ^ r.val • u r :=
   Equiv.sum_comp (finCongr (Nat.sub_add_cancel ha)) fun r : Fin a => z ^ r.val • u r
-
-private theorem toSmooth_first_sub_eq_of_pos (params : FRIParams F) (hd : 0 < params.d) :
-    2 ^ params.d - 2 ^ (params.d - params.toSmooth.firstStepLog) = 2 ^ (params.d - 1) := by
-  have hsplit : 2 * 2 ^ (params.d - 1) = 2 ^ params.d := by
-    rw [← pow_succ', Nat.sub_add_cancel hd]
-  rw [params.toSmooth_firstStepLog]; omega
-
-/-- At `params.toSmooth`, twice the round-`0` smooth folding drop
-`2 ^ d - 2 ^ (d - firstStepLog)` is bounded by `2 ^ d`. -/
-theorem two_mul_toSmooth_first_sub_le (params : FRIParams F) :
-    2 * (2 ^ params.d - 2 ^ (params.d - params.toSmooth.firstStepLog)) ≤ 2 ^ params.d := by
-  rcases Nat.eq_zero_or_pos params.d with hd | hd
-  · simp [hd]
-  · rw [toSmooth_first_sub_eq_of_pos params hd, ← pow_succ', Nat.sub_add_cancel hd]
 
 end Helpers
 
@@ -786,476 +765,5 @@ theorem friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson [Fintype F
     (weightedCurveGapBound_of_johnson params hmJ he) hdec σ hMT hFS hops
 
 end SmoothJohnsonBound
-
-/-! ### Binary 2-to-1 Unique-Decoding FRI, Summed IOP, & BCS-FRI Corollaries -/
-
-section UniqueDecoding
-
-variable {F : Type} [Field F]
-
-/-- **Unconditional shrinking per-round unique-decoding `WeightedLineGapPerRound`** across all `m`
-single-word binary FRI folding rounds (corollary of `weightedCurveGapPerRound_of_unique`). -/
-theorem weightedLineGapPerRound_of_unique [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d) :
-    WeightedLineGapPerRound params (2 ^ params.d - e - 1)
-      (fun i => 2 ^ (params.d - (i.val + 1))) := by
-  rw [weightedLineGapPerRound_iff_weightedCurveGapPerRound]
-  refine (weightedCurveGapPerRound_of_unique params.toSmooth
-    (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq)).mono fun i => ?_
-  simp only [params.toSmooth_arity i, Nat.reduceSub, one_mul, params.toSmooth_domainSize i.isLt,
-    FRIParams.domainSize, le_rfl]
-
-/-- **Unconditional uniform unique-decoding `WeightedLineGapBound`** for all `m` single-word FRI
-folding rounds (`B_commit = 2 ^ (d - 1)`), obtained as a monotonicity corollary of
-`weightedLineGapPerRound_of_unique`. -/
-theorem weightedLineGapBound_of_unique [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d) :
-    WeightedLineGapBound params (2 ^ params.d - e - 1) (2 ^ (params.d - 1)) :=
-  (weightedLineGapPerRound_of_unique params huniq).mono fun _ =>
-    Nat.pow_le_pow_right zero_lt_two (Nat.sub_le_sub_left (Nat.succ_pos _) _)
-
-/-- Closed-form geometric commit-phase error `(1 - 1 / 2 ^ m) * (2 ^ d / |F|)` across all `m`
-single-word 2-to-1 FRI folding rounds in the unique-decoding regime (`< 2 ^ d / |F|`
-independently of `m`). -/
-@[expose] noncomputable def friUniqueCommitError [Fintype F] (params : FRIParams F) : ℝ :=
-  (1 - (1 : ℝ) / (2 : ℝ) ^ params.m) * ((2 ^ params.d : ℝ) / (Fintype.card F : ℝ))
-
-/-- Exact geometric sum of per-round unique-decoding folding escape budgets in `ℝ≥0∞` (corollary of
-`sum_friSmoothUniqueRoundEscape_eq`). -/
-theorem sum_friUniqueRoundEscape_eq [Fintype F] (params : FRIParams F) :
-    (∑ i : Fin params.m,
-      ((2 ^ (params.d - (i.val + 1)) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) =
-    ENNReal.ofReal (friUniqueCommitError params) := by
-  simpa only [params.toSmooth_arity, Nat.reduceSub, one_mul, friSmoothUniqueCommitError,
-    friUniqueCommitError, params.toSmooth_totalLog, params.toSmooth_domainSize (Fin.is_lt _),
-    FRIParams.domainSize] using sum_friSmoothUniqueRoundEscape_eq params.toSmooth
-
-/-- **Unconditional summed commit-phase soundness of single-word `friIOP` in the unique-decoding
-regime** (corollary of `friSmoothCommitGame_le_of_unique`). -/
-theorem friCommitGame_le_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    friCommitGame params (2 ^ params.d - e - 1) stmt P true ≤
-      ((2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-  rw [friCommitGame_eq_friSmoothCommitGame]
-  simpa only [params.toSmooth_totalLog] using friSmoothCommitGame_le_of_unique params.toSmooth
-    (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq)
-    (by rwa [params.toSmooth_proximityLang]) P
-
-/-- **Unconditional summed interactive soundness of single-word `friIOP` in the unique-decoding
-regime** (corollary of `friSmoothIOP_interactiveGame_le_of_unique`). -/
-theorem friIOP_interactiveGame_le_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    iopInteractiveGame (friIOP params) stmt P true ≤
-      ((2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
-        (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q := by
-  rw [friIOP_eq_friSmoothIOP]
-  simpa only [params.toSmooth_totalLog] using friSmoothIOP_interactiveGame_le_of_unique
-    params.toSmooth (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using huniq)
-    (by rwa [params.toSmooth_proximityLang]) P
-
-/-- **Unconditional round-by-round soundness of single-word `friIOP` in the unique-decoding regime**
-([BenSassonBentovHoreshRiabzev2018]; [BenSassonCarmonIshaiKoppartySaraf2020, Theorem 4.1]). -/
-theorem friIOP_rbrSound_of_unique [Fintype F] [DecidableEq F] (params : FRIParams F)
-    {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d) :
-    IOPRoundByRoundSoundness (friIOP params) (params.proximityLang e)
-      (friDoomed params (2 ^ params.d - e - 1))
-      (friGoodStep params (2 ^ params.d - e - 1)) ∧
-    ∀ stmt ∉ params.proximityLang e, ∀ pref π,
-      friDoomed params (2 ^ params.d - e - 1) stmt pref →
-      (PMF.uniformOfFintype (FRIChal F params.d params.q)).toOuterMeasure
-        {c | ¬ friGoodStep params (2 ^ params.d - e - 1) stmt pref π c} ≤
-      friRBRError params e (2 ^ (params.d - 1)) :=
-  ⟨friIOP_rbrSound params e,
-    friRBREscape_of_weightedLineGap params (weightedLineGapBound_of_unique params huniq)⟩
-
-/-- **Unconditional adaptive BCS-FRI ROM soundness in the unique-decoding regime**
-([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]), composing `weightedLineGapBound_of_unique`
-(`B_commit = 2 ^ (d - 1)`) with `friBCS_romSoundness_bound_of_weightedLineGap`. -/
-theorem friBCS_romSoundness_bound_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
-      (OracleTable params.d F × BCSProof (params.m + 1) F)}
-    {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params) encSym (params.proximityLang e) P) Q_MT) :
-    bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ true ≤
-      ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-          (friRBRError params e (2 ^ (params.d - 1)) +
-            ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIChal F params.d params.q))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 1) * (t_FS + (params.m + 1)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBCS_romSoundness_bound_of_weightedLineGap params
-    (weightedLineGapBound_of_unique params huniq) hdec σ hFS hMT
-
-/-- **Unconditional adaptive BCS-FRI ROM soundness with separate prover/verifier Merkle budgets in
-the unique-decoding regime** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
-theorem friBCS_romSoundness_bound_of_prover_verifier_of_unique [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
-      (OracleTable params.d F × BCSProof (params.m + 1) F)}
-    {t_MT t_FS L_path : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
-    bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ true ≤
-      ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-          (friRBRError params e (2 ^ (params.d - 1)) +
-            ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIChal F params.d params.q))) +
-        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
-              (params.m + 1) * (t_FS + (params.m + 1)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineGap params
-    (weightedLineGapBound_of_unique params huniq) hdec σ hMT hFS hops
-
-end UniqueDecoding
-
-/-! ### Binary 2-to-1 Johnson-Bound FRI, Summed IOP, & BCS-FRI Corollaries -/
-
-section JohnsonBound
-
-variable {F : Type} [Field F]
-
-/-- Per-round geometric Siegel-interpolation bad-scalar bound for single-word 2-to-1 FRI in the
-Johnson regime with multiplicity slack `mJ` at folding round `i : Fin params.m`:
-`(1800 * (mJ + 1) ^ 6 * 2 ^ (params.d - (i.val + 1)) * (2 ^ params.d) ^ 2) / params.dim 0`. -/
-abbrev friJohnsonRoundBound (params : FRIParams F) (mJ : ℕ) (i : Fin params.m) : ℕ :=
-  (1800 * (mJ + 1) ^ 6 * 2 ^ (params.d - (i.val + 1)) * (2 ^ params.d) ^ 2) / params.dim 0
-
-/-- Conservative uniform per-round commit-phase exceptional-scalar bound for single-word FRI in the
-Johnson regime with multiplicity slack `mJ`:
-`(900 * (mJ + 1) ^ 6 * (2 ^ params.d) ^ 3) / params.dim 0`. -/
-abbrev friJohnsonCommitBound (params : FRIParams F) (mJ : ℕ) : ℕ :=
-  (900 * (mJ + 1) ^ 6 * (2 ^ params.d) ^ 3) / params.dim 0
-
-private theorem friJohnsonRoundBound_eq_smooth (params : FRIParams F) (mJ : ℕ) (i : Fin params.m) :
-    friJohnsonRoundBound params mJ i = friSmoothJohnsonRoundBound params.toSmooth mJ i := by
-  simp only [friJohnsonRoundBound, friSmoothJohnsonRoundBound, params.toSmooth_arity i,
-    Nat.reduceSub, one_mul, params.toSmooth_domainSize i.isLt, FRIParams.domainSize,
-    params.toSmooth_dim (Nat.zero_le _)]
-
-/-- At `params.toSmooth`, the smooth uniform Johnson commit budget is bounded above by the binary
-`friJohnsonCommitBound`. -/
-theorem friSmoothJohnsonCommitBound_toSmooth_le (params : FRIParams F) (mJ : ℕ) :
-    friSmoothJohnsonCommitBound params.toSmooth mJ ≤ friJohnsonCommitBound params mJ := by
-  rw [friSmoothJohnsonCommitBound, friJohnsonCommitBound, params.toSmooth_dim (Nat.zero_le _)]
-  exact Nat.div_le_div_right <| by
-    nlinarith [two_mul_toSmooth_first_sub_le params, ((mJ + 1) ^ 6 * (2 ^ params.d) ^ 2).zero_le]
-
-/-- At round `0`, `friJohnsonRoundBound` coincides exactly with `friJohnsonCommitBound`. -/
-theorem friJohnsonRoundBound_zero (params : FRIParams F) (mJ : ℕ) (hm : 0 < params.m) :
-    friJohnsonRoundBound params mJ ⟨0, hm⟩ = friJohnsonCommitBound params mJ := by
-  rw [friJohnsonRoundBound_eq_smooth, friSmoothJohnsonRoundBound_zero params.toSmooth mJ hm,
-    friSmoothJohnsonCommitBound, friJohnsonCommitBound, params.toSmooth_dim (Nat.zero_le _),
-    toSmooth_first_sub_eq_of_pos params (lt_of_lt_of_le hm params.hm)]
-  have h0 : 2 * 2 ^ (params.d - 1) = 2 ^ params.d := by
-    rw [← pow_succ', Nat.sub_add_cancel (lt_of_lt_of_le hm params.hm)]
-  exact congrArg (· / params.dim 0)
-    (by linear_combination 900 * (mJ + 1) ^ 6 * (2 ^ params.d) ^ 2 * h0)
-
-/-- Every folding round's geometric budget `friJohnsonRoundBound params mJ i` is bounded by the
-round-0 uniform budget `friJohnsonCommitBound params mJ`. -/
-theorem friJohnsonRoundBound_le_commitBound (params : FRIParams F) (mJ : ℕ) (i : Fin params.m) :
-    friJohnsonRoundBound params mJ i ≤ friJohnsonCommitBound params mJ := by
-  rw [friJohnsonRoundBound_eq_smooth]
-  exact (friSmoothJohnsonRoundBound_le_commitBound params.toSmooth mJ i).trans
-    (friSmoothJohnsonCommitBound_toSmooth_le params mJ)
-
-/-- Geometric telescoping upper bound on the integer sum of `friJohnsonRoundBound` across all `m`
-folding rounds (corollary of `sum_friSmoothJohnsonRoundBound_le`). -/
-theorem sum_friJohnsonRoundBound_le (params : FRIParams F) (mJ : ℕ) :
-    (∑ i : Fin params.m, friJohnsonRoundBound params mJ i) ≤
-      (1800 * (mJ + 1) ^ 6 * (2 ^ params.d - 2 ^ (params.d - params.m)) * (2 ^ params.d) ^ 2) /
-        params.dim 0 := by
-  simpa only [← friJohnsonRoundBound_eq_smooth, params.toSmooth_totalLog,
-    params.toSmooth_dim (Nat.zero_le _)] using sum_friSmoothJohnsonRoundBound_le params.toSmooth mJ
-
-/-- Closed-form geometric Siegel commit-phase error across all `m` single-word 2-to-1 FRI folding
-rounds in the Johnson regime (`(1 - 1 / 2 ^ m) * 1800 * (mJ + 1) ^ 6 * (2 ^ d) ^ 2 / (ρ * |F|)`).
--/
-@[expose] noncomputable def friJohnsonCommitError [Fintype F]
-    (params : FRIParams F) (mJ : ℕ) : ℝ :=
-  (1 - (1 : ℝ) / (2 : ℝ) ^ params.m) *
-    (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-      (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ)))
-
-/-- Geometric sum of per-round Johnson escape probabilities bounded by `friJohnsonCommitError`
-(corollary of `sum_friSmoothJohnsonRoundEscape_le`). -/
-theorem sum_friJohnsonRoundEscape_le [Fintype F] (params : FRIParams F) (mJ : ℕ) :
-    (∑ i : Fin params.m,
-      (friJohnsonRoundBound params mJ i : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) ≤
-    ENNReal.ofReal (friJohnsonCommitError params mJ) := by
-  simpa only [← friJohnsonRoundBound_eq_smooth, friSmoothJohnsonCommitError, friJohnsonCommitError,
-    params.toSmooth_totalLog, params.toSmooth_dim (Nat.zero_le _)] using
-    sum_friSmoothJohnsonRoundEscape_le params.toSmooth mJ
-
-/-- **Explicit-parameter Guruswami–Sudan per-round `WeightedLineGapPerRound`** across all `m`
-single-word binary FRI folding rounds (corollary of `weightedCurveGapPerRound_of_johnson_discrete`).
--/
-theorem weightedLineGapPerRound_of_johnson_discrete [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (he : e < 2 ^ params.d)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))) :
-    WeightedLineGapPerRound params (2 ^ params.d - e - 1)
-      (fun i => ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-        (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d)) := by
-  rw [weightedLineGapPerRound_iff_weightedCurveGapPerRound]
-  have hdom (i : Fin params.m) : params.toSmooth.domainSize (i.val + 1) =
-      2 ^ (params.d - (i.val + 1)) := params.toSmooth_domainSize i.isLt
-  refine (weightedCurveGapPerRound_of_johnson_discrete params.toSmooth he mRound DRound hm
-    (fun i => by simpa only [params.toSmooth_dim i.isLt, hdom i,
-      params.toSmooth_cumLog i.isLt] using hk_le i)
-    (fun i => by simpa only [hdom i, params.toSmooth_dim i.isLt] using hinterp i)
-    (fun i => by simpa only [hdom i, params.toSmooth_cumLog i.isLt] using hroot i)).mono
-    fun i => by simp only [hdom i, params.toSmooth_dim i.isLt, params.toSmooth_arity i,
-      Nat.reduceSub, le_rfl]
-
-/-- **Explicit-parameter Guruswami–Sudan uniform `WeightedLineGapBound`** for all `m` single-word
-FRI folding rounds, derived as a monotonicity corollary of
-`weightedLineGapPerRound_of_johnson_discrete`. -/
-theorem weightedLineGapBound_of_johnson_discrete [DecidableEq F]
-    (params : FRIParams F) {e B_commit : ℕ} (he : e < 2 ^ params.d)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    (hbound : ∀ i : Fin params.m,
-      ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-        (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) ≤ B_commit) :
-    WeightedLineGapBound params (2 ^ params.d - e - 1) B_commit :=
-  (weightedLineGapPerRound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot).mono
-    hbound
-
-/-- **Explicit-parameter Guruswami–Sudan step toward summed commit-phase soundness of single-word
-`friIOP`**. -/
-theorem friCommitGame_le_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (he : e < 2 ^ params.d)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    friCommitGame params (2 ^ params.d - e - 1) stmt P true ≤
-      ((∑ i : Fin params.m,
-        ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-          (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) : ℕ) : ℝ≥0∞) /
-        (Fintype.card F : ℝ≥0∞) := by
-  exact (friCommitGame_le_of_weightedLineGapPerRound params
-    (weightedLineGapPerRound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot)
-    hfar P).trans_eq (sum_natCast_div_ennreal Finset.univ _ _)
-
-/-- **Explicit-parameter Guruswami–Sudan step toward summed interactive soundness of single-word
-`friIOP`**. -/
-theorem friIOP_interactiveGame_le_of_johnson_discrete [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} (he : e < 2 ^ params.d)
-    (mRound DRound : Fin params.m → ℕ)
-    (hm : ∀ i : Fin params.m, 1 ≤ mRound i)
-    (hk_le : ∀ i : Fin params.m,
-      params.dim (i.val + 1) ≤ 2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1))
-    (hinterp : ∀ i : Fin params.m,
-      2 ^ (params.d - (i.val + 1)) * (mRound i * (mRound i + 1) / 2) <
-        #(Sudan.monomials (params.dim (i.val + 1) - 1) (DRound i)))
-    (hroot : ∀ i : Fin params.m,
-      DRound i < mRound i * (2 ^ (params.d - (i.val + 1)) - e / 2 ^ (i.val + 1)))
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    iopInteractiveGame (friIOP params) stmt P true ≤
-      ((∑ i : Fin params.m,
-          ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
-            (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) : ℕ) : ℝ≥0∞) /
-          (Fintype.card F : ℝ≥0∞) +
-        (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q := by
-  refine (friIOP_interactiveGame_le_of_weightedLineGapPerRound params
-    (weightedLineGapPerRound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot)
-    hfar P).trans_eq ?_
-  rw [friSumError, friSmoothSumError, sum_natCast_div_ennreal]
-
-/-- **Original explicit-constant per-round Johnson-bound `WeightedLineGapPerRound`** across all `m`
-single-word binary FRI folding rounds up to `δ ≤ 1 - √ρ - √ρ / (2 * mJ)` (corollary of
-`weightedCurveGapPerRound_of_johnson`). -/
-theorem weightedLineGapPerRound_of_johnson [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
-    WeightedLineGapPerRound params (2 ^ params.d - e - 1) (friJohnsonRoundBound params mJ) := by
-  rw [weightedLineGapPerRound_iff_weightedCurveGapPerRound]
-  refine (weightedCurveGapPerRound_of_johnson params.toSmooth hmJ
-    (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using he)).mono fun i =>
-      (friJohnsonRoundBound_eq_smooth params mJ i).ge
-
-/-- **Original explicit-constant uniform Johnson-bound `WeightedLineGapBound`** for all `m`
-single-word FRI folding rounds up to `δ ≤ 1 - √ρ - √ρ / (2 * mJ)` (`friJohnsonCommitBound params
-mJ`), obtained as a monotonicity corollary of `weightedLineGapPerRound_of_johnson` and
-`friJohnsonRoundBound_le_commitBound`. -/
-theorem weightedLineGapBound_of_johnson [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
-    WeightedLineGapBound params (2 ^ params.d - e - 1) (friJohnsonCommitBound params mJ) :=
-  (weightedLineGapPerRound_of_johnson params hmJ he).mono (friJohnsonRoundBound_le_commitBound _ _)
-
-/-- Conservative uniform per-round commit-phase exceptional-scalar budget for 2-to-1 FRI in the
-`η`-gap Johnson regime (`(e : ℝ) / 2 ^ d ≤ 1 - √ρ - η`, `0 < η`):
-`⌊57600 * (2 ^ d) ^ 3 / (dim 0 * η ^ 6)⌋₊` (using this library's original explicit Siegel constant
-`900 * 64 = 57600` and `η` directly rather than `min(η, √ρ / 20)` in Eq. (1.3)). -/
-@[expose] noncomputable def friJohnsonEtaCommitBound (params : FRIParams F) (η : ℝ) : ℕ :=
-  ⌊57600 * ((2 ^ params.d : ℝ) ^ 3) / ((params.dim 0 : ℝ) * (η ^ 6))⌋₊
-
-/-- **Original explicit-constant `η`-gap uniform `WeightedLineGapBound`** across all `m` binary FRI
-folding rounds up to `(e : ℝ) / 2 ^ d ≤ 1 - √ρ - η` (`0 < η`), corollary of
-`weightedCurveGapBound_of_johnson_eta`. -/
-theorem weightedLineGapBound_of_johnson_eta [DecidableEq F]
-    (params : FRIParams F) {e : ℕ} {η : ℝ} (hη : 0 < η)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η) :
-    WeightedLineGapBound params (2 ^ params.d - e - 1)
-      (friJohnsonEtaCommitBound params η) := by
-  rw [WeightedLineGapBound, weightedLineGapPerRound_iff_weightedCurveGapPerRound]
-  refine (weightedCurveGapBound_of_johnson_eta params.toSmooth hη
-    (by simpa only [params.toSmooth_dim (Nat.zero_le _)] using he)).mono fun _ =>
-      Nat.floor_mono ?_
-  rw [params.toSmooth_dim (Nat.zero_le _)]
-  have h1R : 2 * ((2 ^ params.d - 2 ^ (params.d - params.toSmooth.firstStepLog) : ℕ) : ℝ) ≤
-      (2 ^ params.d : ℝ) := mod_cast two_mul_toSmooth_first_sub_le params
-  refine div_le_div_of_nonneg_right ?_ (by positivity)
-  nlinarith [sq_nonneg ((2 : ℝ) ^ params.d)]
-
-/-- **Original explicit-constant Johnson summed commit-phase soundness of single-word `friIOP`**
-(using `friJohnsonCommitError params mJ`, bounded independently of `m`). -/
-theorem friCommitGame_le_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ)))
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    friCommitGame params (2 ^ params.d - e - 1) stmt P true ≤
-      ENNReal.ofReal (friJohnsonCommitError params mJ) :=
-  (friCommitGame_le_of_weightedLineGapPerRound params
-    (weightedLineGapPerRound_of_johnson params hmJ he) hfar P).trans
-    (sum_friJohnsonRoundEscape_le params mJ)
-
-/-- **Original explicit-constant Johnson summed interactive soundness of single-word `friIOP`**
-(using `friJohnsonCommitError params mJ` plus query error `((2 ^ d - e - 1) / 2 ^ d) ^ q`). -/
-theorem friIOP_interactiveGame_le_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ)))
-    {stmt : OracleTable params.d F} (hfar : stmt ∉ params.proximityLang e)
-    (P : InteractiveIOPProver params.d F (FRIChal F params.d params.q)) :
-    iopInteractiveGame (friIOP params) stmt P true ≤
-      ENNReal.ofReal (friJohnsonCommitError params mJ) +
-        (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0∞) / (2 ^ params.d : ℝ≥0∞)) ^ params.q :=
-  (friIOP_interactiveGame_le_of_weightedLineGapPerRound params
-    (weightedLineGapPerRound_of_johnson params hmJ he) hfar P).trans
-    (add_le_add (sum_friJohnsonRoundEscape_le params mJ) le_rfl)
-
-/-- **Original explicit-constant Johnson round-by-round soundness of single-word `friIOP`**
-(in the setting of [BenSassonBentovHoreshRiabzev2018] and
-[BenSassonCarmonIshaiKoppartySaraf2020, Theorems 1.4, 5.1, and 7.2]). -/
-theorem friIOP_rbrSound_of_johnson [Fintype F] [DecidableEq F] (params : FRIParams F)
-    {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
-    IOPRoundByRoundSoundness (friIOP params) (params.proximityLang e)
-      (friDoomed params (2 ^ params.d - e - 1))
-      (friGoodStep params (2 ^ params.d - e - 1)) ∧
-    ∀ stmt ∉ params.proximityLang e, ∀ pref π,
-      friDoomed params (2 ^ params.d - e - 1) stmt pref →
-      (PMF.uniformOfFintype (FRIChal F params.d params.q)).toOuterMeasure
-        {c | ¬ friGoodStep params (2 ^ params.d - e - 1) stmt pref π c} ≤
-      friRBRError params e (friJohnsonCommitBound params mJ) :=
-  ⟨friIOP_rbrSound params e,
-    friRBREscape_of_weightedLineGap params (weightedLineGapBound_of_johnson params hmJ he)⟩
-
-/-- **Original explicit-constant Johnson adaptive two-channel BCS-FRI ROM soundness**
-([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]), composing `weightedLineGapBound_of_johnson`
-with `friBCS_romSoundness_bound_of_weightedLineGap`. -/
-theorem friBCS_romSoundness_bound_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ)))
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
-      (OracleTable params.d F × BCSProof (params.m + 1) F)}
-    {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hMT : IsCostBounded bcsMTCost
-      (bcsSoundnessProg (friIOP params) encSym (params.proximityLang e) P) Q_MT) :
-    bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ true ≤
-      ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-          (friRBRError params e (friJohnsonCommitBound params mJ) +
-            ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIChal F params.d params.q))) +
-        (Q_MT : ℝ≥0∞) *
-          (((3 * Q_MT + (params.m + 1) * (t_FS + (params.m + 1)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBCS_romSoundness_bound_of_weightedLineGap params
-    (weightedLineGapBound_of_johnson params hmJ he) hdec σ hFS hMT
-
-/-- **Original explicit-constant Johnson adaptive two-channel BCS-FRI ROM soundness with separate
-prover/verifier Merkle budgets** ([BenSassonChiesaSpooner2016]; [ChiesaYogev2024]). -/
-theorem friBCS_romSoundness_bound_of_prover_verifier_of_johnson [Fintype F] [DecidableEq F]
-    (params : FRIParams F) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
-    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
-      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
-        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ)))
-    {encSym : F → List Bool} {decSym : List Bool → F}
-    (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
-      (OracleTable params.d F × BCSProof (params.m + 1) F)}
-    {t_MT t_FS L_path : ℕ}
-    (hMT : IsCostBounded bcsMTCost P t_MT)
-    (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
-    bcsSoundnessGame (friIOP params) encSym (params.proximityLang e) P σ true ≤
-      ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-          (friRBRError params e (friJohnsonCommitBound params mJ) +
-            ((t_FS + (params.m + 1) : ℕ) : ℝ≥0∞) *
-              ((1 : ℝ≥0∞) / Fintype.card (FRIChal F params.d params.q))) +
-        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
-              (params.m + 1) * (t_FS + (params.m + 1)) : ℕ) : ℝ≥0∞) *
-            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  friBCS_romSoundness_bound_of_prover_verifier_of_weightedLineGap params
-    (weightedLineGapBound_of_johnson params hmJ he) hdec σ hMT hFS hops
-
-end JohnsonBound
 
 end Cslib.Crypto.Protocols.FRI

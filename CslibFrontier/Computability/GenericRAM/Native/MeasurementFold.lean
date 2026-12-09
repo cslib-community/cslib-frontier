@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.Nat.Radix.Measurement
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Int.Basic
 
 /-!
@@ -49,9 +49,9 @@ private theorem radix_polyTime :
 
 /-- Prepare the visit count in binary, charging the unary dimension and binary radius. -/
 theorem count_polyTime : ComputableInPolyTime count (encProd encUnary encNat) encNat := by
-  exact ComputableInPolyTime.binary_pow.comp
-    ((radix_polyTime.comp (ComputableInPolyTime.snd encUnary encNat)).prod
-      (ComputableInPolyTime.fst encUnary encNat))
+  have _ := radix_polyTime
+  exact ComputableInPolyTime.binary_pow.comp' (g := fun p : ℕ × ℕ => (2 * p.2 + 1, p.1))
+    (by polytime)
 
 /-- An actual fixed native count-preparation machine; no unary exponential count is produced. -/
 noncomputable def clock : NativeCertificate count (encProd encUnary encNat) encNat :=
@@ -77,21 +77,20 @@ theorem decoder_polyTime :
       Cslib.Radix.measurementValues c D j)
       (encProd (encProd encUnary encNat) encNat) (encList encIntBin) := by
   let ei := encProd (encProd encUnary encNat) encNat
-  have hp := ComputableInPolyTime.fst (encProd encUnary encNat) encNat
-  have hd := hp.snd'
-  have hj := ComputableInPolyTime.snd (encProd encUnary encNat) encNat
-  have ho := ComputableInPolyTime.fst ei encUnary
-  have hi := ComputableInPolyTime.snd ei encUnary
-  have hbase := (radix_polyTime.comp hd).comp ho
-  have hval := ComputableInPolyTime.radix_digit.comp ((hbase.prod (hj.comp ho)).prod hi)
-  have hshift := ComputableInPolyTime.intBin_subNatNat.comp (hval.prod (hd.comp ho))
-  have hm := ComputableInPolyTime.mapWithInput
-    (f := fun (p : (ℕ × ℕ) × ℕ) (i : ℕ) =>
-      Int.subNatNat (Cslib.Radix.digit (2 * p.1.2 + 1) p.2 i) p.1.2)
-    (ComputableInPolyTime.range.comp hp.fst') hshift
+  have _ := radix_polyTime
+  have _ := ComputableInPolyTime.radix_digit.comp' (encIn := encProd ei encUnary)
+    (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ => ((2 * p.1.1.2 + 1, p.1.2), p.2)) (by polytime)
+  have _ := ComputableInPolyTime.intBin_subNatNat.comp' (encIn := encProd ei encUnary)
+    (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
+      (Cslib.Radix.digit (2 * p.1.1.2 + 1) p.1.2 p.2, p.1.1.2)) (by polytime)
+  have hm : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × ℕ =>
+        (List.range p.1.1).map fun i =>
+          Int.subNatNat (Cslib.Radix.digit (2 * p.1.2 + 1) p.2 i) p.1.2)
+      ei (encList encIntBin) := by polytime
   convert hm using 1
   funext ⟨⟨c, D⟩, j⟩
-  simp only [Cslib.Radix.measurementValues, Int.subNatNat_eq_coe, Function.comp_def]
+  simp only [Cslib.Radix.measurementValues, Int.subNatNat_eq_coe]
 
 /-- The fixed signed-tuple decoder has an actual polynomial native implementation. -/
 noncomputable def decoder :
@@ -235,12 +234,8 @@ theorem prepare_polyTime :
     ComputableInPolyTime (fun ((j, (c, D), acc) : ℕ × ((ℕ × ℕ) × β)) =>
       (((c, D), Cslib.Radix.measurementValues c D j), acc))
       (encStreamState encB) (encCallbackInput encB) := by
-  have hs := ComputableInPolyTime.snd encNat (encProd (encProd encUnary encNat) encB)
-  have hp := (ComputableInPolyTime.fst (encProd encUnary encNat) encB).comp hs
-  have hi := ComputableInPolyTime.fst encNat (encProd (encProd encUnary encNat) encB)
-  exact ((hp.prod (decoder_polyTime.comp (hp.prod hi))).prod
-    ((ComputableInPolyTime.snd (encProd encUnary encNat) encB).comp hs)).of_enc_eq
-    fun ⟨_, ⟨_, _⟩, _⟩ => rfl
+  have _ := decoder_polyTime
+  polytime [encStreamState, encCallbackInput]
 
 /-- The actual captured callback uses the proved direct decoder, retaining both parameters. -/
 noncomputable def visitCertificate {body : ((ℕ × ℕ) × List ℤ) × β → β}

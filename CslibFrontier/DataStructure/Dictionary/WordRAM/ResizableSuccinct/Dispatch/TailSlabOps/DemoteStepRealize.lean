@@ -7,16 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # `RealizesBounded` and `ValidProg` Certificates for `compDemoteStepGenProg`
@@ -25,9 +18,7 @@ Certifies `realizesBounded_compDemoteStep` and `validProg_compDemoteStep` for a 
 step.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -47,6 +38,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private theorem realizesBounded_compDemoteReadGM :
     RealizesBounded .exact compDemoteReadGMProg
@@ -200,15 +193,12 @@ private theorem compDemoteWinAppend_frontier_and_valid
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
       StateTransitionSpec.clientState_pure, hfr2.frontier_eq, hf1]
   · dsimp only [prog, compDemoteWinAppendProg]
-    refine validProg_bind_unit
-      (validProg_winGrowLeftGen ⟨henv.compMetaEnv, hnt_max,
-        by simp only [cpN_mk]; exact hg_last_N⟩) fun s1 hs1 => ?_
-    refine validProg_bind
-      (validProg_compAppendTailGMGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U,
-        henv.le_pow_V, rfl, by rw [hs1, hf1]; exact henv.meta_le_frontier, hb_pos, hb,
-        by rw [hs1]; exact tailBijection_of_gm_eq hgm1 htail,
-        by rw [hs1, hgm1]; exact hr_cap⟩) ?_
-    exact validProg_pure ()
+    valid_prog
+    · exact validProg_winGrowLeftGen
+        ⟨henv.compMetaEnv, hnt_max, by simp only [cpN_mk]; exact hg_last_N⟩
+    · exact validProg_compAppendTailGMGen ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U,
+        henv.lt_pow_U, henv.le_pow_V, rfl, by rw [hf1]; exact henv.meta_le_frontier, hb_pos, hb,
+        tailBijection_of_gm_eq hgm1 htail, by rw [hgm1]; exact hr_cap⟩
 
 private theorem realizesBounded_compDemoteFinishStep :
     RealizesBounded .exact compDemoteFinishStepProg
@@ -286,7 +276,7 @@ private theorem compDemoteStep_sub_pre
     ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, hg_del_cap, hg_last_cap, hg_last_N, ht_cap,
       htail, hr_cap⟩⟩
 
-private theorem realizesBounded_compDemoteStep :
+theorem realizesBounded_compDemoteStep :
     RealizesBounded .exact compDemoteStepGenProg
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
@@ -317,14 +307,11 @@ private theorem validProg_compDemoteReadItems {w : ℕ}
   rcases d with ⟨⟨cp, itemBase⟩, ⟨g_del, g_last⟩⟩
   obtain ⟨m_cap, hitem, hg_del, hg_last⟩ := h
   dsimp only [compDemoteReadItemsProg]
-  refine validProg_bind (validProg_readCompQuotGen ⟨m_cap, hitem, hg_del⟩) ?_
-  rw [clientState_readCompQuotGenProg]
-  refine validProg_bind (validProg_readCompValGen ⟨m_cap, hitem, hg_del⟩) ?_
-  rw [clientState_readCompValGenProg]
-  refine validProg_bind (validProg_readCompQuotGen ⟨m_cap, hitem, hg_last⟩) ?_
-  rw [clientState_readCompQuotGenProg]
-  refine validProg_bind (validProg_readCompValGen ⟨m_cap, hitem, hg_last⟩) ?_
-  exact validProg_pure _
+  valid_prog with [clientState_readCompQuotGenProg, clientState_readCompValGenProg]
+  · exact validProg_readCompQuotGen ⟨m_cap, hitem, hg_del⟩
+  · exact validProg_readCompValGen ⟨m_cap, hitem, hg_del⟩
+  · exact validProg_readCompQuotGen ⟨m_cap, hitem, hg_last⟩
+  · exact validProg_readCompValGen ⟨m_cap, hitem, hg_last⟩
 
 private theorem validProg_compDemoteFinishStep {w : ℕ}
     {d : (((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × ℕ)) × ((ℕ × ℕ) × (ℕ × ℕ))}
@@ -335,20 +322,16 @@ private theorem validProg_compDemoteFinishStep {w : ℕ}
     htail, hr_cap⟩ := h
   obtain ⟨hf2, hv_wa⟩ :=
     compDemoteWinAppend_frontier_and_valid henv hb_pos hb hg_last_N hnt_max htail hr_cap
-  dsimp only [compDemoteFinishStepProg]
-  refine validProg_bind_unit hv_wa fun s2 hs2 => ?_
-  have henv2 := henv.of_mem_eq (s' := s2) (by rw [hs2, hf2])
   rcases qv with ⟨⟨q_del, v_del⟩, ⟨q_last, v_last⟩⟩
-  dsimp only [compDemoteSwapItemsProg]
-  refine validProg_bind_unit
-    (validProg_writeCompItemGen ⟨m_cap, henv2.compItemEnv, hg_del⟩) fun s3 hs3 => ?_
-  have hf3 : s3.frontier = s2.frontier := by
-    rw [hs3]; dsimp only [writeCompItemGenProg]
+  dsimp only [compDemoteFinishStepProg, compDemoteSwapItemsProg]
+  valid_prog [hv_wa]
+  · exact validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq (by rw [hf2])).compItemEnv, hg_del⟩
+  · refine validProg_writeCompItemGen ⟨m_cap, (henv.of_mem_eq ?_).compItemEnv, hg_last⟩
+    dsimp only [writeCompItemGenProg]
     rw [StateTransitionSpec.clientState_bind, clientState_writeCompValGenProg,
-      clientState_writeCompQuotGenProg]
-  exact validProg_writeCompItemGen ⟨m_cap, (henv2.of_mem_eq (by rw [hf3])).compItemEnv, hg_last⟩
+      clientState_writeCompQuotGenProg, hf2]
 
-private theorem validProg_compDemoteStep {w : ℕ}
+theorem validProg_compDemoteStep {w : ℕ}
     {x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ} {s : Memory.State}
     (h : CompDemoteStepPre w x s) :
     ValidProg w 0 s (compDemoteStepGenProg x) := by
@@ -357,12 +340,8 @@ private theorem validProg_compDemoteStep {w : ℕ}
   obtain ⟨hst_gm, hres_gm, hv_gm⟩ := compDemoteStep_read_spec henv hb_pos hstep hcpl.gm_eq
   obtain ⟨hrit_pre, hfin_pre⟩ := compDemoteStep_sub_pre henv hb_pos hstep hcpl hm_cap
   dsimp only [compDemoteStepGenProg]
-  refine validProg_bind_of_eq hv_gm hres_gm fun s1 hs1 => ?_
-  rw [hs1, hst_gm]
-  dsimp only
-  refine validProg_bind_of_eq (validProg_compDemoteReadItems hrit_pre) rfl fun s2 hs2 => ?_
-  rw [hs2, clientState_compDemoteReadItemsProg]
-  exact validProg_bind_unit (validProg_compDemoteFinishStep (hfin_pre _))
-    fun _ _ => validProg_pure _
+  valid_prog [hv_gm, validProg_compDemoteReadItems hrit_pre,
+    validProg_compDemoteFinishStep (hfin_pre _)]
+    with [hst_gm, hres_gm, clientState_compDemoteReadItemsProg]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

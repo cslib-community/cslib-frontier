@@ -85,15 +85,15 @@ theorem divMod_eq (p : ℕ × ℕ) :
   rw [foldl_divModStep, Cslib.BitString.binaryValue_reverse_bits]
 
 /-- The encoded state after folding `word` has length at most `3 * word.length + 1`. -/
-theorem length_encPair_foldl_divModStep_le (b : ℕ) (word : List Bool) :
-    (encPair encNat encNat (word.foldl (divModStep b) (0, 0))).length ≤ 3 * word.length + 1 := by
+theorem length_encProd_foldl_divModStep_le (b : ℕ) (word : List Bool) :
+    (encProd encNat encNat (word.foldl (divModStep b) (0, 0))).length ≤ 3 * word.length + 1 := by
   rw [foldl_divModStep]
   have hlt := Cslib.BitString.binaryValue_lt_two_pow word
   have hq : (Cslib.BitString.binaryValue word / b).size ≤ word.length :=
     Nat.size_le.2 ((Nat.div_le_self _ _).trans_lt hlt)
   have hr : (Cslib.BitString.binaryValue word % b).size ≤ word.length :=
     Nat.size_le.2 ((Nat.mod_le _ _).trans_lt hlt)
-  simp only [length_encPair, encNat_apply, Nat.size_eq_bits_len]
+  simp only [length_encProd, encNat_apply, Nat.size_eq_bits_len]
   lia
 
 end Turing.MultiTapeTM.BinaryDiv

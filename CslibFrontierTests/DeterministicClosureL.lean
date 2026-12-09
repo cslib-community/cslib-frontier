@@ -69,7 +69,7 @@ def DReach : Ordered.Query Language.graph :=
 theorem realize_edgeBody (M : Ordered.Structure Language.graph)
     (I : Operator.Interpretation TC.shape (Fin M.size)) {α : Type} {v : α → Fin M.size}
     (us ws : Fin 1 → Fin M.size) :
-    edgeBody.Realize I Operator.RelEnv.empty (Sum.elim v (TC.pair us ws)) ↔
+    edgeBody.Realize I ScopedEnv.empty (Sum.elim v (TC.pair us ws)) ↔
       Edge M (us 0) (ws 0) := by
   simp only [edgeBody, Operator.Formula.realize_ofFO, Formula.realize_rel₂,
     LHom.map_onRelation]
@@ -93,7 +93,7 @@ theorem reflTransGen_unary {β : Type*} (r : β → β → Prop) (x y : β) :
 /-- The sentence `dreach`, read with deterministic closure, defines `DReach`. -/
 theorem realize_dreach (M : Ordered.Structure Language.graph) :
     M ∈ DReach ↔
-      dreach.Realize (M := M) DTC.interpretation Operator.RelEnv.empty Empty.elim := by
+      dreach.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim := by
   rw [dreach, DTC.realize_tc_pair]
   simp only [realize_edgeBody, Matrix.cons_val_fin_one]
   exact (reflTransGen_unary _ _ _).symm
@@ -149,7 +149,7 @@ theorem branch_not_mem : graph3 branchRel ∉ DReach := by
 
 /-- The same sentence read with ordinary closure holds on the branching graph: the edge `0 → 2`
 is a path. -/
-example : dreach.Realize (M := graph3 branchRel) TC.interpretation Operator.RelEnv.empty
+example : dreach.Realize (M := graph3 branchRel) TC.interpretation ScopedEnv.empty
     Empty.elim := by
   rw [dreach]
   refine TC.realize_tc_of_body _ _ _ _ _ ((realize_edgeBody _ _ _ _).mpr ?_)
@@ -193,7 +193,7 @@ def NonDReach : Ordered.Query Language.graph := DReachᶜ
 /-- The sentence `dreach.neg` defines `NonDReach`. -/
 theorem realize_nonDReach (M : Ordered.Structure Language.graph) :
     M ∈ NonDReach ↔
-      dreach.neg.Realize (M := M) DTC.interpretation Operator.RelEnv.empty Empty.elim := by
+      dreach.neg.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim := by
   rw [Operator.Formula.realize_neg, ← realize_dreach]
   rfl
 
@@ -233,7 +233,7 @@ def NestedReach : Ordered.Query Language.graph :=
 /-- The sentence `nested`, read with deterministic closure, defines `NestedReach`. -/
 theorem realize_nested (M : Ordered.Structure Language.graph) :
     M ∈ NestedReach ↔
-      nested.Realize (M := M) DTC.interpretation Operator.RelEnv.empty Empty.elim := by
+      nested.Realize (M := M) DTC.interpretation ScopedEnv.empty Empty.elim := by
   rw [nested, DTC.realize_tc_pair]
   simp only [nestedBody, Operator.Formula.realize_conj, DTC.realize_tc_pair, realize_edgeBody,
     Matrix.cons_val_fin_one, Term.realize_var, Sum.elim_inr]

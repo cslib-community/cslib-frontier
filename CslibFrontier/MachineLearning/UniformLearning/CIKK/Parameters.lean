@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Log
 
 /-!
@@ -248,8 +249,7 @@ theorem log_le_cikkSamples (e g h : ℕ) :
   · rw [cikkRuns, hpow, div_eq_mul_inv, one_div, inv_inv]
     push_cast
     gcongr
-  · push_cast
-    linarith
+  · cast_linarith
 
 /-- **`k` is linear in `g`**: `k ≤ 2 ^ (e + 10) (6g + 3e + 36)`. -/
 theorem cikkK_le (e g : ℕ) : cikkK e g ≤ 2 ^ (e + 10) * (6 * g + 3 * e + 36) := by

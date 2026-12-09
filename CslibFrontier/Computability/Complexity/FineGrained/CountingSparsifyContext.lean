@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsification
 import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The counting-sparsification step with a captured runtime context
@@ -97,19 +94,12 @@ private theorem computableInPolyTime_innerWith
           countingNext (θ x.1) K (x.2.stack.headD []) true :: x.2.stack.tail,
         x.2.acc⟩))
       (encProd encC encState) (encProd encC encState) := by
-  have h := computableInPolyTime_countingNextWith encNat hθ K
-  have hH : ComputableInPolyTime (fun x : C × State => x.2.stack.headD [])
-      (encProd encC encState) encCNF := by
-    unfold encCNF
-    fun_prop
-  have hb (b : Bool) : ComputableInPolyTime
-      (fun x : C × State => countingNext (θ x.1) K (x.2.stack.headD []) b) (encProd encC encState)
-      (encList (encList (encProd encNat encBool))) := by
-    simpa only [Function.comp_def] using
-      h.comp ((fst encC _).prod (hH.prod (const b : ComputableInPolyTime _ _ encBool)))
-  have h₀ := hb false
-  have h₁ := hb true
-  fun_prop
+  have _ (b : Bool) : ComputableInPolyTime
+      (fun x : C × State => countingNext (θ x.1) K (x.2.stack.headD []) b)
+      (encProd encC encState) (encList (encList (encProd encNat encBool))) :=
+    (computableInPolyTime_countingNextWith encNat hθ K).comp
+      (g := fun x : C × State => (x.1, x.2.stack.headD [], b)) (by polytime)
+  polytime
 
 /-- **The time and space of a context step**: a polynomial in the length of the encoded context
 and state, plus the time (respectively space) of the leaf counter and a polynomial in the state and

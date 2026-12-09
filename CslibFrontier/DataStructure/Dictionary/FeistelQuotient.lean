@@ -17,11 +17,10 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.ChooseLog
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Rat.Cast.Lemmas
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -67,9 +66,10 @@ Given a universe bound `U`, capacity `n ≤ U`, and bucket bit-width
 * `pow_le_pow_mul_choose`: `U ^ n ≤ n ^ n * U.choose n` for all `n ≤ U`.
 * `quotient_bits_le_choose`, `quotient_val_bits_le_optBits`: universal succinct bit accounting
   valid for all `n`.
-* `expect_card_feistelXor_eq_on`, `expect_feistelXor_mul_sub_one_le_on`,
-  `expect_feistelXor_overflow_le_on`: pairwise and 3-wise independence bounds for Feistel bucket and
-  micro-chain collisions and bucket overflow.
+* `expect_card_xor_keyLow_eq`, `expect_card_feistelXor_eq_on`,
+  `expect_feistelXor_mul_sub_one_le_on`, `expect_feistelXor_overflow_le_on`: uniform XOR-bucket
+  expectation and pairwise/3-wise independence bounds for Feistel bucket and micro-chain
+  collisions and bucket overflow.
 
 ## References
 
@@ -436,6 +436,38 @@ theorem expect_card_feistelXor_eq_on [DecidableEq Q] {U b m : ℕ} {𝕜 : Type*
       (by rw [Fintype.card_fin])
   rw [sum_congr rfl hterm, sum_const, nsmul_eq_mul, div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
 
+/-- For any finite key set `T : Finset (Fin U)` and target `b`-bit bucket `f : Fin (2 ^ b)`, the
+expected number of keys `u ∈ T` satisfying `y.val ^^^ keyLow b u.val = f.val` for a uniformly
+random `y : Fin (2 ^ b)` is `#T / 2 ^ b`. -/
+theorem expect_card_xor_keyLow_eq {U b : ℕ} {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜]
+    (T : Finset (Fin U)) (f : Fin (2 ^ b)) :
+    𝔼 y : Fin (2 ^ b), (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
+      (#T : 𝕜) / ((2 ^ b : ℕ) : 𝕜) := by
+  have hpt (y : Fin (2 ^ b)) :
+      (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
+        ∑ u ∈ T, if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0 := by
+    rw [Finset.sum_boole]
+  simp_rw [hpt]
+  rw [expect_sum_comm]
+  have hterm (u : Fin U) :
+      (𝔼 y : Fin (2 ^ b), if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0) =
+        1 / ((2 ^ b : ℕ) : 𝕜) := by
+    let y₀ : Fin (2 ^ b) :=
+      ⟨f.val ^^^ keyLow b u.val, Nat.xor_lt_two_pow f.isLt (keyLow_lt _ _)⟩
+    have hiff (y : Fin (2 ^ b)) : ((y.val ^^^ keyLow b u.val) = f.val) ↔ y = y₀ := by
+      constructor
+      · intro hy
+        apply Fin.ext
+        dsimp only [y₀]
+        rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+      · rintro rfl
+        dsimp only [y₀]
+        rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    simp_rw [hiff]
+    rw [Fintype.expect_ite_eq', Fintype.card_fin, NNRat.smul_def, mul_one, NNRat.cast_inv,
+      NNRat.cast_natCast, one_div]
+  rw [Finset.sum_congr rfl fun u _ => hterm u, sum_const, nsmul_eq_mul, mul_one_div]
+
 /-- Under a 3-wise independent hash family `H`, the values at three pairwise distinct inputs
 `q, q₁, q₂` are mutually independent and uniform. -/
 theorem dens_filter_apply_eq_three {Y : Type*} [Fintype Y] [DecidableEq Y]
@@ -576,8 +608,7 @@ theorem nat_sub_two_mul_le_sq {N D : ℕ} {μ : ℚ} (hμ0 : 0 ≤ μ) (hμD : �
     exact sq_nonneg _
   · have hle' : 2 * D ≤ N := by omega
     rw [Nat.cast_sub hle', Nat.cast_mul, Nat.cast_ofNat]
-    have hN : (2 : ℚ) * (D : ℚ) ≤ (N : ℚ) := by exact_mod_cast hle'
-    nlinarith
+    cast_nlinarith
 
 /-- **3-wise independent Feistel bucket overflow bound**: under a 3-wise independent hash
 `H : ι → Q → Fin (2 ^ m)`, for any `D ≥ 1` and `S : Finset (Fin U)` with
@@ -618,8 +649,7 @@ theorem expect_feistelXor_overflow_le_on {U b m D : ℕ}
   have hpt : 𝔼 i, ((N i - 2 * D : ℕ) : ℚ) * (D : ℚ) ≤ (D : ℚ) :=
     (expect_le_expect fun i _ => nat_sub_two_mul_le_sq hμ0 hμD).trans hvar
   rw [← expect_mul] at hpt
-  have hD_pos : (0 : ℚ) < (D : ℚ) := by exact_mod_cast hD
-  nlinarith
+  cast_nlinarith
 
 end ProbabilityBounds
 

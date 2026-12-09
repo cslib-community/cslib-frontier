@@ -19,6 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
@@ -27,6 +29,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tree signatures: from pseudorandom to random coins
@@ -571,43 +574,29 @@ theorem isOraclePPTOn_coinRequest {γ : Type} {enc : γ ↪ List Bool} {x : γ �
 theorem isOraclePPTOn_nodeKeyO {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
     {path : γ → List Bool} (hn : ComputableInPolyTime n enc encUnary)
     (hpath : ComputableInPolyTime path enc encBits) :
-    IsOraclePPTOn enc (encProd encBits encBits) (fun a => nodeKeyO S T (n a) (path a)) :=
-  (isOraclePPTOn_coinRequest (((ComputableInPolyTime.const false).prod hpath).encoding_comp)
-    (T.keyGenBudget_polyTime.comp' hn)).map_with
-    (T.keyGenWith_polyTime.comp' ((hn.comp' (.fst _ _)).prod (.snd _ _)))
+    IsOraclePPTOn enc (encProd encBits encBits) (fun a => nodeKeyO S T (n a) (path a)) := by
+  have _ := T.keyGenBudget_polyTime
+  have _ := T.keyGenWith_polyTime
+  realize_ppt [nodeKeyO, coinRequest, keyInput]
 
 /-- Deriving a node signature is strict oracle PPT. -/
 theorem isOraclePPTOn_signAtO {γ : Type} {enc : γ ↪ List Bool} {path sk msg : γ → List Bool}
     {u : γ → ℕ} (hpath : ComputableInPolyTime path enc encBits)
     (hsk : ComputableInPolyTime sk enc encBits) (hu : ComputableInPolyTime u enc encUnary)
     (hmsg : ComputableInPolyTime msg enc encBits) :
-    IsOraclePPTOn enc encBits (fun a => signAtO S T (path a) (sk a) (u a) (msg a)) :=
-  (isOraclePPTOn_coinRequest
-    (((ComputableInPolyTime.const true).prod (hpath.prod hu)).encoding_comp)
-    (T.signBudget_polyTime.comp' (hsk.prod (hu.prod hmsg)))).map_with
-    (T.signWith_polyTime.comp' (((hsk.prod (hu.prod hmsg)).comp' (.fst _ _)).prod (.snd _ _)))
+    IsOraclePPTOn enc encBits (fun a => signAtO S T (path a) (sk a) (u a) (msg a)) := by
+  have _ := T.signBudget_polyTime
+  have _ := T.signWith_polyTime
+  realize_ppt [signAtO, coinRequest, signInput]
+
+attribute [local fun_prop] isOraclePPTOn_coinRequest isOraclePPTOn_nodeKeyO isOraclePPTOn_signAtO
 
 /-- One chain step is strict oracle PPT in the parameter, the leaf and the state. -/
 private theorem isOraclePPTOn_certifyStepO :
     IsOraclePPTOn (encProd (encProd encUnary encBits) encCertState) encCertState
       (fun (((n, leaf), state) : (ℕ × List Bool) × CertState) =>
         certifyStepO S T n leaf state) := by
-  let E0 := encProd (encProd encUnary encBits) encCertState
-  let E1 := encProd E0 (encProd encBits encBits)
-  have hp0 := ComputableInPolyTime.id' (encIn := E0)
-  have hp1 := ComputableInPolyTime.id' (encIn := E1)
-  have hp2 := ComputableInPolyTime.id' (encIn := encProd E1 encBits)
-  have hnode0 := encCertState_node_polyTime hp0.snd'
-  have hbit0 := hp0.fst'.snd'.bitsGetDWithInput hnode0.length_bits_comp false
-  have hpath0 := hnode0.bitsAppend (hbit0.trans (.of_finite fun a : Bool => [a]))
-  have hsign1 := isOraclePPTOn_signAtO (S := S) (T := T)
-    (hnode0.comp' hp1.fst') (encCertState_keyPair_polyTime hp1.fst'.snd').snd'
-    ((hbit0.comp' hp1.fst').trans (.of_finite Bool.toNat)) hp1.snd'.fst'
-  have hret2 := encCertState_mk_polyTime (hpath0.comp' hp2.fst'.fst') hp2.fst'.snd'
-    ((encCertState_certificates_polyTime hp2.fst'.fst'.snd').listAppend'
-      (.cons' (hp2.fst'.snd'.fst'.prod hp2.snd') (.const [])))
-  exact (isOraclePPTOn_nodeKeyO hp0.fst'.fst' hpath0).bind_with
-    (hsign1.bind_with hret2.isOraclePPTOn)
+  realize_ppt [certifyStepO]
 
 /-! #### Polynomial bounds on derived keys and signatures -/
 
@@ -636,6 +625,7 @@ theorem computableInPolyTime_sigBound (cs ds cB dB : ℕ) :
   unfold sigBound
   fun_prop
 
+@[local fun_prop]
 private theorem sigBound_funProp {α : Type} {enc : α ↪ List Bool} {K L : α → ℕ}
     (cs ds cB dB : ℕ) (hK : ComputableInPolyTime K enc encUnary)
     (hL : ComputableInPolyTime L enc encUnary) :
@@ -668,13 +658,11 @@ theorem length_le_of_mem_support_signAtO {path sk msg σ : List Bool} {u K L : �
     σ.length ≤ sigBound cs ds cB dB K L := by
   obtain ⟨coins, hcoins, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
   have hlen := (length_le_of_mem_support_coinRequest hcoins).trans (hsb sk u msg)
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hlen
   refine (hsg sk u msg coins).trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left ?_ ds))
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
   have hpow : cB * (2 * sk.length + 1 + (2 * u + 1 + msg.length) + 1) ^ dB ≤
       cB * (2 * K + L + 5) ^ dB :=
     Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by omega) dB)
-  omega
+  enc_len at hlen ⊢
 
 variable (hdepth : ComputableInPolyTime depth encUnary encUnary)
 
@@ -771,175 +759,57 @@ private theorem isOraclePPTOn_chain :
     hsize.polyBounded ?_
   rintro a i ⟨path, key, certs⟩ hi ⟨hpath, hpk, hsk, hlen, hcerts⟩
   have hlist := length_encList_le (encProd encBits encBits) certs
-    (b := 2 * K a + 1 + B a) fun e he => by
-    obtain ⟨h1, h2⟩ := hcerts e he; simp only [length_encProd, encBits_apply, K, B]; omega
+    (b := 2 * K a + 1 + B a) fun e he =>
+      match hcerts e he with | ⟨_, _⟩ => by enc_len [K, B]
   have hmul := Nat.mul_le_mul_right (2 * (2 * K a + 1 + B a) + 1) (hi.trans (Nat.sub_le _ _))
-  dsimp only at hpath hlen
   enc_len [encCertState_apply, hpath, hlen, K, B] at hpk hsk hlist hmul ⊢
-
-omit hkg hkb hsg hsb hdepth in
-/-- `sigBound` is monotone in both bounds. -/
-theorem sigBound_mono {K K' L L' : ℕ} (hK : K ≤ K') (hL : L ≤ L') :
-    sigBound cs ds cB dB K L ≤ sigBound cs ds cB dB K' L' := by
-  unfold sigBound
-  have h1 : cB * (2 * K + L + 5) ^ dB ≤ cB * (2 * K' + L' + 5) ^ dB :=
-    Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by omega) dB)
-  exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_certifyO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encCertState
-      (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) ∧
-    ∀ p : ℕ × List Bool, ∀ c ∈ OracleComp.support (certifyO S T depth p.1 p.2),
-      c.node.length = depth p.1 - 1 ∧ c.keyPair.2.length ≤ 3 * savedCoinBudget ck dk cb db p.1 ∧
-      c.certificates.length = depth p.1 - 1 ∧
-      ∀ e ∈ c.certificates, e.1.length ≤ 3 * savedCoinBudget ck dk cb db p.1 ∧
-        e.2.length ≤ sigBound cs ds cB dB (3 * savedCoinBudget ck dk cb db p.1)
-          (3 * savedCoinBudget ck dk cb db p.1) := by
-  obtain ⟨hchain, hchainInv⟩ := isOraclePPTOn_chain hkg hkb hsg hsb hdepth
+      (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
+  have hchain := (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1
   have hchainPair := hchain.preprocess
     (input := encProd (encProd encUnary encBits) (encProd encBits encBits))
     (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
       (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainLoopIn))
     (by fun_prop)
-  refine ⟨(isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with
-    hchainPair, ?_⟩
-  intro p c hc
-  simp only [certifyO, OracleComp.support, OracleComp.mem_supportWith_bind_iff] at hc
-  obtain ⟨root, hroot, hc⟩ := hc
-  have hrootLen := length_le_of_mem_support_nodeKeyO hkg hkb hroot
-  obtain ⟨hpath, -, hsk, hlen, hcerts⟩ := hchainInv ⟨⟨p.1, p.2⟩, root⟩ c hc
-  have hK : loopKeyBound ck dk cb db ⟨⟨p.1, p.2⟩, root⟩ ≤ 3 * savedCoinBudget ck dk cb db p.1 := by
-    change savedCoinBudget ck dk cb db p.1 + root.1.length + root.2.length ≤ _; omega
-  exact ⟨hpath, hsk.trans hK, hlen, fun e he =>
-    ⟨(hcerts e he).1.trans hK, (hcerts e he).2.trans (sigBound_mono hK hK)⟩⟩
-
-/-- A bound on the length of a signature word produced by `signO` at parameter `n` on an `L`-bit
-message. -/
-private def sigWordBound (ck dk cb db cs ds cB dB : ℕ) (depth : ℕ → ℕ) (n L : ℕ) : ℕ :=
-  2 * depth n + 1 + (2 * (depth n * (2 * (2 * (3 * savedCoinBudget ck dk cb db n) + 1 +
-    sigBound cs ds cB dB (3 * savedCoinBudget ck dk cb db n)
-      (3 * savedCoinBudget ck dk cb db n)) + 1)) + 1 +
-    sigBound cs ds cB dB (3 * savedCoinBudget ck dk cb db n) L)
+  exact (isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with hchainPair
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_signO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => signO S T depth p.1 p.2) ∧
-    ∀ p : ℕ × List Bool, ∀ sig ∈ OracleComp.support (signO S T depth p.1 p.2),
-      sig.length ≤ sigWordBound ck dk cb db cs ds cB dB depth p.1 p.2.length := by
-  obtain ⟨hcert, hcertBound⟩ := isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
-  refine ⟨?_, ?_⟩
-  · let E0 := encProd encUnary encBits
-    let E1 := encProd E0 encBits
-    let E2 := encProd E1 encCertState
-    have hp0 := ComputableInPolyTime.id' (encIn := E0)
-    have hp1 := ComputableInPolyTime.id' (encIn := E1)
-    have hp2 := ComputableInPolyTime.id' (encIn := E2)
-    have hp3 := ComputableInPolyTime.id' (encIn := encProd E2 encBits)
-    have hleaf := (ComputableInPolyTime.sampleList (hdepth.comp' hp0.fst')).isOraclePPTOn
-      (Operation := Unit)
-    have hcert1 := hcert.preprocess (hp1.fst'.fst'.prod hp1.snd')
-    have hlast2 : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × CertState => (q.1.2.getLastD false).toNat)
-        E2 encUnary :=
-      ((hp2.fst'.snd'.bitsGetDWithInput
-        (hp2.fst'.snd'.length_bits_comp.unary_sub' (.const 1)) false).trans
-        (.of_finite (encOut := encUnary) Bool.toNat)).of_enc_eq fun q => by
-          simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?,
-            ← List.getD_eq_getElem?_getD]
-    have hsign2 := isOraclePPTOn_signAtO (S := S) (T := T)
-      (encCertState_node_polyTime hp2.snd')
-      (encCertState_keyPair_polyTime hp2.snd').snd' hlast2 hp2.fst'.fst'.snd'
-    have hret3 := (hp3.fst'.fst'.snd'.prod
-      ((encCertState_certificates_polyTime hp3.fst'.snd').prod hp3.snd')).encoding_comp
-    unfold signO
-    exact IsOraclePPTOn.ite (condition := fun p : ℕ × List Bool => p.2.length = p.1)
-      ((hp0.snd'.length_bits_comp.decide_eq' hp0.fst').of_enc_eq fun _ => rfl)
-      (hleaf.bind_with (hcert1.bind_with (hsign2.bind_with hret3.isOraclePPTOn)))
-      (ComputableInPolyTime.isOraclePPTOn (ComputableInPolyTime.const []))
-  · intro p sig hsig
-    unfold signO at hsig
-    split_ifs at hsig with hmsg
-    · supp_cases hsig with ⟨leaf, hleaf, ⟨node, ⟨pk, sk⟩, certs⟩, hc, σ, hσ, rfl⟩
-      change leaf ∈ (ProbOracleComp.sample (BitString.sampleList (depth p.1))).support at hleaf
-      rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hleaf
-      have hleafLen := BitString.length_of_mem_support_uniformList hleaf
-      obtain ⟨-, hsk, hlen, hcerts⟩ := hcertBound (p.1, leaf) ⟨node, (pk, sk), certs⟩ hc
-      have hσ' := length_le_of_mem_support_signAtO hsg hsb hsk (Bool.toNat_le _) le_rfl hσ
-      dsimp only at hsk hlen hcerts hσ'
-      let K3 := 3 * savedCoinBudget ck dk cb db p.1
-      have hlist := length_encList_le (encProd encBits encBits) certs
-        (b := 2 * K3 + 1 + sigBound cs ds cB dB K3 K3) fun e he => by
-        obtain ⟨h1, h2⟩ := hcerts e he; simp only [length_encProd, encBits_apply, K3]; omega
-      have hmul := Nat.mul_le_mul_right (2 * (2 * K3 + 1 + sigBound cs ds cB dB K3 K3) + 1)
-        (Nat.sub_le (depth p.1) 1)
-      simp only [encodeSignature, length_encProd, encBits_apply, sigWordBound, hleafLen, hlen, K3]
-        at hsk hlist hmul ⊢
-      omega
-    · rw [OracleComp.eq_of_mem_supportWith_pure hsig]
-      exact Nat.zero_le _
+      (fun p : ℕ × List Bool => signO S T depth p.1 p.2) := by
+  have hcert := isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
+  unfold signO
+  refine IsOraclePPTOn.ite (by fun_prop) ?_ ((ComputableInPolyTime.const []).isOraclePPTOn)
+  simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
+  realize_ppt [encodeSignature]
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_simulateTreeGame_aux {adversary : Forger}
     (hA : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPTOn encUnary encBool (fun n => simulateTreeGame S T depth adversary n) := by
-  obtain ⟨hsign, hsignBound⟩ := isOraclePPTOn_signO_aux hkg hkb hsg hsb hdepth
+  have hsign := isOraclePPTOn_signO_aux hkg hkb hsg hsb hdepth
   let encCaller := encProd encUnary (encProd encBits encBits)
   let encHandlerIn :=
     encProd encCaller (encProd (encProd (encFinEnum Unit) encBits) (encList encBits))
-  have hp := ComputableInPolyTime.id' (encIn := encHandlerIn)
-  have hq := ComputableInPolyTime.id' (encIn := encProd encHandlerIn encBits)
   have hhandler : IsOraclePPTOn encHandlerIn (encProd encBits (encList encBits))
       (fun pair : (ℕ × (List Bool × List Bool)) × ((Unit × List Bool) × List (List Bool)) =>
-        signHandler S T depth pair.1.1 pair.2.1 pair.2.2) :=
-    (hsign.preprocess ((hp.fst'.fst'.prod hp.snd'.fst'.snd').of_enc_eq fun _ => rfl)).bind_with
-      ((hq.snd'.prod (.cons' hq.fst'.snd'.fst'.snd' hq.fst'.snd'.snd')).of_enc_eq
-        fun _ => rfl).isOraclePPTOn
-  have hresources : ComputableInPolyTime
-      (fun pair : (ℕ × (List Bool × List Bool)) × List Bool =>
-        sigWordBound ck dk cb db cs ds cB dB depth pair.1.1 pair.2.length + 2 * pair.2.length + 2)
-      (encProd encCaller encBits) encUnary := by
-    unfold sigWordBound sigBound; fun_prop
-  have hc := ComputableInPolyTime.id' (encIn := encCaller)
-  have hrun := hA.run_interpret_preprocess_open (External := Unit)
+        signHandler S T depth pair.1.1 pair.2.1 pair.2.2) := by
+    realize_ppt [signHandler]
+  have hrun := hA.on.run_interpret_preprocess_open_of_cons_le (External := Unit)
     (handler := fun c : ℕ × (List Bool × List Bool) => signHandler S T depth c.1)
     (prepare := fun c : ℕ × (List Bool × List Bool) =>
       (c.1, encProd encUnary encBits (c.1, c.2.1)))
     (initial := fun _ => ([] : List (List Bool)))
-    (resources := fun c w =>
-      sigWordBound ck dk cb db cs ds cB dB depth c.1 w.length + 2 * w.length + 2)
-    ((hc.fst'.prod (hc.fst'.prod hc.snd'.fst').encoding_comp).of_enc_eq fun _ => rfl)
-    hhandler (ComputableInPolyTime.const [])
-    (fun _ _ => True) (fun _ => trivial) hresources fun c request queried _ result hresult => by
-      supp_cases hresult [signHandler] with ⟨sig, hsig, rfl⟩
-      have hsigLen := hsignBound (c.1, request.2) sig hsig
-      dsimp only at hsigLen
-      refine ⟨trivial, by change sig.length ≤ _; omega, ?_⟩
-      change (encList encBits (request.2 :: queried)).length ≤ _
-      simp only [encList_cons, List.length_append, length_delimit, encBits_apply]; omega
-  have hg := ComputableInPolyTime.id'
-    (encIn := encProd encCaller (encProd (encProd encBits encBits) (encList encBits)))
-  have hpk := (hg.fst'.fst'.prod hg.fst'.snd'.fst').encoding_comp
-  have hmsg := hg.snd'.fst'.fst'
-  have hv := (computableInPolyTime_verify (S := S) (depth := depth) hdepth).comp'
-    (hpk.prod (hmsg.prod hg.snd'.fst'.snd'))
-  have hchk := (hmsg.length_bits_comp.unary_beq hg.fst'.fst').bool_and'
-    (ComputableInPolyTime.bool_not.comp'
-      (ComputableInPolyTime.anyWithInput (test := fun q b => b == q.2.1.1) hg.snd'.snd'
-        (((ComputableInPolyTime.snd _ encBits).beq (hmsg.comp' (.fst _ encBits))).of_enc_eq
-          fun _ => rfl)))
-  have hpost := (hchk.bool_and' hv).of_enc_eq
-    (g := fun q : (ℕ × (List Bool × List Bool)) × ((List Bool × List Bool) × List (List Bool)) =>
-      (q.2.1.1.length == q.1.1) && !q.2.2.contains q.2.1.1 &&
-        verify S depth (encProd encUnary encBits (q.1.1, q.1.2.1)) q.2.1.1 q.2.1.2)
-    fun q => by
-      have hc : q.2.2.contains q.2.1.1 = q.2.2.any (fun b => b == q.2.1.1) :=
-        Bool.eq_iff_iff.mpr (by
-          simp only [List.contains_iff_mem, List.any_eq_true, beq_iff_eq, exists_eq_right])
-      exact congrArg encBool (by dsimp only; rw [hc])
-  exact (isOraclePPTOn_nodeKeyO ComputableInPolyTime.id' (.const [])).bind_with
-    (hrun.bind_with hpost.isOraclePPTOn)
+    (entryBound := fun _ w => w.length)
+    (by fun_prop) hhandler (ComputableInPolyTime.const []) (by growth_poly)
+    fun c request queried result hresult => by
+      supp_cases hresult [signHandler] with ⟨sig, _, rfl⟩
+      exact Or.inr ⟨request.2, rfl, le_rfl⟩
+  have := computableInPolyTime_verify (S := S) (depth := depth) hdepth
+  realize_ppt [simulateTreeGame]
 
 end Bounds
 
@@ -966,14 +836,14 @@ theorem isOraclePPTOn_certifyO (hdepth : ComputableInPolyTime depth encUnary enc
     IsOraclePPTOn (encProd encUnary encBits) encCertState
       (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
   obtain ⟨_, _, _, _, _, _, _, _, hkg, hkb, hsg, hsb⟩ := exists_seeded_bounds (T := T)
-  exact (isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth).1
+  exact isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
 
 /-- The oracle signer is uniformly strict oracle PPT in `(n, msg)`. -/
 theorem isOraclePPTOn_signO (hdepth : ComputableInPolyTime depth encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => signO S T depth p.1 p.2) := by
   obtain ⟨_, _, _, _, _, _, _, _, hkg, hkb, hsg, hsb⟩ := exists_seeded_bounds (T := T)
-  exact (isOraclePPTOn_signO_aux hkg hkb hsg hsb hdepth).1
+  exact isOraclePPTOn_signO_aux hkg hkb hsg hsb hdepth
 
 /-- The simulated tree game is uniformly strict oracle PPT in the unary parameter for every
 oracle-PPT forger. -/
@@ -990,15 +860,8 @@ theorem isOraclePPT_treeCoinAdversary (hdepth : ComputableInPolyTime depth encUn
     (hinvPoly : ComputableInPolyTime inv encUnary encUnary) {adversary : Forger}
     (hA : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encBool (treeCoinAdversary S T depth N inv adversary) := by
-  have hsim := isOraclePPTOn_simulateTreeGame (S := S) (T := T) hdepth hA
-  have hin := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
-  have hinv1 := (hinvPoly.comp' hin.fst').of_enc_eq fun _ => rfl
-  refine IsOraclePPTOn.isOraclePPT ?_
-  unfold treeCoinAdversary
-  exact IsOraclePPTOn.ite (condition := fun input : ℕ × List Bool => N (inv input.1) = input.1)
-    (((hN.comp' hinv1).decide_eq' hin.fst').of_enc_eq fun _ => rfl)
-    (hsim.preprocess hinv1)
-    (ComputableInPolyTime.isOraclePPTOn (ComputableInPolyTime.const false))
+  have _ := isOraclePPTOn_simulateTreeGame (S := S) (T := T) hdepth hA
+  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [treeCoinAdversary])
 
 end Efficiency
 
@@ -1039,17 +902,16 @@ theorem coinParamInv_coinParam (budget : ℕ → ℕ) (n : ℕ) :
 
 theorem computableInPolyTime_coinParam {budget : ℕ → ℕ}
     (hbudget : ComputableInPolyTime budget encUnary encUnary) :
-    ComputableInPolyTime (coinParam budget) encUnary encUnary :=
-  ComputableInPolyTime.unary_pair.comp
-    (ComputableInPolyTime.id'.prod (hbudget.unary_add' (.const 1)))
+    ComputableInPolyTime (coinParam budget) encUnary encUnary := by
+  unfold coinParam
+  fun_prop
 
 theorem computableInPolyTime_coinParamInv {budget : ℕ → ℕ}
     (hbudget : ComputableInPolyTime budget encUnary encUnary) :
     ComputableInPolyTime (coinParamInv budget) encUnary encUnary := by
-  have hparam := computableInPolyTime_coinParam hbudget
+  have := computableInPolyTime_coinParam hbudget
   unfold coinParamInv
-  exact ComputableInPolyTime.findGreatest ComputableInPolyTime.id'
-    ((hparam.comp (.snd' .id')).decide_eq' (.fst' .id'))
+  fun_prop
 
 /-! ### The hybrid, with a negligible error -/
 

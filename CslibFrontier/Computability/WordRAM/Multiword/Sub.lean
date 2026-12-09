@@ -83,8 +83,7 @@ theorem exec_cell {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4))
   let t := radix w + x.regs d - x.regs b - x.regs borrow
   have hβ : 1 < radix w := one_lt_radix hw
   have h1 := fits_one (w := w) (by omega)
-  have hsum : Fits w (radix w + x.regs d) := by
-    have hs := radix_sq_le w; unfold Fits; nlinarith
+  have hsum : Fits w (radix w + x.regs d) := by fits [radix_sq_le w]
   have hquot : t / radix w ≤ 1 :=
     Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul (by omega)).mpr (by dsimp only [t]; omega))
   have heq : t + x.regs b + x.regs borrow = radix w + x.regs d := by dsimp only [t]; omega
@@ -120,7 +119,7 @@ theorem size_digits (bs ds : List (Fin (r + 4))) (hlen : bs.length = ds.length) 
     | nil => simp_all
     | cons d ds =>
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      simp only [digits, Code.size, cell, ih ds hlen, List.length_cons]
+      simp only [digits, Program.Code.size, cell, ih ds hlen, List.length_cons]
       omega
 
 /-- Execute an entire subtraction, retaining a possible final borrow. Source digits and
@@ -181,7 +180,7 @@ def program (w : ℕ) (bs ds : List (Fin (r + 4))) : Code .standard (r + 4) :=
 /-- Exact instruction count of `program`, including the three constant-setup instructions. -/
 theorem size_program (w : ℕ) (bs ds : List (Fin (r + 4)))
     (hlen : bs.length = ds.length) : (program w bs ds).size = 6 * ds.length + 4 := by
-  simp only [program, Code.size, size_digits bs ds hlen]
+  simp only [program, Program.Code.size, size_digits bs ds hlen]
   omega
 
 /-- Only destinations and the four named workspace registers are written. -/

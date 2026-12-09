@@ -128,9 +128,9 @@ def sumCells (d : ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := iterate sumStep d.1 
 
 /-- The loop's domain is the step's fit conditions along the iterations. -/
 example : Realizes .exact sumCells pairWords pairWords
-    (fun w d s => iterationSafe (fun x => sumStep (x.1.1, x.2))
-      (fun w x s => Fits w (x.1.1 + x.2.1) ∧ Fits w (x.2.1 + 1) ∧
-        Fits w (x.2.2 + s.mem (x.1.1 + x.2.1))) w d d.2 (0, 0) s) (fun _ _ => 0) := by
+    (fun w d s => iterationSafe sumStep
+      (fun w x s => Fits w (x.1 + x.2.1) ∧ Fits w (x.2.1 + 1) ∧
+        Fits w (x.2.2 + s.mem (x.1 + x.2.1))) w d.1 d.2 (0, 0) s) (fun _ _ => 0) := by
   realize
   exact h
 
@@ -364,5 +364,22 @@ error: realize: the goal is not a `Realizes` certificate:
 #guard_msgs in
 example : True := by
   realize
+
+/-! ## Core relaxations: local query-payment hypotheses and `with hv` -/
+
+/-- A loop whose opaque step has a supplied `1 ≤ memoryCost` fact absorbs control work. -/
+example (step : (ℕ × ℕ) × ℕ → Memory.Prog ℕ)
+    (hStep : Realizes .exact step WordEncoding.encode WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0))
+    (hCost : ∀ x s, 1 ≤ memoryCost (step x) s) :
+    Realizes .exact (fun ((a, b), n) => iterate step (a, b) n 0)
+      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize [hStep, hCost]
+
+/-- `realize with hv` retains the client's valid history in zero-work goals. -/
+example : Realizes .exact (fun a : ℕ => Memory.write a (a + 1))
+    WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize with hv
+  exact hv.1.2
 
 end CslibFrontierTests.WordRAMRealize

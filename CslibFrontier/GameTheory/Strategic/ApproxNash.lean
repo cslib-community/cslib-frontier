@@ -13,9 +13,11 @@ public import Mathlib.Data.Multiset.Count
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -400,21 +402,7 @@ theorem lmmSampleSize_le (M N : Type*) [Fintype M] [Fintype N] [Nonempty M] [Non
       Nat.mul_pos zero_lt_two (add_pos (Fintype.card_pos (α := M)) (Fintype.card_pos (α := N)))
   have hnn : 0 ≤ 2 * Real.log (2 * (Fintype.card M + Fintype.card N)) / ε ^ 2 := by positivity
   dsimp only [lmmSampleSize]
-  push_cast
-  linarith [Nat.floor_le hnn]
-
-private noncomputable def mixedToPMF {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) : _root_.PMF α :=
-  PMF.ofFintype (fun a => ENNReal.ofReal (p a)) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => hp.nonneg a, hp.sum_eq_one, ENNReal.ofReal_one])
-
-private theorem mixedToPMF_toReal {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) (a : α) : ((mixedToPMF hp) a).toReal = p a :=
-  ENNReal.toReal_ofReal (hp.nonneg a)
-
-private theorem mem_support_mixedToPMF_iff {α : Type*} [Fintype α] {p : α → ℝ}
-    (hp : IsMixedStrategy p) (a : α) : a ∈ (mixedToPMF hp).support ↔ 0 < p a := by
-  simp [mixedToPMF]
+  cast_linarith [Nat.floor_le hnn]
 
 /-- Probabilistic empirical-sampling lemma: for a mixed strategy `p` on `β`, a `[0, 1]`-valued
 family of functions `g : α → β → ℝ` indexed by finite `α`, `δ > 0`, and `k : ℕ` with
@@ -427,7 +415,8 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
     (htail : 2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) < 1) :
     ∃ ω : Fin k → β, (∀ t, 0 < p (ω t)) ∧
       ∀ i : α, |(∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i)| ≤ δ := by
-  let q : _root_.PMF β := mixedToPMF hp
+  have hweights := isMixedStrategy_iff.mp hp
+  let q : _root_.PMF β := ofRealWeights hweights
   let μ : _root_.PMF (Fin k → β) := pi fun _ : Fin k => q
   let bad (i : α) : Set (Fin k → β) :=
     {ω | (k : ℝ) * δ ≤ |(∑ t : Fin k, g i (ω t)) - ∑ _t : Fin k, ∑ b : β, (q b).toReal * g i b|}
@@ -439,25 +428,19 @@ private theorem exists_empirical_tuple {α β : Type*} [Fintype α] [Fintype β]
         (fun _ b _ => hg i b) hδ.le
   have hunion_le : (μ.toOuterMeasure (⋃ i : α, bad i)).toReal ≤
       2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
-    calc (μ.toOuterMeasure (⋃ i : α, bad i)).toReal
-        ≤ ∑ i : α, (μ.toOuterMeasure (bad i)).toReal := by
-          rw [← ENNReal.toReal_sum fun i _ => toOuterMeasure_ne_top μ (bad i)]
-          exact ENNReal.toReal_mono
-            (ENNReal.sum_ne_top.2 fun i _ => toOuterMeasure_ne_top μ (bad i))
-            (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure bad)
-      _ ≤ ∑ _i : α, 2 * Real.exp (-2 * (k : ℝ) * δ ^ 2) :=
-          sum_le_sum fun i _ => hbad_each i
-      _ = 2 * (Fintype.card α : ℝ) * Real.exp (-2 * (k : ℝ) * δ ^ 2) := by
-          rw [sum_const, card_univ, nsmul_eq_mul]
-          ring
+    refine (toOuterMeasure_toReal_le_card_mul μ Finset.univ bad
+      (fun _ hω => (Set.mem_iUnion.1 hω).imp fun i hi => ⟨Finset.mem_univ i, hi⟩)
+      (fun i _ => hbad_each i)).trans_eq ?_
+    rw [Finset.card_univ]
+    ring
   have hcompl_pos : 0 < (μ.toOuterMeasure (⋃ i : α, bad i)ᶜ).toReal := by
     linarith [toOuterMeasure_toReal_add_compl μ (⋃ i : α, bad i)]
   obtain ⟨ω, hω_good, hω_supp⟩ := (toOuterMeasure_toReal_pos_iff μ _).1 hcompl_pos
-  refine ⟨ω, fun t => (mem_support_mixedToPMF_iff hp (ω t)).1
+  refine ⟨ω, fun t => (mem_support_ofRealWeights_iff hweights (ω t)).1
     ((mem_support_pi_iff _ ω).1 hω_supp t), fun i => ?_⟩
   have hlt : |(∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)| < (k : ℝ) * δ :=
     not_le.1 fun hi => hω_good <| Set.mem_iUnion.2 ⟨i, by
-      simpa only [bad, Set.mem_ofPred_eq, q, mixedToPMF_toReal hp, sum_const, card_univ,
+      simpa only [bad, Set.mem_ofPred_eq, q, ofRealWeights_toReal hweights, sum_const, card_univ,
         Fintype.card_fin, nsmul_eq_mul, dotProduct] using hi⟩
   have heq : (∑ t : Fin k, g i (ω t)) / k - (p ⬝ᵥ g i) =
       ((∑ t : Fin k, g i (ω t)) - (k : ℝ) * (p ⬝ᵥ g i)) / k := by field_simp

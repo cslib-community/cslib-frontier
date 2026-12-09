@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The finite incidence graph of a CNF formula
@@ -101,19 +99,11 @@ variable names to unary. -/
 theorem computableInPolyTime_incidenceGraph (enc : V ↪ List Bool) :
     ComputableInPolyTime (incidenceGraph (V := V))
       (encList (encList (encProd enc encBool))) encGraph := by
-  have hd := CNF.computableInPolyTime_distinctVars enc
-  have ho := Cslib.Logic.PL.computableInPolyTime_occurrences enc
-  have hu : ComputableInPolyTime (fun φ : CNF V =>
-      (List.range (φ.distinctVars.length + φ.length),
-        (Cslib.Logic.PL.occurrences φ).map fun o =>
-          (φ.distinctVars.idxOf o.lit.1, φ.distinctVars.length + o.clause)))
-      (encList (encList (encProd enc encBool)))
-      (encProd (encList encUnary) (encList (encProd encUnary encUnary))) := by fun_prop
-  open ComputableInPolyTime in
-  have hc := (encGraph_mk_polyTime ((map unary_to_binary).comp (fst _ _))
-    ((map ((unary_to_binary.comp (fst _ _)).prod (unary_to_binary.comp (snd _ _)))).comp
-      (snd _ _))).comp hu
-  convert hc using 2 with φ
-  ext <;> simp [incidenceGraph]
+  unfold incidenceGraph
+  exact encGraph_mk_polyTime
+    ((ComputableInPolyTime.unary_to_binary.map.comp
+      (g := fun φ : CNF V => List.range (φ.distinctVars.length + φ.length))
+      (by polytime)).of_enc_eq fun _ => by simp)
+    (by polytime)
 
 end Cslib.Complexity.SAT

@@ -26,7 +26,7 @@ private def naeSem (_ : Unit) : List Bool → Bool
   | _ => false
 
 private theorem nae_missing : ¬ HasSchaeferPolymorphism naeArity naeSem := by
-  unfold HasSchaeferPolymorphism HasPolymorphism IsPolymorphism booleanRelation naeArity
+  unfold HasSchaeferPolymorphism HasPolymorphism IsPolymorphism relation naeArity
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
@@ -40,7 +40,7 @@ example : ![false, false, false] ∉ booleanRelation naeArity naeSem () := by
 
 -- Boolean negation is allowed by the classification and preserves not-all-equal.
 example : HasPolymorphism naeArity naeSem (fun a : Fin 1 → Bool => !(a 0)) := by
-  unfold HasPolymorphism IsPolymorphism booleanRelation naeArity
+  unfold HasPolymorphism IsPolymorphism relation naeArity
   decide
 
 -- The application does not restrict the arity to the binary/ternary proof cases.

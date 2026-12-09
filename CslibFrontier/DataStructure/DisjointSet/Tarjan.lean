@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Iterate
 
@@ -545,8 +546,6 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
   have hkeep_card : S_keep.card ≤ q + 1 := by
     let S_keep_roots := S_keep.filter (fun u => uf.parent u = u)
     let S_keep_nonroots := S_keep.filter (fun u => uf.parent u ≠ u)
-    have hsplit := Finset.card_filter_add_card_filter_not (s := S_keep)
-      (p := fun u => uf.parent u = u)
     have hroots : S_keep_roots.card ≤ 1 := Finset.card_le_one.mpr fun a ha b hb => by
       rw [Finset.mem_filter, Finset.mem_sdiff] at ha hb
       exact ((Batteries.UnionFind.rootD_eq_self.mpr ha.2).symm.trans
@@ -572,12 +571,9 @@ private theorem findSteps_add_potentialCore_le {uf : Batteries.UnionFind}
         · exact hu₂.1.2 (Finset.mem_filter.mpr
             ⟨hu₂.1.1, hu₂.2, u₁, hu₁.1.1, hlt, hu₁.2, heq.symm⟩)
       simpa only [Finset.card_range] using Finset.card_le_card_of_injOn lvl hmap hinj
-    change S_keep_roots.card + S_keep_nonroots.card = S_keep.card at hsplit
-    omega
-  have hS_split : S_keep.card + S_drop.card = S.card :=
-    Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
+    finset_card
   rw [← hS_card]
-  omega
+  finset_card
 
 private theorem link_pot_aux {uf uf' : Batteries.UnionFind}
     (hvalid' : ValidRank uf')
@@ -834,6 +830,13 @@ theorem tarjanCharge_le (n : ℕ) (p : Partition n) (o : Op n) :
     tarjanPotential n p (init n) = 0 :=
   potentialCore_true_ofSize _ 1 n
 
+/-- `tarjanPotential` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotential_indep (n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotential n p₁ s = tarjanPotential n p₂ s := by
+  unfold tarjanPotential
+  rfl
+
 /-- Single-parameter `O(α(n))` amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortized (n : ℕ) :
     Amortized (impl n) id (tarjanPotential n) (tarjanCharge n) :=
@@ -895,6 +898,13 @@ theorem tarjanChargeAt_le (d n : ℕ) (p : Partition n) (o : Op n) :
 @[simp] theorem tarjanPotentialAt_init (d n : ℕ) (p : Partition n) :
     tarjanPotentialAt d n p (init n) = n * (Nat.inverseAckermannAt d n * max 1 d) :=
   potentialCore_false_ofSize _ _ n
+
+/-- `tarjanPotentialAt` depends only on the concrete `UnionFind.State n`, not on the abstract
+`Partition n` argument. -/
+theorem tarjanPotentialAt_indep (d n : ℕ) (p₁ p₂ : Partition n) (s : State n) :
+    tarjanPotentialAt d n p₁ s = tarjanPotentialAt d n p₂ s := by
+  unfold tarjanPotentialAt
+  rfl
 
 /-- Rank-shifted amortized abstract step certificate over `impl n`. -/
 theorem tarjanAmortizedAt (d n : ℕ) :

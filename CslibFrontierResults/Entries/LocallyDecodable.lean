@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 import CslibFrontier.Computability.LocallyDecodable.LowerBound
 import CslibFrontier.Computability.LocallyDecodable.Smoothing
 
@@ -35,15 +36,15 @@ register_result "katz-trevisan-ldc-smoothing" where
     Cslib.Code.IsLocallyDecodable.isSmoothCode
   ]
   scope := "For messages ι → Bool and codewords P → Γ over a finite alphabet Γ, local decoders \
-    are worst-case q-query ProbOracleComp programs (IsQueryBounded q) and IsSmoothDecoder bounds \
-    expected reads of each position by c / |P| (which upper-bounds per-position read probability). \
-    Masking heavy positions against a fixed word smooths any (q, δ, ε) decoder with oblivious \
-    expected reads (isSmoothDecoder_mask_heavyPositions) or non-adaptive query plans \
-    (isSmoothDecoder_mask_nonadaptivePlan) to a (q, q / δ, ε) smooth decoder with no loss in \
-    advantage. For arbitrary adaptive q-query decoders over a finite nonempty alphabet Γ, \
-    guessing the first q - 1 oracle answers uniformly at random with early-stop attenuation \
-    (nonadaptivize) scales output bias by |Γ| ^ -(q - 1) and yields a \
-    (q, q / δ, ε / |Γ| ^ (q - 1)) smooth decoder and smooth code \
+    are worst-case q-query ProbOracleComp programs (IsQueryBounded q), while IsSmoothDecoder \
+    requires non-adaptive q-query decoding (IsNonadaptive q) and bounds expected reads of each \
+    position by c / |P| (which upper-bounds per-position read probability). Masking heavy \
+    positions against a fixed word smooths any non-adaptive (q, δ, ε) decoder \
+    (isSmoothDecoder_mask_heavyPositions, isSmoothDecoder_mask_nonadaptivePlan) to a non-adaptive \
+    (q, q / δ, ε) smooth decoder with no loss in advantage. For arbitrary adaptive q-query \
+    decoders over a finite nonempty alphabet Γ, guessing the first q - 1 oracle answers uniformly \
+    at random with early-stop attenuation (nonadaptivize) scales output bias by |Γ| ^ -(q - 1) \
+    and yields a non-adaptive (q, q / δ, ε / |Γ| ^ (q - 1)) smooth decoder and smooth code \
     (IsLocalDecoder.isSmoothDecoder_adaptive, IsLocallyDecodable.isSmoothCode; no loss at \
     q ≤ 1). Formalizes Steps 1–2 of Yekhanin2012 Lemma 5.2 (Step 3 hypergraph matchings are in \
     Matching.lean; Step 4's binary XOR normal form, Definition 5.1, is not formalized here). \
@@ -65,26 +66,57 @@ register_result "katz-trevisan-ldc-lower-bound" where
   ]
   theorems := [
     Cslib.Code.card_mul_one_sub_binEntropy_le_logb_card,
+    Cslib.Code.IsSmoothCode.pow_le_pow,
+    Cslib.Code.IsSmoothCode.rpow_le_card,
     Cslib.Code.IsLocalDecoder.pow_le_pow_of_nonadaptivePlan,
     Cslib.Code.IsLocalDecoder.rpow_le_card_of_nonadaptivePlan,
     Cslib.Code.IsLocallyDecodable.pow_le_pow,
     Cslib.Code.IsLocallyDecodable.rpow_le_card
   ]
-  scope := "Unconditional information-theoretic length lower bounds for (q, δ, ε) locally \
-    decodable codes C : (ι → Bool) → P → Γ (k = |ι|, n = |P|) over an arbitrary finite alphabet Γ, \
-    with worst-case query budget IsQueryBounded q (ProbOracleComp) and no linearity or binary \
-    XOR-normal-form assumption (proved via deterministic edge-predictor hypergraph matchings, \
-    DecodingMatching). For Lemma 5.3, card_mul_one_sub_binEntropy_le_logb_card takes deterministic \
-    per-coordinate predictors g i : R → Bool recovering each i ∈ T with probability ≥ 1 / 2 + η \
-    and gives |T| * (1 - h₂(1 / 2 + η)) ≤ log₂ |R| (implying Yekhanin's randomized-decoder \
-    statement by averaging). The sharp binary-entropy bounds pow_le_pow_of_nonadaptivePlan and \
-    IsLocallyDecodable.pow_le_pow hold for all 1 ≤ q, 0 < δ, 0 < ε, and [Nonempty Γ] (giving a \
-    logarithmic-in-|Γ| upper bound on |ι| at q = 1). For 2 ≤ q, 2 ≤ |Γ|, 0 < δ, and 0 < ε, \
-    rpow_le_card_of_nonadaptivePlan and IsLocallyDecodable.rpow_le_card apply Pinsker's inequality \
-    to give |P| ≥ c(q, δ, ε, |Γ|) * |ι| ^ (q / (q - 1)) with explicit constants \
-    (δ * ε ^ (2q + 1) / (q ^ 2 * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) (non-adaptive) and \
+  scope := "Unconditional information-theoretic length lower bounds for (q, c, ε) smooth codes \
+    and (q, δ, ε) locally decodable codes C : (ι → Bool) → P → Γ (k = |ι|, n = |P|) over an \
+    arbitrary finite alphabet Γ, with worst-case query budget IsQueryBounded q (ProbOracleComp) \
+    and no linearity or binary XOR-normal-form assumption (proved via deterministic edge-predictor \
+    hypergraph matchings, DecodingMatching). For Lemma 5.3, \
+    card_mul_one_sub_binEntropy_le_logb_card takes deterministic per-coordinate predictors \
+    g i : R → Bool recovering each i ∈ T with probability ≥ 1 / 2 + η and gives \
+    |T| * (1 - h₂(1 / 2 + η)) ≤ log₂ |R| (implying Yekhanin's randomized-decoder statement by \
+    averaging). The sharp binary-entropy bounds IsSmoothCode.pow_le_pow, \
+    pow_le_pow_of_nonadaptivePlan, and IsLocallyDecodable.pow_le_pow hold for all 1 ≤ q, 0 < c \
+    (or 0 < δ), 0 < ε, and [Nonempty Γ] (giving a logarithmic-in-|Γ| upper bound on |ι| at q = 1). \
+    For 2 ≤ q, 2 ≤ |Γ|, and 0 < ε, IsSmoothCode.rpow_le_card (0 < c), \
+    rpow_le_card_of_nonadaptivePlan (0 < δ), and IsLocallyDecodable.rpow_le_card (0 < δ) apply \
+    Pinsker's inequality to give |P| ≥ C_0 * |ι| ^ (q / (q - 1)) with explicit constants \
+    (ε ^ (2q + 1) / (q * c * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) (smooth codes), \
+    (δ * ε ^ (2q + 1) / (q ^ 2 * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) (non-adaptive LDCs), and \
     (δ * ε ^ (2q + 1) / (q ^ 2 * |Γ| ^ ((q - 1)(2q + 1)) * (4 log₂ |Γ|) ^ q)) ^ (1 / (q - 1)) \
-    (adaptive). Neither the binary XOR normal form (Yekhanin2012 Definition 5.1 / Lemma 5.2 Step \
-    4) nor two-query exponential lower bounds (#2929) are covered. Checked against Yekhanin2012 \
-    (author draft LDC_now.pdf, §5.2, pp. 61–63; published monograph pagination unverified); \
-    KatzTrevisan2000 theorem numbering and page locators remain unverified."
+    (adaptive LDCs). Neither the binary XOR normal form (Yekhanin2012 Definition 5.1 / Lemma 5.2 \
+    Step 4) nor two-query exponential lower bounds (#2929) are covered. Checked against \
+    Yekhanin2012 (author draft LDC_now.pdf, §5.2, pp. 61–63; published monograph pagination \
+    unverified); KatzTrevisan2000 theorem numbering and page locators remain unverified."
+
+register_result "gkst-linear-two-query-combinatorial-lemma" where
+  title := "Goldreich–Karloff–Schulman–Trevisan combinatorial lemma for linear 2-query decoding \
+    matchings"
+  topic := "codes"
+  sources := [
+    { paper := GoldreichKarloffSchulmanTrevisan2006,
+      theorem := "Lemma 3.3",
+      locator := "Section 3.2, p. 9 of ECCC TR01-080 (author copy dated November 14, 2001)" }
+  ]
+  theorems := [
+    Cslib.Code.linear_two_wldc_lower_bound
+  ]
+  scope := "Combinatorial matching-family lower bound for linear codes over ZMod 2: given a linear \
+    map C : (Fin k → ZMod 2) →ₗ[ZMod 2] (Fin n → ZMod 2) with 1 ≤ n admitting 2-uniform \
+    pairwise-disjoint families H i on Fin n whose edges linearly decode message bit i \
+    (∑ v ∈ e, C b v = b i for all b) and whose sizes satisfy δ * n * k ≤ ∑ i, (H i).card (the \
+    average-matching-size 'Furthermore' premise of Lemma 3.3, with Lean's k, n, δ matching GKST's \
+    n, m, γ), proves the sharp exponential bound 2 ^ (2 * δ * k) ≤ n for all real δ (sharpening \
+    GKST's stated 2 ^ (γ * n) by a factor of 2 in the exponent and attaining equality on the \
+    Hadamard code at δ = 1 / 2). Proved via Cslib.BitString.sum_mul_logb_add_sum_min_le. \
+    Formalizes Lemma 3.3 (Combinatorial Lemma) only; the full reduction from \
+    Cslib.Code.IsLocallyDecodable to linear 2-query matchings (GKST Lemmas 3.1–3.2, Corollary \
+    3.4, and Theorem 1.3) remains open under #2929. Checked against ECCC TR01-080 / author copy \
+    dated November 14, 2001 (§3.2, Lemma 3.3, p. 9; §§3.3–3.4, pp. 9–11); published journal \
+    pagination unverified."

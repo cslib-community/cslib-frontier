@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -116,11 +117,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-! ### Scalar inequalities -/
 
 /-- The per-row factor of the upper tail: `√(1 + ε) exp (-ε / 2) ≤ exp (-(ε² / 4 - ε³ / 6))`. -/
-private theorem sqrt_one_add_mul_exp_neg_le {ε : ℝ} (hε : 0 ≤ ε) :
+private theorem sqrt_one_add_mul_exp_neg_le (ε : ℝ) :
     √(1 + ε) * exp (-(ε / 2)) ≤ exp (-(ε ^ 2 / 4 - ε ^ 3 / 6)) := by
   have hsq : √(1 + ε) ≤ exp ((ε - ε ^ 2 / 2 + ε ^ 3 / 3) / 2) := by
     rw [Real.sqrt_le_left (exp_pos _).le, ← exp_natCast_mul]
-    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three hε using 2
+    convert one_add_le_exp_sub_sq_div_two_add_cube_div_three ε using 2
     push_cast
     ring
   calc √(1 + ε) * exp (-(ε / 2))
@@ -256,7 +257,7 @@ theorem dens_mul_lt_sum_sq_sum_mul_signVal_le (a : ι → ℝ) (k : ℕ) {ε : �
           ← exp_neg]
     _ ≤ (exp (-(ε ^ 2 / 4 - ε ^ 3 / 6))) ^ k := by
       gcongr
-      exact sqrt_one_add_mul_exp_neg_le hε
+      exact sqrt_one_add_mul_exp_neg_le ε
     _ = exp (-(k / 2) * (ε ^ 2 / 2 - ε ^ 3 / 3)) := by
       rw [← exp_natCast_mul]
       congr 1
@@ -473,10 +474,8 @@ theorem one_sub_le_dens_forall_norm_signProjection_sq_mem_Icc {n : ℕ}
           have hassoc : ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * (2 * e) =
               ((∑ i : Fin n, #(Ioi i) : ℕ) : ℝ) * 2 * e := by ring
           rw [← sum_mul, ← Nat.cast_sum, hassoc, sum_card_Ioi_mul_two]
-  have h1' : (1 : ℝ) ≤ dens (univ \ B) + dens B := by
-    exact_mod_cast (dens_univ (α := Fin k → ι → Bool)).symm.trans_le dens_le_dens_sdiff_add_dens
-  have h2 : (dens (univ \ B) : ℝ) ≤ dens G := by exact_mod_cast dens_le_dens hsub
-  linarith
+  cast_linarith only [hB, dens_le_dens hsub,
+    (dens_univ (α := Fin k → ι → Bool)).symm.trans_le (dens_le_dens_sdiff_add_dens (t := B))]
 
 /-- The choice of `k`: `(4 + 2β) log n ≤ k (ε² / 2 - ε³ / 3)` gives
 `exp (-(k / 2) (ε² / 2 - ε³ / 3)) ≤ exp (-(2 + β) log n) = n^(-(2 + β))`. -/

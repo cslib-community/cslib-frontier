@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Tactic.Space
 
 /-!
 # Space bounds for fixed-width finite-index decoding
@@ -34,18 +35,15 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
     {bits : α → List Bool} (hcount : ComputableInSpace count enc encNat budget)
     (hbits : ComputableInSpace bits enc encBits budget) :
     ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
-      enc (encOption encNat) budget := by
-  have hvalue : ComputableInSpace (fun x => Cslib.BitString.binaryValue (bits x))
-      enc encNat budget :=
-    (budget_ofBits (budget_comp_linear bitsReverse hbits)).of_enc_eq fun x =>
-      congrArg encNat (by rw [ofBits_eq_lsbValue, lsbValue_eq_binaryValue_reverse,
-        List.reverse_reverse])
-  have hlength := (inputLength encBits).mono_le fun w => Nat.log2_le_self (encBits w).length
-  have hwidth := budget_natEq (budget_comp_linear hlength hbits)
-    (budget_comp_linear natSize hcount)
-  refine (budget_ite hwidth (budget_ite (budget_natLt hvalue hcount)
-    (budget_optionSome hvalue) (budget_const none)) (budget_const none)).of_enc_eq fun x =>
-      congrArg (encOption encNat) ?_
+      enc (encSilentOption encNat) budget := by
+  refine (by space : ComputableInSpace (fun x =>
+      if (bits x).length = (count x).size then
+        if ofBits (bits x).reverse < count x then some (ofBits (bits x).reverse) else none
+      else none) enc (encSilentOption encNat) budget).of_enc_eq fun x =>
+      congrArg (encSilentOption encNat) ?_
+  have hval : ofBits (bits x).reverse = Cslib.BitString.binaryValue (bits x) := by
+    rw [ofBits_eq_lsbValue, lsbValue_eq_binaryValue_reverse, List.reverse_reverse]
+  rw [hval]
   by_cases hw : (bits x).length = (count x).size
   · by_cases hv : Cslib.BitString.binaryValue (bits x) < count x <;>
       simp [decodeFinWord, hw, hv]
@@ -55,7 +53,7 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
 theorem decodeFinWord_getD_inSpace {α : Type} {enc : α ↪ List Bool} {budget count : α → ℕ}
     {bits : α → List Bool} {fallback : ℕ} (hFallback : ∀ x, fallback < count x)
     (hDecode : ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
-      enc (encOption encNat) budget) :
+      enc (encSilentOption encNat) budget) :
     ComputableInSpace (fun x =>
       ((decodeFinWord (N := count x) (bits x)).getD ⟨fallback, hFallback x⟩).val)
       enc encNat budget :=

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Replaying a list oracle
@@ -129,18 +128,14 @@ variable [Finite Control] [Finite Operation]
 /-- The step is polynomial-time, jointly in the input, the list and the transcript. -/
 theorem computableInPolyTime_listReplyStep :
     ComputableInPolyTime (fun x : (List Bool × List (List Bool)) × List Bool =>
-      machine.listReplyStep x.1 x.2) (encPair (encPair encBits (encList encBits)) encBits)
+      machine.listReplyStep x.1 x.2) (encProd (encProd encBits (encList encBits)) encBits)
       encBits := by
   let _ := Fintype.ofFinite Operation
-  have hfst := ComputableInPolyTime.fst (encPair encBits (encList encBits)) encBits
-  have hsnd := ComputableInPolyTime.snd (encPair encBits (encList encBits)) encBits
-  have hcfg := machine.replayConfig_pt.comp (hfst.fst'.prod hsnd)
-  have hquery := (ComputableInPolyTime.of_finite (encOut := encBool) Option.isSome).comp
-    (machine.pendingQuery_pt.comp hcfg)
-  have hmem := ComputableInPolyTime.decide_mem hfst.snd' (machine.pendingRequest_pt.comp hcfg)
-  have hbit := ComputableInPolyTime.ite' hquery hmem (ComputableInPolyTime.const false)
-  have hsingle : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits := .of_eq fun _ => rfl
-  exact hsnd.bitsAppend (hsingle.comp hbit)
+  have _ := machine.pendingQuery_pt
+  have _ := machine.pendingRequest_pt
+  have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control)) (encFinite _) encBool :=
+    .of_finite _
+  polytime [listReplyStep]
 
 end PolyTime
 

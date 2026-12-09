@@ -18,9 +18,10 @@ public import Mathlib.Data.ZMod.Units
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 
@@ -300,11 +301,9 @@ private theorem blum_exponent_eq (p q : ℕ) (hp : p % 4 = 3) (hq : q % 4 = 3) :
 `(p - 1) * (q - 1) / 4`. -/
 theorem blum_sq_pow_eq_one (p q : ℕ) (h : IsBlumModulus p q) (u : (ZMod (p * q))ˣ) :
     (u ^ 2) ^ (((p - 1) * (q - 1)) / 4) = 1 := by
-  have hpPrime : Fact p.Prime := ⟨h.1.1⟩
-  have hqPrime : Fact q.Prime := ⟨h.2.1.1⟩
-  have hp1 : p - 1 = 4 * (p / 4) + 2 := by have := h.1.2; omega
-  have hq1 : q - 1 = 4 * (q / 4) + 2 := by have := h.2.1.2; omega
-  have hcop : Nat.Coprime p q := (Nat.coprime_primes h.1.1 h.2.1.1).mpr h.2.2
+  obtain ⟨⟨hp, hp3⟩, ⟨hq, hq3⟩, hpq⟩ := h
+  have hp1 : p - 1 = 4 * (p / 4) + 2 := by omega
+  have hq1 : q - 1 = 4 * (q / 4) + 2 := by omega
   -- Twice the exponent is a multiple of `p - 1` and of `q - 1`, the orders of the CRT components.
   have hk : ∀ r s : ℕ, r - 1 = 4 * (r / 4) + 2 → s - 1 = 4 * (s / 4) + 2 →
       2 * (((r - 1) * (s - 1)) / 4) = (r - 1) * (2 * (s / 4) + 1) := by
@@ -313,13 +312,8 @@ theorem blum_sq_pow_eq_one (p q : ℕ) (h : IsBlumModulus p q) (u : (ZMod (p * q
       4 * ((2 * (r / 4) + 1) * (2 * (s / 4) + 1)) by ring, Nat.mul_div_cancel_left _ (by norm_num)]
     ring
   rw [← pow_mul]
-  apply (ZMod.unitsChineseRemainder hcop).injective
-  rw [map_pow, map_one]
-  refine Prod.ext ?_ ?_
-  · rw [Prod.pow_fst, Prod.fst_one, hk p q hp1 hq1, pow_mul,
-      ZMod.units_pow_card_sub_one_eq_one, one_pow]
-  · rw [Prod.pow_snd, Prod.snd_one, Nat.mul_comm (p - 1), hk q p hq1 hp1, pow_mul,
-      ZMod.units_pow_card_sub_one_eq_one, one_pow]
+  exact ZMod.units_pow_eq_one_of_sub_one_dvd hp hq hpq ⟨_, hk p q hp1 hq1⟩
+    ⟨_, by rw [Nat.mul_comm (p - 1)]; exact hk q p hq1 hp1⟩ u
 
 /-- For a Blum modulus, `blumSqrt p q y` is a square root of `y` whenever `y ∈ QR_N`, and lies
 in `QR_N`. -/
@@ -405,6 +399,35 @@ noncomputable instance (d : ModulusDesc) : Nonempty (positiveNonresidues d.p d.q
   obtain ⟨x, hx⟩ := Finset.card_pos.mp hcard
   exact ⟨⟨x, hx⟩⟩
 
+/-- Every valid `ModulusDesc` has `1 ∈ jacobiPosSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiPosSet d.p d.q) :=
+  ⟨⟨1, Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, jacobiSymbol_eq_one_of_isSquare d.p d.q (by simp)⟩⟩⟩
+
+/-- Every valid `ModulusDesc` has an element in `jacobiNegSet d.p d.q`. -/
+noncomputable instance (d : ModulusDesc) : Nonempty (jacobiNegSet d.p d.q) := by
+  have hcop : Nat.Coprime d.p d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hp2 : d.p ≠ 2 := by have := d.two_lt_p; omega
+  obtain ⟨g, hg⟩ :=
+    quadraticChar_exists_neg_one (F := ZMod d.p) (by rw [ZMod.ringChar_zmod_n]; exact hp2)
+  have hg0 : g ≠ 0 := by
+    rintro rfl
+    simp at hg
+  let u : (ZMod d.p)ˣ := Units.mk0 g hg0
+  let x : (ZMod (d.p * d.q))ˣ := (ZMod.unitsChineseRemainder hcop).symm (u, 1)
+  have hx := (ZMod.unitsChineseRemainder hcop).apply_symm_apply (u, 1)
+  have hp_leg : legendreSym d.p ((x : ZMod (d.p * d.q)).val : ℤ) = -1 := by
+    rw [legendreSym_crt_fst d.p d.q hcop x, congrArg Prod.fst hx]
+    simpa [u, legendreSym, ZMod.natCast_zmod_val] using hg
+  have hq_leg : legendreSym d.q ((x : ZMod (d.p * d.q)).val : ℤ) = 1 := by
+    rw [legendreSym_crt_snd d.p d.q hcop x, congrArg Prod.snd hx]
+    have h1q : Fact (1 < d.q) := ⟨by have := d.two_lt_q; omega⟩
+    rw [Units.val_one, ZMod.val_one, Nat.cast_one, legendreSym.at_one]
+  refine ⟨⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩⟩
+  unfold jacobiSymbol
+  rw [hp_leg, hq_leg]
+  norm_num
+
 /-- Input `(1ⁿ, (N, y))` of a quadratic residuosity distinguisher: the security parameter `n` in
 unary, then the modulus `N` and the challenge residue `y` in binary. The parameter and `N` are
 framed. -/
@@ -460,41 +483,19 @@ private theorem computableInPolyTime_qrEulerTest {α : Type} {enc : α ↪ List 
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => qrEulerTest (N x) (y x) (a x) (b x)) enc encBool := by
-  unfold qrEulerTest
-  have ha_pos : ∀ x, 0 < (if a x = 0 then 1 else a x) := fun x => by
-    split_ifs <;> omega
-  have ha' : ComputableInPolyTime (fun x => if a x = 0 then 1 else a x) enc encNat := by fun_prop
-  have hpow : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => y x ^ (a x / 2) % (if a x = 0 then 1 else a x)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) ha' ha_pos
-  have hcheck : ∀ {r : α → ℕ}, ComputableInPolyTime r enc encNat →
-      ComputableInPolyTime
-        (fun x => decide (1 < a x ∧ 1 < b x ∧ a x * b x = N x ∧ r x = 1)) enc encBool := by
-    intro r hr
-    fun_prop
-  exact hcheck hpow
+    ComputableInPolyTime.binary_powMod hy (by fun_prop) (by fun_prop) fun x => by
+      split_ifs <;> omega
+  realize_ppt [qrEulerTest]
 
 /-- `factorToQR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToQR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
     (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool (fun input => factorToQR F input.1 input.2) := by
-  unfold factorToQR
-  have htest := @computableInPolyTime_qrEulerTest
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
-
-private theorem nat_pow_mod_eq_one_iff_zmod {m y t : ℕ} [Fact (1 < m)] :
-    y ^ t % m = 1 ↔ (y : ZMod m) ^ t = 1 := by
-  rw [← Nat.cast_pow, ← ZMod.natCast_mod]
-  constructor
-  · intro h
-    rw [h, Nat.cast_one]
-  · intro h
-    have hval := congrArg ZMod.val h
-    rwa [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] at hval
+  have _ := @computableInPolyTime_qrEulerTest
+  realize_ppt [factorToQR]
 
 private theorem pow_div_two_mod_eq_one_iff_isSquare {a y : ℕ} (ha : a.Prime) {u : (ZMod a)ˣ}
     (hy : (y : ZMod a) = (u : ZMod a)) :

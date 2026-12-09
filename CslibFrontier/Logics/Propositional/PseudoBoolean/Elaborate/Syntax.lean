@@ -31,6 +31,10 @@ documentation, 22 June 2026 edition), the syntax has the conveniences of the aug
   (§5.11), VeriPB 2's `ea` (`e`, then add the constraint found), and the conclusion `UNSAT`
   without a constraint.
 
+Proofs of version 2.0, which RoundingSat writes, are first rewritten to version 3.0 by
+`Cslib.Logic.PL.VeriPB.Elab.toVersion3`, whose documentation lists the rules of version 2.0 it
+reads; this parser then reads them as proofs of version 3.0.
+
 The parser is untrusted: the elaborator's output is checked by the kernel checker, so no property
 of the parser is needed. It reads the bytes of the proof with a lexer modelled on that of
 VeriPB 3.0.2: identifiers start with a letter, `_`, `@` or `$` and continue with letters,
@@ -1222,6 +1226,26 @@ def header (L : Lexer) : PM (Option ℕ) := do
     expect L ";"
     return n
   return none
+
+/-! #### The entry point for the front end of version 2.0 -/
+
+/-- The tokens of the text `s`, as the lexer reads them (`Lexer.scan`), or an error: the token
+boundaries with which the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`)
+checks a line. The tokens do not depend on the names of variables. -/
+def tokens (s : String) : Except String (List String) :=
+  let N : Text.Names := ⟨[], 0⟩
+  let L := Lexer.new s N
+  match (go L (fuelOf L) #[]).run (Lexer.init N) with
+  | .ok ts _ => .ok ts
+  | .error e _ => .error e
+where
+  /-- The tokens of `L` after the tokens `acc`, with fuel above their number. -/
+  go (L : Lexer) : ℕ → Array String → PM (List String)
+    | 0, _ => throw "internal error: out of fuel"
+    | fuel + 1, acc => do
+      let t ← L.scan
+      if t == "" then return acc.toList
+      go L fuel (acc.push t)
 
 end Parse
 

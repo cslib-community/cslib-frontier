@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingList
 import CslibFrontier.Foundations.Data.List.EraseDups
 
@@ -70,14 +71,6 @@ theorem CNF.modelCount_eq_two_pow_mul_of_eval_eq [DecidableEq V] {φ ψ : CNF V}
     CNF.modelCountOn_eq_mul_modelCount ψ φ.vars.toFinset hvars]
   rfl
 
-/-- If every literal of `c` belongs to `d`, any assignment satisfying `c` satisfies `d`. -/
-theorem Clause.eval_eq_true_of_subset [DecidableEq V] {c d : Clause V}
-    (hsub : c.toFinset ⊆ d.toFinset) {σ : V → Bool} (hc : c.eval σ = true) :
-    d.eval σ = true := by
-  obtain ⟨l, hl, hσ⟩ := (Clause.eval_eq_true_iff σ c).mp hc
-  exact (Clause.eval_eq_true_iff σ d).mpr
-    ⟨l, List.mem_toFinset.mp (hsub (List.mem_toFinset.mpr hl)), hσ⟩
-
 /-- Subclause subsumption preserves clause truth. -/
 theorem Clause.eval_eq_true_of_subclause [DecidableEq V] {c d : Clause V}
     (hsub : CNF.Sparsification.subclause c d = true) {σ : V → Bool} (hc : c.eval σ = true) :
@@ -126,7 +119,7 @@ theorem nodup_of_mem_normalize {φ : CNF V} {C : Clause V} (hC : C ∈ normalize
     C.Nodup := by
   obtain ⟨D, _, rfl⟩ :=
     List.mem_map.mp (((reduce_sublist _).trans (dedupClauses_sublist _)).subset hC)
-  exact List.nodup_eraseDups D
+  exact List.nodup_eraseDups (l := D)
 
 /-- Every clause of `countingNormalize φ` is duplicate-free. -/
 theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
@@ -326,7 +319,7 @@ theorem vars_length_map_dedup_le (φ : CNF V) :
   | nil => exact le_rfl
   | cons c _ ih =>
     simp only [List.map_cons, Function.comp_apply, List.sum_cons]
-    exact Nat.add_le_add (List.eraseDups_sublist c).length_le ih
+    exact Nat.add_le_add (List.eraseDups_sublist (l := c)).length_le ih
 
 /-- Clause deduplication does not increase total literal occurrences. -/
 theorem vars_length_dedupClauses_le (φ : CNF V) :

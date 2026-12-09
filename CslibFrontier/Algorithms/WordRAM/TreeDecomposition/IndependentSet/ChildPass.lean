@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.WeightS
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Child-to-parent DP table projection pass (`childPassProg`)
@@ -149,19 +150,13 @@ structure ChildPassArgs where
   /-- Base memory address of the scratch `best` array of length `2 ^ |LP|`. -/
   bestPtr : ℕ
 
-/-- Tuple equivalence encoding `ChildPassArgs` into Word-RAM registers. -/
-@[expose] def ChildPassArgs.equiv :
-    ChildPassArgs ≃
-      ((((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    (((((((((a.numVerts, a.adjPtr), a.wtPtr), a.bagBPtr), a.bagBLen),
-      a.tblBPtr), a.tblBLen), a.bagPPtr), a.bagPLen), a.bestPtr)
-  invFun := fun (((((((((nv, ap), wp), bbp), bbl), tbp), tbl), bpp), bpl), bp) =>
-    ⟨nv, ap, wp, bbp, bbl, tbp, tbl, bpp, bpl, bp⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful ten-word encoding of `ChildPassArgs`. -/
+word_enc_structure encChildPassArgs : ChildPassArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, bagBPtr : wordWords,
+  bagBLen : wordWords, tblBPtr : wordWords, tblBLen : wordWords, bagPPtr : wordWords,
+  bagPLen : wordWords, bestPtr : wordWords
 
-instance : WordEncoding ChildPassArgs := .ofEquiv ChildPassArgs.equiv
+instance : WordEncoding ChildPassArgs := ⟨10, encChildPassArgs⟩
 
 private def childPassStep (p : ChildPassArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -350,7 +345,6 @@ theorem childPassProg_realizes :
     hLB_h, hLB_len, hLB_end, hLB_lt, htblB_h, htblB_len, htblB_end,
     hLP_h, hLP_len, hLP_end, hinit_h, hinit_len, hcap_bound,
     hfit_adj, hfit_wt, hfit_bagB, hfit_tblB, hfit_bagP, hfit_powP, hfit_best, hfit_cap⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
   have hbest_le_fr : d.bestPtr ≤ s.frontier := by have := hinit_h.1; omega
   refine iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (curC : ℕ) (t : Memory.State) =>
@@ -379,26 +373,18 @@ theorem childPassProg_realizes :
   have hcur_tbl : curC < tblB.length := by omega
   have hfc_le : t.mem (d.tblBPtr + curC) ≤ tblB.foldl max 0 :=
     htblB_t.get curC hcur_tbl ▸ List.mem_le_foldl_max (List.getElem_mem hcur_tbl)
-  have hfit_tbl_addr : Fits w (d.tblBPtr + curC) := hfit_tblB.of_le (by omega)
-  have hfit_best_addr : Fits w (d.bestPtr + keyMask LB LP curC) := hfit_best.of_le (by omega)
-  have hfit_cand : Fits w ((Memory.spec 0).clientResult t
-      (forgetWeightProg ⟨d.wtPtr, d.bagPPtr, d.bagPLen, d.bagBPtr, d.bagBLen, curC⟩) +
-      t.mem (d.tblBPtr + curC)) :=
-    hfit_cap.of_le (by omega)
-  have hfit_cur1 : Fits w (curC + 1) := hfit_tblB.of_le (by omega)
   obtain ⟨hst_ev, hres_ev⟩ := childPassStep_eval d curC t
   refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega, ?_⟩
   · dsimp only [childPassStep]
     rw [indepBagProg_state, keyMaskProg_state, forgetWeightProg_state, hr_key]
-    repeat (
-      first
+    repeat (first
       | split
       | exact ⟨h2, m, adjL, LB, hadjL_len, hnv, hadj_t, hLB_t, hLB_len, hLB_lt, hfit_adj, hfit_bagB⟩
       | exact ⟨h2, hfit_bagB, hfit_bagP, hfit_powP⟩
       | exact ⟨h2, wtL, LB, hwt_t, hLB_t, hLB_len, hLB_lt_wt, hwtL_len ▸ hfit_wt, hfit_bagP,
-          hfit_bagB, hfit_cap.of_le (by omega)⟩
+          hfit_bagB, by wram_omega⟩
       | exact trivial
-      | assumption
+      | wram_omega
       | refine And.intro ?_ ?_)
   · rw [hst_ev]
     exact ⟨hfr, hpres.trans (preservesBelow_write (Nat.le_add_right _ _)

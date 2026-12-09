@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Pedersen VSS: Completeness, Perfect Hiding, and Discrete-Log Witness Extraction
@@ -220,12 +221,6 @@ theorem coalitionViewDist_eq [Fintype F]
   let δ : Randomness params := interpCoeffs params I hI (β⁻¹ * Δ) 0
   have hδ : ∀ i : I, share params δ (β⁻¹ * Δ) i.val = 0 := fun i =>
     share_interpCoeffs params I hI (β⁻¹ * Δ) 0 i
-  let equiv :
-      (F × Randomness params × Randomness params) ≃ (F × Randomness params × Randomness params) :=
-    { toFun := fun (b₀, r_a, r_b) => (b₀ + β⁻¹ * Δ, r_a - β • δ, r_b + δ)
-      invFun := fun (b₀, r_a, r_b) => (b₀ - β⁻¹ * Δ, r_a + β • δ, r_b - δ)
-      left_inv := fun ⟨b₀, r_a, r_b⟩ => by ext <;> simp
-      right_inv := fun ⟨b₀, r_a, r_b⟩ => by ext <;> simp }
   have hmap : ∀ a : F,
       coalitionViewDist params g (β • g) I a =
         (PMF.uniformOfFintype (F × Randomness params × Randomness params)).map
@@ -236,9 +231,9 @@ theorem coalitionViewDist_eq [Fintype F]
     simp only [coalitionViewDist, dealDist, PMF.map_comp]
     rfl
   rw [hmap a₀, hmap a₁]
-  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv equiv, PMF.map_comp]
-  congr 1
-  funext ⟨b₀, r_a, r_b⟩
+  relabel_uniform ← ((Equiv.addRight (β⁻¹ * Δ)).prodCongr
+    ((Equiv.subRight (β • δ)).prodCongr (Equiv.addRight δ))) with p
+  rcases p with ⟨b₀, r_a, r_b⟩
   change ({ commitments := commit params g (β • g) (r_a - β • δ) a₀ (r_b + δ) (b₀ + β⁻¹ * Δ)
             shares i := ⟨share params (r_a - β • δ) a₀ i.val,
               share params (r_b + δ) (b₀ + β⁻¹ * Δ) i.val⟩ } : Dealing F G I params.threshold) =
@@ -280,18 +275,10 @@ from colliding Pedersen openings `s₁ • g + u₁ • h = s₂ • g + u₂ �
 private theorem extractDLog_of_eq {g h : G} (hg : g ≠ 0) {s₁ u₁ s₂ u₂ : F}
     (heq : s₁ • g + u₁ • h = s₂ • g + u₂ • h) (hne : s₁ ≠ s₂) :
     u₂ ≠ u₁ ∧ extractDLog s₁ u₁ s₂ u₂ • g = h := by
-  have hsub : (s₁ - s₂) • g = (u₂ - u₁) • h := by
-    rw [sub_smul, sub_smul]
-    exact eq_sub_of_add_eq (by
-      calc (s₁ • g - s₂ • g) + u₁ • h = (s₁ • g + u₁ • h) - s₂ • g := by abel
-        _ = (s₂ • g + u₂ • h) - s₂ • g := by rw [heq]
-        _ = u₂ • h := by abel)
   have hune : u₂ ≠ u₁ := by
-    intro hueq
-    rw [hueq, sub_self, zero_smul] at hsub
-    exact hne (sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hg))
-  refine ⟨hune, ?_⟩
-  rw [extractDLog, mul_smul, hsub, ← mul_smul, inv_mul_cancel₀ (sub_ne_zero.mpr hune), one_smul]
+    rintro rfl
+    exact hne (smul_left_injective F hg (add_right_cancel heq))
+  exact ⟨hune, inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq heq.symm hune⟩
 
 /-- **Discrete-logarithm witness extraction from inconsistent verified shares (authorized
 coalitions)**: given `g ≠ 0` and two authorized sets `J₁, J₂` of verified shares `(σ₁, τ₁)` and

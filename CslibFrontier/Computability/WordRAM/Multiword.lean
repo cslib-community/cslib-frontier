@@ -69,10 +69,8 @@ theorem radix_sq_le (w : ℕ) : radix w ^ 2 ≤ 2 ^ w := by
 
 /-- For word sizes at least two, the half-word radix fits in a `w`-bit word. -/
 theorem radix_fits {w : ℕ} (hw : 2 ≤ w) : Fits w (radix w) := by
-  have h := one_lt_radix hw
-  have hs := radix_sq_le w
-  unfold Fits
-  nlinarith
+  have := one_lt_radix hw
+  fits [radix_sq_le w]
 
 /-- Eighteen half-word digits suffice for a value occupying at most six physical words,
 including odd word sizes. This is a representation bound, not a multiplication algorithm. -/
@@ -155,7 +153,6 @@ theorem exec {w : ℕ} (x : Data 7) (hbase : x.regs base = radix w)
   have hq : (x.regs left * x.regs right + x.regs addend + x.regs carry) /
       radix w < radix w :=
     (Nat.div_lt_iff_lt_mul hβ).mpr (by simpa only [pow_two] using limb_update_lt_sq ha hb hd hc)
-  refine WP.exists_execWithin ?_
   wram_exec [program, hbase, hs]
   wram_simp
   exact ⟨Nat.mod_lt _ hβ, hq, (Nat.mod_add_div _ _).symm⟩
@@ -174,7 +171,6 @@ theorem exec_initialized {w : ℕ} (x : Data 7) (hw : 2 ≤ w)
   have h2 : Fits w 2 :=
     lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right (by decide) hw)
   have hshift : 1 <<< (w / 2) = radix w := by rw [Nat.shiftLeft_eq, one_mul]; rfl
-  refine WP.exists_execWithin ?_
   wram_exec [initializedProgram, setup, fits_self w, h2, radix_fits hw, hshift]
   refine WP.name fun z hzx => ?_
   obtain ⟨y, he, hyd, hyc, hyeq, hym, hyl, hyr, hya, hyb⟩ :=

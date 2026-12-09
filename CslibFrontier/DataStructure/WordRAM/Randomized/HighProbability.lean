@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -67,6 +68,11 @@ instructions with probability at least `1 - n_max ^ (-c)` in fixed-capacity hash
      (`potential = 0`) deterministic `StateTransitionImpl` with uniform step
      bound `worstCaseTime` at `failureProb = 0`.
 
+The per-operation and sequence theorems charge initialization and subroutine bodies for a fixed
+operation list. `prepare` delivers each operation's arguments by a semantic register replacement;
+its encoding and delivery, caller dispatch and a whole-client driver are not charged, so
+`worstCaseTime` bounds the body only.
+
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.Randomized.WhpSeqOutcome`: trajectory outcome bundling current
@@ -78,6 +84,8 @@ instructions with probability at least `1 - n_max ^ (-c)` in fixed-capacity hash
   functional specifications `[D.HasStepFn stepFn]`.
 * `Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl.ExecWhpSteps`: operational
   multi-step trajectory execution relation across `ops : List D.Op`.
+* `Cslib.DataStructure.WordRAM.Randomized.HighProbStateTransitionImpl.InitRun`: the fresh
+  initialization conclusion shared by `seq_whp`, `seq_whp_ofFn` and `reachable_step_whp_ofFn`.
 
 ## Main results
 
@@ -110,18 +118,6 @@ open scoped ENNReal
 section PartialHorizon
 
 variable {B : Basis} {r : ℕ}
-
-/-- Complementary lower bound for discrete `PMF` outer measure: if `p.toOuterMeasure s ≤ δ`, then
-`1 - δ ≤ p.toOuterMeasure sᶜ`. -/
-theorem _root_.Cslib.Probability.PMF.one_sub_le_toOuterMeasure_compl {α : Type*}
-    (p : PMF α) (s : Set α) {δ : ℝ≥0∞} (hδ : p.toOuterMeasure s ≤ δ) :
-    1 - δ ≤ p.toOuterMeasure sᶜ := by
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal p s
-  refine tsub_le_iff_right.mpr ?_
-  calc
-    1 = p.toOuterMeasure s + p.toOuterMeasure sᶜ := hsum.symm
-    _ ≤ δ + p.toOuterMeasure sᶜ := by gcongr
-    _ = p.toOuterMeasure sᶜ + δ := add_comm _ _
 
 private theorem one_sub_le_toOuterMeasure_le {α : Type*} (p : PMF α) (f : α → ℕ) (n : ℕ)
     {δ : ℝ≥0∞} (hδ : p.toOuterMeasure {a | n < f a} ≤ δ) :
@@ -185,11 +181,14 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
       (runRand w p T (.running ⟨pc, x⟩)).eval cfg₀ := by
   classical
   induction h generalizing pc T with
+  | skip =>
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
+    simp [Code.size]
   | @op o x y ho =>
     rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
     rcases T with _ | k
     · simp
-    simp only [Code.size, Nat.le_add_left, ↓reduceIte,
+    simp only [Code.size, Cslib.Program.Code.size, Nat.le_add_left, ↓reduceIte,
       Nat.add_sub_cancel, runRand_succ, stepRand_op (s := ⟨pc, x⟩) hp.head ho, pure_bind, le_rfl]
   | @rand dst src x hfit =>
     rcases T with _ | k
@@ -209,7 +208,8 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
     simp [Code.size]
   | @seq c₁ c₂ x m₁ m₂ _ _ ih₁ ih₂ =>
     have hc₂ : p.Contains (pc + c₁.size) (c₂.assemble (pc + c₁.size)) := by
-      simpa using hp.append_right
+      simpa only [Code.length_assemble] using
+        hp.append_right (q₁ := c₁.assemble pc) (q₂ := c₂.assemble (pc + c₁.size))
     rw [tsum_eval_bind_step (step := (· + ·))]
     refine le_trans (tsum_le_tsum fun z₁ => ?_) (ih₁ hp.append_left T)
     by_cases hz₁ : z₁ ∈ m₁.eval.support
@@ -220,7 +220,7 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
           (ih₂ z₁ ((ProbComp.support_eval m₁).symm ▸ hz₁) hc₂ (T - z₁.2))
         refine tsum_congr fun z₂ => congrArg ((m₂ z₁.1).eval z₂ * ·) ?_
         have hiff : (z₁.2 + z₂.2 ≤ T) ↔ (z₂.2 ≤ T - z₁.2) := by omega
-        simp only [hiff, Code.size]
+        simp only [hiff, Code.size, Cslib.Program.Code.size]
         split_ifs with hle₂ <;> simp [Nat.add_assoc, Nat.sub_add_eq]
       · simp only [hle₁, ↓reduceIte]
         exact le_of_eq (tsum_eq_zero_iff.mpr fun z₂ => by simp [show ¬z₁.2 + z₂.2 ≤ T by omega])
@@ -246,33 +246,39 @@ theorem ExecRand.tsum_le_eval_runRand_assemble {w : ℕ} {c : Code B r} {x : Dat
     refine le_trans (tsum_le_tsum fun z => ?_) (ih hp.cons_tail.append_left (k + 1))
     refine mul_le_mul_right ?_ _
     by_cases hzk : z.2 ≤ k
-    · simp only [Code.size, show z.2 + 2 ≤ k + 1 + 1 by omega, show z.2 ≤ k + 1 by omega,
-        ↓reduceIte]
+    · simp only [Code.size, Cslib.Program.Code.size, show z.2 + 2 ≤ k + 1 + 1 by omega,
+        show z.2 ≤ k + 1 by omega, ↓reduceIte]
       rw [show k + 1 - z.2 = (k + 1 + 1 - (z.2 + 2)) + 1 by omega, eval_runRand_step_jump hj]
       exact le_of_eq (by simp [Nat.add_assoc])
     · simp [show ¬z.2 + 2 ≤ k + 1 + 1 by omega]
   | @loop_exit cond body x hc =>
-    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul, Code.size]
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul, Code.size, Cslib.Program.Code.size]
     rcases T with _ | _ | k
     · simp
     · simp
     rw [eval_runRand_step_branch_neg hp.head hc, eval_runRand_step_jump hp.cons_tail.head]
     simp [show k + 1 + 1 - 2 = k by omega, Nat.add_assoc]
-  | @loop_iter cond body x mb ml hc _ _ ihb ihl =>
+  | @loopUntil_exit cond body x hc =>
+    rw [ProbComp.eval_pure, Probability.PMF.tsum_pure_mul]
+    cases T with
+    | zero => simp
+    | succ k =>
+      rw [eval_runRand_step_branch_pos hp.head hc]
+      simp [Code.size, Nat.add_assoc]
+  | @loop_iter cond body x mb ml hc _ _ ihb ihl
+  | @loopUntil_iter cond body x mb ml hc _ _ ihb ihl =>
+    have iter : RandLoopIteration w p pc x body := by
+      first | exact RandLoopIteration.ofLoop hc hp | exact RandLoopIteration.ofLoopUntil hc hp
     by_cases h2 : 2 ≤ T
     · obtain ⟨k, rfl⟩ : ∃ k, T = k + 2 := ⟨T - 2, by omega⟩
-      rw [show k + 2 = (k + 1) + 1 by omega, eval_runRand_step_branch_pos hp.head hc]
-      have hbody_contains : p.Contains (pc + 2) (body.assemble (pc + 2)) := by
-        simpa [Nat.add_assoc] using hp.cons_tail.cons_tail.append_left
-      have hj : p[pc + 2 + body.size]? = some (.jump pc) := by
-        simpa using hp.cons_tail.cons_tail.append_right.head
-      rw [tsum_eval_bind_step (step := fun a b => a + b + 2)]
-      refine le_trans (tsum_le_tsum fun z₁ => ?_) (ihb hbody_contains (k + 1))
+      rw [show k + 2 = (k + 1) + 1 by omega, runRand_succ, iter.enter, pure_bind,
+        tsum_eval_bind_step (step := fun a b => a + b + 2)]
+      refine le_trans (tsum_le_tsum fun z₁ => ?_) (ihb iter.contains (k + 1))
       by_cases hz₁ : z₁ ∈ mb.eval.support
       · refine mul_le_mul_right ?_ _
         by_cases hle₁ : z₁.2 ≤ k
         · simp only [show z₁.2 ≤ k + 1 by omega, ↓reduceIte]
-          rw [show k + 1 - z₁.2 = (k - z₁.2) + 1 by omega, eval_runRand_step_jump hj]
+          rw [show k + 1 - z₁.2 = (k - z₁.2) + 1 by omega, runRand_succ, iter.back, pure_bind]
           refine le_trans (tsum_le_tsum fun z₂ => ?_)
             (ihl z₁ ((ProbComp.support_eval mb).symm ▸ hz₁) hp (k - z₁.2))
           refine mul_le_mul_right ?_ _
@@ -523,6 +529,90 @@ variable {B : Basis} {r_ds k_init w base : ℕ}
   {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
   {params : Fin k_init → ℕ} {s₀ : D.State}
 
+private theorem toHighProb_setup_exec (C : StateTransitionImpl P D w base params s₀)
+    {x₁ : Data r_ds} (hx₁ : x₁.Bounded w) (hb : x₁.regs P.baseReg = base)
+    (hfr : x₁.regs P.frontierReg = base + C.space)
+    (hpar : ∀ j, x₁.regs (P.initParams j) = params j)
+    (hz : ∀ a ∈ (Block.mk base C.space).footprint, x₁.mem a = 0) :
+    ∃ (m₀ : ProbComp (Data r_ds × ℕ)) (ν₀ : PMF (Unit × Data r_ds)),
+      ExecRand w P.initSetup x₁ m₀ ∧
+      OracleComp.IsQueryBounded m₀ 0 ∧
+      (∀ z ∈ m₀.support, z.2 ≤ C.setupTime) ∧
+      ν₀.map Prod.snd = (Prod.fst <$> m₀).eval ∧
+      (∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (PMF.pure ()) θ) ∧
+      ∀ p ∈ ν₀.support,
+        p.2.regs P.frontierReg = base + C.space ∧
+        C.rep s₀ p.2 ∧
+        Modifies (Block.mk base C.space).footprint x₁.mem p.2.mem := by
+  obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
+  refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
+  · intro z hz
+    supp_cases hz
+    exact hn₀
+  · simp [ProbComp.eval_pure]
+  · intro θ
+    cases θ
+    simp
+  · intro p hp
+    supp_cases hp
+    exact ⟨hfr', hrep, hmod⟩
+
+private theorem toHighProb_step_exec (C : StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (o : D.Op) (ν : PMF (CoupledState Unit D.State r_ds))
+    (hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs) :
+    ∃ (m_step : CoupledState Unit D.State r_ds → ProbComp (Data r_ds × ℕ))
+      (μ_step : CoupledState Unit D.State r_ds → PMF (CoupledState Unit D.State r_ds × ℕ)),
+      (∀ t ∈ ν.support,
+        ExecRand w P.code t.data (m_step t) ∧
+        (μ_step t).map (fun p => (p.1.data, p.2)) = (m_step t).eval ∧
+        ∀ p ∈ (μ_step t).support,
+          ∃ a : D.Result o,
+            D.step t.state o p.1.state a ∧
+            C.decode o p.1.data.regs = some a ∧
+            C.rep p.1.state p.1.data ∧
+            Modifies (Block.mk base C.space).footprint t.data.mem p.1.data.mem) ∧
+      (∀ θ', (((ν.bind μ_step).map Prod.fst).map CoupledState.seed) θ' ≤ 1 * (PMF.pure ()) θ') ∧
+      (False → ∃ s', ∀ p ∈ (ν.bind μ_step).support, p.1.state = s') ∧
+      (ν.bind μ_step).toOuterMeasure {p | worstCaseTime < p.2} ≤ 0 := by
+  classical
+  let hasInv : CoupledState Unit D.State r_ds → Prop := fun t =>
+    D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
+  have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
+      ∀ ht : hasInv t, ∃ a : D.Result o,
+        Exec w P.code t.data q.1 q.2.2 ∧
+        D.step t.state o q.2.1 a ∧
+        C.decode o q.1.regs = some a ∧
+        C.rep q.2.1 q.1 ∧
+        Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
+        q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
+    intro t
+    by_cases ht : hasInv t
+    · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
+      exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
+    · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
+  choose q hq using hwit
+  refine ⟨fun t => pure ((q t).1, (q t).2.2),
+    fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
+  · intro t ht_mem
+    obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
+    refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
+    supp_cases hp
+    exact ⟨a, hstep, hdec, hrep', hmod⟩
+  · intro θ'
+    cases θ'
+    simp [PMF.map_bind]
+  · refine le_of_eq (Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun p hp hlt => ?_)
+    supp_cases hp with ⟨t, ht_mem, rfl⟩
+    obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
+    have hpot1 := hpot (q t).1
+    have hpot2 := hpot t.data
+    have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
+    change worstCaseTime < (q t).2.2 at hlt
+    omega
+
 /-- Canonical embedding of an unamortized deterministic `StateTransitionImpl` (`potential = 0` and
 uniform per-operation step bound `worstCaseTime`) into `HighProbStateTransitionImpl` with
 `failureProb = 0`. -/
@@ -555,57 +645,8 @@ noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval
   span_exec := C.span_exec
-  setup_exec hx₁ hb hfr hpar hz := by
-    obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
-    refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
-    · intro z hz
-      supp_cases hz
-      exact hn₀
-    · simp [ProbComp.eval_pure]
-    · intro θ
-      cases θ
-      simp
-    · intro p hp
-      supp_cases hp
-      exact ⟨hfr', hrep, hmod⟩
-  step_exec _ o ν _ _ hsupp := by
-    classical
-    let hasInv : CoupledState Unit D.State r_ds → Prop := fun t =>
-      D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
-    have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
-        ∀ ht : hasInv t, ∃ a : D.Result o,
-          Exec w P.code t.data q.1 q.2.2 ∧
-          D.step t.state o q.2.1 a ∧
-          C.decode o q.1.regs = some a ∧
-          C.rep q.2.1 q.1 ∧
-          Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
-          q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
-      intro t
-      by_cases ht : hasInv t
-      · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
-        exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
-      · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
-    choose q hq using hwit
-    refine ⟨fun t => pure ((q t).1, (q t).2.2),
-      fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
-    · intro t ht_mem
-      obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
-      refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
-      supp_cases hp
-      exact ⟨a, hstep, hdec, hrep', hmod⟩
-    · intro θ'
-      cases θ'
-      simp [PMF.map_bind]
-    · refine le_of_eq ?_
-      rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-      rintro p hp hlt
-      supp_cases hp with ⟨t, ht_mem, rfl⟩
-      obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
-      have hpot1 := hpot (q t).1
-      have hpot2 := hpot t.data
-      have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
-      change worstCaseTime < (q t).2.2 at hlt
-      omega
+  setup_exec hx₁ hb hfr hpar hz := C.toHighProb_setup_exec hx₁ hb hfr hpar hz
+  step_exec _ o ν _ _ hsupp := C.toHighProb_step_exec worstCaseTime hpot hcharge o ν hsupp
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 
@@ -1445,6 +1486,25 @@ theorem steps_whp (C : HighProbStateTransitionImpl P D w base params s₀)
       simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
       ac_rfl
 
+/-- Fresh initialization from `x` produces `ν₀`: `P.initFresh.program out` halts on `⟨0, x⟩` within
+`C.initTime + 1` instructions, its `evalRand` output is `ν₀` mapped to halted configurations, and
+every `p ∈ ν₀.support` is bounded, places the frontier at `base + C.space`, represents `s₀` and
+modifies only `[base, base + C.space)` relative to `x.mem`. -/
+structure InitRun (C : HighProbStateTransitionImpl P D w base params s₀) (out : Fin r_ds)
+    (x : Data r_ds) (ν₀ : PMF (C.Seed × Data r_ds)) : Prop where
+  /-- `P.initFresh.program out` halts within `C.initTime + 1` instructions. -/
+  halts : RandHaltsWithin w (P.initFresh.program out) ⟨0, x⟩ (C.initTime + 1)
+  /-- Its clocked output distribution is `ν₀`, mapped to halted configurations. -/
+  evalRand_eq : evalRand w (P.initFresh.program out) (C.initTime + 1) ⟨0, x⟩ =
+    ν₀.map (fun p => RandCfg.halted (p.2.regs out) p.2)
+  /-- Every supported outcome is bounded, places the frontier at `base + C.space`, represents
+  `s₀` and modifies only `[base, base + C.space)`. -/
+  support : ∀ p ∈ ν₀.support,
+    p.2.Bounded w ∧
+    p.2.regs P.frontierReg = base + C.space ∧
+    C.rep p.1 s₀ p.2 ∧
+    Modifies (Block.mk base C.space).footprint x.mem p.2.mem
+
 /-- **End-to-end whole-sequence with-high-probability theorem from fresh initialization
 (`seq_whp`).**
 Starting from zeroed `[base, base + C.space)`, `P.initFresh` halts within `C.initTime` deterministic
@@ -1458,14 +1518,7 @@ theorem seq_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     (hz : ∀ a ∈ (Block.mk base C.space).footprint, x.mem a = 0)
     (hv : D.ValidOpSeq s₀ ops) :
     ∃ (ν₀ : PMF (C.Seed × Data r_ds)) (τ_final : PMF (WhpSeqOutcome C.Seed D r_ds)),
-      RandHaltsWithin w (P.initFresh.program out) ⟨0, x⟩ (C.initTime + 1) ∧
-      evalRand w (P.initFresh.program out) (C.initTime + 1) ⟨0, x⟩ =
-        ν₀.map (fun p => RandCfg.halted (p.2.regs out) p.2) ∧
-      (∀ p ∈ ν₀.support,
-        p.2.Bounded w ∧
-        p.2.regs P.frontierReg = base + C.space ∧
-        C.rep p.1 s₀ p.2 ∧
-        Modifies (Block.mk base C.space).footprint x.mem p.2.mem) ∧
+      C.InitRun out x ν₀ ∧
       C.ExecWhpSteps out ops
         (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩) τ_final ∧
       (∀ tr ∈ τ_final.support,
@@ -1481,11 +1534,10 @@ theorem seq_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩
   have hcur₀ : τ₀.map WhpSeqOutcome.current = ν₀.map (fun p => ⟨p.1, s₀, p.2⟩) := by
     dsimp only [τ₀]; rw [PMF.map_comp]; rfl
-  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro tr htr hlt
-    supp_cases htr [τ₀] with ⟨_, _, rfl⟩
-    exact Nat.not_lt_zero _ hlt
+  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun tr htr hlt => by
+      supp_cases htr [τ₀] with ⟨_, _, rfl⟩
+      exact Nat.not_lt_zero _ hlt
   obtain ⟨τ_final, hex, hseed_final, hrep_final, hfail⟩ := C.steps_whp out ops τ₀
     (fun t ht => by rw [hcur₀] at ht; supp_cases ht with ⟨_, _, rfl⟩; exact hv)
     (fun θ => by rw [hcur₀, PMF.map_comp]; exact hseed₀ θ)
@@ -1493,10 +1545,9 @@ theorem seq_whp (C : HighProbStateTransitionImpl P D w base params s₀)
       rw [hcur₀] at ht; supp_cases ht with ⟨p, hp, rfl⟩; exact (hsupp₀ p hp).2.1)
     (fun _ => ⟨s₀, fun t ht => by rw [hcur₀] at ht; supp_cases ht with ⟨_, _, rfl⟩; rfl⟩)
   rw [hzero_max, zero_add] at hfail
-  refine ⟨ν₀, τ_final, hhalts₀, heval₀, ?_, hex, ?_, hseed_final, hfail,
+  refine ⟨ν₀, τ_final, ⟨hhalts₀, heval₀, fun p hp => ?_⟩, hex, ?_, hseed_final, hfail,
     one_sub_le_toOuterMeasure_le _ WhpSeqOutcome.maxSteps _ hfail⟩
-  · intro p hp
-    obtain ⟨hfr', hrep_p, hmod_p⟩ := hsupp₀ p hp
+  · obtain ⟨hfr', hrep_p, hmod_p⟩ := hsupp₀ p hp
     exact ⟨C.bounded hrep_p, hfr', ⟨C.ghostInit, hrep_p⟩, hmod_p⟩
   · intro tr htr
     exact hrep_final tr.current ((PMF.mem_support_map_iff _ _ _).mpr ⟨tr, htr, rfl⟩)
@@ -1552,14 +1603,7 @@ theorem seq_whp_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
     (hz : ∀ a ∈ (Block.mk base C.space).footprint, x.mem a = 0)
     (hv : D.ValidHistory s₀ ops) :
     ∃ (ν₀ : PMF (C.Seed × Data r_ds)) (τ_final : PMF (WhpSeqOutcome C.Seed D r_ds)),
-      RandHaltsWithin w (P.initFresh.program out) ⟨0, x⟩ (C.initTime + 1) ∧
-      evalRand w (P.initFresh.program out) (C.initTime + 1) ⟨0, x⟩ =
-        ν₀.map (fun p => RandCfg.halted (p.2.regs out) p.2) ∧
-      (∀ p ∈ ν₀.support,
-        p.2.Bounded w ∧
-        p.2.regs P.frontierReg = base + C.space ∧
-        C.rep p.1 s₀ p.2 ∧
-        Modifies (Block.mk base C.space).footprint x.mem p.2.mem) ∧
+      C.InitRun out x ν₀ ∧
       C.ExecWhpSteps out ops
         (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩) τ_final ∧
       (∀ tr ∈ τ_final.support,
@@ -1571,11 +1615,11 @@ theorem seq_whp_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
       1 - (ops.length : ℝ≥0∞) * C.failureProb ≤
         τ_final.toOuterMeasure
           {tr | tr.maxSteps ≤ C.worstCaseTime ∧ tr.transcript = (D.run s₀ ops).2} := by
-  obtain ⟨ν₀, τ_final, hhalts₀, heval₀, hsupp₀, hex, hrep_fin, _, hfail, hsucc⟩ :=
+  obtain ⟨ν₀, τ_final, hinit, hex, hrep_fin, _, hfail, hsucc⟩ :=
     C.seq_whp out ops hx hfr hpar hz ((D.validOpSeq_iff_validHistory s₀ ops).mpr hv)
   have htr_eq := hex.transcript_eq_ofFn (s := s₀) (acc := []) fun tr htr => by
     supp_cases htr with ⟨_, _, rfl⟩; exact ⟨rfl, rfl⟩
-  refine ⟨ν₀, τ_final, hhalts₀, heval₀, hsupp₀, hex, ?_, hfail, ?_⟩
+  refine ⟨ν₀, τ_final, hinit, hex, ?_, hfail, ?_⟩
   · intro tr htr
     obtain ⟨hs_tr, htrans_tr⟩ := htr_eq tr htr
     exact ⟨hs_tr, by simpa using htrans_tr,
@@ -1585,9 +1629,11 @@ theorem seq_whp_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
 
 /-- **Per-operation w.h.p. bound after an arbitrary-length oblivious prefix
 (`reachable_step_whp_ofFn`).**
-After executing *any* admissible oblivious prefix `ops` (regardless of `ops.length`), preparing the
-next admissible operation `o` and running `P.code.program out` halts within `C.worstCaseTime + 1`
-instructions in `evalRand` with probability at least `1 - C.failureProb`. -/
+Starting from zeroed `[base, base + C.space)`, fresh initialization produces `ν₀`
+(`C.InitRun out x ν₀`). After executing *any* admissible oblivious prefix `ops` (regardless of
+`ops.length`) from `ν₀`, preparing the next admissible operation `o` and running
+`P.code.program out` halts within `C.worstCaseTime + 1` instructions in `evalRand` with
+probability at least `1 - C.failureProb`. -/
 theorem reachable_step_whp_ofFn (C : HighProbStateTransitionImpl P D w base params s₀)
     {stepFn : (s : D.State) → (o : D.Op) → D.State × D.Result o} [D.HasStepFn stepFn]
     (out : Fin r_ds) {x : Data r_ds} (ops : List D.Op) (o : D.Op)
@@ -1597,6 +1643,7 @@ theorem reachable_step_whp_ofFn (C : HighProbStateTransitionImpl P D w base para
     (hv : D.ValidHistory s₀ ops)
     (hvo : D.valid (D.run s₀ ops).1 o) :
     ∃ (ν₀ : PMF (C.Seed × Data r_ds)) (τ_pref : PMF (WhpSeqOutcome C.Seed D r_ds)),
+      C.InitRun out x ν₀ ∧
       C.ExecWhpSteps out ops
         (ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩) τ_pref ∧
       1 - C.failureProb ≤
@@ -1610,7 +1657,7 @@ theorem reachable_step_whp_ofFn (C : HighProbStateTransitionImpl P D w base para
             C.rep q.1 (D.stepFn (D.run s₀ ops).1 o).1 q.2 ∧
             q.2.Bounded w ∧
             Modifies (Block.mk base C.space).footprint p.2.mem q.2.mem} := by
-  obtain ⟨ν₀, τ_pref, -, -, -, hex, hrep_pref, hseed_pref, -, -⟩ :=
+  obtain ⟨ν₀, τ_pref, hinit, hex, hrep_pref, hseed_pref, -, -⟩ :=
     C.seq_whp out ops hx hfr hpar hz ((D.validOpSeq_iff_validHistory s₀ ops).mpr hv)
   have htr_eq := hex.transcript_eq_ofFn (s := s₀) (acc := []) fun tr htr => by
     supp_cases htr with ⟨_, _, rfl⟩; exact ⟨rfl, rfl⟩
@@ -1625,7 +1672,7 @@ theorem reachable_step_whp_ofFn (C : HighProbStateTransitionImpl P D w base para
     rintro p hp
     supp_cases hp [ν_cur] with ⟨tr, htr, rfl⟩
     exact (htr_eq tr htr).1 ▸ hrep_pref tr htr
-  refine ⟨ν₀, τ_pref, hex, (C.step_whp_ofFn out o ν_cur hvo hseed_cur hrep_cur).trans
+  refine ⟨ν₀, τ_pref, hinit, hex, (C.step_whp_ofFn out o ν_cur hvo hseed_cur hrep_cur).trans
     (MeasureTheory.measure_mono fun cfg hcfg => ?_)⟩
   rcases hcfg with ⟨p, q, hp, rfl, hdec, hgrep, hbdd, hmod⟩
   exact ⟨p, q, hp, rfl, hdec, ⟨_, hgrep⟩, hbdd, hmod⟩

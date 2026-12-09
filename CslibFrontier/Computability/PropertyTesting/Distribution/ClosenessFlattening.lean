@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PropertyTesting.Distribution.Closeness
 public import CslibFrontier.Probability.Split
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The closeness tester by flattening
@@ -264,11 +265,10 @@ private theorem acceptProb₂_split_le {m k : ℕ} {ε δ b : ℝ} (hε : 0 ≤ 
     have hcs := four_mul_dist_sq_le_card_mul_sum_sq (split p (flatteningCount x y))
       (split q (flatteningCount x y))
     rw [dist_split, card_sigma_split, sum_flatteningCount] at hcs
-    push_cast at hcs
     have h1 := acceptProb₂_closenessTester_le hδ h.1 h.2 hk (by
       rw [flatteningProximity_eq, div_pow, Real.sq_sqrt hN.le, div_le_iff₀ hN]
       have : ε ^ 2 ≤ dist p q ^ 2 := pow_le_pow_left₀ hε hpq 2
-      nlinarith)
+      cast_nlinarith)
     linarith [div_nonneg (add_nonneg hx0.le hy0.le) hb.le]
   · have h1 : 1 < (collisionProbability (split p (occurrenceCount x)) +
         collisionProbability (split q (occurrenceCount y))) / b :=
@@ -318,16 +318,14 @@ theorem isClosenessTester_closenessFlatteningTester_ceil {t ε : ℝ} (ht : 0 < 
     IsClosenessTester (closenessFlatteningTester (α := α) ⌈t⌉₊
       (⌈2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t)⌉₊ + 1) ε) ε := by
   refine isClosenessTester_closenessFlatteningTester hε ?_
-  have hm : (⌈t⌉₊ : ℝ) ≤ Fintype.card α := by exact_mod_cast Nat.ceil_le.mpr htn
   have hs : 0 < Real.sqrt t := Real.sqrt_pos.mpr ht
   have hst : Real.sqrt t ≤ Real.sqrt (⌈t⌉₊ + 1) :=
     Real.sqrt_le_sqrt ((Nat.le_ceil t).trans (le_add_of_nonneg_right zero_le_one))
   have hX := Nat.le_ceil (2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t))
   rw [div_le_iff₀ (by positivity)] at hX
-  push_cast
   have h1 : 0 ≤ (⌈2592 * Fintype.card α / (5 * ε ^ 2 * Real.sqrt t)⌉₊ : ℝ) * (5 * ε ^ 2) := by
     positivity
-  nlinarith [mul_le_mul_of_nonneg_left hst h1]
+  cast_nlinarith [Nat.ceil_le.mpr htn, mul_le_mul_of_nonneg_left hst h1]
 
 /-- **Sample complexity of closeness testing** [Chan–Diakonikolas–Valiant–Valiant]
 [ChanDiakonikolasValiantValiant2014]: on a nonempty domain of size `n`, for every `0 < ε` there is
@@ -376,7 +374,6 @@ theorem exists_isClosenessTester_closenessFlatteningTester [Nonempty α] {ε : �
   have h4 : 2592 * n / (5 * ε ^ 2 * Real.sqrt t) = 2592 / 5 * (n / (ε ^ 2 * Real.sqrt t)) := by
     field_simp
   have hM0 : 0 ≤ M := h3.trans' ht.le
-  push_cast
-  linarith
+  cast_linarith
 
 end Cslib.DistributionTesting

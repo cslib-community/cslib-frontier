@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
 
@@ -23,8 +24,8 @@ First-stage memory-client subroutines of Bertsekas's auction algorithm:
 * `fillCProg`: reads each signed input entry and stores the shifted, scaled unsigned integer cost
   `ws.scale * (cost (i, j) + M)` in row-major order at `ws.bC`.
 
-All inner iteration step functions, state encodings (`ScanState`), and per-step `realize`
-certificates remain `private` to this module.
+All inner iteration step functions and per-step `realize` certificates remain `private` to this
+module.
 
 ## Main definitions
 
@@ -50,7 +51,6 @@ namespace Cslib.Algorithms.WordRAM.Auction
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.DataStructure
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 public section
 
@@ -70,15 +70,6 @@ instance : WordEncoding ScanArgs := ⟨2, encScanArgs⟩
 
 end
 
-private structure ScanState where
-  idx : ℕ
-  curM : ℕ
-
-private word_enc_structure encScanState : ScanState where
-  idx : wordWords, curM : wordWords
-
-private instance : WordEncoding ScanState := ⟨2, encScanState⟩
-
 private theorem pairIndex_of_lt {n k : ℕ} (hk : k < n * n) :
     ∃ i j : Fin n, i.val * n + j.val = k := by
   have hn_pos : 0 < n := by by_contra h0; simp [Nat.eq_zero_of_not_pos h0] at hk
@@ -87,45 +78,36 @@ private theorem pairIndex_of_lt {n k : ℕ} (hk : k < n * n) :
 
 /-! ### Scanning input costs for `M ≤ maxMag` -/
 
-private def scanMaxStep (x : ScanArgs × ScanState) : Memory.Prog ScanState := do
-  let d := x.1
-  let st := x.2
-  let raw ← Memory.read (d.matBase + st.idx)
-  let mag := raw / 2
-  if st.curM < mag then
-    pure ⟨st.idx + 1, mag⟩
-  else
-    pure ⟨st.idx + 1, st.curM⟩
-
-private abbrev ScanMaxStepSafe (w : ℕ) (x : ScanArgs × ScanState) (_ : Memory.State) : Prop :=
-  Fits w 2 ∧ Fits w (x.1.matBase + x.2.idx) ∧ Fits w (x.2.idx + 1)
-
-private theorem scanMaxStep_realizes :
-    Realizes .exact scanMaxStep (appendWords encScanArgs encScanState) encScanState
-      ScanMaxStepSafe (fun _ _ => 0) := by
-  unfold scanMaxStep
-  realize
-  all_goals
-    rcases h with ⟨_, _, _⟩
-    first | assumption | omega
+private def scanMaxFoldStep (x : (Unit × ℕ) × ℕ) : Memory.Prog ℕ :=
+  let mag := x.2 / 2
+  pure (if x.1.2 < mag then mag else x.1.2)
 
 public section
 
 /-- Scan `d.total` `Signed.encode` words from `d.matBase`, returning `max |cost|`. -/
-def scanMaxProg (d : ScanArgs) : Memory.Prog ℕ := do
-  let res ← iterate scanMaxStep d d.total ⟨0, 0⟩
-  pure res.curM
+def scanMaxProg (d : ScanArgs) : Memory.Prog ℕ :=
+  arrayFoldProg scanMaxFoldStep () d.matBase d.total 0
 
 /-- Word-width safety predicate for `scanMaxProg`. -/
-def ScanMaxSafe (w : ℕ) (d : ScanArgs) (s : Memory.State) : Prop :=
-  iterationSafe scanMaxStep ScanMaxStepSafe w d d.total ⟨0, 0⟩ s
+def ScanMaxSafe (w : ℕ) (d : ScanArgs) (_ : Memory.State) : Prop :=
+  Fits w 2 ∧ Fits w (d.matBase + d.total)
 
 /-- `realize` certificate for `scanMaxProg`. -/
 theorem scanMaxProg_realizes :
     Realizes .exact scanMaxProg encScanArgs wordWords ScanMaxSafe (fun _ _ => 0) := by
+  have hstep : Realizes .exact scanMaxFoldStep WordEncoding.encode WordEncoding.encode
+      (fun w _ _ => Fits w 2) (fun _ _ => 0) := by
+    unfold scanMaxFoldStep
+    realize
+    all_goals first | decide | exact h
+  have hfold := realizes_arrayFoldProg (Env := Unit) (Acc := ℕ)
+    (pre := fun w (((_, base), len), _) _ => Fits w 2 ∧ Fits w (base + len))
+    hstep fun _ _ _ _ _ _ _ ⟨h2, hfit⟩ =>
+      ⟨hfit, fun _ _ => True, trivial, fun _ _ _ _ => ⟨h2, rfl, trivial⟩⟩
   unfold scanMaxProg
-  realize [scanMaxStep_realizes]
-  exact h
+  realize [hfold]
+  · exact h.1
+  · exact h.2
 
 /-- Specification of `scanMaxProg`: preserves memory state, incurs cost `≤ n * n`, and bounds
 every entry's magnitude by the returned `M ≤ maxM`. -/
@@ -144,54 +126,29 @@ theorem scanMaxProg_spec {w n matBase maxM : ℕ} {cost : Fin n × Fin n → ℤ
       (Memory.spec 0).clientState s₀ (scanMaxProg d) = s₀ ∧
       M ≤ maxM ∧ ∀ i j : Fin n, (cost (i, j)).natAbs ≤ M := by
   let d : ScanArgs := ⟨matBase, n * n⟩
-  obtain ⟨hsafe, hv_it, hmc_it, _, _, hs_eq, _, hM_le, hprev⟩ :=
-    iterate_spec scanMaxStep ScanMaxStepSafe w d 1 (n * n)
-      (fun k st s => s = s₀ ∧ st.idx = k ∧ st.curM ≤ maxM ∧
-        ∀ idx < k, s₀.mem (matBase + idx) / 2 ≤ st.curM)
-      (fun _ => False)
-      (fun k hk st s ⟨hs, hidx, hle, hprev⟩ => by
-        subst s
-        have hsafe : ScanMaxStepSafe w (d, st) s₀ :=
-          ⟨hfit2, hfit_end.of_le (by dsimp only [d]; omega),
-            hfit_end.of_le (by dsimp only [d]; omega)⟩
-        let addr := matBase + st.idx
-        let next : ScanState := ⟨st.idx + 1, max st.curM (s₀.mem addr / 2)⟩
-        have run : (Memory.spec 0).runClient s₀ (scanMaxStep (d, st)) =
-            (next, s₀, [.read addr]) := by
-          unfold scanMaxStep
-          rw [← PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.runClient_bind, runClient_read]
-          dsimp only [d, next, addr]
-          split_ifs with h
-          · rw [max_eq_right h.le]; rfl
-          · rw [max_eq_left (Nat.le_of_not_lt h)]; rfl
-        have hv : (Memory.spec w).ValidHistory s₀
-            ((Memory.spec w).clientHistory s₀ (scanMaxStep (d, st))) := by
-          rw [StateTransitionSpec.clientHistory, runClient_width w, run]
-          exact ⟨(Nat.add_lt_add_left (hidx ▸ hk) matBase).trans_le hfr, trivial⟩
-        have hmc : memoryCost (scanMaxStep (d, st)) s₀ ≤ 1 := by
-          simp [memoryCost, StateTransitionSpec.clientHistory, run]
-        have hst_eq : (Memory.spec 0).clientState s₀ (scanMaxStep (d, st)) = s₀ :=
-          congrArg (fun r => r.2.1) run
-        have hdiv_le : s₀.mem (matBase + st.idx) / 2 ≤ maxM := by
-          obtain ⟨i, j, hij⟩ := pairIndex_of_lt (hidx ▸ hk)
-          simpa [← hij, hcost_mem i j, Signed.encode_div_two] using hmag i j
-        refine ⟨hsafe, hv, hmc, by rw [hst_eq], fun _ _ => by rw [hst_eq], hst_eq, ?_⟩
-        rw [StateTransitionSpec.clientResult, run]
-        refine ⟨congrArg (· + 1) hidx, max_le hle hdiv_le, fun idx hidx_lt => ?_⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hidx_lt with hlt | rfl
-        · exact (hprev idx hlt).trans (le_max_left _ _)
-        · exact hidx ▸ le_max_right _ _)
-      ⟨0, 0⟩ s₀ ⟨rfl, rfl, Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  dsimp only [d]
-  unfold scanMaxProg
-  refine ⟨hsafe, validHistory_bind_step hv_it (validHistory_pure w _ _), ?_,
-    by rw [clientState_bind, clientState_pure, hs_eq], ?_, fun i j => ?_⟩
-  · rw [memoryCost_bind', memoryCost_pure]
-    dsimp only [d] at hmc_it ⊢; omega
-  · simpa only [clientResult_bind, clientResult_pure] using hM_le
-  · rw [clientResult_bind, clientResult_pure]
+  have hfold := arrayFoldProg_framed (w := w) (c := 0) (step := scanMaxFoldStep) (env := ())
+    (base := matBase) (len := n * n) (init := 0) (s := s₀)
+    (fun k curM => curM ≤ maxM ∧ ∀ idx < k, s₀.mem (matBase + idx) / 2 ≤ curM)
+    hfr ⟨Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    fun k hk curM ⟨hle, hprev⟩ => by
+      have hdiv_le : s₀.mem (matBase + k) / 2 ≤ maxM := by
+        obtain ⟨i, j, hij⟩ := pairIndex_of_lt hk
+        simpa [← hij, hcost_mem i j, Signed.encode_div_two] using hmag i j
+      dsimp only [scanMaxFoldStep]
+      refine Memory.FramedTriple.pure ⟨⟨?_, fun idx hidx => ?_⟩, rfl⟩
+      · split_ifs <;> omega
+      · rcases Nat.lt_succ_iff_lt_or_eq.mp hidx with hlt | rfl
+        · have := hprev idx hlt
+          split_ifs <;> omega
+        · split_ifs <;> omega
+  have hft : Memory.FramedTriple w s₀ (scanMaxProg d) (n * n) ∅ fun M t =>
+      (M ≤ maxM ∧ ∀ idx < n * n, s₀.mem (matBase + idx) / 2 ≤ M) ∧ t = s₀ := by
+    unfold scanMaxProg
+    exact hfold.mono (by simp) fun _ _ => id
+  obtain ⟨hv, hmc, -, ⟨hM_le, hprev⟩, hs_eq⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨⟨hfit2, hfit_end⟩, hv, hmc, hs_eq, hM_le, fun i j => by
     simpa [hcost_mem i j, Signed.encode_div_two] using
-      hprev (i.val * n + j.val) (Cslib.Matrix.pairIndex_lt (i, j))
+      hprev (i.val * n + j.val) (Cslib.Matrix.pairIndex_lt (i, j))⟩
 
 end
 
@@ -270,74 +227,54 @@ theorem fillC_spec {w : ℕ} (ws : AuctionWS) {cost : Fin ws.n × Fin ws.n → �
       ∀ i j : Fin ws.n,
         s'.mem (ws.bC + (i.val * ws.n + j.val)) =
           ws.scale * (cost (i, j) + (ws.M : ℤ)).toNat := by
-  obtain ⟨hsafe, hv, hmc, hfr', hmod, _, _, _, hfilled⟩ :=
-    iterate_spec fillCStep FillCStepSafe w ws 2 (ws.n * ws.n)
-      (fun k idx s => idx = k ∧ s.frontier = s₀.frontier ∧
-        (∀ a < ws.bC, s.mem a = s₀.mem a) ∧
-        ∀ i j : Fin ws.n, i.val * ws.n + j.val < k →
-          s.mem (ws.bC + (i.val * ws.n + j.val)) =
-            ws.scale * (cost (i, j) + (ws.M : ℤ)).toNat)
-      (fun a => ws.bC ≤ a ∧ a < ws.bC + ws.n * ws.n)
-      (fun k hk idx s ⟨hidx, hsfr, hlow, hfilled⟩ => by
-        subst idx
-        obtain ⟨i₀, j₀, hij₀⟩ := pairIndex_of_lt hk
-        have hraw : s.mem (ws.matBase + k) = Signed.encode (cost (i₀, j₀)) := by
-          rw [hlow _ (by omega), ← hij₀, hcost_mem i₀ j₀]
-        have hmag_le : s.mem (ws.matBase + k) / 2 ≤ ws.M := by
-          simpa [hraw, Signed.encode_div_two] using hM_ge i₀ j₀
-        have hf_sc : Fits w (ws.scale * (ws.M + s.mem (ws.matBase + k) / 2)) :=
-          hfit_val.of_le (Nat.mul_le_mul_left _ (by omega))
-        have hsafe : FillCStepSafe w (ws, k) s := by
-          dsimp only [FillCStepSafe]
-          exact ⟨hfit2, hfit_addr.of_le (by omega), hfit_addr.of_le (by omega),
-            hfit_addr.of_le (by omega), hmag_le, hf_sc.of_le (Nat.le_mul_of_pos_left _ hsc), hf_sc⟩
-        let written :=
-          if s.mem (ws.matBase + k) % 2 = 0 then
-            ws.scale * (ws.M + s.mem (ws.matBase + k) / 2)
-          else
-            ws.scale * (ws.M - s.mem (ws.matBase + k) / 2)
-        have hwritten : written = ws.scale * (cost (i₀, j₀) + (ws.M : ℤ)).toNat := by
-          dsimp only [written]
-          rw [hraw, Signed.encode_mod_two, Signed.encode_div_two]
-          have hm := hM_ge i₀ j₀
-          by_cases hneg : cost (i₀, j₀) < 0 <;> simp only [hneg, ↓reduceIte, one_ne_zero] <;>
-            exact congrArg _ (by omega)
-        have run : (Memory.spec 0).runClient s (fillCStep (ws, k)) =
-            (k + 1, ⟨Function.update s.mem (ws.bC + k) written, s.frontier⟩,
-              [.read (ws.matBase + k), .write (ws.bC + k) written]) := by
-          unfold fillCStep
-          rw [← PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.runClient_bind, runClient_read]
-          dsimp only [written]
-          split_ifs <;> rfl
-        have hv : (Memory.spec w).ValidHistory s
-            ((Memory.spec w).clientHistory s (fillCStep (ws, k))) := by
-          have hf_written : Fits w written := by
-            dsimp only [written]
-            split_ifs <;> exact hf_sc.of_le (Nat.mul_le_mul_left _ (by omega))
-          rw [StateTransitionSpec.clientHistory, runClient_width w, run]
-          have hread : ws.matBase + k < s.frontier := by omega
-          have hwrite : ws.bC + k < s.frontier := by omega
-          exact ⟨hread, ⟨hwrite, hf_written⟩, trivial⟩
-        have hmc : memoryCost (fillCStep (ws, k)) s ≤ 2 := by
-          simp [memoryCost, StateTransitionSpec.clientHistory, run]
-        have hst_eq : (Memory.spec 0).clientState s (fillCStep (ws, k)) =
-            ⟨Function.update s.mem (ws.bC + k) written, s.frontier⟩ :=
-          congrArg (fun r => r.2.1) run
-        refine ⟨hsafe, hv, hmc, by rw [hst_eq],
-          fun x hx => hst_eq ▸ Function.update_of_ne (by omega) _ _, ?_⟩
-        rw [hst_eq, StateTransitionSpec.clientResult, run]
-        dsimp only
-        refine ⟨rfl, hsfr,
-          fun a ha => (Function.update_of_ne (by omega) _ _).trans (hlow a ha),
-          fun i j hij => ?_⟩
+  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s₀)
+    (S := Set.Ico ws.bC (ws.bC + ws.n * ws.n))
+    (body := fillCStep) (safe := FillCStepSafe) (d := ws) (n := ws.n * ws.n) (a₀ := 0)
+    (c := 2)
+    (Q := fun _ t => t.frontier = s₀.frontier ∧
+      ∀ i j : Fin ws.n, t.mem (ws.bC + (i.val * ws.n + j.val)) =
+        ws.scale * (cost (i, j) + (ws.M : ℤ)).toNat)
+    (fun k idx t => idx = k ∧ t.frontier = s₀.frontier ∧
+      ∀ i j : Fin ws.n, i.val * ws.n + j.val < k →
+        t.mem (ws.bC + (i.val * ws.n + j.val)) =
+          ws.scale * (cost (i, j) + (ws.M : ℤ)).toNat)
+    ⟨rfl, rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk idx t ⟨hidx, hsfr, hfilled⟩ hmod => by
+      subst idx
+      obtain ⟨i₀, j₀, hij₀⟩ := pairIndex_of_lt hk
+      have hraw : t.mem (ws.matBase + k) = Signed.encode (cost (i₀, j₀)) := by
+        rw [hmod.2 _ (by omega) (by region_omega), ← hij₀, hcost_mem i₀ j₀]
+      have hmag_le : t.mem (ws.matBase + k) / 2 ≤ ws.M := by
+        simpa [hraw, Signed.encode_div_two] using hM_ge i₀ j₀
+      have hf_sc : Fits w (ws.scale * (ws.M + t.mem (ws.matBase + k) / 2)) :=
+        hfit_val.of_le (Nat.mul_le_mul_left _ (by omega))
+      have hf_sub : Fits w (ws.scale * (ws.M - t.mem (ws.matBase + k) / 2)) :=
+        hf_sc.of_le (Nat.mul_le_mul_left _ (by omega))
+      refine ⟨⟨hfit2, by region_omega, by region_omega, by region_omega,
+        hmag_le, hf_sc.of_le (Nat.le_mul_of_pos_left _ hsc), hf_sc⟩, ?_⟩
+      have hpost (val : ℕ) (hval : val = ws.scale * (cost (i₀, j₀) + (ws.M : ℤ)).toNat) :
+          k + 1 = k + 1 ∧ t.frontier = s₀.frontier ∧
+          ∀ i j : Fin ws.n, i.val * ws.n + j.val < k + 1 →
+            Function.update t.mem (ws.bC + k) val (ws.bC + (i.val * ws.n + j.val)) =
+              ws.scale * (cost (i, j) + (ws.M : ℤ)).toNat := by
+        refine ⟨rfl, hsfr, fun i j hij => ?_⟩
         rcases Nat.lt_succ_iff_lt_or_eq.mp hij with hlt' | heq
         · exact (Function.update_of_ne (by omega) _ _).trans (hfilled i j hlt')
         · rcases Cslib.Matrix.pairIndex_injective (a₁ := (i, j)) (a₂ := (i₀, j₀))
               (heq.trans hij₀.symm) with ⟨rfl, rfl⟩
-          rw [heq, Function.update_self, hwritten])
-      0 s₀ ⟨rfl, rfl, fun _ _ => rfl, fun _ _ h => absurd h (Nat.not_lt_zero _)⟩
-  exact ⟨⟨hfit_addr.of_le (by omega), hsafe⟩, hv, hmc, hfr', hmod,
-    fun i j => hfilled i j (Cslib.Matrix.pairIndex_lt (i, j))⟩
+          rw [heq, Function.update_self, hval]
+      unfold fillCStep
+      framed_walk <;>
+      · rename_i hsign
+        refine hpost _ ?_
+        rw [hraw, Signed.encode_mod_two] at hsign
+        rw [hraw, Signed.encode_div_two]
+        have := hM_ge i₀ j₀
+        split_ifs at hsign <;> exact congrArg _ (by omega))
+    fun _ _ h _ => ⟨h.2.1, fun i j => h.2.2 i j (Cslib.Matrix.pairIndex_lt (i, j))⟩
+  obtain ⟨hv, hmc, hfr', hmod, hfilled⟩ := Memory.FramedTriple.realization_of_frontier_eq hloop
+  exact ⟨⟨by region_omega, hsafe⟩, hv, hmc, hfr',
+    fun a ha => by_contra fun hne => ha (hmod a hne), hfilled⟩
 
 end
 

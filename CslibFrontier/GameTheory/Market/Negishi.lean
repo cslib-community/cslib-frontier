@@ -14,6 +14,8 @@ import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Foundations.Topology.NonnegSumCompact
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -24,7 +26,6 @@ import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -261,14 +262,6 @@ private theorem negishiLagrangian_term_le [Fintype G] {α : I → ℝ} {lam : G 
     (fun j v => α j * E.utility j v - expenditure lam v), ← add_sum_erase _ _ (mem_univ i)] at h
   linarith
 
-/-- The nonnegative vectors with coordinate sum at most `c` form a compact set. -/
-private theorem isCompact_nonneg_sum_le {ι : Type*} [Fintype ι] (c : ℝ) :
-    IsCompact {v : ι → ℝ | (∀ i, 0 ≤ v i) ∧ ∑ i, v i ≤ c} :=
-  (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
-    (isClosed_Ici.inter
-      (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
-    fun _ hv i _ => ⟨hv.1 i, (single_le_sum (fun k _ => hv.1 k) (mem_univ i)).trans hv.2⟩
-
 /-- States `(α, x, lam)` of the Negishi fixed-point argument: welfare weights, an allocation and
 multipliers on goods. -/
 private abbrev NegishiState (I G : Type*) := (I → ℝ) × (I → G → ℝ) × (G → ℝ)
@@ -301,8 +294,7 @@ private theorem exists_negishi_fixedPt [Nonempty I] [Fintype G]
     ⟨fun i => add_nonneg (mul_nonneg ha (h₁.1 i)) (mul_nonneg hb (h₂.1 i)), by
       simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, h₁.2, h₂.2,
         mul_one, hab]⟩
-  have hΔI_comp : IsCompact ΔI := (isCompact_nonneg_sum_le 1).of_isClosed_subset
-    (isClosed_Ici.inter (isClosed_eq (by fun_prop) continuous_const)) fun _ h => ⟨h.1, h.2.le⟩
+  have hΔI_comp : IsCompact ΔI := isCompact_nonneg_sum_eq_one
   have hX₂_ne : X₂.Nonempty := ⟨0, fun _ => E.zero_mem_bbox⟩
   have hX₂_conv : Convex ℝ X₂ := fun x₁ h₁ x₂ h₂ a b ha hb hab i g _ =>
     convex_Icc (0 : ℝ) (2 * E.totalSupply g) (h₁ i g (mem_univ g)) (h₂ i g (mem_univ g)) ha hb hab
@@ -360,8 +352,7 @@ private theorem exists_negishi_fixedPt [Nonempty I] [Fintype G]
       nlinarith [mul_le_mul_of_nonneg_left hu (hq.1.1 i)]⟩
   have huΛ_conc : ∀ q, ConcaveOn ℝ Λ (uΛ q) := fun q =>
     ⟨hΛ_conv, fun l₁ _ l₂ _ a b _ _ _ => le_of_eq <| by
-      simp only [uΛ, expenditure_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
-        sum_add_distrib, mul_assoc, ← mul_sum]⟩
+      sum_ring [uΛ, expenditure_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul]⟩
   have hF_conv : ∀ q ∈ K, Convex ℝ (F q) := fun q hq =>
     (convex_singleton _).prod
       ((convex_argmaxSet (Γ := fun _ => X₂) hX₂_conv (huX_conc q hq).quasiconcaveOn).prod
@@ -425,8 +416,7 @@ theorem exists_negishi_equilibrium [Nonempty I] [Fintype G]
   have hterm := E.negishiLagrangian_term_le hx_mem hx_max
   have hsum_exp : ∑ i : I, expenditure lam (x i) =
       expenditure lam E.totalSupply + expenditure lam (E.excessDemand x) := by
-    rw [E.expenditure_excessDemand, sum_sub_distrib, E.sum_income]
-    ring
+    sum_ring [E.expenditure_excessDemand, E.sum_income]
   -- Step 1: Total expenditure bound `∑ i, expenditure lam (x i) ≤ Umax` via `z = 0`.
   have hsum_exp_le : ∑ i : I, expenditure lam (x i) ≤ Umax := by
     have h0 := hx_max 0 fun _ => E.zero_mem_bbox
@@ -654,15 +644,11 @@ theorem IsNegishiKKT.expenditure_eq_weight [Fintype G] [DecidableEq G] {E : Exch
     (hlog : IsLogHomogeneousOn S (E.utility i)) (hxS : x i ∈ S) :
     expenditure π (x i) = α i := by
   have heuler := hlog.sum_partial_mul_eq hxS (hkkt.feas.1 i) (hkkt.hasFDeriv i)
-  have hsum : α i * ∑ g : G, L i (Pi.single g 1) * x i g =
-      ∑ g : G, (π g - lam i g) * x i g := by
-    rw [mul_sum]
-    refine sum_congr rfl fun g _ => ?_
-    rw [← mul_assoc, hkkt.stationarity i g]
-  rw [heuler, mul_one] at hsum
-  have hrhs : ∑ g : G, (π g - lam i g) * x i g = expenditure π (x i) := by
-    simp only [sub_mul, hkkt.nonneg_slackness i, sub_zero, expenditure_eq_sum]
-  exact hrhs.symm.trans hsum.symm
+  have hsum : expenditure π (x i) = α i * ∑ g : G, L i (Pi.single g 1) * x i g := by
+    have hpt (g : G) : π g * x i g = α i * L i (Pi.single g 1) * x i g := by
+      linear_combination -(x i g * hkkt.stationarity i g) + hkkt.nonneg_slackness i g
+    sum_ring [expenditure_eq_sum, hpt]
+  rw [hsum, heuler, mul_one]
 
 /-- **KKT sufficiency for competitive equilibrium**: if `(x, L, π, lam)` satisfies Negishi KKT
 conditions for strictly positive weights `α > 0` and concave utilities, and every trader's bundle
@@ -686,17 +672,13 @@ theorem IsNegishiKKT.isCompetitiveEquilibrium_of_expenditure_eq_income [Fintype 
     simpa only [Pi.sub_apply] using continuousLinearMap_apply_eq_sum (L i) (b - x i)
   have hαL : α i * L i (b - x i) =
       (expenditure π b - expenditure π (x i)) - ∑ g : G, lam i g * b g := by
-    rw [hL_sum, mul_sum]
-    have hterm : ∀ g : G, α i * (L i (Pi.single g 1) * (b g - x i g)) =
-        (π g * b g - π g * x i g) - lam i g * b g := fun g => by
-      have hs := hkkt.stationarity i g
-      have hns := hkkt.nonneg_slackness i g
-      calc α i * (L i (Pi.single g 1) * (b g - x i g))
-          = (α i * L i (Pi.single g 1)) * (b g - x i g) := by ring
-        _ = (π g - lam i g) * (b g - x i g) := by rw [hs]
-        _ = (π g * b g - π g * x i g) - lam i g * b g + lam i g * x i g := by ring
-        _ = (π g * b g - π g * x i g) - lam i g * b g := by rw [hns, add_zero]
-    simp_rw [hterm, sum_sub_distrib, ← expenditure_eq_sum]
+    have hpt (g : G) : α i * L i (Pi.single g 1) * (b g - x i g) =
+        π g * b g - π g * x i g - lam i g * b g := by
+      linear_combination (b g - x i g) * hkkt.stationarity i g + hkkt.nonneg_slackness i g
+    have hlin : α i * L i (b - x i) = ∑ g : G, α i * L i (Pi.single g 1) * (b g - x i g) := by
+      sum_ring [hL_sum]
+    rw [hlin]
+    sum_ring [hpt, expenditure_eq_sum]
   have hlam_b : 0 ≤ ∑ g : G, lam i g * b g :=
     sum_nonneg fun g _ => mul_nonneg (hkkt.lam_nonneg i g) (hb.1 g)
   have hαL_nonpos : α i * L i (b - x i) ≤ 0 := by linarith [hb.2, hbal i]

@@ -43,11 +43,13 @@ the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p`.
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_nthRoot`, `.binary_nthRoot'`: plain
   polynomial-time integer `k`-th root `Nat.nthRoot` with unary `k` and binary radicand.
+* `Turing.MultiTapeTM.ComputableInPolyTime.unary_nthRoot`: integer `d`-th root `Nat.nthRoot d`,
+  unary in and out.
 * `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceil_rpow`: the ceiling `⌈n ^ (p / q)⌉` of a
   rational power, unary in and out.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -95,26 +97,26 @@ namespace ComputableInPolyTime
 /-- Integer `k`-th root `Nat.nthRoot k m` is polynomial-time, with `k` in unary and `m` in
 binary. -/
 theorem binary_nthRoot :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2) (encPair encUnary encNat)
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.nthRoot p.1 p.2) (encProd encUnary encNat)
       encNat := by
   have hcand : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.2 + 2 ^ p.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     binary_add' ((snd _ _).comp (fst _ _)) (binary_pow' (const 2) (snd _ _))
   have hm : ComputableInPolyTime (fun p : ((ℕ × ℕ) × ℕ) × ℕ => p.1.1.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     (snd _ _).comp ((fst _ _).comp (fst _ _))
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × ℕ => nthRootStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary encNat) encNat) encUnary) encNat :=
+      (encProd (encProd (encProd encUnary encNat) encNat) encUnary) encNat :=
     (bool_and' (binary_le' (binary_pow' hcand ((fst _ _).comp ((fst _ _).comp (fst _ _)))) hm)
       (binary_le' hcand hm)).ite' hcand ((snd _ _).comp (fst _ _))
-  have hfold := foldlWith (encP := encPair encUnary encNat) (encA := encUnary)
+  have hfold := foldlWith (encP := encProd encUnary encNat) (encA := encUnary)
     (encL := encList encUnary) (encB := encNat) (par := id)
     (list := fun p : ℕ × ℕ => (List.range p.2.size).reverse)
     (init := fun _ => 0) (step := nthRootStep) id'
     (listReverseWithInput (range.comp (binary_size.comp (snd _ _)))) (const 0) hstep
-    (B := fun p => (encPair encUnary encNat p).length) .self fun p j _ => by
-      refine le_trans ?_ (by enc_len : (encNat p.2).length ≤ (encPair encUnary encNat p).length)
+    (B := fun p => (encProd encUnary encNat p).length) .self fun p j _ => by
+      refine le_trans ?_ (by enc_len : (encNat p.2).length ≤ (encProd encUnary encNat p).length)
       change (Nat.bits _).length ≤ p.2.bits.length
       simpa only [← Nat.size_eq_bits_len, id] using Nat.size_le_size
         (foldl_nthRootStep_le p ((List.range p.2.size).reverse.take j) (Nat.zero_le p.2))
@@ -130,6 +132,26 @@ theorem binary_nthRoot' {α : Type} {input : α ↪ List Bool} {k m : α → ℕ
     (hk : ComputableInPolyTime k input encUnary) (hm : ComputableInPolyTime m input encNat) :
     ComputableInPolyTime (fun a => Nat.nthRoot (k a) (m a)) input encNat :=
   binary_nthRoot.comp (hk.prod hm)
+
+/-- For `d ≠ 0`, `Nat.nthRoot d n` is the greatest `j ≤ n` with `j ^ d ≤ n`. -/
+private theorem nthRoot_eq_findGreatest {d : ℕ} (hd : d ≠ 0) (n : ℕ) :
+    Nat.nthRoot d n = Nat.findGreatest (fun j => j ^ d ≤ n) n := by
+  have hle : Nat.nthRoot d n ^ d ≤ n := Nat.pow_nthRoot_le_iff.2 (Or.inl hd)
+  have hself : Nat.nthRoot d n ≤ n := (Nat.le_self_pow hd _).trans hle
+  refine (Nat.findGreatest_eq_iff.2 ⟨hself, fun _ => hle, fun j hj _ => ?_⟩).symm
+  exact not_le.2 ((Nat.nthRoot_lt_iff hd).1 hj)
+
+/-- **Unary integer `d`-th root.** `Nat.nthRoot d` is polynomial-time with unary input and output.
+-/
+theorem unary_nthRoot (d : ℕ) :
+    ComputableInPolyTime (Nat.nthRoot d) encUnary encUnary := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact (const (encOut := encUnary) 1).of_enc_eq fun n => by simp
+  · have hfg : ComputableInPolyTime (fun n => Nat.findGreatest (fun j => j ^ d ≤ n) n)
+        encUnary encUnary := by
+      have := unary_pow d
+      exact findGreatest id' (by fun_prop)
+    exact hfg.of_enc_eq fun n => congrArg encUnary (nthRoot_eq_findGreatest hd.ne' n)
 
 /-- For `q ≠ 0`, `⌈n ^ (p / q)⌉` is the greatest `m ≤ n ^ p` with `(m - 1) ^ q < n ^ p` (or `0`
 when there is none), a bounded search over unary naturals. -/

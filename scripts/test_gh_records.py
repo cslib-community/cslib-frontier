@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -22,8 +23,17 @@ def stamp(hours: float = 0) -> str:
     return (T0 + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+PERMISSION = re.compile(r"repos/[^/]+/[^/]+/collaborators/[^/]+/permission")
+
+
 def not_found(command) -> subprocess.CalledProcessError:
     return subprocess.CalledProcessError(1, command, stderr="gh: Not Found (HTTP 404)\n")
+
+
+def permission(login: str, level: str | None) -> dict:
+    """A route answering the permission lookup for `login`; `None` for a 404."""
+    return {f"repos/{REPO}/collaborators/{login}/permission":
+            not_found("gh") if level is None else {"permission": level, "role_name": level}}
 
 
 class Page:
@@ -49,7 +59,9 @@ class FakeRun:
     A GET route is keyed by its endpoint or page URL, another method by `"METHOD endpoint"`, and
     GraphQL by `"graphql"`. A value may be JSON data, a `Page`, a callable of the request body, an
     exception, or a `Seq` of these.
-    GETs are answered with headers, as `gh api --include` prints them. Unknown routes answer 404.
+    GETs are answered with headers, as `gh api --include` prints them. Unknown routes answer 404,
+    except a permission lookup, which answers `write`: the accounts in these fixtures have write
+    access unless a test routes them otherwise (`permission`).
     """
 
     def __init__(self, routes: dict):
@@ -74,9 +86,12 @@ class FakeRun:
             method, body = "POST", " ".join(a for a in args if a.startswith(("query=", "id=")))
         self.calls.append((method, endpoint, body))
         key = endpoint if method == "GET" or endpoint == "graphql" else f"{method} {endpoint}"
-        if key not in self.routes:
+        if key in self.routes:
+            value = self.routes[key]
+        elif method == "GET" and PERMISSION.fullmatch(endpoint or ""):
+            value = {"permission": "write", "role_name": "write"}
+        else:
             raise not_found(command)
-        value = self.routes[key]
         if isinstance(value, Seq):
             value = value.next()
         if isinstance(value, BaseException):
@@ -102,9 +117,10 @@ def fake_github(routes: dict, remaining: int = 5000) -> gr.GitHub:
 
 
 def post(body: str, hours: float = 0, *, seq: int = 0, kind: str = "comment", author: str = "x",
-         state: str = "", commit: str = "", author_association: str = "") -> gr.Post:
+         state: str = "", commit: str = "", author_association: str = "",
+         writer: bool = True) -> gr.Post:
     return gr.Post(T0 + timedelta(hours=hours), author, body, f"u{seq}", kind, seq, state, commit,
-                   author_association)
+                   author_association, writer)
 
 
 def thread(*bodies: str, start: float = 0) -> list[gr.Post]:
@@ -140,6 +156,153 @@ class ClientTests(unittest.TestCase):
             gh.get("repos/o/r/git/ref/heads/x")
         self.assertEqual((caught.exception.status, gh.calls), (404, 1))
 
+    def test_transient_5xx_and_connection_reset_retry_with_bounded_backoff(self):
+        for label, stderr, expected_status in (
+            ("502", "gh: Bad Gateway (HTTP 502)", 502),
+            ("503", "gh: Service Unavailable (HTTP 503)", 503),
+            ("504", "gh: Gateway Timeout (HTTP 504)", 504),
+            ("conn-reset", 'Get "https://api.github.com/x": read tcp: connection reset by peer',
+             None),
+            ("tls-timeout", "net/http: TLS handshake timeout", None),
+        ):
+            with self.subTest(label=label):
+                err = subprocess.CalledProcessError(1, "gh", stderr=stderr)
+                sleeps: list[float] = []
+                run = FakeRun({"repos/o/r": Seq(err, err, {"ok": True})})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append, transient_retries=2,
+                               transient_backoff=1.0)
+                self.assertEqual(gh.get("repos/o/r"), {"ok": True})
+                self.assertEqual((sleeps, gh.calls), ([1.0, 2.0], 3))
+
+                # Exhausting transient retries raises GitHubError with the status preserved.
+                sleeps2: list[float] = []
+                run2 = FakeRun({"repos/o/r": Seq(err, err, err)})
+                gh2 = gr.GitHub(REPO, run=run2, sleep=sleeps2.append, transient_retries=2,
+                                transient_backoff=0.5)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh2.get("repos/o/r")
+                self.assertEqual((caught.exception.status, sleeps2, gh2.calls),
+                                 (expected_status, [0.5, 1.0], 3))
+
+        # Non-transient errors (403 non-rate-limit, 404 even mentioning connection reset, 422, 500,
+        # and trailing-status 422 whose body mentions `(HTTP 502)`) pass through immediately.
+        for stderr, status in (
+            ("gh: Forbidden (HTTP 403)", 403),
+            ("gh: Not Found: connection reset (HTTP 404)", 404),
+            ("gh: Validation Failed (HTTP 422)", 422),
+            ("gh: Validation Failed: saw (HTTP 502) in body (HTTP 422)", 422),
+            ("gh: Internal Server Error (HTTP 500)", 500),
+        ):
+            with self.subTest(non_transient=stderr):
+                err = subprocess.CalledProcessError(1, "gh", stderr=stderr)
+                sleeps3: list[float] = []
+                gh3 = gr.GitHub(REPO, run=FakeRun({"repos/o/r": err}), sleep=sleeps3.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh3.get("repos/o/r")
+                self.assertEqual((caught.exception.status, sleeps3, gh3.calls), (status, [], 1))
+
+    def test_mutations_do_not_retry_transient_errors(self):
+        for label, stderr, status in (
+            ("502", "gh: Bad Gateway (HTTP 502)", 502),
+            ("conn-reset", 'Post "https://api.github.com/x": connection reset by peer', None),
+        ):
+            err = subprocess.CalledProcessError(1, "gh", stderr=stderr)
+            with self.subTest(method="POST", label=label):
+                sleeps: list[float] = []
+                run = FakeRun({f"POST repos/{REPO}/issues/3/comments": Seq(err, {"id": 9})})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.write("POST", f"repos/{REPO}/issues/3/comments", {"body": "hi"})
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
+            with self.subTest(method="DELETE", label=label):
+                sleeps = []
+                run = FakeRun({f"DELETE repos/{REPO}/git/refs/heads/x": Seq(err, None)})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.write("DELETE", f"repos/{REPO}/git/refs/heads/x")
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
+            with self.subTest(method="graphql", label=label):
+                sleeps = []
+                run = FakeRun({"graphql": Seq(err, {"data": {}})})
+                gh = gr.GitHub(REPO, run=run, sleep=sleeps.append)
+                with self.assertRaises(gr.GitHubError) as caught:
+                    gh.graphql("mutation($id: ID!) { convertPullRequestToDraft(input:{pullRequestId:$id}) { pullRequest { id } } }",
+                               id="PR_1")
+                self.assertEqual((caught.exception.status, sleeps, gh.calls), (status, [], 1))
+
+    def test_page_skips_multi_header_interim_proxy_and_redirect_blocks(self):
+        after = "https://api.github.com/repositories/1/pulls?page=2"
+        cases = (
+            (
+                "100-continue",
+                "HTTP/1.1 100 Continue\r\n\r\n"
+                "HTTP/2.0 200 OK\r\n"
+                "X-Ratelimit-Remaining: 3210\r\n"
+                f'Link: <{after}>; rel="next"\r\n\r\n'
+                '[{"number": 7}]',
+                [{"number": 7}],
+                after,
+                3210,
+            ),
+            (
+                "proxy-and-redirect",
+                "HTTP/1.1 200 Connection established\r\nProxy-Agent: test\r\n\r\n"
+                "HTTP/2 301\r\nX-Ratelimit-Remaining: 1\r\n"
+                'Link: <https://stale.invalid>; rel="next"\r\n\r\n'
+                "HTTP/2 200\r\n"
+                "X-Ratelimit-Remaining: 4567\r\n\r\n"
+                '{"note": "HTTP/1.1 200 OK"}',
+                {"note": "HTTP/1.1 200 OK"},
+                None,
+                4567,
+            ),
+            (
+                "204-empty-body",
+                "HTTP/1.1 100 Continue\r\n\r\n"
+                "HTTP/2.0 204 No Content\r\nX-Ratelimit-Remaining: 999\r\n\r\n",
+                None,
+                None,
+                999,
+            ),
+        )
+        for label, raw, expected_body, expected_next, expected_rem in cases:
+            with self.subTest(label=label):
+                gh = gr.GitHub(
+                    REPO,
+                    run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, raw, ""),
+                    sleep=lambda _: None,
+                )
+                body, nxt = gh._page("repos/o/r")
+                self.assertEqual((body, nxt, gh.remaining_seen),
+                                 (expected_body, expected_next, expected_rem))
+
+    def test_split_http_response_preserves_final_200_body_starting_with_http_line(self):
+        raw1 = (
+            "HTTP/2 200\r\nx-ratelimit-remaining: 4500\r\ncontent-type: text/plain\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nX-Fake: yes\r\n\r\nreal body"
+        )
+        headers1, body1 = gr._split_http_response(raw1)
+        self.assertEqual(headers1, "x-ratelimit-remaining: 4500\ncontent-type: text/plain")
+        self.assertEqual(body1, "HTTP/1.1 200 OK\r\nX-Fake: yes\r\n\r\nreal body")
+
+        raw2 = (
+            "HTTP/1.1 200 OK\r\nx-ratelimit-remaining: 4500\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nnot-a-header"
+        )
+        headers2, body2 = gr._split_http_response(raw2)
+        self.assertEqual(headers2, "x-ratelimit-remaining: 4500")
+        self.assertEqual(body2, "HTTP/1.1 200 OK\r\nnot-a-header")
+
+        # Case-insensitive proxy CONNECT reason still advances to the real 200 block.
+        raw3 = (
+            "HTTP/1.1 200 CONNECTION ESTABLISHED\r\n\r\n"
+            "HTTP/2 200\r\nx-ratelimit-remaining: 4123\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nliteral body"
+        )
+        headers3, body3 = gr._split_http_response(raw3)
+        self.assertEqual(headers3, "x-ratelimit-remaining: 4123")
+        self.assertEqual(body3, "HTTP/1.1 200 OK\r\nliteral body")
+
     def test_budget_floor_refuses_before_scanning(self):
         with self.assertRaisesRegex(gr.GitHubError, "12 REST calls left"):
             fake_github({}, remaining=12).require_budget(500)
@@ -153,6 +316,35 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(gh.write("POST", f"repos/{REPO}/issues/3/comments", {"body": "hi"}),
                          {"id": 9})
         self.assertEqual(json.loads(run.writes()[0][2]), {"body": "hi"})
+
+    def test_can_write_asks_once_per_account_for_its_base_role(self):
+        gh = fake_github({**permission("owner-a", "admin"), **permission("fleet", "write"),
+                          **permission("reader", "read"), **permission("app%5Bbot%5D", "none")})
+        accounts = ("owner-a", "fleet", "reader", "app[bot]")
+        self.assertEqual([gh.can_write(login) for login in accounts],
+                         [True, True, False, False])
+        self.assertEqual(gh.calls, 4)
+        self.assertEqual([gh.can_write(login) for login in ("Fleet", "app[bot]", "READER")],
+                         [True, False, False])
+        self.assertEqual(gh.calls, 4)
+
+    def test_a_404_for_a_permission_is_an_error_like_any_other_failure(self):
+        # GitHub answers 404 to a token that may not read the permission as well as for a name it
+        # does not know, so it does not show that the account is gone: nothing is dropped, no
+        # other endpoint is asked, and the failure is not remembered as an answer.
+        gh = fake_github({**permission("x", None), "users/x": not_found("gh")})
+        for calls in (1, 2):
+            with self.assertRaises(gr.GitHubError) as caught:
+                gh.can_write("x")
+            self.assertEqual((caught.exception.status, gh.calls), (404, calls))
+
+    def test_an_unreadable_permission_is_an_error(self):
+        forbidden = subprocess.CalledProcessError(
+            1, "gh", stderr="gh: Must have push access to view collaborator permission. (HTTP 403)")
+        for answer in (forbidden, {"permission": "maintain"}, {"role_name": "write"}, [], None):
+            gh = fake_github({f"repos/{REPO}/collaborators/x/permission": answer})
+            with self.subTest(answer=answer), self.assertRaises(gr.GitHubError):
+                gh.can_write("x")
 
     def test_ref_paths_quote_branch_names(self):
         self.assertEqual(gr.GitHub(REPO).ref_path("feat/a#b"),
@@ -174,6 +366,64 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual([(p.kind, p.body, p.seq) for p in found],
                          [("body", "B", 0), ("comment", "C", 1), ("review", "R", 2)])
         self.assertEqual((found[2].state, found[2].commit), ("approved", HEAD))
+
+    def test_posts_are_marked_by_whether_their_account_can_write(self):
+        pr = {"created_at": stamp(0), "user": {"login": "author"}, "body": "B", "html_url": "pr"}
+        events = [
+            {"event": "commented", "created_at": stamp(1), "body": "C", "user": {"login": "rev"}},
+            {"event": "commented", "created_at": stamp(2), "body": "D", "user": None},
+            {"event": "reviewed", "submitted_at": stamp(3), "state": "approved",
+             "commit_id": HEAD, "body": "", "user": {"login": "author"}},
+        ]
+        asked = []
+
+        def can_write(login: str) -> bool:
+            asked.append(login)
+            return login == "rev"
+
+        self.assertEqual([(p.author, p.writer) for p in gr.posts(pr, events, can_write)],
+                         [("author", False), ("rev", True), ("", False), ("author", False)])
+        self.assertEqual(asked, ["author", "rev", "author"])  # not for a post with no account
+        # Without the question, nobody's records count.
+        self.assertEqual([p.writer for p in gr.posts(pr, events)], [False] * 4)
+        self.assertFalse(gr.Post(T0, "x", "", "", "comment").writer)
+
+    def test_posts_marks_github_bot_accounts_non_writer_without_lookup(self):
+        bot = {"login": "Copilot", "type": "Bot"}
+        pr = {"created_at": stamp(0), "user": bot, "body": "B", "html_url": "pr"}
+        events = [
+            {"event": "reviewed", "submitted_at": stamp(1), "state": "commented",
+             "commit_id": HEAD, "body": "R", "user": bot, "html_url": "r"},
+            {"event": "commented", "created_at": stamp(2), "body": "C",
+             "actor": {"login": "bot-actor", "type": "Bot"}, "html_url": "c1"},
+            {"event": "commented", "created_at": stamp(3), "body": "D",
+             "user": {"login": "rev", "type": "User"}, "html_url": "c2"},
+            {"event": "commented", "created_at": stamp(4), "body": "E",
+             "user": {"login": "app[bot]"}, "html_url": "c3"},
+        ]
+        asked = []
+
+        def can_write(login: str) -> bool:
+            asked.append(login)
+            return login == "rev"
+
+        self.assertEqual([(p.author, p.writer) for p in gr.posts(pr, events, can_write)], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False),
+            ("rev", True), ("app[bot]", False)])
+        self.assertEqual(asked, ["rev", "app[bot]"])
+        # With GitHub.can_write: a 404 on Copilot is never hit for type=="Bot", but still fails
+        # closed when type is absent or "User".
+        gh = fake_github({**permission("Copilot", None), **permission("rev", "write")})
+        found = gr.posts(pr, events[:3], gh.can_write)
+        self.assertEqual([(p.author, p.writer) for p in found], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False), ("rev", True)])
+        self.assertEqual([e for _, e, _ in gh._run.calls if "/collaborators/" in e],
+                         [f"repos/{REPO}/collaborators/rev/permission"])
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), self.assertRaises(gr.GitHubError) as caught:
+                gr.posts({"created_at": stamp(0), "user": user, "body": "", "html_url": "pr"},
+                         [], gh.can_write)
+            self.assertEqual(caught.exception.status, 404)
 
     def test_queue_state_follows_the_last_queue_event(self):
         added = {"event": "added_to_merge_queue"}
@@ -206,6 +456,18 @@ class VerdictTests(unittest.TestCase):
         self.assertIsNone(gr.verdict_of(post(f"**approve** at {HEAD}")))
         self.assertEqual(gr.verdict_of(post("**REQUEST_CHANGES** at 1234567: split")).sha,
                          "1234567")
+
+    def test_a_verdict_counts_only_from_an_account_with_write_access(self):
+        line = f"**APPROVE** at {HEAD} by rev-1"
+        self.assertIsNotNone(gr.verdict_of(post(line)))
+        self.assertIsNone(gr.verdict_of(post(line, writer=False)))
+        formal = dict(kind="review", state="changes_requested", commit=HEAD)
+        self.assertIsNotNone(gr.verdict_of(post("Please split.", **formal)))
+        self.assertIsNone(gr.verdict_of(post("Please split.", writer=False, **formal)))
+        items = [post(line, 0, seq=1),
+                 post(f"**REQUEST_CHANGES** at {HEAD} by rev-1", 1, seq=2, writer=False)]
+        self.assertEqual(gr.current_approval(items).post.seq, 1)
+        self.assertIsNone(gr.current_approval([post(line, writer=False)]))
 
     def test_review_state_counts_without_a_verdict_line(self):
         review = post("Looks right.", kind="review", state="approved", commit=HEAD, author="rev")
@@ -243,12 +505,25 @@ class HoldTests(unittest.TestCase):
         wrong_case = gr.holds(thread(hold.format("rev-1"), "HOLD-RELEASED by=Rev-1 reason=done"))
         self.assertEqual((wrong_case[0].state(T0), wrong_case[0].other_releases),
                          ("active", ["Rev-1"]))
-        alias = gr.holds(thread(hold.format("maintainer"),
-                                "HOLD-RELEASED by=SamuelSchlesinger reason=ok"))
-        self.assertEqual(alias[0].state(T0), "released")
-        alias_case = gr.holds(thread(hold.format("maintainer"),
-                                     "HOLD-RELEASED by=samuelschlesinger reason=ok"))
-        self.assertEqual((alias_case[0].state(T0), alias_case[0].other_releases),
+
+        def maintainers(owner: str, by: str, account: str) -> gr.Hold:
+            return gr.holds([post(hold.format(owner), 0, seq=1),
+                             post(f"HOLD-RELEASED by={by} reason=ok", 1, seq=2,
+                                  author=account)])[0]
+
+        for owner in ("maintainer", "SamuelSchlesinger"):
+            for by in ("maintainer", "SamuelSchlesinger"):
+                with self.subTest(owner=owner, by=by):
+                    # Either word names the maintainer, in a post from the maintainer's account.
+                    for account in ("SamuelSchlesinger", "samuelschlesinger"):
+                        self.assertEqual(maintainers(owner, by, account).state(T0), "released")
+                    # Typed from another account, it is somebody else's release.
+                    for account in ("other-fleet", ""):
+                        other = maintainers(owner, by, account)
+                        self.assertEqual((other.state(T0), other.other_releases),
+                                         ("active", [by]))
+        alias_case = maintainers("maintainer", "samuelschlesinger", "SamuelSchlesinger")
+        self.assertEqual((alias_case.state(T0), alias_case.other_releases),
                          ("active", ["samuelschlesinger"]))
         # Posted at 13:00, before the hold expires at 15:00: not a valid sweep.
         early = gr.holds(thread(hold.format("rev-1"), "HOLD-RELEASED by=coord reason=expired"))
@@ -256,6 +531,45 @@ class HoldTests(unittest.TestCase):
         swept = gr.holds(thread(hold.format("rev-1"), "HOLD-RELEASED by=coord reason=expired",
                                 start=4))
         self.assertEqual(swept[0].state(T0 + timedelta(days=1)), "released")
+
+    def test_holds_and_releases_count_only_from_accounts_with_write_access(self):
+        hold = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=r"
+        release = "HOLD-RELEASED by=rev-1 reason=done"
+        self.assertEqual(gr.holds([post(hold, 0, seq=1, writer=False)]), [])
+        [kept] = gr.holds([post(hold, 0, seq=1), post(release, 1, seq=2, writer=False)])
+        self.assertEqual((kept.state(T0), kept.other_releases), ("active", []))
+        [released] = gr.holds([post(hold, 0, seq=1), post(release, 1, seq=2)])
+        self.assertEqual(released.state(T0), "released")
+        # Not even the expiry sweep, nor the maintainer's name.
+        [unswept] = gr.holds([post(hold, 0, seq=1),
+                              post("HOLD-RELEASED by=coord reason=expired", 24 * 30, seq=2,
+                                   writer=False)])
+        self.assertIsNone(unswept.released_by)
+        [named] = gr.holds([post(hold.replace("rev-1", "maintainer"), 0, seq=1),
+                            post("HOLD-RELEASED by=maintainer reason=ok", 1, seq=2,
+                                 author="SamuelSchlesinger", writer=False)])
+        self.assertIsNone(named.released_by)
+
+    def test_ignored_records_are_listed_for_a_person_to_read(self):
+        hold = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=r"
+        release = "HOLD-RELEASED by=rev-1 reason=done"
+        items = [
+            post(f"**APPROVE** at {HEAD} by rev-9\n  **{hold}\n```\n{release}\n```", 0, seq=1,
+                 author="mallory", writer=False),
+            post("Thanks, this helps.", 1, seq=2, author="mallory", writer=False),
+            post("LGTM", 2, seq=3, kind="review", state="approved", commit=HEAD, author="",
+                 writer=False),
+            post("commented", 3, seq=4, kind="review", state="commented", commit=HEAD,
+                 author="mallory", writer=False),
+            post(f"CLAIM review head={HEAD} by=m until=2026-11-20T13:30Z", 4, seq=5,
+                 author="mallory", writer=False),
+            post(release, 5, seq=6),
+        ]
+        self.assertEqual([(p.seq, text) for p, text in gr.ignored_records(items)], [
+            (1, f"**APPROVE** at {HEAD} by rev-9"), (1, f"**{hold}"),
+            (3, "a review that approved"),
+            (5, f"CLAIM review head={HEAD} by=m until=2026-11-20T13:30Z")])
+        self.assertEqual(gr.ignored_records(thread(hold, release)), [])
 
     def test_release_before_the_hold_does_not_count(self):
         items = thread("HOLD-RELEASED by=rev-1 reason=done",
@@ -267,6 +581,154 @@ class HoldTests(unittest.TestCase):
                        "~~~text\nHOLD owner=rev-2 until=2026-11-30T00:00Z reason=example\n~~~\n"
                        "HOLD owner=rev-3 until=2026-99-99T00:00Z reason=bad date")
         self.assertEqual(gr.holds(items), [])
+
+    def test_commonmark_fences_handle_inline_spans_list_items_and_dedent(self):
+        live = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=live"
+        # Line-leading inline triple backticks and top-level 4-space/tab fences do not swallow live
+        # records.
+        for prefix in ("```foo``` is clean.", "```lean`", "    ```", "\t```"):
+            with self.subTest(prefix=prefix):
+                [found] = gr.holds(thread(f"{prefix}\n{live}\n"))
+                self.assertEqual((found.owner, found.reason), ("rev-1", "live"))
+        # 4-backtick outer fence containing a 3-backtick block and 5-space list-item fenced blocks
+        # keep quoted records ignored, including HOLD-RELEASED against a live hold.
+        nested_list = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n"
+            "     HOLD-RELEASED by=rev-1 reason=quoted\n"
+            "     ```\n"
+            "````markdown\n"
+            "```\n"
+            "inner\n"
+            "```\n"
+            "HOLD-RELEASED by=rev-1 reason=nested\n"
+            "````\n"
+        )
+        [kept] = gr.holds(thread(live, nested_list))
+        self.assertEqual(kept.state(T0), "active")
+        # Dedenting past an unclosed list-item fence ends the fence so a later top-level record
+        # still counts, preserving original line numbers.
+        unclosed = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n"
+            f"{live}\n"
+        )
+        self.assertEqual(gr.unfenced_lines(unclosed)[-1], (4, live))
+        [dedented] = gr.holds(thread(unclosed))
+        self.assertEqual(dedented.owner, "rev-1")
+        # Same-line list marker opening fence (`- ```text`) stays fenced inside the list item.
+        same_line = "- ```text\n  HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n  ```\n"
+        self.assertEqual(gr.holds(thread(same_line)), [])
+        # Thematic breaks (`- - -`, `- - - -`, `* * *`, `_ _ _`) do not open a list item, whereas
+        # nested thematic breaks (`- * * *`, `1. * * *`) open only the outer list item and stop
+        # before the inner thematic break.
+        for rule in ("- - -", "- - - -", "* * *", "_ _ _"):
+            with self.subTest(rule=rule):
+                [after] = gr.holds(thread(f"{rule}\n    ```\n{live}\n"))
+                self.assertEqual(after.owner, "rev-1")
+        # `- * * *` opens `- ` at col 2 (not `* ` at col 4): 4-space fence stays fenced, 6-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"- * * *\n    ```\n    {live}\n    ```\n")), [])
+        [after_nested_bullet] = gr.holds(thread(f"- * * *\n      ```\n{live}\n"))
+        self.assertEqual(after_nested_bullet.owner, "rev-1")
+        # `1. * * *` opens `1. ` at col 3 (not `* ` at col 5): 6-space fence stays fenced, 7-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"1. * * *\n      ```\n      {live}\n      ```\n")), [])
+        [after_nested_num] = gr.holds(thread(f"1. * * *\n       ```\n{live}\n"))
+        self.assertEqual(after_nested_num.owner, "rev-1")
+        # Linear-time scaling check on long single-line repeated list markers.
+        for payload in (
+                "- " * 50_000 + "x\n" + live + "\n",
+                "* " * 50_000 + "x\n" + live + "\n",
+                "1. " * 30_000 + "x\n" + live + "\n",
+                "- " * 50_000 + "* * *\n" + live + "\n",
+                "- " * 50_000 + "\n" + live + "\n"):
+            with self.subTest(payload=payload[:12]):
+                lines = gr.unfenced_lines(payload)
+                self.assertEqual(lines[-1], (1, live))
+
+    def test_four_space_and_tab_indented_code_blocks_do_not_match_records(self):
+        hold = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=example"
+        release = "HOLD-RELEASED by=rev-1 reason=example"
+        claim = f"CLAIM review head={HEAD} by=rev-1 until=2026-11-20T13:30Z"
+        claim_rel = f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=example"
+        pr_rel = "RELEASED by=rev-1 reason=example"
+        takeover = "TAKEOVER by=coord-1"
+
+        # 0–3 leading spaces remain valid record lines; 4+ spaces or leading tab do not.
+        for spaces in ("", " ", "  ", "   "):
+            with self.subTest(valid_indent=len(spaces)):
+                self.assertTrue(gr.is_record_line(spaces + hold))
+                self.assertEqual(len(gr.holds(thread(spaces + hold))), 1)
+                self.assertIsNotNone(gr.verdict_of(post(f"{spaces}**APPROVE** at {HEAD} by rev-1")))
+        for indent in ("    ", "     ", "\t", " \t"):
+            with self.subTest(rejected_indent=repr(indent)):
+                self.assertFalse(gr.is_record_line(indent + hold))
+                self.assertFalse(gr.is_record_line(indent + release))
+                self.assertFalse(gr.is_record_line(indent + claim))
+                self.assertFalse(gr.is_record_line(indent + claim_rel))
+                self.assertIsNone(gr.verdict_of(post(f"{indent}**APPROVE** at {HEAD} by rev-1")))
+                block = f"Example:\n\n{indent}{hold}\n{indent}{claim}\n{indent}{pr_rel}\n{indent}{takeover}\n"
+                self.assertEqual(gr.holds(thread(block)), [])
+                self.assertEqual(gr.claims(thread(block)), [])
+                self.assertEqual(gr.free_text_holds(thread(block), None), [])
+                body = post(block, -1, seq=0, kind="body", author="owner")
+                self.assertIsNone(gr.open_release([body]))
+                # Even without a blank line (lazy paragraph continuation), 4-space/tab prefix fails.
+                no_blank = f"Example:\n{indent}{hold}\n{indent}{claim}\n{indent}{pr_rel}\n"
+                self.assertEqual(gr.holds(thread(no_blank)), [])
+                self.assertEqual(gr.claims(thread(no_blank)), [])
+                self.assertIsNone(gr.open_release([post(no_blank, -1, seq=0, kind="body", author="owner")]))
+
+        # `gh_records.py`'s own module docstring contains 4-space indented format examples
+        # (including `RELEASED by=<id> reason=<text>`) and must not trigger live records.
+        doc_post = post(gr.__doc__ or "", 0, seq=0, kind="body", author="owner")
+        self.assertEqual(gr.holds([doc_post]), [])
+        self.assertEqual(gr.claims([doc_post]), [])
+        self.assertIsNone(gr.open_release([doc_post]))
+        self.assertFalse(any(
+            token in line for _, line in gr.unfenced_lines(gr.__doc__ or "")
+            for token in ("HOLD owner=", "RELEASED by=", "TAKEOVER by=", "CLAIM review ")
+        ))
+
+        # An indented code block inside a list item (base_col + 4) is also excluded, while
+        # a live record after dedenting back to column 0 still fires.
+        list_indented = (
+            "- Example:\n\n"
+            f"      {hold}\n"
+            f"      {release}\n\n"
+            "HOLD owner=rev-live until=2026-11-30T00:00Z reason=real\n"
+        )
+        [live_hold] = gr.holds(thread(list_indented))
+        self.assertEqual((live_hold.owner, live_hold.reason), ("rev-live", "real"))
+
+    def test_commonmark_setext_heading_non_one_ordered_list_and_empty_list_boundaries(self):
+        hold = "HOLD owner=a until=2026-12-01T00:00Z reason=x"
+        # CommonMark §4.3: setext heading underlines end the paragraph so a following 4-space
+        # block is excluded as indented code.
+        for underline in ("===", "--", "-"):
+            with self.subTest(underline=underline):
+                body = f"Heading\n{underline}\n    {hold}\n"
+                self.assertEqual(gr.unfenced_lines(body), [(0, "Heading"), (1, underline)])
+                self.assertEqual(gr.free_text_holds(thread(body), None), [])
+        # CommonMark §5.2: an ordered list item with start != 1 cannot interrupt a paragraph.
+        self.assertEqual(
+            gr.unfenced_lines("See section\n2.     rev-1\n"),
+            [(0, "See section"), (1, "2.     rev-1")],
+        )
+        # Sibling ordered list item `2.` after `1.` still opens its list item so its fenced block
+        # stays fenced.
+        sibling_ordered = f"1. First\n2. Second\n   ```text\n   {hold}\n   ```\n"
+        self.assertEqual(gr.holds(thread(sibling_ordered)), [])
+        # CommonMark §5.2: an empty list item followed by a blank line closes, so a following
+        # 4-space block is top-level indented code and is excluded.
+        empty_item = f"-\n\n    {hold}\n"
+        self.assertEqual(gr.unfenced_lines(empty_item), [(0, "-"), (1, "")])
+        self.assertEqual(gr.free_text_holds(thread(empty_item), None), [])
 
 
 class ReleaseRecordTests(unittest.TestCase):
@@ -337,6 +799,17 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual([(c.by, c.head) for c in both_heads], [("rev-1", HEAD), ("rev-1", OLD)])
         self.assertEqual(gr.claims(thread(f"```\n{self.claim()}\n```")), [])
 
+    def test_claims_and_what_ends_them_count_only_from_accounts_with_write_access(self):
+        self.assertEqual(gr.claims([post(self.claim(), 0, seq=1, writer=False)]), [])
+        for ending in (f"**APPROVE** at {HEAD} by rev-1",
+                       f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=done"):
+            with self.subTest(ending=ending[:16]):
+                [claim] = gr.claims([post(self.claim(), 0, seq=1),
+                                     post(ending, 0.1, seq=2, writer=False)])
+                self.assertIsNone(claim.ended_by)
+                [claim] = gr.claims([post(self.claim(), 0, seq=1), post(ending, 0.1, seq=2)])
+                self.assertIsNotNone(claim.ended_by)
+
     def test_renewal_replaces_the_claim_and_long_leases_are_capped_and_flagged(self):
         claims = gr.claims(thread(self.claim(until="2026-11-20T13:30Z"),
                                   f"**{self.claim(until='2026-11-20T16:00Z')}**",
@@ -365,6 +838,28 @@ class ClaimTests(unittest.TestCase):
         items = thread(f"**APPROVE** at {HEAD}",
                        f"CLAIM-RELEASED head={HEAD} by=rev-1 reason=HOLD not needed")
         self.assertEqual(gr.free_text_holds(items, items[1]), [])
+
+    def test_verdict_body_mention_ignores_fenced_and_indented_code_blocks(self):
+        # An unlabelled verdict or formal review mentioning `rev-1` only inside a fenced or
+        # 4-space indented code block must NOT end `rev-1`'s claim.
+        for quoted in (
+            f"**APPROVE** at {HEAD}\n\n```text\nCLAIM review head={HEAD} by=rev-1\n```\n",
+            f"**APPROVE** at {HEAD}\n\n    rev-1 was quoted in indented code\n",
+            f"**APPROVE** at {HEAD}\n\n\trev-1 in tab-indented code\n",
+        ):
+            with self.subTest(quoted=quoted.splitlines()[-1]):
+                [claim] = gr.claims(thread(self.claim(), quoted))
+                self.assertIsNone(claim.ended_by)
+        # Same for a formal GitHub review from another login quoting `rev-1` in code.
+        formal_fenced = post(f"Looks good.\n\n```\nrev-1\n```\n", 1, seq=2, kind="review",
+                             state="approved", commit=HEAD, author="other-reviewer")
+        [still_open] = gr.claims([post(self.claim(), 0, seq=1), formal_fenced])
+        self.assertIsNone(still_open.ended_by)
+        # Unfenced mention outside code still ends the claim.
+        formal_live = post("Reviewed alongside `rev-1`.", 1, seq=2, kind="review",
+                           state="approved", commit=HEAD, author="other-reviewer")
+        [closed] = gr.claims([post(self.claim(), 0, seq=1), formal_live])
+        self.assertEqual(closed.ended_by, formal_live)
 
 
 class FreeTextHoldTests(unittest.TestCase):
@@ -413,6 +908,25 @@ class FreeTextHoldTests(unittest.TestCase):
                      "Waiting for human review."):
             with self.subTest(text=text):
                 self.assertEqual(len(gr.free_text_holds(thread(text), None)), 1)
+
+    def test_releases_of_free_text_holds_count_only_from_the_accounts_that_may_post_them(self):
+        approval = post(f"**APPROVE** at {HEAD}", 2, seq=3)
+
+        def left(first: str, release: gr.Post) -> list[int]:
+            items = [post(first, 0, seq=1), release, approval]
+            return [p.seq for p, _ in gr.free_text_holds(items, approval)]
+
+        line = "HOLD-RELEASED by=maintainer reason=read it"
+        # A request for human review: only the maintainer's own account releases it.
+        request = "Hold for human review."
+        self.assertEqual(left(request, post(line, 1, seq=2, author="SamuelSchlesinger")), [])
+        self.assertEqual(left(request, post(line, 1, seq=2, author="other-fleet")), [1])
+        self.assertEqual(left(request, post(line, 1, seq=2, author="SamuelSchlesinger",
+                                            writer=False)), [1])
+        # Any other free-text hold: any account with write access, and no other.
+        waiting = "HOLD: waiting for #5"
+        self.assertEqual(left(waiting, post(line, 1, seq=2, author="other-fleet")), [])
+        self.assertEqual(left(waiting, post(line, 1, seq=2, author="mallory", writer=False)), [1])
 
     def test_a_sequencing_note_after_the_approval_is_a_possible_hold(self):
         note = "The queue now has #8474 ahead. I'll verify the resulting delta before queueing."

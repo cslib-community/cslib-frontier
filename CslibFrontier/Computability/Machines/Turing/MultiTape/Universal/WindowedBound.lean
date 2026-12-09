@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -46,27 +47,41 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 /-! ### Encodings -/
 
 /-- Windowed configurations: the state and the windows. -/
-abbrev eWin : Win ↪ List Bool := encPair eSym (encList eTape)
+abbrev eWin : Win ↪ List Bool := encProd eSym (encList eTape)
 
 /-- Problems of the divide-and-conquer simulation: the description, the number of steps in unary
 and the windows. -/
-abbrev Prob := Desc × ℕ × Win
+structure Prob where
+  /-- Encoded machine description. -/
+  desc : Desc
+  /-- Number of simulation steps (encoded in unary). -/
+  steps : ℕ
+  /-- Current windowed tape configuration. -/
+  win : Win
 
-/-- The encoding of problems. -/
-abbrev eProb : Prob ↪ List Bool := encPair eDesc (encPair encUnary eWin)
+/-- Right-nested encoding of `desc`, unary `steps`, and `win`. -/
+enc_structure eProb : Prob where
+  desc : eDesc, steps : encUnary, win : eWin
 
 /-- Solutions: the windows after the steps and the emitted symbols. -/
 abbrev Sol := Win × List ℕ
 
 /-- The encoding of solutions. -/
-abbrev eSol : Sol ↪ List Bool := encPair eWin (encList encUnary)
+abbrev eSol : Sol ↪ List Bool := encProd eWin (encList encUnary)
 
 /-- Saved data: the number of steps of the second half, the windows after the first half and the
 symbols it emitted. -/
-abbrev Saved := ℕ × Win × List ℕ
+structure Saved where
+  /-- Number of steps remaining for the second half (encoded in unary). -/
+  steps : ℕ
+  /-- Windows after pasting the first half back. -/
+  win : Win
+  /-- Output symbols emitted during the first half. -/
+  out : List ℕ
 
-/-- The encoding of saved data. -/
-abbrev eSaved : Saved ↪ List Bool := encPair encUnary (encPair eWin (encList encUnary))
+/-- Right-nested encoding of unary `steps`, `win`, and unary-encoded `out`. -/
+enc_structure eSaved : Saved where
+  steps : encUnary, win : eWin, out : (encList encUnary)
 
 /-! ### Bounds -/
 
@@ -93,11 +108,11 @@ theorem length_eWin_le {D B h L : ℕ} {w : Win} (hw : WInv D B h L w) :
   obtain ⟨q, ts⟩ := w
   have h₂ := length_encList_le eTape ts (b := 2 * h + 4 + 2 * L * (2 * B + 3)) fun t ht => by
     have hc := Nat.mul_le_mul_right (2 * B + 3) (hw.cells t ht)
-    simp only [cells, eTape_apply, length_encPair] at hc ⊢
+    simp only [cells, eTape_apply, length_encProd] at hc ⊢
     nlinarith [length_encIntUnary_le t.head, hw.head t ht,
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_left t.right ho),
       length_cells_le fun o ho => hw.val t ht o (List.mem_append_right t.left ho)]
-  simp only [length_encPair, winBound]
+  simp only [length_encProd, winBound]
   nlinarith [length_eSym_le hw.state,
     Nat.mul_le_mul_right (2 * (2 * h + 4 + 2 * L * (2 * B + 3)) + 1) hw.tapes]
 

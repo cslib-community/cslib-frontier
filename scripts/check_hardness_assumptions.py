@@ -3,6 +3,8 @@
 
 Usage: python3 scripts/check_hardness_assumptions.py [--report | --list] [--update-baseline]
            [--json FILE] [--summary-json] [--no-build-check] [--baseline FILE]
+       python3 scripts/check_hardness_assumptions.py --check-locator-ratchet [--base REF]
+           [--root DIR] [--baseline FILE] [--inventory FILE]
 
 This checks the rule on named assumptions in AGENTS.md, "Security theorems". A security theorem
 may assume named hardness assumptions: Prop-valued definitions documented as assumptions, such as
@@ -100,13 +102,35 @@ STATUSES = ("standard", "novel", "vocabulary")
 SECTIONS = ("docstrings", "locators", "headlines")
 NOVEL = "novel to this library"
 UNVERIFIED = "locator not verified"
+UNVERIFIED_LOCATOR_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:"
+    r"(?P<explicit>locators?(?:\s*:\s*|\s+(?:(?:is|are)\s+)?)(?:still\s+)?(?:not\s+(?:yet\s+)?verified|unverified)"
+    r"|unverified\s+locators?)"
+    r"|(?P<bare>(?:still\s+)?(?:unverified|not\s+(?:yet\s+)?verified))"
+    r")(?![A-Za-z0-9])",
+    re.I,
+)
+_QUOTED_TITLE_RE = re.compile(r'"[^"\n]*"|“[^”\n]*”')
+_UNVERIFIED_PAST_OR_NEG_RE = re.compile(
+    r"\b(?:previously|formerly|no\s+longer|was|were|not)(?:\s+an?)?\s+[*_`]*$",
+    re.I,
+)
+_IDENT_UNDERSCORE_LEFT_RE = re.compile(r"[A-Za-z0-9]_+$")
+_IDENT_UNDERSCORE_RIGHT_RE = re.compile(r"^_+[A-Za-z0-9]")
+_UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:(?:^|[(\[,;:—–]|\s-)\s*|\.\s+)[*_`]*$")
+_UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^[*_`]*\s*(?:[)\],;—–]|\.(?!\w)|-\s|$)")
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
 CODE = re.compile(r"`([^`]+)`")
-BRACKET = re.compile(r"\[([^\[\]]*)\]")
+SOURCES_TARGET_RE = re.compile(
+    r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*sources\.md(?:#[^\s]*)?$"
+)
+BRACKET = re.compile(r"(?<![\\!])\[([^\[\]]*)\](?!\()")
 STEP = re.compile(r"\b(?:step|helper)\b", re.I)
 THEOREM = re.compile(r"\btheorem\b", re.I)
 SENTENCE_END = re.compile(r"[.!?][*_)\"']*(?:\s|$)")
-LINK = re.compile(r"\]\(([^)\s]+)\)")
+_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_ASCII_PUNCT = frozenset(r"""!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~""")
+_COMMONMARK_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
 BIB_KEY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,", re.M)
 
 
@@ -130,24 +154,82 @@ class Reading:
     summary: dict = field(default_factory=dict)
 
 
+def _step_fence(body: str, fence_char: str | None, fence_len: int) -> tuple[bool, str | None, int]:
+    """Advance CommonMark §4.5 fenced-block state by one line `body` (without line ending).
+
+    Returns `(is_fenced_line, next_fence_char, next_fence_len)`.
+    """
+    body_len = len(body)
+    indent = 0
+    while indent < body_len and indent < 4 and body[indent] == " ":
+        indent += 1
+    if fence_char is None:
+        if indent <= 3 and indent < body_len and body[indent] in ("`", "~"):
+            ch = body[indent]
+            end = indent
+            while end < body_len and body[end] == ch:
+                end += 1
+            run = end - indent
+            info = body[end:]
+            # CommonMark §4.5 forbids backticks in a backtick fence's info string, so a
+            # line-initial inline code span like ```` ```foo``` ```` does not open a fence.
+            if run >= 3 and (ch == "~" or "`" not in info):
+                return True, ch, run
+        return False, None, 0
+    if indent <= 3 and indent < body_len and body[indent] == fence_char:
+        end = indent
+        while end < body_len and body[end] == fence_char:
+            end += 1
+        if end - indent >= fence_len and not body[end:].strip(" \t"):
+            return True, None, 0
+    return True, fence_char, fence_len
+
+
 def cells(line: str) -> list[str]:
-    """The cells of a Markdown table row, splitting at `|` outside code spans."""
-    out, current, code = [], "", False
-    for ch in line.strip().strip("|"):
-        if ch == "`":
-            code = not code
-        if ch == "|" and not code:
-            out.append(current.strip())
-            current = ""
-        else:
-            current += ch
-    return out + [current.strip()]
+    """The cells of a Markdown table row, splitting at unescaped `|` outside CommonMark code
+    spans (including multi-backtick spans)."""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        slashes = 0
+        k = len(s) - 2
+        while k >= 0 and s[k] == "\\":
+            slashes += 1
+            k -= 1
+        if slashes % 2 == 0:
+            s = s[:-1]
+    spans = _code_span_ends(s)
+    out: list[str] = []
+    start = 0
+    i, n = 0, len(s)
+    while i < n:
+        end = spans.get(i)
+        if end is not None:
+            i = end
+            continue
+        if s[i] == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if s[i] == "|":
+            out.append(s[start:i].strip())
+            start = i + 1
+        i += 1
+    out.append(s[start:].strip())
+    return out
 
 
 def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
-    """The rows of every table with the inventory header, and the format errors."""
+    """The rows of every table with the inventory header outside fenced code blocks, and the
+    format errors."""
     rows, errors, in_table = [], [], False
+    fence_char: str | None = None
+    fence_len = 0
     for number, line in enumerate(text.splitlines(), 1):
+        is_fenced, fence_char, fence_len = _step_fence(line, fence_char, fence_len)
+        if is_fenced:
+            in_table = False
+            continue
         if not line.lstrip().startswith("|"):
             in_table = False
             continue
@@ -177,8 +259,32 @@ def bibliography_keys(text: str) -> set[str]:
     return set(BIB_KEY.findall(text))
 
 
+def unverified_locator_match(source: str) -> re.Match[str] | None:
+    """Return the unverified-locator marker match in `source`, if any.
+
+    Matches explicit locator-unverified phrases (`locator(s) [:] [is/are] [still] not [yet]
+    verified`, `locator(s) [:] [still] unverified`, `unverified locator(s)`) unless negated or
+    past-tense, and standalone/delimited status markers (`(unverified)`, `(not verified)`,
+    `(not yet verified)`, `(still unverified)`, `(status: unverified)`, `(*unverified*)`,
+    `[unverified]`, etc.) without false-firing on verified-row provenance prose or quoted titles.
+    """
+    unquoted = _QUOTED_TITLE_RE.sub(lambda m: " " * len(m.group(0)), source)
+    for m in UNVERIFIED_LOCATOR_RE.finditer(unquoted):
+        prefix = unquoted[:m.start()]
+        suffix = unquoted[m.end():]
+        if m.group("explicit") is not None:
+            if (not _IDENT_UNDERSCORE_LEFT_RE.search(prefix)
+                    and not _IDENT_UNDERSCORE_RIGHT_RE.match(suffix)
+                    and not _UNVERIFIED_PAST_OR_NEG_RE.search(prefix)):
+                return m
+            continue
+        if _UNVERIFIED_BARE_LEFT_RE.search(prefix) and _UNVERIFIED_BARE_RIGHT_RE.search(suffix):
+            return m
+    return None
+
+
 def exported_result_theorems(manifest: dict) -> set[str]:
-    """The fully resolved theorem names exported by `scripts/ExportResults.lean`."""
+    """The fully resolved theorem and corollary names exported by `scripts/ExportResults.lean`."""
     results = manifest.get("results")
     if not isinstance(results, list):
         raise ValueError("Registry results must be a list")
@@ -186,10 +292,15 @@ def exported_result_theorems(manifest: dict) -> set[str]:
     for entry in results:
         if not isinstance(entry, dict) or not isinstance(entry.get("theorems"), list):
             raise ValueError(f"Invalid registry entry: {entry!r}")
-        for theorem in entry["theorems"]:
-            if not isinstance(theorem, str) or not theorem:
-                raise ValueError(f"Invalid theorem name in registry: {theorem!r}")
-            names.add(theorem)
+        corollaries = entry.get("corollaries")
+        if corollaries is not None and not isinstance(corollaries, list):
+            raise ValueError(f"Invalid corollaries list in registry entry: {entry!r}")
+        for field_name, items in (("theorem", entry["theorems"]),
+                                  ("corollary", corollaries or ())):
+            for theorem in items:
+                if not isinstance(theorem, str) or not theorem:
+                    raise ValueError(f"Invalid {field_name} name in registry: {theorem!r}")
+                names.add(theorem)
     return names
 
 
@@ -205,15 +316,296 @@ def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> s
         if exported.returncode:
             sys.exit("scripts/ExportResults.lean failed; run `lake build CslibFrontierResults` "
                      "first:\n" + (exported.stderr or exported.stdout))
-        manifest = json.loads(exported.stdout)
+        try:
+            manifest = json.loads(exported.stdout)
+        except json.JSONDecodeError:
+            manifest = None
+        if not isinstance(manifest, dict):
+            rows = lo.parse_json_lines(exported.stdout)
+            manifest = next((row for row in reversed(rows) if "results" in row), None)
+        if not isinstance(manifest, dict):
+            sys.exit("scripts/ExportResults.lean returned no valid registry JSON")
     return exported_result_theorems(manifest)
+
+
+def _mask_span(chars: list[str], start: int, end: int) -> None:
+    for idx in range(start, end):
+        if chars[idx] != "\n":
+            chars[idx] = " "
+
+
+def _mask_fenced_blocks(text: str, chars: list[str]) -> None:
+    """Mask CommonMark §4.5 fenced code blocks (0–3 leading spaces, `>= 3` `` ` `` or `~`) in O(n)."""
+    fence_char: str | None = None
+    fence_len = 0
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        is_fenced, fence_char, fence_len = _step_fence(body, fence_char, fence_len)
+        if is_fenced:
+            _mask_span(chars, offset, offset + len(body))
+        offset += len(line)
+
+
+def _paragraph_ids(text: str) -> list[int]:
+    """Assign each character index a paragraph ID incremented across blank lines."""
+    para = [0] * len(text)
+    pid = 0
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        if not line.strip():
+            pid += 1
+        for idx in range(offset, offset + len(line)):
+            para[idx] = pid
+        offset += len(line)
+    return para
+
+
+def _code_span_ends(text: str, para: list[int] | None = None) -> dict[int, int]:
+    """Return `{start: end}` for CommonMark inline backtick code spans in `text` in O(n) time."""
+    n = len(text)
+    by_key: dict[tuple[int, int], list[int]] = {}
+    i = 0
+    while i < n:
+        if text[i] == "`":
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            pid = 0 if para is None else para[i]
+            by_key.setdefault((pid, j - i), []).append(i)
+            i = j
+        else:
+            i += 1
+    cursors: dict[tuple[int, int], int] = {k: 0 for k in by_key}
+
+    spans: dict[int, int] = {}
+    i = 0
+    while i < n:
+        if text[i] == "\\" and i + 1 < n and text[i + 1] not in ("\n", "\r"):
+            i += 2
+            continue
+        if text[i] == "`":
+            j = i
+            while j < n and text[j] == "`":
+                j += 1
+            length = j - i
+            pid = 0 if para is None else para[i]
+            key = (pid, length)
+            positions = by_key.get(key)
+            if positions is not None:
+                c = cursors[key]
+                while c < len(positions) and positions[c] < j:
+                    c += 1
+                cursors[key] = c
+                if c < len(positions):
+                    end = positions[c] + length
+                    spans[i] = end
+                    i = end
+                    continue
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _skip_link_ws(text: str, i: int) -> int | None:
+    """Advance past spaces/tabs and at most one newline; return `None` on a blank line."""
+    n = len(text)
+    newlines = 0
+    while i < n:
+        ch = text[i]
+        if ch in (" ", "\t"):
+            i += 1
+        elif ch == "\r":
+            i += 2 if (i + 1 < n and text[i + 1] == "\n") else 1
+            newlines += 1
+            if newlines > 1:
+                return None
+        elif ch == "\n":
+            i += 1
+            newlines += 1
+            if newlines > 1:
+                return None
+        else:
+            break
+    return i
+
+
+def _parse_inline_link_tail(text: str, open_paren: int) -> tuple[str, int] | None:
+    """Parse CommonMark `(destination [title])` starting at `(`; return `(dest, end)` or `None`."""
+    n = len(text)
+    if open_paren >= n or text[open_paren] != "(":
+        return None
+    j = _skip_link_ws(text, open_paren + 1)
+    if j is None or j >= n:
+        return None
+    if text[j] == "<":
+        j += 1
+        dest_start = j
+        while j < n:
+            ch = text[j]
+            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+                j += 2
+            elif ch == ">":
+                dest = text[dest_start:j]
+                j += 1
+                break
+            elif ch in ("<", "\n", "\r"):
+                return None
+            else:
+                j += 1
+        else:
+            return None
+    else:
+        dest_start = j
+        depth = 0
+        while j < n:
+            ch = text[j]
+            if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+                j += 2
+            elif ch in (" ", "\t", "\n", "\r") or ord(ch) < 0x20:
+                break
+            elif ch == "(":
+                depth += 1
+                if depth > 32:
+                    return None
+                j += 1
+            elif ch == ")":
+                if depth == 0:
+                    break
+                depth -= 1
+                j += 1
+            else:
+                j += 1
+        if depth != 0:
+            return None
+        dest = text[dest_start:j]
+
+    after_dest = j
+    j = _skip_link_ws(text, j)
+    if j is None or j >= n:
+        return None
+    if text[j] == ")":
+        return dest, j + 1
+    if j == after_dest or text[j] not in ('"', "'", "("):
+        return None
+    close_ch = ")" if text[j] == "(" else text[j]
+    j += 1
+    saw_nl = False
+    while j < n:
+        ch = text[j]
+        if ch == "\\" and j + 1 < n and text[j + 1] in _ASCII_PUNCT:
+            saw_nl = False
+            j += 2
+        elif ch == close_ch:
+            j += 1
+            break
+        elif close_ch == ")" and ch == "(":
+            return None
+        elif ch == "\n":
+            if saw_nl:
+                return None
+            saw_nl = True
+            j += 1
+        elif ch in (" ", "\t", "\r"):
+            j += 1
+        else:
+            saw_nl = False
+            j += 1
+    else:
+        return None
+    j = _skip_link_ws(text, j)
+    if j is None or j >= n or text[j] != ")":
+        return None
+    return dest, j + 1
+
+
+def _mask_escapes_and_links(masked: str, chars: list[str]) -> None:
+    """Mask backslash escapes and inline Markdown links/images in `chars` in O(n) time."""
+    n = len(masked)
+    if not n:
+        return
+    para = _paragraph_ids(masked)
+    spans = _code_span_ends(masked, para)
+    open_brackets: list[tuple[int, bool]] = []
+    mask_delta = [0] * (n + 1)
+    min_active_link_pos = -1
+    prev_para = para[0]
+    i = 0
+    while i < n:
+        if para[i] != prev_para:
+            open_brackets.clear()
+            prev_para = para[i]
+        end = spans.get(i)
+        if end is not None:
+            # Jump over inline code spans without masking standalone ones (until backticked
+            # citations such as `WordPreimageResistant` are cleaned up), preventing brackets or
+            # backticks inside code spans from corrupting link parsing or causing backtracking.
+            i = end
+            if i < n:
+                prev_para = para[i]
+            continue
+        ch = masked[i]
+        if ch == "\\" and i + 1 < n and masked[i + 1] not in ("\n", "\r"):
+            mask_delta[i] += 1
+            mask_delta[i + 2] -= 1
+            i += 2
+            continue
+        if ch == "!" and i + 1 < n and masked[i + 1] == "[":
+            open_brackets.append((i, True))
+            i += 2
+            continue
+        if ch == "[":
+            open_brackets.append((i, False))
+            i += 1
+            continue
+        if ch == "]" and open_brackets:
+            start, is_image = open_brackets.pop()
+            if (is_image or start > min_active_link_pos) and i + 1 < n and masked[i + 1] == "(":
+                parsed = _parse_inline_link_tail(masked, i + 1)
+                if parsed is not None:
+                    dest, link_end = parsed
+                    if not is_image:
+                        # CommonMark §6.3: links may not contain other links; deactivate
+                        # enclosing non-image `[` openers in O(1) while keeping `![` active.
+                        min_active_link_pos = i
+                    if not is_image and SOURCES_TARGET_RE.match(dest):
+                        # Keep `[Key]` citation labels linking to relative `sources.md`, while
+                        # masking `(dest ...)` so brackets inside targets/titles never match.
+                        mask_delta[i + 1] += 1
+                        mask_delta[link_end] -= 1
+                    else:
+                        mask_delta[start] += 1
+                        mask_delta[link_end] -= 1
+                    i = link_end
+                    continue
+            i += 1
+            continue
+        i += 1
+    depth = 0
+    for idx in range(n):
+        depth += mask_delta[idx]
+        if depth > 0 and chars[idx] != "\n":
+            chars[idx] = " "
 
 
 def cited_keys(text: str, keys: set[str]) -> list[str]:
     """The bibliography keys that `text` cites, in the forms that `scripts/check_hygiene.py`
-    accepts: `[Key]`, `[Key, Theorem 2]`, `[Key; Other]` and the reference of `[text][Key]`."""
+    accepts: `[Key]`, `[Key, Theorem 2]`, `[Key; Other]`, the reference of `[text][Key]`, and
+    linked `sources.md` citations (`[Key](../sources.md#...)`) used in `assumptions.md`.
+
+    Fenced code blocks, escaped brackets, non-`sources.md` Markdown links `[Key](url)`, and all
+    Markdown link targets `(...)` are masked in linear time before extraction. Inline code spans
+    are currently left unmasked until existing backticked docstring citations (e.g.
+    `WordPreimageResistant`) are cleaned up in a follow-up.
+    """
+    chars = list(text)
+    _mask_fenced_blocks(text, chars)
+    masked = "".join(chars)
+    _mask_escapes_and_links(masked, chars)
+    masked = "".join(chars)
     found: list[str] = []
-    for segment in BRACKET.findall(text):
+    for segment in BRACKET.findall(masked):
         for part in segment.split(";"):
             key = part.split(",")[0].strip()
             if key in keys and key not in found:
@@ -221,12 +613,66 @@ def cited_keys(text: str, keys: set[str]) -> list[str]:
     return found
 
 
+def _extract_inline_links(text: str) -> list[str]:
+    """Extract CommonMark inline link destinations `[label](dest [title])` in O(n) time,
+    skipping code spans, backslash escapes and images."""
+    n = len(text)
+    if not n:
+        return []
+    spans = _code_span_ends(text)
+    open_brackets: list[tuple[int, bool]] = []
+    min_active_link_pos = -1
+    links: list[str] = []
+    i = 0
+    while i < n:
+        end = spans.get(i)
+        if end is not None:
+            i = end
+            continue
+        ch = text[i]
+        if ch == "\\" and i + 1 < n and text[i + 1] not in ("\n", "\r"):
+            i += 2
+            continue
+        if ch == "!" and i + 1 < n and text[i + 1] == "[":
+            open_brackets.append((i, True))
+            i += 2
+            continue
+        if ch == "[":
+            open_brackets.append((i, False))
+            i += 1
+            continue
+        if ch == "]" and open_brackets:
+            start, is_image = open_brackets.pop()
+            if (is_image or start > min_active_link_pos) and i + 1 < n and text[i + 1] == "(":
+                parsed = _parse_inline_link_tail(text, i + 1)
+                if parsed is not None:
+                    dest, link_end = parsed
+                    if not is_image:
+                        min_active_link_pos = i
+                        links.append(_COMMONMARK_ESCAPE_RE.sub(r"\1", dest))
+                    i = link_end
+                    continue
+            i += 1
+            continue
+        i += 1
+    return links
+
+
 def first_sentence(doc: str) -> str:
-    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside code spans
-    that is followed, after closing emphasis, brackets or quotes, by whitespace or the end. An
-    abbreviation such as "Thm." can end it early, which only makes the step test stricter."""
+    """A docstring's opening sentence: its text up to the first `.`, `!` or `?` outside CommonMark
+    code spans (including multi-backtick spans) that is followed, after closing emphasis, brackets
+    or quotes, by whitespace or the end. An abbreviation such as "Thm." can end it early, which
+    only makes the step test stricter."""
     text = " ".join(doc.split())
-    outside = re.sub(r"`[^`]*`", lambda m: "x" * len(m.group(0)), text)
+    spans = _code_span_ends(text)
+    if spans:
+        chars = list(text)
+        for start, end in spans.items():
+            for idx in range(start, end):
+                chars[idx] = "x"
+        outside = "".join(chars)
+    else:
+        outside = text
     m = SENTENCE_END.search(outside)
     return text[:m.end()].strip() if m else text
 
@@ -248,13 +694,12 @@ def opens_as_step(doc: str) -> bool:
 
 def read(output: str) -> Reading:
     reading = Reading()
-    for line in output.splitlines():
-        row = json.loads(line)
+    for row in lo.parse_json_lines(output):
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
-        else:
+        elif "missing" in row or "theorems" in row or "modules" in row:
             reading.summary = row
     return reading
 
@@ -274,6 +719,8 @@ def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
     reading = read(out.stdout)
+    if not reading.summary:
+        sys.exit(f"{csp.TOOL} returned no summary row")
     if reading.summary.get("missing"):
         sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
                  f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
@@ -284,18 +731,47 @@ def short(name: str) -> str:
     return name.removeprefix("Cslib.Crypto.")
 
 
-def nonvacuity_errors(row: Row, base: Path) -> list[str]:
+def nonvacuity_errors(row: Row, base: Path, *, repo_root: Path | None = None) -> list[str]:
     """A nonvacuity cell links test files (`[…](path)`, relative to the inventory's directory
-    `base`) and may name tests in backticks; each file must exist and contain each named test."""
+    `base`, with optional `#L…` anchors, angle-bracket paths and link titles) and may name tests
+    in backticks; each file must stay inside the repository root, exist, and contain each named
+    test."""
+    resolved_base = base.resolve()
+    if repo_root is not None:
+        boundary = repo_root.resolve()
+    else:
+        resolved_root = ROOT.resolve()
+        boundary = resolved_root if resolved_base.is_relative_to(resolved_root) else resolved_base
     texts, errors = [], []
-    for p in LINK.findall(row.nonvacuity):
-        path = (base / p).resolve()
+    for p in _extract_inline_links(row.nonvacuity):
+        file_part = p.split("#", 1)[0]
+        if not file_part:
+            errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
+            continue
+        if (
+            "\x00" in file_part
+            or file_part.startswith(("/", "\\"))
+            or _URL_SCHEME_RE.match(file_part)
+            or Path(file_part).is_absolute()
+        ):
+            errors.append(f"{short(row.name)}: nonvacuity file {p} must be a relative path "
+                          "inside the repository")
+            continue
+        path = (resolved_base / file_part).resolve()
+        if not path.is_relative_to(boundary):
+            errors.append(f"{short(row.name)}: nonvacuity file {p} escapes repository root")
+            continue
         if not path.is_file():
             errors.append(f"{short(row.name)}: nonvacuity file {p} does not exist")
-        else:
+            continue
+        try:
             texts.append(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as exc:
+            errors.append(f"{short(row.name)}: could not read nonvacuity file {p}: {exc}")
     for test in CODE.findall(row.nonvacuity):
-        if not any(re.search(rf"\b{re.escape(test.split('.')[-1])}\b", t) for t in texts):
+        short_test = test.split(".")[-1]
+        pattern = rf"(?<![\w'!?]){re.escape(short_test)}(?![\w'!?])"
+        if not any(re.search(pattern, t) for t in texts):
             errors.append(f"{short(row.name)}: nonvacuity test `{test}` is not in the linked files")
     return errors
 
@@ -317,7 +793,7 @@ class Problems:
 
 
 def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set[str],
-          results: Iterable[str], base: Path) -> Problems:
+          results: Iterable[str], base: Path, *, repo_root: Path | None = None) -> Problems:
     errors = list(format_errors)
     gaps: dict[str, dict[str, str]] = {s: {} for s in SECTIONS}
     registered: dict[str, Row] = {}
@@ -335,7 +811,7 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
         if row.status != "standard" and not row.relation.strip(" —-"):
             errors.append(f"line {row.line}: {row.status} `{short(row.name)}` needs its relation "
                           "to standard assumptions")
-        errors += nonvacuity_errors(row, base)
+        errors += nonvacuity_errors(row, base, repo_root=repo_root)
     used: dict[str, list[str]] = {}
     for theorem, (_, _, _, heads) in reading.theorems.items():
         for h in heads:
@@ -351,7 +827,7 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
         if name not in reading.assumptions:
             continue
         doc = reading.assumptions[name][2]
-        if UNVERIFIED in row.source.lower():
+        if unverified_locator_match(row.source):
             gaps["locators"][name] = "locator not verified"
         if row.status == "standard":
             row_keys = cited_keys(row.source, keys)
@@ -370,23 +846,116 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
                     problems.append("docstring presents a cited result but does not open as a "
                                     "step or helper")
                 if problems:
-                    gaps["headlines"][theorem] = (f"rests on novel `{short(name)}`: "
-                                                  + "; ".join(problems))
+                    msg = f"rests on novel `{short(name)}`: " + "; ".join(problems)
+                    prev = gaps["headlines"].get(theorem)
+                    gaps["headlines"][theorem] = f"{prev}; {msg}" if prev else msg
                 if theorem in results_names:
                     errors.append(f"results inventory lists `{short(theorem)}`, which rests on "
                                   f"the novel assumption `{short(name)}`")
     return Problems(errors, gaps)
 
 
-def load_baseline(path: Path) -> dict[str, dict[str, str]]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+def _parse_baseline(text: str, label: str) -> dict[str, dict[str, str]]:
+    data = json.loads(text)
     ok = (isinstance(data, dict) and set(data) <= set(SECTIONS) and all(
         isinstance(v, dict) and all(isinstance(k, str) and isinstance(w, str)
                                     for k, w in v.items()) for v in data.values()))
     if not ok:
-        sys.exit(f"{path}: expected {{section: {{name: justification}}}} with sections "
+        sys.exit(f"{label}: expected {{section: {{name: justification}}}} with sections "
                  f"{', '.join(SECTIONS)}")
     return {s: data.get(s, {}) for s in SECTIONS}
+
+
+def load_baseline(path: Path) -> dict[str, dict[str, str]]:
+    return _parse_baseline(path.read_text(encoding="utf-8"), str(path))
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+
+
+def _comparison_base(root: Path, ref: str) -> str:
+    """The merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
+    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
+    commit = resolved.stdout.strip()
+    base = _git(root, "merge-base", commit, "HEAD")
+    if base.returncode == 0 and base.stdout.strip():
+        return base.stdout.strip()
+    return commit
+
+
+def _git_show_optional(root: Path, rev: str, rel: str) -> str | None:
+    """Return file contents at `rev:rel`, or `None` when the path did not exist at `rev`."""
+    res = _git(root, "show", f"{rev}:{rel}")
+    if res.returncode == 0:
+        return res.stdout
+    exists = _git(root, "cat-file", "-e", f"{rev}:{rel}")
+    if exists.returncode != 0:
+        return None
+    sys.exit(f"git show {rev}:{rel} failed: {res.stderr.strip()}")
+
+
+def check_locator_ratchet(
+    root: Path,
+    base_ref: str,
+    *,
+    baseline_path: Path | None = None,
+    inventory_path: Path | None = None,
+) -> list[str]:
+    """Pure-Python/git ratchet blocking net-new `locators` baseline entries and net-new
+    `"locator not verified"` rows in the assumptions inventory relative to `base_ref`."""
+    resolved_root = root.resolve()
+    b_path = (
+        (baseline_path if baseline_path.is_absolute() else resolved_root / baseline_path)
+        if baseline_path is not None
+        else resolved_root / "scripts/hardness_assumptions_baseline.json"
+    )
+    i_path = (
+        (inventory_path if inventory_path.is_absolute() else resolved_root / inventory_path)
+        if inventory_path is not None
+        else resolved_root / "manual/programs-crypto-and-probability/assumptions.md"
+    )
+    cmp_base = _comparison_base(resolved_root, base_ref)
+    errors: list[str] = []
+
+    rel_baseline = b_path.resolve().relative_to(resolved_root).as_posix()
+    cur_baseline = load_baseline(b_path) if b_path.exists() else {s: {} for s in SECTIONS}
+    base_baseline_text = _git_show_optional(resolved_root, cmp_base, rel_baseline)
+    base_baseline = (
+        _parse_baseline(base_baseline_text, f"{cmp_base}:{rel_baseline}")
+        if base_baseline_text is not None
+        else {s: {} for s in SECTIONS}
+    )
+    for name in sorted(set(cur_baseline.get("locators", ())) - set(base_baseline.get("locators", ()))):
+        errors.append(
+            f"{rel_baseline}: net-new `locators` baseline entry `{short(name)}` is blocked; "
+            f'verify the locator at the primary source and remove "{UNVERIFIED}" instead of '
+            "adding baseline debt"
+        )
+
+    rel_inventory = i_path.resolve().relative_to(resolved_root).as_posix()
+    cur_rows, cur_fmt_errors = (
+        parse_inventory(i_path.read_text(encoding="utf-8")) if i_path.exists() else ([], [])
+    )
+    for fmt_err in cur_fmt_errors:
+        errors.append(f"{rel_inventory}: {fmt_err}")
+    base_inv_text = _git_show_optional(resolved_root, cmp_base, rel_inventory)
+    base_rows, _ = parse_inventory(base_inv_text) if base_inv_text is not None else ([], [])
+    base_unverified = {row.name for row in base_rows if unverified_locator_match(row.source)}
+    seen_new: set[str] = set()
+    for row in cur_rows:
+        match = unverified_locator_match(row.source)
+        if match and row.name not in base_unverified:
+            if row.name not in seen_new:
+                seen_new.add(row.name)
+                errors.append(
+                    f"{rel_inventory}:{row.line}: net-new unverified locator for "
+                    f'`{short(row.name)}` ("{match.group(0)}"); verify the locator at the primary '
+                    "source and remove that marker instead of adding baseline debt"
+                )
+    return errors
 
 
 def baseline_text(baseline: dict[str, dict[str, str]]) -> str:
@@ -489,7 +1058,7 @@ def json_report(mode: str, rows: list[Row], reading: Reading, keys: set[str],
             "cited_keys": cited_keys(row.source, keys),
             "relation": row.relation,
             "nonvacuity": row.nonvacuity,
-            "locator_verified": UNVERIFIED not in row.source.lower(),
+            "locator_verified": not unverified_locator_match(row.source),
             "baseline_sections": row_gaps,
             "theorem_count": len(theorems),
             "theorems": theorems,
@@ -553,6 +1122,14 @@ def main(argv: list[str] | None = None) -> int:
                       help="print every difference and succeed")
     mode.add_argument("--list", action="store_true",
                       help="print the inventory with the theorems that rest on each assumption")
+    mode.add_argument(
+        "--check-locator-ratchet",
+        action="store_true",
+        help="source-only check blocking net-new `locators` baseline debt and net-new "
+             '`"locator not verified"` inventory rows relative to --base',
+    )
+    parser.add_argument("--base", default="origin/main",
+                        help="comparison ref for --check-locator-ratchet (default: origin/main)")
     parser.add_argument("--update-baseline", action="store_true",
                         help="record the current gaps, keeping existing justifications")
     parser.add_argument("--json", metavar="FILE",
@@ -562,19 +1139,58 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--root", type=Path, default=None,
+                        help="repository root (default: checkout root)")
+    parser.add_argument("--baseline", type=Path, default=None)
+    parser.add_argument("--inventory", type=Path, default=None)
     args = parser.parse_args(argv)
     if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --list, --json and --summary-json do not combine with "
                      "--update-baseline")
+    if args.check_locator_ratchet and (args.update_baseline or args.json or args.summary_json):
+        parser.error("--check-locator-ratchet does not combine with "
+                     "--update-baseline, --json or --summary-json")
+    if args.root is not None and not args.check_locator_ratchet:
+        parser.error("--root requires --check-locator-ratchet")
     if args.json == "-" and args.summary_json:
         parser.error("--json - and --summary-json both write JSON to stdout")
+    root = args.root if args.root is not None else ROOT
+    if args.root is not None:
+        baseline_path = (
+            args.baseline
+            if args.baseline is not None
+            else root / "scripts/hardness_assumptions_baseline.json"
+        )
+        inventory_path = (
+            args.inventory
+            if args.inventory is not None
+            else root / "manual/programs-crypto-and-probability/assumptions.md"
+        )
+    else:
+        baseline_path = args.baseline if args.baseline is not None else BASELINE
+        inventory_path = args.inventory if args.inventory is not None else INVENTORY
+    if args.check_locator_ratchet:
+        ratchet_errors = check_locator_ratchet(
+            root, args.base, baseline_path=baseline_path, inventory_path=inventory_path
+        )
+        if ratchet_errors:
+            print(
+                "Hardness-assumptions locator ratchet failed (AGENTS.md, Security theorems).\n"
+                "Verify each new assumption's locator at the primary source and remove "
+                f'"{UNVERIFIED}" instead of adding baseline debt:',
+                file=sys.stderr,
+            )
+            for err in ratchet_errors:
+                print(f"  {err}", file=sys.stderr)
+            return 1
+        print("Hardness-assumptions locator ratchet passed (no net-new unverified locators).")
+        return 0
     targets = ("CslibFrontier",) if args.list else ("CslibFrontier", "CslibFrontierResults")
     if not args.no_build_check and not lo.lake_outputs_current(targets):
         sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
-    reading = scan(ROOT, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
-    rows, format_errors = parse_inventory(INVENTORY.read_text(encoding="utf-8"))
+    reading = scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
+    rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
     keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
     stdout_json = args.json == "-" or args.summary_json
     if args.list:
@@ -585,15 +1201,16 @@ def main(argv: list[str] | None = None) -> int:
         elif not stdout_json:
             print(listing(rows, reading))
         return 0
-    results = registered_result_theorems(ROOT, check_build=not args.no_build_check)
-    problems = check(rows, format_errors, reading, keys, results, INVENTORY.parent)
-    baseline = load_baseline(args.baseline) if args.baseline.exists() else \
+    results = registered_result_theorems(root, check_build=not args.no_build_check)
+    problems = check(rows, format_errors, reading, keys, results, inventory_path.parent,
+                     repo_root=root)
+    baseline = load_baseline(baseline_path) if baseline_path.exists() else \
         {s: {} for s in SECTIONS}
     if args.update_baseline:
         updated = {s: {n: baseline[s].get(n, "") for n in problems.gaps[s]} for s in SECTIONS}
-        args.baseline.write_text(baseline_text(updated), encoding="utf-8")
+        baseline_path.write_text(baseline_text(updated), encoding="utf-8")
         empty = [f"{s}: {n}" for s in SECTIONS for n, w in updated[s].items() if not w.strip()]
-        print(f"Wrote {args.baseline}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
+        print(f"Wrote {baseline_path}." + (f" Fill in: {', '.join(empty)}." if empty else ""))
         return 0 if not problems.errors else 1
     mode_name = "report" if args.report else "enforce"
     if args.json:

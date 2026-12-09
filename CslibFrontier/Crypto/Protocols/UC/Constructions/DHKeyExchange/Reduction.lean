@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete DDH reduction lemma for all-honest UC Diffie–Hellman key exchange
@@ -89,23 +89,33 @@ private def DhTuple.share {F : DecodablePrimeOrderGroupFamily} (t : DhTuple F) (
 private abbrev DhTuplePort (F : DecodablePrimeOrderGroupFamily) : Unit → Type :=
   fun _ => DhTuple F
 
-private structure DhFlags : Type where
+/-- Per-session activation and release flags mirroring `fkeGroup` and `fauthDuplex` in the
+all-honest world (`C = ∅`). -/
+structure DhFlags : Type where
+  /-- Party `0` has activated `KeGroupInput.key`. -/
   started0 : Bool := false
+  /-- Party `1` has activated `KeGroupInput.key`. -/
   started1 : Bool := false
+  /-- Adversary has released party `0`'s share on `fauthDuplex`. -/
   released0 : Bool := false
+  /-- Adversary has released party `1`'s share on `fauthDuplex`. -/
   released1 : Bool := false
   deriving DecidableEq, Repr
 
-private def DhFlags.started (s : DhFlags) (i : Fin 2) : Bool :=
+/-- Whether party `i` has activated `KeGroupInput.key` in session flags `s`. -/
+@[expose] def DhFlags.started (s : DhFlags) (i : Fin 2) : Bool :=
   if i = 0 then s.started0 else s.started1
 
-private def DhFlags.setStarted (s : DhFlags) (i : Fin 2) : DhFlags :=
+/-- Mark party `i` as started in session flags `s`. -/
+@[expose] def DhFlags.setStarted (s : DhFlags) (i : Fin 2) : DhFlags :=
   if i = 0 then { s with started0 := true } else { s with started1 := true }
 
-private def DhFlags.released (s : DhFlags) (i : Fin 2) : Bool :=
+/-- Whether party `i`'s share has been released in session flags `s`. -/
+@[expose] def DhFlags.released (s : DhFlags) (i : Fin 2) : Bool :=
   if i = 0 then s.released0 else s.released1
 
-private def DhFlags.setReleased (s : DhFlags) (i : Fin 2) : DhFlags :=
+/-- Mark party `i`'s share as released in session flags `s`. -/
+@[expose] def DhFlags.setReleased (s : DhFlags) (i : Fin 2) : DhFlags :=
   if i = 0 then { s with released0 := true } else { s with released1 := true }
 
 private def dhTupleChallenge (F : DecodablePrimeOrderGroupFamily) :
@@ -381,11 +391,11 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
     cases x with
     | params =>
       erw [dhRealMachine_handle_params _ _ _ _ hi, Machine.closeEval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       exact hinv
     | key =>
       erw [dhRealMachine_handle_key _ _ _ _ hi, Machine.closeEval_pure] at hy
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+      supp_cases hy
       have hmsg0 := hinv.slotMsg 0
       have hmsg1 := hinv.slotMsg 1
       have hrel0 := hinv.relImp 0
@@ -395,13 +405,13 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
         simp_all [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get,
           DuplexState.get, DuplexState.set, AuthSlot.submit]
   · erw [dhRealMachine_handle_inr_inl, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     exact hinv
   · erw [dhRealMachine_handle_net_params, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     exact hinv
   · erw [dhRealMachine_handle_net_duplex, Machine.closeEval_pure] at hy
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    supp_cases hy
     have hrel0 : ∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true :=
       fun i h => by rw [hinv.slotMsg i, hinv.relImp i h]; rfl
     obtain ⟨hrel', hmsg', -, -, -⟩ := duplexRouted_props ∅ a d hrel0
@@ -432,20 +442,13 @@ private theorem eval_exec_dhReal_empty (F : DecodablePrimeOrderGroupFamily)
         fun s => PMF.pure (realToTuple s)
     simp only [dhRealTuple, fauthDuplex, dhProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind, PMF.bind_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x0 _ => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x1 _ => ?_
+    peel_binds d x0 x1
     apply congrArg PMF.pure
     simp only [realToTuple, shareWord_mod, ZMod.natCast_mod]
   · intro (s : DhState F × DuplexState) hs
     change s ∈ ((fauthDuplex fun _ _ => true).init κ ∅ >>= fun d =>
       (dhProtocol F gen κ ∅).init >>= fun p => pure (p, d)).eval.support at hs
-    simp only [fauthDuplex, dhProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨x0, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨x1, -, hs⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
+    supp_cases hs [fauthDuplex, dhProtocol]
     exact ⟨fun i => by fin_cases i <;> rfl,
       fun i h => by fin_cases i <;> simp [DuplexState.get] at h⟩
 
@@ -490,6 +493,36 @@ private theorem idealEmpty_syncSlot {F : DecodablePrimeOrderGroupFamily} {κ : �
       (fun h => let ⟨s0, s1, _⟩ := hinv.emptyOfNone h; ⟨s0, s1⟩)
       hinv.expsLt (fun j _ hm => hinv.slotMsg j hm) he i
 
+/-- Flushing all-honest (`C = ∅`) duplex backdoor queries leaves `external`, `secParam`, `key`,
+`req0`, and `req1` unchanged and ORs the released slot bits into `out0`/`out1` once `key` is set. -/
+theorem dhFlushBackdoor_empty_props {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
+    {ke : KeState} {e : DhExps} {auth₂ : DuplexState} (hks : ke.key.isSome = true) :
+    let ke' := (dhFlushBackdoor F ∅ d e auth₂).foldl
+      (fun kst b => (KeState.backdoor (fun _ w => F.isElem (d, w)) b kst).2) ke
+    ke'.external = ke.external ∧ ke'.secParam = ke.secParam ∧ ke'.key = ke.key ∧
+      ke'.req0 = ke.req0 ∧ ke'.req1 = ke.req1 ∧
+      ke'.out0 = (ke.out0 || auth₂.slot1.released) ∧
+      ke'.out1 = (ke.out1 || auth₂.slot0.released) := by
+  have h10 : (1 : Fin 2) - 0 = 1 := rfl
+  have h11 : (1 : Fin 2) - 1 = 0 := rfl
+  rcases Option.isSome_iff_exists.mp hks with ⟨k, hk⟩
+  dsimp only [dhFlushBackdoor]
+  simp only [h10, h11, Finset.notMem_empty, not_false_eq_true, true_and, ↓reduceIte,
+    DuplexState.get, Fin.reduceEq]
+  cases auth₂.slot1.released <;> cases auth₂.slot0.released <;>
+    simp [KeState.backdoor, KeState.setOut, hk]
+
+private theorem foldl_keGroupState_backdoor_eq {F : DecodablePrimeOrderGroupFamily}
+    (bs : List KeBackdoor) (ke : KeGroupState F) :
+    let st := bs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke
+    st.desc = ke.desc ∧
+      st.ke = bs.foldl
+        (fun kst b => (KeState.backdoor (fun _ w => F.isElem (ke.desc, w)) b kst).2) ke.ke := by
+  induction bs generalizing ke with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons b bs ih =>
+    simpa [KeGroupState.backdoor] using ih (KeGroupState.backdoor F b ke).2
+
 private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke : KeGroupState F}
     {e : DhExps} {auth₂ : DuplexState} (hks : ke.ke.key.isSome = true) :
     let ke' := (dhFlushBackdoor F ∅ ke.desc e auth₂).foldl
@@ -498,14 +531,12 @@ private theorem idealEmpty_flush_props {F : DecodablePrimeOrderGroupFamily} {ke 
       ke'.ke.req0 = ke.ke.req0 ∧ ke'.ke.req1 = ke.ke.req1 ∧
       ke'.ke.out0 = (ke.ke.out0 || auth₂.slot1.released) ∧
       ke'.ke.out1 = (ke.ke.out1 || auth₂.slot0.released) := by
-  have h10 : (1 : Fin 2) - 0 = 1 := rfl
-  have h11 : (1 : Fin 2) - 1 = 0 := rfl
-  rcases Option.isSome_iff_exists.mp hks with ⟨k, hk⟩
-  dsimp only [dhFlushBackdoor]
-  simp only [h10, h11, Finset.notMem_empty, not_false_eq_true, true_and, ↓reduceIte,
-    DuplexState.get, Fin.reduceEq]
-  cases auth₂.slot1.released <;> cases auth₂.slot0.released <;>
-    simp [KeGroupState.backdoor, KeState.backdoor, KeState.setOut, hk]
+  obtain ⟨hdesc, hke⟩ :=
+    foldl_keGroupState_backdoor_eq (dhFlushBackdoor F ∅ ke.desc e auth₂) ke
+  obtain ⟨_, _, hk, hr0, hr1, ho0, ho1⟩ :=
+    dhFlushBackdoor_empty_props (F := F) (d := ke.desc) (e := e) (auth₂ := auth₂) hks
+  exact ⟨hdesc, by rw [hke]; exact hk, by rw [hke]; exact hr0, by rw [hke]; exact hr1,
+    by rw [hke]; exact ho0, by rw [hke]; exact ho1⟩
 
 private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) (q : (Fin 2 × KeGroupInput) ⊕ DhRealQ) (sim : DhSimState) (ke : KeGroupState F)
@@ -522,13 +553,13 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
       simp only [idealEmptyKernel, PMF.bind_map, PMF.map_comp, Function.comp_def,
         KeGroupState.input]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+      peel_binds e
       erw [dhTupleMachine_handle_params, Machine.closeEval_pure]; rfl
     | key =>
       erw [dhIdealMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_pure, PMF.pure_bind]
       have hdesc : (KeGroupState.input i .key ke).2.desc = ke.desc := rfl
       simp only [idealEmptyKernel, PMF.bind_map, PMF.map_comp, Function.comp_def, hdesc]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+      peel_binds e
       erw [dhTupleMachine_handle_key, Machine.closeEval_pure]
       apply congrArg PMF.pure
       have ho := hinv.outSync i
@@ -548,17 +579,17 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
             DhFlags.setStarted, DhFlags.released, hk, h1, hr, ↓reduceIte, Bool.false_eq_true,
             sub_self, one_ne_zero, Option.getD_some] <;>
           rfl
-  · erw [Machine.closeEval_pure, PMF.pure_bind]
-    simp only [idealEmptyKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+  · erw [Machine.closeEval_pure, PMF.pure_bind, idealEmptyKernel]
+    simp only [Equiv.prodAssoc_apply, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    rw [PMF.map]; peel_binds e
     erw [dhTupleMachine_handle_inr_inl, Machine.closeEval_pure]; rfl
   · erw [dhIdealMachine_handle_net_params, Machine.closeEval_pure, PMF.pure_bind]
     simp only [idealEmptyKernel, PMF.bind_map, PMF.map_comp, Function.comp_def]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
+    rw [PMF.map]; peel_binds e
     erw [dhTupleMachine_handle_net_params, Machine.closeEval_pure]; rfl
   · erw [dhIdealMachine_handle_net_duplex, idealEmptyKernel, PMF.bind_map, PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e he => ?_
-    obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps he
+    peel_binds e
+    obtain ⟨hl0, hl1⟩ := mem_support_dhResolveExps e_mem
     dsimp only [Function.comp_apply]
     erw [dhTupleMachine_handle_net_duplex]
     let auth₁ : DuplexState :=
@@ -566,10 +597,10 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
         { secParam := κ, slot0 := sim.auth.slot0, slot1 := sim.auth.slot1 }
     have hs0 : auth₁.slot0 = {
         msg := if ke.ke.req0 then some (shareWord F ke.desc e.exp0) else none
-        released := sim.auth.slot0.released } := idealEmpty_syncSlot hinv he 0
+        released := sim.auth.slot0.released } := idealEmpty_syncSlot hinv e_mem 0
     have hs1 : auth₁.slot1 = {
         msg := if ke.ke.req1 then some (shareWord F ke.desc e.exp1) else none
-        released := sim.auth.slot1.released } := idealEmpty_syncSlot hinv he 1
+        released := sim.auth.slot1.released } := idealEmpty_syncSlot hinv e_mem 1
     have hrhsEq (a' : RoutedNetQ 2 AuthInput DuplexBackdoor) :
         (idealEmptyKernel F κ (dhIdealDuplexStep F κ ∅ a' e sim ke).2).map
             (fun s₁ => ((Sum.inr (Sum.inr (dhIdealDuplexStep F κ ∅ a' e sim ke).1) : DhRealR F),
@@ -728,23 +759,13 @@ private theorem eval_exec_dhIdeal_empty (F : DecodablePrimeOrderGroupFamily)
     simp only [dhRandomTuple, fkeGroup, dhSim, ↓reduceIte, idealEmptyKernel, dhResolveExps,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind, PMF.map_bind,
       PMF.pure_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun d _ => ?_
-    symm
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x0 _ => ?_
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x1 _ => ?_
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun k _ => ?_
+    peel_binds d x0 x1 k
     apply congrArg PMF.pure
     simp only [idealToTuple, shareWord_mod, Option.getD_some]
   · intro (s : DhSimState × KeGroupState F) hs
     change s ∈ ((fkeGroup F gen).init κ ∅ >>= fun ke =>
       (dhSim F κ ∅).init >>= fun sim => pure (sim, ke)).eval.support at hs
-    simp only [fkeGroup, dhSim, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hs⟩
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨k, -, hs⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs
+    supp_cases hs [fkeGroup, dhSim]
     exact {
       keySome := rfl
       emptyOfNone := fun _ => ⟨rfl, rfl, rfl, rfl⟩
@@ -816,24 +837,24 @@ theorem advantage_dh_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → Prob
           (Probability.PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => body d α β) :
       Game.advantage G₁ G₂ ≤ 2 / 2 ^ κ := by
     rw [h1, h2]
-    exact Game.advantage_bind_le_nnreal (gen κ).eval _ _ fun d =>
-      F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le κ d (body d)
-  have hrealHop :
-      Game.advantage (exec (dhReal F gen) A ∅ Z κ aux).eval
-        (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
-          (dhDistinguisher F A Z aux) κ) ≤ 2 / 2 ^ κ :=
+    peel_binds d
+    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le κ d (body d)
+  let ddhR := F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
+    (dhDistinguisher F A Z aux) κ
+  let ddhI := F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
+    (dhDistinguisher F A Z aux) κ
+  have hrealHop : Game.advantage (exec (dhReal F gen) A ∅ Z κ aux).eval ddhR ≤ 2 / 2 ^ κ :=
     hhop _ _ (fun d α β => ktuple d α β (α * β))
       (by
         rw [hrealEq]
         simp only [dhRealTuple, shareWord_eq_encode, ProbComp.eval_bind, ProbComp.eval_pure,
           PMF.bind_bind, PMF.pure_bind, ktuple])
       (by
-        simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+        simp only [ddhR, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
           dhDistinguisher, ktuple])
   have hidealHop :
-      Game.advantage (exec (fkeGroup F gen).toProtocol (compSim (dhSim F) A) ∅ Z κ aux).eval
-        (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
-          (dhDistinguisher F A Z aux) κ) ≤ 2 / 2 ^ κ :=
+      Game.advantage (exec (fkeGroup F gen).toProtocol (compSim (dhSim F) A) ∅ Z κ aux).eval ddhI ≤
+        2 / 2 ^ κ :=
     hhop _ _
       (fun d α β => (Probability.PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
         ktuple d α β γ)
@@ -842,10 +863,9 @@ theorem advantage_dh_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → Prob
         simp only [dhRandomTuple, uniformKey, shareWord_eq_encode, ProbComp.eval_bind,
           ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, ktuple])
       (by
-        simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
-          dhDistinguisher, ktuple])
-  refine (Game.advantage_four_hop_le hrealHop hidealHop).trans_eq (NNReal.eq ?_)
-  push_cast
-  ring
+        simp only [ddhI, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup,
+          eval_ddhRandomExperiment, dhDistinguisher, ktuple])
+  unfold advantage
+  game_trans [ddhR, ddhI] using [hrealHop, le_rfl, hidealHop]
 
 end Cslib.Crypto.Protocols.UC

@@ -50,6 +50,12 @@ theorem natDegree_swap_le_iff (p : R[X][Y]) (m : ℕ) :
   rw [coeff_coeff_swap, coeff_zero]
   exact coeff_eq_zero_of_natDegree_lt ((h t).trans_lt hd)
 
+/-- The inner degrees add when multiplying two nonzero bivariate polynomials over a domain. -/
+theorem natDegree_swap_mul [IsDomain R] {p q : R[X][Y]} (hp : p ≠ 0) (hq : q ≠ 0) :
+    (swap (p * q)).natDegree = (swap p).natDegree + (swap q).natDegree := by
+  rw [map_mul, natDegree_mul ((map_ne_zero_iff swap swap.injective).2 hp)
+    ((map_ne_zero_iff swap swap.injective).2 hq)]
+
 /-- Substitution for the outer variable is coefficient-wise evaluation after swapping. -/
 theorem eval_C_eq_map_swap (p : R[X][Y]) (x : R) :
     p.eval (C x) = (swap p).map (evalRingHom x) := by

@@ -15,18 +15,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 public import CslibFrontier.Computability.Languages.Slice
 public import Mathlib.Computability.Language
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Succinct 3-CNF reductions with linear-size De Morgan decoders
@@ -265,14 +257,7 @@ private theorem computableInPolyTime_literalOfOutputs {α : Type} {encIn : α �
     (hout : ComputableInPolyTime out encIn (encList encBool)) (j : ℕ) :
     ComputableInPolyTime (fun a => literalOfOutputs (r a) (out a) j) encIn
       (encProd encNat encBool) := by
-  unfold literalOfOutputs
-  have hstart : ComputableInPolyTime (fun a => j * (r a + 1)) encIn encUnary := by fun_prop
-  have hbits := ComputableInPolyTime.listToBits.comp
-    (listTakeWithInput (listDropWithInput hout hstart) hr)
-  have hvar := ComputableInPolyTime.bitsToNat.comp hbits
-  have hsign := listGetDWithInput hout (by fun_prop : ComputableInPolyTime
-    (fun a => j * (r a + 1) + r a) encIn encUnary) false
-  exact hvar.prod hsign
+  polytime [literalOfOutputs]
 
 /-- Clauses of decoder outputs are polynomial-time from the variable width in unary and the
 outputs. -/
@@ -295,36 +280,25 @@ private theorem computableInPolyTime_paddedQuery :
         ofBits (dropDelimited p.1)))
       (encProd encBits encUnary) (encProd encCNF encNat) := by
   set E := encProd encBits encUnary
-  have hx : ComputableInPolyTime (fun p : List Bool × ℕ => undelimit p.1) E encBits :=
-    ComputableInPolyTime.undelimit.comp (fst _ _)
-  have hcount : ComputableInPolyTime (fun p : List Bool × ℕ =>
-      min (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)) E encUnary := by
-    have hq := R.addressBits_polyTime.comp hx
-    have hlog := ComputableInPolyTime.unary_log_two.comp (snd encBits encUnary)
-    fun_prop
-  have henum := ComputableInPolyTime.bitsEnumList_of_le_mul_log (c := 1) hcount fun p => by
-    have hN : p.2 ≤ (E p).length := by
-      simp only [E, length_encProd, encUnary_apply, List.length_replicate]
-      omega
+  have henum := ComputableInPolyTime.bitsEnumList_of_le_mul_log (c := 1)
+    (show ComputableInPolyTime (fun p : List Bool × ℕ =>
+      min (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)) E encUnary by polytime) fun p => by
+    have hN : p.2 ≤ (E p).length := by enc_len [E]
     have := Nat.log_mono_right (b := 2) hN
     have := min_le_right (R.addressBits (undelimit p.1)) (Nat.log 2 p.2)
     omega
-  have hcode := (R.decoder_polyTime.comp hx).comp (fst E encBits)
-  have hr := (R.variableBits_polyTime.comp hx).comp (fst E encBits)
-  have hout := ComputableInPolyTime.bitsToList.comp
-    (computableInPolyTime_evalCircuitOutputs hcode (snd E encBits))
   have hclause : ComputableInPolyTime (fun pa : (List Bool × ℕ) × List Bool =>
       clauseOfOutputs (R.variableBits (undelimit pa.1.1))
         (evalCircuitOutputs (R.decoder (undelimit pa.1.1)).code pa.2))
       (encProd E encBits) (encList (encProd encNat encBool)) :=
-    computableInPolyTime_clauseOfOutputs hr hout
+    computableInPolyTime_clauseOfOutputs (by polytime)
+      (ComputableInPolyTime.bitsToList.comp
+        (computableInPolyTime_evalCircuitOutputs (by polytime) (by polytime)))
   have hmap := mapWithInput (f := fun (p : List Bool × ℕ) (a : List Bool) =>
     clauseOfOutputs (R.variableBits (undelimit p.1))
       (evalCircuitOutputs (R.decoder (undelimit p.1)).code a))
     henum hclause
-  have hvar := ComputableInPolyTime.bitsToNat.comp
-    (ComputableInPolyTime.dropDelimited.comp (fst encBits encUnary))
-  exact (hmap.prod hvar).of_enc_eq fun _ => rfl
+  exact (hmap.prod (by polytime)).of_enc_eq fun _ => rfl
 
 /-- **The witness language is in `E ^ NP`**: on a word `delimit x ++ y`, write out the formula of
 `x` in time `2 ^ O(|x|)` by padding the polynomial-time expansion with `2 ^ R.addressBits x`, then
@@ -341,29 +315,9 @@ theorem witnessLanguage_mem_ENP : (R.witnessLanguage : Set (List Bool)) ∈ ENP 
     funext w
     simp only [witnessQuery, expand, Nat.log_pow Nat.one_lt_two, min_self]
   rw [heq] at hpad
-  have hT (w : List Bool) :
-      C₀ * 2 ^ (D₀ * R.addressBits (undelimit w)) * ((encBits w).length + 1) ^ D₀ ≤
-        (C₀ * 2 ^ (D₀ * R.lin)) * (2 ^ (D₀ * (R.lin + 1) * (encBits w).length) + 1) := by
-    set n := (encBits w).length
-    have hu : (undelimit w).length ≤ n := length_undelimit_le w
-    have hq := R.addressBits_le (undelimit w)
-    have hqle : R.addressBits (undelimit w) ≤ R.lin * n + R.lin := by
-      have := Nat.mul_le_mul_left R.lin hu
-      omega
-    have h1 : 2 ^ (D₀ * R.addressBits (undelimit w)) ≤
-        2 ^ (D₀ * R.lin) * 2 ^ (D₀ * R.lin * n) := by
-      rw [← pow_add]
-      exact Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have h2 : (n + 1) ^ D₀ ≤ 2 ^ (D₀ * n) := Nat.succ_pow_le_two_pow_mul n D₀
-    have h3 : 2 ^ (D₀ * R.lin * n) * 2 ^ (D₀ * n) = 2 ^ (D₀ * (R.lin + 1) * n) := by
-      rw [← pow_add]
-      congr 1
-      ring
-    calc C₀ * 2 ^ (D₀ * R.addressBits (undelimit w)) * (n + 1) ^ D₀
-        ≤ C₀ * (2 ^ (D₀ * R.lin) * 2 ^ (D₀ * R.lin * n)) * 2 ^ (D₀ * n) := by gcongr
-      _ = (C₀ * 2 ^ (D₀ * R.lin)) * 2 ^ (D₀ * (R.lin + 1) * n) := by rw [← h3]; ring
-      _ ≤ (C₀ * 2 ^ (D₀ * R.lin)) * (2 ^ (D₀ * (R.lin + 1) * n) + 1) := by gcongr; omega
-  exact preimage_witnessBit_mem_ENP (d := D₀ * (R.lin + 1)) (hpad.mono_time _ hT)
+  refine preimage_witnessBit_mem_ENP_of_computableInO_pad
+    (ν := fun w => R.addressBits (undelimit w)) (a := R.lin) (b := R.lin) (fun w => ?_) hpad
+  exact (R.addressBits_le _).trans (by gcongr; exact length_undelimit_le w)
 
 end LinearReduction
 

@@ -135,6 +135,34 @@ theorem QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver {ψ : Logi
     simpa using le_acceptProb_sequentialRepeat (c := 1) (QBFProtocol.honestProver ψ)
       (fun _ => (QBFProtocol.acceptProb_verifier_honestProver ψ hψ).ge) k
 
+/-- The amplified PSPACE verifier has a single deterministic honest answer function for all
+inputs and messages. Its reply length has a unary polynomial-time bound computable from the
+input alone. The function itself may take unbounded time. -/
+theorem exists_statelessInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
+    {k : α → ℕ} (hk : ComputableInPolyTime k enc encUnary) :
+    ∃ (verifier : α → WordOracleComp Unit Bool) (answer : α → List Bool → List Bool)
+        (limit : α → ℕ),
+      IsOraclePPTOn enc encBool verifier ∧ ComputableInPolyTime limit enc encUnary ∧
+      (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∀ a ∈ A, acceptProb (verifier a) (Prover.stateless fun q => answer a q.2) = 1) ∧
+      (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
+  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A hA
+  open QBFProtocol in
+  refine ⟨fun a => sequentialRepeat (k a) (verifier (f a)), fun a => honestWord (f a),
+    fun a => replyLimit (loopInput (f a)).modulus (loopInput (f a)).degree,
+    (isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk, ?_,
+    fun a => length_honestWord_le (f a), fun a ha =>
+      acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a),
+    fun a ha P => acceptProb_sequentialRepeat_le
+      (isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+  open QBFProtocol in
+  apply computableInPolyTime_replyLimit
+  · exact ComputableInPolyTime.unary_succ.comp
+      (Machine.encParams_modulusPred_polyTime
+        (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf)))
+  · exact Machine.encParams_degree_polyTime
+      (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf))
+
 /-- Reduce a polynomial-space language to TQBF and repeat its perfectly complete word verifier
 a polynomial-time computable number of times. -/
 theorem exists_isInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈ PSPACE enc)
@@ -142,13 +170,9 @@ theorem exists_isInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA : A ∈
     ∃ verifier : α → WordOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       (∀ a ∈ A, ∃ P : Prover Unit, acceptProb (verifier a) P = 1) ∧
       (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
-  obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A hA
-  refine ⟨fun a => sequentialRepeat (k a) (QBFProtocol.verifier (f a)),
-    (QBFProtocol.isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk,
-    fun a ha => ⟨QBFProtocol.honestProver (f a),
-      QBFProtocol.acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a)⟩,
-    fun a ha P => acceptProb_sequentialRepeat_le
-      (QBFProtocol.isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
+  obtain ⟨V, answer, _, hV, _, _, hc, hs⟩ :=
+    exists_statelessInteractiveProof_one_pow_of_mem_PSPACE enc hA hk
+  exact ⟨V, hV, fun a ha => ⟨Prover.stateless fun q => answer a q.2, hc a ha⟩, hs⟩
 
 /-- **Perfect completeness and sequential amplification for `IP`**
 [Arora and Barak, Chapter 8, Exercise 1(c)–(d)][AroraBarak07]: for every `A ∈ IP enc` and every

@@ -931,7 +931,7 @@ theorem ratSolve_spec (sys : LinearSystemInput) :
       Fin.comp_snoc]
     exact (Matrix.bareissMatrix_nonPivot M' Caug hi j.castSucc).symm.trans
       (hterm_rat i hi j.castSucc j.isLt)
-  have haug_res := Matrix.rrefOfBareiss_augmentCol hΔ_A hterm_A b'
+  have haug_res := Matrix.rrefOfBareiss_augmentCol hΔ_A b'
   have hsolve_iff : ∀ x, A' *ᵥ x = b' ↔ A.toMatrix *ᵥ x = b := fun x =>
     rowScaled_mulVec_eq_iff hd A.toMatrix x b
   -- the consistency test reads the last column on the unpivoted rows

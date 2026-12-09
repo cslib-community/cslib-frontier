@@ -91,7 +91,7 @@ namespace CuttingPlanes
 open CNF
 
 /-- `-x_{ij} - x_{i'j} ≥ -1` is an inequality of `PHP^m_n` for all pigeons `i ≠ i'`. -/
-private theorem mem_toIneqs_pigeonhole {i i' : Fin m} (hii' : i ≠ i') (j : Fin n) :
+theorem mem_toIneqs_pigeonhole {i i' : Fin m} (hii' : i ≠ i') (j : Fin n) :
     contra + (leOne (i, j) + leOne (i', j)) ∈ (pigeonhole m n).toIneqs := by
   rcases lt_or_gt_of_ne hii' with h | h
   · exact ⟨_, mem_pigeonhole.2 (Or.inr ⟨i, i', j, h, rfl⟩), toIneq_holeClause hii' j⟩
@@ -99,8 +99,42 @@ private theorem mem_toIneqs_pigeonhole {i i' : Fin m} (hii' : i ≠ i') (j : Fin
     rw [toIneq_holeClause hii'.symm, add_comm (leOne _)]
 
 /-- The inequality `-∑_{i ∈ P} x_{ij} ≥ -1`: at most one of the pigeons `P` sits in hole `j`. -/
-noncomputable def holeSum (P : Finset (Fin m)) (j : Fin n) : Ineq (Fin m × Fin n) :=
+@[expose] noncomputable def holeSum (P : Finset (Fin m)) (j : Fin n) : Ineq (Fin m × Fin n) :=
   ⟨∑ i ∈ P, Finsupp.single (i, j) (-1), -1⟩
+
+/-- The inductive linear combination for `holeSum (cons a P ha) j` has coefficients
+`(#P + 1) • (holeSum (cons a P ha) j).coeff`. -/
+theorem coeff_holeSum_step {P : Finset (Fin m)} {a : Fin m} (ha : a ∉ P) (j : Fin n) :
+    (#P • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
+      leOne (a, j)).coeff = ((#P + 1 : ℕ) : ℤ) • (holeSum (cons a P ha) j).coeff := by
+  simp only [holeSum, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
+    sum_add_distrib, sum_const, sum_cons]
+  push_cast
+  module
+
+/-- Dividing the inductive combination for `holeSum` by `#P + 1` yields
+`holeSum (cons a P ha) j`. -/
+theorem div_holeSum_step {P : Finset (Fin m)} {a : Fin m} (ha : a ∉ P) (j : Fin n) :
+    (#P • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
+      leOne (a, j)).div (#P + 1) = holeSum (cons a P ha) j :=
+  div_eq_of (Nat.succ_pos _) (coeff_holeSum_step ha j)
+    (by simp [holeSum]; omega) (by simp [holeSum]; omega)
+
+/-- Summing all `m` pigeon inequalities and all `n` full hole inequalities cancels all variable
+coefficients. -/
+theorem coeff_pigeonhole_sum (m n : ℕ) :
+    (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
+      ∑ j : Fin n, holeSum univ j).coeff = 0 := by
+  simp only [holeSum, coeff_add, coeff_sum, coeff_contra, coeff_nonneg, zero_add]
+  rw [sum_comm (s := (univ : Finset (Fin n)))]
+  simp only [Finsupp.single_neg, sum_neg_distrib, add_neg_cancel]
+
+/-- Dividing the full pigeon-plus-hole sum by `m - n` yields `0 ≥ 1` (`contra`) when `n < m`. -/
+theorem div_pigeonhole_sum (h : n < m) :
+    (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
+      ∑ j : Fin n, holeSum univ j).div (m - n) = contra :=
+  div_eq_of (by omega) (by rw [coeff_pigeonhole_sum, coeff_contra, smul_zero])
+    (by simp [holeSum]; omega) (by simp [holeSum]; omega)
 
 /-- **At most one pigeon per hole** [Cook, Coullard and Turán][CookCoullardTuran1987]: for a
 nonempty set `P` of pigeons, `-∑_{i ∈ P} x_{ij} ≥ -1` has a cutting planes derivation from `PHP^m_n`
@@ -116,17 +150,10 @@ theorem derivableInSize_holeSum {P : Finset (Fin m)} (hP : P.Nonempty) (j : Fin 
         (contra + (leOne (i, j) + leOne (a, j))) 1 := fun i hi =>
       .hyp (mem_toIneqs_pigeonhole (ne_of_mem_of_not_mem hi ha) j)
     have hd := ((ih.smul #P hP.card_pos).add_sum P hhole).add (DerivableInSize.leOne (a, j))
-    have hcoeff : (#P • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
-        leOne (a, j)).coeff = ((#P + 1 : ℕ) : ℤ) • (holeSum (cons a P ha) j).coeff := by
-      simp only [holeSum, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
-        sum_add_distrib, sum_const, sum_cons]
-      push_cast
-      module
     have hdiv := hd.div (#P + 1) (Nat.succ_pos _) fun v => by
-      rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+      rw [coeff_holeSum_step ha j, Finsupp.smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
-    rw [div_eq_of (Nat.succ_pos _) hcoeff (by simp [holeSum]; omega)
-      (by simp [holeSum]; omega)] at hdiv
+    rw [div_holeSum_step ha j] at hdiv
     exact hdiv.mono (le_of_eq (by rw [card_cons]; ring))
 
 /-- **Cutting planes refute the pigeonhole principle in polynomial size** [Cook, Coullard and
@@ -141,16 +168,8 @@ theorem refutableInSize_pigeonhole (h : n < m) :
     (f := fun i => contra + ∑ j, nonneg (i, j)) fun i _ =>
       toIneq_pigeonClause i ▸ .hyp (toIneq_mem_toIneqs (mem_pigeonhole.2 (Or.inl ⟨i, rfl⟩)))
   have hh := hp.add_sum (univ : Finset (Fin n)) fun j _ => derivableInSize_holeSum hm j
-  have hcoeff : (∑ i : Fin m, (contra + ∑ j : Fin n, nonneg (i, j)) +
-      ∑ j : Fin n, holeSum univ j).coeff =
-        ((m - n : ℕ) : ℤ) • (contra : Ineq (Fin m × Fin n)).coeff := by
-    simp only [holeSum, coeff_add, coeff_sum, coeff_contra, coeff_nonneg, zero_add, smul_zero]
-    rw [sum_comm (s := (univ : Finset (Fin n)))]
-    simp only [Finsupp.single_neg, sum_neg_distrib, add_neg_cancel]
-  have hd := hh.div (m - n) (by omega) fun v => by
-    rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
-    exact dvd_mul_right _ _
-  rw [div_eq_of (by omega) hcoeff (by simp [holeSum]; omega) (by simp [holeSum]; omega)] at hd
+  have hd := hh.div (m - n) (by omega) fun v => by rw [coeff_pigeonhole_sum]; exact dvd_zero _
+  rw [div_pigeonhole_sum h] at hd
   refine hd.mono ?_
   simp only [card_univ, Fintype.card_fin]
   nlinarith [Nat.mul_le_mul_left m h.le]

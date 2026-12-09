@@ -59,7 +59,7 @@ actual replacement sizes. Nullary constraints and empty bodies are retained. -/
         · intro i hi hj
           simp
       simp only [Set.mem_ofPred_eq, eval, List.all_cons, Bool.and_eq_true,
-        Set.mem_inter_iff, booleanRelation, Function.comp_def]
+        Set.mem_inter_iff, booleanRelation, relation, Function.comp_def]
       rw [hscope]
       rfl
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
@@ -92,17 +93,8 @@ theorem computes_modMultUnboundedCircuit (q : ℕ) (op : MultOp) :
     rw [Subsingleton.elim o 0]
     rfl
   | gate N mult =>
-    intro x
-    set K := ∑ i, modMult q (mult i)
-    have hM : ((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).Computes
-        Unbounded.interpretation (single (majority (K + (K + 2)))) :=
-      (computes_majorityDeMorganCircuit (K + (K + 2))).mapOp
-    rw [modMultUnboundedCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_modCircuitOfMajority hM q]
-    funext o
-    simp only [single, multInterpretation_gate, modGate_eq_modCount, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
+    exact computes_comp_wiring_expandIndex_modMult q mult <|
+      computes_modCircuitOfMajority (computes_majorityDeMorganCircuit _).mapOp q
 
 /-- Polynomial size bound for `modMultUnboundedCircuit q op`. -/
 theorem size_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
@@ -117,9 +109,7 @@ theorem size_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
   | gate N mult =>
     rw [modMultUnboundedCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
     set K := ∑ i : Fin N, modMult q (mult i)
-    have hK : K ≤ max q 1 * N := by
-      simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK : K ≤ max q 1 * N := sum_modMult_le q mult
     have hM : (((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).size) ≤
         65 * (2 * K + 3) ^ 2 := by
       rw [Circuit.size_mapOp, show 2 * K + 3 = K + (K + 2) + 1 by omega]
@@ -150,26 +140,15 @@ theorem depth_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
     simp only [modMultUnboundedCircuit, Circuit.depth_oneGate]
     omega
   | gate N mult =>
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, add_zero]
     set K := ∑ i : Fin N, modMult q (mult i)
-    have hK : K ≤ max q 1 * N := by
-      simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK : K ≤ max q 1 * N := sum_modMult_le q mult
     have h2K : 2 * K ≤ 2 * max q 1 * N := by linarith
-    have hM : (((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).depth) ≤
-        2 + 23 * Nat.clog 2 (2 * max q 1 * N + 3) := by
-      rw [Circuit.depth_mapOp]
-      refine (depth_majorityDeMorganCircuit_le (K + (K + 2))).trans ?_
-      have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
-        Nat.clog_mono_right 2 (by omega)
-      omega
-    have hd := depth_modCircuitOfMajority_le (φ := Signature.Hom.id _)
+    have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
+      Nat.clog_mono_right 2 (by omega)
+    have := depth_majorityDeMorganCircuit_le (K + (K + 2))
+    have := depth_modCircuitOfMajority_le (φ := Signature.Hom.id _)
       (M := (majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded) q
-    change (modCircuitOfMajority (Signature.Hom.id _) q
-      ((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded)).depth ≤
-      6 + 23 * Nat.clog 2 (2 * max q 1 * N + 3)
-    omega
+    circuit_bound [modMultUnboundedCircuit]
 
 /-- **Unbounded fan-in circuits simulate `MOD_q` gates in logarithmic depth**: a circuit with
 `MOD_q` gates of `n` inputs, `s` gates and depth `d` has an equivalent circuit over the unbounded
@@ -205,20 +184,7 @@ theorem computes_modMultDeMorganCircuit (q : ℕ) (op : MultOp) :
   cases op with
   | ac op => exact (Op.computes_deMorganFormula op).toCircuit
   | gate N mult =>
-    intro x
-    funext o
-    rw [modMultDeMorganCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_symmetricDeMorganCircuit]
-    simp only [single, multInterpretation_gate, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
-
-/-- The number of wires that the `MOD_q` simulation reads, `∑ i, modMult q (mult i)`, is at most
-`max q 1` times the number of arguments. -/
-private theorem sum_modMult_le (q : ℕ) {N : ℕ} (mult : Fin N → ℕ) :
-    ∑ i, modMult q (mult i) ≤ max q 1 * N := by
-  simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-    (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    exact computes_comp_wiring_expandIndex_modMult q mult (computes_symmetricDeMorganCircuit _ _)
 
 /-- An operation reading `a` wires has a De Morgan circuit of at most
 `70 (max q 1 · a + 1) ^ 2` gates. -/
@@ -247,19 +213,15 @@ theorem depth_modMultDeMorganCircuit_le (q : ℕ) (op : MultOp) :
   have hq : 1 ≤ max q 1 := le_max_right q 1
   cases op with
   | ac op =>
-    refine (Formula.depth_toCircuit_le _).trans ((Op.depth_deMorganFormula_le op).trans ?_)
+    have := Op.depth_deMorganFormula_le op
     have : Nat.clog 2 op.arity ≤ Nat.clog 2 (max q 1 * op.arity + 1) :=
       Nat.clog_mono_right 2 (by nlinarith)
-    change max 1 (Nat.clog 2 op.arity) ≤ 2 + 21 * Nat.clog 2 (max q 1 * op.arity + 1)
-    omega
+    circuit_bound [modMultDeMorganCircuit]
   | gate N mult =>
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, add_zero]
-    refine (depth_symmetricDeMorganCircuit_le _ _).trans ?_
+    have := depth_symmetricDeMorganCircuit_le (∑ i, modMult q (mult i))
+      (modCount q (∑ i, modMult q (mult i)))
     have := Nat.clog_mono_right 2 (Nat.add_le_add_right (sum_modMult_le q mult) 1)
-    change 2 + 21 * Nat.clog 2 (∑ i, modMult q (mult i) + 1) ≤
-      2 + 21 * Nat.clog 2 (max q 1 * N + 1)
-    omega
+    circuit_bound [modMultDeMorganCircuit]
 
 /-- **Fan-in two simulates `MOD_q` gates in logarithmic depth**: a circuit with `MOD_q` gates of
 `n` inputs, `s` gates and depth `d` has an equivalent De Morgan circuit of fan-in two with at most

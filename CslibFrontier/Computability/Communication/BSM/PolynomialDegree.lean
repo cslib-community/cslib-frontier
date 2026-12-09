@@ -13,11 +13,14 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.Powerset
@@ -139,10 +142,8 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
   classical
   let q := (n + t - 1) / t
   have hqt : n ≤ q * t := by
-    have h1 : n + t - 1 < (q + 1) * t := by
-      have := Nat.lt_mul_div_succ (n + t - 1) (by omega : 0 < t)
-      simpa [q, Nat.mul_comm] using this
-    have h2 : (q + 1) * t = q * t + t := by ring
+    have h := Nat.lt_div_mul_add (a := n + t - 1) (by omega : 0 < t)
+    dsimp only [q]
     omega
   let NonemptySub := {S : Finset (Fin t) // S.Nonempty}
   let subEquiv : NonemptySub ≃ Fin (2 ^ t - 1) :=
@@ -157,36 +158,13 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     pairEquiv.toEmbedding.trans (Fin.castLEEmb hm)
   let coordVal (x : Fin n → Bool) (r : Fin q) (j : Fin t) : Bool :=
     if h : r.val * t + j.val < n then x ⟨r.val * t + j.val, h⟩ else false
-  let evalBlock (x : Fin n → Bool) (r : Fin q) (S : NonemptySub) : Bool :=
-    S.val.fold (· && ·) true (coordVal x r)
-  let encode (x : Fin n → Bool) : Fin m → Bool := fun idx =>
-    if h : ∃ p : Fin q × NonemptySub, msgIdx p = idx then
-      let p := Classical.choose h
-      evalBlock x p.fst p.snd
-    else false
-  have hencode : ∀ x (r : Fin q) (S : NonemptySub),
-      encode x (msgIdx (r, S)) = evalBlock x r S := by
-    intro x r S
-    have hex : ∃ p : Fin q × NonemptySub, msgIdx p = msgIdx (r, S) := ⟨(r, S), rfl⟩
-    simp only [encode, dite_eq_left hex]
-    have heq : Classical.choose hex = (r, S) := msgIdx.injective (Classical.choose_spec hex)
-    rw [heq]
-  have hevalBlock_ring : ∀ x (r : Fin q) (S : NonemptySub),
-      bitVal R (evalBlock x r S) = ∏ j ∈ S.val, bitVal R (coordVal x r j) := by
-    intro x r S
-    have hfold : ∀ (U : Finset (Fin t)) (g : Fin t → Bool),
-        bitVal R (U.fold (· && ·) true g) = ∏ j ∈ U, bitVal R (g j) := by
-      intro U g
-      induction U using Finset.induction_on with
-      | empty => simp [bitVal]
-      | insert a U ha ih =>
-        rw [Finset.fold_insert ha, Finset.prod_insert ha, ← ih]
-        cases g a <;> cases U.fold (· && ·) true g <;> simp [bitVal]
-    exact hfold S.val (coordVal x r)
-  let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 1 else -1 else 0
-  let c0 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R :=
-    if h : r.val * t + j.val < n then if a ⟨r.val * t + j.val, h⟩ then 0 else 1 else 1
+  let encode (x : Fin n → Bool) : Fin m → Bool :=
+    Function.extend msgIdx (fun p => ∏ j ∈ p.2.val, coordVal x p.1 j) (fun _ => false)
+  have hencode (x : Fin n → Bool) (r : Fin q) (S : NonemptySub) :
+      encode x (msgIdx (r, S)) = ∏ j ∈ S.val, coordVal x r j :=
+    msgIdx.injective.extend_apply _ _ _
+  let c1 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R := if coordVal a r j then 1 else -1
+  let c0 (a : Fin n → Bool) (r : Fin q) (j : Fin t) : R := if coordVal a r j then 0 else 1
   let blockPoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) (r : Fin q) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ S : Finset (Fin t),
@@ -195,68 +173,30 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
         MvPolynomial.C coeffS * MvPolynomial.X (side (msgIdx (r, ⟨S, hne⟩)))
       else
         MvPolynomial.C coeffS
-  have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := by
-    intro side a r
-    refine MvPolynomial.totalDegree_finsetSum_le fun S _ => ?_
-    dsimp only
-    split_ifs with hne
-    · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-      rw [MvPolynomial.totalDegree_C, zero_add]
-      by_cases hnt : Nontrivial R
-      · exact (MvPolynomial.totalDegree_X _).le
-      · rw [not_nontrivial_iff_subsingleton] at hnt
-        rw [Subsingleton.elim (MvPolynomial.X _ : MvPolynomial (Fin m ⊕ Fin m) R) 0]
-        simp
-    · rw [MvPolynomial.totalDegree_C]
-      exact Nat.zero_le 1
+  have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := fun side a r => by
+    total_degree
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool) (r : Fin q),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
       MvPolynomial.eval env (blockPoly side a r) =
-        ∏ j : Fin t,
-          if h : r.val * t + j.val < n then
-            bitVal R (decide (x ⟨r.val * t + j.val, h⟩ = a ⟨r.val * t + j.val, h⟩))
-          else 1 := by
+        ∏ j : Fin t, bitVal R (decide (coordVal x r j = coordVal a r j)) := by
     intro side env a x r henv
+    have factor (j : Fin t) : c1 a r j * bitVal R (coordVal x r j) + c0 a r j =
+        bitVal R (decide (coordVal x r j = coordVal a r j)) := by
+      cases ha : coordVal a r j <;> cases coordVal x r j <;> simp [c1, c0, ha]
     dsimp only [blockPoly]
-    rw [map_sum]
-    have hterm : ∀ S : Finset (Fin t),
-        MvPolynomial.eval env
-          (if hne : S.Nonempty then
-            MvPolynomial.C ((∏ j ∈ S, c1 a r j) * (∏ j ∈ Sᶜ, c0 a r j)) *
-              MvPolynomial.X (side (msgIdx (r, ⟨S, hne⟩)))
-          else
-            MvPolynomial.C ((∏ j ∈ S, c1 a r j) * (∏ j ∈ Sᶜ, c0 a r j))) =
-        (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) := by
-      intro S
-      split_ifs with hne
-      · simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, henv, hencode,
-          hevalBlock_ring, Finset.prod_mul_distrib]
-        ring
-      · have hSe : S = ∅ := Finset.not_nonempty_iff_eq_empty.mp hne
-        simp [hSe]
-    simp_rw [hterm]
-    have hprod_add :
-        (∏ j : Fin t, (c1 a r j * bitVal R (coordVal x r j) + c0 a r j)) =
-        ∑ S : Finset (Fin t),
-          (∏ j ∈ S, (c1 a r j * bitVal R (coordVal x r j))) * (∏ j ∈ Sᶜ, c0 a r j) :=
-      Fintype.prod_add _ _
-    rw [← hprod_add]
-    refine Finset.prod_congr rfl fun j _ => ?_
-    dsimp only [c1, c0, coordVal]
-    split_ifs with hlt ha
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
-    · cases x ⟨r.val * t + j.val, hlt⟩ <;> simp [bitVal, ha]
-    · simp
+    simp_rw [← factor]
+    rw [map_sum, Fintype.prod_add]
+    refine Finset.sum_congr rfl fun S _ => ?_
+    split_ifs with hne
+    · simp only [map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X, henv, hencode,
+        bitVal_prod, Finset.prod_mul_distrib]
+      ring
+    · simp [Finset.not_nonempty_iff_eq_empty.mp hne]
   let sidePoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∏ r : Fin q, blockPoly side a r
-  have hside_deg : ∀ side a, (sidePoly side a).totalDegree ≤ q := by
-    intro side a
-    refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-    calc ∑ r : Fin q, (blockPoly side a r).totalDegree
-        ≤ ∑ _r : Fin q, 1 := Finset.sum_le_sum fun r _ => hblock_deg side a r
-      _ = q := by simp
+  have hside_deg : ∀ side a, (sidePoly side a).totalDegree ≤ q := fun side a => by total_degree
   have hside_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
@@ -265,61 +205,30 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     dsimp only [sidePoly]
     rw [map_prod]
     simp_rw [hblock_eval side env a x _ henv]
-    by_cases hxa : x = a
-    · subst hxa
-      simp [bitVal]
-    · simp only [hxa, decide_false, bitVal, Bool.false_eq_true, ↓reduceIte]
-      have hdiff : ∃ i : Fin n, x i ≠ a i := by
-        by_contra hall
-        push Not at hall
-        exact hxa (funext hall)
-      obtain ⟨i, hi⟩ := hdiff
-      have hr : i.val / t < q := by
-        have hlt : i.val < q * t := lt_of_lt_of_le i.isLt hqt
-        exact Nat.div_lt_of_lt_mul (by simpa [Nat.mul_comm] using hlt)
-      have hj : i.val % t < t := Nat.mod_lt _ (by omega)
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val / t, hr⟩) ?_
-      refine Finset.prod_eq_zero (Finset.mem_univ ⟨i.val % t, hj⟩) ?_
-      have hidx : (i.val / t) * t + i.val % t = i.val := by
-        have := Nat.div_add_mod i.val t
-        have hcomm : (i.val / t) * t = t * (i.val / t) := Nat.mul_comm _ _
-        omega
-      have hlt : (i.val / t) * t + i.val % t < n := by omega
-      rw [dite_eq_left hlt]
-      have hfin : (⟨(i.val / t) * t + i.val % t, hlt⟩ : Fin n) = i := Fin.ext hidx
-      rw [hfin]
-      simp [hi]
+    have same : (∀ r j, coordVal x r j = coordVal a r j) ↔ x = a := by
+      constructor
+      · intro hall
+        funext i
+        have hr : i.val / t < q := Nat.div_lt_of_lt_mul (by
+          simpa [Nat.mul_comm] using i.isLt.trans_le hqt)
+        have hidx : i.val / t * t + i.val % t = i.val := by rw [Nat.mul_comm, Nat.div_add_mod]
+        simpa [coordVal, hidx] using hall ⟨i.val / t, hr⟩ ⟨i.val % t, Nat.mod_lt _ (by omega)⟩
+      · rintro rfl r j
+        rfl
+    simp only [bitVal, decide_eq_true_eq, Finset.prod_boole, Finset.mem_univ, true_implies, same]
   let carol : MvPolynomial (Fin m ⊕ Fin m) R :=
     ∑ a : Fin n → Bool, ∑ b : Fin n → Bool,
       MvPolynomial.C (bitVal R (f a b)) * (sidePoly Sum.inl a * sidePoly Sum.inr b)
   refine ⟨⟨encode, encode, carol, ?_, ?_⟩⟩
-  · refine MvPolynomial.totalDegree_finsetSum_le fun a _ => ?_
-    refine MvPolynomial.totalDegree_finsetSum_le fun b _ => ?_
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [MvPolynomial.totalDegree_C, zero_add]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    have h1 := hside_deg Sum.inl a
-    have h2 := hside_deg Sum.inr b
-    omega
+  · total_degree
   · intro x y
     let env : Fin m ⊕ Fin m → R :=
       Sum.elim (fun i => bitVal R (encode x i)) (fun j => bitVal R (encode y j))
-    dsimp only [carol]
-    simp only [map_sum, map_mul, MvPolynomial.eval_C]
-    rw [Finset.sum_eq_single x]
-    · rw [Finset.sum_eq_single y]
-      · rw [hside_eval Sum.inl env x x (fun _ => rfl),
-          hside_eval Sum.inr env y y (fun _ => rfl)]
-        simp [bitVal]
-      · intro b _ hby
-        rw [hside_eval Sum.inr env b y (fun _ => rfl)]
-        simp [Ne.symm hby, bitVal]
-      · intro h; exact (h (Finset.mem_univ _)).elim
-    · intro a _ hax
-      refine Finset.sum_eq_zero fun b _ => ?_
-      rw [hside_eval Sum.inl env a x (fun _ => rfl)]
-      simp [Ne.symm hax, bitVal]
-    · intro h; exact (h (Finset.mem_univ _)).elim
+    change MvPolynomial.eval env carol = _
+    have leftEval (a) := hside_eval Sum.inl env a x (fun _ => rfl)
+    have rightEval (b) := hside_eval Sum.inr env b y (fun _ => rfl)
+    simp only [carol, map_sum, map_mul, MvPolynomial.eval_C, leftEval, rightEval]
+    simp [bitVal, mul_ite]
 
 end UpperBound
 
@@ -352,14 +261,11 @@ theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
         exists_polyBSMProtocol_block (R := R) (t := 1) le_rfl hm1 f
       simpa using this
     have hlog_lt2 : Real.logb 2 ((m : ℝ) / (n : ℝ)) < 2 := by
-      rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by linarith)]
-      have h4r : (m : ℝ) < 4 * (n : ℝ) := by exact_mod_cast h4
-      have : (m : ℝ) / (n : ℝ) < 4 := (div_lt_iff₀ hn_pos).mpr h4r
+      rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by linarith), div_lt_iff₀ hn_pos]
       norm_num
-      linarith
-    have hdegR : (maxPolyBSMDeg R n m : ℝ) ≤ 2 * (n : ℝ) := by exact_mod_cast hdeg
+      exact_mod_cast h4
     rw [le_div_iff₀ hlog_pos]
-    nlinarith
+    cast_nlinarith
   · push Not at h4
     let t := Nat.log 2 (m / (2 * n))
     have hdiv_ge2 : 2 ≤ m / (2 * n) := by
@@ -395,13 +301,11 @@ theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
       Nat.div_le_div_right (by omega)
     have hdegR : (maxPolyBSMDeg R n m : ℝ) ≤ 4 * (n : ℝ) / (t : ℝ) := by
       have ht_pos : (0 : ℝ) < (t : ℝ) := by exact_mod_cast (show 0 < t by omega)
-      have h1 : (maxPolyBSMDeg R n m : ℝ) ≤ 2 * ((2 * n / t : ℕ) : ℝ) := by
-        exact_mod_cast hdeg_nat.trans (Nat.mul_le_mul_left 2 hq_bound)
       have h2 : ((2 * n / t : ℕ) : ℝ) ≤ (2 * (n : ℝ)) / (t : ℝ) := by
         rw [le_div_iff₀ ht_pos]
         exact_mod_cast Nat.div_mul_le_self (2 * n) t
       have h3 : 2 * (2 * (n : ℝ) / (t : ℝ)) = 4 * (n : ℝ) / (t : ℝ) := by ring
-      linarith
+      cast_linarith
     have hlt_pow : m / (2 * n) < 2 ^ (t + 1) := Nat.lt_pow_succ_log_self (by omega) _
     have ht_ge : Real.logb 2 ((m : ℝ) / (n : ℝ)) / 3 < (t : ℝ) := by
       have h2n_pos : 0 < 2 * n := by omega
@@ -411,16 +315,14 @@ theorem maxPolyBSMDeg_le_twelve_mul_div_logb (R : Type*) [CommRing R]
       have hm_nat : m < 2 ^ (t + 1) * (2 * n) :=
         lt_of_lt_of_le hdiv_succ (Nat.mul_le_mul_right (2 * n) hlt_pow)
       have hm_r : (m : ℝ) < (n : ℝ) * (2 : ℝ) ^ (t + 2) := by
-        have h1 : (m : ℝ) < (2 : ℝ) ^ (t + 1) * (2 * (n : ℝ)) := by exact_mod_cast hm_nat
-        have hpow : (2 : ℝ) ^ (t + 1) * (2 * (n : ℝ)) = (n : ℝ) * (2 : ℝ) ^ (t + 2) := by ring
-        linarith
+        rw [pow_succ]
+        cast_linarith
       have hlog_lt2 : Real.logb 2 ((m : ℝ) / (n : ℝ)) < (t : ℝ) + 2 := by
         rw [Real.logb_lt_iff_lt_rpow (by norm_num) (by linarith)]
         rw [div_lt_iff₀ hn_pos]
         rw [show ((t : ℝ) + 2) = ((t + 2 : ℕ) : ℝ) by push_cast; ring, Real.rpow_natCast]
         linarith
-      have ht1r : (1 : ℝ) ≤ (t : ℝ) := by exact_mod_cast ht1
-      linarith
+      cast_linarith
     have ht_pos : (0 : ℝ) < (t : ℝ) := by exact_mod_cast (show 0 < t by omega)
     calc (maxPolyBSMDeg R n m : ℝ)
         ≤ 4 * (n : ℝ) / (t : ℝ) := hdegR
@@ -577,9 +479,7 @@ theorem div_logb_le_polyBSMDeg_equality (F : Type*) [Field F]
   have hpow : 2 ^ n ≤ (m + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) :=
     two_pow_le_of_polyBSMProtocol_equality P
   have hlog_pos : 0 < Real.logb 2 ((m : ℝ) + 1) :=
-    Real.logb_pos (by norm_num) (by
-      have : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-      linarith)
+    Real.logb_pos (by norm_num) (by cast_linarith)
   rw [div_le_iff₀ hlog_pos]
   have hpowR : (2 : ℝ) ^ n ≤ ((m : ℝ) + 1) ^ (polyBSMDeg F m (equality (X := Fin n → Bool))) := by
     exact_mod_cast hpow
@@ -600,24 +500,13 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     (fun n : ℕ => (maxPolyBSMDeg F n ⌊(n : ℝ) ^ C⌋₊ : ℝ)) =Θ[Filter.atTop]
       (fun n : ℕ => (n : ℝ) / Real.logb 2 (n : ℝ)) := by
   have hC1 : 0 < C - 1 := by linarith
-  have hlim_exp : Filter.Tendsto (fun n : ℕ => (2 : ℝ) ^ n / (n : ℝ) ^ C)
-      Filter.atTop Filter.atTop := by
-    have h1 := (tendsto_exp_mul_div_rpow_atTop C (Real.log 2)
-      (Real.log_pos (by norm_num))).comp tendsto_natCast_atTop_atTop
-    refine h1.congr' (Filter.eventually_atTop.mpr ⟨1, fun n _ => ?_⟩)
-    simp only [Function.comp_apply]
-    congr 1
-    rw [← Real.rpow_natCast (2 : ℝ) n, Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hlim_nC1 : Filter.Tendsto (fun n : ℕ => (n : ℝ) ^ (C - 1))
-      Filter.atTop Filter.atTop :=
-    (tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop
   have hev_small : ∀ᶠ n : ℕ in Filter.atTop, (n : ℝ) ^ C < (2 : ℝ) ^ n := by
-    filter_upwards [Filter.eventually_ge_atTop 1, Filter.tendsto_atTop.mp hlim_exp 2] with n hn h2
-    have hpos : 0 < (n : ℝ) ^ C := Real.rpow_pos_of_pos (by exact_mod_cast hn) C
-    have := (le_div_iff₀ hpos).mp h2
-    linarith
+    filter_upwards [Filter.eventually_ge_atTop 1, tendsto_natCast_atTop_atTop.eventually
+        (Real.eventually_mul_rpow_le_rpow_rpow 2 C one_lt_two one_pos one_pos)] with n hn h2
+    rw [one_mul, Real.rpow_one, Real.rpow_natCast] at h2
+    linarith [Real.rpow_pos_of_pos (by exact_mod_cast hn : (0 : ℝ) < n) C]
   have hev_big : ∀ᶠ n : ℕ in Filter.atTop, (4 : ℝ) ≤ (n : ℝ) ^ (C - 1) :=
-    Filter.tendsto_atTop.mp hlim_nC1 4
+    ((tendsto_rpow_atTop hC1).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 4
   have hev_all : ∀ᶠ n : ℕ in Filter.atTop,
       2 ≤ n ∧ n < ⌊(n : ℝ) ^ C⌋₊ ∧ ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n ∧
       (1 / (2 * C)) * ((n : ℝ) / Real.logb 2 (n : ℝ)) ≤
@@ -634,9 +523,7 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     have hnC_ge : 4 * (n : ℝ) ≤ (n : ℝ) ^ C := by
       rw [hnC_eq]; nlinarith
     have hfl_gt : n < ⌊(n : ℝ) ^ C⌋₊ := by
-      have h1 : (n : ℝ) + 1 ≤ (n : ℝ) ^ C := by
-        have : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn4
-        linarith
+      have h1 : (n : ℝ) + 1 ≤ (n : ℝ) ^ C := by cast_linarith
       have h2 : n + 1 ≤ ⌊(n : ℝ) ^ C⌋₊ := Nat.le_floor (by exact_mod_cast h1)
       omega
     have hfl_lt : ⌊(n : ℝ) ^ C⌋₊ < 2 ^ n :=
@@ -649,9 +536,7 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
     have hlog_ub : Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) ≤ (2 * C) * Real.logb 2 (n : ℝ) := by
       have hfl_le : (⌊(n : ℝ) ^ C⌋₊ : ℝ) ≤ (n : ℝ) ^ C := Nat.floor_le (by positivity)
       have hle2 : (⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1 ≤ (n : ℝ) ^ (2 * C) := by
-        have hnC_ge2 : (2 : ℝ) ≤ (n : ℝ) ^ C := by
-          have : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn4
-          linarith
+        have hnC_ge2 : (2 : ℝ) ≤ (n : ℝ) ^ C := by cast_linarith
         have hsq : (n : ℝ) ^ C + 1 ≤ (n : ℝ) ^ C * (n : ℝ) ^ C := by nlinarith
         have hpow : (n : ℝ) ^ (2 * C) = (n : ℝ) ^ C * (n : ℝ) ^ C := by
           rw [two_mul, Real.rpow_add hn_pos]
@@ -671,8 +556,7 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
         have h3 : (n : ℝ) ^ ((C - 1) / 2) ≤ (1 / 2) * (n : ℝ) ^ (C - 1) := by nlinarith
         have h4 : (1 / 2) * (n : ℝ) ^ (C - 1) ≤ ((n : ℝ) ^ C - 1) / (n : ℝ) := by
           rw [le_div_iff₀ hn_pos, hnC_eq]
-          have : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn4
-          nlinarith
+          cast_nlinarith
         have h5 : ((n : ℝ) ^ C - 1) / (n : ℝ) ≤ (⌊(n : ℝ) ^ C⌋₊ : ℝ) / (n : ℝ) := by
           gcongr
         linarith
@@ -686,10 +570,7 @@ theorem maxPolyBSMDeg_poly_isTheta (F : Type*) [Field F] {C : ℝ} (hC : 1 < C) 
           (n : ℝ) / ((2 * C) * Real.logb 2 (n : ℝ)) := by ring
       rw [h1]
       have hlog_m_pos : 0 < Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) :=
-        Real.logb_pos (by norm_num) (by
-          have : (1 : ℝ) ≤ (⌊(n : ℝ) ^ C⌋₊ : ℝ) := by
-            exact_mod_cast (show 1 ≤ ⌊(n : ℝ) ^ C⌋₊ by omega)
-          linarith)
+        Real.logb_pos (by norm_num) (by cast_linarith [show 1 ≤ ⌊(n : ℝ) ^ C⌋₊ by omega])
       calc (n : ℝ) / ((2 * C) * Real.logb 2 (n : ℝ))
           ≤ (n : ℝ) / Real.logb 2 ((⌊(n : ℝ) ^ C⌋₊ : ℝ) + 1) := by gcongr
         _ ≤ (polyBSMDeg F ⌊(n : ℝ) ^ C⌋₊ (equality (X := Fin n → Bool)) : ℝ) := hlower_eq

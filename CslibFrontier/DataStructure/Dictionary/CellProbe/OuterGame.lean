@@ -9,17 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
-public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
-import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
-import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Tactic.SumRing
 import Mathlib.GroupTheory.Perm.ViaEmbedding
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -100,30 +95,47 @@ theorem benchmarkBits_eq (U V n : ℕ) :
 
 /-! ### Outer Game observations, Eq. (2) end-memory entropy, and Eq. (1) partition entropy -/
 
+private theorem block_end_le {t_st F m n : ℕ} (ht_end : t_st + F * m ≤ n) (i : Fin F) :
+    t_st + i.val * m + m ≤ n :=
+  Nat.add_assoc t_st _ m ▸
+    (Nat.add_le_add_left ((Nat.succ_mul i.val m).symm ▸ Nat.mul_le_mul_right m i.isLt) t_st).trans
+      ht_end
+
+private theorem block_elem_lt {F m : ℕ} (i : Fin F) (r : Fin m) : i.val * m + r.val < F * m :=
+  Nat.lt_of_lt_of_le (Nat.add_lt_add_left r.isLt _)
+    (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right m i.isLt)
+
 /-- Bob's prior observation at node `(ℓ + 1, b)` in the Outer Game ([LiLiangYuZhou2023],
 Section 4.1, p. 14 / PDF p. 15 and Section 8, p. 27 / PDF p. 28):
 `(C_st, A, d, π, kv)`. -/
-private abbrev BobOuterObs (U V cells w F m : ℕ) : Type :=
-  Mem cells w × Finset (Fin U) × (Fin (F * m) → Fin U) ×
-    (Fin F → Equiv.Perm (Fin m)) × (Fin U → Fin V)
+@[ext]
+private structure BobOuterObs (U V cells w F m : ℕ) where
+  startMem : Mem cells w
+  inserted : Finset (Fin U)
+  deleted : Fin (F * m) → Fin U
+  blockPerms : Fin F → Equiv.Perm (Fin m)
+  kv : Fin U → Fin V
+
+private instance {U V cells w F m : ℕ} : Finite (BobOuterObs U V cells w F m) :=
+  Finite.of_injective (fun o => (o.startMem, o.inserted, o.deleted, o.blockPerms, o.kv))
+    fun a b h => by cases a; cases b; cases h; rfl
 
 /-- Bob's observation extracted from `s : HardKeyValSeed U V n` at `[t_st, t_st + F * m)`. -/
 private noncomputable def bobOuterObsOf (withQueries : Bool) {U V n cells w : ℕ}
     (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w)
     (t_st F m : ℕ) (ht_end : t_st + F * m ≤ n) (s : HardKeyValSeed U V n) :
-    BobOuterObs U V cells w F m :=
-  (memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t_st),
-   s.insertedSet t_st (F * m) ht_end,
-   fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r,
-   fun i => (embSetPermEquiv (Fin U) m
-     (segInsertedKeys s.keys (t_st + i.val * m) m
-       (by have := i.isLt; nlinarith))).2,
-   s.kv)
+    BobOuterObs U V cells w F m where
+  startMem := memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t_st)
+  inserted := s.insertedSet t_st (F * m) ht_end
+  deleted r := segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r
+  blockPerms i := (embSetPermEquiv (Fin U) m
+    (segInsertedKeys s.keys (t_st + i.val * m) m (block_end_le ht_end i))).2
+  kv := s.kv
 
 /-- Ordered partition `(A^{[0]}, …, A^{[F - 1]})` of `A` that Bob must learn in Protocol 1. -/
 private def outerTarget {U V n : ℕ} (t_st F m : ℕ) (ht_end : t_st + F * m ≤ n)
     (s : HardKeyValSeed U V n) : Fin F → Finset (Fin U) :=
-  fun i => s.insertedSet (t_st + i.val * m) m (by have := i.isLt; nlinarith)
+  fun i => s.insertedSet (t_st + i.val * m) m (block_end_le ht_end i)
 
 open Classical in
 /-- Eq. (2) of [LiLiangYuZhou2023] (Section 4.2, p. 15 / PDF p. 16): given Bob's observation
@@ -145,164 +157,80 @@ private theorem conditionalEntropy_endMem_le (withQueries : Bool) {U V n cells w
       R_outer := by
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
   dsimp only
-  set μ := PMF.uniformOfFintype (HardKeyValSeed U V n)
-  set t_end := t_st + F * m
-  set endMem := fun s : HardKeyValSeed U V n =>
+  let μ := PMF.uniformOfFintype (HardKeyValSeed U V n)
+  let t_end := t_st + F * m
+  let endMem (s : HardKeyValSeed U V n) :=
     memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t_end)
   have hnU : n ≤ U := by omega
   let kvEndOfMem (C : Mem cells w) :=
     extractKeySetVals hnU hV (decodeDict D_det (n + modeStride withQueries * t_end) C)
   let inferKvEnd (o : BobOuterObs U V cells w F m) :=
-    let s_st := decodeDict D_det (n + modeStride withQueries * t_st) o.1
-    let D_set : Finset (Fin U) := Finset.univ.image o.2.2.1
-    extractKeySetVals hnU hV (fun u =>
-      if u ∈ o.2.1 then some (o.2.2.2.2 u).val
-      else if u ∈ D_set then none
-      else s_st u)
-  have hdec_at (s : HardKeyValSeed U V n) (t : ℕ) (ht : t ≤ n) :
-      decodeDict D_det (n + modeStride withQueries * t)
-        (memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t)) =
-      (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val := by
-    have hvh := s.validHistory_take_modeOps withQueries ht
-    have hlen := s.length_take_modeOps withQueries ht
-    have hle : ((s.modeOps withQueries).take (n + modeStride withQueries * t)).length ≤
-        modeHorizon withQueries n := by
-      rw [hlen]; exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n
-    have hdec := decodeDict_runSeq_eq hcorr hvh hle
-    rw [hlen] at hdec
-    exact hdec.trans (s.run_take_modeOps_fst withQueries ht)
+    extractKeySetVals hnU hV fun u =>
+      if u ∈ o.inserted then some (o.kv u).val
+      else if u ∈ Finset.univ.image o.deleted then none
+      else decodeDict D_det (n + modeStride withQueries * t_st) o.startMem u
   have hinfer_eq (s : HardKeyValSeed U V n) :
       inferKvEnd (bobOuterObsOf withQueries D_det t_st F m ht_end s) =
         kvEndOfMem (endMem s) := by
-    dsimp only [inferKvEnd, bobOuterObsOf, kvEndOfMem, endMem]
-    rw [hdec_at s t_st (by omega), hdec_at s t_end ht_end]
-    congr 1; funext u
-    set pk := s.permKeyEmb
-    set pvals := fun idx => s.kv (pk idx)
-    have hA_iff : u ∈ s.insertedSet t_st (F * m) ht_end ↔
-        ∃ r : Fin (F * m), pk ⟨n + (t_st + r.val), by have := r.isLt; omega⟩ = u := by
-      simp only [HardKeyValSeed.insertedSet, segInsertedKeys_apply, Finset.mem_image,
-        Finset.mem_univ, true_and]
-      have hpk_ge (r : Fin (F * m)) :
-          pk ⟨n + (t_st + r.val), by have := r.isLt; omega⟩ =
-            s.keys ⟨n + (t_st + r.val), by have := r.isLt; omega⟩ := by
-        simp only [pk, HardKeyValSeed.permKeyEmb, Function.Embedding.trans_apply,
-          Equiv.coe_toEmbedding]
-        rw [liftDelPerm_apply_ge s.delPerm (by omega) (by have := r.isLt; omega)]
-      exact ⟨fun ⟨r, hr⟩ => ⟨r, (hpk_ge r).trans hr⟩,
-        fun ⟨r, hr⟩ => ⟨r, (hpk_ge r).symm.trans hr⟩⟩
-    have hD_iff : u ∈ Finset.univ.image
-          (fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r) ↔
-        ∃ r : Fin (F * m), pk ⟨t_st + r.val, by have := r.isLt; omega⟩ = u := by
-      simp only [segDeletedKeys_apply, pk, HardKeyValSeed.permKeyEmb, Finset.mem_image,
-        Finset.mem_univ, true_and, Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-      refine ⟨fun ⟨r, hr⟩ => ⟨r, ?_⟩, fun ⟨r, hr⟩ => ⟨r, ?_⟩⟩ <;>
-        [rw [← hr]; rw [← hr]] <;>
-        rw [liftDelPerm_apply_lt s.delPerm (by have := r.isLt; omega)]
-    rw [windowDict_coe, windowDict_coe]
+    dsimp only [inferKvEnd, bobOuterObsOf, kvEndOfMem, endMem, t_end]
+    rw [s.decodeDict_memAt_modeOps withQueries hcorr (Nat.le_of_add_right_le ht_end),
+      s.decodeDict_memAt_modeOps withQueries hcorr ht_end, s.activeKeys_add ht_end]
+    congr 1
+    funext u
+    simp only [Finset.mem_union, Finset.mem_sdiff]
     by_cases hA : u ∈ s.insertedSet t_st (F * m) ht_end
-    · simp only [hA, ↓reduceIte]
-      obtain ⟨r, rfl⟩ := hA_iff.mp hA
-      let k₀ : Fin n := ⟨n - F * m + r.val, by have := r.isLt; omega⟩
-      have hk : windowEmb pk t_end ht_end k₀ =
-          pk ⟨n + (t_st + r.val), by have := r.isLt; omega⟩ := by
-        rw [windowEmb_apply]
-        exact congrArg pk (Fin.ext (by have := r.isLt; dsimp [k₀, t_end]; omega))
-      rw [← hk, dictOfEmb_apply_self, windowVals_apply, windowEmb_apply]
-    · simp only [hA, ↓reduceIte]
-      by_cases hD : u ∈ Finset.univ.image
-          (fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r)
-      · simp only [hD, ↓reduceIte]
-        obtain ⟨r, rfl⟩ := hD_iff.mp hD
-        symm; refine dictOfEmb_apply_eq_none _ _ fun k => ?_
-        rw [windowEmb_apply]; intro heq
-        have hval := congrArg Fin.val (pk.injective heq); have := r.isLt; have := k.isLt
-        change t_end + k.val = t_st + r.val at hval; omega
-      · simp only [hD, ↓reduceIte]
-        by_cases hst : ∃ k : Fin n, windowEmb pk t_st (by omega) k = u
-        · obtain ⟨k, rfl⟩ := hst
-          have hk_ge : F * m ≤ k.val := by
-            by_contra hlt; push Not at hlt
-            exact hD (hD_iff.mpr ⟨⟨k.val, hlt⟩, by rw [windowEmb_apply]⟩)
-          let k' : Fin n := ⟨k.val - F * m, by omega⟩
-          have hk' : windowEmb pk t_end ht_end k' = windowEmb pk t_st (by omega) k := by
-            simp only [windowEmb_apply]
-            exact congrArg pk (Fin.ext (by dsimp [k', t_end]; omega))
-          rw [dictOfEmb_apply_self, ← hk', dictOfEmb_apply_self, windowVals_apply, windowVals_apply]
-          exact congrArg some (congrArg Fin.val (congrArg s.kv
-            (congrArg pk (Fin.ext (by dsimp [k', t_end]; omega)))))
-        · push Not at hst
-          rw [dictOfEmb_apply_eq_none _ _ hst]
-          symm; refine dictOfEmb_apply_eq_none _ _ fun k => ?_
-          intro heq; rw [windowEmb_apply] at heq
-          by_cases hk_lt : k.val < n - F * m
-          · exact hst ⟨F * m + k.val, by omega⟩ (by
-              rw [windowEmb_apply, ← heq]
-              exact congrArg pk (Fin.ext (by dsimp [t_end]; omega)))
-          · exact hA (hA_iff.mpr ⟨⟨k.val - (n - F * m), by have := k.isLt; omega⟩, by
-              rw [← heq]; exact congrArg pk (Fin.ext (by dsimp [t_end]; omega))⟩)
-  have hce_step :
-      PMF.conditionalEntropy
-        (μ.map fun s => (bobOuterObsOf withQueries D_det t_st F m ht_end s, endMem s)) ≤
-      PMF.conditionalEntropy (μ.map fun s => (kvEndOfMem (endMem s), endMem s)) := by
-    have h1 := PMF.conditionalEntropy_map_fst_ge
-      (μ.map fun s => (bobOuterObsOf withQueries D_det t_st F m ht_end s, endMem s)) inferKvEnd
-    simpa only [_root_.PMF.map_comp, Function.comp_def, hinfer_eq] using h1
+    · simp only [hA, or_true, ↓reduceIte]
+    · by_cases hD : u ∈ Finset.univ.image (segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end)
+      · simp only [hA, hD, not_true_eq_false, and_false, or_false, ↓reduceIte]
+      · simp only [hA, hD, not_false_eq_true, and_true, or_false, ↓reduceIte]
   have hinj_mem : PMF.entropy (μ.map fun s => (kvEndOfMem (endMem s), endMem s)) =
       PMF.entropy (μ.map endMem) := by
-    have hcomp : μ.map (fun s => (kvEndOfMem (endMem s), endMem s)) =
-        (μ.map endMem).map (fun C => (kvEndOfMem C, C)) := by
-      rw [_root_.PMF.map_comp]; rfl
-    rw [hcomp]
-    exact PMF.entropy_map_of_injective _ fun _ _ h => congrArg Prod.snd h
-  have hmem_le : PMF.entropy (μ.map endMem) ≤ ((cells * w : ℕ) : ℝ) := by
-    refine (PMF.entropy_le_log_card _).trans ?_
-    have hcard : Fintype.card (Mem cells w) = 2 ^ (cells * w) := by
-      simp only [Mem, Fintype.card_pi, Fintype.card_fin, Finset.prod_const, Finset.card_univ]
-      rw [← pow_mul, mul_comm]
-    rw [hcard, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-      Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one]
-  have hunif_kv : μ.map (fun s => kvEndOfMem (endMem s)) =
-      (haveI : Nonempty ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) :=
-        ⟨sizedDictEquiv U V n (nonempty_sizedDict hnU hV).some⟩
-       PMF.uniformOfFintype ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V))) := by
-    have hfn : (fun s : HardKeyValSeed U V n => kvEndOfMem (endMem s)) =
-        (fun ops => extractKeySetVals hnU hV
-          ((Dynamic.spec U V n).run (Dictionary.empty U)
-            (ops.take (n + modeStride withQueries * t_end))).1) ∘
-          HardKeyValSeed.modeOps withQueries := by
-      funext s; dsimp only [Function.comp_apply, kvEndOfMem, endMem]
-      rw [hdec_at s t_end ht_end, s.run_take_modeOps_fst withQueries ht_end]
-    rw [hfn, ← _root_.PMF.map_comp,
-      map_modeOps_uniformOfFintype_hardKeyValSeed withQueries hU hV]
-    cases withQueries
-    · simpa only [modeDist_false, modeStride, Bool.false_eq_true, ↓reduceIte] using
-        map_extractKeySetVals_insertDeleteDist hU hV ht_end hnU
-    · simpa only [modeDist_true, modeStride, ↓reduceIte] using
-        map_extractKeySetVals_insertQueryDeleteDist hU hV ht_end hnU
+    simpa only [_root_.PMF.map_comp, Function.comp_def] using
+      PMF.entropy_map_of_injective (μ.map endMem) (f := fun C => (kvEndOfMem C, C))
+        fun _ _ h => congrArg Prod.snd h
+  have hmem_le : PMF.entropy (μ.map endMem) ≤ ((cells * w : ℕ) : ℝ) :=
+    (PMF.entropy_le_log_card _).trans_eq (by
+      rw [card_mem, ← pow_mul, mul_comm w, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
+        Real.logb_self_eq_one one_lt_two, mul_one])
+  let _ : Nonempty ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) :=
+    ⟨sizedDictEquiv U V n (nonempty_sizedDict hnU hV).some⟩
   have hkv_ent : PMF.entropy ((μ.map fun s => (kvEndOfMem (endMem s), endMem s)).map Prod.fst) =
       benchmarkBits U V n := by
-    have hfst : (μ.map fun s => (kvEndOfMem (endMem s), endMem s)).map Prod.fst =
-        μ.map (fun s => kvEndOfMem (endMem s)) := by rw [_root_.PMF.map_comp]; rfl
-    let _ : Nonempty ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) :=
-      ⟨sizedDictEquiv U V n (nonempty_sizedDict hnU hV).some⟩
-    rw [hfst, hunif_kv, PMF.entropy_uniform]
-    have hcard : Fintype.card ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) =
-        U.choose n * V ^ n := by
-      rw [← Fintype.ofEquiv_card (sizedDictEquiv U V n).symm]; exact card_sizedDict U V n
-    have hc1 : (0 : ℝ) < (U.choose n : ℝ) := by exact_mod_cast Nat.choose_pos hnU
-    have hc2 : (0 : ℝ) < (V : ℝ) ^ n := pow_pos (by exact_mod_cast hV) n
-    rw [hcard, Nat.cast_mul, Nat.cast_pow, Real.logb_mul hc1.ne' hc2.ne', Real.logb_pow]
+    have hunif : μ.map (fun s => kvEndOfMem (endMem s)) =
+        PMF.uniformOfFintype ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) := by
+      have hfn : (fun s : HardKeyValSeed U V n => kvEndOfMem (endMem s)) =
+          (fun ops => extractKeySetVals hnU hV
+            ((Dynamic.spec U V n).run (Dictionary.empty U)
+              (ops.take (n + modeStride withQueries * t_end))).1) ∘
+            HardKeyValSeed.modeOps withQueries := funext fun s => by
+        dsimp only [Function.comp_apply, kvEndOfMem, endMem, t_end]
+        rw [s.decodeDict_memAt_modeOps withQueries hcorr ht_end,
+          s.run_take_modeOps_fst withQueries ht_end, s.windowDict_eq_ite ht_end]
+      rw [hfn, ← _root_.PMF.map_comp, map_modeOps_uniformOfFintype_hardKeyValSeed withQueries hU hV]
+      cases withQueries
+      · simpa only [modeDist_false, modeStride, Bool.false_eq_true, ↓reduceIte] using
+          map_extractKeySetVals_insertDeleteDist hU hV ht_end hnU
+      · simpa only [modeDist_true, modeStride, ↓reduceIte] using
+          map_extractKeySetVals_insertQueryDeleteDist hU hV ht_end hnU
+    rw [_root_.PMF.map_comp,
+      show Prod.fst ∘ (fun s => (kvEndOfMem (endMem s), endMem s)) =
+        fun s => kvEndOfMem (endMem s) from rfl,
+      hunif, PMF.entropy_uniform,
+      (Fintype.ofEquiv_card (sizedDictEquiv U V n).symm).symm.trans (card_sizedDict U V n),
+      Nat.cast_mul, Nat.cast_pow,
+      Real.logb_mul (by exact_mod_cast (Nat.choose_pos hnU).ne')
+        (pow_pos (by exact_mod_cast hV) n).ne', Real.logb_pow]
     rfl
-  have hrhs : PMF.conditionalEntropy (μ.map fun s => (kvEndOfMem (endMem s), endMem s)) ≤
-      R_outer := by
-    rw [PMF.conditionalEntropy, hinj_mem, hkv_ent]; linarith
-  exact hce_step.trans hrhs
+  have hce_step := PMF.conditionalEntropy_map_fst_ge
+    (μ.map fun s => (bobOuterObsOf withQueries D_det t_st F m ht_end s, endMem s)) inferKvEnd
+  simp only [_root_.PMF.map_comp, Function.comp_def, hinfer_eq] at hce_step
+  refine hce_step.trans ?_
+  rw [PMF.conditionalEntropy, hinj_mem, hkv_ent]
+  linarith only [hmem_le, hspace]
 
 private def insKeyOffsetEmb {n : ℕ} (t_st N : ℕ) (h : t_st + N ≤ n) :
-    Fin N ↪ Fin (2 * n) where
-  toFun r := ⟨n + t_st + r.val, by have := r.isLt; omega⟩
-  inj' _ _ heq := Fin.ext (by have := congrArg Fin.val heq; dsimp only at this; omega)
+    Fin N ↪ Fin (2 * n) :=
+  (Fin.natAddEmb (n + t_st)).trans (Fin.castLEEmb (by omega))
 
 private noncomputable def actInsKeyPerm {n : ℕ} (t_st N : ℕ) (h : t_st + N ≤ n)
     (γ : Equiv.Perm (Fin N)) : Equiv.Perm (Fin (2 * n)) :=
@@ -319,11 +247,9 @@ private noncomputable def actInsSeed {U V n : ℕ} (t_st N : ℕ) (h : t_st + N 
 
 private theorem actInsKeyPerm_lt {n t_st N : ℕ} (h : t_st + N ≤ n)
     (γ : Equiv.Perm (Fin N)) {j : Fin (2 * n)} (hj : j.val < n + t_st) :
-    actInsKeyPerm t_st N h γ j = j := by
-  refine Equiv.Perm.viaEmbedding_apply_of_notMem γ (insKeyOffsetEmb t_st N h) j ?_
-  rintro ⟨r, hr⟩
-  have hval : n + t_st + r.val = j.val := congrArg Fin.val hr
-  omega
+    actInsKeyPerm t_st N h γ j = j :=
+  Equiv.Perm.viaEmbedding_apply_of_notMem γ (insKeyOffsetEmb t_st N h) j fun ⟨r, hr⟩ =>
+    Nat.not_le.mpr hj ((Nat.le_add_right _ r.val).trans_eq (congrArg Fin.val hr))
 
 private theorem actInsKeyPerm_ins {n t_st N : ℕ} (h : t_st + N ≤ n)
     (γ : Equiv.Perm (Fin N)) (r : Fin N) :
@@ -331,39 +257,19 @@ private theorem actInsKeyPerm_ins {n t_st N : ℕ} (h : t_st + N ≤ n)
       ⟨n + t_st + (γ r).val, by have := (γ r).isLt; omega⟩ :=
   Equiv.Perm.viaEmbedding_apply γ (insKeyOffsetEmb t_st N h) r
 
-private def blockProdPerm {F : ℕ} {m : ℕ} (δ : Fin F → Equiv.Perm (Fin m)) :
-    Equiv.Perm (Fin F × Fin m) where
-  toFun p := (p.1, δ p.1 p.2)
-  invFun p := (p.1, (δ p.1).symm p.2)
-  left_inv := fun ⟨i, r⟩ => Prod.ext rfl ((δ i).symm_apply_apply r)
-  right_inv := fun ⟨i, r⟩ => Prod.ext rfl ((δ i).apply_symm_apply r)
-
 private def blockPerm {F m : ℕ} (δ : Fin F → Equiv.Perm (Fin m)) :
     Equiv.Perm (Fin (F * m)) :=
-  finProdFinEquiv.symm.trans ((blockProdPerm δ).trans finProdFinEquiv)
+  finProdFinEquiv.symm.trans
+    (({ toFun := fun p => (p.1, δ p.1 p.2)
+        invFun := fun p => (p.1, (δ p.1).symm p.2)
+        left_inv := fun ⟨i, r⟩ => Prod.ext rfl ((δ i).symm_apply_apply r)
+        right_inv := fun ⟨i, r⟩ => Prod.ext rfl ((δ i).apply_symm_apply r) } :
+      Equiv.Perm (Fin F × Fin m)).trans finProdFinEquiv)
 
 private theorem blockPerm_apply {F m : ℕ} (δ : Fin F → Equiv.Perm (Fin m))
     (i : Fin F) (r : Fin m) :
     blockPerm δ (finProdFinEquiv (i, r)) = finProdFinEquiv (i, δ i r) := by
-  simp [blockPerm, blockProdPerm]
-
-open Classical in
-/-- Averaging the uniform distribution over a family of permutations `act`: `|G|` times the
-probability of `f = b` is the expected number of `γ` with `f (act γ s) = b`. -/
-private theorem toReal_map_uniform_mul_card {Ω β G : Type*} [Fintype Ω] [Nonempty Ω]
-    [Fintype G] (act : G → Equiv.Perm Ω) (f : Ω → β) (b : β) :
-    (((PMF.uniformOfFintype Ω).map f) b).toReal * (Fintype.card G : ℝ) =
-      ∑ s, ((PMF.uniformOfFintype Ω) s).toReal *
-        ((Finset.univ.filter fun γ : G => f (act γ s) = b).card : ℝ) := by
-  have hperm (γ : G) : (((PMF.uniformOfFintype Ω).map f) b).toReal =
-      ∑ s, ((PMF.uniformOfFintype Ω) s).toReal * (if f (act γ s) = b then 1 else 0) := by
-    rw [PMF.map_apply_toReal, ← Equiv.sum_comp (act γ)]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    simp [PMF.uniformOfFintype_apply, eq_comm]
-  rw [mul_comm, ← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const,
-    Finset.sum_congr rfl fun γ _ => hperm γ, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  rw [← Finset.mul_sum, Finset.card_filter]; push_cast; rfl
+  simp [blockPerm]
 
 open Classical in
 /-- Eq. (1) of [LiLiangYuZhou2023] (Section 4.1, p. 14 / PDF p. 15): given Bob's observation
@@ -385,221 +291,121 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
   set obs := bobOuterObsOf withQueries D_det t_st F m ht_end
   set tgt := outerTarget t_st F m ht_end
   set M_nat : ℕ := ∏ i : Fin F, ((F - i.val) * m).choose m
-  have hM_pos_nat : 0 < M_nat := Finset.prod_pos fun i _ =>
-    Nat.choose_pos (Nat.le_mul_of_pos_left m (by have := i.isLt; omega))
-  have hM_pos : (0 : ℝ) < (M_nat : ℝ) := Nat.cast_pos.mpr hM_pos_nat
+  have hch_pos (i : Fin F) : 0 < ((F - i.val) * m).choose m :=
+    Nat.choose_pos (Nat.le_mul_of_pos_left m (Nat.sub_pos_of_lt i.isLt))
+  have hM_pos_nat : 0 < M_nat := Finset.prod_pos fun i _ => hch_pos i
   have hlog_M : Real.logb 2 (M_nat : ℝ) =
       ∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m) := by
-    dsimp only [M_nat]
-    rw [Nat.cast_prod]
-    exact Real.logb_prod Finset.univ _ fun i _ => by
-      exact_mod_cast (Nat.choose_pos (Nat.le_mul_of_pos_left m (by have := i.isLt; omega))).ne'
+    rw [Nat.cast_prod]; exact Real.logb_prod Finset.univ _ fun i _ => mod_cast (hch_pos i).ne'
   rw [← hlog_M]
-  refine logb_le_conditionalEntropy_of_fiber_le μ obs tgt hM_pos fun o P => ?_
-  let G := Equiv.Perm (Fin (F * m))
-  let H := Fin F → Equiv.Perm (Fin m)
+  refine logb_le_conditionalEntropy_of_fiber_le μ obs tgt (Nat.cast_pos.mpr hM_pos_nat)
+    fun o P => ?_
+  let G := Equiv.Perm (Fin (F * m)); let H := Fin F → Equiv.Perm (Fin m)
+  let act := actInsSeed (U := U) (V := V) t_st (F * m) ht_end
   have htake_eq (γ : G) (s : HardKeyValSeed U V n) :
-      ((actInsSeed t_st (F * m) ht_end γ s).modeOps withQueries).take
-          (n + modeStride withQueries * t_st) =
+      ((act γ s).modeOps withQueries).take (n + modeStride withQueries * t_st) =
         (s.modeOps withQueries).take (n + modeStride withQueries * t_st) := by
-    have hinit : initInsertSeq (actInsSeed t_st (F * m) ht_end γ s).keys
-          (fun idx => s.kv ((actInsSeed t_st (F * m) ht_end γ s).keys idx)) =
-        initInsertSeq s.keys (fun idx => s.kv (s.keys idx)) := by
-      have hk : ∀ idx : Fin (2 * n), idx.val < n →
-          (actInsSeed t_st (F * m) ht_end γ s).keys idx = s.keys idx := fun idx hlt =>
-        congrArg s.keys (actInsKeyPerm_lt ht_end γ (by omega))
-      dsimp only [initInsertSeq]; refine List.map_congr_left fun i _ => ?_
-      rw [hk ⟨i.val, by omega⟩ i.isLt]
+    have hk : ∀ idx : Fin (2 * n), idx.val < n + t_st → (act γ s).keys idx = s.keys idx :=
+      fun idx hlt => congrArg s.keys (actInsKeyPerm_lt ht_end γ hlt)
+    have hinit : initInsertSeq (act γ s).keys (fun idx => s.kv ((act γ s).keys idx)) =
+        initInsertSeq s.keys (fun idx => s.kv (s.keys idx)) :=
+      List.map_congr_left fun i _ => by
+        simp only [hk ⟨i.val, by omega⟩ (Nat.lt_add_right t_st i.isLt)]
     cases withQueries <;>
       simp only [HardKeyValSeed.modeOps, Bool.false_eq_true, ↓reduceIte, HardKeyValSeed.ops,
         HardKeyValSeed.updateOps, modeStride, take_insertDeleteSeq, take_insertQueryDeleteSeq] <;>
-      rw [show (actInsSeed t_st (F * m) ht_end γ s).kv = s.kv from rfl,
-        show (actInsSeed t_st (F * m) ht_end γ s).delPerm = s.delPerm from rfl, hinit] <;>
+      rw [show (act γ s).kv = s.kv from rfl, show (act γ s).delPerm = s.delPerm from rfl, hinit] <;>
       congr 1 <;> refine List.flatMap_congr fun j hj => ?_
     all_goals
-      have hj_lt : j.val < t_st := by
-        obtain ⟨r, hr, heq⟩ := List.mem_take_iff_getElem.mp hj
-        have hfr : ((List.finRange n)[r]'(by simp at hr; omega)).val = r := by simp
-        have hval := congrArg Fin.val heq; rw [hfr] at hval; simp at hr; omega
-      have h1 : (actInsSeed t_st (F * m) ht_end γ s).keys ⟨(s.delPerm j).val, by omega⟩ =
-          s.keys ⟨(s.delPerm j).val, by omega⟩ :=
-        congrArg s.keys (actInsKeyPerm_lt ht_end γ
-          (show (s.delPerm j).val < n + t_st by have := (s.delPerm j).isLt; omega))
-      have h2 : (actInsSeed t_st (F * m) ht_end γ s).keys ⟨n + j.val, by omega⟩ =
-          s.keys ⟨n + j.val, by omega⟩ :=
-        congrArg s.keys (actInsKeyPerm_lt ht_end γ (show n + j.val < n + t_st by omega))
-      dsimp only [deleteInsertMetaOp, queryDeleteInsertMetaOp]; rw [h1, h2]
-  have hseg_eq (γ : G) (s : HardKeyValSeed U V n) (i : Fin F) (r : Fin m) :
-      segInsertedKeys (actInsSeed t_st (F * m) ht_end γ s).keys (t_st + i.val * m) m
-          (by have := i.isLt; nlinarith) r =
-        segInsertedKeys s.keys t_st (F * m) ht_end (γ (finProdFinEquiv (i, r))) := by
-    simp only [actInsSeed, segInsertedKeys_apply, Equiv.coe_fn_mk,
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-    have hidx : (⟨n + (t_st + i.val * m + r.val), by have := i.isLt; nlinarith [r.isLt]⟩ :
-        Fin (2 * n)) =
-        ⟨n + t_st + (finProdFinEquiv (i, r)).val,
-          by have := (finProdFinEquiv (i, r)).isLt; omega⟩ :=
-      Fin.ext (by simp [finProdFinEquiv]; ring)
-    rw [hidx, actInsKeyPerm_ins ht_end γ]
-    exact congrArg s.keys (Fin.ext (by ring))
-  have hA_inv (γ : G) (s : HardKeyValSeed U V n) :
-      (actInsSeed t_st (F * m) ht_end γ s).insertedSet t_st (F * m) ht_end =
-        s.insertedSet t_st (F * m) ht_end := by
-    have hseg : segInsertedKeys (actInsSeed t_st (F * m) ht_end γ s).keys t_st (F * m) ht_end =
+      obtain ⟨r, hr, hget⟩ := List.mem_take_iff_getElem.mp hj
+      simp only [List.length_finRange, lt_min_iff, List.getElem_finRange] at hr hget
+      have hj_lt : j.val < t_st := hget ▸ hr.1
+      dsimp only [deleteInsertMetaOp, queryDeleteInsertMetaOp]
+      rw [hk ⟨(s.delPerm j).val, by omega⟩ (Nat.lt_add_right t_st (s.delPerm j).isLt),
+        hk ⟨n + j.val, by omega⟩ (Nat.add_lt_add_left hj_lt n)]
+  have hseg_full (γ : G) (s : HardKeyValSeed U V n) :
+      segInsertedKeys (act γ s).keys t_st (F * m) ht_end =
         γ.toEmbedding.trans (segInsertedKeys s.keys t_st (F * m) ht_end) :=
-      Function.Embedding.ext fun r => by
-        simp only [actInsSeed, segInsertedKeys_apply, Equiv.coe_fn_mk,
-          Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-        have hidx : (⟨n + (t_st + r.val), by have := r.isLt; omega⟩ : Fin (2 * n)) =
-            ⟨n + t_st + r.val, by have := r.isLt; omega⟩ := Fin.ext (by dsimp; omega)
-        rw [hidx, actInsKeyPerm_ins ht_end γ]
-        exact congrArg s.keys (Fin.ext (by dsimp; omega))
-    rw [HardKeyValSeed.insertedSet, HardKeyValSeed.insertedSet, hseg, image_perm_trans]
+    Function.Embedding.ext fun r => by
+      simp only [act, actInsSeed, segInsertedKeys_apply, Equiv.coe_fn_mk,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+      rw [show (⟨n + (t_st + r.val), by omega⟩ : Fin (2 * n)) = ⟨n + t_st + r.val, by omega⟩
+          from Fin.ext (Nat.add_assoc ..).symm, actInsKeyPerm_ins ht_end γ]
+      exact congrArg s.keys (Fin.ext (Nat.add_assoc ..))
+  have hseg_eq (γ : G) (s : HardKeyValSeed U V n) (i : Fin F) (r : Fin m) :
+      segInsertedKeys (act γ s).keys (t_st + i.val * m) m (block_end_le ht_end i) r =
+        segInsertedKeys s.keys t_st (F * m) ht_end (γ (finProdFinEquiv (i, r))) := by
+    refine Eq.trans ?_
+      (congrArg (fun e : Fin (F * m) ↪ Fin U => e (finProdFinEquiv (i, r))) (hseg_full γ s))
+    simp only [segInsertedKeys_apply]
+    exact congrArg (act γ s).keys (Fin.ext (by
+      simp [finProdFinEquiv]
+      ring))
+  have hA_inv (γ : G) (s : HardKeyValSeed U V n) :
+      (act γ s).insertedSet t_st (F * m) ht_end = s.insertedSet t_st (F * m) ht_end := by
+    rw [HardKeyValSeed.insertedSet, HardKeyValSeed.insertedSet, hseg_full, image_perm_trans]
   have hd_inv (γ : G) (s : HardKeyValSeed U V n) :
-      (fun r => segDeletedKeys (actInsSeed t_st (F * m) ht_end γ s).keys s.delPerm
-        t_st (F * m) ht_end r) =
-        fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r := by
-    funext r; simp only [segDeletedKeys_apply, actInsSeed, Equiv.coe_fn_mk,
+      (fun r => segDeletedKeys (act γ s).keys s.delPerm t_st (F * m) ht_end r) =
+        fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r := funext fun r => by
+    simp only [segDeletedKeys_apply, act, actInsSeed, Equiv.coe_fn_mk,
       Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-    exact congrArg s.keys (actInsKeyPerm_lt ht_end γ
-      (by have := (s.delPerm ⟨t_st + r.val, by have := r.isLt; omega⟩).isLt; dsimp; omega))
+    exact congrArg s.keys
+      (actInsKeyPerm_lt ht_end γ (Nat.lt_add_right t_st (s.delPerm ⟨t_st + r.val, by omega⟩).isLt))
   let piOf (s : HardKeyValSeed U V n) : H := fun i =>
     (embSetPermEquiv (Fin U) m
-      (segInsertedKeys s.keys (t_st + i.val * m) m (by have := i.isLt; nlinarith))).2
+      (segInsertedKeys s.keys (t_st + i.val * m) m (block_end_le ht_end i))).2
   have hobs_eq (γ : G) (s : HardKeyValSeed U V n) :
-      obs (actInsSeed t_st (F * m) ht_end γ s) =
-        ((obs s).1, (obs s).2.1, (obs s).2.2.1, piOf (actInsSeed t_st (F * m) ht_end γ s),
-         (obs s).2.2.2.2) := by
-    dsimp only [obs, bobOuterObsOf, memAt]
-    rw [htake_eq γ s, hA_inv γ s,
-      show (actInsSeed t_st (F * m) ht_end γ s).delPerm = s.delPerm from rfl,
-      show (actInsSeed t_st (F * m) ht_end γ s).kv = s.kv from rfl,
-      hd_inv γ s]
+      obs (act γ s) = { obs s with blockPerms := piOf (act γ s) } := by
+    refine BobOuterObs.ext ?_ (hA_inv γ s) (hd_inv γ s) rfl rfl
+    exact congrArg (fun ops => (D_det.runSeq ops).2) (htake_eq γ s)
   have hinj_orbit (s : HardKeyValSeed U V n) :
-      Function.Injective (fun γ : G =>
-        (piOf (actInsSeed t_st (F * m) ht_end γ s),
-         tgt (actInsSeed t_st (F * m) ht_end γ s))) := by
-    intro γ₁ γ₂ heq
-    rcases Prod.mk.inj heq with ⟨hpi, htgt⟩
-    ext x
-    obtain ⟨⟨i, r⟩, rfl⟩ := finProdFinEquiv.surjective x
-    have hset_i : (actInsSeed t_st (F * m) ht_end γ₁ s).insertedSet (t_st + i.val * m) m
-          (by have := i.isLt; nlinarith) =
-        (actInsSeed t_st (F * m) ht_end γ₂ s).insertedSet (t_st + i.val * m) m
-          (by have := i.isLt; nlinarith) := congrFun htgt i
-    have hpi_i : piOf (actInsSeed t_st (F * m) ht_end γ₁ s) i =
-        piOf (actInsSeed t_st (F * m) ht_end γ₂ s) i := congrFun hpi i
-    set f₁ := segInsertedKeys (actInsSeed t_st (F * m) ht_end γ₁ s).keys (t_st + i.val * m) m
-      (by have := i.isLt; nlinarith)
-    set f₂ := segInsertedKeys (actInsSeed t_st (F * m) ht_end γ₂ s).keys (t_st + i.val * m) m
-      (by have := i.isLt; nlinarith)
-    have hc₁ : (Finset.univ.image f₁).card = m :=
-      by simp [Finset.card_image_of_injective _ f₁.injective]
-    have hc₂ : (Finset.univ.image f₂).card = m :=
-      by simp [Finset.card_image_of_injective _ f₂.injective]
-    have ho₁ : orderSubset (Finset.univ.image f₁) hc₁ (embSetPermEquiv (Fin U) m f₁).2 = f₁ :=
-      orderSubset_eq_of_embSetPermEquiv_fst (Subtype.ext (embSetPermEquiv_fst m f₁))
-    have ho₂ : orderSubset (Finset.univ.image f₂) hc₂ (embSetPermEquiv (Fin U) m f₂).2 = f₂ :=
-      orderSubset_eq_of_embSetPermEquiv_fst (Subtype.ext (embSetPermEquiv_fst m f₂))
-    have hfeq : f₁ r = f₂ r := by
-      rw [← ho₁, ← ho₂]
-      exact congrArg (fun e : Fin m ↪ Fin U => e r)
-        (orderSubset_congr hset_i hpi_i)
-    have hseq := (hseg_eq γ₁ s i r).symm.trans (hfeq.trans (hseg_eq γ₂ s i r))
-    exact congrArg Fin.val ((segInsertedKeys s.keys t_st (F * m) ht_end).injective hseq)
+      Function.Injective (fun γ : G => (piOf (act γ s), tgt (act γ s))) := by
+    intro γ₁ γ₂ heq; rcases Prod.mk.inj heq with ⟨hpi, htgt⟩
+    ext x; obtain ⟨⟨i, r⟩, rfl⟩ := finProdFinEquiv.surjective x
+    have hfeq := congrArg (fun e : Fin m ↪ Fin U => e r) ((embSetPermEquiv (Fin U) m).injective
+      (Prod.ext (Subtype.ext (by
+          rw [embSetPermEquiv_fst, embSetPermEquiv_fst]; exact congrFun htgt i))
+        (congrFun hpi i)))
+    exact congrArg Fin.val ((segInsertedKeys s.keys t_st (F * m) ht_end).injective
+      ((hseg_eq γ₁ s i r).symm.trans (hfeq.trans (hseg_eq γ₂ s i r))))
   have hpi_block (δ : H) (γ : G) (s : HardKeyValSeed U V n) :
-      piOf (actInsSeed t_st (F * m) ht_end ((blockPerm δ).trans γ) s) =
-        fun i => (δ i).trans (piOf (actInsSeed t_st (F * m) ht_end γ s) i) := by
+      piOf (act ((blockPerm δ).trans γ) s) = fun i => (δ i).trans (piOf (act γ s) i) := by
     funext i
-    have hseg_b : segInsertedKeys
-          (actInsSeed t_st (F * m) ht_end ((blockPerm δ).trans γ) s).keys
-          (t_st + i.val * m) m (by have := i.isLt; nlinarith) =
-        (δ i).toEmbedding.trans (segInsertedKeys
-          (actInsSeed t_st (F * m) ht_end γ s).keys
-          (t_st + i.val * m) m (by have := i.isLt; nlinarith)) := by
-      apply Function.Embedding.ext; intro r
-      rw [hseg_eq ((blockPerm δ).trans γ) s i r, Function.Embedding.trans_apply,
-        Equiv.coe_toEmbedding, hseg_eq γ s i (δ i r), Equiv.trans_apply,
-        blockPerm_apply δ i r]
-    dsimp only [piOf]; rw [hseg_b]
-    exact embSetPermEquiv_perm_trans (δ i) _
+    have hseg_b : segInsertedKeys (act ((blockPerm δ).trans γ) s).keys (t_st + i.val * m) m
+          (block_end_le ht_end i) =
+        (δ i).toEmbedding.trans (segInsertedKeys (act γ s).keys (t_st + i.val * m) m
+          (block_end_le ht_end i)) :=
+      Function.Embedding.ext fun r => by
+        rw [hseg_eq _ s i r, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+          hseg_eq γ s i (δ i r), Equiv.trans_apply, blockPerm_apply δ i r]
+    dsimp only [piOf]; rw [hseg_b]; exact embSetPermEquiv_perm_trans (δ i) _
   have hcard_pi_fiber (s : HardKeyValSeed U V n) (π₀ : H) :
-      (Finset.univ.filter fun γ : G => piOf (actInsSeed t_st (F * m) ht_end γ s) = π₀).card =
-        M_nat := by
-    have hconst (π₁ π₂ : H) :
-        (Finset.univ.filter fun γ : G =>
-            piOf (actInsSeed t_st (F * m) ht_end γ s) = π₁).card =
-          (Finset.univ.filter fun γ : G =>
-            piOf (actInsSeed t_st (F * m) ht_end γ s) = π₂).card := by
-      let δ : H := fun i => (π₂ i).trans (π₁ i).symm
-      refine Finset.card_equiv (Equiv.mulRight (blockPerm δ)) fun γ => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulRight]
-      rw [show γ * blockPerm δ = (blockPerm δ).trans γ from rfl, hpi_block]
-      refine ⟨fun h => h ▸ funext fun i => ?_, fun h => funext fun i => ?_⟩
-      · ext r; simp [δ]
-      · exact Equiv.ext fun r => by
-          simpa [δ] using congrArg (fun e => e ((π₂ i).symm (π₁ i r))) (congrFun h i)
-    have hpart : ∑ π' : H,
-        (Finset.univ.filter fun γ : G => piOf (actInsSeed t_st (F * m) ht_end γ s) = π').card =
-          Fintype.card G := by
-      simpa using Finset.card_eq_sum_card_fiberwise
-        (f := fun γ : G => piOf (actInsSeed t_st (F * m) ht_end γ s))
-        (s := Finset.univ) (t := Finset.univ) (fun _ _ => Finset.mem_univ _) |>.symm
-    simp_rw [fun π' => hconst π' π₀, Finset.sum_const, Finset.card_univ, smul_eq_mul] at hpart
-    have hcardH : Fintype.card H = m.factorial ^ F := by
-      simp [H, Fintype.card_perm]
-    have hcardG : Fintype.card G = (F * m).factorial := by
-      simp [G, Fintype.card_perm]
-    have hprod := Nat.prod_choose_partition_mul_pow_factorial F m
-    rw [hcardH, hcardG, ← hprod, mul_comm M_nat] at hpart
+      (Finset.univ.filter fun γ : G => piOf (act γ s) = π₀).card = M_nat := by
+    have hpart := PMF.card_mul_card_filter_eq_of_equiv Finset.univ (fun γ : G => piOf (act γ s))
+      Finset.univ (fun _ _ => Finset.mem_univ _) π₀ fun π₁ _ => by
+        let δ : H := fun i => (π₀ i).trans (π₁ i).symm
+        refine ⟨Equiv.mulRight (blockPerm δ), fun _ => by simp only [Finset.mem_univ], fun γ => ?_⟩
+        change piOf (act ((blockPerm δ).trans γ) s) = π₀ ↔ _
+        rw [hpi_block]
+        refine ⟨fun h => funext fun i => Equiv.ext fun r => by
+          simpa [δ] using congrArg (fun e => e ((π₀ i).symm (π₁ i r))) (congrFun h i),
+          fun h => h ▸ funext fun i => Equiv.ext fun r => by simp [δ]⟩
+    dsimp only [H, G] at hpart
+    simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_perm, Fintype.card_fin] at hpart
+    rw [← Nat.prod_choose_partition_mul_pow_factorial F m, mul_comm M_nat] at hpart
     exact Nat.eq_of_mul_eq_mul_left (pow_pos (Nat.factorial_pos m) F) hpart
-  have horbit_ineq (s : HardKeyValSeed U V n) :
-      ((Finset.univ.filter fun γ : G =>
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o ∧
-            tgt (actInsSeed t_st (F * m) ht_end γ s) = P).card : ℝ) * (M_nat : ℝ) ≤
-        ((Finset.univ.filter fun γ : G =>
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o).card : ℝ) := by
-    by_cases hbase : (obs s).1 = o.1 ∧ (obs s).2.1 = o.2.1 ∧ (obs s).2.2.1 = o.2.2.1 ∧
-        (obs s).2.2.2.2 = o.2.2.2.2
-    · have hiff (γ : G) :
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o ↔
-            piOf (actInsSeed t_st (F * m) ht_end γ s) = o.2.2.2.1 := by
-        rw [hobs_eq γ s]
-        rcases o with ⟨o1, o2, o3, o4, o5⟩
-        rcases hbase with ⟨rfl, rfl, rfl, rfl⟩
-        simp
-      have hcard_o : (Finset.univ.filter fun γ : G =>
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o).card = M_nat := by
-        simp_rw [hiff]; exact hcard_pi_fiber s o.2.2.2.1
-      have hcard_le1 : (Finset.univ.filter fun γ : G =>
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o ∧
-            tgt (actInsSeed t_st (F * m) ht_end γ s) = P).card ≤ 1 := by
-        rw [Finset.card_le_one_iff]; intro γ₁ γ₂ h₁ h₂
-        rw [Finset.mem_filter] at h₁ h₂
-        have hp₁ := (hiff γ₁).mp h₁.2.1; have hp₂ := (hiff γ₂).mp h₂.2.1
-        exact hinj_orbit s (Prod.ext (hp₁.trans hp₂.symm) (h₁.2.2.trans h₂.2.2.symm))
-      rw [hcard_o]
-      exact_mod_cast (Nat.mul_le_mul_right M_nat hcard_le1).trans_eq (Nat.one_mul M_nat)
-    · have hemp : (Finset.univ.filter fun γ : G =>
-          obs (actInsSeed t_st (F * m) ht_end γ s) = o ∧
-            tgt (actInsSeed t_st (F * m) ht_end γ s) = P) = ∅ := by
-        rw [Finset.filter_eq_empty_iff]; intro γ _; rintro ⟨ho, _⟩
-        rw [hobs_eq γ s] at ho
-        rcases o with ⟨o1, o2, o3, o4, o5⟩
-        simp only [Prod.mk.injEq] at ho
-        exact hbase ⟨ho.1, ho.2.1, ho.2.2.1, ho.2.2.2.2⟩
-      rw [hemp, Finset.card_empty, Nat.cast_zero, zero_mul]
-      exact Nat.cast_nonneg _
-  rw [le_div_iff₀ hM_pos]
-  have havg_pair := toReal_map_uniform_mul_card (fun γ : G => actInsSeed t_st (F * m) ht_end γ)
-    (fun s => (obs s, tgt s)) (o, P)
-  have havg_obs := toReal_map_uniform_mul_card (fun γ : G => actInsSeed t_st (F * m) ht_end γ) obs o
-  simp only [Prod.mk.injEq] at havg_pair
-  refine le_of_mul_le_mul_right ?_ (Nat.cast_pos.mpr Fintype.card_pos : (0 : ℝ) < Fintype.card G)
-  rw [mul_right_comm, havg_pair, havg_obs, Finset.sum_mul]
-  exact Finset.sum_le_sum fun s _ => by
-    rw [mul_assoc]; exact mul_le_mul_of_nonneg_left (by convert horbit_ineq s)
-      ENNReal.toReal_nonneg
+  refine PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ obs tgt o P act hM_pos_nat
+    (fun _ _ _ => by dsimp only [μ]; rw [PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply])
+    fun s _ ⟨γ₀, hγ₀, _⟩ => ?_
+  have hiff (γ : G) : obs (act γ s) = o ↔ piOf (act γ s) = o.blockPerms := by
+    rw [hobs_eq γ s, ← hγ₀, hobs_eq γ₀ s]
+    simp only [BobOuterObs.ext_iff, true_and, and_true]
+  rw [Finset.filter_congr fun γ _ => hiff γ, hcard_pi_fiber s o.blockPerms]
+  refine (Nat.mul_le_mul_right M_nat (Finset.card_le_one.mpr fun γ₁ h₁ γ₂ h₂ => ?_)).trans_eq
+    (Nat.one_mul M_nat)
+  rw [Finset.mem_filter] at h₁ h₂
+  exact hinj_orbit s (Prod.ext (((hiff γ₁).mp h₁.2.1).trans ((hiff γ₂).mp h₂.2.1).symm)
+    (h₁.2.2.trans h₂.2.2.symm))
 
 /-! ### Protocol 1 candidate sets, message encoding, and Claims 4.1–4.2 -/
 
@@ -625,36 +431,21 @@ theorem isModeSeedConsistent_true_iff {U V n cells w : ℕ}
   simp [IsModeSeedConsistent, IsSeedConsistent, memAt, modeStride, HardKeyValSeed.modeOps,
     HardKeyValSeed.modeCandidateOps_eq]
 
-private theorem HardKeyValSeed.modeCandidateOps_insertedSet_eq_elemSlice (withQueries : Bool)
-    {U V n : ℕ} (s : HardKeyValSeed U V n) (t₀ m : ℕ) (ht : t₀ + m ≤ n)
-    (hcard : (s.insertedSet t₀ m ht).card = m) :
-    s.modeCandidateOps withQueries t₀ m ht (s.insertedSet t₀ m ht) hcard =
-      elemSlice n (modeStride withQueries) (s.modeOps withQueries) t₀ (t₀ + m) :=
-  (s.elemSlice_modeOps_eq_trueCandidate withQueries ht).symm
-
 /-- Remaining child-segments end bound
 `nodeStart (ℓ + 1) b + k * blockSize ℓ + (fanout (ℓ + 1) - k) * blockSize ℓ ≤ n` when
 `nodeStop (ℓ + 1) b ≤ n` and `k ≤ fanout (ℓ + 1)`. -/
 theorem nodeStart_add_rest_le (T : MetaTree) {n ℓ b : ℕ}
     (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (k : ℕ) (hk : k ≤ T.fanout (ℓ + 1)) :
     T.nodeStart (ℓ + 1) b + k * T.blockSize ℓ + (T.fanout (ℓ + 1) - k) * T.blockSize ℓ ≤ n := by
-  have hsum : k * T.blockSize ℓ + (T.fanout (ℓ + 1) - k) * T.blockSize ℓ =
-      T.fanout (ℓ + 1) * T.blockSize ℓ := by
-    rw [← Nat.add_mul, Nat.add_sub_of_le hk]
-  have hstop : T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ =
-      T.nodeStop (ℓ + 1) b := by
-    simp only [MetaTree.nodeStart, MetaTree.nodeStop, MetaTree.blockSize_succ]; ring
-  omega
+  rwa [Nat.add_assoc, ← Nat.add_mul, Nat.add_sub_of_le hk, ← T.nodeStop_succ]
 
 /-- Child-segment end bound `nodeStart (ℓ + 1) b + i * blockSize ℓ + blockSize ℓ ≤ n` when
 `nodeStop (ℓ + 1) b ≤ n`. -/
 private theorem seg_stop_le (T : MetaTree) {n ℓ b : ℕ}
     (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (i : Fin (T.fanout (ℓ + 1))) :
-    T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ ≤ n := by
-  have h := nodeStart_add_rest_le T ht_stop (i.val + 1) i.isLt
-  have h2 : T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ =
-      T.nodeStart (ℓ + 1) b + (i.val + 1) * T.blockSize ℓ := by ring
-  omega
+    T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ ≤ n :=
+  (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.sub_pos_of_lt i.isLt)) _).trans
+    (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)
 
 /-- Candidate family `F_all^{[i]}` of all `m_ℓ`-subsets of the remaining inserted-key pool `A_rest`
 at round `i` of Protocol 1 ([LiLiangYuZhou2023], Section 4.2, Protocol 1 Line 5, p. 14 / PDF
@@ -695,6 +486,18 @@ private noncomputable def outerNbrCandidates {U V n : ℕ} (T : MetaTree) (ℓ b
     T.blockSize ℓ / 2 ≤ (s.insertedSet t₀ (T.blockSize ℓ) ht₀ ∩ B).card
 
 open Classical in
+/-- Active candidate family sent in round `i` of Protocol 1: `F_qual^{[i]}` on a good segment,
+otherwise `F_all^{[i]}`. -/
+private noncomputable def outerRoundCandidates (withQueries : Bool) {U V n cells w : ℕ}
+    (T : MetaTree) (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w) (γ t : ℝ)
+    (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (s : HardKeyValSeed U V n)
+    (i : Fin (T.fanout (ℓ + 1))) : Finset (Finset (Fin U)) :=
+  if T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i then
+    outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i
+  else
+    outerAllCandidates T ℓ b ht_stop s i
+
+open Classical in
 /-- Round-`i` message `M_i` sent by Alice in Protocol 1 ([LiLiangYuZhou2023], Section 4.2,
 Protocol 1 Lines 6–12, pp. 14–16 / PDF pp. 15–17): 1 indicator bit `X_i` followed by a fixed-width
 index in `F_qual^{[i]}` when `X_i = 1` or in `F_all^{[i]}` when `X_i = 0`. -/
@@ -703,14 +506,9 @@ private noncomputable def outerRoundMsg (withQueries : Bool) {U V n cells w : �
     (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (s : HardKeyValSeed U V n)
     (i : Fin (T.fanout (ℓ + 1))) : List Bool :=
   let t₀ := T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ
-  have ht₀ : t₀ + T.blockSize ℓ ≤ n := seg_stop_le T ht_stop i
-  let A_i := s.insertedSet t₀ (T.blockSize ℓ) ht₀
-  if T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i then
-    let FQ := outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i
-    true :: encodeMemFinset FQ FQ.card A_i
-  else
-    let FA := outerAllCandidates T ℓ b ht_stop s i
-    false :: encodeMemFinset FA FA.card A_i
+  let C := outerRoundCandidates withQueries T D_det γ t ℓ b ht_stop s i
+  decide (T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i) ::
+    encodeMemFinset C C.card (s.insertedSet t₀ (T.blockSize ℓ) (seg_stop_le T ht_stop i))
 
 /-- Concatenated `λ_{ℓ+1}`-round transcript `(M_1, …, M_{λ_{ℓ+1}})` of Protocol 1 after `C_end`
 ([LiLiangYuZhou2023], Section 4.2, Eq. (3), p. 16 / PDF p. 17). -/
@@ -727,14 +525,13 @@ private theorem mem_outerAllCandidates_self {U V n : ℕ} (T : MetaTree) (ℓ b 
       (seg_stop_le T ht_stop i) ∈ outerAllCandidates T ℓ b ht_stop s i := by
   dsimp only [outerAllCandidates]
   rw [Finset.mem_powersetCard]
-  refine ⟨?_, (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans
-    (by simp)⟩
-  intro u hu
+  refine ⟨fun u hu => ?_, (Finset.card_image_of_injective _
+      (segInsertedKeys _ _ _ _).injective).trans (Finset.card_fin _)⟩
   simp only [HardKeyValSeed.insertedSet, segInsertedKeys_apply, Finset.mem_image,
     Finset.mem_univ, true_and] at hu ⊢
   obtain ⟨r, rfl⟩ := hu
   have hle : T.blockSize ℓ ≤ (T.fanout (ℓ + 1) - i.val) * T.blockSize ℓ :=
-    Nat.le_mul_of_pos_left _ (by omega)
+    Nat.le_mul_of_pos_left _ (Nat.sub_pos_of_lt i.isLt)
   exact ⟨⟨r.val, lt_of_lt_of_le r.isLt hle⟩, rfl⟩
 
 private theorem mem_outerQualCandidates_self (withQueries : Bool) {U V n cells w : ℕ}
@@ -746,22 +543,30 @@ private theorem mem_outerQualCandidates_self (withQueries : Bool) {U V n cells w
       (seg_stop_le T ht_stop i) ∈
       outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i := by
   classical
-  dsimp only [outerQualCandidates]
-  rw [Finset.mem_filter]
-  refine ⟨mem_outerAllCandidates_self T ℓ b ht_stop s i, ?_⟩
   have hcard : (s.insertedSet (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
       (T.blockSize ℓ) (seg_stop_le T ht_stop i)).card = T.blockSize ℓ :=
-    (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans (by simp)
-  refine ⟨hcard, ?_⟩
-  rw [s.modeCandidateOps_insertedSet_eq_elemSlice withQueries _ _ _ hcard]
+    (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans (Finset.card_fin _)
+  refine Finset.mem_filter.mpr ⟨mem_outerAllCandidates_self T ℓ b ht_stop s i, hcard, ?_⟩
+  rw [← s.elemSlice_modeOps_eq_trueCandidate withQueries (seg_stop_le T ht_stop i)]
   have hq := T.isQualified_elemSlice_of_isGoodSeg D_det n (modeStride withQueries)
     (s.modeOps withQueries) ℓ b i hgood
-  dsimp only at hq
-  have hst := T.nodeStart_child ℓ b i.val
   have hsp : T.nodeStop ℓ (b * T.fanout (ℓ + 1) + i.val) =
       T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ := by
-    rw [T.nodeStop_child]; ring
-  rwa [hst, hsp] at hq
+    rw [T.nodeStop_child]
+    ring
+  simpa only [T.nodeStart_child, hsp] using hq
+
+private theorem mem_outerRoundCandidates_self (withQueries : Bool) {U V n cells w : ℕ}
+    (T : MetaTree) (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w)
+    (γ t : ℝ) (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (s : HardKeyValSeed U V n)
+    (i : Fin (T.fanout (ℓ + 1))) :
+    s.insertedSet (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ) (T.blockSize ℓ)
+      (seg_stop_le T ht_stop i) ∈
+      outerRoundCandidates withQueries T D_det γ t ℓ b ht_stop s i := by
+  dsimp only [outerRoundCandidates]
+  split_ifs with hgood
+  · exact mem_outerQualCandidates_self withQueries T D_det γ t ℓ b ht_stop s i hgood
+  · exact mem_outerAllCandidates_self T ℓ b ht_stop s i
 
 open Classical in
 /-- Claim 4.2 ([LiLiangYuZhou2023], Section 4.3, Claim 4.2 and Eq. (6), pp. 17–18 / PDF pp. 18–19):
@@ -807,106 +612,74 @@ private theorem prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth (withQueries 
         (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2).filter
         (IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s)).card : ℕ) : ℝ) := by
     split_ifs with hbad
-    · rcases hbad with ⟨hnsub, hgood⟩
-      obtain ⟨B, hBQ, hBnbr⟩ := Finset.not_subset.mp hnsub
-      have hB_all : B ∈ outerAllCandidates T ℓ b ht_stop s i := (Finset.mem_filter.mp hBQ).1
-      obtain ⟨hB_card, hB_qual⟩ := (Finset.mem_filter.mp hBQ).2
-      have hlt : (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2 := by
-        by_contra hge; push Not at hge
-        exact hBnbr (Finset.mem_filter.mpr ⟨hB_all, hge⟩)
-      have hcons : IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s B := by
-        refine ⟨hB_card, ?_⟩
-        have hcc := T.isCappedConsistent_of_isGoodSeg D_det n (modeStride withQueries)
-          (s.modeOps withQueries) ℓ b i (ops_B := s.modeCandidateOps withQueries t₀ m ht₀ B hB_card)
-          hgood (by rwa [T.nodeStart_child])
-        have hsp : T.nodeStop ℓ (b * F + i.val) = t₀ + m := by rw [T.nodeStop_child]; ring
-        rwa [T.nodeStart_child, hsp] at hcc
+    · obtain ⟨B, hBQ, hBnbr⟩ := Finset.not_subset.mp hbad.1
+      obtain ⟨hB_all, hB_card, hB_qual⟩ := Finset.mem_filter.mp hBQ
+      have hcc := T.isCappedConsistent_of_isGoodSeg D_det n (modeStride withQueries)
+        (s.modeOps withQueries) ℓ b i (ops_B := s.modeCandidateOps withQueries t₀ m ht₀ B hB_card)
+        hbad.2 (by rwa [T.nodeStart_child])
+      have hsp : T.nodeStop ℓ (b * F + i.val) = t₀ + m := by
+        rw [T.nodeStop_child]
+        ring
+      rw [T.nodeStart_child, hsp] at hcc
+      have hlt : (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2 :=
+        lt_of_not_ge fun hge => hBnbr (Finset.mem_filter.mpr ⟨hB_all, hge⟩)
       exact_mod_cast Finset.card_pos.mpr ⟨B, Finset.mem_filter.mpr
-        ⟨Finset.mem_filter.mpr ⟨hB_all, hlt⟩, hcons⟩⟩
+        ⟨Finset.mem_filter.mpr ⟨hB_all, hlt⟩,
+          (⟨hB_card, hcc⟩ : IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s B)⟩⟩
     · exact Nat.cast_nonneg _
-  have hsum_le : (∑ s, (μ s).toReal *
-      (if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-            outerNbrCandidates T ℓ b ht_stop s i) ∧
-          T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i
-        then (1 : ℝ) else 0)) ≤
-      (((F - i.val) * m).choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
-    (Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hpt s) ENNReal.toReal_nonneg).trans
-      hexp
   have hchoose_le : (((F - i.val) * m).choose m : ℝ) ≤ (2 : ℝ) ^ ((F : ℝ) * (m : ℝ)) := by
-    have h1 : ((F - i.val) * m).choose m ≤ 2 ^ (F * m) :=
-      (Nat.choose_le_choose m (Nat.mul_le_mul_right m (Nat.sub_le F i.val))).trans
-        (Nat.choose_le_two_pow (F * m) m)
-    rw [show (F : ℝ) * (m : ℝ) = ((F * m : ℕ) : ℝ) by push_cast; rfl, Real.rpow_natCast]
-    exact_mod_cast h1
-  have hU_pos : (0 : ℝ) < (U : ℝ) := by exact_mod_cast (show 0 < U by omega)
+    rw [← Nat.cast_mul, Real.rpow_natCast]
+    exact_mod_cast (Nat.choose_le_choose m (Nat.mul_le_mul_right m (Nat.sub_le F i.val))).trans
+      (Nat.choose_le_two_pow (F * m) m)
+  have hU_pos : (0 : ℝ) < (U : ℝ) := by positivity
   have hUrpow : (U : ℝ) ^ (-γ * (m : ℝ)) = (2 : ℝ) ^ (-(γ * (m : ℝ) * Real.logb 2 U)) := by
-    conv_lhs => rw [← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hU_pos]
-    rw [← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
-    congr 1; ring
-  have hm_ge1 : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast T.blockSize_pos ℓ
-  have hF_ge : (2 : ℝ) ^ 64 ≤ (F : ℝ) := by
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using (Nat.cast_le (α := ℝ)).mpr hF_lo
-  have h2_64 : (6 : ℝ) ≤ (2 : ℝ) ^ 64 := by norm_num
-  have hexp_le : (F : ℝ) * (m : ℝ) - γ * (m : ℝ) * Real.logb 2 U ≤ -3 := by
-    have h1 : (F : ℝ) * (m : ℝ) ≤ ((γ / 2) * Real.logb 2 U) * (m : ℝ) :=
-      mul_le_mul_of_nonneg_right hF_hi (by positivity)
-    have h2 : (3 : ℝ) * 1 ≤ ((γ / 2) * Real.logb 2 U) * (m : ℝ) :=
-      mul_le_mul (by linarith) hm_ge1 (by norm_num) (by linarith)
-    nlinarith
-  calc (∑ s, (μ s).toReal *
-        (if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-              outerNbrCandidates T ℓ b ht_stop s i) ∧
-            T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i
-          then (1 : ℝ) else 0))
-      ≤ ((2 : ℝ) ^ ((F : ℝ) * (m : ℝ))) * ((U : ℝ) ^ (-γ * (m : ℝ))) :=
-        hsum_le.trans (mul_le_mul_of_nonneg_right hchoose_le (Real.rpow_nonneg hU_pos.le _))
+    conv_lhs => rw [← Real.rpow_logb two_pos (by norm_num) hU_pos]
+    rw [← Real.rpow_mul zero_le_two, mul_comm, neg_mul, neg_mul]
+  have hm_ge1 : (1 : ℝ) ≤ (m : ℝ) := mod_cast T.blockSize_pos ℓ
+  have hF6 : (6 : ℝ) ≤ (F : ℝ) := mod_cast le_trans (by decide : 6 ≤ 2 ^ 64) hF_lo
+  calc _ ≤ (((F - i.val) * m).choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
+        (Finset.sum_le_sum fun s _ =>
+          mul_le_mul_of_nonneg_left (hpt s) ENNReal.toReal_nonneg).trans hexp
+    _ ≤ ((2 : ℝ) ^ ((F : ℝ) * (m : ℝ))) * ((U : ℝ) ^ (-γ * (m : ℝ))) :=
+        mul_le_mul_of_nonneg_right hchoose_le (by positivity)
     _ = (2 : ℝ) ^ ((F : ℝ) * (m : ℝ) - γ * (m : ℝ) * Real.logb 2 U) := by
-        rw [hUrpow, ← Real.rpow_add (by norm_num : (0 : ℝ) < 2), sub_eq_add_neg]
-    _ ≤ (2 : ℝ) ^ (-3 : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
+        rw [hUrpow, ← Real.rpow_add two_pos, sub_eq_add_neg]
+    _ ≤ (2 : ℝ) ^ (-3 : ℝ) :=
+        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith only [hF_hi, hm_ge1, hF6])
     _ = 1 / 8 := by norm_num
 
 /-! ### Protocol 1 decodability, Eq. (3), and Lemma 3.2 (`OuterLemma`) -/
 
-private theorem nodeStart_add_fanout_mul_eq_nodeStop (T : MetaTree) (ℓ b : ℕ) :
-    T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ = T.nodeStop (ℓ + 1) b := by
-  simp only [MetaTree.nodeStart, MetaTree.nodeStop, MetaTree.blockSize_succ]; ring
-
 private theorem modeCandidateOps_eq_of_bobOuterObs_eq (withQueries : Bool) {U V n cells w : ℕ}
     (T : MetaTree) (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w)
-    (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) {s₁ s₂ : HardKeyValSeed U V n}
+    (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n)
+    {ht_end : T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ ≤ n}
+    {s₁ s₂ : HardKeyValSeed U V n}
     (hobs : bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₁ =
+        (T.blockSize ℓ) ht_end s₁ =
       bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₂)
+        (T.blockSize ℓ) ht_end s₂)
     (i : Fin (T.fanout (ℓ + 1))) (B : Finset (Fin U)) (hB : B.card = T.blockSize ℓ) :
     s₁.modeCandidateOps withQueries (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
       (T.blockSize ℓ) (seg_stop_le T ht_stop i) B hB =
     s₂.modeCandidateOps withQueries (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
       (T.blockSize ℓ) (seg_stop_le T ht_stop i) B hB := by
-  have hd_full := congrArg (fun o : BobOuterObs U V cells w _ _ => o.2.2.1) hobs
-  have hpi := congrFun (congrArg (fun o : BobOuterObs U V cells w _ _ => o.2.2.2.1) hobs) i
-  have hkv := congrArg (fun o : BobOuterObs U V cells w _ _ => o.2.2.2.2) hobs
+  have hd_full := congrArg BobOuterObs.deleted hobs
+  have hpi := congrFun (congrArg BobOuterObs.blockPerms hobs) i
+  have hkv := congrArg BobOuterObs.kv hobs
   dsimp only [bobOuterObsOf] at hd_full hpi hkv
   have hd : segDeletedKeys s₁.keys s₁.delPerm (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
       (T.blockSize ℓ) (seg_stop_le T ht_stop i) =
       segDeletedKeys s₂.keys s₂.delPerm (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
-      (T.blockSize ℓ) (seg_stop_le T ht_stop i) := by
-    refine Function.Embedding.ext fun r => ?_
-    have hr := congrFun hd_full ⟨i.val * T.blockSize ℓ + r.val,
-      by have := i.isLt; nlinarith [r.isLt]⟩
+      (T.blockSize ℓ) (seg_stop_le T ht_stop i) := Function.Embedding.ext fun r => by
+    have hr := congrFun hd_full ⟨i.val * T.blockSize ℓ + r.val, block_elem_lt i r⟩
     simp only [segDeletedKeys_apply] at hr ⊢
-    have hidx (s : HardKeyValSeed U V n) :
-        (⟨(s.delPerm ⟨T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + r.val,
-          by have := seg_stop_le T ht_stop i; omega⟩).val,
-          by have := (s.delPerm ⟨T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + r.val,
-            by have := seg_stop_le T ht_stop i; omega⟩).isLt; omega⟩ : Fin (2 * n)) =
-        ⟨(s.delPerm ⟨T.nodeStart (ℓ + 1) b + (i.val * T.blockSize ℓ + r.val),
-          by have := seg_stop_le T ht_stop i; omega⟩).val,
-          by have := (s.delPerm ⟨T.nodeStart (ℓ + 1) b + (i.val * T.blockSize ℓ + r.val),
-            by have := seg_stop_le T ht_stop i; omega⟩).isLt; omega⟩ := by
-      apply Fin.ext; dsimp
-      exact congrArg Fin.val (congrArg s.delPerm (Fin.ext (by dsimp; omega)))
-    rw [hidx s₁, hidx s₂]; exact hr
+    have hfin : (⟨T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + r.val,
+          by have := seg_stop_le T ht_stop i; omega⟩ : Fin n) =
+        ⟨T.nodeStart (ℓ + 1) b + (i.val * T.blockSize ℓ + r.val),
+          by have := seg_stop_le T ht_stop i; omega⟩ :=
+      Fin.ext (Nat.add_assoc ..)
+    simpa only [hfin] using hr
   rw [HardKeyValSeed.modeCandidateOps_eq, HardKeyValSeed.modeCandidateOps_eq]
   cases withQueries
   · simp only [Bool.false_eq_true, ↓reduceIte, HardKeyValSeed.candidateUpdateOps_eq, hd, hpi, hkv]
@@ -915,21 +688,20 @@ private theorem modeCandidateOps_eq_of_bobOuterObs_eq (withQueries : Bool) {U V 
 private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w : ℕ}
     (T : MetaTree) (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w)
     (γ t : ℝ) (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n)
+    {ht_end : T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ ≤ n}
     {s₁ s₂ : HardKeyValSeed U V n}
     (hobs : bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₁ =
+        (T.blockSize ℓ) ht_end s₁ =
       bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₂)
+        (T.blockSize ℓ) ht_end s₂)
     (hend : memAt D_det (s₁.modeOps withQueries)
-      (n + modeStride withQueries * T.nodeStop (ℓ + 1) b) =
+        (n + modeStride withQueries * T.nodeStop (ℓ + 1) b) =
       memAt D_det (s₂.modeOps withQueries)
-      (n + modeStride withQueries * T.nodeStop (ℓ + 1) b))
+        (n + modeStride withQueries * T.nodeStop (ℓ + 1) b))
     (i : Fin (T.fanout (ℓ + 1)))
     (hprev : ∀ j : Fin (T.fanout (ℓ + 1)), j.val < i.val →
-      outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ)
-        ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₁ j =
-      outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ)
-        ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₂ j) :
+      outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₁ j =
+      outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₂ j) :
     outerAllCandidates T ℓ b ht_stop s₁ i = outerAllCandidates T ℓ b ht_stop s₂ i ∧
       outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s₁ i =
         outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s₂ i := by
@@ -938,44 +710,34 @@ private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w
   let F := T.fanout (ℓ + 1)
   let m := T.blockSize ℓ
   let stride := modeStride withQueries
-  have ht_end : t_st + F * m ≤ n :=
-    (nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop
   have hmem_k : ∀ k : ℕ, k ≤ i.val →
       memAt D_det (s₁.modeOps withQueries) (n + stride * (t_st + k * m)) =
         memAt D_det (s₂.modeOps withQueries) (n + stride * (t_st + k * m)) := by
     intro k hk
     induction k with
     | zero =>
-      have h1 := congrArg Prod.fst hobs
-      dsimp only [bobOuterObsOf] at h1
-      simpa only [Nat.zero_mul, Nat.add_zero] using h1
+      simpa only [bobOuterObsOf, Nat.zero_mul, Nat.add_zero] using
+        congrArg BobOuterObs.startMem hobs
     | succ k ih =>
       let j : Fin F := ⟨k, lt_of_lt_of_le (Nat.lt_succ_self k) (hk.trans i.isLt.le)⟩
-      have hle_j : t_st + k * m ≤ t_st + (k + 1) * m := by nlinarith
-      rw [memAt_eq_runInterval_elemSlice D_det n stride _ hle_j,
-        memAt_eq_runInterval_elemSlice D_det n stride _ hle_j, ih (Nat.le_of_succ_le hk)]
-      have hsp : t_st + (k + 1) * m = t_st + j.val * m + m := by dsimp [j]; ring
-      have hc₁ : (s₁.insertedSet (t_st + j.val * m) m (seg_stop_le T ht_stop j)).card = m :=
-        (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans (by simp)
-      have hc₂ : (s₂.insertedSet (t_st + j.val * m) m (seg_stop_le T ht_stop j)).card = m :=
-        (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans (by simp)
-      have hset_j : s₁.insertedSet (t_st + j.val * m) m (seg_stop_le T ht_stop j) =
-          s₂.insertedSet (t_st + j.val * m) m (seg_stop_le T ht_stop j) :=
+      have hsp : t_st + (k + 1) * m = t_st + j.val * m + m := by
+        dsimp [j]
+        ring
+      rw [hsp, memAt_eq_runInterval_elemSlice D_det n stride _ (Nat.le_add_right _ m),
+        memAt_eq_runInterval_elemSlice D_det n stride _ (Nat.le_add_right _ m),
+        ih (Nat.le_of_succ_le hk),
+        s₁.elemSlice_modeOps_eq_trueCandidate withQueries (seg_stop_le T ht_stop j),
+        s₂.elemSlice_modeOps_eq_trueCandidate withQueries (seg_stop_le T ht_stop j)]
+      refine congrArg (fun ops => (D_det.runInterval _ _ ops).2) ?_
+      have hj_eq : s₁.insertedSet (T.nodeStart (ℓ + 1) b + j.val * T.blockSize ℓ) (T.blockSize ℓ)
+            (seg_stop_le T ht_stop j) =
+          s₂.insertedSet (T.nodeStart (ℓ + 1) b + j.val * T.blockSize ℓ) (T.blockSize ℓ)
+            (seg_stop_le T ht_stop j) :=
         hprev j (lt_of_lt_of_le (Nat.lt_succ_self k) hk)
-      have hslice : elemSlice n stride (s₁.modeOps withQueries)
-            (t_st + j.val * m) (t_st + j.val * m + m) =
-          elemSlice n stride (s₂.modeOps withQueries)
-            (t_st + j.val * m) (t_st + j.val * m + m) := by
-        rw [← s₁.modeCandidateOps_insertedSet_eq_elemSlice withQueries _ _ _ hc₁,
-          ← s₂.modeCandidateOps_insertedSet_eq_elemSlice withQueries _ _ _ hc₂]
-        have hcand := modeCandidateOps_eq_of_bobOuterObs_eq withQueries T D_det ℓ b ht_stop hobs j
-          (s₂.insertedSet (t_st + j.val * m) m (seg_stop_le T ht_stop j)) hc₂
-        convert hcand using 2
-      change (D_det.runInterval _ _
-          (elemSlice n stride (s₁.modeOps withQueries) (t_st + j.val * m) (t_st + (k + 1) * m))).2 =
-        (D_det.runInterval _ _
-          (elemSlice n stride (s₂.modeOps withQueries) (t_st + j.val * m) (t_st + (k + 1) * m))).2
-      rw [hsp, hslice]
+      simp only [hj_eq]
+      exact modeCandidateOps_eq_of_bobOuterObs_eq withQueries T D_det ℓ b ht_stop hobs j _ _
+  have hfm : i.val * m + (F - i.val) * m = F * m := by
+    rw [← Nat.add_mul, Nat.add_sub_of_le i.isLt.le]
   have hrest_eq (s : HardKeyValSeed U V n) :
       s.insertedSet (t_st + i.val * m) ((F - i.val) * m)
         (nodeStart_add_rest_le T ht_stop i.val i.isLt.le) =
@@ -984,92 +746,69 @@ private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w
           (outerTarget t_st F m ht_end s) := by
     ext u
     simp only [Finset.mem_sdiff, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
-      true_and, outerTarget, HardKeyValSeed.insertedSet, segInsertedKeys_apply,
-      Finset.mem_image]
+      true_and, outerTarget, HardKeyValSeed.insertedSet, segInsertedKeys_apply, Finset.mem_image]
     constructor
     · rintro ⟨r, rfl⟩
-      refine ⟨⟨⟨i.val * m + r.val, by
-          have hr := r.isLt; have hi := i.isLt
-          have hfm : i.val * m + (F - i.val) * m = F * m := by
-            rw [← Nat.add_mul, Nat.add_sub_of_le hi.le]
-          omega⟩, congrArg s.keys (Fin.ext (by dsimp; ring))⟩, ?_⟩
+      refine ⟨⟨⟨i.val * m + r.val, by omega⟩, congrArg s.keys (Fin.ext (by dsimp; ring))⟩, ?_⟩
       rintro ⟨j, hj, r', heq⟩
-      have hval := congrArg Fin.val (s.keys.injective heq); dsimp at hval
-      have hj_le : (j.val + 1) * m ≤ i.val * m := Nat.mul_le_mul_right m hj
-      have := r'.isLt; nlinarith
+      have hval := congrArg Fin.val (s.keys.injective heq)
+      have hjm : j.val * m + m ≤ i.val * m :=
+        (Nat.succ_mul j.val m).symm ▸ Nat.mul_le_mul_right m hj
+      have := r'.isLt
+      dsimp at hval
+      omega
     · rintro ⟨⟨x, rfl⟩, hnot⟩
       obtain ⟨⟨j, r'⟩, hx⟩ := finProdFinEquiv.surjective x
       have hx_val : x.val = j.val * m + r'.val := by
-        rw [← hx]; simp [finProdFinEquiv]; ring
+        rw [← hx]
+        simp [finProdFinEquiv]
+        ring
       by_cases hj : j.val < i.val
-      · exfalso; exact hnot ⟨j, hj, r', congrArg s.keys (Fin.ext (by dsimp; omega))⟩
-      · have hij : i.val ≤ j.val := Nat.le_of_not_lt hj
-        have hlt : x.val - i.val * m < (F - i.val) * m := by
-          have h0 : i.val * m ≤ j.val * m := Nat.mul_le_mul_right m hij
-          have h1 : j.val * m + r'.val < (j.val + 1) * m := by have := r'.isLt; nlinarith
-          have h2 : (j.val + 1) * m ≤ F * m := Nat.mul_le_mul_right m j.isLt
-          have h3 : i.val * m + (F - i.val) * m = F * m := by
-            rw [← Nat.add_mul, Nat.add_sub_of_le i.isLt.le]
-          rw [hx_val]; omega
-        exact ⟨⟨x.val - i.val * m, hlt⟩, congrArg s.keys (Fin.ext (by
-          have : i.val * m ≤ x.val := by
-            rw [hx_val]; exact (Nat.mul_le_mul_right m hij).trans (Nat.le_add_right _ _)
-          dsimp; omega))⟩
+      · exact (hnot ⟨j, hj, r', congrArg s.keys (Fin.ext (by dsimp; omega))⟩).elim
+      · have h0 := Nat.mul_le_mul_right m (Nat.le_of_not_lt hj)
+        have h1 := x.isLt
+        exact ⟨⟨x.val - i.val * m, by omega⟩, congrArg s.keys (Fin.ext (by dsimp; omega))⟩
   have hA_eq : s₁.insertedSet t_st (F * m) ht_end = s₂.insertedSet t_st (F * m) ht_end :=
-    congrArg (fun o : BobOuterObs U V cells w F m => o.2.1) hobs
-  have hbi_eq : (Finset.univ.filter fun j : Fin F => j.val < i.val).biUnion
-        (outerTarget t_st F m ht_end s₁) =
-      (Finset.univ.filter fun j : Fin F => j.val < i.val).biUnion
-        (outerTarget t_st F m ht_end s₂) := by
-    ext u; simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact ⟨fun ⟨j, hj, hu⟩ => ⟨j, hj, hprev j hj ▸ hu⟩,
-      fun ⟨j, hj, hu⟩ => ⟨j, hj, (hprev j hj).symm ▸ hu⟩⟩
+    congrArg BobOuterObs.inserted hobs
   have hall : outerAllCandidates T ℓ b ht_stop s₁ i = outerAllCandidates T ℓ b ht_stop s₂ i := by
-    dsimp only [outerAllCandidates]; rw [hrest_eq s₁, hrest_eq s₂, hA_eq, hbi_eq]
+    dsimp only [outerAllCandidates]
+    rw [hrest_eq s₁, hrest_eq s₂, hA_eq,
+      Finset.biUnion_congr rfl fun j hj => hprev j (Finset.mem_filter.mp hj).2]
   refine ⟨hall, ?_⟩
   dsimp only [outerQualCandidates]
   rw [hall, hmem_k i.val le_rfl, hend]
-  refine Finset.filter_congr fun B _ => exists_congr fun hB => ?_
-  rw [modeCandidateOps_eq_of_bobOuterObs_eq withQueries T D_det ℓ b ht_stop hobs i B hB]
+  exact Finset.filter_congr fun B _ => exists_congr fun hB => by
+    rw [modeCandidateOps_eq_of_bobOuterObs_eq withQueries T D_det ℓ b ht_stop hobs i B hB]
 
 private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w : ℕ}
     (T : MetaTree) (D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w)
     (γ t : ℝ) (ℓ b : ℕ) (ht_stop : T.nodeStop (ℓ + 1) b ≤ n)
+    {ht_end : T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ ≤ n}
     {s₁ s₂ : HardKeyValSeed U V n}
     (hobs : bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₁ =
+        (T.blockSize ℓ) ht_end s₁ =
       bobOuterObsOf withQueries D_det (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1))
-      (T.blockSize ℓ) ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₂)
+        (T.blockSize ℓ) ht_end s₂)
     (hend : memAt D_det (s₁.modeOps withQueries)
-      (n + modeStride withQueries * T.nodeStop (ℓ + 1) b) =
+        (n + modeStride withQueries * T.nodeStop (ℓ + 1) b) =
       memAt D_det (s₂.modeOps withQueries)
-      (n + modeStride withQueries * T.nodeStop (ℓ + 1) b))
+        (n + modeStride withQueries * T.nodeStop (ℓ + 1) b))
     (hpref : outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₁ <+:
       outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₂) :
-    outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₁ =
-      outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₂ ∧
-    outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ)
-      ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₁ =
-    outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ)
-      ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop) s₂ := by
+    outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₁ =
+    outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₂ := by
   classical
   let F := T.fanout (ℓ + 1)
   let tailMsg (s : HardKeyValSeed U V n) (k : ℕ) : List Bool :=
     ((List.finRange F).drop k).flatMap (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s)
-  let tgt : HardKeyValSeed U V n → Fin F → Finset (Fin U) :=
-    outerTarget (T.nodeStart (ℓ + 1) b) F (T.blockSize ℓ)
-      ((nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop)
+  let tgt := outerTarget (U := U) (V := V) (T.nodeStart (ℓ + 1) b) F (T.blockSize ℓ) ht_end
   have hstep : ∀ k : ℕ, k ≤ F →
-      (∀ j : Fin F, j.val < k →
-        outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₁ j =
-          outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₂ j ∧
-        tgt s₁ j = tgt s₂ j) ∧
+      (∀ j : Fin F, j.val < k → tgt s₁ j = tgt s₂ j) ∧
       tailMsg s₁ k <+: tailMsg s₂ k := by
     intro k hk
     induction k with
     | zero =>
-      exact ⟨fun _ hj => absurd hj (Nat.not_lt_zero _),
-        by simpa [tailMsg, outerProtocolMsg]⟩
+      exact ⟨fun _ hj => absurd hj (Nat.not_lt_zero _), by simpa [tailMsg, outerProtocolMsg]⟩
     | succ k ih =>
       obtain ⟨hprev, htk⟩ := ih (Nat.le_of_succ_le hk)
       let i : Fin F := ⟨k, hk⟩
@@ -1077,58 +816,34 @@ private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w 
           tailMsg s k = outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i ++
             tailMsg s (k + 1) := by
         dsimp only [tailMsg]
-        rw [List.drop_eq_getElem_cons (by simp; omega), List.flatMap_cons]
-        simp [i]
+        rw [List.drop_eq_getElem_cons (by simp only [List.length_finRange]; exact hk),
+          List.flatMap_cons, List.getElem_finRange]
+        rfl
       rw [hdrop s₁, hdrop s₂] at htk
-      obtain ⟨hall_eq, hqual_eq⟩ :
-        outerAllCandidates T ℓ b ht_stop s₁ i = outerAllCandidates T ℓ b ht_stop s₂ i ∧
-          outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s₁ i =
-            outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s₂ i :=
-        outerAll_and_qual_eq_of_prev withQueries T D_det γ t ℓ b ht_stop hobs hend i
-          fun j hj => (hprev j hj).2
-      set g₁ := T.IsGoodSeg D_det n (modeStride withQueries) (s₁.modeOps withQueries) γ t ℓ b i
-      set g₂ := T.IsGoodSeg D_det n (modeStride withQueries) (s₂.modeOps withQueries) γ t ℓ b i
-      have hg_iff : g₁ ↔ g₂ := by
+      obtain ⟨hall_eq, hqual_eq⟩ := outerAll_and_qual_eq_of_prev withQueries T D_det γ t ℓ b
+        ht_stop hobs hend i hprev
+      have hg_iff :
+          T.IsGoodSeg D_det n (modeStride withQueries) (s₁.modeOps withQueries) γ t ℓ b i ↔
+          T.IsGoodSeg D_det n (modeStride withQueries) (s₂.modeOps withQueries) γ t ℓ b i := by
         obtain ⟨r, hr⟩ := htk
-        by_cases h1 : g₁ <;> by_cases h2 : g₂
-        · exact ⟨fun _ => h2, fun _ => h1⟩
-        · exfalso
-          simp only [outerRoundMsg, g₁, g₂, h1, h2, ↓reduceIte, List.cons_append] at hr
-          exact Bool.noConfusion (List.cons.inj hr).1
-        · exfalso
-          simp only [outerRoundMsg, g₁, g₂, h1, h2, ↓reduceIte, List.cons_append] at hr
-          exact Bool.noConfusion (List.cons.inj hr).1
-        · exact ⟨fun h => absurd h h1, fun h => absurd h h2⟩
-      have hlen_eq : (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₁ i).length =
-          (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₂ i).length := by
-        by_cases h1 : g₁
-        · have h2 : g₂ := hg_iff.mp h1
-          simp [outerRoundMsg, g₁, g₂, h1, h2, hqual_eq]
-        · have h2 : ¬ g₂ := fun h => h1 (hg_iff.mpr h)
-          simp [outerRoundMsg, g₁, g₂, h1, h2, hall_eq]
-      obtain ⟨hmsg_i, htk1⟩ := prefix_append_of_length_eq hlen_eq htk
+        simpa only [outerRoundMsg, List.cons_append, List.cons.injEq, decide_eq_decide] using
+          (List.cons.inj hr).1
+      have hC_eq : outerRoundCandidates withQueries T D_det γ t ℓ b ht_stop s₁ i =
+          outerRoundCandidates withQueries T D_det γ t ℓ b ht_stop s₂ i :=
+        if_congr hg_iff hqual_eq hall_eq
+      obtain ⟨hmsg_i, htk1⟩ := prefix_append_of_length_eq
+        (by simp only [outerRoundMsg, List.length_cons, length_encodeMemFinset, hC_eq]) htk
       have htgt_i : tgt s₁ i = tgt s₂ i := by
-        by_cases h1 : g₁
-        · have h2 : g₂ := hg_iff.mp h1
-          have hmem₁ := mem_outerQualCandidates_self withQueries T D_det γ t ℓ b ht_stop s₁ i h1
-          have hmem₂ := hqual_eq ▸
-            mem_outerQualCandidates_self withQueries T D_det γ t ℓ b ht_stop s₂ i h2
-          simp only [outerRoundMsg, g₁, g₂, h1, h2, ↓reduceIte, ← hqual_eq, List.cons.injEq,
-            true_and] at hmsg_i
-          exact encodeMemFinset_inj hmem₁ hmem₂ le_rfl hmsg_i
-        · have h2 : ¬ g₂ := fun h => h1 (hg_iff.mpr h)
-          have hmem₁ := mem_outerAllCandidates_self T ℓ b ht_stop s₁ i
-          have hmem₂ := hall_eq ▸ mem_outerAllCandidates_self T ℓ b ht_stop s₂ i
-          simp only [outerRoundMsg, g₁, g₂, h1, h2, ↓reduceIte, ← hall_eq, List.cons.injEq,
-            true_and] at hmsg_i
-          exact encodeMemFinset_inj hmem₁ hmem₂ le_rfl hmsg_i
+        dsimp only [tgt, outerTarget]
+        exact encodeMemFinset_inj
+          (mem_outerRoundCandidates_self withQueries T D_det γ t ℓ b ht_stop s₁ i)
+          (hC_eq.symm ▸ mem_outerRoundCandidates_self withQueries T D_det γ t ℓ b ht_stop s₂ i)
+          le_rfl (by simpa only [outerRoundMsg, ← hC_eq] using (List.cons.inj hmsg_i).2)
       refine ⟨fun j hj => ?_, htk1⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | heq
       · exact hprev j hlt
-      · have hji : j = i := Fin.ext heq
-        rw [hji]; exact ⟨hmsg_i, htgt_i⟩
-  obtain ⟨hall_j, _⟩ := hstep F le_rfl
-  refine ⟨List.flatMap_congr fun j _ => (hall_j j j.isLt).1, funext fun j => (hall_j j j.isLt).2⟩
+      · exact (Fin.ext heq : j = i) ▸ htgt_i
+  exact funext fun j => (hstep F le_rfl).1 j j.isLt
 
 open Classical in
 /-- Mode-parametric Outer Lemma ([LiLiangYuZhou2023], Section 3, Lemma 3.2, p. 12 / PDF p. 13 and
@@ -1177,8 +892,8 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
   have hF_pos_nat : 0 < F := (Nat.pow_pos (by omega : 0 < 2)).trans_le hF_lo
   have hF_20 : 2 ^ 20 ≤ F :=
     (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 20 ≤ 64)).trans hF_lo
-  have ht_end : t_st + F * m ≤ n :=
-    (nodeStart_add_fanout_mul_eq_nodeStop T ℓ b).trans_le ht_stop
+  have hnodeStop : t_st + F * m = T.nodeStop (ℓ + 1) b := (T.nodeStop_succ ℓ b).symm
+  have ht_end : t_st + F * m ≤ n := hnodeStop.trans_le ht_stop
   have hm_even : 2 ∣ m := T.even_blockSize hℓ
   have hm_ge2 : 2 ≤ m :=
     (Nat.pow_le_pow_right (by omega) hℓ).trans (T.two_pow_le_blockSize ℓ)
@@ -1199,194 +914,143 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
   let msg (s : HardKeyValSeed U V n) := outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s
   have hend_eq (s : HardKeyValSeed U V n) :
       endMem s = memAt D_det (s.modeOps withQueries) (n + stride * T.nodeStop (ℓ + 1) b) := by
-    dsimp only [endMem, t_st, F, m]; rw [nodeStart_add_fanout_mul_eq_nodeStop]
+    dsimp only [endMem]
+    rw [hnodeStop]
   -- Eq. (1), Eq. (2), and prefix-free compression -> Eq. (3)
   have heq1 := sum_logb_choose_le_conditionalEntropy_outerTarget withQueries hU hV D_det t_st F m
     ht_end
   have heq2 := conditionalEntropy_endMem_le withQueries hU hV hspace_outer hcorr t_st F m ht_end
   have hchain := PMF.conditionalEntropy_le_add_conditionalEntropy μ obs endMem tgt
   have hpf_len : PMF.conditionalEntropy (μ.map fun s => ((obs s, endMem s), tgt s)) ≤
-      ∑ s, (μ s).toReal * ((msg s).length : ℝ) := by
-    refine conditionalEntropy_map_le_expected_length_of_isPrefixFree μ
-      (fun s => (obs s, endMem s)) tgt msg (fun oc => ?_) (fun s₁ _ s₂ _ hoc hm => ?_)
-    · rintro _ ⟨s₁, ⟨_, hs₁⟩, rfl⟩ _ ⟨s₂, ⟨_, hs₂⟩, rfl⟩ hp
-      have hoc_eq := hs₁.trans hs₂.symm
-      exact (outerProtocolMsg_prefix_imp withQueries T D_det γ t ℓ b ht_stop
-        (Prod.mk.inj hoc_eq).1 ((hend_eq s₁).symm.trans ((Prod.mk.inj hoc_eq).2.trans
-          (hend_eq s₂))) hp).1
-    · exact (outerProtocolMsg_prefix_imp withQueries T D_det γ t ℓ b ht_stop
-        (Prod.mk.inj hoc).1 ((hend_eq s₁).symm.trans ((Prod.mk.inj hoc).2.trans (hend_eq s₂)))
-        (show msg s₁ <+: msg s₂ by rw [hm])).2
+      ∑ s, (μ s).toReal * ((msg s).length : ℝ) :=
+    conditionalEntropy_map_le_expected_length_of_prefix_imp μ (fun s => (obs s, endMem s)) tgt msg
+      fun s₁ _ s₂ _ hoc hp => outerProtocolMsg_prefix_imp withQueries T D_det γ t ℓ b ht_stop
+        (Prod.mk.inj hoc).1 ((hend_eq s₁).symm.trans ((Prod.mk.inj hoc).2.trans (hend_eq s₂))) hp
   have heq3 : (∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m)) - R_outer ≤
-      ∑ s, (μ s).toReal * ((msg s).length : ℝ) := by linarith
+      ∑ s, (μ s).toReal * ((msg s).length : ℝ) := by linarith only [heq1, heq2, hchain, hpf_len]
   -- Upper bound E[|msg|] via Eq. (4) + Claims 4.1, 4.2, and 4.6
   set halfSet := Finset.univ.filter fun i : Fin F => i.val < F / 2
+  set gap : ℝ := (1 / 4) * (m : ℝ) * Real.logb 2 F
   let goodXY (s : HardKeyValSeed U V n) (i : Fin F) : Prop :=
     T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i ∧
       outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
         outerNbrCandidates T ℓ b ht_stop s i
+  let halfSum (f : HardKeyValSeed U V n → Fin F → ℝ) : ℝ :=
+    ∑ i ∈ halfSet, ∑ s, (μ s).toReal * f s i
+  let indGood (s : HardKeyValSeed U V n) (i : Fin F) : ℝ :=
+    if T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i then 1 else 0
+  let indBad (s : HardKeyValSeed U V n) (i : Fin F) : ℝ :=
+    if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
+          outerNbrCandidates T ℓ b ht_stop s i) ∧
+        T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i
+      then 1 else 0
+  let indGoodXY (s : HardKeyValSeed U V n) (i : Fin F) : ℝ := if goodXY s i then 1 else 0
   have hrest_card (s : HardKeyValSeed U V n) (i : Fin F) :
       (s.insertedSet (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
         ((T.fanout (ℓ + 1) - i.val) * T.blockSize ℓ)
-        (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)).card = (F - i.val) * m := by
-    dsimp only [HardKeyValSeed.insertedSet]
-    exact (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans
-      (by simp [F, m])
+        (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)).card = (F - i.val) * m :=
+    (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans
+      (Finset.card_fin ((F - i.val) * m))
   have hFA_card (s : HardKeyValSeed U V n) (i : Fin F) :
       (outerAllCandidates T ℓ b ht_stop s i).card = ((F - i.val) * m).choose m := by
     dsimp only [outerAllCandidates]
     rw [Finset.card_powersetCard, hrest_card]
   have hround_le (s : HardKeyValSeed U V n) (i : Fin F) :
       ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) ≤
-        2 + Real.logb 2 (((F - i.val) * m).choose m) -
-          (if i ∈ halfSet ∧ goodXY s i then (1 / 4) * (m : ℝ) * Real.logb 2 F else 0) := by
-    have hFA_pos : 1 ≤ (outerAllCandidates T ℓ b ht_stop s i).card :=
-      Finset.card_pos.mpr ⟨_, mem_outerAllCandidates_self T ℓ b ht_stop s i⟩
-    by_cases hgood : T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i
-    · have hFQ_pos : 1 ≤ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card :=
-        Finset.card_pos.mpr ⟨_, mem_outerQualCandidates_self withQueries T D_det γ t ℓ b ht_stop
-          s i hgood⟩
-      have hlen_g : (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length =
-          1 + Nat.clog 2 (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card := by
-        dsimp only [outerRoundMsg]
-        rw [ite_eq_left hgood, List.length_cons, length_encodeMemFinset, Nat.add_comm]
-      have hclog_Q := (clog_two_lt_logb_add_one hFQ_pos).le
-      by_cases hhi : i ∈ halfSet ∧
-          outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-            outerNbrCandidates T ℓ b ht_stop s i
-      · have hxy : i ∈ halfSet ∧ goodXY s i := ⟨hhi.1, hgood, hhi.2⟩
-        have hQ_le_N : (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card ≤
-            (outerNbrCandidates T ℓ b ht_stop s i).card := Finset.card_le_card hhi.2
-        have hlog_QN : Real.logb 2
-            (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card ≤
-            Real.logb 2 (outerNbrCandidates T ℓ b ht_stop s i).card :=
-          Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hFQ_pos)
-            (by exact_mod_cast hQ_le_N)
-        have hmA := Finset.mem_powersetCard.mp (mem_outerAllCandidates_self T ℓ b ht_stop s i)
-        have hi_lt : i.val < F / 2 := (Finset.mem_filter.mp hhi.1).2
-        have hFh_le : F / 2 ≤ F - i.val := by obtain ⟨q, hq⟩ := hF_even; omega
-        have hgap := quarter_mul_logb_le_logb_powersetCard_sub_nbr hm_even hm_ge2 hF_even
-          hF_20 hmA.1 hmA.2
-          (by rw [hrest_card]; exact Nat.mul_le_mul_right m hFh_le)
-          (by rw [hrest_card]; exact Nat.mul_le_mul_right m (Nat.sub_le F i.val))
-        change (1 / 4 : ℝ) * (m : ℝ) * Real.logb 2 F ≤
-          Real.logb 2 (outerAllCandidates T ℓ b ht_stop s i).card -
-            Real.logb 2 (outerNbrCandidates T ℓ b ht_stop s i).card at hgap
-        rw [hFA_card s i] at hgap
-        rw [hlen_g, ite_eq_left hxy]; push_cast; linarith
-      · have hnxy : ¬ (i ∈ halfSet ∧ goodXY s i) := fun h => hhi ⟨h.1, h.2.2⟩
-        have hQ_le_A : (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card ≤
-            (outerAllCandidates T ℓ b ht_stop s i).card :=
-          Finset.card_le_card (Finset.filter_subset _ _)
-        have hlog_QA : Real.logb 2
-            (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i).card ≤
-            Real.logb 2 (((F - i.val) * m).choose m) := by
-          rw [← hFA_card s i]
-          exact Real.logb_le_logb_of_le (by norm_num) (by exact_mod_cast hFQ_pos)
-            (by exact_mod_cast hQ_le_A)
-        rw [hlen_g, ite_eq_right hnxy]; push_cast; linarith
-    · have hnxy : ¬ (i ∈ halfSet ∧ goodXY s i) := fun h => hgood h.2.1
-      have hlen_b : (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length =
-          1 + Nat.clog 2 (outerAllCandidates T ℓ b ht_stop s i).card := by
-        dsimp only [outerRoundMsg]
-        rw [ite_eq_right hgood, List.length_cons, length_encodeMemFinset, Nat.add_comm]
-      have hclog_A := (clog_two_lt_logb_add_one hFA_pos).le
-      rw [hFA_card s i] at hlen_b hclog_A
-      rw [hlen_b, ite_eq_right hnxy]; push_cast; linarith
-  have hmsg_len (s : HardKeyValSeed U V n) :
-      ((msg s).length : ℝ) =
-        ∑ i : Fin F, ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) := by
-    dsimp only [msg, outerProtocolMsg]
-    rw [List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum]
-  set gap : ℝ := (1 / 4) * (m : ℝ) * Real.logb 2 F
-  have hF_pos : (0 : ℝ) < (F : ℝ) := Nat.cast_pos.mpr hF_pos_nat
+        (2 + Real.logb 2 (((F - i.val) * m).choose m)) +
+          (-gap) * (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0) := by
+    let C := outerRoundCandidates withQueries T D_det γ t ℓ b ht_stop s i
+    have hC_pos : 1 ≤ C.card :=
+      Finset.card_pos.mpr ⟨_, mem_outerRoundCandidates_self withQueries T D_det γ t ℓ b ht_stop s i⟩
+    have hlen : ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) =
+        (Nat.clog 2 C.card : ℝ) + 1 := by
+      simp only [outerRoundMsg, List.length_cons, length_encodeMemFinset, Nat.cast_add,
+        Nat.cast_one, C]
+    by_cases hhi : i ∈ halfSet ∧ goodXY s i
+    · have hclog := clog_two_lt_logb_add_one_of_le hC_pos
+        (b := (outerNbrCandidates T ℓ b ht_stop s i).card)
+        (Nat.cast_le.mpr (Finset.card_le_card
+          (by rw [show C = _ from ite_eq_left hhi.2.1]; exact hhi.2.2)))
+      have hmA := Finset.mem_powersetCard.mp (mem_outerAllCandidates_self T ℓ b ht_stop s i)
+      have hi_lt : i.val < F / 2 := (Finset.mem_filter.mp hhi.1).2
+      have hgap := quarter_mul_logb_le_logb_powersetCard_sub_nbr hm_even hm_ge2 hF_even hF_20
+        hmA.1 hmA.2
+        (by rw [hrest_card]; exact Nat.mul_le_mul_right m (by obtain ⟨q, hq⟩ := hF_even; omega))
+        (by rw [hrest_card]; exact Nat.mul_le_mul_right m (Nat.sub_le F i.val))
+      change gap ≤ Real.logb 2 (outerAllCandidates T ℓ b ht_stop s i).card -
+        Real.logb 2 (outerNbrCandidates T ℓ b ht_stop s i).card at hgap
+      rw [hFA_card s i] at hgap
+      rw [hlen, ite_eq_left hhi]
+      linarith only [hclog, hgap]
+    · have hC_sub : C ⊆ outerAllCandidates T ℓ b ht_stop s i := by
+        dsimp only [C, outerRoundCandidates]
+        split_ifs
+        exacts [Finset.filter_subset _ _, subset_rfl]
+      have hclog := clog_two_lt_logb_add_one_of_le hC_pos (b := (((F - i.val) * m).choose m : ℝ))
+        (by rw [← hFA_card s i]; exact_mod_cast Finset.card_le_card hC_sub)
+      rw [hlen, ite_eq_right hhi]
+      linarith only [hclog]
   have hlogF_ge : (64 : ℝ) ≤ Real.logb 2 F := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num : (1 : ℝ) < 2) hF_pos,
-      show (64 : ℝ) = ((64 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
-    simpa only [Nat.cast_pow, Nat.cast_ofNat] using (Nat.cast_le (α := ℝ)).mpr hF_lo
-  have hgap_pos : 0 < gap := by
-    have : (0 : ℝ) < (m : ℝ) := by exact_mod_cast (show 0 < m by omega)
-    dsimp only [gap]; nlinarith
+    rw [Real.le_logb_iff_rpow_le one_lt_two (Nat.cast_pos.mpr hF_pos_nat),
+      show (2 : ℝ) ^ (64 : ℝ) = ((2 ^ 64 : ℕ) : ℝ) by norm_num]
+    exact_mod_cast hF_lo
+  have hsum_half : (∑ i : Fin F, ∑ s, (μ s).toReal *
+        (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) = halfSum indGoodXY := by
+    rw [← Finset.sum_subset (Finset.subset_univ halfSet) fun i _ hi => by
+      simp only [hi, false_and, ↓reduceIte, mul_zero, Finset.sum_const_zero]]
+    refine Finset.sum_congr rfl fun i hi => Finset.sum_congr rfl fun s _ => ?_
+    dsimp only [indGoodXY]
+    by_cases h : goodXY s i <;> simp [hi, h]
   have hexp_msg_le : (∑ s, (μ s).toReal * ((msg s).length : ℝ)) ≤
       2 * (F : ℝ) + (∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m)) -
-        (∑ i ∈ halfSet, ∑ s, (μ s).toReal * (if goodXY s i then (1 : ℝ) else 0)) * gap := by
-    have hsum_s : (∑ s, (μ s).toReal * ((msg s).length : ℝ)) ≤
-        ∑ i : Fin F, ∑ s, (μ s).toReal *
-          (2 + Real.logb 2 (((F - i.val) * m).choose m) -
-            (if i ∈ halfSet ∧ goodXY s i then gap else 0)) := by
-      simp_rw [hmsg_len, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun s _ =>
-        mul_le_mul_of_nonneg_left (hround_le s i) ENNReal.toReal_nonneg
-    have hrhs_eq : (∑ i : Fin F, ∑ s, (μ s).toReal *
-          (2 + Real.logb 2 (((F - i.val) * m).choose m) -
-            (if i ∈ halfSet ∧ goodXY s i then gap else 0))) =
-        2 * (F : ℝ) + (∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m)) -
-          (∑ i ∈ halfSet, ∑ s, (μ s).toReal * (if goodXY s i then (1 : ℝ) else 0)) * gap := by
-      have h1 (i : Fin F) : (∑ s, (μ s).toReal *
-            (2 + Real.logb 2 (((F - i.val) * m).choose m) -
-              (if i ∈ halfSet ∧ goodXY s i then gap else 0))) =
-          (2 + Real.logb 2 (((F - i.val) * m).choose m)) -
-            (if i ∈ halfSet then
-              (∑ s, (μ s).toReal * (if goodXY s i then (1 : ℝ) else 0)) * gap else 0) := by
-        rw [Finset.sum_congr rfl fun s _ => mul_sub _ _ _, Finset.sum_sub_distrib,
-          ← Finset.sum_mul, PMF.sum_toReal μ, one_mul]
-        congr 1
-        by_cases hi : i ∈ halfSet
-        · simp only [hi, true_and, ↓reduceIte, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun s _ => ?_
-          split_ifs <;> ring
-        · simp [hi]
-      simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_const,
-        Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_comm (F : ℝ) 2]
-      rw [Finset.sum_ite_mem, Finset.univ_inter, ← Finset.sum_mul]
-    exact hsum_s.trans_eq hrhs_eq
-  -- Bound ∑_{i ∈ halfSet} E[goodXY] ≥ (3 / 16) * F
-  have hclaim41 := T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ
-    (HardKeyValSeed.modeOps withQueries) hγ ht ℓ b hcost_lt.le hprobe_lt.le
+        halfSum indGoodXY * gap := by
+    calc (∑ s, (μ s).toReal * ((msg s).length : ℝ))
+        = ∑ i : Fin F, ∑ s, (μ s).toReal *
+            ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) := by
+          sum_ring [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum]
+      _ ≤ ∑ i : Fin F, ((2 + Real.logb 2 (((F - i.val) * m).choose m)) +
+            (-gap) * ∑ s, (μ s).toReal * (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) :=
+          Finset.sum_le_sum fun i _ => PMF.sum_le_affine μ (fun s => hround_le s i)
+      _ = _ := by
+          rw [← hsum_half]
+          sum_ring [Fintype.card_fin]
+  -- Bound halfSum indGoodXY ≥ (3 / 16) * F
+  have hclaim41 : (F : ℝ) / 4 ≤ halfSum indGood :=
+    T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ
+      (HardKeyValSeed.modeOps withQueries) hγ ht ℓ b hcost_lt.le hprobe_lt.le
   have hhalf_card : (halfSet.card : ℝ) ≤ (F : ℝ) / 2 := by
-    have hc : halfSet.card = F / 2 := Fin.card_filter_val_lt.trans (by omega)
-    obtain ⟨q, hq⟩ := hF_even
-    rw [hc, hq, Nat.mul_div_cancel_left q (by omega)]; push_cast; linarith
-  have hclaim42_sum : (∑ i ∈ halfSet, ∑ s, (μ s).toReal *
-      (if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-            outerNbrCandidates T ℓ b ht_stop s i) ∧
-          T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i
-        then (1 : ℝ) else 0)) ≤ (F : ℝ) / 16 := by
-    calc _ ≤ ∑ _i ∈ halfSet, (1 / 8 : ℝ) := Finset.sum_le_sum fun i hi =>
-          prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth withQueries hU hU2 hV T D_det ℓ b
-            ht_stop hF_lo hF_hi i (hinner i (Finset.mem_filter.mp hi).2)
-      _ = (halfSet.card : ℝ) * (1 / 8) := by rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (F : ℝ) / 16 := by linarith
-  have hgoodXY_ge : (3 / 16 : ℝ) * (F : ℝ) ≤
-      ∑ i ∈ halfSet, ∑ s, (μ s).toReal * (if goodXY s i then (1 : ℝ) else 0) := by
-    have hpt_id (i : Fin F) (s : HardKeyValSeed U V n) :
-        (if T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i then (1 : ℝ) else 0) -
-          (if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-                outerNbrCandidates T ℓ b ht_stop s i) ∧
-              T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i
-            then (1 : ℝ) else 0) =
-        (if goodXY s i then (1 : ℝ) else 0) := by
-      dsimp only [goodXY]
+    rw [le_div_iff₀ two_pos,
+      Fin.card_filter_val_lt.trans (Nat.min_eq_right (Nat.div_le_self F 2))]
+    exact_mod_cast Nat.div_mul_le_self F 2
+  have hclaim42_sum : halfSum indBad ≤ (F : ℝ) / 16 :=
+    (Finset.sum_le_sum fun i hi =>
+      prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth withQueries hU hU2 hV T D_det ℓ b
+        ht_stop hF_lo hF_hi i (hinner i (Finset.mem_filter.mp hi).2)).trans
+      (by rw [Finset.sum_const, nsmul_eq_mul]; linarith only [hhalf_card])
+  have hgoodXY_ge : (3 / 16 : ℝ) * (F : ℝ) ≤ halfSum indGoodXY := by
+    have hdiff : halfSum indGoodXY = halfSum indGood - halfSum indBad := by
+      dsimp only [halfSum]
+      simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
+      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun s _ => congrArg _ ?_
+      dsimp only [indGoodXY, indGood, indBad, goodXY]
       by_cases h1 : T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i <;>
         by_cases h2 : outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
           outerNbrCandidates T ℓ b ht_stop s i <;> simp [h1, h2]
-    have hdiff : (∑ i ∈ halfSet, ∑ s, (μ s).toReal * (if goodXY s i then (1 : ℝ) else 0)) =
-        (∑ i ∈ halfSet, ∑ s, (μ s).toReal *
-          (if T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i then (1 : ℝ) else 0)) -
-        (∑ i ∈ halfSet, ∑ s, (μ s).toReal *
-          (if ¬ (outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-                outerNbrCandidates T ℓ b ht_stop s i) ∧
-              T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i
-            then (1 : ℝ) else 0)) := by
-      simp_rw [← Finset.sum_sub_distrib, ← mul_sub, hpt_id]
-    linarith
+    linarith only [hdiff, hclaim41, hclaim42_sum]
   have hblock : (T.blockSize (ℓ + 1) : ℝ) = (m : ℝ) * (F : ℝ) := by simp [m, F]
-  have hm_real : (2 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm_ge2
-  have hslack : 2 * (F : ℝ) ≤ (1 / 64) * ((m : ℝ) * (F : ℝ)) * Real.logb 2 F := by nlinarith
-  have hprod_ge := mul_le_mul_of_nonneg_right hgoodXY_ge hgap_pos.le
-  dsimp only [gap] at hprod_ge hexp_msg_le
-  nlinarith
+  have hF_pos : (0 : ℝ) < (F : ℝ) := Nat.cast_pos.mpr hF_pos_nat
+  have h2F : 2 * (F : ℝ) ≤ (1 / 64) * ((m : ℝ) * (F : ℝ) * Real.logb 2 F) := by
+    have hm_real : (2 : ℝ) ≤ (m : ℝ) := mod_cast hm_ge2
+    have h128 : (128 : ℝ) ≤ (m : ℝ) * Real.logb 2 F := by nlinarith only [hm_real, hlogF_ge]
+    nlinarith only [h128, hF_pos]
+  have hprod_ge : (3 / 64 : ℝ) * ((m : ℝ) * (F : ℝ) * Real.logb 2 F) ≤
+      halfSum indGoodXY * gap := by
+    have h := mul_le_mul_of_nonneg_right hgoodXY_ge
+      (show (0 : ℝ) ≤ gap by dsimp only [gap]; positivity)
+    dsimp only [gap] at h ⊢
+    linarith only [h]
+  rw [hblock] at hR_outer
+  linarith only [heq3, hexp_msg_le, hR_outer, h2F, hprod_ge, hF_pos]
 
 /-- **Lemma 3.2 (`OuterLemma`)** on `insertQueryDeleteDist` ([LiLiangYuZhou2023], Section 3,
 Lemma 3.2, p. 12 / PDF p. 13 and Section 4, pp. 13–20 / PDF pp. 14–21, with independent
@@ -1429,20 +1093,14 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
       (by simpa only [modeHorizon, modeStride, ↓reduceIte,
         show n + 3 * n = 4 * n by ring] using hcorr)
       hγ ht hℓ ht_stop hF_lo hF_hi hR_outer fun i hi => by
-        have hFh : 2 ≤ T.fanout (ℓ + 1) - i.val := by
-          have h4 : 2 ^ 2 ≤ T.fanout (ℓ + 1) :=
-            (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 2 ≤ 64)).trans hF_lo
-          omega
         have hrest_ge : 2 * T.blockSize ℓ ≤ (T.fanout (ℓ + 1) - i.val) * T.blockSize ℓ :=
-          Nat.mul_le_mul_right _ hFh
+          Nat.mul_le_mul_right _ (by
+            have h4 : 4 ≤ T.fanout (ℓ + 1) := le_trans (by decide : 4 ≤ 2 ^ 64) hF_lo
+            clear hF_lo
+            omega)
         classical
         dsimp only
-        have hfilt (t₀ m : ℕ) (h : t₀ + m ≤ n) (s : HardKeyValSeed U V n)
-            (P : Finset (Finset (Fin U))) :
-            P.filter (IsModeSeedConsistent true D_det t₀ m h γ t s) =
-              P.filter (IsSeedConsistent D_det t₀ m h γ t s) :=
-          Finset.filter_congr fun B _ => isModeSeedConsistent_true_iff D_det _ _ _ γ t s B
-        simp_rw [hfilt]
+        simp_rw [Finset.filter_congr fun B _ => isModeSeedConsistent_true_iff D_det _ _ _ γ t _ B]
         exact expected_card_cappedConsistent_segmentRest_lt_half_le hU hV hm_n hγ hm_lo
           hspace_inner hbudget_inner hcorr hm_ge2 hrest_ge
           (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)

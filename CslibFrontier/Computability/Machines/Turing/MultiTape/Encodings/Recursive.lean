@@ -16,8 +16,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Splitting flat recursive constructor streams
@@ -246,14 +247,8 @@ open ComputableInPolyTime
 private theorem scanStep_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary) :
     ComputableInPolyTime (fun p : ScanState × τ => scanStep arity p.1 p.2)
-      (encPair encScanState encToken) encScanState := by
-  have hs := fst encScanState encToken
-  have hp := encScanState_pending_polyTime hs
-  have hc := encScanState_consumed_polyTime hs
-  exact ite_decide (unary_decide_eq hp (const 0)) hs
-    (encScanState_mk_polyTime
-      (unary_add' (unary_sub' hp (const 1)) (harity.comp (snd encScanState encToken)))
-      (unary_succ.comp hc))
+      (encProd encScanState encToken) encScanState := by
+  polytime [scanStep]
 
 /-- Scanning typed constructor tokens is natively polynomial-time. Its two unary counters have
 linear encoded size when arities have a fixed bound. No token decoder is assumed. -/
@@ -264,14 +259,13 @@ private theorem scan_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
       (encList encToken) encScanState := by
   apply ComputableInPolyTime.foldl' ComputableInPolyTime.id'
     (ComputableInPolyTime.const ⟨1, 0⟩) (scanStep_polyTime harity)
-    (B := fun tokens => (2 * maximum + 1) * (encList encToken tokens).length + 3)
-    (((PolyBounded.const (2 * maximum + 1)).mul PolyBounded.self).add (.const 3))
+    (B := fun tokens => (2 * maximum + 1) * (encList encToken tokens).length + 3) (by growth_poly)
   intro tokens i _
   obtain ⟨hp, hc⟩ := scan_bounds arity hmax (tokens.take i) ⟨1, 0⟩
   have hi := (List.length_take_le' i tokens).trans
     (SizedListEncoding.length_le (encA := encToken) (encL := encList encToken) tokens)
   have hm := Nat.mul_le_mul_left maximum hi
-  simp only [encScanState_apply, encScanStateFields, length_encPair,
+  simp only [encScanState_apply, encScanStateFields, length_encProd,
     encUnary_apply, List.length_replicate] at hp hc ⊢
   rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc]
   omega
@@ -283,11 +277,11 @@ theorem splitTree_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary)
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (splitTree arity) (encList encToken)
-      (encOption (encPair (encList encToken) (encList encToken))) := by
+      (encSilentOption (encProd (encList encToken) (encList encToken))) := by
   have hs := scan_polyTime harity hmax
   have hp := encScanState_pending_polyTime hs
   have hc := encScanState_consumed_polyTime hs
-  have hout := (optionSome (encPair (encList encToken) (encList encToken))).comp
+  have hout := (optionSome (encProd (encList encToken) (encList encToken))).comp
     ((listTakeWithInput id' hc).prod (listDropWithInput id' hc))
   apply (ite_decide (unary_decide_eq hp (const 0)) hout (const none)).of_enc_eq
   intro tokens
@@ -301,12 +295,7 @@ theorem isTree_polyTime {encToken : τ ↪ List Bool} {arity : τ → ℕ}
     (harity : ComputableInPolyTime arity encToken encUnary)
     {maximum : ℕ} (hmax : ∀ token, arity token ≤ maximum) :
     ComputableInPolyTime (isTree arity) (encList encToken) encBool := by
-  have hrest : ComputableInPolyTime (fun p : List τ × (List τ × List τ) => p.2.2)
-      (encPair (encList encToken) (encPair (encList encToken) (encList encToken)))
-      (encList encToken) :=
-    (snd (encList encToken) (encList encToken)).comp
-      (snd (encList encToken) (encPair (encList encToken) (encList encToken)))
-  exact optionElimWithInput (splitTree_polyTime harity hmax) (const false)
-    ((listIsEmpty (encA := encToken) (encL := encList encToken)).comp hrest)
+  have _ := splitTree_polyTime harity hmax
+  polytime [isTree]
 
 end Turing.MultiTapeTM.RecursiveEncoding

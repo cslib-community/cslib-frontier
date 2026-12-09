@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Retained dimensions for bounded same-input walks
@@ -54,10 +55,8 @@ theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List
     (encState encContext encCallee s).length =
       2 * (encContext s.context).length + 2 * (encNat s.size).length +
         (BoundedWalk.encState encCallee s.walk).length + 2 := by
-  change (delimit (encContext s.context) ++
-    (delimit (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)).length = _
-  simp only [List.length_append, length_delimit]
-  omega
+  enc_len [show encState encContext encCallee s = delimit (encContext s.context) ++
+    (delimit (encNat s.size) ++ BoundedWalk.encState encCallee s.walk) from rfl]
 
 /-- Frame the retained context and vertex count around a supplied encoded walk state. -/
 theorem state_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
@@ -227,7 +226,7 @@ private theorem walkWord_inSpace (encContext : κ ↪ List Bool) (encCallee : τ
 /-- Framed runtime state and optional read reply, followed by the selector bit. -/
 abbrev encStep (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
     (State κ τ × Option Bool × Bool) ↪ List Bool :=
-  encProd (encState encContext encCallee) (encProd (encOption encBool) encBool)
+  encProd (encState encContext encCallee) (encProd (encSilentOption encBool) encBool)
 
 /-- A single runtime transition uses space linear in the encoded state, reply, and selector.
 It retains the context and dimension and dispatches the existing bounded-walk update. -/
@@ -244,8 +243,8 @@ theorem next_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
       (encStep encContext encCallee) (encState encContext encCallee)
       (fun p => (encStep encContext encCallee p).length) := by
   let hs := stateFields_budget (fst (encState encContext encCallee)
-    (encProd (encOption encBool) encBool))
-  let hinput := snd (encState encContext encCallee) (encProd (encOption encBool) encBool)
+    (encProd (encSilentOption encBool) encBool))
+  let hinput := snd (encState encContext encCallee) (encProd (encSilentOption encBool) encBool)
   refine (state_budget (positive := fun p => p.1.positive) encContext encCallee (fst' hs)
     (fst' (snd' hs)) (BoundedWalk.advance_budget (state := fun p => p.1.walk) clock hstart hnext
       hhalted hverdict (fst' hs) (fst' (snd' hs)) (fun p => p.1.positive) (snd' (snd' hs))
@@ -272,7 +271,7 @@ theorem halted_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
 /-- Decode the optional unused fuel from a runtime state in linear space. -/
 theorem remainingFuel_inSpace (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
     ComputableInSpace (remainingFuel (κ := κ) (τ := τ))
-      (encState encContext encCallee) (encOption encNat)
+      (encState encContext encCallee) (encSilentOption encNat)
       (fun s => (encState encContext encCallee s).length) :=
   BoundedWalk.remainingFuel_budget (state := State.walk) (walkWord_inSpace encContext encCallee)
 

@@ -132,7 +132,7 @@ private theorem equality_run (u v : List Bool) {B : ℕ}
 
 private theorem equality_logspace :
     ComputableInLogSpace (fun p : List Bool × List Bool => decide (p.1 = p.2))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   apply equalityProgram.computableInLogSpace_of_reaches 1
   intro p
   apply equality_run p.1 p.2

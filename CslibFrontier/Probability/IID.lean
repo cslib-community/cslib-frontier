@@ -52,6 +52,7 @@ bounds.
   and marginals of `piFin`.
 * `Cslib.Probability.PMF.piFin_bind`, `Cslib.Probability.PMF.piFin_pair`: coordinatewise kernels
   and pairing of `piFin`.
+* `Cslib.Probability.PMF.piFin_eq_pi`: on finite types, `piFin` coincides with `PMF.pi`.
 * `Cslib.Probability.PMF.iid_map`, `Cslib.Probability.PMF.iid_bind_update`,
   `Cslib.Probability.PMF.iid_eq_pi`, `Cslib.Probability.PMF.iid_uniformOfFintype`: images,
   coordinate resampling, finite products, and uniform tuples.
@@ -79,11 +80,12 @@ noncomputable def iid (μ : PMF α) : (k : ℕ) → PMF (Fin k → α)
       let a ← μ
       (iid μ k).map (Fin.cons a)
 
-/-- Independent draws from a `Fin k`-indexed family of distributions, as a tuple: draw the first
-coordinate, then the others. -/
-noncomputable def piFin : {k : ℕ} → (Fin k → PMF α) → PMF (Fin k → α)
-  | 0, _ => PMF.pure Fin.elim0
-  | _ + 1, p => (p 0).bind fun a => (piFin fun j => p j.succ).map (Fin.cons a)
+/-- Independent draws from a `Fin k`-indexed family of distributions, as a dependent tuple:
+draw the first coordinate, then the others. -/
+noncomputable def piFin : {k : ℕ} → {α : Fin k → Type*} →
+    ((i : Fin k) → PMF (α i)) → PMF ((i : Fin k) → α i)
+  | 0, _, _ => PMF.pure (fun i => i.elim0)
+  | _ + 1, _, p => (p 0).bind fun a => (piFin fun j => p j.succ).map (Fin.cons a)
 
 /-- Independent draws from a constant family are `iid`. -/
 theorem piFin_const (μ : PMF α) : ∀ k : ℕ, piFin (fun _ : Fin k => μ) = iid μ k
@@ -140,9 +142,10 @@ theorem piFin_map :
 
 /-- Each coordinate of independent draws from a family is distributed as its own law. -/
 theorem piFin_map_eval :
-    ∀ {k : ℕ} (p : Fin k → PMF α) (j : Fin k), (piFin p).map (fun v => v j) = p j
-  | 0, _, j => j.elim0
-  | k + 1, p, j => by
+    ∀ {k : ℕ} {α : Fin k → Type*} (p : ∀ i, PMF (α i)) (j : Fin k),
+      (piFin p).map (fun v => v j) = p j
+  | 0, _, _, j => j.elim0
+  | k + 1, _, p, j => by
     refine Fin.cases ?_ (fun j' => ?_) j
     · simp only [piFin, PMF.map_bind, PMF.map_comp, Function.comp_def, Fin.cons_zero]
       change (p 0).bind (fun a => (piFin fun j => p j.succ).map (Function.const _ a)) = p 0
@@ -246,6 +249,12 @@ theorem iid_bind_update (μ : PMF α) {k : ℕ} (j : Fin k) :
   simp_rw [hterm]
   rw [tsum_prod', tsum_eq_single w (fun v hv => by simp [hv])]
   simp only [↓reduceIte, ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one, iid_apply]
+
+/-- On a finite type, independent draws from a family `μ` form the product distribution
+`pi μ`. -/
+theorem piFin_eq_pi [Finite α] {k : ℕ} (μ : Fin k → PMF α) : piFin μ = pi μ := by
+  ext x
+  simp [piFin_apply, pi_apply]
 
 /-- On a finite type, independent draws form the product distribution `pi`. -/
 theorem iid_eq_pi [Finite α] (μ : PMF α) (k : ℕ) : iid μ k = pi (fun _ : Fin k => μ) := by

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -38,7 +38,7 @@ namespace Turing.MultiTapeCTM
 
 namespace CountingChoice
 
-open MultiTapeNTM.ChoiceTable Cslib
+open Cslib
 
 variable {k : ℕ} {State : Type}
 
@@ -47,7 +47,7 @@ structure ScanState (width : ℕ) (State : Type) where
   /-- The original control, with `none` denoting canonical terminal padding. -/
   original : Option State
   /-- Empty, accepting, or other original output. -/
-  track : OutputTrack
+  track : OutputSummary
   /-- The number of digits already read in this block. -/
   cursor : Fin width
   /-- The binary prefix. -/
@@ -59,16 +59,16 @@ instance {width : ℕ} [Finite State] : Finite (ScanState width State) := by
   infer_instance
 
 private def startState {width : ℕ} (hw : 0 < width) (original : Option State)
-    (track : OutputTrack) : ScanState width State :=
+    (track : OutputSummary) : ScanState width State :=
   ⟨original, track, ⟨0, hw⟩, ⟨0, by positivity⟩⟩
 
 /-- Permanently reject, including when an accepting terminal marker was already emitted. -/
 private def reject {width : ℕ} : Turing.Action k Bool (ScanState width State) :=
   ⟨0, fun _ => (none, 0), some false, none⟩
 
-private def perform {width : ℕ} (hw : 0 < width) (track : OutputTrack)
+private def perform {width : ℕ} (hw : 0 < width) (track : OutputSummary)
     (action : Turing.Action k Bool State) : Turing.Action k Bool (ScanState width State) :=
-  let track' := track.emit action.output
+  let track' := track.append action.output
   ⟨action.inputTape, action.workTapes,
     if action.state = none ∧ track' = .accept then some true else none,
     some (startState hw action.state track')⟩
@@ -81,21 +81,17 @@ private def advance {width : ℕ} (hw : 0 < width) (s : ScanState width State) (
       have : 0 < 2 ^ width := by positivity
       omega⟩ }
 
-private def localActions (machine : MultiTapeCTM k Bool State) (state : State)
-    (symbol : Option Bool) (work : Fin k → Option Bool) : List (Turing.Action k Bool State) :=
-  (machine.tr state symbol work Empty.elim).map MultiTapeMachine.Action.emptyOracleEquiv
-
 private def scan {width : ℕ} (hw : 0 < width) (machine : MultiTapeCTM k Bool State)
     (s : ScanState width State) (symbol : Option Bool) (work : Fin k → Option Bool)
     (bit : Bool) : Turing.Action k Bool (ScanState width State) :=
   match s.original with
-  | none => if bit then reject else idle (some s)
+  | none => if bit then reject else Action.idle (some s)
   | some state =>
     if s.cursor.val + 1 = width then
-      match (localActions machine state symbol work)[2 * s.value.val + bit.toNat]? with
+      match (machine.localActions state symbol work)[2 * s.value.val + bit.toNat]? with
       | none => reject
       | some action => perform hw s.track action
-    else idle (some (advance hw s bit))
+    else Action.idle (some (advance hw s bit))
 
 /-- The binary table preserves each list occurrence and rejects noncanonical terminal padding. -/
 def table {width : ℕ} (hw : 0 < width) (machine : MultiTapeCTM k Bool State) :
@@ -107,12 +103,12 @@ variable {input : List Bool}
 
 private def bufferCfg {width : ℕ} (cfg : Cfg k Bool State input) (state : State)
     (cursor : Fin width) (value : Fin (2 ^ width)) : Cfg k Bool (ScanState width State) input :=
-  ⟨some ⟨some state, OutputTrack.ofWord cfg.output, cursor, value⟩,
+  ⟨some ⟨some state, OutputSummary.ofList cfg.output, cursor, value⟩,
     cfg.inputPos, cfg.workTapes, cfg.workTapePos, []⟩
 
 private def simCfg {width : ℕ} (hw : 0 < width) (cfg : Cfg k Bool State input) :
     Cfg k Bool (ScanState width State) input :=
-  ⟨some (startState hw cfg.state (OutputTrack.ofWord cfg.output)),
+  ⟨some (startState hw cfg.state (OutputSummary.ofList cfg.output)),
     cfg.inputPos, cfg.workTapes, cfg.workTapePos,
     if cfg.state = none ∧ cfg.output = [true] then [true] else []⟩
 
@@ -132,13 +128,13 @@ private theorem simCfg_of_running {width : ℕ} (hw : 0 < width)
 private theorem apply_perform {width : ℕ} (hw : 0 < width)
     (cfg : Cfg k Bool State input) (state : State) (cursor : Fin width)
     (value : Fin (2 ^ width)) (action : Turing.Action k Bool State) :
-    (perform hw (OutputTrack.ofWord cfg.output) action).apply (bufferCfg cfg state cursor value) =
+    (perform hw (OutputSummary.ofList cfg.output) action).apply (bufferCfg cfg state cursor value) =
       simCfg hw (action.apply cfg) := by
-  have hacc : (OutputTrack.ofWord cfg.output).emit action.output = .accept ↔
+  have hacc : (OutputSummary.ofList cfg.output).append action.output = .accept ↔
       cfg.output ++ action.output.toList = [true] := by
-    rw [← OutputTrack.ofWord_append, OutputTrack.ofWord_eq_accept_iff]
+    rw [← OutputSummary.ofList_append, OutputSummary.ofList_eq_accept_iff]
   simp only [perform, simCfg, Action.apply, bufferCfg, startState, Cfg.mk.injEq,
-    List.nil_append, OutputTrack.ofWord_append, true_and, hacc]
+    List.nil_append, OutputSummary.ofList_append, true_and, hacc]
   split_ifs with h <;> simp [h]
 
 private theorem step_buffer_before_end {width : ℕ} (hw : 0 < width)
@@ -150,7 +146,7 @@ private theorem step_buffer_before_end {width : ℕ} (hw : 0 < width)
         ⟨2 * value.val + bit.toNat, hvalue⟩ := by
   rw [step_table hw machine rfl]
   simp only [scan, bufferCfg, ite_eq_right (by omega : cursor.val + 1 ≠ width),
-    MultiTapeNTM.ChoiceTable.apply_idle, advance, Cfg.mk.injEq, Option.some.injEq,
+    Action.apply_idle, Cfg.withState, advance, Cfg.mk.injEq, Option.some.injEq,
     ScanState.mk.injEq, and_true, true_and]
   constructor <;> fin_index
 
@@ -163,9 +159,9 @@ private theorem step_buffer_at_end {width : ℕ} (hw : 0 < width)
     ((table hw machine).withCoin bit).toTM.step (bufferCfg cfg state cursor value) =
       simCfg hw (action.apply cfg) := by
   rw [step_table hw machine rfl]
-  have hact' : (localActions machine state cfg.inputSymbol cfg.workTapeSymbols)[
+  have hact' : (machine.localActions state cfg.inputSymbol cfg.workTapeSymbols)[
       2 * value.val + bit.toNat]? = some action := by
-    simpa only [localActions, actions, hs] using hact
+    simpa only [actions, localActions, hs] using hact
   change (scan hw machine _ cfg.inputSymbol cfg.workTapeSymbols bit).apply _ = _
   simpa only [scan, bufferCfg, hcursor, ↓reduceIte, hact'] using
     apply_perform hw cfg state cursor value action
@@ -194,24 +190,13 @@ private theorem stepCoins_block_of_valid {width : ℕ} (hw : 0 < width)
     {action : Turing.Action k Bool State}
     (hact : (machine.actions cfg)[BitString.binaryValue bits]? = some action) :
     (table hw machine).stepCoins bits (simCfg hw cfg) = simCfg hw (action.apply cfg) := by
-  induction bits using List.reverseRecOn with
-  | nil => simp only [List.length_nil] at hlen; omega
-  | append_singleton bits bit ih =>
-    simp only [List.length_append, List.length_singleton] at hlen
+  rcases List.eq_nil_or_concat bits with rfl | ⟨bits, bit, rfl⟩
+  · simp only [List.length_nil] at hlen; omega
+  · simp only [List.concat_eq_append, List.length_append, List.length_singleton] at hlen ⊢
     rw [MultiTapePTM.stepCoins_append, stepCoins_prefix hw machine cfg state hs bits (by omega),
       MultiTapePTM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
     exact step_buffer_at_end hw machine cfg state _ _ bit hlen hs
-      (by simpa only [BitString.binaryValue_snoc] using hact)
-
-
-private theorem stepCoins_of_halted {width : ℕ} (hw : 0 < width)
-    (machine : MultiTapeCTM k Bool State) (cfg : Cfg k Bool (ScanState width State) input)
-    (h : cfg.state = none) (bits : List Bool) :
-    (table hw machine).stepCoins bits cfg = cfg := by
-  induction bits with
-  | nil => rfl
-  | cons bit bits ih =>
-    rw [MultiTapePTM.stepCoins_cons, MultiTapeTM.step_of_halt h, ih]
+      (by simpa only [List.concat_eq_append, BitString.binaryValue_snoc] using hact)
 
 private theorem reject_ne_accept {width : ℕ}
     (cfg : Cfg k Bool (ScanState width State) input) :
@@ -222,7 +207,8 @@ private theorem reject_continuation {width : ℕ} (hw : 0 < width)
     (machine : MultiTapeCTM k Bool State) (cfg : Cfg k Bool (ScanState width State) input)
     (bits : List Bool) :
     ((table hw machine).stepCoins bits (reject.apply cfg)).output ≠ [true] := by
-  simpa only [stepCoins_of_halted hw machine (reject.apply cfg) rfl] using reject_ne_accept cfg
+  simpa only [MultiTapePTM.stepCoins_of_halted (table hw machine) (c := reject.apply cfg) rfl] using
+    reject_ne_accept cfg
 
 private theorem stepCoins_block_of_invalid {width : ℕ} (hw : 0 < width)
     (machine : MultiTapeCTM k Bool State) (cfg : Cfg k Bool State input) (state : State)
@@ -230,16 +216,16 @@ private theorem stepCoins_block_of_invalid {width : ℕ} (hw : 0 < width)
     (hact : (machine.actions cfg)[BitString.binaryValue bits]? = none)
     (rest : List Bool) :
     ((table hw machine).stepCoins (bits ++ rest) (simCfg hw cfg)).output ≠ [true] := by
-  induction bits using List.reverseRecOn with
-  | nil => simp only [List.length_nil] at hlen; omega
-  | append_singleton bits bit ih =>
+  rcases List.eq_nil_or_concat bits with rfl | ⟨bits, bit, rfl⟩
+  · simp only [List.length_nil] at hlen; omega
+  · simp only [List.concat_eq_append] at hlen hact ⊢
     have hcursor : bits.length + 1 = width := by simpa using hlen
     rw [MultiTapePTM.stepCoins_append, MultiTapePTM.stepCoins_append,
       stepCoins_prefix hw machine cfg state hs bits (by omega), MultiTapePTM.stepCoins_cons,
       MultiTapePTM.stepCoins_nil, step_table hw machine rfl]
-    have hact' : (localActions machine state cfg.inputSymbol cfg.workTapeSymbols)[
+    have hact' : (machine.localActions state cfg.inputSymbol cfg.workTapeSymbols)[
         2 * BitString.binaryValue bits + bit.toNat]? = none := by
-      simpa only [localActions, actions, hs, BitString.binaryValue_snoc] using hact
+      simpa only [actions, localActions, hs, BitString.binaryValue_snoc] using hact
     change ((table hw machine).stepCoins rest
       ((scan hw machine _ cfg.inputSymbol cfg.workTapeSymbols bit).apply _)).output ≠ _
     simp only [scan, bufferCfg, hcursor, ↓reduceIte, hact']
@@ -252,15 +238,17 @@ private theorem stepCoins_padding {width : ℕ} (hw : 0 < width)
       cfg.output = [true] ∧ bits = List.replicate bits.length false := by
   induction bits with
   | nil =>
-    simp only [MultiTapePTM.stepCoins_nil, simCfg, hs, List.length_nil,
+    simp only [MultiTapePTM.stepCoins_nil, simCfg, hs, true_and, List.length_nil,
       List.replicate_zero, and_true]
-    split_ifs <;> simp_all
+    split_ifs with h
+    · exact iff_of_true rfl h
+    · exact iff_of_false (by decide) h
   | cons bit bits ih =>
     rw [MultiTapePTM.stepCoins_cons, step_table hw machine rfl]
     cases bit with
     | false =>
       simp only [scan, simCfg, startState, hs, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-      rw [apply_idle, ih]
+      rw [Action.apply_idle, Cfg.withState, ih]
       simp only [List.length_cons, List.replicate_succ, List.cons.injEq, true_and]
     | true =>
       have hreject := reject_continuation hw machine (simCfg hw cfg) bits
@@ -419,12 +407,12 @@ private theorem acceptCount_partial {width : ℕ} (hw : 0 < width)
         (table hw machine).runClosedCoins (List.ofFn f) input = [true] := by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
   refine Finset.card_bij (fun word _ => prefWord word)
-    (fun word hw' => mem_acc.mpr ((haccept word).mp (mem_acc.mp hw')).1) ?_ ?_
+    (fun word hw' => mem_acc.mpr ((haccept word).mp (mem_acc.mp hw')).left) ?_ ?_
   · intro left hl right hr heq
     apply List.ofFn_injective
     rw [← List.take_append_drop (count * width) (List.ofFn left),
       ← List.take_append_drop (count * width) (List.ofFn right),
-      ((haccept left).mp (mem_acc.mp hl)).2, ((haccept right).mp (mem_acc.mp hr)).2,
+      ((haccept left).mp (mem_acc.mp hl)).right, ((haccept right).mp (mem_acc.mp hr)).right,
       ← hp left, ← hp right, heq]
   · intro word hword
     let extended := BitString.ofList (count * width + rest)

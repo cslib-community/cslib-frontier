@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native primitive certificates and whole-run transport for WordRAM
@@ -96,24 +96,25 @@ def Basis.encoding (B : Basis) : B.genericModel.Encoding :=
 noncomputable abbrev encWidthOperands {k : ℕ} : ℕ × (Fin k → ℕ) ↪ List Bool :=
   encProd encUnary (encPi encNat)
 
+attribute [local fun_prop] binary_mod'
+
 /-- Check whether a computed natural result fits a runtime unary width `w`, returning `none` on
 overflow. -/
 private theorem checkFits_polyTime {k : ℕ} {val : ℕ × (Fin k → ℕ) → ℕ}
     (hval : ComputableInPolyTime val encWidthOperands encNat) :
     ComputableInPolyTime
       (fun p : ℕ × (Fin k → ℕ) => if decide (Fits p.1 (val p)) then some (val p) else none)
-      encWidthOperands (encOption encNat) := by
-  have hpow := binary_two_pow.comp (fst encUnary (encPi encNat (Index := Fin k)))
-  simpa only [fits_iff, Function.comp_def] using
-    (binary_lt' hval hpow).ite ((optionSome encNat).comp hval) (const none)
+      encWidthOperands (encSilentOption encNat) := by
+  simp only [fits_iff]
+  polytime
 
 /-- A literal is checked against `2 ^ w` at every unary-encoded runtime width `w`. -/
 @[fun_prop, program_certificate]
 theorem checkedConstant_polyTime (B : Basis) (c : ℕ) :
     ComputableInPolyTime (B.genericModel.checkedConstant c)
-      encUnary (encOption encNat) := by
+      encUnary (encSilentOption encNat) := by
   change ComputableInPolyTime
-    (fun w : ℕ => if decide (c < 2 ^ w) then some c else none) encUnary (encOption encNat)
+    (fun w : ℕ => if decide (c < 2 ^ w) then some c else none) encUnary (encSilentOption encNat)
   exact (binary_lt' (const c) binary_two_pow).ite (const (some c)) (const none)
 
 /-- All word-RAM generic tests (`eq`, `lt`, and the faulting test `none`) are polynomial-time at
@@ -121,30 +122,16 @@ every encoded width. -/
 @[fun_prop, program_certificate]
 theorem evalTest_polyTime (B : Basis) (t : Option Bool) :
     ComputableInPolyTime (fun p => B.genericModel.evalTest p.1 t p.2)
-      encWidthOperands (encOption encBool) := by
+      encWidthOperands (encSilentOption encBool) := by
   cases t with
-  | none =>
-    change ComputableInPolyTime (fun _ : ℕ × (Fin 0 → ℕ) => (none : Option Bool))
-      (encWidthOperands (k := 0)) (encOption encBool)
-    exact const none
-  | some b =>
-    have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encUnary (encPi encNat))
-    have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encUnary (encPi encNat))
-    cases b
-    · change ComputableInPolyTime
-        (fun p : ℕ × (Fin 2 → ℕ) => some (decide (p.2 0 = p.2 1)))
-        (encWidthOperands (k := 2)) (encOption encBool)
-      exact (optionSome encBool).comp (hx.decide_eq' hy)
-    · change ComputableInPolyTime
-        (fun p : ℕ × (Fin 2 → ℕ) => some (decide (p.2 0 < p.2 1)))
-        (encWidthOperands (k := 2)) (encOption encBool)
-      exact (optionSome encBool).comp (binary_lt' hx hy)
+  | none => exact const none
+  | some b => cases b <;> polytime [Basis.genericModel, Model.evalTest]
 
 /-- Word-RAM address extraction is the total identity into `Option ℕ`. -/
 @[fun_prop, program_certificate]
 theorem address_polyTime (B : Basis) :
     ComputableInPolyTime (fun p => B.genericModel.address p.1 p.2)
-      (encProd encUnary encNat) (encOption encNat) :=
+      (encProd encUnary encNat) (encSilentOption encNat) :=
   (optionSome encNat).comp (snd encUnary encNat)
 
 /-- Copies, loads, stores and halts move existing words without an extra range check. -/
@@ -181,51 +168,43 @@ theorem checkedShiftLeft_eq (w x y : ℕ) :
 @[fun_prop, program_certificate]
 theorem checkedAdd_polyTime :
     ComputableInPolyTime (Basis.standard.genericModel.checkedOp (.bin .add))
-      encWidthOperands (encOption encNat) := by
-  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encUnary (encPi encNat))
-  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encUnary (encPi encNat))
-  exact checkFits_polyTime (binary_add.comp (hx.prod hy))
+      encWidthOperands (encSilentOption encNat) :=
+  checkFits_polyTime (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 + p.2 1) (by polytime)
 
 /-- One native checked-add implementation works at every encoded width. -/
 noncomputable def checkedAddCertificate :
     GenericRAM.NativeCertificate (Basis.standard.genericModel.checkedOp (.bin .add))
-      encWidthOperands (encOption encNat) :=
+      encWidthOperands (encSilentOption encNat) :=
   .ofPolyTime checkedAdd_polyTime
 
 /-- Every binary operation in `Basis.standard` has a polynomial-time checked implementation. -/
 @[fun_prop, program_certificate]
 theorem checkedBinOp_polyTime (f : BinOp) :
     ComputableInPolyTime (Basis.standard.genericModel.checkedOp (.bin f))
-      encWidthOperands (encOption encNat) := by
-  have hw := fst encUnary (encPi encNat (Index := Fin 2))
-  have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encUnary (encPi encNat))
-  have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encUnary (encPi encNat))
+      encWidthOperands (encSilentOption encNat) := by
   cases f
-  · exact checkedAdd_polyTime
-  · exact checkFits_polyTime (binary_sub' hx hy)
-  · exact checkFits_polyTime (binary_mul' hx hy)
-  · exact checkFits_polyTime (binary_div.comp (hx.prod hy))
-  · exact checkFits_polyTime (binary_mod.comp (hx.prod hy))
-  · exact checkFits_polyTime (binary_and' hx hy)
-  · exact checkFits_polyTime (binary_or' hx hy)
-  · exact checkFits_polyTime (binary_xor' hx hy)
-  · exact (checkFits_polyTime (binary_mul' hx
-      (binary_two_pow.comp (binary_min_unary' hw hy)))).of_enc_eq fun ⟨w, x⟩ =>
-      congrArg (encOption encNat) (checkedShiftLeft_eq w (x 0) (x 1))
-  · exact checkFits_polyTime (binary_shiftRight' hx hy)
+  case shiftLeft =>
+    have hmin : ComputableInPolyTime (fun p : ℕ × (Fin 2 → ℕ) => min p.1 (p.2 1))
+        encWidthOperands encUnary := binary_min_unary' (by polytime) (by polytime)
+    exact (checkFits_polyTime
+      (val := fun p : ℕ × (Fin 2 → ℕ) => p.2 0 * 2 ^ min p.1 (p.2 1)) (by polytime)).of_enc_eq
+      fun ⟨w, x⟩ => congrArg (encSilentOption encNat) (checkedShiftLeft_eq w (x 0) (x 1))
+  all_goals
+    exact checkFits_polyTime (val := fun p : ℕ × (Fin 2 → ℕ) => BinOp.eval _ (p.2 0) (p.2 1))
+      (by polytime [BinOp.eval])
 
 /-- Reading the word size in `Basis.standard` is polynomial-time. -/
 @[fun_prop, program_certificate]
 theorem checkedWidth_polyTime :
     ComputableInPolyTime (Basis.standard.genericModel.checkedOp .width)
-      encWidthOperands (encOption encNat) :=
-  checkFits_polyTime (unary_to_binary.comp (fst encUnary (encPi encNat (Index := Fin 0))))
+      encWidthOperands (encSilentOption encNat) :=
+  checkFits_polyTime (by polytime)
 
 /-- Every operation in `Basis.standard` has a polynomial-time checked implementation. -/
 @[fun_prop, program_certificate]
 theorem checkedOp_polyTime (op : StandardOp) :
     ComputableInPolyTime (Basis.standard.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) := by
+      encWidthOperands (encSilentOption encNat) := by
   cases op with
   | bin f => exact checkedBinOp_polyTime f
   | width => exact checkedWidth_polyTime
@@ -235,56 +214,53 @@ exact subtraction-underflow and zero-divisor faults. -/
 @[fun_prop, program_certificate]
 theorem checkedExactOp_polyTime (op : StandardOp) :
     ComputableInPolyTime (Basis.exact.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) := by
+      encWidthOperands (encSilentOption encNat) := by
   cases op with
   | width => exact checkedWidth_polyTime
   | bin f =>
-    have hx := (pi_apply encNat (0 : Fin 2)).comp (snd encUnary (encPi encNat))
-    have hy := (pi_apply encNat (1 : Fin 2)).comp (snd encUnary (encPi encNat))
-    cases f
-    · exact checkedBinOp_polyTime .add
-    · refine ((binary_le' hy hx).ite (checkedBinOp_polyTime .sub) (const none)).of_enc_eq
-        fun ⟨w, x⟩ => congrArg (encOption encNat) ?_
-      by_cases hle : x 1 ≤ x 0 <;>
-        simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hle]
-    · exact checkedBinOp_polyTime .mul
-    · refine ((hy.decide_eq' (const 0)).ite (const none) (checkedBinOp_polyTime .div)).of_enc_eq
-        fun ⟨w, x⟩ => congrArg (encOption encNat) ?_
-      by_cases hz : x 1 = 0 <;>
-        simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hz]
-    · refine ((hy.decide_eq' (const 0)).ite (const none) (checkedBinOp_polyTime .mod)).of_enc_eq
-        fun ⟨w, x⟩ => congrArg (encOption encNat) ?_
-      by_cases hz : x 1 = 0 <;>
-        simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hz]
-    · exact checkedBinOp_polyTime .and
-    · exact checkedBinOp_polyTime .or
-    · exact checkedBinOp_polyTime .xor
-    · exact checkedBinOp_polyTime .shiftLeft
-    · exact checkedBinOp_polyTime .shiftRight
+    have hnz (g : BinOp) : ComputableInPolyTime (fun p : ℕ × (Fin 2 → ℕ) =>
+          if p.2 1 = 0 then none else Basis.standard.genericModel.checkedOp (.bin g) p)
+          encWidthOperands (encSilentOption encNat) := by polytime
+    cases f with
+    | sub =>
+      refine (by polytime : ComputableInPolyTime (fun p : ℕ × (Fin 2 → ℕ) =>
+            if p.2 1 ≤ p.2 0 then Basis.standard.genericModel.checkedOp (.bin .sub) p else none)
+            encWidthOperands (encSilentOption encNat)).of_enc_eq fun ⟨w, x⟩ =>
+        congrArg (encSilentOption encNat) (by
+          by_cases hle : x 1 ≤ x 0 <;>
+            simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hle])
+    | div =>
+      refine (hnz .div).of_enc_eq fun ⟨w, x⟩ => congrArg (encSilentOption encNat) (by
+        by_cases hz : x 1 = 0 <;>
+          simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hz])
+    | mod =>
+      refine (hnz .mod).of_enc_eq fun ⟨w, x⟩ => congrArg (encSilentOption encNat) (by
+        by_cases hz : x 1 = 0 <;>
+          simp [Model.checkedOp, Basis.genericModel, StandardOp.evalExact, StandardOp.eval, hz])
+    | _ => exact checkedBinOp_polyTime _
 
 /-- Pull back polynomial-time checked-operation certificates along any map of bases. -/
 theorem Basis.Hom.checkedOp_polyTime {B B' : Basis} (φ : B.Hom B')
     (hop : ∀ op : B'.Op,
       ComputableInPolyTime (B'.genericModel.checkedOp op)
-        encWidthOperands (encOption encNat))
+        encWidthOperands (encSilentOption encNat))
     (op : B.Op) :
     ComputableInPolyTime (B.genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) := by
-  have hargs : ComputableInPolyTime
-      (fun (p : ℕ × (Fin (B.Arity op) → ℕ)) (a : Fin (B'.Arity (φ.map op))) =>
-        p.2 (Fin.cast (φ.arity_map op) a)) encWidthOperands (encPi encNat) :=
-    pi fun a => (pi_apply encNat (Fin.cast (φ.arity_map op) a)).comp (snd encUnary (encPi encNat))
-  exact ((hop (φ.map op)).comp ((fst encUnary (encPi encNat)).prod hargs)).of_enc_eq fun ⟨_, _⟩ =>
-    by simp only [Function.comp_apply, Model.checkedOp, Basis.genericModel, φ.interp_map]
+      encWidthOperands (encSilentOption encNat) := by
+  have _ := hop (φ.map op)
+  exact (by polytime : ComputableInPolyTime (fun p : ℕ × (Fin (B.Arity op) → ℕ) =>
+    B'.genericModel.checkedOp (φ.map op) (p.1, fun a => p.2 (Fin.cast (φ.arity_map op) a)))
+    encWidthOperands (encSilentOption encNat)).of_enc_eq fun ⟨_, _⟩ => by
+      simp only [Model.checkedOp, Basis.genericModel, φ.interp_map]
 
 /-- Restricting a basis preserves polynomial-time checked-operation certificates definitionally. -/
 theorem Basis.restrict_checkedOp_polyTime (B : Basis) (P : B.Op → Prop)
     (hop : ∀ op : B.Op,
       ComputableInPolyTime (B.genericModel.checkedOp op)
-        encWidthOperands (encOption encNat))
+        encWidthOperands (encSilentOption encNat))
     (op : (B.restrict P).Op) :
     ComputableInPolyTime ((B.restrict P).genericModel.checkedOp op)
-      encWidthOperands (encOption encNat) :=
+      encWidthOperands (encSilentOption encNat) :=
   hop op.val
 
 noncomputable section
@@ -294,7 +270,7 @@ certificates for its operations. -/
 def Basis.nativePrimitivesOfPolyTime (B : Basis)
     (hop : ∀ op : B.Op,
       ComputableInPolyTime (B.genericModel.checkedOp op)
-        encWidthOperands (encOption encNat)) :
+        encWidthOperands (encSilentOption encNat)) :
     B.genericModel.NativePrimitives B.encoding where
   constant c := .ofPolyTime (checkedConstant_polyTime B c)
   operation op := .ofPolyTime (hop op)
@@ -308,7 +284,7 @@ bounds. -/
 theorem Basis.nativePrimitivesOfPolyTime_isPolynomial (B : Basis)
     (hop : ∀ op : B.Op,
       ComputableInPolyTime (B.genericModel.checkedOp op)
-        encWidthOperands (encOption encNat)) :
+        encWidthOperands (encSilentOption encNat)) :
     (B.nativePrimitivesOfPolyTime hop).IsPolynomial where
   constant c := NativeCertificate.ofPolyTime_isPolynomial (checkedConstant_polyTime B c)
   operation op := NativeCertificate.ofPolyTime_isPolynomial (hop op)

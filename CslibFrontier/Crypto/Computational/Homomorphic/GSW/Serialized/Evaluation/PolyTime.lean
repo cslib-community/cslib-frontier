@@ -45,8 +45,7 @@ theorem computableInPolyTime_decryptResidue {secret ciphertext : α → List Boo
     (hciphertext : ComputableInPolyTime ciphertext input encBits) :
     ComputableInPolyTime
       (fun a => decryptResidue (n a) (w a) (secret a) (ciphertext a)) input encNat := by
-  unfold decryptResidue
-  fun_prop
+  fun_prop [decryptResidue]
 
 /-- The total decoder is polynomial-time on the complete inputs, including malformed words. -/
 @[fun_prop]
@@ -57,8 +56,7 @@ theorem computableInPolyTime_decryptSerialized {secret ciphertext : α → List 
     (hciphertext : ComputableInPolyTime ciphertext input encBits) :
     ComputableInPolyTime
       (fun a => decryptSerialized (n a) (w a) (secret a) (ciphertext a)) input encBool := by
-  unfold decryptSerialized
-  fun_prop
+  fun_prop [decryptSerialized]
 
 /-- Compute one actual NAND residue, keeping the complete binary sum before signed reduction. -/
 @[fun_prop]
@@ -74,6 +72,7 @@ theorem computableInPolyTime_nandEntry {left right : α → List Bool}
       (fun a => nandEntry (n a) (w a) (left a) (right a) (i a) (k a) (j a)) input encNat := by
   fun_prop [nandEntry]
 
+attribute [local fun_prop] flatMapToBitsWithInput in
 /-- Compute the full square ciphertext with a single uniform native polynomial clock. -/
 @[fun_prop]
 theorem computableInPolyTime_nandSerialized {left right : α → List Bool}
@@ -83,10 +82,6 @@ theorem computableInPolyTime_nandSerialized {left right : α → List Bool}
     (hright : ComputableInPolyTime right input encBits) :
     ComputableInPolyTime
       (fun a => nandSerialized (n a) (w a) (left a) (right a)) input encBits := by
-  unfold nandSerialized
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  apply flatMapToBitsWithInput (range.comp (by fun_prop))
-  fun_prop
+  fun_prop [nandSerialized]
 
 end Cslib.Crypto.Homomorphic.GSW

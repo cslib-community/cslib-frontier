@@ -7,20 +7,27 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate (based on edemaine/lean-trominoes @6d5b36c1)
 
+public import CslibFrontier.Computability.Program.Map
 public import CslibFrontier.Computability.WordRAM.Defs
 public import Mathlib.Logic.Function.Basic
 
 /-!
 # Structured word-RAM programs
 
-Flat programs (`Cslib.WordRAM.Program`) are lists of instructions with numeric jump targets,
-which is inconvenient to write and to reason about. A *structured program*
-(`Cslib.WordRAM.Code`) is built from data instructions by sequencing, conditionals and while
-loops on the comparisons of `Cslib.WordRAM.Cond`. It has a big-step semantics
-(`Cslib.WordRAM.Exec`) that counts exactly the instructions of the flat program it compiles to
-(`Cslib.WordRAM.Code.assemble`, `Cslib.WordRAM.Exec.runs`): a conditional costs one branch
-instruction, plus a jump when the second alternative runs, and a loop costs a branch and a jump
-per test. No rule executes a Lean function as one instruction.
+A flat Word-RAM program is a list of instructions with numeric jump targets.
+`Cslib.WordRAM.Code B r` specializes `Cslib.Program.Code` to Word-RAM operations and register
+comparisons. The constructors and `ram[...]` notation can be used in the same program.
+`Cslib.WordRAM.Exec` specializes the generic exact-cost execution relation. Induction on code
+distinguishes data instructions from random draws. Only data instructions can execute under the
+deterministic semantics.
+
+The instruction counts are those of the emitted flat code. A conditional charges one branch on
+the positive path and one additional jump on the negative path. A while loop charges two
+instructions per test. An until loop charges two per continuing test and one for the exit.
+The empty statement `skip` emits and executes zero instructions. For proofs about the static
+instruction count, `simp only [Code.size, Cslib.Program.Code.size]` unfolds the Word-RAM
+abbreviation and applies the generic constructor equations. A hypothesis about the size of an
+abstract subprogram can be put in the same form with `simp only [Code.size] at h`.
 
 Proofs about structured programs mostly need upper bounds on time rather than exact counts,
 and `Cslib.WordRAM.ExecWithin` packages these. Its rules compose like Hoare logic, with time
@@ -57,8 +64,7 @@ injectively chosen registers of a larger register file and leaves the others unt
   `Code.rand`.
 * `Cslib.WordRAM.Exec`, `Cslib.WordRAM.ExecWithin`: executions with an exact instruction count,
   and within a time bound.
-* `Cslib.WordRAM.Code.evalLoop`, `Cslib.WordRAM.Code.eval`: an interpreter with a budget of loop
-  iterations.
+* `Cslib.WordRAM.Code.eval`: an interpreter with a loop iteration budget per entry.
 * `Cslib.WordRAM.Op.dest`, `Cslib.WordRAM.Code.Preserves`: written register of a data instruction
   and register preservation predicate.
 * `Cslib.WordRAM.Data.comap`, `Cslib.WordRAM.Data.extend`, `Cslib.WordRAM.Op.rename`,
@@ -91,42 +97,85 @@ variable {B : Basis} {r r' : ℕ}
 
 /-! ## Structured programs -/
 
-/-- Structured programs: data and random-sampling instructions combined by sequencing,
-conditionals and loops. -/
-inductive Code (B : Basis) (r : ℕ) where
-  /-- A data instruction. -/
-  | op (o : Op B r)
-  /-- Run `c₁`, then `c₂`. -/
-  | seq (c₁ c₂ : Code B r)
-  /-- Run `pos` if `c` holds, and `neg` otherwise. -/
-  | branch (c : Cond r) (pos neg : Code B r)
-  /-- Run `body` while `c` holds. -/
-  | loop (c : Cond r) (body : Code B r)
-  /-- Sample uniformly from `[0, regs src]` into `dst` under randomized execution. -/
-  | rand (dst src : Fin r)
-  deriving DecidableEq
+/-- Primitive WordRAM instructions in the shared syntax, including random draws. -/
+abbrev GenericOp (B : Basis) (r : ℕ) := Op B r ⊕ (Fin r × Fin r)
+
+/-- The generic deterministic instruction set at a fixed word width. A random draw faults
+in deterministic execution. -/
+abbrev instructionSet (w : ℕ) (B : Basis) (r : ℕ) : Cslib.Program.InstructionSet where
+  Data := Data r
+  Op := GenericOp B r
+  Test := Cond r
+  eval
+    | .inl op, x => op.eval w x
+    | .inr _, _ => none
+  Holds := Cond.Holds
+
+/-- Shared structured programs using Word-RAM operations and register comparisons. -/
+abbrev Code (B : Basis) (r : ℕ) := Cslib.Program.Code (GenericOp B r) (Cond r)
 
 namespace Code
 
-/-- The length of the flat program a structured program compiles to. -/
-@[simp]
-def size : Code B r → ℕ
-  | .op _ => 1
-  | .seq c₁ c₂ => c₁.size + c₂.size
-  | .branch _ pos neg => neg.size + pos.size + 2
-  | .loop _ body => body.size + 3
-  | .rand _ _ => 1
+/-- Empty code costs no instructions. -/
+@[match_pattern] abbrev skip : Code B r := Cslib.Program.Code.skip
+
+/-- Run `c₁` followed by `c₂`. -/
+@[match_pattern] abbrev seq (c₁ c₂ : Code B r) : Code B r := Cslib.Program.Code.seq c₁ c₂
+
+/-- Run one of two branches according to `c`. -/
+@[match_pattern] abbrev branch (c : Cond r) (pos neg : Code B r) : Code B r :=
+  Cslib.Program.Code.branch c pos neg
+
+/-- Run `body` while `c` holds. -/
+@[match_pattern] abbrev loop (c : Cond r) (body : Code B r) : Code B r :=
+  Cslib.Program.Code.loop c body
+
+/-- Run `body` while `t` fails. -/
+@[match_pattern] abbrev loopUntil (t : Cond r) (body : Code B r) : Code B r :=
+  Cslib.Program.Code.loopUntil t body
+
+/-- A deterministic data instruction. -/
+@[match_pattern] abbrev op (o : Op B r) : Code B r := Cslib.Program.Code.op (.inl o)
+
+/-- A random draw into `dst` bounded by `src`. -/
+@[match_pattern] abbrev rand (dst src : Fin r) : Code B r := Cslib.Program.Code.op (.inr (dst, src))
+
+/-- Induction on shared syntax with separate cases for ordinary operations and random draws. -/
+@[elab_as_elim, induction_eliminator] def induct {motive : Code B r → Sort*}
+    (skip : motive .skip)
+    (op : ∀ o, motive (.op o))
+    (rand : ∀ d s, motive (.rand d s))
+    (seq : ∀ a b, motive a → motive b → motive (.seq a b))
+    (branch : ∀ t a b, motive a → motive b → motive (.branch t a b))
+    (loop : ∀ t a, motive a → motive (.loop t a))
+    (loopUntil : ∀ t a, motive a → motive (.loopUntil t a)) (c : Code B r) : motive c :=
+  let rec
+    /-- Recurse over the program, dispatching each primitive to its Word-RAM operation case. -/
+    go : (a : Code B r) → motive a
+      | .skip => skip
+      | .op o => op o
+      | .rand d s => rand d s
+      | .seq a b => seq a b (go a) (go b)
+      | .branch t a b => branch t a b (go a) (go b)
+      | .loop t a => loop t a (go a)
+      | .loopUntil t a => loopUntil t a (go a)
+  go c
+
+/-- The length of the flat program produced by assembly. -/
+abbrev size (c : Code B r) : ℕ := Cslib.Program.Code.size c
 
 /-- A structured program reads the word size if one of its instructions does. -/
 def ReadsWidth : Code B r → Prop
+  | .skip => False
   | .op o => o.ReadsWidth
   | .seq c₁ c₂ => c₁.ReadsWidth ∨ c₂.ReadsWidth
   | .branch _ pos neg => pos.ReadsWidth ∨ neg.ReadsWidth
-  | .loop _ body => body.ReadsWidth
+  | .loop _ body | .loopUntil _ body => body.ReadsWidth
   | .rand _ _ => False
 
 /-- Decidability of whether a structured program reads the word size. -/
 instance decidableReadsWidth : (c : Code B r) → Decidable c.ReadsWidth
+  | .skip => isFalse id
   | .op o => inferInstanceAs (Decidable o.ReadsWidth)
   | .seq c₁ c₂ =>
     have := c₁.decidableReadsWidth
@@ -136,19 +185,21 @@ instance decidableReadsWidth : (c : Code B r) → Decidable c.ReadsWidth
     have := pos.decidableReadsWidth
     have := neg.decidableReadsWidth
     inferInstanceAs (Decidable (_ ∨ _))
-  | .loop _ body => body.decidableReadsWidth
+  | .loop _ body | .loopUntil _ body => body.decidableReadsWidth
   | .rand _ _ => isFalse id
 
 /-- A structured program is `rand`-free if it contains no `Code.rand` node. -/
 def IsRandFree : Code B r → Prop
+  | .skip => True
   | .op _ => True
   | .seq c₁ c₂ => c₁.IsRandFree ∧ c₂.IsRandFree
   | .branch _ pos neg => pos.IsRandFree ∧ neg.IsRandFree
-  | .loop _ body => body.IsRandFree
+  | .loop _ body | .loopUntil _ body => body.IsRandFree
   | .rand _ _ => False
 
 /-- Decidability of whether a structured program is `rand`-free. -/
 instance decidableIsRandFree : (c : Code B r) → Decidable c.IsRandFree
+  | .skip => isTrue trivial
   | .op _ => isTrue trivial
   | .seq c₁ c₂ =>
     have := c₁.decidableIsRandFree
@@ -158,7 +209,7 @@ instance decidableIsRandFree : (c : Code B r) → Decidable c.IsRandFree
     have := pos.decidableIsRandFree
     have := neg.decidableIsRandFree
     inferInstanceAs (Decidable (_ ∧ _))
-  | .loop _ body => body.decidableIsRandFree
+  | .loop _ body | .loopUntil _ body => body.decidableIsRandFree
   | .rand _ _ => isFalse id
 
 end Code
@@ -167,25 +218,69 @@ end Code
 
 /-- `Exec w c x y n`: at word size `w`, the structured program `c` leads from data `x` to data `y`
 executing exactly `n` instructions of the flat program it compiles to. -/
-inductive Exec (w : ℕ) : Code B r → Data r → Data r → ℕ → Prop where
-  /-- A data instruction is one instruction. -/
-  | op {o : Op B r} {x y : Data r} : o.eval w x = some y → Exec w (.op o) x y 1
-  /-- Sequencing adds the instruction counts. -/
-  | seq {c₁ c₂ : Code B r} {x y z : Data r} {m n : ℕ} :
-      Exec w c₁ x y m → Exec w c₂ y z n → Exec w (.seq c₁ c₂) x z (m + n)
-  /-- The first alternative of a conditional costs one branch instruction. -/
-  | branch_pos {c : Cond r} {pos neg : Code B r} {x y : Data r} {n : ℕ} :
-      c.Holds x → Exec w pos x y n → Exec w (.branch c pos neg) x y (n + 1)
-  /-- The second alternative of a conditional costs a branch and a jump. -/
-  | branch_neg {c : Cond r} {pos neg : Code B r} {x y : Data r} {n : ℕ} :
-      ¬c.Holds x → Exec w neg x y n → Exec w (.branch c pos neg) x y (n + 2)
-  /-- Leaving a loop costs a branch and a jump. -/
-  | loop_exit {c : Cond r} {body : Code B r} {x : Data r} :
-      ¬c.Holds x → Exec w (.loop c body) x x 2
-  /-- An iteration of a loop costs its body, a branch and a jump back. -/
-  | loop_iter {c : Cond r} {body : Code B r} {x y z : Data r} {m n : ℕ} :
-      c.Holds x → Exec w body x y m → Exec w (.loop c body) y z n →
-      Exec w (.loop c body) x z (m + n + 2)
+abbrev Exec (w : ℕ) (c : Code B r) := Cslib.Program.Exec (instructionSet w B r) c
+
+/-- A data instruction is one instruction. -/
+theorem Exec.op {w : ℕ} {o : Op B r} {x y : Data r} :
+    o.eval w x = some y → Exec w (.op o) x y 1 :=
+  Cslib.Program.Exec.op (I := instructionSet w B r) (o := .inl o)
+
+/-- Sequencing adds the instruction counts. -/
+theorem Exec.seq {w : ℕ} {c₁ c₂ : Code B r} {x y z : Data r} {m n : ℕ} :
+    Exec w c₁ x y m → Exec w c₂ y z n → Exec w (.seq c₁ c₂) x z (m + n) :=
+  Cslib.Program.Exec.seq (I := instructionSet w B r)
+
+/-- The first alternative of a conditional costs one branch instruction. -/
+theorem Exec.branch_pos {w : ℕ} {c : Cond r} {pos neg : Code B r} {x y : Data r} {n : ℕ} :
+    c.Holds x → Exec w pos x y n → Exec w (.branch c pos neg) x y (n + 1) :=
+  Cslib.Program.Exec.branch_pos (I := instructionSet w B r)
+
+/-- The second alternative of a conditional costs a branch and a jump. -/
+theorem Exec.branch_neg {w : ℕ} {c : Cond r} {pos neg : Code B r} {x y : Data r} {n : ℕ} :
+    ¬c.Holds x → Exec w neg x y n → Exec w (.branch c pos neg) x y (n + 2) :=
+  Cslib.Program.Exec.branch_neg (I := instructionSet w B r)
+
+/-- Leaving a loop costs a branch and a jump. -/
+theorem Exec.loop_exit {w : ℕ} {c : Cond r} {body : Code B r} {x : Data r} :
+    ¬c.Holds x → Exec w (.loop c body) x x 2 :=
+  Cslib.Program.Exec.loop_exit (I := instructionSet w B r)
+
+/-- An iteration of a loop costs its body, a branch and a jump back. -/
+theorem Exec.loop_iter {w : ℕ} {c : Cond r} {body : Code B r} {x y z : Data r} {m n : ℕ} :
+    c.Holds x → Exec w body x y m → Exec w (.loop c body) y z n →
+    Exec w (.loop c body) x z (m + n + 2) :=
+  Cslib.Program.Exec.loop_iter (I := instructionSet w B r)
+
+/-- Induction on exact executions treats each successful deterministic primitive as a data
+operation. A random draw faults in this semantics. -/
+@[elab_as_elim, induction_eliminator] theorem Exec.induct {w : ℕ}
+    {motive : ∀ {c : Code B r} {a b : Data r} {n}, Exec w c a b n → Prop}
+    (skip : ∀ {x : Data r}, motive (Program.Exec.skip (I := instructionSet w B r) (x := x)))
+    (op : ∀ {o : Op B r} {a b}, (h : o.eval w a = some b) → motive (Exec.op h))
+    (seq : ∀ {c d : Code B r} {a b z n m} (h : Exec w c a b n) (k : Exec w d b z m),
+      motive h → motive k → motive (Exec.seq h k))
+    (branch_pos : ∀ {t : Cond r} {p q : Code B r} {a b n} (ht : t.Holds a) (h : Exec w p a b n),
+      motive h → motive (Exec.branch_pos (neg := q) ht h))
+    (branch_neg : ∀ {t : Cond r} {p q : Code B r} {a b n} (ht : ¬t.Holds a) (h : Exec w q a b n),
+      motive h → motive (Exec.branch_neg (pos := p) ht h))
+    (loop_exit : ∀ {t : Cond r} {c : Code B r} {a} (ht : ¬t.Holds a),
+      motive (Exec.loop_exit (body := c) ht))
+    (loop_iter : ∀ {t : Cond r} {c : Code B r} {a b z n m} (ht : t.Holds a)
+      (h : Exec w c a b n) (k : Exec w (.loop t c) b z m),
+      motive h → motive k → motive (Exec.loop_iter ht h k))
+    (loopUntil_exit : ∀ {t : Cond r} {c : Code B r} {a} (ht : t.Holds a),
+      motive (Program.Exec.loopUntil_exit (I := instructionSet w B r) (body := c) ht))
+    (loopUntil_iter : ∀ {t : Cond r} {c : Code B r} {a b z n m} (ht : ¬t.Holds a)
+      (h : Exec w c a b n) (k : Exec w (.loopUntil t c) b z m),
+      motive h → motive k → motive (Program.Exec.loopUntil_iter (I := instructionSet w B r) ht h k))
+    {c : Code B r} {a b : Data r} {n} (h : Exec w c a b n) : motive h := by
+  refine Program.Exec.rec (I := instructionSet w B r) (motive := fun _ _ _ _ h => motive h)
+    (@skip) ?_ (@seq) (@branch_pos) (@branch_neg) (@loop_exit) (@loop_iter)
+    (@loopUntil_exit) (@loopUntil_iter) h
+  intro o x y ho
+  cases o with
+  | inl o => exact op ho
+  | inr _ => cases ho
 
 /-- `ExecWithin w c x y T`: at word size `w`, the structured program `c` leads from data `x` to
 data `y` within `T` instructions. -/
@@ -197,36 +292,8 @@ namespace Exec
 variable {w : ℕ} {c c₁ c₂ : Code B r} {x y y' z : Data r} {n n' : ℕ}
 
 /-- Executions are deterministic. -/
-theorem unique (h : Exec w c x y n) (h' : Exec w c x y' n') : y = y' ∧ n = n' := by
-  induction h generalizing y' n' with
-  | op ho =>
-    cases h' with
-    | op ho' => rw [ho] at ho'; cases ho'; exact ⟨rfl, rfl⟩
-  | seq _ _ ih₁ ih₂ =>
-    cases h' with
-    | seq h₁' h₂' =>
-      obtain ⟨rfl, rfl⟩ := ih₁ h₁'
-      obtain ⟨rfl, rfl⟩ := ih₂ h₂'
-      exact ⟨rfl, rfl⟩
-  | branch_pos hc _ ih =>
-    cases h' with
-    | branch_pos _ hp => obtain ⟨rfl, rfl⟩ := ih hp; exact ⟨rfl, rfl⟩
-    | branch_neg hc' _ => exact absurd hc hc'
-  | branch_neg hc _ ih =>
-    cases h' with
-    | branch_pos hc' _ => exact absurd hc' hc
-    | branch_neg _ hn => obtain ⟨rfl, rfl⟩ := ih hn; exact ⟨rfl, rfl⟩
-  | loop_exit hc =>
-    cases h' with
-    | loop_exit _ => exact ⟨rfl, rfl⟩
-    | loop_iter hc' _ _ => exact absurd hc' hc
-  | loop_iter hc _ _ ihb ihl =>
-    cases h' with
-    | loop_exit hc' => exact absurd hc hc'
-    | loop_iter _ hb hl =>
-      obtain ⟨rfl, rfl⟩ := ihb hb
-      obtain ⟨rfl, rfl⟩ := ihl hl
-      exact ⟨rfl, rfl⟩
+theorem unique (h : Exec w c x y n) (h' : Exec w c x y' n') : y = y' ∧ n = n' :=
+  Cslib.Program.Exec.unique h h'
 
 /-- An exact execution of `n` instructions is also an execution within `n` instructions. -/
 theorem within (h : Exec w c x y n) : ExecWithin w c x y n := ⟨n, le_rfl, h⟩
@@ -316,8 +383,7 @@ variable {w : ℕ} {c c₁ c₂ pos neg body : Code B r} {cond : Cond r} {x y z 
 
 /-- Monotonicity of `ExecWithin` in the instruction budget. -/
 theorem mono (h : ExecWithin w c x y T) (hT : T ≤ T₂) : ExecWithin w c x y T₂ :=
-  let ⟨n, hn, he⟩ := h
-  ⟨n, hn.trans hT, he⟩
+  Cslib.Program.ExecWithin.mono (I := instructionSet w B r) h hT
 
 /-- A single data instruction executes within one instruction. -/
 theorem op {o : Op B r} (h : o.eval w x = some y) : ExecWithin w (.op o) x y 1 := (Exec.op h).within
@@ -325,41 +391,33 @@ theorem op {o : Op B r} (h : o.eval w x = some y) : ExecWithin w (.op o) x y 1 :
 /-- Sequencing adds the instruction bounds of the two subprograms. -/
 theorem seq (h₁ : ExecWithin w c₁ x y T₁) (h₂ : ExecWithin w c₂ y z T₂) :
     ExecWithin w (.seq c₁ c₂) x z (T₁ + T₂) :=
-  let ⟨m, hm, he₁⟩ := h₁
-  let ⟨n, hn, he₂⟩ := h₂
-  ⟨m + n, Nat.add_le_add hm hn, .seq he₁ he₂⟩
+  Cslib.Program.ExecWithin.seq (I := instructionSet w B r) h₁ h₂
 
 /-- Taking the positive branch of a conditional adds one instruction to the bound. -/
 theorem branch_pos (hc : cond.Holds x) (h : ExecWithin w pos x y T) :
     ExecWithin w (.branch cond pos neg) x y (T + 1) :=
-  let ⟨n, hn, he⟩ := h
-  ⟨n + 1, Nat.add_le_add_right hn 1, .branch_pos hc he⟩
+  Cslib.Program.ExecWithin.branch_pos (I := instructionSet w B r) hc h
 
 /-- Taking the negative branch of a conditional adds two instructions to the bound. -/
 theorem branch_neg (hc : ¬cond.Holds x) (h : ExecWithin w neg x y T) :
     ExecWithin w (.branch cond pos neg) x y (T + 2) :=
-  let ⟨n, hn, he⟩ := h
-  ⟨n + 2, Nat.add_le_add_right hn 2, .branch_neg hc he⟩
+  Cslib.Program.ExecWithin.branch_neg (I := instructionSet w B r) hc h
 
 /-- A conditional, with one time bound for both alternatives. -/
 theorem branch (hpos : cond.Holds x → ExecWithin w pos x y T)
     (hneg : ¬cond.Holds x → ExecWithin w neg x y T) :
-    ExecWithin w (.branch cond pos neg) x y (T + 2) := by
-  by_cases hc : cond.Holds x
-  · exact (branch_pos hc (hpos hc)).mono (by omega)
-  · exact branch_neg hc (hneg hc)
+    ExecWithin w (.branch cond pos neg) x y (T + 2) :=
+  Cslib.Program.ExecWithin.branch (I := instructionSet w B r) hpos hneg
 
 /-- Exiting a loop when the condition fails takes at most two instructions. -/
 theorem loop_exit (hc : ¬cond.Holds x) : ExecWithin w (.loop cond body) x x 2 :=
-  (Exec.loop_exit hc).within
+  Cslib.Program.ExecWithin.loop_exit (I := instructionSet w B r) hc
 
 /-- One loop iteration followed by the rest of the loop adds `T₁ + 2` instructions to the bound. -/
 theorem loop_iter (hc : cond.Holds x) (h₁ : ExecWithin w body x y T₁)
     (h₂ : ExecWithin w (.loop cond body) y z T₂) :
     ExecWithin w (.loop cond body) x z (T₁ + T₂ + 2) :=
-  let ⟨m, hm, he₁⟩ := h₁
-  let ⟨n, hn, he₂⟩ := h₂
-  ⟨m + n + 2, by omega, .loop_iter hc he₁ he₂⟩
+  Cslib.Program.ExecWithin.loop_iter (I := instructionSet w B r) hc h₁ h₂
 
 /-- A loop whose condition holds initially and fails after one body execution runs within `T + 4`
 instructions. -/
@@ -388,17 +446,8 @@ instructions, in a state satisfying `I` where the condition fails. -/
 theorem loop_invariant (I : Data r → Prop) (μ : Data r → ℕ) {T : ℕ}
     (hbody : ∀ x, I x → cond.Holds x → ∃ y, ExecWithin w body x y T ∧ I y ∧ μ y < μ x)
     (hx : I x) :
-    ∃ y, ExecWithin w (.loop cond body) x y (μ x * (T + 2) + 2) ∧ I y ∧ ¬cond.Holds y := by
-  induction x using (_root_.measure μ).wf.induction with
-  | h x ih =>
-    by_cases hc : cond.Holds x
-    · obtain ⟨y, hy, hIy, hμ⟩ := hbody x hx hc
-      obtain ⟨z, hz, hIz, hcz⟩ := ih y hμ hIy
-      refine ⟨z, (loop_iter hc hy hz).mono ?_, hIz, hcz⟩
-      have := Nat.mul_le_mul_right (T + 2) (Nat.succ_le_of_lt hμ)
-      rw [Nat.succ_mul] at this
-      omega
-    · exact ⟨x, (loop_exit hc).mono (by omega), hx, hc⟩
+    ∃ y, ExecWithin w (.loop cond body) x y (μ x * (T + 2) + 2) ∧ I y ∧ ¬cond.Holds y :=
+  Cslib.Program.ExecWithin.loop_invariant (I := instructionSet w B r) I μ hbody hx
 
 /-- **Loop rule, invariant and potential.** If every state `x` satisfying the invariant `I` and
 the condition is led by the body to a state `y` satisfying `I`, within a number `T` of instructions
@@ -410,14 +459,8 @@ theorem loop_potential (I : Data r → Prop) (Φ : Data r → ℕ)
     (hbody : ∀ x, I x → cond.Holds x →
       ∃ y T, ExecWithin w body x y T ∧ I y ∧ T + 2 + Φ y ≤ Φ x)
     (hx : I x) :
-    ∃ y, ExecWithin w (.loop cond body) x y (Φ x + 2) ∧ I y ∧ ¬cond.Holds y := by
-  induction x using (_root_.measure Φ).wf.induction with
-  | h x ih =>
-    by_cases hc : cond.Holds x
-    · obtain ⟨y, T, hy, hIy, hΦ⟩ := hbody x hx hc
-      obtain ⟨z, hz, hIz, hcz⟩ := ih y (show Φ y < Φ x by omega) hIy
-      exact ⟨z, (loop_iter hc hy hz).mono (by omega), hIz, hcz⟩
-    · exact ⟨x, (loop_exit hc).mono (by omega), hx, hc⟩
+    ∃ y, ExecWithin w (.loop cond body) x y (Φ x + 2) ∧ I y ∧ ¬cond.Holds y :=
+  Cslib.Program.ExecWithin.loop_potential (I := instructionSet w B r) I Φ hbody hx
 
 /-! ### Data instructions -/
 
@@ -463,82 +506,15 @@ end ExecWithin
 
 /-! ## Symbolic execution -/
 
-/-- Run a loop with condition `c` and body semantics `body`, for at most `fuel` iterations. -/
-def Code.evalLoop (c : Cond r) (body : Data r → Option (Data r × ℕ)) :
-    ℕ → Data r → Option (Data r × ℕ)
-  | 0, x => if c.Holds x then none else some (x, 2)
-  | fuel + 1, x =>
-    if c.Holds x then do
-      let ym ← body x
-      (evalLoop c body fuel ym.1).map fun zn => (zn.1, ym.2 + zn.2 + 2)
-    else some (x, 2)
-
-/-- Run a structured program at word size `w`, allowing each loop at most `fuel` iterations per
-entry: `some (y, n)` if it leads to `y` executing `n` instructions, and `none` if it faults or
-runs out of iterations. The definition is structurally recursive, so `simp` and `decide`
-evaluate it. -/
-def Code.eval (w fuel : ℕ) : Code B r → Data r → Option (Data r × ℕ)
-  | .op o, x => (o.eval w x).map fun y => (y, 1)
-  | .seq c₁ c₂, x => do
-    let ym ← c₁.eval w fuel x
-    (c₂.eval w fuel ym.1).map fun zn => (zn.1, ym.2 + zn.2)
-  | .branch c pos neg, x =>
-    if c.Holds x then (pos.eval w fuel x).map fun yn => (yn.1, yn.2 + 1)
-    else (neg.eval w fuel x).map fun yn => (yn.1, yn.2 + 2)
-  | .loop c body, x => evalLoop c (fun y => body.eval w fuel y) fuel x
-  | .rand _ _, _ => none
-
-private theorem Exec.of_evalLoop {w : ℕ} {c : Cond r} {body : Code B r}
-    {f : Data r → Option (Data r × ℕ)}
-    (hf : ∀ {x y : Data r} {n : ℕ}, f x = some (y, n) → Exec w body x y n) {fuel : ℕ}
-    {x y : Data r} {n : ℕ} (h : Code.evalLoop c f fuel x = some (y, n)) :
-    Exec w (.loop c body) x y n := by
-  induction fuel generalizing x y n with
-  | zero =>
-    simp only [Code.evalLoop] at h
-    split at h
-    · cases h
-    · next hc => cases h; exact .loop_exit hc
-  | succ fuel ih =>
-    simp only [Code.evalLoop] at h
-    split at h
-    · next hc =>
-      obtain ⟨⟨x₁, m⟩, hb, hrest⟩ := Option.bind_eq_some_iff.1 h
-      obtain ⟨⟨x₂, k⟩, hl, he⟩ := Option.map_eq_some_iff.1 hrest
-      simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      exact .loop_iter hc (hf hb) (ih hl)
-    · next hc => cases h; exact .loop_exit hc
+/-- Run `c` at word size `w`, allowing each loop at most `fuel` iterations per entry.
+A result `some (y, n)` gives the final data and the exact number of instructions executed by `c`.
+A result `none` indicates a fault or exhausted loop fuel. -/
+abbrev Code.eval (w fuel : ℕ) (c : Code B r) : Data r → Option (Data r × ℕ) :=
+  Cslib.Program.Code.eval (instructionSet w B r) fuel c
 
 /-- The interpreter only finds executions. -/
 theorem Exec.of_eval {w fuel : ℕ} {c : Code B r} {x y : Data r} {n : ℕ}
-    (h : c.eval w fuel x = some (y, n)) : Exec w c x y n := by
-  induction c generalizing x y n with
-  | op o =>
-    obtain ⟨y', hy, he⟩ := Option.map_eq_some_iff.1 h
-    cases he
-    exact .op hy
-  | seq c₁ c₂ ih₁ ih₂ =>
-    obtain ⟨⟨x₁, m⟩, h₁, hrest⟩ := Option.bind_eq_some_iff.1 h
-    obtain ⟨⟨x₂, k⟩, h₂, he⟩ := Option.map_eq_some_iff.1 hrest
-    simp only [Prod.mk.injEq] at he
-    obtain ⟨rfl, rfl⟩ := he
-    exact .seq (ih₁ h₁) (ih₂ h₂)
-  | branch c pos neg ihp ihn =>
-    simp only [Code.eval] at h
-    split at h
-    · next hc =>
-      obtain ⟨⟨x₁, m⟩, h₁, he⟩ := Option.map_eq_some_iff.1 h
-      simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      exact .branch_pos hc (ihp h₁)
-    · next hc =>
-      obtain ⟨⟨x₁, m⟩, h₁, he⟩ := Option.map_eq_some_iff.1 h
-      simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      exact .branch_neg hc (ihn h₁)
-  | loop c body ih => exact Exec.of_evalLoop ih h
-  | rand _ _ => cases h
+    (h : c.eval w fuel x = some (y, n)) : Exec w c x y n := Cslib.Program.Exec.of_eval h
 
 /-- If the bounded-fuel interpreter returns `(y, n)` with `n ≤ T`, then `c` executes within `T`
 instructions. -/
@@ -563,14 +539,16 @@ theorem Op.dest_width (d : Fin r) : (Op.width d).dest = some d := rfl
 
 /-- No instruction of the program writes register `i`. -/
 def Code.Preserves (i : Fin r) : Code B r → Prop
+  | .skip => True
   | .op o => o.dest ≠ some i
   | .seq c₁ c₂ => c₁.Preserves i ∧ c₂.Preserves i
   | .branch _ pos neg => pos.Preserves i ∧ neg.Preserves i
-  | .loop _ body => body.Preserves i
+  | .loop _ body | .loopUntil _ body => body.Preserves i
   | .rand dst _ => dst ≠ i
 
 /-- Decidability of whether a structured program preserves register `i`. -/
 instance Code.decidablePreserves (i : Fin r) : (c : Code B r) → Decidable (c.Preserves i)
+  | .skip => isTrue trivial
   | .op o => inferInstanceAs (Decidable (o.dest ≠ some i))
   | .seq c₁ c₂ =>
     have := c₁.decidablePreserves i
@@ -580,7 +558,7 @@ instance Code.decidablePreserves (i : Fin r) : (c : Code B r) → Decidable (c.P
     have := pos.decidablePreserves i
     have := neg.decidablePreserves i
     inferInstanceAs (Decidable (_ ∧ _))
-  | .loop _ body => body.decidablePreserves i
+  | .loop _ body | .loopUntil _ body => body.decidablePreserves i
   | .rand dst _ => inferInstanceAs (Decidable (dst ≠ i))
 
 private theorem Op.regs_eq {w : ℕ} {o : Op B r} {x y : Data r} {i : Fin r} (hi : o.dest ≠ some i)
@@ -605,8 +583,8 @@ theorem Exec.regs_eq {w : ℕ} {c : Code B r} {x y : Data r} {n : ℕ} {i : Fin 
   | seq _ _ ih₁ ih₂ => exact (ih₂ hi.2).trans (ih₁ hi.1)
   | branch_pos _ _ ih => exact ih hi.1
   | branch_neg _ _ ih => exact ih hi.2
-  | loop_exit _ => rfl
-  | loop_iter _ _ _ ihb ihl => exact (ihl hi).trans (ihb hi)
+  | skip | loop_exit | loopUntil_exit => rfl
+  | loop_iter _ _ _ ihb ihl | loopUntil_iter _ _ _ ihb ihl => exact (ihl hi).trans (ihb hi)
 
 /-- Any register preserved by `c` retains its value across a bounded execution. -/
 theorem ExecWithin.regs_eq {w T : ℕ} {c : Code B r} {x y : Data r} {i : Fin r}
@@ -658,18 +636,18 @@ def Cond.rename (f : Fin r → Fin r') : Cond r → Cond r'
   | .eq i j => .eq (f i) (f j)
   | .lt i j => .lt (f i) (f j)
 
+/-- Rename ordinary registers and both operands of random draws in shared syntax. -/
+def GenericOp.rename (f : Fin r → Fin r') : GenericOp B r → GenericOp B r' :=
+  Sum.map (Op.rename f) (Prod.map f f)
+
 /-- Run the structured program on the registers chosen by `f`. -/
-def Code.rename (f : Fin r → Fin r') : Code B r → Code B r'
-  | .op o => .op (o.rename f)
-  | .seq c₁ c₂ => .seq (c₁.rename f) (c₂.rename f)
-  | .branch c pos neg => .branch (c.rename f) (pos.rename f) (neg.rename f)
-  | .loop c body => .loop (c.rename f) (body.rename f)
-  | .rand dst src => .rand (f dst) (f src)
+def Code.rename (f : Fin r → Fin r') (c : Code B r) : Code B r' :=
+  c.map (GenericOp.rename f) (Cond.rename f)
 
 /-- Register renaming preserves the compiled program size. -/
 @[simp]
 theorem Code.size_rename (f : Fin r → Fin r') (c : Code B r) : (c.rename f).size = c.size := by
-  induction c <;> simp_all [Code.rename]
+  exact Cslib.Program.Code.size_map _ _ _
 
 section Rename
 
@@ -747,32 +725,20 @@ theorem Op.eval_rename (hf : f.Injective) (o : Op B r) (w : ℕ) (x : Data r') :
 its own registers, with the same instruction count, and leaves the other registers unchanged. -/
 theorem Exec.rename (hf : f.Injective) {w : ℕ} {c : Code B r} {x : Data r'} {y : Data r} {n : ℕ}
     (h : Exec w c (x.comap f) y n) : Exec w (c.rename f) x (y.extend f x) n := by
-  generalize hx : x.comap f = x₀ at h
-  induction h generalizing x with
-  | op ho =>
-    subst hx
-    exact .op (by rw [Op.eval_rename hf, ho]; rfl)
-  | seq _ _ ih₁ ih₂ =>
-    have h₁ := ih₁ hx
-    have h₂ := ih₂ (Data.comap_extend hf _ x)
-    rw [Data.extend_extend hf] at h₂
-    exact .seq h₁ h₂
-  | branch_pos hc _ ih =>
-    subst hx
-    exact .branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
-  | branch_neg hc _ ih =>
-    subst hx
-    exact .branch_neg (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
-  | loop_exit hc =>
-    subst hx
-    rw [Data.extend_comap hf]
-    exact .loop_exit (fun h => hc ((Cond.holds_rename _ _).1 h))
-  | loop_iter hc _ _ ihb ihl =>
-    subst hx
-    have h₁ := ihb rfl
-    have h₂ := ihl (Data.comap_extend hf _ x)
-    rw [Data.extend_extend hf] at h₂
-    exact .loop_iter ((Cond.holds_rename _ _).2 hc) h₁ h₂
+  have ops (o : GenericOp B r) (a b : Data r) (he : (instructionSet w B r).eval o a = some b) :
+      (instructionSet w B r').eval (GenericOp.rename f o) (a.extend f x) =
+        some (b.extend f x) := by
+    cases o with
+    | inr => cases he
+    | inl o =>
+      change o.eval w a = some b at he
+      change (o.rename f).eval w (a.extend f x) = _
+      rw [Op.eval_rename hf, Data.comap_extend hf, he]
+      simp [Data.extend_extend hf]
+  have tests (t : Cond r) (a : Data r) : (t.rename f).Holds (a.extend f x) ↔ t.Holds a := by
+    rw [Cond.holds_rename, Data.comap_extend hf]
+  simpa only [Code.rename, Data.extend_comap hf] using Cslib.Program.Exec.map
+    (J := instructionSet w B r') (state := fun a : Data r => a.extend f x) ops tests h
 
 /-- Bounded-time execution of a program renamed along an injective register map `f`. -/
 theorem ExecWithin.rename (hf : f.Injective) {w T : ℕ} {c : Code B r} {x : Data r'} {y : Data r}
@@ -789,12 +755,15 @@ at every larger word size. -/
 theorem Exec.mono_width {w w' : ℕ} {c : Code B r} {x y : Data r} {n : ℕ} (hc : ¬c.ReadsWidth)
     (h : Exec w c x y n) (hw : w ≤ w') : Exec w' c x y n := by
   induction h with
-  | op ho => exact .op (Op.eval_mono_width hc ho hw)
+  | skip => exact .skip
+  | op ho => exact Exec.op (Op.eval_mono_width hc ho hw)
   | seq _ _ ih₁ ih₂ => exact .seq (ih₁ fun h => hc (.inl h)) (ih₂ fun h => hc (.inr h))
   | branch_pos hp _ ih => exact .branch_pos hp (ih fun h => hc (.inl h))
   | branch_neg hn _ ih => exact .branch_neg hn (ih fun h => hc (.inr h))
   | loop_exit hn => exact .loop_exit hn
   | loop_iter hp _ _ ihb ihl => exact .loop_iter hp (ihb hc) (ihl hc)
+  | loopUntil_exit hp => exact .loopUntil_exit hp
+  | loopUntil_iter hn _ _ ihb ihl => exact .loopUntil_iter hn (ihb hc) (ihl hc)
 
 /-- A program that does not read the word size executes within the same bound at any larger word
 size. -/
@@ -806,12 +775,11 @@ theorem ExecWithin.mono_width {w w' T : ℕ} {c : Code B r} {x y : Data r} (hc :
 /-- Executions keep data word-sized. -/
 theorem Exec.bounded {w : ℕ} {c : Code B r} {x y : Data r} {n : ℕ} (h : Exec w c x y n)
     (hx : x.Bounded w) : y.Bounded w := by
-  induction h with
-  | op ho => exact hx.op ho
-  | seq _ _ ih₁ ih₂ => exact ih₂ (ih₁ hx)
-  | branch_pos _ _ ih | branch_neg _ _ ih => exact ih hx
-  | loop_exit _ => exact hx
-  | loop_iter _ _ _ ihb ihl => exact ihl (ihb hx)
+  apply Cslib.Program.Exec.invariant (fun a : Data r => a.Bounded w) _ h hx
+  intro o a b ho ha
+  cases o with
+  | inl o => exact ha.op ho
+  | inr _ => cases ho
 
 /-- Bounded-time executions preserve word-sized data. -/
 theorem ExecWithin.bounded {w T : ℕ} {c : Code B r} {x y : Data r} (h : ExecWithin w c x y T)

@@ -55,17 +55,17 @@ private theorem not_complement : ¬HasPolymorphism arity sem
 -- These are concrete recipes, independent of the noncomputable witness selection.
 private def falsePin : PPGadget arity sem (pin false) :=
   (((PPGadget.atom ()).equalDrop).project 1).retarget (by
-    unfold pin project adjacent booleanRelation
+    unfold pin project adjacent booleanRelation CSP.relation
     decide)
 
 private def truePin : PPGadget arity sem (pin true) :=
   (((PPGadget.atom ()).equalDrop).project 0).retarget (by
-    unfold pin project adjacent booleanRelation
+    unfold pin project adjacent booleanRelation CSP.relation
     decide)
 
 private def unequal : PPGadget arity sem disequality :=
   ((PPGadget.atom ()).cofactor 2 false falsePin).retarget (by
-    unfold disequality cofactor booleanRelation
+    unfold disequality cofactor booleanRelation CSP.relation
     decide)
 
 -- Exact atom order and adjacent identification, followed by the selected hidden port.
@@ -158,7 +158,7 @@ example : ¬∃ b, derivedUnequal.body.eval sem (Sum.elim ![true, true] b) = tru
 -- A concrete expanded triangle also tests macro order and fresh copies of a nonempty body.
 private def nandGadget : PPGadget arity sem nand :=
   ((PPGadget.atom ()).project 2).retarget (by
-    unfold nand project booleanRelation
+    unfold nand project booleanRelation CSP.relation
     decide)
 
 private def expanded : PPGadget arity sem (oneHotRelation (Fin 3)) :=

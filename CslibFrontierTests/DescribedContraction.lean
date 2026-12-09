@@ -20,6 +20,12 @@ namespace CslibFrontierTests.DescribedContraction
 open Cslib.Circuits.Frontier Cslib.Circuits.Frontier.DescribedNetwork Cslib.BitString
   Turing.MultiTapeTM
 
+-- Named node record retains the former field order and all framing exactly.
+example {Q T : Type} (encQ : Q ↪ List Bool) (encT : T ↪ List Bool) (x : Node Q T) :
+    encNode encQ encT x =
+      encProd encUnary (encProd (encInput encQ encT) (encProd encBits encUnary))
+        (x.kind, x.input, x.word, x.index) := rfl
+
 /-- One edge between two vertices with tables `[2, 3]` and `[5, 7]`: contraction
 `2 * 5 + 3 * 7 = 31`. -/
 def oneEdge : DescribedNetwork (List ℕ) := ⟨1, [([0], [2, 3]), ([0], [5, 7])]⟩

@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
+import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -41,8 +42,32 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Foundations.Data.Code.ProximityGap.Unique
 
 open Cslib Cslib.Code Finset Polynomial
+open scoped Polynomial.Bivariate
 
 instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+/-- A denominator vanishing on the `x = 0` slice still allows recovery on the `x = 1` slice. -/
+example :
+    let g : (ZMod 11)[X][Y] := C X
+    ∃ q : (ZMod 11)[X][Y], g * Y = g * q ∧ (Bivariate.swap q).natDegree ≤ 0 ∧
+      q.natDegree ≤ 1 ∧ g.map (evalRingHom 0) = 0 ∧ q.map (evalRingHom 1) = X := by
+  intro g
+  let A : Finset (ZMod 11) := {0, 1, 2}
+  have hg : g ≠ 0 := C_ne_zero.2 X_ne_zero
+  have hgX : (Bivariate.swap g).natDegree = 1 := by simp [g, Bivariate.swap_X]
+  have hdegX : (Bivariate.swap (g * Y)).natDegree ≤ 1 := by
+    rw [map_mul, show Bivariate.swap g = Y from Bivariate.swap_X, Bivariate.swap_Y,
+      natDegree_mul X_ne_zero (C_ne_zero.2 X_ne_zero)]
+    simp
+  have hdegY : (g * Y).natDegree ≤ 1 := by
+    rw [natDegree_mul hg X_ne_zero]
+    simp [g]
+  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := Bivariate.exists_quotient_of_slice_mul
+    (rX := 0) (rY := 1) A A hg hdegX hdegY (by decide) (by simp [hgX]) (by simp [g])
+    (rows := fun y => C y) (cols := fun _ => X)
+    (fun _ _ => ⟨by simp, by simp [Polynomial.map_mul]⟩)
+    (fun _ _ => ⟨by simp, by simp [eval_mul]⟩)
+  exact ⟨q, hq, hqX, hqY, by simp [g], hcols 1 (by decide) (by simp [g])⟩
 
 /-- Five distinct evaluation points `0, 1, 2, 3, 4` in `ZMod 11`. -/
 private def points5 : Fin 5 → ZMod 11 := fun i => (i : ℕ)

@@ -105,7 +105,7 @@ theorem comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List B
 
 theorem prod {f : α → β} {g : α → γ} (hf : ComputableInSpace f encIn encB S₁)
     (hg : ComputableInSpace g encIn encC S₂) :
-    ComputableInSpace (fun a => (f a, g a)) encIn (encPair encB encC)
+    ComputableInSpace (fun a => (f a, g a)) encIn (encProd encB encC)
       fun a => S₁ a + S₂ a :=
   let ⟨_, hf⟩ := hf.exists_inO
   let ⟨_, hg⟩ := hg.exists_inO
@@ -144,21 +144,21 @@ theorem const {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Boo
   of_inO (ComputableInO.const b)
 
 theorem fst (enc₁ : β ↪ List Bool) (enc₂ : γ ↪ List Bool) :
-    ComputableInSpace Prod.fst (encPair enc₁ enc₂) enc₁
-      fun p => (encPair enc₁ enc₂ p).length :=
+    ComputableInSpace Prod.fst (encProd enc₁ enc₂) enc₁
+      fun p => (encProd enc₁ enc₂ p).length :=
   of_inO (ComputableInO.fst enc₁ enc₂)
 
 theorem snd (enc₁ : β ↪ List Bool) (enc₂ : γ ↪ List Bool) :
-    ComputableInSpace Prod.snd (encPair enc₁ enc₂) enc₂
-      fun p => (encPair enc₁ enc₂ p).length :=
+    ComputableInSpace Prod.snd (encProd enc₁ enc₂) enc₂
+      fun p => (encProd enc₁ enc₂ p).length :=
   of_inO (ComputableInO.snd enc₁ enc₂)
 
-theorem fst' {f : α → β × γ} (h : ComputableInSpace f encIn (encPair encB encC) S) :
+theorem fst' {f : α → β × γ} (h : ComputableInSpace f encIn (encProd encB encC) S) :
     ComputableInSpace (fun a => (f a).1) encIn encB S :=
   let ⟨_, h⟩ := h.exists_inO
   of_inO (ComputableInO.fst' h)
 
-theorem snd' {f : α → β × γ} (h : ComputableInSpace f encIn (encPair encB encC) S) :
+theorem snd' {f : α → β × γ} (h : ComputableInSpace f encIn (encProd encB encC) S) :
     ComputableInSpace (fun a => (f a).2) encIn encC S :=
   let ⟨_, h⟩ := h.exists_inO
   of_inO (ComputableInO.snd' h)
@@ -193,7 +193,7 @@ theorem foldl {encA : δ ↪ List Bool} {encL : List δ ↪ List Bool} [ListEnco
     {Sl Si Q B : α → ℕ} {Ss : β × δ → ℕ}
     (hlist : ComputableInSpace list encIn encL Sl)
     (hinit : ComputableInSpace init encIn encB Si)
-    (hstep : ComputableInSpace (fun p : β × δ => step p.1 p.2) (encPair encB encA) encB Ss)
+    (hstep : ComputableInSpace (fun p : β × δ => step p.1 p.2) (encProd encB encA) encB Ss)
     (hspace : ∀ x i (hi : i < (list x).length),
       Ss (((list x).take i).foldl step (init x), (list x)[i]) ≤ Q x)
     (hstate : ∀ x, ∀ i ≤ (list x).length,
@@ -221,7 +221,7 @@ theorem foldlWith {π : Type} {encP : π ↪ List Bool} {encA : δ ↪ List Bool
     (hlist : ComputableInSpace list encIn encL Sl)
     (hinit : ComputableInSpace init encIn encB Si)
     (hstep : ComputableInSpace (fun p : (π × β) × δ => step p.1.1 p.1.2 p.2)
-      (encPair (encPair encP encB) encA) encB Ss)
+      (encProd (encProd encP encB) encA) encB Ss)
     (hspace : ∀ x i (hi : i < (list x).length),
       Ss ((par x, ((list x).take i).foldl (step (par x)) (init x)), (list x)[i]) ≤ Q x)
     (hstate : ∀ x, ∀ i ≤ (list x).length,

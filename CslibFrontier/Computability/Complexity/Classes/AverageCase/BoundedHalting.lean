@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -349,10 +350,8 @@ theorem BH_mem_NP : BH ∈ NP encBits := by
     exact hy
   · rintro y ⟨c, z, t, rfl, v, hv, hrun⟩
     refine ⟨delimit v, ?_, fun k => ?_⟩
-    · simp only [length_delimit, encBits, Function.Embedding.coe_refl, id_eq, length_encode,
-        Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X,
-        Polynomial.eval_one]
-      omega
+    · enc_len [length_encode, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Polynomial.eval_X, Polynomial.eval_one]
     · simp only [verifier, Bool.and_eq_true, decide_eq_true_eq, steps_encode,
         undelimit_delimit_append, undelimit_encode, input_encode, parseHeader_encode]
       exact ⟨⟨rfl, hv⟩, hrun⟩

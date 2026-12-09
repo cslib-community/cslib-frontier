@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Descending
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Checked implicit block-tree addresses
@@ -46,17 +47,14 @@ private theorem fold_check (k : ℕ) (path : List ℕ) (ok : Bool) :
 private theorem all_inSpace (k : ℕ) :
     ComputableInSpace (fun a : WalkArgs => a.2.2.all (fun j => decide (j < k * 3 + 1)))
       encWalkArgs encBool (fun a => (encWalkArgs a).length) := by
-  have hpath := (snd encNat (encPair encNat (encList encNat))).snd'
+  have hpath := (snd encNat (encProd encNat (encList encNat))).snd'
   have hinit : ComputableInSpace (fun _ : WalkArgs => true) encWalkArgs encBool
       (fun a => (encWalkArgs a).length) := budget_const true
   have hstep : ComputableInSpace (fun p : Bool × ℕ => p.1 && decide (p.2 < k * 3 + 1))
-      (encPair encBool encNat) encBool (fun p => (encPair encBool encNat p).length) :=
-    budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-      (budget_prod (fst encBool encNat)
-        (budget_natLt (snd encBool encNat)
-          (budget_const (encB := encNat) (k * 3 + 1))))
+      (encProd encBool encNat) encBool (fun p => (encProd encBool encNat p).length) := by
+    space
   have hspace (a : WalkArgs) (i : ℕ) (hi : i < a.2.2.length) :
-      (encPair encBool encNat
+      (encProd encBool encNat
         ((a.2.2.take i).foldl (fun good j => good && decide (j < k * 3 + 1)) true,
           a.2.2[i])).length ≤ 4 * ((encWalkArgs a).length + 1) := by
     have hm := length_le_encList_of_mem encNat (List.getElem_mem hi)
@@ -75,28 +73,26 @@ private theorem all_inSpace (k : ℕ) :
     (B := fun a => 4 * ((encWalkArgs a).length + 1))
     hpath hinit hstep hspace hstates
   exact (hfold.weaken (.of_le_linear 16 16 fun a => by
-    simp only [encWalkArgs, length_encPair]
+    simp only [encWalkArgs, length_encProd]
     omega)).of_enc_eq
     fun a => by simp only [fold_check, Bool.true_and]
 
 /-- Raw-address validation is native and charges only stored path and metadata. -/
 theorem valid_inSpace (k : ℕ) :
     ComputableInSpace (valid k) encWalkArgs encBool (fun a => (encWalkArgs a).length) := by
-  have hrest := snd encNat (encPair encNat (encList encNat))
-  have hq := hrest.fst'
-  have hlength := budget_length hrest.snd'
-  have hdepth := budget_finite (encC := encBool) Bool.not (budget_natLt hq hlength)
-  exact (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hdepth (all_inSpace k))).of_enc_eq fun ⟨σ, q, path⟩ => by
-      simp [valid, ← decide_not, not_lt]
+  have h : valid k = fun a => decide (a.2.2.length ≤ a.2.1) &&
+      a.2.2.all (fun j => decide (j < k * 3 + 1)) := rfl
+  have := all_inSpace k
+  rw [h]
+  space
 
 /-- Native lookup preserves malformed-address rejection, including excess path depth. -/
 theorem lookupIndex_inSpace (k : ℕ) :
-    ComputableInSpace (lookupIndex k) encWalkArgs (encOption encNat)
+    ComputableInSpace (lookupIndex k) encWalkArgs (encSilentOption encNat)
       (fun a => (encWalkArgs a).length) := by
-  have hsome := budget_optionSome (walk_inSpace k)
-  exact (budget_ite (valid_inSpace k) hsome
-    (budget_const (encB := encOption encNat) none)).of_enc_eq fun _ => rfl
+  have := valid_inSpace k
+  have := walk_inSpace k
+  space [lookupIndex]
 
 private theorem next_eq_child {k q : ℕ} (σ : ℕ) :
     Descending.next (BlockComputation.child (scheduleOfNat k q σ)) =

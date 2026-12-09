@@ -95,7 +95,7 @@ open MultiTapeTM in
 `none` past the end of the input. The state is framed and the optional bit takes at most two
 bits, so the encoded length is `2 * (encS s).length + 1` plus at most `2`. -/
 abbrev encStateRead {τ : Type} (encS : τ ↪ List Bool) : τ × Option Bool ↪ List Bool :=
-  encPair encS (encOption encBool)
+  encProd encS (encSilentOption encBool)
 
 variable {σ : Type*} (M : QueryMachine σ) (w : List Bool)
 
@@ -212,16 +212,16 @@ and the bit fetched so far. -/
 abbrev PassState (σ : Type*) := σ × ℕ × Option Bool
 
 /-- Scanning one input bit: count the position, and fetch the bit if it is the queried one. -/
-def passNext (p : PassState σ × Bool) : PassState σ :=
-  (p.1.1, p.1.2.1 + 1, if decide (p.1.2.1 = M.query p.1.1) then some p.2 else p.1.2.2)
+def passNext : PassState σ × Bool → PassState σ
+  | ((s, pos, fd), b) => (s, pos + 1, if decide (pos = M.query s) then some b else fd)
 
 /-- The word emitted at the end of a pass: that of the simulated step. -/
-def passEmit (q : PassState σ) : List Bool :=
-  if M.halted q.1 then [] else M.emit (q.1, q.2.2)
+def passEmit : PassState σ → List Bool
+  | (s, _, fd) => if M.halted s then [] else M.emit (s, fd)
 
 /-- The end of a pass: the simulated step, with the counter and the fetched bit reset. -/
-def passEnd (q : PassState σ) : PassState σ :=
-  (if M.halted q.1 then q.1 else M.next (q.1, q.2.2), 0, none)
+def passEnd : PassState σ → PassState σ
+  | (s, _, fd) => (if M.halted s then s else M.next (s, fd), 0, none)
 
 /-- Another pass follows while the machine has not halted. -/
 def passCont (q : PassState σ) : Bool := !M.halted q.1
@@ -264,14 +264,14 @@ open MultiTapeTM ComputableInSpace
 
 /-- The encoding of the states of a pass. -/
 abbrev encPass {τ : Type} (encS : τ ↪ List Bool) : PassState τ ↪ List Bool :=
-  encPair encS (encPair encNat (encOption encBool))
+  encProd encS (encProd encNat (encSilentOption encBool))
 
 variable {σ' : Type} {M' : QueryMachine σ'} {encS' : σ' ↪ List Bool}
 
 theorem passNext_inSpace
     (hquery : ComputableInSpace M'.query encS' encNat fun s => (encS' s).length) :
-    ComputableInSpace (passNext M') (encPair (encPass encS') encBool) (encPass encS')
-      fun p => (encPair (encPass encS') encBool p).length := by
+    ComputableInSpace (passNext M') (encProd (encPass encS') encBool) (encPass encS')
+      fun p => (encProd (encPass encS') encBool p).length := by
   have hq1 := fst (encPass encS') encBool
   have hs := fst' hq1
   have hrest := snd' hq1
@@ -324,9 +324,10 @@ open MultiTapeTM
 /-! ### Logarithmic space -/
 
 theorem length_encPass_le {τ : Type} (encS : τ ↪ List Bool) (q : PassState τ) :
-    (encPass encS q).length ≤ 2 * (encS q.1).length + 2 * (encNat q.2.1).length + 4 := by
+    let (s, j, _) := q
+    (encPass encS q).length ≤ 2 * (encS s).length + 2 * (encNat j).length + 4 := by
   obtain ⟨s, j, fd⟩ := q
-  have : (encOption encBool fd).length ≤ 2 := by cases fd <;> simp
+  have : (encSilentOption encBool fd).length ≤ 2 := by cases fd <;> simp
   enc_len
 
 end Simulation
@@ -369,13 +370,13 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       exact hS a _ le_rfl
   -- the parts of the simulation
   have hrest : ComputableInSpace (fun _ : α => ((0, none) : ℕ × Option Bool)) enc
-      (encPair encNat (encOption encBool)) S :=
+      (encProd encNat (encSilentOption encBool)) S :=
     ComputableInSpace.budget_const _
   have hinitial : ComputableInSpace initial enc (encPass encS) S :=
     ComputableInSpace.budget_prod hinit hrest
   obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPair (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
+    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
   obtain ⟨tN, cN, hN, -⟩ := passNext_inSpace (M' := M) hquery
   obtain ⟨tPE, cPE, hPE, -⟩ := passEmit_inSpace (M' := M) hemit hhalted
   obtain ⟨tPN, cPN, hPN, -⟩ := passEnd_inSpace (M' := M) hnext hhalted
@@ -403,10 +404,9 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     refine (length_encPass_le encS _).trans ?_
     have h₁ := hS' a i
     have h₂ := (length_encNat_le_log2 hj).trans (hlog a)
-    have := hS1 a
     simp only at h₂ ⊢
     rw [hK]
-    nlinarith
+    nlinarith only [h₁, h₂, hS1 a]
   have hlenP (a : α) (i : ℕ) :
       (encPass encS (passState (initial a) (passNext M) (passEnd M)
         (enc a) i)).length ≤ K * S a := by
@@ -492,8 +492,8 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
       (Finset.mem_range.mpr hj)
   · intro a i hi j hj
     have h := hlenQ a i hj.le
-    simp only [length_encPair, encBool_apply, List.length_singleton] at h ⊢
-    nlinarith
+    simp only [length_encProd, encBool_apply, List.length_singleton] at h ⊢
+    nlinarith only [h, hS1 a]
   · intro a i hi
     refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
       (Finset.mem_range.mpr (Nat.lt_succ_of_le hi)))
@@ -501,16 +501,14 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   · intro a i hi
     have h₁ := hlenQ a i (le_refl (enc a).length)
     have h₂ := hlenP a (i + 1)
-    have := hS1 a
-    nlinarith
+    nlinarith only [h₁, h₂, hS1 a]
   · intro a i hi j hj
     exact (hlenQ a i hj).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
   · intro a
     exact (hlenP a _).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
   · intro a j hj
-    have := hS1 a
     simp only [encBool_apply, List.length_singleton]
-    nlinarith
+    nlinarith only [hS1 a]
   obtain ⟨c, h⟩ := key
   refine ⟨_, c * (2 * cI + cF * (K + 1) +
       (2 * cN + cPE + cPN + cC + 4) * (2 * K + 3) + (K + 1) + 1),
@@ -524,7 +522,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     (enc a) (time a - 1 + 1))).length = E at *
   rw [Nat.mul_assoc]
   refine Nat.mul_le_mul_left c ?_
-  nlinarith
+  nlinarith only [h₁, hL, hInit]
 
 /-- The fixed-start case of `computableInSpaceFrom` uses the machine's own initial state. -/
 theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}

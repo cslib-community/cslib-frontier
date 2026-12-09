@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -73,20 +69,7 @@ private theorem polytime_bitPrefix {α : Type} {enc : α ↪ List Bool} {m : α 
     (hm : ComputableInPolyTime m enc encUnary) :
     ComputableInPolyTime (fun p : α × ℕ => bitPrefix enc m p.1 p.2)
       (encProd enc encUnary) encBits := by
-  have hframe : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
-    ComputableInPolyTime.delimit
-  have ha : ComputableInPolyTime (fun p : α × ℕ => p.1)
-      (encProd enc encUnary) enc := ComputableInPolyTime.fst enc encUnary
-  have hj := ComputableInPolyTime.snd enc encUnary
-  have hwidth := hm.comp ha
-  have hrest := ComputableInPolyTime.unary_sub' hwidth hj
-  have hones : ComputableInPolyTime (fun p : α × ℕ => List.replicate p.2 true)
-      (encProd enc encUnary) encBits := (ComputableInPolyTime.bitsReplicate true).comp hj
-  have hzeros : ComputableInPolyTime (fun p : α × ℕ => List.replicate (m p.1 - p.2) false)
-      (encProd enc encUnary) encBits := (ComputableInPolyTime.bitsReplicate false).comp hrest
-  exact ComputableInPolyTime.bitsAppend
-    (hframe.comp (ComputableInPolyTime.encoding_comp ha))
-    (hframe.comp (ComputableInPolyTime.bitsAppend hones hzeros))
+  polytime [bitPrefix, selector]
 
 private theorem polytime_outputBit {α : Type} {enc : α ↪ List Bool}
     {F : α × List Bool → List Bool}
@@ -163,20 +146,17 @@ theorem exists_uniformCircuitFamily {α : Type} {enc : α ↪ List Bool}
   obtain ⟨bits, hbits, hsize, hsem⟩ := exists_uniformOutputBits hn hm hF
   let circuits (a : α) : Circuit signature (n a) (m a) :=
     Circuit.pi (fun j : Fin (m a) => bits a j.val)
-  have hzero := hbits.comp ((ComputableInPolyTime.id' (encIn := enc)).prod
-    (ComputableInPolyTime.const 0))
+  have hzero : ComputableInPolyTime (fun a => (bits a 0).code) enc encCode := by polytime
   have hblock : ComputableInPolyTime (fun a => (bits a 0).size) enc encNat := by
     convert (ComputableInPolyTime.length_list_binary encGate).comp hzero.fst' using 1
     exact funext fun a => (Circuit.length_code_fst (bits a 0)).symm
-  have hlist : ComputableInPolyTime
-      (fun a => (List.range (m a)).map (fun j => (bits a j).code)) enc (encList encCode) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hm) hbits
+  have hcompiled := computableInPolyTime_bundleCode (ComputableInPolyTime.unary_to_binary.comp hn)
+    hblock (ComputableInPolyTime.mapWithInput (f := fun a j => (bits a j).code)
+      (ComputableInPolyTime.range.comp hm) hbits)
   have hlistEq (a : α) : (List.range (m a)).map (fun j => (bits a j).code) =
       List.ofFn (fun j : Fin (m a) => (bits a j.val).code) := by
     refine List.ext_getElem (by simp) fun _ _ _ => ?_
     simp
-  have hcompiled := computableInPolyTime_bundleCode
-    (ComputableInPolyTime.unary_to_binary.comp hn) hblock hlist
   refine ⟨circuits, hcompiled.of_enc_eq (fun a => ?_), fun a x j => ?_⟩
   · change encCode (circuits a).code = encCode
       (bundleCode (n a) (bits a 0).size ((List.range (m a)).map (fun j => (bits a j).code)))

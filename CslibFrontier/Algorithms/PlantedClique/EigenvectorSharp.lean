@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorBounds
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorPolyTime
 public import CslibFrontier.Algorithms.PlantedClique.Directional
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -60,10 +60,9 @@ private theorem recover_sample_eq_of_sharp_events {n : ℕ} (S : Finset (Fin n))
       ((S.filter ((sample S ω).Adj v)).card : ℝ) ≤ 129 / 256 * S.card) :
     vertexSet n (recoverApproximateEigenvectorInput
       (RecoveryInput.ofGraph (sample S ω) S.card)) = S := by
-  have hn40000 : (40000 : ℝ) ≤ n := by
-    exact_mod_cast ((by norm_num : 40000 ≤ 2 ^ 64).trans hnlarge)
   have hroot : 200 ≤ Real.sqrt (n : ℝ) := by
-    nlinarith [Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
+    cast_nlinarith only [(by norm_num : 40000 ≤ 2 ^ 64).trans hnlarge,
+      Real.sq_sqrt (Nat.cast_nonneg n), Real.sqrt_nonneg (n : ℝ)]
   have hk : 200 ≤ S.card := by
     have h : (200 : ℝ) ≤ S.card := by linarith
     exact_mod_cast h
@@ -115,8 +114,7 @@ private theorem dens_recover_ne_le_sharp {n : ℕ} (S : Finset (Fin n))
     have hkn : S.card ≤ n := by omega
     have hhalf : (n : ℝ) / 2 ≤ ((n - S.card : ℕ) : ℝ) := by
       rw [Nat.cast_sub hkn]
-      have hs : (4096 : ℝ) * S.card ≤ n := by exact_mod_cast hsparse
-      linarith [(Nat.cast_nonneg S.card : (0 : ℝ) ≤ S.card)]
+      cast_linarith only [hsparse]
     norm_num
     linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
   have hD : (dens D : ℝ) ≤ n * Real.exp (-(S.card : ℝ) / 32768) := by

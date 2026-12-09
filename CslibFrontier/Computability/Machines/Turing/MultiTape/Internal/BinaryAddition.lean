@@ -32,7 +32,7 @@ space and polynomial-time forms are weakenings of it.
 ## Main results
 
 * `Turing.MultiTapeTM.computableInTimeAndSpace_natAdd`: binary addition within
-  `3 * (encPair encNat encNat p).length + 1` steps and `(encNat p.1).length + 2` work-tape cells.
+  `3 * (encProd encNat encNat p).length + 1` steps and `(encNat p.1).length + 2` work-tape cells.
 * `Turing.MultiTapeTM.computableInTimeAndSpace_natOr`: bitwise disjunction within the same bounds.
 * `Turing.MultiTapeTM.ComputableInDegree.natAdd`, `.natOr`: their linear forms.
 * `Turing.MultiTapeTM.ComputableInO.natAdd`: binary addition in quadratic time and linear charged
@@ -76,16 +76,16 @@ private lemma encNat_natAdd (p : ℕ × ℕ) :
   rfl
 
 /-- **Binary addition in linear time.** One zip transducer computes `a + b` from
-`encPair encNat encNat (a, b)` within `3 * (encPair encNat encNat p).length + 1` steps and
+`encProd encNat encNat (a, b)` within `3 * (encProd encNat encNat p).length + 1` steps and
 `(encNat p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_natAdd :
-    ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat
-      (fun p => 3 * (encPair encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
+    ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
+      (fun p => 3 * (encProd encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
   NatAdd.zipTransducer.computableInTimeAndSpace encNat_natAdd
 
 /-- Binary addition in linear time and work space, from `computableInTimeAndSpace_natAdd`. -/
 public theorem ComputableInDegree.natAdd :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat 1 1 :=
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat 1 1 :=
   NatAdd.zipTransducer.computableInDegree encNat_natAdd
 
 /-- Bitwise disjunction as a zip transducer with a single state. -/
@@ -110,16 +110,16 @@ private lemma run_orZip (m n : ℕ) : orZip.run () m.bits n.bits = (m ||| n).bit
       rfl
 
 /-- **Bitwise disjunction in linear time.** One zip transducer computes `a ||| b` from
-`encPair encNat encNat (a, b)` within `3 * (encPair encNat encNat p).length + 1` steps and
+`encProd encNat encNat (a, b)` within `3 * (encProd encNat encNat p).length + 1` steps and
 `(encNat p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_natOr :
-    ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 ||| p.2) (encPair encNat encNat) encNat
-      (fun p => 3 * (encPair encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
+    ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 ||| p.2) (encProd encNat encNat) encNat
+      (fun p => 3 * (encProd encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
   orZip.computableInTimeAndSpace fun p => (run_orZip p.1 p.2).symm
 
 /-- Bitwise disjunction in linear time and work space, from `computableInTimeAndSpace_natOr`. -/
 public theorem ComputableInDegree.natOr :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 ||| p.2) (encPair encNat encNat) encNat 1 1 :=
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 ||| p.2) (encProd encNat encNat) encNat 1 1 :=
   orZip.computableInDegree fun p => (run_orZip p.1 p.2).symm
 
 end Turing.MultiTapeTM
@@ -129,27 +129,27 @@ namespace Turing.MultiTapeTM.ComputableInO
 /-- **Binary addition** within the quadratic clock and linear charged workspace used by its
 clients, from the linear zip-transducer certificate `computableInTimeAndSpace_natAdd`. -/
 theorem natAdd :
-    ComputableInO (fun p : ℕ × ℕ => p.1 + p.2) (encPair encNat encNat) encNat
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
-      (fun p => (encPair encNat encNat p).length + 1) :=
+    ComputableInO (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
+      (fun p => (encProd encNat encNat p).length + 1) :=
   (of_linear ComputableInDegree.natAdd).mono 1
-    (fun p => by have := Nat.le_self_pow two_ne_zero ((encPair encNat encNat p).length + 1); omega)
+    (fun p => by have := Nat.le_self_pow two_ne_zero ((encProd encNat encNat p).length + 1); omega)
     (fun _ => by omega)
 
-private abbrev encMul := encPair encNat encNat
+private abbrev encMul := encProd encNat encNat
 
 private theorem mulStep_inO :
-    ComputableInO (fun p : (ℕ × ℕ) × Bool => NatMul.mulStep p.1 p.2) (encPair encMul encBool)
-      encMul (fun p => ((encPair encMul encBool p).length + 1) ^ 2)
-      (fun p => (encPair encMul encBool p).length + 1) := by
+    ComputableInO (fun p : (ℕ × ℕ) × Bool => NatMul.mulStep p.1 p.2) (encProd encMul encBool)
+      encMul (fun p => ((encProd encMul encBool p).length + 1) ^ 2)
+      (fun p => (encProd encMul encBool p).length + 1) := by
   have hs := fst encMul encBool
   have hr := (snd encNat encNat).comp_linear hs
   have h := ((snd encMul encBool).ite (natAdd.comp hs) ((fst encNat encNat).comp_linear hs)).prod
     (natAdd.comp (hr.prod hr))
   refine (h.mono 8 (fun p => ?_) (fun p => ?_)).of_enc_eq fun p => ?_
-  · simp only [Function.comp_apply, length_encPair, encBool_apply, List.length_singleton]
+  · simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
     split_ifs <;> nlinarith
-  · simp only [Function.comp_apply, length_encPair, encBool_apply, List.length_singleton]
+  · simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton]
     split_ifs <;> omega
   · rfl
 
@@ -157,14 +157,14 @@ private theorem mulStep_inO :
 first factor. Each of the linearly many rounds adds numbers of linear length, so time is cubic and
 charged workspace linear in the framed input length, independently of the numeric operands. -/
 theorem natMul :
-    ComputableInO (fun p : ℕ × ℕ => p.1 * p.2) (encPair encNat encNat) encNat
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 3)
-      (fun p => (encPair encNat encNat p).length + 1) := by
+    ComputableInO (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 3)
+      (fun p => (encProd encNat encNat p).length + 1) := by
   have hbits : ComputableInO Nat.bits encNat encBits (fun n => (encNat n).length)
       (fun n => (encNat n).length) := of_eq fun _ => rfl
   have hstate (p : ℕ × ℕ) (i : ℕ) :
       (encMul ((p.1.bits.take i).foldl NatMul.mulStep (0, p.2))).length ≤
-        3 * (encPair encNat encNat p).length + 1 := by
+        3 * (encProd encNat encNat p).length + 1 := by
     obtain ⟨h₁, h₂⟩ := NatMul.foldl_mulStep_le (p.1.bits.take i) 0 p.2
     have hi : (p.1.bits.take i).length ≤ p.1.size := by simp [← Nat.size_eq_bits_len]
     have hacc := NatMul.size_le_of_le _ (by omega :
@@ -173,24 +173,24 @@ theorem natMul :
     have hsh := NatMul.size_le_of_le _ h₂.le
     enc_len [encMul, encNat_apply, Nat.size_eq_bits_len] at hacc hsh hi ⊢
   have hround (p : ℕ × ℕ) (i : ℕ) (hi : i < p.1.bits.length) :
-      (encPair encMul encBool
+      (encProd encMul encBool
         ((p.1.bits.take i).foldl NatMul.mulStep (0, p.2), p.1.bits[i])).length + 1 ≤
-        6 * (encPair encNat encNat p).length + 6 := by
+        6 * (encProd encNat encNat p).length + 6 := by
     have := hstate p i
-    rw [length_encPair]
+    rw [length_encProd]
     simp only [encBool_apply, List.length_singleton]
     omega
   have hfold := foldl (hbits.comp_linear (fst encNat encNat))
     ((const (encMid := encNat) 0).prod (snd encNat encNat)) mulStep_inO
-    (R := fun p => (6 * (encPair encNat encNat p).length + 6) ^ 2)
-    (Q := fun p => 6 * (encPair encNat encNat p).length + 6)
-    (B := fun p => 3 * (encPair encNat encNat p).length + 1)
+    (R := fun p => (6 * (encProd encNat encNat p).length + 6) ^ 2)
+    (Q := fun p => 6 * (encProd encNat encNat p).length + 6)
+    (B := fun p => 3 * (encProd encNat encNat p).length + 1)
     (fun p i hi => Nat.pow_le_pow_left (hround p i hi) 2)
     (fun p i hi => hround p i hi)
     (fun p i _ => hstate p i)
   refine ((fst encNat encNat).comp_linear hfold |>.mono 100 (fun p => ?_) (fun p => ?_))
     |>.of_enc_eq fun p => ?_
-  · simp only [Function.comp_apply, encBits_apply, length_encPair, encNat_apply]
+  · simp only [Function.comp_apply, encBits_apply, length_encProd, encNat_apply]
     nlinarith
   · enc_len [Function.comp_apply, encNat_apply]
   · simp only [Function.comp_apply, NatMul.foldl_mulStep, zero_add]

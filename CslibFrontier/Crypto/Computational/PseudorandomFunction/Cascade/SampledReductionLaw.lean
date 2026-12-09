@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.Ch
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Sampled game law for the cascade child challenge
@@ -94,15 +96,12 @@ theorem evalWith_cascadeChildChallengeWithIndex {count width n : ℕ}
     evalWith_cascadeChildChallengeAtProgram_eq_eager family hlength]
   unfold cascadeChildChallengeAt
   change _ = (PMF.pi law).bind _
-  rw [htable, PMF.bind_bind, ← BitString.uniformList_map_listRow_equiv (.refl (Fin count)) n,
-    PMF.bind_map]
+  simp only [htable, ← BitString.uniformList_map_listRow_equiv (.refl (Fin count)) n, pmf_norm]
   congr 1 with word : 1
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin count) (BitString width) (BitString n))]
-  simp only [Function.comp_def, Equiv.refl_apply, PMF.bind_map, PMF.map_comp]
-  congr 1 with ideal : 1
+  relabel_uniform (Equiv.curry (Fin count) (BitString width) (BitString n)).symm with ideal
   congr 3
   funext channel block
-  simp [choose, Function.curry, BitString.ofFn_ofList (BitString.length_listRow _ _ _), ite_apply]
+  simp [choose, BitString.ofFn_ofList (BitString.length_listRow _ _ _), ite_apply]
 
 /-- Under any external function distribution, the wrapper realizes the sampled finite-table
 game with a range of size `2 ^ indexBits`. For the keyed family, keys have width `n`, inputs
@@ -121,9 +120,8 @@ theorem bind_evalWith_cascadeChildChallengeProgram_eq_game {width n : ℕ}
         (PMF.uniformOfFintype (BitString width → BitString n)) source program := by
   simp only [cascadeChildChallengeProgram, OracleComp.evalWith_bind,
     ProbOracleComp.evalWith_sumHandler_unifOracle_sample, ProbComp.eval_sampleBinaryNat,
-    PMF.bind_map, Function.comp_def, cascadeChildChallengeGame]
-  rw [PMF.bind_comm source]
-  congr 1 with index : 1
+    cascadeChildChallengeGame, pmf_norm]
+  pmf_swap with index
   by_cases hi : index.val < count
   · simp only [ite_eq_left hi, dite_eq_left hi,
       evalWith_cascadeChildChallengeWithIndex family hlength (⟨index.val, hi⟩ : Fin count)]

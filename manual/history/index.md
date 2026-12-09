@@ -8,9 +8,9 @@ generally ([#3675](https://github.com/cslib-community/cslib-frontier/issues/3675
 pre-CSLib [complexitylib-v1](https://github.com/SamuelSchlesinger/complexitylib-v1) has a
 different API; some of its developments remain to be ported.
 
-This part keeps the dated record from the complexitylib period. It explains earlier decisions
-and failures, but it does not describe the current library or govern current contributions:
-use the [Operator's Manual](../README.md), [AGENTS.md](../../AGENTS.md) and
+This part keeps dated historical records, starting from the complexitylib period. It explains
+earlier decisions and failures, but it does not describe the current library or govern current
+contributions: use the [Operator's Manual](../README.md), [AGENTS.md](../../AGENTS.md) and
 [CONTRIBUTING.md](../../CONTRIBUTING.md) for those.
 
 - [The 2 November 2026 source survey](survey.md): the survey from which the reference chapters
@@ -20,6 +20,11 @@ use the [Operator's Manual](../README.md), [AGENTS.md](../../AGENTS.md) and
   available conversations show about human-directed automated development, with its
   [methods](methods.md), [timings](timings.md), [case studies](case-studies.md),
   [transcript excerpts](transcripts.md) and [study design](study-design.md).
+- [NL = UL postmortem](postmortems/nl-ul/postmortem.tex): a dated record (22 November 2026) of
+  how issue #6747 formalized Hoza's NL = UL in two days, with its routes, costs and lessons.
+  The LaTeX source, dated plot data and collection script are in the same directory; build the
+  PDF locally with `tectonic postmortem.tex`, `xelatex postmortem.tex` or
+  `pdflatex postmortem.tex`.
 - [Paper plan](paper-plan.md): the earlier academic framing of the survey. It is kept as
   editorial context and is not part of the book.
 

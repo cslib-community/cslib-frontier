@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.FinRange
 
 /-!
@@ -98,25 +99,6 @@ theorem equivocatePairs_polyTime :
       (fun input : Bool × List (Fin 4 × Bool) => equivocatePairs input.1 input.2)
       (encProd encBool (encList encReceiverReceipt))
       encOpeningPairs := by
-  let encInput := encProd encBool (encList encReceiverReceipt)
-  let op := fun p : Bool × (Fin 4 × Bool) =>
-    let pair := equivocate p.1 (fun _ : Fin 1 => p.2) 0
-    (pair false, pair true)
-  have hop : ComputableInPolyTime op (encProd encBool encReceiverReceipt)
-      (encProd encBool encBool) := ComputableInPolyTime.of_finite op
-  have hparam : ComputableInPolyTime
-      (fun p : (Bool × List (Fin 4 × Bool)) × (Fin 4 × Bool) => (p.1.1, p.2))
-      (encProd encInput encReceiverReceipt) (encProd encBool encReceiverReceipt) :=
-    ((ComputableInPolyTime.fst encBool (encList encReceiverReceipt)).comp
-      (ComputableInPolyTime.fst encInput encReceiverReceipt)).prod
-      (ComputableInPolyTime.snd encInput encReceiverReceipt)
-  change ComputableInPolyTime
-    (fun input : Bool × List (Fin 4 × Bool) =>
-      input.2.map (fun receipt => op (input.1, receipt)))
-    encInput encOpeningPairs
-  exact ComputableInPolyTime.mapWithInput (encA := encReceiverReceipt)
-    (encB := encProd encBool encBool) (encIn := encInput)
-    (f := fun input receipt => op (input.1, receipt)) (list := Prod.snd)
-    (ComputableInPolyTime.snd encBool (encList encReceiverReceipt)) (hop.comp hparam)
+  realize_ppt [equivocatePairs]
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment
