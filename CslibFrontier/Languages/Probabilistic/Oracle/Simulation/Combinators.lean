@@ -106,14 +106,14 @@ theorem runWith_run_interpret_map_state_of_invariant {Query' Hidden External : T
     (preserve : ∀ q s e, invariant s e → ∀ a s' e',
       ((a, s'), e') ∈ (runWith oOuter ((inner q).run s) e).support → invariant s' e')
     (step : ∀ q s e, invariant s e →
-      (runWith oOuter ((inner q).run s) e).map (fun x => (x.1.1, represent x.1.2 x.2)) =
+      (runWith oOuter ((inner q).run s) e).map (fun ((a, s'), e') => (a, represent s' e')) =
         oTarget q (represent s e))
     (program : ProbOracleComp spec α) (hidden : Hidden) (external : External)
     (hinv : invariant hidden external) :
     (runWith oOuter ((OracleComp.interpret
       (sumHandler (fun n => StateT.lift (sample (ProbComp.unifFin n))) inner)
       program).run hidden) external).map
-        (fun x => (x.1.1, represent x.1.2 x.2)) =
+        (fun ((a, s'), e') => (a, represent s' e')) =
       runWith oTarget program (represent hidden external) := by
   rw [runWith_run_interpret, PMF.map_comp]
   refine runWith_map_state_of_invariant _ oTarget (fun st => represent st.1 st.2)
@@ -135,13 +135,13 @@ theorem runWith_run_interpret_map_state {Query' Hidden External : Type}
     (oTarget : (q : Query) → StateT State' PMF (spec q))
     (represent : Hidden → External → State')
     (step : ∀ q s e,
-      (runWith oOuter ((inner q).run s) e).map (fun x => (x.1.1, represent x.1.2 x.2)) =
+      (runWith oOuter ((inner q).run s) e).map (fun ((a, s'), e') => (a, represent s' e')) =
         oTarget q (represent s e))
     (program : ProbOracleComp spec α) (hidden : Hidden) (external : External) :
     (runWith oOuter ((OracleComp.interpret
       (sumHandler (fun n => StateT.lift (sample (ProbComp.unifFin n))) inner)
       program).run hidden) external).map
-        (fun x => (x.1.1, represent x.1.2 x.2)) =
+        (fun ((a, s'), e') => (a, represent s' e')) =
       runWith oTarget program (represent hidden external) :=
   runWith_run_interpret_map_state_of_invariant inner oOuter oTarget represent
     (fun _ _ => True) (fun _ _ _ _ _ _ _ _ => trivial) (fun q s e _ => step q s e)
