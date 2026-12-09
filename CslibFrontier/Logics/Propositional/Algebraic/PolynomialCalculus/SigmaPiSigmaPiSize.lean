@@ -78,26 +78,6 @@ only `w ≤ k`.
 
 public section
 
-namespace Cslib.Logic.PL
-
-/-- **Semantic refutations pull back**: the preimages under any map of the lines of a semantic
-refutation form a semantic refutation of the preimages of the initial sets. Restricting a
-refutation to a set of points is the preimage under its inclusion. -/
-theorem IsSemanticRefutation.preimage {X Y : Type*} {k : ℕ} {init : Set (Set Y)}
-    {D : Fin k → Set Y} (h : IsSemanticRefutation init D) (φ : X → Y) :
-    IsSemanticRefutation (Set.preimage φ '' init) fun j => φ ⁻¹' D j := by
-  refine ⟨fun j => ?_, ?_⟩
-  · rcases h.1 j with hj | hj | ⟨i₁, i₂, h₁, h₂, hsub⟩
-    · exact Or.inl ⟨D j, hj, rfl⟩
-    · exact Or.inr (Or.inl (by simp [hj]))
-    · exact Or.inr (Or.inr ⟨i₁, i₂, h₁, h₂, by
-        rw [← Set.preimage_inter]
-        exact Set.preimage_mono hsub⟩)
-  · obtain ⟨j, hj⟩ := h.2
-    exact ⟨j, by simp [hj]⟩
-
-end Cslib.Logic.PL
-
 namespace Cslib.Logic.PL.SemanticPC
 
 open Finset Module Cslib.BitString Cslib.Logic.PL.PC
