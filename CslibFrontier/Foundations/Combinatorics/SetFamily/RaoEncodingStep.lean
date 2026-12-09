@@ -18,14 +18,15 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Rat.Defs
+public import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.Rat
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -34,41 +35,62 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Zero-`Real` `C = 4` Rao Coding-Fragmentation Bound (`hit ≥ 4 / 5`)
+# Zero-`Real` Inhomogeneous & Homogeneous `C = 4` Rao Coding-Fragmentation Bound (`hit ≥ 4 / 5`)
 
 Pure-`ℚ`, zero-`Real`, zero-`noncomputable` (`assert_not_exists Real`, `assert_not_exists Complex`)
-formalization of the core rational `p`-biased product-measure API (`Cslib.SetFamily.*`) and the
-sharpened `C = 4` Rao / Park–Pham coding-fragmentation probability bound for random-set hitting of
-spread and fractionally spread families (after [Rao2020], [AlweissLovettWuZhang2021], and
-[ParkPham2024]):
+formalization of the rational homogeneous and inhomogeneous `p`-biased product-measure API
+(`Cslib.SetFamily.*`) and the sharpened `C = 4` Rao / Park–Pham coding-fragmentation probability
+bound for random-set hitting of spread and fractionally spread families (after [Rao2020],
+[AlweissLovettWuZhang2021], [FrankstonKahnNarayananPark2021], and [ParkPham2024]):
 
-1. **Pure-`ℚ` `p`-biased product law & spreadness:** `upperClosure`, `ratBernWt`, `ratBernProb`,
-   `IsRatSpread`, `IsRatFracSpread`, `HasRatFracCoverLe`, total probability `ratBernProb_univ`,
-   upper-event monotonicity `ratBernProb_mono_p`, and `isRatFracSpread_of_isRatSpread`.
-2. **Exact max-multiplicative `C = 4` coding step:** Taking per-round layer density
-   `p₀ = (4 * q) / (1 + 4 * q)` makes `(1 - p₀) * q = (1 / 4) * p₀` hold identically for all
-   `0 ≤ q`, while splitting `2 ^ X` into `upperClosure H` and its complement turns the round error
-   from additive to multiplicative:
-   `c ≤ (5 / 4) * ratBernProb (1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1)) (upperClosure H)`.
-3. **Sharp `4 / 5 = 80%` hitting bound without casework tables:** Pascal symmetry gives
-   `raoStepErr ℓ ≤ 1 / 4` uniformly in `ℓ`, yielding `rao_coverCost_le`, `rao_coverCost_le_min`,
-   `rao_ratBernProb_ge_of_isRatFracSpread`, `rao_ratBernProb_ge_of_isRatSpread`, and `t`-round
-   amplification `rao_spread_miss_prob_le` (`miss ≤ (1 / 5) ^ t` whenever
-   `4 * t * (Nat.log 2 w + 1) ≤ α * κ`).
+1. **Pure-`ℚ` homogeneous and inhomogeneous `p`-biased product laws & spreadness:**
+   `upperClosure`, `ratBernWt`, `ratBernProb`, `ratProdWt`, `ratInhomBernProb`, `inhomOddsStep`,
+   `binomTailErr`, `IsRatSpread`, `IsRatFracSpread`, `HasRatFracCoverLe`, total probability
+   (`ratInhomBernProb_univ`, `ratBernProb_univ`), agreement on constant marginals
+   (`ratInhomBernProb_const`), upper-event monotonicity (`ratBernProb_mono_p`), and
+   `isRatFracSpread_of_isRatSpread`.
+2. **Disjoint-event max-multiplicative inhomogeneous `C = 4` coding step:**
+   For any coordinate weight profile `q : X → ℚ` (`0 ≤ q x`) and width-`≤ ℓ` set family `H`,
+   splitting `2 ^ X` into `upperClosure H` and its complement under the exact odds-ratio density
+   `inhomOddsStep q a x = q x / (q x + a)` collapses trajectory error accumulation to a trajectory
+   maximum `max (1 + binomTailErr ℓ t a) K` (`inhom_coverCost_step_le`). Specializing `t = 0`
+   yields the single-round inhomogeneous Paley–Zygmund cover bound `(1 + a) ^ ℓ`
+   (`inhom_paleyZygmund_coverCost_le`), while iterating `t = ℓ / 2` at `a = 1 / 4` via Pascal
+   symmetry (`binomTailErr ℓ (ℓ / 2) (1 / 4) ≤ 1 / 4`) yields the `5 / 4` (`hit ≥ 4 / 5`)
+   multi-round inhomogeneous threshold bounds (`inhom_halving_coverCost_le`,
+   `inhom_halving_coverCost_le_min`).
+3. **Homogeneous `4 / 5 = 80%` specializations and `t`-round amplification:**
+   Specializing to constant `q` via `ratInhomBernProb_const` immediately yields `rao_coverCost_le`,
+   `rao_coverCost_le_min`, `rao_ratBernProb_ge_of_isRatFracSpread`,
+   `rao_ratBernProb_ge_of_isRatSpread`, and `t`-round amplification `rao_spread_miss_prob_le`
+   (`miss ≤ (1 / 5) ^ t` whenever `4 * t * (Nat.log 2 w + 1) ≤ α * κ`).
 
 ## Main definitions
 
 * `Cslib.SetFamily.upperClosure`: upward closure of a finite set family on a finite ground type.
 * `Cslib.SetFamily.ratBernWt`: exact `ℚ`-valued `p`-biased weight of a single subset `W ⊆ X`.
 * `Cslib.SetFamily.ratBernProb`: exact `ℚ`-valued `p`-biased product probability on subsets of `X`.
+* `Cslib.SetFamily.ratProdWt`: coordinate product weight `∏ x ∈ T, q x` over `ℚ`.
+* `Cslib.SetFamily.ratInhomBernProb`: inhomogeneous `ℚ`-valued Bernoulli product probability on
+  `2 ^ X`.
+* `Cslib.SetFamily.inhomOddsStep`: exact per-round odds-ratio step `q x / (q x + a)`.
+* `Cslib.SetFamily.binomTailErr`: binomial tail error `∑ r ∈ Icc (t + 1) ℓ, C(ℓ, r) a ^ r`.
 * `Cslib.SetFamily.IsRatSpread`: division-free rational `κ`-spreadness.
 * `Cslib.SetFamily.IsRatFracSpread`: fractional `q`-spreadness over `ℚ`.
 * `Cslib.SetFamily.HasRatFracCoverLe`: rational fractional `q`-cover of bounded total weight.
 
 ## Main results
 
-* `Cslib.SetFamily.ratBernProb_univ`: total-probability identity `ratBernProb p Finset.univ = 1`.
+* `Cslib.SetFamily.ratInhomBernProb_univ`, `Cslib.SetFamily.ratInhomBernProb_const`,
+  `Cslib.SetFamily.ratBernProb_univ`: total-probability identities and agreement on constant
+  marginals.
 * `Cslib.SetFamily.ratBernProb_mono_p`: monotonicity of `ratBernProb p U` in `p` for upper events.
+* `Cslib.SetFamily.inhom_coverCost_step_le`: single-step max-multiplicative inhomogeneous
+  cover-cost bound.
+* `Cslib.SetFamily.inhom_paleyZygmund_coverCost_le`: `t = 0` single-round inhomogeneous `(1 + a)^ℓ`
+  cover-cost bound.
+* `Cslib.SetFamily.inhom_halving_coverCost_le`, `Cslib.SetFamily.inhom_halving_coverCost_le_min`:
+  multi-round `C = 4` (`5 / 4` factor) inhomogeneous cover-cost bounds.
 * `Cslib.SetFamily.rao_coverCost_le`: exact `C = 4` odds-ratio cover-cost threshold bound
   `c ≤ (5 / 4) * ratBernProb (1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1)) (upperClosure H)`.
 * `Cslib.SetFamily.rao_coverCost_le_min`: clamped `min 1 (4 * (Nat.log 2 w + 1) * q)` corollary.
@@ -84,6 +106,8 @@ spread and fractionally spread families (after [Rao2020], [AlweissLovettWuZhang2
 * [A. Rao, *Coding for Sunflowers*][Rao2020]
 * [R. Alweiss, S. Lovett, K. Wu, J. Zhang, *Improved bounds for the sunflower
   lemma*][AlweissLovettWuZhang2021]
+* [K. Frankston, J. Kahn, B. Narayanan, J. Park, *Thresholds versus fractional
+  expectation-thresholds*][FrankstonKahnNarayananPark2021]
 * [J. Park, H. T. Pham, *A proof of the Kahn–Kalai conjecture*][ParkPham2024]
 -/
 
@@ -96,7 +120,7 @@ namespace Cslib.SetFamily
 
 open Finset
 
-/-! ### 1. Pure-`ℚ` `p`-Biased Product Law, Spreadness, and Fractional Covers -/
+/-! ### 1. Pure-`ℚ` Homogeneous & Inhomogeneous `p`-Biased Product Laws, Spreadness, and Covers -/
 
 /-- Upward closure `{W : Finset X | ∃ S ∈ H, S ⊆ W}` on a finite ground type `X`. -/
 @[expose] def upperClosure {X : Type*} [Fintype X] [DecidableEq X]
@@ -110,6 +134,27 @@ open Finset
 /-- Exact `ℚ`-valued `p`-biased Bernoulli product probability of `U ⊆ 2 ^ X`. -/
 @[expose] def ratBernProb {X : Type*} [Fintype X] (p : ℚ) (U : Finset (Finset X)) : ℚ :=
   ∑ W ∈ U, p ^ W.card * (1 - p) ^ (Fintype.card X - W.card)
+
+/-- Coordinate product weight `∏ x ∈ T, q x` over `ℚ`. -/
+@[expose] def ratProdWt {X : Type*} (q : X → ℚ) (T : Finset X) : ℚ :=
+  ∏ x ∈ T, q x
+
+private def ratInhomBernWt {X : Type*} [Fintype X] [DecidableEq X]
+    (p : X → ℚ) (W : Finset X) : ℚ :=
+  (∏ x ∈ W, p x) * (∏ x ∈ Finset.univ \ W, (1 - p x))
+
+/-- Inhomogeneous `ℚ`-valued Bernoulli product probability of an event `U ⊆ 2 ^ X`. -/
+@[expose] def ratInhomBernProb {X : Type*} [Fintype X] [DecidableEq X]
+    (p : X → ℚ) (U : Finset (Finset X)) : ℚ :=
+  ∑ W ∈ U, (∏ x ∈ W, p x) * (∏ x ∈ Finset.univ \ W, (1 - p x))
+
+/-- Exact per-round odds-ratio coordinate density `q x / (q x + a)`. -/
+@[expose] def inhomOddsStep {X : Type*} (q : X → ℚ) (a : ℚ) (x : X) : ℚ :=
+  q x / (q x + a)
+
+/-- Binomial tail error `∑ r ∈ Icc (t + 1) ℓ, C(ℓ, r) a ^ r` over `ℚ`. -/
+@[expose] def binomTailErr (ℓ t : ℕ) (a : ℚ) : ℚ :=
+  ∑ r ∈ Icc (t + 1) ℓ, (ℓ.choose r : ℚ) * a ^ r
 
 /-- Division-free rational `κ`-spreadness (after [AlweissLovettWuZhang2021], Def. 1.10;
 [Rao2020]). -/
@@ -128,29 +173,91 @@ open Finset
   ∃ g : Finset X → ℚ, (∀ T, 0 ≤ g T) ∧ (∀ S ∈ H, 1 ≤ ∑ T ∈ S.powerset, g T) ∧
     (∑ T : Finset X, g T * q ^ T.card) ≤ c
 
+private theorem ratProdWt_nonneg {X : Type*} {q : X → ℚ} (hq : ∀ x, 0 ≤ q x) (T : Finset X) :
+    0 ≤ ratProdWt q T :=
+  prod_nonneg fun x _ => hq x
+
 private theorem ratBernWt_nonneg {X : Type*} [Fintype X] {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (W : Finset X) : 0 ≤ ratBernWt p W :=
   mul_nonneg (pow_nonneg hp0 _) (pow_nonneg (sub_nonneg.2 hp1) _)
+
+private theorem ratInhomBernWt_nonneg {X : Type*} [Fintype X] [DecidableEq X] {p : X → ℚ}
+    (hp0 : ∀ x, 0 ≤ p x) (hp1 : ∀ x, p x ≤ 1) (W : Finset X) :
+    0 ≤ ratInhomBernWt p W :=
+  mul_nonneg (prod_nonneg fun x _ => hp0 x) (prod_nonneg fun x _ => sub_nonneg.2 (hp1 x))
+
+private theorem ratInhomBernWt_const {X : Type*} [Fintype X] [DecidableEq X] (p : ℚ)
+    (W : Finset X) : ratInhomBernWt (fun _ => p) W = ratBernWt p W := by
+  simp only [ratInhomBernWt, ratBernWt, prod_const, card_sdiff_of_subset (subset_univ W), card_univ]
+
+private theorem sum_powerset_prod_mul_prod {X : Type*} [DecidableEq X] (S : Finset X)
+    (a b : X → ℚ) :
+    ∑ A ∈ S.powerset, (∏ x ∈ A, a x) * (∏ x ∈ S \ A, b x) = ∏ x ∈ S, (a x + b x) := by
+  induction S using Finset.induction_on with
+  | empty => simp only [powerset_empty, sum_singleton, prod_empty, sdiff_empty, mul_one]
+  | @insert x s hx ih =>
+    rw [powerset_insert, sum_union]
+    · rw [sum_image]
+      · have h1 : ∑ A ∈ s.powerset, (∏ y ∈ A, a y) * (∏ y ∈ insert x s \ A, b y) =
+            b x * ∑ A ∈ s.powerset, (∏ y ∈ A, a y) * (∏ y ∈ s \ A, b y) := by
+          rw [mul_sum]
+          refine sum_congr rfl fun A hA => ?_
+          have hxA : x ∉ A := fun h => hx (mem_powerset.1 hA h)
+          rw [insert_sdiff_of_notMem s hxA, prod_insert (fun h => hx (sdiff_subset h))]
+          ring
+        have h2 : ∑ A ∈ s.powerset,
+              (∏ y ∈ insert x A, a y) * (∏ y ∈ insert x s \ insert x A, b y) =
+            a x * ∑ A ∈ s.powerset, (∏ y ∈ A, a y) * (∏ y ∈ s \ A, b y) := by
+          rw [mul_sum]
+          refine sum_congr rfl fun A hA => ?_
+          have hxA : x ∉ A := fun h => hx (mem_powerset.1 hA h)
+          have hsdiff : insert x s \ insert x A = s \ A := by
+            ext y; simp only [mem_sdiff, mem_insert]
+            have hyx : y = x → y ∉ s := fun h => h ▸ hx
+            tauto
+          rw [prod_insert hxA, hsdiff]
+          ring
+        rw [h1, h2, ih, prod_insert hx]
+        ring
+      · intro A hA B hB hAB
+        have hxA : x ∉ A := fun h => hx (mem_powerset.1 hA h)
+        have hxB : x ∉ B := fun h => hx (mem_powerset.1 hB h)
+        simpa only [erase_insert hxA, erase_insert hxB] using congrArg (·.erase x) hAB
+    · refine disjoint_left.2 fun A hA hAim => ?_
+      obtain ⟨B, -, rfl⟩ := mem_image.1 hAim
+      exact hx (mem_powerset.1 hA (mem_insert_self x B))
 
 /-- Binomial expansion over `S.powerset` in `ℚ`. -/
 theorem sum_powerset_pow_mul_pow {X : Type*} (S : Finset X) (a b : ℚ) :
     ∑ A ∈ S.powerset, a ^ A.card * b ^ (S.card - A.card) = (a + b) ^ S.card := by
   classical
-  have h := Finset.prod_add (fun _ : X => a) (fun _ : X => b) S
-  simp only [prod_const] at h
-  rw [h]
+  have h := sum_powerset_prod_mul_prod S (fun _ => a) (fun _ => b)
+  rw [prod_const] at h
+  rw [← h]
   refine sum_congr rfl fun A hA => ?_
-  rw [card_sdiff_of_subset (mem_powerset.1 hA)]
+  rw [prod_const, prod_const, card_sdiff_of_subset (mem_powerset.1 hA)]
+
+/-- The inhomogeneous Bernoulli weights sum to `1` over `2 ^ X`. -/
+theorem ratInhomBernProb_univ {X : Type*} [Fintype X] [DecidableEq X] (p : X → ℚ) :
+    ratInhomBernProb p (Finset.univ : Finset (Finset X)) = 1 := by
+  have huniv : (Finset.univ : Finset (Finset X)) = (Finset.univ : Finset X).powerset := by
+    ext W
+    simp only [mem_univ, mem_powerset, subset_univ]
+  rw [ratInhomBernProb, huniv]
+  simpa only [add_sub_cancel, prod_const_one] using
+    sum_powerset_prod_mul_prod (Finset.univ : Finset X) p (fun x => 1 - p x)
+
+/-- Constant inhomogeneous marginals agree with homogeneous `ratBernProb`. -/
+theorem ratInhomBernProb_const {X : Type*} [Fintype X] [DecidableEq X] (p : ℚ)
+    (U : Finset (Finset X)) :
+    ratInhomBernProb (fun _ => p) U = ratBernProb p U :=
+  sum_congr rfl fun W _ => ratInhomBernWt_const p W
 
 /-- Total-probability identity for `ratBernProb`: the sum of weights over all subsets is `1`. -/
 theorem ratBernProb_univ {X : Type*} [Fintype X] (p : ℚ) :
     ratBernProb p (Finset.univ : Finset (Finset X)) = 1 := by
-  have huniv : (Finset.univ : Finset (Finset X)) = (Finset.univ : Finset X).powerset := by
-    ext W
-    simp only [mem_univ, mem_powerset, subset_univ]
-  rw [ratBernProb, huniv]
-  simpa only [card_univ, add_sub_cancel, one_pow] using
-    sum_powerset_pow_mul_pow (Finset.univ : Finset X) p (1 - p)
+  classical
+  rw [← ratInhomBernProb_const, ratInhomBernProb_univ]
 
 private theorem ratBernProb_mono_set {X : Type*} [Fintype X] {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {U V : Finset (Finset X)} (hUV : U ⊆ V) : ratBernProb p U ≤ ratBernProb p V :=
@@ -161,60 +268,62 @@ theorem ratBernProb_le_one {X : Type*} [Fintype X] {p : ℚ} (hp0 : 0 ≤ p) (hp
     (U : Finset (Finset X)) : ratBernProb p U ≤ 1 :=
   (ratBernProb_mono_set hp0 hp1 (subset_univ U)).trans_eq (ratBernProb_univ p)
 
-private theorem sum_powerset_ratBernWt_sdiff_union {X : Type*} [Fintype X] [DecidableEq X]
-    (p₂ : ℚ) {W W₁ : Finset X} (hW₁sub : W₁ ⊆ W) :
-    ∑ D ∈ W₁.powerset, ratBernWt p₂ ((W \ W₁) ∪ D) =
-      p₂ ^ (W \ W₁).card * (1 - p₂) ^ (Fintype.card X - W.card) := by
-  have hWle : W.card ≤ Fintype.card X := card_le_univ W
-  have hsum : ∑ D ∈ W₁.powerset, ratBernWt p₂ ((W \ W₁) ∪ D) =
-      p₂ ^ (W \ W₁).card * (1 - p₂) ^ (Fintype.card X - W.card) *
-      ∑ D ∈ W₁.powerset, p₂ ^ D.card * (1 - p₂) ^ (W₁.card - D.card) := by
+private theorem ratInhomBernWt_inner_sum {X : Type*} [Fintype X] [DecidableEq X]
+    (p₂ : X → ℚ) {W W₁ : Finset X} (hW₁sub : W₁ ⊆ W) :
+    ∑ D ∈ W₁.powerset, ratInhomBernWt p₂ ((W \ W₁) ∪ D) =
+      (∏ x ∈ W \ W₁, p₂ x) * (∏ x ∈ Finset.univ \ W, (1 - p₂ x)) := by
+  have hpull : ∑ D ∈ W₁.powerset, ratInhomBernWt p₂ ((W \ W₁) ∪ D) =
+      (∏ x ∈ W \ W₁, p₂ x) * (∏ x ∈ Finset.univ \ W, (1 - p₂ x)) *
+        ∑ D ∈ W₁.powerset, (∏ x ∈ D, p₂ x) * (∏ x ∈ W₁ \ D, (1 - p₂ x)) := by
     rw [mul_sum]
     refine sum_congr rfl fun D hD => ?_
     have hDsub : D ⊆ W₁ := mem_powerset.1 hD
-    have hdisj : Disjoint (W \ W₁) D := disjoint_sdiff_self_left.mono_right hDsub
-    have hcard : ((W \ W₁) ∪ D).card = (W \ W₁).card + D.card := card_union_of_disjoint hdisj
-    have hsdiff : (W \ W₁).card = W.card - W₁.card := card_sdiff_of_subset hW₁sub
-    have hW₁le : W₁.card ≤ W.card := card_le_card hW₁sub
-    have hDle : D.card ≤ W₁.card := card_le_card hDsub
-    have hrem : Fintype.card X - ((W \ W₁) ∪ D).card =
-        (Fintype.card X - W.card) + (W₁.card - D.card) := by omega
-    rw [ratBernWt, hrem, hcard, pow_add, pow_add]
+    have hdisj1 : Disjoint (W \ W₁) D := disjoint_sdiff_self_left.mono_right hDsub
+    have hrem_eq : Finset.univ \ ((W \ W₁) ∪ D) = (Finset.univ \ W) ∪ (W₁ \ D) := by
+      ext x; simp only [mem_sdiff, mem_univ, true_and, mem_union]
+      have h1 := @hW₁sub x; have h2 := @hDsub x; tauto
+    have hdisj2 : Disjoint (Finset.univ \ W) (W₁ \ D) :=
+      disjoint_left.2 fun x hx1 hx2 => (mem_sdiff.1 hx1).right (hW₁sub (mem_sdiff.1 hx2).left)
+    rw [ratInhomBernWt, prod_union hdisj1, hrem_eq, prod_union hdisj2]
     ring
-  rw [hsum, sum_powerset_pow_mul_pow, add_sub_cancel, one_pow, mul_one]
+  rw [hpull, sum_powerset_prod_mul_prod,
+    show (∏ x ∈ W₁, (p₂ x + (1 - p₂ x))) = 1 by simp only [add_sub_cancel, prod_const_one],
+    mul_one]
 
-private theorem ratBernWt_union_fiber {X : Type*} [Fintype X] [DecidableEq X] (p₁ p₂ : ℚ)
-    (W : Finset X) :
-    ∑ W₁ ∈ W.powerset, ratBernWt p₁ W₁ *
-      ∑ D ∈ W₁.powerset, ratBernWt p₂ ((W \ W₁) ∪ D) =
-    ratBernWt (p₁ + p₂ - p₁ * p₂) W := by
+private theorem ratInhomBernWt_union_fiber {X : Type*} [Fintype X] [DecidableEq X]
+    (p₁ p₂ : X → ℚ) (W : Finset X) :
+    ∑ W₁ ∈ W.powerset, ratInhomBernWt p₁ W₁ *
+      ∑ D ∈ W₁.powerset, ratInhomBernWt p₂ ((W \ W₁) ∪ D) =
+    ratInhomBernWt (fun x => p₁ x + p₂ x - p₁ x * p₂ x) W := by
+  have houter :
+      ∑ W₁ ∈ W.powerset, ratInhomBernWt p₁ W₁ *
+        ((∏ x ∈ W \ W₁, p₂ x) * (∏ x ∈ Finset.univ \ W, (1 - p₂ x))) =
+      (∏ x ∈ Finset.univ \ W, ((1 - p₁ x) * (1 - p₂ x))) *
+        ∑ W₁ ∈ W.powerset, (∏ x ∈ W₁, p₁ x) * (∏ x ∈ W \ W₁, (1 - p₁ x) * p₂ x) := by
+    rw [mul_sum]
+    refine sum_congr rfl fun W₁ hW₁ => ?_
+    have hW₁sub : W₁ ⊆ W := mem_powerset.1 hW₁
+    have hrem : Finset.univ \ W₁ = (Finset.univ \ W) ∪ (W \ W₁) := by
+      ext x; simp only [mem_sdiff, mem_univ, true_and, mem_union]
+      have h1 := @hW₁sub x; tauto
+    have hdisj : Disjoint (Finset.univ \ W) (W \ W₁) :=
+      disjoint_left.2 fun x hx1 hx2 => (mem_sdiff.1 hx1).right (mem_sdiff.1 hx2).left
+    rw [ratInhomBernWt, hrem, prod_union hdisj, prod_mul_distrib, prod_mul_distrib]
+    ring
   calc
-    ∑ W₁ ∈ W.powerset, ratBernWt p₁ W₁ * ∑ D ∈ W₁.powerset, ratBernWt p₂ ((W \ W₁) ∪ D)
-      = ∑ W₁ ∈ W.powerset, ratBernWt p₁ W₁ *
-          (p₂ ^ (W \ W₁).card * (1 - p₂) ^ (Fintype.card X - W.card)) :=
-        sum_congr rfl fun W₁ hW₁ => by
-          rw [sum_powerset_ratBernWt_sdiff_union p₂ (mem_powerset.1 hW₁)]
-    _ = ((1 - p₁) * (1 - p₂)) ^ (Fintype.card X - W.card) *
-          ∑ W₁ ∈ W.powerset, p₁ ^ W₁.card * ((1 - p₁) * p₂) ^ (W.card - W₁.card) := by
-        rw [mul_sum]
-        refine sum_congr rfl fun W₁ hW₁ => ?_
-        have hW₁sub : W₁ ⊆ W := mem_powerset.1 hW₁
-        have hWle : W.card ≤ Fintype.card X := card_le_univ W
-        have hW₁le : W₁.card ≤ W.card := card_le_card hW₁sub
-        have hsdiff : (W \ W₁).card = W.card - W₁.card := card_sdiff_of_subset hW₁sub
-        have hrem : Fintype.card X - W₁.card =
-            (Fintype.card X - W.card) + (W.card - W₁.card) := by omega
-        rw [ratBernWt, hsdiff, hrem, pow_add, mul_pow, mul_pow]
-        ring
-    _ = ((1 - p₁) * (1 - p₂)) ^ (Fintype.card X - W.card) *
-          (p₁ + (1 - p₁) * p₂) ^ W.card := by
-        rw [sum_powerset_pow_mul_pow]
-    _ = ratBernWt (p₁ + p₂ - p₁ * p₂) W := by
-        simp only [ratBernWt]
-        have h1 : 1 - (p₁ + p₂ - p₁ * p₂) = (1 - p₁) * (1 - p₂) := by ring
-        have h2 : p₁ + p₂ - p₁ * p₂ = p₁ + (1 - p₁) * p₂ := by ring
-        rw [h1, h2]
-        ring
+    ∑ W₁ ∈ W.powerset, ratInhomBernWt p₁ W₁ *
+        ∑ D ∈ W₁.powerset, ratInhomBernWt p₂ ((W \ W₁) ∪ D)
+      = ∑ W₁ ∈ W.powerset, ratInhomBernWt p₁ W₁ *
+          ((∏ x ∈ W \ W₁, p₂ x) * (∏ x ∈ Finset.univ \ W, (1 - p₂ x))) :=
+        sum_congr rfl fun W₁ hW₁ => by rw [ratInhomBernWt_inner_sum p₂ (mem_powerset.1 hW₁)]
+    _ = (∏ x ∈ Finset.univ \ W, ((1 - p₁ x) * (1 - p₂ x))) *
+          (∏ x ∈ W, (p₁ x + (1 - p₁ x) * p₂ x)) := by
+        rw [houter, sum_powerset_prod_mul_prod]
+    _ = ratInhomBernWt (fun x => p₁ x + p₂ x - p₁ x * p₂ x) W := by
+        unfold ratInhomBernWt; rw [mul_comm]
+        congr 1
+        · exact prod_congr rfl fun _ _ => by ring
+        · exact prod_congr rfl fun _ _ => by ring
 
 private theorem sum_union_fiber_eq_sum_powerset {X : Type*} [Fintype X] [DecidableEq X]
     (a b : Finset X → ℚ) (W : Finset X) :
@@ -262,26 +371,71 @@ private theorem sum_union_fiber_eq_sum_powerset {X : Type*} [Fintype X] [Decidab
       ext x; rw [← hU]; simp only [mem_union, mem_sdiff, mem_inter]; tauto
     rw [hrec]
 
+private theorem sum_ratInhomBernWt_union {X : Type*} [Fintype X] [DecidableEq X]
+    (p₁ p₂ : X → ℚ) (f : Finset X → ℚ) :
+    ∑ W₁ : Finset X, ratInhomBernWt p₁ W₁ * ∑ W₂ : Finset X, ratInhomBernWt p₂ W₂ * f (W₁ ∪ W₂) =
+      ∑ W : Finset X, ratInhomBernWt (fun x => p₁ x + p₂ x - p₁ x * p₂ x) W * f W := by
+  have h1 : ∑ W₁ : Finset X, ratInhomBernWt p₁ W₁ *
+        ∑ W₂ : Finset X, ratInhomBernWt p₂ W₂ * f (W₁ ∪ W₂) =
+      ∑ q : Finset X × Finset X, ratInhomBernWt p₁ q.fst * ratInhomBernWt p₂ q.snd *
+        f (q.fst ∪ q.snd) := by
+    rw [Fintype.sum_prod_type]
+    refine sum_congr rfl fun W₁ _ => ?_
+    rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
+  rw [h1, ← sum_fiberwise_of_maps_to (g := fun q : Finset X × Finset X => q.fst ∪ q.snd)
+    (fun _ _ => mem_univ _)]
+  refine sum_congr rfl fun W _ => ?_
+  have hconst : ∑ q ∈ (Finset.univ : Finset (Finset X × Finset X)).filter
+        (fun q => q.fst ∪ q.snd = W),
+        ratInhomBernWt p₁ q.fst * ratInhomBernWt p₂ q.snd * f (q.fst ∪ q.snd) =
+      (∑ q ∈ (Finset.univ : Finset (Finset X × Finset X)).filter (fun q => q.fst ∪ q.snd = W),
+        ratInhomBernWt p₁ q.fst * ratInhomBernWt p₂ q.snd) * f W := by
+    rw [sum_mul]; exact sum_congr rfl fun q hq => by rw [(mem_filter.1 hq).right]
+  rw [hconst, sum_union_fiber_eq_sum_powerset, ratInhomBernWt_union_fiber]
+
 private theorem sum_ratBernWt_union {X : Type*} [Fintype X] [DecidableEq X] (p₁ p₂ : ℚ)
     (f : Finset X → ℚ) :
     ∑ W₁ : Finset X, ratBernWt p₁ W₁ * ∑ W₂ : Finset X, ratBernWt p₂ W₂ * f (W₁ ∪ W₂) =
       ∑ W : Finset X, ratBernWt (p₁ + p₂ - p₁ * p₂) W * f W := by
-  have h1 : ∑ W₁ : Finset X, ratBernWt p₁ W₁ * ∑ W₂ : Finset X, ratBernWt p₂ W₂ * f (W₁ ∪ W₂) =
-      ∑ p : Finset X × Finset X, ratBernWt p₁ p.fst * ratBernWt p₂ p.snd * f (p.fst ∪ p.snd) := by
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun W₁ _ => ?_
-    rw [mul_sum]
-    exact sum_congr rfl fun W₂ _ => by ring
-  rw [h1, ← sum_fiberwise_of_maps_to (g := fun p : Finset X × Finset X => p.fst ∪ p.snd)
-    (fun _ _ => mem_univ _)]
-  refine sum_congr rfl fun W _ => ?_
-  have hconst : ∑ p ∈ (Finset.univ : Finset (Finset X × Finset X)).filter
-        (fun p => p.fst ∪ p.snd = W), ratBernWt p₁ p.fst * ratBernWt p₂ p.snd * f (p.fst ∪ p.snd) =
-      (∑ p ∈ (Finset.univ : Finset (Finset X × Finset X)).filter
-        (fun p => p.fst ∪ p.snd = W), ratBernWt p₁ p.fst * ratBernWt p₂ p.snd) * f W := by
-    rw [sum_mul]
-    exact sum_congr rfl fun p hp => by rw [(mem_filter.1 hp).right]
-  rw [hconst, sum_union_fiber_eq_sum_powerset, ratBernWt_union_fiber]
+  simpa only [ratInhomBernWt_const] using
+    sum_ratInhomBernWt_union (fun _ : X => p₁) (fun _ : X => p₂) f
+
+private theorem ratInhomBernProb_mono_p {X : Type*} [Fintype X] [DecidableEq X]
+    {U : Finset (Finset X)} (hup : ∀ W₁ W₂, W₁ ∈ U → W₁ ⊆ W₂ → W₂ ∈ U)
+    {p₁ p₂ : X → ℚ} (hp₁0 : ∀ x, 0 ≤ p₁ x) (hp₁₂ : ∀ x, p₁ x ≤ p₂ x)
+    (hp₂1 : ∀ x, p₂ x ≤ 1) :
+    ratInhomBernProb p₁ U ≤ ratInhomBernProb p₂ U := by
+  let r : X → ℚ := fun x => if p₁ x = 1 then 0 else (p₂ x - p₁ x) / (1 - p₁ x)
+  have hr0 : ∀ x, 0 ≤ r x := fun x => by
+    dsimp only [r]; split_ifs with hx
+    · exact le_rfl
+    · exact div_nonneg (sub_nonneg.2 (hp₁₂ x)) (sub_nonneg.2 ((hp₁₂ x).trans (hp₂1 x)))
+  have hr1 : ∀ x, r x ≤ 1 := fun x => by
+    dsimp only [r]; split_ifs with hx
+    · exact zero_le_one
+    · have hpos : 0 < 1 - p₁ x := sub_pos.2 (lt_of_le_of_ne ((hp₁₂ x).trans (hp₂1 x)) hx)
+      exact (div_le_one hpos).2 (by linarith [hp₂1 x])
+  have hcomb : (fun x => p₁ x + r x - p₁ x * r x) = p₂ := by
+    funext x; dsimp only [r]; split_ifs with hx
+    · have hp2 : p₂ x = 1 := le_antisymm (hp₂1 x) (hx ▸ hp₁₂ x)
+      rw [hx, hp2]; ring
+    · have hne : 1 - p₁ x ≠ 0 := sub_ne_zero.2 (Ne.symm hx)
+      field_simp [hne]; ring
+  have hind : ∀ p, ratInhomBernProb p U =
+      ∑ W : Finset X, ratInhomBernWt p W * if W ∈ U then (1 : ℚ) else 0 := fun p => by
+    simp only [ratInhomBernProb, ratInhomBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem,
+      univ_inter]
+  rw [hind p₁, hind p₂, ← hcomb,
+    ← sum_ratInhomBernWt_union p₁ r (fun W => if W ∈ U then 1 else 0)]
+  refine sum_le_sum fun W₁ _ => mul_le_mul_of_nonneg_left ?_
+    (ratInhomBernWt_nonneg hp₁0 (fun x => (hp₁₂ x).trans (hp₂1 x)) W₁)
+  split_ifs with hW₁
+  · have hall : ∀ W₂ : Finset X, (if W₁ ∪ W₂ ∈ U then (1 : ℚ) else 0) = 1 := fun W₂ => by
+      simp only [hup W₁ (W₁ ∪ W₂) hW₁ subset_union_left, ↓reduceIte]
+    simp only [hall, mul_one]
+    exact (ratInhomBernProb_univ r).ge
+  · refine sum_nonneg fun W₂ _ => mul_nonneg (ratInhomBernWt_nonneg hr0 hr1 W₂) ?_
+    split_ifs <;> norm_num
 
 /-- Monotonicity of `ratBernProb p U` in `p ∈ [0, 1]` for any upward-closed event `U`. -/
 theorem ratBernProb_mono_p {X : Type*} [Fintype X]
@@ -289,33 +443,8 @@ theorem ratBernProb_mono_p {X : Type*} [Fintype X]
     {p₁ p₂ : ℚ} (hp₁0 : 0 ≤ p₁) (hp₁₂ : p₁ ≤ p₂) (hp₂1 : p₂ ≤ 1) :
     ratBernProb p₁ U ≤ ratBernProb p₂ U := by
   classical
-  by_cases h1 : p₁ = 1
-  · have h2 : p₂ = 1 := le_antisymm hp₂1 (h1 ▸ hp₁₂)
-    rw [h1, h2]
-  · have hden : 0 < 1 - p₁ := sub_pos.2 (lt_of_le_of_ne (hp₁₂.trans hp₂1) h1)
-    set r : ℚ := (p₂ - p₁) / (1 - p₁)
-    have hr0 : 0 ≤ r := div_nonneg (sub_nonneg.2 hp₁₂) hden.le
-    have hr1 : r ≤ 1 := (div_le_one hden).2 (by linarith)
-    have hcomb : p₁ + r - p₁ * r = p₂ := by
-      simp only [r]
-      field_simp [hden.ne']
-      ring
-    have hind : ∀ p, ratBernProb p U =
-        ∑ W : Finset X, ratBernWt p W * if W ∈ U then (1 : ℚ) else 0 := fun p => by
-      simp only [ratBernProb, ratBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
-    rw [hind p₁, hind p₂, ← hcomb, ← sum_ratBernWt_union p₁ r (fun W => if W ∈ U then 1 else 0)]
-    refine sum_le_sum fun W₁ _ => ?_
-    have hinner : (if W₁ ∈ U then (1 : ℚ) else 0) ≤
-        ∑ W₂ : Finset X, ratBernWt r W₂ * if W₁ ∪ W₂ ∈ U then (1 : ℚ) else 0 := by
-      split_ifs with hW₁
-      · have heq : ∀ W₂ : Finset X, (if W₁ ∪ W₂ ∈ U then (1 : ℚ) else 0) = 1 := fun W₂ => by
-          have hmem : W₁ ∪ W₂ ∈ U := hup W₁ (W₁ ∪ W₂) hW₁ subset_union_left
-          simp only [hmem, ↓reduceIte]
-        simp only [heq, mul_one]
-        simpa only [ratBernProb, ratBernWt] using (ratBernProb_univ (X := X) r).ge
-      · refine sum_nonneg fun W₂ _ => mul_nonneg (ratBernWt_nonneg hr0 hr1 W₂) ?_
-        split_ifs <;> norm_num
-    exact mul_le_mul_of_nonneg_left hinner (ratBernWt_nonneg hp₁0 (hp₁₂.trans hp₂1) W₁)
+  rw [← ratInhomBernProb_const, ← ratInhomBernProb_const]
+  exact ratInhomBernProb_mono_p hup (fun _ => hp₁0) (fun _ => hp₁₂) (fun _ => hp₂1)
 
 /-- `upperClosure H` is upward-closed under subset inclusion. -/
 theorem upperClosure_upper {X : Type*} [Fintype X] [DecidableEq X]
@@ -416,10 +545,7 @@ theorem isRatFracSpread_of_isRatSpread {X : Type*} [DecidableEq X]
           mul_le_mul_of_nonneg_right hT (inv_nonneg.2 (mul_pos hpow hFpos).le)
       _ = (κ ^ T.card)⁻¹ := by field_simp [hpow.ne', hFpos.ne']
 
-/-! ### 2. `C = 4` Max-Multiplicative Rao Coding-Fragmentation Bound -/
-
-private def raoStepErr (ℓ : ℕ) : ℚ :=
-  ∑ r ∈ Icc (ℓ / 2 + 1) ℓ, (ℓ.choose r : ℚ) * (1 / 4 : ℚ) ^ r
+/-! ### 2. Disjoint-Event Max-Multiplicative Inhomogeneous Rao / Park–Pham Cover-Cost Engine -/
 
 private def raoRounds : ℕ → ℕ
   | 0 => 0
@@ -437,14 +563,6 @@ private theorem raoRounds_succ : ∀ w : ℕ, raoRounds (w + 1) = raoRounds ((w 
 private theorem raoRounds_le_log_succ : ∀ w : ℕ, raoRounds w ≤ Nat.log 2 w + 1
   | 0 => by simp only [raoRounds, Nat.zero_le]
   | _ + 1 => le_rfl
-
-private theorem raoLayerP_bounds {q : ℚ} (hq0 : 0 ≤ q) :
-    0 ≤ (4 * q) / (1 + 4 * q) ∧ (4 * q) / (1 + 4 * q) ≤ 1 ∧
-      1 - (4 * q) / (1 + 4 * q) = 1 / (1 + 4 * q) := by
-  have hden : 0 < 1 + 4 * q := by linarith
-  refine ⟨div_nonneg (by linarith) hden.le, (div_le_one hden).2 (by linarith), ?_⟩
-  field_simp [hden.ne']
-  ring
 
 private theorem two_mul_sum_Icc_choose_le (ℓ : ℕ) :
     2 * ∑ r ∈ Icc (ℓ / 2 + 1) ℓ, ℓ.choose r ≤ 2 ^ ℓ := by
@@ -482,11 +600,11 @@ private theorem two_mul_sum_Icc_choose_le (ℓ : ℕ) :
     _ ≤ ∑ r ∈ range (ℓ + 1), ℓ.choose r := sum_le_sum_of_subset hsub
     _ = 2 ^ ℓ := Nat.sum_range_choose ℓ
 
-/-- Uniform Pascal-symmetry bound: `raoStepErr ℓ ≤ 1 / 4` for every `ℓ : ℕ` without casework
-tables. -/
-private theorem raoStepErr_le_one_fourth (ℓ : ℕ) : raoStepErr ℓ ≤ 1 / 4 := by
+/-- Uniform Pascal-symmetry bound: `binomTailErr ℓ (ℓ / 2) (1 / 4) ≤ 1 / 4` for every `ℓ : ℕ`. -/
+private theorem binomTailErr_halving_quarter_le (ℓ : ℕ) :
+    binomTailErr ℓ (ℓ / 2) (1 / 4 : ℚ) ≤ 1 / 4 := by
   rcases ℓ with _ | ℓ'
-  · rw [raoStepErr, show Icc (0 / 2 + 1) 0 = ∅ by decide, sum_empty]
+  · rw [binomTailErr, show Icc (0 / 2 + 1) 0 = ∅ by decide, sum_empty]
     norm_num
   · set ℓ : ℕ := ℓ' + 1
     set m : ℕ := ℓ / 2 + 1
@@ -503,7 +621,7 @@ private theorem raoStepErr_le_one_fourth (ℓ : ℕ) : raoStepErr ℓ ≤ 1 / 4 
     have hpow4_rhs : (1 / 4 : ℚ) ^ m = (1 / 4 : ℚ) ^ (m - 1) * (1 / 4 : ℚ) := by
       conv_lhs => rw [hm_eq, pow_succ]
     calc
-      raoStepErr ℓ
+      binomTailErr ℓ (ℓ / 2) (1 / 4 : ℚ)
         = ∑ r ∈ Icc m ℓ, (ℓ.choose r : ℚ) * (1 / 4 : ℚ) ^ r := rfl
       _ ≤ ∑ r ∈ Icc m ℓ, (ℓ.choose r : ℚ) * (1 / 4 : ℚ) ^ m :=
           sum_le_sum fun r hr => mul_le_mul_of_nonneg_left
@@ -566,345 +684,418 @@ private theorem raoMinFragment_subset_witness {X : Type*} [Fintype X] [Decidable
   rw [← hTeq]
   exact sdiff_subset
 
-private theorem ratBernWt_mul_q_pow_eq {X : Type*} [Fintype X] [DecidableEq X]
-    {q : ℚ} (hq0 : 0 ≤ q) {W T : Finset X} (hdisj : Disjoint T W) :
-    ratBernWt ((4 * q) / (1 + 4 * q)) W * q ^ T.card =
-      ratBernWt ((4 * q) / (1 + 4 * q)) (W ∪ T) * (1 / 4 : ℚ) ^ T.card := by
-  set p₀ : ℚ := (4 * q) / (1 + 4 * q)
-  have hden : 0 < 1 + 4 * q := by linarith
-  have h1p₀q : (1 - p₀) * q = (1 / 4 : ℚ) * p₀ := by
-    simp only [p₀]
-    field_simp [hden.ne']
-    ring
-  have hcard : (W ∪ T).card = W.card + T.card := card_union_of_disjoint hdisj.symm
-  have hUle : (W ∪ T).card ≤ Fintype.card X := card_le_univ _
-  have hrem : Fintype.card X - W.card = (Fintype.card X - (W ∪ T).card) + T.card := by omega
+private theorem ratInhomBernWt_odds_mul_prodWt {X : Type*} [Fintype X] [DecidableEq X]
+    {q : X → ℚ} (hq : ∀ x, 0 ≤ q x) {a : ℚ} (ha : 0 < a) {W T : Finset X}
+    (hdisj : Disjoint T W) :
+    ratInhomBernWt (inhomOddsStep q a) W * ratProdWt q T =
+      ratInhomBernWt (inhomOddsStep q a) (W ∪ T) * a ^ T.card := by
+  set p₀ := inhomOddsStep q a
+  have hident : ∀ x, (1 - p₀ x) * q x = a * p₀ x := fun x => by
+    dsimp only [p₀, inhomOddsStep]
+    have hpos : q x + a ≠ 0 := (add_pos_of_nonneg_of_pos (hq x) ha).ne'
+    field_simp [hpos]; ring
+  have hrem : Finset.univ \ W = (Finset.univ \ (W ∪ T)) ∪ T := by
+    ext x; simp only [mem_sdiff, mem_univ, true_and, mem_union]
+    have hd : x ∈ T → x ∉ W := fun h => disjoint_left.1 hdisj h
+    tauto
+  have hdisj_rem : Disjoint (Finset.univ \ (W ∪ T)) T :=
+    disjoint_left.2 fun x hx1 hxT => (mem_sdiff.1 hx1).right (mem_union_right _ hxT)
+  have hTprod : (∏ x ∈ T, (1 - p₀ x)) * (∏ x ∈ T, q x) = a ^ T.card * (∏ x ∈ T, p₀ x) := by
+    rw [← prod_mul_distrib,
+      show (∏ x ∈ T, (1 - p₀ x) * q x) = ∏ x ∈ T, (a * p₀ x) from
+        prod_congr rfl fun x _ => hident x,
+      prod_mul_distrib, prod_const]
+  unfold ratInhomBernWt ratProdWt
+  rw [hrem, prod_union hdisj_rem, prod_union hdisj.symm]
   calc
-    ratBernWt p₀ W * q ^ T.card
-      = p₀ ^ W.card * (1 - p₀) ^ (Fintype.card X - (W ∪ T).card) *
-          ((1 - p₀) * q) ^ T.card := by
-        simp only [ratBernWt, hrem, pow_add, mul_pow]; ring
-    _ = p₀ ^ W.card * (1 - p₀) ^ (Fintype.card X - (W ∪ T).card) *
-          ((1 / 4 : ℚ) * p₀) ^ T.card := by rw [h1p₀q]
-    _ = ratBernWt p₀ (W ∪ T) * (1 / 4 : ℚ) ^ T.card := by
-        simp only [ratBernWt, hcard, pow_add, mul_pow]; ring
+    (∏ x ∈ W, p₀ x) * ((∏ x ∈ Finset.univ \ (W ∪ T), (1 - p₀ x)) * ∏ x ∈ T, (1 - p₀ x)) *
+        ∏ x ∈ T, q x
+      = (∏ x ∈ W, p₀ x) * (∏ x ∈ Finset.univ \ (W ∪ T), (1 - p₀ x)) *
+          ((∏ x ∈ T, (1 - p₀ x)) * ∏ x ∈ T, q x) := by ring
+    _ = (∏ x ∈ W, p₀ x) * (∏ x ∈ Finset.univ \ (W ∪ T), (1 - p₀ x)) *
+          (a ^ T.card * ∏ x ∈ T, p₀ x) := by rw [hTprod]
+    _ = ((∏ x ∈ W, p₀ x) * ∏ x ∈ T, p₀ x) * (∏ x ∈ Finset.univ \ (W ∪ T), (1 - p₀ x)) *
+          a ^ T.card := by ring
 
-private theorem sum_powerset_filter_quarter_pow_le {X : Type*} {ℓ : ℕ}
-    {S : Finset X} (hScard : S.card ≤ ℓ) :
-    ∑ T ∈ S.powerset.filter (fun T => ℓ / 2 < T.card), (1 / 4 : ℚ) ^ T.card ≤ raoStepErr ℓ := by
-  classical
-  have hfib : ∑ T ∈ S.powerset.filter (fun T => ℓ / 2 < T.card), (1 / 4 : ℚ) ^ T.card =
-      ∑ r ∈ Icc (ℓ / 2 + 1) S.card, (S.card.choose r : ℚ) * (1 / 4 : ℚ) ^ r := by
-    rw [← sum_fiberwise_of_maps_to (g := Finset.card) (t := Icc (ℓ / 2 + 1) S.card)
-      (fun T hT => by
-        obtain ⟨hTp, hTgt⟩ := mem_filter.1 hT
-        exact mem_Icc.2 ⟨hTgt, card_le_card (mem_powerset.1 hTp)⟩)]
+private theorem sum_powerset_gt_le_binomTailErr {X : Type*} {S : Finset X} {ℓ t : ℕ}
+    (hS : S.card ≤ ℓ) {a : ℚ} (ha : 0 ≤ a) :
+    ∑ T ∈ S.powerset.filter (fun T => t < T.card), a ^ T.card ≤ binomTailErr ℓ t a := by
+  have hfib : ∑ T ∈ S.powerset.filter (fun T => t < T.card), a ^ T.card =
+      ∑ r ∈ Icc (t + 1) S.card, (S.card.choose r : ℚ) * a ^ r := by
+    refine (sum_fiberwise_of_maps_to (g := Finset.card) (t := Icc (t + 1) S.card)
+      (fun T hT => mem_Icc.2 ⟨(mem_filter.1 hT).right,
+        card_le_card (mem_powerset.1 (mem_filter.1 hT).left)⟩) _).symm.trans ?_
     refine sum_congr rfl fun r hr => ?_
-    have hrgt : ℓ / 2 < r := (mem_Icc.1 hr).left
-    have hflt : (S.powerset.filter (fun T => ℓ / 2 < T.card)).filter (fun T => T.card = r) =
+    have hrgt : t < r := (mem_Icc.1 hr).left
+    have hflt : ({T ∈ S.powerset.filter (fun T => t < T.card) | T.card = r}) =
         S.powersetCard r := by
-      ext T
-      simp only [mem_filter, mem_powerset, mem_powersetCard]
-      exact ⟨fun ⟨⟨hsub, _⟩, hc⟩ => ⟨hsub, hc⟩, fun ⟨hsub, hc⟩ => ⟨⟨hsub, hc ▸ hrgt⟩, hc⟩⟩
-    rw [hflt]
-    have hconst : ∑ T ∈ S.powersetCard r, (1 / 4 : ℚ) ^ T.card =
-        ∑ _T ∈ S.powersetCard r, (1 / 4 : ℚ) ^ r :=
-      sum_congr rfl fun T hT => by rw [(mem_powersetCard.1 hT).right]
-    rw [hconst, sum_const, card_powersetCard, nsmul_eq_mul]
-  rw [hfib]
+      ext T; simp only [mem_filter, mem_powerset, mem_powersetCard]
+      exact ⟨fun ⟨⟨hs, _⟩, hc⟩ => ⟨hs, hc⟩, fun ⟨hs, hc⟩ => ⟨⟨hs, hc ▸ hrgt⟩, hc⟩⟩
+    change ∑ T ∈ {T ∈ S.powerset.filter (fun T => t < T.card) | T.card = r}, _ = _
+    rw [hflt, show (∑ T ∈ S.powersetCard r, a ^ T.card) = ∑ _T ∈ S.powersetCard r, a ^ r from
+      sum_congr rfl fun T hT => by rw [(mem_powersetCard.1 hT).right],
+      sum_const, card_powersetCard, nsmul_eq_mul]
+  rw [hfib, binomTailErr]
   calc
-    ∑ r ∈ Icc (ℓ / 2 + 1) S.card, (S.card.choose r : ℚ) * (1 / 4 : ℚ) ^ r
-      ≤ ∑ r ∈ Icc (ℓ / 2 + 1) S.card, (ℓ.choose r : ℚ) * (1 / 4 : ℚ) ^ r :=
+    ∑ r ∈ Icc (t + 1) S.card, (S.card.choose r : ℚ) * a ^ r
+      ≤ ∑ r ∈ Icc (t + 1) S.card, (ℓ.choose r : ℚ) * a ^ r :=
         sum_le_sum fun r _ => mul_le_mul_of_nonneg_right
-          (Nat.cast_le.2 (Nat.choose_le_choose r hScard)) (by positivity)
-    _ ≤ raoStepErr ℓ := by
-        refine sum_le_sum_of_subset_of_nonneg (fun r hr => ?_) (fun _ _ _ => by positivity)
-        obtain ⟨hr1, hr2⟩ := mem_Icc.1 hr
-        exact mem_Icc.2 ⟨hr1, hr2.trans hScard⟩
+          (Nat.cast_le.2 (Nat.choose_le_choose r hS)) (pow_nonneg ha _)
+    _ ≤ ∑ r ∈ Icc (t + 1) ℓ, (ℓ.choose r : ℚ) * a ^ r :=
+        sum_le_sum_of_subset_of_nonneg (Icc_subset_Icc_right hS)
+          fun _ _ _ => mul_nonneg (Nat.cast_nonneg _) (pow_nonneg ha _)
 
-private theorem sum_large_raoMinFragments_le {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ}
-    {H : Finset (Finset X)} (hℓ : ∀ S ∈ H, S.card ≤ ℓ) {q : ℚ} (hq0 : 0 ≤ q) :
-    ∑ W : Finset X, ratBernWt ((4 * q) / (1 + 4 * q)) W *
-      ∑ T ∈ (raoMinFragments H W).filter (fun T => ℓ / 2 < T.card), q ^ T.card ≤
-    ratBernProb ((4 * q) / (1 + 4 * q)) (upperClosure H) * raoStepErr ℓ := by
+private theorem sum_large_raoMinFragments_inhom_le {X : Type*} [Fintype X] [DecidableEq X]
+    {ℓ t : ℕ} {H : Finset (Finset X)} (hℓ : ∀ S ∈ H, S.card ≤ ℓ)
+    {q : X → ℚ} (hq : ∀ x, 0 ≤ q x) {a : ℚ} (ha : 0 < a) (D : Finset (Finset X)) :
+    ∑ W ∈ D, ratInhomBernWt (inhomOddsStep q a) W *
+      ∑ T ∈ (raoMinFragments H W).filter (fun T => t < T.card), ratProdWt q T ≤
+    ratInhomBernProb (inhomOddsStep q a) (upperClosure H) * binomTailErr ℓ t a := by
   classical
-  set p₀ : ℚ := (4 * q) / (1 + 4 * q)
-  obtain ⟨hp0, hp1, _⟩ := raoLayerP_bounds hq0
+  set p₀ := inhomOddsStep q a
+  have hp0 : ∀ x, 0 ≤ p₀ x := fun x => div_nonneg (hq x) (add_pos_of_nonneg_of_pos (hq x) ha).le
+  have hp1 : ∀ x, p₀ x ≤ 1 := fun x =>
+    (div_le_one (add_pos_of_nonneg_of_pos (hq x) ha)).2 (by linarith)
   choose χ hχ_mem hχ_sub using fun (U : Finset X) (hU : U ∈ upperClosure H) =>
     (mem_filter.1 hU).right
-  set S₁ := (Finset.univ : Finset (Finset X)).sigma
-    (fun W => (raoMinFragments H W).filter (fun T => ℓ / 2 < T.card))
-  set S₂ := (upperClosure H).attach.sigma
-    (fun U => (χ U.val U.property).powerset.filter (fun T => ℓ / 2 < T.card))
+  set S₁ := D.sigma fun W => (raoMinFragments H W).filter (fun T => t < T.card)
+  set S₂ := (upperClosure H).attach.sigma fun U =>
+    (χ U.val U.property).powerset.filter (fun T => t < T.card)
   let φ : (Σ _ : Finset X, Finset X) → Finset X × Finset X := fun x => (x.fst ∪ x.snd, x.snd)
   let ψ : (Σ U : {U // U ∈ upperClosure H}, Finset X) → Finset X × Finset X :=
     fun y => (y.fst.val, y.snd)
-  let g : Finset X × Finset X → ℚ := fun z => ratBernWt p₀ z.fst * (1 / 4 : ℚ) ^ z.snd.card
+  let g : Finset X × Finset X → ℚ := fun z => ratInhomBernWt p₀ z.fst * a ^ z.snd.card
   have hφ_inj : Set.InjOn φ S₁ := fun x₁ hx₁ x₂ hx₂ heq => by
-    have hd₁ := (mem_filter.1 (mem_filter.1 (mem_sigma.1 hx₁).right).left).right.left
-    have hd₂ := (mem_filter.1 (mem_filter.1 (mem_sigma.1 hx₂).right).left).right.left
+    have hm1 := (mem_filter.1 (mem_sigma.1 hx₁).right).left
+    have hm2 := (mem_filter.1 (mem_sigma.1 hx₂).right).left
+    rw [raoMinFragments] at hm1 hm2
     have hU : x₁.fst ∪ x₁.snd = x₂.fst ∪ x₂.snd := congrArg Prod.fst heq
     have hT : x₁.snd = x₂.snd := congrArg Prod.snd heq
     have hW : x₁.fst = x₂.fst := by
-      rw [← union_sdiff_cancel_right hd₁.symm, ← union_sdiff_cancel_right hd₂.symm, hU, hT]
+      rw [← union_sdiff_cancel_right (mem_filter.1 hm1).right.left.symm,
+        ← union_sdiff_cancel_right (mem_filter.1 hm2).right.left.symm, hU, hT]
     exact Sigma.ext hW (heq_of_eq hT)
   have hψ_inj : Set.InjOn ψ S₂ := fun y₁ _ y₂ _ heq =>
     Sigma.ext (Subtype.ext (congrArg Prod.fst heq)) (heq_of_eq (congrArg Prod.snd heq))
   have him_sub : S₁.image φ ⊆ S₂.image ψ := fun z hz => by
     obtain ⟨x, hx, rfl⟩ := mem_image.1 hz
-    obtain ⟨hTmin, hTgt⟩ := mem_filter.1 (mem_sigma.1 hx).right
-    have hUmem : x.fst ∪ x.snd ∈ upperClosure H := (mem_filter.1 hTmin).right.right.left
-    have hsub := raoMinFragment_subset_witness hTmin (hχ_mem _ hUmem) (hχ_sub _ hUmem)
-    exact mem_image.2 ⟨⟨⟨x.fst ∪ x.snd, hUmem⟩, x.snd⟩,
-      mem_sigma.2 ⟨mem_attach _ _, mem_filter.2 ⟨mem_powerset.2 hsub, hTgt⟩⟩, rfl⟩
+    obtain ⟨hTm, hTgt⟩ := mem_filter.1 (mem_sigma.1 hx).right
+    have hTm' := hTm; rw [raoMinFragments] at hTm'
+    have hUmem := (mem_filter.1 hTm').right.right.left
+    exact mem_image.2 ⟨⟨⟨x.fst ∪ x.snd, hUmem⟩, x.snd⟩, mem_sigma.2 ⟨mem_attach _ _,
+      mem_filter.2 ⟨mem_powerset.2
+        (raoMinFragment_subset_witness hTm (hχ_mem _ hUmem) (hχ_sub _ hUmem)), hTgt⟩⟩, rfl⟩
   calc
-    ∑ W : Finset X, ratBernWt p₀ W *
-        ∑ T ∈ (raoMinFragments H W).filter (fun T => ℓ / 2 < T.card), q ^ T.card
-      = ∑ x ∈ S₁, ratBernWt p₀ x.fst * q ^ x.snd.card := by
-        rw [sum_sigma]; exact sum_congr rfl fun W _ => by rw [mul_sum]
-    _ = ∑ x ∈ S₁, g (φ x) := sum_congr rfl fun x hx =>
-        ratBernWt_mul_q_pow_eq hq0
-          (mem_filter.1 (mem_filter.1 (mem_sigma.1 hx).right).left).right.left
+    ∑ W ∈ D, ratInhomBernWt p₀ W *
+        ∑ T ∈ (raoMinFragments H W).filter (fun T => t < T.card), ratProdWt q T
+      = ∑ x ∈ S₁, g (φ x) := by
+        rw [sum_sigma]; refine sum_congr rfl fun W _ => ?_
+        rw [mul_sum]; refine sum_congr rfl fun T hT => ?_
+        have hTm := (mem_filter.1 hT).left; rw [raoMinFragments] at hTm
+        exact ratInhomBernWt_odds_mul_prodWt hq ha (mem_filter.1 hTm).right.left
     _ = ∑ z ∈ S₁.image φ, g z := (sum_image hφ_inj).symm
-    _ ≤ ∑ z ∈ S₂.image ψ, g z :=
-        sum_le_sum_of_subset_of_nonneg him_sub fun z _ _ =>
-          mul_nonneg (ratBernWt_nonneg hp0 hp1 z.fst) (by positivity)
-    _ = ∑ y ∈ S₂, g (ψ y) := sum_image hψ_inj
-    _ = ∑ U ∈ (upperClosure H).attach, ratBernWt p₀ U.val *
-          ∑ T ∈ (χ U.val U.property).powerset.filter (fun T => ℓ / 2 < T.card),
-            (1 / 4 : ℚ) ^ T.card := by
-        rw [sum_sigma]; exact sum_congr rfl fun U _ => by rw [mul_sum]
-    _ ≤ ∑ U ∈ (upperClosure H).attach, ratBernWt p₀ U.val * raoStepErr ℓ :=
+    _ ≤ ∑ z ∈ S₂.image ψ, g z := sum_le_sum_of_subset_of_nonneg him_sub fun z _ _ =>
+        mul_nonneg (ratInhomBernWt_nonneg hp0 hp1 z.fst) (pow_nonneg ha.le _)
+    _ = ∑ U ∈ (upperClosure H).attach, ratInhomBernWt p₀ U.val *
+          ∑ T ∈ (χ U.val U.property).powerset.filter (fun T => t < T.card), a ^ T.card := by
+        rw [sum_image hψ_inj, sum_sigma]; exact sum_congr rfl fun _ _ => by rw [mul_sum]
+    _ ≤ ∑ U ∈ (upperClosure H).attach, ratInhomBernWt p₀ U.val * binomTailErr ℓ t a :=
         sum_le_sum fun U _ => mul_le_mul_of_nonneg_left
-          (sum_powerset_filter_quarter_pow_le (hℓ _ (hχ_mem U.val U.property)))
-          (ratBernWt_nonneg hp0 hp1 U.val)
-    _ = ratBernProb p₀ (upperClosure H) * raoStepErr ℓ := by
-        rw [← sum_mul, sum_attach (upperClosure H) (fun U => ratBernWt p₀ U)]; rfl
+          (sum_powerset_gt_le_binomTailErr (hℓ _ (hχ_mem U.val U.property)) ha.le)
+          (ratInhomBernWt_nonneg hp0 hp1 U.val)
+    _ = ratInhomBernProb p₀ (upperClosure H) * binomTailErr ℓ t a := by
+        rw [← sum_mul, sum_attach (upperClosure H) (fun U => ratInhomBernWt p₀ U)]; rfl
 
-private theorem exists_min_qCover {X : Type*} [Finite X] (H : Finset (Finset X)) (q : ℚ) :
-    ∃ G : Finset (Finset X),
-      (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) ∧
-      ∀ G' : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G', T ⊆ S) →
-        ∑ T ∈ G, q ^ T.card ≤ ∑ T ∈ G', q ^ T.card := by
-  let _ : Fintype X := Fintype.ofFinite X
+private theorem disjoint_event_union_ge {X : Type*} [Fintype X] [DecidableEq X]
+    {H : Finset (Finset X)} {t : ℕ} {p₀ pRem : X → ℚ}
+    (hp₀0 : ∀ x, 0 ≤ p₀ x) (hp₀1 : ∀ x, p₀ x ≤ 1)
+    (hpR0 : ∀ x, 0 ≤ pRem x) (hpR1 : ∀ x, pRem x ≤ 1) :
+    ratInhomBernProb p₀ (upperClosure H) +
+      ∑ W ∈ Finset.univ \ upperClosure H, ratInhomBernWt p₀ W *
+        ratInhomBernProb pRem (upperClosure ((raoMinFragments H W).filter (fun T => T.card ≤ t))) ≤
+    ratInhomBernProb (fun x => 1 - (1 - p₀ x) * (1 - pRem x)) (upperClosure H) := by
+  have hptot : (fun x => 1 - (1 - p₀ x) * (1 - pRem x)) =
+      (fun x => p₀ x + pRem x - p₀ x * pRem x) := funext fun x => by ring
+  have hind : ratInhomBernProb (fun x => p₀ x + pRem x - p₀ x * pRem x) (upperClosure H) =
+      ∑ W : Finset X, ratInhomBernWt (fun x => p₀ x + pRem x - p₀ x * pRem x) W *
+        if W ∈ upperClosure H then (1 : ℚ) else 0 := by
+    simp only [ratInhomBernProb, ratInhomBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem,
+      univ_inter]
+  rw [hptot, hind,
+    ← sum_ratInhomBernWt_union p₀ pRem (fun W => if W ∈ upperClosure H then 1 else 0)]
+  conv_rhs => rw [← sum_sdiff (subset_univ (upperClosure H)), add_comm]
+  refine add_le_add ?_ ?_
+  · rw [ratInhomBernProb]
+    refine sum_le_sum fun W₁ hW₁ => ?_
+    have hall : ∀ W₂ : Finset X, (if W₁ ∪ W₂ ∈ upperClosure H then (1 : ℚ) else 0) = 1 :=
+      fun W₂ => by
+        simp only [upperClosure_upper H W₁ (W₁ ∪ W₂) hW₁ subset_union_left, ↓reduceIte]
+    simp only [hall, mul_one]
+    have huniv_pRem : ∑ W₂ : Finset X, ratInhomBernWt pRem W₂ = 1 := ratInhomBernProb_univ pRem
+    rw [huniv_pRem, mul_one]
+    exact le_rfl
+  · refine sum_le_sum fun W₁ _ => mul_le_mul_of_nonneg_left ?_ (ratInhomBernWt_nonneg hp₀0 hp₀1 W₁)
+    have hrw : ratInhomBernProb pRem
+          (upperClosure ((raoMinFragments H W₁).filter (fun T => T.card ≤ t))) =
+        ∑ W₂ : Finset X, ratInhomBernWt pRem W₂ *
+          if W₂ ∈ upperClosure ((raoMinFragments H W₁).filter (fun T => T.card ≤ t))
+          then (1 : ℚ) else 0 := by
+      simp only [ratInhomBernProb, ratInhomBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem,
+        univ_inter]
+    rw [hrw]
+    refine sum_le_sum fun W₂ _ => mul_le_mul_of_nonneg_left ?_ (ratInhomBernWt_nonneg hpR0 hpR1 W₂)
+    split_ifs with hmem hup
+    · exact le_rfl
+    · exfalso
+      obtain ⟨T, hT, hTW₂⟩ := (mem_filter.1 hmem).right
+      have hTm := (mem_filter.1 hT).left; rw [raoMinFragments] at hTm
+      have hWT : W₁ ∪ T ∈ upperClosure H := (mem_filter.1 hTm).right.right.left
+      exact hup (upperClosure_upper H (W₁ ∪ T) (W₁ ∪ W₂) hWT (union_subset_union_right hTW₂))
+    · exact zero_le_one
+    · exact le_rfl
+
+private theorem coverCost_miss_split {X : Type*} [Fintype X] [DecidableEq X] {t : ℕ}
+    {H : Finset (Finset X)} {q pRem : X → ℚ} (hq : ∀ x, 0 ≤ q x) {K c : ℚ}
+    (hrem : ∀ H' : Finset (Finset X), (∀ T ∈ H', T.card ≤ t) →
+      ∀ c' : ℚ, (∀ G : Finset (Finset X), (∀ T ∈ H', ∃ U ∈ G, U ⊆ T) →
+        c' ≤ ∑ U ∈ G, ratProdWt q U) →
+        c' ≤ K * ratInhomBernProb pRem (upperClosure H'))
+    (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      c ≤ ∑ T ∈ G, ratProdWt q T)
+    (W : Finset X) :
+    c ≤ K * ratInhomBernProb pRem
+          (upperClosure ((raoMinFragments H W).filter (fun T => T.card ≤ t))) +
+        ∑ T ∈ (raoMinFragments H W).filter (fun T => t < T.card), ratProdWt q T := by
   classical
-  set covs : Finset (Finset (Finset X)) :=
-    Finset.univ.filter fun G => ∀ S ∈ H, ∃ T ∈ G, T ⊆ S
-  have hne : covs.Nonempty := ⟨H, mem_filter.2 ⟨mem_univ _, fun S hS => ⟨S, hS, Subset.rfl⟩⟩⟩
-  obtain ⟨G, hG, hGmin⟩ := exists_min_image covs (fun G => ∑ T ∈ G, q ^ T.card) hne
-  exact ⟨G, (mem_filter.1 hG).right, fun G' hG' => hGmin G' (mem_filter.2 ⟨mem_univ _, hG'⟩)⟩
-
-private theorem rao_upperClosure_split_le {X : Type*} [Fintype X] [DecidableEq X]
-    (H : Finset (Finset X)) (k : ℕ) {p₀ pRem : ℚ}
-    (hp0 : 0 ≤ p₀) (hp1 : p₀ ≤ 1) (hpRem0 : 0 ≤ pRem) (hpRem1 : pRem ≤ 1) :
-    ratBernProb p₀ (upperClosure H) +
-        (∑ W ∈ Finset.univ \ upperClosure H,
-          ratBernWt p₀ W *
-            ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ k)))) ≤
-      ratBernProb (p₀ + pRem - p₀ * pRem) (upperClosure H) := by
-  have hind : ∀ p, ratBernProb p (upperClosure H) =
-      ∑ W : Finset X, ratBernWt p W * if W ∈ upperClosure H then (1 : ℚ) else 0 := fun p => by
-    simp only [ratBernProb, ratBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
-  have hA_eq : ratBernProb p₀ (upperClosure H) =
-      ∑ W ∈ upperClosure H, ratBernWt p₀ W *
-        ∑ W' : Finset X, ratBernWt pRem W' *
-          if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0 := by
-    change (∑ W ∈ upperClosure H, ratBernWt p₀ W) = _
-    refine sum_congr rfl fun W hW => ?_
-    have huniv : ∑ W' : Finset X, ratBernWt pRem W' = 1 := by
-      simpa only [ratBernProb, ratBernWt] using ratBernProb_univ (X := X) pRem
-    have hif : ∑ W' : Finset X, ratBernWt pRem W' *
-        (if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0) = 1 := by
-      conv_rhs => rw [← huniv]
-      refine sum_congr rfl fun W' _ => ?_
-      have hmem := upperClosure_upper H W (W ∪ W') hW subset_union_left
-      simp only [hmem, ↓reduceIte, mul_one]
-    rw [hif, mul_one]
-  have hB_le :
-      ∑ W ∈ Finset.univ \ upperClosure H,
-          ratBernWt p₀ W *
-            ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ k))) ≤
-        ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W *
-          ∑ W' : Finset X, ratBernWt pRem W' *
-            if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0 := by
-    refine sum_le_sum fun W _ => mul_le_mul_of_nonneg_left ?_ (ratBernWt_nonneg hp0 hp1 W)
-    have hind_sm : ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ k))) =
-        ∑ W' : Finset X, ratBernWt pRem W' *
-          if W' ∈ upperClosure ((raoMinFragments H W).filter (·.card ≤ k)) then (1 : ℚ) else 0 := by
-      simp only [ratBernProb, ratBernWt, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
-    rw [hind_sm]
-    refine sum_le_sum fun W' _ =>
-      mul_le_mul_of_nonneg_left ?_ (ratBernWt_nonneg hpRem0 hpRem1 W')
-    split_ifs with hW' hWW'
-    · rfl
-    · obtain ⟨T, hT, hTW'⟩ := (mem_filter.1 hW').right
-      have hWT : W ∪ T ∈ upperClosure H := (mem_filter.1 (mem_filter.1 hT).left).right.right.left
-      exact absurd (upperClosure_upper H (W ∪ T) (W ∪ W') hWT (union_subset_union_right hTW')) hWW'
-    · norm_num
-    · rfl
-  calc
-    ratBernProb p₀ (upperClosure H) +
-        ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W *
-          ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ k)))
-      ≤ (∑ W ∈ upperClosure H, ratBernWt p₀ W *
-            ∑ W' : Finset X, ratBernWt pRem W' *
-              if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0) +
-          (∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W *
-            ∑ W' : Finset X, ratBernWt pRem W' *
-              if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0) := add_le_add hA_eq.le hB_le
-    _ = ∑ W : Finset X, ratBernWt p₀ W *
-          ∑ W' : Finset X, ratBernWt pRem W' *
-            if W ∪ W' ∈ upperClosure H then (1 : ℚ) else 0 := by
-        rw [add_comm, sum_sdiff (subset_univ (upperClosure H))]
-    _ = ratBernProb (p₀ + pRem - p₀ * pRem) (upperClosure H) := by
-        rw [sum_ratBernWt_union p₀ pRem
-          (fun W => if W ∈ upperClosure H then (1 : ℚ) else 0), hind]
-
-private theorem rao_coverCost_le_empty {X : Type*} [Fintype X] [DecidableEq X]
-    {q c p : ℚ} (hcov : ∀ G : Finset (Finset X), (∀ S ∈ (∅ : Finset (Finset X)), ∃ T ∈ G, T ⊆ S) →
-      c ≤ ∑ T ∈ G, q ^ T.card) :
-    c ≤ (5 / 4 : ℚ) * ratBernProb p (upperClosure (∅ : Finset (Finset X))) := by
-  have hc : c ≤ 0 := by
-    simpa only [sum_empty] using hcov ∅ (fun _ h => absurd h (notMem_empty _))
-  have hU : upperClosure (∅ : Finset (Finset X)) = ∅ := by
-    ext W
-    simp only [upperClosure, mem_filter, mem_univ, notMem_empty, false_and, exists_false, and_false]
-  rw [hU, ratBernProb, sum_empty, mul_zero]
-  exact hc
-
-private theorem rao_coverCost_le_zero {X : Type*} [Fintype X] [DecidableEq X]
-    {H : Finset (Finset X)} (hw : ∀ S ∈ H, S.card ≤ 0) {q c : ℚ}
-    (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) → c ≤ ∑ T ∈ G, q ^ T.card) :
-    c ≤ (5 / 4 : ℚ) * ratBernProb 0 (upperClosure H) := by
-  by_cases hH : H = ∅
-  · subst hH; exact rao_coverCost_le_empty hcov
-  · obtain ⟨S, hS⟩ := ne_empty_iff_nonempty.1 hH
-    have hSe : S = ∅ := card_eq_zero.1 (Nat.le_zero.1 (hw S hS))
-    have hc : c ≤ 1 := by
-      simpa only [sum_singleton, card_empty, pow_zero] using
-        hcov {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
-    have hU : upperClosure H = Finset.univ := by
-      ext W
-      simp only [upperClosure, mem_filter, mem_univ, true_and, iff_true]
-      exact ⟨S, hS, hSe ▸ empty_subset W⟩
-    rw [hU, ratBernProb_univ, mul_one]
-    linarith
-
-private theorem coverCost_le_small_add_large {X : Type*} [Fintype X] [DecidableEq X]
-    {H G : Finset (Finset X)} {W : Finset X} {k : ℕ} {q c : ℚ} (hq0 : 0 ≤ q)
-    (hcov : ∀ G' : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G', T ⊆ S) → c ≤ ∑ T ∈ G', q ^ T.card)
-    (hG : ∀ S ∈ (raoMinFragments H W).filter (·.card ≤ k), ∃ T ∈ G, T ⊆ S) :
-    c ≤ (∑ T ∈ G, q ^ T.card) +
-      ∑ T ∈ (raoMinFragments H W).filter (k < ·.card), q ^ T.card := by
-  set Hlg := (raoMinFragments H W).filter (k < ·.card)
-  have hcombCov : ∀ S ∈ H, ∃ T ∈ G ∪ Hlg, T ⊆ S := fun S hS => by
+  set Hsm := (raoMinFragments H W).filter (fun T => T.card ≤ t)
+  set Hlg := (raoMinFragments H W).filter (fun T => t < T.card)
+  set covs := (Finset.univ : Finset (Finset (Finset X))).filter
+    fun G => ∀ S ∈ Hsm, ∃ T ∈ G, T ⊆ S
+  obtain ⟨Gopt, hGopt, hGmin⟩ := exists_min_image covs (fun G => ∑ T ∈ G, ratProdWt q T)
+    ⟨Hsm, mem_filter.2 ⟨mem_univ _, fun S hS => ⟨S, hS, Subset.rfl⟩⟩⟩
+  have hcomb : ∀ S ∈ H, ∃ T ∈ Gopt ∪ Hlg, T ⊆ S := fun S hS => by
     obtain ⟨T, hT, hTS⟩ := exists_raoMinFragment_subset (W := W) hS
-    by_cases hle : T.card ≤ k
-    · obtain ⟨T', hT', hT'T⟩ := hG T (mem_filter.2 ⟨hT, hle⟩)
+    by_cases hle : T.card ≤ t
+    · obtain ⟨T', hT', hT'T⟩ := (mem_filter.1 hGopt).right T (mem_filter.2 ⟨hT, hle⟩)
       exact ⟨T', mem_union_left _ hT', hT'T.trans hTS⟩
-    · exact ⟨T, mem_union_right _ (mem_filter.2 ⟨hT, Nat.lt_of_not_ge hle⟩), hTS⟩
-  have hunion := sum_union_inter (s₁ := G) (s₂ := Hlg) (f := fun T : Finset X => q ^ T.card)
-  have hinter_nn : 0 ≤ ∑ T ∈ G ∩ Hlg, q ^ T.card := sum_nonneg fun _ _ => pow_nonneg hq0 _
-  linarith [hcov _ hcombCov]
+    · exact ⟨T, mem_union_right _ (mem_filter.2 ⟨hT, by omega⟩), hTS⟩
+  have hu := sum_union_inter (s₁ := Gopt) (s₂ := Hlg) (f := ratProdWt q)
+  have hi : 0 ≤ ∑ T ∈ Gopt ∩ Hlg, ratProdWt q T := sum_nonneg fun T _ => ratProdWt_nonneg hq T
+  have hrem_le := hrem Hsm (fun T hT => (mem_filter.1 hT).right)
+    (∑ T ∈ Gopt, ratProdWt q T) (fun G' hG' => hGmin G' (mem_filter.2 ⟨mem_univ _, hG'⟩))
+  linarith [hcov (Gopt ∪ Hlg) hcomb]
 
-private theorem rao_coverCost_split_step {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
-    {H : Finset (Finset X)} (hw : ∀ S ∈ H, S.card ≤ w + 1) {q c pRem : ℚ} (hq0 : 0 ≤ q)
-    (hc1 : c ≤ 1)
-    (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) → c ≤ ∑ T ∈ G, q ^ T.card)
-    (hIH_step : ∀ W : Finset X, ∀ G : Finset (Finset X),
-      (∀ G' : Finset (Finset X),
-        (∀ S ∈ (raoMinFragments H W).filter (·.card ≤ (w + 1) / 2), ∃ T ∈ G', T ⊆ S) →
-          ∑ T ∈ G, q ^ T.card ≤ ∑ T ∈ G', q ^ T.card) →
-      ∑ T ∈ G, q ^ T.card ≤ (5 / 4 : ℚ) *
-        ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ (w + 1) / 2)))) :
-    c ≤ (5 / 4 : ℚ) * (ratBernProb ((4 * q) / (1 + 4 * q)) (upperClosure H) +
-      ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt ((4 * q) / (1 + 4 * q)) W *
-        ratBernProb pRem (upperClosure ((raoMinFragments H W).filter (·.card ≤ (w + 1) / 2)))) := by
+/-- **Disjoint-Event Max-Multiplicative Inhomogeneous Rao / Park–Pham Step Theorem:**
+splitting `2 ^ X` into `upperClosure H` and `univ \ upperClosure H` bounds the integral cover cost
+`c` of an `ℓ`-bounded family `H` by `max (1 + binomTailErr ℓ t a) K` times the composed product
+measure at `1 - (1 - inhomOddsStep q a x) * (1 - pRem x)`. -/
+theorem inhom_coverCost_step_le {X : Type*} [Fintype X] [DecidableEq X] {ℓ t : ℕ}
+    {H : Finset (Finset X)} (hℓ : ∀ S ∈ H, S.card ≤ ℓ)
+    {q pRem : X → ℚ} (hq : ∀ x, 0 ≤ q x)
+    (hpR0 : ∀ x, 0 ≤ pRem x) (hpR1 : ∀ x, pRem x ≤ 1)
+    {a K c : ℚ} (ha : 0 < a)
+    (hrem : ∀ H' : Finset (Finset X), (∀ T ∈ H', T.card ≤ t) →
+      ∀ c' : ℚ, (∀ G : Finset (Finset X), (∀ T ∈ H', ∃ U ∈ G, U ⊆ T) →
+        c' ≤ ∑ U ∈ G, ratProdWt q U) →
+        c' ≤ K * ratInhomBernProb pRem (upperClosure H'))
+    (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      c ≤ ∑ T ∈ G, ratProdWt q T) :
+    c ≤ max (1 + binomTailErr ℓ t a) K *
+      ratInhomBernProb (fun x => 1 - (1 - inhomOddsStep q a x) * (1 - pRem x))
+        (upperClosure H) := by
   classical
-  set p₀ : ℚ := (4 * q) / (1 + 4 * q)
-  obtain ⟨hp0, hp1, _⟩ := raoLayerP_bounds hq0
-  let Hsm : Finset X → Finset (Finset X) :=
-    fun W => (raoMinFragments H W).filter (·.card ≤ (w + 1) / 2)
-  let Hlg : Finset X → Finset (Finset X) :=
-    fun W => (raoMinFragments H W).filter ((w + 1) / 2 < ·.card)
-  choose Gopt hGopt_cov hGopt_min using fun W : Finset X => exists_min_qCover (Hsm W) q
-  have hsplit_c : c = (∑ W ∈ upperClosure H, ratBernWt p₀ W * c) +
-      (∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * c) := by
-    have huniv : ∑ W : Finset X, ratBernWt p₀ W = 1 := by
-      simpa only [ratBernProb, ratBernWt] using ratBernProb_univ (X := X) p₀
-    conv_lhs => rw [show c = ∑ W : Finset X, ratBernWt p₀ W * c by rw [← sum_mul, huniv, one_mul]]
-    rw [← sum_sdiff (subset_univ (upperClosure H)), add_comm]
-  have hterm1 : ∑ W ∈ upperClosure H, ratBernWt p₀ W * c ≤ ratBernProb p₀ (upperClosure H) := by
-    calc
-      ∑ W ∈ upperClosure H, ratBernWt p₀ W * c
-        ≤ ∑ W ∈ upperClosure H, ratBernWt p₀ W * 1 :=
-          sum_le_sum fun W _ => mul_le_mul_of_nonneg_left hc1 (ratBernWt_nonneg hp0 hp1 W)
-      _ = ratBernProb p₀ (upperClosure H) := by simp only [mul_one, ratBernProb, ratBernWt]
-  have h2a : ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * (∑ T ∈ Gopt W, q ^ T.card) ≤
-      (5 / 4 : ℚ) * ∑ W ∈ Finset.univ \ upperClosure H,
-        ratBernWt p₀ W * ratBernProb pRem (upperClosure (Hsm W)) := by
-    rw [mul_sum]
-    refine sum_le_sum fun W _ => ?_
-    linarith [mul_le_mul_of_nonneg_left (hIH_step W (Gopt W) (hGopt_min W))
-      (ratBernWt_nonneg hp0 hp1 W)]
-  have h2b : ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * ∑ T ∈ Hlg W, q ^ T.card ≤
-      (1 / 4 : ℚ) * ratBernProb p₀ (upperClosure H) := by
-    have hprob_nn : 0 ≤ ratBernProb p₀ (upperClosure H) :=
-      sum_nonneg fun W _ => ratBernWt_nonneg hp0 hp1 W
-    calc
-      ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * ∑ T ∈ Hlg W, q ^ T.card
-        ≤ ∑ W : Finset X, ratBernWt p₀ W * ∑ T ∈ Hlg W, q ^ T.card :=
-          sum_le_sum_of_subset_of_nonneg (subset_univ _) fun W _ _ =>
-            mul_nonneg (ratBernWt_nonneg hp0 hp1 W) (sum_nonneg fun _ _ => pow_nonneg hq0 _)
-      _ ≤ ratBernProb p₀ (upperClosure H) * raoStepErr (w + 1) :=
-          sum_large_raoMinFragments_le (ℓ := w + 1) hw hq0
-      _ ≤ ratBernProb p₀ (upperClosure H) * (1 / 4 : ℚ) :=
-          mul_le_mul_of_nonneg_left (raoStepErr_le_one_fourth (w + 1)) hprob_nn
-      _ = (1 / 4 : ℚ) * ratBernProb p₀ (upperClosure H) := mul_comm _ _
-  have hcompl : ∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * c ≤
-      (∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * (∑ T ∈ Gopt W, q ^ T.card)) +
-      (∑ W ∈ Finset.univ \ upperClosure H, ratBernWt p₀ W * ∑ T ∈ Hlg W, q ^ T.card) := by
-    rw [← sum_add_distrib]
-    refine sum_le_sum fun W _ => ?_
-    rw [← mul_add]
-    exact mul_le_mul_of_nonneg_left (coverCost_le_small_add_large hq0 hcov (hGopt_cov W))
-      (ratBernWt_nonneg hp0 hp1 W)
-  linarith
+  set p₀ := inhomOddsStep q a
+  have hp₀0 : ∀ x, 0 ≤ p₀ x := fun x => div_nonneg (hq x) (add_pos_of_nonneg_of_pos (hq x) ha).le
+  have hp₀1 : ∀ x, p₀ x ≤ 1 := fun x =>
+    (div_le_one (add_pos_of_nonneg_of_pos (hq x) ha)).2 (by linarith)
+  have herr0 : 0 ≤ binomTailErr ℓ t a :=
+    sum_nonneg fun _ _ => mul_nonneg (Nat.cast_nonneg _) (pow_nonneg ha.le _)
+  have hM0 : 0 ≤ max (1 + binomTailErr ℓ t a) K :=
+    (by linarith : (0 : ℚ) ≤ 1 + binomTailErr ℓ t a).trans (le_max_left _ _)
+  by_cases hH : H = ∅
+  · subst hH
+    have hc0 : c ≤ 0 := by
+      simpa only [sum_empty] using hcov ∅ (fun _ h => absurd h (notMem_empty _))
+    exact hc0.trans (mul_nonneg hM0 (sum_nonneg fun W _ =>
+      ratInhomBernWt_nonneg (fun x => by nlinarith [hp₀0 x, hp₀1 x, hpR0 x, hpR1 x])
+        (fun x => by nlinarith [hp₀0 x, hp₀1 x, hpR0 x, hpR1 x]) W))
+  · have hc1 : c ≤ 1 := by
+      simpa only [sum_singleton, ratProdWt, prod_empty] using
+        hcov {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
+    let Hsm := fun W => (raoMinFragments H W).filter (fun T => T.card ≤ t)
+    let Hlg := fun W => (raoMinFragments H W).filter (fun T => t < T.card)
+    set A := ratInhomBernProb p₀ (upperClosure H)
+    set B := ∑ W ∈ Finset.univ \ upperClosure H,
+      ratInhomBernWt p₀ W * ratInhomBernProb pRem (upperClosure (Hsm W))
+    have hc_eq : c = ∑ W ∈ upperClosure H, ratInhomBernWt p₀ W * c +
+        ∑ W ∈ Finset.univ \ upperClosure H, ratInhomBernWt p₀ W * c := by
+      rw [← sum_union disjoint_sdiff_self_right, union_sdiff_of_subset (subset_univ _),
+        ← sum_mul, show ∑ W : Finset X, ratInhomBernWt p₀ W = 1 from ratInhomBernProb_univ p₀,
+        one_mul]
+    have hA_le : ∑ W ∈ upperClosure H, ratInhomBernWt p₀ W * c ≤ A := by
+      simpa only [A, ratInhomBernProb, ratInhomBernWt, mul_one] using
+        sum_le_sum fun W _ => mul_le_mul_of_nonneg_left hc1 (ratInhomBernWt_nonneg hp₀0 hp₀1 W)
+    have hB_le : ∑ W ∈ Finset.univ \ upperClosure H, ratInhomBernWt p₀ W * c ≤
+        K * B + ∑ W ∈ Finset.univ \ upperClosure H,
+          ratInhomBernWt p₀ W * ∑ T ∈ Hlg W, ratProdWt q T := by
+      rw [mul_sum, ← sum_add_distrib]
+      refine sum_le_sum fun W _ => ?_
+      have hW0 := ratInhomBernWt_nonneg hp₀0 hp₀1 W
+      nlinarith [coverCost_miss_split hq hrem hcov W]
+    have hlg := sum_large_raoMinFragments_inhom_le (t := t) hℓ hq ha (Finset.univ \ upperClosure H)
+    have hA0 : 0 ≤ A := sum_nonneg fun W _ => ratInhomBernWt_nonneg hp₀0 hp₀1 W
+    have hB0 : 0 ≤ B := sum_nonneg fun W _ => mul_nonneg (ratInhomBernWt_nonneg hp₀0 hp₀1 W)
+      (sum_nonneg fun W₂ _ => ratInhomBernWt_nonneg hpR0 hpR1 W₂)
+    have hM1 : 1 + binomTailErr ℓ t a ≤ max (1 + binomTailErr ℓ t a) K := le_max_left _ _
+    have hM2 : K ≤ max (1 + binomTailErr ℓ t a) K := le_max_right _ _
+    have hab := disjoint_event_union_ge (H := H) (t := t) hp₀0 hp₀1 hpR0 hpR1
+    nlinarith
 
-private theorem rao_coverCost_le_rounds {X : Type*} [Fintype X] [DecidableEq X] :
+private theorem inhom_coverCost_zero_width_le {X : Type*} [Fintype X] [DecidableEq X]
+    {H' : Finset (Finset X)} (h0 : ∀ T ∈ H', T.card ≤ 0) {q : X → ℚ}
+    {K c' : ℚ} (hK : 1 ≤ K)
+    (hc' : ∀ G : Finset (Finset X), (∀ T ∈ H', ∃ U ∈ G, U ⊆ T) →
+      c' ≤ ∑ U ∈ G, ratProdWt q U) :
+    c' ≤ K * ratInhomBernProb (fun _ => 0) (upperClosure H') := by
+  by_cases hH' : H' = ∅
+  · subst hH'
+    have hc'0 : c' ≤ 0 := by
+      simpa only [sum_empty] using hc' ∅ (fun _ h => absurd h (notMem_empty _))
+    exact hc'0.trans (mul_nonneg (zero_le_one.trans hK)
+      (sum_nonneg fun W _ => ratInhomBernWt_nonneg (fun _ => le_rfl) (fun _ => zero_le_one) W))
+  · obtain ⟨S, hS⟩ := ne_empty_iff_nonempty.1 hH'
+    have hSe : S = ∅ := card_eq_zero.1 (Nat.le_zero.1 (h0 S hS))
+    have hc'1 : c' ≤ 1 := by
+      simpa only [sum_singleton, ratProdWt, prod_empty] using
+        hc' {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
+    have hU : upperClosure H' = Finset.univ := by
+      ext W; simp only [upperClosure, mem_filter, mem_univ, true_and, iff_true]
+      exact ⟨S, hS, hSe ▸ empty_subset W⟩
+    rw [hU, ratInhomBernProb_univ]; linarith
+
+/-- **Single-Round Inhomogeneous Paley–Zygmund Cover-Cost Corollary (`t = 0`):**
+setting `t = 0` and `pRem = 0` bounds `c` by `(1 + a) ^ ℓ * ratInhomBernProb (inhomOddsStep q a)
+(upperClosure H)`. -/
+theorem inhom_paleyZygmund_coverCost_le {X : Type*} [Fintype X] [DecidableEq X] {ℓ : ℕ}
+    {H : Finset (Finset X)} (hℓ : ∀ S ∈ H, S.card ≤ ℓ) {q : X → ℚ} (hq : ∀ x, 0 ≤ q x)
+    {a c : ℚ} (ha : 0 < a)
+    (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      c ≤ ∑ T ∈ G, ratProdWt q T) :
+    c ≤ (1 + a) ^ ℓ * ratInhomBernProb (inhomOddsStep q a) (upperClosure H) := by
+  have hstep := inhom_coverCost_step_le (t := 0) (K := 1) hℓ hq (fun _ => le_rfl)
+    (fun _ => zero_le_one) ha (fun _ h0 _ hc' => inhom_coverCost_zero_width_le h0 le_rfl hc') hcov
+  have hpt : (fun x => 1 - (1 - inhomOddsStep q a x) * (1 - (0 : ℚ))) = inhomOddsStep q a :=
+    funext fun x => by ring
+  have htail : 1 + binomTailErr ℓ 0 a = (1 + a) ^ ℓ := by
+    rw [add_comm (1 : ℚ) a, add_pow]
+    have hsplit : range (ℓ + 1) = insert 0 (Icc 1 ℓ) := by
+      ext r; simp only [mem_range, mem_insert, mem_Icc]; omega
+    rw [hsplit, sum_insert (by simp only [mem_Icc]; omega)]
+    simp only [pow_zero, Nat.sub_zero, one_pow, mul_one, Nat.choose_zero_right, Nat.cast_one,
+      binomTailErr]
+    congr 1; refine sum_congr rfl fun r _ => by ring
+  have h1a : 1 ≤ (1 + a) ^ ℓ := one_le_pow₀ (by linarith)
+  rw [hpt, htail, max_eq_left h1a] at hstep
+  exact hstep
+
+private theorem inhom_halving_rounds_le {X : Type*} [Fintype X] [DecidableEq X] :
     ∀ w : ℕ, ∀ {H : Finset (Finset X)}, (∀ S ∈ H, S.card ≤ w) →
-      ∀ {q c : ℚ}, 0 ≤ q →
-        (∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) → c ≤ ∑ T ∈ G, q ^ T.card) →
-        c ≤ (5 / 4 : ℚ) * ratBernProb (1 - (1 / (1 + 4 * q)) ^ raoRounds w) (upperClosure H) := by
+      ∀ {q : X → ℚ}, (∀ x, 0 ≤ q x) →
+      ∀ {c : ℚ}, (∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+        c ≤ ∑ T ∈ G, ratProdWt q T) →
+      c ≤ (5 / 4 : ℚ) * ratInhomBernProb
+        (fun x => 1 - (1 - inhomOddsStep q (1 / 4) x) ^ raoRounds w) (upperClosure H) := by
   intro w
   induction w using Nat.strong_induction_on with
   | ind w ih =>
-    intro H hw q c hq0 hcov
+    intro H hw q hq c hcov
     rcases w with _ | w
-    · simpa only [raoRounds, pow_zero, sub_self] using rao_coverCost_le_zero hw hcov
-    · by_cases hH : H = ∅
-      · subst hH; exact rao_coverCost_le_empty hcov
-      · set p₀ : ℚ := (4 * q) / (1 + 4 * q)
-        obtain ⟨hp0, hp1, h1mp₀⟩ := raoLayerP_bounds hq0
-        have hden : 0 < 1 + 4 * q := by linarith
-        set pRem : ℚ := 1 - (1 / (1 + 4 * q)) ^ raoRounds ((w + 1) / 2)
-        have hbase0 : 0 ≤ (1 / (1 + 4 * q)) := div_nonneg zero_le_one hden.le
-        have hbase1 : (1 / (1 + 4 * q)) ≤ 1 := (div_le_one hden).2 (by linarith)
-        have hpRem0 : 0 ≤ pRem := sub_nonneg.2 (pow_le_one₀ hbase0 hbase1)
-        have hpRem1 : pRem ≤ 1 := sub_le_self 1 (pow_nonneg hbase0 _)
-        have hcomb : p₀ + pRem - p₀ * pRem = 1 - (1 / (1 + 4 * q)) ^ raoRounds (w + 1) := by
-          have hr : raoRounds (w + 1) = raoRounds ((w + 1) / 2) + 1 := raoRounds_succ w
-          have hmul : (1 - p₀) * (1 - pRem) = (1 / (1 + 4 * q)) ^ raoRounds (w + 1) := by
-            rw [h1mp₀, hr, pow_succ']; simp only [pRem]; ring
-          linarith
-        have hc1 : c ≤ 1 := by
-          simpa only [sum_singleton, card_empty, pow_zero] using
-            hcov {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
-        have hstep := rao_coverCost_split_step hw hq0 hc1 hcov fun W G hGmin =>
-          ih ((w + 1) / 2) (by omega) (fun S hS => (mem_filter.1 hS).right) hq0 hGmin
-        have hlift := rao_upperClosure_split_le H ((w + 1) / 2) hp0 hp1 hpRem0 hpRem1
-        rw [hcomb] at hlift
-        linarith
+    · simp only [raoRounds, pow_zero, sub_self]
+      exact inhom_coverCost_zero_width_le hw (by norm_num) hcov
+    · set p₀ := inhomOddsStep q (1 / 4)
+      have hp₀0 : ∀ x, 0 ≤ p₀ x := fun x => div_nonneg (hq x) (by linarith [hq x])
+      have hp₀1 : ∀ x, p₀ x ≤ 1 := fun x => (div_le_one (by linarith [hq x])).2 (by linarith)
+      set pRem := fun x => 1 - (1 - p₀ x) ^ raoRounds ((w + 1) / 2)
+      have hpR0 : ∀ x, 0 ≤ pRem x := fun x =>
+        sub_nonneg.2 (pow_le_one₀ (sub_nonneg.2 (hp₀1 x)) (sub_le_self 1 (hp₀0 x)))
+      have hpR1 : ∀ x, pRem x ≤ 1 := fun x =>
+        sub_le_self 1 (pow_nonneg (sub_nonneg.2 (hp₀1 x)) _)
+      have hstep := inhom_coverCost_step_le (t := (w + 1) / 2) (K := 5 / 4) hw hq hpR0 hpR1
+        (by norm_num : (0 : ℚ) < 1 / 4)
+        (fun H' hH' c' hc' => ih ((w + 1) / 2) (by omega) hH' hq hc') hcov
+      have hmax : max (1 + binomTailErr (w + 1) ((w + 1) / 2) (1 / 4)) (5 / 4) = 5 / 4 :=
+        max_eq_right (by linarith [binomTailErr_halving_quarter_le (w + 1)])
+      have hpt : (fun x => 1 - (1 - p₀ x) * (1 - pRem x)) =
+          (fun x => 1 - (1 - p₀ x) ^ raoRounds (w + 1)) := funext fun x => by
+        rw [raoRounds_succ, pow_succ']; dsimp only [pRem]; ring
+      rw [hmax, hpt] at hstep
+      exact hstep
+
+/-- **Multi-Round `C = 4` Inhomogeneous Rao / Park–Pham Cover-Cost Bound (`5 / 4` factor):**
+for any coordinate profile `q : X → ℚ` (`0 ≤ q x`) and `w`-bounded family `H`, every uniform lower
+bound `c` on integral `q`-covers obeys
+`c ≤ (5 / 4) * ratInhomBernProb (fun x => 1 - (1 / (4 * q x + 1)) ^ (⌊log₂ w⌋ + 1))
+(upperClosure H)`. -/
+theorem inhom_halving_coverCost_le {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
+    {H : Finset (Finset X)} (hw : ∀ S ∈ H, S.card ≤ w) {q : X → ℚ} (hq : ∀ x, 0 ≤ q x)
+    {c : ℚ} (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      c ≤ ∑ T ∈ G, ratProdWt q T) :
+    c ≤ (5 / 4 : ℚ) * ratInhomBernProb
+      (fun x => 1 - (1 / (4 * q x + 1)) ^ (Nat.log 2 w + 1)) (upperClosure H) := by
+  have hmain := inhom_halving_rounds_le w hw hq hcov
+  have h1sub : ∀ x, 1 - inhomOddsStep q (1 / 4) x = 1 / (4 * q x + 1) := fun x => by
+    dsimp only [inhomOddsStep]
+    rw [one_sub_div (by linarith [hq x]),
+      div_eq_div_iff (by linarith [hq x]) (by linarith [hq x])]
+    ring
+  have hinv0 : ∀ x, 0 ≤ 1 / (4 * q x + 1) := fun x =>
+    div_nonneg zero_le_one (by linarith [hq x])
+  have hinv1 : ∀ x, 1 / (4 * q x + 1) ≤ 1 := fun x =>
+    (div_le_one (by linarith [hq x])).2 (by linarith [hq x])
+  have hmono := ratInhomBernProb_mono_p (upperClosure_upper H)
+    (p₁ := fun x => 1 - (1 - inhomOddsStep q (1 / 4) x) ^ raoRounds w)
+    (p₂ := fun x => 1 - (1 / (4 * q x + 1)) ^ (Nat.log 2 w + 1))
+    (fun x => by rw [h1sub x]; exact sub_nonneg.2 (pow_le_one₀ (hinv0 x) (hinv1 x)))
+    (fun x => by
+      rw [h1sub x]
+      exact sub_le_sub_left
+        (pow_le_pow_of_le_one (hinv0 x) (hinv1 x) (raoRounds_le_log_succ w)) 1)
+    (fun x => sub_le_self 1 (pow_nonneg (hinv0 x) _))
+  exact hmain.trans (mul_le_mul_of_nonneg_left hmono (by norm_num))
+
+private theorem one_sub_inv_pow_le_min {u : ℚ} (hu : 0 ≤ u) (k : ℕ) :
+    1 - (1 / (4 * u + 1)) ^ k ≤ min 1 (4 * (k : ℚ) * u) := by
+  set r₀ : ℚ := (4 * u) / (4 * u + 1)
+  have hden : 0 < 4 * u + 1 := by linarith
+  have hr₀0 : 0 ≤ r₀ := div_nonneg (by linarith) hden.le
+  have hr₀1 : r₀ ≤ 1 := (div_le_one hden).2 (by linarith)
+  have h1mr : 1 - r₀ = 1 / (4 * u + 1) := by
+    simp only [r₀]; field_simp [hden.ne']; ring
+  have hr₀_le : r₀ ≤ 4 * u := div_le_self (by linarith) (by linarith)
+  rw [← h1mr]
+  refine le_min (sub_le_self 1 (pow_nonneg (sub_nonneg.2 hr₀1) _)) ?_
+  calc 1 - (1 - r₀) ^ k
+      ≤ (k : ℚ) * r₀ := one_sub_pow_le_mul hr₀0 hr₀1 k
+    _ ≤ (k : ℚ) * (4 * u) := mul_le_mul_of_nonneg_left hr₀_le (Nat.cast_nonneg _)
+    _ = 4 * (k : ℚ) * u := by ring
+
+/-- **Clamped `C = 4` Inhomogeneous Cover-Cost Corollary:**
+`c ≤ (5 / 4) * ratInhomBernProb (fun x => min 1 (4 * (⌊log₂ w⌋ + 1) * q x)) (upperClosure H)`. -/
+theorem inhom_halving_coverCost_le_min {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
+    {H : Finset (Finset X)} (hw : ∀ S ∈ H, S.card ≤ w) {q : X → ℚ} (hq : ∀ x, 0 ≤ q x)
+    {c : ℚ} (hcov : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      c ≤ ∑ T ∈ G, ratProdWt q T) :
+    c ≤ (5 / 4 : ℚ) * ratInhomBernProb
+      (fun x => min 1 (4 * ((Nat.log 2 w + 1 : ℕ) : ℚ) * q x)) (upperClosure H) := by
+  have hmain := inhom_halving_coverCost_le hw hq hcov
+  have hmono := ratInhomBernProb_mono_p (upperClosure_upper H)
+    (fun x => sub_nonneg.2 (pow_le_one₀ (div_nonneg zero_le_one (by linarith [hq x]))
+      ((div_le_one (by linarith [hq x])).2 (by linarith [hq x]))))
+    (fun x => one_sub_inv_pow_le_min (hq x) (Nat.log 2 w + 1))
+    (fun _ => min_le_left _ _)
+  exact hmain.trans (mul_le_mul_of_nonneg_left hmono (by norm_num))
+
+/-! ### 3. Homogeneous `C = 4` Specializations and `t`-Round Spread Amplification -/
 
 /-- **Zero-`Real` `C = 4` Rao Coding-Fragmentation Threshold Theorem:**
 if every integral cover `G` of a `w`-bounded family `H` satisfies `c ≤ ∑ T ∈ G, q ^ #T` (`0 ≤ q`),
@@ -915,22 +1106,10 @@ theorem rao_coverCost_le {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
       c ≤ ∑ T ∈ G, q ^ T.card) :
     c ≤ (5 / 4 : ℚ) *
       ratBernProb (1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1)) (upperClosure H) := by
-  have hden : 0 < 1 + 4 * q := by linarith
-  have hbase0 : 0 ≤ (1 / (1 + 4 * q)) := div_nonneg zero_le_one hden.le
-  have hbase1 : (1 / (1 + 4 * q)) ≤ 1 := (div_le_one hden).2 (by linarith)
-  have hp₁0 : 0 ≤ 1 - (1 / (1 + 4 * q)) ^ raoRounds w :=
-    sub_nonneg.2 (pow_le_one₀ hbase0 hbase1)
-  have hp₁₂ : 1 - (1 / (1 + 4 * q)) ^ raoRounds w ≤
-      1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) := by
-    have hpow : (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) ≤
-        (1 / (1 + 4 * q)) ^ raoRounds w :=
-      pow_le_pow_of_le_one hbase0 hbase1 (raoRounds_le_log_succ w)
-    linarith
-  have hp₂1 : 1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) ≤ 1 :=
-    sub_le_self 1 (pow_nonneg hbase0 _)
-  have hmono := ratBernProb_mono_p (upperClosure_upper H) hp₁0 hp₁₂ hp₂1
-  have hmain := rao_coverCost_le_rounds w hw hq hcov
-  linarith
+  have h := inhom_halving_coverCost_le hw (q := fun _ => q) (fun _ => hq) fun G hG => by
+    simpa only [ratProdWt, prod_const] using hcov G hG
+  rw [ratInhomBernProb_const] at h
+  simpa only [add_comm (4 * q) 1] using h
 
 /-- **Clamped `min 1 (4 * (Nat.log 2 w + 1) * q)` Corollary of `rao_coverCost_le`.** -/
 theorem rao_coverCost_le_min {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
@@ -939,29 +1118,9 @@ theorem rao_coverCost_le_min {X : Type*} [Fintype X] [DecidableEq X] {w : ℕ}
       c ≤ ∑ T ∈ G, q ^ T.card) :
     c ≤ (5 / 4 : ℚ) *
       ratBernProb (min 1 (4 * ((Nat.log 2 w + 1 : ℕ) : ℚ) * q)) (upperClosure H) := by
-  set r₀ : ℚ := (4 * q) / (1 + 4 * q)
-  obtain ⟨hr₀0, hr₀1, h1mr⟩ := raoLayerP_bounds hq
-  have hp₁0 : 0 ≤ 1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) := by
-    rw [← h1mr]
-    exact sub_nonneg.2 (pow_le_one₀ (sub_nonneg.2 hr₀1) (by linarith))
-  have hp₁1 : 1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) ≤ 1 := by
-    rw [← h1mr]
-    exact sub_le_self 1 (pow_nonneg (sub_nonneg.2 hr₀1) _)
-  have hr₀_le : r₀ ≤ 4 * q := div_le_self (by linarith) (by linarith)
-  have hmul_le : 1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) ≤
-      4 * ((Nat.log 2 w + 1 : ℕ) : ℚ) * q := by
-    rw [← h1mr]
-    calc
-      1 - (1 - r₀) ^ (Nat.log 2 w + 1)
-        ≤ ((Nat.log 2 w + 1 : ℕ) : ℚ) * r₀ := one_sub_pow_le_mul hr₀0 hr₀1 _
-      _ ≤ ((Nat.log 2 w + 1 : ℕ) : ℚ) * (4 * q) :=
-          mul_le_mul_of_nonneg_left hr₀_le (Nat.cast_nonneg _)
-      _ = 4 * ((Nat.log 2 w + 1 : ℕ) : ℚ) * q := by ring
-  have hp₁₂ : 1 - (1 / (1 + 4 * q)) ^ (Nat.log 2 w + 1) ≤
-      min 1 (4 * ((Nat.log 2 w + 1 : ℕ) : ℚ) * q) := le_min hp₁1 hmul_le
-  have hmono := ratBernProb_mono_p (upperClosure_upper H) hp₁0 hp₁₂ (min_le_left _ _)
-  have hmain := rao_coverCost_le hw hq hcov
-  linarith
+  have h := inhom_halving_coverCost_le_min hw (q := fun _ => q) (fun _ => hq) fun G hG => by
+    simpa only [ratProdWt, prod_const] using hcov G hG
+  rwa [ratInhomBernProb_const] at h
 
 private theorem one_le_coverCost_of_isRatFracSpread {X : Type*} [DecidableEq X]
     {q : ℚ} {H : Finset (Finset X)} (hsp : IsRatFracSpread q H)

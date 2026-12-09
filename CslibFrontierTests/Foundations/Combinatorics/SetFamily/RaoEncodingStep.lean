@@ -272,4 +272,83 @@ example :
   rw [hp2] at h2
   exact ⟨h1, h2⟩
 
+/-- Concrete inhomogeneous Bernoulli evaluation on `Fin 2` (`p 0 = 1 / 3`, `p 1 = 1 / 2`) for
+`H = {{0}, {1}}`, alongside `ratInhomBernProb_univ` and `ratInhomBernProb_const`. -/
+example :
+    let p : Fin 2 → ℚ := fun i => if i = 0 then 1 / 3 else 1 / 2
+    let H : Finset (Finset (Fin 2)) := {{0}, {1}}
+    ratInhomBernProb p (upperClosure H) = 2 / 3 ∧
+      ratInhomBernProb p Finset.univ = 1 ∧
+      ratInhomBernProb (fun _ : Fin 2 => (1 / 2 : ℚ)) (upperClosure H) =
+        ratBernProb (1 / 2) (upperClosure H) := by
+  intro p H
+  refine ⟨?_, ratInhomBernProb_univ _, ratInhomBernProb_const _ _⟩
+  have hU : upperClosure H = ({{0}, {1}, {0, 1}} : Finset (Finset (Fin 2))) := by decide
+  have hc0 : (Finset.univ : Finset (Fin 2)) \ {0} = {1} := by decide
+  have hc1 : (Finset.univ : Finset (Fin 2)) \ {1} = {0} := by decide
+  have hc01 : (Finset.univ : Finset (Fin 2)) \ {0, 1} = ∅ := by decide
+  rw [ratInhomBernProb, hU, Finset.sum_insert (by decide), Finset.sum_insert (by decide),
+    Finset.sum_singleton, hc0, hc1, hc01]
+  simp only [Finset.prod_singleton, Finset.prod_pair (by decide : (0 : Fin 2) ≠ 1),
+    Finset.prod_empty, p]
+  norm_num
+
+/-- Concrete non-vacuous witnesses for `inhom_paleyZygmund_coverCost_le`,
+`inhom_halving_coverCost_le`, and `inhom_halving_coverCost_le_min` on `H = {{0}, {1}}` on `Fin 2`
+with non-constant weights `q 0 = 1 / 4`, `q 1 = 1 / 2` (minimum cover cost `3 / 4`). -/
+example :
+    let q : Fin 2 → ℚ := fun i => if i = 0 then 1 / 4 else 1 / 2
+    let H : Finset (Finset (Fin 2)) := {{0}, {1}}
+    (3 / 4 : ℚ) ≤ (1 + 1 / 2) ^ 1 * ratInhomBernProb (inhomOddsStep q (1 / 2)) (upperClosure H) ∧
+      (3 / 4 : ℚ) ≤ (5 / 4) * ratInhomBernProb
+        (fun x => 1 - (1 / (4 * q x + 1)) ^ (Nat.log 2 1 + 1)) (upperClosure H) ∧
+      (3 / 4 : ℚ) ≤ (5 / 4) * ratInhomBernProb
+        (fun x => min 1 (4 * ((Nat.log 2 1 + 1 : ℕ) : ℚ) * q x)) (upperClosure H) := by
+  intro q H
+  have hq : ∀ x : Fin 2, 0 ≤ q x := by
+    intro x
+    dsimp only [q]
+    split_ifs <;> norm_num
+  have hcov : ∀ G : Finset (Finset (Fin 2)), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
+      (3 / 4 : ℚ) ≤ ∑ T ∈ G, ratProdWt q T := by
+    intro G hG
+    have h0' : ∀ T : Finset (Fin 2), 0 ≤ ratProdWt q T := fun T => by
+      induction T using Finset.induction_on with
+      | empty => simp [ratProdWt]
+      | insert a s ha ih =>
+        rw [ratProdWt, Finset.prod_insert ha]
+        exact mul_nonneg (hq a) ih
+    have h0 : ∀ T ∈ G, 0 ≤ ratProdWt q T := fun T _ => h0' T
+    by_cases hem : (∅ : Finset (Fin 2)) ∈ G
+    · have h1 : ratProdWt q ∅ ≤ ∑ T ∈ G, ratProdWt q T :=
+        Finset.single_le_sum h0 hem
+      have h1' : ratProdWt q ∅ = 1 := by simp [ratProdWt]
+      linarith
+    · obtain ⟨T₀, hT₀G, hT₀sub⟩ := hG {0} (by decide)
+      obtain ⟨T₁, hT₁G, hT₁sub⟩ := hG {1} (by decide)
+      have hT₀ : T₀ = {0} := by
+        rcases Finset.subset_singleton_iff.mp hT₀sub with rfl | rfl
+        · exact absurd hT₀G hem
+        · rfl
+      have hT₁ : T₁ = {1} := by
+        rcases Finset.subset_singleton_iff.mp hT₁sub with rfl | rfl
+        · exact absurd hT₁G hem
+        · rfl
+      have hsub : ({({0} : Finset (Fin 2)), {1}} : Finset (Finset (Fin 2))) ⊆ G := by
+        intro T hT
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hT
+        rcases hT with rfl | rfl
+        · exact hT₀ ▸ hT₀G
+        · exact hT₁ ▸ hT₁G
+      have hsum := Finset.sum_le_sum_of_subset_of_nonneg hsub fun T hTG _ => h0 T hTG
+      have hval : ∑ T ∈ ({({0} : Finset (Fin 2)), {1}} : Finset (Finset (Fin 2))),
+          ratProdWt q T = 3 / 4 := by
+        rw [Finset.sum_pair (by decide)]
+        simp only [ratProdWt, Finset.prod_singleton, q]
+        norm_num
+      linarith
+  have hw : ∀ S ∈ H, S.card ≤ 1 := by decide
+  exact ⟨inhom_paleyZygmund_coverCost_le hw hq (by norm_num) hcov,
+    inhom_halving_coverCost_le hw hq hcov, inhom_halving_coverCost_le_min hw hq hcov⟩
+
 end CslibFrontierTests.RaoEncodingStep

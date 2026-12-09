@@ -36,4 +36,24 @@ theorem card_filter_val_lt_of_le {n m : ℕ} (hmn : m ≤ n) :
     #{i : Fin n | (i : ℕ) < m} = m := by
   rw [card_filter_val_lt, min_eq_right hmn]
 
+/-- The indices of `Fin n` in the half-open interval `[a, a + b)` with `a + b ≤ n` number `b`. -/
+theorem card_filter_le_val_lt {n a b : ℕ} (h : a + b ≤ n) :
+    #{i : Fin n | a ≤ (i : ℕ) ∧ (i : ℕ) < a + b} = b := by
+  have hsplit := card_filter_add_card_filter_not
+    (s := (univ : Finset (Fin n)).filter fun i : Fin n => (i : ℕ) < a + b)
+    (fun i : Fin n => (i : ℕ) < a)
+  have hlt : ((univ : Finset (Fin n)).filter fun i : Fin n => (i : ℕ) < a + b).filter
+      (fun i : Fin n => (i : ℕ) < a) =
+      (univ : Finset (Fin n)).filter fun i : Fin n => (i : ℕ) < a := by
+    ext i
+    simp only [mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
+    omega
+  have hge : ((univ : Finset (Fin n)).filter fun i : Fin n => (i : ℕ) < a + b).filter
+      (fun i : Fin n => ¬ (i : ℕ) < a) =
+      (univ : Finset (Fin n)).filter fun i : Fin n => a ≤ (i : ℕ) ∧ (i : ℕ) < a + b := by
+    ext i
+    simp only [mem_filter, mem_univ, true_and, not_lt, and_comm]
+  rw [hlt, hge, card_filter_val_lt_of_le (by omega), card_filter_val_lt_of_le h] at hsplit
+  omega
+
 end Fin

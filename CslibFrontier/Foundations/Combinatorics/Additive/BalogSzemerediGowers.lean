@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.Additive.FreimanHom
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 
+import CslibFrontier.Foundations.Combinatorics.Additive.DiffRep
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
 import Mathlib.Algebra.Order.Chebyshev
@@ -256,10 +257,6 @@ section BSG
 
 variable {G : Type*} [AddCommGroup G] [DecidableEq G]
 
-/-- Number of representations `d = a - b` with `a, b ∈ Γ`. -/
-private def diffRep (Γ : Finset G) (d : G) : ℕ :=
-  ((Γ ×ˢ Γ).filter fun p ↦ p.1 - p.2 = d).card
-
 /-- The elements `a ∈ Γ` with `a - x ∈ Γ`; it has `diffRep Γ x` elements. -/
 private def diffSlice (Γ : Finset G) (x : G) : Finset G :=
   Γ.filter fun a ↦ a - x ∈ Γ
@@ -275,11 +272,6 @@ private lemma diffSlice_card_eq_diffRep (Γ : Finset G) (x : G) :
     (by simp [Set.LeftInvOn])
     (by rintro ⟨a, b⟩; simp only [coe_filter, mem_product, Set.mem_ofPred_eq]
         rintro ⟨-, rfl⟩; simp)
-
-private lemma diffRep_neg (Γ : Finset G) (d : G) : diffRep Γ (-d) = diffRep Γ d :=
-  card_equiv (.prodComm _ _) fun ⟨x, y⟩ ↦ by
-    simp only [mem_filter, mem_product, Equiv.prodComm_apply, Prod.swap_prod_mk,
-      and_comm, ← neg_sub x y, neg_eq_iff_eq_neg]
 
 private lemma sum_diffRep_eq_card_sq (Γ : Finset G) :
     ∑ d ∈ Γ - Γ, diffRep Γ d = #Γ ^ 2 := by

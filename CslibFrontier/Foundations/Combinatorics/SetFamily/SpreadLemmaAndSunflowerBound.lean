@@ -467,6 +467,39 @@ theorem IsRobustSunflower.exists_isSunflower {X : Type*} [Fintype X] [DecidableE
       · intro hxK
         exact ⟨hKsub _ (hAS j₁.val j₁.property) hxK, hKsub _ (hAS j₂.val j₂.property) hxK⟩
 
+/-- Cardinality bijection for a link filter when `T` is disjoint from the core `K`. -/
+theorem card_filter_link_image_sdiff {X : Type*} [DecidableEq X] (F : Finset (Finset X))
+    {S : Finset (Finset X)} {K T : Finset X} (hdisj : Disjoint T K) (hSK : ∀ A ∈ S, K ⊆ A)
+    (hSF : ∀ A, K ∪ T ⊆ A → (A ∈ S ↔ A ∈ F)) :
+    ((S.image (· \ K)).filter (T ⊆ ·)).card = (F.filter (K ∪ T ⊆ ·)).card := by
+  refine card_bij (fun B _ => B ∪ K) ?_ ?_ ?_
+  · intro B hB
+    obtain ⟨hBim, hTB⟩ := mem_filter.1 hB
+    obtain ⟨A, hA, rfl⟩ := mem_image.1 hBim
+    have hKTA : K ∪ T ⊆ A := union_subset (hSK A hA) (hTB.trans sdiff_subset)
+    rw [sdiff_union_of_subset (hSK A hA)]
+    exact mem_filter.2 ⟨(hSF A hKTA).1 hA, hKTA⟩
+  · intro B₁ hB₁ B₂ hB₂ heq
+    obtain ⟨A₁, hA₁, rfl⟩ := mem_image.1 (mem_filter.1 hB₁).left
+    obtain ⟨A₂, hA₂, rfl⟩ := mem_image.1 (mem_filter.1 hB₂).left
+    rw [sdiff_union_of_subset (hSK A₁ hA₁), sdiff_union_of_subset (hSK A₂ hA₂)] at heq
+    rw [heq]
+  · intro A hA
+    obtain ⟨hAF, hKTA⟩ := mem_filter.1 hA
+    have hKA : K ⊆ A := subset_union_left.trans hKTA
+    exact ⟨A \ K, mem_filter.2 ⟨mem_image.2 ⟨A, (hSF A hKTA).2 hAF, rfl⟩,
+      subset_sdiff.2 ⟨subset_union_right.trans hKTA, hdisj⟩⟩, sdiff_union_of_subset hKA⟩
+
+/-- A link filter above `T` is empty whenever `T` is not disjoint from the erased core `K`. -/
+theorem filter_link_image_sdiff_eq_empty {X : Type*} [DecidableEq X]
+    {S : Finset (Finset X)} {K T : Finset X} (hnot : ¬ Disjoint T K) :
+    (S.image (· \ K)).filter (T ⊆ ·) = ∅ := by
+  ext B
+  simp only [mem_filter, notMem_empty, iff_false, not_and]
+  intro hB hTB
+  obtain ⟨A, -, rfl⟩ := mem_image.1 hB
+  exact hnot (disjoint_sdiff_self_left.mono_left hTB)
+
 private theorem exists_maximal_spread_link {X : Type*} [Finite X] [DecidableEq X] {w : ℕ}
     {F : Finset (Finset X)} (hunif : ∀ A ∈ F, A.card = w) {κ : ℚ} (hκ : 1 < κ)
     (hlarge : κ ^ w < (F.card : ℚ)) :
@@ -541,27 +574,10 @@ private theorem exists_maximal_spread_link {X : Type*} [Finite X] [DecidableEq X
   · intro T
     rw [card_image_of_injOn hinj]
     by_cases hdisj : Disjoint T K
-    · have hflt_card : ((S.image (· \ K)).filter (T ⊆ ·)).card = (F.filter (K ∪ T ⊆ ·)).card := by
-        refine card_bij (fun B hB => B ∪ K) ?_ ?_ ?_
-        · intro B hB
-          obtain ⟨hBim, hTB⟩ := mem_filter.1 hB
-          obtain ⟨A, hA, rfl⟩ := mem_image.1 hBim
-          rw [sdiff_union_of_subset (mem_filter.1 hA).right]
-          exact mem_filter.2 ⟨(mem_filter.1 hA).left,
-            union_subset (mem_filter.1 hA).right (hTB.trans sdiff_subset)⟩
-        · intro B₁ hB₁ B₂ hB₂ heq
-          obtain ⟨A₁, hA₁, rfl⟩ := mem_image.1 (mem_filter.1 hB₁).left
-          obtain ⟨A₂, hA₂, rfl⟩ := mem_image.1 (mem_filter.1 hB₂).left
-          rw [sdiff_union_of_subset (mem_filter.1 hA₁).right,
-            sdiff_union_of_subset (mem_filter.1 hA₂).right] at heq
-          rw [heq]
-        · intro A hA
-          obtain ⟨hAF, hKTA⟩ := mem_filter.1 hA
-          have hKA : K ⊆ A := subset_union_left.trans hKTA
-          have hTA : T ⊆ A := subset_union_right.trans hKTA
-          refine ⟨A \ K, mem_filter.2 ⟨mem_image.2 ⟨A, mem_filter.2 ⟨hAF, hKA⟩, rfl⟩,
-            subset_sdiff.2 ⟨hTA, hdisj⟩⟩, sdiff_union_of_subset hKA⟩
-      rw [hflt_card]
+    · rw [card_filter_link_image_sdiff F hdisj (fun A hA => (mem_filter.1 hA).right)
+        (fun A hKTA => by
+          rw [mem_filter]
+          exact and_iff_left (subset_union_left.trans hKTA))]
       have hKpow : (0 : ℚ) < κ ^ K.card := pow_pos hκ0 K.card
       have hmax := hKmax (K ∪ T) (mem_univ _)
       have hcard : (K ∪ T).card = K.card + T.card := card_union_of_disjoint hdisj.symm
@@ -573,13 +589,7 @@ private theorem exists_maximal_spread_link {X : Type*} [Finite X] [DecidableEq X
           _ ≤ Φ K := hmax
           _ = κ ^ K.card * (S.card : ℚ) := rfl
       exact le_of_mul_le_mul_left hmul hKpow
-    · have hemp : (S.image (· \ K)).filter (T ⊆ ·) = ∅ := by
-        ext B
-        simp only [mem_filter, notMem_empty, iff_false, not_and]
-        intro hB hTB
-        obtain ⟨A, -, rfl⟩ := mem_image.1 hB
-        exact hdisj (disjoint_sdiff_self_left.mono_left hTB)
-      rw [hemp, card_empty, Nat.cast_zero, mul_zero]
+    · rw [filter_link_image_sdiff_eq_empty hdisj, card_empty, Nat.cast_zero, mul_zero]
       exact Nat.cast_nonneg _
 
 /-- **ALWZ `(α, β)`-Robust Sunflower Theorem** (after [AlweissLovettWuZhang2021], Thm. 1.9,
@@ -836,56 +846,72 @@ private theorem containsSunflower_of_ratSunflowerBase_pow_lt_fintype {X : Type*}
   obtain ⟨T, hTS, hTcard, hTsun⟩ := hrob.exists_isSunflower hm hrm
   exact ⟨T, hTS.trans (filter_subset _ F), hTcard, K, hTsun⟩
 
+/-- Restrict a set `A : Finset X` to the finite union `F.biUnion id` of a set family `F`. -/
+@[expose] def toBiUnionSub {X : Type*} [DecidableEq X] (F : Finset (Finset X)) (A : Finset X) :
+    Finset {x : X // x ∈ F.biUnion id} :=
+  Finset.univ.filter fun y => y.val ∈ A
+
+/-- Recovering a member `A ∈ F` from its restriction `toBiUnionSub F A` via `Subtype.val`. -/
+theorem image_val_toBiUnionSub {X : Type*} [DecidableEq X] {F : Finset (Finset X)}
+    {A : Finset X} (hA : A ∈ F) :
+    (toBiUnionSub F A).image Subtype.val = A := by
+  ext x
+  simp only [toBiUnionSub, mem_image, mem_filter, mem_univ, true_and]
+  exact ⟨fun ⟨⟨_, _⟩, hy, rfl⟩ => hy, fun hx => ⟨⟨x, mem_biUnion.2 ⟨A, hA, hx⟩⟩, hx, rfl⟩⟩
+
+/-- `toBiUnionSub F` is injective on `F`. -/
+theorem toBiUnionSub_injOn {X : Type*} [DecidableEq X] (F : Finset (Finset X)) :
+    Set.InjOn (toBiUnionSub F) F := fun _ hA _ hB heq => by
+  rw [← image_val_toBiUnionSub hA, ← image_val_toBiUnionSub hB, heq]
+
+/-- `toBiUnionSub F` preserves cardinalities of members `A ∈ F`. -/
+theorem card_toBiUnionSub {X : Type*} [DecidableEq X] {F : Finset (Finset X)}
+    {A : Finset X} (hA : A ∈ F) :
+    (toBiUnionSub F A).card = A.card := by
+  rw [← card_image_of_injective _ Subtype.val_injective, image_val_toBiUnionSub hA]
+
+/-- Lifting a subtype `Finset` via `Subtype.val` is injective. -/
+theorem image_val_injective {X : Type*} [DecidableEq X] {U : Finset X} :
+    Function.Injective (fun B : Finset {x : X // x ∈ U} => B.image Subtype.val) :=
+  fun _ _ heq => by
+    ext y
+    simpa only [mem_image, Subtype.val_inj, exists_eq_right] using Finset.ext_iff.1 heq y.val
+
+/-- Lifting an `r`-sunflower from the finite ground-set restriction `F.image (toBiUnionSub F)`
+back to `F`. -/
+theorem containsSunflower_of_image_toBiUnionSub {X : Type*} [DecidableEq X] {r : ℕ}
+    {F : Finset (Finset X)}
+    (hfin : Cslib.ContainsSunflower r (F.image (toBiUnionSub F))) :
+    Cslib.ContainsSunflower r F := by
+  obtain ⟨T', hT'F, hT'c, K', hT'sun⟩ := hfin
+  refine ⟨T'.image (·.image Subtype.val), ?_,
+    by rw [card_image_of_injective _ image_val_injective, hT'c], K'.image Subtype.val, ?_, ?_⟩
+  · intro A hA
+    obtain ⟨B, hB, rfl⟩ := mem_image.1 hA
+    obtain ⟨A₀, hA₀, rfl⟩ := mem_image.1 (hT'F hB)
+    rwa [image_val_toBiUnionSub hA₀]
+  · intro A hA
+    obtain ⟨B, hB, rfl⟩ := mem_image.1 hA
+    exact image_subset_image (hT'sun.subset_of_mem hB)
+  · intro A₁ h₁ A₂ h₂ hne
+    obtain ⟨B₁, hB₁, rfl⟩ := mem_image.1 h₁
+    obtain ⟨B₂, hB₂, rfl⟩ := mem_image.1 h₂
+    rw [← image_inter B₁ B₂ Subtype.val_injective, hT'sun.right hB₁ hB₂ fun h => hne (by rw [h])]
+
 /-- **Sharpened Zero-`Real` `≤ (18 r (⌊log₂ w⌋ + 1)) ^ w` Sunflower Theorem** (after [Rao2020],
 Thm. 1; [BellChueluechaWarnke2021]; [ParkPham2024]). -/
 theorem containsSunflower_of_ratSunflowerBase_pow_lt {X : Type*} [DecidableEq X] {r w : ℕ}
     {F : Finset (Finset X)} (hunif : ∀ A ∈ F, A.card = w)
     (hlarge : (ratSunflowerBase r w) ^ w < F.card) :
     Cslib.ContainsSunflower r F := by
-  set U : Finset X := F.biUnion id
-  let toSub : Finset X → Finset {x : X // x ∈ U} :=
-    fun A => Finset.univ.filter fun y => y.val ∈ A
-  let ofSub : Finset {x : X // x ∈ U} → Finset X := fun B => B.image Subtype.val
-  have hsub_of : ∀ A ∈ F, ofSub (toSub A) = A := by
-    intro A hA
-    ext x
-    simp only [ofSub, toSub, mem_image, mem_filter, mem_univ, true_and]
-    constructor
-    · rintro ⟨⟨y, _⟩, hyA, rfl⟩
-      exact hyA
-    · intro hxA
-      exact ⟨⟨x, mem_biUnion.2 ⟨A, hA, hxA⟩⟩, hxA, rfl⟩
-  have htoSub_inj : Set.InjOn toSub F := by
-    intro A hA B hB heq
-    rw [← hsub_of A hA, ← hsub_of B hB, heq]
-  set F' : Finset (Finset {x : X // x ∈ U}) := F.image toSub
-  have hF'_card : F'.card = F.card := card_image_of_injOn htoSub_inj
-  have hF'_unif : ∀ B ∈ F', B.card = w := by
+  refine containsSunflower_of_image_toBiUnionSub ?_
+  have hF'_card : (F.image (toBiUnionSub F)).card = F.card :=
+    card_image_of_injOn (toBiUnionSub_injOn F)
+  have hF'_unif : ∀ B ∈ F.image (toBiUnionSub F), B.card = w := by
     intro B hB
     obtain ⟨A, hA, rfl⟩ := mem_image.1 hB
-    have hcard : (ofSub (toSub A)).card = (toSub A).card :=
-      card_image_of_injective _ Subtype.val_injective
-    rw [← hcard, hsub_of A hA, hunif A hA]
-  obtain ⟨T', hT'F', hT'card, K', hT'sun⟩ :=
-    containsSunflower_of_ratSunflowerBase_pow_lt_fintype hF'_unif (hF'_card.symm ▸ hlarge)
-  have hofSub_inj : Function.Injective ofSub := fun B₁ B₂ heq => by
-    ext y
-    have := Finset.ext_iff.1 heq y.val
-    simpa only [ofSub, mem_image, Subtype.val_inj, exists_eq_right] using this
-  refine ⟨T'.image ofSub, ?_, ?_, ofSub K', ?_, ?_⟩
-  · intro A hA
-    obtain ⟨B, hB, rfl⟩ := mem_image.1 hA
-    obtain ⟨A₀, hA₀, rfl⟩ := mem_image.1 (hT'F' hB)
-    rwa [hsub_of A₀ hA₀]
-  · rw [card_image_of_injective _ hofSub_inj, hT'card]
-  · intro A hA
-    obtain ⟨B, hB, rfl⟩ := mem_image.1 hA
-    exact image_subset_image (hT'sun.subset_of_mem hB)
-  · intro A₁ hA₁ A₂ hA₂ hne
-    obtain ⟨B₁, hB₁, rfl⟩ := mem_image.1 hA₁
-    obtain ⟨B₂, hB₂, rfl⟩ := mem_image.1 hA₂
-    have hBne : B₁ ≠ B₂ := fun h => hne (by rw [h])
-    rw [← image_inter B₁ B₂ Subtype.val_injective, hT'sun.right hB₁ hB₂ hBne]
+    rw [card_toBiUnionSub hA, hunif A hA]
+  exact containsSunflower_of_ratSunflowerBase_pow_lt_fintype hF'_unif (hF'_card.symm ▸ hlarge)
 
 private theorem pow_three_lt_two_pow_pred : ∀ k : ℕ, 16 ≤ k → (k + 1) ^ 3 < 2 ^ (k - 1) := by
   intro k hk

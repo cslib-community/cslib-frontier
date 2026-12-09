@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.RaoEncodingStep
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -108,8 +109,11 @@ conditions on `T = A i ∩ S*(W ∪ A i)` with a single uniform layer density `q
 
 ## Main results
 
-* `Cslib.bernoulliSubsetPMF_apply`, `Cslib.bernoulliSubsetPMF_bind_union`: point-mass formula and
-  independent union-of-layers identity for `Cslib.bernoulliSubsetPMF`.
+* `Cslib.bernoulliSubsetPMF_apply`, `Cslib.bernoulliSubsetPMF_bind_union`,
+  `Cslib.bernoulliSubsetPMF_map_compl`,
+  `Cslib.bernoulliSubsetPMF_toOuterMeasure_coe_eq_ratBernProb`: point-mass formula, independent
+  union-of-layers identity, complement law, and exact rational-rate agreement with
+  `Cslib.SetFamily.ratBernProb` for `Cslib.bernoulliSubsetPMF`.
 * `Cslib.multi_round_spread_miss_prob_le`: general `m`-round spread miss-probability bound
   `(log₂(2 / q) / log₂ κ) ^ m · w` for any `κ`-spread family of sets of size at most `w`.
 * `Cslib.spread_lemma`: **Alweiss–Lovett–Wu–Zhang spread lemma** ([AlweissLovettWuZhang2021],
@@ -375,6 +379,50 @@ theorem bernoulliSubsetPMF_bind_union [DecidableEq α] (q₁ q₂ : Set.Icc (0 :
   funext w₂
   ext a
   simp [finsetEquivBoolFun]
+
+/-- Complementing a `p`-Bernoulli random subset produces a `(1 - p)`-Bernoulli random subset. -/
+theorem bernoulliSubsetPMF_map_compl [DecidableEq α] (p : Set.Icc (0 : ℝ) 1) :
+    (bernoulliSubsetPMF (α := α) p).map (fun W => Finset.univ \ W) =
+      bernoulliSubsetPMF (α := α) ⟨1 - (p : ℝ),
+        ⟨sub_nonneg.mpr p.property.2, sub_le_self 1 p.property.1⟩⟩ := by
+  ext Z
+  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+  have hinj : Function.Injective (fun W : Finset α => Finset.univ \ W) := by
+    intro W₁ W₂ heq
+    simpa only [Finset.sdiff_sdiff_eq_self (Finset.subset_univ _)] using
+      congrArg (fun S => Finset.univ \ S) heq
+  conv_lhs => rw [← Finset.sdiff_sdiff_eq_self (Finset.subset_univ Z)]
+  simp only [PMF.map_apply, hinj.eq_iff, tsum_ite_eq']
+  have hcard : (Finset.univ \ Z).card = Fintype.card α - Z.card := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ Z), Finset.card_univ]
+  have hcard2 : Fintype.card α - (Fintype.card α - Z.card) = Z.card := by
+    have : Z.card ≤ Fintype.card α := Finset.card_le_univ Z
+    omega
+  rw [bernoulliSubsetPMF_apply, bernoulliSubsetPMF_apply]
+  simp only [hcard, hcard2, sub_sub_cancel]
+  ring
+
+/-- Exact agreement between `bernoulliSubsetPMF` at rational parameter `q ∈ [0, 1]` and
+`Cslib.SetFamily.ratBernProb q` on every finite event `U`. -/
+theorem bernoulliSubsetPMF_toOuterMeasure_coe_eq_ratBernProb (q : ℚ) (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+    (U : Finset (Finset α)) :
+    ((bernoulliSubsetPMF (α := α) ⟨(q : ℝ),
+        ⟨by exact_mod_cast hq0, by exact_mod_cast hq1⟩⟩).toOuterMeasure
+        (U : Set (Finset α))).toReal = (SetFamily.ratBernProb q U : ℝ) := by
+  classical
+  rw [PMF.toOuterMeasure_apply_toReal]
+  have hsum : ∑ W : Finset α, (if W ∈ U then
+      (bernoulliSubsetPMF (α := α) ⟨(q : ℝ),
+        ⟨by exact_mod_cast hq0, by exact_mod_cast hq1⟩⟩ W).toReal
+      else 0) = (SetFamily.ratBernProb q U : ℝ) := by
+    rw [Finset.sum_ite_mem, Finset.univ_inter, SetFamily.ratBernProb, Rat.cast_sum]
+    refine Finset.sum_congr rfl fun W _ => ?_
+    rw [bernoulliSubsetPMF_apply]
+    push_cast
+    rfl
+  rw [← hsum]
+  refine Finset.sum_congr rfl fun W _ => ?_
+  by_cases h : W ∈ U <;> simp only [Finset.mem_coe, h, ↓reduceIte]
 
 end BernoulliSubset
 
