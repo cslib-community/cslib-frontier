@@ -127,7 +127,8 @@ theorem closedCall_inr_eq_map
     closedCall M WZ Ref (.inr ⟨i, e⟩) st =
       (ProbOracleComp.runWith
         (fun x => ProbOracleComp.runWith (closedHandler (WZ ⊕ O)) (wireMap (resolve e) x))
-        ((M.handle i).run st.1) st.2).map fun ⟨⟨reply, state⟩, device⟩ => (reply, state, device) := by
+        ((M.handle i).run st.1) st.2).map
+        fun ⟨⟨reply, state⟩, device⟩ => (reply, state, device) := by
   rw [closedCall_inr, ProbOracleComp.runWith_simulate]
 
 end QMachine

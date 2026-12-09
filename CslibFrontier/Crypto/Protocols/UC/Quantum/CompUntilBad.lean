@@ -134,7 +134,8 @@ theorem advantage_run_comp_le_of_identicalUntilBad {σ : Type} {init₁ init₂ 
     Crypto.Game.advantage (((QMachine.mk σ init₁ h₁).comp H).run Z ρ)
         (((QMachine.mk σ init₂ h₂).comp H).run Z ρ) ≤
       Crypto.Game.succProbability
-        ((((QMachine.mk σ init₁ h₁).comp H).runState Z ρ).map fun x => decide (bad (outerState x))) := by
+        ((((QMachine.mk σ init₁ h₁).comp H).runState Z ρ).map
+          fun x => decide (bad (outerState x))) := by
   have hinit' : ((QMachine.mk σ init₁ h₁).comp H).init.eval =
       ((QMachine.mk σ init₂ h₂).comp H).init.eval := by
     rw [comp_init_eval, comp_init_eval]

@@ -321,7 +321,8 @@ theorem succProbability_comp_bad_le [Wires OA] [Wires OP] (M : QMachine OA LJ J 
     (h : ∀ i ∈ Is, M.RaisesOnce (Inv i) (armed i) (flag i) (δ i)) (bad : M.State → Prop)
     [DecidablePred bad] (hbad : ∀ s, bad s → ∃ i ∈ Is, flag i s)
     (Z : ProbOracleComp (QPorts WZ LE E) Bool) (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    Crypto.Game.succProbability (((M.comp H).runState Z ρ).map fun x => decide (bad (outerState x))) ≤
+    Crypto.Game.succProbability
+        (((M.comp H).runState Z ρ).map fun x => decide (bad (outerState x))) ≤
       ∑ i ∈ Is, δ i := by
   refine succProbability_le_of ?_
   rw [PMF.map, Function.comp_def,
