@@ -13811,6 +13811,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSide
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 public import CslibFrontier.Computability.PolyTime.GreedySlotScore
 public import CslibFrontier.Foundations.Algebra.Polynomial.Div
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
 public import CslibFrontier.Probability.PMF.ToMeasure
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Callee
