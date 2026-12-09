@@ -213,7 +213,6 @@ private theorem exec_substPrep {w n v u : ℕ} (x : Data 32) (hv : x.regs Reg.pa
       y.regs cC = v ∧ y.regs cPiv = 2 ^ v ^^^ u := by
   have hpw : 2 ^ v < 2 ^ (n + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hxor : 2 ^ v ^^^ u < 2 ^ (n + 1) := Nat.xor_lt_two_pow hpw hun
-  refine WP.exists_execWithin ?_
   wram_exec * [substPrep, hv, hu, Nat.shiftLeft_eq, one_mul]
   exact ⟨rfl, fun i hi => by have := not_mem_lowRegs hi; wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp, by wram_simp⟩
@@ -270,7 +269,6 @@ theorem exec_clearBitCode {w a i : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
     ∃ y, ExecWithin w clearBitCode x y 4 ∧ y.mem = x.mem ∧
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧ y.regs Reg.result = clearBit a i := by
   have hxor : Fits w (a ^^^ (a &&& 2 ^ i)) := Nat.xor_lt_two_pow hfa (by fits)
-  refine WP.exists_execWithin ?_
   wram_exec * [clearBitCode, ha, hi, hxor, Nat.shiftLeft_eq, one_mul]
   exact ⟨rfl, fun j hj => by have := not_mem_lowRegs hj; wram_simp, by wram_simp [clearBit]⟩
 
@@ -286,7 +284,6 @@ theorem exec_setBitCode {w a i : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
     ∃ y, ExecWithin w setBitCode x y 3 ∧ y.mem = x.mem ∧
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧ y.regs Reg.result = setBit a i := by
   have hor : Fits w (a ||| 2 ^ i) := Nat.or_lt_two_pow hfa hfi
-  refine WP.exists_execWithin ?_
   wram_exec * [setBitCode, ha, hi, hor, Nat.shiftLeft_eq, one_mul]
   exact ⟨rfl, fun j hj => by have := not_mem_lowRegs hj; wram_simp, by wram_simp [setBit]⟩
 
@@ -307,7 +304,6 @@ theorem exec_argWordCode {w N a : ℕ} (x : Data 32) (ha : x.regs Reg.argA = a)
       (∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j) ∧
       y.regs Reg.result = argWord N a := by
   have hlt := argWord_lt haN
-  refine WP.exists_execWithin ?_
   unfold argWordCode
   by_cases hc : a < 2
   · have hv : a * 2 ^ N < 2 ^ (N + 1) := by simpa only [argWord, hc, ↓reduceIte] using hlt
@@ -363,7 +359,6 @@ theorem exec_substOutCode {w v la ln o : ℕ} (x : Data 32) (hv : x.regs Reg.arg
   have hbit : o % 2 ^^^ ln < 2 ^ 1 :=
     Nat.xor_lt_two_pow (by rw [pow_one]; omega) (by rw [pow_one]; omega)
   rw [pow_one] at hbit
-  refine WP.exists_execWithin ?_
   unfold substOutCode
   by_cases hc : o / 2 = v + 2
   · wram_exec * [hv, hla, hl, ho, hc]
@@ -481,7 +476,6 @@ private theorem exec_gateArgs {w v la ln : ℕ} (y : Data 32) (r : GateRow)
         else if c = y.regs gA + 1 + 1 then substCode v la r.right else y.mem c) ∧
       z.regs gTT = r.tt ∧ z.regs gM = 2 * negBit v ln r.left + negBit v ln r.right ∧
       z.regs gA2 = y.regs gA + 1 + 1 := by
-  refine WP.exists_execWithin ?_
   unfold gateArgs
   by_cases hL : r.left = v + 2 <;> by_cases hR : r.right = v + 2 <;>
     wram_exec * [hone, hv2, hla, hln, htt, hl, hr, hL, hR] <;>
@@ -519,7 +513,6 @@ private theorem exec_gatePermLo {w : ℕ} (y : Data 32) (h4 : 4 ≤ w) (hone : y
       z.regs gRes = if y.regs gM &&& 1 = 1 then swapLo (y.regs gTT) else y.regs gTT := by
   have := fits_15 h4
   have b5 : ((y.regs gTT &&& 5) <<< 1) ||| ((y.regs gTT >>> 1) &&& 5) ≤ 15 := swapLo_le _
-  refine WP.exists_execWithin ?_
   wram_exec * [gatePermLo, hone]
   all_goals exact ⟨rfl, by wram_simp; simp only [swapLo, *, ↓reduceIte]⟩
 
@@ -529,7 +522,6 @@ private theorem exec_gatePermHi {w : ℕ} (y : Data 32) (h4 : 4 ≤ w) (hone : y
       z.regs gRes = if y.regs gM >>> 1 = 1 then swapHi (y.regs gRes) else y.regs gRes := by
   have := fits_15 h4
   have b5 : ((y.regs gRes &&& 3) <<< 2) ||| ((y.regs gRes >>> 2) &&& 3) ≤ 15 := swapHi_le _
-  refine WP.exists_execWithin ?_
   wram_exec * [gatePermHi, hone]
   all_goals exact ⟨rfl, by wram_simp; simp only [swapHi, *, ↓reduceIte]⟩
 
@@ -551,11 +543,8 @@ private theorem exec_gateBody {w v la ln : ℕ} (y : Data 32) (r : GateRow)
   have hR := hnb r.right
   refine WP.exists_execWithin ?_
   unfold gateBody gatePerm
-  refine WP.seq ?_
   wram_call (exec_gateArgs y r hone hv2 hla hln hln1 h4 htt hl hr (by fits)) framed
     with v₁ m₁ ⟨hm₁, ht₁, hM₁, hA₁⟩
-  refine WP.seq ?_
-  refine WP.seq ?_
   wram_call (exec_gatePermLo _ h4 ..) framed [ht₁] with v₂ m₂ ⟨hm₂, hres₂⟩
   have hfr : Fits w (v₂ gRes) := by
     rw [hres₂]
@@ -600,14 +589,10 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
       (∀ J < m, (J < k → GateRowAt G J (substRow v la ln (R.getD J d)) z.mem) ∧
         (k ≤ J → GateRowAt G J (R.getD J d) z.mem)) ∧
       ∀ c, (c < G ∨ G + 3 * m ≤ c) → z.mem c = x.mem c
-  refine WP.exists_execWithin ?_
   wram_exec * [gatePass, gatePrep, hG, hv]
-  refine WP.loop_count (N := m) (T := 35) P (by decide) (by wram_simp [hm])
-    (by wram_simp [Nat.zero_le])
-    ⟨by wram_simp, fun J hJ => ⟨fun h => by wram_simp at h, fun _ => hrows J hJ⟩,
-      fun c _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit m cost 35 [hm]
+  · exact fun J hJ _ => hrows J hJ
   · intro k hlt _ mem hk ⟨hA, hrow, hfr⟩
-    wram_simp at hk hA hrow hfr
     obtain ⟨ot, ol, orr⟩ := (hrow k hlt).2 le_rfl
     have hmem : R.getD k d ∈ R := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
@@ -635,7 +620,7 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
       · exact keepRow J _ hJe ((hrow J hJ).1 (by omega))
     · exact keepRow J _ (by omega) ((hrow J hJ).2 (by omega))
   · intro _ _ _ ⟨_, hrow₁, hfr₁⟩
-    refine ⟨by wram_simp; omega, fun i hi => ?_, fun J hJ => (hrow₁ J hJ).1 hJ, hfr₁⟩
+    refine ⟨by omega, fun i hi => ?_, fun J hJ => (hrow₁ J hJ).1 hJ, hfr₁⟩
     have := not_mem_lowRegs hi
     wram_simp [Data.havoc_regs_of_preserves (hpres i hi)]
 
@@ -807,7 +792,6 @@ theorem exec_substStateCode {w v la ln : ℕ} (x : Data 32)
   have hfa : Fits w (2 * la + 1) := by change _ < 2 ^ w; omega
   have hlit_lt : litWordOf N la ln < 2 ^ (N + 1 + 1) :=
     (litWordOf_lt haN hln1).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  refine WP.exists_execWithin ?_
   unfold substStateCode
   wram_exec * [ssGates]
   wram_call (exec_gatePass P.gateRows (G := b + 5) (v := v) (la := la) (ln := ln))

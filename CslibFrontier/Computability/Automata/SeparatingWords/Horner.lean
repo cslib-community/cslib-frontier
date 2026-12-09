@@ -15,11 +15,11 @@ public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Computability.DFA
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.ZMod.Basic
@@ -451,18 +451,11 @@ private theorem exists_prime_nonroot_sub_binaryPoly {s t : List Bool}
     · exact (one_ne_zero (α := ZMod p)) (neg_eq_zero.mp (by simp [hcv] at hc0))
     · exact hlc hcv
     · exact (one_ne_zero (α := ZMod p)) (by simp [hcv] at hc0)
-  have hex : ∃ x : ZMod p, Pbar.eval x ≠ 0 := by
-    by_contra h_all; push Not at h_all
-    have hsub : (Finset.univ : Finset (ZMod p)) ⊆ Pbar.roots.toFinset := fun x _ ↦
-      Multiset.mem_toFinset.mpr ((mem_roots hPbar_ne).mpr (h_all x))
-    have hcard : p ≤ Pbar.roots.card := by
-      calc p = (Finset.univ : Finset (ZMod p)).card := (ZMod.card p).symm
-        _ ≤ Pbar.roots.toFinset.card := Finset.card_le_card hsub
-        _ ≤ Pbar.roots.card := Multiset.toFinset_card_le _
-    have := card_roots' Pbar
-    have : Pbar.natDegree ≤ P.natDegree := natDegree_map_le
-    omega
-  obtain ⟨x, hx⟩ := hex
+  obtain ⟨x, -, hx⟩ := Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt (s := Finset.univ)
+    hPbar_ne (by
+      have : Pbar.natDegree ≤ P.natDegree := natDegree_map_le
+      rw [Finset.card_univ, ZMod.card]
+      omega)
   refine ⟨p, hp, x.val, ZMod.val_lt x, hp2n, fun hmod ↦ hx ?_⟩
   have hcast : Int.castRingHom (ZMod p) (P.eval (x.val : ℤ)) = 0 :=
     (ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mpr

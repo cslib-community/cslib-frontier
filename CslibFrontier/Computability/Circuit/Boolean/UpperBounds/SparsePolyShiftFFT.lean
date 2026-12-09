@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Circuit.Replication
 import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Wiring
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Lemmas
@@ -2994,16 +2995,10 @@ private theorem monic_eq_of_eq_on_fin_span {w d : ℕ} {S P : (BinaryField w)[X]
     have hsub : ∑ r : Fin d, (c₁ r - c₂ r) • v r = 0 := by
       simp only [sub_smul, Finset.sum_sub_distrib]; exact sub_eq_zero.mpr h
     exact funext fun r => sub_eq_zero.mp (Fintype.linearIndependent_iff.mp hv _ hsub r)
-  let rootSet : Finset (BinaryField w) := Finset.univ.image f
-  have hcard : rootSet.card = 2 ^ d := by
-    rw [Finset.card_image_of_injective _ hfinj, Finset.card_univ, Fintype.card_fun, ZMod.card,
-      Fintype.card_fin]
-  have hroots : ∀ x ∈ rootSet, x ∈ D.roots := fun x hx => by
-    obtain ⟨c, -, rfl⟩ := Finset.mem_image.mp hx
-    rw [Polynomial.mem_roots hDne, Polynomial.IsRoot.def, Polynomial.eval_sub, heq c, sub_self]
-  have hcard_le : rootSet.card ≤ D.roots.card :=
-    Multiset.card_le_card ((Multiset.le_iff_subset rootSet.nodup).mpr hroots)
-  have hbound : D.roots.card ≤ D.natDegree := Polynomial.card_roots' D
+  have hcard := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (s := Finset.univ)
+    hDne hfinj.injOn fun c _ => by
+      rw [Polynomial.eval_sub, heq c, sub_self]
+  rw [Finset.card_univ, Fintype.card_fun, ZMod.card, Fintype.card_fin] at hcard
   omega
 
 private theorem IsCantorBasis.normSubspacePoly_eq {w k : ℕ} {β : Fin k → BinaryField w}
@@ -3096,22 +3091,13 @@ theorem exists_isCantorBasis_two_pow :
     have hcard : Fintype.card (BinaryField (2 ^ m)) = 2 ^ 2 ^ m := BinaryField.card hN
     rw [← hcard, FiniteField.pow_card, CharTwo.add_self_eq_zero]
   have hex : ∃ γ : BinaryField N, (S (N - 1)).eval γ ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    let P := S (N - 1)
-    have hPmonic : P.Monic := (monic_cantorSubspacePoly (N - 1)).map ι
-    have hPne : P ≠ 0 := hPmonic.ne_zero
-    have hPdeg : P.natDegree = 2 ^ (N - 1) := by
-      rw [Polynomial.natDegree_map_eq_of_injective ι.injective, natDegree_cantorSubspacePoly]
-    have hroots : ∀ x ∈ (Finset.univ : Finset (BinaryField N)), x ∈ P.roots :=
-      fun x _ => (Polynomial.mem_roots hPne).mpr (hall x)
-    have hcard_le : (Finset.univ : Finset (BinaryField N)).card ≤ P.roots.card :=
-      Multiset.card_le_card ((Multiset.le_iff_subset Finset.univ.nodup).mpr hroots)
-    have hbound : P.roots.card ≤ P.natDegree := Polynomial.card_roots' P
-    have huniv : (Finset.univ : Finset (BinaryField N)).card = 2 ^ N := by
-      rw [Finset.card_univ, BinaryField.card hN]
-    have hlt : 2 ^ (N - 1) < 2 ^ N := Nat.pow_lt_pow_right one_lt_two (by omega)
-    omega
+    have hlt : (S (N - 1)).natDegree < (Finset.univ : Finset (BinaryField N)).card := by
+      rw [Polynomial.natDegree_map_eq_of_injective ι.injective, natDegree_cantorSubspacePoly,
+        Finset.card_univ, BinaryField.card hN]
+      exact Nat.pow_lt_pow_right one_lt_two (by omega)
+    obtain ⟨γ, -, hγ⟩ := Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt
+      ((monic_cantorSubspacePoly (N - 1)).map ι).ne_zero hlt
+    exact ⟨γ, hγ⟩
   obtain ⟨γ, hγ⟩ := hex
   have hγ_one : (S (N - 1)).eval γ = 1 := by
     have hstep : (S (N - 1)).eval γ ^ 2 + (S (N - 1)).eval γ = 0 := by

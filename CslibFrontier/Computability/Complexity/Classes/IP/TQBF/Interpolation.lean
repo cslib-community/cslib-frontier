@@ -11,12 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import Mathlib.Algebra.Polynomial.Roots
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -518,10 +514,7 @@ private theorem computableInPolyTime_addListMod {m : γ → ℕ} {a b : γ → L
     (ha : ComputableInPolyTime a encIn (encList encUnary))
     (hb : ComputableInPolyTime b encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => addListMod (m x) (a x) (b x)) encIn (encList encUnary) := by
-  unfold addListMod
-  have hz : ComputableInPolyTime (fun x => (a x).zip (b x)) encIn
-      (encList (encProd encUnary encUnary)) := (zip encUnary encUnary).comp (ha.prod hb)
-  exact mapWithInput hz (by fun_prop)
+  polytime [addListMod]
 
 /-- Scaling a coefficient list modulo `m` is polynomial-time. -/
 @[fun_prop]
@@ -530,8 +523,7 @@ private theorem computableInPolyTime_scaleMod {m s : γ → ℕ} {l : γ → Lis
     (hs : ComputableInPolyTime s encIn encUnary)
     (hl : ComputableInPolyTime l encIn (encList encUnary)) :
     ComputableInPolyTime (fun x => scaleMod (m x) (s x) (l x)) encIn (encList encUnary) := by
-  unfold scaleMod
-  exact mapWithInput hl (by fun_prop)
+  polytime [scaleMod]
 
 /-- The denominator of a Lagrange weight modulo `m > 0` is polynomial-time. -/
 private theorem computableInPolyTime_denomMod {m D j : γ → ℕ} (hm0 : ∀ x, 0 < m x)
@@ -559,17 +551,16 @@ private theorem computableInPolyTime_weightMod {m D j : γ → ℕ} {vals : γ �
     (hvals : ComputableInPolyTime vals encIn (encList encUnary))
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => weightMod (m x) (D x) (vals x) (j x)) encIn encUnary := by
-  have hd := computableInPolyTime_denomMod hm0 hm hD hj
-  have hi : ComputableInPolyTime (fun x => powMod (m x) (denomMod (m x) (D x) (j x)) (m x - 2))
+  have _ := computableInPolyTime_denomMod hm0 hm hD hj
+  have _ {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
+      ComputableInPolyTime f encIn encNat := unary_to_binary.comp hf
+  have _ : ComputableInPolyTime (fun x => powMod (m x) (denomMod (m x) (D x) (j x)) (m x - 2))
       encIn encUnary :=
-    binary_to_unary_bounded (bound := m) (computableInPolyTime_powMod (unary_to_binary.comp hm)
-      (unary_to_binary.comp hd) (unary_to_binary.comp (by fun_prop))) hm fun x => by
+    binary_to_unary_bounded (bound := m)
+      (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)) hm fun x => by
         rw [powMod_of_ne_zero (hm0 x).ne']
         exact (Nat.mod_lt _ (hm0 x)).le
-  unfold weightMod
-  have hg : ComputableInPolyTime (fun x => (vals x).getD (j x) 0) encIn encUnary :=
-    listGetDWithInput hvals hj 0
-  fun_prop
+  polytime [weightMod]
 
 /-- The Lagrange sum modulo `m > 0` is polynomial-time. -/
 private theorem computableInPolyTime_interpModAux {m D : γ → ℕ} {vals : γ → List ℕ}
@@ -585,20 +576,13 @@ private theorem computableInPolyTime_interpModAux {m D : γ → ℕ} {vals : γ 
         (scaleMod (m q.1.1) (weightMod (m q.1.1) (D q.1.1) (vals q.1.1) q.2)
           (basisMod (m q.1.1) (D q.1.1) q.2)))
       (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by
-    have hm' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => m q.1.1)
-        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
-    have hD' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => D q.1.1)
-        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
-    have hvals' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => vals q.1.1)
-        (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
-    have hj' : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => q.2)
-        (encProd (encProd encIn (encList encUnary)) encUnary) encUnary := by fun_prop
-    have hacc : ComputableInPolyTime (fun q : (γ × List ℕ) × ℕ => q.1.2)
-        (encProd (encProd encIn (encList encUnary)) encUnary) (encList encUnary) := by fun_prop
-    exact computableInPolyTime_addListMod hm' hacc
-      (computableInPolyTime_scaleMod hm'
-        (computableInPolyTime_weightMod (fun q => hm0 _) hm' hD' hvals' hj')
-        (computableInPolyTime_basisMod (fun q => hm0 _) hm' hD' hj'))
+    have _ := computableInPolyTime_weightMod (encIn := encProd (encProd encIn (encList encUnary))
+      encUnary) (m := fun q => m q.1.1) (D := fun q => D q.1.1) (vals := fun q => vals q.1.1)
+      (j := fun q => q.2) (fun _ => hm0 _) (by polytime) (by polytime) (by polytime) (by polytime)
+    have _ := computableInPolyTime_basisMod (encIn := encProd (encProd encIn (encList encUnary))
+      encUnary) (m := fun q => m q.1.1) (D := fun q => D q.1.1) (j := fun q => q.2)
+      (fun _ => hm0 _) (by polytime) (by polytime) (by polytime)
+    polytime
   refine foldlWithInput_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
     (list := fun x => List.range (D x + 1))
     (step := fun x acc j => addListMod (m x) acc

@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Data.Fin.NeZero
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security and small-slack attacks for `daBit` and `edaBit`
@@ -286,17 +286,15 @@ theorem indistinguishableWithin_edaBitMask_inv_pow {q k s x : ℕ} (hx : x ≤ 2
 private theorem succProbability_edaBitMaskZero_floodRange {q len : ℕ}
     (hq : 2 ^ len ≤ q) (n : ℕ) :
     Game.succProbability (edaBitMaskZeroGame q len (floodRangeDistinguisher q len) n) = 1 := by
-  have htrue : edaBitMaskZeroGame q len (floodRangeDistinguisher q len) n = PMF.pure true := by
-    rw [edaBitMaskZeroGame, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hpt : ∀ r : BitString len, (bitsToZMod q r).val < 2 ^ len := fun r => by
-      have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
-      rw [bitsToZMod, ZMod.val_natCast_of_lt (lt_of_lt_of_le hr hq)]
-      exact hr
-    exact PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
-      simp [floodRangeDistinguisher, ProbComp.eval_pure, hpt r]
-  rw [htrue]
-  simp [Game.succProbability, PMF.pure_apply]
+  rw [edaBitMaskZeroGame, PMF.bind_map]
+  dsimp only [Function.comp_def]
+  have hpt : ∀ r : BitString len, (bitsToZMod q r).val < 2 ^ len := fun r => by
+    have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
+    rw [bitsToZMod, ZMod.val_natCast_of_lt (lt_of_lt_of_le hr hq)]
+    exact hr
+  exact Game.succProbability_bind_eq_of_support _ fun r _ =>
+    Game.succProbability_eq_one_iff.mpr
+      (by simp [floodRangeDistinguisher, ProbComp.eval_pure, hpt r])
 
 /-- When `2 ^ len ≤ x` and `x + 2 ^ len ≤ q` (no slack or overflowing secret),
 `floodRangeDistinguisher q len` distinguishes `x` from `0` with probability `1`. -/
@@ -306,19 +304,16 @@ theorem advantage_floodRange_noSlack {q len x : ℕ}
       (edaBitMaskZeroGame q len (floodRangeDistinguisher q len) n) = 1 := by
   have hreal0 :
       Game.succProbability (edaBitMaskRealGame q len x (floodRangeDistinguisher q len) n) = 0 := by
-    have hfalse :
-        edaBitMaskRealGame q len x (floodRangeDistinguisher q len) n = PMF.pure false := by
-      rw [edaBitMaskRealGame, PMF.bind_map]
-      dsimp only [Function.comp_def]
-      have hge : ∀ r : BitString len, ¬ ((x : ZMod q) + bitsToZMod q r).val < 2 ^ len := fun r => by
-        have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
-        have hlt : x + (BitString.equivFin len r : ℕ) < q := by omega
-        rw [bitsToZMod, ← Nat.cast_add, ZMod.val_natCast_of_lt hlt]
-        omega
-      exact PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
-        simp [floodRangeDistinguisher, ProbComp.eval_pure, hge r]
-    rw [hfalse]
-    simp [Game.succProbability, PMF.pure_apply]
+    rw [edaBitMaskRealGame, PMF.bind_map]
+    dsimp only [Function.comp_def]
+    have hge : ∀ r : BitString len, ¬ ((x : ZMod q) + bitsToZMod q r).val < 2 ^ len := fun r => by
+      have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
+      have hlt : x + (BitString.equivFin len r : ℕ) < q := by omega
+      rw [bitsToZMod, ← Nat.cast_add, ZMod.val_natCast_of_lt hlt]
+      omega
+    exact Game.succProbability_bind_eq_of_support _ fun r _ =>
+      Game.succProbability_eq_zero_iff.mpr
+        (by simp [floodRangeDistinguisher, ProbComp.eval_pure, hge r])
   rw [Game.advantage, hreal0, succProbability_edaBitMaskZero_floodRange (by omega) n]
   simp
 
@@ -326,23 +321,18 @@ private theorem succProbability_edaBitMaskReal_floodRange {q len x : ℕ}
     (hle : x ≤ 2 ^ len) (hq : x + 2 ^ len ≤ q) (n : ℕ) :
     Game.succProbability (edaBitMaskRealGame q len x (floodRangeDistinguisher q len) n) =
       ((2 ^ len - x : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ len := by
-  rw [Game.succProbability, edaBitMaskRealGame, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  have hpt : ∀ r : BitString len,
-      ProbComp.eval (floodRangeDistinguisher q len ((x : ZMod q) + bitsToZMod q r)) =
-        PMF.pure (decide ((BitString.equivFin len r : ℕ) < 2 ^ len - x)) := fun r => by
+  have hlaw : edaBitMaskRealGame q len x (floodRangeDistinguisher q len) n =
+      (PMF.uniformOfFintype (Fin (2 ^ len))).map
+        fun i : Fin (2 ^ len) => decide ((i : ℕ) < 2 ^ len - x) := by
+    simp only [edaBitMaskRealGame, PMF.bind_map, Function.comp_def]
+    relabel_uniform (BitString.equivFin len) with r
     have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
     have hlt : x + (BitString.equivFin len r : ℕ) < q := by omega
     simp only [floodRangeDistinguisher, ProbComp.eval_pure, bitsToZMod, ← Nat.cast_add,
       ZMod.val_natCast_of_lt hlt]
-    exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by
-      simp only [decide_eq_true_eq]
-      exact ⟨fun _ => by omega, fun _ => by omega⟩))
-  simp_rw [hpt]
-  rw [← PMF.uniformOfFintype_map_equiv (BitString.equivFin len).symm, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  simp only [Equiv.apply_symm_apply]
-  rw [PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin]
+    exact congrArg PMF.pure (decide_eq_decide.mpr ⟨fun _ => by omega, fun _ => by omega⟩)
+  rw [hlaw, Game.succProbability_map_eq_toOuterMeasure]
+  simp only [decide_eq_true_eq, PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin]
   have hfilt :
       (Finset.univ.filter fun i : Fin (2 ^ len) =>
           i ∈ ({j : Fin (2 ^ len) | (j : ℕ) < 2 ^ len - x} : Set (Fin (2 ^ len)))) =

@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -137,11 +135,8 @@ theorem isWitness_ofCircuitWitness {φ : CNF ℕ} {w : List Bool}
 /-- The forward witness map is polynomial-time. -/
 theorem computableInPolyTime_toCircuitWitness :
     ComputableInPolyTime toCircuitWitness (encProd encCNF encBits) encBits := by
-  have := computableInPolyTime_vars
-  have hcirc := (encoding_comp computableInPolyTime_toCircuit).comp (fst encCNF encBits)
-  unfold toCircuitWitness List.rightpad
-  exact (bitsTakeWithInput (snd _ _) (by fun_prop)).bitsAppend
-    ((bitsReplicate false).comp (by fun_prop))
+  have _ := computableInPolyTime_toCircuit
+  polytime [toCircuitWitness, List.rightpad]
 
 /-- The backward witness map is polynomial-time. -/
 theorem computableInPolyTime_ofCircuitWitness :

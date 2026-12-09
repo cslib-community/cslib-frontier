@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -284,9 +285,7 @@ theorem succProbability_rsaUnitInversionGame_le (gen : RSAGen) (A : RSAInverter)
         rsaNonUnitRoot_lt desc.modulus_pos _ _⟩ : Fin desc.modulus) = x :=
       Fin.ext (rsaNonUnitRoot_rsaEval desc x.isLt hx)
     simp [hw_def, unitRSAToRSA, coprime_rsaEval_iff, hx, hroot]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_apply (PMF.uniformOfFintype _), PMF.uniformOfFintype_apply, tsum_fintype,
-    ← Finset.mul_sum]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.uniformOfFintype_bind_apply]
   rw [Finset.sum_congr rfl fun u _ => hunit u]
   exact inv_card_mul_sum_comp_le desc.unitResidue_injective (fun x => PMF.coe_le_one _ _) hnonunit
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.FROST
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Game-Level Perfect Nonce Uniformity, SHVZK, and Attack Boundaries for FROST
@@ -250,11 +251,8 @@ theorem not_frostShareSHVZK_indistinguishableWithin_badVk
     simp only [frostShareSimGame, heval,
       verifyShare_simShareTranscript (g n₀) (vk n₀) (ρ n₀) (lam n₀) (c n₀), decide_true]
     exact (PMF.uniformOfFintype (ZMod (q n₀) × ZMod (q n₀))).bind_const _
-  have hadv : Game.advantage (frostShareRealGame g ρ lam share c eval adv n₀)
-      (frostShareSimGame g vk ρ lam c eval adv n₀) = 1 := by
-    rw [hreal, hsim, Game.advantage_pure_true, Game.failProbability_eq]
-    simp [Game.succProbability]
-  exact Game.IndistinguishableWithin.not_of_lt n₀ r adv hw (lt_of_lt_of_eq hε hadv.symm)
+  exact Game.IndistinguishableWithin.not_of_lt n₀ r adv hw
+    (by simpa only [hreal, hsim, Game.advantage_pure_of_ne Bool.false_ne_true] using hε)
 
 end ShareSHVZK
 
@@ -298,13 +296,9 @@ theorem not_frostShareUnrecoverable_of_effectiveNonce_eq
       rw [hrecover, PMF.pure_map, recoverShare_of_effectiveNonce_eq (heff d) hlam hc]
       simp
     · exact (PMF.uniformOfFintype (ZMod (q n₀))).bind_const _
-  have hadv : Game.advantage
-      (frostShareRecoveryGame e₁ e₂ ρ₁ ρ₂ lam share c₁ c₂ recover adv n₀)
-      (PMF.pure false) = 1 := by
-    rw [hgame, Game.advantage_pure_false, Game.succProbability]
-    simp
   rw [← Game.indistinguishableWithin_pure_false_iff]
-  exact Game.IndistinguishableWithin.not_of_lt n₀ r adv hw (lt_of_lt_of_eq hε hadv.symm)
+  exact Game.IndistinguishableWithin.not_of_lt n₀ r adv hw
+    (by simpa only [hgame, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε)
 
 end NonceReuseRecovery
 

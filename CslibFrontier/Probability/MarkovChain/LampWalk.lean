@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.MarkovChain.MetricSmoothing
 public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Walks that translate the lamps
@@ -128,11 +129,8 @@ theorem crossEnergy_lamps {X : Type*} [MetricSpace X] {K : MarkovChain (R × Λ)
       ∑ p, (K (u, 0) p).toReal * dist (f s) (f (s + p.2)) ^ 2 := fun u s => by
     rw [hK u s, PMF.sum_map_mul]
     rfl
-  simp only [hinner, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  rw [zLaw]
-  simp only [PMF.sum_bind_mul, PMF.sum_map_mul]
-  rw [Fintype.expect_eq_sum_div_card]
-  simp only [mul_sum, sum_div]
+  simp only [hinner, PMF.uniformOfFintype_apply_toReal, zLaw, PMF.sum_bind_mul,
+    PMF.sum_map_mul, Fintype.expect_eq_sum_div_card, mul_sum, sum_div]
   rw [sum_comm]
   exact sum_congr rfl fun s _ => sum_congr rfl fun x _ => sum_congr rfl fun p _ => by ring
 

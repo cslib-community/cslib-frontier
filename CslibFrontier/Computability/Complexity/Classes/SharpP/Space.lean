@@ -13,10 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -24,6 +20,7 @@ import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Exact counting in polynomial space
@@ -125,27 +122,23 @@ theorem computableInPolySpace_acceptCount {V : α × List Bool → Bool} {r : α
   · exact (ComputableInPolySpace.of_polyTime
       (ComputableInPolyTime.const 0)).congr fun a => isEmptyElim a
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
-  have hinit : ComputableInPolyTime
-      (fun a => (a, List.replicate (r a) false, 0)) enc
-      (encProd enc (encProd encBits encNat)) :=
-    ComputableInPolyTime.id'.prod
-      (((ComputableInPolyTime.bitsReplicate false).comp hr).prod
-        (ComputableInPolyTime.const 0))
   have hfirst : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.1)
-      (encProd enc (encProd encBits encNat)) enc := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) enc := .of_polyTime (by polytime)
   have hword : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.1)
-      (encProd enc (encProd encBits encNat)) encBits := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encBits := .of_polyTime (by polytime)
   have hacc : ComputableInPolySpace (fun s : α × List Bool × ℕ => s.2.2)
-      (encProd enc (encProd encBits encNat)) encNat := .of_polyTime (by fun_prop)
+      (encProd enc (encProd encBits encNat)) encNat := .of_polyTime (by polytime)
   have hinc := ComputableInPolySpace.of_polyTime ComputableInPolyTime.increment
   have hadd := ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add
   have hstep : ComputableInPolySpace (acceptCountStep V)
       (encProd enc (encProd encBits encNat)) (encProd enc (encProd encBits encNat)) := by
     unfold acceptCountStep
     fun_prop
-  refine ((ComputableInPolySpace.of_polyTime ((ComputableInPolyTime.snd _ _).snd')).comp
-    (ComputableInPolySpace.iterate (ComputableInPolyTime.binary_two_pow.comp hr)
-      (.of_polyTime hinit) hstep (B := fun a => 2 * (enc a).length + 3 * r a + 5) (by growth_poly)
+  refine ((ComputableInPolySpace.of_polyTime
+      (f := fun s : α × List Bool × ℕ => s.2.2) (by polytime)).comp
+    (ComputableInPolySpace.iterate (n := fun a => 2 ^ r a) (by polytime)
+      (.of_polyTime (f := fun a => (a, List.replicate (r a) false, 0)) (by polytime)) hstep
+      (B := fun a => 2 * (enc a).length + 3 * r a + 5) (by growth_poly)
       fun a j hj => ?_)).congr fun a => streamAcceptCount_eq_acceptCount V a (r a)
   rw [iterate_acceptCountStep]
   have hsize : (encNat ((Finset.range j).filter fun i =>

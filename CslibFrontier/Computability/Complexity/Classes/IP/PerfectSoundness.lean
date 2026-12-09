@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Interactive proofs with perfect soundness are in `NP`
@@ -257,11 +255,9 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → WordOracleComp Unit Bool} {A
     ComputableInPolyTime.id'
   let check : α × (List Bool × History) → Bool := fun q =>
     decide (q.2.1.length = fuel q.1) && accepts (fun _ _ => true) id M (enc q.1) q.2.1 q.2.2
-  have hcheck : ComputableInPolyTime check (encProd enc (encProd encBits encHistory)) encBool :=
-    ComputableInPolyTime.bool_and'
-      ((by fun_prop : ComputableInPolyTime (fun q : α × (List Bool × History) => q.2.1.length)
-        (encProd enc (encProd encBits encHistory)) encUnary).decide_eq' (hfuel.comp (.fst _ _)))
-      (by fun_prop)
+  have hcheck : ComputableInPolyTime check (encProd enc (encProd encBits encHistory)) encBool := by
+    have _ := hfuel.comp (ComputableInPolyTime.fst enc (encProd encBits encHistory))
+    polytime [check]
   have hiff (a : α) (r : List Bool) (e : History) : check (a, (r, e)) = true ↔
       r.length = fuel a ∧ outcome (coinProgram M (fuel a) (enc a) r) e = .done true := by
     simp only [check, Bool.and_eq_true, decide_eq_true_eq]

@@ -250,13 +250,6 @@ theorem DegBound.leadingCoeff_mul_resultant_derivative_le {R : Type*} [CommRing 
     (1 + (f.natDegree + f.derivative.natDegree)) * B by ring]
   exact Nat.mul_le_mul_right B (by omega)
 
-/-- Shared root-counting and resultant helpers. -/
-theorem card_filter_eval_eq_zero_le {R : Type*} [CommRing R] [IsDomain R]
-    [DecidableEq R] {p : R[X]} (hp : p ≠ 0) (T : Finset R) :
-    #(T.filter fun z => p.eval z = 0) ≤ p.natDegree :=
-  (card_le_card fun _ hz => Multiset.mem_toFinset.2 ((mem_roots hp).2 (mem_filter.1 hz).2)).trans
-    ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' p))
-
 theorem resultant_ne_zero_of_isCoprime_map {R K : Type*} [CommRing R]
     [Field K] (φ : R →+* K) (hφ : Function.Injective φ) {f g : R[X]}
     (hcop : IsCoprime (f.map φ) (g.map φ)) :

@@ -696,37 +696,11 @@ theorem evalWord_encodeFn (k : ℕ) (f : ValidCircuit)
     evalWord hash (encodeFn k (toCircuit f).topology (freeCircuit f) table)
         (List.ofFn fun i => labelBits (X i)).flatten =
       (List.ofFn fun o => labelBits (A ((toCircuit f).outputs o))).flatten := by
-  have hinit := PointPermute.listRows_flatten_labelBits_eq_take X A fun i => by
-    simpa only [evalStep] using (hA (.input i)).symm
-  have hfold : ∀ g ≤ (toCircuit f).size,
-      (List.range g).foldl (evalGate hash k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-          (List.ofFn fun g => encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-            (toCircuit f).topology (freeCircuit f) table g).flatten)
-        (BitString.listRows f.val.n (k + 2)
-          (List.ofFn fun i => labelBits (X i)).flatten, 0) =
-      ((List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
-          labelBits (A (Wire.ofNat v v.isLt))).take (f.val.n + g),
-        ((List.ofFn fun g => encodeGate k (PointPermute.wireWidth f.val.n (toCircuit f).size)
-          (toCircuit f).topology (freeCircuit f) table g).take g).flatten.length) := by
-    intro g hg
-    induction g with
-    | zero => simp [hinit]
-    | succ g ih =>
-      rw [List.range_succ, List.foldl_append, ih (by omega), List.foldl_cons, List.foldl_nil]
-      exact evalGate_take hash k f table X A hA ⟨g, by omega⟩
   simp only [evalWord, encodeFn, PointPermute.fnDecoder.decode_enc]
-  rw [hfold _ le_rfl, List.take_of_length_le (by simp)]
-  have hm := f.property.m_le_q
-  have hq := size_toCircuit f
-  simp only [ConventionalCircuit.topo] at hm
-  congr 1
-  apply List.ext_getElem (by simp; omega)
-  intro o h₁ h₂
-  simp only [List.length_ofFn] at h₂
-  have hout : (Wire.ofNat (f.val.n + (toCircuit f).size - f.val.m + o) (by omega) :
-      Wire f.val.n (toCircuit f).size) = (toCircuit f).outputs ⟨o, h₂⟩ :=
-    Wire.toNat_injective (by rw [Wire.toNat_ofNat, toNat_outputs_toCircuit, hq])
-  simp only [List.getElem_drop, List.getElem_ofFn, hout]
+  exact HalfGates.drop_foldl_evalGate_eq_outputs _ _ X A
+    (fun i => by simpa only [evalStep] using (hA (.input i)).symm)
+    (fun o => by rw [toNat_outputs_toCircuit, size_toCircuit])
+    (evalGate_take hash k f table X A hA)
 
 /-! ### Correctness -/
 
