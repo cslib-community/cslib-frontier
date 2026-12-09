@@ -16,8 +16,8 @@ import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 Non-vacuous concrete witnesses checking `HetMultiSessionConcrete.lean`:
 1. **Budgets & composition (`m = 2`, `ε 0 ≠ ε 1`):** the pointwise bounds
    `hetSessionRouter_isBounded`, `composeHetFamily_isBounded`, `pkgComposeHetFamily_isBounded`,
-   `absorbHetMultiHybrid_isQueryBounded`, `pkgAbsorbHetMultiHybrid_isQueryBounded`, and
-   `hetSharpSelectOuter_isBounded`; the per-session polynomial lifts
+   `absorbHetMultiHybrid_isQueryBounded`, and `pkgAbsorbHetMultiHybrid_isQueryBounded`;
+   the per-session polynomial lifts
    `hetMultiHybridSim_polyBounded_family`, `pkgMultiHybridSim_polyBounded_family`, and
    `hetSessionHopEnv_polyBounded_family` at the distinct budgets `1` and `X + 1`; and
    `EmulatesDummyWithin.pkgComposeHetFamily_het`, `EmulatesDummyWithin.composeHetFamily_het`, and
@@ -87,7 +87,6 @@ private theorem hetSharp2_budgets_test (C : Finset (Fin 2)) (i₀ j₀ : Fin 2) 
         (NR := fun _ => Unit) C (hetSharpOuter 2 2) (hetSharpEnv i₀) κ z) 7 ∧
       OracleComp.IsQueryBounded (pkgAbsorbHetMultiHybrid (NQ := fun j => Fin (j + 1)) hetPkg2 C
         (hetSharpOuter 2 2) (hetSharpEnv i₀) κ z) 7 ∧
-      (hetSharpSelectOuter 2 2 (by omega) κ C).IsBounded 2 ∧
       (hetMultiHybridSim (In := Unit) (Out := Bool) (NetQ := Unit) (NetR := Unit)
         hetDummy).PolyBounded (Polynomial.C 2 * (1 + (Polynomial.X + 1)) + 1) ∧
       (pkgMultiHybridSim (In := Unit) (Out := Bool) (NetQ := Unit) (NetR := Unit) hetPkg2 hetPkg2
@@ -99,8 +98,7 @@ private theorem hetSharp2_budgets_test (C : Finset (Fin 2)) (i₀ j₀ : Fin 2) 
   have hSD (j : Fin 2) : (hetDummy j).PolyBounded (pHet2 j) := fun κ' C' =>
     (by simpa only [Polynomial.eval_one] using dummyAdversary_polyBounded 2 _ _ κ' C' :
       (hetDummy j κ' C').IsBounded 1).mono (one_le_pHet2 j κ')
-  refine ⟨(hetSessionRouter_isBounded hReal).mono (by simp), ?_, ?_, ?_, ?_,
-    hetSharpSelectOuter_isBounded 2 2 (by omega) κ C, ?_, ?_, ?_⟩
+  refine ⟨(hetSessionRouter_isBounded hReal).mono (by simp), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have hb := composeHetFamily_isBounded (hetSharpOuter_isBounded 2 2 κ C) hReal
     rw [Fin.sum_univ_two] at hb
     exact hb.mono (by dsimp only [hetComposeBound]; norm_num)
@@ -374,10 +372,15 @@ private theorem hetSharp3_sharpness_test (S : HetSharpAdv 3) (pD g : Polynomial 
     rw [wSharp3_or_eval]; norm_num
   refine ⟨by rw [advantage_composeHetFamily_hetSharp_eq wSharp3 10 (by omega) hwSharp3 {1} h0 S κ z,
     wSharp3_or_eval], ?_, ?_,
-    not_indistinguishableWithin_hetSharp_of_lt wSharp3 10 (by omega) hwSharp3 {1} h0 S κ 1
-      (hetSharpEnv_withinCalls 0 {1} [] κ) hlt,
-    not_indistinguishableWithin_hetSharp_of_lt wSharp3 10 (by omega) hwSharp3 {1} h0 S κ ()
-      (z := []) rfl hlt,
+    Game.IndistinguishableWithin.not_of_lt κ 1 ⟨{1}, hetSharpEnv 0, []⟩
+      (hetSharpEnv_withinCalls 0 {1} [] κ) (by
+        dsimp only [ucDummyGame]
+        exact hlt.trans_eq (advantage_composeHetFamily_hetSharp_eq wSharp3 10 (by omega)
+          hwSharp3 {1} h0 S κ []).symm),
+    Game.IndistinguishableWithin.not_of_lt κ () ⟨{1}, hetSharpEnv 0, []⟩ rfl (by
+        dsimp only [ucDummyGame]
+        exact hlt.trans_eq (advantage_composeHetFamily_hetSharp_eq wSharp3 10 (by omega)
+          hwSharp3 {1} h0 S κ []).symm),
     not_emulatesDummyWithin_hetSharp_of_lt wSharp3 10 (by omega) hwSharp3 {1} h0 κ hlt,
     not_emulatesWithin_hetSharp_of_lt wSharp3 10 (by omega) hwSharp3 {1} h0 κ hlt⟩
   · have hb := bonferroni_le_advantage_hetSharp wSharp3 10 (by omega) hwSharp3 {1} h0 S κ z
@@ -418,8 +421,11 @@ private theorem hetSharpSelect3_checks (S : HetSharpAdv 3) (pD : Polynomial ℕ)
   exact
     ⟨by rw [advantage_composeHetFamily_hetSharpSelect_eq (by omega) wSharp3 10 (by omega) hwSharp3
         ∅ h0 S κ z, hsum],
-    not_indistinguishableWithin_hetSharpSelect_of_lt (by omega) wSharp3 10 (by omega)
-      hwSharp3 ∅ h0 S κ 1 (hetSharpEnv_withinCalls 0 ∅ [] κ) hlt,
+    Game.IndistinguishableWithin.not_of_lt κ 1 ⟨∅, hetSharpEnv 0, []⟩
+      (hetSharpEnv_withinCalls 0 ∅ [] κ) (by
+        dsimp only [ucDummyGame]
+        exact hlt.trans_eq (advantage_composeHetFamily_hetSharpSelect_eq (by omega) wSharp3 10
+          (by omega) hwSharp3 ∅ h0 S κ []).symm),
     not_emulatesDummyWithin_hetSharpSelect_of_lt (by omega) wSharp3 10 (by omega)
       hwSharp3 ∅ h0 κ hlt⟩
 
