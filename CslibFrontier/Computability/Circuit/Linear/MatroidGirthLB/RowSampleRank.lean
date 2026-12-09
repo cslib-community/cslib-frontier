@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -130,9 +131,7 @@ private def rowDotLin {m n : ℕ} {F : Type*} [Field F]
   toFun v := ∑ j : {j // j ∈ X₀}, M r j.val * v j
   map_add' u v := by simp [mul_add, Finset.sum_add_distrib]
   map_smul' c v := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    ring
+    sum_ring [Pi.smul_apply, RingHom.id_apply]
 
 private lemma ker_submatrix_cons {m n t : ℕ} {F : Type*} [Field F]
     (M : Matrix (Fin m) (Fin n) F) (X₀ : Finset (Fin n))
@@ -307,8 +306,7 @@ private lemma binomCDF_succ_succ (p : ℝ) (t k : ℕ) :
     ring
   have hA : ∑ i ∈ Finset.range (k + 1), (Nat.choose t i : ℝ) * p ^ (i + 1) * (1 - p) ^ (t - i) =
       p * ∑ i ∈ Finset.range (k + 1), (Nat.choose t i : ℝ) * p ^ i * (1 - p) ^ (t - i) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by rw [pow_succ']; ring
+    sum_ring [pow_succ']
   have hB :
       ∑ i ∈ Finset.range (k + 1), (Nat.choose t (i + 1) : ℝ) * p ^ (i + 1) * (1 - p) ^ (t - i) =
       (1 - p) * ∑ i ∈ Finset.range (k + 1),
@@ -402,8 +400,7 @@ private lemma sum_sq_sub_mean_binomTerm (p : ℝ) (t : ℕ) :
       (∑ r ∈ Finset.range (t + 1), (r : ℝ) * ((r : ℝ) - 1) * binomTerm p t r) +
       (1 - 2 * (t : ℝ) * p) * (∑ r ∈ Finset.range (t + 1), (r : ℝ) * binomTerm p t r) +
       ((t : ℝ) * p) ^ 2 * (∑ r ∈ Finset.range (t + 1), binomTerm p t r) := by
-    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun r _ => by ring
+    sum_ring [sub_sq, add_mul, sub_mul, mul_sub, mul_one, sq]
   rw [hsplit, sum_r_mul_r_sub_one_binomTerm, sum_r_mul_binomTerm, sum_binomTerm]
   ring
 

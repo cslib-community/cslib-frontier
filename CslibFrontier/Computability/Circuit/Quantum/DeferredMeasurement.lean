@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.ChannelCode
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Exact deferred measurement principle over `PhaseGateCode`
@@ -673,14 +673,7 @@ private theorem traceAnc_conj_sysUnitary {w m : ℕ} {g : PhaseGateCode} (hg : g
       · intro h; exact absurd (Finset.mem_univ _) h
     · intro a₂ _ ha₂; simp [Ne.symm ha₂]
     · intro h; exact absurd (Finset.mem_univ _) h
-  simp_rw [hinner]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y₂ _ => ?_
-  rw [← Finset.sum_mul]
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun y₁ _ => ?_
-  rw [← Finset.mul_sum]
+  sum_ring [hinner]
 
 private theorem traceAnc_conj_ancUnitary {w m : ℕ} {g : PhaseGateCode}
     (hge : ∀ q ∈ g.qubits, w ≤ q)
@@ -814,9 +807,7 @@ private theorem traceAnc_conj_ancUnitary {w m : ℕ} {g : PhaseGateCode}
     rw [Finset.sum_eq_single x₂]
     · refine Finset.sum_congr rfl fun a₂ _ => ?_
       rw [Finset.sum_eq_single x₁]
-      · rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun a₁ _ => ?_
-        rw [hindep x₂ x₁ anc a₂]; ring
+      · sum_ring [hindep x₂ x₁ anc a₂]
       · intro y₁ _ hy₁
         have h0 : ∑ a₁ : Fin m → Bool,
             phaseMat (w + m) [g] (combine x₁ anc) (combine y₁ a₁) *

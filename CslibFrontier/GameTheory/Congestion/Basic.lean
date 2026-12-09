@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Strategic.Potential
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Fintype.EquivFin
@@ -105,10 +106,8 @@ theorem rosenthalPotential_def [Fintype E] (s : ∀ i, S i) :
 counts each resource `e` with multiplicity `load s e`. -/
 theorem sum_sum_resources_eq_sum_load_mul [Fintype E] (s : ∀ i, S i) (f : E → ℝ) :
     ∑ i, ∑ e ∈ C.resources i (s i), f e = ∑ e, (C.load s e : ℝ) * f e := by
-  simp only [load, ← Finset.sum_boole,
-    Finset.sum_mul, ite_mul, one_mul, zero_mul]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun i _ => by rw [Finset.sum_ite_mem, Finset.univ_inter]
+  sum_ring [load, ← Finset.sum_boole, ite_mul, one_mul, zero_mul, Finset.sum_ite_mem,
+    Finset.univ_inter]
 
 /-- The social cost of a congestion game is `∑ e, load s e * latency e (load s e)`. -/
 theorem socialCost_toCostGame [Fintype E] (s : ∀ i, S i) :

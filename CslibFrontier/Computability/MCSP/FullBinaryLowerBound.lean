@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.MCSP.Restrictions
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.Circuit.Boolean.MajorityNonlinear
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -87,10 +88,8 @@ private theorem expect_signVal_eq {n : ℕ} (f : BitString n → Bool) :
         ∑ x : BitString n, ((1 : ℝ) - 2 * (if f x then (1 : ℝ) else 0)) := by
       refine sum_congr rfl fun x _ => ?_
       cases f x <;> norm_num [signVal]
-    rw [hsplit, sum_sub_distrib, sum_const, hcard, nsmul_eq_mul, mul_one, ← mul_sum,
-      hf, Finset.card_filter]
-    push_cast
-    ring
+    sum_ring [hsplit, BitString.card, hf, Finset.card_filter, Nat.cast_sum, Nat.cast_ite,
+      Nat.cast_one, Nat.cast_zero, Nat.cast_pow, Nat.cast_ofNat]
   rw [Finset.expect_eq_sum_div_card, hcard, Nat.cast_pow, Nat.cast_ofNat, hsum]
 
 /-- A nonempty sparse Boolean function on `n` bits with at most `2 ^ B` accepted inputs requires at

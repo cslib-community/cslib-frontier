@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Scan
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Remainder
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.HittingTime
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Canonical cycle labels as bit strings
@@ -275,8 +276,7 @@ theorem synthesis_shortLength (s : Set (BooleanFunction a)) (f : BitString n →
   have hl := synthesis_firstIndex (w := w) (s ∪ Set.range fun j x => back x j) back
     (fun j => Or.inr ⟨j, rfl⟩) fun b => Or.inl (hc b)
   refine (hback.trans hl).mono Set.Subset.rfl Set.Subset.rfl ?_
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  exact le_of_eq (by ring)
+  exact le_of_eq (by sum_ring [Fintype.card_fin, Nat.cast_id])
 
 /-- **Short-cycle labels.** Once the first `K + 1` states of an orbit are available, its short
 label costs one minimum scan, two first-position scans, their equality tests and one modular
@@ -313,7 +313,6 @@ theorem synthesis_shortLabel (s : Set (BooleanFunction a)) (f : BitString n → 
       (fun _ h => Or.inl (Or.inr (Or.inr (Or.inl h)))) fun _ h => Or.inr h)
   refine ((hm.comp (hl.union (hhit.trans ht))).trans (hphase.trans hout)).mono
     Set.Subset.rfl Set.Subset.rfl ?_
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  exact Nat.le_of_eq (by ring)
+  exact Nat.le_of_eq (by sum_ring [Fintype.card_fin, Nat.cast_id])
 
 end Cslib.Circuits.Boolean.Iteration

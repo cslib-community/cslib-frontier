@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Product-sampling characterization of noise stability
@@ -79,11 +80,9 @@ theorem expect_mul_comp_eq_noiseStability {α : Type*} [Fintype α] [Nonempty α
         simp only [sum_fourierCoeff_mul_chi]
     _ = ∑ S, ∑ T, fourierCoeff F S * fourierCoeff F T *
           𝔼 π : ι → α, chi ℝ S (fun i => u (π i)) * chi ℝ T (fun i => v (π i)) := by
-        simp only [sum_mul_sum, expect_sum_comm, mul_expect]
-        exact sum_congr rfl fun S _ => sum_congr rfl fun T _ =>
-          expect_congr rfl fun π _ => by ring
+        sum_ring [Fintype.expect_eq_sum_div_card]
     _ = noiseStability ρ F := by
-        simp only [hchi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true, noiseStability_eq_sum]
-        exact sum_congr rfl fun S _ => by ring
+        sum_ring [hchi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
+          noiseStability_eq_sum, sq]
 
 end Cslib.BitString

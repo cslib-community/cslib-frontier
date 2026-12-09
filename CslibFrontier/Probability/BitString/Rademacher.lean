@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Probability.KWiseIndependent.TugOfWar
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Probability.Moments.Basic
@@ -107,12 +108,8 @@ theorem expect_norm_sum_signVal_smul_sq {E : Type*} [NormedAddCommGroup E] [Inne
         expect_bool_signVal hij
   have hexp (x : ι → Bool) : ‖∑ i, signVal (x i) • v i‖ ^ 2 =
       ∑ i, ∑ j, signVal (x i) * signVal (x j) * inner ℝ (v i) (v j) := by
-    rw [← real_inner_self_eq_norm_sq, sum_inner]
-    refine sum_congr rfl fun i _ => ?_
-    rw [inner_sum]
-    refine sum_congr rfl fun j _ => ?_
-    rw [real_inner_smul_left, real_inner_smul_right]
-    ring
+    sum_ring [← real_inner_self_eq_norm_sq, sum_inner, inner_sum, real_inner_smul_left,
+      real_inner_smul_right]
   simp only [hexp]
   rw [expect_sum_comm]
   refine sum_congr rfl fun i _ => ?_

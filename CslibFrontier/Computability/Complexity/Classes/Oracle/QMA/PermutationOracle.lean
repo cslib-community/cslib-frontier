@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # In-Place Permutation Oracles, Forward-Only Queries, and Distributional Permutation Oracles
@@ -584,13 +585,8 @@ theorem expectedAcceptProb_decohereWitness (V : UniformUnitaryOracleVerifierFami
         ‖ψ.ofLp (y ∘ Fin.cast (V.witnessLength_decohereWitness x.length))‖ ^ 2 *
           V.expectedAcceptProb D x (ket y) := by
   unfold expectedAcceptProb
-  dsimp only
   rw [V.maxQueryArity_decohereWitness x.length]
-  simp_rw [V.acceptProb_decohereWitness]
-  rw [Finset.sum_comm, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [← Finset.mul_sum]
-  ring
+  sum_ring [V.acceptProb_decohereWitness]
 
 end UniformUnitaryOracleVerifierFamily
 

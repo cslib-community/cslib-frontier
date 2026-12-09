@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Euclidean operator-norm bounds for Kronecker products
@@ -61,9 +62,7 @@ theorem l2_opNorm_kronecker_le {𝕜 X₁ Y₁ X₂ Y₂ : Type*} [RCLike 𝕜]
           LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v).ofLp (x₁, x₂) =
         (A *ᵥ fun y₁ => w y₁ x₂) x₁ := by
       change ((A ⊗ₖ B) *ᵥ v.ofLp) (x₁, x₂) = (A *ᵥ fun y₁ => w y₁ x₂) x₁
-      simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kroneckerMap_apply,
-        w, mul_sum]
-      exact sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => by ring
+      sum_ring [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kroneckerMap_apply, w]
     simpa only [hcoord] using sum_norm_mulVec_sq_le_l2_opNorm A fun y₁ => w y₁ x₂
   refine (sq_le_sq₀ (norm_nonneg _) (by positivity)).mp ?_
   calc _ ≤ ‖A‖ ^ 2 * ∑ x₂ : X₂, ∑ y₁ : Y₁, ‖w y₁ x₂‖ ^ 2 := hstepA

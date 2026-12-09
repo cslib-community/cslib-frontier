@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
@@ -113,10 +114,7 @@ every resource `e` and flow `x` ([RoughgardenTardos2002], Section 4). -/
 weights each resource `e` by the flow `edgeFlow w e`. -/
 theorem sum_mul_sum_resources [Fintype E] (w : P → ℝ) (h : E → ℝ) :
     ∑ p, w p * ∑ e ∈ G.resources p, h e = ∑ e, G.edgeFlow w e * h e := by
-  simp only [edgeFlow, Finset.mul_sum, Finset.sum_mul, Finset.sum_filter, ite_mul, zero_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun p _ => ?_
-  rw [Finset.sum_ite_mem, Finset.univ_inter]
+  sum_ring [edgeFlow, Finset.sum_filter, ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter]
 
 /-- The cost of a flow is the sum over resources of flow times latency. -/
 theorem cost_eq_sum_edgeFlow [Fintype E] (f : P → ℝ) :

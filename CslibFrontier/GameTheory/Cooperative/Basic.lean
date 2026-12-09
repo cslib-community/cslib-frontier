@@ -13,13 +13,13 @@ public import Mathlib.Analysis.Normed.Field.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Cooperative transferable-utility games, cost sharing, and facility location
@@ -392,21 +392,12 @@ theorem isBalancedWeights_univ {A : Type*} [Fintype A] [DecidableEq A] :
 theorem IsBalancedWeights.sum_mul_sum_eq {A : Type*} [Fintype A] [DecidableEq A]
     {w : Finset A → ℝ} (hw : IsBalancedWeights w) (α : A → ℝ) :
     ∑ S : Finset A, w S * (∑ j ∈ S, α j) = ∑ j : A, α j := by
-  calc
-    ∑ S : Finset A, w S * (∑ j ∈ S, α j)
-      = ∑ S : Finset A, ∑ j : A, if j ∈ S then w S * α j else 0 := by
-        refine Finset.sum_congr rfl fun S _ => ?_
-        rw [Finset.mul_sum, ← Finset.sum_filter]
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext j
-        simp
-    _ = ∑ j : A, ∑ S : Finset A, if j ∈ S then w S * α j else 0 := Finset.sum_comm
-    _ = ∑ j : A, (∑ S with j ∈ S, w S) * α j := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [Finset.sum_mul, ← Finset.sum_filter]
-    _ = ∑ j : A, α j := by
-        refine Finset.sum_congr rfl fun j _ => ?_
-        rw [hw.2 j, one_mul]
+  have hmem (S : Finset A) : ∑ j ∈ S, α j = ∑ j : A, if j ∈ S then α j else 0 := by
+    rw [Finset.sum_ite_mem, Finset.univ_inter]
+  calc ∑ S : Finset A, w S * (∑ j ∈ S, α j)
+      = ∑ j : A, ∑ S : Finset A, if j ∈ S then w S * α j else 0 := by
+        sum_ring [hmem, mul_ite, mul_zero]
+    _ = ∑ j : A, α j := by simp only [← Finset.sum_filter, ← Finset.sum_mul, hw.2, one_mul]
 
 /-- Weak duality for `γ`-approximate core allocations: if `α` lies in the `γ`-core of `G`, then
 every balanced weight collection `w` satisfies `γ * G.cost univ ≤ ∑ S, w S * G.cost S`. -/

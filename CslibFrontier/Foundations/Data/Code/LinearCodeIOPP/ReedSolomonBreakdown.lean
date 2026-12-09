@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
@@ -241,13 +242,8 @@ theorem rs_quadratic_badSet_at_halfDist
         rw [Polynomial.eval_eq_sum_range' (by omega : P.natDegree < 5),
           ← Fin.sum_univ_eq_sum_range]
       calc ∑ i : Fin N, z i * w i * P.eval (α i)
-          = ∑ i : Fin N, ∑ m : Fin 5, P.coeff (m : ℕ) * (z i * w i * (α i) ^ (m : ℕ)) := by
-            refine Finset.sum_congr rfl (fun i _ => ?_)
-            rw [hP_exp (α i), Finset.mul_sum]
-            refine Finset.sum_congr rfl (fun m _ => by ring)
-        _ = ∑ m : Fin 5, P.coeff (m : ℕ) * ∑ i : Fin N, z i * w i * (α i) ^ (m : ℕ) := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl (fun m _ => by rw [Finset.mul_sum])
+          = ∑ m : Fin 5, P.coeff (m : ℕ) * ∑ i : Fin N, z i * w i * (α i) ^ (m : ℕ) := by
+            sum_ring [hP_exp]
         _ = ∑ m : Fin 5, P.coeff (m : ℕ) * (if (⟨4, by omega⟩ : Fin 5) = m then 1 else 0) := by
             refine Finset.sum_congr rfl (fun m _ => ?_)
             rw [hz_syn m]
@@ -359,10 +355,7 @@ theorem rs_quadratic_badSet_at_halfDist
           (∑ i : Fin N, u₀ i * w i * (α i) ^ (m : ℕ)) +
           (qform (a, b) : ZMod p) * (∑ i : Fin N, u₁ i * w i * (α i) ^ (m : ℕ)) -
           (∑ i : Fin N, z i * w i * (α i) ^ (m : ℕ)) := by
-        simp only [c, sub_mul, add_mul, Finset.sum_sub_distrib, Finset.sum_add_distrib,
-          Finset.mul_sum]
-        congr 1; congr 1
-        refine Finset.sum_congr rfl (fun i _ => by ring)
+        sum_ring [c, sub_mul, add_mul]
       rw [hlin, hu₀ m, hu₁ m, hz_moment m]
       fin_cases m
       · simp [hsum0]

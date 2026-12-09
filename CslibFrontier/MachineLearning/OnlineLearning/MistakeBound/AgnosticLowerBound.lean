@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -159,9 +160,7 @@ private theorem expect_expectedMistakes_ofFn_uniform (A : RandomizedLearner α) 
           Nat.ne_of_lt hit (congrArg Fin.val h)
         simp only [List.getElem_take, List.getElem_ofFn, Function.update_of_ne hne]
     simp_rw [htake, Function.update_self, expect_pmf_bool_not, Fintype.expect_const]
-  simp_rw [hterm]
-  rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  ring
+  sum_ring [hterm, Fintype.card_fin]
 
 end UniformExpectation
 
@@ -405,8 +404,7 @@ theorem exists_realizable_expectedMistakes_ge_of_hasMistakeTree {C : ConceptClas
   have hcount0 : ((blockSeq T 1 σ).countP fun p => decide (c p.1 ≠ p.2)) = 0 := by
     have h2 := two_mul_countP_blockSeq T 1 σ hc_agree
     have hsum1 : ∑ j : Fin d, |∑ r : Fin 1, signVal (σ j r)| = (d : ℝ) := by
-      simp only [Fin.sum_univ_one, abs_signVal, sum_const, card_univ, Fintype.card_fin,
-        nsmul_eq_mul, mul_one]
+      sum_ring [Fin.sum_univ_one, abs_signVal, Fintype.card_fin]
     rw [Nat.cast_one, mul_one, hsum1, sub_self] at h2
     have hzero : (((blockSeq T 1 σ).countP fun p => decide (c p.1 ≠ p.2) : ℕ) : ℝ) = 0 := by
       linarith

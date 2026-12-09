@@ -16,6 +16,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -430,9 +431,8 @@ private theorem pSubspacePoly_coset_step [Algebra (ZMod p) F] {s : ℕ}
         Polynomial.C_comp, map_add, sub_add_eq_sub_sub]
     rw [h1, hL', pLinearized_comp_X_sub_C]
     congr 2
-    simp only [β, hL', Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X, zmod_smul_eq, mul_pow, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by rw [zmod_cast_pow_prime_pow]; ring
+    sum_ring [β, hL', Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
+      Polynomial.eval_pow, Polynomial.eval_X, zmod_smul_eq, mul_pow, zmod_cast_pow_prime_pow]
   simp_rw [hterm]
   have hcomp := congrArg (fun P : F[X] => P.comp (pSubspacePoly W'fin)) (prod_zmod_X_sub_smul β hβ)
   simpa only [Polynomial.prod_comp, Polynomial.sub_comp, Polynomial.pow_comp, Polynomial.mul_comp,
@@ -558,10 +558,7 @@ private theorem moore_rows_linearIndependent {K : Type*} [Field K] [CharP K p] [
       refine Finset.sum_eq_zero fun i _ => ?_
       have hbi := congrFun hb i
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at hbi
-      have : ∑ t : Fin s, b t * (c i • w i ^ p ^ t.val) =
-          ZMod.castHom (dvd_refl p) K (c i) * ∑ t : Fin s, b t * w i ^ p ^ t.val := by
-        rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun _ _ => by rw [zmod_smul_eq]; ring
-      rw [this, hbi, mul_zero]
+      simp only [zmod_smul_eq, mul_left_comm (b _), ← Finset.mul_sum, hbi, mul_zero]
     have hinj : Function.Injective (fun c : Fin s → ZMod p => ∑ i, c i • w i) := fun c₁ c₂ h => by
       have h0 : ∑ i, (c₁ i - c₂ i) • w i = 0 := by
         simp_rw [sub_smul, Finset.sum_sub_distrib, h, sub_self]
@@ -616,10 +613,7 @@ theorem exists_moore_linear_comb {K : Type*} [Field K] [CharP K p] [Algebra (ZMo
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply, v] at ht
     have hsub : s - (s - t.val) = t.val := by have := t.isLt; omega
     rw [hsub] at ht
-    calc ∑ i : Fin s, lam i * (b t * (w i) ^ (p ^ t.val))
-        = b t * ∑ i : Fin s, lam i * (w i) ^ (p ^ t.val) := by
-            rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring
-      _ = 0 := by rw [ht, mul_zero]
+    simp only [mul_left_comm (lam _), ← Finset.mul_sum, ht, mul_zero]
   let φ : (Fin (s + 1) → K) →ₗ[K] K :=
     { toFun := fun y => ∑ r : Fin (s + 1), a r * y r
       map_add' := fun x y => by simp [mul_add, Finset.sum_add_distrib]
@@ -666,9 +660,7 @@ private theorem phiMap_mul_rel {d : ℕ} (hd : 2 ≤ d) (ω : FQ)
   have hsplit : ω * (∑ j : Fin (d' + 1), algebraMap Fq FQ (n j) * ω ^ j.val) =
       (∑ j : Fin d', algebraMap Fq FQ (n j.castSucc) * ω ^ (j.val + 1)) +
         algebraMap Fq FQ (n (Fin.last d')) * ω ^ (d' + 1) := by
-    rw [Finset.mul_sum, Fin.sum_univ_castSucc]; congr 1
-    · refine Finset.sum_congr rfl fun j _ => by simp [pow_succ']; ring
-    · simp only [Fin.val_last, pow_succ']; ring
+    sum_ring [Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, pow_succ', mul_add]
   have hlast : n ⟨d' + 1 - 1, by omega⟩ = n (Fin.last d') := rfl
   rw [hlast]; linear_combination hsplit + hA
 
@@ -946,8 +938,7 @@ private theorem card_image_phiMap_ge_of_not_mem_range [Fintype Fq] [DecidableEq 
               rw [ite_eq_right hy]; rw [ite_eq_right hy'] at hfb
               exact le_trans (by convert hfb using 2; ext; simp) (by omega)
       _ = (S.image (phiMap ω)).card + Zbad.card * (Fintype.card Fq - 2) := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one,
-            Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul]
+          sum_ring [Finset.sum_add_distrib, Finset.sum_ite]
   have hpow_ge : 1 ≤ Fintype.card Fq ^ (d - 2) := Nat.one_le_pow _ _ Fintype.card_pos
   have hpow_eq : Fintype.card Fq ^ (d - 2) * Fintype.card Fq = Fintype.card Fq ^ (d - 1) := by
     rw [← pow_succ, show d - 2 + 1 = d - 1 by omega]

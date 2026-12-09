@@ -17,6 +17,7 @@ public import Mathlib.LinearAlgebra.Basis.Defs
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -250,9 +251,7 @@ private theorem subfieldRS_agree_on_trace_ker (hd : 2 ≤ d) (hmd : d + 1 ≤ m)
         ∑ i : Fin d, lam i * ∑ r : Fin (d + 1),
           algebraMap Fq FQ ((c i) ^ (p ^ (m - 1 - r.val))) *
             (algebraMap Fq FQ x) ^ (p ^ (m - 1 - r.val)) := by
-      simp_rw [hlam, Finset.sum_mul]; rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => by
-        rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun r _ => by ring
+      sum_ring [hlam]
     rw [htop, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [← mul_add]; congr 1
@@ -304,10 +303,8 @@ private theorem subfieldRS_gamma_orth (hd : 2 ≤ d) (ω : FQ) (a : Fin (d + 1) 
       have h0 : (Fin.cast (Nat.sub_add_cancel (by omega)) (0 : Fin (d - 1 + 1))).castSucc = 0 :=
         Fin.ext (by simp)
       rw [h0, ha0, map_one]; simp only [Fin.val_cast, Fin.val_zero, pow_zero, mul_one]; congr 1
-    · rw [Fin.sum_univ_succ]; simp only [Fin.val_zero, show ¬(1 ≤ 0) by omega, ite_false,
-        mul_zero, zero_add, Fin.val_succ, Nat.le_add_left, ite_true, Nat.add_sub_cancel,
-        Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => by ring
+    · sum_ring [Fin.sum_univ_succ, Fin.val_zero, show ¬(1 ≤ 0) by omega, ite_false,
+        Fin.val_succ, Nat.le_add_left, ite_true, Nat.add_sub_cancel]
   rw [hsplit, show zW = phiMap ω (fun j : Fin d => a j.succ) from rfl, phiMap,
     div_mul_cancel₀ _ hden]
   have hsucc : ∀ j : Fin (d - 1),

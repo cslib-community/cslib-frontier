@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
@@ -726,13 +727,8 @@ theorem gw_lagrange_extract {F : Type*} [Field F] [DecidableEq F]
             simp only [Gpoly, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
               poly_eval_map_hom (MvPolynomial.C (σ := Fin ℓ))]
           rw [hG_exp, symWord] at hG_eq
-          have hsub := sub_eq_zero.mpr hG_eq
-          rw [← Finset.sum_sub_distrib] at hsub
-          rw [← hsub]
-          apply Finset.sum_congr rfl
-          intro b _
-          rw [MvPolynomial.smul_eq_C_mul, map_sub]
-          ring
+          rw [← sub_eq_zero.mpr hG_eq]
+          sum_ring [MvPolynomial.smul_eq_C_mul, map_sub, sub_mul]
         intro b
         exact sub_eq_zero.mp ((Fintype.linearIndependent_iff.mp Φ.lindep) _ hlin0 b)
       intro b

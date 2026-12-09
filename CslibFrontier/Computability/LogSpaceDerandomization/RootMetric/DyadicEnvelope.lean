@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Floors
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -90,10 +91,7 @@ theorem rowNormPow_dyadicEnvelope_le (hs : s ≠ 0) (hNu : 0 ≤ N * u) {m : ℕ
   · simpa only [rowNormPow, abs_abs] using he i (mem_range.1 hi)
   · refine pow_le_pow_left₀ (sum_nonneg fun _ _ => by positivity) ?_ s
     calc _ = ε * ∑ i ∈ range m, (3 / 4 : ℝ) ^ dyadicSlack m i := by
-          rw [mul_sum]
-          refine sum_congr rfl fun i _ => ?_
-          rw [show (3 / 4 : ℝ) = 2⁻¹ * (3 / 2) by norm_num, mul_pow, inv_pow]
-          ring
+          sum_ring [show (3 / 4 : ℝ) = 2⁻¹ * (3 / 2) by norm_num, mul_pow, inv_pow]
       _ ≤ 3 * ε := by nlinarith [sum_pow_dyadicSlack_le m]
 
 end Cslib

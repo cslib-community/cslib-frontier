@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Piecewise
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
 
@@ -78,8 +79,7 @@ theorem fourierCoeff_piecewise (f : (ι → Bool) → ℝ) (J : Finset ι) (z : 
       ∑ U with U ∩ J = S, fourierCoeff f U * chi ℝ (U \ J) z := by
   have h (x : ι → Bool) : f (J.piecewise x z) =
       ∑ U, (fourierCoeff f U * chi ℝ (U \ J) z) * chi ℝ (U ∩ J) x := by
-    rw [← sum_fourierCoeff_mul_chi f (J.piecewise x z)]
-    exact sum_congr rfl fun U _ => by rw [chi_piecewise]; ring
+    sum_ring [← sum_fourierCoeff_mul_chi f (J.piecewise x z), chi_piecewise]
   simp only [fourierCoeff, h, sum_mul, mul_assoc, expect_sum_comm, sum_filter, ← mul_expect,
     expect_chi_mul_chi]
   exact sum_congr rfl fun _ _ => by split_ifs <;> simp
@@ -92,8 +92,7 @@ theorem expect_fourierCoeff_piecewise_sq (f : (ι → Bool) → ℝ) (J S : Fins
   have key (U V : Finset ι) :
       𝔼 z, fourierCoeff f U * chi ℝ (U \ J) z * (fourierCoeff f V * chi ℝ (V \ J) z) =
         fourierCoeff f U * fourierCoeff f V * if U \ J = V \ J then 1 else 0 := by
-    rw [← expect_chi_mul_chi, mul_expect]
-    exact expect_congr rfl fun z _ => by ring
+    sum_ring [← expect_chi_mul_chi, Fintype.expect_eq_sum_div_card]
   simp only [fourierCoeff_piecewise, sq, sum_mul_sum, expect_sum_comm, key]
   refine sum_congr rfl fun U hU => ?_
   rw [sum_eq_single_of_mem U hU fun V hV hVU => ?_]
@@ -113,14 +112,11 @@ theorem expect_sum_fourierCoeff_piecewise_sq (f : (ι → Bool) → ℝ) (J : Fi
   rw [expect_sum_comm]
   simp only [expect_fourierCoeff_piecewise_sq]
   calc ∑ S with m ≤ #S, ∑ U with U ∩ J = S, fourierCoeff f U ^ 2
-      = ∑ S with m ≤ #S, ∑ U, if U ∩ J = S then fourierCoeff f U ^ 2 else 0 := by
-        simp only [sum_filter]
-    _ = ∑ U, ∑ S with m ≤ #S, if U ∩ J = S then fourierCoeff f U ^ 2 else 0 := sum_comm
+      = ∑ U, ∑ S with m ≤ #S, if U ∩ J = S then fourierCoeff f U ^ 2 else 0 := by
+        simp_rw [sum_filter (p := (· ∩ J = _))]
+        sum_ring
     _ = ∑ U with m ≤ #(U ∩ J), fourierCoeff f U ^ 2 := by
-        rw [sum_filter]
-        refine sum_congr rfl fun U _ => ?_
-        rw [sum_ite_eq]
-        simp
+        simp only [sum_filter, sum_ite_eq, mem_filter, mem_univ, true_and]
 
 /-! ### Averaging out the coordinates outside a set -/
 

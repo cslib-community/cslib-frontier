@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Degeneration
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The primal packing
@@ -135,11 +136,7 @@ private theorem sum_primalBeta_mul_C (b c t s : ℕ) (x j y : ℕ) (γ : ℕ →
           (if P y' then γ ν (x + y') else 0)) +
         Polynomial.X * C (∑ ν ∈ range n, ∑ y' ∈ range m, primalBeta₁ b c t s ν y' j y *
           (if P y' then γ ν (x + y') else 0)) := by
-  simp only [primalBeta, map_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun ν _ => Finset.sum_congr rfl fun y' _ => ?_
-  split_ifs
-  · simp only [map_mul]; ring
-  · simp
+  sum_ring [mul_ite, mul_zero, ← Finset.sum_filter, primalBeta, map_sum, map_mul, add_mul]
 
 /-- Collapse the `primalBeta₀` double sum to the difference between the `(j, y)` term and the
 shifted `(j - 1, y + t)` term. -/

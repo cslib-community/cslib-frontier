@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
@@ -284,9 +285,7 @@ private noncomputable def polyOfCoeff {F : Type*} [Field F] (K : ℕ) :
   map_add' a b := by
     simp only [Pi.add_apply, map_add, add_mul, Finset.sum_add_distrib]
   map_smul' c a := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, map_mul, Polynomial.smul_eq_C_mul,
-      Finset.mul_sum]
-    refine Finset.sum_congr rfl fun t _ => by ring
+    sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, map_mul, Polynomial.smul_eq_C_mul]
 
 private lemma polyOfCoeff_coeff {F : Type*} [Field F] {K : ℕ} (a : Fin K → F) (m : ℕ) :
     (polyOfCoeff K a).coeff m = if h : m < K then a ⟨m, h⟩ else 0 := by

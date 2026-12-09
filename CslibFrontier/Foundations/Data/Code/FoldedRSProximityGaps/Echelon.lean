@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.Coprime.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.SMul
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -448,14 +449,10 @@ theorem sum_strictMono_lt_le {d k : ℕ} (e : Fin d → ℕ) (he : StrictMono e)
     (∑ u : Fin d, e u) ≤ d * (k - d) + d.choose 2 := by
   have h1 : (∑ u : Fin d, e u) + d * d ≤ d * k + d.choose 2 := by
     calc (∑ u : Fin d, e u) + d * d
-        = ∑ u : Fin d, (e u + d) := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-            smul_eq_mul]
+        = ∑ u : Fin d, (e u + d) := by sum_ring [Fintype.card_fin]
       _ ≤ ∑ u : Fin d, (k + (u : ℕ)) :=
           Finset.sum_le_sum fun u _ => strictMono_le_sub_add e he hlt u
-      _ = d * k + d.choose 2 := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-            smul_eq_mul, sum_fin_val_eq_choose_two]
+      _ = d * k + d.choose 2 := by sum_ring [Fintype.card_fin, sum_fin_val_eq_choose_two]
   have h2 : d * (k - d) + d * d = d * k := by rw [← mul_add, Nat.sub_add_cancel hdk]
   omega
 

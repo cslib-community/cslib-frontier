@@ -18,6 +18,7 @@ public import Mathlib.LinearAlgebra.Trace
 public import Mathlib.RepresentationTheory.Character
 public import Mathlib.RepresentationTheory.Intertwining
 public import Mathlib.RepresentationTheory.Irreducible
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Data.Fintype.BigOperators
@@ -227,10 +228,7 @@ theorem coeff_mul_centralIdempotent {k G V : Type*} [Field k] [Group G] [Fintype
         ρ.character (x⁻¹ * g)⁻¹) =
       (Module.finrank k V : k) * (Fintype.card G : k)⁻¹ *
         ∑ x : G, a.coeff x * ρ.character (g⁻¹ * x) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    simp only [mul_inv_rev, inv_inv]
-    ring
+    sum_ring [mul_inv_rev, inv_inv]
   rw [hsum_coeff]
   congr 1
   have ha : a = ∑ x : G, MonoidAlgebra.single x (a.coeff x) := by
@@ -582,10 +580,7 @@ theorem sum_char_inv_mul_char_eq_zero_of_finrank {k G V W : Type*} [Field k] [Gr
         ((Module.finrank k W : k) * (Fintype.card G : k)⁻¹ * σ.character (x⁻¹ * z)⁻¹) =
       ((Module.finrank k V : k) * (Module.finrank k W : k) * (Fintype.card G : k)⁻¹) *
         ((Fintype.card G : k)⁻¹ * ∑ x : G, ρ.character x⁻¹ * σ.character (z⁻¹ * x)) := by
-    rw [Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    simp only [mul_inv_rev, inv_inv]
-    ring
+    sum_ring [mul_inv_rev, inv_inv]
   rw [hfactor] at hmul
   have hcard : (Fintype.card G : k) ≠ 0 := by
     rw [Fintype.card_eq_nat_card]
@@ -616,10 +611,7 @@ theorem sum_char_inv_mul_char_self_of_finrank {k G V : Type*} [Field k] [Group G
       ((Module.finrank k V : k) * (Fintype.card G : k)⁻¹) *
         ((Module.finrank k V : k) * (Fintype.card G : k)⁻¹ *
           ∑ x : G, ρ.character x⁻¹ * ρ.character (z⁻¹ * x)) := by
-    rw [Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    simp only [mul_inv_rev, inv_inv]
-    ring
+    sum_ring [mul_inv_rev, inv_inv]
   rw [hfactor] at hmul
   have hcard : (Fintype.card G : k) ≠ 0 := by
     rw [Fintype.card_eq_nat_card]

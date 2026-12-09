@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Ring.Aut
 public import Mathlib.GroupTheory.SpecificGroups.Quaternion
 public import Mathlib.GroupTheory.Sylow
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.Lemma
@@ -953,16 +954,10 @@ private lemma dedekind_ringAut_linear_indep {ι L : Type*} [Field L]
         let d' : ι → L := fun r => d r * (σ r y - σ i y)
         have hd'_sum : ∀ x : L, (∑ r ∈ t.erase i, d' r * σ r x) = 0 := by
           intro x
-          have h1 := hd_sum (y * x)
-          have h2 := congrArg (σ i y * ·) (hd_sum x)
-          rw [mul_zero, Finset.mul_sum] at h2
-          have hdiff : (∑ r ∈ t, d' r * σ r x) = 0 := by
-            calc ∑ r ∈ t, d' r * σ r x
-                = ∑ r ∈ t, (d r * σ r (y * x) - σ i y * (d r * σ r x)) :=
-                  Finset.sum_congr rfl fun r _ => by dsimp only [d']; rw [map_mul]; ring
-              _ = (∑ r ∈ t, d r * σ r (y * x)) - ∑ r ∈ t, σ i y * (d r * σ r x) :=
-                  Finset.sum_sub_distrib _ _
-              _ = 0 := by rw [h1, h2, sub_zero]
+          have hdiff : (∑ r ∈ t, d' r * σ r x) =
+              (∑ r ∈ t, d r * σ r (y * x)) - σ i y * ∑ r ∈ t, d r * σ r x := by
+            sum_ring [d', mul_sub, sub_mul, map_mul]
+          rw [hd_sum (y * x), hd_sum x, mul_zero, sub_zero] at hdiff
           rw [← Finset.add_sum_erase _ _ hi] at hdiff
           have hdi0 : d' i * σ i x = 0 := by dsimp only [d']; rw [sub_self, mul_zero, zero_mul]
           rwa [hdi0, zero_add] at hdiff

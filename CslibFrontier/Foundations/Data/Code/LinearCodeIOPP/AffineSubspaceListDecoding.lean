@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ConstrainedMCA
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Card
@@ -419,9 +420,7 @@ theorem affineSubspace_mca_listDecoding
                 have : affineEval 0 (fun j => res (u_pre j)) (a • y) =
                     a • affineEval 0 (fun j => res (u_pre j)) y := by
                   ext i
-                  simp only [affineEval, Pi.zero_apply, zero_add, Pi.smul_apply, smul_eq_mul,
-                    Finset.mul_sum]
-                  refine Finset.sum_congr rfl (fun _ _ => by ring)
+                  sum_ring [affineEval, Pi.zero_apply, zero_add, Pi.smul_apply, smul_eq_mul]
                 rw [this]; exact C'.smul_mem a hy }
           have hW0_ne_top : W₀ ≠ ⊤ := by
             intro htop
@@ -463,9 +462,7 @@ theorem affineSubspace_mca_listDecoding
                 affineEval (res u₀) (fun j => res (u_pre j)) x -
                 affineEval (res u₀) (fun j => res (u_pre j)) xb0 := by
               ext i
-              simp only [affineEval, Pi.zero_apply, zero_add, Pi.sub_apply, sub_mul,
-                Finset.sum_sub_distrib]
-              ring
+              sum_ring [affineEval, Pi.zero_apply, zero_add, Pi.sub_apply, sub_mul]
             change affineEval 0 (fun j => res (u_pre j)) (x - xb0) ∈ C'
             rw [hdiff, hcx'd, hc0'dist]
             exact C'.sub_mem hcx'C hc0'C

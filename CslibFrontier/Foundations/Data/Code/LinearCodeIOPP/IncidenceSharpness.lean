@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
@@ -294,8 +295,7 @@ theorem sharpness_incidenceCode_phaseTransition
         simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
       map_smul' := fun a μ => by
         ext ⟨T, v⟩
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-        refine Finset.sum_congr rfl (fun x _ => by ring) }
+        sum_ring [Pi.smul_apply, RingHom.id_apply] }
   have hΦ_weight : ∀ μ : F → F,
       let K := Finset.univ.filter (fun α : F => μ α ≠ 0)
       hammingDist (Φ μ) 0 =
@@ -343,10 +343,7 @@ theorem sharpness_incidenceCode_phaseTransition
       add_mem' := fun {a b} ha hb j => by
         simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib, ha j, hb j, add_zero]
       smul_mem' := fun c {a} ha j => by
-        simp only [Pi.smul_apply, smul_eq_mul]
-        have hsm : ∑ α : F, (c * a α) * α ^ (j : ℕ) = c * ∑ α : F, a α * α ^ (j : ℕ) := by
-          rw [Finset.mul_sum]; refine Finset.sum_congr rfl (fun α _ => by ring)
-        rw [hsm, ha j, mul_zero] }
+        sum_ring [Pi.smul_apply, mul_assoc, ← Finset.mul_sum, ha j] }
   let C : Submodule F (Ω → F) := RSperp.map Φ
   have hRSperp_supp : ∀ μ ∈ RSperp, μ ≠ 0 →
       r + 2 ≤ (Finset.univ.filter (fun α : F => μ α ≠ 0)).card := by
@@ -374,13 +371,8 @@ theorem sharpness_incidenceCode_phaseTransition
         intro α
         rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hP_deg), ← Fin.sum_univ_eq_sum_range]
       calc ∑ α : F, μ α * P.eval α
-          = ∑ α : F, ∑ j : Fin (r + 1), P.coeff (j : ℕ) * (μ α * α ^ (j : ℕ)) := by
-            refine Finset.sum_congr rfl (fun α _ => ?_)
-            rw [hP_exp α, Finset.mul_sum]
-            refine Finset.sum_congr rfl (fun j _ => by ring)
-        _ = ∑ j : Fin (r + 1), P.coeff (j : ℕ) * ∑ α : F, μ α * α ^ (j : ℕ) := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl (fun j _ => by rw [Finset.mul_sum])
+          = ∑ j : Fin (r + 1), P.coeff (j : ℕ) * ∑ α : F, μ α * α ^ (j : ℕ) := by
+            sum_ring [hP_exp]
         _ = 0 := Finset.sum_eq_zero (fun j _ => by rw [hμ j, mul_zero])
     have hsum_single : ∑ α : F, μ α * P.eval α = μ α₀ * P.eval α₀ := by
       refine Finset.sum_eq_single α₀ (fun α _ hαne => ?_) (fun h => absurd (Finset.mem_univ _) h)
@@ -539,13 +531,7 @@ theorem sharpness_incidenceCode_phaseTransition
       have h1 :
           ∑ α : F, (∑ s : Fin (r + 1), β ^ (s : ℕ) * w_u s α) * α ^ (j : ℕ) = β ^ (j : ℕ) := by
         calc ∑ α : F, (∑ s : Fin (r + 1), β ^ (s : ℕ) * w_u s α) * α ^ (j : ℕ)
-            = ∑ α : F, ∑ s : Fin (r + 1), β ^ (s : ℕ) * (w_u s α * α ^ (j : ℕ)) := by
-              refine Finset.sum_congr rfl (fun α _ => ?_)
-              rw [Finset.sum_mul]
-              refine Finset.sum_congr rfl (fun s _ => by ring)
-          _ = ∑ s : Fin (r + 1), β ^ (s : ℕ) * ∑ α : F, w_u s α * α ^ (j : ℕ) := by
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl (fun s _ => by rw [Finset.mul_sum])
+            = ∑ s : Fin (r + 1), β ^ (s : ℕ) * ∑ α : F, w_u s α * α ^ (j : ℕ) := by sum_ring
           _ = ∑ s : Fin (r + 1), β ^ (s : ℕ) * (if s = j then 1 else 0) :=
               Finset.sum_congr rfl (fun s _ => by rw [hw_orth s j])
           _ = β ^ (j : ℕ) := by
@@ -559,16 +545,7 @@ theorem sharpness_incidenceCode_phaseTransition
     have hdiff_eq : curveEval u β - Φ μ_β = Φ δ_β := by
       have hcurve_eq : curveEval u β = Φ (fun α => ∑ s : Fin (r + 1), β ^ (s : ℕ) * w_u s α) := by
         ext ⟨T, v⟩
-        simp only [curveEval, u, Φ, LinearMap.coe_mk, AddHom.coe_mk]
-        calc ∑ s : Fin (r + 1), β ^ (s : ℕ) * ∑ x : {x : F // x ∈ T.val}, w_u s x.val * v x
-            = ∑ s : Fin (r + 1), ∑ x : {x : F // x ∈ T.val},
-                (β ^ (s : ℕ) * w_u s x.val) * v x := by
-              refine Finset.sum_congr rfl (fun s _ => ?_)
-              rw [Finset.mul_sum]; refine Finset.sum_congr rfl (fun x _ => by ring)
-          _ = ∑ x : {x : F // x ∈ T.val},
-                (∑ s : Fin (r + 1), β ^ (s : ℕ) * w_u s x.val) * v x := by
-              rw [Finset.sum_comm]
-              refine Finset.sum_congr rfl (fun x _ => by rw [Finset.sum_mul])
+        sum_ring [curveEval, u, Φ, LinearMap.coe_mk, AddHom.coe_mk]
       rw [hcurve_eq, ← map_sub]
       congr 1
       ext α
@@ -644,13 +621,8 @@ theorem sharpness_incidenceCode_phaseTransition
             rw [hws0, zero_mul]
         have hRHS : ∑ α : F, w_tilde s α * P.eval α = P.coeff (s : ℕ) := by
           calc ∑ α : F, w_tilde s α * P.eval α
-              = ∑ α : F, ∑ j : Fin (r + 1), P.coeff (j : ℕ) * (w_tilde s α * α ^ (j : ℕ)) := by
-                refine Finset.sum_congr rfl (fun α _ => ?_)
-                rw [hP_exp α, Finset.mul_sum]
-                refine Finset.sum_congr rfl (fun j _ => by ring)
-            _ = ∑ j : Fin (r + 1), P.coeff (j : ℕ) * ∑ α : F, w_tilde s α * α ^ (j : ℕ) := by
-                rw [Finset.sum_comm]
-                refine Finset.sum_congr rfl (fun j _ => by rw [Finset.mul_sum])
+              = ∑ j : Fin (r + 1), P.coeff (j : ℕ) * ∑ α : F, w_tilde s α * α ^ (j : ℕ) := by
+                sum_ring [hP_exp]
             _ = ∑ j : Fin (r + 1), P.coeff (j : ℕ) * (if s = j then 1 else 0) :=
                 Finset.sum_congr rfl (fun j _ => by rw [hwt_orth s j])
             _ = P.coeff (s : ℕ) := by

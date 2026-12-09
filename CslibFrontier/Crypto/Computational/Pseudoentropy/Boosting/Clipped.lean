@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Vote
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Probability.Quantile
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Algebra.Order.Group.MinMax
@@ -228,10 +229,7 @@ theorem exists_clippedError_le (source : PMF α) (margin : α → ℝ) {δ gap b
         ∑ x, (source x).toReal * (softSet x * (1 - (1 / cutoff) * margin x) / 2) :=
       Finset.sum_le_sum (fun x _ => mul_le_mul_of_nonneg_left (hpoint x) ENNReal.toReal_nonneg)
     _ = δ / 2 - (1 / cutoff) / 2 * ∑ x, (source x).toReal * (softSet x * margin x) := by
-      rw [← hmass, Finset.sum_div, Finset.mul_sum, ← Finset.sum_sub_distrib]
-      apply Finset.sum_congr rfl
-      intro x _
-      ring
+      sum_ring [← hmass, mul_sub]
     _ ≤ δ / 2 - (1 / cutoff) / 2 * (δ * gap) :=
       sub_le_sub_left (mul_le_mul_of_nonneg_left hcorrelation (by positivity)) _
     _ = δ / 2 - δ * gap / (2 * cutoff) := by ring

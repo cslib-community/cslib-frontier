@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Basic
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Order.ConditionallyCompleteLattice.Basic
@@ -342,9 +343,7 @@ theorem expectedUtility_pure {X : Finset α} (u : α → ℝ) {x : α} (hx : x �
 theorem expectedUtility_mix (X : Finset α) (u : α → ℝ) (a : I) (p q : PMF α) :
     expectedUtility X u (mix a p q) =
       (a : ℝ) * expectedUtility X u p + (1 - a) * expectedUtility X u q := by
-  simp only [expectedUtility, mix_apply_toReal, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  ring
+  sum_ring [expectedUtility, mix_apply_toReal, add_mul]
 
 /-- Expected utility commutes with positive or arbitrary affine transformations of `u` for
 lotteries supported on `X`. -/
@@ -352,14 +351,7 @@ theorem expectedUtility_affine {X : Finset α} (u : α → ℝ) (a b : ℝ) {p :
     (hp : p ∈ lotteriesOn (X : Set α)) :
     expectedUtility X (fun x => a * u x + b) p = a * expectedUtility X u p + b := by
   have hsum : ∑ x ∈ X, (p x).toReal = 1 := sum_toReal_eq_one_of_mem_lotteriesOn hp
-  calc
-    expectedUtility X (fun x => a * u x + b) p
-      = ∑ x ∈ X, (a * ((p x).toReal * u x) + (p x).toReal * b) := by
-          refine Finset.sum_congr rfl fun x _ => ?_
-          ring
-    _ = a * (∑ x ∈ X, (p x).toReal * u x) + (∑ x ∈ X, (p x).toReal) * b := by
-          rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
-    _ = a * expectedUtility X u p + b := by rw [hsum, one_mul]; rfl
+  sum_ring [expectedUtility, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hsum]
 
 /-! ### Preference relations and von Neumann–Morgenstern axioms -/
 

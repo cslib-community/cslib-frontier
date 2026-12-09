@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Probability.BitString.Massart
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Rademacher complexity of ℓ₁-bounded linear predictors
@@ -95,10 +96,7 @@ theorem empiricalRademacherComplexity_l1LinearPredictors_le (φ : Z → Fin n �
     obtain ⟨c, hc⟩ : ∃ c : Fin n → ℝ, ∀ j, c j = 𝔼 i, signVal (σ i) * φ (S i) j :=
       ⟨_, fun _ => rfl⟩
     have hlin : 𝔼 i, signVal (σ i) * (h : Z → ℝ) (S i) = ∑ j, w j * c j := by
-      rw [← hwh]
-      simp only [hc, dotProduct, Finset.mul_sum, Finset.mul_expect]
-      rw [Finset.expect_sum_comm]
-      exact Finset.sum_congr rfl fun j _ => Finset.expect_congr rfl fun i _ => by ring
+      sum_ring [← hwh, hc, dotProduct, Fintype.expect_eq_sum_div_card]
     rw [hlin]
     rcases isEmpty_or_nonempty (Fin n) with hn | hn
     · simp [Finset.univ_eq_empty]

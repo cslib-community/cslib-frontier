@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
 import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -185,8 +186,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
         Finset.sum_congr rfl fun q (_ : q ∈ Finset.univ.filter (· ∈ W_in)) => hdeg_out q,
         Finset.sum_congr rfl fun u (hu : u ∈ Finset.univ.filter (· ∈ I_gate)) =>
           S.deg_gate u (Finset.mem_filter.mp hu).2.2]
-      simp only [Finset.sum_const, smul_eq_mul, mul_one, hcardW, hcardI]
-      ring
+      sum_ring [hcardW, hcardI, Nat.cast_id]
     have hcard_Comp : Comp.ncard = 2 * W_in.ncard + I_gate.ncard := by
       have h1 : Comp.ncard = ∑ _w : Comp, 1 := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one, ← Nat.card_eq_fintype_card,
@@ -202,11 +202,8 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     rcases hd with rfl | rfl <;> omega
   · -- Contraction identity
     intro y x
-    rw [S.contract y x, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun γ _ => ?_
-    rw [Fintype.prod_sum_type]
-    simp only [F_fin, Finset.prod_mul_distrib, Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
-    ring
+    sum_ring [S.contract y x, Fintype.prod_sum_type, F_fin, Finset.prod_mul_distrib,
+      Finset.prod_ite_eq', Finset.mem_univ, ↓reduceIte]
   · -- Input locality
     rintro (u | q) x₁ x₂ y γ h
     · exact S.loc_in u x₁ x₂ γ fun q' hq' => h q' (congrArg Sum.inl hq')

@@ -15,6 +15,7 @@ import CslibFrontier.Probability.BitString.Massart
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -243,13 +244,10 @@ private theorem sum_sum_ciSup_le (D : PMF Z) {m : ℕ} {F : Set (Z → ℝ)} {B 
         gcongr with p
         exact expect_ciSup_swapSamples_le hF p
     _ = 2 * rademacherComplexity D F m := by
-        have hR := (rademacherComplexity_def D F m).symm
         have hP : ∑ S : Fin m → Z, (P S).toReal = 1 := Probability.PMF.sum_toReal P
         rw [← Finset.univ_product_univ, Finset.sum_product]
-        dsimp only [W]
-        simp only [mul_add, Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum, ← hR,
-          ← Finset.sum_mul, hP, one_mul]
-        ring
+        sum_ring [W, rademacherComplexity_def, mul_add, Finset.sum_add_distrib, mul_assoc,
+          ← Finset.mul_sum, ← Finset.sum_mul, hP, one_mul]
 
 /-- **Symmetrization** [MohriRostamizadehTalwalkar2018, (3.8)–(3.13)]: for a class bounded by
 `B` and samples of size `m > 0`, the expected worst-case gap between population and empirical

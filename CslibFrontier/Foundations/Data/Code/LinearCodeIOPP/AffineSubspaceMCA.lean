@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -147,11 +148,7 @@ theorem affineSubspace_mca_dimIndependent
         smul_mem' := by
           rintro a y ⟨w, hw, heq⟩
           refine ⟨a • w, C.smul_mem a hw, fun i hi => ?_⟩
-          simp only [affineEval, Pi.smul_apply, smul_eq_mul, zero_add, Pi.zero_apply]
-          have h1 := heq i hi
-          simp only [affineEval, Pi.zero_apply, zero_add] at h1
-          rw [← h1, Finset.mul_sum]
-          refine Finset.sum_congr rfl (fun _ _ => by ring) }
+          sum_ring [affineEval, Pi.smul_apply, smul_eq_mul, zero_add, Pi.zero_apply, ← heq i hi] }
     let L_set : (Fin m → F) → Finset F :=
       fun y => Finset.univ.filter (fun t : F => xstar + t • y ∈ G_all)
     let Y_good : Finset (Fin m → F) :=
@@ -164,13 +161,9 @@ theorem affineSubspace_mca_dimIndependent
       have hg_eval : ∀ t : F, curveEval g t = affineEval u₀ u (xstar + t • y) := by
         intro t; ext i
         rw [curveEval, Fin.sum_univ_two]
-        simp only [g, Fin.val_zero, pow_zero, one_mul, ↓reduceIte,
-          Fin.val_one, pow_one, one_ne_zero, affineEval, Pi.add_apply, Pi.smul_apply,
-          smul_eq_mul, Pi.zero_apply, zero_add]
-        rw [Finset.mul_sum, add_assoc]
-        congr 1
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl (fun _ _ => by ring)
+        sum_ring [g, Fin.val_zero, pow_zero, one_mul, ↓reduceIte, Fin.val_one, pow_one,
+          one_ne_zero, affineEval, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply,
+          zero_add, add_mul]
       have hex_corr : ∃ v_line : Fin 2 → ι → F, IsCorrAgree C e g v_line := by
         by_contra hno_line
         push Not at hno_line

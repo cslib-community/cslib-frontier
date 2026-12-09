@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.KWiseIndependent.TugOfWar
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Friedgut–Kalai–Naor Theorem
@@ -117,11 +118,7 @@ theorem exists_one_sub_le_abs_fourierCoeff_singleton {f : (ι → Bool) → Bool
   set A := ∑ i, a i ^ 2 with hA
   -- `𝔼 F ℓ = 𝔼 ℓ ^ 2 = A` and `𝔼 F ^ 2 = 1`
   have hFℓ : 𝔼 x, F x * ℓ x = A := by
-    simp only [hℓ, mul_sum, expect_sum_comm]
-    refine sum_congr rfl fun i _ => ?_
-    rw [show (fun x => F x * (a i * signVal (x i))) = fun x => a i * (F x * chi ℝ {i} x) from
-      funext fun x => by rw [chi_singleton]; ring, ← mul_expect, sq]
-    rfl
+    sum_ring [hℓ, hA, ha, fourierCoeff, Fintype.expect_eq_sum_div_card, chi_singleton, sq]
   have hℓℓ : 𝔼 x, ℓ x ^ 2 = A := expect_sq_sum_mul_signVal a
   have hFsq (x : ι → Bool) : F x ^ 2 = 1 := by simp only [hF, sq, signVal_mul_self]
   have hFF : 𝔼 x, F x ^ 2 = 1 := by simp only [hFsq, Fintype.expect_const]

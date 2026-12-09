@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.Polynomial.FieldDivision
@@ -320,9 +321,8 @@ private noncomputable def frsShiftOp {k D_X r : ℕ} (γ : F) (A : Fin r → deg
   map_add' x y := by
     simp only [Submodule.coe_add, Polynomial.add_comp, mul_add, Finset.sum_add_distrib]
   map_smul' c x := by
-    simp only [Submodule.coe_smul_of_tower, Polynomial.smul_eq_C_mul, Polynomial.mul_comp,
-      Polynomial.C_comp, RingHom.id_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [Submodule.coe_smul_of_tower, Polynomial.smul_eq_C_mul, Polynomial.mul_comp,
+      Polynomial.C_comp, RingHom.id_apply]
 
 /-- Hasse-derivative linear operator `g ↦ ∑ j, A j * g^{[j]}` on `degreeLT F k`. -/
 private noncomputable def multHasseOp {k D_X r : ℕ} (A : Fin r → degreeLT F D_X) :
@@ -331,8 +331,7 @@ private noncomputable def multHasseOp {k D_X r : ℕ} (A : Fin r → degreeLT F 
   map_add' x y := by simp [mul_add, Finset.sum_add_distrib]
   map_smul' c x := by
     simp only [Submodule.coe_smul_of_tower, RingHom.id_apply, map_smul]
-    simp only [Polynomial.smul_eq_C_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    sum_ring [Polynomial.smul_eq_C_mul]
 
 /-- Kernel dimension bound `≤ r - 1` for the shifted-evaluation operator `frsShiftOp γ A`. -/
 private theorem frs_shift_op_finrank_ker_le {k D_X r : ℕ} {γ : F}
@@ -638,8 +637,7 @@ private noncomputable def frsInterpMap (P : FRSParams F) {r w D₀ D_X : ℕ}
       ∑ j : Fin r, (pair.2 j).val.eval (P.γ ^ (p.2 : ℕ) * (p.1 : F)) *
         u p.1 ⟨(p.2 : ℕ) + (j : ℕ), by have := p.2.isLt; have := j.isLt; omega⟩
   map_add' x y := funext fun p => by
-    simp only [Prod.fst_add, Prod.snd_add, Submodule.coe_add, Pi.add_apply, eval_add,
-      add_mul, Finset.sum_add_distrib]; ring
+    sum_ring [Prod.fst_add, Prod.snd_add, Submodule.coe_add, Pi.add_apply, eval_add, add_mul]
   map_smul' c x := funext fun p => by
     simp only [Prod.smul_fst, Prod.smul_snd, Submodule.coe_smul_of_tower, Pi.smul_apply,
       eval_smul, smul_eq_mul, RingHom.id_apply, mul_assoc, ← Finset.mul_sum, mul_add]
@@ -656,8 +654,8 @@ private noncomputable def multInterpMap (D : Finset F) {s r w D₀ D_X : ℕ}
           u p.1 ⟨ab.val.2 + j.val, by
             have := Finset.mem_antidiagonal.1 ab.property; have := p.2.isLt; have := j.isLt; omega⟩
   map_add' x y := funext fun p => by
-    simp only [Prod.fst_add, Prod.snd_add, Submodule.coe_add, Pi.add_apply, map_add,
-      eval_add, add_mul, Finset.sum_add_distrib]; ring
+    sum_ring [Prod.fst_add, Prod.snd_add, Submodule.coe_add, Pi.add_apply, map_add, eval_add,
+      add_mul]
   map_smul' c x := funext fun p => by
     simp only [Prod.smul_fst, Prod.smul_snd, Submodule.coe_smul_of_tower, Pi.smul_apply,
       LinearMap.map_smul, eval_smul, smul_eq_mul, RingHom.id_apply, mul_assoc,

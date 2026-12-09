@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # A lower bound on the spectral expansion
@@ -107,27 +108,17 @@ private theorem sum_edgeCount_div_sub_sq_le_spectralExpansion_sq_mul (G : Rotati
   -- the test function `δ_u - 1 / N`, of expectation zero
   set f : V → ℝ := fun v => (if v = u then 1 else 0) - 1 / N with hfdef
   have hf_exp : 𝔼 v, f v = 0 := by
-    rw [Fintype.expect_eq_sum_div_card]
-    simp only [hfdef, sum_sub_distrib, sum_ite_eq', mem_univ, ite_true, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hN]
-    field_simp
-    ring
+    sum_ring [Fintype.expect_eq_sum_div_card, hfdef, sum_sub_distrib, sum_ite_eq', mem_univ,
+      ite_true, ← hN, mul_one_div_cancel hNpos.ne']
   have hf_sq : ∑ v, f v ^ 2 = 1 - 1 / N := by
     have h (v : V) : f v ^ 2 = (if v = u then 1 - 2 / N else 0) + 1 / N ^ 2 := by
       simp only [hfdef]
       split_ifs <;> ring
-    simp only [h, sum_add_distrib, sum_ite_eq', mem_univ, ite_true, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hN]
-    field_simp
-    ring
+    sum_ring [h, sum_add_distrib, sum_ite_eq', mem_univ, ite_true, ← hN, sq, div_mul_eq_div_div,
+      ← mul_div_assoc, mul_one_div_cancel hNpos.ne']
   have hwalk (v : V) : G.walk f v = (G.edgeCount v u : ℝ) / d - 1 / N := by
-    rw [walk_apply, Fintype.expect_eq_sum_div_card]
-    simp only [hfdef, edgeCount, sum_sub_distrib, sum_boole, sum_const, card_univ,
-      nsmul_eq_mul]
-    rw [← hd]
-    field_simp
+    sum_ring [walk_apply, Fintype.expect_eq_sum_div_card, hfdef, edgeCount, sum_sub_distrib,
+      sum_boole, ← hd, sub_div, mul_div_cancel_left₀ _ hdpos.ne']
   have h := expect_walk_sq_le_spectralExpansion_sq_mul (G := G) hf_exp
   rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, hf_sq] at h
   simp only [hwalk] at h

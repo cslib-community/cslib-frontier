@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -767,19 +768,15 @@ private theorem card_filter_stageTwoFreeCount_le {m B : ℕ} (hB : 2 ≤ B) :
     rw [Finset.card_univ, Fintype.card_fin, hAfree] at h
     omega
   have hXsum : ∑ v : Fin (2 * B), X v = 0 := by
-    simp only [X, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, hAfree, hAnot]
     have : ((2 * B - 2 : ℕ) : ℤ) = 2 * (B : ℤ) - 2 := by omega
-    rw [this]
-    ring
+    sum_ring [X, Finset.sum_ite, hAfree, hAnot, this]
   have hXsq : ∑ v : Fin (2 * B), (X v) ^ 2 = 2 * (B : ℤ) * ((B : ℤ) - 1) := by
     have hsq : ∀ v : Fin (2 * B), (X v) ^ 2 = if v.val < 2 then ((B : ℤ) - 1) ^ 2 else 1 := by
       intro v
       simp only [X]
       split_ifs <;> ring
-    simp only [hsq, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, hAfree, hAnot]
     have : ((2 * B - 2 : ℕ) : ℤ) = 2 * (B : ℤ) - 2 := by omega
-    rw [this]
-    ring
+    sum_ring [hsq, Finset.sum_ite, hAfree, hAnot, this]
   have hsum_u (u : Fin m → Fin (2 * B)) :
       ∑ i : Fin m, X (u i) = (B : ℤ) * (stageTwoFreeCount B u : ℤ) - (m : ℤ) := by
     simp only [X, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul]
@@ -832,13 +829,8 @@ private theorem card_filter_stageTwoFreeCount_le {m B : ℕ} (hB : 2 ≤ B) :
     calc ∑ u : Fin m → Fin (2 * B), ((B : ℤ) * (stageTwoFreeCount B u : ℤ) - (m : ℤ)) ^ 2
         = ∑ u : Fin m → Fin (2 * B), (∑ i : Fin m, X (u i)) ^ 2 := by
           refine Finset.sum_congr rfl fun u _ => by rw [hsum_u]
-      _ = ∑ u : Fin m → Fin (2 * B), ∑ i : Fin m, ∑ j : Fin m, X (u i) * X (u j) := by
-          refine Finset.sum_congr rfl fun u _ => by
-            rw [sq, Finset.sum_mul]
-            refine Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
       _ = ∑ i : Fin m, ∑ j : Fin m, ∑ u : Fin m → Fin (2 * B), X (u i) * X (u j) := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun i _ => Finset.sum_comm
+          sum_ring [sq]
       _ = ∑ i : Fin m, ∑ u : Fin m → Fin (2 * B), (X (u i)) ^ 2 := by
           refine Finset.sum_congr rfl fun i _ => ?_
           rw [Finset.sum_eq_single i]
@@ -848,9 +840,7 @@ private theorem card_filter_stageTwoFreeCount_le {m B : ℕ} (hB : 2 ≤ B) :
           · intro hi; exact absurd (Finset.mem_univ i) hi
       _ = ∑ _i : Fin m, ((B : ℤ) - 1) * (2 * (B : ℤ)) ^ m :=
           Finset.sum_congr rfl fun i _ => hdiag i
-      _ = (m : ℤ) * ((B : ℤ) - 1) * (2 * (B : ℤ)) ^ m := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-          ring
+      _ = (m : ℤ) * ((B : ℤ) - 1) * (2 * (B : ℤ)) ^ m := by sum_ring [Fintype.card_fin]
   set S := Finset.univ.filter fun u : Fin m → Fin (2 * B) => 2 * B * stageTwoFreeCount B u ≤ m
   have hcheb : (m : ℤ) ^ 2 * (S.card : ℤ) ≤
       4 * (m : ℤ) * (B : ℤ) * (2 * (B : ℤ)) ^ m := by
@@ -1767,9 +1757,7 @@ private theorem stageTwo_shallow_subcube_bound {m₁ n s B K : ℕ}
       rw [Finset.sum_div]
       calc ∑ j : Fin n, ((BadDepth j).card : ℝ) / ((2 * B) ^ m₁ : ℝ)
           ≤ ∑ _j : Fin n, (s ^ 2 : ℝ) / (B : ℝ) ^ 2 := Finset.sum_le_sum fun j _ => h2 j
-        _ = (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 := by
-            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-            ring
+        _ = (n * s ^ 2 : ℝ) / (B : ℝ) ^ 2 := by sum_ring [Fintype.card_fin]
     have hcast : (Bad.card : ℝ) ≤ (BadFree.card : ℝ) + ∑ j : Fin n, ((BadDepth j).card : ℝ) := by
       exact_mod_cast hcard_le
     calc (Bad.card : ℝ) / ((2 * B) ^ m₁ : ℝ)
@@ -1797,10 +1785,8 @@ private theorem stageTwo_shallow_subcube_bound {m₁ n s B K : ℕ}
             ((if u ∈ Bad then (1 : ℝ) else 0) + (1 / 2 + (Real.sqrt 2)⁻¹ ^ K)) :=
           Finset.sum_le_sum fun u _ => hpt u
       _ = (Bad.card : ℝ) + ((2 * B) ^ m₁ : ℝ) * (1 / 2 + (Real.sqrt 2)⁻¹ ^ K) := by
-          rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.filter_mem_eq_inter,
-            Finset.univ_inter, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
-            Fintype.card_fin, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_mul,
-            Nat.cast_ofNat]
+          sum_ring [Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter,
+            Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat]
   have hBp : (0 : ℝ) < ((2 * B) ^ m₁ : ℝ) := by positivity
   have hdiv : avg ≤ (Bad.card : ℝ) / ((2 * B) ^ m₁ : ℝ) + (1 / 2 + (Real.sqrt 2)⁻¹ ^ K) := by
     rw [← mul_le_mul_iff_right₀ hBp, mul_add, mul_div_cancel₀ _ hBp.ne']

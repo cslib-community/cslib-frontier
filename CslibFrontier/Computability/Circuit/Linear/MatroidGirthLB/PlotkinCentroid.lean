@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
@@ -399,16 +400,9 @@ private lemma primalCode_dualCode_orthogonal {m n : ℕ} {F : Type*} [Field F]
   rcases hv with ⟨x, rfl⟩
   rcases hw with ⟨c, rfl⟩
   change dotProduct (Sum.elim (M.mulVec x) x) (Sum.elim (-c) (M.transpose.mulVec c)) = 0
-  simp only [dotProduct, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
-  have h1 : ∑ i : Fin m, (M.mulVec x) i * (-c) i = -(dotProduct c (M.mulVec x)) := by
-    simp only [dotProduct, Pi.neg_apply, mul_neg, Finset.sum_neg_distrib]
-    congr 1
-    exact Finset.sum_congr rfl fun i _ => mul_comm _ _
-  have h2 : ∑ j : Fin n, x j * (M.transpose.mulVec c) j = dotProduct c (M.mulVec x) := by
-    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-  rw [h1, h2, neg_add_cancel]
+  simp only [dotProduct, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Pi.neg_apply, mul_neg,
+    Finset.sum_neg_distrib, neg_add_eq_zero]
+  sum_ring [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
 
 private lemma finrank_eq_zero_of_card_lt_minWeight {α : Type*} [Fintype α]
     {F : Type*} [Field F] (A : Finset α) (d : ℕ) (V : Submodule F (α → F))

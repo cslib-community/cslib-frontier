@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Communication.PaturiSimon
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Real.Sqrt
@@ -459,10 +460,7 @@ private theorem abs_sum_rect_inner_le {X Y : Type*} [Fintype X] [Fintype Y] {r :
         (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0) := by
     have hinner : ∀ x y, M x y * ⟪a x, b y⟫ = ∑ k : Fin r, a x k * M x y * b y k := by
       intro x y
-      rw [PiLp.inner_apply, mul_sum]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [RCLike.inner_apply, conj_trivial]
-      ring
+      sum_ring [PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
     simp_rw [hinner]
     trans ∑ k : Fin r, ∑ x ∈ S, ∑ y ∈ T, a x k * M x y * b y k
     · exact (sum_congr rfl fun x _ => sum_comm).trans sum_comm
@@ -493,8 +491,7 @@ private theorem abs_sum_rect_inner_le {X Y : Type*} [Fintype X] [Fintype Y] {r :
           sum_le_sum fun k _ => hspec _ _
       _ = lam * ∑ k : Fin r, √(∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
             √(∑ y : Y, (if y ∈ T then b y k else 0) ^ 2) := by
-          rw [mul_sum]
-          exact sum_congr rfl fun k _ => by ring
+          sum_ring
   have hsumS : ∑ k : Fin r, ∑ x : X, (if x ∈ S then a x k else 0) ^ 2 = (S.card : ℝ) :=
     sum_unit_sq_indicator a ha S
   have hsumT : ∑ k : Fin r, ∑ y : Y, (if y ∈ T then b y k else 0) ^ 2 = (T.card : ℝ) :=
@@ -679,11 +676,7 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
                 exact mul_le_mul_of_nonneg_left hwsq hμ
               · exact le_rfl
           _ = μ * ∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0 := by
-              rw [mul_sum]
-              refine sum_congr rfl fun x _ => ?_
-              rw [mul_sum]
-              refine sum_congr rfl fun y _ => ?_
-              split_ifs <;> ring
+              sum_ring [mul_ite, mul_one, mul_zero]
           _ = μ * (Ecard : ℝ) := by rw [hEcard_eq]
       have hsplit : (∑ x : X, ∑ y : Y, μ * ⟪a x, b y⟫ ^ 2) =
           (∑ x : X, ∑ y : Y, if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0) +
@@ -699,11 +692,7 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
       simp only [sum_sub_distrib] at hsum_pt
       have hSpos_eq : (∑ x : X, ∑ y : Y, if f x y = true then ε * max 0 (M x y) else 0) =
           ε * Spos := by
-        rw [mul_sum]
-        refine sum_congr rfl fun x _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun y _ => ?_
-        split_ifs <;> ring
+        sum_ring [Spos, mul_ite, mul_zero]
       rw [hSpos_eq] at hsum_pt
       linarith
     have hbad_fiber : ∀ F : X → Y → ℝ,
@@ -1635,16 +1624,8 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
       rw [EuclideanSpace.norm_sq_eq, Fintype.sum_sum_type, Fintype.sum_unique]
       change ‖s‖ ^ 2 + ∑ i : Fin n, ‖if y.val i = true then √2 * s else 0‖ ^ 2 =
         (2 * (k : ℝ) + 1) ^ 2
-      have hterm : ∀ i : Fin n, ‖if y.val i = true then √2 * s else 0‖ ^ 2 =
-          if y.val i = true then 2 * s ^ 2 else 0 := by
-        intro i
-        split_ifs
-        · rw [Real.norm_eq_abs, sq_abs, mul_pow, Real.sq_sqrt zero_le_two]
-        · rw [norm_zero, zero_pow (by norm_num : 2 ≠ 0)]
-      simp_rw [hterm]
-      rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, y.property, nsmul_eq_mul,
-        Real.norm_eq_abs, sq_abs, hss]
-      ring
+      sum_ring [Real.norm_eq_abs, sq_abs, apply_ite (· ^ 2), mul_pow, Real.sq_sqrt zero_le_two,
+        zero_pow two_ne_zero, Finset.sum_ite, y.property, hss]
     nlinarith [norm_nonneg (v y)]
   have hF : HasFactorNorm (2 * (k : ℝ) + 1) F :=
     HasFactorNorm.of_innerProductSpace (by positivity) u v hu_norm hv_norm fun _ _ => rfl
@@ -1672,12 +1653,7 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
         field_simp [hs_pos.ne']
         linarith
     simp_rw [h2]
-    rw [h1, mul_sum]
-    have hmul : (∑ i : Fin n, if (x.val i && y.val i) = true then (2 : ℝ) else 0) =
-        ∑ i : Fin n, 2 * if (x.val i && y.val i) = true then (1 : ℝ) else 0 :=
-      sum_congr rfl fun i _ => by split_ifs <;> ring
-    rw [hmul]
-    ring
+    sum_ring [h1, mul_ite, mul_one, mul_zero]
   rw [hF_eval]
   cases hf : sparseDisjointness n k x y
   · simp only [signMatrix_apply, hf, Bool.false_eq_true, ↓reduceIte, mul_one]

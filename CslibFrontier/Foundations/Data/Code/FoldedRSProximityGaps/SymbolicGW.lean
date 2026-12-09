@@ -13,6 +13,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -607,8 +608,7 @@ theorem symbolic_gw_interpolation {F : Type*} [Field F] {ℓ p Δ r : ℕ}
       conv_lhs => rw [hDeq, Finset.sum_range_add]
       have hlow : ∑ m ∈ Finset.range e, f m * MvPolynomial.C (x ^ m) = 0 :=
         Finset.sum_eq_zero (fun m hm => by rw [hf0 m (Finset.mem_range.mp hm), zero_mul])
-      rw [hlow, zero_add, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun m _ => by rw [pow_add, map_mul]; ring
+      sum_ring [hlow, pow_add, map_mul]
     · have h0_sub : D - e = 0 := by omega
       have hlow : ∑ m ∈ Finset.range D, f m * MvPolynomial.C (x ^ m) = 0 :=
         Finset.sum_eq_zero fun m hm => by
@@ -630,11 +630,8 @@ theorem symbolic_gw_interpolation {F : Type*} [Field F] {ℓ p Δ r : ℕ}
     have hsum1 : ∑ m : Fin D1, M (α, τ) (Sum.inr (j, m)) * v (Sum.inr (j, m)) =
         (∑ m ∈ Finset.range D1, a j.succ m * MvPolynomial.C (x ^ m)) *
           symWord P Φ u α ⟨(τ : ℕ) + (j : ℕ), by omega⟩ := by
-      rw [Finset.sum_mul, ← Fin.sum_univ_eq_sum_range (fun m =>
-        a j.succ m * MvPolynomial.C (x ^ m) *
-          symWord P Φ u α ⟨(τ : ℕ) + (j : ℕ), by omega⟩) D1]
-      exact Finset.sum_congr rfl fun m _ => by
-        simp only [a, Fin.cases_succ, m.isLt, ↓reduceDIte, M, x]; ring
+      rw [← Fin.sum_univ_eq_sum_range (fun m => a j.succ m * MvPolynomial.C (x ^ m)) D1]
+      sum_ring [a, Fin.cases_succ, Fin.is_lt, ↓reduceDIte, M, x]
     rw [hsum1, hshift D1 (a j.succ) (he_min j.succ), mul_assoc]
   rw [hpart0] at hrow0
   simp_rw [hpart1] at hrow0

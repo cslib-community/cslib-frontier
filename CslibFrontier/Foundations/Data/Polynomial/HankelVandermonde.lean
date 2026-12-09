@@ -16,6 +16,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Vandermonde
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Roots
@@ -455,18 +456,7 @@ private theorem eval_hankelAnnEval_eq_zero_of_mem_supp {F : Type*} [Field F]
         (fun b : S => b.val ^ (i₀.val + w.val) * δ b.val) fun _ => rfl).symm
     have hre : ∑ j : Fin r, v j ^ i₀.val • g j =
         ∑ w : Fin (r + 1), (q (i₀.val + w.val)).eval x * (hankelCofactor q r w).eval x := by
-      calc
-        ∑ j : Fin r, v j ^ i₀.val • g j
-            = ∑ j : Fin r, ∑ w : Fin (r + 1),
-                v j ^ (i₀.val + w.val) * δ (v j) * (hankelCofactor q r w).eval x := by
-              refine Finset.sum_congr rfl fun j _ => ?_
-              simp only [g, hankelAnnEval, eval_finsetSum, eval_mul, eval_C, smul_eq_mul,
-                Finset.mul_sum]
-              exact Finset.sum_congr rfl fun w _ => by rw [pow_add]; ring
-        _ = ∑ w : Fin (r + 1), ∑ j : Fin r,
-              v j ^ (i₀.val + w.val) * δ (v j) * (hankelCofactor q r w).eval x := Finset.sum_comm
-        _ = ∑ w : Fin (r + 1), (q (i₀.val + w.val)).eval x * (hankelCofactor q r w).eval x :=
-              Finset.sum_congr rfl fun w _ => by rw [← Finset.sum_mul, h1 w]
+      sum_ring [g, hankelAnnEval, eval_finsetSum, eval_mul, eval_C, smul_eq_mul, h1, pow_add]
     rw [hre, hcof]
   let j := e.symm ⟨b, hb⟩
   have hgj : g j = 0 := by

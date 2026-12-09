@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -362,16 +363,13 @@ private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s 
       ((s : F) - 2) * (∑ m, x m) + x j₀ := by
     have h1 : ∀ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
         (∑ m, x m) - x j.val := fun j => offDiagOnes_mulVec_apply x j.val
-    simp_rw [h1, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      card_ne_sub_one j₀]
     have hsub_x : ∑ j : {j : Fin s // j ≠ j₀}, x j.val = (∑ m, x m) - x j₀ := by
       rw [← Finset.sum_subtype (Finset.univ.filter fun m : Fin s => m ≠ j₀)
         (p := fun m => m ≠ j₀) (fun _ => by simp)]
       have hsplit := Finset.add_sum_erase Finset.univ x (Finset.mem_univ j₀)
       rw [← Finset.filter_ne'] at hsplit
       exact eq_sub_of_add_eq' hsplit
-    rw [hsub_x]
-    ring
+    sum_ring [h1, card_ne_sub_one j₀, hsub_x]
   have hS : (if hi : i = j₀ then
       ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
       puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by

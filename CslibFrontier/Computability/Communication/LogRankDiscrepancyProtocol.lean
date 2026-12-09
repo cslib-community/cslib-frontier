@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -460,15 +461,8 @@ private theorem svd_spectral_recon {X Y : Type*} [Fintype X] [Fintype Y] [Decida
     have hpos : 0 < ev k := (Finset.mem_filter.mp hk).2
     have hσpos : 0 < σ k := Real.sqrt_pos.mpr hpos
     calc ∑ x, ∑ y, u k x * M x y * v k y
-        = ∑ y, ∑ x, u k x * M x y * v k y := Finset.sum_comm
-      _ = ∑ y, (Mᵀ *ᵥ u k) y * ((σ k)⁻¹ * (Mᵀ *ᵥ u k) y) := by
-          refine Finset.sum_congr rfl fun y _ => ?_
-          simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, v, Pi.smul_apply,
-            smul_eq_mul, Finset.sum_mul]
-          refine Finset.sum_congr rfl fun x _ => by ring
-      _ = (σ k)⁻¹ * ∑ y, (Mᵀ *ᵥ u k) y ^ 2 := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun y _ => by ring
+        = (σ k)⁻¹ * ∑ y, (Mᵀ *ᵥ u k) y ^ 2 := by
+          sum_ring [v, Pi.smul_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply, sq]
       _ = (σ k)⁻¹ * (σ k) ^ 2 := by rw [hMTu_sq k, Real.sq_sqrt hpos.le]
       _ = σ k := by field_simp [hσpos.ne']
   refine ⟨hu_norm, hv_norm, fun x y => ?_, hbilin⟩
@@ -614,25 +608,12 @@ private theorem abs_sum_mul_le_of_fromBlocks_posSemidef {X Y : Type*}
       have hcross1 : ∑ x : X, ((√(p' x))⁻¹ * u x) *
           ∑ y : Y, (-W x y) * (s * (√(q' y))⁻¹ * v y) =
           -(s * ∑ x : X, ∑ y : Y, u x * ((√(p' x))⁻¹ * W x y * (√(q' y))⁻¹) * v y) := by
-        rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun x _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_neg_distrib]
-        refine Finset.sum_congr rfl fun y _ => by ring
+        sum_ring
       have hcross2 : ∑ y : Y, (s * (√(q' y))⁻¹ * v y) *
           ∑ x : X, (-W x y) * ((√(p' x))⁻¹ * u x) =
           -(s * ∑ x : X, ∑ y : Y, u x * ((√(p' x))⁻¹ * W x y * (√(q' y))⁻¹) * v y) := by
-        calc ∑ y : Y, (s * (√(q' y))⁻¹ * v y) * ∑ x : X, (-W x y) * ((√(p' x))⁻¹ * u x)
-            = ∑ y : Y, ∑ x : X, -(s * (u x * ((√(p' x))⁻¹ * W x y * (√(q' y))⁻¹) * v y)) := by
-              refine Finset.sum_congr rfl fun y _ => ?_
-              rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun x _ => by ring
-          _ = ∑ x : X, ∑ y : Y, -(s * (u x * ((√(p' x))⁻¹ * W x y * (√(q' y))⁻¹) * v y)) :=
-              Finset.sum_comm
-          _ = -(s * ∑ x : X, ∑ y : Y, u x * ((√(p' x))⁻¹ * W x y * (√(q' y))⁻¹) * v y) := by
-              simp only [Finset.sum_neg_distrib, ← Finset.mul_sum]
-      simp only [mul_add, Finset.sum_add_distrib]
-      rw [hdiagX, hdiagY, hcross1, hcross2]
-      ring
+        sum_ring
+      sum_ring [mul_add, Finset.sum_add_distrib, hdiagX, hdiagY, hcross1, hcross2]
     linarith [hq, hquad]
   have h1 := heval 1
   have h2 := heval (-1)
@@ -714,21 +695,7 @@ theorem gamma2Norm_le_sqrt_rank {X Y : Type*} [Finite X] [Finite Y]
   have hBC_le : |∑ x : X, ∑ y : Y, B x y * C x y| ≤ ∑ k ∈ P, σ k := by
     have hrew : ∑ x : X, ∑ y : Y, B x y * C x y =
         ∑ k ∈ P, σ k * ∑ x : X, ∑ y : Y, u k x * C x y * v k y := by
-      calc ∑ x : X, ∑ y : Y, B x y * C x y
-          = ∑ x : X, ∑ y : Y, ∑ k ∈ P, (σ k * u k x * v k y) * C x y := by
-              refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-              rw [hrecon x y, Finset.sum_mul]
-        _ = ∑ k ∈ P, ∑ x : X, ∑ y : Y, σ k * (u k x * C x y * v k y) := by
-              rw [Finset.sum_comm]
-              trans ∑ x : X, ∑ k ∈ P, ∑ y : Y, σ k * (u k x * C x y * v k y)
-              · rw [Finset.sum_comm]
-                refine Finset.sum_congr rfl fun x _ => ?_
-                rw [Finset.sum_comm]
-                refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun y _ => by ring
-              · rw [Finset.sum_comm]
-        _ = ∑ k ∈ P, σ k * ∑ x : X, ∑ y : Y, u k x * C x y * v k y := by
-              refine Finset.sum_congr rfl fun k _ => ?_
-              simp only [Finset.mul_sum]
+      sum_ring [hrecon]
     rw [hrew]
     calc |∑ k ∈ P, σ k * ∑ x : X, ∑ y : Y, u k x * C x y * v k y|
         ≤ ∑ k ∈ P, |σ k * ∑ x : X, ∑ y : Y, u k x * C x y * v k y| :=
@@ -1560,13 +1527,9 @@ private theorem sum_svd_scaled_sq_le {α ι : Type*} [Fintype α] {P : Finset ι
     (hs : s ^ 2 = √(n1 / n2)) (hsum_σ : ∑ k ∈ P, σ k ≤ √(p * R * n1 * n2)) :
     ∑ x : α, ∑ k : P, (√(σ k.val) * s * w k.val x) ^ 2 ≤ n1 * √(p * R) := by
   have hsum : ∑ x : α, ∑ k : P, (√(σ k.val) * s * w k.val x) ^ 2 = s ^ 2 * ∑ k ∈ P, σ k := by
-    rw [Finset.sum_comm, ← Finset.sum_coe_sort P, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    have hterm : ∀ x : α, (√(σ k.val) * s * w k.val x) ^ 2 = s ^ 2 * σ k.val * w k.val x ^ 2 :=
-      fun x => by
-        rw [mul_pow, mul_pow, Real.sq_sqrt (hσ k.val k.property).le]
-        ring
-    simp_rw [hterm, ← Finset.mul_sum, hw k.val k.property, mul_one]
+    rw [Finset.sum_comm, ← Finset.sum_coe_sort P]
+    sum_ring [mul_pow, fun k : P => Real.sq_sqrt (hσ k.val k.property).le, ← Finset.mul_sum,
+      fun k : P => hw k.val k.property, mul_one, mul_comm (σ _)]
   rw [hsum, hs]
   calc √(n1 / n2) * ∑ k ∈ P, σ k
       ≤ √(n1 / n2) * √(p * R * n1 * n2) := mul_le_mul_of_nonneg_left hsum_σ (Real.sqrt_nonneg _)
@@ -1687,9 +1650,7 @@ private theorem exists_unit_padded_vectors {X Y P : Type*} [Fintype X] [Fintype 
     rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
     simp only [mul_zero, zero_mul, Finset.sum_const_zero, add_zero]
     calc ∑ k : P, b y k / L * (a x k / L)
-        = (∑ k : P, a x k * b y k) / L ^ 2 := by
-          rw [Finset.sum_div]
-          exact Finset.sum_congr rfl fun _ _ => by ring
+        = (∑ k : P, a x k * b y k) / L ^ 2 := by sum_ring [sq]
       _ = M x y / L2 := by rw [hab x y, hL_sq]
 
 /-- Exponential decay bound for `T = ⌈3 * π * log 2 * L2⌉` Gaussian hyperplanes. -/
@@ -2359,9 +2320,7 @@ theorem submatrixMonoDensity_of_publicCoin_ecomplexityFun_le (K : Type*) [Field 
       · have hlt : ∑ i ∈ Small, 2 * L * area i < ∑ _i ∈ Small, #S * #T :=
           Finset.sum_lt_sum_of_nonempty hSne fun i hi => (Finset.mem_filter.mp hi).2
         have h1 : L * (2 * ∑ i ∈ Small, area i) < L * (#S * #T) := by
-          calc L * (2 * ∑ i ∈ Small, area i) = ∑ i ∈ Small, 2 * L * area i := by
-                rw [Finset.mul_sum, Finset.mul_sum]
-                refine Finset.sum_congr rfl fun i _ => by ring
+          calc L * (2 * ∑ i ∈ Small, area i) = ∑ i ∈ Small, 2 * L * area i := by sum_ring
             _ < ∑ _i ∈ Small, #S * #T := hlt
             _ = #Small * (#S * #T) := by simp
             _ ≤ L * (#S * #T) := Nat.mul_le_mul_right _

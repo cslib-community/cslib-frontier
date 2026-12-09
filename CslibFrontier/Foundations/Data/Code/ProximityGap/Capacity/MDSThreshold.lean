@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Powerset
@@ -371,7 +372,7 @@ theorem linearCode_mvPoly_proximityGap_le {F ι : Type*} [Field F] [Fintype F] [
     _ ≤ ∑ _S ∈ (univ : Finset ι).powersetCard a, (d_u * Fintype.card F ^ ℓ) :=
         Finset.sum_le_sum fun S hS => linearCode_mvPoly_subset_bad_le C E hEdeg u S (hCA S hS)
     _ = d_u * (Fintype.card ι).choose a * Fintype.card F ^ ℓ := by
-        rw [Finset.sum_const, Finset.card_powersetCard, card_univ, smul_eq_mul]; ring
+        sum_ring [Finset.card_powersetCard, card_univ]
 
 /-- Affine-line specialization of `linearCode_mvPoly_proximityGap_le`: if `1 ≤ a ≤ |ι|` and
 `CA_C(u₀, u₁) ≤ a - 1`, at most `C(|ι|, a)` scalars `z ∈ F` place `u₀ + z u₁` within Hamming
@@ -666,9 +667,7 @@ private theorem mds_second_moment_sub_sq [Fintype F] [DecidableEq ι] {C : Submo
     rw [← Finset.sum_div, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
     exact mds_pair_agree_prob hMDS (mem_powersetCard.1 hS₁).2 (mem_powersetCard.1 hS₂).2
   have hμ2 : ∑ _S₁ ∈ A, ∑ _S₂ ∈ A, ((Q : ℝ)⁻¹ ^ (2 * t)) = μ ^ 2 := by
-    simp only [Finset.sum_const, nsmul_eq_mul, A, Finset.card_powersetCard, card_univ, μ,
-      pow_mul, sq]
-    ring
+    sum_ring [A, Finset.card_powersetCard, card_univ, μ, pow_mul, sq]
   rw [hsq, ← hμ2, ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun S₁ _ => ?_
   rw [← Finset.sum_sub_distrib]
@@ -929,15 +928,9 @@ theorem mds_close_fraction_gt [Fintype F] [DecidableEq F] {C : Submodule F (ι �
     let f : (ι → F) → ℝ := fun w => mdsAgreeCount C (k + t) w
     have hnn : (0 : ℝ) ≤ ∑ x ∈ Close, ∑ y ∈ Close, (f x - f y) ^ 2 :=
       Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hcross : ∑ x ∈ Close, ∑ y ∈ Close, (2 * f x * f y) = 2 * (∑ x ∈ Close, f x) ^ 2 := by
-      have h1 : ∀ x ∈ Close, ∑ y ∈ Close, (2 * f x * f y) = 2 * f x * ∑ y ∈ Close, f y :=
-        fun x _ => (Finset.mul_sum _ _ _).symm
-      rw [Finset.sum_congr rfl h1, ← Finset.sum_mul, ← Finset.mul_sum, sq]; ring
     have hexp : ∑ x ∈ Close, ∑ y ∈ Close, (f x - f y) ^ 2 =
         2 * (Close.card : ℝ) * ∑ x ∈ Close, f x ^ 2 - 2 * (∑ x ∈ Close, f x) ^ 2 := by
-      simp_rw [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_const,
-        nsmul_eq_mul, hcross, ← Finset.mul_sum]
-      ring
+      sum_ring [sub_mul, mul_sub, sq]
     linarith
   rw [hsum1] at hcs
   have hsum2_lt : ∑ w ∈ Close, (mdsAgreeCount C (k + t) w : ℝ) ^ 2 <

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.MutualProximity
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.ListDecoding
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.Eval.SMul
@@ -788,10 +789,8 @@ theorem mleEval_fold_decomp (d : ℕ) (f₀ f₁ : F[X]) (w : Fin (d + 1) → F)
       (∑ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) b0 b' j then 2 ^ j.val else 0) =
         2 * (∑ j : Fin d, if b' j then 2 ^ j.val else 0) + (if b0 then 1 else 0) := by
     intro b0 b'
-    rw [Fin.sum_univ_succ, Fin.cons_zero, Fin.val_zero, pow_zero, add_comm]
-    congr 1; rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => by
-      simp only [Fin.cons_succ, Fin.val_succ, pow_succ']; split_ifs <;> ring
+    sum_ring [Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
+      pow_zero, pow_succ', mul_ite, mul_zero]
   have hprod : ∀ (b0 : Bool) (b' : Fin d → Bool),
       (∏ j : Fin (d + 1), if Fin.cons (α := fun _ => Bool) b0 b' j then w j else 1 - w j) =
         (if b0 then w 0 else 1 - w 0) *
@@ -800,18 +799,10 @@ theorem mleEval_fold_decomp (d : ℕ) (f₀ f₁ : F[X]) (w : Fin (d + 1) → F)
     rw [Fin.prod_univ_succ, Fin.cons_zero]
     simp [Fin.cons_succ]
   congr 1
-  · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b' _ => by
-      simp only [e, Equiv.coe_fn_mk]
-      rw [hidx false b', hprod false b', ite_eq_right Bool.false_ne_true, add_zero,
-        ite_eq_right Bool.false_ne_true, (coeff_even_odd_decomp f₀ f₁ _).1]
-      ring
-  · rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b' _ => by
-      simp only [e, Equiv.coe_fn_mk]
-      rw [hidx true b', hprod true b', ite_eq_left rfl, ite_eq_left rfl,
-        (coeff_even_odd_decomp f₀ f₁ _).2]
-      ring
+  · sum_ring [e, Equiv.coe_fn_mk, hidx false, hprod false, ite_eq_right Bool.false_ne_true,
+      add_zero, fun n => (coeff_even_odd_decomp f₀ f₁ n).1]
+  · sum_ring [e, Equiv.coe_fn_mk, hidx true, hprod true, ↓reduceIte,
+      fun n => (coeff_even_odd_decomp f₀ f₁ n).2]
 
 /-- **Zero-Overhead Multi-Constraint Bad-Set Bound (independent of `p`):**
 for ANY number `p ≥ 1` of linear constraints `(Λ_t, a_{t,0}, a_{t,1})` and any finite canonical list

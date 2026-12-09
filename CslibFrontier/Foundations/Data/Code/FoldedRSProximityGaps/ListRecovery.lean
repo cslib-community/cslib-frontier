@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.LinearAlgebra.Pi
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.VecNotation
@@ -268,10 +269,9 @@ theorem polymatroid_list_recovery_dim2 {F V ι : Type*} [Field F] [AddCommGroup 
         Finset.sum_le_sum (fun α hα => mul_le_mul_of_nonneg_left (hpt α hα) (hc_nn α hα))
     _ = yV * (∑ α ∈ D, c α * (Module.finrank F (K α ⊓ ⊤ : Submodule F V) : ℝ)) +
         y1 * (∑ α ∈ D, c α * (Module.finrank F (K α ⊓ L1 : Submodule F V) : ℝ)) := by
-        simp only [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-        congr 1
-        · apply Finset.sum_congr rfl; intro α _; rw [inf_top_eq]; ring
-        · apply Finset.sum_congr rfl; intro α _; ring
+        have htop (α) : Module.finrank F (K α ⊓ ⊤ : Submodule F V) = Module.finrank F (K α) := by
+          rw [inf_top_eq]
+        sum_ring [mul_add, htop]
     _ ≤ yV * (M * (Module.finrank F (⊤ : Submodule F V) : ℝ)) +
         y1 * (M * (Module.finrank F L1 : ℝ)) := by
         have htop := hbound ⊤
@@ -452,7 +452,6 @@ theorem polymatroid_list_recovery_barrier_lines {F : Type*} [Field F]
     exact Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_singleton _))
   · have hmd : m ^ (d - 1) ≤ m ^ d := Nat.pow_le_pow_right (by omega) (by omega)
     rw [hP_card, posSub_eq_sub_of_ge hmd]
-    simp only [c, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow]
-    ring
+    sum_ring [c, Fintype.card_fin, Nat.cast_pow]
 
 end Cslib.Code.FoldedRSProximityGaps

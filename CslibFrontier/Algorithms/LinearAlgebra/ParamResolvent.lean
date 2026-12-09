@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.Tactic.Matrix.OfLists
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Kernel-checked adjugates of matrices of multivariate polynomials
@@ -346,11 +347,9 @@ theorem eval_sandwich {a b : ℕ} (N : ℕ) (H : List (List ℚ)) (Y : List (Lis
     eval v (sandwich N H Y G o k) = ((ofLists a N H).map (algebraMap ℚ K) * evalRows v N N Y *
       (ofLists N b G).map (algebraMap ℚ K)) o k := by
   simp only [sandwich, eval_flatMap, eval_ite_scale, List.sum_map_range, Matrix.mul_apply,
-    Finset.sum_mul,
-    map_apply, ofLists_apply, ofList_apply, evalRows, of_apply, map_mul]
+    Finset.sum_mul, map_apply, ofLists_apply, ofList_apply, evalRows, of_apply, map_mul]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun r _ => ?_
-  ring
+  sum_ring
 
 /-- **The transfer function from an accepted adjugate.** If `adjCheck N M Y D` accepts, then
 in a field, at every point with `D (v) ≠ 0`, the entry `(o, k)` of `H M (v)⁻¹ G` is

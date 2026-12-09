@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 public import CslibFrontier.Foundations.Quantum.Measurement.Restrict
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -97,9 +98,7 @@ private theorem sum_sq_runValue_update_sub_le (hψ : ‖ψ‖ = 1) (T : ℕ) (v 
         rw [mul_pow]; linarith
     _ = _ := by
       rw [← mul_sum, ← mul_sum, sum_comm]
-      simp only [s, sum_sq_norm_querySlice, norm_runValue, hψ, one_pow, sum_const, card_range,
-        nsmul_eq_mul, mul_one]
-      ring
+      sum_ring [s, sum_sq_norm_querySlice, norm_runValue, hψ, card_range]
 
 /-- Squared norms sum to the input norm squared across the fibers of a basis readout. -/
 theorem sum_sq_norm_projOutcomes_fibers {B M : Type*} [Fintype B] [Fintype M] [DecidableEq M]

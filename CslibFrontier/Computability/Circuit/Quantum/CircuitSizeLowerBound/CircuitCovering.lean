@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 
 /-!
@@ -295,20 +296,16 @@ private theorem norm_contractAncilla_le {n a : ℕ} {junk : Qubits a} (hjunk : �
 private theorem contractAncilla_tensorState {n a : ℕ} (junk φ : Qubits a) (ψ : Qubits n) :
     contractAncilla junk (tensorState ψ φ) = inner ℂ junk φ • ψ := by
   ext x
-  simp only [contractAncilla, tensorState, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul,
+  sum_ring [contractAncilla, tensorState, WithLp.ofLp_smul, Pi.smul_apply,
     Equiv.apply_symm_apply, PiLp.inner_apply, RCLike.inner_apply', Complex.star_def]
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  ring
 
 private theorem contractAncilla_sub_smul {n a : ℕ} (junk : Qubits a) (z₁ z₂ : ℂ)
     (Φ₁ Φ₂ : Qubits (n + a)) :
     contractAncilla junk (z₁ • Φ₁ - z₂ • Φ₂) =
       z₁ • contractAncilla junk Φ₁ - z₂ • contractAncilla junk Φ₂ := by
   ext x
-  simp only [contractAncilla, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.sub_apply, Pi.smul_apply,
-    smul_eq_mul, mul_sub, Finset.sum_sub_distrib, Finset.mul_sum]
-  congr 1 <;> refine Finset.sum_congr rfl fun y _ => by ring
+  sum_ring [contractAncilla, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.sub_apply, Pi.smul_apply,
+    mul_sub]
 
 /-- If a single circuit `D` simultaneously approximates two `n`-qubit unitaries `U` and `V` (with
 possibly different junk states and global phases) to errors `δ₁` and `δ₂`, then `U` and `V` are

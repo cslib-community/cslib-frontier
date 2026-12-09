@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Code.CosetWeight
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The MacWilliams identity for binary linear codes
@@ -134,8 +135,6 @@ theorem sum_pow_hammingNorm_eq_card_mul_sum_orthogonal (C : Submodule (ZMod 2) (
   simp_rw [pow_hammingNorm_eq_sum lam]
   rw [Finset.sum_comm]
   simp_rw [← Finset.mul_sum, sum_neg_one_pow_val_dotProduct_mem C, prod_ite_eq_pow_mul_pow]
-  rw [Finset.sum_filter, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  split_ifs <;> ring
+  sum_ring [mul_ite, mul_zero, ← Finset.sum_filter]
 
 end Cslib.Code

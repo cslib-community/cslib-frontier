@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -495,11 +496,9 @@ private theorem dens_foldl_finWalkStep_eq {N b d : ℕ} (hdb : d ≤ b) {A : Mat
       have hnone : #{u_seq : Fin t → BitString b |
           (List.ofFn u_seq).foldl (finWalkStep d A) none = some v} = 0 := by
         simp [foldl_finWalkStep_none]
-      rw [card_foldl_finWalkStep_succ, Nat.cast_sum, Fintype.sum_option, hnone, mul_zero,
-        Nat.cast_zero, zero_add, pow_succ' A t, Matrix.mul_apply, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      rw [Nat.cast_mul, card_finWalkStep_eq hdb hA, ih l]
-      ring
+      sum_ring [card_foldl_finWalkStep_succ, Nat.cast_sum, Fintype.sum_option, hnone, mul_zero,
+        Nat.cast_add, Nat.cast_zero, zero_add, pow_succ' A t, Matrix.mul_apply, Nat.cast_mul,
+        card_finWalkStep_eq hdb hA, ih]
   have hX : (Fintype.card (BitString b) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
   have hcard_fn : (Fintype.card (Fin m → BitString b) : ℝ) =
       (Fintype.card (BitString b) : ℝ) ^ m := by

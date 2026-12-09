@@ -22,6 +22,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.CharP.Two
@@ -158,10 +159,8 @@ private lemma two_mul_card_biUnion_le {m n : ℕ} {H : Fin m → Finset (Fin n)}
     2 * #(S.biUnion H) ≤ 3 * #S + #(uniqueBoundary H S) := by
   have hdouble : ∑ v ∈ S.biUnion H, #{e ∈ S | v ∈ H e} = 3 * #S := by
     calc ∑ v ∈ S.biUnion H, #{e ∈ S | v ∈ H e}
-        = ∑ v ∈ S.biUnion H, ∑ e ∈ S, if v ∈ H e then 1 else 0 := by
-          refine Finset.sum_congr rfl fun v _ => ?_
-          rw [Finset.card_filter]
-      _ = ∑ e ∈ S, ∑ v ∈ S.biUnion H, if v ∈ H e then 1 else 0 := Finset.sum_comm
+        = ∑ e ∈ S, ∑ v ∈ S.biUnion H, if v ∈ H e then 1 else 0 := by
+          sum_ring [Finset.card_filter]
       _ = ∑ e ∈ S, #(H e) := by
           refine Finset.sum_congr rfl fun e he => ?_
           rw [← Finset.card_filter]
@@ -602,27 +601,17 @@ theorem exists_unsat_rhs_of_lt {m n : ℕ} (hmn : n < m) (H : Fin m → Finset (
     · simp only [↓reduceIte, mul_one]
   have h2 : ∑ e : Fin m, s e * (if b e then (1 : ZMod 2) else 0) = 0 := by
     have hsub : ∀ e : Fin m, (if b e then (1 : ZMod 2) else 0) =
-        ∑ v ∈ H e, if a v then (1 : ZMod 2) else 0 := fun e => by
+        ∑ v : Fin n, if v ∈ H e then (if a v then (1 : ZMod 2) else 0) else 0 := fun e => by
       have hhe : parityOn (H e) a = b e := ha ⟨H e, b e⟩ (List.mem_ofFn.2 ⟨e, rfl⟩)
-      rw [← hhe, parityOn_toZMod2]
+      rw [Finset.sum_ite_mem, Finset.univ_inter, ← parityOn_toZMod2, hhe]
     calc ∑ e : Fin m, s e * (if b e then (1 : ZMod 2) else 0)
-        = ∑ e : Fin m, ∑ v : Fin n,
-            (if v ∈ H e then s e else 0) * (if a v then (1 : ZMod 2) else 0) := by
-          refine Finset.sum_congr rfl fun e _ => ?_
-          rw [hsub e, Finset.mul_sum]
-          symm
-          calc ∑ v : Fin n, (if v ∈ H e then s e else 0) * (if a v then (1 : ZMod 2) else 0)
-              = ∑ v : Fin n, if v ∈ H e then s e * (if a v then (1 : ZMod 2) else 0) else 0 :=
-                Finset.sum_congr rfl fun v _ => by
-                  by_cases hv : v ∈ H e <;> simp only [hv, ↓reduceIte, zero_mul]
-            _ = ∑ v ∈ H e, s e * (if a v then (1 : ZMod 2) else 0) := by
-                rw [Finset.sum_ite_mem, Finset.univ_inter]
+        = ∑ v : Fin n, ∑ e : Fin m, if v ∈ H e then
+            s e * (if a v then (1 : ZMod 2) else 0) else 0 := by
+          sum_ring [hsub, mul_ite, mul_zero]
       _ = ∑ v : Fin n, (∑ e : Fin m, if v ∈ H e then s e else 0) *
             (if a v then (1 : ZMod 2) else 0) := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun v _ => (Finset.sum_mul _ _ _).symm
-      _ = 0 := by
-          simp only [hAT, zero_mul, Finset.sum_const_zero]
+          simp only [Finset.sum_mul, ite_mul, zero_mul]
+      _ = 0 := by simp only [hAT, zero_mul, Finset.sum_const_zero]
   rw [h2] at h1
   exact zero_ne_one h1
 

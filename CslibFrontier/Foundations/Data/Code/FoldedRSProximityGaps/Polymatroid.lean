@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.SetTheory.Cardinal.Finite
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Attach
@@ -70,14 +71,12 @@ private lemma posSub_one_fiber_decomp {V W : Type*} [DecidableEq W]
           intro v hv hEq
           exact hy (Finset.mem_image.mpr ⟨v, hv, hEq⟩)
         rw [hempty, Finset.card_empty, posSub_eq_zero_of_le (by omega)]
-    rw [hsplit, Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, mul_one]
     have hcard : ∑ y ∈ C.image π, (C.filter (fun v => π v = y)).card = C.card := by
       simpa using (Finset.card_eq_sum_card_fiberwise (f := π) (s := C) (t := C.image π)
         (fun x hx => Finset.mem_image_of_mem π hx)).symm
     have hcardR : (∑ y ∈ C.image π, ((C.filter (fun v => π v = y)).card : ℝ)) = (C.card : ℝ) := by
       exact_mod_cast hcard
-    rw [hcardR]
-    ring
+    sum_ring [hsplit, hcardR]
   · rw [Finset.not_nonempty_iff_eq_empty] at hC
     subst hC
     simp [posSub_eq_zero_of_le]
@@ -388,9 +387,7 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
       have hrhs_eq : (((P'.card : ℝ) - 1) * M) +
           ∑ y ∈ P', (((P.filter (fun v => π v = y)).card : ℝ) - 1) * M =
           ((P.card : ℝ) - 1) * M := by
-        rw [← Finset.sum_mul, Finset.sum_sub_distrib, hP_card, Finset.sum_const, nsmul_eq_mul,
-          mul_one]
-        ring
+        sum_ring [sub_mul, ← Finset.sum_mul, hP_card]
       linarith
     -- Inner induction on `s = |supp(c)|` over `D'`
     suffices ∀ (s : ℕ) (c' : ι → ℝ), IsHereditarilyBounded D' K c' M →

@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.SmallBias
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Probability.Fooling
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -120,18 +121,14 @@ theorem derandomizedBLRAcceptance_eq_sum_mul_convolution (X : PMF (ι → Bool))
     (f : (ι → Bool) → Bool) :
     derandomizedBLRAcceptance X f = 1 / 2 + 1 / 2 * ∑ y, (X y).toReal *
       (signVal (f y) * convolution (fun x => signVal (f x)) (fun x => signVal (f x)) y) := by
-  have h (y : ι → Bool) : 𝔼 x, signVal (f x) * (signVal (f y) * signVal (f (x + y))) =
-      signVal (f y) * 𝔼 x, signVal (f x) * signVal (f (y + x)) := by
-    rw [mul_expect]
-    exact expect_congr rfl fun x _ => by rw [add_comm y]; ring
-  rw [derandomizedBLRAcceptance, expect_sum_comm]
-  simp only [ite_xor_eq_eq_signVal, mul_add, expect_add_distrib, ← mul_expect,
-    Fintype.expect_const, sum_add_distrib, ← sum_mul, Probability.PMF.sum_toReal, one_mul, mul_sum,
-    convolution]
-  congr 1
-  refine sum_congr rfl fun y _ => ?_
-  rw [h y]
-  ring
+  have hcard : (Fintype.card (ι → Bool) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+  have hconv (y : ι → Bool) :
+      convolution (fun x => signVal (f x)) (fun x => signVal (f x)) y =
+        (∑ x, signVal (f x) * signVal (f (x + y))) / Fintype.card (ι → Bool) := by
+    simp only [convolution, Fintype.expect_eq_sum_div_card, add_comm y]
+  sum_ring [derandomizedBLRAcceptance, Fintype.expect_eq_sum_div_card, ite_xor_eq_eq_signVal,
+    hconv, mul_add, sum_add_distrib, ← sum_mul, Probability.PMF.sum_toReal, add_div,
+    mul_div_cancel_left₀ _ hcard]
 
 /-- With the uniform distribution, the derandomized BLR test is the BLR test. -/
 theorem derandomizedBLRAcceptance_uniformOfFintype (f : (ι → Bool) → Bool) :

@@ -17,6 +17,7 @@ public import Mathlib.Data.ENat.Lattice
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.LinearAlgebra.UnitarySpectrum
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.GroupTheory.OrderOfElement
@@ -340,15 +341,11 @@ private theorem realify_posSemidef {d : ℕ} {X : Matrix (Fin d) (Fin d) ℂ} (h
       · exact (hXh _ _).1.symm
     · let z : Fin d → ℂ := fun i => ⟨y (Sum.inl i), y (Sum.inr i)⟩
       have hquad : y ⬝ᵥ (B *ᵥ y) = (star z ⬝ᵥ (X *ᵥ z)).re := by
-        simp only [B, dotProduct, Matrix.mulVec, Fintype.sum_sum_type, Pi.star_apply,
-          Complex.star_def, Complex.re_sum, Finset.mul_sum, Complex.mul_re, Complex.mul_im,
+        sum_ring [B, dotProduct, Matrix.mulVec, Fintype.sum_sum_type, Pi.star_apply,
+          Complex.star_def, Complex.re_sum, Complex.im_sum, Complex.mul_re, Complex.mul_im,
           Complex.conj_re, Complex.conj_im, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂,
           Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Matrix.neg_apply,
-          Matrix.map_apply, z]
-        simp only [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun j _ => by ring
+          Matrix.map_apply, mul_add, z]
       have hstar_y : star y = y := rfl
       rw [hstar_y, hquad]
       exact (Complex.nonneg_iff.mp (hX.dotProduct_mulVec_nonneg z)).1

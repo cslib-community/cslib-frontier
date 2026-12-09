@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -226,8 +227,7 @@ theorem FinDist.expect_const_mul {Ω : Type*} [Fintype Ω] (μ : FinDist Ω) (c 
 theorem FinDist.expect_finset_sum {Ω ι : Type*} [Fintype Ω] (μ : FinDist Ω)
     (s : Finset ι) (f : ι → Ω → ℝ) :
     μ.expect (fun ω => ∑ i ∈ s, f i ω) = ∑ i ∈ s, μ.expect (f i) := by
-  simp only [FinDist.expect, Finset.mul_sum]
-  rw [Finset.sum_comm]
+  sum_ring [FinDist.expect]
 
 /-- Markov's inequality: `Pr[f ≥ t] ≤ E[f] / t` for `f ≥ 0` and `t > 0`. -/
 theorem FinDist.markov_le {Ω : Type*} [Fintype Ω] (μ : FinDist Ω) {f : Ω → ℝ}
@@ -323,11 +323,7 @@ theorem FinDist.uniform_prob {Ω : Type*} [Fintype Ω] [Nonempty Ω] (P : Ω →
 theorem FinDist.prod_expect {α β : Type*} [Fintype α] [Fintype β]
     (μ : FinDist α) (ν : FinDist β) (f : α × β → ℝ) :
     (μ.prod ν).expect f = μ.expect (fun a => ν.expect (fun b => f (a, b))) := by
-  simp only [FinDist.expect, FinDist.prod]
-  rw [Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun b _ => by ring
+  sum_ring [FinDist.expect, FinDist.prod, Fintype.sum_prod_type]
 
 theorem FinDist.prod_comm_expect {α β : Type*} [Fintype α] [Fintype β]
     (μ : FinDist α) (ν : FinDist β) (f : α × β → ℝ) :
@@ -510,13 +506,8 @@ theorem FinDist.pi_prob_le_of_update {ι : Type*} [Fintype ι] [DecidableEq ι]
         νrest.expect (fun g => (μ i₀).prob (fun x => P ((piSplitEquiv i₀).symm (x, g)))) := by
     unfold FinDist.prob FinDist.expect
     rw [← Fintype.sum_equiv (piSplitEquiv i₀).symm _ _ (fun _ => rfl), Fintype.sum_prod_type_right]
-    refine Finset.sum_congr rfl fun g _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [FinDist.pi_pmf_split]
-    split_ifs
-    · simp only [νrest, FinDist.pi, mul_comm]
-    · simp only [mul_zero]
+    simp_rw [FinDist.pi_pmf_split]
+    sum_ring [νrest, FinDist.pi, mul_ite, mul_zero, mul_comm ((μ i₀).pmf _)]
   rw [hsum]
   calc νrest.expect (fun g => (μ i₀).prob (fun x => P ((piSplitEquiv i₀).symm (x, g))))
       ≤ νrest.expect (fun _ => δ) := by

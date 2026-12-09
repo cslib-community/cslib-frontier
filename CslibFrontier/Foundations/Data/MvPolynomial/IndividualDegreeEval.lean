@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Field.Basic
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Rat.Init
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Basic
@@ -21,7 +22,6 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Individual-degree evaluation bounds and random evaluation matrices
@@ -307,10 +307,7 @@ private theorem linearIndependent_snoc_of_orth {F : Type*} [Field F] {k r : ℕ}
     rw [hc', mul_zero]
   have hswap : ∑ c : Fin k, lam c * (∑ i : Fin (r + 1), a i * sn i c) =
       ∑ i : Fin (r + 1), a i * ∑ c : Fin k, lam c * sn i c := by
-    simp only [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    simpa only [Finset.mul_sum] using Finset.sum_congr rfl fun c _ => by ring
+    sum_ring
   rw [hswap, Fin.sum_univ_castSucc] at hdot
   have hhead : ∑ i : Fin r, a i.castSucc * ∑ c : Fin k, lam c * sn i.castSucc c = 0 :=
     Finset.sum_eq_zero fun i _ => by simp only [sn, Fin.snoc_castSucc, horth i, mul_zero]
@@ -537,10 +534,7 @@ theorem one_sub_mul_sum_le_prod_pow {m k q : ℕ} (hq : 0 < q) (d : Fin m → �
     (fun p _ => (div_le_one hqpos).mpr (by exact_mod_cast hdm p.2))
   have hsum : ∑ p : Fin k × Fin m, (d p.2 : ℚ) / q =
       (k : ℚ) * (∑ j : Fin m, (d j : ℚ)) / q := by
-    rw [Fintype.sum_prod_type]
-    change ∑ _x : Fin k, ∑ y : Fin m, (d y : ℚ) / q = _
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    simp only [div_eq_mul_inv, ← Finset.sum_mul, mul_assoc]
+    sum_ring [Fintype.sum_prod_type, Fintype.card_fin]
   have hprod : ∏ p : Fin k × Fin m, (1 - (d p.2 : ℚ) / q) =
       ∏ j : Fin m, (1 - (d j : ℚ) / q) ^ k := by
     rw [Fintype.prod_prod_type_right]

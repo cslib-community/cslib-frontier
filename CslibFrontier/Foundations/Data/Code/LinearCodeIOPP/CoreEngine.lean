@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Algebra.Polynomial.Coeff
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -222,8 +223,7 @@ theorem jensen_choose_sum {ι : Type*} [Fintype ι] (hn : 0 < Fintype.card ι)
     (fun _ _ => Set.mem_univ _)
   have havg : ∑ i : ι, ((1 : ℝ) / (Fintype.card ι : ℝ)) • (g i : ℝ) =
       (∑ i : ι, (g i : ℝ)) / (Fintype.card ι : ℝ) := by
-    simp only [smul_eq_mul, one_div]
-    rw [← Finset.mul_sum, inv_mul_eq_div]
+    sum_ring [smul_eq_mul, one_div]
   have hstep1 : fallingMax k μ ≤
       ∑ i : ι, ((1 : ℝ) / (Fintype.card ι : ℝ)) * fallingMax k (g i : ℝ) := by
     calc fallingMax k μ
@@ -461,9 +461,8 @@ theorem card_agree_at_disagree_coord_le {F ι : Type*} [Field F] [DecidableEq F]
     rw [Polynomial.mem_roots hPne, Polynomial.IsRoot]
     have hβeq := (Finset.mem_filter.mp hβ).2
     have hev : P.eval β = curveEval u β i - curveEval v β i := by
-      simp only [P, curveEval, poly_eval_finset_sum, Polynomial.eval_mul,
-        Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl (fun _ _ => by ring)
+      sum_ring [P, curveEval, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+        Polynomial.eval_pow, Polynomial.eval_X]
     rw [hev, hβeq, sub_self]
   calc (A'.filter (fun β => curveEval u β i = curveEval v β i)).card
       = (A'.filter (fun β => curveEval u β i = curveEval v β i)).val.card := rfl
@@ -505,16 +504,11 @@ theorem corrAgreeWt_of_collinear_subset {F ι : Type*} [Field F] [Fintype ι] [D
       _ ≤ ∑ β ∈ A', wtAgree w (curveEval u β) (curveEval v β) := Finset.sum_le_sum hagree
   have hswap : ∑ β ∈ A', wtAgree w (curveEval u β) (curveEval v β) =
       ∑ i : ι, w i * (A'.filter (fun β => curveEval u β i = curveEval v β i)).card := by
-    simp only [wtAgree]
-    calc ∑ β ∈ A', ∑ i ∈ Finset.univ.filter (fun i => curveEval u β i = curveEval v β i), w i
-        = ∑ β ∈ A', ∑ i : ι, if curveEval u β i = curveEval v β i then w i else 0 := by
-          refine Finset.sum_congr rfl (fun β _ => ?_)
-          rw [Finset.sum_filter]
-      _ = ∑ i : ι, ∑ β ∈ A', if curveEval u β i = curveEval v β i then w i else 0 :=
-          Finset.sum_comm
+    calc ∑ β ∈ A', wtAgree w (curveEval u β) (curveEval v β)
+        = ∑ i : ι, ∑ β ∈ A', if curveEval u β i = curveEval v β i then w i else 0 := by
+          sum_ring [wtAgree, Finset.sum_filter]
       _ = ∑ i : ι, w i * (A'.filter (fun β => curveEval u β i = curveEval v β i)).card := by
-          refine Finset.sum_congr rfl (fun i _ => ?_)
-          rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_comm]
+          simp only [← Finset.sum_filter, Finset.sum_const, smul_eq_mul, mul_comm]
   have hRHS : ∑ i : ι, w i * (A'.filter (fun β => curveEval u β i = curveEval v β i)).card ≤
       A'.card * S_agr + r * (∑ i ∈ D'ᶜ, w i) := by
     rw [← Finset.sum_add_sum_compl D']

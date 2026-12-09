@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -226,9 +227,7 @@ theorem levelWeight_one_mul_card_of_comp_perm {f : (ι → Bool) → ℝ}
   have hc (i j : ι) : fourierCoeff f {i} = fourierCoeff f {j} :=
     fourierCoeff_singleton_eq_of_comp_swap (hf _)
   rw [← sum_fourierCoeff_singleton_eq_expect, sq, sum_mul_sum, levelWeight_one, sum_mul]
-  refine sum_congr rfl fun i _ => ?_
-  simp only [← hc i, sum_const, card_univ, nsmul_eq_mul]
-  ring
+  exact sum_congr rfl fun i _ => by sum_ring [← hc i]
 
 /-- **Degree-one weight of a symmetric function**, normalized: for `f` invariant under
 permutations of the `n` coordinates, `W^1[f] = (𝔼_x f(x) · ∑ᵢ xᵢ / √n)²`, where
