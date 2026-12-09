@@ -205,6 +205,60 @@ class LakeVolumeTests(unittest.TestCase):
                     self.assertEqual((files["GITHUB_ENV"].read_text(),
                                       files["GITHUB_OUTPUT"].read_text()), expected)
 
+    def write_package(self, name, dep_hash="d1", log="built in /a", olean="h1"):
+        lean = self.workspace / ".lake/packages" / name / ".lake/build/lib/lean"
+        lean.mkdir(parents=True, exist_ok=True)
+        (lean / "A.olean.hash").write_text(olean)
+        (lean / "A.trace").write_text(json.dumps(
+            {"depHash": dep_hash, "outputs": {"o": ["x.olean"]}, "log": [{"message": log}]}))
+
+    def test_digest_follows_the_hashes_and_ignores_build_logs_and_sources(self):
+        def digest():
+            return lake_volume.digest(self.env(), "before-build", clock=lambda: 0.0)
+
+        self.assertEqual(digest(), {"when": "before-build", "files": 0, "packages": {},
+                                    "seconds": 0.0, "digest": digest()["digest"]})
+        self.write_package("mathlib")
+        self.write_package("cslib")
+        first = digest()
+        self.assertEqual((first["files"], sorted(first["packages"])), (4, ["cslib", "mathlib"]))
+        self.assertEqual(first["packages"]["cslib"], first["packages"]["mathlib"])
+
+        # A log naming another path, a source file and a package without a build change nothing.
+        self.write_package("cslib", log="built in /b")
+        (self.workspace / ".lake/packages/cslib/Cslib.lean").write_text("import Mathlib")
+        (self.workspace / ".lake/packages/Cli").mkdir()
+        self.assertEqual(digest(), first)
+
+        for changed in ({"dep_hash": "d2"}, {"olean": "h2"}):
+            with self.subTest(changed=changed):
+                self.write_package("cslib", **changed)
+                second = digest()
+                self.assertNotEqual(second["digest"], first["digest"])
+                self.assertNotEqual(second["packages"]["cslib"], first["packages"]["cslib"])
+                self.assertEqual(second["packages"]["mathlib"], first["packages"]["mathlib"])
+                self.write_package("cslib")
+        # A trace that is not Lake's JSON counts by its bytes.
+        (self.workspace / ".lake/packages/cslib/.lake/build/lib/lean/A.trace").write_text("d1")
+        self.assertNotEqual(digest()["packages"]["cslib"], first["packages"]["cslib"])
+
+    def test_main_logs_a_digest_and_exports_nothing(self):
+        self.write_package("cslib")
+        with tempfile.TemporaryDirectory() as temporary:
+            exported = Path(temporary) / "exported"
+            environment = {**self.env(), "GITHUB_ENV": str(exported),
+                           "GITHUB_OUTPUT": str(exported)}
+            output = io.StringIO()
+            with mock.patch.object(lake_volume.sys, "argv",
+                                   ["lake_volume.py", "digest", "after-build"]), \
+                    mock.patch.dict("os.environ", environment, clear=True), \
+                    redirect_stdout(output):
+                self.assertEqual(lake_volume.main(), 0)
+            line, = output.getvalue().splitlines()
+            result = json.loads(line.removeprefix("LAKE_VOLUME "))
+            self.assertEqual((result["when"], result["files"]), ("after-build", 2))
+            self.assertFalse(exported.exists())
+
 
 class WorkflowTests(unittest.TestCase):
     MAIN = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
@@ -259,6 +313,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("steps.lake-volume.outputs.hit != 'true' &&", mathlib["if"])
         self.assertIn("(steps.mathlib-cache.outputs.restored == 'true' || "
                       "steps.lake-volume.outputs.hit == 'true')", save["if"])
+
+
+    def test_the_digest_steps_only_report_and_run_only_while_the_volume_is_enabled(self):
+        before = self.step("Log the dependency hashes before the build")
+        after = self.step("Log the dependency hashes after the build")
+        for step, mode in ((before, "before-build"), (after, "after-build")):
+            self.assertEqual(step["continue-on-error"], "true")
+            self.assertEqual(step["run"], f"python3 -B scripts/ci/lake_volume.py digest {mode}")
+            self.assertIn("vars.LAKE_CACHE_VOLUME != ''", step["if"])
+            self.assertNotIn("pull_request", step["if"])
+        self.assertIn(f"({self.MAIN} || github.event_name == 'merge_group')", before["if"])
+        self.assertIn(self.MAIN, after["if"])
+        self.assertNotIn("merge_group", after["if"])
+        self.assertIn("steps.build.outcome == 'success'", after["if"])
+        order = [self.names.index(name) for name in (
+            "Restore build outputs from the remote cache",
+            "Log the dependency hashes before the build", "lake build",
+            "Log the dependency hashes after the build",
+            "Save .lake/packages to the Actions cache")]
+        self.assertEqual(order, sorted(order))
 
 
 if __name__ == "__main__":

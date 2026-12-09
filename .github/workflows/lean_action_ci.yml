@@ -548,6 +548,16 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
           exit 125
+      # Report only, for #13259: log a digest of the hashes in `.lake/packages` before and after
+      # the build, to see whether the cache volume's packages and the Actions entry differ. A
+      # push to `main` usually has the volume's copy and a merge group the entry.
+      - name: Log the dependency hashes before the build
+        if: >-
+          vars.LAKE_CACHE_VOLUME != '' &&
+          (github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+           github.event_name == 'merge_group')
+        continue-on-error: true
+        run: python3 -B scripts/ci/lake_volume.py digest before-build
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -800,6 +810,14 @@ jobs:
       - name: Stage bump/next cache publication
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != ''
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
+      # What the packages entry and the volume's marker below would record (#13259).
+      - name: Log the dependency hashes after the build
+        if: >-
+          ${{ !cancelled() && vars.LAKE_CACHE_VOLUME != '' &&
+              github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+              steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: python3 -B scripts/ci/lake_volume.py digest after-build
       # The packages entry is saved once per toolchain and manifest, when its restore above found
       # none. It is `.lake/packages` as the library build leaves it. A push to `main` does not run
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request

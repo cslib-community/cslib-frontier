@@ -263,6 +263,12 @@ The Namespace profiles for `main` and merge groups share one 100 GB cache volume
 - The last step unmounts `.lake`.
 - The job logs one `LAKE_VOLUME {…}` line when it attaches and one when it writes the marker,
   with the marker's age and the volume's free space.
+- While the variable is set, pushes to `main` and merge groups also log a `LAKE_VOLUME {…}` line
+  with a digest of each package's hashes in `.lake/packages` before the build, and pushes one
+  more after it. This is report-only, to settle whether the volume's packages and the Actions
+  entry can differ ([#13259](https://github.com/cslib-community/cslib-frontier/issues/13259)):
+  a push usually has the volume's copy and a merge group the entry. The digest covers the
+  `.hash` files and each trace's input hash and outputs, not its build log.
 
 The handoff unpacks a second `.lake/build` next to the first (18.6 GB on December 8, 2026), so
 the job does not use the volume, and warns, when less than 30 GiB is free

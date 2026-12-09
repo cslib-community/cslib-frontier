@@ -192,6 +192,10 @@ CI_ONLY = {
         "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
     "Detach .lake from the cache volume":
         "CI cache on the `main` and merge-group runners' cache volume (#12122, #10370)",
+    "Log the dependency hashes before the build":
+        "report only; compares the cache volume's packages with the Actions entry (#13259)",
+    "Log the dependency hashes after the build":
+        "report only; compares the cache volume's packages with the Actions entry (#13259)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",

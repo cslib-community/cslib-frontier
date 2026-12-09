@@ -8,6 +8,7 @@ otherwise leaves the volume as it found it.
 scripts/cache/README.md describes the layout.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -141,6 +142,40 @@ def detach(env, unmount=_unmount) -> dict:
     return {"detached": True}
 
 
+def _hashes(path: Path) -> bytes:
+    """What Lake compares: a `.hash` file, or a trace's input hash and outputs without its log."""
+    content = path.read_bytes()
+    if path.suffix == ".trace":
+        try:
+            trace = json.loads(content)
+            return json.dumps([trace["depHash"], trace.get("outputs")], sort_keys=True).encode()
+        except (ValueError, KeyError, TypeError):
+            pass
+    return content
+
+
+def digest(env, when: str, clock=time.monotonic) -> dict:
+    """One digest per package in `.lake/packages`, over the hashes under its `.lake/build`."""
+    start = clock()
+    packages, files = {}, 0
+    root = _dot_lake(env) / "packages"
+    for package in sorted(root.iterdir()) if root.is_dir() else []:
+        build = package / ".lake" / "build"
+        found = sorted(path for suffix in ("hash", "trace") for path in build.rglob(f"*.{suffix}")
+                       if path.is_file())
+        if not found:
+            continue
+        state = hashlib.sha256()
+        for path in found:
+            content = _hashes(path)
+            state.update(f"{path.relative_to(build)}\0{len(content)}\0".encode() + content)
+        packages[package.name] = state.hexdigest()[:16]
+        files += len(found)
+    whole = hashlib.sha256(json.dumps(packages, sort_keys=True).encode()).hexdigest()[:16]
+    return {"when": when, "digest": whole, "files": files, "packages": packages,
+            "seconds": round(clock() - start, 1)}
+
+
 def _append(variable: str, lines: list[str]) -> None:
     path = os.environ.get(variable)
     if path:
@@ -157,6 +192,8 @@ def main() -> int:
             result = seal(os.environ, time.time())
         elif mode == "detach":
             result = detach(os.environ)
+        elif mode == "digest":
+            result = digest(os.environ, sys.argv[2] if len(sys.argv) > 2 else "")
         else:
             raise ValueError(f"Unknown mode: {mode!r}")
     except Exception as error:  # noqa: BLE001 - the volume is optional
