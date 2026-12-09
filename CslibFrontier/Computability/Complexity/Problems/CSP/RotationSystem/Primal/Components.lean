@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Faces
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 
 /-!
 # Components of the occurrence-indexed polygon graph
@@ -115,13 +116,8 @@ theorem polygon_sameComponent_of_incidence (o p : F.Occurrence)
     obtain ⟨t, c, ht, hv⟩ := incidence_adj_occurrence hadj
     exact ⟨t, !c, hv, hu.trans
       (polygon_sameComponent_incidence_vertex q t b c (hq.trans ht.symm))⟩
-  obtain ⟨hu, hv, ⟨w⟩⟩ := h
-  have transport {u v : {v // v ∈ (incidenceGraph F).vertices}}
-      (w : (incidenceGraph F).induced.Walk u v) : P u.val → P v.val := by
-    induction w with
-    | nil => exact id
-    | cons hadj w ih => exact fun h => ih (step hadj h)
-  obtain ⟨q, b, hq, hconn⟩ := transport w
+  obtain ⟨hu, hv, hreach⟩ := h
+  obtain ⟨q, b, hq, hconn⟩ := hreach.imp_of_adj (P := fun x => P x.val) (fun _ _ => step)
     ⟨o, false, vertex_incidenceDart o false, .refl (polygon_declared o)⟩
   exact hconn.trans (polygon_sameComponent_incidence_vertex q p b false
     (hq.trans (vertex_incidenceDart p false).symm))
