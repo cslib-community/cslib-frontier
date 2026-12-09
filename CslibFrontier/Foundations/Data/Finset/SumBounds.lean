@@ -5,12 +5,11 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate (Mathlib, Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean)
+-- upstream: candidate (Mathlib, Mathlib/Algebra/Order/BigOperators/{Ring,Group}/Finset.lean)
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Algebra.Ring.Nat
-import Mathlib.Data.Nat.Cast.Basic
+public import Mathlib.Algebra.Ring.Defs
 
 /-!
 # Constant-Bound Sums and Uniform-Size Cardinalities for Finsets
