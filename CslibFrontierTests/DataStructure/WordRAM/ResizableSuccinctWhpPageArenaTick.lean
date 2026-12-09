@@ -117,7 +117,9 @@ theorem runTicks_promote_native :
   have hwf0 : Memory.WellFormed 12 s₀ := hi.post.2.1
   have hfr0 : s₀.frontier = 700 := hi.post.2.2.1
   have hhdr : ∀ k < 14, s₀.mem k = promoteSeedMem k := fun k hk =>
-    hi.modifies.2 k (by dsimp only; omega) fun hm =>
+    hi.modifies.2 k (by
+      dsimp only
+      omega) fun hm =>
       Set.disjoint_left.mp valid_tickTestPgL.hdisjHdrTail ⟨Nat.zero_le _, hk⟩ hm
   have hps0 : (extractPagePair tickTestPgL s₀.mem).pageSize = 32 := by
     simpa [extractPagePair, promoteSeedMem, oneItemMem, tickTestPgL, testPgL] using
@@ -139,24 +141,39 @@ theorem runTicks_promote_native :
       decodePageJob]
   have hqb : pageInitTailQbMod tickTestPgL 0 = 0 := by decide
   have htr0 : ∀ k < 88, (extractPagePair tickTestPgL s₀.mem).tailRes false k = k := fun k hk => by
-    have := hi.post.2.2.2.1 k (Nat.zero_le k) (by dsimp [tickTestPgL, testPgL]; omega) false
-    rw [hqb, Nat.zero_add, Nat.mod_eq_of_lt (by dsimp [tickTestPgL, testPgL]; omega)] at this
+    have := hi.post.2.2.2.1 k (Nat.zero_le k) (by
+      dsimp [tickTestPgL, testPgL]
+      omega) false
+    rw [hqb, Nat.zero_add, Nat.mod_eq_of_lt (by
+      dsimp [tickTestPgL, testPgL]
+      omega)] at this
     exact this
   have hto0 : ∀ p < 88, (extractPagePair tickTestPgL s₀.mem).tailOwnerSide p = false ∧
       (extractPagePair tickTestPgL s₀.mem).tailOwnerRing p = p := fun p hp => by
-    have h := hi.post.2.2.2.2.1 p (Nat.zero_le p) (by dsimp [tickTestPgL, testPgL]; omega)
+    have h := hi.post.2.2.2.2.1 p (Nat.zero_le p) (by
+      dsimp [tickTestPgL, testPgL]
+      omega)
     rw [hqb, Nat.sub_zero] at h
     refine ⟨h.1, h.2.trans ?_⟩
     dsimp only [tickTestPgL, testPgL]
     rw [Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
   have hv0 : (extractPagePair tickTestPgL s₀.mem).Valid :=
     { pageSize_pos := by omega
-      tailCount_lt := fun s => by rw [htc0, hps0]; cases s <;> decide
-      tailHead_lt := fun s => by rw [hth0, hps0]; decide
-      page_lt := fun _ _ h => by rw [hfp0] at h; exact absurd h (Nat.not_lt_zero _)
+      tailCount_lt := fun s => by
+        rw [htc0, hps0]
+        cases s <;> decide
+      tailHead_lt := fun s => by
+        rw [hth0, hps0]
+        decide
+      page_lt := fun _ _ h => by
+        rw [hfp0] at h
+        exact absurd h (Nat.not_lt_zero _)
       pageOf_owner := fun _ h => by
-        simp only [PagePairState.totalPages, hfp0] at h; exact absurd h (Nat.not_lt_zero _)
-      owner_pageOf := fun _ _ h => by rw [hfp0] at h; exact absurd h (Nat.not_lt_zero _)
+        simp only [PagePairState.totalPages, hfp0] at h
+        exact absurd h (Nat.not_lt_zero _)
+      owner_pageOf := fun _ _ h => by
+        rw [hfp0] at h
+        exact absurd h (Nat.not_lt_zero _)
       tailRes_lt := fun s t ht => by
         rw [htc0] at ht
         cases s
@@ -196,7 +213,9 @@ theorem runTicks_promote_native :
           Nat.add_mod_right, Nat.mod_eq_of_lt (by omega : p < 4 * 32),
           Nat.mod_eq_of_lt (by omega : p < 4 * 32), htr0 p hhi,
           Nat.add_mod_right, Nat.mod_eq_of_lt (by omega : p < 8 * 32)]
-        exact ⟨by omega, by rw [htc0]; exact hhi, rfl⟩ }
+        exact ⟨by omega, by
+          rw [htc0]
+          exact hhi, rfl⟩ }
   have hd0 : PagePairState.DriftInv (extractPagePair tickTestPgL s₀.mem) 0 :=
     { valid := hv0
       pageSize_ge := by omega
@@ -236,7 +255,9 @@ theorem runTicks_promote_native :
       simp [PagePairState.startSideJob, htc0, hps0]
     rw [hsj]
     dsimp only
-    rw [ite_eq_left (by rw [hps0]; decide)]
+    rw [ite_eq_left (by
+      rw [hps0]
+      decide)]
     rw [PagePairState.maybeStartJob_of_ne_idle (by simp)]
   have hs1_eq : extractPagePair tickTestPgL s₁.mem = res.1 := congrArg PageUnpermState.st hu1
   have hs1_job : (extractPagePair tickTestPgL s₁.mem).job = .promote false 1 := by
