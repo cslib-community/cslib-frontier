@@ -213,16 +213,21 @@ The `lean-checks` job of a push to `main` runs on the runner named by the reposi
 `MAIN_BUILD_RUNNER` (`gh variable set MAIN_BUILD_RUNNER --body cslib-ubuntu-24.04-8core`), and a
 `merge_group` run optionally runs on the runner named by `MERGE_GROUP_RUNNER` when set. A
 `pull_request` run from a branch of this repository likewise runs on the runner named by
-`PR_BUILD_RUNNER` when set. GitHub does not pass repository variables to `pull_request` runs from
-forks, so those stay on `ubuntu-24.04`. The `docs`
+`PR_BUILD_RUNNER` when set, and a `workflow_dispatch` run on `refs/heads/bump/next` runs on the
+runner named by `BUMP_BUILD_RUNNER` when set. GitHub does not pass repository variables to
+`pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
 job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
---body cslib-ubuntu-24.04-8core`). Pull requests from forks, manual runs of `lean_action_ci.yml`,
+--body cslib-ubuntu-24.04-8core`). Pull requests from forks, other manual runs of
+`lean_action_ci.yml`,
 non-`main` runs of `docs.yml`, and events whose variable is unset always use the standard
 `ubuntu-24.04` runner. The `main` run saves the `.lake` snapshot and stages the remote-cache publication, so a
 faster one publishes caches for more landed commits; setting `MERGE_GROUP_RUNNER` likewise drains
 queued merge batches sooner when queue wait rises; setting `PR_BUILD_RUNNER` shortens
-pull-request builds; setting `DOCS_BUILD_RUNNER` speeds up uncached
+pull-request builds; setting `BUMP_BUILD_RUNNER` shortens `bump/next` verification and bucket
+publication (because `bump/next` builds on newer pins, `BUMP_BUILD_RUNNER` **must not** share
+`main`'s `overrides.cache-tag=cslib-frontier-lake` cache volume—use a volume-less profile); setting
+`DOCS_BUILD_RUNNER` speeds up uncached
 `doc-gen4` generation across the library and its dependencies. The cache keys depend on the
 operating system, architecture and base image family (`ImageOS`), not the runner size or image
 patch version, so standard and larger runners share `.lake` snapshots, Guide dependency caches and
@@ -230,24 +235,25 @@ merge-group handoffs.
 
 Larger runners are billed per minute even in public repositories. The lightweight orchestration
 jobs in `lean_action_ci.yml` (`select-checks`, `cache-origin-checks`, `source-checks`,
-`prune-lake-caches`, `ci-checks`, `publish-gcs-cache`, `publish-mit-cache`, and `pr-notices`)
-and `check-title` in `pr-title.yml` can likewise be moved off `ubuntu-latest` by setting
-`CONTROL_RUNNER` (fork PRs, manual `workflow_dispatch` runs, `cold-cache-gate`, and
-`publish-bump-cache` stay on `ubuntu-latest`). `CONTROL_RUNNER` must name an ephemeral `Linux-X64`
-runner with `gh`, `gcloud` (`publish-gcs-cache`), `curl` (`publish-mit-cache`), `go` /
+`prune-lake-caches`, `ci-checks`, `publish-gcs-cache`, `publish-bump-cache`, `publish-mit-cache`,
+and `pr-notices`) and `check-title` in `pr-title.yml` can likewise be moved off `ubuntu-latest` by
+setting `CONTROL_RUNNER` (fork PRs, manual `workflow_dispatch` runs outside `refs/heads/bump/next`,
+and `cold-cache-gate` stay on `ubuntu-latest`). `CONTROL_RUNNER` must name an ephemeral `Linux-X64`
+runner with `gh`, `gcloud` (`publish-gcs-cache` / `publish-bump-cache`), `curl` (`publish-mit-cache`), `go` /
 `actions/setup-go`, and `node` plus passwordless `sudo`/`apt-get` (`cache-origin-checks`);
 `Linux-X64` keeps `select-checks`'s `LAKE_KEY_PREFIX` (`${{ runner.os }}-${{ runner.arch }}`)
 aligned with `cold-cache-gate` and `lean-checks`, and ephemerality isolates PR `source-checks` /
-`cache-origin-checks` from privileged `main` jobs (`prune-lake-caches`, `publish-gcs-cache`,
-`publish-mit-cache`). If the organization's Actions
+`cache-origin-checks` from privileged `main`/`bump/next` jobs (`prune-lake-caches`,
+`publish-gcs-cache`, `publish-bump-cache`, `publish-mit-cache`). If the organization's Actions
 budget is exhausted or the runner is unavailable, the job fails before a runner is allocated:
-`main` shows a failed run and publishes no cache, a `docs` run fails without deploying,
-`CONTROL_RUNNER` outages stall `main`, `merge_group`, and same-repo `pull_request` runs at
+`main` shows a failed run and publishes no cache, `bump/next` fails until `BUMP_BUILD_RUNNER` is
+deleted, a `docs` run fails without deploying,
+`CONTROL_RUNNER` outages stall `main`, `bump/next`, `merge_group`, and same-repo `pull_request` runs at
 `select-checks`/`source-checks`/`ci-checks`/`check-title` until `CONTROL_RUNNER` is deleted, and
 merge groups stall until `MERGE_GROUP_RUNNER` is deleted, as do pull requests from branches of this
 repository until `PR_BUILD_RUNNER` is deleted. Delete a variable (`gh variable delete MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER`,
-`PR_BUILD_RUNNER`, `DOCS_BUILD_RUNNER` or `CONTROL_RUNNER`) to return that event to the
-standard runner without a commit. A pull request from a branch of this repository runs its own copy
+`PR_BUILD_RUNNER`, `BUMP_BUILD_RUNNER`, `DOCS_BUILD_RUNNER` or `CONTROL_RUNNER`) to return that
+event to the standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
