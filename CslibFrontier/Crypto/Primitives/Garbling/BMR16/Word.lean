@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -596,10 +597,6 @@ private theorem isNormWord_sumModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (xs : Li
     IsNormWord m len (sumModVec m len xs) :=
   isNormWord_foldl_addModVec hm len xs _ (isNormWord_zeroModVec hm len)
 
-private theorem getD_map_range {α : Type} {n r : ℕ} (hr : r < n) (f : ℕ → α) (d : α) :
-    ((List.range n).map f).getD r d = f r := by
-  rw [List.getD_eq_getElem _ _ (by simpa using hr), List.getElem_map, List.getElem_range]
-
 private theorem eq_of_natCast_eq {m a b : ℕ} (ha : a < m) (hb : b < m)
     (h : (a : ZMod m) = b) : a = b := by
   have := (ZMod.natCast_eq_natCast_iff' a b m).mp h
@@ -684,14 +681,9 @@ private theorem sortModAt_le_length_encList (ms : List ℕ) (i : ℕ) :
 
 private theorem sortKeyLenAt_le_length_encList (ks : List ℕ) (idx : ℕ) :
     sortKeyLenAt ks idx ≤ (encList encUnary ks).length := by
-  dsimp only [sortKeyLenAt]
-  by_cases hlt : idx < ks.length
-  · have hle := SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary)
-      ks (ks.getD idx 0) (List.getD_mem 0 hlt)
-    simpa only [encUnary_apply, List.length_replicate] using hle
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hlt),
-      Option.getD_none]
-    exact Nat.zero_le _
+  refine List.getD_le_of_forall_le (fun a ha => ?_) idx
+  simpa only [encUnary_apply, List.length_replicate] using
+    SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) ks a ha
 
 @[local fun_prop]
 private theorem sumModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -782,11 +774,7 @@ private theorem shapeGateOutSort_le {sorts : List ℕ} {g : WordBMRShapeGate} {B
     shapeGateOutSort sorts g ≤ B := by
   dsimp only [shapeGateOutSort]
   split_ifs
-  · by_cases ha : g.arg < sorts.length
-    · exact hs _ (List.getD_mem 0 ha)
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt ha),
-        Option.getD_none]
-      exact Nat.zero_le _
+  · exact List.getD_le_of_forall_le hs g.arg
   · have hle : g.targetSort ≤ (encWordBMRShapeGate g).length := by
       enc_len [encWordBMRShapeGate_apply, encWordBMRShapeGateFields]
     exact hle.trans hg
@@ -1087,26 +1075,22 @@ private theorem isNormWord_encodeLabelWord {ms ks : List ℕ} {δs : List (List 
     IsNormWord (sortModAt ms s) (sortKeyLenAt ks s) (encodeLabelWord ms ks δs s v Z) :=
   isNormWord_addModVec (sortModAt_pos ms s) _ _ _
 
-private theorem getD_map_of_lt {α β : Type} {l : List α} {n : ℕ} (hn : n < l.length)
-    (f : α → β) (d : β) : (l.map f).getD n d = f l[n] := by
-  rw [List.getD_eq_getElem _ _ (by simpa using hn), List.getElem_map]
-
 private theorem coord_addModVec {m len r : ℕ} (hr : r ≤ len) (a b : List ℕ) :
     ((addModVec m len a b).getD r 0 : ZMod m) = a.getD r 0 + b.getD r 0 := by
-  rw [addModVec, getD_map_range (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_add]
+  rw [addModVec, List.getD_map_range _ _ (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_add]
 
 private theorem coord_smulModVec {m len r : ℕ} (hr : r ≤ len) (c : ℕ) (a : List ℕ) :
     ((smulModVec m len c a).getD r 0 : ZMod m) = c * a.getD r 0 := by
-  rw [smulModVec, getD_map_range (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_mul]
+  rw [smulModVec, List.getD_map_range _ _ (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_mul]
 
 private theorem coord_subModVec {m len r : ℕ} [NeZero m] (hr : r ≤ len) (a b : List ℕ) :
     ((subModVec m len a b).getD r 0 : ZMod m) = a.getD r 0 - b.getD r 0 := by
-  rw [subModVec, getD_map_range (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_add,
+  rw [subModVec, List.getD_map_range _ _ (Nat.lt_succ_of_le hr), ZMod.natCast_mod, Nat.cast_add,
     ZMod.natCast_sub_mod_eq_neg, sub_eq_add_neg]
 
 private theorem coord_negModVec {m len r : ℕ} [NeZero m] (hr : r ≤ len) (a : List ℕ) :
     ((negModVec m len a).getD r 0 : ZMod m) = -(a.getD r 0 : ZMod m) := by
-  rw [negModVec, getD_map_range (Nat.lt_succ_of_le hr), ZMod.natCast_mod,
+  rw [negModVec, List.getD_map_range _ _ (Nat.lt_succ_of_le hr), ZMod.natCast_mod,
     ZMod.natCast_sub_mod_eq_neg]
 
 private theorem coord_zeroModVec {m len r : ℕ} : ((zeroModVec len).getD r 0 : ZMod m) = 0 := by
@@ -1227,7 +1211,7 @@ private theorem proj_label_eq {hash : List Bool → List Bool → List Bool} {k 
         rw [ZMod.natCast_mod, Nat.cast_add, hc, hn]
         ring)
       simp only [rowWord, Nat.mod_eq_of_lt hc_lt, hcpos.ne', ↓reduceIte]
-      rw [getD_map_range (by omega), Nat.sub_add_cancel hcpos, hx]
+      rw [List.getD_map_range _ _ (by omega), Nat.sub_add_cancel hcpos, hx]
       exact coord_subModVec hr _ _
   rw [coord_subModVec hr, htbl, coord_encodeLabelWord hr, coord_negModVec hr]
   dsimp only [row, garbleProjRow]
@@ -1355,7 +1339,7 @@ private theorem wiresOk_encodeWord {ms ks inputSorts inp : List ℕ}
     WiresOk ms ks δs inputSorts inp E (encodeWord ms ks inputSorts E δs inp) := by
   simp only [admissibleInput, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_range] at hin
-  exact fun r hr => ⟨hin.2 r (hin.1 ▸ hr), getD_map_range hr _ _⟩
+  exact fun r hr => ⟨hin.2 r (hin.1 ▸ hr), List.getD_map_range _ _ hr⟩
 
 /-- Decoding the colour of an active label against the colour of its zero label recovers the
 value. -/
@@ -1399,7 +1383,8 @@ theorem evalGarbledWord_garbleViewFromCoins {hash : List Bool → List Bool → 
   have hn : n < ch.circuit.outputs.length := by simpa using h2
   obtain ⟨hv, hL⟩ := hW _ (houts _ (List.getElem_mem hn))
   simp only [decodeWord, coloursWord, List.getElem_map, List.getElem_range,
-    getD_map_of_lt hn, getD_map_range (show n < (ch.circuit.outputs.map _).length by simpa), hL]
+    List.getD_map_of_lt _ _ 0 _ hn, List.getD_eq_getElem _ _ hn,
+    List.getD_map_range _ _ (show n < (ch.circuit.outputs.map _).length by simpa), hL]
   exact decode_encodeLabelWord hv
 
 end Correctness
