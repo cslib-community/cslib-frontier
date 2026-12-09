@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRankUpper
 public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 
 /-!

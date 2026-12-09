@@ -650,7 +650,7 @@ theorem exists_hard_unitary_cliffordT (n a : ℕ) (hn : 1 ≤ n) {ε : ℝ}
     cliffordTBasis_nonempty cliffordTBasis_card_and_arity.2 hε hε_le
   refine ⟨U, fun C hover happrox => ?_⟩
   have hD_ge : (3 / 4 : ℝ) * (4 ^ n : ℝ) ≤ ((4 ^ n - 1 : ℕ) : ℝ) := by
-    have h4 : 4 ≤ 4 ^ n := le_trans (by norm_num) (Nat.pow_le_pow_right (by norm_num) hn)
+    have h4 : 4 ≤ 4 ^ n := by nat_log
     have hreal : (3 : ℝ) * (4 ^ n : ℝ) ≤ 4 * ((4 ^ n - 1 : ℕ) : ℝ) := by
       exact_mod_cast (by omega : 3 * 4 ^ n ≤ 4 * (4 ^ n - 1))
     linarith

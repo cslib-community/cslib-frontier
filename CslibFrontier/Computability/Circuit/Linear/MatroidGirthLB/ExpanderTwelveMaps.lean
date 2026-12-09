@@ -349,8 +349,6 @@ private lemma exists_good_12_maps (h : ℕ) (hh : 1 ≤ h) :
           (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) :=
         choose_le_exp_pow (by omega)
       have hm_eq : (m : ℝ) = 2 * (h : ℝ) := by dsimp [m]; push_cast; ring
-      have hs_ne : (s : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-      have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
       have halg : (Real.exp 1 * (m : ℝ) / (s : ℝ)) ^ s *
             (Real.exp 1 * (h : ℝ) / ((9 * s : ℕ) : ℝ)) ^ (9 * s) *
             (((18 * s : ℕ) : ℝ) / (m : ℝ)) ^ (12 * s) =
