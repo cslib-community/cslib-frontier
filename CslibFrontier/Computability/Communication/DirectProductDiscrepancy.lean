@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.Dual
@@ -1561,14 +1562,12 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
   rw [hsplit, mul_add]
   have hlow : (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S ≤ (81 / 128 : ℝ) ^ (k / 4) := by
     have htriv (S : Finset (Fin k)) : corr S ≤ 1 := by
-      refine (le_abs_self _).trans ((abs_sum_le_sum_abs _ _).trans ?_)
-      have h1 : ∑ x : Fin k → X, |∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (parityOn S)).run x y)| ≤
-          ∑ x : Fin k → X, ∑ y : Fin k → Y, (pmfPow ν k (x, y)).toReal :=
-        sum_le_sum fun x _ => (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun y _ => by
-          simp only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one, le_rfl])
-      exact h1.trans_eq (by rw [← Fintype.sum_prod_type', Probability.PMF.sum_toReal (pmfPow ν k)])
+      refine (le_abs_self _).trans ?_
+      dsimp only [corr]
+      rw [← Fintype.sum_prod_type']
+      simp_rw [mul_assoc]
+      exact Probability.PMF.abs_sum_toReal_mul_le_of_support (pmfPow ν k) fun _ _ => by
+        rw [abs_mul, abs_signVal, abs_signVal, mul_one]
     calc (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S
         ≤ (1 / (2 : ℝ) ^ k) * ∑ _S ∈ Low, (1 : ℝ) :=
           mul_le_mul_of_nonneg_left (sum_le_sum fun S _ => htriv S) (by positivity)
