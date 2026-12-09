@@ -1365,17 +1365,9 @@ theorem exists_polylog_totalInfluence_of_mem_AC0 {L : Language Bool} (hL : L ∈
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   have hlog_le : Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7 ≤
       A * (Nat.clog 2 (n + 2) + 1) := by
-    have hpow_M : M ≤ 2 ^ Nat.clog 2 M := Nat.le_pow_clog one_lt_two M
-    have hpow_n : n + 2 ≤ 2 ^ Nat.clog 2 (n + 2) := Nat.le_pow_clog one_lt_two (n + 2)
-    have hprod : C.size + 4 ≤ 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-      calc C.size + 4 ≤ size n + 4 := Nat.add_le_add_right hCs 4
-        _ ≤ M * (n + 2) ^ m := hsize_le n
-        _ ≤ 2 ^ Nat.clog 2 M * (2 ^ Nat.clog 2 (n + 2)) ^ m :=
-            Nat.mul_le_mul hpow_M (Nat.pow_le_pow_left hpow_n m)
-        _ = 2 ^ (Nat.clog 2 M + m * Nat.clog 2 (n + 2)) := by
-            rw [← pow_mul, ← pow_add, mul_comm (Nat.clog 2 (n + 2)) m]
-    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) :=
-      Nat.clog_le_of_le_pow hprod
+    have hclog_bd : Nat.clog 2 (C.size + 4) ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) := by
+      have : C.size + 4 ≤ M * (n + 2) ^ m := (Nat.add_le_add_right hCs 4).trans (hsize_le n)
+      nat_log
     have hge1 : 1 ≤ Nat.clog 2 (n + 2) + 1 := Nat.succ_pos _
     calc Nat.clog 2 (C.size + 4) + (d - 2) * Nat.clog 2 (32 * d) + 7
         ≤ Nat.clog 2 M + m * Nat.clog 2 (n + 2) + (d - 2) * Nat.clog 2 (32 * d) + 7 := by omega
@@ -1426,17 +1418,9 @@ theorem notMem_AC0_of_sqrt_le_totalInfluence {L : Language Bool} {c : ℝ} (hc :
   obtain ⟨r, hr_lt, hr_ge⟩ :=
     (hpoly.eventually_lt_two_pow.and (Filter.eventually_ge_atTop (N₀ + 2))).exists
   refine ⟨2 ^ (2 * r), ?_⟩
-  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by
-    have : r < 2 ^ r := Nat.lt_two_pow_self
-    have : 2 ^ r ≤ 2 ^ (2 * r) := Nat.pow_le_pow_right two_pos (by omega)
-    omega
+  have h2r_ge : N₀ ≤ 2 ^ (2 * r) := by nat_log
   have hlog : Nat.clog 2 (2 ^ (2 * r) + 2) + 1 ≤ 2 * r + 2 := by
-    have hle : 2 ^ (2 * r) + 2 ≤ 2 ^ (2 * r + 1) := by
-      have : 2 ≤ 2 ^ (2 * r) :=
-        (show 2 ^ 1 ≤ 2 ^ (2 * r) from Nat.pow_le_pow_right two_pos (by omega))
-      rw [pow_succ]
-      omega
-    have := Nat.clog_le_of_le_pow hle
+    have : Nat.clog 2 (2 ^ (2 * r) + 2) ≤ 2 * r + 1 := by nat_log
     omega
   have hsqrt : Real.sqrt ((2 ^ (2 * r) : ℕ) : ℝ) = (2 : ℝ) ^ r := by
     rw [Nat.cast_pow, Nat.cast_ofNat, mul_comm 2 r, pow_mul, Real.sqrt_sq (by positivity)]

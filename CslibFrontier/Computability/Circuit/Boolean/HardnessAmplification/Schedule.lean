@@ -124,15 +124,8 @@ theorem slice_encodedLanguage (L : Language Bool) (M N : ℕ) :
 
 /-- `3 ^ (⌊log₂ x⌋ + 1) ≤ 3 x ^ 2` for `x > 0`. -/
 private theorem three_pow_log_le {x : ℕ} (hx : 0 < x) : 3 ^ (Nat.log 2 x + 1) ≤ 3 * x ^ 2 := by
-  have h1 : 3 ^ Nat.log 2 x ≤ 4 ^ Nat.log 2 x := Nat.pow_le_pow_left (by norm_num) _
-  have h2 : 4 ^ Nat.log 2 x = (2 ^ Nat.log 2 x) ^ 2 := by
-    rw [← pow_mul, mul_comm, pow_mul]
-    norm_num
-  have h3 : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 hx.ne'
-  rw [pow_succ]
-  calc 3 ^ Nat.log 2 x * 3 ≤ (2 ^ Nat.log 2 x) ^ 2 * 3 := by rw [← h2]; gcongr
-    _ ≤ x ^ 2 * 3 := by gcongr
-    _ = 3 * x ^ 2 := by ring
+  rw [pow_succ']
+  exact Nat.mul_le_mul_left 3 ((Nat.pow_le_pow_left (by decide : 3 ≤ 4) _).trans (by nat_log))
 
 /-- The polynomial bounds used by the schedule, from the single eventual inequality. -/
 private theorem schedule_bounds {M b : ℕ} (hb : 1 ≤ b)
@@ -152,30 +145,19 @@ private theorem schedule_bounds {M b : ℕ} (hb : 1 ≤ b)
   have hA : 2 * M ≤ 2 ^ (b / 2) := by nat_log
   exact ⟨hA, hB, hD, hE, hF⟩
 
-/-- `2 ^ K = 4 ^ σ * 4 * 2 ^ ⌊log₂ (4 b)⌋` for the number of masks `K`. -/
-private theorem two_pow_masks (σ b : ℕ) :
-    2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) = 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) := by
-  rw [pow_add, pow_add, pow_mul]; ring
-
 private theorem two_pow_masks_le (σ : ℕ) {b : ℕ} (hb : 1 ≤ b) :
     2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) ≤ 16 * b * 4 ^ σ := by
-  rw [two_pow_masks]
-  calc 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) ≤ 4 ^ σ * 4 * (4 * b) :=
-        Nat.mul_le_mul_left _ (Nat.pow_log_le_self 2 (by omega))
-    _ = 16 * b * 4 ^ σ := by ring
+  have : 2 ^ Nat.log 2 (4 * b) ≤ 4 * b := by nat_log
+  rw [show 16 * b * 4 ^ σ = 4 * (4 * b) * 4 ^ σ by ring]
+  nat_log
 
 /-- The number of masks `2 ^ K` with `K = 2 σ + ⌊log₂ w⌋ + 2` exceeds `2 (4 b) 4 ^ σ`. -/
 private theorem two_pow_masks_ge (σ b : ℕ) :
     2 * (4 * b) * 4 ^ σ + 1 ≤ 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) := by
-  rw [two_pow_masks]
-  have h : 4 * b < 2 ^ (Nat.log 2 (4 * b) + 1) := Nat.lt_pow_succ_log_self (by norm_num) _
-  rw [pow_succ] at h
-  have h4 : 1 ≤ 4 ^ σ := Nat.one_le_pow _ _ (by norm_num)
-  have h' : 2 * (4 * b) + 2 ≤ 4 * 2 ^ Nat.log 2 (4 * b) := by omega
-  calc 2 * (4 * b) * 4 ^ σ + 1 ≤ 2 * (4 * b) * 4 ^ σ + 2 * 4 ^ σ := by omega
-    _ = (2 * (4 * b) + 2) * 4 ^ σ := by ring
-    _ ≤ 4 * 2 ^ Nat.log 2 (4 * b) * 4 ^ σ := Nat.mul_le_mul_right _ h'
-    _ = 4 ^ σ * 4 * 2 ^ Nat.log 2 (4 * b) := by ring
+  have : 4 * b + 1 ≤ 2 ^ (Nat.log 2 (4 * b) + 1) := by nat_log
+  have h : (4 * b + 1) * 2 * 4 ^ σ ≤ 2 ^ (2 * σ + Nat.log 2 (4 * b) + 2) := by nat_log
+  have : 1 ≤ 4 ^ σ := by nat_log
+  nlinarith
 
 /-- The hypothesis on the number of masks for Goldreich–Levin decoding. -/
 private theorem masks_size {w σ K : ℕ} (hK : 2 * w * 4 ^ σ + 1 ≤ 2 ^ K) :

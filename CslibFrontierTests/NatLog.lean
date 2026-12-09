@@ -88,8 +88,7 @@ example (a k : ℕ) (h0 : a ≤ 2 ^ k) : ∃ m : ℕ, (a ≤ 2 ^ m → a ^ 2 ≤
 example (a k : ℕ) : ∃ m : ℕ, (∀ (x : a ≤ 2 ^ m), x = x → 1 + k ≤ k + 2) ∧ m = 3 := by
   apply Exists.intro
   · refine ⟨fun _ _ => ?_, ?_⟩
-    · fail_if_success nat_log
-      exact Nat.add_comm k 1 ▸ Nat.add_le_add_left (by decide : 1 ≤ 2) k
+    · nat_log
     · rfl
 
 -- Guard: `.reducible` transparency in `defEq` does not unfold semireducible definitions.
@@ -177,7 +176,20 @@ example : True := by
     let _ : HAdd ℕ ℕ ℕ := ⟨fun a b => a + b + 1000⟩; a + b ≤ 2 ^ (k + 1) := by
   intro; nat_log
 
--- Guard: huge ground exponents in Galois reductions never panic `Nat.pow` inside `omega`.
+-- Guard: huge ground exponents (direct, `hnl`-saturated, `let`-bound, dependent hyp) never panic.
 /-- error: nat_log could not close
   2 ^ 65 ≤ Nat.clog 2 x -/
 #guard_msgs in example (x : ℕ) (_ : 2 ^ 65 ≤ x) : 2 ^ 65 ≤ Nat.clog 2 x := by nat_log
+/-- error: nat_log could not close
+  Nat.log 2 x ≤ y -/
+#guard_msgs in example (x y : ℕ) (_ : 2 ^ (2 ^ 65) ≤ y) : Nat.log 2 x ≤ y := by nat_log
+/-- error: nat_log could not close
+  Nat.clog 2 x ≤ k -/
+#guard_msgs in example (x : ℕ) : let a := 2 ^ 65; let k := a; Nat.clog 2 x ≤ k := by
+  intro a k; nat_log
+/-- error: nat_log could not close
+  b ^ k ≤ x -/
+#guard_msgs in example (x : ℕ) : let b := 2; let k := 2 ^ 65; b ^ k ≤ x := by
+  intro b k; nat_log
+example (x y : ℕ) (h : 2 ^ (2 ^ 65) ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log
+example (x y : ℕ) (h : let k := 2 ^ 65; 2 ^ k ≤ y) (_ : h = h) : Nat.log 2 x ≤ x + 1 := by nat_log

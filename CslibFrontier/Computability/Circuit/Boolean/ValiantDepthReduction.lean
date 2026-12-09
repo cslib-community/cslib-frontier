@@ -691,17 +691,12 @@ private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
   have hlog_qm : q * max 5 (3 * q) ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_qm
   have hlog_r : 2 ^ r ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_r
   have hD_lo : Nat.log 2 (n + 1) + 1 ≤ D := Nat.le_mul_of_pos_left _ hc_d
-  have hr_le_k : r ≤ k := Nat.le_succ_of_le <| Nat.le_log_of_pow_le one_lt_two <| by
-    have := Nat.log_mono_right (b := 2) (by omega : n ≤ n + 1)
-    omega
+  have hr_le_k : r ≤ k := Nat.le_succ_of_le (by nat_log)
   let m : ℕ := Nat.log 2 n / q
   have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 := by nat_log
   have hlog_ge2 : 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn4
   have h2k_le : 2 ^ k ≤ 6 * c_d' * Nat.log 2 n := by
-    have h1 := Nat.pow_log_le_self 2 (by omega : D + 1 ≠ 0)
-    have h2 : 2 ^ k ≤ 2 * (D + 1) := by
-      rw [show k = Nat.log 2 (D + 1) + 1 from rfl, pow_succ']
-      omega
+    have h2 : 2 ^ k ≤ 2 * (D + 1) := by nat_log
     have h3 : D + 1 ≤ 3 * c_d' * Nat.log 2 n := by
       have hmul := Nat.mul_le_mul_left c_d'
         (by omega : Nat.log 2 (n + 1) + 1 ≤ 2 * Nat.log 2 n)

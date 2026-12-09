@@ -597,17 +597,13 @@ theorem SPFormula.exists_forall_pow_lt_nodeCount_of_imm_of_tendsto {d : ℕ → 
       (eventually_mul_sq_le_two_pow (4 * Δ' + 10)))
   obtain ⟨n₁, hn₁⟩ := eventually_atTop.mp (hd.eventually_ge_atTop D)
   refine ⟨max n₁ (2 ^ 2 ^ D), fun K _ n hn _ N e F hFΔ hFP => ?_⟩
-  have hLD : 2 ^ D ≤ Nat.log 2 n :=
-    Nat.le_log_of_pow_le one_lt_two ((le_max_right _ _).trans hn)
-  have hL_ne : Nat.log 2 n ≠ 0 := by
-    have := Nat.one_le_two_pow (n := D)
-    omega
-  have hd_log : D ≤ Nat.log 2 (Nat.log 2 n) := Nat.le_log_of_pow_le one_lt_two hLD
+  have hLD : 2 ^ D ≤ Nat.log 2 n := by nat_log
+  have hL_ne : Nat.log 2 n ≠ 0 := Nat.ne_of_gt (by nat_log)
+  have hd_log : D ≤ Nat.log 2 (Nat.log 2 n) := by nat_log
   set d' := min (d n) (Nat.log 2 (Nat.log 2 n))
   have hd'_ge : D ≤ d' := le_min (hn₁ n ((le_max_left _ _).trans hn)) hd_log
   obtain ⟨hdq, hdpow_two⟩ := hD d' hd'_ge
-  have h2d' : 2 ^ d' ≤ Nat.log 2 n :=
-    (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans (Nat.pow_log_le_self 2 hL_ne)
+  have h2d' : 2 ^ d' ≤ Nat.log 2 n := by nat_log
   have hproj : IsProjection (imm K n d') (rename e F.polynomial) := by
     rw [hFP]
     exact isProjection_imm_of_le (min_le_left _ _)

@@ -123,11 +123,33 @@ private meta def parseNatAdd? (e : Expr) : MetaM (Option (Expr × Expr)) :=
 private meta def parseNatDiv? (e : Expr) : MetaM (Option (Expr × Expr)) :=
   matchNatBinOp? ``HDiv.hDiv stdDiv e
 
+private meta def hasOpenFVar (e : Expr) : MetaM Bool := do
+  let e ← instantiateMVars e
+  if !e.hasFVar then return false
+  let found ← IO.mkRef false; let seen ← IO.mkRef ({} : FVarIdSet)
+  let rec visit : ℕ → Expr → MetaM Unit
+    | 0, _ => pure ()
+    | f + 1, e => do
+      (← instantiateMVars e).forEach' fun sub => do
+        if (← found.get) || !sub.hasFVar then return false
+        if let .fvar id := sub then
+          if !(← seen.get).contains id then
+            seen.modify (·.insert id)
+            if let some v := (← id.getDecl).value? then visit f v else found.set true
+          return false
+        return true
+  visit 32 e; found.get
+
 private meta def evalSmallGroundNat? (e : Expr) : MetaM (Option ℕ) :=
   let rec go (fuel : ℕ) (e : Expr) : MetaM (Option ℕ) := do
     match fuel with
     | 0 => return none
     | f + 1 =>
+      let e := e.consumeMData
+      if let .fvar id := e then
+        if let some v := (← id.getDecl).value? then return ← go f v
+        return none
+      if let .letE _ _ v b _ := e then return ← go f (b.instantiate1 v)
       if let some n ← natVal? e then return if n ≤ 1000000 then some n else none
       if let some (a, b) ← parseNatAdd? e then
         if let (some av, some bv) := (← go f a, ← go f b) then
@@ -138,10 +160,10 @@ private meta def evalSmallGroundNat? (e : Expr) : MetaM (Option ℕ) :=
         if let (some av, some bv) := (← go f a, ← go f b) then
           return if av * bv ≤ 1000000 then some (av * bv) else none
       return none
-  go 8 e
+  go 16 e
 
 private meta def isSafePowExp (e : Expr) : MetaM Bool := do
-  if e.hasFVar then return true
+  if ← hasOpenFVar e then return true
   return (← evalSmallGroundNat? e).isSome
 
 private meta def hasExoticNatOp (e : Expr) (okInst : IO.Ref (Array Expr)) : MetaM Bool := do
@@ -156,23 +178,25 @@ private meta def hasExoticNatOp (e : Expr) (okInst : IO.Ref (Array Expr)) : Meta
   let relOps := #[(``LE.le, stdLe), (``LT.lt, stdLt), (``Max.max, stdMax), (``Min.min, stdMin)]
   let rec visit (fuel : ℕ) (e : Expr) : MetaM Unit := do
     match fuel with
-    | 0 => pure ()
+    | 0 => bad.set true
     | f + 1 =>
-      (← instantiateMVars e).forEach fun sub => do
-        if (← bad.get) || sub.hasLooseBVars then return
+      (← instantiateMVars e).forEach' fun sub => do
+        if ← bad.get then return false
+        if sub.hasLooseBVars then return true
         let sub := sub.consumeMData
         if let .fvar id := sub then
           if !(← seen.get).contains id then
             seen.modify (·.insert id)
             if let some v := (← id.getDecl).value? then visit f v
-          return
+          return false
+        if let .letE _ _ v b _ := sub then visit f (b.instantiate1 v); return false
         if let .const name _ := sub.getAppFn then
           let args := sub.getAppArgs
           if args.size == 6 then
             for (op, std) in binOps do
               if name == op && (← isNatTy args[0]!) && (← isNatTy args[1]!) &&
                   (← isNatTy args[2]!) && !(← checkInst args[3]! std) then bad.set true
-            if name == ``HPow.hPow && !args[4]!.hasFVar && !args[5]!.hasFVar then
+            if name == ``HPow.hPow && !(← hasOpenFVar args[5]!) && !(← hasOpenFVar args[4]!) then
               if (← evalSmallGroundNat? args[5]!).isNone then bad.set true
           else if args.size == 4 then
             for (op, std) in relOps do
@@ -184,7 +208,8 @@ private meta def hasExoticNatOp (e : Expr) (okInst : IO.Ref (Array Expr)) : Meta
           else if (name == ``Zero.zero || name == ``One.one) && args.size == 2 then
             let lit := mkNatLit (if name == ``Zero.zero then 0 else 1)
             if (← isNatTy args[0]!) && !(← instEq sub lit) then bad.set true
-  visit 8 e
+        return !(← bad.get)
+  visit 32 e
   bad.get
 
 private meta partial def exprEq (a b : Expr) : MetaM Bool := do
@@ -238,12 +263,22 @@ private meta def tryTacticSilent (g : MVarId) (stx : TSyntax `tactic) : TacticM 
     withNewMCtxDepth do
       try
         let mv ← mkMVar ty
-        let m0 ← (← mv.mvarId!.getNondepPropHyps).foldlM (init := mv.mvarId!) fun cur id => do
-          let decl ← id.getDecl
-          let hty ← instantiateMVars decl.type
-          let exotic ←
-            if decl.userName.getRoot == `hnl then pure false else hasExoticNatOp hty okInst
-          if hty.hasMVar || exotic then cur.tryClear id else pure cur
+        let mut badHyps : Array FVarId := #[]
+        let mut badSet : FVarIdSet := {}
+        for ldecl in (← getLCtx).decls do
+          let some d := ldecl | continue
+          if d.isImplementationDetail || d.isAuxDecl ||
+              (d.userName.hasMacroScopes && d.userName.getRoot == `_natLogSafe) then continue
+          let hty ← instantiateMVars d.type
+          let dep := !badSet.isEmpty && (hty.hasAnyFVar badSet.contains ||
+            (d.value?.any fun v => v.hasAnyFVar badSet.contains))
+          let bad ← if dep then pure true
+            else if hty.isConstOf ``Nat || hty.isSort then pure false
+            else pure ((← isProp hty) && (hty.hasMVar || (← hasExoticNatOp hty okInst)))
+          if bad then badHyps := badHyps.push d.fvarId; badSet := badSet.insert d.fvarId
+        let m0 ← badHyps.foldrM (init := mv.mvarId!) fun id cur => cur.tryClear id
+        let lctx0 ← m0.withContext getLCtx
+        if badHyps.any lctx0.contains then return none
         setGoals [m0]
         withoutRecover (evalTactic stx)
         if (← getUnsolvedGoals).isEmpty then
@@ -385,9 +420,11 @@ private meta def addFact (g : MVarId) (facts : IO.Ref (Array Expr)) (pf : Expr) 
     MetaM MVarId := do
   let ty ← instantiateMVars (← inferType pf)
   if ty.hasMVar then return g
+  let okInst ← IO.mkRef (#[] : Array Expr)
+  if ← hasExoticNatOp ty okInst then return g
   for prev in ← facts.get do if ← defEq prev ty then return g
   facts.modify (·.push ty)
-  let (_, g') ← g.note (← mkFreshUserName `hnl) pf
+  let (_, g') ← g.note (← mkFreshUserName `_natLogSafe) pf
   return g'
 
 /-- Saturate `g` with bounded `Nat.log` / `Nat.clog` / `^` bridge and monotonicity facts, then
@@ -448,6 +485,8 @@ private meta def saturateAndClose (g : MVarId) : TacticM Bool := do
     let mut powList := if atoms.pows.size > 8 then atoms.pows.extract 0 8 else atoms.pows
     for p in (← cur.withContext (collectAllAtoms target)).pows do
       powList ← pushUniqBy pairEq powList p 8
+    powList ← powList.filterM fun (a, k) => cur.withContext do
+      return (← hasOpenFVar a) || (← isSafePowExp k)
     for (a, k) in powList do
       if let some ha0 ← cur.withContext (proveBaseLt? 0 a) then
         cur ← addIn cur (mkAppM ``Nat.one_le_pow #[k, a, ha0])
