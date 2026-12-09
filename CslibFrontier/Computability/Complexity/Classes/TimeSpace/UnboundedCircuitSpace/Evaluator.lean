@@ -1190,8 +1190,8 @@ private theorem topQM_finish_inSpace :
     have hp := hfull.fst'.fst'
     have hbank := hfull.snd'.fst'
     have hcell := budget_getD hbank (budget_natDiv hj hm)
-    have htb := budget_comp_linear natTestBit_linear
-      (budget_prod (budget_natMod hcell hp) (budget_natMod hj hm))
+    have htb := budget_natTestBit
+      (budget_natMod hcell hp) (budget_natMod hj hm)
     exact htb.of_enc_eq fun q => by
       simp [RawController.Output.bit]
   have hraw : ComputableInSpace

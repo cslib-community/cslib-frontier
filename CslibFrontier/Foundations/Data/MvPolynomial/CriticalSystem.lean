@@ -120,13 +120,12 @@ theorem criticalLower_degree (ell : ℕ) (hell : 1 ≤ ell) (a : Fin n → S) (u
 theorem totalDegree_potentialPolynomial_le (ell : ℕ) (a : Fin n → S) :
     (potentialPolynomial ell a).totalDegree ≤ ell + 1 := by
   classical
-  rw [potentialPolynomial]
-  total_degree
+  total_degree [potentialPolynomial]
 
 /-- The scalar deformation preserves the larger of the potential and input degree bounds. -/
 theorem totalDegree_deformedPolynomial_le (ell : ℕ) (a : Fin n → S) (u : S)
     (F : MvPolynomial (Fin n) S) (hF : F.totalDegree ≤ ell + 1) :
-    (deformedPolynomial ell a u F).totalDegree ≤ ell + 1 :=
-  totalDegree_add_le (totalDegree_potentialPolynomial_le ell a) ((totalDegree_C_mul_le ..).trans hF)
+    (deformedPolynomial ell a u F).totalDegree ≤ ell + 1 := by
+  total_degree [deformedPolynomial, totalDegree_potentialPolynomial_le]
 
 end MvPolynomial.CriticalSystem

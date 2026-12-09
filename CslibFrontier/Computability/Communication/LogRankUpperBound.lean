@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rank
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Computability.Communication.DistinctRows
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
@@ -1170,14 +1171,9 @@ private theorem exp_neg_two_mul_ceil_le {L2 : ℝ} (hL2 : 0 < L2) :
       -(6 * Real.log 2) := by
     rw [div_le_iff₀ (mul_pos Real.pi_pos hL2)]
     nlinarith
-  calc Real.exp (-2 * (Nat.ceil (3 * Real.pi * Real.log 2 * L2) : ℝ) / (Real.pi * L2))
-      ≤ Real.exp (-(6 * Real.log 2)) := Real.exp_le_exp.mpr hle
-    _ = (Real.exp (((6 : ℕ) : ℝ) * Real.log 2))⁻¹ := by
-        rw [Real.exp_neg]
-        norm_num
-    _ = 1 / 64 := by
-        rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)]
-        norm_num
+  exact (Real.exp_le_exp.mpr hle).trans_eq <| by
+    have h6 := Real.exp_neg_natCast_mul_log 6 two_pos
+    norm_num at h6 ⊢; exact h6
 
 /-- Probabilistic averaging over a probability measure: if `target ≤ ∫ W`, some point achieves
 `target ≤ W ω`. -/

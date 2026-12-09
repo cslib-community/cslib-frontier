@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Games
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -171,11 +172,7 @@ theorem advantage_universalDistGame_dhTripleDistinguisher (F : PrimeOrderGroupFa
       (universalDistExperiment F d (dhTripleDistinguisher F d) true) = (F.order d : ℝ≥0)⁻¹ := by
     rw [Game.succProbability, eval_universalDist_dhTriple_true, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_natCast]
-  have hle : (F.order d : ℝ≥0)⁻¹ ≤ 1 := by
-    rw [inv_le_one₀ (Nat.cast_pos.mpr (F.prime_order d).pos)]
-    exact_mod_cast (F.prime_order d).pos
-  rw [← NNReal.coe_inj, Game.coe_advantage, hsucc0, hsucc1,
-    NNReal.coe_sub hle, NNReal.coe_one, abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle))]
+  rw [Game.advantage_eq_tsub_of_le (hsucc0 ▸ Game.succProbability_le_one _), hsucc0, hsucc1]
 
 /-- Concrete `Q / F.order (d n)` `Game.SuccWithin` bound for `universal2GuessGame`. -/
 theorem universal2GuessGame_succWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)

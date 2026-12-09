@@ -13,8 +13,8 @@ public import CslibFrontier.DataStructure.CountMin.Probability
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Spec
 import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 
@@ -321,14 +321,8 @@ private theorem sampleSeedsLoopComp_dist (base w₀ : ℕ) :
           extractSeed, hhead, hvlt, ↓reduceDIte]
       · simp only [Fin.val_succ, Fin.cons_succ]; congr 1; omega
     rw [hbind]
-    refine (PMF.uniformOfFintype_bind_bijective eFin.bijective
-      (k := fun b => (PMF.uniformOfFintype (Fin n → Fin (2 ^ (w₀ - 1)))).map
-        (fun tail => Fin.cons (α := fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))) b tail))
-      (fun _ => rfl)).trans ?_
-    rw [PMF.uniformOfFintype_bind_map,
-      ← PMF.uniformOfFintype_map_equiv
-        (Fin.consEquiv (fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))]
-    rfl
+    relabel_uniform ((eFin.prodCongr (Equiv.refl _)).trans
+      (Fin.consEquiv fun _ : Fin (n + 1) => Fin (2 ^ (w₀ - 1))))
 
 private theorem sampleSeedsCode_execRand {w base d w₀ M : ℕ}
     (hw₀ : 0 < w₀) (hM : M ≤ w₀) (hw : 2 * w₀ ≤ w) (hfit : Fits w (base + sketchSpace d M))

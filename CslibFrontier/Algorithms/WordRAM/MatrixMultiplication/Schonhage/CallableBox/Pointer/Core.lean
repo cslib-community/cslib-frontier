@@ -96,7 +96,6 @@ theorem exec_core {W b m t N s r q : ℕ}
     (by rw [head 3 (by decide) (by decide)]; rfl)
     (by rw [head 4 (by decide) (by decide)]; rfl)
     hthreshold ht hN (hfit.of_le (by omega))
-  have hphysical : Fits W (b + 4 * windowSize N qs.length + 1024) := hfit.of_le (by omega)
   have hspan : QueriedProduct.snapshotBase (21 * m) m N qs.length +
       QueriedProduct.inputEnd m N qs.length < windowSize N qs.length := by
     have hsnap : QueriedProduct.snapshotBase (21 * m) m N qs.length +
@@ -146,7 +145,7 @@ theorem exec_core {W b m t N s r q : ℕ}
     ht true X Y qs original (view (sourceWidth N qs.length) b g) hsource gp gt gheader gsnapshot
     hXabs hYabs (fun _ => ⟨fun i k => (hX i k).1, fun k j => (hY k j).1⟩) hmag hbudget'
   obtain ⟨y, hy, ym, yf, _⟩ := exec_source (by simpa only [htwo] using hp) (by decide) gvbound g
-    ⟨rfl, gb, gM⟩ (setup_fits hphysical).1
+    ⟨rfl, gb, gM⟩ (setup_fits (by fits)).1
     (hfit.of_le (by change b + windowSize N qs.length ≤ _; omega))
   refine ⟨y, (hu.seq (hg.seq hy)).mono (by unfold coreTime; omega),
     ym.base_eq, ym.modulus_eq, ym.regs _ |>.trans pp.inputSize,

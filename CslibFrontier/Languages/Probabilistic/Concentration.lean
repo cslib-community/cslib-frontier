@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Concentration
 
@@ -115,15 +115,9 @@ theorem replicate_failure_pow {α : Type} (source : ProbComp α) (good : α → 
     ((eval (OracleComp.replicate ((confidence + 1) * inverseSuccess ^ 2) source)).toOuterMeasure
       {values | ¬ ∃ value ∈ values, good value}).toReal ≤ (1 / 2 : ℝ) ^ confidence := by
   classical
-  have hgood : (eval ((fun value => decide (good value)) <$> source) true).toReal =
-      ((eval source).toOuterMeasure {value | good value}).toReal := by
-    rw [eval_map, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 2
-    ext
-    simp
   have h := countTrue_average_deviation_pow confidence inverseSuccess hinverse
     ((fun value => decide (good value)) <$> source)
-  rw [hgood] at h
+  rw [eval_map, Cslib.Probability.PMF.map_decide_apply_true] at h
   simp only [OracleComp.countTrue, OracleComp.replicate_map, Functor.map_map, eval_map,
     PMF.toOuterMeasure_map_apply] at h
   refine (Probability.PMF.toOuterMeasure_toReal_mono _ fun values hbad => ?_).trans h

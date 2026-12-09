@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -125,18 +126,6 @@ private theorem exists_mem_of_finsetMaxZero_pos {α : Type*} {s : Finset α} {f 
   classical
   exact Finset.mem_image.mp <|
     (Finset.mem_insert.mp (Finset.max'_mem _ _)).resolve_left hpos.ne'
-
-private theorem sum_biUnion_le_of_nonneg {α β : Type*} [DecidableEq α] (B : Finset β)
-    (g : β → Finset α) {f : α → ℝ} (hf : ∀ z, 0 ≤ f z) :
-    ∑ z ∈ B.biUnion g, f z ≤ ∑ c ∈ B, ∑ z ∈ g c, f z := by
-  classical
-  induction B using Finset.induction_on with
-  | empty => simp
-  | @insert b B hb ih =>
-    rw [Finset.biUnion_insert, Finset.sum_insert hb, ← Finset.union_sdiff_self_eq_union,
-      Finset.sum_union disjoint_sdiff_self_right]
-    exact add_le_add le_rfl
-      ((Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset fun z _ _ => hf z).trans ih)
 
 /-! ### Degree-weighted max-product walk kernel -/
 
@@ -474,7 +463,7 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
           bestWalkWeight H deg θ (r + 1) b z ^ 2 ≤
         ∑ c ∈ nb, ∑ z ∈ strictPiece H deg θ r b c, bestWalkWeight H deg θ (r + 1) b z ^ 2 :=
       (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans
-        (sum_biUnion_le_of_nonneg nb (strictPiece H deg θ r b) fun _ => sq_nonneg _)
+        (Finset.sum_biUnion_le_of_nonneg nb (strictPiece H deg θ r b) fun _ _ => sq_nonneg _)
     have hpiece_le : ∀ c ∈ nb,
         ∑ z ∈ strictPiece H deg θ r b c, bestWalkWeight H deg θ (r + 1) b z ^ 2 ≤
           (θ ^ 2) ^ (r + 1) / (√((deg b : ℝ) - 1) * √2) := fun c hc =>
@@ -536,7 +525,7 @@ private theorem sum_sq_strict_root_le {d : ℕ} (hθ0 : 0 ≤ θ) (hθ1 : θ < 1
     _ ≤ ∑ b ∈ H.neighborFinset u,
           ∑ z ∈ strictPiece H deg θ r u b, bestWalkWeight H deg θ (r + 1) u z ^ 2 :=
         (Finset.sum_le_sum_of_subset_of_nonneg hcov fun _ _ _ => sq_nonneg _).trans
-          (sum_biUnion_le_of_nonneg _ _ fun _ => sq_nonneg _)
+          (Finset.sum_biUnion_le_of_nonneg _ _ fun _ _ => sq_nonneg _)
     _ ≤ ∑ _b ∈ H.neighborFinset u, (θ ^ 2) ^ (r + 1) / (√((deg u : ℝ) - 1) * √2) :=
         Finset.sum_le_sum hpiece_le
     _ = ((H.neighborFinset u).card : ℝ) * ((θ ^ 2) ^ (r + 1) / (√((deg u : ℝ) - 1) * √2)) := by

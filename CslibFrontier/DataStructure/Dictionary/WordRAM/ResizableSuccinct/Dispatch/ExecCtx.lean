@@ -1252,9 +1252,8 @@ theorem loadActiveCtxCode_exec {U V w N n n_init base L_peak : ℕ}
       exact hx₂_cp' i
     · simp only [x₃, RData.set_regs, Function.update_of_ne (eReg_ne (by decide) : rCnt ≠ rFr)]
       exact (hpres₂ (c := 13) (by decide) (by decide)).trans hcnt
-  have hfit_iw4 : Fits w (4 + compactedItemWords U V w N n) := hfit_fr.of_le (by omega)
   have hsafe_iw : CompItemWordsPre w (mkCompParams U V w N, n) (memoryState rFr x₃.toData) :=
-    ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw hfit_iw4⟩
+    ⟨U, V, N, hw, hNU, hU, hV, rfl, fits_wOffQ_add_three_of_itemWords hw (by fits)⟩
   have hv_iw : (Memory.spec w).ValidHistory (memoryState rFr x₃.toData)
       ((Memory.spec w).clientHistory (memoryState rFr x₃.toData)
         (compItemWordsGenProg (mkCompParams U V w N, n))) :=

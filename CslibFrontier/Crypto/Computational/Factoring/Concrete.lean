@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 public import CslibFrontier.Crypto.Computational.Factoring.PollardRho
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Quantitative Weak-Modulus and Pollard-Rho Factoring Attacks
@@ -186,15 +187,7 @@ theorem isPPTOn_knownCompanionGcdAdversary {M₀ : ℕ → ℕ}
     (hM : ComputableInPolyTime M₀ encUnary encNat) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       fun input => knownCompanionGcdAdversary M₀ input.1 input.2 := by
-  unfold knownCompanionGcdAdversary
-  have hgcd : ComputableInPolyTime (fun input : ℕ × ℕ => Nat.gcd input.2 (M₀ input.1))
-      (encProd encUnary encNat) encNat :=
-    ComputableInPolyTime.binary_gcd' (by fun_prop) (hM.comp (by fun_prop))
-  have hdiv : ComputableInPolyTime
-      (fun input : ℕ × ℕ => input.2 / Nat.gcd input.2 (M₀ input.1))
-      (encProd encUnary encNat) encNat :=
-    ComputableInPolyTime.binary_div' (by fun_prop) hgcd
-  exact (hgcd.prod hdiv).isPPTOn
+  realize_ppt [knownCompanionGcdAdversary]
 
 private theorem knownCompanionGcd_ok {N M : ℕ} (h : SharesFactorWith M N) :
     let d := Nat.gcd N M

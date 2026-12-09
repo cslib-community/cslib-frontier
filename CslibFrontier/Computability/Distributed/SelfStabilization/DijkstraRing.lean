@@ -200,6 +200,19 @@ private theorem fin_add_one_ne_self {K : ℕ} [NeZero K] (hK : 2 ≤ K) (x : Fin
   · rw [Nat.mod_eq_of_lt hx] at hval; omega
   · rw [show x.val + 1 = K by omega, Nat.mod_self] at hval; omega
 
+private theorem fin_sub_one_val_zero {n : ℕ} [NeZero n] : ((0 : Fin n) - 1).val = n - 1 := by
+  simp [fin_sub_one_eq]
+
+private theorem fin_sub_one_val_of_ne_zero {n : ℕ} [NeZero n] {i : Fin n} (hi : i.val ≠ 0) :
+    (i - 1).val = i.val - 1 := by
+  simp [fin_sub_one_eq, hi]
+
+private theorem fin_sub_one_zero_ne_zero {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
+    (0 : Fin n) - 1 ≠ 0 := fun h => by
+  have hv := congrArg Fin.val h
+  rw [fin_sub_one_val_zero, Fin.val_zero] at hv
+  omega
+
 /-- Machine `i` is privileged in configuration `s` iff `s 0 = s (0 - 1)` when `i = 0`, and
 `s i ≠ s (i - 1)` when `i > 0` ([Dijkstra][Dijkstra1974], p. 644, "Solution with K-state
 Machines"). -/
@@ -284,20 +297,23 @@ private theorem dijkstraRing_mTr_to_distRing {n K : ℕ} [NeZero n] [NeZero K]
 
 /-! ### Deadlock-freedom -/
 
-private theorem eq_zero_of_unprivileged_prefix {n K : ℕ} [NeZero n]
-    {s : Fin n → Fin K} {m : ℕ} (hm : m ≤ n)
-    (hunpriv : ∀ i : Fin n, 0 < i.val → i.val < m → ¬ dijkstraPrivileged s i) :
-    ∀ k (hk : k < m), s ⟨k, Nat.lt_of_lt_of_le hk hm⟩ = s 0 := by
-  intro k
-  induction k with
-  | zero => intro _; rfl
-  | succ k ih =>
-    intro hk
-    have hkn : k + 1 < n := Nat.lt_of_lt_of_le hk hm
-    have hnot := hunpriv ⟨k + 1, hkn⟩ (Nat.succ_pos k) hk
-    simp only [dijkstraPrivileged, Nat.succ_ne_zero, ↓reduceIte, fin_sub_one_eq,
-      ↓reduceDIte, Nat.add_sub_cancel, not_not] at hnot
-    exact hnot.trans (ih (Nat.lt_of_succ_lt hk))
+private theorem eq_of_unprivileged_range {n K : ℕ} [NeZero n]
+    {s : Fin n → Fin K} {a b : ℕ} (ha : a < n)
+    (hunpriv : ∀ i : Fin n, a < i.val → i.val < b → ¬ dijkstraPrivileged s i) :
+    ∀ i : Fin n, a ≤ i.val → i.val < b → s i = s ⟨a, ha⟩ := by
+  intro ⟨k, hkn⟩ hka hkb
+  dsimp only at hka hkb
+  obtain ⟨d, rfl⟩ : ∃ d, k = a + d := ⟨k - a, by omega⟩
+  induction d with
+  | zero => rfl
+  | succ d ih =>
+    have hnz : a + (d + 1) ≠ 0 := by omega
+    have hnot := hunpriv ⟨a + (d + 1), hkn⟩ (by dsimp only; omega) hkb
+    simp only [dijkstraPrivileged, hnz, ↓reduceIte, not_not] at hnot
+    have hsub : (⟨a + (d + 1), hkn⟩ : Fin n) - 1 = ⟨a + d, by omega⟩ :=
+      Fin.ext (by rw [fin_sub_one_val_of_ne_zero (by dsimp only; omega)]; dsimp only; omega)
+    rw [hsub] at hnot
+    exact hnot.trans (ih (by omega) (by omega) (by omega))
 
 /-- Every ring configuration has at least one privileged machine: if no machine `i > 0` differs
 from its left neighbour, then all machines equal `s 0`, so bottom machine `0` is privileged. -/
@@ -305,10 +321,9 @@ theorem exists_dijkstraPrivileged {n K : ℕ} [NeZero n] (s : Fin n → Fin K) :
     ∃ i : Fin n, dijkstraPrivileged s i := by
   by_cases hall : ∀ i : Fin n, 0 < i.val → ¬ dijkstraPrivileged s i
   · refine ⟨0, ?_⟩
-    have hconst := eq_zero_of_unprivileged_prefix le_rfl fun i hi _ => hall i hi
-    have hz : (0 : Fin n).val = 0 := rfl
-    simp only [dijkstraPrivileged, hz, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte]
-    exact (hconst (n - 1) (Nat.sub_lt (NeZero.pos n) Nat.one_pos)).symm
+    have hconst := eq_of_unprivileged_range (b := n) (NeZero.pos n) fun i hi _ => hall i hi
+    simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte]
+    exact (hconst ((0 : Fin n) - 1) (Nat.zero_le _) ((0 : Fin n) - 1).isLt).symm
   · push Not at hall
     obtain ⟨i, _, hi⟩ := hall
     exact ⟨i, hi⟩
@@ -340,94 +355,53 @@ theorem dijkstraPrivilegedSet_eq_singleton_iff {n K : ℕ} [NeZero n]
       else
         s p ≠ s 0 ∧ (∀ j : Fin n, j.val < p.val → s j = s 0) ∧
           (∀ j : Fin n, p.val ≤ j.val → s j = s p)) := by
-  have hzero_eq : (⟨0, NeZero.pos n⟩ : Fin n) = 0 := rfl
   constructor
   · intro heq
-    have hmem : ∀ i : Fin n, dijkstraPrivileged s i ↔ i = p := by
-      intro i
+    have hmem (i : Fin n) : dijkstraPrivileged s i ↔ i = p := by
       simpa [dijkstraPrivilegedSet] using Finset.ext_iff.mp heq i
     split_ifs with hp0
-    · have hconst := eq_zero_of_unprivileged_prefix le_rfl fun i hi _ hpriv => by
-        have hip := (hmem i).mp hpriv
-        omega
-      intro j
-      exact hconst j.val j.isLt
-    · have hlt := eq_zero_of_unprivileged_prefix (Nat.le_of_lt p.isLt) fun i _ hil hpriv => by
-        have hip := (hmem i).mp hpriv
-        exact Nat.ne_of_lt hil (congrArg Fin.val hip)
-      have hp_priv : dijkstraPrivileged s p := (hmem p).mpr rfl
-      simp only [dijkstraPrivileged, hp0, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte] at hp_priv
-      have hp_sub_lt : p.val - 1 < p.val :=
-        Nat.sub_lt (Nat.pos_of_ne_zero hp0) Nat.one_pos
-      have hp_pred : s ⟨p.val - 1, Nat.lt_trans hp_sub_lt p.isLt⟩ = s 0 :=
-        hlt (p.val - 1) hp_sub_lt
-      have hge : ∀ d (hd : p.val + d < n), s ⟨p.val + d, hd⟩ = s p := by
-        intro d
-        induction d with
-        | zero => intro _; rfl
-        | succ d ih =>
-          intro hd
-          have hne_p : (⟨p.val + (d + 1), hd⟩ : Fin n) ≠ p := by
-            intro h
-            have hv : p.val + (d + 1) = p.val := congrArg Fin.val h
-            omega
-          have hnz : p.val + (d + 1) ≠ 0 := by omega
-          have hnot : ¬ dijkstraPrivileged s ⟨p.val + (d + 1), hd⟩ := mt (hmem _).mp hne_p
-          simp only [dijkstraPrivileged, hnz, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte,
-            not_not] at hnot
-          have hsub : (⟨p.val + (d + 1) - 1,
-              Nat.lt_trans (Nat.sub_lt (Nat.pos_of_ne_zero hnz) Nat.one_pos) hd⟩ : Fin n) =
-              ⟨p.val + d, Nat.lt_of_succ_lt hd⟩ := by ext; dsimp only; omega
-          rw [hsub] at hnot
-          exact hnot.trans (ih (Nat.lt_of_succ_lt hd))
-      refine ⟨fun h => hp_priv (h.trans hp_pred.symm), fun j hj => hlt j.val hj, fun j hj => ?_⟩
-      have hj_lt := j.isLt
-      have hj' : (⟨p.val + (j.val - p.val), by omega⟩ : Fin n) = j := by ext; dsimp only; omega
-      rw [← hj']
-      exact hge (j.val - p.val) (by omega)
+    · exact fun j => eq_of_unprivileged_range (b := n) (NeZero.pos n)
+        (fun i hi _ hpriv => by have := congrArg Fin.val ((hmem i).mp hpriv); omega)
+        j (Nat.zero_le _) j.isLt
+    · have hlt := eq_of_unprivileged_range (b := p.val) (NeZero.pos n)
+        fun i _ hil hpriv => Nat.ne_of_lt hil (congrArg Fin.val ((hmem i).mp hpriv))
+      have hge := eq_of_unprivileged_range (b := n) p.isLt
+        fun i hig _ hpriv => Nat.ne_of_gt hig (congrArg Fin.val ((hmem i).mp hpriv))
+      have hp_priv : s p ≠ s (p - 1) := by
+        simpa only [dijkstraPrivileged, hp0, ↓reduceIte] using (hmem p).mpr rfl
+      have hp_pred : s (p - 1) = s 0 :=
+        hlt (p - 1) (Nat.zero_le _) (by rw [fin_sub_one_val_of_ne_zero hp0]; omega)
+      exact ⟨hp_pred ▸ hp_priv, fun j hj => hlt j (Nat.zero_le _) hj, fun j hj => hge j hj j.isLt⟩
   · intro hplat
     ext i
     simp only [dijkstraPrivilegedSet, Finset.mem_filter, Finset.mem_univ, true_and,
       Finset.mem_singleton]
     split_ifs at hplat with hp0
-    · have hp_eq : p = 0 := by ext; exact hp0
-      rw [hp_eq]
+    · obtain rfl : p = 0 := Fin.ext hp0
       by_cases hi0 : i.val = 0
-      · have hi_eq : i = 0 := by ext; exact hi0
-        simp [dijkstraPrivileged, hi_eq, hplat]
+      · obtain rfl : i = 0 := Fin.ext hi0
+        simp [dijkstraPrivileged, hplat]
       · have hi_ne : i ≠ 0 := fun h => hi0 (by rw [h]; rfl)
         simp [dijkstraPrivileged, hi0, hi_ne, hplat]
     · obtain ⟨hne, hlt, hge⟩ := hplat
       by_cases hi0 : i.val = 0
-      · have hi_ne_p : i ≠ p := fun h => hp0 (h ▸ hi0)
-        have hi_eq0 : s i = s 0 := hlt i (by omega)
-        have hlast : s (i - 1) = s p := by
-          apply hge
-          simp only [fin_sub_one_eq, hi0, ↓reduceDIte]
-          omega
-        simp only [dijkstraPrivileged, hi0, ↓reduceIte, hi_eq0, hlast, hi_ne_p, iff_false]
+      · obtain rfl : i = 0 := Fin.ext hi0
+        have hlast : s ((0 : Fin n) - 1) = s p :=
+          hge _ (by rw [fin_sub_one_val_zero]; have := p.isLt; omega)
+        simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte, hlast,
+          show (0 : Fin n) ≠ p from fun h => hp0 (h ▸ rfl), iff_false]
         exact hne.symm
-      · by_cases hip : i = p
+      · have hleft_val : (i - 1).val = i.val - 1 := fin_sub_one_val_of_ne_zero hi0
+        by_cases hip : i = p
         · subst hip
-          simp only [dijkstraPrivileged, hi0, ↓reduceIte, iff_true]
-          have hleft : (i - 1).val < i.val := by
-            simp only [fin_sub_one_eq, hi0, ↓reduceDIte]
-            omega
-          rw [hlt (i - 1) hleft]
+          simp only [dijkstraPrivileged, hi0, ↓reduceIte, iff_true,
+            hlt (i - 1) (by omega)]
           exact hne
         · simp only [dijkstraPrivileged, hi0, ↓reduceIte, hip, iff_false, not_not]
           by_cases hilt : i.val < p.val
-          · have hleft : (i - 1).val < p.val := by
-              simp only [fin_sub_one_eq, hi0, ↓reduceDIte]
-              omega
-            rw [hlt i hilt, hlt (i - 1) hleft]
-          · have higt : p.val < i.val := by
-              have : i.val ≠ p.val := fun h => hip (Fin.ext h)
-              omega
-            have hleft : p.val ≤ (i - 1).val := by
-              simp only [fin_sub_one_eq, hi0, ↓reduceDIte]
-              omega
-            rw [hge i (Nat.le_of_lt higt), hge (i - 1) hleft]
+          · rw [hlt i hilt, hlt (i - 1) (by omega)]
+          · have hne_val : i.val ≠ p.val := fun h => hip (Fin.ext h)
+            rw [hge i (by omega), hge (i - 1) (by omega)]
 
 /-- Every canonical plateau configuration `dijkstraTokenConfig n K p c` has `p` as its unique
 privileged machine when `2 ≤ K`. -/
@@ -457,70 +431,43 @@ theorem dijkstraPrivilegedSet_step_of_eq_singleton {n K : ℕ} [NeZero n] [NeZer
     dijkstraPrivilegedSet (dijkstraStep s p) = {p + 1} := by
   have hplat := (dijkstraPrivilegedSet_eq_singleton_iff s p).mp hs
   rw [dijkstraPrivilegedSet_eq_singleton_iff]
-  have hz : (0 : Fin n).val = 0 := rfl
   by_cases hp0 : p.val = 0
   · simp only [hp0, ↓reduceIte] at hplat
-    have hp_eq0 : p = 0 := Fin.ext hp0
-    subst hp_eq0
+    obtain rfl : p = 0 := Fin.ext hp0
     by_cases hn1 : n = 1
-    · have hr0 : ((0 : Fin n) + 1).val = 0 := by
-        simp [fin_add_one_eq, hn1]
-      simp only [hr0, ↓reduceIte]
+    · simp only [show ((0 : Fin n) + 1).val = 0 by simp [fin_add_one_eq, hn1], ↓reduceIte]
       intro j
-      have hj0 : j = 0 := Fin.ext (by have := j.isLt; omega)
-      rw [hj0]
-    · have h1ne : 0 + 1 ≠ n := by omega
-      have hr_val : ((0 : Fin n) + 1).val = 1 := by
-        simp [fin_add_one_eq, h1ne]
+      exact congrArg _ (Fin.ext (by have := j.isLt; omega))
+    · have hr_val : ((0 : Fin n) + 1).val = 1 := by simp [fin_add_one_eq, show 0 + 1 ≠ n by omega]
       simp only [hr_val, Nat.one_ne_zero, ↓reduceIte]
-      have hs'0 : dijkstraStep s 0 0 = s 0 + 1 := by
-        simp [dijkstraStep, dijkstraNextVal]
-      have hs'_pos : ∀ j : Fin n, 0 < j.val → dijkstraStep s 0 j = s 0 := by
-        intro j hj
-        have hjne : j ≠ 0 := fun h => by rw [h] at hj; exact Nat.lt_irrefl 0 hj
-        rw [dijkstraStep, Function.update_of_ne hjne, hplat j]
-      refine ⟨?_, ?_, ?_⟩
-      · rw [hs'0, hs'_pos (0 + 1) (by omega)]
-        exact (fin_add_one_ne_self hK (s 0)).symm
-      · intro j hj
-        have hj0 : j = 0 := Fin.ext (by omega)
-        rw [hj0]
-      · intro j hj
-        rw [hs'_pos j (by omega), hs'_pos (0 + 1) (by omega)]
+      have hs'0 : dijkstraStep s 0 0 = s 0 + 1 := by simp [dijkstraStep, dijkstraNextVal]
+      have hs'_pos (j : Fin n) (hj : 0 < j.val) : dijkstraStep s 0 j = s 0 := by
+        rw [dijkstraStep, Function.update_of_ne (fun h => by simp [h] at hj), hplat j]
+      refine ⟨by rw [hs'0, hs'_pos (0 + 1) (by omega)]; exact (fin_add_one_ne_self hK (s 0)).symm,
+        fun j hj => congrArg _ (Fin.ext (by omega)),
+        fun j hj => by rw [hs'_pos j (by omega), hs'_pos (0 + 1) (by omega)]⟩
   · simp only [hp0, ↓reduceIte] at hplat
     obtain ⟨hne, hlt, hge⟩ := hplat
-    have hp_pos : 0 < p.val := Nat.pos_of_ne_zero hp0
     have hnext_p : dijkstraNextVal s p = s 0 := by
       simp only [dijkstraNextVal, hp0, ↓reduceIte]
-      apply hlt
-      simp only [fin_sub_one_eq, hp0, ↓reduceDIte]
-      omega
-    have hs'_lt : ∀ j : Fin n, j.val ≤ p.val → dijkstraStep s p j = s 0 := by
-      intro j hj
+      exact hlt (p - 1) (by rw [fin_sub_one_val_of_ne_zero hp0]; omega)
+    have hs'_lt (j : Fin n) (hj : j.val ≤ p.val) : dijkstraStep s p j = s 0 := by
       by_cases hjp : j = p
       · rw [hjp, dijkstraStep, Function.update_self, hnext_p]
-      · have hjlt : j.val < p.val :=
-          Nat.lt_of_le_of_ne hj fun h => hjp (Fin.ext h)
-        rw [dijkstraStep, Function.update_of_ne hjp, hlt j hjlt]
-    have hs'_gt : ∀ j : Fin n, p.val < j.val → dijkstraStep s p j = s p := by
-      intro j hj
-      have hjp : j ≠ p := fun h => Nat.ne_of_gt hj (congrArg Fin.val h)
-      rw [dijkstraStep, Function.update_of_ne hjp, hge j (Nat.le_of_lt hj)]
+      · rw [dijkstraStep, Function.update_of_ne hjp,
+          hlt j (Nat.lt_of_le_of_ne hj fun h => hjp (Fin.ext h))]
+    have hs'_gt (j : Fin n) (hj : p.val < j.val) : dijkstraStep s p j = s p := by
+      rw [dijkstraStep, Function.update_of_ne (fun h => Nat.ne_of_gt hj (congrArg Fin.val h)),
+        hge j (Nat.le_of_lt hj)]
     by_cases hlast : p.val + 1 = n
-    · have hr0 : (p + 1).val = 0 := by simp [fin_add_one_eq, hlast]
-      simp only [hr0, ↓reduceIte]
+    · simp only [show (p + 1).val = 0 by simp [fin_add_one_eq, hlast], ↓reduceIte]
       intro j
-      have hj_lt := j.isLt
-      rw [hs'_lt j (by omega), hs'_lt 0 (by rw [hz]; omega)]
+      rw [hs'_lt j (by have := j.isLt; omega), hs'_lt 0 (Nat.zero_le _)]
     · have hr_val : (p + 1).val = p.val + 1 := by simp [fin_add_one_eq, hlast]
       simp only [hr_val, Nat.succ_ne_zero, ↓reduceIte]
-      refine ⟨?_, ?_, ?_⟩
-      · rw [hs'_gt (p + 1) (by omega), hs'_lt 0 (by rw [hz]; omega)]
-        exact hne
-      · intro j hj
-        rw [hs'_lt j (by omega), hs'_lt 0 (by rw [hz]; omega)]
-      · intro j hj
-        rw [hs'_gt j (by omega), hs'_gt (p + 1) (by omega)]
+      exact ⟨by rw [hs'_gt (p + 1) (by omega), hs'_lt 0 (Nat.zero_le _)]; exact hne,
+        fun j hj => by rw [hs'_lt j (by omega), hs'_lt 0 (Nat.zero_le _)],
+        fun j hj => by rw [hs'_gt j (by omega), hs'_gt (p + 1) (by omega)]⟩
 
 private theorem eq_of_privileged_of_eq_singleton {n K : ℕ} [NeZero n] {s : Fin n → Fin K}
     {p i : Fin n} (hs : dijkstraPrivilegedSet s = {p}) (hi : dijkstraPrivileged s i) : i = p := by
@@ -617,15 +564,12 @@ private theorem dijkstraPotential_distStep_le {n K : ℕ} [NeZero n] [NeZero K]
     (htr : (dijkstraDistRing n K).Tr s S s') (h0 : (0 : Fin n) ∉ S) :
     dijkstraPotential s' + S.card ≤ dijkstraPotential s := by
   obtain ⟨_, hpriv, rfl⟩ := htr
-  let d : (Fin n → Fin K) → ℕ → ℕ := fun u k =>
-    if hk : 0 < k ∧ k < n then
-      if u ⟨k, hk.2⟩ ≠ u (⟨k, hk.2⟩ - 1) then 1 else 0
-    else 0
-  let inS : ℕ → ℕ := fun k =>
+  let d (u : Fin n → Fin K) (k : ℕ) : ℕ :=
+    if hk : 0 < k ∧ k < n then if u ⟨k, hk.2⟩ ≠ u (⟨k, hk.2⟩ - 1) then 1 else 0 else 0
+  let inS (k : ℕ) : ℕ :=
     if hk : k < n then (if (⟨k, hk⟩ : Fin n) ∈ S then 1 else 0) else 0
   have hinS0 : inS 0 = 0 := by
-    have h0eq : (⟨0, NeZero.pos n⟩ : Fin n) = 0 := rfl
-    simp [inS, NeZero.pos n, h0eq, h0]
+    simp [inS, NeZero.pos n, show (⟨0, NeZero.pos n⟩ : Fin n) = 0 from rfl, h0]
   have hpt : ∀ k < n, d (dijkstraDistStep s S) k + inS k ≤ d s k + inS (k - 1) := by
     intro k hkn
     rcases Nat.eq_zero_or_pos k with rfl | hk_pos
@@ -633,41 +577,30 @@ private theorem dijkstraPotential_distStep_le {n K : ℕ} [NeZero n] [NeZero K]
     have hk_sub : k - 1 < n := by omega
     let ik : Fin n := ⟨k, hkn⟩
     let ik_prev : Fin n := ⟨k - 1, hk_sub⟩
-    have hleft_eq : ik - 1 = ik_prev := by
-      rw [fin_sub_one_eq]
-      have hik_nz : k ≠ 0 := by omega
-      simp [ik, ik_prev, hik_nz]
-    have hd_s : d s k = if s ik ≠ s ik_prev then 1 else 0 := by
-      simp [d, hk_pos, hkn, ik, hleft_eq]
-    have hd_s' : d (dijkstraDistStep s S) k =
-        if dijkstraDistStep s S ik ≠ dijkstraDistStep s S ik_prev then 1 else 0 := by
-      simp [d, hk_pos, hkn, ik, hleft_eq]
-    have hinS_k : inS k = if ik ∈ S then 1 else 0 := by simp [inS, hkn, ik]
-    have hinS_prev : inS (k - 1) = if ik_prev ∈ S then 1 else 0 := by
-      simp [inS, hk_sub, ik_prev]
-    rw [hd_s, hd_s', hinS_k, hinS_prev]
+    have hik_nz : ik.val ≠ 0 := by dsimp [ik]; omega
+    have hleft_eq : ik - 1 = ik_prev := Fin.ext (fin_sub_one_val_of_ne_zero hik_nz)
+    simp only [d, inS, hk_pos, hkn, hk_sub, and_self, ↓reduceDIte]
+    change (if dijkstraDistStep s S ik ≠ dijkstraDistStep s S (ik - 1) then 1 else 0) +
+        (if ik ∈ S then 1 else 0) ≤
+      (if s ik ≠ s (ik - 1) then 1 else 0) + (if ik_prev ∈ S then 1 else 0)
+    rw [hleft_eq]
     by_cases hik : ik ∈ S
-    · have hp_ik := hpriv ik hik
-      have hik_nz : ik.val ≠ 0 := by simp [ik]; omega
-      simp only [dijkstraPrivileged, hik_nz, ↓reduceIte, hleft_eq] at hp_ik
+    · have hp_ik : s ik ≠ s ik_prev := by
+        simpa only [dijkstraPrivileged, hik_nz, ↓reduceIte, hleft_eq] using hpriv ik hik
       have hstep_ik : dijkstraDistStep s S ik = s ik_prev := by
         simp [dijkstraDistStep, hik, dijkstraNextVal, hik_nz, hleft_eq]
       by_cases hprev : ik_prev ∈ S
       · simp only [hik, hprev, ↓reduceIte, hp_ik, ne_eq, not_false_eq_true]
         split_ifs <;> omega
-      · have hstep_prev : dijkstraDistStep s S ik_prev = s ik_prev := by
-          simp [dijkstraDistStep, hprev]
-        simp [hik, hprev, hp_ik, hstep_ik, hstep_prev]
-    · have hstep_ik : dijkstraDistStep s S ik = s ik := by simp [dijkstraDistStep, hik]
-      by_cases hprev : ik_prev ∈ S
+      · simp [hstep_ik,
+          show dijkstraDistStep s S ik_prev = s ik_prev by simp [dijkstraDistStep, hprev],
+          hik, hprev, hp_ik]
+    · by_cases hprev : ik_prev ∈ S
       · simp only [hik, hprev, ↓reduceIte]
         split_ifs <;> omega
-      · have hstep_prev : dijkstraDistStep s S ik_prev = s ik_prev := by
-          simp [dijkstraDistStep, hprev]
-        simp [hik, hprev, hstep_ik, hstep_prev]
-  have hphi_eq : ∀ u : Fin n → Fin K,
+      · simp [dijkstraDistStep, hik, hprev]
+  have hphi_eq (u : Fin n → Fin K) :
       dijkstraPotential u = ∑ k ∈ Finset.range n, (n - k) * d u k := by
-    intro u
     rw [dijkstraPotential, ← Fin.sum_univ_eq_sum_range (fun k => (n - k) * d u k) n]
     refine Finset.sum_congr rfl fun i _ => ?_
     by_cases hi0 : 0 < i.val
@@ -723,6 +656,25 @@ private theorem mTr_length_le_of_bottomSteps {n K : ℕ} [NeZero n] [NeZero K]
 private def modDist {K : ℕ} (x v : Fin K) : ℕ :=
   (v.val + K - x.val) % K
 
+private theorem modDist_eq {K : ℕ} (x v : Fin K) :
+    modDist x v = if x.val ≤ v.val then v.val - x.val else v.val + K - x.val := by
+  simp only [modDist]
+  split_ifs with h
+  · rw [show v.val + K - x.val = K + (v.val - x.val) by omega, Nat.add_mod_left,
+      Nat.mod_eq_of_lt (by omega)]
+  · exact Nat.mod_eq_of_lt (by omega)
+
+private theorem dijkstraDistStep_ne_of_ge {n K : ℕ} [NeZero n] [NeZero K]
+    {s : Fin n → Fin K} {S : Finset (Fin n)} {v : Fin K} {m : ℕ}
+    (hge : ∀ i : Fin n, m ≤ i.val → s i ≠ v) :
+    ∀ i : Fin n, m + 1 ≤ i.val → dijkstraDistStep s S i ≠ v := fun i hi => by
+  by_cases hiS : i ∈ S
+  · have hnz : i.val ≠ 0 := by omega
+    simp only [dijkstraDistStep, hiS, ↓reduceIte, dijkstraNextVal, hnz]
+    exact hge (i - 1) (by rw [fin_sub_one_val_of_ne_zero hnz]; omega)
+  · simp only [dijkstraDistStep, hiS, ↓reduceIte]
+    exact hge i (by omega)
+
 private def OnlyZeroPrefix {n K : ℕ} (v : Fin K) (s : Fin n → Fin K) : Prop :=
   ∃ m : ℕ, 1 ≤ m ∧ m < n ∧
     (∀ i : Fin n, i.val < m → s i = v) ∧
@@ -738,90 +690,48 @@ private theorem not_legit_bottomSteps_eq_zero_of_onlyZeroPrefix {n K : ℕ} [NeZ
   | refl => rfl
   | @stepL s₁ S s₂ μs s₃ htr hmtr' ih =>
     obtain ⟨m, hm1, hmn, hlt, hge⟩ := hpref
-    have hs₁0 : s₁ 0 = v := hlt 0 (by change 0 < m; omega)
-    have hs₁_last : s₁ (0 - 1) ≠ v := by
-      apply hge
-      have hzero : (0 : Fin n).val = 0 := rfl
-      simp only [fin_sub_one_eq, hzero, ↓reduceDIte]
-      omega
-    have hnot_priv0 : ¬ dijkstraPrivileged s₁ 0 := by
-      have hzero : (0 : Fin n).val = 0 := rfl
-      simp only [dijkstraPrivileged, hzero, ↓reduceIte]
-      intro heq
-      exact hs₁_last (heq.symm.trans hs₁0)
+    have hs₁0 : s₁ 0 = v := hlt 0 (by simp; omega)
+    have hnot_priv0 : ¬ dijkstraPrivileged s₁ 0 := fun heq => by
+      simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte] at heq
+      exact hge (0 - 1) (by rw [fin_sub_one_val_zero]; omega) (heq.symm.trans hs₁0)
     have h0 : (0 : Fin n) ∉ S := fun h => hnot_priv0 (htr.2.1 0 h)
-    have hb_cons : bottomSteps (S :: μs) = bottomSteps μs := by simp [bottomSteps, h0]
-    rw [hb_cons]
+    rw [show bottomSteps (S :: μs) = bottomSteps μs by simp [bottomSteps, h0]]
     obtain ⟨_, hpriv, rfl⟩ := htr
-    have hlt_keep : ∀ i : Fin n, i.val < m → dijkstraDistStep s₁ S i = v := by
-      intro i hi
+    have hlt_keep (i : Fin n) (hi : i.val < m) : dijkstraDistStep s₁ S i = v := by
       by_cases hi0 : i.val = 0
-      · have hi_eq0 : i = 0 := Fin.ext hi0
-        rw [hi_eq0]
+      · obtain rfl : i = 0 := Fin.ext hi0
         simp [dijkstraDistStep, h0, hs₁0]
-      · have hnot_priv : ¬ dijkstraPrivileged s₁ i := by
-          simp only [dijkstraPrivileged, hi0, ↓reduceIte, not_not]
-          have hleft : (i - 1).val < m := by
-            simp only [fin_sub_one_eq, hi0, ↓reduceDIte]
-            omega
-          rw [hlt i hi, hlt (i - 1) hleft]
-        have hiS : i ∉ S := fun h => hnot_priv (hpriv i h)
+      · have hiS : i ∉ S := fun h => by
+          have hp := hpriv i h
+          simp only [dijkstraPrivileged, hi0, ↓reduceIte] at hp
+          exact hp ((hlt i hi).trans
+            (hlt (i - 1) (by rw [fin_sub_one_val_of_ne_zero hi0]; omega)).symm)
         simp [dijkstraDistStep, hiS, hlt i hi]
     let im : Fin n := ⟨m, hmn⟩
     by_cases him : im ∈ S
     · have hm_val : dijkstraDistStep s₁ S im = v := by
-        have hm_nz : im.val ≠ 0 := by simp [im]; omega
-        simp only [dijkstraDistStep, him, ↓reduceIte, dijkstraNextVal, hm_nz]
-        apply hlt
-        simp only [fin_sub_one_eq, hm_nz, ↓reduceDIte, im]
-        omega
-      have hgt_ne : ∀ i : Fin n, m + 1 ≤ i.val → dijkstraDistStep s₁ S i ≠ v := by
-        intro i hi
-        by_cases hiS : i ∈ S
-        · have hi_nz : i.val ≠ 0 := by omega
-          simp only [dijkstraDistStep, hiS, ↓reduceIte, dijkstraNextVal, hi_nz]
-          apply hge
-          simp only [fin_sub_one_eq, hi_nz, ↓reduceDIte]
-          omega
-        · simp only [dijkstraDistStep, hiS, ↓reduceIte]
-          exact hge i (by omega)
+        have hnz : im.val ≠ 0 := by dsimp [im]; omega
+        simp only [dijkstraDistStep, him, ↓reduceIte, dijkstraNextVal, hnz]
+        exact hlt (im - 1) (by rw [fin_sub_one_val_of_ne_zero hnz]; dsimp [im]; omega)
+      have hpref' (i : Fin n) (hi : i.val < m + 1) : dijkstraDistStep s₁ S i = v := by
+        by_cases hil : i.val < m
+        · exact hlt_keep i hil
+        · rw [show i = im from Fin.ext (by dsimp [im]; omega), hm_val]
       by_cases hmn' : m + 1 = n
       · exfalso
-        have hconst : ∀ i : Fin n, dijkstraDistStep s₁ S i = v := by
-          intro i
-          by_cases hil : i.val < m
-          · exact hlt_keep i hil
-          · have hieq : i = im := by ext; simp [im]; omega
-            rw [hieq, hm_val]
         have hleg : dijkstraDistStep s₁ S ∈ DijkstraLegitimate n K := by
           have hps : dijkstraPrivilegedSet (dijkstraDistStep s₁ S) = {0} := by
             rw [dijkstraPrivilegedSet_eq_singleton_iff]
-            simp [hconst]
+            simp [fun i : Fin n => hpref' i (by have := i.isLt; omega)]
           simp [DijkstraLegitimate, hps]
-        have hclosed : ∀ u₁ μs' u₂, (dijkstraDistRing n K).MTr u₁ μs' u₂ →
-            u₁ ∈ DijkstraLegitimate n K → u₂ ∈ DijkstraLegitimate n K :=
-          (dijkstraDistRing n K).mtrInv_of_trInv fun _ _ _ h hp =>
-            dijkstraDistRing_legitimate_closed hK hp h
-        exact hs' (hclosed _ _ _ hmtr' hleg)
-      · exact ih ⟨m + 1, by omega, by omega, fun i hi => by
-          by_cases hil : i.val < m
-          · exact hlt_keep i hil
-          · have hieq : i = im := by ext; simp [im]; omega
-            rw [hieq, hm_val], hgt_ne⟩ hs'
-    · have hge_ne : ∀ i : Fin n, m ≤ i.val → dijkstraDistStep s₁ S i ≠ v := by
-        intro i hi
-        by_cases hi_eq : i.val = m
-        · have hieq : i = im := Fin.ext hi_eq
-          rw [hieq]
-          simp [dijkstraDistStep, him, hge im (by simp [im])]
-        · by_cases hiS : i ∈ S
-          · have hi_nz : i.val ≠ 0 := by omega
-            simp only [dijkstraDistStep, hiS, ↓reduceIte, dijkstraNextVal, hi_nz]
-            apply hge
-            simp only [fin_sub_one_eq, hi_nz, ↓reduceDIte]
-            omega
-          · simp [dijkstraDistStep, hiS, hge i hi]
-      exact ih ⟨m, hm1, hmn, hlt_keep, hge_ne⟩ hs'
+        exact hs' ((dijkstraDistRing n K).mtrInv_of_trInv
+          (fun _ _ _ h hp => dijkstraDistRing_legitimate_closed hK hp h) _ _ _ hmtr' hleg)
+      · exact ih ⟨m + 1, by omega, by omega, hpref', dijkstraDistStep_ne_of_ge hge⟩ hs'
+    · refine ih ⟨m, hm1, hmn, hlt_keep, fun i hi => ?_⟩ hs'
+      by_cases hi_eq : i.val = m
+      · rw [show i = im from Fin.ext hi_eq]
+        simp [dijkstraDistStep, him, hge im le_rfl]
+      · exact dijkstraDistStep_ne_of_ge hge i (by omega)
 
 private theorem not_legit_bottomSteps_le_of_avoids {n K : ℕ} [NeZero n] [NeZero K]
     (hn : 2 ≤ n) (hK : 2 ≤ K) (v : Fin K) {s s' : Fin n → Fin K}
@@ -834,76 +744,47 @@ private theorem not_legit_bottomSteps_le_of_avoids {n K : ℕ} [NeZero n] [NeZer
   | refl => simp [bottomSteps]
   | @stepL s₁ S s₂ μs s₃ htr hmtr' ih =>
     obtain ⟨_, _, rfl⟩ := htr
-    have hpos_ne : ∀ i : Fin n, 0 < i.val → dijkstraDistStep s₁ S i ≠ v := by
-      intro i hi
-      by_cases hiS : i ∈ S
-      · have hi_nz : i.val ≠ 0 := by omega
-        simp only [dijkstraDistStep, hiS, ↓reduceIte, dijkstraNextVal, hi_nz]
-        exact hav (i - 1)
-      · simp [dijkstraDistStep, hiS, hav i]
+    have hpos_ne : ∀ i : Fin n, 0 < i.val → dijkstraDistStep s₁ S i ≠ v :=
+      dijkstraDistStep_ne_of_ge fun i _ => hav i
     by_cases h0 : (0 : Fin n) ∈ S
     · have hs₂0 : dijkstraDistStep s₁ S 0 = s₁ 0 + 1 := by
         simp [dijkstraDistStep, h0, dijkstraNextVal]
       have hb_cons : bottomSteps (S :: μs) = bottomSteps μs + 1 := by simp [bottomSteps, h0]
+      have hne0 : (s₁ 0).val ≠ v.val := fun h => hav 0 (Fin.ext h)
       have hdist_pos : 0 < modDist (s₁ 0) v := by
-        simp only [modDist]
-        have hne_val : (s₁ 0).val ≠ v.val := fun h => hav 0 (Fin.ext h)
-        have hlt1 := (s₁ 0).isLt
-        have hlt2 := v.isLt
-        by_cases hcmp : (s₁ 0).val ≤ v.val
-        · have : v.val + K - (s₁ 0).val = K + (v.val - (s₁ 0).val) := by omega
-          rw [this, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-          omega
-        · rw [Nat.mod_eq_of_lt (by omega)]
-          omega
+        rw [modDist_eq]
+        split_ifs <;> omega
       by_cases hhit : s₁ 0 + 1 = v
-      · have hpref : OnlyZeroPrefix v (dijkstraDistStep s₁ S) := by
-          refine ⟨1, le_rfl, hn, fun i hi => ?_, fun i hi => hpos_ne i (by omega)⟩
-          have hi0 : i = 0 := Fin.ext (show i.val = 0 by omega)
-          rw [hi0, hs₂0, hhit]
+      · have hpref : OnlyZeroPrefix v (dijkstraDistStep s₁ S) :=
+          ⟨1, le_rfl, hn, fun i hi => by
+            rw [show i = 0 from Fin.ext (by rw [Fin.val_zero]; omega), hs₂0, hhit],
+            fun i hi => hpos_ne i hi⟩
         have hb0 := not_legit_bottomSteps_eq_zero_of_onlyZeroPrefix hK v hmtr' hpref hs'
         omega
-      · have hav' : ∀ i : Fin n, dijkstraDistStep s₁ S i ≠ v := by
-          intro i
+      · have hav' (i : Fin n) : dijkstraDistStep s₁ S i ≠ v := by
           by_cases hi0 : i.val = 0
-          · have hi_eq0 : i = 0 := Fin.ext hi0
-            rw [hi_eq0, hs₂0]
+          · rw [show i = 0 from Fin.ext hi0, hs₂0]
             exact hhit
           · exact hpos_ne i (Nat.pos_of_ne_zero hi0)
         have hdist_dec : modDist (s₁ 0 + 1) v + 1 = modDist (s₁ 0) v := by
-          simp only [modDist, fin_add_one_mod]
-          have hlt1 := (s₁ 0).isLt
-          have hlt2 := v.isLt
-          have hne0 : (s₁ 0).val ≠ v.val := fun h => hav 0 (Fin.ext h)
-          have hne_succ : ((s₁ 0).val + 1) % K ≠ v.val :=
-            fun h => hhit (by rw [fin_add_one_mod]; exact Fin.ext h)
-          by_cases hwrap : (s₁ 0).val + 1 = K
-          · rw [hwrap, Nat.mod_self, Nat.sub_zero, Nat.add_mod_right, Nat.mod_eq_of_lt hlt2]
-            have : v.val + K - (s₁ 0).val = v.val + 1 := by omega
-            rw [this, Nat.mod_eq_of_lt (by omega)]
-          · have hlt_succ : (s₁ 0).val + 1 < K := by omega
-            rw [Nat.mod_eq_of_lt hlt_succ]
-            by_cases hcmp : (s₁ 0).val < v.val
-            · have h1 : v.val + K - ((s₁ 0).val + 1) = K + (v.val - (s₁ 0).val - 1) := by omega
-              have h2 : v.val + K - (s₁ 0).val = K + (v.val - (s₁ 0).val) := by omega
-              have hne_succ' : (s₁ 0).val + 1 ≠ v.val := by
-                rwa [Nat.mod_eq_of_lt hlt_succ] at hne_succ
-              rw [h1, h2, Nat.add_mod_left, Nat.add_mod_left,
-                Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
-              omega
-            · rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
-              omega
+          have hne_succ : (s₁ 0 + 1).val ≠ v.val := fun h => hhit (Fin.ext h)
+          have hval : (s₁ 0 + 1).val = if (s₁ 0).val + 1 = K then 0 else (s₁ 0).val + 1 := by
+            rw [fin_add_one_eq]
+            split_ifs <;> rfl
+          have := (s₁ 0).isLt
+          have := v.isLt
+          rw [modDist_eq, modDist_eq, hval]
+          rw [hval] at hne_succ
+          split_ifs at hne_succ ⊢ <;> omega
         have ih' := ih hav' hs'
         rw [hs₂0] at ih'
         omega
-    · have hav' : ∀ i : Fin n, dijkstraDistStep s₁ S i ≠ v := by
-        intro i
+    · have hs₂0 : dijkstraDistStep s₁ S 0 = s₁ 0 := by simp [dijkstraDistStep, h0]
+      have hav' (i : Fin n) : dijkstraDistStep s₁ S i ≠ v := by
         by_cases hi0 : i.val = 0
-        · have hi_eq0 : i = 0 := Fin.ext hi0
-          rw [hi_eq0]
-          simp [dijkstraDistStep, h0, hav 0]
+        · rw [show i = 0 from Fin.ext hi0, hs₂0]
+          exact hav 0
         · exact hpos_ne i (Nat.pos_of_ne_zero hi0)
-      have hs₂0 : dijkstraDistStep s₁ S 0 = s₁ 0 := by simp [dijkstraDistStep, h0]
       have ih' := ih hav' hs'
       rw [hs₂0] at ih'
       have hb_cons : bottomSteps (S :: μs) = bottomSteps μs := by simp [bottomSteps, h0]
@@ -936,14 +817,9 @@ private theorem exists_missing_of_priv_zero {n K : ℕ} [NeZero n]
     (hn : 2 ≤ n) (hnK : n ≤ K) {s : Fin n → Fin K}
     (hpriv0 : dijkstraPrivileged s 0) :
     ∃ v : Fin K, ∀ i : Fin n, s i ≠ v := by
-  have hz : (0 : Fin n).val = 0 := rfl
-  simp only [dijkstraPrivileged, hz, ↓reduceIte] at hpriv0
+  simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte] at hpriv0
   let last : Fin n := (0 : Fin n) - 1
-  have hlast_ne0 : last ≠ 0 := by
-    intro h
-    have hv := congrArg Fin.val h
-    simp only [last, fin_sub_one_eq, hz, ↓reduceDIte] at hv
-    omega
+  have hlast_ne0 : last ≠ 0 := fin_sub_one_zero_ne_zero hn
   have himg_sub : Finset.univ.image s ⊆ (Finset.univ.erase last).image s := by
     intro x hx
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hx
@@ -953,6 +829,17 @@ private theorem exists_missing_of_priv_zero {n K : ℕ} [NeZero n]
     · exact Finset.mem_image.mpr ⟨i, Finset.mem_erase.mpr ⟨hil, Finset.mem_univ _⟩, rfl⟩
   obtain ⟨v, hv⟩ : ∃ v : Fin K, v ∉ Finset.univ.image s := by finset_card
   exact ⟨v, fun i hi => hv (hi ▸ Finset.mem_image_of_mem s (Finset.mem_univ i))⟩
+
+private theorem bottomSteps_ge_of_length_ge {n K : ℕ} [NeZero n] [NeZero K]
+    {s₀ s' : Fin n → Fin K} {μs : List (Finset (Fin n))} {b : ℕ}
+    (hmtr : (dijkstraDistRing n K).MTr s₀ μs s')
+    (hlen : b * (n * (n - 1) / 2) + b ≤ μs.length) :
+    b ≤ bottomSteps μs := by
+  have hlen_ub := mTr_length_le_of_bottomSteps hmtr
+  have hphi_ub := dijkstraPotential_le s₀
+  by_contra hlt
+  have := Nat.mul_le_mul_right (n * (n - 1) / 2 + 1) (Nat.succ_le_of_lt (not_le.mp hlt))
+  nlinarith
 
 private theorem mTr_split_first_bottom {n K : ℕ} [NeZero n] [NeZero K]
     {s s' : Fin n → Fin K} {μs : List (Finset (Fin n))}
@@ -985,12 +872,7 @@ theorem dijkstraDistRing_mTr_legitimate_of_le {n K : ℕ} [NeZero n] [NeZero K]
     s' ∈ DijkstraLegitimate n K := by
   have hK : 2 ≤ K := le_trans hn hnK
   by_contra hs'
-  have hlen_ub := mTr_length_le_of_bottomSteps hmtr
-  have hphi_ub := dijkstraPotential_le s₀
-  have hb_ge_K : K ≤ bottomSteps μs := by
-    by_contra hlt
-    have := Nat.mul_le_mul_right (n * (n - 1) / 2 + 1) (Nat.succ_le_of_lt (not_le.mp hlt))
-    nlinarith
+  have hb_ge_K : K ≤ bottomSteps μs := bottomSteps_ge_of_length_ge hmtr hlen
   obtain ⟨s₁, S₁, s₂, μs₁, μs₂, rfl, hb₁, h0₁, _, htr₁, hmtr₂⟩ :=
     mTr_split_first_bottom hmtr (by omega)
   have hb_tail : bottomSteps (S₁ :: μs₂) = bottomSteps (μs₁ ++ S₁ :: μs₂) := by
@@ -1043,78 +925,47 @@ theorem dijkstraRing_selfStabilizing_of_pred_le {n K : ℕ} [NeZero n] [NeZero K
     intro s₀ μs s' hmtr hlen
     by_contra hs'
     have hdist := dijkstraRing_mTr_to_distRing hmtr
-    have hlen_ub := mTr_length_le_of_bottomSteps hdist
-    have hphi_ub := dijkstraPotential_le s₀
-    have hb_ge : K + 1 ≤ bottomSteps (μs.map fun i => {i}) := by
-      by_contra hlt
-      have := Nat.mul_le_mul_right (n * (n - 1) / 2 + 1) (Nat.succ_le_of_lt (not_le.mp hlt))
-      simp only [List.length_map] at hlen_ub
-      nlinarith
+    have hb_ge : K + 1 ≤ bottomSteps (μs.map fun i => {i}) :=
+      bottomSteps_ge_of_length_ge hdist (by simpa only [List.length_map] using hlen)
     obtain ⟨s₁, S₁, s₂, μs₁, μs₂, hmap_eq, hb₁, h0₁, _, htr₁, hmtr₂⟩ :=
       mTr_split_first_bottom hdist (by omega)
-    have hS₁ : S₁ = {0} := by
-      have hmem : S₁ ∈ μs.map fun i => {i} := by
-        rw [hmap_eq]
-        exact List.mem_append_right _ List.mem_cons_self
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hmem
-      have hi0 : 0 = i := Finset.mem_singleton.mp h0₁
-      rw [← hi0]
-    subst hS₁
+    have hsing {S : Finset (Fin n)} (hS : S ∈ μs₁ ++ S₁ :: μs₂) : ∃ i : Fin n, S = {i} := by
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp (hmap_eq ▸ hS)
+      exact ⟨i, rfl⟩
+    obtain ⟨i₁, rfl⟩ := hsing (List.mem_append_right _ List.mem_cons_self)
+    obtain rfl : i₁ = 0 := (Finset.mem_singleton.mp h0₁).symm
     have hb_m₂ : K ≤ bottomSteps μs₂ := by
-      have hsplit_b : bottomSteps (μs₁ ++ ({0} : Finset (Fin n)) :: μs₂) =
-          bottomSteps μs₂ + 1 := by
-        rw [bottomSteps_append, hb₁, zero_add]
+      rw [hmap_eq, bottomSteps_append, hb₁, zero_add] at hb_ge
+      have hcons : bottomSteps (({0} : Finset (Fin n)) :: μs₂) = bottomSteps μs₂ + 1 := by
         simp [bottomSteps]
-      rw [hmap_eq] at hb_ge
       omega
-    have htr₀ : (dijkstraRing n K).Tr s₁ 0 s₂ :=
-      (dijkstraRing_tr_iff_distRing_singleton s₁ 0 s₂).mpr htr₁
-    obtain ⟨hpriv₀, rfl⟩ := htr₀
+    obtain ⟨hpriv₀, rfl⟩ := (dijkstraRing_tr_iff_distRing_singleton s₁ 0 s₂).mpr htr₁
     let s₂' := dijkstraStep s₁ 0
     let posSet : Finset (Fin n) := Finset.univ.erase 0
     have hcard_pos : posSet.card = K := by
       simp [posSet, Finset.card_erase_of_mem (Finset.mem_univ _), hnk_eq]
     by_cases hsurj : posSet.image s₂' = Finset.univ
     · cases hmtr₂ with
-      | refl =>
-        simp only [bottomSteps, List.filter_nil, List.length_nil] at hb_m₂
-        omega
+      | refl => simp [bottomSteps] at hb_m₂; omega
       | @stepL _ S₂ s₃ μs₃ _ htr₂ hmtr₃ =>
-        have hS₂_sing : ∃ i : Fin n, S₂ = {i} := by
-          have hmem : S₂ ∈ μs.map fun i => {i} := by
-            rw [hmap_eq]
-            exact List.mem_append_right _ (List.mem_cons_of_mem _ List.mem_cons_self)
-          obtain ⟨i, _, rfl⟩ := List.mem_map.mp hmem
-          exact ⟨i, rfl⟩
-        obtain ⟨i, rfl⟩ := hS₂_sing
-        have htr_i : (dijkstraRing n K).Tr s₂' i s₃ :=
-          (dijkstraRing_tr_iff_distRing_singleton s₂' i s₃).mpr htr₂
-        obtain ⟨hpriv_i, rfl⟩ := htr_i
-        have hz : (0 : Fin n).val = 0 := rfl
-        simp only [dijkstraPrivileged, hz, ↓reduceIte] at hpriv₀
+        obtain ⟨i, rfl⟩ :=
+          hsing (List.mem_append_right _ (List.mem_cons_of_mem _ List.mem_cons_self))
+        obtain ⟨hpriv_i, rfl⟩ := (dijkstraRing_tr_iff_distRing_singleton s₂' i s₃).mpr htr₂
+        simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte] at hpriv₀
         have hi_ne0 : i ≠ 0 := by
-          intro hi0
-          subst hi0
+          rintro rfl
           have hs₂'0 : s₂' 0 = s₁ 0 + 1 := by simp [s₂', dijkstraStep, dijkstraNextVal]
           have hs₂'_last : s₂' (0 - 1) = s₁ 0 := by
-            have hne : (0 : Fin n) - 1 ≠ 0 := by
-              intro h
-              have hv := congrArg Fin.val h
-              simp only [fin_sub_one_eq, hz, ↓reduceDIte] at hv
-              omega
             change dijkstraStep s₁ 0 (0 - 1) = s₁ 0
-            rw [dijkstraStep, Function.update_of_ne hne, hpriv₀.symm]
-          simp only [dijkstraPrivileged, hz, ↓reduceIte, hs₂'0, hs₂'_last] at hpriv_i
+            rw [dijkstraStep, Function.update_of_ne (fin_sub_one_zero_ne_zero hn), hpriv₀.symm]
+          simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte, hs₂'0, hs₂'_last] at hpriv_i
           exact fin_add_one_ne_self hK (s₁ 0) hpriv_i
-        have h0not_i : (0 : Fin n) ∉ ({i} : Finset (Fin n)) := by simp [Ne.symm hi_ne0]
         have hb_m₃ : K ≤ bottomSteps μs₃ := by
-          simpa [bottomSteps, h0not_i] using hb_m₂
-        have hinj : Set.InjOn s₂' (posSet : Set (Fin n)) := by
-          have hcard_img : (posSet.image s₂').card = posSet.card := by
-            rw [hsurj, Finset.card_univ, Fintype.card_fin, hcard_pos]
-          exact Finset.injOn_of_card_image_eq hcard_img
-        have hw : ∀ j : Fin n, 0 < j.val → dijkstraStep s₂' i j ≠ s₂' i := by
-          intro j hj
+          simpa [bottomSteps, show (0 : Fin n) ∉ ({i} : Finset (Fin n)) by simp [Ne.symm hi_ne0]]
+            using hb_m₂
+        have hinj : Set.InjOn s₂' (posSet : Set (Fin n)) := Finset.injOn_of_card_image_eq
+          (by rw [hsurj, Finset.card_univ, Fintype.card_fin, hcard_pos])
+        have hw (j : Fin n) (hj : 0 < j.val) : dijkstraStep s₂' i j ≠ s₂' i := by
           by_cases hji : j = i
           · subst hji
             have hi_nz : j.val ≠ 0 := fun h => hi_ne0 (Fin.ext h)
@@ -1123,21 +974,16 @@ theorem dijkstraRing_selfStabilizing_of_pred_le {n K : ℕ} [NeZero n] [NeZero K
             exact hpriv_i.symm
           · rw [dijkstraStep, Function.update_of_ne hji]
             intro heq
-            have hj_mem : j ∈ (posSet : Set (Fin n)) :=
-              Finset.mem_coe.mpr (Finset.mem_erase.mpr
-                ⟨fun h => by rw [h] at hj; exact Nat.lt_irrefl 0 hj, Finset.mem_univ _⟩)
-            have hi_mem : i ∈ (posSet : Set (Fin n)) := by simp [posSet, hi_ne0]
-            exact hji (hinj hj_mem hi_mem heq)
+            exact hji (hinj (by simp [posSet, show j ≠ 0 from fun h => by simp [h] at hj])
+              (by simp [posSet, hi_ne0]) heq)
         exact refute_not_legit_of_missing_pos hn hK (s₂' i) hw hmtr₃ hs' hb_m₃
     · have hcard_lt : (posSet.image s₂').card < (Finset.univ : Finset (Fin K)).card :=
         Finset.card_lt_card (lt_of_le_of_ne (Finset.subset_univ _) hsurj)
       obtain ⟨w, _, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_lt
-      have hw_pos : ∀ j : Fin n, 0 < j.val → s₂' j ≠ w := by
-        intro j hj heq
-        have hj_mem : j ∈ posSet := Finset.mem_erase.mpr
-          ⟨fun h => by rw [h] at hj; exact Nat.lt_irrefl 0 hj, Finset.mem_univ _⟩
-        exact hw (heq ▸ Finset.mem_image_of_mem s₂' hj_mem)
-      exact refute_not_legit_of_missing_pos hn hK w hw_pos hmtr₂ hs' hb_m₂
+      exact refute_not_legit_of_missing_pos hn hK w
+        (fun j hj heq => hw (heq ▸ Finset.mem_image_of_mem s₂'
+          (by simp [posSet, show j ≠ 0 from fun h => by simp [h] at hj])))
+        hmtr₂ hs' hb_m₂
 
 /-! ### Impossibility cycles and sharp necessary-and-sufficient characterizations -/
 
@@ -1247,6 +1093,26 @@ private theorem div_mod_succ {m : ℕ} (hm : 0 < m) (t : ℕ) :
     refine ⟨?_, ?_⟩
     · rw [hq, Nat.add_mul_div_left _ _ hm, Nat.div_eq_of_lt hm, zero_add]
     · rw [hq, Nat.add_mul_mod_self_left, Nat.zero_mod]
+
+private theorem not_selfStabilizing_of_block_exec {State Label : Type*}
+    {lts : LTS State Label} {Legitimate : Set State} {m : ℕ} (hm : 0 < m)
+    (st : ℕ → ℕ → State) (lbl : ℕ → ℕ → Label)
+    (hstep : ∀ q, ∀ r < m, lts.Tr (st q r) (lbl q r) (st q (r + 1)))
+    (hstitch : ∀ q, st (q + 1) 0 = st q m)
+    (hbad : ∀ q, ∀ r < m, st q r ∉ Legitimate) :
+    ¬ SelfStabilizing lts Legitimate := by
+  refine not_selfStabilizing_of_omegaExecution
+    (ss := ⟨fun t => st (t / m) (t % m)⟩) (μs := ⟨fun t => lbl (t / m) (t % m)⟩) ?_
+    fun t => hbad (t / m) (t % m) (Nat.mod_lt t hm)
+  intro t
+  have htr := hstep (t / m) (t % m) (Nat.mod_lt t hm)
+  have hdm := div_mod_succ hm t
+  change lts.Tr (st (t / m) (t % m)) (lbl (t / m) (t % m)) (st ((t + 1) / m) ((t + 1) % m))
+  split_ifs at hdm with hlt
+  · rwa [hdm.1, hdm.2]
+  · have heq : t % m + 1 = m := by have := Nat.mod_lt t hm; omega
+    rw [hdm.1, hdm.2, hstitch]
+    rwa [heq] at htr
 
 /-- Value of machine `i` in the `r`-th configuration of the central-daemon cycle (`K + 2 ≤ n`):
 `1` on the prefix already reached by the bottom's increment, `0` below `n - K`, and the
@@ -1385,33 +1251,14 @@ theorem dijkstraRing_not_selfStabilizing_of_lt_pred {n K : ℕ} [NeZero n] [NeZe
     (hK : 2 ≤ K) (hKn : K + 1 < n) :
     ¬ SelfStabilizing (dijkstraRing n K) (DijkstraLegitimate n K) := by
   have hn : K + 2 ≤ n := by omega
-  have hn_pos : 0 < n := NeZero.pos n
-  let ss : ωSequence (Fin n → Fin K) :=
-    ⟨fun t => shiftVal (t / n) (centralCycleState n K (t % n))⟩
-  let μs : ωSequence (Fin n) :=
-    ⟨fun t => centralCycleSched n K hn (t % n)⟩
-  have hexec : (dijkstraRing n K).OmegaExecution ss μs := by
-    intro t
-    have hstep := (centralCycleState_step hK hn (Nat.mod_lt t hn_pos)).1
-    obtain ⟨hpriv, hnext⟩ := hstep
-    have hdm := div_mod_succ hn_pos t
-    refine ⟨(dijkstraPrivileged_shiftVal (t / n) _ _).mpr hpriv, ?_⟩
-    change shiftVal ((t + 1) / n) (centralCycleState n K ((t + 1) % n)) =
-      dijkstraStep (shiftVal (t / n) (centralCycleState n K (t % n)))
-        (centralCycleSched n K hn (t % n))
-    rw [dijkstraStep_shiftVal, ← hnext]
-    split_ifs at hdm with hlt
-    · rw [hdm.1, hdm.2]
-    · have heq : t % n + 1 = n := by
-        have := Nat.mod_lt t hn_pos
-        omega
-      rw [hdm.1, hdm.2, heq, centralCycleState_end hK hn, shiftVal_add, Nat.one_add]
-  have hbad : ∀ t, ss t ∉ DijkstraLegitimate n K := by
-    intro t
-    change shiftVal (t / n) (centralCycleState n K (t % n)) ∉ DijkstraLegitimate n K
-    rw [mem_dijkstraLegitimate_shiftVal]
-    exact (centralCycleState_step hK hn (Nat.mod_lt t hn_pos)).2
-  exact not_selfStabilizing_of_omegaExecution hexec hbad
+  refine not_selfStabilizing_of_block_exec (NeZero.pos n)
+    (fun q r => shiftVal q (centralCycleState n K r)) (fun _ r => centralCycleSched n K hn r)
+    (fun q r hr => ?_) (fun q => ?_) (fun q r hr => ?_)
+  · obtain ⟨hpriv, hnext⟩ := (centralCycleState_step hK hn hr).1
+    exact ⟨(dijkstraPrivileged_shiftVal q _ _).mpr hpriv, by rw [dijkstraStep_shiftVal, ← hnext]⟩
+  · rw [centralCycleState_end hK hn, shiftVal_add, Nat.one_add]
+  · rw [mem_dijkstraLegitimate_shiftVal]
+    exact (centralCycleState_step hK hn hr).2
 
 /-- Original converse counterexample in the simultaneous atomic-subset model `dijkstraDistRing`:
 when `2 ≤ K` and `K < n`, `dijkstraDistRing n K` is not self-stabilizing (at `n = K + 1`,
@@ -1428,71 +1275,47 @@ theorem dijkstraDistRing_not_selfStabilizing_of_lt {n K : ℕ} [NeZero n] [NeZer
         dijkstraRing_not_isTerminal)
   · have hnk : n = K + 1 := by omega
     let s₀ : Fin n → Fin K := fun i =>
-      ⟨(K - i.val % K) % K, Nat.mod_lt _ (NeZero.pos K)⟩
-    have hpriv_all : ∀ i : Fin n, dijkstraPrivileged s₀ i := by
-      intro i
+      ⟨if i.val = 0 ∨ i.val = K then 0 else K - i.val, by split_ifs <;> omega⟩
+    have hpriv_all (i : Fin n) : dijkstraPrivileged s₀ i := by
       by_cases hi0 : i.val = 0
-      · simp only [dijkstraPrivileged, hi0, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte]
+      · obtain rfl : i = 0 := Fin.ext hi0
+        simp only [dijkstraPrivileged, Fin.val_zero, ↓reduceIte]
         apply Fin.ext
-        dsimp only [s₀]
-        have hlast : n - 1 = K := by omega
-        rw [hi0, Nat.zero_mod, Nat.sub_zero, hlast, Nat.mod_self, Nat.sub_zero]
-        exact (Nat.mod_self K).symm
-      · simp only [dijkstraPrivileged, hi0, ↓reduceIte, fin_sub_one_eq, ↓reduceDIte]
+        simp only [s₀, Fin.val_zero, fin_sub_one_val_zero, show n - 1 = K by omega,
+          true_or, or_true, ↓reduceIte]
+      · simp only [dijkstraPrivileged, hi0, ↓reduceIte]
         intro heq
-        have hv : (K - i.val % K) % K = (K - (i.val - 1) % K) % K := congrArg Fin.val heq
-        by_cases hi1 : i.val = 1
-        · rw [hi1, Nat.mod_eq_of_lt hK, Nat.sub_self, Nat.zero_mod, Nat.sub_zero,
-            Nat.mod_self, Nat.mod_eq_of_lt (by omega : K - 1 < K)] at hv
-          omega
-        · by_cases hiK : i.val = K
-          · have hsub : K - 1 < K := by omega
-            rw [hiK, Nat.mod_self, Nat.sub_zero, Nat.mod_self,
-              Nat.mod_eq_of_lt hsub, show K - (K - 1) = 1 by omega,
-              Nat.mod_eq_of_lt hK] at hv
-            omega
-          · have hilt : i.val < K := by have := i.isLt; omega
-            have hprev_lt : i.val - 1 < K := by omega
-            rw [Nat.mod_eq_of_lt hilt, Nat.mod_eq_of_lt hprev_lt,
-              Nat.mod_eq_of_lt (by omega : K - i.val < K),
-              Nat.mod_eq_of_lt (by omega : K - (i.val - 1) < K)] at hv
-            omega
+        have hv := congrArg Fin.val heq
+        simp only [s₀, fin_sub_one_val_of_ne_zero hi0] at hv
+        have := i.isLt
+        split_ifs at hv <;> omega
     have hstep_univ : dijkstraDistStep s₀ Finset.univ = shiftVal 1 s₀ := by
       funext i
       apply Fin.ext
       by_cases hi0 : i.val = 0
-      · simp [dijkstraDistStep, dijkstraNextVal, hi0, fin_add_one_mod, shiftVal, s₀]
-      · simp only [dijkstraDistStep, Finset.mem_univ, ↓reduceIte, dijkstraNextVal,
-          hi0, fin_sub_one_eq, ↓reduceDIte, shiftVal]
-        dsimp only [s₀]
-        rw [Nat.mod_add_mod]
-        by_cases hi1 : i.val = 1
-        · rw [hi1, Nat.sub_self, Nat.zero_mod, Nat.sub_zero, Nat.mod_self,
-            Nat.mod_eq_of_lt hK, show K - 1 + 1 = K by omega, Nat.mod_self]
-        · by_cases hiK : i.val = K
-          · have hsub : K - 1 < K := by omega
-            rw [hiK, Nat.mod_self, Nat.sub_zero, Nat.mod_eq_of_lt hsub,
-              show K - (K - 1) = 1 by omega, show K + 1 = 1 + K by omega, Nat.add_mod_right]
-          · have hilt : i.val < K := by have := i.isLt; omega
-            have hprev_lt : i.val - 1 < K := by omega
-            rw [Nat.mod_eq_of_lt hilt, Nat.mod_eq_of_lt hprev_lt]
-            congr 1
-            omega
-    let ss : ωSequence (Fin n → Fin K) := ⟨fun t => shiftVal t s₀⟩
-    let μs : ωSequence (Finset (Fin n)) := ⟨fun _ => Finset.univ⟩
-    have hexec : (dijkstraDistRing n K).OmegaExecution ss μs := by
-      intro t
-      refine ⟨Finset.univ_nonempty, fun i _ =>
-        (dijkstraPrivileged_shiftVal t s₀ i).mpr (hpriv_all i), ?_⟩
+      · obtain rfl : i = 0 := Fin.ext hi0
+        simp [dijkstraDistStep, dijkstraNextVal, fin_add_one_mod, shiftVal, s₀]
+      · simp only [dijkstraDistStep, Finset.mem_univ, ↓reduceIte, dijkstraNextVal, hi0, shiftVal,
+          s₀, fin_sub_one_val_of_ne_zero hi0]
+        have := i.isLt
+        rcases show i.val = 1 ∨ i.val = K ∨ (1 < i.val ∧ i.val < K) by omega with h | h | ⟨h1, h2⟩
+        · simp [h, show 1 ≠ K by omega, show K - 1 + 1 = K by omega]
+        · simp [h, show K - 1 ≠ 0 by omega, show K - 1 ≠ K by omega,
+            Nat.mod_eq_of_lt (show 1 < K by omega)]
+          omega
+        · simp [show i.val ≠ K by omega, show i.val - 1 ≠ 0 by omega, show i.val - 1 ≠ K by omega,
+            Nat.mod_eq_of_lt (show K - i.val + 1 < K by omega)]
+          omega
+    refine not_selfStabilizing_of_omegaExecution
+      (ss := ⟨fun t => shiftVal t s₀⟩) (μs := ⟨fun _ => Finset.univ⟩) (fun t => ?_) (fun t => ?_)
+    · refine ⟨Finset.univ_nonempty,
+        fun i _ => (dijkstraPrivileged_shiftVal t s₀ i).mpr (hpriv_all i), ?_⟩
       change shiftVal (t + 1) s₀ = dijkstraDistStep (shiftVal t s₀) Finset.univ
       rw [dijkstraDistStep_shiftVal, hstep_univ, shiftVal_add, Nat.one_add]
-    have hbad : ∀ t, ss t ∉ DijkstraLegitimate n K := by
-      intro t
-      change shiftVal t s₀ ∉ DijkstraLegitimate n K
+    · change shiftVal t s₀ ∉ DijkstraLegitimate n K
       rw [mem_dijkstraLegitimate_shiftVal]
       exact not_mem_dijkstraLegitimate_of_ne (hpriv_all 0) (hpriv_all ⟨1, by omega⟩)
         (by simp [Fin.ext_iff])
-    exact not_selfStabilizing_of_omegaExecution hexec hbad
 
 /-- Original exact characterization in the simultaneous atomic-subset model (`2 ≤ n`, `2 ≤ K`):
 `dijkstraDistRing n K` is self-stabilizing iff `n ≤ K`. -/
@@ -1688,175 +1511,105 @@ theorem not_uniform_enabledMove_selfStabilizing_composite_ring {State : Type*} [
   intro hss
   have ha1 : 1 ≤ a := by omega
   have hb1 : 1 ≤ b := by omega
-  have hnot_leg_per : ∀ {u : Fin (a * b) → State}, IsRingPeriodic a u → u ∉ Legitimate := by
-    intro u hper hu
-    have hdvd := π.card_privilegedSet_dvd_of_isRingPeriodic ha1 hb1 hper
-    have hcard1 : (π.privilegedSet u).card = 1 := hleg hu
-    rw [hcard1] at hdvd
-    have hle1 := Nat.le_of_dvd Nat.one_pos hdvd
-    omega
-  -- Independent-set property: distinct elements of a mod-`a` coset are non-adjacent in `C_{a*b}`.
-  have coset_ne_sub_one : ∀ {r : ℕ} (hr : r < a) {k₁ k₂ : ℕ} (hk₁ : k₁ < b) (hk₂ : k₂ < b),
+  have hnot_leg_per {u : Fin (a * b) → State} (hper : IsRingPeriodic a u) : u ∉ Legitimate :=
+    fun hu => by
+      have hdvd := π.card_privilegedSet_dvd_of_isRingPeriodic ha1 hb1 hper
+      rw [hleg hu] at hdvd
+      have := Nat.le_of_dvd Nat.one_pos hdvd
+      omega
+  have coset_ne_sub_one {r : ℕ} (hr : r < a) {k₁ k₂ : ℕ} (hk₁ : k₁ < b) (hk₂ : k₂ < b) :
       (⟨a * k₁ + r, mul_add_lt_mul hr hk₁⟩ : Fin (a * b)) ≠
-        (⟨a * k₂ + r, mul_add_lt_mul hr hk₂⟩ : Fin (a * b)) - 1 := by
-    intro r hr k₁ k₂ hk₁ hk₂ h
+        (⟨a * k₂ + r, mul_add_lt_mul hr hk₂⟩ : Fin (a * b)) - 1 := fun h => by
     have hv := congrArg (fun x : Fin (a * b) => x.val % a) h
     simp only [fin_sub_one_val_mod ha1 hb1, add_assoc, Nat.mul_add_mod, Nat.mod_eq_of_lt hr] at hv
     rw [Nat.add_mod_eq_ite, Nat.mod_eq_of_lt hr, Nat.mod_eq_of_lt (by omega : a - 1 < a)] at hv
     split_ifs at hv <;> omega
-  -- For any `a`-periodic configuration `u`, construct its `b`-step coset sweep.
-  have hcoset_sweep : ∀ u : Fin (a * b) → State, IsRingPeriodic a u →
-      ∃ (st : ℕ → Fin (a * b) → State) (lbl : ℕ → Fin (a * b)),
-        st 0 = u ∧
-        IsRingPeriodic a (st b) ∧
-        (∀ k < b, (π.centralLTS (a * b)).Tr (st k) (lbl k) (st (k + 1))) ∧
-        (∀ k < b, st k ∉ Legitimate) := by
-    intro u hper
-    obtain ⟨i₀, _, hi₀_tr⟩ := hss.exists_tr u
-    have hi₀_priv : π.isPrivileged u i₀ = true := hi₀_tr.1
-    let r := i₀.val % a
-    have hr_lt : r < a := Nat.mod_lt _ ha1
-    let v_new := π.nextVal u i₀
-    let cosetNode : ℕ → Fin (a * b) := fun k =>
-      if hk : k < b then ⟨a * k + r, mul_add_lt_mul hr_lt hk⟩ else ⟨0, NeZero.pos (a * b)⟩
-    let st : ℕ → Fin (a * b) → State := fun k j =>
-      if j.val % a = r ∧ j.val / a < min k b then v_new else u j
-    have hst0 : st 0 = u := by funext j; simp [st]
-    have hstb_per : IsRingPeriodic a (st b) := by
-      intro i j hij
-      simp only [st, min_self, Nat.div_lt_of_lt_mul i.isLt, Nat.div_lt_of_lt_mul j.isLt, and_true,
-        hij]
-      split_ifs
+  let i₀Of (u : Fin (a * b) → State) : Fin (a * b) := (hss.exists_tr u).choose
+  let rOf (u : Fin (a * b) → State) : ℕ := (i₀Of u).val % a
+  let cosetNode (u : Fin (a * b) → State) (k : ℕ) : Fin (a * b) :=
+    if hk : k < b then ⟨a * k + rOf u, mul_add_lt_mul (Nat.mod_lt _ ha1) hk⟩
+    else ⟨0, NeZero.pos (a * b)⟩
+  let sweep (u : Fin (a * b) → State) (k : ℕ) (j : Fin (a * b)) : State :=
+    if j.val % a = rOf u ∧ j.val / a < min k b then π.nextVal u (i₀Of u) else u j
+  have hsweep_per {u : Fin (a * b) → State} (hper : IsRingPeriodic a u) :
+      IsRingPeriodic a (sweep u b) := fun i j hij => by
+    simp only [sweep, min_self, Nat.div_lt_of_lt_mul i.isLt, Nat.div_lt_of_lt_mul j.isLt, and_true,
+      hij]
+    split_ifs
+    · rfl
+    · exact hper i j hij
+  have hsweep_step {u : Fin (a * b) → State} (hper : IsRingPeriodic a u) {k : ℕ} (hk : k < b) :
+      (π.centralLTS (a * b)).Tr (sweep u k) (cosetNode u k) (sweep u (k + 1)) := by
+    have hr_lt : rOf u < a := Nat.mod_lt _ ha1
+    let pk : Fin (a * b) := ⟨a * k + rOf u, mul_add_lt_mul hr_lt hk⟩
+    rw [show cosetNode u k = pk by simp [cosetNode, hk, pk]]
+    have hpk_mod : pk.val % a = rOf u := by
+      simp [pk, Nat.mod_eq_of_lt hr_lt]
+    have hpk_div : pk.val / a = k := by
+      simpa [pk, Nat.div_eq_of_lt hr_lt] using Nat.mul_add_div ha1 k (rOf u)
+    have hmin_k : min k b = k := Nat.min_eq_left (Nat.le_of_lt hk)
+    have hmin_k1 : min (k + 1) b = k + 1 := Nat.min_eq_left hk
+    have hpk_same : sweep u k pk = u pk := by
+      simp only [sweep, hpk_div, hmin_k, lt_irrefl, and_false, ↓reduceIte]
+    have hnbor (x : Fin (a * b)) (hx : x = pk - 1 ∨ x = pk + 1) : sweep u k x = u x := by
+      simp only [sweep, hmin_k]
+      split_ifs with hcond
+      · exfalso
+        have hk'_lt : x.val / a < b := lt_trans hcond.2 hk
+        have hx_eq : x = ⟨a * (x.val / a) + rOf u, mul_add_lt_mul hr_lt hk'_lt⟩ :=
+          Fin.ext (by dsimp only; rw [← hcond.1]; exact (Nat.div_add_mod x.val a).symm)
+        rcases hx with rfl | rfl
+        · exact coset_ne_sub_one hr_lt hk'_lt hk hx_eq.symm
+        · exact coset_ne_sub_one hr_lt hk hk'_lt (by rw [← hx_eq, fin_add_sub_one])
       · rfl
-      · exact hper i j hij
-    have hstep_k : ∀ k, k < b →
-        (π.centralLTS (a * b)).Tr (st k) (cosetNode k) (st (k + 1)) := by
-      intro k hk
-      let pk : Fin (a * b) := ⟨a * k + r, mul_add_lt_mul hr_lt hk⟩
-      have hcn : cosetNode k = pk := by simp [cosetNode, hk, pk]
-      rw [hcn]
-      have hpk_mod : pk.val % a = r := by
-        dsimp only [pk]; rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hr_lt]
-      have hpk_div : pk.val / a = k := by
-        dsimp only [pk]; rw [Nat.mul_add_div ha1, Nat.div_eq_of_lt hr_lt, add_zero]
-      have hmin_k : min k b = k := Nat.min_eq_left (Nat.le_of_lt hk)
-      have hmin_k1 : min (k + 1) b = k + 1 := Nat.min_eq_left hk
-      have hpk_same : st k pk = u pk := by
-        simp only [st, hpk_div, hmin_k, lt_irrefl, and_false, ↓reduceIte]
-      have hnbor_same : ∀ x : Fin (a * b),
-          (x = pk - 1 ∨ x = pk + 1) → st k x = u x := by
-        intro x hx
-        simp only [st, hmin_k]
-        split_ifs with hcond
-        · exfalso
-          obtain ⟨hx_mod, hx_div⟩ := hcond
-          let k' := x.val / a
-          have hk'_lt : k' < b := lt_trans hx_div hk
-          have hx_eq : x = ⟨a * k' + r, mul_add_lt_mul hr_lt hk'_lt⟩ := by
-            ext
-            dsimp only [k']
-            rw [← hx_mod]
-            exact (Nat.div_add_mod x.val a).symm
-          rcases hx with rfl | rfl
-          · exact coset_ne_sub_one hr_lt hk'_lt hk hx_eq.symm
-          · exact coset_ne_sub_one hr_lt hk hk'_lt (by rw [← hx_eq, fin_add_sub_one])
-        · rfl
-      have hleft_same : st k (pk - 1) = u (pk - 1) :=
-        hnbor_same _ (Or.inl rfl)
-      have hright_same : st k (pk + 1) = u (pk + 1) :=
-        hnbor_same _ (Or.inr rfl)
-      have hpriv_pk : π.isPrivileged (st k) pk = true := by
-        have heq_p : π.isPrivileged (st k) pk = π.isPrivileged u pk := by
-          simp only [UniformRingProtocol.isPrivileged, hleft_same, hpk_same, hright_same]
-        rw [heq_p, π.isPrivileged_eq_of_isRingPeriodic ha1 hb1 hper hpk_mod]
-        exact hi₀_priv
-      have hnext_pk : π.nextVal (st k) pk = v_new := by
-        simp only [UniformRingProtocol.nextVal, hleft_same, hpk_same, hright_same, v_new]
-        exact π.nextVal_eq_of_isRingPeriodic ha1 hb1 hper hpk_mod
-      refine ⟨hpriv_pk, ?_⟩
-      funext j
-      by_cases hjp : j = pk
-      · subst hjp
-        rw [Function.update_self, hnext_pk]
-        simp only [st, hpk_mod, hpk_div, hmin_k1, lt_add_iff_pos_right, zero_lt_one,
-          and_self, ↓reduceIte]
-      · rw [Function.update_of_ne hjp]
-        simp only [st, hmin_k, hmin_k1]
-        by_cases hj_mod : j.val % a = r
-        · have hj_div_ne : j.val / a ≠ k := by
-            intro hd
-            apply hjp
-            ext
-            have h1 := Nat.div_add_mod j.val a
-            rw [hd, hj_mod] at h1
-            exact h1.symm
-          have hiff : (j.val / a < k + 1) ↔ (j.val / a < k) := by omega
-          simp [hj_mod, hiff]
-        · simp [hj_mod]
-    have hmTr_to_end : ∀ k, k ≤ b →
-        ∃ μs, (π.centralLTS (a * b)).MTr (st k) μs (st b) := by
-      intro k hk
-      obtain ⟨d, rfl⟩ : ∃ d, k = b - d := ⟨b - k, by omega⟩
-      clear hk
+    have hpriv_pk : π.isPrivileged (sweep u k) pk = true := by
+      rw [show π.isPrivileged (sweep u k) pk = π.isPrivileged u pk by
+        simp only [UniformRingProtocol.isPrivileged, hnbor _ (.inl rfl), hpk_same,
+          hnbor _ (.inr rfl)],
+        π.isPrivileged_eq_of_isRingPeriodic ha1 hb1 hper hpk_mod]
+      exact (hss.exists_tr u).choose_spec.choose_spec.1
+    have hnext_pk : π.nextVal (sweep u k) pk = π.nextVal u (i₀Of u) := by
+      simp only [UniformRingProtocol.nextVal, hnbor _ (.inl rfl), hpk_same, hnbor _ (.inr rfl)]
+      exact π.nextVal_eq_of_isRingPeriodic ha1 hb1 hper hpk_mod
+    refine ⟨hpriv_pk, funext fun j => ?_⟩
+    by_cases hjp : j = pk
+    · subst hjp
+      rw [Function.update_self, hnext_pk]
+      simp only [sweep, hpk_mod, hpk_div, hmin_k1, lt_add_iff_pos_right, zero_lt_one,
+        and_self, ↓reduceIte]
+    · rw [Function.update_of_ne hjp]
+      simp only [sweep, hmin_k, hmin_k1]
+      by_cases hj_mod : j.val % a = rOf u
+      · have hj_div_ne : j.val / a ≠ k := fun hd =>
+          hjp (Fin.ext (by
+            have := Nat.div_add_mod j.val a
+            rw [hd, hj_mod] at this
+            exact this.symm))
+        simp [hj_mod, show (j.val / a < k + 1) ↔ (j.val / a < k) by omega]
+      · simp [hj_mod]
+  have hsweep_bad {u : Fin (a * b) → State} (hper : IsRingPeriodic a u) {k : ℕ} (hk : k < b) :
+      sweep u k ∉ Legitimate := fun hleg_k => by
+    have hmTr : ∀ d ≤ b, ∃ μs, (π.centralLTS (a * b)).MTr (sweep u (b - d)) μs (sweep u b) := by
+      intro d
       induction d with
-      | zero =>
-        rw [Nat.sub_zero]
-        exact ⟨[], .refl⟩
+      | zero => exact fun _ => ⟨[], .refl⟩
       | succ d ih =>
-        by_cases hdb : b ≤ d
-        · have heq : b - (d + 1) = b - d := by omega
-          rwa [heq]
-        · have hlt_b : b - (d + 1) < b := by omega
-          have hsucc : b - (d + 1) + 1 = b - d := by omega
-          obtain ⟨μs, hmtr⟩ := ih
-          have htr := hstep_k (b - (d + 1)) hlt_b
-          rw [hsucc] at htr
-          exact ⟨cosetNode (b - (d + 1)) :: μs, .stepL htr hmtr⟩
-    refine ⟨st, cosetNode, hst0, hstb_per, hstep_k, fun k hk hleg_k => ?_⟩
-    obtain ⟨μs, hmtr⟩ := hmTr_to_end k (Nat.le_of_lt hk)
-    exact hnot_leg_per hstb_per (hss.mTr_mem hleg_k hmtr)
-  -- Iterate `hcoset_sweep` from the constant `a`-periodic initial state to get an infinite trace.
-  let u₀ : Fin (a * b) → State := fun _ => Classical.arbitrary State
-  have hu₀_per : IsRingPeriodic a u₀ := fun _ _ _ => rfl
+        intro hd
+        obtain ⟨μs, hmtr⟩ := ih (by omega)
+        have htr := hsweep_step hper (k := b - (d + 1)) (by omega)
+        exact ⟨_, .stepL (by rwa [show b - (d + 1) + 1 = b - d by omega] at htr) hmtr⟩
+    obtain ⟨μs, hmtr⟩ := hmTr (b - k) (Nat.sub_le b k)
+    exact hnot_leg_per (hsweep_per hper) (hss.mTr_mem hleg_k (Nat.sub_sub_self hk.le ▸ hmtr))
   let PerState := { u : Fin (a * b) → State // IsRingPeriodic a u }
-  let nextPer : PerState → PerState := fun ⟨u, hu⟩ =>
-    ⟨(hcoset_sweep u hu).choose b, (hcoset_sweep u hu).choose_spec.choose_spec.2.1⟩
-  let seqPer : ℕ → PerState := fun m => nextPer^[m] ⟨u₀, hu₀_per⟩
-  let stOf : ℕ → ℕ → Fin (a * b) → State := fun m =>
-    (hcoset_sweep (seqPer m).val (seqPer m).property).choose
-  let lblOf : ℕ → ℕ → Fin (a * b) := fun m =>
-    (hcoset_sweep (seqPer m).val (seqPer m).property).choose_spec.choose
-  have hb_pos : 0 < b := by omega
-  let ss : ωSequence (Fin (a * b) → State) := ⟨fun t => stOf (t / b) (t % b)⟩
-  let μs : ωSequence (Fin (a * b)) := ⟨fun t => lblOf (t / b) (t % b)⟩
-  have hexec : (π.centralLTS (a * b)).OmegaExecution ss μs := by
-    intro t
-    have hspec :=
-      (hcoset_sweep (seqPer (t / b)).val (seqPer (t / b)).property).choose_spec.choose_spec
-    have hstep : (π.centralLTS (a * b)).Tr (stOf (t / b) (t % b)) (lblOf (t / b) (t % b))
-        (stOf (t / b) (t % b + 1)) := hspec.2.2.1 (t % b) (Nat.mod_lt t hb_pos)
-    have hdm := div_mod_succ hb_pos t
-    change (π.centralLTS (a * b)).Tr (stOf (t / b) (t % b)) (lblOf (t / b) (t % b))
-      (stOf ((t + 1) / b) ((t + 1) % b))
-    split_ifs at hdm with hlt
-    · rw [hdm.1, hdm.2]
-      exact hstep
-    · have heq : t % b + 1 = b := by have := Nat.mod_lt t hb_pos; omega
-      rw [heq] at hstep
-      have hstart_next : stOf (t / b + 1) 0 = stOf (t / b) b := by
-        have h0 : stOf (t / b + 1) 0 = (seqPer (t / b + 1)).val :=
-          (hcoset_sweep (seqPer (t / b + 1)).val
-            (seqPer (t / b + 1)).property).choose_spec.choose_spec.1
-        have hiter : (seqPer (t / b + 1)).val = stOf (t / b) b := by
-          change (nextPer^[t / b + 1] ⟨u₀, hu₀_per⟩).val = stOf (t / b) b
-          rw [Function.iterate_succ_apply']
-        exact h0.trans hiter
-      rw [hdm.1, hdm.2, hstart_next]
-      exact hstep
-  have hbad : ∀ t, ss t ∉ Legitimate := fun t =>
-    (hcoset_sweep (seqPer (t / b)).val (seqPer (t / b)).property).choose_spec.choose_spec.2.2.2
-      (t % b) (Nat.mod_lt t hb_pos)
-  exact not_selfStabilizing_of_omegaExecution hexec hbad hss
+  let seqPer (m : ℕ) : PerState :=
+    (fun p : PerState => ⟨sweep p.val b, hsweep_per p.property⟩)^[m]
+      ⟨fun _ => Classical.arbitrary State, fun _ _ _ => rfl⟩
+  exact not_selfStabilizing_of_block_exec (by omega : 0 < b)
+    (fun m k => sweep (seqPer m).val k) (fun m k => cosetNode (seqPer m).val k)
+    (fun m _ hk => hsweep_step (seqPer m).property hk)
+    (fun m => funext fun j => by
+      simp [sweep, seqPer, Function.iterate_succ_apply'])
+    (fun m _ hk => hsweep_bad (seqPer m).property hk) hss
 
 /-- Scheduler-scoped enabled-move step towards [Dijkstra][Dijkstra1973] (`EWD391`) in the
 simultaneous atomic-subset model `π.distLTS`, and not `EWD391`'s fair-command impossibility
@@ -1880,7 +1633,8 @@ theorem not_uniform_distEnabledMove_selfStabilizing_composite_ring {State : Type
     refine ⟨{i}, Finset.singleton_nonempty i, by simp [hpriv], ?_⟩
     funext j
     by_cases hji : j = i
-    · subst hji; simp
+    · subst hji
+      simp
     · simp [hji]
   exact not_uniform_enabledMove_selfStabilizing_composite_ring ha hb π hleg
     (SelfStabilizing.of_subLTS hss hsub hno_term_central)

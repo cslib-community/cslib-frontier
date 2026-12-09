@@ -168,8 +168,6 @@ private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
         change rem ≤ x₀ at hle_x
         change acc + (log2CapAux (K - k) rem).2 = (log2CapAux K x₀).2 at hsum
         change acc ≤ min K (Nat.log 2 x₀) at hacc_le
-        have hrem_fit : Fits w rem := hx₀.of_le hle_x
-        have hacc1_fit : Fits w (acc + 1) := hK.of_le (by omega)
         have hs' := clientState_log2StepProg (hdrAddr, (rem, acc)) s
         have hres : (Memory.spec 0).clientResult s (log2StepProg (hdrAddr, (rem, acc))) =
             if 1 < rem then (rem / 2, acc + 1) else (rem, acc) := by
@@ -177,7 +175,7 @@ private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
           simp only [prog_clientResult_bind, StateTransitionSpec.clientState,
             prog_runClient_state_read]
           split_ifs <;> simp only [prog_clientResult_pure, Nat.shiftRight_eq_div_pow, pow_one]
-        refine ⟨⟨hfr, hrem_fit, hacc1_fit⟩, validHistory_log2StepProg hfr,
+        refine ⟨⟨hfr, (by fits), (by fits)⟩, validHistory_log2StepProg hfr,
           memoryCost_log2Step_le_one _ _,
           congrArg Memory.State.frontier hs',
           (fun _ _ => by rw [hs']),

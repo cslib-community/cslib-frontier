@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
@@ -138,10 +139,7 @@ private theorem complete_map_decide_eq_apply_true (c : Cache (fun _ : X => G)) {
     (hxy : x ≠ y) (hx : c x = none) :
     ((complete (fun _ => PMF.uniformOfFintype G) c).map fun H => decide (H x = H y)) true =
       (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hset : (fun H : X → G => decide (H x = H y)) ⁻¹' {true} = {H | H x = H y} :=
-    Set.ext fun _ => by simp
-  rw [hset]
+  rw [PMF.map_decide_apply_true]
   exact PMF.toOuterMeasure_pi_eq_of_uniform _ hxy (by simp [hx])
 
 /-- Under a completion of a collision-free cache, some party's output on fixed sets is wrong with

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.BucketCounts
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -206,11 +207,8 @@ theorem memory_outside (mem : ℕ → ℕ) (values : ℕ → ℤ) (n M out dst c
     have hr : targetKey M neg (values k) < M := by
       rw [targetKey_eq hM]
       exact residueKey_lt hM _
-    have hn₁ : a ≠ out + (heavyList values n M k).length := by omega
-    have hn₂ : a ≠ dst + 4 * targetKey M neg (values k) + col := by omega
-    have hn₃ : a ≠ dst + 4 * targetKey M neg (values k) + col + dist := by omega
     simp only [memory, write]
-    split_ifs <;> simp only [Function.update_of_ne hn₁, Function.update_of_ne hn₂,
-      Function.update_of_ne hn₃] <;> exact ih (by omega)
+    split_ifs <;> update_simp
+    all_goals exact ih (by omega)
 
 end Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Place

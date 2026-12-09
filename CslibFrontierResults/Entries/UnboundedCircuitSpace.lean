@@ -17,23 +17,38 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuit
 open Cslib.Complexity
 
 register_result "sibgatullin-williams-unbounded-xor-circuit-space" where
-  title := "Sibgatullin–Williams: unbounded-fan-in {NOT, AND, OR, XOR} circuits of g gates are \
-    evaluated in O(√(g log g) + log |enc|) deterministic space"
+  title := "Encoding-sensitive space evaluation of unbounded-fan-in {NOT, AND, OR, XOR} circuits \
+    in O(√(g log g) + log |enc|) deterministic space"
   topic := "space complexity"
   sources := [
     { paper := SibgatullinWilliams2026, theorem := unverified, locator := unverified },
-    { paper := Shalunov2025, theorem := unverified, locator := unverified }
+    { paper := Shalunov2025, theorem := unverified, locator := unverified },
+    { paper := StearnsHartmanisLewis1965, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    UnboundedCircuitSpace.unboundedXorCircuitValue_mem_DSPACE_sqrt,
-    UnboundedCircuitSpace.computableInSpace_eval_unboundedXorCircuit
+    UnboundedCircuitSpace.unboundedXorCircuitValue_mem_DSPACE_sqrt
   ]
-  scope := "Unconditional on deterministic multi-tape Turing machines (MultiTapeTM, \
-    ComputableInTimeAndSpace, DSPACE). Evaluates single-output unbounded-fan-in \
-    {NOT, AND, OR, XOR} circuits (Unbounded.extSignature under \
-    Unbounded.extInterpretation (modGate 2)) with no bound on gate fan-in or wire count, using \
-    workspace O(√(g * (Nat.log2 g + 1)) + Nat.log2 L + 1) in gate count g and encoded instance \
-    length L = |encUnboundedXorCircuitValue p|, and hence DSPACE(√(L * (Nat.log2 L + 1)))."
+  corollaries := [
+    UnboundedCircuitSpace.computableInSpace_eval_unboundedXorCircuit,
+    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_subset_DSPACE,
+    UnboundedCircuitSpace.LUniformUnboundedXorSize_subset_DSPACE,
+    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_ssubset_DSPACE,
+    UnboundedCircuitSpace.LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id,
+    UnboundedCircuitSpace.LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id,
+    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id,
+    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
+  ]
+  scope := "Encoding-sensitive variant on deterministic multi-tape Turing machines (MultiTapeTM, \
+    ComputableInTimeAndSpace, DSPACE), contrasting with the gate-count-only O(√(g log g)) bounds \
+    of SibgatullinWilliams2026 (Theorems 1.3 and 5.2, §5, where gate parents form a set) and \
+    Shalunov2025 (Theorem 1.2, p. 1, where input count is bounded by circuit size). Evaluates \
+    single-output unbounded-fan-in {NOT, AND, OR, XOR} circuits (Unbounded.extSignature under \
+    Unbounded.extInterpretation (modGate 2)) in space O(√(g * (Nat.log2 g + 1)) + Nat.log2 L + 1) \
+    for gate count g and encoded length L = |encUnboundedXorCircuitValue p|, which does not follow \
+    from g = c.size alone when wires repeat inputs, giving DSPACE(√(L * (Nat.log2 L + 1))). \
+    The listed uniform DSPACE separations are derived corollaries (not in \
+    SibgatullinWilliams2026 §5) via configuration counting and the space hierarchy theorem \
+    (StearnsHartmanisLewis1965) under explicit full-circuit generation."
   review := .recorded
   reviewNote := "Primary PDFs for SibgatullinWilliams2026 (ECCC TR26-223) and Shalunov2025 \
     (arXiv:2504.20950) were not inspected locally; exact theorem numbers remain to be verified \
@@ -58,35 +73,3 @@ register_result "shalunov-circuit-value-sqrt-space" where
   reviewNote := "Primary PDF for Shalunov2025 (arXiv:2504.20950) was not inspected locally; exact \
     theorem numbers remain to be verified before raising review status. Six-point statement check \
     in https://github.com/cslib-community/cslib-frontier/pull/12251#issuecomment-7494534349."
-
-register_result "sibgatullin-williams-uniform-unbounded-xor-dspace-separation" where
-  title := "Sibgatullin–Williams: DSPACE(n) strictly contains L-uniform unbounded-fan-in \
-    {NOT, AND, OR, XOR} circuits of size n² / (log₂ n + 1)²"
-  topic := "space complexity"
-  sources := [
-    { paper := SibgatullinWilliams2026, theorem := unverified, locator := unverified },
-    { paper := Shalunov2025, theorem := unverified, locator := unverified },
-    { paper := StearnsHartmanisLewis1965, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_subset_DSPACE,
-    UnboundedCircuitSpace.LUniformUnboundedXorSize_subset_DSPACE,
-    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_ssubset_DSPACE,
-    UnboundedCircuitSpace.LUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id,
-    UnboundedCircuitSpace.LUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
-  ]
-  corollaries := [
-    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_sq_div_log2_sq_ssubset_DSPACE_id,
-    UnboundedCircuitSpace.SpaceUniformUnboundedXorSize_rpow_sub_ssubset_DSPACE_id
-  ]
-  scope := "Unconditional for L-uniform DSPACE(n) separations at eventual gate counts \
-    n² / (Nat.log2 n + 1)² and ⌊n ^ (2 - ε)⌋₊ (hε : 0 < ε); general separation assumes \
-    SpaceConstructible S, u = o(S), log₂ = o(S), and s * (log₂ s + 1) = o(S²). Uniformity is \
-    explicit full-circuit generation (encUnary n ↦ Unbounded.encExtCircuit 1 ⟨n, C n⟩) in space \
-    O(u n) / ComputableInLogSpace with no bound on gate fan-ins or wire count, rather than \
-    DLOGTIME direct-connection uniformity."
-  review := .recorded
-  reviewNote := "Primary PDFs for SibgatullinWilliams2026, Shalunov2025, and \
-    StearnsHartmanisLewis1965 were not inspected locally; exact theorem numbers remain to be \
-    verified before raising review status. Six-point statement check in \
-    https://github.com/cslib-community/cslib-frontier/pull/12251#issuecomment-7494534349."

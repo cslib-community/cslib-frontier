@@ -21,6 +21,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -633,9 +634,7 @@ private theorem poly_alternating_sign_errors_ge {K : Type*} [Field K] [CharZero 
               Nat.add_le_add (Multiset.toFinset_card_le _) (Multiset.toFinset_card_le _)
           _ ≤ Q₁.natDegree + Q₂.natDegree :=
               Nat.add_le_add (Polynomial.card_roots' _) (Polynomial.card_roots' _)
-          _ ≤ d + d := Nat.add_le_add
-              ((Polynomial.natDegree_sub_le _ _).trans (by simp [hdeg]))
-              ((Polynomial.natDegree_add_le _ _).trans (by simp [hdeg]))
+          _ ≤ d + d := Nat.add_le_add (by nat_degree) (by nat_degree)
           _ = 2 * d := by omega
       have hge : m + 1 - 2 * d ≤ E.card := by omega
       exact (min_le_right _ _).trans hge

@@ -49,37 +49,23 @@ register_result "li-o2e-eq-s2e" where
     time (O₂E = S₂E)"
   topic := "structural complexity"
   sources := [
-    { paper := Li2024, theorem := unverified, locator := unverified }
+    { paper := Li2024, theorem := unverified, locator := unverified },
+    { paper := GajulapalliLiVolkovich2024, theorem := "Corollary 37", locator := "p. 23:15" }
   ]
   theorems := [Cslib.Complexity.O2E_eq_S2E]
+  corollaries := [
+    Cslib.Complexity.O2TIME_subset_SIZE_sq,
+    Cslib.Complexity.mem_S2P_iff_exists_mem_S2TIME,
+    Cslib.Complexity.mem_O2P_iff_exists_mem_O2TIME
+  ]
   scope := "Unconditional on bit strings (encBits). S2TIME and O2TIME are defined via linear-time \
     and linear-space multi-tape TM verifiers (ComputableInO on encCertTriple) for every \
     certificate length L ≥ c * t n + c, and S2E / O2E are the unions over c : ℕ of time bounds \
     2 ^ (c * n). Proves O2E encBits = S2E encBits by packing all 2 ^ n witnesses at input length \
-    n into a single oblivious witness."
+    n into a single oblivious witness. Corollary O2TIME_subset_SIZE_sq gives only the quadratic \
+    tableau simulation step SIZE (fun n => C * (t n + n + 1) ^ 2), not the sharper O(t log t) \
+    circuit-size endpoint of GajulapalliLiVolkovich2024 Lemma 31 (p. 23:13)."
   review := .recorded
-  reviewNote := "Primary PDF of Li2024 was not inspected locally; exact internal theorem numbers \
-    remain to be verified before raising review status. Six-point statement check in \
-    https://github.com/cslib-community/cslib-frontier/pull/12251#issuecomment-7494534349."
-
-register_result "gajulapalli-li-volkovich-o2time-size-sq" where
-  title := "Gajulapalli–Li–Volkovich: O₂TIME(t) is contained in nonuniform circuit size \
-    O((t(n) + n + 1)²)"
-  topic := "structural complexity"
-  sources := [
-    { paper := GajulapalliLiVolkovich2024, theorem := unverified, locator := unverified }
-  ]
-  theorems := [Cslib.Complexity.O2TIME_subset_SIZE_sq]
-  corollaries := [
-    Cslib.Complexity.mem_S2P_iff_exists_mem_S2TIME,
-    Cslib.Complexity.mem_O2P_iff_exists_mem_O2TIME
-  ]
-  scope := "Unconditional for every time bound t : ℕ → ℕ on bit strings (encBits). Hardwiring the \
-    oblivious witnesses (y_n, z_n) of length c * t n + c into the quadratic-size De Morgan \
-    tableau simulation of the linear-time multi-tape verifier yields circuits in \
-    SIZE (fun n => C * (t n + n + 1) ^ 2)."
-  review := .recorded
-  reviewNote := "Primary PDF of GajulapalliLiVolkovich2024 was not inspected locally; exact \
-    internal theorem numbers remain to be verified before raising review status. Six-point \
-    statement check in \
+  reviewNote := "GajulapalliLiVolkovich2024 Corollary 37 (p. 23:15) gives S2E = O2E independently; \
+    primary PDF of Li2024 was not inspected locally. Six-point statement check in \
     https://github.com/cslib-community/cslib-frontier/pull/12251#issuecomment-7494534349."

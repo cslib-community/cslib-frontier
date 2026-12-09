@@ -1059,8 +1059,6 @@ theorem blockEvalInit_inSpace :
       fun p => (encBlockEvalParams p).length := by
   space [blockEvalInit]
 
-attribute [local fun_prop] natTestBit_linear
-
 theorem blockEvalQM_query_inSpace :
     ComputableInSpace blockEvalQM.query encBlockEvalState encNat
       fun s => (encBlockEvalState s).length := by
