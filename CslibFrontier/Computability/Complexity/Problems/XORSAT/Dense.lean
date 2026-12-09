@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import Mathlib.Algebra.Ring.BooleanRing
-import Mathlib.Tactic.FunProp
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 

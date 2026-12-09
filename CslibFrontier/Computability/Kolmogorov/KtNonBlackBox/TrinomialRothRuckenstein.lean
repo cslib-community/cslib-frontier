@@ -645,23 +645,14 @@ private theorem computableInPolyTime_rsHadamardInnerPointsWord :
   have hstep : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => step q.1.1 q.1.2 q.2)
       (encProd (encProd encIn encB) encUnary) encB := by
-    let encS := encProd (encProd encIn encB) encUnary
-    have hα := unary_div.comp (by polytime : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => (q.2, q.1.1.1.1))
-      encS (encProd encUnary encUnary))
-    have hy := unary_mod.comp (by polytime : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => (q.2, q.1.1.1.1))
-      encS (encProd encUnary encUnary))
-    have hQ' : ComputableInPolyTime
-        (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => q.1.1.1.1) encS encUnary := by
-      polytime
-    have htbl' : ComputableInPolyTime
-        (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ => q.1.1.2) encS encBits := by
-      polytime
-    have hagree := computableInPolyTime_hadamardAgreeWord.comp
-      (((hQ'.prod hα).prod htbl').prod (unary_to_binary.comp hy))
-    exact ite_decide (unary_le' (by polytime) (unary_mul' (by polytime) hagree))
-      (listSnocWith (by polytime) (hα.prod hy)) (by polytime)
+    have _ : ComputableInPolyTime
+        (fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ =>
+          hadamardAgreeWord q.1.1.1.1 (q.2 / q.1.1.1.1) q.1.1.2 (q.2 % q.1.1.1.1))
+        (encProd (encProd encIn encB) encUnary) encUnary :=
+      computableInPolyTime_hadamardAgreeWord.comp
+        (g := fun q : (((ℕ × ℕ) × List Bool) × List (ℕ × ℕ)) × ℕ =>
+          (((q.1.1.1.1, q.2 / q.1.1.1.1), q.1.1.2), q.2 % q.1.1.1.1)) (by polytime)
+    polytime [step]
   have hfold := (foldlWith_spec (encIn := encIn) (encA := encUnary) (encB := encB)
     (encL := encList encUnary) (encP := encIn)
     (par := id) (list := fun p => List.range (p.1.1 * p.1.1))
@@ -1553,6 +1544,16 @@ private theorem computableInPolyTime_shiftYStepWord :
       (encList (encList encNat)) := by
   polytime [shiftYStepWord]
 
+private theorem length_encList_bivBounded {r_tr maxLen : ℕ} {Q : List (List ℕ)}
+    (hBiv : BivBounded r_tr Q) (hrow : ∀ row ∈ Q, row.length ≤ maxLen) :
+    (encList (encList encNat) Q).length ≤ Q.length * (2 * (maxLen * (4 * r_tr + 1)) + 1) :=
+  length_encList_le (encList encNat) Q fun row hr => by
+    have hrs := length_encList_le encNat row (b := 2 * r_tr) fun v hv => by
+      simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.2 (hBiv row hr v hv)
+    have hrs' : (encList encNat row).length ≤ row.length * (4 * r_tr + 1) := by
+      simpa [show 2 * (2 * r_tr) + 1 = 4 * r_tr + 1 by omega] using hrs
+    exact hrs'.trans (Nat.mul_le_mul_right _ (hrow row hr))
+
 private theorem computableInPolyTime_shiftYWord :
     ComputableInPolyTime
       (fun p : (ℕ × List (List ℕ)) × ℕ => shiftYWord p.1.1 p.1.2 p.2)
@@ -1588,18 +1589,9 @@ private theorem computableInPolyTime_shiftYWord :
       p.1.2.length * (2 * ((maxRowLen p.1.2 + p.1.2.length) * (4 * p.1.1 + 1)) + 1))
     (by growth_poly)
     (fun p l st hpref hinv => by
-      have hlen_l : l.length ≤ p.1.2.length := by
-        simpa using hpref.length_le
-      have hsz := length_encList_le (encList encNat) st
-        (b := (maxRowLen p.1.2 + p.1.2.length) * (4 * p.1.1 + 1)) fun row hrow => by
-          have hrow_len : row.length ≤ maxRowLen p.1.2 + p.1.2.length :=
-            (le_maxRowLen_of_mem hrow).trans (hinv.2.2.trans (Nat.add_le_add_left hlen_l _))
-          have hrow_sz := length_encList_le encNat row (b := 2 * p.1.1) fun v hv => by
-            have hv_sz : v.size ≤ 2 * p.1.1 := Nat.size_le.2 (hinv.1 row hrow v hv)
-            simpa [encNat_apply, Nat.size_eq_bits_len] using hv_sz
-          have hrow_sz' : (encList encNat row).length ≤ row.length * (4 * p.1.1 + 1) := by
-            simpa [show 2 * (2 * p.1.1) + 1 = 4 * p.1.1 + 1 by omega] using hrow_sz
-          exact hrow_sz'.trans (Nat.mul_le_mul_right _ hrow_len)
+      have hlen_l : l.length ≤ p.1.2.length := by simpa using hpref.length_le
+      have hsz := length_encList_bivBounded hinv.1 fun row hrow =>
+        (le_maxRowLen_of_mem hrow).trans (hinv.2.2.trans (Nat.add_le_add_left hlen_l _))
       rw [hinv.2.1] at hsz
       exact hsz.trans (Nat.mul_le_mul_right _ hlen_l))).1
   exact hfold.of_enc_eq fun _ => rfl
@@ -2196,14 +2188,8 @@ private theorem computableInPolyTime_rrStepWord :
     (fun p l st idx hidx_mem hinv => by
       dsimp only [rrStepOneWord]
       obtain ⟨tl, htl⟩ := hidx_mem
-      have hidx_lt : idx < p.2.length * p.1.2 := by
-        have hmem : idx ∈ List.range (p.2.length * p.1.2) := by
-          rw [← htl]; simp
-        exact List.mem_range.mp hmem
-      have hQpos : 0 < p.1.2 := by
-        by_contra h0
-        have h0' : p.1.2 = 0 := by omega
-        simp [h0'] at hidx_lt
+      have hidx_lt : idx < p.2.length * p.1.2 := List.mem_range.mp (htl ▸ by simp)
+      have hQpos : 0 < p.1.2 := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hidx_lt
       have hilt : idx / p.1.2 < p.2.length := (Nat.div_lt_iff_lt_mul hQpos).mpr hidx_lt
       split_ifs
       · refine ⟨by simp; omega, fun item hitem => ?_⟩
@@ -2222,11 +2208,9 @@ private theorem computableInPolyTime_rrStepWord :
               rw [Nat.and_two_pow_sub_one_eq_mod]
               exact Nat.mod_lt _ (Nat.two_pow_pos _)
             have hmβ_sz : (encNat mβ).length ≤ 2 * p.1.1 := by
-              have h1 : mβ.size ≤ 2 * p.1.1 := Nat.size_le.2 hmβ_lt
-              simpa [encNat_apply, Nat.size_eq_bits_len] using h1
-            have hbound := hCs (p.2[idx / p.1.2].1, mβ)
-            refine hbound.trans (Nat.mul_le_mul_left Cs (Nat.pow_le_pow_left ?_ Ds))
-            enc_len
+              simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.2 hmβ_lt
+            refine (hCs (p.2[idx / p.1.2].1, mβ)).trans
+              (Nat.mul_le_mul_left Cs (Nat.pow_le_pow_left (by enc_len) Ds))
           · exact bivBounded_stripXWord (bivBounded_shiftYWord _ _ _)
           · dsimp only [id]
             rw [hget]
@@ -2251,39 +2235,24 @@ private theorem computableInPolyTime_rrStepWord :
           obtain ⟨orig, horig, h1, h2, h3, h4⟩ := hinv.2 item hitem
           have horig_sz : (encPairItem orig).length ≤ (encL p.2).length :=
             SizedListEncoding.length_elem_le p.2 orig horig
-          have h1_le : (encList encNat orig.1).length ≤ (encL p.2).length := by
-            have : (encList encNat orig.1).length ≤ (encPairItem orig).length := by
-              simp [encPairItem]
-              omega
-            exact this.trans horig_sz
-          have h2_le : orig.2.length ≤ (encL p.2).length := by
-            have ha := q_len_le_encList_len orig.2
-            have hb : (encList (encList encNat) orig.2).length ≤ (encPairItem orig).length := by
-              simp [encPairItem]
-            exact ha.trans (hb.trans horig_sz)
-          have hmax_le : maxRowLen orig.2 ≤ (encL p.2).length := by
-            have hm : maxRowLen orig.2 ≤ (encList (encList encNat) orig.2).length :=
-              maxRowLen_le fun row hr => row_len_le_encList_len orig.2 hr
-            have hb : (encList (encList encNat) orig.2).length ≤ (encPairItem orig).length := by
-              simp [encPairItem]
-            exact hm.trans (hb.trans horig_sz)
+          have h1_le : (encList encNat orig.1).length ≤ (encL p.2).length :=
+            (by enc_len [encPairItem] :
+              (encList encNat orig.1).length ≤ (encPairItem orig).length).trans horig_sz
+          have h2_le : orig.2.length ≤ (encL p.2).length :=
+            (q_len_le_encList_len orig.2).trans
+              ((by enc_len [encPairItem] : _ ≤ (encPairItem orig).length).trans horig_sz)
+          have hmax_le : maxRowLen orig.2 ≤ (encL p.2).length :=
+            (maxRowLen_le fun row hr => row_len_le_encList_len orig.2 hr).trans
+              ((by enc_len [encPairItem] : _ ≤ (encPairItem orig).length).trans horig_sz)
           have hitem1 : (encList encNat item.1).length ≤
               Cs * (2 * (encL p.2).length + 2 * p.1.1 + 3) ^ Ds :=
             h1.trans (Nat.mul_le_mul_left Cs (Nat.pow_le_pow_left (by omega) Ds))
           have hitem2 : (encList (encList encNat) item.2).length ≤
               (encL p.2).length * (2 * (((encL p.2).length + (encL p.2).length) *
-                (4 * p.1.1 + 1)) + 1) := by
-            have hs2 := length_encList_le (encList encNat) item.2
-              (b := ((encL p.2).length + (encL p.2).length) * (4 * p.1.1 + 1)) fun row hr => by
-                have hrl : row.length ≤ (encL p.2).length + (encL p.2).length :=
-                  (le_maxRowLen_of_mem hr).trans (h4.trans (by omega))
-                have hrs := length_encList_le encNat row (b := 2 * p.1.1) fun v hv => by
-                  have hvs : v.size ≤ 2 * p.1.1 := Nat.size_le.2 (h2 row hr v hv)
-                  simpa [encNat_apply, Nat.size_eq_bits_len] using hvs
-                have hrs' : (encList encNat row).length ≤ row.length * (4 * p.1.1 + 1) := by
-                  simpa [show 2 * (2 * p.1.1) + 1 = 4 * p.1.1 + 1 by omega] using hrs
-                exact hrs'.trans (Nat.mul_le_mul_right _ hrl)
-            exact hs2.trans (Nat.mul_le_mul_right _ (h3.trans h2_le))
+                (4 * p.1.1 + 1)) + 1) :=
+            (length_encList_bivBounded h2 fun row hr =>
+              (le_maxRowLen_of_mem hr).trans (h4.trans (by omega))).trans
+              (Nat.mul_le_mul_right _ (h3.trans h2_le))
           enc_len [encPairItem]
       refine hsz.trans (Nat.mul_le_mul_right _ (hinv.1.trans (hlen_l.trans ?_)))
       exact Nat.mul_le_mul_right _ hNp)).1
@@ -2349,22 +2318,11 @@ private theorem computableInPolyTime_rrLevelsWord {γ : Type} {encIn : γ ↪ Li
           have hi2 : (encList (encList encNat) item.2).length ≤
               (encList (encList encNat) (Q a)).length *
                 (2 * (((encList (encList encNat) (Q a)).length +
-                  k_rs a * (encList (encList encNat) (Q a)).length) * (4 * r_tr a + 1)) + 1) := by
-            have hs2 := length_encList_le (encList encNat) item.2
-              (b := ((encList (encList encNat) (Q a)).length +
-                k_rs a * (encList (encList encNat) (Q a)).length) * (4 * r_tr a + 1))
-              fun row hr_m => by
-                have hrl : row.length ≤ (encList (encList encNat) (Q a)).length +
-                    k_rs a * (encList (encList encNat) (Q a)).length := by
-                  have := (le_maxRowLen_of_mem hr_m).trans h5
-                  exact this.trans (Nat.add_le_add hM_len (Nat.mul_le_mul hi hN_len))
-                have hrs := length_encList_le encNat row (b := 2 * r_tr a) fun v hv => by
-                  have hvs : v.size ≤ 2 * r_tr a := Nat.size_le.2 (h2 row hr_m v hv)
-                  simpa [encNat_apply, Nat.size_eq_bits_len] using hvs
-                have hrs' : (encList encNat row).length ≤ row.length * (4 * r_tr a + 1) := by
-                  simpa [show 2 * (2 * r_tr a) + 1 = 4 * r_tr a + 1 by omega] using hrs
-                exact hrs'.trans (Nat.mul_le_mul_right _ hrl)
-            exact hs2.trans (Nat.mul_le_mul_right _ (h4.trans hN_len))
+                  k_rs a * (encList (encList encNat) (Q a)).length) * (4 * r_tr a + 1)) + 1) :=
+            (length_encList_bivBounded h2 fun row hr_m =>
+              ((le_maxRowLen_of_mem hr_m).trans h5).trans
+                (Nat.add_le_add hM_len (Nat.mul_le_mul hi hN_len))).trans
+              (Nat.mul_le_mul_right _ (h4.trans hN_len))
           enc_len [encPairItem]
       exact hsz.trans (Nat.mul_le_mul_right _ (hlen.trans (Nat.add_le_add_right hN_len 1))))).1
   exact hiter.of_enc_eq fun _ => rfl

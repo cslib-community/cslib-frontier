@@ -25,8 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -3536,8 +3534,8 @@ public theorem computableInO_verifyAdditiveExec {r : ℕ} (p : Program .additive
         (encAdditiveExecQuery_outVal_inO.comp_linear hq))).prod
       (MultiTapeTM.ComputableInO.snd encAdditiveExecQuery encBits)) 8 fun _ => by omega)
     (fun qc => by
-      enc_len [encAdditiveExecQuery_apply, encAdditiveExecQueryFields,
-        encCoreQuery_apply, encCoreQueryFields])
+      simp only [length_encProd, encAdditiveExecQuery_apply, encAdditiveExecQueryFields,
+        encCoreQuery_apply, encCoreQueryFields, MultiTapeTM.encSum_inl, List.length_cons]; omega)
     (fun qc => verifyAdditiveExec p qc.1 qc.2) (fun _ => rfl)
   exact ⟨d, weaken_same h 1 fun qc => by
     simp only [coreT, coreN, coreW, outSpecLen, outSpecMaxBits, Nat.add_zero]; omega⟩
@@ -3570,8 +3568,8 @@ public theorem computableInO_verifyAdditiveExecList {r : ℕ} (p : Program .addi
         (encAdditiveExecListQuery_outList_inO.comp_linear hq))).prod
       (MultiTapeTM.ComputableInO.snd encAdditiveExecListQuery encBits)) 8 fun _ => by omega)
     (fun qc => by
-      enc_len [encAdditiveExecListQuery_apply, encAdditiveExecListQueryFields,
-        encCoreQuery_apply, encCoreQueryFields])
+      simp only [length_encProd, encAdditiveExecListQuery_apply, encAdditiveExecListQueryFields,
+        encCoreQuery_apply, encCoreQueryFields, MultiTapeTM.encSum_inr, List.length_cons]; omega)
     (fun qc => verifyAdditiveExecList p qc.1 qc.2) (fun _ => rfl)
   exact ⟨d, weaken_same h 1 fun qc => by
     simp only [coreT, coreN, coreW, outSpecLen, outSpecMaxBits]; omega⟩

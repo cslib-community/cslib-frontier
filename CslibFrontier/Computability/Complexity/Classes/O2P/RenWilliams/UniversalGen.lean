@@ -20,7 +20,6 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -1195,13 +1194,6 @@ theorem computableInPolyTime_rwGenCode :
       (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
         (encProd encUnary encUnary)) (encList encGate) := by
     polytime [rwOpGates, rwMuxGates, encGate]
-  have hOp {γ : Type} {enc : γ ↪ List Bool} {a b c d e f : γ → ℕ}
-      (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-      (hc : ComputableInPolyTime c enc encUnary) (hd : ComputableInPolyTime d enc encUnary)
-      (he : ComputableInPolyTime e enc encUnary) (hf : ComputableInPolyTime f enc encUnary) :
-      ComputableInPolyTime (fun x => rwOpGates (a x) (b x) (c x) (d x) (e x) (f x))
-        enc (encList encGate) :=
-    hOp0.comp (((ha.prod hb).prod (hc.prod hd)).prod (he.prod hf))
   have _ : ComputableInPolyTime (fun p : ℕ × ℕ => rwNegBlock p.2)
       (encProd encUnary encUnary) (encList encGate) := by
     polytime [rwNegBlock, encGate]
@@ -1217,8 +1209,13 @@ theorem computableInPolyTime_rwGenCode :
         (by polytime [rwGateBlockLen, rwNumWires]))
       (hSel (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
         (by polytime [rwGateBlockLen, rwNumWires])))
-      (hOp (by polytime [rwGateBlockLen, rwNumWires]) (by polytime) (by polytime) (by polytime)
-        (by polytime [rwGateBlockLen, rwNumWires]) (by polytime [rwGateBlockLen, rwNumWires]))
+      (hOp0.comp (g := fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
+        let W := rwNumWires p.1.1.1 p.1.1.2
+        let start := rwIdxStart p.1.1.1 p.1.1.2 p.1.2 + p.1.1.1 +
+          p.2 * rwGateBlockLen p.1.1.1 p.1.1.2
+        let baseOp := p.1.1.1 + p.2 * (3 + 2 * p.1.1.1)
+        (((start + 4 * W, baseOp), (baseOp + 1, baseOp + 2)),
+          (start + 2 * W - 1, start + 4 * W - 1))) (by polytime [rwGateBlockLen, rwNumWires]))
   have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => rwIdxGates p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encUnary) (encList encGate) := by
     have _ : ComputableInPolyTime (fun _ : ((ℕ × ℕ) × ℕ) × ℕ => ([] : List ℕ))

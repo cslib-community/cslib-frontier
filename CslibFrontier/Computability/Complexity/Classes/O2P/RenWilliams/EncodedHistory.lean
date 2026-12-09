@@ -23,7 +23,6 @@ import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Size
 import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Tactic.FunProp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

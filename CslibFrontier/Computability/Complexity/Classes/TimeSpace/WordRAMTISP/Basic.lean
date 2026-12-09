@@ -22,13 +22,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.WordRAM.Compile
 import CslibFrontier.Computability.WordRAM.MapOp
@@ -1692,20 +1691,7 @@ private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) 
 theorem listSet_polyTime :
     MultiTapeTM.ComputableInPolyTime (fun (xs, idx, val) => xs.set idx val)
       (encProd (encList encNat) (encProd encNat encNat)) (encList encNat) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  refine (mapWithInput ((zipIdx encNat).comp (fst _ _))
-      ((beq (unary_to_binary.comp ((snd encNat encUnary).comp (snd _ _)))
-        (by polytime)).ite' (by polytime) (by polytime)) :
-      MultiTapeTM.ComputableInPolyTime (fun q : List ℕ × (ℕ × ℕ) =>
-        (q.1.zipIdx 0).map fun p => if p.2 == q.2.1 then q.2.2 else p.1)
-        (encProd (encList encNat) (encProd encNat encNat)) (encList encNat)).of_enc_eq
-    fun ⟨xs, idx, val⟩ => congrArg (encList encNat) ?_
-  apply List.ext_getElem (by simp)
-  intro j hj _
-  simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, List.getElem_set]
-  by_cases hji : j = idx
-  · subst hji; simp
-  · simp [hji, Ne.symm hji]
+  polytime
 
 /-- Extract both conjuncts from `(if b then x else false) = true`. -/
 private theorem ite_false_eq_true {b x : Bool} (h : (if b = true then x else false) = true) :
@@ -2972,26 +2958,6 @@ private theorem progGetD_polyTime (prog : List FlatAddInstr) :
     faultFlatInstr (const prog) id'
 
 attribute [local fun_prop] nat_fits_polyTime
-
-@[local fun_prop]
-private theorem listGetD_binary_nat' {γ : Type} {enc : γ ↪ List Bool}
-    {xs : γ → List ℕ} {idx : γ → ℕ}
-    (hxs : MultiTapeTM.ComputableInPolyTime xs enc (encList encNat))
-    (hidx : MultiTapeTM.ComputableInPolyTime idx enc encNat) :
-    MultiTapeTM.ComputableInPolyTime (fun a => (xs a)[idx a]?.getD 0) enc encNat :=
-  (MultiTapeTM.ComputableInPolyTime.listGetD_binary (encA := encNat) (encL := encList encNat)
-    0 hxs hidx).of_enc_eq fun _ => congrArg encNat (List.getD_eq_getElem?_getD ..)
-
-@[local fun_prop]
-private theorem listSet_polyTime' {γ : Type} {enc : γ ↪ List Bool}
-    {xs : γ → List ℕ} {idx val : γ → ℕ}
-    (hxs : MultiTapeTM.ComputableInPolyTime xs enc (encList encNat))
-    (hidx : MultiTapeTM.ComputableInPolyTime idx enc encNat)
-    (hval : MultiTapeTM.ComputableInPolyTime val enc encNat) :
-    MultiTapeTM.ComputableInPolyTime (fun a => (xs a).set (idx a) (val a))
-      enc (encList encNat) := by
-  have _ := listSet_polyTime
-  polytime
 
 private theorem blockSimCore_polyTime (prog : List FlatAddInstr) :
     TMPoly (fun q : (Bool × (ℕ × (ℕ × List ℕ))) × (ℕ × Bool) =>

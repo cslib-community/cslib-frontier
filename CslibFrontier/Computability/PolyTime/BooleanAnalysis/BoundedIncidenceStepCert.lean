@@ -518,6 +518,9 @@ theorem exists_computableInO_measPayload :
       (Nat.pow_le_pow_right Nat.zero_lt_two
         (min_length_le_maxGroupDim (n' := wc.2.numVars) (vGroups_t := wc.2.varGroups) hg))
   let eWR := encProd eWC (encList (encSilentOption encBits))
+  have hcond : ComputableInPolyTime
+      (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) => wr.2.all Option.isSome)
+      eWR encBool := by fun_prop
   have hxStar : ComputableInPolyTime
       (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) =>
         MeasAssigned.mk wr.1.1 wr.1.2 (buildBaseAssignment wr.1.2.numVars wr.1.2.numGroups
@@ -548,6 +551,10 @@ theorem exists_computableInO_measPayload :
     (cf := ⟨_, Pg0, hstreamOne⟩) hru_wx (.of_polyBounded hPg0_pb hPg0_pb fun _ => le_rfl)
     fun wx g hg => Nat.succ_le_succ (Nat.pow_le_pow_right Nat.zero_lt_two
       (min_length_le_maxGroupDim (n' := wx.ctx.numVars) (vGroups_t := wx.ctx.varGroups) hg))
+  have hprodSome : ComputableInPolyTime
+      (fun wj : MeasAssigned × List JetRows =>
+        some (CommonCountingAccum.prodJet wj.1.ctx.jetOrder wj.1.ctx.precision wj.2))
+      (encProd encMeasAssigned (encList encIntTable)) (encSilentOption encIntTable) := by fun_prop
   let K (wc : List ℤ × MeasStepCtx) : ℕ :=
     wc.2.numGroups * (2 ^ maxGroupDim wc.2.numVars wc.2.numGroups wc.2.varGroups + 1) + 1
   have hIdWX : (NativeCertificate.linear (ei := encMeasAssigned)
@@ -557,15 +564,9 @@ theorem exists_computableInO_measPayload :
         (ComputableInO.of_eq fun _ => rfl))).mono
       fun _ => Nat.succ_pos _
   have hYesWR := ((hIdWX.prod_same hGrpJets).comp_ofPolyTime
-    (fun _ => Nat.succ_pos _) (by fun_prop : ComputableInPolyTime
-      (fun wj : MeasAssigned × List JetRows =>
-        some (CommonCountingAccum.prodJet wj.1.ctx.jetOrder wj.1.ctx.precision wj.2))
-      (encProd encMeasAssigned (encList encIntTable)) (encSilentOption encIntTable))).comp_polyPre
-    hxStar fun _ => Nat.succ_pos _
+    (fun _ => Nat.succ_pos _) hprodSome).comp_polyPre hxStar fun _ => Nat.succ_pos _
   have hBrWR := NativeCertificate.FactorTimePolySpace.branch (K := fun wr => K wr.1)
-    ((NativeCertificate.FactorTimePolySpace.ofPolyTime (by fun_prop : ComputableInPolyTime
-      (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) => wr.2.all Option.isSome)
-      eWR encBool)).mono fun _ => Nat.succ_pos _)
+    ((NativeCertificate.FactorTimePolySpace.ofPolyTime hcond).mono fun _ => Nat.succ_pos _)
     hYesWR (fun _ _ => le_rfl)
     ((NativeCertificate.FactorTimePolySpace.ofPolyTime
       (const (encIn := eWR) (encOut := encSilentOption encIntTable) none)).mono

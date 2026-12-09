@@ -193,13 +193,9 @@ theorem firstHardLanguage_mem_PP_of_easy_mem_PP (k : ℕ)
     (show PolyTimeReducible encXTT' encXT _ Easy from
       ⟨fun q => (q.1.1, q.2), by polytime, fun _ => Iff.rfl⟩).mem_PP hEasy_PP
   obtain ⟨gEasy', hgEasy'_mem, hgEasy'_spec⟩ := mem_PP_iff_exists_GapP.mp hEasy_on_T'
-  have _ := computableInPolyTime_two_pow_arity k (by polytime :
-    ComputableInPolyTime (fun q : (List Bool × List Bool) × List Bool => q.1.1) encXTT' encBits)
-  have hlt_T'_pt : ComputableInPolyTime
-      (fun q : (List Bool × List Bool) × List Bool =>
-        decide (BitString.binaryValue (q.2.take (2 ^ Kannan.arity k q.1.1.length)) <
-          BitString.binaryValue (q.1.2.take (2 ^ Kannan.arity k q.1.1.length))))
-      encXTT' encBool := by polytime
+  have h2m' := computableInPolyTime_two_pow_arity k ((fst encXT encBits).fst')
+  have hlt_T'_pt := binary_lt' (bitsBinaryValue.comp' (bitsTakeWithInput (snd encXT encBits) h2m'))
+    (bitsBinaryValue.comp' (bitsTakeWithInput ((fst encXT encBits).snd') h2m'))
   let ImpEasy : Set ((List Bool × List Bool) × List Bool) :=
     {q | BitString.binaryValue (q.2.take (2 ^ Kannan.arity k q.1.1.length)) <
       BitString.binaryValue (q.1.2.take (2 ^ Kannan.arity k q.1.1.length)) → (q.1.1, q.2) ∈ Easy}

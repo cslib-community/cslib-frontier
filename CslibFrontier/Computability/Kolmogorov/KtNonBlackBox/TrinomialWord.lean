@@ -556,9 +556,7 @@ theorem computableInPolyTime_kernelStepWord :
       (encList (encList encNat)) := by
   have _ := computableInPolyTime_kernelRowVals
   have _ := computableInPolyTime_kernelUpdateRows
-  have _ : ComputableInPolyTime (fun l : List ℕ => l.isEmpty) (encList encUnary) encBool :=
-    (decide_eq' (length_list encUnary) (const 0)).of_enc_eq fun l =>
-      congrArg encBool (by cases l <;> rfl)
+  have _ := listIsEmpty' encUnary
   unfold kernelStepWord
   simp only [_root_.ne_eq, _root_.decide_not]
   polytime
@@ -583,9 +581,7 @@ theorem computableInPolyTime_kernelVecWord :
         let nz := (List.range q.2.length).filter fun i => decide ((q.2.getD i []).any (· != 0))
         if nz.isEmpty then List.replicate q.1 0 else q.2.getD (nz.headD 0) [])
       (encProd encUnary (encList (encList encNat))) (encList encNat) := by
-    have _ : ComputableInPolyTime (fun l : List ℕ => l.isEmpty) (encList encUnary) encBool :=
-      (decide_eq' (length_list encUnary) (const 0)).of_enc_eq fun l =>
-        congrArg encBool (by cases l <;> rfl)
+    have _ := listIsEmpty' encUnary
     have _ : ComputableInPolyTime (fun r : List ℕ => decide (r.any (· != 0)))
         (encList encNat) encBool :=
       (by polytime : ComputableInPolyTime (fun r : List ℕ => r.any (· != 0))

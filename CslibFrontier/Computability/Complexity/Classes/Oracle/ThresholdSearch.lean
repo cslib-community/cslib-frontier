@@ -1394,8 +1394,7 @@ private theorem computableInPolyTime_literalBEq {γ : Type} {enc : γ ↪ List B
     (ha : ComputableInPolyTime a enc (encProd encNat encBool))
     (hb : ComputableInPolyTime b enc (encProd encNat encBool)) :
     ComputableInPolyTime (fun x => a x == b x) enc encBool :=
-  (ComputableInPolyTime.decide_eq' ha hb).of_enc_eq fun _ =>
-    congrArg encBool (Bool.eq_iff_iff.2 (beq_iff_eq.trans decide_eq_true_iff.symm))
+  ha.beq hb
 
 private theorem computableInPolyTime_recoverQuery :
     ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) => recoverQuery p.1 p.2)
