@@ -13982,7 +13982,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Redu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
-public import CslibFrontier.Crypto.Computational.Encryption.BonehFranklin
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Cell
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Routines
 public import CslibFrontier.Computability.Complexity.Classes.WPP.Lowness
