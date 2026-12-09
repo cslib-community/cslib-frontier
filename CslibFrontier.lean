@@ -10711,6 +10711,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
+public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Identity
 public import CslibFrontier.Computability.DecisionTree.Certificate
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingCompleteness
