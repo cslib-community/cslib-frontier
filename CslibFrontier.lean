@@ -8750,6 +8750,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.PartialDerivatives
 public import CslibFrontier.Logics.Propositional.CNF.Dimacs
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryCertificate
 public import CslibFrontier.Foundations.Data.List.Equiv
+public import CslibFrontier.DataStructure.WordRAM.RegisterReduce
 public import CslibFrontier.Foundations.Topology.Ultralimit
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointInput
 public import CslibFrontier.Foundations.Probability.Multilinear.Bonami
