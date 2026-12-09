@@ -44,7 +44,14 @@ example : cascadeFamily (fun _ => 1) toggle [true, false] ([true] ++ [true, fals
       [true, false] :=
   cascadeFamily_append (fun key block _ => by
     unfold toggle
-    split <;> simp) _ (by decide) (by decide) (by decide)
+    split <;> simp) _ (by decide) (by decide)
+
+example :
+    cascadeFamily (fun _ => 0) (fun key _ => key.map (!·)) [true] ([] ++ []) =
+      cascadeFamily (fun _ => 0) (fun key _ => key.map (!·))
+        (cascadeFamily (fun _ => 0) (fun key _ => key.map (!·)) [true] []) [] :=
+  cascadeFamily_append (inLen := fun _ => 0) (family := fun key _ => key.map (!·))
+    (fun _ _ _ => by simp) _ (by decide) (by decide)
 
 example : ComputableInPolyTime
     (fun p : List Bool × List Bool => cascadeFamily (fun _ => 1) (fun key _ => key) p.1 p.2)

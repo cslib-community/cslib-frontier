@@ -79,14 +79,17 @@ theorem cascadeFamily_nil (inLen : ℕ → ℕ) (family : List Bool → List Boo
   simp [cascadeFamily, BitString.listRows]
 
 /-- On aligned words the tag of a prefix is the key for its suffix. This gives the cascade
-extension identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230. -/
+extension identity (6.16) of [BonehShoup2023], v0.6, Section 6.4.3, printed p. 230.
+At width zero the evaluator processes no blocks and both sides return the initial key. -/
 theorem cascadeFamily_append {inLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
     (key : List Bool) {msg suffix : List Bool}
-    (hwidth : 0 < inLen key.length) (hmsg : inLen key.length ∣ msg.length)
+    (hmsg : inLen key.length ∣ msg.length)
     (hsuffix : inLen key.length ∣ suffix.length) :
     cascadeFamily inLen family key (msg ++ suffix) =
       cascadeFamily inLen family (cascadeFamily inLen family key msg) suffix := by
+  rcases Nat.eq_zero_or_pos (inLen key.length) with hzero | hwidth
+  · simp [cascadeFamily, hzero, BitString.listRows]
   conv_lhs =>
     rw [cascadeFamily]
     dsimp only

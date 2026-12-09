@@ -107,8 +107,7 @@ private theorem realChildAnswer_eq {inLen : ℕ → ℕ}
       cascadeFamily inLen family (List.ofFn (BitString.ofList n (family key block)))
         (query.drop (cut + inLen n))
     rw [BitString.ofFn_ofList hbase, ← hsplit,
-      cascadeFamily_append hlen key (by rwa [hkey])
-        (by rw [hkey, hblock])
+      cascadeFamily_append hlen key (by rw [hkey, hblock])
         (by rwa [hkey]),
       cascadeFamily_oneBlock (key := key) (block := block) (by rwa [hkey]) (by rw [hkey, hblock])]
   · have hs : query.length ≤ depth * inLen n := Nat.le_of_not_gt h
