@@ -609,13 +609,8 @@ theorem computableInPolyTime_compCodeWire {n i : α → ℕ}
     (hc : ComputableInPolyTime c enc (encCode encOp))
     (hi : ComputableInPolyTime i enc encNat) :
     ComputableInPolyTime (fun a => compCodeWire (n a) (c a) (i a)) enc encNat := by
-  have houtputs : ComputableInPolyTime (fun a => (c a).2.length) enc encNat :=
-    (length_list_binary encNat).comp hc.snd'
-  have hgates : ComputableInPolyTime (fun a => (c a).1.length) enc encNat :=
-    (length_list_binary (encGate encOp)).comp hc.fst'
-  have hlookup : ComputableInPolyTime (fun a => (c a).2.getD (i a) 0) enc encNat :=
-    listGetD_binary 0 hc.snd' hi
-  fun_prop [compCodeWire]
+  have _ := listGetD_binary (encA := encNat) 0 hc.snd' hi
+  polytime [compCodeWire]
 
 /-- Construct sequential circuit codes in polynomial time. All wire indices and input counts
 are binary; list lengths, input lookup, gate relocation and the whole output code are charged. -/

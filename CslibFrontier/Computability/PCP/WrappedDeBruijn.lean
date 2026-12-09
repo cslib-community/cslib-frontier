@@ -1142,13 +1142,6 @@ theorem computableInPolyTime_wrappedDeBruijnNeighborWord {I : Type} {enc : I ↪
     ComputableInPolyTime
       (fun x => wrappedDeBruijnNeighborWord (modulusTail x) (order x) (layer x) (packed x) (edge x))
       enc encBits := by
-  have hwidth := length_bits_comp hpacked
-  have hdegree := length_bits_comp hmod
-  have hk := unary_sub' hwidth (unary_add' hdegree (const 1))
-  have hc := computableInPolyTime_wrappedDeBruijnCorrectionBits hdegree horder hlayer hpacked hedge
-  have hs := computableInPolyTime_wrappedDeBruijnShiftWord hmod hk hc
-  have hx := bitsAppend (const [false]) hpacked
-  unfold wrappedDeBruijnNeighborWord
-  exact bitsTakeWithInput (bitsZipWithInput xor hx hs) hwidth
+  polytime [wrappedDeBruijnNeighborWord]
 
 end Cslib.PCP
