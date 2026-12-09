@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Rat.Approximation
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -132,20 +133,8 @@ The formula of an instance of length `n` of a problem in time `O((n + 1) ^ e)`. 
 /-- A quantity `c T log³ T` with `T < 2 ^ (k + 1)` is below `2 ^ (c + 4 k + 1)`. -/
 private theorem mul_log_pow_lt_two_pow (c : ℕ) {T k : ℕ} (hT : T < 2 ^ (k + 1)) :
     c * T * Nat.log 2 T ^ 3 < 2 ^ (c + 4 * k + 1) := by
-  have hlog : Nat.log 2 T ≤ k := by
-    rcases eq_or_ne T 0 with rfl | h0
-    · simp
-    · exact Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow h0 hT)
-  have h3 : Nat.log 2 T ^ 3 ≤ 2 ^ (3 * k) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (hlog.trans Nat.lt_two_pow_self.le) 3
-  calc c * T * Nat.log 2 T ^ 3 ≤ c * 2 ^ (k + 1) * 2 ^ (3 * k) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left c hT.le) h3
-    _ = c * 2 ^ (4 * k + 1) := by
-        rw [Nat.mul_assoc, ← pow_add, show k + 1 + 3 * k = 4 * k + 1 by omega]
-    _ < 2 ^ c * 2 ^ (4 * k + 1) :=
-        Nat.mul_lt_mul_of_pos_right Nat.lt_two_pow_self (Nat.two_pow_pos _)
-    _ = 2 ^ (c + 4 * k + 1) := by rw [← pow_add, Nat.add_assoc]
+  have hlog : Nat.log 2 T ≤ k := by nat_log
+  nat_log
 
 /-- The code of the formula has length `O((n + 1) ^ e)` up to a polylogarithm. -/
 private theorem exists_length_le {e : ℕ} (he : 0 < e) (c K₀ : ℕ) (len : List Bool → ℕ)
@@ -160,17 +149,13 @@ private theorem exists_length_le {e : ℕ} (he : 0 < e) (c K₀ : ℕ) (len : Li
   have hexp : (e + 2) * (n.size + 1) = e * n.size + (e + 2 * n.size + 2) := by ring
   have hW : n + 1 ≤ (n + 1) ^ e := Nat.le_self_pow he.ne' _
   have hW2 : (n + 1) ^ e ≤ 2 ^ (e * n.size) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.lt_size_self n) e
+    have : n + 1 ≤ 2 ^ n.size := Nat.lt_size_self n
+    nat_log
   have hsize₁ : ((n + 1) ^ e).size ≤ (e + 2) * (n.size + 1) :=
-    Nat.size_le.2 (hW2.trans_lt (Nat.pow_lt_pow_right one_lt_two (by omega)))
+    Nat.size_le.2 (by nat_log)
   have hsize₂ : (n + 2).size ≤ (e + 2) * (n.size + 1) := by
-    refine Nat.size_le.2 ?_
-    have h1 := Nat.lt_size_self n
-    have h2 : 2 ^ (n.size + 2) ≤ 2 ^ ((e + 2) * (n.size + 1)) :=
-      Nat.pow_le_pow_right Nat.two_pos (by omega)
-    rw [pow_add] at h2
-    omega
+    have : n < 2 ^ n.size := Nat.lt_size_self n
+    exact Nat.size_le.2 (by nat_log)
   have hfac : 24 * (c + 4 * (max ((n + 1) ^ e).size (n + 2).size + K₀) + 1) + 55 ≤
       (24 * c + 96 * (e + K₀ + 2) + 79) * (n.size + 1) := by
     have h1 : max ((n + 1) ^ e).size (n + 2).size + K₀ ≤ (e + K₀ + 2) * (n.size + 1) := by
@@ -183,13 +168,7 @@ private theorem exists_length_le {e : ℕ} (he : 0 < e) (c K₀ : ℕ) (len : Li
     have : c ≤ c * (n.size + 1) := Nat.le_mul_of_pos_right _ hσ
     omega
   have hT : (n + 1) ^ e + n + 2 ≤ 3 * (n + 1) ^ e := by omega
-  have hlog : Nat.log 2 ((n + 1) ^ e + n + 2) ≤ (e + 2) * (n.size + 1) := by
-    refine (Nat.log_lt_of_lt_pow (by omega) ?_).le
-    have h2 : 2 ^ (e * n.size + 2) ≤ 2 ^ ((e + 2) * (n.size + 1)) :=
-      Nat.pow_le_pow_right Nat.two_pos (by omega)
-    rw [pow_add] at h2
-    have := Nat.one_le_two_pow (n := e * n.size)
-    omega
+  have hlog : Nat.log 2 ((n + 1) ^ e + n + 2) ≤ (e + 2) * (n.size + 1) := by nat_log
   have hmain := (h x).trans (Nat.mul_le_mul hfac (Nat.mul_le_mul (Nat.mul_le_mul_left c hT)
     (Nat.pow_le_pow_left hlog 3)))
   rw [Nat.add_one_mul]
@@ -200,27 +179,11 @@ private theorem exists_length_le {e : ℕ} (he : 0 < e) (c K₀ : ℕ) (len : Li
 private theorem size_le_of_le_polylog {N e n j : ℕ}
     (h : j ≤ N * ((n + 1) ^ e * (n.size + 1) ^ 4) + 1) :
     j.size ≤ (N.size + e + 6) * (n.size + 1) := by
-  have h1 : (n + 1) ^ e ≤ 2 ^ (e * n.size) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.lt_size_self n) e
-  have h2 : (n.size + 1) ^ 4 ≤ 2 ^ (4 * (n.size + 1)) := by
-    rw [Nat.mul_comm, pow_mul]
-    exact Nat.pow_le_pow_left Nat.lt_two_pow_self.le 4
-  have h3 : N * ((n + 1) ^ e * (n.size + 1) ^ 4) ≤
-      2 ^ (N.size + (e * n.size + 4 * (n.size + 1))) := by
-    rw [pow_add, pow_add]
-    exact Nat.mul_le_mul (Nat.lt_size_self N).le (Nat.mul_le_mul h1 h2)
-  refine Nat.size_le.2 ((h.trans (Nat.add_le_add_right h3 1)).trans_lt ?_)
-  have h4 : 2 ^ (N.size + (e * n.size + 4 * (n.size + 1)) + 1) ≤
-      2 ^ ((N.size + e + 6) * (n.size + 1)) := by
-    refine Nat.pow_le_pow_right Nat.two_pos ?_
-    have : (N.size + e + 6) * (n.size + 1) =
-        N.size + N.size * n.size + e + e * n.size + 6 * (n.size + 1) := by ring
-    omega
-  refine lt_of_lt_of_le ?_ h4
-  have := Nat.one_lt_two_pow (n := N.size + (e * n.size + 4 * (n.size + 1))) (by omega)
-  rw [pow_succ]
-  omega
+  have : N < 2 ^ N.size := Nat.lt_size_self N
+  have : n + 1 ≤ 2 ^ n.size := Nat.lt_size_self n
+  have : (N.size + e + 6) * (n.size + 1) =
+      N.size + N.size * n.size + e + e * n.size + 6 * (n.size + 1) := by ring
+  exact Nat.size_le.2 (by nat_log)
 
 /-! ### Clauses with codes of equal length -/
 

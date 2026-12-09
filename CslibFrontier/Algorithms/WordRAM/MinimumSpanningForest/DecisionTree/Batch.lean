@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
@@ -363,33 +364,27 @@ private theorem realizes_dtCompactEdgeStep : Realizes .exact
     | exact hwr
     | fits
 
-private def dtResetVertMapStep (x : DTResetEnv × ℕ) : Memory.Prog ℕ := do
+private def dtResetVertMapBody (x : DTResetEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let idx := Prod.snd x
   let u ← Memory.read (env.activeVerts + idx)
   Memory.write (env.vertMap + u) env.n
-  pure (idx + 1)
 
-private def dtResetVertMapStepSafe (w : ℕ) (x : DTResetEnv × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (Prod.snd x + 1) ∧
-  (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (dtResetVertMapStep x))
+private theorem realizes_dtResetVertMapLoop : Realizes .exact
+    (fun (env, n) => forRangeProg dtResetVertMapBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold dtResetVertMapBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, ⟨h2, _⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2
+        fits [hmem.frontier_fits])
+    (fun _ _ => by rw [dtResetVertMapBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
-private theorem realizes_dtResetVertMapStep : Realizes .exact
-    dtResetVertMapStep
-    (appendWords (WordEncoding.encode (α := DTResetEnv)) (WordEncoding.encode (α := ℕ)))
-    (WordEncoding.encode (α := ℕ))
-    dtResetVertMapStepSafe (fun _ _ => 0) := by
-  unfold dtResetVertMapStep
-  realize
-  all_goals
-    obtain ⟨h16, hidx, hv⟩ := h
-    have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
-    dsimp only [dtResetVertMapStep, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
-    fits
-
-private def dtLiftOutStep (x : DTLiftEnv × ℕ) : Memory.Prog ℕ := do
+private def dtLiftOutBody (x : DTLiftEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
   let idx := Prod.snd x
   let mu ← Memory.read (env.outBase + 4 * idx)
@@ -398,53 +393,44 @@ private def dtLiftOutStep (x : DTLiftEnv × ℕ) : Memory.Prog ℕ := do
   let v ← Memory.read (env.activeVerts + mv)
   Memory.write (env.outBase + 4 * idx) u
   Memory.write (env.outBase + 4 * idx + 1) v
-  pure (idx + 1)
 
-private def dtLiftOutStepSafe (w : ℕ) (x : DTLiftEnv × ℕ) (s : Memory.State) : Prop :=
-  Fits w 16 ∧ Fits w (Prod.snd x + 1) ∧
-  (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (dtLiftOutStep x))
-
-private theorem realizes_dtLiftOutStep : Realizes .exact
-    dtLiftOutStep
-    (appendWords (WordEncoding.encode (α := DTLiftEnv)) (WordEncoding.encode (α := ℕ)))
-    (WordEncoding.encode (α := ℕ))
-    dtLiftOutStepSafe (fun _ _ => 0) := by
-  unfold dtLiftOutStep
-  realize
-  all_goals
-    obtain ⟨h16, hidx, hv⟩ := h
-    have := fits_at 0 hwords; have := fits_at 1 hwords
-    dsimp only [dtLiftOutStep, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.valid] at hv
-    fits
+private theorem realizes_dtLiftOutLoop : Realizes .exact
+    (fun (env, n) => forRangeProg dtLiftOutBody env n)
+    WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 16) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun w _ _ => Fits w 16)
+    (by
+      unfold dtLiftOutBody
+      realize with hv
+      all_goals
+        rcases hv with ⟨h1, h2, h3, h4, ⟨h5, _⟩, ⟨h6, _⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write,
+          Memory.valid] at h1 h2 h3 h4 h5 h6
+        fits [hmem.frontier_fits])
+    (fun _ _ => by rw [dtLiftOutBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ h16 _ _ _ => h16
 
 private def dtBatchEvalAndLift (d : DTLiftEvalArgs) : Memory.Prog (ℕ × ℕ) := do
   let delta ← evalDecisionTreeWithSlotMapProg
     ⟨d.tableBase, d.vCount, d.m, d.compEdges, d.outBase + 4 * d.outCnt, d.slotMap⟩
-  let _ ← iterate dtLiftOutStep ⟨d.outBase + 4 * d.outCnt, d.activeVerts⟩ delta 0
+  forRangeProg dtLiftOutBody ⟨d.outBase + 4 * d.outCnt, d.activeVerts⟩ delta
   pure (d.compIdx + 1, d.outCnt + delta)
 
 private def dtBatchEvalAndLiftSafe (w : ℕ) (d : DTLiftEvalArgs) (s : Memory.State) : Prop :=
   let q : DTScratchQuery :=
     ⟨d.tableBase, d.vCount, d.m, d.compEdges, d.outBase + 4 * d.outCnt, d.slotMap⟩
   let delta := (Memory.spec 0).clientResult s (evalDecisionTreeWithSlotMapProg q)
-  let s1 := (Memory.spec 0).clientState s (evalDecisionTreeWithSlotMapProg q)
   Fits w 16 ∧ Fits w (d.outBase + 4 * d.outCnt) ∧
   Fits w (d.compIdx + 1) ∧ Fits w (d.outCnt + delta) ∧
-  evalDecisionTreeWithSlotMapProgSafe w q s ∧
-  iterationSafe dtLiftOutStep dtLiftOutStepSafe w
-    ⟨d.outBase + 4 * d.outCnt, d.activeVerts⟩ delta 0 s1
+  evalDecisionTreeWithSlotMapProgSafe w q s
 
 private theorem realizes_dtBatchEvalAndLift : Realizes .exact
     dtBatchEvalAndLift (WordEncoding.encode (α := DTLiftEvalArgs))
     (WordEncoding.encode (α := ℕ × ℕ))
     dtBatchEvalAndLiftSafe (fun _ _ => 0) := by
   unfold dtBatchEvalAndLift
-  set_option realize.stageLoopEnv true in
-  realize [realizes_evalDecisionTreeWithSlotMapProg, realizes_dtLiftOutStep]
+  realize [realizes_evalDecisionTreeWithSlotMapProg, realizes_dtLiftOutLoop]
   all_goals
-    obtain ⟨h16, hob, hci, hoc, hdt, hlift⟩ := h
+    obtain ⟨h16, hob, hci, hoc, hdt⟩ := h
     have hw_tb : Fits w d.tableBase := fits_at 0 hwords
     have hw_vc : Fits w d.vCount := fits_at 1 hwords
     have hw_m : Fits w d.m := fits_at 2 hwords
@@ -456,7 +442,6 @@ private theorem realizes_dtBatchEvalAndLift : Realizes .exact
     have hw_oc : Fits w d.outCnt := fits_at 8 hwords
     first
     | exact hdt
-    | exact hlift
     | fits
 
 private def dtBatchCompStep (x : DTBatchEnv × ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := do
@@ -467,8 +452,8 @@ private def dtBatchCompStep (x : DTBatchEnv × ℕ × ℕ) : Memory.Prog (ℕ ×
   let compEdges ← Memory.allocDirty (4 * m)
   let cr ← iterate dtCompactEdgeStep
     ⟨edgeBase, compEdges, env.vertMap, env.activeVerts, env.numVerts⟩ m (0, 0)
-  let _ ← iterate dtResetVertMapStep
-    ⟨env.activeVerts, env.vertMap, env.numVerts⟩ (Prod.snd cr) 0
+  forRangeProg dtResetVertMapBody
+    ⟨env.activeVerts, env.vertMap, env.numVerts⟩ (Prod.snd cr)
   dtBatchEvalAndLift ⟨env.tableBase, Prod.snd cr, m, compEdges, env.outBase, env.activeVerts,
     env.slotMap, Prod.fst st, Prod.snd st⟩
 
@@ -484,12 +469,11 @@ private def dtBatchCompStepSafe (w : ℕ) (x : DTBatchEnv × ℕ × ℕ)
   let cr := (Memory.spec 0).clientResult s1 (iterate dtCompactEdgeStep cEnv m (0, 0))
   let s2 := (Memory.spec 0).clientState s1 (iterate dtCompactEdgeStep cEnv m (0, 0))
   let rEnv : DTResetEnv := ⟨env.activeVerts, env.vertMap, env.numVerts⟩
-  let s3 := (Memory.spec 0).clientState s2 (iterate dtResetVertMapStep rEnv (Prod.snd cr) 0)
+  let s3 := (Memory.spec 0).clientState s2 (forRangeProg dtResetVertMapBody rEnv (Prod.snd cr))
   Fits w 16 ∧
   env.compMetaBase + 2 * Prod.fst st + 1 < s.frontier ∧
   Fits w (4 * m) ∧ Fits w (s.frontier + 4 * m) ∧
   iterationSafe dtCompactEdgeStep dtCompactEdgeStepSafe w cEnv m (0, 0) s1 ∧
-  iterationSafe dtResetVertMapStep dtResetVertMapStepSafe w rEnv (Prod.snd cr) 0 s2 ∧
   dtBatchEvalAndLiftSafe w ⟨env.tableBase, Prod.snd cr, m, compEdges, env.outBase, env.activeVerts,
     env.slotMap, Prod.fst st, Prod.snd st⟩ s3
 
@@ -500,15 +484,14 @@ private theorem realizes_dtBatchCompStep : Realizes .exact
     (WordEncoding.encode (α := ℕ × ℕ))
     dtBatchCompStepSafe (fun _ _ => 0) := by
   unfold dtBatchCompStep
-  realize [realizes_dtCompactEdgeStep, realizes_dtResetVertMapStep, realizes_dtBatchEvalAndLift]
+  realize [realizes_dtCompactEdgeStep, realizes_dtResetVertMapLoop, realizes_dtBatchEvalAndLift]
   all_goals
-    obtain ⟨h16, hlt, h4m, hs1, hc, hr, hev⟩ := h
+    obtain ⟨h16, hlt, h4m, hs1, hc, hev⟩ := h
     have := fits_at 0 hwords; have := fits_at 1 hwords; have := fits_at 2 hwords
     have := fits_at 3 hwords; have := fits_at 4 hwords; have := fits_at 5 hwords
     have := fits_at 6 hwords; have := fits_at 7 hwords; have := fits_at 8 hwords
     first
     | exact iterationSafe_imp hc (fun _ => rfl) (fun _ _ hs => hs)
-    | exact iterationSafe_imp hr (fun _ => rfl) (fun _ _ hs => hs)
     | exact hev
     | fits
 
@@ -872,63 +855,59 @@ private theorem iterate_dtCompactEdgeStep_spec
   exact ⟨hfr_end, hwf_end, hidx_end, haccr0_end, hacc2_end, active, lift, C', hact_len, hlift_inj,
     fun _ _ => rfl, hvm_end, hC'_len, hC'_holds, hC'_map⟩
 
-private theorem iterate_dtResetVertMapStep_spec {w activeVerts vertMap n : ℕ}
+private theorem forRange_dtResetVertMap_spec {w activeVerts vertMap n : ℕ}
     {active : List ℕ} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hwf : Memory.WellFormed w s)
     (hinv : VertMapInv vertMap activeVerts n active s.mem)
     (hvm_lt : vertMap + n ≤ s.frontier)
     (hav_lt : activeVerts + active.length ≤ s.frontier)
     (hdisj : vertMap + n ≤ activeVerts ∨ activeVerts + active.length ≤ vertMap) :
     let env : DTResetEnv := ⟨activeVerts, vertMap, n⟩
-    let prog := iterate dtResetVertMapStep env active.length 0
-    iterationSafe dtResetVertMapStep dtResetVertMapStepSafe w env active.length 0 s ∧
+    let prog := forRangeProg dtResetVertMapBody env active.length
     Memory.FramedTriple w s prog (2 * active.length) (Set.Ico vertMap (vertMap + n))
       fun _ s' =>
         s'.frontier = s.frontier ∧
         Memory.WellFormed w s' ∧
         ∀ x < n, s'.mem (vertMap + x) = n := by
   intro env prog
-  refine Memory.FramedTriple.iterate
-    (fun k a t => (a = k ∧ t.frontier = s.frontier ∧
+  refine forRangeProg_framed_triple
+    (fun k t => (t.frontier = s.frontier ∧
       (∀ x < n, x ∉ active → t.mem (vertMap + x) = s.mem (vertMap + x)) ∧
       ∀ j < k, ∀ (hj : j < active.length), t.mem (vertMap + active[j]'hj) = n) ∧
       Memory.WellFormed w t)
-    ⟨⟨rfl, rfl, fun _ _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk a t ⟨⟨ha, htfr, hnot_act, hreset⟩, hwt⟩ hmod => ?_)
-    fun _ _ ⟨⟨_, hfr, hnot, hact⟩, hwf'⟩ _ => ⟨hfr, hwf', fun x hx => ?_⟩
-  · subst ha
-    have hu_eq : t.mem (activeVerts + a) = active[a]'hk :=
-      (hmod.2 _ (by region_omega) (by region_omega)).trans (hinv.active_mem a hk)
-    have hu_lt : active[a]'hk < n := hinv.lt_n _ (List.getElem_mem hk)
+    ⟨⟨rfl, fun _ _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
+    (fun k hk t ⟨⟨htfr, hnot_act, hreset⟩, hwt⟩ hmod => ?_)
+    fun _ ⟨⟨hfr, hnot, hact⟩, hwf'⟩ _ => ⟨hfr, hwf', fun x hx => ?_⟩
+  · have hu_eq : t.mem (activeVerts + k) = active[k]'hk :=
+      (hmod.2 _ (by region_omega) (by region_omega)).trans (hinv.active_mem k hk)
+    have hu_lt : active[k]'hk < n := hinv.lt_n _ (List.getElem_mem hk)
     have hfit_fr := hwf.frontier_fits
-    refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
-      ⟨h16, by fits [hinv.length_le], hv⟩
-    dsimp only [dtResetVertMapStep, env]
+    refine Memory.FramedTriple.wellFormed hwt ?_
+    dsimp only [dtResetVertMapBody, env]
     framed_walk
     rw [hu_eq]
-    refine ⟨rfl, htfr, fun x hx hnot => ?_, fun j hj hj' => ?_⟩
-    · have hne : x ≠ active[a]'hk := fun heq => hnot (heq ▸ List.getElem_mem hk)
+    refine ⟨htfr, fun x hx hnot => ?_, fun j hj hj' => ?_⟩
+    · have hne : x ≠ active[k]'hk := fun heq => hnot (heq ▸ List.getElem_mem hk)
       update_simp; exact hnot_act x hx hnot
-    · by_cases hja : j = a
-      · subst hja; update_simp
-      · have hne : active[j]'hj' ≠ active[a]'hk :=
-          fun heq => hja (hinv.nodup.getElem_inj_iff.mp heq)
+    · by_cases hjk : j = k
+      · subst hjk; update_simp
+      · have hne : active[j]'hj' ≠ active[k]'hk :=
+          fun heq => hjk (hinv.nodup.getElem_inj_iff.mp heq)
         update_simp; exact hreset j (by omega) hj'
   · by_cases hmem : x ∈ active
     · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hmem; exact hact j hj hj
     · exact (hnot x hx hmem).trans (hinv.vert_out x hx hmem)
 
-private theorem iterate_dtLiftOutStep_spec {w n v activeVerts outBase : ℕ}
+private theorem forRange_dtLiftOut_spec {w n v activeVerts outBase : ℕ}
     (lift : Fin v → Fin n) (F' : List (IndexedEdge v)) {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hwf : Memory.WellFormed w s)
     (hlift : ∀ t (ht : t < v), s.mem (activeVerts + t) = (lift ⟨t, ht⟩).val)
     (hav_lt : activeVerts + v ≤ s.frontier)
     (hout_lt : outBase + 4 * F'.length ≤ s.frontier)
     (hdisj : outBase + 4 * F'.length ≤ activeVerts ∨ activeVerts + v ≤ outBase)
     (hholds : HoldsIndexedEdges outBase F' s.mem) :
     let env : DTLiftEnv := ⟨outBase, activeVerts⟩
-    let prog := iterate dtLiftOutStep env F'.length 0
-    iterationSafe dtLiftOutStep dtLiftOutStepSafe w env F'.length 0 s ∧
+    let prog := forRangeProg dtLiftOutBody env F'.length
     Memory.FramedTriple w s prog (6 * F'.length) (Set.Ico outBase (outBase + 4 * F'.length))
       fun _ s' =>
         s'.frontier = s.frontier ∧
@@ -937,36 +916,34 @@ private theorem iterate_dtLiftOutStep_spec {w n v activeVerts outBase : ℕ}
           s'.mem := by
   intro env prog
   let F_lifted : List (IndexedEdge n) := F'.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
-  refine Memory.FramedTriple.iterate
-    (fun k a t => (a = k ∧ t.frontier = s.frontier ∧
+  refine forRangeProg_framed_triple
+    (fun k t => (t.frontier = s.frontier ∧
       (∀ x, outBase + 4 * k ≤ x → t.mem x = s.mem x) ∧
       ∀ i < k, ∀ (hiL : i < F_lifted.length),
         t.mem (outBase + 4 * i) = F_lifted[i].u.val ∧
         t.mem (outBase + 4 * i + 1) = F_lifted[i].v.val ∧
         t.mem (outBase + 4 * i + 2) = F_lifted[i].weight ∧
         t.mem (outBase + 4 * i + 3) = F_lifted[i].id) ∧ Memory.WellFormed w t)
-    ⟨⟨rfl, rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
-    (fun k hk a t ⟨⟨ha, htfr, hrest, hlifted⟩, hwt⟩ hmod => ?_)
-    fun _ _ ⟨⟨_, hfr, _, hlifted⟩, hwf'⟩ _ =>
+    ⟨⟨rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
+    (fun k hk t ⟨⟨htfr, hrest, hlifted⟩, hwt⟩ hmod => ?_)
+    fun _ ⟨⟨hfr, _, hlifted⟩, hwf'⟩ _ =>
       ⟨hfr, hwf', fun i hi => hlifted i (by simpa [F_lifted] using hi) hi⟩
-  subst ha
-  obtain ⟨hmu, hmv, hw, hid⟩ := hholds a hk
-  have hu_lt := F'[a].u.isLt; have hv_lt := F'[a].v.isLt
+  obtain ⟨hmu, hmv, hw, hid⟩ := hholds k hk
+  have hu_lt := F'[k].u.isLt; have hv_lt := F'[k].v.isLt
   have hav : ∀ z (hz : z < v), t.mem (activeVerts + z) = (lift ⟨z, hz⟩).val := fun z hz =>
     (hmod.2 _ (by region_omega) (by region_omega)).trans (hlift z hz)
   replace hmu := (hrest _ (by omega)).trans hmu; replace hmv := (hrest _ (by omega)).trans hmv
   replace hw := (hrest _ (by omega)).trans hw; replace hid := (hrest _ (by omega)).trans hid
-  refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
-    ⟨h16, by fits, hv⟩
-  dsimp only [dtLiftOutStep, env]
+  refine Memory.FramedTriple.wellFormed hwt ?_
+  dsimp only [dtLiftOutBody, env]
   framed_walk
   · exact hwt.mem_fits _
   · exact hwt.mem_fits _
   rw [hmu, hmv, hav _ hu_lt, hav _ hv_lt]
-  refine ⟨rfl, htfr, fun x hx => ?_, fun i hi hiL => ?_⟩
+  refine ⟨htfr, fun x hx => ?_, fun i hi hiL => ?_⟩
   · update_simp; exact hrest x (by omega)
-  · by_cases hia : i = a
-    · subst hia; update_simp; simp [F_lifted, hw, hid]
+  · by_cases hik : i = k
+    · subst hik; update_simp; simp [F_lifted, hw, hid]
     · update_simp; exact hlifted i (by omega) hiL
 
 private def BatchCompInv {w : ℕ} (d : DTBatchArgs)
@@ -1041,9 +1018,9 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
   obtain ⟨cr, t2, hcr_def, ht2_def, hc, hmod_c, hfr_c, hwf_t2, -, hcr_r0, hcr_2m, active, lift, C',
     hact_len, hlift_inj, hlift_val, hvm_t2, hC'_len, hC'_holds, hC'_map⟩ :=
     hft_c.exists_eq
-  obtain ⟨hsafe_r, hft_r⟩ := @iterate_dtResetVertMapStep_spec w (vertMap + d.numVerts) vertMap
-    d.numVerts active t2 h16 hwf_t2 hvm_t2 (by region_omega) (by region_omega) (by region_omega)
-  rw [hact_len] at hsafe_r hft_r
+  have hft_r := @forRange_dtResetVertMap_spec w (vertMap + d.numVerts) vertMap
+    d.numVerts active t2 hwf_t2 hvm_t2 (by region_omega) (by region_omega) (by region_omega)
+  rw [hact_len] at hft_r
   obtain ⟨_, t3, -, ht3_def, hr, hmod_r, hfr_r, hwf_t3, hvm_t3⟩ := hft_r.exists_eq
   have hpres_t3 : ∀ a < s0.frontier, t3.mem a = s0.mem a := fun a ha =>
     ((hmod_c.union hmod_r).2 a (by region_omega) (by region_omega)).trans (hlt_s a ha)
@@ -1066,8 +1043,8 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
     hF'_sub, hF'_holds, hF'_msf⟩ := hev.exists_eq
   have h34 := hmod_dt.1
   have hfl_le : F'.length ≤ C'.length := hF'_sub.length_le
-  obtain ⟨hsafe_l, hft_l⟩ := @iterate_dtLiftOutStep_spec w d.numVerts cr.2 (vertMap + d.numVerts)
-    (s0.frontier + 4 * st.2) lift F' t4 h16 hwf_t4 (fun j hj =>
+  have hft_l := @forRange_dtLiftOut_spec w d.numVerts cr.2 (vertMap + d.numVerts)
+    (s0.frontier + 4 * st.2) lift F' t4 hwf_t4 (fun j hj =>
       ((hmod_r.union hmod_dt).2 _ (by region_omega) (by region_omega)).trans
         ((hvm_t2.active_mem j (hact_len ▸ hj)).trans (hlift_val j hj).symm))
     (by region_omega) (by region_omega) (by region_omega) hF'_holds
@@ -1075,9 +1052,8 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
     hft_l.exists_eq
   have hsafe_step : dtBatchCompStepSafe w (batchEnv, st) t := by
     dsimp only [dtBatchCompStepSafe, dtBatchEvalAndLiftSafe, batchEnv]
-    rw [heb_val, hm_val, hcr_def, ht2_def, ht3_def, hdelta_def, ht4_def]
-    exact ⟨h16, by omega, by fits, hfit_t1, hsafe_c, hsafe_r, h16, by fits, by fits, by fits,
-      hsafe_dt, hsafe_l⟩
+    rw [heb_val, hm_val, hcr_def, ht2_def, ht3_def, hdelta_def]
+    exact ⟨h16, by omega, by fits, hfit_t1, hsafe_c, h16, by fits, by fits, by fits, hsafe_dt⟩
   -- The lifted forest is a minimum spanning forest of the component.
   let F_new : List (IndexedEdge d.numVerts) := F'.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
   have hF_new_sub : F_new.Subperm Cs[st.1] := by

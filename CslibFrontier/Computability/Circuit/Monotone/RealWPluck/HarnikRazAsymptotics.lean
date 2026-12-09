@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
-import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -53,22 +53,6 @@ public section
 
 namespace Cslib.Circuits.Monotone.RealWPluck
 
-private theorem real_log_eq_two_mul_log_sqrt {x : ℝ} (hx : 0 < x) :
-    Real.log x = 2 * Real.log (Real.sqrt x) := by
-  have hsq : Real.sqrt x ^ 2 = x := Real.sq_sqrt (le_of_lt hx)
-  rw [← hsq, Real.log_pow]; norm_num
-
-private theorem real_log_le_two_sqrt {x : ℝ} (hx : 0 < x) : Real.log x ≤ 2 * Real.sqrt x := by
-  have h1 := real_log_eq_two_mul_log_sqrt hx
-  have h2 := Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr hx)
-  linarith
-
-private theorem real_log_le_four_fourth_root {x : ℝ} (hx : 0 < x) :
-    Real.log x ≤ 4 * Real.sqrt (Real.sqrt x) := by
-  have h1 := real_log_eq_two_mul_log_sqrt hx
-  have h2 := real_log_le_two_sqrt (Real.sqrt_pos.mpr hx)
-  linarith
-
 private theorem nat_le_real_logb2_of_pow_le {n m : ℕ} (h : 2 ^ n ≤ m) :
     (n : ℝ) ≤ Real.logb 2 (m : ℝ) := by
   have hpow : (2 : ℝ) ^ n ≤ (m : ℝ) := by exact_mod_cast h
@@ -82,60 +66,34 @@ private theorem nat_le_real_logb2_of_pow_le {n m : ℕ} (h : 2 ^ n ≤ m) :
 private theorem eventually_hrL_hrB_le_logb2 (k : ℕ) (A α : ℝ) (hα : 0 < α) :
     ∃ M₀ : ℕ, ∀ m ≥ M₀,
       (hrL m : ℝ) + (hrB k m : ℝ) + A ≤ (1 + α) * Real.logb 2 (m : ℝ) := by
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  let C1 : ℝ := (k : ℝ) + 12
-  let C2 : ℝ := max 1 (2 * |A| / α)
-  let C3 : ℝ := (4 * Real.sqrt 2 / (α * Real.log 2)) ^ 2
-  let T : ℕ := Nat.ceil (max C1 (max C2 C3))
-  refine ⟨max 2 (2 ^ T), fun m hm => ?_⟩
-  have hm2 : 2 ≤ m := le_trans (le_max_left _ _) hm
-  set x := Real.logb 2 (m : ℝ)
-  have hx_ge_T : (T : ℝ) ≤ x := nat_le_real_logb2_of_pow_le (le_trans (le_max_right _ _) hm)
-  have hx_ge_C1 : C1 ≤ x :=
-    le_trans (le_trans (le_max_left _ _) (Nat.le_ceil _)) hx_ge_T
-  have hx_ge_C2 : C2 ≤ x :=
-    le_trans (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) (Nat.le_ceil _)) hx_ge_T
-  have hx_ge_C3 : C3 ≤ x :=
-    le_trans (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) (Nat.le_ceil _)) hx_ge_T
-  have hx_pos : 0 < x := lt_of_lt_of_le (by norm_num) (le_trans (le_max_left _ _) hx_ge_C2)
-  have hL_le : (hrL m : ℝ) ≤ x :=
+  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
+  have hev : ∀ᶠ x : ℝ in Filter.atTop,
+      (k : ℝ) + 12 ≤ x ∧ 1 ≤ x ∧ Real.logb 2 (2 * x) + A ≤ α * x := by
+    filter_upwards [Filter.eventually_ge_atTop ((k : ℝ) + 12), Filter.eventually_ge_atTop (1 : ℝ),
+      Real.eventually_mul_log_add_le_rpow (1 / (α * Real.log 2)) ((1 + A) / α) one_pos]
+      with x hxk hx1 hdom
+    refine ⟨hxk, hx1, ?_⟩
+    rw [Real.rpow_one] at hdom
+    have hmul := mul_le_mul_of_nonneg_left hdom hα.le
+    have hEq : α * (1 / (α * Real.log 2) * Real.log x + (1 + A) / α) =
+        Real.logb 2 (2 * x) + A := by
+      rw [Real.logb_mul two_ne_zero (by positivity), Real.logb_self_eq_one one_lt_two, Real.logb]
+      field_simp
+      ring
+    linarith
+  obtain ⟨M₀, hM₀⟩ := Filter.eventually_atTop.mp <|
+    ((Real.tendsto_logb_atTop one_lt_two).comp tendsto_natCast_atTop_atTop).eventually hev
+  refine ⟨max 2 M₀, fun m hm => ?_⟩
+  obtain ⟨hxk, hx1, hdom⟩ := hM₀ m (le_of_max_le_right hm)
+  simp only [Function.comp_apply] at hxk hx1 hdom
+  have hm2 : 2 ≤ m := le_of_max_le_left hm
+  have hL : (hrL m : ℝ) ≤ Real.logb 2 (m : ℝ) :=
     nat_le_real_logb2_of_pow_le (Nat.pow_log_le_self 2 (by omega))
-  have hM_pos : (0 : ℝ) < (hrM k m : ℝ) := by unfold hrM; positivity
-  have hM_le : (hrM k m : ℝ) ≤ 2 * x := by
-    unfold hrM
-    cast_linarith [hL_le, hx_ge_C1]
-  have hB_le : (hrB k m : ℝ) ≤ 2 * Real.sqrt (2 * x) / Real.log 2 := by
-    have h1 : (hrB k m : ℝ) ≤ Real.logb 2 (hrM k m : ℝ) :=
-      nat_le_real_logb2_of_pow_le (Nat.pow_log_le_self 2 (by unfold hrM; omega))
-    have h2 : Real.logb 2 (hrM k m : ℝ) ≤ 2 * Real.sqrt (hrM k m : ℝ) / Real.log 2 :=
-      div_le_div_of_nonneg_right (real_log_le_two_sqrt hM_pos) (le_of_lt hlog2)
-    have h3 : Real.sqrt (hrM k m : ℝ) ≤ Real.sqrt (2 * x) := Real.sqrt_le_sqrt hM_le
-    calc (hrB k m : ℝ) ≤ 2 * Real.sqrt (hrM k m : ℝ) / Real.log 2 := le_trans h1 h2
-      _ ≤ 2 * Real.sqrt (2 * x) / Real.log 2 :=
-          div_le_div_of_nonneg_right (by linarith only [h3]) (le_of_lt hlog2)
-  have hA_le : A ≤ (α / 2) * x := by
-    have h2 : 2 * |A| ≤ x * α := (div_le_iff₀ hα).mp (le_trans (le_max_right _ _) hx_ge_C2)
-    have h3 : A ≤ |A| := le_abs_self A
-    linarith only [h2, h3]
-  have hB_half : 2 * Real.sqrt (2 * x) / Real.log 2 ≤ (α / 2) * x := by
-    have hsqrt_ge : 4 * Real.sqrt 2 / (α * Real.log 2) ≤ Real.sqrt x :=
-      calc 4 * Real.sqrt 2 / (α * Real.log 2)
-          = Real.sqrt ((4 * Real.sqrt 2 / (α * Real.log 2)) ^ 2) :=
-            (Real.sqrt_sq (by positivity)).symm
-        _ ≤ Real.sqrt x := Real.sqrt_le_sqrt hx_ge_C3
-    have hmul : 4 * Real.sqrt 2 ≤ Real.sqrt x * (α * Real.log 2) :=
-      (div_le_iff₀ (mul_pos hα hlog2)).mp hsqrt_ge
-    have hsqrt_pos : 0 < Real.sqrt x := Real.sqrt_pos.mpr hx_pos
-    have hsq : Real.sqrt x * Real.sqrt x = x := Real.mul_self_sqrt (le_of_lt hx_pos)
-    rw [div_le_iff₀ hlog2, Real.sqrt_mul (by norm_num) x]
-    have h4 : 4 * Real.sqrt 2 * Real.sqrt x ≤ (α * Real.log 2) * (Real.sqrt x * Real.sqrt x) :=
-      calc 4 * Real.sqrt 2 * Real.sqrt x
-          ≤ Real.sqrt x * (α * Real.log 2) * Real.sqrt x :=
-            mul_le_mul_of_nonneg_right hmul (le_of_lt hsqrt_pos)
-        _ = (α * Real.log 2) * (Real.sqrt x * Real.sqrt x) := by ring
-    rw [hsq] at h4
-    linarith only [h4]
-  linarith only [hL_le, hB_le, hA_le, hB_half]
+  have hB : (hrB k m : ℝ) ≤ Real.logb 2 (2 * Real.logb 2 (m : ℝ)) :=
+    (nat_le_real_logb2_of_pow_le (Nat.pow_log_le_self 2 (by unfold hrM; omega))).trans <|
+      Real.logb_le_logb_of_le one_lt_two (by unfold hrM; positivity)
+        (by unfold hrM; cast_linarith [hL, hxk])
+  linarith
 
 private theorem hrQ_lt_eight_mul {k m : ℕ} (hm : 1 ≤ m) :
     hrQ k m < 8 * 2 ^ (k * (k - 1) / 2) * hrR k m := by
@@ -213,47 +171,15 @@ theorem eventually_hrEll_ge {k : ℕ} (hk : 2 ≤ k) (M₀ : ℕ) :
 
 private theorem eventually_sqrt_div_logb2_ge (B : ℝ) :
     ∃ N₀ : ℕ, ∀ N ≥ N₀, B ≤ Real.sqrt (N : ℝ) / Real.logb 2 (N : ℝ) := by
-  have hlog2 : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
-  let K : ℕ := Nat.ceil (max 2 (4 * max 1 B / Real.log 2))
-  refine ⟨max 2 (K ^ 4), fun N hN => ?_⟩
-  have hN2 : 2 ≤ N := le_trans (le_max_left _ _) hN
-  have hNK : K ^ 4 ≤ N := le_trans (le_max_right _ _) hN
-  have hN_pos : (0 : ℝ) < (N : ℝ) := by positivity
-  have hlogN_pos : 0 < Real.log (N : ℝ) := Real.log_pos (by exact_mod_cast (by omega : 1 < N))
-  have hfourth_ge : (K : ℝ) ≤ Real.sqrt (Real.sqrt (N : ℝ)) := by
-    have h1 : ((K : ℝ) ^ 2) ^ 2 ≤ (N : ℝ) := by
-      have hsq : ((K : ℝ) ^ 2) ^ 2 = (K ^ 4 : ℝ) := by ring
-      rw [hsq]
-      exact_mod_cast hNK
-    have h2 : (K : ℝ) ^ 2 ≤ Real.sqrt (N : ℝ) :=
-      calc (K : ℝ) ^ 2 = Real.sqrt (((K : ℝ) ^ 2) ^ 2) := (Real.sqrt_sq (by positivity)).symm
-        _ ≤ Real.sqrt (N : ℝ) := Real.sqrt_le_sqrt h1
-    calc (K : ℝ) = Real.sqrt ((K : ℝ) ^ 2) := (Real.sqrt_sq (by positivity)).symm
-      _ ≤ Real.sqrt (Real.sqrt (N : ℝ)) := Real.sqrt_le_sqrt h2
-  have hs4_pos : 0 < Real.sqrt (Real.sqrt (N : ℝ)) := Real.sqrt_pos.mpr (Real.sqrt_pos.mpr hN_pos)
-  have hsq4 : Real.sqrt (Real.sqrt (N : ℝ)) * Real.sqrt (Real.sqrt (N : ℝ)) = Real.sqrt (N : ℝ) :=
-    Real.mul_self_sqrt (le_of_lt (Real.sqrt_pos.mpr hN_pos))
-  have hratio : Real.sqrt (Real.sqrt (N : ℝ)) / 4 ≤ Real.sqrt (N : ℝ) / Real.log (N : ℝ) := by
-    rw [div_le_div_iff₀ (by norm_num) hlogN_pos]
-    calc Real.sqrt (Real.sqrt (N : ℝ)) * Real.log (N : ℝ)
-        ≤ Real.sqrt (Real.sqrt (N : ℝ)) * (4 * Real.sqrt (Real.sqrt (N : ℝ))) :=
-          mul_le_mul_of_nonneg_left (real_log_le_four_fourth_root hN_pos) (le_of_lt hs4_pos)
-      _ = 4 * (Real.sqrt (Real.sqrt (N : ℝ)) * Real.sqrt (Real.sqrt (N : ℝ))) := by ring
-      _ = Real.sqrt (N : ℝ) * 4 := by rw [hsq4]; ring
-  have hB_le_K : B ≤ Real.log 2 * ((K : ℝ) / 4) := by
-    have h1 : 4 * max 1 B ≤ (K : ℝ) * Real.log 2 :=
-      (div_le_iff₀ hlog2).mp (le_trans (le_max_right _ _) (Nat.le_ceil _))
-    have h2 : B ≤ max 1 B := le_max_right _ _
-    linarith only [h1, h2]
-  have hlogb_eq : Real.sqrt (N : ℝ) / Real.logb 2 (N : ℝ) =
-      Real.log 2 * (Real.sqrt (N : ℝ) / Real.log (N : ℝ)) := by
-    unfold Real.logb; rw [div_div_eq_mul_div, mul_comm]; ring
-  rw [hlogb_eq]
-  calc B ≤ Real.log 2 * ((K : ℝ) / 4) := hB_le_K
-    _ ≤ Real.log 2 * (Real.sqrt (Real.sqrt (N : ℝ)) / 4) :=
-        mul_le_mul_of_nonneg_left (by linarith only [hfourth_ge]) (le_of_lt hlog2)
-    _ ≤ Real.log 2 * (Real.sqrt (N : ℝ) / Real.log (N : ℝ)) :=
-        mul_le_mul_of_nonneg_left hratio (le_of_lt hlog2)
+  have hM : (0 : ℝ) < max B 1 := lt_of_lt_of_le one_pos (le_max_right _ _)
+  obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.mp <| tendsto_natCast_atTop_atTop.eventually <|
+    Real.eventually_logb_le_mul_rpow one_lt_two one_half_pos (inv_pos.mpr hM)
+  refine ⟨max 2 N₀, fun N hN => ?_⟩
+  have hlog : 0 < Real.logb 2 (N : ℝ) :=
+    Real.logb_pos one_lt_two (by exact_mod_cast (show 1 < N by omega))
+  have h := hN₀ N (le_of_max_le_right hN)
+  rw [← Real.sqrt_eq_rpow, inv_mul_eq_div, le_div_iff₀' hM] at h
+  exact (le_max_left B 1).trans ((le_div_iff₀ hlog).mpr h)
 
 private theorem sqrt_hrK_eq {k : ℕ} (hk : 2 ≤ k) :
     Real.sqrt (48 * (k : ℝ) * (2 : ℝ) ^ (k * (k - 1) / 2)) =

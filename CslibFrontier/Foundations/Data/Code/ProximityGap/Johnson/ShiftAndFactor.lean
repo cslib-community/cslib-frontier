@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 
 /-!
 # Step 4: Choosing a Non-Degenerate Evaluation Point and Factor Shift
@@ -34,12 +35,6 @@ open Cslib.Code Finset Polynomial Polynomial.Bivariate
 variable {F : Type*} [Field F] [DecidableEq F]
 variable {ι : Type*} [Fintype ι]
 
-private theorem exists_eval_ne_zero_of_natDegree_lt_card {R : Type*} [CommRing R] [IsDomain R]
-    {p : R[X]} (hp : p ≠ 0) {T : Finset R} (hlt : p.natDegree < #T) :
-    ∃ x ∈ T, p.eval x ≠ 0 := by
-  by_contra! hall
-  exact hp (Polynomial.eq_zero_of_natDegree_lt_card_of_eval_eq_zero' p T hall hlt)
-
 private theorem exists_eval_C_ne_zero {F : Type*} [Field F] {H : F[X][X]} (hH : H ≠ 0)
     {T : Finset F} (hT : H.natDegree < #T) :
     ∃ x₀ ∈ T, H.eval (C x₀) ≠ 0 := by
@@ -49,7 +44,8 @@ private theorem exists_eval_C_ne_zero {F : Type*} [Field F] {H : F[X][X]} (hH : 
   have hdeg : ((Bivariate.swap H).coeff j).natDegree ≤ H.natDegree := by
     simpa only [Bivariate.swap_swap_apply] using
       Bivariate.natDegree_coeff_le_natDegree_swap (Bivariate.swap H) j
-  obtain ⟨x₀, hx₀, hne⟩ := exists_eval_ne_zero_of_natDegree_lt_card hj_ne (hdeg.trans_lt hT)
+  obtain ⟨x₀, hx₀, hne⟩ :=
+    Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt hj_ne (hdeg.trans_lt hT)
   refine ⟨x₀, hx₀, fun hH0 => hne ?_⟩
   have hc := congrArg (fun p : F[X] => p.coeff j) hH0
   rw [eval_eq_sum_range, finsetSum_coeff, coeff_zero] at hc
@@ -126,7 +122,7 @@ theorem exists_good_shift_and_factor
   have hT'_card : #T_R - 2 * s * B_Z ≤ #T'_R := by
     have h := Finset.card_filter_add_card_filter_not (s := T_R)
       (p := fun z => (H.eval (C x₀)).eval z = 0)
-    have hbad := (card_filter_eval_eq_zero_le hHx₀_ne T_R).trans
+    have hbad := (Polynomial.card_filter_eval_eq_zero_le hHx₀_ne T_R).trans
       ((natDegree_eval_C_le_degZ₂ H x₀).trans hH_degZ)
     change #(T_R.filter fun z => (H.eval (C x₀)).eval z = 0) + #T'_R = #T_R at h
     omega

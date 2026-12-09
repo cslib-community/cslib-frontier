@@ -70,7 +70,7 @@ theorem designPrime_prime (m : ℕ) : (designPrime m).Prime :=
 theorem lt_designPrime (m : ℕ) : m < designPrime m :=
   (Nat.find_spec (exists_prime_gt m)).2
 
-private theorem designPrime_le_of_prime {m p : ℕ} (hp : p.Prime) (hmp : m < p) :
+theorem designPrime_le_of_prime {m p : ℕ} (hp : p.Prime) (hmp : m < p) :
     designPrime m ≤ p :=
   Nat.find_min' (exists_prime_gt m) ⟨hp, hmp⟩
 

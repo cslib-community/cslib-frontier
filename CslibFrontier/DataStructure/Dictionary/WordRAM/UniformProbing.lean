@@ -1113,7 +1113,6 @@ private theorem finishInsertCode_execWithin {w base c_exp U V n_max : ℕ} {θ :
       base + slotOffset c_exp n_max + numBuckets n_max + slot.val := by omega
   have ha2 : base + slotOffset c_exp n_max + numBuckets n_max + slot.val + numBuckets n_max =
       base + slotOffset c_exp n_max + 2 * numBuckets n_max + slot.val := by omega
-  refine WP.exists_execWithin ?_
   wram_exec * [finishInsertCode, ha1, ha2]
   have hmem_eq : ((((((((d.set regAddr (base + slotOffset c_exp n_max + slot.val)).set regCond 1
       ).write (base + slotOffset c_exp n_max + slot.val) 1).set regAddr

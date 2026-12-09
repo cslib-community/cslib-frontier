@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReduction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.FiniteChildTable
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # Fixed-channel law for the cascade child challenge
@@ -207,32 +207,23 @@ theorem evalWith_cascadeChildChallengeAtProgram_eq_eager {count width n : ℕ}
         (ProbOracleComp.runWith (cascadeChildFiniteOracle table) program 0).map Prod.fst := by
   let start : LazyState count width n := ⟨0, []⟩
   let oracle (req : Unit × List Bool) := PMF.pure (randomFunctionOracle width challenge req.2)
-  have hrepr := ProbOracleComp.runWith_map_state (lazyChild family selected keys challenge)
+  have hrun := ProbOracleComp.runWith_map_fst_of_represent
+    (lazyChild family selected keys challenge)
     (fun request s => OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle oracle)
       (cascadeChildChallengeHandler family width n count selected.val keys request s))
     represent (lazyChild_repr family hlength selected keys challenge) program start
-  have hrun := congrArg (PMF.map Prod.fst) hrepr
-  simp only [PMF.map_comp, Function.comp_def] at hrun
   unfold cascadeChildChallengeAtProgram
   rw [OracleComp.evalWith_map, ProbOracleComp.evalWith_run_interpret]
   change (ProbOracleComp.runWith (fun req s =>
     OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle oracle)
       (cascadeChildChallengeHandler family width n count selected.val keys req s))
       program (represent start)).map Prod.fst = _
-  rw [← hrun]
-  have hcomplete := ProbOracleComp.runWith_simulation (lazyChild family selected keys challenge)
+  rw [← hrun, ProbOracleComp.runWith_map_fst_simulation (lazyChild family selected keys challenge)
     (eagerChild family selected keys challenge) completeTable
-    (lazyChild_complete family selected keys challenge) program start
-  have hproject : (ProbOracleComp.runWith (lazyChild family selected keys challenge)
-      program start).map Prod.fst = (completeTable start).bind fun table =>
-        (ProbOracleComp.runWith (eagerChild family selected keys challenge) program table).map
-          Prod.fst := by
-    simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
-      congrArg (PMF.map Prod.fst) hcomplete
-  rw [hproject, completeTable, PMF.bind_map]
+    (lazyChild_complete family selected keys challenge) program start, completeTable, PMF.bind_map]
   simp only [start, RandomOracle.ofList_nil, RandomOracle.complete_empty, PMF.pi_uniformOfFintype]
   congr 1 with table : 1
-  have htable := ProbOracleComp.runWith_map_state_of_invariant
+  exact ProbOracleComp.runWith_map_fst_of_invariant
     (eagerChild family selected keys challenge)
     (cascadeChildFiniteOracle (challengeTable family selected keys challenge table))
     TableState.assigned (fun s => s.table = table) (fun req s hs a s' hmem => by
@@ -243,8 +234,5 @@ theorem evalWith_cascadeChildChallengeAtProgram_eq_eager {count width n : ℕ}
       simp only [eagerChild, hs, PMF.map_comp, Function.comp_def]
       exact PMF.map_id _)
     program (⟨0, table⟩ : EagerState count width n) rfl
-  have hout := congrArg (PMF.map Prod.fst) htable
-  simp only [PMF.map_comp, Function.comp_def] at hout
-  exact hout
 
 end Cslib.Crypto

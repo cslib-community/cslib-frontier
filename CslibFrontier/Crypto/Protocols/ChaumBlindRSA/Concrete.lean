@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -157,8 +158,7 @@ theorem advantage_blindDist_eq_one_of_disjoint
     rcases hx with ⟨r, -, rfl⟩
     have hex : ∃ r' : G n₀, blind (e n₀) (m₁ n₀) r' = blind (e n₀) (m₁ n₀) r := ⟨r, rfl⟩
     simp [blindImageDist, hex]
-  rw [h0, h1, Game.advantage_pure_false_left, Game.succProbability, PMF.pure_apply]
-  simp
+  rw [h0, h1, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-! ### 3. Unhashed textbook one-more (2-to-3) homomorphic forgery refutation -/
 
@@ -231,11 +231,10 @@ theorem succProbability_oneMoreGame_homomorphic_eq_one {G : Type} [CommGroup G] 
       ((verifyBool_eq_true_iff (G := G) _ _ _).mp hv₂))
   have h₁₃ : m₁ ≠ m₁ * m₂ := fun h => hm₂ (mul_left_cancel ((mul_one m₁).trans h)).symm
   have h₂₃ : m₂ ≠ m₁ * m₂ := fun h => hm₁ (mul_right_cancel ((one_mul m₂).trans h)).symm
-  have hgame : oneMoreGame e d (homomorphicOneMoreAdversary m₁ m₂) n = PMF.pure true := by
-    simp only [oneMoreGame, homomorphicOneMoreAdversary, ProbOracleComp.runLog,
-      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
-      StateT.run_bind, StateT.run_pure, map_pure]
-    simp [StateT.run, oneMoreAccept, hv₁, hv₂, hv₃, h₁₂, h₁₃, h₂₃]
-  simp [Game.succProbability, hgame]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [oneMoreGame, homomorphicOneMoreAdversary, ProbOracleComp.runLog,
+    ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+    StateT.run_bind, StateT.run_pure, map_pure]
+  simp [StateT.run, oneMoreAccept, hv₁, hv₂, hv₃, h₁₂, h₁₃, h₂₃]
 
 end Cslib.Crypto.Protocols.ChaumBlindRSA

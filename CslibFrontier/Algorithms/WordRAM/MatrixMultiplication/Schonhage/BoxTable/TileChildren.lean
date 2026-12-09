@@ -11,8 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native ten-child accumulation
@@ -58,27 +57,23 @@ theorem exec_childLoop {w D V c e T p R C : ℕ} (x : Data registers)
       _ = k * C := by simp
       _ ≤ 10 * C := Nat.mul_le_mul_right C hk
   let P (j : ℕ) (y : Data registers) : Prop :=
-    y.regs Reg.accumulator = Signed.encode (∑ d ∈ Finset.range j, b d) ∧
-      y.mem = x.mem ∧ (∀ i, ¬ChildLocal i → y.regs i = x.regs i)
-  have hi : P (x.regs Reg.term) x := ⟨by simp [hd, hacc, Signed.encode], rfl, fun _ _ => rfl⟩
-  have hb (y : Data registers) (hy : P (y.regs Reg.term) y) (hlt : y.regs Reg.term < 10) :
-      ∃ z, ExecWithin (w + 2) addChild y z 29 ∧ P (y.regs Reg.term + 1) z ∧
-        z.regs Reg.term = y.regs Reg.term + 1 := by
-    obtain ⟨hsumy, hmem, hregs⟩ := hy
+    y.regs Reg.accumulator = Signed.encode (∑ d ∈ Finset.range j, b d) ∧ y.mem = x.mem
+  wram_loop_count P limit 10 cost 29 [hd, h10]
+  · intro k hlt v m hk ⟨hsumy, hmem⟩
     have := hrange _ hlt
-    obtain ⟨z, hz, hza, hzd, hzm, hzf⟩ := exec_addChild
+    refine WP.of_spec (exec_addChild (D := D) (V := V) (c := c) (e := e) (p := p) (d := k)
       (hsigned.of_natAbs_le (hsum _ hlt.le))
-      (hsigned.of_natAbs_le ((hmag _ hlt).trans (by omega))) y
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) hTpos (by regs_frame)
-      rfl hsumy (by regs_frame) (by regs_frame)
-      (by simpa only [hmem] using hrank _ hlt)
-      (by simpa only [hmem] using hvalue _ hlt)
-      (hfit.of_le (by omega))
-    exact ⟨z, hz, ⟨by simpa only [Finset.sum_range_succ] using hza, hzm.trans hmem,
-      fun i hi => (hzf i hi).trans (hregs i hi)⟩, hzd⟩
-  obtain ⟨y, hy, ⟨hya, hym, hyf⟩, hdone⟩ := ExecWithin.loop_count P
-    (fun _ ⟨_, _, hf⟩ => (hf _ (by decide)).trans h10) hb (by simp [hd]) hi
-  exact ⟨y, by simpa only [hd] using hy, hdone, hya, hym, hyf⟩
+      (hsigned.of_natAbs_le ((hmag _ hlt).trans (by omega))) _
+      (by wram_simp [hD]) (by wram_simp [hV]) (by wram_simp [hc]) (by wram_simp [he])
+      (by wram_simp [hT]) hTpos (by wram_simp [hp]) (by wram_simp [hk]) (by wram_simp [hsumy])
+      (by wram_simp [h9]) (by wram_simp [h1])
+      (by wram_simp [hmem]; exact hrank _ hlt) (by wram_simp [hmem]; exact hvalue _ hlt)
+      (by fits)) ?_
+    rintro z ⟨hza, hzd, hzm, -⟩
+    exact ⟨le_rfl, hzd, by simpa only [Finset.sum_range_succ] using hza,
+      hzm.trans (by wram_simp [hmem])⟩
+  · rintro v m hdone ⟨hya, hym⟩
+    exact ⟨hdone, hya, hym, fun i hi =>
+      Data.havoc_regs_of_preserves (by unfold ChildLocal at hi; decide +kernel +revert) _ _ _⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable

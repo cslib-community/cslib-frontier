@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -825,12 +826,9 @@ private theorem CoreValid.tail_block_card_lt {bp : BlockPoolState} (hv : bp.Core
     rw [hsplit, card_union_of_disjoint (disjoint_filter.mpr fun _ _ h0 h2 => by omega),
       hv.card_blkTag_zero, hv.card_blkTag_two]
   refine ⟨hcard_eq, ?_⟩
-  have hsum_lt : ∑ b ∈ Finset.range bp.M, bp.r b < bp.M * (6 * bp.K) :=
-    calc ∑ b ∈ Finset.range bp.M, bp.r b
-        < ∑ _b ∈ Finset.range bp.M, (6 * bp.K) :=
-          Finset.sum_lt_sum_of_nonempty ⟨0, mem_range.mpr (by omega)⟩ fun b hb =>
-            (hv.bkt_bounds b (mem_range.mp hb)).2.1
-      _ = bp.M * (6 * bp.K) := by rw [Finset.sum_const_nat (fun _ _ => rfl), card_range]
+  have hsum_lt : ∑ b ∈ Finset.range bp.M, bp.r b < bp.M * (6 * bp.K) := by
+    simpa using Finset.sum_lt_card_mul ⟨0, mem_range.mpr (by omega)⟩ fun b hb =>
+      (hv.bkt_bounds b (mem_range.mp hb)).2.1
   rw [hv.sum_r_eq_tail_supply, show bp.M * (6 * bp.K) = (6 * bp.M) * bp.K by ac_rfl] at hsum_lt
   stride_omega
 

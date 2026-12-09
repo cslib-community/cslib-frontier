@@ -14,6 +14,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsFinite
 import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsInequalities
 import CslibFrontier.Foundations.Combinatorics.Partition.DivisorRecurrence
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.PSeries
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -106,11 +107,8 @@ private theorem lambert_filter_ge {u : ℝ} (hu : 0 < u) (D : ℕ) :
           intro i _ _
           positivity
       _ = 3 * ∑ e ∈ range (D + 1), (e : ℝ) * (exp (-u) ^ 3) ^ e := by
-          rw [sum_image (fun a _ b _ h => by omega), mul_sum]
-          refine sum_congr rfl fun e _ => ?_
-          rw [← pow_mul]
-          push_cast
-          ring
+          rw [sum_image (fun a _ b _ h => by omega)]
+          sum_ring [← pow_mul, Nat.cast_mul, Nat.cast_ofNat]
       _ ≤ 3 * (exp (-(3 * u)) / (1 - exp (-(3 * u))) ^ 2) := by
           rw [hcube]
           exact mul_le_mul_of_nonneg_left
@@ -209,10 +207,8 @@ private theorem W_ge {n M : ℕ} {s : ℝ} (hs : 0 < s) (hMn : M ≤ n) :
   calc 2 / (3 * s ^ 2) * ∑ m ∈ Icc 1 M, 1 / (m : ℝ) ^ 2 - M / 12 - M * T
       = ∑ m ∈ Icc 1 M, (2 / (3 * (s * m) ^ 2) - 1 / 12 - T) := by
         rw [sum_sub_distrib, sum_sub_distrib, sum_const, sum_const, Nat.card_Icc,
-          Nat.add_sub_cancel, nsmul_eq_mul, nsmul_eq_mul, mul_sum]
-        congr 2
-        · exact sum_congr rfl fun m _ => by ring
-        · ring
+          Nat.add_sub_cancel]
+        sum_ring
     _ ≤ ∑ m ∈ Icc 1 M, ∑ d ∈ range (n / m + 1) with ¬ 3 ∣ d,
           (d : ℝ) * exp (-(s * ((m * d : ℕ) : ℝ))) := by
         refine sum_le_sum fun m hm => ?_
@@ -593,8 +589,7 @@ private theorem step {n : ℕ} (hn : 10000 ≤ n) :
     _ = ∑ k ∈ Icc 1 n, (sigma3 k : ℝ) * (exp (103 / 50 * r) * (exp (-(s * k)) -
           s / (4 * n) * ((k : ℝ) ^ 2 * exp (-(s * k))) -
           3 * s / (4 * n ^ 2) * ((k : ℝ) ^ 3 * exp (-(s * k))))) := by
-        simp only [mul_sum, mul_sub, ← sum_sub_distrib]
-        exact sum_congr rfl fun k _ => by ring
+        sum_ring
     _ ≤ _ := sum_le_sum fun k hk => mul_le_mul_of_nonneg_left
         (exp_sqrt_sub_ge hn0 hs_def (mem_Icc.mp hk).2) (Nat.cast_nonneg _)
 
@@ -622,8 +617,7 @@ theorem exp_le_card_restricted (n : ℕ) :
           sum_le_sum fun k hk => mul_le_mul_of_nonneg_left
             (ih (n - k) (by rw [mem_Icc] at hk; omega)) (Nat.cast_nonneg _)
       _ = n * (403 * #(restricted n (¬ 3 ∣ ·))) := by
-          rw [show (n : ℝ) * (403 * #(restricted n (¬ 3 ∣ ·))) =
-            403 * ((n : ℝ) * #(restricted n (¬ 3 ∣ ·))) by ring, hrec, mul_sum]
-          exact sum_congr rfl fun k _ => by ring
+          rw [mul_left_comm, hrec]
+          sum_ring
 
 end Nat.Partition

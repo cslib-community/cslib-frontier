@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts
 public import CslibFrontier.Probability.LogisticGrid
 import CslibFrontier.Probability.BernsteinUniform
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -323,17 +323,12 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
 every large `d`. -/
 private theorem eventually_mul_pow_le (A : ℝ) (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ d : ℕ in atTop, A * (log (2 * d) ^ (1 / 4 : ℝ)) ^ k ≤ ε * √(d : ℝ) := by
-  have h := ((isLittleO_log_rpow_rpow_atTop (1 / 4 * k) one_half_pos).comp_tendsto
-    (tendsto_id.const_mul_atTop two_pos)).const_mul_left A
-  filter_upwards [tendsto_natCast_atTop_atTop.eventually
-    ((h.def (half_pos hε)).and (eventually_ge_atTop 1))] with d ⟨hd, hd1⟩
-  simp only [Function.comp_apply, id_eq, ← sqrt_eq_rpow, sqrt_mul zero_le_two] at hd
-  rw [norm_of_nonneg (by positivity : (0 : ℝ) ≤ √2 * √(d : ℝ))] at hd
-  rw [← rpow_natCast, ← rpow_mul (log_nonneg (by linarith))]
-  have := mul_le_mul_of_nonneg_right sqrt_two_lt_three_halves.le
-    (mul_nonneg hε.le (sqrt_nonneg (d : ℝ)))
-  linarith [le_norm_self (A * log (2 * (d : ℝ)) ^ (1 / 4 * (k : ℝ))),
-    mul_nonneg hε.le (sqrt_nonneg (d : ℝ))]
+  filter_upwards [((tendsto_natCast_atTop_atTop (R := ℝ)).const_mul_atTop two_pos).eventually
+      (Real.eventually_mul_log_rpow_le_rpow (2 * A / ε) (1 / 4 * k) one_half_pos),
+    eventually_ge_atTop 1] with d hd hd1
+  rw [← sqrt_eq_rpow, sqrt_mul zero_le_two, div_mul_eq_mul_div, div_le_iff₀ hε] at hd
+  rw [← rpow_natCast, ← rpow_mul (log_nonneg (by cast_linarith [hd1]))]
+  nlinarith [sqrt_two_lt_three_halves, mul_nonneg hε.le (sqrt_nonneg (d : ℝ))]
 
 /-! ### The cut bound -/
 

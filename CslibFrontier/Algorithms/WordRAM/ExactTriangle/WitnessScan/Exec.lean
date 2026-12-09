@@ -83,7 +83,6 @@ theorem exec {w U : ℕ} (A : Args) (AB BC AC : ℕ → ℕ → ℤ) (x : Data 3
         (Nat.add_le_add (hmag A.a ha A.b hb).1 (hmag A.b hb _ hcur).2.1 |>.trans (by omega)))
     refine ⟨by rw [sargs.2.2.2.2.2.2.2]; omega, ?_⟩
     unfold step
-    refine WP.seq ?_
     wram_call (exec_testVertex (rb := A.bc + A.b * A.n + A.first)
       (ra := A.ac + A.a * A.n + A.first) (c := v Reg.index) _
       (by wram_simp [srowB]) (by wram_simp [srowA]) (by wram_simp)

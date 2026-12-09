@@ -71,7 +71,6 @@ private theorem exec_aoSt {w Z i v : ℕ} (s : Fin 32) (z : Data 32) (hZ : z.reg
     (hs : z.regs s = v) (hsA : s ≠ dA) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoSt i s) z z' 3 ∧ z'.mem = Function.update z.mem (Z + i) v ∧
       ∀ j : Fin 32, j ≠ dA → z'.regs j = z.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec * [aoSt, hZ, hs, hsA]
   exact ⟨by wram_simp, fun j h₁ => by wram_simp⟩
 
@@ -79,7 +78,6 @@ private theorem exec_aoLd {w Z i v : ℕ} (d : Fin 32) (z : Data 32) (hZ : z.reg
     (hm : z.mem (Z + i) = v) (hf : Fits w (Z + i)) :
     ∃ z', ExecWithin w (aoLd i d) z z' 3 ∧ z'.mem = z.mem ∧ z'.regs d = v ∧
       ∀ j : Fin 32, j ≠ dA → j ≠ d → z'.regs j = z.regs j := by
-  refine WP.exists_execWithin ?_
   wram_exec * [aoLd, hZ, hm]
   exact ⟨by wram_simp, by wram_simp, fun j h₁ h₂ => by wram_simp⟩
 
@@ -87,7 +85,6 @@ private theorem exec_aoLd {w Z i v : ℕ} (d : Fin 32) (z : Data 32) (hZ : z.reg
 private theorem exec_argC0 {w : ℕ} (z : Data 32) :
     ∃ y, ExecWithin w (ram[ Reg.argC ← #0 ] : Code .standard 32) z y 1 ∧ y.mem = z.mem ∧
       y.regs Reg.argC = 0 ∧ ∀ r : Fin 32, r ≠ Reg.argC → y.regs r = z.regs r := by
-  refine WP.exists_execWithin ?_
   wram_exec *
   exact ⟨rfl, by wram_simp, fun r h₁ => by wram_simp [h₁]⟩
 
@@ -247,7 +244,6 @@ private theorem exec_aoOther {w N p : ℕ} {r : GateRow} (z : Data 32)
       Code .standard 32) z y 4 ∧ y.mem = z.mem ∧
       y.regs d5 = (if r.left = p + 2 then r.right - 2 else r.left - 2) ∧
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = z.regs i := by
-    refine WP.exists_execWithin ?_
     by_cases hlp : r.left = p + 2 <;>
     · wram_exec * [hp, hB, hl, hr, hlp, hl2, hr2]
       refine ⟨rfl, by wram_simp; simp [hlp], fun i hi => ?_⟩
@@ -277,7 +273,6 @@ private theorem exec_aoFix {w N wv : ℕ} {r : GateRow} (z : Data 32)
   have := hrow.1
   have hbool (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
-  refine WP.exists_execWithin ?_
   unfold aoFix
   by_cases hrw : r.right = wv + 2
   case' pos =>
@@ -542,7 +537,6 @@ private theorem exec_aoK {w N : ℕ} {R : Option ℕ} (z : Data 32)
     (hR : ∀ K, R = some K → K < N) :
     ∃ z', ExecWithin w aoK z z' 4 ∧ z'.mem = z.mem ∧ z'.regs d4 = R.getD 0 ∧
       ∀ i : Fin 32, i ≠ d4 → z'.regs i = z.regs i := by
-  refine WP.exists_execWithin ?_
   unfold aoK
   cases R with
   | none =>
@@ -575,7 +569,6 @@ private theorem exec_aoSel {w N E Z Hc K Hw : ℕ} (z : Data 32) (hZ : z.regs Re
       if d6 = d7 then [ d5 ← d8 ] else [ d5 ← d6 ] ] : Code .standard 32) z₂ y 7 ∧
       y.mem = z₂.mem ∧ y.regs d5 = (if Hc = K then (if Hw = N + E then Hc else Hw) else Hc) ∧
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = z₂.regs i := by
-    refine WP.exists_execWithin ?_
     by_cases h₁ : Hw = N + E <;> by_cases h₂ : Hc = K
     all_goals
       wram_exec * [hC₂, hN₂, hE₂, h6, v₂, h₁, h₂]
@@ -1037,7 +1030,6 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
       ∀ i : Fin 32, i ≠ dC → y.regs i = x₉.regs i := by
     have hN' : x₉.regs Reg.argN = N := (r₉ (by decide)).trans (by regs_frame)
     have hE' : x₉.regs Reg.numE = E := (r₉ (by decide)).trans (by regs_frame)
-    refine WP.exists_execWithin ?_
     wram_exec * [hN', hE']
     exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
   -- the registers kept from `z` up to `x₁₀`
@@ -1120,7 +1112,6 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
   obtain ⟨x₀, e₀, m₀, z₀, r₀⟩ : ∃ y, ExecWithin w aoZ x y 10 ∧ y.mem = x.mem ∧
       y.regs Reg.eqnIdx = Z ∧ ∀ i : Fin 32, i ≠ Reg.eqnIdx → i ≠ dA → i ≠ dC →
         y.regs i = x.regs i := by
-    refine WP.exists_execWithin ?_
     wram_exec * [aoZ, hb, hN, hE, hn]
     exact ⟨rfl, by wram_simp; omega, fun i h₁ h₂ h₃ => by wram_simp [h₁, h₂, h₃]⟩
   -- the pair of `p`

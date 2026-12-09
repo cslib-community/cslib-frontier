@@ -568,7 +568,6 @@ private theorem mergePassSetup_exec {w bb W lo_v mid_v hi_v : ℕ}
     ⟨hmid, hhi, hout, ⟨hpA.symm ▸ le_rfl, hpA.symm ▸ hle1, hpB.symm ▸ le_rfl, hpB.symm ▸ hle2,
       le_rfl, by rwa [hpA, hpB], hmem ▸ Modifies.refl _ _, [], by simp,
       Block.holdsList_nil _ _, by simp [hpA, hpB]⟩⟩
-  refine WP.exists_execWithin ?_
   unfold mergePassSetup
   by_cases hm1 : keys.length < lo_v + W
   · have hm_eq : mid_v = keys.length := by omega
@@ -844,7 +843,6 @@ theorem mergeSortPerm_exec {w kb pb bb : ℕ} (keys : List ℕ) (x : Data 18)
   let PInit (s : ℕ) (y : Data 18) : Prop :=
     Modifies (Block.mk pb keys.length).footprint x.mem y.mem ∧
       Block.HoldsList pb (List.range s) y.mem
-  refine WP.exists_execWithin ?_
   unfold mergeSortPerm
   wram_exec *
   wram_loop_count PInit limit keys.length cost 3 [hn, List.range_zero]

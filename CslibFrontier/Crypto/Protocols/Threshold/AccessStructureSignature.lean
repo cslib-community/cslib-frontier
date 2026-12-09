@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -239,11 +239,9 @@ theorem succProbability_experiment_of_authorized
   have hfresh : ∀ m log, S.fresh A.corrupt m log = false := fun m log => by
     simp only [fresh, decide_eq_false_iff_not, not_and]
     exact fun hc => (hc h).elim
-  have heval : ProbComp.eval (S.experiment A) = PMF.pure false := by
-    rw [eval_experiment]
-    simp only [hfresh, Bool.and_false, Function.const_def, PMF.map_const]
-    exact _root_.PMF.bind_const _ _
-  simp [Experiment.succProbability, Game.succProbability, heval]
+  rw [Experiment.succProbability, Game.succProbability_eq_zero_iff, eval_experiment]
+  simp only [hfresh, Bool.and_false, Function.const_def, PMF.map_const]
+  exact _root_.PMF.bind_const _ _
 
 end AccessSignatureScheme
 
@@ -527,17 +525,14 @@ theorem succProbability_combineForger (A : AccessStructure Party)
     (w : (i : s) → Fin (P.rowDim i) → ZMod (PG.G₀.order d)) (m₀ : M)
     (hw : ∑ i : s, Matrix.vecMul (w i) (P.matrix i) = P.target) (hs : ¬ A.authorized s) :
     ((lsssScheme PG d A P W H).experiment (combineForger P H s w m₀)).succProbability = 1 := by
-  have heval : ProbComp.eval ((lsssScheme PG d A P W H).experiment (combineForger P H s w m₀)) =
-      PMF.pure true := by
-    rw [AccessSignatureScheme.eval_experiment]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun keys hkeys => ?_).trans
-      (_root_.PMF.bind_const _ _)
-    obtain ⟨x, k, rfl⟩ := exists_eq_of_mem_support_lsssKeyGen hkeys
-    have hcomb : (combineSmul P w fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
-      combineSmul_linearShareSmul P k x (H m₀) w hw
-    simp [ProbOracleComp.runLog, AccessSignatureScheme.fresh, lsssScheme, combineForger, hs,
-      hcomb, lsssVerify_smul]
-  simp [Experiment.succProbability, Game.succProbability, heval]
+  rw [Experiment.succProbability, AccessSignatureScheme.eval_experiment]
+  refine Game.succProbability_bind_eq_of_support _ fun keys hkeys =>
+    Game.succProbability_eq_one_iff.mpr ?_
+  obtain ⟨x, k, rfl⟩ := exists_eq_of_mem_support_lsssKeyGen hkeys
+  have hcomb : (combineSmul P w fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
+    combineSmul_linearShareSmul P k x (H m₀) w hw
+  simp [ProbOracleComp.runLog, AccessSignatureScheme.fresh, lsssScheme, combineForger, hs,
+    hcomb, lsssVerify_smul]
 
 /-- **The access structure matters**: if `w` gives valid recombination weights for a coalition `s`
 that `A` does not authorize, the constant family `lsssScheme PG d A P W H` is not

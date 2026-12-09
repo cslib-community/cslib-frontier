@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Translation-Invariant Key Sources for Secret Sharing
@@ -69,10 +70,7 @@ theorem viewDistOf_eq_of_map_add_eq {Secret Key Party : Type*} {Share : Party �
     (hshift : ∀ k, (fun i : s => share k m₀ i.val) = fun i : s => share (k + δ) m₁ i.val) :
     viewDistOf Q share s m₀ = viewDistOf Q share s m₁ := by
   conv_rhs => rw [← hQ]
-  simp only [viewDistOf, PMF.map_comp]
-  congr 1
-  funext k
-  exact hshift k
+  exact (map_map_eq_map Q fun k => (hshift k).symm).symm
 
 end AccessStructure
 

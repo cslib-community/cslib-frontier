@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Analysis.Asymptotics.Lemmas
@@ -239,11 +240,8 @@ theorem auxDim_le_two_pow (n : ℕ) : auxDim n ≤ 2 ^ (Nat.clog 2 n / 128) := b
       ((Nat.sqrt_le' lam).trans (Nat.le_pow_clog one_lt_two lam))
   have hnuQ : nu * (lam / (128 * nu)) ≤ lam / 128 := by
     rw [← Nat.div_div_eq_div_mul]; exact Nat.mul_div_le (lam / 128) nu
-  calc (lam.sqrt / nu ^ 2) ^ (2 * (lam / (128 * nu)))
-      = ((lam.sqrt / nu ^ 2) ^ 2) ^ (lam / (128 * nu)) := pow_mul _ 2 _
-    _ ≤ (2 ^ nu) ^ (lam / (128 * nu)) := Nat.pow_le_pow_left hr2 _
-    _ = 2 ^ (nu * (lam / (128 * nu))) := (pow_mul 2 _ _).symm
-    _ ≤ 2 ^ (lam / 128) := Nat.pow_le_pow_right two_pos hnuQ
+  rw [pow_mul]
+  nat_log
 
 /-- Real-exponent form `D ≤ 2 ^ ((λ : ℝ) / 128)` of Lemma 4.8. -/
 theorem auxDim_le_rpow (n : ℕ) :
@@ -424,11 +422,8 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
   have hdenom_nat : b * r ^ 2 * lam ≤ 2 ^ m := by
     have hr2_lam : r ^ 2 ≤ lam :=
       (Nat.pow_le_pow_left (Nat.div_le_self _ _) 2).trans (Nat.sqrt_le' lam)
-    calc b * r ^ 2 * lam
-        ≤ lam ^ β * lam * lam := Nat.mul_le_mul (Nat.mul_le_mul hb₂ hr2_lam) le_rfl
-      _ = lam ^ (β + 2) := by ring
-      _ ≤ (2 ^ nu) ^ (β + 2) := Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two lam) (β + 2)
-      _ = 2 ^ m := by rw [← pow_mul, mul_comm]
+    have hm : m = nu * β + 2 * nu := by dsimp only [m]; ring
+    nat_log
   have hpow_le_budget : 1 / (2 : ℝ) ^ m ≤ tailBudget b n :=
     one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hdenom_nat)
   exact (hhoeff.trans hexp_step).trans_lt (hexp_lt_pow.trans_le hpow_le_budget)
@@ -471,10 +466,7 @@ theorem rowCost_le {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 32 ≤ rowBound �
   have htau_term : tau n * Real.log (2 * (D : ℝ) + 1) ≤ 2 * (nu : ℝ) ^ 2 / Real.sqrt lam := by
     have h2D_nat : 2 * D + 1 ≤ 2 ^ lam := by
       have hD : D ≤ 2 ^ (lam / 128) := auxDim_le_two_pow n
-      have h1 : 1 ≤ 2 ^ (lam / 128) := Nat.one_le_two_pow
-      calc 2 * D + 1 ≤ 2 ^ 2 * 2 ^ (lam / 128) := by omega
-        _ = 2 ^ (lam / 128 + 2) := by rw [← pow_add, add_comm]
-        _ ≤ 2 ^ lam := Nat.pow_le_pow_right two_pos (by omega)
+      nat_log
     have hlog_D : Real.log (2 * (D : ℝ) + 1) ≤ lam :=
       Real.log_le_of_le_two_pow (by positivity) (by exact_mod_cast h2D_nat)
     have hr_pos : (0 : ℝ) < r := by positivity
@@ -505,10 +497,8 @@ theorem rowCost_le {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 32 ≤ rowBound �
         _ = 512 * ((β : ℝ) + 3) * (nu : ℝ) * Q := by ring
     have hlog_Q : Real.log (2 * (Q : ℝ) / R) ≤ 2 * nu := by
       have h2Q_nat : 2 * Q ≤ 2 ^ (2 * nu) := by
-        calc 2 * Q ≤ 2 * 2 ^ nu :=
-              Nat.mul_le_mul_left 2 ((Nat.div_le_self _ _).trans (Nat.le_pow_clog one_lt_two lam))
-          _ = 2 ^ (nu + 1) := (pow_succ' 2 nu).symm
-          _ ≤ 2 ^ (2 * nu) := Nat.pow_le_pow_right two_pos (by omega)
+        have hQ : Q ≤ lam := Nat.div_le_self _ _
+        nat_log
       have hQR_le : 2 * (Q : ℝ) / R ≤ (2 : ℝ) ^ (2 * nu) := by
         have hR1 : (1 : ℝ) ≤ R := by exact_mod_cast (by omega : 1 ≤ R)
         calc 2 * (Q : ℝ) / R ≤ 2 * (Q : ℝ) / 1 := by gcongr
@@ -658,24 +648,12 @@ private theorem eventually_thresholds {β : ℕ} :
         _ ≤ 2048 * ((β : ℝ) + 3) * (nu : ℝ) * Real.sqrt lam := by gcongr <;> linarith
         _ ≤ lam := hnu_sqrt.le
     exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by exact_mod_cast h4)
-  have hlam_pow : lam ≤ 2 ^ nu := Nat.le_pow_clog one_lt_two lam
-  have hbal1 : 4 * lam ^ β * 2 ^ (2 * (lam / 128)) ≤ n := by
-    calc 4 * lam ^ β * 2 ^ (2 * (lam / 128))
-        ≤ 2 ^ 2 * (2 ^ nu) ^ β * 2 ^ (2 * (lam / 128)) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hlam_pow β))
-      _ = 2 ^ (2 + nu * β + 2 * (lam / 128)) := by rw [← pow_mul, ← pow_add, ← pow_add]
-      _ ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right two_pos (by rw [mul_comm nu β]; omega)
-      _ ≤ n := h2pow_n
+  have hbal1 : 4 * lam ^ β * 2 ^ (2 * (lam / 128)) ≤ n := by nat_log
   have hbal2 : 2 * numNodes n * numGroups n ^ 2 ≤ n := by
     have hQ_lam : numNodes n ≤ lam := Nat.div_le_self _ _
     have hr2_lam : numGroups n ^ 2 ≤ lam :=
       (Nat.pow_le_pow_left (Nat.div_le_self _ _) 2).trans (Nat.sqrt_le' lam)
-    calc 2 * numNodes n * numGroups n ^ 2
-        ≤ 2 ^ 1 * 2 ^ nu * 2 ^ nu :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left 2 (hQ_lam.trans hlam_pow)) (hr2_lam.trans hlam_pow)
-      _ = 2 ^ (1 + nu + nu) := by rw [← pow_add, ← pow_add]
-      _ ≤ 2 ^ (lam - 1) := Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ n := h2pow_n
+    nat_log
   exact ⟨hn20, hr, hR, hRQ, hbal1, hbal2⟩
 
 /-- **Lemma 4.8 of `[OpenAI2026ETH]`**: for every integer `1 ≤ β`, there exists `n₀ ≥ 20` such that
@@ -698,9 +676,8 @@ theorem exists_feasible {β : ℕ} (hβ : 1 ≤ β) :
   have haux_bal : 2 * (b + w) * auxDim n ^ 2 ≤ M := by
     have hbw : 2 * (b + w) ≤ 4 * Nat.clog 2 n ^ β := by omega
     have hD2 : auxDim n ^ 2 ≤ 2 ^ (2 * (Nat.clog 2 n / 128)) := by
-      calc auxDim n ^ 2 ≤ (2 ^ (Nat.clog 2 n / 128)) ^ 2 :=
-            Nat.pow_le_pow_left (auxDim_le_two_pow n) 2
-        _ = 2 ^ (2 * (Nat.clog 2 n / 128)) := by rw [← pow_mul, mul_comm]
+      have := auxDim_le_two_pow n
+      nat_log
     exact (Nat.mul_le_mul hbw hD2).trans (hbal1.trans hnM)
   have hsub := interval_subset_range (β := β) hr (by omega) (by omega)
   exact
@@ -728,9 +705,7 @@ theorem exists_feasible_of_le_const {β : ℕ} (hβ : 1 ≤ β) :
       n ≤ M → M ≤ b * n → Feasible β n b w M := by
   obtain ⟨n₀, hn₀20, hfeas⟩ := exists_feasible hβ
   refine ⟨n₀, hn₀20, fun {n b w M} hn hb₁ hb₂ hw₁ hw₂ hnM hMbn => ?_⟩
-  have h2_le_lam : 2 ≤ Nat.clog 2 n :=
-    (show 2 = Nat.clog 2 (2 ^ 2) from (Nat.clog_pow 2 2 one_lt_two).symm).trans_le
-      (Nat.clog_mono_right 2 (by omega))
+  have h2_le_lam : 2 ≤ Nat.clog 2 n := by nat_log
   have hβ_le_pow : β ≤ Nat.clog 2 n ^ β :=
     Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left h2_le_lam β)
   exact hfeas hn hb₁ (hb₂.trans hβ_le_pow) hw₁ (hw₂.trans hβ_le_pow) hnM hMbn

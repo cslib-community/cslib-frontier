@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Spectral bounds for uniform communication discrepancy
@@ -52,14 +53,11 @@ theorem discrepancy_uniformOfFintype_le_l2_opNorm (f : X → Y → Bool) :
   have hN : 0 < N :=
     mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_pos.mpr Fintype.card_pos)
   have hs : 0 < √N := Real.sqrt_pos.mpr hN
-  have hmass (x : X) (y : Y) :
-      ((PMF.uniformOfFintype (X × Y)) (x, y)).toReal = N⁻¹ := by
-    simp [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      Fintype.card_prod, N]
   have hscale : discrepancy (PMF.uniformOfFintype (X × Y)) f * N =
       |∑ x ∈ A, ∑ y ∈ B, signVal (f x y)| := by
     rw [← hAB]
-    simp only [hmass, ← mul_sum, abs_mul, abs_inv, abs_of_pos hN]
+    simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Nat.cast_mul, ← mul_sum,
+      abs_mul, abs_inv, abs_of_pos hN, N]
     field_simp
   have hrect : |∑ x ∈ A, ∑ y ∈ B, signVal (f x y)| ≤ ‖signMatrix ℝ f‖ * √N := by
     calc _ ≤ ‖signMatrix ℝ f‖ * √(#A : ℝ) * √(#B : ℝ) := by

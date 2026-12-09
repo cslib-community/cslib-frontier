@@ -137,7 +137,6 @@ theorem insertCode_spec {w base capNodes t k v : ℕ} {tr : BTree ℕ ℕ} {x : 
       Modifies (Block.mk base (arenaWords t capNodes)).footprint x.mem y.mem := by
   dsimp only [allocCount] at hcap ⊢
   simp only [exists_and_left]
-  apply WP.exists_execWithin
   have ht := hr.two_le
   have hfit := hr.fits_arena
   have hbdd := hr.bounded

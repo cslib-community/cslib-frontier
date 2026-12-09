@@ -24,6 +24,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander
 import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Field.Basic
@@ -2080,28 +2081,13 @@ private theorem evalDegTwo_one_sub_X_mul_of_totalDegree_le_one [Finite V]
 private theorem linear_sq_expand [Fintype V] (c₀ : R) (c : V → R) :
     (C c₀ + ∑ v : V, C (c v) * X v) ^ 2 = C (c₀ ^ 2) + ∑ v : V, C (2 * c₀ * c v) * X v +
       ∑ u : V, ∑ v : V, C (c u * c v) * (X u * X v) := by
-  rw [pow_two, add_mul, mul_add, mul_add]
-  have h1 : (∑ v : V, C (c v) * X v) * C c₀ + C c₀ * ∑ v : V, C (c v) * X v =
-      ∑ v : V, C (2 * c₀ * c v) * X v := by
-    rw [Finset.sum_mul, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [map_mul, map_ofNat]; ring
-  have h2 : (∑ u : V, C (c u) * X u) * (∑ v : V, C (c v) * X v) =
-      ∑ u : V, ∑ v : V, C (c u * c v) * (X u * X v) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    simp only [map_mul]; ring
-  have h0 : (C c₀ : MvPolynomial V R) * C c₀ = C (c₀ ^ 2) := by simp [pow_two]
-  linear_combination h0 + h1 + h2
+  sum_ring [map_mul, map_pow, map_ofNat]
 
 private theorem sum_diag_sq_split [Fintype V] [DecidableEq V] (y c : V → R) :
     ∑ u : V, ∑ v : V, c u * c v * (if u = v then y u else y u * y v) =
       (∑ v : V, c v * y v) ^ 2 + ∑ v : V, c v ^ 2 * y v * (1 - y v) := by
   have hmulp : (∑ x : V, c x * y x) ^ 2 = ∑ u : V, ∑ v : V, c u * y u * (c v * y v) := by
-    rw [pow_two, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun u _ => by rw [Finset.mul_sum]
+    sum_ring
   rw [hmulp, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun u _ => ?_
   have hdiff : ∑ v : V, (c u * c v * (if u = v then y u else y u * y v) -
@@ -2131,13 +2117,7 @@ private theorem evalDegTwo_diag_sq [Fintype V] [DecidableEq V] (y : V → R)
   conv_lhs => rw [hs_eq, linear_sq_expand]
   simp only [map_add, map_sum, evalDegTwo_C, evalDegTwo_C_mul, evalDegTwo_X,
     evalDegTwo_X_mul_X y hY]
-  have hcross : 2 * c₀ * ∑ v : V, c v * y v = ∑ v : V, 2 * c₀ * c v * y v := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun v _ => by ring
-  rw [hcross]
-  dsimp only [Y]
-  rw [sum_diag_sq_split y c]
-  ring
+  sum_ring [Y, sum_diag_sq_split y c]
 
 end DegTwoEval
 
@@ -2519,13 +2499,6 @@ private theorem php_combine_identity {R : Type*} [CommRing R] {m n : ℕ} (hnm :
     (∑ i : Fin m, (∑ j : Fin n, (X (i, j) : MvPolynomial (Fin m × Fin n) R) - 1)) +
       (∑ j : Fin n, (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R))) +
       C ((m - n - 1 : ℕ) : R) = -1 := by
-  have h1 : (∑ i : Fin m, (∑ j : Fin n, (X (i, j) : MvPolynomial (Fin m × Fin n) R) - 1)) =
-      (∑ i : Fin m, ∑ j : Fin n, X (i, j)) - (m : MvPolynomial (Fin m × Fin n) R) := by
-    simp [Finset.sum_sub_distrib]
-  have h2 : (∑ j : Fin n, (1 - ∑ i : Fin m, (X (i, j) : MvPolynomial (Fin m × Fin n) R))) =
-      (n : MvPolynomial (Fin m × Fin n) R) - ∑ i : Fin m, ∑ j : Fin n, X (i, j) := by
-    rw [Finset.sum_sub_distrib, Finset.sum_comm]
-    simp
   have hcast : (m - n - 1 : ℕ) + n + 1 = m := by omega
   have hC : C ((m - n - 1 : ℕ) : R) =
       (m : MvPolynomial (Fin m × Fin n) R) - (n : MvPolynomial (Fin m × Fin n) R) - 1 := by
@@ -2536,8 +2509,9 @@ private theorem php_combine_identity {R : Type*} [CommRing R] {m n : ℕ} (hnm :
       simpa using this
     rw [map_natCast]
     linear_combination -hm
-  rw [h1, h2, hC]
-  ring
+  simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, mul_one]
+  sum_ring [hC]
 
 /-- **`LS_+` refutes `PHP^m_n` (`m > n`) in round `1`** [GrigorievHirschPasechnik2002]:
 multiplying `X (i, j) * (1 - X (i, j) - X (i', j))` once from `cnfIneqs`, adding the
@@ -3092,12 +3066,8 @@ private theorem evalDegTwo_match_mulX_of_free {n : ℕ} {R : Type*} [Field R]
     {q : MvPolynomial (Fin (n + 1) × Fin n) R} (hq : q.totalDegree ≤ 1) :
     evalDegTwo (matchVal (R := R) M) (matchPairVal M) (X (i, j) * q) =
       matchVal M (i, j) * eval (matchVal (M.extend i j hi hj)) q := by
-  rw [evalDegTwo_X_mul_of_totalDegree_le_one (matchVal M) (matchPairVal_symm M) (i, j) hq,
-    eval_eq_coeff_zero_add_sum _ hq, mul_add, Finset.mul_sum]
-  congr 1
-  · ring
-  · refine Finset.sum_congr rfl fun v _ => ?_
-    rw [matchPairVal_eq_mul_extend M hi hj v]; ring
+  sum_ring [evalDegTwo_X_mul_of_totalDegree_le_one (matchVal M) (matchPairVal_symm M) (i, j) hq,
+    eval_eq_coeff_zero_add_sum _ hq, matchPairVal_eq_mul_extend M hi hj]
 
 private theorem evalDegTwo_match_mulOneSubX_of_free {n : ℕ} {R : Type*} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] (M : PartialMatching n) (hM : M.size + 1 ≤ n - 2)

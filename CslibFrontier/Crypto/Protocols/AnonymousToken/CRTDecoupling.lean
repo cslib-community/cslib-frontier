@@ -17,7 +17,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
@@ -426,23 +426,6 @@ private def hitAt (setup : G85Setup CommitKey C Nullifier Context IV nMult lam n
         (q.label + setup.baseLabel ck jStar q.gate + d jStar) =
         setup.Com.eval ck (setup.msgs ck jStar) (r jStar))
 
-omit [DecidableEq IV] in
-/-- A stateful `H5` handler answering each query `q` with `ans q` in every state runs the program
-against the fixed table `ans`. -/
-private lemma runWith_map_fst_of_answer {σ : Type}
-    (handler : (q : H5Query IV nMult lam) → StateT σ PMF (Fin nMask → ZMod 2))
-    (ans : H5Table IV nMult lam nMask) (hans : ∀ q s, (handler q s).map Prod.fst = PMF.pure (ans q))
-    (A : ProbOracleComp (H5Spec IV nMult lam nMask) Bool) (s : σ) :
-    (ProbOracleComp.runWith handler A s).map Prod.fst =
-      ProbComp.eval (A.run fun q => pure (ans q)) := by
-  have h := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state handler
-    (fun q (u : Unit) => (PMF.pure (ans q)).map (·, u)) (fun _ => ())
-    (fun q s => by rw [← hans q s, PMF.map_comp]; rfl) A s)
-  rw [ProbOracleComp.runWith_readOnly, PMF.map_comp, PMF.map_comp] at h
-  simp only [OracleComp.evalWith_eq_interpret, Function.comp_def] at h
-  rw [show (fun x : Bool => x) = id from rfl, PMF.map_id] at h
-  simpa only [ProbOracleComp.eval_run, ProbComp.eval_pure] using h
-
 /-- With distinct IVs the bad keys are distinct, so swapping the gate tables with the `H5` answers
 at the bad keys is a permutation of the uniform tables. It turns `G8`, whose gate tables are the
 `H5` answers at the bad keys, into a run against `g8Handler`, which answers the bad keys from
@@ -487,8 +470,9 @@ private lemma g8_tables_eq_g8Handler [Fintype IV]
   refine (tableDraws_perm (hswap.toPerm _) fun t => ProbComp.eval ((setup.adv ck
     (mkTok setup ck r d iv fun j e => t.1 (badH5Key setup ck iv d r j e))).run
       fun q => pure (t.1 q))).symm.trans (congrArg tableDraws (funext₂ fun h5 cmult => ?_))
-  simp only [runWith_map_fst_of_answer _ _ (hans h5 cmult), Function.Involutive.coe_toPerm, swap,
-    hext]
+  simp only [ProbOracleComp.runWith_map_fst_of_reply _ _ (hans h5 cmult),
+    OracleComp.evalWith_eq_interpret, ProbOracleComp.eval_run, ProbComp.eval_pure,
+    Function.Involutive.coe_toPerm, swap, hext]
 
 /-- `G8` over the draws of `G8.5`: substitute the mask `d = r + u` and draw `H5` after the IVs. -/
 private lemma g8Game_eq_setupDraws [Fintype IV]
@@ -717,6 +701,8 @@ theorem g85Game_eq_simulator [Fintype IV]
   simp only [g85Game, g85FullRun, g85SimulatorGame, sampleDecoupledCRTBatch,
     ProbOracleComp.eval_runState, pmf_norm]
   peel_binds
-  exact runWith_map_fst_of_answer _ _ (fun q s => by simp [g85HandlerP]) _ false
+  exact (PMF.bind_pure_comp Prod.fst _).trans (by
+    simpa only [OracleComp.evalWith_eq_interpret, ProbOracleComp.eval_run, ProbComp.eval_pure] using
+      ProbOracleComp.runWith_map_fst_of_reply _ _ (fun q s => by simp [g85HandlerP]) _ false)
 
 end Cslib.Crypto.AnonymousToken.CRTDecoupling

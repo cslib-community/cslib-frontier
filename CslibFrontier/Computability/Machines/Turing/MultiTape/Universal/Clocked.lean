@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Clocked runs of Boolean and word-output machines
@@ -146,15 +145,7 @@ theorem computableInPolyTime_runWord {α : Type} {input : α ↪ List Bool}
     (hd : ComputableInPolyTime d input eDesc) (hw : ComputableInPolyTime w input encBits)
     (ht : ComputableInPolyTime t input encUnary) :
     ComputableInPolyTime (fun a => runWord (d a) (w a) (t a)) input (encSilentOption encBits) := by
-  unfold runWord
-  have hsim : ComputableInPolyTime (fun a => universal (d a, (w a).map eBit, t a)) input eOut :=
-    computableInPolyTime_universal.comp
-      (hd.prod ((computableInPolyTime_map_eBit.comp hw).prod ht))
-  exact ComputableInPolyTime.ite'
-    ((ComputableInPolyTime.snd (encList encUnary) encBool).comp hsim)
-    ((ComputableInPolyTime.optionSome encBits).comp (computableInPolyTime_map_ne_zero.comp
-      ((ComputableInPolyTime.fst (encList encUnary) encBool).comp hsim)))
-    (ComputableInPolyTime.const none)
+  polytime [runWord]
 
 end Universal
 

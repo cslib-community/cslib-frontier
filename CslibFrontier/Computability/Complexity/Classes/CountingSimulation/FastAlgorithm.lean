@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastCon
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
-import Mathlib.Analysis.SpecificLimits.Normed
+import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -99,14 +99,9 @@ most `degreeBound m`, for `m` its number of edges. -/
 /-- A power of the logarithm is eventually below a power: `(C L) ^ 10 ≤ 2 ^ (9 L)` from some
 `L₀` on. -/
 private theorem exists_pow_ten_le (C : ℕ) : ∃ L₀, ∀ L, L₀ ≤ L → (C * L) ^ 10 ≤ 2 ^ (9 * L) := by
-  have hlim := tendsto_pow_const_div_const_pow_of_one_lt 10 (r := (2 : ℝ) ^ 9) (by norm_num)
-  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp
-    ((tendsto_order.1 hlim).2 (1 / ((C : ℝ) ^ 10 + 1)) (by positivity))
-  refine ⟨L₀, fun L hL => ?_⟩
-  have h := (div_lt_div_iff₀ (by positivity) (by positivity)).1 (hL₀ L hL)
-  have hL10 : (0 : ℝ) ≤ (L : ℝ) ^ 10 := by positivity
-  have hL : ((C * L) ^ 10 : ℝ) ≤ (2 ^ (9 * L) : ℝ) := by rw [mul_pow, pow_mul]; nlinarith
-  exact_mod_cast hL
+  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp <|
+    Nat.eventually_mul_pow_le_pow (C ^ 10) 10 (by decide : 1 < 2 ^ 9)
+  exact ⟨L₀, fun L hL => by simpa only [mul_pow, pow_mul] using hL₀ L hL⟩
 
 /-- **Admissible networks failing the guard are small.** For every `C` there is `s₀` such that a
 network admissible at size `s` with constant `C` that fails `fastGuard` has `s ≤ s₀`. -/

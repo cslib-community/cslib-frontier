@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Active-OT-Corruption Integrity Break for `gmwFotProtocol`
@@ -317,10 +318,8 @@ private theorem andStateIn_wireShares (m₀ m₁ : BitString 1) :
     (andStateIn m₀ m₁).wireShare1 (.input (finProdFinEquiv (1, 0))) = m₁ 0 := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
     simp only [andStateIn, GMWState.wireShare0, GMWState.wireShare1, wireShare, inputShare0,
-      inputShare1, Equiv.symm_apply_apply, Function.update_self,
-      Function.update_of_ne (show (1 : Fin 2) ≠ 0 by decide),
-      Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
-      Bool.false_xor, Fin.reduceEq, ↓reduceIte]
+      inputShare1, Equiv.symm_apply_apply, Cslib.Tactic.UpdateSimp.reduceUpdate, Option.map_some,
+      Option.getD_some, Bool.false_xor, Fin.reduceEq, ↓reduceIte]
 
 private theorem closeEval_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitString 1) :
     Machine.closeEval (((activeAndMachine {0} κ).handle (.inr (.inr (.outer .prepMulGate)))).run
@@ -475,7 +474,7 @@ private theorem closeEval_active_advInput0_and (κ : ℕ) (ot0 : activeAndOTStat
   dsimp only [gmwFotProtocol, composeMulti, composeFamily]
   erw [Machine.closeEval_comp_handle, multiHybridWrap_handle_inl]
   dsimp only [gmwHybrid, StateT.run, s1]
-  simp only [Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.isNone_none, ↓reduceIte]
+  simp only [Cslib.Tactic.UpdateSimp.reduceUpdate, Option.isNone_none, ↓reduceIte]
   erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
     PMF.pure_map]; rfl
 
@@ -497,9 +496,8 @@ private theorem active_extractAttackPair_eq (m₀ m₁ : BitString 1) (r sc : Bo
       (mulShare0 .and (m₀ 0) (m₁ 0) r sc, m₀ 0) := by
   dsimp only [extractAttackPair, GMWState.extractView, andStatePrep, stepPrepMulGate, andStateIn,
     inputShare0]
-  simp only [↓reduceIte, Equiv.symm_apply_apply, Function.update_self,
-    Function.update_of_ne (show (0 : Fin 2) ≠ 1 by decide), Option.map_some, Option.getD_some,
-    Bool.false_xor, Fin.reduceEq]
+  simp only [↓reduceIte, Equiv.symm_apply_apply, Cslib.Tactic.UpdateSimp.reduceUpdate,
+    Option.map_some, Option.getD_some, Bool.false_xor, Fin.reduceEq]
 
 private theorem closeEval_active_deliverOutput1_and (κ : ℕ) (sDone : GMWState 1 andCircuit.size)
     (otD : activeAndOTState {0} κ) (hcd : sDone.ctrl.canDeliver andCircuit.size = true) :

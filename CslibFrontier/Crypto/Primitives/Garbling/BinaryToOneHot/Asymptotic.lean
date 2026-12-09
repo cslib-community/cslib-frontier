@@ -132,7 +132,7 @@ theorem stepTweak_injective {k n : ℕ} (hn : n ≤ 2 ^ k) {t t' : ℕ}
 /-- The word simulator `oneHotSimWord` runs in uniform strict PPT in unary `(1^k, 1^n)`. -/
 theorem isPPTOn_oneHotSimWord :
     IsPPTOn (encProd encUnary encUnary) encBits (fun (k, n) => oneHotSimWord k n) := by
-  ppt [oneHotSimWord]
+  realize_ppt [oneHotSimWord]
 
 /-- Real obliviousness experiment at parameter `k`: run `B.choose ()` to obtain `(x, st)`; if
 `x.length = width k + 1`, play `BinaryToOneHot.realGame` with `CCR.atLevel hash k` and
@@ -511,33 +511,19 @@ include hh hw hpow in
 private theorem isOraclePPTOn_iterateWordStep :
     IsOraclePPTOn encStepInput encStepState
       (fun p => OracleComp.iterate (width p.params.secParam) (wordStep hash p) (wordInit p)) := by
-  have hcount : ComputableInPolyTime (fun p : StepInput => width p.params.secParam)
-      encStepInput encUnary := hw.comp (by polytime)
-  have hinit : ComputableInPolyTime wordInit encStepInput encStepState := by
-    unfold wordInit
-    polytime [BitString.listRow]
-  have hstep : IsOraclePPTOn (encProd encStepInput encStepState) encStepState
-      (fun pair => wordStep hash pair.1 pair.2) := by
-    unfold wordStep
-    exact IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take () stepReq_polyTime (by polytime))
-      (stepCont_polyTime hh).isOraclePPTOn
+  have _ := stepReq_polyTime
+  have _ := stepCont_polyTime hh
   have hk_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => p.params.secParam) :=
-    PolyBounded.self.mono fun p => by
-      enc_len [encStepInput_apply, encStepInputFields, encStepParams_apply, encStepParamsFields]
+      (fun p => p.params.secParam) := by growth_poly
   have h2w : PolyBounded (fun p : StepInput => (encStepInput p).length)
       (fun p => 2 ^ width p.params.secParam) :=
     PolyBounded.of_polynomiallyBounded_comp (p := fun k => 2 ^ width k) hpow hk_poly
-  have hw_poly : PolyBounded (fun p : StepInput => (encStepInput p).length)
-      (fun p => width p.params.secParam) := h2w.mono fun p => Nat.lt_two_pow_self.le
-  have hsize : PolyBounded (fun p : StepInput => (encStepInput p).length) (fun p =>
-      4 * width p.params.secParam + 4 * 2 ^ width p.params.secParam +
-        6 * (2 * 2 ^ width p.params.secParam * (2 * (p.params.secParam + 2) + 1)) + 9) := by
-    growth_poly [h2w, hw_poly, hk_poly]
-  exact (IsOraclePPTOn.iterateWith_spec hcount hinit hstep StepInv
+  exact (IsOraclePPTOn.iterateWith_spec (by realize_ppt)
+    (by realize_ppt [wordInit, BitString.listRow])
+    (by realize_ppt [wordStep]) StepInv
     stepInv_init (fun p i st _ hst next hnext => stepInv_step hash p i st hst next hnext)
-    hsize (fun p i st hi hst => length_encStepState_le width p i hi st hst)).1
+    (by growth_poly [h2w, hk_poly])
+    (fun p i st hi hst => length_encStepState_le width p i hi st hst)).1
 
 include hh hw hpow in
 /-- **Uniform strict oracle-PPT efficiency of `oneHotReduction`.** Whenever `hash` is
@@ -550,8 +536,7 @@ theorem isOraclePPT_oneHotReduction {σ : Type} {encσ : σ ↪ List Bool}
     IsOraclePPT encBool (oneHotReduction hash width B) := by
   have _ := (isOraclePPTOn_iterateWordStep hh hw hpow).preprocess
     (input := encProd (encProd (encProd encUnary encBits) (encProd encBits encσ)) encBits)
-    (prepare := fun q : ((ℕ × List Bool) × (List Bool × σ)) × List Bool =>
-      (⟨⟨q.1.1.1, q.1.2.1⟩, q.2⟩ : StepInput)) (by realize_ppt)
+    (prepare := fun p => ⟨⟨p.1.1.1, p.1.2.1⟩, p.2⟩) (by realize_ppt)
   exact IsOraclePPTOn.isOraclePPT (by realize_ppt [oneHotReduction])
 
 end Efficiency
