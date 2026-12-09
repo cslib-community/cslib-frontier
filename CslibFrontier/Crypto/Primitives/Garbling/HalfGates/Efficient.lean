@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
+public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

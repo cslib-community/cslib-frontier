@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -249,7 +250,7 @@ theorem simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
           (simBaseLabels k coins) (Wire.ofNat v v.isLt)) := by
   rw [show (phiXor.phi f).topo.val = f.val.topo from rfl,
     simPropWords_eq_propagate k f (phiXor.phi f).free coins
-      (fun g => by simp [phiXor, List.getD_eq_getElem?_getD]) le_rfl,
+      (fun g => by simp [phiXor, List.getD_eq_getElem?_getD]) f.val.q,
     List.take_of_length_le (by simp [size_toCircuit])]
 
 private theorem simRow_eq_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.val.m → Bool)

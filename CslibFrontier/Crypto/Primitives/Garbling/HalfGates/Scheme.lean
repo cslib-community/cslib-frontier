@@ -290,7 +290,7 @@ private theorem zeroWords_q (k : ℕ) (f : XorAndCircuit) (coins : List Bool) :
             (ofFn_slotTweak _ k g hop true),
           labelBits_genCt hash k g (ofFn_slotTweak _ k g hop false),
           labelBits_evCt hash k g (ofFn_slotTweak _ k g hop true), labelBits_offset])
-    le_rfl).trans (List.take_of_length_le (by simp [size_toCircuit]))
+    f.circuit.q).trans (List.take_of_length_le (by simp [size_toCircuit]))
 
 private theorem decide_op_toCircuit (f : XorAndCircuit) (g : Fin (toCircuit f).size) :
     decide (op (toCircuit f) g = .and) = f.circuit.G (g.cast (size_toCircuit f)) true true := by

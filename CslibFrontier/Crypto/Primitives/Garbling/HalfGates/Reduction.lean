@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Simulator
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
@@ -391,7 +392,7 @@ private theorem run_reductionStep {x : List Bool} (hx : x.length = f.circuit.n)
     omega
   have hlabel (w : Wire f.circuit.n (toCircuit f).size) (hw : w.toNat < f.circuit.n + s) :
       (labelsUpTo k f E s).getD w.toNat [] = labelBits (E w) := by
-    rw [labelsUpTo, getD_take_labels E hw (by omega), Wire.ofNat_toNat]
+    rw [labelsUpTo, PointPermute.getD_take_labels E hw (by omega), Wire.ofNat_toNat]
   have hv (w : Wire f.circuit.n (toCircuit f).size) :
       (f.circuit.wires x f.circuit.q).getD w.toNat false =
         (toCircuit f).program.trace interpretation (BitString.ofList f.circuit.n x) w := by
@@ -563,7 +564,7 @@ private theorem reductionView_eq {x : List Bool} (hx : x.length = f.circuit.n)
     have hlabel : (labelsUpTo k f E f.circuit.q).getD
         (f.circuit.n + f.circuit.q - f.circuit.m + o) [] =
           labelBits (E ((toCircuit f).outputs o)) := by
-      rw [labelsUpTo, getD_take_labels E (by omega) (by omega), hout]
+      rw [labelsUpTo, PointPermute.getD_take_labels E (by omega) (by omega), hout]
     have hval : (f.circuit.wires x f.circuit.q).getD (f.circuit.n + f.circuit.q - f.circuit.m + o)
         false = (toCircuit f).eval interpretation (BitString.ofList f.circuit.n x) o := by
       rw [← toNat_outputs_toCircuit, Circuit.eval, Function.comp_apply, trace_toCircuit,

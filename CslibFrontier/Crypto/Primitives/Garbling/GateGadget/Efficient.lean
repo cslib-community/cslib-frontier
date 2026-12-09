@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Scheme
-public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -27,9 +28,9 @@ that the compiled garbling scheme `G.scheme` satisfies `Scheme.IsEfficient` over
 (`WordGadget.IsPolyTime.scheme_isEfficient`).
 
 It also provides the shared `enc_structure` encodings for the per-gate input records
-(`encZeroGateIn`, `encGarbleGateIn`, `encEvalGateIn`), the shared word-helper certificates
-(`hashWord_polyTime`, `encInfoWord_polyTime_of`), and the generic bounded-growth certificates
-`topoFold_polyTime` and `taggedBody_polyTime`.
+(`encZeroGateIn`, `encGarbleGateIn`, `encEvalGateIn`), the shared word-helper certificate
+`hashWord_polyTime`, and the generic bounded-growth certificates `topoFold_polyTime` and
+`taggedBody_polyTime`.
 
 ## Main definitions
 
@@ -41,12 +42,9 @@ It also provides the shared `enc_structure` encodings for the per-gate input rec
 ## Main results
 
 * `Cslib.Crypto.Garbling.GateGadget.hashWord_polyTime`: `hashWord` is polynomial-time.
-* `Cslib.Crypto.Garbling.GateGadget.encInfoWord_polyTime_of`: `encInfoWord` is polynomial-time.
 * `Cslib.Crypto.Garbling.GateGadget.topoFold_polyTime`: bounded-width `topoFold` is
   polynomial-time.
 * `Cslib.Crypto.Garbling.GateGadget.taggedBody_polyTime`: `taggedBody` is polynomial-time.
-* `Cslib.Crypto.Garbling.GateGadget.WordGadget.IsPolyTime.evalWord_polyTime`: `evalWord` is
-  polynomial-time.
 * `Cslib.Crypto.Garbling.GateGadget.WordGadget.IsPolyTime.scheme_isEfficient`: the compiled
   `WordGadget.scheme` is efficient.
 -/
@@ -105,7 +103,7 @@ private theorem inputWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- Encoding information `encInfoWord` is computed in polynomial time from the security parameter
 in unary, the input count `f.n` in unary, and the coins. -/
-theorem encInfoWord_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
+private theorem encInfoWord_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {f : γ → ConventionalCircuit} {coins : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hn : ComputableInPolyTime (fun x => (f x).n) encIn encUnary)
@@ -350,7 +348,7 @@ private theorem evalGateCut_polyTime :
 
 include hG in
 /-- The compiled evaluator `G.evalWord` runs in polynomial time. -/
-theorem evalWord_polyTime :
+private theorem evalWord_polyTime :
     ComputableInPolyTime (fun (F, X) => G.evalWord F X) (encProd encBits encBits) encBits := by
   let dec (p : List Bool × List Bool) := PointPermute.fnDecoder.decode p.1
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth

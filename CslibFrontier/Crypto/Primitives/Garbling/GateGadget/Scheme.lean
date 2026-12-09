@@ -47,7 +47,6 @@ this module stays free of efficiency imports.
 
 ## Main results
 
-* `Cslib.Crypto.Garbling.GateGadget.labelBits_atLevel`: `hashWord` agrees with `CCR.atLevel`.
 * `Cslib.Crypto.Garbling.GateGadget.topoFold_eq_take_labels`: `topoFold` computes the prefix of a
   typed wire labelling satisfying its input and gate equations.
 * `Cslib.Crypto.Garbling.GateGadget.WordGadget.evalWord_encFn`: `evalWord` recovers the output
@@ -157,15 +156,6 @@ theorem length_getD_le {bound : ℕ} {ws : List (List Bool)}
   · rw [h]
     exact Nat.zero_le _
 
-/-- An entry of a prefix of the label words of a typed wire labelling. -/
-theorem getD_take_labels {n s k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {j i : ℕ}
-    (hij : i < j) (hj : j ≤ n + s) :
-    ((List.ofFn fun v : Fin (n + s) =>
-      labelBits (A (Wire.ofNat v v.isLt))).take j).getD i [] =
-        labelBits (A (Wire.ofNat i (hij.trans_le hj))) := by
-  have hi : i < n + s := hij.trans_le hj
-  simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hij, hi]
-
 /-- An entry of the label words of a typed wire labelling. -/
 theorem getD_ofFn_labels {n s k : ℕ} (A : Wire n s → BitString (k + 1) × Bool) {i : ℕ}
     (hi : i < n + s) :
@@ -230,7 +220,7 @@ theorem topoFold_eq_take_labels {k sz : ℕ} {t : Topo} (hsz : sz = t.q)
         (hB : t.B (g.cast hsz) - 1 < t.n + sz),
       step (g.cast hsz) (labelBits (W (Wire.ofNat (t.A (g.cast hsz) - 1) hA)))
         (labelBits (W (Wire.ofNat (t.B (g.cast hsz) - 1) hB))) = labelBits (W (.gate g)))
-    {s : ℕ} (hs : s ≤ t.q) :
+    (s : ℕ) :
     topoFold t init step s =
       (List.ofFn fun v : Fin (t.n + sz) => labelBits (W (Wire.ofNat v v.isLt))).take (t.n + s) := by
   induction s with
@@ -242,18 +232,22 @@ theorem topoFold_eq_take_labels {k sz : ℕ} {t : Topo} (hsz : sz = t.q)
       Wire.toNat_injective (by simp)
     simp only [topoFold, List.getElem_ofFn, List.getElem_take, hin, hinit ⟨i, h₁⟩]
   | succ s ih =>
-    have hsq : s < t.q := hs
-    let g : Fin sz := ⟨s, hsz ▸ hsq⟩
-    have hgate : (Wire.ofNat (t.n + s) (by omega) : Wire t.n sz) = .gate g :=
-      Wire.toNat_injective (by simp [g])
-    rw [topoFold, dite_eq_left hsq, ih hsq.le, ← Nat.add_assoc, List.take_add_one,
-      List.getElem?_ofFn]
-    simp only [show t.n + s < t.n + sz by omega, dite_true, Option.toList_some, hgate]
-    congr 1
-    have hAs := hA_lt ⟨s, hsq⟩
-    have hBs := hB_lt ⟨s, hsq⟩
-    rw [getD_take_labels W hAs (by omega), getD_take_labels W hBs (by omega)]
-    exact congrArg (· :: []) (hstep g (hAs.trans_le (by omega)) (hBs.trans_le (by omega)))
+    by_cases hsq : s < t.q
+    · let g : Fin sz := ⟨s, hsz ▸ hsq⟩
+      have hgate : (Wire.ofNat (t.n + s) (by omega) : Wire t.n sz) = .gate g :=
+        Wire.toNat_injective (by simp [g])
+      rw [topoFold, dite_eq_left hsq, ih, ← Nat.add_assoc, List.take_add_one,
+        List.getElem?_ofFn]
+      simp only [show t.n + s < t.n + sz by omega, dite_true, Option.toList_some, hgate]
+      congr 1
+      have hAs := hA_lt ⟨s, hsq⟩
+      have hBs := hB_lt ⟨s, hsq⟩
+      rw [PointPermute.getD_take_labels W hAs (by omega),
+        PointPermute.getD_take_labels W hBs (by omega)]
+      exact congrArg (· :: []) (hstep g (hAs.trans_le (by omega)) (hBs.trans_le (by omega)))
+    · rw [topoFold, dite_eq_right hsq, ih,
+        List.take_of_length_le (by rw [List.length_ofFn]; omega),
+        List.take_of_length_le (by rw [List.length_ofFn]; omega)]
 
 /-! ### Tagged garbled-function body -/
 
@@ -458,15 +452,10 @@ private theorem block_parts {w : ℕ} {a b cts more : List Bool} (d : Bool) (ha 
       List.drop_left' (l₁ := a ++ b ++ [d]) (l₂ := cts ++ more)
         (by simp [hb, two_mul, Nat.add_assoc])
 
-private theorem length_flatten_ofFn_const {r len : ℕ} (rows : Fin r → List Bool)
-    (hlen : ∀ i, (rows i).length = len) : (List.ofFn rows).flatten.length = r * len := by
-  simp only [List.length_flatten, List.map_ofFn, Function.comp_def, hlen, List.sum_ofFn,
-    Finset.sum_const, Finset.card_fin, smul_eq_mul]
-
 private theorem take_drop_flatten_ofFn {r len : ℕ} (rows : Fin r → List Bool)
     (hlen : ∀ i, (rows i).length = len) (more : List Bool) (i : Fin r) :
     (((List.ofFn rows).flatten ++ more).drop (i.val * len)).take len = rows i := by
-  have htot := length_flatten_ofFn_const rows hlen
+  have htot := PointPermute.length_flatten_ofFn rows hlen
   have hle : i.val * len + len ≤ (List.ofFn rows).flatten.length := by
     rw [htot, ← Nat.succ_mul]
     exact Nat.mul_le_mul_right len i.isLt
@@ -523,7 +512,8 @@ private theorem evalGate_take {k n s : ℕ} (blocks : Fin s → List Bool)
     PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
     PointPermute.boundedBinaryValue_reverse_lowBits (by omega) (by omega),
     Nat.add_sub_cancel, Nat.add_sub_cancel,
-    getD_take_labels A (by omega) (by omega), getD_take_labels A (by omega) (by omega),
+    PointPermute.getD_take_labels A (by omega) (by omega),
+    PointPermute.getD_take_labels A (by omega) (by omega),
     Wire.ofNat_toNat, Wire.ofNat_toNat, List.take_add_one (i := n + g.val), List.getElem?_ofFn]
   simp only [Nat.add_lt_add_left hgs n, dite_true, Option.toList_some, hwire]
   rcases hcase with ⟨rfl, rfl, hA⟩ | ⟨rfl, rows, hlen, rfl, hA⟩
@@ -542,7 +532,7 @@ private theorem evalGate_take {k n s : ℕ} (blocks : Fin s → List Bool)
         take_drop_flatten_ofFn rows hlen]
     rw [hcts, hA]
     simp only [List.length_append, BitString.length_lowBits, List.length_singleton,
-      length_flatten_ofFn_const rows hlen]
+      PointPermute.length_flatten_ofFn rows hlen]
     exact Prod.ext rfl (by omega)
 
 /-- **Shared evaluator correctness on tagged gate blocks.** When `A` agrees with `X` on input wires

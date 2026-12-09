@@ -328,8 +328,7 @@ theorem labelBits_baseLabels {n s : ℕ} (k : ℕ) (coins : List Bool) (w : Wire
 `Fin f.val.q`, the first `n + s` words of `simPropWords` are the typed propagated `simBaseLabels`.
 -/
 theorem simPropWords_eq_propagate (k : ℕ) (f : ValidCircuit) (free coins : List Bool)
-    (hfree : ∀ g : Fin f.val.q, free.getD g false = isXorGate f.val g)
-    {s : ℕ} (hs : s ≤ f.val.q) :
+    (hfree : ∀ g : Fin f.val.q, free.getD g false = isXorGate f.val g) (s : ℕ) :
     simPropWords k f.val.topo free coins s =
       (List.ofFn fun v : Fin (f.val.n + (toCircuit f).size) =>
         labelBits (propagate (toCircuit f).topology (freeCircuit f)
@@ -362,7 +361,7 @@ theorem simPropWords_eq_propagate (k : ℕ) (f : ValidCircuit) (free coins : Lis
         rw [ite_eq_right hfr, propagate_gate_of_not_free hτ (simBaseLabels k coins) hfr',
           simBaseLabels, Wire.toNat_gate, labelBits_labelOfWord (BitString.length_listRow _ _ _)]
         rfl)
-    hs
+    s
 
 private theorem zeroWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
     (gadget hash).zeroWords k f.val coins f.val.q =
@@ -376,7 +375,7 @@ private theorem zeroWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
     congr 2; funext g a b
     simp [List.getD_eq_getElem?_getD, isXorGate]
   rw [heq, simPropWords_eq_propagate k f _ _
-      (fun g => by simp [List.getD_eq_getElem?_getD]) le_rfl,
+      (fun g => by simp [List.getD_eq_getElem?_getD]) f.val.q,
     List.take_of_length_le (by simp [size_toCircuit])]
   rfl
 

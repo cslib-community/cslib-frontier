@@ -7,8 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Scheme
-public import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
+import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
