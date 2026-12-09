@@ -210,7 +210,7 @@ private theorem aeval_addressBit_bitHoleClause_mem {i i' : Fin m} (h : i ≠ i')
   have hP (p : Fin m) : (∏ t, addressFactor R p a t).totalDegree ≤ ℓ := by
     total_degree [totalDegree_addressFactor_le]
   have hPX (p : Fin m) : (∏ t, addressFactor R p a t - X (p, j)).totalDegree ≤ max ℓ 1 := by
-    total_degree [totalDegree_addressFactor_le]
+    total_degree
   rw [heq, eq]
   refine add_mem (add_mem
     (mul_mem_derivable (prod_addressFactor_sub_X_mem i a (by omega) h2) ?_)

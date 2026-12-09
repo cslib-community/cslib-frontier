@@ -114,9 +114,9 @@ theorem multiplicationMatrix_trace_pow_weight_le {S : Type*} [CommRing S] {w : S
   let norm (p : MvPolynomial (Fin n) S) := p.coeff.sum (fun _ a => w a)
   change _ ≤ (C * V) ^ k
   rw [multiplicationMatrix_trace_pow d hd r hr v k]
-  have hB : (v ^ k * jacobian (d + 1) r).totalDegree ≤ B := by
-    total_degree [show B = (d + 1) ^ n * Ω + n * d from rfl, totalDegree_jacobian_le,
-      Nat.mul_le_mul_right Ω hkD]
+  have hB : (v ^ k * jacobian (d + 1) r).totalDegree ≤ B :=
+    totalDegree_mul_le ((totalDegree_pow_le hdeg).trans (Nat.mul_le_mul_right _ hkD))
+      (totalDegree_jacobian_le d r hr)
   have hnum : norm (v ^ k * jacobian (d + 1) r) ≤ V ^ k * J :=
     (sum_mul_le_of_submultiplicative hzero hadd hmul _ _).trans (Nat.mul_le_mul
       ((sum_pow_le_of_submultiplicative hzero hone hadd hmul v k).trans

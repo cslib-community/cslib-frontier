@@ -126,8 +126,7 @@ conjunction-wrapped, or membership-guarded), without assigning outer metavariabl
 terms in `avoid`. Prefers non-`totalDegree` bounds and skips self-equal or already-visited
 `totalDegree` bounds. -/
 private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs : Bool := true)
-    (seen : Array Expr := #[]) (extra : Array Name := #[])
-    (nonVarOnly : Bool := false) : MetaM (Option (Expr × Expr)) := do
+    (seen : Array Expr := #[]) (extra : Array Name := #[]) : MetaM (Option (Expr × Expr)) := do
   if ← inAtoms avoid p then return none
   let lctx ← getLCtx
   let mut tdFallback : Option (Expr × Expr) := none
@@ -145,11 +144,10 @@ private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs :
       let (mvs, _, body) ← forallMetaTelescopeReducing (← instantiateMVars candTy)
       let mut fb : Option (Expr × Expr) := none
       for (leafPf, leafTy) in splitConj (mkAppN candPf mvs) body do
-        if let some res ← observing? do
+        if let some res ← withoutModifyingState <| observing? do
           let (mvs2, _, leafBody) ← forallMetaTelescopeReducing leafTy
           let some (_, lhs, rhs) := leafBody.consumeMData.le? | failure
           let some (_, _, _, q) := totalDegreeInfo? lhs | failure
-          if nonVarOnly then guard (!q.isMVar)
           guard (← withTransparency .reducible (isDefEq q p))
           for mv in mvs ++ mvs2 do
             if ← mv.mvarId!.isAssigned then continue
@@ -166,7 +164,7 @@ private meta def lookupLocalBound? (p : Expr) (avoid : Array Expr) (allowTdRhs :
                   guard (← isDefEq mv h.toExpr)).isSome)
           let rhs' ← instantiateMVars rhs
           let pf ← instantiateMVars (mkAppN leafPf mvs2)
-          guard (!rhs'.hasMVar && !pf.hasMVar)
+          guard (!rhs'.hasMVar && !pf.hasMVar && !pf.hasLevelMVar)
           if let some (_, _, _, q') := totalDegreeInfo? rhs' then
             guard allowTdRhs
             guard !(← withTransparency .reducible (isDefEq q' p))
@@ -255,10 +253,6 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (extra : Array 
     let td ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p]
     return (td, ← mkAppM ``le_refl #[td], false, false)
   if allowAtom && ((← inAtoms atoms p) || (← inAtoms avoid p)) then return ← mkAtom
-  if allowAtom && useHypBounds then
-    if let some (b, pf) ←
-        lookupLocalBound? p avoid allowTdRhs seen extra (nonVarOnly := true) then
-      return (b, pf, true, (totalDegreeInfo? b).isSome)
   if let some (a, comb, h) ← peelUnary? p then
     let (R', σ', inst') :=
       match (← inferType h).le?.bind fun (_, _, rhs) => totalDegreeInfo? rhs with
@@ -500,12 +494,19 @@ private meta def processArgs (g : MVarId) (args : Array (TSyntax `term)) :
   let mut toAssert : Array (Expr × Expr) := #[]
   let isEqOrIff ty := forallTelescopeReducing ty fun _ b =>
     let b := b.consumeMData; return b.isEq || b.isAppOfArity ``Iff 2
+  let unfoldDef (t : TSyntax `term) (nm : Name) (thms : SimpTheorems) : TacticM SimpTheorems := do
+    let .defnInfo _ ← getConstInfo nm
+      | throwError "total_degree: argument `{t}` must be a definition name or a proposition"
+    thms.addDeclToUnfold nm
   for t in args do
     if t.raw.isIdent && ((← getLCtx).findFromUserName? t.raw.getId).isNone then
       if let some nm ← observing? (resolveGlobalConstNoOverload t) then
-        let ty := (← getConstInfo nm).type
-        if !(← isProp ty) then thms ← thms.addDeclToUnfold nm; hasThms := true
+        let info ← getConstInfo nm
+        let ty := info.type
+        if !(← isProp ty) then thms ← unfoldDef t nm thms; hasThms := true
         else if ← isEqOrIff ty then thms ← thms.addConst nm; hasThms := true
+        else if !(← whnfCore ty).isForall && info.levelParams.isEmpty then
+          toAssert := toAssert.push (ty, .const nm [])
         else extra := extra.push nm
         continue
     let e ← instantiateMVars (← elabTerm t none)
@@ -513,13 +514,13 @@ private meta def processArgs (g : MVarId) (args : Array (TSyntax `term)) :
     if !(← isProp ty) then
       let .const nm _ := e
         | throwError "total_degree: argument `{t}` must be a definition name or a proposition"
-      thms ← thms.addDeclToUnfold nm; hasThms := true
+      thms ← unfoldDef t nm thms; hasThms := true
+    else if ty.hasMVar || e.hasMVar then
+      throwError "total_degree: argument `{t}` has unresolved metavariables"
     else if ← isEqOrIff ty then
       thms ← thms.add (Origin.other `total_degree) #[] e; hasThms := true
-      if !e.isFVar && !ty.hasMVar && !e.hasMVar then toAssert := toAssert.push (ty, e)
-    else if !ty.hasMVar && !e.hasMVar then
       if !e.isFVar then toAssert := toAssert.push (ty, e)
-    else throwError "total_degree: argument `{t}` has unresolved metavariables"
+    else if !e.isFVar then toAssert := toAssert.push (ty, e)
   let g ← toAssert.foldlM (init := g) fun g (ty, e) =>
     return (← (← g.assert `td_arg ty e).intro1).2
   if !hasThms then return (some g, extra, none)
