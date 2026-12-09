@@ -86,11 +86,9 @@ leaves the reader to work out which is authoritative. Bridging lemmas between pa
 are a sign that one of them should go ([Faithful headlines](../AGENTS.md#faithful-headlines),
 rule 4).
 
-Do not add parallel or shadow definitions or cloned APIs justified solely by
-`assert_not_exists Real` or `assert_not_exists Complex`. When `ℚ` computability or
-`Real`-freedom matters, parameterize algebraic and combinatorial APIs over a generic linearly
-ordered semiring or field instead of duplicating them, and split multi-theorem omnibus files
-into single-topic modules.
+Do not fork an existing Mathlib, CSLib, or library API solely to avoid a transitive import or
+satisfy a local `assert_not_exists` guard: parameterize or generalize the shared definition (or
+factor out the heavier import) instead of maintaining a parallel copy.
 
 ## Hypotheses are checked one at a time
 

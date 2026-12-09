@@ -241,9 +241,9 @@ and preserve credit.
 
 Put reusable defs/lemmas in the lowest suitable small topic module (never append to hubs like
 `Foundations/Data/List/Basic.lean` or `Probability/PMF.lean`, #569), extract general APIs and
-update clients in the same PR, and `@[expose]` minimally. No parallel/shadow APIs solely for
-`assert_not_exists Real`/`Complex`; parameterize over a generic scalar and split omnibus files
-([policy/taste.md](policy/taste.md#replace-do-not-accumulate)). Never re-prove existing
+update clients in the same PR, and `@[expose]` minimally. Do not fork an existing API solely to
+avoid a transitive import (`assert_not_exists`); parameterize or generalize the shared definition
+instead ([policy/taste.md](policy/taste.md#replace-do-not-accumulate)). Never re-prove existing
 library/CSLib/Mathlib/core lemmas (even privately/inline); search first
 (`scripts/parallel_defs.py --theorems` and CI notices assist).
 
