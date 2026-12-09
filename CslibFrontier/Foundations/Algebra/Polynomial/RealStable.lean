@@ -73,21 +73,6 @@ open scoped BigOperators
 
 section HurwitzAndRealRooted
 
-private theorem poly_eval_ofReal (P : Polynomial ℝ) (x : ℝ) :
-    (P.map (algebraMap ℝ ℂ)).eval (x : ℂ) = ((P.eval x : ℝ) : ℂ) := by
-  rw [Polynomial.eval_map, Polynomial.eval₂_eq_sum_range, Polynomial.eval_eq_sum_range]
-  push_cast
-  rfl
-
-/-- Evaluating a real multivariate polynomial at real coordinates cast to `ℂ` equals the cast of
-its real evaluation. -/
-theorem aeval_ofReal_eq {σ : Type*} (f : MvPolynomial σ ℝ) (x : σ → ℝ) :
-    MvPolynomial.aeval (fun i => (x i : ℂ)) f = ((MvPolynomial.eval x f : ℝ) : ℂ) := by
-  induction f using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [hp, hq]
-  | mul_X p j h => simp [h]
-
 private theorem uniform_poly_tendsto {α : Type*} {l : Filter α}
     {P : α → Polynomial ℂ} {P₀ : Polynomial ℂ} {D : ℕ}
     (hdeg : ∀ᶠ a in l, (P a).natDegree ≤ D) (hP₀deg : P₀.natDegree ≤ D)
@@ -204,9 +189,6 @@ theorem splits_of_upperHalf_ne_zero {q : Polynomial ℝ}
     exact hzero (starRingEnd ℂ r) (by simpa using hneg) hconj
   exact ⟨r.re, Complex.ext rfl (by simp [le_antisymm hle hge])⟩
 
-private theorem im_multiset_sum (m : Multiset ℂ) : m.sum.im = (m.map Complex.im).sum :=
-  Multiset.induction_on m (by simp) fun _ _ ih => by simp [ih]
-
 private theorem logDeriv_im_neg_of_upperHalf_ne_zero {f : Polynomial ℂ}
     (hf : ∀ z : ℂ, 0 < z.im → f.eval z ≠ 0) (hd : f.derivative ≠ 0)
     {z : ℂ} (hz : 0 < z.im) :
@@ -219,7 +201,8 @@ private theorem logDeriv_im_neg_of_upperHalf_ne_zero {f : Polynomial ℂ}
     have heq := hsplits.eq_prod_roots
     simp only [h0, Multiset.map_zero, Multiset.prod_zero, mul_one] at heq
     exact hd (by rw [heq, Polynomial.derivative_C])
-  rw [hsplits.eval_derivative_div_eval_of_ne_zero (hf z hz), im_multiset_sum, Multiset.map_map]
+  rw [hsplits.eval_derivative_div_eval_of_ne_zero (hf z hz), ← Complex.coe_imAddGroupHom,
+    map_multiset_sum Complex.imAddGroupHom, Complex.coe_imAddGroupHom, Multiset.map_map]
   have hterm : ∀ r ∈ f.roots, (1 / (z - r)).im < 0 := fun r hr => by
     have hrim : r.im ≤ 0 :=
       not_lt.mp fun hpos => hf r hpos ((Polynomial.mem_roots hf0).mp hr)
@@ -438,8 +421,8 @@ theorem isRealStable_add_mul_pderiv {σ : Type*} {p : MvPolynomial σ ℝ} (hp :
 
 /-- For a real-stable polynomial `p` and distinct coordinates `k ≠ j`, the logarithmic derivative
 `∂_k p / p` along a nonzero slice in coordinate `j` has nonpositive imaginary part on `ℋ`. -/
-theorem biv_logDeriv_im_nonpos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
-    {k j : Fin N} (hkj : k ≠ j) (u : Fin N → ℝ) (hq0 : mvLine p j u ≠ 0) :
+theorem biv_logDeriv_im_nonpos {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
+    (hp : p.IsRealStable) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ) (hq0 : mvLine p j u ≠ 0) :
     ∀ z : ℂ, 0 < z.im →
       (((mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)).eval z /
         ((mvLine p j u).map (algebraMap ℝ ℂ)).eval z).im ≤ 0 := by
@@ -447,7 +430,7 @@ theorem biv_logDeriv_im_nonpos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.
   let qC := (mvLine p j u).map (algebraMap ℝ ℂ)
   let rC := (mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)
   let pC := MvPolynomial.map (algebraMap ℝ ℂ) p
-  let u_z : Fin N → ℂ := Function.update (fun i => (u i : ℂ)) j z
+  let u_z : σ → ℂ := Function.update (fun i => (u i : ℂ)) j z
   let P := mvLine pC k u_z
   have hupd : Function.update u_z k (u k : ℂ) = u_z :=
     Function.update_eq_self_iff.mpr (by simp [u_z, Function.update_of_ne hkj])
@@ -468,7 +451,7 @@ theorem biv_logDeriv_im_nonpos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.
     rw [derivative_mvLine, map_mvLine, eval_mvLine, eval_mvLine, MvPolynomial.pderiv_map, hupd]
     rfl
   rw [← hPder, ← hPzk, (IsAlgClosed.splits P).eval_derivative_div_eval_of_ne_zero (hPzk ▸ hqC_uh),
-    im_multiset_sum]
+    ← Complex.coe_imAddGroupHom, map_multiset_sum Complex.imAddGroupHom, Complex.coe_imAddGroupHom]
   refine Multiset.sum_nonneg (α := ℝᵒᵈ) fun y hy => ?_
   obtain ⟨w, hw, rfl⟩ := Multiset.mem_map.mp hy
   obtain ⟨ζ, hζ, rfl⟩ := Multiset.mem_map.mp hw
@@ -478,8 +461,8 @@ theorem biv_logDeriv_im_nonpos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.
   exact div_nonpos_of_nonpos_of_nonneg hζ_im (Complex.normSq_nonneg _)
 
 /-- Bivariate logarithmic-derivative monotonicity along a coordinate ray. -/
-theorem biv_logDeriv_antitone {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
-    {k j : Fin N} (hkj : k ≠ j) (u : Fin N → ℝ)
+theorem biv_logDeriv_antitone {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
+    (hp : p.IsRealStable) {k j : σ} (hkj : k ≠ j) (u : σ → ℝ)
     (hpos : ∀ t : ℝ, 0 ≤ t → 0 < MvPolynomial.eval (Function.update u j t) p) :
     AntitoneOn (fun t : ℝ =>
       MvPolynomial.eval (Function.update u j t) (MvPolynomial.pderiv k p) /
@@ -508,12 +491,14 @@ theorem biv_logDeriv_antitone {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.I
   have hd_ℂ : HasDerivAt f (d₀ : ℂ) (γ 0) := by
     rw [hγ0]
     have hqC0 : qC.eval (t₀ : ℂ) ≠ 0 := by
-      dsimp only [qC]; rw [poly_eval_ofReal]; exact Complex.ofReal_ne_zero.mpr hq0t
+      dsimp only [qC]
+      rw [← Complex.coe_algebraMap, Polynomial.eval_map_apply, Complex.coe_algebraMap]
+      exact Complex.ofReal_ne_zero.mpr hq0t
     have h := (rC.hasDerivAt (t₀ : ℂ)).div (qC.hasDerivAt (t₀ : ℂ)) hqC0
     convert h using 1
-    dsimp only [d₀, rC, qC]; rw [Polynomial.derivative_map, Polynomial.derivative_map]
-    rw [poly_eval_ofReal r.derivative, poly_eval_ofReal q, poly_eval_ofReal r,
-      poly_eval_ofReal q.derivative]
+    dsimp only [d₀, rC, qC]
+    simp only [Polynomial.derivative_map, ← Complex.coe_algebraMap, Polynomial.eval_map_apply]
+    simp only [Complex.coe_algebraMap]
     push_cast; rfl
   rw [hd_ℝ.deriv]
   have hpath : HasDerivAt γ Complex.I 0 := by
@@ -532,7 +517,8 @@ theorem biv_logDeriv_antitone {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.I
     exact mul_nonpos_of_nonneg_of_nonpos (inv_pos.mpr hs).le (him_le _ hγim)
   have him0 : (f (γ 0)).im = 0 := by
     rw [hγ0]; dsimp only [f, rC, qC]
-    rw [poly_eval_ofReal r, poly_eval_ofReal q, ← Complex.ofReal_div, Complex.ofReal_im]
+    rw [← Complex.coe_algebraMap, Polynomial.eval_map_apply, Polynomial.eval_map_apply,
+      Complex.coe_algebraMap, ← Complex.ofReal_div, Complex.ofReal_im]
   have htend : Tendsto (fun s : ℝ => s⁻¹ * (f (γ s)).im) (𝓝[>] (0 : ℝ)) (𝓝 d₀) := by
     simpa [slope_def_field, him0] using hcomp.tendsto_slope_zero_right
   exact le_of_tendsto htend hnonpos

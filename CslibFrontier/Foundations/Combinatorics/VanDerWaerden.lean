@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Equiv
-public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
+import Mathlib.Analysis.Complex.Basic
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Multiset.Fintype
@@ -220,7 +220,7 @@ private theorem rayPoly_ne_zero {n : ℕ} {q : MvPolynomial (Fin n) ℝ}
         fun j => (((w j).re + (w j).im * s : ℝ) : ℂ) := by
       funext j; push_cast; rfl
     rw [hpt]
-    exact Cslib.RealStable.aeval_ofReal_eq _ _
+    exact (MvPolynomial.eval₂_comp (algebraMap ℝ ℂ) _ _).symm
   rw [hreal] at hev
   have hpos := eval_pos_of_coeff_nonneg hq hq0 hx
   exact hpos.ne' (Complex.ofReal_eq_zero.1 hev.symm)
