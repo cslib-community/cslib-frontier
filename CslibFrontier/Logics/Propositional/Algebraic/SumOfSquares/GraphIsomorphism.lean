@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLema
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
@@ -411,18 +410,15 @@ noncomputable def Iso.isoPseudoExpectation [Fintype V] [Fintype W] [LinearOrder 
 
 theorem totalDegree_isoRowPoly_le [Fintype W] (v : V) :
     (isoRowPoly (W := W) (R := R) v).totalDegree ≤ 1 := by
-  unfold isoRowPoly
-  total_degree
+  total_degree [isoRowPoly]
 
 theorem totalDegree_isoColPoly_le [Fintype V] (w : W) :
     (isoColPoly (V := V) (R := R) w).totalDegree ≤ 1 := by
-  unfold isoColPoly
-  total_degree
+  total_degree [isoColPoly]
 
 theorem totalDegree_isoAdjPoly_le [Fintype V] [Fintype W] (G : SimpleGraph V) (H : SimpleGraph W)
     (v : V) (w : W) : (isoAdjPoly (R := R) G H v w).totalDegree ≤ 1 := by
-  unfold isoAdjPoly
-  total_degree
+  total_degree [isoAdjPoly]
 
 /-- Graphs of different vertex cardinalities are refuted in Sherali–Adams degree `1` over any
 strictly ordered field. -/

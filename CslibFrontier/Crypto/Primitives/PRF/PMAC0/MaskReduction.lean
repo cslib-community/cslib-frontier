@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Word
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict oracle reduction for the PMAC0 affine mask
@@ -73,15 +72,7 @@ theorem computableInPolyTime_pmac0MaskWordHash {p ℓ width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (fun x => pmac0MaskWordHash p ℓ width x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) encBits := by
-  unfold pmac0MaskWordHash
-  apply computableInPolyTime_pmac0MaskedWord.comp
-  apply encPMAC0MaskInput_mk_polyTime
-  · exact hp.comp (.fst _ _)
-  · exact hℓ.comp (.fst _ _)
-  · exact hwidth.comp (.fst _ _)
-  · exact .binary_mod' (ComputableInPolyTime.bitsBinaryValue.comp (by polytime))
-      (hp.comp (.fst _ _))
-  · polytime
+  realize_ppt [pmac0MaskWordHash]
 
 /-- The prime-field mask draw can be approximated by the actual fair-bit key of the
 wrapper. The bound holds for any positive modulus. -/
@@ -121,8 +112,7 @@ theorem isOraclePPT_pmac0MaskReduction {p ℓ width outLen : ℕ → ℕ}
     IsOraclePPT encBool
       (hashThenPRFWordReduction (fun n => pmac0MaskKeyWidth (p n) n) outLen valid
         (pmac0MaskWordHash p ℓ width) A) :=
-  isOraclePPT_hashThenPRFWordReduction
-    (.unary_add' (ComputableInPolyTime.binary_size.comp hp) .id') hout hvalid
+  isOraclePPT_hashThenPRFWordReduction (by realize_ppt [pmac0MaskKeyWidth]) hout hvalid
     (computableInPolyTime_pmac0MaskWordHash hp hℓ hwidth) hA
 
 end Cslib.Crypto.PRF

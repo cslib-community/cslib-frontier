@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.ReverseHolder
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -143,8 +144,8 @@ theorem isConvexProgramFeasible_iff_isCompetitiveEquilibrium
   have hrhs_eq (i : I) (g : G) :
       E.utility i g * (∑ k : G, E.endowment i k * Real.exp (ψ k - ψ g)) =
         (E.utility i g / p g) * E.toExchangeMarket.income p i := by
-    rw [ExchangeMarket.income_eq, toExchangeMarket_endowment, expenditure_eq_sum, mul_sum, mul_sum]
-    exact sum_congr rfl fun k _ => by rw [Real.exp_sub]; dsimp only [p]; ring
+    sum_ring [ExchangeMarket.income_eq, toExchangeMarket_endowment, expenditure_eq_sum,
+      Real.exp_sub, p]
   rw [E.isCompetitiveEquilibrium_iff_bangPerBuck hp hns]
   constructor
   · rintro ⟨hx_nn, hclear, hineq⟩
@@ -233,14 +234,12 @@ theorem convex_setOf_isConvexProgramFeasible :
             (E.endowment_nonneg i k)) (E.utility_nonneg i g)
       _ = a * (E.utility i g * ∑ k : G, E.endowment i k * Real.exp (ψ₁ k - ψ₁ g)) +
             b * (E.utility i g * ∑ k : G, E.endowment i k * Real.exp (ψ₂ k - ψ₂ g)) := by
-          simp only [mul_add, sum_add_distrib, mul_sum]
-          congr 1 <;> exact sum_congr rfl fun _ _ => by ring
+          sum_ring
       _ ≤ a * (∑ k : G, E.utility i k * x₁ i k) + b * (∑ k : G, E.utility i k * x₂ i k) :=
           add_le_add (mul_le_mul_of_nonneg_left (hx₁_ineq i g) ha)
             (mul_le_mul_of_nonneg_left (hx₂_ineq i g) hb)
       _ = ∑ k : G, E.utility i k * (a * x₁ i k + b * x₂ i k) := by
-          simp only [mul_add, sum_add_distrib, mul_sum]
-          congr 1 <;> exact sum_congr rfl fun _ _ => by ring
+          sum_ring
 
 end ConvexProgram
 
@@ -410,10 +409,8 @@ theorem concaveOn_cesUtility {α : G → ℝ} {ρ : ℝ}
   refine ⟨fun _ hx _ hy _ _ ha hb hab g => convex_Ici (0 : ℝ) (hx g) (hy g) ha hb hab,
     fun x hx y hy a b ha hb hab => ?_⟩
   rcases hρ_le.eq_or_lt with rfl | hρ_lt
-  · simp only [cesUtility_of_pos_exp zero_lt_one, Real.rpow_one, div_one, Pi.add_apply,
-      Pi.smul_apply, smul_eq_mul, mul_add, sum_add_distrib, mul_sum]
-    refine le_of_eq (congrArg₂ (· + ·) ?_ ?_) <;>
-      exact sum_congr rfl fun _ _ => by ring
+  · refine le_of_eq (by sum_ring [cesUtility_of_pos_exp zero_lt_one, Real.rpow_one, div_one,
+      Pi.add_apply, Pi.smul_apply, smul_eq_mul])
   · rcases eq_or_lt_of_le ha with rfl | ha_pos
     · obtain rfl : b = 1 := by linarith
       simp
@@ -826,21 +823,19 @@ theorem isHomogeneousDegZero_excessDemandFn : IsHomogeneousDegZero E.excessDeman
 theorem satisfiesWalrasLaw_excessDemandFn [Nonempty G] : SatisfiesWalrasLaw E.excessDemandFn := by
   intro p hp
   rw [expenditure_eq_sum]
-  have hterm : ∀ g : G, p g * E.excessDemandFn p g =
-      (∑ i : I, p g * cesDemand (E.weight i) (E.rho i) p (expenditure p (E.endowment i)) g) -
-        p g * E.toExchangeMarket.totalSupply g := fun g => by
-    rw [excessDemandFn_eq, mul_sub, mul_sum]
-  simp_rw [hterm, sum_sub_distrib]
-  rw [sum_comm]
   have hsum : (∑ i : I, ∑ g : G,
         p g * cesDemand (E.weight i) (E.rho i) p (expenditure p (E.endowment i)) g) =
       ∑ i : I, expenditure p (E.endowment i) :=
     sum_congr rfl fun i _ =>
       (expenditure_eq_sum _ _).symm.trans
         (expenditure_cesDemand (E.weight_pos i) (E.rho_lt_one i) hp _)
-  rw [hsum]
   have hinc := E.toExchangeMarket.sum_income p
-  simp only [ExchangeMarket.income_eq, toExchangeMarket_endowment, expenditure_eq_sum] at hinc ⊢
+  simp only [ExchangeMarket.income_eq, toExchangeMarket_endowment, expenditure_eq_sum] at hinc
+  rw [show ∑ g : G, p g * E.excessDemandFn p g =
+      (∑ i : I, ∑ g : G,
+        p g * cesDemand (E.weight i) (E.rho i) p (expenditure p (E.endowment i)) g) -
+        ∑ g : G, p g * E.toExchangeMarket.totalSupply g by sum_ring [excessDemandFn_eq], hsum]
+  simp only [expenditure_eq_sum]
   linarith
 
 /-- Because CES demand `(6.7)` is unique, a positive price vector `p > 0` and allocation `x` form

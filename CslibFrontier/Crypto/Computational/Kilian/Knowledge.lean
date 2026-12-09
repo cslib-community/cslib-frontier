@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -240,13 +241,13 @@ theorem failProbability_kilianAmplifiedExtractionGame
       rw [hprog]
       simp only [ProbComp.eval_bind, ProbComp.eval_pure]
       rfl
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun cands : List (KilianExtractedTable α) =>
-        (cands.find? (kilianTablePassesFrac V num den)).isSome) ⁻¹' {false} =
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    have hpre : {cands : List (KilianExtractedTable α) |
+        (cands.find? (kilianTablePassesFrac V num den)).isSome = false} =
         {cands | ∀ ext ∈ cands, !(kilianTablePassesFrac V num den ext) = true} := by
       ext cands
-      simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq]
-      rw [Option.isSome_eq_false_iff, Option.isNone_iff_eq_none, List.find?_eq_none]
+      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, Option.isSome_eq_false_iff,
+        Option.isNone_iff_eq_none, List.find?_eq_none]
       simp [Bool.not_eq_true]
     rw [hpre]
   have hone_false :
@@ -268,10 +269,8 @@ theorem failProbability_kilianAmplifiedExtractionGame
           (ProbComp.eval oneTrial).bind (fun ext => PMF.pure (kilianTablePassesFrac V num den ext))
       simp only [kilianExtractionFracGame, oneTrial, ProbComp.eval_bind, ProbComp.eval_pure, hcongr]
       rw [PMF.bind_bind]
-    rw [hmap, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext ext
-    simp [Set.mem_ofPred_eq]
+    rw [hmap, Cslib.Probability.PMF.map_apply_eq_toOuterMeasure]
+    simp
   have hpow_enn :
       (ProbComp.eval (kilianAmplifiedExtractionGame H V P T R num den n)) false =
         ((ProbComp.eval (kilianExtractionFracGame H V P T num den n)) false) ^ R n := by

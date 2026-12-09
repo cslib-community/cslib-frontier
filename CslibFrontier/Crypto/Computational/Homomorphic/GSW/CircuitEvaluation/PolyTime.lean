@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform native GSW circuit evaluation
@@ -61,7 +61,7 @@ theorem computableInPolyTime_constSerialized {μ : α → Bool}
     (hw : ComputableInPolyTime w input encUnary)
     (hμ : ComputableInPolyTime μ input encBool) :
     ComputableInPolyTime (fun a => constSerialized (n a) (w a) (μ a)) input encBits := by
-  polytime [constSerialized]
+  realize_ppt [constSerialized]
 
 /-- Evaluate one node on arbitrary wires, including invalid binary references. -/
 @[fun_prop]
@@ -79,7 +79,7 @@ theorem computableInPolyTime_evaluateNode {wires : α → List (List Bool)}
           nandSerialized (n a) (w a) ((wires a).getD (node a).code.2.1 [])
             ((wires a).getD (node a).code.2.2 [])
         else ((wires a).getD (node a).code.2.1 []).take (((n a + 1) * w a) ^ 2)
-      else constSerialized (n a) (w a) (node a).code.1.2) input encBits by fun_prop).of_enc_eq
+      else constSerialized (n a) (w a) (node a).code.1.2) input encBits by realize_ppt).of_enc_eq
     fun a => by cases node a <;> rfl
 
 /-- Evaluate every node of a computed layer, charging the complete output list. -/
@@ -92,7 +92,7 @@ theorem computableInPolyTime_evaluateLayer {wires : α → List (List Bool)}
     (hlayer : ComputableInPolyTime layer input (encList Layered.encNode)) :
     ComputableInPolyTime (fun a => evaluateLayer (n a) (w a) (wires a) (layer a))
       input (encList encBits) := by
-  polytime [evaluateLayer]
+  realize_ppt [evaluateLayer]
 
 /-- Every node output has at most the square ciphertext width, on arbitrary wires. -/
 theorem length_evaluateNode_le (n w : ℕ) (wires : List (List Bool)) (node : Layered.Node) :
@@ -145,9 +145,7 @@ theorem computableInPolyTime_evaluateCircuit {C : α → Σ k, Circuit signature
     (hinputs : ComputableInPolyTime inputs input (encList encBits)) :
     ComputableInPolyTime (fun a => evaluateCircuit (n a) (w a) (C a) (inputs a))
       input encBits := by
-  have hv := (Boolean.computableInPolyTime_arity_code 1).comp hC
-  have hcompiled := Layered.computableInPolyTime_compile hv.fst' hv.snd'
-  exact listGetD_binary_bits (computableInPolyTime_evaluateLayers hn hw hinputs hcompiled.fst')
-    (by fun_prop)
+  have _ := (Boolean.computableInPolyTime_arity_code 1).comp hC
+  realize_ppt [evaluateCircuit]
 
 end Cslib.Crypto.Homomorphic.GSW

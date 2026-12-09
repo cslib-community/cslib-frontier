@@ -19,10 +19,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Implications and separations for second-preimage resistance
@@ -117,8 +114,7 @@ def inverterToSecondPreimage (f : List Bool → List Bool) (adversary : Inverter
 theorem isPPT_inverterToSecondPreimage {f : List Bool → List Bool} {adversary : Inverter}
     (hf : ComputableInPolyTime f encBits encBits) (ha : IsPPT encBits adversary) :
     IsPPT encBits (inverterToSecondPreimage f adversary) := by
-  unfold inverterToSecondPreimage
-  ppt
+  realize_ppt [inverterToSecondPreimage]
 
 /-- **Reduction from second-preimage search to inversion on a domain**: when `f` maps `n`-bit
 inputs to `d`-bit digests, an inverter `adversary` at length `n` succeeds within `valid` with
@@ -197,9 +193,9 @@ is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPT_secondPreimageToCollisionFinder {adversary : SecondPreimageFinder}
     (hadversary : IsPPT encBits adversary) (r : ℕ) :
-    IsPPT (encProd encBits encBits) (secondPreimageToCollisionFinder adversary r) := by
-  exact CollisionResistantToOneWay.isPPT_finder (H := fun _ message => message)
-    (ComputableInPolyTime.snd encBits encBits) hadversary r
+    IsPPT (encProd encBits encBits) (secondPreimageToCollisionFinder adversary r) :=
+  CollisionResistantToOneWay.isPPT_finder (H := fun _ message => message) (by realize_ppt)
+    hadversary r
 
 /-- A second preimage `candidate ≠ key ++ message` of `key ++ message` under `keyDigest H` has the
 same key `key` and a colliding message part `candidate.drop (candidate.length / 3) ≠ message`. -/
@@ -291,8 +287,7 @@ def ignoreHeadBit (f : List Bool → List Bool) (w : List Bool) : List Bool :=
 theorem computableInPolyTime_ignoreHeadBit {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime (ignoreHeadBit f) encBits encBits := by
-  unfold ignoreHeadBit
-  polytime
+  realize_ppt [ignoreHeadBit]
 
 /-- **Section 8.11.1 separation, negative half** ([BonehShoup2023], p. 337) for
 `SecondPreimageResistantOn`: for every `f` and every validity predicate `valid` admitting
@@ -317,8 +312,7 @@ def ignoreHeadBitInverter (adversary : Inverter) : Inverter :=
 @[program_certificate]
 theorem isPPT_ignoreHeadBitInverter {adversary : Inverter} (ha : IsPPT encBits adversary) :
     IsPPT encBits (ignoreHeadBitInverter adversary) := by
-  unfold ignoreHeadBitInverter
-  ppt
+  realize_ppt [ignoreHeadBitInverter]
 
 /-- Inverting `ignoreHeadBit f` within `valid` at length `n + 1` succeeds at most as often as
 `ignoreHeadBitInverter adversary` inverts `f` within `valid` at length `n`, when dropping the head
@@ -371,8 +365,7 @@ def plantEasyBranch (k : ℕ) (H : List Bool → List Bool) (w : List Bool) : Li
 theorem computableInPolyTime_plantEasyBranch (k : ℕ) {H : List Bool → List Bool}
     (hH : ComputableInPolyTime H encBits encBits) :
     ComputableInPolyTime (plantEasyBranch k H) encBits encBits := by
-  unfold plantEasyBranch
-  polytime
+  realize_ppt [plantEasyBranch]
 
 /-- Output length of `plantEasyBranch k H w`: when the first `k` bits of `w` are `false`, it has
 length `w.length - k + 1`; otherwise `(H w).length + 1`. Thus if `H` compresses `n`-bit inputs
@@ -430,8 +423,7 @@ def plantEasyBranchInverter (k : ℕ) : Inverter :=
 @[program_certificate]
 theorem isPPT_plantEasyBranchInverter (k : ℕ) :
     IsPPT encBits (plantEasyBranchInverter k) := by
-  exact (by polytime : ComputableInPolyTime (fun d : List Bool => List.replicate k false ++ d.tail)
-    encBits encBits).isPPT
+  realize_ppt [plantEasyBranchInverter]
 
 /-- Quantitative inversion lower bound for `plantEasyBranchInverter k` on `plantEasyBranch k H`
 ([BonehShoup2023], Exercise 8.23(c), p. 353): for every `n ≥ k` where `valid n` accepts all

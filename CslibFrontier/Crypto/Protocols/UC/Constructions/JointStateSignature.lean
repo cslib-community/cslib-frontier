@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Handlers
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Joint-state signatures realize multi-session signatures
@@ -86,11 +87,8 @@ private theorem isQueryBounded_forward {m : ℕ}
             fun _ => pure ()
         | none => pure ()) >>= fun _ => pure (r, e)) 1 := by
   cases o with
-  | none =>
-    exact (OracleComp.IsCostBounded.pure _ 1).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  | some d =>
-    exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  | none => exact (OracleComp.IsCostBounded.pure _ 1).bind_pure
+  | some d => exact (OracleComp.IsCostBounded.query _).bind_pure.bind_pure
 
 /-- A program that issues one network call unless a condition holds makes at most one call. -/
 private theorem isQueryBounded_unless {Q R α : Type} (c : Prop) [Decidable c] (q : Q) (a : α)
@@ -98,8 +96,8 @@ private theorem isQueryBounded_unless {Q R α : Type} (c : Prop) [Decidable c] (
     OracleComp.IsCostBounded (fun _ => 1)
       (if c then pure a else queryNet q >>= fun r => pure (F r)) 1 := by
   split_ifs
-  · exact OracleComp.IsCostBounded.pure _ _
-  · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  · exact .pure _ _
+  · exact (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- Library infrastructure (no cited result): the simulator `jucSigSim` makes at most two calls
 in an activation: a poll of the copy of a session and a delivery to it, or one forwarded call.
@@ -110,14 +108,14 @@ theorem jucSigSim_polyBounded (m : ℕ) : (jucSigSim m).PolyBounded 2 := by
   have hb : 1 + 1 ≤ (2 : Polynomial ℕ).eval κ := by omega
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q e => OracleComp.IsCostBounded.mono ?_ hb⟩
   rcases q with p | (j | ⟨i, j⟩) | q
-  · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 1
+  · exact (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 1
   · refine (OracleComp.IsCostBounded.query _).bind fun r => ?_
     split_ifs
-    · refine OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
+    · refine OracleComp.IsCostBounded.bind_pure ?_
       split
-      · exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ _
-    · exact OracleComp.IsCostBounded.pure _ _
+      · exact (OracleComp.IsCostBounded.query _).bind_pure
+      · exact .pure _ _
+    · exact .pure _ _
   · exact (isQueryBounded_unless _ _ _ _).mono (Nat.le_add_right 1 1)
   · exact (isQueryBounded_forward _ _ _).mono (Nat.le_add_right 1 1)
 

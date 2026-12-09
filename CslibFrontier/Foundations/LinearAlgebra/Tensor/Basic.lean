@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -272,15 +273,7 @@ theorem bil_restrict [Fintype X] [Fintype Y] [Fintype X'] [Fintype Y'] [Fintype 
     (A : X → R) (B : Y → R) :
     (restrict α β γ S).bil A B = γ *ᵥ S.bil (α *ᵥ A) (β *ᵥ B) := by
   funext z
-  simp only [bil, restrict, Matrix.mulVec, dotProduct, Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := Y') (α := Z'), Finset.sum_comm (γ := X') (α := Z'),
-    Finset.sum_comm (γ := Y) (α := Z'), Finset.sum_comm (γ := X) (α := Z'),
-    Finset.sum_comm (γ := Y) (α := X'), Finset.sum_comm (γ := X) (α := X'),
-    Finset.sum_comm (γ := Y) (α := Y'), Finset.sum_comm (γ := X) (α := Y'),
-    Finset.sum_comm (γ := Y) (α := X)]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [bil, restrict, Matrix.mulVec, dotProduct]
 
 /-- Two tensors with the same bilinear map are equal. -/
 theorem ext_of_bil [Fintype X] [Fintype Y] {T T' : Tensor R X Y Z}
@@ -301,9 +294,7 @@ theorem restrict_smul [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X R
     (γ : Matrix Z Z' R) (c : R) (S : Tensor R X' Y' Z') :
     restrict α β γ (c • S) = c • restrict α β γ S := by
   funext
-  simp only [restrict, Pi.smul_apply, smul_eq_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [restrict, Pi.smul_apply]
 
 /-- Restriction by identity matrices is the identity. -/
 theorem restrict_one [Fintype X] [Fintype Y] [Fintype Z] [DecidableEq X] [DecidableEq Y]
@@ -319,16 +310,7 @@ theorem restrict_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [
     (U : Tensor R X'' Y'' Z'') :
     restrict α β γ (restrict α' β' γ' U) = restrict (α' * α) (β' * β) (γ * γ') U := by
   funext
-  simp only [restrict, Matrix.mul_apply, Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := X') (α := X''), Finset.sum_comm (γ := X') (α := Y''),
-    Finset.sum_comm (γ := X') (α := Z''), Finset.sum_comm (γ := Y') (α := X''),
-    Finset.sum_comm (γ := Y') (α := Y''), Finset.sum_comm (γ := Y') (α := Z''),
-    Finset.sum_comm (γ := Z') (α := X''), Finset.sum_comm (γ := Z') (α := Y''),
-    Finset.sum_comm (γ := Z') (α := Z''), Finset.sum_comm (γ := Z') (α := Y'),
-    Finset.sum_comm (γ := Z') (α := X'), Finset.sum_comm (γ := Y') (α := X')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [restrict, Matrix.mul_apply]
 
 /-- A tensor is a restriction of itself. -/
 theorem IsRestriction.refl [Fintype X] [Fintype Y] [Fintype Z] (T : Tensor R X Y Z) :
@@ -351,9 +333,7 @@ theorem swap12_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap12 (restrict α β γ S) = restrict β α γ (swap12 S) := by
   funext
-  simp only [swap12_apply, restrict, Finset.sum_comm (γ := Y') (α := X')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [swap12_apply, restrict]
 
 /-- Exchanging the right input and the output of a restriction transposes the right encoder and
 the decoder and exchanges them (the transposition principle). -/
@@ -361,9 +341,7 @@ theorem swap23_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap23 (restrict α β γ S) = restrict α γᵀ βᵀ (swap23 S) := by
   funext
-  simp only [swap23_apply, restrict, Matrix.transpose_apply]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
+  sum_ring [swap23_apply, restrict, Matrix.transpose_apply]
 
 /-- Exchanging the left input and the output of a restriction transposes the left encoder and
 the decoder and exchanges them. -/
@@ -371,11 +349,7 @@ theorem swap13_restrict [Fintype X'] [Fintype Y'] [Fintype Z'] (α : Matrix X' X
     (β : Matrix Y' Y R) (γ : Matrix Z Z' R) (S : Tensor R X' Y' Z') :
     swap13 (restrict α β γ S) = restrict γᵀ β αᵀ (swap13 S) := by
   funext
-  simp only [swap13_apply, restrict, Matrix.transpose_apply,
-    Finset.sum_comm (γ := Y') (α := Z'), Finset.sum_comm (γ := X') (α := Z'),
-    Finset.sum_comm (γ := X') (α := Y')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [swap13_apply, restrict, Matrix.transpose_apply]
 
 theorem IsRestriction.swap12 [Fintype X'] [Fintype Y'] [Fintype Z'] {T : Tensor R X Y Z}
     {S : Tensor R X' Y' Z'} (h : IsRestriction T S) : IsRestriction (swap12 T) (swap12 S) := by
@@ -446,14 +420,7 @@ theorem restrict_tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fin
     tprod (restrict α β γ S) (restrict α' β' γ' S') =
       restrict (α ⊗ₖ α') (β ⊗ₖ β') (γ ⊗ₖ γ') (tprod S S') := by
   ext ⟨x, x₂⟩ ⟨y, y₂⟩ ⟨z, z₂⟩
-  simp only [tprod_apply, restrict, Fintype.sum_prod_type, Matrix.kronecker_apply,
-    Finset.sum_mul, Finset.mul_sum,
-    Finset.sum_comm (γ := X'') (α := X'), Finset.sum_comm (γ := Y'') (α := X'),
-    Finset.sum_comm (γ := Y'') (α := Y'), Finset.sum_comm (γ := Z'') (α := X'),
-    Finset.sum_comm (γ := Z'') (α := Y'), Finset.sum_comm (γ := Z'') (α := Z')]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [tprod_apply, restrict, Fintype.sum_prod_type, Matrix.kronecker_apply]
 
 theorem IsRestriction.tprod [Fintype X'] [Fintype Y'] [Fintype Z'] [Fintype X''] [Fintype Y'']
     [Fintype Z''] {X₂ Y₂ Z₂ : Type*} {T : Tensor R X Y Z} {S : Tensor R X' Y' Z'}

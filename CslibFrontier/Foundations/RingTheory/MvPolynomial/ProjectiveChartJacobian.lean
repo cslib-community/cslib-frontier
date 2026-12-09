@@ -200,25 +200,10 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
     (hN : ∀ i, (N i).totalDegree ≤ dN) (hu : ∀ i, (u i).totalDegree ≤ du) :
     (clearedDeformationJacobian δ N u).totalDegree ≤
       Fintype.card I * (dδ + max dN (du + 1)) := by
-  have hr (p : MvPolynomial I k) :
-      (aeval (fun i => X (some i)) p : MvPolynomial (Option I) k).totalDegree ≤ p.totalDegree := by
-    rw [show (aeval fun i => X (some i) : MvPolynomial I k →ₐ[k] MvPolynomial (Option I) k) =
-      rename some from algHom_ext fun i => by simp]
-    exact totalDegree_rename_le some p
   have hd (p : MvPolynomial I k) (j : I) : (pderiv j p).totalDegree ≤ p.totalDegree :=
     (totalDegree_pderiv_le p j).trans (Nat.sub_le _ _)
-  have hentry (P : I → MvPolynomial I k) (d : ℕ) (hP : ∀ i, (P i).totalDegree ≤ d) (i j : I) :
-      (quotientJacobianNumerator (fun i => (X (some i) : MvPolynomial (Option I) k)) δ P i
-        j).totalDegree ≤ dδ + d := by
-    rw [quotientJacobianNumerator_apply]
-    refine (totalDegree_sub _ _).trans (max_le ?_ ?_) <;> refine (totalDegree_mul _ _).trans ?_
-    · exact Nat.add_le_add ((hr _).trans hδ) ((hr _).trans ((hd _ _).trans (hP i)))
-    · rw [add_comm dδ]
-      exact Nat.add_le_add ((hr _).trans (hP i)) ((hr _).trans ((hd _ _).trans hδ))
   refine totalDegree_det_le _ _ fun i j => ?_
-  rw [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
-  have := hentry u du hu i j
-  have := hentry N dN hN i j
-  total_degree
+  total_degree [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, quotientJacobianNumerator_apply,
+    hN i, hu i]
 
 end MvPolynomial

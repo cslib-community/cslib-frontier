@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Single-block PMAC0 tag updates on words
@@ -95,35 +94,8 @@ theorem computableInPolyTime_pmac0WordUpdate {p width digestWidth outWidth : ℕ
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (pmac0WordUpdate p width digestWidth outWidth inner outer inverse)
       encPMAC0WordUpdateInput encBits := by
-  have hn := encPMAC0WordUpdateInput_level_polyTime ComputableInPolyTime.id'
-  have houterKey := encPMAC0WordUpdateInput_outerKey_polyTime ComputableInPolyTime.id'
-  have htag := encPMAC0WordUpdateInput_tag_polyTime ComputableInPolyTime.id'
-  have hinverted := hinverse.comp (houterKey.prod htag)
-  have hcontribution (block : PMAC0WordUpdateInput → List Bool)
-      (hblock : ComputableInPolyTime block encPMAC0WordUpdateInput encBits) :
-      ComputableInPolyTime (fun input => inner input.innerKey
-        (pmac0MaskedBlockWord (p input.level) (width input.level)
-          (BitString.binaryValue input.maskKey) (BitString.binaryValue (block input))
-          input.position))
-        encPMAC0WordUpdateInput encBits := by
-    have hmask := computableInPolyTime_pmac0MaskedBlockWord (hp.comp hn) (hwidth.comp hn)
-      (ComputableInPolyTime.bitsBinaryValue.comp
-        (encPMAC0WordUpdateInput_maskKey_polyTime .id'))
-      (ComputableInPolyTime.bitsBinaryValue.comp hblock)
-      (encPMAC0WordUpdateInput_position_polyTime .id')
-    exact hinner.comp ((encPMAC0WordUpdateInput_innerKey_polyTime .id').prod hmask)
-  have hold := hcontribution _ (encPMAC0WordUpdateInput_oldBlock_polyTime .id')
-  have hnew := hcontribution _ (encPMAC0WordUpdateInput_newBlock_polyTime .id')
-  have hxor {a b : PMAC0WordUpdateInput → List Bool}
-      (ha : ComputableInPolyTime a encPMAC0WordUpdateInput encBits)
-      (hb : ComputableInPolyTime b encPMAC0WordUpdateInput encBits) :
-      ComputableInPolyTime (fun input => BitString.listXor (digestWidth input.level)
-        [a input, b input]) encPMAC0WordUpdateInput encBits := by
-    apply ComputableInPolyTime.bitsXorWithInput (hdigest.comp hn)
-    exact (ComputableInPolyTime.cons encBits).comp
-      (ha.prod ((ComputableInPolyTime.cons encBits).comp (hb.prod (.const []))))
-  exact (houter.comp (houterKey.prod (hxor (hxor hinverted hold) hnew))).bitsTakeWithInput
-    (hout.comp hn)
+  have _ := @computableInPolyTime_pmac0MaskedBlockWord
+  realize_ppt [pmac0WordUpdate]
 
 /-- For the old tag of an encoded message, the update at a valid position gives the
 word tag of the edited message. The inverse recovers the full digest from the
