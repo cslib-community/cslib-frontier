@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Set.Card
 
 /-!
@@ -165,18 +163,15 @@ that `m = n - 1` satisfies `m = 2 ^ ⌊log₂ m⌋` and `⌊log₂ m⌋ = 2 ^ �
 iterating squaring. -/
 theorem computableInPolyTime_decide_mem_searchLengths :
     ComputableInPolyTime (fun n => decide (n ∈ searchLengths)) encUnary encBool := by
-  have hm : ComputableInPolyTime (fun n : ℕ => n - 1) encUnary encUnary := by fun_prop
-  have hlog := unary_log_two.comp hm
-  have h := bool_and' (decide_eq' (unary_to_binary.comp hm) (binary_two_pow.comp hlog))
-    (decide_eq' (unary_to_binary.comp hlog) (binary_two_pow.comp (unary_log_two.comp hlog)))
-  have heq : (fun n => decide (n ∈ searchLengths)) = fun n : ℕ =>
-      decide (n - 1 = 2 ^ Nat.log 2 (n - 1)) &&
-        decide (Nat.log 2 (n - 1) = 2 ^ Nat.log 2 (Nat.log 2 (n - 1))) := by
-    funext n
-    rw [Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff,
-      decide_eq_true_iff, mem_searchLengths_iff]
-  rw [heq]
-  exact h
+  have hlog : ComputableInPolyTime (fun n : ℕ => Nat.log 2 (n - 1)) encUnary encUnary :=
+    unary_log_two.comp (by polytime)
+  have _ : ComputableInPolyTime (fun n : ℕ => Nat.log 2 (Nat.log 2 (n - 1))) encUnary encUnary :=
+    unary_log_two.comp hlog
+  exact (by polytime : ComputableInPolyTime (fun n : ℕ =>
+    decide (2 ^ Nat.log 2 (n - 1) = n - 1) &&
+      decide (2 ^ Nat.log 2 (Nat.log 2 (n - 1)) = Nat.log 2 (n - 1)))
+    encUnary encBool).of_enc_eq fun n => congrArg encBool <| by
+      simp [mem_searchLengths_iff, eq_comm (b := n - 1), eq_comm (b := Nat.log 2 (n - 1))]
 
 /-! ### Search spaces -/
 
@@ -313,11 +308,6 @@ theorem prefixSearchProblem_mem_TFNPWithOracle {O : Set (List Bool)}
       fun x w => hRV x _⟩, isTotalSearch_prefixSearchProblem hO⟩
   · rw [length_eq_of_prefixSearchProblem h, Polynomial.eval_X]
     exact solutionLength_le x.length
-  · have hl : ComputableInPolyTime (fun n => solutionLength n) encUnary encUnary := by
-      unfold solutionLength
-      fun_prop
-    have hl' : ComputableInPolyTime (fun p : List Bool × List Bool => solutionLength p.1.length)
-        (encProd encBits encBits) encUnary := hl.comp (by fun_prop)
-    fun_prop
+  · polytime [solutionLength]
 
 end Cslib.Complexity.EgidyGlasserPleyer

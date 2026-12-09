@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.PredictionMarket.ScoringRules
 public import CslibFrontier.GameTheory.Reputation.PeerPrediction
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
@@ -464,15 +465,11 @@ theorem sum_condSignalProbGiven_mul_ref [DecidableEq S] {I : Type*} [Fintype I] 
       ∑ f_rest : Rest → S, M.jointSignalProb (equiv.symm (targetFix, sr, f_rest)) =
         ∑ θ, M.prior θ * M.subsetLikelihood θ Fixed (Function.update h i s_i) *
           M.likelihood θ sr := by
-    simp only [jointSignalProb, hprod_split]
-    rw [sum_comm]
-    refine sum_congr rfl fun θ _ => ?_
-    calc ∑ x : Rest → S, M.prior θ * (M.subsetLikelihood θ Fixed (Function.update h i s_i) *
-            M.likelihood θ sr * ∏ j : Rest, M.likelihood θ (x j))
-        = (M.prior θ * M.subsetLikelihood θ Fixed (Function.update h i s_i) * M.likelihood θ sr) *
-            ∑ x : Rest → S, ∏ j : Rest, M.likelihood θ (x j) := by
-          simp only [← mul_assoc, ← mul_sum]
-      _ = M.prior θ * M.subsetLikelihood θ Fixed (Function.update h i s_i) * M.likelihood θ sr := by
+    calc ∑ f_rest : Rest → S, M.jointSignalProb (equiv.symm (targetFix, sr, f_rest))
+        = ∑ θ, (M.prior θ * M.subsetLikelihood θ Fixed (Function.update h i s_i) *
+            M.likelihood θ sr) * ∑ x : Rest → S, ∏ j : Rest, M.likelihood θ (x j) := by
+          sum_ring [jointSignalProb, hprod_split]
+      _ = _ := sum_congr rfl fun θ _ => by
           rw [M.sum_prod_likelihood_sub (fun j => j ∉ insert r Fixed) θ, mul_one]
   have hlik_Fixed (θ : Θ) :
       M.subsetLikelihood θ Fixed (Function.update h i s_i) =
@@ -497,11 +494,8 @@ theorem sum_condSignalProbGiven_mul_ref [DecidableEq S] {I : Type*} [Fintype I] 
     have hp1 := (M.subsetProb_pos obs h).ne'
     have hp2 := (M.subsetProb_pos Fixed (Function.update h i s_i)).ne'
     field_simp [hp1, hp2]
-  simp_rw [div_eq_mul_inv, ← sum_mul, hsum_joint, peerPosterior, htype_upd, div_eq_mul_inv,
-    sum_mul]
-  refine sum_congr rfl fun θ _ => ?_
-  simp only [updateByObs]
-  ring
+  simp_rw [div_eq_mul_inv, ← sum_mul, hsum_joint, peerPosterior, htype_upd]
+  sum_ring [updateByObs]
 
 /-- **Binary-type invariance of stochastic relevance**: when `Θ = Fin 2` (two product quality
 types), replacing the prior with any strictly positive history-updated posterior `updateByObs obs h`
