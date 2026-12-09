@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.Entropy.Pi
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Shearer
@@ -596,13 +597,8 @@ private theorem isEmpty_of_isEmpty_pos [Finite ι] [IsEmpty P]
     simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
       ENNReal.toReal_ofNat, Bool.not_true] at hsum ⊢
     linarith
-  have hge : 1 / 2 + ε ≤ ∑ x : ι → Bool, (U x).toReal * (decodeLaw (A i) z (x i)).toReal := by
-    calc
-      (1 / 2 + ε : ℝ) = ∑ x : ι → Bool, (U x).toReal * (1 / 2 + ε) := by
-        rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-      _ ≤ ∑ x : ι → Bool, (U x).toReal * (decodeLaw (A i) z (x i)).toReal :=
-        Finset.sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left (heq x ▸ hcorr x i) ENNReal.toReal_nonneg
+  have hge : 1 / 2 + ε ≤ ∑ x : ι → Bool, (U x).toReal * (decodeLaw (A i) z (x i)).toReal :=
+    Probability.PMF.le_sum_toReal_mul_of_support U fun x _ => heq x ▸ hcorr x i
   linarith
 
 end Helpers

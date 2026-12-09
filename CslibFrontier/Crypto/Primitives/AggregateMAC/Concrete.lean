@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.AggregateMAC
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -157,7 +157,7 @@ theorem aggMacStaticRO_succWithin (K M T : ℕ → Type)
           decide (aggVerify f (forge' ((queries n).restrict f)).entries
             (forge' ((queries n).restrict f)).tag)) true =
         (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
-      rw [PMF.map, Function.comp_def, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      rw [Cslib.Probability.PMF.map_decide_apply_true]
       exact eval_aggVerify_randomOracle_eq (queries n) forge' pickFresh' hfresh' hcop'
     ennreal_to_nnreal [Game.succProbability] using hmono.trans_eq heq
   · have hmem : ∀ e, e ∈ queries n := fun e => Classical.byContradiction fun hn => hne ⟨e, hn⟩
@@ -211,10 +211,9 @@ theorem aggMacCondRO_succWithin (K M T : ℕ → Type)
       rw [decide_eq_decide]
       exact ⟨fun h => h.2.2, fun h => ⟨hok.1, hok.2, h⟩⟩
     have htrue : aggMacCondROGame K M T S v A n true = (Fintype.card (T n) : ℝ≥0∞)⁻¹ := by
-      rw [aggMacCondROGame, PMF.map, Function.comp_def]
-      dsimp only
+      rw [aggMacCondROGame]
       simp_rw [hpred]
-      rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
+      rw [Cslib.Probability.PMF.map_decide_apply_true]
       exact eval_aggVerify_cond_randomOracle_eq (S n) (v n) (A.attempt n) (A.eStar n)
         hok.1 hok.2
     ennreal_to_nnreal [Game.succProbability] using htrue.le

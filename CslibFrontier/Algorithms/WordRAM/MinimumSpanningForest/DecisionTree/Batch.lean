@@ -278,11 +278,6 @@ private theorem realizes_dtMapVertex : Realizes .exact
   realize
   all_goals
     obtain ⟨h16, hv1, hv⟩ := h
-    have hw_vm : Fits w d.vertMap := fits_at 0 hwords
-    have hw_av : Fits w d.activeVerts := fits_at 1 hwords
-    have hw_n : Fits w d.n := fits_at 2 hwords
-    have hw_u : Fits w d.u := fits_at 3 hwords
-    have hw_vc : Fits w d.vCount := fits_at 4 hwords
     dsimp only [dtMapVertex, StateTransitionSpec.clientHistory] at hv
     by_cases h0 : s.mem (d.vertMap + d.u) = d.n <;>
       simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
@@ -962,7 +957,7 @@ private theorem iterate_dtLiftOutStep_spec {w n v activeVerts outBase : ℕ}
   replace hmu := (hrest _ (by omega)).trans hmu; replace hmv := (hrest _ (by omega)).trans hmv
   replace hw := (hrest _ (by omega)).trans hw; replace hid := (hrest _ (by omega)).trans hid
   refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
-    ⟨h16, by fits [hwf.frontier_fits], hv⟩
+    ⟨h16, by fits, hv⟩
   dsimp only [dtLiftOutStep, env]
   framed_walk
   · exact hwt.mem_fits _

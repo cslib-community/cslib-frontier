@@ -221,7 +221,7 @@ private def singleEmb {W : ℕ} (k : Fin W) : Fin 1 ↪ Fin W :=
 
 /-- Action of a single Hadamard gate on qubit `k` on an embedded state whose `k`-th wire is
 disjoint from `e`. -/
-private theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
+theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
     (Circuit.ofCodes W [(true, k.val, [])]).eval (embedState e s ψ) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ +
@@ -306,8 +306,9 @@ private theorem eval_hadamard_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : 
   rw [map_smul, hket false _ hzk, hupd_f, hupd_t]
   simp only [Bool.false_eq_true, ↓reduceIte, smul_add, smul_comm (ψ.ofLp z)]
 
-/-- Action of a single Hadamard gate on `|−⟩_k ⊗ |ψ⟩_e` produces `|1⟩_k ⊗ |ψ⟩_e`. -/
-private theorem eval_hadamard_minus_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
+/-- Applying a Hadamard gate on qubit `k` to the `|−⟩`-superposition over `k` recovers
+`embedState e (Function.update s k true) ψ`. -/
+theorem eval_hadamard_minus_embedState {n W : ℕ} (e : Fin n ↪ Fin W) (k : Fin W)
     (hk : ∀ i, e i ≠ k) (s : Fin W → Bool) (hsk : s k = false) (ψ : Qubits n) :
     (Circuit.ofCodes W [(true, k.val, [])]).eval
         ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • embedState e s ψ -

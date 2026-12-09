@@ -273,12 +273,11 @@ private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (sl
   apply WP.exists_execWithin
   rcases hsr with rfl | rfl <;>
   · wram_exec * [prependToSlot]
-    refine ⟨by wram_simp, hinp.frame fun a ha => ?_, by wram_simp; exact hprep, fun a ha => ?_⟩ <;>
-      simp only [Data.write_mem, Data.set_mem, Function.update_apply]
-    · split_ifs <;> omega
-    · have : headBase g + slots g + 4 * g.edges.length ≤ a := ha
-      simp only [hzero a ha]
-      split_ifs <;> omega
+    refine ⟨by wram_simp, hinp.frame fun a ha => by update_simp,
+      by wram_simp; exact hprep, fun a ha => by
+        have : headBase g + slots g + 4 * g.edges.length ≤ a := ha
+        update_simp
+        exact hzero a ha⟩
 
 /-- Specification for `bucketsLoop`. -/
 theorem bucketsLoop_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) {x : Data 34}

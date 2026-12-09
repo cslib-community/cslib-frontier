@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF
@@ -596,19 +597,14 @@ theorem bipartiteTester_succ (n' s m : ℕ) :
 /-- A run asks `m (2 s + 1)` queries. -/
 theorem isQueryBounded_bipartiteRun (n' s m : ℕ) :
     ProbOracleComp.IsQueryBounded (bipartiteRun n' s m) (m * (2 * s + 1)) := by
-  have h := (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin s (ProbComp.unifFin n'))).bind
-    fun u => (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin m (ProbComp.unifFin n'))).bind
-    fun x => (ProbOracleComp.IsQueryBounded.sample
-      (spec := pairSpec (Fin (n' + 1))) (OracleComp.replicateFin m (ProbComp.unifFin n'))).bind
-    fun y => (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
-      isQueryBounded_queryAdj (x k) (u i)).bind
-    fun a => (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
-      isQueryBounded_queryAdj (y k) (u i)).bind
-    fun b => (OracleComp.isCostBounded_pi fun k => isQueryBounded_queryAdj (x k) (y k)).bind
-    fun c => OracleComp.IsCostBounded.pure (bipAccept a b c) 0
-  refine OracleComp.IsCostBounded.mono h ?_
+  refine ProbOracleComp.isCostBounded_sample_bind fun u =>
+    ProbOracleComp.isCostBounded_sample_bind fun x =>
+      ProbOracleComp.isCostBounded_sample_bind fun y => ?_
+  refine ((OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
+    isQueryBounded_queryAdj (x k) (u i)).bind fun _ =>
+    (OracleComp.isCostBounded_pi fun k => OracleComp.isCostBounded_pi fun i =>
+      isQueryBounded_queryAdj (y k) (u i)).bind fun _ =>
+      (OracleComp.isCostBounded_pi fun k => isQueryBounded_queryAdj (x k) (y k)).bind_pure).mono ?_
   ring_nf
   omega
 

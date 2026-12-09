@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # A uniform bin versus a uniform ball
@@ -116,22 +117,19 @@ in `c`, and never otherwise. -/
 theorem binFirst_some [Nonempty C] (bin : R → C) (r : R) (c : C) :
     binFirst bin (some (r, c)) =
       if bin r = c then (Fintype.card C : ℝ≥0∞)⁻¹ * (load bin c : ℝ≥0∞)⁻¹ else 0 := by
-  rw [binFirst, PMF.bind_apply, tsum_fintype,
-    Finset.sum_eq_single c (fun c' _ hc' => ?_) (by simp)]
-  · rw [PMF.uniformOfFintype_apply]
-    by_cases h : (univ.filter fun r => bin r = c).Nonempty
-    · rw [dite_eq_left_of_eq_true (eq_true h), PMF.map_apply,
-        tsum_eq_single r (fun r' hr' => by simp [Ne.symm hr'])]
-      by_cases hr : bin r = c
-      · simp [hr, PMF.uniformOfFinset_apply, load]
-      · simp [hr, PMF.uniformOfFinset_apply]
-    · rw [dite_eq_right_of_eq_false (eq_false h)]
-      have hr : bin r ≠ c := fun hr => h ⟨r, by simp [hr]⟩
-      simp [hr]
-  · by_cases h : (univ.filter fun r => bin r = c').Nonempty
-    · rw [dite_eq_left_of_eq_true (eq_true h), PMF.map_apply]
-      simp [Ne.symm hc']
-    · simp [h]
+  rw [binFirst, PMF.bind_apply_eq_of_unique _ (a₀ := c) fun c' _ hc' => by
+    split_ifs with h
+    · exact PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ h' =>
+        hc' (Prod.mk.inj (Option.some.inj h')).2
+    · simp]
+  rw [PMF.uniformOfFintype_apply]
+  by_cases h : (univ.filter fun r => bin r = c).Nonempty
+  · rw [dite_eq_left_of_eq_true (eq_true h),
+      PMF.map_apply_eq_of_unique _ (a₀ := r) rfl fun _ _ h' => (Prod.mk.inj (Option.some.inj h')).1]
+    by_cases hr : bin r = c <;> simp [hr, PMF.uniformOfFinset_apply, load]
+  · rw [dite_eq_right_of_eq_false (eq_false h)]
+    have hr : bin r ≠ c := fun hr => h ⟨r, by simp [hr]⟩
+    simp [hr]
 
 omit [Fintype C] [DecidableEq C] in
 /-- Choosing the ball first never gives `none`. -/

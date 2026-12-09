@@ -14,6 +14,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Round
 public import CslibFrontier.Algorithms.WordRAM.Schoening.Amplify
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
@@ -150,10 +151,8 @@ theorem repeatRoundWith_false_toReal (O : (Fin n → Option Bool) → Fin n → 
       refine tsum_congr fun τ => ?_
       by_cases hτ : succeeds φ τ = true <;> simp [hτ]
     have hcompl : ((roundWith O).toOuterMeasure {τ | succeeds φ τ = true}ᶜ).toReal =
-        1 - roundSuccessProbWith O φ := by
-      rw [roundSuccessProbWith]
-      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (roundWith O)
-        {τ | succeeds φ τ = true}]
+        1 - roundSuccessProbWith O φ :=
+      Probability.PMF.toOuterMeasure_toReal_compl (roundWith O) {τ | succeeds φ τ = true}
     rw [hbind, ENNReal.toReal_mul, ih, hcompl, pow_succ']
 
 /-- **All `R` rounds fail** with probability `(1 - p) ^ R`, where `p` is the success probability of
@@ -208,9 +207,9 @@ theorem roundSuccessProb_ge {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)} (hsat : 
     (hlen : ∀ c ∈ φ, c.length ≤ k) :
     (2 : ℝ) ^ (-((1 - 1 / (k : ℝ)) * n)) ≤ roundSuccessProb φ := by
   refine (round_success_of_satisfiable hk hsat hlen).trans
-    (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (PMF.toOuterMeasure_mono _ ?_))
-  rintro τ ⟨⟨σ, hσ, rfl⟩, -⟩
-  simpa [succeeds_some] using hσ
+    (Probability.PMF.toOuterMeasure_toReal_mono _ fun τ ⟨σ, hσ, hτ⟩ => by
+      rw [hτ, Set.mem_ofPred_eq, succeeds_some]
+      exact hσ)
 
 /-- The success test of a stored assignment is the satisfaction test of the stored words. -/
 theorem succeeds_partialAssignmentAt (φ : CNF (Fin n)) (mem : ℕ → ℕ) (base : ℕ) :

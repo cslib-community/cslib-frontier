@@ -18,7 +18,6 @@ import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Eval.Algebra
@@ -295,20 +294,8 @@ private theorem totalDegree_aeval_X_le {R : Type*} [CommRing R] {ι : Type*} (i 
     (H : Polynomial R) :
     (Polynomial.aeval (MvPolynomial.X i) H : MvPolynomial ι R).totalDegree ≤ H.natDegree := by
   conv_lhs => rw [Polynomial.as_sum_range_C_mul_X_pow H, map_sum]
-  total_degree
-  rw [map_mul, Polynomial.aeval_C, MvPolynomial.algebraMap_eq, map_pow, Polynomial.aeval_X]
-  total_degree
-
-private theorem totalDegree_aeval_le_mul {R : Type*} [CommRing R] {ι κ : Type*} {d k : ℕ}
-    (G : ι → MvPolynomial κ R) (hG : ∀ i, (G i).totalDegree ≤ k)
-    (Q : MvPolynomial ι R) (hQ : Q.totalDegree ≤ d) :
-    (MvPolynomial.aeval G Q).totalDegree ≤ d * k := by
-  rw [Q.as_sum, map_sum]
-  total_degree
-  rw [MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq, Finsupp.prod]
-  total_degree
-  rw [← sum_mul]
-  exact Nat.mul_le_mul_right k ((MvPolynomial.le_totalDegree ‹_›).trans hQ)
+  total_degree [map_mul, Polynomial.aeval_C, MvPolynomial.algebraMap_eq, map_pow,
+    Polynomial.aeval_X]
 
 /-- **Coordinatewise composition with short-interval maps**: if `P ∈ modLowDegree r m ι d` and
 `p ≤ m.minFac`, then composing each coordinate with an arbitrary map `ψ i : ZMod p → ZMod r`
@@ -324,7 +311,7 @@ theorem comp_coordwise_mem_modLowDegree {r m p : ℕ} [NeZero p] {ι : Type*} {d
   have hGdeg (i : ι) : (G i).totalDegree ≤ p - 1 :=
     (totalDegree_aeval_X_le i (H i)).trans (hHdeg i)
   refine mem_modLowDegree_iff.2
-    ⟨MvPolynomial.aeval G Q, totalDegree_aeval_le_mul G hGdeg Q hQ, fun x => ?_⟩
+    ⟨MvPolynomial.aeval G Q, by total_degree, fun x => ?_⟩
   rw [← hQx (fun i => ψ i (x i)), mvPoly_aeval_aeval]
   refine congrArg (fun f => MvPolynomial.aeval (R := ZMod m) f Q) (funext fun i => ?_)
   change MvPolynomial.aeval (fun j => liftMod p m (x j)) (Polynomial.aeval (MvPolynomial.X i) (H i))
@@ -348,12 +335,7 @@ theorem spliceFinset_mem_modLowDegree {r m : ℕ} {ι : Type*} [DecidableEq ι] 
   let G : ι → MvPolynomial {i // i ∉ I} (ZMod m) := fun i =>
     if h : i ∈ I then MvPolynomial.C (liftMod r m (z ⟨i, h⟩))
     else MvPolynomial.X ⟨i, h⟩
-  have hGdeg (i : ι) : (G i).totalDegree ≤ 1 := by
-    dsimp only [G]
-    split_ifs <;> total_degree
-  have hQ'deg : (MvPolynomial.aeval G Q).totalDegree ≤ d := by
-    simpa using totalDegree_aeval_le_mul G hGdeg Q hQ
-  refine mem_modLowDegree_iff.2 ⟨MvPolynomial.aeval G Q, hQ'deg, fun x => ?_⟩
+  refine mem_modLowDegree_iff.2 ⟨MvPolynomial.aeval G Q, by total_degree, fun x => ?_⟩
   rw [← hQx, mvPoly_aeval_aeval]
   refine congrArg (fun f => MvPolynomial.aeval (R := ZMod m) f Q) (funext fun i => ?_)
   dsimp only [G, spliceFinset]
@@ -467,8 +449,7 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
             = MvPolynomial.X i * ((MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) -
                 (MvPolynomial.X i) ^ (e + 1)) +
               MvPolynomial.C (u i) * (MvPolynomial.X i + MvPolynomial.C (u i)) ^ (e + 1) := by ring
-        rw [hid]
-        total_degree
+        total_degree [hid]
   have hprod (s : ι →₀ ℕ) (T : Finset ι) :
       (∏ i ∈ T, (MvPolynomial.X i + MvPolynomial.C (u i)) ^ s i -
         ∏ i ∈ T, (MvPolynomial.X i) ^ s i).totalDegree ≤ (∑ i ∈ T, s i) - 1 := by
@@ -507,7 +488,6 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
     rw [Finsupp.prod, Finsupp.prod, mul_sub]
   rw [hrewrite]
   refine MvPolynomial.totalDegree_finsetSum_le fun s hs => ?_
-  have hle : ∑ i ∈ s.support, s i ≤ d + 1 := (MvPolynomial.le_totalDegree hs).trans hQ
   have hsub := hprod s s.support
   total_degree
 
@@ -600,8 +580,7 @@ private theorem mvPoly_aeval_add_mul_sub {R : Type*} [CommRing R] {ι : Type*} {
       · have hPS : (∏ i ∈ S, A i ^ s i).totalDegree ≤ (∑ i ∈ S, s i) * k := by
           total_degree
           rw [sum_mul]
-        rw [sum_insert ha, add_mul]
-        total_degree
+        total_degree [Finset.sum_insert (f := s) ha, add_mul]
       · rw [prod_insert ha, prod_insert ha, hT₁eq, hT₂eq]; ring
   choose Ts hTsdeg hTseq using fun s : ι →₀ ℕ => hprod s s.support
   refine ⟨∑ s ∈ Q.support, MvPolynomial.C (Q.coeff s) * Ts s, ?_, ?_⟩

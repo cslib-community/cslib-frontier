@@ -93,17 +93,8 @@ theorem computes_modMultUnboundedCircuit (q : ℕ) (op : MultOp) :
     rw [Subsingleton.elim o 0]
     rfl
   | gate N mult =>
-    intro x
-    set K := ∑ i, modMult q (mult i)
-    have hM : ((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).Computes
-        Unbounded.interpretation (single (majority (K + (K + 2)))) :=
-      (computes_majorityDeMorganCircuit (K + (K + 2))).mapOp
-    rw [modMultUnboundedCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_modCircuitOfMajority hM q]
-    funext o
-    simp only [single, multInterpretation_gate, modGate_eq_modCount, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
+    exact computes_comp_wiring_expandIndex_modMult q mult <|
+      computes_modCircuitOfMajority (computes_majorityDeMorganCircuit _).mapOp q
 
 /-- Polynomial size bound for `modMultUnboundedCircuit q op`. -/
 theorem size_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
@@ -118,9 +109,7 @@ theorem size_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
   | gate N mult =>
     rw [modMultUnboundedCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
     set K := ∑ i : Fin N, modMult q (mult i)
-    have hK : K ≤ max q 1 * N := by
-      simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK : K ≤ max q 1 * N := sum_modMult_le q mult
     have hM : (((majorityDeMorganCircuit (K + (K + 2))).mapOp deMorganToUnbounded).size) ≤
         65 * (2 * K + 3) ^ 2 := by
       rw [Circuit.size_mapOp, show 2 * K + 3 = K + (K + 2) + 1 by omega]
@@ -152,9 +141,7 @@ theorem depth_modMultUnboundedCircuit_le (q : ℕ) (op : MultOp) :
     omega
   | gate N mult =>
     set K := ∑ i : Fin N, modMult q (mult i)
-    have hK : K ≤ max q 1 * N := by
-      simpa [K, mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-        (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    have hK : K ≤ max q 1 * N := sum_modMult_le q mult
     have h2K : 2 * K ≤ 2 * max q 1 * N := by linarith
     have hclog : Nat.clog 2 (K + (K + 2) + 1) ≤ Nat.clog 2 (2 * max q 1 * N + 3) :=
       Nat.clog_mono_right 2 (by omega)
@@ -197,20 +184,7 @@ theorem computes_modMultDeMorganCircuit (q : ℕ) (op : MultOp) :
   cases op with
   | ac op => exact (Op.computes_deMorganFormula op).toCircuit
   | gate N mult =>
-    intro x
-    funext o
-    rw [modMultDeMorganCircuit, Circuit.eval_comp, Circuit.eval_wiring,
-      computes_symmetricDeMorganCircuit]
-    simp only [single, multInterpretation_gate, modCount]
-    rw [weight_comp_expandIndex, decide_eq_decide]
-    exact multWeight_modMult_mod_ne_zero_iff q mult x
-
-/-- The number of wires that the `MOD_q` simulation reads, `∑ i, modMult q (mult i)`, is at most
-`max q 1` times the number of arguments. -/
-private theorem sum_modMult_le (q : ℕ) {N : ℕ} (mult : Fin N → ℕ) :
-    ∑ i, modMult q (mult i) ≤ max q 1 * N := by
-  simpa [mul_comm] using Finset.sum_le_card_nsmul (univ : Finset (Fin N))
-    (fun i => modMult q (mult i)) (max q 1) fun i _ => modMult_le q _
+    exact computes_comp_wiring_expandIndex_modMult q mult (computes_symmetricDeMorganCircuit _ _)
 
 /-- An operation reading `a` wires has a De Morgan circuit of at most
 `70 (max q 1 · a + 1) ^ 2` gates. -/

@@ -8,20 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Finset.Sampling
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Yao's Weak-to-Strong One-Way Function Hardness Amplification
@@ -301,91 +297,6 @@ private theorem runTrials_fail_imp_all_fail {k w t seedLen : ℕ → ℕ} {f : L
     exact False.elim (Bool.false_ne_true (hfail.symm.trans (beq_iff_eq.mpr hrun)))
   · exact Bool.eq_false_iff.mpr h
 
-/-! ### Polynomial-time certificates for the reduction -/
-
-private theorem computable_pickPreimage {α : Type} {input : α ↪ List Bool}
-    {f : List Bool → List Bool} {y : α → List Bool} {cands : α → List (List Bool)}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hy : ComputableInPolyTime y input encBits)
-    (hcands : ComputableInPolyTime cands input (encList encBits)) :
-    ComputableInPolyTime (fun a => pickPreimage f (y a) (cands a)) input encBits := by
-  fun_prop [pickPreimage]
-
-private theorem computable_plantedImage {α : Type} {input : α ↪ List Bool}
-    {k w : ℕ → ℕ} {f : List Bool → List Bool}
-    {n j : α → ℕ} {y Z : α → List Bool}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hj : ComputableInPolyTime j input encUnary)
-    (hy : ComputableInPolyTime y input encBits)
-    (hZ : ComputableInPolyTime Z input encBits) :
-    ComputableInPolyTime
-      (fun a => plantedImage k w f (n a) (j a) (y a) (Z a)) input encBits := by
-  unfold plantedImage
-  exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
-
-private theorem computable_slotCand {α : Type} {input : α ↪ List Bool}
-    {k w : ℕ → ℕ} {f : List Bool → List Bool}
-    {evalA : (ℕ × List Bool) → List Bool → List Bool}
-    {n j : α → ℕ} {y seed : α → List Bool}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
-      (encProd (encProd encUnary encBits) encBits) encBits)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hj : ComputableInPolyTime j input encUnary)
-    (hy : ComputableInPolyTime y input encBits)
-    (hseed : ComputableInPolyTime seed input encBits) :
-    ComputableInPolyTime
-      (fun a => slotCand k w f evalA (n a) (y a) (seed a) (j a)) input encBits := by
-  unfold slotCand
-  have hplant := computable_plantedImage hk hw hf hn hj hy
-    (by polytime : ComputableInPolyTime (fun a => (seed a).take (k (n a) * w (n a))) input encBits)
-  polytime
-
-private theorem computable_megaTrial {α : Type} {input : α ↪ List Bool}
-    {k w : ℕ → ℕ} {f : List Bool → List Bool}
-    {evalA : (ℕ × List Bool) → List Bool → List Bool}
-    {n : α → ℕ} {y seed : α → List Bool}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
-      (encProd (encProd encUnary encBits) encBits) encBits)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hy : ComputableInPolyTime y input encBits)
-    (hseed : ComputableInPolyTime seed input encBits) :
-    ComputableInPolyTime
-      (fun a => megaTrial k w f evalA (n a) (y a) (seed a)) input encBits := by
-  unfold megaTrial
-  apply computable_pickPreimage hf hy
-  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
-  exact computable_slotCand hk hw hf hevalA (by polytime) (by polytime) (by polytime) (by polytime)
-
-private theorem computable_runTrials {α : Type} {input : α ↪ List Bool}
-    {k w t seedLen : ℕ → ℕ} {f : List Bool → List Bool}
-    {evalA : (ℕ × List Bool) → List Bool → List Bool}
-    {n : α → ℕ} {y allSeeds : α → List Bool}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (hseedLen : ComputableInPolyTime seedLen encUnary encUnary)
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
-      (encProd (encProd encUnary encBits) encBits) encBits)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hy : ComputableInPolyTime y input encBits)
-    (hallSeeds : ComputableInPolyTime allSeeds input encBits) :
-    ComputableInPolyTime
-      (fun a => runTrials k w t seedLen f evalA (n a) (y a) (allSeeds a)) input encBits := by
-  unfold runTrials
-  apply computable_pickPreimage hf hy
-  refine ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime) ?_
-  exact computable_megaTrial hk hw hf hevalA (by polytime) (by polytime) (by polytime)
-
 /-! ### Quantitative probability bounds at a fixed security parameter -/
 
 private theorem slot_event_eq_planted {k w : ℕ → ℕ} {f : List Bool → List Bool}
@@ -592,17 +503,8 @@ theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool
     runTrials k w t seedLen f evalA (N - 1) y <$>
       BitString.sampleList (t (N - 1) * seedLen (N - 1))
   have hB_ppt : IsPPT encBits B_inv := by
-    have hq : ComputableInPolyTime (fun N => q.eval N) encUnary encUnary :=
-      ComputableInPolyTime.unary_eval q
-    have hw : ComputableInPolyTime w encUnary encUnary := by polytime [w]
-    have hk : ComputableInPolyTime k encUnary encUnary := by polytime [k]
-    have ht : ComputableInPolyTime t encUnary encUnary := by polytime [t, p]
-    have hseedLen : ComputableInPolyTime seedLen encUnary encUnary := by polytime [seedLen, B]
-    exact IsPPTOn.isPPT (IsPPTOn.map_with
-      (ComputableInPolyTime.sampleList
-        (count := fun pair : ℕ × List Bool => t (pair.1 - 1) * seedLen (pair.1 - 1)) (by polytime))
-      (computable_runTrials hk hw ht hseedLen hweak.polyTime hevalA
-        (by polytime) (by polytime) (by polytime)))
+    realize_ppt [B_inv, runTrials, megaTrial, slotCand, plantedImage, pickPreimage,
+      t, p, seedLen, B, k, w]
   have hweak_w : ∀ᶠ n in atTop,
       (Game.succProbability (ProbComp.eval (inversionGame f B_inv (w n))) : ℝ) <
         1 - 1 / ((q.eval (w n) : ℕ) : ℝ) :=
@@ -665,18 +567,9 @@ theorem WeakOneWay.exists_oneWay {f : List Bool → List Bool} (hf : WeakOneWay 
   have hm_ge : ∀ n, n + 1 ≤ m n := fun n =>
     Nat.le_mul_of_pos_left (w n)
       (Nat.mul_pos (Nat.mul_pos (by decide) (hq_pos (w n))) (Nat.succ_pos n))
-  have hw_comp : ComputableInPolyTime w encUnary encUnary := by polytime [w]
-  have hk_comp : ComputableInPolyTime k encUnary encUnary := by
-    have := ComputableInPolyTime.unary_eval q
-    polytime [k]
-  have hcore_comp : ComputableInPolyTime
-      (fun p : ℕ × List Bool => OneWayAmplification.parallelCore k w g p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    unfold OneWayAmplification.parallelCore
-    have := hg_at.polyTime
-    exact ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
   refine ⟨OneWayReindex.reindex m (OneWayAmplification.parallelCore k w g), ?_⟩
-  exact OneWayReindex.oneWay (hk_comp.unary_mul' hw_comp) hm_ge hcore_comp fun A hA =>
+  exact OneWayReindex.oneWay (by realize_ppt [m, k, w]) hm_ge
+    (by realize_ppt [OneWayAmplification.parallelCore, k, w]) fun A hA =>
     OneWayAmplification.familyInversionGame_parallelCore_negligible
       houtLen hlen hq_pos hg_at A hA
 

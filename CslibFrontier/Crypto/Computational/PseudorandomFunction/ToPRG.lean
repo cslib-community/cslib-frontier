@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -200,28 +200,13 @@ theorem isOraclePPTOn_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary encBits) (encProd encUnary encBits)
       (prgFromPRFReductionPrefix ℓ inLen outLen x) := by
-  have hx' : ComputableInPolyTime
+  have _ := IsOraclePPTOn.mapM_query_take ()
+    (show ComputableInPolyTime
       (fun a : ℕ × List Bool => List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))
-      (encProd encUnary encBits) (encList encBits) := by polytime
-  have hout' : ComputableInPolyTime (fun a : ℕ × List Bool => outLen a.1)
-      (encProd encUnary encBits) encUnary := by polytime
-  have hreplies := IsOraclePPTOn.mapM_query_take () hx' hout'
-  let fpad : ℕ × List Bool → List (List Bool) → ℕ × List Bool := fun a bs =>
-    (a.1, bs.flatMap fun r => (r ++ List.replicate (outLen a.1) false).take (outLen a.1))
-  have hflat : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List (List Bool) => (fpad p.1 p.2).2)
-      (encProd (encProd encUnary encBits) (encList encBits)) encBits :=
-    ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
-  have hpad : ComputableInPolyTime (fun p : (ℕ × List Bool) × List (List Bool) => fpad p.1 p.2)
-      (encProd (encProd encUnary encBits) (encList encBits)) (encProd encUnary encBits) :=
-    ComputableInPolyTime.prod (by polytime) hflat
-  have heq : (fun a : ℕ × List Bool => fpad a <$> List.mapM
-      (fun q => List.take (outLen a.1) <$> ProbOracleComp.query ((), q))
-      (List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))) =
-      prgFromPRFReductionPrefix ℓ inLen outLen x := by
-    funext a
-    simp [prgFromPRFReductionPrefix, fpad, bind_pure_comp]
-  exact heq ▸ hreplies.map_with hpad
+      (encProd encUnary encBits) (encList encBits) by realize_ppt)
+    (show ComputableInPolyTime (fun a : ℕ × List Bool => outLen a.1)
+      (encProd encUnary encBits) encUnary by realize_ppt)
+  realize_ppt [prgFromPRFReductionPrefix]
 
 /-- **Efficiency of the word PRF-to-PRG reduction.** For every uniform strict PPT distinguisher `A`,
 `prgFromPRFReduction` is uniform strict oracle PPT whenever the query list and output widths are
@@ -233,16 +218,13 @@ theorem isOraclePPT_prgFromPRFReduction {ℓ inLen outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hA : IsPPT encBool A) :
     IsOraclePPT encBool (prgFromPRFReduction ℓ inLen outLen x A) := by
-  have hpref := isOraclePPTOn_prgFromPRFReductionPrefix hx hout
-  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
-      (fun p => ProbOracleComp.sample (A p.1 p.2)) :=
-    hA.on.isOraclePPTOn
+  have _ := isOraclePPTOn_prgFromPRFReductionPrefix hx hout
   have heq : (fun p : ℕ × List Bool => do
       let q ← prgFromPRFReductionPrefix ℓ inLen outLen x p
       ProbOracleComp.sample (A q.1 q.2)) =
       fun p => prgFromPRFReduction ℓ inLen outLen x A p.1 p.2 :=
     funext fun p => (prgFromPRFReduction_eq_bind ℓ inLen outLen x A p.1 p.2).symm
-  exact (heq ▸ hpref.bind hsample).isOraclePPT
+  exact IsOraclePPTOn.isOraclePPT (heq ▸ by realize_ppt)
 
 end Reduction
 

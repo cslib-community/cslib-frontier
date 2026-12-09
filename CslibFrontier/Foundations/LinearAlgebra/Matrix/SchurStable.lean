@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
@@ -183,14 +184,7 @@ omit [DecidableEq n] in
 /-- A positive definite matrix is coercive: `m (x ⬝ᵥ x) ≤ xᵀ P x` for some `m > 0`. -/
 private theorem exists_pos_mul_dotProduct_self_le {P : Matrix n n ℝ} (hP : P.PosDef) :
     ∃ m > 0, ∀ x : n → ℝ, m * (x ⬝ᵥ x) ≤ x ⬝ᵥ P *ᵥ x := by
-  classical
-  obtain ⟨m, hm, h⟩ := exists_pos_mul_norm_sq_le_inner_apply (E := EuclideanSpace ℝ n)
-    (P := toEuclideanCLM (𝕜 := ℝ) P) fun y hy => by
-      rw [inner_toEuclideanCLM]
-      simpa using hP.dotProduct_mulVec_pos (x := y.ofLp) (by simpa using hy)
-  refine ⟨m, hm, fun x => ?_⟩
-  have := h (WithLp.toLp 2 x)
-  rwa [inner_toEuclideanCLM, norm_toLp_sq, WithLp.ofLp_toLp] at this
+  simpa only [RCLike.re_to_real, star_trivial] using hP.exists_pos_mul_re_dotProduct_self_le
 
 /-! ### Decay, spectrum and spectral radius -/
 

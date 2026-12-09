@@ -1803,12 +1803,8 @@ private theorem realizesBounded_rawPostAppendRead :
     dsimp only at *
     obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcap, hn_max, hn_fit⟩ := h
     have hp := rawPostAppend_realize_pre hval hrep hbal hb
-    have hb_bd := BlockPoolLayout.inFrontier_bounds hfr
     have := hval.bounds_for_omega
     have hK := hrep.K_eq
-    have hbm2_f : Fits w (bp.blkMeta2 bp.bFull) := hp.bm2 ▸ hval.fits_readPacked_ptr
-    have hr_f : Fits w (bp.r b) := hp.rb ▸ hval.fits_readPacked_ptr
-    have hhd_f : Fits w (bp.head b) := hp.hdb ▸ hval.fits_readPacked_ptr
     have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
     simp only [hp.nSide, hbf_eq] at *
   all_goals first
@@ -1819,7 +1815,6 @@ private theorem realizesBounded_rawPostAppendRead :
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 2) (by omega)
     | (have := hval.hwEq ▸ hrep.nSide_fits
        have := hp.bf2
-       have := Nat.div_le_self bp.nSide L.K
        unfold Fits at *
        omega)
 
@@ -1898,8 +1893,6 @@ theorem realizesBounded_rawPostAppendMeta :
        have : 12 * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
        have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1
        have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
-       have := Nat.mod_lt bp.nSide hval.K_pos
-       have := Nat.div_le_self bp.nSide L.K
        have := hval.hfitRegs.1
        unfold Fits at *
        omega)

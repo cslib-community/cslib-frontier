@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Naive BLS aggregate signatures and the rogue-key attack
@@ -110,87 +110,10 @@ theorem blsParamIdx_enc {α : Type} (enc : α ↪ List Bool) (n : ℕ) (a : α) 
     encUnary_apply, List.length_replicate]
 
 @[local fun_prop]
-private theorem computableInPolyTime_decodeUnaryBitsFst {α : Type} {enc : α ↪ List Bool}
-    {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => ((Decoder.unary.pair Decoder.bits).decode (w a)).1) enc
-      encUnary :=
-  ((Decoder.unary.pair Decoder.bits).computableInPolyTime.comp hw).fst'
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeUnaryBitsSnd {α : Type} {enc : α ↪ List Bool}
-    {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => ((Decoder.unary.pair Decoder.bits).decode (w a)).2) enc
-      encBits :=
-  ((Decoder.unary.pair Decoder.bits).computableInPolyTime.comp hw).snd'
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeUnaryNatFst {α : Type} {enc : α ↪ List Bool}
-    {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => ((Decoder.unary.pair Decoder.nat).decode (w a)).1) enc
-      encUnary :=
-  ((Decoder.unary.pair Decoder.nat).computableInPolyTime.comp hw).fst'
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeUnaryNatSnd {α : Type} {enc : α ↪ List Bool}
-    {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => ((Decoder.unary.pair Decoder.nat).decode (w a)).2) enc
-      encNat :=
-  ((Decoder.unary.pair Decoder.nat).computableInPolyTime.comp hw).snd'
-
-@[local fun_prop]
 private theorem computableInPolyTime_blsParamIdx_app {α : Type} {enc : α ↪ List Bool}
     {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => blsParamIdx (w a)) enc encUnary :=
   ((Decoder.unary.pair Decoder.bits).computableInPolyTime.comp hw).fst'
-
-@[local fun_prop]
-private theorem computableInPolyTime_companionAdd {F : PrimeOrderGroupFamily} (C : F.Companion)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {x y : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hx : ComputableInPolyTime x enc encBits)
-    (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => C.add (d a, x a, y a)) enc encBits :=
-  PrimeOrderGroupFamily.computableInPolyTime_add_comp (F := C.toFamily) hd hx hy
-
-@[local fun_prop]
-private theorem computableInPolyTime_companionSmul {F : PrimeOrderGroupFamily} (C : F.Companion)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {k : α → ℕ} {x : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat)
-    (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => C.smul (d a, k a, x a)) enc encBits :=
-  PrimeOrderGroupFamily.computableInPolyTime_smul_comp (F := C.toFamily) hd hk hx
-
-@[local fun_prop]
-private theorem computableInPolyTime_pairEncoded_app (P : PairingGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {u v : α → List Bool}
-    (hd : ComputableInPolyTime d enc P.G₀.encDesc) (hu : ComputableInPolyTime u enc encBits)
-    (hv : ComputableInPolyTime v enc encBits) :
-    ComputableInPolyTime (fun a => P.pairEncoded (d a, u a, v a)) enc encBits :=
-  P.computableInPolyTime_pairEncoded.comp (hd.prod (hu.prod hv))
-
-@[local fun_prop]
-private theorem computableInPolyTime_encProdUnaryBits {α : Type} {enc : α ↪ List Bool}
-    {f : α → ℕ × List Bool} (hf : ComputableInPolyTime f enc (encProd encUnary encBits)) :
-    ComputableInPolyTime (fun a => encProd encUnary encBits (f a)) enc encBits :=
-  ComputableInPolyTime.encoding_comp hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_encProdUnaryDesc (F : PrimeOrderGroupFamily) {α : Type}
-    {enc : α ↪ List Bool} {f : α → ℕ × F.Desc}
-    (hf : ComputableInPolyTime f enc (encProd encUnary F.encDesc)) :
-    ComputableInPolyTime (fun a => encProd encUnary F.encDesc (f a)) enc encBits :=
-  ComputableInPolyTime.encoding_comp hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_optionSome_app {α β : Type} {enc : α ↪ List Bool}
-    {encB : β ↪ List Bool} {f : α → β} (hf : ComputableInPolyTime f enc encB) :
-    ComputableInPolyTime (fun a => some (f a)) enc (encSilentOption encB) :=
-  (ComputableInPolyTime.optionSome encB).comp hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_optionNone {α β : Type} {enc : α ↪ List Bool}
-    (encB : β ↪ List Bool) :
-    ComputableInPolyTime (fun _ : α => (none : Option β)) enc (encSilentOption encB) :=
-  ComputableInPolyTime.const none
 
 private def optionGroupStep {α : Type} (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (elem : ℕ → α → Option (List Bool)) (n : ℕ) (acc : Option (List Bool)) (a : α) :
@@ -295,11 +218,7 @@ private theorem blsAggregateVerifyStep_eq (P : BiDecodablePairingGroupFamily) (d
 private theorem computableInPolyTime_lenBound (c k : ℕ) {α : Type} {encIn : α ↪ List Bool}
     {encD : α → List Bool} (hD : ComputableInPolyTime encD encIn encBits) :
     ComputableInPolyTime (fun x => c * ((encD x).length + 1) ^ k + 1) encIn encUnary := by
-  have hplus := ComputableInPolyTime.unary_add' (ComputableInPolyTime.length_bits_comp hD)
-    (.const 1)
-  have hmul := ComputableInPolyTime.unary_mul' (.const c)
-    ((ComputableInPolyTime.unary_pow k).comp hplus)
-  exact ComputableInPolyTime.unary_add' hmul (.const 1)
+  realize_ppt
 
 private theorem computableInPolyTime_optionGroupFold
     {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encL : List α ↪ List Bool}
@@ -317,34 +236,9 @@ private theorem computableInPolyTime_optionGroupFold
       (fun x => (list x).foldl (optionGroupStep F d elem (par x)) (some (F.encode (d (par x)) 0)))
       encIn (encSilentOption encBits) := by
   obtain ⟨c, k, hc⟩ := F.exists_length_encode_le
-  have hdn : ComputableInPolyTime (fun x => d (par x)) encIn F.encDesc := by polytime
-  have hinit : ComputableInPolyTime (fun x => some (F.encode (d (par x)) 0))
-      encIn (encSilentOption encBits) := by fun_prop
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × Option (List Bool)) × α => optionGroupStep F d elem q.1.1 q.1.2 q.2)
-      (encProd (encProd encUnary (encSilentOption encBits)) encA) (encSilentOption encBits) := by
-    let encQ := encProd (encProd encUnary (encSilentOption encBits)) encA
-    have helemQ : ComputableInPolyTime
-        (fun p : ((ℕ × Option (List Bool)) × α) × List Bool => elem p.1.1.1 p.1.2)
-        (encProd encQ encBits) (encSilentOption encBits) :=
-      helemPoly.comp (by polytime : ComputableInPolyTime
-        (fun p : ((ℕ × Option (List Bool)) × α) × List Bool => (p.1.1.1, p.1.2))
-        (encProd encQ encBits) (encProd encUnary encA))
-    have haddR : ComputableInPolyTime
-        (fun r : (((ℕ × Option (List Bool)) × α) × List Bool) × List Bool =>
-          some (F.add (d r.1.1.1.1, r.1.2, r.2)))
-        (encProd (encProd encQ encBits) encBits) (encSilentOption encBits) := by
-      have := hd
-      polytime
-    have hinner := helemQ.optionElimWithInput
-      (body := fun p elemW => some (F.add (d p.1.1.1, p.2, elemW)))
-      (ComputableInPolyTime.const none) haddR
-    have haccQ : ComputableInPolyTime
-        (fun q : (ℕ × Option (List Bool)) × α => q.1.2) encQ (encSilentOption encBits) := by
-      fun_prop
-    exact (haccQ.optionElimWithInput (ComputableInPolyTime.const none) hinner).of_enc_eq
-      fun _ => rfl
-  refine ComputableInPolyTime.foldlWith_inv hpar hlist hinit hstep
+  have hdn : ComputableInPolyTime (fun x => d (par x)) encIn F.encDesc := by realize_ppt
+  refine ComputableInPolyTime.foldlWith_inv hpar hlist (by realize_ppt)
+    (by realize_ppt [optionGroupStep])
     (fun x acc => acc = none ∨ ∃ y : F.Carrier (d (par x)), acc = some (F.encode (d (par x)) y))
     (fun x => Or.inr ⟨0, rfl⟩) (fun _ _ _ _ hacc => optionGroupStep_inv helem hacc)
     (computableInPolyTime_lenBound c k (.encoding_comp hdn)).polyBounded
@@ -361,24 +255,7 @@ private theorem computableInPolyTime_blsBaseVerify (P : BiDecodablePairingGroupF
     ComputableInPolyTime
       (fun t : List Bool × List Bool × List Bool => blsBaseVerify P d H t.fst t.snd.fst t.snd.snd)
       (encProd encBits (encProd encBits encBits)) encBool := by
-  let encT := encProd encBits (encProd encBits encBits)
-  have := hd
-  have := hH
-  have hcanon : ComputableInPolyTime (fun t : List Bool × List Bool × List Bool =>
-      t.1 == encProd encUnary encBits
-        (((Decoder.unary.pair Decoder.bits).decode t.1).1,
-         ((Decoder.unary.pair Decoder.bits).decode t.1).2)) encT encBool :=
-    ComputableInPolyTime.beq (by polytime) (by polytime)
-  have hp : ComputableInPolyTime (fun t : List Bool × List Bool × List Bool =>
-      P.pairEncoded (d ((Decoder.unary.pair Decoder.bits).decode t.1).1, t.2.2,
-        P.G₁.encode (d ((Decoder.unary.pair Decoder.bits).decode t.1).1)
-          (P.G₁.generator (d ((Decoder.unary.pair Decoder.bits).decode t.1).1))) ==
-      P.pairEncoded (d ((Decoder.unary.pair Decoder.bits).decode t.1).1,
-        P.G₀.encode (d ((Decoder.unary.pair Decoder.bits).decode t.1).1)
-          (H (d ((Decoder.unary.pair Decoder.bits).decode t.1).1) t.2.1),
-        ((Decoder.unary.pair Decoder.bits).decode t.1).2)) encT encBool :=
-    ComputableInPolyTime.beq (by polytime) (by polytime)
-  exact ((hcanon.bool_and' (by polytime)).bool_and' (by polytime)).bool_and' hp
+  realize_ppt [blsBaseVerify]
 
 private theorem computableInPolyTime_naiveBLSAggregateWord (P : BiDecodablePairingGroupFamily)
     {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
@@ -389,11 +266,6 @@ private theorem computableInPolyTime_naiveBLSAggregateWord (P : BiDecodablePairi
       encBits := by
   let encT := encProd encBits
     (encProd (encList encBits) (encProd (encList encBits) (encList encBits)))
-  have helemPoly : ComputableInPolyTime
-      (fun q : ℕ × List Bool => blsAggregateElem P d q.1 q.2)
-      (encProd encUnary encBits) (encSilentOption encBits) := by
-    have := hd
-    polytime [blsAggregateElem]
   have helem : ∀ n sig w, blsAggregateElem P d n sig = some w →
       ∃ y : P.G₀.Carrier (d n), w = P.G₀.encode (d n) y := by
     intro n sig w hw
@@ -403,19 +275,13 @@ private theorem computableInPolyTime_naiveBLSAggregateWord (P : BiDecodablePairi
     change P.G₀.Carrier (d n) at y
     change P.G₀.encode (d n) y = sig at hy
     exact ⟨y, by rw [← Option.some.inj hw, hy]⟩
-  have hpar : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List (List Bool) =>
-        blsParamIdx t.1) encT encUnary := by fun_prop
-  have hlist : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List (List Bool) => t.2.2.2)
-      encT (encList encBits) := by fun_prop
-  have hfold := computableInPolyTime_optionGroupFold P.G₀ hd helemPoly helem hpar hlist
-  have hdef : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List (List Bool) =>
-        P.G₀.encode (d (blsParamIdx t.1)) 0) encT encBits := by
-    have := hd
-    fun_prop
-  exact (hfold.optionGetDWithInput hdef).of_enc_eq fun _ => rfl
+  have hfold := computableInPolyTime_optionGroupFold P.G₀ hd
+    (elem := fun n sig => blsAggregateElem P d n sig)
+    (by realize_ppt [blsAggregateElem]) helem
+    (encIn := encT) (par := fun t => blsParamIdx t.1) (list := fun t => t.2.2.2)
+    (by realize_ppt) (by realize_ppt)
+  dsimp only [optionGroupStep, blsAggregateElem] at hfold
+  realize_ppt [naiveBLSAggregateWord]
 
 private theorem computableInPolyTime_blsVerifyElem (P : BiDecodablePairingGroupFamily)
     {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -424,23 +290,7 @@ private theorem computableInPolyTime_blsVerifyElem (P : BiDecodablePairingGroupF
       (encProd P.G₀.encDesc encBits) encBits) :
     ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) => blsVerifyElem P d H q.1 q.2)
       (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
-  let encQ := encProd encUnary (encProd encBits encBits)
-  have := hd
-  have hcanon : ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) =>
-      q.2.1 == encProd encUnary encBits
-        (q.1, ((Decoder.unary.pair Decoder.bits).decode q.2.1).2)) encQ encBool :=
-    ComputableInPolyTime.beq (by polytime) (by polytime)
-  have hh : ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) =>
-      P.G₀.encode (d q.1) (H (d q.1) q.2.2)) encQ encBits :=
-    hH.comp ((hd.comp (by polytime :
-      ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) => q.1) encQ encUnary)).prod
-      (by polytime :
-        ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) => q.2.2) encQ encBits))
-  have hsome : ComputableInPolyTime (fun q : ℕ × (List Bool × List Bool) =>
-      some (P.pairEncoded (d q.1, P.G₀.encode (d q.1) (H (d q.1) q.2.2),
-        ((Decoder.unary.pair Decoder.bits).decode q.2.1).2)))
-      encQ (encSilentOption encBits) := by polytime
-  exact (hcanon.bool_and' (by polytime)).ite hsome (.const none)
+  realize_ppt [blsVerifyElem]
 
 private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePairingGroupFamily)
     {d : ℕ → P.G₀.Desc} (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -464,40 +314,12 @@ private theorem computableInPolyTime_naiveBLSAggregateVerify (P : BiDecodablePai
     change P.G₁.encode (d n) u = _ at hu
     refine ⟨P.pair (d n) (H (d n) pr.2) u, ?_⟩
     rw [← Option.some.inj hw, ← hu, P.pairEncoded_encode]
-  have hpar : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        blsParamIdx t.1) encT encUnary := by fun_prop
-  have hlist : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        t.2.1.zip t.2.2.1) encT (encList (encProd encBits encBits)) := by polytime
-  have hfold : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        (t.2.1.zip t.2.2.1).foldl (blsAggregateVerifyStep P d H (blsParamIdx t.1))
-          (some (P.GT.encode (d (blsParamIdx t.1)) 0)))
-      encT (encSilentOption encBits) :=
-    computableInPolyTime_optionGroupFold P.GT.toFamily hd
-      (computableInPolyTime_blsVerifyElem P hd hH) helem hpar hlist
-  have := hd
-  have hparamEq : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        t.1 == encProd encUnary P.G₀.encDesc (blsParamIdx t.1, d (blsParamIdx t.1)))
-      encT encBool := by fun_prop
-  have hlenEq : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        t.2.1.length == t.2.2.1.length) encT encBool :=
-    ComputableInPolyTime.unary_beq
-      ((ComputableInPolyTime.length_list encBits).comp (by fun_prop))
-      ((ComputableInPolyTime.length_list encBits).comp (by fun_prop))
-  have his0 : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        P.isElem₀ (d (blsParamIdx t.1), t.2.2.2)) encT encBool := by fun_prop
-  have hrhs : ComputableInPolyTime
-      (fun t : List Bool × List (List Bool) × List (List Bool) × List Bool =>
-        some (P.pairEncoded (d (blsParamIdx t.1), t.2.2.2,
-          P.G₁.encode (d (blsParamIdx t.1)) (P.G₁.generator (d (blsParamIdx t.1))))))
-      encT (encSilentOption encBits) := by fun_prop
-  exact ((hparamEq.bool_and' hlenEq).bool_and' his0).bool_and'
-    (ComputableInPolyTime.beq hfold hrhs)
+  have hfold := computableInPolyTime_optionGroupFold P.GT.toFamily hd
+    (computableInPolyTime_blsVerifyElem P hd hH) helem
+    (encIn := encT) (par := fun t => blsParamIdx t.1) (list := fun t => t.2.1.zip t.2.2.1)
+    (by realize_ppt) (by realize_ppt)
+  dsimp only [optionGroupStep, blsVerifyElem] at hfold
+  realize_ppt [naiveBLSAggregateVerify]
 
 private noncomputable abbrev blsBaseKeyGen (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (n : ℕ) : ProbComp (List Bool × List Bool) := do
@@ -516,15 +338,7 @@ private noncomputable abbrev blsBaseSign (P : BiDecodablePairingGroupFamily) (d 
 private theorem blsBase_keyGen_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     IsPPTOn encUnary (encProd encBits encBits) (blsBaseKeyGen P d) := by
-  have hS : IsPPTOn encUnary encNat fun n => P.G₀.sampleExp n (d n) :=
-    P.G₀.isPPTOn_sampleExp .id' hd
-  refine hS.bind_with ?_
-  have := hd
-  exact ComputableInPolyTime.isPPTOn (by fun_prop : ComputableInPolyTime
-    (fun p : ℕ × ℕ => (encProd encUnary encBits (p.1, P.G₁.smul (d p.1, p.2,
-        P.G₁.encode (d p.1) (P.G₁.generator (d p.1)))),
-      encProd encUnary encNat (p.1, p.2)))
-    (encProd encUnary encNat) (encProd encBits encBits))
+  realize_ppt [blsBaseKeyGen]
 
 private theorem blsBase_sign_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -532,22 +346,7 @@ private theorem blsBase_sign_ppt (P : BiDecodablePairingGroupFamily) (d : ℕ �
     (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
       (encProd P.G₀.encDesc encBits) encBits) :
     IsPPTOn (encProd encBits encBits) encBits fun p => blsBaseSign P d H p.1 p.2 := by
-  have := hd
-  have hh : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
-        (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2))
-      (encProd encBits encBits) encBits :=
-    hH.comp (by polytime : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        (d ((Decoder.unary.pair Decoder.nat).decode p.1).1, p.2))
-      (encProd encBits encBits) (encProd P.G₀.encDesc encBits))
-  exact ComputableInPolyTime.isPPTOn (by polytime : ComputableInPolyTime
-    (fun p : List Bool × List Bool =>
-      P.G₀.smul (d ((Decoder.unary.pair Decoder.nat).decode p.1).1,
-        ((Decoder.unary.pair Decoder.nat).decode p.1).2,
-        P.G₀.encode (d ((Decoder.unary.pair Decoder.nat).decode p.1).1)
-          (H (d ((Decoder.unary.pair Decoder.nat).decode p.1).1) p.2)))
-    (encProd encBits encBits) encBits)
+  realize_ppt [blsBaseSign]
 
 private theorem blsBase_verify_sign (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
@@ -834,23 +633,7 @@ theorem isOraclePPT_rogueKeyForger (P : PairingGroupFamily) {d : ℕ → P.G₀.
       (encProd P.G₀.encDesc encBits) encBits)
     (skAdv : ℕ) (msg : List Bool) :
     IsOraclePPTOn asigInputEnc asigOutputEnc (rogueKeyForger P d H skAdv msg) := by
-  have := hd
-  have := hH
-  let outFn : (ℕ × List Bool) × List Bool →
-      List (List Bool) × List (List Bool) × List Bool := fun x =>
-    let n := x.1.1
-    let dn := d n
-    let pkWord := ((Decoder.unary.pair Decoder.bits).decode x.2).snd
-    let rogueWord := P.G₁.add (dn, P.G₁.smul (dn, skAdv, P.G₁.encode dn (P.G₁.generator dn)),
-      P.G₁.smul (dn, P.G₀.order dn - 1, pkWord))
-    ([x.2, encProd encUnary encBits (n, rogueWord)], [msg, msg],
-      P.G₀.smul (dn, skAdv, P.G₀.encode dn (H dn msg)))
-  have hout : ComputableInPolyTime outFn asigInputEnc asigOutputEnc := by polytime [outFn]
-  have hEq : rogueKeyForger P d H skAdv msg = fun x => pure (outFn x) := by
-    funext ⟨⟨n, _⟩, pk⟩
-    rfl
-  rw [hEq]
-  exact hout.isOraclePPTOn
+  realize_ppt [rogueKeyForger]
 
 /-- Concrete rogue-key verification witness: pairing any target key word `u : P.G₁.Carrier (d n)`
 with `pk₂ = (skAdv • g₁) + (q - 1) • u` passes `naiveBLSAggregateVerify` on `[msg, msg]` with
@@ -927,8 +710,8 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
         (rogueKeyForger P.toPairingGroupFamily d H skAdv msg) n) = PMF.pure true := by
     simp only [asigGame, naiveBLS, blsBase, rogueKeyForger, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbOracleComp.runState_pure, StateT.run_pure, PMF.bind_bind, PMF.pure_bind, hdec]
-    exact (congrArg ((P.G₀.sampleExp n (d n)).eval.bind ·)
-      (funext fun α => congrArg PMF.pure (hall α))).trans (PMF.bind_const _ _)
+    drop_uniform with α
+    exact congrArg PMF.pure (hall α)
   simp only [Game.succProbability, heval, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Attack Game 15.2 / Definition 15.5 refutation ([BonehShoup2023], Section 15.5.2.2, p. 632):**

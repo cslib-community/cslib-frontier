@@ -18,6 +18,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # In-Place `bufDeleteRtProg` and `bufDeleteGenProg` Subroutines
@@ -184,16 +185,13 @@ theorem bufDeleteRtProg_spec {w rKey : ℕ} {rt : BufRt}
         refine ⟨hstep.clientState_eq ▸ rfl, hstep.memoryCost_le.trans (by omega), hstep.validProg,
           ?_, hrw_all⟩
         rw [hstep.clientState_eq]
-        clear hm_seg hrd hra hst hmc hvp hnone hsome hstep
         refine ((BufTables.of_rep hrep).writeMeta hv hidx3 (Nat.two_pow_pos _)).memRep
           (tr := { tr with nodeActive := Function.update tr.nodeActive leaf 0 }) hna hia
           (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_) (fun u hu => ?_) hit
-        · have := hpar u hu1 hu
-          simp only [Function.update_apply]
-          split_ifs <;> omega
-        · have := hlf u hu
-          simp only [Function.update_apply]
-          split_ifs <;> omega
+        · update_simp
+          exact hpar u hu1 hu
+        · rcases eq_or_ne u leaf with rfl | hne <;> update_simp
+          exacts [⟨(hlf u hu).1, fun _ => rfl⟩, hlf u hu]
 
 theorem bufDeleteRtProg_framedTriple {w rKey : ℕ} {rt : BufRt}
     {tr : BufTrie} {mapFn : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
