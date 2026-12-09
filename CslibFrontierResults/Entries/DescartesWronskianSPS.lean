@@ -37,11 +37,11 @@ register_result "kpt-wronskian-real-root-bound" where
     (0, ∞). The sharper Theorem 9 bound and analytic-function generality are not formalized here."
 
 register_result "kpt-bounded-distinct-sparse-factors" where
-  title := "Real-root bound for sums of products of bounded distinct sparse polynomials"
+  title := "Coarser distinct-root step toward bounded distinct sparse factor bounds"
   topic := "algebraic complexity"
   sources := [
     { paper := KoiranPortierTavenas2015,
-      theorem := "Theorem 12",
+      theorem := "Theorem 8 route (coarser distinct-root analogue of Theorem 12)",
       locator := "arXiv:1205.1015v3, Section 3.2, p. 8" }
   ]
   theorems := [
@@ -52,6 +52,7 @@ register_result "kpt-bounded-distinct-sparse-factors" where
   scope := "For any nonzero real polynomial ∑ i : Fin k, c i • ∏ j : Fin m, g j ^ e i j where \
     each distinct base factor g j has at most t nonzero terms (with Koiran 2011 motivation), \
     bounds distinct positive roots by boundedFactorPosBound k m t and all distinct real roots \
-    by boundedFactorRealBound k m t (polynomial in t for fixed k, m, independent of the \
-    exponents e i j). Proved via the Theorem 8 Wronskian bound rather than Theorem 9, so the \
-    explicit exponent in t is coarser than the 4ktm + 4(e(1+t))^(mk²/2) constant of Theorem 12."
+    (roots.toFinset.card, rather than roots counted with multiplicity) by \
+    boundedFactorRealBound k m t (polynomial in t for fixed k, m, independent of the exponents \
+    e i j). Proved via the Theorem 8 Wronskian bound rather than Theorem 9, so the explicit \
+    exponent in t is coarser than Theorem 12."

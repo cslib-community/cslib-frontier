@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.FieldTheory.OreLinearizedStickelbergerAndRabin
+import CslibFrontier.Foundations.FieldTheory.OreLinearizedStickelbergerAndRabin
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.RingTheory.AdjoinRoot
@@ -26,6 +26,8 @@ the computable `swanSquarefreeEvenFactors`.
 
 assert_not_exists Real
 assert_not_exists Complex
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Foundations.FieldTheory.OreLinearizedStickelbergerAndRabin
 
@@ -64,7 +66,7 @@ example : LinearIndependent (ZMod 3) ![(2 : ZMod 3)] := by
   decide
 
 /-- Irreducibility of `X ^ 2 + X + 1` over `ZMod 2`, used to construct `GF(4)` in tests. -/
-public theorem irred_quad_zmod2 :
+theorem irred_quad_zmod2 :
     Irreducible ((Polynomial.X : Polynomial (ZMod 2)) ^ 2 + Polynomial.X + 1) := by
   refine Polynomial.irreducible_of_degree_le_three_of_not_isRoot ?_ ?_
   · have hdeg : ((Polynomial.X : Polynomial (ZMod 2)) ^ 2 + Polynomial.X + 1).natDegree = 2 := by
@@ -583,7 +585,7 @@ example : monicPolyOfCoeffs (ZMod 2) 2 ![1, 1] = Polynomial.X ^ 2 + Polynomial.X
 example :
     monicIrredFactorCount (ZMod 2)
       ((Polynomial.X : Polynomial (ZMod 2)) ^ 2 + Polynomial.X + 1) = 1 :=
-  monicIrredFactorCount_of_irreducible (ZMod 2) (by monicity!) irred_quad_zmod2
+  monicIrredFactorCount_of_irreducible (ZMod 2) irred_quad_zmod2
 
 example :
     Polynomial.discr (((Polynomial.X : Polynomial ℤ) - 1) * (Polynomial.X + 1)) = 4 := by

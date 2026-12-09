@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
+import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
@@ -18,20 +18,20 @@ Exercises `WeightedPRG`, `runInterval`, `subProgram`, `padProgram`,
 `exists_nisanRichardson_wprg` on concrete length-2 width-2 Boolean ROBP instances.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.Primitives.PRG.WeightedRichardson
 
 open Cslib Cslib.BitString Cslib.BranchingPrograms Cslib.Crypto.PRG Matrix
 
 /-- Concrete 2-bit parity read-once branching program of width `2`. -/
-@[expose] def twoBitParity : ReadOnceProgram 2 (Fin 2) Bool where
+def twoBitParity : ReadOnceProgram 2 (Fin 2) Bool where
   start := 0
   step _ u b := if b then 1 - u else u
   accept u := decide (u = 1)
 
 /-- The uniform generator on `BitString 2` viewed as a unit-weight `WeightedPRG`. -/
-@[expose] def unifWPRG2 : WeightedPRG (BitString 2) Bool 2 :=
+def unifWPRG2 : WeightedPRG (BitString 2) Bool 2 :=
   WeightedPRG.ofGenerator id
 
 theorem l1Weight_unifWPRG2 : unifWPRG2.l1Weight = 1 :=
@@ -62,7 +62,7 @@ example :
       (unifWPRG2.richardsonINW (by decide : 2 ≤ 2 ^ 1) τ).FoolsWidth 2 ((2 : ℝ) ^ 1)⁻¹ := by
   obtain ⟨τ, _, _, _, _, hfool⟩ :=
     exists_richardsonINW_error_reduction (L := 2) (w := 2) (t := 1) (bW := 0)
-      (by decide) (by decide) unifWPRG2 (le_refl 0)
+      (by decide) (by decide) unifWPRG2
       (fun _ => by simp only [unifWPRG2, WeightedPRG.ofGenerator, abs_one, pow_zero, le_refl])
       (fun _ _ _ P => foolsProgram_unifWPRG2 P) (by norm_num)
   exact ⟨τ, hfool⟩
@@ -84,7 +84,7 @@ example :
 /-- Concrete signed-weight WPRG on 2 seeds demonstrating negative weights (`l1Weight = 3 / 2`)
 and expectation `evalExpect twoBitParity = 1` (error `1 / 2` against the uniform acceptance
 probability `1 / 2` of `twoBitParity`). -/
-@[expose] def signedWPRG2 : WeightedPRG Bool Bool 2 where
+def signedWPRG2 : WeightedPRG Bool Bool 2 where
   gen b := fun i => if i = 0 then b else false
   weight b := if b then 2 else -1
 

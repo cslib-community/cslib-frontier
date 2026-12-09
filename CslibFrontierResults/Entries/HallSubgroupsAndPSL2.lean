@@ -27,7 +27,7 @@ register_result "hall-subgroups-solvable-groups" where
     Cslib.GroupTheory.HallAndPSL2.alternatingGroup_fin5_hall_failure_and_witness
   ]
   review := .recorded
-  scope := "For any finite solvable group G and any prime set π : Set ℕ, proves existence \
+  scope := "For any finite solvable group G and any prime indicator π : ℕ → Bool, proves existence \
     (exists_isHallSubgroup), conjugacy (isHallSubgroup_conjugate), and domination of \
     π-subgroups (exists_conj_le_isHallSubgroup) by Hall π-subgroups, together with the \
     non-solvable counterexample A₅ having no subgroup of order 15 or 20 \

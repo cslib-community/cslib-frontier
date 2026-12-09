@@ -2704,7 +2704,7 @@ private theorem squarefree_eq_prod_monicIrredFactors (F : Type u) [Field F] [Fin
   exact ⟨hm, hi, hd_pos, hd⟩
 
 /-- A monic irreducible polynomial over a finite field has `monicIrredFactorCount F f = 1`. -/
-theorem monicIrredFactorCount_of_irreducible (F : Type u) [Field F] [Fintype F]
+private theorem monicIrredFactorCount_of_monic_irreducible (F : Type u) [Field F] [Fintype F]
     [DecidableEq F] {f : Polynomial F} (hf : f.Monic) (hirr : Irreducible f) :
     monicIrredFactorCount F f = 1 := by
   classical
@@ -2732,6 +2732,52 @@ theorem monicIrredFactorCount_of_irreducible (F : Type u) [Field F] [Fintype F]
         Finset.mem_filter.mpr ⟨hf_mem, fun j => by
           rw [Polynomial.modByMonic_self hf, Polynomial.coeff_zero]⟩⟩
   rw [hcard, hS_eq, Finset.card_singleton]
+
+/-- An irreducible polynomial over a finite field has `monicIrredFactorCount F f = 1`. -/
+theorem monicIrredFactorCount_of_irreducible (F : Type u) [Field F] [Fintype F]
+    [DecidableEq F] {f : Polynomial F} (hirr : Irreducible f) :
+    monicIrredFactorCount F f = 1 := by
+  classical
+  have hf_ne : f ≠ 0 := hirr.ne_zero
+  have hu : f.leadingCoeff⁻¹ ≠ 0 := inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr hf_ne)
+  have hu_unit : IsUnit (Polynomial.C f.leadingCoeff⁻¹) := Polynomial.isUnit_C.mpr (Ne.isUnit hu)
+  let g : Polynomial F := Polynomial.C f.leadingCoeff⁻¹ * f
+  have hg_mon : g.Monic := Polynomial.monic_C_mul_of_mul_leadingCoeff_eq_one
+    (inv_mul_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hf_ne))
+  have hg_irr : Irreducible g :=
+    (Associated.irreducible_iff ⟨hu_unit.unit, mul_comm f _⟩).mp hirr
+  have hdeg : g.natDegree = f.natDegree := Polynomial.natDegree_C_mul hu
+  have heq : monicIrredFactorCount F f = monicIrredFactorCount F g := by
+    unfold monicIrredFactorCount
+    rw [hdeg]
+    refine Finset.sum_congr rfl fun d _ => congrArg Finset.card ?_
+    ext q
+    simp only [Finset.mem_filter, and_congr_right_iff]
+    intro hq
+    obtain ⟨hq_mon, _, hq_irr⟩ := (mem_monicIrredOfDeg_iff F d q).mp hq
+    have hq_dpos : 1 ≤ q.natDegree := by
+      by_contra hlt
+      have h0 : q.natDegree = 0 := by omega
+      exact hq_irr.not_isUnit
+        (by rw [Polynomial.eq_one_of_monic_natDegree_zero hq_mon h0]; exact isUnit_one)
+    have hiff (h : Polynomial F) :
+        (∀ j : Fin q.natDegree, (h %ₘ q).coeff j.val = 0) ↔ q ∣ h := by
+      rw [← Polynomial.modByMonic_eq_zero_iff_dvd hq_mon]
+      constructor
+      · intro hc
+        ext k
+        rw [Polynomial.coeff_zero]
+        by_cases hk : k < q.natDegree
+        · exact hc ⟨k, hk⟩
+        · exact Polynomial.coeff_eq_zero_of_natDegree_lt
+            (lt_of_lt_of_le (Polynomial.natDegree_modByMonic_lt h hq_mon fun h1 => by
+              have := congrArg Polynomial.natDegree h1
+              rw [Polynomial.natDegree_one] at this; omega) (not_lt.mp hk))
+      · intro h0 j; rw [h0, Polynomial.coeff_zero]
+    rw [hiff f, hiff g]
+    exact hu_unit.dvd_mul_left.symm
+  rw [heq]
+  exact monicIrredFactorCount_of_monic_irreducible F hg_mon hg_irr
 
 private theorem finRotate_val_eq {d : ℕ} (hd : 1 ≤ d) (i : Fin d) :
     (finRotate d i).val = if i.val + 1 < d then i.val + 1 else 0 := by
@@ -4667,7 +4713,7 @@ theorem swan_not_irreducible_trinomial_of_eight_dvd {n k : ℕ} (h8 : 8 ∣ n)
       rw [show 8 * m * k = 2 * (4 * (m * k)) by ring, Nat.mul_div_cancel_left _ (by decide)]
     rw [this]
     omega
-  have hcnt1 := monicIrredFactorCount_of_irreducible (ZMod 2) hf_mon hirr
+  have hcnt1 := monicIrredFactorCount_of_irreducible (ZMod 2) hirr
   rw [hcnt1] at heven_cnt
   omega
 

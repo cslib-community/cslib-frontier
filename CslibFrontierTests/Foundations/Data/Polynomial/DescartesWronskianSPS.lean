@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Polynomial.DescartesWronskianSPS
+import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Polynomial.DescartesWronskianSPS
 
 /-!
 # Checked instances for `DescartesWronskianSPS`
@@ -25,7 +25,7 @@ Concrete non-vacuity witnesses for
   both degree `5000` and expanded Descartes with the same exponent-independent bound `1959`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.DescartesWronskianSPS
 

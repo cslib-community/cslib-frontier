@@ -73,7 +73,7 @@ example :
     fin_cases u <;> simp [P, Fin.sum_univ_two]
     norm_num
   have hbound := sum_abs_intervalProd_sub_richardson_le (M := M) (P := P) (ε₀ := 1 / 8)
-    (by norm_num) h0 h1 hP 2 (a := 0) (b := 2) (by decide) s
+    h0 h1 hP 2 (a := 0) (b := 2) (by decide) s
   refine hbound.trans ?_
   norm_num
 

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS
+import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
 import Mathlib.Data.ZMod.Basic
@@ -47,7 +47,7 @@ instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- Direct kernel evaluation checks on `vecHammingWeight`, `vecHammingDist`, `krawtchoukInt`,
 and `stirlingSnd`. -/
-public theorem computable_combinatorial_values :
+theorem computable_combinatorial_values :
     vecHammingWeight (![1, 0, 2, 1] : Fin 4 → ZMod 3) = 3 ∧
     vecHammingDist (![1, 2, 0] : Fin 3 → ZMod 6) ![1, 5, 4] = 2 ∧
     krawtchoukInt 2 8 2 4 = -4 ∧

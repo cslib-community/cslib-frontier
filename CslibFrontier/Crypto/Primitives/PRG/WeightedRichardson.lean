@@ -1674,7 +1674,7 @@ theorem WeightedPRG.sum_abs_intervalMatrix_richardsonINW_sub_le {s₀ L k m d : 
     {S : Type*} [Fintype S] [DecidableEq S]
     (hk1 : 1 ≤ k) (hk : k ≤ 2 ^ d)
     (base : WeightedPRG (BitString s₀) Bool L) (T : CayleyTower (s₀ + 2) m d)
-    {δ₀ Winf lam : ℝ} (hδ₀ : 0 ≤ δ₀) (hWinf1 : 1 ≤ Winf) (hlam : 0 ≤ lam)
+    {δ₀ Winf lam : ℝ} (hWinf1 : 1 ≤ Winf)
     (hbaseW : ∀ y, |base.weight y| ≤ Winf)
     (hT : ∀ r : Fin d, (cubeCayley (T r)).spectralExpansion ≤ lam)
     (hbaseFool : ∀ Q : ReadOnceProgram L S Bool, base.FoolsProgram Q δ₀)
@@ -1690,7 +1690,7 @@ theorem WeightedPRG.sum_abs_intervalMatrix_richardsonINW_sub_le {s₀ L k m d : 
       k (0, x) (Fin.last L, y)
   have hrich_err : ∑ t : S, |intervalProd (stepMatrix P) 0 L s t - Rk s t| ≤ (4 * L * δ₀) ^ k := by
     have h := sum_abs_intervalProd_sub_richardson_le (M := stepMatrix P)
-      (P := fun a b => base.intervalMatrix P a.val b.val) (ε₀ := 2 * δ₀) (by positivity)
+      (P := fun a b => base.intervalMatrix P a.val b.val) (ε₀ := 2 * δ₀)
       (stepMatrix_nonneg P) (fun i x => (sum_stepMatrix_eq_one P i x).le)
       (fun a b hab x => base.sum_abs_intervalMatrix_sub_le P hbaseFool hab.le
         (Nat.lt_succ_iff.mp b.isLt) x)
@@ -1733,9 +1733,16 @@ theorem WeightedPRG.sum_abs_intervalMatrix_richardsonINW_sub_le {s₀ L k m d : 
               finMatProd (fun q : Fin (2 ^ d) =>
                 expectMatrix (richardsonSlotMatrix base P cfg q)) s t| := Finset.sum_comm
       _ ≤ ∑ _cfg : CutConfig L k,
-            (((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) * (2 : ℝ) ^ (k - 1) * Winf ^ k) :=
-          Finset.sum_le_sum fun cfg _ =>
-            sum_abs_richardsonSlotMatrix_sub_le hk1 hk base T hWinf1 hlam hbaseW hT P cfg s
+            (((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) * (2 : ℝ) ^ (k - 1) * Winf ^ k) := by
+          rcases Nat.eq_zero_or_pos d with rfl | hd
+          · simp only [pow_zero, sub_self, zero_mul] at *
+            exact Finset.sum_le_sum fun cfg _ => by
+              simpa using sum_abs_richardsonSlotMatrix_sub_le hk1 hk base T hWinf1
+                (le_refl 0) hbaseW (fun r => r.elim0) P cfg s
+          · have hlam : 0 ≤ lam :=
+              (cubeCayley (T ⟨0, hd⟩)).spectralExpansion_nonneg.trans (hT ⟨0, hd⟩)
+            exact Finset.sum_le_sum fun cfg _ =>
+              sum_abs_richardsonSlotMatrix_sub_le hk1 hk base T hWinf1 hlam hbaseW hT P cfg s
       _ = (Fintype.card (CutConfig L k) : ℝ) * ((2 : ℝ) ^ d - 1) * lam * √(Fintype.card S) *
             (2 : ℝ) ^ (k - 1) * Winf ^ k := by
           simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
@@ -1984,7 +1991,7 @@ Existence of `τ` uses AGHP powering fields; deterministic space-bounded
 `MultiTapeTM` evaluation of `τ` and `W` is not formalized here. -/
 theorem exists_richardsonINW_error_reduction {s₀ L w t bW : ℕ}
     (hL : 1 ≤ L) (ht : 1 ≤ t)
-    (base : WeightedPRG (BitString s₀) Bool L) {δ₀ : ℝ} (hδ₀ : 0 ≤ δ₀)
+    (base : WeightedPRG (BitString s₀) Bool L) {δ₀ : ℝ}
     (hbaseW : ∀ y, |base.weight y| ≤ (2 : ℝ) ^ bW)
     (hbaseFool : base.FoolsWidth w δ₀)
     (hsmall : 4 * (L : ℝ) * δ₀ ≤ ((2 * (L + 1) : ℕ) : ℝ)⁻¹) :
@@ -2014,8 +2021,9 @@ theorem exists_richardsonINW_error_reduction {s₀ L w t bW : ℕ}
       ∀ (P : ReadOnceProgram L S Bool) (s : S),
         ∑ u : S, |W.intervalMatrix P 0 L s u - intervalProd (stepMatrix P) 0 L s u| ≤
           ((2 : ℝ) ^ t)⁻¹ := fun S _ _ hSw P s => by
-    have hmain := base.sum_abs_intervalMatrix_richardsonINW_sub_le hk1 hkd T hδ₀
-      (one_le_pow₀ one_le_two) (by positivity) hbaseW hT (fun Q => hbaseFool S hSw Q) P s
+    have hδ₀ : 0 ≤ δ₀ := (abs_nonneg _).trans (hbaseFool S hSw P)
+    have hmain := base.sum_abs_intervalMatrix_richardsonINW_sub_le hk1 hkd T
+      (one_le_pow₀ one_le_two) hbaseW hT (fun Q => hbaseFool S hSw Q) P s
     have hhalf : ((2 : ℝ) ^ (t + 1))⁻¹ + ((2 : ℝ) ^ (t + 1))⁻¹ = ((2 : ℝ) ^ t)⁻¹ := by
       rw [pow_succ', mul_inv]
       ring
@@ -2162,7 +2170,8 @@ probability and full `[0, L)` row-`ℓ₁` transition-matrix norm), with:
 * total seed-space size `≤ 2 ^ (s₀ + k * Nat.clog 2 (L + 1) + 2 + 2 * m * d)`, where
   `d = Nat.clog 2 k` and `m = O(t + log(L w) + log(s₀ + 1))`.
 
-In the small-error regime `t ≫ log L`, this strictly beats Nisan's multiplicative `log L * t`
+In the intermediate regime `log L ≪ t ≪ L / log L` (or fixed error `t` with growing `L`),
+this strictly beats Nisan's multiplicative `log L * t`
 seed-length term. Existence of `τ` uses AGHP powering fields; deterministic space-bounded
 `MultiTapeTM` evaluation of `τ` and `W` is not formalized here. -/
 theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) :
@@ -2252,7 +2261,7 @@ theorem exists_nisanRichardson_wprg {L w t : ℕ} (hL : 1 ≤ L) (ht : 1 ≤ t) 
     field_simp
     nlinarith
   obtain ⟨τ, hτ, hcard, hl1, hrow, hfool⟩ :=
-    exists_richardsonINW_error_reduction (bW := 0) hL ht base hδ₀_nn hbaseW hbaseFool hsmall
+    exists_richardsonINW_error_reduction (bW := 0) hL ht base hbaseW hbaseFool hsmall
   refine ⟨τ, hτ, ?_, ?_, hrow, hfool⟩
   · simpa only [Nat.add_zero] using hcard
   · simpa only [pow_zero, one_pow, mul_one] using hl1

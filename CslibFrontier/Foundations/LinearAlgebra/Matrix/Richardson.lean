@@ -267,9 +267,10 @@ theorem abs_mulVec_le_of_sum_abs_le {ι κ : Type*} [Fintype κ]
 variable {ι : Type*} [Fintype ι]
 
 /-- Power contraction in the row-`ℓ₁` (`∞`-operator) norm: `‖E ^ k‖_∞ ≤ η ^ k`. -/
-theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ} (hη : 0 ≤ η)
+theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ}
     (hE : ∀ i, ∑ j, |E i j| ≤ η) (k : ℕ) (i : ι) :
     ∑ j, |(E ^ k) i j| ≤ η ^ k := by
+  have hη : 0 ≤ η := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans (hE i)
   induction k generalizing i with
   | zero =>
     simp only [pow_zero, Matrix.one_apply]
@@ -286,12 +287,13 @@ theorem sum_abs_pow_le [DecidableEq ι] {E : Matrix ι ι ℝ} {η : ℝ} (hη :
 `‖A⁻¹‖_∞ ≤ C` and preconditioner `B` satisfies `‖1 - A * B‖_∞ ≤ η`, then
 `‖A⁻¹ - richardsonRight A B k‖_∞ ≤ C * η ^ k`. -/
 theorem sum_abs_inv_sub_richardson_le [DecidableEq ι] {A B : Matrix ι ι ℝ} {C η : ℝ}
-    (hA : IsUnit A.det) (hη : 0 ≤ η)
+    (hA : IsUnit A.det)
     (hInv : ∀ i, ∑ j, |A⁻¹ i j| ≤ C)
     (hRes : ∀ i, ∑ j, |(1 - A * B) i j| ≤ η) (k : ℕ) (i : ι) :
     ∑ j, |(A⁻¹ - richardsonRight A B k) i j| ≤ C * η ^ k := by
+  have hη : 0 ≤ η := (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans (hRes i)
   rw [inv_sub_richardsonRight hA B k]
-  exact sum_abs_mul_le (pow_nonneg hη k) hInv (sum_abs_pow_le hη hRes k) i
+  exact sum_abs_mul_le (pow_nonneg hη k) hInv (sum_abs_pow_le hRes k) i
 
 /-- **Neumann-series `∞`-norm bound for nilpotent substochastic matrices**: if `M` is entrywise
 nonnegative with row sums at most `1` and `M ^ N = 0`, then every row of `(1 - M)⁻¹` has absolute
@@ -317,9 +319,9 @@ substochastic `M` with `M ^ N = 0` and any preconditioner `B` with `‖1 - (1 - 
 every row of `(1 - M)⁻¹ - richardsonRight (1 - M) B k` has absolute sum at most `N * η ^ k`. -/
 theorem sum_abs_inv_one_sub_sub_richardson_le [DecidableEq ι] {M B : Matrix ι ι ℝ} {N : ℕ}
     {η : ℝ} (h0 : ∀ i j, 0 ≤ M i j) (h1 : ∀ i, ∑ j, M i j ≤ 1) (hN : M ^ N = 0)
-    (hη : 0 ≤ η) (hRes : ∀ i, ∑ j, |(1 - (1 - M) * B) i j| ≤ η) (k : ℕ) (i : ι) :
+    (hRes : ∀ i, ∑ j, |(1 - (1 - M) * B) i j| ≤ η) (k : ℕ) (i : ι) :
     ∑ j, |((1 - M)⁻¹ - richardsonRight (1 - M) B k) i j| ≤ N * η ^ k :=
-  sum_abs_inv_sub_richardson_le (isUnit_det_one_sub_of_pow_eq_zero hN) hη
+  sum_abs_inv_sub_richardson_le (isUnit_det_one_sub_of_pow_eq_zero hN)
     (sum_abs_inv_one_sub_le h0 h1 hN) hRes k i
 
 end RowNorm
@@ -665,7 +667,6 @@ is substochastic and every strictly upper block `P a b` (`a < b`) approximates
 `2 * L * ε₀`. -/
 theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
     {M : Fin L → Matrix S S ℝ} {P : Fin (L + 1) → Fin (L + 1) → Matrix S S ℝ} {ε₀ : ℝ}
-    (hε₀ : 0 ≤ ε₀)
     (h0 : ∀ i s t, 0 ≤ M i s t) (h1 : ∀ i s, ∑ t, M i s t ≤ 1)
     (hP : ∀ (a b : Fin (L + 1)), a < b → ∀ s,
       ∑ t, |P a b s t - intervalProd M a.val b.val s t| ≤ ε₀)
@@ -674,7 +675,7 @@ theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
   rcases p with ⟨a, s⟩
   have hMabs : ∀ i u, ∑ t, |M i u t| ≤ 1 := fun i u =>
     (Finset.sum_congr rfl fun t _ => abs_of_nonneg (h0 i u t)).trans_le (h1 i u)
-  have hblk_err : ∀ (b : Fin (L + 1)), a.val ≤ b.val → ∀ u,
+  have hblk_err (hε₀ : 0 ≤ ε₀) : ∀ (b : Fin (L + 1)), a.val ≤ b.val → ∀ u,
       ∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) u t| ≤ ε₀ := by
     intro b hab u
     rcases Nat.eq_or_lt_of_le hab with heq | hlt
@@ -688,7 +689,7 @@ theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
         rw [ite_eq_right hne, ite_eq_left hab']
       rw [hblk]
       exact hP a b hab' u
-  have hstep_block : ∀ (b : Fin (L + 1)) (hab : a.val < b.val),
+  have hstep_block (hε₀ : 0 ≤ ε₀) : ∀ (b : Fin (L + 1)) (hab : a.val < b.val),
       ∑ t, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)| ≤ 2 * ε₀ := by
     intro b hab
     let b' : Fin (L + 1) := ⟨b.val - 1, by omega⟩
@@ -705,10 +706,10 @@ theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
       abel
     have hterm1 : ∑ t, |((blockUpperBlock P a b' - intervalProd M a.val b'.val) * M bi) s t| ≤
         ε₀ := by
-      simpa only [mul_one] using sum_abs_mul_le zero_le_one (hblk_err b' (by simp only [b']; omega))
-        (hMabs bi) s
+      simpa only [mul_one] using
+        sum_abs_mul_le zero_le_one (hblk_err hε₀ b' (by simp only [b']; omega)) (hMabs bi) s
     have hterm2 : ∑ t, |(blockUpperBlock P a b - intervalProd M a.val b.val) s t| ≤ ε₀ :=
-      hblk_err b hab.le s
+      hblk_err hε₀ b hab.le s
     calc ∑ t, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
         = ∑ t, |(blockUpperBlock P a b' * M bi - blockUpperBlock P a b) s t| :=
           Finset.sum_congr rfl fun t _ => by rw [leftResidual_layered_apply, dite_eq_left hab]
@@ -735,27 +736,34 @@ theorem sum_abs_leftResidual_layered_le [Fintype S] [DecidableEq S] {L : ℕ}
     · exact Finset.sum_eq_zero fun t _ => by
         rw [leftResidual_layered_apply, dite_eq_right hab, abs_zero]
   rw [hfilter]
-  have hcard : #(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) ≤ L := by
-    have hsub : Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val) ⊆
-        Finset.univ.erase (0 : Fin (L + 1)) := by
-      intro b hb
-      rw [mem_erase, mem_filter] at *
-      refine ⟨?_, mem_univ b⟩
-      intro h0b
-      rw [h0b, Fin.val_zero] at hb
-      omega
-    exact (Finset.card_le_card hsub).trans_eq <| by
-      rw [Finset.card_erase_of_mem (mem_univ _), Finset.card_univ, Fintype.card_fin,
-        Nat.add_sub_cancel]
-  calc ∑ b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val),
-        ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
-      ≤ ∑ _b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val), (2 * ε₀) :=
-        Finset.sum_le_sum fun b hb => hstep_block b (mem_filter.mp hb).2
-    _ = (#(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) : ℝ) * (2 * ε₀) := by
-        simp only [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (L : ℝ) * (2 * ε₀) :=
-        mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
-    _ = 2 * L * ε₀ := by ring
+  rcases Nat.eq_zero_or_pos L with rfl | hL
+  · have hempty : Finset.univ.filter (fun b : Fin (0 + 1) => a.val < b.val) = ∅ :=
+      Finset.filter_eq_empty_iff.mpr fun b _ => by have := Fin.isLt b; omega
+    simp
+  · have hε₀ : 0 ≤ ε₀ :=
+      (Finset.sum_nonneg fun _ _ => abs_nonneg _).trans
+        (hP ⟨0, Nat.succ_pos L⟩ ⟨1, Nat.succ_lt_succ hL⟩ (Fin.mk_lt_mk.mpr Nat.zero_lt_one) s)
+    have hcard : #(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) ≤ L := by
+      have hsub : Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val) ⊆
+          Finset.univ.erase (0 : Fin (L + 1)) := by
+        intro b hb
+        rw [mem_erase, mem_filter] at *
+        refine ⟨?_, mem_univ b⟩
+        intro h0b
+        rw [h0b, Fin.val_zero] at hb
+        omega
+      exact (Finset.card_le_card hsub).trans_eq <| by
+        rw [Finset.card_erase_of_mem (mem_univ _), Finset.card_univ, Fintype.card_fin,
+          Nat.add_sub_cancel]
+    calc ∑ b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val),
+          ∑ t : S, |(1 - blockUpperMatrix P * (1 - layeredStepMatrix M)) (a, s) (b, t)|
+        ≤ ∑ _b ∈ Finset.univ.filter (fun b : Fin (L + 1) => a.val < b.val), (2 * ε₀) :=
+          Finset.sum_le_sum fun b hb => hstep_block hε₀ b (mem_filter.mp hb).2
+      _ = (#(Finset.univ.filter fun b : Fin (L + 1) => a.val < b.val) : ℝ) * (2 * ε₀) := by
+          simp only [Finset.sum_const, nsmul_eq_mul]
+      _ ≤ (L : ℝ) * (2 * ε₀) :=
+          mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
+      _ = 2 * L * ε₀ := by ring
 
 /-- **Sharp block-by-block Richardson contraction (zero extra `L + 1` factor)**: for any layered
 substochastic sequence `M : Fin L → Matrix S S ℝ` and any block-upper-triangular preconditioner
@@ -770,7 +778,6 @@ because each column block of `(1 - M_lay)⁻¹` consists of substochastic transi
 `intervalProd M c b`. -/
 theorem sum_abs_intervalProd_sub_richardson_le [Fintype S] [DecidableEq S] {L : ℕ}
     {M : Fin L → Matrix S S ℝ} {P : Fin (L + 1) → Fin (L + 1) → Matrix S S ℝ} {ε₀ : ℝ}
-    (hε₀ : 0 ≤ ε₀)
     (h0 : ∀ i s t, 0 ≤ M i s t) (h1 : ∀ i s, ∑ t, M i s t ≤ 1)
     (hP : ∀ (a b : Fin (L + 1)), a < b → ∀ s,
       ∑ t, |P a b s t - intervalProd M a.val b.val s t| ≤ ε₀)
@@ -782,8 +789,8 @@ theorem sum_abs_intervalProd_sub_richardson_le [Fintype S] [DecidableEq S] {L : 
   let B := blockUpperMatrix P
   let E := 1 - B * A
   have hA : IsUnit A.det := isUnit_det_one_sub_of_pow_eq_zero (layeredStepMatrix_pow_eq_zero M)
-  have hE : ∀ p, ∑ q, |E p q| ≤ 2 * L * ε₀ := sum_abs_leftResidual_layered_le hε₀ h0 h1 hP
-  have hEk : ∀ p, ∑ q, |(E ^ k) p q| ≤ (2 * L * ε₀) ^ k := sum_abs_pow_le (by positivity) hE k
+  have hE : ∀ p, ∑ q, |E p q| ≤ 2 * L * ε₀ := sum_abs_leftResidual_layered_le h0 h1 hP
+  have hEk : ∀ p, ∑ q, |(E ^ k) p q| ≤ (2 * L * ε₀) ^ k := sum_abs_pow_le hE k
   have herr_eq : ∀ t, intervalProd M a.val b.val s t - richardsonRight A B k (a, s) (b, t) =
       (E ^ k * A⁻¹) (a, s) (b, t) := fun t => by
     rw [richardsonRight_eq_left, ← inv_sub_richardsonLeft hA B k, Matrix.sub_apply,

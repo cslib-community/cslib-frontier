@@ -37,11 +37,12 @@ register_result "richardson-layered-branching-contraction" where
     matrix identities with no space-complexity claims."
 
 register_result "cdrst-richardson-inw-wprg-error-reduction" where
-  title := "Algebraic Richardson–INW PRG-to-WPRG error reduction and Nisan–Richardson WPRG"
+  title := "Algebraic step: Richardson–INW PRG-to-WPRG error reduction and Nisan–Richardson WPRG"
   topic := "pseudorandomness and derandomization"
   sources := [
     { paper := CohenDoronRenardSberloTaShma2021,
-      theorem := "Theorem 2, Lemma 13, Corollary 15, and Corollary 16",
+      theorem := "Algebraic/non-uniform core of Theorem 2, Lemma 13, Corollary 15, \
+        and Corollary 16",
       locator := "CCC 2021 (LIPIcs 200), Section 1.5 p. 22:4 and Section 4 pp. 22:11-22:13" }
   ]
   theorems := [

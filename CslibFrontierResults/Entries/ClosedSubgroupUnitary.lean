@@ -57,7 +57,9 @@ register_result "cartan-closed-subgroup-unitary" where
   review := .recorded
   scope := "For any closed subgroup G of U(n), proves that the exponential image of its Lie \
     algebra contains a neighborhood of 1 in G (exp_lieAlgebra_mem_nhds_one), that the \
-    connected identity component G₀ is open and closed in G (identityComponent_isOpen), and \
-    that G / G₀ is finite (finite_quotient_identityComponent) by compactness of U(n). Also \
+    exponential-generated subgroup G₀ = identityComponent G hG is open and closed in G \
+    (identityComponent_isOpen, identityComponent_isClosed), and that \
+    G / G₀ is finite (finite_quotient_identityComponent) by compactness of U(n). \
+    Connectedness of G₀ (equality with connectedComponent 1) is not proved here. Also \
     corresponds to Hall (2015) and von Neumann (1929) (both paywalled), specialized to closed \
     subgroups of U(n) rather than general closed subgroups of GL(n, ℂ) or abstract Lie groups."
