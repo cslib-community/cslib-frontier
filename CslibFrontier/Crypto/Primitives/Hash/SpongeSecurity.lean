@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -53,9 +52,8 @@ uniformly random permutation `π : Equiv.Perm (R × C)`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Sponge.absorbQuery`, `Cslib.Crypto.Sponge.withAbsorbEval`,
-  `Cslib.Crypto.Sponge.withHashAbsorbEval`: oracle-level sponge absorption and post-evaluating
-  wrappers on `ProbOracleComp`.
+* `Cslib.Crypto.Sponge.withAbsorbEval`, `Cslib.Crypto.Sponge.withHashAbsorbEval`:
+  post-evaluating oracle wrappers on `ProbOracleComp` for block sequences and padded bit strings.
 * `Cslib.Crypto.Sponge.spongeBlockCollisionExp`, `Cslib.Crypto.Sponge.spongeHashCollisionExp`:
   adaptive bidirectional ideal-permutation collision games on block sequences and bit-string
   messages against randomized `ProbOracleComp` adversaries.
@@ -64,8 +62,7 @@ uniformly random permutation `π : Equiv.Perm (R × C)`.
 
 ## Main results
 
-* `Cslib.Crypto.Sponge.isQueryBounded_absorbQuery`,
-  `Cslib.Crypto.Sponge.isQueryBounded_withAbsorbEval_of_length_le`,
+* `Cslib.Crypto.Sponge.isQueryBounded_withAbsorbEval_of_length_le`,
   `Cslib.Crypto.Sponge.isQueryBounded_withHashAbsorbEval_of_length_le`: support-restricted
   query-budget transfer laws for post-evaluated block and padded bit-string collision finders.
 * `Cslib.Crypto.Sponge.card_filter_prefixBits`: exact preimage fiber cardinality `2 ^ (r + c - v)`
@@ -77,9 +74,8 @@ uniformly random permutation `π : Equiv.Perm (R × C)`.
   `Cslib.Crypto.Sponge.succProbability_spongeHashCollisionExp_prefixBits_le`: collision-resistance
   bounds for padded bit-string sponge hashing with `v`-bit prefix outputs (after [KatzLindell2020],
   Section 7.3.3).
-* `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits`,
-  `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits_of_linear`: asymptotic
-  `Negligible` collision probability for polynomially query-bounded randomized adversaries.
+* `Cslib.Crypto.Sponge.negligible_spongeHashCollisionExp_prefixBits`: asymptotic `Negligible`
+  collision probability for polynomially query-bounded randomized adaptive adversaries.
 
 ## References
 
@@ -309,7 +305,7 @@ variable [Zero C]
 
 /-- Evaluate `absorb P ms` using forward queries to `PermOracleSpec (R × C)` inside
 `ProbOracleComp`. -/
-def absorbQuery (ms : List R) : ProbOracleComp (PermOracleSpec (R × C)) (R × C) :=
+private def absorbQuery (ms : List R) : ProbOracleComp (PermOracleSpec (R × C)) (R × C) :=
   absorbQueryFrom 0 ms
 
 /-- Run a randomized block-collision adversary `A` and then evaluate `absorb` on both output block
@@ -322,7 +318,7 @@ def withAbsorbEval (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List
   return (ms₁, ms₂)
 
 /-- `absorbQuery ms` makes at most `ms.length` external permutation queries. -/
-theorem isQueryBounded_absorbQuery (ms : List R) :
+private lemma isQueryBounded_absorbQuery (ms : List R) :
     (absorbQuery (C := C) ms).IsQueryBounded ms.length :=
   isQueryBounded_absorbQueryFrom (C := C) 0 ms
 
@@ -974,12 +970,6 @@ private lemma spongeBlockCollisionExp_fixCoins_true_le_not_isGoodHist
       rw [run_interpret_histAnswer_complete p]
       simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
       rfl)
-  change ((PMF.uniformOfFintype (Equiv.Perm (R × C))).bind fun π =>
-      (OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) p).map fun (ms₁, ms₂) =>
-        decide (ms₁ ≠ [] ∧ ms₂ ≠ [] ∧ ms₁ ≠ ms₂ ∧ out (absorb π ms₁) = out (absorb π ms₂)))
-      true ≤
-    ((OracleComp.interpret histAnswer p).run []).toOuterMeasure
-      {x | isGoodHist out x.2 = false}
   rw [heq_lhs, PMF.map_bind, PMF.bind_apply, PMF.toOuterMeasure_apply]
   refine tsum_le_tsum fun ⟨⟨ms₁, ms₂⟩, h'⟩ => ?_
   by_cases hmem : ((ms₁, ms₂), h') ∈ ((OracleComp.interpret histAnswer p).run []).support
@@ -1287,46 +1277,18 @@ theorem negligible_spongeHashCollisionExp_prefixBits
   have hle : ∀ n, Game.succProbability
       (spongeHashCollisionExp (r n) (c n) (prefixBits (v n) (hv n)) (k n) (A n)) ≤
       (2 * ((Q n) ^ 2 : ℝ≥0)) * (1 / 2 ^ c n : ℝ≥0) +
-        (2 * ((Q n) ^ 2 : ℝ≥0)) * (1 / 2 ^ v n : ℝ≥0) := by
+        (2 * ((Q n).choose 2 : ℝ≥0)) * (1 / 2 ^ v n : ℝ≥0) := by
     intro n
-    refine (succProbability_spongeHashCollisionExp_prefixBits_le (hr n) (hv n) (k n)
-      (hbound n)).trans ?_
-    have hch : (Q n).choose 2 ≤ (Q n) ^ 2 := by
-      rw [Nat.choose_two_right, sq]
-      exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
-    rw [div_eq_mul_inv, div_eq_mul_inv, one_div, one_div]
-    gcongr
-    exact_mod_cast hch
+    simpa only [div_eq_mul_inv, one_div, one_mul] using
+      succProbability_spongeHashCollisionExp_prefixBits_le (hr n) (hv n) (k n) (hbound n)
   have hpoly : PolynomiallyBounded (fun n => 2 * (Q n) ^ 2) := by fun_prop
+  have hpolyCh : PolynomiallyBounded (fun n => 2 * (Q n).choose 2) :=
+    (PolynomiallyBounded.const 2).mul hQ.choose_two
   have hc' : Negligible fun n => (2 * ((Q n) ^ 2 : ℝ≥0)) * (1 / 2 ^ c n : ℝ≥0) := by
     simpa [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hc.polynomiallyBounded_mul hpoly
-  have hv' : Negligible fun n => (2 * ((Q n) ^ 2 : ℝ≥0)) * (1 / 2 ^ v n : ℝ≥0) := by
-    simpa [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hvn.polynomiallyBounded_mul hpoly
+  have hv' : Negligible fun n => (2 * ((Q n).choose 2 : ℝ≥0)) * (1 / 2 ^ v n : ℝ≥0) := by
+    simpa [Nat.cast_mul, Nat.cast_ofNat] using hvn.polynomiallyBounded_mul hpolyCh
   negligible using hle
-
-/-- Linear-parameter asymptotic corollary: whenever `n ≤ c n` and `n ≤ v n` (with `0 < r n`
-and `v n ≤ r n + c n`), any polynomially query-bounded randomized adaptive bidirectional adversary
-has `Negligible` sponge collision probability. -/
-theorem negligible_spongeHashCollisionExp_prefixBits_of_linear
-    {r c v k Q : ℕ → ℕ} (hr : ∀ n, 0 < r n) (hv : ∀ n, v n ≤ r n + c n)
-    (hc : ∀ n, n ≤ c n) (hvl : ∀ n, n ≤ v n) (hQ : PolynomiallyBounded Q)
-    (A : ∀ n, ProbOracleComp (PermOracleSpec (BitString (r n) × BitString (c n)))
-      (List Bool × List Bool))
-    (hbound : ∀ n, (withHashAbsorbEval (r n) (c n) (A n)).IsQueryBounded (Q n)) :
-    Negligible fun n =>
-      Game.succProbability (spongeHashCollisionExp (r n) (c n) (prefixBits (v n) (hv n))
-        (k n) (A n)) := by
-  have hgeo : Negligible fun n => ((1 / 2 : ℝ≥0) ^ n) :=
-    negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)
-  have hneg_of : ∀ f : ℕ → ℕ, (∀ n, n ≤ f n) → Negligible fun n => (1 / 2 ^ f n : ℝ≥0) := by
-    intro f hf
-    have hle : ∀ n, (1 / 2 ^ f n : ℝ≥0) ≤ (1 / 2 : ℝ≥0) ^ n := fun n => by
-      rw [one_div_pow]
-      exact one_div_le_one_div_of_le (by positivity)
-        (pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) (hf n))
-    negligible using hle
-  exact negligible_spongeHashCollisionExp_prefixBits hr hv hQ (hneg_of c hc) (hneg_of v hvl)
-    A hbound
 
 end BitStringSponge
 

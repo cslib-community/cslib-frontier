@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.Hash.SpongeSecurity
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -227,16 +227,19 @@ example :
   exact succProbability_spongeBlockCollisionExp_le_exact (prefixBits 4 (by decide))
     (fun o => (card_filter_prefixBits (r := 2) (c := 4) (v := 4) (by decide) o).le) hQ hqb
 
--- Concrete asymptotic instantiation of `negligible_spongeHashCollisionExp_prefixBits_of_linear`
--- with randomized private-coin adversaries: `c n = n`, `v n = n`, `r n = n + 1`, `Q n = 4`.
+-- Concrete asymptotic instantiation of `negligible_spongeHashCollisionExp_prefixBits` and
+-- `negligible_inv_two_pow_of_le` with randomized private-coin adversaries: `c n = n`, `v n = n`,
+-- `r n = n + 1`, `Q n = 4`.
 example :
     Negligible fun n =>
       Game.succProbability (spongeHashCollisionExp (n + 1) n
         (prefixBits n (by omega)) 1 (randHashAdv (n + 1) n)) :=
-  negligible_spongeHashCollisionExp_prefixBits_of_linear
+  negligible_spongeHashCollisionExp_prefixBits
     (r := fun n => n + 1) (c := fun n => n) (v := fun n => n) (k := fun _ => 1) (Q := fun _ => 4)
-    (fun _ => Nat.succ_pos _) (fun _ => by omega) (fun _ => le_rfl) (fun _ => le_rfl)
-    (by fun_prop) (fun n => randHashAdv (n + 1) n)
+    (fun _ => Nat.succ_pos _) (fun _ => by omega) (by fun_prop)
+    (negligible_inv_two_pow_of_le fun _ => le_rfl)
+    (negligible_inv_two_pow_of_le fun _ => le_rfl)
+    (fun n => randHashAdv (n + 1) n)
     (fun n => withHash_randHashAdv_isQueryBounded (Nat.succ_pos n))
 
 end CslibFrontierTests.Crypto.SpongeSecurity
