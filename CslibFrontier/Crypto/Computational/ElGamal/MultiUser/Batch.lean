@@ -24,7 +24,9 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Tight Batch Multi-User, Multi-Challenge ElGamal IND-CPA Security
@@ -59,8 +61,9 @@ This module provides:
 * Executable `ProbComp` endpoints (`multiUserBatchProbGame`) sample user keys with `F.sampleExp`
   and encrypt with `F.elGamalEncryptProb` for a deterministic group-description schedule
   `d : ℕ → F.Desc`, incurring explicit `(users n + challenges n) / 2 ^ n` sampling error per world.
-* The intermediate ideal-sampling game `multiUserBatchGame` draws exponents exactly uniformly
-  from `PMF.uniformOfFintype (ZMod (F.order d))` for an arbitrary setup distribution `setup`.
+* Internally, the reduction bridges via an exact-uniform intermediate game drawing exponents from
+  `PMF.uniformOfFintype (ZMod (F.order d))` before paying `(users n + challenges n) / 2 ^ n`
+  sampling error.
 
 ## Main definitions
 
@@ -73,8 +76,6 @@ This module provides:
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchProbGame`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.batchToMultiDDH`: batch adversary interface,
   executable `ProbComp` batch IND-CPA game, and `MultiDDH` reduction.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.multiUserBatchGame`: ideal-sampling intermediate game
-  using `PMF.uniformOfFintype`.
 
 ## Main results
 
@@ -184,16 +185,6 @@ private theorem elemGuard_eq_encode (F : DecodablePrimeOrderGroupFamily) (d : F.
   obtain ⟨x, rfl⟩ := F.smul_generator_surjective d y
   exact ⟨x, hy.symm⟩
 
-private theorem piFin_prod_uniformOfFintype (G : Type*) [Fintype G] [Nonempty G] (u q : ℕ) :
-    (PMF.iid (PMF.iid (PMF.uniformOfFintype G) q) u).map
-        (fun f (p : Fin u × Fin q) => f p.1 p.2) =
-      PMF.uniformOfFintype (Fin u × Fin q → G) := by
-  have hiid : ∀ k, PMF.iid (PMF.uniformOfFintype G) k = PMF.uniformOfFintype (Fin k → G) :=
-    PMF.iid_uniformOfFintype
-  rw [hiid q]
-  simp_rw [PMF.iid_eq_pi, PMF.pi_uniformOfFintype]
-  exact PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin u) (Fin q) G).symm
-
 -- Raw-view helpers for dependent Multi-DDH inputs
 
 private abbrev RawBatchPostIn (F : PrimeOrderGroupFamily) : Type :=
@@ -296,7 +287,7 @@ targeting user `i < u` with valid group-element messages checked by `F.isElem`. 
 
 /-- Compute left (`bit = false`) or right (`bit = true`) challenge ciphertexts for `queries`
 given public keys `pks` and challenge exponents `β` (returning `[]` when `queries = []`). -/
-@[expose] def batchChallengeCts (bit : Bool) (d : F.Desc) (pks : List (F.Carrier d))
+private def batchChallengeCts (bit : Bool) (d : F.Desc) (pks : List (F.Carrier d))
     (queries : List MultiUserChallengeQuery) (β : List (ZMod (F.order d))) : List (List Bool) :=
   queries.zipIdx.map fun (qry, k) =>
     let u := pks.getD qry.userIdx 0
@@ -305,7 +296,7 @@ given public keys `pks` and challenge exponents `β` (returning `[]` when `queri
     encProd encBits encBits (F.encode d (b • F.generator d), F.add (d, F.encode d (b • u), msg))
 
 /-- Ideal exact-uniform batch multi-user, multi-challenge ElGamal IND-CPA game. -/
-@[expose] noncomputable def multiUserBatchGame (setup : ℕ → PMF F.Desc)
+private noncomputable def multiUserBatchGame (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ) (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily)
     (bit : Bool) (n : ℕ) : Game := do
   let d ← setup n
@@ -464,87 +455,37 @@ private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
         (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun β i =>
           (α i • F.generator d,
             List.ofFn fun j => (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)) := by
-  let expLaw : PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d))) :=
+  let pairLaw : PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d))) :=
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).map fun β => (a, β)
-  have hlaw : F.multiDDHRealBlockLaw d q =
-      expLaw.map fun p => (p.1 • F.generator d,
+      (PMF.uniformOfFintype (Fin q → ZMod (F.order d))).map (a, ·)
+  have hlaw : F.multiDDHRealBlockLaw d q = pairLaw.map fun p =>
+      (p.1 • F.generator d,
         List.ofFn fun j => (p.2 j • F.generator d, (p.1 * p.2 j) • F.generator d)) := by
     unfold multiDDHRealBlockLaw multiDDHRealTupleLaw
-    simp only [expLaw, PMF.iid_uniformOfFintype, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  rw [hlaw, PMF.iid_map]
-  have hiid : PMF.iid expLaw u =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun β i =>
-          (α i, fun j => β (i, j)) := by
-    simp only [expLaw, PMF.iid_bind]
-    congr 1; funext α
-    have hpi : Probability.PMF.pi (fun i : Fin u =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).map fun β => (α i, β)) =
-        (Probability.PMF.pi (fun _ : Fin u =>
-          PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q)).map
-          fun β i => (α i, β i) := by
-      rw [Probability.PMF.pi_map]
-    rw [hpi, ← PMF.iid_eq_pi, ← piFin_prod_uniformOfFintype (ZMod (F.order d)) u q, PMF.map_comp]
-    rfl
-  rw [hiid, PMF.map_bind]
+    simp only [pairLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
+      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  rw [hlaw, PMF.iid_map, PMF.iid_bind, PMF.map_bind]
+  simp only [PMF.pi_map, PMF.pi_uniformOfFintype, PMF.map_comp]
   congr 1; funext α
-  rw [PMF.map_comp]
-  rfl
+  relabel_uniform (Equiv.curry (Fin u) (Fin q) (ZMod (F.order d))).symm
 
 private theorem iid_multiDDHRandomBlockLaw_eq (d : F.Desc) (u q : ℕ) :
     PMF.iid (F.multiDDHRandomBlockLaw d q) u =
       (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun γ i =>
-            (α i • F.generator d,
-              List.ofFn fun j => (β (i, j) • F.generator d, γ (i, j) • F.generator d)) := by
-  let expLaw :
-      PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d)) × (Fin q → ZMod (F.order d))) :=
+        (PMF.uniformOfFintype (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d))).map fun B i =>
+          (α i • F.generator d,
+            List.ofFn fun j => ((B i j).1 • F.generator d, (B i j).2 • F.generator d)) := by
+  let pairLaw : PMF (ZMod (F.order d) × (Fin q → ZMod (F.order d) × ZMod (F.order d))) :=
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).bind fun β =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).map fun γ => (a, β, γ)
-  let e : (Fin q → ZMod (F.order d)) × (Fin q → ZMod (F.order d)) ≃
-      (Fin q → ZMod (F.order d) × ZMod (F.order d)) :=
-    ⟨fun p j => (p.1 j, p.2 j), fun f => (fun j => (f j).1, fun j => (f j).2),
-      fun ⟨_, _⟩ => rfl, fun _ => rfl⟩
-  have hlaw : F.multiDDHRandomBlockLaw d q =
-      expLaw.map fun p => (p.1 • F.generator d,
-        List.ofFn fun j => (p.2.1 j • F.generator d, p.2.2 j • F.generator d)) := by
+      (PMF.uniformOfFintype (Fin q → ZMod (F.order d) × ZMod (F.order d))).map (a, ·)
+  have hlaw : F.multiDDHRandomBlockLaw d q = pairLaw.map fun p =>
+      (p.1 • F.generator d,
+        List.ofFn fun j => ((p.2 j).1 • F.generator d, (p.2 j).2 • F.generator d)) := by
     unfold multiDDHRandomBlockLaw multiDDHRandomTupleLaw
-    simp only [expLaw, PMF.iid_uniformOfFintype,
-      ← PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Equiv.coe_fn_mk,
-      Function.comp_def, e]
-  rw [hlaw, PMF.iid_map]
-  have hiid : PMF.iid expLaw u =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) u).bind fun α =>
-        (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).map fun γ i =>
-            (α i, (fun j => β (i, j)), (fun j => γ (i, j))) := by
-    simp only [expLaw, PMF.iid_bind]
-    congr 1; funext α
-    have hpi : Probability.PMF.pi (fun i : Fin u =>
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).bind fun β =>
-          (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q).map fun γ =>
-            (α i, β, γ)) =
-        (Probability.PMF.pi (fun _ : Fin u =>
-          PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q)).bind fun β =>
-          (Probability.PMF.pi (fun _ : Fin u =>
-            PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) q)).map fun γ i =>
-            (α i, β i, γ i) := by
-      rw [Probability.PMF.pi_bind]
-      congr 1; funext β
-      rw [Probability.PMF.pi_map]
-    rw [hpi, ← PMF.iid_eq_pi, ← piFin_prod_uniformOfFintype (ZMod (F.order d)) u q]
-    simp only [PMF.bind_map, PMF.map_comp, Function.comp_def]
-  rw [hiid, PMF.map_bind]
-  congr 1; funext α
-  rw [PMF.map_bind]
-  congr 1; funext β
-  rw [PMF.map_comp]
+    simp only [pairLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
+      PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  rw [hlaw, PMF.iid_map, PMF.iid_bind, PMF.map_bind]
+  simp only [PMF.pi_map, PMF.pi_uniformOfFintype, PMF.map_comp]
   rfl
 
 private theorem batchBlockCts_real_eq (F : DecodablePrimeOrderGroupFamily)
@@ -592,23 +533,8 @@ private theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
   rw [iid_multiDDHRealBlockLaw_eq]
-  simp only [pmf_norm]
-  congr 1; funext α
-  simp only [batchToMultiDDH, batchPostChooseDet, ProbComp.eval_bind, ProbComp.eval_pure,
-    List.map_ofFn, Function.comp_def]
-  rw [PMF.bind_comm]
-  congr 1; funext out
-  have hall_q : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
-        List.ofFn fun j : Fin (challenges n) =>
-          (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)))).all
-        (fun b => b.2.length == challenges n) = true := fun _ => by
-    simp [encodeMultiDDHBlocks, List.all_eq_true]
-  have hlen_u : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
-        List.ofFn fun j : Fin (challenges n) =>
-          (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)))).length = users n :=
-    fun _ => by simp [encodeMultiDDHBlocks]
+  simp only [pmf_norm, batchToMultiDDH, batchPostChooseDet, List.map_ofFn, Function.comp_def]
+  pmf_swap with α out
   by_cases hvalid : F.batchQueriesValid (users n) (challenges n) d out.queries = true
   · let idx : Fin out.queries.length ↪ Fin (users n) × Fin (challenges n) :=
       ⟨fun k =>
@@ -622,43 +548,39 @@ private theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
        fun _ _ hk => Fin.ext (Fin.mk.inj (Prod.ext_iff.mp hk).2)⟩
     have hcts (β : Fin (users n) × Fin (challenges n) → ZMod (F.order d)) :=
       batchBlockCts_real_eq F (users n) (challenges n) d α β out bit hvalid
-    have hres :
-        (PMF.uniformOfFintype (Fin (users n) × Fin (challenges n) → ZMod (F.order d))).bind
-          (fun β => (ProbComp.eval (A.guess n out.advState (F.batchChallengeCts bit d
-            (List.ofFn fun i => α i • F.generator d) out.queries
-            (List.ofFn fun k => β (idx k))))).bind PMF.pure) =
-        (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) out.queries.length).bind fun β =>
-          ProbComp.eval (A.guess n out.advState (F.batchChallengeCts bit d
-            (List.ofFn fun i => α i • F.generator d) out.queries (List.ofFn β))) := by
-      simp only [PMF.bind_pure]
-      rw [PMF.iid_uniformOfFintype (α := ZMod (F.order d)) out.queries.length,
-        ← PMF.uniformOfFintype_pi_map_comp_embedding (α := ZMod (F.order d)) idx, PMF.bind_map]
-      rfl
-    simp only [hvalid, ite_true, Bool.true_and, hlen_u, beq_self_eq_true, hall_q, hcts,
-      PMF.bind_pure]
-    convert hres
-    simp only [PMF.bind_pure]
+    have hall : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
+        ((encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
+          List.ofFn fun j : Fin (challenges n) =>
+            (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)))).length == users n &&
+         (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
+           List.ofFn fun j : Fin (challenges n) =>
+             (β (i, j) • F.generator d, (α i * β (i, j)) • F.generator d)))).all
+           (fun b => b.2.length == challenges n)) = true := fun _ => by
+      simp [encodeMultiDDHBlocks, List.all_eq_true]
+    simp only [hall, hvalid, Bool.true_and, ite_true, hcts, PMF.bind_pure]
+    rw [PMF.iid_uniformOfFintype (α := ZMod (F.order d)) out.queries.length,
+      ← PMF.uniformOfFintype_pi_map_comp_embedding (α := ZMod (F.order d)) idx, PMF.bind_map]
     rfl
   · have hfalse : F.batchQueriesValid (users n) (challenges n) d out.queries = false :=
       Bool.eq_false_iff.mpr hvalid
-    simp [hfalse]
+    simp [encodeMultiDDHBlocks, hfalse]
 
 private theorem multiDDHRandomGame_batchToMultiDDH_valid_eq (u q : ℕ) (d : F.Desc)
-    (α : Fin u → ZMod (F.order d)) (β : Fin u × Fin q → ZMod (F.order d))
+    (α : Fin u → ZMod (F.order d))
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (out : MultiUserChoiceOut)
     (hvalid : F.batchQueriesValid u q d out.queries = true) :
-    (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind (fun γ =>
+    (PMF.uniformOfFintype (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d))).bind (fun B =>
       (ProbComp.eval (A.guess n out.advState (out.queries.zipIdx.map fun (qry, k) =>
         let pair := ((encodeMultiDDHBlocks F d (List.ofFn fun i : Fin u => (α i • F.generator d,
           List.ofFn fun j : Fin q =>
-            (β (i, j) • F.generator d, γ (i, j) • F.generator d)))).getD
+            ((B i j).1 • F.generator d, (B i j).2 • F.generator d)))).getD
             qry.userIdx ([], [])).2.getD k ([], [])
         encProd encBits encBits (pair.1, F.add (d, pair.2, qry.leftMsg))))).bind PMF.pure) =
-    (PMF.uniformOfFintype (Fin u × Fin q → ZMod (F.order d))).bind (fun γ =>
+    (PMF.uniformOfFintype (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d))).bind (fun B =>
       (ProbComp.eval (A.guess n out.advState (out.queries.zipIdx.map fun (qry, k) =>
         let pair := ((encodeMultiDDHBlocks F d (List.ofFn fun i : Fin u => (α i • F.generator d,
           List.ofFn fun j : Fin q =>
-            (β (i, j) • F.generator d, γ (i, j) • F.generator d)))).getD
+            ((B i j).1 • F.generator d, (B i j).2 • F.generator d)))).getD
             qry.userIdx ([], [])).2.getD k ([], [])
         encProd encBits encBits (pair.1, F.add (d, pair.2, qry.rightMsg))))).bind PMF.pure) := by
   have hval := Bool.and_eq_true_iff.mp hvalid
@@ -672,32 +594,29 @@ private theorem multiDDHRandomGame_batchToMultiDDH_valid_eq (u q : ℕ) (d : F.D
       (List.all_eq_true.mp hval.2 _ (List.getElem_mem k.isLt))).2
   choose x0 hx0_eq using hx0
   choose x1 hx1_eq using hx1
-  let shift (p : Fin u × Fin q) : ZMod (F.order d) :=
-    if h1 : p.2.val < out.queries.length then
-      if p.1.val = out.queries[p.2.val].userIdx then
-        x0 ⟨p.2.val, h1⟩ - x1 ⟨p.2.val, h1⟩
-      else 0
+  let shift (i : Fin u) (j : Fin q) : ZMod (F.order d) :=
+    if h1 : j.val < out.queries.length then
+      if i.val = out.queries[j.val].userIdx then x0 ⟨j.val, h1⟩ - x1 ⟨j.val, h1⟩ else 0
     else 0
-  let σ : (Fin u × Fin q → ZMod (F.order d)) ≃ (Fin u × Fin q → ZMod (F.order d)) :=
-    Equiv.piCongrRight fun p => Equiv.addRight (shift p)
-  conv_rhs => rw [← PMF.uniformOfFintype_map_equiv σ, PMF.bind_map]
-  congr 1; funext γ
+  let σ : (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d)) ≃
+      (Fin u → Fin q → ZMod (F.order d) × ZMod (F.order d)) :=
+    { toFun := fun B i j => ((B i j).1, (B i j).2 + shift i j)
+      invFun := fun B i j => ((B i j).1, (B i j).2 - shift i j)
+      left_inv := fun B => funext fun i => funext fun j => Prod.ext rfl (add_sub_cancel_right _ _)
+      right_inv := fun B => funext fun i => funext fun j => Prod.ext rfl (sub_add_cancel _ _) }
+  relabel_uniform σ with B
   congr 2; congr 1
   apply List.ext_getElem (by simp)
   intro i hi _
   simp only [List.length_map, List.length_zipIdx] at hi
-  simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   have hu : out.queries[i].userIdx < u := decide_eq_true_eq.mp (Bool.and_eq_true_iff.mp
     (Bool.and_eq_true_iff.mp (List.all_eq_true.mp hval.2 _ (List.getElem_mem hi))).1).1
   have hk : i < q := Nat.lt_of_lt_of_le hi (decide_eq_true_eq.mp hval.1)
-  simp only [encodeMultiDDHBlocks, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem,
-    List.length_map, List.length_ofFn, hu, hk, Option.getD_some, List.getElem_map,
-    List.getElem_ofFn]
+  simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, encodeMultiDDHBlocks,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, List.length_map, List.length_ofFn,
+    hu, hk, Option.getD_some, List.getElem_ofFn, Equiv.coe_fn_mk, σ, shift, hi, dite_true,
+    ite_true]
   rw [hx0_eq ⟨i, hi⟩, hx1_eq ⟨i, hi⟩, F.add_encode, F.add_encode]
-  have hshift : σ γ (⟨out.queries[i].userIdx, hu⟩, ⟨i, hk⟩) =
-      γ (⟨out.queries[i].userIdx, hu⟩, ⟨i, hk⟩) + (x0 ⟨i, hi⟩ - x1 ⟨i, hi⟩) := by
-    simp [σ, shift, hi]
-  rw [hshift]
   congr 2; apply congrArg (F.encode d)
   rw [← add_smul, ← add_smul]
   exact congrArg (· • F.generator d) (by ring)
@@ -713,30 +632,25 @@ private theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ �
   simp only [PMF.monad_bind_eq_bind]
   congr 1; funext d
   rw [iid_multiDDHRandomBlockLaw_eq]
-  simp only [pmf_norm]
+  simp only [pmf_norm, batchToMultiDDH, batchPostChooseDet, List.map_ofFn, Function.comp_def]
   congr 1; funext α
-  congr 1; funext β
-  simp only [batchToMultiDDH, batchPostChooseDet, ProbComp.eval_bind, ProbComp.eval_pure,
-    List.map_ofFn, Function.comp_def]
-  rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype _)]
+  pmf_hoist (ProbComp.eval (A.choose n d (List.ofFn fun i => α i • F.generator d)))
   congr 1; funext out
-  have hlen_u : ∀ γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
-        List.ofFn fun j : Fin (challenges n) =>
-          (β (i, j) • F.generator d, γ (i, j) • F.generator d)))).length = users n :=
-    fun _ => by simp [encodeMultiDDHBlocks]
-  have hok_len : ∀ γ : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
-      (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
-        List.ofFn fun j : Fin (challenges n) =>
-          (β (i, j) • F.generator d, γ (i, j) • F.generator d)))).all
-        (fun b => b.2.length == challenges n) = true := fun _ => by
-    simp [encodeMultiDDHBlocks, List.all_eq_true]
   by_cases hvalid : F.batchQueriesValid (users n) (challenges n) d out.queries = true
-  · simp only [hlen_u, beq_self_eq_true, Bool.true_and, hok_len, hvalid, ite_true]
-    exact multiDDHRandomGame_batchToMultiDDH_valid_eq (users n) (challenges n) d α β A n out hvalid
+  · have hall : ∀ B : Fin (users n) → Fin (challenges n) → ZMod (F.order d) × ZMod (F.order d),
+        ((encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
+          List.ofFn fun j : Fin (challenges n) =>
+            ((B i j).1 • F.generator d, (B i j).2 • F.generator d)))).length == users n &&
+         (encodeMultiDDHBlocks F d (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
+           List.ofFn fun j : Fin (challenges n) =>
+             ((B i j).1 • F.generator d, (B i j).2 • F.generator d)))).all
+           (fun b => b.2.length == challenges n)) = true := fun _ => by
+      simp [encodeMultiDDHBlocks, List.all_eq_true]
+    simp only [hall, hvalid, Bool.true_and, ite_true]
+    exact multiDDHRandomGame_batchToMultiDDH_valid_eq (users n) (challenges n) d α A n out hvalid
   · have hfalse : F.batchQueriesValid (users n) (challenges n) d out.queries = false :=
       Bool.eq_false_iff.mpr hvalid
-    simp [hlen_u, hfalse]
+    simp [encodeMultiDDHBlocks, hfalse]
 
 private theorem advantage_multiUserBatchGame_le_multiDDH (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ)
@@ -752,29 +666,13 @@ private theorem advantage_multiUserBatchGame_le_multiDDH (setup : ℕ → PMF F.
         (F.multiDDHRealGame setup users challenges (F.batchToMultiDDH users challenges A true) n)
         (F.multiDDHRandomGame setup users challenges
           (F.batchToMultiDDH users challenges A true) n) := by
-  have h0 :
-      Game.advantage
-          (F.multiUserBatchGame setup users challenges A false n)
-          (F.multiDDHRandomGame setup users challenges
-            (F.batchToMultiDDH users challenges A false) n) ≤
-        Game.advantage
-          (F.multiDDHRealGame setup users challenges (F.batchToMultiDDH users challenges A false) n)
-          (F.multiDDHRandomGame setup users challenges
-            (F.batchToMultiDDH users challenges A false) n) := by
-    rw [F.multiDDHRealGame_batchToMultiDDH]
-  have h1 :
-      Game.advantage
-          (F.multiUserBatchGame setup users challenges A true n)
-          (F.multiDDHRandomGame setup users challenges
-            (F.batchToMultiDDH users challenges A false) n) ≤
-        Game.advantage
-          (F.multiDDHRealGame setup users challenges (F.batchToMultiDDH users challenges A true) n)
-          (F.multiDDHRandomGame setup users challenges
-            (F.batchToMultiDDH users challenges A true) n) := by
-    rw [F.multiDDHRealGame_batchToMultiDDH, F.multiDDHRandomGame_batchToMultiDDH_false_eq_true]
-  game_trans
-      [F.multiDDHRandomGame setup users challenges (F.batchToMultiDDH users challenges A false) n]
-    using [h0, h1]
+  rw [← F.multiDDHRealGame_batchToMultiDDH, ← F.multiDDHRealGame_batchToMultiDDH]
+  game_trans [F.multiDDHRandomGame setup users challenges
+      (F.batchToMultiDDH users challenges A false) n]
+    using [le_rfl, le_of_eq (congrArg
+      (Game.advantage (F.multiDDHRealGame setup users challenges
+        (F.batchToMultiDDH users challenges A true) n))
+      (F.multiDDHRandomGame_batchToMultiDDH_false_eq_true setup users challenges A n))]
 
 /-- Unconditional tight concrete reduction from ideal-sampling `multiUserBatchGame` to
 single-instance `DDH`, with zero `users n * challenges n` hybrid loss. -/
@@ -804,24 +702,6 @@ private theorem advantage_multiUserBatchGame_le_ddh (setup : ℕ → PMF F.Desc)
   calc _ ≤ _ := add_le_add h0 h1
     _ = _ := by ring
 
-private theorem advantage_single_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : ℕ)
-    (u : F.Carrier (d n)) (msg : List Bool) (hm : F.isElem (d n, msg) = true)
-    (k : List Bool → Game) :
-    Game.advantage
-      ((ProbComp.eval (F.elGamalEncryptProb (fun _ m => m) d n
-        (encProd F.encDesc encBits (d n, F.encode (d n) u)) msg)).bind k)
-      ((PMF.uniformOfFintype (ZMod (F.order (d n)))).bind fun b =>
-        k (encProd encBits encBits
-          (F.encode (d n) (b • F.generator (d n)), F.add (d n, F.encode (d n) (b • u), msg)))) ≤
-      (1 : ℝ≥0) / 2 ^ n := by
-  obtain ⟨mx, _, hmx⟩ := F.exists_decode_eq_some_of_isElem hm
-  rw [← hmx, F.eval_elGamalEncryptProb_encode d n u mx]
-  simp only [elGamalExplicitCoinPKEWith, Protocols.ExplicitCoinPKE.encrypt,
-    pmf_norm, Function.comp_def, ← F.add_encode]
-  exact F.advantage_bind_sampleExp_le n (d n) fun b =>
-    k (encProd encBits encBits (F.encode (d n) (b • F.generator (d n)),
-      F.add (d n, F.encode (d n) (b • u), F.encode (d n) mx)))
-
 private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : ℕ)
     (pks : List (F.Carrier (d n))) (bit : Bool) (queries : List MultiUserChallengeQuery)
     (hval : queries.all
@@ -833,12 +713,7 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
           (encProd F.encDesc encBits (d n, F.encode (d n) (pks.getD qry.userIdx 0)))
           (if bit then qry.rightMsg else qry.leftMsg))).bind k)
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) queries.length).bind fun β =>
-        k (queries.zipIdx.map fun (qry, j) =>
-          let u := pks.getD qry.userIdx 0
-          let b := (List.ofFn β).getD j 0
-          let msg := if bit then qry.rightMsg else qry.leftMsg
-          encProd encBits encBits
-            (F.encode (d n) (b • F.generator (d n)), F.add (d n, F.encode (d n) (b • u), msg)))) ≤
+        k (F.batchChallengeCts bit (d n) pks queries (List.ofFn β))) ≤
       (queries.length : ℝ≥0) / 2 ^ n := by
   let q0 : MultiUserChallengeQuery := ⟨0, [], []⟩
   let encQry : MultiUserChallengeQuery → ProbComp (List Bool) := fun qry =>
@@ -850,80 +725,47 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
     encProd encBits encBits (F.encode (d n) (b • F.generator (d n)),
       F.add (d n, F.encode (d n) (b • pks.getD qry.userIdx 0),
         if bit then qry.rightMsg else qry.leftMsg))
-  have hrange : queries = (List.range queries.length).map fun j => queries.getD j q0 :=
-    List.ext_getElem (by simp) fun i hi _ => by simp [List.getD_eq_getElem?_getD, hi]
   have hone (j : Fin queries.length) :
       CloseTo (ProbComp.eval (encQry (queries.getD j.val q0)))
-        ((PMF.uniformOfFintype (ZMod (F.order (d n)))).map (idealCt j))
-        (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    have hmem := List.all_eq_true.mp hval queries[j.val] (List.getElem_mem j.isLt)
-    simp only [Bool.and_eq_true] at hmem
+        ((PMF.uniformOfFintype (ZMod (F.order (d n)))).map (idealCt j)) (1 / 2 ^ n : ℝ≥0∞) := by
     have hm : F.isElem (d n, if bit then queries[j.val].rightMsg else queries[j.val].leftMsg) =
-        true := by cases bit <;> simp [hmem]
-    refine Game.closeTo_iff_forall_advantage_bind_le.2 fun test => ?_
-    rw [PMF.bind_map]
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem j.isLt, Option.getD_some]
-    exact advantage_single_elGamalEncryptProb_le d n (pks.getD queries[j.val].userIdx 0) _ hm test
+        true := by
+      have hmem := List.all_eq_true.mp hval queries[j.val] (List.getElem_mem j.isLt)
+      cases bit <;> simp_all
+    obtain ⟨mx, _, hmx⟩ := F.exists_decode_eq_some_of_isElem hm
+    have hct : ProbComp.eval (encQry (queries.getD j.val q0)) = ProbComp.eval
+        ((idealCt j) <$> ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) := by
+      simp only [encQry, idealCt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem j.isLt,
+        Option.getD_some, ← hmx, F.eval_elGamalEncryptProb_encode, elGamalExplicitCoinPKEWith,
+        Protocols.ExplicitCoinPKE.encrypt, F.add_encode, pmf_norm, PMF.map_comp,
+        Function.comp_def]
+      rfl
+    exact hct ▸ (F.closeTo_map_uniform_sampleExp n (d n) (idealCt j)).symm
+  have heval : (List.range queries.length).mapM (fun j => encQry (queries.getD j q0)) =
+      queries.mapM encQry := by
+    conv_rhs =>
+      rw [show queries = (List.range queries.length).map (fun j => queries.getD j q0) from
+        List.ext_getElem (by simp) fun i hi _ => by simp [List.getD_eq_getElem?_getD, hi],
+        List.mapM_map]
+    simp only [Function.comp_def]
   have hclose : CloseTo (ProbComp.eval (queries.mapM encQry))
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) queries.length).map fun β =>
-        List.ofFn fun j => idealCt j (β j))
+        F.batchChallengeCts bit (d n) pks queries (List.ofFn β))
       (((queries.length : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     have hpi := (CloseTo.piFin hone).map List.ofFn
-    have heval : (List.range queries.length).mapM (fun j => encQry (queries.getD j q0)) =
-        queries.mapM encQry := by
-      conv_rhs => rw [hrange, List.mapM_map]
-      rfl
     rw [← ProbComp.eval_mapM_range queries.length (fun j => encQry (queries.getD j q0)),
-      heval] at hpi
-    rw [PMF.piFin_map, PMF.map_comp, PMF.piFin_const] at hpi
-    exact hpi.mono (le_of_eq (by rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div]))
-  have heq_list (β : Fin queries.length → ZMod (F.order (d n))) :
-      (List.ofFn fun j => idealCt j (β j)) =
-        queries.zipIdx.map fun (qry, j) =>
-          let u := pks.getD qry.userIdx 0
-          let b := (List.ofFn β).getD j 0
-          let msg := if bit then qry.rightMsg else qry.leftMsg
-          encProd encBits encBits
-            (F.encode (d n) (b • F.generator (d n)), F.add (d n, F.encode (d n) (b • u), msg)) :=
-    List.ext_getElem (by simp) fun i hi _ => by
-      simp only [List.length_ofFn] at hi
-      simp [idealCt, hi, List.getD_eq_getElem?_getD]
-  have hadv := Game.advantage_bind_le_of_closeTo hclose k
-  rw [PMF.bind_map] at hadv
-  simpa only [encQry, Function.comp_def, heq_list] using hadv
-
-private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
-    (users challenges : ℕ → ℕ)
-    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
-    let k_α : List (ZMod (F.order (d n))) → Game := fun α =>
-      let pks := α.map fun a => a • F.generator (d n)
-      (ProbComp.eval (A.choose n (d n) pks)).bind fun out =>
-        if F.batchQueriesValid (users n) (challenges n) (d n) out.queries then
-          (ProbComp.eval (out.queries.mapM fun qry =>
-            F.elGamalEncryptProb (fun _ m => m) d n
-              (encProd F.encDesc encBits (d n, F.encode (d n) (pks.getD qry.userIdx 0)))
-              (if bit then qry.rightMsg else qry.leftMsg))).bind fun cts =>
-            ProbComp.eval (A.guess n out.advState cts)
-        else PMF.pure false
-    Game.advantage (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
-        k_α (List.ofFn α)) ≤
-      (users n : ℝ≥0) * (1 / 2 ^ n) := by
-  intro k_α
-  have hlhs : ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n) =
-      (ProbComp.eval (OracleComp.replicate (users n) (F.sampleExp n (d n)))).bind
-        (k_α ∘ List.map Nat.cast) := by
-    simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, Function.comp_def]
-    congr 1; funext α
-    have hdo : (do let a ← α; pure (↑a : ZMod (F.order (d n)))) = α.map Nat.cast := by
-      simp [List.map_eq_flatMap]
-    rw [hdo]
-    simp [List.map_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_bind,
-      ProbComp.eval_pure]
-  rw [hlhs, ProbComp.eval_replicate_iid, PMF.bind_map]
-  simp only [Function.comp_def, List.map_ofFn]
-  exact (F.advantage_bind_iid_sampleExp_le n (d n) (users n)
-    (fun α => k_α (List.ofFn α))).trans_eq (div_eq_mul_one_div _ _)
+      heval, PMF.piFin_map, PMF.map_comp, PMF.piFin_const] at hpi
+    have heq_list (β : Fin queries.length → ZMod (F.order (d n))) :
+        (List.ofFn fun j => idealCt j (β j)) =
+          F.batchChallengeCts bit (d n) pks queries (List.ofFn β) :=
+      List.ext_getElem (by simp [batchChallengeCts]) fun i hi _ => by
+        simp only [List.length_ofFn] at hi
+        simp [batchChallengeCts, idealCt, hi, List.getD_eq_getElem?_getD]
+    simpa only [Function.comp_def, heq_list] using hpi.mono (le_of_eq (by
+      rw [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
+        ENNReal.coe_ofNat, mul_one_div]))
+  simpa only [encQry, PMF.bind_map, Function.comp_def] using
+    Game.advantage_bind_le_of_closeTo hclose k
 
 private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
@@ -942,7 +784,19 @@ private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ 
             (if bit then qry.rightMsg else qry.leftMsg))).bind fun cts =>
           ProbComp.eval (A.guess n out.advState cts)
       else PMF.pure false
-  have hrep := advantage_multiUserBatchProbGame_rep_le d users challenges A bit n
+  have hrep : Game.advantage (ProbComp.eval (F.multiUserBatchProbGame d users challenges A bit n))
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
+        k_α (List.ofFn α)) ≤ (users n : ℝ≥0) / 2 ^ n := by
+    refine le_of_eq_of_le (congrArg (Game.advantage · _) ?_)
+      (F.advantage_bind_iid_sampleExp_le n (d n) (users n) fun α => k_α (List.ofFn α))
+    simp only [multiUserBatchProbGame, k_α, ProbComp.eval_bind, ProbComp.eval_replicate_iid,
+      PMF.bind_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_pure]
+    congr 1; funext x
+    have hdo : (do let a ← List.ofFn x; pure (↑a : ZMod (F.order (d n)))) =
+        List.ofFn fun i => (x i : ZMod (F.order (d n))) := by
+      simpa [List.map_eq_flatMap] using (show List.map (Nat.cast : ℕ → ZMod (F.order (d n)))
+        (List.ofFn x) = List.ofFn fun i => (x i : ZMod (F.order (d n))) from List.map_ofFn)
+    rw [hdo]
   have hq : Game.advantage
       ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) (users n)).bind fun α =>
         k_α (List.ofFn α))
@@ -956,11 +810,10 @@ private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ 
     by_cases hval : F.batchQueriesValid (users n) (challenges n) (d n) out.queries = true
     · have hval' := Bool.and_eq_true_iff.mp hval
       have helem : out.queries.all (fun qry =>
-          F.isElem (d n, qry.leftMsg) && F.isElem (d n, qry.rightMsg)) = true :=
-        List.all_eq_true.mpr fun q hq_mem => by
-          have hq := List.all_eq_true.mp hval'.2 q hq_mem
-          simp only [Bool.and_eq_true] at hq ⊢
-          exact ⟨hq.1.2, hq.2⟩
+          F.isElem (d n, qry.leftMsg) && F.isElem (d n, qry.rightMsg)) = true := by
+        simpa [Bool.and_eq_true] using fun q hq =>
+          let h := Bool.and_eq_true_iff.mp (List.all_eq_true.mp hval'.2 q hq)
+          ⟨(Bool.and_eq_true_iff.mp h.1).2, h.2⟩
       simp only [hval, ite_true]
       exact (advantage_mapM_elGamalEncryptProb_le d n _ bit out.queries helem _).trans
         (div_le_div_of_nonneg_right (Nat.cast_le.mpr (decide_eq_true_eq.mp hval'.1))
