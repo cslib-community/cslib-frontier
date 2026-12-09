@@ -10386,6 +10386,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Accounti
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize
 public import CslibFrontier.Computability.Circuit.SimulationDepth
 public import CslibFrontier.Foundations.Combinatorics.Partition.AndrewsInequalities
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValidProg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryField
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.EndpointCheckpoints
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps
