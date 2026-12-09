@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -925,94 +925,70 @@ private theorem draftToMV_runWith_bad_le {d sdLen comLen rowLen : ℕ}
   have hmv_bound := voleithMultiVerifyROM_sound_bound expand decWit chalToIdx
     (romDraftConservationRel com tag S bound) checkRel hSound mvProg hmv_m hmv_leaf hmv_fs
   let repState :
-      ROMDraftServerState Nullifier Context Commitment PolicyState ×
-        (VOLEITHTraceState d sdLen comLen rowLen
-          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal × Bool) →
+      ROMDraftServerState Nullifier Context Commitment PolicyState →
+      VOLEITHTraceState d sdLen comLen rowLen
+          (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal × Bool →
       (VOLEITHTraceState d sdLen comLen rowLen
         (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
         ROMDraftServerState Nullifier Context Commitment PolicyState) × Bool :=
-    fun (srv, (roSt, b)) => ((roSt, srv), b)
-  have hrun_mv :
-      ((ProbOracleComp.runWith
-          (voleithMultiVerifyHandler expand decWit chalToIdx
-            (romDraftConservationRel com tag S bound) checkRel)
-          mvProg (([], []), false)).map fun x => x.2.2) =
-        ((ProbOracleComp.runWith
-            (fun q state =>
-              PMF.map (fun ⟨⟨a, srv'⟩, mvSt'⟩ => (a, srv', mvSt'))
-                (ProbOracleComp.runWith
-                  (voleithMultiVerifyHandler expand decWit chalToIdx
-                    (romDraftConservationRel com tag S bound) checkRel)
-                  ((draftToMVInner tag S policy bound keys q).run state.1) state.2))
-            prog (srv₀, (([], []), false))).map
-            fun (ctx, state) => state.2.2) := by
-    dsimp only [mvProg]
-    rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret]
-    simp only [PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-  have hmap_rom :
-      (ProbOracleComp.runWith
-          (fun q state =>
-            PMF.map (fun ⟨⟨a, srv'⟩, mvSt'⟩ => (a, srv', mvSt'))
-              (ProbOracleComp.runWith
-                (voleithMultiVerifyHandler expand decWit chalToIdx
-                  (romDraftConservationRel com tag S bound) checkRel)
-                ((draftToMVInner tag S policy bound keys q).run state.1) state.2))
-          prog (srv₀, (([], []), false))).map (Prod.map id repState) =
-        ProbOracleComp.runWith
-          (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
-            checkRel bound keys false))
-          prog ((([], []), srv₀), false) := by
-    refine ProbOracleComp.runWith_map_state _ _ repState (fun q ⟨srv, roSt, b⟩ => ?_)
-      prog (srv₀, (([], []), false))
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
-      simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
-        OracleComp.withBadFlag]
-    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
-      cases amt? <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map]
-    · rcases srv.pending[req.ticket]? with _ | agreed
-      · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map,
-          id_eq]
-      dsimp only
-      split_ifs
+    fun srv (roSt, b) => ((roSt, srv), b)
+  have hmap_rom := ProbOracleComp.runWith_run_interpret_map_state
+    (draftToMVInner tag S policy bound keys)
+    (voleithMultiVerifyHandler expand decWit chalToIdx
+      (romDraftConservationRel com tag S bound) checkRel)
+    (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
+      checkRel bound keys false))
+    repState (fun q srv ⟨roSt, b⟩ => by
+      rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+        simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
+          OracleComp.withBadFlag]
       · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-          PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-        · simp [ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-            Prod.map]
-      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
-          PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
-          Bool.or_false]
-    · split_ifs
-      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-          PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-        cases ok
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-        simp only [ite_true, Bool.false_and, Bool.not_false, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.map,
-          Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
-        cases refund?
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, id_eq]
+          ProbOracleComp.runWith_sample, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+          PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
+        cases amt? <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map]
+      · rcases srv.pending[req.ticket]? with _ | agreed
+        · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map,
+            id_eq]
         dsimp only
-        split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
-          PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
-          Bool.or_false]
-    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, voleithMultiVerifyHandler,
-        PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
-        PMF.pure_bind, Prod.map, id_eq, Bool.or_false]
+        split_ifs
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+            PMF.pure_bind]
+          refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
+          cases ok
+          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
+          · simp [ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
+              Prod.map]
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
+            PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
+            Bool.or_false]
+      · split_ifs
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+            PMF.pure_bind]
+          refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
+          cases ok
+          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
+          simp only [ite_true, Bool.false_and, Bool.not_false, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.map,
+            Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+          refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+          cases refund?
+          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, id_eq]
+          dsimp only
+          split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
+        · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
+            PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
+            Bool.or_false]
+      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, voleithMultiVerifyHandler,
+          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+          PMF.pure_bind, Prod.map, id_eq, Bool.or_false])
+    prog srv₀ (([], []), false)
   have hbad_eq :
       ((ProbOracleComp.runWith
           (voleithMultiVerifyHandler expand decWit chalToIdx
@@ -1022,7 +998,8 @@ private theorem draftToMV_runWith_bad_le {d sdLen comLen rowLen : ℕ}
           (OracleComp.withBadFlag (romDraftStepAux expand decWit chalToIdx com tag S policy
             checkRel bound keys false))
           prog ((([], []), srv₀), false)).map fun x => x.2.2) := by
-    rw [hrun_mv, ← hmap_rom, PMF.map_comp]
+    dsimp only [mvProg]
+    rw [ProbOracleComp.runWith_map, ← hmap_rom, PMF.map_comp, PMF.map_comp]
     rfl
   rw [show {x : Context × ((VOLEITHTraceState d sdLen comLen rowLen
       (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
