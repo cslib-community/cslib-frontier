@@ -91,9 +91,8 @@ theorem card_sparseOrbitHittingSet_le (s d : ℕ) :
 
 private theorem natDegree_sparseOrbitCurve_le (B : ℕ) (β : F) (i : Fin n) :
     (sparseOrbitCurve F n B β i).natDegree ≤ 2 * B := by
-  rw [sparseOrbitCurve]
   have := natDegree_logCurve_le (F := F) B i
-  nat_degree
+  nat_degree [sparseOrbitCurve]
 
 /-- **Lemma 1.6 of the source**, the choice of the parameter. For an invertible matrix `A`, one
 of the values `β = 0, …, n ^ 2` makes all coordinates of `A (β, β ^ 2, …, β ^ n) + b` nonzero. -/
@@ -120,8 +119,7 @@ private theorem exists_forall_sum_mul_pow_add_ne_zero {A : Matrix (Fin n) (Fin n
       not_forall_not.1 fun h => hall ⟨k, hk, h⟩
     rw [Polynomial.eval_prod]
     exact prod_eq_zero (mem_univ i) (by rw [heval, hi])
-  · rw [card_image_of_injective _ Nat.cast_injective, card_range, sq]
-    nat_degree
+  · nat_degree [card_image_of_injective _ Nat.cast_injective, card_range, sq]
 
 /-- For a nonzero polynomial `p` with at most `s` monomials, an invertible matrix `A` and a
 parameter `β` at which all coordinates of `A (β, β ^ 2, …, β ^ n) + b` are nonzero, the

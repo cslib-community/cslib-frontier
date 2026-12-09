@@ -20,7 +20,9 @@ register_result "ffnr-q-paddable-degrees" where
   theorems := [
     Cslib.Complexity.PropositionQ.polyTimeLengthIncreasingOneOneReducible
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12829 (issuecomment-7535847173) against the \
+    6 Nov 1995 preliminary version."
   scope := "Theorem 11 of the 6 Nov 1995 version of the paper (every one-one paddable degree is a \
     one-one length-increasing degree), in the form used by its proof: a one-one reduction from a \
     paddable language becomes length increasing. Q is relative to an oracle in P, which includes \

@@ -154,8 +154,7 @@ private noncomputable def rightPoly {w : ℕ} (i j : Fin w) : K[X][X] :=
 
 private theorem rightPoly_natDegree_le {w : ℕ} (i j : Fin w) :
     (rightPoly (K := K) i j).natDegree ≤ w - 1 := by
-  rw [rightPoly]
-  nat_degree
+  nat_degree [rightPoly]
 
 private theorem rightPoly_eval {w : ℕ} (i j j' : Fin w) :
     (rightPoly (K := K) i j).eval (C (nodes K i) + Polynomial.X * C (nodes K j')) =

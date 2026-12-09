@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LocallyDecodable.Basic
 import CslibFrontier.Languages.Probabilistic.SampleEach
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp

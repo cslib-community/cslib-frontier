@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.SocialChoice.Condorcet
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 
 /-!
 # May's theorem characterizing majority rule
@@ -156,58 +157,6 @@ private theorem not_or_le_of_single_improve [Fintype V] {a b : A} (hab : a ≠ b
       have h2 := card_filter_le_of_off hoff₁ hnp₁
       omega
 
-/-- Given two pairs of disjoint voter sets `(s₁, t₁)` and `(s₂, t₂)` with swapped cardinalities
-(`|s₁| = |t₂|` and `|t₁| = |s₂|`), there is a permutation of `V` sending `s₂` onto `t₁` and `t₂`
-onto `s₁`. -/
-private theorem exists_perm_swap_disjoint [Finite V] {s₁ t₁ s₂ t₂ : Finset V}
-    (hd₁ : Disjoint s₁ t₁) (hd₂ : Disjoint s₂ t₂)
-    (hc₁ : s₁.card = t₂.card) (hc₂ : t₁.card = s₂.card) :
-    ∃ σ : Equiv.Perm V, (∀ i, i ∈ s₂ ↔ σ i ∈ t₁) ∧ (∀ i, i ∈ t₂ ↔ σ i ∈ s₁) := by
-  classical
-  have := Fintype.ofFinite V
-  let part {s t : Finset V} (hd : Disjoint s t) :
-      V ≃ (s ⊕ t) ⊕ ↥(Finset.univ \ (s ∪ t)) :=
-    { toFun i :=
-        if hs : i ∈ s then .inl (.inl ⟨i, hs⟩)
-        else if ht : i ∈ t then .inl (.inr ⟨i, ht⟩)
-        else .inr ⟨i, Finset.mem_sdiff.2 ⟨Finset.mem_univ _,
-          fun h => (Finset.mem_union.1 h).elim hs ht⟩⟩
-      invFun
-        | .inl (.inl x) => x.val
-        | .inl (.inr x) => x.val
-        | .inr x => x.val
-      left_inv i := by dsimp only; split_ifs <;> rfl
-      right_inv
-        | .inl (.inl ⟨i, hi⟩) => by simp [hi]
-        | .inl (.inr ⟨i, hi⟩) => by simp [Finset.disjoint_right.1 hd hi, hi]
-        | .inr ⟨i, hi⟩ => by
-          obtain ⟨-, hni⟩ := Finset.mem_sdiff.1 hi
-          simp [show i ∉ s from fun h => hni (Finset.mem_union_left _ h),
-            show i ∉ t from fun h => hni (Finset.mem_union_right _ h)] }
-  have hc₃ : (Finset.univ \ (s₂ ∪ t₂)).card = (Finset.univ \ (t₁ ∪ s₁)).card := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _),
-      Finset.card_sdiff_of_subset (Finset.subset_univ _),
-      Finset.card_union_of_disjoint hd₁.symm, Finset.card_union_of_disjoint hd₂, hc₁, hc₂]
-  let e₂ : s₂ ≃ t₁ := Fintype.equivOfCardEq (by simp [hc₂])
-  let e₁ : t₂ ≃ s₁ := Fintype.equivOfCardEq (by simp [hc₁])
-  let e₃ : ↥(Finset.univ \ (s₂ ∪ t₂)) ≃ ↥(Finset.univ \ (t₁ ∪ s₁)) :=
-    Fintype.equivOfCardEq (by rw [Fintype.card_coe, Fintype.card_coe, hc₃])
-  let σ : Equiv.Perm V :=
-    (part hd₂).trans (((e₂.sumCongr e₁).sumCongr e₃).trans (part hd₁.symm).symm)
-  have hmem (i : V) : (i ∈ s₂ ↔ σ i ∈ t₁) ∧ (i ∈ t₂ ↔ σ i ∈ s₁) := by
-    dsimp only [σ, part, Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
-    split_ifs with hs ht
-    · exact ⟨iff_of_true hs (e₂ ⟨i, hs⟩).property,
-        iff_of_false (Finset.disjoint_left.1 hd₂ hs)
-          (Finset.disjoint_right.1 hd₁ (e₂ ⟨i, hs⟩).property)⟩
-    · exact ⟨iff_of_false hs (Finset.disjoint_left.1 hd₁ (e₁ ⟨i, ht⟩).property),
-        iff_of_true ht (e₁ ⟨i, ht⟩).property⟩
-    · have hnot := (Finset.mem_sdiff.1 (e₃ ⟨i, Finset.mem_sdiff.2
-          ⟨Finset.mem_univ _, fun h => (Finset.mem_union.1 h).elim hs ht⟩⟩).property).2
-      exact ⟨iff_of_false hs fun h => hnot (Finset.mem_union_left _ h),
-        iff_of_false ht fun h => hnot (Finset.mem_union_right _ h)⟩
-  exact ⟨σ, fun i => (hmem i).1, fun i => (hmem i).2⟩
-
 open Classical in
 /-- Ballot-agnostic core of May's theorem on a distinct pair `(a, b)` covering `A`. -/
 private theorem may_atLeast_iff_card_le [Fintype V] {B : Type*}
@@ -259,11 +208,15 @@ private theorem may_atLeast_iff_card_le [Fintype V] {B : Type*}
         (Finset.univ.filter fun i => pref (Q i) b a) :=
       Finset.disjoint_left.2 fun i hi₁ hi₂ =>
         hasymm (Q i) (Finset.mem_filter.1 hi₁).2 (Finset.mem_filter.1 hi₂).2
-    obtain ⟨σ, hσ₁, hσ₂⟩ := exists_perm_swap_disjoint (hd Q₁) (hd Q₂) hc₁ hc₂
+    obtain ⟨σ, hσ₁, hσ₂⟩ := Equiv.Perm.exists_map_disjoint_eq hc₂.symm hc₁.symm (hd Q₂) (hd Q₁).symm
+    have hm₁ (i : V) : σ i ∈ Finset.univ.filter (fun j => pref (Q₁ j) b a) ↔
+        i ∈ Finset.univ.filter (fun j => pref (Q₂ j) a b) := hσ₁ ▸ Finset.mem_map' σ.toEmbedding
+    have hm₂ (i : V) : σ i ∈ Finset.univ.filter (fun j => pref (Q₁ j) a b) ↔
+        i ∈ Finset.univ.filter (fun j => pref (Q₂ j) b a) := hσ₂ ▸ Finset.mem_map' σ.toEmbedding
     have hrel : (fun i => relab (Equiv.swap a b) (Q₁ (σ i))) = Q₂ := funext fun i =>
       (hswap _).trans <| hext _ _
-        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using (hσ₁ i).symm)
-        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using (hσ₂ i).symm)
+        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using hm₁ i)
+        (by simpa only [Finset.mem_filter, Finset.mem_univ, true_and, hrev] using hm₂ i)
     have hFQ : F Q₂ = (F Q₁).relabel (Equiv.swap a b) :=
       (congrArg F hrel.symm).trans ((hneut (Equiv.swap a b) (Q₁ ∘ σ)).trans (by rw [hanon σ Q₁]))
     simp only [hFQ, WeakRanking.relabel_atLeast, Equiv.symm_swap, Equiv.swap_apply_left,
