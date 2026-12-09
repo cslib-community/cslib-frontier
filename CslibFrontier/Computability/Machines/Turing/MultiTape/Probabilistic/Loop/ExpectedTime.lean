@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.ExpectedTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
 
 /-!
