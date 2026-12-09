@@ -13610,6 +13610,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Complex
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Decodable
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceContext
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+public import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.Basis
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Basic
