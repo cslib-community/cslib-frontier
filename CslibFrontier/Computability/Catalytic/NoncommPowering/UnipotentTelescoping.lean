@@ -1303,6 +1303,24 @@ private lemma algHom_modAugEq_of_gen {q : ℕ} {Φ₁ Φ₂ : FreeAlg K m →ₐ
     ← mul_sub, ← Algebra.smul_def]
   exact inAugPow_smul _ (hword w)
 
+private lemma exists_ofFn_unipotentCalls {n : ℕ} {Us : List (FreeAut K m)} (hlen : Us.length = n)
+    (hUs : ∀ U ∈ Us, ∃ (G : FreeAut K m) (φ : Fin (m + 1) → K),
+      IsUnipotentAut G ∧ U = FreeAut.conj G (sigmaAut φ)) :
+    ∃ (G : Fin n → FreeAut K m) (φ : Fin n → (Fin (m + 1) → K)),
+      (∀ r, IsUnipotentAut (G r)) ∧
+      List.ofFn (fun r => FreeAut.conj (G r) (sigmaAut (φ r))) = Us := by
+  let idxEquiv : Fin n ≃ Fin Us.length := finCongr hlen.symm
+  have hchoose : ∀ r : Fin n, ∃ (Gr : FreeAut K m) (φr : Fin (m + 1) → K),
+      IsUnipotentAut Gr ∧ Us.get (idxEquiv r) = FreeAut.conj Gr (sigmaAut φr) :=
+    fun r => hUs _ (List.get_mem Us (idxEquiv r))
+  choose G φ hG hUeq using hchoose
+  refine ⟨G, φ, hG, ?_⟩
+  apply List.ext_getElem
+  · simp [hlen]
+  · intro i _ hi2
+    rw [List.getElem_ofFn]
+    simpa [idxEquiv] using (hUeq ⟨i, by simpa [hlen] using hi2⟩).symm
+
 /-- **`Lemma 2.1` (Division-Free Constant Elimination & Unipotent Call Factorization):**
     For any `C`-call clean register program `P` computing `X^k` (`k ≥ 1`) over any `CommRing K`,
     `P` factors identically in `FreeAut K m` as `U_0 ∘ ⋯ ∘ U_{C-1} = Σ_out`
@@ -1340,21 +1358,8 @@ theorem lemma_2_1_unipotent_call_factorization {P : RegProg K m} {k : ℕ} (hk :
     rw [killXHom_eq_self_of_isPureTau (hSend.1 j), killXHom_genTau] at hj
     exact hj
   rw [hSend_id, FreeAut.comp_id] at heq
-  let idxEquiv : Fin P.numCalls ≃ Fin Us.length := finCongr hlen.symm
-  have hchoose : ∀ r : Fin P.numCalls, ∃ (Gr : FreeAut K m) (φr : Fin (m + 1) → K),
-      IsUnipotentAut Gr ∧ Us.get (idxEquiv r) = FreeAut.conj Gr (sigmaAut φr) :=
-    fun r => hUs _ (List.get_mem Us (idxEquiv r))
-  choose G φ hG hUeq using hchoose
-  refine ⟨G, φ, hG, ?_⟩
-  have hlist : List.ofFn (fun r => FreeAut.conj (G r) (sigmaAut (φ r))) = Us := by
-    apply List.ext_getElem
-    · simp [hlen]
-    · intro i hi1 hi2
-      rw [List.getElem_ofFn]
-      have := hUeq ⟨i, by simpa [hlen] using hi2⟩
-      simpa [idxEquiv] using this.symm
-  rw [hlist]
-  exact heq.symm
+  obtain ⟨G, φ, hG, hlist⟩ := exists_ofFn_unipotentCalls hlen hUs
+  exact ⟨G, φ, hG, hlist.symm ▸ heq.symm⟩
 
 private lemma listProd_unipotentCalls_inAugPow_one {L : List (FreeAut K m)}
     (hL : ∀ U ∈ L, ∃ (G : FreeAut K m) (φ : Fin (m + 1) → K),
@@ -1437,20 +1442,8 @@ theorem lemma_2_1_modAug_factorization {P : RegProg K m} {k : ℕ} (hk : 1 ≤ k
       (modAugEq_algHom (by simpa [(progAut P).hom_X] using inAugPow_genX) hprog_aug1
         (hSendInv_mod j))
       (hMod j)
-  let idxEquiv : Fin P.numCalls ≃ Fin Us.length := finCongr hlen.symm
-  have hchoose : ∀ r : Fin P.numCalls, ∃ (Gr : FreeAut K m) (φr : Fin (m + 1) → K),
-      IsUnipotentAut Gr ∧ Us.get (idxEquiv r) = FreeAut.conj Gr (sigmaAut φr) :=
-    fun r => hUs _ (List.get_mem Us (idxEquiv r))
-  choose G φ hG hUeq using hchoose
-  refine ⟨G, φ, hG, ?_⟩
-  have hlist : List.ofFn (fun r => FreeAut.conj (G r) (sigmaAut (φ r))) = Us := by
-    apply List.ext_getElem
-    · simp [hlen]
-    · intro i hi1 hi2
-      rw [List.getElem_ofFn]
-      have := hUeq ⟨i, by simpa [hlen] using hi2⟩
-      simpa [idxEquiv] using this.symm
-  rwa [hlist]
+  obtain ⟨G, φ, hG, hlist⟩ := exists_ofFn_unipotentCalls hlen hUs
+  exact ⟨G, φ, hG, by rwa [hlist]⟩
 
 end AutomorphismsAndFactorization
 

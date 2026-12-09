@@ -92,47 +92,47 @@ theorem thm_1_1_1_base_case_k1 :
       refine ⟨?_, fun j => Fin.elim0 j⟩
       simp [P₁, evalProgInAlg, evalInstrInAlg, Algebra.smul_def]
 
-private lemma ctensor_ell0_left_annihilates_pureTau {Ψ : FreeAlg K m →ₗ[K] K} (hΨ : InLPlus Ψ)
-    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
-    ctensor (ell 0) Ψ h = 0 := by
+private lemma linearMap_pureTau_aug1_eq_zero {L : FreeAlg K m →ₗ[K] K}
+    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h)
+    (hw : ∀ w : Word m, (none : Sym m) ∉ FreeMonoid.toList w → 1 ≤ wordLen w →
+      L (MonoidAlgebra.of K (Word m) w) = 0) : L h = 0 := by
   classical
   rw [← MonoidAlgebra.sum_coeff_single h, map_finsuppSum, Finsupp.sum]
-  refine Finset.sum_eq_zero fun w hw => ?_
-  have hcw : h.coeff w ≠ 0 := Finsupp.mem_support_iff.mp hw
-  have hnw : (none : Sym m) ∉ FreeMonoid.toList w := hPure w hw
+  refine Finset.sum_eq_zero fun w hwm => ?_
+  have hcw : h.coeff w ≠ 0 := Finsupp.mem_support_iff.mp hwm
   have hw1 : 1 ≤ wordLen w := by
-    by_contra hlt; exact hcw (hAug1 w (Nat.lt_of_not_le hlt))
-  rw [MonoidAlgebra.single_eq_algebraMap_mul_of, ← Algebra.smul_def, map_smul, smul_eq_mul]
-  cases w using FreeMonoid.mulCasesOn with
-  | one => simp at hw1
-  | of_mul s ws =>
-    rw [FreeMonoid.toList_of_mul, List.mem_cons, not_or] at hnw
-    cases s with
-    | none => exact (hnw.1 rfl).elim
-    | some j =>
-      rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_ell_of_mul 0 hΨ (some j)]
-      change _ * (ell 0 (genTau K j) * _) = 0
-      simp
+    by_contra hlt
+    exact hcw (hAug1 w (Nat.lt_of_not_le hlt))
+  rw [MonoidAlgebra.single_eq_algebraMap_mul_of, ← Algebra.smul_def, map_smul, smul_eq_mul,
+    hw w (hPure w hwm) hw1, mul_zero]
+
+private lemma ctensor_ell0_left_annihilates_pureTau {Ψ : FreeAlg K m →ₗ[K] K} (hΨ : InLPlus Ψ)
+    {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
+    ctensor (ell 0) Ψ h = 0 :=
+  linearMap_pureTau_aug1_eq_zero hPure hAug1 fun w hnw hw1 => by
+    cases w using FreeMonoid.mulCasesOn with
+    | one => simp at hw1
+    | of_mul s ws =>
+      rw [FreeMonoid.toList_of_mul, List.mem_cons, not_or] at hnw
+      cases s with
+      | none => exact (hnw.1 rfl).elim
+      | some j =>
+        rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_ell_of_mul 0 hΨ (some j)]
+        change ell 0 (genTau K j) * _ = 0
+        simp
 
 private lemma ctensor_ell0_right_annihilates_pureTau {Φ : FreeAlg K m →ₗ[K] K} (hΦ : InLPlus Φ)
     {h : FreeAlg K m} (hPure : IsPureTau h) (hAug1 : InAugPow 1 h) :
-    ctensor Φ (ell 0) h = 0 := by
-  classical
-  rw [← MonoidAlgebra.sum_coeff_single h, map_finsuppSum, Finsupp.sum]
-  refine Finset.sum_eq_zero fun w hw => ?_
-  have hcw : h.coeff w ≠ 0 := Finsupp.mem_support_iff.mp hw
-  have hnw : (none : Sym m) ∉ FreeMonoid.toList w := hPure w hw
-  have hw1 : 1 ≤ wordLen w := by
-    by_contra hlt; exact hcw (hAug1 w (Nat.lt_of_not_le hlt))
-  rw [MonoidAlgebra.single_eq_algebraMap_mul_of, ← Algebra.smul_def, map_smul, smul_eq_mul]
-  obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos hw1
-  rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
-  cases s with
-  | none => exact (hnw.2 (by simp)).elim
-  | some j =>
-    rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_mul_ell_of hΦ 0 _ (some j)]
-    change _ * (_ * ell 0 (genTau K j)) = 0
-    simp
+    ctensor Φ (ell 0) h = 0 :=
+  linearMap_pureTau_aug1_eq_zero hPure hAug1 fun w hnw hw1 => by
+    obtain ⟨ws, s, rfl⟩ := word_snoc_of_pos hw1
+    rw [FreeMonoid.toList_mul, List.mem_append, not_or] at hnw
+    cases s with
+    | none => exact (hnw.2 (by simp)).elim
+    | some j =>
+      rw [(MonoidAlgebra.of K (Word m)).map_mul, ctensor_mul_ell_of hΦ 0 _ (some j)]
+      change _ * ell 0 (genTau K j) = 0
+      simp
 
 private lemma tensorLeftPow_reassoc_right {θ : Fin (m + 1) → K} {Ψ : FreeAlg K m →ₗ[K] K}
     (hΨ : InLPlus Ψ) :
@@ -286,16 +286,8 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
   let r1 : Fin C := ⟨1, by omega⟩
   let ψ₁ := -φ r0
   let T₁ : FreeAut K m := (sigmaAut ψ₁).comp (G r0).symm
-  have hG0inv_uni : IsUnipotentAut (G r0).symm := isUnipotentAut_symm (hG r0)
-  have hT₁_pres : ∀ {A B : FreeAlg K m}, ModAugEq (k + 1) A B →
-      ModAugEq (k + 1) (T₁.hom A) (T₁.hom B) :=
-    firstCallInv_preserves_modAugEq (hG r0) (φ r0)
-  have hT₁_U0 : T₁.comp (U r0) = (G r0).symm := firstCallInv_comp_call (G r0) (φ r0)
-  have hpure_inv : ∀ (r : Fin C) {h : FreeAlg K m}, IsPureTau h → InAugPow 2 h →
-      IsPureTau ((G r).inv h) ∧ InAugPow 1 ((G r).inv h) := fun r =>
-    unipotent_inv_pureTau_augOne (hG r)
   obtain ⟨hh0P, hh0A, hhe, hsp⟩ := thm_34_1_unipotent_telescoping hCpos hk G hG φ hU_mod 2
-  have hTsp := hT₁_pres hsp
+  have hTsp := firstCallInv_preserves_modAugEq (hG r0) (φ r0) hsp
   rw [map_pow, T₁.hom_X, map_add, map_sum] at hTsp
   let α : ℕ → (Fin (m + 1) → K) := fun r =>
     if hr : r + 3 < C then -φ ⟨r + 3, hr⟩ else 0
@@ -308,7 +300,7 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
     dsimp [Gseq]
     split_ifs with hr4 hr3
     · exact isUnipotentAut_comp (isUnipotentAut_symm (hG _)) (hG _)
-    · exact isUnipotentAut_comp hG0inv_uni (hG _)
+    · exact isUnipotentAut_comp (isUnipotentAut_symm (hG r0)) (hG _)
     · exact ⟨isPureTauAut_id, fun j => by
         rw [FreeAut.id_hom_apply, sub_self]
         exact inAugPow_zero_elem 2⟩
@@ -367,7 +359,7 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
       ((G ⟨C - 1, Nat.sub_lt hCpos Nat.one_pos⟩).hom (genTau K 0) - genTau K 0))) = 0 := by
     set hTilde0 := (G r0).inv ((G r0).hom (genTau K 0) - genTau K 0 -
       ((G ⟨C - 1, Nat.sub_lt hCpos Nat.one_pos⟩).hom (genTau K 0) - genTau K 0))
-    obtain ⟨hhTilde0P, hhTilde0A⟩ := hpure_inv r0 hh0P hh0A
+    obtain ⟨hhTilde0P, hhTilde0A⟩ := unipotent_inv_pureTau_augOne (hG r0) hh0P hh0A
     change pullFunc Ω (sigmaAut ψ₁).hom hTilde0 = 0
     rw [hpull_Ω]
     exact (hAnn Φ_pre hΦ_pre hTilde0 hhTilde0P hhTilde0A).1
@@ -386,13 +378,14 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
     split_ifs with he2
     · rcases (show e.val = 0 ∨ e.val = 1 by omega) with he0 | he1
       · have hp1 : prefixAut U (e.val + 1) = U r0 := by
-          rw [he0]; simpa [r0] using prefixAut_succ U r0
+          rw [he0]
+          simpa [r0] using prefixAut_succ U r0
         rw [hp1]
         change Ω ((T₁.comp (U r0)).hom he_e) = 0
-        rw [hT₁_U0]
-        obtain ⟨hp, ha⟩ := hpure_inv r0 hheP hheA
+        rw [firstCallInv_comp_call (G r0) (φ r0)]
+        obtain ⟨hp, ha⟩ := unipotent_inv_pureTau_augOne (hG r0) hheP hheA
         exact (lemma_3_1_left_prefix_annihilation (φ r1)
-          (isUnipotentAut_comp hG0inv_uni (hG r1)) hΘ0 hp ha).1
+          (isUnipotentAut_comp (isUnipotentAut_symm (hG r0)) (hG r1)) hΘ0 hp ha).1
       · have hp2 : prefixAut U (e.val + 1) = (U r0).comp (U r1) := by
           rw [he1]
           have s1 := prefixAut_succ U r1
@@ -400,14 +393,15 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
           simpa [r0, r1, s0] using s1
         rw [hp2]
         let GHat2 := (G r0).symm.comp (G r1)
-        have hGHat2 : IsUnipotentAut GHat2 := isUnipotentAut_comp hG0inv_uni (hG r1)
+        have hGHat2 : IsUnipotentAut GHat2 :=
+          isUnipotentAut_comp (isUnipotentAut_symm (hG r0)) (hG r1)
         have hT_U01 : T₁.hom (((U r0).comp (U r1)).hom he_e) =
             GHat2.hom ((sigmaAut (φ r1)).hom ((G r1).inv he_e)) := by
           change ((T₁.comp (U r0)).comp (U r1)).hom he_e = _
-          rw [hT₁_U0]
+          rw [firstCallInv_comp_call (G r0) (φ r0)]
           simp only [U, GHat2, FreeAut.conj, FreeAut.comp, FreeAut.symm, AlgHom.comp_apply]
         rw [hT_U01]
-        obtain ⟨hp, ha⟩ := hpure_inv r1 hheP hheA
+        obtain ⟨hp, ha⟩ := unipotent_inv_pureTau_augOne (hG r1) hheP hheA
         exact (lemma_3_1_left_prefix_annihilation (φ r1) hGHat2 hΘ0 hp ha).2
     · let j := e.val - 2
       have hj_le : j ≤ C - 4 := by omega
@@ -418,9 +412,10 @@ private lemma no_clean_pow_modAug_ge4 [Nontrivial K] {C k : ℕ}
           (sigmaAut ψ₁).hom (rightChain α Gseq j (C - 4)
             ((G ⟨j + 3, by omega⟩).inv he_e)) := by
         change (sigmaAut ψ₁).hom (((G r0).inv.comp (suffixInvAut U (j + 3)).hom) he_e) = _
-        rw [hchain]; rfl
+        rw [hchain]
+        rfl
       rw [hT_suf]
-      obtain ⟨hp, ha⟩ := hpure_inv ⟨j + 3, by omega⟩ hheP hheA
+      obtain ⟨hp, ha⟩ := unipotent_inv_pureTau_augOne (hG ⟨j + 3, by omega⟩) hheP hheA
       change pullFunc Ω (sigmaAut ψ₁).hom
         (rightChain α Gseq j (C - 4) ((G ⟨j + 3, by omega⟩).inv he_e)) = 0
       rw [hpull_Ω]
@@ -459,14 +454,6 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
   · let r0 : Fin C := ⟨0, hCpos⟩
     let ψ₁ := -φ r0
     let T₁ : FreeAut K m := (sigmaAut ψ₁).comp (G r0).symm
-    have hG0inv_uni : IsUnipotentAut (G r0).symm := isUnipotentAut_symm (hG r0)
-    have hT₁_pres : ∀ {A B : FreeAlg K m}, ModAugEq (k + 1) A B →
-        ModAugEq (k + 1) (T₁.hom A) (T₁.hom B) :=
-      firstCallInv_preserves_modAugEq (hG r0) (φ r0)
-    have hT₁_U0 : T₁.comp (U r0) = (G r0).symm := firstCallInv_comp_call (G r0) (φ r0)
-    have hpure_inv : ∀ (r : Fin C) {h : FreeAlg K m}, IsPureTau h → InAugPow 2 h →
-        IsPureTau ((G r).inv h) ∧ InAugPow 1 ((G r).inv h) := fun r =>
-      unipotent_inv_pureTau_augOne (hG r)
     by_cases hC1 : C = 1
     · obtain ⟨hh0P, _, _, hsp⟩ := thm_34_1_unipotent_telescoping hCpos hk G hG φ hU_mod 0
       have hsub0 : C - 1 = 0 := by omega
@@ -479,7 +466,7 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
       exact one_ne_zero hc
     · by_cases hC2 : C = 2
       · obtain ⟨hh0P, hh0A, hhe, hsp⟩ := thm_34_1_unipotent_telescoping hCpos hk G hG φ hU_mod 1
-        have hTsp := hT₁_pres hsp
+        have hTsp := firstCallInv_preserves_modAugEq (hG r0) (φ r0) hsp
         rw [map_pow, T₁.hom_X, map_add] at hTsp
         let e0 : Fin (C - 1) := ⟨0, by omega⟩
         have hsum1 : (∑ e : Fin (C - 1),
@@ -510,10 +497,12 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
         have hT1 : T₁.hom ((U r0).hom ((G ⟨1, by omega⟩).hom (genTau K 0) - genTau K 0 -
             ((G r0).hom (genTau K 0) - genTau K 0))) = hTilde1 := by
           change (T₁.comp (U r0)).hom _ = hTilde1
-          rw [hT₁_U0]; rfl
+          rw [firstCallInv_comp_call (G r0) (φ r0)]
+          rfl
         rw [hT0, hT1] at hTsp
-        obtain ⟨hhTilde0P, hhTilde0A⟩ := hpure_inv r0 hh0P hh0A
-        obtain ⟨hhTilde1P, hhTilde1A⟩ := hpure_inv r0 (hhe e0).1 (hhe e0).2
+        obtain ⟨hhTilde0P, hhTilde0A⟩ := unipotent_inv_pureTau_augOne (hG r0) hh0P hh0A
+        obtain ⟨hhTilde1P, hhTilde1A⟩ :=
+          unipotent_inv_pureTau_augOne (hG r0) (hhe e0).1 (hhe e0).2
         let Ω₂ := tensorLeftPow (ell 0) (k - 1) (ell (-ψ₁))
         have hΩ₂_van : ∀ Q : FreeAlg K m, InAugPow (k + 1) Q → Ω₂ Q = 0 := by
           intro Q hQ
@@ -552,7 +541,7 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
       · by_cases hC3 : C = 3
         · have hk3 : 3 ≤ k := by omega
           obtain ⟨hh0P, hh0A, hhe, hsp⟩ := thm_34_1_unipotent_telescoping hCpos hk G hG φ hU_mod 1
-          have hTsp := hT₁_pres hsp
+          have hTsp := firstCallInv_preserves_modAugEq (hG r0) (φ r0) hsp
           rw [map_pow, T₁.hom_X, map_add] at hTsp
           let e0 : Fin (C - 1) := ⟨0, by omega⟩
           let e1 : Fin (C - 1) := ⟨1, by omega⟩
@@ -599,13 +588,15 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
           set hTilde1 := (G r0).inv (fhat r1 - fhat r0)
           set hTilde2 := (G r2).inv (fhat r2 - fhat r1)
           let GHat3 := (G r0).symm.comp (G r2)
-          have hGHat3 : IsUnipotentAut GHat3 := isUnipotentAut_comp hG0inv_uni (hG r2)
+          have hGHat3 : IsUnipotentAut GHat3 :=
+            isUnipotentAut_comp (isUnipotentAut_symm (hG r0)) (hG r2)
           have hTh0 : T₁.hom ((G r0).hom (genTau K 0) - genTau K 0 -
               ((G ⟨C - 1, Nat.sub_lt hCpos Nat.one_pos⟩).hom (genTau K 0) - genTau K 0)) =
               (sigmaAut ψ₁).hom hTilde0 := rfl
           have hTe0 : T₁.hom ((U r0).hom (fhat r1 - fhat r0)) = hTilde1 := by
             change (T₁.comp (U r0)).hom _ = hTilde1
-            rw [hT₁_U0]; rfl
+            rw [firstCallInv_comp_call (G r0) (φ r0)]
+            rfl
           have hTe1 : T₁.hom ((U r2).symm.hom (fhat r2 - fhat r1)) =
               (sigmaAut ψ₁).hom (GHat3.hom ((sigmaAut (-φ r2)).hom hTilde2)) := by
             dsimp only [U]
@@ -613,9 +604,11 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
             simp only [T₁, GHat3, hTilde2, FreeAut.conj, FreeAut.comp, FreeAut.symm,
               AlgHom.comp_apply]
           rw [hTh0, hTe0, hTe1] at hTsp
-          obtain ⟨hhTilde0P, hhTilde0A⟩ := hpure_inv r0 hh0P hh0A
-          obtain ⟨hhTilde1P, hhTilde1A⟩ := hpure_inv r0 (hhe e0).1 (hhe e0).2
-          obtain ⟨hhTilde2P, hhTilde2A⟩ := hpure_inv r2 (hhe e1).1 (hhe e1).2
+          obtain ⟨hhTilde0P, hhTilde0A⟩ := unipotent_inv_pureTau_augOne (hG r0) hh0P hh0A
+          obtain ⟨hhTilde1P, hhTilde1A⟩ :=
+            unipotent_inv_pureTau_augOne (hG r0) (hhe e0).1 (hhe e0).2
+          obtain ⟨hhTilde2P, hhTilde2A⟩ :=
+            unipotent_inv_pureTau_augOne (hG r2) (hhe e1).1 (hhe e1).2
           let Ω₃ := tensorLeftPow (ell 0) (k - 2) (ctensor (ell (-ψ₁)) (ell (-ψ₁ + φ r2)))
           have hΞ_van3 : ∀ Q : FreeAlg K m, InAugPow 3 Q →
               ctensor (ell (-ψ₁)) (ell (-ψ₁ + φ r2)) Q = 0 := fun _ hQ =>
@@ -718,6 +711,18 @@ private lemma superdiagMat_isUpperTriangular (k : ℕ) (L : List (Sym m)) (c : S
   · rfl
   · rfl
 
+private lemma evalFreeInAlg_superdiag_of_mul {k : ℕ} {L : List (Sym m)} (s : Sym m) (us : Word m) :
+    evalFreeInAlg (superdiagMat (K := K) k L none) (fun i => superdiagMat k L (some i))
+        (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * us)) =
+      superdiagMat (K := K) k L s *
+        evalFreeInAlg (superdiagMat (K := K) k L none) (fun i => superdiagMat k L (some i))
+          (MonoidAlgebra.of K (Word m) us) := by
+  rw [map_mul, map_mul]
+  congr 1
+  cases s with
+  | none => exact evalFreeInAlg_genX _ _
+  | some i => exact evalFreeInAlg_genTau _ _ i
+
 private lemma superdiag_eval_off_diag (k : ℕ) (L : List (Sym m)) (u : Word m) :
     let x : Matrix (Fin (k + 1)) (Fin (k + 1)) K := superdiagMat k L none
     let tau : Fin (m + 1) → Matrix (Fin (k + 1)) (Fin (k + 1)) K :=
@@ -735,18 +740,12 @@ private lemma superdiag_eval_off_diag (k : ℕ) (L : List (Sym m)) (u : Word m) 
     exact Matrix.one_apply_ne hab
   | of_mul s us ih =>
     intro a b hne
-    have hmul : evalFreeInAlg x tau (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * us)) =
-        superdiagMat (K := K) k L s * evalFreeInAlg x tau (MonoidAlgebra.of K (Word m) us) := by
-      rw [map_mul, map_mul]
-      congr 1
-      cases s with
-      | none => exact evalFreeInAlg_genX x tau
-      | some i => exact evalFreeInAlg_genTau x tau i
-    rw [hmul, Matrix.mul_apply]
+    rw [evalFreeInAlg_superdiag_of_mul, Matrix.mul_apply]
     refine Finset.sum_eq_zero fun mid _ => ?_
     by_cases hmid : mid.val = a.val + 1
     · have hb_ne : b.val ≠ mid.val + wordLen us := by
-        rw [wordLen_mul, wordLen_of] at hne; omega
+        rw [wordLen_mul, wordLen_of] at hne
+        omega
       rw [ih mid b hb_ne, mul_zero]
     · have h0 : superdiagMat (K := K) k L s a mid = 0 := by
         simp only [superdiagMat, Matrix.of_apply]
@@ -776,14 +775,7 @@ private lemma superdiag_eval_on_diag {k : ℕ} {L : List (Sym m)} (u : Word m) :
   | of_mul s us ih =>
     intro a b hb hlen
     rw [wordLen_mul, wordLen_of] at hb hlen
-    have hmul : evalFreeInAlg x tau (MonoidAlgebra.of K (Word m) (FreeMonoid.of s * us)) =
-        superdiagMat (K := K) k L s * evalFreeInAlg x tau (MonoidAlgebra.of K (Word m) us) := by
-      rw [map_mul, map_mul]
-      congr 1
-      cases s with
-      | none => exact evalFreeInAlg_genX x tau
-      | some i => exact evalFreeInAlg_genTau x tau i
-    rw [hmul, Matrix.mul_apply]
+    rw [evalFreeInAlg_superdiag_of_mul, Matrix.mul_apply]
     let mid0 : Fin (k + 1) := ⟨a.val + 1, by omega⟩
     rw [Finset.sum_eq_single mid0]
     · have ha_lt : a.val < L.length := by omega

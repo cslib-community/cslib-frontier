@@ -2231,6 +2231,25 @@ private theorem glueRaw_refl {m₁ m₂ : ℕ} {r₁ : Fin m₁ → Fin m₁ →
     · have hu2 : 1 + m₁ ≤ u.val := by omega
       simp only [glueRawRel, hu0, ↓reduceDIte, hu1, hu2, h₂]
 
+private theorem glueRaw_edge_of_ne_zero {m₁ m₂ : ℕ} {r₁ : Fin m₁ → Fin m₁ → Bool}
+    {r₂ : Fin m₂ → Fin m₂ → Bool} {u v : Fin (1 + m₁ + m₂)}
+    (hu0 : u.val ≠ 0) (huv : glueRawRel r₁ r₂ u v = true) :
+    (∃ x y, u = glueEmb₁ x ∧ v = glueEmb₁ y ∧ r₁ x y = true) ∨
+    (∃ x y, u = glueEmb₂ x ∧ v = glueEmb₂ y ∧ r₂ x y = true) := by
+  by_cases hu1 : u.val < 1 + m₁
+  · have hu : u = glueEmb₁ ⟨u.val - 1, by omega⟩ :=
+      Fin.ext (show u.val = 1 + (u.val - 1) by omega)
+    rw [hu] at huv
+    rcases (glueRaw_branch1 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).2.2 _ v huv with
+      ⟨y, rfl, hxy⟩
+    exact Or.inl ⟨_, y, hu, rfl, hxy⟩
+  · have hu : u = glueEmb₂ ⟨u.val - (1 + m₁), by omega⟩ :=
+      Fin.ext (show u.val = 1 + m₁ + (u.val - (1 + m₁)) by omega)
+    rw [hu] at huv
+    rcases (glueRaw_branch2 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).2.2 _ v huv with
+      ⟨y, rfl, hxy⟩
+    exact Or.inr ⟨_, y, hu, rfl, hxy⟩
+
 private theorem glueRaw_trans {m₁ m₂ : ℕ} {r₁ : Fin m₁ → Fin m₁ → Bool}
     {r₂ : Fin m₂ → Fin m₂ → Bool}
     (h₁ : ∀ u v w, r₁ u v = true → r₁ v w = true → r₁ u w = true)
@@ -2239,24 +2258,14 @@ private theorem glueRaw_trans {m₁ m₂ : ℕ} {r₁ : Fin m₁ → Fin m₁ �
     (hvw : glueRawRel r₁ r₂ v w = true) : glueRawRel r₁ r₂ u w = true := by
   by_cases hu0 : u.val = 0
   · simp only [glueRawRel, hu0, ↓reduceDIte]
-  · by_cases hu1 : u.val < 1 + m₁
-    · let x : Fin m₁ := ⟨u.val - 1, by omega⟩
-      have hu_eq : u = glueEmb₁ x := Fin.ext (by simp only [glueEmb₁, x]; omega)
-      rw [hu_eq] at huv ⊢
-      rcases (glueRaw_branch1 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.right x v huv
-        with ⟨y, rfl, hxy⟩
-      rcases (glueRaw_branch1 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.right y w hvw
-        with ⟨z, rfl, hyz⟩
-      rw [(glueRaw_branch1 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.left x z]
+  · rcases glueRaw_edge_of_ne_zero hu0 huv with ⟨x, y, rfl, rfl, hxy⟩ | ⟨x, y, rfl, rfl, hxy⟩
+    · rcases glueRaw_branch1 r₁ r₂ (fun _ _ => false) (fun _ _ => false) with ⟨_, hr, hb⟩
+      rcases hb y w hvw with ⟨z, rfl, hyz⟩
+      rw [hr x z]
       exact h₁ x y z hxy hyz
-    · let x : Fin m₂ := ⟨u.val - (1 + m₁), by have := u.isLt; omega⟩
-      have hu_eq : u = glueEmb₂ x := Fin.ext (by simp only [glueEmb₂, x]; omega)
-      rw [hu_eq] at huv ⊢
-      rcases (glueRaw_branch2 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.right x v huv
-        with ⟨y, rfl, hxy⟩
-      rcases (glueRaw_branch2 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.right y w hvw
-        with ⟨z, rfl, hyz⟩
-      rw [(glueRaw_branch2 r₁ r₂ (fun _ _ => false) (fun _ _ => false)).right.left x z]
+    · rcases glueRaw_branch2 r₁ r₂ (fun _ _ => false) (fun _ _ => false) with ⟨_, hr, hb⟩
+      rcases hb y w hvw with ⟨z, rfl, hyz⟩
+      rw [hr x z]
       exact h₂ x y z hxy hyz
 
 /-- Glues two finite poset Kripke models `M₁` and `M₂` beneath a fresh bottom root world `0`
@@ -2272,43 +2281,28 @@ def gluePosetKripkeRoot {m₁ m₂ : ℕ} (M₁ : FinPosetKripke m₁)
     · by_cases hv0 : v.val = 0
       · exact Fin.ext (hu0.trans hv0.symm)
       · by_cases hv1 : v.val < 1 + m₁
-        · simp only [glueRawRel, hv0, ↓reduceDIte, hv1, hu0] at hvu; cases hvu
+        · simp only [glueRawRel, hv0, ↓reduceDIte, hv1, hu0] at hvu
+          cases hvu
         · have hu2 : ¬ 1 + m₁ ≤ u.val := by omega
-          simp only [glueRawRel, hv0, ↓reduceDIte, hv1, hu2] at hvu; cases hvu
-    · by_cases hu1 : u.val < 1 + m₁
-      · let x : Fin m₁ := ⟨u.val - 1, by omega⟩
-        have hu_eq : u = glueEmb₁ x := Fin.ext (by simp only [glueEmb₁, x]; omega)
-        rw [hu_eq] at huv hvu ⊢
-        rcases (glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).right.right x v huv with
-          ⟨y, rfl, hxy⟩
-        rw [(glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).right.left y x] at hvu
+          simp only [glueRawRel, hv0, ↓reduceDIte, hv1, hu2] at hvu
+          cases hvu
+    · rcases glueRaw_edge_of_ne_zero hu0 huv with ⟨x, y, rfl, rfl, hxy⟩ | ⟨x, y, rfl, rfl, hxy⟩
+      · rw [(glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).2.1 y x] at hvu
         exact congrArg glueEmb₁ (M₁.antisymm x y hxy hvu)
-      · let x : Fin m₂ := ⟨u.val - (1 + m₁), by have := u.isLt; omega⟩
-        have hu_eq : u = glueEmb₂ x := Fin.ext (by simp only [glueEmb₂, x]; omega)
-        rw [hu_eq] at huv hvu ⊢
-        rcases (glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).right.right x v huv with
-          ⟨y, rfl, hxy⟩
-        rw [(glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).right.left y x] at hvu
+      · rw [(glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).2.1 y x] at hvu
         exact congrArg glueEmb₂ (M₂.antisymm x y hxy hvu)
   monotone_val u v p huv hup := by
     by_cases hu0 : u.val = 0
-    · simp only [glueRawVal, hu0, ↓reduceDIte] at hup; cases hup
-    · by_cases hu1 : u.val < 1 + m₁
-      · let x : Fin m₁ := ⟨u.val - 1, by omega⟩
-        have hu_eq : u = glueEmb₁ x := Fin.ext (by simp only [glueEmb₁, x]; omega)
-        rw [hu_eq] at huv hup
-        rcases (glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).right.right x v huv with
-          ⟨y, rfl, hxy⟩
-        rw [(glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).left x p] at hup
-        rw [(glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).left y p]
+    · simp only [glueRawVal, hu0, ↓reduceDIte] at hup
+      cases hup
+    · rcases glueRaw_edge_of_ne_zero hu0 huv with ⟨x, y, rfl, rfl, hxy⟩ | ⟨x, y, rfl, rfl, hxy⟩
+      · have hv := (glueRaw_branch1 M₁.leRel M₂.leRel M₁.val M₂.val).1
+        rw [hv x p] at hup
+        rw [hv y p]
         exact M₁.monotone_val x y p hxy hup
-      · let x : Fin m₂ := ⟨u.val - (1 + m₁), by have := u.isLt; omega⟩
-        have hu_eq : u = glueEmb₂ x := Fin.ext (by simp only [glueEmb₂, x]; omega)
-        rw [hu_eq] at huv hup
-        rcases (glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).right.right x v huv with
-          ⟨y, rfl, hxy⟩
-        rw [(glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).left x p] at hup
-        rw [(glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).left y p]
+      · have hv := (glueRaw_branch2 M₁.leRel M₂.leRel M₁.val M₂.val).1
+        rw [hv x p] at hup
+        rw [hv y p]
         exact M₂.monotone_val x y p hxy hup
 
 private theorem ipcKripkeForces_of_pMorphism {m₁ m₂ : ℕ} (M₁ : FinPosetKripke m₁)
@@ -2377,32 +2371,38 @@ private theorem exists_ipc_countermodel_of_not_provable {φ : Proposition ℕ}
   rcases hnotAll with ⟨m, _, _, M, w, hne⟩
   exact ⟨m, M, w, Bool.eq_false_iff.mpr hne⟩
 
+private theorem disjunction_mp_of_root_glue {α : Type*} {Model : ℕ → Type*}
+    {Prov : α → Prop} {Forces : ∀ {m}, Model m → Fin m → α → Bool}
+    (hcounter : ∀ {χ}, ¬ Prov χ → ∃ (m : ℕ) (M : Model m) (w : Fin m), Forces M w χ = false)
+    {φ ψ : α}
+    (hglue : ∀ {m₁ m₂} (M₁ : Model m₁) (M₂ : Model m₂) (w₁ : Fin m₁) (w₂ : Fin m₂),
+      Forces M₁ w₁ φ = true ∨ Forces M₂ w₂ ψ = true) :
+    Prov φ ∨ Prov ψ := by
+  by_contra hnor
+  push Not at hnor
+  rcases hcounter hnor.left with ⟨_, M₁, w₁, hφf⟩
+  rcases hcounter hnor.right with ⟨_, M₂, w₂, hψf⟩
+  exact (hglue M₁ M₂ w₁ w₂).elim
+    (fun h => Bool.false_ne_true (hφf.symm.trans h))
+    (fun h => Bool.false_ne_true (hψf.symm.trans h))
+
 /-- K. Gödel (1932) and G. Gentzen's (1935, exact locators not verified offline) exact
 intuitionistic disjunction property (`iff`). -/
 theorem ipc_disjunction_property_iff (φ ψ : Proposition ℕ) :
     IPCProvable [] (.or φ ψ) ↔ IPCProvable [] φ ∨ IPCProvable [] ψ := by
   constructor
   · intro hor
-    by_contra hnor
-    push Not at hnor
-    rcases exists_ipc_countermodel_of_not_provable hnor.left with ⟨m₁, M₁, w₁, hφf⟩
-    rcases exists_ipc_countermodel_of_not_provable hnor.right with ⟨m₂, M₂, w₂, hψf⟩
-    let G := gluePosetKripkeRoot M₁ M₂
-    let root : Fin (1 + m₁ + m₂) :=
-      ⟨0, Nat.add_pos_left (Nat.add_pos_left Nat.zero_lt_one m₁) m₂⟩
-    have hsound := ipcKripkeForces_sound G root hor (fun _ hm => (List.not_mem_nil hm).elim)
+    refine disjunction_mp_of_root_glue (Forces := @ipcKripkeForces)
+      exists_ipc_countermodel_of_not_provable fun M₁ M₂ w₁ w₂ => ?_
+    have hsound := ipcKripkeForces_sound (gluePosetKripkeRoot M₁ M₂)
+      ⟨0, Nat.add_pos_left (Nat.add_pos_left Nat.zero_lt_one _) _⟩ hor
+      (fun _ hm => (List.not_mem_nil hm).elim)
     simp only [ipcKripkeForces, Bool.or_eq_true] at hsound
-    rcases hsound with hφr | hψr
-    · have h1 := ipcKripkeForces_monotone G φ
-        (gluePosetKripkeRoot_leRel_root M₁ M₂ (glueEmb₁ w₁)) hφr
-      dsimp only [G, glueEmb₁] at h1
-      rw [gluePosetKripkeRoot_forces_left M₁ M₂ w₁ φ, hφf] at h1
-      cases h1
-    · have h2 := ipcKripkeForces_monotone G ψ
-        (gluePosetKripkeRoot_leRel_root M₁ M₂ (glueEmb₂ w₂)) hψr
-      dsimp only [G, glueEmb₂] at h2
-      rw [gluePosetKripkeRoot_forces_right M₁ M₂ w₂ ψ, hψf] at h2
-      cases h2
+    exact hsound.imp
+      (fun h => (gluePosetKripkeRoot_forces_left M₁ M₂ w₁ φ).symm.trans
+        (ipcKripkeForces_monotone _ φ (gluePosetKripkeRoot_leRel_root M₁ M₂ (glueEmb₁ w₁)) h))
+      (fun h => (gluePosetKripkeRoot_forces_right M₁ M₂ w₂ ψ).symm.trans
+        (ipcKripkeForces_monotone _ ψ (gluePosetKripkeRoot_leRel_root M₁ M₂ (glueEmb₂ w₂)) h))
   · rintro (hφ | hψ)
     · exact .mp (.orIntroL φ ψ) hφ
     · exact .mp (.orIntroR φ ψ) hψ
@@ -2835,27 +2835,23 @@ theorem s4_boxed_disjunction_property_iff (φ ψ : S4Form) :
     S4Provable [] (S4Form.s4Or (.box φ) (.box ψ)) ↔ S4Provable [] φ ∨ S4Provable [] ψ := by
   constructor
   · intro hor
-    by_contra hnor
-    push Not at hnor
-    rcases exists_s4_countermodel_of_not_provable hnor.left with ⟨m₁, M₁, w₁, hφf⟩
-    rcases exists_s4_countermodel_of_not_provable hnor.right with ⟨m₂, M₂, w₂, hψf⟩
+    refine disjunction_mp_of_root_glue (Forces := @s4KripkeForces)
+      exists_s4_countermodel_of_not_provable fun {m₁ m₂} M₁ M₂ w₁ w₂ => ?_
     let G := glueS4KripkeRoot M₁ M₂
     let root : Fin (1 + m₁ + m₂) :=
       ⟨0, Nat.add_pos_left (Nat.add_pos_left Nat.zero_lt_one m₁) m₂⟩
     have hsound := s4_kripke_soundness G hor root (fun _ hm => (List.not_mem_nil hm).elim)
     simp only [S4Form.s4Or, S4Form.s4Neg, s4KripkeForces, Bool.or_false, Bool.not_not,
       Bool.or_eq_true, decide_eq_true_eq] at hsound
+    have hroot : ∀ w : Fin (1 + m₁ + m₂), G.acc root w = true := fun _ => by
+      simp only [G, glueS4KripkeRoot, glueRawRel, root, ↓reduceDIte]
     rcases glueRaw_branch1 M₁.acc M₂.acc M₁.val M₂.val with ⟨hv1, hr1, hb1⟩
     rcases glueRaw_branch2 M₁.acc M₂.acc M₁.val M₂.val with ⟨hv2, hr2, hb2⟩
-    have hroot_acc : ∀ w : Fin (1 + m₁ + m₂), G.acc root w = true := fun _ => by
-      simp only [G, glueS4KripkeRoot, glueRawRel, root, ↓reduceDIte]
-    rcases hsound with hboxφ | hboxψ
-    · have h1 := hboxφ (glueEmb₁ w₁) (hroot_acc _)
-      rw [s4KripkeForces_of_pMorphism M₁ G glueEmb₁ hv1 hr1 hb1 φ w₁, hφf] at h1
-      cases h1
-    · have h2 := hboxψ (glueEmb₂ w₂) (hroot_acc _)
-      rw [s4KripkeForces_of_pMorphism M₂ G glueEmb₂ hv2 hr2 hb2 ψ w₂, hψf] at h2
-      cases h2
+    exact hsound.imp
+      (fun h => (s4KripkeForces_of_pMorphism M₁ G glueEmb₁ hv1 hr1 hb1 φ w₁).symm.trans
+        (h (glueEmb₁ w₁) (hroot _)))
+      (fun h => (s4KripkeForces_of_pMorphism M₂ G glueEmb₂ hv2 hr2 hb2 ψ w₂).symm.trans
+        (h (glueEmb₂ w₂) (hroot _)))
   · rintro (hφ | hψ)
     · rw [S4Form.s4Or]
       apply (s4_deduction_iff [] (S4Form.box φ).s4Neg (S4Form.box ψ)).mp

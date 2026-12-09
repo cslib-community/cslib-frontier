@@ -1360,151 +1360,82 @@ private theorem long_schanuel_equiv_aux {R : Type u} [Ring R] :
     have hpar_shift : ∀ (j : Fin (m + 1)) (b : ℕ),
         (m + 2 - 1 - j.succ.val) % 2 = b ↔ (m + 1 - 1 - j.val) % 2 = b := fun j b => by
       have : m + 2 - 1 - j.succ.val = m + 1 - 1 - j.val := by
-        simp only [Fin.val_succ]; omega
+        simp only [Fin.val_succ]
+        omega
       rw [this]
-    rcases Nat.mod_two_eq_zero_or_one m with hm0 | hm1
-    · have h0_eq1 : (m + 2 - 1 - (0 : Fin (m + 2)).val) % 2 = 1 := by simp; omega
-      have h0_ne0 : ¬ (m + 2 - 1 - (0 : Fin (m + 2)).val) % 2 = 0 := by simp; omega
-      have h1_eq0 : (m + 2 - 1 - (0 : Fin (m + 1)).succ.val) % 2 = 0 := by simp; omega
-      have h1_ne1 : ¬ (m + 2 - 1 - (0 : Fin (m + 1)).succ.val) % 2 = 1 := by simp; omega
-      have h0'_eq0 : (m + 1 - 1 - (0 : Fin (m + 1)).val) % 2 = 0 := by simp; omega
-      have h0'_ne1 : ¬ (m + 1 - 1 - (0 : Fin (m + 1)).val) % 2 = 1 := by simp; omega
-      have hglue : ∀ (D₁ D₂ : FiniteProjSyzygyChain.{u, v} R M (m + 2))
-          (D₁' D₂' : FiniteProjSyzygyChain.{u, v} R N (m + 1)),
-          (D₁.syzygy ≃ₗ[R] D₁'.syzygy) →
-          ((D₁.proj 0 × D₂.proj (Fin.succ 0)) ≃ₗ[R] D₂'.proj 0) →
-          (∀ j : Fin m, D₂.proj j.succ.succ ≃ₗ[R] D₂'.proj j.succ) →
-          (∀ j : Fin m, D₁.proj j.succ.succ ≃ₗ[R] D₁'.proj j.succ) →
-          Nonempty ((D₁.syzygy ×
-              (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = 0}, D₂.proj i.val) ×
-              (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = 1}, D₁.proj i.val)) ≃ₗ[R]
-            (D₁'.syzygy ×
-              (∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = 0}, D₂'.proj i.val) ×
-              (∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = 1}, D₁'.proj i.val))) := by
-        intro D₁ D₂ D₁' D₂' eSyz eHead e2s e1s
-        let eA0 := piSplitZeroNeg (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = 0)
-          h0_ne0 D₂.proj
-        let eA1 := piSplitZeroPos (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = 1)
-          h0_eq1 D₁.proj
+    let mkTail : ∀ (b : ℕ) (P : Fin (m + 2) → Type v) (Q : Fin (m + 1) → Type v)
+        [∀ i, AddCommGroup (P i)] [∀ i, Module R (P i)]
+        [∀ i, AddCommGroup (Q i)] [∀ i, Module R (Q i)],
+        (∀ j : Fin m, P j.succ.succ ≃ₗ[R] Q j.succ) →
+        (∀ j : {j : Fin m // (m + 2 - 1 - j.succ.succ.val) % 2 = b}, P j.val.succ.succ) ≃ₗ[R]
+          (∀ j : {j : Fin m // (m + 1 - 1 - j.succ.val) % 2 = b}, Q j.val.succ) :=
+      fun b _ _ _ _ _ _ es =>
+        { toFun := fun f ⟨j, hj⟩ => es j (f ⟨j, (hpar_shift j.succ b).mpr hj⟩)
+          invFun := fun g ⟨j, hj⟩ => (es j).symm (g ⟨j, (hpar_shift j.succ b).mp hj⟩)
+          left_inv := fun f => funext fun ⟨j, _⟩ => (es j).symm_apply_apply _
+          right_inv := fun g => funext fun ⟨j, _⟩ => (es j).apply_symm_apply _
+          map_add' := fun _ _ => funext fun ⟨j, _⟩ => map_add (es j) _ _
+          map_smul' := fun _ _ => funext fun ⟨j, _⟩ => map_smul (es j) _ _ }
+    let mkPeel : ∀ (pA pB : ℕ) (_ : m % 2 = pA) (_ : pA + pB = 1)
+        (DA DB : FiniteProjSyzygyChain.{u, v} R M (m + 2))
+        (DA' DB' : FiniteProjSyzygyChain.{u, v} R N (m + 1)),
+        ((DA.proj 0 × DB.proj (Fin.succ 0)) ≃ₗ[R] DB'.proj 0) →
+        (∀ j : Fin m, DB.proj j.succ.succ ≃ₗ[R] DB'.proj j.succ) →
+        (∀ j : Fin m, DA.proj j.succ.succ ≃ₗ[R] DA'.proj j.succ) →
+        ((∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = pA}, DB.proj i.val) ×
+            (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = pB}, DA.proj i.val)) ≃ₗ[R]
+          ((∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = pA}, DB'.proj i.val) ×
+            (∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = pB}, DA'.proj i.val)) :=
+      fun pA pB hmA hsum DA DB DA' DB' eHead eBs eAs =>
+        let eA0 := piSplitZeroNeg (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = pA)
+          (show ¬ (m + 2 - 1 - 0) % 2 = pA by omega) DB.proj
+        let eA1 := piSplitZeroPos (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = pB)
+          (show (m + 2 - 1 - 0) % 2 = pB by omega) DA.proj
         let eB0 := piSplitZeroPos (R := R)
-          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = 0) h1_eq0
-          (fun j => D₂.proj j.succ)
+          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = pA)
+          (show (m + 2 - 1 - 1) % 2 = pA by omega) (fun j => DB.proj j.succ)
         let eB1 := piSplitZeroNeg (R := R)
-          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = 1) h1_ne1
-          (fun j => D₁.proj j.succ)
+          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = pB)
+          (show ¬ (m + 2 - 1 - 1) % 2 = pB by omega) (fun j => DA.proj j.succ)
         let eC0 := piSplitZeroPos (R := R)
-          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = 0) h0'_eq0 D₂'.proj
+          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = pA)
+          (show (m + 1 - 1 - 0) % 2 = pA by omega) DB'.proj
         let eC1 := piSplitZeroNeg (R := R)
-          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = 1) h0'_ne1 D₁'.proj
-        let eTail0 : (∀ j : {j : Fin m // (m + 2 - 1 - j.succ.succ.val) % 2 = 0},
-            D₂.proj j.val.succ.succ) ≃ₗ[R]
-          (∀ j : {j : Fin m // (m + 1 - 1 - j.succ.val) % 2 = 0}, D₂'.proj j.val.succ) :=
-          { toFun := fun f ⟨j, hj⟩ => e2s j (f ⟨j, (hpar_shift j.succ 0).mpr hj⟩)
-            invFun := fun g ⟨j, hj⟩ => (e2s j).symm (g ⟨j, (hpar_shift j.succ 0).mp hj⟩)
-            left_inv := fun f => funext fun ⟨j, hj⟩ => (e2s j).symm_apply_apply _
-            right_inv := fun g => funext fun ⟨j, hj⟩ => (e2s j).apply_symm_apply _
-            map_add' := fun _ _ => funext fun ⟨j, _⟩ => map_add (e2s j) _ _
-            map_smul' := fun _ _ => funext fun ⟨j, _⟩ => map_smul (e2s j) _ _ }
-        let eTail1 : (∀ j : {j : Fin m // (m + 2 - 1 - j.succ.succ.val) % 2 = 1},
-            D₁.proj j.val.succ.succ) ≃ₗ[R]
-          (∀ j : {j : Fin m // (m + 1 - 1 - j.succ.val) % 2 = 1}, D₁'.proj j.val.succ) :=
-          { toFun := fun f ⟨j, hj⟩ => e1s j (f ⟨j, (hpar_shift j.succ 1).mpr hj⟩)
-            invFun := fun g ⟨j, hj⟩ => (e1s j).symm (g ⟨j, (hpar_shift j.succ 1).mp hj⟩)
-            left_inv := fun f => funext fun ⟨j, hj⟩ => (e1s j).symm_apply_apply _
-            right_inv := fun g => funext fun ⟨j, hj⟩ => (e1s j).apply_symm_apply _
-            map_add' := fun _ _ => funext fun ⟨j, _⟩ => map_add (e1s j) _ _
-            map_smul' := fun _ _ => funext fun ⟨j, _⟩ => map_smul (e1s j) _ _ }
-        let ePack : ((D₂.proj (Fin.succ 0) × _) × (D₁.proj 0 × _)) ≃ₗ[R]
-            ((D₂'.proj 0 × _) × _) :=
-          { toFun := fun ⟨⟨d21, t0⟩, ⟨d10, t1⟩⟩ => ((eHead (d10, d21), eTail0 t0), eTail1 t1)
-            invFun := fun ⟨⟨h, t0⟩, t1⟩ =>
-              (((eHead.symm h).snd, eTail0.symm t0), ((eHead.symm h).fst, eTail1.symm t1))
-            left_inv := fun ⟨⟨d21, t0⟩, ⟨d10, t1⟩⟩ => by
-              simp only [LinearEquiv.symm_apply_apply]
-            right_inv := fun ⟨⟨h, t0⟩, t1⟩ => by
+          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = pB)
+          (show ¬ (m + 1 - 1 - 0) % 2 = pB by omega) DA'.proj
+        let eTailA := mkTail pA DB.proj DB'.proj eBs
+        let eTailB := mkTail pB DA.proj DA'.proj eAs
+        let ePack : ((DB.proj (Fin.succ 0) × _) × (DA.proj 0 × _)) ≃ₗ[R]
+            ((DB'.proj 0 × _) × _) :=
+          { toFun := fun ⟨⟨db1, tA⟩, ⟨da0, tB⟩⟩ => ((eHead (da0, db1), eTailA tA), eTailB tB)
+            invFun := fun ⟨⟨h, tA⟩, tB⟩ =>
+              (((eHead.symm h).snd, eTailA.symm tA), ((eHead.symm h).fst, eTailB.symm tB))
+            left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by simp only [LinearEquiv.symm_apply_apply]
+            right_inv := fun ⟨⟨_, _⟩, _⟩ => by
               simp only [LinearEquiv.apply_symm_apply, Prod.mk.eta]
             map_add' := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by
               simp only [Prod.mk_add_mk, ← map_add]
-            map_smul' := fun r ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by
+            map_smul' := fun _ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by
               simp only [Prod.smul_mk, RingHom.id_apply, ← map_smul] }
-        exact ⟨eSyz.prodCongr (((eA0.trans eB0).prodCongr
+        ((eA0.trans eB0).prodCongr
           (eA1.trans ((LinearEquiv.refl R _).prodCongr eB1))).trans
-          (ePack.trans (eC0.symm.prodCongr eC1.symm)))⟩
-      obtain ⟨eLeft⟩ := hglue C₁ C₂ C₁' C₂' (LinearEquiv.refl R _) (LinearEquiv.refl R _)
-        (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
-      obtain ⟨eRight⟩ := hglue C₂ C₁ C₂' C₁' (LinearEquiv.refl R _) (LinearEquiv.refl R _)
-        (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
+          (ePack.trans (eC0.symm.prodCongr eC1.symm))
+    rcases Nat.mod_two_eq_zero_or_one m with hm0 | hm1
+    · let eLeft := (LinearEquiv.refl R C₁.syzygy).prodCongr
+        (mkPeel 0 1 hm0 rfl C₁ C₂ C₁' C₂' (LinearEquiv.refl R _)
+          (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _))
+      let eRight := (LinearEquiv.refl R C₂.syzygy).prodCongr
+        (mkPeel 0 1 hm0 rfl C₂ C₁ C₂' C₁' (LinearEquiv.refl R _)
+          (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _))
       exact ⟨eLeft.trans (eIH.trans eRight.symm)⟩
-    · have h0_eq0 : (m + 2 - 1 - (0 : Fin (m + 2)).val) % 2 = 0 := by simp; omega
-      have h0_ne1 : ¬ (m + 2 - 1 - (0 : Fin (m + 2)).val) % 2 = 1 := by simp; omega
-      have h1_ne0 : ¬ (m + 2 - 1 - (0 : Fin (m + 1)).succ.val) % 2 = 0 := by simp; omega
-      have h1_eq1 : (m + 2 - 1 - (0 : Fin (m + 1)).succ.val) % 2 = 1 := by simp; omega
-      have h0'_eq1 : (m + 1 - 1 - (0 : Fin (m + 1)).val) % 2 = 1 := by simp; omega
-      have h0'_ne0 : ¬ (m + 1 - 1 - (0 : Fin (m + 1)).val) % 2 = 0 := by simp; omega
-      have hglue : ∀ (D₁ D₂ : FiniteProjSyzygyChain.{u, v} R M (m + 2))
-          (D₁' D₂' : FiniteProjSyzygyChain.{u, v} R N (m + 1)),
-          (D₁.syzygy ≃ₗ[R] D₁'.syzygy) →
-          ((D₂.proj 0 × D₁.proj (Fin.succ 0)) ≃ₗ[R] D₁'.proj 0) →
-          (∀ j : Fin m, D₂.proj j.succ.succ ≃ₗ[R] D₂'.proj j.succ) →
-          (∀ j : Fin m, D₁.proj j.succ.succ ≃ₗ[R] D₁'.proj j.succ) →
-          Nonempty ((D₁.syzygy ×
-              (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = 0}, D₂.proj i.val) ×
-              (∀ i : {i : Fin (m + 2) // (m + 2 - 1 - i.val) % 2 = 1}, D₁.proj i.val)) ≃ₗ[R]
-            (D₁'.syzygy ×
-              (∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = 0}, D₂'.proj i.val) ×
-              (∀ i : {i : Fin (m + 1) // (m + 1 - 1 - i.val) % 2 = 1}, D₁'.proj i.val))) := by
-        intro D₁ D₂ D₁' D₂' eSyz eHead e2s e1s
-        let eA0 := piSplitZeroPos (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = 0)
-          h0_eq0 D₂.proj
-        let eA1 := piSplitZeroNeg (R := R) (fun i : Fin (m + 2) => (m + 2 - 1 - i.val) % 2 = 1)
-          h0_ne1 D₁.proj
-        let eB0 := piSplitZeroNeg (R := R)
-          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = 0) h1_ne0
-          (fun j => D₂.proj j.succ)
-        let eB1 := piSplitZeroPos (R := R)
-          (fun j : Fin (m + 1) => (m + 2 - 1 - j.succ.val) % 2 = 1) h1_eq1
-          (fun j => D₁.proj j.succ)
-        let eC0 := piSplitZeroNeg (R := R)
-          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = 0) h0'_ne0 D₂'.proj
-        let eC1 := piSplitZeroPos (R := R)
-          (fun j : Fin (m + 1) => (m + 1 - 1 - j.val) % 2 = 1) h0'_eq1 D₁'.proj
-        let eTail0 : (∀ j : {j : Fin m // (m + 2 - 1 - j.succ.succ.val) % 2 = 0},
-            D₂.proj j.val.succ.succ) ≃ₗ[R]
-          (∀ j : {j : Fin m // (m + 1 - 1 - j.succ.val) % 2 = 0}, D₂'.proj j.val.succ) :=
-          { toFun := fun f ⟨j, hj⟩ => e2s j (f ⟨j, (hpar_shift j.succ 0).mpr hj⟩)
-            invFun := fun g ⟨j, hj⟩ => (e2s j).symm (g ⟨j, (hpar_shift j.succ 0).mp hj⟩)
-            left_inv := fun f => funext fun ⟨j, hj⟩ => (e2s j).symm_apply_apply _
-            right_inv := fun g => funext fun ⟨j, hj⟩ => (e2s j).apply_symm_apply _
-            map_add' := fun _ _ => funext fun ⟨j, _⟩ => map_add (e2s j) _ _
-            map_smul' := fun _ _ => funext fun ⟨j, _⟩ => map_smul (e2s j) _ _ }
-        let eTail1 : (∀ j : {j : Fin m // (m + 2 - 1 - j.succ.succ.val) % 2 = 1},
-            D₁.proj j.val.succ.succ) ≃ₗ[R]
-          (∀ j : {j : Fin m // (m + 1 - 1 - j.succ.val) % 2 = 1}, D₁'.proj j.val.succ) :=
-          { toFun := fun f ⟨j, hj⟩ => e1s j (f ⟨j, (hpar_shift j.succ 1).mpr hj⟩)
-            invFun := fun g ⟨j, hj⟩ => (e1s j).symm (g ⟨j, (hpar_shift j.succ 1).mp hj⟩)
-            left_inv := fun f => funext fun ⟨j, hj⟩ => (e1s j).symm_apply_apply _
-            right_inv := fun g => funext fun ⟨j, hj⟩ => (e1s j).apply_symm_apply _
-            map_add' := fun _ _ => funext fun ⟨j, _⟩ => map_add (e1s j) _ _
-            map_smul' := fun _ _ => funext fun ⟨j, _⟩ => map_smul (e1s j) _ _ }
-        let ePack : ((D₂.proj 0 × _) × (D₁.proj (Fin.succ 0) × _)) ≃ₗ[R]
-            (_ × (D₁'.proj 0 × _)) :=
-          { toFun := fun ⟨⟨d20, t0⟩, ⟨d11, t1⟩⟩ => (eTail0 t0, (eHead (d20, d11), eTail1 t1))
-            invFun := fun ⟨t0, ⟨h, t1⟩⟩ =>
-              (((eHead.symm h).fst, eTail0.symm t0), ((eHead.symm h).snd, eTail1.symm t1))
-            left_inv := fun ⟨⟨d20, t0⟩, ⟨d11, t1⟩⟩ => by
-              simp only [LinearEquiv.symm_apply_apply]
-            right_inv := fun ⟨t0, ⟨h, t1⟩⟩ => by
-              simp only [LinearEquiv.apply_symm_apply, Prod.mk.eta]
-            map_add' := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by
-              simp only [Prod.mk_add_mk, ← map_add]
-            map_smul' := fun r ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by
-              simp only [Prod.smul_mk, RingHom.id_apply, ← map_smul] }
-        exact ⟨eSyz.prodCongr (((eA0.trans ((LinearEquiv.refl R _).prodCongr eB0)).prodCongr
-          (eA1.trans eB1)).trans (ePack.trans (eC0.symm.prodCongr eC1.symm)))⟩
-      obtain ⟨eLeft⟩ := hglue C₁ C₂ C₁' C₂' (LinearEquiv.refl R _) (LinearEquiv.refl R _)
-        (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
-      obtain ⟨eRight⟩ := hglue C₂ C₁ C₂' C₁' (LinearEquiv.refl R _) (LinearEquiv.refl R _)
-        (fun ⟨_, _⟩ => LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
+    · let eLeft := (LinearEquiv.refl R C₁.syzygy).prodCongr
+        ((LinearEquiv.prodComm R _ _).trans ((mkPeel 1 0 hm1 rfl C₂ C₁ C₂' C₁'
+          (LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
+          (fun ⟨_, _⟩ => LinearEquiv.refl R _)).trans (LinearEquiv.prodComm R _ _)))
+      let eRight := (LinearEquiv.refl R C₂.syzygy).prodCongr
+        ((LinearEquiv.prodComm R _ _).trans ((mkPeel 1 0 hm1 rfl C₁ C₂ C₁' C₂'
+          (LinearEquiv.refl R _) (fun ⟨_, _⟩ => LinearEquiv.refl R _)
+          (fun ⟨_, _⟩ => LinearEquiv.refl R _)).trans (LinearEquiv.prodComm R _ _)))
       exact ⟨eLeft.trans (eIH.trans eRight.symm)⟩
 
 end LongSchanuelPrivate
