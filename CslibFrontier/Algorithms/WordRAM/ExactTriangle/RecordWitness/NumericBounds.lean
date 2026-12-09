@@ -44,7 +44,7 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
   have hM : CallableProduct.windowSize n (n ^ 2) ≤ b ^ E :=
     (CallableProduct.windowSize_le n (n ^ 2)).trans (by nat_log)
   have hn2 : n ^ 2 ≤ b ^ E := by
-    have : n ≤ b := by dsimp only [b]; omega
+    have : n ≤ b := Nat.le_add_right n 2
     nat_log
   have hAE : A ≤ b ^ E := by nat_log
   have hconst : 4096 ≤ b ^ E :=
@@ -56,8 +56,9 @@ theorem admissionWidth_le_log {n D g p A κ : ℕ} (hn : 1 ≤ n)
     omega
   have henvelope : envelope n D g p A ≤ b ^ (2 * κ + 522) := by
     have h576 : 576 ≤ b ^ 10 := (by decide : 576 ≤ 2 ^ 10).trans (Nat.pow_le_pow_left hb 10)
-    exact (hsum.trans (Nat.mul_le_mul_right _ h576)).trans_eq
-      (by dsimp only [E]; rw [← pow_add, show 10 + (2 * κ + 512) = 2 * κ + 522 by omega])
+    refine (hsum.trans (Nat.mul_le_mul_right _ h576)).trans_eq ?_
+    dsimp only [E]
+    rw [← pow_add, show 10 + (2 * κ + 512) = 2 * κ + 522 by omega]
   have hlog' : Nat.clog 2 (envelope n D g p A) ≤ (257 * κ + 5906) * Nat.clog 2 b := by
     have : (2 * κ + 522) * Nat.clog 2 b ≤ (257 * κ + 5906) * Nat.clog 2 b :=
       Nat.mul_le_mul_right _ (by omega)

@@ -69,10 +69,10 @@ def radixExponent (State : Type) [Fintype State] (c : ℕ) : ℕ :=
 /-- **The fixed radix exceeds the control tags by more than one**, for every `c` and every input
 length. So the initial view fits it, with no assumption on the machine. -/
 theorem card_succ_lt_radix (c n : ℕ) :
-    Fintype.card (Option State) + 1 < radix (radixExponent State c) n :=
-  Nat.lt_two_pow_self.trans_le
-    ((Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) _).trans
-      (by dsimp only [radix, radixExponent]; nat_log))
+    Fintype.card (Option State) + 1 < radix (radixExponent State c) n := by
+  dsimp only [radix, radixExponent]
+  exact Nat.lt_two_pow_self.trans_le
+    ((Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) _).trans (by nat_log))
 
 /-- The ambient vertex count is exactly a fixed natural power of `n+2`. -/
 theorem vertexBound_eq_pow (D n : ℕ) :
@@ -95,11 +95,11 @@ theorem fits_of_runsInSpace (c : ℕ) (hs : ntm.RunsInSpace w (c * (Nat.log2 w.l
     (hv : Relation.ReflTransGen ntm.ViewStep (ntm.initView w) v) :
     Fits (radix (radixExponent State c) w.length) (registers v) := by
   have hbase : w.length + 2 ≤ radix (radixExponent State c) w.length :=
-    Nat.le_self_pow (by dsimp only [radixExponent]; omega) _
-  have hthree : 3 < radix (radixExponent State c) w.length :=
-    (by decide : 3 < 2 ^ 2).trans_le
-      ((Nat.pow_le_pow_left (by omega : 2 ≤ w.length + 2) 2).trans
-        (by dsimp only [radix, radixExponent]; nat_log))
+    Nat.le_self_pow (Nat.succ_ne_zero _) _
+  have hthree : 3 < radix (radixExponent State c) w.length := by
+    dsimp only [radix, radixExponent]
+    exact (by decide : 3 < 2 ^ 2).trans_le
+      ((Nat.pow_le_pow_left (by omega : 2 ≤ w.length + 2) 2).trans (by nat_log))
   exact fits_of_runsInSpace_of_le hs hbase (Nat.lt_of_succ_lt (card_succ_lt_radix c w.length))
     hthree (stack_bound c w.length) hv
 
