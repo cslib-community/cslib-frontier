@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.ExternalMemory.Defs
 public import CslibFrontier.Foundations.Data.PFunctor.Free.Eval
+import CslibFrontier.Foundations.Data.List.SumBounds
+import Mathlib.Algebra.Order.Group.Nat
 
 /-!
 # Bridging `PFunctor.FreeM` page-read oracles to external-memory I/O costs
@@ -156,17 +158,6 @@ theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : Finse
   rw [← length_queryTrace s prog]
   exact length_flatMap_le_mul _ layout fun h _ => hc h
 
-private theorem sum_map_le_mul_length {α : Type*} (xs : List α) (f : α → ℕ) {c : ℕ}
-    (hf : ∀ x ∈ xs, f x ≤ c) :
-    (xs.map f).sum ≤ c * xs.length := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
-    have h1 := hf x List.mem_cons_self
-    have h2 := ih fun y hy => hf y (List.mem_cons_of_mem x hy)
-    omega
-
 private theorem ceilDiv_mul_le {B c w : ℕ} (hB : 0 < B) (hw : w ≤ c * B) :
     (w + B - 1) / B ≤ c := by
   refine (Nat.div_le_iff_le_mul_add_pred hB).mpr ?_
@@ -182,8 +173,8 @@ private theorem lruIOCost_wordLayoutBlockTrace_empty_le_of_bound {H V γ : Type}
   rw [lruIOCost_empty, wordLayoutBlockTrace, oracleBlockTrace]
   refine (lruFaults_empty_mono_cap P.cacheBlocks_pos _).trans ?_
   refine (lruFaults_one_flatMap_le _ _).trans ?_
-  rw [← length_queryTrace s prog]
-  exact sum_map_le_mul_length _ _ fun h _ => hk h
+  rw [← length_queryTrace s prog, Nat.mul_comm]
+  exact List.sum_map_le_length_mul fun h _ => hk h
 
 /-- Word-level block-aligned external-memory bridge: if every handle starts at a `B`-aligned word
 address (`P.blockSize ∣ addr h`) and has abstract caller-supplied word size `words h ≤ c * B`, then

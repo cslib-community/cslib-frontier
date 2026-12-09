@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -220,22 +221,42 @@ private def virtualFormula (clauseBits : ℕ → ℕ) (pos : ℕ × ℕ → ℕ)
     (List.range (2 ^ clauseBits (κ x.length))).map
       fun i => clause ((κ x.length, i), x[pos (κ x.length, i)]?)
 
-/-- Where bit `j` of the code lies, for an instance of length `n`: the number `κ`, the clause, the
-position in its code, whether there is such a bit, and the position of the instance's symbol that
-the clause reads. -/
+/-- Private located bit descriptor returned by `locate`: the parameter `κ`, clause index, bit
+position within the clause code, and in-bounds flag. -/
+private structure LocatedBit where
+  /-- Length-dependent parameter `κ(n)` (unary `encUnary`). -/
+  level : ℕ
+  /-- Clause index `i` (binary `encNat`). -/
+  clauseIdx : ℕ
+  /-- Bit position within the clause's delimited encoding (binary `encNat`). -/
+  bitPos : ℕ
+  /-- Whether bit `j` lies inside the encoded formula (`encBool`). -/
+  inBounds : Bool
+
+/-- Purely private flat right-nested encoding of `LocatedBit`: framed unary `level`, framed binary
+`clauseIdx`, framed binary `bitPos`, then `encBool` `inBounds`. -/
+private enc_structure encLocatedBit : LocatedBit where
+  level : encUnary,
+  clauseIdx : encNat,
+  bitPos : encNat,
+  inBounds : encBool
+
+/-- Where bit `j` of the code lies, for an instance of length `n`: the located bit descriptor
+`LocatedBit` and the position of the instance's symbol that the clause reads. -/
 private def locate (clauseBits : ℕ → ℕ) (pos : ℕ × ℕ → ℕ) (κ B : ℕ → ℕ) (v : ℕ × ℕ) :
-    ((ℕ × ℕ) × (ℕ × Bool)) × ℕ :=
+    LocatedBit × ℕ :=
   let w := 24 * B (κ v.1) + 55
   let i := (v.2 - 1) / w
-  (((κ v.1, i), ((v.2 - 1) % w, if v.2 < 1 then false else decide (i < 2 ^ clauseBits (κ v.1)))),
+  (⟨κ v.1, i, (v.2 - 1) % w, if v.2 < 1 then false else decide (i < 2 ^ clauseBits (κ v.1))⟩,
     pos (κ v.1, i))
 
 /-- The symbol at a located position, from the instance's symbol that its clause reads. -/
 private def symbolAt (clause : (ℕ × ℕ) × Option Bool → Clause ℕ) (B : ℕ → ℕ)
-    (q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) : Option ℕ :=
-  if q.1.2.2 then
+    (q : LocatedBit × Option Bool) : Option ℕ :=
+  if q.1.inBounds then
     ((delimit (encClause encNat
-      ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·))))[q.1.2.1]?).map eBit
+      ((clause ((q.1.level, q.1.clauseIdx), q.2)).relabel (2 ^ B q.1.level + ·))))[q.1.bitPos]?).map
+      eBit
   else none
 
 attribute [local fun_prop] ComputableInPolyTime.binary_div' ComputableInPolyTime.binary_mod'
@@ -247,7 +268,7 @@ private theorem polyTime_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ →
     (hκ : ComputableInPolyTime κ encNat encUnary)
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime (locate clauseBits pos κ B) (encProd encNat encNat)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat) := by
+      (encProd encLocatedBit encNat) := by
   have := ComputableInPolyTime.binary_two_pow
   polytime [locate]
 
@@ -256,22 +277,22 @@ private theorem polyTime_symbolAt {clause : (ℕ × ℕ) × Option Bool → Clau
       (encSilentOption encBool)) (encClause encNat))
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime (symbolAt clause B)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-        (encSilentOption encBool)) eSym := by
-  let E := encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-    (encSilentOption encBool)
+      (encProd encLocatedBit (encSilentOption encBool)) eSym := by
+  let E := encProd encLocatedBit (encSilentOption encBool)
   have hcl : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => clause (q.1.1, q.2)) E (encClause encNat) :=
-    by polytime
-  have hword : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool =>
-      encClause encNat ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·))) E encBits :=
+      (fun q : LocatedBit × Option Bool => clause ((q.1.level, q.1.clauseIdx), q.2)) E
+      (encClause encNat) := by polytime
+  have hword : ComputableInPolyTime (fun q : LocatedBit × Option Bool =>
+      encClause encNat
+        ((clause ((q.1.level, q.1.clauseIdx), q.2)).relabel (2 ^ B q.1.level + ·))) E encBits :=
     (ComputableInPolyTime.mapWithInput
-      (f := fun (q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) (l : ℕ × Bool) =>
-        (2 ^ B q.1.1.1 + l.1, l.2)) hcl (by polytime)).of_enc_eq fun _ => rfl
+      (f := fun (q : LocatedBit × Option Bool) (l : ℕ × Bool) =>
+        (2 ^ B q.1.level + l.1, l.2)) hcl (by polytime)).of_enc_eq fun _ => rfl
   have hsym := ComputableInPolyTime.listGetElem?_binary_with
     (ComputableInPolyTime.bitsToList.comp (by polytime : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool =>
-        delimit (encClause encNat ((clause (q.1.1, q.2)).relabel (2 ^ B q.1.1.1 + ·)))) E encBits))
+      (fun q : LocatedBit × Option Bool =>
+        delimit (encClause encNat
+          ((clause ((q.1.level, q.1.clauseIdx), q.2)).relabel (2 ^ B q.1.level + ·)))) E encBits))
     (by polytime)
   have := ComputableInPolyTime.of_finite (encIn := encSilentOption encBool) (encOut := eSym)
     (Option.map eBit)
@@ -321,8 +342,7 @@ private def symbolCost (clauseBits : ℕ → ℕ) (pos : ℕ × ℕ → ℕ) (κ
   let l := locate clauseBits pos κ B v
   (encProd encBits encNat y).length + ((encProd encNat encNat v).length + 1) ^ dL +
     ((encProd encBits encNat (y.1, l.2)).length + 1) ^ d₀ +
-    ((encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) (encSilentOption encBool)
-      (l.1, y.1[l.2]?)).length + 1) ^ dS
+    ((encProd encLocatedBit (encSilentOption encBool) (l.1, y.1[l.2]?)).length + 1) ^ dS
 
 /-- A symbol of the formula is computed from the instance by locating it, reading one symbol of the
 instance and computing one clause. -/
@@ -332,14 +352,13 @@ private theorem symbol_inO {d₀ e₀ dL eL dS eS : ℕ}
     {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ → ℕ} {clause : (ℕ × ℕ) × Option Bool → Clause ℕ}
     {κ B : ℕ → ℕ}
     (hL : ComputableInDegree (locate clauseBits pos κ B) (encProd encNat encNat)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat) dL eL)
+      (encProd encLocatedBit encNat) dL eL)
     (hS : ComputableInDegree (symbolAt clause B)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-        (encSilentOption encBool)) eSym dS eS) :
+      (encProd encLocatedBit (encSilentOption encBool)) eSym dS eS) :
     ComputableInO (fun y => symbolAt clause B ((locate clauseBits pos κ B (y.1.length, y.2)).1,
         y.1[(locate clauseBits pos κ B (y.1.length, y.2)).2]?)) (encProd encBits encNat) eSym
       (symbolCost clauseBits pos κ B dL d₀ dS) (symbolCost clauseBits pos κ B dL d₀ dS) := by
-  let EV := encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat
+  let EV := encProd encLocatedBit encNat
   have hlen : ComputableInO (fun y : List Bool × ℕ => (y.1.length, y.2)) (encProd encBits encNat)
       (encProd encNat encNat) (fun y => (encProd encBits encNat y).length)
       fun y => (encProd encBits encNat y).length := by
@@ -350,19 +369,19 @@ private theorem symbol_inO {d₀ e₀ dL eL dS eS : ℕ}
       (encProd encBits encNat) (fun y => (encProd encBits encNat y).length)
       fun y => (encProd encBits encNat y).length := ComputableInO.of_eq fun _ => rfl
   have hpair := hself.prod (hL.inO.comp hlen)
-  have hquery : ComputableInO (fun z : (List Bool × ℕ) × ((ℕ × ℕ) × (ℕ × Bool)) × ℕ =>
+  have hquery : ComputableInO (fun z : (List Bool × ℕ) × LocatedBit × ℕ =>
       (z.1.1, z.2.2)) (encProd (encProd encBits encNat) EV) (encProd encBits encNat)
       (fun z => (encProd (encProd encBits encNat) EV z).length)
       fun z => (encProd (encProd encBits encNat) EV z).length := by
     have h1 := (ComputableInO.fst encBits encNat).comp_linear
       (ComputableInO.fst (encProd encBits encNat) EV)
-    have h2 := (ComputableInO.snd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-      encNat).comp_linear (ComputableInO.snd (encProd encBits encNat) EV)
+    have h2 := (ComputableInO.snd encLocatedBit encNat).comp_linear
+      (ComputableInO.snd (encProd encBits encNat) EV)
     refine (h1.prod h2).mono 2 (fun z => ?_) fun z => ?_
     all_goals omega
   have hsymbol := hread.inO.comp (hquery.comp_linear hpair)
-  have hdata := (ComputableInO.fst (encProd (encProd encUnary encNat) (encProd encNat encBool))
-    encNat).comp_linear ((ComputableInO.snd (encProd encBits encNat) EV).comp_linear hpair)
+  have hdata := (ComputableInO.fst encLocatedBit encNat).comp_linear
+    ((ComputableInO.snd (encProd encBits encNat) EV).comp_linear hpair)
   have hall := hS.inO.comp (hdata.prod hsymbol)
   refine (hall.of_enc_eq (g := fun y => symbolAt clause B
     ((locate clauseBits pos κ B (y.1.length, y.2)).1,
@@ -376,10 +395,10 @@ private theorem symbol_inO {d₀ e₀ dL eL dS eS : ℕ}
 private theorem exists_length_locate_le {dL eL : ℕ} (Cj : ℕ) {clauseBits : ℕ → ℕ}
     {pos : ℕ × ℕ → ℕ} {κ B : ℕ → ℕ}
     (hL : ComputableInDegree (locate clauseBits pos κ B) (encProd encNat encNat)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat) dL eL) :
+      (encProd encLocatedBit encNat) dL eL) :
     ∃ A, ∀ n j : ℕ, j.size ≤ Cj * (n.size + 1) →
       ((encProd encNat encNat (n, j)).length + 1) ^ dL ≤ (Cj + 4) ^ dL * (n.size + 1) ^ dL ∧
-        (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat
+        (encProd encLocatedBit encNat
           (locate clauseBits pos κ B (n, j))).length ≤ A * (n.size + 1) ^ dL := by
   obtain ⟨cL, hcL⟩ := hL.inO.length_le
   refine ⟨cL * ((Cj + 4) ^ dL + 1), fun n j hj => ?_⟩
@@ -401,7 +420,7 @@ on the problem cost only a polylogarithm. -/
 private theorem exists_symbolCost_le {dL eL : ℕ} (d₀ dS Cj : ℕ) {clauseBits : ℕ → ℕ}
     {pos : ℕ × ℕ → ℕ} {κ B : ℕ → ℕ}
     (hL : ComputableInDegree (locate clauseBits pos κ B) (encProd encNat encNat)
-      (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool)) encNat) dL eL) :
+      (encProd encLocatedBit encNat) dL eL) :
     ∃ G, ∀ (x : List Bool) (j : ℕ), j.size ≤ Cj * (x.length.size + 1) →
       symbolCost clauseBits pos κ B dL d₀ dS (x, j) ≤ G * (x.length + 1) ^ (d₀ + 1) := by
   obtain ⟨A, hA⟩ := exists_length_locate_le Cj hL
@@ -438,12 +457,12 @@ private theorem exists_symbolCost_le {dL eL : ℕ} (d₀ dS Cj : ℕ) {clauseBit
     omega
   have ho : (encSilentOption encBool x[(locate clauseBits pos κ B (n, j)).2]?).length ≤ 2 := by
     cases x[(locate clauseBits pos κ B (n, j)).2]? <;> simp [encSilentOption]
-  have hd : ((encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-      (encSilentOption encBool) ((locate clauseBits pos κ B (n, j)).1,
+  have hd : ((encProd encLocatedBit (encSilentOption encBool)
+      ((locate clauseBits pos κ B (n, j)).1,
         x[(locate clauseBits pos κ B (n, j)).2]?)).length + 1) ^ dS ≤ G₄ * (n + 1) := by
     have h1 : 1 ≤ σ ^ dL := Nat.one_le_pow _ _ hσ1
-    have h2 : (encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
-        (encSilentOption encBool) ((locate clauseBits pos κ B (n, j)).1,
+    have h2 : (encProd encLocatedBit (encSilentOption encBool)
+        ((locate clauseBits pos κ B (n, j)).1,
           x[(locate clauseBits pos κ B (n, j)).2]?)).length + 1 ≤ (3 * A + 4) * σ ^ dL := by
       rw [length_encProd]
       dsimp only

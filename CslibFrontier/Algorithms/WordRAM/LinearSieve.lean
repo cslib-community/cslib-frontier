@@ -13,6 +13,7 @@ public import Mathlib.NumberTheory.PrimeCounting
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Linear sieve
@@ -446,8 +447,7 @@ private theorem markLoop_spec {w n lpf primes i cnt : ℕ} {S : Set ℕ} {t : Me
         refine ⟨by omega, hmod, ⟨by omega, hufr, hwf', fun a ha => ?_, fun c hc => ?_⟩, by omega⟩
         · have := (Nat.mul_comm i _).trans_le (Nat.mul_le_of_le_div i _ n (hle.trans hm_le))
           dsimp only
-          rw [Function.update_of_ne (by omega)]
-          exact hout a ha
+          update_simp using hout a ha
         · dsimp only
           by_cases hcj : c = i * Nat.nth Nat.Prime j
           · subst hcj
@@ -523,8 +523,7 @@ private theorem sieveStep_spec {w n lpf primes F i cnt : ℕ} {u : Memory.State}
         (primes + cnt) i (primes + j) = Nat.nth Nat.Prime j := by
       intro j hj
       rcases Nat.lt_or_ge j cnt with h | h
-      · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact hpr j h
+      · update_simp using hpr j h
       · rw [show j = cnt by omega, Function.update_self, hcnt, Nat.nth_count hp]
     have hlp1 : ∀ c ≤ n, Function.update (Function.update u.mem (lpf + i) i) (primes + cnt) i
         (lpf + c) = if Marked i c ∨ (c = i ∧ i.Prime) then c.minFac else 0 := by

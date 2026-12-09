@@ -8,9 +8,11 @@ module
 -- upstream: local-only (regression tests)
 
 import CslibFrontier.DataStructure.AVLTree.PointerMachine.Context
+import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Rotation
 import Mathlib.Tactic.FinCases
 
-/-! The concrete height program realizes the existing AVL constructor while retaining its child. -/
+/-! The structured height program realizes the existing AVL constructor while retaining its
+child, and `Matches` / `heightValue` reject stale cached heights. -/
 
 -- This regression module intentionally exports no declarations.
 set_option linter.privateModule false
@@ -56,17 +58,19 @@ private theorem distinct (oldHeight : ℕ) : AddressesDistinct (tree oldHeight) 
     rcases loc q v hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all [node]
 
 example (oldHeight : ℕ) :
-    ∃ y, Executes (recomputeHeight false true 1) (initial oldHeight) y 9 ∧
+    ∃ y, ExecWithin (SearchTree.PointerMachine.Structured.recomputeHeight false true 1)
+        (initial oldHeight) y 8 ∧
       Represents y.heap none (.node (node 0 7 2) child .nil) ∧
       Matches id 1 (.node (node 0 7 2) child .nil)
         (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) ∧
       y.data 0 = 42 ∧ y.ptr 0 = some 0 := by
-  obtain ⟨y, exec, _, rep, matched, _, data, ptr⟩ := recomputeHeight_mkNode false true id
-    (fun _ _ => rfl) (fun _ _ => rfl) 1 (by decide) (initial oldHeight)
-    (node 0 7 oldHeight) child .nil (.node 3 1 .nil .nil) .nil none
-    (by simp [Represents, initial, node, root, child]) (distinct oldHeight)
-    (by simp [Matches, child, node]) trivial
-    (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) trivial rfl rfl
+  obtain ⟨y, exec, _, rep, matched, _, data, ptr⟩ :=
+    AVLTree.PointerMachine.Structured.recomputeHeight_mkNode false true id
+      (fun _ _ => rfl) (fun _ _ => rfl) 1 (by decide) (initial oldHeight)
+      (node 0 7 oldHeight) child .nil (.node 3 1 .nil .nil) .nil none
+      (by simp [Represents, initial, node, root, child]) (distinct oldHeight)
+      (by simp [Matches, child, node]) trivial
+      (by simp [AVLTree.HeightConsistent, AVLTree.cachedHeight]) trivial rfl
   have updated : { node 0 7 oldHeight with
       data := Function.update (node 0 7 oldHeight).data 1 2 } = node 0 7 2 := by
     change Label.mk 0 _ = Label.mk 0 _
@@ -82,6 +86,10 @@ example (oldHeight : ℕ) :
       { node 0 7 oldHeight with data := Function.update (node 0 7 oldHeight).data 1 2 } child .nil)
       (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) at matched
     simpa only [updated] using matched
+
+-- A stale child cache fails the `heightValue` input contract; only the root cache may be stale.
+example : heightValue (M := model) 0 1 (.node (node 1 3 5) .nil .nil) ≠
+    (BinaryTree.node (node 1 3 5) .nil .nil).height := by decide
 
 -- Equal key trees do not suffice: the complete match detects incorrect cached heights.
 example : ¬ Matches id 1 (tree 99) (AVLTree.mkNode 7 (.node 3 1 .nil .nil) .nil) := by

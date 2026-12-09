@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.WordRAM.Admission
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.PowClog
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Initialized native ExactTriangle preparation
@@ -85,12 +86,7 @@ theorem input_word (n D g p : ℕ) (values : List ℤ) (q : ℕ) :
   simp only [List.length_cons, List.length_nil, Nat.reduceAdd, Nat.add_sub_cancel_left]
   exact List.getD_map values 0 Signed.encode
 
-private theorem budget_bounds (n D g p : ℕ) :
-    4 + 3 * (n * n) ≤ Instances.budget n D g p ∧
-      D ≤ Instances.budget n D g p ∧ g ≤ Instances.budget n D g p ∧
-      n ≤ Instances.budget n D g p ∧ p ≤ Instances.budget n D g p := by
-  dsimp only [Instances.budget, Catalogue.budget]
-  omega
+attribute [local wram_arith] Instances.budget Catalogue.budget envelope width
 
 private theorem budget_le_pow {n D g p : ℕ} (hn : 1 ≤ n)
     (hD : D ≤ n) (hg : g ≤ n) (hp : p ≤ n) :
@@ -121,7 +117,7 @@ private theorem envelope_le_pow {n D g p A κ : ℕ} (hn : 1 ≤ n)
   have hcoef : 290 ≤ b ^ 9 :=
     (by decide : 290 ≤ 2 ^ 9).trans (Nat.pow_le_pow_left (by omega : 2 ≤ b) 9)
   calc
-    envelope n D g p A ≤ 290 * b ^ (κ + 6) := by dsimp only [envelope]; omega
+    envelope n D g p A ≤ 290 * b ^ (κ + 6) := by wram_omega
     _ ≤ b ^ 9 * b ^ (κ + 6) := Nat.mul_le_mul_right _ hcoef
     _ = b ^ (κ + 15) := by rw [← Nat.pow_add]; congr 1; omega
 
@@ -158,12 +154,10 @@ theorem fits_at_width (n D g p A : ℕ) :
       Fits (width n D g p A) (Instances.budget n D g p) := by
   let V := envelope n D g p A
   let k := Nat.clog 2 V
-  have hmag : A + p + 1 < 2 ^ k :=
-    fits_of_lt_clog_le (B := V) (by dsimp only [V, envelope]; omega) (le_refl _)
+  have hmag : A + p + 1 < 2 ^ k := fits_of_lt_clog_le (B := V) (by wram_omega) le_rfl
   have hbudget : Fits k (Instances.budget n D g p) :=
-    fits_of_lt_clog_le (B := V) (by dsimp only [V, envelope]; omega) (le_refl _)
-  refine ⟨⟨by omega, ?_, ?_⟩, hbudget.mono
-    (by dsimp only [width, k, V]; omega)⟩
+    fits_of_lt_clog_le (B := V) (by wram_omega) le_rfl
+  refine ⟨⟨by omega, ?_, ?_⟩, hbudget.mono (by wram_omega)⟩
   · simp only [Nat.add_sub_cancel]
     exact (neg_nonpos.mpr (by positivity)).trans (Int.natCast_nonneg _)
   · simp only [Nat.add_sub_cancel]
@@ -175,21 +169,15 @@ theorem input_fits {n D g p A : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A) :
     InputFits (width n D g p A) (input n D g p values) := by
   obtain ⟨hmag, hbudget⟩ := fits_at_width n D g p A
-  obtain ⟨hlenBound, hD, hg, hn, hp⟩ := budget_bounds n D g p
-  refine ⟨?_, ?_⟩
-  · simpa only [input, List.length_append, List.length_cons, List.length_nil,
-      List.length_map, hlen, Nat.reduceAdd] using hbudget.of_le hlenBound
-  · intro v hmem
-    rcases List.mem_append.mp hmem with h | h
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with rfl | rfl | rfl | rfl
-      · exact hbudget.of_le hD
-      · exact hbudget.of_le hg
-      · exact hbudget.of_le hn
-      · exact hbudget.of_le hp
-    · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h
-      have hs := hmag.of_natAbs_le ((hv z hz).trans (by omega : A ≤ A + p + 1))
-      exact (Signed.encode_fits hs).mono (by dsimp only [width]; omega)
+  dsimp only [Instances.budget, Catalogue.budget] at hbudget
+  refine ⟨by simp only [input, List.length_append, List.length_cons, List.length_nil,
+    List.length_map, hlen, Nat.reduceAdd]; fits, fun v hmem => ?_⟩
+  rcases List.mem_append.mp hmem with h | h
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl <;> fits
+  · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h
+    exact (Signed.encode_fits (hmag.of_natAbs_le ((hv z hz).trans (by omega)))).mono
+      (by wram_omega)
 
 /-- Execute preparation from actual scalar headers and original signed array words, with
 arbitrary old registers and dirty remaining memory. Admission is derived from original
@@ -262,7 +250,7 @@ private theorem pow_width_lt (n D g p A : ℕ) :
     2 ^ width n D g p A < wordBound n D g p A := by
   let V := envelope n D g p A
   let k := Nat.clog 2 V
-  have hV : 1 < V := by dsimp only [V, envelope]; omega
+  have hV : 1 < V := by wram_omega
   have h : 2 ^ k < 2 * V := Nat.pow_clog_lt_mul Nat.one_lt_two (by omega)
   change 2 ^ (k + 3) < 16 * V
   rw [pow_add]

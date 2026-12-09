@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Efficient
-public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Propagate
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Primitives.Garbling.GateGadget.Efficient
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -79,8 +77,8 @@ the coins. -/
     (coins : List Bool) (g : Fin t.q) (i : ℕ) : List Bool :=
   let a := labels.getD (t.A g - 1) []
   let b := labels.getD (t.B g - 1) []
-  let idx := (if HalfGates.colourWord k a then 2 else 0) +
-    (if HalfGates.colourWord k b then 1 else 0)
+  let idx := (if GateGadget.colourWord k a then 2 else 0) +
+    (if GateGadget.colourWord k b then 1 else 0)
   if i = idx then
     List.zipWith xor (labels.getD (t.n + g) [])
       (List.zipWith xor (keyHashWord hash k a (PointPermute.tweak k g i 0))
@@ -104,7 +102,7 @@ simulator's coins. -/
     simGateWord hash k (PointPermute.wireWidth t.topo.val.n t.topo.val.q) t labels coins g).flatten)
   let X := (List.ofFn fun i : Fin t.topo.val.n => PointPermute.simLabel k coins i).flatten
   let d := List.ofFn fun o : Fin t.topo.val.m =>
-    HalfGates.colourWord k (labels.getD (t.topo.val.n + t.topo.val.q - t.topo.val.m + o) []) ^^
+    GateGadget.colourWord k (labels.getD (t.topo.val.n + t.topo.val.q - t.topo.val.m + o) []) ^^
       y.getD o false
   ⟨F, X, d⟩
 
@@ -252,7 +250,7 @@ theorem simPropWords_q (k : ℕ) (f : ValidCircuit) (coins : List Bool) :
           (simBaseLabels k coins) (Wire.ofNat v v.isLt)) := by
   rw [show (phiXor.phi f).topo.val = f.val.topo from rfl,
     simPropWords_eq_propagate k f (phiXor.phi f).free coins
-      (fun g => by simp [phiXor, List.getD_eq_getElem?_getD]) le_rfl,
+      (fun g => by simp [phiXor, List.getD_eq_getElem?_getD]) f.val.q,
     List.take_of_length_le (by simp [size_toCircuit])]
 
 private theorem simRow_eq_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.val.m → Bool)
@@ -275,7 +273,7 @@ private theorem simRow_eq_simulateWith (k : ℕ) (f : ValidCircuit) (y : Fin f.v
   rw [simPropWords_q]
   dsimp only [simRow, phiXor, phiTopo, ConventionalCircuit.topo, Fin.val_cast]
   simp only [getD_ofFn_wire_gate, getD_ofFn_wire_A, getD_ofFn_wire_B,
-    HalfGates.colourWord_labelBits]
+    GateGadget.colourWord_labelBits]
   set idx := (if (A ((toCircuit f).topology.wires g (Fin.cast harity.symm 0))).2 then 2 else 0) +
     (if (A ((toCircuit f).topology.wires g (Fin.cast harity.symm 1))).2 then 1 else 0) with hidx
   have hidx_eq : idx = PointPermute.rowIndex fun a =>
@@ -348,12 +346,12 @@ private theorem simViewWord_eq (k : ℕ) (f : ValidCircuit) (y coins : List Bool
     · rw [size_toCircuit]; rfl
     · rw [List.ofFn_congr (size_toCircuit f)]; rfl
   · simp only [simulateWith, propagate_input (toCircuit f).isOrdered_topology, simBaseLabels,
-      labelBits_labelOfWord (PointPermute.length_simLabel k coins _)]
+      labelBits_labelOfWord (BitString.length_listRow _ _ _)]
     rfl
   · rw [show (phiXor.phi f).topo.val.q = f.val.q from rfl, simPropWords_q]
     simp only [phiXor, phiTopo, ConventionalCircuit.topo]
     refine congrArg List.ofFn (funext fun o => ?_)
-    rw [getD_ofFn_wire_output, HalfGates.colourWord_labelBits]
+    rw [getD_ofFn_wire_output, GateGadget.colourWord_labelBits]
     rfl
 
 /-- **The simulator samples the typed simulator's view.** -/
@@ -400,43 +398,6 @@ private theorem nonXorRank_eq_countP (free : List Bool) (g : ℕ) :
   rw [nonXorRank, List.count_eq_countP]
   rfl
 
-private def simPropStep (k n : ℕ) (free coins : List Bool) (ws : List (List Bool))
-    (gate : ℕ × ℕ) : List (List Bool) :=
-  ws ++ [if free.getD (ws.length - n) false then
-    (List.zipWith xor (ws.getD (min (ws.length + 1) gate.1 - 1) [])
-      (ws.getD (min (ws.length + 1) gate.2 - 1) [])).take (k + 2)
-  else PointPermute.simLabel k coins ws.length]
-
-private theorem simPropWords_eq_foldl (k : ℕ) (t : Topo)
-    (hA : ∀ g : Fin t.q, 1 ≤ t.A g) (hAB_lt : ∀ g : Fin t.q, t.A g < t.B g)
-    (hBg_lt : ∀ g : Fin t.q, t.B g < t.n + 1 + g) (free coins : List Bool)
-    {s : ℕ} (hs : s ≤ t.q) :
-    simPropWords k t free coins s =
-      (t.gateList.take s).foldl (simPropStep k t.n free coins)
-        ((List.range t.n).map (PointPermute.simLabel k coins)) := by
-  induction s with
-  | zero => simp [simPropWords, List.map_range_eq_ofFn]
-  | succ s ih =>
-    have hsq : s < t.q := hs
-    have hA₁ := hA ⟨s, hsq⟩
-    have hAB := hAB_lt ⟨s, hsq⟩
-    have hBg := hBg_lt ⟨s, hsq⟩
-    dsimp only at hA₁ hAB hBg
-    rw [List.take_add_one, List.foldl_append, ← ih hsq.le, simPropWords, dite_eq_left hsq]
-    have hget : t.gateList[s]? = some (t.A ⟨s, hsq⟩, t.B ⟨s, hsq⟩) := by
-      simp [Topo.gateList, hsq]
-    rw [hget]
-    simp only [Option.toList_some, List.foldl_cons, List.foldl_nil, simPropStep,
-      length_simPropWords k t free coins hsq.le, Nat.add_sub_cancel_left,
-      show min (t.n + s + 1) (t.A ⟨s, hsq⟩) = t.A ⟨s, hsq⟩ from Nat.min_eq_right (by omega),
-      show min (t.n + s + 1) (t.B ⟨s, hsq⟩) = t.B ⟨s, hsq⟩ from Nat.min_eq_right (by omega)]
-    by_cases hxor : free.getD s false = true
-    · rw [ite_eq_left hxor, ite_eq_left hxor]
-      have ha := HalfGates.length_getD_le (length_le_of_mem_simPropWords k t free coins s)
-        (t.A ⟨s, hsq⟩ - 1)
-      rw [List.take_of_length_le (by rw [List.length_zipWith]; omega)]
-    · rw [ite_eq_right hxor, ite_eq_right hxor]
-
 private def simRowData (k n q : ℕ) (free : List Bool) (labels : List (List Bool))
     (coins : List Bool) (g a b i : ℕ) : List Bool :=
   let isXor := free.getD g false
@@ -444,8 +405,8 @@ private def simRowData (k n q : ℕ) (free : List Bool) (labels : List (List Boo
     if isXor then [] else
       let la := labels.getD a []
       let lb := labels.getD b []
-      let idx := (if HalfGates.colourWord k la then 2 else 0) +
-        (if HalfGates.colourWord k lb then 1 else 0)
+      let idx := (if GateGadget.colourWord k la then 2 else 0) +
+        (if GateGadget.colourWord k lb then 1 else 0)
       if i = idx then
         List.zipWith xor (labels.getD (n + g) [])
           (List.zipWith xor (keyHashWord hash k la (PointPermute.tweak k g i 0))
@@ -490,7 +451,7 @@ private theorem simViewWord_eq_data (k : ℕ) (y : List Bool) (t : XorTopology)
               (simPropWords k t.topo.val t.free coins t.topo.val.q) coins g a b i)),
         ((List.range t.topo.val.n).map (PointPermute.simLabel k coins)).flatten,
         (List.range t.topo.val.m).map fun o =>
-          HalfGates.colourWord k ((simPropWords k t.topo.val t.free coins t.topo.val.q).getD
+          GateGadget.colourWord k ((simPropWords k t.topo.val t.free coins t.topo.val.q).getD
             (t.topo.val.n + t.topo.val.gateList.length - t.topo.val.m + o) []) ^^
             y.getD o false⟩ := by
   simp only [simViewWord, simFn_eq, Topo.length_gateList, List.map_range_eq_ofFn]
@@ -509,67 +470,36 @@ order, matching `encProd encUnary (encProd encBits encXorTopology)`. -/
 private enc_structure encSimInput : SimInput where
   k : encUnary, output : encBits, topology : encXorTopology
 
-/-- Fold parameters for active-label propagation in the Free-XOR simulator: security parameter,
-input count, XOR-gate flags, and simulator coins. -/
-private structure SimPropParams where
-  /-- Security parameter `k` (encoded in unary). -/
-  k : ℕ
-  /-- Number of input wires `n` (encoded in unary). -/
-  inLen : ℕ
-  /-- XOR-gate indicator bits. -/
-  free : List Bool
-  /-- Simulator random coins. -/
-  coins : List Bool
-
-/-- Framing encoding of `SimPropParams`: unary `k`, unary `inLen`, `free`, and `coins` in field
-order, matching `encProd encUnary (encProd encUnary (encProd encBits encBits))`. -/
-private enc_structure encSimPropParams : SimPropParams where
-  k : encUnary, inLen : encUnary, free : encBits, coins : encBits
-
 attribute [local fun_prop] PointPermute.simLabel_polyTime keyHashWord_polyTime
   PointPermute.tweak_polyTime
 
-private theorem simPropStep_polyTime :
-    ComputableInPolyTime (fun p : (SimPropParams × List (List Bool)) × (ℕ × ℕ) =>
-        simPropStep p.1.1.k p.1.1.inLen p.1.1.free p.1.1.coins p.1.2 p.2)
-      (encProd (encProd encSimPropParams (encList encBits)) (encProd encNat encNat))
-      (encList encBits) := by
-  realize_ppt [simPropStep]
-
-/-- `simPropWords` is computed in polynomial time for any polynomial-time topology satisfying the
-circuit ordering bounds. -/
+/-- `simPropWords` is computed in polynomial time from polynomial-time topology data, XOR flags
+and coins. -/
 theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {t : γ → Topo} {free coins : γ → List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hd : ComputableInPolyTime (fun x => ((t x).n, (t x).m, (t x).gateList)) encIn encTopoData)
     (hfree : ComputableInPolyTime free encIn encBits)
-    (hcoins : ComputableInPolyTime coins encIn encBits)
-    (hA : ∀ x (g : Fin (t x).q), 1 ≤ (t x).A g)
-    (hAB : ∀ x (g : Fin (t x).q), (t x).A g < (t x).B g)
-    (hBg : ∀ x (g : Fin (t x).q), (t x).B g < (t x).n + 1 + g) :
+    (hcoins : ComputableInPolyTime coins encIn encBits) :
     ComputableInPolyTime (fun x => simPropWords (k x) (t x) (free x) (coins x) (t x).q)
       encIn (encList encBits) := by
   have hn := hd.fst'
-  have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encP := encSimPropParams)
-    (encL := encList (encProd encNat encNat)) (encB := encList encBits)
-    (encA := encProd encNat encNat) (encIn := encIn)
-    (step := fun par ws gate => simPropStep par.k par.inLen par.free par.coins ws gate)
-    (par := fun x => (⟨k x, (t x).n, free x, coins x⟩ : SimPropParams))
-    (list := fun x => (t x).gateList)
-    (init := fun x => (List.range (t x).n).map (PointPermute.simLabel (k x) (coins x)))
-    (by realize_ppt) hd.snd'.snd' (by realize_ppt) simPropStep_polyTime
-    (growth := fun x => 2 * (k x + 2) + 1) (by growth_poly)
-    (fun x ws gate _ => by
-      simp only [simPropStep, length_encList, List.map_append, List.sum_append, List.map_cons,
-        List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
+  exact GateGadget.topoFold_polyTime (encG := encProd encNat encNat)
+    (bound := fun x => k x + 2) (t := t) (gates := fun x => (t x).gateList)
+    (wireA := Prod.fst) (wireB := Prod.snd)
+    (init := fun x i => BitString.listRow (k x + 2) i (coins x))
+    (stepData := fun x g _ a b =>
+      if (free x).getD g false then List.zipWith xor a b
+      else BitString.listRow (k x + 2) ((t x).n + g) (coins x))
+    (by realize_ppt) hn hd.snd'.snd' (.fst _ _) (.snd _ _)
+    (by realize_ppt [BitString.listRow]) (by realize_ppt [BitString.listRow])
+    (fun x => Topo.length_gateList (t x))
+    (fun _ _ _ => by simp)
+    (fun _ _ _ _ ha _ => by
       split
-      · simp only [List.length_take]; omega
-      · simp [PointPermute.length_simLabel])
-  convert hfold using 1
-  funext x
-  rw [simPropWords_eq_foldl _ _ (hA x) (hAB x) (hBg x) _ _ le_rfl,
-    List.take_of_length_le (Topo.length_gateList _).le]
+      · rw [List.length_zipWith]; omega
+      · simp)
+    (fun x g => ⟨((t x).A g, (t x).B g), by simp [Topo.gateList], rfl, rfl, fun _ _ => rfl⟩)
 
 @[local fun_prop] private theorem simPropWords_valid_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {k : γ → ℕ} {t : γ → ValidTopo} {free coins : γ → List Bool}
@@ -580,8 +510,6 @@ theorem simPropWords_polyTime_of {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => simPropWords (k x) (t x).val (free x) (coins x) (t x).val.q)
       encIn (encList encBits) :=
   simPropWords_polyTime_of hk (topoData_polyTime.comp ht) hfree hcoins
-    (fun x g => (t x).property.one_le_A g) (fun x g => (t x).property.A_lt_B g)
-    (fun x g => (t x).property.B_lt_gate g)
 
 /-- The number of non-XOR gates in the first `g` gates is computed in polynomial time. -/
 theorem nonXorCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -629,7 +557,7 @@ include hf in
     (hb : ComputableInPolyTime b encIn encUnary) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => simRowData hash (k x) (n x) (q x) (free x) (labels x)
       (coins x) (g x) (a x) (b x) (i x)) encIn encBits :=
-  rowData_polyTime hfree hg hi (by realize_ppt [HalfGates.colourWord])
+  rowData_polyTime hfree hg hi (by realize_ppt [GateGadget.colourWord])
 
 include hf in
 private theorem simViewWord_polyTime :
@@ -637,7 +565,7 @@ private theorem simViewWord_polyTime :
       simViewWord hash p.1.k p.1.output p.1.topology p.2) (encProd encSimInput encBits)
       encPrvView := by
   simp only [simViewWord_eq_data]
-  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [HalfGates.colourWord])
+  refine encPrvView_mk_polyTime ?_ (by realize_ppt) (by realize_ppt [GateGadget.colourWord])
   have hgate : ComputableInPolyTime (fun p : (SimInput × List Bool) × ℕ =>
       p.1.1.topology.topo.val.gateList.getD p.2 (0, 0))
       (encProd (encProd encSimInput encBits) encUnary) (encProd encNat encNat) := by

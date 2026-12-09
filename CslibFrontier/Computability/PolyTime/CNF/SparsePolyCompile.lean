@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Data.List.GetD
 
 /-!
@@ -788,9 +789,7 @@ theorem length_equationVars_le {k : ℕ} {eq : List (List ℕ)} (hk : ∀ m ∈ 
     (equationVars eq).length ≤ k * eq.length := by
   refine (length_sortDedup_le _).trans ?_
   rw [List.length_flatten, mul_comm]
-  exact (List.sum_le_length_nsmul _ k fun x hx => by
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hx; exact hk m hm).trans_eq (by
-      rw [List.length_map, smul_eq_mul])
+  exact List.sum_map_le_length_mul hk
 
 /-- `findHeavyVar n b₀ sys = some v` iff `v < n` is minimal with `varDegree v sys > b₀`. -/
 theorem findHeavyVar_eq_some_iff {n b₀ : ℕ} {sys : List (List (List ℕ))} {v : ℕ} :

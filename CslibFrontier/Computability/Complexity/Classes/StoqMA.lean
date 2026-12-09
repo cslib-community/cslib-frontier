@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
@@ -952,15 +953,10 @@ private theorem bernoulli_third_bound {δ : ℝ} {R : ℕ}
 private theorem card_filter_le_iff_compl {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
     (R : ℕ) (u : Fin (2 * R) → κ) :
     (univ.filter fun j => u j ∈ S).card ≤ R ↔ R ≤ (univ.filter fun j => u j ∈ Sᶜ).card := by
-  have hdisj := Finset.disjoint_filter (s := (univ : Finset (Fin (2 * R))))
-    (p := fun j => u j ∈ S) (q := fun j => u j ∈ Sᶜ)
-    |>.mpr fun _ _ h1 h2 => (Finset.mem_compl.mp h2) h1
-  have hadd := Finset.card_union_of_disjoint hdisj
-  have hunion : (univ.filter fun j => u j ∈ S) ∪ (univ.filter fun j => u j ∈ Sᶜ) = univ := by
-    ext j
-    simp [em]
-  rw [hunion, Finset.card_univ, Fintype.card_fin] at hadd
-  omega
+  have h := Finset.card_filter_not (univ : Finset (Fin (2 * R))) (fun j => u j ∈ S)
+  simp only [← Finset.mem_compl, Finset.card_univ, Fintype.card_fin] at h
+  rw [h, Nat.le_sub_iff_add_le ((Finset.card_filter_le _ _).trans_eq (by simp))]
+  simpa only [two_mul] using (Nat.add_le_add_iff_left (n := R)).symm
 
 /-- Action of `tensorPowerApply` on a `2 R`-fold product witness factors through the 1-dimensional
 isometry `A' v () = ∑ w, A v w * ψ w`. -/

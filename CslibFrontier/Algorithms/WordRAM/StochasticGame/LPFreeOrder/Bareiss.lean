@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.Tuple.Basic
@@ -838,9 +839,7 @@ private theorem zeroRow_spec {w : ℕ} {p : SSGParams} {i : ℕ} {t : Memory.Sta
           rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self]
           exact ⟨rfl, rfl⟩
         · have hmul_j := mat_idx_lt hi (by omega : j ≤ p.r)
-          rw [Function.update_of_ne (by ssg_omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
-          exact hdone j (by omega)
+          update_simp [matSignBase, matMagBase] using hdone j (by omega)
       · dsimp only
         rw [Function.update_of_ne (ha k (by omega)).2,
           Function.update_of_ne (ha k (by omega)).1]
@@ -1042,10 +1041,9 @@ private theorem buildMatRowPost {inst : SSGInstance} {π : Equiv.Perm (Fin inst.
         split_ifs <;> omega
       change (if 0 < mutRhs then 1 else 0) = if 0 < inst.game.permRhs π iFin then 1 else 0
       simp only [hiff]
-    · rw [Function.update_of_ne (by omega),
-        Function.update_of_ne (by have := i'.isLt; ssg_omega),
-        Function.update_of_ne (by have := i'.isLt; ssg_omega),
-        ht0_keep _ fun j' hj' => by
+    · have := i'.isLt
+      update_simp [matMagBase, reachBase]
+      rw [ht0_keep _ fun j' hj' => by
           have := mat_idx_lt hi hj'; have := i'.isLt; constructor <;> ssg_omega]
       exact hprev_r i' (by omega)
 
@@ -1686,10 +1684,8 @@ private theorem zeroInactiveCell_step_spec {inst : SSGInstance} {w i j : ℕ}
     have hneq_idx : a.val * (p.r + 1) + b.val ≠ i * (p.r + 1) + j :=
       fun h => hab ((mat_cell_eq_iff hj a b).mpr h)
     have hmul_ab := mat_idx_lt (r := p.r) a.isLt (Nat.le_of_lt_succ b.isLt)
-    rw [Function.update_of_ne (by ssg_omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
-    simp only [hlt_iff a b hab]
-    exact hmat' a b
+    update_simp [matSignBase, matMagBase]
+    simpa only [hlt_iff a b hab] using hmat' a b
   have hkeep_eq : ∀ (heq : (halfAvgSystemTable (inst.game.permActiveMatrix π)
         (inst.game.permActiveRhs π)).entry i j = rawPermEntry inst.game π iFin jFin),
       j + 1 = j + 1 ∧ ∀ a : Fin inst.game.r, ∀ b : Fin (inst.game.r + 1),
@@ -2206,9 +2202,7 @@ private theorem copyNextLoop_spec {inst : SSGInstance} {w c : ℕ}
         rw [Function.update_of_ne (by ssg_omega), Function.update_self, Function.update_self,
           hnext_s_eq, hnext_m_eq]
         exact ⟨rfl, rfl⟩
-      · rw [Function.update_of_ne (by ssg_omega), Function.update_of_ne (by omega),
-          Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
-        exact hcopied q (by omega))
+      · update_simp [matSignBase, matMagBase] using hcopied q (by omega))
     (fun _ t2 ⟨_, hcopied⟩ _ a b => by
       obtain ⟨h1, h2⟩ := hcopied _ (mat_idx_lt a.isLt (Nat.le_of_lt_succ b.isLt))
       rw [h1, h2]; exact htNext_post a b)
