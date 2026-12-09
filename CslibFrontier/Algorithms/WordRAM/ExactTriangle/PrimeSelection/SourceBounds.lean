@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Flat
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.SourceBounds
 import CslibFrontier.Foundations.Data.Nat.ClogPow
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Logarithmic source admission and polynomial selection prefixes
@@ -30,22 +30,10 @@ open Cslib.WordRAM
 
 private theorem controller_clog_le {n D : ℕ} (hDn : D ≤ n) :
     Nat.clog 2 (4 * (D + 2) * (D + 2) + 5) ≤ 5 * Nat.clog 2 (n + 2) := by
-  have hb2 : 4 ≤ (n + 2) ^ 2 := (show 4 ≤ (2 : ℕ) ^ 2 by decide).trans
-    (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 2)
-  have hb3 : 8 ≤ (n + 2) ^ 3 := (show 8 ≤ (2 : ℕ) ^ 3 by decide).trans
-    (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 3)
-  have hs : (D + 2) * (D + 2) ≤ (n + 2) ^ 2 := by
-    simpa only [pow_two] using Nat.mul_le_mul (by omega : D + 2 ≤ n + 2)
-      (by omega : D + 2 ≤ n + 2)
-  have hB : 4 * (D + 2) * (D + 2) + 5 ≤ (n + 2) ^ 5 := by
-    calc
-      _ ≤ 8 * (n + 2) ^ 2 := by nlinarith only [hb2, hs]
-      _ ≤ (n + 2) ^ 3 * (n + 2) ^ 2 := Nat.mul_le_mul_right _ hb3
-      _ = _ := by rw [← pow_add]
-  have hp := hB.trans (Nat.pow_le_pow_left
-    (Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) (n + 2)) 5)
-  rw [← pow_mul, Nat.mul_comm (Nat.clog 2 (n + 2)) 5] at hp
-  exact Nat.clog_le_of_le_pow hp
+  have : 1 ≤ Nat.clog 2 (n + 2) := by nat_log
+  have : D + 2 ≤ 2 ^ Nat.clog 2 (n + 2) :=
+    (by omega : D + 2 ≤ n + 2).trans (Nat.le_pow_clog Nat.one_lt_two _)
+  nat_log
 
 /-- Polynomial original weights and `D ≤ n` give a positive logarithmic threshold for the
 actual prime scan and every concrete counter call. No candidate prime is an input. -/

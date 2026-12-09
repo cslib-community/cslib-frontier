@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
-public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD
@@ -77,10 +77,11 @@ per-round log-arities `stepLog : Fin m → ℕ` (`1 ≤ stepLog i`, cumulative l
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FRI.friCumLog`, `Cslib.Crypto.Protocols.FRI.FRISmoothParams`,
+  `Cslib.Crypto.Protocols.FRI.FRISmoothParams.binary`,
   `Cslib.Crypto.Protocols.FRI.FRIParams`, `Cslib.Crypto.Protocols.FRI.FRIParams.toSmooth`,
   `Cslib.Crypto.Protocols.FRI.FRIChal`: per-round smooth folding schedule, smooth and binary
-  parameter bundles, embedding of binary parameters into smooth parameters, and public-coin
-  challenge structure.
+  parameter bundles (plus the constant 2-to-1 constructor `FRISmoothParams.binary`), embedding of
+  binary parameters into smooth parameters, and public-coin challenge structure.
 * `Cslib.Crypto.Protocols.FRI.evalLagrange`: computable Lagrange interpolation evaluator bridged
   to Mathlib's `Lagrange.interpolate` via `Lagrange.eval_basis`.
 * `Cslib.Crypto.Protocols.FRI.padOracle`, `Cslib.Crypto.Protocols.FRI.restrictOracle`,
@@ -530,6 +531,74 @@ theorem arity_sub_one_mul_domainSize_le_first (params : FRISmoothParams F) (i : 
       (Nat.mul_le_mul_right _ (params.two_le_arity ⟨0, i.pos⟩)).trans_eq
         (params.domainSize_eq_arity_mul_succ ⟨0, i.pos⟩).symm
     omega
+
+/-- Construct binary 2-to-1 `FRISmoothParams` with the constant folding schedule
+`stepLog := fun _ => 1` (preserving `d, m, kFinal, q, g, ω` at reducible transparency). -/
+abbrev binary (d m kFinal q : ℕ) (g ω : F)
+    (hm : m ≤ d) (hkPos : 1 ≤ kFinal) (hkLe : kFinal ≤ 2 ^ (d - m))
+    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hω : IsPrimitiveRoot ω (2 ^ d)) :
+    FRISmoothParams F where
+  d := d
+  m := m
+  stepLog := fun _ => 1
+  kFinal := kFinal
+  q := q
+  g := g
+  ω := ω
+  hstepPos := fun _ => le_rfl
+  htotal := by rwa [friCumLog_const_one le_rfl]
+  hkPos := hkPos
+  hkLe := by rwa [friCumLog_const_one le_rfl]
+  hg := hg
+  h2 := h2
+  hω := hω
+
+section Binary
+
+variable {d m kFinal q : ℕ} {g ω : F} {hm : m ≤ d} {hkPos : 1 ≤ kFinal}
+  {hkLe : kFinal ≤ 2 ^ (d - m)} {hg : g ≠ 0} {h2 : (2 : F) ≠ 0}
+  {hω : IsPrimitiveRoot ω (2 ^ d)}
+
+/-- Under `FRISmoothParams.binary`, cumulative folding log-arity at round `i ≤ m` is `i`. -/
+@[simp]
+theorem binary_cumLog {i : ℕ} (hi : i ≤ m) :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).cumLog i = i :=
+  friCumLog_const_one hi
+
+/-- Under `FRISmoothParams.binary`, total folding log-arity equals `m`. -/
+theorem binary_totalLog :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).totalLog = m :=
+  friCumLog_const_one le_rfl
+
+/-- Under `FRISmoothParams.binary`, every folding round has arity `2`. -/
+@[simp]
+theorem binary_arity (i : Fin m) :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).arity i = 2 := by
+  simp [arity]
+
+/-- Under `FRISmoothParams.binary`, the sum of per-round arities equals `2 * m`. -/
+@[simp]
+theorem binary_aritySum :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).aritySum = 2 * m := by
+  simp only [aritySum, arity, pow_one, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    smul_eq_mul, mul_comm]
+
+/-- Under `FRISmoothParams.binary`, the first-round log-arity `firstStepLog` is `1`. -/
+theorem binary_firstStepLog :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).firstStepLog = 1 := by
+  dsimp only [firstStepLog]
+  split_ifs <;> rfl
+
+/-- Under `FRISmoothParams.binary`, the committed-proof-oracle opening count equals
+`kFinal + q * (3 * m + 2)`. -/
+@[simp]
+theorem binary_proofOracleQueries :
+    (binary d m kFinal q g ω hm hkPos hkLe hg h2 hω).proofOracleQueries =
+      kFinal + q * (3 * m + 2) := by
+  simp only [proofOracleQueries, singleRepQueries, binary_aritySum]
+  ring
+
+end Binary
 
 end FRISmoothParams
 

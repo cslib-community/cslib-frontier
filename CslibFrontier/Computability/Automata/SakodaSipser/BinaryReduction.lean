@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.SakodaSipser.Defs
-public import Mathlib.Data.Fintype.Pigeonhole
+import Mathlib.Data.Fintype.Pigeonhole
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Logic.Equiv.Fin.Basic
-public import Mathlib.Logic.Function.Iterate
+import Mathlib.Logic.Function.Iterate
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -110,33 +110,64 @@ def BinDFA2.accepts (D : BinDFA2) (w : List Bool) : Bool :=
 
 /-! ## Section 2: Pigeonhole Fuel Equivalence for `BinDFA2` -/
 
-/-- Generic deterministic trace pigeonhole lemma: if a deterministic transition `step : α → α`
-on a finite type `α` first hits a predicate `stop` at time `t`, then `t < Fintype.card α`. -/
-private lemma first_hit_lt_card {α : Type*} [Fintype α] (step : α → α) (stop : α → Prop)
-    (x : α) (t : ℕ) (ht : stop (step^[t] x)) (hmin : ∀ s < t, ¬ stop (step^[s] x)) :
-    t < Fintype.card α := by
-  by_contra hge
-  push Not at hge
-  have hlt : Fintype.card α < Fintype.card (Fin (t + 1)) := by
-    rw [Fintype.card_fin]; omega
-  obtain ⟨i, j, hne, heq⟩ :=
-    Fintype.exists_ne_map_eq_of_card_lt (fun k : Fin (t + 1) => step^[k.val] x) hlt
-  have hlt_ij : i.val < j.val ∨ j.val < i.val := Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hne)
-  rcases hlt_ij with h | h
-  · let s := i.val + (t - j.val)
-    have hs_lt : s < t := by omega
-    have htrace : step^[s] x = step^[t] x := by
-      have h1 : s = (t - j.val) + i.val := by omega
-      have h2 : t = (t - j.val) + j.val := by omega
-      rw [h1, Function.iterate_add_apply, heq, ← Function.iterate_add_apply, ← h2]
-    exact hmin s hs_lt (htrace ▸ ht)
-  · let s := j.val + (t - i.val)
-    have hs_lt : s < t := by omega
-    have htrace : step^[s] x = step^[t] x := by
-      have h1 : s = (t - i.val) + j.val := by omega
-      have h2 : t = (t - i.val) + i.val := by omega
-      rw [h1, Function.iterate_add_apply, ← heq, ← Function.iterate_add_apply, ← h2]
-    exact hmin s hs_lt (htrace ▸ ht)
+/-- Generic deterministic fuel-run pigeonhole lemma: if a fuel-indexed runner `run` on a finite
+state space `α` returns `default` at fuel `0` and steps via `(imm x).getD (run k (step x))`,
+then any non-default outcome reached with arbitrary fuel `k` is already reached within
+`Fintype.card α + 1` steps. -/
+private lemma fuelRun_pigeonhole {α β : Type*} [Fintype α] (run : ℕ → α → β) (step : α → α)
+    (imm : α → Option β) (default : β)
+    (h0 : ∀ x, run 0 x = default)
+    (hsucc : ∀ k x, run (k + 1) x = (imm x).getD (run k (step x)))
+    {k : ℕ} {x : α} {out : β} (hout : out ≠ default) (hrun : run k x = out) :
+    run (Fintype.card α + 1) x = out := by
+  have hiff : ∀ k x,
+      run k x = out ↔
+        ∃ t < k, imm (step^[t] x) = some out ∧ ∀ s < t, imm (step^[s] x) = none := by
+    intro k
+    induction k with
+    | zero => exact fun x => by simp [h0, hout.symm]
+    | succ k ih =>
+      intro x
+      rw [hsucc]
+      cases himm : imm x with
+      | some y =>
+        simp only [Option.getD_some]
+        refine ⟨fun h => ⟨0, Nat.zero_lt_succ k, h ▸ himm, fun s hs => by omega⟩, ?_⟩
+        rintro ⟨t, _, ht, hmin⟩
+        cases t with
+        | zero => simpa [himm] using ht
+        | succ t' =>
+          exact absurd (himm.symm.trans (hmin 0 (Nat.zero_lt_succ t'))) (Option.some_ne_none y)
+      | none =>
+        simp only [Option.getD_none, ih (step x)]
+        constructor
+        · rintro ⟨t, ht, hta, hmin⟩
+          refine ⟨t + 1, Nat.succ_lt_succ ht, by simpa [Function.iterate_succ_apply] using hta, ?_⟩
+          rintro (_ | s') hs
+          · exact himm
+          · simpa [Function.iterate_succ_apply] using hmin s' (Nat.lt_of_succ_lt_succ hs)
+        · rintro ⟨_ | t', ht, hta, hmin⟩
+          · simp [himm] at hta
+          · exact ⟨t', Nat.lt_of_succ_lt_succ ht, by simpa [Function.iterate_succ_apply] using hta,
+              fun s hs => by
+                simpa [Function.iterate_succ_apply] using hmin (s + 1) (Nat.succ_lt_succ hs)⟩
+  obtain ⟨t, _, ht, hmin⟩ := (hiff k x).mp hrun
+  have ht_lt : t < Fintype.card α := by
+    by_contra hge
+    push Not at hge
+    obtain ⟨i, j, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt
+      (fun m : Fin (t + 1) => step^[m.val] x)
+      ((Fintype.card_fin (t + 1)).symm ▸ Nat.lt_succ_of_le hge)
+    suffices ∀ a b : Fin (t + 1), a.val < b.val → step^[a.val] x = step^[b.val] x → False by
+      rcases Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h | h
+      · exact this i j h heq
+      · exact this j i h heq.symm
+    intro a b hab heq'
+    have htrace : step^[a.val + (t - b.val)] x = step^[t] x := by
+      rw [Nat.add_comm a.val, Function.iterate_add_apply, heq', ← Function.iterate_add_apply,
+        Nat.sub_add_cancel (by omega)]
+    exact Option.some_ne_none out (ht.symm.trans (htrace ▸ hmin _ (by omega)))
+  exact (hiff (Fintype.card α + 1) x).mpr ⟨t, by omega, ht, hmin⟩
 
 /-- Head movement update on a binary tape of length `len`. -/
 def binMovePos (len pos : ℕ) (mv : BinMove) : ℕ :=
@@ -153,14 +184,12 @@ lemma BinDFA2.runFuel_mono (D : BinDFA2) (w : List Bool) :
   | f₁ + 1, 0, hle, _, _, _ => by omega
   | f₁ + 1, f₂ + 1, hle, q, pos, h => by
     simp only [BinDFA2.runFuel] at h ⊢
-    by_cases hacc : D.isAccept q = true
-    · simp [hacc]
-    · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-      by_cases hrej : D.isReject q = true
-      · simp [haccF, hrej] at h
-      · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-        simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at h ⊢
+    cases hacc : D.isAccept q
+    · cases hrej : D.isReject q
+      · simp only [hacc, hrej, Bool.false_eq_true, ↓reduceIte] at h ⊢
         exact D.runFuel_mono w (Nat.le_of_succ_le_succ hle) _ _ h
+      · simp [hacc, hrej] at h
+    · simp
 
 /-- Single unconditional configuration step of `BinDFA2` on the finite configuration space
 `Fin D.states × Fin (w.length + 2)`. -/
@@ -171,60 +200,6 @@ private def BinDFA2.stepBounded (D : BinDFA2) (w : List Bool)
     have hlt := cfg.2.isLt
     cases mv <;> simp only [binMovePos] <;> omega⟩)
 
-private lemma BinDFA2.runFuel_eq_true_iff_hit (D : BinDFA2) (w : List Bool) :
-    ∀ (k : ℕ) (cfg : Fin D.states × Fin (w.length + 2)),
-      D.runFuel w k cfg.1 cfg.2.val = true ↔
-        ∃ t < k,
-          D.isAccept ((D.stepBounded w)^[t] cfg).1 = true ∧
-          ∀ s < t,
-            D.isAccept ((D.stepBounded w)^[s] cfg).1 = false ∧
-            D.isReject ((D.stepBounded w)^[s] cfg).1 = false
-  | 0, cfg => by
-    simp [BinDFA2.runFuel]
-  | k + 1, cfg => by
-    rcases cfg with ⟨q, pos⟩
-    simp only [BinDFA2.runFuel]
-    by_cases hacc : D.isAccept q = true
-    · simp only [hacc, ↓reduceIte, true_iff]
-      exact ⟨0, Nat.zero_lt_succ k, by simpa using hacc, fun s hs => by omega⟩
-    · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-      by_cases hrej : D.isReject q = true
-      · simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrej, false_iff, not_exists, not_and]
-        intro t _ hta hmin
-        cases t with
-        | zero => simp [haccF] at hta
-        | succ t' =>
-          have h0 := (hmin 0 (Nat.zero_lt_succ t')).2
-          simp [hrej] at h0
-      · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-        simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF]
-        have hstep_val :
-            D.runFuel w k (D.step q (binTapeAt w pos.val)).1
-              (match (D.step q (binTapeAt w pos.val)).2 with
-                | .left => pos.val - 1
-                | .stay => pos.val
-                | .right => min (pos.val + 1) (w.length + 1)) =
-            D.runFuel w k (D.stepBounded w (q, pos)).1 (D.stepBounded w (q, pos)).2.val := by
-          rfl
-        rw [hstep_val, D.runFuel_eq_true_iff_hit w k (D.stepBounded w (q, pos))]
-        constructor
-        · rintro ⟨t, ht, hta, hmin⟩
-          refine ⟨t + 1, Nat.succ_lt_succ ht, ?_, ?_⟩
-          · simpa [Function.iterate_succ_apply] using hta
-          · intro s hs
-            cases s with
-            | zero => simp [haccF, hrejF]
-            | succ s' =>
-              simpa [Function.iterate_succ_apply] using hmin s' (Nat.lt_of_succ_lt_succ hs)
-        · rintro ⟨t, ht, hta, hmin⟩
-          cases t with
-          | zero => simp [haccF] at hta
-          | succ t' =>
-            refine ⟨t', Nat.lt_of_succ_lt_succ ht, ?_, ?_⟩
-            · simpa [Function.iterate_succ_apply] using hta
-            · intro s hs
-              simpa [Function.iterate_succ_apply] using hmin (s + 1) (Nat.succ_lt_succ hs)
-
 /-- A `BinDFA2` accepts `w` within the standard fuel bound iff it reaches an accepting state for
 some finite amount of fuel. -/
 theorem BinDFA2.accepts_eq_true_iff (D : BinDFA2) (w : List Bool) :
@@ -233,19 +208,27 @@ theorem BinDFA2.accepts_eq_true_iff (D : BinDFA2) (w : List Bool) :
   · intro h
     exact ⟨(w.length + 2) * D.states + 1, h⟩
   · rintro ⟨fuel, hfuel⟩
-    let cfg0 : Fin D.states × Fin (w.length + 2) := (D.start, ⟨1, by omega⟩)
-    obtain ⟨t, _, hta, hmin⟩ := (D.runFuel_eq_true_iff_hit w fuel cfg0).mp hfuel
-    have ht_lt : t < Fintype.card (Fin D.states × Fin (w.length + 2)) :=
-      first_hit_lt_card (D.stepBounded w) (fun c => D.isAccept c.1 = true) cfg0 t hta
-        (fun s hs hacc => by
-          have := (hmin s hs).1
-          rw [hacc] at this
-          exact Bool.noConfusion this)
+    have hres := fuelRun_pigeonhole
+      (fun k (c : Fin D.states × Fin (w.length + 2)) => D.runFuel w k c.1 c.2.val)
+      (D.stepBounded w)
+      (fun c =>
+        if D.isAccept c.1 then some true
+        else if D.isReject c.1 then some false
+        else none)
+      false (fun _ => rfl)
+      (fun k ⟨q, pos⟩ => by
+        simp only [BinDFA2.runFuel]
+        cases hacc : D.isAccept q
+        · cases hrej : D.isReject q
+          · simp only [Bool.false_eq_true, ↓reduceIte, Option.getD_none]
+            rfl
+          · simp
+        · simp)
+      (x := (D.start, ⟨1, by omega⟩))
+      (by decide) hfuel
     have hcard : Fintype.card (Fin D.states × Fin (w.length + 2)) = (w.length + 2) * D.states := by
       rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.mul_comm]
-    rw [hcard] at ht_lt
-    exact (D.runFuel_eq_true_iff_hit w ((w.length + 2) * D.states + 1) cfg0).mpr
-      ⟨t, by omega, hta, hmin⟩
+    simpa [BinDFA2.accepts, hcard] using hres
 
 /-! ## Section 3: Fixed-Length `h^2`-Bit Block Encoding of `Rel h` -/
 
@@ -324,7 +307,7 @@ lemma encWord_getElem (h : ℕ) (W : List (Rel h)) (t off : ℕ)
     cases t with
     | zero =>
       simp only [encWord_cons, Nat.zero_mul, Nat.zero_add, List.getElem_cons_zero]
-      rw [List.getElem_append_left (by rw [encRel_length]; exact hoff)]
+      rw [List.getElem_append_left (encRel_length h R ▸ hoff)]
     | succ t' =>
       simp only [encWord_cons, List.getElem_cons_succ]
       have hge : (encRel h R).length ≤ (t' + 1) * (h * h) + off := by
@@ -336,8 +319,11 @@ lemma encWord_getElem (h : ℕ) (W : List (Rel h)) (t off : ℕ)
         have : (t' + 1) * (h * h) + off = t' * (h * h) + off + h * h := by ring
         omega
       simp only [hidx]
-      exact ih t' (Nat.lt_of_succ_lt_succ ht)
-        (by rw [encWord_length]; nlinarith [Nat.lt_of_succ_lt_succ ht]) hoff'
+      have ht' : t' < W.length := Nat.lt_of_succ_lt_succ ht
+      have hlt' : t' * (h * h) + off < (encWord h W).length := by
+        rw [encWord_length]
+        nlinarith
+      exact ih t' ht' hlt' hoff'
 
 /-! ## Section 4: Polynomial-State Binary `1NFA` Recognizing Encoded `OWLh` -/
 
@@ -432,19 +418,22 @@ private def interiorPred (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P : Fin h → Boo
     | .inr (i, j, k) =>
         decide (k.val = m ∧ P i = true ∧ (i.val * h + j.val ≤ m → R.rel i j = true))
 
-private lemma owlBinNFA_stepSet_iff (h : ℕ) (hh : 2 ≤ h)
-    (S : Fin (owlBinNFA h hh).states → Bool) (b : Bool) (s : OWLState h) :
-    (owlBinNFA h hh).stepSet S b (owlStateEquiv h s) = true ↔
-      ∃ r : OWLState h, S (owlStateEquiv h r) = true ∧ owlStep h r b s = true := by
+private lemma owlBinNFA_stepSet_eq_of_iff (h : ℕ) (hh : 2 ≤ h)
+    (S T : Fin (owlBinNFA h hh).states → Bool) (b : Bool)
+    (hiff : ∀ s : OWLState h,
+      (∃ r : OWLState h, S (owlStateEquiv h r) = true ∧ owlStep h r b s = true) ↔
+        T (owlStateEquiv h s) = true) :
+    (owlBinNFA h hh).stepSet S b = T := by
+  funext q
+  obtain ⟨s, rfl⟩ := (owlStateEquiv h).surjective q
+  apply Bool.eq_iff_iff.mpr
+  rw [← hiff s]
   unfold BinNFA1.stepSet
   rw [decide_eq_true_eq]
   constructor
   · rintro ⟨r, hSr, hstep⟩
-    have hr : (owlStateEquiv h) ((owlStateEquiv h).symm r) = r :=
-      (owlStateEquiv h).apply_symm_apply r
-    refine ⟨(owlStateEquiv h).symm r, ?_, ?_⟩
-    · rw [hr]; exact hSr
-    · simpa [owlBinNFA] using hstep
+    refine ⟨(owlStateEquiv h).symm r, ?_, by simpa [owlBinNFA] using hstep⟩
+    rwa [(owlStateEquiv h).apply_symm_apply r]
   · rintro ⟨r, hSr, hstep⟩
     exact ⟨owlStateEquiv h r, hSr, by simpa [owlBinNFA] using hstep⟩
 
@@ -456,25 +445,18 @@ private lemma encRel_bit_eq_rel_of_eq (h : ℕ) (R : Rel h) (i j : Fin h) (idx :
 
 private lemma owlBinNFA_block_step0 (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P : Fin h → Bool) :
     (owlBinNFA h hh).stepSet (boundaryPred h hh P)
-        ((encRel h R)[0]'(by rw [encRel_length]; exact zero_lt_sq hh)) =
+        ((encRel h R)[0]'(encRel_length h R ▸ zero_lt_sq hh)) =
       interiorPred h hh R P 0 := by
-  funext q
-  obtain ⟨s, rfl⟩ := (owlStateEquiv h).surjective q
-  apply Bool.eq_iff_iff.mpr
-  rw [owlBinNFA_stepSet_iff]
-  cases s with
-  | inl j' =>
-    simp only [interiorPred, Equiv.symm_apply_apply, Bool.false_eq_true, iff_false, not_exists,
+  apply owlBinNFA_stepSet_eq_of_iff
+  rintro (j' | ⟨i, j, k⟩)
+  · simp only [interiorPred, Equiv.symm_apply_apply, Bool.false_eq_true, iff_false, not_exists,
       not_and]
     rintro (i | ⟨i, j, k⟩) hS hstep
     · simp [owlStep] at hstep
     · simp [boundaryPred] at hS
-  | inr x =>
-    rcases x with ⟨i, j, k⟩
-    simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq]
+  · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq]
     constructor
-    · rintro ⟨r, hS, hstep⟩
-      rcases r with i' | ⟨i', j', k'⟩
+    · rintro ⟨i' | ⟨i', j', k'⟩, hS, hstep⟩
       · simp only [boundaryPred, Equiv.symm_apply_apply] at hS
         simp only [owlStep, decide_eq_true_eq] at hstep
         rcases hstep with ⟨rfl, hk0, hbit⟩
@@ -495,32 +477,20 @@ private lemma owlBinNFA_block_step_mid (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P :
     (owlBinNFA h hh).stepSet (interiorPred h hh R P m)
         ((encRel h R)[m + 1]'(by rw [encRel_length]; omega)) =
       interiorPred h hh R P (m + 1) := by
-  funext q
-  obtain ⟨s, rfl⟩ := (owlStateEquiv h).surjective q
-  apply Bool.eq_iff_iff.mpr
-  rw [owlBinNFA_stepSet_iff]
-  cases s with
-  | inl j' =>
-    have hR : interiorPred h hh R P (m + 1) (owlStateEquiv h (.inl j')) = false := by
-      simp [interiorPred]
-    rw [hR]
-    simp only [Bool.false_eq_true, iff_false, not_exists, not_and]
+  apply owlBinNFA_stepSet_eq_of_iff
+  rintro (j' | ⟨i, j, k'⟩)
+  · simp only [interiorPred, Equiv.symm_apply_apply, Bool.false_eq_true, iff_false, not_exists,
+      not_and]
     rintro (i | ⟨i, j, k⟩) hS hstep
-    · simp [interiorPred] at hS
-    · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq] at hS
+    · simp at hS
+    · simp only [decide_eq_true_eq] at hS
       simp only [owlStep, decide_eq_true_eq] at hstep
       omega
-  | inr x =>
-    rcases x with ⟨i, j, k'⟩
-    have hR : interiorPred h hh R P (m + 1) (owlStateEquiv h (.inr (i, j, k'))) = true ↔
-        k'.val = m + 1 ∧ P i = true ∧ (i.val * h + j.val ≤ m + 1 → R.rel i j = true) := by
-      simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq]
-    rw [hR]
+  · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq]
     constructor
-    · rintro ⟨r, hS, hstep⟩
-      rcases r with i0 | ⟨i0, j0, k0⟩
-      · simp [interiorPred] at hS
-      · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq] at hS
+    · rintro ⟨i0 | ⟨i0, j0, k0⟩, hS, hstep⟩
+      · simp at hS
+      · simp only [decide_eq_true_eq] at hS
         simp only [owlStep, decide_eq_true_eq] at hstep
         rcases hS with ⟨hk0, hPi, hrel⟩
         rcases hstep with ⟨rfl, rfl, hk', hbit⟩
@@ -531,7 +501,7 @@ private lemma owlBinNFA_block_step_mid (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P :
           exact hbit (by omega)
     · rintro ⟨hk', hPi, hrel⟩
       refine ⟨.inr (i, j, ⟨m, by omega⟩), ?_, ?_⟩
-      · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq, true_and]
+      · simp only [decide_eq_true_eq, true_and]
         exact ⟨hPi, fun hle => hrel (Nat.le_succ_of_le hle)⟩
       · simp only [owlStep, decide_eq_true_eq, true_and]
         refine ⟨hk', fun heq => ?_⟩
@@ -540,29 +510,14 @@ private lemma owlBinNFA_block_step_mid (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P :
 
 private lemma owlBinNFA_block_step_last (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P : Fin h → Bool) :
     (owlBinNFA h hh).stepSet (interiorPred h hh R P (h * h - 2))
-        ((encRel h R)[h * h - 1]'(by rw [encRel_length]; exact sq_sub_one_lt hh)) =
+        ((encRel h R)[h * h - 1]'(encRel_length h R ▸ sq_sub_one_lt hh)) =
       boundaryPred h hh (fun j => decide (∃ i : Fin h, P i = true ∧ R.rel i j = true)) := by
   have hB : 4 ≤ h * h := by nlinarith
-  funext q
-  obtain ⟨s, rfl⟩ := (owlStateEquiv h).surjective q
-  apply Bool.eq_iff_iff.mpr
-  rw [owlBinNFA_stepSet_iff]
-  cases s with
-  | inr x =>
-    rcases x with ⟨i, j, k'⟩
-    simp only [boundaryPred, Equiv.symm_apply_apply, Bool.false_eq_true, iff_false, not_exists,
-      not_and]
-    rintro (i0 | ⟨i0, j0, k0⟩) hS hstep
-    · simp [interiorPred] at hS
-    · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq] at hS
-      simp only [owlStep, decide_eq_true_eq] at hstep
-      have := k'.isLt
-      omega
-  | inl j' =>
-    simp only [boundaryPred, Equiv.symm_apply_apply, decide_eq_true_eq]
+  apply owlBinNFA_stepSet_eq_of_iff
+  rintro (j' | ⟨i, j, k'⟩)
+  · simp only [boundaryPred, Equiv.symm_apply_apply, decide_eq_true_eq]
     constructor
-    · rintro ⟨r, hS, hstep⟩
-      rcases r with i0 | ⟨i0, j0, k0⟩
+    · rintro ⟨i0 | ⟨i0, j0, k0⟩, hS, hstep⟩
       · simp [interiorPred] at hS
       · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq] at hS
         simp only [owlStep, decide_eq_true_eq] at hstep
@@ -585,17 +540,27 @@ private lemma owlBinNFA_block_step_last (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P 
         refine ⟨by omega, fun hlast => ?_⟩
         rw [encRel_bit_eq_rel_of_eq h R i j' (h * h - 1) _ hlast]
         exact hRij
+  · simp only [boundaryPred, Equiv.symm_apply_apply, Bool.false_eq_true, iff_false, not_exists,
+      not_and]
+    rintro (i0 | ⟨i0, j0, k0⟩) hS hstep
+    · simp [interiorPred] at hS
+    · simp only [interiorPred, Equiv.symm_apply_apply, decide_eq_true_eq] at hS
+      simp only [owlStep, decide_eq_true_eq] at hstep
+      have := k'.isLt
+      omega
 
 private lemma owlBinNFA_reachFrom_encRel_take (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P : Fin h → Bool) :
     ∀ m : ℕ, m < h * h - 1 →
       (owlBinNFA h hh).reachFrom (boundaryPred h hh P) ((encRel h R).take (m + 1)) =
         interiorPred h hh R P m
   | 0, hm => by
-    have h0 : 0 < (encRel h R).length := by rw [encRel_length]; omega
+    have h0 : 0 < (encRel h R).length := encRel_length h R ▸ zero_lt_sq hh
     rw [List.take_succ_eq_append_getElem h0, List.take_zero, List.nil_append]
     exact owlBinNFA_block_step0 h hh R P
   | m + 1, hm => by
-    have hm1 : m + 1 < (encRel h R).length := by rw [encRel_length]; omega
+    have hm1 : m + 1 < (encRel h R).length := by
+      rw [encRel_length]
+      omega
     rw [List.take_succ_eq_append_getElem hm1, BinNFA1.reachFrom_append,
       owlBinNFA_reachFrom_encRel_take h hh R P m (by omega)]
     exact owlBinNFA_block_step_mid h hh R P m hm
@@ -605,17 +570,16 @@ private lemma owlBinNFA_reachFrom_encRel (h : ℕ) (hh : 2 ≤ h) (R : Rel h) (P
       boundaryPred h hh (fun j => decide (∃ i : Fin h, P i = true ∧ R.rel i j = true)) := by
   have hB : 4 ≤ h * h := by nlinarith
   have hlen : (encRel h R).length = h * h := encRel_length h R
+  have hlast : h * h - 1 < (encRel h R).length := hlen ▸ sq_sub_one_lt hh
   have hsplit : encRel h R =
-      (encRel h R).take (h * h - 1) ++
-        [(encRel h R)[h * h - 1]'(by rw [hlen]; exact sq_sub_one_lt hh)] := by
+      (encRel h R).take (h * h - 1) ++ [(encRel h R)[h * h - 1]'hlast] := by
     calc encRel h R
       _ = (encRel h R).take (encRel h R).length := List.take_length.symm
       _ = (encRel h R).take ((h * h - 1) + 1) := by
             congr 1
             omega
-      _ = (encRel h R).take (h * h - 1) ++
-            [(encRel h R)[h * h - 1]'(by rw [hlen]; exact sq_sub_one_lt hh)] :=
-            List.take_succ_eq_append_getElem (by rw [hlen]; exact sq_sub_one_lt hh)
+      _ = (encRel h R).take (h * h - 1) ++ [(encRel h R)[h * h - 1]'hlast] :=
+            List.take_succ_eq_append_getElem hlast
   have htake : (encRel h R).take (h * h - 1) = (encRel h R).take ((h * h - 2) + 1) := by
     congr 1
     omega
@@ -841,41 +805,11 @@ private def blockStepCfg (h : ℕ) (D : BinDFA2) (R : Rel h)
     if hlast : cfg.2.val + 1 = h * h then cfg
     else (q', ⟨cfg.2.val + 1, by omega⟩)
 
-private lemma blockImmediate_step (h : ℕ) (D : BinDFA2) (R : Rel h)
-    (q : Fin D.states) (off : Fin (h * h))
-    (hacc : D.isAccept q = false) (hrej : D.isReject q = false)
-    (q' : Fin D.states) (mv : BinMove)
-    (hstep : D.step q (.bit ((encRel h R)[off.val]'(by rw [encRel_length]; exact off.isLt))) =
-      (q', mv)) :
-    blockImmediate h D R (q, off) =
-      match mv with
-      | .left => if off.val = 0 then some (.exitLeft q') else none
-      | .stay => none
-      | .right => if off.val + 1 = h * h then some (.exitRight q') else none := by
-  unfold blockImmediate
-  simp only [hacc, Bool.false_eq_true, ↓reduceIte, hrej, hstep]
-  cases mv <;> rfl
-
-private lemma blockStepCfg_step (h : ℕ) (D : BinDFA2) (R : Rel h)
-    (q : Fin D.states) (off : Fin (h * h))
-    (q' : Fin D.states) (mv : BinMove)
-    (hstep : D.step q (.bit ((encRel h R)[off.val]'(by rw [encRel_length]; exact off.isLt))) =
-      (q', mv)) :
-    blockStepCfg h D R (q, off) =
-      match mv with
-      | .left => if _ : off.val = 0 then (q, off) else (q', ⟨off.val - 1, by omega⟩)
-      | .stay => (q', off)
-      | .right =>
-        if _ : off.val + 1 = h * h then (q, off) else (q', ⟨off.val + 1, by omega⟩) := by
-  unfold blockStepCfg
-  simp only [hstep]
-  cases mv <;> rfl
-
 private lemma blockRunFuel_succ_step (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (R : Rel h)
     (k : ℕ) (q : Fin D.states) (off : Fin (h * h))
     (hacc : D.isAccept q = false) (hrej : D.isReject q = false)
     (q' : Fin D.states) (mv : BinMove)
-    (hstep : D.step q (.bit ((encRel h R)[off.val]'(by rw [encRel_length]; exact off.isLt))) =
+    (hstep : D.step q (.bit ((encRel h R)[off.val]'(off.isLt.trans_eq (encRel_length h R).symm))) =
       (q', mv)) :
     blockRunFuel h hh D R (k + 1) q off =
       match mv with
@@ -889,173 +823,34 @@ private lemma blockRunFuel_succ_step (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (R :
   simp only [blockRunFuel, hacc, Bool.false_eq_true, ↓reduceIte, hrej, hstep]
   cases mv <;> rfl
 
-private lemma blockRunFuel_eq_iff_hit (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (R : Rel h)
-    (out : BlockOutcome D.states) (hout : out ≠ .rejectOrLoop) :
-    ∀ (k : ℕ) (cfg : Fin D.states × Fin (h * h)),
-      blockRunFuel h hh D R k cfg.1 cfg.2 = out ↔
-        ∃ t < k,
-          blockImmediate h D R ((blockStepCfg h D R)^[t] cfg) = some out ∧
-          ∀ s < t, blockImmediate h D R ((blockStepCfg h D R)^[s] cfg) = none
-  | 0, cfg => by
-    simp only [blockRunFuel, Nat.not_lt_zero, false_and, exists_false, iff_false]
-    exact Ne.symm hout
-  | k + 1, cfg => by
-    rcases cfg with ⟨q, off⟩
-    by_cases hacc : D.isAccept q = true
-    · have himm : blockImmediate h D R (q, off) = some .accept := by
-        simp [blockImmediate, hacc]
-      simp only [blockRunFuel, hacc, ↓reduceIte]
-      constructor
-      · intro hEq
-        exact ⟨0, Nat.zero_lt_succ k, by simpa [hEq] using himm, fun s hs => by omega⟩
-      · rintro ⟨t, _, ht, hmin⟩
-        cases t with
-        | zero =>
-          simp only [Function.iterate_zero_apply, himm, Option.some.injEq] at ht
-          exact ht
-        | succ t' =>
-          have h0 := hmin 0 (Nat.zero_lt_succ t')
-          simp [himm] at h0
-    · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-      by_cases hrej : D.isReject q = true
-      · have himm : blockImmediate h D R (q, off) = some .rejectOrLoop := by
-          simp [blockImmediate, haccF, hrej]
-        simp only [blockRunFuel, haccF, Bool.false_eq_true, ↓reduceIte, hrej]
-        constructor
-        · intro hEq; exact absurd hEq.symm hout
-        · rintro ⟨t, _, ht, hmin⟩
-          cases t with
-          | zero =>
-            simp only [Function.iterate_zero_apply, himm, Option.some.injEq] at ht
-            exact absurd ht.symm hout
-          | succ t' =>
-            have h0 := hmin 0 (Nat.zero_lt_succ t')
-            simp [himm] at h0
-      · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-        cases hstep :
-            D.step q (.bit ((encRel h R)[off.val]'(by rw [encRel_length]; exact off.isLt))) with
-        | mk q' mv =>
-          have hbr := blockRunFuel_succ_step h hh D R k q off haccF hrejF q' mv hstep
-          have himm_eq := blockImmediate_step h D R q off haccF hrejF q' mv hstep
-          have hsc_eq := blockStepCfg_step h D R q off q' mv hstep
-          rw [hbr]
-          cases mv with
-          | left =>
-            by_cases h0 : off.val = 0
-            · have himm : blockImmediate h D R (q, off) = some (.exitLeft q') := by
-                simpa [h0] using himm_eq
-              simp only [h0, ↓reduceDIte]
-              constructor
-              · intro hEq
-                exact ⟨0, Nat.zero_lt_succ k, by simpa [hEq] using himm, fun s hs => by omega⟩
-              · rintro ⟨t, _, ht, hmin⟩
-                cases t with
-                | zero =>
-                  simp only [Function.iterate_zero_apply, himm, Option.some.injEq] at ht
-                  exact ht
-                | succ t' =>
-                  have hs0 := hmin 0 (Nat.zero_lt_succ t')
-                  simp [himm] at hs0
-            · have himm : blockImmediate h D R (q, off) = none := by
-                simpa [h0] using himm_eq
-              have hsc : blockStepCfg h D R (q, off) = (q', ⟨off.val - 1, by omega⟩) := by
-                simpa [h0] using hsc_eq
-              simp only [h0, ↓reduceDIte]
-              rw [blockRunFuel_eq_iff_hit h hh D R out hout k (q', ⟨off.val - 1, by omega⟩), ← hsc]
-              constructor
-              · rintro ⟨t, ht, hta, hmin⟩
-                refine ⟨t + 1, Nat.succ_lt_succ ht, ?_, ?_⟩
-                · simpa [Function.iterate_succ_apply] using hta
-                · intro s hs
-                  cases s with
-                  | zero => simpa using himm
-                  | succ s' =>
-                    simpa [Function.iterate_succ_apply] using hmin s' (Nat.lt_of_succ_lt_succ hs)
-              · rintro ⟨t, ht, hta, hmin⟩
-                cases t with
-                | zero => simp [himm] at hta
-                | succ t' =>
-                  refine ⟨t', Nat.lt_of_succ_lt_succ ht, ?_, ?_⟩
-                  · simpa [Function.iterate_succ_apply] using hta
-                  · intro s hs
-                    simpa [Function.iterate_succ_apply] using hmin (s + 1) (Nat.succ_lt_succ hs)
-          | stay =>
-            have himm : blockImmediate h D R (q, off) = none := himm_eq
-            have hsc : blockStepCfg h D R (q, off) = (q', off) := hsc_eq
-            rw [blockRunFuel_eq_iff_hit h hh D R out hout k (q', off), ← hsc]
-            constructor
-            · rintro ⟨t, ht, hta, hmin⟩
-              refine ⟨t + 1, Nat.succ_lt_succ ht, ?_, ?_⟩
-              · simpa [Function.iterate_succ_apply] using hta
-              · intro s hs
-                cases s with
-                | zero => simpa using himm
-                | succ s' =>
-                  simpa [Function.iterate_succ_apply] using hmin s' (Nat.lt_of_succ_lt_succ hs)
-            · rintro ⟨t, ht, hta, hmin⟩
-              cases t with
-              | zero => simp [himm] at hta
-              | succ t' =>
-                refine ⟨t', Nat.lt_of_succ_lt_succ ht, ?_, ?_⟩
-                · simpa [Function.iterate_succ_apply] using hta
-                · intro s hs
-                  simpa [Function.iterate_succ_apply] using hmin (s + 1) (Nat.succ_lt_succ hs)
-          | right =>
-            by_cases hlast : off.val + 1 = h * h
-            · have himm : blockImmediate h D R (q, off) = some (.exitRight q') := by
-                simpa [hlast] using himm_eq
-              simp only [hlast, ↓reduceDIte]
-              constructor
-              · intro hEq
-                exact ⟨0, Nat.zero_lt_succ k, by simpa [hEq] using himm, fun s hs => by omega⟩
-              · rintro ⟨t, _, ht, hmin⟩
-                cases t with
-                | zero =>
-                  simp only [Function.iterate_zero_apply, himm, Option.some.injEq] at ht
-                  exact ht
-                | succ t' =>
-                  have hs0 := hmin 0 (Nat.zero_lt_succ t')
-                  simp [himm] at hs0
-            · have himm : blockImmediate h D R (q, off) = none := by
-                simpa [hlast] using himm_eq
-              have hsc : blockStepCfg h D R (q, off) = (q', ⟨off.val + 1, by omega⟩) := by
-                simpa [hlast] using hsc_eq
-              simp only [hlast, ↓reduceDIte]
-              rw [blockRunFuel_eq_iff_hit h hh D R out hout k (q', ⟨off.val + 1, by omega⟩), ← hsc]
-              constructor
-              · rintro ⟨t, ht, hta, hmin⟩
-                refine ⟨t + 1, Nat.succ_lt_succ ht, ?_, ?_⟩
-                · simpa [Function.iterate_succ_apply] using hta
-                · intro s hs
-                  cases s with
-                  | zero => simpa using himm
-                  | succ s' =>
-                    simpa [Function.iterate_succ_apply] using hmin s' (Nat.lt_of_succ_lt_succ hs)
-              · rintro ⟨t, ht, hta, hmin⟩
-                cases t with
-                | zero => simp [himm] at hta
-                | succ t' =>
-                  refine ⟨t', Nat.lt_of_succ_lt_succ ht, ?_, ?_⟩
-                  · simpa [Function.iterate_succ_apply] using hta
-                  · intro s hs
-                    simpa [Function.iterate_succ_apply] using hmin (s + 1) (Nat.succ_lt_succ hs)
-
 private lemma blockRunFuel_pigeonhole (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (R : Rel h)
     (bfuel : ℕ) (q : Fin D.states) (off : Fin (h * h)) (out : BlockOutcome D.states)
     (hout : out ≠ .rejectOrLoop) (hres : blockRunFuel h hh D R bfuel q off = out) :
     blockRunFuel h hh D R ((h * h) * D.states + 1) q off = out := by
-  obtain ⟨t, _, ht, hmin⟩ := (blockRunFuel_eq_iff_hit h hh D R out hout bfuel (q, off)).mp hres
-  have ht_lt : t < Fintype.card (Fin D.states × Fin (h * h)) :=
-    first_hit_lt_card (blockStepCfg h D R) (fun c => blockImmediate h D R c = some out)
-      (q, off) t ht (fun s hs heq => by
-        have hnone := hmin s hs
-        rw [heq] at hnone
-        cases hnone)
+  have hbound := fuelRun_pigeonhole
+    (fun k (c : Fin D.states × Fin (h * h)) => blockRunFuel h hh D R k c.1 c.2)
+    (blockStepCfg h D R) (blockImmediate h D R) .rejectOrLoop (fun _ => rfl)
+    (fun k ⟨q₀, off₀⟩ => by
+      simp only [blockRunFuel, blockImmediate, blockStepCfg]
+      cases hacc : D.isAccept q₀
+      · cases hrej : D.isReject q₀
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          cases hstep : D.step q₀
+              (.bit ((encRel h R)[off₀.val]'(off₀.isLt.trans_eq (encRel_length h R).symm))) with
+          | mk q' mv =>
+            simp only [hstep]
+            cases mv with
+            | left =>
+              by_cases h0 : off₀.val = 0 <;> simp [h0]
+            | stay => rfl
+            | right =>
+              by_cases hlast : off₀.val + 1 = h * h <;> simp [hlast]
+        · simp
+      · simp)
+    (x := (q, off)) hout hres
   have hcard : Fintype.card (Fin D.states × Fin (h * h)) = (h * h) * D.states := by
     rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.mul_comm]
-  rw [hcard] at ht_lt
-  exact (blockRunFuel_eq_iff_hit h hh D R out hout ((h * h) * D.states + 1) (q, off)).mpr
-    ⟨t, by omega, ht, hmin⟩
+  rwa [hcard] at hbound
 
 /-! ### Relating Local Block Execution to Global `BinDFA2` Execution -/
 
@@ -1066,218 +861,200 @@ private def binPos (h Wlen pos : ℕ) (side : Bool) : ℕ :=
     if side then (pos - 1) * (h * h) + h * h else (pos - 1) * (h * h) + 1
   else Wlen * (h * h) + 1
 
-private lemma binTapeAt_encWord_block (h : ℕ) (W : List (Rel h)) (t : ℕ) (ht : t < W.length)
-    (off : Fin (h * h)) :
-    binTapeAt (encWord h W) (t * (h * h) + off.val + 1) =
-      .bit ((encRel h (W[t]'ht))[off.val]'(by rw [encRel_length]; exact off.isLt)) := by
+private lemma binDFA2_runFuel_encWord_block_step (h : ℕ) (D : BinDFA2) (W : List (Rel h))
+    (t : ℕ) (ht : t < W.length) (fuel : ℕ) (q : Fin D.states) (off : Fin (h * h))
+    (hacc : D.isAccept q = false) (hrej : D.isReject q = false)
+    (q' : Fin D.states) (mv : BinMove)
+    (hstep :
+      D.step q (.bit ((encRel h (W[t]'ht))[off.val]'(off.isLt.trans_eq (encRel_length h _).symm))) =
+        (q', mv)) :
+    D.runFuel (encWord h W) (fuel + 1) q (t * (h * h) + off.val + 1) =
+      D.runFuel (encWord h W) fuel q'
+        (binMovePos (encWord h W).length (t * (h * h) + off.val + 1) mv) := by
   have hlt : t * (h * h) + off.val < (encWord h W).length := by
     rw [encWord_length]
     calc t * (h * h) + off.val < t * (h * h) + h * h := Nat.add_lt_add_left off.isLt _
       _ = (t + 1) * (h * h) := by ring
       _ ≤ W.length * (h * h) := Nat.mul_le_mul_right (h * h) ht
-  have hne : t * (h * h) + off.val + 1 ≠ 0 := Nat.succ_ne_zero _
-  simp only [binTapeAt, hne, ↓reduceIte, Nat.add_sub_cancel, hlt, ↓reduceDIte]
-  congr 1
-  exact encWord_getElem h W t off.val ht off.isLt hlt (by rw [encRel_length]; exact off.isLt)
+  have htape :
+      binTapeAt (encWord h W) (t * (h * h) + off.val + 1) =
+        .bit ((encRel h (W[t]'ht))[off.val]'(off.isLt.trans_eq (encRel_length h _).symm)) := by
+    simp only [binTapeAt, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, hlt, ↓reduceDIte]
+    congr 1
+    exact encWord_getElem h W t off.val ht off.isLt hlt (off.isLt.trans_eq (encRel_length h _).symm)
+  simp only [BinDFA2.runFuel, hacc, Bool.false_eq_true, ↓reduceIte, hrej, htape, hstep, binMovePos]
+
+private lemma binMovePos_encWord_block_right (h : ℕ) (W : List (Rel h)) (t : ℕ)
+    (ht : t < W.length) (off : Fin (h * h)) :
+    binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .right =
+      t * (h * h) + (off.val + 1) + 1 := by
+  simp only [binMovePos, encWord_length]
+  have hle : t * (h * h) + off.val + 1 + 1 ≤ W.length * (h * h) + 1 := by
+    have h1 : (t + 1) * (h * h) = t * (h * h) + h * h := by ring
+    have h2 : (t + 1) * (h * h) ≤ W.length * (h * h) := Nat.mul_le_mul_right (h * h) ht
+    have := off.isLt
+    omega
+  rw [Nat.min_eq_left hle]
+  omega
 
 private lemma blockRunFuel_sound (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : List (Rel h))
     (t : ℕ) (ht : t < W.length) :
     ∀ (bfuel : ℕ) (q : Fin D.states) (off : Fin (h * h)),
-      (blockRunFuel h hh D (W[t]'ht) bfuel q off = .accept →
-        ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true) ∧
-      (∀ q', blockRunFuel h hh D (W[t]'ht) bfuel q off = .exitLeft q' →
+      match blockRunFuel h hh D (W[t]'ht) bfuel q off with
+      | .accept => ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+      | .exitLeft q' =>
         (∃ fuel, D.runFuel (encWord h W) fuel q' (t * (h * h)) = true) →
-        ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true) ∧
-      (∀ q', blockRunFuel h hh D (W[t]'ht) bfuel q off = .exitRight q' →
+        ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+      | .exitRight q' =>
         (∃ fuel, D.runFuel (encWord h W) fuel q' ((t + 1) * (h * h) + 1) = true) →
-        ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true)
-  | 0, q, off => by
-    simp [blockRunFuel]
+        ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+      | .rejectOrLoop => True
+  | 0, _, _ => trivial
   | bfuel + 1, q, off => by
-    have htape := binTapeAt_encWord_block h W t ht off
-    have hlen : (encWord h W).length = W.length * (h * h) := encWord_length h W
-    by_cases hacc : D.isAccept q = true
-    · simp only [blockRunFuel, hacc, ↓reduceIte]
-      refine ⟨fun _ => ⟨1, by simp [BinDFA2.runFuel, hacc]⟩,
-        fun _ h => (by cases h), fun _ h => (by cases h)⟩
-    · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-      by_cases hrej : D.isReject q = true
-      · simp only [blockRunFuel, haccF, Bool.false_eq_true, ↓reduceIte, hrej]
-        exact ⟨fun h => (by cases h), fun _ h => (by cases h), fun _ h => (by cases h)⟩
-      · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-        cases hstep :
-            D.step q (.bit ((encRel h (W[t]'ht))[off.val]'(by rw [encRel_length]; exact off.isLt)))
+    cases hacc : D.isAccept q
+    · cases hrej : D.isReject q
+      · cases hstep :
+            D.step q
+              (.bit ((encRel h (W[t]'ht))[off.val]'(off.isLt.trans_eq (encRel_length h _).symm)))
           with
         | mk q' mv =>
-          rw [blockRunFuel_succ_step h hh D (W[t]'ht) bfuel q off haccF hrejF q' mv hstep]
-          have hrun_step : ∀ fuel,
-              D.runFuel (encWord h W) (fuel + 1) q (t * (h * h) + off.val + 1) =
-                D.runFuel (encWord h W) fuel q'
-                  (binMovePos (encWord h W).length (t * (h * h) + off.val + 1) mv) := by
-            intro fuel
-            simp only [BinDFA2.runFuel, haccF, Bool.false_eq_true, ↓reduceIte, hrejF, htape,
-              hstep, binMovePos]
+          rw [blockRunFuel_succ_step h hh D (W[t]'ht) bfuel q off hacc hrej q' mv hstep]
+          have hrun_step := fun fuel =>
+            binDFA2_runFuel_encWord_block_step h D W t ht fuel q off hacc hrej q' mv hstep
+          have hlift_ih : ∀ (off' : Fin (h * h)),
+              binMovePos (encWord h W).length (t * (h * h) + off.val + 1) mv =
+                t * (h * h) + off'.val + 1 →
+              match blockRunFuel h hh D (W[t]'ht) bfuel q' off' with
+              | .accept =>
+                ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+              | .exitLeft q'' =>
+                (∃ fuel, D.runFuel (encWord h W) fuel q'' (t * (h * h)) = true) →
+                ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+              | .exitRight q'' =>
+                (∃ fuel, D.runFuel (encWord h W) fuel q'' ((t + 1) * (h * h) + 1) = true) →
+                ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true
+              | .rejectOrLoop => True := by
+            intro off' hpos
+            have ih := blockRunFuel_sound h hh D W t ht bfuel q' off'
+            have lift :
+                (∃ fuel, D.runFuel (encWord h W) fuel q' (t * (h * h) + off'.val + 1) = true) →
+                ∃ fuel, D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true :=
+              fun ⟨fuel, hfuel⟩ => ⟨fuel + 1, (hrun_step fuel).trans (hpos ▸ hfuel)⟩
+            revert ih
+            cases blockRunFuel h hh D (W[t]'ht) bfuel q' off' with
+            | accept => exact lift
+            | exitLeft _ | exitRight _ => exact fun h hnext => lift (h hnext)
+            | rejectOrLoop => exact fun _ => trivial
           cases mv with
           | left =>
             by_cases h0 : off.val = 0
             · rw [dite_eq_left h0]
-              refine ⟨fun h => (by cases h), ?_, fun _ h => (by cases h)⟩
-              rintro q'' hEq ⟨fuel, hfuel⟩
-              cases hEq
+              rintro ⟨fuel, hfuel⟩
               refine ⟨fuel + 1, ?_⟩
               rw [hrun_step fuel]
               simpa [binMovePos, h0] using hfuel
             · simp only [h0, ↓reduceDIte]
-              have ih := blockRunFuel_sound h hh D W t ht bfuel q' ⟨off.val - 1, by omega⟩
               have hpos :
                   binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .left =
                     t * (h * h) + (off.val - 1) + 1 := by
-                simp only [binMovePos]; omega
-              refine ⟨fun h => ?_, fun q'' h hnext => ?_, fun q'' h hnext => ?_⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.1 h
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.2.1 q'' h hnext
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.2.2 q'' h hnext
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
+                dsimp [binMovePos]
+                omega
+              exact hlift_ih ⟨off.val - 1, by omega⟩ hpos
           | stay =>
-            have ih := blockRunFuel_sound h hh D W t ht bfuel q' off
-            refine ⟨fun h => ?_, fun q'' h hnext => ?_, fun q'' h hnext => ?_⟩
-            · obtain ⟨fuel, hfuel⟩ := ih.1 h
-              exact ⟨fuel + 1, by rw [hrun_step fuel]; exact hfuel⟩
-            · obtain ⟨fuel, hfuel⟩ := ih.2.1 q'' h hnext
-              exact ⟨fuel + 1, by rw [hrun_step fuel]; exact hfuel⟩
-            · obtain ⟨fuel, hfuel⟩ := ih.2.2 q'' h hnext
-              exact ⟨fuel + 1, by rw [hrun_step fuel]; exact hfuel⟩
+            exact hlift_ih off rfl
           | right =>
             by_cases hlast : off.val + 1 = h * h
             · simp only [hlast, ↓reduceDIte]
-              refine ⟨fun h => (by cases h), fun _ h => (by cases h), ?_⟩
-              rintro q'' hEq ⟨fuel, hfuel⟩
-              cases hEq
+              rintro ⟨fuel, hfuel⟩
               have hpos :
                   binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .right =
                     (t + 1) * (h * h) + 1 := by
-                simp only [binMovePos, hlen]
-                have h1 : t * (h * h) + off.val + 1 + 1 = (t + 1) * (h * h) + 1 := by
-                  have : (t + 1) * (h * h) = t * (h * h) + h * h := by ring
-                  omega
-                have h2 : (t + 1) * (h * h) ≤ W.length * (h * h) :=
-                  Nat.mul_le_mul_right (h * h) ht
-                rw [h1, Nat.min_eq_left (by omega)]
-              exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
+                rw [binMovePos_encWord_block_right h W t ht off, hlast]
+                ring
+              exact ⟨fuel + 1, (hrun_step fuel).trans (hpos ▸ hfuel)⟩
             · simp only [hlast, ↓reduceDIte]
-              have ih := blockRunFuel_sound h hh D W t ht bfuel q' ⟨off.val + 1, by omega⟩
-              have hpos :
-                  binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .right =
-                    t * (h * h) + (off.val + 1) + 1 := by
-                simp only [binMovePos, hlen]
-                have hle : t * (h * h) + off.val + 1 + 1 ≤ W.length * (h * h) + 1 := by
-                  have h1 : t * (h * h) + off.val + 1 + 1 ≤ (t + 1) * (h * h) + 1 := by
-                    have : (t + 1) * (h * h) = t * (h * h) + h * h := by ring
-                    have := off.isLt
-                    omega
-                  have h2 : (t + 1) * (h * h) ≤ W.length * (h * h) :=
-                    Nat.mul_le_mul_right (h * h) ht
-                  omega
-                rw [Nat.min_eq_left hle]
-                omega
-              refine ⟨fun h => ?_, fun q'' h hnext => ?_, fun q'' h hnext => ?_⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.1 h
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.2.1 q'' h hnext
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
-              · obtain ⟨fuel, hfuel⟩ := ih.2.2 q'' h hnext
-                exact ⟨fuel + 1, by rw [hrun_step fuel, hpos]; exact hfuel⟩
+              exact hlift_ih ⟨off.val + 1, by omega⟩
+                (binMovePos_encWord_block_right h W t ht off)
+      · simp [blockRunFuel, hacc, hrej]
+    · simp only [blockRunFuel, hacc, ↓reduceIte]
+      exact ⟨1, by simp [BinDFA2.runFuel, hacc]⟩
 
 private lemma blockRunFuel_complete (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : List (Rel h))
     (t : ℕ) (ht : t < W.length) :
     ∀ (fuel : ℕ) (q : Fin D.states) (off : Fin (h * h)),
       D.runFuel (encWord h W) fuel q (t * (h * h) + off.val + 1) = true →
-      blockRunFuel h hh D (W[t]'ht) fuel q off = .accept ∨
-      (∃ q' fuel', fuel' < fuel ∧
-        blockRunFuel h hh D (W[t]'ht) fuel q off = .exitLeft q' ∧
-        D.runFuel (encWord h W) fuel' q' (t * (h * h)) = true) ∨
-      (∃ q' fuel', fuel' < fuel ∧
-        blockRunFuel h hh D (W[t]'ht) fuel q off = .exitRight q' ∧
-        D.runFuel (encWord h W) fuel' q' ((t + 1) * (h * h) + 1) = true)
+      match blockRunFuel h hh D (W[t]'ht) fuel q off with
+      | .accept => True
+      | .exitLeft q' =>
+        ∃ fuel' < fuel, D.runFuel (encWord h W) fuel' q' (t * (h * h)) = true
+      | .exitRight q' =>
+        ∃ fuel' < fuel, D.runFuel (encWord h W) fuel' q' ((t + 1) * (h * h) + 1) = true
+      | .rejectOrLoop => False
   | 0, _, _, hrun => by simp [BinDFA2.runFuel] at hrun
   | fuel + 1, q, off, hrun => by
-    have htape := binTapeAt_encWord_block h W t ht off
-    have hlen : (encWord h W).length = W.length * (h * h) := encWord_length h W
-    simp only [BinDFA2.runFuel, htape] at hrun
-    by_cases hacc : D.isAccept q = true
-    · exact Or.inl (by simp [blockRunFuel, hacc])
-    · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-      by_cases hrej : D.isReject q = true
-      · simp [haccF, hrej] at hrun
-      · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-        simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at hrun
-        cases hstep :
-            D.step q (.bit ((encRel h (W[t]'ht))[off.val]'(by rw [encRel_length]; exact off.isLt)))
+    cases hacc : D.isAccept q
+    · cases hrej : D.isReject q
+      · cases hstep :
+            D.step q
+              (.bit ((encRel h (W[t]'ht))[off.val]'(off.isLt.trans_eq (encRel_length h _).symm)))
           with
         | mk q' mv =>
-          simp only [hstep] at hrun
-          rw [blockRunFuel_succ_step h hh D (W[t]'ht) fuel q off haccF hrejF q' mv hstep]
+          rw [binDFA2_runFuel_encWord_block_step h D W t ht fuel q off hacc hrej q' mv hstep]
+            at hrun
+          rw [blockRunFuel_succ_step h hh D (W[t]'ht) fuel q off hacc hrej q' mv hstep]
+          have hlift_ih : ∀ (off' : Fin (h * h)),
+              binMovePos (encWord h W).length (t * (h * h) + off.val + 1) mv =
+                t * (h * h) + off'.val + 1 →
+              match blockRunFuel h hh D (W[t]'ht) fuel q' off' with
+              | .accept => True
+              | .exitLeft q'' =>
+                ∃ fuel' < fuel + 1, D.runFuel (encWord h W) fuel' q'' (t * (h * h)) = true
+              | .exitRight q'' =>
+                ∃ fuel' < fuel + 1,
+                  D.runFuel (encWord h W) fuel' q'' ((t + 1) * (h * h) + 1) = true
+              | .rejectOrLoop => False := by
+            intro off' hpos
+            have ih := blockRunFuel_complete h hh D W t ht fuel q' off' (hpos ▸ hrun)
+            revert ih
+            cases blockRunFuel h hh D (W[t]'ht) fuel q' off' with
+            | accept => exact fun _ => trivial
+            | rejectOrLoop => exact id
+            | exitLeft _ | exitRight _ =>
+              exact fun ⟨f', hf', hR⟩ => ⟨f', Nat.lt_succ_of_lt hf', hR⟩
           cases mv with
           | left =>
             by_cases h0 : off.val = 0
             · simp only [h0, ↓reduceDIte]
-              refine Or.inr (Or.inl ⟨q', fuel, Nat.lt_succ_self fuel, rfl, ?_⟩)
-              simpa [h0] using hrun
+              exact ⟨fuel, Nat.lt_succ_self fuel, by simpa [binMovePos, h0] using hrun⟩
             · simp only [h0, ↓reduceDIte]
-              have hpos : t * (h * h) + off.val + 1 - 1 = t * (h * h) + (off.val - 1) + 1 := by
+              have hpos :
+                  binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .left =
+                    t * (h * h) + (off.val - 1) + 1 := by
+                dsimp [binMovePos]
                 omega
-              rw [hpos] at hrun
-              rcases blockRunFuel_complete h hh D W t ht fuel q' ⟨off.val - 1, by omega⟩ hrun
-                with hA | ⟨q'', f', hf', hL, hR⟩ | ⟨q'', f', hf', hRi, hR⟩
-              · exact Or.inl hA
-              · exact Or.inr (Or.inl ⟨q'', f', Nat.lt_succ_of_lt hf', hL, hR⟩)
-              · exact Or.inr (Or.inr ⟨q'', f', Nat.lt_succ_of_lt hf', hRi, hR⟩)
+              exact hlift_ih ⟨off.val - 1, by omega⟩ hpos
           | stay =>
-            rcases blockRunFuel_complete h hh D W t ht fuel q' off hrun
-              with hA | ⟨q'', f', hf', hL, hR⟩ | ⟨q'', f', hf', hRi, hR⟩
-            · exact Or.inl hA
-            · exact Or.inr (Or.inl ⟨q'', f', Nat.lt_succ_of_lt hf', hL, hR⟩)
-            · exact Or.inr (Or.inr ⟨q'', f', Nat.lt_succ_of_lt hf', hRi, hR⟩)
+            exact hlift_ih off rfl
           | right =>
             by_cases hlast : off.val + 1 = h * h
             · simp only [hlast, ↓reduceDIte]
               have hpos :
-                  min (t * (h * h) + off.val + 1 + 1) ((encWord h W).length + 1) =
+                  binMovePos (encWord h W).length (t * (h * h) + off.val + 1) .right =
                     (t + 1) * (h * h) + 1 := by
-                rw [hlen]
-                have h1 : t * (h * h) + off.val + 1 + 1 = (t + 1) * (h * h) + 1 := by
-                  have : (t + 1) * (h * h) = t * (h * h) + h * h := by ring
-                  omega
-                have h2 : (t + 1) * (h * h) ≤ W.length * (h * h) :=
-                  Nat.mul_le_mul_right (h * h) ht
-                rw [h1, Nat.min_eq_left (by omega)]
-              rw [hpos] at hrun
-              exact Or.inr (Or.inr ⟨q', fuel, Nat.lt_succ_self fuel, rfl, hrun⟩)
+                rw [binMovePos_encWord_block_right h W t ht off, hlast]
+                ring
+              exact ⟨fuel, Nat.lt_succ_self fuel, hpos ▸ hrun⟩
             · simp only [hlast, ↓reduceDIte]
-              have hpos :
-                  min (t * (h * h) + off.val + 1 + 1) ((encWord h W).length + 1) =
-                    t * (h * h) + (off.val + 1) + 1 := by
-                rw [hlen]
-                have hle : t * (h * h) + off.val + 1 + 1 ≤ W.length * (h * h) + 1 := by
-                  have h1 : t * (h * h) + off.val + 1 + 1 ≤ (t + 1) * (h * h) + 1 := by
-                    have : (t + 1) * (h * h) = t * (h * h) + h * h := by ring
-                    have := off.isLt
-                    omega
-                  have h2 : (t + 1) * (h * h) ≤ W.length * (h * h) :=
-                    Nat.mul_le_mul_right (h * h) ht
-                  omega
-                rw [Nat.min_eq_left hle]
-                omega
-              rw [hpos] at hrun
-              rcases blockRunFuel_complete h hh D W t ht fuel q' ⟨off.val + 1, by omega⟩ hrun
-                with hA | ⟨q'', f', hf', hL, hR⟩ | ⟨q'', f', hf', hRi, hR⟩
-              · exact Or.inl hA
-              · exact Or.inr (Or.inl ⟨q'', f', Nat.lt_succ_of_lt hf', hL, hR⟩)
-              · exact Or.inr (Or.inr ⟨q'', f', Nat.lt_succ_of_lt hf', hRi, hR⟩)
+              exact hlift_ih ⟨off.val + 1, by omega⟩
+                (binMovePos_encWord_block_right h W t ht off)
+      · simp [BinDFA2.runFuel, hacc, hrej] at hrun
+    · simp [blockRunFuel, hacc]
 
 /-! ### Helper Lemmas on `binPos` and `simGenDFA2` Transitions -/
+
+private lemma genMovePos_le (Wlen pos : ℕ) (mv : GenMove) (hpos : pos ≤ Wlen + 1) :
+    genMovePos Wlen pos mv ≤ Wlen + 1 := by
+  cases mv <;> simp only [genMovePos] <;> omega
 
 private lemma binPos_at_block (h : ℕ) (hh : 2 ≤ h) (Wlen pos : ℕ) (side : Bool)
     (hp1 : 1 ≤ pos) (hp2 : pos ≤ Wlen) :
@@ -1290,159 +1067,155 @@ private lemma binPos_at_block (h : ℕ) (hh : 2 ≤ h) (Wlen pos : ℕ) (side : 
   simp only [binPos, hne, ↓reduceIte, hp2]
   cases side
   · simp
-  · simp; omega
-
-private lemma binPos_left_step (h Wlen : ℕ) (mv : BinMove) :
-    binPos h Wlen (genMovePos Wlen 0 (leftEndMove mv)) false =
-      binMovePos (Wlen * (h * h)) 0 mv := by
-  cases mv with
-  | left => simp [binPos, genMovePos, leftEndMove, binMovePos]
-  | stay => simp [binPos, genMovePos, leftEndMove, binMovePos]
-  | right =>
-    simp only [genMovePos, leftEndMove, binMovePos]
-    have h1 : min 1 (Wlen + 1) = 1 := by omega
-    have h2 : min 1 (Wlen * (h * h) + 1) = 1 := by omega
-    rw [h1, h2]
-    cases Wlen with
-    | zero => simp [binPos]
-    | succ k => simp [binPos]
-
-private lemma binPos_right_step (h Wlen : ℕ) (mv : BinMove) :
-    binPos h Wlen (genMovePos Wlen (Wlen + 1) (rightEndMove mv)) true =
-      binMovePos (Wlen * (h * h)) (Wlen * (h * h) + 1) mv := by
-  cases mv with
-  | left =>
-    simp only [genMovePos, rightEndMove, binMovePos, Nat.add_sub_cancel]
-    cases Wlen with
-    | zero => simp [binPos]
-    | succ k =>
-      simp only [binPos, Nat.succ_ne_zero, ↓reduceIte, le_refl, Nat.add_sub_cancel]
-      ring
-  | stay =>
-    simp only [genMovePos, rightEndMove, binMovePos, binPos, Nat.succ_ne_zero, ↓reduceIte,
-      Nat.not_succ_le_self]
-  | right =>
-    simp only [genMovePos, rightEndMove, binMovePos, binPos, Nat.succ_ne_zero, ↓reduceIte,
-      Nat.not_succ_le_self]
+  · simp only [↓reduceIte]
     omega
 
-private lemma binPos_exitLeft (h Wlen t : ℕ) (ht : t < Wlen) :
-    binPos h Wlen t true = t * (h * h) := by
-  cases t with
+private lemma binPos_exitLeft (h Wlen pos : ℕ) (hp1 : 1 ≤ pos) (hp2 : pos ≤ Wlen) :
+    binPos h Wlen (genMovePos Wlen pos .left) true = (pos - 1) * (h * h) := by
+  simp only [genMovePos]
+  cases hpm : pos - 1 with
   | zero => simp [binPos]
   | succ k =>
     have hle : k + 1 ≤ Wlen := by omega
     simp only [binPos, Nat.succ_ne_zero, ↓reduceIte, hle, Nat.add_sub_cancel]
     ring
 
-private lemma binPos_exitRight (h Wlen t : ℕ) (ht : t < Wlen) :
-    binPos h Wlen (min (t + 2) (Wlen + 1)) false = (t + 1) * (h * h) + 1 := by
-  have hmin : min (t + 2) (Wlen + 1) = t + 2 := by omega
-  rw [hmin]
-  by_cases hle : t + 2 ≤ Wlen
+private lemma binPos_exitRight (h Wlen pos : ℕ) (hp1 : 1 ≤ pos) (hp2 : pos ≤ Wlen) :
+    binPos h Wlen (genMovePos Wlen pos .right) false = ((pos - 1) + 1) * (h * h) + 1 := by
+  have hgp : genMovePos Wlen pos .right = pos + 1 := by
+    simp only [genMovePos]
+    omega
+  rw [hgp]
+  have hsub : pos - 1 + 1 = pos := by omega
+  rw [hsub]
+  by_cases hle : pos + 1 ≤ Wlen
   · simp [binPos, hle]
-  · have heq : Wlen = t + 1 := by omega
+  · have heq : Wlen = pos := by omega
     simp [binPos, heq]
+
+/-- Trichotomy for one step of both `simGenDFA2` and `D` at an endmarker (`pos = 0` or
+`pos = W.length + 1`). -/
+private lemma simGenDFA2_end_cases (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : List (Rel h))
+    (q : Fin D.states) (side : Bool) (pos : ℕ) (hpos : pos = 0 ∨ pos = W.length + 1) :
+    (D.isAccept q = true ∧
+      (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
+        some (simStateEquiv D.states .acc, pos)) ∨
+    ((simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) = none ∧
+      ∀ f, D.runFuel (encWord h W) (f + 1) q (binPos h W.length pos side) = false) ∨
+    (∃ q' side' pos', pos' ≤ W.length + 1 ∧
+      (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
+        some (simStateEquiv D.states (.atSide q' side'), pos') ∧
+      ∀ f, D.runFuel (encWord h W) (f + 1) q (binPos h W.length pos side) =
+        D.runFuel (encWord h W) f q' (binPos h W.length pos' side')) := by
+  obtain ⟨isRight, rfl⟩ : ∃ isRight : Bool, pos = if isRight then W.length + 1 else 0 :=
+    hpos.elim (fun h0 => ⟨false, h0⟩) (fun h1 => ⟨true, h1⟩)
+  have hbt :
+      binTapeAt (encWord h W) (binPos h W.length (if isRight then W.length + 1 else 0) side) =
+        if isRight then .rightEnd else .leftEnd := by
+    cases isRight <;> simp [binPos, binTapeAt]
+  cases hacc : D.isAccept q
+  · cases hrej : D.isReject q
+    · right
+      right
+      cases hstep : D.step q (if isRight then .rightEnd else .leftEnd) with
+      | mk q' mv =>
+        refine ⟨q', isRight,
+          genMovePos W.length (if isRight then W.length + 1 else 0)
+            (if isRight then rightEndMove mv else leftEndMove mv),
+          genMovePos_le W.length _ _ (by cases isRight <;> omega), ?_, ?_⟩
+        · cases isRight <;>
+          · simp only [Bool.false_eq_true, ↓reduceIte] at hstep
+            simp [GenDFA2.nextConfig, simGenDFA2, genTapeAt, simStep, hacc, hrej, hstep]
+        · intro f
+          simp only [BinDFA2.runFuel, hacc, hrej, Bool.false_eq_true, ↓reduceIte, hbt, hstep]
+          congr 1
+          cases isRight with
+          | false =>
+            cases mv with
+            | left | stay => simp [binPos, genMovePos, leftEndMove]
+            | right =>
+              simp only [Bool.false_eq_true, ↓reduceIte, binPos, genMovePos, leftEndMove,
+                encWord_length]
+              have h1 : min 1 (W.length + 1) = 1 := by omega
+              have h2 : min 1 (W.length * (h * h) + 1) = 1 := by omega
+              rw [h1, h2]
+              cases W <;> simp
+          | true =>
+            cases mv with
+            | left =>
+              simp only [↓reduceIte, binPos, Nat.succ_ne_zero, Nat.not_succ_le_self,
+                genMovePos, rightEndMove, Nat.add_sub_cancel]
+              cases W with
+              | nil => simp
+              | cons _ tl =>
+                simp only [List.length_cons, Nat.succ_ne_zero, ↓reduceIte, le_refl,
+                  Nat.add_sub_cancel]
+                ring
+            | stay => simp [binPos, genMovePos, rightEndMove]
+            | right =>
+              simp only [↓reduceIte, binPos, Nat.succ_ne_zero, Nat.not_succ_le_self,
+                genMovePos, rightEndMove, encWord_length]
+              omega
+    · right
+      left
+      refine ⟨?_, fun f => by simp [BinDFA2.runFuel, hacc, hrej]⟩
+      cases isRight <;> simp [GenDFA2.nextConfig, simGenDFA2, genTapeAt, simStep, hacc, hrej]
+  · left
+    refine ⟨rfl, ?_⟩
+    cases isRight <;> simp [GenDFA2.nextConfig, simGenDFA2, genTapeAt, simStep, hacc, genMovePos]
 
 private lemma simGenDFA2_sound (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : List (Rel h)) :
     ∀ (n : ℕ) (q : Fin D.states) (side : Bool) (pos : ℕ),
       pos ≤ W.length + 1 →
       (simGenDFA2 h hh D).reachesAcceptIn W n (simStateEquiv D.states (.atSide q side)) pos →
       ∃ fuel, D.runFuel (encWord h W) fuel q (binPos h W.length pos side) = true
-  | 0, q, side, pos, _, hreach => by
+  | 0, _, _, _, _, hreach => by
     simp [GenDFA2.reachesAcceptIn, simGenDFA2] at hreach
   | n + 1, q, side, pos, hpos, hreach => by
-    simp only [GenDFA2.reachesAcceptIn, simGenDFA2, Equiv.symm_apply_apply,
-      Bool.false_eq_true, false_or] at hreach
+    have hnot_acc :
+        (simGenDFA2 h hh D).isAccept (simStateEquiv D.states (.atSide q side)) = false := by
+      simp [simGenDFA2]
+    simp only [GenDFA2.reachesAcceptIn, hnot_acc, Bool.false_eq_true, false_or] at hreach
     obtain ⟨q_next, pos_next, hnext, hreach'⟩ := hreach
-    simp only [GenDFA2.nextConfig, Equiv.symm_apply_apply,
-      Bool.false_eq_true, ↓reduceIte] at hnext
-    by_cases hp0 : pos = 0
-    · subst hp0
-      have hgt : genTapeAt W 0 = .leftEnd := by simp [genTapeAt]
-      rw [hgt] at hnext
-      simp only [simStep] at hnext
-      by_cases hacc : D.isAccept q = true
+    by_cases hmid : 1 ≤ pos ∧ pos ≤ W.length
+    · have ht : pos - 1 < W.length := by omega
+      have hgt : genTapeAt W pos = .sym (W[pos - 1]'ht) := by
+        simp [genTapeAt, Nat.ne_of_gt hmid.1, ht]
+      simp only [GenDFA2.nextConfig, simGenDFA2, Equiv.symm_apply_apply, Bool.false_eq_true,
+        ↓reduceIte, hgt, simStep, blockExit] at hnext
+      set off0 : Fin (h * h) :=
+        if side then ⟨h * h - 1, sq_sub_one_lt hh⟩ else ⟨0, zero_lt_sq hh⟩
+      have hsound := blockRunFuel_sound h hh D W (pos - 1) ht ((h * h) * D.states + 1) q off0
+      rw [binPos_at_block h hh W.length pos side hmid.1 hmid.2]
+      revert hsound
+      cases hout : blockRunFuel h hh D (W[pos - 1]'ht) ((h * h) * D.states + 1) q off0 with
+      | accept => exact id
+      | rejectOrLoop => simp [off0, hout] at hnext
+      | exitLeft q' =>
+        intro hsound
+        simp only [off0, hout, Option.some.injEq] at hnext
+        rcases hnext with ⟨rfl, rfl⟩
+        obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' true _
+          (genMovePos_le W.length pos .left hpos) hreach'
+        rw [binPos_exitLeft h W.length pos hmid.1 hmid.2] at hfuel
+        exact hsound ⟨fuel, hfuel⟩
+      | exitRight q' =>
+        intro hsound
+        simp only [off0, hout, Option.some.injEq] at hnext
+        rcases hnext with ⟨rfl, rfl⟩
+        obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' false _
+          (genMovePos_le W.length pos .right hpos) hreach'
+        rw [binPos_exitRight h W.length pos hmid.1 hmid.2] at hfuel
+        exact hsound ⟨fuel, hfuel⟩
+    · rcases simGenDFA2_end_cases h hh D W q side pos (by omega) with
+        ⟨hacc, _⟩ | ⟨hnone, _⟩ | ⟨q', side', pos', hpos', hstep, hrun⟩
       · exact ⟨1, by simp [BinDFA2.runFuel, hacc]⟩
-      · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-        by_cases hrej : D.isReject q = true
-        · simp [haccF, hrej] at hnext
-        · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-          simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at hnext
-          cases hstep : D.step q .leftEnd with
-          | mk q' mv =>
-            simp only [hstep, Option.some.injEq, Prod.mk.injEq] at hnext
-            rcases hnext with ⟨rfl, rfl⟩
-            have hpos' : genMovePos W.length 0 (leftEndMove mv) ≤ W.length + 1 := by
-              cases mv <;> simp [leftEndMove, genMovePos]
-            obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' false _ hpos' hreach'
-            rw [binPos_left_step, ← encWord_length h W] at hfuel
-            refine ⟨fuel + 1, ?_⟩
-            simp only [binPos, ↓reduceIte, BinDFA2.runFuel, haccF, Bool.false_eq_true, hrejF,
-              binTapeAt, hstep]
-            simpa [binMovePos] using hfuel
-    · by_cases hple : pos ≤ W.length
-      · have ht : pos - 1 < W.length := by omega
-        have hgt : genTapeAt W pos = .sym (W[pos - 1]'ht) := by
-          simp [genTapeAt, hp0, ht]
-        rw [hgt] at hnext
-        simp only [simStep] at hnext
-        have hbp := binPos_at_block h hh W.length pos side (by omega) hple
-        set off0 : Fin (h * h) :=
-          if side then ⟨h * h - 1, sq_sub_one_lt hh⟩ else ⟨0, zero_lt_sq hh⟩
-        have hsound := blockRunFuel_sound h hh D W (pos - 1) ht ((h * h) * D.states + 1) q off0
-        rw [hbp]
-        cases hout : blockExit h hh D (W[pos - 1]'ht) q side with
-        | accept =>
-          exact hsound.1 hout
-        | rejectOrLoop =>
-          simp [hout] at hnext
-        | exitLeft q' =>
-          simp only [hout, Option.some.injEq, Prod.mk.injEq] at hnext
-          rcases hnext with ⟨rfl, rfl⟩
-          have hpos' : genMovePos W.length pos .left ≤ W.length + 1 := by
-            simp [genMovePos]; omega
-          obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' true _ hpos' hreach'
-          have hgp : genMovePos W.length pos .left = pos - 1 := rfl
-          rw [hgp, binPos_exitLeft h W.length (pos - 1) ht] at hfuel
-          exact hsound.2.1 q' hout ⟨fuel, hfuel⟩
-        | exitRight q' =>
-          simp only [hout, Option.some.injEq, Prod.mk.injEq] at hnext
-          rcases hnext with ⟨rfl, rfl⟩
-          have hpos' : genMovePos W.length pos .right ≤ W.length + 1 := by
-            simp [genMovePos]
-          obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' false _ hpos' hreach'
-          have hgp : genMovePos W.length pos .right = min ((pos - 1) + 2) (W.length + 1) := by
-            simp only [genMovePos]; congr 1; omega
-          rw [hgp, binPos_exitRight h W.length (pos - 1) ht] at hfuel
-          exact hsound.2.2 q' hout ⟨fuel, hfuel⟩
-      · have hpeq : pos = W.length + 1 := by omega
-        subst hpeq
-        have hgt : genTapeAt W (W.length + 1) = .rightEnd := by
-          simp [genTapeAt]
-        rw [hgt] at hnext
-        simp only [simStep] at hnext
-        by_cases hacc : D.isAccept q = true
-        · exact ⟨1, by simp [BinDFA2.runFuel, hacc]⟩
-        · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-          by_cases hrej : D.isReject q = true
-          · simp [haccF, hrej] at hnext
-          · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-            simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at hnext
-            cases hstep : D.step q .rightEnd with
-            | mk q' mv =>
-              simp only [hstep, Option.some.injEq, Prod.mk.injEq] at hnext
-              rcases hnext with ⟨rfl, rfl⟩
-              have hpos' : genMovePos W.length (W.length + 1) (rightEndMove mv) ≤ W.length + 1 := by
-                cases mv <;> simp [rightEndMove, genMovePos]
-              obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' true _ hpos' hreach'
-              rw [binPos_right_step, ← encWord_length h W] at hfuel
-              have hbt : binTapeAt (encWord h W) (W.length * (h * h) + 1) = .rightEnd := by
-                simp [binTapeAt]
-              refine ⟨fuel + 1, ?_⟩
-              simp only [binPos, Nat.succ_ne_zero, ↓reduceIte, Nat.not_succ_le_self,
-                BinDFA2.runFuel, haccF, Bool.false_eq_true, hrejF, hbt, hstep]
-              simpa [binMovePos, encWord_length] using hfuel
+      · rw [hnone] at hnext
+        cases hnext
+      · rw [hstep] at hnext
+        rcases Prod.mk.inj (Option.some.inj hnext) with ⟨rfl, rfl⟩
+        obtain ⟨fuel, hfuel⟩ := simGenDFA2_sound h hh D W n q' side' pos' hpos' hreach'
+        exact ⟨fuel + 1, (hrun fuel).trans hfuel⟩
 
 private lemma simGenDFA2_complete (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : List (Rel h)) :
     ∀ (fuel : ℕ) (q : Fin D.states) (side : Bool) (pos : ℕ),
@@ -1457,118 +1230,59 @@ private lemma simGenDFA2_complete (h : ℕ) (hh : 2 ≤ h) (D : BinDFA2) (W : Li
     cases fuel with
     | zero => simp [BinDFA2.runFuel] at hrun
     | succ f =>
-      by_cases hp0 : pos = 0
-      · subst hp0
-        have hgt : genTapeAt W 0 = .leftEnd := by simp [genTapeAt]
-        simp only [binPos, ↓reduceIte, BinDFA2.runFuel, binTapeAt] at hrun
-        by_cases hacc : D.isAccept q = true
-        · refine ⟨1, Or.inr ⟨simStateEquiv D.states .acc, 0, ?_, ?_⟩⟩
-          · simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hacc, genMovePos]
+      by_cases hmid : 1 ≤ pos ∧ pos ≤ W.length
+      · have ht : pos - 1 < W.length := by omega
+        have hgt : genTapeAt W pos = .sym (W[pos - 1]'ht) := by
+          simp [genTapeAt, Nat.ne_of_gt hmid.1, ht]
+        rw [binPos_at_block h hh W.length pos side hmid.1 hmid.2] at hrun
+        set off0 : Fin (h * h) :=
+          if side then ⟨h * h - 1, sq_sub_one_lt hh⟩ else ⟨0, zero_lt_sq hh⟩
+        have hcomp := blockRunFuel_complete h hh D W (pos - 1) ht (f + 1) q off0 hrun
+        cases hout : blockRunFuel h hh D (W[pos - 1]'ht) (f + 1) q off0 with
+        | rejectOrLoop =>
+          simp [hout] at hcomp
+        | accept =>
+          have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .accept :=
+            blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 .accept (by simp) hout
+          refine ⟨1, Or.inr ⟨simStateEquiv D.states .acc, pos, ?_, ?_⟩⟩
+          · simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit, genMovePos]
           · simp [GenDFA2.reachesAcceptIn, simGenDFA2]
-        · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-          by_cases hrej : D.isReject q = true
-          · simp [haccF, hrej] at hrun
-          · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-            simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at hrun
-            cases hstep : D.step q .leftEnd with
-            | mk q' mv =>
-              simp only [hstep] at hrun
-              have hnext :
-                  (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), 0) =
-                    some (simStateEquiv D.states (.atSide q' false),
-                      genMovePos W.length 0 (leftEndMove mv)) := by
-                simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, haccF, hrejF, hstep]
-              have hpos' : genMovePos W.length 0 (leftEndMove mv) ≤ W.length + 1 := by
-                cases mv <;> simp [leftEndMove, genMovePos]
-              have hrun' :
-                  D.runFuel (encWord h W) f q'
-                    (binPos h W.length (genMovePos W.length 0 (leftEndMove mv)) false) = true := by
-                rw [binPos_left_step, ← encWord_length h W]
-                simpa [binMovePos] using hrun
-              obtain ⟨n, hn⟩ := ih f (Nat.lt_succ_self f) q' false _ hpos' hrun'
-              exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
-      · by_cases hple : pos ≤ W.length
-        · have ht : pos - 1 < W.length := by omega
-          have hgt : genTapeAt W pos = .sym (W[pos - 1]'ht) := by
-            simp [genTapeAt, hp0, ht]
-          have hbp := binPos_at_block h hh W.length pos side (by omega) hple
-          rw [hbp] at hrun
-          set off0 : Fin (h * h) :=
-            if side then ⟨h * h - 1, sq_sub_one_lt hh⟩ else ⟨0, zero_lt_sq hh⟩
-          rcases blockRunFuel_complete h hh D W (pos - 1) ht (f + 1) q off0 hrun
-            with hA | ⟨q', f', hf', hL, hR⟩ | ⟨q', f', hf', hRi, hR⟩
-          · have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .accept :=
-              blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 .accept
-                (by simp) hA
-            refine ⟨1, Or.inr ⟨simStateEquiv D.states .acc, pos, ?_, ?_⟩⟩
-            · simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit, genMovePos]
-            · simp [GenDFA2.reachesAcceptIn, simGenDFA2]
-          · have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .exitLeft q' :=
-              blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 (.exitLeft q')
-                (by simp) hL
-            have hnext :
-                (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
-                  some (simStateEquiv D.states (.atSide q' true), pos - 1) := by
-              simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit, genMovePos]
-            have hrun' :
-                D.runFuel (encWord h W) f' q' (binPos h W.length (pos - 1) true) = true := by
-              rw [binPos_exitLeft h W.length (pos - 1) ht]
-              exact hR
-            obtain ⟨n, hn⟩ := ih f' hf' q' true (pos - 1) (by omega) hrun'
-            exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
-          · have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .exitRight q' :=
-              blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 (.exitRight q')
-                (by simp) hRi
-            have hgp : genMovePos W.length pos .right = min ((pos - 1) + 2) (W.length + 1) := by
-              simp only [genMovePos]; congr 1; omega
-            have hnext :
-                (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
-                  some (simStateEquiv D.states (.atSide q' false),
-                    min ((pos - 1) + 2) (W.length + 1)) := by
-              simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit, hgp]
-            have hrun' :
-                D.runFuel (encWord h W) f' q'
-                  (binPos h W.length (min ((pos - 1) + 2) (W.length + 1)) false) = true := by
-              rw [binPos_exitRight h W.length (pos - 1) ht]
-              exact hR
-            obtain ⟨n, hn⟩ := ih f' hf' q' false _ (by omega) hrun'
-            exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
-        · have hpeq : pos = W.length + 1 := by omega
-          subst hpeq
-          have hgt : genTapeAt W (W.length + 1) = .rightEnd := by simp [genTapeAt]
-          have hbt : binTapeAt (encWord h W) (W.length * (h * h) + 1) = .rightEnd := by
-            simp [binTapeAt]
-          simp only [binPos, Nat.succ_ne_zero, ↓reduceIte, Nat.not_succ_le_self,
-            BinDFA2.runFuel, hbt] at hrun
-          by_cases hacc : D.isAccept q = true
-          · refine ⟨1, Or.inr ⟨simStateEquiv D.states .acc, W.length + 1, ?_, ?_⟩⟩
-            · simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hacc, genMovePos]
-            · simp [GenDFA2.reachesAcceptIn, simGenDFA2]
-          · have haccF : D.isAccept q = false := Bool.eq_false_iff.mpr hacc
-            by_cases hrej : D.isReject q = true
-            · simp [haccF, hrej] at hrun
-            · have hrejF : D.isReject q = false := Bool.eq_false_iff.mpr hrej
-              simp only [haccF, Bool.false_eq_true, ↓reduceIte, hrejF] at hrun
-              cases hstep : D.step q .rightEnd with
-              | mk q' mv =>
-                simp only [hstep] at hrun
-                have hnext :
-                    (simGenDFA2 h hh D).nextConfig W
-                        (simStateEquiv D.states (.atSide q side), W.length + 1) =
-                      some (simStateEquiv D.states (.atSide q' true),
-                        genMovePos W.length (W.length + 1) (rightEndMove mv)) := by
-                  simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, haccF, hrejF, hstep]
-                have hpos' :
-                    genMovePos W.length (W.length + 1) (rightEndMove mv) ≤ W.length + 1 := by
-                  cases mv <;> simp [rightEndMove, genMovePos]
-                have hrun' :
-                    D.runFuel (encWord h W) f q'
-                      (binPos h W.length
-                        (genMovePos W.length (W.length + 1) (rightEndMove mv)) true) = true := by
-                  rw [binPos_right_step, ← encWord_length h W]
-                  simpa [binMovePos, encWord_length] using hrun
-                obtain ⟨n, hn⟩ := ih f (Nat.lt_succ_self f) q' true _ hpos' hrun'
-                exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
+        | exitLeft q' =>
+          simp only [hout] at hcomp
+          obtain ⟨f', hf', hR⟩ := hcomp
+          have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .exitLeft q' :=
+            blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 (.exitLeft q')
+              (by simp) hout
+          have hnext :
+              (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
+                some (simStateEquiv D.states (.atSide q' true), genMovePos W.length pos .left) := by
+            simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit]
+          rw [← binPos_exitLeft h W.length pos hmid.1 hmid.2] at hR
+          obtain ⟨n, hn⟩ := ih f' hf' q' true _ (genMovePos_le W.length pos .left hpos) hR
+          exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
+        | exitRight q' =>
+          simp only [hout] at hcomp
+          obtain ⟨f', hf', hR⟩ := hcomp
+          have hexit : blockExit h hh D (W[pos - 1]'ht) q side = .exitRight q' :=
+            blockRunFuel_pigeonhole h hh D (W[pos - 1]'ht) (f + 1) q off0 (.exitRight q')
+              (by simp) hout
+          have hnext :
+              (simGenDFA2 h hh D).nextConfig W (simStateEquiv D.states (.atSide q side), pos) =
+                some (simStateEquiv D.states (.atSide q' false),
+                  genMovePos W.length pos .right) := by
+            simp [GenDFA2.nextConfig, simGenDFA2, hgt, simStep, hexit]
+          rw [← binPos_exitRight h W.length pos hmid.1 hmid.2] at hR
+          obtain ⟨n, hn⟩ := ih f' hf' q' false _ (genMovePos_le W.length pos .right hpos) hR
+          exact ⟨n + 1, Or.inr ⟨_, _, hnext, hn⟩⟩
+      · rcases simGenDFA2_end_cases h hh D W q side pos (by omega) with
+          ⟨_, hacc⟩ | ⟨_, hfalse⟩ | ⟨q', side', pos', hpos', hstep, hrun_eq⟩
+        · exact ⟨1, Or.inr ⟨simStateEquiv D.states .acc, pos, hacc,
+            by simp [GenDFA2.reachesAcceptIn, simGenDFA2]⟩⟩
+        · rw [hfalse] at hrun
+          cases hrun
+        · rw [hrun_eq] at hrun
+          obtain ⟨n, hn⟩ := ih f (Nat.lt_succ_self f) q' side' pos' hpos' hrun
+          exact ⟨n + 1, Or.inr ⟨_, _, hstep, hn⟩⟩
 
 /-- Exact acceptance correspondence between `simGenDFA2 h hh D` on `W` and binary `BinDFA2` `D`
 on `encWord h W`. -/
