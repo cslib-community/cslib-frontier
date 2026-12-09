@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -402,13 +403,7 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
           _ = (1 - u / 2) ^ (m + 1) := (pow_succ _ _).symm
     exact hind M le_rfl
   have hpow_exp : (1 - u / 2) ^ M ≤ Real.exp (-(u ^ 2 * (n : ℝ) / 3200)) := by
-    have h1 : 1 - u / 2 ≤ Real.exp (-(u / 2)) := by linarith only [Real.add_one_le_exp (-(u / 2))]
-    have h2 : (1 - u / 2) ^ M ≤ Real.exp (-(u / 2) * (M : ℝ)) :=
-      calc (1 - u / 2) ^ M ≤ (Real.exp (-(u / 2))) ^ M :=
-            pow_le_pow_left₀ (by linarith only [hu1]) h1 M
-        _ = Real.exp ((M : ℝ) * (-(u / 2))) := (Real.exp_natCast_mul _ _).symm
-        _ = Real.exp (-(u / 2) * (M : ℝ)) := by ring_nf
-    refine h2.trans (Real.exp_le_exp.mpr ?_)
+    refine Real.one_sub_pow_le_exp (by linarith only [hu1]) ?_
     have hM_mul : u / 2 * ((n : ℝ) / 3) ≤ u / 2 * (M : ℝ) :=
       mul_le_mul_of_nonneg_left hM_ge (by positivity)
     have hu2n : u ^ 2 * (n : ℝ) ≤ u * (n : ℝ) :=

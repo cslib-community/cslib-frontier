@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -1060,28 +1061,9 @@ private theorem card_hadamardMatchingEdges_mul_two (i : ι) :
       simp only [Pi.add_apply, Pi.single_eq_same, hu₁f, hu₂f] at hi
       exact Bool.noConfusion hi
   rw [hadamardMatchingEdges, Finset.card_image_of_injOn hinj]
-  have hsplit : Fintype.card (ι → Bool) =
-      (Finset.univ.filter fun u : ι → Bool => u i = false).card +
-      (Finset.univ.filter fun u : ι → Bool => u i = true).card := by
-    rw [← Finset.card_union_of_disjoint, ← Finset.card_univ]
-    · congr 1; ext u; cases hu : u i <;> simp [hu]
-    · rw [Finset.disjoint_left]; intro u h1 h2
-      simp only [Finset.mem_filter] at h1 h2
-      rw [h1.2] at h2; exact Bool.noConfusion h2.2
-  have hbij : (Finset.univ.filter fun u : ι → Bool => u i = false).card =
-      (Finset.univ.filter fun u : ι → Bool => u i = true).card := by
-    refine Finset.card_bij (fun u _ => u + (Pi.single i true : ι → Bool)) ?_ ?_ ?_
-    · intro u hu
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-      simp only [Pi.add_apply, Pi.single_eq_same, hu]; decide
-    · intro _ _ _ _ h
-      exact add_right_cancel h
-    · intro v hv
-      refine ⟨v + (Pi.single i true : ι → Bool), ?_,
-        by rw [add_assoc, BitString.add_self, add_zero]⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
-      simp only [Pi.add_apply, Pi.single_eq_same, hv]; decide
-  omega
+  simpa only [Pi.evalAddMonoidHom_apply, Fintype.card_bool] using
+    AddMonoidHom.card_filter_eq_mul_card_of_surjective (Pi.evalAddMonoidHom (fun _ : ι => Bool) i)
+      (fun b => ⟨Pi.single i b, Pi.single_eq_same i b⟩) false
 
 private theorem densityProb_hadamardPOVM_eq_one (i : ι) (x : ι → Bool) :
     (hadamardPOVM i).densityProb (codewordDensity (hadamardCode x)) (x i) = 1 := by

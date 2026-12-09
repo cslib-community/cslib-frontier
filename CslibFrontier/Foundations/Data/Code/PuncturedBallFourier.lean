@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.OddCircuitFourier
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
@@ -372,11 +373,6 @@ private theorem puncturedBall_facts (hw0 : 0 < w) (hwn : w ≤ n) :
           exp_mul_binEntropy_le_succ_mul_choose hwn
       _ ≤ #B * (n + 1) := by rw [mul_comm]; gcongr
 
-/-- `exp (-(t log n)) = n ^ (-t)` as an inverse power for natural `t`. -/
-private theorem exp_neg_mul_log (t : ℕ) {x : ℝ} (hx : 0 < x) :
-    exp (-(t * log x)) = (x ^ t)⁻¹ := by
-  rw [exp_neg, ← log_pow, exp_log (by positivity)]
-
 /-- `log n ≤ log₂ n` for `n ≥ 1`. -/
 private theorem log_le_logb_two {x : ℝ} (hx : 1 ≤ x) : log x ≤ logb 2 x := by
   rw [logb, le_div_iff₀ (log_pos one_lt_two)]
@@ -410,7 +406,7 @@ theorem moment_le_of_ksThirdMomentBound (hKS : KSThirdMomentBound n w) (hw0 : 0 
     linarith only [hlog, hc, mul_le_mul_of_nonneg_right hcK ((log_nonneg hn).trans hlog),
       mul_le_mul_of_nonneg_left hK hc0.le]
   have hexp : exp (-(n * ksGamma (w / n))) ≤ ((n : ℝ) ^ 4)⁻¹ := by
-    rw [← exp_neg_mul_log 4 hnpos]
+    rw [← Real.exp_neg_natCast_mul_log 4 hnpos]
     push_cast
     exact exp_le_exp.2 (neg_le_neg hγ)
   have hsplit : exp (n * (binEntropy (w / n) / 2 - ksGamma (w / n))) =
@@ -459,7 +455,7 @@ private theorem threshold_le {n w y V : ℝ} (hn : 2 ≤ n) (hρ0 : 0 ≤ w / n)
     rw [mul_sub, hwy'] at hm
     linarith only [hm, hwy]
   have hn2 : exp (-(2 * log n)) = (n ^ 2)⁻¹ := by
-    rw [← Nat.cast_two]; exact exp_neg_mul_log 2 hnpos
+    rw [← Nat.cast_two]; exact Real.exp_neg_natCast_mul_log 2 hnpos
   have hsqn : √(n + 1) ≤ n := (sqrt_le_left hnpos.le).2 (by nlinarith only [hn])
   calc √V⁻¹ * exp (n * (ksTailExponent (w / n) y - binEntropy (w / n) / 2))
       ≤ √V⁻¹ * (√(exp (n * binEntropy (w / n))) * (n ^ 2)⁻¹) := by
