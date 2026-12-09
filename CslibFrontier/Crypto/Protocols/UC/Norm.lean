@@ -70,9 +70,10 @@ private def buildRuleMap : MetaM (Std.HashMap Name (Array Name)) := do
     if let some hd := hd? then m := m.insert hd ((m.getD hd #[]).push nm)
   return m
 
-private def whnfRedNoZeta (e : Expr) : MetaM Expr :=
-  withConfig (fun c => { c with transparency := .reducible, zeta := false, zetaDelta := false }) <|
-    whnf e
+private def withNoZeta {α : Type} (t : TransparencyMode) (act : MetaM α) : MetaM α :=
+  withConfig (fun c => { c with transparency := t, zeta := false, zetaDelta := false }) act
+
+private def whnfRedNoZeta (e : Expr) : MetaM Expr := withNoZeta .reducible (whnf e)
 
 /-- Syntactic skeleton check up to reducible non-zeta unfolding; blocks `.default` unfolding of
 `Functor.map`, `PMF.map`, opaque `def`s, and `let`-bound local programs. -/
@@ -84,7 +85,9 @@ private partial def structMatch (pat e : Expr) : MetaM Bool := do
     if pfn.isMVar then return true
     let some pnm := pfn.constName? | return false
     let pargs := pat.getAppArgs
-    if pnm == ``Prod.mk && pargs.size == 4 && pargs[2]!.isMVar && pargs[3]!.isMVar then return true
+    if pnm == ``Prod.mk && pargs.size == 4 && pargs[2]!.isMVar && pargs[3]!.isMVar then
+      if let some id := e.fvarId? then
+        if (((← getLCtx).find? id).bind LocalDecl.value?).isNone then return true
     let e' ←
       if e.isApp && e.getAppFn.consumeMData.constName? == some pnm then pure e else whnfRedNoZeta e
     if !e'.isApp || e'.getAppFn.consumeMData.constName? != some pnm then return false
@@ -102,7 +105,11 @@ private partial def structMatch (pat e : Expr) : MetaM Bool := do
     let pb := pb.consumeMData
     if pb.isMVar || pb.getAppFn.consumeMData.isMVar then return true
     match ← (if e.isLambda then pure e else whnfRedNoZeta e) with
-    | .lam _ _ eb _ => if pb.isBVar then return true else return ← structMatch pb eb
+    | .lam en ed eb _ =>
+      return ← withLocalDeclD en ed fun fv =>
+        let (pb', eb') := (pb.instantiate1 fv, eb.instantiate1 fv)
+        if pb.isBVar then withNoZeta .reducible <| withNewMCtxDepth <| isDefEq pb' eb'
+        else structMatch pb' eb'
     | _ => return false
   return pat == e
 
@@ -113,7 +120,7 @@ private def tryRewriteDefault (declName : Name) (e : Expr) : MetaM (Option Simp.
     let (mvars, _, body) ← forallMetaTelescopeReducing (info.instantiateTypeLevelParams us)
     let some (_, lhs, rhs) := body.eq? | return none
     if !(← structMatch lhs e) then return none
-    if !(← withTransparency .default <| isDefEq lhs e) then return none
+    if !(← withNoZeta .default <| isDefEq lhs e) then return none
     for mv in mvars do
       let id := mv.mvarId!
       if !(← id.isAssigned) then
@@ -148,64 +155,18 @@ private def runPass (rmap : Std.HashMap Name (Array Name)) (h? : Option Ident) :
         (← applySimpResultToLocalDecl g fv res (mayCloseGoal := true)).elim [] fun (_, g') => [g']
     return true
 
-private def isPowName (nm : Name) : Bool :=
-  nm == ``HPow.hPow || nm == ``Pow.pow || nm == ``Nat.pow
-
-private def isShiftName (nm : Name) : Bool :=
-  nm == ``HShiftLeft.hShiftLeft || nm == ``HShiftRight.hShiftRight ||
-  nm == ``ShiftLeft.shiftLeft || nm == ``ShiftRight.shiftRight ||
-  nm == ``Nat.shiftLeft || nm == ``Nat.shiftRight
-
-private partial def isSafePowExp (e : Expr) (fuel : Nat := 8) : MetaM Bool := do
-  let fuel + 1 := fuel | return false
-  match e.consumeMData with
-  | .lit (.natVal n) => return n ≤ 8
-  | .const ``Nat.zero _ => return true
-  | .fvar id => match ((← getLCtx).find? id).bind LocalDecl.value? with
-    | none => return true | some v => isSafePowExp v fuel
-  | e =>
-    if e.isAppOfArity ``OfNat.ofNat 3 then isSafePowExp e.getAppArgs[1]! fuel else return false
-
-private partial def hasUnsafeArithGo (e : Expr) (letFuel : Nat) :
-    StateT (Std.HashSet Expr) MetaM Bool := do
-  let e := e.consumeMData
-  if (← get).contains e then return false
-  modify (·.insert e)
-  match e with
-  | .const nm _ => return isShiftName nm
-  | .fvar id => match ((← getLCtx).find? id).bind LocalDecl.value? with
-    | none => return false
-    | some v => if letFuel == 0 then return true else hasUnsafeArithGo v (letFuel - 1)
-  | .lit (.natVal n) => return n.log2 + 1 > 64
-  | .app .. =>
-    let (fn, args) := (e.getAppFn.consumeMData, e.getAppArgs)
-    if let some nm := fn.constName? then
-      if isShiftName nm then return true
-      let powPair? :=
-        if nm == ``HPow.hPow && args.size ≥ 6 then some (args[4]!, args[5]!)
-        else if nm == ``Pow.pow && args.size ≥ 4 then some (args[2]!, args[3]!)
-        else if nm == ``Nat.pow && args.size ≥ 2 then some (args[0]!, args[1]!) else none
-      if let some (base, exp) := powPair? then
-        if base.consumeMData.getAppFn.consumeMData.constName?.any isPowName then return true
-        if !(← isSafePowExp exp) then return true
-    if ← hasUnsafeArithGo fn letFuel then return true
-    args.anyM (hasUnsafeArithGo · letFuel)
-  | .lam _ d b _ | .forallE _ d b _ => [d, b].anyM (hasUnsafeArithGo · letFuel)
-  | .letE _ t v b _ => [t, v, b].anyM (hasUnsafeArithGo · letFuel)
-  | .proj _ _ s => hasUnsafeArithGo s letFuel
-  | _ => return false
-
 /-- Run a speculative `TacticM Bool` probe, restoring both state and `Core.State.messages` on
-failure, logged errors, or `false`. -/
+failure, logged errors, non-interrupt runtime exceptions (`maxRecDepth` / `maxHeartbeats`), or
+`false`. -/
 private def runCleanBoolProbe (act : TacticM Bool) : TacticM Bool := do
   let (st, savedMsgs) := (← saveState, ← Core.getMessageLog)
   Core.resetMessageLog
-  try
-    let ok ← withoutRecover <| Term.withoutErrToSorry act
-    let msgs ← Core.getMessageLog
-    if !ok || msgs.hasErrors then restoreState st; Core.setMessageLog savedMsgs; return false
-    Core.setMessageLog (savedMsgs ++ msgs); return true
-  catch _ => restoreState st; Core.setMessageLog savedMsgs; return false
+  let ok ← tryCatchRuntimeEx (withoutRecover <| Term.withoutErrToSorry act) fun e => do
+    if e.isInterrupt then throw e
+    return false
+  let msgs ← Core.getMessageLog
+  if !ok || msgs.hasErrors then restoreState st; Core.setMessageLog savedMsgs; return false
+  Core.setMessageLog (savedMsgs ++ msgs); return true
 
 private def tryCloseRefl? (syntacticOnly : Bool := false) : TacticM Bool :=
   withMainContext do
@@ -213,10 +174,20 @@ private def tryCloseRefl? (syntacticOnly : Bool := false) : TacticM Bool :=
     let some (_, lhs, rhs) := (← instantiateMVars (← g.getType)).consumeMData.eq? | return false
     if lhs == rhs then g.assign (← mkEqRefl lhs); replaceMainGoal []; return true
     if syntacticOnly then return false
-    if ← ([lhs, rhs].anyM (hasUnsafeArithGo · 16)).run' {} then return false
     runCleanBoolProbe do
-      if !(← withNewMCtxDepth <| isDefEq lhs rhs) then return false
-      g.assign (← mkEqRefl lhs); replaceMainGoal []; return true
+      let h0 ← IO.getNumHeartbeats
+      let ok ← withOptions (fun o =>
+          exponentiation.threshold.set
+            (shiftLeft.threshold.set o (min 64 (shiftLeft.threshold.get o)))
+            (min 8 (exponentiation.threshold.get o))) <|
+        withTheReader Core.Context (fun ctx =>
+          let rem := if ctx.maxHeartbeats == 0 then 10000000
+            else ctx.maxHeartbeats - (h0 - ctx.initHeartbeats)
+          { ctx with initHeartbeats := h0, maxHeartbeats := max 1 (min 10000000 (rem / 4)),
+                     maxRecDepth := min ctx.maxRecDepth (ctx.currRecDepth + 128) }) <|
+        withTransparency .default <| withNewMCtxDepth <| isDefEq lhs rhs
+      if !ok || (← Core.getMessageLog).hasErrors then return false
+      Core.resetMessageLog; g.assign (← mkEqRefl lhs); replaceMainGoal []; return true
 
 private def elabUserSimp? (args? : Option (Syntax.TSepArray `Lean.Parser.Tactic.simpLemma ",")) :
     TacticM (Option (MkSimpContextResult × MessageLog)) := do
@@ -243,8 +214,7 @@ private def runUserSimpStep (us : MkSimpContextResult) (h? : Option Ident) : Tac
         replaceMainGoal (r.elim [] fun (_, g') => [g']); return true
       | none => do
         let (r, _) ← simpTarget g us.ctx us.simprocs d?
-        if r == some g then return false
-        replaceMainGoal r.toList; return true
+        if r == some g then return false else replaceMainGoal r.toList; return true
 
 /-- Normalize UC machine stepping and monad expressions (`Machine.runFrom`, `Machine.closeEval`,
 `Machine.closeProgram`, `liftNet`, `liftParty`, `StateT.run`, `ProbOracleComp.sample`, `PMF`)

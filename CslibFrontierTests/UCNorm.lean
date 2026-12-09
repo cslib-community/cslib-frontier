@@ -51,20 +51,37 @@ example (sp : ProbComp α) (x : α × F.State)
 end
 
 -- 2. Abstract machines, `simp only [uc_norm, pmf_norm]`, `dite` fvars, polymorphic `[...]`, and
---    adversarial checks (huge pow/shift/`let`-exp, outer `?mvar`, non-unfolding, unused hint).
+--    adversarial checks (non-unfolding, huge pow/shift/def/`let` towers, outer `?mvar`, hints).
 @[deprecated "test" (since := "2026-01-01")]
 private theorem oldAddZero (x : ℕ) : x + 0 = x := Nat.add_zero x
 private def zeroArgConst : ProbOracleComp OracleSpec.empty ℕ := pure 0
+private def idAlias (x : ℕ) : ℕ := x
+private def slowId (x : ℕ) : ℕ := if ((2 ^ 10000) ^ 10000) ^ 10000 = 0 then x + 1 else x
+private def myPair : ℕ × ℕ := (1, 2)
+private def rsa1024 : ℕ := 2 ^ 1024
 
 example (M0 : Machine OracleSpec.empty OracleSpec.empty) (s : M0.State) (q)
-    (h : M0.runFrom zeroArgConst s = q) :
+    (pc qc : ProbComp ℕ) (pairC : ProbComp (ℕ × ℕ)) (P : ℕ × ℕ → Prop) (y : ℕ × ℕ)
+    (_h : M0.runFrom zeroArgConst s = q) (_h1 : (fun x => idAlias (idAlias x)) <$> pc = qc)
+    (_h2 : (fun x => slowId (slowId x)) <$> pc = qc) (_h3 : P (Prod.map Nat.succ id myPair))
+    (hy : P (Prod.map Nat.succ id y)) :
     let p : ProbOracleComp OracleSpec.empty ℕ := pure 0
-    M0.runFrom p s = q → M0.runFrom zeroArgConst s = q := by
-  intro p hp
-  fail_if_success uc_norm at h
-  fail_if_success uc_norm at hp
+    let pr : ℕ × ℕ := (1, 2)
+    M0.runFrom p s = q → P (Prod.map Nat.succ id pr) →
+      (fun r => (r.1, r.2)) <$> pairC = pairC ∧ P (Nat.succ y.1, y.2) := by
+  intro p pr _hp _h4
+  fail_if_success uc_norm at _h
+  fail_if_success uc_norm at _hp
+  fail_if_success uc_norm at _h1
+  fail_if_success uc_norm at _h2
+  fail_if_success uc_norm at _h3
+  fail_if_success uc_norm at _h4
   fail_if_success (have : ((2 ^ 10000) ^ 10000) ^ 10000 = 0 := by uc_norm)
-  exact h
+  uc_norm at hy
+  guard_hyp hy : P (Nat.succ y.1, y.2)
+  refine ⟨?_, hy⟩
+  fail_if_success rfl
+  uc_norm
 
 variable {ιE : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E) (s : M.State)
 
@@ -84,7 +101,12 @@ example (q : ιE) (p : ProbComp Bool) (f : Bool → E q → ℕ) (k : Bool → P
 
 example (a : ℕ) :
     let k := 1000000
+    let a₁ := 2 ^ 8; let a₂ := a₁ ^ 8; let a₃ := a₂ ^ 8; let a₄ := a₃ ^ 8
+    let a₅ := a₄ ^ 8; let a₆ := a₅ ^ 8; let gPow := a₆ ^ 8
+    let b₁ := 2 ^ 8; let b₂ := b₁ * b₁; let b₃ := b₂ * b₂; let b₄ := b₃ * b₃
+    let b₅ := b₄ * b₄; let b₆ := b₅ * b₅; let gSq := b₆ * b₆
     (Machine.closeEval (M.runFrom (pure a) s) = PMF.pure (a, s)) ∧
+    (Machine.closeEval (M.runFrom (pure (2 ^ 10)) s) = PMF.pure (1024, s)) ∧
     (∃ x : ℕ, (x = 0 ∨ x = 7) ∧ x = 7) ∧
     (∃ x : ℕ, (Machine.closeEval (M.runFrom (pure 1) s) = PMF.pure (x, s) ∨ x = 7) ∧ x = 7) ∧
     (PMF.pure ((((2 ^ 10000) ^ 10000) ^ 10000), s) = PMF.pure (0, s) →
@@ -92,9 +114,16 @@ example (a : ℕ) :
     (PMF.pure (1 <<< 1000000, s) = PMF.pure (0, s) →
       Machine.closeEval (M.runFrom (pure (1 <<< 1000000)) s) = PMF.pure (0, s)) ∧
     (PMF.pure (2 ^ k, s) = PMF.pure (0, s) →
-      Machine.closeEval (M.runFrom (pure (2 ^ k)) s) = PMF.pure (0, s)) := by
-  intro k
-  refine ⟨by uc_norm [oldAddZero], ?_, ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+      Machine.closeEval (M.runFrom (pure (2 ^ k)) s) = PMF.pure (0, s)) ∧
+    (PMF.pure (rsa1024, s) = PMF.pure (0, s) →
+      Machine.closeEval (M.runFrom (pure rsa1024) s) = PMF.pure (0, s)) ∧
+    (PMF.pure (gPow, s) = PMF.pure (0, s) →
+      Machine.closeEval (M.runFrom (pure gPow) s) = PMF.pure (0, s)) ∧
+    (PMF.pure (gSq, s) = PMF.pure (0, s) →
+      Machine.closeEval (M.runFrom (pure gSq) s) = PMF.pure (0, s)) := by
+  intro k a₁ a₂ a₃ a₄ a₅ a₆ gPow b₁ b₂ b₃ b₄ b₅ b₆ gSq
+  refine ⟨by uc_norm [oldAddZero], by uc_norm, ?_, ?_,
+    fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · refine ⟨?x₁, ?a₁, ?b₁⟩
     case a₁ =>
       fail_if_success (left; uc_norm)
