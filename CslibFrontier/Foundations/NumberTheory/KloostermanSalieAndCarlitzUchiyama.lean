@@ -20,6 +20,7 @@ public import Mathlib.NumberTheory.JacobiSum.Basic
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 public import Mathlib.RingTheory.Trace.Defs
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.NumberTheory.StepanovCharacterSum
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.Complex.Polynomial.Basic
@@ -1712,15 +1713,8 @@ private theorem exists_ne_zero_ker_poly {F Idx : Type*} [Field F] [Fintype Idx]
     Module.finrank_fintype_fun_eq_card F
   have hcod : Module.finrank F (Fin M → Fin D → F) = M * D := by
     simp [Module.finrank_pi_fintype]
-  have hrange : Module.finrank F (LinearMap.range L) ≤ M * D :=
-    hcod ▸ Submodule.finrank_le (LinearMap.range L)
-  have hker_eq := L.finrank_range_add_finrank_ker
-  have hker_ne_bot : LinearMap.ker L ≠ ⊥ := by
-    intro hbot
-    rw [hbot, finrank_bot, Nat.add_zero, hdom] at hker_eq
-    omega
-  obtain ⟨v, hv_mem, hv_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_ne_bot
-  rw [LinearMap.mem_ker] at hv_mem
+  obtain ⟨v, hv_ne, hv_mem⟩ :=
+    LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := L) (by omega)
   have hv_ex : ∃ i, v i ≠ 0 := by
     by_contra! hall
     exact hv_ne (funext hall)

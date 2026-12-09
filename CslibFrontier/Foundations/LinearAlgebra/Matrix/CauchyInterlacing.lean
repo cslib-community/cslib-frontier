@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -199,11 +199,8 @@ private theorem exists_ne_zero_mem_inf {W₁ W₂ : Submodule 𝕜 (EuclideanSpa
     ∃ v : EuclideanSpace 𝕜 n, v ∈ W₁ ∧ v ∈ W₂ ∧ v ≠ 0 := by
   have hsup := finrank_submodule_le_card (W₁ ⊔ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n))
   have hgr := Submodule.finrank_sup_add_finrank_inf_eq W₁ W₂
-  have hpos : 0 < Module.finrank 𝕜 (W₁ ⊓ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)) := by omega
-  have hne_bot : (W₁ ⊓ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)) ≠ ⊥ := fun h => by
-    rw [h, finrank_bot] at hpos
-    exact Nat.lt_irrefl 0 hpos
-  obtain ⟨v, hv, hne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
+  obtain ⟨v, hv, hne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos
+    (by omega : 0 < Module.finrank 𝕜 (W₁ ⊓ W₂ : Submodule 𝕜 (EuclideanSpace 𝕜 n)))
   exact ⟨v, hv.1, hv.2, hne⟩
 
 omit [DecidableEq n] in

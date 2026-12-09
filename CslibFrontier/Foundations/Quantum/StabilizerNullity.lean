@@ -17,6 +17,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
@@ -649,9 +650,8 @@ private theorem isotropic_finrank_le {N : ℕ} (S : Submodule (ZMod 2) (PauliVec
     S.subtype.dualMap.comp (pauliSympToDual N)
   have hΨ_surj : Function.Surjective Ψ :=
     (LinearMap.dualMap_surjective_iff.mpr S.injective_subtype).comp (pauliSympToDual_bijective N).2
-  have hrk := LinearMap.finrank_range_add_finrank_ker Ψ
-  rw [LinearMap.range_eq_top.mpr hΨ_surj, finrank_top, Subspace.dual_finrank_eq,
-    finrank_pauliVec] at hrk
+  have hrk := LinearMap.finrank_add_finrank_ker_of_surjective hΨ_surj
+  rw [Subspace.dual_finrank_eq, finrank_pauliVec] at hrk
   have hsub : S ≤ LinearMap.ker Ψ := fun p hp =>
     LinearMap.mem_ker.mpr (LinearMap.ext fun ⟨q, hq⟩ => hiso p hp q hq)
   have hle : Module.finrank (ZMod 2) S ≤ Module.finrank (ZMod 2) (LinearMap.ker Ψ) :=
@@ -739,8 +739,7 @@ theorem isotropic_centralizer_dim_le {N K : ℕ}
       hST s₁ hs₁ t₂ ht₂, pauliSymp_comm t₁ s₂, hST s₂ hs₂ t₁ ht₁, hTT t₁ ht₁ t₂ ht₂]
     simp only [add_zero]
   have hdimW := isotropic_finrank_le (S ⊔ T) hW_iso
-  have hsup := Submodule.finrank_sup_add_finrank_inf_eq S T
-  rw [hdisj, finrank_bot, add_zero] at hsup
+  have hsup := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hdisj)
   have hdimT : Module.finrank (ZMod 2) T = B.card := by
     rw [finrank_span_eq_card hli, Fintype.card_coe]
   omega
@@ -1010,9 +1009,8 @@ private lemma stabilizerNullity_tGate_le {N : ℕ} (q : Fin N) (ψ : Qubits N) :
     change hermPauliOp p *ᵥ (unitaryEquiv (tGateUnitary q) ψ).ofLp = _
     rw [unitaryEquiv_apply, Matrix.mulVec_mulVec, ← tGateUnitary_comm_of_symp_zero q p hker,
       ← Matrix.mulVec_mulVec, hsp, Matrix.mulVec_smul]
-  have hrk := LinearMap.finrank_range_add_finrank_ker φ
-  have hrange_le : Module.finrank (ZMod 2) (LinearMap.range φ) ≤ 1 :=
-    (Submodule.finrank_le _).trans_eq (Module.finrank_self (ZMod 2))
+  have hrk := LinearMap.finrank_le_finrank_add_finrank_ker φ
+  rw [Module.finrank_self] at hrk
   have hker_le : Module.finrank (ZMod 2) (LinearMap.ker φ) ≤
       Module.finrank (ZMod 2) (stabilizerSubspace (unitaryEquiv (tGateUnitary q) ψ)) := by
     rw [← Submodule.finrank_map_subtype_eq (stabilizerSubspace ψ) (LinearMap.ker φ)]
@@ -1101,8 +1099,8 @@ private lemma stabilizerNullity_pauliProj_le {N : ℕ} (p : PauliVec N) (b : Boo
         exact absurd hxK hp_not
     have hp_ne0 : p ≠ 0 := fun h0 => hp_not (h0 ▸ Submodule.zero_mem _)
     have hK'_eq : Module.finrank (ZMod 2) K' = Module.finrank (ZMod 2) (LinearMap.ker χ) := hmap
-    have hsup := Submodule.finrank_sup_add_finrank_inf_eq K' (Submodule.span (ZMod 2) {p})
-    rw [hdisj, finrank_bot, add_zero, finrank_span_singleton hp_ne0] at hsup
+    have hsup := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hdisj)
+    rw [finrank_span_singleton hp_ne0] at hsup
     have h1 := Submodule.finrank_mono hK'_sub
     omega
 

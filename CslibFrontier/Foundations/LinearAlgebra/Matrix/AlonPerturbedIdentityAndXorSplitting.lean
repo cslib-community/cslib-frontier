@@ -23,6 +23,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -1250,12 +1251,9 @@ theorem exists_symplectic_identity_xor_zmodTwo_rank_le (d m : ℕ) (hd : 2 ≤ d
             (by rwa [add_comm])).symm)
     let W := LinearMap.ker Ψ
     have hWdim : Module.finrank E W = 2 * d - 2 := by
-      have hrn : Module.finrank E (LinearMap.range Ψ) + Module.finrank E W =
-          Module.finrank E (Fin (2 * d) → E) := LinearMap.finrank_range_add_finrank_ker Ψ
-      have hrg : Module.finrank E (LinearMap.range Ψ) = 2 := by
-        rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_fin_fun]
-      have hdom : Module.finrank E (Fin (2 * d) → E) = 2 * d := Module.finrank_fin_fun E
-      omega
+      have hrn := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+      rw [Module.finrank_fin_fun, Module.finrank_fin_fun] at hrn
+      dsimp only [W]; omega
     have hWcard := card_monic_in_submodule W
     rw [hEcard, hWdim, ← pow_mul, mul_comm m (2 * d - 2)] at hWcard
     have hWfilt : #(univ.filter fun p : P => p.val ∈ W) =

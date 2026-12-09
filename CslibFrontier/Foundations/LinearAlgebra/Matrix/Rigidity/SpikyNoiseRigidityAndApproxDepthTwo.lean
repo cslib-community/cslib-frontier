@@ -21,6 +21,7 @@ public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RootBound
 import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 import Mathlib.Analysis.InnerProductSpace.PiL2
@@ -902,9 +903,7 @@ private theorem cauchyAddOne_no_clean_submatrix {K : Type*} [RCLike K] {N r : �
     have hrn := LinearMap.finrank_range_add_finrank_ker T
     rw [finrank_euclideanSpace, Fintype.card_fin] at hrn
     omega
-  have hker_ne_bot : LinearMap.ker T ≠ ⊥ := fun hbot => by
-    rw [hbot, finrank_bot] at hker_pos; omega
-  obtain ⟨v₀, hv₀_mem, hv₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_ne_bot
+  obtain ⟨v₀, hv₀_mem, hv₀_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos hker_pos
   have hv₀_norm_pos : 0 < ‖v₀‖ := norm_pos_iff.mpr hv₀_ne
   let w₀ : E := (((‖v₀‖ : ℝ) : K)⁻¹) • v₀
   have hw₀_mem : w₀ ∈ LinearMap.ker T := Submodule.smul_mem _ _ hv₀_mem

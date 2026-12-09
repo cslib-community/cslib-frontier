@@ -27,6 +27,7 @@ public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Field.Basic
@@ -609,9 +610,8 @@ private lemma selfDual_of_range_injective {F : Type u} [Field F] {k n : ℕ}
   have hfr_range : Module.finrank F (LinearMap.range f) = k := by
     rw [LinearMap.finrank_range_of_inj hf, Module.finrank_fin_fun]
   have hfr_ker : Module.finrank F (LinearMap.ker check) = k := by
-    have hsum := LinearMap.finrank_range_add_finrank_ker check
-    rw [LinearMap.range_eq_top.mpr hcheck_surj, finrank_top,
-      Module.finrank_fin_fun, Module.finrank_fin_fun] at hsum
+    have hsum := LinearMap.finrank_add_finrank_ker_of_surjective hcheck_surj
+    rw [Module.finrank_fin_fun, Module.finrank_fin_fun] at hsum
     omega
   have heq : LinearMap.range f = LinearMap.ker check :=
     Submodule.eq_of_le_of_finrank_eq hle (hfr_range.trans hfr_ker.symm)
@@ -2494,9 +2494,8 @@ theorem extTernaryGolay12_properties [DecidablePred (· ∈ extTernaryGolay12)] 
         change y * (c i)⁻¹ * c i = y
         rw [mul_assoc, inv_mul_cancel₀ hci, mul_one]
       have hker_fr : Module.finrank (ZMod 3) (LinearMap.ker ev) = 5 := by
-        have hs := LinearMap.finrank_range_add_finrank_ker ev
-        rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_self, hcore.left] at hs
-        omega
+        have hs := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+        linarith [Module.finrank_self (ZMod 3), hcore.left]
       have hker_card : (Gfin.filter fun c => c i = 0).card = 243 := by
         classical
         have hbij : (Gfin.filter fun c => c i = 0).card = Fintype.card (LinearMap.ker ev) := by
@@ -4006,9 +4005,8 @@ private lemma exists_hamming_perfect {α : Type u} [Fintype α] [DecidableEq α]
     simp [Pi.single_apply]
   let C : Submodule (GaloisField p f) (Fin n → GaloisField p f) := LinearMap.ker H
   have hfrC : Module.finrank (GaloisField p f) C = n - r := by
-    have hs := LinearMap.finrank_range_add_finrank_ker H
-    rw [LinearMap.range_eq_top.mpr hH_surj, finrank_top,
-      Module.finrank_fin_fun, Module.finrank_fin_fun] at hs
+    have hs := LinearMap.finrank_add_finrank_ker_of_surjective hH_surj
+    rw [Module.finrank_fin_fun, Module.finrank_fin_fun] at hs
     exact Nat.eq_sub_of_add_eq' hs
   let Cfin : Finset (Fin n → GaloisField p f) := univ.filter fun x => x ∈ C
   have hCcard : Cfin.card = (p ^ f) ^ (n - r) := by

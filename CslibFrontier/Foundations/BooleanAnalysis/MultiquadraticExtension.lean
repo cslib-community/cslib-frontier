@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 
 /-!
 # Multiquadratic extensions after a bounded number of queries
@@ -71,17 +71,14 @@ theorem exists_card_le_indicator_mem_restrictDegree_two [Fintype σ] (Y : Finset
   let bad : Finset (σ → Bool) := {z | ∀ g, Φ g = 0 → g z = 0}
   have hbad : bad.card ≤ Y.card := by
     let ρ : ((σ → Bool) → K) →ₗ[K] (bad → K) := LinearMap.funLeft K K Subtype.val
-    have hρ : LinearMap.range ρ = ⊤ := LinearMap.range_eq_top.mpr
-      (LinearMap.funLeft_surjective_of_injective K K _ Subtype.val_injective)
     have hker : LinearMap.ker Φ ≤ LinearMap.ker ρ := fun g hg => by
       ext z
       exact (Finset.mem_filter.mp z.property).2 g hg
-    have h₁ := Φ.finrank_range_add_finrank_ker
-    have h₂ := ρ.finrank_range_add_finrank_ker
+    have h₁ := LinearMap.finrank_le_finrank_add_finrank_ker Φ
+    have h₂ := LinearMap.finrank_add_finrank_ker_of_surjective (f := ρ)
+      (LinearMap.funLeft_surjective_of_injective K K _ Subtype.val_injective)
     have h₃ := Submodule.finrank_mono hker
-    have h₄ := (LinearMap.range Φ).finrank_le
-    rw [hρ, finrank_top, Module.finrank_fintype_fun_eq_card, Fintype.card_coe] at h₂
-    rw [Module.finrank_fintype_fun_eq_card, Fintype.card_coe] at h₄
+    simp only [Module.finrank_fintype_fun_eq_card, Fintype.card_coe] at h₁ h₂
     omega
   have h (z : σ → Bool) : ∃ u : MvPolynomial σ K, u ∈ restrictDegree σ K 2 ∧
       (∀ y ∈ Y, eval y u = 0) ∧

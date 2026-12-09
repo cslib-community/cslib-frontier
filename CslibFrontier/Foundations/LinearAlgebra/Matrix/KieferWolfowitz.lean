@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
 import Mathlib.Algebra.Order.Star.Real
@@ -24,8 +25,6 @@ import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Data.List.TFAE
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -1081,21 +1080,14 @@ private theorem exists_pos_kernel_vecMulVec (v : X → ι → ℝ) (s : Finset X
       map_smul' := fun r α => by
         ext p; simp only [Pi.smul_apply, smul_eq_mul, mul_smul, ← Finset.smul_sum,
           Matrix.smul_apply, RingHom.id_apply] }
-  have hker_pos : 0 < Module.finrank ℝ (LinearMap.ker L) := by
-    have hrn := LinearMap.finrank_range_add_finrank_ker L
-    have hrle : Module.finrank ℝ (LinearMap.range L) ≤ Module.finrank ℝ (P → ℝ) :=
-      Submodule.finrank_le _
-    rw [Module.finrank_pi, Fintype.card_coe] at hrn
-    rw [Module.finrank_pi, card_upperTri] at hrle
-    omega
-  obtain ⟨⟨α₀, hα₀_mem⟩, hα₀_ne⟩ := Module.finrank_pos_iff_exists_ne_zero.mp hker_pos
-  have hα₀_ne' : α₀ ≠ 0 := fun h => hα₀_ne (Subtype.ext h)
+  obtain ⟨α₀, hα₀_ne', hα₀_ker⟩ := LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := L) <|
+    by rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_coe, card_upperTri]; omega
   obtain ⟨x₁, hx₁⟩ : ∃ x : s, α₀ x ≠ 0 := by by_contra! h; exact hα₀_ne' (funext h)
   let α : s → ℝ := if 0 < α₀ x₁ then α₀ else -α₀
   have hα_ker : L α = 0 := by
     dsimp only [α]; split_ifs
-    · exact LinearMap.mem_ker.mp hα₀_mem
-    · rw [map_neg, LinearMap.mem_ker.mp hα₀_mem, neg_zero]
+    · exact hα₀_ker
+    · rw [map_neg, hα₀_ker, neg_zero]
   refine ⟨α, ⟨x₁, by
     dsimp only [α]; split_ifs with h
     · exact h

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.LinearAlgebra.Matrix.Rank
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.Reverse
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
@@ -1419,9 +1420,8 @@ private theorem finrank_cyclicDualSubmodule {F : Type u} [Field F] {n : ℕ}
       Submodule.projectionOnto_apply_left hU (b j)
     change (b.constr F w) (C.projectionOnto U hU (b j).val) = w j
     rw [hproj, b.constr_basis]
-  have hrange : LinearMap.range Ψ = ⊤ := LinearMap.range_eq_top.mpr hsurj
-  have hrk := LinearMap.finrank_range_add_finrank_ker Ψ
-  rw [hrange, hker, finrank_top, Module.finrank_fin_fun, Module.finrank_fin_fun] at hrk
+  have hrk := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+  rw [hker, Module.finrank_fin_fun, Module.finrank_fin_fun] at hrk
   exact hrk
 
 /-- **Reciprocal check-polynomial dual theorem:** for `1 ≤ n` and any monic divisor `g` of
@@ -2095,9 +2095,8 @@ theorem roos_cyclic_minWeight_bound {F : Type u} {E : Type v} [Field F] [Decidab
       change l + h < δ - 1
       rw [hdim_sum]
       exact Nat.sub_lt_sub_left hδ Nat.one_lt_two
-    have hker_ne : LinearMap.ker T ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt hlt_rank
-    obtain ⟨φ, hφ_ker, hφ_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_ne
-    rw [LinearMap.mem_ker] at hφ_ker
+    obtain ⟨φ, hφ_ne, hφ_ker⟩ :=
+      LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := T) hlt_rank
     let a : Fin w → E := fun r => (∑ i : Fin (δ - 1), φ i * x r ^ i.val) * u r
     have ha_left : ∀ r : Fin w, r.val < l → a r = 0 := by
       intro r hr

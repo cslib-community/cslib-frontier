@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 import Mathlib.Tactic.Linarith
@@ -277,13 +276,8 @@ private theorem exists_errorLocator (E : Finset (F × F)) (e₁ e₂ : ℕ)
     rw [Module.finrank_pi, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
   have hdimE : Module.finrank F (E → F) = #E := by
     rw [Module.finrank_pi, Fintype.card_coe]
-  have hker_pos : 0 < Module.finrank F (LinearMap.ker ev) := by
-    have h := LinearMap.finrank_range_add_finrank_ker ev
-    have hr : Module.finrank F (LinearMap.range ev) ≤ Module.finrank F (E → F) :=
-      Submodule.finrank_le _
-    omega
-  obtain ⟨⟨c, hc_ker⟩, hc_ne⟩ := Module.finrank_pos_iff_exists_ne_zero.mp hker_pos
-  have hc0 : c ≠ 0 := fun h => hc_ne (Subtype.ext h)
+  obtain ⟨c, hc0, hc_ker⟩ :=
+    LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := ev) (by omega)
   refine ⟨polyOfCoeff e₁ e₂ c, ?_, ?_, ?_, ?_⟩
   · intro hD
     apply hc0
@@ -300,7 +294,7 @@ private theorem exists_errorLocator (E : Finset (F × F)) (e₁ e₂ : ℕ)
     rw [coeff_coeff_polyOfCoeff, coeff_zero]
     split_ifs <;> first | rfl | omega
   · intro p hp
-    exact congrFun (LinearMap.mem_ker.mp hc_ker) ⟨p, hp⟩
+    exact congrFun hc_ker ⟨p, hp⟩
 
 end ErrorLocator
 

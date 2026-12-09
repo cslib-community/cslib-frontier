@@ -42,6 +42,7 @@ public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Order.Defs.LinearOrder
 public import Mathlib.Order.Lattice.Nat
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Fintype.BigOperators
@@ -52,7 +53,6 @@ import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Determinant
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.BilinearForm
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -1040,9 +1040,8 @@ private theorem finrank_orthCompl {K : Type u} [Field K] {n : ℕ}
       simpa using this
     change symmPair A v x = φ ⟨x, hx⟩
     rw [hpair, ← hΦx, hres]
-  have hrn := LinearMap.finrank_range_add_finrank_ker ψ
-  rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, hker, Subspace.dual_finrank_eq,
-    Module.finrank_fin_fun, add_comm] at hrn
+  have hrn := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+  rw [hker, Subspace.dual_finrank_eq, Module.finrank_fin_fun, add_comm] at hrn
   exact hrn
 
 private theorem orthCompl_orthCompl {K : Type u} [Field K] {n : ℕ}
@@ -1105,12 +1104,10 @@ theorem witt_isometric_extension {K : Type u} [Field K] (h2 : (2 : K) ≠ 0) {n 
     let bVP : Module.Basis (Fin k) K (orthCompl A V) :=
       (Module.finBasis K (orthCompl A V)).reindex (finCongr hV_perp_dim)
     have hU_sup : U ⊔ orthCompl A U = ⊤ := by
-      have hdim := Submodule.finrank_sup_add_finrank_inf_eq U (orthCompl A U)
-      rw [hrad_bot, finrank_bot, add_zero] at hdim
+      have hdim := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hrad_bot)
       exact Submodule.eq_top_of_finrank_eq (by rw [Module.finrank_fin_fun]; omega)
     have hV_sup : V ⊔ orthCompl A V = ⊤ := by
-      have hdim := Submodule.finrank_sup_add_finrank_inf_eq V (orthCompl A V)
-      rw [hV_rad, finrank_bot, add_zero] at hdim
+      have hdim := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hV_rad)
       exact Submodule.eq_top_of_finrank_eq (by rw [Module.finrank_fin_fun]; omega)
     let E₁ : Matrix (Fin n) (Fin (m + k)) K :=
       Matrix.of fun i j =>
@@ -1423,11 +1420,8 @@ theorem witt_isometric_extension {K : Type u} [Field K] (h2 : (2 : K) ≠ 0) {n 
     intro U f hf_inj hf_iso hrad_le
     by_cases hle : Module.finrank K (U ⊓ orthCompl A U : Submodule K (Fin n → K)) ≤ s
     · exact ih U f hf_inj hf_iso hle
-    · have hrad_pos : 0 < Module.finrank K (U ⊓ orthCompl A U : Submodule K (Fin n → K)) := by
-        omega
-      have hrad_ne : (U ⊓ orthCompl A U : Submodule K (Fin n → K)) ≠ ⊥ := fun h => by
-        rw [h, finrank_bot] at hrad_pos; omega
-      obtain ⟨r, hr_mem, hr_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hrad_ne
+    · obtain ⟨r, hr_mem, hr_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (by omega :
+          0 < Module.finrank K (U ⊓ orthCompl A U : Submodule K (Fin n → K)))
       -- Choose a complement `U'` of `K ∙ r` inside `U`.
       let Rsub : Submodule K U := Submodule.span K ({⟨r, hr_mem.left⟩} : Set U)
       obtain ⟨U'sub, hcompl⟩ := Submodule.exists_isCompl Rsub
@@ -1465,9 +1459,8 @@ theorem witt_isometric_extension {K : Type u} [Field K] (h2 : (2 : K) ≠ 0) {n 
               have h := U'.smul_mem c⁻¹ hx2
               rwa [smul_smul, inv_mul_cancel₀ hc, one_smul] at h
             exact hr_not_U' this
-        have hdim := Submodule.finrank_sup_add_finrank_inf_eq (Submodule.span K {r}) U'
-        rw [← hU_eq_sup, hdisj.eq_bot, finrank_bot, add_zero,
-          finrank_span_singleton hr_ne] at hdim
+        have hdim := Submodule.finrank_sup_eq_add_of_disjoint hdisj
+        rw [← hU_eq_sup, finrank_span_singleton hr_ne] at hdim
         omega
       -- Helper to pick a hyperbolic partner `z` orthogonal to `W'` with `B(z, v) = 1`.
       have hpick : ∀ (W W' : Submodule K (Fin n → K)) (v : Fin n → K),
@@ -3034,9 +3027,8 @@ theorem cartan_dieudonne_reflections {K : Type u} [Field K] (h2 : (2 : K) ≠ 0)
         · exact absurd hq hv₀
       have hsup : V₀ ⊔ P = ⊤ := by
         apply Submodule.eq_top_of_finrank_eq
-        have h := Submodule.finrank_sup_add_finrank_inf_eq V₀ P
-        rw [hV₀_rad, finrank_bot, add_zero, hV₀_dim, hP_dim] at h
-        rw [h, Module.finrank_fin_fun, add_comm]
+        rw [Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hV₀_rad),
+          hV₀_dim, hP_dim, Module.finrank_fin_fun, add_comm]
       let bP : Module.Basis (Fin n) K P := (Module.finBasis K P).reindex (finCongr hP_dim)
       let φ : (Fin n → K) →ₗ[K] (Fin (n + 1) → K) := P.subtype.comp bP.equivFun.symm.toLinearMap
       let B : Matrix (Fin (n + 1)) (Fin n) K := LinearMap.toMatrix' φ
@@ -3233,11 +3225,8 @@ theorem cartan_dieudonne_neg_one_sharp {K : Type u} [Field K] (h2 : (2 : K) ≠ 
         simp [iInf_or, iInf_inf_eq]
       rw [hinf]
       have hdim_ker : n ≤ Module.finrank K (LinearMap.ker (φ i)) + 1 := by
-        have hr := LinearMap.finrank_range_add_finrank_ker (φ i)
-        have hle1 : Module.finrank K (LinearMap.range (φ i)) ≤ 1 := by
-          have := Submodule.finrank_le (LinearMap.range (φ i))
-          simpa using this
-        rw [Module.finrank_fin_fun] at hr
+        have hr := LinearMap.finrank_le_finrank_add_finrank_ker (φ i)
+        simp only [Module.finrank_fin_fun, Module.finrank_self] at hr
         omega
       let Lsub : Submodule K (Fin n → K) := ⨅ j ∈ l, LinearMap.ker (φ j)
       have hgrass := Submodule.finrank_sup_add_finrank_inf_eq (LinearMap.ker (φ i)) Lsub

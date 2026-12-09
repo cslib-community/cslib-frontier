@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
@@ -31,9 +32,7 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.ZMod.Basic
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -567,16 +566,8 @@ theorem exists_parity_zero_of_lowDegree {n m k : ℕ} (G : BitString n → BitSt
     rw [finrank_lowDegree, card_filter_card_le_eq_monomialCount, Module.finrank_pi,
       Fintype.card_coe]
     exact hH
-  have hnot_inj : ¬ Function.Injective T := fun hinj =>
-    not_lt_of_ge (LinearMap.finrank_le_finrank_of_injective hinj) hlt_rank
-  obtain ⟨lam, hlam_ker, hlam_ne⟩ : ∃ lam : H → ZMod 2, T lam = 0 ∧ lam ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    apply hnot_inj
-    rw [← LinearMap.ker_eq_bot, Submodule.eq_bot_iff]
-    intro v hv
-    by_contra hne
-    exact hne (hall v hv)
+  obtain ⟨lam, hlam_ne, hlam_ker⟩ :=
+    LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := T) hlt_rank
   let J : Finset (Fin m) := H.filter fun j => ∃ hj : j ∈ H, lam ⟨j, hj⟩ = 1
   have hJsub : J ⊆ H := Finset.filter_subset _ H
   have hJne : J.Nonempty := by
@@ -1165,12 +1156,9 @@ private theorem finrank_branch_nullspace_ge {n m d : ℕ} (G : BitString n → B
       refine Finset.sum_congr rfl fun j _ => by ring
     rw [hcoeff, LinearMap.mem_ker.mp hlam]
     simp
-  have hrk := LinearMap.finrank_range_add_finrank_ker T
-  have hdom : Module.finrank (ZMod 2) (Fin m → ZMod 2) = m := by simp
-  have hcod : Module.finrank (ZMod 2) (LinearMap.range T) ≤ monomialCount (n - H.card) d := by
-    calc Module.finrank (ZMod 2) (LinearMap.range T)
-        ≤ Module.finrank (ZMod 2) (activeSets → ZMod 2) := Submodule.finrank_le _
-      _ = monomialCount (n - H.card) d := by simp [hcard_active]
+  have hrk := LinearMap.finrank_le_finrank_add_finrank_ker T
+  rw [Module.finrank_fin_fun, Module.finrank_fintype_fun_eq_card, Fintype.card_coe,
+    hcard_active] at hrk
   have hmono : Module.finrank (ZMod 2) (LinearMap.ker T) ≤ Module.finrank (ZMod 2) V :=
     Submodule.finrank_mono hker_le
   omega

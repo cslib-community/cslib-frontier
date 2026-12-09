@@ -18,6 +18,7 @@ public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Data.Fintype.Pi
 import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -178,8 +179,8 @@ private theorem pow_le_card_certTuples [Nonempty ι] [DecidableEq β] [Module.Fi
         · linarith [mul_nonneg (sub_nonneg.mpr hδ1) hn_pos.le]
         · exact (Submodule.finrank_mono
             ((direction_restrictedAtCoord_le A y i).trans inf_le_left)).trans (by omega)
-      · have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ hdim0 (by rw [hbot, finrank_bot])
-        obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
+      · obtain ⟨v, hv_dir, hv0⟩ :=
+          Submodule.exists_mem_ne_zero_of_finrank_pos (Nat.pos_of_ne_zero hdim0)
         have hnorm_v : δ * (Fintype.card ι : ℝ) ≤ (hammingNorm v : ℝ) := hdist v hv_dir hv0
         have hv_part : ((Finset.univ.filter fun i : ι ↦ v i = 0).card : ℝ) +
             (hammingNorm v : ℝ) = (Fintype.card ι : ℝ) := by
@@ -352,8 +353,7 @@ theorem encard_affine_line_inter_lt_le
     {f ∈ (A : Set (ι → β)) |
       (hammingDist f y : ℝ) < (t : ℝ) / ((t : ℝ) + 1) * δ * (Fintype.card ι : ℝ)}.encard ≤ t := by
   classical
-  have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ by rw [hbot, finrank_bot] at hAdim; omega
-  obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
+  obtain ⟨v, hv_dir, hv0⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (hAdim ▸ Nat.zero_lt_one)
   have : Module.Finite F A.direction := Module.finite_of_finrank_pos (by omega)
   have hspan_v : F ∙ (⟨v, hv_dir⟩ : A.direction) = ⊤ :=
     Submodule.eq_top_of_finrank_eq <| by rw [finrank_span_singleton (by simpa using hv0), hAdim]
@@ -424,8 +424,7 @@ theorem isListDecodable_affine_line
     (hdist : ∀ v ∈ A.direction, v ≠ 0 → δ * (Fintype.card ι : ℝ) ≤ (hammingNorm v : ℝ))
     (hAdim : Module.finrank F A.direction = 1) :
     IsListDecodable (A : Set (ι → β)) ρ t := by
-  have hdir_ne_bot : A.direction ≠ ⊥ := fun hbot ↦ by rw [hbot, finrank_bot] at hAdim; omega
-  obtain ⟨v, _, hv0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hdir_ne_bot
+  obtain ⟨v, _, hv0⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (hAdim ▸ Nat.zero_lt_one)
   have hne : Nonempty ι := by
     by_contra hempty
     rw [not_nonempty_iff] at hempty

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Nat.Choose.Sum
@@ -1046,20 +1047,14 @@ private theorem exists_isUnit_mul_mul_eq_diagonal {K : Type*} [Field K] {d : ℕ
   let bWin := Module.finBasis K Win
   let bKer := Module.finBasis K (LinearMap.ker f)
   let bWout := Module.finBasis K Wout
-  have hfin_in : r + k = d := by
-    have h := Submodule.finrank_sup_add_finrank_inf_eq Win (LinearMap.ker f)
-    rw [hWin.symm.sup_eq_top, hWin.symm.inf_eq_bot, finrank_top, finrank_bot, add_zero,
-      Module.finrank_fin_fun] at h
-    exact h.symm
+  have hfin_in : r + k = d :=
+    (Submodule.finrank_add_eq_of_isCompl hWin.symm).trans (Module.finrank_fin_fun K)
   have hfin_rng : Module.finrank K (LinearMap.range f) = r := by
     have h := LinearMap.finrank_range_add_finrank_ker f
     rw [Module.finrank_fin_fun] at h
     omega
-  have hfin_out : r + w = d := by
-    have h := Submodule.finrank_sup_add_finrank_inf_eq (LinearMap.range f) Wout
-    rw [hWout.sup_eq_top, hWout.inf_eq_bot, finrank_top, finrank_bot, add_zero,
-      Module.finrank_fin_fun, hfin_rng] at h
-    exact h.symm
+  have hfin_out : r + w = d :=
+    (hfin_rng ▸ Submodule.finrank_add_eq_of_isCompl hWout).trans (Module.finrank_fin_fun K)
   have hf_inj : Function.Injective (fun x : Win => f x.val) := by
     intro x y hxy
     have hsub : x.val - y.val ∈ LinearMap.ker f := by
@@ -1279,10 +1274,9 @@ theorem choose_two_le_finrank_range_transposeResidual_one {K : Type*} [Field K] 
         left_inv := fun x => Subtype.ext (Φ.symm_apply_apply x.val)
         right_inv := fun y => Subtype.ext (Φ.apply_symm_apply y.val) }
     exact eKer.finrank_eq.symm
-  have hsum_inf := Submodule.finrank_sup_add_finrank_inf_eq (LinearMap.ker L')
-    (strictUpperSubmodule K d)
-  rw [inf_strictUpperSubmodule_eq_bot δ W, finrank_bot, add_zero,
-    finrank_strictUpperSubmodule] at hsum_inf
+  have hsum_inf := Submodule.finrank_sup_eq_add_of_disjoint
+    (disjoint_iff.mpr (inf_strictUpperSubmodule_eq_bot δ W))
+  rw [finrank_strictUpperSubmodule] at hsum_inf
   have hle_total : Module.finrank K (LinearMap.ker L') + d.choose 2 ≤
       Module.finrank K (Matrix (Fin d) (Fin d) K) :=
     hsum_inf ▸ Submodule.finrank_le _

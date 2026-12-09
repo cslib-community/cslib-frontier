@@ -32,6 +32,7 @@ public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.RingTheory.Finiteness.Defs
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
@@ -876,15 +877,13 @@ private theorem exists_orth_basis_rat_step {ι : Type u} [Fintype ι]
         simp only [SetLike.val_smul, dotProduct_smul, smul_eq_mul, RingHom.id_apply] }
   let U' : Submodule ℚ (ι → ℚ) := (LinearMap.ker φ).map U.subtype
   have hU'_le : U' ≤ U := Submodule.map_subtype_le U (LinearMap.ker φ)
-  have hφ_surj : LinearMap.range φ = ⊤ := by
-    rw [eq_top_iff]
-    intro r _
-    refine ⟨(r / dotProduct u₀ u₀) • ⟨u₀, hu₀_mem⟩, ?_⟩
-    change dotProduct u₀ ((r / dotProduct u₀ u₀) • u₀) = r
-    rw [dotProduct_smul, smul_eq_mul, div_mul_cancel₀ _ hdot_pos.ne']
+  have hφ_surj : Function.Surjective φ := fun r =>
+    ⟨(r / dotProduct u₀ u₀) • ⟨u₀, hu₀_mem⟩, by
+      change dotProduct u₀ ((r / dotProduct u₀ u₀) • u₀) = r
+      rw [dotProduct_smul, smul_eq_mul, div_mul_cancel₀ _ hdot_pos.ne']⟩
   have hdim_ker : Module.finrank ℚ (LinearMap.ker φ) = k := by
-    have hrn := LinearMap.finrank_range_add_finrank_ker φ
-    rw [hφ_surj, finrank_top, Module.finrank_self, hdim] at hrn
+    have hrn := LinearMap.finrank_add_finrank_ker_of_surjective hφ_surj
+    rw [Module.finrank_self, hdim] at hrn
     omega
   have hdim_U' : Module.finrank ℚ U' = k := by
     have heq : LinearMap.range (U.subtype.comp (LinearMap.ker φ).subtype) = U' := by
@@ -966,11 +965,8 @@ private theorem exists_orth_basis_rat_aux {ι : Type u} [Fintype ι] :
     exact Submodule.zero_mem _
   | succ k ih =>
     intro U hdim
-    have hU_ne : U ≠ ⊥ := by
-      intro hbot
-      rw [hbot, finrank_bot] at hdim
-      omega
-    obtain ⟨u₀, hu₀_mem, hu₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hU_ne
+    obtain ⟨u₀, hu₀_mem, hu₀_ne⟩ :=
+      Submodule.exists_mem_ne_zero_of_finrank_pos (by omega : 0 < Module.finrank ℚ U)
     obtain ⟨b, _, hb_orth⟩ := exists_orth_basis_rat_step hdim hu₀_mem hu₀_ne ih
     exact ⟨b, hb_orth⟩
 
@@ -1860,10 +1856,9 @@ private theorem symm_rat_ker_range_decomp {ι : Type u} [Fintype ι]
       LinearMap.mem_ker.mp hu_ker, zero_dotProduct]
   have hsup : LinearMap.ker T.mulVecLin ⊔ LinearMap.range T.mulVecLin = ⊤ := by
     apply Submodule.eq_top_of_finrank_eq
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq (LinearMap.ker T.mulVecLin)
-      (LinearMap.range T.mulVecLin)
+    have h1 := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hker_inf)
     have h2 := LinearMap.finrank_range_add_finrank_ker T.mulVecLin
-    rw [hker_inf, finrank_bot, add_zero] at h1; omega
+    omega
   obtain ⟨v₀, hv₀_ker, _, ⟨y, rfl⟩, hv_eq⟩ :=
     Submodule.mem_sup.mp (show v ∈ _ by rw [hsup]; exact Submodule.mem_top)
   change v₀ + T.mulVec y = v at hv_eq
@@ -3186,14 +3181,12 @@ theorem not_isQuasirandomGroup_card_succ_sl2 (F : Type u) [Field F] [Fintype F] 
     have hV_eq : V = LinearMap.ker sumMap := by
       ext f
       rfl
-    have hsurj : LinearMap.range sumMap = ⊤ := by
-      rw [eq_top_iff]
-      intro r _
-      refine ⟨fun p => if p = Sum.inr () then r else 0, ?_⟩
-      change ∑ p : F ⊕ Unit, (if p = Sum.inr () then r else 0) = r
-      simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
-    rw [hsurj, finrank_top, Module.finrank_self, ← hV_eq, Module.finrank_pi,
+    have hsurj : Function.Surjective sumMap := fun r =>
+      ⟨fun p => if p = Sum.inr () then r else 0, by
+        change ∑ p : F ⊕ Unit, (if p = Sum.inr () then r else 0) = r
+        simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]⟩
+    have hrn := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+    rw [Module.finrank_self, ← hV_eq, Module.finrank_pi,
       Fintype.card_sum, Fintype.card_unit] at hrn
     omega
   have hle := hG K V ρ hnt
@@ -3646,9 +3639,7 @@ private theorem order_three_eigenspace_decomp {K : Type} [Field K] [CharZero K]
   have hdim_range : Module.finrank K (LinearMap.range (T - LinearMap.id)) =
       Module.finrank K Eω + Module.finrank K Eω2 := by
     rw [hrange]
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq Eω Eω2
-    rw [hinf_ω, finrank_bot, add_zero] at h1
-    exact h1
+    exact Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hinf_ω)
   exact ⟨hdimV, hrange, hinf_ω, hinf_1, hdim_range⟩
 
 /-- Conjugate elements of `Aₙ` (`n ≥ 5`) have equal eigenspace dimensions; in particular, every
@@ -4015,15 +4006,12 @@ private theorem four_le_finrank_of_nontrivial_rep_A6 {K : Type} [Field K] [IsAlg
   have hdim_1 : Module.finrank K (LinearMap.ker (ρ r - LinearMap.id)) = 1 := by omega
   have hdim_ω : Module.finrank K (LinearMap.ker (ρ r - ω • LinearMap.id)) = 1 := by omega
   have hdim_ω2 : Module.finrank K (LinearMap.ker (ρ r - ω ^ 2 • LinearMap.id)) = 1 := by omega
-  obtain ⟨e0, he0_mem, he0_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
-    (show LinearMap.ker (ρ r - LinearMap.id) ≠ ⊥ by
-      intro hb; rw [hb, finrank_bot] at hdim_1; omega)
-  obtain ⟨e1, he1_mem, he1_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
-    (show LinearMap.ker (ρ r - ω • LinearMap.id) ≠ ⊥ by
-      intro hb; rw [hb, finrank_bot] at hdim_ω; omega)
-  obtain ⟨e2, he2_mem, he2_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
-    (show LinearMap.ker (ρ r - ω ^ 2 • LinearMap.id) ≠ ⊥ by
-      intro hb; rw [hb, finrank_bot] at hdim_ω2; omega)
+  obtain ⟨e0, he0_mem, he0_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (by omega :
+    0 < Module.finrank K (LinearMap.ker (ρ r - LinearMap.id)))
+  obtain ⟨e1, he1_mem, he1_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (by omega :
+    0 < Module.finrank K (LinearMap.ker (ρ r - ω • LinearMap.id)))
+  obtain ⟨e2, he2_mem, he2_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos (by omega :
+    0 < Module.finrank K (LinearMap.ker (ρ r - ω ^ 2 • LinearMap.id)))
   have he0_r : ρ r e0 = e0 := sub_eq_zero.mp (LinearMap.mem_ker.mp he0_mem)
   have he1_r : ρ r e1 = ω • e1 := sub_eq_zero.mp (LinearMap.mem_ker.mp he1_mem)
   have he2_r : ρ r e2 = ω ^ 2 • e2 := sub_eq_zero.mp (LinearMap.mem_ker.mp he2_mem)
@@ -4380,10 +4368,8 @@ private theorem five_le_finrank_of_nontrivial_rep_A7 {K : Type} [Field K] [IsAlg
       rw [hmat_diag, Matrix.det_diagonal, Fintype.prod_sum_type]
       simp only [Sum.elim_inl, Sum.elim_inr, Finset.prod_const_one, one_mul, Finset.prod_const,
         Finset.card_univ, Fintype.card_fin]
-    have hdim_sum : Module.finrank K Ep + Module.finrank K Em = Module.finrank K U := by
-      have h1 := Submodule.finrank_sup_add_finrank_inf_eq Ep Em
-      rw [hcompl.sup_eq_top, hcompl.inf_eq_bot, finrank_top, finrank_bot, add_zero] at h1
-      exact h1.symm
+    have hdim_sum : Module.finrank K Ep + Module.finrank K Em = Module.finrank K U :=
+      Submodule.finrank_add_eq_of_isCompl hcompl
     have hEm_ne1 : Module.finrank K Em ≠ 1 := by
       intro h1
       have hneg1 : (-1 : K) = 1 := by
@@ -4454,9 +4440,7 @@ private theorem five_le_finrank_of_nontrivial_rep_A7 {K : Type} [Field K] [IsAlg
       LinearMap.range (ρ c - LinearMap.id) = ⊤ := by
     apply Submodule.eq_top_of_finrank_eq
     obtain ⟨hdimV, _, _, hinf1, hdimr⟩ := order_three_eigenspace_decomp hρc3 hω3 hω_sum
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq
-      (LinearMap.ker (ρ c - LinearMap.id)) (LinearMap.range (ρ c - LinearMap.id))
-    rw [hinf1, finrank_bot, add_zero, hdimr] at h1
+    have h1 := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hinf1)
     omega
   have hv1_id : ρ v1 = LinearMap.id := by
     ext v
@@ -4795,10 +4779,8 @@ theorem isQuasirandomGroup_alternatingGroup {n : ℕ} (hn : 5 ≤ n) :
                 have hsup_top : W1 ⊔ LinearMap.range (ρ c - LinearMap.id) = ⊤ := by
                   apply Submodule.eq_top_of_finrank_eq
                   obtain ⟨_, _, _, hinf1, _⟩ := order_three_eigenspace_decomp hρc3 hω3 hω_sum
-                  have hfs := Submodule.finrank_sup_add_finrank_inf_eq W1
-                    (LinearMap.range (ρ c - LinearMap.id))
-                  dsimp only [W1] at hfs ⊢
-                  rw [hinf1, finrank_bot, add_zero, hdim_range] at hfs
+                  have hfs := Submodule.finrank_sup_eq_add_of_disjoint (disjoint_iff.mpr hinf1)
+                  dsimp only [W1]
                   omega
                 have hρy0 : ρ (embT y0) = LinearMap.id := by
                   ext v
@@ -5767,14 +5749,12 @@ theorem not_isQuasirandomGroup_alternatingGroup {n : ℕ} (hn : 3 ≤ n) :
         map_smul' := fun c f => by
           simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, RingHom.id_apply] }
     have hV_eq : V = LinearMap.ker sumMap := by ext f; rfl
-    have hsurj : LinearMap.range sumMap = ⊤ := by
-      rw [eq_top_iff]
-      intro r _
-      refine ⟨fun i => if i = ⟨0, by omega⟩ then r else 0, ?_⟩
-      change ∑ i : Fin n, (if i = ⟨0, by omega⟩ then r else 0) = r
-      simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    have hrn := LinearMap.finrank_range_add_finrank_ker sumMap
-    rw [hsurj, finrank_top, Module.finrank_self, ← hV_eq, Module.finrank_pi,
+    have hsurj : Function.Surjective sumMap := fun r =>
+      ⟨fun i => if i = ⟨0, by omega⟩ then r else 0, by
+        change ∑ i : Fin n, (if i = ⟨0, by omega⟩ then r else 0) = r
+        simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]⟩
+    have hrn := LinearMap.finrank_add_finrank_ker_of_surjective hsurj
+    rw [Module.finrank_self, ← hV_eq, Module.finrank_pi,
       Fintype.card_fin] at hrn
     omega
   have hle := hG K V ρ hnt

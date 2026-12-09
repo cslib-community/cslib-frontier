@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Dual.Defs
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -133,11 +134,8 @@ theorem bilinMap_subspace_rank_drop {K V : Type*} [Field K] [AddCommGroup V] [Mo
     refine ⟨π.dualMap ψ, ?_⟩
     ext u
     exact congrArg ψ (LinearMap.congr_fun hπ u)
-  have hRN_dual := LinearMap.finrank_range_add_finrank_ker ι.dualMap
-  have hRangeDual : Module.finrank K (LinearMap.range ι.dualMap) = Module.finrank K W' := by
-    rw [LinearMap.range_eq_top.mpr hDualSurj, finrank_top, Subspace.dual_finrank_eq]
-  have hDualW : Module.finrank K (Module.Dual K W) = Module.finrank K W :=
-    Subspace.dual_finrank_eq
+  have hRN_dual := LinearMap.finrank_add_finrank_ker_of_surjective hDualSurj
+  rw [Subspace.dual_finrank_eq, Subspace.dual_finrank_eq] at hRN_dual
   change Module.finrank K (LinearMap.range f) ≤
     Module.finrank K (LinearMap.range (ι.dualMap ∘ₗ f ∘ₗ ι)) +
       2 * (Module.finrank K W - Module.finrank K W')

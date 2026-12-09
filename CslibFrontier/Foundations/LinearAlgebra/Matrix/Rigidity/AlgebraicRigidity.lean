@@ -15,13 +15,13 @@ public import Mathlib.Data.Nat.Nth
 public import Mathlib.RingTheory.AlgebraicIndependent.Defs
 import CslibFrontier.Computability.Circuit.Linearize
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Data.Finsupp.Multiset
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Data.Nat.Prime.Nth
 import Mathlib.Data.Sym.Card
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.RingTheory.AlgebraicIndependent.AlgebraicClosure
@@ -672,10 +672,8 @@ private theorem exists_nonzero_bihom_relation {n r : ℕ} (hd_pos : 1 ≤ n * r)
       rw [Nat.choose_self, mul_one] at h1
       exact h1.trans (Nat.choose_le_choose d hSge)
     exact (hcod_le.trans_lt h16_lt).trans_le hpow_le
-  have hker_nontriv : LinearMap.ker Ψ ≠ ⊥ := fun hbot => by
-    have hle := LinearMap.finrank_le_finrank_of_injective (LinearMap.ker_eq_bot.mp hbot)
-    omega
-  obtain ⟨c, hc_mem, hc_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_nontriv
+  obtain ⟨c, hc_ne, hc_ker⟩ :=
+    LinearMap.exists_ne_zero_apply_eq_zero_of_finrank_lt (f := Ψ) (by omega)
   refine ⟨c, hc_ne, ?_⟩
   ext ν
   rw [AddMonoidAlgebra.coeff_zero]
@@ -688,7 +686,7 @@ private theorem exists_nonzero_bihom_relation {n r : ℕ} (hd_pos : 1 ≤ n * r)
       exact hT rfl
     have hbi : isBihom ν := by
       simpa [isBihom, T.property.2] using support_prod_bihomEntryPoly T.val hT'
-    have h0 := congrFun (LinearMap.mem_ker.mp hc_mem) (splitMon ν hbi)
+    have h0 := congrFun hc_ker (splitMon ν hbi)
     simpa [Ψ, MvPolynomial.lcoeff_apply, hmk_split ν hbi] using h0
   · exact MvPolynomial.notMem_support_iff.mp hsupp
 

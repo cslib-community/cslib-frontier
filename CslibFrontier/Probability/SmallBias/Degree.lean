@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.Dimension.Constructions
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Limitations on small-bias generators
@@ -65,17 +65,15 @@ theorem exists_abs_bias_eq_one_of_finrank_lt (G : σ → ι → Bool) (W : Submo
     (hdim : finrank Bool W < Fintype.card ι) :
     ∃ S : Finset ι, S.Nonempty ∧ |bias ((PMF.uniformOfFintype σ).map G) S| = 1 := by
   choose c hc using hW
-  let w : ι → W := fun i => ⟨_, hc i⟩
-  have hw : ¬ LinearIndependent Bool w := fun h => hdim.not_ge h.fintype_card_le_finrank
-  obtain ⟨g, hg, i₀, hi₀⟩ := Fintype.not_linearIndependent_iff.1 hw
+  obtain ⟨g, hg, i₀, hi₀⟩ := Submodule.exists_linearRelation_of_finrank_lt_card (W := W)
+    (fun i => (fun s => G s i) - Function.const σ (c i)) hc hdim
   refine ⟨({i | g i = true} : Finset ι), ⟨i₀, by simpa using Bool.eq_true_of_not_eq_false hi₀⟩, ?_⟩
   -- The parity of the output on `S` is the constant `∑_{i ∈ S} c i`.
   have hconst (s : σ) :
       parityOn ({i | g i = true} : Finset ι) (G s) = ∑ i with g i = true, c i := by
-    have h := congrArg (fun v : W => (v : σ → Bool) s) hg
-    simp only [Submodule.coe_sum, Submodule.coe_smul, Finset.sum_apply, Pi.smul_apply,
-      Pi.sub_apply, Function.const_apply, smul_eq_mul, Submodule.coe_zero, Pi.zero_apply,
-      w] at h
+    have h := congrFun hg s
+    simp only [Finset.sum_apply, Pi.smul_apply, Pi.sub_apply, Function.const_apply, smul_eq_mul,
+      Pi.zero_apply] at h
     rw [parityOn_eq_sum, ← sub_eq_zero, ← sum_sub_distrib]
     calc
       _ = ∑ i with g i = true, g i * (G s i - c i) :=

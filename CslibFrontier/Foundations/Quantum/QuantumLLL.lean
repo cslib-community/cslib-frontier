@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.Quantum.LocalSupport
 import CslibFrontier.Tactic.LinarithCast
 
@@ -156,10 +157,7 @@ theorem relDim_sub_relDim_inf_le
 theorem exists_unit_vector_of_finrank_pos {ι : Type*} [Fintype ι]
     {V : Submodule ℂ (EuclideanSpace ℂ ι)} (hpos : 0 < Module.finrank ℂ V) :
     ∃ ψ : EuclideanSpace ℂ ι, ‖ψ‖ = 1 ∧ ψ ∈ V := by
-  have hne_bot : V ≠ ⊥ := fun h => by
-    rw [h, finrank_bot] at hpos
-    exact Nat.lt_irrefl 0 hpos
-  obtain ⟨v, hv_mem, hv_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne_bot
+  obtain ⟨v, hv_mem, hv_ne⟩ := Submodule.exists_mem_ne_zero_of_finrank_pos hpos
   have hnorm_ne : (‖v‖ : ℝ) ≠ 0 := norm_ne_zero_iff.mpr hv_ne
   refine ⟨((‖v‖⁻¹ : ℝ) : ℂ) • v, ?_, V.smul_mem _ hv_mem⟩
   rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg v)),

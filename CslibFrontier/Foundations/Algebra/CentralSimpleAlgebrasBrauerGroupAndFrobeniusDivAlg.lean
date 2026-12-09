@@ -18,6 +18,7 @@ public import Mathlib.FieldTheory.IsAlgClosed.Basic
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 public import Mathlib.RingTheory.TensorProduct.Finite
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.Algebra.Azumaya.Basic
 import Mathlib.Algebra.Central.Matrix
 import Mathlib.Algebra.Field.TransferInstance
@@ -1136,19 +1137,16 @@ private theorem finDim_module_equiv_pi_simple {K : Type u} {Δ : Type v} {M : Ty
         Module.finrank_pos (R := K) (M := S.restrictScalars K)
       have hfin_add : Module.finrank K (S.restrictScalars K) +
           Module.finrank K (W.restrictScalars K) = d := by
-        have h1 := Submodule.finrank_sup_add_finrank_inf_eq
-          (S.restrictScalars K) (W.restrictScalars K)
-        have hsupK : S.restrictScalars K ⊔ W.restrictScalars K = ⊤ := by
-          ext x; simp only [Submodule.mem_top, iff_true]
-          rcases Submodule.mem_sup.mp (hSsup ▸ Submodule.mem_top : x ∈ S ⊔ W) with
-            ⟨a, ha, b, hb, rfl⟩
-          exact Submodule.mem_sup.mpr ⟨a, ha, b, hb, rfl⟩
-        have hinfK : S.restrictScalars K ⊓ W.restrictScalars K = ⊥ := by
-          ext x; simp only [Submodule.mem_bot]
-          exact ⟨fun ⟨ha, hb⟩ => by
-            have : x ∈ S ⊓ W := ⟨ha, hb⟩; rwa [hSW, Submodule.mem_bot] at this,
-            fun h => h ▸ ⟨S.zero_mem, W.zero_mem⟩⟩
-        rw [hsupK, hinfK, finrank_top, finrank_bot, add_zero, hfin] at h1
+        have hsupK : S.restrictScalars K ⊔ W.restrictScalars K = ⊤ :=
+          eq_top_iff.mpr fun x _ => by
+            rcases Submodule.mem_sup.mp (hSsup ▸ Submodule.mem_top : x ∈ S ⊔ W) with
+              ⟨a, ha, b, hb, rfl⟩
+            exact Submodule.mem_sup.mpr ⟨a, ha, b, hb, rfl⟩
+        have hdisjK : Disjoint (S.restrictScalars K) (W.restrictScalars K) :=
+          Submodule.disjoint_def.mpr fun x ha hb => by
+            have : x ∈ S ⊓ W := ⟨ha, hb⟩; rwa [hSW, Submodule.mem_bot] at this
+        have h1 := Submodule.finrank_sup_eq_add_of_disjoint hdisjK
+        rw [hsupK, finrank_top, hfin] at h1
         exact h1.symm
       let instWK : Module K W := (W.restrictScalars K).module
       have : IsScalarTower K R W :=

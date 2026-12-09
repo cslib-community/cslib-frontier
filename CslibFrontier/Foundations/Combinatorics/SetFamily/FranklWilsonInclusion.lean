@@ -16,6 +16,7 @@ public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Foundations.Combinatorics.InclusionMatrix
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
@@ -26,7 +27,6 @@ import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Rat.Cast.CharZero
 import Mathlib.Data.ZMod.Basic
 import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
@@ -335,15 +335,8 @@ theorem rank_map_zmod_le_rat {m n : Type*} [Finite m] [Finite n] (p : ℕ) [hp :
   have hlt' : Mq.rank < Fintype.card κ := Nat.lt_of_not_ge hlt
   let W : Submodule ℚ (n → ℚ) := Submodule.span ℚ (Set.range Mq.row)
   have hfinW : Module.finrank ℚ W = Mq.rank := finrank_span_range_row Mq
-  have hnot_li : ¬ LinearIndependent ℚ (fun k : κ => Mq.row (a k)) := by
-    intro hliq
-    have hliq' : LinearIndependent ℚ (fun k : κ => (⟨Mq.row (a k),
-        Submodule.subset_span ⟨a k, rfl⟩⟩ : W)) :=
-      LinearIndependent.of_comp W.subtype hliq
-    have hcard := hliq'.fintype_card_le_finrank
-    omega
-  rw [Fintype.not_linearIndependent_iff] at hnot_li
-  obtain ⟨c, hc_zero, k₀, hk₀_ne⟩ := hnot_li
+  obtain ⟨c, hc_zero, k₀, hk₀_ne⟩ := Submodule.exists_linearRelation_of_finrank_lt_card
+    (W := W) (fun k : κ => Mq.row (a k)) (fun k => Submodule.subset_span ⟨a k, rfl⟩) (by omega)
   let z : κ → ℤ := fun k => (c k).num * ((∏ j ∈ Finset.univ.erase k, (c j).den : ℕ) : ℤ)
   let D : ℕ := ∏ j : κ, (c j).den
   have hz_rat (k : κ) : (z k : ℚ) = c k * (D : ℚ) := by

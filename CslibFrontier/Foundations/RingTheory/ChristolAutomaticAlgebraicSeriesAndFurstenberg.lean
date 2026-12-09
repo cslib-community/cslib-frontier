@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Nat.Digits.Defs
 public import Mathlib.Data.ZMod.Defs
 
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.TypeStar
 
@@ -1140,14 +1141,9 @@ private theorem exists_poly_rel_of_mem_finset_span {F : Type u} [Field F] {N : �
   have hfin_W : Module.Finite K W := Module.Finite.span_of_finite K t.finite_toSet
   have hrank_le : Module.finrank K W ≤ N :=
     le_trans (finrank_span_finset_le_card (R := K) t) ht
-  let v : Fin (N + 1) → W := fun i => ⟨algebraMap (FormalSeries F) L (g i), hmem i⟩
-  have hnot_ind : ¬ LinearIndependent K v := by
-    intro hind
-    have hle := hind.fintype_card_le_finrank
-    rw [Fintype.card_fin] at hle
-    omega
-  rw [Fintype.not_linearIndependent_iff] at hnot_ind
-  rcases hnot_ind with ⟨a, hsum_a, i0, ha_i0⟩
+  obtain ⟨a, hsum_L, i0, ha_i0⟩ := Submodule.exists_linearRelation_of_finrank_lt_card
+    (W := W) (fun i : Fin (N + 1) => algebraMap (FormalSeries F) L (g i)) hmem
+    (by rw [Fintype.card_fin]; omega)
   obtain ⟨D, c, hD_ne, hc_eq⟩ := clear_denominators_fin a
   have hci0 : c i0 ≠ 0 := by
     intro h0
@@ -1156,11 +1152,6 @@ private theorem exists_poly_rel_of_mem_finset_span {F : Type u} [Field F] {N : �
     have hD_K : algebraMap (Polynomial F) K D ≠ 0 := fun hD0 =>
       hD_ne (IsFractionRing.injective (Polynomial F) K (by rw [hD0, map_zero]))
     exact mul_ne_zero hD_K ha_i0 h1.symm
-  have hsum_L : ∑ i : Fin (N + 1),
-      polyFracToSeriesFrac (a i) * algebraMap (FormalSeries F) L (g i) = 0 := by
-    have hval := congrArg W.subtype hsum_a
-    rw [map_sum, map_zero] at hval
-    exact hval
   have hsum_poly : ∑ i : Fin (N + 1), polyToSeries (c i) * g i = 0 := by
     apply IsFractionRing.injective (FormalSeries F) L
     rw [map_zero, map_sum]
@@ -1168,6 +1159,7 @@ private theorem exists_poly_rel_of_mem_finset_span {F : Type u} [Field F] {N : �
         polyFracToSeriesFrac (algebraMap (Polynomial F) K D) *
             (∑ i : Fin (N + 1),
               polyFracToSeriesFrac (a i) * algebraMap (FormalSeries F) L (g i)) = 0 := by
+      change ∑ i, polyFracToSeriesFrac (a i) * algebraMap (FormalSeries F) L (g i) = 0 at hsum_L
       rw [hsum_L, mul_zero]
     rw [← hscaled, Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => ?_

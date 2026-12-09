@@ -10,8 +10,8 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
+import CslibFrontier.Foundations.LinearAlgebra.DimensionCounting
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # The VC dimension of halfspaces
@@ -87,11 +87,9 @@ theorem card_le_finrank_of_setShatters_positivityClass [FiniteDimensional ℝ V]
   by_contra hlt
   push Not at hlt
   let ev : W → Dual ℝ V := fun x => (LinearMap.proj (R := ℝ) (φ := fun _ : α => ℝ) x.val).comp Φ
-  have hdep : ¬ LinearIndependent ℝ ev := fun hli => by
-    have := hli.fintype_card_le_finrank
-    rw [Fintype.card_coe, Subspace.dual_finrank_eq] at this
-    omega
-  obtain ⟨g, hg, i₀, hi₀⟩ := Fintype.not_linearIndependent_iff.1 hdep
+  obtain ⟨g, hg, i₀, hi₀⟩ := Submodule.exists_linearRelation_of_finrank_lt_card
+    (W := (⊤ : Submodule ℝ (Dual ℝ V))) ev (fun _ => Submodule.mem_top) (by
+      rwa [finrank_top, Fintype.card_coe, Subspace.dual_finrank_eq])
   have hsum (v : V) : ∑ x, g x * Φ v x.val = 0 := by
     simpa [ev, LinearMap.sum_apply] using congrArg (fun f : Dual ℝ V => f v) hg
   -- Replace `g` by `-g` if needed so that some coefficient is positive.
