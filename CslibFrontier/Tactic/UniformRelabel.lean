@@ -377,14 +377,15 @@ private def elabRelabelUniform (eStx : TSyntax `term) (var? : Option Name) (lhsO
     let eTerm ← instantiateMVars eRaw
     let newMsgs ← Core.getMessageLog
     if !newMsgs.hasErrors && !eTerm.hasExprMVar && !eTerm.hasLevelMVar && !eTerm.hasSorry then
-      Core.setMessageLog (savedMsgs ++ newMsgs)
       fastTerm? := some eTerm
   catch ex => fastErr? := some ex
   if let some eTerm := fastTerm? then
-    let some remaining ← tryRelabelEq goal eTerm var? lhsOnly
-      | throwError "relabel_uniform: no matching uniform draw equality for {eStx}"
-    replaceMainGoal remaining
-    return
+    try
+      if let some remaining ← tryRelabelEq goal eTerm var? lhsOnly then
+        Core.setMessageLog (savedMsgs ++ (← Core.getMessageLog))
+        replaceMainGoal remaining
+        return
+    catch ex => fastErr? := some ex
   s0.restore
   if let some (lhsRaw, rhsRaw) ← pmfEq? goal then
     let (lhsN, _) ← normExpr #[] lhsRaw

@@ -153,6 +153,13 @@ example (p : Bool) {γ : Type*} (k : Bool → PMF γ) :
       (PMF.uniformOfFintype Bool).bind k := by
   relabel_uniform (fun b => if !b then !p else p)
 
+-- Unannotated numerical lambda defaulting to `Nat → Nat` on the untyped fast path falls through
+-- to goal-guided elaboration on `ZMod 5`
+example {γ : Type} (k : ZMod 5 → PMF γ) :
+    ((PMF.uniformOfFintype (ZMod 5)).bind fun x => k (x + 1)) =
+      (PMF.uniformOfFintype (ZMod 5)).bind k := by
+  relabel_uniform (fun x => x + 1)
+
 -- Outer metavariable safety under unannotated-lambda elaboration
 example {q : ℕ} [NeZero q] (c d : ZMod q) :
     ∃ n : ℕ, PMF.uniformOfFintype (ZMod q) =
