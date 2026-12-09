@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -79,9 +79,8 @@ theorem probability_bitPredictor (test : Bool → ProbComp Bool) (truth : Bool) 
       (Pr[(fun guess => guess == truth) <$> trialPredictor test false] +
         Pr[(fun guess => guess == truth) <$> trialPredictor test true]) / 2 := by
   simp only [bitPredictor, map_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-    PMF.bind_apply_toReal]
-  norm_num [Fintype.sum_bool, PMF.uniformOfFintype_apply]
-  ring
+    PMF.uniformOfFintype_bind_apply_toReal, Fintype.sum_bool, Fintype.card_bool, Nat.cast_ofNat,
+    add_comm]
 
 /-- The randomized predictor's bias equals the gap between the real label and a fair label. -/
 theorem bitPredictor_bias (test : Bool → ProbComp Bool) (truth : Bool) :

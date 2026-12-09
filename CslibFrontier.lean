@@ -13902,6 +13902,7 @@ public import CslibFrontier.Algorithms.PointerMachine.MergeSort
 public import CslibFrontier.Computability.Circuit.Boolean.PUniform
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
+public import CslibFrontier.Probability.PMF.UniformEval
 public import CslibFrontier.Probability.HoeffdingStep
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Basic

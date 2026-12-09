@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Communication.Equality
 import CslibFrontier.Computability.Communication.Newman
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
@@ -198,8 +199,7 @@ theorem eqHashPublicCoin_solves [Fintype X] [DecidableEq X] (k : ℕ) :
       {h : Fin k → X → Bool | ¬equality x y = decide (∀ i, h i x = h i y)} := by
     ext h; simp [run_eqHashProtocol]
   rw [hpre]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Set.mem_ofPred_eq]
+  simp only [PMF.uniformOfFintype_apply_toReal, Set.mem_ofPred_eq]
   by_cases hxy : x = y
   · subst hxy
     have hzero : (∑ h : Fin k → X → Bool,
@@ -254,8 +254,8 @@ theorem eqTwoBitPublicCoin_solves [Fintype X] [DecidableEq X] :
   intro x _ y _
   rw [PublicCoin.errorProb, eqTwoBitPublicCoin, PMF.errorProb, PMF.toOuterMeasure_map_apply,
     PMF.toOuterMeasure_apply_toReal]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Fintype.card_prod, Fintype.card_fin, Set.mem_preimage, Set.mem_ofPred_eq]
+  simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Fintype.card_fin,
+    Set.mem_preimage, Set.mem_ofPred_eq]
   set N : ℕ := Fintype.card (X → Bool)
   have hNpos : (0 : ℝ) < N := by dsimp only [N]; positivity
   by_cases hxy : x = y
@@ -377,8 +377,8 @@ theorem PublicCoin.two_le_ecomplexityFun_equality [Fintype X] [DecidableEq X]
   have herr_ge : (1 / 2 : ℝ) ≤ p.distributionalError ν (fun x y z => equality x y = z) := by
     rw [Protocol.distributionalError, PMF.errorProb, PMF.toOuterMeasure_map_apply,
       PMF.toOuterMeasure_apply_toReal]
-    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      Fintype.card_prod, Fintype.card_bool, Set.mem_preimage, Set.mem_ofPred_eq]
+    simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Fintype.card_bool,
+      Set.mem_preimage, Set.mem_ofPred_eq]
     set S : Finset (Bool × Bool) := univ.filter fun q : Bool × Bool =>
       ¬equality (fpair q).1 (fpair q).2 = p.run (fpair q).1 (fpair q).2
     have hcount : 2 ≤ #S := by
@@ -526,9 +526,8 @@ private theorem acceptProb_eq_sum_leafMarginals {a b : ℕ} {X Y : Type*}
       ∑ ℓ ∈ T, pA x ℓ * pB y ℓ := by
   intro T pA pB
   rw [PMF.toOuterMeasure_apply_toReal]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Fintype.card_prod, BitString.card, Set.mem_ofPred_eq]
-  rw [← sum_filter, sum_const, nsmul_eq_mul]
+  simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, BitString.card,
+    Set.mem_ofPred_eq, ← sum_filter, sum_const, nsmul_eq_mul]
   have hcard_split :
       #{r : BitString a × BitString b | P.run (x, r.1) (y, r.2) = true} =
       ∑ ℓ ∈ T, #{rA : BitString a | (x, rA) ∈ P.leafAlice ℓ} *
@@ -572,10 +571,9 @@ private theorem acceptProb_add_errorProb_diag {a b : ℕ} {X : Type*} [Decidable
     ((PMF.uniformOfFintype (BitString a × BitString b)).toOuterMeasure
       {r | P.run (x, r.1) (x, r.2) = true}).toReal +
     P.errorProb (fun u v z => equality u v = z) x x = 1 := by
-  rw [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal, PMF.toOuterMeasure_apply_toReal]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    Set.mem_ofPred_eq, equality, decide_true, Bool.true_eq, Bool.not_eq_true]
-  rw [← sum_filter, ← sum_filter, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ← add_mul]
+  simp only [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal,
+    PMF.uniformOfFintype_apply_toReal, Set.mem_ofPred_eq, equality, decide_true, Bool.true_eq,
+    Bool.not_eq_true, ← sum_filter, sum_const, nsmul_eq_mul, ← add_mul]
   have htot := card_filter_add_card_filter_not
     (s := (univ : Finset (BitString a × BitString b)))
     (fun r => P.run (x, r.1) (x, r.2) = true)
