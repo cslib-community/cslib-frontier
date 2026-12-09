@@ -18,7 +18,6 @@ import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Loop
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.QueryValues
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Controller
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WitnessScan.Exec
 import CslibFrontier.Computability.WordRAM.Compile
