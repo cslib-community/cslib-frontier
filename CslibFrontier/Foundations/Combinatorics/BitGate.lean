@@ -249,7 +249,7 @@ theorem exists_looping_coloring (π : Equiv.Perm (Fin n → ZMod 2)) (i : Fin n)
         exact zero_ne_one
 
 /-- A gate whose control is the target bit plus `k` sets the target bit to `k`. -/
-private theorem bitGate_apply_self_add (i : Fin n) (k : (Fin n → ZMod 2) → ZMod 2)
+theorem bitGate_apply_self_add (i : Fin n) (k : (Fin n → ZMod 2) → ZMod 2)
     (w : Fin n → ZMod 2) : bitGate i (fun v => v i + k v) w i = k w := by
   rw [bitGate_apply_self, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
 

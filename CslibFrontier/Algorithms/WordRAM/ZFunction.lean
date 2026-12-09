@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.Sort
 
 /-!
@@ -345,6 +346,7 @@ private theorem zExtendTail_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : 
   unfold zExtendTail
   wram_call (extCode_spec s sb zb s₁ hr₁ hi_ge (Nat.le_of_lt hi_lt) hk_lcp hf_sb hs_holds)
     framed with v m ⟨hk_eq, hm_eq⟩
+  subst hm_eq
   wram_exec * [hk_eq]
   refine ⟨?_, by wram_simp, by wram_simp [hk_eq]⟩
   refine ⟨by wram_simp, ?_, ?_, ?_, Or.inr ?_, ?_, ?_, ?_⟩
@@ -359,16 +361,13 @@ private theorem zExtendTail_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : 
   · wram_simp [hk_eq]
     exact le_rfl
   · intro j hj
-    wram_simp [Data.set_mem, Data.write_mem, hm_eq] at hj ⊢
+    wram_simp at hj
     by_cases hji : j = s₁.regs regi
     · subst hji
-      simp
-    · rw [Function.update_of_ne (by omega)]
-      exact hz_prev j (by omega)
+      update_simp
+    · update_simp using hz_prev j (by omega)
   · intro a ha
-    wram_simp [Data.set_mem, Data.write_mem, hm_eq]
-    rw [Function.update_of_ne (by omega)]
-    exact hm_fr a ha
+    update_simp using hm_fr a ha
 
 private theorem zBody_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ → ℕ)
     (hf_sb : Fits w (sb + s.length))
@@ -400,16 +399,13 @@ private theorem zBody_spec {w : ℕ} (s : List ℕ) (sb zb : ℕ) (m₀ : ℕ �
       · wram_simp
         omega
       · intro j hj
-        wram_simp [Data.set_mem, Data.write_mem] at hj ⊢
+        wram_simp at hj
         by_cases hji : j = x.regs regi
         · subst hji
-          simp [hzil_eq]
-        · rw [Function.update_of_ne (by omega)]
-          exact hz_prev j (by omega)
+          update_simp using hzil_eq
+        · update_simp using hz_prev j (by omega)
       · intro a ha
-        wram_simp [Data.set_mem, Data.write_mem]
-        rw [Function.update_of_ne (by omega)]
-        exact hm_fr a ha
+        update_simp using hm_fr a ha
       · unfold zPotential
         wram_simp
         clear hbox_lcp hz_prev hread_zil hbox_min hzil_eq
@@ -457,12 +453,11 @@ private theorem buildZNonempty_spec {w : ℕ} (s : List ℕ) (hs_pos : 0 < s.len
     · wram_simp
       omega
     · intro j hj
-      wram_simp [Data.set_mem, Data.write_mem] at hj ⊢
+      wram_simp at hj
       obtain rfl : j = 0 := by omega
-      simp [zb, List.lcpLen_self]
+      update_simp [zb] using (List.lcpLen_self s).symm
     · intro a ha
-      wram_simp [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
   · intro v m hinv hc
     exact zBody_spec s sb zb x.mem hf_sb hf_zb hs_holds hdisj _ (by regs_frame) hinv
       (by wram_simp [hc])
@@ -554,16 +549,13 @@ private theorem emptyMatchCode_spec {w : ℕ} (txt : List ℕ)
   · ram_keep htxt
   · intro j hj v m hidx ⟨shdr, svals, stxt⟩
     wram_exec * [emptyMatchBody, hidx]
-    wram_simp [Data.set_mem, Data.write_mem, outAddr]
-    refine ⟨?_, ?_, by ram_keep stxt⟩
-    · rw [Function.update_of_ne (by omega)]
-      exact shdr
-    · intro i hi
-      by_cases hij : i = j
+    refine ⟨by wram_simp, by update_simp [outAddr] using shdr, fun i hi => ?_, ?_⟩
+    · by_cases hij : i = j
       · subst hij
-        simp
-      · rw [Function.update_of_ne (by omega)]
-        exact svals i (by omega)
+        update_simp [outAddr]
+      · update_simp [outAddr] using svals i (by omega)
+    · update_simp [outAddr]
+      ram_keep stxt
   · intro v m _ ⟨hy_hdr, hy_vals, hy_txt⟩
     have hzmatches_nil : zMatches ([] : List ℕ) txt = List.range (txt.length + 1) := by
       rw [zMatches_eq_filter_range]
@@ -624,12 +616,9 @@ private theorem filterBody_spec {w : ℕ} (I : PatternTextInput)
       ram_keep spat
     · wram_simp [Data.set_mem, Data.write_mem, haddr]
       ram_keep stxt
-    · wram_simp [Data.set_mem, Data.write_mem, haddr]
-      refine sz.frame fun a _ ha2 => ?_
+    · refine sz.frame fun a _ ha2 => ?_
       rw [length_zFunction, List.length_append] at ha2
-      refine Function.update_of_ne ?_ _ _
-      clear sms_mem hpref_here hread_z hc
-      omega
+      update_simp [haddr]
     · wram_simp [List.length_append, List.length_singleton]
     · wram_simp [Data.set_mem, Data.write_mem, haddr]
       exact sms_holds.append_one k
@@ -669,11 +658,9 @@ private theorem nonemptyMatchCode_spec {w : ℕ} (I : PatternTextInput) (hp : 0 
   have htxt₁ : Block.HoldsList (3 + I.pat.length) I.txt m₁ := by ram_keep htxt using hy₁_mfr
   wram_exec *
   wram_loop_count (FilterInv I) limit I.txt.length cost 9 [hrx.tl_eq]
-  · refine ⟨by wram_simp, by wram_simp [Data.set_mem, Data.havoc_mem, hpat₁],
-      by wram_simp [Data.set_mem, Data.havoc_mem, htxt₁],
-      by wram_simp [Data.set_mem, Data.havoc_mem, hy₁_z],
-      [], by wram_simp [List.length_nil], Block.holdsList_nil _ _, List.Pairwise.nil,
-      fun sh => by simp⟩
+  · refine ⟨by wram_simp, by update_simp using hpat₁, by update_simp using htxt₁,
+      by update_simp using hy₁_z, [], by wram_simp [List.length_nil], Block.holdsList_nil _ _,
+      List.Pairwise.nil, fun sh => by simp⟩
   · intro k hk v m hidx hinv
     exact filterBody_spec I hw k hk _ (by regs_frame) (by wram_simp [hidx]) hinv
   · intro v m _ ⟨hy₃_oc_le, hy₃_pat, hy₃_txt, _, ms, hy₃_oc, hy₃_ms_holds, hy₃_ms_pw, hy₃_ms_mem⟩

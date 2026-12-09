@@ -2956,17 +2956,11 @@ private theorem zeroSliceCode_spec {ω base len : ℕ} (x : Data 28)
   · intro j hj v m hj_eq ⟨hpref, hfr⟩
     wram_simp at hj_eq hpref hfr
     wram_exec * [zeroSliceBody, hz, ho, hb, hj_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, ?_⟩
-    · intro k hk
-      wram_simp [Data.write_mem]
-      rcases eq_or_ne k j with rfl | hkj
-      · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hpref k (by omega)
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hfr a (by omega)
+    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
+    intro k hk
+    rcases eq_or_ne k j with rfl | hkj
+    · update_simp
+    · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
     exact ⟨by wram_simp; omega, hpref, hfr⟩
 
@@ -2989,17 +2983,11 @@ private theorem copySliceCode_spec {ω dst src len : ℕ} (x : Data 28)
     wram_simp at hj_eq hpref hfr
     have hsrc_eq : m (src + j) = x.mem (src + j) := hfr (src + j) (by omega)
     wram_exec * [copySliceBody, ho, hd, hs, hj_eq, hsrc_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, ?_⟩
-    · intro k hk
-      wram_simp [Data.write_mem]
-      rcases eq_or_ne k j with rfl | hkj
-      · exact Function.update_self _ _ _
-      · rw [Function.update_of_ne (by omega)]
-        exact hpref k (by omega)
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact hfr a (by omega)
+    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
+    intro k hk
+    rcases eq_or_ne k j with rfl | hkj
+    · update_simp
+    · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
     exact ⟨by wram_simp; omega, hpref, hfr⟩
 
@@ -3109,8 +3097,7 @@ private theorem reduceRowInnerCode_spec {ω p w rBase pBase negF : ℕ} (x : Dat
         have hiff : (j.val < k + 1) ↔ (j.val < k) := by omega
         simp [hiff]
     · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact hfr a (by omega)
   · intro v m _ ⟨hcur, hfr⟩
     exact ⟨by wram_simp; omega, fun j => by simpa [j.isLt] using hcur j, hfr⟩
@@ -3338,34 +3325,22 @@ private theorem normRowLoop_spec {ω p w workBase rBase inv : ℕ} (m : Data 28)
     have hmod_lt : row j₀ * inv % p < p := Nat.mod_lt _ (by omega)
     have hlt_addr := List.mul_add_lt_sq piv.isLt hk
     wram_exec * [normRowBody, hmc.hp, hmc.hone, hm_rb, hm_pb, hm_inv, hk_eq, hrow_j]
-    refine ⟨by wram_simp [hk_eq], ?_, ?_, ?_⟩
-    · intro c
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact snh c
-    · intro i j
-      wram_simp [Data.write_mem]
-      by_cases hij : i = piv ∧ j.val = k
-      · obtain ⟨rfl, hjeq⟩ := hij
-        have hjf : j = j₀ := Fin.ext hjeq
-        subst hjf
-        rw [Function.update_self]
-        simp [j₀]
-      · have haddr_ne : workBase + 2 * w + w * w + i.val * w + j.val ≠
-            workBase + 2 * w + w * w + piv.val * w + k := fun heq => by
-          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt hk (by omega : i.val * w + j.val =
-            piv.val * w + k)
-          exact hij ⟨Fin.ext hd, hm⟩
-        rw [Function.update_of_ne haddr_ne, snu i j]
-        have hiff : (i = piv ∧ j.val ≤ k) ↔ (i = piv ∧ j.val < k) := by
-          constructor
-          · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
-          · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
-        simp [hiff]
-    · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
-      exact sfr a ha
+    refine ⟨by wram_simp [hk_eq], fun c => by update_simp using snh c, ?_,
+      fun a ha => by update_simp using sfr a ha⟩
+    intro i j
+    by_cases hij : i = piv ∧ j.val = k
+    · obtain ⟨rfl, hjeq⟩ := hij
+      have hjf : j = j₀ := Fin.ext hjeq
+      subst hjf
+      update_simp
+    · have hne : ¬(i.val = piv.val ∧ j.val = k) := fun ⟨h1, h2⟩ => hij ⟨Fin.ext h1, h2⟩
+      update_simp
+      rw [snu i j]
+      have hiff : (i = piv ∧ j.val ≤ k) ↔ (i = piv ∧ j.val < k) := by
+        constructor
+        · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
+        · rintro ⟨rfl, h⟩; exact ⟨rfl, by omega⟩
+      simp [hiff]
   · intro v mem _ ⟨ynh, ynu, yfr⟩
     exact ⟨by wram_simp [hm_j]; omega, ynh, fun i j => by simpa [j.isLt] using ynu i j, yfr⟩
 
@@ -3390,8 +3365,7 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
   have hpiv_w_le : piv.val * w ≤ w * w := by nlinarith
   have hrow_piv_mem :
       (Function.update x.mem (workBase + w + w * w + piv.val) 1) (rBase + piv.val) = row piv := by
-    rw [Function.update_of_ne (by omega)]
-    exact hrow_mem piv
+    update_simp using hrow_mem piv
   refine WP.exists_execWithin ?_
   unfold insertPivotCode
   wram_exec * [hcore.hnh, hcore.hone, hcore.hw, hcore.hnu, hcore.hp, hrb, hpiv_reg, hrow_piv_mem]
@@ -3407,19 +3381,15 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     by_cases hcp : c = piv
     · subst hcp
       simp
-    · rw [Function.update_of_ne hcp, Function.update_of_ne (fun h => hcp (Fin.ext (by omega)))]
-      exact hnh_mem c
+    · update_simp using hnh_mem c
   have hm_nu : MatMem m₁ (workBase + 2 * w + w * w) w nextU := fun i j => by
-    rw [hm_mem, Function.update_of_ne (by omega)]
-    exact hnu_mem i j
+    update_simp [hm_mem] using hnu_mem i j
   have hm_row : VecMem m₁ rBase w row := fun j => by
-    rw [hm_mem, Function.update_of_ne (by omega)]
-    exact hrow_mem j
+    update_simp [hm_mem] using hrow_mem j
   wram_call (normRowLoop_spec _ hp (by struct_frame hcore) (by wram_simp [hrb]) piv
       (by wram_simp) (by wram_simp) (by wram_simp [hm_inv, inv]) hinv_lt hrb_ge hrb_le
-      hrow_lt (by simpa only [Data.set_mem, Data.havoc_mem] using hm_nh)
-      (by simpa only [Data.set_mem, Data.havoc_mem] using hm_nu)
-      (by simpa only [Data.set_mem, Data.havoc_mem] using hm_row) hfit) framed
+      hrow_lt (by update_simp using hm_nh) (by update_simp using hm_nu)
+      (by update_simp using hm_row) hfit) framed
     with v₂ m₂ ⟨ynh, ynu, yfr⟩
   have hsize_le : (p - 2).size ≤ Nat.log 2 p + 1 :=
     Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le p 2) (Nat.lt_pow_succ_log_self Nat.one_lt_two p))
@@ -3628,12 +3598,9 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
         subst hjf
         rw [Function.update_self]
         simp [u₀]
-      · have haddr_ne : workBase + 2 * w + 2 * (w * w) + u.val * w + j.val ≠
-            workBase + 2 * w + 2 * (w * w) + k * w + t.col := fun heq => by
-          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt ht_col
-            (by omega : u.val * w + j.val = k * w + t.col)
-          exact huj ⟨Fin.ext hd, hm.symm⟩
-        rw [Function.update_of_ne haddr_ne, hWcur u j]
+      · have hne : ¬(u.val = k ∧ j.val = t.col) := fun ⟨h1, h2⟩ => huj ⟨Fin.ext h1, h2.symm⟩
+        update_simp
+        rw [hWcur u j]
         have hiff : (u.val ≤ k ∧ t.col = j.val) ↔ (u.val < k ∧ t.col = j.val) := by
           constructor
           · rintro ⟨hu, hj⟩
@@ -3642,8 +3609,7 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
           · rintro ⟨hu, hj⟩; exact ⟨by omega, hj⟩
         simp [hiff]
     · intro a ha
-      wram_simp [Data.write_mem]
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact sfr a ha
   · intro v m _ ⟨_, _, hWcur, yfr⟩
     exact ⟨by wram_simp [hu0]; omega, fun u j => by simpa [u.isLt] using hWcur u j, yfr⟩
@@ -4385,23 +4351,18 @@ private theorem setupCode_spec {ω p w src snk numL : ℕ} (input : List ℕ)
     by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
   · intro c
     simp only [initStateNat]
-    wram_simp [Data.write_mem]
-    rw [Function.update_of_ne (by omega)]
     by_cases hc : c.val = src
-    · rw [hc, Function.update_self]; simp
-    · rw [Function.update_of_ne (by omega)]
-      simp only [hc, ↓reduceIte, Data.init, show input.length + 1 + c.val ≠ 0 by omega, ↓reduceIte,
+    · update_simp
+    · update_simp
+      simp only [↓reduceIte, Data.init, show input.length + 1 + c.val ≠ 0 by omega, ↓reduceIte,
         List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by omega : input.length ≤ input.length + 1 + c.val - 1),
         Option.getD_none]
   · intro i j
     simp only [initStateNat, Matrix.of_apply]
-    wram_simp [Data.write_mem]
     by_cases hij : i.val = src ∧ j.val = src
-    · rw [hij.1, hij.2, Function.update_self]; simp
-    · have hne_u : workBase + w + i.val * w + j.val ≠ workBase + w + src * w + src := fun heq =>
-        hij (Nat.mul_add_inj_right j.isLt hsrc_lt (by omega : i.val * w + j.val = src * w + src))
-      update_simp
+    · update_simp [hij.1, hij.2]
+    · update_simp
       simp only [↓reduceIte, Data.init,
         show input.length + 1 + w + i.val * w + j.val ≠ 0 by omega, ↓reduceIte,
         List.getD_eq_getElem?_getD,
@@ -4409,8 +4370,7 @@ private theorem setupCode_spec {ω p w src snk numL : ℕ} (input : List ℕ)
           (by omega : input.length ≤ input.length + 1 + w + i.val * w + j.val - 1),
         Option.getD_none]
   · wram_simp [Data.write_mem]
-    update_simp
-    exact hm4
+    update_simp using hm4
   · intro a ha
     wram_simp [Data.write_mem]
     update_simp

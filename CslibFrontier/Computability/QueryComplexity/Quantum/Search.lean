@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Measurement
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -279,12 +280,8 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
           sum_le_sum_of_subset_of_nonneg (subset_univ _) fun z _ _ =>
             sum_nonneg fun _ _ => by positivity
         _ = 1 := by rw [sum_regProb, hφ, one_pow]
-    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z := by
-      have hne : B.Nonempty := card_pos.mp (by omega)
-      calc
-        (B.card : ℝ) * (1 / 3) = ∑ _z ∈ B, (1 / 3 : ℝ) := by rw [sum_const, nsmul_eq_mul]
-        _ < ∑ z ∈ B, regProb φ z :=
-          sum_lt_sum_of_nonempty hne fun z hz => (mem_filter.mp hz).2
+    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z :=
+      card_mul_lt_sum (card_pos.mp (by omega)) fun z hz => (mem_filter.mp hz).2
     cast_linarith [Nat.lt_of_not_le h]
   -- Every other index forces a distance of at least `1 / 6`.
   have hfar : ∀ z ∉ B, (1 / 36 : ℝ) ≤ ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
