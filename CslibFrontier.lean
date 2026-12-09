@@ -13878,6 +13878,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.CircuitConcrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Locality
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationCircuits
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrickProof
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Concrete
 public import CslibFrontier.MachineLearning.OnlineLearning.Calibration
 public import CslibFrontier.Probability.KWiseIndependent.ReducedLimbs
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Opening.PolyTime
