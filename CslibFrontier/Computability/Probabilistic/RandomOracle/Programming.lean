@@ -296,6 +296,26 @@ theorem runWith_overwriteProgramWordHandler {α : Type}
 
 /-! ### Strict-PPT certificates -/
 
+/-- Call bundle `(caller, op, word, state)` for the programmable random-oracle handler. -/
+private structure ProgramCall (Caller Log : Type) where
+  /-- Caller-supplied context input. -/
+  caller : Caller
+  /-- Operation tag selecting query, program, or log-inspection mode. -/
+  op : ProgrammingOp
+  /-- Input bitstring payload for the operation. -/
+  word : List Bool
+  /-- Current programmable random-oracle state. -/
+  state : ProgrammingState Log
+
+/-- Private right-nested `encProd` framing for `ProgramCall`: `caller` (`input`), unary-rank
+`op` (`encProgrammingOp`), `word` (`encBits`), and `state` (`encProgrammingState Log encLog`)
+in field order. Purely private flattened helper replacing the mixed-nesting `encHandlerCall`
+tuple inside `isPPTOn_programWordHandlerWith`; does not affect any public encoding. -/
+private enc_structure encProgramCall (Caller : Type) (Log : Type) (input : Caller ↪ List Bool)
+    (encLog : Log ↪ List Bool) : ProgramCall Caller Log where
+  caller : input, op : encProgrammingOp, word : encBits,
+  state : (encProgrammingState Log encLog)
+
 private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
     {encLog : Log ↪ List Bool} {dist : Caller → ProbComp (List Bool)}
     {active : Caller → List Bool → Bool}
@@ -317,40 +337,43 @@ private theorem isPPTOn_programWordHandlerWith {input : Caller ↪ List Bool}
       (encProd (encProd (encProd (encProd input encBits) encBits) encBits) encLog)
       (encProd encBits encLog))
     (hactiveCache : Probability.IsPPTOn
-      (encProd (encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)) encBits)
+      (encProd (encProgramCall Caller Log input encLog) encBits)
       (encProd encBits (encMemoCache encBits encBits))
-      (fun p => activeCache p.1.1 p.1.2.1.2 p.2 p.1.2.2.cache)) :
+      (fun p => activeCache p.1.caller p.1.word p.2 p.1.state.cache)) :
     Probability.IsPPTOn
       (encHandlerCall input encProgrammingOp (encProgrammingState Log encLog))
       (encProd encBits (encProgrammingState Log encLog))
       (fun p => programWordHandlerWith dist active inactive samplePre finish activeCache
         p.1 p.2.1 p.2.2) := by
-  let callEncoding :=
-    encHandlerCall input encProgrammingOp (encProgrammingState Log encLog)
+  let callEncoding := encProgramCall Caller Log input encLog
   have _ : Probability.IsPPTOn callEncoding (encProd encBits (encMemoCache encBits encBits))
-      (fun p => memoize (fun _ => dist p.1) p.2.1.2 p.2.2.cache) :=
+      (fun c => memoize (fun _ => dist c.caller) c.word c.state.cache) :=
     Probability.IsPPTOn.memoize
-      (compute := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
-        fun _ => dist p.1)
-      (query := fun p => p.2.1.2) (cache := fun p => p.2.2.cache)
+      (compute := fun c : ProgramCall Caller Log => fun _ => dist c.caller)
+      (query := fun c => c.word) (cache := fun c => c.state.cache)
       (by realize_ppt) (by realize_ppt) (by realize_ppt)
   have hall : Probability.IsPPTOn callEncoding (encProd encBits (encProgrammingState Log encLog))
-      (fun p => if p.2.1.1 == ProgrammingOp.program then
-        if active p.1 p.2.1.2 then do
-          let coins ← samplePre p.1 p.2.1.2
-          let (digest, cache') ← activeCache p.1 p.2.1.2 coins p.2.2.cache
-          let (reply, log') := finish p.1 p.2.1.2 coins digest p.2.2.log
+      (fun c => if c.op == ProgrammingOp.program then
+        if active c.caller c.word then do
+          let coins ← samplePre c.caller c.word
+          let (digest, cache') ← activeCache c.caller c.word coins c.state.cache
+          let (reply, log') := finish c.caller c.word coins digest c.state.log
           return (reply, ⟨cache', log'⟩)
         else
-          (fun result => (result.1, (⟨p.2.2.cache, result.2⟩ : ProgrammingState Log))) <$>
-            inactive p.1 p.2.1.2 p.2.2.log
+          (fun result => (result.1, (⟨c.state.cache, result.2⟩ : ProgrammingState Log))) <$>
+            inactive c.caller c.word c.state.log
       else
-        (fun result => (result.1, (⟨result.2, p.2.2.log⟩ : ProgrammingState Log))) <$>
-          memoize (fun _ => dist p.1) p.2.1.2 p.2.2.cache) := by
+        (fun result => (result.1, (⟨result.2, c.state.log⟩ : ProgrammingState Log))) <$>
+          memoize (fun _ => dist c.caller) c.word c.state.cache) := by
     realize_ppt
-  refine hall.congr fun p => ?_
-  obtain ⟨caller, ⟨op, request⟩, state⟩ := p
-  cases op <;> simp [programWordHandlerWith]
+  have hstruct : Probability.IsPPTOn callEncoding (encProd encBits (encProgrammingState Log encLog))
+      (fun c => programWordHandlerWith dist active inactive samplePre finish activeCache
+        c.caller (c.op, c.word) c.state) :=
+    hall.congr fun ⟨caller, op, word, state⟩ => by cases op <;> simp [programWordHandlerWith]
+  exact hstruct.preprocess
+    (prepare := fun p : Caller × (ProgrammingOp × List Bool) × ProgrammingState Log =>
+      (⟨p.1, p.2.1.1, p.2.1.2, p.2.2⟩ : ProgramCall Caller Log))
+    (by realize_ppt [encHandlerCall])
 
 /-- The lazy programmable word handler is strict PPT when each caller component is. The
 certificate charges the complete incoming and returned cache and log. -/
@@ -385,11 +408,9 @@ theorem isPPTOn_lazyProgramWordHandler (input : Caller ↪ List Bool) (encLog : 
       memoize (fun _ => dist caller) (point caller req coins) cache)
     hdist hactive hinactive hsamplePre hfinish
     (Probability.IsPPTOn.memoize
-      (compute := fun p :
-          (Caller × (ProgrammingOp × List Bool) × ProgrammingState Log) × List Bool =>
-        fun _ => dist p.1.1)
-      (query := fun p => point p.1.1 p.1.2.1.2 p.2)
-      (cache := fun p => p.1.2.2.cache)
+      (compute := fun p : ProgramCall Caller Log × List Bool => fun _ => dist p.1.caller)
+      (query := fun p => point p.1.caller p.1.word p.2)
+      (cache := fun p => p.1.state.cache)
       (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
 /-- The overwrite programmable word handler is strict PPT when each caller component is. The

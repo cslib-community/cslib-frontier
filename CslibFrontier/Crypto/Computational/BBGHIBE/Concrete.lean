@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
@@ -366,10 +367,7 @@ private theorem bbgIdSum_implicit {d : P.G₀.Desc} {ℓ : ℕ}
     bbgIdSum msk.δ msk.h ID =
       (δ' + ∑ i : Fin ℓ, bbgPadID ℓ ID i * γ i) +
         ∑ i : Fin ℓ, (bbgPadID ℓ ID i - bbgPadID ℓ targetID i) * α ^ (ℓ - i.val) := by
-  dsimp only [bbgImplicitMSK]
-  rw [bbgIdSum_eq_sum_padID]
-  simp only [mul_add, sub_mul, Finset.sum_add_distrib, Finset.sum_sub_distrib]
-  ring
+  sum_ring [bbgImplicitMSK, bbgIdSum_eq_sum_padID]
 
 private theorem bbgSimCT_eq {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     (α s β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
@@ -426,12 +424,10 @@ private theorem bbgSimKeyAt_eq {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 0 < ℓ)
     have hmulsum : inv * α ^ (j + 1) * (∑ i : Fin ℓ, Δ i * α ^ (ℓ - i.val)) =
         α ^ (ℓ + 1) + ∑ i ∈ Finset.univ.erase (⟨j, hjℓ⟩ : Fin ℓ),
           (inv * Δ i) * α ^ (ℓ - i.val + j + 1) := by
-      rw [Finset.mul_sum, ← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin ℓ))]
-      congr 1
-      · calc inv * α ^ (j + 1) * (Δ ⟨j, hjℓ⟩ * α ^ (ℓ - j))
-            = inv * Δ ⟨j, hjℓ⟩ * (α ^ (j + 1) * α ^ (ℓ - j)) := by ring
-          _ = α ^ (ℓ + 1) := by rw [hinvΔ, hpow j, one_mul, Nat.sub_add_cancel (le_of_lt hjℓ)]
-      · exact Finset.sum_congr rfl fun i _ => by rw [← hpow i.val]; ring
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin ℓ)),
+        show α ^ (ℓ + 1) = (inv * Δ ⟨j, hjℓ⟩) * (α ^ (j + 1) * α ^ (ℓ - j)) by
+          rw [hinvΔ, one_mul, hpow, Nat.sub_add_cancel (le_of_lt hjℓ)]]
+      sum_ring [← hpow]
     have hterm : inv * α ^ (j + 1) * bbgIdSum msk.δ msk.h ID =
         inv * (δ' + ∑ i : Fin ℓ, bbgPadID ℓ ID i * γ i) * α ^ (j + 1) + α ^ (ℓ + 1) +
           ∑ i ∈ Finset.univ.erase (⟨j, hjℓ⟩ : Fin ℓ), (inv * Δ i) * α ^ (ℓ - i.val + j + 1) := by
