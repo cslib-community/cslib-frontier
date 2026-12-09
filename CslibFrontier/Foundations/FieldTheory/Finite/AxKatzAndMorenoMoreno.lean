@@ -21,7 +21,6 @@ public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.Set.Card
 public import Mathlib.Data.ZMod.Basic
 
-import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.CharP.Lemmas
