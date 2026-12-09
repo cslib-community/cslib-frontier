@@ -3255,6 +3255,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import CslibFrontier.Computability.QueryComplexity.DecisionTreeRevealment
+public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.Logics.BooleanClone.Classification
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Char2FoldableWitness
@@ -10737,6 +10738,7 @@ public import CslibFrontier.Probability.Extractor.Trevisan
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.WordProblem
 public import CslibFrontier.Computability.WordRAM.Realization.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsWords
+public import CslibFrontier.DataStructure.Memory.BitSlice
 public import CslibFrontier.Foundations.Quantum.NoCloning
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeCorrect
 public import CslibFrontier.Foundations.Data.MvPolynomial.PowerSection
