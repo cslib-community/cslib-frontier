@@ -2345,6 +2345,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Quadratic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.FastInsert
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Step
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversaryConcrete
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeights
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
