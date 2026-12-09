@@ -38,7 +38,7 @@ adversary's queried keys as the candidates.
   secrets after leakage that is pairwise close in each of them.
 -/
 
-open MeasureTheory
+open MeasureTheory Cslib.Probability
 open scoped ENNReal
 
 public section
@@ -77,13 +77,26 @@ theorem guess_any_le {ι S W O : Type*} [Fintype ι] [DecidableEq ι] [Fintype S
     simp [trunc, hg o w C hC]
   have hclose : PairwiseClose (fun s => (M s).toMeasure) (ε j) (δ j) :=
     pairwiseClose_toMeasure_iff.mpr ((pairwiseClose_toMeasure_iff.mp (hL j k w)).bind _)
-  have hguess := hclose.sum_inv_card_mul_measure_mem_le (g := trunc)
+  have hguess := hclose.sum_inv_card_mul_measure_mem_le (g := trunc) (q := q)
     (fun _ => MeasurableSet.of_discrete) fun C => by
       by_cases h : C.card ≤ q <;> simp [trunc, h]
   refine le_of_eq_of_le ?_ hguess
   rw [PMF.toOuterMeasure_bind_apply, tsum_fintype]
   refine Finset.sum_congr rfl fun s _ => ?_
   rw [PMF.uniformOfFintype_apply, PMF.toMeasure_apply_eq_toOuterMeasure_apply _
-    MeasurableSet.of_discrete, ← PMF.toOuterMeasure_map_apply, hM, ← PMF.map_bind,
-    PMF.toOuterMeasure_map_apply]
-  simp [M]
+    MeasurableSet.of_discrete]
+  congr 1
+  have hbind : ((L (Function.update k j s) w).bind fun o =>
+      (g o w).map fun C => (Function.update k j s, C)) =
+        (M s).map fun C => (Function.update k j s, C) := by
+    simp only [M, PMF.map_bind]
+  have htrunc : (M s).toOuterMeasure {C | s ∈ trunc C} = (M s).toOuterMeasure {C | s ∈ C} := by
+    conv_rhs => rw [← hM s]
+    rw [PMF.toOuterMeasure_map_apply]
+    rfl
+  rw [hbind, htrunc, PMF.toOuterMeasure_map_apply]
+  congr 1
+  ext C
+  simp
+
+end Cslib.Privacy.PairwiseClose
