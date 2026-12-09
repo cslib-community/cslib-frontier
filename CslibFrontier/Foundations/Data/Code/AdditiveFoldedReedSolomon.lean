@@ -32,6 +32,7 @@ public import Mathlib.RingTheory.Polynomial.Basic
 
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Coeff
@@ -381,8 +382,7 @@ private noncomputable def additiveInterpolantEvalMap {F ι : Type*} [Field F]
       (v.1.val.eval (α q.1 + (q.2.val : F) * β) +
         ∑ j : Fin s, (v.2 j).val.eval (α q.1 + (q.2.val : F) * β) *
           y q.1 ⟨q.2.val + j.val, by omega⟩)
-    simp only [Polynomial.eval_add, add_mul, Finset.sum_add_distrib]
-    ring
+    sum_ring [Polynomial.eval_add]
   map_smul' c v := by
     funext q
     change (c • v.1.val).eval (α q.1 + (q.2.val : F) * β) +
@@ -391,8 +391,7 @@ private noncomputable def additiveInterpolantEvalMap {F ι : Type*} [Field F]
       c * (v.1.val.eval (α q.1 + (q.2.val : F) * β) +
         ∑ j : Fin s, (v.2 j).val.eval (α q.1 + (q.2.val : F) * β) *
           y q.1 ⟨q.2.val + j.val, by omega⟩)
-    simp only [Polynomial.eval_smul, smul_eq_mul, mul_assoc, ← Finset.mul_sum]
-    ring
+    sum_ring [Polynomial.eval_smul]
 
 /-- Dimension-counting existence of a nonzero `AdditiveLinearInterpolant`. -/
 theorem exists_additiveLinearInterpolant {F ι : Type*} [Field F] [Fintype ι]
@@ -562,15 +561,10 @@ private theorem additiveShift_eq_sum_hasseDeriv {F : Type*} [Field F] {β : F} {
   have hcomp : ∀ j : Fin s,
       A j * p.val.comp (X + C ((j.val : F) * β)) =
         ∑ u ∈ Finset.range k, (C (((j.val : F) * β) ^ u) * A j) *
-          Polynomial.hasseDeriv u p.val := by
-    intro j
-    rw [comp_X_add_C_eq_sum_hasseDeriv (Polynomial.mem_degreeLT.mp p.property), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    ring
-  simp_rw [hcomp]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_mul]
+          Polynomial.hasseDeriv u p.val := fun j => by
+    rw [comp_X_add_C_eq_sum_hasseDeriv (Polynomial.mem_degreeLT.mp p.property)]
+    sum_ring
+  sum_ring [hcomp]
 
 open scoped Classical in
 private theorem exists_hasseCoeff_natDegree_eq_sup {F : Type*} [Field F] {β : F} {s k : ℕ}
@@ -612,11 +606,8 @@ private theorem exists_hasseCoeff_natDegree_eq_sup {F : Type*} [Field F] {β : F
     push Not at hall
     exact hmul_ne (funext hall)
   have hBu1_coeff : (B u₁.val).coeff M = β ^ u₁.val * Matrix.mulVec V.transpose v u₁ := by
-    dsimp only [B, V, v, Matrix.mulVec, dotProduct]
-    rw [Polynomial.finsetSum_coeff, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Polynomial.coeff_C_mul, mul_pow, Matrix.transpose_apply, Matrix.vandermonde_apply]
-    ring
+    sum_ring [B, V, v, Matrix.mulVec, dotProduct, Polynomial.finsetSum_coeff,
+      Polynomial.coeff_C_mul, mul_pow, Matrix.transpose_apply, Matrix.vandermonde_apply]
   have hBu1_coeff_ne : (B u₁.val).coeff M ≠ 0 := by
     rw [hBu1_coeff]
     exact mul_ne_zero (pow_ne_zero _ hβ) hu₁
@@ -658,8 +649,7 @@ private theorem card_topWeight_diagZeros_le {F : Type*} [Field F] {s k : ℕ}
     le_antisymm ((Polynomial.natDegree_C_mul_le _ _).trans (Polynomial.natDegree_binomPoly_le F u₀))
       (Polynomial.le_natDegree_of_ne_zero hterm0_coeff)
   have hrest_deg : (∑ u ∈ S_top.erase u₀, term u).degree < (term u₀).degree := by
-    rw [Polynomial.degree_eq_natDegree hterm0_ne, hterm0_deg]
-    nat_degree
+    nat_degree [Polynomial.degree_eq_natDegree hterm0_ne, hterm0_deg]
     rename_i u hu
     have hu_lt : u < u₀ := lt_of_le_of_ne (hu₀_le u (mem_erase.mp hu).2) (mem_erase.mp hu).1
     have := Polynomial.natDegree_binomPoly_le F u
@@ -858,10 +848,8 @@ theorem additiveShift_solutions_subspace_le {F : Type*} [Field F] {β : F} {s k 
       map_add' := fun p q => by
         simp only [Submodule.coe_add, Polynomial.add_comp, mul_add, Finset.sum_add_distrib]
       map_smul' := fun c p => by
-        simp only [SetLike.val_smul, Polynomial.smul_eq_C_mul, Polynomial.mul_comp,
-          Polynomial.C_comp, RingHom.id_apply, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        ring }
+        sum_ring [SetLike.val_smul, Polynomial.smul_eq_C_mul, Polynomial.mul_comp,
+          Polynomial.C_comp, RingHom.id_apply] }
   by_cases hex : ∃ p₀ : Polynomial.degreeLT F k, A₀ + L p₀ = 0
   · right
     obtain ⟨p₀, hp₀⟩ := hex
@@ -1186,10 +1174,7 @@ private theorem comp_X_add_C_natMul_eq_sum_fwdDiff {F : Type*} [Field F] (β : F
           (∑ r ∈ Finset.range a, ((a.choose (r + 1) : ℕ) : F[X]) * (fwdDiff β)^[r + 1] f) +
             ∑ r ∈ Finset.range a, ((a.choose r : ℕ) : F[X]) * (fwdDiff β)^[r + 1] f =
           ∑ r ∈ Finset.range a, (((a + 1).choose (r + 1) : ℕ) : F[X]) * (fwdDiff β)^[r + 1] f := by
-        rw [← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun r _ => ?_
-        rw [Nat.choose_succ_succ, Nat.cast_add]
-        ring
+        sum_ring [Nat.choose_succ_succ, Nat.cast_add]
       rw [← hmid]
       ring
 
@@ -1244,9 +1229,8 @@ theorem diffWronskian_natDegree_le {F : Type*} [Field F] (β : F) {d k : ℕ}
   · change D.det.natDegree ≤ d * (k - 1) - d * (d - 1) / 2
     rw [Matrix.det_apply]
     have _ (a b : Fin d) : (D a b).natDegree ≤ k - 1 - a.val := by
-      dsimp only [D, Matrix.of_apply]
       have := fwdDiff_iter_degree_lt β (hg b) a.val
-      nat_degree
+      nat_degree [D, Matrix.of_apply]
     nat_degree
     rw [Equiv.sum_comp _ (fun a : Fin d => k - 1 - a.val)]
     have hsum_add :

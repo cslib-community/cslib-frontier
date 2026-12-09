@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Cooperative.Basic
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Order.PiLex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Powerset
@@ -608,9 +609,7 @@ theorem excess_empty (G : CooperativeGame A) (x : A → ℝ) : G.excess ∅ x = 
 
 theorem excess_midpoint (G : CooperativeGame A) (S : Finset A) (x y : A → ℝ) :
     G.excess S ((1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y) = (G.excess S x + G.excess S y) / 2 := by
-  simp only [excess, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-    ← Finset.mul_sum]
-  ring
+  sum_ring [excess, Pi.add_apply, Pi.smul_apply]
 
 theorem inCore_iff_excess [Fintype A] (G : CooperativeGame A) (x : A → ℝ) :
     G.InCore x ↔ (∑ i : A, x i = G.val Finset.univ) ∧ ∀ S : Finset A, G.excess S x ≤ 0 := by
@@ -716,12 +715,9 @@ private theorem convex_cappedPreimputations [Fintype A] (G : CooperativeGame A) 
     Convex ℝ (G.cappedPreimputations lb) := by
   intro x hx y hy a b ha hb hab
   refine ⟨?_, fun i => ?_⟩
-  · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-      ← Finset.mul_sum, hx.1, hy.1]
-    calc
-      a * G.val Finset.univ + b * G.val Finset.univ =
-          (a + b) * G.val Finset.univ := (add_mul _ _ _).symm
-      _ = G.val Finset.univ := by rw [hab, one_mul]
+  · rw [show G.val Finset.univ = a * ∑ i, x i + b * ∑ i, y i by
+      rw [hx.1, hy.1, ← add_mul, hab, one_mul]]
+    sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
   · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     calc
       lb i = (a + b) * lb i := by rw [hab, one_mul]
@@ -738,14 +734,10 @@ theorem convex_imputations [Fintype A] (G : CooperativeGame A) : Convex ℝ G.im
 
 theorem convex_preimputations [Fintype A] (G : CooperativeGame A) : Convex ℝ G.preimputations := by
   intro x hx y hy a b _ _ hab
-  have hx' : ∑ i : A, x i = G.val Finset.univ := hx
-  have hy' : ∑ i : A, y i = G.val Finset.univ := hy
-  simp only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-    Finset.sum_add_distrib, ← Finset.mul_sum, hx', hy']
-  calc
-    a * G.val Finset.univ + b * G.val Finset.univ =
-        (a + b) * G.val Finset.univ := (add_mul _ _ _).symm
-    _ = G.val Finset.univ := by rw [hab, one_mul]
+  rw [preimputations, Set.mem_ofPred_eq, show G.val Finset.univ = a * ∑ i, x i + b * ∑ i, y i by
+    rw [show ∑ i, x i = G.val Finset.univ from hx, show ∑ i, y i = G.val Finset.univ from hy,
+      ← add_mul, hab, one_mul]]
+  sum_ring [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
 
 /-! ### Equivalence of full-coalition and proper-nonempty-coalition comparisons -/
 
@@ -1079,9 +1071,7 @@ supported on agents where individual rationality `G.val {j} = x j` is tight. -/
 /-- Excess along the ray `x + ε • d`. -/
 private theorem excess_add_smul (G : CooperativeGame A) (S : Finset A) (x d : A → ℝ) (ε : ℝ) :
     G.excess S (x + ε • d) = G.excess S x - ε * ∑ j ∈ S, d j := by
-  simp only [excess, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-    ← Finset.mul_sum]
-  ring
+  sum_ring [excess, Pi.add_apply, Pi.smul_apply]
 
 /-- A weight vanishing off `ℬ` has the same sum over `{S | j ∈ S}` and `{S ∈ ℬ | j ∈ S}`. -/
 private theorem sum_filter_mem_eq_of_eq_zero [Fintype A] [DecidableEq A]
@@ -1280,13 +1270,11 @@ private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGa
             ∑ j : A, (∑ S with j ∈ S, w S) * d j := by
           simp only [Finset.mul_sum, Finset.sum_mul]
           exact Finset.sum_comm' fun S j => by simp
-        rw [hws_all, hswap, ← Finset.sum_add_distrib]
-        calc
-          ∑ j : A, (u j * d j + (∑ S with j ∈ S, w S) * d j)
-              = ∑ j : A, (u j + ∑ S with j ∈ S, w S) * d j :=
-                Finset.sum_congr rfl fun j _ => by ring
-          _ = ∑ j : A, d j := Finset.sum_congr rfl fun j _ => by rw [hrow j, one_mul]
-          _ = 0 := hd_sum
+        set t : A → ℝ := fun j => ∑ S with j ∈ S, w S
+        have hu_eq (j : A) : u j = 1 - t j := eq_sub_of_add_eq (hrow j)
+        change _ = ∑ j : A, t j * d j at hswap
+        rw [← hd_sum]
+        sum_ring [hws_all, hswap, hu_eq, sub_mul]
       have hu_nonneg : 0 ≤ ∑ j : A, u j * d j :=
         Finset.sum_nonneg fun j _ => hu_move y hyK j
       have hw_nonpos : ∑ S ∈ ℬ, w S * (∑ j ∈ S, d j) ≤ 0 := by linarith
@@ -1313,8 +1301,7 @@ private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGa
       let r₀ : ℝ := G.excess S' y
       have hr_lt_r₀ : r < r₀ := by
         have hex_diff : G.excess S' y = G.excess S' x - ∑ j ∈ S', d j := by
-          simp only [excess, d, Finset.sum_sub_distrib]
-          ring
+          sum_ring [excess, d]
         dsimp only [r₀]
         linarith
       let u_prop : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ :=
@@ -1522,8 +1509,7 @@ theorem nucleolus_eq_of_areSymmetric [Fintype A] [DecidableEq A] {G : Cooperativ
 
 theorem excess_mapAffine (G : CooperativeGame A) (a : ℝ) (b : A → ℝ) (S : Finset A) (x : A → ℝ) :
     (G.mapAffine a b).excess S (fun i => a * x i + b i) = a * G.excess S x := by
-  simp only [excess, mapAffine_val, Finset.sum_add_distrib, ← Finset.mul_sum]
-  ring
+  sum_ring [excess, mapAffine_val]
 
 theorem sortExcess_mapAffine [Fintype A] (G : CooperativeGame A) {a : ℝ} (ha : 0 ≤ a)
     (b : A → ℝ) (x : A → ℝ) :

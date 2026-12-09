@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -26,6 +27,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
@@ -307,16 +309,14 @@ private theorem isCostBounded_collectOpenRows {d sdLen comLen rowLen : ℕ} {See
     unfold collectOpenRows
     by_cases hk0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
     · obtain rfl : k = 0 := congrArg Fin.val hk0
-      simpa only [Nat.zero_sub, Nat.zero_add, hk0, ↓reduceIte] using
-        (ih (Nat.le_of_lt hk)).bind fun rest => IsCostBounded.pure rest 0
+      simpa only [Nat.zero_sub, hk0, ↓reduceIte] using (ih (Nat.le_of_lt hk)).bind_pure
     · have hkne : k ≠ 0 := fun h => hk0 (Fin.ext h)
       rw [show k + 1 - 1 = (k - 1) + 1 by omega]
       refine (ih (Nat.le_of_lt hk)).bind fun rest => ?_
       simp only [hk0, ↓reduceIte]
-      rw [← Nat.add_zero 1]
-      refine (IsCostBounded.query (spec := VOLEITHLeafSpec d sdLen comLen Seed IV) _).bind
-        fun out => ?_
-      split_ifs <;> exact IsCostBounded.pure _ 0
+      refine (IsCostBounded.query
+        (spec := VOLEITHLeafSpec d sdLen comLen Seed IV) _).bind_zero_right fun out => ?_
+      split_ifs <;> exact .pure _ 0
 
 
 /-- VOLEitH verifier in the two-channel ROM (`VOLEITHROSpec`): queries `H_FS` on `prf.fsQuery stmt`
@@ -349,16 +349,14 @@ theorem isCostBounded_leaf_voleithVerifyROM {d sdLen comLen rowLen : ℕ}
     IsCostBounded (Sum.elim (fun _ => 0) (voleithLeafCost (Stmt := Stmt) (PreMsg := PreMsg)))
       (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf) (2 ^ d - 1) := by
   unfold voleithVerifyROM
-  rw [← Nat.zero_add (2 ^ d - 1)]
   refine (IsCostBounded.liftRight
     (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) _)
-    (fun _ => le_rfl)).bind fun delta => ?_
-  rw [← Nat.add_zero (2 ^ d - 1)]
-  refine (IsCostBounded.liftRight
-    ((isCostBounded_collectOpenRows expand prf.iv prf.openKeys prf.coms _ (2 ^ d)
-      le_rfl).liftLeft fun _ => le_rfl)
-    (fun _ => le_rfl)).bind fun vRows => ?_
-  cases vRows <;> exact IsCostBounded.pure _ 0
+    (fun _ => le_rfl)).bind_zero_left fun delta =>
+    (IsCostBounded.liftRight
+      ((isCostBounded_collectOpenRows expand prf.iv prf.openKeys prf.coms _ (2 ^ d)
+        le_rfl).liftLeft fun _ => le_rfl)
+      (fun _ => le_rfl)).bind_zero_right fun vRows => by
+      cases vRows <;> exact .pure _ 0
 
 theorem isCostBounded_fs_voleithVerifyROM {d sdLen comLen rowLen : ℕ}
     {Stmt Seed IV PreMsg Chal : Type}
@@ -368,15 +366,13 @@ theorem isCostBounded_fs_voleithVerifyROM {d sdLen comLen rowLen : ℕ}
     IsCostBounded (Sum.elim (fun _ => 0) (voleithFSCost (Stmt := Stmt) (PreMsg := PreMsg)))
       (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf) 1 := by
   unfold voleithVerifyROM
-  rw [← Nat.add_zero 1]
   refine (IsCostBounded.liftRight
     (IsCostBounded.liftRight (IsCostBounded.query _) fun _ => le_rfl)
-    (fun _ => le_rfl)).bind fun delta => ?_
-  rw [← Nat.zero_add 0]
-  refine (IsCostBounded.liftRight
-    (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _)
-    (fun _ => le_rfl)).bind fun vRows => ?_
-  cases vRows <;> exact IsCostBounded.pure _ 0
+    (fun _ => le_rfl)).bind_zero_right fun delta =>
+    (IsCostBounded.liftRight
+      (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _)
+      (fun _ => le_rfl)).bind_zero_left fun vRows => by
+      cases vRows <;> exact .pure _ 0
 
 /-- Look up a `leaf_hash::shake` leaf query `(k, iv, idx) ↦ (sd, com)` in `tr_leaf` matching
 `iv`, `idx`, and target commitment `coms idx`. -/
@@ -539,11 +535,9 @@ private theorem isCostBounded_honestCommitLeaves {d sdLen comLen rowLen : ℕ} {
   | 0, _ => OracleComp.IsCostBounded.pure _ 0
   | k + 1, hk => by
     unfold honestCommitLeaves
-    refine (isCostBounded_honestCommitLeaves expand iv keys k (Nat.le_of_lt hk)).bind
-      fun _ => ?_
-    rw [show (1 : ℕ) = 1 + 0 from rfl]
-    exact (OracleComp.IsCostBounded.query (spec := VOLEITHLeafSpec d sdLen comLen Seed IV)
-      ⟨keys ⟨k, hk⟩, iv, ⟨k, hk⟩⟩).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    exact (isCostBounded_honestCommitLeaves expand iv keys k (Nat.le_of_lt hk)).bind fun _ =>
+      (OracleComp.IsCostBounded.query (spec := VOLEITHLeafSpec d sdLen comLen Seed IV)
+        ⟨keys ⟨k, hk⟩, iv, ⟨k, hk⟩⟩).bind_pure
 
 /-- `voleithProveLeafFS` makes at most `2 ^ d` `H_leaf` queries. -/
 theorem isCostBounded_leaf_voleithProveLeafFS {d sdLen comLen rowLen : ℕ}
@@ -557,14 +551,10 @@ theorem isCostBounded_leaf_voleithProveLeafFS {d sdLen comLen rowLen : ℕ}
         OracleComp (VOLEITHLeafSpec d sdLen comLen Seed IV ⊕ₒ
           VOLEITHFSSpec d comLen rowLen Stmt IV PreMsg Chal)
           (VOLEITHProof d comLen rowLen Seed IV PreMsg))
-      (2 ^ d) := by
-  unfold voleithProveLeafFS
-  change IsCostBounded _ _ (2 ^ d + 0)
-  refine ((isCostBounded_honestCommitLeaves expand iv keys (2 ^ d) le_rfl).liftLeft
-    fun _ => le_rfl).bind fun _ => ?_
-  change IsCostBounded _ _ (0 + 0)
-  exact (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) _).bind fun _ =>
-    IsCostBounded.pure _ 0
+      (2 ^ d) :=
+  ((isCostBounded_honestCommitLeaves expand iv keys (2 ^ d) le_rfl).liftLeft
+    fun _ => le_rfl).bind_zero_right fun _ =>
+    (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) _).bind_pure
 
 /-- `voleithProveLeafFS` makes at most `1` `H_FS` query. -/
 theorem isCostBounded_fs_voleithProveLeafFS {d sdLen comLen rowLen : ℕ}
@@ -578,13 +568,9 @@ theorem isCostBounded_fs_voleithProveLeafFS {d sdLen comLen rowLen : ℕ}
         OracleComp (VOLEITHLeafSpec d sdLen comLen Seed IV ⊕ₒ
           VOLEITHFSSpec d comLen rowLen Stmt IV PreMsg Chal)
           (VOLEITHProof d comLen rowLen Seed IV PreMsg))
-      1 := by
-  unfold voleithProveLeafFS
-  change IsCostBounded _ _ (0 + 1)
-  refine (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _).bind fun _ => ?_
-  change IsCostBounded _ _ (1 + 0)
-  exact (IsCostBounded.liftRight (IsCostBounded.query _) fun _ => le_rfl).bind fun _ =>
-    IsCostBounded.pure _ 0
+      1 :=
+  (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _).bind_zero_left fun _ =>
+    (IsCostBounded.liftRight (IsCostBounded.query _) fun _ => le_rfl).bind_pure
 
 /-- Honest prover-then-verifier execution in `VOLEITHROSpec`. -/
 @[expose] def voleithHonestGame {d sdLen comLen rowLen : ℕ} {Stmt Seed IV PreMsg Chal Wit : Type}
@@ -1115,10 +1101,8 @@ private theorem toOuterMeasure_voleithStickyMemoize_step_le {ε_rel : ℝ≥0}
         exact ((PMF.uniformOfFintype Chal).toOuterMeasure.mono hsub).trans
           (hSound qf.stmt rows qf.dCorr qf.preMsg hrel)
       | true =>
-        refine le_trans (le_of_eq ?_) zero_le
-        rw [PMF.toOuterMeasure_apply_eq_zero_iff]
-        refine Set.disjoint_left.mpr fun delta _ hpre => ?_
-        simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre
+        exact (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun delta _ hpre =>
+          by simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre).trans_le zero_le
 
 private theorem traceBudget_le {a b Q₁ Q₂ : ℕ} (ha : a ≤ Q₁) (hb : b ≤ Q₂) :
     ((a + 2 ^ d * b : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞) ≤
@@ -1630,9 +1614,9 @@ private theorem verifyGatedHandler_transfer
         have hc : st_res.2 = false := Bool.eq_false_iff.mpr hnot
         have hinv_res := runWith_sticky_preserves_goodInv expand decWit chalToIdx Rel checkRel
           (fun _ => hinv) hmem hc
-        rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-        intro x hx hng
-        cases ok <;> (supp_cases hx; exact hng ⟨hc, hinv_res⟩)
+        rw [nonpos_iff_eq_zero]
+        exact Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
+          cases ok <;> (supp_cases hx; exact hng ⟨hc, hinv_res⟩)
       · rw [add_zero]
         simpa only [Nat.cast_one, one_mul] using
           toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit chalToIdx Rel
@@ -1705,9 +1689,9 @@ theorem toOuterMeasure_runWith_verifyGatedHandler_le {d sdLen comLen rowLen : �
             expand chalToIdx toStmt toProof checkRel onReject onAccept₂)
           prog (([], []), log₀)).map pred) true +
         (voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε_rel : ℝ≥0∞) := by
-  simp only [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  simp only [Probability.PMF.map_apply_eq_toOuterMeasure]
   exact verifyGatedHandler_transfer expand decWit chalToIdx Rel toStmt toProof checkRel hSound
-    onReject (fun _ => onAccept₁) onAccept₂ hAgree log₀ prog hm hleaf hfs (pred ⁻¹' {true})
+    onReject (fun _ => onAccept₁) onAccept₂ hAgree log₀ prog hm hleaf hfs {x | pred x = true}
 
 /-- Oracle specification for an adaptive `m`-call `VOLEitH` verification oracle alongside
 `VOLEITHROSpec`. -/
@@ -1813,7 +1797,7 @@ theorem voleithMultiVerifyROM_sound_bound {d sdLen comLen rowLen : ℕ}
         · supp_cases hmem [verifyGatedHandler]
           exact hf)
       A rfl fun _ hx hinv => Bool.noConfusion (hinv.symm.trans hx)
-  rw [hmv_eq, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [hmv_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
   exact (verifyGatedHandler_transfer expand decWit chalToIdx Rel Prod.fst Prod.snd checkRel
     hSound false onReal onIdeal (fun tr p failed hrel => by simp [onReal, onIdeal, hrel])
     false A hm hleaf hfs {x | x.2.2 = true}).trans_eq (by rw [hclean, zero_add])
@@ -1870,33 +1854,30 @@ theorem voleithKnowledgeSoundness_bound {d sdLen comLen rowLen : ℕ}
     let sp ← ProbOracleComp.simulate liftRO P
     ProbOracleComp.query
       (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) (Sum.inl sp)
-  have hm : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) A 1 := by
-    rw [← Nat.zero_add 1]
-    refine (ProbOracleComp.isCostBounded_simulate (fun q =>
+  have hm : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) A 1 :=
+    (ProbOracleComp.isCostBounded_simulate (fun q =>
       ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
         _ (Sum.inr q))
-      (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) P)).bind fun sp =>
-      ProbOracleComp.isCostBounded_query
+      (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) P)).bind_zero_left
+      fun sp => ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
         _ (Sum.inl sp)
   have hleafA : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost)) A Q_leaf := by
-    rw [← Nat.add_zero Q_leaf]
-    refine (ProbOracleComp.isCostBounded_simulate (fun q =>
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost)) A Q_leaf :=
+    (ProbOracleComp.isCostBounded_simulate (fun q =>
       ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inr q)) hleaf).bind fun sp =>
+        _ (Sum.inr q)) hleaf).bind_zero_right fun sp =>
       ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
         _ (Sum.inl sp)
   have hfsA : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) A Q_FS := by
-    rw [← Nat.add_zero Q_FS]
-    refine (ProbOracleComp.isCostBounded_simulate (fun q =>
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) A Q_FS :=
+    (ProbOracleComp.isCostBounded_simulate (fun q =>
       ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inr q)) hfs).bind fun sp =>
+        _ (Sum.inr q)) hfs).bind_zero_right fun sp =>
       ProbOracleComp.isCostBounded_query
         (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
         _ (Sum.inl sp)

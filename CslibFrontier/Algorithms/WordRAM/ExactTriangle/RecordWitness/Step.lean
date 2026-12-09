@@ -54,10 +54,8 @@ theorem exec_step_scan {w U n first length out queries count i scans a b : ℕ}
         first ≤ y.regs Reg.witnessC ∧ y.regs Reg.witnessC < first + length ∧
         AB a b + BC b (y.regs Reg.witnessC) + AC a (y.regs Reg.witnessC) = 0) := by
   have hfit' : Fits (w + 2)
-      (queries + 2 * i + scans + 6 * (n * n) + n + first + length + 32) :=
-    hfit.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [step, hf, hx.zero, hx.output, hi, hanswer]
+      (queries + 2 * i + scans + 6 * (n * n) + n + first + length + 32) := by fits
+  wram_exec * [step, hx.zero, hx.output, hanswer]
   wram_call (exec_scanPair AB BC AC _
     (hx.of_frame fun j hj => by
       have haddr : j ≠ Reg.address := fun he => by
@@ -68,7 +66,7 @@ theorem exec_step_scan {w U n first length out queries count i scans a b : ℕ}
     (by wram_simp [hi]) (by wram_simp [hs]) (by wram_simp [hf])
     haWord hbWord ha hb hc hmem hmag hU hfit')
     with s ⟨sFixed, sm, si, ss, sf, sh, sw⟩
-  wram_exec [si, sFixed.one]
+  wram_exec * [sFixed.one]
   wram_simp [sm, ss]
   refine ⟨sFixed.of_frame fun j hj => ?_, sf, sh, sw⟩
   have hne : j ≠ Reg.index := fun he => by
@@ -85,11 +83,10 @@ theorem exec_step_skip {W n first length out queries count i : ℕ} (x : Data 40
       y.mem = x.mem ∧ y.regs Reg.index = i + 1 ∧
       ∀ j : Fin 400, j ≠ Reg.index → j ≠ Reg.address → j ≠ Reg.answer →
         y.regs j = x.regs j := by
-  refine WP.exists_execWithin ?_
   unfold step
   by_cases hf : x.regs Reg.found = 0
   · have hz : x.mem (out + i) = 0 := hskip.resolve_left (not_not_intro hf)
-    wram_exec [hf, hz, hi, hx.output, hx.zero, hx.one]
+    wram_exec * [hx.output, hx.zero, hx.one]
     refine ⟨hx.of_frame fun j hj => ?_, rfl, by wram_simp,
       fun j hj ha hb => by wram_simp [hj, ha, hb]⟩
     have hindex : j ≠ Reg.index := fun he => by
@@ -99,7 +96,7 @@ theorem exec_step_skip {W n first length out queries count i : ℕ} (x : Data 40
     have hans : j ≠ Reg.answer := fun he => by
       subst j; norm_num [Reg.answer, Reg.one, Reg.zero] at hj
     wram_simp [hindex, haddr, hans]
-  · wram_exec [hf, hi, hx.zero, hx.one]
+  · wram_exec * [hx.zero, hx.one]
     refine ⟨hx.of_frame fun j hj => ?_, rfl, by wram_simp,
       fun j hj _ hb => by wram_simp [hj, hb]⟩
     have hindex : j ≠ Reg.index := fun he => by

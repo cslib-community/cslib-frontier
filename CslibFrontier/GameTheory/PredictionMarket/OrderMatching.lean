@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
@@ -235,8 +236,7 @@ theorem hasDivisibleMatch_iff_exists_unit_sum (O : List CompoundOrder) :
     refine ⟨fun i => α i / S, fun i => div_nonneg (hbounds i).1 hpos.le, ?_, fun ω => ?_⟩
     · rw [← sum_div, div_self hpos.ne']
     · have hscale : auctioneerPayoff O (fun i => α i / S) ω = auctioneerPayoff O α ω / S := by
-        simp only [auctioneerPayoff, sum_div]
-        exact sum_congr rfl fun i _ => by ring
+        sum_ring [auctioneerPayoff]
       rw [hscale]
       exact div_nonneg (hpay ω) hpos.le
   · rintro ⟨α, hnn, hsum, hpay⟩
@@ -416,9 +416,7 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   have hV (i) : 1 ≤ (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i := by
     have h : (V.map (Int.cast : ℤ → ℝ) *ᵥ lam) i =
         (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) * (lam ᵥ* U) i := by
-      simp only [V, U, mulVec, vecMul, dotProduct, map_apply, of_apply, intOrderPayoff_cast_eq,
-        mul_sum]
-      exact sum_congr rfl fun s _ => by ring
+      sum_ring [V, U, mulVec, vecMul, dotProduct, map_apply, of_apply, intOrderPayoff_cast_eq]
     rw [h]
     exact one_le_mul_of_one_le_of_one_le (one_le_den_mul_den O[i]) (hlam i)
   set B : ℕ := 2 ^ (2 * L + 1)
@@ -480,9 +478,7 @@ private theorem not_hasDivisibleMatchOn_of_farkas {O : List CompoundOrder}
     sum_nonneg fun ω hω => mul_nonneg (by exact_mod_cast hw_nn ω hω) (hpay ω hω)
   have hrel : ∑ ω ∈ S, (w ω : ℝ) * auctioneerPayoff O α ω =
       -(∑ i : Fin O.length, α i * ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω) := by
-    simp only [auctioneerPayoff, Finset.mul_sum, ← Finset.sum_neg_distrib]
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun ω _ => by ring
+    sum_ring [auctioneerPayoff]
   linarith
 
 /-- **Small-support rational Farkas certificate** [PennockSami2007, Theorem 26.6(ii) proof,
@@ -516,11 +512,9 @@ theorem not_hasDivisibleMatch_iff_exists_small_farkas (O : List CompoundOrder) :
     have hmul_eq : (O[i].quantity.den : ℝ) * (O[i].price.den : ℝ) *
         ∑ ω ∈ S, (w ω : ℝ) * orderPayoff O[i] ω =
         ((∑ s ∈ T, wint s * intOrderPayoff O[i] (evalState O s) : ℤ) : ℝ) := by
-      rw [hsum_eq, Finset.mul_sum]
+      rw [hsum_eq]
       push_cast
-      refine sum_congr rfl fun s _ => ?_
-      rw [intOrderPayoff_cast_eq]
-      ring
+      sum_ring [intOrderPayoff_cast_eq]
     exact pos_of_den_mul_den_mul_eq hmul_eq (hw_pos i)
   · rintro ⟨S, w, -, hw_nn, hw_pos⟩ ⟨α, hbounds, hpos, hpay⟩
     exact not_hasDivisibleMatchOn_of_farkas hw_nn hw_pos ⟨α, hbounds, hpos, fun ω _ => hpay ω⟩
@@ -577,8 +571,7 @@ private theorem cert_auctioneer_sum_eq (O : List CompoundOrder) (α : Fin O.leng
   | cons hd tl ih =>
     simp only [List.map_cons, List.sum_cons, ih, mul_add, Finset.sum_add_distrib, neg_add]
     congr 1
-    simp only [auctioneerPayoff, Finset.mul_sum, ← Finset.sum_neg_distrib]
-    exact sum_congr rfl fun i _ => by ring
+    sum_ring [auctioneerPayoff]
 
 private theorem notMem_of_farkasCertCheck {O : List CompoundOrder}
     {cert : List (List Bool × ℤ)} (h : farkasCertCheck (O, cert) = true) :
@@ -665,8 +658,7 @@ private theorem exists_farkasCertCheck_of_notMem {O : List CompoundOrder}
 @[fun_prop]
 theorem computableInPolyTime_orderVars :
     ComputableInPolyTime orderVars encOrderList (encList encNat) := by
-  unfold orderVars
-  fun_prop
+  polytime [orderVars]
 
 @[fun_prop]
 theorem computableInPolyTime_orderAssignment :
@@ -762,11 +754,7 @@ private theorem unsatToOrderMatching_mem_iff (φ : CNF ℕ) :
 
 private theorem computableInPolyTime_unsatToOrderMatching :
     ComputableInPolyTime unsatToOrderMatching encCNF encOrderList := by
-  have hord : ComputableInPolyTime (fun φ : CNF ℕ => (⟨1, 1 / 2, φ, []⟩ : CompoundOrder))
-      encCNF encCompoundOrder :=
-    encCompoundOrder_mk_polyTime (const (1 : ℚ)) (const (1 / 2 : ℚ)) id' (const ([] : CNF ℕ))
-  exact ((ComputableInPolyTime.cons encCompoundOrder).comp (hord.prod (const []))).of_enc_eq
-    fun _ => rfl
+  polytime [unsatToOrderMatching]
 
 /-- Polynomial-time many-one reduction `UNSAT ≤ₚ DivisibleOrderMatching`
 [PennockSami2007, Theorem 26.6(ii) proof, p. 661]. -/

@@ -14,14 +14,13 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import Mathlib.Analysis.Complex.Exponential
@@ -480,23 +479,8 @@ private theorem computableInPolyTime_orExpandWire :
       (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => orExpandWire q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encNat)
       encNat := by
-  unfold orExpandWire
-  let encCtx := encProd (encProd encUnary encUnary) (encProd encUnary encUnary)
-  have h1 := (fst encCtx encNat).fst'
-  have h2 := (fst encCtx encNat).snd'
-  have hn'U := h1.fst'
-  have hnU := h1.snd'
-  have hn' := unary_to_binary.comp hn'U
-  have hn := unary_to_binary.comp hnU
-  have hs := unary_to_binary.comp h2.fst'
-  have haU := h2.snd'
-  have ha := unary_to_binary.comp haU
-  have hw := snd encCtx encNat
-  have hbit := unary_testBit' haU (binary_min_unary_left' (binary_sub' hw hn') hnU)
-  exact ite_decide (binary_lt' hw hn') hw
-    (ite_decide (binary_lt' hw hn) (ite' hbit (binary_add' hn' (const 1)) hn')
-      (binary_add' (binary_add' hn' (binary_add' (const 2) (binary_mul' ha hs)))
-        (binary_sub' hw hn)))
+  have _ := @binary_min_unary_left'
+  polytime [orExpandWire]
 
 private abbrev RawCirc := ℕ × (List (Unbounded.ExtOp × List ℕ) × List ℕ)
 
@@ -532,11 +516,10 @@ theorem computableInO_orExpand :
   let encC := Unbounded.encExtCircuit 1
   let encIn := encProd encC encUnary
   have hkP : ComputableInPolyTime
-      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary :=
-    ComputableInPolyTime.unary_min' (ComputableInPolyTime.snd encC encUnary)
-      ((Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-        Unbounded.encExtOp 1).fst'.comp
-        (ComputableInPolyTime.fst encC encUnary))
+      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encUnary := by
+    have _ := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+      Unbounded.encExtOp 1).fst'
+    polytime
   have hkBinP : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => min p.2 p.1.1) encIn encNat :=
     ComputableInPolyTime.unary_to_binary.comp hkP

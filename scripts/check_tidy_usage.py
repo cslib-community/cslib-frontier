@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lean_outputs import (  # noqa: E402
-    ATTR_BLOCK, ATTRIBUTE_COMMAND, COMMAND_START, DEFAULT_BUILD_DIR, GLOB_ROOTS, IDENT, ROOT, ROOTS,
+    ATTR_BLOCK, DEFAULT_BUILD_DIR, GLOB_ROOTS, IDENT, ROOT, ROOTS,
     Library, check_outputs, collect_declarations, is_internal, load_constants, module_role, run,
     source_path,
 )
@@ -45,6 +45,17 @@ LOCAL_FUN_PROP = re.compile(r"\s*(?:local|scoped)\s+fun_prop(?=\Z|[\s(])")
 INLINE_DECL = re.compile(
     r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
     r"(?:theorem|lemma|def|abbrev|instance|opaque)\s+"
+)
+INDENTED_ATTRIBUTE_COMMAND = re.compile(
+    r"^[ \t]*attribute\s*\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*)\]", re.M
+)
+INDENTED_COMMAND_START = re.compile(
+    r"^[ \t]*(?:@\[|/--|/-!|#|(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
+    r"scoped|local|meta)\s+)*(?:theorem|lemma|def|abbrev|opaque|axiom|instance|structure|class|"
+    r"inductive|example|namespace|section|end|open|universe|variable|include|omit|attribute|"
+    r"set_option|syntax|macro|macro_rules|elab|elab_rules|notation|notation3|infixl|infixr|infix|"
+    r"prefix|postfix|initialize|mutual|export|alias|register_simp_attr|declare_aesop_rule_sets|"
+    r"add_decl_doc|deriving)(?![\w'!?]))", re.M
 )
 SKIP_WS = re.compile(r"\s*")
 MENTIONS_TIDY = re.compile(r"Tidily|IsTidy|\.(?:of_)?tidy\b")
@@ -129,7 +140,7 @@ def tidy_source_signals(
     blocks: list[tuple[re.Match[str], int | None]] = [
         (m, chain_end[idx]) for idx, m in enumerate(inline_blocks) if has_local_fun_prop(m[1])
     ]
-    blocks += [(m, None) for m in ATTRIBUTE_COMMAND.finditer(code) if has_local_fun_prop(m[1])]
+    blocks += [(m, None) for m in INDENTED_ATTRIBUTE_COMMAND.finditer(code) if has_local_fun_prop(m[1])]
     if not blocks:
         return {"bridges": bridges, "local_tidy_fun_prop": local,
                 "unresolved_local_fun_prop": unresolved}
@@ -139,7 +150,7 @@ def tidy_source_signals(
     for block, decl_pos in blocks:
         # An attribute command names one or more targets; an inline attribute precedes a decl.
         if decl_pos is None:
-            following = COMMAND_START.search(code, block.end())
+            following = INDENTED_COMMAND_START.search(code, block.end())
             target_text = code[block.end():following.start() if following else len(code)]
             targets = IDENT.findall(target_text)
             targets = targets[:targets.index("in")] if "in" in targets else targets
@@ -293,6 +304,8 @@ def tidy_usage_report(lib: Library, prefixes: tuple[str, ...] = TIDY_INTERNAL_PR
 
 def tidy_usage_markdown(report: dict, top: int = 20) -> str:
     """Human view of the same report-only per-module data, with full detail in JSON."""
+    if top < 0:
+        raise ValueError(f"top must be non-negative, got {top}")
     out = ["### Proof-internal tidy usage (S4, report only)", "",
            "Measurement excludes: " + ", ".join(f"`{p}`" for p in report["internal_prefixes"]),
            "", "| Module | Public tidy statements | Private tidy declarations | Local tidy "
@@ -323,6 +336,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="replace default prefixes with these repo-relative directories; "
                         "repeat for multiple directories (measurement only)")
     args = parser.parse_args(argv)
+    if args.top < 0:
+        parser.error("--top must be non-negative")
     prefixes = tuple(args.internal_prefix or TIDY_INTERNAL_PREFIXES)
     if any(not p.endswith("/") or p.startswith("/") or ".." in Path(p).parts for p in prefixes):
         parser.error("internal prefixes must be repo-relative directories ending in /")

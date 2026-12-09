@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Topology.NonnegSumCompact
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -390,8 +391,7 @@ private theorem glued_conditional_disagree_le [DecidableEq ι] [∀ i, Fintype (
           2 * ∑ z, (μP z).toReal * ((μA z).toOuterMeasure {y | z i ≠ y i}).toReal ^ 2) :=
         Finset.sum_le_sum fun i _ => hsq i
     _ = _ := by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, Finset.sum_comm]
-        congr 2; exact Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
+        sum_ring
 
 /-- **Coupling gluing bridge for Talagrand's convex distance**: gluing any coupling `ωP` of `(P, Q)`
 with the swap of any coupling `ωA` of `(Q.filter A hA, Q)` bounds
@@ -418,23 +418,7 @@ theorem sum_toReal_mul_talagrandConvexDist_sq_le_of_couplings [DecidableEq ι] [
           2 * ∑ z, (∑ x, (P x).toReal * ((conditionalSnd ωP x) z).toReal) *
             ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
               {y | z i ≠ y i}).toReal ^ 2 := by
-        simp_rw [mul_add, Finset.sum_add_distrib]
-        congr 1
-        · rw [condDisagreeSqLeft, hωP.1, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun x _ => by ring
-        · rw [Finset.mul_sum]
-          have hrew : ∀ x, (P x).toReal * (2 * ∑ z, ((conditionalSnd ωP x) z).toReal *
-              ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
-                {y | z i ≠ y i}).toReal ^ 2) =
-              ∑ z, 2 * ((P x).toReal * ((conditionalSnd ωP x) z).toReal *
-                ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
-                  {y | z i ≠ y i}).toReal ^ 2) := fun x => by
-            rw [Finset.mul_sum, Finset.mul_sum]
-            refine Finset.sum_congr rfl fun z _ => by ring
-          simp_rw [hrew]
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun z _ => ?_
-          rw [← Finset.mul_sum, ← Finset.sum_mul, ← mul_assoc]
+        sum_ring [condDisagreeSqLeft, hωP.1]
     _ = 2 * condDisagreeSqLeft ωP + 2 * condDisagreeSqRight ωA := by
         congr 2
         rw [condDisagreeSqRight, condDisagreeSqLeft, hωA.symm.1]

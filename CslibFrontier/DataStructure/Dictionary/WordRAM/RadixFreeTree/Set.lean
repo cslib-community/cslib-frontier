@@ -726,8 +726,7 @@ private theorem realizesBounded_freeTreeSetAt_succ {k : ℕ} (hh : k + 1 < 6)
     have hbit : nodeIdx * p.B + slot / p.B ^ (k + 1) < 2 ^ p.frp.w :=
       (node_bit_lt_total (Nat.mul_le_mul_right _ (Nat.succ_le_succ hnd)) hco).trans hv.maxNode_fit
     simp only [powLit_clientState_zero p.frp.w, powLit_clientResult_zero p.frp.w,
-      clientState_width p.frp.w] at *
-    try unfold Fits)
+      clientState_width p.frp.w] at *)
   all_goals first
     | exact hv | exact hv₁ | exact hrep | exact hsp.2 | exact ha.1 | exact hp5 | exact hbd'
     | exact Nat.one_lt_two_pow ha.1.ne' | exact (by omega : k < 6).trans h26

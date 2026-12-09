@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -636,50 +637,12 @@ private lemma ncard_edges_le_mul {V : Type*} [Fintype V] {G : Digraph V} {d : �
     _ = d * Fintype.card V := by
       simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_comm]
 
-private lemma exists_topological_list {V : Type*} {G : Digraph V}
-    (hG : WellFounded G.Adj) (k : ℕ) (S : Finset V) (hk : S.card = k) :
-    ∃ l : List V, l.Nodup ∧ (∀ x, x ∈ l ↔ x ∈ S) ∧
-      ∀ i j (hi : i < l.length) (hj : j < l.length), G.Adj l[i] l[j] → i < j := by
-  classical
-  induction k generalizing S with
-  | zero =>
-    rw [Finset.card_eq_zero.1 hk]
-    exact ⟨[], List.nodup_nil, fun _ => by simp only [List.not_mem_nil, Finset.notMem_empty],
-      fun i _ hi => by simp only [List.length_nil] at hi; omega⟩
-  | succ k ih =>
-    have hne : (S : Set V).Nonempty := Finset.card_pos.1 (by omega)
-    obtain ⟨x, hxS, hxmin⟩ := hG.has_min (S : Set V) hne
-    have hxS' : x ∈ S := hxS
-    have hcard_er : (S.erase x).card = k := by
-      rw [Finset.card_erase_of_mem hxS', hk]
-      rfl
-    obtain ⟨l, hl_nd, hl_mem, hl_ord⟩ := ih (S.erase x) hcard_er
-    refine ⟨x :: l, List.nodup_cons.2 ⟨fun hx => ?_, hl_nd⟩, fun z => ?_, ?_⟩
-    · have := (hl_mem x).1 hx
-      exact (Finset.notMem_erase x S) this
-    · simp only [List.mem_cons, hl_mem, Finset.mem_erase, ne_eq]
-      exact ⟨fun h => h.elim (· ▸ hxS') (·.2), fun hz => by
-        by_cases hzx : z = x
-        · exact Or.inl hzx
-        · exact Or.inr ⟨hzx, hz⟩⟩
-    · intro i j hi hj hadj
-      rcases j with _ | j
-      · rcases i with _ | i
-        · exact absurd hadj (hxmin x hxS')
-        · simp only [List.length_cons, Nat.add_lt_add_iff_right] at hi
-          have hy : l[i] ∈ S.erase x := (hl_mem _).1 (List.getElem_mem hi)
-          exact absurd hadj (hxmin _ (Finset.mem_of_mem_erase hy))
-      · rcases i with _ | i
-        · omega
-        · simp only [List.length_cons, Nat.add_lt_add_iff_right] at hi hj
-          exact Nat.succ_lt_succ (hl_ord i j hi hj hadj)
-
 private lemma exists_topological_order {V : Type*} [Fintype V] {G : Digraph V}
     (hG : WellFounded G.Adj) :
     ∃ ord : V ≃ Fin (Fintype.card V), ∀ {u v}, G.Adj u v → (ord u).val < (ord v).val := by
   classical
-  obtain ⟨l, hl_nd, hl_mem, hl_ord⟩ :=
-    exists_topological_list hG (Fintype.card V) Finset.univ (Finset.card_univ)
+  obtain ⟨l, hl_nd, hl_mem, hl_pw⟩ :=
+    Relation.Acyclic.exists_topological_list hG.transGen.irrefl Finset.univ
   have hlen : l.length = Fintype.card V := by
     rw [← List.toFinset_card_of_nodup hl_nd]
     congr 1
@@ -692,12 +655,15 @@ private lemma exists_topological_order {V : Type*} [Fintype V] {G : Digraph V}
          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ((hl_mem v).2 (Finset.mem_univ v))
          exact ⟨⟨i, Nat.lt_of_lt_of_eq hi hlen⟩, rfl⟩⟩
   refine ⟨e.symm, fun {u v} huv => ?_⟩
-  have hu : l[(e.symm u).val]'(Nat.lt_of_lt_of_eq (e.symm u).isLt hlen.symm) = u :=
-    e.apply_symm_apply u
-  have hv : l[(e.symm v).val]'(Nat.lt_of_lt_of_eq (e.symm v).isLt hlen.symm) = v :=
-    e.apply_symm_apply v
-  exact hl_ord (e.symm u).val (e.symm v).val (Nat.lt_of_lt_of_eq (e.symm u).isLt hlen.symm)
-    (Nat.lt_of_lt_of_eq (e.symm v).isLt hlen.symm) (by rw [hu, hv]; exact huv)
+  by_contra hle
+  rcases Nat.eq_or_lt_of_le (Nat.not_lt.1 hle) with heq | hlt
+  · exact hG.irrefl.irrefl u ((e.symm.injective (Fin.ext heq)) ▸ huv)
+  · have hno := List.pairwise_iff_getElem.1 hl_pw (e.symm v).val (e.symm u).val
+      (Nat.lt_of_lt_of_eq (e.symm v).isLt hlen.symm)
+      (Nat.lt_of_lt_of_eq (e.symm u).isLt hlen.symm) hlt
+    change ¬ Relation.TransGen G.Adj (e (e.symm u)) (e (e.symm v)) at hno
+    rw [e.apply_symm_apply, e.apply_symm_apply] at hno
+    exact hno (.single huv)
 
 /-! ## Ancestor bound, induced-walk lifting, and prefix-split combinators -/
 

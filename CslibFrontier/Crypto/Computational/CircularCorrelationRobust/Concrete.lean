@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete distinguishing attacks on circular correlation robustness
@@ -93,22 +94,18 @@ private theorem succProbability_uniformOfFintype_pair_bool_xor_eq {α β : Type}
   classical
   let _ : Fintype β := Fintype.ofFinite β
   have hprob : ((PMF.uniformOfFintype α).bind fun a₀ =>
-      (PMF.uniformOfFintype α).map fun a₁ => (xor (e a₀).2 (e a₁).2 == target)) true =
-      (2 : ℝ≥0∞)⁻¹ := by
-    refine Probability.PMF.bind_apply_of_forall _ fun a₀ => ?_
-    rw [← Probability.PMF.uniformOfFintype_map_equiv e.symm, PMF.map_comp, PMF.map,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    refine Probability.PMF.bind_apply_of_forall _ fun x₂ => ?_
-    have hxor : ∀ b₂ : Bool,
-        (xor (e a₀).2 (e (e.symm (x₂, b₂))).2 == target) =
-          decide (xor (e a₀).2 target = b₂) := fun b₂ => by
-      rw [Equiv.apply_symm_apply]
-      cases (e a₀).2 <;> cases b₂ <;> cases target <;> rfl
-    simp_rw [Function.comp_def, hxor]
-    simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (xor (e a₀).2 target)
-  ennreal_to_nnreal [Game.succProbability, hprob, one_div]
+      (PMF.uniformOfFintype α).map fun a₁ => (xor (e a₀).2 (e a₁).2 == target)) =
+      PMF.uniformOfFintype Bool := by
+    drop_uniform with a₀
+    have hinv : Function.Involutive fun b => (xor (e a₀).2 b == target) :=
+      fun b => by cases (e a₀).2 <;> cases b <;> cases target <;> rfl
+    have hdrop : (PMF.uniformOfFintype β).bind (fun _ =>
+        (PMF.uniformOfFintype Bool).bind PMF.pure) = PMF.uniformOfFintype Bool := by
+      simp only [PMF.bind_pure, PMF.bind_const]
+    rw [← hdrop]
+    relabel_uniform (e.trans (Equiv.prodCongr (Equiv.refl β) hinv.toPerm))
+  rw [Game.succProbability, hprob, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
+  ennreal_to_nnreal [one_div]
 
 namespace Garbling.CCR
 
@@ -317,11 +314,7 @@ theorem advantage_repeatTweakAttack_eq {Key L T K : Type} [AddCommGroup L] [AddC
             rfl
         _ = (PMF.uniformOfFintype (K × Bool)).bind fun a₀ =>
               (PMF.uniformOfFintype (K × Bool)).map fun a₁ => (xor a₀.2 a₁.2 == true) := by
-            rw [← Probability.PMF.uniformOfFintype_map_equiv (finTwoArrowEquiv (K × Bool)).symm,
-              PMF.map_comp, ← Probability.PMF.uniformOfFintype_prod, PMF.map, Function.comp_def,
-              PMF.bind_bind]
-            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, finTwoArrowEquiv_symm_apply,
-              Matrix.cons_val_zero, Matrix.cons_val_one, Function.comp_def]
+            relabel_uniform (finTwoArrowEquiv (K × Bool))
     rw [heval]
     exact succProbability_uniformOfFintype_pair_bool_xor_eq (Equiv.refl (K × Bool)) true
   rw [advantage, PRF.advantage, hreal]

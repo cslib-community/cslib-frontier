@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
+import CslibFrontier.Probability.PMF.EventCalculus
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -469,9 +470,7 @@ private theorem perm_digest_collision_prob
     rw [answer_of_cachedAnswer_eq_none hmiss (hne1 y₀), PMF.bind_map, Function.comp_def]
     change ((PMF.uniformOfFinset (freshAnswers [(x₀, y₀)] (.forward x₁)) (hne1 y₀)).map
       fun y₁ => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) true = _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-      show (fun y₁ : State => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) ⁻¹' {true} =
-        {y₁ | decide ((stateEquiv y₀).1 = (stateEquiv y₁).1) = true} from rfl,
+    rw [Probability.PMF.map_apply_eq_toOuterMeasure,
       Probability.PMF.toOuterMeasure_uniformOfFinset]
     rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
     have hfilt :
@@ -749,13 +748,8 @@ private theorem uniformPerm_map_symm_apply_eq_uniform {State : Type}
       PMF.uniformOfFintype State := by
   let symmEquiv : Equiv.Perm State ≃ Equiv.Perm State :=
     ⟨Equiv.symm, Equiv.symm, Equiv.symm_symm, Equiv.symm_symm⟩
-  calc (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π.symm y₀)
-      = ((PMF.uniformOfFintype (Equiv.Perm State)).map symmEquiv).map (fun π => π y₀) := by
-          rw [PMF.map_comp]
-          rfl
-    _ = (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π y₀) := by
-          rw [PMF.uniformOfFintype_map_equiv symmEquiv]
-    _ = PMF.uniformOfFintype State := uniformPerm_map_apply_eq_uniform y₀
+  rw [← uniformPerm_map_apply_eq_uniform y₀]
+  relabel_uniform symmEquiv
 
 /-- For arbitrary `Valid : Finset State` and fixed target `cStar`, `targetPreimageInverseAttack`
 wins `permComTargetPreimageGame` with exact probability `Valid.card / |State|` in `(0, 1)`
@@ -779,9 +773,9 @@ theorem succProbability_targetPreimageInverseAttack
       simp [Probability.PMF.monad_bind_eq_bind, evalPerm_inverse, Equiv.apply_symm_apply,
         PMF.map, Function.comp_def]
     rw [h0, uniformPerm_map_symm_apply_eq_uniform]
-  rw [heq, Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply, show (fun x : State => decide (x ∈ Valid)) ⁻¹' {true} = ↑Valid
-      from by ext x; simp, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  rw [heq, Game.succProbability, Probability.PMF.map_decide_apply_true,
+    show {x : State | x ∈ Valid} = ↑Valid from rfl,
+    Probability.PMF.toOuterMeasure_uniformOfFintype]
   simp [ENNReal.toNNReal_inv, div_eq_mul_inv]
 
 /-- For fixed target `cStar` and `x₀ ∈ Valid`, the zero-query guess `pure x₀` succeeds in
@@ -805,17 +799,8 @@ theorem succProbability_targetPreimage_pure
       unfold permComTargetPreimageGame
       simp [Probability.PMF.monad_bind_eq_bind, hx₀, PMF.map, Function.comp_def]
     rw [h0, uniformPerm_map_apply_eq_uniform]
-    calc (PMF.uniformOfFintype State).map (fun y => decide ((stateEquiv y).1 = cStar))
-        = ((PMF.uniformOfFintype State).map stateEquiv).map
-            (fun dt : Digest × Tail => decide (dt.1 = cStar)) := by
-            rw [PMF.map_comp]
-            rfl
-      _ = ((PMF.uniformOfFintype (Digest × Tail)).map Prod.fst).map
-            (fun d : Digest => decide (d = cStar)) := by
-            rw [PMF.uniformOfFintype_map_equiv stateEquiv, PMF.map_comp]
-            rfl
-      _ = (PMF.uniformOfFintype Digest).map (fun d : Digest => decide (d = cStar)) := by
-            rw [PMF.uniformOfFintype_prod_map_fst]
+    rw [← PMF.uniformOfFintype_prod_map_fst (α := Digest) (β := Tail), PMF.map_comp]
+    relabel_uniform stateEquiv
   rw [heq, Game.succProbability, PMF.map_apply, tsum_fintype]
   simp only [eq_comm (a := true), decide_eq_true_eq, Finset.sum_ite_eq', Finset.mem_univ,
     ↓reduceIte, PMF.uniformOfFintype_apply]

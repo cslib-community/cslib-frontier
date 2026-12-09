@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -114,11 +116,9 @@ theorem coe_succProbability_randomPrimeCompositeGame (n : ℕ) :
     (Game.succProbability (randomPrimeCompositeGame n) : ℝ≥0∞) =
       (ProbComp.eval (randomPrime n)).toOuterMeasure
         {found | ∃ p, found = some p ∧ ¬ p.Prime} := by
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ← PMF.toOuterMeasure_apply_singleton, randomPrimeCompositeGame, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext found
-  rcases found with _ | q <;> simp
+  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), randomPrimeCompositeGame,
+    Probability.PMF.map_apply_eq_toOuterMeasure]
+  congr 1; ext (_ | q) <;> simp
 
 /-- `randomPrime n` emits a composite number with probability at most `3 * n ^ 2 / 2 ^ n`. -/
 theorem succProbability_randomPrimeCompositeGame_le (n : ℕ) :
@@ -131,12 +131,8 @@ failure probability `ProbComp.eval (randomPrime n) none`. -/
 theorem coe_succProbability_randomPrimeFailGame (n : ℕ) :
     (Game.succProbability (randomPrimeFailGame n) : ℝ≥0∞) =
       ProbComp.eval (randomPrime n) none := by
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ← PMF.toOuterMeasure_apply_singleton, randomPrimeFailGame, PMF.toOuterMeasure_map_apply,
-    ← PMF.toOuterMeasure_apply_singleton]
-  congr 1
-  ext found
-  cases found <;> simp
+  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), randomPrimeFailGame]
+  exact Probability.PMF.map_apply_eq_of_unique _ rfl fun f _ h => by cases f <;> simp_all
 
 /-- `randomPrime n` returns `none` with probability at most `nonPrimeRate n ^ (3 * n ^ 2)`. -/
 theorem succProbability_randomPrimeFailGame_le (n : ℕ) :
@@ -160,14 +156,14 @@ theorem coe_succProbability_genModulusInvalidGame (n : ℕ) :
       (ProbComp.eval (genModulus n)).toOuterMeasure
         {out | ¬ ∃ p q, out = some (p * q, p, q) ∧ p.Prime ∧ q.Prime ∧
           2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n} := by
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ← PMF.toOuterMeasure_apply_singleton, genModulusInvalidGame, PMF.toOuterMeasure_map_apply]
+  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), genModulusInvalidGame,
+    Probability.PMF.map_apply_eq_toOuterMeasure]
   congr 1
   ext out
   rcases out with _ | ⟨N, p', q'⟩
   · simp [isValidGenModulusOut]
-  · simp only [Set.mem_preimage, Set.mem_singleton_iff, isValidGenModulusOut, Bool.not_eq_true',
-      decide_eq_false_iff_not, Set.mem_ofPred_eq, Option.some.injEq, Prod.mk.injEq]
+  · simp only [Set.mem_ofPred_eq, isValidGenModulusOut, Bool.not_eq_true',
+      decide_eq_false_iff_not, Option.some.injEq, Prod.mk.injEq]
     constructor
     · rintro hnot ⟨p'', q'', ⟨rfl, rfl, rfl⟩, hrest⟩
       exact hnot ⟨rfl, hrest⟩
@@ -215,25 +211,20 @@ private theorem map_swap_eval_randomPrime {n p q : ℕ} (hp : p.Prime) (hq : q.P
     | none => rfl
     | some r => simp [Equiv.swap_apply_self]
   ext x
-  rw [PMF.map_apply, tsum_eq_single (x.map (Equiv.swap p q))]
-  · rw [hinv x]
-    simp only [↓reduceIte]
-    rcases x with _ | r
-    · rfl
-    · rw [Option.map_some]
-      by_cases hrp : r = p
-      · subst hrp
-        rw [Equiv.swap_apply_left]
-        exact (eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high).symm
-      · by_cases hrq : r = q
-        · subst hrq
-          rw [Equiv.swap_apply_right]
-          exact eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high
-        · rw [Equiv.swap_apply_of_ne_of_ne hrp hrq]
-  · intro y hy
-    rcases eq_or_ne (y.map (Equiv.swap p q)) x with rfl | hne
-    · exact (hy (hinv y).symm).elim
-    · simp [Ne.symm hne]
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := x.map (Equiv.swap p q)) (hinv x)
+    fun y _ h => h ▸ (hinv y).symm]
+  rcases x with _ | r
+  · rfl
+  · rw [Option.map_some]
+    by_cases hrp : r = p
+    · subst hrp
+      rw [Equiv.swap_apply_left]
+      exact (eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high).symm
+    · by_cases hrq : r = q
+      · subst hrq
+        rw [Equiv.swap_apply_right]
+        exact eval_randomPrime_some_eq hp hq hp_low hp_high hq_low hq_high
+      · rw [Equiv.swap_apply_of_ne_of_ne hrp hrq]
 
 /-- **Exact `0`-error prime-output symmetry**: for any `n`-bit primes `p` and `q`, swapping
 `some p` and `some q` yields `0` distinguishing advantage over arbitrary `{Within}`. -/
@@ -291,9 +282,6 @@ private theorem eval_primeAttempt_one : ProbComp.eval (primeAttempt 1) = PMF.pur
 showing the `1 < n` hypothesis of `eval_randomPrime_none_le_inv_two_pow` is sharp. -/
 theorem eval_randomPrime_one : ProbComp.eval (randomPrime 1) = PMF.pure none := by
   have hnone : ProbComp.eval (randomPrime 1) none = 1 := by
-    have hpre : (fun found : Option (ℕ × Bool) => found.map Prod.fst) ⁻¹' {none} = {none} := by
-      ext found
-      cases found <;> simp
     have hretry :
         ProbComp.eval (OracleComp.retry (fun attempt : ℕ × Bool => attempt.2 = true)
             (primeAttempt 1) (3 * 1 ^ 2)) none = 1 := by
@@ -305,8 +293,9 @@ theorem eval_randomPrime_one : ProbComp.eval (randomPrime 1) = PMF.pure none := 
           (primeAttempt 1) (3 * 1 ^ 2))).map fun found => found.map Prod.fst := by
       simp only [randomPrime, ProbComp.eval_bind, ProbComp.eval_pure]
       rfl
-    rw [← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply, hpre,
-      PMF.toOuterMeasure_apply_singleton, hretry]
+    rw [hmap]
+    rw [Probability.PMF.map_apply_eq_of_unique (f := fun found => found.map Prod.fst)
+      (a₀ := none) (b := none) _ rfl fun _ _ h => Option.map_eq_none_iff.mp h, hretry]
   have hsupp : (ProbComp.eval (randomPrime 1)).support = {none} :=
     (PMF.apply_eq_one_iff _ _).mp hnone
   ext x
@@ -339,12 +328,11 @@ theorem succProbability_genModulusInvalidGame_one :
 /-- At bitwidth `n = 2`, every candidate in `(primeCandidate 2).support` is prime (`2` or `3`),
 so `nonPrimeRate 2 = 0`. -/
 theorem nonPrimeRate_two : nonPrimeRate 2 = 0 := by
-  have hzero : (ProbComp.eval (primeCandidate 2)).toOuterMeasure {p | ¬ p.Prime} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    intro p hp_supp hp_not
-    have hbits := mem_support_primeCandidate (by norm_num) hp_supp
-    have hp23 : p = 2 ∨ p = 3 := by omega
-    rcases hp23 with rfl | rfl <;> exact hp_not (by decide)
+  have hzero : (ProbComp.eval (primeCandidate 2)).toOuterMeasure {p | ¬ p.Prime} = 0 :=
+    Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun p hp_supp hp_not => by
+      have hbits := mem_support_primeCandidate (by norm_num) hp_supp
+      have hp23 : p = 2 ∨ p = 3 := by omega
+      rcases hp23 with rfl | rfl <;> exact hp_not (by decide)
   rw [nonPrimeRate, hzero, ENNReal.toNNReal_zero]
 
 /-- At bitwidth `n = 2`, `randomPrime 2` fails with exact probability `0` and never emits a
@@ -359,15 +347,12 @@ theorem eval_randomPrime_two_exact :
       rw [← coe_nonPrimeRate, nonPrimeRate_two, ENNReal.coe_zero]
     rw [hrate, zero_pow (by norm_num)] at hle
     exact le_antisymm hle zero_le
-  have hcomp :
-      (ProbComp.eval (randomPrime 2)).toOuterMeasure
-        {found | ∃ p, found = some p ∧ ¬ p.Prime} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro found hp_supp ⟨p, rfl, hp_not⟩
-    have hbits := mem_support_randomPrime hp_supp
-    have hp23 : p = 2 ∨ p = 3 := by omega
-    rcases hp23 with rfl | rfl <;> exact hp_not (by decide)
-  exact ⟨hnone, hcomp⟩
+  refine ⟨hnone, Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+    fun found hp_supp ⟨p, hp, hp_not⟩ => by
+      subst hp
+      have hbits := mem_support_randomPrime hp_supp
+      have hp23 : p = 2 ∨ p = 3 := by omega
+      rcases hp23 with rfl | rfl <;> exact hp_not (by decide)⟩
 
 private theorem support_randomPrime_two {found : Option ℕ}
     (hsupp : found ∈ (ProbComp.eval (randomPrime 2)).support) :

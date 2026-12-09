@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryFieldHorner
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Wozencraft
+import CslibFrontier.Tactic.Space
 
 /-!
 # An indexed Justesen bit from a retained field context
@@ -53,44 +54,40 @@ theorem fieldContext_indexedBit_eq {w n : ℕ} (label : Fin w) (index : Fin (cod
 /-- Framed (retained field context, binary label), followed by the binary bit index. -/
 abbrev encIndexedBitInput := encProd (encProd encFieldContext encNat) encNat
 
+attribute [local fun_prop] Turing.Wozencraft.encBitInput_mk_budget in
 /-- The indexed bit uses workspace linear in the encoded context, label and index. -/
 theorem fieldContext_indexedBit_inSpace :
     ComputableInSpace (fun ((ctx, label), index) => ctx.indexedBit label index)
       encIndexedBitInput encBool (fun p => (encIndexedBitInput p).length) := by
-  let encPrepared := encProd (encProd encFieldContext encNat) encCoordinateWord
-  have hmodulus : ComputableInSpace (fun word : List Bool => word) encBits encCoefficients
-      (fun word => (encBits word).length) :=
-    of_inO ComputableInDegree.bitsToList.inO_one
   let encOperands := encProd encCoefficients (encProd encCoefficients encCoefficients)
   have hmul :
       ComputableInSpace
         (fun p : List Bool × List Bool × List Bool => BinaryField.fieldMulMod p.1 p.2.1 p.2.2)
-        encOperands encCoefficients (fun p => (encOperands p).length) := by
-    have hm := fst encCoefficients (encProd encCoefficients encCoefficients)
-    have hab := snd encCoefficients (encProd encCoefficients encCoefficients)
-    exact budget_comp_linear fieldMulMod_inSpace (encMulInput_mk_budget hm
-      (budget_comp_linear (fst encCoefficients encCoefficients) hab)
-      (budget_comp_linear (snd encCoefficients encCoefficients) hab))
-  have hselect :
-      ComputableInSpace (fun ((ctx, label), coord) => selectBit ctx label coord)
-        encPrepared encBool (fun p => (encPrepared p).length) := by
-    have hctxLabel := fst (encProd encFieldContext encNat) encCoordinateWord
-    have hctx := budget_comp_linear (fst encFieldContext encNat) hctxLabel
-    have hlabel := budget_comp_linear (snd encFieldContext encNat) hctxLabel
-    have hcoord := snd (encProd encFieldContext encNat) encCoordinateWord
-    have hm := budget_comp_linear hmodulus (encFieldContext_modulus_budget hctx)
-    have hx := encCoordinateWord_point_budget hcoord
-    have hy := budget_comp_linear HornerInput.evaluate_inSpace
-      (encHornerInput_mk_budget hm hx hlabel (encFieldContext_count_budget hctx))
-    have hreq := Turing.Wozencraft.encBitInput_mk_budget encCoefficients hm hx hy
-      (encCoordinateWord_half_budget hcoord) (encCoordinateWord_bit_budget hcoord)
-    exact (budget_comp_linear (Turing.Wozencraft.bitWith_inSpace hmul) hreq).of_enc_eq
-      fun ⟨⟨_, _⟩, _⟩ => rfl
-  have hctxLabel := fst (encProd encFieldContext encNat) encNat
-  have hctx := budget_comp_linear (fst encFieldContext encNat) hctxLabel
-  have hindex := snd (encProd encFieldContext encNat) encNat
-  have hcoord := budget_comp_linear fieldContext_decodeWord_inSpace (budget_prod hctx hindex)
-  exact (budget_comp_linear hselect (budget_prod hctxLabel hcoord)).of_enc_eq
-    fun ⟨⟨_, _⟩, _⟩ => rfl
+        encOperands encCoefficients (fun p => (encOperands p).length) :=
+    budget_comp_linear fieldMulMod_inSpace (by space : ComputableInSpace
+      (fun p : List Bool × List Bool × List Bool => (⟨p.1, p.2.1, p.2.2⟩ : MulInput))
+      encOperands encMulInput (fun p => (encOperands p).length))
+  have hcoord : ComputableInSpace (fun ((ctx, _), index) => ctx.decodeWord index)
+      encIndexedBitInput encCoordinateWord (fun p => (encIndexedBitInput p).length) :=
+    budget_comp_linear (f := fun (((ctx, _), index) : (FieldContext × ℕ) × ℕ) => (ctx, index))
+      fieldContext_decodeWord_inSpace (by space)
+  have hmod : ComputableInSpace (fun ((ctx, _), _) => ctx.modulus)
+      encIndexedBitInput encCoefficients (fun p => (encIndexedBitInput p).length) :=
+    budget_comp_linear (f := fun (((ctx, _), _) : (FieldContext × ℕ) × ℕ) => ctx.modulus)
+      (of_inO ComputableInDegree.bitsToList.inO_one) (by space)
+  have hy := budget_comp_linear HornerInput.evaluate_inSpace (by space : ComputableInSpace
+    (fun ((ctx, label), index) =>
+      (⟨ctx.modulus, (ctx.decodeWord index).point, label, ctx.count⟩ : HornerInput))
+    encIndexedBitInput encHornerInput (fun p => (encIndexedBitInput p).length))
+  exact (budget_comp_linear (Turing.Wozencraft.bitWith_inSpace hmul)
+    (by space : ComputableInSpace
+      (fun ((ctx, label), index) =>
+        (⟨ctx.modulus, (ctx.decodeWord index).point,
+          (⟨ctx.modulus, (ctx.decodeWord index).point, label, ctx.count⟩ :
+            HornerInput).evaluate,
+          (ctx.decodeWord index).half, (ctx.decodeWord index).bit⟩ :
+          Turing.Wozencraft.BitInput (List Bool)))
+      encIndexedBitInput (Turing.Wozencraft.encBitInput encCoefficients)
+      (fun p => (encIndexedBitInput p).length))).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 end Cslib.Code.JustesenFamily

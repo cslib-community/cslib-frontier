@@ -10,20 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 -- Uses private `Basic.lean` helpers (`toBoundedTyped`, `computableInPolyTime_wordCheck_comp`).
 import all CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -37,7 +26,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -285,8 +274,6 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       (saltedPSDistinguisherWord sys saltLen psBound keyC keyD c d k Control machine) := by
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have htLen := sys.targetLen_poly
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget; fun_prop
   let stateEnc : List (List Bool × List Bool) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits encBits)) (encList encBits)
   let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
@@ -296,7 +283,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (handler := fun a req st => wordSaltedPSHandler sys.targetLen saltLen psBound a.1 req st)
     (prepare := fun a => (a.1.1, a.1.2, a.2)) (initial := fun _ => ([], []))
     (growth := fun a w => 20 * w.length + 12 * sys.targetLen a.1.1 + 8 * saltLen a.1.1 + 32)
-    (by fun_prop) (by ppt [wordSaltedPSHandler]) (by fun_prop)
+    (by fun_prop) (by realize_ppt [wordSaltedPSHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     (fun ⟨⟨n, pk⟩, coins⟩ req ⟨cache, signed⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
@@ -310,7 +297,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       · exact Nat.le_add_right _ _
       · enc_len [stateEnc]
       · enc_len [stateEnc, List.length_take])
-  ppt [saltedPSDistinguisherWord]
+  realize_ppt [saltedPSDistinguisherWord]
 
 @[program_certificate]
 theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
@@ -323,8 +310,6 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
   have htLen := sys.targetLen_poly
-  have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-    unfold savedCoinBudget; fun_prop
   let stateEnc : List (List Bool × List Bool) × ℕ ↪ List Bool :=
     encProd (encList (encProd encBits encBits)) encUnary
   let callerEnc : ((ℕ × List Bool) × List Bool × ℕ) × List Bool ↪ List Bool :=
@@ -335,7 +320,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
     (prepare := fun a => (a.1.1.1, a.1.1.2, a.2)) (initial := fun _ => ([], 0))
     (growth := fun a w =>
       16 * w.length + 12 * sys.targetLen a.1.1.1 + 8 * saltLen a.1.1.1 + 4 * a.1.2.1.length + 32)
-    (by fun_prop) (by ppt [wordSaltedInvHandler]) (by fun_prop)
+    (by fun_prop) (by realize_ppt [wordSaltedInvHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
     (fun ⟨⟨⟨n, pk⟩, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
@@ -346,6 +331,6 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
       · enc_len [stateEnc]
       · enc_len [stateEnc]
       · have := sys.eval_length n pk ‹_›; enc_len [stateEnc])
-  ppt [saltedInverterWord]
+  realize_ppt [saltedInverterWord]
 
 end Cslib.Crypto.UOV.HashAndSign

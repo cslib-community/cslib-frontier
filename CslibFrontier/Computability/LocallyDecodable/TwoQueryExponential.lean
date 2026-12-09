@@ -13,6 +13,8 @@ public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -256,15 +258,9 @@ private theorem trace_edgeProj_mul_codewordDensity [Fintype P] [DecidableEq P] [
     let β (i : P) : ℝ := (Real.sqrt (Fintype.card P))⁻¹ * signVal (y i)
     have htr : (edgeProj u v c * codewordDensity y).trace =
         (∑ i : P, ((α i * β i : ℝ) : ℂ)) ^ 2 := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
-        pureState_apply, codewordState, α, β]
-      rw [sq, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [Complex.star_def, Complex.conj_ofReal]
-      push_cast
-      ring
+      sum_ring [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, edgeProj, codewordDensity,
+        pureState_apply, codewordState, α, β, Complex.star_def, map_mul, map_add,
+        Complex.conj_ofReal, Complex.ofReal_mul, Complex.ofReal_add]
     rw [htr, ← Complex.ofReal_sum, ← Complex.ofReal_pow]
     congr 1
     have hterm (i : P) : α i * β i =
@@ -683,9 +679,7 @@ private theorem qracProb_matchingPOVM_optSigns [Fintype ι] [DecidableEq ι]
   congr 2
   have hrearr (x : ι → Bool) :
       signVal (x i) * ∑ e ∈ E, σ e * ∏ u ∈ e, signVal (C x u) =
-        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun e _ => by ring
+        ∑ e ∈ E, σ e * (signVal (x i) * ∏ u ∈ e, signVal (C x u)) := by sum_ring
   simp_rw [hrearr]
   rw [Finset.expect_sum_comm]
   refine Finset.sum_congr rfl fun e _ => ?_
@@ -1060,28 +1054,9 @@ private theorem card_hadamardMatchingEdges_mul_two (i : ι) :
       simp only [Pi.add_apply, Pi.single_eq_same, hu₁f, hu₂f] at hi
       exact Bool.noConfusion hi
   rw [hadamardMatchingEdges, Finset.card_image_of_injOn hinj]
-  have hsplit : Fintype.card (ι → Bool) =
-      (Finset.univ.filter fun u : ι → Bool => u i = false).card +
-      (Finset.univ.filter fun u : ι → Bool => u i = true).card := by
-    rw [← Finset.card_union_of_disjoint, ← Finset.card_univ]
-    · congr 1; ext u; cases hu : u i <;> simp [hu]
-    · rw [Finset.disjoint_left]; intro u h1 h2
-      simp only [Finset.mem_filter] at h1 h2
-      rw [h1.2] at h2; exact Bool.noConfusion h2.2
-  have hbij : (Finset.univ.filter fun u : ι → Bool => u i = false).card =
-      (Finset.univ.filter fun u : ι → Bool => u i = true).card := by
-    refine Finset.card_bij (fun u _ => u + (Pi.single i true : ι → Bool)) ?_ ?_ ?_
-    · intro u hu
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-      simp only [Pi.add_apply, Pi.single_eq_same, hu]; decide
-    · intro _ _ _ _ h
-      exact add_right_cancel h
-    · intro v hv
-      refine ⟨v + (Pi.single i true : ι → Bool), ?_,
-        by rw [add_assoc, BitString.add_self, add_zero]⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
-      simp only [Pi.add_apply, Pi.single_eq_same, hv]; decide
-  omega
+  simpa only [Pi.evalAddMonoidHom_apply, Fintype.card_bool] using
+    AddMonoidHom.card_filter_eq_mul_card_of_surjective (Pi.evalAddMonoidHom (fun _ : ι => Bool) i)
+      (fun b => ⟨Pi.single i b, Pi.single_eq_same i b⟩) false
 
 private theorem densityProb_hadamardPOVM_eq_one (i : ι) (x : ι → Bool) :
     (hadamardPOVM i).densityProb (codewordDensity (hadamardCode x)) (x i) = 1 := by

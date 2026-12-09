@@ -2,6 +2,7 @@
 """Unit tests for scripts/review_pr.py (4-angle Phase A clean-room PR review pilot)."""
 from __future__ import annotations
 
+import contextlib
 import datetime
 import io
 import json
@@ -1167,6 +1168,94 @@ class TestEndToEndCLI(unittest.TestCase):
                 with self.subTest(bad_base=bad_base, bad_head=bad_head), \
                      self.assertRaises(RuntimeError):
                     rp.resolve_local_shas(repo, bad_base, bad_head)
+
+    def test_gh_paginated_list_linear_and_whitespace_tolerant(self) -> None:
+        payload = '[{"id": 1}]\n  \t{"id": 2}\r\n[{"id": 3}, "ignored", {"id": 4}]  '
+        cp = subprocess.CompletedProcess(["gh"], 0, stdout=payload, stderr="")
+        self.assertEqual(
+            rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp),
+            [{"id": 1}, {"id": 2}, {"id": 3}, {"id": 4}],
+        )
+        # Linear scaling check over 8192 concatenated JSON pages (old slicing was O(n^2)).
+        big_payload = "".join(f'[{{"id":{i}}}]\n' for i in range(8192))
+        big_cp = subprocess.CompletedProcess(["gh"], 0, stdout=big_payload, stderr="")
+        out = rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: big_cp)
+        self.assertEqual(len(out), 8192)
+        self.assertEqual(out[-1]["id"], 8191)
+
+        # Empty, whitespace-only, and None stdout return []; malformed/truncated JSON raises RuntimeError
+        # so fetch_ci_status degrades cleanly to state="unknown".
+        for empty_out in (None, "", "  \n\t\r "):
+            with self.subTest(empty_out=empty_out):
+                cp_empty = subprocess.CompletedProcess(["gh"], 0, stdout=empty_out, stderr="")
+                self.assertEqual(rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_empty), [])
+        for bad_out in ('[{"check_runs": [', '[{"a": 1}] garbage', "not-json"):
+            with self.subTest(bad_out=bad_out):
+                cp_bad = subprocess.CompletedProcess(["gh"], 0, stdout=bad_out, stderr="")
+                with self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    rp._gh_paginated_list("repos/o/r/x", runner=lambda *a, **kw: cp_bad)
+                ci = rp.fetch_ci_status("o/r", "a" * 40, runner=lambda *a, **kw: cp_bad)
+                self.assertEqual(ci["state"], "unknown")
+                self.assertIn("invalid JSON", ci.get("error", ""))
+
+    def test_pr_and_repo_validation_rejects_nonpositive_and_unsafe_inputs(self) -> None:
+        for bad_repo in (
+            "", "../evil", "owner/../other", "owner/..", "owner/.", "-flag/repo",
+            "owner/-flag", "--help", "owner/name/extra", "owner/name?q=1", "owner/name\n",
+        ):
+            with self.subTest(bad_repo=bad_repo):
+                with self.assertRaises(ValueError):
+                    rp._validate_repo(bad_repo)
+                with self.assertRaises(ValueError):
+                    rp.fetch_pr_metadata(bad_repo, 1)
+                with self.assertRaises(ValueError):
+                    rp.fetch_ci_status(bad_repo, "a" * 40)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                    rp.main(["1", "--repo", bad_repo])
+                self.assertEqual(ctx.exception.code, 2)
+
+        for bad_pr_argv in (["0"], ["--pr", "0"], ["--pr", "-5"], ["1", "--pr", "2"]):
+            with self.subTest(argv=bad_pr_argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                    rp.main(bad_pr_argv)
+                self.assertEqual(ctx.exception.code, 2)
+
+        with self.assertRaises(ValueError):
+            rp.fetch_pr_metadata("cslib-community/cslib-frontier", 0)
+        with self.assertRaises(ValueError):
+            rp.fetch_pr_metadata("cslib-community/cslib-frontier", -7)
+
+    def test_prepare_pr_checkout_rebuilds_dirty_cached_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trusted = root / "trusted"
+            trusted.mkdir()
+            _git(trusted, "init", "-q", "-b", "main")
+            (trusted / "a.txt").write_text("v1\n", encoding="utf-8")
+            _git(trusted, "add", "a.txt")
+            _git(trusted, "commit", "-q", "-m", "base")
+            base_sha = _git(trusted, "rev-parse", "HEAD")
+            (trusted / "a.txt").write_text("v2\n", encoding="utf-8")
+            _git(trusted, "add", "a.txt")
+            _git(trusted, "commit", "-q", "-m", "head")
+            head_sha = _git(trusted, "rev-parse", "HEAD")
+
+            cache_dir = root / "checkouts"
+            co1 = rp.prepare_pr_checkout(trusted, 42, head_sha, base_sha, checkout_base=cache_dir)
+            rp.verify_checkout_head(co1, head_sha)
+
+            # Dirty the cached checkout with both an untracked file and a tracked edit.
+            (co1 / "untracked.tmp").write_text("dirty\n", encoding="utf-8")
+            (co1 / "a.txt").write_text("tampered\n", encoding="utf-8")
+
+            # prepare_pr_checkout must discard the dirty cache and return a clean checkout.
+            co2 = rp.prepare_pr_checkout(trusted, 42, head_sha, base_sha, checkout_base=cache_dir)
+            self.assertEqual(co2, co1)
+            rp.verify_checkout_head(co2, head_sha)
+            self.assertFalse((co2 / "untracked.tmp").exists())
+            self.assertEqual((co2 / "a.txt").read_text(encoding="utf-8"), "v2\n")
 
 
 if __name__ == "__main__":

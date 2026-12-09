@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sim
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
@@ -1371,40 +1371,23 @@ theorem eval_exec_oprfIdeal_eq_idealFn (F : DecodablePrimeOrderGroupFamily)
     secParam := κ, param := d
     serverCorrupt := decide ((0 : Fin 2) ∈ C), clientCorrupt := decide ((1 : Fin 2) ∈ C)
   })
-  have hker := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_simulation_of_invariant
-      (oprfIdealHandler F gen outBits κ C) (idealFnKeyHandler F outBits κ C d)
-      (idealKernel F d) (IdealInv F κ C d)
-      (fun q s hs _ _ hy => ideal_keep F gen outBits κ C d q s hs _ hy)
-      (fun q s hs => (ideal_step F gen outBits κ C d q s hs).symm)
-      (absorbAdversary C A Z κ z) s₀ ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩).symm
-  have hconst : ∀ y : Bool × (OPRFSimState F × OPRFState F.Desc),
-      ((idealKernel F d y.2).map fun s₁ => (y.1, s₁)).map Prod.fst = PMF.pure y.1 := fun y => by
-    rw [PMF.map_comp]
-    change (idealKernel F d y.2).bind (fun _ => PMF.pure y.1) = PMF.pure y.1
-    exact PMF.bind_const _ _
-  simp only [PMF.map_bind, hconst] at hker
-  have hker' :
-      ((idealKernel F d s₀).bind fun ks =>
-        (ProbOracleComp.runWith (idealFnKeyHandler F outBits κ C d)
-          (absorbAdversary C A Z κ z) ks).map Prod.fst) =
-      (ProbOracleComp.runWith (oprfIdealHandler F gen outBits κ C)
-        (absorbAdversary C A Z κ z) s₀).map Prod.fst :=
-    hker.trans (PMF.bind_pure_comp Prod.fst _)
+  have hker := ProbOracleComp.runWith_map_fst_simulation_of_invariant
+    (oprfIdealHandler F gen outBits κ C) (idealFnKeyHandler F outBits κ C d)
+    (idealKernel F d) (IdealInv F κ C d)
+    (fun q s hs _ _ hy => ideal_keep F gen outBits κ C d q s hs _ hy)
+    (fun q s hs => (ideal_step F gen outBits κ C d q s hs).symm)
+    (absorbAdversary C A Z κ z) s₀ ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, fun _ h => by cases h⟩
   change _ = (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
     (ProbOracleComp.runWith (idealFnHandler F outBits κ C d k)
       (absorbAdversary C A Z κ z) {}).map Prod.fst
-  rw [← hker']
+  rw [hker]
   dsimp only [s₀, idealKernel]
   rw [PMF.bind_map]
   simp only [toIdealFnNone, RandomOracle.ofList_nil]
   congr 1
   funext k
-  have hmap := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_map_state (idealFnHandler F outBits κ C d k)
-      (idealFnKeyHandler F outBits κ C d) (fun s => (k, s)) (fun _ _ => rfl)
-      (absorbAdversary C A Z κ z) {})
-  rw [PMF.map_comp] at hmap
-  exact hmap.symm
+  exact (ProbOracleComp.runWith_map_fst_of_represent (idealFnHandler F outBits κ C d k)
+    (idealFnKeyHandler F outBits κ C d) (fun s => (k, s)) (fun _ _ => rfl)
+    (absorbAdversary C A Z κ z) {}).symm
 
 end Cslib.Crypto.Protocols.UC.OPRF

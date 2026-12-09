@@ -14,7 +14,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # UC Public-Key Encryption: Scheme Interface, Protocol, and Simulator
@@ -273,25 +274,17 @@ theorem pkeSim_isBounded {E : WordPKEScheme} {κ tK tE : ℕ}
     OracleComp.IsCostBounded.query (Sum.inr x)
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | (_ | _) <;> dsimp only [pkeSim, StateT.run]
-  · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-    exact (hq _).bind fun r => by rcases r with o? | _ <;> exact OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;>
-      try exact OracleComp.IsCostBounded.pure _ _
-    · refine OracleComp.IsCostBounded.mono (n := tK + (1 + 0)) ?_ (by omega)
-      exact (Machine.isQueryBounded_sample hK).bind fun _ =>
-        (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · refine OracleComp.IsCostBounded.mono (n := 1 + 0) ?_ (by omega)
-      exact (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · refine OracleComp.IsCostBounded.mono (n := 1 + (max tK tE + 1)) ?_ (by omega)
-    refine (hq _).bind fun r => ?_
-    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact OracleComp.IsCostBounded.pure _ _
-    refine OracleComp.IsCostBounded.mono (n := tE + (1 + 0)) ?_ (by omega)
-    exact (Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ =>
-      (hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  · exact ((hq _).bind_zero_right fun r => by
+      rcases r with o? | _ <;> exact .pure _ 0).mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> try exact .pure _ _
+    · exact ((Machine.isQueryBounded_sample hK).bind fun _ => (hq _).bind_pure).mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+    · exact (hq _).bind_pure.mono (by omega)
+  · refine ((hq _).bind (m := max tK tE + 1) fun r => ?_).mono (by omega)
+    rcases r with _ | (_ | (_ | ⟨pk', m'⟩) | _) <;> try exact .pure _ _
+    exact ((Machine.isQueryBounded_sample (hEnc pk' m')).bind fun _ => (hq _).bind_pure).mono
+      (by omega)
 
 /-- Polynomial total call budget for `pkeSim E` given polynomial coin-draw budgets for `E.keyGen`
 and `E.encrypt`. -/
@@ -693,19 +686,15 @@ theorem eval_exec_pkeProtocol_of_mem {Q R : Type} (E : WordPKEScheme)
     have hrel0 : relateDeferred E κ ⟨none, none, none, none, none⟩ =
         PMF.pure ⟨none, none, none, none, none⟩ := by
       simp [relateDeferred, pending0Dist, pending1Dist]
-    have hsim := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_simulation oDef oReal
-      (relateDeferred E κ) (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩)
-    rw [hrel0, PMF.pure_bind] at hsim
-    simpa only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const] using
-      hsim
+    simpa only [hrel0, PMF.pure_bind] using
+      ProbOracleComp.runWith_map_fst_simulation oDef oReal (relateDeferred E κ)
+        (deferred_to_real_step E κ C) Z' ⟨none, none, none, none, none⟩
   have hhop2 : (ProbOracleComp.runWith oDef Z' ⟨none, none, none, none, none⟩).map Prod.fst =
       (ProbOracleComp.runWith oIdeal Z'
-        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst := by
-    have hmap := congrArg (PMF.map Prod.fst) (ProbOracleComp.runWith_map_state_of_invariant
-      oDef oIdeal (deferredToIdeal E κ) deferredInv (deferredInv_preserve E κ C)
-      (fun q s hs => deferred_to_ideal_step E κ q s hs) Z' ⟨none, none, none, none, none⟩
-      ⟨fun h => (by cases h), fun _ h => (by cases h)⟩)
-    simpa only [PMF.map_comp, Function.comp_def] using hmap
+        (deferredToIdeal E κ ⟨none, none, none, none, none⟩)).map Prod.fst :=
+    ProbOracleComp.runWith_map_fst_of_invariant oDef oIdeal (deferredToIdeal E κ) deferredInv
+      (deferredInv_preserve E κ C) (fun q s hs => deferred_to_ideal_step E κ q s hs) Z'
+      ⟨none, none, none, none, none⟩ ⟨fun h => (by cases h), fun _ h => (by cases h)⟩
   exact hhop1.symm.trans hhop2
 
 end Cslib.Crypto.Protocols.UC

@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Data.List.Pairwise
@@ -112,74 +113,61 @@ word_enc_structure countingSortArgsWords : CountingSortArgs where
   keyOff : wordWords,
   inBase : wordWords
 
-private def csortCountStep (p : (ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let inBase := p.1.1
-  let stride := p.1.2.1
-  let keyOff := p.1.2.2.1
-  let cntBase := p.1.2.2.2
-  let i := p.2
+private def csortCountBody (p : (ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((inBase, stride, keyOff, cntBase), i) := p
   let k ← Memory.read (inBase + stride * i + keyOff)
   let c ← Memory.read (cntBase + k)
   Memory.write (cntBase + k) (c + 1)
-  pure (i + 1)
 
-private def csortCountStepSafe (w : ℕ) (p : (ℕ × ℕ × ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let inBase := p.1.1
-  let stride := p.1.2.1
-  let keyOff := p.1.2.2.1
-  let cntBase := p.1.2.2.2
-  let i := p.2
-  let k := s.mem (inBase + stride * i + keyOff)
-  inBase + stride * i + keyOff < s.frontier ∧
-  cntBase + k < s.frontier ∧
-  Fits w (s.mem (cntBase + k) + 1) ∧
-  Fits w (i + 1)
+private theorem realizes_csortCountLoop :
+    Realizes .exact (fun (env, n) => forRangeProg csortCountBody env n)
+      WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
+  realizes_forRangeProg_stateless (bodySafe := fun _ _ _ => True)
+    (by
+      unfold csortCountBody
+      realize with hv
+      all_goals
+        rcases d with ⟨⟨_, _, _, _⟩, _⟩
+        rcases hv with ⟨h1, h2, ⟨h3, h4⟩, _⟩
+        dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2 h3
+        fits [hmem.frontier_fits])
+    (fun ⟨⟨_, _, _, _⟩, _⟩ _ => by
+      rw [csortCountBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    fun _ _ _ _ _ _ _ _ _ => trivial
 
-private theorem realizes_csortCountStep :
-    Realizes .exact csortCountStep WordEncoding.encode WordEncoding.encode
-      csortCountStepSafe (fun _ _ => 0) := by
-  realize
-  all_goals
-    obtain ⟨h1, h2, h3, h4⟩ := h
-    fits [hmem.frontier_fits]
-
-private def csortScatterStep (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let inBase := p.1.1
-  let stride := p.1.2.1
-  let keyOff := p.1.2.2.1
-  let cntBase := p.1.2.2.2.1
-  let outBase := p.1.2.2.2.2
-  let i := p.2
+private def csortScatterBody (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
+  let ((inBase, stride, keyOff, cntBase, outBase), i) := p
   let k ← Memory.read (inBase + stride * i + keyOff)
   let pos ← Memory.read (cntBase + k)
   Memory.write (cntBase + k) (pos + 1)
   Memory.copy (inBase + stride * i) (outBase + stride * pos) stride
-  pure (i + 1)
 
-private def csortScatterStepSafe (w : ℕ) (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ)
+private def csortScatterBodySafe (w : ℕ) (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ)
     (s : Memory.State) : Prop :=
-  let inBase := p.1.1
-  let stride := p.1.2.1
-  let keyOff := p.1.2.2.1
-  let cntBase := p.1.2.2.2.1
-  let outBase := p.1.2.2.2.2
-  let i := p.2
+  let ((inBase, stride, keyOff, cntBase, outBase), i) := p
   let k := s.mem (inBase + stride * i + keyOff)
   let pos := s.mem (cntBase + k)
   inBase + stride * i + stride ≤ s.frontier ∧
   keyOff < stride ∧
   cntBase + k < s.frontier ∧
   Fits w (pos + 1) ∧
-  outBase + stride * pos + stride ≤ s.frontier ∧
-  Fits w (i + 1)
+  outBase + stride * pos + stride ≤ s.frontier
 
-private theorem realizes_csortScatterStep :
-    Realizes .exact csortScatterStep WordEncoding.encode WordEncoding.encode
-      csortScatterStepSafe (fun _ _ => 0) := by
-  realize [realizes_copy]
-  all_goals
-    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-    first | fits [hmem.frontier_fits] | omega
+private theorem realizes_csortScatterLoop :
+    Realizes .exact (fun (env, n) => forRangeProg csortScatterBody env n)
+      WordEncoding.encode WordEncoding.encode
+      (fun w (env, n) s => forRangeSafe csortScatterBody csortScatterBodySafe w env n s)
+      (fun _ _ => 0) :=
+  realizes_forRangeProg
+    (by
+      unfold csortScatterBody
+      realize [realizes_copy]
+      all_goals
+        rcases d with ⟨⟨_, _, _, _, _⟩, _⟩
+        obtain ⟨h1, h2, h3, h4, h5⟩ := h
+        first | fits [hmem.frontier_fits] | omega)
+    fun ⟨⟨_, _, _, _, _⟩, _⟩ _ => by
+      rw [csortScatterBody, memoryCost_bind']; exact Nat.le_add_right 1 _
 
 /-- Sort `a.count` contiguous fixed-stride records at `a.inBase` (each of width `a.stride`, with
 sort key `< a.numKeys` at word offset `a.keyOff`) stably into a freshly allocated block using
@@ -187,9 +175,9 @@ three linear passes: histogram count, `ArrayOps.prefixSumProg`, and `Memory.copy
 def countingSortProg (a : CountingSortArgs) : Memory.Prog Block := do
   let cnt ← Memory.allocBlock a.numKeys
   let out ← Memory.allocBlockDirty (a.stride * a.count)
-  let _ ← iterate csortCountStep (a.inBase, a.stride, a.keyOff, cnt.base) a.count 0
+  forRangeProg csortCountBody (a.inBase, a.stride, a.keyOff, cnt.base) a.count
   let _ ← prefixSumProg cnt.base a.numKeys
-  let _ ← iterate csortScatterStep (a.inBase, a.stride, a.keyOff, cnt.base, out.base) a.count 0
+  forRangeProg csortScatterBody (a.inBase, a.stride, a.keyOff, cnt.base, out.base) a.count
   pure out
 
 /-! ## Multi-pass verification -/
@@ -224,9 +212,7 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
     (hbound : ∀ r ∈ rows, r ⟨keyOff, hkey⟩ < numKeys)
     (hfit_cnt : Fits w rows.length) :
     let keyOf : (Fin stride → ℕ) → ℕ := fun r => r ⟨keyOff, hkey⟩
-    let prog := iterate csortCountStep (inBase, stride, keyOff, cntBase) rows.length 0
-    iterationSafe csortCountStep csortCountStepSafe w (inBase, stride, keyOff, cntBase)
-      rows.length 0 s₀ ∧
+    let prog := forRangeProg csortCountBody (inBase, stride, keyOff, cntBase) rows.length
     Memory.FramedTriple w s₀ prog (3 * rows.length) (Set.Ico cntBase (cntBase + numKeys))
       fun _ s₁ =>
         s₁.frontier = s₀.frontier ∧
@@ -235,17 +221,15 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
           (rows.filter fun r => decide (keyOf r = v)).length := by
   intro keyOf
   let bucket (k v : ℕ) := (rows.take k).filter fun r => decide (keyOf r = v)
-  refine Memory.FramedTriple.iterate (fun k a t => a = k ∧ t.frontier = s₀.frontier ∧
+  refine forRangeProg_framed_triple (fun k t => t.frontier = s₀.frontier ∧
       Memory.WellFormed w t ∧ ∀ v < numKeys, t.mem (cntBase + v) = (bucket k v).length)
-    ⟨rfl, rfl, hwf₀, fun v hv => by simpa [bucket] using hzero₀ v hv⟩
-    (fun k hk a t ⟨ha, htfr, hwt, hcnt⟩ hmod => ?_)
-    fun _ t ⟨_, htfr, hwt, hcnt⟩ _ => ⟨htfr, hwt, fun v hv => by
+    ⟨rfl, hwf₀, fun v hv => by simpa [bucket] using hzero₀ v hv⟩
+    (fun k hk t ⟨htfr, hwt, hcnt⟩ hmod => ?_)
+    fun t ⟨htfr, hwt, hcnt⟩ _ => ⟨htfr, hwt, fun v hv => by
       simpa only [bucket, List.take_of_length_le le_rfl] using hcnt v hv⟩
-  subst a
   have hrow : stride * k + stride ≤ stride * rows.length := by stride_omega
-  have hkey_read : t.mem (inBase + stride * k + keyOff) = keyOf rows[k] := by
-    rw [hmod.mem_eq_of_not_mem (by omega) (by region_omega)]
-    exact hxs₀ k hk ⟨keyOff, hkey⟩
+  have hkey_read : t.mem (inBase + stride * k + keyOff) = keyOf rows[k] :=
+    (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans (hxs₀ k hk ⟨keyOff, hkey⟩)
   have hkv : keyOf rows[k] < numKeys := hbound _ (List.getElem_mem hk)
   have hfit_next : Fits w (t.mem (cntBase + t.mem (inBase + stride * k + keyOff)) + 1) := by
     have hle : (bucket (k + 1) (keyOf rows[k])).length ≤ rows.length :=
@@ -253,17 +237,14 @@ private theorem countingSort_pass1 {w numKeys stride keyOff inBase cntBase : ℕ
     simp only [bucket, filter_take_succ keyOf hk, ↓reduceIte, List.length_append,
       List.length_singleton] at hle
     rw [hkey_read, hcnt _ hkv]
-    exact hfit_cnt.of_le (by omega)
-  refine ⟨by
-    dsimp only [csortCountStepSafe]; exact ⟨by omega, by omega, hfit_next, hfit_cnt.of_le hk⟩, ?_⟩
-  dsimp only [csortCountStep]
+    dsimp only [bucket]
+    fits
+  dsimp only [csortCountBody]
   framed_triple
-  refine ⟨rfl, htfr, hwt.step (o := .write _ _) ⟨by omega, hfit_next⟩, fun v hv => ?_⟩
+  refine ⟨htfr, hwt.step (o := .write _ _) ⟨by omega, hfit_next⟩, fun v hv => ?_⟩
   rw [hkey_read]
   simp only [bucket, filter_take_succ keyOf hk, List.length_append]
-  by_cases h : keyOf rows[k] = v
-  · simp [bucket, h, hcnt v hv]
-  · simp [bucket, h, Ne.symm h, hcnt v hv]
+  by_cases h : keyOf rows[k] = v <;> simp [bucket, h, Ne.symm, hcnt v hv]
 
 /-- The concatenation of the record lists `f v` for `v < n` is stored at `base` when each `f v`
 is stored at its prefix offset `base + stride * ∑ u < v, (f u).length`. -/
@@ -292,9 +273,9 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
       ∑ u ∈ Finset.range v, (rows.filter fun r => decide (r ⟨keyOff, hkey⟩ = u)).length)
     (hfit_cnt : Fits w rows.length) :
     let keyOf : (Fin stride → ℕ) → ℕ := fun r => r ⟨keyOff, hkey⟩
-    let prog := iterate csortScatterStep (inBase, stride, keyOff, cntBase, outBase) rows.length 0
-    iterationSafe csortScatterStep csortScatterStepSafe w
-      (inBase, stride, keyOff, cntBase, outBase) rows.length 0 s₂ ∧
+    let prog := forRangeProg csortScatterBody (inBase, stride, keyOff, cntBase, outBase) rows.length
+    forRangeSafe csortScatterBody csortScatterBodySafe w
+      (inBase, stride, keyOff, cntBase, outBase) rows.length s₂ ∧
     Memory.FramedTriple w s₂ prog ((2 * stride + 3) * rows.length)
       (Set.Ico cntBase (outBase + stride * rows.length))
       fun _ s₃ =>
@@ -316,16 +297,15 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
       Finset.sum_le_sum_of_subset (f := fun u => (rows.filter fun r => decide (keyOf r = u)).length)
         (Finset.range_mono (show u + 1 ≤ v from huv))
   have hbo_full : bucketOff numKeys = rows.length := sum_filter_eq_length keyOf numKeys rows hbound
-  refine Memory.FramedTriple.iterate (fun i a t => a = i ∧ t.frontier = s₂.frontier ∧
+  refine forRangeProg_framed (fun i t => t.frontier = s₂.frontier ∧
       Memory.WellFormed w t ∧ ∀ v < numKeys,
         t.mem (cntBase + v) = bucketOff v + (bucket i v).length ∧
         HoldsRecords stride (outBase + stride * bucketOff v) (bucket i v) t.mem)
-    ⟨rfl, rfl, hwf₂, fun v hv => ⟨by simpa [bucket] using hcnt₂ v hv, by
+    ⟨rfl, hwf₂, fun v hv => ⟨by simpa [bucket] using hcnt₂ v hv, by
       simpa only [bucket, List.take_zero, List.filter_nil] using HoldsRecords.nil _ _ _⟩⟩
-    (fun i hi a t ⟨ha, htfr, hwt, hinv⟩ hmod => ?_)
-    fun _ t ⟨_, htfr, hwt, hinv⟩ _ => ⟨htfr, hwt, holdsRecords_flatMap_range _ _ fun v hv => by
+    (fun i hi t ⟨htfr, hwt, hinv⟩ hmod => ?_)
+    fun t ⟨htfr, hwt, hinv⟩ _ => ⟨htfr, hwt, holdsRecords_flatMap_range _ _ fun v hv => by
       simpa only [bucket, List.take_of_length_le le_rfl] using (hinv v hv).2⟩
-  subst a
   have htri : HoldsRecords stride inBase rows t.mem :=
     hxs₂.congr fun x _ hx => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
   have hkey_read : t.mem (inBase + stride * i + keyOff) = keyOf rows[i] := htri i hi ⟨keyOff, hkey⟩
@@ -344,28 +324,25 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
   have hout_slot : stride * pos + stride ≤ stride * rows.length := by stride_omega
   let mid : ℕ → ℕ := Function.update t.mem (cntBase + kv) (pos + 1)
   have hmid_wf : Memory.WellFormed w ⟨mid, t.frontier⟩ :=
-    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, hfit_cnt.of_le hpos_lt⟩
+    hwt.step (o := .write (cntBase + kv) (pos + 1)) ⟨by omega, by fits⟩
+  have hcp := Memory.FramedTriple.copy (w := w) (s := ⟨mid, t.frontier⟩)
+    (src := inBase + stride * i) (dst := outBase + stride * pos) (n := stride)
+    (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
+    (fun _ _ => hmid_wf.mem_fits _)
+    (Q := fun r t' => r = () ∧ t' =
+      ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
+        t.frontier⟩) ⟨rfl, rfl⟩
   have hstep : Memory.FramedTriple w t
-      (csortScatterStep ((inBase, stride, keyOff, cntBase, outBase), i))
-      (2 * stride + 0 + 1 + 1 + 1) S₃ fun res t' => res = i + 1 ∧
+      (csortScatterBody ((inBase, stride, keyOff, cntBase, outBase), i))
+      (2 * stride + 3) S₃ fun () t' =>
         t' = ⟨ArrayCopy.copyPrefix mid (inBase + stride * i) (outBase + stride * pos) stride,
           t.frontier⟩ := by
-    dsimp only [csortScatterStep]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [hkey_read]
-    refine Memory.FramedTriple.read_bind (by omega) ?_
-    rw [← hpos_def]
-    refine Memory.FramedTriple.write_bind_of_mem (by omega) (hfit_cnt.of_le hpos_lt)
-      (by region_omega) ?_
-    refine Memory.FramedTriple.bind_same (c₂ := 0) (Memory.FramedTriple.frame_mono
-      (Memory.FramedTriple.copy (src := inBase + stride * i) (dst := outBase + stride * pos)
-        (n := stride) (Or.inl (by omega)) (by dsimp only; omega) (by dsimp only; omega)
-        (fun _ _ => hmid_wf.mem_fits _) ?_) (by region_omega))
-    exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
-  refine ⟨?_, (hstep.wellFormed hwt).mono (by omega) fun res t' ⟨⟨hres, ht'⟩, hwt'⟩ => ?_⟩
-  · dsimp only [csortScatterStepSafe]
+    dsimp only [csortScatterBody]
+    framed_triple [hkey_read, ← hpos_def]
+  refine ⟨?_, (hstep.wellFormed hwt).mono le_rfl fun () t' ⟨ht', hwt'⟩ => ?_⟩
+  · dsimp only [csortScatterBodySafe]
     rw [hkey_read, ← hpos_def]
-    exact ⟨by omega, hkey, by omega, hfit_cnt.of_le hpos_lt, by omega, hfit_cnt.of_le hi⟩
+    exact ⟨by omega, hkey, by omega, by fits, by omega⟩
   subst ht'
   -- The step changes the count of `kv` and the output slot `pos`, and nothing else.
   have hfar (x : ℕ) (hx : x < outBase + stride * pos ∨ outBase + stride * pos + stride ≤ x)
@@ -374,7 +351,7 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
         t.mem x := by
     rw [ArrayCopy.copyPrefix_outside (by omega)]
     exact Function.update_of_ne hne _ _
-  refine ⟨hres, htfr, hwt', fun v hv => ?_⟩
+  refine ⟨htfr, hwt', fun v hv => ?_⟩
   obtain ⟨hcv, hrecv⟩ := hinv v hv
   rw [hbucket v]
   rcases eq_or_ne v kv with rfl | hvk
@@ -413,14 +390,12 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
     let fEnd := outBase + stride * rows.length
     let s₀ : Memory.State := ⟨clear s.mem cntBase numKeys, fEnd⟩
     let s₁ := (Memory.spec 0).clientState s₀
-      (iterate csortCountStep (inBase, stride, keyOff, cntBase) rows.length 0)
+      (forRangeProg csortCountBody (inBase, stride, keyOff, cntBase) rows.length)
     let s₂ := (Memory.spec 0).clientState s₁ (prefixSumProg cntBase numKeys)
-    iterationSafe csortCountStep csortCountStepSafe w (inBase, stride, keyOff, cntBase)
-      rows.length 0 s₀ ∧
     cntBase + numKeys ≤ s₁.frontier ∧
     Fits w (∑ i ∈ Finset.range numKeys, s₁.mem (cntBase + i)) ∧
-    iterationSafe csortScatterStep csortScatterStepSafe w
-      (inBase, stride, keyOff, cntBase, outBase) rows.length 0 s₂ ∧
+    forRangeSafe csortScatterBody csortScatterBodySafe w
+      (inBase, stride, keyOff, cntBase, outBase) rows.length s₂ ∧
     Memory.FramedTriple w s (countingSortProg ⟨numKeys, rows.length, stride, keyOff, inBase⟩)
       (2 * (stride * rows.length) + 6 * rows.length + 3 * numKeys + 2)
       ∅
@@ -440,7 +415,7 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
       clear_of_not_owns (fun howns => by simp only [Block.Owns, cntBase] at howns; omega)
   have hzero₀ : ∀ v < numKeys, s₀.mem (cntBase + v) = 0 :=
     fun v hv => clear_of_owns (Block.owns_add (b := ⟨cntBase, numKeys⟩) hv)
-  obtain ⟨hsafe₁, hft₁⟩ := countingSort_pass1 hwf₀ (by region_omega) (by region_omega) hin hxs₀
+  have hft₁ := countingSort_pass1 hwf₀ (by region_omega) (by region_omega) hin hxs₀
     hzero₀ hkey hbound hfit_cnt
   obtain ⟨-, -, hmod₁, hs₁_fr, hwf₁, hcnt₁⟩ := framedTriple_iff_realization.mp hft₁
   have hfit_sum : Fits w (∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v)) := by
@@ -456,7 +431,7 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
     (fun v hv => (hcnt₂ v hv).trans
       (Finset.sum_congr rfl fun u hu => hcnt₁ u (lt_trans (Finset.mem_range.mp hu) hv)))
     hfit_cnt
-  refine ⟨hsafe₁, by region_omega, hfit_sum, hsafe₃,
+  refine ⟨by region_omega, hfit_sum, hsafe₃,
     Memory.FramedTriple.frame_empty_of_ge_frontier (S := Set.Ico cntBase fEnd) ?_ fun _ ha => ha.1⟩
   obtain ⟨-, -, -, hs₃_fr, hwf₃, hrows₃⟩ := framedTriple_iff_realization.mp hft₃
   rw [hs₂_fr, hs₁_fr] at hs₃_fr
@@ -489,7 +464,7 @@ theorem countingSortProg_spec {w numKeys stride keyOff inBase : ℕ}
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base
           (countingSortPure numKeys (fun r => r ⟨keyOff, hkey⟩) rows) s'.mem :=
-  (countingSort_pipeline hwf hxs hin hkey hbound hfit).2.2.2.2
+  (countingSort_pipeline hwf hxs hin hkey hbound hfit).2.2.2
 
 /-- Uniform `Realizes .exact` certificate for `countingSortProg` with `work = 0`. -/
 theorem realizes_countingSortProg :
@@ -501,8 +476,8 @@ theorem realizes_countingSortProg :
         ∀ i < a.count, s.mem (a.inBase + a.stride * i + a.keyOff) < a.numKeys)
       (fun _ _ => 0) := by
   unfold countingSortProg
-  realize [realizes_allocBlock, realizes_allocBlockDirty, realizes_csortCountStep,
-    realizes_prefixSumProg, realizes_csortScatterStep]
+  realize [realizes_allocBlock, realizes_allocBlockDirty, realizes_csortCountLoop,
+    realizes_prefixSumProg, realizes_csortScatterLoop]
   all_goals
     obtain ⟨hkey, hin, hfit, hbound_idx⟩ := h
     let rows : List (Fin d.stride → ℕ) :=
@@ -517,7 +492,7 @@ theorem realizes_countingSortProg :
       rw [List.mem_ofFn] at hr
       obtain ⟨i, rfl⟩ := hr
       exact hbound_idx i.val i.isLt
-    obtain ⟨hsafe₁, hcnt_fr, hfit_sum, hsafe₃, _⟩ :=
+    obtain ⟨hcnt_fr, hfit_sum, hsafe₃, _⟩ :=
       countingSort_pipeline hmem hxs (by simpa [hlen] using hin) hkey hbound
         (by simpa [hlen] using hfit)
     have hres_cnt : ((Memory.spec 0).clientResult s (Memory.allocBlock d.numKeys)).base =
@@ -525,11 +500,6 @@ theorem realizes_countingSortProg :
     have hst_cnt : (Memory.spec 0).clientState s (Memory.allocBlock d.numKeys) =
         ⟨clear s.mem s.frontier d.numKeys, s.frontier + d.numKeys⟩ := rfl
     simp only [hres_cnt, hst_cnt, ← hlen] at *
-    first
-    | exact hfit.of_le (by omega)
-    | exact hcnt_fr
-    | exact hfit_sum
-    | exact iterationSafe_imp hsafe₁ (fun _ => rfl) (fun _ _ hp => hp)
-    | exact iterationSafe_imp hsafe₃ (fun _ => rfl) (fun _ _ hp => hp)
+    first | trivial | fits
 
 end Cslib.Algorithms.WordRAM

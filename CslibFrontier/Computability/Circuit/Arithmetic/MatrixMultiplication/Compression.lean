@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Exponent
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -107,17 +108,12 @@ private theorem large_width {b : ℝ} (hb : 0 < b) :
   filter_upwards [eventually_ge_atTop 128, ((tendsto_rpow_atTop hb).comp ht).eventually_ge_atTop 6,
     ht.eventually he.eventuallyLE] with w hw hb' he'
   refine ⟨hw, hb', ?_⟩
-  calc
-    (w : ℝ) ^ (3 : ℝ) ≤ Real.exp (Real.log 2 / 40 * w) := by
-      simpa only [Real.norm_of_nonneg (by positivity : 0 ≤ (w : ℝ) ^ (3 : ℝ)),
-        Real.norm_of_nonneg (Real.exp_nonneg _)] using he'
-    _ = ((2 : ℝ) ^ w) ^ (1 / 40 : ℝ) := by
-      rw [Real.rpow_def_of_pos (by positivity), Real.log_pow]
-      congr 1
-      ring
-    _ ≤ _ := by
-      apply Real.rpow_le_rpow (by positivity) _ (by positivity)
-      exact_mod_cast (show 2 ^ w ≤ listBits w from Nat.le_mul_of_pos_right _ (by lia))
+  have hle : (w : ℝ) ^ (3 : ℝ) ≤ Real.exp (Real.log 2 / 40 * w) := by
+    simpa only [Real.norm_of_nonneg (by positivity : 0 ≤ (w : ℝ) ^ (3 : ℝ)),
+      Real.norm_of_nonneg (Real.exp_nonneg _)] using he'
+  have hbits : (2 : ℝ) ^ w ≤ listBits w := by
+    exact_mod_cast (show 2 ^ w ≤ listBits w from Nat.le_mul_of_pos_right _ (by lia))
+  exact hle.trans (by real_log [hbits])
 
 /-- The lower bound absorbs the additive exterior charge at each compression. The factor
 three converts the compressed graph's size to volume. -/
@@ -127,25 +123,17 @@ private theorem compression_saves {w h e m γ σ b : ℝ} (hw : 1 ≤ w)
     (hlower : e * w ^ σ ≤ m) :
     3 * (m * h ^ (-γ) + e * h ^ (σ / 4)) ≤ m * w ^ (-b) := by
   have hw' : 0 < w := zero_lt_one.trans_le hw
+  have hh0 : 0 < h := by linarith
+  have hσ : 0 < σ := by linarith
   have hleft : m * h ^ (-γ) ≤ m * w ^ (-(2 * b)) :=
-    mul_le_mul_of_nonneg_left ((Real.rpow_le_rpow_of_nonpos hw' hh (by linarith)).trans
-      (Real.rpow_le_rpow_of_exponent_le hw (neg_le_neg hg))) hm
-  have hright : e * h ^ (σ / 4) ≤ m * w ^ (-(2 * b)) := by
-    calc
-      _ ≤ e * (w ^ 2) ^ (σ / 4) :=
-        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow (hw'.le.trans hh) hh' (by linarith)) he
-      _ = (e * w ^ σ) * w ^ (-(σ / 2)) := by
-        rw [← Real.rpow_natCast_mul hw'.le, mul_assoc, ← Real.rpow_add hw']
-        congr 2
-        ring
-      _ ≤ m * w ^ (-(σ / 2)) := mul_le_mul_of_nonneg_right hlower (by positivity)
-      _ ≤ m * w ^ (-(2 * b)) :=
-        mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hw (neg_le_neg hs)) hm
+    mul_le_mul_of_nonneg_left (show h ^ (-γ) ≤ w ^ (-(2 * b)) by real_log [hh]) hm
+  have hright : e * h ^ (σ / 4) ≤ m * w ^ (-(2 * b)) :=
+    (mul_le_mul_of_nonneg_left (show h ^ (σ / 4) ≤ w ^ σ * w ^ (-(2 * b)) by real_log [hh'])
+      he).trans (by rw [← mul_assoc]; exact mul_le_mul_of_nonneg_right hlower (by positivity))
   calc
-    _ ≤ 6 * (m * w ^ (-(2 * b))) := by linarith
-    _ ≤ w ^ b * (m * w ^ (-(2 * b))) := mul_le_mul_of_nonneg_right hlarge (by positivity)
-    _ = m * w ^ (-b) := by
-      rw [mul_left_comm, ← Real.rpow_add hw', show b + -(2 * b) = -b by ring]
+    _ ≤ m * (6 * w ^ (-(2 * b))) := by linarith
+    _ ≤ m * w ^ (-b) :=
+      mul_le_mul_of_nonneg_left (show 6 * w ^ (-(2 * b)) ≤ w ^ (-b) by real_log [hlarge]) hm
 
 /-- Conditional fixed-width comparison from [OpenAI2026MatrixExponentNineFourths, Proposition
 2.3]. Here `omega K` is the exponent for division-free circuits computing formal polynomial
@@ -184,17 +172,11 @@ public theorem nine_quarters_le_omega_of_network_bounds (K : Type) [Field K]
   have hn₁ : 1 ≤ (n : ℝ) := by exact_mod_cast hn
   have hn₀ : 0 < (n : ℝ) := zero_lt_one.trans_le hn₁
   have copies {j t : ℕ} (hj : j ≤ J) (ht : (t : ℝ) ≤ (n : ℝ) ^ ((j : ℝ) * δ)) :
-      (t : ℝ) ≤ (n : ℝ) ^ (1 / 40 : ℝ) := by
-    apply ht.trans (Real.rpow_le_rpow_of_exponent_le hn₁ ?_)
-    calc
-      _ ≤ (J : ℝ) * δ := mul_le_mul_of_nonneg_right (by exact_mod_cast hj) hδ.le
-      _ = 1 / 40 := by dsimp [δ]; field_simp
+      (t : ℝ) ≤ (n : ℝ) ^ (1 / 40 : ℝ) :=
+    ht.trans (by real_log [δ, show (j : ℝ) ≤ J by exact_mod_cast hj])
   have within {t : ℕ} (ht : (t : ℝ) ≤ (n : ℝ) ^ (1 / 40 : ℝ)) : t ≤ 2 ^ w := by
     have hncap : (n : ℝ) ≤ ((2 : ℝ) ^ w) ^ 2 := by exact_mod_cast hcap
-    have hcap' : (n : ℝ) ^ (1 / 40 : ℝ) ≤ (2 : ℝ) ^ w := calc
-      _ ≤ (n : ℝ) ^ (1 / 2 : ℝ) := Real.rpow_le_rpow_of_exponent_le hn₁ (by norm_num)
-      _ ≤ (((2 : ℝ) ^ w) ^ 2) ^ (1 / 2 : ℝ) := Real.rpow_le_rpow hn₀.le hncap (by norm_num)
-      _ = (2 : ℝ) ^ w := by rw [← Real.rpow_natCast_mul (by positivity)]; norm_num
+    have hcap' : (n : ℝ) ^ (1 / 40 : ℝ) ≤ (2 : ℝ) ^ w := by real_log [hncap]
     exact_mod_cast ht.trans hcap'
   have iterate (j : ℕ) (hj : j ≤ J) :
       ∃ t : ℕ, 0 < t ∧ (t : ℝ) ≤ (n : ℝ) ^ ((j : ℝ) * δ) ∧
@@ -216,17 +198,15 @@ public theorem nine_quarters_le_omega_of_network_bounds (K : Type) [Field K]
       have hper : (w : ℝ) ^ (3 - j * b) ≤ (n : ℝ) ^ (1 / 40 : ℝ) :=
         (Real.rpow_le_rpow_of_exponent_le hw₁ (sub_le_self _ (by positivity))).trans hcube
       have hsize : (batchVolume K w t : ℝ) ≤ (n : ℝ) ^ (21 / 20 : ℝ) := by
-        calc
-          _ ≤ (t : ℝ) * n * (w : ℝ) ^ (3 - j * b) := hmj
-          _ ≤ (n : ℝ) ^ (1 / 40 : ℝ) * n * (n : ℝ) ^ (1 / 40 : ℝ) :=
-            mul_le_mul (mul_le_mul_of_nonneg_right ht' hn₀.le) hper (by positivity) (by positivity)
-          _ = (n : ℝ) ^ (21 / 20 : ℝ) := by
-            rw [show (21 / 20 : ℝ) = 1 / 40 + 1 + 1 / 40 by norm_num,
-              Real.rpow_add hn₀, Real.rpow_add hn₀, Real.rpow_one]
+        have ht0 : (0 : ℝ) < t := Nat.cast_pos.mpr ht
+        exact hmj.trans (show (t : ℝ) * n * (w : ℝ) ^ (3 - j * b) ≤ (n : ℝ) ^ (21 / 20 : ℝ) by
+          real_log [ht', hper])
       obtain ⟨d, hd, hdδ, hcost⟩ := hc t ht hsize
       refine ⟨d * t, Nat.mul_pos hd ht, ?_, ?_⟩
-      · rw [Nat.cast_mul, Nat.cast_succ, add_mul, one_mul, Real.rpow_add hn₀, mul_comm (d : ℝ)]
-        exact mul_le_mul htj hdδ (by positivity) (by positivity)
+      · have hd0 : (0 : ℝ) < d := Nat.cast_pos.mpr hd
+        have ht0 : (0 : ℝ) < t := Nat.cast_pos.mpr ht
+        rw [Nat.cast_mul, Nat.cast_succ]
+        real_log [n, htj, hdδ]
       · have hlower : (t : ℝ) * n * (w : ℝ) ^ σ ≤ batchVolume K w t := by
           exact_mod_cast (hl t ht (within ht')).le
         calc
@@ -238,9 +218,10 @@ public theorem nine_quarters_le_omega_of_network_bounds (K : Type) [Field K]
               (by positivity)
           _ ≤ (d : ℝ) * ((t : ℝ) * n * (w : ℝ) ^ (3 - j * b) * (w : ℝ) ^ (-b)) := by gcongr
           _ = ((d * t : ℕ) : ℝ) * n * (w : ℝ) ^ (3 - (j.succ : ℝ) * b) := by
-            rw [Nat.cast_mul d t, Nat.cast_succ, show 3 - ((j : ℝ) + 1) * b =
-              (3 - (j : ℝ) * b) + -b by ring, Real.rpow_add hw₀]
-            ring
+            have hd0 : (0 : ℝ) < d := Nat.cast_pos.mpr hd
+            have ht0 : (0 : ℝ) < t := Nat.cast_pos.mpr ht
+            rw [Nat.cast_mul, Nat.cast_succ]
+            real_log
   obtain ⟨t, ht, htJ, hmJ⟩ := iterate J le_rfl
   have hfinal : (batchVolume K w t : ℝ) ≤ (t : ℝ) * n :=
     hmJ.trans (mul_le_of_le_one_right (by positivity)

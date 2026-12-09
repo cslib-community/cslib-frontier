@@ -373,7 +373,6 @@ private theorem exec_scatterRowMateCode {w bOff : ℕ} (inst : PosetInstance)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) hone (by rw [hmlR, hrmR]; fits) (by rw [hrmR]; fits)
     exact ⟨y, hrmR ▸ he.within, by rw [hmem, hmlR, hrmR]⟩
-  refine WP.exists_execWithin ?_
   wram_exec * [scatterRowMateCode]
   wram_call hfill framed with v₁ m₁ rfl
   wram_exec *
@@ -548,7 +547,6 @@ private theorem exec_chainLabelsTail {w : ℕ} (inst : PosetInstance)
   have hzero : y.regs zero = 0 := hby.hzero
   have hmlR : y.regs bMLReg = bML := hbML ▸ hby.hbML
   have houtR : y.regs outBase = bOut := hbOut ▸ hby.houtBase
-  refine WP.exists_execWithin ?_
   wram_exec * [chainLabelsTail]
   wram_call (exec_scatterRowMateCode inst (posetLoopRes inst).mate hM y hby hmate_y hfit_all)
     framed with v₁ m₁ hrow
@@ -676,7 +674,6 @@ private theorem exec_maxAntichainTail {w : ℕ} (inst : PosetInstance)
   have hcolR : y.regs bColMateReg = bCol := hbCol ▸ hby.hbColMate
   have hdistR : y.regs bDistReg = bCol + inst.n + inst.n := hbCol ▸ hby.hbDist
   have houtR : y.regs outBase = bOut := hbOut ▸ hbCol ▸ hby.houtBase
-  refine WP.exists_execWithin ?_
   wram_exec * [maxAntichainTail]
   wram_fold (fun rest z => z.regs idx + rest.length = inst.n ∧
       z.regs acc = (ac (z.regs idx)).length ∧ Block.HoldsList (bOut + 1) (ac (z.regs idx)) z.mem ∧

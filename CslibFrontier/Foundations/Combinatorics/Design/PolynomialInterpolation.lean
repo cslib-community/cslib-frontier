@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Data.Finset.Card
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.Polynomial.Basic
 
@@ -84,43 +83,14 @@ theorem card_polynomialBlock_containing_eq {F : Type*} [Field F] [Fintype F] [De
     rw [hev]
     exact Lagrange.eval_interpolate_at_node y hinj (mem_univ p)
   let target : S → F := fun p => p.val.snd
-  obtain ⟨c₀, hc₀⟩ := hsurj target
-  have hmem_iff : ∀ c : Fin d → F,
-      S ⊆ Cslib.polynomialBlock F d c ↔ c - c₀ ∈ LinearMap.ker ev := by
-    intro c
-    rw [LinearMap.mem_ker, map_sub, sub_eq_zero, hc₀]
-    constructor
-    · intro hsub
-      funext p
-      exact (Cslib.mem_polynomialBlock.1 (hsub p.property)).symm
-    · intro heq p hp
-      exact Cslib.mem_polynomialBlock.2 (congrFun heq ⟨p, hp⟩).symm
-  let fiber := Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c
-  have hcard_ker : fiber.card = Fintype.card (LinearMap.ker ev) := by
-    have heq : fiber = Finset.univ.image (fun v : LinearMap.ker ev => c₀ + v.val) := by
-      ext c
-      simp only [fiber, mem_filter, mem_univ, true_and, mem_image]
-      rw [hmem_iff]
-      constructor
-      · intro h
-        exact ⟨⟨c - c₀, h⟩, add_sub_cancel c₀ c⟩
-      · rintro ⟨⟨v, hv⟩, rfl⟩
-        simpa [add_sub_cancel_left] using hv
-    rw [heq, card_image_of_injective, card_univ]
-    intro v₁ v₂ h
-    exact Subtype.ext (add_left_cancel h)
-  have hrk := LinearMap.finrank_range_add_finrank_ker ev
-  have hrange : LinearMap.range ev = ⊤ := LinearMap.range_eq_top.2 hsurj
-  rw [hrange, finrank_top] at hrk
-  have hfin_dom : Module.finrank F (Fin d → F) = d := by
-    rw [Module.finrank_pi, Fintype.card_fin]
-  have hfin_cod : Module.finrank F (S → F) = S.card := by
-    rw [Module.finrank_pi, Fintype.card_coe]
-  have hker_dim : Module.finrank F (LinearMap.ker ev) = d - S.card := by
-    rw [hfin_dom, hfin_cod] at hrk
-    omega
-  rw [show (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c).card =
-      fiber.card from rfl, hcard_ker, Module.card_eq_pow_finrank (K := F), hker_dim]
+  have hfilter : (Finset.univ.filter fun c : Fin d → F => S ⊆ Cslib.polynomialBlock F d c) =
+      Finset.univ.filter fun c : Fin d → F => ev c = target :=
+    Finset.filter_congr fun c _ => ⟨fun hsub => funext fun p =>
+      (Cslib.mem_polynomialBlock.1 (hsub p.property)).symm, fun heq p hp =>
+      Cslib.mem_polynomialBlock.2 (congrFun heq ⟨p, hp⟩).symm⟩
+  rw [hfilter, LinearMap.card_filter_eq_card_ker ev (hsurj target),
+    LinearMap.card_ker_eq_pow_sub_finrank, LinearMap.range_eq_top.2 hsurj, finrank_top,
+    Module.finrank_pi, Module.finrank_pi, Fintype.card_fin, Fintype.card_coe]
 
 /-- Over a finite field `F`, for any set `S ⊆ F × F` of cardinality at most `d`, at most
 `Fintype.card F ^ (d - S.card)` coefficient vectors `c : Fin d → F` satisfy

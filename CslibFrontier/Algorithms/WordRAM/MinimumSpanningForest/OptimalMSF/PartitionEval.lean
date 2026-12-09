@@ -350,7 +350,7 @@ private theorem evalAndLiftDTComp_spec {w r0 tableFrontier n : ℕ}
   by_cases hm0 : r.compLocal.length = 0
   · have hglob_nil : r.compGlobal = [] := by
       simp [PartitionRoundWitness.compGlobal, List.eq_nil_of_length_eq_zero hm0]
-    refine ⟨⟨h16, fun _ => hfit.of_le (by dsimp only; omega), fun h => by simp [hm0] at h⟩, ?_⟩
+    refine ⟨⟨h16, fun _ => by dsimp only; fits, fun h => by simp [hm0] at h⟩, ?_⟩
     simp only [evalAndLiftDTComp, hm0, ↓reduceIte]
     exact Memory.FramedTriple.pure ⟨le_rfl, by omega, by omega, le_rfl, by omega, hwf,
       [], by simp, by simp [hglob_nil], by simp [HoldsIndexedEdges],
@@ -370,7 +370,7 @@ private theorem evalAndLiftDTComp_spec {w r0 tableFrontier n : ℕ}
         (C := r.compLocal) (s := s₁) h16 ⟨hfit_alloc, hwf.mem_fits⟩ hr_le rfl hsimp heb
         (by dsimp only [s₁]; omega) (by dsimp only [s₁]; omega) (Or.inl heb_fr) htab htib
         (htf.trans (by dsimp only [s₁]; omega)) (fun x hx _ => by dsimp only at *; omega)
-        (hfit.of_le (by dsimp only [s₁]; omega))).exists_eq
+        (by dsimp only [s₁]; fits)).exists_eq
     dsimp only [s₁] at hs2_fr hFloc_holds
     have hs2_ge : s.frontier + 4 * r.compLocal.length ≤ s₂.frontier := hmod_dt.1
     let F_i := F_loc.map fun e => (⟨r.lift e.u, r.lift e.v, e.weight, e.id⟩ : IndexedEdge n)
@@ -398,15 +398,12 @@ private theorem evalAndLiftDTComp_spec {w r0 tableFrontier n : ℕ}
       rw [h_fLen, h_s2]
       exact ⟨h16, by omega, Or.inr (by omega), fun k hk => by
         obtain ⟨hu, hv⟩ := hFloc_holds.endpoints_lt k hk; exact ⟨by omega, by omega⟩, by omega⟩
+    obtain ⟨res, s', _, _, hlift, _, hres, hfr, hwf', hholds⟩ := hlift.exists_eq
     simp only [evalAndLiftDTComp, hm0, ↓reduceIte, evalAndLiftNonEmptyRaw]
-    refine Memory.FramedTriple.drop_fresh <| Memory.FramedTriple.mono
-      (Memory.FramedTriple.allocDirty_bind hfit_alloc <|
-        Memory.FramedTriple.call_eq hdt ?_ <| hlift.frame_mono ?_) (by omega) ?_
-    · region_omega
-    · region_omega
-    · rintro res s' ⟨hres, hfr, hwf', hholds⟩
-      exact ⟨by omega, by omega, by omega, by omega, by omega, hwf',
-        F_i, by simp [F_i]; omega, hFi_sub, by simpa [F_i] using hholds, hFi_msf⟩
+    apply Memory.FramedTriple.drop_fresh
+    framed_triple
+    exact ⟨by omega, by omega, by omega, by omega, by omega, hwf',
+      F_i, by simp [F_i]; omega, hFi_sub, by simpa [F_i] using hholds, hFi_msf⟩
 
 /-! ## Partition Decision-Tree Evaluation Loop (`pr02EvalDTLoop`) -/
 
@@ -590,18 +587,12 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
           (by omega) (by omega) (by omega)
           (by stride_omega [(Nat.add_mul ((rounds.take k).map (·.compLocal.length)).sum
             r.compLocal.length r0)])
+        obtain ⟨fcLen', t', _, _, hev_ft, hm, hfcl_le, hfcl_ub, _, _, hs'_fr, hwf', F_k, hFk_len,
+          hFk_sub, hFk_holds, hFk_msf⟩ := hev_ft.exists_eq
         refine ⟨⟨h16, by dsimp only; fits, hsafe_rc,
-            by dsimp only; rw [hres_rc, hst_rc]; exact hsafe_ev⟩, _, ?_,
-          Memory.FramedTriple.call_eq hrc_eq (Set.empty_subset _) <|
-            Memory.FramedTriple.call hev_ft (by region_omega) fun fcLen' t' hpost hm =>
-              Memory.FramedTriple.pure (c := 0) ?_⟩
-        · dsimp only [pot, r]
-          rw [List.drop_eq_getElem_cons hk, List.map_cons, List.map_cons, List.sum_cons,
-            List.sum_cons]
-          omega
-        · dsimp only [inv]
-          obtain ⟨hfcl_le, hfcl_ub, -, -, hs'_fr, hwf', F_k, hFk_len, hFk_sub, hFk_holds,
-            hFk_msf⟩ := hpost
+            by dsimp only; rw [hres_rc, hst_rc]; exact hsafe_ev⟩, _, ?_, by
+          framed_triple [pr02EvalDTLoopStep]
+          dsimp only [inv]
           refine ⟨rfl, by omega, by rw [hsum_succ, Nat.add_mul]; omega, hwf', F_comps ++ [F_k],
             by simp [hF_len],
             by rw [List.flatten_concat, List.length_append, hF_flat, hFk_len]; omega, ?_,
@@ -613,14 +604,20 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
               (hF_flat ▸ hFk_holds)
           · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hik | rfl
             · rw [List.getElem_append_left (by omega)]; exact hF_msf i hik hir
-            · rw [List.getElem_append_right (by omega)]; simpa [hF_len] using ⟨hFk_sub, hFk_msf⟩)
+            · rw [List.getElem_append_right (by omega)]; simpa [hF_len] using ⟨hFk_sub, hFk_msf⟩⟩
+        dsimp only [pot, r]
+        rw [List.drop_eq_getElem_cons hk, List.map_cons, List.map_cons, List.sum_cons,
+          List.sum_cons]
+        omega)
       fun _ _ h _ => h
   have hsum_le : (rounds.map fun r => r.verts.card - 1).sum ≤ n := by
     simpa using sum_verts_sub_one_take_le rounds hrounds_meta.inter_prev_card_le_one le_rfl
-  refine ⟨⟨h16, hsafe_it⟩, Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 0) hit
-    subset_rfl fun st t hinv hm => Memory.FramedTriple.pure ?_) ?_ fun _ _ => id⟩
-  · obtain ⟨_, hfc_le, hs'_fr, hwf', F_comps, hF_len, hF_flat, hF_holds, hF_msf⟩ := hinv
-    rw [List.take_length] at hfc_le hs'_fr
+  obtain ⟨st, t, _, _, hit, hm, _, hfc_le, hs'_fr, hwf', F_comps, hF_len, hF_flat, hF_holds,
+    hF_msf⟩ := hit.exists_eq
+  refine ⟨⟨h16, hsafe_it⟩, ?_⟩
+  unfold pr02EvalDTLoop
+  framed_triple
+  · rw [List.take_length] at hfc_le hs'_fr
     exact ⟨hfc_le.trans hsum_le, hm.1, by stride_omega, hwf', F_comps, hF_len, hF_flat, hF_holds,
       fun i => hF_msf i.val i.isLt i.isLt⟩
   · simp only [pot, List.drop_zero]; omega
@@ -752,7 +749,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
   let d : SolveHRemArgs := ⟨nConglom, hRemBase, H_rem.length, conglomBase⟩
   by_cases hm0 : H_rem.length = 0
   · obtain rfl : H_rem = [] := List.eq_nil_of_length_eq_zero hm0
-    refine ⟨⟨h16, fun _ => hfit.of_le (by dsimp only; omega), fun h => by simp at h⟩, ?_⟩
+    refine ⟨⟨h16, fun _ => by dsimp only; fits, fun h => by simp at h⟩, ?_⟩
     simp only [pr02SolveHRemProg, List.length_nil, ↓reduceIte]
     exact Memory.FramedTriple.pure ⟨by simpa using hrem_lt, by simp, Nat.zero_le _, le_rfl,
       by omega, hwf, [], rfl, fun _ hi => by simp at hi, List.Subperm.refl _,
@@ -783,7 +780,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
     obtain ⟨cr, s₃, -, -, h3, hmod3, _, hcr1_eq, hcr2_le, hs3_fr, hwf3, lift_a, H_a, hlift_a_inj,
       hHa_len, hholds3, _, hHa_cov, hHa_lift⟩ :=
       (compactVerticesProg_spec h16 hwf2 hholds2 (by rw [hceb_eq, hs2_fr, hHcon_len])
-        (hfit.of_le (by rw [hs2_fr, hs1_fr, hHcon_len]; omega))).exists_eq
+        (by rw [hs2_fr, hs1_fr, hHcon_len]; fits)).exists_eq
     rw [hHcon_len] at h3 hs3_fr hHa_len
     have hsrc : ∀ e ∈ H_a, ∃ hi : e.id < H_rem.length,
         conglomFn H_rem[e.id].u = lift_a e.u ∧ conglomFn H_rem[e.id].v = lift_a e.v ∧
@@ -804,8 +801,9 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         (Nat.iterLog_mono 3 (hcr2_le.trans (hnConglom_le.trans hn'_le)))).trans hr0_log]
     have hfit4 : Fits w (s₃.frontier + (21 * H_rem.length + 8 * cr.numVertices +
         76 * H_rem.length * Nat.iterClogBeta ((2 * H_rem.length) / cr.numVertices)
-          cr.numVertices + 3)) :=
-      hfit.of_le (by rw [hs3_fr, hs2_fr, hs1_fr, Nat.mul_assoc 76]; omega)
+          cr.numVertices + 3)) := by
+      rw [hs3_fr, hs2_fr, hs1_fr, Nat.mul_assoc 76]
+      fits
     -- Stage 4: solve the dense contracted graph.
     obtain ⟨dr, s₄, h_dr, h_s4, h4, hmod4, -, -, hdr_fr_ed, hs4_fr, hwf4, msf_a, hmsfa_len,
       hmsfa_holds, hmsfa_sub, hmsfa_msf⟩ :=
@@ -822,7 +820,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
       (liftHRemProg_spec h16 hwf4
         (hrem_holds.congr fun a _ ha => hmod14.2 a (ha.trans_le hrem_lt) (Set.notMem_empty _))
         (hrem_lt.trans hmod14.1) hmsfa_holds (by rw [hmsfa_len]; exact hdr_fr_ed) hmsfa_src
-        (hfit.of_le (by rw [hmsfa_len]; omega))).exists_eq
+        (by rw [hmsfa_len]; fits)).exists_eq
     rw [hmsfa_len] at h5 hs5_fr
     let H_lift := msf_a.pmap (fun e he => H_rem[e.id]'(hmsfa_src e he)) fun _ he => he
     let byId : IndexedEdge cr.numVertices → IndexedEdge n' := fun e =>
@@ -855,9 +853,10 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
     have hmul_dr : dr.numEdges * r0 ≤ n' :=
       hmsfa_len ▸ (Nat.mul_le_mul_right r0 (by simpa using hmsfa_msf.1.2.1.length_le)).trans hna_mul
     -- Program glue: compose the three-stage preparation and the two remaining stages.
-    have hprep : Memory.FramedTriple w s (pr02SolveHRemPrep d) _ ∅
-        fun r' t' => r' = cr ∧ t' = s₃ :=
-      Memory.FramedTriple.call_eq h1 subset_rfl <| Memory.FramedTriple.call_eq h2 subset_rfl h3
+    have hprep : Memory.FramedTriple w s (pr02SolveHRemPrep d)
+        (32 * H_rem.length + 3 * nConglom + 4) ∅ fun r' t' => r' = cr ∧ t' = s₃ := by
+      unfold pr02SolveHRemPrep
+      framed_triple
     obtain ⟨-, -, -, hres_prep, hst_prep⟩ := framedTriple_iff_realization.mp hprep
     refine ⟨⟨h16, fun h => absurd h hm0, fun _ => ?_⟩, ?_⟩
     · unfold pr02SolveHRemNonEmptySafe pr02SolveHRemPrepSafe retagIndexedProgSafe liftHRemProgSafe
@@ -872,13 +871,10 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
       · rw [(hmsfa_holds k (by omega)).2.2.2]
         have := hmod14.1; have := hmsfa_src msf_a[k] (List.getElem_mem (by omega)); omega
     simp only [pr02SolveHRemProg, hm0, ↓reduceIte, pr02SolveHRemNonEmpty]
-    refine Memory.FramedTriple.mono (hQ := fun _ _ => id)
-      (Memory.FramedTriple.call_eq hprep subset_rfl <|
-       Memory.FramedTriple.call_eq h4 subset_rfl <|
-       Memory.FramedTriple.call_eq h5 subset_rfl <|
-       Memory.FramedTriple.pure (c := 0)
-         ⟨by dsimp only; omega, hmul_dr, hdr_le, by have := hmod14.1; omega, by omega, hwf5, H_lift,
-           by simp [H_lift, hmsfa_len], hlift_holds, hHlift_sub, hHlift_msf⟩)
-      (by rw [Nat.mul_assoc 889]; omega)
+    framed_triple
+    · exact ⟨by dsimp only; omega, hmul_dr, hdr_le, by have := hmod14.1; omega, by omega, hwf5,
+        H_lift, by simp [H_lift, hmsfa_len], hlift_holds, hHlift_sub, hHlift_msf⟩
+    · rw [Nat.mul_assoc 889]
+      omega
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

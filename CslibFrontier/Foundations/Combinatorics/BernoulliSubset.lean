@@ -18,7 +18,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -193,15 +193,13 @@ theorem bernExpect_add (s : Finset α) (p : ℝ) (f g : Finset α → ℝ) :
 /-- Linearity of `bernExpect` with respect to scalar multiplication. -/
 theorem bernExpect_mul_const (s : Finset α) (p c : ℝ) (f : Finset α → ℝ) :
     bernExpect s p (fun R => c * f R) = c * bernExpect s p f := by
-  simp only [bernExpect, mul_sum]
-  exact sum_congr rfl fun _ _ => by ring
+  sum_ring [bernExpect]
 
 /-- Linearity of `bernExpect` over a finite sum. -/
 theorem bernExpect_sum {ι : Type*} (I : Finset ι) (s : Finset α) (p : ℝ)
     (f : ι → Finset α → ℝ) :
     bernExpect s p (fun R => ∑ i ∈ I, f i R) = ∑ i ∈ I, bernExpect s p (f i) := by
-  simp only [bernExpect, mul_sum]
-  exact sum_comm
+  sum_ring [bernExpect]
 
 /-- Congruence of `bernExpect` for functions agreeing on all subsets of `s`. -/
 theorem bernExpect_congr {s : Finset α} {p : ℝ} {f g : Finset α → ℝ}
@@ -1026,14 +1024,12 @@ theorem bernProb_card_lt_le_exp (s : Finset α) {r : ℕ}
       have hshift :
           bernExpect s' p (fun R => Real.exp (-t * ((insert x R).card : ℝ))) =
             Real.exp (-t) * bernExpect s' p (fun R => Real.exp (-t * (R.card : ℝ))) := by
-        unfold bernExpect
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun R hR => ?_
-        have hxR : x ∉ R := fun h => hx (Finset.mem_powerset.mp hR h)
-        dsimp only
-        rw [Finset.card_insert_of_notMem hxR, Nat.cast_add, Nat.cast_one, mul_add, mul_one,
-          Real.exp_add]
-        ring
+        have hpt : ∀ R ∈ s'.powerset, Real.exp (-t * ((insert x R).card : ℝ)) =
+            Real.exp (-t) * Real.exp (-t * (R.card : ℝ)) := fun R hR => by
+          rw [Finset.card_insert_of_notMem (fun h => hx (Finset.mem_powerset.mp hR h)),
+            Nat.cast_add, Nat.cast_one, mul_add, mul_one, Real.exp_add, mul_comm]
+        rw [bernExpect_congr fun R hR => hpt R (Finset.mem_powerset.mpr hR)]
+        sum_ring [bernExpect]
       rw [hshift, ih, Finset.card_insert_of_notMem hx, pow_succ]
       ring
   have hmgf := hmgf_aux s
@@ -1260,8 +1256,7 @@ private theorem janson_mgf_deriv_le [DecidableEq α] {s : Finset α} {B : Finset
   rw [show (∑ P ∈ B, p ^ P.card) * Real.exp (-t * (1 + D)) *
       bernExpect s p (fun G => Real.exp (-t * X G)) =
       ∑ P ∈ B, p ^ P.card *
-        (Real.exp (-t * (1 + D)) * bernExpect s p (fun G => Real.exp (-t * X G))) by
-    rw [← sum_mul]; ring]
+        (Real.exp (-t * (1 + D)) * bernExpect s p (fun G => Real.exp (-t * X G))) by sum_ring]
   refine sum_le_sum fun P hP => ?_
   rw [bernExpect_mul_ind_subset (hBs P hP)]
   exact mul_le_mul_of_nonneg_left (janson_mgf_step hp0 hp1 ht hBs (hdeg P hP)) (pow_nonneg hp0 _)

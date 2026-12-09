@@ -12,7 +12,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.LinearCombination
@@ -421,19 +423,17 @@ theorem probability_naiveBitCheckIdealGuessGame (q : ℕ) (A : ZMod q → ProbCo
       (ProbComp.eval (naiveBitCheckIdealGuessGame q A)) true = (2 : ℝ≥0∞)⁻¹ := by
     simp only [naiveBitCheckIdealGuessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
       eval_naiveBitCheckIdealExp, ProbComp.eval_pure, PMF.pure_bind]
-    rw [PMF.bind_comm, PMF.bind_apply, tsum_bool]
+    rw [PMF.bind_comm, Probability.PMF.bind_bool_apply]
     have hsum :
         ((ProbComp.eval (A 0)) true + (ProbComp.eval (A 0)) false) = 1 := by
       rw [add_comm, ← tsum_bool]
       exact (ProbComp.eval (A 0)).tsum_coe
     have hguess : ∀ c : Bool,
         ((PMF.uniformOfFintype Bool).bind fun a => PMF.pure (decide (c = a))) true =
-          (2 : ℝ≥0∞)⁻¹ := by
-      intro c
-      rw [PMF.bind_apply, tsum_bool]
-      cases c <;> simp [PMF.uniformOfFintype_apply]
-    rw [hguess false, hguess true, ← add_mul, add_comm ((ProbComp.eval (A 0)) false),
-      hsum, one_mul]
+          (2 : ℝ≥0∞)⁻¹ := fun c => by
+      rw [Probability.PMF.uniformOfFintype_bool_bind_apply]
+      cases c <;> simp
+    rw [hguess false, hguess true, ← add_mul, hsum, one_mul]
   rw [heval, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
 /-- In the uniform-bit guessing game, the `δ = 1` attack outperforms every ideal-world observer
@@ -642,13 +642,8 @@ theorem eval_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]
             exact decide_eq_decide.mpr
               (LinearCombAuthVec2.tamper1_isValidFor_iff hval δ δ_t)
       _ = PMF.pure (decide (∑ j : Fin k, r j * δ j = δ_t)) := PMF.map_const _ _
-  rw [heval, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hpre :
-      ((fun r : Fin k → ZMod q => decide (∑ j : Fin k, r j * δ j = δ_t)) ⁻¹' {true}) =
-      {r : Fin k → ZMod q | ∑ j : Fin k, r j * δ j = δ_t} := by
-    ext r
-    simp
-  rw [hpre, toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
+  rw [heval, Probability.PMF.map_decide_apply_true,
+    toOuterMeasure_uniform_linearComb_eq hj₀ δ_t, ZMod.card, one_div]
 
 /-- Real-valued exact `1 / q` soundness for `vecLinearCombCheckGame` when `δ ≠ 0`. -/
 theorem probability_vecLinearCombCheckGame_eq {q k : ℕ} [Fact (Nat.Prime q)]

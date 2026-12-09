@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Control
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Emit
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -436,8 +437,8 @@ private theorem lookupResultTapes_frame (layout : LookupAppendTapes K s f r)
     lookupResultTapes layout.sample (layout.key 5) (layout.lookup ((Fin.last s).castAdd 2))
       c.workTapes symbol key i = c.workTapes i := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hi
-  simp only [lookupResultTapes, Function.update_of_ne hi.1, Function.update_of_ne hi.2.1,
-    Function.update_of_ne hi.2.2.1, Function.update_of_ne hi.2.2.2]
+  obtain ⟨h1, h2, h3, h4⟩ := hi
+  update_simp [lookupResultTapes]
 
 /-- Sample the cursor, look up the action and append its row when valid. -/
 @[expose] public def lookupAppendCfg (layout : LookupAppendTapes K s f r)
@@ -468,16 +469,16 @@ public theorem lookupAppendCfg_frame (layout : LookupAppendTapes K s f r)
     let after := lookupAppendCfg layout c d q reads start rows
     after.workTapes i = c.workTapes i ∧ after.workTapePos i = c.workTapePos i := by
   simp only [LookupAppendTapes.writes, List.mem_cons, List.not_mem_nil, or_false, not_or] at hi
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hi
   simp only [lookupAppendCfg, rowWriteCfg]
   have hw := lookupResultTapes_frame layout c (inputSymbolAt input c.inputPos)
     (d, ⟨q, (inputSymbolAt input c.inputPos).map eBit, List.ofFn reads⟩) i (by
       simp only [← layout.responseShared, List.mem_cons, List.not_mem_nil, or_false, not_or]
-      exact ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1⟩)
-  split
-  · simp only [Function.update_of_ne hi.2.2.2.2.1, Function.update_of_ne hi.2.2.2.2.2.1,
-      Function.update_of_ne hi.2.2.2.2.2.2.1, Function.update_of_ne hi.2.2.2.2.2.2.2, hw, and_self]
-  · simp only [Function.update_of_ne hi.2.2.2.2.1, Function.update_of_ne hi.2.2.2.2.2.1,
-      hw, and_self]
+      exact ⟨h1, h2, h3, h4⟩)
+  split <;> refine ⟨?_, by update_simp⟩
+  all_goals
+    update_simp
+    exact hw
 
 /-- The append keeps the observed input symbol on the sampler's parked saved tape. -/
 public theorem lookupAppendCfg_saved (l : LookupAppendTapes K s f r)
@@ -502,9 +503,7 @@ public theorem lookupAppendCfg_saved (l : LookupAppendTapes K s f r)
   have hresponse : l.sample 1 ≠ l.lookup ((Fin.last s).castAdd 2) := fun h =>
     l.sampleLookupFrame _ ⟨1, h⟩
   simp only [after, lookupAppendCfg, rowWriteCfg]
-  split <;> simp only [lookupResultTapes, Function.update_of_ne hp, Function.update_of_ne hf,
-    Function.update_of_ne ht, Function.update_of_ne hw, Function.update_of_ne hkey,
-    Function.update_of_ne hresponse, Function.update_self, and_self]
+  split <;> exact ⟨by update_simp [lookupResultTapes], by update_simp⟩
 
 /-- The selected row writes only symbols whose encodings fit the native transcript width. -/
 public theorem rowFromLookup_write_fits (d : Desc) (key : Key) (reads : Fin d.tapes → Option ℕ)
@@ -610,15 +609,8 @@ public theorem lookupAppendCfg_response (layout : LookupAppendTapes K s f r)
   have hfront : signal ≠ frontier := layout.writerFlagFrame.symm
   dsimp only [buffer, packed, tagged, signal, frontier] at hp hf ht hw htag hfront
   constructor
-  · simp only [after, lookupAppendCfg, rowWriteCfg]
-    split
-    · simp only [lookupResultTapes, ← layout.responseShared, Function.update_of_ne hp,
-        Function.update_of_ne hf, Function.update_of_ne ht, Function.update_of_ne hw,
-        Function.update_self]
-      rfl
-    · simp only [lookupResultTapes, ← layout.responseShared, Function.update_of_ne hp,
-        Function.update_of_ne hf, Function.update_self]
-      rfl
+  · simp only [after, lookupAppendCfg, rowWriteCfg, ← layout.responseShared]
+    split <;> update_simp [lookupResultTapes]
   constructor
   · simp only [after, lookupAppendCfg, rowWriteCfg]
     split

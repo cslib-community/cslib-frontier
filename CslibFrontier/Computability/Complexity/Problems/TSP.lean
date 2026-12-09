@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
@@ -254,11 +255,6 @@ private theorem eq_one_of_sum_le {l : List ℕ} (h1 : ∀ a ∈ l, 1 ≤ a) (h :
   simp only [List.sum_append, List.sum_cons, List.length_append, List.length_cons] at h
   omega
 
-private theorem getD_map_of_lt {l : List ℕ} {f : ℕ → ℕ} {j : ℕ} (hj : j < l.length) :
-    (l.map f).getD j 0 = f (l.getD j 0) := by
-  rw [List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
-    List.getD_eq_getElem _ _ hj]
-
 /-- **Correctness of the reduction to `TSP`.** A graph has a Hamiltonian cycle exactly when its
 distance matrix has a closed tour of length at most the number of cities. -/
 theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
@@ -318,8 +314,8 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
           enc_len [List.length_take, hplen]
         refine chain_iff.2 fun k hk => ?_
         rw [List.length_map, hplen] at hk
-        rw [← List.map_take, ← List.map_append, getD_map_of_lt (by omega),
-          getD_map_of_lt (by omega)]
+        rw [← List.map_take, ← List.map_append, List.getD_map_of_lt _ _ 0 0 (by omega),
+          List.getD_map_of_lt _ _ 0 0 (by omega)]
         exact (Graph.adjBool_eq_true_iff _ _ _).1 (hone k hk)
     · rintro ⟨q, hq, hcov, h3, hch⟩
       have hqlen := hlenV q hq hcov
@@ -340,8 +336,8 @@ theorem toTSP_mem_iff (G : Graph) : toTSP G ∈ TSP ↔ G ∈ HamCycle := by
           rw [List.getD_eq_getElem _ _ hj']
           exact (List.mem_append.1 (List.getElem_mem hj')).elim (hqV _)
             fun h => hqV _ (List.mem_of_mem_take h)
-        rw [← List.map_take, ← List.map_append, getD_map_of_lt (by omega),
-          getD_map_of_lt (by omega)]
+        rw [← List.map_take, ← List.map_append, List.getD_map_of_lt _ _ 0 0 (by omega),
+          List.getD_map_of_lt _ _ 0 0 (by omega)]
         have h₁ := List.idxOf_lt_length_iff.2 (hmem k (by omega))
         have h₂ := List.idxOf_lt_length_iff.2 (hmem (k + 1) (by omega))
         rw [dist_map h₁ h₂, List.getElem_idxOf, List.getElem_idxOf,

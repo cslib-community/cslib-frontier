@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Game-Based Security for Linear All-or-Nothing Transforms
@@ -272,18 +274,15 @@ theorem not_indistinguishableWithin_aontObsGame_of_fullInv {Resource : Type*}
     ¬ Game.IndistinguishableWithin (aontObsGame M O false) (aontObsGame M O true) Within ε := by
   let adv := fullInvObsAdversary M O hO hk
   have hfalse : aontObsGame M O false adv n = PMF.pure false := by
-    rw [aontObsGame]
-    simp only [adv, fullInvObsAdversary, dite_true, Bool.cond_false, PMF.pure_bind]
-    refine (congrArg (PMF.bind _) (funext fun rVec => ?_)).trans (PMF.bind_const _ _)
+    simp only [aontObsGame, adv, fullInvObsAdversary, dite_true, Bool.cond_false, PMF.pure_bind]
+    drop_uniform with rVec
     simp only [invert_transform hdet, Pi.zero_apply, zero_ne_one, decide_false]
   have htrue : aontObsGame M O true adv n = PMF.pure true := by
-    rw [aontObsGame]
-    simp only [adv, fullInvObsAdversary, dite_true, Bool.cond_true, PMF.pure_bind]
-    refine (congrArg (PMF.bind _) (funext fun rVec => ?_)).trans (PMF.bind_const _ _)
+    simp only [aontObsGame, adv, fullInvObsAdversary, dite_true, Bool.cond_true, PMF.pure_bind]
+    drop_uniform with rVec
     simp only [invert_transform hdet, decide_true]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ adv hWithin ?_
-  rw [hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability]
-  simpa only [PMF.pure_apply, ite_true, ENNReal.toNNReal_one] using hε
+  simpa only [hfalse, htrue, Game.advantage_pure_of_ne Bool.false_ne_true] using hε
 
 end PartialObservation
 
@@ -450,13 +449,8 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
   intro n _ dist _
   have heq : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
       oneAontIdealGame F s j₀ dist n := by
-    have hmap : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
-        ((PMF.uniformOfFintype (Fin (s n) → F n)).map
-          ⇑(offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))).bind (dist n) := by
-      simp only [oneAontRealGame, PMF.bind_map]
-      rfl
-    rw [hmap, Cslib.Probability.PMF.uniformOfFintype_map_equiv
-      (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n)), oneAontIdealGame]
+    simp only [oneAontRealGame, oneAontIdealGame]
+    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))
   rw [heq, Game.advantage_self]
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against
@@ -495,16 +489,14 @@ theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Typ
     fun m => recoverCoordDist (M m) (i m) (j₀ m)
   have hreal : oneAontRealGame M i j₀ dist n = PMF.pure true := by
     rw [oneAontRealGame]
-    refine (congrArg (PMF.bind _) (funext fun x => ?_)).trans (PMF.bind_const _ _)
+    drop_uniform with x
     simp only [dist, recoverCoordDist,
       recoverCoord_puncture_eq (Matrix.nonsing_inv_mul (M n) hdet) hzero x, decide_true]
-  have hideal : Game.succProbability (oneAontIdealGame F s j₀ dist n) =
-      (Fintype.card (F n) : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, oneAontIdealGame_recoverCoordDist M i j₀ n,
-      ← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.toNNReal_coe]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ dist hWithin ?_
-  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
+    (Game.succProbability_eq_iff_apply_true_eq (c := (Fintype.card (F n) : ℝ≥0)⁻¹)).mpr (by
+      simpa only [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+        ENNReal.coe_natCast] using oneAontIdealGame_recoverCoordDist M i j₀ n)]
   exact hε
 
 /-- Concrete `recoverCoordDist` coordinate-recovery attack against `offDiagOnes` over any

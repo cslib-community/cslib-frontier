@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Computational.Commitment.Basic
 public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Extract
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -426,15 +426,14 @@ theorem succProbability_pedersen_bindingExperiment_le {d : F.Desc}
       ProbComp (Commitment.BindingCollision (ZMod (F.order d)) (F.Carrier d) (ZMod (F.order d)))) :
     Experiment.succProbability ((F.pedersen d).bindingExperiment A) ≤
       dlAdvantage (F.order d) (F.generator d) (F.pedersenToDL A) := by
-  unfold dlAdvantage
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+  unfold dlAdvantage Experiment.succProbability
   simp only [Commitment.Scheme.bindingExperiment, dlExperiment, dlChallenge, pedersenToDL,
     pedersen_keyGen, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_uniform]
-  refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
-  refine PMF.bind_apply_mono_on_support _ true fun out _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun α _ =>
+    Game.succProbability_bind_mono_on_support _ fun out _ => ?_
   cases hcoll : (F.pedersen d).isBindingCollision (α • F.generator d) out
-  · simp
+  · simp [Game.succProbability]
   · simp [F.inv_mul_eq_of_isBindingCollision_pedersen hcoll]
 
 /-- A message word `m : List Bool` is a canonical Pedersen message for group description `d` if
@@ -839,10 +838,8 @@ theorem succProbability_pedersenBindingGame_le_discreteLogGame (setup : ℕ → 
     simp only [discreteLogGame, Game.withSetup, dlExperiment, pedersenToDLAdversary_encode,
       ProbComp.eval_uniform, ofBits_bits, ZMod.natCast_zmod_val, pmf_norm]
   rw [pedersenBindingGame_eq, hDL]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    (PMF.bind_apply_mono_on_support (setup n) true fun d _ =>
-      (ENNReal.toNNReal_le_toNNReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-        (F.succProbability_pedersen_bindingExperiment_le _))
+  exact Game.succProbability_bind_mono_on_support (setup n) fun d _ =>
+    F.succProbability_pedersen_bindingExperiment_le _
 
 /-- `pedersenToDLAdversary` is uniform strict PPT whenever the binding adversary is. -/
 theorem isPPTOn_pedersenToDLAdversary

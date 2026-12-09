@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
@@ -132,11 +133,8 @@ theorem collisionProb_triangle (seed : PMF ι) (hash : ι → X → Y) (x y z : 
     1 - collisionProb seed hash x z ≤
       (1 - collisionProb seed hash x y) + (1 - collisionProb seed hash y z) := by
   have hcompl (a b : X) : 1 - collisionProb seed hash a b =
-      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal := by
-    have h := PMF.toOuterMeasure_toReal_add_compl seed {i | hash i a = hash i b}
-    change _ + (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal = 1 at h
-    rw [collisionProb]
-    linarith
+      (seed.toOuterMeasure {i | hash i a ≠ hash i b}).toReal :=
+    (PMF.toOuterMeasure_toReal_compl seed {i | hash i a = hash i b}).symm
   rw [hcompl, hcompl, hcompl]
   refine PMF.toOuterMeasure_toReal_le_add seed fun i hi => by
     by_contra hno

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Shared Ideal Random Oblivious Transfer Correlation
@@ -110,8 +110,7 @@ theorem randomOTDist_eq_reparam (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
       (PMF.uniformOfFintype ((Fin k → Bool) × (Fin k → R))).bind fun rb =>
         (PMF.uniformOfFintype (Fin k → R)).map fun rnot =>
           randomOTAnswer (fun j bit => if bit = rb.fst j then rb.snd j else rnot j) rb.fst := by
-  rw [randomOTDist, ← PMF.uniformOfFintype_map_equiv (randomOTSplitEquiv k R).symm,
-    _root_.PMF.map_comp, PMF.uniformOfFintype_bind_map]
-  rfl
+  rw [randomOTDist]
+  relabel_uniform (randomOTSplitEquiv k R).symm
 
 end Cslib.Crypto.Protocols.MPC

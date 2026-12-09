@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Internal SWAR B+-Tree Slice Parameter Bounds and Frame Helpers
@@ -222,18 +223,17 @@ theorem splitFullChild_next_valid {isRoot : Bool}
     splitFullNode_spec (alloc' := sl.alloc + 1) (nodes' := nodes3)
       (leftIdx := (cs r_fin).rootIdx) (rightIdx := sl.alloc) ht2 (hcs r_fin).2 hfull
       (Nat.le_succ _) (Nat.lt_succ_of_lt hchild_lt) (Nat.lt_succ_self _) hchild_lt.ne
-      (by simp [nodes3, sp, Function.update_of_ne hne_ci, Function.update_of_ne hchild_lt.ne])
-      (by simp [nodes3, sp, Function.update_of_ne hidx.ne'])
+      (by update_simp [nodes3, sp])
+      (by update_simp [nodes3, sp])
       fun v hv_er => by
         obtain ⟨hne, hm⟩ := mem_erase.mp hv_er
         have hv_lt := hlt v hm
-        exact ⟨by simp [nodes3, Function.update_of_ne hv_lt.ne, Function.update_of_ne hne,
-          Function.update_of_ne fun h : v = idx => hnot r_fin (h ▸ hm)], hne, hv_lt.ne⟩
+        have hv_idx : v ≠ idx := fun h => hnot r_fin (h ▸ hm)
+        exact ⟨by update_simp [nodes3], hne, hv_lt.ne⟩
   dsimp only [nodes3] at hcntL hcntR
   refine ⟨fun u hu => ?_, leftT, rightT, hrtL, hrtR, by omega, by omega, hhtL, hhtR,
     hsep_chi, hvL, hvR⟩
-  simp [Function.update_of_ne (by omega : u ≠ (cs r_fin).rootIdx),
-    Function.update_of_ne (by omega : u ≠ sl.alloc), Function.update_of_ne (by omega : u ≠ idx)]
+  update_simp
 
 private theorem descendSplitToLeaf_nodes_ge_branch {isRoot : Bool}
     {fp wV t lo hi q f idx c0 : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ}
@@ -340,8 +340,7 @@ private theorem btreeInsert_nodes_eq_nonempty {fp wV t : ℕ} {sl : BTreeSlice} 
     split_ifs with hfull_rt
     · simp only [sl1, splitRootIfFull, hfull_rt, ↓reduceIte] at hv_ge
       dsimp only
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-        Function.update_of_ne (by omega)]
+      update_simp
     · rfl
   have hhi : 2 ^ fp - 1 < 2 ^ fp := Nat.sub_lt (Nat.two_pow_pos _) one_pos
   obtain ⟨ha_desc, hleaf_lt, hdesc_ge⟩ := descendSplitToLeaf_nodes_ge (fuel := hMaxBTree)
@@ -384,7 +383,7 @@ theorem btreeInsert_nodes_eq_of_ge_alloc {fp wV t : ℕ} {sl : BTreeSlice} {mf :
     have h1u : 1 ≤ u := hfin_eq ▸ hu
     simp only [btreeInsert, hsl1, hMaxBTree_eq, descendSplitToLeaf, metaIsLeaf,
       Function.update_self, Nat.one_mod, beq_self_eq_true, ↓reduceIte, finishLeafInsert]
-    split_ifs <;> simp [Function.update_of_ne (by omega : u ≠ 0)]
+    split_ifs <;> update_simp
   · exact btreeInsert_nodes_eq_nonempty ht hcap ha halloc_val hq hrt hht hT hu
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp

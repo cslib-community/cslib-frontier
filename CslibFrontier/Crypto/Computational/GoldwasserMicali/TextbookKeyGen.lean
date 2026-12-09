@@ -19,6 +19,8 @@ import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -367,49 +369,37 @@ private theorem singleLaw_qnrRejectionSpec_some_raw (p a : ℕ) :
         (PMF.map_comp _ _ _).symm
       _ = ((PMF.uniformOfFintype (Fin (2 ^ p.size))).map Fin.val).map g := by
         rw [BitString.uniformList_binaryValue]
-  rw [hmap, PMF.map_comp, PMF.map_apply, tsum_fintype]
+  rw [hmap, PMF.map_comp]
   split_ifs with ha
   · have ha_lt : a < p := by
       simp only [isNonresidueModPrime, Bool.and_eq_true, decide_eq_true_eq] at ha
       exact ha.1.2
-    have ha_pow : a < 2 ^ p.size := lt_trans ha_lt (Nat.lt_size_self p)
-    rw [Finset.sum_eq_single ⟨a, ha_pow⟩]
-    · simp [g, ha, PMF.uniformOfFintype_apply]
-    · intro j _ hj
-      simp only [Function.comp_apply, g]
-      split_ifs <;> simp_all [Fin.ext_iff]
-    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    simp only [Function.comp_apply, g]
-    split_ifs <;> simp_all
+    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _
+        (a₀ := ⟨a, lt_trans ha_lt (Nat.lt_size_self p)⟩) (by simp [g, ha]) fun j _ hj => by
+      simp only [Function.comp_apply, g] at hj
+      split_ifs at hj
+      simp_all [Fin.ext_iff]]
+    simp [PMF.uniformOfFintype_apply]
+  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun j _ hj => by
+      simp only [Function.comp_apply, g] at hj
+      split_ifs at hj
+      simp_all
 
 private theorem primeNonresidueLaw_apply {p : ℕ} [Fact p.Prime] (hp : 2 < p) (a : ℕ) :
     primeNonresidueLaw p hp a =
       if isNonresidueModPrime p a then ((primeNonresidues p).card : ℝ≥0∞)⁻¹ else 0 := by
   classical
   have : Nonempty (primeNonresidues p) := (primeNonresidues_nonempty hp).to_subtype
-  rw [primeNonresidueLaw, PMF.map_apply, tsum_fintype]
+  rw [primeNonresidueLaw]
   split_ifs with ha
   · obtain ⟨u, hu, rfl⟩ := (isNonresidueModPrime_eq_true_iff hp a).mp ha
-    have hu_mem : u ∈ primeNonresidues p := mem_primeNonresidues.mpr hu
-    rw [Finset.sum_eq_single ⟨u, hu_mem⟩]
-    · simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
-    · intro v _ hv
-      simp only [PMF.uniformOfFintype_apply, Fintype.card_coe]
-      split_ifs with heq
-      · exfalso
-        apply hv
-        ext
-        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, heq]
-      · rfl
-    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
-  · refine Finset.sum_eq_zero fun v _ => ?_
-    split_ifs with heq
-    · exfalso
-      subst heq
-      have hmem := mem_primeNonresidues.mp v.property
-      exact ha ((isNonresidueModPrime_eq_true_iff hp _).mpr ⟨v.val, hmem, rfl⟩)
-    · rfl
+    rw [Cslib.Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨u, mem_primeNonresidues.mpr hu⟩) rfl
+      fun v _ hv => Subtype.ext <| Units.ext <| by
+        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, hv]]
+    simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
+  · exact Cslib.Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun v _ hv =>
+      ha ((isNonresidueModPrime_eq_true_iff hp _).mpr ⟨v.val, mem_primeNonresidues.mp v.property,
+        hv⟩)
 
 private theorem acceptProb_qnrRejectionSpec {p : ℕ} [Fact p.Prime] (hp : 2 < p) :
     (qnrRejectionSpec p).acceptProb =
@@ -519,10 +509,9 @@ theorem toOuterMeasure_not_isNonresidueModPrime_le {p : ℕ} [Fact p.Prime] (hp 
       {a | isNonresidueModPrime p a = false} ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
   have hclose := closeTo_sampleNonresidueModPrime hp n {a | isNonresidueModPrime p a = false}
   have htarget0 : (primeNonresidueLaw p hp).toOuterMeasure
-      {a | isNonresidueModPrime p a = false} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro a
-    simp [Set.indicator, primeNonresidueLaw_apply hp]
+      {a | isNonresidueModPrime p a = false} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm =>
+      ha (by simp [primeNonresidueLaw_apply hp, Set.mem_ofPred_eq.mp hm])
   simpa only [htarget0, zero_add] using hclose
 
 private theorem one_div_two_pow_succ_add (n : ℕ) :
@@ -699,17 +688,14 @@ private theorem closeTo_roundTrip_textbookKeyGen {Msg : Type}
     good {msg}ᶜ 0 ?_).trans ?_
   · rintro keys _ ⟨k, hkeq⟩
     obtain ⟨hpk, hsk⟩ := Prod.ext_iff.mp hkeq
-    rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hm : out ∈ ({msg}ᶜ : Set Msg)
-    · rw [Set.indicator_of_mem hm, PMF.apply_eq_zero_iff]
-      intro hout
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
-      obtain ⟨ct, hct, hout_eq⟩ := hout
-      rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout_eq
-      rw [hpk] at hct
-      exact hm (by rw [hout_eq, hsk, hcorrect k hct]; rfl)
-    · exact Set.indicator_of_notMem hm _
+    rw [nonpos_iff_eq_zero]
+    refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun out hout hm => ?_
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨ct, hct, hout_eq⟩ := hout
+    rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout_eq
+    rw [hpk] at hct
+    exact hm (by rw [hout_eq, hsk, hcorrect k hct]; rfl)
   · rw [add_zero]
     exact toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le gen n
 

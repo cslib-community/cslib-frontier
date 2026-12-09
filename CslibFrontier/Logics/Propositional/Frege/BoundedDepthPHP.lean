@@ -195,136 +195,6 @@ private def mkBaseKEval (n s : ℕ) (hs : 1 ≤ s)
       rw [DMFormula.depth_or_cons] at hdep
       omega
 
-/-- Relative DNF formed from the `true`-leaves of the children `fs` above `E.ρ`. -/
-private def dnfOf {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (E : TreeKEval (phpTreeSystem n) s 𝒮 j) (fs : List (DMFormula (Fin (n + 1) × Fin n))) :
-    List (PartialMatching (n + 1) n) :=
-  fs.flatMap fun g =>
-    ((MatchingTree.leaves E.ρ (E.tree g)).filter Prod.snd).map fun p => diffMatching p.1 E.ρ
-
-private theorem mem_dnfOf_iff {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (E : TreeKEval (phpTreeSystem n) s 𝒮 j) {fs : List (DMFormula (Fin (n + 1) × Fin n))}
-    {δ : PartialMatching (n + 1) n} :
-    δ ∈ dnfOf E fs ↔
-      ∃ g ∈ fs, ∃ π, (π, true) ∈ MatchingTree.leaves E.ρ (E.tree g) ∧
-        δ = diffMatching π E.ρ := by
-  simp only [dnfOf, List.mem_flatMap, List.mem_map, List.mem_filter, Prod.exists]
-  constructor
-  · rintro ⟨g, hg, π, b, ⟨hmem, hb⟩, rfl⟩
-    cases b with
-    | false => cases hb
-    | true => exact ⟨g, hg, π, hmem, rfl⟩
-  · rintro ⟨g, hg, π, hmem, rfl⟩
-    exact ⟨g, hg, π, true, ⟨hmem, rfl⟩, rfl⟩
-
-private def stepTree {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (E : TreeKEval (phpTreeSystem n) s 𝒮 j) (ρ' : PartialMatching (n + 1) n)
-    (f : DMFormula (Fin (n + 1) × Fin n)) : MatchingTree (n + 1) n :=
-  if f.depth = j + 1 then
-    match f with
-    | .or fs => canonTree (dnfOf E fs) ρ'
-    | .and fs => (canonTree (dnfOf E (fs.map DMFormula.neg)) ρ').neg
-    | .lit _ _ => E.tree f
-  else E.tree f
-
-private theorem stepTree_neg {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (E : TreeKEval (phpTreeSystem n) s 𝒮 j) (ρ' : PartialMatching (n + 1) n)
-    (f : DMFormula (Fin (n + 1) × Fin n)) :
-    stepTree E ρ' f.neg = (stepTree E ρ' f).neg := by
-  unfold stepTree
-  rw [DMFormula.depth_neg]
-  split_ifs with hdep
-  · cases f with
-    | lit v pos => simpa [DMFormula.neg_lit, phpTreeSystem] using E.treeNeg (.lit v pos)
-    | or fs =>
-      rw [DMFormula.neg_or]
-      dsimp only
-      have hid : List.map (DMFormula.neg ∘ DMFormula.neg) fs = fs :=
-        List.map_id'' (fun g => DMFormula.neg_neg g) fs
-      rw [List.map_map, hid]
-    | and fs =>
-      rw [DMFormula.neg_and]
-      dsimp only
-      rw [MatchingTree.neg_neg]
-  · exact E.treeNeg f
-
-private theorem stepTree_heightLt {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (E : TreeKEval (phpTreeSystem n) s 𝒮 j)
-    {ρ' : PartialMatching (n + 1) n}
-    (hgood : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 →
-      (canonTree (dnfOf E f.orChildren) ρ').height < 2 * s)
-    {f : DMFormula (Fin (n + 1) × Fin n)} (hfS : f ∈ 𝒮) (hfdep : f.depth ≤ j + 1) :
-    (stepTree E ρ' f).height < 2 * s := by
-  by_cases hle : f.depth ≤ j
-  · simp only [stepTree, show f.depth ≠ j + 1 by omega, ↓reduceIte]
-    exact E.heightLt f hfS hle
-  · have heq : f.depth = j + 1 := by omega
-    cases f with
-    | lit _ _ => simp at heq
-    | or fs =>
-      cases fs with
-      | nil => simp at heq
-      | cons g gs =>
-        simp only [stepTree, heq, ↓reduceIte]
-        exact hgood (.or (g :: gs)) hfS trivial heq
-    | and fs =>
-      cases fs with
-      | nil => simp at heq
-      | cons g gs =>
-        simp only [stepTree, heq, ↓reduceIte, MatchingTree.height_neg]
-        have hnegMem : DMFormula.or ((g :: gs).map DMFormula.neg) ∈ 𝒮 :=
-          DMFormula.neg_and (g :: gs) ▸ hneg _ hfS
-        have hnegDep : (DMFormula.or ((g :: gs).map DMFormula.neg)).depth = j + 1 := by
-          rw [← DMFormula.neg_and, DMFormula.depth_neg]
-          exact heq
-        exact hgood (.or ((g :: gs).map DMFormula.neg)) hnegMem trivial hnegDep
-
-private theorem stepTree_evalOrIff {n s j : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
-    (E : TreeKEval (phpTreeSystem n) s 𝒮 j) {ρ' : PartialMatching (n + 1) n}
-    (hρ'Ext : ρ'.Extends E.ρ) {fs : List (DMFormula (Fin (n + 1) × Fin n))}
-    (hfS : .or fs ∈ 𝒮) (hfdep : (DMFormula.or fs).depth ≤ j + 1)
-    {τ : PartialMatching (n + 1) n} (hτρ' : τ.Extends ρ') {b : Bool}
-    (hleaf : MatchingTree.leaves τ (stepTree E ρ' (.or fs)) = [(τ, b)]) :
-    b = true ↔ ∃ g ∈ fs, MatchingTree.leaves τ (stepTree E ρ' g) = [(τ, true)] := by
-  have hchildTree : ∀ g ∈ fs, stepTree E ρ' g = E.tree g := fun g hg => by
-    have hgne : g.depth ≠ j + 1 := by
-      have := DMFormula.depth_lt_of_mem_or hg
-      omega
-    simp only [stepTree, hgne, ↓reduceIte]
-  by_cases hle : (DMFormula.or fs).depth ≤ j
-  · have hne : (DMFormula.or fs).depth ≠ j + 1 := by omega
-    simp only [stepTree, hne, ↓reduceIte] at hleaf
-    rw [E.evalOrIff (.or fs) hfS hle fs rfl τ (hτρ'.trans hρ'Ext) b hleaf]
-    exact exists_congr fun g => and_congr_right fun hg => by rw [hchildTree g hg]; rfl
-  · have heq : (DMFormula.or fs).depth = j + 1 := by omega
-    simp only [stepTree, heq, ↓reduceIte] at hleaf
-    have hmemτ : (τ, b) ∈ MatchingTree.leaves τ (canonTree (dnfOf E fs) ρ') :=
-      hleaf ▸ List.mem_cons_self ..
-    obtain ⟨σ, hσleaf, hτσ⟩ :=
-      MatchingTree.exists_mem_leaves_of_mem_leaves_of_extends hτρ' hmemτ
-    constructor
-    · intro hb
-      subst hb
-      obtain ⟨δ, hδmem, hσδ⟩ := (canonTree_leaf_true_iff hσleaf).mp rfl
-      obtain ⟨g, hg, π, hπleaf, rfl⟩ := (mem_dnfOf_iff E).mp hδmem
-      have hπExt := (MatchingTree.extends_and_size_le_of_mem_leaves hπleaf).1
-      have hσExt := (MatchingTree.extends_and_size_le_of_mem_leaves hσleaf).1
-      refine ⟨g, hg, ?_⟩
-      rw [hchildTree g hg]
-      exact MatchingTree.leaves_of_extends_mem_leaves hπleaf
-        (hτσ.trans (extends_of_extends_diffMatching (hσExt.trans hρ'Ext) hπExt hσδ))
-    · rintro ⟨g, hg, hgleaf⟩
-      rw [hchildTree g hg] at hgleaf
-      obtain ⟨π, hπleaf, hτπ⟩ := MatchingTree.exists_mem_leaves_of_mem_leaves_of_extends
-        (hτρ'.trans hρ'Ext) (hgleaf ▸ List.mem_cons_self ..)
-      have hδmem : diffMatching π E.ρ ∈ dnfOf E fs :=
-        (mem_dnfOf_iff E).mpr ⟨g, hg, π, hπleaf, rfl⟩
-      have hcons : σ.Consistent (diffMatching π E.ρ) :=
-        PartialMatching.Consistent.of_extends hτσ (extends_diffMatching_of_extends hτπ)
-      cases b with
-      | true => rfl
-      | false => exact absurd hcons ((canonTree_leaf_false_iff hσleaf).mp rfl _ hδmem)
-
 /-- Advance a `PHP` `k`-evaluation by one alternation level using the Pigeonhole Switching Lemma. -/
 private theorem stepKEval {n s j k : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}
     (hs : 1 ≤ s) (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮)
@@ -336,7 +206,7 @@ private theorem stepKEval {n s j k : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1)
       stageBound 64 s k ≤ E'.ρ.freeHoles.card ∧ HasLitTrees E'.tree := by
   set ℓ := stageBound 64 s k
   set Sstage := 𝒮.filter fun f => f.IsNonemptyOr ∧ f.depth = j + 1
-  set ℱ := Sstage.image fun f => dnfOf E f.orChildren
+  set ℱ := Sstage.image fun f => E.dnfOf diffMatching f.orChildren
   have hℱcard : ℱ.card < 2 ^ s :=
     Finset.card_image_le.trans_lt <| (Finset.card_le_card fun f hf =>
       Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hf).1, (Finset.mem_filter.mp hf).2.1⟩).trans_lt
@@ -349,7 +219,7 @@ private theorem stepKEval {n s j k : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1)
     | lit _ _ | and _ => simp [DMFormula.IsNonemptyOr] at hor
     | or fs =>
       dsimp only [DMFormula.orChildren] at hδ
-      obtain ⟨g, hg, π, hleaf, rfl⟩ := (mem_dnfOf_iff E).mp hδ
+      obtain ⟨g, hg, π, hleaf, rfl⟩ := (E.mem_dnfOf_iff diffMatching).mp hδ
       have hgdep : g.depth ≤ j := by
         have := DMFormula.depth_lt_of_mem_or hg
         omega
@@ -374,23 +244,18 @@ private theorem stepKEval {n s j k : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1)
   obtain ⟨ρ', hρ'mem, hgood⟩ :=
     exists_extension_canonTree_height_lt hℱwidth hℱcard (by omega) hℓle hparam
   obtain ⟨hρ'Ext, hρ'Free⟩ := PartialMatching.mem_extensions_iff.mp hρ'mem
-  have hgoodF : ∀ f ∈ 𝒮, f.IsNonemptyOr → f.depth = j + 1 →
-      (canonTree (dnfOf E f.orChildren) ρ').height < 2 * s := fun f hfS hor hdep =>
-    hgood _ (Finset.mem_image.mpr ⟨f, Finset.mem_filter.mpr ⟨hfS, hor, hdep⟩, rfl⟩)
-  refine ⟨{
-    ρ := ρ'
-    tree := stepTree E ρ'
-    heightLt := fun f hfS hfdep => stepTree_heightLt hneg E hgoodF hfS hfdep
-    treeNeg := stepTree_neg E ρ'
-    treeOrNil := by
-      simp only [stepTree, DMFormula.depth_or_nil, Nat.zero_ne_add_one, ↓reduceIte]
-      exact E.treeOrNil
-    evalOrIff := fun f hfS hfdep fs hfEq τ hτρ' b hleaf => by
-      subst hfEq
-      exact stepTree_evalOrIff E hρ'Ext hfS hfdep hτρ' hleaf
-  }, hρ'Free.ge, fun i j₀ => by
-    simp only [stepTree, DMFormula.depth_lit, Nat.zero_ne_add_one, ↓reduceIte]
-    exact hlit i j₀⟩
+  let E' := E.step hneg hρ'Ext (fun fs => canonTree (E.dnfOf diffMatching fs) ρ')
+    (fun f hfS hor hdep =>
+      hgood _ (Finset.mem_image.mpr ⟨f, Finset.mem_filter.mpr ⟨hfS, hor, hdep⟩, rfl⟩))
+    (fun fs τ hτρ' b hleaf => E.evalOrIff_of_dnfTree (consistent := PartialMatching.Consistent)
+      hρ'Ext hτρ' hleaf (fun h => (canonTree_leaf_true_iff h).mp rfl)
+      (fun h => (canonTree_leaf_false_iff h).mp rfl)
+      (fun h1 h2 h3 => extends_of_extends_diffMatching h1 h2 h3)
+      (fun h1 h2 => PartialMatching.Consistent.of_extends h1 (extends_diffMatching_of_extends h2)))
+  refine ⟨E', (TreeKEval.step_ρ ..).symm ▸ hρ'Free.ge, fun i j₀ => ?_⟩
+  rw [show E'.tree = E.stepTree _ from TreeKEval.step_tree ..]
+  simp only [TreeKEval.stepTree, DMFormula.depth_lit, Nat.zero_ne_add_one, ↓reduceIte]
+  exact hlit i j₀
 
 /-- Existence of a full depth-`d` `PHP` `TreeKEval` leaving `≥ 32 * s` free holes. -/
 private theorem exists_kEval {n d s : ℕ} {𝒮 : Finset (DMFormula (Fin (n + 1) × Fin n))}

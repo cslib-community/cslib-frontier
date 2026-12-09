@@ -13,12 +13,12 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLema
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Variables
@@ -411,18 +411,15 @@ noncomputable def Iso.isoPseudoExpectation [Fintype V] [Fintype W] [LinearOrder 
 
 theorem totalDegree_isoRowPoly_le [Fintype W] (v : V) :
     (isoRowPoly (W := W) (R := R) v).totalDegree ≤ 1 := by
-  unfold isoRowPoly
-  total_degree
+  total_degree [isoRowPoly]
 
 theorem totalDegree_isoColPoly_le [Fintype V] (w : W) :
     (isoColPoly (V := V) (R := R) w).totalDegree ≤ 1 := by
-  unfold isoColPoly
-  total_degree
+  total_degree [isoColPoly]
 
 theorem totalDegree_isoAdjPoly_le [Fintype V] [Fintype W] (G : SimpleGraph V) (H : SimpleGraph W)
     (v : V) (w : W) : (isoAdjPoly (R := R) G H v w).totalDegree ≤ 1 := by
-  unfold isoAdjPoly
-  total_degree
+  total_degree [isoAdjPoly]
 
 /-- Graphs of different vertex cardinalities are refuted in Sherali–Adams degree `1` over any
 strictly ordered field. -/
@@ -452,17 +449,10 @@ theorem refutableInDegree_one_iso_of_card_ne {R : Type*} [Field R] [LinearOrder 
       List.sum_nil, add_zero, Function.comp_def, Finset.sum_map_toList]
     have hrow : (∑ v : V, C (-c⁻¹) * isoRowPoly (W := W) (R := R) v) =
         C (-c⁻¹) * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card V : R)) := by
-      rw [← Finset.mul_sum]
-      congr 1
-      simp only [isoRowPoly, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_one, map_natCast]
+      sum_ring [isoRowPoly, map_natCast]
     have hcol : (∑ w : W, C c⁻¹ * isoColPoly (V := V) (R := R) w) =
         C c⁻¹ * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card W : R)) := by
-      rw [← Finset.mul_sum]
-      congr 1
-      simp only [isoColPoly, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_one, map_natCast]
-      rw [Finset.sum_comm]
+      sum_ring [isoColPoly, map_natCast]
     rw [hrow, hcol]
     have hcancel : C (-c⁻¹) * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card V : R)) +
         C c⁻¹ * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card W : R)) =
@@ -529,16 +519,14 @@ theorem refutableInDegree_one_iso_of_edgeCount_ne {R : Type*} [Field R] [LinearO
       have h1 : ∀ w : W, (∑ v : V, ∑ v' ∈ Finset.univ.filter (G.Adj v),
           (X (v', w) : MvPolynomial (V × W) R)) = ∑ v' : V, C (degG v' : R) * X (v', w) :=
         fun w => sum_filter_adj_eq G (fun v' => X (v', w))
-      simp_rw [h1, Finset.mul_sum]
-      rw [Finset.sum_comm]
+      sum_ring [h1]
     have hsum_adjH : (∑ v : V, ∑ w : W, ∑ w' ∈ Finset.univ.filter (H.Adj w),
         (X (v, w') : MvPolynomial (V × W) R)) =
         ∑ w' : W, C (degH w' : R) * ∑ v : V, X (v, w') := by
       have h1 : ∀ v : V, (∑ w : W, ∑ w' ∈ Finset.univ.filter (H.Adj w),
           (X (v, w') : MvPolynomial (V × W) R)) = ∑ w' : W, C (degH w' : R) * X (v, w') :=
         fun v => sum_filter_adj_eq H (fun w' => X (v, w'))
-      simp_rw [h1, Finset.mul_sum]
-      rw [Finset.sum_comm]
+      sum_ring [h1]
     have hadj_tot : (∑ p : V × W, C (-c⁻¹) * isoAdjPoly (R := R) G H p.1 p.2) =
         C (-c⁻¹) * ((∑ v' : V, C (degG v' : R) * ∑ w : W, X (v', w)) -
           (∑ w' : W, C (degH w' : R) * ∑ v : V, X (v, w'))) := by
@@ -547,17 +535,11 @@ theorem refutableInDegree_one_iso_of_edgeCount_ne {R : Type*} [Field R] [LinearO
     have hrow_tot : (∑ v : V, C (c⁻¹ * (degG v : R)) * isoRowPoly (W := W) (R := R) v) =
         C c⁻¹ * ((∑ v : V, C (degG v : R) * ∑ w : W, X (v, w)) -
           C (∑ v : V, (degG v : R))) := by
-      rw [mul_sub, Finset.mul_sum, map_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      simp only [isoRowPoly, map_mul]
-      ring
+      sum_ring [isoRowPoly, map_sum, map_mul]
     have hcol_tot : (∑ w : W, C (-c⁻¹ * (degH w : R)) * isoColPoly (V := V) (R := R) w) =
         C (-c⁻¹) * ((∑ w : W, C (degH w : R) * ∑ v : V, X (v, w)) -
           C (∑ w : W, (degH w : R))) := by
-      rw [mul_sub, Finset.mul_sum, map_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun w _ => ?_
-      simp only [isoColPoly, map_mul]
-      ring
+      sum_ring [isoColPoly, map_sum, map_mul]
     rw [hadj_tot, hrow_tot, hcol_tot]
     have hcomb :
         C (-c⁻¹) * ((∑ v' : V, C (degG v' : R) * ∑ w : W, X (v', w)) -

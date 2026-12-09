@@ -12,9 +12,8 @@ public import CslibFrontier.Computability.Interactive.Sumcheck.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Static coefficient tables for sumcheck
@@ -85,15 +84,13 @@ theorem isOraclePPTOn_readRow {α : Type} {enc : α ↪ List Bool} {external cha
     IsOraclePPTOn enc (encList encNat)
       (fun a => readRow (external a) (challenges a) (d a) (width a)) := by
   apply ProofWord.isOraclePPTOn_readValues _ hw
-  have hi := ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
-  have ha : ComputableInPolyTime (fun q : α × ℕ => (⟨external q.1, challenges q.1, q.2⟩ : Address))
-      (encProd enc encUnary) encAddress := by fun_prop
-  have hbody := ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
-    (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
-      (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const false)
-        (ComputableInPolyTime.encoding_comp ha)))
-  exact ComputableInPolyTime.mapWithInput (by fun_prop :
-    ComputableInPolyTime (fun a => List.range (d a + 1)) enc (encList encUnary)) hbody
+  have _ : ComputableInPolyTime
+      (fun q : α × ℕ => encAddress ⟨external q.1, challenges q.1, q.2⟩)
+      (encProd enc encUnary) encBits := .encoding_comp (by polytime)
+  change ComputableInPolyTime
+    (fun a => (List.range (d a + 1)).map fun i =>
+      true :: true :: false :: encAddress ⟨external a, challenges a, i⟩) enc (encList encBits)
+  polytime
 
 /-- The row lookup is deterministic under a fixed static proof. -/
 theorem run_readRow (π : List Bool → Bool) (external challenges : List ℕ) (d width : ℕ) :

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.SumDomain
+import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -85,7 +86,7 @@ def buildOutEntries (args : BuildOutArgs) : Memory.Prog (ℕ × ℕ) :=
     else
       Memory.alloc 0 >>= fun ptr => pure (ptr, 0)
   else
-    powProg ⟨args.dom, args.outLen⟩ >>= fun numEntries =>
+    powProg args.dom args.outLen >>= fun numEntries =>
     Memory.allocDirty numEntries >>= fun entriesPtr =>
     iterate buildEntryStep
       ⟨args.dom, args.x, args.outPtr, args.outLen, args.bucketPtr, args.bucketLen, entriesPtr⟩
@@ -201,12 +202,10 @@ theorem buildOutEntries_spec {w : ℕ} {args : BuildOutArgs} {outScope : List �
             simpa using hlist.append_one (entryFn k)
           · dsimp only [sumArgs, perEntry]
             omega) fun _ _ h _ => h
-      have hpow := Memory.FramedTriple.of_readOnly (powProg_valid (w := w) _ hs0)
-        (powProg_state ⟨args.dom, args.outLen⟩ s) (powProg_result _ s) (powProg_cost _ s)
+      have hpow := powProg_spec (w := w) (base := args.dom) (exp := args.outLen) hs0
       refine (hpow.call_eq (Set.empty_subset _) (Memory.FramedTriple.allocDirty_bind hfit
         (hloop.call (c₂ := 0) subset_rfl fun _ t ⟨_, hfr, hlist⟩ _ =>
           Memory.FramedTriple.pure ⟨rfl, hfr, hlist⟩))).mono ?_ fun _ _ => id
-      dsimp only
       rw [Nat.mul_comm perEntry]
       omega
   obtain ⟨hv, hc, hm, hr, hfr, hlist⟩ := framedTriple_iff_realization.mp hft
@@ -232,15 +231,15 @@ theorem buildOutEntries_realizes :
           Fits w B)
       (fun _ _ => 0) := by
   unfold buildOutEntries
-  realize [powProg_realizes, sumDomainValues_realizes]
+  realize [realizes_powProg, sumDomainValues_realizes]
   · exact h.1
   · exact h.1
-  · exact h.2.2.1.of_le (Nat.le_add_left _ _)
+  · exact h.2.2.1.of_le
+      ((Nat.pow_le_pow_left (le_max_right 1 d.dom) _).trans (Nat.le_add_left _ _))
   · obtain ⟨h1, hout, hfit_fr, bucket, B, maxScope, hblen, hbf, hmax, hdomPow, hcapB, hB⟩ := h
     have hdom : 0 < d.dom := Nat.pos_of_ne_zero ‹_›
     have hmax_dom : max 1 d.dom = d.dom := max_eq_right hdom
     rw [powProg_state, powProg_result]
-    dsimp only
     have hfit_fr' : Fits w (s.frontier + d.dom ^ d.outLen) := by simpa [hmax_dom] using hfit_fr
     refine iterationSafe_of_stepInv _ _ w _
       (fun j curIdx t => curIdx + j = d.dom ^ d.outLen ∧

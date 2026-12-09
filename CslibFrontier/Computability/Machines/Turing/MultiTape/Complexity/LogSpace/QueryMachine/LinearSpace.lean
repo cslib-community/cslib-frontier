@@ -99,16 +99,10 @@ theorem LinearSpace.sumHandoff {σ τ : Type} (init : σ ⊕ τ)
        emit := fun _ => []
        halted := Sum.elim (fun _ => false) M₂.halted
        finish := finish } : QueryMachine (σ ⊕ τ)).LinearSpace (encSum encS encT) where
-  query := sumElim hquery₁ hquery₂
-  next := by
-    refine (sumElimFst
-      (f := fun p : σ × Option Bool =>
-        if M₁.halted p.1 then (Sum.inr (resume p.1) : σ ⊕ τ) else Sum.inl (M₁.next p))
-      (g := fun p : τ × Option Bool => (Sum.inr (M₂.next p) : σ ⊕ τ)) ?_ ?_)
-    · space
-    · space
+  query := by space
+  next := by space
   emit := budget_const []
-  halted := sumElim (budget_const (encIn := encS) false) hhalted₂
+  halted := by space
   finish := hfinish
 
 end Turing.QueryMachine

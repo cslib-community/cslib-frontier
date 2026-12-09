@@ -17,6 +17,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Tactic.Linarith
@@ -149,7 +150,6 @@ private theorem entropy_sub_binEntropy_div_log_two_le_holevoInformation_bool
       ENNReal.toReal_mul, POVM.measureDensity_apply,
       ENNReal.toReal_ofReal (M.densityProb_nonneg (hσ b).posSemidef y)]
   have herr : (J'.toOuterMeasure {z | z.1 ≠ z.2}).toReal = 1 - p := by
-    have hcomp := PMF.toOuterMeasure_toReal_add_compl J' {z : Bool × Bool | z.1 = z.2}
     have hdiag : (J'.toOuterMeasure {z : Bool × Bool | z.1 = z.2}).toReal = p := by
       rw [PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun b _ => ?_
@@ -158,9 +158,7 @@ private theorem entropy_sub_binEntropy_div_log_two_le_holevoInformation_bool
         simpa only [J', Prod.swap_prod_mk] using
           PMF.map_apply_of_injective J Prod.swap_injective (b, b)
       simp only [Set.mem_ofPred_eq, ↓reduceIte, hswap_app, hJ_apply]
-    change (J'.toOuterMeasure {z : Bool × Bool | z.1 = z.2}).toReal +
-      (J'.toOuterMeasure {z : Bool × Bool | z.1 ≠ z.2}).toReal = 1 at hcomp
-    linarith
+    rw [← hdiag, ← PMF.toOuterMeasure_toReal_compl]; rfl
   have hsym : Real.binEntropy (1 - p) = Real.binEntropy p := by
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub,
       Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, sub_sub_cancel, add_comm]

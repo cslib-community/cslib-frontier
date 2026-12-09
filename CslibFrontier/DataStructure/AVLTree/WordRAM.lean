@@ -7,7 +7,8 @@ Authors: Stefan Langerman
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Insert
+public import CslibFrontier.Computability.PointerMachine.Assemble
+public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Insert
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 
 /-!
@@ -44,7 +45,8 @@ theorem insert_correct {w b : ℕ} (field : Fin (extra + 1)) (notKey : field ≠
     (matched : PointerMachine.Matches id field tree original) (valid : original.Valid)
     (cursor : s.ptr 0 = root tree) (rootReg : s.ptr 1 = root tree) (pc : s.pc = 0) :
     let limit := 282 * Nat.log 2 (original.elements.card + 1) + extra + 31
-    let code := PointerMachine.insert (M := model) .zero .maxSucc .lt .heavy .le field source
+    let code := (PointerMachine.Structured.insert (M := model) .zero .maxSucc .lt .heavy .le
+      field source).program
     let S := scalars (layout extra (regs + 1))
     Cslib.WordRAM.Fits w (nodeAddr (layout extra (regs + 1)) (s.heap.length + limit)) →
     Cslib.WordRAM.Fits w (b + limit) →
@@ -56,18 +58,22 @@ theorem insert_correct {w b : ℕ} (field : Fin (extra + 1)) (notKey : field ≠
         ⟨S.blockSize code * t.pc, z⟩ k ∧ Repr S.encode t z ∧
       Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * t.pc, z⟩ = .halt 0 := by
   intro limit code S memory values
-  obtain ⟨t, result, time, run, _, bound, outcome⟩ :=
-    PointerMachine.insert_correct (M := model) .zero .maxSucc .lt .heavy .le id
+  obtain ⟨t, result, _, exec, outcome⟩ :=
+    PointerMachine.Structured.insert_correct (M := model) .zero .maxSucc .lt .heavy .le id
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ => rfl) (fun _ _ => rfl) field notKey source safe s tree original
-      rep distinct matched valid cursor rootReg pc
+      rep distinct matched valid cursor rootReg
+  obtain ⟨time, htime, run⟩ := exec.executes pc
+  have bound : time ≤ limit := by
+    dsimp only [limit]
+    omega
   obtain ⟨z, k, cost, execution, representation, halt⟩ :=
     Cslib.PointerMachine.WordRAM.Natural.executes_compile stateValid run bound initial memory values
   have overhead : S.overhead code ≤ 4 * extra + 22 := by
     have h := Cslib.PointerMachine.WordRAM.Natural.overhead_le code
     change S.overhead code ≤ max 7 (4 * (3 + (extra + 1)) + 6) at h
     omega
-  refine ⟨t, result, z, k, outcome, cost.trans (Nat.mul_le_mul overhead bound), ?_,
+  refine ⟨_, result, z, k, outcome.withPc _, cost.trans (Nat.mul_le_mul overhead bound), ?_,
     representation, halt⟩
   simpa only [pc, Nat.mul_zero] using execution
 

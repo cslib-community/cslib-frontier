@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.ReplacementCounting
 public import CslibFrontier.Foundations.LinearAlgebra.ReplacementDesign
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -427,10 +427,8 @@ theorem subsetPairCount_le_exp_mul_log_ratio {R Q n q : ℕ} {c : ℝ}
     rw [Real.exp_natCast_mul, Real.exp_log (by positivity)]
     gcongr
     linarith
-  have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) := by
-    rw [Real.exp_natCast_mul]
-    gcongr
-    linarith [Real.add_one_le_exp (2 * ((R : ℝ) / Q))]
+  have hpow_n : (1 + 2 * ((R : ℝ) / Q)) ^ n ≤ Real.exp (n * (2 * ((R : ℝ) / Q))) :=
+    Real.one_add_pow_le_exp (by positivity) n
   have hqL : (q : ℝ) * L ≤ c * n * ((R : ℝ) / Q) * L := by gcongr; linarith
   have hnL := mul_le_mul_of_nonneg_left hlog_one
     (show 0 ≤ 2 * (n : ℝ) * ((R : ℝ) / Q) by positivity)

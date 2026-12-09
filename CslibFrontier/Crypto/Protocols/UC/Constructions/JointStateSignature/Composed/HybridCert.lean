@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -139,14 +140,12 @@ private theorem computable_decOptFin (m : ℕ) [NeZero m] :
 @[local fun_prop]
 private theorem computable_decJucSide (m : ℕ) [NeZero m] :
     ComputableInPolyTime (decJucSide m) encBits (encJucSide m) := by
-  have hslots := sigSlotsDecoder.computableInPolyTime
   realize_ppt [decJucSide]
 
 @[local fun_prop]
 private theorem computable_jucStateCodec_decode (m : ℕ) [NeZero m] {γ : Type}
     {encIn : γ ↪ List Bool} {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => (jucStateCodec m).decode (w a)) encIn (encJucState m) := by
-  have hopt := (Decoder.option Decoder.bits).computableInPolyTime
   realize_ppt [jucStateCodec]
 
 @[local fun_prop]
@@ -227,11 +226,10 @@ private theorem computable_sigSlots_onVerifier_comp {γ : Type} {encIn : γ ↪ 
 private theorem computable_sigKeyOf {γ : Type} {encIn : γ ↪ List Bool}
     {r : γ → Option SigOutput} (hr : ComputableInPolyTime r encIn sigPartyPort.reply) :
     ComputableInPolyTime (fun a => sigKeyOf (r a)) encIn (encOption encBits) := by
-  have h : ComputableInPolyTime
-      (fun a => (r a).elim none encSigOutput_key_payload?) encIn (encOption encBits) := by
-    have hp := encSigOutput_key_payload?_polyTime
-    realize_ppt
-  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
+  have _ := encSigOutput_key_payload?_polyTime
+  exact (by realize_ppt : ComputableInPolyTime
+    (fun a => (r a).elim none encSigOutput_key_payload?) encIn (encOption encBits)).of_enc_eq
+    fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
 
 @[local fun_prop]
 private theorem computable_sigSlots_deliver :
@@ -285,9 +283,7 @@ private theorem computable_jucState_onParty (m : ℕ) [NeZero m] (i : Fin 2) {γ
     (hreq : ComputableInPolyTime req encIn (jucIOPort m).query) :
     ComputableInPolyTime (fun a => (s a).onParty (r a) i (req a))
       encIn (encProd sigPartyPort.reply (encJucState m)) := by
-  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-  · realize_ppt [JucState.onParty, SigSlots.onInput]
-  · realize_ppt [JucState.onParty, SigSlots.onInput]
+  fin_cases i <;> realize_ppt [JucState.onParty, SigSlots.onInput]
 
 @[local fun_prop]
 private theorem computable_jucState_fetchKey (m : ℕ) (j : Fin m) {γ : Type}
@@ -609,11 +605,10 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
       (sigPartyPort.reply r).length ≤ sb p := fun p q _ hr => by
     supp_cases hr [WordInterface.lowerQuery]
     exact hsb p q _
-  have hqlen : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool =>
         ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode x.2)).length)
-      (encProd (encPPTParam 2) encBits) encUnary := by
-    realize_ppt
+      (encProd (encPPTParam 2) encBits) encUnary := by realize_ppt
   refine ⟨{
     codec := fun _ _ => jucStateCodec m
     init := by
@@ -625,11 +620,7 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
     growth := fun p w =>
       34 * sb p + 32 * ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +
         4 * m + 136
-    growth_poly := ((((PolyBounded.const 34).mul
-        (hsb_poly.comp (ComputableInPolyTime.fst _ _).polyBounded_length)).add
-      ((PolyBounded.const 32).mul
-        (by simpa only [encUnary_apply, List.length_replicate] using hqlen.polyBounded_length))).add
-      (PolyBounded.const (4 * m))).add (PolyBounded.const 136)
+    growth_poly := by growth_poly
     preserve := fun p req s res hres => by
       supp_cases hres [wordHandle] with ⟨y, hy, rfl⟩
       replace hy := congrArg (fun st : JucState m =>

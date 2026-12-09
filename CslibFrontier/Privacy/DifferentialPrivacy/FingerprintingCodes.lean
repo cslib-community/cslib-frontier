@@ -16,6 +16,7 @@ import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -447,10 +448,7 @@ private theorem sum_range_mul_two_mul_sub (n : ℕ) :
     have hsplit : ∑ s ∈ Finset.range (k + 1), (s : ℝ) * (2 * (s : ℝ) - ((k + 1 : ℕ) : ℝ)) =
         (∑ s ∈ Finset.range (k + 1), (s : ℝ) * (2 * (s : ℝ) - (k : ℝ))) -
           ∑ s ∈ Finset.range (k + 1), (s : ℝ) := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      push_cast
-      ring
+      sum_ring [Nat.cast_add, Nat.cast_one]
     rw [hsplit, ih, hlin]
     push_cast
     ring
@@ -542,8 +540,7 @@ theorem fingerprinting_col_lower_bound {n : ℕ} (hn : 1 ≤ n) (g : BitString n
                 mul_le_mul_of_nonneg_left (hγ x) (by positivity)
       _ = (∑ x : BitString n, (fingerprintingColPMF n x).toReal *
             (|2 * (BitString.weight x : ℝ) - (n : ℝ)| / ((n : ℝ) + 2))) * γ := by
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun x _ => by ring
+          sum_ring
       _ ≤ (1 / 2) * γ := by
           have hγ_nn : 0 ≤ γ := (abs_nonneg _).trans (hγ fun _ => false)
           exact mul_le_mul_of_nonneg_right (fingerprintingColPMF_sum_abs_weight_le n) hγ_nn
@@ -710,11 +707,9 @@ private theorem fingerprintingReplaced_flipAllCols (i : Fin n) (V : κ → BitSt
 private theorem fingerprintingScore_flipAllCols [Fintype κ] (i : Fin n)
     (V : κ → BitString (n + 2)) (a : κ → ℝ) :
     fingerprintingScore (flipAllCols i V) i a = -fingerprintingScore V i a := by
-  rw [fingerprintingScore, fingerprintingScore, ← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp only [fingerprintingDataset, fingerprintingShadowRow, flipAllCols, Equiv.coe_fn_mk,
-    Function.comp_apply, swapRowShadow, Equiv.swap_apply_left, Equiv.swap_apply_right]
-  ring
+  sum_ring [fingerprintingScore, fingerprintingDataset, fingerprintingShadowRow, flipAllCols,
+    Equiv.coe_fn_mk, Function.comp_apply, swapRowShadow, Equiv.swap_apply_left,
+    Equiv.swap_apply_right]
 
 private def flipOneCol [DecidableEq κ] (i : Fin n) (j₀ : κ) :
     (κ → BitString (n + 2)) ≃ (κ → BitString (n + 2)) where
@@ -858,29 +853,21 @@ theorem fingerprintingCodePMF_replaced_sq_le [Fintype κ] [DecidableEq κ] {R : 
     have hsq : ∀ r, (fingerprintingScore V i (proj r)) ^ 2 =
         ∑ j₁ : κ, ∑ j₂ : κ,
           fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r := fun r => by
-      rw [sq, fingerprintingScore, Finset.sum_mul]
-      refine Finset.sum_congr rfl fun j₁ _ => Finset.mul_sum _ _ _
+      sum_ring [fingerprintingScore, fingerprintingColTerm]
     simp_rw [hsq, Finset.mul_sum]
     rw [Summable.tsum_finsetSum fun j₁ _ =>
       summable_sum fun j₂ _ => summable_replaced_mul_colTerm_prod M proj hproj i V j₁ j₂]
     exact Finset.sum_congr rfl fun j₁ _ =>
       Summable.tsum_finsetSum fun j₂ _ => summable_replaced_mul_colTerm_prod M proj hproj i V j₁ j₂
-  simp_rw [hexpand, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  have hswap : ∀ j₁ : κ,
-      ∑ V : κ → BitString (n + 2), ∑ j₂ : κ, (fingerprintingCodePMF n κ V).toReal *
-        (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-          (fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r)) =
-      ∑ j₂ : κ, ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
-        (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-          (fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r)) :=
-    fun _ => Finset.sum_comm
-  simp_rw [hswap]
-  calc ∑ j₁ : κ, ∑ j₂ : κ,
+  calc ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
+          (∑' r, (M (fingerprintingReplaced V i) r).toReal *
+            (fingerprintingScore V i (proj r)) ^ 2)
+      = ∑ j₁ : κ, ∑ j₂ : κ,
           ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
             (∑' r, (M (fingerprintingReplaced V i) r).toReal *
-              (fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r))
-      = ∑ j₁ : κ, ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
+              (fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₂ r)) := by
+        sum_ring [hexpand]
+    _ = ∑ j₁ : κ, ∑ V : κ → BitString (n + 2), (fingerprintingCodePMF n κ V).toReal *
           (∑' r, (M (fingerprintingReplaced V i) r).toReal *
             (fingerprintingColTerm V i proj j₁ r * fingerprintingColTerm V i proj j₁ r)) := by
         refine Finset.sum_congr rfl fun j₁ _ => Finset.sum_eq_single j₁
@@ -939,35 +926,21 @@ private theorem fingerprintingCodePMF_sum_score_eq_col_sum [Fintype κ] [Decidab
         ((∑ i : Fin n, (((V j i.castSucc.castSucc).toNat : ℝ) -
             ((V j (Fin.last (n + 1))).toNat : ℝ))) *
           (∑' r, (M (fingerprintingDataset V) r).toReal * proj r j)) := by
-  rw [Finset.sum_comm]
-  have hpt : ∀ V,
-      ∑ i : Fin n, (fingerprintingCodePMF n κ V).toReal *
-          (∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r)) =
-      ∑ j : κ, (fingerprintingCodePMF n κ V).toReal *
-        ((∑ i : Fin n, (((V j i.castSucc.castSucc).toNat : ℝ) -
-            ((V j (Fin.last (n + 1))).toNat : ℝ))) *
-          (∑' r, (M (fingerprintingDataset V) r).toReal * proj r j)) := fun V => by
-    rw [← Finset.mul_sum, ← Finset.mul_sum]
-    congr 1
-    have htsum_j : ∀ i : Fin n,
-        ∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r) =
-        ∑ j : κ, (((V j i.castSucc.castSucc).toNat : ℝ) -
-            ((V j (Fin.last (n + 1))).toNat : ℝ)) *
-          (∑' r, (M (fingerprintingDataset V) r).toReal * proj r j) := fun i => by
-      simp_rw [fingerprintingScore, Finset.mul_sum]
-      rw [Summable.tsum_finsetSum fun j _ =>
-        Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun r _ => by
-          simpa only [fingerprintingColTerm] using abs_fingerprintingColTerm_le V i proj hproj j r]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [← tsum_mul_left]
-      refine tsum_congr fun r => ?_
-      simp only [fingerprintingDataset, fingerprintingShadowRow]
-      ring
-    simp_rw [htsum_j]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => (Finset.sum_mul _ _ _).symm
-  simp_rw [hpt]
-  exact Finset.sum_comm
+  have htsum_j : ∀ (V : κ → BitString (n + 2)) (i : Fin n),
+      ∑' r, (M (fingerprintingDataset V) r).toReal * fingerprintingScore V i (proj r) =
+      ∑ j : κ, (((V j i.castSucc.castSucc).toNat : ℝ) -
+          ((V j (Fin.last (n + 1))).toNat : ℝ)) *
+        (∑' r, (M (fingerprintingDataset V) r).toReal * proj r j) := fun V i => by
+    simp_rw [fingerprintingScore, Finset.mul_sum]
+    rw [Summable.tsum_finsetSum fun j _ =>
+      Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun r _ => by
+        simpa only [fingerprintingColTerm] using abs_fingerprintingColTerm_le V i proj hproj j r]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [← tsum_mul_left]
+    refine tsum_congr fun r => ?_
+    simp only [fingerprintingDataset, fingerprintingShadowRow]
+    ring
+  sum_ring [htsum_j]
 
 private def splitColEquiv [DecidableEq κ] (j : κ) :
     (BitString (n + 2) × ({k : κ // k ≠ j} → BitString (n + 2))) ≃ (κ → BitString (n + 2)) where

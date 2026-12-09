@@ -168,8 +168,7 @@ theorem totalDegree_coeff_relativeCriticalLower_le (hell : 1 ≤ ell)
       F.totalDegree + 1 := by
   rw [criticalLower, zero_pow (by omega : ell ≠ 0), C_0, zero_sub, AddMonoidAlgebra.coeff_neg,
     Finsupp.neg_apply, coeff_C_mul, coeff_pderiv, ← Nat.cast_succ, ← C_eq_natCast]
-  have := totalDegree_coeff_relativeSource_le F (s + Finsupp.single i 1)
-  total_degree
+  total_degree [totalDegree_coeff_relativeSource_le]
 
 /-- Each coefficient of the zero-centered relative deformed objective has parameter degree
 at most the source degree plus one. The separated potential has constant coefficients.
@@ -185,8 +184,7 @@ theorem totalDegree_coeff_relativeDeformedPolynomial_le (ell : ℕ)
     simpa only [map_zero] using (potentialPolynomial_map C ell (fun _ : Fin n => (0 : ℤ))).symm
   simp only [deformedPolynomial, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
     hpotential, coeff_map, coeff_C_mul, ← C_eq_natCast]
-  have := totalDegree_coeff_relativeSource_le F s
-  total_degree
+  total_degree [totalDegree_coeff_relativeSource_le]
 
 /-- The relative critical-value polynomial with zero centers. Its coefficients retain
 the penalty variable at `none` and the original parameters at `some i`. -/

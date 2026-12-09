@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
@@ -221,14 +222,13 @@ private lemma conditionalSnd_true_eq_of_boundary [Finite υ] (ν : PMF (υ × Bo
       (conditionalSnd ν u true).toReal = (ν.map Prod.snd true).toReal := by
   let := Fintype.ofFinite υ
   have hsum := (map_snd_true_toReal_eq_sum ν).symm
-  have hw1 : ∑ v : υ, (ν.map Prod.fst v).toReal = 1 := sum_toReal _
   rcases hc01 with h0 | h1
   · exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg).mp (hsum.trans h0) u
         (Finset.mem_univ u)).imp_right fun h => h.trans h0.symm
   · have hsum1 :
         ∑ v : υ, (ν.map Prod.fst v).toReal * (1 - (conditionalSnd ν v true).toReal) = 0 := by
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hsum.trans h1, sub_self]
+      rw [sum_toReal_mul_one_sub, hsum.trans h1, sub_self]
     exact (mul_eq_zero.mp <| (Finset.sum_eq_zero_iff_of_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr (toReal_apply_le_one _ _))).mp
         hsum1 u (Finset.mem_univ u)).imp_right fun h => (sub_eq_zero.mp h).symm.trans h1.symm
@@ -264,8 +264,7 @@ private lemma mutualInfo_eq_sum_binaryKL [Fintype υ] (ν : PMF (υ × Bool)) :
     have hp_lt1 : p_bar < 1 := lt_of_le_of_ne (toReal_apply_le_one _ _) hbd.2
     have hp_sum : p_bar = ∑ u : υ, w u * q u := map_snd_true_toReal_eq_sum ν
     have h1p_sum : 1 - p_bar = ∑ u : υ, w u * (1 - q u) := by
-      have hw1 : ∑ u : υ, w u = 1 := sum_toReal (ν.map Prod.fst)
-      simp_rw [mul_one_sub, Finset.sum_sub_distrib, hw1, hp_sum]
+      rw [sum_toReal_mul_one_sub (ν.map Prod.fst), hp_sum]
     rw [mul_sub, mul_div_cancel₀ _ hlog2, Finset.mul_sum]
     have hlhs : ∑ u : υ, Real.log 2 * (w u * entropy (conditionalSnd ν u)) =
         ∑ u : υ, w u * Real.binEntropy (q u) := Finset.sum_congr rfl fun u _ => by

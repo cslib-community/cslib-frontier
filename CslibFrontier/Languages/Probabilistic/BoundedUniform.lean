@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Option.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.Fintype.Fin
@@ -109,14 +110,10 @@ theorem eval_sampleBoundedIndex_lt (bound value : ℕ) (hvalue : value < bound) 
   rw [eval_sampleBoundedIndex]
   change ((PMF.uniformOfFintype (Fin (dyadicSize bound))).map
     (fun i => min bound i.val)) value = _
-  rw [PMF.map_apply, tsum_fintype]
   let j : Fin (dyadicSize bound) := ⟨value, hvalue.trans (lt_dyadicSize bound)⟩
-  rw [Finset.sum_eq_single j]
-  · simp [j, Nat.min_eq_right hvalue.le]
-  · intro i _ hij
-    have hne : value ≠ min bound i.val := fun h => hij (by fin_index [j])
-    simp [hne]
-  · simp
+  rw [PMF.map_apply_eq_of_unique _ (a₀ := j) (Nat.min_eq_right hvalue.le)
+    fun i _ h => by fin_index [j]]
+  simp [j]
 
 /-- All the excess dyadic mass is the rejection sentinel. -/
 theorem eval_sampleBoundedIndex_sentinel (bound : ℕ) :
@@ -165,12 +162,9 @@ private theorem retry_none (bound : ℕ) (next : PMF (Option ℕ)) :
     ((ProbComp.eval (sampleBoundedIndex bound)).bind fun value =>
       if value < bound then PMF.pure (some value) else next) none =
       (intervalFailure bound : ℝ≥0∞) * next none := by
-  rw [PMF.bind_apply, tsum_eq_single bound]
-  · simp only [lt_self_iff_false, ↓reduceIte, eval_sampleBoundedIndex_sentinel]
-  · intro value hne
-    by_cases hv : value < bound
-    · simp [hv]
-    · rw [capped_eq_zero (by omega), zero_mul]
+  rw [PMF.bind_apply_eq_of_unique _ (a₀ := bound) fun value hsupp hne => by
+    simp [lt_of_le_of_ne (le_bound_of_mem_support_sampleBoundedIndex hsupp) hne]]
+  simp only [lt_self_iff_false, ↓reduceIte, eval_sampleBoundedIndex_sentinel]
 
 private theorem retry_some (bound value : ℕ) (next : PMF (Option ℕ)) :
     ((ProbComp.eval (sampleBoundedIndex bound)).bind fun i =>
@@ -352,10 +346,8 @@ theorem expectedCost_sampleUniformIntervalRetry_le (bound attempts : ℕ) :
     attempts
 
 private theorem option_false {α : Type} (μ : PMF (Option α)) :
-    (μ.map Option.isSome) false = μ none := by
-  rw [PMF.map_apply, tsum_eq_single none]
-  · simp
-  · rintro (_ | _) h <;> simp_all
+    (μ.map Option.isSome) false = μ none :=
+  PMF.map_apply_eq_of_unique μ rfl fun o _ h => by cases o <;> simp_all
 
 private theorem option_success_toReal {α : Type} (μ : PMF (Option α)) :
     ((μ.map Option.isSome) true).toReal = 1 - (μ none).toReal := by
@@ -400,13 +392,11 @@ private theorem intervalSuccess_coe (bound attempts : ℕ) :
 private theorem uniformFin_nat_apply (bound value : ℕ) [NeZero bound] :
     ((PMF.uniformOfFintype (Fin bound)).map Fin.val) value =
       if value < bound then (bound : ℝ≥0∞)⁻¹ else 0 := by
-  classical
-  rw [PMF.map_apply]
   by_cases hv : value < bound
-  · rw [tsum_eq_single ⟨value, hv⟩]
-    · simp [hv]
-    · exact fun i hi => ite_eq_right fun h => hi (Fin.ext h.symm)
-  · simp [hv, fun i : Fin bound => (i.isLt.trans_le (not_lt.mp hv)).ne']
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨value, hv⟩) rfl fun _ _ h => Fin.ext h]
+    simp [hv]
+  · simp only [hv, ↓reduceIte]
+    exact PMF.map_apply_eq_zero_of_forall_ne _ fun i _ h => hv (h ▸ i.isLt)
 
 /-- The successful part of the full sampler law is its success mass times exact uniformity. -/
 theorem eval_sampleUniformInterval_some_eq (bound attempts value : ℕ) [NeZero bound] :
@@ -473,37 +463,26 @@ noncomputable def integerBoxLaw (radius dimension : ℕ) : PMF (List ℤ) :=
 
 private theorem iid_list_apply {α : Type} (μ : PMF α) {n : ℕ} (f : Fin n → α) :
     ((PMF.iid μ n).map List.ofFn) (List.ofFn f) = ∏ i, μ (f i) := by
-  classical
-  rw [PMF.map_apply, tsum_eq_single f]
-  · simp [PMF.iid_apply]
-  · intro g hg
-    have hne : List.ofFn f ≠ List.ofFn g := fun h => hg (List.ofFn_injective h).symm
-    simp [hne]
+  rw [PMF.map_apply_eq_of_unique _ rfl fun _ _ h => List.ofFn_injective h, PMF.iid_apply]
 
 private theorem gather_iid_apply (μ : PMF (Option ℤ)) {n : ℕ} (f : Fin n → ℤ) :
     ((PMF.iid μ n).map (fun v => collectBox (List.ofFn v))) (some (List.ofFn f)) =
       ∏ i, μ (some (f i)) := by
-  classical
-  rw [PMF.map_apply, tsum_eq_single (fun i => some (f i))]
-  · simp [eq_comm (a := some (List.ofFn f)), collectBox_eq_some, List.map_ofFn,
-      Function.comp_def, PMF.iid_apply]
-  · intro g hg
-    rw [ite_eq_right]
-    simpa [eq_comm (a := some (List.ofFn f)), collectBox_eq_some, List.map_ofFn,
-      List.ofFn_injective.eq_iff, Function.comp_def] using hg
+  rw [PMF.map_apply_eq_of_unique _ (a₀ := fun i => some (f i))
+      (by simp [collectBox_eq_some, List.map_ofFn, Function.comp_def]) fun g _ h => by
+        simpa [collectBox_eq_some, List.map_ofFn, List.ofFn_injective.eq_iff,
+          Function.comp_def] using h,
+    PMF.iid_apply]
 
 private theorem gather_off_length (μ : PMF (Option ℤ)) (n : ℕ) (out : List ℤ)
     (hlen : out.length ≠ n) :
-    ((PMF.iid μ n).map (fun v => collectBox (List.ofFn v))) (some out) = 0 := by
-  refine (PMF.apply_eq_zero_iff _ _).mpr fun h => hlen ?_
-  obtain ⟨v, _, hv⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-  simpa using (congrArg List.length ((collectBox_eq_some _ _).mp hv)).symm
+    ((PMF.iid μ n).map (fun v => collectBox (List.ofFn v))) (some out) = 0 :=
+  PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hv =>
+    hlen (by simpa using (congrArg List.length ((collectBox_eq_some _ _).mp hv)).symm)
 
 private theorem iid_off_length (μ : PMF ℤ) (n : ℕ) (out : List ℤ)
-    (hlen : out.length ≠ n) : ((PMF.iid μ n).map List.ofFn) out = 0 := by
-  refine (PMF.apply_eq_zero_iff _ _).mpr fun h => hlen ?_
-  obtain ⟨v, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-  exact List.length_ofFn
+    (hlen : out.length ≠ n) : ((PMF.iid μ n).map List.ofFn) out = 0 :=
+  PMF.map_apply_eq_zero_of_forall_ne _ fun _ _ hv => hlen (hv ▸ List.length_ofFn)
 
 /-- The full successful box law is the exact uniform box law scaled by the probability that
 all coordinate samplers succeed. It includes zero dimension and zero attempts. -/
@@ -704,9 +683,8 @@ theorem integerBoxLaw_apply_index (radius dimension : ℕ)
       ((PMF.uniformOfFintype (Fin (2 * radius + 1))).map
         (fun j => (j.val : ℤ) - radius)) ((v i : ℤ) - radius) =
           ((2 * radius + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single (v i)]
-    · simp
-    · exact fun j hj => by simp [Fin.val_inj, hj.symm]
+    rw [PMF.map_apply_eq_of_unique _ rfl fun _ _ h => Fin.val_inj.mp (by omega)]
+    simp
   simp [hcoord]
 
 end Cslib.ProbComp

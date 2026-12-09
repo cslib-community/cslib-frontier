@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Code.Plotkin.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
@@ -748,14 +749,10 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
   have hτ'_lt : τ' < 1 / 2 := lt_of_le_of_lt (min_le_right _ _) (by linarith)
   have hτ'_near : τ' - τ ≤ η₀ / 2 := by linarith [min_le_left (τ + η₀ / 2) ((τ + 1 / 2) / 2)]
   obtain ⟨N₀, hN₀⟩ := krawtchoukSmallestRoot_le_ceil_of_large hδ_pos hδ_lt hτ_lt_τ' hτ'_lt
-  have h_nlog : ∀ᶠ s in l, Real.log (Fintype.card (ιs s) : ℝ) ≤
-      ε / 2 * Real.log 2 * (Fintype.card (ιs s) : ℝ) := by
-    have := Real.isLittleO_log_id_atTop.bound (c := ε / 2 * Real.log 2) (by positivity)
-    filter_upwards [hnR.eventually this, hnR.eventually_ge_atTop 1] with s hs hs1
-    simpa only [Real.norm_eq_abs, id, abs_of_nonneg (Real.log_nonneg hs1),
-      abs_of_nonneg (by linarith : (0 : ℝ) ≤ (Fintype.card (ιs s) : ℝ))] using hs
   filter_upwards [hn.eventually_ge_atTop 2, hnR.eventually_ge_atTop (max N₀ (2 / (η₀ / 2))),
-    h_nlog] with s hs2 hsbig hslog
+    hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
+      (by positivity : 0 < ε / 2 * Real.log 2))] with s hs2 hsbig hslog
+  rw [Real.rpow_one] at hslog
   set n : ℕ := Fintype.card (ιs s)
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   obtain ⟨ht1, h2t1, hr_le_d⟩ := hN₀ n ((le_max_left _ _).trans hsbig)

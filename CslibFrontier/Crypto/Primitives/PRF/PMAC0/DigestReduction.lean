@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.RealizePPT
 
@@ -116,19 +117,9 @@ theorem isOraclePPT_pmac0DigestReduction {p ℓ width digestWidth outWidth : ℕ
     realize_ppt [pmac0DigestHandler]
   have _ : IsOraclePPTOn caller encBool (fun x => ProbOracleComp.simulate
       (pmac0DigestHandler (p x.1.1) (ℓ x.1.1) (width x.1.1) (digestWidth x.1.1)
-        (outWidth x.1.1) outer x.2) (A x.1.1 x.1.2)) := by
-    simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-    refine IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-      (prepare := Prod.fst)
-      (resources := fun (x : (ℕ × List Bool) × List Bool) _ => outWidth x.1.1) hA.on
-      (by realize_ppt) hhandler (by realize_ppt) ?_
-    intro x request reply hreply
-    unfold pmac0DigestHandler at hreply
-    split_ifs at hreply
-    · obtain ⟨digest, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-      exact List.length_take_le _ _
-    · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-      simp [hreply]
+        (outWidth x.1.1) outer x.2) (A x.1.1 x.1.2)) :=
+    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
+      (by realize_ppt) hhandler
   realize_ppt [pmac0DigestReduction]
 
 /-- A deterministic inner oracle can truncate its replies to the digest width. -/

@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Table.ParityChain
 public import CslibFrontier.Computability.PolyTime.CSP.Table
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native list-funded parity-chain construction
@@ -88,29 +87,9 @@ abbrev encParityTail := encProd encUnary (encProd encNat (encList encNat))
 theorem computableInPolyTime_parityChainTail :
     ComputableInPolyTime (fun p : ℕ × ℕ × List ℕ => parityChainTail p.1 p.2.1 p.2.2)
       encParityTail (encCSP encTable encNat) := by
-  have hsmall : ComputableInPolyTime smallEvenTable encUnary encTable := by
-    unfold smallEvenTable
-    fun_prop
-  have hscope : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × List ℕ) × ℕ => chainScope p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encProd encParityTail encUnary) (encList encNat) := by
-    unfold chainScope encParityTail
-    have hconv := ComputableInPolyTime.unary_to_binary
-    have hname : ComputableInPolyTime (fun p : (ℕ × ℕ × List ℕ) × ℕ =>
-        if p.2 = 0 then p.1.2.1 else p.1.1 + (p.2 - 1))
-        (encProd (encProd encUnary (encProd encNat (encList encNat))) encUnary) encNat :=
-      ComputableInPolyTime.ite_decide (by fun_prop) (by fun_prop) (hconv.comp (by fun_prop))
-    have hlast : ComputableInPolyTime (fun p : (ℕ × ℕ × List ℕ) × ℕ =>
-        if p.2 + 2 = p.1.2.2.length then p.1.2.2.getD (p.2 + 1) 0 else p.1.1 + p.2)
-        (encProd (encProd encUnary (encProd encNat (encList encNat))) encUnary) encNat :=
-      ComputableInPolyTime.ite_decide
-        (ComputableInPolyTime.decide_eq' (by fun_prop : ComputableInPolyTime _ _ encUnary)
-          (by fun_prop : ComputableInPolyTime _ _ encUnary))
-        (by fun_prop) (hconv.comp (by fun_prop))
-    fun_prop
+  have _ : ComputableInPolyTime smallEvenTable encUnary encTable := by
+    polytime [smallEvenTable]
   simp only [parityChainTail_eq_map]
-  unfold encCSP encParityTail
-  refine ComputableInPolyTime.mapWithInput (by fun_prop) (encConstraint_mk_polyTime ?_ hscope)
-  exact hsmall.comp (by fun_prop : ComputableInPolyTime _ _ encUnary)
+  polytime [chainScope, encCSP, encParityTail]
 
 end Cslib.Complexity.CSP.CyclicCompiler

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.Space
 
@@ -92,12 +91,6 @@ variable [Finite Q]
 
 private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (fun _ => 0))
     (encList encNat) (encList encNat) (fun l => (encList encNat l).length) := by
-  have hid : ComputableInSpace (fun l : List ℕ => l) (encList encNat) (encList encNat)
-      (fun l => (encList encNat l).length) := of_inO ComputableInDegree.id'.inO_one
-  have hstep : ComputableInSpace (fun p : List ℕ × ℕ => p.1 ++ [0])
-      (encProd (encList encNat) encNat) (encList encNat)
-      (fun p => (encProd (encList encNat) encNat p).length) :=
-    budget_snoc (fst _ _) (budget_const 0)
   have hmap (l : List ℕ) : (encList encNat (l.map (fun _ => 0))).length ≤
       (encList encNat l).length :=
     length_encList_map_le encNat encNat (by intro n _; simp)
@@ -114,8 +107,10 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
     have hs := hstate l i hi.le
     simp only [length_encProd]
     omega
-  have hf := ComputableInSpace.foldl hid
-    (budget_const (Bs := fun l => (encList encNat l).length) []) hstep hspace hstate
+  have hf := ComputableInSpace.foldl (encL := encList encNat) (encA := encNat)
+    (Si := fun l => (encList encNat l).length)
+    (list := fun l : List ℕ => l) (init := fun _ => ([] : List ℕ)) (step := fun acc _ => acc ++ [0])
+    (by space) (by space) (by space) hspace hstate
   refine hf.weaken (.of_le_linear 16 16 fun _ => by omega) |>.of_enc_eq ?_
   intro l
   rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
@@ -123,38 +118,20 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
 private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
     (fun a : Args k Q => block a.width a.ports a.previous a.providers h d) encArgs (encList encNat)
     (fun a => (encArgs a).length) := by
-  let P := encProd (encArgs (k := k) (Q := Q)) (encFinite (Fin 3))
-  have hblankArg : ComputableInSpace (fun a : Args k Q => (a.previous.2.2.2 h, a.width))
-      encArgs (encProd (encList encNat) encNat) fun a => (encArgs a).length := by space
-  have hblank := budget_comp_linear zeroMap_inSpace (budget_comp_linear (listTake encNat) hblankArg)
-  have hdrop := budget_comp_linear (listDrop encNat)
-    (by space : ComputableInSpace
-      (fun p : Args k Q × Fin 3 => ((p.1.providers h d).2.2.2 h, p.2.val * p.1.width))
-      P (encProd (encList encNat) encNat) fun p => (P p).length)
-  have hselected := budget_comp_linear (listTake encNat)
-    (by space : ComputableInSpace
-      (fun p : Args k Q × Fin 3 => (((p.1.providers h d).2.2.2 h).drop (p.2.val * p.1.width),
-        p.1.width)) P (encProd (encList encNat) encNat) fun p => (P p).length)
-  refine (budget_comp_linear (optionElimSnd hblank hselected)
-    (by space : ComputableInSpace (fun a : Args k Q => (a, a.ports h d))
-      encArgs (encProd encArgs (encSilentOption (encFinite (Fin 3))))
-      fun a => (encArgs a).length)).of_enc_eq ?_
-  intro a
-  cases hp : a.ports h d <;> simp [block, hp]
+  have := zeroMap_inSpace
+  space [block]
 
 /-- Uniform native assembly, charging every supplied buffer and retaining the control record
 without a lookup over possible window values. -/
 theorem combine_inSpace : ComputableInSpace (combine (k := k) (Q := Q)) encArgs encRawResult
     (fun a => (encArgs a).length) := by
-  have hprevious := of_inO (encArgs_previous_inO (k := k) (Q := Q))
+  have hprev : ComputableInSpace (Args.previous (k := k) (Q := Q)) encArgs encRawResult
+      (fun a => (encArgs a).length) := by space
   have hcells := pi_linear (Index := Fin k) fun h =>
-    budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
-      (budget_prod (block_inSpace (Q := Q) h 0)
-        (budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
-          (budget_prod (block_inSpace (Q := Q) h 1) (block_inSpace (Q := Q) h 2))))
-  refine (budget_prod hprevious.fst'
-    (budget_prod hprevious.snd'.fst' (budget_prod hprevious.snd'.snd'.fst' hcells))).of_enc_eq ?_
-  rintro ⟨b, ports, ⟨control, residues, track, cells⟩, providers⟩
-  simp only [combine, encRawResult, List.append_assoc]
+    budget_listAppend (block_inSpace (Q := Q) h 0)
+      (budget_listAppend (block_inSpace (Q := Q) h 1) (block_inSpace (Q := Q) h 2))
+  exact (budget_prod hprev.fst' (budget_prod hprev.snd'.fst'
+    (budget_prod hprev.snd'.snd'.fst' hcells))).of_enc_eq fun ⟨_, _, ⟨_, _, _, _⟩, _⟩ => by
+    simp only [combine, encRawResult, List.append_assoc]
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers

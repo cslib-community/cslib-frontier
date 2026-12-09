@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
@@ -449,20 +451,12 @@ theorem strongReuseAdvantage_commonMatrixWordStrongAttack_ge
             (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
             (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
             (LWEFamily.encVector (k κ) (w κ)) κ)) : ℝ) := by
-  have hideal : ((strongReuseIdealGame
-      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-      (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
-      ((commonMatrixWordStrongAttack m k l w).toReuseAdversary (m κ) (w κ)
-        (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-        (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-        (LWEFamily.encVector (k κ) (w κ)) κ)) true).toReal ≤
-      ((2 ^ w κ : ℝ) ^ k κ)⁻¹ + (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ := by
-    have h := NNReal.coe_le_coe.mpr
-      (strongReuseIdealGame_commonMatrixWordStrongAttack_le t κ W decode)
-    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
-  rw [strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ W decode,
-    Game.coe_advantage_pure_true_left]
-  linarith
+  rw [strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ W decode]
+  have hideal := NNReal.coe_le_coe.mpr
+    (strongReuseIdealGame_commonMatrixWordStrongAttack_le t κ W decode)
+  push_cast at hideal
+  simpa only [sub_sub] using
+    (Game.sub_le_coe_advantage_of_le (by simp) hideal : (1 : ℝ) - _ ≤ _)
 
 end CommonMatrixWordStrongAttack
 
@@ -517,57 +511,82 @@ private theorem isOraclePPT_commonMatrixWordQuery {m k w : ℕ → ℕ}
   change IsOraclePPTOn encIn encBits (fun p => commonMatrixWordQuery m k w p.1 p.2)
   ppt [commonMatrixWordQuery]
 
+/-- Input `(κ, state, keyWord)` for `commonMatrixWordZeroCheck`. -/
+private structure ZeroGuessInput where
+  /-- Unary security parameter `κ`. -/
+  secParam : ℕ
+  /-- Saved query state word containing view and leaked pair. -/
+  state : List Bool
+  /-- Candidate key word. -/
+  keyWord : List Bool
+
+private enc_structure encZeroGuessInput : ZeroGuessInput where
+  secParam : encUnary,
+  state : encBits,
+  keyWord : encBits
+
+private theorem computableInPolyTime_commonMatrixWordZeroCheck {m k w : ℕ → ℕ}
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hk : ComputableInPolyTime k encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary) :
+    ComputableInPolyTime
+      (fun x : ZeroGuessInput =>
+        commonMatrixWordZeroCheck (m x.secParam) (k x.secParam) (w x.secParam) x.state x.keyWord)
+      encZeroGuessInput encBool := by
+  have hdot₁ : ComputableInPolyTime
+      (fun q : ZeroGuessInput × ℕ =>
+        ((List.range (k q.1.secParam)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+            (Encoding.undelimit q.1.state) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.secParam) (w q.1.secParam)
+              (Encoding.dropDelimited (Encoding.dropDelimited q.1.state)) 0 j).sum)
+      (encProd encZeroGuessInput encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
+  have hdot₂ : ComputableInPolyTime
+      (fun q : ZeroGuessInput × ℕ =>
+        ((List.range (k q.1.secParam)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+            (Encoding.undelimit q.1.state) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.secParam) (w q.1.secParam)
+              q.1.keyWord 0 j).sum)
+      (encProd encZeroGuessInput encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
+  have hc : ComputableInPolyTime
+      (fun q : ZeroGuessInput × ℕ =>
+        Cslib.Matrix.binaryEntry (k q.1.secParam + 1) (w q.1.secParam)
+          (Encoding.undelimit q.1.state) q.2 0)
+      (encProd encZeroGuessInput encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
+  have hc₁ : ComputableInPolyTime
+      (fun q : ZeroGuessInput × ℕ =>
+        Cslib.Matrix.binaryEntry (m q.1.secParam) (w q.1.secParam)
+          (Encoding.undelimit (Encoding.dropDelimited q.1.state)) 0 q.2)
+      (encProd encZeroGuessInput encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
+  have hpow : ComputableInPolyTime
+      (fun q : ZeroGuessInput × ℕ => 2 ^ w q.1.secParam)
+      (encProd encZeroGuessInput encUnary) encNat :=
+    ComputableInPolyTime.binary_two_pow.comp (by polytime)
+  have hlhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc hdot₁) hpow
+  have hrhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc₁ hdot₂) hpow
+  have hrowCheck := ComputableInPolyTime.decide_eq' hlhs hrhs
+  change ComputableInPolyTime (fun x : ZeroGuessInput =>
+    (List.range (m x.secParam)).all fun i => decide _) encZeroGuessInput encBool
+  exact ComputableInPolyTime.allWith (encP := encZeroGuessInput) (encA := encUnary)
+    hrowCheck ComputableInPolyTime.id' (ComputableInPolyTime.range.comp (by polytime))
+
 private theorem isPPT_commonMatrixWordZeroGuess {m k w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun x : ℕ × List Bool × List Bool =>
-        pure (commonMatrixWordZeroCheck (m x.1) (k x.1) (w x.1) x.2.1 x.2.2)) := by
-  let encIn := encProd encUnary (encProd encBits encBits)
-  have hdot₁ : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        ((List.range (k q.1.1)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1)
-            (Encoding.undelimit q.1.2.1) q.2 (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1)
-              (Encoding.dropDelimited (Encoding.dropDelimited q.1.2.1)) 0 j).sum)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hdot₂ : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        ((List.range (k q.1.1)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1)
-            (Encoding.undelimit q.1.2.1) q.2 (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1) q.1.2.2 0 j).sum)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hc : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1) (Encoding.undelimit q.1.2.1) q.2 0)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hc₁ : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        Cslib.Matrix.binaryEntry (m q.1.1) (w q.1.1)
-          (Encoding.undelimit (Encoding.dropDelimited q.1.2.1)) 0 q.2)
-      (encProd encIn encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hpow : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ => 2 ^ w q.1.1)
-      (encProd encIn encUnary) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (by polytime)
-  have hlhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc hdot₁) hpow
-  have hrhs := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hc₁ hdot₂) hpow
-  have hdec : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool =>
-        commonMatrixWordZeroCheck (m x.1) (k x.1) (w x.1) x.2.1 x.2.2) encIn encBool := by
-    change ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
-      (List.range (m x.1)).all fun i => decide _) encIn encBool
-    exact ComputableInPolyTime.allWith (encP := encIn) (encA := encUnary)
-      (ComputableInPolyTime.decide_eq' hlhs hrhs) ComputableInPolyTime.id'
-      (ComputableInPolyTime.range.comp (by polytime))
-  exact hdec.isPPTOn
+        pure (commonMatrixWordZeroCheck (m x.1) (k x.1) (w x.1) x.2.1 x.2.2)) :=
+  ((computableInPolyTime_commonMatrixWordZeroCheck hm hk hw).comp (ComputableInPolyTime.of_eq
+    (encIn := encProd encUnary (encProd encBits encBits))
+    (f := fun x : ℕ × List Bool × List Bool => ZeroGuessInput.mk x.1 x.2.1 x.2.2)
+    fun (_, _, _) => by
+      simp only [encZeroGuessInput_apply, encZeroGuessInputFields, encProd_apply])).isPPTOn
 
 private theorem commonMatrixWordZeroCheck_row_iff
     {m k w : ℕ → ℕ} (κ : ℕ) (state keyWord : List Bool) (i : Fin (m κ)) :
@@ -925,19 +944,12 @@ theorem strongReuseAdvantage_lweEncryptZeroNoiseAttack_ge
             (decode κ) A)
           W (t κ)
             (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) : ℝ) := by
-  have hideal : ((strongReuseIdealGame
-      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-      (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ))
-        (decode κ) A)
-      W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ))
-        true).toReal ≤
-      ((2 : ℝ) ^ l κ)⁻¹ + (2 ^ w κ : ℝ) ^ n κ * ((2 : ℝ) ^ l κ)⁻¹ := by
-    have h := NNReal.coe_le_coe.mpr
-      (strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t W decode)
-    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
-  rw [strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ W decode,
-    Game.coe_advantage_pure_true_left]
-  linarith
+  rw [strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ W decode]
+  have hideal := NNReal.coe_le_coe.mpr
+    (strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t W decode)
+  push_cast at hideal
+  simpa only [sub_sub] using
+    (Game.sub_le_coe_advantage_of_le (by simp) hideal : (1 : ℝ) - _ ≤ _)
 
 end EncryptBoundary
 

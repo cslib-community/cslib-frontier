@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -440,13 +441,9 @@ private theorem eval_squareSacrificePairGame_eq_card {q : ℕ} [NeZero q] (Δ₁
     (ProbComp.eval (squareSacrificePairGame q Δ₁ Δ₂)) true =
       ((Finset.univ.filter fun t : ZMod q => t * t * Δ₁ = Δ₂).card : ℝ≥0∞) /
         (q : ℝ≥0∞) := by
-  let S : Finset (ZMod q) := Finset.univ.filter fun t : ZMod q => t * t * Δ₁ = Δ₂
-  simp only [squareSacrificePairGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_pure, PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply, ZMod.card]
-  rw [tsum_fintype, show (∑ t : ZMod q, _) = ∑ t : ZMod q, if t ∈ S then (q : ℝ≥0∞)⁻¹ else 0
-    from Finset.sum_congr rfl fun t _ => by by_cases ht : t * t * Δ₁ = Δ₂ <;> simp [S, ht]]
-  rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
-    Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  rw [squareSacrificePairGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+    PMF.uniformOfFintype_bind_apply, ZMod.card, mul_comm, ← div_eq_mul_inv]
+  simp only [ProbComp.eval_pure, PMF.pure_apply, true_eq_decide_iff, Finset.sum_boole]
 
 /-- Concrete `≤ 2 / q` soundness bound in `ℝ≥0∞` for sacrificing a squaring pair against an
 auxiliary squaring pair over prime `q` when `Δ₁ ≠ 0`. -/

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Monotone.Clique.Negative
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Finset.Max
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
@@ -1087,28 +1088,26 @@ private theorem exp_lb_neg_core_lt {t b : ℕ} (ht : 1 ≤ t) (hb_lt : b < 4 ^ r
     rw [pow_mul]
     norm_num
   have h2w_lt : 2 * w < 4 ^ w := by
-    calc 2 * w < 2 ^ (w + 1) := by
-          have h1 : w < 2 ^ w := Nat.lt_two_pow_self
-          rw [pow_succ']
-          omega
-      _ ≤ 2 ^ (2 * w) := Nat.pow_le_pow_right (by omega) (by omega)
-      _ = 4 ^ w := h4w
+    rw [← h4w]
+    nat_log
   have hp_pow : p ≤ 2 ^ (2 * t + 4) := by
-    calc p = 8 * (t + 2) * 2 ^ t := rfl
-      _ ≤ 8 * 2 ^ (t + 1) * 2 ^ t :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 Nat.lt_two_pow_self)
-      _ = 2 ^ (2 * t + 4) := by
-          rw [show (8 : ℕ) = 2 ^ 3 from rfl, ← pow_add, ← pow_add]
-          congr 1
-          omega
+    have : p = 8 * (t + 2) * 2 ^ t := rfl
+    have : t + 2 ≤ 2 ^ (t + 1) := Nat.lt_two_pow_self
+    rw [‹p = _›]
+    nat_log
   have h16_le : 16 * p ^ 2 * w ^ 4 ≤ 2 ^ (8 * t + 12) := by
-    calc 16 * p ^ 2 * w ^ 4
-        ≤ 2 ^ 4 * (2 ^ (2 * t + 4)) ^ 2 * (2 ^ t) ^ 4 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left hp_pow 2))
-      _ = 2 ^ (8 * t + 12) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add, ← pow_add]
-          congr 1
-          omega
+    have : w = 2 ^ t := rfl
+    rw [this]
+    nat_log
+  have h16w : (16 * p ^ 2 * w ^ 4) ^ w ≤ 4 ^ p := by
+    have h4p : 4 ^ p = 2 ^ (2 * p) := by
+      rw [pow_mul]
+      norm_num
+    have hexp : (8 * t + 12) * w ≤ 2 * p := by
+      change (8 * t + 12) * w ≤ 2 * (8 * (t + 2) * w)
+      nlinarith
+    rw [h4p]
+    nat_log
   calc 2 * (b * (w * termCap p w ^ 2))
       = (2 * w) * (b * termCap p w ^ 2) := by ring
     _ ≤ 4 ^ w * (b * termCap p w ^ 2) := Nat.mul_le_mul_right _ h2w_lt.le
@@ -1120,15 +1119,7 @@ private theorem exp_lb_neg_core_lt {t b : ℕ} (ht : 1 ≤ t) (hb_lt : b < 4 ^ r
         rw [← mul_pow, ← mul_pow]
         congr 1
         ring
-    _ ≤ (2 ^ (8 * t + 12)) ^ w := Nat.pow_le_pow_left h16_le w
-    _ = 2 ^ ((8 * t + 12) * w) := (pow_mul 2 (8 * t + 12) w).symm
-    _ ≤ 2 ^ (2 * p) := by
-        refine Nat.pow_le_pow_right (by omega) ?_
-        change (8 * t + 12) * w ≤ 2 * (8 * (t + 2) * w)
-        nlinarith
-    _ = 4 ^ p := by
-        rw [pow_mul]
-        norm_num
+    _ ≤ 4 ^ p := h16w
 
 /-- **Pudlák's unconditional exponential `MonRealDAG` lower bound on Clique vs. Coloring**
 [Pudlak1997], [Razborov1985]. For every `t ≥ 1`, over any `[LinearOrder V]` and threshold
@@ -1277,41 +1268,21 @@ private theorem four_mul_add_one_le_two_pow_succ {x : ℕ} (hx : 4 ≤ x) :
 private theorem log_lb_neg_core_lt {m b : ℕ} (hm : 11 ≤ m) (hb_lt : b < 2 ^ (m ^ 3))
     (htc : termCap (m ^ 3) m ^ 2 ≤ 2 ^ (10 * m ^ 2)) :
     2 * (b * (m * termCap (m ^ 3) m ^ 2)) < 4 ^ (m ^ 3) := by
-  have hm_pow : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
-  have h2m : 2 * m ≤ 2 ^ (m ^ 2) := by
-    calc 2 * m ≤ 2 * 2 ^ m := Nat.mul_le_mul_left 2 hm_pow
-      _ = 2 ^ (m + 1) := by rw [pow_succ']
-      _ ≤ 2 ^ (m ^ 2) := Nat.pow_le_pow_right (by omega) (by nlinarith)
-  calc 2 * (b * (m * termCap (m ^ 3) m ^ 2))
-      = (2 * m) * (b * termCap (m ^ 3) m ^ 2) := by ring
-    _ ≤ 2 ^ (m ^ 2) * (b * termCap (m ^ 3) m ^ 2) := Nat.mul_le_mul_right _ h2m
-    _ < 2 ^ (m ^ 2) * (2 ^ (m ^ 3) * 2 ^ (10 * m ^ 2)) :=
-        Nat.mul_lt_mul_of_pos_left
-          (Nat.mul_lt_mul_of_lt_of_le hb_lt htc (by positivity)) (by positivity)
-    _ = 2 ^ (m ^ 3 + 11 * m ^ 2) := by
-        rw [← pow_add, ← pow_add]
-        congr 1
-        ring
-    _ ≤ 2 ^ (2 * m ^ 3) := by
-        refine Nat.pow_le_pow_right (by omega) ?_
-        have hm3 : m ^ 3 = m * m ^ 2 := by ring
-        nlinarith
-    _ = 4 ^ (m ^ 3) := by
-        rw [pow_mul]
-        norm_num
+  have h4 : 4 ^ (m ^ 3) = 2 ^ (2 * m ^ 3) := by rw [pow_mul]; norm_num
+  have hexp : 1 + (m ^ 3 + (m + 10 * m ^ 2)) ≤ 2 * m ^ 3 := by
+    have : m ^ 3 = m * m ^ 2 := by ring
+    nlinarith
+  rw [h4]
+  nat_log
 
 private theorem termCap_log_sq_le {m : ℕ} (hm : 1 ≤ m) :
     termCap (m ^ 3) m ^ 2 ≤ 2 ^ (10 * m ^ 2) := by
   have h1 := termCap_sq_le (m ^ 3) m hm
   have hbase : (m ^ 3) ^ 2 * m ^ 4 = m ^ 10 := by ring
   rw [hbase, ← pow_mul] at h1
-  calc termCap (m ^ 3) m ^ 2
-      ≤ m ^ (10 * m) := h1
-    _ ≤ (2 ^ m) ^ (10 * m) := Nat.pow_le_pow_left Nat.lt_two_pow_self.le (10 * m)
-    _ = 2 ^ (10 * m ^ 2) := by
-        rw [← pow_mul]
-        congr 1
-        ring
+  have : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
+  have : m * (10 * m) = 10 * m ^ 2 := by ring
+  nat_log
 
 /-- **Logarithmic-clique `MonRealDAG` superpolynomial lower bound** (after [Pudlak1997],
 re-instantiating the dichotomy at `w = m`, `p = m ^ 3`): for every `m ≥ 11`, at clique size
@@ -1343,21 +1314,12 @@ public theorem monRealDAG_clique_coloring_log_lb {m : ℕ} (hm : 11 ≤ m)
   let q := 2 ^ (3 * m ^ 2)
   have hqn : q * k ≤ n := by
     have h4k : k ≤ 2 ^ (m ^ 2 + 1) := four_mul_add_one_le_two_pow_succ (by nlinarith)
-    calc q * k
-        ≤ 2 ^ (3 * m ^ 2) * 2 ^ (m ^ 2 + 1) := Nat.mul_le_mul_left _ h4k
-      _ = 2 ^ (4 * m ^ 2 + 1) := by
-          rw [← pow_add]
-          congr 1
-          ring
+    nat_log
   have hq_pos : 0 < q := by positivity
   have hkn : k ≤ n := (Nat.le_mul_of_pos_left k hq_pos).trans hqn
   have hpn : m ^ 3 ≤ n := by
-    calc m ^ 3 ≤ (2 ^ m) ^ 3 := Nat.pow_le_pow_left Nat.lt_two_pow_self.le 3
-      _ = 2 ^ (3 * m) := by
-          rw [← pow_mul]
-          congr 1
-          ring
-      _ ≤ 2 ^ (4 * m ^ 2 + 1) := Nat.pow_le_pow_right (by omega) (by nlinarith)
+    have : 3 * m ≤ 4 * m ^ 2 + 1 := by nlinarith
+    nat_log
   have hk1_eq : k - 1 = 4 * m ^ 2 := by
     dsimp only [k]
     omega
@@ -1366,17 +1328,10 @@ public theorem monRealDAG_clique_coloring_log_lb {m : ℕ} (hm : 11 ≤ m)
       (fun col => hNeg (ofColoring col) (colorable_graph_ofColoring col)) with
     hpos_case | hneg_case
   · have hcore : D.binCount * termCap (m ^ 3) m ^ 2 < q ^ (m + 1) := by
-      calc D.binCount * termCap (m ^ 3) m ^ 2
-          < 2 ^ (m ^ 3) * 2 ^ (10 * m ^ 2) :=
-            Nat.mul_lt_mul_of_lt_of_le hlt htc (by positivity)
-        _ = 2 ^ (m ^ 3 + 10 * m ^ 2) := (pow_add 2 _ _).symm
-        _ ≤ 2 ^ (3 * m ^ 2 * (m + 1)) := by
-            refine Nat.pow_le_pow_right (by omega) ?_
-            have hm3 : m ^ 3 = m * m ^ 2 := by ring
-            nlinarith
-        _ = q ^ (m + 1) := by
-            dsimp only [q]
-            rw [← pow_mul]
+      have hexp : m ^ 3 + 10 * m ^ 2 ≤ 3 * m ^ 2 * (m + 1) := by
+        have hm3 : m ^ 3 = m * m ^ 2 := by ring
+        nlinarith
+      nat_log
     exact absurd hpos_case (not_le.2 (pos_budget_lt_choose hq_pos hwk hkn hqn hcore))
   · exact absurd hneg_case (not_le.2
       (neg_budget_lt_pow (by omega) hpn hk1_eq (log_lb_neg_core_lt hm hlt htc)))

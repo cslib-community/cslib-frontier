@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Resilience
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # The Tribes function
@@ -185,19 +187,10 @@ theorem expect_prod_tribe (g : Fin s → (Fin w → Bool) → ℝ) :
 /-! ### The number of tribes -/
 
 /-- By `1 - x ≤ exp (-x)`, `(1 - 2 ^ (-w)) ^ (2 ^ w) ≤ exp (-1) < 1 / 2`. -/
-private theorem pow_two_pow_lt_one_div_two (w : ℕ) : (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w < 1 / 2 := by
-  have h0 : 0 ≤ 1 - (2⁻¹ : ℝ) ^ w := sub_nonneg.2 (pow_le_one₀ (by norm_num) (by norm_num))
-  calc (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w
-      ≤ Real.exp (-(2⁻¹ : ℝ) ^ w) ^ 2 ^ w := by
-        gcongr
-        exact Real.one_sub_le_exp_neg _
-    _ = Real.exp (-1) := by
-        rw [← Real.exp_natCast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_neg, ← mul_pow,
-          mul_inv_cancel₀ two_ne_zero, one_pow]
-    _ < 1 / 2 := by
-        rw [Real.exp_neg, one_div]
-        exact inv_strictAnti₀ two_pos
-          (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
+private theorem pow_two_pow_lt_one_div_two (w : ℕ) : (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w < 1 / 2 :=
+  (Real.one_sub_pow_le_exp (pow_le_one₀ (by norm_num) (by norm_num)) (c := 1) <| by
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]).trans_lt
+    Real.exp_neg_one_lt_half
 
 /-- By Bernoulli's inequality, `(1 - 2 ^ (-w)) ^ (2 ^ (w - 1)) ≥ 1 / 2` for `w ≥ 1`. -/
 private theorem one_div_two_le_pow_two_pow_sub_one {w : ℕ} (hw : 1 ≤ w) :

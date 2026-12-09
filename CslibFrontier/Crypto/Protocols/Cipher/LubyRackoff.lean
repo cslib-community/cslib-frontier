@@ -31,7 +31,6 @@ import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
@@ -568,8 +567,8 @@ private theorem TwoStepParams.realStep_agree_idealStep (p : TwoStepParams G)
               PMF.pure (p.outer (k₂, p.inner₂ x.1), (x.2, (cache.lookup (!p.tag, k₂)).isSome)) := by
       simp only [pmf_norm, TwoStepParams.realStep, memoize_of_none _ _ _ h₁, h₁,
         Option.isSome_none, Bool.false_or]
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.inner₁.symm]
-      simp only [Equiv.apply_symm_apply]
+      relabel_uniform p.inner₁
+      simp only [Equiv.symm_apply_apply]
     have hideal : p.idealStep cache =
         (PMF.uniformOfFintype G).bind fun k₂ =>
           (PMF.uniformOfFintype G).bind fun y₂ =>
@@ -577,12 +576,9 @@ private theorem TwoStepParams.realStep_agree_idealStep (p : TwoStepParams G)
               (((!p.tag, k₂), y₂) :: ((p.tag, p.key₁), p.inner₁.symm k₂) :: cache,
                 (cache.lookup (!p.tag, k₂)).isSome)) := by
       simp only [pmf_norm, TwoStepParams.idealStep, h₁, Option.isSome_none, Bool.false_or]
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.outer,
-        ← Probability.PMF.uniformOfFintype_prod]
-      simp only [pmf_norm, Equiv.symm_apply_apply]
-      congr 1 with k₂ : 1
-      rw [← Probability.PMF.uniformOfFintype_bind_equiv p.inner₂]
-      simp only [Equiv.symm_apply_apply]
+      relabel_uniform ← ((Equiv.prodCongr (.refl G) p.inner₂).trans p.outer)
+      simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_def, Equiv.refl_apply,
+        Equiv.symm_apply_apply]
     rw [hreal, hideal, PMF.bind_apply, PMF.bind_apply]
     refine tsum_congr fun k₂ => congrArg (_ * ·) ?_
     cases h₂ : cache.lookup (!p.tag, k₂) with

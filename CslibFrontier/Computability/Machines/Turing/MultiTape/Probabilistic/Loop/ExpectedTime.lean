@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.ExpectedTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Loops that stop at random rounds
@@ -80,11 +79,8 @@ theorem RunsWords.eval_runClosedConfigFrom {body : MultiTapePTM k Bool State}
     PMF.map_comp, PMF.map_comp] at hlaw
   have hmk := congrArg (PMF.map fun pr : Cfg k Bool State x × Unit =>
     ({ tapes := pr.1, channels := Empty.elim } : Config k Bool State Empty x)) hlaw
-  rw [PMF.map_comp, PMF.map_comp] at hmk
-  refine Eq.trans ?_ hmk
-  conv_lhs => rw [← PMF.map_id (ProbComp.eval (body.runClosedConfigFrom t cfg))]
-  exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun c _ =>
-    Config.ext rfl (Subsingleton.elim _ _)
+  exact (PMF.map_map_eq_self _ fun _ => Config.ext rfl (Subsingleton.elim _ _)).symm.trans
+    (hmk.trans (PMF.map_map_eq_map _ fun _ => rfl))
 
 /-- A step that ignores its coin has a point-mass distribution. -/
 theorem eval_runClosedConfigFrom_one_of_step_eq {Symbol : Type} {input : List Symbol}

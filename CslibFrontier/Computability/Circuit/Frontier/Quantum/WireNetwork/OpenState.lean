@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -32,27 +34,21 @@ theorem reachable_map_inl {V V' E E' : Type} {G : Multigraph V E}
     {G' : Multigraph V' E'} (f : V ↪ V')
     (hedges : ∀ e : E, ∃ e' : E', G'.ends e' = Sym2.map f (G.ends e))
     {u w : V} (hr : G.toSimpleGraph.Reachable u w) :
-    G'.toSimpleGraph.Reachable (f u) (f w) := by
-  obtain ⟨p⟩ := hr
-  induction p with
-  | nil => exact .refl _
-  | cons hab _ ih =>
+    G'.toSimpleGraph.Reachable (f u) (f w) :=
+  hr.map_of_adj_reachable f fun _ _ hab => by
     obtain ⟨hab_ne, e₀, he₀⟩ := Multigraph.toSimpleGraph_adj.mp hab
     obtain ⟨e', he'⟩ := hedges e₀
     exact (Multigraph.toSimpleGraph_adj.mpr
-      ⟨fun h => hab_ne (f.injective h), e', he'.trans (he₀ ▸ rfl)⟩).reachable.trans ih
+      ⟨fun h => hab_ne (f.injective h), e', he'.trans (he₀ ▸ rfl)⟩).reachable
 
 theorem mem_closed_iff_of_reachable {V E : Type} {G : Multigraph V E}
     {Comp : Set V} (hcut : G.edgeCut Comp = ∅) {u w : V}
-    (hr : G.toSimpleGraph.Reachable u w) : u ∈ Comp ↔ w ∈ Comp := by
-  obtain ⟨p⟩ := hr
-  induction p with
-  | nil => exact Iff.rfl
-  | cons hab _ ih =>
+    (hr : G.toSimpleGraph.Reachable u w) : u ∈ Comp ↔ w ∈ Comp :=
+  hr.iff_of_adj fun _ _ hab => by
     obtain ⟨_, e, hends⟩ := Multigraph.toSimpleGraph_adj.mp hab
     rcases Sym2.eq_iff.mp hends with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact (G.edgeCut_eq_empty_iff.mp hcut e).trans ih
-    · exact (G.edgeCut_eq_empty_iff.mp hcut e).symm.trans ih
+    · exact G.edgeCut_eq_empty_iff.mp hcut e
+    · exact (G.edgeCut_eq_empty_iff.mp hcut e).symm
 
 /-- Capped multigraph obtained by joining each wire `q : W`'s current `tip q : V` to a degree-one
 output leaf `.inr q : V ⊕ W` via edge `.inr q : E ⊕ W`. -/
@@ -315,25 +311,13 @@ private theorem openStateOne_contract {d : ℕ} {W : Type} [Fintype W] [Decidabl
     refine Finset.sum_congr rfl fun b _ => ?_
     simp only [fupd, Function.update_self]
   rw [hsum_z]
-  have hstep1 : (∑ b : Bool, gMat (y q₀) b * M (Function.update y q₀ b) x) =
-      S.scalar * ∑ b : Bool, ∑ γ : S.E ⊕ W → Bool,
-        gMat (y q₀) b *
-          ((∏ v : S.V, S.openF v x γ) *
-            ∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [S.contract (Function.update y q₀ b) x, ← mul_assoc, mul_comm (gMat (y q₀) b) S.scalar,
-      mul_assoc, Finset.mul_sum]
-  rw [hstep1, Finset.sum_comm]
-  congr 1
-  refine Finset.sum_congr rfl fun γ _ => ?_
-  have hprod_upd (b : Bool) :
+  have hprod_upd (γ : S.E ⊕ W → Bool) (b : Bool) :
       (∏ q : W, S.tipMat q (Function.update y q₀ b q) (γ (.inr q))) =
         S.tipMat q₀ b (γ (.inr q₀)) *
           ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) :=
     Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
       (fun q z => S.tipMat q z (γ (.inr q))) y b
-  have hprod_new :
+  have hprod_new (γ : S.E ⊕ W → Bool) :
       (∏ q : W, (if q = q₀ then gMat * S.tipMat q₀ else S.tipMat q) (y q) (γ (.inr q))) =
         (gMat * S.tipMat q₀) (y q₀) (γ (.inr q₀)) *
           ∏ q ∈ Finset.univ.erase q₀, S.tipMat q (y q) (γ (.inr q)) := by
@@ -342,10 +326,7 @@ private theorem openStateOne_contract {d : ℕ} {W : Type} [Fintype W] [Decidabl
     congr 1
     refine Finset.prod_congr rfl fun q hq => ?_
     simp only [(Finset.mem_erase.mp hq).1, ↓reduceIte]
-  rw [hprod_new, Matrix.mul_apply, Fintype.sum_bool]
-  simp_rw [hprod_upd]
-  rw [Fintype.sum_bool]
-  ring
+  sum_ring [S.contract, hprod_upd, hprod_new, Matrix.mul_apply]
 
 /-- Step for a `1`-qubit gate on `W` (graph unchanged, absorbed into `tipMat`). -/
 noncomputable def openStateOne {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
@@ -434,24 +415,7 @@ theorem OpenState.contract_update_two {d : ℕ} {W : Type} [Fintype W] [Decidabl
         (∑ z₀ : Bool, ∑ z₁ : Bool,
           K z₀ z₁ * S.tipMat q₀ z₀ (γ (.inr q₀)) * S.tipMat q₁ z₁ (γ (.inr q₁))) *
         ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
-  have hstep1 : (∑ z₀ : Bool, ∑ z₁ : Bool,
-      K z₀ z₁ * M (Function.update (Function.update y q₁ z₁) q₀ z₀) x) =
-      S.scalar * ∑ z₀ : Bool, ∑ z₁ : Bool, ∑ γ : S.E ⊕ W → Bool,
-        K z₀ z₁ *
-          ((∏ u : S.V, S.openF u x γ) *
-            ∏ q : W, S.tipMat q (Function.update (Function.update y q₁ z₁) q₀ z₀ q)
-              (γ (.inr q))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z₀ _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun z₁ _ => ?_
-    rw [S.contract _ x, ← mul_assoc, mul_comm (K z₀ z₁) S.scalar, mul_assoc, Finset.mul_sum]
-  rw [hstep1, Finset.sum_comm]
-  simp_rw [Finset.sum_comm (s := Finset.univ (α := Bool))
-    (t := Finset.univ (α := S.E ⊕ W → Bool))]
-  congr 1
-  refine Finset.sum_congr rfl fun γ _ => ?_
-  have hupd (z₀ z₁ : Bool) :
+  have hupd (γ : S.E ⊕ W → Bool) (z₀ z₁ : Bool) :
       (∏ q : W, S.tipMat q (Function.update (Function.update y q₁ z₁) q₀ z₀ q) (γ (.inr q))) =
       S.tipMat q₀ z₀ (γ (.inr q₀)) * S.tipMat q₁ z₁ (γ (.inr q₁)) *
         ∏ q ∈ (Finset.univ.erase q₀).erase q₁, S.tipMat q (y q) (γ (.inr q)) := by
@@ -459,11 +423,7 @@ theorem OpenState.contract_update_two {d : ℕ} {W : Type} [Fintype W] [Decidabl
     rw [Finset.prod_apply_update_of_mem (Finset.mem_univ q₀)
       (fun q z => S.tipMat q z (γ (.inr q))),
       Finset.prod_apply_update_of_mem hq₁ (fun q z => S.tipMat q z (γ (.inr q))), mul_assoc]
-  simp_rw [hupd]
-  rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_mul]
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [Finset.mul_sum, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun _ _ => by ring
+  sum_ring [S.contract, hupd]
 
 
 end Cslib.Circuits.Frontier

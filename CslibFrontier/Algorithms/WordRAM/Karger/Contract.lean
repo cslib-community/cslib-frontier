@@ -479,11 +479,8 @@ private theorem degInnerLoop_exec {w wb db str k : ℕ} {W : Fin k → Fin k →
       q.regs val1 = rowDeg W u ∧ q.mem = x.mem := by
   let P (v_val : ℕ) (q : Data 16) : Prop :=
     q.regs val1 = prefixSum (W u) v_val ∧ q.mem = x.mem
-  refine WP.exists_execWithin ?_
-  refine WP.loop_count (N := k) (T := 4) P (by decide) hk (by rw [hv]; exact Nat.zero_le _)
-    ⟨by rw [hv, hv1, prefixSum_zero], rfl⟩ ?_ ?_
+  wram_loop_count P limit k cost 4 [hv, hv1, prefixSum_zero]
   · intro v_val hv_lt _ m hv_eq ⟨hqval1, hqmem⟩
-    wram_simp at hv_eq hqval1 hqmem
     let v : Fin k := ⟨v_val, hv_lt⟩
     have := matAddr_lt_end (wb := wb) hstr u v
     have := (prefixSum_le_sum (W u) (v_val + 1)).trans (rowDeg_le_totalDoubledWeight W u)
@@ -492,7 +489,7 @@ private theorem degInnerLoop_exec {w wb db str k : ℕ} {W : Fin k → Fin k →
     wram_exec * [degInnerBody, h1, ha1, hv_eq, hread, hqval1]
     exact ⟨by wram_simp, by wram_simp [hps]; rfl, by wram_simp [hqmem]⟩
   · intro _ _ _ ⟨hqval1, hqmem⟩
-    exact ⟨by rw [hv]; omega, by rw [hqval1, prefixSum_full]; rfl, hqmem⟩
+    exact ⟨by omega, by rw [hqval1, prefixSum_full]; rfl, hqmem⟩
 
 /-- `computeDegreesAndTotal` initializes `D[0..k)` and `totS` in `6 * k ^ 2 + 12 * k + 6`
 instructions while modifying only `Finset.Ico db (db + k)`. -/
@@ -514,40 +511,35 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
     HoldsMatrix y.mem wb str W ∧
     Modifies (Finset.Ico db (db + k)) x.mem y.mem ∧
     ∀ a : Fin k, a.val < u_val → y.mem (db + a.val) = rowDeg W a
-  refine WP.exists_execWithin ?_
   wram_exec * [computeDegreesAndTotal]
-  refine WP.loop_count (N := k) (T := 6 * k + 10) P (by decide) (by wram_simp [hactiveK])
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by wram_simp [prefixSum_zero], hmat, Modifies.refl _ _, fun _ ha => by wram_simp at ha⟩ ?_ ?_
+  wram_loop_count P limit k cost (6 * k + 10) [hactiveK, prefixSum_zero]
+  · exact ⟨hmat, Modifies.refl _ _⟩
   · intro u_val hu_lt _ m hu_eq ⟨hytot, hymat, hymod, hydeg⟩
-    wram_simp at hu_eq hytot hymat hymod hydeg
     let u : Fin k := ⟨u_val, hu_lt⟩
     have := rowBase_le (str := str) (Nat.le_of_lt hu_lt)
     wram_exec * [degOuterBody, hstride, hwBase, hu_eq]
-    wram_call (degInnerLoop_exec u hstr hwEnd hdEnd htot (by wram_simp; exact hymat) (by wram_simp)
-      (by wram_simp [hactiveK]) (by wram_simp; rfl) (by wram_simp) (by wram_simp)) framed
+    wram_call (degInnerLoop_exec u hstr hwEnd hdEnd htot ..) framed [hymat, hactiveK]
       with v₁ m₁ ⟨hval1, hqmem⟩
-    have : prefixSum (rowDeg W) (u_val + 1) ≤ totalDoubledWeight W :=
-      prefixSum_le_sum (rowDeg W) (u_val + 1)
-    have hps : prefixSum (rowDeg W) (u_val + 1) = prefixSum (rowDeg W) u_val + rowDeg W u :=
-      prefixSum_succ hu_lt (rowDeg W)
-    wram_exec * [hdBase, hu_eq, hval1, hytot]
-    refine ⟨by wram_simp, by wram_simp [hps], fun i j => ?_, ?_, fun a ha => ?_⟩
-    · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem]
-      exact (update_matAddr_of_degAddr hstr hdisj m u i j _).trans (hymat i j)
-    · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem] using
-        modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u)
-    · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
-      obtain rfl | hne := eq_or_ne a u
-      · exact Function.update_self _ _ _
-      · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
-        rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqmem]
-        exact hydeg a (by omega)
+    · have : prefixSum (rowDeg W) (u_val + 1) ≤ totalDoubledWeight W :=
+        prefixSum_le_sum (rowDeg W) (u_val + 1)
+      have hps : prefixSum (rowDeg W) (u_val + 1) = prefixSum (rowDeg W) u_val + rowDeg W u :=
+        prefixSum_succ hu_lt (rowDeg W)
+      wram_exec * [hdBase, hu_eq, hval1, hytot]
+      refine ⟨by wram_simp, by wram_simp [hps], fun i j => ?_, ?_, fun a ha => ?_⟩
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem]
+        exact (update_matAddr_of_degAddr hstr hdisj m u i j _).trans (hymat i j)
+      · simpa only [Data.set_mem, Data.write_mem, Data.havoc_mem, hqmem] using
+          modifies_step_update hymod (degAddr_mem_Ico (db := db) u) (rowDeg W u)
+      · simp only [Data.set_mem, Data.write_mem, Data.havoc_mem]
+        obtain rfl | hne := eq_or_ne a u
+        · exact Function.update_self _ _ _
+        · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
+          rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqmem]
+          exact hydeg a (by omega)
+    · rfl
   · intro _ _ _ ⟨hytot, hymat, hymod, hydeg⟩
-    refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, by wram_simp, by wram_simp,
-      by wram_simp [hwBase], by wram_simp [hdBase], by wram_simp [hstride],
-      by wram_simp [hactiveK], by wram_simp, by rw [hytot, prefixSum_full]; rfl⟩
-    wram_simp
+    refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, hwBase, hdBase, hstride,
+      by rw [hytot, prefixSum_full]; rfl⟩
     ring_nf
     omega
 
@@ -1110,11 +1102,9 @@ private theorem mergeLoop_exec {w wb db str m t : ℕ}
     Modifies (workspaceFootprint wb db str (m + 1)) x.mem y.mem ∧
     (∀ i : Fin (m + 1), y.mem (db + i.val) = rowDeg (mergePair W u v) i) ∧
     HoldsMatrix y.mem wb str (mergeStepMatrix W u v c_val)
-  refine WP.exists_execWithin ?_
-  refine WP.loop_count (N := m + 1) (T := 18) P (by decide) hf.activeK_eq
-    (by rw [hidx0]; exact Nat.zero_le _) ⟨Modifies.refl _ _, hdeg, hidx0 ▸ hmat0⟩ ?_ ?_
+  wram_loop_count P limit (m + 1) cost 18 [hidx0]
+  · exact ⟨Modifies.refl _ _, hdeg, hmat0⟩
   · intro c_val hc_lt _ mem hidx_eq ⟨hymod, hydeg, hymat⟩
-    wram_simp at hidx_eq hymod hydeg hymat
     let c : Fin (m + 1) := ⟨c_val, hc_lt⟩
     unfold mergeBody
     by_cases hcu : c_val = u.val
@@ -1162,9 +1152,9 @@ private theorem mergeLoop_exec {w wb db str m t : ℕ}
             update_matAddr_eq hstr, hymat i j]
           exact mergeStepMatrix_succ hW huv hc_ne_u hc_ne_v i j
   · intro _ _ _ ⟨hymod, hydeg, hymat⟩
-    exact ⟨by rw [hidx0]; omega, hymod,
+    exact ⟨by omega, hymod,
       ⟨fun i j => by simpa [mergeStepMatrix_full] using hymat i j, hydeg⟩,
-      by struct_frame hf, by wram_simp, by wram_simp [huReg], by wram_simp [hvReg]⟩
+      by struct_frame hf, huReg, hvReg⟩
 
 /-! #### Execution of Phase B (`compactSetup` + `compactLoop`) and `postRandStep` -/
 
@@ -1191,11 +1181,9 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
     (∀ i : Fin m, y.mem (db + i.val) = rowDeg (contractMatrix W u v) i) ∧
     (∀ c : Fin m, y.mem (wb + m * str + c.val) = W₁ (Fin.last m) c.castSucc) ∧
     HoldsMatrix y.mem wb str (compactStepMatrix W₁ v c_val)
-  refine WP.exists_execWithin ?_
-  refine WP.loop_count (N := m) (T := 11) P (by decide) hf.activeK_eq
-    (by rw [hidx0]; exact Nat.zero_le _) ⟨Modifies.refl _ _, hdeg, hrowm, hidx0 ▸ hmat0⟩ ?_ ?_
+  wram_loop_count P limit m cost 11 [hidx0]
+  · exact ⟨Modifies.refl _ _, hdeg, hrowm, hmat0⟩
   · intro c_val hc_lt _ mem hidx_eq ⟨hymod, hydeg, hyrowm, hymat⟩
-    wram_simp at hidx_eq hymod hydeg hyrowm hymat
     let c : Fin m := ⟨c_val, hc_lt⟩
     unfold compactBody
     by_cases hcv : c_val = v.val
@@ -1242,9 +1230,9 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
           hymat i j]
         exact compactStepMatrix_succ hW₁ hv_lt (c := c) hcv i j
   · intro _ _ _ ⟨hymod, hydeg, _, hymat⟩
-    exact ⟨by rw [hidx0]; omega, hymod,
+    exact ⟨by omega, hymod,
       ⟨fun i j => by simpa [W₁, compactStepMatrix_full] using hymat i j, hydeg⟩,
-      by struct_frame hf, by wram_simp⟩
+      by struct_frame hf⟩
 
 /-- Deterministic execution of Phase B (`compactSetup` followed by `compactLoop`) when `v < m`,
 compacting vertex `Fin.last m` into slot `v` to form `contractMatrix W u v`. -/
@@ -1267,7 +1255,6 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
   have := rowBase_le (str := str) (k := m + 1) (Nat.le_succ m)
   have := rowBase_le (str := str) (Nat.le_of_lt v.isLt)
   have hread_dm : x.mem (db + m) = rowDeg W₁ (Fin.last m) := hws1.2 (Fin.last m)
-  refine WP.exists_execWithin ?_
   wram_exec * [compactSetup, hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
     hread_dm]
   have hdeg : ∀ i : Fin m, Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m))

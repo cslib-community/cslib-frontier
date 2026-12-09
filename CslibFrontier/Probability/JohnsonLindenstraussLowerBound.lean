@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.JohnsonLindenstrauss.Packing
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
@@ -329,23 +330,15 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
       (4 * (d₀ : ℝ) / s) ^ (s / 4) * ((Real.sqrt 2 + r) / r) ^ k) ≤
       (68 / 80 : ℝ) * (s : ℝ) * Real.log ((d₀ : ℝ) / s) := by
   have hs_pos : (0 : ℝ) < s := by exact_mod_cast (by omega : 0 < s)
+  have hd₀_rpos : (0 : ℝ) < d₀ := lt_of_lt_of_le (by positivity) hd₀
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hratio_ge : Real.exp 12 ≤ (d₀ : ℝ) / s := (le_div_iff₀ hs_pos).mpr hd₀
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
-  have hL_ge : (12 : ℝ) ≤ L := by
-    have := Real.log_le_log (Real.exp_pos 12) hratio_ge
-    rwa [Real.log_exp] at this
+  have hL_ge : (12 : ℝ) ≤ L := by real_log [L, hratio_ge]
   have hL_pos : 0 < L := by linarith
   have hlog2 : Real.log 2 < 1 := by
     linarith [Real.log_two_lt_d9]
-  have hlog16_le : Real.log 16 ≤ 4 := by
-    have h16 : (16 : ℝ) = 2 ^ (4 : ℕ) := by norm_num
-    rw [h16, Real.log_pow]
-    cast_linarith only [hlog2]
-  have hlog16d : Real.log (16 * (d₀ : ℝ) / s) ≤ 2 * L := by
-    have hrew : 16 * (d₀ : ℝ) / s = 16 * ((d₀ : ℝ) / s) := by ring
-    rw [hrew, Real.log_mul (by norm_num) (lt_of_lt_of_le (Real.exp_pos 12) hratio_ge).ne']
-    linarith
+  have hlog16d : Real.log (16 * (d₀ : ℝ) / s) ≤ 2 * L := by real_log [L, hlog2, hL_ge]
   have hlog16d_pos : 0 < Real.log (16 * (d₀ : ℝ) / s) := log_sixteen_mul_div_pos hs_pos hd₀
   have hr_pos : 0 < r := by
     rw [hr_def]
@@ -368,9 +361,7 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
           Real.sqrt ((k : ℝ) / Real.log (16 * (d₀ : ℝ) / s)) :=
         Real.sqrt_le_sqrt (div_le_div_of_nonneg_left hk_pos.le hlog16d_pos hlog16d)
       have hsqrt_split : Real.sqrt ((k : ℝ) / (2 * s * L)) =
-          (1 / Real.sqrt s) * Real.sqrt ((k : ℝ) / (2 * L)) := by
-        rw [one_div, ← Real.sqrt_inv, ← Real.sqrt_mul (by positivity)]
-        congr 1; field_simp
+          (1 / Real.sqrt s) * Real.sqrt ((k : ℝ) / (2 * L)) := by real_log
       rw [hsqrt_split]
       calc (3 / 28 : ℝ) * ((1 / Real.sqrt s) * Real.sqrt ((k : ℝ) / (2 * L)))
           = (3 / 2 : ℝ) * (1 / (14 * Real.sqrt s)) * Real.sqrt ((k : ℝ) / (2 * L)) := by
@@ -383,29 +374,11 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
       calc Real.sqrt 2 / r
           ≤ Real.sqrt 2 / ((3 / 28 : ℝ) * Real.sqrt ((k : ℝ) / (2 * s * L))) :=
             div_le_div_of_nonneg_left (Real.sqrt_nonneg _) hpos_lb hr_lb
-        _ = (28 / 3 : ℝ) * Real.sqrt 2 * Real.sqrt ((2 * s * L) / k) := by
-            rw [div_mul_eq_div_div, div_div_eq_mul_div, Real.sqrt_div hk_pos.le,
-              Real.sqrt_div (by positivity : (0 : ℝ) ≤ 2 * s * L)]
-            field_simp
-        _ = (56 / 3 : ℝ) * Real.sqrt ((s : ℝ) * L / k) := by
-            have hmul : Real.sqrt 2 * Real.sqrt ((2 * s * L) / k) =
-                2 * Real.sqrt ((s : ℝ) * L / k) := by
-              rw [← Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2),
-                show (2 : ℝ) * (2 * s * L / k) = 2 ^ 2 * (s * L / k) by ring,
-                Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2 ^ 2),
-                Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
-            rw [mul_assoc, hmul]; ring
+        _ = (56 / 3 : ℝ) * Real.sqrt ((s : ℝ) * L / k) := by real_log
         _ ≤ 20 * Real.sqrt ((s : ℝ) * L / k) := by
             nlinarith [Real.sqrt_nonneg ((s : ℝ) * L / k)]
     have hk_sqrt : (k : ℝ) * Real.sqrt ((s : ℝ) * L / k) ≤ (s : ℝ) * L / 100 := by
-      have hsq : ((k : ℝ) * Real.sqrt ((s : ℝ) * L / k)) ^ 2 ≤ ((s : ℝ) * L / 100) ^ 2 := by
-        rw [mul_pow, Real.sq_sqrt (by positivity), div_pow]
-        have hcancel : (k : ℝ) ^ 2 * ((s : ℝ) * L / k) = (k : ℝ) * ((s : ℝ) * L) := by
-          field_simp
-        rw [hcancel]
-        have := mul_le_mul_of_nonneg_right hk_le (by positivity : (0 : ℝ) ≤ s * L)
-        linarith
-      exact le_of_sq_le_sq hsq (by positivity)
+      real_log [hk_le]
     calc (k : ℝ) * Real.log ((Real.sqrt 2 + r) / r)
         ≤ (k : ℝ) * (Real.sqrt 2 / r) := mul_le_mul_of_nonneg_left hlog_le hk_pos.le
       _ ≤ (k : ℝ) * (20 * Real.sqrt ((s : ℝ) * L / k)) :=
@@ -414,7 +387,6 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
       _ ≤ 20 * ((s : ℝ) * L / 100) := by linarith
       _ = (1 / 5 : ℝ) * s * L := by ring
   -- Expand `Real.log` of the product and sum the bounds.
-  have hd₀_rpos : (0 : ℝ) < d₀ := lt_of_lt_of_le (by positivity) hd₀
   have h4d_pos : 0 < 4 * (d₀ : ℝ) / s := by positivity
   have hRr_pos : 0 < (Real.sqrt 2 + r) / r := by positivity
   rw [Real.log_mul (by positivity) (pow_pos hRr_pos k).ne',
@@ -425,11 +397,7 @@ private theorem log_packing_bound_le {d₀ k s : ℕ} {ε r : ℝ}
   have hsdiv4_le : ((s / 4 : ℕ) : ℝ) ≤ (s : ℝ) / 4 := by
     rw [le_div_iff₀ (by norm_num : (0 : ℝ) < 4)]
     exact_mod_cast Nat.div_mul_le_self s 4
-  have hlog4d : Real.log (4 * (d₀ : ℝ) / s) ≤ 2 + L := by
-    have hrew : 4 * (d₀ : ℝ) / s = 2 ^ (2 : ℕ) * ((d₀ : ℝ) / s) := by ring
-    rw [hrew, Real.log_mul (by norm_num) (lt_of_lt_of_le (Real.exp_pos 12) hratio_ge).ne',
-      Real.log_pow]
-    cast_linarith only [hlog2]
+  have hlog4d : Real.log (4 * (d₀ : ℝ) / s) ≤ 2 + L := by real_log [L, hlog2]
   have h1 : (((s + s / 4 : ℕ) : ℝ)) * Real.log 2 ≤ (5 / 4 : ℝ) * s := by
     cast_nlinarith only [hsdiv4_le, hlog2]
   have h2 : ((s / 4 : ℕ) : ℝ) * Real.log (4 * (d₀ : ℝ) / s) ≤ (s : ℝ) / 4 * (2 + L) := by
@@ -478,9 +446,7 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
   have hk_pos : (0 : ℝ) < k₀ := Nat.cast_pos.mpr hk₀
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
   have hratio_ge : Real.exp 12 ≤ (d₀ : ℝ) / s := (le_div_iff₀ hs_pos).mpr hd₀
-  have hL_ge : (12 : ℝ) ≤ L := by
-    have := Real.log_le_log (Real.exp_pos 12) hratio_ge
-    rwa [Real.log_exp] at this
+  have hL_ge : (12 : ℝ) ≤ L := by real_log [L, hratio_ge]
   have hL_pos : 0 < L := by linarith
   -- Construct an internal `(ε / 2)`-net `T` of `closedBall 0 √2` in `ℝ ^ k₀`.
   obtain ⟨T, hTcard, hTnorm, hTcov⟩ :=
@@ -647,10 +613,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc_param
       cast_linarith only [show n ≤ 3 * m by omega]
     exact hprod.trans hm_lb
   set L : ℝ := Real.log ((d₀ : ℝ) / s) with hL_def
-  have hL_ge : (12 : ℝ) ≤ L := by
-    have hratio : Real.exp 12 ≤ (d₀ : ℝ) / s := (le_div_iff₀ hs_pos).mpr hd₀
-    have := Real.log_le_log (Real.exp_pos 12) hratio
-    rwa [Real.log_exp] at this
+  have hL_ge : (12 : ℝ) ≤ L := by real_log [L, hd₀]
   have hL_pos : 0 < L := by linarith
   -- Threshold bound: `L / (2 * 10^6 * ε^2) ≤ s * L / 10000`.
   have hthresh : L / (2 * 10 ^ 6 * ε ^ 2) ≤ (s : ℝ) * L / 10000 := by
@@ -722,9 +685,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc
   set d₀ : ℕ := min n ⌊(n : ℝ) / (100 * Real.log (10 / ε))⌋₊ with hd₀_def
   have h10_ge : (240 : ℝ) ≤ 10 / ε := by rw [le_div_iff₀ hε0]; linarith
   have hlog10_ge1 : (1 : ℝ) ≤ Real.log (10 / ε) := by
-    have : Real.exp 1 ≤ 10 / ε := by linarith [Real.exp_one_lt_d9]
-    have := Real.log_le_log (Real.exp_pos 1) this
-    rwa [Real.log_exp] at this
+    real_log [(by linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ 10 / ε)]
   have hlog10_pos : 0 < Real.log (10 / ε) := by linarith
   have he2_n_pos : 0 < ε ^ 2 * (n : ℝ) := lt_of_lt_of_le (Real.exp_pos 24) hn₁
   have hn_pos : (0 : ℝ) < n := by
@@ -797,10 +758,7 @@ theorem exists_points_le_dim_of_forall_norm_sq_mem_Icc
   refine ⟨p, fun {k} f hf => ?_⟩
   have hk_param := hp f hf
   have hlog_lb : Real.log (ε ^ 2 * (n : ℝ)) / 2 ≤ Real.log ((d₀ : ℝ) / s) := by
-    have hlog_sqrt : Real.log (Real.sqrt (ε ^ 2 * (n : ℝ))) = Real.log (ε ^ 2 * (n : ℝ)) / 2 :=
-      Real.log_sqrt he2_n_pos.le
-    rw [← hlog_sqrt]
-    exact Real.log_le_log (Real.sqrt_pos.mpr he2_n_pos) hsqrt_le_div
+    real_log [hsqrt_le_div]
   calc Real.log (ε ^ 2 * (n : ℝ)) / (4 * 10 ^ 6 * ε ^ 2)
       = (Real.log (ε ^ 2 * (n : ℝ)) / 2) / (2 * 10 ^ 6 * ε ^ 2) := by ring
     _ ≤ Real.log ((d₀ : ℝ) / s) / (2 * 10 ^ 6 * ε ^ 2) :=
@@ -824,40 +782,12 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
           Set.Icc ((1 - ε) * ‖p i - p j‖ ^ 2) ((1 + ε) * ‖p i - p j‖ ^ 2)) →
         Real.log (n : ℝ) / (12 * 10 ^ 6 * ε ^ 2) ≤ (k : ℝ) := by
   have hn_pos : (0 : ℝ) < n := lt_of_lt_of_le (Real.exp_pos 72) hn
-  have hlogn_ge : (72 : ℝ) ≤ Real.log n := by
-    have := Real.log_le_log (Real.exp_pos 72) hn
-    rwa [Real.log_exp] at this
-  have hrpow_third : (n : ℝ) ^ (1 / 3 : ℝ) ≤ ε ^ 2 * (n : ℝ) := by
-    have hsq : ((n : ℝ) ^ (-(1 / 3 : ℝ))) ^ 2 ≤ ε ^ 2 :=
-      pow_le_pow_left₀ (Real.rpow_nonneg hn_pos.le _) hεn 2
-    have hmul := mul_le_mul_of_nonneg_right hsq hn_pos.le
-    have hid : ((n : ℝ) ^ (-(1 / 3 : ℝ))) ^ 2 * (n : ℝ) = (n : ℝ) ^ (1 / 3 : ℝ) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, ← Real.rpow_add_one hn_pos.ne']
-      congr 1; norm_num
-    rwa [hid] at hmul
-  have hn₁ : Real.exp 24 ≤ ε ^ 2 * (n : ℝ) := by
-    have h1 : Real.exp 24 ≤ (n : ℝ) ^ (1 / 3 : ℝ) := by
-      rw [Real.rpow_def_of_pos hn_pos]
-      exact Real.exp_le_exp.mpr (by linarith)
-    exact h1.trans hrpow_third
+  have hlogn_ge : (72 : ℝ) ≤ Real.log n := by real_log [hn]
+  have hrpow_third : (n : ℝ) ^ (1 / 3 : ℝ) ≤ ε ^ 2 * (n : ℝ) := by real_log [hεn]
+  have hn₁ : Real.exp 24 ≤ ε ^ 2 * (n : ℝ) := by real_log [hrpow_third]
   have hn₂ : 4 * (Real.log (10 / ε)) ^ 2 ≤ ε ^ 2 * (n : ℝ) := by
-    have h10_le : 10 / ε ≤ (n : ℝ) ^ (1 / 2 : ℝ) := by
-      have h10_lt : (10 : ℝ) ≤ (n : ℝ) ^ (1 / 6 : ℝ) := by
-        rw [Real.rpow_def_of_pos hn_pos]
-        have h12 : (12 : ℝ) ≤ Real.log n * (1 / 6) := by linarith
-        calc (10 : ℝ) ≤ 1 + 12 := by norm_num
-          _ ≤ Real.exp 12 := by linarith [Real.add_one_le_exp (12 : ℝ)]
-          _ ≤ Real.exp (Real.log n * (1 / 6)) := Real.exp_le_exp.mpr h12
-      rw [div_le_iff₀ hε0]
-      have hprod : (n : ℝ) ^ (1 / 6 : ℝ) ≤ (n : ℝ) ^ (1 / 2 : ℝ) * (n : ℝ) ^ (-(1 / 3 : ℝ)) := by
-        rw [← Real.rpow_add hn_pos]
-        exact le_of_eq (congrArg ((n : ℝ) ^ ·) (by norm_num))
-      exact h10_lt.trans
-        (hprod.trans (mul_le_mul_of_nonneg_left hεn (Real.rpow_nonneg hn_pos.le _)))
-    have hlog10_le : Real.log (10 / ε) ≤ Real.log n / 2 := by
-      calc Real.log (10 / ε) ≤ Real.log ((n : ℝ) ^ (1 / 2 : ℝ)) :=
-            Real.log_le_log (by positivity) h10_le
-        _ = Real.log n / 2 := by rw [Real.log_rpow hn_pos]; ring
+    have h10_exp : (10 : ℝ) ≤ Real.exp 12 := by linarith [Real.add_one_le_exp (12 : ℝ)]
+    have hlog10_le : Real.log (10 / ε) ≤ Real.log n / 2 := by real_log [h10_exp, hεn]
     have hlog10_nn : 0 ≤ Real.log (10 / ε) := by
       have : (1 : ℝ) ≤ 10 / ε := by rw [le_div_iff₀ hε0]; linarith
       exact Real.log_nonneg this
@@ -872,12 +802,8 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
         simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial] at h
         norm_num at h
         linarith
-      have hexp2u : (u ^ 2 / 2) ^ 2 ≤ Real.exp (2 * u) := by
-        calc (u ^ 2 / 2) ^ 2 ≤ (Real.exp u) ^ 2 := pow_le_pow_left₀ (by positivity) hexpu 2
-          _ = Real.exp (2 * u) := by rw [← Real.exp_natCast_mul]; push_cast; rfl
-      have hrpow_eq : (n : ℝ) ^ (1 / 3 : ℝ) = Real.exp (2 * u) := by
-        rw [Real.rpow_def_of_pos hn_pos, hu_def]
-        congr 1; ring
+      have hexp2u : (u ^ 2 / 2) ^ 2 ≤ Real.exp (2 * u) := by real_log [hexpu]
+      have hrpow_eq : (n : ℝ) ^ (1 / 3 : ℝ) = Real.exp (2 * u) := by real_log [u]
       rw [hrpow_eq]
       have h36 : (Real.log n) ^ 2 = 36 * u ^ 2 := by rw [hu_def]; ring
       rw [h36]
@@ -888,10 +814,7 @@ theorem exists_points_le_dim_log_of_forall_norm_sq_mem_Icc
     exact hsq_le.trans (hlogsq_le.trans hrpow_third)
   obtain ⟨p, hp⟩ := exists_points_le_dim_of_forall_norm_sq_mem_Icc hε0 hε1 hn₁ hn₂
   refine ⟨p, fun {k} f hf => ?_⟩
-  have hlog_third : Real.log n / 3 ≤ Real.log (ε ^ 2 * (n : ℝ)) := by
-    calc Real.log n / 3 = Real.log ((n : ℝ) ^ (1 / 3 : ℝ)) := by
-          rw [Real.log_rpow hn_pos]; ring
-      _ ≤ Real.log (ε ^ 2 * (n : ℝ)) := Real.log_le_log (Real.rpow_pos_of_pos hn_pos _) hrpow_third
+  have hlog_third : Real.log n / 3 ≤ Real.log (ε ^ 2 * (n : ℝ)) := by real_log [hrpow_third]
   calc Real.log (n : ℝ) / (12 * 10 ^ 6 * ε ^ 2)
       = (Real.log n / 3) / (4 * 10 ^ 6 * ε ^ 2) := by ring
     _ ≤ Real.log (ε ^ 2 * (n : ℝ)) / (4 * 10 ^ 6 * ε ^ 2) :=

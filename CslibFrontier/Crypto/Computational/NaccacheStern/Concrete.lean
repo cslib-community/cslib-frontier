@@ -12,9 +12,8 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.UniformBound
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -281,14 +280,12 @@ theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : 
         1 * Fintype.card (ZMod (p κ * q κ))ˣ := by
     rw [← Fintype.card_subtype, one_mul]
     exact card_pow_cofactor_eq_one_mul_le hkey
-  have houter :
-      nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ true ≤
-        (1 : ℕ) / (msgModulus (s κ) : ℝ≥0∞) := by
-    rw [nsSigmaResRandomGame]
-    simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    exact Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle
-  ennreal_to_nnreal [Game.succProbability, Nat.cast_one, one_div] using houter
+  rw [nsSigmaResRandomGame]
+  simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
+  rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne'), ENNReal.coe_natCast, ← one_div]
+  simpa only [decide_eq_true_eq, Nat.cast_one] using
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 
@@ -417,7 +414,6 @@ theorem advantage_nsCca_malleability_eq_one (p q : ℕ → ℕ) {len : ℕ → �
       (nsCcaGame p q s g true (nsMalleabilityAdversary p q s g) κ) = 1 := by
   rw [nsCcaGame_malleability_bit p q s g hkey i false,
     nsCcaGame_malleability_bit p q s g hkey i true,
-    Game.advantage_pure_false_left, Game.succProbability]
-  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 end Cslib.Crypto.NaccacheStern

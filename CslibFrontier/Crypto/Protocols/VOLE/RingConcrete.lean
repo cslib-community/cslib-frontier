@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds for Ring VOLE IT-MACs and Masked Multiplication over `ZMod n`
@@ -85,29 +85,22 @@ private theorem succProbability_eq_div_minFac {n A : ℕ} [NeZero n] {P : ZMod n
     [DecidablePred P] (hcard : (Finset.univ.filter P).card = A * (n / n.minFac)) :
     Game.succProbability ((PMF.uniformOfFintype (ZMod n)).map fun delta => decide (P delta)) =
       (A : ℝ≥0) / (n.minFac : ℝ≥0) := by
-  have houter :
-      ((PMF.uniformOfFintype (ZMod n)).map fun delta => decide (P delta)).toOuterMeasure {true} =
-        ((A : ℝ≥0∞) * ((n / n.minFac : ℕ) : ℝ≥0∞)) / (n : ℝ≥0∞) := by
-    classical
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
-      div_eq_mul_inv]
-    have hset : (Finset.univ.filter fun delta : ZMod n =>
-        delta ∈ (fun d : ZMod n => decide (P d)) ⁻¹' {true}) = Finset.univ.filter P := by
-      ext delta; simp
-    rw [hset, hcard, Nat.cast_mul]
-  have hmul : (A : ℝ≥0) * ((n / n.minFac : ℕ) : ℝ≥0) / (n : ℝ≥0) =
-      (A : ℝ≥0) / (n.minFac : ℝ≥0) := by
-    have hn0 : (n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne n)
-    have hmin0 : (n.minFac : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'
-    have hdiv : ((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0) = (n : ℝ≥0) := by
-      exact_mod_cast Nat.div_mul_cancel (Nat.minFac_dvd n)
-    rw [div_eq_div_iff hn0 hmin0]
-    calc (A : ℝ≥0) * ((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)
-        = (A : ℝ≥0) * (((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)) := by ring
-      _ = (A : ℝ≥0) * (n : ℝ≥0) := by rw [hdiv]
-  rw [PMF.toOuterMeasure_apply_singleton] at houter
-  ennreal_to_nnreal at houter
-  simpa only [Game.succProbability, hmul] using houter
+  classical
+  have hn0 : (n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne n)
+  have hmin0 : (n.minFac : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'
+  rw [Game.succProbability_map_eq_toOuterMeasure,
+    show {delta : ZMod n | decide (P delta) = true} = {delta | P delta} from
+      Set.ext fun _ => decide_eq_true_iff,
+    PMF.toOuterMeasure_uniformOfFintype, ZMod.card,
+    show Finset.univ.filter (· ∈ {delta : ZMod n | P delta}) = Finset.univ.filter P from rfl,
+    hcard, Nat.cast_mul, ← ENNReal.coe_natCast, ← ENNReal.coe_natCast, ← ENNReal.coe_natCast,
+    ← ENNReal.coe_mul, ← ENNReal.coe_inv hn0, ← ENNReal.coe_mul, ENNReal.toNNReal_coe,
+    ← div_eq_mul_inv, div_eq_div_iff hn0 hmin0]
+  have hdiv : ((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0) = (n : ℝ≥0) := by
+    exact_mod_cast Nat.div_mul_cancel (Nat.minFac_dvd n)
+  calc (A : ℝ≥0) * ((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)
+      = (A : ℝ≥0) * (((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)) := by ring
+    _ = (A : ℝ≥0) * (n : ℝ≥0) := by rw [hdiv]
 
 /-! ### IT-MAC opening soundness over `ZMod n` (`1 / n.minFac` & `1 / p`) -/
 
@@ -134,18 +127,15 @@ theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
     (f : RingOpeningForger n k) :
     Game.succProbability (ringVerifyOpeningGame n k f) ≤ 1 / (n.minFac : ℝ≥0) := by
   by_cases hne : f.x' ≠ f.x
-  · have hle : (ringVerifyOpeningGame n k f) true ≤ 1 / (n.minFac : ℝ≥0∞) := by
-      rw [← PMF.toOuterMeasure_apply_singleton, ringVerifyOpeningGame, PMF.toOuterMeasure_map_apply]
-      exact (MeasureTheory.measure_mono fun delta hd => (decide_eq_true_eq.mp hd).2).trans
-        (toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne)
-    have := (Nat.minFac_pos n).ne'
-    ennreal_to_nnreal [Game.succProbability] using hle
-  · have hzero : ringVerifyOpeningGame n k f = PMF.pure false := by
-      rw [ringVerifyOpeningGame]
-      simp only [hne, false_and, decide_false]
-      exact PMF.map_const _ _
-    rw [hzero, Game.succProbability, PMF.pure_apply]
-    simp
+  · rw [ringVerifyOpeningGame, Game.succProbability_map_le_iff_toOuterMeasure_le,
+      ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'), ENNReal.coe_one,
+      ENNReal.coe_natCast]
+    exact le_trans (MeasureTheory.measure_mono fun _ hd => (decide_eq_true_eq.mp hd).2)
+      (toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne)
+  · rw [Game.succProbability_eq_zero_iff.mpr (by
+      simp only [ringVerifyOpeningGame, hne, false_and, decide_false]
+      exact PMF.map_const _ _)]
+    exact zero_le
 
 /-- **Concrete `1 / (n κ).minFac` `Game.SuccWithin` bound for IT-MAC opening over `ZMod (n κ)`**
 (`[HazayYang2024]`, §5.1, Lemma 3). -/
@@ -220,12 +210,10 @@ theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
             (c.reply sd.1)) := by
     simp only [ringMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  have hle : (ringMulCheckGame c) true ≤ 2 / (n.minFac : ℝ≥0∞) := by
-    rw [← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply]
-    exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans
-      (toOuterMeasure_ringMulCheck_bind_le c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply)
-  have := (Nat.minFac_pos n).ne'
-  ennreal_to_nnreal [Game.succProbability] using hle
+  rw [hmap, Game.succProbability_map_le_iff_toOuterMeasure_le]
+  simpa only [decide_eq_true_eq, ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'),
+    ENNReal.coe_ofNat, ENNReal.coe_natCast] using
+    toOuterMeasure_ringMulCheck_bind_le c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply
 
 /-- **Concrete `2 / (n κ).minFac` `Game.SuccWithin` bound for `ringMulCheckGame`**
 (`[HazayYang2024]`, §5.1, Lemma 4). -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
@@ -205,12 +206,8 @@ theorem eval_exec_noRecvMaskSepEnv_real (κ : ℕ) (z : List Bool) :
       noRecvMaskSepEnv κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
   let R := corruptRouter ({0} : Finset (Fin 2)) (compose inOTNoRecvMask (fot Bool).toProtocol κ {0})
-  change Machine.closeEval (R.link (noRecvMaskSepEnv κ z)) = PMF.pure true
-  dsimp only [Machine.link, noRecvMaskSepEnv]
-  have hinit : R.init = pure (((), ({} : OTState Bool)) : R.State) := rfl
-  rw [Machine.closeEval_bind, Machine.closeEval_sample, hinit]
-  erw [ProbComp.eval_pure, PMF.pure_bind]
-  rw [Machine.closeEval_map]
+  rw [Machine.eval_run_of_init_pure R (noRecvMaskSepEnv κ z) rfl]
+  dsimp only [noRecvMaskSepEnv]
   have h1 := noRecvMask_net_step κ (.inl (0, .send ⟨true, false⟩)) ({} : OTState Bool)
     (r := .inl none) (s' := { senderMsgs := some ⟨true, false⟩ }) rfl
   have h2 := noRecvMask_party1_step κ (.input false) { senderMsgs := some ⟨true, false⟩ }
@@ -225,10 +222,8 @@ theorem eval_exec_noRecvMaskSepEnv_real (κ : ℕ) (z : List Bool) :
     (s' := ⟨some ⟨true, false⟩, some false, true, false⟩) rfl (by
       dsimp only [fot, OTState.receiverOutput, OTMessages.select, StateT.run]
       simp)
-  erw [Machine.runFrom_bind, Machine.runFrom_query, h1, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query, h2, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query, h3, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query, h4, pure_bind,
+  erw [Machine.runFrom_query_bind_of_pure R h1, Machine.runFrom_query_bind_of_pure R h2,
+    Machine.runFrom_query_bind_of_pure R h3, Machine.runFrom_query_bind_of_pure R h4,
     Machine.runFrom_pure, Machine.closeEval_pure]
   simp
 
@@ -350,18 +345,16 @@ theorem eval_exec_noRecvMaskSepEnv_ideal
       ProbOracleComp.sample ((functionality.onInput 1 x).run s) = _
     erw [hx, ProbOracleComp.sample_pure, map_pure]
     rfl
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-  rw [Machine.closeEval_bind, PMF.map_bind]
+  erw [Machine.closeEval_runFrom_query_bind, PMF.map_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun x1 hx1 => ?_).trans (PMF.bind_const _ _)
   have hinv1 := receiverFalseInv_adv_step S κ _ sS {} h0 hx1
   obtain ⟨s1', hs1', hs1_val⟩ := (receiverFalseInv_party1_false x1.2.2 hinv1).1
-  erw [Machine.runFrom_bind, Machine.runFrom_query, hparty1 _ hs1' x1.2.1, pure_bind]
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-  rw [Machine.closeEval_bind, PMF.map_bind]
+  erw [Machine.runFrom_query_bind_of_pure _ (hparty1 _ hs1' x1.2.1)]
+  erw [Machine.closeEval_runFrom_query_bind, PMF.map_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun x2 hx2 => ?_).trans (PMF.bind_const _ _)
   have hinv2 := receiverFalseInv_adv_step S κ _ x1.2.1 _ (Or.inl hs1_val) hx2
   obtain ⟨r2, hr2, hr2_ne⟩ := (receiverFalseInv_party1_false x2.2.2 hinv2).2
-  erw [Machine.runFrom_bind, Machine.runFrom_query, hparty1 _ hr2 x2.2.1, pure_bind]
+  erw [Machine.runFrom_query_bind_of_pure _ (hparty1 _ hr2 x2.2.1)]
   rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   simp [hr2_ne]
 

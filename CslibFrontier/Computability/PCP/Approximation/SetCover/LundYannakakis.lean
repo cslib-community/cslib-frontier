@@ -1138,8 +1138,7 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
       (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
     refine encWeightedSet_mk_polyTime
       (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+        (mapWithInput (encA := encUnary) ?_ (by polytime)) (const []))) (by polytime)
     exact (of_finite (encIn := encC) (encOut := encList encUnary)
       (fun c : β → γ => (List.range G.size).filter fun x => !G.mem x (c a))).comp
         (by fun_prop : ComputableInPolyTime
@@ -1148,11 +1147,8 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun p : Graph (β → γ) × ℕ => weightedRightSet fallback G p.1 p.2 b)
-      (encProd (Graph.encoding encC) encUnary) encWeightedSet :=
-    encWeightedSet_mk_polyTime
-      (flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-        (mapWithInput (const (encOut := encList encUnary) _) (by polytime)) (const [])))
-      (unary_to_binary.comp (by polytime))
+      (encProd (Graph.encoding encC) encUnary) encWeightedSet := by
+    polytime [weightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (ls : List α)
       (f : Graph (β → γ) → ℕ → α → WeightedSet)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1165,12 +1161,10 @@ theorem computableInPolyTime_toWeightedSetCoverOf {β γ : Type} [Finite β] [Fi
           fun p => f g p.1 p.2) = fun g => (verts g).flatMap fun u => ls.map fun a => f g u a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (mapConst ls hf)
-  have hL := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices bs (weightedLeftSet fallback G) (by polytime) fun a _ => hleft a
+  have _ := mapFlat rightVertices gs (weightedRightSet fallback G) (by polytime)
     fun b _ => hright b
-  exact encWeightedSetCover_mk_polyTime
-    (encWeightedSetSystem_mk_polyTime (by polytime [weightedGround]) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toWeightedSetCoverOf, weightedSetSystemOf, weightedGround]
 
 theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
     (encC : (β → γ) ↪ List Bool) (bs : List β) (gs : List γ) (fallback : γ)
@@ -1190,9 +1184,8 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           (encProd (encProd (encProd (Graph.encoding encC) encUnary) encUnary) encUnary) encC)
   have hright (b : γ) : ComputableInPolyTime
       (fun q : (Graph (β → γ) × ℕ) × ℕ => unweightedRightSet fallback G q.1.1 q.1.2 q.2 b)
-      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) :=
-    flatMapWithInput (by polytime) (ite_decide (by fun_prop)
-      (flatMapWithInput (const (encOut := encList encUnary) _) (by fun_prop)) (const []))
+      (encProd (encProd (Graph.encoding encC) encUnary) encUnary) (encList encNat) := by
+    polytime [unweightedRightSet]
   have mapFlat {α : Type} (verts : Graph (β → γ) → List ℕ) (deg : Graph (β → γ) → ℕ → ℕ)
       (ls : List α) (f : Graph (β → γ) → ℕ → ℕ → α → List ℕ)
       (hv : ComputableInPolyTime verts (Graph.encoding encC) (encList encUnary))
@@ -1211,13 +1204,11 @@ theorem computableInPolyTime_toSetCoverOf {β γ : Type} [Finite β] [Finite γ]
           ls.map fun a => f g u r a := by
       funext g; simp [List.map_flatMap, List.map_map, Function.comp_def]
     rw [heq]; exact flatMapWithInput hv (flatMapWithInput (unary_range' hd) (mapConst ls hf))
-  have hL := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
+  have _ := mapFlat leftVertices degL bs (unweightedLeftSet fallback G) (by polytime)
     (by polytime) fun a _ => hleft a
-  have hR := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
+  have _ := mapFlat rightVertices degR gs (unweightedRightSet fallback G) (by polytime)
     (by polytime) fun b _ => hright b
-  exact encSetCover_mk_polyTime
-    (encSetSystem_mk_polyTime (by unfold unweightedGround; fun_prop) (listAppend' hL hR))
-    (binary_mul' (const 2) ((length_list_binary _).comp (by polytime)))
+  polytime [toSetCoverOf, setSystemOf, unweightedGround]
 
 end PolyTime
 

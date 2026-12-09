@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Divergence.Pi
 public import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -266,14 +267,10 @@ theorem fano_randomized_minimax_risk_ge_of_klDiv_center [Fintype X] [Fintype T]
       ∑ x : X, (P v x).toReal * ∑ t : T, (est x t).toReal * loss t (θ v) := by
   refine fano_minimax_risk_ge_of_klDiv_center hV P hQ hβ hΔ
     (loss := fun (q : PMF T) θ' => ∑ t : T, (q t).toReal * loss t θ')
-    (fun q v => Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (hloss t v))
+    (fun q v => sum_toReal_mul_nonneg q fun t _ => hloss t v)
     (fun q v w hne => ?_) est
-  rw [← Finset.sum_add_distrib]
-  calc 2 * Δ = ∑ t : T, (q t).toReal * (2 * Δ) := by
-        rw [← Finset.sum_mul, sum_toReal, one_mul]
-    _ ≤ ∑ t : T, ((q t).toReal * loss t (θ v) + (q t).toReal * loss t (θ w)) :=
-        Finset.sum_le_sum fun t _ =>
-          (mul_le_mul_of_nonneg_left (hpack t v w hne) ENNReal.toReal_nonneg).trans_eq (mul_add ..)
+  simpa only [mul_add, Finset.sum_add_distrib] using
+    le_sum_toReal_mul_of_support q fun t _ => hpack t v w hne
 
 /-- **Expected-risk pairwise KL-Fano minimax lower bound**: if `(P v).support ⊆ (P w).support` and
 `(|V| : ℝ)⁻² · ∑ v, ∑ w, D(P v ‖ P w) ≤ β`, then for every estimator `est : X → T` some `v : V` has

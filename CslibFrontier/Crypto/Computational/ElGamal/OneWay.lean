@@ -10,15 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 public import CslibFrontier.Crypto.Computational.Encryption.OneWay
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Blinded
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multiplicative ElGamal is one-way under CDH
@@ -138,11 +137,8 @@ theorem eval_owExperiment_elGamalExplicitCoinPKE (A : G → G × G → ProbComp 
   pmf_swap with α
   rw [PMF.bind_comm]
   pmf_swap with β
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (α * β))
-    (fun δ => (ProbComp.eval (A (α • g) (β • g, δ • g))).bind fun x' =>
-      PMF.pure (decide (δ • g - x' = (α * β) • g)))]
-  congr 1 with γ : 1
-  simp only [Equiv.coe_addLeft, smul_smul, mul_comm β α, add_smul]
+  relabel_uniform (fun γ => α * β + γ) with γ
+  simp only [smul_smul, mul_comm β α, add_smul]
   congr 1 with x' : 1
   have hsub : ((α * β) • g + γ • g - x' = (α * β) • g) ↔ x' = γ • g := by
     rw [sub_eq_iff_eq_add, eq_comm, add_left_cancel_iff, eq_comm]
@@ -189,13 +185,8 @@ noncomputable def sampleGroupElem (n : ℕ) (d : F.Desc) : ProbComp (F.Carrier d
 theorem isPPTOn_encode_sampleGroupElem :
     IsPPTOn (encProd encUnary F.encDesc) encBits
       (fun p : ℕ × F.Desc => F.encode p.2 <$> F.sampleGroupElem p.1 p.2) := by
-  unfold sampleGroupElem
-  refine ((F.isPPTOn_sampleExp (n := Prod.fst) (d := Prod.snd) (by polytime) (by polytime)).map_with
-    (f := fun (p : ℕ × F.Desc) (c : ℕ) =>
-      F.encode p.2 ((c : ZMod (F.order p.2)) • F.generator p.2))
-    (F.computableInPolyTime_encode_natCast_smul (by polytime) (by polytime)
-      (by polytime))).congr fun p => ?_
-  simp only [← PMF.bind_pure_comp, pmf_norm]
+  simp only [sampleGroupElem, map_bind, map_pure, ← F.smul_encode]
+  realize_ppt
 
 /-- The reduction `ℬ` for a prime-order group family ([BonehShoup2023], Section 12.6.2, p. 500):
 `elGamalOWToCDH` in each group, with `y` drawn from `sampleGroupElem n d`. -/
@@ -206,32 +197,23 @@ noncomputable def elGamalOWToCDHAdversary (A : F.ElGamalOWAdversary) : F.CDHAdve
 subtraction `y - x` is computed as an ElGamal decryption with secret key `1`. -/
 theorem isPPT_elGamalOWToCDHAdversary {F : PrimeOrderGroupFamily} {A : F.ElGamalOWAdversary}
     (hA : A.IsPPT) : (F.elGamalOWToCDHAdversary A).IsPPT := by
-  unfold CDHAdversary.IsPPT elGamalOWToCDHAdversary elGamalOWToCDH sampleGroupElem
-  have hsample : IsPPTOn F.encCDHInput encNat
-      (fun x : F.CDHInput => F.sampleExp x.secParam x.groupParameters) :=
-    F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-  have hy : ComputableInPolyTime
-      (fun p : F.CDHInput × ℕ => F.encode p.1.groupParameters
-        ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
-      (encProd F.encCDHInput encNat) encBits :=
-    F.computableInPolyTime_encode_natCast_smul (by polytime) (by polytime) (by polytime)
-  have hrunA : IsPPTOn (encProd F.encCDHInput encNat) encBits fun p : F.CDHInput × ℕ =>
-      F.encode p.1.groupParameters <$> A p.1.secParam p.1.groupParameters p.1.leftPublic
-        (p.1.rightPublic,
-          (p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters) :=
-    hA.preprocess (F.encDDHInput_mk_polyTime (by polytime) (by polytime) (by polytime)
-      (by polytime) hy)
-  let fpost : (F.CDHInput × ℕ) → List Bool → List Bool := fun p w =>
-    F.decodeElGamal (p.1.groupParameters, 1, w, F.encode p.1.groupParameters
-      ((p.2 : ZMod (F.order p.1.groupParameters)) • F.generator p.1.groupParameters))
-  have hpost : ComputableInPolyTime (fun q : (F.CDHInput × ℕ) × List Bool => fpost q.1 q.2)
-      (encProd (encProd F.encCDHInput encNat) encBits) encBits := by
-    have _ := F.computableInPolyTime_decodeElGamal
-    polytime [fpost]
-  refine (IsPPTOn.bind_pair hsample (hrunA.map_with (f := fpost) hpost)).congr fun x => ?_
-  simp only [fpost, PMF.map, F.decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt,
-    Nat.cast_one, one_smul,
-    pmf_norm]
+  have _ := F.computableInPolyTime_decodeElGamal
+  have _ := hA.preprocess (input := encProd F.encCDHInput encNat)
+    (prepare := fun a : F.CDHInput × ℕ =>
+      ⟨a.1, (a.2 : ZMod (F.order a.1.groupParameters)) • F.generator a.1.groupParameters⟩)
+    (by realize_ppt)
+  have hprog : IsPPTOn F.encCDHInput encBits (fun x => do
+      let c ← F.sampleExp x.secParam x.groupParameters
+      let y := (c : ZMod (F.order x.groupParameters)) • F.generator x.groupParameters
+      let w ← F.encode x.groupParameters <$>
+        A x.secParam x.groupParameters x.leftPublic (x.rightPublic, y)
+      pure (F.decodeElGamal (x.groupParameters, 1, w,
+        F.smul (x.groupParameters, c,
+          F.encode x.groupParameters (F.generator x.groupParameters))))) := by
+    realize_ppt
+  refine hprog.congr fun x => ?_
+  simp only [elGamalOWToCDHAdversary, elGamalOWToCDH, sampleGroupElem, F.smul_encode,
+    F.decodeElGamal_encode, elGamalDecrypt, ElGamal.decrypt, Nat.cast_one, one_smul, pmf_norm]
 
 /-- **Attack Game 12.6 for multiplicative ElGamal over a group family** ([BonehShoup2023],
 Section 12.6, p. 495, and Section 12.6.2): draw the group description from `setup n` and run

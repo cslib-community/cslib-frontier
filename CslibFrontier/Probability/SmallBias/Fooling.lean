@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Deterministic
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -140,13 +141,9 @@ theorem advantage_pure_le_iff_fools {Seed : Type*} [Fintype Seed] [Nonempty Seed
 theorem fools_bitVal_not_iff {D : PMF (ι → Bool)} {ε : ℝ} (P : (ι → Bool) → Bool) :
     Fools D ε (fun x => bitVal ℝ (!P x)) ↔ Fools D ε (fun x => bitVal ℝ (P x)) := by
   have hne : (univ : Finset (ι → Bool)).Nonempty := univ_nonempty
-  have hsum : ∑ x : ι → Bool, (D x).toReal * bitVal ℝ (!P x) =
-      1 - ∑ x : ι → Bool, (D x).toReal * bitVal ℝ (P x) := by
-    simp only [bitVal_not, mul_sub, mul_one, sum_sub_distrib, Cslib.Probability.PMF.sum_toReal]
-  have hexp : (𝔼 x : ι → Bool, bitVal ℝ (!P x)) = 1 - 𝔼 x : ι → Bool, bitVal ℝ (P x) := by
-    simp only [bitVal_not, expect_sub_distrib, expect_const hne]
-  rw [Fools, Fools, hsum, hexp,
-    show (1 - ∑ x, (D x).toReal * bitVal ℝ (P x)) - (1 - 𝔼 x, bitVal ℝ (P x)) =
+  simp only [Fools, bitVal_not, Cslib.Probability.PMF.sum_toReal_mul_one_sub,
+    expect_sub_distrib, expect_const hne]
+  rw [show (1 - ∑ x, (D x).toReal * bitVal ℝ (P x)) - (1 - 𝔼 x, bitVal ℝ (P x)) =
       -(∑ x, (D x).toReal * bitVal ℝ (P x) - 𝔼 x, bitVal ℝ (P x)) by ring, abs_neg]
 
 /-- Number of nonempty subsets of `ι` of cardinality at most `d`. -/

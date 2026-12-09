@@ -63,7 +63,6 @@ theorem exec_invoke {W b m t N s r q : ℕ}
           Signed.encode ((X * Y) (qs.get i).1 (qs.get i).2)) ∧
       (∀ a, a < b ∨ b + CallableProduct.windowSize N qs.length ≤ a → y.mem a = x.mem a) ∧
       ∀ i : Fin 320, i.val < 128 → i ≠ Reg.result → y.regs i = x.regs i := by
-  refine WP.exists_execWithin ?_
   wram_exec [invoke, hb, hs, hr, hq]
   wram_call (PointerBoxProduct.exec X Y qs _
     rfl rfl rfl rfl

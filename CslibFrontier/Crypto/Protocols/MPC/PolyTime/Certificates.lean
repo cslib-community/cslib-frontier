@@ -17,6 +17,7 @@ import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.InputProgEquiv
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Uniform Efficiency Certificates for the $\text{OT}_1^4$-Hybrid GMW Protocol
@@ -832,11 +833,8 @@ private theorem eval_sampleList_eq_map_uniform_blocks (N d : ℕ) :
             List.ofFn ((Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm c)) <$>
           ProbComp.uniform (Fin N → Fin d → Bool)) := by
   rw [Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList,
-    ProbComp.eval_map, ProbComp.eval_uniform,
-    ← PMF.uniformOfFintype_map_equiv
-      (Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm,
-    PMF.map_comp]
-  rfl
+    ProbComp.eval_map, ProbComp.eval_uniform]
+  relabel_uniform (Cslib.BitString.blocksEquiv (α := Bool) (m := N) (k := d)).symm
 
 private theorem eval_sampleTwoPiBits_of_first {m N : ℕ} {α : Type}
     (w1 : Fin m → ℕ) (d : ProbComp α) (toBits : α → Fin m → List Bool)

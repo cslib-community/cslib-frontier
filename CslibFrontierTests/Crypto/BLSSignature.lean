@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.NumberTheory.Bertrand
@@ -270,81 +269,12 @@ public theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d 
   simp only [succProbability_discreteLogGame_guessZero] at hneg
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hneg
 
-/-- Accept when both the first challenge `u₀ ∈ G₀` and the target challenge `z ∈ GT` are the
-group identity `0`. -/
-private def dbdhIdentityTest (P : PairingGroupFamily) : P.DBDHDistinguisher :=
-  fun _ _ u₀ _ _ _ z => pure (decide (u₀ = 0) && decide (z = 0))
-
-private theorem dbdhIdentityTest_isPPT (P : PairingGroupFamily) :
-    (dbdhIdentityTest P).IsPPT := by
-  have hid : ComputableInPolyTime id P.encDBDHInput P.encDBDHInput :=
-    ComputableInPolyTime.id'
-  have hd : ComputableInPolyTime (fun x : P.DBDHInput => x.groupParameters)
-      P.encDBDHInput P.G₀.encDesc :=
-    P.encDBDHInput_groupParameters_polyTime hid
-  have hlz : ComputableInPolyTime (fun x : P.DBDHInput => P.G₀.encode x.groupParameters x.leftZero)
-      P.encDBDHInput encBits :=
-    P.encDBDHInput_leftZero_polyTime hid
-  have hct :
-      ComputableInPolyTime
-        (fun x : P.DBDHInput => P.GT.encode x.groupParameters x.candidateTarget)
-        P.encDBDHInput encBits :=
-    P.encDBDHInput_candidateTarget_polyTime hid
-  have hz₀ : ComputableInPolyTime (fun x : P.DBDHInput => P.G₀.encode x.groupParameters 0)
-      P.encDBDHInput encBits :=
-    PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-  have hzT : ComputableInPolyTime (fun x : P.DBDHInput => P.GT.encode x.groupParameters 0)
-      P.encDBDHInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.GT) (d := fun x : P.DBDHInput => x.groupParameters) hd
-  refine (hlz.beq hz₀ |>.bool_and' (hct.beq hzT)).isPPTOn.congr fun x => ?_
-  simp only [dbdhIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
-    (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
-
-private theorem succProbability_dbdhRealGame_dbdhIdentityTest (P : PairingGroupFamily)
-    (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRealGame (fun _ => PMF.pure d) (dbdhIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  simp only [dbdhRealGame, Game.withSetup_pure, eval_dbdhRealExperiment, dbdhIdentityTest,
-    ProbComp.eval_pure, smul_eq_zero, P.G₀.generator_ne_zero, P.GT.toFamily.generator_ne_zero,
-    or_false, ← Bool.decide_and]
-  have hcond : ∀ (α β γ : ZMod (P.G₀.order d)),
-      decide (α = 0 ∧ α * β * γ = 0) = decide (α = 0) := by
-    intro α β γ
-    exact decide_eq_decide.mpr (and_iff_left_of_imp fun ha => by simp [ha])
-  simp only [hcond, PMF.bind_const]
-  rw [Game.succProbability, PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply,
-    ZMod.card, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-private theorem succProbability_dbdhRandomGame_dbdhIdentityTest (P : PairingGroupFamily)
-    (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRandomGame (fun _ => PMF.pure d) (dbdhIdentityTest P) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ ^ 2 := by
-  simp only [dbdhRandomGame, Game.withSetup_pure, eval_dbdhRandomExperiment, dbdhIdentityTest,
-    ProbComp.eval_pure, smul_eq_zero, P.G₀.generator_ne_zero, P.GT.toFamily.generator_ne_zero,
-    or_false, PMF.bind_const]
-  rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv,
-    ← ENNReal.toNNReal_pow]
-  congr 1
-  simp [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, PMF.pure_apply, ite_and,
-    Finset.sum_ite_eq', sq]
-
-/-- **Decision BDH fails for every fixed pairing group**, since `dbdhIdentityTest` distinguishes
-real tuples from random tuples with constant advantage `1 / q - 1 / q²`. -/
+/-- **Decision BDH fails for every fixed pairing group**, since `DecisionBDH.negligible_inv_order`
+makes `(P.G₀.order d)⁻¹` negligible whereas for a constant group it is positive. -/
 public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ¬ P.DecisionBDH fun _ => PMF.pure d := by
-  intro hDBDH
-  have hneg := hDBDH (dbdhIdentityTest P) (dbdhIdentityTest_isPPT P)
-  simp only [Game.advantage, succProbability_dbdhRealGame_dbdhIdentityTest,
-    succProbability_dbdhRandomGame_dbdhIdentityTest] at hneg
-  refine not_negligible_const ?_ hneg
-  rw [ne_eq, nnDist_eq_zero]
-  intro heq
-  have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
-  have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by
-    simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_natCast] using
-      congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
-  field_simp at hr
-  nlinarith
+    ¬ P.DecisionBDH fun _ => PMF.pure d :=
+  fun h => not_negligible_const
+    (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
+    h.negligible_inv_order
 
 end CslibFrontierTests.Crypto.BLSSignature

@@ -14,6 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.FieldSimp
@@ -103,19 +104,8 @@ namespace Matrix
 open Filter Finset Real
 
 private theorem sqrt_exp_one_le_two : Real.sqrt (exp 1) ≤ 2 := by
-  have hexp_half : exp (1 / 2 : ℝ) ≤ 2 := by
-    have h1 : (1 / 2 : ℝ) ≤ exp (-1 / 2 : ℝ) := by linarith [add_one_le_exp (-1 / 2 : ℝ)]
-    have hmul : (1 / 2 : ℝ) * exp (1 / 2 : ℝ) ≤ exp (-1 / 2 : ℝ) * exp (1 / 2 : ℝ) :=
-      mul_le_mul_of_nonneg_right h1 (exp_pos _).le
-    rw [← exp_add, show (-1 / 2 : ℝ) + 1 / 2 = 0 by ring, exp_zero] at hmul
-    linarith
-  have hexp1 : exp 1 ≤ 4 := by
-    calc exp (1 : ℝ) = exp ((1 / 2 : ℝ) + 1 / 2) := by ring_nf
-      _ = exp (1 / 2 : ℝ) * exp (1 / 2 : ℝ) := exp_add _ _
-      _ ≤ 2 * 2 := mul_le_mul hexp_half hexp_half (exp_pos _).le (by norm_num)
-      _ = 4 := by norm_num
-  calc Real.sqrt (exp 1) ≤ Real.sqrt 4 := Real.sqrt_le_sqrt hexp1
-    _ = 2 := by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  have h1 : (1 / 2 : ℝ) ≤ exp (-1 / 2 : ℝ) := by linarith [add_one_le_exp (-1 / 2 : ℝ)]
+  real_log [h1]
 
 /-- Elementary square-root upper bound `binEntropy y ≤ 4 * √y` for `0 ≤ y ≤ 1 / 2`. -/
 private theorem binEntropy_le_four_mul_sqrt {y : ℝ} (hy0 : 0 ≤ y) (hy1 : y ≤ 1 / 2) :
@@ -130,11 +120,7 @@ private theorem binEntropy_le_four_mul_sqrt {y : ℝ} (hy0 : 0 ≤ y) (hy1 : y �
   have hlog : log (exp 1 / y) ≤ 2 * z := by
     rw [← hz_sq, log_pow]
     cast_linarith [log_le_sub_one_of_pos hz_pos]
-  have hyz : y * z = Real.sqrt (exp 1) * Real.sqrt y := by
-    have hdiv : z = Real.sqrt (exp 1) / Real.sqrt y := Real.sqrt_div (exp_pos 1).le y
-    rw [hdiv]
-    field_simp [(Real.sqrt_pos.mpr hy_pos).ne']
-    linarith [Real.sq_sqrt hy_pos.le]
+  have hyz : y * z = Real.sqrt (exp 1) * Real.sqrt y := by real_log [z]
   calc binEntropy y ≤ y * log (exp 1 / y) := h1
     _ ≤ y * (2 * z) := mul_le_mul_of_nonneg_left hlog hy_pos.le
     _ = 2 * (y * z) := by ring
@@ -437,33 +423,17 @@ private theorem edits_floor_le_two_rpow {ε η : ℝ} {n : ℕ}
     (⌊2 * exp ((n : ℝ) * binEntropy (4 * η))⌋₊ : ℝ) ≤ (2 : ℝ) ^ (ε * (n : ℝ)) := by
   have h1 : (⌊2 * exp ((n : ℝ) * binEntropy (4 * η))⌋₊ : ℝ) ≤
       2 * exp ((n : ℝ) * binEntropy (4 * η)) := Nat.floor_le (by positivity)
-  have h2 : exp ((n : ℝ) * binEntropy (4 * η)) ≤ (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) := by
-    rw [Real.rpow_def_of_pos two_pos]
-    exact exp_le_exp.mpr (by nlinarith [mul_le_mul_of_nonneg_left hent_bound (Nat.cast_nonneg n)])
   have h1_le_exp : (1 : ℝ) ≤ (ε / 2) * (n : ℝ) := by
     have := (div_le_iff₀' hε_pos).mp hn_2ε
     linarith
-  have htwo_le : (2 : ℝ) ≤ (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) := by
-    calc (2 : ℝ) = (2 : ℝ) ^ (1 : ℝ) := (Real.rpow_one 2).symm
-      _ ≤ (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two h1_le_exp
-  calc (⌊2 * exp ((n : ℝ) * binEntropy (4 * η))⌋₊ : ℝ)
-      ≤ 2 * (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) := h1.trans (by linarith)
-    _ ≤ (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) * (2 : ℝ) ^ ((ε / 2) * (n : ℝ)) := by gcongr
-    _ = (2 : ℝ) ^ (ε * (n : ℝ)) := by
-        rw [← Real.rpow_add two_pos]
-        ring_nf
+  exact h1.trans (by
+    real_log [hent_bound, h1_le_exp, show (0 : ℝ) ≤ (n : ℝ) from Nat.cast_nonneg n])
 
 private theorem four_div_le_of_log5_div_sq {η : ℝ} {n : ℕ}
     (hη_pos : 0 < η) (hη_le16 : η ≤ 1 / 16) (hn_log5 : 16 * log 5 / η ^ 2 ≤ (n : ℝ)) :
     4 / η ≤ (n : ℝ) := by
-  have hexp1 : exp 1 < 5 := by
-    have hsq : Real.sqrt (exp 1) ^ 2 ≤ 2 ^ 2 := by
-      gcongr
-      exact sqrt_exp_one_le_two
-    rw [Real.sq_sqrt (exp_pos 1).le] at hsq
-    linarith
-  have hlog5 : (1 : ℝ) < log 5 := (lt_log_iff_exp_lt (by norm_num)).mpr hexp1
+  have hlog5 : (1 : ℝ) < log 5 := by
+    real_log [sqrt_exp_one_le_two, show (4 : ℝ) < 5 by norm_num]
   calc 4 / η = (4 * η) / η ^ 2 := by
         field_simp [hη_pos.ne']
     _ ≤ 16 * log 5 / η ^ 2 :=
@@ -480,13 +450,7 @@ private theorem derived_bounds_of_binEntropy_le {ε η : ℝ} {n : ℕ}
   have h4η_pos : 0 < 4 * η := by positivity
   have hterm2_nonneg : 0 ≤ negMulLog (1 - 4 * η) :=
     negMulLog_nonneg (by linarith) (by linarith)
-  have hlog_ge : 2 * log 2 ≤ -log (4 * η) := by
-    have h4_le : (2 : ℝ) ^ 2 ≤ (4 * η)⁻¹ := by
-      rw [le_inv_comm₀ (by positivity) h4η_pos]
-      linarith
-    have h := log_le_log (by positivity : (0 : ℝ) < (2 : ℝ) ^ 2) h4_le
-    rw [log_pow, log_inv] at h
-    simpa only [Nat.cast_ofNat] using h
+  have hlog_ge : 2 * log 2 ≤ -log (4 * η) := by real_log [show 4 * η ≤ 1 / 4 by linarith]
   have hbin_ge : 8 * η * log 2 ≤ binEntropy (4 * η) := by
     rw [binEntropy_eq_negMulLog_add_negMulLog_one_sub, negMulLog]
     nlinarith
@@ -536,25 +500,7 @@ private theorem rank_cutoff_le_two_rpow {η : ℝ} {n : ℕ}
       (div_le_iff₀' (by positivity : 0 < η ^ 2)).mp hn_log5
     dsimp only [δ]
     linarith
-  have h5_le : (5 : ℝ) ≤ exp (δ ^ 2 * (n : ℝ)) := by
-    rw [← exp_log (by norm_num : (0 : ℝ) < 5)]
-    exact exp_le_exp.mpr hlog5_le
-  have hexp_eq : (2 : ℝ) ^ n * exp (-δ ^ 2 * (n : ℝ)) =
-      (2 : ℝ) ^ ((1 - δ ^ 2 / log 2) * (n : ℝ)) := by
-    rw [← Real.rpow_natCast 2 n, Real.rpow_def_of_pos two_pos, ← exp_add,
-      Real.rpow_def_of_pos two_pos]
-    congr 1
-    field_simp [hlog2_pos.ne']
-    ring
-  calc (((∑ j : Fin t, n.choose j) + 2 * bad : ℕ) : ℝ)
-      ≤ 5 * ((2 : ℝ) ^ n * exp (-2 * δ ^ 2 * (n : ℝ))) := by linarith
-    _ ≤ exp (δ ^ 2 * (n : ℝ)) * ((2 : ℝ) ^ n * exp (-2 * δ ^ 2 * (n : ℝ))) := by gcongr
-    _ = (2 : ℝ) ^ n * (exp (δ ^ 2 * (n : ℝ)) * exp (-2 * δ ^ 2 * (n : ℝ))) := by ring
-    _ = (2 : ℝ) ^ n * exp (-δ ^ 2 * (n : ℝ)) := by
-        rw [← exp_add]
-        congr 2
-        ring
-    _ = (2 : ℝ) ^ ((1 - δ ^ 2 / log 2) * (n : ℝ)) := hexp_eq
+  exact hr_sum.trans (by real_log [hlog5_le])
 
 /-- Finite-threshold parametric per-row low-rank approximation for `Matrix.sylvesterHadamard`
 [AlmanWilliams2017]: given `0 < η ≤ 1 / 16` and `ε` satisfying
@@ -603,9 +549,7 @@ theorem exists_rank_le_sylvesterHadamard_row_edits_of_binEntropy_le
     rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     calc (2 : ℝ) ^ n * (edits : ℝ)
         ≤ (2 : ℝ) ^ n * (2 : ℝ) ^ (ε * (n : ℝ)) := by gcongr
-      _ = (2 : ℝ) ^ ((n : ℝ) + ε * (n : ℝ)) := by
-          rw [← Real.rpow_natCast 2 n, ← Real.rpow_add two_pos]
-      _ = (2 : ℝ) ^ ((1 + ε) * (n : ℝ)) := by ring_nf
+      _ = (2 : ℝ) ^ ((1 + ε) * (n : ℝ)) := by real_log
   refine ⟨hrig_final, B, ?_, fun x => ?_⟩
   · exact (by exact_mod_cast hBrank : (B.rank : ℝ) ≤ _).trans hr_le
   · exact (by exact_mod_cast hBrows x : _ ≤ (edits : ℝ)).trans hedits_le
@@ -638,11 +582,7 @@ theorem eventually_exists_rank_le_sylvesterHadamard_row_edits_rpow
   have hη_le_sq : η ≤ (ε₀ * log 2 / 16) ^ 2 := min_le_right _ _
   have hent_bound : binEntropy (4 * η) ≤ (ε / 2) * log 2 := by
     have hb := binEntropy_le_four_mul_sqrt (y := 4 * η) (by positivity) (by linarith)
-    have hsqrt : Real.sqrt (4 * η) ≤ ε₀ * log 2 / 8 := by
-      have h4 : 4 * η ≤ (ε₀ * log 2 / 8) ^ 2 := by
-        calc 4 * η ≤ 4 * ((ε₀ * log 2 / 16) ^ 2) := by linarith
-          _ = (ε₀ * log 2 / 8) ^ 2 := by ring
-      exact (Real.sqrt_le_sqrt h4).trans_eq (Real.sqrt_sq (by positivity))
+    have hsqrt : Real.sqrt (4 * η) ≤ ε₀ * log 2 / 8 := by real_log [hη_le_sq]
     nlinarith
   obtain ⟨N₁, hN₁⟩ := exists_nat_gt (16 * log 5 / η ^ 2)
   refine eventually_atTop.mpr ⟨N₁, fun n hn => ?_⟩
@@ -683,10 +623,8 @@ theorem eventually_rigidity_sylvesterHadamard_linear_rank_lt_rpow
     (div_lt_iff₀' hc_pos).mp (lt_of_le_of_lt (le_max_right _ _) hn_gt)
   have hr_le : ⌊(2 : ℝ) ^ ((1 - almanWilliamsRankDrop (ε / 2)) * n)⌋₊ ≤ ⌊δ * (2 ^ n : ℝ)⌋₊ := by
     refine Nat.floor_mono ?_
-    have hδ_rpow : δ = (2 : ℝ) ^ (Real.logb 2 δ) :=
-      (Real.rpow_logb two_pos (by norm_num) hδ).symm
-    rw [hδ_rpow, ← Real.rpow_natCast 2 n, ← Real.rpow_add two_pos]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
+    rw [Real.logb, ← neg_div, div_lt_iff₀ (log_pos one_lt_two)] at hlog_lt
+    real_log [hlog_lt]
   have hmon : ((sylvesterHadamard K n).rigidity ⌊δ * (2 ^ n : ℝ)⌋₊ : ℝ) ≤
       ((sylvesterHadamard K n).rigidity
         ⌊(2 : ℝ) ^ ((1 - almanWilliamsRankDrop (ε / 2)) * n)⌋₊ : ℝ) :=
@@ -728,9 +666,7 @@ theorem eventually_rigidity_sylvesterHadamard_div_lt
   rw [Nat.log_pow one_lt_two n]
   have hnk_ge := one_div_two_mul_le_nat_div hk h2k_lt
   have hrhs_ge : (2 : ℝ) ^ ((1 + 1 / (2 * (k : ℝ))) * n) ≤ ((2 ^ n * 2 ^ (n / k) : ℕ) : ℝ) := by
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
-      ← Real.rpow_natCast 2 n, ← Real.rpow_natCast 2 (n / k), ← Real.rpow_add two_pos]
-    exact Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
+    push_cast; real_log [hnk_ge]
   have hltR : ((sylvesterHadamard K n).rigidity (2 ^ n / e) : ℝ) <
       ((2 ^ n * 2 ^ (n / k) : ℕ) : ℝ) :=
     (by exact_mod_cast hmon : _ ≤ _).trans_lt (hrig.trans_le hrhs_ge)

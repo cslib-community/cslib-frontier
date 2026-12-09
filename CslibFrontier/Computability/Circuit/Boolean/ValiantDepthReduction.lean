@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula
 import CslibFrontier.Foundations.Combinatorics.DepthReduction
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.CircuitBound
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Log
@@ -654,16 +655,8 @@ private theorem le_two_pow_of_mul_log_le {n m q : ℕ} (hq : 4 ≤ q) (hm : max 
       exact (Nat.pow_le_pow_right (by decide) hlog).trans (Nat.pow_log_le_self 2 hn0)
     exact (Nat.one_le_pow _ _ (by decide)).trans this
   have hlog2 : Nat.log 2 (n + 2) ≤ Nat.log 2 n + 2 := by
-    have hle : n + 2 ≤ 4 * n := by omega
-    calc Nat.log 2 (n + 2) ≤ Nat.log 2 (4 * n) := Nat.log_mono_right hle
-      _ = Nat.log 2 (2 ^ 2 * n) := rfl
-      _ ≤ Nat.log 2 n + 2 := by
-          have : 2 ^ 2 * n < 2 ^ (Nat.log 2 n + 3) := by
-            have h1 := Nat.lt_pow_succ_log_self one_lt_two n
-            rw [show Nat.log 2 n + 3 = 2 + (Nat.log 2 n + 1) by omega, pow_add]
-            exact Nat.mul_lt_mul_of_pos_left h1 (by decide)
-          have hlt' := Nat.log_lt_of_lt_pow (by omega) this
-          omega
+    have : n + 2 ≤ 4 * n := by omega
+    nat_log
   have hL2_le : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 3 * q * m := by
     have h1 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (n + 2) + 2 :=
       Nat.log_le_self 2 _
@@ -672,34 +665,13 @@ private theorem le_two_pow_of_mul_log_le {n m q : ℕ} (hq : 4 ≤ q) (hm : max 
     omega
   have h3qm : 3 * q * m ≤ 2 ^ m :=
     (Nat.mul_le_mul_right m hm3q).trans (sq m ▸ Nat.sq_le_two_pow (by omega))
-  have h2m : 2 ^ m + 2 ≤ 2 * 2 ^ m := by
-    have : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 5).trans (Nat.pow_le_pow_right (by decide) hm5)
-    omega
-  have hn_ge : 2 ^ (4 * m) ≤ n := by
-    have hn0 : n ≠ 0 := by omega
-    calc 2 ^ (4 * m) ≤ 2 ^ (q * m) := Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right m hq)
-      _ ≤ 2 ^ Nat.log 2 n := Nat.pow_le_pow_right (by decide) hlog
-      _ ≤ n := Nat.pow_log_le_self 2 hn0
-  calc (2 ^ m + 2) * (Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1)
-      ≤ (2 * 2 ^ m) * (2 ^ m) := Nat.mul_le_mul h2m (hL2_le.trans h3qm)
-    _ = 2 ^ (2 * m + 1) := by rw [mul_assoc, ← pow_add, ← pow_succ']; congr 1; omega
-    _ ≤ 2 ^ (4 * m) := Nat.pow_le_pow_right (by decide) (by omega)
-    _ ≤ n := hn_ge
+  have hL : Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1 ≤ 2 ^ m := hL2_le.trans h3qm
+  have : 4 * m ≤ q * m := Nat.mul_le_mul_right m hq
+  nat_log
 
 private theorem valiant_size_pow_bound (B K_w : ℕ) :
     1 + 2 ^ B * (1 + (B + 1) * 2 ^ K_w) ≤ 2 ^ (2 * B + K_w + 2) := by
-  have h1 : 1 + (B + 1) * 2 ^ K_w ≤ 2 ^ (B + K_w + 1) := by
-    have hpos : 1 ≤ (B + 1) * 2 ^ K_w := Nat.mul_pos (Nat.succ_pos B) (Nat.pow_pos (by decide))
-    calc 1 + (B + 1) * 2 ^ K_w ≤ 2 * ((B + 1) * 2 ^ K_w) := by omega
-      _ ≤ 2 * (2 ^ B * 2 ^ K_w) :=
-          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ Nat.lt_two_pow_self)
-      _ = 2 ^ (B + K_w + 1) := by rw [← pow_add, ← pow_succ']
-  have hpos2 : 1 ≤ 2 ^ B * (1 + (B + 1) * 2 ^ K_w) :=
-    Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.zero_lt_one.trans_le (Nat.le_add_right 1 _))
-  calc 1 + 2 ^ B * (1 + (B + 1) * 2 ^ K_w)
-      ≤ 2 * (2 ^ B * (1 + (B + 1) * 2 ^ K_w)) := by omega
-    _ ≤ 2 * (2 ^ B * 2 ^ (B + K_w + 1)) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ h1)
-    _ = 2 ^ (2 * B + K_w + 2) := by rw [← pow_add, ← pow_succ']; congr 1; omega
+  nat_log
 
 private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
     (hc_d : 1 ≤ c_d') (hq4 : 4 ≤ q) (hq_inv : ((q : ℝ)⁻¹) ≤ ε)
@@ -719,19 +691,12 @@ private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
   have hlog_qm : q * max 5 (3 * q) ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_qm
   have hlog_r : 2 ^ r ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_r
   have hD_lo : Nat.log 2 (n + 1) + 1 ≤ D := Nat.le_mul_of_pos_left _ hc_d
-  have hr_le_k : r ≤ k := Nat.le_succ_of_le <| Nat.le_log_of_pow_le one_lt_two <| by
-    have := Nat.log_mono_right (b := 2) (by omega : n ≤ n + 1)
-    omega
+  have hr_le_k : r ≤ k := Nat.le_succ_of_le (by nat_log)
   let m : ℕ := Nat.log 2 n / q
-  have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 :=
-    (Nat.log_mono_right (by omega : n + 1 ≤ n * 2)).trans_eq
-      (Nat.log_mul_base one_lt_two (by omega))
+  have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 := by nat_log
   have hlog_ge2 : 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn4
   have h2k_le : 2 ^ k ≤ 6 * c_d' * Nat.log 2 n := by
-    have h1 := Nat.pow_log_le_self 2 (by omega : D + 1 ≠ 0)
-    have h2 : 2 ^ k ≤ 2 * (D + 1) := by
-      rw [show k = Nat.log 2 (D + 1) + 1 from rfl, pow_succ']
-      omega
+    have h2 : 2 ^ k ≤ 2 * (D + 1) := by nat_log
     have h3 : D + 1 ≤ 3 * c_d' * Nat.log 2 n := by
       have hmul := Nat.mul_le_mul_left c_d'
         (by omega : Nat.log 2 (n + 1) + 1 ≤ 2 * Nat.log 2 n)
@@ -749,23 +714,19 @@ private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
   have hKw_le_2m : K_w ≤ 2 ^ m :=
     Nat.pow_le_pow_right (by decide) ((Nat.sub_le _ 1).trans hkr_le_m)
   refine ⟨hr_le_k, ?_, ?_, ?_⟩
-  · have hKw_pow : K_w ^ q ≤ n := calc K_w ^ q
-      _ ≤ (2 ^ m) ^ q := Nat.pow_le_pow_left hKw_le_2m q
-      _ = 2 ^ (m * q) := (pow_mul 2 m q).symm
-      _ ≤ 2 ^ Nat.log 2 n := Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ _)
-      _ ≤ n := Nat.pow_log_le_self 2 (by omega)
+  · have hKw_pow : K_w ^ q ≤ n := by
+      have : m * q ≤ Nat.log 2 n := Nat.div_mul_le_self _ _
+      exact (by nat_log : K_w ^ q ≤ 2 ^ Nat.log 2 n).trans (Nat.pow_log_le_self 2 (by omega))
     refine Nat.le_floor ?_
     have hpow := Real.rpow_le_rpow (by positivity) (by exact_mod_cast hKw_pow : (K_w : ℝ) ^ q ≤ n)
       (by positivity : (0 : ℝ) ≤ (q : ℝ)⁻¹)
     rw [Real.pow_rpow_inv_natCast (Nat.cast_nonneg K_w) (by omega : q ≠ 0)] at hpow
     exact hpow.trans
       (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n)) hq_inv)
-  · have h1 : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 :=
-      (Nat.log_mono_right (by omega : n + 2 ≤ (n + 1) * 2)).trans_eq
-        (Nat.log_mul_base one_lt_two (Nat.succ_ne_zero n))
-    have h2 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 :=
-      (Nat.log_mono_right (by omega : Nat.log 2 (n + 2) + 2 ≤ (D + 1) * 2)).trans_eq
-        (Nat.log_mul_base one_lt_two (Nat.succ_ne_zero D))
+  · have h1 : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 := by nat_log
+    have h2 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 := by
+      have : Nat.log 2 (n + 2) + 2 ≤ 2 * (D + 1) := by omega
+      nat_log
     omega
   · have hm_ge : max 5 (3 * q) ≤ m :=
       (Nat.le_div_iff_mul_le (by omega : 0 < q)).mpr (by simpa [mul_comm] using hlog_qm)
@@ -806,8 +767,7 @@ theorem valiant_depth_reduction_linear_log
     rw [one_div] at hq_ge
     exact (inv_le_comm₀ (by positivity : (0 : ℝ) < (q : ℝ)) hε).mpr hq_ge
   let r : ℕ := Nat.clog 2 (6 * c_d' * q) + 1
-  have hr_pow : 6 * c_d' * q ≤ 2 ^ r :=
-    (Nat.le_pow_clog one_lt_two _).trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
+  have hr_pow : 6 * c_d' * q ≤ 2 ^ r := by nat_log
   refine ⟨16 * r * c_s + 2,
     Filter.eventually_atTop.mpr ⟨max (2 ^ (q * max 5 (3 * q))) (2 ^ (2 ^ r)), fun n hn => ?_⟩⟩
   have hn_qm : 2 ^ (q * max 5 (3 * q)) ≤ n := (le_max_left _ _).trans hn
