@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.RegisterReduce
-public import CslibFrontier.Computability.WordRAM.Randomized.Expected
+public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
@@ -24,22 +24,18 @@ a deterministic injection `Data r → Data 3`, the unchanged compiler from `Regi
 * `Cslib.WordRAM.RegisterReduce.compileCode_execRandBounded`: finite structured randomized runs
   preserve the literal `ProbComp` output-state tree (zero extra `Instr.rand` draws), target address
   frontier `targetBound base slots L`, and expected step count scaled by at most `dilation = 14`.
-* `Cslib.WordRAM.RegisterReduce.ExecCodeDistBounded` and
-  `Cslib.WordRAM.RegisterReduce.compileCode_execCodeDistBounded`: access-bounded compositional
-  distributional lifting (including unbounded `loop_geometric`, non-vacuous for any `L ≤ 2 ^ w`),
-  carrying the explicit target frontier `targetBound base slots L` (`= L + slots` when `base ≤ L`
-  via `targetBound_eq_add_of_le`), plus unbounded projections `compileCode_execCodeDist` and
-  `compileCode_execCodeDist_succ_width`. Kept in this module rather than `Randomized.Expected`
-  because `ExecRandBounded` lives in `Resizable.Randomized`.
-* `Cslib.WordRAM.RegisterReduce.reduceProgram_iSup_halted_eq`,
+* `Cslib.WordRAM.RegisterReduce.compileCode_execCodeDistBounded`: access-bounded compositional
+  distributional lifting over `Cslib.WordRAM.ExecCodeDistBounded` (including unbounded
+  `loop_geometric`, non-vacuous for any `L ≤ 2 ^ w`), carrying the explicit target frontier
+  `targetBound base slots L` (`= L + slots` when `base ≤ L` via `targetBound_eq_add_of_le`), plus
+  unbounded projections `compileCode_execCodeDist` and `compileCode_execCodeDist_succ_width`.
+* `Cslib.WordRAM.RegisterReduce.reduceProgram_faultFree`,
+  `Cslib.WordRAM.RegisterReduce.reduceProgram_iSup_halted_eq`,
   `Cslib.WordRAM.RegisterReduce.reduceProgram_almostSurelyHalts`,
   `Cslib.WordRAM.RegisterReduce.reduceProgram_expectedTime_le`, and no-headroom corollaries
   `reduceProgram_expectedTime_le_of_bitSpace` / `reduceProgram_expectedTime_le_succ_width`: flat
-  randomized halting-event probability equality and `expectedTime ≤ 14 * T + 6` (scoped to source
-  headroom, time, fault-freeness, and decoded halting-event preservation under `evalRand`).
-
-The private loop-transport helpers `loopIterPMF_emb` and `loopExitPMF_emb` are kept local to this
-module.
+  randomized fault-freeness, halting-event probability equality, and `expectedTime ≤ 14 * T + 6`
+  under source headroom `hlay`.
 -/
 
 public section
@@ -202,31 +198,12 @@ private theorem compileRand_execRandBounded {subWidth : Bool} {w base off slots 
       (compileRand φ off dst src) (emb base off slots door x)
       ((fun k => (emb base off slots door (x.set dst k.val), 9)) <$>
         ProbComp.unifFin (x.regs src)) := by
-  let w' := targetWidth subWidth w
-  let L' := targetBound base slots L
-  have h2 : ExecRandBounded (B := B) w' L' (.rand r0 r0)
-      (embWith base off slots door (x.regs src) 0 x)
-      ((fun k => (embWith base off slots door k.val 0 x, 1)) <$>
-        ProbComp.unifFin (x.regs src)) := by
-    simpa [embWith, ← bind_pure_comp] using
-      Cslib.Program.ExecRand.op (I := boundedInstructionSet w' L' B 3)
-        (evalRand := evalBoundedRandOp w' L') (o := .inr (r0, r0))
-        (x := embWith base off slots door (x.regs src) 0 x)
-        (m := (fun k => embWith base off slots door k.val 0 x) <$> ProbComp.unifFin (x.regs src))
-        (by
-          change (if Fits w' (x.regs src) then some ((fun k => (embWith base off slots door
-            (x.regs src) 0 x).set r0 k.val) <$> ProbComp.unifFin (x.regs src)) else none) = _
-          rw [ite_eq_left_iff.mpr fun h =>
-            absurd (fits_targetWidth (subWidth := subWidth) hfit) h]
-          simp only [set_embWith_r0])
-  have h23 := Cslib.Program.ExecRand.seq (c₂ := .seq (storeReg φ off dst r0 r1) clearScratch)
-    (m₂ := fun z : Data 3 => pure (emb base off slots door (x.set dst (z.regs r0)), 5))
-    h2 fun z hz => by
-      obtain ⟨k, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      exact ExecRandBounded.of_execBoundedExact (storeAndClear_exec φ hlay x dst)
+  have h23 := ExecRandBounded.rand_seq_det (dst := r0) (src := r0)
+    (x := embWith base off slots door (x.regs src) 0 x) rfl (fits_targetWidth hfit)
+    fun k => set_embWith_r0 x ▸ storeAndClear_exec φ hlay x dst (v := k.val) (v1' := 0)
   have h123 := execRand_seq_pure (loadReg_r0_execBoundedExact φ hlay x src (v0 := 0) (v1 := 0)) h23
-  refine Eq.mp (congrArg _ ?_) h123
-  simp [map_eq_bind_pure_comp, bind_assoc, embWith]
+  simp only [compileRand, map_eq_bind_pure_comp, bind_assoc] at h123 ⊢
+  exact h123
 
 private theorem execRand_loopIter {subWidth : Bool} {w base off slots door L : ℕ}
     (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) {t : Cond r}
@@ -365,15 +342,13 @@ private theorem compileCode_execRandBounded_full (hArity : ∀ f : B.Op, B.Arity
       by simp, by simp⟩
   | @loop_exit t b a ht =>
     have hi : ExecRandBounded w' L'
-        (.loop (condOp t) (compiledLoopBody φ off t
-          (compileCode φ subWidth off slots b))) (EC t a) (pure (EC t a, 2)) :=
-      .loop_exit (mt (condOp_holds base off slots door t a).mp ht)
-    have hx : ProbComp.expect (pure (EC t a, (2 : ℕ))) (fun z => (z.2 : ℝ≥0∞)) + 8 ≤
-        (dilation : ℝ≥0∞) * ProbComp.expect (pure (a, (2 : ℕ))) (fun z => (z.2 : ℝ≥0∞)) := by
-      simp [dilation]
-      norm_num
-    exact ⟨wrapLoop hi (by simp) hx,
-      fun _ _ hc => by cases hc; exact ⟨_, hi, by simp [EC], hx⟩, by simp⟩
+        (.loop (condOp t) (compiledLoopBody φ off t (compileCode φ subWidth off slots b)))
+        (EC t a) (pure (EC t a, 2)) := .loop_exit (mt (condOp_holds base off slots door t a).mp ht)
+    exact ⟨wrapLoop hi (by simp) (by simp [dilation]; norm_num),
+      fun _ _ hc => by
+        cases hc
+        exact ⟨_, hi, by simp [EC], by simp [dilation]; norm_num⟩,
+      by simp⟩
   | @loop_iter t b a _ _ ht _ _ ihb ihl =>
     obtain ⟨mb', hmb', hfb, heb⟩ := ihb.1
     obtain ⟨m', hm', hf', he'⟩ := execRand_loopIter φ hlay hmb' hfb heb
@@ -382,15 +357,13 @@ private theorem compileCode_execRandBounded_full (hArity : ∀ f : B.Op, B.Arity
     exact ⟨wrapLoop hm' hf' he', fun _ _ hc => by cases hc; exact ⟨m', hm', hf', he'⟩, by simp⟩
   | @loopUntil_exit t b a ht =>
     have hi : ExecRandBounded w' L'
-        (.loopUntil (condOp t) (compiledLoopBody φ off t
-          (compileCode φ subWidth off slots b))) (EC t a) (pure (EC t a, 1)) :=
+        (.loopUntil (condOp t) (compiledLoopBody φ off t (compileCode φ subWidth off slots b)))
+        (EC t a) (pure (EC t a, 1)) :=
       .loopUntil_exit ((condOp_holds base off slots door t a).mpr ht)
-    have hx : ProbComp.expect (pure (EC t a, (1 : ℕ))) (fun z => (z.2 : ℝ≥0∞)) + 8 ≤
-        (dilation : ℝ≥0∞) * ProbComp.expect (pure (a, (1 : ℕ))) (fun z => (z.2 : ℝ≥0∞)) := by
-      simp [dilation]
-      norm_num
-    exact ⟨wrapLoop hi (by simp) hx, by simp,
-      fun _ _ hc => by cases hc; exact ⟨_, hi, by simp [EC], hx⟩⟩
+    exact ⟨wrapLoop hi (by simp) (by simp [dilation]; norm_num), by simp,
+      fun _ _ hc => by
+        cases hc
+        exact ⟨_, hi, by simp [EC], by simp [dilation]; norm_num⟩⟩
   | @loopUntil_iter t b a _ _ ht _ _ ihb ihl =>
     obtain ⟨mb', hmb', hfb, heb⟩ := ihb.1
     obtain ⟨m', hm', hf', he'⟩ := execRand_loopIter φ hlay hmb' hfb heb
@@ -420,133 +393,49 @@ private theorem execRandBounded_of_inv {w L : ℕ} (Inv : Data r → Prop)
     (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
     {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} (hx : Inv x) (h : ExecRand w c x m) :
     ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
+  have stepPure {a : Data r} {k : ℕ} (ha : Inv a) {z : Data r × ℕ}
+      (hz : z ∈ (pure (a, k) : ProbComp (Data r × ℕ)).support) : Inv z.1 := by
+    supp_cases hz
+    exact ha
+  have stepMap {m₁ : ProbComp (Data r × ℕ)} (f : ℕ → ℕ) (hi₁ : ∀ z ∈ m₁.support, Inv z.1)
+      {z : Data r × ℕ} (hz : z ∈ ((fun u => (u.1, f u.2)) <$> m₁).support) : Inv z.1 := by
+    supp_cases hz with ⟨u, hu, rfl⟩
+    exact hi₁ u hu
+  have stepBind {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)}
+      (f : ℕ → ℕ → ℕ) (hi₂ : ∀ z ∈ m₁.support, ∀ u ∈ (m₂ z.1).support, Inv u.1)
+      {z : Data r × ℕ}
+      (hz : z ∈ (m₁ >>= fun a => m₂ a.1 >>= fun b => pure (b.1, f a.2 b.2)).support) : Inv z.1 := by
+    supp_cases hz with ⟨a, ha, b, hb, rfl⟩
+    exact hi₂ a ha b hb
   induction h with
-  | skip => exact ⟨Cslib.Program.ExecRand.skip, fun _ hz => by supp_cases hz; exact hx⟩
+  | skip => exact ⟨Cslib.Program.ExecRand.skip, fun _ => stepPure hx⟩
   | @op op a y hy =>
     obtain ⟨hb, hyi⟩ := hOp op a y hx hy
-    exact ⟨.op hb hy, fun _ hz => by supp_cases hz; exact hyi⟩
+    exact ⟨.op hb hy, fun _ => stepPure hyi⟩
   | @rand dst src a hfit =>
     refine ⟨.rand hfit, fun z hz => ?_⟩
-    obtain ⟨k, _, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-    cases OracleComp.eq_of_mem_supportWith_pure hk
+    supp_cases hz with ⟨k, rfl⟩
     exact hRand a dst src k.val hx (Nat.lt_succ_iff.mp k.isLt)
-  | seq _ _ ih1 ih2 =>
-    obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨Cslib.Program.ExecRand.seq h1 fun z hz => (ih2 z hz (hi1 z hz)).1, fun z hz => ?_⟩
-    obtain ⟨a, ha, hz'⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-    obtain ⟨b, hb, hz''⟩ := OracleComp.mem_supportWith_bind_iff.mp hz'
-    cases OracleComp.eq_of_mem_supportWith_pure hz''
-    exact (ih2 a ha (hi1 a ha)).2 b hb
+  | seq _ _ ih₁ ih₂ =>
+    obtain ⟨h1, hi1⟩ := ih₁ hx
+    exact ⟨Cslib.Program.ExecRand.seq h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      fun _ => stepBind (· + ·) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
   | branch_pos ht _ ih =>
     obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_pos ht h1, fun z hz => by
-      obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      exact hi1 u hu⟩
+    exact ⟨Cslib.Program.ExecRand.branch_pos ht h1, fun _ => stepMap (· + 1) hi1⟩
   | branch_neg ht _ ih =>
     obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_neg ht h1, fun z hz => by
-      obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      exact hi1 u hu⟩
-  | loop_exit ht =>
-    exact ⟨Cslib.Program.ExecRand.loop_exit ht, fun _ hz => by supp_cases hz; exact hx⟩
-  | loop_iter ht _ _ ih1 ih2 =>
-    obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨Cslib.Program.ExecRand.loop_iter ht h1 fun z hz => (ih2 z hz (hi1 z hz)).1,
-      fun z hz => ?_⟩
-    obtain ⟨a, ha, hz'⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-    obtain ⟨b, hb, hz''⟩ := OracleComp.mem_supportWith_bind_iff.mp hz'
-    cases OracleComp.eq_of_mem_supportWith_pure hz''
-    exact (ih2 a ha (hi1 a ha)).2 b hb
-  | loopUntil_exit ht =>
-    exact ⟨Cslib.Program.ExecRand.loopUntil_exit ht, fun _ hz => by supp_cases hz; exact hx⟩
-  | loopUntil_iter ht _ _ ih1 ih2 =>
-    obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨Cslib.Program.ExecRand.loopUntil_iter ht h1 fun z hz => (ih2 z hz (hi1 z hz)).1,
-      fun z hz => ?_⟩
-    obtain ⟨a, ha, hz'⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
-    obtain ⟨b, hb, hz''⟩ := OracleComp.mem_supportWith_bind_iff.mp hz'
-    cases OracleComp.eq_of_mem_supportWith_pure hz''
-    exact (ih2 a ha (hi1 a ha)).2 b hb
-
-/-- `ExecCodeDistBounded w L c x μ T`: access-bounded analogue of `ExecCodeDist` requiring every
-load and store inside its base `ExecRandBounded w L` leaves to address memory strictly below `L`.
-Kept here rather than in `Randomized.Expected` because `ExecRandBounded` is defined in
-`Resizable.Randomized`, avoiding a new dependency edge from `Randomized.Expected` into `Resizable`.
--/
-inductive ExecCodeDistBounded {B : Basis} {r : ℕ} (w L : ℕ) :
-    Code B r → Data r → PMF (Data r) → ℝ≥0∞ → Prop where
-  | of_execRandBounded {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} :
-      ExecRandBounded w L c x m →
-      ExecCodeDistBounded w L c x (Prod.fst <$> m).eval (ProbComp.expect m fun z => (z.2 : ℝ≥0∞))
-  | mono {c : Code B r} {x : Data r} {μ : PMF (Data r)} {T T' : ℝ≥0∞} :
-      ExecCodeDistBounded w L c x μ T → T ≤ T' → ExecCodeDistBounded w L c x μ T'
-  | seq {c₁ c₂ : Code B r} {x : Data r} {μ₁ : PMF (Data r)}
-      {μ₂ : Data r → PMF (Data r)} {T₁ : ℝ≥0∞} {T₂ : Data r → ℝ≥0∞} :
-      ExecCodeDistBounded w L c₁ x μ₁ T₁ →
-      (∀ y ∈ μ₁.support, ExecCodeDistBounded w L c₂ y (μ₂ y) (T₂ y)) →
-      ExecCodeDistBounded w L (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + ∑' y, μ₁ y * T₂ y)
-  | branch_pos {cond : Cond r} {pos neg : Code B r} {x : Data r}
-      {μ : PMF (Data r)} {T : ℝ≥0∞} :
-      cond.Holds x → ExecCodeDistBounded w L pos x μ T →
-      ExecCodeDistBounded w L (.branch cond pos neg) x μ (T + 1)
-  | branch_neg {cond : Cond r} {pos neg : Code B r} {x : Data r}
-      {μ : PMF (Data r)} {T : ℝ≥0∞} :
-      ¬cond.Holds x → ExecCodeDistBounded w L neg x μ T →
-      ExecCodeDistBounded w L (.branch cond pos neg) x μ (T + 2)
-  | loop_iter {cond : Cond r} {body : Code B r} {x : Data r} {μb : PMF (Data r)}
-      {μl : Data r → PMF (Data r)} {Tb : ℝ≥0∞} {Tl : Data r → ℝ≥0∞} :
-      cond.Holds x →
-      ExecCodeDistBounded w L body x μb Tb →
-      (∀ y ∈ μb.support, ExecCodeDistBounded w L (.loop cond body) y (μl y) (Tl y)) →
-      ExecCodeDistBounded w L (.loop cond body) x (μb.bind μl) (Tb + 2 + ∑' y, μb y * Tl y)
-  | loop_geometric {cond : Cond r} {body : Code B r}
-      (I Q : Data r → Prop) {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
-      {B_body p_exit : ℝ≥0∞} {x : Data r} :
-      0 < p_exit → p_exit ≠ ⊤ →
-      (∀ z, I z → cond.Holds z → ExecCodeDistBounded w L body z (μ_body z) (T_body z)) →
-      (∀ z, I z → cond.Holds z → T_body z ≤ B_body) →
-      (∀ z, I z → cond.Holds z →
-        ∀ y ∈ (μ_body z).support, LoopStateInv cond I Q y) →
-      (∀ z, I z → cond.Holds z →
-        p_exit ≤ (μ_body z).toOuterMeasure {y | ¬cond.Holds y}) →
-      LoopStateInv cond I Q x →
-      ExecCodeDistBounded w L (.loop cond body) x (loopExitPMF cond μ_body x)
-        ((B_body + 2) / p_exit + 2)
-
-/-- Rewrite the output distribution and weaken the expected-time bound of `ExecCodeDistBounded`. -/
-theorem ExecCodeDistBounded.congr_dist {B : Basis} {r w L : ℕ} {c : Code B r} {x : Data r}
-    {μ μ' : PMF (Data r)} {T T' : ℝ≥0∞} (h : ExecCodeDistBounded w L c x μ T)
-    (hμ : μ = μ') (hT : T ≤ T') : ExecCodeDistBounded w L c x μ' T' :=
-  hμ ▸ h.mono hT
-
-/-- Forget the address bound of an `ExecCodeDistBounded` derivation. -/
-theorem ExecCodeDistBounded.toExecCodeDist {B : Basis} {r w L : ℕ} {c : Code B r} {x : Data r}
-    {μ : PMF (Data r)} {T : ℝ≥0∞} (h : ExecCodeDistBounded w L c x μ T) :
-    ExecCodeDist w c x μ T := by
-  induction h with
-  | of_execRandBounded hm => exact .of_execRand hm.toExecRand
-  | mono _ hle ih => exact .mono ih hle
-  | seq _ _ ih1 ih2 => exact .seq ih1 ih2
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_iter hc _ _ ih1 ih2 => exact .loop_iter hc ih1 ih2
-  | loop_geometric I Q hp hpt _ hB hinv hpx hx ih =>
-    exact .loop_geometric I Q hp hpt ih hB hinv hpx hx
-
-/-- Lift an `ExecBoundedExact` deterministic derivation into `ExecCodeDistBounded`. -/
-theorem ExecCodeDistBounded.of_execBoundedExact {B : Basis} {r w L : ℕ} {c : Code B r}
-    {x y : Data r} {n : ℕ} (h : ExecBoundedExact w L c x y n) :
-    ExecCodeDistBounded w L c x (PMF.pure y) (n : ℝ≥0∞) := by
-  simpa [ProbComp.expect_pure, map_pure, ProbComp.eval_pure] using
-    ExecCodeDistBounded.of_execRandBounded (ExecRandBounded.of_execBoundedExact h)
-
-private theorem distBounded_seq_pure {w' L' : ℕ} {c₁ c₂ : Code B 3} {x y : Data 3}
-    {μ₂ : PMF (Data 3)} {T₁ T₂ : ℝ≥0∞}
-    (h₁ : ExecCodeDistBounded w' L' c₁ x (PMF.pure y) T₁)
-    (h₂ : ExecCodeDistBounded w' L' c₂ y μ₂ T₂) :
-    ExecCodeDistBounded w' L' (.seq c₁ c₂) x μ₂ (T₁ + T₂) :=
-  (h₁.seq fun _ hz => (PMF.mem_support_pure_iff _ _).mp hz ▸ h₂).congr_dist
-    (PMF.pure_bind _ _) (by rw [PMF.tsum_pure_mul])
+    exact ⟨Cslib.Program.ExecRand.branch_neg ht h1, fun _ => stepMap (· + 2) hi1⟩
+  | loop_exit ht => exact ⟨Cslib.Program.ExecRand.loop_exit ht, fun _ => stepPure hx⟩
+  | loop_iter ht _ _ ih₁ ih₂ =>
+    obtain ⟨h1, hi1⟩ := ih₁ hx
+    exact ⟨Cslib.Program.ExecRand.loop_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
+  | loopUntil_exit ht => exact ⟨Cslib.Program.ExecRand.loopUntil_exit ht, fun _ => stepPure hx⟩
+  | loopUntil_iter ht _ _ ih₁ ih₂ =>
+    obtain ⟨h1, hi1⟩ := ih₁ hx
+    exact ⟨Cslib.Program.ExecRand.loopUntil_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
 
 private theorem distBounded_post_det {w' L' base off slots k : ℕ} {A B' : Data r → Data 3}
     (hA : ∀ x, decode base off slots (A x) = x) {c₁ c₂ : Code B 3} {x' : Data 3}
@@ -572,7 +461,7 @@ private theorem distBounded_loopBody {subWidth : Bool} {w base off slots door L 
       (compiledLoopBody φ off t bc)
       (embCond base off slots door t x) (μ.map (embCond base off slots door t))
       ((dilation : ℝ≥0∞) * T + 8) :=
-  (distBounded_seq_pure (.of_execBoundedExact (clearScratch_execBoundedExact x))
+  (ExecCodeDistBounded.seq_pure (.of_execBoundedExact (clearScratch_execBoundedExact x))
     (distBounded_post_det (decode_emb hlay.off_add_le) hb
       (fun y => loadCond_execBoundedExact φ hlay t y))).congr_dist rfl (by ring_nf; rfl)
 
@@ -588,111 +477,6 @@ private theorem distBounded_extend {A : Data r → Data 3} (hA : Function.Inject
     exact PMF.bind_congr_on_support _ _ _ fun y _ => by simp [hA.extend_apply]
   · rw [← ENNReal.tsum_mul_left, PMF.tsum_map_mul]
     exact tsum_congr fun y => by simp only [hA.extend_apply]; ring
-
-private theorem loopIterPMF_emb {t : Cond r} {E' : Data r → Data 3}
-    (hcond : ∀ z, (condOp t).Holds (E' z) ↔ t.Holds z) (μ : Data r → PMF (Data r))
-    (μ' : Data 3 → PMF (Data 3)) (hμ : ∀ z, μ' (E' z) = (μ z).map E') (k : ℕ) (x : Data r) :
-    loopIterPMF (condOp t) μ' k (E' x) = (loopIterPMF t μ k x).map E' := by
-  induction k generalizing x with
-  | zero => simp [loopIterPMF_zero, PMF.pure_map]
-  | succ k ih =>
-    by_cases hc : t.Holds x
-    · rw [loopIterPMF_succ, loopIterPMF_succ, loopStepPMF_of_holds ((hcond x).mpr hc),
-        loopStepPMF_of_holds hc, hμ x, PMF.bind_map, PMF.map_bind]
-      exact PMF.bind_congr_on_support _ _ _ fun y _ => ih y
-    · rw [loopIterPMF_succ, loopIterPMF_succ, loopStepPMF_of_not_holds (mt (hcond x).mp hc),
-        loopStepPMF_of_not_holds hc, PMF.pure_bind, PMF.pure_bind]
-      exact ih x
-
-private theorem loopExitPMF_emb {t : Cond r} {I Q : Data r → Prop} {I' Q' : Data 3 → Prop}
-    {E' : Data r → Data 3} (hinj : Function.Injective E')
-    (hcond : ∀ z, (condOp t).Holds (E' z) ↔ t.Holds z) {μ : Data r → PMF (Data r)}
-    {μ' : Data 3 → PMF (Data 3)} (hμ : ∀ z, μ' (E' z) = (μ z).map E') {p_exit : ℝ≥0∞}
-    (hp : 0 < p_exit) (hpt : p_exit ≠ ⊤) {a : Data r}
-    (hinv : ∀ z, I z → t.Holds z → ∀ y ∈ (μ z).support, LoopStateInv t I Q y)
-    (hpx : ∀ z, I z → t.Holds z → p_exit ≤ (μ z).toOuterMeasure {y | ¬t.Holds y})
-    (ha : LoopStateInv t I Q a)
-    (hinv' : ∀ z, I' z → (condOp t).Holds z →
-      ∀ y ∈ (μ' z).support, LoopStateInv (condOp t) I' Q' y)
-    (hpx' : ∀ z, I' z → (condOp t).Holds z →
-      p_exit ≤ (μ' z).toOuterMeasure {y | ¬(condOp t).Holds y})
-    (ha' : LoopStateInv (condOp t) I' Q' (E' a)) :
-    loopExitPMF (condOp t) μ' (E' a) = (loopExitPMF t μ a).map E' := by
-  ext z
-  rw [loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp hpt hinv' hpx' ha') z]
-  by_cases hz : ∃ y, E' y = z
-  · obtain ⟨y, rfl⟩ := hz
-    rw [PMF.map_apply_of_injective _ hinj,
-      loopExitPMF_apply_of_hasSum (hasSum_loopExitDensity hp hpt hinv hpx ha) y]
-    refine iSup_congr fun k => ?_
-    rw [loopIterPMF_emb hcond μ μ' hμ k a, Set.indicator_apply, Set.indicator_apply]
-    simp only [Set.mem_ofPred_eq, hcond y, PMF.map_apply_of_injective _ hinj]
-  · have hzero (p : PMF (Data r)) : p.map E' z = 0 :=
-      (PMF.apply_eq_zero_iff _ _).mpr fun h => by
-        obtain ⟨y, _, rfl⟩ := (PMF.mem_support_map_iff ..).mp h
-        exact hz ⟨y, rfl⟩
-    rw [hzero, ENNReal.iSup_eq_zero]
-    intro k
-    rw [loopIterPMF_emb hcond μ μ' hμ k a, Set.indicator_apply]
-    split_ifs <;> simp [hzero]
-
-private theorem distBounded_geom_lift {subWidth : Bool} {w base off slots door L : ℕ}
-    (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) (t : Cond r) (bc : Code B 3)
-    {I Q : Data r → Prop} {μ_body : Data r → PMF (Data r)} {T_body : Data r → ℝ≥0∞}
-    {B_body p_exit : ℝ≥0∞} {a : Data r} (hp : 0 < p_exit) (hpt : p_exit ≠ ⊤)
-    (ihb : ∀ z, I z → t.Holds z →
-      ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L) bc
-        (emb base off slots door z) ((μ_body z).map (emb base off slots door))
-        ((dilation : ℝ≥0∞) * T_body z))
-    (hB : ∀ z, I z → t.Holds z → T_body z ≤ B_body)
-    (hinv : ∀ z, I z → t.Holds z → ∀ y ∈ (μ_body z).support, LoopStateInv t I Q y)
-    (hpx : ∀ z, I z → t.Holds z → p_exit ≤ (μ_body z).toOuterMeasure {y | ¬t.Holds y})
-    (ha : LoopStateInv t I Q a) :
-    ExecCodeDistBounded (targetWidth subWidth w) (targetBound base slots L)
-      (.loop (condOp t) (compiledLoopBody φ off t bc))
-      (embCond base off slots door t a)
-      ((loopExitPMF t μ_body a).map (embCond base off slots door t))
-      (((dilation : ℝ≥0∞) * B_body + 8 + 2) / p_exit + 2) := by
-  classical
-  let EC := embCond (r := r) base off slots door t
-  have hinj : Function.Injective EC := embWith_injective hlay.off_add_le _ _
-  have hc_iff := condOp_holds base off slots door t
-  let I' (z : Data 3) := ∃ y, EC y = z ∧ I y
-  let Q' (z : Data 3) := ∃ y, EC y = z ∧ Q y
-  let μ' := Function.extend EC (fun y => (μ_body y).map EC) PMF.pure
-  let T' := Function.extend EC (fun y => (dilation : ℝ≥0∞) * T_body y + 8) (fun _ => 0)
-  have liftInv {y : Data r} (hy : LoopStateInv t I Q y) : LoopStateInv (condOp t) I' Q' (EC y) :=
-    hy.elim (fun ⟨h1, h2⟩ => Or.inl ⟨(hc_iff y).mpr h1, y, rfl, h2⟩)
-      (fun ⟨h1, h2⟩ => Or.inr ⟨mt (hc_iff y).mp h1, y, rfl, h2⟩)
-  have hinv' : ∀ z, I' z → (condOp t).Holds z →
-      ∀ u ∈ (μ' z).support, LoopStateInv (condOp t) I' Q' u := by
-    rintro _ ⟨y, rfl, hyI⟩ hc u hu
-    simp only [μ', hinj.extend_apply, PMF.mem_support_map_iff] at hu
-    obtain ⟨v, hv, rfl⟩ := hu
-    exact liftInv (hinv y hyI ((hc_iff y).mp hc) v hv)
-  have hpx' : ∀ z, I' z → (condOp t).Holds z →
-      p_exit ≤ (μ' z).toOuterMeasure {u | ¬(condOp t).Holds u} := by
-    rintro _ ⟨y, rfl, hyI⟩ hc
-    dsimp only [μ']
-    rw [hinj.extend_apply, PMF.toOuterMeasure_map_apply]
-    have hset : EC ⁻¹' {u | ¬(condOp t).Holds u} = {y | ¬t.Holds y} :=
-      Set.ext fun x => not_congr (hc_iff x)
-    exact hset ▸ hpx y hyI ((hc_iff y).mp hc)
-  refine (ExecCodeDistBounded.loop_geometric I' Q' (T_body := T') hp hpt
-    (fun _ ⟨y, hy, hyI⟩ hc => by
-      subst hy
-      dsimp only [μ', T']
-      rw [hinj.extend_apply, hinj.extend_apply]
-      exact distBounded_loopBody φ hlay t bc (ihb y hyI ((hc_iff y).mp hc)))
-    (fun _ ⟨y, hy, hyI⟩ hc => by
-      subst hy
-      dsimp only [T']
-      rw [hinj.extend_apply]
-      gcongr
-      exact hB y hyI ((hc_iff y).mp hc))
-    hinv' hpx' (liftInv ha)).congr_dist ?_ le_rfl
-  exact loopExitPMF_emb hinj hc_iff (fun z => hinj.extend_apply _ _ z) hp hpt hinv hpx ha
-    hinv' hpx' (liftInv ha)
 
 private theorem distBounded_branch_lift {subWidth : Bool} {w base off slots door L : ℕ}
     {cost : ℝ≥0∞} (hlay : FitsLayout r (targetWidth subWidth w) base off slots L) (t : Cond r)
@@ -712,8 +496,8 @@ private theorem distBounded_branch_lift {subWidth : Bool} {w base off slots door
         (.branch (condOp t) (.seq clearScratch p') (.seq clearScratch q')))
       (emb base off slots door a) (μ0.map (emb base off slots door))
       ((dilation : ℝ≥0∞) * (T0 + cost)) :=
-  (distBounded_seq_pure (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t a))
-    (hbr (distBounded_seq_pure (.of_execBoundedExact (clearScratch_execBoundedExact a))
+  (ExecCodeDistBounded.seq_pure (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t a))
+    (hbr (ExecCodeDistBounded.seq_pure (.of_execBoundedExact (clearScratch_execBoundedExact a))
       hd))).congr_dist rfl (by
     calc _ = (dilation : ℝ≥0∞) * T0 + (6 + 2 + cost) := by ring
       _ ≤ (dilation : ℝ≥0∞) * T0 + (dilation : ℝ≥0∞) * cost := add_le_add_right hcost _
@@ -740,7 +524,7 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
       (hle : T' + 8 ≤ (dilation : ℝ≥0∞) * T) :
       ExecCodeDistBounded w' L' (.seq (loadCond φ off t) (.seq lc clearScratch)) (E x) (μ.map E)
         ((dilation : ℝ≥0∞) * T) :=
-    (distBounded_seq_pure (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t x))
+    (ExecCodeDistBounded.seq_pure (.of_execBoundedExact (loadCond_execBoundedExact φ hlay t x))
       (distBounded_post_det (A := EC t) (fun y => decode_embWith hlay.off_add_le y) he
         (fun y => clearScratch_execBoundedExact y))).congr_dist rfl
       (le_trans (le_of_eq (by push_cast; ring)) hle)
@@ -754,7 +538,7 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
             (compileCode φ subWidth off slots b))) (EC t x) (μ.map (EC t)) T' from (H h).1
   intro c x μ T h
   induction h with
-  | @of_execRandBounded _ _ m hmb =>
+  | @of_execRand _ _ m hmb =>
     obtain ⟨⟨m', hm', hfst, hexp⟩, hmloop, _⟩ :=
       compileCode_execRandBounded_full φ hArity hw hlay (door := door) hmb
     have mapEq {A : Data r → Data 3} {q : ProbComp (Data 3 × ℕ)}
@@ -812,30 +596,16 @@ theorem compileCode_execCodeDistBounded (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
         _ = _ := by ring
     exact ⟨wrapLoopD hinner hbd, fun _ _ hc => by cases hc; exact ⟨_, hbd, hinner⟩⟩
   | @loop_geometric t b _ _ _ _ B_body p_exit _ hp hpt _ hB hinv hpx ha ihb =>
-    have hinner := distBounded_geom_lift φ hlay t (compileCode φ subWidth off slots b) hp hpt
-      (fun z hzI hc => (ihb z hzI hc).1) hB hinv hpx ha
+    have hinner := ExecCodeDist.loop_geometric_map (leaf' := ExecRandBounded w' L')
+      (embWith_injective hlay.off_add_le _ _) (condOp_holds base off slots door t)
+      (B_body' := (dilation : ℝ≥0∞) * B_body + 8) hp hpt
+      (fun z hzI hc => distBounded_loopBody φ hlay t _ (ihb z hzI hc).1)
+      (fun z hzI hc => by gcongr; exact hB z hzI hc) hinv hpx ha
     have hbd : ((dilation : ℝ≥0∞) * B_body + 8 + 2) / p_exit + 2 + 8 ≤
         (dilation : ℝ≥0∞) * ((B_body + 2) / p_exit + 2) := by
       rw [mul_add, ← mul_div_assoc, mul_add, add_assoc _ 8 2, add_assoc _ 2 8]
       gcongr <;> norm_num [dilation]
     exact ⟨wrapLoopD hinner hbd, fun _ _ hc => by cases hc; exact ⟨_, hbd, hinner⟩⟩
-
-private theorem loopIterPMF_support_inv {t : Cond r} {I Q Inv : Data r → Prop}
-    {μ : Data r → PMF (Data r)}
-    (hinv : ∀ z, I z → t.Holds z → ∀ y ∈ (μ z).support, LoopStateInv t I Q y)
-    (hI : ∀ z, I z → t.Holds z → Inv z → ∀ y ∈ (μ z).support, Inv y) :
-    ∀ n z, LoopStateInv t I Q z → Inv z → ∀ u ∈ (loopIterPMF t μ n z).support, Inv u
-  | 0, _, _, hiz, _, hu => by
-    rw [loopIterPMF_zero, PMF.mem_support_pure_iff] at hu
-    exact hu ▸ hiz
-  | n + 1, z, hsz, hiz, u, hu => by
-    rw [loopIterPMF_succ] at hu
-    rcases hsz with ⟨hcz, hzI⟩ | ⟨hcz, hzQ⟩
-    · rw [loopStepPMF_of_holds hcz, PMF.mem_support_bind_iff] at hu
-      obtain ⟨v, hv, hvu⟩ := hu
-      exact loopIterPMF_support_inv hinv hI n v (hinv z hzI hcz v hv) (hI z hzI hcz hiz v hv) u hvu
-    · rw [loopStepPMF_of_not_holds hcz, PMF.pure_bind] at hu
-      exact loopIterPMF_support_inv hinv hI n z (Or.inr ⟨hcz, hzQ⟩) hiz u hu
 
 /-- Convert an `ExecCodeDist` derivation preserved by an invariant `Inv` enforcing `BoundedAccess L`
 into `ExecCodeDistBounded w L` (useful unconditionally at `L = 2 ^ w` with `Inv := Data.Bounded w`).
@@ -866,16 +636,18 @@ theorem execCodeDistBounded_of_inv {w L : ℕ} (Inv : Data r → Prop)
     refine ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
     obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
     exact (ih2 y hy (hi1 y hy)).2 z hzy
-  | @loop_geometric t _ I Q _ _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
+  | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
     have liftS {z} (hs : LoopStateInv t I Q z) (hi : Inv z) :
         LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
       hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
-    refine ⟨.loop_geometric (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) hp hpt
+    have hinv' : ∀ z, I z ∧ Inv z → t.Holds z → ∀ y ∈ (μ_body z).support,
+        LoopStateInv t (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
+      fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy)
+    exact ⟨.loop_geometric (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) hp hpt
       (fun z ⟨hzI, hzInv⟩ hc => (ihb z hzI hc hzInv).1) (fun z ⟨hzI, _⟩ => hB z hzI)
-      (fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy))
-      (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx), fun y hy => ?_⟩
-    obtain ⟨k, hk⟩ := (mem_support_loopExitPMF hp hpt hinv hpx ha hy).2
-    exact loopIterPMF_support_inv hinv (fun z hzI hc hzInv => (ihb z hzI hc hzInv).2) k a ha hx y hk
+      hinv' (fun z ⟨hzI, _⟩ => hpx z hzI) (liftS ha hx),
+      fun y hy => (mem_support_loopExitPMF hp hpt hinv' (fun z ⟨hzI, _⟩ => hpx z hzI)
+        (liftS ha hx) hy).1.2.2⟩
 
 /-- Lift a compositional distributional execution `ExecCodeDist` preserved by `Inv` to `Code B 3`
 with expected-time dilation at most `dilation = 14`. For same-width bounds with `L < 2 ^ w` or to
@@ -908,10 +680,8 @@ theorem compileCode_execCodeDist_succ_width (hArity : ∀ f : B.Op, B.Arity f �
       cases o with
       | const | copy | alu => trivial
       | load _ a | store a _ => exact hd.1 a,
-      Next.bounded (w := w) (p := [.op o]) (s := ⟨0, d⟩) (t := ⟨1, y⟩)
-        (by simp [Next, step, ho]) hd⟩)
+      hd.op ho⟩)
     (fun d dst src v hd hv => hd.set ((hd.1 src).of_le hv)) hx h).1
-
 
 /-! ## §2. Randomized flat-program lifting -/
 
@@ -1007,29 +777,27 @@ private theorem rand_step_sim (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth
       have hmid_eq (k : ℕ) := ((storeAndClear_exec φ hlay u.data dst (door := door) (v := k)
         (v1' := 0)).toExec.runs
           (by simpa [Code.assemble, compileRand] using hrest.cons_tail))
+      have hpre (rem : ℕ) : (runRand w' prog (4 + rem) (.running s')).eval =
+          (ProbComp.unifFin (u.data.regs src)).eval.bind fun k =>
+            (runRand w' prog rem (.running ⟨offs u.pc + 3 + 1,
+              embWith base off slots door k.val 0 u.data⟩)).eval := by
+        rw [show 4 + rem = 3 + 1 + rem by omega, runRand_add, runRand_add,
+          show s' = ⟨offs u.pc, embWith base off slots door 0 0 u.data⟩ from rfl,
+          runRand_eq_pure_running_of_runs h1, pure_bind, runRand_succ,
+          stepRand_rand_of_fits hrest.head (by simpa [embWith] using fits_targetWidth hfit)]
+        simp [runRand_zero, set_embWith_r0]
+        rfl
       refine ⟨9, by decide, by decide, fun T hT cfg hcfg => ?_, ?_⟩
       · by_cases hT3 : T ≤ 3
         · exact hmid_of_runs h1 hT3 cfg hcfg
-        · rw [show T = 3 + 1 + (T - 4) by omega, evalRand, runRand_add, runRand_add,
-            show emb base off slots door u.data = embWith base off slots door 0 0 u.data from rfl,
-            runRand_eq_pure_running_of_runs h1, pure_bind, runRand_succ,
-            stepRand_rand_of_fits hrest.head (by simpa [embWith] using fits_targetWidth hfit),
-            ProbComp.eval_bind] at hcfg
-          simp only [runRand_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcfg
-          rcases hcfg with ⟨_, ⟨_, ⟨k, _, rfl⟩, rfl⟩, hcf⟩
-          rw [set_embWith_r0] at hcf
+        · rw [show T = 4 + (T - 4) by omega, evalRand, hpre] at hcfg
+          supp_cases hcfg with ⟨k, hcf⟩
           obtain ⟨z, hz⟩ := runs_prefix_of_le (k := T - 4) (hmid_eq k.val) (by omega)
           rw [runRand_eq_pure_running_of_runs hz, ProbComp.eval_pure,
             PMF.mem_support_pure_iff] at hcf
           exact ⟨z, hcf⟩
-      · rw [show (9 : ℕ) = 3 + 1 + 5 from rfl, runRand_add, runRand_add,
-          show emb base off slots door u.data = embWith base off slots door 0 0 u.data from rfl,
-          runRand_eq_pure_running_of_runs h1, pure_bind, runRand_succ,
-          stepRand_rand_of_fits hrest.head (by simpa [embWith] using fits_targetWidth hfit),
-          stepRand_rand_of_fits hpc hfit]
-        simp only [bind_assoc, pure_bind, runRand_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.map_bind, PMF.pure_map]
+      · rw [show (9 : ℕ) = 4 + 5 from rfl, hpre 5, stepRand_rand_of_fits hpc hfit]
+        simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
         refine PMF.bind_congr_on_support _ _ _ fun k _ => ?_
         have hk := hmid_eq k.val
         have hpc9 : offs u.pc + 3 + 1 + ((storeReg φ off dst r0 r1).seq clearScratch).size =
@@ -1038,23 +806,18 @@ private theorem rand_step_sim (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth
           rw [hsucc]
           simp [storeReg, clearScratch, Code.size, Cslib.Program.Code.size]
         rw [hpc9] at hk
-        rw [set_embWith_r0, runRand_eq_pure_running_of_runs hk, ProbComp.eval_pure]
+        rw [runRand_eq_pure_running_of_runs hk, ProbComp.eval_pure]
     · exact absurd (by simp [stepRand_rand_of_not_fits hpc hfit]) hnf
 
 private theorem evalRand_haltedEvent_mono {k : ℕ} (w' : ℕ) (prog : Program B k) (s : State k)
     (E : Set (RandCfg k)) (hE : ∀ cfg ∈ E, ∃ v d, cfg = .halted v d) :
-    Monotone fun T => (evalRand w' prog T s).toOuterMeasure E := by
-  intro a b hab
-  rw [show b = a + (b - a) by omega]
-  simp only [PMF.toOuterMeasure_apply, evalRand, runRand_add, ProbComp.eval_bind]
+    Monotone fun T => (evalRand w' prog T s).toOuterMeasure E := fun _ _ hab => by
+  simp only [PMF.toOuterMeasure_apply]
   refine tsum_le_tsum fun cfg => ?_
   by_cases hc : cfg ∈ E
   · obtain ⟨v, d, rfl⟩ := hE cfg hc
-    simp only [Set.indicator_of_mem hc, PMF.bind_apply]
-    refine le_trans ?_ (le_tsum (f := fun c => (runRand w' prog a (.running s)).eval c *
-      (runRand w' prog (b - a) c).eval (.halted v d)) (.halted v d))
-    simp [runRand_halted]
-  · simp [Set.indicator_of_notMem hc]
+    simpa [hc] using evalRand_halted_mono w' prog s v d hab
+  · simp [hc]
 
 private theorem randAccessBounded_step {w L : ℕ} {p : Program B r} {s u : State r}
     (hb : RandAccessBounded w L p s)
@@ -1194,7 +957,9 @@ private theorem evalRand_reduceProgram_shift {subWidth : Bool} {w L : ℕ} {inpu
       (reduceProgram_init_runs φ subWidth (hlay.base_add_fits.of_le (Nat.le_add_right _ _)) p),
     pure_bind]
 
-private theorem reduceProgram_faultFree (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth : Bool}
+/-- Randomized flat `reduceProgram` is fault-free whenever source runs satisfy
+`RandAccessBounded`. -/
+theorem reduceProgram_faultFree (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {subWidth : Bool}
     {w L : ℕ} (hw : subWidth = true → WidthSuccSpec B w)
     {input : List ℕ} (hlay : FitsLayout r (targetWidth subWidth w) (input.length + 1) 0 r L)
     {p : Program B r} (hb : RandAccessBounded w L p (.init input)) :
@@ -1262,7 +1027,8 @@ theorem reduceProgram_almostSurelyHalts (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
   rw [h1, reduceProgram_iSup_halted_eq φ hArity hw hlay hb, ← h2]
   exact hash.2
 
-private theorem randFaultFree_of_accessBounded {w L : ℕ} {p : Program B r} {s : State r}
+/-- `RandAccessBounded` implies `RandFaultFree`. -/
+theorem randFaultFree_of_accessBounded {w L : ℕ} {p : Program B r} {s : State r}
     (hb : RandAccessBounded w L p s) : RandFaultFree w p s := by
   intro t
   induction t generalizing s with
@@ -1303,8 +1069,9 @@ theorem reduceProgram_expectedTime_le (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {
     {w L : ℕ} (hw : subWidth = true → WidthSuccSpec B w)
     {input : List ℕ} (hlay : FitsLayout r (targetWidth subWidth w) (input.length + 1) 0 r L)
     {p : Program B r} (hb : RandAccessBounded w L p (.init input)) :
-    expectedTime (targetWidth subWidth w) (reduceProgram φ subWidth p) (.init input) ≤
-      (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps := by
+    RandFaultFree (targetWidth subWidth w) (reduceProgram φ subWidth p) (.init input) ∧
+      expectedTime (targetWidth subWidth w) (reduceProgram φ subWidth p) (.init input) ≤
+        (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps := by
   let w' := targetWidth subWidth w
   let p' := reduceProgram φ subWidth p
   have hff' := reduceProgram_faultFree φ hArity hw hlay hb
@@ -1333,13 +1100,14 @@ theorem reduceProgram_expectedTime_le (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {
       ne_of_lt (lt_of_le_of_lt (hsum2 ▸ le_add_self) ENNReal.one_lt_top)
     exact ENNReal.le_of_add_le_add_right hle1
       ((add_le_add_right hhal _).trans_eq (hsum1.trans hsum2.symm))
-  exact tsum_nat_le_mul_add (d := dilation) (c := initBaseSteps) (by decide)
+  exact ⟨hff', tsum_nat_le_mul_add (d := dilation) (c := initBaseSteps) (by decide)
     (fun i _ => (evalRand w' p' i (.init input)).toOuterMeasure_apply _ ▸
       (tsum_le_tsum fun cfg => Set.indicator_le_self _ _ cfg).trans_eq
         (evalRand w' p' i (.init input)).tsum_coe)
-    hrun_le
+    hrun_le⟩
 
-private theorem randAccessBounded_of_faultFree {w : ℕ} {p : Program B r} {input : List ℕ}
+/-- `RandFaultFree` from `w`-bounded input implies `RandAccessBounded` at frontier `2 ^ w`. -/
+theorem randAccessBounded_of_faultFree {w : ℕ} {p : Program B r} {input : List ℕ}
     (hfit : InputFits w input) (hff : RandFaultFree w p (.init input)) :
     RandAccessBounded w (2 ^ w) p (.init input) := by
   intro t u hu
@@ -1352,25 +1120,28 @@ private theorem randAccessBounded_of_faultFree {w : ℕ} {p : Program B r} {inpu
     | const | copy | alu => trivial
     | load _ addr | store addr _ => exact hub.1 addr
 
-/-- No-headroom randomized flat-program expected-time corollary under contiguous `S`-word memory
-(`S * w ≤ 2 ^ w`), `2 ≤ w`, and `2 * r < 2 ^ w` (certifies source headroom and expected time). -/
+/-- No-headroom randomized flat-program fault-freeness and expected-time corollary under contiguous
+`S`-word memory (`S * w ≤ 2 ^ w`), `2 ≤ w`, and `2 * r < 2 ^ w`. -/
 theorem reduceProgram_expectedTime_le_of_bitSpace (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {w S : ℕ} {input : List ℕ} (hin : input.length + 1 ≤ S)
     (hSw : S * w ≤ 2 ^ w) (hw2 : 2 ≤ w) (hrw : 2 * r < 2 ^ w)
     {p : Program B r} (hb : RandAccessBounded w S p (.init input)) :
-    expectedTime w (reduceProgram φ false p) (.init input) ≤
-      (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps :=
+    RandFaultFree w (reduceProgram φ false p) (.init input) ∧
+      expectedTime w (reduceProgram φ false p) (.init input) ≤
+        (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps :=
   reduceProgram_expectedTime_le φ hArity (subWidth := false) (fun hc => by cases hc)
     (FitsLayout.of_bitSpace (Nat.zero_add r).le hin hSw hw2 hrw) hb
 
-/-- No-headroom randomized flat-program expected-time corollary at word width `w + 1`, assuming
-`WidthSuccSpec B w`, `InputFits w input`, `RandFaultFree w p (.init input)`, and `r < 2 ^ w`. -/
+/-- No-headroom randomized flat-program fault-freeness and expected-time corollary at word width
+`w + 1`, assuming `WidthSuccSpec B w`, `InputFits w input`, `RandFaultFree w p (.init input)`, and
+`r < 2 ^ w`. -/
 theorem reduceProgram_expectedTime_le_succ_width (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {w : ℕ} (hw : WidthSuccSpec B w) (hrw : r < 2 ^ w)
     {input : List ℕ} (hfit : InputFits w input) {p : Program B r}
     (hff : RandFaultFree w p (.init input)) :
-    expectedTime (w + 1) (reduceProgram φ true p) (.init input) ≤
-      (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps :=
+    RandFaultFree (w + 1) (reduceProgram φ true p) (.init input) ∧
+      expectedTime (w + 1) (reduceProgram φ true p) (.init input) ≤
+        (dilation : ℝ≥0∞) * expectedTime w p (.init input) + initBaseSteps :=
   reduceProgram_expectedTime_le φ hArity (subWidth := true) (fun _ => hw)
     (FitsLayout.of_succWidth (Nat.zero_add r).le hfit.1 hrw)
     (randAccessBounded_of_faultFree hfit hff)

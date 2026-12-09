@@ -56,15 +56,10 @@ theorem fiveRegRandCode_reduced :
   have h1 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.op (.const 3 3)) x0 (pure (x1, 1)) :=
     .of_execBoundedExact (.op trivial (Data.put_of_fits (by decide : Fits 6 3)))
   have h2 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.rand 4 3) x1
-      ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) :=
-    Cslib.Program.ExecRand.op (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
-      (evalRand := evalBoundedRandOp 6 (2 ^ 6)) (o := .inr (4, 3)) (x := x1)
-      (m := (fun k : Fin 4 => x1.set 4 k.val) <$> ProbComp.unifFin 3)
-      (by
-        change (if Fits 6 (x1.regs 3) then
-          some ((fun k => x1.set 4 k.val) <$> ProbComp.unifFin (x1.regs 3)) else none) = _
-        rw [ite_eq_left_iff.mpr (fun h => absurd (by decide : Fits 6 (x1.regs 3)) h)]
-        rfl)
+      ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) := by
+    rw [map_eq_bind_pure_comp]
+    exact ExecRandBounded.rand (B := .standard) (w := 6) (L := 2 ^ 6)
+      (dst := 4) (src := 3) (x := x1) (by decide)
   have hm : ExecRandBounded 6 (2 ^ 6) fiveRegRandCode x0 m :=
     Cslib.Program.ExecRand.seq (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
       (evalRand := evalBoundedRandOp 6 (2 ^ 6)) (c₂ := Code.rand 4 3)
@@ -87,8 +82,9 @@ theorem fiveRegRandProg_reduced (A : ℕ × Data 5 → Prop) :
     let p' := reduceProgram exactAdditiveSimStandard true fiveRegRandProg
     (⨆ T : ℕ, (evalRand 7 p' T (.init [])).toOuterMeasure (liftHaltedEvent 1 0 5 A)) =
       (⨆ T : ℕ, (evalRand 6 fiveRegRandProg T (.init [])).toOuterMeasure (haltedEvent A)) ∧
-    expectedTime 7 p' (.init []) ≤
-      (dilation : ℝ≥0∞) * expectedTime 6 fiveRegRandProg (.init []) + initBaseSteps := by
+    RandFaultFree 7 p' (.init []) ∧
+      expectedTime 7 p' (.init []) ≤
+        (dilation : ℝ≥0∞) * expectedTime 6 fiveRegRandProg (.init []) + initBaseSteps := by
   let s0 : State 5 := .init []
   let s1 : State 5 := ⟨1, s0.data.set 3 3⟩
   have hpc0 : fiveRegRandProg[s0.pc]? = some (.op (.const 3 3)) := rfl
@@ -124,17 +120,7 @@ theorem fiveRegRandProg_reduced (A : ℕ × Data 5 → Prop) :
     · exact ⟨by simp [hst1], fun o hop => by cases hop⟩
     · have hpc2 : fiveRegRandProg[State.pc ⟨2, s1.data.set 4 k.val⟩]? = some (.halt 4) := rfl
       exact ⟨by simp [stepRand_halt hpc2], fun o hop => by cases hop⟩
-  have hff : RandFaultFree 6 fiveRegRandProg (.init []) := by
-    intro t
-    induction t with
-    | zero => simp
-    | succ t ih =>
-      rw [← ProbComp.support_eval, runRand_add, ProbComp.eval_bind, PMF.mem_support_bind_iff]
-      rintro ⟨cfg, hcfg, hf⟩
-      cases cfg with
-      | running u => exact (hb t u hcfg).1 (by simpa [runRand_succ] using hf)
-      | halted => simp [stepRand, runRand_succ] at hf
-      | faulted => exact ih (ProbComp.support_eval _ ▸ hcfg)
+  have hff : RandFaultFree 6 fiveRegRandProg (.init []) := randFaultFree_of_accessBounded hb
   have hlay := FitsLayout.of_succWidth (r := 5) (w := 6) (base := 1) (off := 0) (slots := 5)
     (Nat.zero_add 5).le (by decide) (by decide)
   exact ⟨reduceProgram_iSup_halted_eq exactAdditiveSimStandard (hArity := arity_le_two_standard)
