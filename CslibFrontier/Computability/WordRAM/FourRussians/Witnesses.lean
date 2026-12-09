@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import Mathlib.Data.Nat.BitIndices
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 
 /-!
@@ -294,7 +294,9 @@ private theorem pcChunkLoop_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 2 ≤ r)
         x.val / 2 ^ ((m + 1) * (L / r + 1)) := by
       rw [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_add,
         show m * (L / r + 1) + (L / r + 1) = (m + 1) * (L / r + 1) by ring]
-    refine WP.exists_execWithin (WP.seq (WP.of_execWithin hex₁ ?_))
+    refine WP.exists_execWithin ?_
+    dsimp only [pcChunkLoop]
+    wram_call hex₁
     wram_exec [hQ₁, hCur₁, hMask₁, Nat.and_two_pow_sub_one_eq_mod, hdiv_eq]
     refine ⟨by wram_simp [hQ₁], by wram_simp, by wram_simp [hMask₁], fun j hj => ?_⟩
     rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with heq | hlt
