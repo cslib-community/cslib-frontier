@@ -143,7 +143,6 @@ theorem eq_zero_of_lexLHMatQ_mulVec_eq_zero {m n : ℕ} {A : Matrix (Fin m) (Fin
 
 /-! ### Basis-set invariance and lexicographic pivoting graph -/
 
-/-- Two maps `Fin r → ι` with the same image, the second injective, differ by a permutation. -/
 private theorem basisSet_pivot {r : ℕ} {ι : Type*} [DecidableEq ι] {A : Matrix (Fin r) ι ℤ}
     {b : Fin r → ℤ} {T : IntegerTableau r ι} (hT : T.IsValid A b) (pRow : Fin r) (enter : ι) :
     (T.pivot pRow enter).basisSet = insert enter (T.basisSet.erase (T.basis pRow)) := by
@@ -254,10 +253,14 @@ private theorem pivot_basisSet_eq_of_basisSet_eq {r : ℕ} {ι : Type*} [Decidab
     (hr₂ : T₂.lexMinRatioRow? slack enter = some r₂) :
     T₁.basis r₁ = T₂.basis r₂ ∧
       (T₁.pivot r₁ enter).basisSet = (T₂.pivot r₂ enter).basisSet := by
-  obtain ⟨π, hπ⟩ := Equiv.Perm.exists_comp_eq_of_range_eq (f := T₁.basis) h₂.basis_injective
-    (Set.ext fun x => by
+  obtain ⟨π, hπ⟩ := Equiv.Perm.exists_comp_eq_of_range_subset (f := T₁.basis) h₂.basis_injective
+    (by
+      rintro _ ⟨i, rfl⟩
+      have hx : T₂.basis i ∈ T₁.basisSet := by
+        rw [hset]
+        exact Finset.mem_image_of_mem T₂.basis (Finset.mem_univ i)
       simpa only [IntegerTableau.basisSet, Finset.mem_image, Finset.mem_univ, true_and,
-        Set.mem_range] using Finset.ext_iff.mp hset x)
+        Set.mem_range] using hx)
   have hmap := (h₁.lex_perm h₂ hslack π hπ.symm).2 enter
   rw [hr₁, hr₂] at hmap
   have hleave : T₁.basis r₁ = T₂.basis r₂ := (Option.some.inj hmap).symm

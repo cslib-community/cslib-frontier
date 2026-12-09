@@ -19,10 +19,10 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 # Counting permutations by their image on a finite subset
 
 A uniform permutation of `Fin n` maps a `k`-element subset `S_x` to each `k`-element subset `U`
-equally often, `k! * (n - k)!` times. Consequently, the number of permutations `σ` whose image
-`S_x.image σ` satisfies a predicate `P` equals the number of `k`-element subsets satisfying `P`
-multiplied by `k! * (n - k)!` (`Finset.perm_image_card_eq_subset_card_mul`), proved via
-`DomMulAct.stabilizer_card`.
+equally often, `k! * (n - k)!` times (`Equiv.Perm.card_filter_image_eq`). Consequently, the number
+of permutations `σ` whose image `S_x.image σ` satisfies a predicate `P` equals the number of
+`k`-element subsets satisfying `P` multiplied by `k! * (n - k)!`
+(`Finset.perm_image_card_eq_subset_card_mul`).
 -/
 
 public section

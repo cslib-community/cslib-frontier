@@ -26,8 +26,8 @@ Exact fiber counts and existence lemmas for permutations of a finite type `α`:
   `t` when `#s = #t`, and `0` otherwise.
 * `Equiv.Perm.exists_map_disjoint_eq`: any two pairs of disjoint finite sets of matching
   cardinalities are simultaneously related by a permutation.
-* `Equiv.Perm.exists_comp_eq_of_range_eq`: two functions from a finite type with equal range,
-  one of which is injective, differ by a permutation of the domain.
+* `Equiv.Perm.exists_comp_eq_of_range_subset`: an injective function from a finite type whose
+  range is contained in another function's range factors through it by a permutation.
 -/
 
 public section
@@ -75,55 +75,34 @@ theorem card_filter_image_eq (s t : Finset α) :
     #{σ : Perm α | s.image σ = t} =
       if s.card = t.card then s.card ! * (Fintype.card α - s.card)! else 0 := by
   split_ifs with hcard
-  · obtain ⟨σ₀, hσ₀⟩ := Perm.exists_map_finset_eq s t hcard
-    have hσ₀' : s.image σ₀ = t := by
-      simpa only [Finset.map_eq_image, Equiv.coe_toEmbedding] using hσ₀
-    have hshift : #{σ : Perm α | s.image σ = t} = #{τ : Perm α | s.image τ = s} := by
-      refine Finset.card_equiv (Equiv.mulLeft σ₀⁻¹) fun σ => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.coe_mulLeft]
-      have him : s.image (⇑(σ₀⁻¹ * σ)) = (s.image σ).image σ₀.symm := by
-        ext y
-        simp
-      rw [him, ← hσ₀']
-      constructor
-      · intro h
-        rw [h, Finset.image_image]
-        simp [Function.comp_def]
-      · intro h
-        have h' := congrArg (Finset.image σ₀) h
-        simpa [Finset.image_image, Function.comp_def] using h'
-    rw [hshift, ← Fintype.card_subtype]
-    have hmem : ∀ τ : Perm α, s.image τ = s ↔ ∀ a, τ a ∈ s ↔ a ∈ s := fun τ => by
-      constructor
-      · intro h a
-        constructor
-        · intro ha
-          rw [← h, Finset.mem_image] at ha
-          obtain ⟨b, hb, hba⟩ := ha
-          exact τ.injective hba ▸ hb
-        · intro ha
-          exact h ▸ Finset.mem_image_of_mem τ ha
-      · intro h
-        ext y
-        simp only [Finset.mem_image]
-        exact ⟨fun ⟨a, ha, hay⟩ => hay ▸ (h a).mpr ha,
-          fun hy => ⟨τ.symm y, (h (τ.symm y)).mp (by simpa using hy), τ.apply_symm_apply y⟩⟩
-    let e : {τ : Perm α // s.image τ = s} ≃ Perm {a // a ∈ s} × Perm {a // a ∉ s} :=
-      { toFun := fun ⟨τ, hτ⟩ =>
-          (τ.subtypePerm fun a => (hmem τ).mp hτ a,
-           τ.subtypePerm fun a => not_congr ((hmem τ).mp hτ a))
-        invFun := fun ⟨τ₁, τ₂⟩ =>
-          ⟨Equiv.subtypeCongr τ₁ τ₂, (hmem _).mpr fun a => by
+  · rw [← Fintype.card_subtype]
+    have hmem : ∀ σ : Perm α, s.image σ = t ↔ ∀ a, σ a ∈ t ↔ a ∈ s := fun σ => by
+      simp only [Finset.ext_iff, Finset.mem_image]
+      refine ⟨fun h a => ⟨fun ha => ?_, fun ha => (h (σ a)).mp ⟨a, ha, rfl⟩⟩, fun h y => ?_⟩
+      · obtain ⟨b, hb, hba⟩ := (h (σ a)).mpr ha
+        exact σ.injective hba ▸ hb
+      · exact ⟨fun ⟨a, ha, hay⟩ => hay ▸ (h a).mpr ha,
+          fun hy => ⟨σ.symm y, (h (σ.symm y)).mp (by simpa using hy), σ.apply_symm_apply y⟩⟩
+    let e : {σ : Perm α // s.image σ = t} ≃
+        ({a // a ∈ s} ≃ {a // a ∈ t}) × ({a // a ∉ s} ≃ {a // a ∉ t}) :=
+      { toFun := fun ⟨σ, hσ⟩ =>
+          (σ.subtypeEquiv fun a => ((hmem σ).mp hσ a).symm,
+           σ.subtypeEquiv fun a => not_congr ((hmem σ).mp hσ a).symm)
+        invFun := fun ⟨e₁, e₂⟩ =>
+          ⟨Equiv.subtypeCongr e₁ e₂, (hmem _).mpr fun a => by
             by_cases ha : a ∈ s
             · simp [Equiv.subtypeCongr, ha]
-            · simpa [Equiv.subtypeCongr, ha] using (τ₂ ⟨a, ha⟩).property⟩
-        left_inv := fun ⟨τ, _⟩ => Subtype.ext <| Equiv.ext fun a => by
+            · simpa [Equiv.subtypeCongr, ha] using (e₂ ⟨a, ha⟩).property⟩
+        left_inv := fun ⟨σ, _⟩ => Subtype.ext <| Equiv.ext fun a => by
           by_cases ha : a ∈ s <;> simp [Equiv.subtypeCongr, ha]
-        right_inv := fun ⟨τ₁, τ₂⟩ => Prod.ext
+        right_inv := fun ⟨e₁, e₂⟩ => Prod.ext
           (Equiv.ext fun ⟨a, ha⟩ => Subtype.ext (by simp [Equiv.subtypeCongr, ha]))
           (Equiv.ext fun ⟨a, ha⟩ => Subtype.ext (by simp [Equiv.subtypeCongr, ha])) }
-    rw [Fintype.card_congr e, Fintype.card_prod, Fintype.card_perm, Fintype.card_perm,
-      Fintype.card_coe, Fintype.card_subtype_compl, Fintype.card_coe]
+    have hcompl : Fintype.card {a // a ∉ s} = Fintype.card {a // a ∉ t} := by
+      simp only [Fintype.card_subtype_compl, Fintype.card_coe, hcard]
+    rw [Fintype.card_congr e, Fintype.card_prod, Fintype.card_equiv (s.equivOfCardEq hcard),
+      Fintype.card_equiv (Fintype.equivOfCardEq hcompl), Fintype.card_coe,
+      Fintype.card_subtype_compl, Fintype.card_coe]
   · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro σ _ h
     exact hcard ((Finset.card_image_of_injective s σ.injective).symm.trans (congrArg Finset.card h))
@@ -163,12 +142,12 @@ theorem exists_map_disjoint_eq {α : Type*} {s₁ t₁ s₂ t₂ : Finset α}
   · obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hy
     exact (hσ (.inr ⟨x, hx⟩)) ▸ (t₁.equivOfCardEq ht ⟨x, hx⟩).property
 
-/-- Two functions from a finite type with equal range, one of which is injective, differ by a
-permutation of the domain. -/
-theorem exists_comp_eq_of_range_eq {α β : Type*} [Finite α] {f g : α → β}
-    (hg : Function.Injective g) (h : Set.range f = Set.range g) :
+/-- An injective function from a finite type whose range is contained in another function's range
+factors through it by a permutation of the domain. -/
+theorem exists_comp_eq_of_range_subset {α β : Type*} [Finite α] {f g : α → β}
+    (hg : Function.Injective g) (h : Set.range g ⊆ Set.range f) :
     ∃ σ : Perm α, f ∘ σ = g := by
-  have hmem : ∀ a, ∃ a', f a' = g a := fun a => Set.mem_range.mp (h ▸ Set.mem_range_self a)
+  have hmem : ∀ a, ∃ a', f a' = g a := fun a => Set.mem_range.mp (h (Set.mem_range_self a))
   choose φ hφ using hmem
   have hinj : Function.Injective φ := fun a b hab => hg (by rw [← hφ a, ← hφ b, hab])
   exact ⟨Equiv.ofBijective φ (Finite.injective_iff_bijective.mp hinj), funext hφ⟩

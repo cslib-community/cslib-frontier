@@ -296,10 +296,13 @@ private theorem rank_nisanMatrix_charPoly_le {k m : ℕ} (χ : Perm (Fin (k + m)
     · have h : ∃ a', P a' ∧ ρ a' = ρ a := ⟨a, hP, rfl⟩
       have hrep : rep ⟨ρ a, hcard a hP⟩ = M.row h.choose := by simp [rep, h]
       obtain ⟨hP0, hρ⟩ := h.choose_spec
-      obtain ⟨θ, hθ⟩ := Perm.exists_comp_eq_of_range_eq (f := fun i => (h.choose i).2) hP.2
-        (Set.ext fun x => by
-          simpa only [ρ, Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range] using
-            Finset.ext_iff.mp hρ x)
+      obtain ⟨θ, hθ⟩ := Perm.exists_comp_eq_of_range_subset (f := fun i => (h.choose i).2) hP.2
+        (by
+          rintro _ ⟨i, rfl⟩
+          have hx : (a i).2 ∈ ρ h.choose := by
+            rw [hρ]
+            exact Finset.mem_image_of_mem (fun j => (a j).2) (Finset.mem_univ i)
+          simpa only [ρ, Finset.mem_image, Finset.mem_univ, true_and, Set.mem_range] using hx)
       have hprop : M.row a = (χ (extPerm m θ) : K) • M.row h.choose := by
         funext b
         exact nisanMatrix_charPoly_row_perm χ θ (α := fun i => (h.choose i).2)
