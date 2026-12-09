@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Data.Set.Card
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Order.Interval.Finset.Nat
@@ -1311,13 +1312,7 @@ private theorem cutRank_hardMatrix_le_of_thresholdTop_eval {σ : Signature.{v}} 
   have hsr_lo := Communication.two_pow_cutRank_le_signRank_quadForm_sq (hardMatrix n)
     ((liveNetwork p (fun _ => False) Bool).readIn P)
   rw [← heval_eq] at hsr_lo
-  have hsq_up : (2 * 2 ^ ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard) ^ 2 =
-      2 ^ (2 * ((liveNetwork p (fun _ => False) Bool).edgeCut P).ncard + 2) := by
-    rw [mul_pow, ← pow_mul, show (2 : ℕ) ^ 2 = 2 ^ 2 from rfl, ← pow_add, add_comm, mul_comm _ 2]
-  have hpow := hsr_lo.trans ((Nat.pow_le_pow_left hsr_up 2).trans_eq hsq_up)
-  by_contra! hgt
-  have := Nat.pow_lt_pow_right one_lt_two hgt
-  omega
+  exact (Nat.pow_le_pow_iff_right one_lt_two).mp (hsr_lo.trans (by nat_log))
 
 /-- **Single-cut `hardForm` lower bound for `ThresholdTop` (`t = 1`) under `LayoutBound 3 A`.**
 Every fan-in-two program `p` topped with a single arbitrary-real-weight linear threshold unit `T`

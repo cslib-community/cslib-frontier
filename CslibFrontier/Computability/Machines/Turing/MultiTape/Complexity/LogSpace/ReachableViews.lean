@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -172,25 +173,20 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
   have hX : 1 ≤ X := by omega
   have hn : n + 1 ≤ 2 ^ X :=
     Nat.lt_log2_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
-  have hs : s + 1 ≤ 2 ^ X :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
-  have hσ : 1 ≤ 2 ^ X := Nat.one_le_two_pow
+  have hs : s + 1 ≤ 2 ^ X := by nat_log
   -- the number of rounds
-  have hr' : r + 1 ≤ 2 ^ (B * X + 2) := by
-    have : 1 ≤ 2 ^ (B * X + 1) := Nat.one_le_two_pow
-    rw [pow_succ]; omega
+  set R := r + 1
+  have hr' : R ≤ 2 ^ (B * X + 2) := by nat_log
   -- the size of a view
-  have hns : n + s + 1 ≤ 2 ^ (2 * X) := by
-    have := Nat.mul_le_mul hn hs
-    rw [← pow_add, ← two_mul] at this
-    nlinarith
-  have hB' : 2 * B' + 1 ≤ 2 ^ (2 * B' + 1) := Nat.lt_two_pow_self.le
-  have hV : 2 * (B' * (n + s + 1)) + 1 ≤ 2 ^ ((2 * B' + 1) * X + 2 * X) := by
-    have h2 : 2 * B' + 1 ≤ 2 ^ ((2 * B' + 1) * X) :=
-      hB'.trans (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ hX))
-    calc 2 * (B' * (n + s + 1)) + 1 ≤ (2 * B' + 1) * (n + s + 1) := by nlinarith
-      _ ≤ 2 ^ ((2 * B' + 1) * X) * 2 ^ (2 * X) := Nat.mul_le_mul h2 hns
-      _ = _ := (pow_add _ _ _).symm
+  have hns : n + s + 1 ≤ 2 ^ (2 * X) :=
+    (by nlinarith : n + s + 1 ≤ (n + 1) * (s + 1)).trans (by nat_log)
+  set K := 2 * B' + 1
+  have hV : 2 * (B' * (n + s + 1)) + 1 ≤ 2 ^ (K * X + 2 * X) := by
+    have hK : K ≤ 2 ^ (K * X) := by
+      have : K ≤ K * X := Nat.le_mul_of_pos_right _ hX
+      nat_log
+    exact (by dsimp only [K]; nlinarith : 2 * (B' * (n + s + 1)) + 1 ≤ K * (n + s + 1)).trans
+      (by nat_log)
   -- the length of the list of views
   obtain ⟨E, hE⟩ : ∃ E, (B + 2 * B' + 5) * X = E + 1 :=
     ⟨(B + 2 * B' + 5) * X - 1, by
@@ -200,22 +196,21 @@ private theorem time_le_two_pow (B B' c d n s r l : ℕ)
   have hB'X := Nat.zero_le (B' * X)
   have hXE : X ≤ E := by linarith
   have hl' : l ≤ 2 ^ E := by
-    refine hl.trans ((Nat.mul_le_mul le_rfl hV).trans ?_)
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by omega) (by linarith)
-  have hN : l + n + 1 ≤ 2 ^ (E + 1) := by
-    have h1 : n + 1 ≤ 2 ^ E := hn.trans (Nat.pow_le_pow_right (by omega) hXE)
+    have : B * X + 1 + (K * X + 2 * X) ≤ E := by dsimp only [K]; linarith
+    nat_log
+  set N := l + n + 1
+  have hN : N ≤ 2 ^ (E + 1) := by
+    have h1 : n + 1 ≤ 2 ^ E := by nat_log
     rw [pow_succ]; omega
-  have hc : c ≤ 2 ^ (c * X) :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right _ hX))
-  calc c * (r + 1) * (l + n + 1) ^ d
-      ≤ 2 ^ (c * X) * 2 ^ (B * X + 2) * (2 ^ (E + 1)) ^ d := by gcongr
-    _ = 2 ^ (c * X + (B * X + 2) + (E + 1) * d) := by
-        rw [← pow_mul, ← pow_add, ← pow_add]
-    _ ≤ _ := by
-        refine Nat.pow_le_pow_right (by omega) ?_
-        rw [← hE]
-        linarith
+  have hc : c ≤ 2 ^ (c * X) := by
+    have : c ≤ c * X := Nat.le_mul_of_pos_right _ hX
+    nat_log
+  have hexp : c * X + (B * X + 2) + d * (E + 1) ≤
+      (c + B + 2 + d * (B + 2 * B' + 5)) * X := by
+    rw [← hE]
+    linarith
+  change c * R * N ^ d ≤ _
+  nat_log
 
 open scoped Classical in
 /-- `closeStep` stops at the reachable views. -/

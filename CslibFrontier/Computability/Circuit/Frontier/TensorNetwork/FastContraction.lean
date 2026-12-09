@@ -15,6 +15,7 @@ public import CslibFrontier.Algorithms.Recursion.StackRecursionTree
 public import CslibFrontier.Computability.PolyTime.PacketPacking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
 import CslibFrontier.Computability.PolyTime.GaloisRingSeries
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -313,22 +314,11 @@ theorem pow_slots_le_edges_of_active (h : active x = true) : 64 ^ slots x ≤ x.
   have hs0 : x.scale ≠ 0 := fun h0 => by simp [hL, h0] at hL1
   have hsL : 2 ^ L ≤ x.scale := Nat.pow_log_le_self 2 hs0
   have ha : slots x ≤ L / 32768 := slotBits_le _ _
-  -- `⌊√λ⌋ ≤ 2 ^ ((λ + 1) / 2)`.
   have hsq : Nat.sqrt L ≤ 2 ^ ((L + 1) / 2) := (Nat.pow_le_pow_iff_left (by norm_num : 2 ≠ 0)).mp <|
-    calc Nat.sqrt L ^ 2 ≤ L := Nat.sqrt_le' L
-      _ ≤ 2 ^ L := Nat.lt_two_pow_self.le
-      _ ≤ 2 ^ (2 * ((L + 1) / 2)) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ = (2 ^ ((L + 1) / 2)) ^ 2 := by rw [mul_comm, pow_mul]
+    (Nat.sqrt_le' L).trans (by nat_log : L ≤ (2 ^ ((L + 1) / 2)) ^ 2)
   have hsqpos : 0 < Nat.sqrt L := Nat.sqrt_pos.mpr hL1
-  have h64 : 64 ^ slots x ≤ 2 ^ (6 * (L / 32768)) := by
-    calc 64 ^ slots x = 2 ^ (6 * slots x) := by rw [pow_mul]; norm_num
-      _ ≤ 2 ^ (6 * (L / 32768)) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have hprod : 64 ^ slots x * Nat.sqrt L ≤ x.scale := by
-    calc 64 ^ slots x * Nat.sqrt L ≤ 2 ^ (6 * (L / 32768)) * 2 ^ ((L + 1) / 2) := by gcongr
-      _ = 2 ^ (6 * (L / 32768) + (L + 1) / 2) := (pow_add _ _ _).symm
-      _ ≤ 2 ^ L := Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ ≤ x.scale := hsL
-  exact ((Nat.le_div_iff_mul_le hsqpos).mpr hprod).trans hleaf.le
+  have hprod : 64 ^ slots x ≤ x.scale / Nat.sqrt L := by nat_log
+  exact hprod.trans hleaf.le
 
 /-- An active call has a node of positive multiplicity: the index `2 ^ a + 1`, of level `0`. -/
 theorem nodes_ne_nil_of_active (h : active x = true) : nodes x ≠ [] := by

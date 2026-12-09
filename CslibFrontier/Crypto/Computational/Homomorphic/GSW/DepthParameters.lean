@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # GSW parameters with a logarithmic-depth noise margin
@@ -117,22 +118,17 @@ private theorem sizes_le_pow (security : ℕ) :
       samples security ≤ 2 ^ (11 * logSize security) ∧ noise security ≤ 2 ^ logSize security := by
   let t := logSize security
   have ht : 2 ≤ t := two_le_logSize security
-  have hn : security + 2 ≤ 2 ^ t :=
-    (Nat.le_pow_clog Nat.one_lt_two _).trans
-      (Nat.pow_le_pow_right (by decide) (by dsimp [t, logSize]; omega))
-  have hlog : t ≤ 2 ^ t := (Nat.lt_two_pow_self (n := t)).le
+  have hn : security + 2 ≤ 2 ^ t := by
+    dsimp [t, logSize]
+    nat_log
   have hrows : rows security ≤ 2 ^ (14 + 3 * t) := by
-    calc
-      rows security ≤ 2 ^ t * (16384 * (2 ^ t) ^ 2) :=
-        Nat.mul_le_mul hn (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog 2))
-      _ = _ := by rw [pow_add, Nat.mul_comm 3 t, pow_mul]; ring
+    unfold rows dimension width
+    nat_log
   have hsmall : 2 * security ≤ rows security := by
     have hw : 2 ≤ width security := by unfold width; change 2 ≤ 16384 * t ^ 2; nlinarith
     unfold rows dimension
     nlinarith
-  have hnext : 2 * 2 ^ (14 + 3 * t) ≤ 2 ^ (11 * t) := by
-    rw [← pow_succ']
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+  have hnext : 2 * 2 ^ (14 + 3 * t) ≤ 2 ^ (11 * t) := by nat_log
   have hpos : 0 < 2 ^ (14 + 3 * t) := by positivity
   refine ⟨(by omega : rows security + 1 ≤ 2 * 2 ^ (14 + 3 * t)).trans hnext, ?_, ?_⟩
   · exact (by unfold samples; omega : samples security ≤ 2 * 2 ^ (14 + 3 * t)).trans hnext
@@ -146,18 +142,9 @@ theorem noise_margin (security : ℕ) :
   let t := logSize security
   have ht : 2 ≤ t := two_le_logSize security
   obtain ⟨hrows, hsamples, hnoise⟩ := sizes_le_pow security
-  calc
-    _ ≤ 4 * 2 ^ (11 * t) * 2 ^ t * (2 ^ (11 * t)) ^ (512 * t) :=
-      Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left _ hsamples) hnoise)
-        (Nat.pow_le_pow_left hrows _)
-    _ = 2 ^ (5632 * t ^ 2 + 12 * t + 2) := by
-      rw [← pow_mul, (by decide : (4 : ℕ) = 2 ^ 2), ← pow_add, ← pow_add, ← pow_add]
-      congr 1
-      ring
-    _ < modulus security := by
-      apply Nat.pow_lt_pow_right (by decide)
-      change 5632 * t ^ 2 + 12 * t + 2 < 16384 * t ^ 2
-      nlinarith
+  have hexp : 2 + 11 * t + t + 11 * t * (512 * t) < 16384 * t ^ 2 := by nlinarith
+  unfold modulus depthBudget width
+  nat_log
 
 /-- Every smaller depth also satisfies the full noise margin. -/
 theorem noise_margin_of_le {security depth : ℕ} (hdepth : depth ≤ depthBudget security) :

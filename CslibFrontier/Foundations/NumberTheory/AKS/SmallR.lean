@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Data.Nat.Choose.Central
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -109,13 +110,8 @@ theorem exists_lt_orderOf {n : ℕ} (hn : 2 ≤ n) :
     have hle := Nat.le_of_dvd (Nat.pos_of_ne_zero hX) hdvd
     have hcb := Nat.four_pow_le_two_mul_add_one_mul_centralBinom (2 * c ^ 5)
     -- Size bounds.
-    have hcpow : c ^ 5 < 2 ^ (5 * c) := by
-      rw [pow_mul']
-      exact Nat.pow_lt_pow_left (Nat.lt_two_pow_self) (by norm_num)
-    have hK : K < 2 + 5 * c := by
-      apply Nat.log_lt_of_lt_pow (by positivity)
-      rw [pow_add]
-      omega
+    have hcpow : c ^ 5 < 2 ^ (5 * c) := by nat_log
+    have hK : K < 2 + 5 * c := by nat_log
     have hNle : N ≤ n ^ (c ^ 4) := by
       calc
         N ≤ ∏ _i ∈ Icc 1 L, n ^ L :=
@@ -126,14 +122,9 @@ theorem exists_lt_orderOf {n : ℕ} (hn : 2 ≤ n) :
           congr 1
           ring
     have hXle : X ≤ 2 ^ (c * (2 + 5 * c) + c ^ 5) := by
-      calc
-        X ≤ n ^ (2 + 5 * c) * n ^ (c ^ 4) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_right (by omega) hK.le) hNle
-        _ ≤ (2 ^ c) ^ (2 + 5 * c) * (2 ^ c) ^ (c ^ 4) := by gcongr
-        _ = 2 ^ (c * (2 + 5 * c) + c ^ 5) := by
-          rw [← pow_mul, ← pow_mul, ← pow_add]
-          congr 1
-          ring
+      have : n ^ K ≤ n ^ (2 + 5 * c) := Nat.pow_le_pow_right (by omega) hK.le
+      have : c * (2 + 5 * c) + c * c ^ 4 = c * (2 + 5 * c) + c ^ 5 := by ring
+      nat_log
     have hcoef : 2 * (2 * c ^ 5) + 1 ≤ 2 ^ (3 + 5 * c) := by
       rw [pow_add]
       omega
@@ -172,11 +163,10 @@ theorem exists_lt_orderOf {n : ℕ} (hn : 2 ≤ n) :
     have hpos : 1 ≤ s / p ^ v := Nat.pos_of_ne_zero fun h => by
       rw [h, mul_zero] at hsplit; omega
     have hvK : v ≤ K := by
-      apply Nat.le_log_of_pow_le one_lt_two
-      calc
-        2 ^ v ≤ p ^ v := Nat.pow_le_pow_left hp.two_le v
-        _ ≤ s := Nat.le_of_dvd (by omega) (Nat.ordProj_dvd s p)
-        _ ≤ M := hsM
+      have : 2 ^ v ≤ p ^ v := Nat.pow_le_pow_left hp.two_le v
+      have : p ^ v ≤ s := Nat.le_of_dvd (by omega) (Nat.ordProj_dvd s p)
+      have : 2 ^ v ≤ M := by omega
+      nat_log
     have hpvX : p ^ v ∣ X :=
       ((pow_dvd_pow p hvK).trans (pow_dvd_pow_of_dvd hpn K)).trans (dvd_mul_right _ _)
     have hcop' : (p ^ v).Coprime (s / p ^ v) := (Nat.coprime_ordCompl hp hs0).pow_left v

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Bounds
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Radix rounds
@@ -102,27 +103,18 @@ theorem roundRadix_le_two_pow (n j : ℕ) :
     roundRadix State n j ≤ 2 ^ (2 * j + Nat.log2 n + Fintype.card (Option State) + 4) := by
   have := Nat.lt_log2_self (n := n)
   have hn : n + 2 ≤ 2 ^ (Nat.log2 n + 2) := by rw [pow_succ]; omega
-  have h4 : (4 : ℕ) ^ j = 2 ^ (2 * j) := by rw [pow_mul]; norm_num
-  calc roundRadix State n j
-      = 2 ^ (2 * j) * ((n + 2) * 2 ^ (Fintype.card (Option State) + 2)) := by
-        rw [roundRadix, startRadix, h4]
-    _ ≤ 2 ^ (2 * j) * (2 ^ (Nat.log2 n + 2) * 2 ^ (Fintype.card (Option State) + 2)) := by
-        gcongr
-    _ = 2 ^ (2 * j + Nat.log2 n + Fintype.card (Option State) + 4) := by
-        rw [← pow_add, ← pow_add]; ring_nf
+  unfold roundRadix startRadix
+  nat_log
 
 variable (k State) in
 /-- **The vertices of round `j` have `O(j + log₂ n)` bits.** -/
 theorem vertexWidth_roundRadix_le (n j : ℕ) :
     vertexWidth k (roundRadix State n j) ≤
       Fintype.card (Register k) * (2 * j + Nat.log2 n + Fintype.card (Option State) + 4) + 1 := by
-  rw [vertexWidth, Nat.size_le]
-  calc vertexBound (k := k) (roundRadix State n j)
-      ≤ (2 ^ (2 * j + Nat.log2 n + Fintype.card (Option State) + 4)) ^
-          Fintype.card (Register k) := Nat.pow_le_pow_left (roundRadix_le_two_pow n j) _
-    _ = 2 ^ (Fintype.card (Register k) * (2 * j + Nat.log2 n + Fintype.card (Option State) + 4)) :=
-        by rw [← pow_mul, mul_comm]
-    _ < _ := Nat.pow_lt_pow_right (by norm_num) (by omega)
+  rw [vertexWidth, Nat.size_le, mul_comm (Fintype.card (Register k))]
+  have := roundRadix_le_two_pow (State := State) n j
+  unfold vertexBound
+  nat_log
 
 /-! ### Fitting the rounds -/
 

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Combinatorics.Expander.TannerCode
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Probability.SmallBias.Random
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -205,11 +206,8 @@ theorem exists_initialTests {n m B : ℕ} (hn : 1 ≤ n) (hB : 1 ≤ B) (hm : m 
     rcases Nat.eq_zero_or_pos ℓ with h | h
     · omega
     · have h1 := hℓmin h
-      have h2 : 2 ^ ℓ < 2 ^ (μ + 1) := by
-        calc 2 ^ ℓ ≤ 2 ^ ℓ * d := Nat.le_mul_of_pos_right _ hd
-          _ < 2 * m := h1
-          _ < 2 * 2 ^ μ := by omega
-          _ = 2 ^ (μ + 1) := by rw [pow_succ]; ring
+      have h2 : 2 ^ ℓ < 2 ^ (μ + 1) :=
+        (Nat.le_mul_of_pos_right _ hd).trans_lt (h1.trans (by nat_log))
       exact (Nat.pow_lt_pow_iff_right (by norm_num)).mp h2 |>.le
   -- `ε`-biased shifts
   obtain ⟨s, hs⟩ : ∃ s : Fin d → Fin ℓ → Bool,
@@ -243,8 +241,7 @@ theorem exists_initialTests {n m B : ℕ} (hn : 1 ≤ n) (hB : 1 ≤ B) (hm : m 
           card_le_card fun w hw => by simp only [mem_filter, mem_univ, true_and] at hw ⊢; exact hw.2
       _ ≤ (d + 1) ^ h := card_filter_weight_le_le d h
       _ ≤ (2 ^ μ) ^ h := Nat.pow_le_pow_left (by omega) h
-      _ = 2 ^ (μ * h) := by rw [← pow_mul]
-      _ < 2 ^ c := Nat.pow_lt_pow_right (by norm_num) hμh
+      _ < 2 ^ c := by nat_log
   have hAd : ∀ w : Fin d → Bool, w ≠ 0 → (∀ i, A i ⬝ᵥ w = false) → h < weight w :=
     fun w hw hker => not_le.mp fun hle =>
       let ⟨i, hi⟩ := hA w hw hle; Bool.false_ne_true ((hker i).symm.trans hi)

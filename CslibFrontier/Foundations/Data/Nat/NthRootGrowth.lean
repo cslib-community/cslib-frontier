@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Bits
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Size
 public import Mathlib.Order.Filter.AtTopBot.Basic
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -45,13 +46,8 @@ open Filter
 theorem Nat.mul_pow_succ_le_two_pow (C K n : ℕ) :
     C * (n + 1) ^ K ≤ 2 ^ (C.size + K * (Nat.log 2 (n + 1) + 1)) := by
   have hC : C ≤ 2 ^ C.size := (Nat.lt_size_self C).le
-  have hn : n + 1 ≤ 2 ^ (Nat.log 2 (n + 1) + 1) :=
-    (Nat.lt_pow_succ_log_self Nat.one_lt_two (n + 1)).le
-  calc C * (n + 1) ^ K
-      ≤ 2 ^ C.size * (2 ^ (Nat.log 2 (n + 1) + 1)) ^ K :=
-        Nat.mul_le_mul hC (Nat.pow_le_pow_left hn K)
-    _ = 2 ^ (C.size + K * (Nat.log 2 (n + 1) + 1)) := by
-        rw [← pow_mul, pow_add, mul_comm (Nat.log 2 (n + 1) + 1) K]
+  have hn : n + 1 ≤ 2 ^ (Nat.log 2 (n + 1) + 1) := by nat_log
+  nat_log
 
 /-- **A growth lemma for roots of order `2 r` and `r`.** For `0 < r`, a polynomial times
 `2 ^ (K₂ * Nat.nthRoot (2 * r) n)` is eventually at most `2 ^ Nat.nthRoot r n`: the square of
@@ -68,10 +64,9 @@ theorem Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 
   have han : a ^ (2 * r) ≤ n := Nat.pow_nthRoot_le_iff.2 (Or.inl h2r)
   have hlt : n < (a + 1) ^ (2 * r) := Nat.lt_pow_nthRoot_add_one h2r n
   have hlog : Nat.log 2 (n + 1) < 2 * r * (a + 1) := by
-    apply Nat.log_lt_of_lt_pow (by omega)
-    calc n + 1 ≤ (a + 1) ^ (2 * r) := hlt
-      _ < (2 ^ (a + 1)) ^ (2 * r) := Nat.pow_lt_pow_left Nat.lt_two_pow_self h2r
-      _ = 2 ^ (2 * r * (a + 1)) := by rw [← pow_mul, mul_comm]
+    have : a + 1 < 2 ^ (a + 1) := Nat.lt_two_pow_self
+    have : n + 1 ≤ (a + 1) ^ (2 * r) := hlt
+    nat_log
   have h1 : K₁ * (Nat.log 2 (n + 1) + 1) ≤ K₁ * (2 * r * (a + 1)) := Nat.mul_le_mul_left _ hlog
   have h3 : (2 * r * K₁ + K₂) * a + (C.size + 2 * r * K₁) ≤ a ^ 2 := by
     nlinarith [Nat.mul_le_mul_right a haT]
@@ -83,11 +78,8 @@ theorem Nat.eventually_mul_pow_mul_two_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 
     refine (Nat.le_nthRoot_iff hr.ne').2 ?_
     calc (a ^ 2) ^ r = a ^ (2 * r) := by rw [← pow_mul]
       _ ≤ n := han
-  calc C * (n + 1) ^ K₁ * 2 ^ (K₂ * a)
-      ≤ 2 ^ (C.size + K₁ * (Nat.log 2 (n + 1) + 1)) * 2 ^ (K₂ * a) :=
-        Nat.mul_le_mul_right _ (Nat.mul_pow_succ_le_two_pow C K₁ n)
-    _ = 2 ^ (C.size + K₁ * (Nat.log 2 (n + 1) + 1) + K₂ * a) := (pow_add _ _ _).symm
-    _ ≤ 2 ^ Nat.nthRoot r n := Nat.pow_le_pow_right (by norm_num) (hexp.trans hroot)
+  have := Nat.mul_pow_succ_le_two_pow C K₁ n
+  nat_log
 
 /-- Every polynomial is eventually at most `2 ^ Nat.nthRoot r n`, for `0 < r`. -/
 theorem Nat.eventually_mul_pow_le_two_pow_nthRoot {r : ℕ} (hr : 0 < r) (C k : ℕ) :

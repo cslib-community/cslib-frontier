@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
@@ -157,12 +158,9 @@ theorem cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBi
 /-- Logarithmic bound `Nat.clog 4 (cauchyBoundNat cs) ≤ B + 1` under `HasCoeffBitBound B cs`. -/
 theorem clog4_cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     Nat.clog 4 (cauchyBoundNat cs) ≤ B + 1 := by
-  refine Nat.clog_le_of_le_pow ?_
   have hcb := cauchyBoundNat_le_of_bitBound hB
   have h4 : 2 ^ (2 * B) = 4 ^ B := pow_mul 2 2 B
-  have h1 : 1 ≤ 4 ^ B := Nat.one_le_pow B 4 (by decide)
-  rw [pow_succ]
-  omega
+  nat_log
 
 /-- `lcmDens cs ≤ 2 ^ (cs.length * B)` under `HasCoeffBitBound B cs`. -/
 theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -208,12 +206,10 @@ under `HasCoeffBitBound B cs`. -/
 theorem clog4_sqNormList_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     Nat.clog 4 (sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs)))) ≤
       cs.length + (cs.length + 1) * B := by
-  refine Nat.clog_le_of_le_pow ?_
   have hsq := sqNormList_clearDenoms_le_of_bitBound hB
   have hn4 : cs.length ≤ 4 ^ cs.length :=
     Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by decide : 2 ≤ 4) cs.length)
-  rw [pow_add]
-  exact hsq.trans (Nat.mul_le_mul_right _ hn4)
+  nat_log
 
 /-- Unconditional polynomial upper bound on `mignotteBisectionDepth cs` in terms of `cs.length`
 and an input coefficient bit-length bound `B`. -/

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
 
@@ -1272,20 +1273,14 @@ theorem rounds_le_mul_log (At Dt : ℕ) :
   refine ⟨6 * (B + Dt + 2), fun n => ?_⟩
   set L := Nat.log 2 n + 1
   have hL : 1 ≤ L := Nat.succ_pos _
-  have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
   have hAlt : 4 * At + 3 < 2 ^ B := Nat.lt_log2_self
-  have hpow : (n + 1) ^ Dt ≤ 2 ^ (Dt * L) := by
-    calc (n + 1) ^ Dt ≤ (2 ^ L) ^ Dt := Nat.pow_le_pow_left hn1 Dt
-      _ = 2 ^ (Dt * L) := by rw [← pow_mul, Nat.mul_comm]
   have h4t : 4 * (At * (n + 1) ^ Dt) + 3 < 2 ^ (B + Dt * L) := by
     have h1 : 1 ≤ (n + 1) ^ Dt := Nat.one_le_pow _ _ (Nat.succ_pos n)
-    calc 4 * (At * (n + 1) ^ Dt) + 3 ≤ (4 * At + 3) * (n + 1) ^ Dt := by nlinarith
-      _ < 2 ^ B * 2 ^ (Dt * L) :=
-          Nat.mul_lt_mul_of_lt_of_le hAlt hpow (Nat.two_pow_pos _)
-      _ = 2 ^ (B + Dt * L) := (pow_add ..).symm
+    have : 4 * (At * (n + 1) ^ Dt) + 3 ≤ (4 * At + 3) * (n + 1) ^ Dt := by nlinarith
+    nat_log
   have hlog : Nat.log2 (4 * (At * (n + 1) ^ Dt) + 3) ≤ B + Dt * L := by
     rw [Nat.log2_eq_log_two]
-    exact Nat.le_of_lt_succ (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero _) (by rw [pow_succ']; omega))
+    nat_log
   dsimp only [roundsForSize]
   nlinarith
 
@@ -1295,16 +1290,10 @@ theorem size_poly_le_mul_log {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
   let B := Nat.size (A + 1)
   refine ⟨B + D + 1, fun n => ?_⟩
   set L := Nat.log 2 n + 1
-  have hn1 : n + 1 ≤ 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two n
   have hA : A < 2 ^ B := (Nat.lt_succ_self A).trans (Nat.lt_size_self (A + 1))
-  have hpow : (n + 1) ^ D ≤ 2 ^ (D * L) := by
-    calc (n + 1) ^ D ≤ (2 ^ L) ^ D := Nat.pow_le_pow_left hn1 D
-      _ = 2 ^ (D * L) := by rw [← pow_mul, Nat.mul_comm]
-  have hlt : f n < 2 ^ (B + D * L) :=
-    calc f n ≤ A * (n + 1) ^ D := hAD n
-      _ < 2 ^ B * 2 ^ (D * L) :=
-          Nat.mul_lt_mul_of_lt_of_le hA hpow (Nat.two_pow_pos _)
-      _ = 2 ^ (B + D * L) := (pow_add ..).symm
+  have hlt : f n < 2 ^ (B + D * L) := by
+    have := hAD n
+    nat_log
   have hsize : Nat.size (f n) ≤ B + D * L := Nat.size_le.mpr hlt
   have hL : 1 ≤ L := Nat.succ_pos _
   nlinarith

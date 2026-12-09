@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import CslibFrontier.Foundations.NumberTheory.AKS.IntegerVariant
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.NumberTheory.AKS.SmallR
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The AKS primality test on the word RAM
@@ -234,14 +235,11 @@ private theorem sq_le_two_pow (s : ℕ) : s ^ 2 ≤ 2 ^ (s + 1) := by
 /-- Numbers up to `64 s¹⁰` fit the width `8 (s + 1)`, for `s ≥ 2`. -/
 private theorem fits_poly {w s v : ℕ} (hs : 2 ≤ s) (hw : 8 * (s + 1) ≤ w)
     (hv : v ≤ 64 * s ^ 10) : Fits w v := by
-  have h10 : s ^ 10 ≤ 2 ^ (5 * s + 5) := by
-    calc s ^ 10 = (s ^ 2) ^ 5 := by ring
-      _ ≤ (2 ^ (s + 1)) ^ 5 := Nat.pow_le_pow_left (sq_le_two_pow s) 5
-      _ = 2 ^ (5 * s + 5) := by ring
+  have := sq_le_two_pow s
+  have h10 : s ^ 10 = (s ^ 2) ^ 5 := by ring
   refine fits_iff.mpr (lt_of_le_of_lt hv ?_)
-  calc 64 * s ^ 10 ≤ 2 ^ 6 * 2 ^ (5 * s + 5) := by norm_num; omega
-    _ = 2 ^ (5 * s + 11) := by ring
-    _ < 2 ^ w := Nat.pow_lt_pow_right (by norm_num) (by omega)
+  rw [h10]
+  nat_log
 
 /-- Numbers below `2^(2 s + 1)` fit the width `8 (s + 1)`. -/
 private theorem fits_exp {w s v : ℕ} (hw : 8 * (s + 1) ≤ w) (hv : v < 2 ^ (2 * s + 1)) :

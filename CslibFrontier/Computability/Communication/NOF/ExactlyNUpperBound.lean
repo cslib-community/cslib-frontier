@@ -12,6 +12,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.Additive.AP.Three.Behrend
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -306,21 +307,14 @@ theorem exists_behrend_cornerFree_coloring (m : ℕ) :
   have hd : 1 ≤ d := Nat.one_le_two_pow
   refine ⟨normCount n d * 2 ^ n, fun p => behrendColor n hd (p.1 + 2 * p.2), ?_, ?_⟩
   · have hn : n < 2 ^ n := Nat.lt_two_pow_self
-    have hd2 : (d - 1) ^ 2 ≤ 2 ^ (2 * n) :=
-      (Nat.pow_le_pow_left (Nat.sub_le _ _) 2).trans_eq (by rw [← pow_mul, Nat.mul_comm])
-    have hnorm : normCount n d ≤ 2 ^ (3 * n) := by
-      have hlt : n * (d - 1) ^ 2 < 2 ^ n * 2 ^ (2 * n) :=
-        (Nat.mul_le_mul_left n hd2).trans_lt (Nat.mul_lt_mul_of_pos_right hn (Nat.two_pow_pos _))
-      rw [← pow_add, show n + 2 * n = 3 * n by omega] at hlt
-      exact hlt
-    calc normCount n d * 2 ^ n
-        ≤ 2 ^ (3 * n) * 2 ^ n := Nat.mul_le_mul_right _ hnorm
-      _ = 2 ^ (4 * Nat.sqrt (Nat.log 2 m) + 8) := by
-          rw [← pow_add]; congr 1; dsimp [n]; omega
+    have hd2 : d - 1 ≤ 2 ^ n := Nat.sub_le _ _
+    have hnorm : normCount n d ≤ 2 ^ (3 * n) :=
+      Nat.succ_le_of_lt (by nat_log : n * (d - 1) ^ 2 < 2 ^ (3 * n))
+    dsimp [n]
+    nat_log
   · have hcov : 3 * m ≤ (2 * d - 1) ^ n := by
       set L := Nat.log 2 m
       have hL : L < (Nat.sqrt L + 1) * (Nat.sqrt L + 1) := Nat.lt_succ_sqrt L
-      have hm : m < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self one_lt_two m
       have hsq : L + 3 ≤ n * n := by
         have hstep : (Nat.sqrt L + 1) * (Nat.sqrt L + 1) + 3 ≤ n * n := by
           dsimp [n]
@@ -329,10 +323,7 @@ theorem exists_behrend_cornerFree_coloring (m : ℕ) :
             _ = (Nat.sqrt L + 2) * (Nat.sqrt L + 2) := by
                 simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]; omega
         omega
-      calc 3 * m ≤ 2 ^ (L + 3) := by rw [pow_add]; omega
-        _ ≤ 2 ^ (n * n) := Nat.pow_le_pow_right (by decide) hsq
-        _ = d ^ n := by rw [← pow_mul]
-        _ ≤ (2 * d - 1) ^ n := Nat.pow_le_pow_left (by omega) n
+      exact (by nat_log : 3 * m ≤ d ^ n).trans (Nat.pow_le_pow_left (by omega) n)
     intro k x₁ y₁ x₂ y₂ ⟨⟨h1x, h1y, e1⟩, ⟨h2x, h2y, e2⟩, ⟨h3x, h3y, e3⟩, hs⟩
     have key := behrendColor_threeAPFree (n := n) (d := d) hd
       (a := x₁ + 2 * y₁) (b := x₂ + 2 * y₁) (c := x₁ + 2 * y₂)

@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.Exponential
@@ -479,10 +480,7 @@ private theorem negligible_missProb
   have hq : 2 * k * Nat.log 2 n ≤ 2 ^ ballBits n / 2 ^ binBits n := by
     rw [Nat.le_div_iff_mul_le hN, mul_right_comm]
     exact hn
-  have hn' : n ≤ 2 ^ (2 * Nat.log 2 n) := by
-    have hlog : 1 ≤ Nat.log 2 n := Nat.log_pos one_lt_two hn2
-    calc n ≤ 2 ^ (Nat.log 2 n + 1) := (Nat.lt_pow_succ_log_self one_lt_two n).le
-      _ ≤ 2 ^ (2 * Nat.log 2 n) := Nat.pow_le_pow_right two_pos (by omega)
+  have hn' : n ≤ 2 ^ (2 * Nat.log 2 n) := by nat_log
   have hn0 : (0 : ℝ≥0) < n := by exact_mod_cast (by omega : 0 < n)
   calc missProb binBits ballBits n ≤ (1 / 2) ^ (2 ^ ballBits n / 2 ^ binBits n) :=
         cast_sub_one_pow_div_le hN

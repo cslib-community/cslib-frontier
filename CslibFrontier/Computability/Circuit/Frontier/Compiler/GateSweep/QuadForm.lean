@@ -17,9 +17,9 @@ import CslibFrontier.Computability.Circuit.Frontier.Correlation.Asymptotics
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
@@ -632,33 +632,25 @@ theorem exists_mul_two_pow_le_and_logb_sub_logb_le {r : ℕ} (hr : 4 ≤ r) :
     ∃ k₀ : ℕ, 1 ≤ k₀ ∧ k₀ * 2 ^ k₀ ≤ r ∧
       Real.logb 2 r - Real.logb 2 (Real.logb 2 r) ≤ k₀ + 1 := by
   set ℓ := Nat.log 2 r
-  have hℓ2 : 2 ≤ ℓ := Nat.le_log_of_pow_le one_lt_two hr
-  have hpow_ℓ : 2 ^ ℓ ≤ r := Nat.pow_log_le_self 2 (by omega)
+  have hℓ2 : 2 ≤ ℓ := by nat_log
+  have hpow_ℓ : 2 ^ ℓ ≤ r := by nat_log
   have hdiv_ge2 : 2 ≤ r / ℓ := by
     rw [Nat.le_div_iff_mul_le (by omega)]
     have h := Nat.lt_two_pow_self (n := ℓ - 1)
     have h2 : 2 ^ ℓ = 2 * 2 ^ (ℓ - 1) := by rw [← pow_succ', Nat.sub_add_cancel (by omega)]
     omega
   set k₀ := Nat.log 2 (r / ℓ)
-  have hk₀1 : 1 ≤ k₀ := Nat.le_log_of_pow_le one_lt_two hdiv_ge2
-  have hk₀_le_r : 2 ^ k₀ * ℓ ≤ r := by
-    have h := Nat.pow_log_le_self 2 (show r / ℓ ≠ 0 by omega)
-    exact (Nat.mul_le_mul_right ℓ h).trans (Nat.div_mul_le_self r ℓ)
+  have hk₀1 : 1 ≤ k₀ := by nat_log
+  have hk₀_le_r : 2 ^ k₀ * ℓ ≤ r :=
+    (Nat.mul_le_mul_right ℓ (by nat_log : 2 ^ k₀ ≤ r / ℓ)).trans (Nat.div_mul_le_self r ℓ)
   have hr_lt_succ : r < 2 ^ (k₀ + 1) * ℓ := by
-    have h : r / ℓ < 2 ^ (k₀ + 1) := by
-      simpa [k₀, Nat.succ_eq_add_one] using Nat.lt_pow_succ_log_self (b := 2) (by decide) (r / ℓ)
+    have h : r / ℓ < 2 ^ (k₀ + 1) := by nat_log
     have hdiv := Nat.div_add_mod r ℓ
     have hmod : r % ℓ < ℓ := Nat.mod_lt r (by omega)
     nlinarith
   have hk₀_le_ℓ : k₀ ≤ ℓ := by
-    by_contra hgt
-    push Not at hgt
-    have : r < 2 ^ k₀ * ℓ := by
-      have h : r < 2 ^ (ℓ + 1) := by
-        simpa [ℓ, Nat.succ_eq_add_one] using Nat.lt_pow_succ_log_self (b := 2) (by decide) r
-      have h2 : 2 ^ (ℓ + 1) ≤ 2 ^ k₀ := Nat.pow_le_pow_right (by decide) hgt
-      nlinarith
-    omega
+    have := Nat.div_le_self r ℓ
+    nat_log
   have hk₀_pow : k₀ * 2 ^ k₀ ≤ r :=
     (Nat.mul_le_mul_right _ hk₀_le_ℓ).trans ((mul_comm _ _).trans_le hk₀_le_r)
   have hℓ_le_log : (ℓ : ℝ) ≤ Real.logb 2 r := by

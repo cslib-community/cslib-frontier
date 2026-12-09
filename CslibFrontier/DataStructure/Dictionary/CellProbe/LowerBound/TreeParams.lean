@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Multi-Level Tree Parameter Helpers and Yao Wrappers
@@ -101,8 +102,7 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
   clear hM_def
   have hn1 : 1 ≤ n := (Nat.one_le_pow _ _ Nat.two_pos).trans hn_big
   set L := Nat.log 2 n
-  have hL_ge : 2 * M * (2 * M + 2) ≤ L :=
-    (Nat.log_pow Nat.one_lt_two _).symm.trans_le (Nat.log_mono_right hn_big)
+  have hL_ge : 2 * M * (2 * M + 2) ≤ L := by nat_log
   set q := L / (2 * M)
   have hq_ge : 2 * M + 2 ≤ q := (Nat.le_div_iff_mul_le (by positivity)).mpr
     (by rw [mul_comm]; exact hL_ge)
@@ -112,17 +112,15 @@ theorem logb_le_rpow_of_ge_pow {γ : ℝ} (hγ : 0 < γ) {n : ℕ}
       _ ≤ 2 * M * (q + 1) := by rw [Nat.mul_add, Nat.mul_one]; omega
       _ ≤ (2 * M + 1) * (q + 1) := Nat.mul_le_mul_right _ (Nat.le_succ _)
   have hL1_pow : L + 1 ≤ 2 ^ (2 * q) := by
-    have h2M_pow : 2 * M + 1 ≤ 2 ^ q :=
-      (Nat.lt_two_pow_self (n := 2 * M)).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
-    calc L + 1 ≤ (2 * M + 1) * (q + 1) := hL1_le
-      _ ≤ 2 ^ q * 2 ^ q := Nat.mul_le_mul h2M_pow Nat.lt_two_pow_self
-      _ = 2 ^ (2 * q) := by rw [← Nat.pow_add, two_mul]
+    have : 2 * M + 1 ≤ 2 ^ (2 * M) := Nat.lt_two_pow_self
+    have : q + 1 ≤ 2 ^ q := Nat.lt_two_pow_self
+    nat_log
   have hlog_lt : Real.logb 2 n ≤ ((L + 1 : ℕ) : ℝ) :=
     logb_le_real_of_le_two_pow (by exact_mod_cast hn1)
       (by exact_mod_cast (Nat.lt_pow_succ_log_self Nat.one_lt_two n).le)
   have hpow_le_n : ((2 : ℝ) ^ (2 * M * q : ℕ)) ≤ (n : ℝ) := by
-    exact_mod_cast ((Nat.pow_le_pow_right Nat.two_pos (Nat.mul_div_le L (2 * M))).trans
-      (Nat.pow_log_le_self 2 (by omega)))
+    have : 2 * M * q ≤ L := Nat.mul_div_le L (2 * M)
+    exact_mod_cast (by nat_log : 2 ^ (2 * M * q) ≤ n)
   have hM_pos' : (0 : ℝ) < M := by exact_mod_cast hM_pos
   have hrpow1 : (2 : ℝ) ^ (2 * q : ℕ) ≤ (n : ℝ) ^ (1 / (M : ℝ)) := by
     have h := Real.rpow_le_rpow (by positivity) hpow_le_n (one_div_nonneg.mpr hM_pos'.le)
@@ -146,17 +144,12 @@ private theorem quarter_iterLog_le_logb_fanout_iterLogMetaTree {n k' c_tree ℓ 
   set q := x / 3
   have hy71 : 71 ≤ Nat.iterLog ℓ n := hx71.trans (Nat.iterLog_anti_left n (Nat.le_succ ℓ))
   have h8q : 8 * q ≤ 2 ^ q := eight_mul_le_two_pow (by dsimp [q]; omega)
-  have hpow_y : 2 ^ x ≤ Nat.iterLog ℓ n :=
-    Nat.pow_log_le_self 2 (Nat.ne_of_gt (lt_of_lt_of_le (by decide) hy71))
-  have hmul_pow : 2 * x * 2 ^ q ≤ Nat.iterLog ℓ n :=
-    calc 2 * x * 2 ^ q ≤ (8 * q) * 2 ^ q := Nat.mul_le_mul_right _ (by dsimp [q]; omega)
-      _ ≤ 2 ^ q * 2 ^ q := Nat.mul_le_mul_right _ h8q
-      _ = 2 ^ (2 * q) := by rw [← Nat.pow_add, two_mul]
-      _ ≤ 2 ^ x := Nat.pow_le_pow_right Nat.two_pos (by dsimp [q]; omega)
-      _ ≤ Nat.iterLog ℓ n := hpow_y
+  have hpow_y : 2 ^ x ≤ Nat.iterLog ℓ n := Nat.pow_log_le_self 2 (by omega)
+  have hdiv_ge : 2 ^ q ≤ Nat.iterLog ℓ n / (2 * x) := by
+    have : 2 * x ≤ 8 * q := by dsimp [q]; omega
+    have : 2 * q ≤ x := by dsimp [q]; omega
+    nat_log
   have hpow_le_F : 2 ^ q ≤ (iterLogMetaTree n k' c_tree).fanout (ℓ + 1) := by
-    have hdiv_ge : 2 ^ q ≤ Nat.iterLog ℓ n / (2 * x) :=
-      (Nat.le_div_iff_mul_le (by omega)).mpr (by rw [mul_comm]; exact hmul_pow)
     have hd1 : (ℓ - 1) + 1 = ℓ := Nat.sub_add_cancel hℓ
     have hidx : ℓ + 1 = (ℓ - 1) + 2 := (congrArg (· + 1) hd1).symm
     rw [iterLogMetaTree_fanout, hidx]

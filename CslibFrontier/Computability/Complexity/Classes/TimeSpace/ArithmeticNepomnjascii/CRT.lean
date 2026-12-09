@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Prime.Defs
@@ -626,15 +627,12 @@ private theorem eight_mul_factor_lt_two_pow {m : ℕ} (hm : 4096 ≤ m) :
     omega
   have hsqrt : Nat.sqrt (2 * m) < 2 ^ (k / 2 + 1) := by
     refine Nat.sqrt_lt'.mpr ?_
-    calc 2 * m < 2 ^ k := Nat.lt_size_self (2 * m)
-      _ ≤ 2 ^ ((k / 2 + 1) * 2) := Nat.pow_le_pow_right (by decide) (by omega)
-      _ = (2 ^ (k / 2 + 1)) ^ 2 := pow_mul 2 (k / 2 + 1) 2
+    have : 2 * m < 2 ^ k := Nat.lt_size_self (2 * m)
+    nat_log
   have h1 : (2 * m) ^ Nat.sqrt (2 * m) ≤ 2 ^ (k * 2 ^ (k / 2 + 1)) := by
-    calc (2 * m) ^ Nat.sqrt (2 * m)
-        ≤ (2 ^ k) ^ Nat.sqrt (2 * m) := Nat.pow_le_pow_left (Nat.lt_size_self (2 * m)).le _
-      _ = 2 ^ (k * Nat.sqrt (2 * m)) := (pow_mul 2 k _).symm
-      _ ≤ 2 ^ (k * 2 ^ (k / 2 + 1)) :=
-          Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left k hsqrt.le)
+    have : 2 * m < 2 ^ k := Nat.lt_size_self (2 * m)
+    have : k * Nat.sqrt (2 * m) ≤ k * 2 ^ (k / 2 + 1) := Nat.mul_le_mul_left k hsqrt.le
+    nat_log
   have h2 : 8 * m < 2 ^ (k + 3) := by
     have hlt : 2 * m < 2 ^ k := Nat.lt_size_self (2 * m)
     have hpow : 2 ^ (k + 3) = 4 * 2 * 2 ^ k := by rw [pow_add]; ring
@@ -642,11 +640,7 @@ private theorem eight_mul_factor_lt_two_pow {m : ℕ} (hm : 4096 ≤ m) :
   have h3 : k * 2 ^ (k / 2 + 1) + (k + 3) ≤ m := by
     have := size_sqrt_bound_step k hk_ge
     omega
-  calc 8 * m * (2 * m) ^ Nat.sqrt (2 * m)
-      < 2 ^ (k + 3) * 2 ^ (k * 2 ^ (k / 2 + 1)) :=
-        Nat.mul_lt_mul_of_lt_of_le' h2 h1 (by positivity)
-    _ = 2 ^ (k * 2 ^ (k / 2 + 1) + (k + 3)) := by rw [← pow_add, Nat.add_comm]
-    _ ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) h3
+  nat_log
 
 /-- **Elementary Chebyshev prime-product lower bound:**
 `4 * 2 ^ T < oddPrimorial (2 * T + 8192)` for every `T : ℕ`. -/

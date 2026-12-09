@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Defs
 public import CslibFrontier.Foundations.Data.Nat.IterLog
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Tactic.Zify
 
@@ -511,10 +512,7 @@ theorem fanout_mul_iterLog_le_iterLogMetaTree (n k c : ℕ) {ℓ : ℕ}
       simpa only [Nat.add_assoc] using (show 1 ≤ Nat.iterLog (d + 2) n by omega)
     have hpow : 2 ^ 64 * Nat.iterLog (d + 2) n ≤ Nat.iterLog (d + 1) n :=
       (two_pow_sixty_four_mul_le_two_pow hx).trans (two_pow_le_prev_iterLog hx1)
-    have hdiv : 2 ^ 63 ≤ Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n) :=
-      (Nat.le_div_iff_mul_le (by omega)).mpr (by
-        rw [show 2 ^ 63 * (2 * Nat.iterLog (d + 2) n) = 2 ^ 64 * Nat.iterLog (d + 2) n by ring]
-        exact hpow)
+    have hdiv : 2 ^ 63 ≤ Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n) := by nat_log
     change 2 * max (2 ^ 63) (Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n)) *
         Nat.iterLog (d + 2) n ≤ Nat.iterLog (d + 1) n
     rw [max_eq_right hdiv, mul_assoc, mul_left_comm 2]
@@ -578,10 +576,9 @@ private theorem pow_pred_mul_blockSize_one_le (n k c : ℕ) {ℓ : ℕ}
       set P := 2 ^ (x / 2); set Q := 2 ^ (y / 2); set F := T.fanout (d + 2)
       have hpow_xy : 4 * x * P ≤ y := (four_mul_mul_two_pow_div_two_le_two_pow hx).trans
         (two_pow_le_prev_iterLog (by simpa only [Nat.add_assoc] using (show 1 ≤ x by omega)))
-      have hP_ge : 2 ≤ P := show 2 ^ 1 ≤ P from Nat.pow_le_pow_right Nat.two_pos (by omega)
+      have hP_ge : 2 ≤ P := by nat_log
       have h8x_le_y : 8 * x ≤ y := by have := Nat.mul_le_mul_left (4 * x) hP_ge; omega
-      have h2P_le_Q : 2 * P ≤ Q := by
-        rw [← Nat.pow_succ']; exact Nat.pow_le_pow_right Nat.two_pos (by omega)
+      have h2P_le_Q : 2 * P ≤ Q := by nat_log
       have hy_le_Fx : y ≤ F * x + 2 * x := by
         have hmul : 2 * (y / (2 * x)) * x ≤ F * x :=
           Nat.mul_le_mul_right x (Nat.mul_le_mul_left 2 (_root_.le_max_right (2 ^ 63) _))

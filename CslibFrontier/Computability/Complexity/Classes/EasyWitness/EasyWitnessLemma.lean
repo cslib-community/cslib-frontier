@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -117,19 +118,12 @@ private theorem exists_time_le_of_polyTime {ℓ : List Bool → ℕ} {B : ℕ}
   have hX : (encProd encBits encBits (w, y)).length + 1 ≤ 2 ^ ((B + 3) * (w.length + 1)) := by
     rw [length_encProd]
     simp only [encBits_apply]
-    have h1 : w.length + 1 ≤ 2 ^ w.length := Nat.lt_two_pow_self
-    have h2 : 2 ^ w.length ≤ 2 ^ (B * (w.length + 1) + w.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h3 : 2 ^ (B * (w.length + 1)) ≤ 2 ^ (B * (w.length + 1) + w.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by omega)
-    have h4 : 2 ^ (B * (w.length + 1) + w.length + 2) ≤ 2 ^ ((B + 3) * (w.length + 1)) :=
-      Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have h5 : 2 ^ (B * (w.length + 1) + w.length + 2) =
-        4 * 2 ^ (B * (w.length + 1) + w.length) := by
-      rw [pow_add]
-      ring
     have := hℓ w
-    omega
+    have h1 : w.length + 1 ≤ 2 ^ (B * (w.length + 1) + w.length) := by nat_log
+    have h2 : 2 ^ (B * (w.length + 1)) ≤ 2 ^ (B * (w.length + 1) + w.length) := by nat_log
+    have h3 : 2 * w.length + 1 + y.length + 1 ≤ 4 * 2 ^ (B * (w.length + 1) + w.length) := by omega
+    have : B * (w.length + 1) + w.length + 2 ≤ (B + 3) * (w.length + 1) := by nlinarith
+    nat_log
   calc T (w, y) ≤ C * (2 ^ ((B + 3) * (w.length + 1))) ^ d :=
         (hT _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hX d))
     _ = C * 2 ^ (d * (B + 3)) * 2 ^ (d * (B + 3) * w.length) := by
@@ -292,12 +286,9 @@ theorem succinctWitness_of_NEXP_subset_PPoly
     have hb : R.tableBits (undelimit w) ≤ (6 + R.slack) * (w.length + 1) :=
       (R.tableBits_le_mul _).trans
         (Nat.mul_le_mul_left _ (Nat.add_le_add_right (length_undelimit_le w) 1))
-    have h1 := Nat.pow_le_pow_right (show 0 < 2 by norm_num) hb
-    have h2 : 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) := Nat.one_le_two_pow
+    have : (6 + R.slack) * (w.length + 1) + 1 ≤ (7 + R.slack) * (w.length + 1) := by nlinarith
     simp only [CookLevin.Quasilinear.PolySuccinctReduction.tableLen, ↓reduceIte]
-    calc 2 ^ R.tableBits (undelimit w) + 1 ≤ 2 ^ ((6 + R.slack) * (w.length + 1)) * 2 := by omega
-      _ = 2 ^ ((6 + R.slack) * (w.length + 1) + 1) := (pow_succ _ _).symm
-      _ ≤ 2 ^ ((7 + R.slack) * (w.length + 1)) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    nat_log
   obtain ⟨T, S, hTp, -, hO⟩ := (R.computableInPolyTime_tableVerifier hok).exists_computableInO
   obtain ⟨CT, dT, hTle⟩ := hTp.exists_le
   obtain ⟨c, hc⟩ := easyWitness_NEVerifier hN

@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Data.Nat.Sqrt
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -677,8 +678,7 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
     have hsqrt_le : √(n : ℝ) ≤ √(L : ℝ) := Real.sqrt_le_sqrt (by exact_mod_cast hnL.le)
     have hsq : √(n : ℝ) * √(n : ℝ) = (n : ℝ) := Real.mul_self_sqrt hn_pos.le
     have hL_le : L ≤ 4 * n := by
-      have hclog : Nat.clog 2 (2 * n) ≤ 2 * n :=
-        (Nat.clog_le_iff_le_pow one_lt_two).2 (Nat.lt_two_pow_self (n := 2 * n)).le
+      have hclog : Nat.clog 2 (2 * n) ≤ 2 * n := by nat_log
       omega
     have hn_le_prod : (n : ℝ) ≤ √(n : ℝ) * √(L : ℝ) := by nlinarith [Real.sqrt_nonneg (n : ℝ)]
     have hL_le_prod : (L : ℝ) ≤ 4 * (√(n : ℝ) * √(L : ℝ)) := by cast_linarith [hL_le, hn_le_prod]
@@ -840,11 +840,8 @@ private lemma countQueries_apspViaMinPlus_minMatQ_le
     rw [show k = Nat.clog 2 n by simp [k, max_eq_left hn]]
     rcases eq_or_lt_of_le hn with rfl | hgt
     · norm_num
-    · have hpos : 1 ≤ Nat.clog 2 n := Nat.clog_pos one_lt_two hgt
-      have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
-      calc 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-            rw [← pow_succ', Nat.sub_add_cancel hpos]
-        _ ≤ 2 * n := Nat.mul_le_mul_left 2 hlt.le
+    · have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 hgt
+      nat_log
   have hτ_le : τ (2 ^ k) ≤ τ (2 * n) := hmono hk_le
   have h2k_real : ((2 ^ k : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by exact_mod_cast hk_le
   have hσ_le : σ (2 ^ k) ≤ 4 * (n : ℝ) ^ 2 := by

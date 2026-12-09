@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.UnaryDivision
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -486,14 +487,12 @@ public theorem computableInO_universal_nlogn :
       calc (t + 1) * ((encNat t).length + 1) ≤ (t + 1) * (2 * (Nat.log 2 (t + 1) + 1)) :=
             Nat.mul_le_mul_left _ (by omega)
         _ = _ := by ring
-    have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := Nat.log_mono_right (by omega)
+    have hlog : Nat.log 2 t ≤ Nat.log 2 (t + 1) := by nat_log
     have hC1 : 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1) ≤
         8 * ((t + 1) * (Nat.log 2 (t + 1) + 1)) :=
       calc 2 ^ (Nat.log 2 t + 1 + 1) * (Nat.log 2 t + 1 + 1)
-          ≤ (4 * (t + 1)) * (2 * (Nat.log 2 (t + 1) + 1)) := by
-            refine Nat.mul_le_mul ?_ (by omega)
-            have := Nat.pow_log_le_add_one 2 t
-            rw [pow_succ, pow_succ]; omega
+          ≤ (4 * (t + 1)) * (2 * (Nat.log 2 (t + 1) + 1)) :=
+            Nat.mul_le_mul (by nat_log) (by omega)
         _ = _ := by ring
     have hC2 : costA (descLen d) (descLen d + listMax id x + 1) ≤
         640000000 * (descLen d + listMax id x + 2) ^ 6 :=

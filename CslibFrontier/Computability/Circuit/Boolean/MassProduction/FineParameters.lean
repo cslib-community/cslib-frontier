@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -246,24 +247,16 @@ theorem eventually_mul_two_pow_dimension_le (hnd : num ≤ den) (X' : ℕ) :
     have hF : fieldWidth num den X n ≤ n :=
       (Nat.le_mul_of_pos_left _ (by omega : 0 < dimension num den X)).trans
         ((Nat.le_add_right _ _).trans (h.trans (prefixWidth_le hnd n)))
-    have hlog : n + 2 < 2 * 2 ^ Nat.log 2 (n + 2) := by
-      simpa only [pow_succ'] using Nat.lt_pow_succ_log_self one_lt_two (n + 2)
     have h8 : X' * fieldWidth num den X n ≤ 2 ^ (3 * Nat.log 2 (n + 2)) := by
-      have hcube : (n + 2) ^ 3 ≤ 8 * 2 ^ (3 * Nat.log 2 (n + 2)) := by
-        calc (n + 2) ^ 3 ≤ (2 * 2 ^ Nat.log 2 (n + 2)) ^ 3 := by gcongr
-          _ = 8 * 2 ^ (3 * Nat.log 2 (n + 2)) := by rw [mul_pow, ← pow_mul]; ring_nf
+      have hlog : n + 2 ≤ 2 ^ (Nat.log 2 (n + 2) + 1) := by nat_log
+      have hcube : (n + 2) ^ 3 ≤ 8 * 2 ^ (3 * Nat.log 2 (n + 2)) := by nat_log
       have : 8 * (X' * fieldWidth num den X n) ≤ (n + 2) ^ 3 := by
         calc 8 * (X' * fieldWidth num den X n) ≤ 8 * X' * n := by
               rw [← mul_assoc]; exact Nat.mul_le_mul_left _ hF
           _ ≤ n * n := Nat.mul_le_mul_right _ hn
           _ ≤ (n + 2) ^ 3 := by nlinarith
       omega
-    calc X' * fieldWidth num den X n * 2 ^ (dimension num den X * fieldWidth num den X n)
-        ≤ 2 ^ (3 * Nat.log 2 (n + 2)) * 2 ^ (dimension num den X * fieldWidth num den X n) :=
-          Nat.mul_le_mul_right _ h8
-      _ = 2 ^ (dimension num den X * fieldWidth num den X n + 3 * Nat.log 2 (n + 2)) := by
-          rw [← pow_add, add_comm]
-      _ ≤ 2 ^ prefixWidth num den X n := Nat.pow_le_pow_right (by norm_num) h
+    nat_log
   · simp [h]
 
 /-- The prefix leaves a linear number of suffix bits: `n / ((X + 1) den) ≤ suffixWidth n`. -/
@@ -322,12 +315,7 @@ theorem eventually_overhead_le (hnd : num < den) (hX : 0 < X) (P A E : ℕ) :
     have : n / c ≤ n / dimension num den X := Nat.div_le_div_left
       (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) (by omega))) (by omega)
     omega
-  have hpow : 2 ^ p + 2 ^ q ≤ 4 * 2 ^ (n - n / c) := by
-    have h1 : 2 ^ p ≤ 2 ^ (n - n / c) := Nat.pow_le_pow_right two_pos (by omega)
-    have h2 : 2 ^ q ≤ 2 * 2 ^ (n - n / c) := by
-      calc 2 ^ q ≤ 2 ^ (n - n / c + 1) := Nat.pow_le_pow_right two_pos (by omega)
-        _ = 2 * 2 ^ (n - n / c) := by rw [pow_succ]; ring
-    omega
+  have hpow : 2 ^ p + 2 ^ q ≤ 4 * 2 ^ (n - n / c) := by nat_log
   calc 2 * P * (den - num) * n * (A * (2 ^ p + 2 ^ q) * (n + 1) ^ E)
       ≤ 2 * P * den * (n + 1) * (A * (4 * 2 ^ (n - n / c)) * (n + 1) ^ E) := by gcongr <;> omega
     _ = 8 * P * den * A * (n + 1) ^ (E + 1) * 2 ^ (n - n / c) := by ring

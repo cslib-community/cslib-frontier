@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Integer-block parameters for the native box endpoint
@@ -127,25 +126,22 @@ theorem blocks_pos_iff (n : ℕ) : 0 < blocks n ↔ 2 ^ 2394 ≤ n := by
 
 /-- A positive block count supplies the solver's nontrivial window hypothesis. -/
 theorem window_ge_sixteen {n : ℕ} (hn : 0 < blocks n) : 16 ≤ window n := by
-  change 4 ^ 2 ≤ 4 ^ level n
-  apply Nat.pow_le_pow_right (by decide)
-  unfold level
-  omega
+  unfold window level
+  nat_log
 
 -- Allow only the fixed dyadic reservation exponent in numeral coercions.
 set_option exponentiation.threshold 2394 in
 /-- Squaring permits an exact integer exponent for the rounded group count. -/
 theorem size_sq_lt_groups_pow (n : ℕ) : n ^ 2 < (16 * groups n) ^ 1197 := by
   have hl : Nat.log 2 n + 1 ≤ 2394 * (blocks n + 1) := by dsimp only [blocks]; omega
-  have hp := (Nat.lt_pow_succ_log_self (by decide : 1 < (2 : ℕ)) n).trans_le
-    (Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ)) hl)
+  have hp : n < 2 ^ (2394 * (blocks n + 1)) := by nat_log
   have he : (16 * groups n) ^ 1197 = (2 ^ (2394 * (blocks n + 1))) ^ 2 := by
-    simp only [groups, show (16 : ℕ) = 2 ^ 4 from rfl, show (4 : ℕ) = 2 ^ 2 from rfl,
-      ← pow_mul, ← pow_add]
+    rw [groups, show (16 : ℕ) = 2 ^ 4 from rfl, show (4 : ℕ) = 2 ^ 2 from rfl,
+      ← Nat.pow_mul, ← Nat.pow_add, ← Nat.pow_mul, ← Nat.pow_mul]
     congr 1
     omega
   rw [he]
-  nlinarith only [hp]
+  exact Nat.pow_lt_pow_left hp two_ne_zero
 
 -- Allow only the fixed dyadic reservation exponent in numeral coercions.
 set_option exponentiation.threshold 2394 in

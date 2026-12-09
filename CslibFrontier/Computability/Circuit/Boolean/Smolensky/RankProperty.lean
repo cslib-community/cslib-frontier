@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Approximation
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Sqrt
 
@@ -488,20 +489,16 @@ private theorem rankLengthMod_beats_size {p : ℕ} [Fact p.Prime] (d x : ℕ) :
   set e := rankExponentMod p d x
   have hp_pow : p - 1 ≤ 2 ^ (Nat.log 2 p + 1) := by
     have := Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) p; omega
-  have hw_le : ((p - 1) * 2 ^ e) ^ d ≤ 2 ^ (d * (Nat.log 2 p + 1 + e)) := by
-    calc ((p - 1) * 2 ^ e) ^ d
-        ≤ (2 ^ (Nat.log 2 p + 1) * 2 ^ e) ^ d := by gcongr
-      _ = (2 ^ (Nat.log 2 p + 1 + e)) ^ d := by rw [← pow_add]
-      _ = 2 ^ (d * (Nat.log 2 p + 1 + e)) := by rw [← pow_mul, mul_comm]
+  have hw_le : ((p - 1) * 2 ^ e) ^ d ≤ 2 ^ (d * (Nat.log 2 p + 1 + e)) := by nat_log
   have h100 : 100 * (((p - 1) * 2 ^ e) ^ d + 1) ^ 2 + 1 ≤
       401 * 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by
     set w := ((p - 1) * 2 ^ e) ^ d
     have hw1 : 1 ≤ w := Nat.one_le_pow _ _ (Nat.mul_pos (by omega) (Nat.two_pow_pos e))
     have h1 : 100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) := by nlinarith
     have h2 : w * w ≤ 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by
-      calc w * w ≤ 2 ^ (d * (Nat.log 2 p + 1 + e)) * 2 ^ (d * (Nat.log 2 p + 1 + e)) :=
-            Nat.mul_le_mul hw_le hw_le
-        _ = 2 ^ (2 * d * (Nat.log 2 p + 1 + e)) := by rw [← pow_add]; congr 1; ring
+      have : d * (Nat.log 2 p + 1 + e) + d * (Nat.log 2 p + 1 + e) =
+          2 * d * (Nat.log 2 p + 1 + e) := by ring
+      nat_log
     exact h1.trans (Nat.mul_le_mul_left 401 h2)
   have hexp : 10 + 2 * d * (Nat.log 2 p + 1 + e) + x ≤ 2 ^ e := by
     set g := Nat.log 2 x
@@ -567,13 +564,10 @@ theorem rankLengthMod_add_one_le {p : ℕ} [Fact p.Prime] {d x : ℕ} (hx : 1 �
       401 * ((p - 1) * 2 ^ (4 * d * (Nat.log 2 p + 2) + 8)) ^ (2 * d) * x ^ (2 * d) := by
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   unfold rankLengthMod rankExponentMod
-  have hlog : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 (by omega)
   set c := 4 * d * (Nat.log 2 p + 2) + 8
-  have hℓ : (p - 1) * 2 ^ (Nat.log 2 x + c) ≤ ((p - 1) * 2 ^ c) * x := by
-    rw [pow_add]
-    calc (p - 1) * (2 ^ Nat.log 2 x * 2 ^ c)
-        = ((p - 1) * 2 ^ c) * 2 ^ Nat.log 2 x := by ring
-      _ ≤ ((p - 1) * 2 ^ c) * x := Nat.mul_le_mul_left _ hlog
+  have hℓ : (p - 1) * 2 ^ (Nat.log 2 x + c) ≤ ((p - 1) * 2 ^ c) * x :=
+    (Nat.mul_le_mul_left (p - 1) (by nat_log : 2 ^ (Nat.log 2 x + c) ≤ 2 ^ c * x)).trans_eq
+      (by ring)
   set w := ((p - 1) * 2 ^ (Nat.log 2 x + c)) ^ d
   have hw : 1 ≤ w := Nat.one_le_pow _ _ (Nat.mul_pos (by omega) (Nat.two_pow_pos _))
   have hww : w * w ≤ (((p - 1) * 2 ^ c) * x) ^ (2 * d) := by

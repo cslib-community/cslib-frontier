@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDept
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The rank property is useful against AC⁰[2]
@@ -116,9 +117,7 @@ def rankLength (d x : ℕ) : ℕ := 100 * ((2 ^ rankExponent d x) ^ d + 1) ^ 2
 
 /-- `(d + 1)² ≤ 4 ^ d`. -/
 private theorem add_one_sq_le_two_pow_mul_two_pow (d : ℕ) : (d + 1) ^ 2 ≤ 2 ^ d * 2 ^ d := by
-  have h : d + 1 ≤ 2 ^ d := Nat.lt_two_pow_self
-  rw [sq]
-  exact Nat.mul_le_mul h h
+  nat_log
 
 private theorem hundred_mul_add_one_sq_le {w : ℕ} (hw : 1 ≤ w) :
     100 * (w + 1) ^ 2 + 1 ≤ 401 * (w * w) := by
@@ -152,15 +151,13 @@ private theorem five_mul_rankLength_lt (d x : ℕ) :
   rw [hT]
   have hw2 : w * w = 2 ^ (2 * d * (g + 2 * d + 7)) := by
     simp only [w, ← pow_mul, ← pow_add]; ring_nf
-  calc 5 * (100 * (w + 1) ^ 2 + 1) * 2 ^ x
-      ≤ 5 * (401 * (w * w)) * 2 ^ x := by
-        gcongr; exact hundred_mul_add_one_sq_le (Nat.one_le_pow _ _ (by positivity))
-    _ < 2 ^ 11 * 2 ^ (2 * d * (g + 2 * d + 7)) * 2 ^ x := by
-        rw [hw2, ← mul_assoc, mul_assoc (5 * 401), mul_assoc (2 ^ 11)]
-        exact Nat.mul_lt_mul_of_pos_right (by norm_num) (by positivity)
-    _ = 2 ^ (11 + 2 * d * (g + 2 * d + 7) + x) := by rw [pow_add, pow_add]
-    _ ≤ 2 ^ (1 + P * 64 * U) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    _ = 2 * 2 ^ (P * 64 * U) := by rw [pow_add, pow_one]
+  have h100 : 5 * (100 * (w + 1) ^ 2 + 1) < 2 ^ 11 * 2 ^ (2 * d * (g + 2 * d + 7)) := by
+    have h := hundred_mul_add_one_sq_le (Nat.one_le_pow _ _ (by positivity) : 1 ≤ w)
+    rw [hw2] at h
+    exact (Nat.mul_le_mul_left 5 h).trans_lt <| by
+      rw [← Nat.mul_assoc]
+      exact Nat.mul_lt_mul_of_pos_right (by decide) (by positivity)
+  nat_log
 
 /-- **Explicit usefulness against AC⁰[2]**: at the input length `rankLength d x`, no circuit with
 `MOD_2` gates of depth at most `d` and at most `2 ^ x` gates computes a function of the rank
@@ -187,10 +184,7 @@ theorem notMem_rankProperty_rankLength_of_computes {d x : ℕ}
 theorem rankLength_add_one_le {d x : ℕ} (hx : 1 ≤ x) :
     rankLength d x + 1 ≤ 401 * 2 ^ (2 * d * (2 * d + 7)) * x ^ (2 * d) := by
   unfold rankLength rankExponent
-  have hlog : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 (by omega)
-  have hℓ : 2 ^ (Nat.log 2 x + 2 * d + 7) ≤ x * 2 ^ (2 * d + 7) := by
-    rw [show Nat.log 2 x + 2 * d + 7 = Nat.log 2 x + (2 * d + 7) by ring, pow_add]
-    exact Nat.mul_le_mul_right _ hlog
+  have hℓ : 2 ^ (Nat.log 2 x + 2 * d + 7) ≤ x * 2 ^ (2 * d + 7) := by nat_log
   set w := (2 ^ (Nat.log 2 x + 2 * d + 7)) ^ d
   have hw : 1 ≤ w := Nat.one_le_pow _ _ (by positivity)
   have hww : w * w ≤ (x * 2 ^ (2 * d + 7)) ^ (2 * d) := by

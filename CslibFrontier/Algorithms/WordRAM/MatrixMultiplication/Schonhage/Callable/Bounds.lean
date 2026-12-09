@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Flat
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Original-parameter width, space and charge for callable products
@@ -55,21 +56,11 @@ theorem physical_fits {W b N Q : ℕ}
     Fits W (b + 4 * windowSize N Q + 1024) := by
   let c := Nat.clog 2 (b + N + Q + 5)
   have hc : 0 < c := Nat.clog_pos (by decide) (by omega)
-  have hceil := Nat.le_pow_clog (by decide : 1 < (2 : ℕ)) (b + N + Q + 5)
-  change b + N + Q + 5 ≤ 2 ^ c at hceil
-  have hm : windowSize N Q ≤ 2 ^ (128 * c) := by
-    apply Nat.pow_le_pow_right (by decide)
-    apply Nat.mul_le_mul_left 128
-    exact Nat.clog_mono_right 2 (by omega)
-  have hb : b ≤ 2 ^ (128 * c) := by
-    have he : c ≤ 128 * c := by omega
-    exact (show b ≤ 2 ^ c by omega).trans (Nat.pow_le_pow_right (by decide) he)
-  have hpos : 1 ≤ 2 ^ (128 * c) := Nat.one_le_pow _ _ (by decide)
-  have hsum : b + 4 * windowSize N Q + 1024 < 2 ^ (128 * c + 11) := by
-    rw [pow_add]
-    norm_num only [Nat.reducePow]
-    omega
-  exact hsum.trans_le (Nat.pow_le_pow_right (by decide) (by change 256 * c ≤ W at hW; omega))
+  have hb : b ≤ 2 ^ c := (by omega : b ≤ b + N + Q + 5).trans (Nat.le_pow_clog (by decide) _)
+  have hcl : Nat.clog 2 (N + Q + 3) ≤ c := Nat.clog_mono_right 2 (by omega)
+  have hW' : 256 * c ≤ W := hW
+  unfold Fits windowSize sourceWidth
+  nat_log
 
 /-- Full standalone charge (including its base load and halt): constant-factor actual product
 cost plus linear adaptation. No bulk-window or caller-catalogue copy is hidden in this bound. -/

@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -547,21 +548,14 @@ theorem PublicCoin.lt_of_ecomplexityFun_nofMatMul_le {k m c : ℕ} (hk : 0 < k) 
   by_cases hk1 : k - 1 = 0
   · rw [hk1, mul_zero] at hnat
     exact absurd hnat (not_le_of_gt (Nat.two_pow_pos m))
-  · have h34 : 3 ^ K < 4 ^ K := Nat.pow_lt_pow_left (by omega) hKpos.ne'
-    have h4 : 4 ^ K = 2 ^ (2 * K) := by
-      rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-    have hlt : 2 ^ m < 2 ^ (K * (c + 2) + Nat.clog 2 (k - 1)) := by
-      calc 2 ^ m ≤ 3 ^ K * 2 ^ (c * K) * (k - 1) := hnat
-        _ < 4 ^ K * 2 ^ (c * K) * (k - 1) :=
-            Nat.mul_lt_mul_of_pos_right
-              (Nat.mul_lt_mul_of_pos_right h34 (Nat.two_pow_pos _)) (Nat.pos_of_ne_zero hk1)
-        _ ≤ 4 ^ K * 2 ^ (c * K) * 2 ^ Nat.clog 2 (k - 1) :=
-            Nat.mul_le_mul_left _ (Nat.le_pow_clog one_lt_two (k - 1))
-        _ = 2 ^ (K * (c + 2) + Nat.clog 2 (k - 1)) := by
-            rw [h4, ← pow_add, ← pow_add]
-            congr 1
-            ring
-    exact (Nat.pow_lt_pow_iff_right one_lt_two).mp hlt
+  · have h34 : 3 ^ K < 2 ^ (2 * K) := by
+      rw [pow_mul]
+      exact Nat.pow_lt_pow_left (by omega) hKpos.ne'
+    have hlt : 3 ^ K * 2 ^ (c * K) * (k - 1) < 2 ^ (K * (c + 2) + Nat.clog 2 (k - 1)) := by
+      have : 2 * K + c * K = K * (c + 2) := by ring
+      have : 0 < k - 1 := Nat.pos_of_ne_zero hk1
+      nat_log
+    exact (Nat.pow_lt_pow_iff_right one_lt_two).mp (hnat.trans_lt hlt)
 
 /-- **Raz's `Ω(m / 2 ^ k)` randomized NOF lower bound for matrix multiplication** ([Raz2000], §6,
 pp. 7–8, via §3, Theorem 3.1, p. 4; generalized to arbitrary `(i, j)` at worst-case per-input error
@@ -612,14 +606,8 @@ theorem le_of_one_le_mul_discrepancy_nofMatMul {k m A : ℕ} (hk : 0 < k) (i j :
         (A : ℝ) ^ K * (k - 1 : ℕ) := by field_simp
     rwa [one_mul, hright] at h3
   have hnat : 2 ^ m ≤ A ^ K * (k - 1) := by exact_mod_cast hmul
-  have hle : 2 ^ m ≤ 2 ^ (K * Nat.clog 2 A + Nat.clog 2 (k - 1)) := by
-    calc 2 ^ m ≤ A ^ K * (k - 1) := hnat
-      _ ≤ (2 ^ Nat.clog 2 A) ^ K * 2 ^ Nat.clog 2 (k - 1) :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two A) K)
-            (Nat.le_pow_clog one_lt_two (k - 1))
-      _ = 2 ^ (K * Nat.clog 2 A + Nat.clog 2 (k - 1)) := by
-          rw [← pow_mul, ← pow_add, mul_comm (Nat.clog 2 A) K]
-  exact (Nat.pow_le_pow_iff_right one_lt_two).mp hle
+  have hle : A ^ K * (k - 1) ≤ 2 ^ (K * Nat.clog 2 A + Nat.clog 2 (k - 1)) := by nat_log
+  exact (Nat.pow_le_pow_iff_right one_lt_two).mp (hnat.trans hle)
 
 /-- **Clean `2 ^ k` Raz discrepancy bound for multiparty matrix multiplication** [Raz2000]:
 whenever `2 * Nat.clog 2 (k - 1) ≤ m`, `1 ≤ A * disc_unif(nofMatMul i j)` implies

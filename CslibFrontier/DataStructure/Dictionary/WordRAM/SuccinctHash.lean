@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.WramOmega
@@ -227,14 +228,11 @@ theorem tableWords_hash_le {U w n_max : ℕ} (hw : 0 < w) (hnU : n_max ≤ U) (h
   · obtain rfl : w = 1 := by omega
     have hq1 : qBits U n_max = 1 := by
       unfold qBits quotientBits keyBits
-      have : Nat.clog 2 U ≤ 1 := by
-        calc Nat.clog 2 U ≤ Nat.clog 2 2 := Nat.clog_mono_right 2 hU
-          _ = 1 := by decide
+      have : Nat.clog 2 U ≤ 1 := by nat_log
       omega
     have htm1 : totalMicroBits n_max ≤ 1 := by
       rw [totalMicroBits_eq_log]
-      calc Nat.log 2 n_max ≤ Nat.log 2 2 := Nat.log_mono_right (hnU.trans hU)
-        _ = 1 := by decide
+      nat_log
     have ht0 :
         reducedTrinomialStep (qBits U n_max) (hashB n_max) (totalMicroBits n_max) = 0 := by
       unfold reducedTrinomialStep trinomialStepAux reducedTargetBits
@@ -330,14 +328,12 @@ theorem tsum_uniform_probeExcess_reducedPolyHash_le_five {U n_max : ℕ} (hnU : 
       (card_image_le.trans (card_insert_le u (S.erase u))).trans (by omega)
     have hpow_B : n_max + 1 ≤ 2 ^ hashB n_max := by
       rw [hashB, totalMicroBits_eq_log]
-      rcases Nat.eq_zero_or_pos n_max with rfl | hn
-      exacts [by decide, Nat.lt_pow_succ_log_self one_lt_two n_max]
-    have hprod_le : (#S_Q * (#S_Q - 1)) * (2 * #(S.erase u)) ≤ 2 * 2 ^ (3 * hashB n_max) :=
-      calc (#S_Q * (#S_Q - 1)) * (2 * #(S.erase u))
-          ≤ ((n_max + 1) * (n_max + 1)) * (2 * (n_max + 1)) := by gcongr <;> omega
-        _ = 2 * (n_max + 1) ^ 3 := by ring
-        _ ≤ 2 * (2 ^ hashB n_max) ^ 3 := by gcongr
-        _ = 2 * 2 ^ (3 * hashB n_max) := by rw [← Nat.pow_mul, Nat.mul_comm (hashB n_max) 3]
+      nat_log
+    have hprod_le : (#S_Q * (#S_Q - 1)) * (2 * #(S.erase u)) ≤ 2 * 2 ^ (3 * hashB n_max) := by
+      have h1 : #S_Q ≤ n_max + 1 := by omega
+      have h1' : #S_Q - 1 ≤ n_max + 1 := by omega
+      have h2 : #(S.erase u) ≤ n_max + 1 := by omega
+      nat_log
     have hunion := card_not_injOn_multiplyShiftReduced_le
       (U := 2 ^ quotientBits U n_max) (w₀ := qBits U n_max) (R := 3 * hashB n_max)
       (qBits_pos U n_max) (two_pow_quotientBits_le_two_pow_qBits U n_max) S_Q

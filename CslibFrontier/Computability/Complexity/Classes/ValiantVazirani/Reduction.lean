@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.Data.List.GetD
 
@@ -422,10 +423,7 @@ theorem solutions_nonempty {φ : CNF ℕ} (hφ : φ.Satisfiable) : (solutions φ
 private theorem goodRows_le (φ : CNF ℕ) : goodRows φ ≤ φ.vars.length + 2 := by
   have hcard : (solutions φ).card ≤ 2 ^ φ.vars.length :=
     (Finset.card_le_univ _).trans_eq (by simp)
-  have := Nat.log_mono_right (b := 2) hcard
-  rw [Nat.log_pow (by decide)] at this
-  unfold goodRows
-  omega
+  exact Nat.add_le_add_right (by nat_log) 2
 
 /-- The selector bits can select `goodRows φ` equations. -/
 private theorem goodRows_lt_two_pow_hashBits (φ : CNF ℕ) : goodRows φ < 2 ^ hashBits φ :=

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The McKay–Murray–Williams merge tree as an oracle circuit
@@ -365,22 +366,10 @@ theorem mul_cost_program_mmwCircuit_le {n s : ℕ} (hns : n ≤ s) :
   have hs := two_le_of_log_pos hk
   have hW := stateWidth_le hns hs
   have hspec := (mmwLevels_spec n s).1
-  have hsk : s ≤ 2 ^ (Nat.log 2 s + 1) := (Nat.lt_pow_succ_log_self (by norm_num) s).le
-  generalize Nat.log 2 s = k at *
-  generalize mmwLevels n s = m at *
-  have hmk : k ≤ m * k := Nat.le_mul_of_pos_left _ hm
-  have hs3 : s ^ 3 ≤ 8 * 2 ^ (3 * k) :=
-    calc s ^ 3 ≤ (2 ^ (k + 1)) ^ 3 := Nat.pow_le_pow_left hsk 3
-      _ = 8 * 2 ^ (3 * k) := by ring
-  have hpow : 2 ^ (m * k) * 2 ^ (3 * k) ≤ 2 ^ n :=
-    Nat.pow_add 2 (m * k) (3 * k) ▸ Nat.pow_le_pow_right (Nat.le_succ 1) (by omega)
-  calc s * (stateWidth n s * ∑ i ∈ Finset.range m, 2 ^ ((i + 1) * k))
-      ≤ s * (8 * s ^ 2 * (2 * 2 ^ (m * k))) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul hW (sum_pow_le hk m))
-    _ = 16 * s ^ 3 * 2 ^ (m * k) := by ring
-    _ ≤ 16 * (8 * 2 ^ (3 * k)) * 2 ^ (m * k) := by gcongr
-    _ = 128 * (2 ^ (m * k) * 2 ^ (3 * k)) := by ring
-    _ ≤ 128 * 2 ^ n := Nat.mul_le_mul_left _ hpow
+  have hsum := sum_pow_le hk (mmwLevels n s)
+  have hsk : s ≤ 2 ^ (Nat.log 2 s + 1) := by nat_log
+  have hmk : Nat.log 2 s ≤ mmwLevels n s * Nat.log 2 s := Nat.le_mul_of_pos_left _ hm
+  nat_log
 
 /-- The constant gates of the McKay–Murray–Williams circuit beyond the root are few:
 `2 s m ≤ 2 ^ n` for `m = mmwLevels n s`, since `s < 2 ^ (k + 1)`, `m < 2 ^ (m k)` and
@@ -391,16 +380,11 @@ private theorem two_mul_mul_mmwLevels_le (n s : ℕ) : 2 * (s * mmwLevels n s) �
   have hk : 0 < Nat.log 2 s := Nat.pos_of_ne_zero fun hk => by
     simp [mmwLevels_eq_zero_of_log_eq_zero hk] at hm
   have hspec := (mmwLevels_spec n s).1
-  have hsk : s ≤ 2 ^ (Nat.log 2 s + 1) := (Nat.lt_pow_succ_log_self (by norm_num) s).le
-  generalize Nat.log 2 s = k at *
-  generalize mmwLevels n s = m at *
-  have hmk : k ≤ m * k := Nat.le_mul_of_pos_left _ hm
-  have hm2 : m ≤ 2 ^ (m * k) :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by norm_num) (Nat.le_mul_of_pos_right _ hk))
-  calc 2 * (s * m) ≤ 2 * (2 ^ (k + 1) * 2 ^ (m * k)) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul hsk hm2)
-    _ = 2 ^ (m * k + k + 2) := by ring
-    _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hsk : s ≤ 2 ^ (Nat.log 2 s + 1) := by nat_log
+  have hm2 : mmwLevels n s ≤ 2 ^ (mmwLevels n s * Nat.log 2 s) :=
+    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right two_pos (Nat.le_mul_of_pos_right _ hk))
+  have hmk : Nat.log 2 s ≤ mmwLevels n s * Nat.log 2 s := Nat.le_mul_of_pos_left _ hm
+  nat_log
 
 /-- **Gates of the McKay–Murray–Williams circuit**: `O(N / s)`, namely
 `s · size ≤ 129 · 2 ^ n + 3 s`, when `n ≤ s`: the oracle gates, and two constant gates per layer.
@@ -431,10 +415,7 @@ theorem fanInAtMost_mmwCircuit {n s : ℕ} (hns : n ≤ s) (hs : 2 ≤ s) :
   have hW := stateWidth_le hns hs
   generalize Nat.log 2 s = k at *
   generalize mmwLevels n s = m at *
-  have hleaf : 2 ^ (n - m * k) ≤ s ^ 4 :=
-    calc 2 ^ (n - m * k) ≤ 2 ^ (4 * k) := Nat.pow_le_pow_right (by norm_num) (by omega)
-      _ = (2 ^ k) ^ 4 := by ring
-      _ ≤ s ^ 4 := Nat.pow_le_pow_left hks 4
+  have hleaf : 2 ^ (n - m * k) ≤ s ^ 4 := by nat_log
   have h2 : s ≤ s ^ 2 := Nat.le_self_pow two_ne_zero s
   have h4 : 4 * s ^ 2 ≤ s ^ 4 :=
     (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hs 2)).trans_eq (by ring)

@@ -11,9 +11,9 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.Affine
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Algebra.Field.ZMod
@@ -124,13 +124,10 @@ theorem AnswersCorrect.le_estimate (ha : AnswersCorrect n c a) (hc : c ≤ 2 ^ n
   · have := Nat.one_le_two_pow (n := Nat.findGreatest a n)
     omega
   -- the level `j = log₂ (c / 8)` has mean cell size at least `8`
-  have hj : 2 ^ Nat.log 2 (c / 8) ≤ c / 8 := Nat.pow_log_le_self 2 (by omega)
-  have hcj : c / 8 < 2 ^ Nat.log 2 (c / 8) * 2 :=
-    (Nat.lt_pow_succ_log_self (by norm_num) _).trans_eq (pow_succ _ _)
-  have hjn : Nat.log 2 (c / 8) ≤ n := (Nat.pow_le_pow_iff_right (le_refl 2)).1 (by omega)
+  have hj : 2 ^ Nat.log 2 (c / 8) ≤ c / 8 := by nat_log
+  have hjn : Nat.log 2 (c / 8) ≤ n := by nat_log
   have hk := Nat.le_findGreatest hjn (ha.apply_of_le _ hjn (by omega))
-  have := Nat.pow_le_pow_right (by norm_num : 2 > 0) hk
-  omega
+  nat_log
 
 end Estimate
 

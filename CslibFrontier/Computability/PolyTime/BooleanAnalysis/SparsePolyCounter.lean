@@ -22,6 +22,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -494,9 +495,7 @@ theorem exists_threshold_checkBranchFeasible_eq_true (N₀_branch : ℕ) {β₀ 
   refine ⟨max (max N₀_branch 20) n_all, le_max_left _ _, fun {n' eqs'} hn' hcan hvars hb hw => ?_⟩
   have hn_guard : N₀_branch ≤ n' := le_trans (le_trans (le_max_left _ _) (le_max_left _ _)) hn'
   have hn_20 : 20 ≤ n' := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hn'
-  have hlam2 : 2 ≤ Nat.clog 2 n' :=
-    (show 2 = Nat.clog 2 (2 ^ 2) from (Nat.clog_pow 2 2 Nat.one_lt_two).symm).trans_le
-      (Nat.clog_mono_right 2 (by omega))
+  have hlam2 : 2 ≤ Nat.clog 2 n' := by nat_log
   obtain ⟨hβ1, hb_β, hw_β, hmin⟩ := ParameterCheck.chooseBeta_spec
     (b := branchMaxFactorIncidence n' eqs') (w := branchMaxFactorWidth n' eqs') hlam2
   set β := ParameterCheck.chooseBeta (Nat.clog 2 n')
@@ -773,12 +772,9 @@ theorem reduced_branch_invariants {N₀_top : ℕ} {inp : SparseSystemInput} {va
 theorem clog_pow_le_clog_pow_two_mul {n n' : ℕ} (hn' : 4 ≤ n') (hn : n ≤ 2 * n') (α : ℕ) :
     Nat.clog 2 n ^ α ≤ Nat.clog 2 n' ^ (2 * α) := by
   set L' := Nat.clog 2 n'
-  have hL'2 : 2 ≤ L' := (show 2 = Nat.clog 2 (2 ^ 2) from
-    (Nat.clog_pow 2 2 Nat.one_lt_two).symm).trans_le (Nat.clog_mono_right 2 (by omega))
-  have hn_pow : n ≤ 2 ^ (L' + 1) :=
-    (hn.trans (Nat.mul_le_mul_left 2 (Nat.le_pow_clog Nat.one_lt_two n'))).trans_eq (by ring)
+  have hL'2 : 2 ≤ L' := by nat_log
   have hclog_le : Nat.clog 2 n ≤ L' ^ 2 := by
-    have := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hn_pow
+    have : Nat.clog 2 n ≤ L' + 1 := by nat_log
     have := Nat.mul_le_mul_right L' hL'2; rw [sq]; omega
   exact (Nat.pow_le_pow_left hclog_le α).trans_eq (Nat.pow_mul L' 2 α).symm
 

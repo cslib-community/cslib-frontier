@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.WorstCase
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -139,9 +140,7 @@ private theorem lt_two_pow_div {B : ℕ} (hB : 480 ≤ B) : B < 2 ^ (B / 48) := 
     induction k, hk using Nat.le_induction with
     | base => norm_num
     | succ k hk ih =>
-      have : 48 ≤ 2 ^ k :=
-        calc 48 ≤ 2 ^ 10 := by norm_num
-          _ ≤ 2 ^ k := Nat.pow_le_pow_right (by norm_num) hk
+      have : 48 ≤ 2 ^ k := by nat_log
       rw [pow_succ]
       omega
   have := key (B / 48) (by omega)
@@ -161,8 +160,7 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
   obtain ⟨c0, hc0⟩ : ∃ c0 : ℕ, c0 = 2 ^ N := ⟨_, rfl⟩
   have hc0lt : 4096 ≤ c0 := by
     rw [hc0]
-    calc 4096 = 2 ^ 12 := by norm_num
-      _ ≤ 2 ^ N := Nat.pow_le_pow_right (by norm_num) (by omega)
+    nat_log
   refine ⟨2 * c0, fun n s f hs hhard => ?_⟩
   generalize hPdef : 2 * c0 * (n + s + 1) ^ (2 * c0) = P at hhard
   obtain ⟨x, hx⟩ : ∃ x, x = n + s + 1 := ⟨_, rfl⟩
@@ -173,32 +171,27 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
   have hB : B = 64 * l + 2048 := by rw [hBdef, hl, hx]; rfl
   have hM : M = n / B + 1 := by rw [hMdef, hBdef]; rfl
   have hxpos : 0 < x := by omega
-  have hxl : x < 2 ^ l := by rw [hl]; exact Nat.lt_pow_succ_log_self (by norm_num) x
+  have hxl : x < 2 ^ l := by
+    rw [hl]
+    nat_log
   have h2l : 2 ^ l ≤ 2 * x := by
-    have := Nat.pow_log_le_self 2 hxpos.ne'
-    rw [hl, pow_succ]
-    omega
+    rw [hl]
+    nat_log
   have hMl : M ≤ 2 ^ l := by
     have := Nat.div_le_self n B
     omega
   have hσl : σ ≤ l := by
-    have : Nat.log 2 s ≤ Nat.log 2 x := Nat.log_mono_right (by omega)
-    omega
-  have hsσ : s < 2 ^ σ := by rw [hσdef]; exact Nat.lt_pow_succ_log_self (by norm_num) s
+    rw [hσdef, hl]
+    nat_log
+  have hsσ : s < 2 ^ σ := by
+    rw [hσdef]
+    nat_log
   -- the numeric hypotheses
   have hB6 : B ^ 6 ≤ 2 ^ (B / 8) := by
-    calc B ^ 6 ≤ (2 ^ (B / 48)) ^ 6 := Nat.pow_le_pow_left (lt_two_pow_div (by omega)).le 6
-      _ = 2 ^ (B / 48 * 6) := (pow_mul 2 (B / 48) 6).symm
-      _ ≤ 2 ^ (B / 8) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have := lt_two_pow_div (by omega : 480 ≤ B)
+    nat_log
   have hM1 : 1 ≤ M := by rw [hM]; exact Nat.le_add_left 1 _
-  have hev : (2 ^ 27 * M ^ 3 + 4608 * M + 128) * B ^ 6 ≤ 2 ^ (B / 4) := by
-    have hM3 : M ≤ M ^ 3 := Nat.le_self_pow (by norm_num) M
-    calc (2 ^ 27 * M ^ 3 + 4608 * M + 128) * B ^ 6 ≤ (2 ^ 28 * M ^ 3) * B ^ 6 := by
-          gcongr
-          omega
-      _ ≤ (2 ^ 28 * (2 ^ l) ^ 3) * 2 ^ (B / 8) := by gcongr
-      _ = 2 ^ (28 + l * 3 + B / 8) := by rw [← pow_mul, ← pow_add, ← pow_add]
-      _ ≤ 2 ^ (B / 4) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hev : (2 ^ 27 * M ^ 3 + 4608 * M + 128) * B ^ 6 ≤ 2 ^ (B / 4) := by nat_log
   -- the hardness of the extension
   have hbig : 2 ^ (40 * B) ≤ c0 * x ^ 2560 :=
     calc 2 ^ (40 * B) = (2 ^ l) ^ 2560 * 2 ^ 81920 := by
@@ -214,9 +207,7 @@ theorem exists_isAverageCaseHard_polyEncode : ∃ c : ℕ, ∀ (n s : ℕ) (f : 
       _ ≤ 2 * (c0 * x ^ 2560) := Nat.mul_le_mul_left 2 hbig
       _ ≤ 2 * (c0 * X) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hX)
       _ = 2 * c0 * X := (mul_assoc _ _ _).symm
-  have hA2 : 2 ≤ 2 ^ (40 * B) :=
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ (40 * B) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hA2 : 2 ≤ 2 ^ (40 * B) := by nat_log
   have hext : complexity interpretation (single f) ≤
       complexity interpretation (single (polyExtend n s f)) + 2 :=
     complexity_le_extend (le_polyBlocks_mul n s) f

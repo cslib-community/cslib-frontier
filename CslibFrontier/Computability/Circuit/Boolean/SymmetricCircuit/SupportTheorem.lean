@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricCircuit.Basic
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Nat.Choose.Sum
@@ -242,15 +243,9 @@ private theorem choose_le_two_pow_half {n r : ℕ} (hn : 13 ≤ n) (hr : 13 * r 
     have hconst : 2 * 64 ^ 13 ≤ 98 ^ 12 := by decide
     have hpow13 : (2 * 64 ^ n) ^ 13 ≤ (98 ^ (n - r)) ^ 13 := by
       calc
-        (2 * 64 ^ n) ^ 13 = 2 ^ 13 * (64 ^ n) ^ 13 := by rw [mul_pow]
-        _ ≤ 2 ^ n * (64 ^ n) ^ 13 :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hn)
-        _ = 2 ^ n * (64 ^ 13) ^ n := by rw [← pow_mul, ← pow_mul, mul_comm n 13]
-        _ = (2 * 64 ^ 13) ^ n := by rw [mul_pow]
+        (2 * 64 ^ n) ^ 13 ≤ (2 * 64 ^ 13) ^ n := by nat_log
         _ ≤ (98 ^ 12) ^ n := Nat.pow_le_pow_left hconst n
-        _ = 98 ^ (12 * n) := by rw [← pow_mul]
-        _ ≤ 98 ^ ((n - r) * 13) := Nat.pow_le_pow_right (by omega) (by omega)
-        _ = (98 ^ (n - r)) ^ 13 := by rw [pow_mul]
+        _ ≤ (98 ^ (n - r)) ^ 13 := by nat_log
     by_contra hlt
     push Not at hlt
     exact absurd hpow13 (not_le.mpr (Nat.pow_lt_pow_left hlt (by omega)))
@@ -267,9 +262,7 @@ private theorem choose_le_two_pow_half {n r : ℕ} (hn : 13 ≤ n) (hr : 13 * r 
     have hmul' : 64 ^ n * (2 * Nat.choose n r ^ 2) ≤ 64 ^ n * 2 ^ (n - r) := by
       linarith
     exact Nat.le_of_mul_le_mul_left hmul' hpos
-  have hdiv : 2 ^ (n - r) ≤ 2 * (2 ^ ((n - r) / 2)) ^ 2 := by
-    rw [← pow_mul, ← pow_succ']
-    exact Nat.pow_le_pow_right (by omega) (by omega)
+  have hdiv : 2 ^ (n - r) ≤ 2 * (2 ^ ((n - r) / 2)) ^ 2 := by nat_log
   have hsqle : Nat.choose n r ^ 2 ≤ (2 ^ ((n - r) / 2)) ^ 2 := by omega
   by_contra hlt
   push Not at hlt

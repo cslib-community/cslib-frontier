@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Razborov.LearningParam
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Query-count and hypothesis-size step toward learning AC⁰[2] with the rank property
@@ -175,19 +176,14 @@ private theorem complexity_eval_cikkLearner_rankTest_le_of_add_two_le {n ℓ g :
         ((cikkLearner n ℓ e g h (truthTableTest (rankProperty sliceLevel ℓ)) ω).eval f)) ≤
       2 ^ (17 * g + 9 * e + 76) := by
   have htest : complexity interpretation (single (truthTableTest (rankProperty sliceLevel ℓ))) + 1 ≤
-      2 ^ (3 * ℓ + 8) := by
+      174 * 8 ^ ℓ := by
     rw [rankProperty_apply]
-    have h8 : (8 : ℕ) ^ ℓ = 2 ^ (3 * ℓ) := by rw [pow_mul]; norm_num
     have := complexity_truthTableTest_rankTest_le ℓ (sliceLevel ℓ)
-    rw [pow_add, ← h8]
     have : 1 ≤ 8 ^ ℓ := Nat.one_le_pow _ _ (by norm_num)
     omega
-  calc _ ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 80) *
-          (complexity interpretation (single (truthTableTest (rankProperty sliceLevel ℓ))) + 1) :=
-        complexity_eval_cikkLearner_le_two_pow n ℓ e g h _ f ω
-    _ ≤ 2 ^ (11 * g + 9 * e + 3 * ℓ + 80) * 2 ^ (3 * ℓ + 8) := Nat.mul_le_mul_left _ htest
-    _ = 2 ^ (11 * g + 9 * e + 6 * ℓ + 88) := by ring
-    _ ≤ 2 ^ (17 * g + 9 * e + 76) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have := complexity_eval_cikkLearner_le_two_pow n ℓ e g h
+    (truthTableTest (rankProperty sliceLevel ℓ)) f ω
+  nat_log
 
 /-- A nonuniform De Morgan hypothesis-size step toward [Carmosino et al., Theorem 5.1 (p. 10:19)
 and Corollary 5.4 (p. 10:20)][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`, not the

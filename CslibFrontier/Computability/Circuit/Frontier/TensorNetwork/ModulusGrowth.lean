@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Polynomially many residues in the contraction modulus
@@ -64,11 +65,7 @@ theorem mul_log_add_one_le_length_modulus {d m : ℕ} (hm : 2 ^ (2 ^ d) ≤ m) :
 least that many points. -/
 theorem pow_le_card_modulus {d m : ℕ} (hm : 2 ^ (2 ^ d) ≤ m) :
     (m + 1) ^ d ≤ 2 ^ (modulus m).length := by
-  have hm' : m + 1 ≤ 2 ^ (Nat.log 2 m + 1) :=
-    Nat.lt_pow_succ_log_self one_lt_two m
-  calc (m + 1) ^ d ≤ (2 ^ (Nat.log 2 m + 1)) ^ d := Nat.pow_le_pow_left hm' d
-    _ = 2 ^ (d * (Nat.log 2 m + 1)) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ 2 ^ (modulus m).length :=
-      Nat.pow_le_pow_right (by norm_num) (mul_log_add_one_le_length_modulus hm)
+  have := mul_log_add_one_le_length_modulus hm
+  nat_log
 
 end Cslib.Circuits.Frontier.FastContraction

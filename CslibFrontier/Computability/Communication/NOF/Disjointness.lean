@@ -17,11 +17,11 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -1231,12 +1231,9 @@ theorem PublicCoin.disjointness_superpolylog (k p : ℕ) (hk : 2 ≤ k) :
   push Not at hle
   have hbound := hB N (Nat.log 2 N ^ p) hle
   set t := Nat.log 2 N
-  have ht_ge : max T 1 ≤ t := by
-    have h1 := Nat.log_mono_right (b := 2) hN
-    rwa [Nat.log_pow (by omega : 1 < 2)] at h1
-  have h2t_le : 2 ^ t ≤ N := Nat.pow_log_le_self 2 (by
-    have : 1 ≤ 2 ^ max T 1 := Nat.one_le_pow _ 2 (by omega)
-    omega)
+  have ht_ge : max T 1 ≤ t := by nat_log
+  have hN1 : 1 ≤ N := by nat_log
+  have h2t_le : 2 ^ t ≤ N := by nat_log
   have ht_pos : 1 ≤ t := le_trans (le_max_right _ _) ht_ge
   have htp_pos : 1 ≤ t ^ p := Nat.one_le_pow p t ht_pos
   have hpoly : B * (t ^ p + 1) ^ (k + 1) ≤ B * 2 ^ (k + 1) * t ^ (p * (k + 1)) := by

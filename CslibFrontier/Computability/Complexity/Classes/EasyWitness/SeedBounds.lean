@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The seed of a truth-table generator is linear in the length of the test
@@ -43,19 +44,11 @@ private theorem sq_succ_le_four_mul_two_pow (t : ℕ) : (t + 1) ^ 2 ≤ 4 * 2 ^ 
 `(⌊log₂ X⌋ + 1) ^ 2 ≤ E (N + 1)` for a constant `E` depending on `A` and `e` only. -/
 private theorem exists_log_sq_le (A e : ℕ) :
     ∃ E : ℕ, ∀ N X : ℕ, X ≤ A * (N + 1) ^ e → (Nat.log 2 X + 1) ^ 2 ≤ E * (N + 1) := by
-  obtain ⟨a, hA⟩ : ∃ a, A ≤ 2 ^ a :=
-    ⟨Nat.log 2 A + 1, (Nat.lt_pow_succ_log_self (by norm_num) A).le⟩
+  obtain ⟨a, hA⟩ : ∃ a, A ≤ 2 ^ a := ⟨Nat.log 2 A + 1, by nat_log⟩
   refine ⟨4 * (a + 1 + e) ^ 2, fun N X hX => ?_⟩
-  obtain ⟨t, ht1, ht2⟩ : ∃ t, N + 1 ≤ 2 ^ (t + 1) ∧ 2 ^ t ≤ N + 1 :=
-    ⟨Nat.log 2 (N + 1), (Nat.lt_pow_succ_log_self (by norm_num) _).le,
-      Nat.pow_log_le_self 2 (by omega)⟩
-  have hX2 : X ≤ 2 ^ (a + (t + 1) * e) :=
-    calc X ≤ A * (N + 1) ^ e := hX
-      _ ≤ 2 ^ a * (2 ^ (t + 1)) ^ e := Nat.mul_le_mul hA (Nat.pow_le_pow_left ht1 e)
-      _ = 2 ^ (a + (t + 1) * e) := by rw [← pow_mul, ← pow_add]
-  have hu : Nat.log 2 X ≤ a + (t + 1) * e :=
-    calc Nat.log 2 X ≤ Nat.log 2 (2 ^ (a + (t + 1) * e)) := Nat.log_mono_right hX2
-      _ = a + (t + 1) * e := Nat.log_pow (by norm_num) _
+  set t := Nat.log 2 (N + 1)
+  have ht2 : 2 ^ t ≤ N + 1 := by nat_log
+  have hu : Nat.log 2 X ≤ a + (t + 1) * e := by nat_log
   have h1 : Nat.log 2 X + 1 ≤ (a + 1 + e) * (t + 1) := by nlinarith
   calc (Nat.log 2 X + 1) ^ 2 ≤ ((a + 1 + e) * (t + 1)) ^ 2 := Nat.pow_le_pow_left h1 2
     _ = (a + 1 + e) ^ 2 * (t + 1) ^ 2 := by ring

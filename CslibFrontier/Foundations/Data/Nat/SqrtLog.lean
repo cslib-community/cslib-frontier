@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Sqrt
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Ring
 
@@ -170,20 +171,14 @@ theorem div_sqrt_log_two_le_of_le {m n : ℕ} (h : m ≤ n) :
       _ ≤ 2 * n / b := Nat.div_le_div_left hb (ha.trans hab)
       _ ≤ 2 * (n / b) + 2 := mul_div_le_mul_div_add 2 n b
   · -- `m < 2 ^ ((a + 1) ^ 2)` and `2 ^ (b ^ 2) ≤ n`, with `(a + 1) ^ 2 + b ≤ b ^ 2`
-    have hm2 : m < 2 ^ ((a + 1) * (a + 1)) :=
-      (lt_pow_succ_log_self one_lt_two m).trans_le
-        (Nat.pow_le_pow_right two_pos (lt_succ_sqrt (log 2 m)))
-    have hn2 : 2 ^ (b * b) ≤ n :=
-      (Nat.pow_le_pow_right two_pos (sqrt_le (log 2 n))).trans (pow_log_le_self 2 (by omega))
+    have h1 : log 2 m < (a + 1) * (a + 1) := lt_succ_sqrt (log 2 m)
+    have h2 : b * b ≤ log 2 n := sqrt_le (log 2 n)
+    have hm2 : m < 2 ^ ((a + 1) * (a + 1)) := by nat_log
+    have hn2 : 2 ^ (b * b) ≤ n := by nat_log
     have hexp : (a + 1) * (a + 1) + b ≤ b * b := by
       obtain ⟨d, hd⟩ : ∃ d, b = 2 * a + 1 + d := ⟨b - (2 * a + 1), by omega⟩
       have := Nat.one_le_pow 2 a ha; rw [hd]; ring_nf; omega
-    have hmb : m * b ≤ n :=
-      calc m * b ≤ 2 ^ ((a + 1) * (a + 1)) * 2 ^ b :=
-            Nat.mul_le_mul hm2.le Nat.lt_two_pow_self.le
-        _ = 2 ^ ((a + 1) * (a + 1) + b) := (pow_add _ _ _).symm
-        _ ≤ 2 ^ (b * b) := Nat.pow_le_pow_right two_pos hexp
-        _ ≤ n := hn2
+    have hmb : m * b ≤ n := by nat_log
     calc m / a ≤ m := Nat.div_le_self _ _
       _ ≤ n / b := (Nat.le_div_iff_mul_le (by omega)).2 hmb
       _ ≤ 2 * (n / b) + 2 := by omega
@@ -209,20 +204,16 @@ theorem exists_three_pow_mul_le_two_pow_div_sqrt_log_two (K c d e : ℕ) : ∃ C
   have hq : t ⌈/⌉ clog 2 (t + 2) ≤ (2 * c + 1) * S := by
     have := ceilDiv_clog_two_le t; rw [add_mul, one_mul]; omega
   have h3 : 3 ^ (K * (t ⌈/⌉ clog 2 (t + 2))) ≤ 2 ^ (2 * K * ((2 * c + 1) * S)) := by
-    calc 3 ^ (K * (t ⌈/⌉ clog 2 (t + 2))) ≤ 4 ^ (K * (t ⌈/⌉ clog 2 (t + 2))) := by gcongr; norm_num
-      _ = 2 ^ (2 * (K * (t ⌈/⌉ clog 2 (t + 2)))) := by
-          rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-      _ ≤ 2 ^ (2 * K * ((2 * c + 1) * S)) := Nat.pow_le_pow_right (by norm_num) (by
-          rw [← mul_assoc]; exact Nat.mul_le_mul_left _ hq)
+    have : 2 * (K * (t ⌈/⌉ clog 2 (t + 2))) ≤ 2 * K * ((2 * c + 1) * S) := by
+      rw [← mul_assoc]
+      exact Nat.mul_le_mul_left _ hq
+    nat_log
   -- the polynomial factor
   have hpoly : (t + 1) ^ d ≤ 2 ^ (d * ((2 * c + 1) * S)) := by
     have hlog : log 2 t + 1 ≤ (2 * c + 1) * S := by
       have := log_two_le_div_sqrt_log_two t; rw [add_mul, one_mul]; omega
-    calc (t + 1) ^ d ≤ (2 ^ (log 2 t + 1)) ^ d :=
-          Nat.pow_le_pow_left (lt_pow_succ_log_self one_lt_two t) d
-      _ = 2 ^ (d * (log 2 t + 1)) := by rw [← pow_mul, mul_comm]
-      _ ≤ 2 ^ (d * ((2 * c + 1) * S)) :=
-          Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left _ hlog)
+    have : d * (log 2 t + 1) ≤ d * ((2 * c + 1) * S) := Nat.mul_le_mul_left _ hlog
+    nat_log
   -- the contraction factor
   have hcon : 2 ^ (e * t / sqrt (log 2 t)) ≤ 2 ^ (e * ((2 * c + 1) * S)) := by
     refine Nat.pow_le_pow_right (by norm_num) ?_

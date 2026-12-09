@@ -28,6 +28,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Iterated block composition, multiplicative Khrapchenko bounds, and the KRW separation bridge
@@ -1104,13 +1105,10 @@ De Morgan formula depth `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
 theorem le_formulaDepth_add_clog_of_two_pow_lt {m : ℕ} {f : BooleanFunction m}
     (hf : 2 ^ m < 3 * m * formulaSize f) :
     m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
-  have hlt : 2 ^ m < 2 ^ (Nat.clog 2 (3 * m) + formulaDepth f) := by
-    rw [pow_add]
-    calc 2 ^ m < 3 * m * formulaSize f := hf
-      _ ≤ 2 ^ Nat.clog 2 (3 * m) * 2 ^ formulaDepth f :=
-          Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (3 * m))
-            (formulaSize_le_two_pow_formulaDepth f)
-  have hmlt := (Nat.pow_lt_pow_iff_right one_lt_two).1 hlt
+  have hlt : 3 * m * formulaSize f ≤ 2 ^ (Nat.clog 2 (3 * m) + formulaDepth f) := by
+    have := formulaSize_le_two_pow_formulaDepth f
+    nat_log
+  have hmlt := (Nat.pow_lt_pow_iff_right one_lt_two).1 (hf.trans_le hlt)
   omega
 
 /-- **Shannon's counting bound for De Morgan formula depth.** For all sufficiently large `m`, some
@@ -1192,14 +1190,9 @@ theorem krwInputBound_le {n : ℕ} (hn : 2 ≤ n) :
     omega
   · have hhalf : 2 ^ m ≤ n / 2 := Nat.pow_log_le_self 2 (by omega)
     have hpow : m ^ k ≤ n / 2 := by
-      have hmle : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog one_lt_two m
-      have hmul : Nat.clog 2 m * k ≤ m := by
-        calc Nat.clog 2 m * k ≤ (Nat.clog 2 m + 1) * k := Nat.mul_le_mul_right k (Nat.le_succ _)
-          _ ≤ m := Nat.mul_div_le m (Nat.clog 2 m + 1)
-      calc m ^ k ≤ (2 ^ Nat.clog 2 m) ^ k := Nat.pow_le_pow_left hmle k
-        _ = 2 ^ (Nat.clog 2 m * k) := (pow_mul 2 _ _).symm
-        _ ≤ 2 ^ m := Nat.pow_le_pow_right two_pos hmul
-        _ ≤ n / 2 := hhalf
+      have hmul : Nat.clog 2 m * k ≤ m :=
+        (Nat.mul_le_mul_right k (Nat.le_succ _)).trans (Nat.mul_div_le m (Nat.clog 2 m + 1))
+      nat_log
     omega
 
 /-- Slice `n` of the explicit KRW iterated truth-table composition language: for `n ≥ 2`, reads a
@@ -1571,11 +1564,7 @@ theorem exists_hard_surjective_two_pow {M₀ t : ℕ}
     (ht5 : 5 ≤ t) (htM₀ : M₀ ≤ 2 ^ t) :
     ∃ f : BooleanFunction (2 ^ t), Surjective f ∧ (2 ^ t : ℝ) / 2 ≤ (formulaDepth f : ℝ) := by
   obtain ⟨f, hf⟩ := hM₀ (2 ^ t) htM₀
-  have hclog3 : Nat.clog 2 (3 * 2 ^ t) ≤ t + 2 :=
-    Nat.clog_le_of_le_pow (by
-      rw [pow_add]
-      norm_num
-      linarith [Nat.one_le_two_pow (n := t)])
+  have hclog3 : Nat.clog 2 (3 * 2 ^ t) ≤ t + 2 := by nat_log
   have ht_half : 2 * (t + 2) ≤ 2 ^ t := by
     have hsq := sq_le_two_pow_of_four_le (by omega : 4 ≤ t)
     nlinarith

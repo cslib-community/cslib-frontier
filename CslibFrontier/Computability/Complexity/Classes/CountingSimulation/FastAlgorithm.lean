@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyT
 import Cslib.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -162,10 +163,8 @@ theorem fuel_le {C D s P : ℕ} {G : ℕ × ExplicitTensorNetwork ℕ} (hA : Exp
     have := min_le_right (ExplicitTensorNetwork.encExplicitNetwork G.2).length P
     rw [add_mul]; omega
   have hsx : s ≤ x := by omega
-  have hq : 1 ≤ Nat.sqrt (Nat.log 2 s) := by
-    rw [Nat.le_sqrt, Nat.one_mul]; exact Nat.le_log_of_pow_le one_lt_two (by simpa using hs)
-  have hq' : Nat.sqrt (Nat.log 2 s) ≤ Nat.sqrt (Nat.log 2 x) :=
-    Nat.sqrt_le_sqrt (Nat.log_mono_right hsx)
+  have hq : 1 ≤ Nat.sqrt (Nat.log 2 s) := Nat.sqrt_pos.mpr (by nat_log)
+  have hq' : Nat.sqrt (Nat.log 2 s) ≤ Nat.sqrt (Nat.log 2 x) := Nat.sqrt_le_sqrt (by nat_log)
   calc fuelConst * x / Nat.sqrt (Nat.log 2 x) ≤ fuelConst * x / Nat.sqrt (Nat.log 2 s) := by gcongr
     _ ≤ fuelConst * (C + D) * s / Nat.sqrt (Nat.log 2 s) :=
         Nat.div_le_div_right ((Nat.mul_le_mul_left fuelConst hx).trans_eq

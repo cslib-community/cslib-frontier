@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.Hadamard
 import Mathlib.Analysis.Complex.LocallyUniformLimit
 import Mathlib.Analysis.Normed.Group.FunctionSeries
@@ -671,15 +672,12 @@ theorem best_possible_power_series :
     (by simpa [Real.log_pow] using Real.log_le_log (by positivity) hM)
   set N : ℕ := Nat.floor K
   have hN_ge : 4 ≤ N := Nat.le_floor hK_ge
-  have hm_ge : 2 ≤ Nat.log 2 N := Nat.le_log_of_pow_le (by norm_num) hN_ge
+  have hm_ge : 2 ≤ Nat.log 2 N := by nat_log
   set k : ℕ := Nat.log 2 N - 1
-  have hk_succ : k + 1 = Nat.log 2 N := by omega
   have hpow_le : ((2 ^ (k + 1) : ℕ) : ℝ) ≤ K :=
-    (Nat.cast_le.mpr (hk_succ ▸ Nat.pow_log_le_self 2 (by omega))).trans
-      (Nat.floor_le (by linarith))
+    (Nat.cast_le.mpr (by nat_log)).trans (Nat.floor_le (by linarith))
   have hK_lt : K < 4 * (2 : ℝ) ^ k := by
-    have hlt : N + 1 ≤ 2 ^ (k + 2) := (show Nat.log 2 N + 1 = k + 2 by omega) ▸
-      (Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) N : N + 1 ≤ 2 ^ (Nat.log 2 N + 1))
+    have hlt : N + 1 ≤ 2 ^ (k + 2) := by nat_log
     cast_linarith [Nat.lt_floor_add_one K, show (2 : ℝ) ^ (k + 2) = 4 * (2 : ℝ) ^ k by ring]
   set q : ℕ → Polynomial ℝ := fun j ↦ (chebyshevBump j).comp (1 - X)
   set p : Polynomial ℝ := X * ∏ j ∈ Finset.range (k + 1), q j

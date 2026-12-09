@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Decrease
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.UpperBound
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Markov's inversion-complexity theorem
@@ -105,28 +106,21 @@ theorem ecomplexityFrom_negationCost_eq_clog (target : BitString n → BitString
       (Nat.clog 2 (decrease target + 1) : ℕ∞) := by
   apply le_antisymm
   · apply ecomplexityFrom_le_iff.mpr
-    apply (exists_computes_negationCost_le_iff target _).mpr
-    exact Nat.lt_of_succ_le (Nat.le_pow_clog (by decide) _)
+    exact (exists_computes_negationCost_le_iff target _).mpr (Nat.lt_of_succ_le (by nat_log))
   · apply le_ecomplexityFrom_iff.mpr
     intro c hc
-    have heval : c.eval interpretation = target := funext hc
-    have h := decrease_lt_two_pow_negationCost c
-    rw [heval] at h
-    exact_mod_cast (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr (Nat.succ_le_of_lt h)
+    have h := (funext hc : c.eval interpretation = target) ▸ decrease_lt_two_pow_negationCost c
+    exact_mod_cast (by nat_log : Nat.clog 2 (decrease target + 1) ≤ c.program.cost negationCost)
 
 /-- The exact ceiling-logarithm bound is attained by a native multioutput circuit. -/
 theorem exists_computes_negationCost_eq_clog (target : BitString n → BitString m) :
     ∃ c : Circuit signature n m, c.Computes interpretation target ∧
       c.program.cost negationCost = Nat.clog 2 (decrease target + 1) := by
   obtain ⟨c, hc, hcost⟩ := (exists_computes_negationCost_le_iff target
-    (Nat.clog 2 (decrease target + 1))).mpr
-      (Nat.lt_of_succ_le (Nat.le_pow_clog (by decide) _))
+    (Nat.clog 2 (decrease target + 1))).mpr (Nat.lt_of_succ_le (by nat_log))
   refine ⟨c, hc, hcost.antisymm ?_⟩
-  apply (Nat.clog_le_iff_le_pow (by decide)).mpr
-  have heval : c.eval interpretation = target := funext hc
-  have h := decrease_lt_two_pow_negationCost c
-  rw [heval] at h
-  exact Nat.succ_le_of_lt h
+  have h := (funext hc : c.eval interpretation = target) ▸ decrease_lt_two_pow_negationCost c
+  nat_log
 
 /-- Every Boolean system on `n` inputs is computable with at most `⌈log₂ (n + 1)⌉`
 negations, regardless of its number of outputs. -/

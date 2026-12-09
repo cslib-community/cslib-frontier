@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Probability.SmallBias.Powering
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Factorization.Basic
 
 /-!
@@ -615,9 +616,7 @@ theorem card_seed_slot_lt (hN : n + g < 2 ^ ℓ) :
     refine le_trans ?_ (Nat.mul_le_mul_left (n + g) Nat.lt_two_pow_self)
     rw [Nat.mul_succ, Nat.add_mul]; omega
   rw [Fintype.card_prod, hslot, Cslib.BinaryField.card (by omega)]
-  calc 2 ^ (2 * ℓ + 2) * (n + g + g * a) < 2 ^ (2 * ℓ + 2) * (2 ^ ℓ * 2 ^ a) :=
-        Nat.mul_lt_mul_of_pos_left hlt (Nat.two_pow_pos _)
-    _ = 2 ^ (3 * ℓ + 2 + a) := by ring
+  nat_log
 
 /-! ### The theorem -/
 

@@ -12,6 +12,7 @@ public import Cslib.Computability.Circuit.Complexity
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
@@ -125,19 +126,13 @@ theorem two_pow_sq_lt_size_of_separates_matrixBits_ofColoring {n : ℕ} (hn : 32
   refine lt_size_of_separates_matrixBits_ofColoring (r := r) (s := s) (q := q) hr2
     (by omega) (by omega) ?_ ?_ (two_pow_mul_errorCap_mul_lt ?_) hC₁ hC₂
   · -- `4 ^ (s + 1) ≤ 2 n + 1`
-    calc 4 ^ (s + 1) = 2 ^ (2 * (s + 1)) := by norm_num [pow_mul]
-      _ ≤ 2 ^ (16 * s) := Nat.pow_le_pow_right two_pos (by omega)
-      _ ≤ 2 * n + 1 := by omega
+    have : 4 ^ (s + 1) ≤ n := by nat_log
+    omega
   · -- the positive budget
     have hns : 2 ^ (15 * s) ≤ n - s := by
-      have h1 : s ≤ 2 ^ (15 * s) :=
-        (Nat.lt_two_pow_self).le.trans (Nat.pow_le_pow_right two_pos (by omega))
-      have h2 : 2 ^ (15 * s) * 2 ≤ 2 ^ (16 * s) := by
-        rw [← pow_succ]
-        exact Nat.pow_le_pow_right two_pos (by omega)
+      have : 2 ^ (15 * s) + s ≤ n := by nat_log
       omega
-    have hsn : s + 1 ≤ n :=
-      (Nat.lt_two_pow_self).trans_le ((Nat.pow_le_pow_right two_pos (by omega)).trans h16)
+    have hsn : s + 1 ≤ n := by nat_log
     have hfact : (n - (s + 1))! * (n - s) ^ (s + 1) ≤ n ! := by
       have h := Nat.factorial_mul_pow_le_factorial (m := n - (s + 1)) (n := s + 1)
       rwa [show n - (s + 1) + 1 = n - s by omega, show n - (s + 1) + (s + 1) = n by omega] at h
@@ -148,11 +143,9 @@ theorem two_pow_sq_lt_size_of_separates_matrixBits_ofColoring {n : ℕ} (hn : 32
         _ ≤ (2 ^ s * 2 ^ s) ^ (4 * s) := by gcongr
         _ = 2 ^ (8 * s ^ 2) := by rw [← pow_add, ← pow_mul]; ring_nf
     have hlt : 2 ^ (8 * s ^ 2) * 2 ^ (s ^ 2) < (n - s) ^ (s + 1) := by
-      calc 2 ^ (8 * s ^ 2) * 2 ^ (s ^ 2) = 2 ^ (9 * s ^ 2) := by rw [← pow_add]; ring_nf
-        _ < 2 ^ (15 * s * s) := Nat.pow_lt_pow_right (by norm_num) (by nlinarith)
-        _ = (2 ^ (15 * s)) ^ s := by rw [← pow_mul]
-        _ ≤ (n - s) ^ s := Nat.pow_le_pow_left hns _
-        _ ≤ (n - s) ^ (s + 1) := by gcongr <;> omega
+      have hexp : 9 * s ^ 2 < 15 * s * s := by nlinarith
+      exact (by nat_log : 2 ^ (8 * s ^ 2) * 2 ^ (s ^ 2) < (n - s) ^ s).trans_le
+        (Nat.pow_le_pow_right (by omega) (Nat.le_succ s))
     calc Positive.errorCap n r s * 2 ^ (s ^ 2)
         = (r - 1) ^ (2 * s) * 2 ^ (s ^ 2) * (n - (s + 1))! := by rw [Positive.errorCap]; ring
       _ ≤ 2 ^ (8 * s ^ 2) * 2 ^ (s ^ 2) * (n - (s + 1))! := by gcongr

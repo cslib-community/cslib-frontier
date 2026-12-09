@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Data.Finset.Lattice.Fold
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -483,12 +484,7 @@ theorem superExp_two_pow (d n : ℕ) : superExp d (2 ^ n) = superExp (d + 1) n :
   | succ _ ih => simp only [superExp_succ, ih]
 
 private theorem two_pow_add_two_pow_le {a b : ℕ} (ha : 1 ≤ a) (hb : 1 ≤ b) :
-    2 ^ a + 2 ^ b ≤ 2 ^ (a + b) := by
-  have h1 : 2 ^ a ≤ 2 ^ max a b := Nat.pow_le_pow_right two_pos (le_max_left a b)
-  have h2 : 2 ^ b ≤ 2 ^ max a b := Nat.pow_le_pow_right two_pos (le_max_right a b)
-  calc 2 ^ a + 2 ^ b ≤ 2 ^ max a b + 2 ^ max a b := Nat.add_le_add h1 h2
-    _ = 2 ^ (max a b + 1) := by rw [Nat.pow_succ]; ring
-    _ ≤ 2 ^ (a + b) := Nat.pow_le_pow_right two_pos (by omega)
+    2 ^ a + 2 ^ b ≤ 2 ^ (a + b) := by nat_log
 
 theorem superExp_add_le (d : ℕ) {x y : ℕ} (hx : 1 ≤ x) (hy : 1 ≤ y) :
     superExp d x + superExp d y ≤ superExp d (x + y) := by

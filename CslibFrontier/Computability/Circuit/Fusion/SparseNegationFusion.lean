@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Asymptotic
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Amano–Maruoka Boundary Cover and Shared-Bottom-Negation Wigderson Fusion
@@ -385,8 +386,7 @@ private theorem encodePrefix_lt {m : ℕ} (r : Fin m) (β : BitString r.val) :
     encodePrefix r β < 2 ^ m - 1 := by
   have hclt := (BitString.equivFin r.val β).isLt
   have hpow_r_pos : 1 ≤ 2 ^ r.val := Nat.one_le_two_pow
-  have hpow_le : 2 * 2 ^ r.val ≤ 2 ^ m := by
-    simpa only [pow_succ'] using Nat.pow_le_pow_right (by decide : 1 ≤ 2) r.isLt
+  have hpow_le : 2 * 2 ^ r.val ≤ 2 ^ m := by nat_log
   dsimp only [encodePrefix]
   omega
 
@@ -936,22 +936,13 @@ theorem two_pow_lt_size_sparseNeg_clique_separates {n k w : ℕ}
     simpa only [h20, Nat.sqrt_eq] using Nat.sqrt_le_sqrt hsqrt1
   set m := n.sqrt.sqrt / 4
   have hm_ge : 256 ≤ m := by omega
-  have h3_lt : 3 < 2 ^ (m - 1) :=
-    (by decide : 3 < 2 ^ 255).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+  have h3_lt : 3 < 2 ^ (m - 1) := by nat_log
   by_contra hnotlt
   have hcle : c.size ≤ 2 ^ (m - 1) := Nat.le_of_not_lt hnotlt
   have hc3_lt : c.size + 3 < 2 ^ m := by
-    have hpow : 2 ^ m = 2 ^ (m - 1) + 2 ^ (m - 1) := by
-      conv_lhs => rw [show m = (m - 1) + 1 by omega, pow_succ]
-      omega
+    have : 2 * 2 ^ (m - 1) ≤ 2 ^ m := by nat_log
     omega
-  have hprod : 2 ^ w * (c.size + 3) < 2 ^ (2 * m) :=
-    calc 2 ^ w * (c.size + 3)
-        ≤ 2 ^ m * (c.size + 3) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) hw)
-      _ < 2 ^ m * 2 ^ m := Nat.mul_lt_mul_of_pos_left hc3_lt (Nat.two_pow_pos m)
-      _ = 2 ^ (2 * m) := by rw [← pow_add, Nat.two_mul]
-  have h2m_le : 2 ^ (2 * m) ≤ 2 ^ (n.sqrt.sqrt / 2) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
+  have hprod : 2 ^ w * (c.size + 3) < 2 ^ (n.sqrt.sqrt / 2) := by nat_log
   omega
 
 end SparseNegation

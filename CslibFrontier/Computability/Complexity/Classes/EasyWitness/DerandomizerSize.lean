@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorListPolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -147,19 +148,15 @@ private theorem exists_certLength_le :
       (hq _).trans (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (by omega) dq).trans
         (Nat.succ_pow_le_two_pow_mul _ _)))
     set n := w.length
-    set E := 2 ^ ((Cq + dq + A) * (n + 1)) with hE
-    have hE' : ∀ e, e ≤ (Cq + dq + A) * (n + 1) → 2 ^ e ≤ E := fun e he =>
-      Nat.pow_le_pow_right (by norm_num) he
-    have e1 : Cq * 2 ^ (dq * n) ≤ E :=
-      calc Cq * 2 ^ (dq * n) ≤ 2 ^ Cq * 2 ^ (dq * n) :=
-            Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-        _ = 2 ^ (Cq + dq * n) := (pow_add _ _ _).symm
-        _ ≤ E := hE' _ (by nlinarith)
-    have e2 : 2 ^ Nat.clog 2 (V.witnessLen (undelimit w)) ≤ E := hE' _ (htb.trans (by nlinarith))
-    have e3 : 1 ≤ E := Nat.one_le_two_pow
-    have e4 : E * 4 ≤ 2 ^ ((Cq + dq + A + 2) * (n + 1)) :=
-      calc E * 4 = 2 ^ ((Cq + dq + A) * (n + 1) + 2) := by rw [hE, pow_add]; norm_num
-        _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+    have h1 : Cq + dq * n ≤ (Cq + dq + A) * (n + 1) := by nlinarith
+    have h2 : Nat.clog 2 (V.witnessLen (undelimit w)) ≤ (Cq + dq + A) * (n + 1) :=
+      htb.trans (by nlinarith)
+    have h3 : (Cq + dq + A) * (n + 1) + 2 ≤ (Cq + dq + A + 2) * (n + 1) := by nlinarith
+    have e1 : Cq * 2 ^ (dq * n) ≤ 2 ^ ((Cq + dq + A) * (n + 1)) := by nat_log
+    have e2 : 2 ^ Nat.clog 2 (V.witnessLen (undelimit w)) ≤ 2 ^ ((Cq + dq + A) * (n + 1)) := by
+      nat_log
+    have e4 : 2 ^ ((Cq + dq + A) * (n + 1)) * 4 ≤ 2 ^ ((Cq + dq + A + 2) * (n + 1)) := by nat_log
+    have e3 : 1 ≤ 2 ^ ((Cq + dq + A) * (n + 1)) := Nat.one_le_two_pow
     linarith
   · simp only [TableDerandomizer.certLength, derandomizer, hok, Bool.false_eq_true, ↓reduceIte]
     exact Nat.one_le_two_pow
@@ -168,10 +165,7 @@ private theorem exists_certLength_le :
 private theorem length_encWordCert_le {M : ℕ} (w c : List Bool)
     (hc : c.length + 1 ≤ 2 ^ (M * (w.length + 1))) :
     (encWordCert (w, c)).length + 1 ≤ 2 ^ ((M + 1 + 1) * (w.length + 1)) := by
-  have h : 2 * (w.length + 1) ≤ 2 ^ (1 * (w.length + 1)) := by
-    rw [one_mul, pow_succ]
-    have := @Nat.lt_two_pow_self w.length
-    omega
+  have h : 2 * (w.length + 1) ≤ 2 ^ (1 * (w.length + 1)) := by nat_log
   rw [length_encWordCert]
   exact le_trans (by omega) (Nat.add_le_two_pow_add_add_one_mul (Nat.succ_pos _) hc h)
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # A padded `PSPACE` language that is hard at every large length
@@ -58,13 +59,10 @@ theorem lt_padLen (n : ℕ) : n < padLen n := by
 theorem eventually_mul_pow_le_padLen (C e : ℕ) :
     ∀ᶠ n in atTop, C * (n + 1) ^ e ≤ padLen n := by
   filter_upwards [eventually_ge_atTop (2 ^ (e + C))] with n hn
-  have hn0 : n ≠ 0 := by have := Nat.one_le_two_pow (n := e + C); omega
-  have hL : e + C ≤ Nat.log 2 n := (Nat.le_log_iff_pow_le (by norm_num) hn0).2 hn
-  have hlt : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) n
-  calc C * (n + 1) ^ e ≤ 2 ^ C * (2 ^ (Nat.log 2 n + 1)) ^ e :=
-        Nat.mul_le_mul (Nat.lt_two_pow_self.le) (Nat.pow_le_pow_left hlt e)
-    _ = 2 ^ (C + (Nat.log 2 n + 1) * e) := by rw [← pow_mul, ← pow_add]
-    _ ≤ padLen n := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+  have hL : e + C ≤ Nat.log 2 n := by nat_log
+  have : C + (Nat.log 2 n + 1) * e ≤ (Nat.log 2 n + 1) ^ 2 := by nlinarith
+  unfold padLen
+  nat_log
 
 private theorem polylog_le_pow (L : ℕ) (hL : 10 ≤ L) : 3 * (L + 1) ^ 2 + 6 ≤ 2 ^ L := by
   induction L, hL using Nat.le_induction with
@@ -78,19 +76,13 @@ large `n`. -/
 private theorem eventually_arity_padLen_le :
     ∀ᶠ n in atTop, Kannan.arity 0 (n + padLen n) ≤ n := by
   filter_upwards [eventually_ge_atTop (2 ^ 10)] with n hn
-  have hn0 : n ≠ 0 := by have := Nat.one_le_two_pow (n := 10); omega
-  have hL : 10 ≤ Nat.log 2 n := (Nat.le_log_iff_pow_le (by norm_num) hn0).2 hn
-  have hpow : 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 hn0
+  have hL : 10 ≤ Nat.log 2 n := by nat_log
+  have hpow : 2 ^ Nat.log 2 n ≤ n := by nat_log
   have h1 := polylog_le_pow _ hL
   have hlt := lt_padLen n
-  have hpad : padLen n * 2 = 2 ^ ((Nat.log 2 n + 1) ^ 2 + 1) := by
-    exact (pow_succ 2 _).symm
   have hlog : Nat.log 2 (n + padLen n + 1) < (Nat.log 2 n + 1) ^ 2 + 2 := by
-    refine Nat.log_lt_of_lt_pow (by omega) ?_
-    calc n + padLen n + 1 ≤ padLen n * 2 := by omega
-      _ = 2 ^ ((Nat.log 2 n + 1) ^ 2 + 1) := hpad
-      _ < 2 ^ ((Nat.log 2 n + 1) ^ 2 + 2) :=
-        Nat.pow_lt_pow_right (by norm_num) (by omega)
+    have : n + padLen n + 1 ≤ 2 * 2 ^ (Nat.log 2 n + 1) ^ 2 := by unfold padLen at hlt ⊢; omega
+    nat_log
   unfold Kannan.arity
   nlinarith
 

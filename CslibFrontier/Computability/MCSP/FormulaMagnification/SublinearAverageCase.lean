@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.AverageCase
 public import CslibFrontier.Computability.MCSP.ZeroErrorAverageCase
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Real.Sqrt
 
 /-!
@@ -127,11 +128,7 @@ theorem subexponentiallyBounded_sqrtThreshold : SubexponentiallyBounded sqrtThre
   intro c
   filter_upwards [eventually_ge_atTop ((c + 2) * (c + 2))] with n hn
   have hm : c + 2 ≤ Nat.sqrt n := Nat.le_sqrt.mpr hn
-  have hclog : Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ Nat.sqrt n + 2 := by
-    refine (Nat.clog_le_iff_le_pow one_lt_two).mpr ?_
-    rw [pow_succ 2 (Nat.sqrt n + 1)]
-    have := Nat.one_le_two_pow (n := Nat.sqrt n + 1)
-    omega
+  have hclog : Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ Nat.sqrt n + 2 := by nat_log
   calc c * Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ c * (Nat.sqrt n + 2) := by gcongr
     _ ≤ Nat.sqrt n * Nat.sqrt n := by nlinarith
     _ ≤ n := Nat.sqrt_le n
@@ -211,10 +208,7 @@ theorem isZeroErrorDecider_ofMask {s : ℕ → ℕ} {n k r : ℕ} {F : Formula s
     exact fun hT => Bool.false_ne_true (hF ▸ hyes T hT)
   card_unknown_le := by
     simp only [eval_eq_none_iff, unknown_ofMask]
-    calc k * (Finset.univ.filter fun T : BitString (2 ^ n) =>
-          F.eval interpretation T = true).card ≤ 2 ^ r * 2 ^ (2 ^ n - r) :=
-          Nat.mul_le_mul hk hcard
-      _ = 2 ^ 2 ^ n := by rw [← pow_add, Nat.add_sub_cancel' hr]
+    nat_log
 
 /-- Forward form of [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21] for ternary devices.
 If a binary language agreeing with succinct MCSP has polynomial-size formulas, then for every
@@ -249,11 +243,7 @@ private theorem isLittleO_two_pow_of_eventually_le_two_pow_half {f : ℕ → ℕ
   rw [isLittleO_iff_nat_mul_le]
   intro c
   filter_upwards [hf, eventually_ge_atTop (2 * c)] with n hfn hn
-  have hc : c ≤ 2 ^ (n - n / 2) :=
-    (show c ≤ n - n / 2 by omega).trans Nat.lt_two_pow_self.le
-  have hnat : c * f n ≤ 2 ^ n :=
-    calc c * f n ≤ 2 ^ (n - n / 2) * 2 ^ (n / 2) := Nat.mul_le_mul hc hfn
-      _ = 2 ^ n := by rw [← pow_add, Nat.sub_add_cancel (Nat.div_le_self n 2)]
+  have hnat : c * f n ≤ 2 ^ n := by nat_log
   simp only [Real.norm_natCast, norm_pow, Real.norm_ofNat]
   exact_mod_cast hnat
 

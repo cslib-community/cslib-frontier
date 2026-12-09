@@ -19,6 +19,7 @@ import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -1320,12 +1321,7 @@ theorem mul_le_protocol_depth_liftCNF_of_decisionTree_search {m q : ℕ} (hm : 2
     have hd_true := (CNF.eval_eq_true_iff _ _).1 hlc _ hd_in_c
     rw [hd_false] at hd_true
     exact Bool.noConfusion hd_true
-  have hb_pow : m ^ (2048 * 1 ^ 2) ≤ 2 ^ b := by
-    have h1 : m ≤ 2 ^ Nat.clog 2 m := Nat.le_pow_clog (by norm_num) m
-    have hgen : ∀ e : ℕ, m ^ (e * 1 ^ 2) ≤ 2 ^ (e * Nat.clog 2 m) := fun e => by
-      rw [one_pow, mul_one, mul_comm e, pow_mul]
-      exact Nat.pow_le_pow_left h1 e
-    exact hgen 2048
+  have hb_pow : m ^ (2048 * 1 ^ 2) ≤ 2 ^ b := by nat_log
   have hdisc : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
       (fun x y : BitString b => x ⬝ᵥ y) ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
     have hsq : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))

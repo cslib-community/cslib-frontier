@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Privat
 public import CslibFrontier.Probability.BitString.ToeplitzPreimage
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -126,10 +127,8 @@ lemma paramNB_pos {q : ℕ} (hq : 0 < q) : 0 < paramNB q := by
 
 lemma q_mul_two_pow_le_two_pow_mtot_sub_one (q m : ℕ) :
     q * 2 ^ m ≤ 2 ^ (paramMtot q m - 1) := by
-  have hq : q ≤ 2 ^ Nat.clog 2 q := Nat.le_pow_clog Nat.one_lt_two q
-  calc q * 2 ^ m ≤ 2 ^ Nat.clog 2 q * 2 ^ m := Nat.mul_le_mul_right _ hq
-    _ = 2 ^ (Nat.clog 2 q + m) := (pow_add 2 _ _).symm
-    _ = 2 ^ (paramMtot q m - 1) := by simp [paramMtot]
+  unfold paramMtot
+  nat_log
 
 /-! ### Prefix bit-string projection and uniform averaging -/
 
@@ -464,10 +463,9 @@ theorem logTermOfHat_le_mtot_sub_one (spec : InstanceSpec) (piHat : Fin spec.P �
   have hdiv : piTildeNumOfHat spec.q spec.P piHat t * 2 ^ spec.m /
       (5000 * spec.P * paramNpi spec.q spec.P) ≤ spec.q * 2 ^ spec.m :=
     Nat.div_le_of_le_mul hmul
-  have hle : piTildeNumOfHat spec.q spec.P piHat t * 2 ^ spec.m /
-      (5000 * spec.P * paramNpi spec.q spec.P) ≤ 2 ^ (paramMtot spec.q spec.m - 1) :=
-    hdiv.trans (q_mul_two_pow_le_two_pow_mtot_sub_one spec.q spec.m)
-  exact (Nat.log_mono_right hle).trans_eq (Nat.log_pow Nat.one_lt_two _)
+  have := q_mul_two_pow_le_two_pow_mtot_sub_one spec.q spec.m
+  unfold logTermOfHat
+  nat_log
 
 theorem logTerm_le_mtot_sub_one (spec : InstanceSpec) (piCoins) (t : Fin spec.P) :
     logTerm spec piCoins t ≤ paramMtot spec.q spec.m - 1 :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.PolySchedule
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.BitPolynomial
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -132,19 +133,9 @@ theorem tableSeedLength_le : ∃ c : ℕ, ∀ n S m : ℕ,
   obtain ⟨c1, hc1⟩ := polyArity_le
   refine ⟨2 * (9 * c1) ^ 2, fun n S m => ?_⟩
   have hlog : Nat.log 2 (n + tableHardness S m + 1) ≤ 3 * Nat.log 2 (n + S + m + 1) + 8 := by
-    have hlt : n + S + m + 1 < 2 ^ (Nat.log 2 (n + S + m + 1) + 1) :=
-      Nat.lt_pow_succ_log_self (by norm_num) _
-    have h3 : (n + S + m + 1) ^ 3 < (2 ^ (Nat.log 2 (n + S + m + 1) + 1)) ^ 3 :=
-      Nat.pow_lt_pow_left hlt (by norm_num)
-    have h4 : n + tableHardness S m + 1 < 2 ^ (3 * Nat.log 2 (n + S + m + 1) + 8) := by
-      calc n + tableHardness S m + 1 ≤ 23 * (n + S + m + 1) ^ 3 := n_add_tableHardness_le n S m
-        _ < 32 * (2 ^ (Nat.log 2 (n + S + m + 1) + 1)) ^ 3 := by omega
-        _ = 2 ^ (3 * Nat.log 2 (n + S + m + 1) + 8) := by
-          rw [← pow_mul, show (32 : ℕ) = 2 ^ 5 by norm_num, ← pow_add]
-          congr 1
-          ring
-    have := Nat.log_lt_of_lt_pow (by omega) h4
-    omega
+    have := n_add_tableHardness_le n S m
+    have : n + S + m + 1 < 2 ^ (Nat.log 2 (n + S + m + 1) + 1) := by nat_log
+    nat_log
   have hN : tableBlock n S m ≤ 9 * c1 * (n + Nat.log 2 (n + S + m + 1) + 1) := by
     have h := hc1 n (tableHardness S m)
     calc tableBlock n S m ≤ c1 * (n + Nat.log 2 (n + tableHardness S m + 1) + 1) := h

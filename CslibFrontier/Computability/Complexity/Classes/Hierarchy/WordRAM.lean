@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # A time hierarchy for the word RAM
@@ -99,19 +100,11 @@ private theorem exists_polylogBound_clock_le_pow_five (k : ℕ) : ∃ M, ∀ {n 
       _ ≤ 2 * m := Nat.mul_le_mul_left 2 (Nat.lt_size.mp (by omega))
   have hY := hL₀ (Nat.size m) hL.le
   have hlt : m < 2 ^ Nat.size m := Nat.lt_size_self m
-  have hlogn : Nat.log 2 (n + 1) ≤ Nat.size m := by
-    calc Nat.log 2 (n + 1) ≤ Nat.log 2 (2 ^ Nat.size m) := Nat.log_mono_right (by omega)
-      _ = Nat.size m := Nat.log_pow (by norm_num) _
-  have hJ : (m * (Nat.size m + 1)) ^ 4 + 1 ≤ 2 ^ (8 * Nat.size m) := by
-    have h₁ : m * (Nat.size m + 1) < 2 ^ Nat.size m * 2 ^ Nat.size m :=
-      Nat.mul_lt_mul_of_lt_of_le hlt Nat.lt_two_pow_self (Nat.pow_pos (by norm_num))
-    calc _ ≤ (2 ^ Nat.size m * 2 ^ Nat.size m) ^ 4 := Nat.pow_lt_pow_left h₁ (by norm_num)
-      _ = 2 ^ (8 * Nat.size m) := by
-        rw [← pow_add, ← pow_mul]
-        ring_nf
-  have hlogJ : Nat.log 2 ((m * (Nat.size m + 1)) ^ 4 + 1) ≤ 8 * Nat.size m := by
-    calc _ ≤ Nat.log 2 (2 ^ (8 * Nat.size m)) := Nat.log_mono_right hJ
-      _ = 8 * Nat.size m := Nat.log_pow (by norm_num) _
+  have hlogn : Nat.log 2 (n + 1) ≤ Nat.size m := by nat_log
+  have h₁ : m * (Nat.size m + 1) < 2 ^ (2 * Nat.size m) := by nat_log
+  have hJ : (m * (Nat.size m + 1)) ^ 4 + 1 ≤ 2 ^ (8 * Nat.size m) :=
+    (Nat.pow_lt_pow_left h₁ (by decide)).trans_le (by nat_log)
+  have hlogJ : Nat.log 2 ((m * (Nat.size m + 1)) ^ 4 + 1) ≤ 8 * Nat.size m := by nat_log
   have hJ2 : (m * (Nat.size m + 1)) ^ 4 + 1 ≤ 2 * (m ^ 4 * (Nat.size m + 1) ^ 4) := by
     have : 1 ≤ m ^ 4 * (Nat.size m + 1) ^ 4 :=
       Nat.mul_pos (Nat.pow_pos hm1) (Nat.pow_pos (Nat.succ_pos _))

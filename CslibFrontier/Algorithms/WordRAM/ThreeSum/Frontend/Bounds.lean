@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Execute
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Derived native frontend word width and charged cost
@@ -101,10 +102,8 @@ theorem input_fits {κ w : ℕ} (input : List ℤ) (hw : width κ input.length �
 theorem key_lt_two_pow {U : ℕ} (hU : 1 ≤ U) {z : ℤ} (hz : |z| ≤ (U : ℤ)) :
     Signed.encode z < 2 ^ Cslib.Algorithms.ThreeSum.labelBits (2 * U) := by
   have hk := (Math.key_bounds hz).1
-  have hp := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (4 * U)
-  change Signed.encode z < 2 ^ (Nat.log 2 (2 * (2 * U)) + 1)
-  rw [show 2 * (2 * U) = 4 * U by omega]
-  exact lt_of_le_of_lt (show Signed.encode z ≤ 4 * U by omega) hp
+  unfold Cslib.Algorithms.ThreeSum.labelBits
+  nat_log
 
 /-- The explicit radix bit count has a logarithmic bound independent of admitted physical width. -/
 theorem digits_bound (κ n : ℕ) :
@@ -113,18 +112,13 @@ theorem digits_bound (κ n : ℕ) :
   let L := Nat.clog 2 (n + 2)
   let U := (n + 2) ^ κ
   have hL : 1 ≤ L := Nat.clog_pos (by decide) (show 1 < n + 2 by omega)
-  have hp : ChanHe.Parameters.Math.budget n U ≤ 2 ^ (E * L) := by
-    calc
-      _ ≤ (n + 2) ^ E := ChanHe.Parameters.Math.budget_polynomial κ n
-      _ ≤ (2 ^ L) ^ E := Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) _) _
-      _ = _ := by rw [← pow_mul]; congr 1; ring
   have h4 : 4 * U ≤ ChanHe.Parameters.Math.budget n U := by
     dsimp only [ChanHe.Parameters.Math.budget]
     omega
-  have hlog : Nat.log 2 (4 * U) ≤ E * L := by
-    calc
-      _ ≤ Nat.log 2 (2 ^ (E * L)) := Nat.log_mono_right (h4.trans hp)
-      _ = _ := Nat.log_pow (by decide) _
+  have hp : (n + 2) ^ E ≤ 2 ^ (E * L) := by nat_log
+  have h4e : 4 * U ≤ 2 ^ (E * L) :=
+    (h4.trans (ChanHe.Parameters.Math.budget_polynomial κ n)).trans hp
+  have hlog : Nat.log 2 (4 * U) ≤ E * L := by nat_log
   change Cslib.Algorithms.ThreeSum.labelBits (2 * U) ≤ _
   dsimp only [Cslib.Algorithms.ThreeSum.labelBits]
   rw [show 2 * (2 * U) = 4 * U by omega]
