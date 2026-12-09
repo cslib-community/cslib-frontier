@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -443,8 +444,7 @@ private theorem idealRun_backdoor (q : CommitmentBackdoor)
     idealRun κ C (queryNet (.inr q) >>= k) sF =
       idealRun κ C (k (.inr (sF.stepBackdoor q).1)) (sF.stepBackdoor q).2 := by
   refine congrArg (PMF.map _) ?_
-  rw [Machine.liftRightProgram_bind]
-  erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_ideal_queryNet_inr fcom κ C]
+  erw [Machine.closeEval_runFrom_liftRightProgram_bind, closeEval_ideal_queryNet_inr fcom κ C]
 
 /-- The simulator draws a private sample and goes on with it: the functionality is not asked. -/
 private theorem idealRun_sample {β : Type} (d : ProbComp β)
@@ -453,12 +453,7 @@ private theorem idealRun_sample {β : Type} (d : ProbComp β)
     (sF : CommitmentState) :
     idealRun κ C (ProbOracleComp.sample d >>= k) sF =
       d.eval.bind fun v => idealRun κ C (k v) sF := by
-  unfold idealRun
-  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-  exact PMF.bind_bind _ _ _
+  erw [idealRun, Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
 
 /-- The simulator asks the functionality on its backdoor only if `c` holds, and returns in
 either case. -/

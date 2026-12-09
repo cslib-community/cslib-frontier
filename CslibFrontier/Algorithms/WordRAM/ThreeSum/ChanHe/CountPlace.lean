@@ -147,17 +147,13 @@ theorem exec {w M N U t : ℕ} (x : Data 64) (values : ℕ → ℤ) (neg : Bool)
         y.regs i = x.regs i := by
   have hemod : encode (M : ℤ) = M + M := by simp [encode, two_mul]
   have hf : Fits (w + 2) (encode (M : ℤ)) := (encode_fits hmod).mono (by omega)
-  have fs : Fits (w + 2) (x.regs src + x.regs len) := hfit.of_le (by dsimp only [budget]; omega)
-  have fk : Fits (w + 2) (x.regs scratch + x.regs len) := hfit.of_le (by dsimp only [budget]; omega)
-  have fh : Fits (w + 2) (x.regs hist + M) := hfit.of_le (by dsimp only [budget]; omega)
-  have fn : Fits (w + 2) (x.regs len * x.regs len + x.regs len + 1) :=
-    hfit.of_le (by dsimp only [budget]; omega)
+  dsimp only [budget] at hfit
   have hsk : x.regs src + x.regs len ≤ x.regs scratch := by omega
   unfold program prepare
   refine WP.exists_execWithin ?_
-  wram_exec [hmreg, ← hemod, hf]
+  wram_exec * [hmreg, ← hemod, hf]
   wram_call (CountCall.exec 2 _ values hM hmod ..) [CountCall.length, CountCall.source,
-    CountCall.scratch, CountCall.histogram, hsigned, fs, fk, fh, fn, hsk, hkh, hinput, hinj]
+    CountCall.scratch, CountCall.histogram, hsigned, hsk, hkh, hinput, hinj]
     with a ⟨ham, _, har⟩
   replace ham :
       a.mem = Count.memory x.mem values (x.regs len) M (x.regs scratch) (x.regs hist) := by
@@ -167,13 +163,13 @@ theorem exec {w M N U t : ℕ} (x : Data 64) (values : ℕ → ℤ) (neg : Bool)
       (hc : i ≠ CountCall.result 2 := by decide) : a.regs i = x.regs i := by
     rw [har i (by omega) hc]
     wram_simp [hm]
-  wram_exec [ar src, ar scratch, ar len, ar hist, ar heavy, ar packed, ar modulus, ar tag,
+  wram_exec * [ar src, ar scratch, ar len, ar hist, ar heavy, ar packed, ar modulus, ar tag,
     ar column, ar distance, ar negative]
   wram_call (Place.exec _ values neg hM hN _ _ ht _ _ _ _
       (by
         rw [Place.budget]
         wram_simp [Data.comap_regs]
-        exact hfit.of_le (by dsimp only [budget]; omega))
+        fits)
       _ _ _ _
       (by
         wram_simp [Data.comap_regs, Data.comap_mem]
@@ -197,11 +193,11 @@ theorem exec {w M N U t : ℕ} (x : Data 64) (values : ℕ → ℤ) (neg : Bool)
   have yd : y.regs descriptor = x.regs descriptor := by
     rw [hframe descriptor (hb descriptor (by decide))]
     wram_simp [ar descriptor]
-  wram_exec [yd]
+  wram_exec * [yd]
   have hlen : CountCall.length 2 = len := rfl
   wram_simp [hlen, Data.comap_regs, Data.comap_mem] at hbm hbc ⊢
   refine ⟨by omega, ?_, fun i hi hm hc => ?_⟩
-  · rw [hbc, hbm, ham]
+  · rw [hbm, ham]
     rfl
   · rw [hframe i (hb i hi)]
     wram_simp [hb i hi, ar i hi hm hc]

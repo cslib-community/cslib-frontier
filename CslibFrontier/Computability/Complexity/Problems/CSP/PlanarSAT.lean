@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CSPCorrectness
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ordered polygonal Boolean CSP on the ordinary encoding
@@ -117,11 +118,9 @@ private theorem mem_P_of_rotation (encRel : Rel ↪ List Bool) {arity : Rel → 
     OrderedPolygonalCSPSAT arity sem ∈ P (encCSP encRel encNat) := by
   obtain ⟨solve, hs, hc⟩ := h
   refine ⟨fun F => (recoverCSP F).elim false (fun c => solve ⟨F, c⟩), ?_, fun F => ?_⟩
-  · have hpair := CSP.encRotationInstance_mk_polyTime encRel
-      (ComputableInPolyTime.fst (encCSP encRel encNat) Graph.encRotationCertificate)
-      (ComputableInPolyTime.snd (encCSP encRel encNat) Graph.encRotationCertificate)
-    exact ComputableInPolyTime.optionElimWithInput (recoverCSP_polyTime encRel encNat)
-      (.const false) (hs.comp hpair)
+  · have _ := recoverCSP_polyTime encRel encNat
+    have _ := @CSP.encRotationInstance_mk_polyTime Rel encRel
+    polytime
   · change F ∈ OrderedPolygonalCSPSAT arity sem ↔
       (recoverCSP F).elim false (fun c => solve ⟨F, c⟩) = true
     cases he : recoverCSP F with

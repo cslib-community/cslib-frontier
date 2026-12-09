@@ -153,9 +153,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
       (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
   have hpost : ComputableInPolyTime
       (fun q : (C × ℕ) × ℕ => (q.1.1, (q.1.2 + q.2) % modulus q.1.1))
-      (encProd (encProd encC encNat) encNat) (encProd encC encNat) :=
-    ComputableInPolyTime.prod (by fun_prop)
-      (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop))
+      (encProd (encProd encC encNat) encNat) (encProd encC encNat) := by polytime
   have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encProd encC encNat) := by
     fun_prop
   -- The round: a test, then either evaluate `r` and update the accumulator, or keep the state.

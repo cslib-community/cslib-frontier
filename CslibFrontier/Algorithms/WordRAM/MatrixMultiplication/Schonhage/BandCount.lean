@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPopulation
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native counting of all valid subset masks
@@ -38,40 +37,34 @@ theorem exec_countMasks {w : ℕ} (L m : ℕ) (x : Data 96)
       y.regs count = K L m ∧ y.regs mask = 2 ^ L ∧ y.mem = x.mem ∧
       (∀ i, i ≠ mask → i ≠ count → i ≠ residue → i ≠ population → i ≠ counter →
         i ≠ digit → y.regs i = x.regs i) := by
-  let P (j : ℕ) (y : Data 96) : Prop :=
-    y.mem = x.mem ∧ y.regs levels = L ∧ y.regs inner = m ∧ y.regs masks = 2 ^ L ∧
-      y.regs one = 1 ∧ y.regs two = 2 ∧
-      y.regs count = prefixCount L m j
-  have hb (y : Data 96) (hy : P (y.regs mask) y) (htlt : y.regs mask < 2 ^ L) :
-      ∃ z, ExecWithin w countBody y z (6 * L + 9) ∧ P (y.regs mask + 1) z ∧
-        z.regs mask = y.regs mask + 1 := by
-    obtain ⟨hmem, hL, hm, hM, h1, h2, hcount⟩ := hy
-    have hpc := prefixCount_le L m (y.regs mask)
-    refine WP.exists_execWithin ?_
-    unfold countBody
-    wram_call (exec_population L (y.regs mask) y hL rfl h1 h2 (hfit.of_le (by omega)))
-      with u ⟨hpop, humem, huf⟩
-    wram_exec *
-    · dsimp only [P]
-      wram_simp * [prefixCount_succ, hc]
-      exact humem.trans hmem
-    · dsimp only [P]
-      wram_simp * [prefixCount_succ, hc]
-      exact humem.trans hmem
-  suffices ∃ y, ExecWithin w countMasks x y ((6 * L + 11) * 2 ^ L + 4) ∧
-      y.regs count = K L m ∧ y.regs mask = 2 ^ L ∧ y.mem = x.mem by
-    obtain ⟨y, he, hc, ht, hm'⟩ := this
-    refine ⟨y, he, hc, ht, hm', fun i h1' h2' h3' h4' h5' h6' => he.regs_eq ?_⟩
-    revert i h1' h2' h3' h4' h5' h6'
-    simp only [countMasks, countBody, populationCode, Code.Preserves, Op.dest, Op.bin]
-    decide
+  let P (j : ℕ) (y : Data 96) : Prop := y.mem = x.mem ∧ y.regs count = prefixCount L m j
   wram_exec * [countMasks]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.2.2.2.1) hb
-    (by wram_simp; exact Nat.zero_le _)
-    (by dsimp only [P]; wram_simp [hL, hm, hM, h1, h2, prefixCount_zero]))
-    with y ⟨⟨hymem, _, _, _, _, _, hycount⟩, ht⟩
-  refine ⟨?_, by simpa only [ht, prefixCount_full] using hycount, ht, hymem⟩
-  wram_simp [ht]
-  nlinarith
+  wram_loop_count P limit (2 ^ L) cost (6 * L + 9) [hM]
+  · simp [prefixCount_zero]
+  · intro t htlt v m' ht ⟨hmem, hcount⟩
+    have hpc := prefixCount_le L m t
+    unfold countBody
+    wram_call (exec_population L t _ (by wram_simp [hL]) (by wram_simp [ht])
+      (by wram_simp [h1]) (by wram_simp [h2]) (by fits))
+      with u ⟨hpop, humem, huf⟩
+    have huc : u.regs count = prefixCount L m t :=
+      (huf count (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hcount])
+    have hum : u.regs inner = m :=
+      (huf inner (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [hm])
+    have hu1 : u.regs one = 1 :=
+      (huf one (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [h1])
+    have hut : u.regs mask = t :=
+      (huf mask (by decide) (by decide) (by decide) (by decide)).trans (by wram_simp [ht])
+    wram_exec [hpop, huc, hum, hu1, hut] <;>
+    · wram_simp [prefixCount_succ, hc, hut, huc]
+      exact humem.trans (by wram_simp [hmem])
+  · rintro v m' ht ⟨hymem, hycount⟩
+    refine ⟨by nlinarith, by simpa only [prefixCount_full] using hycount, ht, hymem,
+      fun i h1' h2' h3' h4' h5' h6' => ?_⟩
+    rw [Data.havoc_regs_of_preserves (by
+      revert i h1' h2' h3' h4' h5' h6'
+      simp only [countBody, populationCode, Code.Preserves, Op.dest, Op.bin]
+      decide)]
+    wram_simp [h1', h2']
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandPreparation

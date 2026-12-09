@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Malicious
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Concrete Games and Security Lifts for Malicious MPC
@@ -142,8 +143,7 @@ variable {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
 private theorem succProbability_map_le {α : Type u} (μ : PMF α) (p : α → Bool) {ε : ℝ≥0}
     (h : μ.toOuterMeasure {o | p o = true} ≤ ε) :
     Game.succProbability (μ.map p) ≤ ε := by
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, PMF.map_apply_eq_toOuterMeasure]
   exact h
 
 open Classical in
@@ -204,13 +204,12 @@ theorem StatisticallyDetectableFairSecure.falseBlame_succWithin {k : ℕ} {ε : 
   refine succProbability_map_le _ _ ?_
   obtain ⟨S, hS⟩ := hstat lam C hC (A lam)
   have hzero :
-      (idealFairDetectable f C S t).toOuterMeasure {d | ∃ p, d.blame = some p ∧ p ∉ C} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro d hd ⟨p, hp, hnot⟩
-    rcases delivered_or_blame_mem_of_mem_support_idealFairDetectable hd with
-      ⟨_, hnone⟩ | ⟨_, q, hq, hqeq⟩
-    · exact absurd (hp.symm.trans hnone) (by simp)
-    · exact hnot (Option.some.inj (hp.symm.trans hqeq) ▸ hq)
+      (idealFairDetectable f C S t).toOuterMeasure {d | ∃ p, d.blame = some p ∧ p ∉ C} = 0 :=
+    PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun d hd ⟨p, hp, hnot⟩ => by
+      rcases delivered_or_blame_mem_of_mem_support_idealFairDetectable hd with
+        ⟨_, hnone⟩ | ⟨_, q, hq, hqeq⟩
+      · exact absurd (hp.symm.trans hnone) (by simp)
+      · exact hnot (Option.some.inj (hp.symm.trans hqeq) ▸ hq)
   simpa only [decide_eq_true_eq, hzero, zero_add] using
     hS t {d | ∃ p, d.blame = some p ∧ p ∉ C}
 

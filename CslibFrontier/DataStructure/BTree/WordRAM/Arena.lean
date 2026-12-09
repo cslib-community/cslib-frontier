@@ -711,8 +711,7 @@ theorem shiftArrRight_outside (arrBase upper count : ℕ) (mem : ℕ → ℕ) (h
   induction count with
   | zero => rfl
   | succ j ih =>
-    update_simp [shiftArrRight]
-    exact ih (by omega) (by omega)
+    update_simp [shiftArrRight] using ih (by omega) (by omega)
 
 theorem shiftArrRight_shifted (arrBase upper count : ℕ) (mem : ℕ → ℕ) (hcount : count ≤ upper)
     (i : ℕ) (hi₁ : upper - count < i) (hi₂ : i ≤ upper) :
@@ -725,8 +724,7 @@ theorem shiftArrRight_shifted (arrBase upper count : ℕ) (mem : ℕ → ℕ) (h
     · update_simp [shiftArrRight]
       rw [Nat.sub_right_comm upper j 1]
       exact shiftArrRight_outside arrBase upper j mem (by omega) _ (by omega)
-    · update_simp [shiftArrRight]
-      exact ih (by omega) hgt
+    · update_simp [shiftArrRight] using ih (by omega) hgt
 
 /-- Index `o` of a family with position `p` removed, read in the family with `p` present: `o`
 below `p` and `o + 1` from `p` on (an `ℕ`-indexed `Fin.succAbove`). Inserting at `p` moves the
@@ -797,18 +795,14 @@ theorem memInitSingle_spec {base t k v : ℕ} (ht : 2 ≤ t) (mem : ℕ → ℕ)
       readNodeSet 0 base t mem' 0 = {0} := by
   intro mem'
   have hb := base_lt_nodeAddr base t 0 0
-  have hnk : numKeys base t mem' 0 = 1 := by
-    simp (disch := omega) only [numKeys, mem', memInitSingle, Function.update_of_ne,
-      Function.update_self]
+  have hnk : numKeys base t mem' 0 = 1 := by update_simp [numKeys, mem', memInitSingle]
   refine ⟨?_, ?_, ⟨?_, by omega, by omega⟩, fun i₁ i₂ h12 h2 => by omega, ?_, rfl⟩
   on_goal 4 =>
     obtain ⟨hk0, hv0⟩ : keyAt base t mem' 0 0 = k ∧ valAt base t mem' 0 0 = v := by
-      constructor <;> simp (disch := omega) only [keyAt, valAt, mem', memInitSingle,
-        Function.update_of_ne, Function.update_self, Nat.add_zero]
+      constructor <;> update_simp [keyAt, valAt, mem', memInitSingle]
     rw [toList_readTree_zero, List.ofFn_congr hnk, List.ofFn_succ, List.ofFn_zero]
     simp only [Fin.val_cast, Fin.val_zero, hk0, hv0]
-  all_goals simp (disch := omega) only [leafFlag, mem', memInitSingle, Function.update_of_ne,
-    Function.update_self]
+  all_goals update_simp [leafFlag, mem', memInitSingle]
 
 /-- Overwrite the value at `slot` of node `u` with `v`. -/
 @[expose] def memOverwriteVal (base t u slot v : ℕ) (mem : ℕ → ℕ) : ℕ → ℕ :=
@@ -932,11 +926,9 @@ theorem memInsertLeaf_spec {base t u slot k v : ℕ} {mem : ℕ → ℕ}
   have hlf' : leafFlag base t mem' u = 1 := by
     simpa (disch := omega) only [leafFlag, mem', memInsertLeaf, Function.update_of_ne,
       shiftArrRight_outside] using hv_u.1
-  have hnk' : numKeys base t mem' u = m + 1 := by
-    simp only [numKeys, mem', memInsertLeaf, Function.update_self]
+  have hnk' : numKeys base t mem' u = m + 1 := by update_simp [numKeys, mem', memInsertLeaf]
   have hkv_slot : (keyAt base t mem' u slot, valAt base t mem' u slot) = (k, v) := by
-    simp (disch := omega) only [keyAt, valAt, mem', memInsertLeaf, Function.update_of_ne,
-      Function.update_self]
+    update_simp [keyAt, valAt, mem', memInsertLeaf]
   have hkv' : ∀ o < m, (keyAt base t mem' u (skipAt slot o), valAt base t mem' u (skipAt slot o)) =
       (keyAt base t mem u o, valAt base t mem u o) := by
     intro o ho
@@ -1228,8 +1220,7 @@ theorem memSplitRoot_spec {l base t oldRoot cnt : ℕ} {mem : ℕ → ℕ}
       valAt base t mem' (cnt + 1) 0 = valAt base t mem oldRoot (t - 1) ∧
       childAt base t mem' (cnt + 1) 0 = oldRoot ∧ childAt base t mem' (cnt + 1) 1 = cnt := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-      simp (disch := omega) only [leafFlag, numKeys, keyAt, valAt, childAt, mem', memSplitRoot,
-        Function.update_of_ne, Function.update_self, Nat.add_zero]
+      update_simp [leafFlag, numKeys, keyAt, valAt, childAt, mem', memSplitRoot]
   have hv_new : ValidNode (l + 1) base t mem' (cnt + 1) := by
     simp only [ValidNode, hnk_r]
     refine ⟨hlf_r, le_rfl, by omega, fun j hj => ?_, fun j₁ j₂ hj₁ hj₂ hne => ?_⟩

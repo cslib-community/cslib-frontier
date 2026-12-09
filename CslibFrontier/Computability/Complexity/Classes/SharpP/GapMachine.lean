@@ -82,17 +82,8 @@ theorem exists_signed_verifier_machine (enc : α ↪ List Bool) (p : Polynomial 
     simpa using hp.length_eq
   have hreject : source.rejectCount (sourceClock.eval (enc a).length)
       (Cfg.init source.initial (enc a)) =
-      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) := by
-    rw [rejectCount, hhalt.branchCount_eq_countP (fun out => !(out == [true]))]
-    have hc := hp.countP_eq (fun out => !(out == [true]))
-    simp only [List.countP_map, Function.comp_def] at hc
-    rw [hc, BitString.countP_enumList]
-    have hn := Complexity.acceptCount_add_card_filter_eq_false
-      (V := verifier) (a := a) (n := p.eval (enc a).length)
-    simpa [encBool_apply] using (show
-      (Finset.univ.filter fun word : BitString (p.eval (enc a).length) =>
-        verifier (a, List.ofFn word) = false).card =
-      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) by lia)
+      2 ^ p.eval (enc a).length - Complexity.acceptCount verifier a (p.eval (enc a).length) :=
+    (acceptCount_and_rejectCount_of_perm_enumList source _ _ hhalt hp).2
   have hclock : clock.eval (enc a).length =
       sourceClock.eval (enc a).length + (sourceClock.eval (enc a).length + 4 + 1) := by
     simp [clock]

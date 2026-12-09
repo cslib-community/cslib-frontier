@@ -12,11 +12,11 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -74,6 +74,9 @@ They are hypotheses, not theorems.
   discrete logarithms.
 * `Cslib.Crypto.PairingGroupFamily.decisionBDH_iff_encoded`: word-level equivalence for Decision
   BDH.
+* `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_expected_inv_order`,
+  `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_inv_order`: `DecisionBDH` implies
+  negligible expected inverse group order (and deterministic-schedule `(P.G₀.order (d n))⁻¹`).
 * `Cslib.Crypto.PairingGroupFamily.not_ddh_of_symmetric`: symmetric pairings break DDH.
 * `Cslib.Crypto.PairingGroupFamily.DiscreteLog.target_of_sourceZero`,
   `Cslib.Crypto.PairingGroupFamily.DiscreteLog.target_of_sourceOne`: source-group discrete-log
@@ -428,6 +431,54 @@ theorem decisionBDH_iff_encoded (setup : ℕ → PMF P.G₀.Desc) :
       funext₂ fun n d => funext fun u₀ => funext fun u₁ => funext fun v₀ => funext fun w₁ =>
         funext fun z => hwEq ⟨n, d, u₀, u₁, v₀, w₁, z⟩
     exact h (fun n tup => w (n, tup)) hwPPT
+
+/-- Identity-element Decision BDH test accepting iff both `u₀ = 0` and `z = 0`. -/
+private def dbdhIdentityTest : P.DBDHDistinguisher :=
+  fun _ _ u₀ _ _ _ z => pure (decide (u₀ = 0) && decide (z = 0))
+
+private theorem isPPT_dbdhIdentityTest : P.dbdhIdentityTest.IsPPT := by
+  have hd := P.encDBDHInput_groupParameters_polyTime .id'
+  refine (((P.encDBDHInput_leftZero_polyTime .id').beq
+    (P.G₀.computableInPolyTime_encode_zero hd)).bool_and'
+    ((P.encDBDHInput_candidateTarget_polyTime .id').beq
+      (P.GT.toFamily.computableInPolyTime_encode_zero hd))).isPPTOn.congr fun x => ?_
+  simp only [dbdhIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
+    (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
+
+/-- **Expected inverse group order is negligible under `DecisionBDH`** (original): if
+`P.DecisionBDH setup` holds, then `n ↦ (∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal` is
+negligible. -/
+theorem DecisionBDH.negligible_expected_inv_order {P : PairingGroupFamily}
+    {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
+    Negligible fun n => (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  have hadv := hDBDH P.dbdhIdentityTest P.isPPT_dbdhIdentityTest
+  have hbound : ∀ n, (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (dbdhRealGame P setup P.dbdhIdentityTest n)
+        (dbdhRandomGame P setup P.dbdhIdentityTest n) := by
+    intro n
+    refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
+      (fun d => ?_) (fun d => ?_)
+    · simp only [eval_dbdhRealExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
+      have hcond (a b c : ZMod (P.G₀.order d)) :
+          (decide (a = 0) && decide (a * b * c = 0)) = decide (a = 0) := by
+        by_cases ha : a = 0 <;> simp [ha]
+      simp only [hcond, PMF.bind_const]
+      simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+    · simp only [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, PMF.bind_const]
+      rw [Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+        PMF.uniformOfFintype_apply, ZMod.card]
+  negligible using hbound
+
+/-- Along a deterministic group-parameter schedule `d : ℕ → P.G₀.Desc`, `P.DecisionBDH` at
+`fun n => PMF.pure (d n)` implies that `(P.G₀.order (d n) : ℝ≥0)⁻¹` is negligible (original). -/
+theorem DecisionBDH.negligible_inv_order {P : PairingGroupFamily} {d : ℕ → P.G₀.Desc}
+    (hDBDH : P.DecisionBDH (fun n => PMF.pure (d n))) :
+    Negligible fun n => (P.G₀.order (d n) : ℝ≥0)⁻¹ := by
+  refine hDBDH.negligible_expected_inv_order.congr fun n => ?_
+  simp [PMF.pure_apply]
 
 /-! ### Direct §15.4 consequences (p. 625) -/
 

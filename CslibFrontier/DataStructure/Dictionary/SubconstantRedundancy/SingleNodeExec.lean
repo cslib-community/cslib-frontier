@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Rehas
 public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Foundations.Analysis.ENNRealGeomSum
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Tactic.NormNum
@@ -294,13 +295,11 @@ theorem evalWith_sampleGoodNodeSeed_some_le (hcr : P.ConcentrationReady)
     have hgood_a : OracleComp.evalWith (P.goodSeedLaw hcr)
         (OracleComp.query (spec := P.goodSeedSpec) ⟨ℓ, hℓ, s, hb⟩ >>= fun r => pure r.val) a =
         (#G₀ : ℝ≥0∞)⁻¹ := by
-      rw [OracleComp.evalWith_bind, PMF.bind_apply,
-        tsum_eq_single (⟨a, ha⟩ : P.goodSeedSpec ⟨ℓ, hℓ, s, hb⟩)]
-      · rw [OracleComp.evalWith_query, OracleComp.evalWith_pure, PMF.pure_apply,
-          ite_eq_left rfl, mul_one, P.goodSeedLaw_apply hcr]
-      · intro r hr
-        have hne : a ≠ r.val := fun h => hr (Subtype.ext h.symm)
-        simp [OracleComp.evalWith_pure, PMF.pure_apply, hne]
+      rw [OracleComp.evalWith_bind, Probability.PMF.bind_apply_eq_of_unique _ (a₀ := ⟨a, ha⟩)
+        fun r _ hr => by simp [OracleComp.evalWith_pure, PMF.pure_apply,
+          show a ≠ r.val from fun h => hr (Subtype.ext h.symm)],
+        OracleComp.evalWith_query, OracleComp.evalWith_pure, PMF.pure_apply_self, mul_one,
+        P.goodSeedLaw_apply hcr]
     rw [P.seedDrawLaw_apply ℓ a, hgood_a]
     set q : ℝ≥0∞ := (P.seedDrawLaw ℓ).toOuterMeasure {g : P.NodeSeed ℓ | ¬ P.IsGoodNodeSeed ℓ g s}
     let p : ℝ≥0∞ := (#G₀ : ℝ≥0∞) * (C : ℝ≥0∞)⁻¹

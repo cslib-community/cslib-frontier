@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.CountStep
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Tactic.WramOmega
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native count pass for wanted positions
@@ -41,40 +39,29 @@ theorem exec_clearCounts {w L m N Q : ℕ} (x : Data 96) (hx : Parameters L m N 
       (∀ a, a < countAddress L Q ∨ countAddress L Q + numBands L m N ^ 2 ≤ a →
         y.mem a = x.mem a) := by
   let T := numBands L m N ^ 2
-  let body : Code .standard 96 := ram[
-    pointer ← counts + index; *pointer ← BandPreparation.zero;
-    index ← index + BandPreparation.one ]
-  let P (k : ℕ) (z : Data 96) : Prop := Parameters L m N Q z ∧
+  let P (k : ℕ) (z : Data 96) : Prop :=
     (∀ t < k, z.mem (countAddress L Q + t) = 0) ∧
     (∀ a, a < countAddress L Q ∨ countAddress L Q + T ≤ a → z.mem a = x.mem a)
-  have hb (z : Data 96) (hz : P (z.regs index) z) (hn : z.regs index < T) :
-      ∃ u, ExecWithin w body z u 3 ∧ P (z.regs index + 1) u ∧
-        u.regs index = z.regs index + 1 := by
-    obtain ⟨hzp, hzt, hza⟩ := hz
+  wram_exec [clearCounts]
+  wram_loop_count P limit T cost 3 [hx.tileCount]
+  · intro k hn v m' hk ⟨hzt, hza⟩
     have hl := local_fits hfit
     have hend := memoryLimit_eq L m N Q
     have h10 := Nat.zero_le (10 ^ L)
-    have hfaddr : Fits w (countAddress L Q + z.regs index) := hl.of_le (by wram_omega)
-    have hnext : Fits w (z.regs index + 1) := hl.of_le (by dsimp [T] at hn; omega)
-    refine WP.exists_execWithin ?_
-    dsimp only [body]
-    wram_exec * [hfaddr, hnext]
-    refine ⟨⟨by regs_frame, ?_, ?_⟩, by wram_simp⟩
-    · intro t ht
-      by_cases h : t = z.regs index
-      · subst h; wram_simp
-      · wram_simp; exact hzt t (by omega)
-    · intro a ha
-      have hne : a ≠ countAddress L Q + z.regs index := by rcases ha with ha | ha <;> omega
+    have hfaddr : Fits w (countAddress L Q + k) := hl.of_le (by wram_omega)
+    have hnext : Fits w (k + 1) := hl.of_le (by dsimp [T] at hn; omega)
+    wram_exec * [hk, hfaddr, hnext]
+    refine ⟨by wram_simp [hk], fun t ht => ?_, fun a ha => ?_⟩
+    · by_cases h : t = k
+      · subst h
+        wram_simp
+      · wram_simp
+        exact hzt t (by omega)
+    · have hne : a ≠ countAddress L Q + k := by rcases ha with ha | ha <;> omega
       wram_simp [hne]
       exact hza a ha
-  refine WP.exists_execWithin ?_
-  wram_exec [clearCounts]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.tileCount) hb
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, by wram_simp; simp, fun _ _ => rfl⟩)
-    with y ⟨⟨hyp, hyzero, hyframe⟩, _⟩
-  exact ⟨by wram_simp; omega, hyp, hyzero, hyframe⟩
+  · rintro v m' - ⟨hyzero, hyframe⟩
+    exact ⟨by omega, by regs_frame, hyzero, hyframe⟩
 
 /-- Every original query is loaded and its actual tile computed. Duplicate input pairs
 increase counts independently; the readonly input and both computed tables are preserved. -/
@@ -93,27 +80,22 @@ theorem exec_countQueries {w L m N Q : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ 
   let key := tileKey L m N ∘ pairs
   let T := numBands L m N ^ 2
   let P (k : ℕ) (z : Data 96) : Prop := Parameters L m N Q z ∧
-    (∀ i < Q, z.mem (5 + 2 * i) = (pairs i).1 ∧
-      z.mem (5 + 2 * i + 1) = (pairs i).2) ∧
+    (∀ i < Q, z.mem (5 + 2 * i) = (pairs i).1 ∧ z.mem (5 + 2 * i + 1) = (pairs i).2) ∧
     (∀ t < T, z.mem (countAddress L Q + t) = Nat.count (fun k => key k = t) k) ∧
     (∀ a, a < countAddress L Q ∨ countAddress L Q + T ≤ a → z.mem a = x.mem a)
-  have hb (z : Data 96) (hz : P (z.regs index) z) (hn : z.regs index < Q) :
-      ∃ u, ExecWithin w countStep z u 14 ∧
-        P (z.regs index + 1) u ∧ u.regs index = z.regs index + 1 := by
-    obtain ⟨u, he, hu, hidx, hcounts, hf⟩ := exec_countStep hm pairs hn (hpairs _ hn)
-      z hz.1 rfl (hz.2.1 _ hn) hz.2.2.1 hfit
-    refine ⟨u, he, ⟨hu, ?_, hcounts, fun a ha => (hf a ha).trans (hz.2.2.2 a ha)⟩, hidx⟩
-    intro i hi
+  wram_exec [countQueries]
+  wram_loop_count P limit Q cost 14 [hx.queryCount]
+  · exact ⟨by regs_frame, hinput, fun t ht => by simpa [Nat.count_zero] using hzero t ht⟩
+  · intro k hn v m hk ⟨hzp, hzi, hzc, hzf⟩
+    refine WP.of_spec (exec_countStep hm pairs hn (hpairs _ hn) _ hzp (by wram_simp [hk])
+      (by wram_simp; exact hzi _ hn) (by wram_simp; exact hzc) hfit) ?_
+    rintro u ⟨hu, hidx, hcounts, hf⟩
+    refine ⟨le_rfl, hidx, hu, fun i hi => ?_, hcounts,
+      fun a ha => (hf a ha).trans (by wram_simp [hzf a ha])⟩
     have ha : 5 + 2 * i + 1 < countAddress L Q := by wram_omega
     rw [hf _ (Or.inl (by omega)), hf _ (Or.inl ha)]
-    exact hz.2.1 i hi
-  refine WP.exists_execWithin ?_
-  wram_exec [countQueries]
-  wram_call (ExecWithin.loop_count P (fun _ hy => hy.1.queryCount) hb
-    (by wram_simp; exact Nat.zero_le _)
-    ⟨by regs_frame, hinput, fun t ht => by wram_simp [hzero t ht, Nat.count_zero],
-      fun _ _ => rfl⟩)
-    with y ⟨⟨hyp, _, hycounts, hyframe⟩, _⟩
-  exact ⟨by wram_simp; omega, hyp, hycounts, hyframe⟩
+    wram_simp [hzi i hi]
+  · rintro v m - ⟨hyp, -, hycounts, hyframe⟩
+    exact ⟨by omega, hyp, hycounts, hyframe⟩
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted

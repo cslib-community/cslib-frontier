@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -772,7 +773,7 @@ private theorem lawFrom_bestLaw (law : List Bool → PMF Bool) (b : ℝ) (T : �
     cases bits.headD false <;> simp
   | n + 1, bits, h => by
     have hlen : T - bits.length = n := by omega
-    rw [lawFrom, PMF.bind_apply, tsum_fintype, Fintype.sum_bool,
+    rw [lawFrom, PMF.bind_bool_apply,
       lawFrom_bestLaw law b T n (true :: bits) (by simp; omega),
       lawFrom_bestLaw law b T n (false :: bits) (by simp; omega), rejectValue, bestLaw, hlen]
     split_ifs with hle
@@ -963,12 +964,9 @@ private theorem accept_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
     rw [lawFrom]
     exact (mul_le_of_le_one_left' tsub_le_self).trans le_self_add
   | n + 1, history, stateA, stateB => by
-    have hlaw : lawFrom law (n + 1) history.bits true =
-        law history.bits true * lawFrom law n (true :: history.bits) true +
-          law history.bits false * lawFrom law n (false :: history.bits) true := by
-      rw [lawFrom, PMF.bind_apply, tsum_bool, add_comm]
-    rw [ev_runFrom_succ, ev_honestProposer_claim, PMF.bind_map, PMF.bind_apply, hlaw,
-      ← tsum_countLaw_mul_mix (law history.bits) (N := P.grid), ← ENNReal.tsum_mul_left]
+    rw [ev_runFrom_succ, ev_honestProposer_claim, PMF.bind_map, PMF.bind_apply, lawFrom,
+      PMF.bind_bool_apply, ← tsum_countLaw_mul_mix (law history.bits) (N := P.grid),
+      ← ENNReal.tsum_mul_left]
     simp only [Function.comp_def, mul_left_comm (1 - vc) (countLaw _ _ _)]
     conv_rhs => rw [Nat.cast_add, Nat.cast_one, mul_add, mul_one, add_mul]
     refine tsum_mul_le_tsum_mul_add_of_far _

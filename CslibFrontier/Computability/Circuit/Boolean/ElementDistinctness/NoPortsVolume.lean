@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingGrid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Element distinctness in the absence of metric ports
@@ -87,13 +87,11 @@ private theorem eventually_rpow_lt_of_log_bound {C ε : ℝ} (hC : 0 < C) (hε :
     ∀ᶠ h : ℕ in atTop, ∀ p : ℝ, 0 ≤ p →
       (h : ℝ) ≤ C * p ^ 2 * Real.log (2 + h * p) → (h : ℝ) ^ ε < p := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
-      ((isLittleO_log_rpow_atTop (show 0 < 1 - 2 * ε by linarith)).bound
+      (Real.eventually_log_le_mul_rpow (show 0 < 1 - 2 * ε by linarith)
         (show 0 < 1 / (6 * C) by positivity)),
     eventually_ge_atTop 2] with h hlim hh
   have hh' : (2 : ℝ) ≤ h := by exact_mod_cast hh
   have hh0 : (0 : ℝ) < h := by positivity
-  rw [Real.norm_of_nonneg (Real.log_nonneg (by linarith)),
-    Real.norm_of_nonneg (Real.rpow_nonneg hh0.le _)] at hlim
   have hlim' : 3 * C * Real.log h < (h : ℝ) ^ (1 - 2 * ε) := by
     have : 0 < (h : ℝ) ^ (1 - 2 * ε) := Real.rpow_pos_of_pos hh0 _
     rw [one_div_mul_eq_div, le_div_iff₀ (by positivity)] at hlim

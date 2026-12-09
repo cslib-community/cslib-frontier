@@ -761,9 +761,8 @@ theorem sampleScheme_law {w U' off₀ : ℕ} {senv : FySchemeEnv} {s₀ : Memory
               rw [Nat.add_mul, one_mul]
               omega)
       _ = _ := by
-          rw [samplePerm_law hw_eq hw hpow, PMF.uniformOfFintype_bind_map]
-          exact PMF.uniformOfFintype_map_equiv
-            (Fin.consEquiv fun _ : Fin (m + 1) => Equiv.Perm (Fin senv.permLen))
+          rw [samplePerm_law hw_eq hw hpow]
+          relabel_uniform (Fin.consEquiv fun _ : Fin (m + 1) => Equiv.Perm (Fin senv.permLen))
 
 /-- Exact `DynamicMatching.schemePMF U' n'` uniformity when `senv.permLen = U' + n'`. -/
 theorem sampleScheme_eq_schemePMF {w U' n' off₀ : ℕ} {senv : FySchemeEnv}

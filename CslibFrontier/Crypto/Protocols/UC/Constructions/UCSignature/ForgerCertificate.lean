@@ -209,54 +209,12 @@ private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit
 /-! ### Polynomial-time certificates for the shared transitions -/
 
 @[local fun_prop]
-private theorem computable_forgeState_getKey :
-    ComputableInPolyTime (fun p : List Bool × ForgeState => p.2.getKey p.1)
-      (encProd encBits encForgeState) (encSilentOption encBits) := by
-  realize_ppt [ForgeState.getKey]
-
-@[local fun_prop]
-private theorem computable_forgeState_register :
-    ComputableInPolyTime ForgeState.register encForgeState (encProd encBool encForgeState) := by
-  realize_ppt [ForgeState.register]
-
-@[local fun_prop]
-private theorem computable_forgeState_verify (S : WordSignatureScheme) :
-    ComputableInPolyTime
-      (fun x : (List Bool × ForgeState) × (List Bool × List Bool × List Bool) =>
-        x.1.2.verify S x.1.1 x.2.1 x.2.2.1 x.2.2.2)
-      (encProd (encProd encBits encForgeState) (encProd encBits (encProd encBits encBits)))
-      (encProd encBool encForgeState) := by
-  have := S.verify_polyTime
-  realize_ppt [ForgeState.verify]
-
-@[local fun_prop]
 private theorem computable_sigForgeOnInput :
     ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => sigForgeOnInput x.1.1 x.1.2 x.2)
       (encProd sigPartyPort.query encForgeFull) (encProd sigPartyPort.reply encForgeFull) := by
   have := computable_sigSlots_onSigner
   have := computable_sigSlots_onVerifier
-  realize_ppt [sigForgeOnInput, SigSlots.onInput, sigPartyPort, WordPort.party]
-
-@[local fun_prop]
-private theorem computable_sigForgeTickKeyGen :
-    ComputableInPolyTime sigForgeTickKeyGen encForgeFull encForgeFull := by
-  realize_ppt [sigForgeTickKeyGen]
-
-@[local fun_prop]
-private theorem computable_sigForgeNeedsSign :
-    ComputableInPolyTime sigForgeNeedsSign encForgeFull encBool := by
-  realize_ppt [sigForgeNeedsSign]
-
-@[local fun_prop]
-private theorem computable_sigForgeAfterSign :
-    ComputableInPolyTime (fun p : ForgeFull × List Bool => sigForgeAfterSign p.1 p.2)
-      (encProd encForgeFull encBits) encForgeFull := by
-  realize_ppt [sigForgeAfterSign]
-
-@[local fun_prop]
-private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
-    ComputableInPolyTime (sigForgeTickVerify S) encForgeFull encForgeFull := by
-  realize_ppt [sigForgeTickVerify]
+  realize_ppt [sigForgeOnInput, ForgeState.getKey, SigSlots.onInput, sigPartyPort, WordPort.party]
 
 /-- Input bundle for one word-level activation of `sigForgeWord`: PPT parameters, protocol
 channel request, and encoded state word. -/
@@ -292,7 +250,9 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
       (branch := fun t (z : ForgeCall × SigNetQ) =>
         tickWord S z.1.param.replyBound (decForgeFull.decode z.1.state) t)
       (ComputableInPolyTime.snd encForgeCall sigTickPort.query) fun t => ?_
-    cases t <;> realize_ppt [tickWord]
+    have := S.verify_polyTime
+    cases t <;> realize_ppt [tickWord, sigForgeTickKeyGen, ForgeState.register,
+      sigForgeNeedsSign, sigForgeAfterSign, sigForgeTickVerify, ForgeState.verify]
   refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite (Unit ⊕ Unit))
     (branch := fun chan (x : ForgeCall) =>
       sigForgeWord S x.param.replyBound chan x.request.2 (decForgeFull.decode x.state))
@@ -300,9 +260,8 @@ private theorem isOraclePPTOn_sigForgeWord (S : WordSignatureScheme) :
   rcases chan with ⟨⟩ | ⟨⟩
   · realize_ppt [sigForgeWord]
   · dsimp only [sigForgeWord]
-    exact htick.preprocess (by realize_ppt :
-      ComputableInPolyTime (fun x : ForgeCall => (x, sigTickPort.queryDecoder.decode x.request.2))
-        encForgeCall (encProd encForgeCall sigTickPort.query))
+    exact htick.preprocess (prepare := fun x => (x, sigTickPort.queryDecoder.decode x.request.2))
+      (by realize_ppt)
 
 /-! ### The activation of the family is the word-level activation -/
 
@@ -501,17 +460,12 @@ private def sigForgeCertificate (S : WordSignatureScheme) :
   growth p w :=
     4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode w)).length + 4 * p.replyBound + 6
   growth_poly := by
-    have hbound : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
-        (·.replyBound) := by
-      simpa only [encUnary_apply, List.length_replicate] using
-        (by fun_prop : ComputableInPolyTime (fun p : PPTParam 2 => p.replyBound)
-          (encPPTParam 2) encUnary).polyBounded_length
-    exact (((PolyBounded.const 4).mul
-      (sigPartyPort.queryDecoder.computableInPolyTime.comp
-        (ComputableInPolyTime.snd (encPPTParam 2) encBits)).polyBounded_length).add
-      ((PolyBounded.const 4).mul
-        (hbound.comp (ComputableInPolyTime.fst (encPPTParam 2) encBits).polyBounded_length))).add
-      (PolyBounded.const 6)
+    simpa only [encUnary_apply, List.length_replicate] using
+      (by realize_ppt : ComputableInPolyTime
+        (fun x : PPTParam 2 × List Bool =>
+          4 * (sigPartyPort.query (sigPartyPort.queryDecoder.decode x.2)).length +
+            4 * x.1.replyBound + 6)
+        (encProd (encPPTParam 2) encBits) encUnary).polyBounded_length
   preserve := fun p request s result hresult => by
     have hmem := (congrArg
       (fun prog : WordOracleComp Unit (List Bool × List Bool) => result ∈ OracleComp.support prog)

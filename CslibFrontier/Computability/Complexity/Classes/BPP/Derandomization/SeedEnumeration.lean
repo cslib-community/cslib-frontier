@@ -15,12 +15,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Derandomization by enumerating the seeds of a generator
@@ -181,10 +179,8 @@ theorem exists_computableInO_seedDecider {V : α × List Bool → Bool}
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D) := by
   -- the decider on padded instances `(x, N)`, with seeds of `⌊log₂ N⌋` bits
   set encP := encProd enc encUnary
-  have hfst : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => p.1.1)
-      (encProd encP encBits) enc := (fst enc encUnary).comp (fst encP encBits)
   have hV' : ComputableInPolyTime (fun p : (α × ℕ) × List Bool => V (p.1.1, p.2))
-      (encProd encP encBits) encBool := hV.comp (hfst.prod (snd encP encBits))
+      (encProd encP encBits) encBool := by polytime
   have hlog : ComputableInPolyTime (fun q : α × ℕ => Nat.log 2 q.2) encP encUnary :=
     binary_log_two.comp (unary_to_binary.comp (snd enc encUnary))
   have hbudget : PolyBounded (fun q : α × ℕ => (encP q).length) fun q => 2 ^ Nat.log 2 q.2 := by

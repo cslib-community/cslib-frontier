@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Extremal
 public import Mathlib.Order.Interval.Set.Defs
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.LocalExtr.Rolle
@@ -759,16 +760,13 @@ private theorem abs_eval_le_of_zolotarev_sign {m : ℕ} {r q : ℝ[X]} (hr_deg :
   have hcard : #(insert x (univ.image c)) = m + 2 := by
     rw [card_insert_of_notMem hx_not_mem, card_image_of_injective _ hc_mono.injective,
       card_univ, Fintype.card_fin]
-  have hsub : (insert x (univ.image c)).val ⊆ Q.roots := by
-    intro t ht
-    rcases mem_insert.mp (by exact ht : t ∈ insert x (univ.image c)) with rfl | ht'
-    · exact (mem_roots hQ_ne).mpr hQx
+  have hle_deg := Polynomial.card_le_natDegree_of_forall_eval_eq_zero
+    (s := insert x (univ.image c)) hQ_ne fun t ht => by
+    rcases mem_insert.mp ht with rfl | ht'
+    · exact hQx
     · obtain ⟨j, -, rfl⟩ := mem_image.mp ht'
-      exact (mem_roots hQ_ne).mpr (hc_root j)
-  have hle_deg := (Multiset.card_le_card
-    ((Multiset.le_iff_subset (insert x (univ.image c)).nodup).mpr hsub)).trans
-    (Polynomial.card_roots' Q)
-  rw [Finset.card_val, hcard, hQ_deg] at hle_deg
+      exact hc_root j
+  rw [hcard, hQ_deg] at hle_deg
   omega
 
 /-- The Shadrin majorant polynomial `k⁻¹ (X² - 1) T_d^{(k+1)} + X T_d^{(k)}` has degree
@@ -1124,15 +1122,10 @@ theorem abs_eval_iterate_derivative_le_of_forall_node {d k : ℕ} (hk : 1 ≤ k)
   rcases eq_or_lt_of_le hM_nonneg with rfl | hM_pos
   · have hp0 : p = 0 := by
       by_contra hne
-      have hcard : #(Finset.range (d + 1)) = d + 1 := Finset.card_range (d + 1)
-      have hsub : ((Finset.range (d + 1)).image (Chebyshev.node d)).val ⊆ p.roots := by
-        intro t ht
-        obtain ⟨i, hi, rfl⟩ := mem_image.mp (by exact ht : t ∈ (Finset.range (d + 1)).image _)
-        exact (mem_roots hne).mpr (abs_nonpos_iff.mp (hM i (Nat.lt_succ_iff.mp (mem_range.mp hi))))
-      have hle := (Multiset.card_le_card
-        ((Multiset.le_iff_subset ((Finset.range (d + 1)).image _).nodup).mpr hsub)).trans
-        (Polynomial.card_roots' p)
-      rw [Finset.card_val, card_image_of_injOn (Chebyshev.strictAntiOn_node d).injOn, hcard] at hle
+      have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hne
+        (Chebyshev.strictAntiOn_node d).injOn fun i hi =>
+        abs_nonpos_iff.mp (hM i (Nat.lt_succ_iff.mp (mem_range.mp hi)))
+      rw [Finset.card_range] at hle
       omega
     simp [hp0]
   have hscale : |(derivative^[k] (C M⁻¹ * p)).eval x| ≤

@@ -102,10 +102,9 @@ theorem bound_exec {w base count limit : ℕ} (x₀ : Data 8)
   wram_exec * [boundCode]
   let P (j : ℕ) (y : Data 8) : Prop :=
     y.mem = mem ∧ y.regs verdict = (decide (∀ i < j, mem (base + i) ≤ limit)).toNat
-  refine WP.loop_count (N := count) (T := 5) P (by decide)
-    (by wram_simp [hl₀]) (by wram_simp [Nat.zero_le])
-    ⟨rfl, by wram_simp; rfl⟩ (fun k hk v m hidx ⟨hm, hv⟩ => ?_) fun v m _ ⟨hm, hv⟩ => ?_
-  · wram_simp at hidx hm hv
+  wram_loop_count P limit count cost 5 [hl₀]
+  · exact ⟨rfl, by simp⟩
+  · intro k hk v m hidx ⟨hm, hv⟩
     have hall : (∀ i < k + 1, mem (base + i) ≤ limit) ↔
         (∀ i < k, mem (base + i) ≤ limit) ∧ mem (base + k) ≤ limit := Nat.forall_lt_succ_right
     have hread : m (base + k) = mem (base + k) := congrFun hm _
@@ -114,7 +113,8 @@ theorem bound_exec {w base count limit : ℕ} (x₀ : Data 8)
     · wram_simp [P, hm, hall, Nat.not_le_of_gt hbad]
       simp
     · wram_simp [P, hm, hv, hall, Nat.le_of_not_gt hbad]
-  · wram_simp [hs₀, hl₀, hc₀] at hm hv ⊢
+  · intro v m _ ⟨hm, hv⟩
+    wram_simp [hs₀, hl₀, hc₀]
     exact ⟨by omega, hm, hv⟩
 
 /-- Starting with arbitrary scratch registers, the scan preserves its input interval and
@@ -132,12 +132,10 @@ theorem sum_exec_remaining {w base count limit : ℕ} (x₀ : Data 8)
   let P (j : ℕ) (y : Data 8) : Prop :=
     y.mem = mem ∧ y.regs cap = limit - wordSum mem base j ∧
     y.regs verdict = (decide (wordSum mem base j ≤ limit)).toNat
-  refine WP.loop_count (N := count) (T := 6) P (by decide)
-    (by wram_simp [hl₀]) (by wram_simp [Nat.zero_le])
-    ⟨rfl, by wram_simp [hc₀, wordSum, Finset.sum_range_zero, Nat.sub_zero],
-      by wram_simp [wordSum, Finset.sum_range_zero]; rfl⟩
-    (fun k hk v m hidx ⟨hm, hc, hv⟩ => ?_) fun v m _ ⟨hm, hc, hv⟩ => ?_
-  · wram_simp at hidx hm hc hv
+  wram_loop_count P limit count cost 6 [hl₀]
+  · exact ⟨rfl, by wram_simp [hc₀, wordSum, Finset.sum_range_zero, Nat.sub_zero],
+      by simp [wordSum]⟩
+  · intro k hk v m hidx ⟨hm, hc, hv⟩
     let x := mem (base + k)
     have hread : m (base + k) = x := congrFun hm _
     have hsum : wordSum mem base (k + 1) = wordSum mem base k + x := by
@@ -154,7 +152,8 @@ theorem sum_exec_remaining {w base count limit : ℕ} (x₀ : Data 8)
         rw [hsum, Nat.sub_sub]
       wram_exec * [hs₀, hc, hidx, hread, hbad, hLe]
       wram_simp [P, hm, hv, hSub, hAdd]
-  · wram_simp [hs₀, hl₀] at hm hc hv ⊢
+  · intro v m _ ⟨hm, hc, hv⟩
+    wram_simp [hs₀, hl₀]
     exact ⟨by omega, hm, hc, hv⟩
 
 end Cslib.WordRAM.BoundedWordScan

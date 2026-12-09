@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -106,15 +107,12 @@ variable {α β γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool} {e
 private theorem eval_dyadicSample_eq_sampleBinaryNat (bits : ℕ → ℕ) (κ : ℕ) :
     (dyadicSample bits κ).eval = (ProbComp.sampleBinaryNat (bits κ)).eval := by
   ext y
-  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat, PMF.map_apply]
+  rw [eval_dyadicSample_apply, ProbComp.eval_sampleBinaryNat]
   split_ifs with hy
-  · rw [tsum_eq_single (⟨y, hy⟩ : Fin (2 ^ bits κ))]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro x hx
-      simp [show y ≠ x.val from fun h => hx (Fin.ext h.symm)]
-  · symm
-    rw [tsum_fintype]
-    exact Finset.sum_eq_zero fun x _ => by simp [show y ≠ x.val by omega]
+  · rw [PMF.map_apply_eq_of_unique _ (a₀ := ⟨y, hy⟩) rfl fun _ _ h => Fin.ext h,
+      PMF.uniformOfFintype_apply]
+    simp
+  · exact (PMF.map_apply_eq_zero_of_forall_ne _ fun x _ h => by omega).symm
 
 @[local fun_prop] private theorem isPPTOn_dyadicSample {bits : ℕ → ℕ} {f : α → ℕ}
     (hb : CPT bits encUnary encUnary) (hf : CPT f ea encUnary) :

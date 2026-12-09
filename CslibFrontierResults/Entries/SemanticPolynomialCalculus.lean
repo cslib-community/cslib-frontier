@@ -9,6 +9,8 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.BitPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PseudoReduction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
 
 /-! # Collected results: semantic polynomial calculus and pseudo-reduction operators -/
 
@@ -106,3 +108,44 @@ register_result "pseudo-reduction-lemma" where
     the constant 1; and the quotient map by it is a pseudo-reduction operator, whose kernel it is \
     by Submodule.ker_mkQ. Over an arbitrary commutative ring and into an arbitrary module; the \
     source works over F₂."
+
+register_result "semantic-sigma-pi-sigma-size-from-rank" where
+  title := "Alekseev et al.: size of semantic ΣΠΣ polynomial calculus refutations from the rank \
+    of a pseudo-reduction operator"
+  topic := "proof complexity"
+  sources := [
+    { paper := AlekseevGryaznovItsyksonPitassiRobereTzameret2026,
+      theorem := "Lemma 4.7 and Theorem 4.4",
+      locator := "ECCC TR26-316, Theorem 4.4 (p. 26), Lemma 4.7 and the proofs (pp. 27–28)" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_two_mul_choose_mul_ncard_productTerms,
+    Cslib.Logic.PL.SemanticPC.finrank_range_le_ncard_productTerms_mul
+  ]
+  corollaries := [
+    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_le_rank,
+    Cslib.Logic.PL.SemanticPC.exists_annihilator_of_two_mul_choose_lt
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-jetski-a29a-12923-r2 at \
+    c896477d3f of the 10 November 2026 release of ECCC TR26-316 (SHA-256 \
+    22df9fe9576edb899510e109d43515d7b0ff282b8e1c7bd5283c8ed683dcab60), checking Sections 2.1 \
+    and 2.2 and Section 4 through Theorem 4.4 and Lemma 4.7 with their proofs, and opening the \
+    definitions the statements name, in \
+    https://github.com/cslib-community/cslib-frontier/pull/12923#issuecomment-7537942979. \
+    The source is a preprint that is not peer reviewed."
+  scope := "Over ZMod 2. A line is a ΣΠΣ circuit (SigmaPiSigma V, a list of lists of affine \
+    forms), read through the set of points where it vanishes, and a refutation is \
+    IsSemanticRefutation: every line is the zero set of an axiom, the whole cube, or contains the \
+    intersection of two earlier lines, and some line is empty. The size is the number of distinct \
+    non-zero functions computed by product terms of the lines (SemanticPC.productTerms). There \
+    are no background axioms, and the operator maps into an arbitrary ZMod 2-module. Let the \
+    axioms have degree at most d₀ on n variables and R be a pseudo-reduction operator for them of \
+    degree B ≥ 3(k + max(d₀, r)); then every refutation has rank(R restricted to degree at most k) \
+    ≤ 2 C(n − r, k) times its size. The source takes B = 3(k + max(d₀, r)) with B ≤ n and \
+    1 ≤ k, r ≤ n, none of which is needed. A second form replaces 2 C(n − r, k) by the number of \
+    sets of at most k of n − r coordinates. Both forms of Lemma 4.7 are listed under \
+    corollaries: they are stated over any space of \
+    functions of degree at most k (the source takes all of them) and for functions computed by \
+    product terms of rank at least r. Not claimed: Theorem 4.5 and Corollary 4.6 (bounded \
+    bottom degree) and the applications of Sections 6 and 7."

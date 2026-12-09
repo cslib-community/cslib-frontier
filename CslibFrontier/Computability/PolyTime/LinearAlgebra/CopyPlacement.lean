@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.Blocks
@@ -585,10 +586,8 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
         simpa only [row, length_pullbackReplacementRow] using Finset.mem_range.mp hv
       rw [evalCoeffList_map_intCast_eq_sum_range t _
         (length_coeff_of_mem_pullbackReplacementRow (List.getD_mem [] hv_lt)).le, Finset.sum_mul]
-    rw [Finset.sum_congr rfl hv_eq, Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun v _ => ?_
-    rw [hslice row v k]; ring
+    rw [Finset.sum_congr rfl hv_eq]
+    sum_ring [hslice row]
   have hk_step (k : ℕ) (hk : k ∈ Finset.range R) :
       t ^ k * (∑ v ∈ Finset.range n,
           (((row.map fun poly => poly.getD k 0).getD v 0 : ℤ) : K) * x v) =
@@ -596,9 +595,8 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
           ((uRow.getD y []).getD k 0 : K) * t ^ k * copyEmbedExec placements incVars x pe.1 y := by
     dsimp only [row]
     rw [map_coeff_pullbackReplacementRow n R placements incVars e blockRepl
-      (Finset.mem_range.mp hk), sum_pullbackMeasurementRow_mul hvars hD, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [hslice _ y k]; ring
+      (Finset.mem_range.mp hk), sum_pullbackMeasurementRow_mul hvars hD]
+    sum_ring [hslice _ _ k]
   rw [hlhs, Finset.sum_congr rfl hk_step, Finset.sum_comm]
   refine Finset.sum_congr rfl fun y _ => ?_
   have hlen_y : (uRow.getD y []).length ≤ R :=

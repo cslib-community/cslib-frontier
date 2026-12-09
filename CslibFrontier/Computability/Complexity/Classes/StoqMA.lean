@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Circuit
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
 import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
@@ -1259,29 +1260,6 @@ private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boo
       omega
     isClassical := isClassical_maStoqGates circuits hcode q p }
 
-/-- Classical action of shifted gate codes on a block `o, …, o + m - 1`. -/
-private theorem classicalRun_map_shift {W o m : ℕ} {gs : List GateCode}
-    (hgs : GateCode.IsClassical m gs) (h : o + m ≤ W) (X : Fin W → Bool) :
-    classicalRun (gs.map (GateCode.shift o)) X =
-      glue (blockEmb o h) (classicalRun gs (X ∘ blockEmb o h)) X := by
-  have hwf : ∀ g ∈ gs, g.WellFormed m := fun g hg => (hgs g hg).2
-  have hket1 :
-      Circuit.eval (Circuit.ofCodes W (gs.map (GateCode.shift o))) (ket X) =
-        ket (classicalRun (gs.map (GateCode.shift o)) X) :=
-    Circuit.eval_ofCodes_ket (isClassical_shift hgs h) X
-  have hket2 :
-      Circuit.eval (Circuit.ofCodes W (gs.map (GateCode.shift o))) (ket X) =
-        ket (glue (blockEmb o h) (classicalRun gs (X ∘ blockEmb o h)) X) := by
-    rw [Circuit.ofCodes_map_shift h hwf]
-    have hXeq : ket X = embedState (blockEmb o h) X (ket (X ∘ blockEmb o h)) := by
-      rw [embedState_ket, glue_comp_of_agreeOff (.refl _ X)]
-    rw [hXeq, Circuit.eval_mapWires_embedState, Circuit.eval_ofCodes_ket hgs, embedState_ket]
-  have heq := hket1.symm.trans hket2
-  by_contra hne
-  have h0 := congrArg (fun v : Qubits W => v.ofLp (classicalRun (gs.map (GateCode.shift o)) X)) heq
-  simp only [ket_apply, ↓reduceIte, hne] at h0
-  exact one_ne_zero h0
-
 /-- Initial computational-basis input string `(x, y, c, bp)` on the `W`-qubit register. -/
 private def maX0 (W : ℕ) (x : List Bool) {w r : ℕ}
     (ycb : (Fin w → Bool) × (Fin r → Bool) × Bool) : Fin W → Bool :=
@@ -1424,13 +1402,13 @@ private theorem maStage2_circuit
   have hS2_lt (y : Fin w → Bool) (c : Fin r → Bool) (bp : Bool) (k : ℕ) (hk : k < o) :
       readBit (S2 y c bp) k = readBit (maX0 W x (y, c, bp)) k := by
     dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm,
+    rw [classicalRun_map_shift hbm hgs2_cl,
       readBit_glue_of_forall_ne (blockEmb o hbm) _ _ (fun i => by simp; omega),
       (maStage1_frameCodes x hbm hfr y c bp).1 k hk]
   have hS2_o (y : Fin w → Bool) (c : Fin r → Bool) (bp : Bool) :
       readBit (S2 y c bp) o = f (List.ofFn y ++ List.ofFn c) := by
     dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm, (maStage1_frameCodes x hbm hfr y c bp).2]
+    rw [classicalRun_map_shift hbm hgs2_cl, (maStage1_frameCodes x hbm hfr y c bp).2]
     have ho_eq : (⟨o, by omega⟩ : Fin W) = blockEmb o hbm ⟨0, by omega⟩ := Fin.ext (by simp)
     rw [readBit_of_lt _ (by omega), ho_eq, glue_apply_emb]
     have hlen : (delimit x ++ (List.ofFn y ++ List.ofFn c)).length = m := by
@@ -1459,7 +1437,7 @@ private theorem maStage2_circuit
         List.getD_append (x ++ List.ofFn y ++ List.ofFn c) [bp'] _ _ (by rw [hlen3]; exact hkl)]
     · rw [hX0_ge y c bp k (by omega), hX0_ge y c bp' k (by omega)]
   · dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm, classicalRun_map_shift hgs2_cl hbm,
+    rw [classicalRun_map_shift hbm hgs2_cl, classicalRun_map_shift hbm hgs2_cl,
       (maStage1_frameCodes x hbm hfr y c bp).2, (maStage1_frameCodes x hbm hfr y c bp').2]
     by_cases hkW : k < W
     · have hk_eq : (⟨k, hkW⟩ : Fin W) = blockEmb o hbm ⟨k - o, by omega⟩ :=

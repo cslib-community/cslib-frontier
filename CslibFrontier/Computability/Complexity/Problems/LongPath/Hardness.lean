@@ -171,18 +171,12 @@ private theorem computableInPolyTime_copyLabel {γ : Type} {enc : γ ↪ List Bo
     {G : γ → Graph} {i v : γ → ℕ} (hG : ComputableInPolyTime G enc encGraph)
     (hi : ComputableInPolyTime i enc encUnary) (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encNat := by
-  have h : ComputableInPolyTime (fun c => copyLabel (G c) (i c) (v c)) enc encUnary := by
-    polytime [copyLabel]
-  exact unary_to_binary.comp h
+  polytime [copyLabel]
 
 /-- Building a pendant copy is polynomial-time, with the copy index in unary. -/
 theorem computableInPolyTime_pendantCopy :
     ComputableInPolyTime (fun p : PathInstance × ℕ => pendantCopy p.1 p.2)
       (encProd encPathInstance encUnary) encGraph := by
-  have h0 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 0)
-      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
-  have h1 : ComputableInPolyTime (fun p : PathInstance × ℕ => Nat.pair p.2 1)
-      (encProd encPathInstance encUnary) encNat := unary_to_binary.comp (by polytime)
   unfold pendantCopy
   exact encGraph_mk_polyTime (by polytime) (by polytime)
 
@@ -469,16 +463,11 @@ end HamPath
 Hamiltonian path from `s` to `t` exactly when its pendant copy has a path on two more vertices than
 the graph has. -/
 theorem LongPath_npHard : NPHard encLongPath LongPath := by
-  have hk : ComputableInPolyTime (fun x : PathInstance => x.graph.distinctVertices.length + 2)
-      encPathInstance encNat := by
-    have := Graph.computableInPolyTime_distinctVertices
-    exact unary_to_binary.comp (by polytime)
-  have hf : ComputableInPolyTime (fun x : PathInstance => HamPath.pendantCopy x 0)
-      encPathInstance encGraph := by
-    have := HamPath.computableInPolyTime_pendantCopy
-    polytime
-  exact HamPath_npHard.trans ⟨_, encLongPath_mk_polyTime hf hk,
-    fun ⟨_, _, _⟩ => HamPath.pendantCopy_mem_LongPath_iff.symm⟩
+  have _ := Graph.computableInPolyTime_distinctVertices
+  have _ := HamPath.computableInPolyTime_pendantCopy
+  exact HamPath_npHard.trans
+    ⟨fun x => ⟨HamPath.pendantCopy x 0, x.graph.distinctVertices.length + 2⟩,
+      by polytime, fun ⟨_, _, _⟩ => HamPath.pendantCopy_mem_LongPath_iff.symm⟩
 
 /-- **k-Path is `NP`-complete**, with the target `k` in binary. -/
 theorem LongPath_npComplete : NPComplete encLongPath LongPath :=

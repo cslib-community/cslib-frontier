@@ -97,7 +97,6 @@ theorem exec {w : ℕ} (A : Args) (x : Data 28)
     obtain ⟨hr, ho, ha, hm⟩ := hy
     have hinput : ∀ i < A.N, y.mem (A.base + i) = encode (A.values i) := fun i hi => by
       rw [hm, A.input_filled x.mem _ hbelow (by omega) (by omega) hi]; exact hmem i hi
-    refine WP.exists_execWithin ?_
     wram_exec [body]
     wram_call (Cell.exec_step y rfl
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
@@ -116,7 +115,6 @@ theorem exec {w : ℕ} (A : Args) (x : Data 28)
     · wram_simp
       rw [A.filled_succ x.mem hABBC hBCAC hlt, ← hm]
       simpa only [Args.valueAB, Args.valueBC, Args.valueAC] using hzmem
-  refine WP.exists_execWithin ?_
   wram_exec (disch := first | fits | omega) [program, ht]
   wram_call (ExecWithin.loop_count Inv (fun _ hy => hy.2.2.1) hbody (by wram_simp; omega)
     ⟨fun i hi => by

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.HardDiagonal
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -152,31 +153,18 @@ theorem length_evalPrefix_le_proofLen (hn : 2 ≤ n) {a size : ℕ} (ha : a ≤ 
   have hu3 : 1 ≤ u := le_trans (by nlinarith) hu2
   have hg : gateBound c n ≤ 2 ^ u + 2 := by
     rw [gateBound_eq hn]
-    exact Nat.add_le_add_right (Nat.pow_le_pow_right (by norm_num) hu1) 2
-  have h2u : 2 ≤ 2 ^ u := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ u := Nat.pow_le_pow_right (by norm_num) hu3
-  have ha' : a ≤ 2 ^ u :=
-    ha.trans (Nat.pow_le_pow_right (by norm_num) hu2)
+    exact Nat.add_le_add_right (by nat_log) 2
+  have h2u : 2 ≤ 2 ^ u := by nat_log
+  have ha' : a ≤ 2 ^ u := by unfold instBound at ha; nat_log
   have hs' : size ≤ 2 * 2 ^ u := by omega
-  have hX : a + size + 1 < 2 ^ (u + 3) := by
-    rw [pow_add]
-    omega
-  have hlog : Nat.log 2 (a + size + 1) + 1 ≤ u + 3 := by
-    have := Nat.log_lt_of_lt_pow (by omega) hX
-    omega
-  have hsz : size + 1 ≤ 2 ^ (u + 2) := by
-    rw [pow_add]
-    omega
-  have hu3' : u + 3 ≤ 2 ^ (u + 3) := (Nat.lt_two_pow_self).le
+  have hX : a + size + 1 < 2 ^ (u + 3) := by rw [pow_add]; omega
+  have hlog : Nat.log 2 (a + size + 1) + 1 ≤ u + 3 := Nat.succ_le_of_lt (by nat_log)
+  have hsz : size + 1 ≤ 2 ^ (u + 2) := by nat_log
   have hn' : ¬ n < 2 := not_lt.mpr hn
   rw [proofLen]
   simp only [hn', ↓reduceIte]
   rw [hexp]
-  calc 124 * (size + 1) * (Nat.log 2 (a + size + 1) + 1)
-      ≤ 2 ^ 7 * 2 ^ (u + 2) * 2 ^ (u + 3) :=
-        Nat.mul_le_mul (Nat.mul_le_mul (by norm_num) hsz) (hlog.trans hu3')
-    _ = 2 ^ (2 * u + 12) := by rw [← pow_add, ← pow_add]; congr 1; ring
+  nat_log
 
 /-- The exponents of the proof and of the coins are below `B * L ^ 4`. -/
 private theorem exps_le (c d n : ℕ) :
@@ -221,12 +209,7 @@ theorem proofLen_add_coinLen_le (c d n : ℕ) :
   have hpow : B * L ^ 4 + 1 ≤ L ^ (B + 5) := mul_pow_four_succ_le B hL2
   rw [hk]
   simp only [proofLen, coinLen, hn, ↓reduceIte]
-  calc 2 ^ proofExp c n + 2 ^ coinExp c d n
-      ≤ 2 ^ (B * L ^ 4) + 2 ^ (B * L ^ 4) :=
-        Nat.add_le_add (Nat.pow_le_pow_right (by norm_num) h1)
-          (Nat.pow_le_pow_right (by norm_num) h2)
-    _ = 2 ^ (B * L ^ 4 + 1) := by rw [pow_succ]; ring
-    _ ≤ 2 ^ L ^ (B + 5) := Nat.pow_le_pow_right (by norm_num) hpow
+  nat_log
 
 /-- The largest advice is at most `2 ^ (⌊log₂ n⌋ + 1) ^ k`, for `k = qpmaExp c d`. -/
 theorem advBound_le (c d n : ℕ) : advBound c n ≤ 2 ^ (Nat.log 2 n + 1) ^ qpmaExp c d := by
@@ -273,19 +256,13 @@ theorem length_le_instBound {C₀ D₀ n : ℕ} {m : ℕ} (hm : m = n + padLen n
   have hL1 : 1 ≤ L := one_le_lg n
   have hlt := lt_padLen n
   have hm1 : m + 1 ≤ 2 ^ (L ^ 2 + 1) := by
-    rw [hm, pow_succ]
     have : padLen n = 2 ^ (L ^ 2) := rfl
-    omega
-  have hC : C₀ ≤ 2 ^ C₀ := Nat.lt_two_pow_self.le
+    rw [hm, this]
+    nat_log
   have hL2 : 1 ≤ L ^ 2 := Nat.one_le_pow _ _ hL1
-  calc ℓ ≤ C₀ * (m + 1) ^ D₀ := hℓ
-    _ ≤ 2 ^ C₀ * (2 ^ (L ^ 2 + 1)) ^ D₀ :=
-        Nat.mul_le_mul hC (Nat.pow_le_pow_left hm1 _)
-    _ = 2 ^ (C₀ + (L ^ 2 + 1) * D₀) := by rw [← pow_mul, ← pow_add]
-    _ ≤ instBound (C₀ + 2 * D₀) n := by
-        refine Nat.pow_le_pow_right (by norm_num) ?_
-        change C₀ + (L ^ 2 + 1) * D₀ ≤ (C₀ + 2 * D₀ + 1) * L ^ 2
-        nlinarith [Nat.zero_le D₀, Nat.zero_le C₀]
+  have : C₀ + (L ^ 2 + 1) * D₀ ≤ (C₀ + 2 * D₀ + 1) * L ^ 2 := by nlinarith
+  unfold instBound
+  nat_log
 
 /-- The coin string is long enough for the coins of the checker on an instance of length at
 most `instBound c n`, when the checker's coin polynomial satisfies
@@ -294,14 +271,11 @@ theorem eval_le_coinLen (q : Polynomial ℕ) (hq : ∀ x, q.eval x ≤ 2 ^ d * (
     (hn : 2 ≤ n) {y : ℕ} (hy : y ≤ instBound c n) : q.eval y ≤ coinLen c d n := by
   have hn' : ¬ n < 2 := not_lt.mpr hn
   simp only [coinLen, hn', ↓reduceIte, coinExp]
-  have hS1 : 1 ≤ instBound c n := Nat.one_le_two_pow
-  calc q.eval y ≤ 2 ^ d * (y + 1) ^ d := hq y
-    _ ≤ 2 ^ d * (2 * instBound c n) ^ d :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) d)
-    _ = 2 ^ (d * ((c + 1) * (Nat.log 2 n + 1) ^ 2 + 2)) := by
-        rw [mul_pow, ← mul_assoc, ← pow_add, instBound, ← pow_mul, ← pow_add]
-        congr 1
-        ring
+  have := hq y
+  have : d + ((c + 1) * (Nat.log 2 n + 1) ^ 2 + 1) * d =
+      d * ((c + 1) * (Nat.log 2 n + 1) ^ 2 + 2) := by ring
+  unfold instBound at hy
+  nat_log
 
 /-- `padLen` is monotone. -/
 private theorem padLen_mono : Monotone padLen := by

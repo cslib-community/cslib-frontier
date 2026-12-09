@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.HadamardClass
 import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # From barycenters to directions
@@ -149,12 +150,7 @@ theorem exists_score {Y : Type} [MetricSpace Y] (hY : M.Mem Y) {n : ℕ} (hn : 0
                 dist (u i) (z ℓ (b ℓ i)) ^ 2) / 2) =
                 (dist p (u i) ^ 2 * ∑ ℓ, q ℓ + ∑ ℓ, q ℓ * dist p (z ℓ (b ℓ i)) ^ 2 -
                   ∑ ℓ, q ℓ * dist (u i) (z ℓ (b ℓ i)) ^ 2) / 2 := by
-              have ht (ℓ : ι) : q ℓ * ((dist p (u i) ^ 2 + dist p (z ℓ (b ℓ i)) ^ 2 -
-                  dist (u i) (z ℓ (b ℓ i)) ^ 2) / 2) = (dist p (u i) ^ 2 * q ℓ +
-                    q ℓ * dist p (z ℓ (b ℓ i)) ^ 2 - q ℓ * dist (u i) (z ℓ (b ℓ i)) ^ 2) / 2 := by
-                ring
-              rw [sum_congr rfl fun ℓ _ => ht ℓ, ← sum_div, sum_sub_distrib, sum_add_distrib,
-                ← mul_sum]
+              sum_ring
             rw [e, hq1]
             linarith
         _ ≤ _ := sum_le_sum fun ℓ _ => mul_le_mul_of_nonneg_left (hterm ℓ) (hq ℓ)
@@ -165,9 +161,7 @@ theorem exists_score {Y : Type} [MetricSpace Y] (hY : M.Mem Y) {n : ℕ} (hn : 0
       _ ≤ 1 / σ * ∑ i, ∑ ℓ, q ℓ * pairing K.tip (log (u i)) (log (z ℓ (b ℓ i))) :=
           mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => hrow i) hinv
       _ = ∑ ℓ, q ℓ * ∑ i, pairing K.tip (K.dilate (1 / σ) (log (u i))) (log (z ℓ (b ℓ i))) := by
-          simp only [K.pairing_dilate_left hinv, mul_sum]
-          rw [sum_comm]
-          exact sum_congr rfl fun ℓ _ => sum_congr rfl fun i _ => by ring
+          sum_ring [K.pairing_dilate_left hinv]
 
 end HadamardClass
 

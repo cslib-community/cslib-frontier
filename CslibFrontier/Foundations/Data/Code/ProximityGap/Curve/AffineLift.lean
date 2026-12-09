@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -109,12 +110,10 @@ private theorem all_close_dir_of_line_correlatedAgreement
       Nat.lt_of_mul_lt_mul_left (a := Fintype.card F) <| by
         rwa [mul_left_comm, ← pow_succ', Nat.sub_add_cancel hm_pos]
     let H := Finset.univ.filter fun z : Fin m → F => z j₀ = 0
-    have hsum_lt : (∑ _z ∈ H, B_line) <
-        ∑ z ∈ H, ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T).card := by
-      rw [hyperplane_shift_filter_card hj₀ T, Finset.sum_const, smul_eq_mul,
-        card_filter_coord_eq_zero j₀, Nat.mul_comm]
-      exact hT_gt
-    obtain ⟨z, _, hz_gt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
+    obtain ⟨z, _, hz_gt⟩ := Finset.exists_lt_of_card_mul_lt_sum (s := H) (c := B_line)
+      (f := fun z => ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T).card) <| by
+        rw [hyperplane_shift_filter_card hj₀ T, card_filter_coord_eq_zero j₀, Nat.mul_comm]
+        exact hT_gt
     obtain ⟨D', hD'_ge, _, _, w₁, hw₁C, hag⟩ :=
       hline (u₀ + ∑ j : Fin m, z j • u j) (∑ j : Fin m, d j • u j)
         ((Finset.univ : Finset F).filter fun t => z + t • d ∈ T) hz_gt fun t ht => by

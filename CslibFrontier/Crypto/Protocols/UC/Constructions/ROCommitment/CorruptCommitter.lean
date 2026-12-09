@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
 
@@ -270,50 +271,42 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
   let rep : C0Base → (CommitterState ℕ ROCommitQuery × ROReceiverState) ×
       RandomOracleState ROCommitQuery ℕ :=
     fun s => ((.idle, s.recState), { secParam := κ, cache := s.cache })
-  have hmap : (ProbOracleComp.runWith (fun q s =>
-        (c0Step true outBits κ q s).map (Prod.map id Prod.fst)) (Z κ z)
-        { cache := [], recState := .waiting, extracted := none }).map (Prod.map id rep) =
-      ProbOracleComp.runWith (fun q st =>
-        Machine.closeEval (((corruptRouter {0} (roCommitProtocol saltBits outBits κ {0})).handle
-          q).run st)) (Z κ z) ((.idle, .waiting), { secParam := κ, cache := [] }) := by
-    refine ProbOracleComp.runWith_map_state _ _ rep (fun q s => ?_) (Z κ z) _
-    dsimp only [rep]
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [corruptRouter_handle_inl_of_mem _ _ h0]
-        erw [StateT.run_pure, Machine.closeEval_pure]
-        simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
-      · cases x <;> cases hr : s.recState <;>
-        refine Eq.trans ?_
-          (closeEval_real_inl_pure saltBits outBits κ {0} h1 _ _ _ _ _ (by exact rfl)).symm <;>
-        simp [c0Step, hr, PMF.pure_map]
-    · erw [closeEval_real_inr_inl]
-      simp [c0Step, PMF.pure_map]
-    · cases q <;> cases hr : s.recState
-      case deliverOpen.committed o h =>
-        erw [closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h o
-          { secParam := κ, cache := s.cache } rfl (Or.inl h0)]
-        simp only [c0Step, hr, ↓reduceIte, decide_eq_true_eq, PMF.map_comp]
-        rw [← c0Eval_map_fst outBits κ o s, PMF.map_comp]
-        rfl
-      -- Every other network message is a pure step of the receiver.
-      all_goals
-        refine Eq.trans ?_
-          (closeEval_real_plainNet_pure saltBits outBits κ {0} _ _ _ _ _ (by exact rfl)).symm
-        simp [c0Step, hr, PMF.pure_map]
-    · erw [closeEval_real_roParty]
-      rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
+  refine (c0_runWith_map_fst true outBits κ (Z κ z) _).trans
+    (ProbOracleComp.runWith_map_fst_of_represent _ _ rep (fun q s => by
+      dsimp only [rep]
+      rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+      · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+        · rw [corruptRouter_handle_inl_of_mem _ _ h0]
+          erw [StateT.run_pure, Machine.closeEval_pure]
+          simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
+        · cases x <;> cases hr : s.recState <;>
+          refine Eq.trans ?_
+            (closeEval_real_inl_pure saltBits outBits κ {0} h1 _ _ _ _ _ (by exact rfl)).symm <;>
+          simp [c0Step, hr, PMF.pure_map]
+      · erw [closeEval_real_inr_inl]
+        simp [c0Step, PMF.pure_map]
+      · cases q <;> cases hr : s.recState
+        case deliverOpen.committed o h =>
+          erw [closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h o
+            { secParam := κ, cache := s.cache } rfl (Or.inl h0)]
+          simp only [c0Step, hr, ↓reduceIte, decide_eq_true_eq, PMF.map_comp]
+          rw [← c0Eval_map_fst outBits κ o s, PMF.map_comp]
+          rfl
+        -- Every other network message is a pure step of the receiver.
+        all_goals
+          refine Eq.trans ?_
+            (closeEval_real_plainNet_pure saltBits outBits κ {0} _ _ _ _ _ (by exact rfl)).symm
+          simp [c0Step, hr, PMF.pure_map]
+      · erw [closeEval_real_roParty]
+        rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+        · simp only [c0Step, h0, ↓reduceIte, PMF.map_comp]
+          rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]
+          rfl
+        · simp [c0Step, h1, one_ne_zero, PMF.pure_map, Prod.map]
+      · erw [closeEval_real_roBackdoor]
+        simp only [c0Step, PMF.map_comp]
         rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]
-        rfl
-      · simp [c0Step, h1, one_ne_zero, PMF.pure_map, Prod.map]
-    · erw [closeEval_real_roBackdoor]
-      simp only [c0Step, PMF.map_comp]
-      rw [← c0Eval_map_fst outBits κ q s, PMF.map_comp]
-      rfl
-  have h2' := congrArg (PMF.map Prod.fst) hmap
-  simp only [PMF.map_comp] at h2'
-  exact (c0_runWith_map_fst true outBits κ (Z κ z) _).trans h2'
+        rfl) (Z κ z) _)
 
 private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (Z : Environment 2 CommitmentInput CommitmentOutput

@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -1166,10 +1167,8 @@ theorem mcMechanism_utility_eq (u b : A → ℝ) (i : A) :
   simp only [mcMechanism, netWelfare]
   by_cases hi : i ∈ M.mcReceivers b
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j =
-        (∑ j ∈ M.mcReceivers b, b j) - b i + u i := by
-      rw [Finset.sum_update_of_mem hi, ← Finset.sum_erase_add _ b hi,
-        Finset.sdiff_singleton_eq_erase]
-      ring
+        (∑ j ∈ M.mcReceivers b, b j) + (u i - b i) :=
+      Finset.sum_apply_update_eq_add_sub_of_mem hi (fun _ x => x) b (u i)
     simp only [hi, ↓reduceIte, hsum]; ring
   · have hsum : ∑ j ∈ M.mcReceivers b, Function.update b i (u i) j = ∑ j ∈ M.mcReceivers b, b j :=
       Finset.sum_update_of_notMem hi b (u i)

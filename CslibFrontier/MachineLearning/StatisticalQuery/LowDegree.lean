@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -131,20 +132,17 @@ variable [Fintype ι] [DecidableEq ι]
 theorem expect_uniformOfFintype_charQuery (c : (ι → Bool) → Bool) (S : Finset ι) :
     expect (PMF.uniformOfFintype (ι → Bool)) c (charQuery S) =
       fourierCoeff (fun x => signVal (c x)) S := by
-  simp only [expect, charQuery_apply, fourierCoeff, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, Fintype.expect_eq_sum_div_card, ← mul_sum, div_eq_inv_mul]
+  simp only [expect, charQuery_apply, fourierCoeff, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+    Fintype.expect_eq_sum_div_card]
 
 /-- Under the uniform distribution the disagreement of `f` and `g` is the fraction of the points
 where they differ, the uniform error of `g` for the target `f`. -/
 theorem disagreement_uniformOfFintype (f g : (ι → Bool) → Bool) :
     disagreement (PMF.uniformOfFintype (ι → Bool)) f g = UniformLearning.uniformError f g := by
-  rw [UniformLearning.uniformError, disagreement, hammingDist, div_eq_inv_mul, Finset.card_filter,
-    Nat.cast_sum]
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ← mul_sum,
+  rw [UniformLearning.uniformError, disagreement, hammingDist,
+    PMF.sum_uniformOfFintype_toReal_mul_eq_div, Finset.card_filter, Nat.cast_sum,
     Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-  refine congrArg _ (sum_congr rfl fun x _ => ?_)
-  cases f x <;> cases g x
-  all_goals simp
+  exact congrArg (· / _) (sum_congr rfl fun x _ => by cases f x <;> cases g x <;> simp)
 
 variable (ι) in
 /-- **The low-degree algorithm** of degree `t` from statistical queries: ask the correlation with
