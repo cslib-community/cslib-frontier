@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
 import CslibFrontier.Crypto.Computational.BulletproofIPA.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -364,8 +363,7 @@ private theorem isPPT_honestP (F : PrimeOrderGroupFamily) : (honestP F).IsPPT :=
 
 /-- PPT certificate propagation and asymptotic soundness over `schnorrGroups` for `constStepAdv`
 and `honestP schnorrGroups`, including `encSilentOption`-typed `ipaTreeExtract` PPT check. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup)
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, 2 ^ (n + 1) ≤ schnorrGroups.order d) :
+example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
     IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits
         (fun input =>
           schnorrGroups.ipaStepToDLAdversary (fun _ => 1) (constStepAdv schnorrGroups)
@@ -383,25 +381,13 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLo
         (Game.succProbability
           (schnorrGroups.ipaRound1AcceptGame setup (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
           Game.succProbability
-            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n := by
-  have hm1 : ∀ n, 1 < 2 ^ (n + 1) := fun n =>
-    one_lt_pow₀ (by norm_num : (1 : ℕ) < 2) (Nat.succ_ne_zero n)
-  have hinv : Negligible fun n => (1 / (2 ^ (n + 1) : ℕ) : ℝ≥0) := by
-    have hpow : Negligible fun n => ((2⁻¹ : ℝ≥0) ^ n) :=
-      negligible_geometric (by norm_num)
-    have heq (n : ℕ) : (1 / (2 ^ (n + 1) : ℕ) : ℝ≥0) = (2⁻¹ : ℝ≥0) ^ n * 2⁻¹ := by
-      simp only [pow_succ, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow, mul_inv]
-    simp_rw [heq]
-    exact hpow.mul_const (2⁻¹ : ℝ≥0)
-  refine ⟨schnorrGroups.isPPTOn_ipaStepToDLAdversary (.const 2) (isPPT_constStepAdv schnorrGroups),
+            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n :=
+  ⟨schnorrGroups.isPPTOn_ipaStepToDLAdversary (.const 2) (isPPT_constStepAdv schnorrGroups),
     schnorrGroups.isPPTOn_ipaTreeExtract (isPPT_honestP schnorrGroups),
     schnorrGroups.isPPTOn_proverToStepAdversary (isPPT_honestP schnorrGroups),
-    hDL.negligible_ipaStepSoundGame (.const 2) (fun n => Nat.zero_lt_of_lt (hm1 n)) hsize hinv
-      (isPPT_constStepAdv schnorrGroups),
-    hDL.negligible_ipaTreeExtractFailGame (fun n => Nat.zero_lt_of_lt (hm1 n)) hsize hinv
-      (isPPT_honestP schnorrGroups),
-    hDL.succProbability_ipaRound1AcceptGame_pow_four_le hm1 hsize hinv
-      (isPPT_honestP schnorrGroups)⟩
+    hDL.negligible_ipaStepSoundGame (.const 2) (isPPT_constStepAdv schnorrGroups),
+    hDL.negligible_ipaTreeExtractFailGame (isPPT_honestP schnorrGroups),
+    hDL.succProbability_ipaRound1AcceptGame_pow_four_le (isPPT_honestP schnorrGroups)⟩
 
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
@@ -416,20 +402,9 @@ private theorem bertrandPrime_bound (n : ℕ) :
   subst hd
   exact (exists_bertrandPrime n).choose_spec.2.1
 
-private theorem bertrandInv_negligible :
-    Negligible fun n => (1 / ((2 ^ n + 1 : ℕ) : ℝ≥0)) := by
-  have hgeom : Negligible fun n => (2⁻¹ : ℝ≥0) ^ n := negligible_geometric (by norm_num)
-  refine negligible_of_eventually_le hgeom (Filter.eventually_atTop.mpr ⟨0, fun n _ => ?_⟩)
-  rw [← NNReal.coe_le_coe]
-  have hpow : (2 : ℝ) ^ n ≤ ((2 ^ n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ (2 ^ n)
-  have hinv : 1 / ((2 ^ n + 1 : ℕ) : ℝ) ≤ (2⁻¹ : ℝ) ^ n := by
-    rw [one_div, inv_pow]
-    exact inv_anti₀ (by positivity) hpow
-  simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast, NNReal.coe_pow,
-    NNReal.coe_inv, NNReal.coe_ofNat] using hinv
-
--- Discharging all order-growth bounds via Bertrand primes leaves only `primeFields.DiscreteLog`
--- (note `primeFields` itself has trivial DL since `ZMod p` addition is linear).
+-- Asymptotic soundness and extraction over the Bertrand setup follow directly from
+-- `primeFields.DiscreteLog` (note `primeFields` itself has trivial DL since `ZMod p` addition is
+-- linear).
 example (hDL : primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)))
     {A : primeFields.IPAStepAdversary} (hA : A.IsPPT)
     {P : primeFields.IPARound1Prover} (hP : P.IsPPT) :
@@ -443,14 +418,10 @@ example (hDL : primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)))
         (Game.succProbability (primeFields.ipaRound1AcceptGame
           (fun n => PMF.pure (bertrandPrime n)) P n) : ℝ) ^ 4 ≤
           Game.succProbability (primeFields.ipaTreeExtractSuccGame
-            (fun n => PMF.pure (bertrandPrime n)) P n) + ν n := by
-  have hm1 : ∀ n, 1 < 2 ^ n + 1 := fun n => Nat.succ_lt_succ (Nat.two_pow_pos n)
-  exact ⟨hDL.negligible_ipaStepSoundGame (.const 1) (fun n => Nat.zero_lt_of_lt (hm1 n))
-      bertrandPrime_bound bertrandInv_negligible hA,
-    hDL.negligible_ipaTreeExtractFailGame (fun n => Nat.zero_lt_of_lt (hm1 n))
-      bertrandPrime_bound bertrandInv_negligible hP,
-    hDL.succProbability_ipaRound1AcceptGame_pow_four_le hm1
-      bertrandPrime_bound bertrandInv_negligible hP⟩
+            (fun n => PMF.pure (bertrandPrime n)) P n) + ν n :=
+  ⟨hDL.negligible_ipaStepSoundGame (.const 1) hA,
+    hDL.negligible_ipaTreeExtractFailGame hP,
+    hDL.succProbability_ipaRound1AcceptGame_pow_four_le hP⟩
 
 /-! ### Unconditional completeness and positive-probability extraction witness -/
 

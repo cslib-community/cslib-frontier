@@ -14,12 +14,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Generic Word-Level Modular Arithmetic and Multi-Scalar Group Multiplication
@@ -133,11 +134,9 @@ theorem computableInPolyTime_invModNat {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {x : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hx : ComputableInPolyTime x enc encNat) :
-    ComputableInPolyTime (fun a => invModNat (F.order (d a)) (x a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  exact .binary_powMod (.binary_mod' hx hq) (.binary_sub' hq (.const 2)) hq
-    fun a => (F.prime_order (d a)).pos
+    ComputableInPolyTime (fun a => invModNat (F.order (d a)) (x a)) enc encNat :=
+  .binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt) fun a =>
+    (F.prime_order (d a)).pos
 
 /-- `negModNat` is uniformly computable in polynomial time. -/
 @[fun_prop]
@@ -249,7 +248,7 @@ theorem computableInPolyTime_groupMsmWord_on {α : Type} {enc : α ↪ List Bool
       obtain ⟨x, rfl⟩ := hvalid a e he
       exact ⟨g + (s : ZMod (F.order (d a))) • x, by simp [F.smul_encode, F.add_encode]⟩)
     (size := fun a => c * ((F.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k))
+    (by growth_poly)
     (by rintro a _ _ _ ⟨g, rfl⟩; simpa using hlen (d a) g)).1
   exact hfold.of_enc_eq fun _ => rfl
 

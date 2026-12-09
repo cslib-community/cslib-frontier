@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -30,8 +31,8 @@ import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -425,43 +426,32 @@ theorem ipaFoldWitnessWord_toWord {q k : ℕ} [Fact q.Prime]
   have hxne : ((x.val.val : ℕ) : ZMod q) ≠ 0 := by rw [hx0]; exact x.ne_zero
   have hxi : (invModNat q x.val.val : ZMod q) = (x⁻¹ : _).val := by
     rw [invModNat_cast hxne, hx0, Units.val_inv_eq_inv_val]
-  apply IPAWitnessWord.ext
-  · simp only [ipaFoldWitnessWord, IPAWitness.toWord, List.length_ofFn, hm,
-      take_ofFn_half, drop_ofFn_half]
-    apply List.ext_getElem
-    · simp
-    · intro i _ hi₂
-      have hi : i < 2 ^ k := by simpa using hi₂
-      have hcast : (((x.val.val % q * (w.a (leftIdx ⟨i, hi⟩)).val +
-          invModNat q x.val.val * (w.a (rightIdx ⟨i, hi⟩)).val) % q : ℕ) : ZMod q) =
-          (ipaFoldWitness w x).a ⟨i, hi⟩ := by
-        simp only [ipaFoldWitness, leftHalf, rightHalf]
-        rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, ZMod.natCast_mod, hx0, hxi,
-          ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
-      have hlt : (x.val.val % q * (w.a (leftIdx ⟨i, hi⟩)).val +
-          invModNat q x.val.val * (w.a (rightIdx ⟨i, hi⟩)).val) % q < q :=
-        Nat.mod_lt _ (Fact.out : q.Prime).pos
-      have hv := congrArg ZMod.val hcast
-      rw [ZMod.val_natCast_of_lt hlt] at hv
-      simpa only [List.getElem_map, List.getElem_zip, List.getElem_ofFn] using hv
-  · simp only [ipaFoldWitnessWord, IPAWitness.toWord, List.length_ofFn, hm,
-      take_ofFn_half, drop_ofFn_half]
-    apply List.ext_getElem
-    · simp
-    · intro i _ hi₂
-      have hi : i < 2 ^ k := by simpa using hi₂
-      have hcast : (((invModNat q x.val.val * (w.b (leftIdx ⟨i, hi⟩)).val +
-          x.val.val % q * (w.b (rightIdx ⟨i, hi⟩)).val) % q : ℕ) : ZMod q) =
-          (ipaFoldWitness w x).b ⟨i, hi⟩ := by
-        simp only [ipaFoldWitness, leftHalf, rightHalf]
-        rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, ZMod.natCast_mod, hx0, hxi,
-          ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
-      have hlt : (invModNat q x.val.val * (w.b (leftIdx ⟨i, hi⟩)).val +
-          x.val.val % q * (w.b (rightIdx ⟨i, hi⟩)).val) % q < q :=
-        Nat.mod_lt _ (Fact.out : q.Prime).pos
-      have hv := congrArg ZMod.val hcast
-      rw [ZMod.val_natCast_of_lt hlt] at hv
-      simpa only [List.getElem_map, List.getElem_zip, List.getElem_ofFn] using hv
+  have hside (u : Fin (2 ^ (k + 1)) → ZMod q) (c₁ c₂ : ℕ) (zc₁ zc₂ : ZMod q)
+      (hc₁ : (c₁ : ZMod q) = zc₁) (hc₂ : (c₂ : ZMod q) = zc₂) :
+      (((List.ofFn fun i => (u i).val).take (2 ^ (k + 1) / 2)).zip
+        ((List.ofFn fun i => (u i).val).drop (2 ^ (k + 1) / 2))).map
+          (fun p => (c₁ * p.1 + c₂ * p.2) % q) =
+        List.ofFn fun i : Fin (2 ^ k) => (zc₁ * u (leftIdx i) + zc₂ * u (rightIdx i)).val := by
+    simp only [hm, take_ofFn_half, drop_ofFn_half]
+    refine List.ext_getElem (by simp) fun i _ hi₂ => ?_
+    have hi : i < 2 ^ k := by simpa using hi₂
+    have hcast : (((c₁ * (u (leftIdx ⟨i, hi⟩)).val +
+        c₂ * (u (rightIdx ⟨i, hi⟩)).val) % q : ℕ) : ZMod q) =
+        zc₁ * u (leftIdx ⟨i, hi⟩) + zc₂ * u (rightIdx ⟨i, hi⟩) := by
+      rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, hc₁, hc₂,
+        ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+    have hv := congrArg ZMod.val hcast
+    rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ (Fact.out : q.Prime).pos)] at hv
+    simpa only [List.getElem_map, List.getElem_zip, List.getElem_ofFn] using hv
+  refine IPAWitnessWord.ext ?_ ?_
+  · simpa only [ipaFoldWitnessWord, IPAWitness.toWord, ipaFoldWitness, leftHalf, rightHalf,
+      List.length_ofFn] using
+      hside w.a (x.val.val % q) (invModNat q x.val.val) x.val (x⁻¹ : _).val
+        (by rw [ZMod.natCast_mod, hx0]) hxi
+  · simpa only [ipaFoldWitnessWord, IPAWitness.toWord, ipaFoldWitness, leftHalf, rightHalf,
+      List.length_ofFn] using
+      hside w.b (invModNat q x.val.val) (x.val.val % q) (x⁻¹ : _).val x.val
+        hxi (by rw [ZMod.natCast_mod, hx0])
 
 @[fun_prop]
 theorem computableInPolyTime_ipaFoldWitnessWord {α : Type} {enc : α ↪ List Bool}
@@ -471,39 +461,11 @@ theorem computableInPolyTime_ipaFoldWitnessWord {α : Type} {enc : α ↪ List B
     (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => ipaFoldWitnessWord (F.order (d a)) (w a) (x a))
       enc encIPAWitnessWord := by
-  let P := encProd encNat (encProd encNat encNat)
-  have ha := encIPAWitnessWord_a_polyTime hw
-  have hb := encIPAWitnessWord_b_polyTime hw
-  have hstep1 : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => (q.1.2.1 * q.2.1 + q.1.2.2 * q.2.2) % q.1.1)
-      (encProd P (encProd encNat encNat)) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))
-        (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))) (by fun_prop)
-  have hstep2 : ComputableInPolyTime
-      (fun q : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => (q.1.2.2 * q.2.1 + q.1.2.1 * q.2.2) % q.1.1)
-      (encProd P (encProd encNat encNat)) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))
-        (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))) (by fun_prop)
-  have hpar : ComputableInPolyTime
-      (fun a => (F.order (d a), x a % F.order (d a), invModNat (F.order (d a)) (x a))) enc P := by
-    have hq := F.computableInPolyTime_order.comp hd
-    exact hq.prod ((ComputableInPolyTime.binary_mod' hx hq).prod
-      (F.computableInPolyTime_invModNat hd hx))
-  have hm : ComputableInPolyTime (fun a => (w a).a.length / 2) enc encUnary := by
-    fun_prop
-  have ha' := ComputableInPolyTime.mapWith hstep1 hpar
-    ((ComputableInPolyTime.zip encNat encNat).comp
-      ((ComputableInPolyTime.listTakeWithInput ha hm).prod
-        (ComputableInPolyTime.listDropWithInput ha hm)))
-  have hb' := ComputableInPolyTime.mapWith hstep2 hpar
-    ((ComputableInPolyTime.zip encNat encNat).comp
-      ((ComputableInPolyTime.listTakeWithInput hb hm).prod
-        (ComputableInPolyTime.listDropWithInput hb hm)))
-  exact (encIPAWitnessWord_mk_polyTime ha' hb').of_enc_eq fun _ => rfl
+  have h1 : ComputableInPolyTime (fun a => ((w a).a.take ((w a).a.length / 2)).zip
+      ((w a).a.drop ((w a).a.length / 2))) enc (encList (encProd encNat encNat)) := by fun_prop
+  have h2 : ComputableInPolyTime (fun a => ((w a).b.take ((w a).a.length / 2)).zip
+      ((w a).b.drop ((w a).a.length / 2))) enc (encList (encProd encNat encNat)) := by fun_prop
+  realize_ppt [ipaFoldWitnessWord]
 
 end SingleStepWordOps
 
@@ -577,27 +539,14 @@ private theorem computableInPolyTime_pow2Capped {α β : Type} {enc : α ↪ Lis
   let step : ℕ → ℕ → β → ℕ := fun t acc _ => if decide (acc ≤ t) then 2 * acc else t + 1
   have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => step q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary encUnary) encB) encUnary := by
-    have h1 : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => q.1.2)
-        (encProd (encProd encUnary encUnary) encB) encUnary := by fun_prop
-    have h0 : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => q.1.1)
-        (encProd (encProd encUnary encUnary) encB) encUnary := by fun_prop
-    have hle : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => decide (q.1.2 ≤ q.1.1))
-        (encProd (encProd encUnary encUnary) encB) encBool :=
-      ComputableInPolyTime.unary_le' h1 h0
-    have hmul : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => 2 * q.1.2)
-        (encProd (encProd encUnary encUnary) encB) encUnary :=
-      (ComputableInPolyTime.unary_add.comp (h1.prod h1)).of_enc_eq fun _ => by simp [Nat.two_mul]
-    have hadd : ComputableInPolyTime (fun q : (ℕ × ℕ) × β => q.1.1 + 1)
-        (encProd (encProd encUnary encUnary) encB) encUnary :=
-      ComputableInPolyTime.unary_add.comp (h0.prod (.const 1))
-    exact (ComputableInPolyTime.ite' hle hmul hadd).of_enc_eq fun _ => rfl
+    dsimp [step]; realize_ppt
   refine (ComputableInPolyTime.foldlWith_inv (encP := encUnary) (encB := encUnary)
     (encA := encB) (encL := encList encB) (step := step)
     ht hxs (.const 1) hstep (fun a acc => acc ≤ 2 * target a + 1)
     (fun a => by omega)
     (fun a acc _ _ hacc => by dsimp [step]; simp only [decide_eq_true_eq]; split_ifs <;> omega)
     (size := fun a => 2 * target a + 1)
-    (((PolyBounded.const 2).mul ht.polyBounded).add (.const 1))
+    (by growth_poly)
     (fun a acc h => by simpa [encUnary_apply, List.length_replicate] using h)).of_enc_eq
       fun _ => by simp [pow2Capped, step]
 
@@ -990,38 +939,7 @@ private theorem computableInPolyTime_ipaStepWeights_step :
         ipaStepWeights (F.order p.1.1) p.1.2 p.2)
       (encProd (encProd F.encDesc (encProd (encList encNat) (encList encNat))) encNat)
       (encProd (encList encNat) (encList encNat)) := by
-  let E := encProd (encProd F.encDesc (encProd (encList encNat) (encList encNat))) encNat
-  let P := encProd encNat (encProd encNat encNat)
-  have hd : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => p.1.1)
-      E F.encDesc := by fun_prop
-  have hx : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => p.2)
-      E encNat := by fun_prop
-  have hq : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => F.order p.1.1)
-      E encNat := F.computableInPolyTime_order.comp hd
-  have hpar : ComputableInPolyTime
-      (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ =>
-        (F.order p.1.1, p.2 % F.order p.1.1, invModNat (F.order p.1.1) p.2)) E P :=
-    hq.prod ((ComputableInPolyTime.binary_mod' hx hq).prod (F.computableInPolyTime_invModNat hd hx))
-  have hl : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => p.1.2.1)
-      E (encList encNat) := by fun_prop
-  have hr : ComputableInPolyTime (fun p : (F.Desc × (List ℕ × List ℕ)) × ℕ => p.1.2.2)
-      E (encList encNat) := by fun_prop
-  have hpair (f₁ f₂ : (ℕ × ℕ × ℕ) × ℕ → ℕ)
-      (hf₁ : ComputableInPolyTime f₁ (encProd P encNat) encNat)
-      (hf₂ : ComputableInPolyTime f₂ (encProd P encNat) encNat) :
-      ComputableInPolyTime
-        (fun z : (ℕ × ℕ × ℕ) × ℕ => [(z.2 * f₁ z) % z.1.1, (z.2 * f₂ z) % z.1.1])
-        (encProd P encNat) (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop) hf₁)
-        (by fun_prop)).prod
-      ((ComputableInPolyTime.cons encNat).comp
-        ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' (by fun_prop) hf₂)
-          (by fun_prop)).prod (.const []))))
-  have hf1 := hpair (fun z => z.1.2.2) (fun z => z.1.2.1) (by fun_prop) (by fun_prop)
-  have hf2 := hpair (fun z => z.1.2.1) (fun z => z.1.2.2) (by fun_prop) (by fun_prop)
-  exact ((ComputableInPolyTime.flatMapWith hf1 hpar hl).prod
-    (ComputableInPolyTime.flatMapWith hf2 hpar hr)).of_enc_eq fun _ => rfl
+  realize_ppt [ipaStepWeights]
 
 private lemma ipaVerifyWord_weights_lenBound (d : F.Desc) (gens : IPAGensWord)
     (xs : List ℕ) (pf : IPAProofWord) (i : ℕ) :
@@ -1069,29 +987,17 @@ private theorem computableInPolyTime_ipaVerifyWord_weights {α : Type} {enc : α
         ([1 % F.order (d a)], [1 % F.order (d a)]))
       enc (encProd (encList encNat) (encList encNat)) := by
   intro okLen
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hgl : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by
-    have := encIPAGensWord_g_polyTime hgens; fun_prop
-  have hhl : ComputableInPolyTime (fun a => (gens a).h.length) enc encUnary := by
-    have := encIPAGensWord_h_polyTime hgens; fun_prop
-  have hrnds : ComputableInPolyTime (fun a => (pf a).rounds) enc (encList encIPARoundWord) :=
-    encIPAProofWord_rounds_polyTime hpf
-  have hok : ComputableInPolyTime okLen enc encBool := by dsimp [okLen]; fun_prop
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
+  have hgl : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by realize_ppt
   have hxsSafe : ComputableInPolyTime (fun a => if okLen a then xs a else [])
-      enc (encList encNat) :=
-    (ComputableInPolyTime.ite' hok hxs (.const [])).of_enc_eq fun _ => rfl
+      enc (encList encNat) := by dsimp [okLen]; realize_ppt
   have hinit : ComputableInPolyTime
       (fun a => ([1 % F.order (d a)], [1 % F.order (d a)]))
-      enc (encProd (encList encNat) (encList encNat)) := by
-    have h1 : ComputableInPolyTime (fun a => [1 % F.order (d a)]) enc (encList encNat) :=
-      (ComputableInPolyTime.cons encNat).comp
-        ((ComputableInPolyTime.binary_mod' (.const 1) hq).prod (.const []))
-    exact h1.prod h1
+      enc (encProd (encList encNat) (encList encNat)) := by realize_ppt
+  have hql : PolyBounded (fun a => (enc a).length) (fun a => (F.order (d a)).bits.length) := by
+    simpa only [encNat_apply] using hq.polyBounded_length
   let B := fun a => 3 * (((gens a).g.length + 1) * (2 * (encNat (F.order (d a))).length + 1)) + 1
-  have hB : PolyBounded (fun a => (enc a).length) B :=
-    ((PolyBounded.const 3).mul ((hgl.polyBounded.add (.const 1)).mul
-      (((PolyBounded.const 2).mul hq.polyBounded_length).add (.const 1)))).add (.const 1)
+  have hB : PolyBounded (fun a => (enc a).length) B := by dsimp [B]; growth_poly [hql]
   refine ComputableInPolyTime.foldlWith (encA := encNat) (encL := encList encNat)
     (encB := encProd (encList encNat) (encList encNat)) (encP := F.encDesc)
     (step := fun d st x => ipaStepWeights (F.order d) st x)
@@ -1117,13 +1023,7 @@ private theorem computableInPolyTime_mapMulMod {α : Type} {enc : α ↪ List Bo
     (hq : ComputableInPolyTime q enc encNat) (hc : ComputableInPolyTime c enc encNat)
     (hl : ComputableInPolyTime l enc (encList encNat)) :
     ComputableInPolyTime (fun a => (l a).map fun v => (c a * v) % q a) enc (encList encNat) := by
-  have hf : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.2 * p.2) % p.1.1)
-      (encProd (encProd encNat encNat) encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-      ((ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _))
-      ((ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.fst _ _))
-  exact ComputableInPolyTime.mapWith hf (hq.prod hc) hl
+  realize_ppt
 
 private theorem computableInPolyTime_ipaVerifyWord_lhs {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {gens : α → IPAGensWord} {xs : α → List ℕ} {pf : α → IPAProofWord}
@@ -1146,31 +1046,21 @@ private theorem computableInPolyTime_ipaVerifyWord_lhs {α : Type} {enc : α ↪
         F.smul (d a, ((pf a).finalA * (pf a).finalB) % F.order (d a), (gens a).u)))
       enc encBits := by
   intro okLen wt
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hg := encIPAGensWord_g_polyTime hgens
-  have hh := encIPAGensWord_h_polyTime hgens
-  have hu := encIPAGensWord_u_polyTime hgens
-  have hfa := encIPAProofWord_finalA_polyTime hpf
-  have hfb := encIPAProofWord_finalB_polyTime hpf
   have hwt := F.computableInPolyTime_ipaVerifyWord_weights hd hgens hxs hpf
   have hwt1 : ComputableInPolyTime (fun a => (wt a).1) enc (encList encNat) :=
-    (ComputableInPolyTime.fst (encList encNat) (encList encNat)).comp hwt
+    (ComputableInPolyTime.fst _ _).comp hwt
   have hwt2 : ComputableInPolyTime (fun a => (wt a).2) enc (encList encNat) :=
-    (ComputableInPolyTime.snd (encList encNat) (encList encNat)).comp hwt
-  have hs1 : ComputableInPolyTime
-      (fun a => (wt a).1.map fun c => (c * (pf a).finalA) % F.order (d a)) enc (encList encNat) :=
-    (computableInPolyTime_mapMulMod hq hfa hwt1).of_enc_eq fun _ => by simp [Nat.mul_comm]
-  have hs2 : ComputableInPolyTime
-      (fun a => (wt a).2.map fun c => (c * (pf a).finalB) % F.order (d a)) enc (encList encNat) :=
-    (computableInPolyTime_mapMulMod hq hfb hwt2).of_enc_eq fun _ => by simp [Nat.mul_comm]
-  have hmg := F.computableInPolyTime_groupMsmWord_on hd hs1 hg fun a e he =>
-    (hgens_valid a).2.1 e he
-  have hmh := F.computableInPolyTime_groupMsmWord_on hd hs2 hh fun a e he =>
-    (hgens_valid a).2.2.1 e he
-  exact F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd hmg hmh)
-    (F.computableInPolyTime_smul_comp hd
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hfa hfb) hq) hu)
+    (ComputableInPolyTime.snd _ _).comp hwt
+  have hs1 : ComputableInPolyTime (fun a => (wt a).1.map fun c =>
+      (c * (pf a).finalA) % F.order (d a)) enc (encList encNat) := by realize_ppt
+  have hs2 : ComputableInPolyTime (fun a => (wt a).2.map fun c =>
+      (c * (pf a).finalB) % F.order (d a)) enc (encList encNat) := by realize_ppt
+  refine F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd
+    (F.computableInPolyTime_groupMsmWord_on hd hs1 (by realize_ppt) fun a e he =>
+      (hgens_valid a).2.1 e he)
+    (F.computableInPolyTime_groupMsmWord_on hd hs2 (by realize_ppt) fun a e he =>
+      (hgens_valid a).2.2.1 e he))
+    (F.computableInPolyTime_smul_comp hd (by realize_ppt) (by realize_ppt))
 
 private theorem computableInPolyTime_ipaVerifyWord_rhs {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {P : α → List Bool} {xs : α → List ℕ} {pf : α → IPAProofWord}
@@ -1186,57 +1076,19 @@ private theorem computableInPolyTime_ipaVerifyWord_rhs {α : Type} {enc : α ↪
         F.groupMsmWord (d a) ((xs a).map fun x => let xi := invModNat (F.order (d a)) x;
           (xi * xi) % F.order (d a)) ((pf a).rounds.map IPARoundWord.rightCommit)))
       enc encBits := by
-  have hq := F.computableInPolyTime_order.comp hd
-  have hrnds := encIPAProofWord_rounds_polyTime hpf
   have hls : ComputableInPolyTime
       (fun a => (xs a).map fun x => let xm := x % F.order (d a); (xm * xm) % F.order (d a))
-      enc (encList encNat) := by
-    have hxm : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % p.1)
-        (encProd encNat encNat) encNat :=
-      .binary_mod' (by polytime) (by polytime)
-    have hf : ComputableInPolyTime
-        (fun p : ℕ × ℕ => (p.2 % p.1) * (p.2 % p.1) % p.1)
-        (encProd encNat encNat) encNat :=
-      .binary_mod' (by polytime) (by polytime)
-    exact ComputableInPolyTime.mapWith (encA := encNat) hf hq hxs
+      enc (encList encNat) := by dsimp only; realize_ppt
   have hrs : ComputableInPolyTime
       (fun a => (xs a).map fun x =>
         let xi := invModNat (F.order (d a)) x; (xi * xi) % F.order (d a))
-      enc (encList encNat) := by
-    have hxi : ComputableInPolyTime (fun p : F.Desc × ℕ => invModNat (F.order p.1) p.2)
-        (encProd F.encDesc encNat) encNat :=
-      F.computableInPolyTime_invModNat (ComputableInPolyTime.fst F.encDesc encNat)
-        (ComputableInPolyTime.snd F.encDesc encNat)
-    have hq' : ComputableInPolyTime (fun p : F.Desc × ℕ => F.order p.1)
-        (encProd F.encDesc encNat) encNat :=
-      F.computableInPolyTime_order.comp (ComputableInPolyTime.fst F.encDesc encNat)
-    have hf : ComputableInPolyTime
-        (fun p : F.Desc × ℕ =>
-          (invModNat (F.order p.1) p.2 * invModNat (F.order p.1) p.2) % F.order p.1)
-        (encProd F.encDesc encNat) encNat :=
-      ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxi hxi) hq'
-    exact ComputableInPolyTime.mapWith (encA := encNat) hf hd hxs
-  have hlElems : ComputableInPolyTime
-      (fun a => (pf a).rounds.map IPARoundWord.leftCommit) enc (encList encBits) :=
-    ComputableInPolyTime.mapWith
-      (f := fun p : Unit × IPARoundWord => p.2.leftCommit)
-      (encIPARoundWord_leftCommit_polyTime (ComputableInPolyTime.snd encUnit encIPARoundWord))
-      (.const ()) hrnds
-  have hrElems : ComputableInPolyTime
-      (fun a => (pf a).rounds.map IPARoundWord.rightCommit) enc (encList encBits) :=
-    ComputableInPolyTime.mapWith
-      (f := fun p : Unit × IPARoundWord => p.2.rightCommit)
-      (encIPARoundWord_rightCommit_polyTime (ComputableInPolyTime.snd encUnit encIPARoundWord))
-      (.const ()) hrnds
-  have hlSum := F.computableInPolyTime_groupMsmWord_on hd hls hlElems fun a e he => by
-    simp only [List.mem_map] at he
-    obtain ⟨r, hr, rfl⟩ := he
-    exact (hrnds_valid a r hr).1
-  have hrSum := F.computableInPolyTime_groupMsmWord_on hd hrs hrElems fun a e he => by
-    simp only [List.mem_map] at he
-    obtain ⟨r, hr, rfl⟩ := he
-    exact (hrnds_valid a r hr).2
-  exact F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd hlSum hP) hrSum
+      enc (encList encNat) := by dsimp only; realize_ppt
+  refine F.computableInPolyTime_add_comp hd (F.computableInPolyTime_add_comp hd
+    (F.computableInPolyTime_groupMsmWord_on hd hls (by realize_ppt) fun a e he => by
+      simp only [List.mem_map] at he; obtain ⟨r, hr, rfl⟩ := he; exact (hrnds_valid a r hr).1)
+    hP)
+    (F.computableInPolyTime_groupMsmWord_on hd hrs (by realize_ppt) fun a e he => by
+      simp only [List.mem_map] at he; obtain ⟨r, hr, rfl⟩ := he; exact (hrnds_valid a r hr).2)
 
 theorem computableInPolyTime_ipaVerifyWord_on {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {gens : α → IPAGensWord} {P : α → List Bool} {xs : α → List ℕ}
@@ -1252,27 +1104,17 @@ theorem computableInPolyTime_ipaVerifyWord_on {α : Type} {enc : α ↪ List Boo
       r.rightCommit ∈ Set.range (F.encode (d a))) :
     ComputableInPolyTime (fun a => F.ipaVerifyWord (d a) (gens a) (P a) (xs a) (pf a))
       enc encBool := by
-  have hq := F.computableInPolyTime_order.comp hd
-  have hg := encIPAGensWord_g_polyTime hgens
-  have hh := encIPAGensWord_h_polyTime hgens
-  have hrnds := encIPAProofWord_rounds_polyTime hpf
-  have hgl : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by fun_prop
-  have hhl : ComputableInPolyTime (fun a => (gens a).h.length) enc encUnary := by fun_prop
-  have hokLen : ComputableInPolyTime (fun a =>
-      decide (0 < (gens a).g.length) && decide ((gens a).g.length = (gens a).h.length) &&
-      decide ((xs a).length = (pf a).rounds.length) &&
-      decide (pow2Capped (gens a).g.length (xs a) = (gens a).g.length)) enc encBool := by fun_prop
-  have hokXs : ComputableInPolyTime
-      (fun a => (xs a).all fun x => decide (x % F.order (d a) ≠ 0)) enc encBool :=
-    ComputableInPolyTime.allWith (encA := encNat)
-      (test := fun q : ℕ × ℕ => decide (q.2 % q.1 ≠ 0))
-      (ComputableInPolyTime.decide_ne (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.snd encNat encNat) (ComputableInPolyTime.fst encNat encNat))
-        (.const 0)) hq hxs
+  let okLen := fun a =>
+    decide (0 < (gens a).g.length) && decide ((gens a).g.length = (gens a).h.length) &&
+    decide ((xs a).length = (pf a).rounds.length) &&
+    decide (pow2Capped (gens a).g.length (xs a) = (gens a).g.length)
+  have hok : ComputableInPolyTime (fun a =>
+      okLen a && (xs a).all fun x => decide (x % F.order (d a) ≠ 0)) enc encBool := by
+    dsimp [okLen]; realize_ppt
   have heq := ComputableInPolyTime.decide_eq'
     (F.computableInPolyTime_ipaVerifyWord_lhs hd hgens hxs hpf hgens_valid)
     (F.computableInPolyTime_ipaVerifyWord_rhs hd hP hxs hpf hrnds_valid)
-  exact ((hokLen.bool_and' hokXs).bool_and' heq).of_enc_eq fun _ => rfl
+  exact (hok.bool_and' heq).of_enc_eq fun _ => rfl
 
 /-- Scalar round instructions expressing each round's cross-terms directly in terms of the initial
 generators `(gens.g, gens.h, gens.u)`. -/
@@ -1470,35 +1312,9 @@ private theorem computableInPolyTime_eyeMod {α : Type} {enc : α ↪ List Bool}
     (hq : ComputableInPolyTime q enc encNat)
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun a => eyeMod (q a) (n a)) enc (encList (encList encNat)) := by
-  have h1q : ComputableInPolyTime (fun a => 1 % q a) enc encNat :=
-    ComputableInPolyTime.binary_mod' (.const 1) hq
-  let P := encProd encNat encUnary
-  let E := encProd P encUnary
-  have hf1 : ComputableInPolyTime (fun z : (ℕ × ℕ) × ℕ => z.1.1) E encNat :=
-    (ComputableInPolyTime.fst encNat encUnary).comp (ComputableInPolyTime.fst P encUnary)
-  have hf2 : ComputableInPolyTime (fun z : (ℕ × ℕ) × ℕ => z.1.2) E encUnary :=
-    (ComputableInPolyTime.snd encNat encUnary).comp (ComputableInPolyTime.fst P encUnary)
-  have hf3 : ComputableInPolyTime (fun z : (ℕ × ℕ) × ℕ => z.2) E encUnary :=
-    ComputableInPolyTime.snd P encUnary
-  have hf : ComputableInPolyTime (fun z : (ℕ × ℕ) × ℕ => if decide (z.1.2 = z.2) then z.1.1 else 0)
-      E encNat :=
-    (ComputableInPolyTime.ite' (ComputableInPolyTime.decide_eq' hf2 hf3) hf1 (.const 0)).of_enc_eq
-      fun _ => rfl
-  have hcap : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (p.1.1, p.2))
-      (encProd P encUnary) (encProd encNat encUnary) :=
-    ((ComputableInPolyTime.fst encNat encUnary).comp (ComputableInPolyTime.fst P encUnary)).prod
-      (ComputableInPolyTime.snd P encUnary)
-  have hrow : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ =>
-      (List.range p.1.2).map fun j => if decide (p.2 = j) then p.1.1 else 0)
-      (encProd P encUnary) (encList encNat) :=
-    (ComputableInPolyTime.mapWith hf hcap
-      (ComputableInPolyTime.range.comp
-        ((ComputableInPolyTime.snd encNat encUnary).comp
-          (ComputableInPolyTime.fst P encUnary)))).of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.mapWith hrow (h1q.prod hn)
-    (ComputableInPolyTime.range.comp hn)).of_enc_eq fun _ => by
-      dsimp [eyeMod]
+  realize_ppt [eyeMod]
 
+@[fun_prop]
 private theorem computableInPolyTime_combineRows {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {n : α → ℕ} {cs : α → List ℕ} {rows : α → List (List ℕ)}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -1507,32 +1323,20 @@ private theorem computableInPolyTime_combineRows {α : Type} {enc : α ↪ List 
     (hrows : ComputableInPolyTime rows enc (encList (encList encNat))) :
     ComputableInPolyTime (fun a => combineRows (F.order (d a)) (n a) (cs a) (rows a))
       enc (encList encNat) := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   have hstep : ComputableInPolyTime
       (fun p : (F.Desc × List ℕ) × (ℕ × List ℕ) =>
         combineRowsStep (F.order p.1.1) p.1.2 p.2)
       (encProd (encProd F.encDesc (encList encNat)) (encProd encNat (encList encNat)))
-      (encList encNat) := by
-    let E := encProd (encProd F.encDesc (encList encNat)) (encProd encNat (encList encNat))
-    have hq' : ComputableInPolyTime (fun p : (F.Desc × List ℕ) × (ℕ × List ℕ) =>
-        (F.order p.1.1, p.2.1)) E (encProd encNat encNat) := by fun_prop
-    have hf : ComputableInPolyTime (fun z : (ℕ × ℕ) × (ℕ × ℕ) =>
-        (z.2.1 + z.1.2 * z.2.2) % z.1.1)
-        (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat :=
-      ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add' (by fun_prop)
-          (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))) (by fun_prop)
-    have hz : ComputableInPolyTime (fun p : (F.Desc × List ℕ) × (ℕ × List ℕ) =>
-        p.1.2.zip p.2.2) E (encList (encProd encNat encNat)) := by fun_prop
-    exact (ComputableInPolyTime.mapWith hf hq' hz).of_enc_eq fun _ => rfl
+      (encList encNat) := by realize_ppt [combineRowsStep]
+  have hql : PolyBounded (fun a => (enc a).length) (fun a => (F.order (d a)).bits.length) := by
+    simpa only [encNat_apply] using hq.polyBounded_length
   let B := fun a => n a * (2 * (encNat (F.order (d a))).length + 1)
-  have hB : PolyBounded (fun a => (enc a).length) B :=
-    hn.polyBounded.mul (((PolyBounded.const 2).mul hq.polyBounded_length).add (.const 1))
-  have hinit : ComputableInPolyTime (fun a => List.replicate (n a) 0) enc (encList encNat) :=
-    ComputableInPolyTime.replicate hn (.const 0)
+  have hB : PolyBounded (fun a => (enc a).length) B := by dsimp [B]; growth_poly [hql]
+  have hinit : ComputableInPolyTime (fun a => List.replicate (n a) 0) enc (encList encNat) := by
+    realize_ppt
   have hzip : ComputableInPolyTime (fun a => (cs a).zip (rows a))
-      enc (encList (encProd encNat (encList encNat))) := by fun_prop
+      enc (encList (encProd encNat (encList encNat))) := by realize_ppt
   refine (ComputableInPolyTime.foldlWith (encA := encProd encNat (encList encNat))
     (encB := encList encNat) (encP := F.encDesc)
     (step := fun d acc p => combineRowsStep (F.order d) acc p)
@@ -1555,6 +1359,7 @@ private theorem computableInPolyTime_combineRows {α : Type} {enc : α ↪ List 
       exact (F.prime_order (d a)).pos)
   exact length_encList_le_mul encNat hl fun v hvm => length_encNat_mono (hv v hvm).le
 
+@[fun_prop]
 private theorem computableInPolyTime_foldRows {α : Type} {enc : α ↪ List Bool}
     {q aCoeff bCoeff : α → ℕ} {rows : α → List (List ℕ)}
     (hq : ComputableInPolyTime q enc encNat)
@@ -1563,26 +1368,12 @@ private theorem computableInPolyTime_foldRows {α : Type} {enc : α ↪ List Boo
     (hrows : ComputableInPolyTime rows enc (encList (encList encNat))) :
     ComputableInPolyTime (fun a => foldRows (q a) (aCoeff a) (bCoeff a) (rows a))
       enc (encList (encList encNat)) := by
-  have hm : ComputableInPolyTime (fun a => (rows a).length / 2) enc encUnary := by fun_prop
+  have hm : ComputableInPolyTime (fun a => (rows a).length / 2) enc encUnary := by realize_ppt
   have hpairs : ComputableInPolyTime
       (fun a => ((rows a).take ((rows a).length / 2)).zip
         ((rows a).drop ((rows a).length / 2)))
-      enc (encList (encProd (encList encNat) (encList encNat))) := by fun_prop
-  have hf : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ) × (List ℕ × List ℕ) =>
-        (p.2.1.zip p.2.2).map fun u => (u.1 * p.1.2.1 + u.2 * p.1.2.2) % p.1.1)
-      (encProd (encProd encNat (encProd encNat encNat)) (encProd (encList encNat) (encList encNat)))
-      (encList encNat) := by
-    have hf1 : ComputableInPolyTime
-        (fun z : (ℕ × ℕ × ℕ) × (ℕ × ℕ) => (z.2.1 * z.1.2.1 + z.2.2 * z.1.2.2) % z.1.1)
-        (encProd (encProd encNat (encProd encNat encNat)) (encProd encNat encNat)) encNat :=
-      ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add'
-          (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))
-          (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop))) (by fun_prop)
-    exact (ComputableInPolyTime.mapWith hf1
-      (ComputableInPolyTime.fst _ _) (by fun_prop)).of_enc_eq fun _ => rfl
-  exact (ComputableInPolyTime.mapWith hf (hq.prod (ha.prod hb)) hpairs).of_enc_eq fun _ => rfl
+      enc (encList (encProd (encList encNat) (encList encNat))) := by realize_ppt
+  realize_ppt [foldRows]
 
 private theorem computableInPolyTime_ipaProveWordStep :
     ComputableInPolyTime
@@ -1590,50 +1381,11 @@ private theorem computableInPolyTime_ipaProveWordStep :
         ipaProveWordStep (F.order p.1.1.1) p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd F.encDesc encUnary) encIPAProveState) encNat)
       encIPAProveState := by
-  let E := encProd (encProd (encProd F.encDesc encUnary) encIPAProveState) encNat
-  have hd : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.1.1.1)
-      E F.encDesc := by fun_prop
-  have hn : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.1.1.2)
-      E encUnary := by fun_prop
-  have hst : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.1.2)
-      E encIPAProveState := by fun_prop
-  have hx : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.2)
-      E encNat := by fun_prop
-  have hgRows := encIPAProveState_gRows_polyTime hst
-  have hhRows := encIPAProveState_hRows_polyTime hst
-  have hw := encIPAProveState_w_polyTime hst
-  have hrnds := encIPAProveState_rounds_polyTime hst
-  have ha := encIPAWitnessWord_a_polyTime hw
-  have hb := encIPAWitnessWord_b_polyTime hw
   have hm : ComputableInPolyTime
-      (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.1.2.w.a.length / 2) E encUnary := by
-    fun_prop
-  have haL := ComputableInPolyTime.listTakeWithInput ha hm
-  have haR := ComputableInPolyTime.listDropWithInput ha hm
-  have hbL := ComputableInPolyTime.listTakeWithInput hb hm
-  have hbR := ComputableInPolyTime.listDropWithInput hb hm
-  have hgL := ComputableInPolyTime.listTakeWithInput hgRows hm
-  have hgR := ComputableInPolyTime.listDropWithInput hgRows hm
-  have hhL := ComputableInPolyTime.listTakeWithInput hhRows hm
-  have hhR := ComputableInPolyTime.listDropWithInput hhRows hm
-  have hcgL := F.computableInPolyTime_combineRows hd hn haL hgR
-  have hchL := F.computableInPolyTime_combineRows hd hn hbR hhL
-  have hczL := F.computableInPolyTime_dotProductNat hd haL hbR
-  have hcgR := F.computableInPolyTime_combineRows hd hn haR hgL
-  have hchR := F.computableInPolyTime_combineRows hd hn hbL hhR
-  have hczR := F.computableInPolyTime_dotProductNat hd haR hbL
-  have hsr := encIPAScalarRound_mk_polyTime hcgL hchL hczL hcgR hchR hczR
-  have hq : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ =>
-      F.order p.1.1.1) E encNat := F.computableInPolyTime_order.comp hd
-  have hxm : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ =>
-      p.2 % F.order p.1.1.1) E encNat := ComputableInPolyTime.binary_mod' hx hq
-  have hxi : ComputableInPolyTime (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ =>
-      invModNat (F.order p.1.1.1) p.2) E encNat := F.computableInPolyTime_invModNat hd hx
-  have hgRows' := computableInPolyTime_foldRows hq hxi hxm hgRows
-  have hhRows' := computableInPolyTime_foldRows hq hxm hxi hhRows
-  have hw' := F.computableInPolyTime_ipaFoldWitnessWord hd hw hx
-  have hrnds' := (ComputableInPolyTime.cons encIPAScalarRound).comp (hsr.prod hrnds)
-  exact (encIPAProveState_mk_polyTime hgRows' hhRows' hw' hrnds').of_enc_eq fun _ => rfl
+      (fun p : ((F.Desc × ℕ) × IPAProveState) × ℕ => p.1.2.w.a.length / 2)
+      (encProd (encProd (encProd F.encDesc encUnary) encIPAProveState) encNat) encUnary := by
+    realize_ppt
+  realize_ppt [ipaProveWordStep]
 
 private theorem length_encList_nat_bound {l : List ℕ} {m q : ℕ}
     (hl : l.length ≤ m) (hv : ∀ v ∈ l, v < q) :
@@ -1740,36 +1492,14 @@ private theorem computableInPolyTime_ipaProveOkLen {α : Type} {enc : α ↪ Lis
     (hw : ComputableInPolyTime w enc encIPAWitnessWord)
     (hxs : ComputableInPolyTime xs enc (encList encNat)) :
     ComputableInPolyTime (fun a => ipaProveOkLen (gens a) (w a) (xs a)) enc encBool := by
-  have hg := encIPAGensWord_g_polyTime hgens
-  have hh := encIPAGensWord_h_polyTime hgens
-  have hwa := encIPAWitnessWord_a_polyTime hw
-  have hwb := encIPAWitnessWord_b_polyTime hw
-  have hn : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by fun_prop
-  have h1 : ComputableInPolyTime (fun a => decide (0 < (gens a).g.length)) enc encBool := by
-    fun_prop
-  have h2 : ComputableInPolyTime (fun a => decide ((gens a).g.length = (gens a).h.length))
-      enc encBool := by fun_prop
-  have h3 : ComputableInPolyTime (fun a => decide ((w a).a.length = (gens a).g.length))
-      enc encBool := by fun_prop
-  have h4 : ComputableInPolyTime (fun a => decide ((w a).b.length = (gens a).g.length))
-      enc encBool := by fun_prop
-  have h5 : ComputableInPolyTime
-      (fun a => decide (pow2Capped (gens a).g.length (xs a) = (gens a).g.length)) enc encBool :=
-    ComputableInPolyTime.decide_eq' (computableInPolyTime_pow2Capped hn hxs) hn
-  exact (((h1.bool_and' h2).bool_and' h3).bool_and' h4).bool_and' h5
+  realize_ppt [ipaProveOkLen]
 
 private theorem polyBounded_ipaProveStateBound {α : Type} {f : α → ℕ}
     {bq n nw rLen : α → ℕ} (hbq : PolyBounded f bq) (hn : PolyBounded f n)
     (hnw : PolyBounded f nw) (hr : PolyBounded f rLen) :
     PolyBounded f (fun a => ipaProveStateBound (bq a) (n a) (nw a) (rLen a)) := by
   unfold ipaProveStateBound
-  have hbr := hn.mul (((PolyBounded.const 2).mul hbq).add (.const 1))
-  have hbrows := hn.mul (((PolyBounded.const 2).mul hbr).add (.const 1))
-  have hbw := hnw.mul (((PolyBounded.const 2).mul hbq).add (.const 1))
-  have hbsr := (PolyBounded.const 16).mul ((hbr.add hbq).add (.const 4))
-  exact (PolyBounded.const 16).mul
-    (((hbrows.add hbw).add (hr.mul (((PolyBounded.const 2).mul hbsr).add (.const 1)))).add
-      (.const 16))
+  growth_poly
 
 private theorem ipaProveWord_prefix_bound (d : F.Desc) (gens : IPAGensWord)
     (w : IPAWitnessWord) (xs : List ℕ) (i : ℕ) :
@@ -1802,41 +1532,22 @@ private theorem computableInPolyTime_ipaProveWord_fold {α : Type} {enc : α ↪
         (ipaProveWordStep (F.order (d a)) (gens a).g.length)
         (F.ipaProveInitState (d a) (gens a) (w a)))
       enc encIPAProveState := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   have hwa := encIPAWitnessWord_a_polyTime hw
   have hwb := encIPAWitnessWord_b_polyTime hw
-  have hn : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by
-    have hg := encIPAGensWord_g_polyTime hgens; fun_prop
+  have hn : ComputableInPolyTime (fun a => (gens a).g.length) enc encUnary := by realize_ppt
   have hok := computableInPolyTime_ipaProveOkLen hgens hw hxs
   have hxsSafe : ComputableInPolyTime
       (fun a => if ipaProveOkLen (gens a) (w a) (xs a) then xs a else [])
-      enc (encList encNat) :=
-    (ComputableInPolyTime.ite' hok hxs (.const [])).of_enc_eq fun _ => rfl
+      enc (encList encNat) := by realize_ppt
   have heye := computableInPolyTime_eyeMod hq hn
-  have hwMod : ComputableInPolyTime
-      (fun a => IPAWitnessWord.mk ((w a).a.map (· % F.order (d a)))
-        ((w a).b.map (· % F.order (d a)))) enc encIPAWitnessWord := by
-    have hfMod : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 % p.1)
-        (encProd encNat encNat) encNat :=
-      ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd encNat encNat)
-        (ComputableInPolyTime.fst encNat encNat)
-    exact (encIPAWitnessWord_mk_polyTime
-      (ComputableInPolyTime.mapWith hfMod hq hwa)
-      (ComputableInPolyTime.mapWith hfMod hq hwb)).of_enc_eq fun _ => rfl
   have hinit : ComputableInPolyTime (fun a => F.ipaProveInitState (d a) (gens a) (w a))
-      enc encIPAProveState :=
-    (encIPAProveState_mk_polyTime heye heye hwMod (.const [])).of_enc_eq fun _ => rfl
-  have hBwa : PolyBounded (fun a => (enc a).length) (fun a => (w a).a.length) :=
-    (ComputableInPolyTime.length_list encNat |>.comp hwa).polyBounded
-  have hBwb : PolyBounded (fun a => (enc a).length) (fun a => (w a).b.length) :=
-    (ComputableInPolyTime.length_list encNat |>.comp hwb).polyBounded
-  have hBxs : PolyBounded (fun a => (enc a).length) (fun a => (xs a).length) :=
-    (ComputableInPolyTime.length_list encNat |>.comp hxs).polyBounded
+      enc encIPAProveState := by realize_ppt [ipaProveInitState]
   let B := fun a => ipaProveStateBound (encNat (F.order (d a))).length (gens a).g.length
     ((w a).a.length + (w a).b.length) (xs a).length
   have hB : PolyBounded (fun a => (enc a).length) B :=
-    polyBounded_ipaProveStateBound hq.polyBounded_length hn.polyBounded (hBwa.add hBwb) hBxs
+    polyBounded_ipaProveStateBound hq.polyBounded_length (by growth_poly) (by growth_poly)
+      (by growth_poly)
   refine ComputableInPolyTime.foldlWith (encA := encNat) (encL := encList encNat)
     (encB := encIPAProveState) (encP := encProd F.encDesc encUnary)
     (par := fun a => (d a, (gens a).g.length))
@@ -1857,13 +1568,6 @@ theorem computableInPolyTime_ipaProveWord_on {α : Type} {enc : α ↪ List Bool
     ComputableInPolyTime (fun a => F.ipaProveWord (d a) (gens a) (w a) (xs a))
       enc encIPAProofWord := by
   have hfold := F.computableInPolyTime_ipaProveWord_fold hd hgens hw hxs
-  have hrndsRev : ComputableInPolyTime
-      (fun a => ((if ipaProveOkLen (gens a) (w a) (xs a) then xs a else []).foldl
-        (ipaProveWordStep (F.order (d a)) (gens a).g.length)
-        (F.ipaProveInitState (d a) (gens a) (w a))).rounds.reverse)
-      enc (encList encIPAScalarRound) :=
-    (ComputableInPolyTime.listReverse encIPAScalarRound).comp
-      (encIPAProveState_rounds_polyTime hfold)
   have hmapStep : ComputableInPolyTime (fun p : α × IPAScalarRound =>
       IPARoundWord.mk
         (F.add (d p.1, F.add (d p.1, F.groupMsmWord (d p.1) p.2.gL (gens p.1).g,
@@ -1874,40 +1578,45 @@ theorem computableInPolyTime_ipaProveWord_on {α : Type} {enc : α ↪ List Bool
           F.smul (d p.1, p.2.zR, (gens p.1).u))))
       (encProd enc encIPAScalarRound) encIPARoundWord := by
     have hd' : ComputableInPolyTime (fun p : α × IPAScalarRound => d p.1)
-        (encProd enc encIPAScalarRound) F.encDesc := hd.comp (ComputableInPolyTime.fst _ _)
+        (encProd enc encIPAScalarRound) F.encDesc := by realize_ppt
     have hg' : ComputableInPolyTime (fun p : α × IPAScalarRound => (gens p.1).g)
-        (encProd enc encIPAScalarRound) (encList encBits) :=
-      (encIPAGensWord_g_polyTime hgens).comp (ComputableInPolyTime.fst _ _)
+        (encProd enc encIPAScalarRound) (encList encBits) := by realize_ppt
     have hh' : ComputableInPolyTime (fun p : α × IPAScalarRound => (gens p.1).h)
-        (encProd enc encIPAScalarRound) (encList encBits) :=
-      (encIPAGensWord_h_polyTime hgens).comp (ComputableInPolyTime.fst _ _)
+        (encProd enc encIPAScalarRound) (encList encBits) := by realize_ppt
     have hu' : ComputableInPolyTime (fun p : α × IPAScalarRound => (gens p.1).u)
-        (encProd enc encIPAScalarRound) encBits :=
-      (encIPAGensWord_u_polyTime hgens).comp (ComputableInPolyTime.fst _ _)
-    have hsr : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2)
-        (encProd enc encIPAScalarRound) encIPAScalarRound := ComputableInPolyTime.snd _ _
-    have mgL := F.computableInPolyTime_groupMsmWord_on hd' (encIPAScalarRound_gL_polyTime hsr) hg'
-      fun p e he => (hvalid p.1).2.1 e he
-    have mhL := F.computableInPolyTime_groupMsmWord_on hd' (encIPAScalarRound_hL_polyTime hsr) hh'
-      fun p e he => (hvalid p.1).2.2.1 e he
-    have mgR := F.computableInPolyTime_groupMsmWord_on hd' (encIPAScalarRound_gR_polyTime hsr) hg'
-      fun p e he => (hvalid p.1).2.1 e he
-    have mhR := F.computableInPolyTime_groupMsmWord_on hd' (encIPAScalarRound_hR_polyTime hsr) hh'
-      fun p e he => (hvalid p.1).2.2.1 e he
-    have hzL := encIPAScalarRound_zL_polyTime hsr
-    have hzR := encIPAScalarRound_zR_polyTime hsr
+        (encProd enc encIPAScalarRound) encBits := by realize_ppt
+    have hgL : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.gL)
+        (encProd enc encIPAScalarRound) (encList encNat) := by realize_ppt
+    have hhL : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.hL)
+        (encProd enc encIPAScalarRound) (encList encNat) := by realize_ppt
+    have hgR : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.gR)
+        (encProd enc encIPAScalarRound) (encList encNat) := by realize_ppt
+    have hhR : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.hR)
+        (encProd enc encIPAScalarRound) (encList encNat) := by realize_ppt
+    have hzL : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.zL)
+        (encProd enc encIPAScalarRound) encNat := by realize_ppt
+    have hzR : ComputableInPolyTime (fun p : α × IPAScalarRound => p.2.zR)
+        (encProd enc encIPAScalarRound) encNat := by realize_ppt
+    have mgL := F.computableInPolyTime_groupMsmWord_on hd' hgL hg' fun p e he =>
+      (hvalid p.1).2.1 e he
+    have mhL := F.computableInPolyTime_groupMsmWord_on hd' hhL hh' fun p e he =>
+      (hvalid p.1).2.2.1 e he
+    have mgR := F.computableInPolyTime_groupMsmWord_on hd' hgR hg' fun p e he =>
+      (hvalid p.1).2.1 e he
+    have mhR := F.computableInPolyTime_groupMsmWord_on hd' hhR hh' fun p e he =>
+      (hvalid p.1).2.2.1 e he
     have hcL := F.computableInPolyTime_add_comp hd' (F.computableInPolyTime_add_comp hd' mgL mhL)
       (F.computableInPolyTime_smul_comp hd' hzL hu')
     have hcR := F.computableInPolyTime_add_comp hd' (F.computableInPolyTime_add_comp hd' mgR mhR)
       (F.computableInPolyTime_smul_comp hd' hzR hu')
-    exact (encIPARoundWord_mk_polyTime hcL hcR).of_enc_eq fun _ => rfl
-  have hrnds := ComputableInPolyTime.mapWith hmapStep (ComputableInPolyTime.id') hrndsRev
-  have hwOut := encIPAProveState_w_polyTime hfold
-  have hfa := ComputableInPolyTime.listHeadDWithInput (fallback := fun _ => 0)
-    (encIPAWitnessWord_a_polyTime hwOut) (.const 0)
-  have hfb := ComputableInPolyTime.listHeadDWithInput (fallback := fun _ => 0)
-    (encIPAWitnessWord_b_polyTime hwOut) (.const 0)
-  exact (encIPAProofWord_mk_polyTime hrnds hfa hfb).of_enc_eq fun _ => rfl
+    realize_ppt
+  have hrndsRev : ComputableInPolyTime
+      (fun a => ((if ipaProveOkLen (gens a) (w a) (xs a) then xs a else []).foldl
+        (ipaProveWordStep (F.order (d a)) (gens a).g.length)
+        (F.ipaProveInitState (d a) (gens a) (w a))).rounds.reverse)
+      enc (encList encIPAScalarRound) := by realize_ppt
+  have hrnds := ComputableInPolyTime.mapWith hmapStep (.id') hrndsRev
+  realize_ppt [ipaProveWord]
 
 private theorem combineRowsStep_ofFn (q n : ℕ) [NeZero q] (acc r : Fin n → ZMod q)
     (c : ZMod q) :
@@ -2410,16 +2119,14 @@ def ipaExtractStepWord (d : F.Desc) (x0 x1 x2 x3 : ℕ)
   else if decompIsNonzeroWord q δ3 then .relation δ3
   else .witness ⟨decP.a, decP.b⟩
 
+@[fun_prop]
 private theorem computableInPolyTime_subModNat {α : Type} {enc : α ↪ List Bool}
     {q a b : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
     (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat) :
-    ComputableInPolyTime (fun x => subModNat (q x) (a x) (b x)) enc encNat :=
-  ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_sub'
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mod' ha hq) hq)
-      (ComputableInPolyTime.binary_mod' hb hq))
-    hq
+    ComputableInPolyTime (fun x => subModNat (q x) (a x) (b x)) enc encNat := by
+  realize_ppt [subModNat]
 
+@[fun_prop]
 private theorem computableInPolyTime_basisAddWord {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {d₁ d₂ : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat)
@@ -2427,27 +2134,9 @@ private theorem computableInPolyTime_basisAddWord {α : Type} {enc : α ↪ List
     (h2 : ComputableInPolyTime d₂ enc encIPABasisDecompWord) :
     ComputableInPolyTime (fun a => basisAddWord (q a) (d₁ a) (d₂ a))
       enc encIPABasisDecompWord := by
-  have ha1 := encIPABasisDecompWord_a_polyTime h1
-  have ha2 := encIPABasisDecompWord_a_polyTime h2
-  have hb1 := encIPABasisDecompWord_b_polyTime h1
-  have hb2 := encIPABasisDecompWord_b_polyTime h2
-  have hz1 := encIPABasisDecompWord_z_polyTime h1
-  have hz2 := encIPABasisDecompWord_z_polyTime h2
-  have hf : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => (p.2.1 + p.2.2) % p.1)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add'
-      ((ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd _ _))
-      ((ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.snd _ _)))
-      (ComputableInPolyTime.fst _ _)
-  have hza : ComputableInPolyTime (fun a => (d₁ a).a.zip (d₂ a).a) enc
-      (encList (encProd encNat encNat)) := by fun_prop
-  have hzb : ComputableInPolyTime (fun a => (d₁ a).b.zip (d₂ a).b) enc
-      (encList (encProd encNat encNat)) := by fun_prop
-  have ha := ComputableInPolyTime.mapWith hf hq hza
-  have hb := ComputableInPolyTime.mapWith hf hq hzb
-  have hz := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hz1 hz2) hq
-  exact (encIPABasisDecompWord_mk_polyTime ha hb hz).of_enc_eq fun _ => rfl
+  realize_ppt [basisAddWord]
 
+@[fun_prop]
 private theorem computableInPolyTime_basisSubWord {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {d₁ d₂ : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat)
@@ -2455,40 +2144,18 @@ private theorem computableInPolyTime_basisSubWord {α : Type} {enc : α ↪ List
     (h2 : ComputableInPolyTime d₂ enc encIPABasisDecompWord) :
     ComputableInPolyTime (fun a => basisSubWord (q a) (d₁ a) (d₂ a))
       enc encIPABasisDecompWord := by
-  have ha1 := encIPABasisDecompWord_a_polyTime h1
-  have ha2 := encIPABasisDecompWord_a_polyTime h2
-  have hb1 := encIPABasisDecompWord_b_polyTime h1
-  have hb2 := encIPABasisDecompWord_b_polyTime h2
-  have hz1 := encIPABasisDecompWord_z_polyTime h1
-  have hz2 := encIPABasisDecompWord_z_polyTime h2
-  have hf : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => subModNat p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat)) encNat :=
-    computableInPolyTime_subModNat (ComputableInPolyTime.fst _ _)
-      ((ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd _ _))
-      ((ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.snd _ _))
-  have hza : ComputableInPolyTime (fun a => (d₁ a).a.zip (d₂ a).a) enc
-      (encList (encProd encNat encNat)) := by fun_prop
-  have hzb : ComputableInPolyTime (fun a => (d₁ a).b.zip (d₂ a).b) enc
-      (encList (encProd encNat encNat)) := by fun_prop
-  have ha := ComputableInPolyTime.mapWith hf hq hza
-  have hb := ComputableInPolyTime.mapWith hf hq hzb
-  have hz := computableInPolyTime_subModNat hq hz1 hz2
-  exact (encIPABasisDecompWord_mk_polyTime ha hb hz).of_enc_eq fun _ => rfl
+  realize_ppt [basisSubWord, subModNat]
 
+@[fun_prop]
 private theorem computableInPolyTime_basisSMulWord {α : Type} {enc : α ↪ List Bool}
     {q c : α → ℕ} {d : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat) (hc : ComputableInPolyTime c enc encNat)
     (hd : ComputableInPolyTime d enc encIPABasisDecompWord) :
     ComputableInPolyTime (fun a => basisSMulWord (q a) (c a) (d a))
       enc encIPABasisDecompWord := by
-  have ha := encIPABasisDecompWord_a_polyTime hd
-  have hb := encIPABasisDecompWord_b_polyTime hd
-  have hz := encIPABasisDecompWord_z_polyTime hd
-  have ha' := computableInPolyTime_mapMulMod hq hc ha
-  have hb' := computableInPolyTime_mapMulMod hq hc hb
-  have hz' := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hc hz) hq
-  exact (encIPABasisDecompWord_mk_polyTime ha' hb' hz').of_enc_eq fun _ => rfl
+  realize_ppt [basisSMulWord]
 
+@[fun_prop]
 private theorem computableInPolyTime_foldDecompWord {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {x : α → ℕ} {w' : α → IPAWitnessWord}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -2496,9 +2163,8 @@ private theorem computableInPolyTime_foldDecompWord {α : Type} {enc : α ↪ Li
     (hw : ComputableInPolyTime w' enc encIPAWitnessWord) :
     ComputableInPolyTime (fun a => F.foldDecompWord (d a) (x a) (w' a))
       enc encIPABasisDecompWord := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hxm := ComputableInPolyTime.binary_mod' hx hq
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
+  have hxm : ComputableInPolyTime (fun a => x a % F.order (d a)) enc encNat := by realize_ppt
   have hxi := F.computableInPolyTime_invModNat hd hx
   have ha := encIPAWitnessWord_a_polyTime hw
   have hb := encIPAWitnessWord_b_polyTime hw
@@ -2506,11 +2172,18 @@ private theorem computableInPolyTime_foldDecompWord {α : Type} {enc : α ↪ Li
   have haR := computableInPolyTime_mapMulMod hq hxm ha
   have hbL := computableInPolyTime_mapMulMod hq hxm hb
   have hbR := computableInPolyTime_mapMulMod hq hxi hb
-  have haOut := (ComputableInPolyTime.listAppend encNat).comp (haL.prod haR)
-  have hbOut := (ComputableInPolyTime.listAppend encNat).comp (hbL.prod hbR)
   have hzOut := F.computableInPolyTime_dotProductNat hd ha hb
+  have haOut : ComputableInPolyTime (fun a => ((w' a).a.map fun v => (invModNat (F.order (d a))
+      (x a) * v) % F.order (d a)) ++ ((w' a).a.map fun v => (x a % F.order (d a) * v) %
+      F.order (d a))) enc (encList encNat) :=
+    (ComputableInPolyTime.listAppend encNat).comp (haL.prod haR)
+  have hbOut : ComputableInPolyTime (fun a => ((w' a).b.map fun v => (x a % F.order (d a) * v) %
+      F.order (d a)) ++ ((w' a).b.map fun v => (invModNat (F.order (d a)) (x a) * v) %
+      F.order (d a))) enc (encList encNat) :=
+    (ComputableInPolyTime.listAppend encNat).comp (hbL.prod hbR)
   exact (encIPABasisDecompWord_mk_polyTime haOut hbOut hzOut).of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_weightedDecomp3Word {α : Type} {enc : α ↪ List Bool}
     {q c0 c1 c2 : α → ℕ} {d0 d1 d2 : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat)
@@ -2525,6 +2198,7 @@ private theorem computableInPolyTime_weightedDecomp3Word {α : Type} {enc : α �
     (computableInPolyTime_basisAddWord hq (computableInPolyTime_basisSMulWord hq hc1 hd1)
       (computableInPolyTime_basisSMulWord hq hc2 hd2))
 
+@[fun_prop]
 private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {x0 x1 x2 : α → ℕ} {w0 w1 w2 : α → IPAWitnessWord}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -2537,12 +2211,10 @@ private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ L
         (w0 a) (w1 a) (w2 a))
       enc (encProd encIPABasisDecompWord
         (encProd encIPABasisDecompWord encIPABasisDecompWord)) := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   have hsq (x : α → ℕ) (hx : ComputableInPolyTime x enc encNat) : ComputableInPolyTime
-      (fun a => ((x a % F.order (d a)) * (x a % F.order (d a))) % F.order (d a)) enc encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-      (ComputableInPolyTime.binary_mod' hx hq) (ComputableInPolyTime.binary_mod' hx hq)) hq
+      (fun a => ((x a % F.order (d a)) * (x a % F.order (d a))) % F.order (d a)) enc encNat := by
+    realize_ppt
   have hy0 := hsq x0 hx0
   have hy1 := hsq x1 hx1
   have hy2 := hsq x2 hx2
@@ -2550,10 +2222,7 @@ private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ L
       (hv : ComputableInPolyTime v enc encNat) (hw' : ComputableInPolyTime w enc encNat) :
       ComputableInPolyTime
         (fun a => invModNat (F.order (d a)) (lagrangeDenomWord (F.order (d a)) (u a) (v a) (w a)))
-        enc encNat :=
-    F.computableInPolyTime_invModNat hd (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul'
-        (computableInPolyTime_subModNat hq hu hv) (computableInPolyTime_subModNat hq hu hw')) hq)
+        enc encNat := by realize_ppt [lagrangeDenomWord]
   have hi0 := hden hy0 hy1 hy2
   have hi1 := hden hy1 hy0 hy2
   have hi2 := hden hy2 hy0 hy1
@@ -2562,16 +2231,13 @@ private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ L
   have hf2 := F.computableInPolyTime_foldDecompWord hd hx2 hw2
   have hmulq {u v : α → ℕ} (hu : ComputableInPolyTime u enc encNat)
       (hv : ComputableInPolyTime v enc encNat) :
-      ComputableInPolyTime (fun a => (u a * v a) % F.order (d a)) enc encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hu hv) hq
+      ComputableInPolyTime (fun a => (u a * v a) % F.order (d a)) enc encNat := by realize_ppt
   have hL := computableInPolyTime_weightedDecomp3Word hq
     (hmulq hi0 hy0) (hmulq hi1 hy1) (hmulq hi2 hy2) hf0 hf1 hf2
   have hp {u v inv : α → ℕ} (hu : ComputableInPolyTime u enc encNat)
       (hv : ComputableInPolyTime v enc encNat) (hi : ComputableInPolyTime inv enc encNat) :
       ComputableInPolyTime (fun a => (negModNat (F.order (d a)) ((u a + v a) % F.order (d a)) *
-        inv a) % F.order (d a)) enc encNat :=
-    hmulq (computableInPolyTime_negModNat hq
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hu hv) hq)) hi
+        inv a) % F.order (d a)) enc encNat := by realize_ppt
   have hP := computableInPolyTime_weightedDecomp3Word hq
     (hmulq (hp hy1 hy2 hi0) hy0) (hmulq (hp hy0 hy2 hi1) hy1) (hmulq (hp hy0 hy1 hi2) hy2)
     hf0 hf1 hf2
@@ -2581,6 +2247,7 @@ private theorem computableInPolyTime_ipaExtract3Word {α : Type} {enc : α ↪ L
     (hmulq (hmulq (hmulq hy0 hy1) hi2) hy2) hf0 hf1 hf2
   exact (hL.prod (hP.prod hR)).of_enc_eq fun _ => rfl
 
+@[fun_prop]
 private theorem computableInPolyTime_stepDiscrepancyWord {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {decL decP decR : α → IPABasisDecompWord} {x : α → ℕ}
     {w' : α → IPAWitnessWord}
@@ -2593,35 +2260,25 @@ private theorem computableInPolyTime_stepDiscrepancyWord {α : Type} {enc : α �
     ComputableInPolyTime (fun a => F.stepDiscrepancyWord (d a) (decL a) (decP a) (decR a)
         (x a) (w' a))
       enc encIPABasisDecompWord := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
-  have hxi := F.computableInPolyTime_invModNat hd hx
-  have hxm := ComputableInPolyTime.binary_mod' hx hq
-  have hx2 := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxm hxm) hq
-  have hxi2 := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hxi hxi) hq
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
+  have hx2 : ComputableInPolyTime
+      (fun a => ((x a % F.order (d a)) * (x a % F.order (d a))) % F.order (d a))
+      enc encNat := by realize_ppt
+  have hxi2 : ComputableInPolyTime
+      (fun a => (invModNat (F.order (d a)) (x a) * invModNat (F.order (d a)) (x a)) %
+        F.order (d a))
+      enc encNat := by realize_ppt
   have hlhs := computableInPolyTime_basisAddWord hq (computableInPolyTime_basisSMulWord hq hx2 hL)
     (computableInPolyTime_basisAddWord hq hP (computableInPolyTime_basisSMulWord hq hxi2 hR))
   exact computableInPolyTime_basisSubWord hq hlhs (F.computableInPolyTime_foldDecompWord hd hx hw)
 
+@[fun_prop]
 private theorem computableInPolyTime_decompIsNonzeroWord {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {dec : α → IPABasisDecompWord}
     (hq : ComputableInPolyTime q enc encNat)
     (hdec : ComputableInPolyTime dec enc encIPABasisDecompWord) :
     ComputableInPolyTime (fun a => decompIsNonzeroWord (q a) (dec a)) enc encBool := by
-  have ha := encIPABasisDecompWord_a_polyTime hdec
-  have hb := encIPABasisDecompWord_b_polyTime hdec
-  have hz := encIPABasisDecompWord_z_polyTime hdec
-  have htest : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 % p.1 = 0))
-      (encProd encNat encNat) encBool :=
-    ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd _ _)
-        (ComputableInPolyTime.fst _ _)) (.const 0)
-  have h1 := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.allWith htest hq ha) (.const false)
-  have h2 := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.allWith htest hq hb) (.const false)
-  have h3 := ComputableInPolyTime.decide_ne (ComputableInPolyTime.binary_mod' hz hq) (.const 0)
-  exact ((h1.bool_or' h2).bool_or' h3).of_enc_eq fun _ => rfl
+  realize_ppt [decompIsNonzeroWord]
 
 /-- `ipaExtractStepWord` is uniformly computable in polynomial time. -/
 theorem computableInPolyTime_ipaExtractStepWord {α : Type} {enc : α ↪ List Bool}
@@ -2636,43 +2293,33 @@ theorem computableInPolyTime_ipaExtractStepWord {α : Type} {enc : α ↪ List B
     ComputableInPolyTime (fun a => F.ipaExtractStepWord (d a) (x0 a) (x1 a) (x2 a) (x3 a)
         (w0 a) (w1 a) (w2 a) (w3 a))
       enc encIPAExtractResultWord := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   have h3 := F.computableInPolyTime_ipaExtract3Word hd hx0 hx1 hx2 hw0 hw1 hw2
   have hL : ComputableInPolyTime (fun a =>
       (F.ipaExtract3Word (d a) (x0 a) (x1 a) (x2 a) (w0 a) (w1 a) (w2 a)).1)
-      enc encIPABasisDecompWord := (ComputableInPolyTime.fst _ _).comp h3
+      enc encIPABasisDecompWord := by realize_ppt
   have hP : ComputableInPolyTime (fun a =>
       (F.ipaExtract3Word (d a) (x0 a) (x1 a) (x2 a) (w0 a) (w1 a) (w2 a)).2.1)
-      enc encIPABasisDecompWord :=
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).comp h3
+      enc encIPABasisDecompWord := by realize_ppt
   have hR : ComputableInPolyTime (fun a =>
       (F.ipaExtract3Word (d a) (x0 a) (x1 a) (x2 a) (w0 a) (w1 a) (w2 a)).2.2)
-      enc encIPABasisDecompWord :=
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)).comp h3
+      enc encIPABasisDecompWord := by realize_ppt
   have hδ0 := F.computableInPolyTime_stepDiscrepancyWord hd hL hP hR hx0 hw0
   have hδ1 := F.computableInPolyTime_stepDiscrepancyWord hd hL hP hR hx1 hw1
   have hδ2 := F.computableInPolyTime_stepDiscrepancyWord hd hL hP hR hx2 hw2
   have hδ3 := F.computableInPolyTime_stepDiscrepancyWord hd hL hP hR hx3 hw3
-  have hb0 := computableInPolyTime_decompIsNonzeroWord hq hδ0
-  have hb1 := computableInPolyTime_decompIsNonzeroWord hq hδ1
-  have hb2 := computableInPolyTime_decompIsNonzeroWord hq hδ2
-  have hb3 := computableInPolyTime_decompIsNonzeroWord hq hδ3
   have hwOut : ComputableInPolyTime (fun a => IPAExtractResultWord.witness ⟨(F.ipaExtract3Word
         (d a) (x0 a) (x1 a) (x2 a) (w0 a) (w1 a) (w2 a)).2.1.a,
       (F.ipaExtract3Word (d a) (x0 a) (x1 a) (x2 a) (w0 a) (w1 a) (w2 a)).2.1.b⟩)
-      enc encIPAExtractResultWord :=
-    computableInPolyTime_ipaExtractWitness.comp
-      ((encIPAWitnessWord_mk_polyTime (encIPABasisDecompWord_a_polyTime hP)
-        (encIPABasisDecompWord_b_polyTime hP)).of_enc_eq fun _ => rfl)
-  have hr0 := computableInPolyTime_ipaExtractRelation.comp hδ0
-  have hr1 := computableInPolyTime_ipaExtractRelation.comp hδ1
-  have hr2 := computableInPolyTime_ipaExtractRelation.comp hδ2
-  have hr3 := computableInPolyTime_ipaExtractRelation.comp hδ3
-  exact (ComputableInPolyTime.ite' hb0 hr0
-    (ComputableInPolyTime.ite' hb1 hr1
-      (ComputableInPolyTime.ite' hb2 hr2
-        (ComputableInPolyTime.ite' hb3 hr3 hwOut)))).of_enc_eq fun _ => rfl
+      enc encIPAExtractResultWord := by realize_ppt
+  have hb (δ : α → IPABasisDecompWord) (hδ : ComputableInPolyTime δ enc encIPABasisDecompWord) :=
+    computableInPolyTime_decompIsNonzeroWord hq hδ
+  have hr (δ : α → IPABasisDecompWord) (hδ : ComputableInPolyTime δ enc encIPABasisDecompWord) :=
+    computableInPolyTime_ipaExtractRelation.comp hδ
+  exact (ComputableInPolyTime.ite' (hb _ hδ0) (hr _ hδ0)
+    (ComputableInPolyTime.ite' (hb _ hδ1) (hr _ hδ1)
+      (ComputableInPolyTime.ite' (hb _ hδ2) (hr _ hδ2)
+        (ComputableInPolyTime.ite' (hb _ hδ3) (hr _ hδ3) hwOut)))).of_enc_eq fun _ => rfl
 
 private theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
     subModNat q a.val b.val = (a - b).val := by
@@ -2687,52 +2334,34 @@ private theorem basisAddWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasis
     basisAddWord q d₁.toWord d₂.toWord =
       (IPABasisDecomp.mk (fun i => d₁.a i + d₂.a i) (fun i => d₁.b i + d₂.b i)
         (d₁.z + d₂.z)).toWord := by
-  apply IPABasisDecompWord.ext
-  · simp only [basisAddWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_add]
-  · simp only [basisAddWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_add]
-  · simp [basisAddWord, IPABasisDecomp.toWord, ZMod.val_add]
+  apply IPABasisDecompWord.ext <;>
+    first
+    | (refine List.ext_getElem (by simp [basisAddWord, IPABasisDecomp.toWord]) fun i _ hi₂ => ?_
+       simp only [basisAddWord, IPABasisDecomp.toWord, List.length_ofFn] at hi₂ ⊢
+       simp [ZMod.val_add])
+    | simp [basisAddWord, IPABasisDecomp.toWord, ZMod.val_add]
 
 private theorem basisSubWord_toWord {q n : ℕ} [NeZero q] (d₁ d₂ : IPABasisDecomp (ZMod q) n) :
     basisSubWord q d₁.toWord d₂.toWord =
       (IPABasisDecomp.mk (fun i => d₁.a i - d₂.a i) (fun i => d₁.b i - d₂.b i)
         (d₁.z - d₂.z)).toWord := by
-  apply IPABasisDecompWord.ext
-  · simp only [basisSubWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [subModNat_cast]
-  · simp only [basisSubWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [subModNat_cast]
-  · simp [basisSubWord, IPABasisDecomp.toWord, subModNat_cast]
+  apply IPABasisDecompWord.ext <;>
+    first
+    | (refine List.ext_getElem (by simp [basisSubWord, IPABasisDecomp.toWord]) fun i _ hi₂ => ?_
+       simp only [basisSubWord, IPABasisDecomp.toWord, List.length_ofFn] at hi₂ ⊢
+       simp [subModNat_cast])
+    | simp [basisSubWord, IPABasisDecomp.toWord, subModNat_cast]
 
 private theorem basisSMulWord_toWord {q n : ℕ} (c : ZMod q)
     (d : IPABasisDecomp (ZMod q) n) :
     basisSMulWord q c.val d.toWord =
       (IPABasisDecomp.mk (fun i => c * d.a i) (fun i => c * d.b i) (c * d.z)).toWord := by
-  apply IPABasisDecompWord.ext
-  · simp only [basisSMulWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_mul]
-  · simp only [basisSMulWord, IPABasisDecomp.toWord]
-    apply List.ext_getElem (by simp)
-    intro i _ hi₂
-    simp only [List.length_ofFn] at hi₂
-    simp [ZMod.val_mul]
-  · simp [basisSMulWord, IPABasisDecomp.toWord, ZMod.val_mul]
+  apply IPABasisDecompWord.ext <;>
+    first
+    | (refine List.ext_getElem (by simp [basisSMulWord, IPABasisDecomp.toWord]) fun i _ hi₂ => ?_
+       simp only [basisSMulWord, IPABasisDecomp.toWord, List.length_ofFn] at hi₂ ⊢
+       simp [ZMod.val_mul])
+    | simp [basisSMulWord, IPABasisDecomp.toWord, ZMod.val_mul]
 
 private theorem foldDecompWord_toWord (d : F.Desc) {k : ℕ} (x : (ZMod (F.order d))ˣ)
     (w' : IPAWitness (ZMod (F.order d)) (2 ^ k)) :
