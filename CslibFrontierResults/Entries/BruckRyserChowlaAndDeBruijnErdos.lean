@@ -31,7 +31,7 @@ register_result "schutzenberger-even-symmetric-design" where
   review := .recorded
   scope := "Pure-ℕ/ℤ/ℚ formalization (zero Real) for symmetric (v, k, lam)-designs \
     IsSymmetricDesign inc v k lam on finite types P, B. Proves Ryser duality, the exact integer \
-    Gram determinant (A * Aᵀ).det = k² * (k - lam)^(v - 1) for 1 ≤ v and lam < k, Schützenberger's \
+    Gram determinant (A * Aᵀ).det = k² * (k - lam)^(v - 1) for 1 ≤ v, Schützenberger's \
     theorem that k - lam is a perfect square whenever 1 ≤ v and Even v, and explicit exclusions of \
     (22, 7, 2), (34, 12, 4), and (46, 10, 2). Primary PDF was not inspected locally (recorded as \
     unverified, matching manual/sources.md)."
@@ -78,8 +78,8 @@ register_result "reiman-k22-projective-plane" where
   review := .recorded
   scope := "Pure-ℕ incidence inequality E² ≤ v * (v * (v - 1) + E) for any K_{2,2}-free \
     Bool-valued incidence matrix on finite point/block sets of equal cardinality v, together \
-    with the full equality iff characterizing equality (when 2 ≤ v and 1 ≤ E) as a finite \
-    projective plane IsProjectivePlaneDesign inc n of order n ≥ 1 with v = n² + n + 1, paired \
+    with the full equality iff characterizing equality (when 4 ≤ v) as a finite \
+    projective plane IsProjectivePlaneDesign inc q of order q ≥ 2 with v = q² + q + 1, paired \
     with the explicit Desarguesian plane PG(2, F) over any finite field F. Primary PDF was not \
     inspected locally (recorded as unverified, matching manual/sources.md)."
 

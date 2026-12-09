@@ -48,7 +48,7 @@ example :
   have hD : IsProjectivePlaneDesign (pg2Inc (ZMod 2)) 2 := by
     simpa [ZMod.card] using hpg.left
   refine ⟨hD, ?_⟩
-  have hdet := hD.det_designIncMatrix_sq (by decide) (by decide)
+  have hdet := hD.det_designIncMatrix_sq (by decide)
   simpa using hdet
 
 /-- Concrete Paley `(3, 1, 0)` and `(7, 3, 1)` Hadamard designs and `4 × 4` / `8 × 8` Type-I
@@ -116,9 +116,7 @@ example :
     simpa [ZMod.card] using hpg.left
   have hreim := reiman_sq_card_inc_le_and_eq_iff (pg2Inc (ZMod 2)) hD.card_points hD.card_blocks
     fun b₁ b₂ hne => (hD.card_inter b₁ b₂ hne).le
-  have hEpos : 1 ≤ (Finset.univ.filter fun pb : PG2Coord (ZMod 2) × PG2Coord (ZMod 2) =>
-      pg2Inc (ZMod 2) pb.fst pb.snd = true).card := by decide
-  refine ⟨⟨hreim.left, (hreim.right ⟨by decide, hEpos⟩).mpr ⟨2, le_rfl, rfl, hD⟩⟩, ?_, ?_⟩
+  refine ⟨⟨hreim.left, (hreim.right (by decide)).mpr ⟨2, le_rfl, rfl, hD⟩⟩, ?_, ?_⟩
   · simpa using bruck_ryser_chowla_odd hD (by decide) ⟨3, rfl⟩
   · exact bruck_ryser_projective_plane hD (Or.inr rfl)
 

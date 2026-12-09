@@ -531,32 +531,92 @@ theorem IsSymmetricDesign.mul_pred_and_dual {P B : Type u} [Fintype P] [Fintype 
 finite point and block index types `P, B`. -/
 theorem IsSymmetricDesign.det_designIncMatrix_mul_transpose {P B : Type u} [Fintype P] [Fintype B]
     [DecidableEq P] {inc : P → B → Bool} {v k lam : ℕ}
-    (hD : IsSymmetricDesign inc v k lam) (hv : 1 ≤ v) (hlt : lam < k) :
+    (hD : IsSymmetricDesign inc v k lam) (hv : 1 ≤ v) :
     (designIncMatrix ℤ inc * (designIncMatrix ℤ inc).transpose).det =
       (k : ℤ) ^ 2 * ((k : ℤ) - (lam : ℤ)) ^ (v - 1) := by
-  obtain ⟨hparam, hdual⟩ := hD.param_and_dual hv hlt
-  have hAAt : designIncMatrix ℤ inc * (designIncMatrix ℤ inc).transpose =
-      ((k : ℤ) - (lam : ℤ)) • (1 : Matrix P P ℤ) + (lam : ℤ) • allOnes P ℤ := by
-    have h0 := designIncMatrix_transpose_mul (R := ℤ) hdual
-    have htr : (designIncMatrix ℤ (fun b p => inc p b)).transpose = designIncMatrix ℤ inc := rfl
-    have htr' : designIncMatrix ℤ (fun b p => inc p b) = (designIncMatrix ℤ inc).transpose := rfl
-    rwa [htr, htr'] at h0
-  rw [hAAt, det_smul_one_add_smul_allOnes hD.card_points hv]
-  congr 1
-  have hZ : (k : ℤ) * ((k : ℤ) - 1) = (lam : ℤ) * ((v : ℤ) - 1) := by
-    have hk1 : ((k - 1 : ℕ) : ℤ) = (k : ℤ) - 1 := Nat.cast_sub (by omega)
-    have hv1 : ((v - 1 : ℕ) : ℤ) = (v : ℤ) - 1 := Nat.cast_sub hv
-    have := congrArg (Nat.cast (R := ℤ)) hparam
-    push_cast at this
-    rwa [hk1, hv1] at this
-  linarith
+  by_cases hlt : lam < k
+  · obtain ⟨hparam, hdual⟩ := hD.param_and_dual hv hlt
+    have hAAt : designIncMatrix ℤ inc * (designIncMatrix ℤ inc).transpose =
+        ((k : ℤ) - (lam : ℤ)) • (1 : Matrix P P ℤ) + (lam : ℤ) • allOnes P ℤ := by
+      have h0 := designIncMatrix_transpose_mul (R := ℤ) hdual
+      have htr : (designIncMatrix ℤ (fun b p => inc p b)).transpose = designIncMatrix ℤ inc := rfl
+      have htr' : designIncMatrix ℤ (fun b p => inc p b) = (designIncMatrix ℤ inc).transpose := rfl
+      rwa [htr, htr'] at h0
+    rw [hAAt, det_smul_one_add_smul_allOnes hD.card_points hv]
+    congr 1
+    have hZ : (k : ℤ) * ((k : ℤ) - 1) = (lam : ℤ) * ((v : ℤ) - 1) := by
+      have hk1 : ((k - 1 : ℕ) : ℤ) = (k : ℤ) - 1 := Nat.cast_sub (by omega)
+      have hv1 : ((v - 1 : ℕ) : ℤ) = (v : ℤ) - 1 := Nat.cast_sub hv
+      have := congrArg (Nat.cast (R := ℤ)) hparam
+      push_cast at this
+      rwa [hk1, hv1] at this
+    linarith
+  · push Not at hlt
+    rcases Nat.eq_or_lt_of_le hv with rfl | hv2
+    · classical
+      simp only [Nat.sub_self, pow_zero, mul_one]
+      have hsubP : Subsingleton P :=
+        Fintype.card_le_one_iff_subsingleton.mp (hD.card_points ▸ le_rfl)
+      have hsubB : Subsingleton B :=
+        Fintype.card_le_one_iff_subsingleton.mp (hD.card_blocks ▸ le_rfl)
+      obtain ⟨p₀⟩ := Fintype.card_pos_iff.mp (hD.card_points ▸ Nat.one_pos)
+      obtain ⟨b₀⟩ := Fintype.card_pos_iff.mp (hD.card_blocks ▸ Nat.one_pos)
+      let instP : Unique P := @uniqueOfSubsingleton P hsubP p₀
+      let instB : Unique B := @uniqueOfSubsingleton B hsubB b₀
+      rw [Matrix.det_unique]
+      have hk : k = if inc default default = true then 1 else 0 := by
+        rw [← hD.card_block default, Finset.card_filter, Fintype.sum_unique]
+      simp only [Matrix.mul_apply, Matrix.transpose_apply, designIncMatrix, Matrix.of_apply,
+        Fintype.sum_unique, hk]
+      cases inc default default <;> simp
+    · classical
+      obtain ⟨b₁, b₂, hbne⟩ := Fintype.one_lt_card_iff.mp (hD.card_blocks ▸ hv2)
+      have hsub1 : (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true) ⊆
+          (Finset.univ.filter fun p : P => inc p b₁ = true) :=
+        Finset.subset_iff.mpr fun p hp => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢; exact hp.1
+      have hsub2 : (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true) ⊆
+          (Finset.univ.filter fun p : P => inc p b₂ = true) :=
+        Finset.subset_iff.mpr fun p hp => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢; exact hp.2
+      have hle_k : lam ≤ k := by
+        simpa [hD.card_inter b₁ b₂ hbne, hD.card_block b₁] using Finset.card_le_card hsub1
+      have hlk : lam = k := Nat.le_antisymm hle_k hlt
+      have heq1 : (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true) =
+          (Finset.univ.filter fun p : P => inc p b₁ = true) :=
+        Finset.eq_of_subset_of_card_le hsub1 (by
+          rw [hD.card_inter b₁ b₂ hbne, hD.card_block b₁, hlk])
+      have heq2 : (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true) =
+          (Finset.univ.filter fun p : P => inc p b₂ = true) :=
+        Finset.eq_of_subset_of_card_le hsub2 (by
+          rw [hD.card_inter b₁ b₂ hbne, hD.card_block b₂, hlk])
+      have hcol : ∀ p : P, inc p b₁ = inc p b₂ := by
+        intro p
+        have h1 : (p ∈ Finset.univ.filter fun p : P => inc p b₁ = true) ↔
+            (p ∈ Finset.univ.filter fun p : P => inc p b₂ = true) := by
+          rw [← heq1, heq2]
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h1
+        cases hb1 : inc p b₁ <;> cases hb2 : inc p b₂ <;> simp_all
+      let e : P ≃ B := Fintype.equivOfCardEq (hD.card_points.trans hD.card_blocks.symm)
+      let A' : Matrix P P ℤ := Matrix.of fun p₁ p₂ => designIncMatrix ℤ inc p₁ (e p₂)
+      have hAAt : designIncMatrix ℤ inc * (designIncMatrix ℤ inc).transpose =
+          A' * A'.transpose := by
+        ext i j
+        simp only [Matrix.mul_apply, Matrix.transpose_apply, A', Matrix.of_apply]
+        exact (Equiv.sum_comp e _).symm
+      have hdet0 : A'.det = 0 :=
+        @Matrix.det_zero_of_column_eq P _ _ ℤ _ A' (e.symm b₁) (e.symm b₂)
+          (fun h => hbne (e.symm.injective h)) fun p => by
+            simp only [A', designIncMatrix, Matrix.of_apply, e.apply_symm_apply, hcol p]
+      rw [hAAt, Matrix.det_mul, Matrix.det_transpose, hdet0, mul_zero, hlk, sub_self,
+        zero_pow (by omega : v - 1 ≠ 0), mul_zero]
 
 /-- **Square Incidence Determinant Law:** `(det A)² = k² * (k - lam)^(v - 1)` when `P = B`. -/
 theorem IsSymmetricDesign.det_designIncMatrix_sq {P : Type u} [Fintype P] [DecidableEq P]
     {inc : P → P → Bool} {v k lam : ℕ}
-    (hD : IsSymmetricDesign inc v k lam) (hv : 1 ≤ v) (hlt : lam < k) :
+    (hD : IsSymmetricDesign inc v k lam) (hv : 1 ≤ v) :
     (designIncMatrix ℤ inc).det ^ 2 = (k : ℤ) ^ 2 * ((k : ℤ) - (lam : ℤ)) ^ (v - 1) := by
-  have h := hD.det_designIncMatrix_mul_transpose hv hlt
+  have h := hD.det_designIncMatrix_mul_transpose hv
   rwa [Matrix.det_mul, Matrix.det_transpose, ← sq] at h
 
 /-- **Schützenberger's (1949) Even-`v` Theorem:** if a symmetric `(v, k, lam)` design exists with
@@ -574,7 +634,7 @@ theorem schutzenberger_isSquare_sub_of_even {P B : Type u} [Fintype P] [Fintype 
         card_blocks := hD.card_points
         card_block := fun p₂ => hD.card_block (e p₂)
         card_inter := fun p₁ p₂ hne => hD.card_inter (e p₁) (e p₂) (fun h => hne (e.injective h)) }
-    have hdet := hD'.det_designIncMatrix_sq hv hlt
+    have hdet := hD'.det_designIncMatrix_sq hv
     obtain ⟨m, hm⟩ := heven
     have hm1 : 1 ≤ m := by omega
     have hv_sub : v - 1 = 2 * (m - 1) + 1 := by omega
@@ -1866,7 +1926,7 @@ theorem reiman_sq_card_inc_le_and_eq_iff {P B : Type u} [Fintype P] [Fintype B]
       (Finset.univ.filter fun p : P => inc p b₁ = true ∧ inc p b₂ = true).card ≤ 1) :
     let E := (Finset.univ.filter fun pb : P × B => inc pb.fst pb.snd = true).card
     E ^ 2 ≤ v * (v * (v - 1) + E) ∧
-      ((4 ≤ v ∧ 1 ≤ E) →
+      (4 ≤ v →
         (E ^ 2 = v * (v * (v - 1) + E) ↔ ∃ q : ℕ, 2 ≤ q ∧ v = q ^ 2 + q + 1 ∧
           IsProjectivePlaneDesign inc q)) := by
   classical
@@ -1894,8 +1954,15 @@ theorem reiman_sq_card_inc_le_and_eq_iff {P B : Type u} [Fintype P] [Fintype B]
   have hcs : E ^ 2 ≤ v * ∑ p : P, r p ^ 2 := by
     rw [hE_sum, ← hP]
     exact sq_sum_le_card_mul_sum_sq r
-  refine ⟨hcs.trans (Nat.mul_le_mul_left v hsum_sq_le), fun ⟨hv4, hE1⟩ => ⟨fun heq => ?_, ?_⟩⟩
-  · have hcs_eq : E ^ 2 = v * ∑ p : P, r p ^ 2 := by
+  refine ⟨hcs.trans (Nat.mul_le_mul_left v hsum_sq_le), fun hv4 => ⟨fun heq => ?_, ?_⟩⟩
+  · have hE1 : 1 ≤ E := by
+      have hv1 : 3 ≤ v - 1 := by omega
+      have hmul : 12 ≤ v * (v - 1) := Nat.mul_le_mul hv4 hv1
+      have h48 : 48 ≤ E ^ 2 := by nlinarith
+      rcases Nat.eq_zero_or_pos E with hE0 | hEpos
+      · rw [hE0] at h48; omega
+      · exact hEpos
+    have hcs_eq : E ^ 2 = v * ∑ p : P, r p ^ 2 := by
       have := Nat.mul_le_mul_left v hsum_sq_le
       omega
     have hsum_sq_eq : ∑ p : P, r p ^ 2 = v * (v - 1) + E :=
