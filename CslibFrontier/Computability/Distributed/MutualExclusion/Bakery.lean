@@ -1142,10 +1142,10 @@ private theorem phase_rem_or_waiting_of_clean {s : BakeryState P} {r : P}
       BakeryState.inWaiting, BakeryPhase.isWaiting, hph] at hndw hncs hcl ⊢
 
 private theorem exists_forall_ge_of_forall_exists [Finite P] {Q : P → ℕ → Prop} {t₀ : ℕ}
-    (h : ∀ r : P, ∃ u ≥ t₀, ∀ k ≥ u, Q r k) :
+    (h : ∀ r : P, ∃ u, ∀ k ≥ u, Q r k) :
     ∃ t ≥ t₀, ∀ k ≥ t, ∀ r : P, Q r k := by
   have := Fintype.ofFinite P
-  choose f hf_ge hf using h
+  choose f hf using h
   exact ⟨Finset.univ.sup f ⊔ t₀, le_sup_right, fun k hk r =>
     hf r k (((Finset.le_sup (Finset.mem_univ r)).trans le_sup_left).trans hk)⟩
 
@@ -1306,7 +1306,7 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
         ((nonBakeryMeasure_eq_zero_iff.mp h0).symm.imp_right fun hrem =>
           doorwayAfter_of_beforeDoorwayScan (BakeryState.beforeDoorwayScan_of_remainder hrem))
         (fun m hm ih => (hstep_da hm ih).imp_left And.right) k hk
-    exact ⟨u, hu_ge, fun k hk => hstep_da hk (hinv k hk)⟩
+    exact ⟨u, fun k hk => hstep_da hk (hinv k hk)⟩
   -- Step 3: Antitone stabilization of `B k = {q | inBakery q ∧ ticket q ≤ T_p}` for `k ≥ t₁`.
   let T_p := (ss t₀).ticket p
   let B : ℕ → Finset P := fun k =>
@@ -1371,10 +1371,10 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
     exists_forall_ge_of_forall_exists fun r =>
       (exists_nonBakeryMeasure_zero hexec hfair (q := r) (i := t_s)
         fun k hk => hbound k (by omega) r).imp fun u ⟨hu_ge, hu_zero⟩ =>
-        ⟨hu_ge, fun k hk => Nat.le_induction
+        fun k hk => Nat.le_induction
           (by cases hph : (ss u).phase r <;> simp [nonBakeryMeasure, hph] at hu_zero ⊢)
           (fun m hm ihm => step_clean_reset_fail (hexec m) (hbound m (by omega) r)
-            (hno_cs_after m (by omega) r) ihm) k hk⟩
+            (hno_cs_after m (by omega) r) ihm) k hk
   obtain ⟨t₂, ht₂_ge, hquiesce_all⟩ :
       ∃ t₂ ≥ t_A, ∀ k ≥ t₂, ∀ r, (ss k).phase r = .remainder ∨ (ss k).inWaiting r :=
     exists_forall_ge_of_forall_exists fun r => by
@@ -1387,11 +1387,11 @@ theorem bakery_starvationFree [Fintype P] [LinearOrder P]
               (hclean_after_tA l (by omega) r) ihl) j hj
         obtain ⟨w, hw_ge, hw_w⟩ := exists_inWaiting_of_no_rem_no_cs hexec hfair
           (fun k hk => hbound k (by omega) r) hnot_rem (fun k hk => hno_cs_after k (by omega) r)
-        exact ⟨w, by omega, fun k hk => Or.inr (inWaiting_stays_of_no_cs hexec
+        exact ⟨w, fun k hk => Or.inr (inWaiting_stays_of_no_cs hexec
           (fun l hl => hbound l (by omega) r) (fun l hl => hno_cs_after (l + 1) (by omega) r)
           hw_w k hk).1⟩
       · push Not at h_ever_dw
-        exact ⟨t_A, le_rfl, fun k hk => phase_rem_or_waiting_of_clean
+        exact ⟨t_A, fun k hk => phase_rem_or_waiting_of_clean
           (h_ever_dw k hk) (hno_cs_after k (by omega) r) (hclean_after_tA k hk r)⟩
   -- Step 5: From `t₂` onward, every step of `q_star` strictly decreases `waitMeasure`.
   obtain ⟨k, hk, hk_zero⟩ := exists_measure_zero hexec hfair (q := q_star) (i := t₂) waitMeasure

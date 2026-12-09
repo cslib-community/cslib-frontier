@@ -669,12 +669,6 @@ private theorem coeff_diagComplMon_weightedMatrixPoly (n : ℕ) [NeZero n]
   simp only [Finset.sum_ite, Finset.sum_const_zero, add_zero]
   rfl
 
-private theorem isAlgebraic_of_mem_intermediateField {E : Type*} [Field E] [Algebra K E]
-    {F₀ : IntermediateField K E} {x : E} (hx : x ∈ F₀) : IsAlgebraic F₀ x :=
-  ⟨Polynomial.X - Polynomial.C ⟨x, hx⟩, Polynomial.X_sub_C_ne_zero _, by
-    rw [map_sub, Polynomial.aeval_X, Polynomial.aeval_C, IntermediateField.algebraMap_apply,
-      sub_self]⟩
-
 /-- Every element of `FractionRing (MvPolynomial Y K)` is algebraic over a subfield `F₀` whenever
 every indeterminate `X y` is algebraic over `F₀`. -/
 private theorem isAlgebraic_fractionRing_of_X {Y : Type*}
@@ -688,9 +682,8 @@ private theorem isAlgebraic_fractionRing_of_X {Y : Type*}
     intro p
     induction p using MvPolynomial.induction_on with
     | C c =>
-      refine isAlgebraic_of_mem_intermediateField ?_
       rw [C_eq_algebraMap, ← IsScalarTower.algebraMap_apply K (MvPolynomial Y K) E]
-      exact F₀.algebraMap_mem c
+      exact isAlgebraic_algebraMap (⟨algebraMap K E c, F₀.algebraMap_mem c⟩ : F₀)
     | add p q hp hq =>
       rw [map_add]
       exact hp.add hq
@@ -710,9 +703,8 @@ private theorem isAlgebraic_fractionRing_of_X {Y : Type*}
   exact (hpoly p).mul (hpoly q.val).inv
 
 private theorem perm_mem_of_fix_compl {α : Type*} {S : Finset α}
-    {σ : Equiv.Perm α} (hfix : ∀ r ∉ S, σ r = r) (hder : ∀ r ∈ S, σ r ≠ r)
-    {r : α} (hr : r ∈ S) : σ r ∈ S :=
-  by_contra fun hnot => hder r hr (σ.injective (hfix (σ r) hnot))
+    {σ : Equiv.Perm α} (hfix : ∀ r ∉ S, σ r = r) {r : α} (hr : r ∈ S) : σ r ∈ S :=
+  by_contra fun hnot => hnot ((σ.injective (hfix (σ r) hnot)).symm ▸ hr)
 
 /-- The unique permutation fixing `{a, b}ᶜ` and deranging `{a, b}` (`a ≠ b`) is `Equiv.swap a b`. -/
 private theorem filter_perm_pair {n : ℕ} {a b : Fin n} (hab : a ≠ b) :
@@ -726,12 +718,12 @@ private theorem filter_perm_pair {n : ℕ} {a b : Fin n} (hab : a ≠ b) :
     ext r
     by_cases hra : r = a
     · subst hra
-      have hmem := perm_mem_of_fix_compl hfix hder (by simp : r ∈ ({r, b} : Finset (Fin n)))
+      have hmem := perm_mem_of_fix_compl hfix (by simp : r ∈ ({r, b} : Finset (Fin n)))
       simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
       rw [Equiv.swap_apply_left, hmem.resolve_left (hder r (by simp))]
     · by_cases hrb : r = b
       · subst hrb
-        have hmem := perm_mem_of_fix_compl hfix hder (by simp : r ∈ ({a, r} : Finset (Fin n)))
+        have hmem := perm_mem_of_fix_compl hfix (by simp : r ∈ ({a, r} : Finset (Fin n)))
         simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
         rw [Equiv.swap_apply_right, hmem.resolve_right (hder r (by simp))]
       · rw [hfix r (by simp [hra, hrb]), Equiv.swap_apply_of_ne_of_ne hra hrb]
@@ -769,14 +761,14 @@ private theorem filter_perm_triple {n : ℕ} {a b c : Fin n}
       (∀ r ∈ ({x, y, z} : Finset (Fin n)), σ r ≠ r) →
       σ x = y → σ = Equiv.swap x y * Equiv.swap y z := fun {x y z} σ hxy hxz hyz hfix hder hσx => by
     have hσz : σ z = x := by
-      have hz := perm_mem_of_fix_compl hfix hder (by simp : z ∈ ({x, y, z} : Finset (Fin n)))
+      have hz := perm_mem_of_fix_compl hfix (by simp : z ∈ ({x, y, z} : Finset (Fin n)))
       simp only [Finset.mem_insert, Finset.mem_singleton] at hz
       rcases hz with h | h | h
       · exact h
       · exact absurd (σ.injective (h.trans hσx.symm)) hxz.symm
       · exact absurd h (hder z (by simp))
     have hσy : σ y = z := by
-      have hy := perm_mem_of_fix_compl hfix hder (by simp : y ∈ ({x, y, z} : Finset (Fin n)))
+      have hy := perm_mem_of_fix_compl hfix (by simp : y ∈ ({x, y, z} : Finset (Fin n)))
       simp only [Finset.mem_insert, Finset.mem_singleton] at hy
       exact (hy.resolve_left fun hyx => hyz (σ.injective (hyx.trans hσz.symm))).resolve_left
         (hder y (by simp))
@@ -800,7 +792,7 @@ private theorem filter_perm_triple {n : ℕ} {a b c : Fin n}
   simp only [Finset.mem_univ, true_and]
   constructor
   · rintro ⟨hfix, hder⟩
-    have hmem := perm_mem_of_fix_compl hfix hder (by simp : a ∈ ({a, b, c} : Finset (Fin n)))
+    have hmem := perm_mem_of_fix_compl hfix (by simp : a ∈ ({a, b, c} : Finset (Fin n)))
     simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
     rcases hmem.resolve_left (hder a (by simp)) with hab' | hac'
     · exact Or.inl (heq_cyc σ hab hac hbc hfix hder hab')
@@ -878,8 +870,8 @@ private theorem leafSizeIn_cyclicDiag_pos {n : ℕ} [NeZero n] (χ : Equiv.Perm 
     map_one] at hcoeff
   exact zero_ne_one hcoeff
 
-/-- Core main-diagonal lower bound for `n ≥ 3`: `(n - 1)² ≤ 2 * F.leafSizeIn (cyclicDiag n 0)`. -/
-private theorem kalorkoti_mainDiag_ge {n : ℕ} [NeZero n] (_hn : 3 ≤ n)
+/-- Core main-diagonal lower bound: `(n - 1)² ≤ 2 * F.leafSizeIn (cyclicDiag n 0)`. -/
+private theorem kalorkoti_mainDiag_ge {n : ℕ} [NeZero n]
     (χ : Equiv.Perm (Fin n) →* K) (hχ_ne : ∀ σ, χ σ ≠ 0)
     (hχ_three : ∀ a b c : Fin n, a ≠ b → a ≠ c → b ≠ c →
       χ (Equiv.swap a b * Equiv.swap b c) = 1)
@@ -938,7 +930,8 @@ private theorem kalorkoti_mainDiag_ge {n : ℕ} [NeZero n] (_hn : 3 ≤ n)
     dsimp only at hij hi0
     by_cases hj0 : j = 0
     · subst hj0
-      exact isAlgebraic_of_mem_intermediateField (specOffDiagEnv_free K n hij hi0 ▸ hcol0 i hi0)
+      rw [← specOffDiagEnv_free K n hij hi0]
+      exact isAlgebraic_algebraMap (⟨_, hcol0 i hi0⟩ : F₀)
     · set u : E := env (finProdFinEquiv (i, j)) * env (finProdFinEquiv (j, 0))
       set v : E := env (finProdFinEquiv (j, i)) * env (finProdFinEquiv (i, 0))
       have hprod_mem : u * v ∈ F₀ := by
@@ -963,7 +956,7 @@ private theorem kalorkoti_mainDiag_ge {n : ℕ} [NeZero n] (_hn : 3 ≤ n)
       change IsAlgebraic F₀ (env (finProdFinEquiv (i, j)))
       rw [show env (finProdFinEquiv (i, j)) = u * (env (finProdFinEquiv (j, 0)))⁻¹ by
         simp [u, mul_assoc, mul_inv_cancel₀ hxj0_ne]]
-      exact hu_alg.mul (isAlgebraic_of_mem_intermediateField (inv_mem (hcol0 j hj0)))
+      exact hu_alg.mul (isAlgebraic_algebraMap (⟨_, inv_mem (hcol0 j hj0)⟩ : F₀))
   have hE_alg_G : Algebra.IsAlgebraic (Algebra.adjoin K (G : Set E)) E :=
     isAlgebraic_adjoin_of_intermediateField (G : Set E) (isAlgebraic_fractionRing_of_X F₀ hX_alg)
   have hY_indep : AlgebraicIndependent K
@@ -1056,7 +1049,7 @@ theorem kalorkoti_weightedMatrixPoly_leafSize_ge {n : ℕ}
       have hF'leaf : F'.leafSizeIn (cyclicDiag n 0) = F.leafSizeIn (cyclicDiag n c) := by
         simp [F', Formula.gate₂, Formula.leafSizeIn_gate, Fin.sum_univ_two,
           leafSizeIn_rename_colShift]
-      exact hF'leaf ▸ kalorkoti_mainDiag_ge hn3 χ hχ_ne hχ_three hF'eval
+      exact hF'leaf ▸ kalorkoti_mainDiag_ge χ hχ_ne hχ_three hF'eval
     calc n * (n - 1) ^ 2
         = ∑ _c : Fin n, (n - 1) ^ 2 := by simp
       _ ≤ ∑ c : Fin n, 2 * F.leafSizeIn (cyclicDiag n c) := Finset.sum_le_sum fun c _ => hdiag c
