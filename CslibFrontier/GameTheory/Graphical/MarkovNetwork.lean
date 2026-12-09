@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Analysis.Convex.MaxEntropy
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.GameTheory.Graphical.TreeNash
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.LinearAlgebra.StdBasis
@@ -204,11 +205,8 @@ private theorem neighborhoodMarginal_convexCombPair {ι : Type*} {S : ι → Typ
   classical
   have := Fintype.ofFinite ι
   have := fun k => Fintype.ofFinite (S k)
-  simp only [neighborhoodMarginal_eq_sum, Convexity.StdSimplex.weights_convexCombPair,
-    Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-    mul_sum, ← sum_add_distrib]
-  refine sum_congr rfl fun s _ => ?_
-  split_ifs <;> ring
+  sum_ring [neighborhoodMarginal_eq_sum, Convexity.StdSimplex.weights_convexCombPair,
+    Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← sum_filter]
 
 /-! ### 1. Local Markov networks ([Kearns2007], Definition 7.11, p. 172) -/
 
@@ -1586,8 +1584,8 @@ private theorem isCorrelatedEquilibrium_iff_satisfiesLocalCE [DecidableEq ι]
         -(∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
           if u ⟨i, Or.inl rfl⟩ = a then neighborhoodMarginal M.graph σ i u * g u else 0) := by
     rw [sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i
-      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -g u else 0), ← sum_neg_distrib]
-    exact sum_congr rfl fun u _ => by split_ifs <;> ring
+      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -g u else 0)]
+    sum_ring [mul_ite, mul_zero, ← sum_filter, ← sum_neg_distrib]
   have hupd (s : ∀ k, S k) :
       M.payoff i (update s i b) =
         M.localPayoff i (update (fun j : ClosedNeighborhood M.graph i => s j.val)
