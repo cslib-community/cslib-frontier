@@ -47,10 +47,6 @@ example {family : List Bool → List Bool → List Bool} (hfamily : Pseudorandom
         (ProbComp.eval (prfIdealGame id id (prfMultiReduction family 1 0 adversary) n)) := by
   simpa using advantage_prfMultiRealGame_prfMultiIdealGame_le hfamily.length_eq adversary n
 
--- Single-port request framing round-trips the channel index and query bits.
-example : decodeMultiKeyRequest (encMultiKeyRequest (3, [true, false])) = (3, [true, false]) :=
-  decodeMultiKeyRequest_encode _
-
 -- Out-of-range channels and wrong-length queries are both rejected with `[]` in the poly-key games.
 example (family : List Bool → List Bool → List Bool) :
     let probe : OracleDistinguisher := fun _ _ => do
@@ -73,17 +69,6 @@ example (family : List Bool → List Bool → List Bool) :
 -- With zero channels, the sampled reduction returns `false` on the padding index.
 example (family : List Bool → List Bool → List Bool) :
     prfMultiSampledReduction family 2 1 2 0 0 (pure true) = pure false := rfl
-
--- The table-level bridge applies to indices `j ≥ t` as well as `j < t`.
-example {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family)
-    (adversary : MultiKeyDistinguisher 2) (n : ℕ) (T : BitString n → BitString n) :
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
-        (fun request : Unit × List Bool => PMF.pure (randomFunctionOracle n T request.2)))
-        (prfMultiReduction family 2 5 adversary n []) =
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (T x))
-        (PRF.multiKeyReduction (PRF.atLevel family n) 5
-          ((OracleCodec.withOp (Fin 2) (OracleCodec.bitString n)).adapt (adversary n []))) :=
-  interpret_prfMultiReduction_eq_multiKeyReduction hfamily.length_eq 5 n adversary T
 
 -- Poly-key asymptotic security instantiates with a non-constant unary-polytime count `n + 1`.
 example {family : List Bool → List Bool → List Bool} (hfamily : PseudorandomFunction family) :

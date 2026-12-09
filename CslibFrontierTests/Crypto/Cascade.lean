@@ -267,7 +267,7 @@ example :
       let reply ← ProbOracleComp.query ((), [true, false])
       return reply == [true, false]) =
       (do
-        let reply ← ProbOracleComp.query ((), encCascadeChildRequest (0, [false]))
+        let reply ← ProbOracleComp.query ((), encMultiKeyRequest (0, [false]))
         return reply.take 2 == [true, false]) := by
   simp only [encodedCascadeChildRouter, cascadeChildRouter, bind_pure_comp,
     OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query]
@@ -299,9 +299,6 @@ example :
     (PMF.uniformOfFintype (BitString 1 → BitString 2))
     (isQueryBounded_cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1
       visitBothParents_isQueryBounded)
-
--- The sampled poly-key reduction rejects immediately when the channel budget is zero.
-example : prfMultiSampledReduction toggle 2 1 2 0 0 (pure true) = pure false := rfl
 
 -- Mixed-length, prefix-free queries use the single-key PRF game across one adjacent step.
 example :

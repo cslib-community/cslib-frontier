@@ -188,39 +188,37 @@ private theorem runWith_cascadeChildFiniteOracle_route {count n depth rem : ℕ}
       dsimp only [StateT.run]
       by_cases hv : valid query = true
       · by_cases hcut : depth * inLen n < query.length
-        · let parent := query.take (depth * inLen n)
-          let ch := state.parents.idxOf parent
-          have hchLe : state.parents.idxOf (query.take (depth * inLen n)) ≤ state.parents.length :=
-            List.idxOf_le_length
-          have hchLt : state.parents.idxOf (query.take (depth * inLen n)) < count := by omega
-          have hblen : ((query.drop (depth * inLen n)).take (inLen n)).length = inLen n := by
-            obtain ⟨k, hk⟩ := halign query hv
-            have hpos : 0 < inLen n := Nat.pos_of_ne_zero fun h0 => by
-              rw [h0, zero_mul] at hk; omega
-            have hdk : depth < k :=
-              (Nat.mul_lt_mul_right hpos).mp (by rwa [hk, Nat.mul_comm (inLen n)] at hcut)
-            have hle : (depth + 1) * inLen n ≤ k * inLen n := Nat.mul_le_mul_right _ hdk
-            rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm k, ← hk] at hle
-            simp only [List.length_take, List.length_drop]; omega
-          let nextParents :=
-            if ch = state.parents.length then state.parents ++ [parent] else state.parents
-          have hnextLen : max state.parents.length (ch + 1) = nextParents.length := by
-            dsimp only [nextParents, ch, parent]
-            split_ifs <;> simp [List.length_append] <;> omega
-          simp only [cascadeChildRoute, hv, hcut, ↓reduceIte, bind_assoc, pure_bind,
+        · simp only [cascadeChildRoute, hv, hcut, ↓reduceIte, bind_assoc, pure_bind,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.evalWith_bind,
             ProbOracleComp.evalWith_sumHandler_query, cascadeChildFiniteOracle,
-            hchLt, hchLe, and_self, ↓reduceDIte, randomFunctionOracle, hblen, PMF.pure_bind]
-          change (ProbOracleComp.runWith _ _ (max state.parents.length (ch + 1))).map Prod.fst = _
+            randomFunctionOracle]
+          set parent := query.take (depth * inLen n)
+          set ch := state.parents.idxOf parent
+          have hchLe : ch ≤ state.parents.length := List.idxOf_le_length
+          have hchLt : ch < count := by omega
+          have hblen : ((query.drop (depth * inLen n)).take (inLen n)).length = inLen n := by
+            have := add_width_le_of_dvd (halign query hv) hcut
+            simp only [List.length_take, List.length_drop]
+            omega
+          simp only [hchLt, hchLe, and_self, ↓reduceDIte, hblen, ↓reduceIte, PMF.pure_bind]
+          set nextParents :=
+            if ch = state.parents.length then state.parents ++ [parent] else state.parents
+          have hnextLen : max state.parents.length (ch + 1) = nextParents.length := by
+            dsimp only [nextParents]
+            split_ifs <;> simp [List.length_append] <;> omega
           rw [hnextLen]
           exact ih _ { state with parents := nextParents } (by
-            dsimp only; rw [← hnextLen]; dsimp only [ch, parent]; omega)
+            dsimp only
+            rw [← hnextLen]
+            omega)
         · simp only [cascadeChildRoute, hv, hcut, ↓reduceIte, bind_assoc, pure_bind,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, OracleComp.evalWith_bind,
             ProbOracleComp.evalWith_sumHandler_unifOracle_sample, PMF.map_bind, PMF.bind_map,
             Function.comp_def]
           exact congrArg _ (funext fun p =>
-            ih p.1 { state with shortLabels := p.2 } (by dsimp only; omega))
+            ih p.1 { state with shortLabels := p.2 } (by
+              dsimp only
+              omega))
       · simp only [cascadeChildRoute, hv]
         exact ih [] state (by omega)
 
@@ -240,9 +238,7 @@ private theorem runWith_cascadeChildFiniteOracle_eq_encoded {count n depth : ℕ
     (runWith_cascadeChildFiniteOracle_route (depth := depth) valid inLen family halign table hbudget
       ⟨[], []⟩ (by simp))
   rw [encodedCascadeChildRouter, ProbOracleComp.interpret_simulate]
-  simp only [ProbOracleComp.interpret_query, encCascadeChildRequest,
-    show ∀ r, decodeMultiKeyRequest (encProd encUnary encBits r) = r from
-      decodeMultiKeyRequest_encode]
+  simp only [ProbOracleComp.interpret_query, decodeMultiKeyRequest_encode]
   rw [← OracleComp.evalWith_eq_interpret, cascadeChildRouter, ProbOracleComp.runWith_map,
     OracleComp.evalWith_map]
   simpa only [PMF.map_comp, Function.comp_def, Prod.map_fst, List.length_nil] using h
