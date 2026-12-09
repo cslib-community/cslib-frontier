@@ -16,6 +16,7 @@ import CslibFrontier.DataStructure.ListUpdate.LowerBound
 import CslibFrontier.DataStructure.Online.KuhnAndYao
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Behavioural `BIT`, Teia's `3/2` Randomized Lower Bound, and `Transpose`
@@ -621,10 +622,7 @@ private theorem stepCost_eq_one_add_sum_pairStepCost {L s s' : List α} (hL : Is
       exact Prod.ext hEq (h1.2.1.symm.trans h2.2.1)
     rw [hsplit, Finset.card_union_of_disjoint hdisj, Finset.card_image_of_injOn hinj1,
       Finset.card_image_of_injOn hinj2]
-  simp only [pairStepCost, add_assoc, Finset.sum_add_distrib]
-  rw [sum_invBit_orderedPairs hL hs hs']
-  rw [stepCost, hpos, Finset.sum_add_distrib]
-  omega
+  sum_ring [pairStepCost, stepCost, hpos, sum_invBit_orderedPairs hL hs hs']
 
 private theorem costFrom_eq_length_add_sum_pairCostFrom {L : List α} (hL : IsArrangement L)
     (A : DetStrategy (problem α)) {m : A.Mem} (hm : A.ValidMem m) (reqs : List α) :
@@ -639,8 +637,7 @@ private theorem costFrom_eq_length_add_sum_pairCostFrom {L : List α} (hL : IsAr
       (rs.length + 1) + ∑ p ∈ orderedPairs L,
         (pairStepCost p.1 p.2 (A.project m) r (A.project (A.step m r)) +
           pairCostFrom A p.1 p.2 (A.step m r) rs)
-    rw [Finset.sum_add_distrib, ih hm', stepCost_eq_one_add_sum_pairStepCost hL hs hs' r]
-    omega
+    sum_ring [ih hm', stepCost_eq_one_add_sum_pairStepCost hL hs hs' r]
 
 omit [Fintype α] in
 private theorem ordBit_foldl_teia (u : α → Bool) {x y : α} :
@@ -1017,10 +1014,8 @@ theorem teiaPhase_amortized_lower_bound (A : DetStrategy (problem α)) {m : A.Me
       ∑ p ∈ orderedPairs L, 2 ^ Fintype.card α * (4 * invBit (A.project m) L p.1 p.2 + 6) =
         2 ^ Fintype.card α *
           (4 * inversions (A.project m) L + 3 * (Fintype.card α * (Fintype.card α - 1))) := by
-    rw [← Finset.mul_sum, Finset.sum_add_distrib, ← Finset.mul_sum,
-      sum_invBit_orderedPairs hL hm_arr hL, Finset.sum_const, smul_eq_mul,
-      show (orderedPairs L).card * 6 = 3 * (2 * (orderedPairs L).card) by ring,
-      card_orderedPairs hL]
+    rw [← card_orderedPairs hL, ← sum_invBit_orderedPairs hL hm_arr hL]
+    sum_ring [mul_add]
   rw [hlhs_pairs] at hpairs
   have hcomb :
       2 ^ Fintype.card α *
@@ -1072,33 +1067,22 @@ private theorem two_mul_sum_teiaSchedule_cost {s₀ : List α} (hs₀ : IsArrang
           teiaPhaseEnd s₀ (us 0) := hfin1.trans (teiaFold_fst (us 0) s₀ s₀)
       simp only [Fin.consEquiv_symm_apply, teiaReqs, teiaSchedule]
       rw [(problem α).scheduleCost_append hlen1, hfin1']
-    rw [hsplit]
-    simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ]
-    rw [mul_add]
-    have h1 : 2 * ∑ u : α → Bool,
-        Fintype.card (Fin K → α → Bool) •
-          (problem α).scheduleCost s₀ (teiaPhaseReqs s₀ u) (teiaPhaseSchedule s₀ u) =
-        2 ^ ((K + 1) * Fintype.card α) * (Fintype.card α * (Fintype.card α + 3)) := by
-      simp_rw [smul_eq_mul, card_fin_bool_fun]
-      rw [← Finset.mul_sum, mul_left_comm, two_mul_sum_teiaPhaseSchedule_cost hs₀,
-        ← mul_assoc, ← pow_add, show K * Fintype.card α + Fintype.card α =
-          (K + 1) * Fintype.card α by ring]
-    have h2 : 2 * ∑ u : α → Bool, ∑ rest : Fin K → α → Bool,
-        (problem α).scheduleCost (teiaPhaseEnd s₀ u) (teiaReqs (teiaPhaseEnd s₀ u) rest)
-          (teiaSchedule (teiaPhaseEnd s₀ u) rest) =
-        2 ^ ((K + 1) * Fintype.card α) * (K * Fintype.card α * (Fintype.card α + 3)) := by
-      rw [Finset.mul_sum]
-      have hu : ∀ u : α → Bool,
-          2 * ∑ rest : Fin K → α → Bool,
+    have h1 : 2 * ∑ u : α → Bool, ∑ rest : Fin K → α → Bool,
+        ((problem α).scheduleCost s₀ (teiaPhaseReqs s₀ u) (teiaPhaseSchedule s₀ u) +
+          (problem α).scheduleCost (teiaPhaseEnd s₀ u) (teiaReqs (teiaPhaseEnd s₀ u) rest)
+            (teiaSchedule (teiaPhaseEnd s₀ u) rest)) =
+        2 ^ (K * Fintype.card α) * (2 * ∑ u : α → Bool,
+            (problem α).scheduleCost s₀ (teiaPhaseReqs s₀ u) (teiaPhaseSchedule s₀ u)) +
+          ∑ u : α → Bool, 2 * ∑ rest : Fin K → α → Bool,
             (problem α).scheduleCost (teiaPhaseEnd s₀ u) (teiaReqs (teiaPhaseEnd s₀ u) rest)
-              (teiaSchedule (teiaPhaseEnd s₀ u) rest) =
-          2 ^ (K * Fintype.card α) * (K * Fintype.card α * (Fintype.card α + 3)) := fun u =>
-        ih (isArrangement_teiaPhaseEnd_aux u hs₀ s₀)
-      rw [Finset.sum_congr rfl fun u _ => hu u, Finset.sum_const, Finset.card_univ, card_bool_fun,
-        smul_eq_mul, ← mul_assoc, ← pow_add,
-        show Fintype.card α + K * Fintype.card α = (K + 1) * Fintype.card α by ring]
-    rw [h1, h2]
-    ring
+              (teiaSchedule (teiaPhaseEnd s₀ u) rest) := by
+      sum_ring [card_fin_bool_fun]
+    rw [hsplit, h1, two_mul_sum_teiaPhaseSchedule_cost hs₀,
+      Finset.sum_congr rfl fun u _ =>
+        ih (s₀ := teiaPhaseEnd s₀ u) (isArrangement_teiaPhaseEnd_aux u hs₀ s₀),
+      show 2 ^ ((K + 1) * Fintype.card α) = 2 ^ (K * Fintype.card α) * 2 ^ Fintype.card α by
+        rw [← pow_add]; congr 1; ring]
+    sum_ring [card_bool_fun]
 
 private theorem teia_multiphase_lower_bound (A : DetStrategy (problem α)) {m : A.Mem}
     (hm : A.ValidMem m) {s₀ : List α} (hs₀ : IsArrangement s₀) (K : ℕ) :

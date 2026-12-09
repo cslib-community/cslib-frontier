@@ -385,7 +385,6 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
     cases isEq
     · exact fun z h1 h2 h3 h4 h5 => R.lt_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
     · exact fun z h1 h2 h3 h4 h5 => R.eq_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
-  apply WP.exists_execWithin
   dsimp only [OrdCode.callBank]
   wram_exec
   wram_call (hspec _) renamed hf with y ⟨⟨hext, hsp, hres⟩, hframe⟩

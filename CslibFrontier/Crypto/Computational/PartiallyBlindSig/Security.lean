@@ -1154,15 +1154,9 @@ private theorem eval_replicate_pbsSampledTranscript (n : ℕ) (d : F.Desc) {m : 
 private theorem eval_sampleList_one_eq_bool :
     (ProbComp.eval (BitString.sampleList 1)).map (fun w => w == [true]) =
       PMF.uniformOfFintype Bool := by
-  let e : BitString 1 ≃ Bool :=
-    { toFun := fun f => f 0
-      invFun := fun b _ => b
-      left_inv := fun f => funext fun i => by fin_cases i; rfl
-      right_inv := fun _ => rfl }
   rw [BitString.eval_sampleList 1, BitString.uniformList]
-  relabel_uniform e with b
-  have h : b 0 = true ∨ b 0 = false := Bool.eq_false_or_eq_true _
-  rcases h with hb | hb <;> simp [List.ofFn_succ, e, hb]
+  relabel_uniform (Equiv.funUnique (Fin 1) Bool) with b
+  cases hb : b 0 <;> simp [List.ofFn_succ, hb]
 
 private noncomputable def pbsBranchExtract (d : F.Desc) {m : ℕ} (_ : 2 ^ m ≤ F.order d)
     (coin : Bool) (_ : F.Carrier d × F.Carrier d) (_ : F.Carrier d × CommitPair (F.Carrier d))

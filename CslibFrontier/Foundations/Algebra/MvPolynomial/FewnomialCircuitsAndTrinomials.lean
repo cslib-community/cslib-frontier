@@ -19,6 +19,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Set.Card
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -319,9 +320,7 @@ private lemma fewnomialMonom_succ_eq {n m : ℕ} (α : Fin (m + 1) → Fin n →
     rw [Real.rpow_def_of_pos (hx r), mul_comm]
   rw [hexp j.succ, hexp 0, ← Real.exp_add]
   congr 1
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  ring
+  sum_ring
 
 private lemma fewnomial_sum_eq_mul_add_mulVec {n m : ℕ}
     (Cmat : Fin n → Fin (m + 1) → ℝ) (α : Fin (m + 1) → Fin n → ℝ)
@@ -367,16 +366,10 @@ private lemma fewnomialJacMatrix_eq_at_zero {n m : ℕ}
     have hmul0 :
         α 0 r * (x r)⁻¹ * (∑ j : Fin (m + 1), Cmat i j * fewnomialMonom α j x) = 0 := by
       rw [hz, mul_zero]
-    rw [Finset.mul_sum] at hmul0
-    have hdiff :
-        (∑ j : Fin (m + 1), Cmat i j * α j r * (x r)⁻¹ * fewnomialMonom α j x) -
-          ∑ j : Fin (m + 1), α 0 r * (x r)⁻¹ * (Cmat i j * fewnomialMonom α j x) =
-        ∑ j : Fin (m + 1),
-          Cmat i j * (α j r - α 0 r) * (x r)⁻¹ * fewnomialMonom α j x := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      ring
-    linarith
+    calc _ = (∑ j : Fin (m + 1), Cmat i j * α j r * (x r)⁻¹ * fewnomialMonom α j x) -
+            α 0 r * (x r)⁻¹ * (∑ j : Fin (m + 1), Cmat i j * fewnomialMonom α j x) := by
+          rw [hmul0, sub_zero]
+      _ = _ := by sum_ring
   change (∑ j : Fin (m + 1), Cmat i j * α j r * (x r)⁻¹ * fewnomialMonom α j x) = _
   rw [hsub, Fin.sum_univ_succ]
   have h0 : Cmat i 0 * (α 0 r - α 0 r) * (x r)⁻¹ * fewnomialMonom α 0 x = 0 := by ring
@@ -545,12 +538,8 @@ theorem ncard_nondegPosZeros_fewnomialCircuit_le {n : ℕ} (hn : 1 ≤ n)
     obtain ⟨w, hw_ker, hw_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hkerBt_ne
     let φ : (Fin (m + 1) → ℝ) →ₗ[ℝ] ℝ :=
       { toFun := fun z => ∑ j : Fin (m + 1), w j * z j
-        map_add' := fun z₁ z₂ => by
-          simp only [Pi.add_apply, mul_add, Finset.sum_add_distrib]
-        map_smul' := fun c z => by
-          simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          ring }
+        map_add' := fun z₁ z₂ => by sum_ring [Pi.add_apply]
+        map_smul' := fun c z => by sum_ring [Pi.smul_apply, smul_eq_mul, RingHom.id_apply] }
     have hφ_surj : Function.Surjective φ := by
       have hex_j : ∃ j : Fin (m + 1), w j ≠ 0 := by
         by_contra hall
@@ -573,17 +562,8 @@ theorem ncard_nondegPosZeros_fewnomialCircuit_le {n : ℕ} (hn : 1 ≤ n)
       have hBt : B.transpose.mulVec w = 0 := LinearMap.mem_ker.mp hw_ker
       calc
         (∑ j : Fin (m + 1), w j * B.mulVec v j) =
-            ∑ j : Fin (m + 1), ∑ r : Fin m, w j * (B j r * v r) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          simp only [Matrix.mulVec, dotProduct, Finset.mul_sum]
-        _ = ∑ r : Fin m, (∑ j : Fin (m + 1), B.transpose r j * w j) * v r := by
-          rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun r _ => ?_
-          rw [Finset.sum_mul]
-          refine Finset.sum_congr rfl fun j _ => ?_
-          simp only [Matrix.transpose_apply]
-          ring
-        _ = ∑ r : Fin m, B.transpose.mulVec w r * v r := rfl
+            ∑ r : Fin m, B.transpose.mulVec w r * v r := by
+          sum_ring [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
         _ = 0 := by simp only [hBt, Pi.zero_apply, zero_mul, Finset.sum_const_zero]
     have hrangeB_eq : LinearMap.range B.mulVecLin = LinearMap.ker φ := by
       have hdim_rangeB : Module.finrank ℝ (LinearMap.range B.mulVecLin) = m := by
@@ -1063,16 +1043,7 @@ private noncomputable def scaleCascadeSucc (k : ℕ) (sc : ScaleCascade k) :
     have hdecomp :
         Φ' tNew - (W' : ℝ) * Real.log tNew =
           c' + ∑ j : Fin (k + 2), (w' j : ℝ) * (Real.log (b' j + tNew) - Real.log tNew) := by
-      dsimp only [Φ', W']
-      rw [Int.cast_sum, Finset.sum_mul]
-      have hsub :
-          (∑ j : Fin (k + 2), (w' j : ℝ) * Real.log (b' j + tNew)) -
-            ∑ j : Fin (k + 2), (w' j : ℝ) * Real.log tNew =
-          ∑ j : Fin (k + 2), (w' j : ℝ) * (Real.log (b' j + tNew) - Real.log tNew) := by
-        rw [← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        ring
-      linarith
+      sum_ring [Φ', W', Int.cast_sum]
     rw [hdecomp]
     have hterm_le : ∀ j ∈ (Finset.univ : Finset (Fin (k + 2))),
         |(w' j : ℝ) * (Real.log (b' j + tNew) - Real.log tNew)| ≤
@@ -1966,12 +1937,8 @@ theorem exists_mvPolyCircuit_nondegPosZeros_eq (n : ℕ) (hn : 1 ≤ n) :
       simpa only [z, Matrix.mulVec, dotProduct, hB_entry] using
         sum_liftAlpha_mul_vec_eq_zero hn sc.w (sc.hw1 hn) v
     have hu_prod : u r₀.succ * (∑ j : Fin (n + 1), (sc.w j : ℝ) / (sc.b j + s)) = 0 := by
-      rw [Fin.sum_univ_succ, sc.hw0, Int.cast_one, mul_add, mul_one_div, Finset.mul_sum]
-      simp_rw [hz_eq] at hrel_z
-      convert hrel_z using 1
-      congr 1
-      refine Finset.sum_congr rfl fun k _ => ?_
-      ring
+      rw [← hrel_z]
+      sum_ring [Fin.sum_univ_succ, sc.hw0, Int.cast_one, hz_eq]
     have hu_r0 : u r₀.succ = 0 := (mul_eq_zero.mp hu_prod).resolve_right (hZΦ_simple s hs_mem)
     have hz_zero : ∀ j : Fin (n + 1), z j = 0 := fun j => by
       rw [hz_eq j, hu_r0, zero_div]
@@ -4223,29 +4190,7 @@ theorem ncard_nondegPosZeros_bivariateTrinomials_le
       rw [mul_assoc, hterm_log x hx0 hx1 (a₁ j) (b₁ j)]
     have hdet_eq : detJ x = (x 0)⁻¹ * (x 1)⁻¹ *
         detLogJac c₀ a₀ b₀ c₁ a₁ b₁ (Real.log (x 0)) (Real.log (x 1)) := by
-      have hm0 : ∀ j : Fin 3,
-          (x 0) ^ (a₀ j) * (x 1) ^ (b₀ j) =
-            Real.exp (a₀ j * Real.log (x 0) + b₀ j * Real.log (x 1)) :=
-        fun j => hterm_log x hx0 hx1 (a₀ j) (b₀ j)
-      have hm1 : ∀ j : Fin 3,
-          (x 0) ^ (a₁ j) * (x 1) ^ (b₁ j) =
-            Real.exp (a₁ j * Real.log (x 0) + b₁ j * Real.log (x 1)) :=
-        fun j => hterm_log x hx0 hx1 (a₁ j) (b₁ j)
-      have hrw0a : ∀ j : Fin 3, c₀ j * a₀ j * (x 0)⁻¹ * (x 0) ^ (a₀ j) * (x 1) ^ (b₀ j) =
-          (x 0)⁻¹ * (c₀ j * a₀ j * Real.exp (a₀ j * Real.log (x 0) + b₀ j * Real.log (x 1))) :=
-        fun j => by rw [← hm0 j]; ring
-      have hrw1b : ∀ j : Fin 3, c₁ j * b₁ j * (x 1)⁻¹ * (x 0) ^ (a₁ j) * (x 1) ^ (b₁ j) =
-          (x 1)⁻¹ * (c₁ j * b₁ j * Real.exp (a₁ j * Real.log (x 0) + b₁ j * Real.log (x 1))) :=
-        fun j => by rw [← hm1 j]; ring
-      have hrw0b : ∀ j : Fin 3, c₀ j * b₀ j * (x 1)⁻¹ * (x 0) ^ (a₀ j) * (x 1) ^ (b₀ j) =
-          (x 1)⁻¹ * (c₀ j * b₀ j * Real.exp (a₀ j * Real.log (x 0) + b₀ j * Real.log (x 1))) :=
-        fun j => by rw [← hm0 j]; ring
-      have hrw1a : ∀ j : Fin 3, c₁ j * a₁ j * (x 0)⁻¹ * (x 0) ^ (a₁ j) * (x 1) ^ (b₁ j) =
-          (x 0)⁻¹ * (c₁ j * a₁ j * Real.exp (a₁ j * Real.log (x 0) + b₁ j * Real.log (x 1))) :=
-        fun j => by rw [← hm1 j]; ring
-      dsimp only [detJ, detLogJac, d0ExpTrin, d1ExpTrin]
-      simp only [hrw0a, hrw1b, hrw0b, hrw1a, ← Finset.mul_sum]
-      ring
+      sum_ring [detJ, detLogJac, d0ExpTrin, d1ExpTrin, mul_assoc, hterm_log x hx0 hx1]
     refine ⟨h0_eq ▸ hf0x, h1_eq ▸ hf1x, fun h0 => hdetJx ?_⟩
     rw [hdet_eq, h0, mul_zero]
   have hinj_Z : Set.InjOn logMap Z := by

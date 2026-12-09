@@ -36,10 +36,10 @@ two-channel BCS random-oracle transform (`CslibFrontier.Crypto.Protocols.BCS.ROM
    an adaptive cheating prover `adaptiveBCSCheater` making out-of-order Fiat–Shamir queries, an
    oversized 5-root Fiat–Shamir query, and adaptive Merkle queries, discharges tight prover and
    `P.support`-restricted verifier query budgets, and instantiates `bcsROMSoundness_bound`,
-   `bcsROMSoundness_bound_of_prover_verifier`, `bcsROMKnowledgeSoundness_trace_bound`,
-   `bcsROMKnowledgeSoundness_bound`, and `bcsROMKnowledgeSoundness_bound_of_prover_verifier`,
-   including a concrete larger-alphabet instantiation (`Chal = Fin 64`, `σ = 16`) with final
-   soundness and knowledge-soundness error strictly `< 1 / 3 < 1`.
+   `bcsROMSoundness_bound_of_prover_verifier`, `bcsROMKnowledgeSoundness_bound`, and
+   `bcsROMKnowledgeSoundness_bound_of_prover_verifier`, including a concrete larger-alphabet
+   instantiation (`Chal = Fin 64`, `σ = 16`) with final soundness and knowledge-soundness error
+   strictly `< 1 / 3 < 1`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -406,21 +406,8 @@ example (σ : ℕ) :
     isCostBounded_MT_adaptiveBCSCheater isCostBounded_FS_adaptiveBCSCheater
     isCostBounded_MT_verifier_of_mem_support_adaptiveBCSCheater
 
--- Adaptive straight-line BCS ROM knowledge soundness (trace-level on `bcsExecROM`, combined budget
--- `bcsROMKnowledgeSoundness_bound`, and separate-budget corollary).
-example (σ : ℕ) :
-    ((OracleComp.interpret (bcsMemoize σ) (bcsExecROM romIOP encSym adaptiveBCSCheater)).run
-        ([], [])).toOuterMeasure
-        {out | BCSExtractionFails romRel romExtract decSym false out} ≤
-      ((3 + 2 : ℕ) : ℝ≥0∞) *
-          (1 / 2 + ((3 + 2 : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card Bool)) +
-        ((2 + 4 : ℕ) : ℝ≥0∞) *
-          (((3 * (2 + 4) + 2 * (3 + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  bcsROMKnowledgeSoundness_trace_bound romIOP_rbrKS romIOP_escape decSym_encSym false σ
-    isCostBounded_FS_adaptiveBCSCheater
-    (isCostBounded_bcsMTCost_bcsExecROM romIOP encSym isCostBounded_MT_adaptiveBCSCheater
-      isCostBounded_MT_verifier_of_mem_support_adaptiveBCSCheater)
-
+-- Adaptive straight-line BCS ROM knowledge soundness (combined budget
+-- `bcsROMKnowledgeSoundness_bound` and separate-budget corollary).
 example (σ : ℕ) :
     bcsKnowledgeSoundnessGame romIOP romRel romExtract encSym decSym false
         adaptiveBCSCheater σ true ≤

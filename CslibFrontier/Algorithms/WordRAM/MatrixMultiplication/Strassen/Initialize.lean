@@ -48,7 +48,6 @@ theorem exec_setup {w : ℕ} (x : Data 64)
   have hsize : Fits w (4 ^ x.regs Reg.depth * x.regs Reg.modulus) := by fits [hpow, hmul]
   have hframe_fit : Fits w (x.regs Reg.scratch + 4 ^ x.regs Reg.depth * x.regs Reg.modulus) := by
     fits [hpow, hmul]
-  apply WP.exists_execWithin
   unfold setup powerArguments locateRoot
   wram_exec
   refine WP.name fun r hr => ?_

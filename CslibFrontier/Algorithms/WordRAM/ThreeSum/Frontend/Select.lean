@@ -161,7 +161,6 @@ theorem exec {w : ℕ} (x : Data 48)
       y.regs take = (Math.keep (x.regs magnitude) (x.regs beta) (x.regs beta')
         (x.regs digit) (x.regs mode) (x.regs key, x.regs count)).toNat ∧
       y.regs key = Math.value (x.regs mode) (x.regs key) ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
   wram_exec [program]
   wram_call (labels_exec x hz h2 hkey habs hfit) framed with v m ⟨hus, _, hua, hub, hum⟩
   wram_call (choose_exec _ ..) framed [hz, h1, h2, h3, h4, h5, hus] with v₁ m₁ ⟨hyt, hyk, hym⟩

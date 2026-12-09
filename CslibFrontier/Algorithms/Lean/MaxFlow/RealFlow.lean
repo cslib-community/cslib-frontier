@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.RealCut
 public import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Matrix.ColumnRowPartitioned
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -86,13 +87,11 @@ value of the flow. -/
 
 theorem realNetOut_add (f g : V × V → K) (v : V) :
     realNetOut (f + g) v = realNetOut f v + realNetOut g v := by
-  simp only [realNetOut, Pi.add_apply, sum_add_distrib]
-  ring
+  sum_ring [realNetOut, Pi.add_apply]
 
 theorem realNetOut_smul (c : K) (f : V × V → K) (v : V) :
     realNetOut (c • f) v = c * realNetOut f v := by
-  simp only [realNetOut, Pi.smul_apply, smul_eq_mul, ← mul_sum]
-  ring
+  sum_ring [realNetOut, Pi.smul_apply, smul_eq_mul]
 
 /-- `c` units on the single arc `(a, b)` leave `a` and enter `b`. -/
 theorem realNetOut_single [DecidableEq V] (a b : V) (c : K) (v : V) :

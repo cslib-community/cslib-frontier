@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Tompa–Woll Attack and Algebraic-MAC Cheating-Detectable Shamir Secret Sharing
@@ -326,16 +326,7 @@ private theorem authTailView_eq_uniform [Fintype F] [DecidableEq Party]
   rw [hrewrite, Shamir.uniformOfFintype_map_restrict_share params T hT secret,
     Shamir.uniformOfFintype_map_restrict_share_pi params T hT keys,
     Shamir.uniformOfFintype_map_restrict_share_pi params T hT (fun j => keys j * secret)]
-  have hkt (sV : ↥T → F) :
-      ((PMF.uniformOfFintype (↥T → Fin m → F)).bind fun kV =>
-        (PMF.uniformOfFintype (↥T → Fin m → F)).map fun tV =>
-          authViewEquiv F m T (sV, (kV, tV))) =
-        (PMF.uniformOfFintype ((↥T → Fin m → F) × (↥T → Fin m → F))).map
-          fun kt => authViewEquiv F m T (sV, kt) :=
-    PMF.uniformOfFintype_bind_map (fun kV tV => authViewEquiv F m T (sV, (kV, tV)))
-  simp_rw [hkt]
-  rw [PMF.uniformOfFintype_bind_map (fun sV kt => authViewEquiv F m T (sV, kt))]
-  exact PMF.uniformOfFintype_map_equiv (authViewEquiv F m T)
+  relabel_uniform (authViewEquiv F m T)
 
 private theorem authGen_map_view_keys [Fintype F] [DecidableEq Party]
     (params : Shamir.Params F Party) (m : ℕ)

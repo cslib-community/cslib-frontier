@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncForge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.CCAToCPA
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
@@ -705,20 +706,10 @@ theorem succProbability_ciGame_le_encForge_add_indcca (E : SymmetricCipher)
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) +
       (Q n : ℝ) / (2 : ℝ) ^ n := by
-  have h1 := succProbability_ciGame_le_ccaFalse E ctBound Q adversary n hq hctBound
-  have h2 := succProbability_ccaGame_ciToCCA_true_le E ctBound Q adversary n
-  have hccaAdv :
-      (Game.succProbability (ProbComp.eval
-        (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) : ℝ) -
-      (Game.succProbability (ProbComp.eval
-        (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
-        (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) true n)) : ℝ) := by
-    change _ ≤ dist (Game.succProbability _) (Game.succProbability _)
-    rw [NNReal.dist_eq]
-    exact le_abs_self _
-  linarith
+  linarith [succProbability_ciGame_le_ccaFalse E ctBound Q adversary n hq hctBound,
+    Game.sub_le_coe_advantage_of_le
+      (g₁ := ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n))
+      le_rfl (succProbability_ccaGame_ciToCCA_true_le E ctBound Q adversary n)]
 
 /-- **CCA security and plaintext integrity imply ciphertext integrity** ([BonehShoup2023],
 Exercise 9.15(b), printed p. 395). -/

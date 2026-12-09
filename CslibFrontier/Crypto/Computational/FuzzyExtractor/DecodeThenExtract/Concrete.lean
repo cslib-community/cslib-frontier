@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -246,7 +246,7 @@ theorem idealGame_zeroResidualDistinguisher_le
             gcongr
         _ = ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
             rw [one_mul])
-  ennreal_to_nnreal [Game.succProbability] using hcoe
+  exact Game.succProbability_le_iff_apply_true_le.mpr (by simpa using hcoe)
 
 /-- Concrete security-advantage lower bound for `zeroResidualDistinguisher` on the deterministic
 source `PMF.pure (w₀ κ)`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute concrete
@@ -259,14 +259,11 @@ theorem securityAdvantage_zeroResidualDistinguisher_ge
     1 - ((q κ : ℝ) ^ k κ)⁻¹ - (q κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ ≤
       ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).securityAdvantage
         (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ) : ℝ) := by
-  have hideal : ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).idealGame
-      (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ) true).toReal ≤
-      ((q κ : ℝ) ^ k κ)⁻¹ + (q κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ := by
-    have h := NNReal.coe_le_coe.mpr (idealGame_zeroResidualDistinguisher_le w₀ decode κ)
-    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
-  rw [FuzzyExtractor.securityAdvantage, realGame_zeroResidualDistinguisher_eq_pure_true,
-    Game.coe_advantage_pure_true_left]
-  linarith
+  have hideal := NNReal.coe_le_coe.mpr (idealGame_zeroResidualDistinguisher_le w₀ decode κ)
+  push_cast at hideal
+  rw [FuzzyExtractor.securityAdvantage, realGame_zeroResidualDistinguisher_eq_pure_true]
+  simpa only [sub_sub] using
+    (Game.sub_le_coe_advantage_of_le (by simp) hideal : (1 : ℝ) - _ ≤ _)
 
 private def zeroResidualWordCheck (m k w : ℕ) (kword hword : List Bool) : Bool :=
   (List.range m).all fun i =>
