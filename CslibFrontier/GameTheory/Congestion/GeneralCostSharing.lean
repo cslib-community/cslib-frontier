@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.NetworkFormation.FairConnection
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 import CslibFrontier.Foundations.NumberTheory.Harmonic
 import Mathlib.Algebra.BigOperators.Field
@@ -1321,11 +1322,8 @@ theorem substantial_steps_le_div_mul_log {ι : Type*} {S : ι → Type*} [Decida
     have := mul_nonpos_of_nonneg_of_nonpos (pow_nonneg h1δ.le t) hle
     linarith [hdecay t le_rfl]
   have hmax_pos : 0 < Φ_max := lt_of_lt_of_le hΦ0_pos h0
-  have hpow_le_exp : (1 - δ) ^ t ≤ Real.exp (-(t : ℝ) * δ) :=
-    calc (1 - δ) ^ t
-        ≤ (Real.exp (-δ)) ^ t := pow_le_pow_left₀ h1δ.le (Real.one_sub_le_exp_neg δ) t
-      _ = Real.exp ((t : ℝ) * (-δ)) := (Real.exp_natCast_mul t (-δ)).symm
-      _ = Real.exp (-(t : ℝ) * δ) := by ring_nf
+  have hpow_le_exp : (1 - δ) ^ t ≤ Real.exp (-(t : ℝ) * δ) := by
+    rw [neg_mul]; exact Real.one_sub_pow_le_exp (by linarith) le_rfl
   have hbound : Φ_min ≤ Real.exp (-(t : ℝ) * δ) * Φ_max :=
     calc Φ_min
         ≤ Φ (γ t) := ht

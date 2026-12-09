@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Resilience
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.CoalitionalInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
@@ -295,15 +296,10 @@ private theorem exists_card_le_and_one_sub_le_of_step {m : Finset ι → ℝ} {c
           _ = _ := by ring
   set k := ⌈log (1 / ε) / c⌉₊
   obtain ⟨J, hJ, -, hJm⟩ := hB k
-  have hpow : (1 - c) ^ k ≤ ε := by
-    calc (1 - c) ^ k ≤ exp (-c) ^ k :=
-          pow_le_pow_left₀ (by linarith) (by linarith [add_one_le_exp (-c)]) k
-      _ = exp (-(c * k)) := by rw [← exp_natCast_mul]; ring_nf
-      _ ≤ exp (-log (1 / ε)) := by
-          refine exp_le_exp.2 (neg_le_neg ?_)
-          rw [mul_comm, ← div_le_iff₀ hc]
-          exact Nat.le_ceil _
-      _ = ε := by rw [one_div, log_inv, neg_neg, exp_log hε]
+  have hpow : (1 - c) ^ k ≤ ε :=
+    (Real.one_sub_pow_le_exp (by linarith) (c := log (1 / ε)) (by
+      rw [← div_le_iff₀ hc]; exact Nat.le_ceil _)).trans
+      (by simpa only [div_one] using Real.exp_neg_le_div_of_log one_pos hε le_rfl)
   have hlogε : 0 ≤ log (1 / ε) := log_nonneg (by rw [le_div_iff₀ hε]; linarith)
   refine ⟨J, ?_, by linarith⟩
   calc (#J : ℝ) ≤ #J₀ + k := by exact_mod_cast hJ
