@@ -436,7 +436,6 @@ theorem mulAdd_spec {a cy Bd : ℕ} {ds : List ℕ} {x : Data 24} (hz : x.regs z
       ds.length + (Nat.digits 2 (mulAddPass a cy ds).2).length := by
     simp [mulAddDigits]
   have hcarry := mulAddPass_carry_le hds haB hcB (cy := cy)
-  refine WP.exists_execWithin ?_
   wram_exec * [mulAdd]
   wram_call (mulAddLoop_spec haB hf ds _ cy ..) framed with v₂ m₂ ⟨hh₂, hc₂, hm₂⟩
   wram_call (carryLoop_spec (mulAddPass a cy ds).2 (mulAddPass a cy ds).1 _ ..) framed
@@ -507,7 +506,6 @@ theorem divFloor_spec {d : ℕ} {ds : List ℕ} {x : Data 24} (hd : 0 < d) (hfd 
     ∃ y, ExecWithin w divFloor x y (10 * ds.length + 4) ∧
       HoldsList (x.regs bBase) (divDigits d 0 ds).1 y.mem ∧
       ∀ b, b < x.regs bBase → y.mem b = x.mem b := by
-  refine WP.exists_execWithin ?_
   wram_exec * [divFloor]
   wram_call (divLoop_spec hd hfd ds _ ..) framed with v m ⟨hyh, hym⟩
   exact ⟨by omega, hyh, hym⟩

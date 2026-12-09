@@ -488,8 +488,6 @@ private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 4
   have hSlt : A ||| 2 ^ N < 2 ^ w :=
     (Nat.or_lt_two_pow (hAN.trans (Nat.pow_lt_pow_right (by decide) (by omega)))
       (Nat.pow_lt_pow_right (by decide) (by omega))).trans_le hNw1
-  have f₁ : Fits w (1 <<< N) := by
-    rw [Nat.one_shiftLeft]; exact Nat.pow_lt_pow_right (by decide) (by omega)
   have hAw : Fits w A := hAN.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
   obtain ⟨R, hR⟩ : ∃ R, R = b + (N + N + N + 5) + E := ⟨_, rfl⟩
   let val (k : ℕ) : Bool := rowEval N (P.phiRows.getD k 0) A.testBit
@@ -509,11 +507,9 @@ private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 4
         rw [hR, show b + (N + N + N + 5) + E + k = b + 5 + 3 * N + E + k by omega]
         exact hI.phiRow (by rw [hP.phiRows_length]; exact hk)
       wram_exec * [pointBody, ha, hrow]
-      refine WP.of_spec_havoc (exec_rowParityCode (.inr (.inr rfl)) _ (S := A ||| 2 ^ N)
-        (r := P.phiRows.getD k 0)
-        (by wram_simp [Nat.one_shiftLeft]) (by wram_simp) (by wram_simp; exact hK)
-        (by wram_simp; exact h1) hw hSlt) ?_
-      rintro v' m' ⟨hm', hA', -⟩
+      wram_call (exec_rowParityCode (.inr (.inr rfl)) _ (S := A ||| 2 ^ N)
+        (r := P.phiRows.getD k 0) _ _ _ _ hw hSlt) framed [Nat.one_shiftLeft, hK, h1]
+        with v' m' ⟨hm', hA', -⟩
       rw [parityWord_row] at hA'
       have hsum : ∑ i ∈ Finset.range (k + 1), (val i).toNat * 2 ^ i < 2 ^ (k + 1) :=
         (Finset.sum_le_sum fun i _ =>
@@ -523,8 +519,6 @@ private theorem exec_pointCode {w b N E n A : ℕ} {P : PackedState} (x : Data 4
       have hk1 : (2 : ℕ) ^ (k + 1) ≤ 2 ^ w :=
         (Nat.pow_le_pow_right (by decide) (Nat.succ_le_of_lt hk)).trans hnw
       have hsh : (val k).toNat <<< k = (val k).toNat * 2 ^ k := Nat.shiftLeft_eq _ _
-      have g₂ : Fits w (∑ i ∈ Finset.range k, (val i).toNat * 2 ^ i + (val k).toNat <<< k) := by
-        rw [hsh]; exact hsum.trans_le hk1
       wram_exec * [hA', hidx, hp, ha, h1]
       refine ⟨by wram_simp, by wram_simp [hm'], by wram_simp; rw [Finset.sum_range_succ, hsh],
         by wram_simp; omega⟩

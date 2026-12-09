@@ -226,7 +226,6 @@ theorem exec_freshEqnCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       exact hI.eqnRow (e := z.regs Reg.scanIdx) (by omega)
     have hfv := heq _ hlt
     have hfN : Fits w (N + 1) := by fits
-    refine WP.exists_execWithin ?_
     wram_exec * [aliveTest, hp, hNz, hv, ho, Nat.shiftRight_and_one]
     exact ⟨rfl, by wram_simp, fun i hi => by
       rcases hi with rfl | rfl | rfl | rfl | hi
@@ -347,7 +346,6 @@ theorem exec_gateReadsCode {w G K p gates : ℕ} {r : GateRow} (z : Data 32)
       (gates.testBit K && (decide (r.left = p + 2) || decide (r.right = p + 2))) := by
     simp only [rowReads]
   rw [ht]
-  refine WP.exists_execWithin ?_
   unfold gateReadsCode
   by_cases hL : r.left = p + 2 <;> by_cases hR : r.right = p + 2 <;>
     wram_exec * [hK, hA, hG, hp, ho, hl, hr, hL, hR, Nat.shiftRight_and_one, Bool.toNat_and_toNat,

@@ -352,7 +352,6 @@ theorem allocSpan_execWithin {w base c_exp n_max U : ℕ} {x : Data 19}
       x₁.regs 4 = U := by
   have hfit_sp : Fits w (space c_exp n_max) := by fits
   unfold allocSpan spanSteps
-  refine WP.exists_execWithin (WP.seq ?_)
   wram_exec *
   wram_call (computeScaleCode_execWithin (c_exp := c_exp) (n_max := n_max) hfit_sp hfit_ev)
     with d ⟨hd_mem, hd_low, -, -, -, -, -, hd_13⟩

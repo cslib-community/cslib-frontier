@@ -154,12 +154,9 @@ private theorem exec_rebuildRowMateCode {w n bC M : ℕ} {mate : Vector (Option 
       (by rw [hb.hbaseRowMate]; omega) hfit) with y₁ ⟨hr₁, hrm₁, hf₁⟩
   simp only [hb.hbaseRowMate, hb.hrn] at hrm₁ hf₁
   wram_exec *
-  refine WP.loop_count (N := n) (T := 6) P (by decide)
-    (by wram_simp [(by regs_frame : y₁.regs rn = n)]) (by wram_simp [Nat.zero_le])
-    ⟨fun a ha => hf₁ a (by simp only [bRM] at ha; omega), fun _ hj => by wram_simp at hj,
-      fun i _ => hrm₁ i.val i.isLt⟩ ?_ ?_
+  wram_loop_count P limit n cost 6 [(by regs_frame : y₁.regs rn = n)]
+  · exact ⟨fun a ha => hf₁ a (by simp only [bRM] at ha; omega), fun i _ => hrm₁ i.val i.isLt⟩
   · intro k hk v m hidx ⟨hf, hsome, hnone⟩
-    wram_simp [P, Data.havoc_mem] at hidx hf hsome hnone
     let j₀ : Fin n := ⟨k, hk⟩
     have hcol_j₀ : m (bC + n * n + 2 * n + k) = encodeOptFin (vget mate j₀) := by
       rw [hf _ (by simp only [bRM]; omega)]
@@ -197,7 +194,6 @@ private theorem exec_rebuildRowMateCode {w n bC M : ℕ} {mate : Vector (Option 
         wram_simp [Data.havoc_mem, bRM, show i.val ≠ i₀.val from fun h => hii (Fin.ext h)]
         exact hnone i fun j hj => hall j (by omega)
   · intro v m _ ⟨hf, hsome, hnone⟩
-    wram_simp [P, Data.havoc_mem] at hf hsome hnone ⊢
     exact ⟨by omega,
       fun i hi => by rw [Data.havoc_regs_of_preserves (hpres i hi)]; wram_simp [hr₁ i hi],
       fun j i hm => hsome j j.isLt i hm, fun i hall => hnone i fun j _ => hall j,

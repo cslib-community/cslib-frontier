@@ -306,7 +306,6 @@ private theorem exec_scanRankAndCount {w : ℕ} (x : Data 16) (L : List ℕ)
       y.regs zero = 0 ∧ y.regs one = 1 := by
   let P (j : ℕ) (y : Data 16) : Prop :=
     y.mem = rankCountMem x.mem L (x.regs cBase) (x.regs sigma) (x.regs pBase) j
-  refine WP.exists_execWithin ?_
   wram_exec * [scanRankAndCount]
   wram_loop_count P limit (x.regs len) cost 9
   · funext a
@@ -363,7 +362,6 @@ private theorem exec_prefixSumC {w : ℕ} (x : Data 16) (L : List ℕ)
       (∀ i : Fin 16, i.val ≤ 6 → y.regs i = x.regs i) := by
   let P (j : ℕ) (y : Data 16) : Prop :=
     y.regs acc = L.countP (· < j) ∧ y.mem = cTableMem x.mem L (x.regs cBase) j
-  refine WP.exists_execWithin ?_
   wram_exec * [prefixSumC]
   wram_loop_count P limit (x.regs sigma) cost 5
   · exact ⟨by simp, rfl⟩

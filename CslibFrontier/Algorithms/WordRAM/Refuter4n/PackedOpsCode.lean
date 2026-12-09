@@ -322,7 +322,6 @@ private theorem exec_setEqnCode {w e u : ℕ} {L : Layout} (x : Data 32)
     ∃ y, ExecWithin w setEqnCode x y 7 ∧ y.mem = Function.update x.mem (L.eqnAddr e) u ∧
       ∀ j : Fin 32, 14 ≤ j.val → y.regs j = x.regs j := by
   unfold Layout.eqnAddr at hf ⊢
-  refine WP.exists_execWithin ?_
   wram_exec * [setEqnCode]
   refine ⟨?_, fun j hj => ?_⟩
   · wram_simp
@@ -520,7 +519,6 @@ private theorem exec_pairBase {w m : ℕ} {L : Layout} (x : Data 32)
       ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i := by
   obtain ⟨b, N, E, n⟩ := L
   dsimp only [Layout.pairAddr, Nat.mul_zero, Nat.add_zero] at *
-  refine WP.exists_execWithin ?_
   wram_exec * [pairBase]
   refine ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, fun i hi => ?_⟩
   have := not_mem_lowRegs hi

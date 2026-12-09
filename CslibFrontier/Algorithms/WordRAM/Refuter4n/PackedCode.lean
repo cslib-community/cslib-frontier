@@ -551,11 +551,8 @@ private theorem exec_gateBody {w v la ln : ℕ} (y : Data 32) (r : GateRow)
   have hR := hnb r.right
   refine WP.exists_execWithin ?_
   unfold gateBody gatePerm
-  refine WP.seq ?_
   wram_call (exec_gateArgs y r hone hv2 hla hln hln1 h4 htt hl hr (by fits)) framed
     with v₁ m₁ ⟨hm₁, ht₁, hM₁, hA₁⟩
-  refine WP.seq ?_
-  refine WP.seq ?_
   wram_call (exec_gatePermLo _ h4 ..) framed [ht₁] with v₂ m₂ ⟨hm₂, hres₂⟩
   have hfr : Fits w (v₂ gRes) := by
     rw [hres₂]
@@ -600,14 +597,10 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
       (∀ J < m, (J < k → GateRowAt G J (substRow v la ln (R.getD J d)) z.mem) ∧
         (k ≤ J → GateRowAt G J (R.getD J d) z.mem)) ∧
       ∀ c, (c < G ∨ G + 3 * m ≤ c) → z.mem c = x.mem c
-  refine WP.exists_execWithin ?_
   wram_exec * [gatePass, gatePrep, hG, hv]
-  refine WP.loop_count (N := m) (T := 35) P (by decide) (by wram_simp [hm])
-    (by wram_simp [Nat.zero_le])
-    ⟨by wram_simp, fun J hJ => ⟨fun h => by wram_simp at h, fun _ => hrows J hJ⟩,
-      fun c _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit m cost 35 [hm]
+  · exact fun J hJ _ => hrows J hJ
   · intro k hlt _ mem hk ⟨hA, hrow, hfr⟩
-    wram_simp at hk hA hrow hfr
     obtain ⟨ot, ol, orr⟩ := (hrow k hlt).2 le_rfl
     have hmem : R.getD k d ∈ R := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
@@ -635,7 +628,7 @@ theorem exec_gatePass {w G v la ln : ℕ} (R : List GateRow) (x : Data 32)
       · exact keepRow J _ hJe ((hrow J hJ).1 (by omega))
     · exact keepRow J _ (by omega) ((hrow J hJ).2 (by omega))
   · intro _ _ _ ⟨_, hrow₁, hfr₁⟩
-    refine ⟨by wram_simp; omega, fun i hi => ?_, fun J hJ => (hrow₁ J hJ).1 hJ, hfr₁⟩
+    refine ⟨by omega, fun i hi => ?_, fun J hJ => (hrow₁ J hJ).1 hJ, hfr₁⟩
     have := not_mem_lowRegs hi
     wram_simp [Data.havoc_regs_of_preserves (hpres i hi)]
 

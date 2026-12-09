@@ -672,7 +672,6 @@ private theorem exec_unitEditDistCode {w : ℕ} (I : WordSeqPair) (hw : I.FitsWi
       · exact ⟨rfl, by wram_simp *; exact Nat.add_comm _ 1⟩
       · exact editDist_unit_sub_fits hw _ _)
     (fun s t hs ht st hone ha hb hdiag hup hcur => by
-      refine WP.exists_execWithin ?_
       wram_exec * [unitInnerCell]
       all_goals first
         | exact editDist_unit_sub_fits hw _ _
@@ -1078,7 +1077,6 @@ private theorem exec_weightedInnerCell {w : ℕ} (I : WeightedInstance) (x₀ : 
   have he_d := weighted_entry_le I s t
   have he_u := weighted_entry_le I s (t + 1)
   have he_l := weighted_entry_le I (s + 1) t
-  refine WP.exists_execWithin ?_
   wram_exec * [weightedInnerCell, hinsb, hread_sub, hread_ins]
   wram_call (exec_min3Tail _) with s₂ ⟨hm₂, hmin⟩
   wram_simp * [hinsb, hread_sub, hread_ins]

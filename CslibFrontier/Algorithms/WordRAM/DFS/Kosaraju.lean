@@ -203,7 +203,6 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
       with v m ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, -⟩
     case wram_call_1 => regs_frame
     set s := visit revAdj N r ⟨vis, []⟩ with hs
-    apply WP.seq
     wram_call (indexCompCode_spec (finAddr := wb + 5 * N + 3 + 2 * Mc)
         (compAddr := wb + 9 * N + 3 + 2 * Mc) (comp := s.finished.reverse) (by omega)
         (by simp; omega) hcIdx_le (by fits)

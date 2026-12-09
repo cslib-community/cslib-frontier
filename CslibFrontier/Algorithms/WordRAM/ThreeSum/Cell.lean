@@ -183,7 +183,6 @@ private theorem exec_AB {w N b d q : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x : Data
       y.mem = Function.update x.mem (d + q) (encode (pick N μ F q)) := by
   have hqfit : Fits (w + 2) (q + q) := by
     simpa only [encode_nat] using (encode_fits hq).mono (by omega : w + 1 ≤ w + 2)
-  refine WP.exists_execWithin ?_
   wram_exec [putAB, setupAB, hcell, hmat]
   wram_call (exec_weight (d := d + q) false _
     (by wram_simp [encode_nat]) (by wram_simp [hlen]) (by wram_simp [hbase])
@@ -207,7 +206,6 @@ private theorem exec_BC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
   have hfit : Fits (w + 2) (a + a) := by
     simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have h3 : Fits (w + 2) 3 := (show Fits 2 3 from by decide).mono (by omega)
-  refine WP.exists_execWithin ?_
   wram_exec [putBC, setupBC, hcell, hmat, hrow, hcol, ht, hs]
   · have hix : GenericRAM.Signed.Fits w (-1 : ℤ) :=
       ⟨hidx.1, by have := hidx.2.1; have := hidx.2.2; omega, by have := hidx.2.2; omega⟩
@@ -245,7 +243,6 @@ private theorem exec_AC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
   have hfit : Fits (w + 2) (a + a) := by
     simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have hrc_le : r + c ≤ a := by dsimp [a]; nlinarith
-  refine WP.exists_execWithin ?_
   wram_exec [putAC, setupAC, hcell, hmat, hrow, hcol, ht, hs, hneg]
   wram_call (exec_weight (d := d + q) (z := (a : ℤ)) true _
     (by wram_simp [encode_nat, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
@@ -289,7 +286,6 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
         (bc + q) (encode (pick N μ F ((q % t * t + s : ℕ) - ((q / t : ℕ) : ℤ)))))
         (ac + q) (encode (-pick N μ (-F) ((q / t + q % t) * t + s : ℕ))) ∧
       y.regs filler = x.regs filler := by
-    refine WP.exists_execWithin ?_
     wram_exec [step]
     wram_call (exec_prepare x hcell ht hf
       (hfits _ (Nat.le_trans (Nat.div_le_self _ _) (by omega)))
@@ -301,7 +297,6 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
       (hnat _ (by omega)) hF hμ haddr habfit) framed with v₂ m₂ ham
     have hamem : ∀ i < N, m₂ (b + i) = encode (μ i) := fun i hi => by
       rw [ham, Function.update_of_ne (by omega), hpm]; exact hmem i hi
-    refine WP.seq ?_
     wram_call (exec_BC (r := q / t) (c := q % t) (t := t) (s := s) _
       (by wram_simp [hcell]) (by wram_simp [hbc]) (by wram_simp [hpr])
       (by wram_simp [hpc]) (by wram_simp [ht]) (by wram_simp [hs]) (by wram_simp [hlen])

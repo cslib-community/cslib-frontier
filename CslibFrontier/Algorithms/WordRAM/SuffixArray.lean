@@ -329,7 +329,6 @@ private theorem kasaiSetupAndZero_spec (I : KasaiInput) {w : ℕ}
   obtain ⟨hm1, hm2, htxt, hsa⟩ := init_kasaiEncode I
   let n := I.text.length
   let m := I.sa.length
-  refine WP.exists_execWithin ?_
   wram_exec * [kasaiSetup, kasaiZeroInit, Data.init_regs, hm1, hm2]
   refine WP.of_execWithin (zeroFill_exec (cur := t0) (stop := out) (zero := zero) (one := one)
     (by decide) (by decide) (by decide) (by wram_simp) (by wram_simp) ?_ ?_).within ?_
@@ -382,7 +381,6 @@ private theorem scatterCode_spec (I : KasaiInput) {w : ℕ}
   let m := I.sa.length
   let P (r : ℕ) (s : Data 20) : Prop :=
     KasaiMem I (rankArray n (I.sa.take r)).toList (List.replicate n 0) s.mem
-  refine WP.exists_execWithin ?_
   wram_exec * [scatterCode]
   wram_loop_count P limit m cost 6 [hrx₁.sl_eq]
   · intro r hr v m' hidx hmem'
@@ -583,9 +581,7 @@ theorem kasaiCode_exec (I : KasaiInput) {w : ℕ}
       Block.HoldsList (3 + I.text.length) I.sa y.mem := by
   refine WP.exists_execWithin ?_
   unfold kasaiCode
-  refine WP.seq ?_
   wram_call (kasaiSetupAndZero_spec I hw) with x₁ ⟨hrx₁, hmem₁⟩
-  refine WP.seq ?_
   wram_call (scatterCode_spec I hw x₁ hrx₁ hmem₁) with x₂ ⟨hrx₂, hmem₂⟩
   wram_exec * [kasaiMainCode]
   wram_loop_potential (KasaiLoopInv I) potential (kasaiPotential I) [hrx₂.tl_eq, hrx₂.out_eq]

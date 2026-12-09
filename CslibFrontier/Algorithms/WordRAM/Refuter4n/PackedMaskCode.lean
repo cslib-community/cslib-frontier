@@ -295,7 +295,6 @@ private theorem exec_eqnItem {w b N E n j A B : ℕ} {P : PackedState} (z : Data
   have f₇ : Fits w (B ||| (A &&& eqnMask N P j)) :=
     Nat.or_lt_two_pow hBw (Nat.and_lt_two_pow _ f₆)
   have f₈ : Fits w (A ||| eqnMask N P j) := Nat.or_lt_two_pow hAw f₆
-  refine WP.exists_execWithin ?_
   wram_exec * [eqnItem, hb, hN, hj, hA, hB, hv, ← hmul, Nat.shiftRight_and_one]
   exact ⟨rfl, by wram_simp; rfl, by wram_simp; rfl,
     fun i ⟨hi, h₁, h₂⟩ => by have := not_mem_lowRegs hi; wram_simp⟩
@@ -381,7 +380,6 @@ private theorem exec_shGateScan {w b N E n a c : ℕ} {P : PackedState} (x : Dat
       have f₂ : Fits w P.gates := hP.gates_lt.trans_le hNw
       have h11 : (1 : ℕ) + 1 = 2 := rfl
       have hmul := gateMask_eq_mul P K
-      refine WP.exists_execWithin ?_
       wram_exec * [shGateTest, hbz, hpz, haz, hcz, hK, ho, hl', hr'', hg, h11, hcl, hcr,
         ← hmul, Nat.shiftRight_and_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
@@ -422,7 +420,6 @@ private theorem exec_shEqnScan {w b N E n a c : ℕ} {P : PackedState} (x : Data
       have f₃ : Fits w (N + 1) := fits_succ hw
       have hmul := eqnMask_eq_mul N P K
       have f₆ : Fits w (eqnMask N P K) := (eqnMask_le N P K).trans_lt f₂
-      refine WP.exists_execWithin ?_
       wram_exec * [shEqnTest, hNz, hpz, haz, hcz, hK, ho, hv, ← hmul,
         Nat.shiftRight_and_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
@@ -504,7 +501,6 @@ private theorem exec_pairMid {w b N E F : ℕ} (z : Data 32) (hb : z.regs Reg.ba
       z'.regs Reg.passBase = b + 5 + 3 * N ∧ z'.regs Reg.passLen = E ∧
       ∀ i : Fin 32, (keepPair i ∨ i = fA ∨ i = fB ∨ i = pA ∨ i = pB) →
         z'.regs i = z.regs i := by
-  refine WP.exists_execWithin ?_
   wram_exec * [pairMid, hb, hN, hE, hF]
   exact ⟨rfl, by wram_simp, by wram_simp; omega, by wram_simp, fun i hi => by
     fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩

@@ -385,12 +385,10 @@ private theorem exec_memLoop {w R k a₁ a₂ : ℕ} {l : List (ℕ × ℕ)} (z 
       memBody.Preserves i := by decide
   let Inv (j : ℕ) (y : Data 32) : Prop :=
     y.mem = z.mem ∧ y.regs mAd = R + 2 * j ∧ y.regs mF = (decide ((a₁, a₂) ∈ l.take j)).toNat
-  refine WP.exists_execWithin ?_
   wram_exec * [memLoop, hR]
-  refine WP.loop_count (N := k) (T := 10) Inv (by decide) (by wram_simp [hk])
-    (by wram_simp [Nat.zero_le]) ⟨rfl, by wram_simp, by wram_simp; rfl⟩ ?_ ?_
+  wram_loop_count Inv limit k cost 10 [hk]
+  · rfl
   · intro j hlt _ mem hj ⟨hm, ha, hf⟩
-    wram_simp at hj hm ha hf
     obtain ⟨o₁, o₂⟩ := hrec j hlt
     have hjl : j < l.length := by omega
     by_cases e₁ : (l.getD j (0, 0)).1 = a₁ <;> by_cases e₂ : (l.getD j (0, 0)).2 = a₂ <;>
@@ -398,7 +396,7 @@ private theorem exec_memLoop {w R k a₁ a₂ : ℕ} {l : List (ℕ × ℕ)} (z 
       exact ⟨by wram_simp, by wram_simp [hm], by wram_simp; ring,
         by wram_simp [mem_take_succ hjl, e₁, e₂]⟩
   · intro _ _ _ ⟨hm, _, hf⟩
-    refine ⟨by wram_simp; omega, hm, by rw [hf, ← hkl, List.take_length],
+    refine ⟨by omega, hm, by rw [hf, ← hkl, List.take_length],
       fun i hi => by wram_simp [Data.havoc_regs_of_preserves (hpres i hi), hi.1, hi.2.1, hi.2.2.1]⟩
 
 /-- One candidate test `pairTest` of `pairSearchCode`: compute the candidate record (`candCode`),

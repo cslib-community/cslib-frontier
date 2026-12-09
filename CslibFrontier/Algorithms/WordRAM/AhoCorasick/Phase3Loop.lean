@@ -64,7 +64,6 @@ private theorem exec_bfsInnerLink (inp : Input) (w : ℕ) (hw : Fits w inp.wordB
   have hlo := layout_order inp
   have hf_ob : Fits w inp.outBase := fits_of_le_outBase hw (Nat.le_refl _)
   have hne_tm_on : inp.termBase + s ≠ inp.outNextBase + s := by omega
-  refine WP.exists_execWithin ?_
   wram_exec * [bfsInnerLinkCode, hxs_r6, hxs_r7, hoh_xs, htm_xs, hne_tm_on]
   exact ⟨by wram_simp, by wram_simp, by wram_simp⟩
 

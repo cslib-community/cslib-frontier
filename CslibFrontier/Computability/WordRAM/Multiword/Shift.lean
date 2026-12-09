@@ -248,7 +248,6 @@ private theorem exec_dispatch {w : ℕ} (hw : 2 ≤ w)
     have hdis' : List.Disjoint ds as := List.disjoint_left.mpr fun i hi hj =>
       List.disjoint_left.mp hdis hi (List.mem_cons_of_mem a hj)
     have hf : Fits w (x.regs total - w / 2) := hs.of_le (Nat.sub_le _ _)
-    refine WP.exists_execWithin ?_
     wram_exec [dispatch, hz, hf]
     case pos =>
       obtain ⟨y, he, hyb, hyv, hyf⟩ :=
@@ -301,7 +300,6 @@ theorem exec {w : ℕ} (hw : 2 ≤ w)
   obtain ⟨hst, hsc, hsb, hsz⟩ := digit_ne hsdigit
   have hhalf := (fits_self w).of_le (Nat.div_le_self w 2)
   have hβ := radix_fits hw
-  refine WP.exists_execWithin ?_
   wram_exec [program, hhalf, hβ]
   refine WP.name fun z hzx => ?_
   have hzi (i : Fin (r + 4)) (hi : IsDigit i) : z.regs i = x.regs i := by
