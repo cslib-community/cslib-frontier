@@ -740,14 +740,13 @@ private theorem computableInPolyTime_take_and_drop {ℓ : List Bool → ℕ}
         (encProd encBits encBits) encBits ∧
       ComputableInPolyTime (fun p : List Bool × List Bool => p.2.drop (ℓ p.1))
         (encProd encBits encBits) encBits := by
-  have hlen : ComputableInPolyTime (fun p : List Bool × List Bool => p.2.length)
-      (encProd encBits encBits) encUnary :=
-    ((ComputableInPolyTime.encoding_length encBits).comp (.snd _ _)).of_enc_eq fun _ => rfl
-  have hsnd : ComputableInPolyTime (fun p : List Bool × List Bool => p.2)
-      (encProd encBits encBits) encBits := .snd _ _
-  have hmin := ComputableInPolyTime.binary_min_unary' hlen (hℓ.comp (.fst _ _))
-  refine ⟨(ComputableInPolyTime.bitsTakeWithInput hsnd hmin).of_enc_eq fun p => ?_,
-    (ComputableInPolyTime.bitsDropWithInput hsnd hmin).of_enc_eq fun p => ?_⟩
+  have htake : ComputableInPolyTime
+      (fun p : List Bool × List Bool => p.2.take (min p.2.length (ℓ p.1)))
+      (encProd encBits encBits) encBits := by polytime
+  have hdrop : ComputableInPolyTime
+      (fun p : List Bool × List Bool => p.2.drop (min p.2.length (ℓ p.1)))
+      (encProd encBits encBits) encBits := by polytime
+  refine ⟨htake.of_enc_eq fun p => ?_, hdrop.of_enc_eq fun p => ?_⟩
   · change p.2.take (ℓ p.1) = p.2.take (min p.2.length (ℓ p.1))
     rw [Nat.min_comm]
     exact List.take_eq_take_min
