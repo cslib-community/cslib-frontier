@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Si
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # The annihilator count for `ΠΣ` circuits of large rank

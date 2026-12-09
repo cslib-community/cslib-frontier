@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
-import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaSize
 import Mathlib.Algebra.Field.ZMod
@@ -19,9 +18,9 @@ import Mathlib.Tactic.FinCases
 
 The axioms `x = 0` and `x + 1 = 0` have a three-line semantic `ΣΠΣ` refutation with two distinct
 product terms. Two product terms computing one function count once. The annihilator lemma applies
-to the term `x₀` on two variables with the identity on the affine functions, whose rank `3` exceeds
-the cost `2` of one term of rank `1`. Its second form applies to a term of rank at least `3` on six
-variables, where the rank `7` exceeds `2 C(3, 1) = 6`.
+to any term of rank at least `1` on two variables with the identity on the affine functions, whose
+rank `3` exceeds the cost `2` of one such term. Its second form applies to a term of rank at least
+`3` on six variables, where the rank `7` exceeds `2 C(3, 1) = 6`.
 -/
 
 set_option linter.privateModule false
@@ -94,9 +93,9 @@ example : (productTerms fun _ : Fin 1 => [x, x ++ x]).ncard = 1 := by
     exact ⟨fun h => h.2.symm, fun h => ⟨h ▸ eval_x_ne_zero, h.symm⟩⟩
   rw [this, Set.ncard_singleton]
 
-/-- The annihilator lemma with the term `x₀` of rank at least `1` on two variables: the affine
+/-- The annihilator lemma for a product term of rank at least `1` on two variables: the affine
 functions have dimension `3`, and the term costs `2`, so some nonzero affine function annihilates
-`x₀`. -/
+it. -/
 example (T : PiSigma (Fin 2)) (hT : 1 ≤ T.rank) :
     ∃ f : lowDegree (ZMod 2) (Fin 2) 1, f ≠ 0 ∧ T.eval * (f : (Fin 2 → Bool) → ZMod 2) = 0 := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -123,12 +122,5 @@ example (T : PiSigma (Fin 6)) (hT : 3 ≤ T.rank) :
     {T.eval} (fun g hg => ⟨T, (mem_singleton.1 hg).symm, hT⟩) le_rfl LinearMap.id
     (by rw [card_singleton, hrank]; decide)
   exact ⟨f, hf, hann _ (mem_singleton_self _)⟩
-
-/-- The bound on partial binomial sums at `n = 6`, `d = 2`: `1 + 6 + 15 ≤ 2 · 15`. -/
-example : ∑ i ∈ range 3, Nat.choose 6 i ≤ 2 * Nat.choose 6 2 :=
-  Cslib.sum_range_choose_le_two_mul_choose (by decide)
-
-/-- Without `3 d ≤ n` the bound fails: `1 + 2 + 1 > 2 · 1`. -/
-example : ¬ ∑ i ∈ range 3, Nat.choose 2 i ≤ 2 * Nat.choose 2 2 := by decide
 
 end CslibFrontierTests.ProofComplexity.SigmaPiSigmaSize

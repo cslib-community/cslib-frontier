@@ -135,11 +135,11 @@ register_result "semantic-sigma-pi-sigma-size-from-rank" where
     non-zero functions computed by product terms of the lines (SemanticPC.productTerms). There \
     are no background axioms, and the operator maps into an arbitrary ZMod 2-module. Let the \
     axioms have degree at most d₀ on n variables and R be a pseudo-reduction operator for them of \
-    degree B = 3(k + max(d₀, r)) with B ≤ n; then every refutation has rank(R restricted to \
-    degree at most k) ≤ 2 C(n − r, k) times its size. The source also assumes 1 ≤ k, r ≤ n, \
-    which is not needed. A second form replaces 2 C(n − r, k) by the number of sets of at most k \
-    of n − r coordinates, takes any degree B ≥ 3(k + max(d₀, r)), and relates none of these to \
-    n. Both forms of Lemma 4.7 are listed under corollaries: they are stated over any space of \
+    degree B ≥ 3(k + max(d₀, r)); then every refutation has rank(R restricted to degree at most k) \
+    ≤ 2 C(n − r, k) times its size. The source takes B = 3(k + max(d₀, r)) with B ≤ n and \
+    1 ≤ k, r ≤ n, none of which is needed. A second form replaces 2 C(n − r, k) by the number of \
+    sets of at most k of n − r coordinates. Both forms of Lemma 4.7 are listed under \
+    corollaries: they are stated over any space of \
     functions of degree at most k (the source takes all of them) and for functions computed by \
     product terms of rank at least r. Not claimed: Theorem 4.5 and Corollary 4.6 (bounded \
     bottom degree) and the applications of Sections 6 and 7."
