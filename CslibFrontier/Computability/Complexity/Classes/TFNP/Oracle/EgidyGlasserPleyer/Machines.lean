@@ -28,16 +28,16 @@ their queries, their outputs and their accepting paths, and their time bound onl
 queries. Here:
 
 * Index `i` decodes, from the first component of `Nat.unpair i`, an optional clocked machine (for
-  `N_i`, with a certificate length). The second component is padding, so every machine occurs at
+  *N_i*, with a certificate length). The second component is padding, so every machine occurs at
   arbitrarily large indices. A decoded entry is *admitted* at index `i` when its clock is bounded by
   `p_i` as below for every input length; otherwise, or when nothing is decoded, the entry is
   replaced by a fallback that makes no query of its own.
-* The transducer `F_i` (`transducer`) runs the admitted machine, cuts or pads its output to the
+* The transducer *F_i* (`transducer`) runs the admitted machine, cuts or pads its output to the
   length of the input, requests that word, and returns it. This is the source's wrapper realizing
-  its two assumptions on the `F_i`: they are length-respecting, and `F_i^O(x)` is among the
+  its two assumptions on the *F_i*: they are length-respecting, and `F_i^O(x)` is among the
   queries of `F_i^O(x)` (its Eq. (2)). Admission asks `clock(n) + 1 ≤ p_i(n)`: one step per
   request of the machine and one for the final request. The fallback outputs `0^{|x|}`.
-* The nondeterministic machine `N_i` is a verifier with a certificate length `c(n) ≥ 1`. Its
+* The nondeterministic machine *N_i* is a verifier with a certificate length `c(n) ≥ 1`. Its
   computation paths on `v` are the certificates `y` of length `c(|v|)` (`certLength`), and path `y`
   is the run of the admitted machine on `⟨v, y⟩ = encProd encBits encBits (v, y)`
   (`verifierPath`), accepting when the machine outputs `[true]`. Admission asks
@@ -48,23 +48,23 @@ queries. Here:
   path.
 
 Indices start at `0`; the source's indices start at `1`, and nothing about index `0` is used
-beyond what holds for every index. The time bound of `F_i` on the length of its last request needs
+beyond what holds for every index. The time bound of *F_i* on the length of its last request needs
 `i ≥ 1`, as `p_0 = 1`.
 
 ## Main definitions
 
-* `Cslib.Complexity.EgidyGlasserPleyer.transducer`: `F_i`.
-* `Cslib.Complexity.EgidyGlasserPleyer.certLength`, `.verifierPath`: the paths of `N_i`.
+* `Cslib.Complexity.EgidyGlasserPleyer.transducer`: *F_i*.
+* `Cslib.Complexity.EgidyGlasserPleyer.certLength`, `.verifierPath`: the paths of *N_i*.
 * `Cslib.Complexity.EgidyGlasserPleyer.acceptingPaths`, `.firstBits`: `α^A(i, v)` and `β^A(i, v)`
   [EgidyGlasserPleyer2026, Definition 3], relative to the language `A`. For a partial oracle `w`
   they are taken relative to `w.toSet`, which answers an undefined word *no*.
 
 ## Main results
 
-* For `F_i`: `length_interpret_transducer` (length-respecting), `mem_queriesWith_transducer`
+* For *F_i*: `length_interpret_transducer` (length-respecting), `mem_queriesWith_transducer`
   (Eq. (2)), `length_queriesWith_transducer_le` and `length_le_of_mem_queriesWith_transducer` (at
   most `p_i(|x|)` requests of at most `p_i(|x|)` symbols), against every answer function.
-* For `N_i`: `one_le_certLength`, `length_le_of_mem_queriesWith_verifierPath` and
+* For *N_i*: `one_le_certLength`, `length_le_of_mem_queriesWith_verifierPath` and
   `sum_length_add_one_le` (the distinct requests `q` of a path satisfy
   `∑ (|q| + 1) ≤ p_i(|v|)`).
 * `Cslib.Complexity.EgidyGlasserPleyer.acceptingPaths_eq_of_extends`: the accepting paths of a
@@ -72,7 +72,7 @@ beyond what holds for every index. The time bound of `F_i` on the length of its 
 * Completeness: `exists_interpret_transducer_eq` (every function computable in polynomial time
   relative to `A` is `F_i^A` on the inputs where it is length-respecting) and
   `exists_acceptingPaths_eq` (every verifier computable in polynomial time relative to `A`, with
-  certificate length `c ≥ 1`, is some `N_i`), each at arbitrarily large indices.
+  certificate length `c ≥ 1`, is some *N_i*), each at arbitrarily large indices.
 
 The paper's Observations 4 and 5 are `Cslib.Complexity.PartialOracle.interpret_congr_of_eqOn`
 applied to `transducer i x` and to `verifierPath i v y`.
