@@ -23,13 +23,16 @@ register_result "ffnr-q-machine-translations" where
     Cslib.Complexity.propositionQ_iff_P,
     Cslib.Complexity.propositionQ'_iff_translate
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12823 (issuecomment-7535221239) against the \
+    6 Nov 1995 preliminary version."
   scope := "Stated relative to every oracle language; the source is unrelativized, which is the \
     case of an oracle in P. \
     An NP machine is a verifier with certificates of a polynomial length, and L(M) ⊆ L(N) is the \
-    hypothesis that N has an accepting computation wherever M has one. Numbering follows the \
-    6 Nov 1995 preliminary version; in the 2003 journal version Theorems 1 and 3 are Theorems 2 \
-    and 4."
+    hypothesis that N has an accepting computation wherever M has one. For Q′ the first bit of a \
+    certificate d is d.take 1, so an empty certificate has the empty first bit. Numbering follows \
+    the 6 Nov 1995 preliminary version; in the 2003 journal version Theorems 1 and 3 are \
+    Theorems 2 and 4."
 
 register_result "ffnr-p-eq-np-implies-q" where
   title := "If P = NP, then Proposition Q holds"
@@ -41,7 +44,9 @@ register_result "ffnr-p-eq-np-implies-q" where
   theorems := [
     Cslib.Complexity.propositionQ_of_NP_subset_P
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent source check on PR #12823 (issuecomment-7535221239) against the \
+    6 Nov 1995 preliminary version."
   scope := "Proposition 9 (iii) of the 6 Nov 1995 version of the paper. P = NP is NP ⊆ P for \
     every instance encoding, and Q is concluded relative to every oracle in P, which includes \
     the unrelativized statement."
@@ -59,6 +64,8 @@ register_result "ffnr-q-karp-levin" where
   ]
   review := .recorded
   scope := "Corollary 2 of the 6 Nov 1995 version of the paper, for Q relative to an oracle in P \
-    (which includes the unrelativized statement). NP sets are the languages of NP relations; a \
-    Karp reduction becomes a Levin reduction when a polynomial-time map takes every witness of x \
-    to a witness of f x."
+    (which includes the unrelativized statement). NP sets are the languages of NP relations, and \
+    the conclusion is that every Karp reduction f is the instance map of a LevinReduction. The \
+    source's Eq. (1) (p. 4) gives only the forward witness map, taking witnesses of x to \
+    witnesses of f x; LevinReduction also carries the backward witness map, which equally follows \
+    from Theorem 1, (1) ⇔ (7)."

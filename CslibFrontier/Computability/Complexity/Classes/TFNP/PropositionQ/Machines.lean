@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
-public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
+public import CslibFrontier.Computability.Complexity.Reduction.Levin
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 
 /-!
@@ -36,9 +36,10 @@ certificates `c` with `verifierSearch encBits p V x c`.
   (`Cslib.Complexity.propositionQ_iff_P`, Theorem 1, (1) ⇔ (8)).
 * Q′ holds exactly when the translation of the first item can be done for the first bit
   (`Cslib.Complexity.propositionQ'_iff_translate`, Theorem 3, (1) ⇔ (6)).
-* Q holds exactly when every Karp reduction between NP relations is a Levin reduction: a
-  polynomial-time map takes witnesses of `x` to witnesses of its image
-  (`Cslib.Complexity.propositionQ_iff_levin`, Corollary 2), for Q relative to an oracle in `P`.
+* Q holds exactly when every Karp reduction between NP relations is the instance map of a Levin
+  reduction (`Cslib.Complexity.LevinReduction`), with polynomial-time maps of witnesses in both
+  directions (`Cslib.Complexity.propositionQ_iff_levin`, Corollary 2), for Q relative to an oracle
+  in `P`.
 * If `P = NP`, then Q holds relative to every oracle in `P`, in particular without an oracle
   (`Cslib.Complexity.propositionQ_of_NP_subset_P`, Proposition 9 (iii)): search reduces to
   decision (`Cslib.Complexity.FNP_subset_FPSearch_of_NP_subset_P`).
@@ -170,29 +171,11 @@ theorem propositionQ_iff_P :
           ∀ x ∈ L, verifierSearch encBits p V x (f x) := by
   constructor
   · rintro hQ L ⟨dL, hdL, hL⟩ p V hV hVL
-    -- Certificates of the right length, accepted when `x ∈ L`.
-    have hT : (fun x d => d.length = p.eval x.length ∧ (x ∈ L → V (x, d) = true)) ∈
-        TFNPWithOracle A encBits := by
-      refine ⟨⟨⟨p, fun x d h => h.1.le⟩,
-        fun xd => decide (xd.2.length = p.eval xd.1.length) && (!dL xd.1 || V xd), ?_,
-        fun x d => ?_⟩, fun x => ?_⟩
-      · exact ((hdL.preprocess (input := encProd encBits encBits)
-          (g := fun xd : List Bool × List Bool => xd.1) (by fun_prop)).prod hV).map_with
-          (output := encBool) (g := fun xd bb => decide (xd.2.length = p.eval xd.1.length) &&
-            (!bb.1 || bb.2)) (by fun_prop)
-      · simp only [hL, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true']
-        constructor
-        · rintro ⟨h1, h2⟩
-          exact ⟨h1, by cases hx : dL x <;> simp_all⟩
-        · rintro ⟨h1, h2⟩
-          exact ⟨h1, fun hx => h2.resolve_left (by simp [hx])⟩
-      · by_cases hx : x ∈ L
-        · obtain ⟨d, hd, hVd⟩ := (hVL x).1 hx
-          exact ⟨d, hd, fun _ => hVd⟩
-        · exact ⟨List.replicate (p.eval x.length) false, by simp, fun h => absurd h hx⟩
-    obtain ⟨f, hf, hfR⟩ := (mem_FPSearchWithOracle_iff_polyTimeSelectable hT.1 hT.2).1
-      (propositionQ_iff_TFNP_subset_FPSearch.1 hQ hT)
-    exact ⟨f, hf, fun x hx => ⟨(hfR x).1, (hfR x).2 hx⟩⟩
+    -- The decider of `L` is an NP machine with empty certificates.
+    obtain ⟨f, hf, hfV⟩ := propositionQ_iff_translate.1 hQ 0 p (fun xc => dL xc.1) V
+      (hdL.preprocess (by fun_prop)) hV fun x _ hc => (hVL x).1 ((hL x).2 hc.2)
+    exact ⟨fun x => f (x, []), hf.preprocess (by fun_prop),
+      fun x hx => hfV x [] ⟨by simp, (hL x).1 hx⟩⟩
   · intro h p V hV hVu
     obtain ⟨f, hf, hfV⟩ := h Set.univ
       ⟨fun _ => true, (ComputableInPolyTime.const true).computableInPolyTimeWithOracle A,
@@ -240,51 +223,69 @@ theorem propositionQ_of_NP_subset_P (h : ∀ {α : Type} (enc : α ↪ List Bool
   exact ⟨⟨hp, V, hV, hRV⟩, f, hf.computableInPolyTimeWithOracle A, hsolve⟩
 
 /-- **Q holds exactly when Karp reductions are Levin reductions** ([FennerFortnowNaikRogers2003],
-1995 version, Corollary 2), for Q relative to an oracle in `P`, in particular without an oracle: for
-NP relations `R` and `S` and a polynomial-time many-one reduction `f` of the language of `R` to that
-of `S`, some polynomial-time map takes every witness of `x` for `R` to a witness of `f x` for `S`.
--/
-theorem propositionQ_iff_levin {O : Set (List Bool)} (hO : O ∈ P encBits) :
-    PropositionQ O ↔ ∀ (R S : NPRelation encBits) (f : List Bool → List Bool),
+1995 version, Corollary 2), for Q relative to an oracle in `P`, in particular without an oracle:
+for NP relations `R` and `S`, every polynomial-time many-one reduction `f` of the language of `R`
+to that of `S` is the instance map of a Levin reduction (`Cslib.Complexity.LevinReduction`). The
+source's Eq. (1) (p. 4) asks only for the forward witness map, taking witnesses of `x` for `R` to
+witnesses of `f x` for `S`; `LevinReduction` also carries the backward witness map, which equally
+follows from Theorem 1, (1) ⇔ (7). -/
+theorem propositionQ_iff_levin (hA : A ∈ P encBits) :
+    PropositionQ A ↔ ∀ (R S : NPRelation encBits) (f : List Bool → List Bool),
       ComputableInPolyTime f encBits encBits → (∀ x, x ∈ R.language ↔ f x ∈ S.language) →
-        ∃ g : List Bool × List Bool → List Bool,
-          ComputableInPolyTime g (encProd encBits encBits) encBits ∧
-            ∀ x w, R.IsWitness x w → S.IsWitness (f x) (g (x, w)) := by
+        ∃ r : LevinReduction R S, r.toFun = f := by
   constructor
   · intro hQ R S f hf hRS
-    -- `N` verifies `S` at `f x` with certificates padded to a polynomial of `|x|`.
+    -- `N` verifies `S` at `f x` with certificates padded to length `q (|x|) ≥ k x`.
     obtain ⟨q, hq⟩ := hf.exists_polynomial_eval_length_le S.certLength
-    have hk : ComputableInPolyTime (fun x : List Bool => S.certLength.eval (f x).length)
-        encBits encUnary := by fun_prop
-    obtain ⟨h, hh, hhN⟩ := propositionQ_iff_translate.1 hQ R.certLength q R.verifier
-      (fun xd => S.verifier (f xd.1, xd.2.take (S.certLength.eval (f xd.1).length)))
-      (R.computableInPolyTime_verifier.computableInPolyTimeWithOracle O)
-      ((S.computableInPolyTime_verifier.comp' (by fun_prop)).computableInPolyTimeWithOracle O)
-      fun x c hc => by
-        obtain ⟨d, hd⟩ := (hRS x).1 ⟨c, hc⟩
-        have hdl : d.length = S.certLength.eval (f x).length := hd.1
-        have hqx : S.certLength.eval (f x).length ≤ q.eval x.length := hq x
-        refine ⟨d ++ List.replicate (q.eval x.length - d.length) false, ?_, ?_⟩
-        · change (d ++ _).length = q.eval x.length
-          simp only [List.length_append, List.length_replicate]
-          omega
-        · change S.verifier (f x, (d ++ _).take (S.certLength.eval (f x).length)) = true
-          rw [← hdl, List.take_left' rfl]
-          exact hd.2
-    refine ⟨fun xw => (h xw).take (S.certLength.eval (f xw.1).length),
-      by have hh' := hh.computableInPolyTime hO; fun_prop, fun x w hw => ⟨?_, (hhN x w hw).2⟩⟩
-    have hqx : S.certLength.eval (f x).length ≤ q.eval x.length := hq x
-    have hlen : (h (x, w)).length = q.eval x.length := (hhN x w hw).1
-    change ((h (x, w)).take (S.certLength.eval (f x).length)).length =
-      S.certLength.eval (f x).length
-    simp only [List.length_take, hlen]
-    omega
+    let k (x : List Bool) : ℕ := S.certLength.eval (f x).length
+    let VN (xd : List Bool × List Bool) : Bool := S.verifier (f xd.1, xd.2.take (k xd.1))
+    have hVN : ComputableInPolyTimeWithOracle A VN (encProd encBits encBits) encBool :=
+      (S.computableInPolyTime_verifier.comp' (by fun_prop)).computableInPolyTimeWithOracle A
+    have hN (x w) (hw : S.IsWitness (f x) w) : verifierSearch encBits q VN x
+        (w ++ List.replicate (q.eval x.length - w.length) false) := by
+      have hqx : k x ≤ q.eval x.length := hq x
+      have hwl : w.length = k x := hw.1
+      refine ⟨?_, ?_⟩
+      · change (w ++ _).length = q.eval x.length
+        simp only [List.length_append, List.length_replicate]
+        omega
+      · change S.verifier (f x, (w ++ _).take (k x)) = true
+        rw [← hwl, List.take_left' rfl]
+        exact hw.2
+    have hN' (x d) (hd : verifierSearch encBits q VN x d) : S.IsWitness (f x) (d.take (k x)) := by
+      have hqx : k x ≤ q.eval x.length := hq x
+      have hdl : d.length = q.eval x.length := hd.1
+      refine ⟨?_, hd.2⟩
+      change (d.take (k x)).length = k x
+      simp only [List.length_take, hdl]
+      omega
+    have hR := R.computableInPolyTime_verifier.computableInPolyTimeWithOracle A
+    obtain ⟨g, hg, hgN⟩ := propositionQ_iff_translate.1 hQ R.certLength q R.verifier VN hR hVN
+      fun x c hc => let ⟨d, hd⟩ := (hRS x).1 ⟨c, hc⟩; ⟨_, hN x d hd⟩
+    obtain ⟨g', hg', hg'R⟩ := propositionQ_iff_translate.1 hQ q R.certLength VN R.verifier hVN hR
+      fun x d hd => (hRS x).2 ⟨_, hN' x d hd⟩
+    have hg := hg.computableInPolyTime hA
+    have hg' := hg'.computableInPolyTime hA
+    exact ⟨{ toFun := f
+             forwardWitness := fun xw => (g xw).take (k xw.1)
+             backwardWitness := fun xw =>
+               g' (xw.1, xw.2 ++ List.replicate (q.eval xw.1.length - xw.2.length) false)
+             computableInPolyTime_toFun := hf
+             computableInPolyTime_forwardWitness := by fun_prop
+             computableInPolyTime_backwardWitness := hg'.comp' (.prod (by fun_prop)
+               (.bitsAppend (by fun_prop) ((bitsReplicate false).comp (by fun_prop))))
+             isWitness_forwardWitness := fun x w hw => hN' x _ (hgN x w hw)
+             isWitness_backwardWitness := fun x w hw => hg'R x _ (hN x w hw) }, rfl⟩
   · intro h p V hV hVu
     let T : NPRelation encBits := ⟨0, fun _ => true, ComputableInPolyTime.const true⟩
-    let S : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hO⟩
-    obtain ⟨g, hg, hgS⟩ := h T S id ComputableInPolyTime.id' fun x =>
+    let S : NPRelation encBits := ⟨p, V, hV.computableInPolyTime hA⟩
+    obtain ⟨r, hr⟩ := h T S id ComputableInPolyTime.id' fun x =>
       ⟨fun _ => (hVu x).1 trivial, fun _ => ⟨[], by simp [T, NPRelation.IsWitness]⟩⟩
-    refine ⟨fun x => g (x, []), (hg.comp' (by fun_prop)).computableInPolyTimeWithOracle O,
-      fun x => hgS x [] (by simp [T, NPRelation.IsWitness])⟩
+    refine ⟨fun x => r.forwardWitness (x, []),
+      (r.computableInPolyTime_forwardWitness.comp' (by fun_prop)).computableInPolyTimeWithOracle A,
+      fun x => ?_⟩
+    have hx := r.isWitness_forwardWitness x [] (by simp [T, NPRelation.IsWitness])
+    rw [hr] at hx
+    exact hx
 
 end Cslib.Complexity
