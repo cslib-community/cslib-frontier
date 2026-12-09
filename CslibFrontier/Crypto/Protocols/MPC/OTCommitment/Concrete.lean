@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSen
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PolyTime
@@ -320,12 +321,8 @@ private def submitTableStep (b : Bool) (_ : Unit) : WordOracleComp SenderOperati
   return ()
 
 private theorem isQueryBounded_submitTableStep (b : Bool) :
-    ProbOracleComp.IsQueryBounded (submitTableStep b ()) 1 := by
-  unfold submitTableStep
-  rw [map_eq_pure_bind, bind_assoc]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ => by
-    simp only [pure_bind]
-    exact .pure () 0
+    ProbOracleComp.IsQueryBounded (submitTableStep b ()) 1 :=
+  ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
 private theorem isOraclePPTOn_query_take_zero_unit {α : Type} {encA : α ↪ List Bool}
     (op : SenderOperation) {arg : α → List Bool} (harg : ComputableInPolyTime arg encA encBits) :
@@ -357,19 +354,13 @@ def halfFlipSenderProgram (k : ℕ) : WordOracleComp SenderOperation Unit := do
 theorem isQueryBounded_halfFlipSenderProgram (k : ℕ) :
     ProbOracleComp.IsQueryBounded (halfFlipSenderProgram k) (k + 2) := by
   unfold halfFlipSenderProgram
-  have hk : k / 2 * 1 + ((k - k / 2) * 1 + (1 + (1 + 0))) = k + 2 := by omega
-  rw [← hk]
+  rw [show k + 2 = k / 2 * 1 + ((k - k / 2) * 1 + 2) by omega]
   refine (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep true)
     (k / 2) ()).bind fun _ =>
     (OracleComp.IsCostBounded.iterate (fun _ => isQueryBounded_submitTableStep false)
       (k - k / 2) ()).bind fun _ => ?_
-  rw [map_eq_pure_bind, bind_assoc]
-  refine (ProbOracleComp.IsQueryBounded.query _).bind (m := 1 + 0) fun _ => ?_
-  simp only [pure_bind]
-  rw [map_eq_pure_bind, bind_assoc]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ => by
-    simp only [pure_bind]
-    exact .pure () 0
+  refine ProbOracleComp.isCostBounded_query_map_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_map_bind fun _ => .pure () 0
 
 private theorem openingWord_true_false (k : ℕ) :
     openingWord (k := k) (opening true (fun _ => false)) =

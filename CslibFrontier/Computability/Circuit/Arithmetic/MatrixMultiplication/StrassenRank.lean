@@ -84,10 +84,6 @@ private abbrev Biv (K : Type*) [CommSemiring K] := Polynomial (Polynomial K)
 private def bivCoeff {K : Type*} [CommSemiring K] (i j : ℕ) (P : Biv K) : K :=
   (P.coeff i).coeff j
 
-private theorem bivCoeff_zero {K : Type*} [CommSemiring K] (i j : ℕ) :
-    bivCoeff i j (0 : Biv K) = 0 := by
-  simp [bivCoeff]
-
 private theorem bivCoeff_add {K : Type*} [CommSemiring K] (i j : ℕ) (P Q : Biv K) :
     bivCoeff i j (P + Q) = bivCoeff i j P + bivCoeff i j Q := by
   simp [bivCoeff]
@@ -125,55 +121,28 @@ private noncomputable def bivMatInputs {K : Type*} [CommSemiring K] {n : ℕ}
     (fun i => Polynomial.C (Polynomial.C (A (finProdFinEquiv.symm i))) * Polynomial.X)
     (fun j => Polynomial.C (Polynomial.C (B (finProdFinEquiv.symm j)) * Polynomial.X))
 
-private theorem trace_gate_add {K : Type*} [CommSemiring K] {m p : ℕ}
+private theorem trace_gate_op {K : Type*} [CommSemiring K] {m p : ℕ}
     (C : Circuit (arithSignature K) m p) (I : Interpretation (arithSignature K) (Biv K))
-    (hadd : ∀ args, I .add args = args 0 + args 1) (inp : Fin m → Biv K) (k : Fin C.size)
-    (hop : (C.program.lines k).op = .add) :
+    (inp : Fin m → Biv K) (k : Fin C.size) {op : ArithOp K}
+    (hop : (C.program.lines k).op = op) :
     C.program.trace I inp (.gate k) =
-      C.program.trace I inp
-          ((C.program.lines k).wires (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)) +
-        C.program.trace I inp
-          ((C.program.lines k).wires (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)) := by
+      I op (fun i => C.program.trace I inp
+        ((C.program.lines k).wires (Fin.cast (congrArg (ArithOp.arity K) hop.symm) i))) := by
   rw [C.program.trace_gate]
   revert hop
-  generalize C.program.lines k = ln
-  rcases ln with ⟨op, wires⟩
-  intro hop
-  dsimp only at hop ⊢
-  subst hop
-  exact hadd _
+  rcases C.program.lines k with ⟨op', wires⟩
+  rintro rfl
+  rfl
 
-private theorem trace_gate_mul {K : Type*} [CommSemiring K] {m p : ℕ}
-    (C : Circuit (arithSignature K) m p) (I : Interpretation (arithSignature K) (Biv K))
-    (hmul : ∀ args, I .mul args = args 0 * args 1) (inp : Fin m → Biv K) (k : Fin C.size)
-    (hop : (C.program.lines k).op = .mul) :
-    C.program.trace I inp (.gate k) =
-      C.program.trace I inp
-          ((C.program.lines k).wires (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)) *
-        C.program.trace I inp
-          ((C.program.lines k).wires (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)) := by
-  rw [C.program.trace_gate]
-  revert hop
-  generalize C.program.lines k = ln
-  rcases ln with ⟨op, wires⟩
-  intro hop
-  dsimp only at hop ⊢
-  subst hop
-  exact hmul _
+private theorem sum_add_mul {ι K : Type*} [Fintype ι] [CommSemiring K] (f g v : ι → K) :
+    ∑ x, (f + g) x * v x = (∑ x, f x * v x) + ∑ x, g x * v x := by
+  simp only [Pi.add_apply, add_mul, Finset.sum_add_distrib]
 
-private theorem trace_gate_const {K : Type*} [CommSemiring K] {m p : ℕ}
-    (C : Circuit (arithSignature K) m p) (I : Interpretation (arithSignature K) (Biv K))
-    (c : K) (hconst : ∀ args, I (.const c) args = Polynomial.C (Polynomial.C c))
-    (inp : Fin m → Biv K) (k : Fin C.size) (hop : (C.program.lines k).op = .const c) :
-    C.program.trace I inp (.gate k) = Polynomial.C (Polynomial.C c) := by
-  rw [C.program.trace_gate]
-  revert hop
-  generalize C.program.lines k = ln
-  rcases ln with ⟨op, wires⟩
-  intro hop
-  dsimp only at hop ⊢
-  subst hop
-  exact hconst _
+private theorem sum_linComb_mul {ι K : Type*} [Fintype ι] [CommSemiring K]
+    (a b : K) (f g v : ι → K) :
+    ∑ x, (a • g + b • f) x * v x = a * (∑ x, g x * v x) + b * (∑ x, f x * v x) := by
+  simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc,
+    Finset.sum_add_distrib, ← Finset.mul_sum]
 
 /-- Wire-by-wire structural invariants of `C.program.trace` on `bivMatInputs A B`:
 `(0, 0)` is constant, `(1, 0)` is linear in `A`, `(0, 1)` is linear in `B`, and `(1, 1)` is a
@@ -201,6 +170,9 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
               ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y))) := by
   classical
   set I := arithInterpretationWith K (Polynomial.C ∘ Polynomial.C : K → Biv K)
+  have hI_add (v) : I .add v = v 0 + v 1 := rfl
+  have hI_mul (v) : I .mul v = v 0 * v 1 := rfl
+  have hI_const (c) (v) : I (.const c) v = Polynomial.C (Polynomial.C c) := rfl
   have hlin : ∀ w : Wire (n * n + n * n) C.size,
       (∃ c₀ : K, ∀ A B, bivCoeff 0 0 (C.program.trace I (bivMatInputs A B) w) = c₀) ∧
       (∃ fA : Fin n × Fin n → K, ∀ A B,
@@ -208,8 +180,7 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
       (∃ fB : Fin n × Fin n → K, ∀ A B,
         bivCoeff 0 1 (C.program.trace I (bivMatInputs A B) w) = ∑ y, fB y * B y) := by
     refine C.program.wire_induction ?_ ?_
-    · intro idx
-      refine Fin.addCases (fun i => ?_) (fun j => ?_) idx
+    · refine Fin.addCases (fun i => ?_) (fun j => ?_)
       · refine ⟨⟨0, fun A B => ?_⟩, ⟨Pi.single (finProdFinEquiv.symm i) 1, fun A B => ?_⟩,
           ⟨0, fun A B => ?_⟩⟩ <;> simp [Program.trace, bivMatInputs, bivCoeff, Pi.single_apply]
       · refine ⟨⟨0, fun A B => ?_⟩, ⟨0, fun A B => ?_⟩,
@@ -217,124 +188,76 @@ private theorem exists_biv_wire_decomp {K : Type*} [CommRing K] {n : ℕ}
           simp [Program.trace, bivMatInputs, bivCoeff, Pi.single_apply, -Fin.natAdd_eq_addNat]
     · intro k ih
       rcases hop : (C.program.lines k).op with _ | _ | c
-      · let s0 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0
-        let s1 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1
-        obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ := ih s0
-        obtain ⟨⟨c1, hc1⟩, ⟨fA1, hfA1⟩, ⟨fB1, hfB1⟩⟩ := ih s1
-        have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-            C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s0) +
-              C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s1) :=
-          trace_gate_add C I (fun _ => rfl) (bivMatInputs A B) k hop
-        refine ⟨⟨c0 + c1, fun A B => by rw [htr, bivCoeff_add, hc0, hc1]⟩,
+      · obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ :=
+          ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
+        obtain ⟨⟨c1, hc1⟩, ⟨fA1, hfA1⟩, ⟨fB1, hfB1⟩⟩ :=
+          ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
+        exact ⟨⟨c0 + c1, fun A B => by
+            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hc0, hc1]⟩,
           ⟨fA0 + fA1, fun A B => by
-            rw [htr, bivCoeff_add, hfA0, hfA1, ← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun x _ => by simp [Pi.add_apply, add_mul]⟩,
+            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfA0, hfA1, sum_add_mul]⟩,
           ⟨fB0 + fB1, fun A B => by
-            rw [htr, bivCoeff_add, hfB0, hfB1, ← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun y _ => by simp [Pi.add_apply, add_mul]⟩⟩
-      · let s0 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0
-        let s1 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1
-        obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ := ih s0
-        obtain ⟨⟨c1, hc1⟩, ⟨fA1, hfA1⟩, ⟨fB1, hfB1⟩⟩ := ih s1
-        have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-            C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s0) *
-              C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s1) :=
-          trace_gate_mul C I (fun _ => rfl) (bivMatInputs A B) k hop
-        refine ⟨⟨c0 * c1, fun A B => by rw [htr, bivCoeff_mul_00, hc0, hc1]⟩,
+            rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hfB0, hfB1, sum_add_mul]⟩⟩
+      · obtain ⟨⟨c0, hc0⟩, ⟨fA0, hfA0⟩, ⟨fB0, hfB0⟩⟩ :=
+          ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
+        obtain ⟨⟨c1, hc1⟩, ⟨fA1, hfA1⟩, ⟨fB1, hfB1⟩⟩ :=
+          ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
+        exact ⟨⟨c0 * c1, fun A B => by
+            rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_00, hc0, hc1]⟩,
           ⟨c0 • fA1 + c1 • fA0, fun A B => by
-            rw [htr, bivCoeff_mul_10, hc0, hc1, hfA0, hfA1, Finset.mul_sum, Finset.sum_mul,
-              ← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun x _ => by simp [Pi.add_apply, Pi.smul_apply]; ring⟩,
+            rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_10, hc0, hc1,
+              hfA0, hfA1, sum_linComb_mul, mul_comm c1]⟩,
           ⟨c0 • fB1 + c1 • fB0, fun A B => by
-            rw [htr, bivCoeff_mul_01, hc0, hc1, hfB0, hfB1, Finset.mul_sum, Finset.sum_mul,
-              ← Finset.sum_add_distrib]
-            exact Finset.sum_congr rfl fun y _ => by simp [Pi.add_apply, Pi.smul_apply]; ring⟩⟩
-      · have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-            Polynomial.C (Polynomial.C c) :=
-          trace_gate_const C I c (fun _ => rfl) (bivMatInputs A B) k hop
-        obtain ⟨h00, h10, h01, -⟩ := bivCoeff_const c
-        exact ⟨⟨c, fun A B => by rw [htr, h00]⟩,
-          ⟨0, fun A B => by rw [htr, h10]; simp⟩,
-          ⟨0, fun A B => by rw [htr, h01]; simp⟩⟩
+            rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_01, hc0, hc1,
+              hfB0, hfB1, sum_linComb_mul, mul_comm c1]⟩⟩
+      · obtain ⟨h00, h10, h01, -⟩ := bivCoeff_const c
+        exact ⟨⟨c, fun A B => by rw [trace_gate_op C I _ k hop, hI_const, h00]⟩,
+          ⟨0, fun A B => by simp [trace_gate_op C I _ k hop, hI_const, h10]⟩,
+          ⟨0, fun A B => by simp [trace_gate_op C I _ k hop, hI_const, h01]⟩⟩
   choose c₀ hc₀ using fun w => (hlin w).1
   choose fA hfA using fun w => (hlin w).2.1
   choose fB hfB using fun w => (hlin w).2.2
   let MulGate := {k : Fin C.size // (C.program.lines k).op = .mul}
   set m := C.program.cost ArithOp.mulCost
   have hcard_mul : Fintype.card MulGate = m := by
-    rw [Fintype.card_subtype]
-    dsimp only [m]
-    rw [Program.cost_eq_sum]
-    have hop_cost (k : Fin C.size) :
-        ArithOp.mulCost (C.program.lines k).op =
-          if (C.program.lines k).op = .mul then 1 else 0 := by
-      cases (C.program.lines k).op <;> simp [ArithOp.mulCost]
-    simp_rw [hop_cost]
-    rw [Finset.sum_boole, Nat.cast_id]
-  have hcard : Fintype.card (Fin 2 × MulGate) = 2 * m := by
-    rw [Fintype.card_prod, Fintype.card_fin, hcard_mul]
-  let e : (Fin 2 × MulGate) ≃ Fin (2 * m) := Fintype.equivFinOfCardEq hcard
-  let mulArg (g : MulGate) (i : Fin 2) : Fin (ArithOp.arity K (C.program.lines g.val).op) :=
-    Fin.cast (congrArg (ArithOp.arity K) g.property.symm) i
-  let α : Fin (2 * m) → Fin n × Fin n → K := fun ν =>
-    let p := e.symm ν
-    if p.1 = 0 then fA ((C.program.lines p.2.val).wires (mulArg p.2 0))
-    else fA ((C.program.lines p.2.val).wires (mulArg p.2 1))
-  let β : Fin (2 * m) → Fin n × Fin n → K := fun ν =>
-    let p := e.symm ν
-    if p.1 = 0 then fB ((C.program.lines p.2.val).wires (mulArg p.2 1))
-    else fB ((C.program.lines p.2.val).wires (mulArg p.2 0))
+    rw [Fintype.card_subtype, show m = ∑ k : Fin C.size, ArithOp.mulCost (C.program.lines k).op
+      from Program.cost_eq_sum .., Finset.card_filter]
+    exact Finset.sum_congr rfl fun k _ => by cases (C.program.lines k).op <;> simp [ArithOp.mulCost]
+  let e : (Fin 2 × MulGate) ≃ Fin (2 * m) :=
+    Fintype.equivFinOfCardEq (by rw [Fintype.card_prod, Fintype.card_fin, hcard_mul])
+  let mulWire (g : MulGate) (i : Fin 2) : Wire (n * n + n * n) C.size :=
+    (C.program.lines g.val).wires (Fin.cast (congrArg (ArithOp.arity K) g.property.symm) i)
+  let α (ν : Fin (2 * m)) : Fin n × Fin n → K :=
+    fA (mulWire (e.symm ν).2 (e.symm ν).1)
+  let β (ν : Fin (2 * m)) : Fin n × Fin n → K :=
+    fB (mulWire (e.symm ν).2 (if (e.symm ν).1 = 0 then 1 else 0))
   refine ⟨α, β, fun w => ⟨⟨c₀ w, hc₀ w⟩, ⟨fA w, hfA w⟩, ⟨fB w, hfB w⟩, ?_⟩⟩
   refine C.program.wire_induction
     (P := fun w => ∃ γ : Fin (2 * m) → K, ∀ A B : Fin n × Fin n → K,
       bivCoeff 1 1 (C.program.trace I (bivMatInputs A B) w) =
         ∑ ν, γ ν * ((∑ x, α ν x * A x) * (∑ y, β ν y * B y))) ?_ ?_ w
-  · intro idx
-    refine ⟨0, fun A B => ?_⟩
-    simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero]
-    refine Fin.addCases (fun i => ?_) (fun j => ?_) idx <;>
+  · refine Fin.addCases (fun i => ⟨0, fun A B => ?_⟩) (fun j => ⟨0, fun A B => ?_⟩) <;>
       simp [Program.trace, bivMatInputs, bivCoeff, -Fin.natAdd_eq_addNat]
   · intro k ih
     rcases hop : (C.program.lines k).op with _ | _ | c
-    · let s0 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0
-      let s1 := Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1
-      obtain ⟨γ0, hγ0⟩ := ih s0
-      obtain ⟨γ1, hγ1⟩ := ih s1
-      have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-          C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s0) +
-            C.program.trace I (bivMatInputs A B) ((C.program.lines k).wires s1) :=
-        trace_gate_add C I (fun _ => rfl) (bivMatInputs A B) k hop
-      refine ⟨γ0 + γ1, fun A B => ?_⟩
-      rw [htr, bivCoeff_add, hγ0, hγ1, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun ν _ => by simp [Pi.add_apply, add_mul]
-    · let s0 := mulArg ⟨k, hop⟩ 0
-      let s1 := mulArg ⟨k, hop⟩ 1
-      let w0 := (C.program.lines k).wires s0
-      let w1 := (C.program.lines k).wires s1
-      have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-          C.program.trace I (bivMatInputs A B) w0 *
-            C.program.trace I (bivMatInputs A B) w1 :=
-        trace_gate_mul C I (fun _ => rfl) (bivMatInputs A B) k hop
-      obtain ⟨γ0, hγ0⟩ := ih s0
-      obtain ⟨γ1, hγ1⟩ := ih s1
-      let slot0 : Fin (2 * m) := e (0, ⟨k, hop⟩)
-      let slot1 : Fin (2 * m) := e (1, ⟨k, hop⟩)
-      have hαβ : α slot0 = fA w0 ∧ β slot0 = fB w1 ∧ α slot1 = fA w1 ∧ β slot1 = fB w0 := by
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [α, β, slot0, slot1, w0, w1, s0, s1] <;>
-          rw [e.symm_apply_apply] <;> simp
-      refine ⟨c₀ w0 • γ1 + c₀ w1 • γ0 + Pi.single slot0 1 + Pi.single slot1 1,
-        fun A B => ?_⟩
-      rw [htr, bivCoeff_mul_11, hc₀ w0, hc₀ w1, hfA w0, hfB w1, hfA w1, hfB w0, hγ0, hγ1]
-      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, Finset.sum_add_distrib,
-        mul_assoc, ← Finset.mul_sum, Pi.single_apply, ite_mul, one_mul, zero_mul,
-        Finset.sum_ite_eq', Finset.mem_univ, ite_true, hαβ]
+    · obtain ⟨γ0, hγ0⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
+      obtain ⟨γ1, hγ1⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
+      exact ⟨γ0 + γ1, fun A B => by
+        rw [trace_gate_op C I _ k hop, hI_add, bivCoeff_add, hγ0, hγ1, sum_add_mul]⟩
+    · obtain ⟨γ0, hγ0⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 0)
+      obtain ⟨γ1, hγ1⟩ := ih (Fin.cast (congrArg (ArithOp.arity K) hop.symm) 1)
+      let g : MulGate := ⟨k, hop⟩
+      refine ⟨c₀ (mulWire g 0) • γ1 + c₀ (mulWire g 1) • γ0 +
+        Pi.single (e (0, g)) 1 + Pi.single (e (1, g)) 1, fun A B => ?_⟩
+      rw [trace_gate_op C I _ k hop, hI_mul, bivCoeff_mul_11,
+        hc₀, hc₀, hfA, hfB, hfA, hfB, hγ0, hγ1, sum_add_mul, sum_add_mul, sum_linComb_mul]
+      simp only [Pi.single_apply, ite_mul, one_mul, zero_mul,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, α, β, e.symm_apply_apply,
+        show (1 : Fin 2) ≠ 0 by decide]
+      dsimp only [mulWire, g]
       ring
-    · have htr (A B) : C.program.trace I (bivMatInputs A B) (.gate k) =
-          Polynomial.C (Polynomial.C c) :=
-        trace_gate_const C I c (fun _ => rfl) (bivMatInputs A B) k hop
-      refine ⟨0, fun A B => ?_⟩
-      rw [htr, (bivCoeff_const c).2.2.2]
-      simp
+    · exact ⟨0, fun A B => by
+        simp [trace_gate_op C I _ k hop, hI_const, (bivCoeff_const c).2.2.2]⟩
 
 /-- **Strassen `(1, 1)` bi-homogeneous rank extraction (multiplication count).** Over any
 commutative ring `K`, an arithmetic circuit computing

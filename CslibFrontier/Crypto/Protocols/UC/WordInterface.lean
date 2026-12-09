@@ -16,9 +16,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Map
@@ -704,44 +703,11 @@ theorem isOraclePPTOn_normalizeRequests {ι α β : Type} {E : ι → Type}
     {program : α → WordOracleComp I.Channel β}
     (hprogram : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => I.normalizeRequests (program a)) := by
-  obtain ⟨_, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprogram
-  let _ := hfiniteC
-  let fuel (a : α) : ℕ := c * ((input a).length + 1) ^ d
-  have hfuel : ComputableInPolyTime fuel input encUnary := by polytime [fuel]
-  let handler (a : α) (cw : I.Channel × List Bool) : WordOracleComp I.Channel (List Bool) :=
-    List.take (fuel a) <$> ProbOracleComp.query (cw.1, I.requestNormalize cw.1 cw.2)
-  have hhandler :
-      IsOraclePPTOn (encProd input (encProd (encFinite I.Channel) encBits)) encBits
-        (fun p => handler p.1 p.2) := by
-    have _ := I.computable_requestNormalize
-    exact IsOraclePPTOn.query_take_with (opEncoding := encFinite I.Channel)
-      (by polytime) (by polytime) (by polytime)
-  have hsim :=
-    (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
-      (operationEncoding := encFinite I.Channel)
-      (handler := handler) (prepare := id) (resources := fun a _ => fuel a)
-      ComputableInPolyTime.id' hhandler (by polytime)
-      (fun _ _ _ hmem => by
-        obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
-        exact List.length_take_le _ _)
-  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
-  let normOracle : I.Channel × List Bool → StateT State PMF (List Bool) :=
-    fun cw => oracle (cw.1, I.requestNormalize cw.1 cw.2)
-  have hstep : (fun cw => ProbOracleComp.runWith oracle (handler a cw)) =
-      (fun cw => ProbOracleComp.runWith normOracle
-        (List.take (fuel a) <$> ProbOracleComp.query cw)) := by
-    funext cw t
-    simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [← OracleComp.substitute_eq_interpret]
-  change ProbOracleComp.runWith oracle
-      (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
-  rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
-    ← Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel a) (input a),
-    ← hrealize a State normOracle s, ← I.normalizeRequests_map,
-    normalizeRequests, ProbOracleComp.runWith_simulate]
-  congr 1
-  funext cw t
-  rw [ProbOracleComp.runWith_query]
+  have _ := I.computable_requestNormalize
+  simpa [normalizeRequests] using hprogram.simulate_guardedQueries
+    (operationEncoding := encFinite I.Channel) (valid := fun _ => true)
+    (encode := fun p => (p.2.1, I.requestNormalize p.2.1 p.2.2))
+    (ComputableInPolyTime.const true) (by polytime)
 
 end Crypto.Protocols.UC.WordInterface
 

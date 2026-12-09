@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -519,10 +520,9 @@ theorem toOuterMeasure_not_isNonresidueModPrime_le {p : ℕ} [Fact p.Prime] (hp 
       {a | isNonresidueModPrime p a = false} ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
   have hclose := closeTo_sampleNonresidueModPrime hp n {a | isNonresidueModPrime p a = false}
   have htarget0 : (primeNonresidueLaw p hp).toOuterMeasure
-      {a | isNonresidueModPrime p a = false} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro a
-    simp [Set.indicator, primeNonresidueLaw_apply hp]
+      {a | isNonresidueModPrime p a = false} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun a ha hm =>
+      ha (by simp [primeNonresidueLaw_apply hp, Set.mem_ofPred_eq.mp hm])
   simpa only [htarget0, zero_add] using hclose
 
 private theorem one_div_two_pow_succ_add (n : ℕ) :
@@ -699,17 +699,14 @@ private theorem closeTo_roundTrip_textbookKeyGen {Msg : Type}
     good {msg}ᶜ 0 ?_).trans ?_
   · rintro keys _ ⟨k, hkeq⟩
     obtain ⟨hpk, hsk⟩ := Prod.ext_iff.mp hkeq
-    rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hm : out ∈ ({msg}ᶜ : Set Msg)
-    · rw [Set.indicator_of_mem hm, PMF.apply_eq_zero_iff]
-      intro hout
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
-      obtain ⟨ct, hct, hout_eq⟩ := hout
-      rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout_eq
-      rw [hpk] at hct
-      exact hm (by rw [hout_eq, hsk, hcorrect k hct]; rfl)
-    · exact Set.indicator_of_notMem hm _
+    rw [nonpos_iff_eq_zero]
+    refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun out hout hm => ?_
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨ct, hct, hout_eq⟩ := hout
+    rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout_eq
+    rw [hpk] at hct
+    exact hm (by rw [hout_eq, hsk, hcorrect k hct]; rfl)
   · rw [add_zero]
     exact toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le gen n
 

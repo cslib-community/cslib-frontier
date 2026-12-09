@@ -611,7 +611,6 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     have := Bool.toNat_le b; rw [Nat.shiftRight_eq_div_pow]; omega
   have hand (v : ℕ) (b : Bool) : (2 * v + b.toNat) &&& 1 = b.toNat := by
     have := Bool.toNat_le b; rw [Nat.and_one_is_mod]; omega
-  have hbfit (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
     rw [Nat.one_shiftLeft]
     exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
@@ -640,7 +639,7 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     subst hm
     by_cases hfp : pr.fst = p <;>
     · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
-      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp, hbfit,
+      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp,
         hshl pr.snd hfs.2, hshl pr.fst hfs.1, hbitN]
       exact ⟨by wram_simp, by wram_simp [hF'], by wram_simp [hp₁], by wram_simp [hr₁],
         by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩

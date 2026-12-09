@@ -15,11 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.Nat.Bits
@@ -219,9 +215,8 @@ variable {F} in
     {d : α → F.Desc} {x : (a : α) → F.Carrier (d a)} (hd : ComputableInPolyTime d enc F.encDesc)
     (hx : ComputableInPolyTime (fun a => F.encode (d a) (x a)) enc encBits) :
     ComputableInPolyTime (fun a => F.encode (d a) (-x a)) enc encBits :=
-  .of_enc_eq (computableInPolyTime_encode_natCast_smul hd
-      ((F.computableInPolyTime_order.comp hd).binary_sub' (.const 1)) hx) fun a => by
-    rw [Function.comp_apply, ZMod.natCast_self_sub_one, neg_one_smul]
+  (computableInPolyTime_encode_natCast_smul hd (k := fun a => F.order (d a) - 1)
+    (by realize_ppt) hx).of_enc_eq fun a => by rw [ZMod.natCast_self_sub_one, neg_one_smul]
 
 variable {F} in
 /-- The encoded difference of computed elements. -/
@@ -861,12 +856,12 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
     {invEps : ℕ → ℕ} (hinvEps : ComputableInPolyTime invEps encUnary encUnary) :
     (F.ddhAmplifiedDecider distinguisher invEps).IsPPT := by
   have hself := F.isPPT_ddhSelfReduceDistinguisher hD
-  have hreal : IsPPTOn (encProd encUnary F.encDesc) encBool
+  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 0) :=
-    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hrand : IsPPTOn (encProd encUnary F.encDesc) encBool
+    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
-    hself.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   dsimp only [DDHDistinguisher.IsPPT] at hself ⊢
   realize_ppt [ddhAmplifiedDecider]
 

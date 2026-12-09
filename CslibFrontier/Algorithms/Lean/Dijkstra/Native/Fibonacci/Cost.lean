@@ -92,10 +92,8 @@ theorem run_spec (G : ListInstance) {w : ℕ}
     rw [hf]
     nlinarith only
   have hn : Fits w G.n := hend.of_le (by dsimp only [base, f]; omega)
-  have hK1 : Fits w (K + 1) :=
-    hfit.of_le (by dsimp only [K]; nlinarith only)
-  have hK : Fits w K := hK1.of_le (by omega)
-  have hT : Dictionary.Memory.Valid T w G.n (K + 1) := ⟨rfl, hK1⟩
+  have hK : Fits w K := by fits
+  have hT : Dictionary.Memory.Valid T w G.n (K + 1) := ⟨rfl, (by fits)⟩
   have hA : (Memory.inputGraph G.n G.m).Valid G.n := ⟨rfl⟩
   let M := framed hn hK base hT hA G.adj
   obtain ⟨hinv, habs⟩ := inv_input G hn hK hT hA hend

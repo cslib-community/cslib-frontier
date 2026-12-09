@@ -82,11 +82,12 @@ block-cipher modes of operation (such as OFB, CTR and CBC):
 * `Cslib.Crypto.freshGame_simulate_eq_blockModeIdealExperiment`: a per-query program whose
   fresh-sampling answers have the ideal law gives exactly `blockModeIdealExperiment` under fresh
   sampling.
-* `Cslib.Crypto.advantage_idealExperiment_simulate_le`: if in addition a query of `k` blocks adds
-  at most `k` table entries and, from a table of `t` entries, raises the flag with probability at
-  most `(k t + k.choose 2) / 2 ^ n`, the program run against a uniform random function is within
-  `K.choose 2 / 2 ^ n` of `blockModeIdealExperiment` when the queries ask at most `K` blocks in
-  total.
+* `Cslib.Crypto.advantage_idealExperiment_simulate_le`,
+  `Cslib.Crypto.advantage_idealExperiment_blockModeReduction_le`: if in addition a query of `k`
+  blocks adds at most `k` table entries and, from a table of `t` entries, raises the flag with
+  probability at most `(k t + k.choose 2) / 2 ^ n`, the program (in particular
+  `blockModeReduction`) run against a uniform random function is within `K.choose 2 / 2 ^ n` of
+  `blockModeIdealExperiment` when the queries ask at most `K` blocks in total.
 * `Cslib.Crypto.advantage_le_two`, `Cslib.Crypto.advantage_le_four`: two-step and four-step
   triangle-inequality bounds for `Game.advantage`.
 
@@ -483,5 +484,36 @@ theorem advantage_idealExperiment_simulate_le
   refine (advantage_idealExperiment_freshStep_le _).trans ?_
   rw [div_eq_mul_inv]
   ennreal_to_real using toOuterMeasure_repeated_freshStep_simulate_le program ℓ hbad hlen h
+
+/-- **A keystream block-mode reduction against a uniform random function.** Specializes
+`advantage_idealExperiment_simulate_le` to `blockModeReduction keystream ℓ b`: when `keystream`
+outputs uniform blocks under fresh sampling, adds at most `k = blockModeBlocks ℓ q` entries to the
+table, and raises the repetition flag with probability at most `(k t + k.choose 2) / 2 ^ n`, the
+reduction's output is within `K.choose 2 / 2 ^ n` of `blockModeIdealExperiment`. -/
+theorem advantage_idealExperiment_blockModeReduction_le
+    (keystream : BitString n → ℕ →
+      ProbOracleComp (fun _ : BitString n => BitString n) (List (BitString n)))
+    (ℓ : ℕ) (b : Bool)
+    (hks : ∀ (q : BlockModeQuery n) iv s,
+      (ProbOracleComp.runWith freshStep (keystream iv (blockModeBlocks ℓ q)) s).map Prod.fst =
+        uniformBlocks (blockModeBlocks ℓ q))
+    (hbad : ∀ q (s : FlagState n), ¬s.repeated = true →
+      (ProbOracleComp.runWith freshStep (blockModeQueryProgram keystream ℓ b q) s).toOuterMeasure
+          {x | x.2.repeated = true} ≤
+        ((blockModeBlocks ℓ q * s.1.length + (blockModeBlocks ℓ q).choose 2 : ℕ) : ℝ≥0∞) *
+          ((2 : ℝ≥0∞) ^ n)⁻¹)
+    (hlen : ∀ q (s : FlagState n) a (t : List (BitString n × BitString n)) (f : Bool),
+      (a, t, f) ∈ (ProbOracleComp.runWith freshStep
+          (blockModeQueryProgram keystream ℓ b q) s).support →
+        t.length ≤ s.1.length + blockModeBlocks ℓ q)
+    {adversary : BlockModeAdversary n} {K : ℕ}
+    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
+    (Game.advantage
+        (ProbComp.eval (PRF.idealExperiment (blockModeReduction keystream ℓ b adversary)))
+        (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
+      (K.choose 2 : ℝ) / 2 ^ n :=
+  advantage_idealExperiment_simulate_le (blockModeQueryProgram keystream ℓ b) ℓ
+    (fun q s => map_unit_runWith_freshStep_blockModeQueryProgram keystream ℓ b q s (hks q))
+    hbad hlen h
 
 end Cslib.Crypto

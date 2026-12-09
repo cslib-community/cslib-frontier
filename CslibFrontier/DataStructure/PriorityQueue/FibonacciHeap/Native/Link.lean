@@ -58,7 +58,6 @@ theorem realizes_linkAs : Realizes .exact
     | exact h.2.2.2 (by assumption)
     | omega
   all_goals
-    have hfit := h.1
     clear h
     simp only [DataStructure.link, linkAs, spliceAfter, rd, wr, PFunctor.FreeM.liftM_bind,
       Record.Layout.lift_read, Record.Layout.lift_write, Record.lift_ite, layout] at hv
@@ -67,7 +66,6 @@ theorem realizes_linkAs : Realizes .exact
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.validHistory_nil,
       StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read,
       Memory.step_write, Memory.valid, Function.update_of_ne, hc, ite_false] at hv
-    have hfront := hmem.frontier_fits
     fits
 
 /-- Both roots have admissible attachment domains, so either result of their original priority

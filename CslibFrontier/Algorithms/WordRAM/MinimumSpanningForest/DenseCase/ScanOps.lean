@@ -65,8 +65,6 @@ private theorem realizes_threshStep : Realizes .exact
   realize
   all_goals
     rcases h with ⟨h2n, ha, hn1⟩
-    have h2 : Fits w 2 := h2n.of_le (by omega)
-    have h1 : Fits w (2 * d.2) := h2n.of_le (by omega)
     fits
 
 /-- Computes `min n (2 ^ ((2 * mRef) / n))` purely in registers (`memoryCost = 0`, `s' = s`)

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Word
 public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
@@ -103,23 +104,9 @@ section Strings
 
 /-- A number below `2 ^ a` and a multiple of `2 ^ a` determine their sum. -/
 private theorem add_two_pow_mul_inj {a x x' y y' : ℕ} (hx : x < 2 ^ a) (hx' : x' < 2 ^ a)
-    (h : x + 2 ^ a * y = x' + 2 ^ a * y') : x = x' ∧ y = y' := by
-  have hp : 0 < 2 ^ a := Nat.two_pow_pos a
-  have h1 := congrArg (· % 2 ^ a) h
-  have h2 := congrArg (· / 2 ^ a) h
-  simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hx'] at h1
-  simp only [Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hx, Nat.div_eq_of_lt hx',
-    zero_add] at h2
-  exact ⟨h1, h2⟩
-
-/-- Appending a string of length `k` to a string of length `a` gives a string of length
-`a + k`. -/
-private theorem add_two_pow_mul_lt {a k x y : ℕ} (hx : x < 2 ^ a) (hy : y < 2 ^ k) :
-    x + 2 ^ a * y < 2 ^ (a + k) := by
-  rw [pow_add]
-  calc x + 2 ^ a * y < 2 ^ a + 2 ^ a * y := by omega
-    _ = 2 ^ a * (y + 1) := by ring
-    _ ≤ 2 ^ a * 2 ^ k := Nat.mul_le_mul_left _ hy
+    (h : x + 2 ^ a * y = x' + 2 ^ a * y') : x = x' ∧ y = y' :=
+  ⟨by rw [← Nat.add_mul_mod_of_lt y hx, h, Nat.add_mul_mod_of_lt y' hx'],
+   by rw [← Nat.add_mul_div_left_of_lt y hx, h, Nat.add_mul_div_left_of_lt y' hx']⟩
 
 /-- The comparison of two bit strings. A bit string of length `a` is encoded as a number below
 `2 ^ a`, its first bit least significant: the concatenation of `A` (length `a`) and `B` is
@@ -233,7 +220,7 @@ private theorem prefixRest_append {A a B b β k : ℕ} (hA : A < 2 ^ a) (hB : B 
     · have hstep (s : ℕ) : wordStep ((a : ℤ) - b) s k β =
           if s % 2 ^ k = β then some (s / 2 ^ k) else none := by
         rw [wordStep, ite_eq_right hneg, he, hk', ite_eq_left hkb]
-      rw [prefixRest_of_le (add_two_pow_mul_lt hA hβ) hB (by omega), pow_add, Nat.mod_mul,
+      rw [prefixRest_of_le (Nat.add_two_pow_mul_lt hA hβ) hB (by omega), pow_add, Nat.mod_mul,
         ← Nat.div_div_eq_div_mul]
       have key : B % 2 ^ a + 2 ^ a * (B / 2 ^ a % 2 ^ k) = A + 2 ^ a * β ↔
           B % 2 ^ a = A ∧ B / 2 ^ a % 2 ^ k = β :=
@@ -269,7 +256,7 @@ private theorem prefixRest_append_right {A a B b β k : ℕ} (hA : A < 2 ^ a) (h
     (hβ : β < 2 ^ k) :
     prefixRest A a (B + 2 ^ b * β) (b + k) =
       (prefixRest A a B b).bind fun s => wordStep ((a : ℤ) - b) s (-(k : ℤ)) β := by
-  rw [prefixRest_comm hA (add_two_pow_mul_lt hB hβ), prefixRest_append hB hA hβ,
+  rw [prefixRest_comm hA (Nat.add_two_pow_mul_lt hB hβ), prefixRest_append hB hA hβ,
     prefixRest_comm hB hA]
   congr 1 with s : 1
   rw [← wordStep_neg, neg_sub]
@@ -321,7 +308,7 @@ private theorem wordStringVal_lt (hD : ∀ j, D j < 2 ^ (W j).natAbs) (i : ℕ) 
   | succ i ih =>
     rw [wordStringVal_succ, wordStringLen_succ]
     split_ifs
-    · exact add_two_pow_mul_lt ih (hD i)
+    · exact Nat.add_two_pow_mul_lt ih (hD i)
     · simpa using ih
 
 /-- The signed excess of the positive string over the negative string is the prefix sum. -/
@@ -702,7 +689,7 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
         ∃ r : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordPos w),
           choiceValue (0 ≤ ·) r = choiceValue (· < 0) c + 2 ^ b * τ := by
       have hlt : choiceValue (w := w) (· < 0) c + 2 ^ b * τ < 2 ^ (b + (a - b)) :=
-        add_two_pow_mul_lt (choiceValue_lt _ c) hτ'
+        Nat.add_two_pow_mul_lt (choiceValue_lt _ c) hτ'
       rw [Nat.add_sub_cancel' hba] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hrow
@@ -719,7 +706,7 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
         ∃ c : BlockChoice (Sigma.fst : WordVar w → Fin d) (wordNeg w),
           choiceValue (· < 0) c = choiceValue (0 ≤ ·) r + 2 ^ a * τ := by
       have hlt : choiceValue (w := w) (0 ≤ ·) r + 2 ^ a * τ < 2 ^ (a + (b - a)) :=
-        add_two_pow_mul_lt (choiceValue_lt _ r) hτ'
+        Nat.add_two_pow_mul_lt (choiceValue_lt _ r) hτ'
       rw [Nat.add_sub_cancel' hab.le] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hcol

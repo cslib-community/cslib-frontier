@@ -210,7 +210,6 @@ private theorem realizes_retagEdgeStep_history : Realizes .exact
   realize
   all_goals
     obtain ⟨⟨h16, hfit, hsrc, hdst, _, _⟩, hv⟩ := h
-    have hfront := hmem.frontier_fits
     dsimp only [StateTransitionSpec.clientHistory] at hv
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
