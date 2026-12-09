@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.DitherMixture
+public import CslibFrontier.Probability.ShiftMixture
 public import Mathlib.Probability.UniformOn
+import CslibFrontier.Probability.DitherMixture
 
 /-!
 # Randomly shifted Gaussian traces: Hellinger coupling bounds
@@ -32,7 +33,7 @@ pair by the distance of the two shifted signals.
 * **A strict gain.** When secret `1`'s signal is secret `0`'s delayed by one sample and the delay
   is uniform over `K` positions, pairing `τ` with `τ - 1` matches the two signals exactly except
   on one pair of mass `1 / K`. Every test on `N` traces then has advantage at most `√(2 N / K)`,
-  whatever the signal amplitude and the noise
+  whatever the signal amplitude and the noise variance `v ≠ 0`
   (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_delay_sub_le`, from the general
   `Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le_of_succ`). The aligned bound tends
   to `1` as the amplitude grows.
@@ -93,16 +94,18 @@ private theorem uniformOn_real_singleton (n : ℕ) (t : Fin (n + 1)) :
 /-- **Shifted copies that coincide for consecutive shifts.** Let the shift be uniform on `n + 1`
 positions, and let the component means satisfy `M₁ j u = M₀ j (u + 1)` for every shift `u` but
 the last. Every measurable test on `N` traces has advantage at most `√(2 N / (n + 1))`, whatever
-the means and the noise variance `v ≥ σsq > 0`. The coupling pairs `u + 1` with `u` at no cost;
-only its wrap-around pair, of mass `1 / (n + 1)`, pays. -/
+the means and the noise variance `v ≠ 0`. The coupling pairs `u + 1` with `u` at no cost; only its
+wrap-around pair, of mass `1 / (n + 1)`, pays. The bound goes through the Hellinger affinity of
+the trace densities, which is why `v ≠ 0`. -/
 theorem abs_measureReal_pi_gaussianMixture_sub_le_of_succ (n : ℕ)
-    {M₀ M₁ : Fin N → Fin (n + 1) → Fin d → ℝ} {σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
+    {M₀ M₁ : Fin N → Fin (n + 1) → Fin d → ℝ} {v : ℝ≥0} (hv : v ≠ 0)
     (hM : ∀ j (u : Fin n), M₁ j u.castSucc = M₀ j u.succ) {A : Set (Fin N → Fin d → ℝ)}
     (hA : MeasurableSet A) :
     |(Measure.pi fun j => gaussianMixture (uniformOn Set.univ) (M₀ j) v).real A -
         (Measure.pi fun j => gaussianMixture (uniformOn Set.univ) (M₁ j) v).real A| ≤
       √(2 * N * (1 / (n + 1))) := by
-  refine abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling _ hσ hv
+  refine abs_measureReal_pi_gaussianMixture_sub_le_sqrt_of_coupling _ (σsq := v)
+    (NNReal.coe_pos.2 (pos_iff_ne_zero.2 hv)) le_rfl
     (π := fun _ t t' => if t = t' + 1 then 1 / (n + 1) else 0)
     (fun _ => ⟨fun t t' => ?_, fun t => ?_, fun t' => ?_⟩) (fun j => ?_) hA
   · split_ifs <;> positivity
@@ -110,7 +113,7 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_succ (n : ℕ)
     simp
   · simp [uniformOn_real_singleton]
   · have hterm (t' : Fin (n + 1)) : (1 / (n + 1) : ℝ) *
-        min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * σsq)) ≤
+        min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * (v : ℝ))) ≤
         if t' = Fin.last n then (1 / (n + 1) : ℝ) else 0 := by
       split_ifs with ht
       · exact mul_le_of_le_one_right (by positivity) (min_le_left _ _)
@@ -118,9 +121,9 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_succ (n : ℕ)
         rw [Fin.coeSucc_eq_succ, ← hM j u]
         simp
     calc ∑ t, ∑ t', (if t = t' + 1 then (1 / (n + 1) : ℝ) else 0) *
-          min 1 ((∑ k, (M₀ j t k - M₁ j t' k) ^ 2) / (8 * σsq))
+          min 1 ((∑ k, (M₀ j t k - M₁ j t' k) ^ 2) / (8 * (v : ℝ)))
         = ∑ t' : Fin (n + 1), (1 / (n + 1) : ℝ) *
-            min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * σsq)) := by
+            min 1 ((∑ k, (M₀ j (t' + 1) k - M₁ j t' k) ^ 2) / (8 * (v : ℝ))) := by
           rw [Finset.sum_comm]
           simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
       _ ≤ ∑ t' : Fin (n + 1), if t' = Fin.last n then (1 / (n + 1) : ℝ) else 0 :=
@@ -130,17 +133,16 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_succ (n : ℕ)
 /-- **A one-sample delay under a uniform shift.** Let the shift be uniform on the first `n + 1`
 positions of `Fin d`, let secret `0`'s trace be the signal `s` cyclically delayed by the shift,
 and secret `1`'s the same signal delayed by one more sample. Every measurable test on `N` traces
-has advantage at most `√(2 N / (n + 1))`, whatever the signal and the noise variance
-`v ≥ σsq > 0`. -/
+has advantage at most `√(2 N / (n + 1))`, whatever the signal and the noise variance `v ≠ 0`. -/
 theorem abs_measureReal_pi_gaussianMixture_delay_sub_le [NeZero d] {n : ℕ} (hn : n + 1 ≤ d)
-    (s : Fin d → ℝ) {σsq : ℝ} {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (s : Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0)
     {A : Set (Fin N → Fin d → ℝ)} (hA : MeasurableSet A) :
     |(Measure.pi fun _ : Fin N => gaussianMixture (uniformOn Set.univ)
           (fun (τ : Fin (n + 1)) k => s (k - Fin.castLE hn τ)) v).real A -
         (Measure.pi fun _ : Fin N => gaussianMixture (uniformOn Set.univ)
           (fun (τ : Fin (n + 1)) k => s (k - Fin.castLE hn τ - 1)) v).real A| ≤
       √(2 * N * (1 / (n + 1))) := by
-  refine abs_measureReal_pi_gaussianMixture_sub_le_of_succ n hσ hv (fun _ u => ?_) hA
+  refine abs_measureReal_pi_gaussianMixture_sub_le_of_succ n hv (fun _ u => ?_) hA
   have h1 : Fin.castLE hn u.castSucc + 1 = Fin.castLE hn u.succ := by
     ext
     rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Fin.val_castLE, Fin.val_castLE,
