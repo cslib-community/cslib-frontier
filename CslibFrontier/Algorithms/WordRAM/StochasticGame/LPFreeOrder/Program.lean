@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.While
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.Tuple.Basic
@@ -2671,16 +2672,14 @@ theorem initRandAndRevCSR_spec {inst : SSGInstance} {w : ℕ} {s₀ : Memory.Sta
         · subst huk
           have heq_addr : revOffBase p + (k + 1) = revOffBase p + k + 1 := by omega
           rw [heq_addr, Function.update_self, h1, h2, hrevPref_succ k hk]
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
-          exact hoff u (by omega)
-      · dsimp only
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by ssg_omega)]
-        exact hrem v (by omega)
+        · update_simp [revCurBase, revOffBase] using hoff u (by omega)
+      · have := v.isLt
+        update_simp [revCurBase, revOffBase] using hrem v (by omega)
       · dsimp only
         rw [Function.update_of_ne (by ssg_omega)]
         by_cases huk : u = k
         · subst huk; simp [h1]
-        · rw [Function.update_of_ne (by omega)]; exact hcur u (by omega))
+        · update_simp using hcur u (by omega))
     (fun _ t ⟨_, hoff, _, hcur⟩ _ => ⟨hoff, hcur⟩)
   -- Loop 4: `scatterRevOuter`
   let s3 := runState s2 (iterate prefixRevStep p p.n 0)
@@ -3873,9 +3872,7 @@ private theorem attrEdgeStep_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Per
       (stratBase p + t.mem (revEdgeBase p + st.1)) cur.val)
       (queueBase p + st.2) (t.mem (revEdgeBase p + st.1))
     have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
-      dsimp only [m']
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by rw [hpred_eq]; ssg_omega),
-        Function.update_of_ne (by rw [hpred_eq]; ssg_omega)]
+      update_simp [m', queueBase, degBase, stratBase, rankBase, hpred_eq]
     have hm'_rk : ∀ u : Fin inst.game.n, m' (rankBase p + u.val) =
         if u = pred then lvl else t.mem (rankBase p + u.val) := fun u => by
       dsimp only [m']
@@ -3941,9 +3938,7 @@ private theorem attrEdgeStep_spec {inst : SSGInstance} {w : ℕ} {π : Equiv.Per
       (rankBase p + t.mem (revEdgeBase p + st.1)) lvl)
       (queueBase p + st.2) (t.mem (revEdgeBase p + st.1))
     have hm'_q_lt : ∀ i < st.2, m' (queueBase p + i) = t.mem (queueBase p + i) := fun i hi => by
-      dsimp only [m']
-      rw [Function.update_of_ne (by omega), Function.update_of_ne (by rw [hpred_eq]; ssg_omega),
-        Function.update_of_ne (by rw [hpred_eq]; ssg_omega)]
+      update_simp [m', queueBase, degBase, stratBase, rankBase, hpred_eq]
     exact hE.enqueue (t' := ⟨m', t.frontier⟩) ht hst2_lt rfl hrk0 hpred_rk hm'_q_lt
       (by dsimp only [m']; rw [Function.update_self, hpred_eq])
       (fun u => by
@@ -4246,10 +4241,8 @@ theorem runNestedAttrBFS_spec {inst : SSGInstance} {w : ℕ} {l : List ℕ}
         by_cases huk : u.val = k
         · rw [huk, Function.update_self, hs0, hs1, hdiff]
           exact congrArg (fun x => (inst.game.adj x).length) (Fin.ext huk.symm)
-        · rw [Function.update_of_ne (by omega),
-            Function.update_of_ne (by have := u.isLt; ssg_omega),
-            Function.update_of_ne (by have := u.isLt; ssg_omega)]
-          exact hdg u (by omega))
+        · have := u.isLt
+          update_simp [degBase, stratBase, rankBase] using hdg u (by omega))
     (fun _ t ⟨_, hrk, hdg⟩ _ => ⟨fun u => hrk u u.isLt, fun u => hdg u u.isLt⟩)
   -- Step 2: `iterate attrLevelStep p (p.r + 1) (0, 0, 0)`
   let s1 := runState s₀ (iterate attrResetStep p p.n 0)

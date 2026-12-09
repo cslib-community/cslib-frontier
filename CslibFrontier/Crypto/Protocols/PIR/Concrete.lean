@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -165,13 +166,9 @@ theorem succWithin_correctnessFailureGame_of_isCorrect [DecidableEq β] {Resourc
     Game.SuccWithin (correctnessFailureGame P) Within (fun _ _ => 0) := by
   intro n _ adv _
   have hrun := (Scheme.isCorrect_iff_eval_run (P := P)).mp hcorr
-  apply le_of_eq
-  rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
-  left
   simp only [correctnessFailureGame, ProbComp.eval_bind]
-  refine Probability.PMF.bind_apply_of_forall _ fun xi => ?_
-  rw [hrun xi.1 xi.2, PMF.pure_bind, ProbComp.eval_pure, PMF.pure_apply]
-  simp
+  exact (Game.succProbability_bind_eq_of_support _ fun xi _ =>
+    Game.succProbability_eq_zero_iff.mpr (by simp [hrun xi.1 xi.2])).le
 
 /-- Evaluating `queryPredicateDistinguisher p` on two distributions `μ, ν` whose supports make `p`
 take values `false` and `true` respectively achieves distinguishing advantage `1`. -/
@@ -184,8 +181,7 @@ theorem advantage_queryPredicateDistinguisher_eq_one {α : Type} (μ ν : PMF α
     (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun q hq => by
       simp only [queryPredicateDistinguisher, ProbComp.eval_pure, hb q hq]).trans
         (PMF.bind_const _ _)
-  rw [hbind μ false h0, hbind ν true h1, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+  rw [hbind μ false h0, hbind ν true h1, Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Concrete `queryPredicateDistinguisher p` achieves advantage `1` whenever `p` separates the
 support of `P.serverQuery s i₀` (`false`) from the support of `P.serverQuery s i₁` (`true`). -/

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
@@ -199,8 +200,7 @@ private theorem isQueryBounded_tabulateM {I K R : Type} {spec : OracleSpec I} [D
   induction l with
   | nil => exact IsCostBounded.pure _ 0
   | cons k l ih =>
-    exact ((hact k).bind fun r => ih.bind fun t =>
-      IsCostBounded.pure (Function.update t k r) 0).mono (by simp only [List.length_cons]; omega)
+    exact ((hact k).bind fun _ => ih.bind_pure).mono (by simp only [List.length_cons]; omega)
 
 /-- Against deterministic answers, tabulation returns the table of answers on the list. -/
 private theorem interpret_tabulateM_pure {I K R : Type} {spec : OracleSpec I} [DecidableEq K]
@@ -801,18 +801,17 @@ private theorem isQueryBounded_primGame {T : ℕ}
   have htoPrim : ∀ query : GroupQuery q (ZMod q),
       (toPrim (ι := ι) query).IsQueryBounded ((fun _ : GroupQuery q (ZMod q) => 3) query) := fun
     | .label _ => (hquery _).mono (by norm_num)
-    | .op _ _ _ _ => ((hquery _).bind fun _ => (hquery _).bind fun _ =>
-        (hquery _).bind fun _ => IsCostBounded.pure _ 0).mono (by norm_num)
+    | .op _ _ _ _ => (hquery _).bind fun _ => (hquery _).bind fun _ => (hquery _).bind_pure
   have hD' (g : ZMod q) (u : ι → ZMod q) :
       IsCostBounded (fun _ : GroupQuery q (ZMod q) => 3) (D g u) (T * 3) :=
     (hD g u).isCostBounded_mul_of_forall_le fun _ => le_rfl
-  have h := (isQueryBounded_tabulateM (R := ZMod q) (fun o => hquery (.fwd (startKey o)))
+  refine ((isQueryBounded_tabulateM (R := ZMod q) (fun o => hquery (.fwd (startKey o)))
     (Finset.univ : Finset (Option ι)).toList).bind fun u =>
       (IsCostBounded.interpret htoPrim (hD' (u none) fun i => u (some i))).bind fun out =>
         (isQueryBounded_tabulateM (R := (ι → ZMod q) × ZMod q) (fun k => hquery (.inv (out.2 k)))
-          (Finset.univ : Finset κ).toList).bind fun F => IsCostBounded.pure (out.1, F) 0
-  simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option] at h
-  exact h.mono (by omega)
+          (Finset.univ : Finset κ).toList).bind_pure).mono ?_
+  simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option]
+  omega
 
 /-- Against a permutation `σ`, the permutation queries of `toPerm` answer as the group oracle of
 `σ`. -/

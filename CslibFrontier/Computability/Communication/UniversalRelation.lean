@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # The Universal Relation and Monotone Universal Relation
@@ -206,12 +207,8 @@ private theorem two_pow_pred_le_size_of_universalRel {n : ℕ} (hn : 1 ≤ n)
     (Finset.sum_le_sum fun i _ =>
       card_filter_diag_universalRel_le_two (P.output i) (P.alice i) (P.bob i) (hP i)).trans_eq
       (by simp [mul_comm])
-  have hpow : 2 ^ n = 2 * 2 ^ (n - 1) := by
-    cases n with
-    | zero => omega
-    | succ k => simp [Nat.pow_succ, mul_comm]
-  have hmul : 2 * 2 ^ (n - 1) ≤ 2 * P.size := hpow ▸ hcard.trans hle
-  omega
+  have := hcard.trans hle
+  nat_log
 
 /-- For `2 ≤ n`, any rectangle partition solving `UniversalRel (Fin n)` has strictly more than
 `2 ^ (n - 1)` pieces. -/
@@ -260,12 +257,8 @@ theorem two_pow_pred_lt_size_of_universalRel {n : ℕ} (hn : 2 ≤ n)
               (Finset.univ.filter (· ∈ P.bob i)).card := hsum
       _ ≤ ∑ _ : Fin P.size, 4 := Finset.sum_le_sum fun i _ => hrect_card i
       _ = 4 * P.size := by simp [mul_comm]
-  have h4 : 4 * P.size = 2 ^ (n + 1) := by
-    rw [heq, show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_add]
-    congr 1
-    omega
-  have hlt_pow : 2 ^ (n + 1) < 2 ^ (2 * n) := Nat.pow_lt_pow_right (by omega) (by omega)
-  omega
+  rw [heq] at htotal
+  exact absurd htotal (not_le.mpr (by nat_log))
 
 /-- **Universal Relation Depth Lower Bound**: for `2 ≤ n`, the deterministic communication
 complexity of `UniversalRel (Fin n)` is at least `n`. -/

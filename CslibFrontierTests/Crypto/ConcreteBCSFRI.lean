@@ -25,7 +25,8 @@ dedicated suite in `CslibFrontierTests/Crypto/ConcreteFiatShamirBCS.lean`):
   `2 ^ 64 - 2 ^ 32 + 1` at `d = 6, m = 3, kFinal = 2, q = 14`: `iopInteractiveGame` (`< 1 / 140`),
   single-word `bcsSoundnessGame` on `mkAcceptingCheater` (`< 1 / 100` in both regimes, exercising
   `friBCS_romSoundness_succWithin_of_johnson`, which delegates to
-  `friBCS_family_romSoundness_succWithin_of_johnson`), and batched `friBatchIOP` BCS-ROM soundness
+  `friBCS_family_romSoundness_succWithin_of_johnson`), and batched `friSmoothBatchIOP` BCS-ROM
+  soundness
   on `goldilocksBatchCheater` (`< 1 / 100`).
 * An `n`-indexed Goldilocks family (`q n = n + 14`) via
   `friIOP_family_interactiveGame_succWithin_of_johnson` (`< 1 / 200` at `n = 1`).
@@ -62,19 +63,11 @@ private theorem goldilocks_8_pow_32 : ((8 : ZMod goldilocksP) ^ (2 ^ 5)) = -1 :=
 
 /-- Concrete Goldilocks FRI parameters (`d = 6, m = 3, kFinal = 2, q = 14`), strictly beyond
 unique decoding at `e = 26` (`2 * 26 + 16 = 68 > 64`). -/
-private def paramsGoldilocks : FRIParams (ZMod goldilocksP) where
-  d := 6
-  m := 3
-  kFinal := 2
-  q := 14
-  g := 1
-  ω := 8
-  hm := by decide
-  hkPos := by decide
-  hkLe := by decide
-  hg := by decide
-  h2 := by decide
-  hω := isPrimitiveRoot_two_pow_of_neg_one (by decide) (by decide) goldilocks_8_pow_32
+private def paramsGoldilocks : FRISmoothParams (ZMod goldilocksP) :=
+  FRISmoothParams.binary (d := 6) (m := 3) (kFinal := 2) (q := 14) (g := 1) (ω := 8)
+    (hm := by decide) (hkPos := by decide) (hkLe := by decide)
+    (hg := by decide) (h2 := by decide)
+    (hω := isPrimitiveRoot_two_pow_of_neg_one (by decide) (by decide) goldilocks_8_pow_32)
 
 private def farWordGoldilocks : OracleTable paramsGoldilocks.d (ZMod goldilocksP) :=
   fun idx => (paramsGoldilocks.eval 0 idx) ^ paramsGoldilocks.dim 0
@@ -92,7 +85,8 @@ private theorem goldilocks_e26_johnson :
       Real.sqrt ((paramsGoldilocks.dim 0 : ℝ) / (2 ^ paramsGoldilocks.d : ℝ)) = 1 / 2 := by
     have hrat :
         ((paramsGoldilocks.dim 0 : ℝ) / (2 ^ paramsGoldilocks.d : ℝ)) = (1 / 2 : ℝ) ^ 2 := by
-      norm_num [paramsGoldilocks, FRIParams.dim]
+      norm_num [paramsGoldilocks, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+        FRISmoothParams.binary_cumLog (Nat.zero_le _)]
     rw [hrat, Real.sqrt_sq (by norm_num)]
   rw [hsqrt]
   norm_num [paramsGoldilocks]
@@ -101,18 +95,20 @@ private theorem goldilocks_e26_johnson :
 `mJ = 10`) yields an explicit `Game.SuccWithin` bound `< 1 / 140`. -/
 private theorem friGoldilocks_interactive_succWithin_lt :
     ∃ ε : ℝ≥0, ε < 1 / 140 ∧
-      Game.SuccWithin (fun P _ => iopInteractiveGame (friIOP paramsGoldilocks)
+      Game.SuccWithin (fun P _ => iopInteractiveGame (friSmoothIOP paramsGoldilocks)
           farWordGoldilocks P)
         (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
-  refine ⟨Real.toNNReal (friJohnsonCommitError paramsGoldilocks 10) +
+  refine ⟨Real.toNNReal (friSmoothJohnsonCommitError paramsGoldilocks 10) +
       (((2 ^ paramsGoldilocks.d - 26 - 1 : ℕ) : ℝ≥0) / 2 ^ paramsGoldilocks.d) ^
         paramsGoldilocks.q, ?_,
     friIOP_interactiveGame_succWithin_of_johnson paramsGoldilocks (e := 26) (mJ := 10)
       (by decide) goldilocks_e26_johnson farWordGoldilocks_not_mem _⟩
-  have h1 : Real.toNNReal (friJohnsonCommitError paramsGoldilocks 10) ≤ (1 : ℝ≥0) / 10 ^ 4 := by
+  have h1 : Real.toNNReal (friSmoothJohnsonCommitError paramsGoldilocks 10) ≤
+      (1 : ℝ≥0) / 10 ^ 4 := by
     rw [← NNReal.coe_le_coe, Real.coe_toNNReal']
     refine max_le ?_ (by norm_num)
-    simp only [friJohnsonCommitError, ZMod.card, paramsGoldilocks, FRIParams.dim, goldilocksP]
+    simp only [friSmoothJohnsonCommitError, ZMod.card, paramsGoldilocks, FRISmoothParams.dim,
+      FRISmoothParams.binary_totalLog, FRISmoothParams.binary_cumLog (Nat.zero_le _), goldilocksP]
     norm_num
   have h2 : (((2 ^ paramsGoldilocks.d - 26 - 1 : ℕ) : ℝ≥0) / 2 ^ paramsGoldilocks.d) ^
       paramsGoldilocks.q < (1 : ℝ≥0) / 150 := by
@@ -120,28 +116,31 @@ private theorem friGoldilocks_interactive_succWithin_lt :
   exact (add_lt_add_of_le_of_lt h1 h2).trans (by norm_num)
 
 private theorem goldilocksCheater_withinQueries (σ : ℕ) :
-    WithinBCSProverQueries (fun _ => friIOP paramsGoldilocks)
+    WithinBCSProverQueries (fun _ => friSmoothIOP paramsGoldilocks)
       (fun _ => encZMod (p := goldilocksP)) σ
       ⟨2, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
       (fun _ => mkAcceptingCheater paramsGoldilocks farWordGoldilocks) :=
   ⟨isCostBounded_FS_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
     isCostBounded_MT_mkAcceptingCheater paramsGoldilocks farWordGoldilocks,
     fun x prf hmem => isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le
-      (friIOP paramsGoldilocks) (encZMod (p := goldilocksP)) x prf
-      (fun chals => (length_friIOP_queries paramsGoldilocks x chals).le)
+      (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP)) x prf
+      (fun chals => (length_friSmoothIOP_queries paramsGoldilocks x chals).le)
       (mkAcceptingCheater_openings_le paramsGoldilocks farWordGoldilocks x prf hmem)⟩
 
 private theorem friGoldilocks_rbrError_le :
-    (friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal ≤
+    (friSmoothRBRError paramsGoldilocks 26
+        (friSmoothJohnsonCommitBound paramsGoldilocks 10)).toNNReal ≤
       (1 : ℝ≥0) / 1500 := by
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
     (ENNReal.toNNReal_coe ((1 : ℝ≥0) / 1500))
-  rw [friRBRError, friSmoothRBRError]
+  rw [friSmoothRBRError]
   refine max_le ?_ ?_
-  · have hnn : ((((friJohnsonCommitBound paramsGoldilocks 10 : ℕ) : ℝ≥0) /
+  · have hnn : ((((friSmoothJohnsonCommitBound paramsGoldilocks 10 : ℕ) : ℝ≥0) /
         (Fintype.card (ZMod goldilocksP) : ℝ≥0)) : ℝ≥0) ≤ 1 / 1500 := by
       rw [← NNReal.coe_le_coe]
-      simp only [friJohnsonCommitBound, paramsGoldilocks, FRIParams.dim, ZMod.card, goldilocksP]
+      simp only [friSmoothJohnsonCommitBound, paramsGoldilocks, FRISmoothParams.binary_firstStepLog,
+        FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+        FRISmoothParams.binary_cumLog (Nat.zero_le _), ZMod.card, goldilocksP]
       norm_num
     simpa only [ENNReal.coe_div (by simp [ZMod.card, goldilocksP] :
         (Fintype.card (ZMod goldilocksP) : ℝ≥0) ≠ 0),
@@ -167,7 +166,7 @@ private theorem card_friChalGoldilocks_ge :
 `< 1 / 100` for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `tFS = 2, tMT = 2,
 verQueries = proofOracleQueries * 7, σ = 32`. -/
 private theorem friGoldilocks_bcsWithinQueries_lt :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 26) (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32
       true < 1 / 100 := by
   have hs := friBCS_romSoundness_succWithin_of_johnson paramsGoldilocks (e := 26) (mJ := 10)
@@ -178,14 +177,15 @@ private theorem friGoldilocks_bcsWithinQueries_lt :
   have hlt : bcsROMError (paramsGoldilocks.m + 1) 32
       (Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q))
       2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1))
-      ((friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal) <
+      ((friSmoothRBRError paramsGoldilocks 26
+        (friSmoothJohnsonCommitBound paramsGoldilocks 10)).toNNReal) <
       1 / 100 := by
     refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10) card_friChalGoldilocks_ge
       le_rfl le_rfl friGoldilocks_rbrError_le).trans_lt ?_
     rw [← NNReal.coe_lt_coe, bcsROMError]
-    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
+    norm_num [paramsGoldilocks, FRISmoothParams.binary_proofOracleQueries]
   have hprob := hs.trans_lt hlt
-  have hcoe : (Game.succProbability (bcsSoundnessGame (friIOP paramsGoldilocks)
+  have hcoe : (Game.succProbability (bcsSoundnessGame (friSmoothIOP paramsGoldilocks)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.proximityLang 26)
       (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32) : ℝ≥0∞) <
       ((1 : ℝ≥0) / 100 : ℝ≥0) := ENNReal.coe_lt_coe.mpr hprob
@@ -197,7 +197,7 @@ private theorem friGoldilocks_bcsWithinQueries_lt :
 `< 1 / 100` for `mkAcceptingCheater paramsGoldilocks farWordGoldilocks` at `e = 24, tFS = 2,
 tMT = 2, verQueries = proofOracleQueries * 7, σ = 32`. -/
 private theorem friGoldilocks_unique_bcsWithinQueries_lt :
-    bcsSoundnessGame (friIOP paramsGoldilocks) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothIOP paramsGoldilocks) (encZMod (p := goldilocksP))
       (paramsGoldilocks.proximityLang 24) (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32
       true < 1 / 100 := by
   have hs := friBCS_romSoundness_succWithin_of_unique paramsGoldilocks (e := 24) (by decide)
@@ -205,16 +205,19 @@ private theorem friGoldilocks_unique_bcsWithinQueries_lt :
     ⟨2, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
     (fun _ => mkAcceptingCheater paramsGoldilocks farWordGoldilocks)
     (goldilocksCheater_withinQueries 32)
-  have hrbr : (friRBRError paramsGoldilocks 24 (2 ^ (paramsGoldilocks.d - 1))).toNNReal ≤
+  have hrbr : (friSmoothRBRError paramsGoldilocks 24
+      (2 ^ paramsGoldilocks.d -
+        2 ^ (paramsGoldilocks.d - paramsGoldilocks.firstStepLog))).toNNReal ≤
       (1 : ℝ≥0) / 900 := by
     refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
       (ENNReal.toNNReal_coe ((1 : ℝ≥0) / 900))
-    rw [friRBRError, friSmoothRBRError]
+    rw [friSmoothRBRError]
     refine max_le ?_ ?_
-    · have hnn : (((2 ^ (paramsGoldilocks.d - 1) : ℕ) : ℝ≥0) /
+    · have hnn : (((2 ^ paramsGoldilocks.d -
+            2 ^ (paramsGoldilocks.d - paramsGoldilocks.firstStepLog) : ℕ) : ℝ≥0) /
           (Fintype.card (ZMod goldilocksP) : ℝ≥0)) ≤ 1 / 900 := by
         rw [← NNReal.coe_le_coe]
-        simp only [paramsGoldilocks, ZMod.card, goldilocksP]
+        simp only [paramsGoldilocks, FRISmoothParams.binary_firstStepLog, ZMod.card, goldilocksP]
         norm_num
       simpa only [ENNReal.coe_div (by simp [ZMod.card, goldilocksP] :
           (Fintype.card (ZMod goldilocksP) : ℝ≥0) ≠ 0),
@@ -233,13 +236,15 @@ private theorem friGoldilocks_unique_bcsWithinQueries_lt :
   have hlt : bcsROMError (paramsGoldilocks.m + 1) 32
       (Fintype.card (FRIChal (ZMod goldilocksP) paramsGoldilocks.d paramsGoldilocks.q))
       2 (2 + paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1))
-      ((friRBRError paramsGoldilocks 24 (2 ^ (paramsGoldilocks.d - 1))).toNNReal) < 1 / 100 := by
+      ((friSmoothRBRError paramsGoldilocks 24
+        (2 ^ paramsGoldilocks.d -
+          2 ^ (paramsGoldilocks.d - paramsGoldilocks.firstStepLog))).toNNReal) < 1 / 100 := by
     refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10) card_friChalGoldilocks_ge
       le_rfl le_rfl hrbr).trans_lt ?_
     rw [← NNReal.coe_lt_coe, bcsROMError]
-    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
+    norm_num [paramsGoldilocks, FRISmoothParams.binary_proofOracleQueries]
   have hprob := hs.trans_lt hlt
-  have hcoe : (Game.succProbability (bcsSoundnessGame (friIOP paramsGoldilocks)
+  have hcoe : (Game.succProbability (bcsSoundnessGame (friSmoothIOP paramsGoldilocks)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.proximityLang 24)
       (mkAcceptingCheater paramsGoldilocks farWordGoldilocks) 32) : ℝ≥0∞) <
       ((1 : ℝ≥0) / 100 : ℝ≥0) := ENNReal.coe_lt_coe.mpr hprob
@@ -274,7 +279,7 @@ private def goldilocksBatchCheater :
         ⟨0, List.replicate paramsGoldilocks.d sib⟩ })
 
 private theorem goldilocksBatchCheater_withinQueries (σ : ℕ) :
-    WithinBCSProverQueries (fun _ => friBatchIOP paramsGoldilocks 1)
+    WithinBCSProverQueries (fun _ => friSmoothBatchIOP paramsGoldilocks 1)
       (fun _ => encZMod (p := goldilocksP)) σ
       ⟨1, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
       (fun _ => goldilocksBatchCheater) := by
@@ -297,8 +302,9 @@ private theorem goldilocksBatchCheater_withinQueries (σ : ℕ) :
           IsCostBounded.pure (cost := bcsMTCost) _ 0
   · intro x prf hmem
     refine isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le
-      (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP)) x prf
-      (fun chals => (length_friBatchIOP_queries paramsGoldilocks 1 x chals).le) fun op hop => ?_
+      (friSmoothBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP)) x prf
+      (fun chals => (length_friSmoothBatchIOP_queries paramsGoldilocks 1 x chals).le)
+      fun op hop => ?_
     simp only [goldilocksBatchCheater, mem_supportWith_bind_iff, supportWith_query, Set.mem_univ,
       true_and, supportWith_pure, Set.mem_singleton_iff] at hmem
     obtain ⟨d₀, c₀, sib, h⟩ := hmem
@@ -306,24 +312,27 @@ private theorem goldilocksBatchCheater_withinQueries (σ : ℕ) :
     rw [(List.mem_replicate.mp hop).2, List.length_replicate]
 
 private theorem friBatchGoldilocks_rbrError_le :
-    (friBatchRBRError paramsGoldilocks
+    (friSmoothBatchRBRError paramsGoldilocks
       (ENNReal.ofReal (1800 * ((10 + 1 : ℝ) ^ 6) * ((2 ^ paramsGoldilocks.d : ℝ) ^ 2) /
         (((paramsGoldilocks.dim 0 : ℝ) / (2 ^ paramsGoldilocks.d : ℝ)) *
           (Fintype.card (ZMod goldilocksP) : ℝ))))
-      26 (friJohnsonCommitBound paramsGoldilocks 10)).toNNReal ≤ (1 : ℝ≥0) / 1500 := by
+      26 (friSmoothJohnsonCommitBound paramsGoldilocks 10)).toNNReal ≤ (1 : ℝ≥0) / 1500 := by
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
     (ENNReal.toNNReal_coe ((1 : ℝ≥0) / 1500))
-  rw [friBatchRBRError, friSmoothBatchRBRError]
+  rw [friSmoothBatchRBRError]
   refine max_le ?_ ?_
   · refine (ENNReal.ofReal_le_ofReal (q := (1 : ℝ) / 1500) ?_).trans_eq ?_
-    · simp only [paramsGoldilocks, FRIParams.dim, ZMod.card, goldilocksP]
+    · simp only [paramsGoldilocks, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+        FRISmoothParams.binary_cumLog (Nat.zero_le _), ZMod.card, goldilocksP]
       norm_num
     · rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
       norm_num
-  · change friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10) ≤ _
+  · change friSmoothRBRError paramsGoldilocks 26
+        (friSmoothJohnsonCommitBound paramsGoldilocks 10) ≤ _
     have hne :
-        friRBRError paramsGoldilocks 26 (friJohnsonCommitBound paramsGoldilocks 10) ≠ ⊤ := by
-      rw [friRBRError, friSmoothRBRError]
+        friSmoothRBRError paramsGoldilocks 26
+          (friSmoothJohnsonCommitBound paramsGoldilocks 10) ≠ ⊤ := by
+      rw [friSmoothRBRError]
       exact max_ne_top (by finiteness) (by finiteness)
     rw [← ENNReal.coe_toNNReal hne]
     exact ENNReal.coe_le_coe.mpr friGoldilocks_rbrError_le
@@ -335,21 +344,21 @@ private theorem card_friBatchChalGoldilocks_ge :
   norm_num [paramsGoldilocks, goldilocksP]
 
 private theorem friBatchGoldilocks_bcsWithinQueries_lt :
-    bcsSoundnessGame (friBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP))
+    bcsSoundnessGame (friSmoothBatchIOP paramsGoldilocks 1) (encZMod (p := goldilocksP))
       (paramsGoldilocks.batchProximityLang 1 26) goldilocksBatchCheater 32 true < 1 / 100 := by
   have hs := friBatchBCS_romSoundness_succWithin_of_johnson paramsGoldilocks 1
     (e := 26) (mJ := 10) (by decide) goldilocks_e26_johnson
     (leftInverse_decZMod_encZMod goldilocksP) 32
     ⟨1, 2, paramsGoldilocks.proofOracleQueries * (paramsGoldilocks.d + 1)⟩
     (fun _ => goldilocksBatchCheater) (goldilocksBatchCheater_withinQueries 32)
-  have hcoe : (Game.succProbability (bcsSoundnessGame (friBatchIOP paramsGoldilocks 1)
+  have hcoe : (Game.succProbability (bcsSoundnessGame (friSmoothBatchIOP paramsGoldilocks 1)
       (encZMod (p := goldilocksP)) (paramsGoldilocks.batchProximityLang 1 26)
       goldilocksBatchCheater 32) : ℝ≥0∞) < ((1 : ℝ≥0) / 100 : ℝ≥0) := by
     refine ENNReal.coe_lt_coe.mpr (hs.trans_lt ?_)
     refine (bcsROMError_mono le_rfl le_rfl (by positivity : 0 < 10 ^ 10)
       card_friBatchChalGoldilocks_ge le_rfl le_rfl friBatchGoldilocks_rbrError_le).trans_lt ?_
     rw [← NNReal.coe_lt_coe, bcsROMError]
-    norm_num [paramsGoldilocks, FRIParams.proofOracleQueries]
+    norm_num [paramsGoldilocks, FRISmoothParams.binary_proofOracleQueries]
   simpa only [Game.succProbability, PMF.toOuterMeasure_apply_singleton,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (by norm_num : (100 : ℝ≥0) ≠ 0),
     ENNReal.coe_one, ENNReal.coe_ofNat] using hcoe
@@ -361,19 +370,20 @@ private theorem friGoldilocks_family_q_succWithin_check :
       Game.SuccWithin
         (fun (P : ∀ n, InteractiveIOPProver 6 (ZMod goldilocksP)
             (FRIChal (ZMod goldilocksP) 6 (n + 14))) n =>
-          iopInteractiveGame (friIOP { paramsGoldilocks with q := n + 14 })
+          iopInteractiveGame (friSmoothIOP { paramsGoldilocks with q := n + 14 })
             farWordGoldilocks (P n))
         (fun _ (_ : Unit) _ => True) (fun n _ => ε n) := by
-  let fam : ℕ → FRIParams (ZMod goldilocksP) := fun n => { paramsGoldilocks with q := n + 14 }
+  let fam : ℕ → FRISmoothParams (ZMod goldilocksP) := fun n => { paramsGoldilocks with q := n + 14 }
   have hs := friIOP_family_interactiveGame_succWithin_of_johnson fam (fun _ => 26) (fun _ => 10)
     (fun _ => by decide) (fun _ => goldilocks_e26_johnson) (fun _ => farWordGoldilocks)
     (fun _ => farWordGoldilocks_not_mem) (fun _ (_ : Unit) _ => True)
-  refine ⟨fun n => Real.toNNReal (friJohnsonCommitError (fam n) 10) +
+  refine ⟨fun n => Real.toNNReal (friSmoothJohnsonCommitError (fam n) 10) +
       (((2 ^ (fam n).d - 26 - 1 : ℕ) : ℝ≥0) / 2 ^ (fam n).d) ^ (fam n).q, ?_, hs⟩
-  have h1 : Real.toNNReal (friJohnsonCommitError (fam 1) 10) ≤ (1 : ℝ≥0) / 10 ^ 4 := by
+  have h1 : Real.toNNReal (friSmoothJohnsonCommitError (fam 1) 10) ≤ (1 : ℝ≥0) / 10 ^ 4 := by
     rw [← NNReal.coe_le_coe, Real.coe_toNNReal']
     refine max_le ?_ (by norm_num)
-    simp only [fam, friJohnsonCommitError, ZMod.card, paramsGoldilocks, FRIParams.dim, goldilocksP]
+    simp only [fam, friSmoothJohnsonCommitError, ZMod.card, paramsGoldilocks, FRISmoothParams.dim,
+      goldilocksP]
     norm_num
   have h2 : (((2 ^ (fam 1).d - 26 - 1 : ℕ) : ℝ≥0) / 2 ^ (fam 1).d) ^ (fam 1).q <
       (1 : ℝ≥0) / 250 := by
@@ -404,23 +414,16 @@ private theorem isPrimRoot_three_f17 (n : ℕ) : IsPrimitiveRoot (3 : F17 n) (2 
   simpa only [map_ofNat] using
     hz.map_of_injective (RingHom.injective (algebraMap (ZMod 17) (F17 n)))
 
-private noncomputable def params17 (n : ℕ) : FRIParams (F17 n) where
-  d := 4
-  m := 2
-  kFinal := 1
-  q := n + 4
-  g := 1
-  ω := 3
-  hm := by decide
-  hkPos := by decide
-  hkLe := by decide
-  hg := one_ne_zero
-  h2 := by
-    intro h
-    have h' : ((2 : ℕ) : F17 n) = 0 := by simpa using h
-    rw [CharP.cast_eq_zero_iff (F17 n) 17 2] at h'
-    omega
-  hω := isPrimRoot_three_f17 n
+private noncomputable def params17 (n : ℕ) : FRISmoothParams (F17 n) :=
+  FRISmoothParams.binary (d := 4) (m := 2) (kFinal := 1) (q := n + 4) (g := 1) (ω := 3)
+    (hm := by decide) (hkPos := by decide) (hkLe := by decide)
+    (hg := one_ne_zero)
+    (h2 := by
+      intro h
+      have h' : ((2 : ℕ) : F17 n) = 0 := by simpa using h
+      rw [CharP.cast_eq_zero_iff (F17 n) 17 2] at h'
+      omega)
+    (hω := isPrimRoot_three_f17 n)
 
 private noncomputable def enc17 (n : ℕ) (x : F17 n) : List Bool :=
   (Nat.digits 2 ((Fintype.equivFin (F17 n)) x).val).map fun d => decide (d = 1)
@@ -451,7 +454,8 @@ private theorem johnson_f17 (n : ℕ) :
         Real.sqrt (((params17 n).dim 0 : ℝ) / (2 ^ (params17 n).d : ℝ)) / (2 * (10 : ℝ)) := by
   have hsqrt : Real.sqrt (((params17 n).dim 0 : ℝ) / (2 ^ (params17 n).d : ℝ)) = 1 / 2 := by
     have hrat : ((params17 n).dim 0 : ℝ) / (2 ^ (params17 n).d : ℝ) = (1 / 2 : ℝ) ^ 2 := by
-      norm_num [params17, FRIParams.dim]
+      norm_num [params17, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+        FRISmoothParams.binary_cumLog (Nat.zero_le _)]
     rw [hrat, Real.sqrt_sq (by norm_num)]
   rw [hsqrt]
   norm_num [params17]
@@ -459,30 +463,31 @@ private theorem johnson_f17 (n : ℕ) :
 private noncomputable def farWord17 (n : ℕ) : OracleTable (params17 n).d (F17 n) :=
   fun idx => (params17 n).eval 0 idx ^ (params17 n).dim 0
 
-/-- Asymptotic `Game.Indistinguishable` recovery for `friIOP` over `GaloisField 17 (n + 1)`
+/-- Asymptotic `Game.Indistinguishable` recovery for `friSmoothIOP` over `GaloisField 17 (n + 1)`
 (`friIOP_family_indistinguishable_of_johnson`). -/
 private theorem fri17_iop_indistinguishable :
     Game.Indistinguishable
       (fun (P : ∀ n, InteractiveIOPProver 4 (F17 n) (FRIChal (F17 n) 4 (n + 4))) n =>
-        iopInteractiveGame (friIOP (params17 n)) (farWord17 n) (P n))
+        iopInteractiveGame (friSmoothIOP (params17 n)) (farWord17 n) (P n))
       (fun _ _ => PMF.pure false) (fun _ => True) := by
   refine friIOP_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
     (fun _ => by decide) johnson_f17 farWord17
     (fun n => monomial_far_not_mem_proximityLang (params17 n)
-      (by dsimp [params17, FRIParams.dim]; decide)) ?_
+      (by simp [params17, FRISmoothParams.dim])) ?_
   let C : ℕ := 3 * 1800 * 11 ^ 6 * 16 ^ 2
-  have hbound : ∀ n, Real.toNNReal (friJohnsonCommitError (params17 n) 10) +
+  have hbound : ∀ n, Real.toNNReal (friSmoothJohnsonCommitError (params17 n) 10) +
       (((2 ^ (params17 n).d - 7 - 1 : ℕ) : ℝ≥0) / 2 ^ (params17 n).d) ^ (params17 n).q ≤
       ((C : ℝ≥0) + 1) * (1 / 2 : ℝ≥0) ^ n := by
     intro n
     have h2 : (2 ^ n : ℝ) ≤ (17 : ℝ) ^ (n + 1) := by
       exact_mod_cast (Nat.pow_le_pow_left (by decide : 2 ≤ 17) n).trans
         (Nat.pow_le_pow_right (by decide) (Nat.le_succ n))
-    have hc : Real.toNNReal (friJohnsonCommitError (params17 n) 10) ≤
+    have hc : Real.toNNReal (friSmoothJohnsonCommitError (params17 n) 10) ≤
         (C : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
       rw [← NNReal.coe_le_coe, Real.coe_toNNReal']
       refine max_le ?_ (by positivity)
-      simp only [friJohnsonCommitError, card_f17, params17, FRIParams.dim]
+      simp only [friSmoothJohnsonCommitError, card_f17, params17, FRISmoothParams.dim,
+        FRISmoothParams.binary_totalLog, FRISmoothParams.binary_cumLog (Nat.zero_le _)]
       have hdiv : ((1 - (1 : ℝ) / 2 ^ 2) *
           (1800 * ((10 : ℝ) + 1) ^ 6 * ((2 : ℝ) ^ 4) ^ 2 /
             (((4 : ℝ) / (2 : ℝ) ^ 4) * (17 : ℝ) ^ (n + 1)))) =
@@ -502,20 +507,21 @@ private theorem fri17_iop_indistinguishable :
 
 private theorem fri17_rbrError_negligible :
     Negligible fun n =>
-      (friRBRError (params17 n) 7 (friJohnsonCommitBound (params17 n) 10)).toNNReal := by
+      (friSmoothRBRError (params17 n) 7
+        (friSmoothJohnsonCommitBound (params17 n) 10)).toNNReal := by
   let B : ℕ := 900 * 11 ^ 6 * 16 ^ 3 / 4
   refine negligible_of_le
     ((negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).const_mul ((B : ℝ≥0) + 1))
     fun n => ?_
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
     (ENNReal.toNNReal_coe (((B : ℝ≥0) + 1) * (1 / 2 : ℝ≥0) ^ n))
-  rw [friRBRError, friSmoothRBRError]
+  rw [friSmoothRBRError]
   have hpow : (2 ^ n : ℕ) ≤ 17 ^ (n + 1) :=
     (Nat.pow_le_pow_left (by decide : 2 ≤ 17) n).trans
       (Nat.pow_le_pow_right (by decide) (Nat.le_succ n))
   refine max_le ?_ ?_
-  · have hc : friJohnsonCommitBound (params17 n) 10 = B := by
-      simp [friJohnsonCommitBound, params17, FRIParams.dim, B]
+  · have hc : friSmoothJohnsonCommitBound (params17 n) 10 = B := by
+      simp [friSmoothJohnsonCommitBound, params17, FRISmoothParams.dim, B]
     rw [hc, card_f17]
     have hnn : ((B : ℝ≥0) / ((17 ^ (n + 1) : ℕ) : ℝ≥0)) ≤
         ((B : ℝ≥0) + 1) * (1 / 2 : ℝ≥0) ^ n := by
@@ -545,12 +551,12 @@ private theorem fri17_bcs_indistinguishable :
     Game.Indistinguishable
       (fun (P : ∀ n, OracleComp (BCSROMSpec (OracleTable 4 (F17 n)) (FRIChal (F17 n) 4 (n + 4)))
           (OracleTable 4 (F17 n) × BCSProof (2 + 1) (F17 n))) n =>
-        bcsSoundnessGame (friIOP (params17 n)) (enc17 n) ((params17 n).proximityLang 7)
+        bcsSoundnessGame (friSmoothIOP (params17 n)) (enc17 n) ((params17 n).proximityLang 7)
           (P n) (n + 1))
       (fun _ _ => PMF.pure false)
       (fun P => ∃ t_FS t_MT q_V : ℕ → ℕ,
         PolynomiallyBounded t_FS ∧ PolynomiallyBounded t_MT ∧ PolynomiallyBounded q_V ∧
-        ∀ n, WithinBCSProverQueries (fun k => friIOP (params17 k)) enc17 n
+        ∀ n, WithinBCSProverQueries (fun k => friSmoothIOP (params17 k)) enc17 n
           ⟨t_FS n, t_MT n, q_V n⟩ P) :=
   friBCS_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
     (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17

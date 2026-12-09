@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -207,15 +208,9 @@ theorem le_fairWalk_toReal [Finite V] {w k : ℕ} {φ : CNF V} (hlen : ∀ c ∈
 private theorem half_le_bernoulli_factor (n k : ℕ) :
     (1 / 2 : ℝ) ≤ (1 - (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)) ^ (3 * n) := by
   set δ : ℝ := (k : ℝ) / (2 : ℝ) ^ (2 * n + k + 3)
-  have h3n : 3 * n < 2 ^ (2 * n + 2) := by
-    have hpow : 4 * 2 ^ n ≤ 2 ^ (2 * n + 2) := by
-      calc 4 * 2 ^ n = 2 ^ (n + 2) := by ring
-        _ ≤ 2 ^ (2 * n + 2) := Nat.pow_le_pow_right (by decide) (by omega)
-    have := Nat.lt_two_pow_self (n := n)
-    omega
-  have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by
-    calc 3 * n * k ≤ 2 ^ (2 * n + 2) * 2 ^ k := by gcongr; exact Nat.lt_two_pow_self.le
-      _ = 2 ^ (2 * n + k + 2) := by rw [← Nat.pow_add]; ring_nf
+  have hn_lt : n < 2 ^ n := Nat.lt_two_pow_self
+  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
+  have hprod_le : (3 * n) * k ≤ 2 ^ (2 * n + k + 2) := by nat_log
   have hk_le : (k : ℝ) ≤ (2 : ℝ) ^ (2 * n + k + 3) := by
     exact_mod_cast (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (by omega)))
   have hδ1 : δ ≤ 1 := (div_le_one (by positivity)).mpr hk_le

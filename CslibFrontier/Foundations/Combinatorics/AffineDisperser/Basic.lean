@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Affine
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.CardCover
 
 /-!
 # Affine dispersers
@@ -107,16 +107,13 @@ theorem exists_isAffineDisperser {n d : ℕ} (h : n * (d + 1) + 1 < 2 ^ d) :
   by_contra hno
   push Not at hno
   set A := univ.filter fun g : BitString d → BitString n => IsAffine g ∧ Function.Injective g
-  have hsub : (univ : Finset (BitString n → Bool)) ⊆
-      A.biUnion fun g => univ.filter fun f => ∀ x y, f (g x) = f (g y) := by
-    intro f _
-    have := hno f
-    unfold IsAffineDisperser at this
-    push Not at this
-    obtain ⟨g, hg, hinj, hconst⟩ := this
-    exact mem_biUnion.2 ⟨g, mem_filter.2 ⟨mem_univ _, hg, hinj⟩, mem_filter.2 ⟨mem_univ _, hconst⟩⟩
-  have hcard := (card_le_card hsub).trans (card_biUnion_le_card_mul A _ (2 * 2 ^ (2 ^ n - 2 ^ d))
-    fun g hg => card_const_on_range_le (mem_filter.1 hg).2.2)
+  have hcard : #(univ : Finset (BitString n → Bool)) ≤ #A * (2 * 2 ^ (2 ^ n - 2 ^ d)) :=
+    card_le_card_mul_of_forall_exists (t := A)
+      (fun g => (univ : Finset (BitString n → Bool)).filter fun f => ∀ x y, f (g x) = f (g y))
+      (fun f _ => by
+        obtain ⟨g, hg, hinj, hconst⟩ := by simpa [IsAffineDisperser] using hno f
+        exact ⟨g, mem_filter.2 ⟨mem_univ _, hg, hinj⟩, mem_filter.2 ⟨mem_univ _, hconst⟩⟩)
+      fun g hg => card_const_on_range_le (mem_filter.1 hg).2.2
   rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fun, Fintype.card_bool,
     Fintype.card_fin] at hcard
   rcases A.eq_empty_or_nonempty with hA | ⟨g, hg⟩

@@ -318,8 +318,7 @@ provides the same guarantee at arbitrary descendant depth. -/
 theorem child_access_owned (base m : ℕ) (cs : List Tree) (i : Fin cs.length) (a : ℕ)
     (ha : a < span cs[i]) :
     (Block.mk base (span (.node m cs))).Owns (childAddress base cs i + a) := by
-  have hh := child_span_le base m cs i
-  wram_omega
+  wram_omega [child_span_le base m cs i]
 
 /-- The concrete allocation is at most nine times the structural scalar-slot count. -/
 private theorem span_le_slots (t : Tree) : span t ≤ 9 * t.slots := by
@@ -393,14 +392,14 @@ It bounds the entire one-past-end frontier, rather than only the input key value
 theorem arenaFits_build_of_bound {B w base : ℕ} (hB : 2 ≤ B) (xs : List ℕ)
     (hw : Fits w (base + 126 * xs.length + 18)) :
     ArenaFits w base (Tree.build B xs) :=
-  hw.of_le (by have hs := span_build_le hB xs; omega)
+  show Fits w _ by fits [span_build_le hB xs]
 
 /-- Allocation size, base address and tag one all fit under the arena contract. Together
 with the fitting frontier, these are the numerical inputs to `WordRAM.alloc_exec`. -/
 theorem ArenaFits.allocation {w base : ℕ} {t : Tree} (ha : ArenaFits w base t) :
     Fits w base ∧ Fits w (span t) ∧ Fits w 1 := by
-  have hp := span_pos t
-  exact ⟨ha.of_le (by omega), ha.of_le (by omega), ha.of_le (by omega)⟩
+  dsimp only [ArenaFits] at ha
+  exact ⟨by fits, by fits, by fits [span_pos t]⟩
 
 /-- Explicit key and preprocessing-word assumptions. Child counts and addresses are instead
 bounded by `ArenaFits`; fitting input keys alone does not imply either contract. -/
@@ -437,37 +436,32 @@ private theorem encode_fits {w : ℕ} {p : Parameters} (t : Tree) :
         (∀ t ∈ cs, ContentFits w p t) → ∀ v ∈ encodeForest p base cs, Fits w v) with
   | leaf xs =>
     intro base ha ht v hv
-    have h1 : Fits w 1 := ha.of_le (by simp [span, headerWords])
+    simp only [ArenaFits, span, headerWords] at ha
     simp only [encode, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
       List.mem_replicate] at hv
-    rcases hv with (rfl | rfl | rfl) | ⟨_, rfl⟩
-    · exact fits_zero w
-    · cases xs.isEmpty <;> simp [fits_zero, h1]
+    rcases hv with (rfl | rfl | rfl) | ⟨_, rfl⟩ <;> try fits
+    · cases xs.isEmpty <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> fits
     · exact ht.minimum
-    · exact fits_zero w
   | node m cs ih =>
     intro base ha ht v hv
-    simp only [ContentFits] at ht
-    obtain ⟨hm, hp, hcs⟩ := ht
+    obtain ⟨hm, hp, hcs⟩ := by simpa only [ContentFits] using ht
+    have hsp : Fits w (base + (18 + 2 * cs.length + (cs.map span).sum)) := by
+      simpa only [ArenaFits, span, headerWords] using ha
     simp only [encode, List.mem_append, header, childTable, List.mem_cons, List.not_mem_nil,
       or_false, List.mem_ofFn] at hv
-    rcases hv with ((rfl | rfl | rfl) | ⟨j, rfl⟩) | ⟨j, rfl⟩ | hv
-    · exact ha.of_le (by simp [span, headerWords]; omega)
-    · exact ha.of_le (by simp only [span]; omega)
-    · exact hm
+    rcases hv with ((rfl | rfl | rfl) | ⟨j, rfl⟩) | ⟨j, rfl⟩ | hv <;> try fits
     · exact hp j
     · split
       · exact (hcs _ (List.getElem_mem (by omega))).minimum
-      · exact (ha.child ⟨j.val / 2, by omega⟩).of_le (Nat.le_add_right _ _)
+      · exact (ha.child ⟨j.val / 2, by omega⟩).allocation.1
     · exact ih _ (by simpa only [ArenaFits, Nat.add_assoc, span] using ha) hcs v hv
   | nil => simp_all [encodeForest]
   | cons t ts iht ihs =>
     rename_i base ha ht v hv
-    have hbound : Fits w (base + span t + (ts.map span).sum) := by
-      simpa only [List.map_cons, List.sum_cons, Nat.add_assoc] using ha
+    simp only [List.map_cons, List.sum_cons, ← Nat.add_assoc] at ha
     rcases List.mem_append.mp hv with hv | hv
-    · exact iht base (hbound.of_le (by omega)) (ht t (by simp)) v hv
-    · exact ihs (base + span t) hbound (fun u hu => ht u (by simp [hu])) v hv
+    · exact iht base (show Fits w _ by fits) (ht t (by simp)) v hv
+    · exact ihs (base + span t) ha (fun u hu => ht u (by simp [hu])) v hv
 
 /-- The concrete memory consists entirely of fitting words, including its zero exterior. -/
 theorem memory_fits {w base : ℕ} {p : Parameters} {t : Tree}

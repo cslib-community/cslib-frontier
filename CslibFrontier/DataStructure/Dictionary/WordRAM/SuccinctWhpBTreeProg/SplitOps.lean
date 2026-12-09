@@ -292,31 +292,27 @@ theorem threeNodeWrites_and_alloc_layout_validHistory
       writeSliceAllocLayoutProg (r, newA)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  have ft1 := framedTriple_writeBTreeNodeLayout hv hwf hfr (hu1.trans_le hnewA_hi) hm1 hk1 hv1
-  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
-  have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
+  obtain ⟨_, t1, -, -, ft1, hm1, _, _, hwf1⟩ :=
+    (framedTriple_writeBTreeNodeLayout hv hwf hfr (hu1.trans_le hnewA_hi) hm1 hk1 hv1).exists_eq
+  obtain ⟨_, t2, -, -, ft2, hm2, _, _, hwf2⟩ := (framedTriple_writeBTreeNodeLayout hv hwf1
+    (hfr.trans hm1.1) (hu2.trans_le hnewA_hi) hm2 hk2 hv2).exists_eq
+  obtain ⟨_, t3, -, -, ft3, hm3, _, _, hwf3⟩ := (framedTriple_writeBTreeNodeLayout hv hwf2
+    ((hfr.trans hm1.1).trans hm2.1) (hu3.trans_le hnewA_hi) hm3 hk3 hv3).exists_eq
+  obtain ⟨_, _, -, -, ft4, -, _, _, hwf4⟩ := (framedTriple_writeSliceAllocLayout hv hwf3
+    (((hfr.trans hm1.1).trans hm2.1).trans hm3.1) hnewA_hi rfl (fun _ _ => rfl)
+    (nodes := r.rdNode t3.mem ∘ (r.nodeBase + ·))).exists_eq
   have ft1234 : Memory.FramedTriple w s
       (writeBTreeNodeLayoutProg ((r, idx1), nd1) >>= fun _ =>
         writeBTreeNodeLayoutProg ((r, idx2), nd2) >>= fun _ =>
         writeBTreeNodeLayoutProg ((r, idx3), nd3) >>= fun _ =>
         writeSliceAllocLayoutProg (r, newA))
       40 (r.ownedSet B) fun _ t => Memory.WellFormed w t := by
-    rw [show (40 : ℕ) = 12 + (12 + (12 + 4)) from rfl]
-    refine Memory.FramedTriple.call ft1 subN fun _ t1 ⟨_, _, hwf1⟩ hm1 => ?_
-    have hfr1 := hfr.trans hm1.1
-    have ft2 := framedTriple_writeBTreeNodeLayout hv hwf1 hfr1
-      (hu2.trans_le hnewA_hi) hm2 hk2 hv2
-    refine Memory.FramedTriple.call ft2 subN fun _ t2 ⟨_, _, hwf2⟩ hm2 => ?_
-    have hfr2 := hfr1.trans hm2.1
-    have ft3 := framedTriple_writeBTreeNodeLayout hv hwf2 hfr2
-      (hu3.trans_le hnewA_hi) hm3 hk3 hv3
-    refine Memory.FramedTriple.call ft3 subN fun _ t3 ⟨_, _, hwf3⟩ hm3 => ?_
-    have hfr3 := hfr2.trans hm3.1
-    have ft4 := framedTriple_writeSliceAllocLayout hv hwf3 hfr3 hnewA_hi rfl
-      (fun _ _ => rfl) (nodes := r.rdNode t3.mem ∘ (r.nodeBase + ·))
-    exact (ft4.frame_mono subH).mono le_rfl fun _ _ h => h.2.2
-  obtain ⟨hvh, _, _, hwf'⟩ := framedTriple_iff_realization.mp ft1234
-  exact ⟨hvh, hwf'⟩
+    framed_triple
+    · exact Set.subset_union_right
+    · exact Set.subset_union_right
+    · exact Set.subset_union_right
+    · exact Set.subset_union_left
+  exact ⟨ft1234.validHistory, clientState_width w _ s ▸ ft1234.post⟩
 
 /-- Opaque call wrapper for `writeBTreeNodeLayoutProg` so multi-write subroutines do not cause
 exponential state unfolding inside `realize`. -/

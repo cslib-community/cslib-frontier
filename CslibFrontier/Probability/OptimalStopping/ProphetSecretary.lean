@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Pow
@@ -401,10 +402,8 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
       _ = ((Finset.univ.filter (fun σ => f σ = S)).card : ℝ) * ∏ j ∈ S, r j := by
             rw [Finset.sum_const, nsmul_eq_mul]
       _ = _ := by rw [card_perm_before_eq i (Finset.mem_powerset.mp hS)]
-  rw [hfiber, Finset.sum_div]
   refine hint_ge.trans_eq ?_
-  rw [hexpand]
-  refine Finset.sum_congr rfl fun S _ => by ring
+  sum_ring [hfiber, hexpand]
 
 /-! ### Existence of a single threshold with overall rejection probability `e⁻¹` -/
 
@@ -714,8 +713,7 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
           (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * ((τ : ℝ≥0∞) * q (σ k)) =
           (τ : ℝ≥0∞) * ∑ k : Fin n,
             (∏ m ∈ Finset.univ.filter (fun m : Fin n => m < k), r (σ m)) * q (σ k) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun k _ => by ring
+        sum_ring
       rw [hτ]
       congr 1
       have h1 := sum_before_prod_mul_accept q r hqr σ
@@ -745,11 +743,7 @@ theorem prophetSecretary_bound_of_prod_reject {n : ℕ} (μ : Fin n → PMF ℝ�
         rw [← tsum_fintype (L := SummationFilter.unconditional _)]
         exact (uniformOfFintype (Equiv.Perm (Fin n))).tsum_coe
       rw [hsum1, one_mul]
-    · simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Finset.sum_mul]
-      exact Finset.sum_congr rfl fun σ _ => by ring
+    · sum_ring
   have hsurv (i : Fin n) :
       ENNReal.ofReal (1 - Real.exp (-1)) ≤
         ∑ σ : Equiv.Perm (Fin n),
@@ -871,12 +865,8 @@ theorem exists_prophetSecretary_deterministic_bound {n : ℕ} (μ : Fin n → PM
   have havg : secretaryTieExpectedReward τ coin μ =
       ∑ b : Fin n → Bool, piFin (fun _ : Fin n => coin) b *
         secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ := by
-    rw [secretaryTieExpectedReward]
-    simp_rw [tieExpectedReward_ofFn_eq_sum_coins, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [secretaryExpectedReward, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun σ _ => by ring
+    sum_ring [secretaryTieExpectedReward, tieExpectedReward_ofFn_eq_sum_coins,
+      secretaryExpectedReward]
   obtain ⟨b, -, hmax⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin n → Bool))
     (fun b => secretaryExpectedReward (stopOfCoins τ (List.ofFn b)) μ) Finset.univ_nonempty
   refine ⟨stopOfCoins τ (List.ofFn b), h.trans ?_⟩

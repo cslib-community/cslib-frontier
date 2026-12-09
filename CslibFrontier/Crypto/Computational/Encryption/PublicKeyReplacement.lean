@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Replacing the public-key distribution in chosen-message security
@@ -131,10 +130,7 @@ theorem isPPT_keyDistinguisherOn {encMsg : Msg ↪ List Bool}
       (fun ⟨security, pk, msg⟩ => encrypt security pk msg))
     (hadversary : adversary.IsPPT encMsg) :
     IsPPT encBool (keyDistinguisherOn valid encrypt adversary) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  unfold Probability.IsPPT keyDistinguisherOn
-  ppt
+  realize_ppt [keyDistinguisherOn]
 
 /-- The unrestricted reduction is one uniform strict PPT program when encryption and both
 adversary stages are certified on their complete inputs. -/
