@@ -13,6 +13,7 @@ import all CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 import all CslibFrontier.Computability.PCP.WrappedDeBruijn
 import all CslibFrontier.Computability.PCP.TernaryPredicateTable
 import all CslibFrontier.Computability.PCP.BinaryTernaryConstraint
+import all CslibFrontier.Computability.PolyTime.BinaryFieldAddressTerms
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import all CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 
