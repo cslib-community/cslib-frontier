@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 public import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Foundations.Data.Hamming
 
 /-!
@@ -74,31 +75,6 @@ variable {F Party : Type*} [Field F] [Fintype Party]
 
 /-! ### Shamir sharings as Reed–Solomon codewords -/
 
-private lemma sharingPolynomial_eq_of_degree_lt (params : Params F Party)
-    {p : _root_.Polynomial F} (hp : p.degree < (params.threshold + 1 : ℕ)) :
-    Polynomial.sharingPolynomial (p.eval 0)
-        (Polynomial.tailPolynomial params.threshold fun k => p.coeff (k.val + 1)) =
-      p := by
-  ext m
-  cases m with
-  | zero =>
-    rw [Polynomial.coeff_zero_sharingPolynomial, _root_.Polynomial.coeff_zero_eq_eval_zero]
-  | succ k =>
-    simp only [Polynomial.sharingPolynomial, _root_.Polynomial.coeff_add,
-      _root_.Polynomial.coeff_C_succ, zero_add, _root_.Polynomial.coeff_X_mul]
-    by_cases hk : k < params.threshold
-    · exact Polynomial.tailPolynomial_coeff params.threshold
-        (fun j => p.coeff (j.val + 1)) ⟨k, hk⟩
-    · have ht : (Polynomial.tailPolynomial params.threshold
-          fun j => p.coeff (j.val + 1)).coeff k = 0 :=
-        _root_.Polynomial.coeff_eq_zero_of_degree_lt (lt_of_lt_of_le
-          (Polynomial.tailPolynomial_degree_lt params.threshold _)
-          (by exact_mod_cast (not_lt.1 hk)))
-      have hp0 : p.coeff (k + 1) = 0 :=
-        _root_.Polynomial.coeff_eq_zero_of_degree_lt
-          (lt_of_lt_of_le hp (by exact_mod_cast (by omega : params.threshold + 1 ≤ k + 1)))
-      rw [ht, hp0]
-
 /-- Every Shamir share vector `share params r a₀` belongs to the Reed–Solomon code
 `Cslib.Code.reedSolomon params.point (params.threshold + 1)`. -/
 theorem share_mem_reedSolomon (params : Params F Party) (r : Randomness params) (a₀ : F) :
@@ -119,7 +95,8 @@ theorem mem_reedSolomon_iff_exists_share (params : Params F Party) {w : Party �
     funext i
     change (Polynomial.sharingPolynomial (p.eval 0) _).eval (params.point i) =
       p.eval (params.point i)
-    rw [sharingPolynomial_eq_of_degree_lt params hp]
+    rw [← _root_.Polynomial.coeff_zero_eq_eval_zero,
+      Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hp)]
   · rintro ⟨r, a₀, rfl⟩
     exact share_mem_reedSolomon params r a₀
 
@@ -252,7 +229,8 @@ theorem robustReconstruct_eq_some_iff [DecidableEq F] (params : Params F Party) 
           share params (fun k => p.coeff (k.val + 1)) a₀ = fun i => p.eval (params.point i) := by
         funext i
         change (Polynomial.sharingPolynomial a₀ _).eval (params.point i) = p.eval (params.point i)
-        rw [← h, sharingPolynomial_eq_of_degree_lt params hspec.1]
+        rw [← h, ← _root_.Polynomial.coeff_zero_eq_eval_zero,
+          Polynomial.sharingPolynomial_tailPolynomial_coeff (by exact_mod_cast hspec.1)]
       rw [hshare]
       exact hspec.2
   · rintro ⟨r, he⟩

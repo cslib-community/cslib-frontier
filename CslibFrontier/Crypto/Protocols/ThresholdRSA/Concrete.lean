@@ -125,8 +125,7 @@ private theorem thresholdPoly_eval_zero {m t : ℕ} (d : ZMod m) (a : Fin t → 
 theorem thresholdPolyLift_degree_le {m t : ℕ} (d : ZMod m) (a : Fin t → ZMod m) :
     (thresholdPolyLift d a).degree ≤ t := by
   refine Polynomial.degree_le_natDegree.trans (Nat.cast_le.mpr ?_)
-  unfold thresholdPolyLift
-  nat_degree
+  nat_degree [thresholdPolyLift]
 
 private theorem thresholdPolyLift_degree_lt {m t : ℕ} {α : Type*} {S : Finset α}
     (htS : t < S.card) (d : ZMod m) (a : Fin t → ZMod m) :
@@ -215,9 +214,7 @@ private theorem shiftPoly_eq_thresholdPoly {m n t : ℕ} (C : Finset (Fin n)) (i
     by_cases hi : i < t
     · rw [thresholdPoly_coeff_succ (d := δ) (a := fun k => (shiftPoly C inv δ).coeff (k.val + 1))
         ⟨i, hi⟩]
-    · have hgt : (shiftPoly C inv δ).natDegree < i + 1 := by
-        unfold shiftPoly
-        nat_degree
+    · have hgt : (shiftPoly C inv δ).natDegree < i + 1 := by nat_degree [shiftPoly]
       rw [Polynomial.coeff_eq_zero_of_natDegree_lt hgt]
       simp only [thresholdPoly, Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add,
         Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow]

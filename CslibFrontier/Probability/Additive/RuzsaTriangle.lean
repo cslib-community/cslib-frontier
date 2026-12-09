@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Algebra.Group.Subgroup.Defs
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -393,8 +394,6 @@ theorem condRuzsaDist_eq_sum [Fintype α] [Fintype β] [Sub G] [Finite G]
   rw [condRuzsaDist, condRuzsaDist_map_eq_bind, conditionalEntropy_bind_pair, Fintype.sum_prod_type]
   simp only [bind_map_prodMk_apply, ENNReal.toReal_mul, mul_assoc]
   rw [conditionalEntropy_eq_sum j₁, conditionalEntropy_eq_sum j₂]
-  have hs1 : ∑ u : α, ((j₁.map Prod.fst) u).toReal = 1 := sum_toReal _
-  have hs2 : ∑ v : β, ((j₂.map Prod.fst) v).toReal = 1 := sum_toReal _
   simp only [ruzsaDist, mul_sub, Finset.sum_sub_distrib, ← Finset.mul_sum]
   have hleft :
       ∑ u : α, ((j₁.map Prod.fst) u).toReal *
@@ -408,10 +407,10 @@ theorem condRuzsaDist_eq_sum [Fintype α] [Fintype β] [Sub G] [Finite G]
         entropy (conditionalSnd j₁ u) / 2 +
           (∑ v : β, ((j₂.map Prod.fst) v).toReal * entropy (conditionalSnd j₂ v)) / 2 := by
       intro u
-      simp only [add_div, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hs2, one_mul,
+      simp only [add_div, mul_add, Finset.sum_add_distrib, sum_toReal_mul_const,
         ← mul_div_assoc, ← Finset.sum_div]
     simp_rw [hsplit]
-    simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hs1, one_mul,
+    simp only [mul_add, Finset.sum_add_distrib, sum_toReal_mul_const,
       ← mul_div_assoc, ← Finset.sum_div]
     ring
   rw [hleft]
@@ -436,8 +435,7 @@ theorem condRuzsaDist_nonneg [Finite α] [Finite β] [AddGroup G] [Finite G]
   let := Fintype.ofFinite α
   let := Fintype.ofFinite β
   rw [condRuzsaDist_eq_sum]
-  exact Finset.sum_nonneg fun u _ => mul_nonneg ENNReal.toReal_nonneg
-    (Finset.sum_nonneg fun v _ => mul_nonneg ENNReal.toReal_nonneg (ruzsaDist_nonneg _ _))
+  exact sum_toReal_mul_nonneg _ fun u _ => sum_toReal_mul_nonneg _ fun v _ => ruzsaDist_nonneg _ _
 
 /-- **Conditional entropic Ruzsa triangle inequality:**
 `d[X | U; Z | W] ≤ d[X | U; Y | V] + d[Y | V; Z | W]`. -/
@@ -448,9 +446,6 @@ theorem condRuzsaDist_triangle [Finite α] [Finite β] [Finite γ] [AddGroup G] 
   let := Fintype.ofFinite β
   let := Fintype.ofFinite γ
   rw [condRuzsaDist_eq_sum, condRuzsaDist_eq_sum, condRuzsaDist_eq_sum]
-  have hs1 : ∑ u : α, ((j₁.map Prod.fst) u).toReal = 1 := sum_toReal _
-  have hs2 : ∑ v : β, ((j₂.map Prod.fst) v).toReal = 1 := sum_toReal _
-  have hs3 : ∑ w : γ, ((j₃.map Prod.fst) w).toReal = 1 := sum_toReal _
   have htri :
       ∑ u : α, ((j₁.map Prod.fst) u).toReal *
         ∑ v : β, ((j₂.map Prod.fst) v).toReal *
@@ -472,9 +467,8 @@ theorem condRuzsaDist_triangle [Finite α] [Finite β] [Finite γ] [AddGroup G] 
             ruzsaDist (conditionalSnd j₁ u) (conditionalSnd j₃ w) =
       ∑ u : α, ((j₁.map Prod.fst) u).toReal *
         ∑ w : γ, ((j₃.map Prod.fst) w).toReal *
-          ruzsaDist (conditionalSnd j₁ u) (conditionalSnd j₃ w) := by
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [← Finset.sum_mul, hs2, one_mul]
+          ruzsaDist (conditionalSnd j₁ u) (conditionalSnd j₃ w) :=
+    Finset.sum_congr rfl fun _ _ => by rw [sum_toReal_mul_const]
   have hrhs :
       ∑ u : α, ((j₁.map Prod.fst) u).toReal *
         ∑ v : β, ((j₂.map Prod.fst) v).toReal *
@@ -494,9 +488,9 @@ theorem condRuzsaDist_triangle [Finite α] [Finite β] [Finite γ] [AddGroup G] 
         ruzsaDist (conditionalSnd j₁ u) (conditionalSnd j₂ v) +
           ∑ w : γ, ((j₃.map Prod.fst) w).toReal *
             ruzsaDist (conditionalSnd j₂ v) (conditionalSnd j₃ w) := by
-      simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hs3, one_mul]
+      simp only [mul_add, Finset.sum_add_distrib, sum_toReal_mul_const]
     simp_rw [hinner]
-    simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hs1, one_mul]
+    simp only [mul_add, Finset.sum_add_distrib, sum_toReal_mul_const]
   linarith
 
 /-- Conditioning can increase Ruzsa distance by at most half the mutual information revealed
@@ -534,7 +528,7 @@ theorem sameCondRuzsaDist_symm [Fintype α] [AddGroup G] [Finite G]
 /-- Nonnegativity of shared-condition Ruzsa distance. -/
 theorem sameCondRuzsaDist_nonneg [Fintype α] [AddGroup G] [Finite G]
     (j₁ j₂ : PMF (α × G)) : 0 ≤ sameCondRuzsaDist j₁ j₂ :=
-  Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (ruzsaDist_nonneg _ _)
+  sum_toReal_mul_nonneg _ fun _ _ => ruzsaDist_nonneg _ _
 
 /-- **Shared-condition entropic Ruzsa triangle inequality:** for any three joint laws sharing their
 conditioning marginal `j₁.map Prod.fst = j₂.map Prod.fst`,

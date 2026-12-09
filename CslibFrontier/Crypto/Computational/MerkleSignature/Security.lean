@@ -17,6 +17,8 @@ public import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -625,122 +627,6 @@ private theorem isOraclePPTOn_plantedHandler {bound : ℕ → ℕ}
     realize_ppt [signWith, encodeSignature]
   realize_ppt [plantedHandler, encodeSignature]
 
-/-- A per-request size bound for the planted handler's reply and added log entry. -/
-private def handlerBound (cs ds : ℕ) (bound : ℕ → ℕ) (c : PlantedCaller) (w : List Bool) : ℕ :=
-  2 * bound c.target.header.secParam + 2 * (cs * (3 * (encPlantedCaller c).length + 2) ^ ds) +
-    2 * ((2 * (encPlantedCaller c).length + 1) * (2 * (encPlantedCaller c).length + 1)) +
-      4 * (encPlantedCaller c).length + 6 * w.length + 8
-
-private theorem computableInPolyTime_handlerBound (cs ds : ℕ) {bound : ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun c : PlantedCaller => bound c.target.header.secParam)
-      encPlantedCaller encUnary) :
-    ComputableInPolyTime
-      (fun pair : PlantedCaller × List Bool => handlerBound cs ds bound pair.1 pair.2)
-      (encProd encPlantedCaller encBits) encUnary := by
-  have hfst := ComputableInPolyTime.fst encPlantedCaller encBits
-  have hL := hfst.encoding_comp.trans ComputableInPolyTime.length_bits
-  have hW := (ComputableInPolyTime.snd encPlantedCaller encBits).trans
-    ComputableInPolyTime.length_bits
-  have hb := hfst.trans hbound
-  -- An explicit chain: `fun_prop` on this goal exhausts the default heartbeat budget at `whnf`,
-  -- unfolding `(encPlantedCaller pair.1).length`.
-  open ComputableInPolyTime in
-  have h2L1 := unary_add' (unary_mul' (const 2) hL) (const 1)
-  exact unary_add'
-    (unary_add'
-      (unary_add'
-        (unary_add'
-          (unary_add' (unary_mul' (const 2) hb)
-            (unary_mul' (const 2) (unary_mul' (const cs)
-              ((unary_pow ds).comp (unary_add' (unary_mul' (const 3) hL) (const 2))))))
-          (unary_mul' (const 2) (unary_mul' h2L1 h2L1)))
-        (unary_mul' (const 4) hL))
-      (unary_mul' (const 6) hW))
-    (const 8)
-
-private theorem length_encList_merklePath_le (hlen : ∀ k m, (H k m).length = k.length)
-    {k : List Bool} {vks : List (List Bool)} {u L : ℕ} (hk : k.length ≤ L)
-    (hvks : vks.length ≤ L) :
-    (encList encBits (merklePath H k vks u)).length ≤ (2 * L + 1) * (2 * L + 1) := by
-  refine (length_encList_le encBits _ (b := L) fun x hx =>
-    (length_le_of_mem_merklePath hlen hx).trans hk).trans ?_
-  rw [length_merklePath]
-  have hclog : Nat.clog 2 vks.length ≤ vks.length :=
-    Nat.clog_le_of_le_pow (Nat.lt_two_pow_self).le
-  exact Nat.mul_le_mul_right _ (by omega)
-
-private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
-    {bound : ℕ → ℕ} {cs ds : ℕ}
-    (hsignLen : ∀ a : List Bool × List Bool, ∀ result ∈ (ProbComp.eval (S.sign a.1 a.2)).support,
-      (encBits result).length ≤ cs * ((encProd encBits encBits a).length + 1) ^ ds)
-    (c : PlantedCaller)
-    (request : Unit × List Bool) (signed : List (ℕ × List Bool))
-    (result : List Bool × List (ℕ × List Bool))
-    (hres : result ∈ OracleComp.support
-      (plantedHandler S H depth c.target.header.secParam c.hashKey c.keys
-        c.target.leaf (bound c.target.header.secParam) request signed)) :
-    result.1.length ≤ handlerBound cs ds bound c request.2 ∧
-      (encList (encProd encUnary encBits) result.2).length ≤
-        (encList (encProd encUnary encBits) signed).length +
-          handlerBound cs ds bound c request.2 := by
-  obtain ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩ := c
-  obtain ⟨⟨⟩, w⟩ := request
-  unfold handlerBound
-  have hkL : k.length ≤ (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length := by
-    enc_len [encPlantedCaller_apply, encPlantedCallerFields]
-  have hkeysL : (encList (encProd encBits encBits) keys).length ≤
-      (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length := by
-    enc_len [encPlantedCaller_apply, encPlantedCallerFields]
-  generalize (encPlantedCaller ⟨⟨⟨n, vk⟩, i⟩, k, keys⟩).length = L at hkL hkeysL ⊢
-  have hkeyLen : ∀ u, (keys.getD u ([], [])).1.length ≤ L ∧
-      (keys.getD u ([], [])).2.length ≤ L := by
-    intro u
-    rw [List.getD_eq_getElem?_getD]
-    cases hget : keys[u]? with
-    | none => simp
-    | some e =>
-      have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.mem_of_getElem? hget)
-      constructor <;> enc_len [Option.getD_some] at hmem ⊢
-  have hvks : (keys.map Prod.fst).length ≤ L := by
-    rw [List.length_map]
-    exact (length_le_length_encList _ keys).trans hkeysL
-  have hpath (u : ℕ) := length_encList_merklePath_le (u := u) hlen hkL hvks
-  have hu := length_undelimit_le w
-  have hm := length_dropDelimited_le w
-  have hdecode :
-      IndexedSignatureScheme.requestDecoder.decode w = ((undelimit w).length, dropDelimited w) :=
-        rfl
-  have hpair (u : ℕ) (ots : List Bool) (hots : ots.length ≤ bound n + cs * (3 * L + 2) ^ ds) :
-      (encodeSignature (keys.getD u ([], [])).1 ots
-        (merklePath H k (keys.map Prod.fst) u)).length ≤
-          2 * bound n + 2 * (cs * (3 * L + 2) ^ ds) + 2 * ((2 * L + 1) * (2 * L + 1)) +
-            4 * L + 6 * w.length + 8 ∧
-        (encList (encProd encUnary encBits)
-          (IndexedSignatureScheme.requestDecoder.decode w :: signed)).length ≤
-          (encList (encProd encUnary encBits) signed).length +
-            (2 * bound n + 2 * (cs * (3 * L + 2) ^ ds) + 2 * ((2 * L + 1) * (2 * L + 1)) +
-              4 * L + 6 * w.length + 8) := by
-    have hvk := (hkeyLen u).1
-    have hp := hpath u
-    refine ⟨?_, ?_⟩
-    · enc_len [encodeSignature]
-    · enc_len [hdecode]
-  unfold plantedHandler at hres
-  dsimp only at hres
-  split_ifs at hres with hguard hi
-  · supp_cases hres with ⟨ots, ⟨raw, -, rfl⟩, rfl⟩
-    exact hpair i _ ((List.length_take_le (bound n) raw).trans (Nat.le_add_right _ _))
-  · supp_cases hres [ProbOracleComp.support_sample, signWith] with ⟨sig, ⟨ots, hots, rfl⟩, rfl⟩
-    have hotsLen := hsignLen (_, _) ots hots
-    simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hlen] at hotsLen
-    set u := (IndexedSignatureScheme.requestDecoder.decode w).1
-    have hvk := (hkeyLen u).2
-    have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤
-        cs * (3 * L + 2) ^ ds := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
-    exact hpair u ots ((hotsLen.trans hpow).trans (Nat.le_add_left _ _))
-  · supp_cases hres
-    exact ⟨by simp, Nat.le_add_right _ _⟩
-
 include hH hlen hcap in
 /-- The one-time forger is uniformly strict oracle PPT for every oracle-PPT indexed forger and
 every polynomial-time truncation bound. -/
@@ -748,22 +634,40 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
     (hboundPoly : ComputableInPolyTime bound encUnary encUnary) {adversary : IndexedForger}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsOraclePPT (encProd encBits encBits) (oneTimeForger S H depth bound adversary) := by
-  obtain ⟨cs, ds, hsignLen⟩ := S.sign_ppt.length_le
   have := computableInPolyTime_publicKey hH hlen
   have := isPPTOn_leafIndex hcap
   have := isPPTOn_plantKeys (S := S) hcap
   have hrunStruct :=
-    hadversary.run_interpret_preprocess_open
-      (input := encPlantedCaller)
+    hadversary.on.run_interpret_preprocess_open_of_cons_le
+      (input := encPlantedCaller) (operationEncoding := encFinEnum Unit)
+      (entryEncoding := encProd encUnary encBits)
       (prepare := fun c : PlantedCaller =>
         (c.target.header.secParam, publicKey H c.hashKey c.keys))
+      (handler := fun c req signed =>
+        plantedHandler S H depth c.target.header.secParam c.hashKey c.keys c.target.leaf
+          (bound c.target.header.secParam) req signed)
       (initial := fun _ => ([] : List (ℕ × List Bool)))
-      (resources := fun c w => handlerBound cs ds bound c w)
-      (by realize_ppt) (isOraclePPTOn_plantedHandler hH hlen hcap hboundPoly) (.const [])
-      (fun _ _ => True) (fun _ => trivial)
-      (computableInPolyTime_handlerBound cs ds (by realize_ppt))
-      (fun c request state _ result hresult =>
-        ⟨trivial, plantedHandler_bound hlen hsignLen c request state result hresult⟩)
+      (entryBound := fun _ w => 3 * w.length + 1)
+      (by realize_ppt) (isOraclePPTOn_plantedHandler (S := S) hH hlen hcap hboundPoly) (.const [])
+      (by growth_poly) fun c request signed result hres => by
+        have hu := length_undelimit_le request.2
+        have hm := length_dropDelimited_le request.2
+        have hdecLen :
+            (encProd encUnary encBits
+              (IndexedSignatureScheme.requestDecoder.decode request.2)).length ≤
+              3 * request.2.length + 1 := by
+          change (encProd encUnary encBits
+            ((undelimit request.2).length, dropDelimited request.2)).length ≤ _
+          enc_len
+        unfold plantedHandler at hres
+        dsimp only at hres
+        split_ifs at hres with hguard hi
+        · supp_cases hres with ⟨ots, _, rfl⟩
+          exact Or.inr ⟨_, rfl, hdecLen⟩
+        · supp_cases hres with ⟨sig, _, rfl⟩
+          exact Or.inr ⟨_, rfl, hdecLen⟩
+        · supp_cases hres
+          exact Or.inl rfl
   have hrun := hrunStruct.preprocess (ComputableInPolyTime.of_eq
     (encIn := encProd (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits))))

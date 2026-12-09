@@ -12,6 +12,8 @@ public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
@@ -186,7 +188,6 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
             (S.indexedSigningOracle caller.1 caller.2.2)) (adversary caller.1 caller.2.1)).run
           []) := by
-  obtain ⟨c, d, hlen⟩ := S.sign_ppt.length_le
   have hcap := S.capacity_polyTime
   have hhandler : IsPPTOn
       (encProd (encProd encUnary (encProd encBits encBits))
@@ -196,14 +197,12 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
           ((Unit × List Bool) × List (ℕ × List Bool)) =>
         S.indexedSigningOracle pair.1.1 pair.1.2.2 pair.2.1 pair.2.2) := by
     realize_ppt [indexedSigningOracle]
-  apply hadversary.run_interpret_preprocess
+  apply hadversary.on.run_interpret_preprocess_of_cons_le
     (prepare := fun caller : ℕ × (List Bool × List Bool) => (caller.1, caller.2.1))
     (initial := fun _ => ([] : List (ℕ × List Bool)))
-    (resources := fun caller query =>
-      c * (2 * caller.2.2.length + 3 * query.length + 4) ^ d + 6 * query.length + 6)
-    (by fun_prop) hhandler (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by fun_prop)
-  intro caller request signed _ result hresult
+    (entryBound := fun _ w => 3 * w.length + 1)
+    (by fun_prop) hhandler (by fun_prop) (by growth_poly)
+  intro caller request signed result hresult
   have hu := length_undelimit_le request.2
   have hmsg := length_dropDelimited_le request.2
   unfold indexedSigningOracle at hresult
@@ -211,18 +210,10 @@ theorem isPPTOn_run_indexedSigningOracle (S : IndexedSignatureScheme) {adversary
   rw [show requestDecoder.decode request.2 =
       ((undelimit request.2).length, dropDelimited request.2) from rfl] at hresult
   split_ifs at hresult with hguard
-  · supp_cases hresult with ⟨sig, hsig, rfl⟩
-    have hsigLen := hlen (caller.2.2, (undelimit request.2).length, dropDelimited request.2) sig
-      hsig
-    simp only [encBits_apply, encUnary_apply, length_encProd, List.length_replicate] at hsigLen
-    refine ⟨trivial, ?_, by enc_len⟩
-    have hpow := Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-      (show 2 * caller.2.2.length + 1 + (2 * (undelimit request.2).length + 1 +
-          (dropDelimited request.2).length) + 1 ≤
-        2 * caller.2.2.length + 3 * request.2.length + 4 by omega) d)
-    dsimp only; omega
+  · supp_cases hresult with ⟨sig, _, rfl⟩
+    exact Or.inr ⟨_, rfl, by enc_len⟩
   · supp_cases hresult
-    exact ⟨trivial, by simp, by lia⟩
+    exact Or.inl rfl
 
 /-- The whole indexed EUF-CMA experiment is uniformly strict PPT in its unary security parameter
 for every oracle-PPT forger. -/

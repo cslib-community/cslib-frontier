@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 public import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Counting permutations that extend a finite partial assignment
@@ -54,12 +56,7 @@ theorem card_extPerms_ofFn_eq {k : ℕ} (xs : Fin k → α) (e e' : Fin k ↪ α
     (extPerms (List.ofFn fun i => (xs i, e i))).card =
       (extPerms (List.ofFn fun i => (xs i, e' i))).card := by
   rw [extPerms_ofFn_eq, extPerms_ofFn_eq]
-  let E : {x // x ∈ Set.range e} ≃ {x // x ∈ Set.range e'} :=
-    (Equiv.ofInjective e e.injective).symm.trans (Equiv.ofInjective e' e'.injective)
-  let σ : Equiv.Perm α := E.extendSubtype
-  have hσ (i : Fin k) : σ (e i) = e' i := by
-    simp [σ, E, Equiv.extendSubtype_apply_of_mem E (e i) ⟨i, rfl⟩,
-      e.injective (Equiv.apply_ofInjective_symm e.injective ⟨e i, ⟨i, rfl⟩⟩)]
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair e e' e.injective e'.injective
   refine Finset.card_equiv (Equiv.mulLeft σ) fun π => ?_
   simp [← hσ]
 
@@ -106,9 +103,7 @@ theorem card_extPerms_ofFn_mul_descFactorial_le {k : ℕ} (xs : Fin k ↪ α) (y
 theorem card_filter_apply_eq_mul_card_le (x a : α) :
     (Finset.univ.filter fun π : Equiv.Perm α => π x = a).card * Fintype.card α ≤
       (Fintype.card α).factorial := by
-  let xs : Fin 1 ↪ α := ⟨![x], Function.injective_of_subsingleton _⟩
-  have h := card_extPerms_ofFn_mul_descFactorial_le xs ![a]
-  rw [extPerms_ofFn_eq] at h
-  simpa [xs] using h
+  rw [Equiv.Perm.card_filter_apply_eq, mul_comm,
+    Nat.mul_factorial_pred (Fintype.card_pos_iff.mpr ⟨x⟩).ne']
 
 end Cslib.RandomPermutation
