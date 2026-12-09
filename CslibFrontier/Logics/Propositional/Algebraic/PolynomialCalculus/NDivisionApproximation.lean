@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivision
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.LinearCombination
@@ -73,10 +76,6 @@ private theorem zmod_two_one_add_mul_self (a : ZMod 2) : (1 + a) * a = 0 := by
   decide
 
 private theorem zmod_two_mul_self (a : ZMod 2) : a * a = a := by
-  revert a
-  decide
-
-private theorem zmod_two_add_self (a : ZMod 2) : a + a = 0 := by
   revert a
   decide
 
@@ -251,52 +250,33 @@ private theorem nDivisionHilbert_mono {n h j k : ℕ} (hjk : j ≤ k) :
     nDivisionHilbert n h j ≤ nDivisionHilbert n h k :=
   sum_le_sum_of_subset (range_subset_range.2 (Nat.succ_le_succ hjk))
 
-/-- For `3 k ≤ n` the summands of `H(k)` at least double, so `H(k) ≤ 2 C(n, k) h^k`. -/
+/-- For `3 k ≤ n`, `H(k) ≤ 2 C(n, k) h^k`: the binomial coefficients up to `k` sum to at most
+`2 C(n, k)`. -/
 private theorem nDivisionHilbert_le_two_mul {n h k : ℕ} (hh : 0 < h) (hk : 3 * k ≤ n) :
-    nDivisionHilbert n h k ≤ 2 * (n.choose k * h ^ k) := by
-  induction k with
-  | zero => simp [nDivisionHilbert]
-  | succ k ih =>
-    have hc : 2 * n.choose k ≤ n.choose (k + 1) := by
-      refine Nat.le_of_mul_le_mul_right ?_ (show 0 < k + 1 by omega)
-      rw [Nat.choose_succ_right_eq]
-      calc 2 * n.choose k * (k + 1) = n.choose k * (2 * (k + 1)) := by ring
-        _ ≤ n.choose k * (n - k) := Nat.mul_le_mul_left _ (by omega)
-    have hsucc : nDivisionHilbert n h (k + 1) =
-        nDivisionHilbert n h k + n.choose (k + 1) * h ^ (k + 1) :=
-      sum_range_succ _ _
-    have hterm : 2 * (n.choose k * h ^ k) ≤ n.choose (k + 1) * h ^ (k + 1) :=
-      calc 2 * (n.choose k * h ^ k) = 2 * n.choose k * h ^ k := by ring
-        _ ≤ n.choose (k + 1) * h ^ k := Nat.mul_le_mul_right _ hc
-        _ ≤ n.choose (k + 1) * h ^ (k + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hh (Nat.le_succ k))
-    rw [hsucc]
-    have := ih (by omega)
-    omega
+    nDivisionHilbert n h k ≤ 2 * (n.choose k * h ^ k) :=
+  calc nDivisionHilbert n h k ≤ ∑ i ∈ range (k + 1), n.choose i * h ^ k :=
+        sum_le_sum fun _ hi => Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_right hh (Nat.lt_succ_iff.1 (mem_range.1 hi)))
+    _ = (∑ i ∈ range (k + 1), n.choose i) * h ^ k := (sum_mul _ _ _).symm
+    _ ≤ 2 * n.choose k * h ^ k := Nat.mul_le_mul_right _ (sum_range_choose_le_two_mul_choose hk)
+    _ = 2 * (n.choose k * h ^ k) := Nat.mul_assoc _ _ _
 
-/-- `C(n, k) k^w ≤ C(n, k - w) (2 n)^w` when `2 w ≤ k`: each step down from `k` loses a factor
-`(n - k + j + 1) / (k - j) ≤ 2 n / k`. -/
+/-- `C(n, k) k^w ≤ C(n, k - w) (2 n)^w` when `2 w ≤ k`: by symmetry, lowering `k` by `w` scales
+`C(n, k)` by at most `((n - k + w) / (k - w + 1))^w` (`Nat.choose_sub_mul_pow_le`), and
+`k ≤ 2 (k - w + 1)`. -/
 private theorem choose_mul_pow_le_choose_sub {n k w : ℕ} (hw : 2 * w ≤ k) :
     n.choose k * k ^ w ≤ n.choose (k - w) * (2 ^ w * n ^ w) := by
-  induction w with
-  | zero => simp
-  | succ w ih =>
-    have ih := ih (by omega)
-    obtain ⟨m, hm⟩ : ∃ m, k - w = m + 1 := ⟨k - w - 1, by omega⟩
-    have hkw : k - (w + 1) = m := by omega
-    have hstep : n.choose (k - w) * k ≤ n.choose (k - (w + 1)) * (2 * n) := by
-      rw [hm, hkw]
-      refine Nat.le_of_mul_le_mul_right ?_ (show 0 < m + 1 by omega)
-      calc n.choose (m + 1) * k * (m + 1) = n.choose (m + 1) * (m + 1) * k := by ring
-        _ = n.choose m * ((n - m) * k) := by rw [Nat.choose_succ_right_eq]; ring
-        _ ≤ n.choose m * (n * (2 * (m + 1))) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul (Nat.sub_le n m) (by omega))
-        _ = n.choose m * (2 * n) * (m + 1) := by ring
-    calc n.choose k * k ^ (w + 1) = n.choose k * k ^ w * k := by ring
-      _ ≤ n.choose (k - w) * (2 ^ w * n ^ w) * k := Nat.mul_le_mul_right _ ih
-      _ = n.choose (k - w) * k * (2 ^ w * n ^ w) := by ring
-      _ ≤ n.choose (k - (w + 1)) * (2 * n) * (2 ^ w * n ^ w) := Nat.mul_le_mul_right _ hstep
-      _ = n.choose (k - (w + 1)) * (2 ^ (w + 1) * n ^ (w + 1)) := by ring
+  rcases lt_or_ge n k with hnk | hkn
+  · simp [Nat.choose_eq_zero_of_lt hnk]
+  have h := Nat.choose_sub_mul_pow_le (m := n) (ℓ := n - (k - w)) (s := w) (by omega) (by omega)
+  rw [show n - (k - w) - w = n - k by omega, show n - (n - (k - w)) + 1 = k - w + 1 by omega,
+    Nat.choose_symm hkn, Nat.choose_symm (by omega : k - w ≤ n)] at h
+  calc n.choose k * k ^ w ≤ n.choose k * (k - w + 1) ^ w * 2 ^ w := by
+        rw [Nat.mul_assoc, ← Nat.mul_pow]
+        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w)
+    _ ≤ n.choose (k - w) * n ^ w * 2 ^ w :=
+        Nat.mul_le_mul_right _ (h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) w)))
+    _ = n.choose (k - w) * (2 ^ w * n ^ w) := by ring
 
 /-- The explicit form of the bound of Lemma 4.9:
 `H(k) (1 - H(k - w) / (2 H(k)))^r ≤ 2 C(n, k) h^k exp (-(r / 4) (k / (2 n h))^w)` when `2 w ≤ k`,
@@ -387,36 +367,32 @@ private theorem nrank_mul_one_add_add_nrank_mul_le [Finite ι] [Finite κ]
   unfold nrank
   rw [show nDivisionIndicator ι κ * (b * (1 + q)) = (1 + q) * (nDivisionIndicator ι κ * b) by
     ring, LinearMap.mulLeft_mul (R := ZMod 2) (a := 1 + q) (b := nDivisionIndicator ι κ * b),
-    Submodule.map_comp, ← LinearMap.range_domRestrict]
+    Submodule.map_comp]
   set U := (lowDegree (ZMod 2) (ι × κ) k).map
     (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * b))
-  set Z := (lowDegree (ZMod 2) (ι × κ) (k - w)).map
-    (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * (b * q)))
-  have hZU : Z ≤ U := by
-    intro z hz
-    obtain ⟨f, hf, rfl⟩ := Submodule.mem_map.1 hz
-    refine Submodule.mem_map.2 ⟨q * f, ?_, ?_⟩
+  have hZ : (lowDegree (ZMod 2) (ι × κ) (k - w)).map
+      (LinearMap.mulLeft (ZMod 2) (nDivisionIndicator ι κ * (b * q))) ≤
+        U ⊓ LinearMap.ker (LinearMap.mulLeft (ZMod 2) (1 + q)) := by
+    rintro _ ⟨f, hf, rfl⟩
+    refine ⟨⟨q * f, ?_, ?_⟩, ?_⟩
     · have h := mul_mem_lowDegree hq hf
       rwa [Nat.add_sub_cancel' hwk] at h
     · simp only [LinearMap.mulLeft_apply]
       ring
-  have hZker : Z.comap U.subtype ≤
-      LinearMap.ker ((LinearMap.mulLeft (ZMod 2) (1 + q)).domRestrict U) := by
-    intro z hz
-    obtain ⟨f, -, hfz⟩ := Submodule.mem_map.1 (Submodule.mem_comap.1 hz)
-    rw [LinearMap.mem_ker, LinearMap.domRestrict_apply, LinearMap.mulLeft_apply]
-    rw [Submodule.subtype_apply] at hfz
-    rw [← hfz, LinearMap.mulLeft_apply]
-    funext x
-    simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
-    linear_combination (nDivisionIndicator ι κ x * b x * f x) * zmod_two_one_add_mul_self (q x)
-  have hdim := LinearMap.finrank_range_add_finrank_ker
-    ((LinearMap.mulLeft (ZMod 2) (1 + q)).domRestrict U)
-  have hZ : finrank (ZMod 2) Z ≤
-      finrank (ZMod 2) (LinearMap.ker ((LinearMap.mulLeft (ZMod 2) (1 + q)).domRestrict U)) :=
-    (LinearEquiv.finrank_eq (Submodule.comapSubtypeEquivOfLe hZU)).symm.le.trans
-      (Submodule.finrank_mono hZker)
+    · rw [SetLike.mem_coe, LinearMap.mem_ker, LinearMap.mulLeft_apply, LinearMap.mulLeft_apply]
+      funext x
+      simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, Pi.zero_apply]
+      linear_combination (nDivisionIndicator ι κ x * b x * f x) * zmod_two_one_add_mul_self (q x)
+  have := LinearMap.finrank_map_add_finrank_inf_ker (LinearMap.mulLeft (ZMod 2) (1 + q)) U
+  have := Submodule.finrank_mono hZ
   omega
+
+omit [Fintype ι] [Fintype κ] in
+/-- A combination of the functions `1 + g j` has degree at most that of the `g j`. -/
+private theorem combo_mem_lowDegree {J : Type*} [Fintype J] {g : J → (ι × κ → Bool) → ZMod 2}
+    {w : ℕ} (hg : ∀ j, g j ∈ lowDegree (ZMod 2) (ι × κ) w) (c : J → ZMod 2) :
+    combo g c ∈ lowDegree (ZMod 2) (ι × κ) w :=
+  Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (add_mem (one_mem_lowDegree w) (hg j))
 
 /-- **Claim 4.12** of [AlekseevGryaznovItsyksonPitassiRobereTzameret2026], with the ratio cleared:
 if `b T = 0` for `T = ∏ j, g j`, some combination `q` of the functions `1 + g j` gives
@@ -438,9 +414,7 @@ private theorem exists_step {J : Type*} [Fintype J] {g : J → (ι × κ → Boo
     obtain ⟨j, -, hj⟩ := Finset.prod_eq_zero_iff.1 ((mul_eq_zero.1 h).resolve_left hbx)
     exact ⟨j, hj⟩)
   refine ⟨c, ?_⟩
-  have hq : combo g c ∈ lowDegree (ZMod 2) (ι × κ) w :=
-    Submodule.sum_mem _ fun j _ =>
-      Submodule.smul_mem _ _ (add_mem (one_mem_lowDegree w) (hg j))
+  have hq := combo_mem_lowDegree hg c
   have hdec := nrank_mul_one_add_add_nrank_mul_le b hq hwk
   have hmono := finrank_map_mulLeft_mul_nDivisionHilbert_le b (Nat.sub_le k w)
   have hc' : nrank b (k - w) ≤ 2 * nrank (b * combo g c) (k - w) := by
@@ -487,12 +461,10 @@ private theorem exists_approximation_nat {J : Type*} [Fintype J]
     have hTT : T * T = T := funext fun x => zmod_two_mul_self (T x)
     have hbT : (T + a) * T = 0 := by
       rw [add_mul, hTT, hqT]
-      exact funext fun x => zmod_two_add_self (T x)
+      exact funext fun x => CharTwo.add_self_eq_zero (T x)
     obtain ⟨c, hc⟩ := exists_step hg hwk hbT
     have hTq : T * combo g c = 0 := prod_mul_eq_zero_of_mem_span (combo_mem_span g c)
-    have hq₀ : 1 + combo g c ∈ lowDegree (ZMod 2) (ι × κ) w :=
-      add_mem (one_mem_lowDegree w) (Submodule.sum_mem _ fun j _ =>
-        Submodule.smul_mem _ _ (add_mem (one_mem_lowDegree w) (hg j)))
+    have hq₀ := add_mem (one_mem_lowDegree w) (combo_mem_lowDegree hg c)
     have hprod : ∏ l, (1 + (Fin.cons (combo g c) q : Fin (r + 1) → _) l) =
         (1 + combo g c) * a := by
       rw [Fin.prod_univ_succ]

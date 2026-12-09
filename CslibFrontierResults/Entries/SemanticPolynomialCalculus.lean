@@ -189,14 +189,15 @@ register_result "semantic-sigma-pi-sigma-pi-size-from-rank" where
     (SemanticPC.SigmaPiSigmaPi, a list of lists of bottom gates, each recorded by the function it \
     computes, here of degree at most w), read through the set of points of the division where it \
     vanishes; a refutation is IsSemanticRefutation on these points, and one on the whole cube \
-    restricts to them (IsSemanticRefutation.preimage, shown in the tests). The size is the number \
+    restricts to them (IsSemanticRefutation.preimage with Subtype.val). The size is the number \
     of distinct non-zero classes modulo the ideal of the functions computed by the top product \
     terms of the given circuits (SemanticPC.topProductClasses), as in the source. Theorem 4.5: for \
-    2w ≤ k, 3k ≤ n, h ≥ 1 and B ≥ 3(k + max(d₀, rw)), rank(R restricted to degree at most k) ≤ \
+    2w ≤ k, h ≥ 1 and B ≥ 3(k + max(d₀, rw)), rank(R restricted to degree at most k) ≤ \
     2 C(n, k) h^k exp(−(r/4)(k/(2N))^w) times the size, N = nh; this is the source's \
-    S(π) ≥ rank/λ with λ > 0. The source takes B = 3(k + max(d₀, rw)) ≤ n and w ≥ 1; only \
-    3k ≤ n is used. A general form needs only w ≤ k and has the bound of the general form of \
-    Lemma 4.9, H(k)(1 − H(k − w)/(2H(k)))^r for the Hilbert function \
+    S(π) ≥ rank/λ with λ > 0. The source takes B = 3(k + max(d₀, rw)) ≤ n and w ≥ 1; neither \
+    is needed: when 3k > n the axioms are refuted in degree B modulo the ideal, so R = 0 (Lean \
+    reads k/(2N) as 0 when N = 0). A general form needs only w ≤ k and has the bound of the \
+    general form of Lemma 4.9, H(k)(1 − H(k − w)/(2H(k)))^r for the Hilbert function \
     H(j) = Σ_{i ≤ j} C(n, i) h^i (PC.nDivisionHilbert). Corollary 4.6: on any n variables, with \
     no background, axioms of degree at most d₀, a pseudo-reduction operator modulo the zero ideal \
     and a refutation on the cube, rank ≤ 2 C(n, k) exp(−(r/4)(k/(2n))^w) times the number of \

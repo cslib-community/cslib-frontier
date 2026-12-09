@@ -63,6 +63,8 @@ equality for all partial transversals, whose number of size `i` is `C(n, i) h^i`
 * `Cslib.Logic.PL.PC.mem_nDivisionIdeal_iff`,
   `Cslib.Logic.PL.PC.nDivisionIndicator_mul_eq_zero_iff`: the ideal is the functions vanishing on
   the points of the division.
+* `Cslib.Logic.PL.PC.exists_mem_lowDegree_card_indicator`: every point of the division has an
+  indicator of degree at most `n` on the points of the division.
 * `Cslib.Logic.PL.PC.finrank_map_mulLeft_nDivisionIndicator`: the Hilbert function.
 * `Cslib.Logic.PL.PC.finrank_map_mulLeft_mul_nDivisionHilbert_le`: Lemma 4.11.
 
@@ -192,6 +194,91 @@ theorem nDivisionIndicator_mul_eq_zero_iff [Finite ι] [Finite κ]
   · simp [nDivisionIndicator_of_notMem hx, hx]
 
 end Ideal
+
+/-! ### Point indicators -/
+
+/-- The factor of a point indicator for one part. For words `a` and `b` with at most one true bit,
+`∑ t, a t b t + (1 + ∑ t, a t) (1 + ∑ t, b t)` is `1` when `a = b` and `0` otherwise. -/
+private theorem partFactor_eq_ite [Fintype κ] {a b : κ → Bool}
+    (ha : ∀ t t', a t = true → a t' = true → t = t')
+    (hb : ∀ t t', b t = true → b t' = true → t = t') :
+    ∑ t, bitVal (ZMod 2) (a t) * bitVal (ZMod 2) (b t) +
+        (1 + ∑ t, bitVal (ZMod 2) (a t)) * (1 + ∑ t, bitVal (ZMod 2) (b t)) =
+      if a = b then 1 else 0 := by
+  classical
+  have hsum (c : κ → Bool) (hc : ∀ t t', c t = true → c t' = true → t = t') :
+      ∑ t, bitVal (ZMod 2) (c t) = if ∃ t, c t = true then 1 else 0 := by
+    split_ifs with h
+    · obtain ⟨t₀, ht₀⟩ := h
+      rw [sum_eq_single t₀ (fun t _ ht => ?_) (by simp), ht₀, bitVal_true]
+      cases hct : c t
+      · rfl
+      · exact (ht (hc t t₀ hct ht₀)).elim
+    · push Not at h
+      simp [h]
+  rw [hsum a ha, hsum b hb]
+  by_cases hA : ∃ t, a t = true
+  · obtain ⟨t₀, ht₀⟩ := hA
+    rw [ite_eq_left ⟨t₀, ht₀⟩, sum_eq_single t₀ (fun t _ ht => ?_) (by simp), ht₀, bitVal_true,
+      show (1 + 1 : ZMod 2) = 0 from rfl, zero_mul, add_zero, one_mul]
+    · have hab : a = b ↔ b t₀ = true := ⟨fun h => h ▸ ht₀, fun h => funext fun t => by
+        by_cases ht : t = t₀
+        · rw [ht, ht₀, h]
+        · cases hat : a t
+          · cases hbt : b t
+            · rfl
+            · exact (ht (hb t t₀ hbt h)).elim
+          · exact (ht (ha t t₀ hat ht₀)).elim⟩
+      by_cases hbt : b t₀ = true
+      · rw [hbt, ite_eq_left (hab.2 hbt), bitVal_true]
+      · rw [Bool.not_eq_true] at hbt
+        rw [hbt, ite_eq_right fun h => absurd (hab.1 h) (by simp [hbt]), bitVal_false]
+    · cases hat : a t
+      · simp [bitVal_false]
+      · exact (ht (ha t t₀ hat ht₀)).elim
+  · push Not at hA
+    have h0 : ∑ t, bitVal (ZMod 2) (a t) * bitVal (ZMod 2) (b t) = 0 := by simp [hA]
+    have hab : a = b ↔ ¬∃ t, b t = true := by
+      simp only [not_exists, Bool.not_eq_true, funext_iff, hA]
+      exact ⟨fun h t => (h t).symm, fun h t => (h t).symm⟩
+    rw [h0, ite_eq_right fun ⟨t, ht⟩ => by simp [hA t] at ht, zero_add, add_zero, one_mul]
+    by_cases hB : ∃ t, b t = true
+    · rw [ite_eq_left hB, ite_eq_right fun h => hab.1 h hB]
+      rfl
+    · rw [ite_eq_right hB, ite_eq_left (hab.2 hB), add_zero]
+
+/-- **Point indicators of degree `n`.** A point `x` of the division has an indicator of degree at
+most `n = |ι|` on the points of the division: the product over the parts `i` of
+`∑ t, x(i, t) y(i, t) + (1 + ∑ t, x(i, t)) (1 + ∑ t, y(i, t))`, a function of `y` of degree at
+most `1` that is `1` exactly when `y` agrees with `x` on the part. -/
+theorem exists_mem_lowDegree_card_indicator [Fintype ι] [Finite κ] {x : ι × κ → Bool}
+    (hx : x ∈ nDivisionPoints ι κ) :
+    ∃ χ ∈ lowDegree (ZMod 2) (ι × κ) (Fintype.card ι),
+      χ x = 1 ∧ ∀ y ∈ nDivisionPoints ι κ, y ≠ x → χ y = 0 := by
+  classical
+  have := Fintype.ofFinite κ
+  let Y (v : ι × κ) : (ι × κ → Bool) → ZMod 2 := fun y => bitVal (ZMod 2) (y v)
+  let ψ (i : ι) : (ι × κ → Bool) → ZMod 2 :=
+    ∑ t, bitVal (ZMod 2) (x (i, t)) • Y (i, t) +
+      (1 + ∑ t, bitVal (ZMod 2) (x (i, t))) • (1 + ∑ t, Y (i, t))
+  have hψ (i : ι) : ψ i ∈ lowDegree (ZMod 2) (ι × κ) 1 :=
+    add_mem (Submodule.sum_mem _ fun t _ => Submodule.smul_mem _ _ (bitVal_mem_lowDegree _))
+      (Submodule.smul_mem _ _ (add_mem (one_mem_lowDegree 1)
+        (Submodule.sum_mem _ fun t _ => bitVal_mem_lowDegree _)))
+  have hval (y : ι × κ → Bool) (hy : y ∈ nDivisionPoints ι κ) (i : ι) :
+      ψ i y = if (fun t => x (i, t)) = fun t => y (i, t) then 1 else 0 := by
+    rw [← partFactor_eq_ite (hx i) (hy i)]
+    simp [ψ, Y, Finset.sum_apply, smul_eq_mul]
+    ring
+  refine ⟨∏ i, ψ i, by simpa using prod_mem_lowDegree univ fun i _ => hψ i, ?_, fun y hy hyx => ?_⟩
+  · rw [Finset.prod_apply]
+    exact prod_eq_one fun i _ => by rw [hval x hx i, ite_eq_left rfl]
+  obtain ⟨⟨i, t⟩, hv⟩ : ∃ v, y v ≠ x v := by
+    by_contra! h
+    exact hyx (funext h)
+  rw [Finset.prod_apply]
+  exact prod_eq_zero (mem_univ i)
+    (by rw [hval y hy i, ite_eq_right fun h => hv (congrFun h t).symm])
 
 /-! ### Partial transversals -/
 
