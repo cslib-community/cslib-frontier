@@ -276,28 +276,19 @@ private theorem liftFlatOp_eval_eq_some {w outVal : ℕ} {o : WordRAM.Op B r} {x
     {y' : Data FlatPort (r + 1)}
     (h : (liftFlatOp o).eval w (liftFlatData w x outVal) = some y') :
     ∃ y, o.eval w x = some y ∧ y' = liftFlatData w y outVal := by
-  match o, h with
-  | .const d v, h =>
-    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
-    exact ⟨x.set d v, WordRAM.Data.put_of_fits hv, liftFlatData_set ..⟩
-  | .copy d s, rfl =>
-    exact ⟨x.set d (x.regs s), rfl, by simpa [liftFlatData] using liftFlatData_set ..⟩
-  | .alu f d args, h =>
-    obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hput
-    exact ⟨x.set d v, WordRAM.Op.eval_alu_eq_some.mpr
-      ⟨v, by simpa [liftFlatData, Function.comp_def] using hv, hf, rfl⟩, liftFlatData_set ..⟩
-  | .load d a, h =>
-    obtain ⟨_, hr, hput⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨-, rfl⟩ := WordTape.read?_eq_some.mp hr
-    obtain ⟨-, rfl⟩ := Data.put_eq_some.mp hput
-    exact ⟨x.set d (x.mem (x.regs a)), rfl,
-      by simpa [liftFlatData, flatStore] using liftFlatData_set ..⟩
-  | .store a s, h =>
-    obtain ⟨_, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨-, -, rfl⟩ := WordTape.write?_eq_some.mp hw
-    exact ⟨x.write (x.regs a) (x.regs s), rfl,
-      by simpa [liftFlatData, flatStore] using liftFlatData_write ..⟩
+  have hev := liftFlatOp_eval (w := w) (outVal := outVal) (o := o) (x := x) <| by
+    match o, h with
+    | .const .., _ | .copy .., _ | .alu .., _ => trivial
+    | .load _ _, h =>
+      obtain ⟨_, hr, hput⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨ha, rfl⟩ := WordTape.read?_eq_some.mp hr
+      simpa [Fits, liftFlatData, flatStore] using And.intro ha (Data.put_eq_some.mp hput).1
+    | .store _ _, h =>
+      obtain ⟨_, hw, -⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨ha, hv, -⟩ := WordTape.write?_eq_some.mp hw
+      simpa [Fits, liftFlatData, flatStore] using And.intro ha hv
+  obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp (hev.symm.trans h)
+  exact ⟨y, hy, rfl⟩
 
 private theorem compileFlat_next_sound {w outVal : ℕ} {p : WordRAM.Program B r}
     {s s' : WordRAM.State r}
@@ -583,33 +574,27 @@ private theorem liftResizableOp_eval_eq_some {w : ℕ} {o : WordRAM.Op B r} {x y
     Resizable.evalResizable w o (toRData x) = some (toRData y) ∧
       (y.tapes ()).width = (x.tapes ()).width ∧
       ∀ a, (y.tapes ()).frontier ≤ a → (y.tapes ()).mem a = 0 := by
-  have hrest : Resizable.evalResizable w o (toRData x) = some (toRData y) ∧
-      ∀ a, (y.tapes ()).frontier ≤ a → (y.tapes ()).mem a = 0 := by
-    cases o with
-    | const d v =>
-      obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
-      exact ⟨Resizable.RData.put_of_fits hv, hz⟩
-    | copy d s =>
-      cases h
-      exact ⟨rfl, hz⟩
-    | alu f d args =>
-      obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hput
-      exact ⟨Option.bind_eq_some_iff.mpr ⟨v, hv, Resizable.RData.put_of_fits hf⟩, hz⟩
-    | load d a =>
-      obtain ⟨v, hr, hput⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨ha, rfl⟩ := WordTape.read?_eq_some.mp hr
-      obtain ⟨-, rfl⟩ := Data.put_eq_some.mp hput
-      exact ⟨by simp [Resizable.evalResizable, toRData, ha, Resizable.RData.set, Data.set], hz⟩
-    | store a s =>
-      obtain ⟨t', hw, rfl⟩ := Option.map_eq_some_iff.mp h
-      obtain ⟨ha, -, rfl⟩ := WordTape.write?_eq_some.mp hw
-      refine ⟨by simp [Resizable.evalResizable, toRData, ha, Resizable.RData.write, Data.setTape],
-        fun b hb => ?_⟩
-      simp only [Data.setTape, Function.update_self] at hb ⊢
-      rw [Function.update_of_ne (by omega)]
-      exact hz b hb
-  exact ⟨hrest.1, Op.eval_width_eq h (), hrest.2⟩
+  match o, h with
+  | .const d v, h =>
+    obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp h
+    exact ⟨Resizable.RData.put_of_fits hv, rfl, hz⟩
+  | .copy _ _, rfl => exact ⟨rfl, rfl, hz⟩
+  | .alu f d args, h =>
+    obtain ⟨v, hv, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hf, rfl⟩ := Data.put_eq_some.mp hput
+    exact ⟨Option.bind_eq_some_iff.mpr ⟨v, hv, Resizable.RData.put_of_fits hf⟩, rfl, hz⟩
+  | .load _ _, h =>
+    obtain ⟨_, hr, hput⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨ha, rfl⟩ := WordTape.read?_eq_some.mp hr
+    obtain ⟨-, rfl⟩ := Data.put_eq_some.mp hput
+    exact ⟨by simp [Resizable.evalResizable, toRData, ha, Resizable.RData.set, Data.set], rfl, hz⟩
+  | .store _ _, h =>
+    obtain ⟨_, hw, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨ha, -, rfl⟩ := WordTape.write?_eq_some.mp hw
+    refine ⟨by simp [Resizable.evalResizable, toRData, ha, Resizable.RData.write, Data.setTape],
+      by simp [Data.setTape], fun b hb => ?_⟩
+    simp only [Data.setTape, Function.update_self] at hb ⊢
+    rw [Function.update_of_ne (by omega), hz b hb]
 
 private theorem rDemonicExec_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode B r}
     {Q P : Resizable.RData r → Prop}
@@ -727,23 +712,18 @@ private theorem codeExecPeak_grow_inv {w L_peak : ℕ} {dst : Fin r} {x : Data U
       post y (fun i => (y.tapes i).frontier)) :
     Resizable.RDemonicExec (B := B) w L_peak (.grow dst) (toRData x) 1 fun y =>
       (∃ peak, post (ofRData w y) peak) ∧ ∀ a, y.frontier ≤ a → y.mem a = 0 := by
-  have hpush₀ : (x.tapes ()).push? 0 = some
-      ⟨(x.tapes ()).width, (x.tapes ()).frontier + 1,
-        Function.update (x.tapes ()).mem (x.tapes ()).frontier 0⟩ :=
-    WordTape.push?_eq_some.mpr ⟨fits_zero _, rfl⟩
   have hL : (x.tapes ()).frontier + 1 ≤ L_peak := by
-    refine hpeak _ _ (hp 0 _ hpush₀) (by simpa [Data.set, Data.setTape] using hw) fun a ha => ?_
+    refine hpeak _ _ (hp 0 _ (WordTape.push?_eq_some.mpr ⟨fits_zero _, rfl⟩))
+      (by simpa [Data.set, Data.setTape] using hw) fun a ha => ?_
     simp only [Data.set, Data.setTape, Function.update_self] at ha ⊢
-    rw [Function.update_of_ne (by omega)]
-    exact hz a (by omega)
+    rw [Function.update_of_ne (by omega), hz a (by omega)]
   refine .grow hL hfit fun mem' hgrow => ⟨⟨fun _ => (x.tapes ()).frontier + 1, ?_⟩, hgrow.2.2⟩
   let t' : WordTape := ⟨w, (x.tapes ()).frontier + 1, mem'⟩
   obtain ⟨v, hpush⟩ := (push?_iff_demonicGrow (t := x.tapes ()) (t' := t')
     fun a ha => hz a (by omega)).mpr ⟨hw.symm, rfl, hw.symm ▸ hgrow⟩
-  have hy : ofRData w ⟨Function.update x.regs dst (x.tapes ()).frontier, mem',
-      (x.tapes ()).frontier + 1⟩ = (x.setTape () t').set dst (x.tapes ()).frontier :=
-    Data.ext rfl (funext fun () => rfl)
-  simpa only [toRData, hy, Data.set, Data.setTape, t', Function.update_self] using hp v t' hpush
+  have hy := ofRData_toRData (w := w) (x := (x.setTape () t').set dst (x.tapes ()).frontier)
+    (by simp [Data.set, Data.setTape, t'])
+  simpa only [toRData, Data.set, Data.setTape, t', Function.update_self] using hy ▸ hp v t' hpush
 
 private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code singleResizableSig B r}
     {x : Data Unit r} {post : Data Unit r → (Unit → ℕ) → Prop}
@@ -763,21 +743,17 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
     · obtain ⟨he', hwy, hzy⟩ := liftResizableOp_eval_eq_some hz heval
       have hwy' := hwy.trans hw
       exact .op (hpeak _ _ hp hwy' hzy) he' ⟨⟨_, by rwa [ofRData_toRData hwy']⟩, hzy⟩
-    · obtain ⟨_, hpop, rfl⟩ := Option.map_eq_some_iff.mp heval
-      obtain ⟨hpos, rfl⟩ := WordTape.pop?_eq_some.mp hpop
-      have hx' : ofRData w ⟨x₁.regs, clear (x₁.tapes ()).mem ((x₁.tapes ()).frontier - 1) 1,
-          (x₁.tapes ()).frontier - 1⟩ = x₁.setTape () ⟨(x₁.tapes ()).width,
-          (x₁.tapes ()).frontier - 1, Function.update (x₁.tapes ()).mem
-            ((x₁.tapes ()).frontier - 1) 0⟩ := by
-        rw [clear_succ, clear_zero, Nat.add_zero]
-        exact Data.ext rfl (funext fun () => WordTape.ext hw.symm rfl rfl)
+    · obtain ⟨t', hpop, rfl⟩ := Option.map_eq_some_iff.mp heval
+      obtain ⟨hpos, ht'⟩ := WordTape.pop?_eq_some.mp hpop
+      have hwy : ((x₁.setTape () t').tapes ()).width = w := by simpa [Data.setTape, ← ht'] using hw
       have hzy : ∀ a, (x₁.tapes ()).frontier - 1 ≤ a →
           Function.update (x₁.tapes ()).mem ((x₁.tapes ()).frontier - 1) 0 a = 0 := fun a ha => by
         rw [Function.update_apply]
         exact ite_eq_left_iff.mpr fun hne => hz a (by omega)
-      have hL := hpeak _ _ hp (by simpa [Data.setTape] using hw) (by simpa [Data.setTape] using hzy)
-      exact .shrink hL hpos ⟨⟨fun t => (x₁.tapes t).frontier, hx' ▸ hp⟩, by
-        simpa [toRData, clear_succ, clear_zero, Nat.add_zero] using hzy⟩
+      rw [← ofRData_toRData hwy] at hp
+      exact .shrink (hpeak _ _ hp rfl (by simpa [ofRData, toRData, Data.setTape, ← ht'] using hzy))
+        hpos ⟨⟨_, by simpa [toRData, Data.setTape, ← ht', clear_succ, clear_zero] using hp⟩,
+          by simpa [toRData, clear_succ, clear_zero] using hzy⟩
   | grow hfit hp =>
     cases c <;> cases hc
     exact codeExecPeak_grow_inv hw hz hpeak hfit hp
