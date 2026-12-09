@@ -48,11 +48,6 @@ open scoped ENNReal NNReal
 
 attribute [local fun_prop] computableInPolyTime_wordCheck_comp
 
-@[local fun_prop]
-private theorem computable_savedCoinBudget (c d keyC keyD : ℕ) :
-    ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
-  unfold savedCoinBudget; fun_prop
-
 /-- Typed-domain query adapter mapping deterministic word `ForgerSpec` queries to typed
 `ForgerSpec` queries. -/
 private noncomputable def detAdaptHandler (sys : WordTrapdoorPreimageSystem) (n bound : ℕ) :
