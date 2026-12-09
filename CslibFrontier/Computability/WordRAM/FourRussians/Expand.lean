@@ -37,7 +37,8 @@ bounded, trace, randomized, and resizable Word-RAM judgments, and flat-to-struct
   `Cslib.WordRAM.FourRussians.expandRCode`, `Cslib.WordRAM.FourRussians.Code.AllOps`,
   `Cslib.WordRAM.FourRussians.RCode.AllOps`, `Cslib.WordRAM.FourRussians.RCode.IsShrinkFree`:
   basis-polymorphic macro-expansion and static code predicates.
-* `Cslib.WordRAM.FourRussians.ofProgramCode`: fixed-`p` PC-dispatch interpreter for flat programs.
+* `Cslib.WordRAM.FourRussians.ofProgramCode`, `Cslib.WordRAM.FourRussians.dispatchInstr`,
+  `Cslib.WordRAM.FourRussians.dispatchList`: fixed-`p` PC-dispatch interpreter for flat programs.
 
 ## Main results
 
@@ -1174,7 +1175,7 @@ theorem expandRCodeWithGrow_execRCodeDist_if {B B' : Basis} {r r' w L_peak L_pea
 /-- Compile one flat `Instr .standard r_p` into a structured `Code .standard (r_p + 3)`
 step on `(r_p + 0 = pc, r_p + 1 = haltedFlag, r_p + 2 = outVal)`, advancing `pc` by `1` for
 `.op`, `.rand`, and fallthrough `.branch` steps. -/
-private def dispatchInstr {r_p : ℕ} (i : Instr .standard r_p) : Code .standard (r_p + 3) :=
+@[expose] def dispatchInstr {r_p : ℕ} (i : Instr .standard r_p) : Code .standard (r_p + 3) :=
   let rPc : Fin (r_p + 3) := Fin.natAdd r_p 0
   let rHalt : Fin (r_p + 3) := Fin.natAdd r_p 1
   let rOut : Fin (r_p + 3) := Fin.natAdd r_p 2
@@ -1191,7 +1192,7 @@ private def dispatchInstr {r_p : ℕ} (i : Instr .standard r_p) : Code .standard
 
 /-- Dispatch on `rPc` across `p.drop k` (`k ≤ pc < p.length`), costing `2 * (pc - k)` skipped
 instructions before entering the matching `dispatchInstr`. -/
-private def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
+@[expose] def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → Code .standard (r_p + 3)
   | [] => .skip
   | [i] => dispatchInstr i
   | i :: rest =>
@@ -1202,7 +1203,7 @@ private def dispatchList {r_p : ℕ} (k : ℕ) : List (Instr .standard r_p) → 
 
 /-- Fixed-`p` structured PC-dispatch interpreter for flat `Program .standard r_p` using 3 extra
 registers: `pc`, `haltedFlag`, `outVal`. Preserves `¬ReadsWidth`. -/
-def ofProgramCode {r_p : ℕ} (p : Program .standard r_p) : Code .standard (r_p + 3) :=
+@[expose] def ofProgramCode {r_p : ℕ} (p : Program .standard r_p) : Code .standard (r_p + 3) :=
   .loopUntil (.lt (Fin.natAdd r_p 0) (Fin.natAdd r_p 1)) (dispatchList 0 p)
 
 private theorem dispatchList_all {r_p : ℕ} (P : Code .standard (r_p + 3) → Prop)
