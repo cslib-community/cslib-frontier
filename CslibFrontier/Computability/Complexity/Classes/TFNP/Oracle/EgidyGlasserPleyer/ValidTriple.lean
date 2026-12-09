@@ -116,16 +116,16 @@ private theorem exists_stage_lt_le {m n : ℕ} (h : stage m < n) :
 
 /-- `‖w‖`: the least `n` exceeding the length of every word of `dom w`. For `dom w = Σ≤s` it is
 `s + 1` (`domLength_eq`), the length of the word `0^{s+1}` that represents the number
-`|w| = 2^{s+1} - 1` [EgidyGlasserPleyer2026, Observation 27]. -/
-@[expose] noncomputable def domLength (w : PartialOracle) : ℕ :=
-  sInf {n | ∀ v ∈ w.dom, v.length < n}
+`|w| = 2^{s+1} - 1` [EgidyGlasserPleyer2026, Observation 27]. It is `⊤` when the lengths of
+the words of `dom w` are unbounded. -/
+@[expose] noncomputable def domLength (w : PartialOracle) : ℕ∞ :=
+  ⨅ (n : ℕ) (_ : ∀ v ∈ w.dom, v.length < n), (n : ℕ∞)
 
 theorem domLength_eq {w : PartialOracle} {s : ℕ} (h : w.dom = {v | v.length ≤ s}) :
-    domLength w = s + 1 := by
-  refine le_antisymm (Nat.sInf_le fun v hv => ?_) (le_csInf ⟨s + 1, fun v hv => ?_⟩ fun n hn => ?_)
+    domLength w = (s + 1 : ℕ) := by
+  refine le_antisymm (iInf₂_le _ fun v hv => ?_) (le_iInf₂ fun n hn => ?_)
   · rw [h] at hv; exact Nat.lt_succ_of_le hv
-  · rw [h] at hv; exact Nat.lt_succ_of_le hv
-  · simpa using hn (List.replicate s false) (by rw [h]; simp)
+  · exact Nat.cast_le.2 (by simpa using hn (List.replicate s false) (by rw [h]; simp))
 
 private theorem le_of_dom_eq {w w' : PartialOracle} {a b : ℕ} (hw : w.dom = {v | v.length ≤ a})
     (hw' : w'.dom = {v | v.length ≤ b}) (h : w.dom ⊆ w'.dom) : a ≤ b := by
@@ -242,16 +242,13 @@ namespace Triple
 instance : PartialOrder Triple where
   le t t' := t.oracle.Extends t'.oracle ∧ t.rho ≤ t'.rho ∧ t.delta ≤ t'.delta
   le_refl t := ⟨.refl _, le_rfl, le_rfl⟩
-  le_trans _ _ _ h h' := ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, h.2.2.trans h'.2.2⟩
+  le_trans _ _ _ := fun ⟨ho, hr, hd⟩ ⟨ho', hr', hd'⟩ => ⟨ho.trans ho', hr.trans hr', hd.trans hd'⟩
   le_antisymm := by
-    rintro ⟨w, r, d⟩ ⟨w', r', d'⟩ h h'
-    obtain rfl : w = w' := h.1.antisymm h'.1
-    obtain rfl : r = r' := le_antisymm h.2.1 h'.2.1
-    obtain rfl : d = d' := le_antisymm h.2.2 h'.2.2
+    rintro ⟨w, r, d⟩ ⟨w', r', d'⟩ ⟨ho, hr, hd⟩ ⟨ho', hr', hd'⟩
+    obtain rfl : w = w' := ho.antisymm ho'
+    obtain rfl : r = r' := le_antisymm hr hr'
+    obtain rfl : d = d' := le_antisymm hd hd'
     rfl
-
-theorem le_def {t t' : Triple} :
-    t ≤ t' ↔ t.oracle.Extends t'.oracle ∧ t.rho ≤ t'.rho ∧ t.delta ≤ t'.delta := Iff.rfl
 
 theorem extends_of_le {t t' : Triple} (h : t ≤ t') : t.oracle.Extends t'.oracle := h.1
 
@@ -272,7 +269,7 @@ structure Valid (t : Triple) : Prop where
   /-- V3: the oracle is defined exactly on `Σ≤s` for a stage `s`. -/
   dom_eq : ∃ i, t.oracle.dom = {v | v.length ≤ stage i}
   /-- V4: every search space below `‖w‖` contains a word answered *yes*. -/
-  exists_mem_searchSpace : ∀ d ∈ searchLengths, d < domLength t.oracle →
+  exists_mem_searchSpace : ∀ d ∈ searchLengths, (d : ℕ∞) < domLength t.oracle →
     ∃ u ∈ searchSpace d, t.oracle u = some true
   /-- V5: `F_i` is diagonalized against on `0^{Δ(i)}`. -/
   diagonalizes : ∀ ⦃i n⦄, n ∈ t.delta i → Diagonalizes t.oracle i n
@@ -309,14 +306,14 @@ theorem encodesAt_of_extends (ht : t.Valid) {w' : PartialOracle} (hext : t.oracl
 
 /-- **Observation 27** [EgidyGlasserPleyer2026]: `‖w‖ = s + 1` for `dom w = Σ≤s`. -/
 theorem domLength_eq (ht : t.Valid) : ∃ i, t.oracle.dom = {v | v.length ≤ stage i} ∧
-    domLength t.oracle = stage i + 1 := by
+    domLength t.oracle = (stage i + 1 : ℕ) := by
   obtain ⟨i, h⟩ := ht.dom_eq
   exact ⟨i, h, EgidyGlasserPleyer.domLength_eq h⟩
 
-/-- **Observation 27** [EgidyGlasserPleyer2026]: `‖w‖ ∈ D`. -/
-theorem domLength_mem (ht : t.Valid) : domLength t.oracle ∈ searchLengths := by
+/-- **Observation 27** [EgidyGlasserPleyer2026]: `‖w‖ ∈ D`; in particular `‖w‖` is finite. -/
+theorem domLength_mem (ht : t.Valid) : (domLength t.oracle).toNat ∈ searchLengths := by
   obtain ⟨i, -, h⟩ := ht.domLength_eq
-  exact ⟨i, h.symm⟩
+  exact ⟨i, by rw [h, ENat.toNat_natCast]⟩
 
 /-- **Claim 29** [EgidyGlasserPleyer2026]: at a codeword `code(i, v) ∈ R_ϱ ∩ dom w`, some accepting
 path of `N_i^w(v)` starts with the bit `w(code(i, v))`. -/
@@ -388,7 +385,7 @@ theorem valid_initialTriple : initialTriple.Valid where
   dom_eq := ⟨0, dom_initialOracle⟩
   exists_mem_searchSpace := by
     rintro _ ⟨k, rfl⟩ h
-    rw [initialTriple, EgidyGlasserPleyer.domLength_eq dom_initialOracle] at h
+    rw [initialTriple, EgidyGlasserPleyer.domLength_eq dom_initialOracle, Nat.cast_lt] at h
     exact absurd (stage_strictMono.monotone (Nat.zero_le k)) (by simp only at h; omega)
   diagonalizes _ _ h := absurd h (Part.notMem_none _)
 
@@ -418,10 +415,11 @@ private theorem exists_mem_searchSpace_of_eqOn (ht' : ({ t with oracle := w' }).
     (hdom' : w'.dom = {v | v.length ≤ stage i}) (hdom : ŵ.dom = w'.dom)
     (heq : Set.EqOn ŵ w' {v | v.length < stage i}) (d : ℕ) (hd : d ∈ searchLengths)
     (hlt : d < domLength ŵ) : ∃ u ∈ searchSpace d, ŵ u = some true := by
-  rw [domLength, hdom, ← domLength, EgidyGlasserPleyer.domLength_eq hdom'] at hlt
+  rw [domLength, hdom, ← domLength, EgidyGlasserPleyer.domLength_eq hdom', Nat.cast_lt] at hlt
   have hne : d ≠ stage i := fun h =>
     Set.disjoint_left.1 disjoint_stages_searchLengths ⟨i, h.symm⟩ hd
-  have hlt' : d < domLength w' := by rw [EgidyGlasserPleyer.domLength_eq hdom']; exact hlt
+  have hlt' : (d : ℕ∞) < domLength w' := by
+    rw [EgidyGlasserPleyer.domLength_eq hdom', Nat.cast_lt]; exact hlt
   obtain ⟨u, hu, hu'⟩ := ht'.exists_mem_searchSpace d hd hlt'
   refine ⟨u, hu, ?_⟩
   rw [heq (show u.length < stage i by rw [length_eq_of_mem_searchSpace hu]; omega)]
@@ -503,9 +501,8 @@ theorem exists_le_dom_eq (ht : t.Safe) {m k : ℕ} (hdom : t.oracle.dom = {v | v
 
 /-- The oracle of Claim 34: `w₁`, answering *no* at the words of length `s` outside `R_ϱ`. -/
 private noncomputable def falseOutside (w : PartialOracle) (ϱ : ℕ → Part ℕ) (s : ℕ) :
-    PartialOracle := by
-  classical
-  exact fun x => if x.length = s ∧ x ∉ requiredCodewords ϱ then some false else w x
+    PartialOracle :=
+  open Classical in fun x => if x.length = s ∧ x ∉ requiredCodewords ϱ then some false else w x
 
 /-- **Claim 34** [EgidyGlasserPleyer2026]: a word `u ∉ dom w` outside `R_ϱ` is answered *no* by
 some valid proper extension of a safe triple. -/
@@ -568,9 +565,9 @@ end Triple
 
 /-- The extension of Claim 31: `w`, answering the remaining words of `Σ≤s` by membership in `W`. -/
 private noncomputable def extendBy (w : PartialOracle) (s : ℕ) (W : Set (List Bool)) :
-    PartialOracle := by
-  classical
-  exact fun v => if v ∈ w.dom then w v else if v.length ≤ s then some (decide (v ∈ W)) else none
+    PartialOracle :=
+  open Classical in
+  fun v => if v ∈ w.dom then w v else if v.length ≤ s then some (decide (v ∈ W)) else none
 
 private theorem valid_extendBy {w : PartialOracle} {i : ℕ}
     (hv : (⟨w, fun _ => Part.none, fun _ => Part.none⟩ : Triple).Valid)
@@ -600,12 +597,12 @@ private theorem valid_extendBy {w : PartialOracle} {i : ℕ}
       split_ifs at h
       simp only [Option.some.injEq, decide_eq_true_eq] at h
       exact Or.inr ⟨i, (hW h).symm⟩
-  · rw [EgidyGlasserPleyer.domLength_eq hdom'] at hlt
-    by_cases hd' : d < domLength w
+  · rw [EgidyGlasserPleyer.domLength_eq hdom', Nat.cast_lt] at hlt
+    by_cases hd' : (d : ℕ∞) < domLength w
     · obtain ⟨u, hu, hu'⟩ := hv.exists_mem_searchSpace d hd hd'
       dsimp only at hu'
       exact ⟨u, hu, by simp [extendBy, show u ∈ w.dom by simp [hu'], hu']⟩
-    · rw [EgidyGlasserPleyer.domLength_eq hdom] at hd'
+    · rw [EgidyGlasserPleyer.domLength_eq hdom, Nat.cast_lt] at hd'
       obtain rfl := eq_of_mem_searchLengths (k := i) hd (by omega) (by omega)
       obtain ⟨u, huW, huS⟩ := hne
       have hlen := length_eq_of_mem_searchSpace huS
@@ -652,7 +649,7 @@ private theorem exists_of_mem_requiredCodewords_update {ϱ : ℕ → Part ℕ} {
 
 /-- The first part of the proof of Claim 39: `(w, ϱ ∪ {j ↦ ‖w‖}, Δ)` is valid. -/
 private theorem Valid.valid_update (ht : t.Valid) (hj : 1 ≤ j) (hjρ : ¬ (t.rho j).Dom) :
-    ({ t with rho := Function.update t.rho j (Part.some (domLength t.oracle)) }).Valid := by
+    ({ t with rho := Function.update t.rho j (Part.some (domLength t.oracle).toNat) }).Valid := by
   refine ht.withRho_of_encodesAt (fun j' r hr => ?_) fun v hv hv' => ?_
   · by_cases h : j' = j
     · subst h
@@ -661,14 +658,14 @@ private theorem Valid.valid_update (ht : t.Valid) (hj : 1 ≤ j) (hjρ : ¬ (t.r
     · rw [Function.update_of_ne h] at hr; exact ht.rho_mem hr
   · obtain ⟨u, -, hle⟩ := exists_of_mem_requiredCodewords_update hv hv'
     obtain ⟨i, hdom, hlen⟩ := ht.domLength_eq
+    rw [hlen, ENat.toNat_natCast] at hle
     refine encodesAt_of_eq_none (eq_none_of_not_mem_dom fun h => ?_)
     rw [hdom] at h; simp only [Set.mem_ofPred_eq] at h; omega
 
 /-- The oracle `ŵ` of Claim 39: `w'`, answering the codewords `code(j, u)` of length `s` by the
 least first bit of an accepting path of `N_j^{w'}(u)`. -/
-private noncomputable def leastBits (w' : PartialOracle) (j s : ℕ) : PartialOracle := by
-  classical
-  exact fun v => if v.length = s ∧ v ∈ codewordsFor j then
+private noncomputable def leastBits (w' : PartialOracle) (j s : ℕ) : PartialOracle :=
+  open Classical in fun v => if v.length = s ∧ v ∈ codewordsFor j then
     some (decide (false ∉ firstBits w'.toSet j (codeArgs v).2)) else w' v
 
 /-- The least first bit is a first bit, when there is an accepting path. -/
@@ -708,11 +705,11 @@ private theorem encodesAt_leastBits {w' : PartialOracle} {s : ℕ}
 private theorem Safe.extend_update (ht : t.Safe) (hj : 1 ≤ j) (hjρ : ¬ (t.rho j).Dom)
     (h4 : ∀ w' : PartialOracle, ({ t with oracle := w' }).Valid → t ≤ { t with oracle := w' } →
       ∀ u, code j u ∈ w'.dom → (acceptingPaths w'.toSet j u).Nonempty) :
-    ({ t with rho := Function.update t.rho j (Part.some (domLength t.oracle)) }).Safe := by
+    ({ t with rho := Function.update t.rho j (Part.some (domLength t.oracle).toNat) }).Safe := by
   classical
-  set ϱ' := Function.update t.rho j (Part.some (domLength t.oracle))
+  set ϱ' := Function.update t.rho j (Part.some (domLength t.oracle).toNat)
   refine ⟨ht.toValid.valid_update hj hjρ, fun w₁ i hv₁ hle₁ hdom W hW hne => ?_⟩
-  have hρ := le_update hjρ (domLength t.oracle)
+  have hρ := le_update hjρ (domLength t.oracle).toNat
   have hv₁ρ : ({ t with oracle := w₁ }).Valid := hv₁.withRho_of_le hρ
   have hext₁ := extends_of_le hle₁
   obtain ⟨w', hv', hle', hdom', hW'⟩ := ht.extend w₁ i hv₁ρ
@@ -754,7 +751,8 @@ safe and `j ∈ ℕ⁺ \ dom ϱ`. If `(w, ϱ ∪ {j ↦ ‖w‖}, Δ)` is not sa
 relative to any extension `w''` of `w'`; in particular (`w'' = ofSet A`), `N_j^A` rejects `u` for
 every language `A` extending `w'`. -/
 theorem Safe.exists_acceptingPaths_eq_empty (ht : t.Safe) (hj : 1 ≤ j) (hjρ : ¬ (t.rho j).Dom)
-    (hns : ¬ ({ t with rho := Function.update t.rho j (Part.some (domLength t.oracle)) }).Safe) :
+    (hns : ¬ ({ t with
+      rho := Function.update t.rho j (Part.some (domLength t.oracle).toNat) }).Safe) :
     ∃ w' : PartialOracle, ({ t with oracle := w' }).Valid ∧ t ≤ { t with oracle := w' } ∧
       ∃ u, code j u ∈ w'.dom ∧
         ∀ w'' : PartialOracle, w'.Extends w'' → acceptingPaths w''.toSet j u = ∅ := by
