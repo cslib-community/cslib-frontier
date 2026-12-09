@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+import CslibFrontier.Tactic.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 
@@ -141,6 +141,17 @@ private enc_structure encRegisters (φ : Type) (β : Type) (σ : Type) (encF : �
   control : (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS),
   done : encBool
 
+@[local fun_prop]
+private theorem encRegisters_mk_space {α φ β σ : Type} {encIn : α ↪ List Bool}
+    {encF : φ ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool} {Bs : α → ℕ}
+    {c : α → ((φ × Option β) × List φ) × σ} {d : α → Bool}
+    (hc : ComputableInSpace c encIn
+      (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) Bs)
+    (hd : ComputableInSpace d encIn encBool Bs) :
+    ComputableInSpace (fun x => Registers.mk (c x) (d x)) encIn
+      (encRegisters φ β σ encF encB encS) Bs :=
+  encRegisters_mk_budget φ β σ encF encB encS hc hd
+
 /-- The registers after `r` is returned to the innermost waiting frame, if any. The frame `d` fills
 the registers once no frame is left. -/
 private def deliver (d : φ) (l : List φ) (r : β × σ) : Registers φ β σ :=
@@ -166,30 +177,20 @@ private theorem advance_inSpace (d : φ) :
       (encRegisters φ β σ encF encB encS)
       fun p =>
         (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF) p).length := by
-  have hcall : ComputableInSpace
-      (fun p : (φ × φ) × σ × List φ =>
-        (⟨(((p.1.2, none), p.1.1 :: p.2.2), p.2.1), false⟩ : Registers φ β σ))
-      (encProd (encProd encF encF) (encProd encS (encList encF)))
+  have hstep : ComputableInSpace
+      (fun q : ((φ × φ) ⊕ β) × σ × List φ => advance d q.2.2 (q.1, q.2.1))
+      (encProd (encSum (encProd encF encF) encB) (encProd encS (encList encF)))
       (encRegisters φ β σ encF encB encS)
-      fun p => (encProd (encProd encF encF) (encProd encS (encList encF)) p).length := by
-    have hc := fst (encProd encF encF) (encProd encS (encList encF))
-    have hs := snd (encProd encF encF) (encProd encS (encList encF))
-    exact encRegisters_mk_budget φ β σ encF encB encS
-      (budget_prod (budget_prod (budget_prod hc.snd' (budget_const none))
-        (budget_cons hc.fst' hs.snd')) hs.fst') (budget_const false)
-  have hret : ComputableInSpace (fun p : β × σ × List φ => deliver d p.2.2 (p.1, p.2.1))
-      (encProd encB (encProd encS (encList encF))) (encRegisters φ β σ encF encB encS)
-      fun p => (encProd encB (encProd encS (encList encF)) p).length := by
-    have hv := fst encB (encProd encS (encList encF))
-    have hs := snd encB (encProd encS (encList encF))
-    exact encRegisters_mk_budget φ β σ encF encB encS
-      (budget_prod (budget_prod (budget_prod (budget_headD d hs.snd') (budget_optionSome hv))
-        (budget_tail hs.snd')) hs.fst') (budget_isEmpty hs.snd')
-  have hp := fst (encProd (encSum (encProd encF encF) encB) encS) (encList encF)
-  have hl := snd (encProd (encSum (encProd encF encF) encB) encS) (encList encF)
-  refine (budget_comp_linear (sumElimFst hcall hret)
-    (budget_prod hp.fst' (budget_prod hp.snd' hl))).of_enc_eq fun p => ?_
-  rcases p with ⟨⟨c | v, s⟩, l⟩ <;> rfl
+      (fun q =>
+        (encProd (encSum (encProd encF encF) encB) (encProd encS (encList encF)) q).length) := by
+    space [advance, deliver]
+  exact (budget_comp_linear hstep (by space : ComputableInSpace
+    (fun p : (((φ × φ) ⊕ β) × σ) × List φ => (p.1.1, p.1.2, p.2))
+    (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF))
+    (encProd (encSum (encProd encF encF) encB) (encProd encS (encList encF)))
+    fun p =>
+      (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF) p).length)).of_enc_eq
+    fun ⟨⟨_, _⟩, _⟩ => rfl
 
 private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
     {proj : ((φ × Option β) × List φ) × σ → χ} {body : χ × α → ((φ × φ) ⊕ β) × σ}
@@ -322,9 +323,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
   have hstart : ComputableInSpace
       (fun a => (⟨(((((init a).1, none), []), (init a).2)), false⟩ : Registers φ β σ)) encA
       (encRegisters φ β σ encF encB encS) S :=
-    encRegisters_mk_budget φ β σ encF encB encS
-      (budget_prod (budget_prod (budget_prod hinit.fst' (budget_const none)) (budget_const []))
-        hinit.snd') (budget_const false)
+    encRegisters_mk_budget φ β σ encF encB encS (by space) (budget_const false)
   have hends (a : α) := ends_of_runs (encB := encB) (encS := encS) (d := d)
     (z := deliver d [] (f a)) (K := B a) (M := M a) (fun p => hk (proj p.1, p.2))
     (by dsimp only [M]; omega) (h a) (by simp)

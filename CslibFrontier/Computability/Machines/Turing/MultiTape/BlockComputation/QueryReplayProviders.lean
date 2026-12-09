@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.Space
 
@@ -123,38 +122,31 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
 private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
     (fun a : Args k Q => block a.width a.ports a.previous a.providers h d) encArgs (encList encNat)
     (fun a => (encArgs a).length) := by
-  let P := encProd (encArgs (k := k) (Q := Q)) (encFinite (Fin 3))
-  have hblankArg : ComputableInSpace (fun a : Args k Q => (a.previous.2.2.2 h, a.width))
-      encArgs (encProd (encList encNat) encNat) fun a => (encArgs a).length := by space
-  have hblank := budget_comp_linear zeroMap_inSpace (budget_comp_linear (listTake encNat) hblankArg)
-  have hdrop := budget_comp_linear (listDrop encNat)
-    (by space : ComputableInSpace
-      (fun p : Args k Q × Fin 3 => ((p.1.providers h d).2.2.2 h, p.2.val * p.1.width))
-      P (encProd (encList encNat) encNat) fun p => (P p).length)
-  have hselected := budget_comp_linear (listTake encNat)
-    (by space : ComputableInSpace
-      (fun p : Args k Q × Fin 3 => (((p.1.providers h d).2.2.2 h).drop (p.2.val * p.1.width),
-        p.1.width)) P (encProd (encList encNat) encNat) fun p => (P p).length)
-  refine (budget_comp_linear (optionElimSnd hblank hselected)
-    (by space : ComputableInSpace (fun a : Args k Q => (a, a.ports h d))
-      encArgs (encProd encArgs (encSilentOption (encFinite (Fin 3))))
-      fun a => (encArgs a).length)).of_enc_eq ?_
-  intro a
-  cases hp : a.ports h d <;> simp [block, hp]
+  have := zeroMap_inSpace
+  space [block]
 
 /-- Uniform native assembly, charging every supplied buffer and retaining the control record
 without a lookup over possible window values. -/
 theorem combine_inSpace : ComputableInSpace (combine (k := k) (Q := Q)) encArgs encRawResult
     (fun a => (encArgs a).length) := by
-  have hprevious := of_inO (encArgs_previous_inO (k := k) (Q := Q))
-  have hcells := pi_linear (Index := Fin k) fun h =>
-    budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
-      (budget_prod (block_inSpace (Q := Q) h 0)
-        (budget_comp_linear (of_inO (ComputableInDegree.listAppend encNat).inO_one)
-          (budget_prod (block_inSpace (Q := Q) h 1) (block_inSpace (Q := Q) h 2))))
-  refine (budget_prod hprevious.fst'
-    (budget_prod hprevious.snd'.fst' (budget_prod hprevious.snd'.snd'.fst' hcells))).of_enc_eq ?_
-  rintro ⟨b, ports, ⟨control, residues, track, cells⟩, providers⟩
-  simp only [combine, encRawResult, List.append_assoc]
+  have hcells : ComputableInSpace
+      (fun a : Args k Q => fun h : Fin k =>
+        block a.width a.ports a.previous a.providers h 0 ++
+          block a.width a.ports a.previous a.providers h 1 ++
+          block a.width a.ports a.previous a.providers h 2)
+      encArgs (encPi (encList encNat)) (fun a => (encArgs a).length) :=
+    pi_linear fun h => by
+      have := block_inSpace (Q := Q) h 0
+      have := block_inSpace (Q := Q) h 1
+      have := block_inSpace (Q := Q) h 2
+      space
+  refine (by space [encRawResult] : ComputableInSpace
+      (fun a : Args k Q => (a.previous.1, a.previous.2.1, a.previous.2.2.1, fun h =>
+        block a.width a.ports a.previous a.providers h 0 ++
+          block a.width a.ports a.previous a.providers h 1 ++
+          block a.width a.ports a.previous a.providers h 2))
+      encArgs encRawResult (fun a => (encArgs a).length)).of_enc_eq ?_
+  rintro ⟨_, _, ⟨_, _, _, _⟩, _⟩
+  rfl
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers
