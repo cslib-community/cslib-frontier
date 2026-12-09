@@ -19,7 +19,13 @@ with a projection `ℤ₂ → ℤ₃` followed by an addition modulo `3`, evalua
 number of ciphertexts of a projection gate; correctness, simulator correctness, legality of the
 reduction and the reduction identity instantiated with injective tweaks; the mixed-modulus CCR
 games on an adversary that makes no query, which has advantage `0`; and a legal one-query adversary
-with advantage `1 / 2` against the constant zero hash. -/
+with advantage `1 / 2` against the constant zero hash.
+
+Word-level checks (`BMR16.Word`): admissibility, plaintext and garbled evaluation of the
+three-gate circuit `wordCrossMulC` (projection, addition, multiplication) and the projection
+`wordProj3To2C` from `ℤ₃` to `ℤ₂` with its `2` non-zero ciphertext rows, rejected challenges, and
+instances of word-level correctness and polynomial-time evaluation. A trace test checks that the
+reduction of the typed projection `proj3To2C` asks its queries under one tweak. -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
@@ -395,45 +401,15 @@ theorem proj3To2C_reduction_isRun_same_tweak :
 /-- Instantiation of `evalGarbledWord_garbleViewFromCoins` and
 `computableInPolyTime_evalGarbledWord` on `wordCrossMulC`. -/
 theorem wordCrossMulC_garble_correct_and_polyTime :
-    (∀ (k : ℕ) (δs E : List (List ℕ)),
-      δs.length = 2 →
-      (∀ i < 2, (δs.getD i []).length = 1 ∧ ∀ v ∈ δs.getD i [], v < [2, 3].getD i 2) →
-      E.length = 2 → (∀ idx < 2,
-        (E.getD idx []).length = 2 ∧ ∀ v ∈ E.getD idx [], v < [2, 3].getD ([0, 1].getD idx 0) 2) →
-      admissibleBMR k [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = true →
+    (∀ (k : ℕ) (δs E : List (List ℕ)), admissibleBMR k [2, 3] ⟨wordCrossMulC, [1, 2]⟩ = true →
       evalGarbledWord testWordHash k [2, 3] [1, 1] wordCrossMulC.shape
         (garbleViewFromCoins testWordHash k [2, 3] [1, 1] ⟨wordCrossMulC, [1, 2]⟩ δs E) = [0]) ∧
       ComputableInPolyTime (fun p : (ℕ × List ℕ × List ℕ) × (WordBMRShape × BMRView) =>
         evalGarbledWord testWordHash p.1.1 p.1.2.1 p.1.2.2 p.2.1 p.2.2)
         (encProd (encProd encUnary (encProd (encList encUnary) (encList encUnary)))
           (encProd encWordBMRShape encBMRView)) (encList encUnary) := by
-  refine ⟨fun k δs E hδ1 hδ2 hE1 hE2 hadm => ?_, ?_⟩
-  · have hδs : δs.length = ([2, 3] : List ℕ).length ∧ ∀ i < ([2, 3] : List ℕ).length,
-        (δs.getD i []).length = sortKeyLenAt [1, 1] i ∧
-          ∀ v ∈ δs.getD i [], v < sortModAt [2, 3] i := by
-      refine ⟨hδ1, fun i hi => ?_⟩
-      have hi2 : i < 2 := by simpa only [List.length_cons, List.length_nil] using hi
-      obtain ⟨hl, hm⟩ := hδ2 i hi2
-      have hk1 : sortKeyLenAt [1, 1] i = 1 := by
-        rcases i with _ | _ | i <;> [rfl; rfl; omega]
-      have hm1 : sortModAt [2, 3] i = [2, 3].getD i 2 := by
-        rcases i with _ | _ | i <;> [rfl; rfl; omega]
-      exact ⟨hl.trans hk1.symm, fun v hv => (hm v hv).trans_eq hm1.symm⟩
-    have hE : E.length = wordCrossMulC.inputSorts.length ∧
-        ∀ idx < wordCrossMulC.inputSorts.length,
-          let s := wordCrossMulC.inputSorts.getD idx 0
-          (E.getD idx []).length = sortKeyLenAt [1, 1] s + 1 ∧
-            ∀ v ∈ E.getD idx [], v < sortModAt [2, 3] s := by
-      refine ⟨hE1, fun idx hidx => ?_⟩
-      have hidx2 : idx < 2 := by change idx < 2 at hidx; exact hidx
-      obtain ⟨hl, hm⟩ := hE2 idx hidx2
-      have hk1 : sortKeyLenAt [1, 1] (wordCrossMulC.inputSorts.getD idx 0) + 1 = 2 := by
-        rcases idx with _ | _ | idx <;> [rfl; rfl; omega]
-      have hm1 : sortModAt [2, 3] ([0, 1].getD idx 0) =
-          [2, 3].getD ([0, 1].getD idx 0) 2 := by
-        rcases idx with _ | _ | idx <;> [rfl; rfl; omega]
-      exact ⟨hl.trans hk1.symm, fun v hv => (hm v hv).trans_eq hm1.symm⟩
-    exact (evalGarbledWord_garbleViewFromCoins hadm hδs hE).trans (by decide)
+  refine ⟨fun k δs E hadm => (evalGarbledWord_garbleViewFromCoins hadm δs E).trans (by decide),
+    ?_⟩
   · exact computableInPolyTime_evalGarbledWord computableInPolyTime_testWordHash
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
