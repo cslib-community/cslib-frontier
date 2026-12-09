@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.RealArithmetic.Encoding
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Modular evaluation and size bounds for real-arithmetic terms
@@ -154,20 +155,11 @@ theorem toPolynomial_bounds {n : ℕ} (t : Term n) :
       And.intro hlen (Nat.one_le_two_pow (n := (encTerm n (.var i)).length))
   | add l r hl hr =>
     have hlen := (length_add_mul l r).1
-    let b := (encTerm n l).length + (encTerm n r).length
-    refine ⟨(totalDegree_add _ _).trans (max_le (by omega) (by omega)),
-      (coeffNorm1_add_le _ _).trans ?_⟩
-    calc _ ≤ 2 ^ b + 2 ^ b := Nat.add_le_add
-          (hl.2.trans (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _)))
-          (hr.2.trans (Nat.pow_le_pow_right (by decide) (Nat.le_add_left _ _)))
-      _ ≤ _ := by
-        rw [← mul_two, ← pow_succ]
-        exact Nat.pow_le_pow_right (by decide) hlen
+    exact ⟨(totalDegree_add _ _).trans (max_le (by omega) (by omega)),
+      (coeffNorm1_add_le _ _).trans ((Nat.add_le_add hl.2 hr.2).trans (by nat_log))⟩
   | mul l r hl hr =>
     have hlen := (length_add_mul l r).2
-    refine ⟨(totalDegree_mul _ _).trans ((Nat.add_le_add hl.1 hr.1).trans (by omega)), ?_⟩
-    refine (coeffNorm1_mul_le _ _).trans ((Nat.mul_le_mul hl.2 hr.2).trans ?_)
-    rw [← pow_add]
-    exact Nat.pow_le_pow_right (by decide) (by omega)
+    exact ⟨(totalDegree_mul _ _).trans ((Nat.add_le_add hl.1 hr.1).trans (by omega)),
+      (coeffNorm1_mul_le _ _).trans ((Nat.mul_le_mul hl.2 hr.2).trans (by nat_log))⟩
 
 end Cslib.Logic.RealArithmetic.Term

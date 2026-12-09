@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Matrix.Reindex
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -590,9 +591,7 @@ theorem mem_AM : GraphNonIsomorphism ∈ AM encGraphIsomorphism := by
             Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat], pow_succ]
       have hfac : G₀.distinctVertices.length.factorial ≤
           2 ^ (2 * (encGraphIsomorphism ⟨G₀, G₁⟩).length ^ 2) :=
-        (Nat.factorial_le_pow _).trans
-          (((Nat.pow_le_pow_left (Nat.lt_two_pow_self).le _).trans_eq (by rw [← pow_mul])).trans
-            (Nat.pow_le_pow_right (by norm_num) (by omega)))
+        (Nat.factorial_le_pow _).trans (by nat_log)
       omega
   · obtain ⟨G₀, G₁⟩ := a
     have hiso : (⟨G₀, G₁⟩ : GraphIsomorphismInstance) ∈ GraphIsomorphism := not_not.1 ha

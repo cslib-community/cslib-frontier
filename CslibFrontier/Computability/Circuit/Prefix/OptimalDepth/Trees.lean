@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Order.Lattice.Nat
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -73,12 +74,9 @@ theorem IntervalTree.width_le_two_pow {a b : ℕ} (t : IntervalTree a b) :
   induction t with
   | leaf a => simp only [IntervalTree.depth, pow_zero, Nat.add_sub_cancel_left, le_rfl]
   | node L R ihL ihR =>
-    have := L.lt
-    have := R.lt
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_max_left L.depth R.depth)
-    have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_max_right L.depth R.depth)
-    simp only [IntervalTree.depth, Nat.pow_succ]
-    omega
+    have hsum := (Nat.sub_add_sub_cancel R.lt.le L.lt.le).symm.le.trans (Nat.add_le_add ihR ihL)
+    simp only [IntervalTree.depth]
+    nat_log
 
 
 /-- Every interval `(p, q) ∈ t.intervals` satisfies `a ≤ p < q ≤ b`. -/
@@ -235,12 +233,10 @@ theorem GenPrefixTree.outCount_le_two_pow :
       (Finset.single_le_sum (f := fun j : Fin r => (child j).outAt s)
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans
         ((Nat.le_add_left _ _).trans (hout s))
-    have hch (i : Fin r) : 2 * (child i).outCount ≤ 2 ^ d :=
-      calc 2 * (child i).outCount
-          ≤ 2 * 2 ^ (child i).depth := Nat.mul_le_mul_left 2
-            (GenPrefixTree.outCount_le_two_pow (child i) (hch_fan i) (hch_out i))
-        _ = 2 ^ ((child i).depth + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
-        _ ≤ 2 ^ d := Nat.pow_le_pow_right (by decide) (GenPrefixTree.child_depth_lt i)
+    have hch (i : Fin r) : 2 * (child i).outCount ≤ 2 ^ d := by
+      have hi := GenPrefixTree.outCount_le_two_pow (child i) (hch_fan i) (hch_out i)
+      have hd : (child i).depth + 1 ≤ d := GenPrefixTree.child_depth_lt i
+      nat_log
     have hsum : 2 * ∑ i : Fin r, (child i).outCount ≤ r * 2 ^ d := by
       rw [Finset.mul_sum]
       exact (Finset.sum_le_sum fun i _ => hch i).trans_eq (by simp)

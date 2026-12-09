@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -147,13 +148,9 @@ theorem brute_bound_aux (C K₀ N c : ℕ) (hc : 1 ≤ c) :
     N + (C * 2 ^ N + c * c) + 2 ^ (K₀ * (2 * N + 1 + c + c)) ≤
       (C + 3) * (2 ^ ((3 * K₀ + 4) * (N + c)) + 1) := by
   set B := 2 ^ ((3 * K₀ + 4) * (N + c))
-  have hN : 2 ^ N ≤ B := Nat.pow_le_pow_right Nat.one_lt_two.le
-    ((Nat.le_add_right N c).trans (Nat.le_mul_of_pos_left _ (by omega)))
-  have hcc : c * c ≤ B :=
-    ((Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self.le).trans_eq
-      (pow_add 2 c c).symm).trans (Nat.pow_le_pow_right Nat.one_lt_two.le
-        ((by omega : c + c ≤ 4 * (N + c)).trans
-          (Nat.mul_le_mul_right _ (by omega : 4 ≤ 3 * K₀ + 4))))
+  have h4 : 4 * (N + c) ≤ (3 * K₀ + 4) * (N + c) := Nat.mul_le_mul_right _ (by omega)
+  have hN : 2 ^ N ≤ B := by nat_log
+  have hcc : c * c ≤ B := by nat_log
   have hs : 2 ^ (K₀ * (2 * N + 1 + c + c)) ≤ B := Nat.pow_le_pow_right Nat.one_lt_two.le
     ((Nat.mul_le_mul_left K₀ (by omega : 2 * N + 1 + c + c ≤ 3 * (N + c))).trans
       ((le_of_eq (by ring : K₀ * (3 * (N + c)) = 3 * K₀ * (N + c))).trans

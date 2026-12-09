@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Bitwise
@@ -171,12 +172,7 @@ theorem mulCarry_le {x w : ℕ} (hx : x < 2 ^ w) (y k : ℕ) : mulCarry x y k �
 theorem mulCarry_eq_zero {x y w k : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
     (hk : 2 * w ≤ k) : mulCarry x y k = 0 := by
   rw [mulCarry, mulPrefix_eq_mul hx hy hk]
-  apply Nat.div_eq_of_lt
-  calc
-    x * y ≤ x * 2 ^ w := Nat.mul_le_mul_left x (Nat.le_of_lt hy)
-    _ < 2 ^ w * 2 ^ w := Nat.mul_lt_mul_of_pos_right hx (Nat.two_pow_pos w)
-    _ = 2 ^ (2 * w) := by rw [← pow_add]; congr 1; lia
-    _ ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
+  exact Nat.div_eq_of_lt (by nat_log)
 
 /-- Exact carry equations propagate the weighted-prefix invariant through a block. -/
 private theorem mulPrefix_eq_of_carries {x y z j s : ℕ} (c : ℕ → ℕ)

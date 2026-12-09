@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -782,9 +783,7 @@ theorem realizes_readOldEp :
     obtain ⟨hw2, hfit⟩ := h
     first
     | exact Nat.one_lt_two_pow (by omega)
-    | (change 2 < 2 ^ w
-       calc 2 < 2 ^ 2 := by decide
-         _ ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw2)
+    | exact show 2 < 2 ^ w by nat_log
     | exact hfit
   )
 

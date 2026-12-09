@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration.ResidueAdd
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlocks
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Cyclic targets from hardwired checkpoints
@@ -143,9 +144,7 @@ private theorem cycleQueryBudget_le (n w D g L : ℕ) (hL : 0 < L) (hLN : L ≤ 
   have hbn : b ≤ n := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hB.trans hLN)
   have hBL : L ≤ 2 * 2 ^ b := by
     simpa only [b, pow_succ, Nat.mul_comm] using (Nat.lt_pow_succ_log_self (by decide : 1 < 2) L).le
-  have hhalf : h' ≤ 4 * h := calc
-    _ ≤ 2 ^ ((n + 1) / 2 + 2) := Nat.pow_le_pow_right (by decide) (by lia)
-    _ = _ := by rw [pow_add]; ring
+  have hhalf : h' ≤ 4 * h := by nat_log
   have htable : 2 ^ n / 2 ^ b < 2 * (2 ^ n / L + 1) := by
     apply (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr
     calc

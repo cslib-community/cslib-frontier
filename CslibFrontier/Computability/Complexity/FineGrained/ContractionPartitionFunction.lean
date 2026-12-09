@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Logics.Propositional.CSP.Vars
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -157,17 +158,13 @@ theorem count_eq (hW : ∀ R w, w.length ≤ k → wt R w ≤ W) {F : CSP Rel �
       hW c.rel w (hw ▸ (hk c hc).2)
     rw [Fintype.card_bool] at hZ
     set N := F.vars.length
-    refine Nat.mod_eq_of_lt (calc
-      F.partitionFunction wt ≤ 2 ^ F.numVars * W ^ F.length := hZ
-      _ ≤ 2 ^ N * (2 ^ W) ^ N := Nat.mul_le_mul
-          (Nat.pow_le_pow_right (by norm_num) (List.toFinset_card_le _))
-          ((Nat.pow_le_pow_left (Nat.le_succ W) _).trans
-            ((Nat.pow_le_pow_right (Nat.succ_pos W) hm).trans
-              (Nat.pow_le_pow_left Nat.lt_two_pow_self _)))
-      _ = 2 ^ ((W + 1) * N) := by rw [← pow_mul, ← pow_add]; ring_nf
-      _ < 2 ^ precision W F := Nat.pow_lt_pow_right (by norm_num) (by
-          have := h1.trans hm
-          rw [precision]; nlinarith))
+    have hN : F.numVars ≤ N := List.toFinset_card_le _
+    have hW2 : W ≤ 2 ^ W := Nat.lt_two_pow_self.le
+    have hexp : F.numVars + W * F.length < precision W F := by
+      have := h1.trans hm
+      rw [precision]
+      nlinarith
+    exact Nat.mod_eq_of_lt (hZ.trans_lt (by nat_log))
   · next hg =>
     cases F with
     | nil =>

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.PackedCount
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Counting packed flags on the word RAM
@@ -83,10 +84,8 @@ theorem exec {w e n : ℕ} (f : ℕ → Bool) (x : Data 5) (hb : n < 2 ^ e)
     packRadix_lt _ fun _ hi => by omega
   have hprod : Fits w (x.regs flags * x.regs ones) := by
     rw [hf, ho]
-    refine (Nat.mul_lt_mul_of_lt_of_lt hp hones).trans_le ?_
-    have he : (2 ^ e) ^ n * (2 ^ e) ^ n = 2 ^ (2 * e * n) := by
-      rw [← pow_add, ← pow_mul]; congr 1; simp only [Nat.mul_add, Nat.two_mul, Nat.add_mul]
-    exact he ▸ Nat.pow_le_pow_right (by decide) hw
+    have : e * n + e * n ≤ w := by simpa only [Nat.two_mul, Nat.add_mul] using hw
+    exact (Nat.mul_lt_mul_of_lt_of_lt hp hones).trans_le (by nat_log)
   refine ⟨by unfold code result; wram_exec, ?_, rfl⟩
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [result, Data.set_regs, hf, packRadix]

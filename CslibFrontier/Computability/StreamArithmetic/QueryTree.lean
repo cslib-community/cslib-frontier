@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Int.Basic
 public import Mathlib.Data.List.Basic
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Uncompiled conditional query trees for signed-digit streams
@@ -290,26 +291,16 @@ theorem length_activeQueries_toQueryProg_le (tree : CondBoolTree Op Struct)
     omega
   | andGate l r ihl ihr | orGate l r ihl ihr =>
     simp only [toQueryProg, QueryProg.activeQueries_bind, QueryProg.activeQueries_map,
-      List.length_append, depth, Nat.pow_succ]
-    have hl : 2 ^ l.depth ≤ 2 ^ max l.depth r.depth :=
-      Nat.pow_le_pow_right (by decide) (le_max_left _ _)
-    have hr : 2 ^ r.depth ≤ 2 ^ max l.depth r.depth :=
-      Nat.pow_le_pow_right (by decide) (le_max_right _ _)
-    omega
+      List.length_append, depth]
+    nat_log
   | condGate s t f ihs iht ihf =>
     simp only [toQueryProg, QueryProg.activeQueries_bind, toQueryProg_eval,
-      List.length_append, depth, Nat.pow_succ]
-    have hs : 2 ^ s.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
-      Nat.pow_le_pow_right (by decide) (le_max_left _ _)
+      List.length_append, depth]
     cases s.eval env sEnv
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      have hf : 2 ^ f.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
-        Nat.pow_le_pow_right (by decide) ((le_max_right _ _).trans (le_max_right _ _))
-      omega
+      nat_log
     · simp only [↓reduceIte]
-      have ht : 2 ^ t.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
-        Nat.pow_le_pow_right (by decide) ((le_max_left _ _).trans (le_max_right _ _))
-      omega
+      nat_log
 
 end CondBoolTree
 

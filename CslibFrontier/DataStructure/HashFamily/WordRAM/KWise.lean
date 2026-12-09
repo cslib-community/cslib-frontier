@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
 
@@ -147,9 +148,7 @@ theorem two_pow_two_mul_chunkBits_le (n_max : ℕ) :
   · rw [chunkBits, max_eq_left h]
     exact Nat.le_max_left 4 n_max
   · rw [chunkBits, max_eq_right h]
-    exact (Nat.pow_le_pow_right two_pos (by omega : 2 * (Nat.log 2 (max n_max 2) / 3) ≤
-        Nat.log 2 (max n_max 2))).trans
-      ((Nat.pow_log_le_self 2 (by omega)).trans (by omega))
+    nat_log
 
 /-- For `8 ≤ n_max`, the Four-Russians table size `2 ^ (2 * chunkBits n_max)` satisfies the
 sublinear cube bound `(2 ^ (2 * chunkBits n_max)) ^ 3 ≤ n_max ^ 2` (i.e.,
@@ -159,10 +158,7 @@ theorem two_pow_two_mul_chunkBits_pow_three_le {n_max : ℕ} (hn : 8 ≤ n_max) 
   have hlog3 : 3 ≤ Nat.log 2 n_max := Nat.le_log_of_pow_le one_lt_two (by omega)
   have hcb : chunkBits n_max = Nat.log 2 n_max / 3 := by
     simp only [chunkBits, Nat.max_eq_left (by omega : 2 ≤ n_max)]; omega
-  rw [← pow_mul]
-  exact (Nat.pow_le_pow_right two_pos
-    (by omega : 2 * chunkBits n_max * 3 ≤ Nat.log 2 n_max * 2)).trans
-    (by rw [pow_mul]; exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) 2)
+  nat_log
 
 /-- Number of `b`-bit limbs `L = ⌈q / b⌉ = (q + b - 1) / b` needed to cover a `q`-bit field
 element. -/
@@ -372,10 +368,8 @@ private theorem clmul_shiftLeft_lt {x y sh_x sh_y q : ℕ}
   obtain ⟨hsx, hx'⟩ := split (Nat.pos_of_ne_zero hx0) hx
   obtain ⟨hsy, hy'⟩ := split (Nat.pos_of_ne_zero hy0) hy
   rw [Nat.shiftLeft_eq]
-  calc clmul x y * 2 ^ (sh_x + sh_y)
-      < 2 ^ (q - sh_x + (q - sh_y)) * 2 ^ (sh_x + sh_y) :=
-        Nat.mul_lt_mul_of_pos_right (clmul_lt_two_pow hx' hy') (by positivity)
-    _ = 2 ^ (2 * q) := by rw [← pow_add]; congr 1; omega
+  have := clmul_lt_two_pow hx' hy'
+  nat_log
 
 /-- `clmulTabLoop` executes deterministically in `19 * (2 ^ (2 * b) - idx) + 2` instructions,
 filling `mem[tabBase + i] = clmul (i >>> b) (i &&& (2 ^ b - 1))` for all `i < 2 ^ (2 * b)` and

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Redundancy.Basic
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.TakeDrop
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -506,9 +507,7 @@ theorem exists_isResProof_le_two_pow :
         · exact Or.inr hCmem
       obtain ⟨cs₀, hlen₀, hderiv₀, hres₀⟩ := hlift_branch false
       obtain ⟨cs₁, hlen₁, hderiv₁, hres₁⟩ := hlift_branch true
-      have hpow2 : 2 ^ (n + 1) ≥ 2 := by
-        calc 2 = 2 ^ 1 := by norm_num
-          _ ≤ 2 ^ (n + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+      have hpow2 : 2 ≤ 2 ^ (n + 1) := by nat_log
       have hpow_step : 2 ^ (n + 2) = 2 * 2 ^ (n + 1) := by ring
       rcases hres₀ with hbot₀ | hunit₀
       · refine ⟨traceOfClauses Γ cs₀,

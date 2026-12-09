@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
@@ -711,14 +712,11 @@ theorem twoHopAllActive_phases_le_log {n : ℕ} [NeZero n] {U : Type*} [LinearOr
     have hpow := pow_two_mul_phase_card_le uid (Nat.log 2 n + 1) hall
     have hcard_pos : 1 ≤ (twoHopAllActivePhase uid (Nat.log 2 n + 1)).active.card :=
       Finset.card_pos.mpr (twoHopAllActivePhase_inv huid (Nat.log 2 n + 1)).1
-    have h2pow : 2 ^ (Nat.log 2 n + 1) ≤ n := by
-      calc 2 ^ (Nat.log 2 n + 1)
-          ≤ 2 ^ (Nat.log 2 n + 1) * (twoHopAllActivePhase uid (Nat.log 2 n + 1)).active.card :=
-            Nat.le_mul_of_pos_right _ hcard_pos
-        _ ≤ n := hpow
-    exact absurd (Nat.le_log_of_pow_le (by omega) h2pow) (by omega)
-  have hlog_lt_n : Nat.log 2 n < n :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_log_le_self 2 (NeZero.ne n))
+    have h2pow : 2 ^ (Nat.log 2 n + 1) ≤ n := (Nat.le_mul_of_pos_right _ hcard_pos).trans hpow
+    exact absurd (by nat_log : Nat.log 2 n + 1 ≤ Nat.log 2 n) (by omega)
+  have hlog_lt_n : Nat.log 2 n < n := by
+    have := NeZero.pos n
+    nat_log
   obtain ⟨_, hallK, hstopK⟩ := twoHopAllActivePhases_prefix_spec uid n
   have hK_le_log : twoHopAllActivePhases uid ≤ Nat.log 2 n :=
     not_lt.mp fun hgt => hstop_log (hallK (Nat.log 2 n) hgt)

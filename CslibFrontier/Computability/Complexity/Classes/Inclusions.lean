@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Reduction.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -109,10 +110,7 @@ theorem PSPACE_subset_EXP : PSPACE enc ⊆ EXP enc := by
   have hlinear : PolynomiallyBounded (fun n => n + 2) := by fun_prop
   refine mem_EXP_iff.mpr ⟨K, DTIME_mono_of_eventually_le ?_ hc⟩
   filter_upwards [hlinear.eventually_lt_two_pow, hK] with n hn hpow
-  calc
-    (n + 2) * 2 ^ (c * n ^ k) ≤ 2 ^ n * 2 ^ (c * n ^ k) := Nat.mul_le_mul_right _ hn.le
-    _ = 2 ^ (n + c * n ^ k) := (pow_add ..).symm
-    _ ≤ 2 ^ n ^ K := Nat.pow_le_pow_right (by decide) hpow
+  nat_log
 
 /-- **`NP ⊆ EXP`**, through `PSPACE`. -/
 theorem NP_subset_EXP : NP enc ⊆ EXP enc :=

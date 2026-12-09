@@ -13,6 +13,7 @@ import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
 import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 import CslibFrontier.Tactic.FirstOrder.Simp
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Nat.Factorization.Basic
@@ -367,12 +368,9 @@ private lemma powTwo_fin_iff {n : ℕ} (k y : Fin n) :
       have hn_le : n ≤ 2 ^ ((m + 1) * (m + 2)) := by
         by_contra hgt
         push Not at hgt
-        have hd'n : m + 1 < n :=
-          lt_trans (lt_of_lt_of_le (by nlinarith : m + 1 < (m + 1) * (m + 2))
-            Nat.lt_two_pow_self.le) hgt
-        have hB'n : 2 ^ (m + 1) < n :=
-          (Nat.pow_lt_pow_right (by decide : 1 < 2)
-            (by nlinarith : m + 1 < (m + 1) * (m + 2))).trans hgt
+        have hmn : m + 1 < (m + 1) * (m + 2) := by nlinarith
+        have hd'n : m + 1 < n := by nat_log
+        have hB'n : 2 ^ (m + 1) < n := by nat_log
         exact hmax ⟨m + 1, hd'n⟩ ⟨2 ^ (m + 1), hB'n⟩ (by change m + 1 = (w 0).val + 1; rw [hd_eq])
           ((isSmallBasePair_iff (n := n) (d := m + 1) (B := 2 ^ (m + 1))).mpr ⟨by omega, rfl, hgt⟩)
       rw [hm] at hPqT hq_mod hyrB hP2T hP2dvd hr_mod
@@ -399,8 +397,7 @@ private lemma powTwo_fin_iff {n : ℕ} (k y : Fin n) :
     · right
       push Not at hk12
       have h2k_lt : 2 ^ k.val < n := hy_eq ▸ y.isLt
-      have h3_ok : 2 ^ (3 * (3 + 1)) < n :=
-        (Nat.pow_le_pow_right (by decide) hk12).trans_lt h2k_lt
+      have h3_ok : 2 ^ (3 * (3 + 1)) < n := by nat_log
       have hex_fail : ∃ m : ℕ, 3 ≤ m ∧ n ≤ 2 ^ (m * (m + 1)) :=
         ⟨n + 3, by omega, (lt_of_le_of_lt (by nlinarith : n ≤ (n + 3) * (n + 4))
           Nat.lt_two_pow_self).le⟩

@@ -14,6 +14,7 @@ import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -85,9 +86,7 @@ def smallMSB (s z : ℕ) : ℕ := powerCount s z - 1
 private theorem guardedDifference_eq (s z : ℕ) :
     (2 ^ s + z) * ones s - powers s =
       packRadix (2 ^ (s + 1)) s (fun i => 2 ^ s + z - 2 ^ i) := by
-  have h (i : ℕ) (hi : i < s) : 2 ^ i ≤ 2 ^ s + z :=
-    (Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ)) (show i ≤ s by omega)).trans
-      (by omega)
+  have h (i : ℕ) (hi : i < s) : 2 ^ i ≤ 2 ^ s + z := by nat_log
   have he : packRadix (2 ^ (s + 1)) s (fun i => 2 ^ s + z - 2 ^ i) + powers s =
       (2 ^ s + z) * ones s := by
     simp only [packRadix, powers, ones, Finset.mul_sum, one_mul,
@@ -99,10 +98,8 @@ private theorem guardedDifference_guard {s z : ℕ} (hz : z < 2 ^ s) (i : Fin s)
     ((2 ^ s + z) * ones s - powers s).testBit (s + (s + 1) * i.val) =
       decide (2 ^ i.val ≤ z) := by
   have hp : 2 ^ i.val ≤ 2 ^ s := Nat.pow_le_pow_right (by decide) (by omega)
-  have hbound (j : ℕ) : 2 ^ s + z - 2 ^ j < 2 ^ (s + 1) := by
-    calc
-      _ ≤ 2 ^ s + z := Nat.sub_le _ _
-      _ < 2 ^ (s + 1) := by rw [pow_succ]; omega
+  have hbound (j : ℕ) : 2 ^ s + z - 2 ^ j < 2 ^ (s + 1) :=
+    (Nat.sub_le _ _).trans_lt (by nat_log)
   have hf := packRadix_field (Nat.two_pow_pos (s + 1))
     (fun i => 2 ^ s + z - 2 ^ i) (fun j _ => hbound j) i.isLt
   rw [guardedDifference_eq]
@@ -141,8 +138,7 @@ private theorem powerCount_eq {s z : ℕ} (hs : 0 < s) (hz : z < 2 ^ s) :
     powerCount s z = ∑ i ∈ Finset.range s, (decide (2 ^ i ≤ z)).toNat := by
   rw [powerCount, powerFlags_eq hz, Nat.and_two_pow_sub_one_eq_mod,
     Nat.shiftRight_eq_div_pow]
-  have hb : s < 2 ^ (s + 1) :=
-    s.lt_two_pow_self.trans (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self s))
+  have hb : s < 2 ^ (s + 1) := by nat_log
   simpa only [ones, pow_mul, Nat.mul_comm (s - 1)] using
     countPackedFlags (fun i => decide (2 ^ i ≤ z)) hs hb
 
@@ -267,8 +263,7 @@ private theorem clusterRest_eq {s x : ℕ} (hs : 0 < s) (hx : x < 2 ^ (s * s)) :
     x ^^^ (x &&& clusterMask s) =
       packRadix (2 ^ s) s (fun i => x / 2 ^ (s * i) % 2 ^ (s - 1)) := by
   have hr (i : ℕ) : x / 2 ^ (s * i) % 2 ^ (s - 1) < 2 ^ s :=
-    (Nat.mod_lt _ (Nat.two_pow_pos _)).trans
-      (Nat.pow_lt_pow_right (by decide) (by omega))
+    (Nat.mod_lt _ (Nat.two_pow_pos _)).trans (by nat_log)
   apply packed_ext hs (Nat.xor_lt_two_pow hx (Nat.and_le_left.trans_lt hx))
     (by rw [pow_mul]; exact packRadix_lt _ (fun i _ => hr i))
   intro i hi j hj
@@ -493,8 +488,7 @@ private theorem powerReplicate_lt {s z : ℕ} (hz : z < 2 ^ s) :
 private theorem powerFlags_lt {s z : ℕ} (hz : z < 2 ^ s) :
     powerFlags s z < 2 ^ ((s + 1) * s) := by
   rw [powerFlags_eq hz, pow_mul]
-  exact packRadix_lt _ fun i _ =>
-    (Bool.toNat_lt _).trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left 1 s))
+  exact packRadix_lt _ fun i _ => (Bool.toNat_lt _).trans_le (by nat_log)
 
 /-- Every arithmetic value in one powers-of-two comparison/count stage. This records
 intermediates before masking or shifting, so oversized products cannot be hidden. -/
@@ -512,12 +506,10 @@ This is a bound in bits, not permission to use a larger physical RAM word. -/
 theorem powerStageValues_lt {s z : ℕ} (hs : 0 < s) (hz : z < 2 ^ s) :
     ∀ a ∈ powerStageValues s z, a < 2 ^ (2 * (s + 1) * s) := by
   have hwidth : (s + 1) * s < 2 * (s + 1) * s := by nlinarith
-  have hlift : 2 ^ ((s + 1) * s) < 2 ^ (2 * (s + 1) * s) :=
-    Nat.pow_lt_pow_right (by decide) hwidth
+  have hlift : 2 ^ ((s + 1) * s) < 2 ^ (2 * (s + 1) * s) := by nat_log
   have hsmall : s + 1 ≤ (s + 1) * s := by nlinarith
   have hadd : 2 ^ s + z < 2 ^ (s + 1) := by rw [pow_succ]; omega
-  have hpow : 2 ^ (s + 1) ≤ 2 ^ ((s + 1) * s) :=
-    Nat.pow_le_pow_right (by decide) hsmall
+  have hpow : 2 ^ (s + 1) ≤ 2 ^ ((s + 1) * s) := by nat_log
   have ha := powerReplicate_lt hz
   have hb : (2 ^ s + z) * ones s - powers s < 2 ^ ((s + 1) * s) :=
     (Nat.sub_le _ _).trans_lt ha
@@ -577,8 +569,7 @@ def clusterStageValues (s x : ℕ) : List ℕ :=
 including its full multiplication intermediate. -/
 theorem clusterStageValues_lt {s x : ℕ} (hs : 0 < s) (hx : x < 2 ^ (s * s)) :
     ∀ a ∈ clusterStageValues s x, a < 2 ^ (2 * (s * s) + s) := by
-  have hmono : 2 ^ (s * s) ≤ 2 ^ (2 * (s * s) + s) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
+  have hmono : 2 ^ (s * s) ≤ 2 ^ (2 * (s * s) + s) := by nat_log
   have hf := clusterMask_lt hs
   have hh : x &&& clusterMask s < 2 ^ (s * s) := Nat.and_le_right.trans_lt hf
   have hr := Nat.xor_lt_two_pow hx hh
@@ -588,10 +579,7 @@ theorem clusterStageValues_lt {s x : ℕ} (hs : 0 < s) (hx : x < 2 ^ (s * s)) :
       2 ^ (s * s) := Nat.and_le_right.trans_lt hf
   have hy := clusterMarkers_lt hs x
   have ha := compressionMultiplier_lt hs
-  have hp : clusterMarkers s x * compressionMultiplier s < 2 ^ (2 * (s * s) + s) := by
-    have hprod := Nat.mul_lt_mul_of_lt_of_lt hy ha
-    rw [← pow_add] at hprod
-    convert hprod using 1; congr 1; ring
+  have hp : clusterMarkers s x * compressionMultiplier s < 2 ^ (2 * (s * s) + s) := by nat_log
   have hsmono : 2 ^ s ≤ 2 ^ (s * s) := Nat.pow_le_pow_right (by decide) (by nlinarith)
   intro a ha'
   simp only [clusterStageValues, List.mem_cons, List.not_mem_nil, or_false] at ha'
@@ -633,10 +621,8 @@ theorem widthMSB_virtual_bounds {w x : ℕ} (hw : 0 < w) (hx : x < 2 ^ w) :
   have hx' := hx.trans_le (Nat.pow_le_pow_right (by decide) hcap)
   have hp : 2 * (clusterSize w + 1) * clusterSize w ≤ 6 * w := by nlinarith
   have hc : 2 * (clusterSize w * clusterSize w) + clusterSize w ≤ 6 * w := by omega
-  refine ⟨fun a ha => (clusterStageValues_lt hs hx' a ha).trans_le
-      (Nat.pow_le_pow_right (by decide) hc),
-    fun a ha => (powerStageValues_lt hs (clusterSummary_lt _ _) a ha).trans_le
-      (Nat.pow_le_pow_right (by decide) hp),
+  refine ⟨fun a ha => (clusterStageValues_lt hs hx' a ha).trans_le (by nat_log),
+    fun a ha => (powerStageValues_lt hs (clusterSummary_lt _ _) a ha).trans_le (by nat_log),
     fun a ha => ?_, ?_, ?_⟩
   · have hv : (x >>> (smallMSB (clusterSize w) (clusterSummary (clusterSize w) x) *
         clusterSize w)) &&& (2 ^ clusterSize w - 1) < 2 ^ clusterSize w :=

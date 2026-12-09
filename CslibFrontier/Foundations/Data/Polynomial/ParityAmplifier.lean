@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.Int.ModEq
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.ModEq
@@ -403,11 +404,8 @@ theorem coeffNorm1_parityKernel_le (ℓ : ℕ) :
 theorem coeffNorm1_parityAmplifier_le (ℓ : ℕ) :
     coeffNorm1 (parityAmplifier ℓ) ≤ 2 ^ (3 * ℓ) := by
   rw [parityAmplifier]
-  calc
-    coeffNorm1 ((1 - X) ^ ℓ * parityKernel ℓ)
-      ≤ 2 ^ ℓ * coeffNorm1 (parityKernel ℓ) := coeffNorm1_one_sub_X_pow_mul_le ℓ _
-    _ ≤ 2 ^ ℓ * 2 ^ (2 * ℓ) := Nat.mul_le_mul_left (2 ^ ℓ) (coeffNorm1_parityKernel_le ℓ)
-    _ = 2 ^ (3 * ℓ) := by rw [← pow_add, ← one_add_mul]
+  have := coeffNorm1_parityKernel_le ℓ
+  exact (coeffNorm1_one_sub_X_pow_mul_le ℓ _).trans (by nat_log)
 
 private theorem coeff_modByMonic_hPoly_add (p : ℤ[X]) (n : ℕ) :
     (p %ₘ hPoly).coeff n + ((p /ₘ hPoly * X ^ 2).coeff n - (p /ₘ hPoly * X).coeff n) =

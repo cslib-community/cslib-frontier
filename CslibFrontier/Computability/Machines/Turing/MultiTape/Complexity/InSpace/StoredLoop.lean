@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -289,12 +290,10 @@ open Universal ComputableInSpace
 private theorem log2_add_le (u v : ℕ) : Nat.log2 (u + v) ≤ u + Nat.log2 v + 1 := by
   rcases Nat.eq_zero_or_pos (u + v) with h | h
   · simp [h]
-  · refine Nat.le_of_lt_succ ((Nat.log2_lt h.ne').mpr ?_)
-    calc u + v < 2 ^ u + 2 ^ (Nat.log2 v + 1) := Nat.add_lt_add Nat.lt_two_pow_self Nat.lt_log2_self
-      _ ≤ 2 ^ (u + Nat.log2 v + 1) + 2 ^ (u + Nat.log2 v + 1) :=
-        Nat.add_le_add (Nat.pow_le_pow_right (by norm_num) (by omega))
-          (Nat.pow_le_pow_right (by norm_num) (by omega))
-      _ = 2 ^ (u + Nat.log2 v + 1 + 1) := by rw [pow_succ]; ring
+  · exact Nat.le_of_lt_succ ((Nat.log2_lt h.ne').mpr
+      ((Nat.add_lt_add (Nat.lt_two_pow_self (n := u))
+        (Nat.lt_log2_self (n := v) : v < 2 ^ (v.log2 + 1))).trans_le
+        (show _ ≤ 2 ^ (u + v.log2 + 1 + 1) by nat_log)))
 
 /-- The logarithm of the length of an encoded pair is within the length of its first component
 plus the logarithm of the length of the second. -/

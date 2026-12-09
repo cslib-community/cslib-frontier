@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Explicit prime products above an excluded cutoff
@@ -102,20 +103,15 @@ theorem three_mul_le_card_primesLE_sdiff {Z L : ℕ} (hZ : 16 ≤ Z) (hL : L ≤
 theorem two_pow_three_mul_le_prod_primesLE_sdiff {Z L : ℕ}
     (hZ : 16 ≤ Z) (hL : L ≤ Z) :
     2 ^ (3 * Z) ≤ ∏ p ∈ Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L, p := by
-  calc
-    2 ^ (3 * Z) ≤ 2 ^ #(Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L) :=
-      Nat.pow_le_pow_right (by decide) (three_mul_le_card_primesLE_sdiff hZ hL)
-    _ ≤ ∏ p ∈ Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L, p :=
-      two_pow_card_le_prod_primesLE_sdiff _ _
+  have := three_mul_le_card_primesLE_sdiff hZ hL
+  exact (by nat_log : 2 ^ (3 * Z) ≤ 2 ^ #(Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L)).trans
+    (two_pow_card_le_prod_primesLE_sdiff _ _)
 
 /-- For `m ≤ Z`, the prime product exceeds six times the maximum allowed integer magnitude. -/
 theorem six_mul_two_pow_lt_prod_primesLE_sdiff {Z L m : ℕ}
     (hZ : 16 ≤ Z) (hL : L ≤ Z) (hm : m ≤ Z) :
-    6 * 2 ^ m < ∏ p ∈ Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L, p := by
-  calc 6 * 2 ^ m < 8 * 2 ^ m := Nat.mul_lt_mul_of_pos_right (by decide) (by positivity)
-    _ = 2 ^ (m + 3) := by rw [pow_add]; ring
-    _ ≤ 2 ^ (3 * Z) := Nat.pow_le_pow_right (by decide) (by omega)
-    _ ≤ _ := two_pow_three_mul_le_prod_primesLE_sdiff hZ hL
+    6 * 2 ^ m < ∏ p ∈ Nat.primesLE (2 * Z ^ 4) \ Nat.primesLE L, p :=
+  (by nat_log : 6 * 2 ^ m < 2 ^ (3 * Z)).trans_le (two_pow_three_mul_le_prod_primesLE_sdiff hZ hL)
 
 /-- `2Z⁴` has binary length at most `4 size Z + 3`, using only existing size arithmetic. -/
 theorem size_two_mul_pow_four_le (Z : ℕ) :

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Pebbling.Path
 public import CslibFrontier.Computability.Pebbling.Reversible
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Reversible pebbling of the directed path
@@ -399,24 +400,18 @@ theorem reversiblePebblingPrice_pathDigraph (v : ℕ) :
 theorem persistentReversiblePebblingPrice_pathDigraph (v : ℕ) :
     persistentReversiblePebblingPrice pathDigraph v = Nat.clog 2 (v + 1) + 1 := by
   refine persistentReversiblePebblingPrice_eq
-    (persistentReversiblePebblable_pathDigraph_iff.2 ?_) fun s h => ?_
-  · have := Nat.le_pow_clog (b := 2) Nat.one_lt_two (v + 1)
-    rw [pow_succ]; omega
-  · have h := persistentReversiblePebblable_pathDigraph_iff.1 h
-    cases s with
-    | zero => rw [pow_zero] at h; omega
-    | succ s =>
-      rw [pow_succ] at h
-      exact Nat.succ_le_succ ((Nat.clog_le_iff_le_pow Nat.one_lt_two).2 (by omega))
+    (persistentReversiblePebblable_pathDigraph_iff.2 (by nat_log)) fun s h => ?_
+  have h := persistentReversiblePebblable_pathDigraph_iff.1 h
+  cases s with
+  | zero => rw [pow_zero] at h; omega
+  | succ s => exact Nat.succ_le_succ (by nat_log)
 
 /-- **Optimality of Bennett's strategy, visiting form.** The last vertex `2 ^ k - 1` of a path of
 `2 ^ k` vertices has reversible price `k + 1`: with `k` pebbles it cannot even be visited. -/
 theorem reversiblePebblingPrice_pathDigraph_two_pow_sub_one (k : ℕ) :
     reversiblePebblingPrice pathDigraph (2 ^ k - 1) = k + 1 := by
-  have hpos := Nat.two_pow_pos k
-  rw [reversiblePebblingPrice_pathDigraph, ← Nat.sub_add_comm hpos]
-  exact le_antisymm ((Nat.clog_le_iff_le_pow Nat.one_lt_two).2 (by rw [pow_succ]; omega))
-    ((Nat.lt_clog_iff_pow_lt Nat.one_lt_two).2 (Nat.lt_succ_self _))
+  rw [reversiblePebblingPrice_pathDigraph, ← Nat.sub_add_comm (Nat.two_pow_pos k)]
+  exact le_antisymm (by nat_log) (by nat_log)
 
 /-- **Optimality of Bennett's strategy.** Ending with only the last vertex `2 ^ k - 1` of a path of
 `2 ^ k` vertices pebbled costs exactly `k + 1` pebbles, the budget of

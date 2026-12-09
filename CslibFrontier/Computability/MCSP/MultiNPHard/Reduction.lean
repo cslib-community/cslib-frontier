@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 
@@ -314,13 +315,9 @@ theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
         ≤ (6 * bound S) * (5 * bound S) * bound S :=
           Nat.mul_le_mul (Nat.mul_le_mul (arity_le S) (by omega)) hNb
       _ = 30 * bound S ^ 3 := by ring
-      _ ≤ bound S ^ 6 := by
-          have h30 : 30 ≤ bound S ^ 3 := by
-            calc 30 ≤ 4 ^ 3 := by norm_num
-              _ ≤ bound S ^ 3 := Nat.pow_le_pow_left hb 3
-          calc 30 * bound S ^ 3 ≤ bound S ^ 3 * bound S ^ 3 := Nat.mul_le_mul_right _ h30
-            _ = bound S ^ 6 := by ring
-      _ ≤ 2 ^ arity S := hM.le
+      _ ≤ 2 ^ arity S := by
+        have : 30 ≤ bound S ^ 3 := (by decide : 30 ≤ 4 ^ 3).trans (Nat.pow_le_pow_left hb 3)
+        nat_log
   exact (Nat.mul_le_mul_left 3 (card_le_card (monotone_filter_right _ fun T _ hT =>
     hmin ▸ ofTable_mem_iff.mp hT))).trans
     (Window.three_mul_card_cheap_lift_le (I := I) hN (residues S) k hmiss (by omega)
@@ -361,13 +358,9 @@ theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSet
     simpa only [g, reduce_of_ground_ne_nil hS, List.getD_eq_getElem?_getD,
       List.getElem?_take_of_lt, Fin.is_lt, List.getElem?_ofFn, ↓reduceDIte,
       Option.getD_some] using BitString.card_filter_take hq g
-  rw [hcard]
-  calc 3 * (2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I})
-      = 2 ^ (q - 2 ^ arity S) * (3 * #{T : Fin (2 ^ arity S) → Bool |
-          ofTable S k T ∈ MultiMCSP I}) := by ring
-    _ ≤ 2 ^ (q - 2 ^ arity S) * 2 ^ 2 ^ arity S :=
-        Nat.mul_le_mul_left _ (three_mul_card_ofTable_mem_le hno)
-    _ = 2 ^ q := by rw [← pow_add, Nat.sub_add_cancel hq]
+  dsimp only at hq
+  rw [hcard, ← mul_assoc, mul_comm 3, mul_assoc]
+  exact (Nat.mul_le_mul_left _ (three_mul_card_ofTable_mem_le hno)).trans (by nat_log)
 
 /-- **The randomized reduction, given its running time.** If `reduce` runs in polynomial time,
 `GapSetCover 3` reduces to Multi-MCSP, restricted to Definition 1's positive instances, by a

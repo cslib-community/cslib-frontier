@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Prepare
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # A logarithmic word width for the Convolution-3SUM host
@@ -55,10 +56,7 @@ private theorem margin_fits {κ N w : ℕ} (hw : width κ N ≤ w) :
   have hwidth := (parameters_width_le κ N).trans hw
   have hmul : 8 * ChanHe.Parameters.Math.budget N ((N + 2) ^ κ) <
       8 * 2 ^ ChanHe.Parameters.width κ N := Nat.mul_lt_mul_of_pos_left hf (by decide)
-  apply hmul.trans_le
-  calc
-    _ = 2 ^ (ChanHe.Parameters.width κ N + 3) := by rw [pow_add]; norm_num; omega
-    _ ≤ 2 ^ (w - 1) := Nat.pow_le_pow_right (by decide) (by omega)
+  exact hmul.trans_le (by nat_log)
 
 private theorem signed_fits {κ N w : ℕ} (hw : width κ N ≤ w) (z : ℤ)
     (hz : |z| ≤ (8 * ChanHe.Parameters.Math.budget N ((N + 2) ^ κ) : ℕ)) :

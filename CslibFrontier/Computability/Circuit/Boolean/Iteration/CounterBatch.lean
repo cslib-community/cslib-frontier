@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SharedDictionary
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -191,9 +192,7 @@ theorem residueKeys_injective (k : ℕ) : Function.Injective (residueKeys k) := 
 
 private theorem clog_two_pow_add_le (hr : r ≤ 2 ^ (k + k)) :
     Nat.clog 2 (r + (2 ^ k - 1)) ≤ 2 * k + 1 := by
-  refine Nat.clog_le_of_le_pow ?_
-  have h1 : 2 ^ k ≤ 2 ^ (k + k) := Nat.pow_le_pow_right (by decide) (by omega)
-  rw [two_mul, pow_succ]; omega
+  nat_log
 
 /-- **Batched modular-counter upper bound.** Using one shared residue dictionary, `r` independent
 `2 k`-bit modular counters can be advanced by `T` steps in size at most

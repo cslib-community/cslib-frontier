@@ -13,8 +13,8 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -114,20 +114,10 @@ theorem preimage_witnessBit_mem_ENP_of_computableInO_pad {α : Type} {enc : α �
   have hT (x : α) : C * 2 ^ (D * ν x) * ((enc x).length + 1) ^ D ≤
       C * 2 ^ (D * b) * (2 ^ (D * (a + 1) * (enc x).length) + 1) := by
     set n := (enc x).length
-    have h1 : 2 ^ (D * ν x) ≤ 2 ^ (D * b) * 2 ^ (D * a * n) := by
-      rw [← pow_add]
-      refine Nat.pow_le_pow_right (by norm_num) ?_
-      have := Nat.mul_le_mul_left D (hν x)
-      linarith
-    have h2 : 2 ^ (D * a * n) * 2 ^ (D * n) = 2 ^ (D * (a + 1) * n) := by
-      rw [← pow_add]
-      congr 1
-      ring
-    calc C * 2 ^ (D * ν x) * (n + 1) ^ D
-        ≤ C * (2 ^ (D * b) * 2 ^ (D * a * n)) * 2 ^ (D * n) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left _ h1) (Nat.succ_pow_le_two_pow_mul n D)
-      _ = C * 2 ^ (D * b) * 2 ^ (D * (a + 1) * n) := by rw [← h2]; ring
-      _ ≤ C * 2 ^ (D * b) * (2 ^ (D * (a + 1) * n) + 1) := by gcongr; omega
+    have : (n + 1) ^ D ≤ 2 ^ (D * n) := Nat.succ_pow_le_two_pow_mul n D
+    have : D * ν x + D * n ≤ D * b + D * (a + 1) * n := by nlinarith [hν x]
+    have h3 : 2 ^ (D * ν x) * (n + 1) ^ D ≤ 2 ^ (D * b) * 2 ^ (D * (a + 1) * n) := by nat_log
+    nlinarith [Nat.mul_le_mul_left C h3, Nat.zero_le (C * 2 ^ (D * b))]
   exact preimage_witnessBit_mem_ENP (d := D * (a + 1)) (hpad.mono_time _ hT)
 
 end Cslib.Complexity

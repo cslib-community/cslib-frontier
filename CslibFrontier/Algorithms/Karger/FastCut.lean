@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Karger.Graph
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Mathematical recurrences and quadratic potential for Karger–Stein (`FastCut`)
@@ -268,15 +269,11 @@ theorem two_mul_pow_fastCutDepth_le_pot {k : ℕ} (hk : 7 ≤ k) :
 theorem fastCutDepth_le_two_mul_log (k : ℕ) :
     fastCutDepth k ≤ 2 * Nat.log 2 k := by
   by_cases hk : 7 ≤ k
-  · set L := Nat.log 2 k
-    have hk4_lt : k - 4 < 2 ^ (L + 1) := by
-      have : k < 2 ^ (L + 1) := Nat.lt_pow_succ_log_self (by decide) k; omega
-    have hlt_pow : 2 * 2 ^ fastCutDepth k < 2 * 2 ^ (2 * L + 1) :=
-      calc 2 * 2 ^ fastCutDepth k ≤ (k - 4) ^ 2 := two_mul_pow_fastCutDepth_le_pot hk
-        _ < (2 ^ (L + 1)) ^ 2 := Nat.pow_lt_pow_left hk4_lt (by decide)
-        _ = 2 * 2 ^ (2 * L + 1) := by
-            rw [← pow_mul, show (L + 1) * 2 = 2 * L + 1 + 1 by omega, pow_succ']
-    have := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp (Nat.lt_of_mul_lt_mul_left hlt_pow)
+  · have h1 : 2 ^ (fastCutDepth k + 1) ≤ k ^ 2 := by
+      rw [pow_succ']
+      exact (two_mul_pow_fastCutDepth_le_pot hk).trans (Nat.pow_le_pow_left (Nat.sub_le k 4) 2)
+    have := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+      (h1.trans_lt (show k ^ 2 < 2 ^ (2 * Nat.log 2 k + 2) by nat_log))
     omega
   · rw [fastCutDepth_of_lt_seven (by omega)]
     exact Nat.zero_le _

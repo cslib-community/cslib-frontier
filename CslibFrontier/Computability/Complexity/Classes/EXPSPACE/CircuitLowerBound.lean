@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -78,10 +79,8 @@ private theorem padSpace_le_two_pow (c C₂ cf df n : ℕ) :
     have : 2 ^ (n + 2) = 4 * 2 ^ n := by ring
     omega
   have hpow : (2 * n + 1 + 2 ^ n + 1) ^ df ≤ 2 ^ E := by
-    calc (2 * n + 1 + 2 ^ n + 1) ^ df
-        ≤ (2 ^ (n + 2)) ^ df := Nat.pow_le_pow_left hbase df
-      _ = 2 ^ (df * (n + 2)) := by rw [← pow_mul, Nat.mul_comm]
-      _ ≤ 2 ^ E := Nat.pow_le_pow_right (by norm_num) (by dsimp only [E]; nlinarith)
+    have : (n + 2) * df ≤ E := by dsimp only [E]; nlinarith
+    nat_log
   have h2n : 2 ^ n ≤ 2 ^ E :=
     Nat.pow_le_pow_right (by norm_num) (by dsimp only [E]; nlinarith)
   have hn_le : n ≤ 2 ^ E := Nat.lt_two_pow_self.le.trans h2n

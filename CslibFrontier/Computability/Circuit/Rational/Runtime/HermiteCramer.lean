@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -448,22 +449,11 @@ theorem natAbs_lt_of_mem_hermiteRows {nodes : List ℤ} {J b : ℕ}
     simpa only [hermiteRows, List.mem_flatMap, List.mem_map] using hrow
   obtain ⟨m, hm_mem, rfl⟩ := List.mem_map.mp hz
   have hm : m < nodes.length * J := List.mem_range.mp hm_mem
-  have hchoose : m.choose j < 2 ^ (nodes.length * J) :=
-    (Nat.choose_le_two_pow m j).trans_lt (Nat.pow_lt_pow_right (by norm_num) hm)
+  have hchoose := Nat.choose_le_two_pow m j
   have ht_le : t.natAbs ≤ 2 ^ b := (hnodes t ht).le
-  have hpow : (t ^ (m - j)).natAbs ≤ 2 ^ (b * (nodes.length * J)) := by
-    rw [Int.natAbs_pow]
-    calc t.natAbs ^ (m - j)
-        ≤ (2 ^ b) ^ (m - j) := Nat.pow_le_pow_left ht_le (m - j)
-      _ = 2 ^ (b * (m - j)) := (pow_mul 2 b (m - j)).symm
-      _ ≤ 2 ^ (b * (nodes.length * J)) :=
-          Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_left b (by omega))
-  rw [Int.natAbs_mul, Int.natAbs_natCast]
-  calc m.choose j * (t ^ (m - j)).natAbs
-      < 2 ^ (nodes.length * J) * 2 ^ (b * (nodes.length * J)) :=
-        (Nat.mul_le_mul_left (m.choose j) hpow).trans_lt
-          (Nat.mul_lt_mul_of_pos_right hchoose (Nat.two_pow_pos _))
-    _ = 2 ^ ((nodes.length * J) * (b + 1)) := by rw [← pow_add]; ring_nf
+  have : m + b * (m - j) < nodes.length * J * (b + 1) := by nlinarith [Nat.sub_le m j]
+  rw [Int.natAbs_mul, Int.natAbs_natCast, Int.natAbs_pow]
+  nat_log
 
 /-- Entry bit-length bound for `hermiteRows`: if every node has `intBits t ≤ b + 1`, then every
 entry `z` of `hermiteRows nodes J` satisfies `intBits z ≤ (nodes.length * J) * (b + 1) + 1`. -/

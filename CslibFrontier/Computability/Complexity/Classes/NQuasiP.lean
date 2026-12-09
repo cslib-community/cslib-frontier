@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Reduction
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Nondeterministic quasi-polynomial time
@@ -71,12 +72,9 @@ private theorem mul_le_add_pow_succ (d : ℕ) {L : ℕ} (hL : 1 ≤ L) : d * L �
 `(n + 1) ^ d ≤ 2 ^ d * 2 ^ ((log₂ n + 1) ^ (d + 1))`. -/
 theorem pow_succ_le_mul_two_pow_log (d n : ℕ) :
     (n + 1) ^ d ≤ 2 ^ d * 2 ^ (Nat.log 2 n + 1) ^ (d + 1) := by
-  have h1 : n + 1 ≤ 2 ^ (Nat.log 2 n + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two n
-  calc (n + 1) ^ d ≤ (2 ^ (Nat.log 2 n + 1)) ^ d := Nat.pow_le_pow_left h1 d
-    _ = 2 ^ (d * (Nat.log 2 n + 1)) := by rw [← pow_mul, mul_comm]
-    _ ≤ 2 ^ (d + (Nat.log 2 n + 1) ^ (d + 1)) :=
-        Nat.pow_le_pow_right (by norm_num) (mul_le_add_pow_succ d (Nat.le_add_left 1 _))
-    _ = _ := pow_add _ _ _
+  have : (Nat.log 2 n + 1) * d ≤ d + (Nat.log 2 n + 1) ^ (d + 1) :=
+    Nat.mul_comm d _ ▸ mul_le_add_pow_succ d (Nat.le_add_left 1 _)
+  nat_log
 
 /-- **Nondeterministic polynomial time is within nondeterministic quasi-polynomial time.** -/
 theorem NP_subset_NQuasiP {α : Type} {enc : α ↪ List Bool} : NP enc ⊆ NQuasiP enc := fun _ hA =>

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
@@ -95,24 +96,17 @@ private theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
     have hQm : (encNEXPBoundedAcceptanceInstance (g a)).length ≤ Q n :=
       (hlen a).trans (Nat.le_add_left _ _)
     have hsteps : (g a).steps < 2 ^ Q n :=
-      (NEXPBoundedAcceptance.steps_lt_two_pow_length (g a)).trans_le
-        (Nat.pow_le_pow_right (by omega) hQm)
-    have hn1 : n < 2 ^ Q n := Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) hQn)
+      (NEXPBoundedAcceptance.steps_lt_two_pow_length (g a)).trans_le (by nat_log)
+    have hn1 : n + 1 ≤ 2 ^ Q n := Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by omega) hQn)
     have hk1 : 2 ^ Q n ≤ 2 ^ (k * Q n) :=
       Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
     have hdC : (n + 1) ^ dC ≤ 2 ^ (k * Q n) := by
-      calc (n + 1) ^ dC
-        _ ≤ (2 ^ Q n) ^ dC := Nat.pow_le_pow_left hn1 dC
-        _ = 2 ^ (Q n * dC) := (Nat.pow_mul 2 (Q n) dC).symm
-        _ ≤ 2 ^ (k * Q n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
+      have : Q n * dC ≤ k * Q n := by dsimp [k]; nlinarith
+      nat_log
     have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by enc_len [hw']
     have hdV : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 4 ^ dV * 2 ^ (k * Q n) := by
-      calc ((encProd enc encBits (a, w)).length + 1) ^ dV
-        _ ≤ (4 * 2 ^ Q n) ^ dV := Nat.pow_le_pow_left hpair_le dV
-        _ = 4 ^ dV * (2 ^ Q n) ^ dV := Nat.mul_pow 4 (2 ^ Q n) dV
-        _ = 4 ^ dV * 2 ^ (Q n * dV) := by rw [← Nat.pow_mul]
-        _ ≤ 4 ^ dV * 2 ^ (k * Q n) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith))
+      have : (2 + Q n) * dV ≤ 2 * dV + k * Q n := by dsimp [k]; nlinarith
+      nat_log
     change n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) +
       ((encProd enc encBits (a, w)).length + 1) ^ dV ≤
       (5 + 4 ^ dV) * 2 ^ (k * Q n) + (5 + 4 ^ dV)

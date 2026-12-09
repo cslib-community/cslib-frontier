@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseRootDetermina
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalRootFeasibility
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # A finite determinant test for real feasibility
@@ -66,10 +67,8 @@ private theorem criticalRootLabel_inputs_bounds {n ell b : ℕ} (hell : 2 ≤ el
     rfl
   apply (Polynomial.coeffNorm1_sub_le _ _).trans
   rw [Polynomial.coeffNorm1_C, Polynomial.coeffNorm1_X, hR]
-  refine le_trans ?_ (Nat.pow_le_pow_right (by decide) (le_max_right _ _))
-  rw [show H + 2 = (H + 1) + 1 by rfl, pow_succ]
-  have := Nat.one_le_two_pow (n := H + 1)
-  omega
+  dsimp only [B, criticalRootLabelCoeffNormExponent]
+  nat_log
 
 /-- The shifted sparse label for the actual critical-value polynomial and the test for
 lying below the cutoff. -/

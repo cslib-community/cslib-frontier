@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Balancing a linear table against orbit length
@@ -36,10 +37,7 @@ namespace Cslib.Circuits.Boolean.Iteration
 is positive. -/
 private theorem halfWord_le_sqrt {n a : ℕ} (ha : 0 < a) :
     (2 : ℝ) ^ ((n + 1) / 2) ≤ 2 * Real.sqrt ((2 : ℝ) ^ n * a) := by
-  have hpow : (2 ^ ((n + 1) / 2) : ℕ) ^ 2 ≤ 2 * 2 ^ n := calc
-    _ = 2 ^ (((n + 1) / 2) * 2) := (pow_mul _ _ _).symm
-    _ ≤ 2 ^ (n + 1) := Nat.pow_le_pow_right (by decide) (by lia)
-    _ = _ := by rw [pow_succ, Nat.mul_comm]
+  have hpow : (2 ^ ((n + 1) / 2) : ℕ) ^ 2 ≤ 2 * 2 ^ n := by nat_log
   have hpow' : ((2 : ℝ) ^ ((n + 1) / 2)) ^ 2 ≤ 2 * 2 ^ n := by exact_mod_cast hpow
   have ha' : (1 : ℝ) ≤ a := by exact_mod_cast ha
   have hN : (2 : ℝ) ^ n ≤ (2 : ℝ) ^ n * a := by

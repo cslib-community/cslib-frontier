@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Yablonskii
 import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Formula depth from Khrapchenko's bound
@@ -80,10 +81,8 @@ theorem two_mul_log_le_formulaDepth_parity (n : ℕ) :
     2 * Nat.log 2 n ≤ formulaDepth (parity n) := by
   rcases eq_or_ne n 0 with rfl | hn
   · simp
-  refine le_trans ?_ (clog_sq_le_formulaDepth_parity n)
-  refine (Nat.le_log_of_pow_le one_lt_two ?_).trans (Nat.log_le_clog 2 _)
-  calc 2 ^ (2 * Nat.log 2 n) = (2 ^ Nat.log 2 n) ^ 2 := by rw [mul_comm, pow_mul]
-    _ ≤ n ^ 2 := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 hn) 2
+  exact (by nat_log : 2 * Nat.log 2 n ≤ Nat.log 2 (n ^ 2)).trans
+    ((Nat.log_le_clog 2 _).trans (clog_sq_le_formulaDepth_parity n))
 
 /-- **The formula depth of parity.** The parity of `2 ^ k` bits has formula depth `2 k`, with
 negations free. -/

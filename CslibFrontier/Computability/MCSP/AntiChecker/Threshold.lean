@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.Data.BitString.BlockPower
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Probability.BitString.AffineHash
 public import CslibFrontier.Probability.PairwiseIndependentHash.Covering
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -285,9 +285,7 @@ theorem consistent_greedy_eq_empty (ho : IsThresholdOracle G eval ℓ O)
     consistent G eval (greedy O f cands (L * ℓ + 1) []) = ∅ := by
   refine consistent_greedy_succ_eq_empty ho hgood (L * ℓ) [] hℓ ?_
   rw [consistent_nil]
-  calc #G ^ ℓ ≤ (2 ^ L) ^ ℓ := Nat.pow_le_pow_left hG ℓ
-    _ = 2 ^ (L * ℓ) := (pow_mul 2 L ℓ).symm
-    _ < 2 ^ (L * ℓ + 2) := Nat.pow_lt_pow_right (by decide) (by omega)
+  nat_log
 
 end Greedy
 

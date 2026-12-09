@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.LineCode.Basic
 import CslibFrontier.Foundations.Combinatorics.LineCode.Line
 import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Collision
 import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Counting
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.GCongr
@@ -81,17 +82,9 @@ private theorem card_state_le {K : Type*} [Fintype K] {b g k ℓ : ℕ}
     rw [Fintype.card_fun, Fintype.card_fin, hK, ← pow_mul, mul_comm]
   rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_option,
     Fintype.card_prod, hN, Fintype.card_fun, Fintype.card_fin, hN]
-  have hslot : 2 ^ (ℓ * b) * 2 ^ (ℓ * b) + 1 ≤ 2 ^ (1 + 2 * (ℓ * b)) := by
-    have h1 : 1 ≤ 2 ^ (ℓ * b) * 2 ^ (ℓ * b) := Nat.one_le_iff_ne_zero.mpr (by positivity)
-    rw [pow_add, two_mul, pow_add, pow_one]
-    linarith
-  calc (2 ^ (ℓ * b) * 2 ^ (ℓ * b) + 1) ^ g * (2 ^ (ℓ * b)) ^ k
-      ≤ (2 ^ (1 + 2 * (ℓ * b))) ^ g * (2 ^ (ℓ * b)) ^ g :=
-        by gcongr
-    _ = 2 ^ (g * (1 + 3 * (ℓ * b))) := by
-        rw [← pow_mul, ← pow_mul, ← pow_add]
-        congr 1
-        ring
+  have : (ℓ * b + ℓ * b + 1) * g + ℓ * b * k ≤ g * (1 + 3 * (ℓ * b)) := by
+    nlinarith [Nat.mul_le_mul_left (ℓ * b) hkg]
+  nat_log
 
 /-- **Universal menus.** Let `K` have `q = 2 ^ b` elements, let `0 < k ≤ g`, and suppose
 `512 * g * q ≤ q ^ (ℓ - 1)`. Then some menu of `menuLength g k (ℓ * b)` tuples of nonzero

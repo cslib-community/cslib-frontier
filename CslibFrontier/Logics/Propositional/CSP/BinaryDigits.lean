@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction
 public import CslibFrontier.Foundations.Data.Polynomial.BinaryDigits
 public import Mathlib.Algebra.Polynomial.BigOperators
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Fintype.BigOperators
 
@@ -123,12 +124,9 @@ theorem eval_one_binaryPartitionPolynomial_lt_two_pow
     | cons c F ih =>
       simpa only [List.map_cons, List.prod_cons, List.sum_cons, pow_add] using
         Nat.mul_le_mul (Nat.lt_size_self (b c.rel)).le ih
-  calc (F.binaryPartitionPolynomial wt).eval 1
-      ≤ 2 ^ F.numVars * (F.map fun c => b c.rel).prod :=
-        eval_one_binaryPartitionPolynomial_le hb
-    _ ≤ 2 ^ F.numVars * 2 ^ (F.map fun c => (b c.rel).size).sum := by gcongr
-    _ = 2 ^ (F.numVars + (F.map fun c => (b c.rel).size).sum) := (pow_add _ _ _).symm
-    _ < 2 ^ F.binaryPrecision b := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)
+  have h1 := eval_one_binaryPartitionPolynomial_le hb
+  dsimp only [CSP.binaryPrecision]
+  nat_log
 
 /-- Recovering enough coefficients modulo the explicit power of two gives the entire
 binary-digit partition polynomial. -/

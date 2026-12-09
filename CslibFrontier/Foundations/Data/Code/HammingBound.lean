@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -279,9 +280,7 @@ private theorem sum_range_choose_mul_fifteen_pow_le (L : ℕ) :
       ≤ ∑ j ∈ range ((L + 1) / 2), L.choose j * 4 ^ L := by
         refine sum_le_sum fun j hj => Nat.mul_le_mul_left _ ?_
         have := mem_range.1 hj
-        calc 15 ^ j ≤ 16 ^ j := Nat.pow_le_pow_left (by norm_num) j
-          _ = 4 ^ (2 * j) := by rw [pow_mul]; norm_num
-          _ ≤ 4 ^ L := Nat.pow_le_pow_right (by norm_num) (by omega)
+        nat_log
     _ = (∑ j ∈ range ((L + 1) / 2), L.choose j) * 4 ^ L := by rw [sum_mul]
     _ ≤ (∑ j ∈ range (L + 1), L.choose j) * 4 ^ L := by
         gcongr
@@ -317,23 +316,17 @@ theorem c_mul_sum_choose_mul_le {c K N : ℕ}
   set V := ∑ i ∈ range (e + 1), K.choose i
   have hV : V * 16 ^ K ≤ 17 ^ K * 16 ^ e := by
     simpa only [mul_comm] using sum_range_choose_mul_pow_le 16 K e
-  have he4 : (16 ^ e) ^ 4 ≤ 2 ^ K := by
-    rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul]
-    exact Nat.pow_le_pow_right (by norm_num) (by omega)
   have h17 : (17 ^ K) ^ 4 ≤ (2 ^ K) ^ 17 := by
     rw [← pow_mul, ← pow_mul, mul_comm K 4, mul_comm K 17, pow_mul, pow_mul]
     exact Nat.pow_le_pow_left (by norm_num) K
   have h4 : (c * (V * N)) ^ 4 * (2 ^ K) ^ 16 ≤ (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by
     have h16K : (16 : ℕ) ^ K = (2 ^ K) ^ 4 := by
       rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul, mul_comm]
-    calc (c * (V * N)) ^ 4 * (2 ^ K) ^ 16
-        = c ^ 4 * (V * 16 ^ K) ^ 4 * N ^ 4 := by rw [h16K]; ring
-      _ ≤ 2 ^ K * (17 ^ K * 16 ^ e) ^ 4 * 2 ^ K :=
-          Nat.mul_le_mul (Nat.mul_le_mul hc (Nat.pow_le_pow_left hV 4)) hN
-      _ = (17 ^ K) ^ 4 * (16 ^ e) ^ 4 * (2 ^ K) ^ 2 := by ring
-      _ ≤ (2 ^ K) ^ 17 * 2 ^ K * (2 ^ K) ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul h17 he4)
-      _ = (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by ring
+    have hV4 : (V * 16 ^ K) ^ 4 ≤ (17 ^ K) ^ 4 * (16 ^ e) ^ 4 :=
+      (Nat.pow_le_pow_left hV 4).trans_eq (mul_pow _ _ _)
+    rw [show (c * (V * N)) ^ 4 * (2 ^ K) ^ 16 = c ^ 4 * (V * 16 ^ K) ^ 4 * N ^ 4 by
+      rw [h16K]; ring]
+    exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hV4)).trans (by nat_log)
   exact (Nat.pow_le_pow_iff_left (by norm_num)).mp
     (Nat.le_of_mul_le_mul_right h4 (by positivity))
 

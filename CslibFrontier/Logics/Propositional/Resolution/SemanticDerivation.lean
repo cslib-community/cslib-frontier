@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 import CslibFrontier.Computability.Communication.Announce
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Resolution refutations as semantic refutations
@@ -163,10 +164,8 @@ theorem Clause.monotoneCommComplexity_setOf_eval_le [Fintype X] [Nonempty X]
       fun a : (X → Bool) × (Y → Bool) =>
         if h : ∃ i, a.1 i = true ∧ (Sum.inl i, true) ∈ c then some h.choose else none
     have hlog : Nat.clog 2 (Fintype.card (Option X)) ≤ Nat.clog 2 (Fintype.card X) + 2 := by
-      rw [Fintype.card_option, Nat.clog_le_iff_le_pow one_lt_two, pow_succ, pow_succ]
-      have := Nat.le_pow_clog one_lt_two (Fintype.card X)
-      have := Fintype.card_pos (α := X)
-      omega
+      rw [Fintype.card_option]
+      nat_log
     refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (Nat.cast_le.2 (hp.trans hlog))
     intro a _ b _ _ h₂
     rw [hrun]

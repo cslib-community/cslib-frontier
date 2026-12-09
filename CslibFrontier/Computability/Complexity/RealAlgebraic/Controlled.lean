@@ -10,6 +10,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -218,15 +219,9 @@ bounded by the polynomially many variables, whereas coordinate values are binary
   massExponent := fun w => CP.massExponent w + CQ.massExponent w + 1
   mass_computable := ComputableInPolyTime.binary_add'
     (ComputableInPolyTime.binary_add' CP.mass_computable CQ.mass_computable) (.const 1)
-  mass_le w := by
-    apply (MvPolynomial.coeffNorm1_add_le _ _).trans
-    apply (Nat.add_le_add (CP.mass_le w) (CQ.mass_le w)).trans
-    have hp : 2 ^ CP.massExponent w ≤ 2 ^ (CP.massExponent w + CQ.massExponent w) :=
-      Nat.pow_le_pow_right (by decide) (by omega)
-    have hq : 2 ^ CQ.massExponent w ≤ 2 ^ (CP.massExponent w + CQ.massExponent w) :=
-      Nat.pow_le_pow_right (by decide) (by omega)
-    rw [pow_succ]
-    omega
+  mass_le w :=
+    (MvPolynomial.coeffNorm1_add_le _ _).trans
+      ((Nat.add_le_add (CP.mass_le w) (CQ.mass_le w)).trans (by nat_log))
   cutoff := fun w => max (CP.cutoff w) (CQ.cutoff w)
   cutoff_computable := ComputableInPolyTime.binary_max' CP.cutoff_computable CQ.cutoff_computable
   evaluate := fun (w, modulus, coordinates) =>

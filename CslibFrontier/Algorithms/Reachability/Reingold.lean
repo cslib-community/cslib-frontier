@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.SlotGraph
 public import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -193,13 +194,8 @@ private theorem length_bound {a : ℕ} (hn : n ≤ 2 ^ a) :
   rw [show walkLength a = 4 * (2 * a + 65 * depth a) from rfl]
   generalize depth a = ℓ
   set m := 2 * a + 65 * ℓ with hm
-  have h₁ : n * n * (257 ^ 8) ^ ℓ ≤ 2 ^ m :=
-    calc n * n * (257 ^ 8) ^ ℓ ≤ 2 ^ a * 2 ^ a * (2 ^ 65) ^ ℓ :=
-          Nat.mul_le_mul (Nat.mul_le_mul hn hn) (Nat.pow_le_pow_left (by norm_num) _)
-      _ = 2 ^ m := by
-          rw [← pow_add, ← pow_mul, ← pow_add, hm]
-          congr 1
-          ring
+  have : 257 ^ 8 ≤ 2 ^ 65 := by norm_num
+  have h₁ : n * n * (257 ^ 8) ^ ℓ ≤ 2 ^ m := by nat_log
   rw [pow_mul, pow_mul]
   calc n * n * (257 ^ 8) ^ ℓ * (4 ^ 4) ^ m ≤ 2 ^ m * (4 ^ 4) ^ m := by gcongr
     _ = 512 ^ m := by rw [← mul_pow]; norm_num

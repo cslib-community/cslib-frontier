@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # One model counter with the fixed-density bound of Theorem 1.1 and the interpolation-scale bound
@@ -88,9 +89,8 @@ private theorem one_le_sqrt_log (n : ℕ) : 1 ≤ Nat.sqrt (Nat.log 2 (n + 2)) :
 
 /-- For a positive number of variables, the divisor `√⌊log₂ (n + 2)⌋` is at most `n`. -/
 private theorem sqrt_log_le {n : ℕ} (hn : 1 ≤ n) : Nat.sqrt (Nat.log 2 (n + 2)) ≤ n := by
-  refine (Nat.sqrt_le_self _).trans (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) ?_))
   have := Nat.lt_two_pow_self (n := n)
-  rw [Nat.pow_succ]; omega
+  exact (Nat.sqrt_le_self _).trans (by nat_log)
 
 /-- Below `16384` variables the threshold is at most `65536`. -/
 private theorem threshold_le_of_lt {n : ℕ} (hn : n < 16384) : threshold n ≤ 65536 := by
@@ -117,8 +117,7 @@ private theorem threshold_div_le_interpolationScale {n : ℕ} (hn : 16384 ≤ n)
   have hq : 1 ≤ q := one_le_sqrt_log n
   -- `λ ≤ ⌊log₂ (n + 2)⌋ + 1 < (q + 1) ^ 2 + 1 ≤ (2 q) ^ 2 + 1`
   have hlamq : lam ≤ (2 * q) ^ 2 := by
-    have h1 : lam ≤ Nat.log 2 (n + 2) + 1 := Nat.clog_le_of_le_pow
-      (by have := Nat.lt_pow_succ_log_self (b := 2) one_lt_two (n + 2); omega)
+    have h1 : lam ≤ Nat.log 2 (n + 2) + 1 := by nat_log
     have h2 : Nat.log 2 (n + 2) < (q + 1) ^ 2 := Nat.lt_succ_sqrt' _
     nlinarith
   have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
@@ -319,9 +318,6 @@ theorem exists_modelCounter (k : ℕ) :
           _ = (A₁ * D + K) * φ.numVars / φ.numVars := (Nat.mul_div_cancel _ hn).symm
           _ ≤ (A₁ * D + K) * φ.numVars / q φ :=
               Nat.div_le_div_left (sqrt_log_le hn) (one_le_sqrt_log _)
-      calc ⌈(2 : ℝ) ^ ((A₂ : ℝ) * interpolationScale φ.numVars)⌉₊ * Y φ ^ e₀
-          ≤ 2 ^ ((A₁ * D + K) * φ.numVars / q φ) * Y φ ^ e :=
-            Nat.mul_le_mul (hK'.trans ((Nat.lt_two_pow_self).le.trans
-              (Nat.pow_le_pow_right (by norm_num) hexp))) (hYe φ)
+      exact Nat.mul_le_mul (hK'.trans (by nat_log)) (hYe φ)
 
 end Cslib.Complexity.DensityBranchCounting

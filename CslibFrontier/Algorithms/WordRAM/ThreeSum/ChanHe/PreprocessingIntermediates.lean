@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingInput
 public import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.List.GetD
 
 /-!
@@ -39,13 +40,10 @@ theorem two_pow_width_le (κ n : ℕ) :
   have hw : width κ n ≤ 17 * Frontend.width κ n := by
     dsimp only [width, Frontend.width]
     omega
-  calc 2 ^ width κ n ≤ 2 ^ (17 * Frontend.width κ n) := Nat.pow_le_pow_right (by decide) hw
-    _ = (2 ^ Frontend.width κ n) ^ 17 := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ ((n + 2) ^ (160 * κ + 968)) ^ 17 :=
-      Nat.pow_le_pow_left (Frontend.two_pow_width_le κ n) 17
-    _ = _ := by
-      rw [← pow_mul]
-      exact congrArg (fun e : ℕ => (n + 2) ^ e) (by omega)
+  have h1 : 2 ^ width κ n ≤ (2 ^ Frontend.width κ n) ^ 17 := by nat_log
+  refine h1.trans ((Nat.pow_le_pow_left (Frontend.two_pow_width_le κ n) 17).trans_eq ?_)
+  rw [← pow_mul]
+  exact congrArg (fun e : ℕ => (n + 2) ^ e) (by omega)
 
 /-- Every register, temporary and memory word has polynomial magnitude at every admitted width. -/
 theorem intermediates_polynomial {κ w : ℕ} (input : List ℤ)

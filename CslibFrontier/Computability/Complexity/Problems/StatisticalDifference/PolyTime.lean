@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Polarization.PolyTime
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -135,11 +136,8 @@ theorem computableInPolyTime_polarize {lam ell k : SDInstance → ℕ}
 
 /-- `⌊log₂ (n + 1)⌋ + 1` is the ceiling logarithm `⌈log₂ (n + 2)⌉`, the bit length of `n + 1`. -/
 private theorem log_two_add_one_add_one (n : ℕ) :
-    Nat.log 2 (n + 1) + 1 = Nat.clog 2 (n + 2) := by
-  apply le_antisymm
-  · rw [Nat.succ_le_iff, Nat.lt_clog_iff_pow_lt one_lt_two]
-    exact (Nat.pow_log_le_self 2 n.succ_ne_zero).trans_lt (Nat.lt_succ_self _)
-  · exact Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self one_lt_two (n + 1))
+    Nat.log 2 (n + 1) + 1 = Nat.clog 2 (n + 2) :=
+  le_antisymm (by nat_log) (by nat_log)
 
 /-- The polarization map of `SDInstance.exists_polarize`, with `K a + 1` outer coordinates, is
 polynomial-time whenever the instance and `K` are computed in polynomial time from the encoded

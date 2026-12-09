@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -176,15 +177,12 @@ private theorem logFactor_le (K a i : ℕ) :
       have hpow : 1 ≤ 2 ^ M := Nat.one_le_pow _ _ (by decide)
       simp only [pow_add]
       omega
-    calc
-      _ ≤ (L + 2) * 2 ^ i := by nlinarith
-      _ ≤ 2 ^ (M + 2) * 2 ^ i := Nat.mul_le_mul_right _ hLbound
-      _ = _ := by rw [← pow_add]; congr 1; omega
+    have : L * 2 ^ i + 2 ≤ (L + 2) * 2 ^ i := by nlinarith
+    nat_log
   unfold logFactor
   rw [hlog]
-  calc
-    _ ≤ (2 ^ (M + i + 2)) ^ a := Nat.pow_le_pow_left hbase a
-    _ = _ := by rw [← pow_mul]; congr 1; ring
+  have := Nat.mul_comm (M + i + 2) a
+  nat_log
 
 private theorem matrixNumerator_geometric_bound (c b w a i : ℕ) :
     2 ^ (i + 1) * matrixNumerator c b w a
@@ -193,14 +191,9 @@ private theorem matrixNumerator_geometric_bound (c b w a i : ℕ) :
   let K := growthExponent c b w
   let M := widthAux K a
   let L := widthExponent K a
-  have hW := weight_le_double_exponential c b w i
-  have hk := threshold_le_double_exponential c b w i
-  have hlog := logFactor_le K a i
-  have hpair : weight c b w i * threshold c b w i ^ 2 ≤ 2 ^ (3 * K * 2 ^ i) := by
-    calc
-      _ ≤ 2 ^ (K * 2 ^ i) * (2 ^ (K * 2 ^ i)) ^ 2 :=
-        Nat.mul_le_mul hW (Nat.pow_le_pow_left hk 2)
-      _ = _ := by rw [← pow_mul, ← pow_add]; congr 1; ring
+  have hW : weight c b w i ≤ 2 ^ (K * 2 ^ i) := weight_le_double_exponential c b w i
+  have hk : threshold c b w i ≤ 2 ^ (K * 2 ^ i) := threshold_le_double_exponential c b w i
+  have hlog : logFactor a (width L i) ≤ 2 ^ (a * (M + i + 2)) := logFactor_le K a i
   have hi : i + 1 ≤ 2 ^ i := by have := Nat.lt_two_pow_self (n := i); omega
   have hM : M + i + 2 ≤ (M + 3) * 2 ^ i := by
     have hmul := Nat.mul_le_mul_left (M + 2) (Nat.one_le_pow i 2 (by decide))
@@ -211,14 +204,10 @@ private theorem matrixNumerator_geometric_bound (c b w a i : ℕ) :
   have hexp : i + 1 + (3 * K * 2 ^ i + a * (M + i + 2)) ≤ L * 2 ^ i := by
     have hmul := Nat.mul_le_mul_right (2 ^ i) hL
     nlinarith
-  change 2 ^ (i + 1) *
-    (weight c b w i * threshold c b w i ^ 2 * logFactor a (width L i)) ≤ width L i
-  calc
-    _ ≤ 2 ^ (i + 1) * (2 ^ (3 * K * 2 ^ i) * 2 ^ (a * (M + i + 2))) :=
-      Nat.mul_le_mul_left _ (Nat.mul_le_mul hpair hlog)
-    _ = 2 ^ (i + 1 + (3 * K * 2 ^ i + a * (M + i + 2))) := by
-      rw [← pow_add, ← pow_add]
-    _ ≤ _ := Nat.pow_le_pow_right (by decide) hexp
+  have : K * 2 ^ i + K * 2 ^ i * 2 = 3 * K * 2 ^ i := by ring
+  change 2 ^ (i + 1) * (weight c b w i * threshold c b w i ^ 2 * logFactor a (width L i)) ≤
+    2 ^ (L * 2 ^ i)
+  nat_log
 
 private theorem weight_pos (c b w i : ℕ) : 0 < weight c b w i :=
   Nat.pow_pos (by decide)
@@ -430,10 +419,9 @@ private theorem width_two_le (K a i : ℕ) : 2 ≤ width (widthExponent K a) i :
   have hL : 1 ≤ widthExponent K a := by
     unfold widthExponent
     exact Nat.one_le_pow _ 2 (by decide)
-  have hDi : 1 ≤ 2 ^ i := Nat.one_le_pow _ _ (by decide)
-  apply le_trans (by decide : 2 ≤ 2 ^ 1)
-  apply Nat.pow_le_pow_right (by decide)
-  simpa only [one_mul] using Nat.mul_le_mul hL hDi
+  have : 1 ≤ widthExponent K a * 2 ^ i := Nat.mul_pos hL (Nat.two_pow_pos i)
+  unfold width
+  nat_log
 
 private theorem profile_contraction_step_active (m c b w a : ℕ) (N : ℝ) (F : ℕ → ℝ)
     (hb : 1 ≤ b) (hterminal : ∀ D, m ≤ D → F D = 0)
@@ -576,9 +564,7 @@ private theorem exists_linear_constant_medium_m (c a C₀ : ℕ) (hC₀ : 0 < C�
   have hbpos : 0 < b :=
     Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by decide))) hC₀
   have hB : 0 < (B : ℝ) := Nat.cast_pos.mpr (Nat.pow_pos (by decide))
-  have hB₂ : 2 ≤ B := by
-    simpa only [B, pow_one] using
-      Nat.pow_le_pow_right (by decide : 0 < 2) (show 1 ≤ b by omega)
+  have hB₂ : 2 ≤ B := by nat_log
   have hfirst := hgrid 1 m B (by decide) hm2 (by simpa only [ceilDiv_one] using le_rfl) hB₂
   rw [one_mul, hterminal m le_rfl, mul_zero, zero_add] at hfirst
   simp only [ceilDiv_one] at hfirst
@@ -615,9 +601,7 @@ private theorem exists_linear_constant_large_m (c a C₀ : ℕ) (hC₀ : 0 < C�
     Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by decide))) hC₀
   have hBcast : (B : ℝ) = (2 : ℝ) ^ b := by simp only [B, Nat.cast_pow, Nat.cast_ofNat]
   have hD₂ : 2 ≤ D₀ := width_two_le (growthExponent c b w) a 0
-  have hB₂ : 2 ≤ B := by
-    simpa only [B, pow_one] using
-      Nat.pow_le_pow_right (by decide : 0 < 2) (show 1 ≤ b by omega)
+  have hB₂ : 2 ≤ B := by nat_log
   have hadmissible : D₀ ≤ m ⌈/⌉ 1 := by simpa only [ceilDiv_one] using le_of_lt hlarge
   have hfirst : F 1 ≤ (2 : ℝ) ^ c *
       ((B : ℝ) * F D₀ + N / B + (m : ℝ) * (B : ℝ) ^ 2 * logFactor a D₀ +

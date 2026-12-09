@@ -12,6 +12,7 @@ public import Cslib.Algorithms.Lean.Query.Bounds
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
@@ -173,12 +174,10 @@ theorem countQueries_fftMul_le_of_le_four_mul [One α]
     (oracle : {ι : Type} → ArithQuery α ι → ι) {n k : ℕ} (hn : 0 < n)
     (hN : 2 ^ (k + 1) ≤ 4 * n) (ω nInv : α) (a b : Fin (2 ^ (k + 1)) → α) :
     (fftMul k ω nInv a b).countQueries oracle ≤ 28 * n * (Nat.log 2 n + 2) := by
+  have _ := hn
   have hfft := countQueries_fftMul_le oracle k ω nInv a b
-  have hlog : Nat.log 2 (2 ^ (k + 1)) ≤ Nat.log 2 n + 2 := by
-    calc Nat.log 2 (2 ^ (k + 1)) ≤ Nat.log 2 (4 * n) := Nat.log_mono_right hN
-      _ = Nat.log 2 (n * 2 * 2) := by ring_nf
-      _ = Nat.log 2 n + 2 := by
-        rw [Nat.log_mul_base one_lt_two (by omega), Nat.log_mul_base one_lt_two hn.ne']
+  have hlog : Nat.log 2 (2 ^ (k + 1)) ≤ Nat.log 2 n + 2 :=
+    (Nat.log_mono_right hN).trans (by nat_log)
   calc (fftMul k ω nInv a b).countQueries oracle
       ≤ 7 * 2 ^ (k + 1) * Nat.log 2 (2 ^ (k + 1)) := hfft
     _ ≤ 7 * (4 * n) * (Nat.log 2 n + 2) :=

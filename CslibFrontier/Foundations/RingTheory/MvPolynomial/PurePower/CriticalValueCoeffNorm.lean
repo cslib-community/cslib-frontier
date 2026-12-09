@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 import CslibFrontier.Foundations.Data.MvPolynomial.CoeffSumBounds
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -40,9 +41,6 @@ namespace MvPolynomial.CriticalSystem
 
 open MvPolynomial
 open scoped BigOperators
-
-private theorem pow_two_le_pow_two {a b : ℕ} (h : a ≤ b) : (2 : ℕ) ^ a ≤ 2 ^ b :=
-  Nat.pow_le_pow_right (by decide) h
 
 /-- A common binary norm allowance for the separated critical relations and objective. -/
 @[expose] def criticalSystemCoeffNormExponent (n ell b : ℕ) : ℕ :=
@@ -82,11 +80,10 @@ theorem criticalSystem_norm_le {n ell b : ℕ} (hell : 1 ≤ ell)
       ((Nat.pow_le_pow_left (Nat.lt_size_self (4 * ell)).le _).trans_eq
         (by rw [← pow_mul, Nat.mul_comm]))
   have hpower (i : Fin n) {j : ℕ} (hj : j ≤ ell + 1) :
-      Polynomial.coeffNorm1 (a i ^ j) ≤ 2 ^ max ((ell + 1) * c) b := calc
-    _ ≤ (2 ^ c) ^ j :=
-      (Polynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hcenter i) _)
-    _ = 2 ^ (j * c) := by rw [← pow_mul, Nat.mul_comm]
-    _ ≤ _ := pow_two_le_pow_two ((Nat.mul_le_mul_right c hj).trans (le_max_left ..))
+      Polynomial.coeffNorm1 (a i ^ j) ≤ 2 ^ max ((ell + 1) * c) b := by
+    have hmul : j * c ≤ (ell + 1) * c := Nat.mul_le_mul_right c hj
+    exact ((Polynomial.coeffNorm1_pow_le _ _).trans (Nat.pow_le_pow_left (hcenter i) _)).trans
+      (by nat_log)
   have hscale : Polynomial.coeffNorm1 ((ell + 1 : ℕ) : Polynomial ℤ) ≤ 2 ^ (ell + 1).size := by
     rw [← Polynomial.C_eq_natCast, Polynomial.coeffNorm1_C, Int.natAbs_natCast]
     exact (Nat.lt_size_self _).le
@@ -97,7 +94,7 @@ theorem criticalSystem_norm_le {n ell b : ℕ} (hell : 1 ≤ ell)
   have hG : ParameterCoeffNorm.norm G ≤ 2 ^ max ((ell + 1) * c) b := by
     change ParameterCoeffNorm.norm (F.map Polynomial.C) ≤ _
     rw [ParameterCoeffNorm.map_C]
-    exact hb.trans (pow_two_le_pow_two (le_max_right ..))
+    exact hb.trans (by nat_log)
   have htotal : (3 * n + 1) * 2 ^ k ≤ 2 ^ ((3 * n + 1).size + k) :=
     (Nat.mul_le_mul_right _ (Nat.lt_size_self _).le).trans_eq (pow_add 2 _ _).symm
   constructor
@@ -105,7 +102,7 @@ theorem criticalSystem_norm_le {n ell b : ℕ} (hell : 1 ≤ ell)
     have hconst : ParameterCoeffNorm.norm (C (a i ^ ell) : MvPolynomial (Fin n) (Polynomial ℤ)) ≤
         2 ^ k := by
       rw [ParameterCoeffNorm.C]
-      exact (hpower i (Nat.le_succ _)).trans (pow_two_le_pow_two (Nat.le_add_left ..))
+      exact (hpower i (Nat.le_succ _)).trans (by nat_log)
     have hder : ParameterCoeffNorm.norm (C Polynomial.X * pderiv i G) ≤ 2 ^ k := by
       refine (ParameterCoeffNorm.mul_le _ _).trans ?_
       rw [ParameterCoeffNorm.C, Polynomial.coeffNorm1_X, one_mul]
@@ -113,12 +110,9 @@ theorem criticalSystem_norm_le {n ell b : ℕ} (hell : 1 ≤ ell)
         ((Nat.mul_le_mul ((totalDegree_map_le Polynomial.C F).trans hF) hG).trans ?_)
       exact (Nat.mul_le_mul_right _ ((Nat.le_succ ell).trans (Nat.lt_size_self _).le)).trans_eq
         (pow_add 2 _ _).symm
-    calc
-      _ ≤ 2 ^ k + 2 ^ k :=
-        (ParameterCoeffNorm.sub_le _ _).trans (Nat.add_le_add hconst hder)
-      _ = 2 * 2 ^ k := by rw [two_mul]
-      _ ≤ (3 * n + 1) * 2 ^ k := Nat.mul_le_mul_right _ (by have := i.isLt; omega)
-      _ ≤ _ := htotal
+    have hi := i.isLt
+    exact ((ParameterCoeffNorm.sub_le _ _).trans (Nat.add_le_add hconst hder)).trans
+      ((two_mul (2 ^ k) ▸ Nat.mul_le_mul_right _ (by omega : 2 ≤ 3 * n + 1)).trans htotal)
   · let p (i : Fin n) : MvPolynomial (Fin n) (Polynomial ℤ) :=
       X i ^ (ell + 1) - C ((ell + 1 : ℕ) * a i ^ ell) * X i +
         C ((ell + 1 : ℕ) * a i ^ (ell + 1))
@@ -250,13 +244,11 @@ theorem sum_coeffNorm1_relativeValuePolynomial_le {n ell b : ℕ} {κ : Type*} (
   have hvnorm : v.coeff.sum (fun _ q => q.coeffNorm1) ≤ 2 ^ ((n + (ell + 1)).size + b) := by
     have h := coeffNorm1_relativeDeformedPolynomial_le hpos F
     rw [coeffNorm1_sumRingEquiv_symm] at h
-    refine h.trans ?_
-    calc
-      _ ≤ n * 2 ^ b + (ell + 1) * 2 ^ b :=
-        Nat.add_le_add (by simpa only [mul_one] using Nat.mul_le_mul_left n Nat.one_le_two_pow)
-          (Nat.mul_le_mul_left _ hb)
-      _ = (n + (ell + 1)) * 2 ^ b := (Nat.add_mul ..).symm
-      _ ≤ _ := (Nat.mul_le_mul_right _ (Nat.lt_size_self _).le).trans_eq (pow_add 2 _ _).symm
+    have := Nat.lt_size_self (n + (ell + 1))
+    refine h.trans ((Nat.add_le_add (Nat.le_mul_of_pos_right n (Nat.two_pow_pos b))
+      (Nat.mul_le_mul_left _ hb)).trans ?_)
+    rw [← Nat.add_mul]
+    nat_log
   exact PurePower.sum_multiplicationMatrix_charpoly_le_pow_two coeffNorm1_zero coeffNorm1_one.le
     coeffNorm1_add_le coeffNorm1_mul_le coeffNorm1_neg coeffNorm1_nsmul hell r
     (criticalLower_degree ell hpos a u G hG) hrnorm v

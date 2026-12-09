@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -522,13 +523,9 @@ private theorem pyramidScheduleLang_mem_P
 
 private theorem le_log_of_hierInputLen_eq {i r n : ℕ} (h : hierInputLen i r = n) :
     r ≤ Nat.log 2 n := by
-  have hpow : 2 ^ (r + 1) ≤ n := by
-    calc 2 ^ (r + 1) ≤ 2 ^ hierBits i r :=
-          Nat.pow_le_pow_right (by decide) (by simp only [hierBits]; omega)
-      _ ≤ hierInputLen i r := by simp only [hierInputLen, pyramidInputSize]; omega
-      _ = n := h
-  have hlog : r + 1 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) hpow
-  omega
+  have : 2 ^ hierBits i r ≤ n := by simp only [← h, hierInputLen, pyramidInputSize]; omega
+  have : r + 1 ≤ hierBits i r := by simp only [hierBits]; omega
+  nat_log
 
 /-- **Polynomial-time decidability of `monotoneHierarchyLang i`**: for every `i : ℕ`, the monotone
 hierarchy witness language `monotoneHierarchyLang i` belongs to `Cslib.Complexity.P encBits` on

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Defs
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Ceiling-logarithm word admission
@@ -30,12 +31,10 @@ namespace Cslib.WordRAM
 
 /-- An envelope fits when its ceiling logarithm is strictly below the word width. -/
 theorem fits_of_clog_lt {B W : ℕ} (hW : Nat.clog 2 B < W) : Fits W B :=
-  (Nat.le_pow_clog Nat.one_lt_two B).trans_lt
-    (Nat.pow_lt_pow_right Nat.one_lt_two hW)
+  show B < 2 ^ W by nat_log
 
 /-- A value strictly below an envelope fits at any width at least its ceiling logarithm. -/
 theorem fits_of_lt_clog_le {v B W : ℕ} (hv : v < B) (hW : Nat.clog 2 B ≤ W) : Fits W v :=
-  hv.trans_le ((Nat.le_pow_clog Nat.one_lt_two B).trans
-    (Nat.pow_le_pow_right (by decide : 1 ≤ (2 : ℕ)) hW))
+  show v < 2 ^ W by nat_log
 
 end Cslib.WordRAM

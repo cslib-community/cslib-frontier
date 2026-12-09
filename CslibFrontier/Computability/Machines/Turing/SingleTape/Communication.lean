@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Crossing sequences on a communication rectangle
@@ -134,17 +135,15 @@ theorem exists_crossing_length_of_bits (tm : SingleTapeTM Symbol) {r bits : ℕ}
   let d := Nat.clog 2 (Fintype.card tm.State + 2)
   let L := (bits - r) / d
   have hd : 0 < d := Nat.clog_pos one_lt_two (by omega)
-  have hpow : Fintype.card (Option tm.State) + 1 ≤ 2 ^ d := by
-    rw [Fintype.card_option]
-    exact Nat.le_pow_clog one_lt_two _
   have hdiv : d * L + (bits - r) % d = bits - r := Nat.div_add_mod (bits - r) d
   have hmod := Nat.mod_lt (bits - r) hd
   have hbits' : 2 * d + 2 * (r - 1) ≤ bits := hbits
   have hbitsL : bits ≤ 2 * (d * L) := by omega
   refine ⟨L, ?_, hbitsL⟩
-  calc 2 ^ r * (Fintype.card (Option tm.State) + 1) ^ L
-      ≤ 2 ^ r * (2 ^ d) ^ L := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hpow L)
-    _ = 2 ^ (r + d * L) := by rw [← pow_mul, ← pow_add]
-    _ ≤ 2 ^ bits := Nat.pow_le_pow_right (Nat.succ_pos 1) (by omega)
+  have hpow : Fintype.card tm.State + 2 ≤ 2 ^ d := Nat.le_pow_clog one_lt_two _
+  rw [Fintype.card_option]
+  change 2 ^ r * (Fintype.card tm.State + 2) ^ L ≤ 2 ^ bits
+  have := Nat.mul_comm d L
+  nat_log
 
 end Cslib.Turing.SingleTapeTM

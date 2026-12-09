@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -545,8 +546,7 @@ decreasing_by
     omega
   · have h := C.layer_andUnary _hk
     simp only [dfsPotential]
-    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-      Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) := by nat_log
     have := Nat.one_le_two_pow (n := C.layer c + 1)
     omega
   · have h := C.layer_andBinary _hk
@@ -559,8 +559,7 @@ decreasing_by
     omega
   · have h := C.layer_orChild _hk _hch
     simp only [dfsPotential]
-    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-      Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+    have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) := by nat_log
     have := Nat.one_le_two_pow (n := C.layer c + 1)
     omega
 
@@ -633,8 +632,7 @@ theorem exists_proofTree_of_dfsEval_some [DecidableRel C.orChild] (cur : G) (stk
     · rename_i c hkind
       have hlt : C.dfsPotential c stk < P := by
         subst hpot; have h1 := C.layer_andUnary hkind
-        have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-          Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+        have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) := by nat_log
         have := Nat.one_le_two_pow (n := C.layer c + 1)
         simp only [dfsPotential]; omega
       obtain ⟨sub, mid, hch, hcont⟩ := ih _ hlt c stk (acc + w cur) choices h rfl
@@ -652,8 +650,7 @@ theorem exists_proofTree_of_dfsEval_some [DecidableRel C.orChild] (cur : G) (stk
       obtain ⟨tl, mid₁, hch₁, hcont₁⟩ := ih _ hltL l (r :: stk) (acc + w cur) choices h rfl
       have hltR : C.dfsPotential r stk < P := by
         subst hpot; have hlr := C.layer_andBinary hkind
-        have hr : 2 ^ (C.layer r + 1) < 2 ^ (C.layer cur + 1) :=
-          Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+        have hr : 2 ^ (C.layer r + 1) < 2 ^ (C.layer cur + 1) := by nat_log
         have := Nat.one_le_two_pow (n := C.layer r + 1)
         simp only [dfsPotential]; omega
       obtain ⟨tr, mid₂, hch₂, hcont₂⟩ := ih _ hltR r stk (acc + w cur + tl.weight w) mid₁ hcont₁ rfl
@@ -667,8 +664,7 @@ theorem exists_proofTree_of_dfsEval_some [DecidableRel C.orChild] (cur : G) (stk
         split_ifs at h with hch
         · have hlt : C.dfsPotential c stk < P := by
             subst hpot; have h1 := C.layer_orChild hkind hch
-            have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) :=
-              Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
+            have hpow : 2 ^ (C.layer c + 1) < 2 ^ (C.layer cur + 1) := by nat_log
             have := Nat.one_le_two_pow (n := C.layer c + 1)
             simp only [dfsPotential]; omega
           obtain ⟨sub, mid, hrest, hcont⟩ := ih _ hlt c stk (acc + w cur) rest h rfl

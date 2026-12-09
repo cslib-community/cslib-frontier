@@ -10,9 +10,9 @@ module
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -636,21 +636,11 @@ theorem card_le_of_graphShatters [Fintype β] {C : ConceptClass α β} {W : Fins
       _ ≤ 3 ^ d * (2 ^ (2 * s) * 4 ^ s) * k ^ (2 * d) := by rwa [h4split] at hmul3
       _ = 2 ^ (2 * s) * (4 ^ s * (3 ^ d * k ^ (2 * d))) := by ring
   have hcoeff_lt : 3 ^ d * k ^ (2 * d) < 2 ^ s := by
-    have h3lt : 3 ^ d < 2 ^ (2 * d) := by
-      calc 3 ^ d < 4 ^ d := Nat.pow_lt_pow_left (by decide) hdpos.ne'
-        _ = 2 ^ (2 * d) := by rw [pow_mul]; rfl
-    have hkle : k ^ (2 * d) ≤ 2 ^ ((Nat.log 2 k + 1) * (2 * d)) := by
-      calc k ^ (2 * d) ≤ (2 ^ (Nat.log 2 k + 1)) ^ (2 * d) :=
-            Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide) k).le _
-        _ = 2 ^ ((Nat.log 2 k + 1) * (2 * d)) := by rw [← pow_mul]
-    calc 3 ^ d * k ^ (2 * d)
-        < 2 ^ (2 * d) * k ^ (2 * d) := Nat.mul_lt_mul_of_pos_right h3lt (by positivity)
-      _ ≤ 2 ^ (2 * d) * 2 ^ ((Nat.log 2 k + 1) * (2 * d)) := Nat.mul_le_mul_left _ hkle
-      _ = 2 ^ s := by
-        rw [← pow_add]
-        congr 1
-        dsimp only [s]
-        ring
+    have h3lt : 3 ^ d < 4 ^ d := Nat.pow_lt_pow_left (by decide) hdpos.ne'
+    have hs : 2 * d + (Nat.log 2 k + 1) * (2 * d) = s := by
+      dsimp only [s]
+      ring
+    nat_log
   have h9lt8 : 9 ^ s < 8 ^ s := by
     calc 9 ^ s ≤ 4 ^ s * (3 ^ d * k ^ (2 * d)) := h9le
       _ < 4 ^ s * 2 ^ s := Nat.mul_lt_mul_of_pos_left hcoeff_lt (by positivity)

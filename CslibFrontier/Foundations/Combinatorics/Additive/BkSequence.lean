@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.BigOperators.Group.Multiset
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Sym.Card
@@ -500,27 +501,22 @@ private lemma sergeevModulusExp_bounds (n : ℕ) {k : ℕ} (hk : 1 ≤ k) :
   intro pLast r
   obtain ⟨h2lt, hodd, _, _⟩ := lastPrime_properties n
   have h2lt_pow : 2 < pLast ^ k := lt_of_lt_of_le h2lt (Nat.le_self_pow (by omega) pLast)
-  have h1lt_clog : 1 < Nat.clog 2 (pLast ^ k) :=
-    (Nat.lt_clog_iff_pow_lt (by decide)).mpr (by simpa only [pow_one] using h2lt_pow)
+  have h1lt_clog : 1 < Nat.clog 2 (pLast ^ k) := by nat_log
   have hr_eq : r = 1 + Nat.clog 2 (pLast ^ k) := by
     change sergeevModulusExp n k = 1 + Nat.clog 2 (((firstOddPrimes n).getD (n - 1) 3) ^ k)
     unfold sergeevModulusExp
     dsimp only [pLast] at h1lt_clog
     exact max_eq_right (by omega)
   have hr3 : 3 ≤ r := by omega
-  have hr1 : r - 1 = Nat.clog 2 (pLast ^ k) := by omega
-  have hr2 : r - 2 = Nat.clog 2 (pLast ^ k) - 1 := by omega
   have hpow_le : pLast ^ k ≤ 2 ^ (r - 1) := by
-    rw [hr1]
+    rw [show r - 1 = Nat.clog 2 (pLast ^ k) by omega]
     exact Nat.le_pow_clog (by decide) _
   have hpow_ne : pLast ^ k ≠ 2 ^ (r - 1) := by
     intro heq
     have hodd_pow : Odd (pLast ^ k) := hodd.pow
     have heven_pow : Even (2 ^ (r - 1)) := Even.pow_of_ne_zero even_two (by omega)
     exact (Nat.not_even_iff_odd.mpr hodd_pow) (heq ▸ heven_pow)
-  have hlt_pow : 2 ^ (r - 2) < pLast ^ k := by
-    rw [hr2]
-    exact (Nat.lt_clog_iff_pow_lt (by decide)).mp (by omega)
+  have hlt_pow : 2 ^ (r - 2) < pLast ^ k := by nat_log
   exact ⟨hr3, lt_of_le_of_ne hpow_le hpow_ne, hlt_pow⟩
 
 /-- Explicit upper bound on the modulus `2 ^ (r - 2)` of Sergeev's `B_k`-sequence

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.InputTime
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 
@@ -129,11 +130,9 @@ theorem synthesis_threshold {a : ℕ} (s : Set (BooleanFunction a)) (μ : BitStr
     have hcand (x : BitString a) :
         (candidate x).toNat = searchBelow n (μ x) j + 2 ^ (n - j - 1) := by
       have hs := searchBelow_lt n (μ x) j (hμ x) hj.le
-      have hp : 2 ^ (n - j - 1) ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) (by omega)
-      have h4 : 2 ^ (n + 2) = 4 * 2 ^ n := by rw [pow_add]; ring
       simp only [candidate, BitVec.toNat_add, hv j hj.le, BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (hbig (n - j - 1) (by omega))]
-      exact Nat.mod_eq_of_lt (by omega)
+      exact Nat.mod_eq_of_lt (by nat_log)
     have hadd := Synthesis.word_add (s := src) (value j)
       (fun _ => BitVec.ofNat (n + 2) (2 ^ (n - j - 1))) hav fun _ => Or.inl (hc _)
     let src1 := src ∪ wordWires candidate

@@ -10,6 +10,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProduct
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Tactic.Ring
 
 /-!
@@ -46,9 +47,7 @@ theorem dyadicSignProduct_bounds (B s : ℕ) :
     refine (coeffNorm1_add_le _ _).trans ?_
     rw [mul_comm (C _), coeffNorm1_X_mul, coeffNorm1_C, coeffNorm1_C, Int.natAbs_pow,
       Int.natAbs_pow, show (2 : ℤ).natAbs = 2 from rfl]
-    exact (Nat.add_le_add (Nat.pow_le_pow_right (by decide) hj')
-      (Nat.pow_le_pow_right (by decide) (by omega : B ≤ 2 * B))).trans_eq
-        (by rw [show k = 2 * B + 1 from rfl, pow_succ, Nat.mul_two])
+    nat_log
   have hq : q.coeffNorm1 ≤ 2 ^ (k * k) :=
     (coeffNorm1_prod_le _ _).trans
       ((prod_le_prod hnorm).trans_eq (by rw [prod_const, card_range, ← pow_mul]))
@@ -64,16 +63,12 @@ theorem dyadicSignProduct_comp_bounds (B s : ℕ) (g : ℤ[X]) {D b : ℕ}
       ((dyadicSignProduct B s).comp g).coeffNorm1 ≤ 2 ^ (n * (2 * B + 1 + b)) := by
   let p := dyadicSignProduct B s
   let n := 2 * s * (2 * B + 1)
-  obtain ⟨hdeg, hnorm⟩ := dyadicSignProduct_bounds B s
+  obtain ⟨hdeg, hnorm⟩ : p.natDegree ≤ n ∧ p.coeffNorm1 ≤ 2 ^ (n * (2 * B + 1)) :=
+    dyadicSignProduct_bounds B s
   refine ⟨natDegree_comp_le.trans (Nat.mul_le_mul hdeg hD), ?_⟩
-  calc
-    _ ≤ p.coeffNorm1 * (max 1 g.coeffNorm1) ^ p.natDegree := coeffNorm1_comp_le p g
-    _ ≤ 2 ^ (n * (2 * B + 1)) * (2 ^ b) ^ n := Nat.mul_le_mul hnorm
-      ((Nat.pow_le_pow_left (max_le Nat.one_le_two_pow hb) _).trans
-        (Nat.pow_le_pow_right Nat.one_le_two_pow hdeg))
-    _ = _ := by
-      rw [← pow_mul, ← pow_add]
-      congr 1
-      ring
+  have : max 1 g.coeffNorm1 ≤ 2 ^ b := max_le Nat.one_le_two_pow hb
+  have : b * p.natDegree ≤ b * n := Nat.mul_le_mul_left b hdeg
+  have : n * (2 * B + 1) + b * n = n * (2 * B + 1 + b) := by ring
+  exact (coeffNorm1_comp_le p g).trans (show _ ≤ 2 ^ (n * (2 * B + 1 + b)) by nat_log)
 
 end Polynomial

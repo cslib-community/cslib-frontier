@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Linearize
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Combinatorics.DepthReduction
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Valiant's rigidity criterion for linear circuits
@@ -293,18 +294,14 @@ theorem Computes.mul_log_log_lt_size {C k e : ℕ} (hC : 0 < C) (hk : 0 < k) (he
     exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 hCℓ)
   have h2t : 2 * C * k < 2 ^ t := Nat.lt_pow_succ_log_self one_lt_two _
   have htD : t ≤ D := by
-    refine Nat.succ_le_succ (Nat.log_mono_right ?_)
-    calc 2 * C * k = C * (2 * k) := by ring
-      _ ≤ C * ℓ := Nat.mul_le_mul_left C hn
+    have : 2 * C * k ≤ C * ℓ := (by ring : 2 * C * k = C * (2 * k)) ▸ Nat.mul_le_mul_left C hn
+    nat_log
   -- deleting `t` levels of the binary hierarchy of depths leaves at most `ℓ / k` levels
   have hpow : 2 ^ (D - t) ≤ ℓ / k := by
     rw [Nat.le_div_iff_mul_le hk]
-    have h2 : 2 * C * (2 ^ (D - t) * k) < 2 * C * ℓ :=
-      calc 2 * C * (2 ^ (D - t) * k) = 2 ^ (D - t) * (2 * C * k) := by ring
-        _ < 2 ^ D := (Nat.mul_lt_mul_of_pos_left h2t (Nat.two_pow_pos _)).trans_eq
-            (by rw [← pow_add, Nat.sub_add_cancel htD])
-        _ ≤ 2 * (C * ℓ) := h2D
-        _ = 2 * C * ℓ := by ring
+    have h2 : 2 * C * (2 ^ (D - t) * k) < 2 * C * ℓ := by
+      rw [show 2 * C * (2 ^ (D - t) * k) = 2 ^ (D - t) * (2 * C * k) by ring]
+      exact (by nat_log : _ < 2 ^ D).trans_le (h2D.trans_eq (mul_assoc 2 C ℓ).symm)
     exact (Nat.lt_of_mul_lt_mul_left h2).le
   have hbound := hc.rigidity_le hfan hdepthD htD
   -- the rigidity at rank `2 * t * c.size / D` is below the hypothesis, so that rank exceeds `n / e`

@@ -17,6 +17,7 @@ public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
+import CslibFrontier.Tactic.NatLog
 import Mathlib.FieldTheory.Finiteness
 
 /-!
@@ -315,9 +316,7 @@ theorem isAsymptoticallyGood_justesenCode
     rw [Fintype.card_prod, Fintype.card_units, card_eq_two_pow (φ N), Fintype.card_prod,
       Fintype.card_fin, Fintype.card_fin]
     have hpow : 1 ≤ 2 ^ (16 * (N + 1)) - 1 := by
-      have : 2 ≤ 2 ^ (16 * (N + 1)) :=
-        calc 2 = 2 ^ 1 := rfl
-          _ ≤ 2 ^ (16 * (N + 1)) := Nat.pow_le_pow_right (by norm_num) (by omega)
+      have : 2 ≤ 2 ^ (16 * (N + 1)) := by nat_log
       omega
     calc N ≤ 1 * (2 * (16 * (N + 1))) := by omega
       _ ≤ (2 ^ (16 * (N + 1)) - 1) * (2 * (16 * (N + 1))) := Nat.mul_le_mul_right _ hpow

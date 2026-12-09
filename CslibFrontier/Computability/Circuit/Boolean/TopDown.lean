@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Communication.TopDown.Majority
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Foundations.Data.Nat.LogRpow
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Top-down lower bounds for circuits of constant depth
@@ -277,15 +278,9 @@ theorem pow_lt_size_of_two_rpow_lt {σ : Signature} {Q : ∀ n, Circuit σ n 1 �
   filter_upwards [h, Nat.eventually_mul_log_add_pow_le_rpow one_lt_two 0 1 1
     (show 0 < (k + 2 : ℝ) / ε by positivity) hr] with n hn hlog C hC
   have hpow : n + n ^ k ≤ 2 ^ ((k + 2) * (Nat.log 2 n + 1)) := by
-    set L := Nat.log 2 n + 1
-    have h1 : n ≤ 2 ^ L := (Nat.lt_pow_succ_log_self one_lt_two n).le
-    have h2 : 2 ≤ 2 ^ L := Nat.le_self_pow (Nat.succ_ne_zero _) 2
-    have ha : n ≤ (2 ^ L) ^ (k + 1) := h1.trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    have hb : n ^ k ≤ (2 ^ L) ^ (k + 1) :=
-      (Nat.pow_le_pow_left h1 k).trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ k))
-    calc n + n ^ k ≤ 2 * (2 ^ L) ^ (k + 1) := by omega
-      _ ≤ 2 ^ L * (2 ^ L) ^ (k + 1) := Nat.mul_le_mul_right _ h2
-      _ = 2 ^ ((k + 2) * L) := by rw [← pow_succ', ← pow_mul]; congr 1; ring
+    have : Nat.log 2 n + 2 ≤ (k + 2) * (Nat.log 2 n + 1) := by nlinarith
+    have : (Nat.log 2 n + 1) * k + 1 ≤ (k + 2) * (Nat.log 2 n + 1) := by nlinarith
+    nat_log
   have hexp : ((k + 2) * (Nat.log 2 n + 1) : ℝ) ≤ ε * (n : ℝ) ^ r := by
     simp only [add_zero, pow_one, Nat.cast_one] at hlog
     rwa [div_mul_eq_mul_div, div_le_iff₀ hε, mul_comm _ ε] at hlog
