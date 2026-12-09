@@ -16,6 +16,7 @@ public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
@@ -219,13 +220,7 @@ private theorem trace_avgMap {d₁ d₂ : ℕ}
       smul_eq_mul, b, Matrix.stdBasis_eq_single]
     congr 1
     exact Finset.sum_congr rfl fun g _ => mul_single_mul_apply (ρ₁ g).val (ρ₂ g⁻¹).val i i j j
-  simp only [Matrix.diag_apply, hdiag, ← Finset.mul_sum]
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun g _ => ?_
-  rw [Fintype.sum_prod_type]
-  simp only [Matrix.trace, Matrix.diag_apply, Finset.sum_mul, Finset.mul_sum]
-  exact Finset.sum_comm
+  sum_ring [Matrix.diag_apply, hdiag, Fintype.sum_prod_type, Matrix.trace]
 
 /-- **Basis-free real Schur cross-orthogonality:** if two real matrix representations `ρ₁, ρ₂` of a
 finite group `G` have orthogonal characters `∑ g, trace(ρ₁ g) * trace(ρ₂ g⁻¹) = 0`, then all pairs

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.PushRelabel
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -349,16 +350,10 @@ theorem curPotential_advance_step (adj : V → List V) {s : CAState N} {u v : V}
   have huS : u ∈ S := Finset.mem_erase.mpr ⟨hut, Finset.mem_erase.mpr ⟨hus, Finset.mem_univ u⟩⟩
   unfold curPotential
   dsimp only
-  rw [← Finset.add_sum_erase _ _ huS, ← Finset.add_sum_erase _ _ huS]
-  have hrest :
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length +
-          (Function.update s.cur u vs x).length) =
-      ∑ x ∈ S.erase u,
-        ((2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + (s.cur x).length) :=
-    Finset.sum_congr rfl fun x hx => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hx)]
-  rw [hrest, Function.update_self, hcu, List.length_cons]
+  have h := Finset.sum_apply_update_add_of_mem huS
+    (fun x l => (2 * Fintype.card V - 1 - s.pr.height x) * (adj x).length + l.length) s.cur vs
+  dsimp only [S] at h
+  rw [hcu, List.length_cons] at h
   omega
 
 /-- Pushing flow preserves heights and current-arc suffixes, leaving `curPotential` unchanged. -/

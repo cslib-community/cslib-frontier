@@ -118,8 +118,6 @@ open ComputableInSpace
 /-- The selector is natively computable in charged space linear in the stored data and bit. -/
 theorem answer_inSpace : ComputableInSpace (fun p : Data × Bool => answer p.1 p.2)
     (encProd encData encBool) encBool (fun p => (encProd encData encBool p).length) := by
-  have := budget_comp_linear (encIn := encProd encData encBool) (bitsGetD false)
-    (f := fun p : Data × Bool => (p.1.suffix, p.1.address - p.1.cut)) (by space)
   space [answer]
 
 /-- All components of the accessor have native certificates in the small stored state. -/

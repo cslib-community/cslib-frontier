@@ -84,34 +84,20 @@ theorem classify_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (classify k e) encArgs (encSilentOption encBool)
       (fun a => (encArgs a).length) := by
   classical
-  have := budget_comp_linear Encoding.NativeDecode.wordLength_inSpace (snd encNat encBits)
   have := Encoding.width_inSpace k s
-  have hrank := budget_comp_linear Encoding.NativeDecode.readNat_inSpace
-    (by space : ComputableInSpace (fun a : Args => (a.2, 1, (s + 1).size)) encArgs
-      (encProd encBits (encProd encNat encNat)) fun a => (encArgs a).length)
-  have := budget_comp_linear (Encoding.NativeDecode.state_inSpace e) hrank
+  have := Encoding.NativeDecode.readNat_inSpace
+  have := Encoding.NativeDecode.state_inSpace e
   have := Encoding.NativeDecode.trackOffset_inSpace (k := k) (s := s)
-  have hget {f : Args → ℕ}
-      (hf : ComputableInSpace f encArgs encNat fun a => (encArgs a).length) :=
-    budget_comp_linear (bitsGetD false) (budget_prod (snd encNat encBits) hf)
-  have := hget (f := fun _ => 0) (by space)
-  have := hget (f := fun a => Encoding.NativeDecode.trackOffset k s a.1) (by space)
-  have := hget (f := fun a => Encoding.NativeDecode.trackOffset k s a.1 + 1) (by space)
   refine (by space : ComputableInSpace (fun a : Args =>
-      if a.1 = 0 then none
-      else if a.2.length = Encoding.width k s a.1 then
-        if a.2.getD 0 false then
-          if (Encoding.NativeDecode.state e
-              (Encoding.NativeDecode.readNat a.2 1 (s + 1).size)).isNone then
-            some (a.2.getD (Encoding.NativeDecode.trackOffset k s a.1) false &&
-              !a.2.getD (Encoding.NativeDecode.trackOffset k s a.1 + 1) false)
-          else none
+      if a.1 = 0 ∨ a.2.length ≠ Encoding.width k s a.1 then none
+      else if a.2.getD 0 false then
+        if (Encoding.NativeDecode.state e
+            (Encoding.NativeDecode.readNat a.2 1 (s + 1).size)).isNone then
+          let offset := Encoding.NativeDecode.trackOffset k s a.1
+          some (a.2.getD offset false && !a.2.getD (offset + 1) false)
         else none
       else none) encArgs (encSilentOption encBool) fun a => (encArgs a).length).of_enc_eq ?_
   rintro ⟨b, word⟩
-  have hhead : word.getD 0 false = word.headD false := by cases word <;> rfl
-  rw [hhead]
-  by_cases hzero : b = 0 <;> by_cases hlength : word.length = Encoding.width k s b <;>
-    simp [classify, hzero, hlength]
+  cases word <;> simp [classify]
 
 end Turing.MultiTapePTM.BlockComputation.RootDecision

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Encoding
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
@@ -63,13 +62,11 @@ theorem exec_summand {w : ℕ} (x : Data 32) (s : Fin 7) (c a v : ℤ) (base n :
   have hmul : Fits (w + 2) (s.val * n) := haddr.of_le (by nlinarith [s.isLt])
   have hsum : Fits (w + 2) (base + s.val * n) := haddr.of_le (by nlinarith [s.isLt])
   rcases hc with rfl | rfl | rfl
-  · refine WP.exists_execWithin ?_
-    unfold summand
+  · unfold summand
     simp only [↓reduceIte]
     wram_exec [hacc]
     exact ⟨by wram_simp; simp, rfl, fun i _ _ hi _ => by wram_simp⟩
-  · refine WP.exists_execWithin ?_
-    unfold summand
+  · unfold summand
     simp only [show ¬(1 : ℤ) = 0 by decide, ↓reduceIte]
     wram_exec [hn, hbase, hacc, hmem, hmul, hsum]
     wram_call (exec_add ha hv _ (by wram_simp) (by wram_simp)) with y ⟨hyr, hym, hyreg⟩
@@ -78,8 +75,7 @@ theorem exec_summand {w : ℕ} (x : Data 32) (s : Fin 7) (c a v : ℤ) (base n :
     wram_simp
     rw [hyreg i (Or.inr hi)]
     wram_simp
-  · refine WP.exists_execWithin ?_
-    unfold summand
+  · unfold summand
     simp only [show ¬(-1 : ℤ) = 0 by decide, show ¬(-1 : ℤ) = 1 by decide, ↓reduceIte]
     wram_exec [hn, hbase, hacc, hmem, hmul, hsum]
     wram_call (exec_subtract ha hv _ (by wram_simp) (by wram_simp)) with y ⟨hyr, hym, hyreg⟩
@@ -105,7 +101,6 @@ theorem exec_sumCode {w : ℕ} (hw : 0 < w) (pairs : List (Fin 7 × ℤ))
       FormFrame x y := by
   induction pairs generalizing x a with
   | nil =>
-    refine WP.exists_execWithin ?_
     wram_exec [sumCode, hacc]
     exact ⟨by wram_simp; simp, rfl, fun i _ _ hi _ => by wram_simp⟩
   | cons sc rest ih =>
@@ -141,7 +136,6 @@ theorem exec_form {w : ℕ} (hw : 0 < w) (side : Bool) (t : Fin 10)
     (haddr : Fits (w + 2) (base + 7 * n)) (hseven : Fits (w + 2) 7) :
     ∃ y, ExecWithin (w + 2) (form side t) x y 163 ∧
       y.regs accumulator = encode (∑ s, coefficients side t s * v s) ∧ FormFrame x y := by
-  refine WP.exists_execWithin ?_
   wram_exec [form]
   wram_call (exec_sumCode hw (List.ofFn fun s => (s, coefficients side t s)) _ 0 B base n v
     (by intro sc hsc; obtain ⟨s, rfl⟩ := List.mem_ofFn.mp hsc; exact coefficients_values side t s)
@@ -167,7 +161,6 @@ theorem exec_dispatch {w : ℕ} (hw : 0 < w) (side : Bool) (rows : List (Fin 10)
   | nil => simp at ht
   | cons q rest ih =>
     have hqfit : Fits (w + 2) q.val := hten.of_le (by omega)
-    refine WP.exists_execWithin ?_
     wram_exec [dispatch, hterm, hqfit]
     · have hqt : t = q := Fin.ext hc
       subst hqt

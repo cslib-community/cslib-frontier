@@ -46,11 +46,6 @@ open Probability Turing.MultiTapeTM
 
 namespace TreeSignature
 
-attribute [local fun_prop]
-  ComputableInPolyTime.bool_and'
-  ComputableInPolyTime.unary_dyadicSize
-  IsPPTOn.replicate
-
 @[local fun_prop]
 private theorem getLastD_fp {α : Type} {encA : α ↪ List Bool} {l : α → List Bool} (d : Bool)
     (hl : ComputableInPolyTime l encA encBits) :
@@ -186,8 +181,7 @@ private theorem isPPTOn_plantNodeKeys (S : IndexedSignatureScheme) {slotBound : 
     IsPPTOn enc encKeys
       (fun a => plantNodeKeys S slotBound (n a) (target a) (vk a)) := by
   have _ := S.keyGen_ppt
-  dsimp only [plantNodeKeys]
-  fun_prop
+  realize_ppt [plantNodeKeys]
 
 @[local fun_prop]
 private theorem isOraclePPTOn_visitNodeM {γ : Type} {enc : γ ↪ List Bool}
@@ -196,9 +190,8 @@ private theorem isOraclePPTOn_visitNodeM {γ : Type} {enc : γ ↪ List Bool}
     (hpath : ComputableInPolyTime path enc encBits)
     (hvisited : ComputableInPolyTime visited enc encNodeCache) :
     IsOraclePPTOn enc (encProd encUnary encNodeCache)
-      (fun a => visitNodeM (cap a) (path a) (visited a)) :=
-  IsOraclePPTOn.memoize (compute := fun a _ => pure (min (visited a).length (cap a)))
-    (ComputableInPolyTime.isOraclePPTOn (by fun_prop)) hpath hvisited
+      (fun a => visitNodeM (cap a) (path a) (visited a)) := by
+  realize_ppt [visitNodeM]
 
 @[local fun_prop]
 private theorem isOraclePPTOn_signEdgeM (S : IndexedSignatureScheme) {γ : Type}
@@ -216,17 +209,7 @@ private theorem isOraclePPTOn_signEdgeM (S : IndexedSignatureScheme) {γ : Type}
       (fun a => signEdgeM S (keys a) (target a) (sigCap a) (path a) (idx a) (u a) (msg a)
         (edges a)) := by
   have _ := S.sign_ppt
-  unfold signEdgeM signEdgeRaw
-  exact IsOraclePPTOn.memoize
-    (compute := fun a _ =>
-      if idx a = target a then
-        List.take (sigCap a) <$> ProbOracleComp.query ((), encProd encUnary encBits (u a, msg a))
-      else
-        List.take (sigCap a) <$>
-          ProbOracleComp.sample (S.sign ((keys a).getD (idx a) ([], [])).2 (u a) (msg a)))
-    (IsOraclePPTOn.ite (by realize_ppt)
-      (IsOraclePPTOn.query_take () (by realize_ppt) hsigCap) (by realize_ppt))
-    (by realize_ppt) hedges
+  realize_ppt [signEdgeM, signEdgeRaw]
 
 private theorem length_le_of_mem_support_signEdgeRaw (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool)
@@ -503,12 +486,6 @@ theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound 
     {adversary : Forger} (hA : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT (encProd encUnary (encProd encBits encBits))
       (indexedForger S depth slotBound sigCap adversary) := by
-  have hgrowthP : ComputableInPolyTime (fun p : ForgerCaller × List Bool =>
-      plantedStateGrowth depth sigCap p.1 p.2) (encProd encForgerCaller encBits) encUnary := by
-    realize_ppt [plantedStateGrowth]
-  have hgrowth : PolyBounded (fun p => (encProd encForgerCaller encBits p).length)
-      (fun p => plantedStateGrowth depth sigCap p.1 p.2) := by
-    simpa only [encUnary_apply, List.length_replicate] using hgrowthP.polyBounded_length
   have hrun := hA.run_interpret_preprocess_open_of_bounded_growth (External := Unit)
     (operationEncoding := encFinEnum Unit)
     (handler := fun c : ForgerCaller =>
@@ -524,7 +501,10 @@ theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound 
     (fun c state => (∀ e ∈ state.inner.visited, e.2 ≤ c.keys.length) ∧
       (∀ e ∈ state.inner.edges, e.2.length ≤ sigCap c.ctx.input.parameter))
     (fun _ => ⟨fun _ h => List.mem_singleton.mp h ▸ Nat.zero_le _, List.forall_mem_nil _⟩)
-    hgrowth (plantedTreeHandler_preserve S depth sigCap)
+    (show ComputableInPolyTime (fun p : ForgerCaller × List Bool =>
+        plantedStateGrowth depth sigCap p.1 p.2) (encProd encForgerCaller encBits) encUnary by
+      realize_ppt [plantedStateGrowth]).polyBounded
+    (plantedTreeHandler_preserve S depth sigCap)
   have _ : IsOraclePPTOn
       (encProd (encProd (encProd encUnary encBits) encUnary) encKeys)
       (encProd (encProd encBits encBits) encPlantedState)

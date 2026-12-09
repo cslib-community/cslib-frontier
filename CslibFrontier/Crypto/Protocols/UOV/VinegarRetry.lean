@@ -17,9 +17,11 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.Lipschitz
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
@@ -211,14 +213,9 @@ private theorem toReal_nonsingularMatrixProb (m : ℕ) :
 theorem singularMatrixProb_eq (m : ℕ) :
     singularMatrixProb 𝔽 m =
       1 - ∏ k ∈ Finset.range m, (1 - ((Fintype.card 𝔽 : ℝ)⁻¹) ^ (k + 1)) := by
-  have hsum := Probability.PMF.toOuterMeasure_toReal_add_compl
-    (PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)) {A | IsUnit A.det}
-  have hcompl : ({A : Matrix (Fin m) (Fin m) 𝔽 | IsUnit A.det}ᶜ) = {A | ¬ IsUnit A.det} := rfl
-  rw [toReal_nonsingularMatrixProb 𝔽 m, hcompl] at hsum
-  have hs : singularMatrixProb 𝔽 m =
-      ((PMF.uniformOfFintype (Matrix (Fin m) (Fin m) 𝔽)).toOuterMeasure
-        {A | ¬ IsUnit A.det}).toReal := rfl
-  linarith
+  rw [singularMatrixProb,
+    show {A : Matrix (Fin m) (Fin m) 𝔽 | ¬ IsUnit A.det} = {A | IsUnit A.det}ᶜ from rfl,
+    Probability.PMF.toOuterMeasure_toReal_compl, toReal_nonsingularMatrixProb]
 
 private theorem sum_geom_succ_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) (m : ℕ) :
     ∑ k ∈ Finset.range m, p ^ (k + 1) ≤ p / (1 - p) := by
@@ -571,33 +568,20 @@ theorem eval_blockVinegarAttempt_some (key : BlockKeyMaterial 𝔽 v m) (target 
     (s : Fin (v + m) → 𝔽) :
     ProbComp.eval (blockVinegarAttempt key target) (some s) =
       if s ∈ nonsingularPreimages key target then ((Fintype.card 𝔽 ^ v : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
-  simp only [blockVinegarAttempt, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_fun, Fintype.card_fin]
-  by_cases hs : s ∈ nonsingularPreimages key target
-  · simp only [hs, ↓reduceIte]
-    have hmem := Finset.mem_filter.mp hs
-    have hunit : IsUnit (key.signingSystemMatrix (extractVinegar key.oilMatrix s)).det :=
-      isUnit_iff_ne_zero.mpr hmem.2.2
-    refine (tsum_eq_single (extractVinegar key.oilMatrix s) fun u hu => ?_).trans ?_
-    · by_cases heq : some s = solveBlockSignature key target u
-      · exfalso
-        obtain ⟨_, _, hueq⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
-        exact hu hueq
-      · have hne : (some s = solveBlockSignature key target u) = False := eq_false heq
-        simp [hne]
-    · have hsol : solveBlockSignature key target (extractVinegar key.oilMatrix s) = some s :=
-        (solveBlockSignature_eq_some_iff key target _ _).mpr ⟨hunit, hmem.2.1, rfl⟩
-      simp [hsol]
-  · simp only [hs, ↓reduceIte]
-    rw [tsum_eq_zero_iff]
-    intro u
-    by_cases heq : some s = solveBlockSignature key target u
-    · exfalso
-      obtain ⟨hunit, hpub, hueq⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
-      subst hueq
-      exact hs (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpub, isUnit_iff_ne_zero.mp hunit⟩)
-    · have hne : (some s = solveBlockSignature key target u) = False := eq_false heq
-      simp [hne]
+  simp only [blockVinegarAttempt, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  split_ifs with hs
+  · have hmem := Finset.mem_filter.mp hs
+    have hsol : solveBlockSignature key target (extractVinegar key.oilMatrix s) = some s :=
+      (solveBlockSignature_eq_some_iff key target _ _).mpr
+        ⟨isUnit_iff_ne_zero.mpr hmem.2.2, hmem.2.1, rfl⟩
+    rw [Probability.PMF.bind_apply_eq_of_unique _ (a₀ := extractVinegar key.oilMatrix s)
+      fun u _ hu => PMF.pure_apply_of_ne _ _ fun heq =>
+        hu ((solveBlockSignature_eq_some_iff key target u s).mp heq.symm).2.2]
+    simp [hsol, PMF.uniformOfFintype_apply, Fintype.card_fin]
+  · exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun u _ =>
+      PMF.pure_apply_of_ne _ _ fun heq => by
+        obtain ⟨hunit, hpub, rfl⟩ := (solveBlockSignature_eq_some_iff key target u s).mp heq.symm
+        exact hs (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpub, isUnit_iff_ne_zero.mp hunit⟩)
 
 /-- Zero conditional bias for UOV `BlockKeyMaterial`: whenever `blockVinegarRetrySign key target
 fuel` has positive acceptance probability, conditioning on acceptance yields the exact uniform
@@ -665,17 +649,14 @@ theorem filter_blockVinegarRetrySign_eq_uniform (key : BlockKeyMaterial 𝔽 v m
   | some s =>
     have hcard : E.card = (nonsingularPreimages key target).card :=
       Finset.card_image_of_injective _ fun _ _ => Option.some.inj
-    rw [PMF.uniformOfFinset_apply, PMF.map_apply, tsum_eq_single s]
-    · simp only [↓reduceIte, PMF.uniformOfFinset_apply]
-      by_cases hs : s ∈ nonsingularPreimages key target
-      · have hsE : some s ∈ E := Finset.mem_image_of_mem some hs
-        simp [hs, hsE, hcard]
-      · have hsE : some s ∉ E := by simpa [E] using hs
-        simp [hs, hsE]
-    · intro a ha
-      have hfalse : (some s = some a) = False :=
-        eq_false fun h => ha (Option.some.inj h).symm
-      simp only [hfalse, ↓reduceIte]
+    rw [PMF.uniformOfFinset_apply,
+      Probability.PMF.map_apply_eq_of_unique _ rfl fun _ _ h => Option.some.inj h,
+      PMF.uniformOfFinset_apply]
+    by_cases hs : s ∈ nonsingularPreimages key target
+    · have hsE : some s ∈ E := Finset.mem_image_of_mem some hs
+      simp [hs, hsE, hcard]
+    · have hsE : some s ∉ E := by simpa [E] using hs
+      simp [hs, hsE]
 
 private def shiftMixedBlock {𝔽 : Type} [AddCommGroup 𝔽] [Mul 𝔽] {v m : ℕ}
     (k₀ : Fin v) (c : 𝔽) (R : Matrix (Fin m) (Fin m) 𝔽)
@@ -819,17 +800,9 @@ theorem uniform_mixedBlock_vinegar_singularity_le {𝔽 : Type} [Field 𝔽] [Fi
         false =
       ∑' u : Fin v → 𝔽, U u * P.toOuterMeasure
         {P₂ | ¬ IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det} := by
-    simp only [PMF.bind_apply, PMF.pure_apply]
-    congr 1 with u : 1
-    congr 1
-    rw [PMF.toOuterMeasure_apply]
-    congr 1 with P₂ : 1
-    rw [Set.indicator_apply]
-    by_cases hdet : IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det
-    · rw [decide_eq_true hdet]
-      split_ifs with h <;> simp_all
-    · rw [decide_eq_false hdet]
-      split_ifs with h <;> simp_all
+    rw [PMF.bind_apply]
+    refine tsum_congr fun u => congrArg (U u * ·) ?_
+    exact Probability.PMF.map_decide_apply_false P _
   rw [hlhs_eq]
   have hzero : (∑' u : Fin v → 𝔽, if u = 0 then U 0 else 0) = U 0 := by
     rw [tsum_eq_single (0 : Fin v → 𝔽)]
@@ -876,16 +849,8 @@ private theorem sum_vinegarSingularityProb_le {𝔽 : Type} [Field 𝔽] [Fintyp
         (fun key => (PMF.uniformOfFintype (Fin v → 𝔽)).map fun u =>
           decide (IsUnit (key.signingSystemMatrix u).det))) false =
       ∑' P₂, P P₂ * vinegarSingularityProb (BlockKeyMaterial.mk O P₁ P₂ hP₁) := by
-    simp only [PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, PMF.map_apply,
-      vinegarSingularityProb, PMF.toOuterMeasure_apply]
-    congr 1 with P₂ : 1
-    congr 1
-    congr 1 with u : 1
-    by_cases hdet : IsUnit ((BlockKeyMaterial.mk O P₁ P₂ hP₁).signingSystemMatrix u).det
-    · rw [Set.indicator_of_notMem (not_not.mpr hdet), decide_eq_true hdet]
-      simp
-    · rw [Set.indicator_of_mem hdet, decide_eq_false hdet]
-      simp
+    simp only [PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, vinegarSingularityProb,
+      Probability.PMF.map_decide_apply_false]
   rwa [hjoint_eq] at hjoint
 
 /-- Markov key-tail bound in `ℝ≥0∞`: for any `t : ℝ≥0∞` (`t ≠ 0`), under uniform `mixedBlock`

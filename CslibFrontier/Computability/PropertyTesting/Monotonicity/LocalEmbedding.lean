@@ -397,22 +397,11 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
       distToMonotone f (PMF.iid μ₁ n) ≤
         probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) :=
     fun ω ↦ distToMonotone_le (hmono ω) (PMF.iid μ₁ n)
-  have hsumP : ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal = 1 :=
-    Cslib.Probability.PMF.sum_toReal (PMF.iid E.P n)
   have havg :
       distToMonotone f (PMF.iid μ₁ n) ≤
         ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
-          probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) := by
-    calc
-      distToMonotone f (PMF.iid μ₁ n)
-          = (∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal) *
-              distToMonotone f (PMF.iid μ₁ n) := by rw [hsumP, one_mul]
-      _ = ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
-            distToMonotone f (PMF.iid μ₁ n) := Finset.sum_mul _ _ _
-      _ ≤ ∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
-            probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) := by
-          refine Finset.sum_le_sum fun ω _ ↦ ?_
-          exact mul_le_mul_of_nonneg_left (hle ω) ENNReal.toReal_nonneg
+          probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n) :=
+    Cslib.Probability.PMF.le_sum_toReal_mul_of_support (PMF.iid E.P n) fun ω _ ↦ hle ω
   have hEq :
       (∑ ω : Fin n → E.Ω, (PMF.iid E.P n ω).toReal *
         probDist f (fun y ↦ g' (fun i ↦ E.Ψ (ω i) (y i))) (PMF.iid μ₁ n)) =

@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.PrimeTable
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Query
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Native least-prime collision searches
@@ -152,64 +152,56 @@ private theorem exec_driver {w T : ℕ} (x : Data 64) (A : ℕ → Prop) [Decida
   have hfixed_ne : ∀ i : Fin 64, Fixed i →
       i ≠ one ∧ i ≠ zero ∧ i ≠ two ∧ i ≠ cursor ∧ i ≠ stop ∧ i ≠ answer ∧ i ≠ found ∧
         i ≠ addr ∧ i ≠ bit := by decide +kernel
+  have hst_havoc (v : Fin 64 → ℕ) (mem : ℕ → ℕ) (i : Fin 64) (hi : Fixed i) :
+      ((x.set one 1).set zero 0 |>.set two 2 |>.set cursor 0 |>.set stop (m + 1)
+        |>.set answer 1 |>.set found 0 |>.havoc body v mem).regs i = x.regs i := by
+    have hne := hfixed_ne i hi
+    rw [Data.havoc_regs_of_preserves (body_preserves_fixed i hi)]
+    wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2.1, hne.2.2.2.2.2.1,
+      hne.2.2.2.2.2.2.1]
   refine WP.exists_execWithin ?_
-  wram_exec [program]
-  wram_fold (fun rest y => y.regs cursor + rest.length = m + 1 ∧
-      (∀ a < x.regs CountCall.scratch, y.mem a = x.mem a) ∧ Status A (y.regs cursor) y)
-    over (List.replicate (m + 1) ()) cost (fun _ => T + 13)
-  case init =>
-    wram_simp [m, Status]
-    exact ⟨List.length_replicate, fun _ _ => trivial, Or.inl fun _ h => h.elim⟩
-  case exit => rintro v mem ⟨hcur, -⟩; omega
+  wram_exec * [program]
+  wram_loop_count (fun k y => (∀ a < x.regs CountCall.scratch, y.mem a = x.mem a) ∧ Status A k y)
+    limit (m + 1) cost (T + 13) [m, Status]
   case step =>
-    rintro _ as v mem ⟨hcur, hmem, hstat⟩
-    wram_simp [Status] at hstat
-    refine ⟨by omega, ?_⟩
-    have hstep_neg (hn : ∀ q < v cursor, ¬(q.Prime ∧ A q))
-        (hnot : ¬((v cursor).Prime ∧ A (v cursor))) :
-        ∀ q < v cursor + 1, ¬(q.Prime ∧ A q) := fun q hq => by
+    rintro k hk v mem hcur ⟨hmem, hstat⟩
+    have hstep_neg (hn : ∀ q < k, ¬(q.Prime ∧ A q)) (hnot : ¬(k.Prime ∧ A k)) :
+        ∀ q < k + 1, ¬(q.Prime ∧ A q) := fun q hq => by
       rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hq) with hlt | rfl
       · exact hn q hlt
       · exact hnot
     rcases hstat with ⟨hf, ha, hn⟩ | ⟨hf, hlt, hp, hA, hn⟩
-    · have hread : mem (x.regs primes + v cursor) = if (v cursor).Prime then 1 else 0 := by
-        rw [hmem _ (by omega)]; exact hbitmap _ (by omega)
-      by_cases hp : (v cursor).Prime
-      · wram_exec [body, inner, load, pick, nop, hf, hread, hp]
+    · have hread : mem (x.regs primes + k) = if k.Prime then 1 else 0 := by
+        rw [hmem _ (by omega)]
+        exact hbitmap _ (by omega)
+      by_cases hp : k.Prime
+      · wram_exec * [body, inner, load, pick, nop, hcur, hf, hread, hp]
         wram_call (hquery _ ⟨fun i hi => by
             have hne := hfixed_ne i hi
-            rw [Data.set_regs_of_ne hne.2.2.2.2.2.2.2.2, Data.set_regs_of_ne hne.2.2.2.2.2.2.2.1,
-              Data.havoc_regs_of_preserves (body_preserves_fixed i hi)]
-            wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2.1, hne.2.2.2.2.2.1,
-              hne.2.2.2.2.2.2.1], by wram_simp; exact hmem⟩
-          (by wram_simp; omega) (by wram_simp) (by wram_simp) (by wram_simp [hp]))
+            rw [Data.set_regs_of_ne hne.2.2.2.2.2.2.2.2, Data.set_regs_of_ne hne.2.2.2.2.2.2.2.1]
+            exact hst_havoc v mem i hi, by wram_simp; exact hmem⟩
+          (by wram_simp [hcur]; omega) (by wram_simp) (by wram_simp) (by wram_simp [hcur, hp]))
           framed with v' mem' ⟨hvg, hvmem⟩
-        by_cases hA : A (v cursor)
-        · wram_exec [pick, hvg, hA]
-          wram_simp [Status]
-          exact ⟨by omega, fun a ha' => (hvmem a ha').trans (hmem a ha'),
-            Or.inr ⟨by omega, hp, hA, hn⟩⟩
-        · wram_exec [pick, hvg, hA]
-          wram_simp [Status, hf, ha]
-          exact ⟨by omega, fun a ha' => (hvmem a ha').trans (hmem a ha'),
+        by_cases hA : A k
+        · wram_exec * [pick, hcur, hvg, hA]
+          wram_simp [Status, hcur]
+          exact ⟨fun a ha' => (hvmem a ha').trans (hmem a ha'), Or.inr ⟨by omega, hp, hA, hn⟩⟩
+        · wram_exec * [pick, hcur, hvg, hA]
+          wram_simp [Status, hcur, hf, ha]
+          exact ⟨fun a ha' => (hvmem a ha').trans (hmem a ha'),
             Or.inl (hstep_neg hn (fun h => hA h.2))⟩
-      · wram_exec [body, inner, load, pick, nop, hf, hread, hp]
-        wram_simp [Status, hf, ha]
-        exact ⟨by omega, hmem, Or.inl (hstep_neg hn (fun h => hp h.1))⟩
-    · wram_exec [body, inner, load, pick, nop, hf]
-      wram_simp [Status, hf]
-      exact ⟨by omega, hmem, Or.inr ⟨by omega, hp, hA, hn⟩⟩
+      · wram_exec * [body, inner, load, pick, nop, hcur, hf, hread, hp]
+        wram_simp [Status, hcur, hf, ha]
+        exact ⟨hmem, Or.inl (hstep_neg hn (fun h => hp h.1))⟩
+    · wram_exec * [body, inner, load, pick, nop, hcur, hf]
+      wram_simp [Status, hcur, hf]
+      exact ⟨hmem, Or.inr ⟨by omega, hp, hA, hn⟩⟩
   case post =>
-    rintro v mem ⟨hcur, hmem, hstat⟩
-    rw [hcur] at hstat
-    refine ⟨by simp only [List.map_const', List.sum_replicate, List.length_replicate,
-        smul_eq_mul, Nat.add_assoc, Nat.reduceAdd, m]; omega,
-      ⟨fun i hi => by
-        have hne := hfixed_ne i hi
-        rw [Data.havoc_regs_of_preserves (body_preserves_fixed i hi)]
-        wram_simp [hne.1, hne.2.1, hne.2.2.1, hne.2.2.2.1, hne.2.2.2.2.1, hne.2.2.2.2.2.1,
-          hne.2.2.2.2.2.2.1], by wram_simp; exact hmem⟩,
-      by have := status_min hstat; wram_simp at this; exact this⟩
+    rintro v mem _ ⟨hmem, hstat⟩
+    refine ⟨?_, ⟨fun i hi => hst_havoc v mem i hi, fun a ha => by wram_simp [hmem a ha]⟩,
+      status_min (y := ⟨v, mem⟩) hstat⟩
+    simp only [Nat.add_assoc, Nat.reduceAdd]
+    omega
 
 /-- The least prime whose three actual collision counts satisfy the supplied thresholds.
 Every candidate query is executed by `Query.program`; the hypotheses only constrain native
@@ -290,7 +282,7 @@ theorem exec {w : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ)
         ((y.set rawModulus v₁).set modulus v₂).regs CollisionTest.card =
           x.regs CollisionTest.card := huf v₁ v₂ _ (by decide)
     refine WP.exists_execWithin ?_
-    wram_exec [query, hyf, htwo, hencoded, Nat.mul_comm]
+    wram_exec * [query, hyf, htwo, hencoded, Nat.mul_comm]
     wram_call (Query.exec _ values hM hMf (by wram_simp [henc, M])
         (by simpa only [hlen] using hvalues) (by simpa only [hsrc, hlen] using hs)
         (by simpa only [hscratch, hlen] using hk)

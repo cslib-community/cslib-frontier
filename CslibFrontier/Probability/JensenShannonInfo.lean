@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Marginal
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
@@ -83,12 +83,8 @@ theorem jsDiv_eq_entropy_sub [Finite α] (p q : PMF α) :
     jsDiv p q =
       entropy ((PMF.uniformOfFintype Bool).bind fun b => if b then q else p) -
         (entropy p + entropy q) / 2 := by
-  rw [jsDiv, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, conditionalEntropy_bind_pair]
-  have hsnd : ((PMF.uniformOfFintype Bool).bind fun b => (if b then q else p).map (b, ·)).map
-      Prod.snd = (PMF.uniformOfFintype Bool).bind fun b => if b then q else p := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    exact congrArg _ (funext fun b => PMF.map_id _)
-  rw [hsnd, Fintype.sum_bool]
+  rw [jsDiv, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, conditionalEntropy_bind_pair,
+    map_snd_bind_pair, Fintype.sum_bool]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte,
     Bool.false_eq_true, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
   ring

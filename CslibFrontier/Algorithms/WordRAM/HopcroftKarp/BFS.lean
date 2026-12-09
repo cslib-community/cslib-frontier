@@ -149,8 +149,7 @@ private theorem exec_markMLCode {w bOff : ℕ} {inst : SparseInstance}
     cases hmv : vget mate rv with
     | none =>
       wram_exec * [encodeOptFin, hb₁.hrm, hb₁.hzero, hb₁.hone]
-      refine ⟨by wram_simp [hidx], fun u => ?_,
-        by simpa only [Data.set_mem, Data.havoc_mem] using hf⟩
+      refine ⟨by wram_simp [hidx], fun u => ?_, by update_simp using hf⟩
       simpa only [Data.set_mem, Data.havoc_mem, htk, List.foldl_append, List.foldl_cons,
         List.foldl_nil, hkMarkStep, hmv] using hm u
     | some w₀ =>
@@ -244,12 +243,9 @@ private theorem exec_seedBfsCode {w bOff : ℕ} {inst : SparseInstance}
     by_cases hmu : vget ml u = true
     · have hpk1 : pk (k + 1) = pk k := by rw [htk, hkBfsInitStep, ite_eq_left hmu]
       wram_exec * [hmu, hb₁.hzero, hb₁.hone]
-      exact ⟨by wram_simp [hidx],
-        by simpa only [hpk1, Data.set_mem, Data.havoc_mem] using hdM,
-        by simpa only [hpk1, Data.set_mem, Data.havoc_mem] using hqM,
+      exact ⟨by wram_simp [hidx], hpk1 ▸ by update_simp using hdM, hpk1 ▸ by update_simp using hqM,
         by wram_simp [hqt, hpk1], by rw [hpk1]; exact hbound,
-        fun w₀ hw => by rw [hpk1]; exact hunvis w₀ (by omega),
-        by simpa only [Data.set_mem, Data.havoc_mem] using hf⟩
+        fun w₀ hw => by rw [hpk1]; exact hunvis w₀ (by omega), by update_simp using hf⟩
     · have hdu : vget (pk k).1 u = none := hunvis u le_rfl
       have hpot := vecPotential_vset_add (c := fun _ => 1) (p := (· = none))
         (t := (pk k).1) (x := some 0) hdu (by simp)
@@ -455,8 +451,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
         by wram_simp [hidx_y]; omega,
         hy.of_no_alloc (by simp [hkBfsStep, hGu, hmv]) (by simp [hkBfsStep, hGu, hmv]) rfl
           (fun k hk hne => by wram_simp)
-          (by wram_simp [hinv.hb.hone]; simp [hkBfsStep, hGu, hmv]),
-        by simpa only [Data.set_mem, Data.havoc_mem] using hwf⟩
+          (by wram_simp [hinv.hb.hone]; simp [hkBfsStep, hGu, hmv]), by update_simp using hwf⟩
     | some w₀ =>
       have hw_lt := w₀.isLt
       have hdist_w : m (bOff + inst.m + 1 + inst.numEdges + inst.r + inst.m + w₀.val) =
@@ -477,9 +472,8 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
           by wram_simp [hidx_y]; omega, ?_⟩
         simp only [hkBfsStep, hGu, hmv, hdw, ↓reduceIte]
         exact (hy.of_discover w₀ hdw (fun k hk hne => by wram_simp) (by wram_simp [hqt_v])
-          (by simp only [Data.set_mem, Data.write_mem])).imp_right
-          fun hwf' a ha => (hwf' a ha).trans
-            (by simpa only [Data.havoc_mem] using hwf a ha)
+          (by update_simp)).imp_right
+          fun hwf' a ha => (hwf' a ha).trans (by update_simp using hwf a ha)
       | some d₀ =>
         wram_exec * [encodeDist, hinv.hb.hzero, hinv.hb.hone]
         exact ⟨i + 1, hkBfsStep inst.graph mate j u s' rv, by omega, hdrop_rs, hfold,
@@ -487,8 +481,7 @@ private theorem exec_bfsEdgeLoop {w bOff : ℕ} {inst : SparseInstance}
           hy.of_no_alloc (by simp [hkBfsStep, hGu, hmv, hdw])
             (by simp [hkBfsStep, hGu, hmv, hdw]) rfl
             (fun k hk hne => by wram_simp)
-            (by wram_simp [hy.hrf]; simp [hkBfsStep, hGu, hmv, hdw]),
-          by simpa only [Data.set_mem, Data.havoc_mem] using hwf⟩
+            (by wram_simp [hy.hrf]; simp [hkBfsStep, hGu, hmv, hdw]), by update_simp using hwf⟩
   case post =>
     rintro v m ⟨_, s', _, _, rfl, _, hy, hwf⟩
     exact ⟨by simp; omega, hy, hwf⟩
@@ -612,8 +605,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
         have hres : hkBfsLoop inst.graph inst.adj mate (fuel + 1) j dist frontier =
             ⟨s.dist, j, s.found⟩ := by simp [hkBfsLoop, ← hs_def, hsf]
         exact ⟨by omega, by simpa [hres] using hinv₂.hdM, by wram_simp [hres, hinv.hrk],
-          by wram_simp [hres, hinv₂.hrf],
-          by simpa only [Data.set_mem, Data.havoc_mem] using hwf₂⟩
+          by wram_simp [hres, hinv₂.hrf], by update_simp using hwf₂⟩
       · have hrf_zero : v₂ rfound = 0 := by simpa [hsf] using hrf₂
         have hqh₂ := hinv₂.hqh
         have hqt₂ := hinv₂.hqt
@@ -625,8 +617,7 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
           have hres : hkBfsLoop inst.graph inst.adj mate (fuel + 1) j dist frontier =
               ⟨s.dist, j, s.found⟩ := by simp [hkBfsLoop, ← hs_def, hsf, hs_nil]
           exact ⟨by omega, by simpa [hres] using hinv₂.hdM, by wram_simp [hres, hinv.hrk],
-            by wram_simp [hres, hinv₂.hrf],
-            by simpa only [Data.set_mem, Data.havoc_mem] using hwf₂⟩
+            by wram_simp [hres, hinv₂.hrf], by update_simp using hwf₂⟩
         · have hne : le ≠ le + s.next.length := fun h =>
             hs_nil (List.eq_nil_of_length_eq_zero (by omega))
           have hbd₂ := hinv₂.hqt_bound
@@ -648,8 +639,8 @@ private theorem exec_bfsLayersLoop {w bOff : ℕ} {inst : SparseInstance}
               hkBfsLoop inst.graph inst.adj mate fuel (j + 1) s.dist s.next := by
             simp [hkBfsLoop, ← hs_def, hsf, hs_nil]
           rw [hloop]
-          exact ⟨by omega, hdM₄, hrk₄, hrf₄, fun a ha =>
-            (hwf₄ a ha).trans (by simpa only [Data.set_mem, Data.havoc_mem] using hwf₂ a ha)⟩
+          exact ⟨by omega, hdM₄, hrk₄, hrf₄,
+            fun a ha => (hwf₄ a ha).trans (by update_simp using hwf₂ a ha)⟩
 
 private theorem bfsLayerBody_preserves : ∀ i : Fin 34, i.val < 20 → bfsLayerBody.Preserves i := by
   decide +kernel

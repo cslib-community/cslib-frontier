@@ -7,7 +7,10 @@ Authors: Stefan Langerman
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.PointerMachine.Assemble
+public import CslibFrontier.Computability.PointerMachine.Blocks
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation
+public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Dictionary
 
 /-! # Concrete word-RAM operation routines
 
@@ -27,10 +30,12 @@ variable {w r : ℕ}
     List (Cslib.PointerMachine.Instr (model w) (layout r)) :=
   match o with
   | .load d a => sequence [.moveData 0 (register a), .halt]
-      (sequence (AVLTree.PointerMachine.Dictionary.read (.constant 0) .lt)
+      (sequence (AVLTree.PointerMachine.Dictionary.Structured.read (M := model w)
+          (.constant 0) .lt).program
         [.moveData (register d) 3, .halt])
   | .store a src => sequence [.moveData 0 (register a), .moveData 3 (register src), .halt]
-      (AVLTree.PointerMachine.Dictionary.write (.constant 0) .maxSucc .lt .heavy .le)
+      (AVLTree.PointerMachine.Dictionary.Structured.write (M := model w)
+        (.constant 0) .maxSucc .lt .heavy .le).program
   | _ => [(scalar o).getD .halt, .halt]
 
 private theorem operation_scalar (o : Op .standard r)
@@ -88,13 +93,14 @@ private theorem load_rep (d a : Fin r) (x : Data r)
     (tree : BinaryTree (SearchTree.PointerMachine.Label (model w) 2)) (avl : AVLTree ℕ)
     (rep : Represents x s tree avl) (pc : s.pc = 0) :
     ∃ t time, Cslib.PointerMachine.Executes (operation (.load d a)) s t time ∧
-      time ≤ 6 * avl.cachedHeight + 16 ∧
+      time ≤ 7 * avl.cachedHeight + 13 ∧
       Represents (x.set d (x.mem (x.regs a))) t tree avl ∧ t.heap.length ≤ s.heap.length + 1 := by
   let start := { s.setData 0 (s.data (register a)) with pc := 0 }
-  obtain ⟨t, time, run, bound, heap, root, result, frame⟩ :=
-    AVLTree.PointerMachine.Dictionary.read_correct (M := model w) (.constant 0) .lt id
+  obtain ⟨t, exec, heap, root, result, frame⟩ :=
+    AVLTree.PointerMachine.Dictionary.Structured.read_correct (M := model w) (.constant 0) .lt id
       (fun _ _ => rfl) (fun _ _ => rfl) start tree avl x.mem rep.heap rep.matched
-      rep.valid rep.memory rep.root rfl
+      rep.valid rep.memory rep.root
+  obtain ⟨time, bound, run⟩ := exec.executes rfl
   refine ⟨_, _,
     (move_run s 0 (register a) pc).sequence (run.sequence (move_run { t with pc := 0 }
       (register d) 3 rfl)),
@@ -130,7 +136,7 @@ private theorem store_rep (a src : Fin r) (x : Data r)
     (tree : BinaryTree (SearchTree.PointerMachine.Label (model w) 2)) (avl : AVLTree ℕ)
     (rep : Represents x s tree avl) (pc : s.pc = 0) :
     ∃ t tree' time, Cslib.PointerMachine.Executes (operation (.store a src)) s t time ∧
-      time ≤ 147 * avl.cachedHeight + 56 ∧
+      time ≤ 112 * avl.cachedHeight + 40 ∧
       Represents (x.write (x.regs a) (x.regs src)) t tree' (AVLTree.insert (x.regs a) avl) ∧
       t.heap.length ≤ s.heap.length + 1 := by
   let start := { (s.setData 0 (s.data (register a))).setData 3 (s.data (register src))
@@ -145,12 +151,13 @@ private theorem store_rep (a src : Fin r) (x : Data r)
     simp [start, Cslib.PointerMachine.State.setData, rep.registers, h03]
   have payload : start.data 3 = x.regs src := by
     simp [start, Cslib.PointerMachine.State.setData, rep.registers]
-  obtain ⟨t, tree', time, run, bound, result⟩ :=
-    AVLTree.PointerMachine.Dictionary.write_correct (M := model w)
+  obtain ⟨t, tree', exec, result⟩ :=
+    AVLTree.PointerMachine.Dictionary.Structured.write_correct (M := model w)
       (.constant 0) .maxSucc .lt .heavy .le id
       (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
       (fun _ _ => rfl) start tree avl x.mem rep.heap rep.matched rep.valid rep.distinct
-      rep.memory rep.root rfl
+      rep.memory rep.root
+  obtain ⟨time, bound, run⟩ := exec.executes rfl
   refine ⟨_, tree', _, (prepare_store s a src pc).sequence run, by omega,
     ⟨?_, result.rep, by simpa only [query] using result.matched,
       AVLTree.valid_insert rep.valid _, result.distinct,

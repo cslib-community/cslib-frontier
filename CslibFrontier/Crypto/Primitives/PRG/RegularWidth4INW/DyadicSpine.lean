@@ -18,6 +18,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.List.FoldlIdx
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
@@ -1141,11 +1142,7 @@ theorem sum_abs_deltaVal_le {L w : ℕ} {P : ReadOnceProgram L (Fin w) Bool}
       (#A : ℝ) * ((w : ℝ) - #A) := by
   intro A
   have heq : ∑ t : Fin L, ∑ v : Fin w, |deltaVal P t v| = Regular.totalWeight P / 2 := by
-    rw [Regular.totalWeight_eq, sum_div]
-    refine sum_congr rfl fun t _ => ?_
-    rw [sum_div]
-    refine sum_congr rfl fun v _ => ?_
-    rw [deltaVal, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    sum_ring [Regular.totalWeight_eq, deltaVal, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
   rw [heq]
   linarith [Regular.totalWeight_le_two_mul_card hreg]
 

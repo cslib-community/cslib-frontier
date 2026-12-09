@@ -142,6 +142,23 @@ theorem embedState_eq_sum (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubit
   conv_lhs => rw [← sum_smul_ket ψ]
   simp only [map_sum, map_smul, embedState_ket]
 
+/-- Summing against an embedded state collapses the `N`-qubit sum to the `p`-qubit register via
+`glue e · x`. -/
+theorem sum_mul_embedState (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubits p)
+    (f : (Fin N → Bool) → ℂ) :
+    ∑ z : Fin N → Bool, f z * (embedState e x ψ).ofLp z =
+      ∑ z : Fin p → Bool, f (glue e z x) * ψ.ofLp z := by
+  calc ∑ z : Fin N → Bool, f z * (embedState e x ψ).ofLp z
+      = ∑ z : Fin N → Bool,
+          if AgreeOff e z x then f (glue e (z ∘ e) x) * ψ.ofLp (z ∘ e) else 0 := by
+        refine Finset.sum_congr rfl fun z _ => ?_
+        rw [embedState_apply]
+        split_ifs with hz
+        · rw [glue_comp_of_agreeOff hz]
+        · exact mul_zero _
+    _ = ∑ z : Fin p → Bool, f (glue e z x) * ψ.ofLp z :=
+        sum_agreeOff_comp e x fun z => f (glue e z x) * ψ.ofLp z
+
 /-- Running a circuit on selected qubits commutes with embedding its input state; the other
 qubits retain their fixed basis string. -/
 theorem Circuit.eval_mapWires_embedState (C : Circuit p) (e : Fin p ↪ Fin N)

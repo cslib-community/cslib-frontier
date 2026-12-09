@@ -72,13 +72,7 @@ private theorem computableInPolyTime_checkConstraintClaim {α : Type} {enc : α 
   have hvals : ComputableInPolyTime
       (fun a => [(x a).getD 0, (y a).getD 0, (z' a).getD 0]) enc (encList encNat) := by
     realize_ppt
-  have _ := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.binary_mod'
-      (computableInPolyTime_evalConstraintMod hp hQ hgates hr hz hsigns hvals) hp)
-    (ComputableInPolyTime.binary_mod' hclaim hp)
-  have _ := ComputableInPolyTime.optionIsSome hx
-  have _ := ComputableInPolyTime.optionIsSome hy
-  have _ := ComputableInPolyTime.optionIsSome hz'
+  have _ := computableInPolyTime_evalConstraintMod hp hQ hgates hr hz hsigns hvals
   simp only [checkConstraintClaim, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two]
   polytime
 
