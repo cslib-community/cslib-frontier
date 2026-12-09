@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contract
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.Fits
@@ -1427,86 +1428,68 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
       fun ⟨e, he, h_or⟩ => by
         obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he; exact ⟨i, hi, hi, h_or⟩⟩⟩
 
-private structure AssignPos where
-  k : ℕ
-  count : ℕ
-
-private word_enc_structure encAssignPos : AssignPos where
-  k : wordWords,
-  count : wordWords
-
-private instance : WordEncoding AssignPos := ⟨2, encAssignPos⟩
-
-private def compactAssignStep (x : ℕ × AssignPos) : Memory.Prog AssignPos := do
-  let markBase := Prod.fst x
-  let st := Prod.snd x
-  let flag ← Memory.read (markBase + st.k)
+private def compactAssignBody (x : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let (markBase, k) := x.1
+  let flag ← Memory.read (markBase + k)
   if flag = 1 then
-    Memory.write (markBase + st.k) st.count
-    pure ⟨st.k + 1, st.count + 1⟩
+    Memory.write (markBase + k) x.2
+    pure (x.2 + 1)
   else
-    pure ⟨st.k + 1, st.count⟩
+    pure x.2
 
-private def compactAssignStepSafe (w : ℕ) (x : ℕ × AssignPos) (s : Memory.State) : Prop :=
-  let markBase := Prod.fst x
-  let st := Prod.snd x
-  Fits w 16 ∧ Fits w (st.k + 1) ∧ Fits w (st.count + 1) ∧ markBase + st.k < s.frontier
+private abbrev compactAssignBodySafe (w : ℕ) (x : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  Fits w 16 ∧ Fits w (x.2 + 1) ∧ x.1.1 + x.1.2 < s.frontier
 
-private theorem realizes_compactAssignStep_history : Realizes .exact
-    compactAssignStep (appendWords wordWords encAssignPos) encAssignPos
-    (fun w d s => compactAssignStepSafe w d s ∧
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (compactAssignStep d)))
-    (fun _ _ => 0) := by
-  unfold compactAssignStep
-  realize
-  all_goals
-    obtain ⟨⟨h16, hk, hc, hm⟩, _⟩ := h
-    have hfront := hmem.frontier_fits; have hm_read := hmem.mem_fits (d.1 + d.2.k)
-    first | exact h16.of_le (by decide) | fits
-
-private theorem realizes_compactAssignStep : Realizes .exact
-    compactAssignStep (appendWords wordWords encAssignPos) encAssignPos
-    compactAssignStepSafe (fun _ _ => 0) :=
-  realizes_compactAssignStep_history.consequence_valid (fun _ _ _ _ _ hv h => ⟨h, hv⟩)
+private theorem realizes_compactAssignLoop :
+    Realizes .exact (fun ((markBase, n), acc) => forRangeFoldProg compactAssignBody markBase n acc)
+      WordEncoding.encode WordEncoding.encode
+      (fun w ((markBase, n), acc) s =>
+        forRangeFoldSafe compactAssignBody compactAssignBodySafe w markBase n acc s)
+      (fun _ _ => 0) :=
+  realizes_forRangeFoldProg
+    (by
+      unfold compactAssignBody
+      realize
+      all_goals
+        first | exact h.1.of_le (by decide) | fits [h.2.1, h.2.2, hmem.frontier_fits])
+    fun _ _ => (memoryCost_bind' ..).symm ▸ Nat.le_add_right 1 _
 
 private theorem compactAssign_spec {w n markBase : ℕ} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
     (hfit_n1 : Fits w (n + 1)) (hmark_lt : markBase + n ≤ s.frontier) :
-    let prog := iterate compactAssignStep markBase n ⟨0, 0⟩
-    let res := (Memory.spec 0).clientResult s prog
+    let prog := forRangeFoldProg compactAssignBody markBase n 0
+    let count := (Memory.spec 0).clientResult s prog
     let s' := (Memory.spec 0).clientState s prog
-    iterationSafe compactAssignStep compactAssignStepSafe w markBase n ⟨0, 0⟩ s ∧
+    forRangeFoldSafe compactAssignBody compactAssignBodySafe w markBase n 0 s ∧
     Memory.FramedTriple w s prog (2 * n) (Set.Ico markBase (markBase + n))
-      (fun r t => r = res ∧ t = s' ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-        r.k = n ∧ r.count ≤ n) ∧
-    res.k = n ∧
-    res.count ≤ n ∧
-    ∃ lift : Fin res.count → Fin n,
+      (fun r t => r = count ∧ t = s' ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧ r ≤ n) ∧
+    count ≤ n ∧
+    ∃ lift : Fin count → Fin n,
       Function.Injective lift ∧
-      (∀ y : Fin res.count, s.mem (markBase + (lift y).val) = 1) ∧
-      (∀ x : Fin n, s.mem (markBase + x.val) = 1 → ∃ y : Fin res.count, lift y = x) ∧
-      ∀ y : Fin res.count, s'.mem (markBase + (lift y).val) = y.val := by
-  obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate (s := s) (body := compactAssignStep)
-    (safe := compactAssignStepSafe) (d := markBase) (c := 2)
-    (S := Set.Ico markBase (markBase + n)) (n := n) (a₀ := ⟨0, 0⟩)
-    (fun k st t => t.frontier = s.frontier ∧ ∃ active : List (Fin n),
-      st = ⟨k, active.length⟩ ∧ active.Nodup ∧ (∀ x ∈ active, x.val < k) ∧
+      (∀ y : Fin count, s.mem (markBase + (lift y).val) = 1) ∧
+      (∀ x : Fin n, s.mem (markBase + x.val) = 1 → ∃ y : Fin count, lift y = x) ∧
+      ∀ y : Fin count, s'.mem (markBase + (lift y).val) = y.val := by
+  obtain ⟨hsafe, hft⟩ := forRangeFoldProg_framed (s := s) (body := compactAssignBody)
+    (bodySafe := compactAssignBodySafe) (env := markBase) (c := 2)
+    (S := Set.Ico markBase (markBase + n)) (n := n) (init := 0)
+    (fun k count t => t.frontier = s.frontier ∧ ∃ active : List (Fin n),
+      count = active.length ∧ active.Nodup ∧ (∀ x ∈ active, x.val < k) ∧
       (∀ x : Fin n, x.val < k → (s.mem (markBase + x.val) = 1 ↔ x ∈ active)) ∧
       (∀ i (hi : i < active.length), t.mem (markBase + (active[i]'hi).val) = i) ∧
       ∀ x : Fin n, k ≤ x.val → t.mem (markBase + x.val) = s.mem (markBase + x.val))
     ⟨rfl, [], rfl, List.nodup_nil, fun _ h => absurd h List.not_mem_nil,
       fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ _ => rfl⟩
-    (fun k hk st t ⟨htfr, active, hst_eq, hnd, hlt_k, hact_iff, hvals, htail⟩ _ => by
-      subst st
+    (fun k hk count t ⟨htfr, active, hcnt_eq, hnd, hlt_k, hact_iff, hvals, htail⟩ _ => by
+      subst hcnt_eq
       let x₀ : Fin n := ⟨k, hk⟩
       have htx₀ : t.mem (markBase + k) = s.mem (markBase + k) := htail x₀ (le_refl _)
       have hx₀_not : x₀ ∉ active := fun hx => absurd (hlt_k x₀ hx) (Nat.lt_irrefl k)
       have hact_len_le : active.length < n := Nat.lt_of_succ_le (by
         simpa only [List.length_cons, Fintype.card_fin] using
           (List.nodup_cons.mpr ⟨hx₀_not, hnd⟩).length_le_card)
-      refine ⟨by dsimp only [compactAssignStepSafe]; exact ⟨h16, by fits, by fits, by omega⟩, ?_⟩
-      unfold compactAssignStep
+      refine ⟨⟨h16, by fits, show markBase + k < t.frontier by omega⟩, ?_⟩
+      unfold compactAssignBody
       framed_walk
       · rename_i htf; dsimp only
         have hf : s.mem (markBase + k) = 1 := htx₀ ▸ htf
@@ -1542,17 +1525,14 @@ private theorem compactAssign_spec {w n markBase : ℕ} {s : Memory.State}
   obtain ⟨hv, hm, hmod, ⟨hfr, active, hres_eq, hnd_act, _, hact_iff, hvals_act, _⟩, hwf'⟩ :=
     framedTriple_iff_realization.mp (hft.wellFormed hwf)
   have hact_len : active.length ≤ n := by simpa only [Fintype.card_fin] using hnd_act.length_le_card
-  set itP := iterate compactAssignStep markBase n ⟨0, 0⟩
-  have hres1 : ((Memory.spec 0).clientResult s itP).k = n := by rw [hres_eq]
-  have hres2 : ((Memory.spec 0).clientResult s itP).count = active.length := by rw [hres_eq]
   refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hm, hmod, rfl, rfl, hfr, hwf',
-    hres1, by omega⟩, hres1, by omega, fun y => active[y.val]'(hres2 ▸ y.isLt),
+    by omega⟩, by omega, fun y => active[y.val]'(hres_eq ▸ y.isLt),
     fun y₁ y₂ hyeq => Fin.ext (hnd_act.getElem_inj_iff.mp hyeq),
-    fun y => (hact_iff _ (active[y.val]'(hres2 ▸ y.isLt)).isLt).mpr (List.getElem_mem _),
+    fun y => (hact_iff _ (active[y.val]'(hres_eq ▸ y.isLt)).isLt).mpr (List.getElem_mem _),
     fun x hx => by
       obtain ⟨i, hi, hxi⟩ := List.mem_iff_getElem.mp ((hact_iff x x.isLt).mp hx)
-      exact ⟨⟨i, hres2.symm ▸ hi⟩, Fin.ext (by simp [hxi])⟩,
-    fun y => hvals_act y.val (hres2 ▸ y.isLt)⟩
+      exact ⟨⟨i, hres_eq.symm ▸ hi⟩, Fin.ext (by simp [hxi])⟩,
+    fun y => hvals_act y.val (hres_eq ▸ y.isLt)⟩
 
 /-- Eliminate isolated vertices from `g : GraphSlice` in `O(m + n)` memory operations,
 returning `⟨edgeBase, numVertices, liftBase⟩` with non-isolated vertices packed into
@@ -1561,9 +1541,9 @@ def compactVerticesProg (g : GraphSlice) : Memory.Prog CompactResult := do
   let markB ← Memory.allocBlockDirty g.numVertices
   let _ ← fillConstProg markB.base 0 g.numVertices
   forRangeProg compactMarkBody ⟨g.edgeBase, markB.base⟩ g.numEdges
-  let res ← iterate compactAssignStep markB.base g.numVertices ⟨0, 0⟩
+  let count ← forRangeFoldProg compactAssignBody markB.base g.numVertices 0
   let outBase ← contractEdgesProg ⟨g.numEdges, g.edgeBase, markB.base⟩
-  pure ⟨outBase, res.count, markB.base⟩
+  pure ⟨outBase, count, markB.base⟩
 
 private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)}
     {s : Memory.State}
@@ -1574,8 +1554,8 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
     let m := es.length; let markBase := s.frontier; let s₁ : Memory.State := ⟨s.mem, markBase + n⟩
     let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n)
     let s₃ := (Memory.spec 0).clientState s₂ (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ m)
-    let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
-    iterationSafe compactAssignStep compactAssignStepSafe w markBase n ⟨0, 0⟩ s₃ ∧
+    let s₄ := (Memory.spec 0).clientState s₃ (forRangeFoldProg compactAssignBody markBase n 0)
+    forRangeFoldSafe compactAssignBody compactAssignBodySafe w markBase n 0 s₃ ∧
     s₄.frontier = markBase + n ∧
     HoldsIndexedEdges edgeBase es s₄.mem ∧
     Memory.FramedTriple w s (compactVerticesProg ⟨n, m, edgeBase⟩) (14 * m + 3 * n + 2) ∅
@@ -1609,11 +1589,11 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
   have hs3_fr : s₃.frontier = markBase + n := hfr_mark.trans hs2_fr
   have hin_s3 := holdsIndexedEdges_of_ico hin_s2 hmod_mark
     (by dsimp only [markBase]; omega) (by rw [hs2_fr]; omega)
-  obtain ⟨hsafe_ass, hft_ass, _, hca_le, lift, hlift_inj, hlift_mem, hlift_cov, hlift_val⟩ :=
+  obtain ⟨hsafe_ass, hft_ass, hca_le, lift, hlift_inj, hlift_mem, hlift_cov, hlift_val⟩ :=
     compactAssign_spec (markBase := markBase) (n := n) h16 hwf₃ (by fits) (by rw [hs3_fr])
-  let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
-  let resA := (Memory.spec 0).clientResult s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
-  obtain ⟨_, _, hmod_ass, _, _, hfr_ass, hwf₄, _, _⟩ := framedTriple_iff_realization.mp hft_ass
+  let s₄ := (Memory.spec 0).clientState s₃ (forRangeFoldProg compactAssignBody markBase n 0)
+  let countA := (Memory.spec 0).clientResult s₃ (forRangeFoldProg compactAssignBody markBase n 0)
+  obtain ⟨_, _, hmod_ass, _, _, hfr_ass, hwf₄, _⟩ := framedTriple_iff_realization.mp hft_ass
   have hs4_fr : s₄.frontier = markBase + n := hfr_ass.trans hs3_fr
   have hin_s4 := holdsIndexedEdges_of_ico hin_s3 hmod_ass
     (by dsimp only [markBase]; omega) (by rw [hs3_fr]; omega)
@@ -1621,12 +1601,12 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
   have hprog : compactVerticesProg ⟨n, m, edgeBase⟩ =
       (Memory.allocBlockDirty n >>= fun markB => fillConstProg markB.base 0 n >>= fun _ =>
         forRangeProg compactMarkBody ⟨edgeBase, markB.base⟩ m >>= fun _ =>
-          iterate compactAssignStep markB.base n ⟨0, 0⟩ >>= fun res =>
+          forRangeFoldProg compactAssignBody markB.base n 0 >>= fun count =>
             contractEdgesProg ⟨m, edgeBase, markB.base⟩ >>= fun outBase =>
-              pure ⟨outBase, res.count, markB.base⟩) := rfl
+              pure ⟨outBase, count, markB.base⟩) := rfl
   rw [hprog]
   let compFn : Fin n → ℕ := fun x => s₄.mem (markBase + x.val)
-  have hcomp_lt : ∀ e ∈ es, compFn e.u < resA.count ∧ compFn e.v < resA.count := fun e he => by
+  have hcomp_lt : ∀ e ∈ es, compFn e.u < countA ∧ compFn e.v < countA := fun e he => by
     obtain ⟨yu, hyu⟩ := hlift_cov e.u ((hmark_iff e.u).mpr ⟨e, he, .inl rfl⟩)
     obtain ⟨yv, hyv⟩ := hlift_cov e.v ((hmark_iff e.v).mpr ⟨e, he, .inr rfl⟩)
     exact ⟨by dsimp only [compFn]; rw [← hyu, hlift_val yu]; exact yu.isLt,
@@ -1643,7 +1623,7 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
       (∀ y : Fin res.numVertices, ∃ e ∈ esOut, e.u = y ∨ e.v = y) ∧
       esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es
   have hcon_pure : Memory.FramedTriple w s₄ (contractEdgesProg ⟨m, edgeBase, markBase⟩ >>=
-      fun outBase => pure (⟨outBase, resA.count, markBase⟩ : CompactResult))
+      fun outBase => pure (⟨outBase, countA, markBase⟩ : CompactResult))
       (10 * m + 1 + 0) S_all Post := by
     refine framedTriple_seq_frame hft_con (Set.empty_subset _) (Set.empty_subset _) ?_
     rintro ⟨hout_eq, hfr_s', hwf_s', esOut, hlen_out, hout_mem, hel_out⟩
@@ -1700,10 +1680,10 @@ theorem realizes_compactVerticesProg :
         let s₃ := (Memory.spec 0).clientState s₂
           (forRangeProg compactMarkBody ⟨g.edgeBase, markBase⟩ g.numEdges)
         let s₄ := (Memory.spec 0).clientState s₃
-          (iterate compactAssignStep markBase g.numVertices ⟨0, 0⟩)
+          (forRangeFoldProg compactAssignBody markBase g.numVertices 0)
         Fits w 16 ∧ Fits w (s.frontier + (g.numVertices + 4 * g.numEdges + 1)) ∧
-        iterationSafe compactAssignStep compactAssignStepSafe w
-          markBase g.numVertices ⟨0, 0⟩ s₃ ∧
+        forRangeFoldSafe compactAssignBody compactAssignBodySafe w
+          markBase g.numVertices 0 s₃ ∧
         s₄.frontier = markBase + g.numVertices ∧
         ∀ j < g.numEdges,
           g.edgeBase + 4 * j + 3 < s₄.frontier ∧
@@ -1712,7 +1692,7 @@ theorem realizes_compactVerticesProg :
       (fun _ _ => 0) := by
     unfold compactVerticesProg
     realize [realizes_allocBlockDirty, realizes_fillConstProg, realizes_compactMarkLoop,
-      realizes_compactAssignStep, realizes_contractEdgesProg]
+      realizes_compactAssignLoop, realizes_contractEdgesProg]
     all_goals
       rcases h with ⟨h16, hfit, hsafe_a, hs4_fr, hbounds⟩
       first
@@ -1731,7 +1711,7 @@ theorem realizes_compactVerticesProg :
   let s₃ := (Memory.spec 0).clientState s₂
     (forRangeProg compactMarkBody ⟨g.edgeBase, s.frontier⟩ g.numEdges)
   let s₄ := (Memory.spec 0).clientState s₃
-    (iterate compactAssignStep s.frontier g.numVertices ⟨0, 0⟩)
+    (forRangeFoldProg compactAssignBody s.frontier g.numVertices 0)
   have hs4_fr' : s₄.frontier = s.frontier + g.numVertices := by simpa [es, hlen] using hs4_fr
   have hs4_in' : HoldsIndexedEdges g.edgeBase es s₄.mem := by simpa [es, hlen] using hs4_in
   refine ⟨h16, hfit, by simpa [es, hlen] using hsafe_a, hs4_fr', fun j hj => ?_⟩

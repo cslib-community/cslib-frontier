@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
@@ -429,56 +430,38 @@ private word_enc_structure encStepInnerArgs : StepInnerArgs where
 
 private instance : WordEncoding StepInnerArgs := ⟨3, encStepInnerArgs⟩
 
-private structure StepInnerState where
-  v : ℕ
-  acc : ℕ
-
-private word_enc_structure encStepInnerState : StepInnerState where
-  v : wordWords, acc : wordWords
-
-private instance : WordEncoding StepInnerState := ⟨2, encStepInnerState⟩
-
-private def stepInnerStep (x : StepInnerArgs × StepInnerState) : Memory.Prog StepInnerState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let a ← Memory.read (2 + env.u * env.n + st.v)
+private def stepInnerBody (x : (StepInnerArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let (env, v) := x.1
+  let a ← Memory.read (2 + env.u * env.n + v)
   if a = 1 then
-    let c ← Memory.read (env.curBase + st.v)
-    pure ⟨st.v + 1, st.acc + c⟩
+    let c ← Memory.read (env.curBase + v)
+    pure (x.2 + c)
   else
-    pure ⟨st.v + 1, st.acc⟩
+    pure x.2
 
-private abbrev StepInnerSafe (w : ℕ) (x : StepInnerArgs × StepInnerState)
+private abbrev StepInnerBodySafe (w : ℕ) (x : (StepInnerArgs × ℕ) × ℕ)
     (s : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  Fits w 1 ∧ Fits w (2 + env.u * env.n + st.v) ∧ Fits w (env.curBase + st.v) ∧
-    Fits w (st.v + 1) ∧
-    (s.mem (2 + env.u * env.n + st.v) = 1 → Fits w (st.acc + s.mem (env.curBase + st.v)))
-
-private theorem stepInnerStep_realizes :
-    Realizes .exact stepInnerStep (appendWords encStepInnerArgs encStepInnerState)
-      encStepInnerState StepInnerSafe (fun _ _ => 0) := by
-  unfold stepInnerStep
-  realize
-  all_goals
-    obtain ⟨h1, hadj, hcur, hv, hacc⟩ := h
-    first
-    | exact h1
-    | exact hadj
-    | exact hcur
-    | exact hv
-    | exact hacc (by assumption)
+  let (env, v) := x.1
+  Fits w 1 ∧ Fits w (2 + env.u * env.n + v) ∧ Fits w (env.curBase + v) ∧
+    (s.mem (2 + env.u * env.n + v) = 1 → Fits w (x.2 + s.mem (env.curBase + v)))
 
 private def stepInnerProg (a : StepInnerArgs) : Memory.Prog ℕ :=
-  StepInnerState.acc <$> iterate stepInnerStep a a.n ⟨0, 0⟩
+  forRangeFoldProg stepInnerBody a a.n 0
 
 private theorem stepInnerProg_realizes :
     Realizes .exact stepInnerProg encStepInnerArgs wordWords
-      (fun w a s => iterationSafe stepInnerStep StepInnerSafe w a a.n ⟨0, 0⟩ s)
+      (fun w a s => forRangeFoldSafe stepInnerBody StepInnerBodySafe w a a.n 0 s)
       (fun _ _ => 0) := by
+  have hloop := realizes_forRangeFoldProg (body := stepInnerBody) (bodySafe := StepInnerBodySafe)
+    (by
+      unfold stepInnerBody
+      realize
+      all_goals
+        obtain ⟨h1, hadj, hcur, hacc⟩ := h
+        first | exact h1 | exact hadj | exact hcur | exact hacc (by assumption))
+    fun _ _ => (memoryCost_bind' ..).symm ▸ Nat.le_add_right 1 _
   unfold stepInnerProg
-  realize [stepInnerStep_realizes]
+  realize [hloop]
   exact h
 
 private theorem stepInnerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
@@ -487,31 +470,30 @@ private theorem stepInnerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth 
     (hcur_fit : Fits w (curBase + I.n)) (hadj_mem : AdjAt I s₀) (hcur_mem : VecAt curBase vec s₀)
     (hsum_fit : Fits w (∑ v : Fin I.n, if I.adj u v then vec v else 0)) :
     let env : StepInnerArgs := ⟨I.n, u.val, curBase⟩
-    iterationSafe stepInnerStep StepInnerSafe w env I.n ⟨0, 0⟩ s₀ ∧
+    forRangeFoldSafe stepInnerBody StepInnerBodySafe w env I.n 0 s₀ ∧
       Memory.FramedTriple w s₀ (stepInnerProg env) (2 * I.n) ∅ fun r t =>
         r = (∑ v : Fin I.n, if I.adj u v then vec v else 0) ∧ t = s₀ := by
   dsimp only
   have hlay := fits_layout hfit
   let rowFn : Fin I.n → ℕ := fun v => if I.adj u v then vec v else 0
-  refine (Memory.FramedTriple.iterate (body := stepInnerStep) (safe := StepInnerSafe)
-    (c := 2) (S := ∅) (Q := fun st t => st.acc = (∑ v : Fin I.n, rowFn v) ∧ t = s₀)
-    (fun k st t => st = ⟨k, finPrefSum rowFn k⟩ ∧ t = s₀) ⟨by simp [finPrefSum_zero], rfl⟩
-    (fun k hk st t ⟨hst, ht⟩ _ => ?_)
-    fun st t ⟨hst, ht⟩ _ => ⟨by rw [hst, finPrefSum_eq_sum], ht⟩).imp_right
-      (Memory.FramedTriple.map _)
-  subst hst ht
+  refine forRangeFoldProg_framed (body := stepInnerBody) (bodySafe := StepInnerBodySafe)
+    (c := 2) (S := ∅) (fun k acc t => acc = finPrefSum rowFn k ∧ t = s₀)
+    ⟨(finPrefSum_zero rowFn).symm, rfl⟩
+    (fun k hk acc t ⟨hacc, ht⟩ _ => ?_)
+    fun acc t ⟨hacc, ht⟩ _ => ⟨by rw [hacc, finPrefSum_eq_sum], ht⟩
+  subst hacc ht
   have hidx_lt : u.val * I.n + k < I.n * I.n := Cslib.Matrix.pairIndex_lt (u, ⟨k, hk⟩)
   have hstep := finPrefSum_succ rowFn hk
   have hle : finPrefSum rowFn (k + 1) ≤ ∑ v : Fin I.n, rowFn v :=
     finPrefSum_eq_sum rowFn ▸ finPrefSum_mono rowFn hk
   have hadj : t.mem (2 + u.val * I.n + k) = if I.adj u ⟨k, hk⟩ then 1 else 0 := hadj_mem u ⟨k, hk⟩
   have hcur : t.mem (curBase + k) = vec ⟨k, hk⟩ := hcur_mem ⟨k, hk⟩
-  refine ⟨⟨by region_omega, by region_omega, by region_omega, by region_omega, fun ha1 => ?_⟩, ?_⟩
+  refine ⟨⟨by region_omega, by region_omega, by region_omega, fun ha1 => ?_⟩, ?_⟩
   · dsimp only at ha1 ⊢
     have hv : I.adj u ⟨k, hk⟩ = true := by by_contra h; simp [hadj, h] at ha1
     rw [hcur]
     exact hsum_fit.of_le (by simpa [hstep, rowFn, hv] using hle)
-  unfold stepInnerStep
+  unfold stepInnerBody
   framed_triple
   all_goals
     refine ⟨?_, rfl⟩
@@ -546,7 +528,7 @@ private abbrev StepCellSafe (w : ℕ) (x : StepVecArgs × ℕ) (s : Memory.State
   Fits w 1 ∧ Fits w (env.inMaskBase + u) ∧ Fits w (env.nextBase + u) ∧
     (s.mem (env.inMaskBase + u) = 1 →
       Fits w env.n ∧ Fits w u ∧ Fits w env.curBase ∧
-      iterationSafe stepInnerStep StepInnerSafe w ⟨env.n, u, env.curBase⟩ env.n ⟨0, 0⟩ s ∧
+      forRangeFoldSafe stepInnerBody StepInnerBodySafe w ⟨env.n, u, env.curBase⟩ env.n 0 s ∧
       Fits w ((Memory.spec 0).clientResult s (stepInnerProg ⟨env.n, u, env.curBase⟩)))
 
 private theorem stepCellLoop_realizes :
@@ -785,58 +767,40 @@ private word_enc_structure encOdoArgs : OdoArgs where
 
 private instance : WordEncoding OdoArgs := ⟨3, encOdoArgs⟩
 
-private structure OdoState where
-  i : ℕ
-  carry : ℕ
-  parity : ℕ
-
-private word_enc_structure encOdoState : OdoState where
-  i : wordWords, carry : wordWords, parity : wordWords
-
-private instance : WordEncoding OdoState := ⟨3, encOdoState⟩
-
-private def odoStep (x : OdoArgs × OdoState) : Memory.Prog OdoState := do
-  let env := Prod.fst x
-  let st := Prod.snd x
-  let b ← Memory.read (env.base + st.i)
-  if st.carry = 1 then
+private def odoBody (x : (OdoArgs × ℕ) × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) := do
+  let (env, i) := x.1
+  let (carry, parity) := x.2
+  let b ← Memory.read (env.base + i)
+  if carry = 1 then
     if b = 1 then
-      Memory.write (env.base + st.i) 0
-      pure ⟨st.i + 1, 1, 1 - st.parity⟩
+      Memory.write (env.base + i) 0
+      pure (1, 1 - parity)
     else
-      Memory.write (env.base + st.i) 1
-      pure ⟨st.i + 1, 0, 1 - st.parity⟩
+      Memory.write (env.base + i) 1
+      pure (0, 1 - parity)
   else
-    pure ⟨st.i + 1, 0, st.parity⟩
+    pure (0, parity)
 
-private abbrev OdoStepSafe (w : ℕ) (x : OdoArgs × OdoState) (_ : Memory.State) : Prop :=
-  let env := Prod.fst x
-  let st := Prod.snd x
-  Fits w 1 ∧ Fits w (env.base + st.i) ∧ Fits w (st.i + 1) ∧
-    (st.carry = 1 → st.parity ≤ 1)
-
-private theorem odoStep_realizes :
-    Realizes .exact odoStep (appendWords encOdoArgs encOdoState) encOdoState
-      OdoStepSafe (fun _ _ => 0) := by
-  unfold odoStep
-  realize
-  all_goals
-    obtain ⟨h1, hb, hi, hpar⟩ := h
-    first
-    | exact h1
-    | exact hb
-    | exact hi
-    | exact hpar (by assumption)
+private abbrev OdoBodySafe (w : ℕ) (x : (OdoArgs × ℕ) × (ℕ × ℕ)) (_ : Memory.State) : Prop :=
+  Fits w 1 ∧ Fits w (x.1.1.base + x.1.2) ∧ (x.2.1 = 1 → x.2.2 ≤ 1)
 
 private def odometerProg (a : OdoArgs) : Memory.Prog ℕ :=
-  OdoState.parity <$> iterate odoStep a a.len ⟨0, 1, a.parity0⟩
+  Prod.snd <$> forRangeFoldProg odoBody a a.len (1, a.parity0)
 
 private theorem odometerProg_realizes :
     Realizes .exact odometerProg encOdoArgs wordWords
-      (fun w a s => Fits w 1 ∧ iterationSafe odoStep OdoStepSafe w a a.len ⟨0, 1, a.parity0⟩ s)
+      (fun w a s => Fits w 1 ∧ forRangeFoldSafe odoBody OdoBodySafe w a a.len (1, a.parity0) s)
       (fun _ _ => 0) := by
+  have hloop := realizes_forRangeFoldProg (body := odoBody) (bodySafe := OdoBodySafe)
+    (by
+      unfold odoBody
+      realize
+      all_goals
+        obtain ⟨h1, hb, hpar⟩ := h
+        first | exact h1 | exact hb | exact hpar (by assumption))
+    fun _ _ => (memoryCost_bind' ..).symm ▸ Nat.le_add_right 1 _
   unfold odometerProg
-  realize [odoStep_realizes]
+  realize [hloop]
   all_goals first | exact h.1 | exact h.2
 
 private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
@@ -844,7 +808,7 @@ private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
     (hfr : base + I.n ≤ s₀.frontier) (hbase_fit : Fits w (base + I.n))
     (hin_mem : VecAt base (fun u : Fin I.n => if k.testBit u.val then 1 else 0) s₀) :
     let env : OdoArgs := ⟨base, I.n, (maskSet I.n k).card % 2⟩
-    (Fits w 1 ∧ iterationSafe odoStep OdoStepSafe w env I.n ⟨0, 1, (maskSet I.n k).card % 2⟩ s₀) ∧
+    (Fits w 1 ∧ forRangeFoldSafe odoBody OdoBodySafe w env I.n (1, (maskSet I.n k).card % 2) s₀) ∧
       Memory.FramedTriple w s₀ (odometerProg env) (2 * I.n) (Set.Ico base (base + I.n))
         fun r t => t.frontier = s₀.frontier ∧
           VecAt base (fun u : Fin I.n => if (k + 1).testBit u.val then 1 else 0) t ∧
@@ -852,21 +816,21 @@ private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
   dsimp only
   have hlay := fits_layout hfit
   have h1_fit : Fits w 1 := by fits
-  refine (Memory.FramedTriple.iterate (body := odoStep) (safe := OdoStepSafe) (c := 2)
+  refine (forRangeFoldProg_framed (body := odoBody) (bodySafe := OdoBodySafe) (c := 2)
     (S := Set.Ico base (base + I.n))
     (Q := fun st t => t.frontier = s₀.frontier ∧
       VecAt base (fun u : Fin I.n => if (k + 1).testBit u.val then 1 else 0) t ∧
-      st.parity = (maskSet I.n (k + 1)).card % 2)
-    (fun j st t => st.i = j ∧ t.frontier = s₀.frontier ∧
+      st.2 = (maskSet I.n (k + 1)).card % 2)
+    (fun j st t => t.frontier = s₀.frontier ∧
       (∀ u : Fin I.n, u.val < j → t.mem (base + u.val) = if (k + 1).testBit u.val then 1 else 0) ∧
       (∀ u : Fin I.n, j ≤ u.val → t.mem (base + u.val) = if k.testBit u.val then 1 else 0) ∧
-      ((st.carry = 1 ∧ (∀ m < j, k.testBit m = true) ∧ st.parity = ((maskSet I.n k).card + j) % 2) ∨
-        (st.carry = 0 ∧ ∃ z < j, (∀ m < z, k.testBit m = true) ∧ k.testBit z = false ∧
-          st.parity = ((maskSet I.n k).card + (z + 1)) % 2)))
-    ⟨rfl, rfl, fun u hu => absurd hu (Nat.not_lt_zero _), fun u _ => hin_mem u,
+      ((st.1 = 1 ∧ (∀ m < j, k.testBit m = true) ∧ st.2 = ((maskSet I.n k).card + j) % 2) ∨
+        (st.1 = 0 ∧ ∃ z < j, (∀ m < z, k.testBit m = true) ∧ k.testBit z = false ∧
+          st.2 = ((maskSet I.n k).card + (z + 1)) % 2)))
+    ⟨rfl, fun u hu => absurd hu (Nat.not_lt_zero _), fun u _ => hin_mem u,
       Or.inl ⟨rfl, fun m hm => absurd hm (Nat.not_lt_zero _), rfl⟩⟩
-    (fun j hj st t ⟨hi, hfr_j, hlo, hhi, hcase⟩ hm => ?_)
-    fun st t ⟨_, hfr_n, hlo, _, hcase⟩ _ => ⟨hfr_n, fun u => hlo u u.isLt, ?_⟩).imp (⟨h1_fit, ·⟩)
+    (fun j hj st t ⟨hfr_j, hlo, hhi, hcase⟩ hm => ?_)
+    fun st t ⟨hfr_n, hlo, _, hcase⟩ _ => ⟨hfr_n, fun u => hlo u u.isLt, ?_⟩).imp (⟨h1_fit, ·⟩)
       (Memory.FramedTriple.map _)
   · have hfr_t := hm.1
     have hbit_j : t.mem (base + j) = if k.testBit j then 1 else 0 := hhi ⟨j, hj⟩ le_rfl
@@ -881,23 +845,22 @@ private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
         · rw [Function.update_of_ne (by omega), hlo u hu]
         · rw [hu, Function.update_self, hv]
       · rw [Function.update_of_ne (by omega), hhi u (by omega)]
-    refine ⟨⟨h1_fit, by region_omega, by region_omega, fun hc => ?_⟩, ?_⟩
+    refine ⟨⟨h1_fit, by region_omega, fun hc => ?_⟩, ?_⟩
     · dsimp only at hc ⊢
       rcases hcase with ⟨_, _, hp⟩ | ⟨hc0, _⟩ <;> omega
-    dsimp only [odoStep]
-    rw [hi]
+    dsimp only [odoBody]
     framed_triple
     next hc hb =>
       obtain ⟨-, hall1, hp⟩ := hcase.resolve_right fun ⟨h0, _⟩ => by omega
       have hkj : k.testBit j = true := by by_contra h; simp [hbit_j, h] at hb
       obtain ⟨hl, hh⟩ := hupd 0 (by rw [hbit_succ, ite_eq_left hall1, hkj]; rfl)
-      exact ⟨rfl, hfr_j, hl, hh, Or.inl ⟨rfl, fun m hm =>
+      exact ⟨hfr_j, hl, hh, Or.inl ⟨rfl, fun m hm =>
         (Nat.lt_succ_iff_lt_or_eq.1 hm).elim (hall1 m) (· ▸ hkj), by dsimp only; omega⟩⟩
     next hc hb =>
       obtain ⟨-, hall1, hp⟩ := hcase.resolve_right fun ⟨h0, _⟩ => by omega
       have hkj : k.testBit j = false := Bool.eq_false_iff.2 fun h => hb (by simp [hbit_j, h])
       obtain ⟨hl, hh⟩ := hupd 1 (by rw [hbit_succ, ite_eq_left hall1, hkj]; rfl)
-      exact ⟨rfl, hfr_j, hl, hh,
+      exact ⟨hfr_j, hl, hh,
         Or.inr ⟨rfl, j, Nat.lt_succ_self j, hall1, hkj, by dsimp only; omega⟩⟩
     next hc =>
       obtain ⟨hc0, z, hz, hall1, h0z, hp⟩ := hcase.resolve_left fun ⟨h, _⟩ => hc h
@@ -905,7 +868,7 @@ private theorem odometerProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
       have hkeep := hupd (t.mem (base + j)) (by
         rw [hbit_j, hbit_succ]; simp only [hnot, ↓reduceIte])
       rw [Function.update_eq_self] at hkeep
-      exact ⟨rfl, hfr_j, hkeep.1, hkeep.2, Or.inr ⟨rfl, z, by omega, hall1, h0z, hp⟩⟩
+      exact ⟨hfr_j, hkeep.1, hkeep.2, Or.inr ⟨rfl, z, by omega, hall1, h0z, hp⟩⟩
   · rcases hcase with ⟨_, hall1, hp⟩ | ⟨_, z, hz, hall1, h0z, hp⟩
     · rw [hp]
       simpa using (card_maskSet_succ_prefix_mod hall1 (Or.inl rfl)).symm
@@ -985,7 +948,7 @@ private abbrev MaskStepSafe (w : ℕ) (x : MaskArgs × MaskState) (s : Memory.St
   let st := Prod.snd x
   let walks := (Memory.spec 0).clientResult s (walksProg env)
   Fits w 2 ∧ WalksSafe w env s ∧
-    iterationSafe odoStep OdoStepSafe w ⟨env.ws, env.n, st.parity⟩ env.n ⟨0, 1, st.parity⟩
+    forRangeFoldSafe odoBody OdoBodySafe w ⟨env.ws, env.n, st.parity⟩ env.n (1, st.parity)
       ((Memory.spec 0).clientState s (walksProg env)) ∧
     if env.n % 2 = st.parity then Fits w (st.evenSum + walks) else Fits w (st.oddSum + walks)
 

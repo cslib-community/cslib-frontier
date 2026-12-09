@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Instance
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -53,40 +53,41 @@ private theorem holdsIn_encodeFactor_cons {curRaw : ℕ} {f : FactorTable ℕ �
   obtain ⟨hen, hrest⟩ := HoldsIn.append_iff.mp hr3
   exact ⟨h1, h2, hm_sc, hm_en, hsc, hen, by simpa [Array.length_toList] using hrest⟩
 
-private def initFactorStep : Unit × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ) :=
-  fun ⟨_, (curRaw, curDesc)⟩ =>
-    Memory.read curRaw >>= fun scLen =>
-    Memory.read (curRaw + 1) >>= fun enLen =>
-    writeDesc ⟨curDesc, curRaw + 2, scLen, curRaw + 2 + scLen, enLen⟩ >>= fun _ =>
-    pure (curRaw + 2 + scLen + enLen, curDesc + 4)
+private def initFactorBody (x : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let scLen ← Memory.read x.2
+  let enLen ← Memory.read (x.2 + 1)
+  writeDesc ⟨x.1.1 + 4 * x.1.2, x.2 + 2, scLen, x.2 + 2 + scLen, enLen⟩
+  pure (x.2 + 2 + scLen + enLen)
+
+private abbrev initFactorBodySafe (w : ℕ) (x : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  Fits w 4 ∧ Fits w (x.2 + 2 + s.mem x.2 + s.mem (x.2 + 1)) ∧ Fits w (x.1.1 + 4 * x.1.2 + 3)
 
 /-- Parse serialized raw `encodeFactor` records into a 4-word descriptor array. -/
-def initFactors (args : ℕ × ℕ) : Memory.Prog ℕ :=
-  Memory.allocDirty (4 * args.2) >>= fun descBase =>
-  iterate initFactorStep () args.2 (args.1, descBase) >>= fun _ =>
+def initFactors (args : ℕ × ℕ) : Memory.Prog ℕ := do
+  let descBase ← Memory.allocDirty (4 * args.2)
+  let _ ← forRangeFoldProg initFactorBody descBase args.2 args.1
   pure descBase
 
 /-- Invariant of the loop of `initFactors` after `k` records, for the input state `s`: the
 descriptors of the first `k` factors sit at `s.frontier` and survive every later step that keeps
 the cells below the next descriptor. -/
 private abbrev InitInv (w L : ℕ) (factors : List (FactorTable ℕ ℕ)) (s : Memory.State) (k : ℕ)
-    (st : ℕ × ℕ) (t : Memory.State) : Prop :=
-  Memory.WellFormed w t ∧ t.frontier = s.frontier + 4 * L ∧ st.2 = s.frontier + 4 * k ∧
-    HoldsIn st.1 ((factors.drop k).flatMap encodeFactor) s ∧
-    ∀ t', PreservesBelow st.2 t t' → HoldsFactorList s.frontier (factors.take k) t'
+    (cur : ℕ) (t : Memory.State) : Prop :=
+  Memory.WellFormed w t ∧ t.frontier = s.frontier + 4 * L ∧
+    HoldsIn cur ((factors.drop k).flatMap encodeFactor) s ∧
+    ∀ t', PreservesBelow (s.frontier + 4 * k) t t' → HoldsFactorList s.frontier (factors.take k) t'
 
-private theorem initFactorStep_framed {w L k : ℕ} {factors : List (FactorTable ℕ ℕ)}
-    {s t : Memory.State} {st : ℕ × ℕ} (hlen : factors.length = L) (hk : k < L)
-    (hpres : PreservesBelow s.frontier s t) (hinv : InitInv w L factors s k st t) :
-    Memory.FramedTriple w t (initFactorStep ((), st)) 6 (Set.Ici s.frontier)
-      (InitInv w L factors s (k + 1)) := by
-  obtain ⟨cur, desc⟩ := st
-  obtain ⟨hwf_t, hfr, hd, hraw_t, hhold⟩ := hinv
-  dsimp only at hd hraw_t hhold; subst hd
+private theorem initFactorBody_framed {w L k cur : ℕ} {factors : List (FactorTable ℕ ℕ)}
+    {s t : Memory.State} (hlen : factors.length = L) (hk : k < L)
+    (hpres : PreservesBelow s.frontier s t) (hinv : InitInv w L factors s k cur t) :
+    initFactorBodySafe w ((s.frontier, k), cur) t ∧
+      Memory.FramedTriple w t (initFactorBody ((s.frontier, k), cur)) 6 (Set.Ici s.frontier)
+        (InitInv w L factors s (k + 1)) := by
+  obtain ⟨hwf_t, hfr, hraw_t, hhold⟩ := hinv
   rw [List.drop_eq_getElem_cons (by omega)] at hraw_t
   obtain ⟨h1, h2, hm_sc, hm_en, hsc, hen, hrest⟩ := holdsIn_encodeFactor_cons hraw_t
-  have hen_bd := hen.1
-  simp only [Array.length_toList] at hen_bd
+  have hen_bd : cur + 2 + factors[k].scope.length + factors[k].entries.size ≤ s.frontier := by
+    simpa [Array.length_toList] using hen.1
   have hr₀ : t.mem cur = factors[k].scope.length := (hpres.2.2 _ h1).trans hm_sc
   have hr₁ : t.mem (cur + 1) = factors[k].entries.size := (hpres.2.2 _ h2).trans hm_en
   obtain ⟨hv, hfr₁, hwf₁, -, hout, hhf, hm0, hm2⟩ := writeDesc_spec (w := w) (F := s.frontier)
@@ -95,15 +96,33 @@ private theorem initFactorStep_framed {w L k : ℕ} {factors : List (FactorTable
     (Or.inl (by dsimp only; omega)) hr₀ hr₁
     (hsc.mono_frontier hpres) (hr₀ ▸ hen.mono_frontier hpres)
   have hwd := writeDesc_framed (F := s.frontier) _ hv (Nat.le_add_right _ _)
-  dsimp only at hout hhf hm0 hm2
-  unfold initFactorStep
+  dsimp only [initFactorBodySafe] at hout hhf hm0 hm2 ⊢
+  refine ⟨⟨by fits [hwf_t.frontier_fits],
+    hr₀.symm ▸ hr₁.symm ▸ by fits [hwf_t.frontier_fits], by fits [hwf_t.frontier_fits]⟩, ?_⟩
+  unfold initFactorBody
   framed_triple
-  · refine ⟨hwf₁, hfr₁.trans hfr, by omega, by rw [hr₀, hr₁]; exact hrest, fun t' hp => ?_⟩
+  · refine ⟨hwf₁, hfr₁.trans hfr, by rw [hr₀, hr₁]; exact hrest, fun t' hp => ?_⟩
     rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
       holdsFactorList_append, List.length_take_of_le (by omega)]
     have hf := hhf.mono le_rfl (by rw [hm0]; omega) (by rw [hm2]; omega) hp
     exact ⟨hhold t' (PreservesBelow.trans ⟨by omega, hfr₁.ge, fun a ha => hout a (Or.inl ha)⟩
       (hp.mono_bound (by omega))), hf, hf.1⟩
+
+private theorem initFactors_loop {w rawPtr facLen : ℕ} {factors : List (FactorTable ℕ ℕ)}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (hlen : factors.length = facLen)
+    (hraw : HoldsIn rawPtr (factors.flatMap encodeFactor) s)
+    (hfit : Fits w (s.frontier + 4 * facLen)) :
+    forRangeFoldSafe initFactorBody initFactorBodySafe w s.frontier facLen rawPtr
+      ⟨s.mem, s.frontier + 4 * facLen⟩ ∧
+      Memory.FramedTriple w ⟨s.mem, s.frontier + 4 * facLen⟩
+        (forRangeFoldProg initFactorBody s.frontier facLen rawPtr) (6 * facLen)
+        (Set.Ici s.frontier) (InitInv w facLen factors s facLen) :=
+  forRangeFoldProg_framed (InitInv w facLen factors s)
+    ⟨⟨hfit, hwf.mem_fits⟩, rfl, by simpa using hraw, fun t' hp => by
+      simpa [HoldsFactorList] using (Nat.le_add_right _ _).trans hp.2.1⟩
+    (fun k hk _ t hinv hmod => initFactorBody_framed hlen hk
+      (preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩) hinv)
+    fun _ _ h _ => h
 
 theorem initFactors_spec {w : ℕ} {rawPtr facLen : ℕ}
     {factors : List (FactorTable ℕ ℕ)} {s : Memory.State}
@@ -121,25 +140,14 @@ theorem initFactors_spec {w : ℕ} {rawPtr facLen : ℕ}
       HoldsFactorList res factors s' ∧
       memoryCost (initFactors (rawPtr, facLen)) s ≤ 1 + 6 * facLen := by
   subst hlen
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (body := initFactorStep)
-    (safe := fun _ _ _ => True) (d := ()) (n := factors.length) (c := 6)
-    (s := ⟨s.mem, s.frontier + 4 * factors.length⟩) (a₀ := (rawPtr, s.frontier))
-    (S := Set.Ici s.frontier) (InitInv w factors.length factors s)
-    ⟨⟨hfit, hwf.mem_fits⟩, rfl, rfl, by simpa using hraw, fun t' hp => by
-      simpa [HoldsFactorList] using (Nat.le_add_right _ _).trans hp.2.1⟩
-    (fun k hk _ t hinv hmod => ⟨trivial, initFactorStep_framed rfl hk
-      (preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩) hinv⟩)
-    fun _ _ h _ => h
-  obtain ⟨_, t, _, ht, hloop, _, ⟨_, hfr, _, _, hhold⟩⟩ := hloop.exists_eq
-  have hft : Memory.FramedTriple w s (initFactors (rawPtr, factors.length))
-      (1 + 6 * factors.length) (Set.Ici s.frontier) fun r t =>
-        t.frontier = s.frontier + 4 * factors.length ∧ r = s.frontier ∧
-        HoldsFactorList r factors t := by
-    dsimp only [initFactors]
-    framed_triple
-    exact ⟨ht.symm ▸ hfr, rfl, by simpa [ht] using hhold t (PreservesBelow.refl (by omega))⟩
-  obtain ⟨hv, hc, hm, hfr, hres, hholds⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hholds, hc⟩
+  obtain ⟨hv, hc, hm, hfr, hres, hholds⟩ := framedTriple_iff_realization.mp <|
+    Memory.FramedTriple.allocDirty_bind (s := s)
+      (next := fun b => forRangeFoldProg initFactorBody b factors.length rawPtr >>= fun _ => pure b)
+      hfit ((initFactors_loop hwf rfl hraw hfit).2.call (c₂ := 0) subset_rfl fun _ t h _ =>
+        Memory.FramedTriple.pure (Q := fun r t => t.frontier = s.frontier + 4 * factors.length ∧
+          r = s.frontier ∧ HoldsFactorList r factors t)
+          ⟨h.2.1, rfl, by simpa using h.2.2.2 t (PreservesBelow.refl (by omega))⟩)
+  exact ⟨hv, hfr, preservesBelow_of_modifies hm (.refl le_rfl), hres, hholds, hc.trans (by omega)⟩
 
 theorem initFactors_realizes :
     Realizes .exact initFactors WordEncoding.encode WordEncoding.encode
@@ -150,26 +158,15 @@ theorem initFactors_realizes :
           factors.length = args.2 ∧
           HoldsIn args.1 (factors.flatMap encodeFactor) s)
       (fun _ _ => 0) := by
+  have hloop := realizes_forRangeFoldProg (body := initFactorBody) (bodySafe := initFactorBodySafe)
+    (by
+      unfold initFactorBody
+      realize [writeDesc_realizes]
+      all_goals fits [h.1, h.2.1, h.2.2])
+    fun _ _ => (memoryCost_bind' ..).symm ▸ Nat.le_add_right 1 _
   unfold initFactors
-  realize [writeDesc_realizes]
-  · obtain ⟨_, _, hfit, _, _⟩ := h; fits
-  · obtain ⟨factors₀, _, hfit, hlen₀, hraw₀⟩ := h
-    refine (Memory.FramedTriple.iterate (w := w) (s := ⟨s.mem, s.frontier + 4 * d.2⟩) (c := 6)
-      (S := Set.Ici s.frontier) (Q := fun _ _ => True) (InitInv w d.2 factors₀ s)
-      ⟨⟨hfit, hmem.mem_fits⟩, rfl, rfl, by simpa using hraw₀, fun t' hp => by
-        simpa [HoldsFactorList] using (Nat.le_add_right _ _).trans hp.2.1⟩
-      (fun k hk st t hinv hmod => ?_) fun _ _ _ _ => trivial).1
-    have hpres : PreservesBelow s.frontier s t :=
-      preservesBelow_of_modifies hmod ⟨le_rfl, Nat.le_add_right _ _, fun _ _ => rfl⟩
-    refine ⟨?_, initFactorStep_framed hlen₀ hk hpres hinv⟩
-    obtain ⟨hwf_t, hfr, hd, hraw_t, -⟩ := hinv
-    rw [List.drop_eq_getElem_cons (by omega)] at hraw_t
-    obtain ⟨h1, h2, hm_sc, hm_en, -, hen, -⟩ := holdsIn_encodeFactor_cons hraw_t
-    have hen_bd := hen.1
-    simp only [Array.length_toList] at hen_bd
-    dsimp only
-    rw [hpres.2.2 _ h1, hpres.2.2 _ h2, hm_sc, hm_en]
-    repeat (any_goals refine ⟨?_, ?_⟩)
-    all_goals fits [hwf_t.frontier_fits]
+  realize [hloop]
+  · fits [h.choose_spec.2.1]
+  · exact (initFactors_loop hmem h.choose_spec.2.2.1 h.choose_spec.2.2.2 h.choose_spec.2.1).1
 
 end Cslib.Algorithms.WordRAM.VariableElimination
