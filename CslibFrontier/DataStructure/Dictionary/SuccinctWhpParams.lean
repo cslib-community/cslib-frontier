@@ -338,8 +338,7 @@ theorem two_pow_valLaneBitsWhp (n_max : ℕ) :
   rw [Nat.pow_add, ← Nat.pow_mul, Nat.mul_comm _ 12]
   ring
 
-/-- Whenever `4 ≤ n` and `2 ≤ Nat.log 2 n`,
-`Dynamic.logLogFactor n ≤ Nat.log 2 (Nat.log 2 n) + 2`. -/
+/-- Whenever `4 ≤ n`, `Dynamic.logLogFactor n ≤ Nat.log 2 (Nat.log 2 n) + 2`. -/
 private theorem logLogFactor_le_log_log_add_two {n : ℕ} (hn4 : 4 ≤ n) :
     Dynamic.logLogFactor n ≤ Nat.log 2 (Nat.log 2 n) + 2 := by
   unfold Dynamic.logLogFactor

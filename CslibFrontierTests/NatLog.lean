@@ -132,3 +132,52 @@ example : True := by
   fail_if_success have : ∀ b m n : ℕ, m ≤ n → b ^ m ≤ b ^ n := by intro b m n _; nat_log
   fail_if_success have : ∀ x k : ℕ, x < 2 ^ k → Nat.log 2 x < k := by intro x k _; nat_log
   trivial
+
+-- Guard: heterogeneous operators fail cleanly without leaking `AppBuilder` errors.
+/-- error: nat_log could not close
+  b * n ≤ 2 ^ (n + 1) -/
+#guard_msgs in example (b : Bool) (n : ℕ) :
+    let _ : HMul Bool ℕ ℕ := ⟨fun b n => if b then n else 0⟩; b * n ≤ 2 ^ (n + 1) := by
+  intro; nat_log
+/-- error: nat_log could not close
+  n ^ b ≤ 2 ^ (n + 1) -/
+#guard_msgs in example (n : ℕ) (b : Bool) :
+    let _ : HPow ℕ Bool ℕ := ⟨fun n b => if b then n else 0⟩; n ^ b ≤ 2 ^ (n + 1) := by
+  intro; nat_log
+/-- error: nat_log could not close
+  b + n ≤ 2 ^ (n + 1) -/
+#guard_msgs in example (b : Bool) (n : ℕ) :
+    let _ : HAdd Bool ℕ ℕ := ⟨fun b n => if b then n + 1 else n⟩; b + n ≤ 2 ^ (n + 1) := by
+  intro; nat_log
+/-- error: nat_log could not close
+  2 ^ 1 ≤ n / b -/
+#guard_msgs in example (n : ℕ) (b : Bool) :
+    let _ : HDiv ℕ Bool ℕ := ⟨fun n b => if b then n else 0⟩; 2 ^ 1 ≤ n / b := by
+  intro; nat_log
+
+-- Guard: exotic `ℕ` operator/order instances never produce kernel-rejected proofs or `maxRecDepth`.
+/-- error: nat_log could not close
+  2 ^ k ≤ 2 ^ m -/
+#guard_msgs in example (k m : ℕ) (_ : k ≤ m) :
+    let _ : HPow ℕ ℕ ℕ := ⟨fun _ b => 10 - b⟩; (2 : ℕ) ^ k ≤ (2 : ℕ) ^ m := by
+  intro; nat_log
+/-- error: nat_log could not close
+  2 ^ k ≤ a / c -/
+#guard_msgs in example (k a c : ℕ) (_ : 0 < c) (_ : 2 ^ k * c ≤ a) :
+    let _ : HDiv ℕ ℕ ℕ := ⟨fun _ _ => 0⟩; 2 ^ k ≤ a / c := by
+  intro; nat_log
+/-- error: nat_log expects a `ℕ` inequality (`≤`, `<`), got
+  0 ≤ a -/
+#guard_msgs in example (a : ℕ) :
+    let _ : LE ℕ := ⟨fun a b => Nat.le b a⟩; 0 ≤ a := by
+  intro; nat_log
+/-- error: nat_log could not close
+  a + b ≤ 2 ^ (k + 1) -/
+#guard_msgs in example (a b k : ℕ) (_ : a ≤ 2 ^ k) (_ : b ≤ 2 ^ k) :
+    let _ : HAdd ℕ ℕ ℕ := ⟨fun a b => a + b + 1000⟩; a + b ≤ 2 ^ (k + 1) := by
+  intro; nat_log
+
+-- Guard: huge ground exponents in Galois reductions never panic `Nat.pow` inside `omega`.
+/-- error: nat_log could not close
+  2 ^ 65 ≤ Nat.clog 2 x -/
+#guard_msgs in example (x : ℕ) (_ : 2 ^ 65 ≤ x) : 2 ^ 65 ≤ Nat.clog 2 x := by nat_log
