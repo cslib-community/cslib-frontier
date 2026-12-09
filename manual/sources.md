@@ -2762,6 +2762,14 @@ Graduate Texts in Mathematics 173, Springer, 2025.
 The author's free preview chapters (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch3.pdf and Ch1.pdf) were consulted on 2026-11-08 and 2026-11-11 UTC for Section 1.4 (`k`-connectedness `|G| > k`, separating sets, Proposition 1.4.2 `κ(G) ≤ λ(G)`), Section 3.3, Theorem 3.3.1 (`A`–`B` Menger), Corollary 3.3.5 (i) (vertex form, `ab ∉ E`) and (ii) (edge form), and Theorem 3.3.6 (i)–(ii) (global `k`-connectivity Menger).
 The free preview of Chapter 12 (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch12.pdf , SHA-256 `725aa7f4bce8e859596d62e7a4baf07ea6a8bdd5e4ef575dfb12540d757900fb`) was also consulted on 2026-12-07 UTC for Section 12.3, Lemma 12.3.1 (p. 368: every edge `t₁t₂` of a tree decomposition induces a separation with separator `V_{t₁} ∩ V_{t₂}`), cited in [TreeCentroid.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeCentroid.lean) and [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean).
 
+<a id="dietzfelbingerweidling2007"></a>
+## dietzfelbingerweidling2007
+
+Martin Dietzfelbinger and Christoph Weidling.
+"Balanced Allocation and Dictionaries with Tightly Packed Constant Size Bins."
+*Theoretical Computer Science* 380(1–2), 47–68, 2007 (bibliography key `DietzfelbingerWeidling2007`). https://doi.org/10.1016/j.tcs.2007.02.054 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for capacitated `(d, b)`-cuckoo bucket placement characterizations.
+
 <a id="dijkstra1973"></a>
 ## dijkstra1973
 
@@ -3057,6 +3065,14 @@ Hossein Esfandiari, MohammadTaghi Hajiaghayi, Vahid Liaghat and Morteza Monemiza
 "Prophet Secretary."
 *SIAM Journal on Discrete Mathematics* 31(3), 1685–1701, 2017 (bibliography key `EsfandiariHajiaghayiLiaghatMonemizadeh2017`). https://doi.org/10.1137/15M1029394 . Bibliographic metadata checked via secondary search records; the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [ProphetSecretary.lean](../CslibFrontier/Probability/OptimalStopping/ProphetSecretary.lean) as the origin of the `1 - 1/e` prophet secretary problem under uniform random arrival order.
+
+<a id="evenshiloach1981"></a>
+## evenshiloach1981
+
+Shimon Even and Yossi Shiloach.
+"An On-Line Edge-Deletion Problem."
+*Journal of the ACM* 28(1), 1–4, 1981 (bibliography key `EvenShiloach1981`). https://doi.org/10.1145/322234.322235 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for decremental bounded-distance shortest-path maintenance (`evenShiloachImpl`).
 
 <a id="fabrikantluthramanevapapadimitrioushenker03"></a>
 ## fabrikantluthramanevapapadimitrioushenker03
@@ -3422,6 +3438,14 @@ Lance Fortnow and Dieter van Melkebeek.
 "Time-Space Tradeoffs for Nondeterministic Computation."
 *Proceedings of the 15th Annual IEEE Conference on Computational Complexity (CCC 2000)*, 2–13, 2000. https://doi.org/10.1109/CCC.2000.856730 . Bibliographic metadata only (`references.bib`, key `FortnowVanMelkebeek2000`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Nepomnjascii.lean) alongside [nepomnjascii1970](#nepomnjascii1970) for the `TISP(n^k, n^(1 - ε)) ⊆ Σ_c TIME(n) ⊆ ATIME(n)` trade-off via recursive block alternation.
+
+<a id="fotakispaghsandersspirakis2005"></a>
+## fotakispaghsandersspirakis2005
+
+Dimitris Fotakis, Rasmus Pagh, Peter Sanders, and Paul G. Spirakis.
+"Space Efficient Hash Tables with Worst Case Constant Access Time."
+*Theory of Computing Systems* 38(2), 229–248, 2005 (bibliography key `FotakisPaghSandersSpirakis2005`). https://doi.org/10.1007/s00224-004-1195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `d`-ary cuckoo placement equivalences.
 
 <a id="franklwilson1981"></a>
 ## franklwilson1981
@@ -4045,6 +4069,14 @@ Mohammad Taghi Hajiaghayi, Robert Kleinberg and David C. Parkes.
 *Proceedings of the 5th ACM Conference on Electronic Commerce (EC 2004)*, 71–80, 2004. https://doi.org/10.1145/988772.988784 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are attributed here.
 Cited in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean) as background for the `Binomial(N, 1/2)` sample-split variant of `Auction 3` (`binomialExpectedWelfare_ge`, `binomialExpectedRevenue_ge`).
 
+<a id="hakimi1965"></a>
+## hakimi1965
+
+S. Louis Hakimi.
+"On the Degrees of the Vertices of a Directed Graph."
+*Journal of the Franklin Institute* 279(4), 290–308, 1965 (bibliography key `Hakimi1965`). https://doi.org/10.1016/0016-0032(65)90340-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for bucket-side density orientation equivalence (`isCapacitatedPlaceable_tfae`).
+
 <a id="hakoniemilimayetzameret2026"></a>
 ## hakoniemilimayetzameret2026
 
@@ -4463,6 +4495,14 @@ Author PDF: https://crypto.ethz.ch/publications/files/Holens06.pdf . Definitions
 Thomas Holenstein.
 “Parallel Repetition: Simplifications and the No-Signaling Case.”
 *Theory of Computing* 5(8), 141–172, 2009. https://doi.org/10.4086/toc.2009.v005a008 . Journal PDF inspected (Definition 2.4 and Theorem 2.5, p. 146; Definition 5.1 and Lemma 5.2, p. 151; Figure 1, the correlated-sampling protocol and the proof of Lemma 5.2, pp. 152–153; Lemma 5.4 and (5.5), p. 153; Claims 6.2 and 6.3, p. 154; Lemma 6.4 and (6.3)–(6.7) of its proof, p. 155; (6.8)–(6.16), p. 156; the first stage of the embedding, from (6.15) and (6.16) by Corollary 5.3, (6.17)–(6.19) and the second stage, and Lemma 6.5, (6.20) and its proof, p. 157; Lemma 7.1, p. 158; the proof of Theorem 2.5, (7.6) and (7.7), p. 159).
+
+<a id="holmdelichtenbergthorup2001"></a>
+## holmdelichtenbergthorup2001
+
+Jacob Holm, Kristian de Lichtenberg, and Mikkel Thorup.
+"Poly-Logarithmic Deterministic Fully-Dynamic Algorithms for Connectivity, Minimum Spanning Tree, 2-Edge, and Biconnectivity."
+*Journal of the ACM* 48(4), 723–760, 2001 (bibliography key `HolmDeLichtenbergThorup2001`). https://doi.org/10.1145/502090.502095 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [EulerTourAVL.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL.lean) for Part 1/3 (dynamic connectivity specification, Word-RAM arena layout, and verified AVL Euler-tour primitives).
 
 <a id="hooverpersianoyeo26"></a>
 ## hooverpersianoyeo26
@@ -6826,6 +6866,14 @@ E. I. Nechiporuk.
 Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcomplement) (Reference [6], pp. 1, 3) and [juknasergeev2013](#juknasergeev2013) (§3.3, p. 32); neither the Russian original nor the translation was inspected directly (locator not verified).
 [Rectifier/Basic.lean](../CslibFrontier/Computability/Circuit/Rectifier/Basic.lean) proves `|A| ≤ (K - 1)^2 · OR(A)` and its `2`-free consequence `OR(A) = OR_d(A) = |A|` (`1 ≤ d`), checked against [juknasergeev2013](#juknasergeev2013) (§3.3, Theorem 3.9, pp. 32–33, taking `k = l = K - 1`); [sergeev2014orcomplement](#sergeev2014orcomplement) quotes the weaker denominator `K^2` on p. 3 and records the `2`-free consequence on p. 1.
 
+<a id="neimansolomon2016"></a>
+## neimansolomon2016
+
+Ofer Neiman and Shay Solomon.
+"Simple Deterministic Algorithms for Fully Dynamic Maximal Matching."
+*ACM Transactions on Algorithms* 12(1), Article 7, 7:1–7:15, 2016 (bibliography key `NeimanSolomon2016`). https://doi.org/10.1145/2700206 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [DecrementalSSSPAndMatching.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/DecrementalSSSPAndMatching.lean) for deterministic fully dynamic `(3/2)`-approximate matching (`neimanSolomonImpl`).
+
 <a id="nepomnjascii1970"></a>
 ## nepomnjascii1970
 
@@ -7689,6 +7737,22 @@ Michael S. Paterson.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/MatrixMult/LowerBound.lean) for the exact `2 n³ - n²` monotone circuit lower bound for Boolean matrix multiplication.
 
+<a id="patrascuthorup2010"></a>
+## patrascuthorup2010
+
+Mihai Pătraşcu and Mikkel Thorup.
+"On the `k`-Independence Required by Linear Probing and Minwise Independence."
+*Automata, Languages and Programming (ICALP 2010)*, Lecture Notes in Computer Science 6198, 715–726, Springer, 2010 (bibliography key `PatrascuThorup2010`). https://doi.org/10.1007/978-3-642-14165-2_60 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for `Ω(log m)` linear-probing failure under exact `3`-wise independence (`affineBitHash_linearProbing_omega_log`).
+
+<a id="patrascuthorup2012"></a>
+## patrascuthorup2012
+
+Mihai Pătraşcu and Mikkel Thorup.
+"The Power of Simple Tabulation Hashing."
+*Journal of the ACM* 59(3), Article 14, 14:1–14:50, 2012 (bibliography key `PatrascuThorup2012`). https://doi.org/10.1145/2220357.2220361 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [CuckooPseudoforestAndTabulation.lean](../CslibFrontier/DataStructure/Dictionary/CuckooPseudoforestAndTabulation.lean) for exact `3`-wise independence and the `4`-tuple XOR-rectangle dichotomy of simple tabulation (`isExactKWiseSimpleTab_of_le_three`, `simpleTab_fourTuple_dichotomy`).
+
 <a id="paulpippengerszemereditrotter1983"></a>
 ## paulpippengerszemereditrotter1983
 
@@ -8472,6 +8536,14 @@ Its claim on p. 255 that the core and the strict core coincide under strict pref
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-24 and 2026-11-29 for §10.2 (single-peaked preferences over `[0, 1]`, Lemma 10.1, pp. 245–246; Theorem 10.2 and Eq. (10.1), footnote 6, pp. 247–250; Definition 10.3 and Theorem 10.4, pp. 250–251; §10.2.2 minimum-peak individual-rationality uniqueness, p. 252) and Exercises 10.1–10.5 (pp. 264–265), formalized in [SinglePeaked/Basic.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Basic.lean), [SinglePeaked/Ching.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Ching.lean), [FacilityLocation/PhantomMedian.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/PhantomMedian.lean), [FacilityLocation/ThreeLeafTree.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/ThreeLeafTree.lean), and [SinglePeaked/Tree.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Tree.lean) (closing the full ordinal tree-single-peaked preference characterization of Exercise 10.5, p. 265, and lifting [schummervohra02](#schummervohra02) Theorem 1 to ordinal tree-single-peaked preferences).
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-30 for §10.4.3 (pp. 261–262, non-bipartite stable roommates model and `4`-agent nonexistence example, noting the printed p. 262 typo `2, 1, 4` in column `≻_4`), formalized in [StableMatching/Roommates.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Roommates.lean) (with parity obstruction, `n = 2` uniqueness, bipartite embedding via `Instance.toRoommates`, and nonexistence for all `n ≥ 4`, part of [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789)).
 
+<a id="seidel2006"></a>
+## seidel2006
+
+Raimund Seidel.
+"Understanding the Inverse Ackermann Function."
+*Proceedings of the 22nd European Workshop on Computational Geometry (EWCG 2006)*, 2006 (bibliography key `Seidel2006`). http://cgi.di.uoa.gr/~ewcg06/invited/Seidel.pdf . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as background on top-down inverse-Ackermann lower-bound analysis.
+
 <a id="seiferasfischermeyer1978"></a>
 ## seiferasfischermeyer1978
 
@@ -9057,6 +9129,14 @@ Robert Endre Tarjan.
 *Journal of Computer and System Sciences* 18(2), 110–127, 1979. https://doi.org/10.1016/0022-0000(79)90042-4 . The pointer-machine development cites §2, pp. 111–112, and the disjoint-set application in §3, pp. 113–115.
 The original implementation records inspection of the journal PDF; the 2026-11-14 correction independently checked the accessible 1977 report above, not the journal PDF.
 The chapter distinguishes the formal model from source-faithful algorithms and lower bounds.
+
+<a id="tarjanvanleeuwen1984"></a>
+## tarjanvanleeuwen1984
+
+Robert Endre Tarjan and Jan van Leeuwen.
+"Worst-Case Analysis of Set Union Algorithms."
+*Journal of the ACM* 31(2), 245–281, 1984 (bibliography key `TarjanVanLeeuwen1984`). https://doi.org/10.1145/62.2160 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for path halving, path splitting, and separable ancestor-rewiring lower bounds (`pathHalving_and_pathSplitting_omega_inverseAckermann`).
 
 <a id="teia1993"></a>
 ## teia1993
