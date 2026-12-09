@@ -35,7 +35,6 @@ certified through any rational `K₀` with `K_j - K₀` and `K₀ - σ² I` both
 
 ## Main results
 
-* `Cslib.Probability.pi_conv`: a product of convolutions is the convolution of the products.
 * `Cslib.Probability.multivariateGaussian_eq_map_pi_conv`,
   `Cslib.Probability.map_ofLp_multivariateGaussian_eq_pi_conv`: the decomposition into a white
   floor and an independent Gaussian.
@@ -53,7 +52,7 @@ open scoped ENNReal NNReal
 /-- **A product of convolutions is the convolution of the products.** For laws `μ i`, `ν i` on
 an additive monoid `M`, adding independent `X_i ~ μ i` and `Y_i ~ ν i` coordinatewise gives the
 same law on `ι → M` as adding `X ~ Measure.pi μ` and `Y ~ Measure.pi ν`. -/
-theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M] [MeasurableAdd₂ M]
+private theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M] [MeasurableAdd₂ M]
     (μ ν : ι → Measure M) [∀ i, SigmaFinite (μ i)] [∀ i, SigmaFinite (ν i)]
     [∀ i, SigmaFinite (μ i ∗ ν i)] :
     Measure.pi (fun i => μ i ∗ ν i) = Measure.pi μ ∗ Measure.pi ν := by
